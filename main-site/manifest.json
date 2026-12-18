@@ -1,14 +1,14 @@
 {
-    "name": "Destiny Corridors by UwU Apps",
-    "short_name": "Destiny Corridors",
+    "name": "Destiny Corridors Trivia by UwU Apps",
+    "short_name": "Destiny Corridors Trivia",
     "description": "A simple destinycorridors app; view live destinycorridors at a glance!",
     "icons": [{
-            "src": "DNC-192.png",
+            "src": "DCT-192.png",
             "type": "image/png",
             "sizes": "192x192"
         },
         {
-            "src": "DNC-512.png",
+            "src": "DCT-512.png",
             "type": "image/png",
             "sizes": "512x512"
         }

@@ -5,8 +5,8 @@ const ASSETS = [
   "/index.html",
   "/style.css",
   "/script.js",
-  "/DNC-192.png",
-  "/DNC-512.png",
+  "/DCT-192.png",
+  "/DCT-512.png",
   "/favicon.ico",
   "/manifest.json"
 ];
