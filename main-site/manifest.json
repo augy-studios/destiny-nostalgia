@@ -1,14 +1,14 @@
 {
-    "name": "Destiny Nostalgia Games by UwU Apps",
-    "short_name": "Destiny Nostalgia Games",
-    "description": "A simple destinynos app; view live destinynos at a glance!",
+    "name": "Destiny Corridors by UwU Apps",
+    "short_name": "Destiny Corridors",
+    "description": "A simple destinycorridors app; view live destinycorridors at a glance!",
     "icons": [{
-            "src": "DNG-192.png",
+            "src": "DNC-192.png",
             "type": "image/png",
             "sizes": "192x192"
         },
         {
-            "src": "DNG-512.png",
+            "src": "DNC-512.png",
             "type": "image/png",
             "sizes": "512x512"
         }
@@ -32,7 +32,7 @@
     "display": "standalone",
     "display_override": ["fullscreen", "minimal-ui", "window-controls-overlay"],
     "orientation": "any",
-    "id": "destinynos",
+    "id": "destinycorridors",
     "dir": "ltr",
     "scope": "/",
     "lang": "en",

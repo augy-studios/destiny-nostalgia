@@ -1,12 +1,12 @@
-const CACHE = "destinynos-v1";
+const CACHE = "destinycorridors-v1";
 
 const ASSETS = [
   "/",
   "/index.html",
   "/style.css",
   "/script.js",
-  "/DNG-192.png",
-  "/DNG-512.png",
+  "/DNC-192.png",
+  "/DNC-512.png",
   "/favicon.ico",
   "/manifest.json"
 ];
