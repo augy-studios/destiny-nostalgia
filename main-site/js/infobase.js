@@ -35,9 +35,14 @@ const LABEL = Object.fromEntries(CATEGORIES);
 // pages the first time its tab opens, and saved on its own for offline use.
 const GEAR = new Set(["weapons", "armor"]);
 
-// Cards drawn at first, and how many more each "Show more" adds.
-const FIRST_CARDS = 60;
-const MORE_CARDS = 120;
+// Every list is split into pages. The size is the person's choice, kept.
+const PAGE_SIZES = [10, 25, 50, 100];
+const PAGE_SIZE_KEY = "destinycorridors.ibPageSize";
+
+function savedPageSize() {
+  const n = Number(localStorage.getItem(PAGE_SIZE_KEY));
+  return PAGE_SIZES.includes(n) ? n : 25;
+}
 
 // Columns every table shares, shown in the detail panel in a fixed place.
 const CORE_KEYS = new Set([
@@ -173,7 +178,8 @@ const state = {
   failed: null, // text, when nothing is cached and the load failed
   loading: false,
   openSlug: null,
-  shown: FIRST_CARDS, // cards drawn in the current list
+  page: 0, // 0-based page of the current list
+  pageSize: savedPageSize(),
   // weapons and armor: { rows, version, savedAt, loading, loaded, offline, failed }
   gear: {},
 };
@@ -330,6 +336,7 @@ function shellHtml() {
       <div class="rule"></div>
       <p class="muted ib-count" data-ib="count" aria-live="polite"></p>
       <div class="ib-cards" data-ib="cards" role="tabpanel"></div>
+      <nav class="ib-pager" data-ib="pager" aria-label="Pages"></nav>
     </div>`;
 }
 
@@ -401,6 +408,43 @@ function cardHtml(table, row) {
     </button>`;
 }
 
+// Page numbers around the current one, with the first and last always there:
+// 1 ... 4 5 [6] 7 8 ... 50
+function pageWindow(current, pages) {
+  const out = [];
+  for (let i = 0; i < pages; i++) {
+    if (i === 0 || i === pages - 1 || Math.abs(i - current) <= 2) out.push(i);
+    else if (out[out.length - 1] !== "gap") out.push("gap");
+  }
+  return out;
+}
+
+function renderPager(pages) {
+  const pager = q("pager");
+  const sizes = PAGE_SIZES.map((n) => `<option value="${n}"${n === state.pageSize ? " selected" : ""}>${n}</option>`).join("");
+  const nav =
+    pages > 1
+      ? `<div class="ib-pages">
+          <button class="chip" type="button" data-page="${state.page - 1}" ${state.page === 0 ? "disabled" : ""} aria-label="Previous page"><span data-icon="chevronLeft"></span></button>
+          ${pageWindow(state.page, pages)
+            .map((i) =>
+              i === "gap"
+                ? `<span class="ib-gap" aria-hidden="true">&hellip;</span>`
+                : `<button class="chip${i === state.page ? " active" : ""}" type="button" data-page="${i}" ${i === state.page ? 'aria-current="page"' : ""} aria-label="Page ${i + 1}">${i + 1}</button>`,
+            )
+            .join("")}
+          <button class="chip" type="button" data-page="${state.page + 1}" ${state.page >= pages - 1 ? "disabled" : ""} aria-label="Next page"><span data-icon="chevronRight"></span></button>
+        </div>`
+      : "";
+  pager.innerHTML = `
+    ${nav}
+    <label class="ib-size">
+      <span class="muted">Per page</span>
+      <select class="field" data-ib="size">${sizes}</select>
+    </label>`;
+  hydrateIcons(pager);
+}
+
 // The list for weapons or armor before their rows are here.
 function gearPendingHtml(table) {
   const g = state.gear[table] ?? {};
@@ -422,6 +466,7 @@ function gearPendingHtml(table) {
 function renderList() {
   const cards = q("cards");
   const count = q("count");
+  q("pager").innerHTML = "";
 
   if (GEAR.has(state.category) && !state.gear[state.category]?.rows) {
     count.textContent = "";
@@ -453,13 +498,15 @@ function renderList() {
   count.textContent = `${rows.length.toLocaleString()} ${rows.length === 1 ? "entry" : "entries"} in ${LABEL[state.category]}`;
 
   if (rows.length) {
-    const shown = rows.slice(0, state.shown);
-    const left = rows.length - shown.length;
-    cards.innerHTML =
-      shown.map((row) => cardHtml(state.category, row)).join("") +
-      (left > 0
-        ? `<div class="ib-more"><button class="btn btn-quiet" type="button" data-ib-more>Show more (${left.toLocaleString()} left)</button></div>`
-        : "");
+    const pages = Math.ceil(rows.length / state.pageSize);
+    state.page = Math.min(Math.max(0, state.page), pages - 1);
+    const from = state.page * state.pageSize;
+    const shown = rows.slice(from, from + state.pageSize);
+    count.textContent =
+      `Showing ${(from + 1).toLocaleString()} to ${(from + shown.length).toLocaleString()} of ` +
+      `${rows.length.toLocaleString()} ${rows.length === 1 ? "entry" : "entries"} in ${LABEL[state.category]}`;
+    cards.innerHTML = shown.map((row) => cardHtml(state.category, row)).join("");
+    renderPager(pages);
     return;
   }
 
@@ -659,7 +706,7 @@ function applyPath() {
   if (view !== "infobase") return;
   if (table && Object.hasOwn(LABEL, table) && table !== state.category) {
     state.category = table;
-    state.shown = FIRST_CARDS;
+    state.page = 0;
     renderAll();
   }
   ensureGear(state.category);
@@ -675,7 +722,7 @@ function applyPath() {
 
 function selectCategory(id) {
   state.category = id;
-  state.shown = FIRST_CARDS;
+  state.page = 0;
   const g = state.gear[id];
   if (g?.failed || g?.offline) retryGear(id);
   else ensureGear(id);
@@ -692,7 +739,7 @@ function bind() {
     const game = event.target.closest("[data-game]");
     if (game) {
       state.game = game.dataset.game;
-      state.shown = FIRST_CARDS;
+      state.page = 0;
       renderGames();
       renderList();
       return undefined;
@@ -704,9 +751,12 @@ function bind() {
       return undefined;
     }
 
-    if (event.target.closest("[data-ib-more]")) {
-      state.shown += MORE_CARDS;
+    const pageBtn = event.target.closest("[data-page]");
+    if (pageBtn && !pageBtn.disabled) {
+      state.page = Number(pageBtn.dataset.page);
       renderList();
+      // Back to the top of the list, where the new page starts.
+      q("count").scrollIntoView({ block: "start", behavior: "smooth" });
       return undefined;
     }
 
@@ -727,9 +777,21 @@ function bind() {
     document.getElementById(`ib-tab-${ids[next]}`)?.focus();
   });
 
+  q("pager").addEventListener("change", (event) => {
+    if (!event.target.matches('[data-ib="size"]')) return;
+    const size = Number(event.target.value);
+    if (!PAGE_SIZES.includes(size)) return;
+    // Stay near the same entries: the page that holds the first one shown.
+    const first = state.page * state.pageSize;
+    state.pageSize = size;
+    state.page = Math.floor(first / size);
+    localStorage.setItem(PAGE_SIZE_KEY, String(size));
+    renderList();
+  });
+
   q("search").addEventListener("input", (event) => {
     state.query = event.target.value;
-    state.shown = FIRST_CARDS;
+    state.page = 0;
     renderList();
   });
 
