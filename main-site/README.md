@@ -1,3 +1,127 @@
-# pwa-destinycorridors
-Augy Studios PWA sites destinycorridors
-Note: The `/api` folder is meant for Vercel serverless functions. Remove if not required.
+# Destiny Corridors Trivia, the site
+
+The Vercel project for [corridors.uwuapps.org](https://corridors.uwuapps.org):
+a vanilla JS PWA (ES modules, no bundler, no build step) and its serverless
+API in `api/`. Set **Root Directory** to `main-site` in Vercel.
+
+A non-commercial fan project. Not affiliated with or endorsed by Bungie.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `index.html` | The one page. Views are swapped by `js/app.js` from the URL hash (`#home`, `#infobase`, `#boards`, `#party`, `#account`). |
+| `css/theme.css` | The UwU Apps theme, copied from `docs/uwuapps-theme.md` section 1. Edit the spec, then copy it again; do not edit this by hand. |
+| `css/style.css` | Site layout and the shared components. `engine.css`, `party.css`, `account.css` and `infobase.css` style their own views. |
+| `js/theme.js` | Brand swatch, light or dark, and time based mode (light 09:00 to 18:00). A copy of its pre-paint part sits inline in `index.html`. |
+| `js/tray.js`, `js/update-bar.js`, `js/settings.js` | Edge tray, update bar and settings, after the specs in `docs/`. |
+| `js/infobase.js` | The info base view. Keeps the last copy in IndexedDB so it reads offline. |
+| `js/account.js` | Sign in, register, your questions, and the admin queues. |
+| `js/party.js`, `js/engine/p2p.js`, `js/qr.js` | Local multiplayer lobby over PeerJS (STUN only), with join codes, links and QR. |
+| `js/leaderboard.js` | The leaderboards view. |
+| `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
+| `js/games/index.js` | The game registry. Empty for now. |
+| `api/` | Vercel functions. `api/_lib/` holds the shared helpers. |
+| `sw.js` | The service worker. |
+
+## Environment variables
+
+Listed in `.env.example`. Set them in Vercel, Project Settings, Environment
+Variables:
+
+- `SUPABASE_URL`: the Supabase Project URL.
+- `SUPABASE_SERVICE_KEY`: the service_role key. Only the functions use it;
+  it never reaches a browser.
+
+All tables start with `destinycorridors_` and have row level security on with
+no policies, so only the service key can read or write them. The schema is in
+`../migrations/`.
+
+## API
+
+| Route | Method | What it does |
+| --- | --- | --- |
+| `/api/infobase?bundle=1` | GET | Every info base table at once, with an ETag. `?table=<name>` for one; `?manifest=<definition>&game=d1\|d2&q=` searches the synced Bungie manifest. |
+| `/api/questions` | GET | Approved questions, `?category= ?game= ?limit= ?offset=`. |
+| `/api/questions/mine` | GET POST PATCH DELETE | Your own questions. Admin questions go live at once; everyone else's wait for review. |
+| `/api/questions/upload` | POST | A one-time signed URL to upload a screenshot (png, jpeg or webp, up to 5 MB). |
+| `/api/auth/register` | POST | Creates an account that waits for an admin. |
+| `/api/auth/login` | POST | Signs in an approved account. `remember` gives 30 days, otherwise 12 hours. |
+| `/api/auth/logout`, `/api/auth/me`, `/api/auth/password` | POST, GET, POST | Session basics. |
+| `/api/admin/users` | GET PATCH DELETE | Admin: approve, revoke, make or remove admin, delete. |
+| `/api/admin/questions` | GET PATCH DELETE | Admin: the review queue. |
+| `/api/game/start` | POST | The start ticket for a ranked game: the seed, the context, the start time. |
+| `/api/game/finish` | POST | Replays the log, checks it and stores the score the server works out. |
+| `/api/leaderboard` | GET | `?game=<id>&board=best\|total`, top 100. |
+| `/api/leaderboard/name` | POST | Checks a display name. |
+| `/api/leaderboard/submit` | POST | Puts a verified game on the board. |
+| `/api/replay/save` | POST | Keeps a replay behind a short link, `/?r=<id>`. |
+| `/api/replay` | GET | `?id=` gets a kept replay. |
+
+Signed-in routes take `Authorization: Bearer <token>`. Only a hash of the
+token is stored. Sign in, register and the game routes are rate limited.
+
+`vercel.json` adds `js/engine/` and `js/games/` to the game and replay
+functions with `includeFiles`, because the server runs the same rules code as
+the browser.
+
+## Adding a game
+
+A game is one module, `js/games/<id>.js`, imported in `js/games/index.js` and
+added to `GAMES`. The definition it exports is documented at the top of that
+file. The short version:
+
+- It must be pure: no DOM, no `fetch`, no `Math.random`, no `Date`. The server
+  imports it to rebuild each game from its log and score it.
+- `setup(seed, context, rng)` builds the state; `apply(state, action)` moves
+  it on; `turnOutcome(state, i)` gives each finished turn a base of 0 to 1000.
+- The engine does the rest: seeds, unlimited undo, scoring, the clock,
+  replays, share links, leaderboards and the anti-cheat checks.
+- Raise `rulesVersion` whenever setup or scoring changes, so old logs are not
+  scored under new rules.
+
+Then add the new file to the `PRECACHE` list in `sw.js` and bump `VERSION`.
+
+Run `node ../scripts/test-engine.mjs` after any engine change.
+
+### Scoring
+
+Each turn scores `base × progress × speed × undo`:
+
+- **progress** rises from 1× on the first turn to 2× on the last.
+- **speed** is 1.5× at 0 ms, 1× at the game's `turnTargetMs`, and never below
+  0.5×.
+- **undo** takes 0.08 off for each undo into that turn, never below 0.6.
+
+The game total is then multiplied by **length** (+1% per extra turn, at most
+1.25×) and **pace** (0.8× to 1.2× from the total time). All sums are whole
+numbers, so the browser and the server always agree. The constants are in
+`js/engine/rules.js`.
+
+### What is ranked
+
+Only games that start with `/api/game/start` and finish with
+`/api/game/finish`. Pasted seeds, offline games and party games play the same
+but are never ranked. The server checks the clock and the minimum turn time
+(400 ms), and one name cannot have two ranked games that overlap in time.
+
+## Offline
+
+`sw.js` precaches the shell (HTML, CSS, JS, icons, manifest) and the Jua font.
+Question screenshots from Supabase Storage are cached the first time they are
+seen. `/api/` is never cached by the service worker. The info base keeps its
+own copy in IndexedDB.
+
+**Bump `VERSION` in `sw.js` with every change to a file it caches**, or
+visitors keep the old copy. The update bar then offers the new one.
+
+## Local storage keys
+
+All start with `destinycorridors.`: `settings`, `trayOpen`, `session`,
+`clientKey`, `party`, `replaySpeed`.
+
+## Running locally
+
+Any static server works for the page, for example
+`python -m http.server 8765` in this folder. The API needs `vercel dev`, with a
+`.env` copied from `.env.example`.
