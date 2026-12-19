@@ -123,3 +123,18 @@
   .ib-card { transition: none; }
   .ib-card:hover { transform: none; }
 }
+
+/* Weapons and armour: lore keeps its own line breaks. */
+.ib-lore {
+  white-space: pre-line;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* "Show more" under a long list. */
+.ib-more {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+}

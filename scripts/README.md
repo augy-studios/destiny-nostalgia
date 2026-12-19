@@ -63,6 +63,13 @@ newer, and Node prints an "ExperimentalWarning: SQLite" line, which is
 harmless. On an older Node the script skips D1 and says so. The D1 run also
 keeps the Grimoire cards, Destiny 1's lore.
 
+With both games (the default), the run also rebuilds the info base's
+**weapons** and **armour** tables: every exotic and legendary item, one row per
+name, the Destiny 1 and Destiny 2 versions merged. Each has its flavour text,
+its lore (Destiny 2 lore, or a Destiny 1 Grimoire card of the same name), its
+type, rarity and element or class. Variants such as "(Adept)" fold into the
+base item. Run `migrations/003_destinycorridors_gear.sql` once first.
+
 If Bungie rejects the key, the run stops with Bungie's own reason (for example
 `ApiInvalidOrExpiredKey`): check the key was pasted whole.
 

@@ -24,10 +24,20 @@ const CATEGORIES = [
   ["factions", "Factions"],
   ["activities", "Activities"],
   ["bosses", "Bosses"],
+  ["weapons", "Weapons"],
+  ["armor", "Armour"],
   ["vendors", "Vendors"],
   ["facts", "Facts"],
 ];
 const LABEL = Object.fromEntries(CATEGORIES);
+
+// Thousands of rows each, with lore: not in the bundle. Each is fetched in
+// pages the first time its tab opens, and saved on its own for offline use.
+const GEAR = new Set(["weapons", "armor"]);
+
+// Cards drawn at first, and how many more each "Show more" adds.
+const FIRST_CARDS = 60;
+const MORE_CARDS = 120;
 
 // Columns every table shares, shown in the detail panel in a fixed place.
 const CORE_KEYS = new Set([
@@ -76,6 +86,9 @@ const FIELD_LABEL = {
   character_slug: "Character",
   location: "Location",
   category: "Category",
+  tier: "Rarity",
+  weapon_type: "Weapon type",
+  armor_type: "Armour type",
 };
 
 // What a card shows under the summary, in order, at most three.
@@ -94,6 +107,8 @@ const CARD_EXTRAS = {
   bosses: ["species_slug", "activity_slug"],
   vendors: ["location", "character_slug"],
   facts: ["category"],
+  weapons: ["tier", "weapon_type", "element_slug"],
+  armor: ["tier", "armor_type", "class_slug"],
 };
 
 const DB_NAME = "destinycorridors";
@@ -116,11 +131,11 @@ function openDb() {
   });
 }
 
-async function readSaved() {
+async function readSaved(key = KEY) {
   try {
     const db = await openDb();
     return await new Promise((resolve) => {
-      const req = db.transaction(STORE).objectStore(STORE).get(KEY);
+      const req = db.transaction(STORE).objectStore(STORE).get(key);
       req.onsuccess = () => resolve(req.result ?? null);
       req.onerror = () => resolve(null);
     });
@@ -129,12 +144,12 @@ async function readSaved() {
   }
 }
 
-async function writeSaved(value) {
+async function writeSaved(value, key = KEY) {
   try {
     const db = await openDb();
     await new Promise((resolve) => {
       const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).put(value, KEY);
+      tx.objectStore(STORE).put(value, key);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
       tx.onabort = () => resolve();
@@ -158,6 +173,9 @@ const state = {
   failed: null, // text, when nothing is cached and the load failed
   loading: false,
   openSlug: null,
+  shown: FIRST_CARDS, // cards drawn in the current list
+  // weapons and armor: { rows, version, savedAt, loading, loaded, offline, failed }
+  gear: {},
 };
 
 let root = null;
@@ -166,10 +184,16 @@ let nameIndex = new Map(); // "table:slug" -> row
 
 function indexRows() {
   nameIndex = new Map();
-  if (!state.data) return;
-  for (const [table, rows] of Object.entries(state.data.tables)) {
+  for (const [table, rows] of Object.entries(state.data?.tables ?? {})) {
     for (const row of rows) nameIndex.set(`${table}:${row.slug}`, row);
   }
+  for (const [table, g] of Object.entries(state.gear)) {
+    for (const row of g.rows ?? []) nameIndex.set(`${table}:${row.slug}`, row);
+  }
+}
+
+function tableRows(table) {
+  return GEAR.has(table) ? (state.gear[table]?.rows ?? []) : (state.data?.tables?.[table] ?? []);
 }
 
 // ---------------------------------------------------------------------------
@@ -272,12 +296,15 @@ function hostOf(url) {
 function matches(row, q, game) {
   if (game !== "all" && !(row.games ?? []).includes(game)) return false;
   if (!q) return true;
-  const hay = [row.name, row.summary, ...(row.aliases ?? [])].join(" ").toLowerCase();
+  const hay = [row.name, row.summary, row.tier, row.weapon_type, row.armor_type, ...(row.aliases ?? [])]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
   return q.split(/\s+/).every((word) => hay.includes(word));
 }
 
 function visibleRows(table = state.category) {
-  const rows = state.data?.tables?.[table] ?? [];
+  const rows = tableRows(table);
   const q = state.query.trim().toLowerCase();
   return rows.filter((row) => matches(row, q, state.game));
 }
@@ -327,8 +354,10 @@ function q(name) {
 
 function renderBanner() {
   const slot = q("banner");
-  if (state.offline && state.data) {
-    const when = state.data.savedAt ? new Date(state.data.savedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "an earlier visit";
+  const gear = GEAR.has(state.category) ? state.gear[state.category] : null;
+  const saved = gear ? (gear.offline && gear.rows ? gear : null) : state.offline && state.data ? state.data : null;
+  if (saved) {
+    const when = saved.savedAt ? new Date(saved.savedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "an earlier visit";
     slot.innerHTML = `<div class="banner warn"><span data-icon="wifiOff"></span><span>Showing your saved copy from ${escapeHtml(when)}</span></div>`;
   } else {
     slot.innerHTML = "";
@@ -372,11 +401,36 @@ function cardHtml(table, row) {
     </button>`;
 }
 
+// The list for weapons or armor before their rows are here.
+function gearPendingHtml(table) {
+  const g = state.gear[table] ?? {};
+  if (g.loading || !g.failed && !g.offline) {
+    const got = g.loaded ? ` (${g.loaded.toLocaleString()} so far)` : "";
+    return `<div class="empty"><span class="spinner" aria-hidden="true"></span><p>Loading ${escapeHtml(LABEL[table].toLowerCase())}${got}</p></div>`;
+  }
+  const text = g.offline
+    ? `You are offline and no ${LABEL[table].toLowerCase()} are saved yet. Open this tab once with a connection and it will be kept for later.`
+    : g.failed;
+  return `
+    <div class="empty">
+      <span data-icon="${g.offline ? "wifiOff" : "alert"}"></span>
+      <p>${escapeHtml(text)}</p>
+      <button class="btn btn-quiet small" type="button" data-ib-retry>Try again</button>
+    </div>`;
+}
+
 function renderList() {
   const cards = q("cards");
   const count = q("count");
 
-  if (!state.data) {
+  if (GEAR.has(state.category) && !state.gear[state.category]?.rows) {
+    count.textContent = "";
+    cards.innerHTML = gearPendingHtml(state.category);
+    hydrateIcons(cards);
+    return;
+  }
+
+  if (!state.data && !GEAR.has(state.category)) {
     count.textContent = "";
     if (state.loading) {
       cards.innerHTML = `<div class="empty"><span class="spinner" aria-hidden="true"></span><p>Loading the info base</p></div>`;
@@ -396,10 +450,16 @@ function renderList() {
   }
 
   const rows = visibleRows();
-  count.textContent = `${rows.length} ${rows.length === 1 ? "entry" : "entries"} in ${LABEL[state.category]}`;
+  count.textContent = `${rows.length.toLocaleString()} ${rows.length === 1 ? "entry" : "entries"} in ${LABEL[state.category]}`;
 
   if (rows.length) {
-    cards.innerHTML = rows.map((row) => cardHtml(state.category, row)).join("");
+    const shown = rows.slice(0, state.shown);
+    const left = rows.length - shown.length;
+    cards.innerHTML =
+      shown.map((row) => cardHtml(state.category, row)).join("") +
+      (left > 0
+        ? `<div class="ib-more"><button class="btn btn-quiet" type="button" data-ib-more>Show more (${left.toLocaleString()} left)</button></div>`
+        : "");
     return;
   }
 
@@ -439,7 +499,7 @@ function bungieHtml(bungie) {
 }
 
 function renderDetail(table, row) {
-  const own = Object.keys(row).filter((key) => !CORE_KEYS.has(key) && key !== "created_at");
+  const own = Object.keys(row).filter((key) => !CORE_KEYS.has(key) && key !== "created_at" && key !== "lore");
   const facts = own
     .map((key) => [FIELD_LABEL[key] ?? prettyKey(key), fieldHtml(table, key, row[key])])
     .filter(([, html]) => html);
@@ -461,6 +521,7 @@ function renderDetail(table, row) {
     ${row.summary ? `<p class="ib-lead">${escapeHtml(row.summary)}</p>` : ""}
     ${facts.length ? `<dl class="ib-dl">${facts.map(([label, html]) => `<dt>${escapeHtml(label)}</dt><dd>${html}</dd>`).join("")}</dl>` : ""}
     ${detailsHtml(row.details)}
+    ${row.lore ? `<p class="section-label">Lore</p><div class="ib-lore">${escapeHtml(row.lore)}</div>` : ""}
     ${sources ? `<p class="section-label">Sources</p><ul class="ib-sources">${sources}</ul>` : ""}
     ${bungieHtml(row.bungie)}`;
   hydrateIcons(body);
@@ -524,6 +585,72 @@ async function load() {
   applyPath();
 }
 
+// Weapons and armor: the saved copy shows at once; then, if the server's
+// version differs, every page is fetched again and saved. A failed or offline
+// load is only tried again on "Try again", on choosing the tab again, or when
+// the connection comes back, never in a loop.
+const gearLoads = {};
+
+function ensureGear(table) {
+  if (!GEAR.has(table)) return;
+  gearLoads[table] ??= loadGear(table);
+}
+
+function retryGear(table) {
+  if (gearLoads[table] && state.gear[table]?.loading) return;
+  delete gearLoads[table];
+  ensureGear(table);
+}
+
+function gearChanged(table) {
+  if (state.category !== table) return;
+  renderBanner();
+  renderList();
+}
+
+async function loadGear(table) {
+  const g = (state.gear[table] ??= { rows: null });
+  g.loading = true;
+  g.failed = null;
+  g.loaded = 0;
+  gearChanged(table);
+
+  if (!g.rows) {
+    const saved = await readSaved(`gear:${table}`);
+    if (saved?.rows) {
+      Object.assign(g, { rows: saved.rows, version: saved.version, savedAt: saved.savedAt });
+      indexRows();
+      gearChanged(table);
+      applyPath();
+    }
+  }
+
+  try {
+    const { version } = await call("GET", `/api/infobase?table=${table}&version=1`);
+    if (version !== g.version || !g.rows) {
+      const rows = [];
+      // The version in the address keeps the edge cache from mixing two syncs.
+      for (let page = 0; ; page++) {
+        const res = await call("GET", `/api/infobase?table=${table}&page=${page}&v=${encodeURIComponent(version)}`, undefined, { timeout: 30000 });
+        rows.push(...(res.rows ?? []));
+        g.loaded = rows.length;
+        if (!g.rows) gearChanged(table);
+        if (!res.more) break;
+      }
+      Object.assign(g, { rows, version, savedAt: Date.now() });
+      indexRows();
+      await writeSaved({ rows, version, savedAt: g.savedAt }, `gear:${table}`);
+    }
+    g.offline = false;
+  } catch (err) {
+    if (err?.code === "offline" || !navigator.onLine || g.rows) g.offline = true;
+    else g.failed = errorText(err);
+  }
+  g.loading = false;
+  gearChanged(table);
+  applyPath();
+}
+
 // Reads /infobase/<category>/<slug> and moves the view to match.
 function applyPath() {
   const [view, table, slug] = routeParts();
@@ -532,9 +659,12 @@ function applyPath() {
   if (view !== "infobase") return;
   if (table && Object.hasOwn(LABEL, table) && table !== state.category) {
     state.category = table;
+    state.shown = FIRST_CARDS;
     renderAll();
   }
-  if (table && slug && state.data && state.openSlug !== `${table}:${slug}`) {
+  ensureGear(state.category);
+  const ready = GEAR.has(table) ? state.gear[table]?.rows : state.data;
+  if (table && slug && ready && state.openSlug !== `${table}:${slug}`) {
     openDetail(table, slug, { push: false });
   }
 }
@@ -545,6 +675,10 @@ function applyPath() {
 
 function selectCategory(id) {
   state.category = id;
+  state.shown = FIRST_CARDS;
+  const g = state.gear[id];
+  if (g?.failed || g?.offline) retryGear(id);
+  else ensureGear(id);
   setPath(id);
   renderAll();
   q("tabs").querySelector(".active")?.scrollIntoView({ block: "nearest", inline: "center" });
@@ -558,13 +692,21 @@ function bind() {
     const game = event.target.closest("[data-game]");
     if (game) {
       state.game = game.dataset.game;
+      state.shown = FIRST_CARDS;
       renderGames();
       renderList();
       return undefined;
     }
 
     if (event.target.closest("[data-ib-retry]")) {
-      load();
+      if (GEAR.has(state.category)) retryGear(state.category);
+      else load();
+      return undefined;
+    }
+
+    if (event.target.closest("[data-ib-more]")) {
+      state.shown += MORE_CARDS;
+      renderList();
       return undefined;
     }
 
@@ -587,6 +729,7 @@ function bind() {
 
   q("search").addEventListener("input", (event) => {
     state.query = event.target.value;
+    state.shown = FIRST_CARDS;
     renderList();
   });
 
@@ -611,6 +754,7 @@ function bind() {
 
   onRoute(applyPath);
   window.addEventListener("online", () => {
+    if (GEAR.has(state.category) && (state.gear[state.category]?.offline || state.gear[state.category]?.failed)) retryGear(state.category);
     if (state.offline || !state.data) load();
   });
   window.addEventListener("offline", () => {

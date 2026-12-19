@@ -234,6 +234,18 @@ async function syncD2(summary) {
     const res = await fetchPolite(`${BUNGIE}${path}`, {}, definition);
     const all = await res.json();
 
+    // Kept for the weapons and armour tables, built once both games are read.
+    if (definition === "DestinyDamageTypeDefinition") {
+      for (const [hash, def] of Object.entries(all)) gearSource.d2Damage.set(Number(hash), display(def).name);
+    } else if (definition === "DestinyInventoryItemDefinition") {
+      collectGearD2(all);
+    } else if (definition === "DestinyLoreDefinition") {
+      for (const [hash, def] of Object.entries(all)) {
+        const { name, description } = display(def);
+        if (description) gearSource.d2Lore.set(Number(hash), { name, text: description });
+      }
+    }
+
     if (definition === "DestinyActivityTypeDefinition") {
       for (const [hash, def] of Object.entries(all)) typeNames.set(Number(hash), display(def).name);
       continue; // helper only
@@ -443,11 +455,241 @@ async function syncD1(summary) {
       console.log(`  ${definition}: ${rows.length} rows${dryRun ? " (dry run, not written)" : ""}`);
       if (!dryRun) await upsertRows(rows);
     }
+    collectGearD1(read, tables);
   } finally {
     db.close();
     await rm(dir, { recursive: true, force: true });
   }
   return names;
+}
+
+// ---------------------------------------------------------------------------
+// Weapons and armour (destinycorridors_weapons, destinycorridors_armor)
+// ---------------------------------------------------------------------------
+
+// Every exotic and legendary weapon and armour piece, one row per name, with
+// the Destiny 1 and Destiny 2 versions of an item merged. No images.
+
+const GEAR_TIERS = new Set(["Exotic", "Legendary"]);
+const ELEMENT_SLUGS = new Set(["kinetic", "arc", "solar", "void", "stasis", "strand"]);
+const CLASS_SLUGS = { 0: "titan", 1: "hunter", 2: "warlock" };
+const ITEM_DEF = "DestinyInventoryItemDefinition";
+
+const gearSource = {
+  d1: null, // [{ ...item }] once read
+  d2: null,
+  d1Damage: new Map(), // enumValue -> name
+  d2Damage: new Map(), // hash -> name
+  d1Grimoire: new Map(), // lowercase card name -> text
+  d2Lore: new Map(), // loreHash -> { name, text }
+};
+
+// "Fatebringer (Adept)" -> { base: "Fatebringer", variant: "Adept" }
+function splitVariant(name) {
+  const m = /^(.*\S)\s*\(([^()]+)\)\s*$/.exec(name);
+  return m ? { base: m[1], variant: m[2].trim() } : { base: name, variant: null };
+}
+
+function collectGearD2(all) {
+  gearSource.d2 = [];
+  for (const [hashKey, def] of Object.entries(all)) {
+    if (def.redacted || def.equippable === false) continue;
+    if (def.itemType !== 3 && def.itemType !== 2) continue;
+    const tier = def.inventory?.tierTypeName;
+    const name = display(def).name;
+    if (!GEAR_TIERS.has(tier) || !name) continue;
+    gearSource.d2.push({
+      kind: def.itemType === 3 ? "weapon" : "armor",
+      hash: Number(hashKey),
+      index: def.index ?? 0,
+      name,
+      tier,
+      type: text1(def.itemTypeDisplayName),
+      flavour: text1(def.flavorText) || display(def).description,
+      loreHash: def.loreHash ?? null,
+      damageHash: def.defaultDamageTypeHash ?? null,
+      classType: def.classType,
+    });
+  }
+}
+
+function collectGearD1(read, tables) {
+  if (tables.has("DestinyDamageTypeDefinition")) {
+    for (const d of read("DestinyDamageTypeDefinition")) gearSource.d1Damage.set(d.enumValue, text1(d.damageTypeName));
+  }
+  if (tables.has("DestinyGrimoireCardDefinition")) {
+    for (const d of read("DestinyGrimoireCardDefinition")) {
+      const name = text1(d.cardName).toLowerCase();
+      const text = plain(d.cardDescription);
+      if (name && text && !gearSource.d1Grimoire.has(name)) gearSource.d1Grimoire.set(name, text);
+    }
+  }
+  gearSource.d1 = [];
+  for (const d of read(ITEM_DEF)) {
+    if (d.redacted || d.equippable === false) continue;
+    if (d.itemType !== 3 && d.itemType !== 2) continue;
+    const name = text1(d.itemName);
+    if (!GEAR_TIERS.has(d.tierTypeName) || !name) continue;
+    gearSource.d1.push({
+      kind: d.itemType === 3 ? "weapon" : "armor",
+      hash: Number(d.hash ?? d.itemHash),
+      index: d.index ?? 0,
+      name,
+      tier: d.tierTypeName,
+      type: text1(d.itemTypeName),
+      flavour: text1(d.itemDescription),
+      damageTypes: Array.isArray(d.damageTypes) ? d.damageTypes.filter((v) => v > 0) : [],
+      classType: d.classType,
+    });
+  }
+}
+
+function slugify(name) {
+  return name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/['\u2019]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+// One game's items of one kind, grouped by name without the variant: the
+// plain version wins, then one with lore, then flavour text, then the newest.
+function bestByName(items, game) {
+  const groups = new Map();
+  for (const item of items) {
+    const { base, variant } = splitVariant(item.name);
+    const key = base.toLowerCase();
+    if (!groups.has(key)) groups.set(key, { base, items: [], variants: new Set() });
+    const g = groups.get(key);
+    g.items.push({ ...item, variant });
+    if (variant) g.variants.add(variant);
+  }
+  const score = (i) =>
+    (i.variant ? 0 : 8) +
+    (game === "d2" && i.loreHash && gearSource.d2Lore.has(i.loreHash) ? 4 : 0) +
+    (i.flavour ? 2 : 0) +
+    (i.tier === "Exotic" ? 1 : 0);
+  for (const g of groups.values()) {
+    g.items.sort((a, b) => score(b) - score(a) || b.index - a.index);
+    g.best = g.items[0];
+  }
+  return groups;
+}
+
+function elementOfD2(item) {
+  const name = gearSource.d2Damage.get(item.damageHash);
+  const slug = name ? name.toLowerCase() : null;
+  return ELEMENT_SLUGS.has(slug) ? slug : null;
+}
+
+function elementsOfD1(item) {
+  return item.damageTypes.map((v) => gearSource.d1Damage.get(v)).filter(Boolean);
+}
+
+function buildGear(kind, syncedAt) {
+  const d1 = bestByName(gearSource.d1.filter((i) => i.kind === kind), "d1");
+  const d2 = bestByName(gearSource.d2.filter((i) => i.kind === kind), "d2");
+  const keys = new Set([...d1.keys(), ...d2.keys()]);
+  const rows = [];
+  const usedSlugs = new Set();
+
+  for (const key of [...keys].sort()) {
+    const a = d1.get(key)?.best ?? null; // Destiny 1 version
+    const b = d2.get(key)?.best ?? null; // Destiny 2 version
+    const name = (d2.get(key) ?? d1.get(key)).base;
+    const games = [a && "d1", b && "d2"].filter(Boolean);
+    const details = {};
+
+    // Lore: Destiny 2's own entry, else a Destiny 1 Grimoire card of that name.
+    let lore = null;
+    const d2Lore = b?.loreHash ? gearSource.d2Lore.get(b.loreHash) : null;
+    if (d2Lore) {
+      lore = d2Lore.text;
+      details.lore_from = "Destiny 2 lore";
+      if (d2Lore.name && d2Lore.name.toLowerCase() !== key) details.lore_title = d2Lore.name;
+    } else if (gearSource.d1Grimoire.has(key)) {
+      lore = gearSource.d1Grimoire.get(key);
+      details.lore_from = "Destiny 1 Grimoire";
+    }
+
+    const variants = [...new Set([...(d1.get(key)?.variants ?? []), ...(d2.get(key)?.variants ?? [])])].sort();
+    if (variants.length) details.variants = variants;
+
+    const row = {
+      name,
+      games,
+      summary: b?.flavour || a?.flavour || null,
+      details,
+      source_urls: b ? [`https://www.light.gg/db/items/${b.hash}/`] : [],
+      bungie: Object.fromEntries([a && ["d1", { def: ITEM_DEF, hash: a.hash }], b && ["d2", { def: ITEM_DEF, hash: b.hash }]].filter(Boolean)),
+      tier: (b ?? a).tier,
+      lore,
+      updated_at: syncedAt,
+    };
+    row.sort_order = row.tier === "Exotic" ? 0 : 10;
+
+    if (kind === "weapon") {
+      row.weapon_type = b?.type || a?.type || null;
+      let element = b ? elementOfD2(b) : null;
+      if (!element && a) {
+        const names = elementsOfD1(a);
+        if (names.length === 1 && ELEMENT_SLUGS.has(names[0].toLowerCase())) element = names[0].toLowerCase();
+        else if (names.length > 1) details.elements = names;
+      }
+      row.element_slug = element;
+    } else {
+      row.armor_type = b?.type || a?.type || null;
+      row.class_slug = CLASS_SLUGS[(b ?? a).classType] ?? null;
+    }
+
+    let slug = slugify(name) || `item-${(b ?? a).hash}`;
+    for (let n = 2; usedSlugs.has(slug); n++) slug = `${slugify(name) || "item"}-${n}`;
+    usedSlugs.add(slug);
+    rows.push({ slug, ...row });
+  }
+  return rows;
+}
+
+async function upsertGear(table, rows) {
+  for (let i = 0; i < rows.length; i += BATCH) {
+    const res = await fetch(`${env.supabaseUrl}/rest/v1/${table}?on_conflict=slug`, {
+      method: "POST",
+      headers: dbHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+      body: JSON.stringify(rows.slice(i, i + BATCH)),
+    });
+    if (res.status === 404 || (res.status === 400 && /PGRST20[45]|does not exist/.test(await res.clone().text()))) {
+      throw new Error(`${table} does not exist yet. Run migrations/003_destinycorridors_gear.sql first.`);
+    }
+    if (!res.ok) throw new Error(`upsert ${table}: ${res.status} ${(await res.text()).slice(0, 200)}`);
+    await sleep(150);
+  }
+}
+
+async function syncGear(summary) {
+  if (!gearSource.d1 || !gearSource.d2) {
+    console.log("Weapons and armour: needs both games in one run (--game both), skipped.");
+    summary.notes.push("weapons and armour: skipped, run with --game both to rebuild them");
+    return;
+  }
+  console.log("Weapons and armour: merging Destiny 1 and Destiny 2");
+  const syncedAt = new Date().toISOString();
+  for (const [kind, table] of [["weapon", "destinycorridors_weapons"], ["armor", "destinycorridors_armor"]]) {
+    const rows = buildGear(kind, syncedAt);
+    const withLore = rows.filter((r) => r.lore).length;
+    const both = rows.filter((r) => r.games.length === 2).length;
+    const size = Buffer.byteLength(JSON.stringify(rows));
+    summary.counts[table] = rows.length;
+    console.log(`  ${table}: ${rows.length} rows, ${withLore} with lore, ${both} in both games, ${(size / 1048576).toFixed(1)} MB${dryRun ? " (dry run, not written)" : ""}`);
+    if (dryRun) {
+      for (const r of rows.filter((x) => x.tier === "Exotic" && x.games.length === 2).slice(0, 2)) {
+        console.log(`    e.g. ${r.name}: ${r.weapon_type ?? r.armor_type}, ${r.element_slug ?? r.class_slug ?? "any"}, lore ${r.lore ? r.lore.length + " chars from " + r.details.lore_from : "none"}`);
+      }
+    } else {
+      await upsertGear(table, rows);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -516,6 +758,8 @@ for (const game of games) {
   if (names && haveDb) await fillRefs(game, names, summary);
   else if (names) console.log("No database settings, so skipping the name matching.");
 }
+
+await syncGear(summary);
 
 console.log("\nSummary");
 for (const [label, n] of Object.entries(summary.counts)) console.log(`  ${label}: ${n} rows`);

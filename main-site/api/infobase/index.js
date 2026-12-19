@@ -1,7 +1,13 @@
 // The info base, read only.
 //
 //   GET /api/infobase?table=<name>        one curated table
-//   GET /api/infobase?bundle=1            all of them, with an ETag
+//   GET /api/infobase?bundle=1            all of them, with an ETag, except
+//                                         weapons and armor (too big for one reply)
+//   GET /api/infobase?table=weapons|armor&page=<n>
+//                                         500 rows at a time -> { rows, page, more }
+//   GET /api/infobase?table=weapons|armor&version=1
+//                                         -> { version }: changes whenever a sync
+//                                         writes, so the browser knows to reload
 //   GET /api/infobase?manifest=<definition>&game=d1|d2&q=<name>
 //                                         search Bungie's manifest by name
 //
@@ -30,7 +36,13 @@ const TABLES = {
   bosses: ["species_slug", "activity_slug"],
   vendors: ["location", "character_slug"],
   facts: ["category"],
+  weapons: ["tier", "weapon_type", "element_slug", "lore"],
+  armor: ["tier", "armor_type", "class_slug", "lore"],
 };
+
+// Thousands of rows with lore each: never in the bundle, always paged.
+const PAGED = new Set(["weapons", "armor"]);
+const PAGE_SIZE = 500;
 
 const CACHE = "public, s-maxage=300, stale-while-revalidate=86400";
 
@@ -39,8 +51,26 @@ function fetchTable(short) {
   return rest(`destinycorridors_${short}?select=${columns}&order=sort_order.asc,name.asc&limit=5000`);
 }
 
+async function fetchPage(short, page) {
+  const columns = [...CORE, ...TABLES[short], ...STAMP].join(",");
+  const rows =
+    (await rest(
+      `destinycorridors_${short}?select=${columns}&order=sort_order.asc,name.asc,id.asc` +
+        `&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
+    )) ?? [];
+  return { table: short, page, rows, more: rows.length === PAGE_SIZE };
+}
+
+// The newest write and the highest id: the sync stamps every row it writes,
+// so this moves on each sync, and on any row added.
+async function pagedVersion(short) {
+  const [newest] = (await rest(`destinycorridors_${short}?select=updated_at&order=updated_at.desc&limit=1`)) ?? [];
+  const [last] = (await rest(`destinycorridors_${short}?select=id&order=id.desc&limit=1`)) ?? [];
+  return { table: short, version: `${newest?.updated_at ?? "none"}/${last?.id ?? 0}` };
+}
+
 async function bundle(req, res) {
-  const names = Object.keys(TABLES);
+  const names = Object.keys(TABLES).filter((name) => !PAGED.has(name));
   const lists = await Promise.all(names.map(fetchTable));
   const tables = Object.fromEntries(names.map((n, i) => [n, lists[i] ?? []]));
 
@@ -90,6 +120,16 @@ export default endpoint({
 
     const table = String(query.table ?? "");
     if (!Object.hasOwn(TABLES, table)) throw new HttpError(400, "bad_table");
+    if (PAGED.has(table)) {
+      if (query.version) {
+        res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
+        return pagedVersion(table);
+      }
+      const page = Number(query.page ?? 0);
+      if (!Number.isInteger(page) || page < 0 || page > 100) throw new HttpError(400, "bad_page");
+      res.setHeader("Cache-Control", CACHE);
+      return fetchPage(table, page);
+    }
     res.setHeader("Cache-Control", CACHE);
     return { table, rows: (await fetchTable(table)) ?? [] };
   },

@@ -29,14 +29,16 @@ from there.
 ## Setting up
 
 1. Create the tables: run `migrations/001_destinycorridors_schema.sql`, then
-   `002_destinycorridors_infobase_seed.sql`, in the Supabase SQL editor.
+   `002_destinycorridors_infobase_seed.sql`, then
+   `003_destinycorridors_gear.sql`, in the Supabase SQL editor.
 2. In Vercel, import this repo with **Root Directory** `main-site`, and set the
    environment variables in `main-site/.env.example`.
 3. Point `corridors.uwuapps.org` at the Vercel project.
 4. Register an account on the site, then make it an admin (the SQL is in
    `migrations/README.md`).
-5. Optional: get a Bungie API key and run `scripts/sync-bungie.mjs` to pull in
-   Bungie's manifest (steps in `scripts/README.md`).
+5. Get a Bungie API key and run `scripts/sync-bungie.mjs` to pull in Bungie's
+   manifest. It also fills the info base's weapons and armour (steps in
+   `scripts/README.md`).
 
 ## Icon
 

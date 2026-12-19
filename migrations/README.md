@@ -11,6 +11,7 @@ with the next number.
 |---|---|---|
 | `001_destinycorridors_schema.sql` | Every table, view and function, the question image bucket, and row level security | Yes |
 | `002_destinycorridors_infobase_seed.sql` | The curated info base: releases, history, lore timeline, destinations, species, factions, characters, vendors, classes, elements, subclasses, activities, bosses and facts | Yes, existing rows are left alone |
+| `003_destinycorridors_gear.sql` | Empty weapons and armour tables for the info base. `scripts/sync-bungie.mjs` fills them | Yes |
 
 ## After 001: make yourself an admin
 
