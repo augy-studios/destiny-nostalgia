@@ -10,7 +10,8 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 
 | Path | What it is |
 | --- | --- |
-| `index.html` | The one page. Views are swapped by `js/app.js` from the URL hash (`#home`, `#infobase`, `#boards`, `#party`, `#account`). |
+| `index.html` | The one page. `js/app.js` shows the view the path names: `/`, `/infobase`, `/infobase/<table>/<slug>`, `/boards`, `/party`, `/account`. |
+| `js/router.js` | Paths without a `#`: history, back and forward, in-site links, and old `#view` links moved to paths. |
 | `css/theme.css` | The UwU Apps theme, copied from `docs/uwuapps-theme.md` section 1. Edit the spec, then copy it again; do not edit this by hand. |
 | `css/style.css` | Site layout and the shared components. `engine.css`, `party.css`, `account.css` and `infobase.css` style their own views. |
 | `js/theme.js` | Brand swatch, light or dark, and time based mode (light 09:00 to 18:00). A copy of its pre-paint part sits inline in `index.html`. |
@@ -122,6 +123,10 @@ All start with `destinycorridors.`: `settings`, `trayOpen`, `session`,
 
 ## Running locally
 
-Any static server works for the page, for example
-`python -m http.server 8765` in this folder. The API needs `vercel dev`, with a
-`.env` copied from `.env.example`.
+Use `vercel dev`, with a `.env` copied from `.env.example`: it runs the API and
+the rewrites in `vercel.json` that send `/infobase`, `/boards`, `/party`,
+`/account` and `/join` to the page. A plain static server (`python -m
+http.server`) only serves `/`; the other paths give a 404 there.
+
+When adding a view, add its path to the rewrites in `vercel.json` and to
+`SITE_PATHS` in `sw.js`.

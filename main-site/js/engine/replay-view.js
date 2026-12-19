@@ -11,6 +11,7 @@ import { escapeHtml, formatMs, hydrateIcons } from "../ui.js";
 import { getGame } from "../games/index.js";
 import { ReplayController, SPEEDS, describeFrame } from "./replay.js";
 import { copySeed, readReplayLink, resolveReplayLink, shareReplay } from "./share.js";
+import { navigate } from "../router.js";
 
 const UNKNOWN_GAME = "This replay is for a game this version does not have.";
 
@@ -57,9 +58,9 @@ export function closeReplay() {
   back.forEach((s) => (s.hidden = false));
   if (fromLink) {
     fromLink = false;
-    history.replaceState(null, "", location.pathname + location.hash);
+    history.replaceState(null, "", location.pathname);
   }
-  if (!back.length) location.hash = "#home";
+  if (!back.length) navigate("/");
   document.dispatchEvent(new CustomEvent("dct:replay-closed"));
 }
 

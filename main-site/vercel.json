@@ -4,7 +4,9 @@
     "cleanUrls": true,
     "regions": ["sin1"],
     "rewrites": [
-        { "source": "/join", "destination": "/" }
+        { "source": "/join", "destination": "/" },
+        { "source": "/:view(infobase|boards|party|account)", "destination": "/" },
+        { "source": "/infobase/:path*", "destination": "/" }
     ],
     "functions": {
         "api/game/*.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },

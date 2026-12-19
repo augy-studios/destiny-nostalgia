@@ -1,5 +1,5 @@
-// The home view: what the site is, and where to go. Cards link by hash, so
-// the router in app.js does the switching.
+// The home view: what the site is, and where to go. Cards are plain links to
+// each view's path, which js/router.js turns into a view switch.
 
 import { hydrateIcons } from "./ui.js";
 
@@ -49,7 +49,7 @@ export function mount(el) {
       <div class="grid-2">
         ${CARDS.map(
           (c) => `
-          <a class="card glass link-card" href="#${c.hash}">
+          <a class="card glass link-card" href="/${c.hash}">
             <span class="card-icon" data-icon="${c.icon}"></span>
             <span class="link-card-title">${c.title}</span>
             <span class="muted">${c.text}</span>

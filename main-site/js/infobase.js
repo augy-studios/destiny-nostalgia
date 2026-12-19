@@ -4,10 +4,11 @@
 // Data comes from /api/infobase?bundle=1 and is kept in IndexedDB so the
 // view works offline: the saved copy shows at once, then it is refreshed.
 //
-// Deep links: #infobase/<category>/<slug>. app.js routes on the first
-// segment only, so this module reads the rest of the hash itself.
+// Deep links: /infobase/<category>/<slug>. app.js routes on the first
+// segment only, so this module reads the rest of the path itself.
 
 import { call, errorText } from "./api.js";
+import { navigate, onRoute, routeParts } from "./router.js";
 import { escapeHtml, hydrateIcons, openModal, closeModal } from "./ui.js";
 
 const CATEGORIES = [
@@ -193,8 +194,8 @@ function gameBadges(games) {
     .join("");
 }
 
-function hashFor(table, slug) {
-  return `#infobase/${encodeURIComponent(table)}${slug ? `/${encodeURIComponent(slug)}` : ""}`;
+function pathFor(table, slug) {
+  return `/infobase/${encodeURIComponent(table)}${slug ? `/${encodeURIComponent(slug)}` : ""}`;
 }
 
 // A field value as plain text (cards) or HTML with links (detail panel).
@@ -219,7 +220,7 @@ function fieldHtml(table, key, value) {
   if (target) {
     const row = nameIndex.get(`${target}:${value}`);
     if (row) {
-      return `<a class="ib-link" href="${escapeHtml(hashFor(target, row.slug))}" data-table="${escapeHtml(target)}" data-slug="${escapeHtml(row.slug)}">${escapeHtml(row.name)}</a>`;
+      return `<a class="ib-link" href="${escapeHtml(pathFor(target, row.slug))}" data-table="${escapeHtml(target)}" data-slug="${escapeHtml(row.slug)}">${escapeHtml(row.name)}</a>`;
     }
   }
   return escapeHtml(fieldText(table, key, value));
@@ -472,13 +473,15 @@ function openDetail(table, slug, { push = true } = {}) {
   renderDetail(table, row);
   openModal("infobaseModal");
   modal.querySelector(".modal").scrollTop = 0;
-  if (push) setHash(table, slug);
+  if (push) setPath(table, slug);
   return true;
 }
 
-function setHash(table, slug) {
-  const next = hashFor(table, slug);
-  if (location.hash !== next) history.replaceState(null, "", next);
+// Keeps the address in step with what is on screen, without a new history
+// entry per click. Only while the info base is the view on show.
+function setPath(table, slug) {
+  if (routeParts()[0] !== "infobase") return;
+  navigate(pathFor(table, slug), { replace: true, silent: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -497,7 +500,7 @@ async function load() {
   }
   state.loading = !state.data;
   renderAll();
-  applyHash();
+  applyPath();
 
   try {
     const fresh = await call("GET", "/api/infobase?bundle=1");
@@ -518,20 +521,15 @@ async function load() {
   }
   state.loading = false;
   renderAll();
-  applyHash();
+  applyPath();
 }
 
-// Reads #infobase/<category>/<slug> and moves the view to match.
-function applyHash() {
-  const parts = location.hash.replace(/^#/, "").split("/").map((p) => {
-    try {
-      return decodeURIComponent(p);
-    } catch {
-      return p;
-    }
-  });
-  if (parts[0] !== "infobase") return;
-  const [, table, slug] = parts;
+// Reads /infobase/<category>/<slug> and moves the view to match.
+function applyPath() {
+  const [view, table, slug] = routeParts();
+  // Back or forward to an address with no row in it: close the open one.
+  if ((view !== "infobase" || !slug) && state.openSlug) closeModal("infobaseModal");
+  if (view !== "infobase") return;
   if (table && Object.hasOwn(LABEL, table) && table !== state.category) {
     state.category = table;
     renderAll();
@@ -547,7 +545,7 @@ function applyHash() {
 
 function selectCategory(id) {
   state.category = id;
-  setHash(id);
+  setPath(id);
   renderAll();
   q("tabs").querySelector(".active")?.scrollIntoView({ block: "nearest", inline: "center" });
 }
@@ -607,11 +605,11 @@ function bind() {
   new MutationObserver(() => {
     if (modal.classList.contains("hidden") && state.openSlug) {
       state.openSlug = null;
-      if (location.hash.startsWith("#infobase/")) setHash(state.category);
+      setPath(state.category);
     }
   }).observe(modal, { attributes: true, attributeFilter: ["class"] });
 
-  window.addEventListener("hashchange", applyHash);
+  onRoute(applyPath);
   window.addEventListener("online", () => {
     if (state.offline || !state.data) load();
   });
@@ -647,7 +645,7 @@ export function mount(el) {
 // last attempt left us offline or empty.
 export function show() {
   if (!state.mounted) return;
-  applyHash();
+  applyPath();
   if (!state.data && !state.loading) load();
 }
 

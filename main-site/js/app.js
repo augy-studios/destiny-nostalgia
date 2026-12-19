@@ -3,6 +3,7 @@ import { hydrateIcons, openModal, closeModal, closeTopModal, toast } from "./ui.
 import { initUpdateBar } from "./update-bar.js";
 import { initSettings } from "./settings.js";
 import { initTray, setActiveTab, VIEWS } from "./tray.js";
+import { initRouter, navigate, onRoute, pathForView, viewFromPath } from "./router.js";
 
 /* Theme modal, per uwuapps-theme.md section 6. */
 
@@ -119,7 +120,8 @@ async function loadView(name) {
   return mod;
 }
 
-export async function showView(name, { updateHash = true } = {}) {
+// updateUrl moves the address to the view's path, as a new history entry.
+export async function showView(name, { updateUrl = true } = {}) {
   if (!VIEWS.includes(name)) name = "home";
 
   for (const v of VIEWS) {
@@ -131,7 +133,8 @@ export async function showView(name, { updateHash = true } = {}) {
   if (replay) replay.hidden = true;
 
   setActiveTab(name);
-  if (updateHash && location.hash !== `#${name}`) history.replaceState(null, "", `${location.pathname}${location.search}#${name}`);
+  // Silent: this function is already showing the view the path names.
+  if (updateUrl && viewFromPath() !== name) navigate(pathForView(name), { silent: true });
 
   currentView = name;
   const mod = await loadView(name);
@@ -143,11 +146,6 @@ export async function showView(name, { updateHash = true } = {}) {
     console.warn(`view ${name} show failed:`, err);
   }
   document.dispatchEvent(new CustomEvent("dct:view", { detail: { name } }));
-}
-
-function viewFromHash() {
-  const name = location.hash.replace(/^#/, "");
-  return VIEWS.includes(name) ? name : "home";
 }
 
 /* Links that open something on boot: a replay, or a party. */
@@ -172,7 +170,7 @@ async function openLinks() {
 
   const code = params.get("join") || (location.pathname.replace(/\/+$/, "") === "/join" ? params.get("id") : null);
   if (code) {
-    await showView("party", { updateHash: false });
+    await showView("party", { updateUrl: false });
     try {
       const { openJoin } = await import("./party.js");
       await openJoin(code);
@@ -194,12 +192,13 @@ function boot() {
   initSettings();
   initUpdateBar();
 
-  window.addEventListener("hashchange", () => {
-    const name = viewFromHash();
-    if (name !== currentView) showView(name, { updateHash: false });
+  initRouter();
+  onRoute(() => {
+    const name = viewFromPath();
+    if (name !== currentView) showView(name, { updateUrl: false });
   });
 
-  showView(viewFromHash(), { updateHash: false }).then(openLinks);
+  showView(viewFromPath(), { updateUrl: false }).then(openLinks);
 }
 
 boot();

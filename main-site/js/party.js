@@ -15,6 +15,7 @@ import { listGames } from "./games/index.js";
 import { getSettings, onSettingsChange } from "./settings.js";
 import { qrToSvg } from "./qr.js";
 import { escapeHtml, hydrateIcons, copyText, toast } from "./ui.js";
+import { navigate } from "./router.js";
 
 export const MAX_PLAYERS = 8;
 const HOST_PID = "host";
@@ -812,8 +813,9 @@ export function openJoin(input) {
     pendingJoin = c;
     return;
   }
-  if (location.hash !== "#party") location.hash = "#party";
-  if (location.pathname === "/join") history.replaceState(null, "", `/${location.hash}`);
+  // The invite has been read: show /party in its place, so a reload or a
+  // shared address does not join again.
+  navigate("/party", { replace: true });
   $("partyCode").value = c;
   if (isValidCode(c)) joinParty(c);
   else formNote(`A code is ${CODE_LENGTH} characters.`);
