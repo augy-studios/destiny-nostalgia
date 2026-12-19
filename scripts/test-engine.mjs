@@ -1,0 +1,205 @@
+// Checks the game engine with a tiny throwaway game that lives only in this
+// file. Run: node scripts/test-engine.mjs
+// Covers seeds, deterministic setup, sessions with undo, packing, scoring and
+// the server's verification (tampered logs, impossible clocks).
+
+import assert from "node:assert/strict";
+import { GAMES } from "../main-site/js/games/index.js";
+import { newSeed, parseSeed, randomSource, randInt, shuffle } from "../main-site/js/engine/seed.js";
+import { GameSession } from "../main-site/js/engine/session.js";
+import { evaluate, setupState, progressFactor, turnPoints, turnSpeed, gameSpeed, undoFactor } from "../main-site/js/engine/rules.js";
+import { cleanLog, packLog, unpackLog } from "../main-site/js/engine/record.js";
+import { ReplayController } from "../main-site/js/engine/replay.js";
+import { judge } from "../main-site/api/_lib/verify.js";
+
+// A guessing game: each turn has a hidden digit from the seed, the player
+// guesses a digit, right is worth 1000.
+const TEST = {
+  id: "test-digits",
+  code: "TD",
+  title: "Test Digits",
+  rulesVersion: 1,
+  turnTargetMs: 5000,
+  setup(seed, context, rng) {
+    const n = context.turns ?? 4;
+    const targets = Array.from({ length: n }, () => randInt(rng, 10));
+    return { targets, guesses: [], order: shuffle([0, 1, 2, 3, 4], rng) };
+  },
+  turnCount: (s) => s.targets.length,
+  currentTurn: (s) => s.guesses.length,
+  validAction: (s, a) => Number.isInteger(a) && a >= 0 && a <= 9 && s.guesses.length < s.targets.length,
+  apply: (s, a) => ({ ...s, guesses: [...s.guesses, a] }),
+  turnOutcome: (s, i) => ({ base: s.guesses[i] === s.targets[i] ? 1000 : 0 }),
+  isOver: (s) => s.guesses.length >= s.targets.length,
+};
+GAMES.push(TEST);
+
+let passed = 0;
+async function check(name, fn) {
+  try {
+    await fn();
+    passed++;
+    console.log(`ok   ${name}`);
+  } catch (err) {
+    console.error(`FAIL ${name}\n${err.stack}`);
+    process.exitCode = 1;
+  }
+}
+
+// A session on a clock the test drives by hand.
+function playGame(seedText, steps, context = { turns: 4 }) {
+  let now = 0;
+  const s = new GameSession(TEST, seedText, context, { clock: () => now });
+  const target = (i) => s.state.targets[i];
+  for (const step of steps) {
+    now += step.dt;
+    if (step.undo) assert.ok(s.undo());
+    else assert.ok(s.act(step.right ? target(s.turn) : (target(s.turn) + 1) % 10));
+  }
+  return s;
+}
+const rightAll = (dt) => Array.from({ length: 4 }, () => ({ dt, right: true }));
+
+await check("seeds round trip, and bad ones are refused", () => {
+  const seed = newSeed("TD");
+  assert.match(seed.text, /^TD-[BCDFGHJKLMNPQRSTVWXYZ2-9]{4}-[BCDFGHJKLMNPQRSTVWXYZ2-9]{4}$/);
+  assert.deepEqual(parseSeed(seed.text), seed);
+  assert.deepEqual(parseSeed(seed.text.toLowerCase().replace(/-/g, " ")), seed);
+  assert.equal(parseSeed("TD-AAAA-AAAA"), null); // A is not in the alphabet
+  assert.equal(parseSeed("nonsense"), null);
+  assert.equal(parseSeed(""), null);
+  assert.equal(newSeed("bad code"), null);
+  assert.notEqual(newSeed("TD").text, newSeed("TD").text);
+});
+
+await check("the same seed makes the same setup, another seed another", () => {
+  const a = setupState(TEST, "TD-BCDF-GHJK", { turns: 6 });
+  const b = setupState(TEST, "TD-BCDF-GHJK", { turns: 6 });
+  assert.deepEqual(a, b);
+  const c = setupState(TEST, "TD-BCDF-GHJL", { turns: 6 });
+  assert.notDeepEqual(a, c);
+  assert.throws(() => setupState(TEST, "XX-BCDF-GHJK", {}), /another game/);
+  const r1 = randomSource(1234);
+  const r2 = randomSource(1234);
+  assert.deepEqual([r1(), r1(), r1()], [r2(), r2(), r2()]);
+  assert.deepEqual([...shuffle([1, 2, 3, 4, 5], randomSource(9))].sort(), [1, 2, 3, 4, 5]);
+});
+
+await check("a session acts, refuses bad moves, and undoes without limit", () => {
+  let now = 0;
+  const s = new GameSession(TEST, "TD-BCDF-GHJK", { turns: 4 }, { clock: () => now });
+  assert.equal(s.act(42), false);
+  assert.equal(s.canUndo, false);
+  const events = [];
+  s.on("turn", (e) => events.push(e.turn));
+  now = 1000;
+  assert.ok(s.act(3));
+  now = 2000;
+  assert.ok(s.act(4));
+  assert.equal(s.turn, 2);
+  for (let i = 0; i < 2; i++) assert.ok(s.undo());
+  assert.equal(s.turn, 0);
+  assert.equal(s.undo(), false);
+  assert.deepEqual(s.log.map((e) => e[1]), ["a", "a", "u", "u"]);
+  assert.equal(s.undoCount, 2);
+  assert.deepEqual(events, [0, 1]);
+  assert.equal(s.turnElapsed(), 2000);
+  const log = s.finish();
+  assert.equal(s.act(1), false);
+  assert.deepEqual(log, s.log);
+});
+
+await check("logs pack and unpack unchanged, and damage is caught", async () => {
+  const s = playGame("TD-BCDF-GHJK", [{ dt: 900, right: true }, { dt: 400, undo: true }, ...rightAll(1200)]);
+  const packed = await packLog(s.log);
+  assert.match(packed, /^[zj][A-Za-z0-9_-]+$/);
+  assert.deepEqual(await unpackLog(packed), s.log);
+  assert.equal(await unpackLog(packed.slice(0, -6) + "!!"), null);
+  assert.equal(await unpackLog("z" + "A".repeat(40)), null);
+  assert.equal(await unpackLog("nope"), null);
+  assert.equal(cleanLog([[5, "a", 1], [3, "a", 2]]), null);
+  assert.equal(cleanLog([[1, "x"]]), null);
+  assert.equal(cleanLog([[1, "a", "x".repeat(400)]]), null);
+  assert.equal(cleanLog(Array.from({ length: 2001 }, () => [0, "u"])), null);
+});
+
+await check("scoring rewards speed, progress and no undo, and is never negative", () => {
+  const seed = "TD-BCDF-GHJK";
+  const score = (steps) => {
+    const s = playGame(seed, steps);
+    return evaluate(TEST, s.seed, s.context, s.log).result;
+  };
+  const fast = score(rightAll(1000));
+  const slow = score(rightAll(9000));
+  const crawl = score(rightAll(600000));
+  assert.ok(fast.score > slow.score && slow.score > crawl.score && crawl.score > 0);
+  assert.ok(fast.turns.every((t) => t.points > 0));
+  // Later turns are worth more for the same base and time.
+  assert.ok(fast.turns[3].points > fast.turns[0].points);
+  assert.ok(progressFactor(0, 4) < progressFactor(1, 4) && progressFactor(2, 4) < progressFactor(3, 4));
+  // An undo costs points, but only a little, and never below the floor.
+  const clean = score(rightAll(1000));
+  const undone = score([{ dt: 1000, right: true }, { dt: 0, undo: true }, { dt: 0, right: true }, ...rightAll(1000).slice(1)]);
+  assert.equal(undone.undos, 1);
+  assert.ok(undone.score < clean.score && undone.score > clean.score * 0.8);
+  assert.equal(undoFactor(1000), 600);
+  // Wrong answers score nothing for the turn.
+  const wrong = score([{ dt: 1000, right: false }, ...rightAll(1000).slice(1)]);
+  assert.equal(wrong.turns[0].points, 0);
+  // The curves are monotonic in time.
+  for (let ms = 0; ms < 40000; ms += 250) {
+    assert.ok(turnSpeed(ms, 5000) >= turnSpeed(ms + 250, 5000));
+    assert.ok(gameSpeed(ms, 20000) >= gameSpeed(ms + 250, 20000));
+    assert.ok(turnSpeed(ms, 5000) >= 500 && gameSpeed(ms, 20000) >= 800);
+  }
+  assert.equal(turnPoints(1000, 0, 4, 5000, 5000, 0), 1000);
+  assert.equal(Number.isInteger(fast.score), true);
+});
+
+await check("the server accepts a good game and scores it like the browser", () => {
+  const s = playGame("TD-BCDF-GHJK", rightAll(2000));
+  const local = s.localResult();
+  const { result } = judge(TEST, s.seed, s.context, s.log, 8100);
+  assert.equal(result.score, local.score);
+  assert.equal(result.durationMs, 8000);
+});
+
+await check("the server rejects a tampered log", () => {
+  const s = playGame("TD-BCDF-GHJK", rightAll(2000));
+  const log = s.log.map((e) => e.slice());
+  log[1][2] = 77; // not a digit
+  assert.throws(() => judge(TEST, s.seed, s.context, log, 8100), (e) => e.code === "bad_action");
+  const extra = [...s.log, [8100, "a", 1]]; // a move after the game ended
+  assert.throws(() => judge(TEST, s.seed, s.context, extra, 8200), (e) => e.code === "bad_action");
+  const undoFirst = [[100, "u"], ...s.log];
+  assert.throws(() => judge(TEST, s.seed, s.context, undoFirst, 8200), (e) => e.code === "bad_undo");
+  const unfinished = s.log.slice(0, 2);
+  assert.throws(() => judge(TEST, s.seed, s.context, unfinished, 4100), (e) => e.code === "unfinished");
+  // Changing the context changes the game, so the same log no longer scores the same.
+  const other = judge(TEST, s.seed, { turns: 3 }, s.log.slice(0, 3), 6100).result;
+  assert.equal(other.turnCount, 3);
+});
+
+await check("the server rejects impossible clocks and too fast turns", () => {
+  const s = playGame("TD-BCDF-GHJK", rightAll(2000));
+  // The log claims 8 s but the server saw 2 s.
+  assert.throws(() => judge(TEST, s.seed, s.context, s.log, 2000), (e) => e.code === "clock");
+  // The server saw minutes pass for a game the log says took 8 s.
+  assert.throws(() => judge(TEST, s.seed, s.context, s.log, 8000 + 5 * 60000), (e) => e.code === "over_time");
+  // Turns of 50 ms are not played by a person.
+  const quick = playGame("TD-BCDF-GHJK", rightAll(50));
+  assert.throws(() => judge(TEST, quick.seed, quick.context, quick.log, 400), (e) => e.code === "too_fast");
+});
+
+await check("a replay has a frame per log entry, undos included", () => {
+  const s = playGame("TD-BCDF-GHJK", [{ dt: 900, right: true }, { dt: 400, undo: true }, ...rightAll(1200)]);
+  const r = new ReplayController({ def: TEST, seed: s.seed, context: s.context, log: s.log });
+  assert.equal(r.steps, s.log.length);
+  assert.equal(r.frames[2].kind, "u");
+  assert.equal(r.frames[2].state.guesses.length, 0);
+  assert.equal(r.frames[r.steps].state.guesses.length, 4);
+  assert.match(r.caption(2), /undo/);
+  r.destroy();
+});
+
+console.log(`\n${passed} checks passed${process.exitCode ? ", some failed" : ""}`);
