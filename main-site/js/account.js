@@ -605,6 +605,7 @@ function passwordHtml() {
     <form class="card glass stack account-card" data-form="password" autocomplete="on">
       <h3 class="account-title">Change password</h3>
       <p class="muted">Changing it signs you out everywhere else.</p>
+      <input type="text" name="username" autocomplete="username" value="${escapeHtml(user?.username ?? "")}" hidden aria-hidden="true" tabindex="-1">
       <label class="field-label" for="pwCur">Current password</label>
       <input class="field" id="pwCur" name="current" type="password" autocomplete="current-password" required maxlength="200">
       <label class="field-label" for="pwNew">New password</label>
@@ -742,6 +743,17 @@ function authError(text) {
   el.hidden = !text;
 }
 
+// The sign in happens over fetch, with no page load, so the browser's password
+// manager cannot always tell that it worked. Once the server has accepted the
+// details, say so outright: in Edge and Chrome this opens the "save password"
+// prompt (or updates a saved one). Other browsers go by the form itself.
+function offerToSave(id, password, name) {
+  if (!("PasswordCredential" in window) || !navigator.credentials?.store || !id || !password) return;
+  navigator.credentials
+    .store(new window.PasswordCredential({ id, password, name: name || id }))
+    .catch(() => {}); // saving is off, or the person said no
+}
+
 async function onSubmit(e) {
   const form = e.target.closest("[data-form]");
   if (!form) return;
@@ -760,6 +772,7 @@ async function onSubmit(e) {
       const res = await call("POST", "/api/auth/login", { username: data.username, password: data.password, remember });
       setToken(res.token, remember);
       setUser(res.user);
+      offerToSave(data.username, data.password, res.user?.display_name);
       panel = "signed-in";
       section = "questions";
       render();
@@ -768,16 +781,20 @@ async function onSubmit(e) {
       authError("");
       await call("POST", "/api/auth/register", data);
       waitingFor = String(data.username).toLowerCase();
+      offerToSave(waitingFor, data.password, data.display_name);
       panel = "waiting";
       render();
     } else if (kind === "password") {
       pwError("");
       await call("POST", "/api/auth/password", { current: data.current, next: data.next }, { auth: true });
+      offerToSave(user?.username, data.next, user?.display_name);
       form.reset();
       toast("Password changed. Other devices were signed out.", { kind: "ok" });
     }
   } catch (err) {
     if (kind === "signin" && err.code === "pending_approval") {
+      // The password was right; only the approval is missing.
+      offerToSave(data.username, data.password);
       waitingFor = String(data.username).includes("@") ? "" : String(data.username).toLowerCase();
       panel = "waiting";
       render();
