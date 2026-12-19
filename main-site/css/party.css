@@ -1,0 +1,102 @@
+/* Party lobby (#view-party). Theme tokens only; the base components
+   (.btn, .field, .card, .badge, .banner, .rule, .section-label) come from
+   style.css. */
+
+.party [hidden] { display: none !important; }
+
+.party { max-width: 560px; margin-inline: auto; }
+
+.party-field { gap: 6px; }
+
+.party-small { font-size: 0.85rem; margin: 0; }
+
+.party-join { flex-wrap: nowrap; align-items: stretch; }
+.party-join .party-code-input { flex: 1; min-width: 0; }
+
+.party-code-input {
+  font-size: 1.4rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  text-align: center;
+}
+.party-code-input::placeholder { letter-spacing: 0.25em; color: var(--muted); opacity: 1; }
+
+/* Status line with a dot. Colour is never the only signal: the sentence beside
+   the dot says the same thing. */
+.party-statusline { display: flex; align-items: center; gap: 10px; }
+.party-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--busy);
+  transition: background 180ms ease;
+}
+.party-dot[data-status="idle"] { background: var(--muted); }
+.party-dot[data-status="connecting"],
+.party-dot[data-status="waiting"] { background: var(--busy); }
+.party-dot[data-status="connected"] { background: var(--ok); }
+.party-dot[data-status="dropped"] { background: var(--warn); }
+.party-dot[data-status="unreachable"],
+.party-dot[data-status="error"] { background: var(--error); }
+.party-dot[data-status="connecting"] { animation: party-pulse 1.2s ease-in-out infinite; }
+
+@keyframes party-pulse {
+  50% { opacity: 0.4; }
+}
+
+/* The code is big and a button: tapping it copies it. */
+.party-hostbox { align-items: center; text-align: center; }
+.party-hostbox .section-label { align-self: flex-start; }
+.party-code {
+  font: inherit;
+  font-size: clamp(2.2rem, 11vw, 3.4rem);
+  letter-spacing: 0.22em;
+  padding: 10px 14px 10px 22px; /* the extra left offsets trailing letter-spacing */
+  color: var(--brand-ink);
+  background: var(--surface-strong);
+  border: 1px solid var(--surface-border);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: transform 150ms ease, background 150ms ease;
+}
+.party-code:hover { background: var(--brand-fill); }
+.party-code:active { transform: scale(0.98); }
+.party-code:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 3px; }
+
+/* Centred, with its quiet zone kept, so a phone pointed at the middle of the
+   screen finds it. White on near black stays scannable in dark mode too. */
+.party-qr { display: flex; justify-content: center; }
+.party-qr svg { width: min(220px, 62vw); height: auto; border-radius: 10px; }
+.party-qr .qr-bg { fill: white; }
+.party-qr .qr-fg { fill: var(--on-brand); }
+
+.party-actions { justify-content: center; }
+
+.party-rosterhead { justify-content: space-between; align-items: center; }
+.party-roster {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.party-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: 14px;
+}
+.party-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.party-player .badge { display: inline-flex; align-items: center; gap: 4px; }
+.party-player .badge [data-icon] svg { width: 14px; height: 14px; }
+
+.party-empty { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .party-dot,
+  .party-code { transition: none; animation: none; }
+}

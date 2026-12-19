@@ -1,0 +1,657 @@
+// The info base view (#view-infobase): browse the curated Destiny 1 and
+// Destiny 2 tables, search them, and read every field of a row.
+//
+// Data comes from /api/infobase?bundle=1 and is kept in IndexedDB so the
+// view works offline: the saved copy shows at once, then it is refreshed.
+//
+// Deep links: #infobase/<category>/<slug>. app.js routes on the first
+// segment only, so this module reads the rest of the hash itself.
+
+import { call, errorText } from "./api.js";
+import { escapeHtml, hydrateIcons, openModal, closeModal } from "./ui.js";
+
+const CATEGORIES = [
+  ["releases", "Releases"],
+  ["history", "History"],
+  ["lore_timeline", "Lore timeline"],
+  ["destinations", "Destinations"],
+  ["characters", "Characters"],
+  ["classes", "Classes"],
+  ["elements", "Elements"],
+  ["subclasses", "Subclasses"],
+  ["species", "Species"],
+  ["factions", "Factions"],
+  ["activities", "Activities"],
+  ["bosses", "Bosses"],
+  ["vendors", "Vendors"],
+  ["facts", "Facts"],
+];
+const LABEL = Object.fromEntries(CATEGORIES);
+
+// Columns every table shares, shown in the detail panel in a fixed place.
+const CORE_KEYS = new Set([
+  "id", "slug", "name", "games", "summary", "details", "source_urls", "bungie", "sort_order", "updated_at",
+]);
+
+// Fields that hold a slug, and the table the slug lives in. A field with no
+// match (free text such as a vendor location) just prints as written.
+const LINK_TABLE = {
+  species: "species",
+  affiliation: "factions",
+  first_appearance: "releases",
+  introduced_in: "releases",
+  vaulted_in: "releases",
+  class_slug: "classes",
+  element_slug: "elements",
+  species_slug: "species",
+  destination_slug: "destinations",
+  activity_slug: "activities",
+  character_slug: "characters",
+  location: "destinations",
+};
+
+const FIELD_LABEL = {
+  kind: "Kind",
+  released_on: "Released",
+  ended_on: "Ended",
+  year_label: "Year",
+  occurred_on: "Date",
+  era: "Era",
+  when_text: "When",
+  body: "Body",
+  introduced_in: "Introduced in",
+  vaulted_in: "Vaulted in",
+  aliases: "Also known as",
+  species: "Species",
+  affiliation: "Affiliation",
+  role: "Role",
+  first_appearance: "First appearance",
+  class_slug: "Class",
+  element_slug: "Element",
+  supers: "Supers",
+  species_slug: "Species",
+  destination_slug: "Destination",
+  activity_slug: "Activity",
+  character_slug: "Character",
+  location: "Location",
+  category: "Category",
+};
+
+// What a card shows under the summary, in order, at most three.
+const CARD_EXTRAS = {
+  releases: ["released_on", "kind", "year_label"],
+  history: ["occurred_on", "kind"],
+  lore_timeline: ["era", "when_text"],
+  destinations: ["body", "kind", "introduced_in"],
+  characters: ["role", "species", "affiliation"],
+  classes: ["role"],
+  elements: ["kind", "introduced_in"],
+  subclasses: ["class_slug", "element_slug", "introduced_in"],
+  species: ["kind"],
+  factions: ["kind", "species_slug"],
+  activities: ["kind", "destination_slug", "released_on"],
+  bosses: ["species_slug", "activity_slug"],
+  vendors: ["location", "character_slug"],
+  facts: ["category"],
+};
+
+const DB_NAME = "destinycorridors";
+const STORE = "infobase";
+const KEY = "bundle";
+
+// ---------------------------------------------------------------------------
+// Saved copy (IndexedDB). If it is unavailable, the view still works online.
+// ---------------------------------------------------------------------------
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) return reject(new Error("no indexedDB"));
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function readSaved() {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const req = db.transaction(STORE).objectStore(STORE).get(KEY);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function writeSaved(value) {
+  try {
+    const db = await openDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).put(value, KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch {
+    // The copy just will not survive a reload.
+  }
+}
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+
+const state = {
+  mounted: false,
+  data: null, // { version, tables, savedAt }
+  category: "releases",
+  game: "all", // all | d1 | d2
+  query: "",
+  offline: false, // the last refresh could not reach the server
+  failed: null, // text, when nothing is cached and the load failed
+  loading: false,
+  openSlug: null,
+};
+
+let root = null;
+let modal = null;
+let nameIndex = new Map(); // "table:slug" -> row
+
+function indexRows() {
+  nameIndex = new Map();
+  if (!state.data) return;
+  for (const [table, rows] of Object.entries(state.data.tables)) {
+    for (const row of rows) nameIndex.set(`${table}:${row.slug}`, row);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Formatting helpers
+// ---------------------------------------------------------------------------
+
+function prettyKey(key) {
+  const text = String(key).replace(/_/g, " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function formatDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(value)) return value;
+  const date = new Date(`${value.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+function gameBadges(games) {
+  return (games ?? [])
+    .map((g) => `<span class="badge ib-game">${g === "d1" ? "D1" : "D2"}</span>`)
+    .join("");
+}
+
+function hashFor(table, slug) {
+  return `#infobase/${encodeURIComponent(table)}${slug ? `/${encodeURIComponent(slug)}` : ""}`;
+}
+
+// A field value as plain text (cards) or HTML with links (detail panel).
+function fieldText(table, key, value) {
+  if (value == null || value === "" || (Array.isArray(value) && !value.length)) return "";
+  if (Array.isArray(value)) return value.map((v) => fieldText(table, key, v)).filter(Boolean).join(", ");
+  if (/_on$/.test(key)) return formatDate(value);
+  const target = LINK_TABLE[key];
+  if (target) {
+    const row = nameIndex.get(`${target}:${value}`);
+    if (row) return row.name;
+  }
+  return String(value);
+}
+
+function fieldHtml(table, key, value) {
+  if (value == null || value === "" || (Array.isArray(value) && !value.length)) return "";
+  if (Array.isArray(value)) {
+    return value.map((v) => fieldHtml(table, key, v)).filter(Boolean).join(", ");
+  }
+  const target = LINK_TABLE[key];
+  if (target) {
+    const row = nameIndex.get(`${target}:${value}`);
+    if (row) {
+      return `<a class="ib-link" href="${escapeHtml(hashFor(target, row.slug))}" data-table="${escapeHtml(target)}" data-slug="${escapeHtml(row.slug)}">${escapeHtml(row.name)}</a>`;
+    }
+  }
+  return escapeHtml(fieldText(table, key, value));
+}
+
+// Free form `details` JSON: strings, lists and nested objects, a few levels deep.
+function detailsHtml(value, depth = 0) {
+  if (value == null || value === "") return "";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return `<p>${escapeHtml(String(value))}</p>`;
+  }
+  if (depth > 3) return "";
+  if (Array.isArray(value)) {
+    const items = value.map((v) => detailsHtml(v, depth + 1)).filter(Boolean);
+    return items.length ? `<ul class="ib-list">${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : "";
+  }
+  if (typeof value === "object") {
+    const rows = Object.entries(value)
+      .map(([k, v]) => [k, detailsHtml(v, depth + 1)])
+      .filter(([, html]) => html);
+    return rows.length
+      ? `<dl class="ib-dl">${rows.map(([k, html]) => `<dt>${escapeHtml(prettyKey(k))}</dt><dd>${html}</dd>`).join("")}</dl>`
+      : "";
+  }
+  return "";
+}
+
+function safeUrl(url) {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function hostOf(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Filtering
+// ---------------------------------------------------------------------------
+
+function matches(row, q, game) {
+  if (game !== "all" && !(row.games ?? []).includes(game)) return false;
+  if (!q) return true;
+  const hay = [row.name, row.summary, ...(row.aliases ?? [])].join(" ").toLowerCase();
+  return q.split(/\s+/).every((word) => hay.includes(word));
+}
+
+function visibleRows(table = state.category) {
+  const rows = state.data?.tables?.[table] ?? [];
+  const q = state.query.trim().toLowerCase();
+  return rows.filter((row) => matches(row, q, state.game));
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+
+function shellHtml() {
+  return `
+    <div class="ib">
+      <p class="section-label ib-title">Info base</p>
+      <div class="ib-banner-slot" data-ib="banner"></div>
+      <div class="segmented ib-tabs" role="tablist" aria-label="Categories" data-ib="tabs"></div>
+      <div class="ib-tools">
+        <label class="ib-search">
+          <span class="visually-hidden">Search the info base</span>
+          <span class="ib-search-icon" data-icon="search"></span>
+          <input class="field" type="search" placeholder="Search names and summaries" autocomplete="off" data-ib="search">
+        </label>
+        <div class="row ib-games" role="group" aria-label="Game filter" data-ib="games"></div>
+      </div>
+      <div class="rule"></div>
+      <p class="muted ib-count" data-ib="count" aria-live="polite"></p>
+      <div class="ib-cards" data-ib="cards" role="tabpanel"></div>
+    </div>`;
+}
+
+function modalHtml() {
+  return `
+    <div class="modal-backdrop hidden" id="infobaseModal">
+      <div class="modal glass ib-modal" role="dialog" aria-modal="true" aria-labelledby="infobaseModalTitle">
+        <div class="modal-head">
+          <h2 id="infobaseModalTitle"></h2>
+          <button class="icon-btn small" type="button" data-close-modal="infobaseModal" aria-label="Close">
+            <span data-icon="close"></span>
+          </button>
+        </div>
+        <div class="ib-detail" data-ib="detail"></div>
+      </div>
+    </div>`;
+}
+
+function q(name) {
+  return root.querySelector(`[data-ib="${name}"]`);
+}
+
+function renderBanner() {
+  const slot = q("banner");
+  if (state.offline && state.data) {
+    const when = state.data.savedAt ? new Date(state.data.savedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "an earlier visit";
+    slot.innerHTML = `<div class="banner warn"><span data-icon="wifiOff"></span><span>Showing your saved copy from ${escapeHtml(when)}</span></div>`;
+  } else {
+    slot.innerHTML = "";
+  }
+  hydrateIcons(slot);
+}
+
+function renderTabs() {
+  const tabs = q("tabs");
+  tabs.innerHTML = CATEGORIES.map(
+    ([id, label]) =>
+      `<button class="mode-btn${id === state.category ? " active" : ""}" type="button" role="tab" id="ib-tab-${id}" data-cat="${id}" aria-selected="${id === state.category}" tabindex="${id === state.category ? 0 : -1}">${escapeHtml(label)}</button>`,
+  ).join("");
+}
+
+function renderGames() {
+  const options = [["all", "Both games"], ["d1", "Destiny 1"], ["d2", "Destiny 2"]];
+  q("games").innerHTML = options
+    .map(
+      ([id, label]) =>
+        `<button class="chip${state.game === id ? " active" : ""}" type="button" data-game="${id}" aria-pressed="${state.game === id}">${label}</button>`,
+    )
+    .join("");
+}
+
+function cardHtml(table, row) {
+  const extras = (CARD_EXTRAS[table] ?? [])
+    .map((key) => fieldText(table, key, row[key]))
+    .filter(Boolean)
+    .slice(0, 3)
+    .map((text) => `<span class="ib-extra">${escapeHtml(text)}</span>`)
+    .join("");
+  return `
+    <button class="card glass ib-card" type="button" data-table="${escapeHtml(table)}" data-slug="${escapeHtml(row.slug)}">
+      <span class="ib-card-head">
+        <span class="ib-card-name">${escapeHtml(row.name)}</span>
+        <span class="ib-badges">${gameBadges(row.games)}</span>
+      </span>
+      ${row.summary ? `<span class="ib-summary">${escapeHtml(row.summary)}</span>` : ""}
+      ${extras ? `<span class="ib-extras">${extras}</span>` : ""}
+    </button>`;
+}
+
+function renderList() {
+  const cards = q("cards");
+  const count = q("count");
+
+  if (!state.data) {
+    count.textContent = "";
+    if (state.loading) {
+      cards.innerHTML = `<div class="empty"><span class="spinner" aria-hidden="true"></span><p>Loading the info base</p></div>`;
+    } else {
+      const offlineNote = state.offline
+        ? "You are offline and nothing is saved yet. Open the info base once with a connection and it will be kept for later."
+        : escapeHtml(state.failed ?? "The info base could not be loaded.");
+      cards.innerHTML = `
+        <div class="empty">
+          <span data-icon="${state.offline ? "wifiOff" : "alert"}"></span>
+          <p>${state.offline ? escapeHtml(offlineNote) : offlineNote}</p>
+          <button class="btn btn-quiet small" type="button" data-ib-retry>Try again</button>
+        </div>`;
+    }
+    hydrateIcons(cards);
+    return;
+  }
+
+  const rows = visibleRows();
+  count.textContent = `${rows.length} ${rows.length === 1 ? "entry" : "entries"} in ${LABEL[state.category]}`;
+
+  if (rows.length) {
+    cards.innerHTML = rows.map((row) => cardHtml(state.category, row)).join("");
+    return;
+  }
+
+  // Nothing here: point at other categories that do match.
+  const others = state.query.trim()
+    ? CATEGORIES.filter(([id]) => id !== state.category)
+        .map(([id, label]) => [id, label, visibleRows(id).length])
+        .filter(([, , n]) => n > 0)
+    : [];
+  const hint = others.length
+    ? `<p class="muted">Found in other categories:</p><div class="row">${others
+        .map(([id, label, n]) => `<button class="chip" type="button" data-cat="${id}">${escapeHtml(label)} (${n})</button>`)
+        .join("")}</div>`
+    : "";
+  const emptyText = state.query.trim() || state.game !== "all" ? "Nothing matches that." : "This category is empty so far.";
+  cards.innerHTML = `<div class="empty"><span data-icon="search"></span><p>${emptyText}</p>${hint}</div>`;
+  hydrateIcons(cards);
+}
+
+function renderAll() {
+  renderBanner();
+  renderTabs();
+  renderGames();
+  renderList();
+  hydrateIcons(root);
+}
+
+// ---------------------------------------------------------------------------
+// Detail panel
+// ---------------------------------------------------------------------------
+
+function bungieHtml(bungie) {
+  const parts = Object.entries(bungie ?? {})
+    .filter(([, ref]) => ref && typeof ref === "object" && ref.hash != null)
+    .map(([game, ref]) => `${game === "d1" ? "D1" : "D2"} ${ref.def ?? "definition"} ${ref.hash}`);
+  return parts.length ? `<p class="muted ib-hash">Bungie manifest: ${parts.map(escapeHtml).join(" / ")}</p>` : "";
+}
+
+function renderDetail(table, row) {
+  const own = Object.keys(row).filter((key) => !CORE_KEYS.has(key) && key !== "created_at");
+  const facts = own
+    .map((key) => [FIELD_LABEL[key] ?? prettyKey(key), fieldHtml(table, key, row[key])])
+    .filter(([, html]) => html);
+
+  const sources = (row.source_urls ?? [])
+    .map(safeUrl)
+    .filter(Boolean)
+    .map(
+      (url) =>
+        `<li><a class="ib-source" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(hostOf(url))}<span data-icon="externalLink"></span></a></li>`,
+    )
+    .join("");
+
+  modal.querySelector("#infobaseModalTitle").textContent = row.name;
+  const body = modal.querySelector('[data-ib="detail"]');
+  body.innerHTML = `
+    <p class="section-label">${escapeHtml(LABEL[table])}</p>
+    <div class="ib-badges">${gameBadges(row.games)}</div>
+    ${row.summary ? `<p class="ib-lead">${escapeHtml(row.summary)}</p>` : ""}
+    ${facts.length ? `<dl class="ib-dl">${facts.map(([label, html]) => `<dt>${escapeHtml(label)}</dt><dd>${html}</dd>`).join("")}</dl>` : ""}
+    ${detailsHtml(row.details)}
+    ${sources ? `<p class="section-label">Sources</p><ul class="ib-sources">${sources}</ul>` : ""}
+    ${bungieHtml(row.bungie)}`;
+  hydrateIcons(body);
+}
+
+function openDetail(table, slug, { push = true } = {}) {
+  const row = nameIndex.get(`${table}:${slug}`);
+  if (!row) return false;
+  state.openSlug = `${table}:${slug}`;
+  renderDetail(table, row);
+  openModal("infobaseModal");
+  modal.querySelector(".modal").scrollTop = 0;
+  if (push) setHash(table, slug);
+  return true;
+}
+
+function setHash(table, slug) {
+  const next = hashFor(table, slug);
+  if (location.hash !== next) history.replaceState(null, "", next);
+}
+
+// ---------------------------------------------------------------------------
+// Loading
+// ---------------------------------------------------------------------------
+
+async function load() {
+  state.loading = !state.data;
+  state.failed = null;
+  if (!state.data) {
+    const saved = await readSaved();
+    if (saved?.tables) {
+      state.data = saved;
+      indexRows();
+    }
+  }
+  state.loading = !state.data;
+  renderAll();
+  applyHash();
+
+  try {
+    const fresh = await call("GET", "/api/infobase?bundle=1");
+    state.offline = false;
+    if (fresh?.tables && fresh.version !== state.data?.version) {
+      state.data = { version: fresh.version, tables: fresh.tables, savedAt: Date.now() };
+      indexRows();
+      await writeSaved(state.data);
+    } else if (state.data) {
+      // Same content: just note that it was checked now.
+      state.data.savedAt = Date.now();
+      await writeSaved(state.data);
+    }
+  } catch (err) {
+    if (err?.code === "offline" || !navigator.onLine) state.offline = true;
+    else if (!state.data) state.failed = errorText(err);
+    else state.offline = true; // a stale copy is still the best thing to show
+  }
+  state.loading = false;
+  renderAll();
+  applyHash();
+}
+
+// Reads #infobase/<category>/<slug> and moves the view to match.
+function applyHash() {
+  const parts = location.hash.replace(/^#/, "").split("/").map((p) => {
+    try {
+      return decodeURIComponent(p);
+    } catch {
+      return p;
+    }
+  });
+  if (parts[0] !== "infobase") return;
+  const [, table, slug] = parts;
+  if (table && Object.hasOwn(LABEL, table) && table !== state.category) {
+    state.category = table;
+    renderAll();
+  }
+  if (table && slug && state.data && state.openSlug !== `${table}:${slug}`) {
+    openDetail(table, slug, { push: false });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Wiring
+// ---------------------------------------------------------------------------
+
+function selectCategory(id) {
+  state.category = id;
+  setHash(id);
+  renderAll();
+  q("tabs").querySelector(".active")?.scrollIntoView({ block: "nearest", inline: "center" });
+}
+
+function bind() {
+  root.addEventListener("click", (event) => {
+    const tab = event.target.closest("[data-cat]");
+    if (tab) return selectCategory(tab.dataset.cat);
+
+    const game = event.target.closest("[data-game]");
+    if (game) {
+      state.game = game.dataset.game;
+      renderGames();
+      renderList();
+      return undefined;
+    }
+
+    if (event.target.closest("[data-ib-retry]")) {
+      load();
+      return undefined;
+    }
+
+    const card = event.target.closest(".ib-card");
+    if (card) openDetail(card.dataset.table, card.dataset.slug);
+    return undefined;
+  });
+
+  q("tabs").addEventListener("keydown", (event) => {
+    const ids = CATEGORIES.map(([id]) => id);
+    const at = ids.indexOf(state.category);
+    let next = at;
+    if (event.key === "ArrowRight") next = (at + 1) % ids.length;
+    else if (event.key === "ArrowLeft") next = (at - 1 + ids.length) % ids.length;
+    else return;
+    event.preventDefault();
+    selectCategory(ids[next]);
+    document.getElementById(`ib-tab-${ids[next]}`)?.focus();
+  });
+
+  q("search").addEventListener("input", (event) => {
+    state.query = event.target.value;
+    renderList();
+  });
+
+  // Links to other rows inside the detail panel.
+  modal.addEventListener("click", (event) => {
+    const link = event.target.closest("a.ib-link");
+    if (!link) return;
+    event.preventDefault();
+    state.category = link.dataset.table;
+    openDetail(link.dataset.table, link.dataset.slug);
+    renderAll();
+  });
+
+  // When the panel closes by any route (button, backdrop, Escape), drop the
+  // slug from the address so a reload does not reopen it.
+  new MutationObserver(() => {
+    if (modal.classList.contains("hidden") && state.openSlug) {
+      state.openSlug = null;
+      if (location.hash.startsWith("#infobase/")) setHash(state.category);
+    }
+  }).observe(modal, { attributes: true, attributeFilter: ["class"] });
+
+  window.addEventListener("hashchange", applyHash);
+  window.addEventListener("online", () => {
+    if (state.offline || !state.data) load();
+  });
+  window.addEventListener("offline", () => {
+    state.offline = Boolean(state.data);
+    renderBanner();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Exports
+// ---------------------------------------------------------------------------
+
+export function mount(el) {
+  if (state.mounted) return;
+  state.mounted = true;
+  root = el;
+  root.innerHTML = shellHtml();
+
+  const holder = document.createElement("div");
+  holder.innerHTML = modalHtml();
+  modal = holder.firstElementChild;
+  document.body.appendChild(modal);
+
+  hydrateIcons(root);
+  hydrateIcons(modal);
+  bind();
+  renderAll();
+  load();
+}
+
+// app.js calls this on every visit: take any deep link, and refresh if the
+// last attempt left us offline or empty.
+export function show() {
+  if (!state.mounted) return;
+  applyHash();
+  if (!state.data && !state.loading) load();
+}
+
+// Kept so other code can close the panel, e.g. when the view changes.
+export function hideDetail() {
+  closeModal("infobaseModal");
+}
