@@ -75,7 +75,7 @@ export function readReplayLink(params) {
 // Turns what readReplayLink found into { game, seed, context, log }, or
 // { error: text } when it cannot be played.
 export async function resolveReplayLink(link) {
-  if (!link || link.kind === "damaged") return { error: "That replay link is damaged." };
+  if (!link || link.kind === "damaged") return { error: "That replay link is damaged or incomplete, so it cannot be played back." };
   let raw = link;
   if (link.kind === "short") {
     try {
@@ -92,7 +92,7 @@ export async function resolveReplayLink(link) {
   let context = raw.context;
   if (context === undefined) context = raw.ctx ? await unpackJson(raw.ctx) : {};
   if (!seed || !log || !raw.game || !context || typeof context !== "object" || Array.isArray(context)) {
-    return { error: "That replay link is damaged." };
+    return { error: "That replay link is damaged or incomplete, so it cannot be played back." };
   }
   return { game: raw.game, seed: seed.text, context, log };
 }

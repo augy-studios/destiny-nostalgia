@@ -20,7 +20,7 @@ const CARDS = [
     hash: "party",
     icon: "users",
     title: "Play together",
-    text: "Start a room and share a code or a link with friends on the same network or across the internet.",
+    text: "Start a room and share a code or a link with friends on the same network.",
   },
   {
     hash: "account",
