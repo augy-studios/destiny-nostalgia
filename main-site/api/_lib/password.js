@@ -9,7 +9,7 @@ const COMMON = new Set([
 ]);
 
 // Throws HttpError(400, "weak_password") with a message that says what to fix.
-export function checkPassword(password, { username = "" } = {}) {
+export function checkPassword(password) {
   if (typeof password !== "string") throw new HttpError(400, "weak_password", "Enter a password.");
   const weak = (message) => new HttpError(400, "weak_password", message);
 
@@ -19,9 +19,6 @@ export function checkPassword(password, { username = "" } = {}) {
 
   const lower = password.toLowerCase();
   if (COMMON.has(lower)) throw weak("That password is too common. Pick something less guessable.");
-  if (username && username.length >= 3 && lower.includes(username.toLowerCase())) {
-    throw weak("Do not put your username in your password.");
-  }
   if (new Set(password).size < 6) throw weak("Use a wider mix of characters.");
 
   const classes =

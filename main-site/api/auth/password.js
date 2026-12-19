@@ -13,7 +13,7 @@ export default endpoint("POST", async ({ req, body }) => {
 
   const current = typeof body.current === "string" ? body.current : "";
   const next = body.next;
-  checkPassword(next, { username: user.username });
+  checkPassword(next);
 
   const rows = await rest(`destinycorridors_users?id=eq.${user.id}&select=password_hash&limit=1`);
   if (!rows?.[0] || !(await bcrypt.compare(current, rows[0].password_hash))) {

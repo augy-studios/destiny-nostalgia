@@ -24,7 +24,7 @@ export default endpoint("POST", async ({ req, body }) => {
   if (email.length > 200 || !/^[^\s@,()]+@[^\s@,()]+\.[^\s@,()]+$/.test(email)) {
     throw new HttpError(400, "bad_email", "Enter a valid email address.");
   }
-  checkPassword(body.password, { username });
+  checkPassword(body.password);
 
   const clash = await rest(
     `destinycorridors_users?or=(username.eq.${encodeURIComponent(username)},email.eq.${encodeURIComponent(email)})&select=id&limit=1`,
