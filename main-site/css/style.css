@@ -1,0 +1,671 @@
+/* App layout, the edge tray and the shared components every feature uses.
+   Theme tokens and primitives are in theme.css. Only tokens here: no hex
+   except the footer heart, which must read as a heart in every brand colour. */
+
+:root {
+  --page-pad: 14px;
+  --glass-btn: 44px;
+  --edge: max(16px, calc(env(safe-area-inset-right) + 16px));
+  --banner-h: 0px;
+  --tray-top: max(calc(var(--banner-h, 0px) + 14px), calc(env(safe-area-inset-top) + 14px));
+  --tray-time: 0.34s;
+  --tray-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --accent-fill: var(--brand-fill);
+  --on-accent: var(--on-brand);
+  --gap: 12px;
+}
+
+:root[data-mode="dark"] { color-scheme: dark; }
+
+[hidden] { display: none !important; }
+
+h1, h2, h3 { font-weight: normal; }
+h2 { color: var(--brand-ink); }
+
+:focus-visible {
+  outline: 2px solid var(--brand-ink);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.muted { color: var(--muted); }
+
+/* ---- page ---- */
+
+/* The update bar, when there is one, then the page column. */
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+.page {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--page-pad);
+  padding-top: max(var(--page-pad), env(safe-area-inset-top));
+  padding-bottom: max(var(--page-pad), env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: var(--glass-btn);
+}
+.brand-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.brand-name {
+  font-size: 1.25rem;
+  letter-spacing: 0.02em;
+  color: var(--brand-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  animation: view-in 0.2s ease;
+}
+@keyframes view-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+/* The replay covers the page: while it shows, the tab views step aside. */
+main:has(#view-replay:not([hidden])) > .view:not(#view-replay) { display: none; }
+
+.foot {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.foot-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.foot-note {
+  max-width: 34em;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.footer-heart {
+  display: inline-flex;
+  width: 15px;
+  height: 15px;
+  /* Fixed meaning: reads as a heart whatever the brand colour. */
+  color: #34c759;
+}
+.footer-heart svg { width: 100%; height: 100%; }
+
+/* ---- layout helpers ---- */
+
+.stack { display: flex; flex-direction: column; gap: var(--gap); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+
+/* ---- Destiny touches: diamond markers, hairlines with end ticks ---- */
+
+.section-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.section-label::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  background: var(--brand-ink);
+  transform: rotate(45deg);
+}
+
+.rule {
+  position: relative;
+  height: 1px;
+  border: 0;
+  background: color-mix(in srgb, var(--ink) 25%, transparent);
+}
+.rule::before,
+.rule::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  width: 1px;
+  height: 7px;
+  background: color-mix(in srgb, var(--ink) 25%, transparent);
+}
+.rule::before { left: 0; }
+.rule::after { right: 0; }
+
+/* ---- cards ---- */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  min-width: 0;
+}
+.card h2 { font-size: 1.35rem; }
+.card p { line-height: 1.5; }
+.card-icon {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background: var(--brand-fill);
+  color: var(--on-brand);
+}
+.card-icon svg { width: 24px; height: 24px; }
+
+.hero { gap: 12px; }
+
+a.link-card {
+  position: relative;
+  text-decoration: none;
+  color: var(--ink);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+a.link-card:hover { transform: translateY(-2px); background: var(--surface-strong); }
+.link-card-title { font-size: 1.1rem; color: var(--brand-ink); }
+.link-card .muted { font-size: 0.9rem; line-height: 1.4; }
+.link-card-go {
+  position: absolute;
+  top: 18px;
+  right: 16px;
+  display: inline-flex;
+  color: var(--muted);
+}
+.link-card-go svg { width: 18px; height: 18px; }
+
+/* ---- buttons ---- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  color: var(--ink);
+  background: var(--surface-strong);
+  border: 1px solid var(--surface-border);
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+.btn:hover:not(:disabled) { transform: translateY(-1px); }
+.btn-primary {
+  background: var(--brand-fill);
+  color: var(--on-brand);
+}
+.btn-primary:hover:not(:disabled) { background: var(--brand-fill-strong); }
+.btn-quiet {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
+}
+.btn-quiet:hover:not(:disabled) { background: var(--surface); }
+.btn.small { padding: 5px 10px; font-size: 0.8rem; }
+.pill { border-radius: 999px; }
+
+/* ---- forms ---- */
+
+.field {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-strong);
+  /* 3:1 against the card, as a field's edge must be. */
+  border: 1px solid color-mix(in srgb, var(--ink) 45%, transparent);
+  color: var(--ink);
+  font-size: 1rem;
+}
+textarea.field { resize: vertical; min-height: 5em; }
+select.field { appearance: auto; }
+.field::placeholder { color: var(--muted-strong); opacity: 1; }
+.field-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--surface-strong);
+  border: 1px solid var(--surface-border);
+  font-size: 0.85rem;
+  color: var(--ink);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+button.chip:hover { background: var(--brand-fill); color: var(--on-brand); }
+.chip.active {
+  background: var(--brand-fill);
+  color: var(--on-brand);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--surface-strong);
+  border: 1px solid var(--surface-border);
+  font-size: 0.75rem;
+  color: var(--ink);
+}
+.badge.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.badge.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+.badge.error { background: color-mix(in srgb, var(--error) 14%, transparent); color: var(--error); }
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface-strong);
+  border: 1px solid var(--surface-border);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.banner-icon { display: inline-flex; flex-shrink: 0; margin-top: 1px; }
+.banner-icon svg { width: 18px; height: 18px; }
+.banner.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.banner.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+.banner.error { background: color-mix(in srgb, var(--error) 14%, transparent); color: var(--error); }
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.empty svg { width: 28px; height: 28px; }
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  text-align: left;
+}
+.data-table th {
+  padding: 6px 10px;
+  font-weight: normal;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+}
+.data-table td {
+  padding: 8px 10px;
+  color: var(--ink);
+  border-bottom: 1px solid var(--surface-border);
+}
+.data-table tr:last-child td { border-bottom: 0; }
+.data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* A row of tabs or choices, styled like the theme's mode toggle. */
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+.segmented .mode-btn { flex: 1 1 auto; }
+.mode-btn[aria-selected="true"] {
+  background: var(--brand-fill);
+  color: var(--on-brand);
+}
+
+.spinner {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--ink) 25%, transparent);
+  border-top-color: var(--brand-ink);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---- modals sit above the tray and the update bar ---- */
+
+.modal-backdrop { z-index: 1000; }
+.modal .hidden { display: none !important; }
+.saved-name { font-size: 0.95rem; color: var(--ink); }
+.name-form { display: flex; gap: 8px; }
+.name-form .field { flex: 1; }
+.clear-name { align-self: flex-start; }
+
+.setting-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  font-size: 0.9rem;
+  color: var(--ink);
+  text-align: left;
+}
+.setting-toggle > span:first-child { flex: 1; }
+.switch-state { font-size: 0.8rem; color: var(--muted-strong); }
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--surface-strong);
+  border: 1px solid color-mix(in srgb, var(--ink) 45%, transparent);
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--muted-strong);
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+.setting-toggle[aria-checked="true"] .switch {
+  background: var(--brand-ink);
+  border-color: var(--brand-ink);
+}
+.setting-toggle[aria-checked="true"] .switch::after {
+  background: var(--bg);
+  transform: translateX(16px);
+}
+
+/* ---- toasts ---- */
+
+.toast-region {
+  position: fixed;
+  z-index: 1100;
+  left: 50%;
+  bottom: max(16px, calc(env(safe-area-inset-bottom) + 12px));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(92vw, 420px);
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--brand-fill);
+  color: var(--on-brand);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--shadow);
+  font-size: 0.9rem;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast.error {
+  background: color-mix(in srgb, var(--error) 14%, var(--bg));
+  color: var(--error);
+}
+.toast-icon { display: inline-flex; flex-shrink: 0; }
+.toast-icon svg { width: 18px; height: 18px; }
+
+/* ---- update bar, per update-bar-spec.md ---- */
+
+.update-notice {
+  position: sticky;
+  top: 0;
+  z-index: 900;
+  flex: none;
+  background: color-mix(in srgb, var(--brand-ink) 12%, var(--bg));
+  border-bottom: 1px solid var(--surface-border);
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+.update-notice-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0.5rem 1rem;
+  /* Under the notch on a phone, where the bar is the topmost thing on screen. */
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+.update-notice p { flex: 1 1 auto; min-width: 0; }
+.update-notice .btn { flex: none; padding: 6px 12px; }
+/* With the bar showing, it owns the notch and the page does not pad for it. */
+.update-notice + .hud-right + .page { padding-top: var(--page-pad); }
+
+/* ---- edge tray, per edge-tray-spec.md ---- */
+
+.hud-right {
+  position: fixed;
+  z-index: 800;
+  top: var(--tray-top);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: none;
+  transition: top 0.2s ease;
+}
+.hud-right > * { pointer-events: auto; }
+
+.tray {
+  --tray-shift: calc(var(--glass-btn) + 8px + var(--edge));
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  transition: transform var(--tray-time) var(--tray-ease);
+}
+.tray.collapsed { transform: translateX(var(--tray-shift)); }
+
+.tray-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: var(--glass-btn);
+  padding: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-radius var(--tray-time) var(--tray-ease);
+}
+.tray-tab > span { display: inline-flex; }
+.tray-tab svg { width: 16px; height: 16px; transition: transform var(--tray-time) var(--tray-ease); }
+/* At the edge it is a tab: flat on the side the screen cuts off. */
+.tray.collapsed .tray-tab { border-radius: 12px 0 0 12px; border-right: none; }
+.tray.collapsed .tray-tab svg { transform: rotate(180deg); }
+
+.tray-buttons,
+.tray-views {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.tray-buttons { margin-right: var(--edge); }
+
+.tray-rule {
+  width: 24px;
+  height: 1px;
+  margin: 2px 0;
+  background: color-mix(in srgb, var(--ink) 25%, transparent);
+}
+
+.glass-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--glass-btn);
+  height: var(--glass-btn);
+  padding: 0;
+  border-radius: 14px;
+  background: var(--surface);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.glass-btn:hover { transform: translateY(-1px); background: var(--surface-strong); }
+.glass-btn > span { display: inline-flex; }
+.glass-btn svg { width: 22px; height: 22px; }
+
+/* The buttons unroll: each fades in, slides back from the edge and grows,
+   18 ms after the one above it. They move by `translate` and `scale`, leaving
+   `transform` to the hover lift, so the list repeats the hover transitions. */
+.tray-buttons > * {
+  transition:
+    opacity calc(var(--tray-time) * 0.8) ease,
+    translate var(--tray-time) var(--tray-ease),
+    scale var(--tray-time) var(--tray-ease),
+    transform 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+  /* Only opening is staggered: the delay comes from the state being entered. */
+  transition-delay: calc(var(--i, 0) * 18ms), calc(var(--i, 0) * 18ms), calc(var(--i, 0) * 18ms), 0s, 0s, 0s;
+}
+.tray-buttons > :nth-child(2) { --i: 1; }
+.tray-buttons > :nth-child(3) { --i: 2; }
+.tray-buttons > :nth-child(4) { --i: 3; }
+.tray-buttons > :nth-child(5) { --i: 4; }
+.tray.collapsed .tray-buttons > * {
+  opacity: 0;
+  translate: 12px 0;
+  scale: 0.85;
+  transition-delay: 0s;
+}
+
+/* The view on screen. */
+.glass-btn[aria-selected="true"],
+.glass-btn[aria-selected="true"]:hover {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+.tray-tab:focus-visible,
+.glass-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* No flash on load: the head script sets this class for a returning reader
+   who left the tray collapsed. tray.js removes it a frame after boot. */
+.tray-start-collapsed .tray { transform: translateX(var(--tray-shift)); transition: none; }
+.tray-start-collapsed .tray-buttons > * { opacity: 0; translate: 12px 0; scale: 0.85; transition: none; }
+.tray-start-collapsed main,
+.tray-start-collapsed .brand,
+.tray-start-collapsed .foot { transition: none; }
+.tray-start-collapsed .tray-tab { border-radius: 12px 0 0 12px; border-right: none; }
+.tray-start-collapsed .tray-tab svg { transform: rotate(180deg); }
+
+/* Keeping content clear of the tray (spec 5.1). The column reserves room only
+   while the tray is open; collapsed, only the brand line steps in so the tab
+   covers neither logo nor name. Breakpoint: 720px column + 2 x (44 + 16 + 12). */
+main, .brand, .foot {
+  transition: padding-right var(--tray-time) var(--tray-ease),
+              padding-left var(--tray-time) var(--tray-ease);
+}
+@media (max-width: 920px) {
+  body.tray-open main,
+  body.tray-open .foot { padding-right: calc(var(--glass-btn) + var(--edge) + 12px); }
+  /* The tab is 24px wide, plus 10px of air, less the column's own padding. */
+  body:not(.tray-open) .brand { padding-right: calc(24px + 10px - var(--page-pad)); }
+}
+
+@media (max-width: 480px) {
+  :root {
+    --page-pad: 10px;
+    --glass-btn: 40px;
+    --edge: max(10px, calc(env(safe-area-inset-right) + 10px));
+  }
+  .grid-2 { grid-template-columns: 1fr; }
+  .update-notice-inner { flex-wrap: wrap; }
+  .update-notice p { flex-basis: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-right, .tray, .tray-tab, .tray-tab svg, .tray-buttons > *, .glass-btn, main, .brand, .foot {
+    transition-duration: 0.001ms !important;
+    transition-delay: 0s !important;
+  }
+}

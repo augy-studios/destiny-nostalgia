@@ -1,19 +1,23 @@
 {
     "name": "Destiny Corridors Trivia by UwU Apps",
     "short_name": "Destiny Corridors Trivia",
-    "description": "A simple destinycorridors app; view live destinycorridors at a glance!",
-    "icons": [{
+    "description": "Trivia and an info base for Destiny 1 and Destiny 2: lore, places, characters and history.",
+    "icons": [
+        {
             "src": "DCT-192.png",
             "type": "image/png",
-            "sizes": "192x192"
+            "sizes": "192x192",
+            "purpose": "any maskable"
         },
         {
             "src": "DCT-512.png",
             "type": "image/png",
-            "sizes": "512x512"
+            "sizes": "512x512",
+            "purpose": "any maskable"
         }
     ],
-    "screenshots": [{
+    "screenshots": [
+        {
             "src": "/images/screenshot_1.png",
             "type": "image/png",
             "sizes": "1080x2340",
@@ -27,18 +31,22 @@
         }
     ],
     "start_url": "/",
-    "theme_color": "#cfc",
-    "background_color": "#cfc",
+    "theme_color": "#ccffcc",
+    "background_color": "#ccffcc",
     "display": "standalone",
-    "display_override": ["fullscreen", "minimal-ui", "window-controls-overlay"],
+    "display_override": [
+        "fullscreen",
+        "minimal-ui",
+        "window-controls-overlay"
+    ],
     "orientation": "any",
     "id": "destinycorridors",
     "dir": "ltr",
     "scope": "/",
     "lang": "en",
     "categories": [
+        "games",
         "entertainment",
-        "lifestyle",
-        "utilities"
+        "education"
     ]
 }

@@ -1,0 +1,4 @@
+.banner.error {
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+  color: var(--error);
+}
