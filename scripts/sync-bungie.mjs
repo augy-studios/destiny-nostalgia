@@ -3,14 +3,15 @@
 // destinycorridors_manifest table, then links curated info base rows to
 // them by exact name.
 //
-//   node scripts/sync-bungie.mjs [--game d2|d1|both] [--dry-run]
+//   node scripts/sync-bungie.mjs [--game both|d2|d1] [--dry-run]
 //
 // Environment (never commit real values):
 //   BUNGIE_API_KEY        from https://www.bungie.net/en/Application
 //   SUPABASE_URL          e.g. https://abcd1234.supabase.co
 //   SUPABASE_SERVICE_KEY  the service role key (server side only)
 //
-// Needs Node 20 or newer. No dependencies.
+// Needs Node 20 or newer, and 22.5 or newer for Destiny 1 (node:sqlite).
+// No dependencies.
 
 const BUNGIE = "https://www.bungie.net";
 const BATCH = 500;
@@ -21,7 +22,7 @@ const BATCH = 500;
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
-const gameFlag = args.includes("--game") ? args[args.indexOf("--game") + 1] : "d2";
+const gameFlag = args.includes("--game") ? args[args.indexOf("--game") + 1] : "both";
 if (!["d1", "d2", "both"].includes(gameFlag)) {
   console.error('--game must be "d1", "d2" or "both".');
   process.exit(1);
@@ -74,7 +75,12 @@ async function fetchPolite(url, options = {}, label = url) {
 
 async function bungieJson(path) {
   const res = await fetchPolite(`${BUNGIE}${path}`, { headers: { "X-API-Key": env.apiKey } }, path);
-  return res.json();
+  const body = await res.json();
+  // Bungie answers 200 even for a bad key; ErrorCode 1 means success.
+  if (body?.ErrorCode && body.ErrorCode !== 1) {
+    throw new Error(`Bungie refused ${path}: ${body.ErrorStatus}. ${body.Message ?? ""}`.trim());
+  }
+  return body;
 }
 
 function dbHeaders(extra) {
@@ -261,24 +267,187 @@ async function syncD2(summary) {
   return names;
 }
 
-async function syncD1(summary) {
-  console.log("Destiny 1: checking the manifest");
-  try {
-    const index = await bungieJson("/d1/Platform/Destiny/Manifest/");
-    const paths = index?.Response?.jsonWorldComponentContentPaths?.en;
-    if (!paths) {
-      // D1 shipped its manifest as SQLite, which needs a database library.
-      console.log("  Destiny 1 is unavailable here: no JSON manifest paths (D1 uses SQLite). Skipping.");
-      summary.notes.push("D1: unavailable, no JSON manifest paths (SQLite only)");
-    } else {
-      console.log("  D1 JSON paths exist but this script has no D1 handling yet. Skipping.");
-      summary.notes.push("D1: JSON paths found, not handled");
-    }
-  } catch (err) {
-    console.log(`  Destiny 1 is unavailable: ${err.message}`);
-    summary.notes.push(`D1: unavailable (${err.message.slice(0, 80)})`);
+// ---------------------------------------------------------------------------
+// Destiny 1
+// ---------------------------------------------------------------------------
+
+// Destiny 1's manifest is only published as a zipped SQLite database
+// (mobileWorldContentPaths), with no JSON files. Each table has an id and a
+// json column, and the definitions use their own field names
+// (activityName, not displayProperties.name), so each one is read here.
+
+const MISSING_ICON = "/img/misc/missing_icon.png";
+const icon1 = (path) => (typeof path === "string" && path && path !== MISSING_ICON ? path : "");
+const text1 = (value) => (typeof value === "string" ? value.trim() : "");
+
+// Grimoire text is small HTML: keep the words and the line breaks.
+function plain(html) {
+  return text1(html)
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// definition -> (def, helpers) => { name, description, icon, data } or null.
+const D1_SHAPES = {
+  DestinyDestinationDefinition: (d) => ({
+    name: d.destinationName, description: d.destinationDescription, icon: d.icon,
+    data: pick(d, ["hash", "index", "placeHash", "destinationIdentifier", "locationIdentifier"]),
+  }),
+  DestinyPlaceDefinition: (d) => ({
+    name: d.placeName, description: d.placeDescription, icon: d.icon,
+    data: pick(d, ["hash", "index"]),
+  }),
+  DestinyActivityDefinition: (d, { typeNames }) => {
+    const activityTypeName = typeNames.get(d.activityTypeHash) ?? null;
+    return {
+      name: d.activityName, description: d.activityDescription, icon: d.icon,
+      data: {
+        ...pick(d, ["hash", "index", "activityTypeHash", "destinationHash", "placeHash", "activityLevel", "tier"]),
+        activityTypeName,
+        kindGuess: guessKind(activityTypeName, d.activityName),
+      },
+    };
+  },
+  DestinyClassDefinition: (d) => ({ name: d.className, data: pick(d, ["hash", "index", "classType"]) }),
+  DestinyDamageTypeDefinition: (d) => ({
+    name: d.damageTypeName, description: d.description, icon: d.iconPath,
+    data: pick(d, ["hash", "index", "enumValue"]),
+  }),
+  DestinyRaceDefinition: (d) => ({ name: d.raceName, description: d.raceDescription, data: pick(d, ["hash", "index", "raceType"]) }),
+  DestinyFactionDefinition: (d) => ({
+    name: d.factionName, description: d.factionDescription, icon: d.factionIcon,
+    data: pick(d, ["hash", "index", "progressionHash"]),
+  }),
+  DestinyVendorDefinition: (d) => {
+    const v = d.summary ?? {};
+    return {
+      name: v.vendorName, description: v.vendorDescription, icon: v.vendorIcon,
+      data: { hash: d.hash ?? v.vendorHash, index: d.index, factionHash: v.factionHash, vendorIdentifier: v.vendorIdentifier },
+    };
+  },
+  DestinyInventoryItemDefinition: (d) => {
+    // Weapons are itemType 3, armor is 2. Anything else is not wanted here.
+    if (d.itemType !== 3 && d.itemType !== 2) return null;
+    return {
+      name: d.itemName, description: d.itemDescription, icon: d.hasIcon === false ? "" : d.icon,
+      data: pick(d, ["hash", "index", "itemType", "itemSubType", "classType", "tierTypeName", "itemTypeName"]),
+    };
+  },
+  // Destiny 1's lore: the Grimoire cards, read on Bungie.net in their day.
+  DestinyGrimoireCardDefinition: (d) => ({
+    hash: d.cardId,
+    name: d.cardName, description: plain(d.cardDescription), icon: "",
+    data: { cardId: d.cardId, cardIntro: plain(d.cardIntro), rarity: d.rarity, points: d.points },
+  }),
+};
+
+// A .content file is a zip holding one SQLite database. Reads that one file.
+async function unzipSingle(buffer) {
+  const { inflateRawSync } = await import("node:zlib");
+  const buf = Buffer.from(buffer);
+  // End of central directory: signature 0x06054b50, within the last 64 KB.
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
   }
-  return null;
+  if (eocd < 0) throw new Error("the D1 manifest is not a zip file");
+  const central = buf.readUInt32LE(eocd + 16);
+  if (buf.readUInt32LE(central) !== 0x02014b50) throw new Error("the D1 manifest zip has no central directory");
+  const method = buf.readUInt16LE(central + 10);
+  const compressed = buf.readUInt32LE(central + 20);
+  const local = buf.readUInt32LE(central + 42);
+  if (buf.readUInt32LE(local) !== 0x04034b50) throw new Error("the D1 manifest zip is damaged");
+  const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+  const data = buf.subarray(start, start + compressed);
+  if (method === 0) return data;
+  if (method === 8) return inflateRawSync(data);
+  throw new Error(`the D1 manifest zip uses compression method ${method}`);
+}
+
+async function syncD1(summary) {
+  console.log("Destiny 1: reading the manifest index");
+  let sqlite;
+  try {
+    sqlite = await import("node:sqlite");
+  } catch {
+    console.log("  Destiny 1 needs Node 22.5 or newer (for node:sqlite). Skipping.");
+    summary.notes.push("D1: skipped, needs Node 22.5 or newer");
+    return null;
+  }
+
+  const index = await bungieJson("/d1/Platform/Destiny/Manifest/");
+  const path = index?.Response?.mobileWorldContentPaths?.en;
+  if (!path) {
+    console.log("  No mobileWorldContentPaths.en in the reply. Skipping Destiny 1.");
+    summary.notes.push("D1: manifest index had no mobileWorldContentPaths.en");
+    return null;
+  }
+  console.log(`  Manifest version ${index.Response.version}`);
+  console.log("  Downloading the world database");
+  const zipped = await (await fetchPolite(`${BUNGIE}${path}`, {}, "D1 world database")).arrayBuffer();
+
+  const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "destinycorridors-d1-"));
+  const file = join(dir, "world.sqlite");
+  await writeFile(file, await unzipSingle(zipped));
+  const db = new sqlite.DatabaseSync(file, { readOnly: true });
+  const decoder = new TextDecoder();
+
+  const names = {};
+  const syncedAt = new Date().toISOString();
+  const typeNames = new Map();
+  const tables = new Set(db.prepare("select name from sqlite_master where type = 'table'").all().map((r) => r.name));
+  const read = (table) =>
+    db.prepare(`select json from "${table}"`).all().map((r) => JSON.parse(typeof r.json === "string" ? r.json : decoder.decode(r.json)));
+
+  try {
+    if (tables.has("DestinyActivityTypeDefinition")) {
+      for (const d of read("DestinyActivityTypeDefinition")) typeNames.set(d.activityTypeHash ?? d.hash, text1(d.activityTypeName));
+    }
+
+    for (const [definition, shape] of Object.entries(D1_SHAPES)) {
+      if (!tables.has(definition)) {
+        console.log(`  ${definition}: not in this manifest, skipped`);
+        summary.notes.push(`D1: ${definition} missing from manifest`);
+        continue;
+      }
+      const rows = [];
+      const byName = new Map();
+      for (const def of read(definition)) {
+        if (def.redacted) continue;
+        const out = shape(def, { typeNames });
+        if (!out) continue;
+        const name = text1(out.name);
+        const hash = Number(out.hash ?? def.hash);
+        if (!name || !Number.isFinite(hash)) continue;
+        const description = text1(out.description);
+        const icon = icon1(out.icon);
+        rows.push({ game: "d1", definition, hash, name, description: description || null, icon: icon || null, data: out.data, synced_at: syncedAt });
+        const key = name.toLowerCase();
+        if (!byName.has(key)) byName.set(key, []);
+        byName.get(key).push(hash);
+      }
+      names[definition] = byName;
+      summary.counts[`d1 ${definition}`] = rows.length;
+      console.log(`  ${definition}: ${rows.length} rows${dryRun ? " (dry run, not written)" : ""}`);
+      if (!dryRun) await upsertRows(rows);
+    }
+  } finally {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+  return names;
 }
 
 // ---------------------------------------------------------------------------

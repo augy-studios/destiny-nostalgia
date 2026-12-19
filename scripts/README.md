@@ -46,7 +46,7 @@ node scripts/sync-bungie.mjs
 
 Options:
 
-- `--game d2` (the default), `--game d1`, or `--game both`.
+- `--game both` (the default), `--game d2` or `--game d1`.
 - `--dry-run` writes nothing.
 
 The Supabase values are in your project under Project Settings, API. The
@@ -55,9 +55,16 @@ own terminal. Closing the window forgets all three values.
 
 The run prints how many rows each definition gave, how many curated rows were
 linked, and how many were skipped because a name matched more than one
-definition or none. Destiny 1 is tried but Bungie only publishes its manifest
-as a SQLite file, so the script reports that D1 is unavailable and carries on.
-Running it again is safe: rows are updated in place.
+definition or none. Running it again is safe: rows are updated in place.
+
+Destiny 1's manifest only comes as a zipped SQLite database, which the script
+unzips and reads with Node's built-in `node:sqlite`. That needs Node 22.5 or
+newer, and Node prints an "ExperimentalWarning: SQLite" line, which is
+harmless. On an older Node the script skips D1 and says so. The D1 run also
+keeps the Grimoire cards, Destiny 1's lore.
+
+If Bungie rejects the key, the run stops with Bungie's own reason (for example
+`ApiInvalidOrExpiredKey`): check the key was pasted whole.
 
 ### 3. How often
 
