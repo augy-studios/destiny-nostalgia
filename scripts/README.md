@@ -14,7 +14,9 @@ no packages.
 2. Choose **Create New App**.
 3. Give it a name, for example "Destiny Corridors Trivia".
 4. Website: `https://corridors.uwuapps.org`
-5. OAuth Client Type: **Not Applicable**.
+5. OAuth Client Type: **Not Applicable**. Leave **Redirect URL** empty and
+   every **Scope** box unticked: the sync only reads Bungie's public manifest
+   with the API key, and never signs anybody in.
 6. Origin Header: `https://corridors.uwuapps.org`
 7. Agree to the terms and create the app.
 8. Copy the **API Key** from the app's page. Keep it private: do not paste it
