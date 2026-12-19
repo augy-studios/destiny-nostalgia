@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <!-- Destiny Corridors Trivia app icon, in UwU Apps' flat style: solid fills, no
+       gradients, outlines or sparkles. A Ghost shell front on, after the sticker
+       artist's Ghost: chunky faceted plates lit from the top left, a dark core, and
+       a cyan eye wearing an anime UwU face. Centred on (500, 500); the farthest point
+       (each plate's tip) is 370 from the centre, inside the 400 radius a round or
+       maskable crop keeps. -->
+  <rect width="1000" height="1000" fill="#ccffcc"/>
+
+  <!-- The shell: four plates, one on each axis, each in two facets lit from the
+       top left. The notches between them show the core, which a dark square behind
+       them fills. -->
+  <rect x="315" y="315" width="370" height="370" rx="24" fill="#2c3640"/>
+  <g>
+    <polygon points="500,500 500,130 333,301" fill="#f7f9fb"/>
+    <polygon points="500,500 500,130 667,301" fill="#dde3e8"/>
+  </g>
+  <g transform="rotate(90 500 500)">
+    <polygon points="500,500 500,130 333,301" fill="#cfd7de"/>
+    <polygon points="500,500 500,130 667,301" fill="#b4bec8"/>
+  </g>
+  <g transform="rotate(180 500 500)">
+    <polygon points="500,500 500,130 333,301" fill="#c4cdd5"/>
+    <polygon points="500,500 500,130 667,301" fill="#a7b2bd"/>
+  </g>
+  <g transform="rotate(270 500 500)">
+    <polygon points="500,500 500,130 333,301" fill="#ecf1f4"/>
+    <polygon points="500,500 500,130 667,301" fill="#dce3e9"/>
+  </g>
+
+  <!-- The core -->
+  <circle cx="500" cy="500" r="190" fill="#2c3640"/>
+  <path d="M500 310 A190 190 0 0 1 500 690 Z" fill="#232b33"/>
+
+  <!-- The eye: a cyan rim round a dark lens -->
+  <circle cx="500" cy="500" r="128" fill="#5ee6f0"/>
+  <path d="M500 372 A128 128 0 0 1 500 628 Z" fill="#3fd2e0"/>
+  <circle cx="500" cy="500" r="108" fill="#0f1a24"/>
+
+  <!-- UwU: two closed, smiling U eyes and a little w mouth -->
+  <g fill="none" stroke="#8ff3fa" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M424 466 Q424 510 452 510 Q480 510 480 466"/>
+    <path d="M520 466 Q520 510 548 510 Q576 510 576 466"/>
+    <path d="M472 540 Q479 560 486 548 Q493 536 500 548 Q507 536 514 548 Q521 560 528 540" stroke-width="12"/>
+  </g>
+  <!-- Blush -->
+  <g fill="#ff9fb4">
+    <ellipse cx="420" cy="540" rx="22" ry="12"/>
+    <ellipse cx="580" cy="540" rx="22" ry="12"/>
+  </g>
+</svg>

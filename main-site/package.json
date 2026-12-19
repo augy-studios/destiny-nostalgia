@@ -1,0 +1,13 @@
+{
+  "name": "destinycorridors",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Destiny Corridors Trivia by UwU Apps: the PWA and its API, deployed on Vercel.",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2"
+  }
+}
