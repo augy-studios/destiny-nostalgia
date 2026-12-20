@@ -528,7 +528,8 @@ function collectGearD1(read, tables) {
   for (const d of read(ITEM_DEF)) {
     if (d.redacted || d.equippable === false) continue;
     if (d.itemType !== 3 && d.itemType !== 2) continue;
-    const name = text1(d.itemName);
+    // Destiny 1 wrote its class item names in quotes ("Light Beyond").
+    const name = text1(d.itemName).replace(/^["\u201c](.+)["\u201d]$/, "$1").trim();
     if (!GEAR_TIERS.has(d.tierTypeName) || !name) continue;
     gearSource.d1.push({
       kind: d.itemType === 3 ? "weapon" : "armor",

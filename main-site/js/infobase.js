@@ -9,7 +9,7 @@
 
 import { call, errorText } from "./api.js";
 import { navigate, onRoute, routeParts } from "./router.js";
-import { escapeHtml, hydrateIcons, openModal, closeModal } from "./ui.js";
+import { escapeHtml, hydrateIcons, openModal, closeModal, copyText, toast } from "./ui.js";
 
 const CATEGORIES = [
   ["releases", "Releases"],
@@ -116,6 +116,28 @@ const CARD_EXTRAS = {
   armor: ["tier", "armor_type", "class_slug"],
 };
 
+// Filter rows under the category tabs: each field gives a row of chips, one
+// per value, with how many entries have it. Order matters: broad first.
+const FILTERS = {
+  releases: ["kind", "year_label"],
+  history: ["kind"],
+  lore_timeline: ["era"],
+  destinations: ["kind"],
+  characters: ["species", "affiliation"],
+  elements: ["kind"],
+  subclasses: ["class_slug", "element_slug"],
+  species: ["kind"],
+  factions: ["kind"],
+  activities: ["kind"],
+  bosses: ["species_slug"],
+  weapons: ["tier", "element_slug", "weapon_type"],
+  armor: ["tier", "class_slug", "armor_type"],
+  vendors: ["location"],
+  facts: ["category"],
+};
+// Values with a natural order; everything else goes by how common it is.
+const FIXED_ORDER = { tier: ["Exotic", "Legendary"] };
+
 const DB_NAME = "destinycorridors";
 const STORE = "infobase";
 const KEY = "bundle";
@@ -179,6 +201,7 @@ const state = {
   loading: false,
   openSlug: null,
   page: 0, // 0-based page of the current list
+  filters: {}, // field -> chosen value, for the current category only
   pageSize: savedPageSize(),
   // weapons and armor: { rows, version, savedAt, loading, loaded, offline, failed }
   gear: {},
@@ -278,6 +301,17 @@ function detailsHtml(value, depth = 0) {
   return "";
 }
 
+// The top level of details as label rows, each with its own copy button.
+function detailsTopHtml(details) {
+  if (!details || typeof details !== "object" || Array.isArray(details)) return detailsHtml(details);
+  const rows = Object.entries(details)
+    .map(([k, v]) => [k, detailsHtml(v, 1), detailsPlain(v)])
+    .filter(([, html]) => html);
+  return rows.length
+    ? `<dl class="ib-dl">${rows.map(([k, html, text]) => `<dt>${escapeHtml(prettyKey(k))}</dt><dd class="ib-line"><span>${html}</span>${copyBtn(text, prettyKey(k))}</dd>`).join("")}</dl>`
+    : "";
+}
+
 function safeUrl(url) {
   try {
     const parsed = new URL(url);
@@ -309,10 +343,20 @@ function matches(row, q, game) {
   return q.split(/\s+/).every((word) => hay.includes(word));
 }
 
-function visibleRows(table = state.category) {
+// The chosen filters apply to the current category only; skip leaves one out
+// (to count the choices in that filter's own row).
+function passesFilters(table, row, skip = null) {
+  if (table !== state.category) return true;
+  for (const [field, value] of Object.entries(state.filters)) {
+    if (field !== skip && String(row[field] ?? "") !== value) return false;
+  }
+  return true;
+}
+
+function visibleRows(table = state.category, skip = null) {
   const rows = tableRows(table);
   const q = state.query.trim().toLowerCase();
-  return rows.filter((row) => matches(row, q, state.game));
+  return rows.filter((row) => matches(row, q, state.game) && passesFilters(table, row, skip));
 }
 
 // ---------------------------------------------------------------------------
@@ -325,6 +369,7 @@ function shellHtml() {
       <p class="section-label ib-title">Info base</p>
       <div class="ib-banner-slot" data-ib="banner"></div>
       <div class="segmented ib-tabs" role="tablist" aria-label="Categories" data-ib="tabs"></div>
+      <div class="ib-filters" data-ib="filters"></div>
       <div class="ib-tools">
         <label class="ib-search">
           <span class="visually-hidden">Search the info base</span>
@@ -334,7 +379,13 @@ function shellHtml() {
         <div class="row ib-games" role="group" aria-label="Game filter" data-ib="games"></div>
       </div>
       <div class="rule"></div>
-      <p class="muted ib-count" data-ib="count" aria-live="polite"></p>
+      <div class="ib-count-row">
+        <p class="muted ib-count" data-ib="count" aria-live="polite"></p>
+        <label class="ib-size" data-ib="sizewrap" hidden>
+          <span class="muted">Per page</span>
+          <select class="field" data-ib="size">${PAGE_SIZES.map((n) => `<option value="${n}"${n === state.pageSize ? " selected" : ""}>${n}</option>`).join("")}</select>
+        </label>
+      </div>
       <div class="ib-cards" data-ib="cards" role="tabpanel"></div>
       <nav class="ib-pager" data-ib="pager" aria-label="Pages"></nav>
     </div>`;
@@ -421,7 +472,6 @@ function pageWindow(current, pages) {
 
 function renderPager(pages) {
   const pager = q("pager");
-  const sizes = PAGE_SIZES.map((n) => `<option value="${n}"${n === state.pageSize ? " selected" : ""}>${n}</option>`).join("");
   const nav =
     pages > 1
       ? `<div class="ib-pages">
@@ -436,12 +486,7 @@ function renderPager(pages) {
           <button class="chip" type="button" data-page="${state.page + 1}" ${state.page >= pages - 1 ? "disabled" : ""} aria-label="Next page"><span data-icon="chevronRight"></span></button>
         </div>`
       : "";
-  pager.innerHTML = `
-    ${nav}
-    <label class="ib-size">
-      <span class="muted">Per page</span>
-      <select class="field" data-ib="size">${sizes}</select>
-    </label>`;
+  pager.innerHTML = nav;
   hydrateIcons(pager);
 }
 
@@ -467,6 +512,7 @@ function renderList() {
   const cards = q("cards");
   const count = q("count");
   q("pager").innerHTML = "";
+  q("sizewrap").hidden = true;
 
   if (GEAR.has(state.category) && !state.gear[state.category]?.rows) {
     count.textContent = "";
@@ -506,6 +552,7 @@ function renderList() {
       `Showing ${(from + 1).toLocaleString()} to ${(from + shown.length).toLocaleString()} of ` +
       `${rows.length.toLocaleString()} ${rows.length === 1 ? "entry" : "entries"} in ${LABEL[state.category]}`;
     cards.innerHTML = shown.map((row) => cardHtml(state.category, row)).join("");
+    q("sizewrap").hidden = false;
     renderPager(pages);
     return;
   }
@@ -521,14 +568,63 @@ function renderList() {
         .map(([id, label, n]) => `<button class="chip" type="button" data-cat="${id}">${escapeHtml(label)} (${n})</button>`)
         .join("")}</div>`
     : "";
-  const emptyText = state.query.trim() || state.game !== "all" ? "Nothing matches that." : "This category is empty so far.";
+  const emptyText =
+    state.query.trim() || state.game !== "all" || Object.keys(state.filters).length ? "Nothing matches that." : "This category is empty so far.";
   cards.innerHTML = `<div class="empty"><span data-icon="search"></span><p>${emptyText}</p>${hint}</div>`;
   hydrateIcons(cards);
+}
+
+function filterLabel(table, field, value) {
+  const text = fieldText(table, field, value);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function renderFilters() {
+  const slot = q("filters");
+  const table = state.category;
+  const fields = FILTERS[table] ?? [];
+  const html = fields
+    .map((field) => {
+      // Counts as if this row's own choice were not made.
+      const counts = new Map();
+      for (const row of visibleRows(table, field)) {
+        const v = row[field];
+        if (v == null || v === "" || Array.isArray(v)) continue;
+        counts.set(String(v), (counts.get(String(v)) ?? 0) + 1);
+      }
+      const chosen = state.filters[field];
+      if (chosen != null && !counts.has(chosen)) counts.set(chosen, 0);
+      if (counts.size < 2 && chosen == null) return "";
+      const order = FIXED_ORDER[field];
+      const values = [...counts.keys()].sort((a, b) =>
+        order
+          ? order.indexOf(a) - order.indexOf(b)
+          : field === "year_label"
+            ? a.localeCompare(b, undefined, { numeric: true })
+            : counts.get(b) - counts.get(a) || filterLabel(table, field, a).localeCompare(filterLabel(table, field, b)),
+      );
+      const total = [...counts.values()].reduce((a, b) => a + b, 0);
+      const label = FIELD_LABEL[field] ?? prettyKey(field);
+      const chip = (value, text, n) =>
+        `<button class="chip${(chosen ?? "") === value ? " active" : ""}" type="button" data-filter="${escapeHtml(field)}" data-value="${escapeHtml(value)}" aria-pressed="${(chosen ?? "") === value}">${escapeHtml(text)} <span class="ib-n">${n.toLocaleString()}</span></button>`;
+      return `
+        <div class="ib-filter" role="group" aria-label="${escapeHtml(label)}">
+          <span class="ib-filter-label">${escapeHtml(label)}</span>
+          <div class="ib-chips">
+            ${chip("", "All", total)}
+            ${values.map((v) => chip(v, filterLabel(table, field, v), counts.get(v))).join("")}
+          </div>
+        </div>`;
+    })
+    .join("");
+  slot.innerHTML = html;
+  slot.hidden = !html;
 }
 
 function renderAll() {
   renderBanner();
   renderTabs();
+  renderFilters();
   renderGames();
   renderList();
   hydrateIcons(root);
@@ -542,13 +638,33 @@ function bungieHtml(bungie) {
   const parts = Object.entries(bungie ?? {})
     .filter(([, ref]) => ref && typeof ref === "object" && ref.hash != null)
     .map(([game, ref]) => `${game === "d1" ? "D1" : "D2"} ${ref.def ?? "definition"} ${ref.hash}`);
-  return parts.length ? `<p class="muted ib-hash">Bungie manifest: ${parts.map(escapeHtml).join(" / ")}</p>` : "";
+  return parts.length
+    ? `<p class="muted ib-hash ib-line"><span>Bungie manifest: ${parts.map(escapeHtml).join(" / ")}</span>${copyBtn(parts.join(" / "), "manifest reference")}</p>`
+    : "";
+}
+
+// A small button at the end of a line that copies that line's value.
+function copyBtn(text, what) {
+  if (text == null || text === "") return "";
+  return `<button class="ib-copy" type="button" data-copy="${escapeHtml(String(text))}" aria-label="Copy ${escapeHtml(what)}" title="Copy"><span data-icon="copy"></span></button>`;
+}
+
+// details JSON as plain text, for copying.
+function detailsPlain(value) {
+  if (value == null) return "";
+  if (Array.isArray(value)) return value.map(detailsPlain).filter(Boolean).join(", ");
+  if (typeof value === "object") {
+    return Object.entries(value)
+      .map(([k, v]) => `${prettyKey(k)}: ${detailsPlain(v)}`)
+      .join("\n");
+  }
+  return String(value);
 }
 
 function renderDetail(table, row) {
   const own = Object.keys(row).filter((key) => !CORE_KEYS.has(key) && key !== "created_at" && key !== "lore");
   const facts = own
-    .map((key) => [FIELD_LABEL[key] ?? prettyKey(key), fieldHtml(table, key, row[key])])
+    .map((key) => [FIELD_LABEL[key] ?? prettyKey(key), fieldHtml(table, key, row[key]), fieldText(table, key, row[key])])
     .filter(([, html]) => html);
 
   const sources = (row.source_urls ?? [])
@@ -556,19 +672,21 @@ function renderDetail(table, row) {
     .filter(Boolean)
     .map(
       (url) =>
-        `<li><a class="ib-source" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(hostOf(url))}<span data-icon="externalLink"></span></a></li>`,
+        `<li><a class="ib-source" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(hostOf(url))}<span data-icon="externalLink"></span></a>${copyBtn(url, "link")}</li>`,
     )
     .join("");
 
-  modal.querySelector("#infobaseModalTitle").textContent = row.name;
+  const title = modal.querySelector("#infobaseModalTitle");
+  title.innerHTML = `<span>${escapeHtml(row.name)}</span>${copyBtn(row.name, "name")}`;
+  hydrateIcons(title);
   const body = modal.querySelector('[data-ib="detail"]');
   body.innerHTML = `
     <p class="section-label">${escapeHtml(LABEL[table])}</p>
     <div class="ib-badges">${gameBadges(row.games)}</div>
-    ${row.summary ? `<p class="ib-lead">${escapeHtml(row.summary)}</p>` : ""}
-    ${facts.length ? `<dl class="ib-dl">${facts.map(([label, html]) => `<dt>${escapeHtml(label)}</dt><dd>${html}</dd>`).join("")}</dl>` : ""}
-    ${detailsHtml(row.details)}
-    ${row.lore ? `<p class="section-label">Lore</p><div class="ib-lore">${escapeHtml(row.lore)}</div>` : ""}
+    ${row.summary ? `<p class="ib-lead ib-line"><span>${escapeHtml(row.summary)}</span>${copyBtn(row.summary, "summary")}</p>` : ""}
+    ${facts.length ? `<dl class="ib-dl">${facts.map(([label, html, text]) => `<dt>${escapeHtml(label)}</dt><dd class="ib-line"><span>${html}</span>${copyBtn(text, label)}</dd>`).join("")}</dl>` : ""}
+    ${detailsTopHtml(row.details)}
+    ${row.lore ? `<p class="section-label ib-line"><span>Lore</span>${copyBtn(row.lore, "lore")}</p><div class="ib-lore">${escapeHtml(row.lore)}</div>` : ""}
     ${sources ? `<p class="section-label">Sources</p><ul class="ib-sources">${sources}</ul>` : ""}
     ${bungieHtml(row.bungie)}`;
   hydrateIcons(body);
@@ -652,6 +770,7 @@ function retryGear(table) {
 function gearChanged(table) {
   if (state.category !== table) return;
   renderBanner();
+  renderFilters();
   renderList();
 }
 
@@ -707,6 +826,7 @@ function applyPath() {
   if (table && Object.hasOwn(LABEL, table) && table !== state.category) {
     state.category = table;
     state.page = 0;
+    state.filters = {};
     renderAll();
   }
   ensureGear(state.category);
@@ -723,6 +843,7 @@ function applyPath() {
 function selectCategory(id) {
   state.category = id;
   state.page = 0;
+  state.filters = {};
   const g = state.gear[id];
   if (g?.failed || g?.offline) retryGear(id);
   else ensureGear(id);
@@ -740,6 +861,7 @@ function bind() {
     if (game) {
       state.game = game.dataset.game;
       state.page = 0;
+      renderFilters();
       renderGames();
       renderList();
       return undefined;
@@ -748,6 +870,17 @@ function bind() {
     if (event.target.closest("[data-ib-retry]")) {
       if (GEAR.has(state.category)) retryGear(state.category);
       else load();
+      return undefined;
+    }
+
+    const filter = event.target.closest("[data-filter]");
+    if (filter) {
+      const { filter: field, value } = filter.dataset;
+      if (value) state.filters[field] = value;
+      else delete state.filters[field];
+      state.page = 0;
+      renderFilters();
+      renderList();
       return undefined;
     }
 
@@ -777,8 +910,7 @@ function bind() {
     document.getElementById(`ib-tab-${ids[next]}`)?.focus();
   });
 
-  q("pager").addEventListener("change", (event) => {
-    if (!event.target.matches('[data-ib="size"]')) return;
+  q("size").addEventListener("change", (event) => {
     const size = Number(event.target.value);
     if (!PAGE_SIZES.includes(size)) return;
     // Stay near the same entries: the page that holds the first one shown.
@@ -792,15 +924,35 @@ function bind() {
   q("search").addEventListener("input", (event) => {
     state.query = event.target.value;
     state.page = 0;
+    renderFilters();
     renderList();
   });
 
   // Links to other rows inside the detail panel.
-  modal.addEventListener("click", (event) => {
+  modal.addEventListener("click", async (event) => {
+    const copy = event.target.closest(".ib-copy");
+    if (copy) {
+      const ok = await copyText(copy.dataset.copy);
+      toast(ok ? "Copied." : "Could not copy that.", { kind: ok ? "ok" : "error" });
+      if (ok) {
+        const icon = copy.querySelector("[data-icon]");
+        icon.setAttribute("data-icon", "check");
+        hydrateIcons(copy);
+        setTimeout(() => {
+          icon.setAttribute("data-icon", "copy");
+          hydrateIcons(copy);
+        }, 1200);
+      }
+      return;
+    }
     const link = event.target.closest("a.ib-link");
     if (!link) return;
     event.preventDefault();
-    state.category = link.dataset.table;
+    if (state.category !== link.dataset.table) {
+      state.category = link.dataset.table;
+      state.page = 0;
+      state.filters = {};
+    }
     openDetail(link.dataset.table, link.dataset.slug);
     renderAll();
   });

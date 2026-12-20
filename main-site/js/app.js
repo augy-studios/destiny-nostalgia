@@ -70,14 +70,19 @@ function updateThemeButtonIcon() {
   hydrateIcons(document.getElementById("themeBtn"));
 }
 
+// One listener on the document, so dialogs a view adds later (the info base
+// panel, for one) close the same way as those in index.html.
 function wireModals() {
-  document.querySelectorAll("[data-close-modal]").forEach((btn) => {
-    btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
-  });
-  document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) closeModal(backdrop.id);
-    });
+  // Where the press began: a drag from inside a dialog that ends on the
+  // backdrop must not close it.
+  let downOn = null;
+  document.addEventListener("pointerdown", (e) => (downOn = e.target), true);
+  document.addEventListener("click", (e) => {
+    const closer = e.target.closest?.("[data-close-modal]");
+    if (closer) return closeModal(closer.dataset.closeModal);
+    const backdrop = e.target.classList?.contains("modal-backdrop") ? e.target : null;
+    if (backdrop && downOn === backdrop) closeModal(backdrop.id);
+    return undefined;
   });
   document.getElementById("themeBtn").addEventListener("click", () => openModal("themeModal"));
   document.addEventListener("keydown", (e) => {

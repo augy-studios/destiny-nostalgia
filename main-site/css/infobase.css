@@ -148,3 +148,48 @@
 .ib-gap { padding: 0 2px; color: var(--muted); }
 .ib-size { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
 .ib-size .field { width: auto; padding-top: 6px; padding-bottom: 6px; }
+
+/* Count line, with how many per page at its right. */
+.ib-count-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.ib-size[hidden] { display: none; }
+
+/* Filter rows under the category tabs. */
+.ib-filters { display: flex; flex-direction: column; gap: 8px; }
+.ib-filters[hidden] { display: none; }
+.ib-filter { display: grid; grid-template-columns: 104px 1fr; align-items: start; gap: 6px 10px; }
+.ib-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Phones: each row is one line that scrolls sideways, so the list stays near. */
+@media (max-width: 560px) {
+  .ib-filter { grid-template-columns: 1fr; gap: 4px; }
+  .ib-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+  .ib-chips::-webkit-scrollbar { display: none; }
+  .ib-chips .chip { flex: none; }
+}
+.ib-filter-label {
+  padding-top: 6px;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ib-n { opacity: 0.65; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+
+/* A line in the detail panel, with a copy button at its end. */
+.ib-line { display: flex; align-items: flex-start; gap: 6px; }
+.ib-line > span:first-child { flex: 1; min-width: 0; }
+#infobaseModalTitle { display: flex; align-items: center; gap: 6px; }
+.ib-copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: var(--muted);
+  opacity: 0.55;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.ib-copy [data-icon] { display: inline-flex; width: 15px; height: 15px; }
+.ib-copy:hover, .ib-copy:focus-visible { opacity: 1; background: var(--surface-strong); color: var(--ink); }
+.ib-sources li { display: flex; align-items: center; gap: 6px; }
