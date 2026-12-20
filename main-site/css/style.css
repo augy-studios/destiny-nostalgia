@@ -14,8 +14,10 @@
                                  the top bar and the edge tray, dark in both modes
      --tier                      set by [data-tier="Exotic"] and so on: the
                                  rarity colour of that element and its children
-   Hex only where a colour has one fixed meaning: the bar, the rarity colours
-   and the footer heart. */
+     --element                   set by [data-element="solar"] and so on: the
+                                 damage type colour, the same way
+   Hex only where a colour has one fixed meaning: the bar, the rarity and
+   element colours and the footer heart. */
 
 /* ---- type: Inter, self-hosted (fonts/OFL.txt) ---- */
 
@@ -83,6 +85,15 @@ body {
   --tier-common: #b9b2aa;
   --tier-basic: #7b8089;
   --tier: var(--surface-border);
+
+  /* Damage types, with Destiny's fixed meanings. */
+  --element-kinetic: #8f8b85;
+  --element-arc: #4fc3dc;
+  --element-solar: #f0731e;
+  --element-void: #a473d6;
+  --element-stasis: #4d7fe8;
+  --element-strand: #2fbf5b;
+  --element: var(--surface-border);
 }
 
 /* Surfaces: flat and opaque in place of the uwu glass. */
@@ -117,6 +128,12 @@ body {
 [data-tier="Uncommon"] { --tier: var(--tier-uncommon); }
 [data-tier="Common"] { --tier: var(--tier-common); }
 [data-tier="Basic"] { --tier: var(--tier-basic); }
+[data-element="kinetic"] { --element: var(--element-kinetic); }
+[data-element="arc"] { --element: var(--element-arc); }
+[data-element="solar"] { --element: var(--element-solar); }
+[data-element="void"] { --element: var(--element-void); }
+[data-element="stasis"] { --element: var(--element-stasis); }
+[data-element="strand"] { --element: var(--element-strand); }
 
 body { background-color: var(--bg); }
 

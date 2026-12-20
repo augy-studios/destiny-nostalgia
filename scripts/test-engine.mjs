@@ -11,7 +11,7 @@ import { evaluate, setupState, progressFactor, turnPoints, turnSpeed, gameSpeed,
 import { cleanLog, packLog, unpackLog } from "../main-site/js/engine/record.js";
 import { ReplayController } from "../main-site/js/engine/replay.js";
 import { judge } from "../main-site/api/_lib/verify.js";
-import flavourText, { buildContext, marking } from "../main-site/js/games/flavour-text.js";
+import flavourText, { buildContext, marking, PARTS, worthOf } from "../main-site/js/games/flavour-text.js";
 
 // A guessing game: each turn has a hidden digit from the seed, the player
 // guesses a digit, right is worth 1000.
@@ -241,9 +241,11 @@ await check("Flavour Text builds sound-alike questions, never takes points for a
   const rows = words.flatMap((w, i) => [
     { slug: `${w.toLowerCase()}-king`, name: `${w} King`, tier: i % 3 ? "Legendary" : "Exotic", weapon_type: "Hand Cannon",
       summary: `Line ${i}: the ${words[(i + 1) % words.length].toLowerCase()} remembers what it owes.`, foundry: i % 2 ? "Omolon" : null,
+      element_slug: ["kinetic", "arc", "solar", "void", "stasis", "strand", null][i % 7],
       games: ["d2"], bungie: { d2: { image: `/common/destiny2_content/screenshots/${i}.jpg` } } },
     { slug: `${w.toLowerCase()}-song`, name: `Song of ${w}`, tier: "Legendary", weapon_type: "Hand Cannon",
-      summary: `Another tale ${i} of a ${w.toLowerCase()}less night.`, foundry: null, games: ["d1"], bungie: {} },
+      summary: `Another tale ${i} of a ${w.toLowerCase()}less night.`, foundry: null, element_slug: i % 2 ? "solar" : "kinetic",
+      games: ["d1"], bungie: {} },
   ]);
   const seed = parseSeed("FT-BCDF-GHJK");
   const context = buildContext(rows, seed);
@@ -255,6 +257,21 @@ await check("Flavour Text builds sound-alike questions, never takes points for a
   assert.ok(lured.length >= 5);
   // A weapon without a screenshot or foundry is asked fewer parts.
   assert.ok(context.q.some((q) => q.l === null) || context.q.every((q) => q.l));
+  // Elements: four different ones, the weapon's first; a Destiny 1 weapon
+  // is offered only the four Destiny 1 had; none when it has no element.
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  for (const q of context.q) {
+    const row = byName.get(q.n[0]);
+    if (!row.element_slug) {
+      assert.equal(q.e, null);
+      continue;
+    }
+    assert.equal(q.e.length, 4);
+    assert.equal(new Set(q.e).size, 4);
+    assert.equal(q.e[0].toLowerCase(), row.element_slug);
+    if (!row.games.includes("d2")) assert.deepEqual([...q.e].sort(), ["Arc", "Kinetic", "Solar", "Void"]);
+  }
+  assert.ok(context.q.some((q) => q.e));
 
   let now = 0;
   const s = new GameSession(flavourText, seed, context, { clock: () => now });
@@ -282,9 +299,55 @@ await check("Flavour Text builds sound-alike questions, never takes points for a
   const { result } = judge(flavourText, seed, context, s.log, now + 500);
   assert.equal(result.score, local.score);
   // Everything right is 1000 a line, whatever was not asked.
-  const q0 = s.state.qs[0];
-  const all = Object.fromEntries(["name", "look", "foundry", "rarity"].filter((p) => q0[p]).map((p) => [p, q0[p].k]));
-  assert.equal(marking(q0, all).base, 1000);
+  for (const q of s.state.qs) {
+    const all = Object.fromEntries(PARTS.filter((p) => q[p]).map((p) => [p, q[p].k]));
+    assert.equal(marking(q, all).base, 1000);
+  }
+  // A line asking every part is worth the listed points.
+  const full = s.state.qs.find((q) => PARTS.every((p) => q[p]));
+  if (full) assert.deepEqual(worthOf(full), { name: 350, look: 250, element: 150, foundry: 150, rarity: 100 });
+  // An element pick is marked like the others, and can be cleared.
+  const withElement = s.state.qs.find((q) => q.element);
+  assert.ok(marking(withElement, { element: withElement.element.k }).base > 0);
+  assert.equal(marking(withElement, { element: (withElement.element.k + 1) % 4 }).base, 0);
+});
+
+await check("Flavour Text still replays games from before the element part, at their old points", () => {
+  // A context as stored with games and replays before elements: no p mark.
+  const v1 = {
+    v: 1,
+    q: Array.from({ length: 10 }, (_, i) => ({
+      f: `An old line number ${i}.`,
+      n: [`Old ${i}`, `Decoy ${i}a`, `Decoy ${i}b`, `Decoy ${i}c`],
+      l: i % 2 ? null : [0, 1, 2, 3].map((k) => `/common/destiny2_content/screenshots/${i}${k}.jpg`),
+      m: i % 3 ? null : ["Omolon", "Häkke", "SUROS", "Veist"],
+      t: i % 4 ? "Legendary" : "Exotic",
+      w: "Auto Rifle",
+      s: `old-${i}`,
+      g: ["d2"],
+    })),
+  };
+  const seed = parseSeed("FT-BCDF-GHJK");
+  let now = 0;
+  const s = new GameSession(flavourText, seed, v1, { clock: () => now });
+  for (const q of s.state.qs) {
+    assert.equal(q.element, null);
+    // The points it was played for: 400, 300, 200 and 100 shared out.
+    if (q.look && q.foundry) assert.deepEqual(worthOf(q), { name: 400, look: 300, foundry: 200, rarity: 100 });
+    if (!q.look && !q.foundry) assert.deepEqual(worthOf(q), { name: 800, rarity: 200 });
+  }
+  // An element in a context without the p mark is damage, not a question.
+  const bad = { ...v1, q: v1.q.map((q) => ({ ...q, e: ["Arc", "Solar", "Void", "Kinetic"] })) };
+  assert.throws(() => new GameSession(flavourText, seed, bad, { clock: () => now }));
+  for (let i = 0; i < 10; i++) {
+    now += 3000;
+    assert.ok(s.act({ pick: "name", i: s.state.qs[i].name.k }));
+    assert.equal(s.act({ pick: "element", i: 0 }), false);
+    assert.ok(s.act({ lock: true }));
+    if (i < 9) assert.ok(s.act({ next: true }));
+  }
+  const { result } = judge(flavourText, seed, v1, s.log, now + 500);
+  assert.equal(result.score, s.localResult().score);
 });
 
 console.log(`\n${passed} checks passed${process.exitCode ? ", some failed" : ""}`);

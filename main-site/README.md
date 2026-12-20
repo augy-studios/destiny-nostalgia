@@ -125,20 +125,30 @@ flavour text from the weapons table. For each line the player picks any of:
 
 | Part | Choices | Points |
 | --- | --- | --- |
-| Name | 4 names | 400 |
-| Look | 4 Destiny 2 screenshots | 300 |
-| Foundry | 4 foundries | 200 |
+| Name | 4 names | 350 |
+| Look | 4 Destiny 2 screenshots | 250 |
+| Element | 4 damage types (Kinetic, Arc, Solar, Void, Stasis, Strand) | 150 |
+| Foundry | 4 foundries | 150 |
 | Rarity | Legendary or Exotic | 100 |
 
 - **Wrong answers never lose points.** A player may fill in one part or all
-  four; a wrong pick simply earns nothing, and every right one adds its
+  five; a wrong pick simply earns nothing, and every right one adds its
   points. At least one pick is needed to lock in a line.
 - A part that cannot be asked hands its points to the others, so a perfect
   line is always 1000 before speed and progress. Foundry is asked only when
   Bungie marks one (`foundry` column, migration 006; most exotics, raid
   weapons and Destiny 1 weapons have none). Look is asked only when the
   weapon has a Destiny 2 screenshot (the small icons give the rarity away by
-  their background colour).
+  their background colour). Element is asked when the weapon has one
+  (`element_slug`, from the Bungie sync; a few Destiny 1 weapons with more
+  than one have none). A Destiny 1-only weapon is offered the four elements
+  Destiny 1 had (Kinetic, Arc, Solar, Void); any other weapon, three of the
+  other five.
+- Games from before the element part (contexts without `p: 2`, rules
+  version 1) still replay, with the points they were played for: 400, 300,
+  200 and 100. The element is an extra field in the same context version, so
+  a browser still on the older build can play new questions, without the
+  element part, until it reloads.
 - The wrong names are sound-alikes: weapons whose names share a word with the
   line, or whose own flavour text shares its rarer words. About seven lines in
   ten are chosen because such a trap exists. The pictures on offer are the

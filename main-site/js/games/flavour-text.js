@@ -1,17 +1,25 @@
 // Flavour Text: the one line of lore under a weapon's name, and nothing else.
-// The player says which weapon it belongs to, by up to four of its
+// The player says which weapon it belongs to, by up to five of its
 // characteristics:
 //
-//   name     which of four names               400 points
-//   look     which of four pictures            300 points
-//   foundry  which of four armouries made it   200 points  (when Bungie marks one)
+//   name     which of four names               350 points
+//   look     which of four pictures            250 points
+//   element  which of four damage types        150 points  (Kinetic, Arc, Solar ...)
+//   foundry  which of four armouries made it   150 points  (when Bungie marks one)
 //   rarity   Legendary or Exotic               100 points
 //
 // One pick is enough to lock in a question; every extra pick that is right
 // earns more. A wrong pick costs nothing: it only earns nothing. A part that
-// is not asked (no foundry mark, or no Destiny 2 screenshot for a Destiny 1
-// weapon) hands its share to the others, so a perfect answer is always 1000
-// before the engine's speed and progress factors.
+// is not asked (no foundry mark, no Destiny 2 screenshot for a Destiny 1
+// weapon, or no single element) hands its share to the others, so a perfect
+// answer is always 1000 before the engine's speed and progress factors.
+//
+// Games from before the element part have no element in their questions
+// and no `p` mark in their context: they keep the points they were played
+// for (LEGACY_WEIGHTS), so their replays still add up to the same score.
+// The context stays version 1, with the element an extra field, so a
+// browser still on the build before it can play the new questions too
+// (without the element part) until it reloads.
 //
 // The wrong names are sound-alikes: weapons whose names share a word with
 // the line, or whose own flavour text speaks of the same things, so a line
@@ -30,16 +38,24 @@
 import { hashString, randInt, randomSource, shuffle } from "../engine/seed.js";
 
 export const QUESTIONS = 10;
-export const PARTS = ["name", "look", "foundry", "rarity"];
-export const WEIGHTS = { name: 400, look: 300, foundry: 200, rarity: 100 };
-export const PART_LABELS = { name: "Name", look: "Look", foundry: "Foundry", rarity: "Rarity" };
+export const PARTS = ["name", "look", "element", "foundry", "rarity"];
+export const WEIGHTS = { name: 350, look: 250, element: 150, foundry: 150, rarity: 100 };
+const LEGACY_WEIGHTS = { name: 400, look: 300, element: 0, foundry: 200, rarity: 100 };
+export const PART_LABELS = { name: "Name", look: "Look", element: "Element", foundry: "Foundry", rarity: "Rarity" };
 export const TIERS = ["Legendary", "Exotic"];
+// A weapon's damage type, from weapons.element_slug (the slugs
+// scripts/sync-bungie.mjs writes, ELEMENT_SLUGS there). Destiny 1 had only
+// the first four, so a Destiny 1 weapon is offered those.
+export const ELEMENTS = { kinetic: "Kinetic", arc: "Arc", solar: "Solar", void: "Void", stasis: "Stasis", strand: "Strand" };
+const D1_ELEMENTS = ["Kinetic", "Arc", "Solar", "Void"];
 // Every foundry Bungie marks, for the wrong answers. Kept in step with
 // FOUNDRY_NAMES in scripts/sync-bungie.mjs.
 export const FOUNDRIES = ["Häkke", "Omolon", "SUROS", "Veist", "Tex Mechanica", "Daito", "Field-Forged", "FOTC"];
 
 const OPTIONS = 4;
 const CONTEXT_VERSION = 1;
+// The points table a context is scored by: 2 has the element part.
+const POINTS_VERSION = 2;
 const IMAGE_PATH = /^\/[A-Za-z0-9_./-]{1,200}$/;
 
 // ---------------------------------------------------------------------------
@@ -94,6 +110,7 @@ export function weaponFromRow(row) {
     type: row.weapon_type ? String(row.weapon_type) : null,
     flavour: typeof row.summary === "string" ? row.summary.replace(/\s+/g, " ").trim() : "",
     foundry: typeof row.foundry === "string" && row.foundry ? row.foundry : null,
+    element: Object.hasOwn(ELEMENTS, row.element_slug ?? "") ? ELEMENTS[row.element_slug] : null,
     look: typeof look === "string" && IMAGE_PATH.test(look) ? look : null,
     games: Array.isArray(row.games) ? row.games.filter((g) => g === "d1" || g === "d2") : [],
   };
@@ -120,7 +137,7 @@ export function buildContext(rows, seed) {
     .map(weaponFromRow)
     .filter(Boolean)
     .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : a.name < b.name ? -1 : 1));
-  const rng = randomSource(hashString(`${seed.text}|flavour-text|${CONTEXT_VERSION}`));
+  const rng = randomSource(hashString(`${seed.text}|flavour-text|${CONTEXT_VERSION}.${POINTS_VERSION}`));
 
   // How common each word is across every line, so shared rare words count
   // for more than shared common ones. Whole numbers only.
@@ -193,6 +210,14 @@ export function buildContext(rows, seed) {
       looks = [answer.look, ...fromNames.slice(0, OPTIONS - 1).map((x) => x.o.look), ...extra];
     }
 
+    // Elements: three others, from those of the game the weapon is in.
+    let elements = null;
+    if (answer.element) {
+      const pool = answer.games.includes("d2") ? Object.values(ELEMENTS) : D1_ELEMENTS;
+      const wrong = shuffle(pool.filter((e) => e !== answer.element), rng).slice(0, OPTIONS - 1);
+      elements = [answer.element, ...wrong];
+    }
+
     let foundries = null;
     if (answer.foundry) {
       const wrong = shuffle(FOUNDRIES.filter((f) => f !== answer.foundry), rng).slice(0, OPTIONS - 1);
@@ -203,6 +228,7 @@ export function buildContext(rows, seed) {
       f: answer.flavour,
       n: [answer.name, ...names],
       l: looks && looks.length === OPTIONS ? looks : null,
+      e: elements && elements.length === OPTIONS ? elements : null,
       m: foundries,
       t: answer.tier,
       w: answer.type,
@@ -211,7 +237,7 @@ export function buildContext(rows, seed) {
     };
   });
   if (q.some((x) => x.n.length !== OPTIONS)) return null;
-  return { v: CONTEXT_VERSION, q };
+  return { v: CONTEXT_VERSION, p: POINTS_VERSION, q };
 }
 
 const NOT_ENOUGH = "There are not enough weapons with flavour text to make a game yet.";
@@ -221,7 +247,7 @@ let serverRows = null;
 async function weaponRows() {
   if (serverRows && Date.now() - serverRows.at < 10 * 60 * 1000) return serverRows.rows;
   const { restAll } = await import("../../api/_lib/supabase.js");
-  const base = "slug,name,tier,weapon_type,summary,games,look:bungie->d2->>image";
+  const base = "slug,name,tier,weapon_type,element_slug,summary,games,look:bungie->d2->>image";
   const path = (columns) => `destinycorridors_weapons?select=${columns}&summary=not.is.null&order=id.asc`;
   let rows;
   try {
@@ -264,18 +290,20 @@ function savedWeapons() {
 // The rules
 // ---------------------------------------------------------------------------
 
-const EMPTY_PICKS = { name: null, look: null, foundry: null, rarity: null };
+const EMPTY_PICKS = { name: null, look: null, element: null, foundry: null, rarity: null };
+const ELEMENT_NAMES = Object.values(ELEMENTS);
 
 function options(list, rng) {
   const order = shuffle(list.map((_, i) => i), rng);
   return { o: order.map((i) => list[i]), k: order.indexOf(0) };
 }
 
-function readQuestion(raw) {
+function readQuestion(raw, points) {
   const strings = (list) => Array.isArray(list) && list.length === OPTIONS && list.every((x) => typeof x === "string" && x.length > 0 && x.length < 400);
   if (!raw || typeof raw.f !== "string" || !raw.f || !strings(raw.n) || !TIERS.includes(raw.t)) return null;
   if (raw.l != null && !(strings(raw.l) && raw.l.every((p) => IMAGE_PATH.test(p)))) return null;
   if (raw.m != null && !strings(raw.m)) return null;
+  if (raw.e != null && !(points >= 2 && strings(raw.e) && raw.e.every((e) => ELEMENT_NAMES.includes(e)))) return null;
   return raw;
 }
 
@@ -284,17 +312,28 @@ export function partsOf(q) {
   return PARTS.filter((p) => q[p] != null);
 }
 
+// What each part a question asks is worth out of 1000: { name: 350, ... }.
+// A part that is not asked hands its share to the others.
+export function worthOf(q) {
+  const weights = q.weights ?? WEIGHTS;
+  const asked = partsOf(q);
+  const available = asked.reduce((sum, p) => sum + weights[p], 0);
+  return Object.fromEntries(asked.map((p) => [p, available ? Math.floor((weights[p] * 1000) / available) : 0]));
+}
+
 // What a locked answer earned, part by part: { parts: [{ part, pick, key,
 // right }], base }. right is null for a part left blank.
 export function marking(q, picks) {
+  const weights = q.weights ?? WEIGHTS;
   const asked = partsOf(q);
-  const available = asked.reduce((sum, p) => sum + WEIGHTS[p], 0);
+  const available = asked.reduce((sum, p) => sum + weights[p], 0);
+  const worth = worthOf(q);
   let earned = 0;
   const parts = asked.map((part) => {
     const pick = picks?.[part] ?? null;
     const right = pick == null ? null : pick === q[part].k;
-    if (right) earned += WEIGHTS[part];
-    return { part, pick, key: q[part].k, right, worth: available ? Math.floor((WEIGHTS[part] * 1000) / available) : 0 };
+    if (right) earned += weights[part];
+    return { part, pick, key: q[part].k, right, worth: worth[part] };
   });
   return { parts, base: available ? Math.floor((earned * 1000) / available) : 0 };
 }
@@ -305,27 +344,34 @@ const game = {
   id: "flavour-text",
   code: "FT",
   title: "Flavour Text",
-  blurb: "One line of weapon lore. Name the weapon, its look, its foundry and its rarity.",
+  blurb: "One line of weapon lore. Name the weapon, its look, its element, its foundry and its rarity.",
   art: "/images/games/flavour-text.webp",
-  rulesVersion: 1,
+  rulesVersion: 2,
   turnTargetMs: 20000,
   minTurnMs: 1000,
 
   setup(seed, context, rng) {
     if (context?.v !== CONTEXT_VERSION || !Array.isArray(context.q) || !context.q.length || context.q.length > 30) {
-      throw new Error("This game's questions are missing.");
+      throw new Error("This game's questions are missing. Reload the page to update the site.");
     }
+    // Contexts from before the element part (no p) still set up, for their
+    // replays, with the points they were played for.
+    const points = context.p ?? 1;
+    if (points !== 1 && points !== POINTS_VERSION) throw new Error("This game's questions are newer than this page. Reload the page to update the site.");
+    const weights = points === 1 ? LEGACY_WEIGHTS : WEIGHTS;
     const qs = context.q.map((raw) => {
-      const q = readQuestion(raw);
+      const q = readQuestion(raw, points);
       if (!q) throw new Error("This game's questions are damaged.");
       return {
         line: q.f,
         type: typeof q.w === "string" ? q.w : null,
         slug: typeof q.s === "string" ? q.s : null,
         games: Array.isArray(q.g) ? q.g.filter((g) => g === "d1" || g === "d2") : [],
-        answer: { name: q.n[0], look: q.l?.[0] ?? null, foundry: q.m?.[0] ?? null, rarity: q.t },
+        weights,
+        answer: { name: q.n[0], look: q.l?.[0] ?? null, element: q.e?.[0] ?? null, foundry: q.m?.[0] ?? null, rarity: q.t },
         name: options(q.n, rng),
         look: q.l ? options(q.l, rng) : null,
+        element: q.e ? options(q.e, rng) : null,
         foundry: q.m ? options(q.m, rng) : null,
         rarity: { o: TIERS.slice(), k: TIERS.indexOf(q.t) },
       };
@@ -424,7 +470,8 @@ function partHtml(q, part, i, picks, mark, live, worth) {
           ? `<img src="${esc(imageUrl(value))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('is-broken')"><span class="ft-pic-no">${k + 1}</span>`
           : `<span>${esc(value)}</span>`;
       const tick = state === "right" || state === "answer" ? `<span class="ft-tick" data-icon="check"></span>` : state === "wrong" ? `<span class="ft-tick" data-icon="x"></span>` : "";
-      return `<button type="button" class="ft-opt ft-opt-${part}${state ? ` is-${state}` : ""}" role="radio" aria-checked="${chosen}" aria-label="${esc(label)}${state === "answer" ? ", the answer" : state === "right" ? ", right" : state === "wrong" ? ", wrong" : ""}" data-part="${part}" data-i="${k}"${part === "rarity" ? ` data-tier="${esc(value)}"` : ""}${live && !mark ? "" : " disabled"}>${inner}${tick}</button>`;
+      const colour = part === "rarity" ? ` data-tier="${esc(value)}"` : part === "element" ? ` data-element="${esc(value.toLowerCase())}"` : "";
+      return `<button type="button" class="ft-opt ft-opt-${part}${state ? ` is-${state}` : ""}" role="radio" aria-checked="${chosen}" aria-label="${esc(label)}${state === "answer" ? ", the answer" : state === "right" ? ", right" : state === "wrong" ? ", wrong" : ""}" data-part="${part}" data-i="${k}"${colour}${live && !mark ? "" : " disabled"}>${inner}${tick}</button>`;
     })
     .join("");
   const status = !mark
@@ -441,6 +488,12 @@ function partHtml(q, part, i, picks, mark, live, worth) {
     </fieldset>`;
 }
 
+const NOT_ASKED = {
+  look: "No Destiny 2 picture of this weapon, so no look question.",
+  element: "No single element on this weapon, so no element question.",
+  foundry: "No foundry mark on this weapon, so no foundry question.",
+};
+
 // The whole board for a state. In a replay nothing can be pressed.
 export function boardHtml(s, { replay = false } = {}) {
   const i = shownIndex(s);
@@ -449,15 +502,15 @@ export function boardHtml(s, { replay = false } = {}) {
   const picks = locked ? s.answers[i] : s.picks;
   const mark = locked ? marking(q, picks) : null;
   const asked = partsOf(q);
-  const available = asked.reduce((sum, p) => sum + WEIGHTS[p], 0);
-  const worth = Object.fromEntries(asked.map((p) => [p, Math.floor((WEIGHTS[p] * 1000) / available)]));
-  const missing = PARTS.filter((p) => !q[p]);
+  const worth = worthOf(q);
+  // A question from before the element part never had one to miss.
+  const missing = PARTS.filter((p) => !q[p] && q.weights?.[p] !== 0);
 
   const parts = asked.map((part) => partHtml(q, part, i, picks, mark, !replay, worth[part])).join("");
 
   const notAsked = missing.length
     ? `<p class="ft-skip muted">${missing
-        .map((p) => (p === "foundry" ? "No foundry mark on this weapon, so no foundry question." : "No Destiny 2 picture of this weapon, so no look question."))
+        .map((p) => NOT_ASKED[p])
         .join(" ")}</p>`
     : "";
 
@@ -468,7 +521,7 @@ export function boardHtml(s, { replay = false } = {}) {
         <div class="ft-reveal-body">
           <p class="section-label">It was</p>
           <h3 class="ft-reveal-name">${esc(q.answer.name)}</h3>
-          <p class="ft-reveal-meta">${[q.type, q.answer.rarity, q.answer.foundry, q.games.map((g) => g.toUpperCase()).join(" and ")].filter(Boolean).map(esc).join(" · ")}</p>
+          <p class="ft-reveal-meta">${[q.answer.element, q.type, q.answer.rarity, q.answer.foundry, q.games.map((g) => g.toUpperCase()).join(" and ")].filter(Boolean).map(esc).join(" · ")}</p>
           <p class="ft-reveal-score"><strong>${mark.base}</strong> of 1000 for this line, before speed.</p>
         </div>
       </section>`

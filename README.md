@@ -26,8 +26,8 @@ built as an engine. Each game is a module registered in
 `main-site/js/games/index.js`; everything else picks it up from there.
 
 The first game is **Flavour Text** (`/games/flavour-text`): one line of a
-weapon's flavour text, and the player names the weapon by up to four of its
-characteristics (name, look, foundry, rarity). Wrong picks never cost points;
+weapon's flavour text, and the player names the weapon by up to five of its
+characteristics (name, look, element, foundry, rarity). Wrong picks never cost points;
 only right ones earn. It also plays in the party lobby, with live standings.
 See `main-site/README.md`.
 

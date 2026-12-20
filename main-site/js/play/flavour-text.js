@@ -14,6 +14,7 @@ export function rulesHtml(def) {
     <ul class="play-list">
       <li><strong>${PART_LABELS.name}</strong>: pick it from four names (${WEIGHTS.name} points).</li>
       <li><strong>${PART_LABELS.look}</strong>: pick it from four pictures (${WEIGHTS.look}).</li>
+      <li><strong>${PART_LABELS.element}</strong>: its damage type, Kinetic, Arc, Solar, Void, Stasis or Strand (${WEIGHTS.element}).</li>
       <li><strong>${PART_LABELS.foundry}</strong>: the armoury that made it (${WEIGHTS.foundry}), when Bungie marks one.</li>
       <li><strong>${PART_LABELS.rarity}</strong>: Legendary or Exotic (${WEIGHTS.rarity}).</li>
     </ul>

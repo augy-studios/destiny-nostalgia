@@ -98,9 +98,13 @@
 .ft-opt:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 .ft-opt.is-chosen { background: var(--brand-fill-strong); border-color: var(--brand-ink); color: var(--on-brand); box-shadow: inset 0 0 0 1px var(--brand-ink); }
 
-/* Rarity buttons carry their tier colour on the whole border. */
+/* Rarity buttons carry their tier colour on the whole border, element
+   buttons their damage type's. A picked element takes the brand fill like
+   the other parts: some element colours are too pale on light surfaces to
+   show a pick by themselves. */
 .ft-opt-rarity { border-color: var(--tier); border-width: 2px; }
 .ft-opt-rarity.is-chosen { background: color-mix(in srgb, var(--tier) 35%, var(--surface)); color: var(--ink); border-color: var(--tier); box-shadow: inset 0 0 0 2px var(--tier); }
+.ft-opt-element { border-color: var(--element); border-width: 2px; }
 
 /* Pictures: Bungie's 16:9 screenshots, weapon sitting right of centre. */
 .ft-opts:has(.ft-opt-look) { grid-template-columns: repeat(2, minmax(0, 1fr)); }

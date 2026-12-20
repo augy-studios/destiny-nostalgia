@@ -108,7 +108,7 @@ export function attach(el, party) {
       el.querySelector("[data-lobby]")?.addEventListener("click", lobby);
     } catch (err) {
       console.warn("party game failed:", err);
-      el.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>That game could not start on this device.</span></div>`;
+      el.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>That game could not start on this device. Reload the page to update the site, then join again.</span></div>`;
       hydrateIcons(el);
     }
   });
