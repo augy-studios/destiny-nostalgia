@@ -302,14 +302,15 @@ main:has(#view-replay:not([hidden])) > .view:not(#view-replay) { display: none; 
   padding: 0 12px 0 38px;
   border-radius: var(--radius);
   background: var(--bar-2);
-  border: 1px solid var(--bar-line);
+  /* WCAG 1.4.11: the old --bar-line edge was 1.3:1 on the bar; this is 3.6:1. */
+  border: 1px solid color-mix(in srgb, var(--bar-ink) 40%, var(--bar-line));
   color: var(--bar-ink);
   font-size: 0.88rem;
   user-select: text;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .topsearch input::placeholder { color: var(--bar-muted); opacity: 1; }
-.topsearch input:hover { border-color: color-mix(in srgb, var(--bar-ink) 25%, var(--bar-line)); }
+.topsearch input:hover { border-color: color-mix(in srgb, var(--bar-ink) 65%, var(--bar-line)); }
 .topsearch input:focus { outline: none; border-color: var(--brand); background: var(--bar); }
 .topsearch-icon {
   position: absolute;
@@ -530,8 +531,9 @@ a.link-card:hover { border-color: var(--brand-ink); background: var(--surface-st
   padding: 9px 12px;
   border-radius: var(--radius);
   background: var(--surface);
-  /* 3:1 against the card, as a field's edge must be. */
-  border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent);
+  /* WCAG 1.4.11: the edge is the field, so it needs 3:1 against the card.
+     40% measured 2.5:1 in light mode; 52% gives 3.2:1 or better in both modes. */
+  border: 1px solid color-mix(in srgb, var(--ink) 52%, transparent);
   color: var(--ink);
   font-size: 0.95rem;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -992,4 +994,26 @@ button.chip.active:hover {
   .grid-2 { grid-template-columns: 1fr; }
   .update-notice-inner { flex-wrap: wrap; }
   .update-notice p { flex-basis: 100%; }
+}
+
+/* Focus rings on the always-dark header and update bar. The default ring is
+   --brand-ink, a dark green in light mode, which is only 2.9:1 on these
+   near-black surfaces; the bar's own light ink is 15:1. (The edge tray keeps
+   the default ring: its 2px offset puts the ring on the page, not the bar.) */
+.topbar :focus-visible,
+.update-notice :focus-visible {
+  outline-color: var(--bar-ink);
+}
+
+/* WCAG 1.4.11: the selected chip, segmented option or mode button was marked
+   only by a pale brand fill, about 1.1:1 against the card around it. A solid
+   inner ring in the brand ink colour (4.5:1 or better on every theme) makes
+   the selected state visible without relying on the fill. */
+.chip.active,
+button.chip.active:hover,
+.mode-btn.active,
+.mode-btn[aria-selected="true"],
+.ib-tab.active,
+.ib-tab[aria-selected="true"] {
+  box-shadow: inset 0 0 0 2px var(--brand-ink);
 }

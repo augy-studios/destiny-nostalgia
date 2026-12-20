@@ -78,7 +78,9 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
   --ok: #4ade80;
   --warn: #fbbf24;
   --busy: #94a3b8;
-  --error: #fa9696;
+  /* Lightened from #fa9696: error badges (red tint over a mid-grey card) only
+     reached 4.1:1 with the old value; this clears 4.5:1 on every theme. */
+  --error: #ffb0b0;
 }
 
 /* Same in both modes: brand tints are pale whatever the mode. */
