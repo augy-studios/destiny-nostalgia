@@ -3,8 +3,8 @@
 ## sync-bungie.mjs
 
 Copies selected definitions from Bungie's manifest (destinations, places,
-activities, classes, damage types, races, factions, vendors, weapons and
-armour, lore) into the `destinycorridors_manifest` table, then links your
+activities, classes, damage types, races, factions, vendors, every item,
+lore) into the `destinycorridors_manifest` table, then links your
 curated info base rows to them by exact name. It needs Node 20 or newer and
 no packages.
 
@@ -70,10 +70,17 @@ its lore (Destiny 2 lore, or a Destiny 1 Grimoire card of the same name), its
 type, rarity and element or class. Variants such as "(Adept)" fold into the
 base item. Run `migrations/003_destinycorridors_gear.sql` once first.
 
-The info base's **Bungie data** tab shows what this script stores in
-`destinycorridors_manifest` (everything but the weapons and armour, which have
-their own tabs), searched and paged by the server. A curated row's "Bungie
-manifest" line links to its entry there.
+The info base's **Bungie data** tab shows everything this script stores in
+`destinycorridors_manifest`, searched and paged by the server. A curated row's
+"Bungie manifest" line links to its entry there.
+
+Bungie keeps vendors, the packs they sell and the pages inside a vendor's menu
+all as vendors. The script tells them apart (`data.vendorKind`: `vendor`,
+`bundle` or `screen`), and stores what each offers (`data.contents`) and, for
+Destiny 2, the vendors and screens it sits inside (`data.parents`). Items get
+a type group (`data.category`) for the Items filter. Pictures are kept as
+Bungie paths (`icon`, and `data.image` or `data.screenshot`); the weapons,
+armour and curated rows carry theirs in their `bungie` references.
 
 If Bungie rejects the key, the run stops with Bungie's own reason (for example
 `ApiInvalidOrExpiredKey`): check the key was pasted whole.

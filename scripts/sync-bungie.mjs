@@ -121,10 +121,111 @@ const D2_DEFINITIONS = [
   "DestinyDamageTypeDefinition",
   "DestinyRaceDefinition",
   "DestinyFactionDefinition",
+  "DestinyInventoryItemDefinition", // before vendors: they list items by hash
   "DestinyVendorDefinition",
-  "DestinyInventoryItemDefinition",
   "DestinyLoreDefinition",
 ];
+
+// An image path on www.bungie.net, or undefined.
+const imagePath = (path) => (typeof path === "string" && /^\/[\w\-./%]+$/.test(path) && path !== "/img/misc/missing_icon.png" ? path : undefined);
+
+// Every item gets one of these groups, for the info base's Items filter.
+// The item type's own words decide first, then the game's itemType number.
+const ITEM_CATEGORIES = [
+  "Weapon", "Armour", "Ornament", "Shader", "Emote", "Ship", "Vehicle", "Ghost", "Emblem", "Transmat",
+  "Finisher", "Mod", "Perk", "Engram", "Package", "Quest", "Bounty", "Consumable", "Material", "Other",
+];
+const CATEGORY_WORDS = [
+  ["Ornament", /ornament/i],
+  ["Shader", /shader/i],
+  ["Emote", /emote/i],
+  ["Transmat", /transmat/i],
+  ["Ghost", /ghost (shell|projection|module)/i],
+  ["Finisher", /finisher/i],
+  ["Ship", /^ship|ship schematic/i],
+  ["Vehicle", /vehicle|sparrow|horn$/i],
+  ["Emblem", /emblem/i],
+  ["Engram", /engram/i],
+  ["Bounty", /bounty/i],
+  ["Quest", /quest/i],
+  ["Package", /package|mystery bag|gift|bundle/i],
+  ["Mod", /\bmods?\b/i],
+  ["Perk", /trait|intrinsic|perk|frame|catalyst/i],
+  ["Material", /material|currency/i],
+  ["Consumable", /consumable/i],
+];
+// itemType numbers differ between the games (D1's 4 is a bounty).
+const CATEGORY_TYPES = {
+  d2: { 1: "Material", 2: "Armour", 3: "Weapon", 8: "Engram", 9: "Consumable", 10: "Material", 12: "Quest", 13: "Quest", 14: "Emblem", 15: "Quest", 19: "Mod", 21: "Ship", 22: "Vehicle", 23: "Emote", 24: "Ghost", 25: "Package", 26: "Bounty", 29: "Finisher" },
+  d1: { 1: "Material", 2: "Armour", 3: "Weapon", 4: "Bounty", 5: "Bounty", 6: "Bounty", 8: "Engram", 9: "Consumable", 10: "Material", 12: "Quest", 13: "Quest", 14: "Emblem", 15: "Quest" },
+};
+function itemCategory(game, itemType, typeName) {
+  const words = String(typeName ?? "");
+  if (itemType !== 3 && itemType !== 2 || /ornament/i.test(words)) {
+    for (const [category, re] of CATEGORY_WORDS) if (re.test(words)) return category;
+  }
+  return CATEGORY_TYPES[game][itemType] ?? "Other";
+}
+
+// Bungie keeps vendors, the packs a vendor sells (bundles) and the pages
+// inside a vendor's menu (screens) all as vendors. Vendors list what they
+// offer by item hash; an item whose preview opens another vendor ties that
+// vendor to this one as its parent.
+const CONTENTS_MAX = 300;
+
+function contentsOf(hashes, itemInfo, skip) {
+  const out = [];
+  const seen = new Set();
+  for (const hash of hashes) {
+    const info = itemInfo.get(hash);
+    if (!info || seen.has(hash) || skip?.(info)) continue;
+    seen.add(hash);
+    out.push({ hash, name: info.name, type: info.type || undefined });
+    if (out.length >= CONTENTS_MAX) break;
+  }
+  return out;
+}
+
+function vendorMetaD2(all, itemInfo) {
+  const baseKind = (d) =>
+    d.displayProperties?.subtitle ? "vendor" : !d.vendorIdentifier && !d.displayProperties?.largeIcon ? "bundle" : "screen";
+  const parents = new Map();
+  for (const p of Object.values(all)) {
+    for (const entry of p.itemList ?? []) {
+      const child = itemInfo.get(entry.itemHash)?.opens;
+      if (!child || child === p.hash || !all[child]) continue;
+      if (!parents.has(child)) parents.set(child, new Set());
+      parents.get(child).add(p.hash);
+    }
+  }
+  // A screen with no vendor above it, however far up, is shown as a vendor.
+  const underVendor = (hash) => {
+    const seen = new Set([hash]);
+    const queue = [...(parents.get(hash) ?? [])];
+    while (queue.length) {
+      const h = queue.shift();
+      if (seen.has(h)) continue;
+      seen.add(h);
+      if (all[h] && baseKind(all[h]) === "vendor") return true;
+      queue.push(...(parents.get(h) ?? []));
+    }
+    return false;
+  };
+  const meta = new Map();
+  for (const d of Object.values(all)) {
+    if (!d.displayProperties?.name || d.redacted) continue;
+    let kind = baseKind(d);
+    if (kind === "screen" && !underVendor(d.hash)) kind = "vendor";
+    // Items that only open one of this vendor's screens are shown as the screen.
+    const contents = contentsOf(
+      (d.itemList ?? []).map((e) => e.itemHash),
+      itemInfo,
+      (info) => info.opens && all[info.opens] && baseKind(all[info.opens]) === "screen",
+    );
+    meta.set(d.hash, { vendorKind: kind, parents: [...(parents.get(d.hash) ?? [])], contents });
+  }
+  return meta;
+}
 
 function display(def) {
   const p = def.displayProperties ?? {};
@@ -158,9 +259,11 @@ const SHAPES = {
   DestinyDamageTypeDefinition: (def) => ({ ...pick(def, ["hash", "index", "enumValue"]), displayProperties: trimDisplay(def) }),
   DestinyRaceDefinition: (def) => ({ ...pick(def, ["hash", "index", "raceType"]), displayProperties: trimDisplay(def) }),
   DestinyFactionDefinition: (def) => ({ ...pick(def, ["hash", "index", "progressionHash"]), displayProperties: trimDisplay(def) }),
-  DestinyVendorDefinition: (def) => ({
-    ...pick(def, ["hash", "index", "factionHash", "enabled"]),
+  DestinyVendorDefinition: (def, { vendorMeta }) => ({
+    ...pick(def, ["hash", "index", "factionHash", "enabled", "vendorIdentifier"]),
     displayProperties: { ...trimDisplay(def), subtitle: def.displayProperties?.subtitle },
+    image: imagePath(def.displayProperties?.largeIcon),
+    ...vendorMeta?.get(def.hash),
   }),
   DestinyLoreDefinition: (def) => ({ ...pick(def, ["hash", "index"]), displayProperties: trimDisplay(def), subtitle: def.subtitle }),
 };
@@ -180,17 +283,20 @@ function shapeActivity(def, typeNames) {
     displayProperties: trimDisplay(def),
     activityTypeName: typeName,
     kindGuess: guessKind(typeName, def.displayProperties?.name),
+    image: imagePath(def.pgcrImage),
   };
 }
 
+// Every named item, not only weapons and armour.
 function shapeItem(def) {
-  // Weapons are itemType 3, armor is 2. Anything else is not wanted here.
-  if (def.itemType !== 3 && def.itemType !== 2) return null;
+  if (def.blacklisted) return null;
   return {
-    ...pick(def, ["hash", "index", "itemType", "itemSubType", "classType", "defaultDamageTypeHash"]),
-    displayProperties: trimDisplay(def),
+    ...pick(def, ["hash", "itemType", "itemSubType", "classType", "defaultDamageTypeHash", "loreHash"]),
     tierTypeName: def.inventory?.tierTypeName,
     itemTypeDisplayName: def.itemTypeDisplayName,
+    category: itemCategory("d2", def.itemType, def.itemTypeDisplayName),
+    screenshot: imagePath(def.screenshot),
+    previewVendorHash: def.preview?.previewVendorHash || undefined,
   };
 }
 
@@ -232,6 +338,8 @@ async function syncD2(summary) {
 
   const names = {};
   const typeNames = new Map();
+  const itemInfo = new Map(); // hash -> { name, type, opens }
+  let vendorMeta = null;
   const syncedAt = new Date().toISOString();
 
   for (const definition of D2_DEFINITIONS) {
@@ -250,6 +358,14 @@ async function syncD2(summary) {
       for (const [hash, def] of Object.entries(all)) gearSource.d2Damage.set(Number(hash), display(def).name);
     } else if (definition === "DestinyInventoryItemDefinition") {
       collectGearD2(all);
+      for (const [hash, def] of Object.entries(all)) {
+        const { name } = display(def);
+        if (name && !def.redacted && !def.blacklisted) {
+          itemInfo.set(Number(hash), { name, type: text1(def.itemTypeDisplayName), opens: def.preview?.previewVendorHash || null });
+        }
+      }
+    } else if (definition === "DestinyVendorDefinition") {
+      vendorMeta = vendorMetaD2(all, itemInfo);
     } else if (definition === "DestinyLoreDefinition") {
       for (const [hash, def] of Object.entries(all)) {
         const { name, description } = display(def);
@@ -273,10 +389,11 @@ async function syncD2(summary) {
       let data;
       if (definition === "DestinyActivityDefinition") data = shapeActivity(def, typeNames);
       else if (definition === "DestinyInventoryItemDefinition") data = shapeItem(def);
-      else data = SHAPES[definition]?.(def);
+      else data = SHAPES[definition]?.(def, { vendorMeta });
       if (!data) continue;
 
       rows.push({ game: "d2", definition, hash, name, description: description || null, icon: icon || null, data, synced_at: syncedAt });
+      refImages.set(`d2:${definition}:${hash}`, { icon: imagePath(icon), image: data.image ?? data.screenshot });
       const key = name.toLowerCase();
       if (!byName.has(key)) byName.set(key, []);
       byName.get(key).push(hash);
@@ -302,6 +419,8 @@ async function syncD2(summary) {
 const MISSING_ICON = "/img/misc/missing_icon.png";
 const icon1 = (path) => (typeof path === "string" && path && path !== MISSING_ICON ? path : "");
 const text1 = (value) => (typeof value === "string" ? value.trim() : "");
+// Destiny 1 wrote its class item names in quotes ("Light Beyond").
+const d1Name = (value) => text1(value).replace(/^["\u201c](.+)["\u201d]$/, "$1").trim();
 
 // Grimoire text is small HTML: keep the words and the line breaks.
 function plain(html) {
@@ -337,6 +456,7 @@ const D1_SHAPES = {
         ...pick(d, ["hash", "index", "activityTypeHash", "destinationHash", "placeHash", "activityLevel", "tier"]),
         activityTypeName,
         kindGuess: guessKind(activityTypeName, d.activityName),
+        image: imagePath(d.pgcrImage),
       },
     };
   },
@@ -350,21 +470,28 @@ const D1_SHAPES = {
     name: d.factionName, description: d.factionDescription, icon: d.factionIcon,
     data: pick(d, ["hash", "index", "progressionHash"]),
   }),
-  DestinyVendorDefinition: (d) => {
+  // Real vendors and kiosks have a VENDOR_ identifier; the rest are packages
+  // and treasures (bundles). Each lists what it offers in sales.
+  DestinyVendorDefinition: (d, { itemInfo }) => {
     const v = d.summary ?? {};
+    const id = text1(v.vendorIdentifier);
     return {
       name: v.vendorName, description: v.vendorDescription, icon: v.vendorIcon,
-      data: { hash: d.hash ?? v.vendorHash, index: d.index, factionHash: v.factionHash, vendorIdentifier: v.vendorIdentifier },
+      data: {
+        hash: d.hash ?? v.vendorHash, index: d.index, factionHash: v.factionHash, vendorIdentifier: v.vendorIdentifier,
+        vendorKind: id.startsWith("VENDOR_") ? "vendor" : "bundle",
+        contents: contentsOf((d.sales ?? []).map((s) => s.itemHash), itemInfo),
+      },
     };
   },
-  DestinyInventoryItemDefinition: (d) => {
-    // Weapons are itemType 3, armor is 2. Anything else is not wanted here.
-    if (d.itemType !== 3 && d.itemType !== 2) return null;
-    return {
-      name: d.itemName, description: d.itemDescription, icon: d.hasIcon === false ? "" : d.icon,
-      data: pick(d, ["hash", "index", "itemType", "itemSubType", "classType", "tierTypeName", "itemTypeName"]),
-    };
-  },
+  // Every named item, not only weapons and armour.
+  DestinyInventoryItemDefinition: (d) => ({
+    name: d1Name(d.itemName), description: d.itemDescription, icon: d.hasIcon === false ? "" : d.icon,
+    data: {
+      ...pick(d, ["hash", "itemType", "itemSubType", "classType", "tierTypeName", "itemTypeName"]),
+      category: itemCategory("d1", d.itemType, d.itemTypeName),
+    },
+  }),
   // Destiny 1's lore: the Grimoire cards, read on Bungie.net in their day.
   DestinyGrimoireCardDefinition: (d) => ({
     hash: d.cardId,
@@ -434,7 +561,14 @@ async function syncD1(summary) {
   const read = (table) =>
     db.prepare(`select json from "${table}"`).all().map((r) => JSON.parse(typeof r.json === "string" ? r.json : decoder.decode(r.json)));
 
+  const itemInfo = new Map(); // hash -> { name, type }, for what vendors offer
   try {
+    if (tables.has("DestinyInventoryItemDefinition")) {
+      for (const d of read("DestinyInventoryItemDefinition")) {
+        const name = d1Name(d.itemName);
+        if (name && !d.redacted) itemInfo.set(Number(d.hash ?? d.itemHash), { name, type: text1(d.itemTypeName) });
+      }
+    }
     if (tables.has("DestinyActivityTypeDefinition")) {
       for (const d of read("DestinyActivityTypeDefinition")) typeNames.set(d.activityTypeHash ?? d.hash, text1(d.activityTypeName));
     }
@@ -449,7 +583,7 @@ async function syncD1(summary) {
       const byName = new Map();
       for (const def of read(definition)) {
         if (def.redacted) continue;
-        const out = shape(def, { typeNames });
+        const out = shape(def, { typeNames, itemInfo });
         if (!out) continue;
         const name = text1(out.name);
         const hash = Number(out.hash ?? def.hash);
@@ -457,6 +591,7 @@ async function syncD1(summary) {
         const description = text1(out.description);
         const icon = icon1(out.icon);
         rows.push({ game: "d1", definition, hash, name, description: description || null, icon: icon || null, data: out.data, synced_at: syncedAt });
+        refImages.set(`d1:${definition}:${hash}`, { icon: imagePath(icon), image: out.data?.image });
         const key = name.toLowerCase();
         if (!byName.has(key)) byName.set(key, []);
         byName.get(key).push(hash);
@@ -479,7 +614,8 @@ async function syncD1(summary) {
 // ---------------------------------------------------------------------------
 
 // Every exotic and legendary weapon and armour piece, one row per name, with
-// the Destiny 1 and Destiny 2 versions of an item merged. No images.
+// the Destiny 1 and Destiny 2 versions of an item merged. Images are Bungie's
+// paths, kept in each row's bungie reference (icon, and image: the screenshot).
 
 const GEAR_TIERS = new Set(["Exotic", "Legendary"]);
 const ELEMENT_SLUGS = new Set(["kinetic", "arc", "solar", "void", "stasis", "strand"]);
@@ -520,6 +656,8 @@ function collectGearD2(all) {
       loreHash: def.loreHash ?? null,
       damageHash: def.defaultDamageTypeHash ?? null,
       classType: def.classType,
+      icon: def.displayProperties?.hasIcon === false ? undefined : imagePath(def.displayProperties?.icon),
+      image: imagePath(def.screenshot),
     });
   }
 }
@@ -539,8 +677,7 @@ function collectGearD1(read, tables) {
   for (const d of read(ITEM_DEF)) {
     if (d.redacted || d.equippable === false) continue;
     if (d.itemType !== 3 && d.itemType !== 2) continue;
-    // Destiny 1 wrote its class item names in quotes ("Light Beyond").
-    const name = text1(d.itemName).replace(/^["\u201c](.+)["\u201d]$/, "$1").trim();
+    const name = d1Name(d.itemName);
     if (!GEAR_TIERS.has(d.tierTypeName) || !name) continue;
     gearSource.d1.push({
       kind: d.itemType === 3 ? "weapon" : "armor",
@@ -552,6 +689,7 @@ function collectGearD1(read, tables) {
       flavour: text1(d.itemDescription),
       damageTypes: Array.isArray(d.damageTypes) ? d.damageTypes.filter((v) => v > 0) : [],
       classType: d.classType,
+      icon: d.hasIcon === false ? undefined : imagePath(d.icon),
     });
   }
 }
@@ -635,7 +773,9 @@ function buildGear(kind, syncedAt) {
       summary: b?.flavour || a?.flavour || null,
       details,
       source_urls: b ? [`https://www.light.gg/db/items/${b.hash}/`] : [],
-      bungie: Object.fromEntries([a && ["d1", { def: ITEM_DEF, hash: a.hash }], b && ["d2", { def: ITEM_DEF, hash: b.hash }]].filter(Boolean)),
+      bungie: Object.fromEntries(
+        [a && ["d1", { def: ITEM_DEF, hash: a.hash, icon: a.icon }], b && ["d2", { def: ITEM_DEF, hash: b.hash, icon: b.icon, image: b.image }]].filter(Boolean),
+      ),
       tier: (b ?? a).tier,
       lore,
       updated_at: syncedAt,
@@ -708,6 +848,10 @@ async function syncGear(summary) {
 // Linking curated rows to manifest hashes
 // ---------------------------------------------------------------------------
 
+// "game:definition:hash" -> { icon, image } for every row stored this run,
+// so curated rows' references can carry their pictures.
+const refImages = new Map();
+
 const LINKS = [
   ["destinations", ["DestinyDestinationDefinition", "DestinyPlaceDefinition"]],
   ["classes", ["DestinyClassDefinition"]],
@@ -738,11 +882,13 @@ async function fillRefs(game, names, summary) {
       if (candidates.length > 1) { ambiguous++; continue; }
 
       const [ref] = candidates;
+      const pictures = refImages.get(`${game}:${ref.def}:${ref.hash}`) ?? {};
+      const next = JSON.parse(JSON.stringify({ def: ref.def, hash: ref.hash, icon: pictures.icon, image: pictures.image }));
       const current = row.bungie?.[game];
-      if (current?.def === ref.def && current?.hash === ref.hash) continue;
+      if (JSON.stringify(current) === JSON.stringify(next)) continue;
 
       // PostgREST cannot do jsonb ||, so merge here and send the whole object.
-      const merged = { ...(row.bungie ?? {}), [game]: { def: ref.def, hash: ref.hash } };
+      const merged = { ...(row.bungie ?? {}), [game]: next };
       linked++;
       if (!dryRun) {
         await fetchPolite(
