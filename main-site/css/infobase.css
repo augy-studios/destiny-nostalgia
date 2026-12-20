@@ -195,12 +195,14 @@
   align-items: flex-start;
   gap: 14px;
   width: 100%;
-  padding: 14px 14px 14px 16px;
+  padding: 14px;
   text-align: left;
   font: inherit;
   color: var(--ink);
   cursor: pointer;
-  box-shadow: inset 3px 0 0 var(--tier), var(--shadow);
+  /* Rarity colours the whole border (plain when there is none). */
+  border-color: var(--tier);
+  box-shadow: var(--shadow);
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .ib-card:hover { border-color: var(--brand-ink); background: var(--surface-strong); }
@@ -345,7 +347,7 @@
   overflow-wrap: anywhere;
   padding: 12px 14px;
   background: var(--surface-strong);
-  border-left: 3px solid var(--line);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
 }
 

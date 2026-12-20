@@ -573,17 +573,16 @@ button.chip.active:hover {
   padding: 11px 14px;
   border-radius: var(--radius);
   background: var(--surface-strong);
-  border: 1px solid var(--surface-border);
-  border-left: 3px solid var(--brand-ink);
+  border: 1px solid var(--brand-ink);
   font-size: 0.9rem;
   line-height: 1.45;
   color: var(--ink);
 }
 .banner-icon { display: inline-flex; flex-shrink: 0; margin-top: 1px; }
 .banner-icon svg { width: 18px; height: 18px; }
-.banner.ok { background: color-mix(in srgb, var(--ok) 12%, var(--surface)); border-left-color: var(--ok); color: var(--ok); }
-.banner.warn { background: color-mix(in srgb, var(--warn) 12%, var(--surface)); border-left-color: var(--warn); color: var(--warn); }
-.banner.error { background: color-mix(in srgb, var(--error) 12%, var(--surface)); border-left-color: var(--error); color: var(--error); }
+.banner.ok { background: color-mix(in srgb, var(--ok) 12%, var(--surface)); border-color: var(--ok); color: var(--ok); }
+.banner.warn { background: color-mix(in srgb, var(--warn) 12%, var(--surface)); border-color: var(--warn); color: var(--warn); }
+.banner.error { background: color-mix(in srgb, var(--error) 12%, var(--surface)); border-color: var(--error); color: var(--error); }
 
 .empty {
   display: flex;
@@ -767,8 +766,7 @@ button.chip.active:hover {
   border-radius: var(--radius);
   background: var(--bar);
   color: var(--bar-ink);
-  border: 1px solid var(--bar-line);
-  border-left: 3px solid var(--brand);
+  border: 1px solid var(--brand);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   font-size: 0.9rem;
   opacity: 0;
@@ -776,7 +774,7 @@ button.chip.active:hover {
   transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .toast.show { opacity: 1; transform: translateY(0); }
-.toast.error { border-left-color: #f87171; }
+.toast.error { border-color: #f87171; }
 .toast-icon { display: inline-flex; flex-shrink: 0; }
 .toast-icon svg { width: 18px; height: 18px; }
 

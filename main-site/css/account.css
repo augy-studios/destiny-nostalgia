@@ -25,7 +25,8 @@
   background: var(--panel-head);
   border-bottom: 1px solid var(--line);
 }
-.account-head { border-left: 3px solid var(--brand-ink); }
+/* The signed-in card: a brand border all round, never a bar on one side. */
+.account-head { border-color: var(--brand-ink); }
 .u-card .u-line { font-variant-numeric: tabular-nums; }
 @media (min-width: 900px) {
   /* Lists of questions and accounts flow in two columns. Lists only: the

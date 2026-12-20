@@ -26,14 +26,20 @@
 .board-table td:nth-child(n+3) { text-align: right; }
 .board-table th:first-child,
 .board-table td:first-child { width: 3.5em; color: var(--muted); }
-/* The saved name: a brand tint plus a bar, so it is not colour alone. */
-.board-table tr.is-you td { background: color-mix(in srgb, var(--brand-fill) 55%, var(--surface)); font-weight: 700; }
-.board-table tr.is-you td:first-child { box-shadow: inset 3px 0 0 var(--brand-ink); color: var(--brand-ink); }
+/* The saved name: a brand tint, bold text and an outline round the whole
+   row, so it is not colour alone. */
+.board-table tr.is-you td {
+  background: color-mix(in srgb, var(--brand-fill) 55%, var(--surface));
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 var(--brand-ink), inset 0 -1px 0 var(--brand-ink);
+}
+.board-table tr.is-you td:first-child { box-shadow: inset 1px 0 0 var(--brand-ink), inset 0 1px 0 var(--brand-ink), inset 0 -1px 0 var(--brand-ink); color: var(--brand-ink); }
+.board-table tr.is-you td:last-child { box-shadow: inset -1px 0 0 var(--brand-ink), inset 0 1px 0 var(--brand-ink), inset 0 -1px 0 var(--brand-ink); }
 
 /* ---- Replay viewer ---- */
 #view-replay[hidden] { display: none; }
 .replay-view { max-width: 920px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-.replay-top { display: flex; flex-direction: column; gap: 6px; padding: 16px; background: var(--surface); border: 1px solid var(--surface-border); border-left: 3px solid var(--brand-ink); border-radius: var(--radius-lg); }
+.replay-top { display: flex; flex-direction: column; gap: 6px; padding: 16px; background: var(--surface); border: 1px solid var(--brand-ink); border-radius: var(--radius-lg); }
 .replay-title { margin: 0; font-size: 1.4rem; }
 .replay-sub { margin: 0; }
 .replay-seed { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
