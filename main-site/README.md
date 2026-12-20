@@ -308,7 +308,11 @@ chosen on one start panel (the same `variants` pattern as Close Up):
   story?". The events have no dates, so the line has one evenly spaced slot per
   event in `sort_order`, drawn as labelled era bands. A band is a run of events
   next to each other with the same `era`; the era only labels, it never orders
-  (an era can come back as a second band). The marker snaps to slots.
+  (an era can come back as a second band). The marker snaps to slots, and its
+  bubble names the era it sits in. A band's name is written under it only
+  where it fits inside the band (from a 640px or 900px wide board for the
+  narrower ones), so names never overlap; a key under the line lists the eras
+  whose names are not shown, with their positions ("4 Collapse").
 - **Scoring**, before the engine's speed (20 s target), progress, length and
   pace factors. Dated: 1000 within 14 days, then `1000 * ((365 - off) / 351)^2`
   down to 0 at 365 days off (a month off is about 880, six months about 190).

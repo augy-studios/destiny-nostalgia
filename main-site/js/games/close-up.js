@@ -701,7 +701,7 @@ export function boardHtml(state, { replay = false } = {}) {
     <div class="${boardClass}">
       <p class="cu-count"><span>Picture ${pictureNumber} of ${state.qs.length}</span><span>Zoom ${zoomNumber} of ${ZOOMS.length}</span>${worthHtml}</p>
       <div class="cu-frame" role="img" aria-label="${pictureLabel}, zoom ${zoomNumber} of ${ZOOMS.length}">
-        <img class="cu-img" src="${escapeHtml(imageUrl(question.image))}" alt="${pictureLabel}" style="transform-origin: ${question.x}% ${question.y}%; transform: scale(${scale})" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode?.classList.add('is-broken')">
+        <img class="cu-img" src="${escapeHtml(imageUrl(question.image))}" alt="${pictureLabel}" style="transform-origin: ${question.x}% ${question.y}%; transform: scale(${scale})" decoding="async" referrerpolicy="no-referrer" onerror="if (this.parentNode) { this.parentNode.classList.add('is-broken'); }">
         <span class="cu-pips" aria-hidden="true">${pips}</span>
       </div>
       ${guessesHtml}

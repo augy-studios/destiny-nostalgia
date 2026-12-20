@@ -84,6 +84,9 @@
 }
 .ib-opt-label { min-width: 0; }
 .ib-n { opacity: 0.65; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+/* On a picked chip or tab the count keeps its full colour: faded, it falls
+   under 4.5:1 (WCAG AA) on the brand fill. */
+.chip.active .ib-n, .ib-tab.active .ib-n, .ib-tab[aria-selected="true"] .ib-n { opacity: 1; }
 .ib-chips .chip.ib-zero { opacity: 0.5; }
 
 /* Desktop: each group is a panel, each option a full-width row. */

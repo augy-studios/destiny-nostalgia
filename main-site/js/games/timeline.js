@@ -1187,37 +1187,90 @@ function alignFor(percent) {
   return "centre";
 }
 
-// The era bands and slot ticks of the lore line: a coloured stretch for each
-// band, a label under it on a thin stem (in as many as four rows, so that
-// neighbouring labels do not sit on top of each other), and a small tick for
-// each slot.
-function bandsHtml(lore) {
-  const parts = [];
-  const bandPlaces = lore.bands.map((band) => {
+// How wide the lore line is assumed to be, in pixels, when deciding which era
+// labels fit inside their band. A label is shown from the first size where it
+// fits; play.css switches the sizes with container queries on the board's
+// width (the class names say from which board width a label shows).
+//   lineWidth    the narrowest line at that size
+//   labelClass   the label's class at that size ("" for every size)
+//   keyClass     the key item's class: shown only below that size
+const LINE_SIZES = [
+  { lineWidth: 250, labelClass: "", keyClass: "" },
+  { lineWidth: 590, labelClass: " is-from-640", keyClass: " is-below-640" },
+  { lineWidth: 850, labelClass: " is-from-900", keyClass: " is-below-900" },
+];
+
+// A rough width, in pixels, of an era label in the line's small bold type.
+function eraLabelWidth(era) {
+  return era.length * 6.8 + 10;
+}
+
+// Each era band of the lore line, placed along it: { left, width, centre,
+// era, firstSlot, lastSlot, size }. size is the first of LINE_SIZES where its
+// label fits inside the band, or null when it never does.
+function bandPlacesOf(lore) {
+  return lore.bands.map((band) => {
     const left = (band[1] / lore.slots) * 100;
     const width = ((band[2] - band[1] + 1) / lore.slots) * 100;
     let era = band[0];
     if (era === "") {
       era = "Unknown era";
     }
-    const centre = left + width / 2;
-    return { left, width, centre, era, align: alignFor(centre), labelWidth: era.length * 6.4 + 8 };
+    const labelWidth = eraLabelWidth(era);
+    const size = LINE_SIZES.find((lineSize) => {
+      return labelWidth <= (width / 100) * lineSize.lineWidth - 4;
+    });
+    let fittingSize = null;
+    if (size !== undefined) {
+      fittingSize = size;
+    }
+    return { left, width, centre: left + width / 2, era, firstSlot: band[1], lastSlot: band[2], size: fittingSize };
   });
-  const rows = packRows(
-    bandPlaces.map((place) => {
-      return { percent: place.centre, width: place.labelWidth, align: place.align };
-    }),
-    4,
-  );
-  bandPlaces.forEach((place, bandIndex) => {
+}
+
+// The era bands and slot ticks of the lore line: a coloured stretch for each
+// band and a small tick for each slot. A band's name is written inside it,
+// under the line, only where it fits, so names never sit on top of each
+// other; eraKeyHtml lists the rest.
+function bandsHtml(lore) {
+  const parts = [];
+  bandPlacesOf(lore).forEach((place, bandIndex) => {
     parts.push(`<span class="tl-band tl-band-${bandIndex % 2}" style="left: ${place.left.toFixed(3)}%; width: ${place.width.toFixed(3)}%" aria-hidden="true"></span>`);
-    parts.push(`<span class="tl-band-mark${edgeClass(place.centre)}" style="left: ${place.centre.toFixed(3)}%; --row: ${rows[bandIndex]}" aria-hidden="true"><span class="tl-band-stem"></span><span class="tl-band-label">${escapeHtml(place.era)}</span></span>`);
+    if (place.size !== null) {
+      parts.push(`<span class="tl-band-label${place.size.labelClass}" style="left: ${place.centre.toFixed(3)}%" aria-hidden="true">${escapeHtml(place.era)}</span>`);
+    }
   });
   for (let slot = 0; slot < lore.slots; slot += 1) {
     const slotPercent = (((slot + 0.5) / lore.slots) * 100).toFixed(3);
     parts.push(`<span class="tl-slot" style="left: ${slotPercent}%" aria-hidden="true"></span>`);
   }
   return parts.join("");
+}
+
+// The key under the lore line: the eras whose names do not fit in their band,
+// each with the positions it covers ("4 Collapse", "5–7 Dark Age"). An era
+// whose name fits from some board width on is listed only below that width.
+// Empty text when every name fits on every board.
+function eraKeyHtml(lore) {
+  const items = [];
+  for (const place of bandPlacesOf(lore)) {
+    if (place.size !== null && place.size.keyClass === "") {
+      continue;
+    }
+    let itemClass = "tl-era";
+    if (place.size !== null) {
+      itemClass = `tl-era${place.size.keyClass}`;
+    }
+    let positions = `${place.firstSlot + 1}`;
+    if (place.lastSlot > place.firstSlot) {
+      positions = `${place.firstSlot + 1}\u2013${place.lastSlot + 1}`;
+    }
+    items.push(`<li class="${itemClass}"><span class="tl-era-positions">${positions}</span> ${escapeHtml(place.era)}</li>`);
+  }
+  if (items.length === 0) {
+    return "";
+  }
+  return `<ol class="tl-era-key" aria-label="Eras by position">${items.join("")}</ol>`;
 }
 
 // A class that keeps a label inside the line's edges: near the left edge it
@@ -1380,6 +1433,7 @@ export function boardHtml(state, { replay = false, interactive = false, pick = n
     trackClass = "tl-track is-lore";
     lineHtml = bandsHtml(state.lore);
     endsHtml = `<p class="tl-ends"><span>${escapeHtml(state.lore.firstName)}</span><span>${escapeHtml(state.lore.lastName)}</span></p>`;
+    endsHtml += eraKeyHtml(state.lore);
   } else {
     lineHtml = ticksHtml(state.range);
   }

@@ -58,10 +58,12 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
   --muted: #5b665f;
   --shadow: 0 10px 30px rgba(20, 40, 30, 0.10);
   --brand-ink: #1f6b3d;
-  --ok: #0f7234;
-  --warn: #a24b08;
+  /* Dark enough for 4.5:1 (WCAG AA) as badge text, on the badge's own tint
+     over the page background as well as on panels. */
+  --ok: #0b662d;
+  --warn: #8f4206;
   --busy: #627288;
-  --error: #b91c1c;
+  --error: #ad1a1a;
 }
 
 :root[data-mode="dark"] {

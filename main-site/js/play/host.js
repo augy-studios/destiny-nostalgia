@@ -25,18 +25,38 @@ import { copySeed, shareReplay } from "../engine/share.js";
 
 // Each game's play module, loaded only when that game is opened.
 const PLAY_MODULES = {
-  "flavour-text": () => import("./flavour-text.js"),
-  "flavour-text-armour": () => import("./flavour-text-armour.js"),
-  "close-up": () => import("./close-up.js"),
+  "flavour-text": () => {
+    return import("./flavour-text.js");
+  },
+  "flavour-text-armour": () => {
+    return import("./flavour-text-armour.js");
+  },
+  "close-up": () => {
+    return import("./close-up.js");
+  },
   // Close Up's choices are games of their own that share Close Up's screen.
-  "close-up-legendary": () => import("./close-up.js"),
-  "close-up-exotic": () => import("./close-up.js"),
+  "close-up-legendary": () => {
+    return import("./close-up.js");
+  },
+  "close-up-exotic": () => {
+    return import("./close-up.js");
+  },
   // Timeline's choices are games of their own that share Timeline's screen.
-  timeline: () => import("./timeline.js"),
-  "timeline-d1": () => import("./timeline.js"),
-  "timeline-d2": () => import("./timeline.js"),
-  "timeline-lore": () => import("./timeline.js"),
-  "timeline-mixed": () => import("./timeline.js"),
+  timeline: () => {
+    return import("./timeline.js");
+  },
+  "timeline-d1": () => {
+    return import("./timeline.js");
+  },
+  "timeline-d2": () => {
+    return import("./timeline.js");
+  },
+  "timeline-lore": () => {
+    return import("./timeline.js");
+  },
+  "timeline-mixed": () => {
+    return import("./timeline.js");
+  },
 };
 
 // Whether a game has a play screen of its own.

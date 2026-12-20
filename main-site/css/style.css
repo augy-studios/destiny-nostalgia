@@ -85,6 +85,9 @@ body {
   --tier-common: #b9b2aa;
   --tier-basic: #7b8089;
   --tier: var(--surface-border);
+  /* Exotic gold as text: darkened on light surfaces so it keeps 4.5:1 (WCAG
+     AA); the plain gold is too pale to read on white. */
+  --tier-exotic-text: color-mix(in srgb, var(--tier-exotic) 50%, var(--ink));
 
   /* Damage types, with Destiny's fixed meanings. */
   --element-kinetic: #8f8b85;
@@ -115,10 +118,12 @@ body {
   --surface-strong: #262626;
   --surface-border: #313131;
   --ink: #ededeb;
-  --muted: #a3a3a0;
+  /* At least 4.5:1 (WCAG AA) on the surfaces and on every theme's panel head. */
+  --muted: #b2b2af;
   --shadow: none;
   --panel-head: color-mix(in srgb, var(--brand) 14%, var(--surface));
   --line: #2b2b2b;
+  --tier-exotic-text: color-mix(in srgb, var(--tier-exotic) 75%, var(--ink));
   color-scheme: dark;
 }
 
