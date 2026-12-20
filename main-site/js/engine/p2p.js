@@ -1,6 +1,9 @@
-// Host and guest pairing over PeerJS, STUN only, for the Destiny Corridors
-// party lobby. This is the reference module from docs/STUN-p2p-spec.md; read
-// that before changing anything here.
+// Host and guest pairing over PeerJS for the Destiny Corridors party lobby.
+// This is the reference module from docs/STUN-p2p-spec.md, with the relay
+// fallback from docs/CFTURN-p2p-spec.md; read both before changing anything
+// here. A guest tries the direct STUN path first; party.js retries once with
+// Cloudflare TURN servers from /api/turn when that comes back unreachable.
+// The host stays STUN only.
 //
 // Additions for party play: seats are keyed by the stable `pid` a guest
 // passes in its metadata, so the same player on a new link replaces their old
@@ -15,13 +18,20 @@ export const CODE_LENGTH = 6;
 export const PROTOCOL_VERSION = 1;
 const CONNECT_TIMEOUT_MS = 15000;
 
-// STUN only. Supplying `config` replaces PeerJS's default, which includes a
-// public TURN relay.
-const ICE_SERVERS = [
+// Every new Peer passes its ICE list: supplying `config` replaces PeerJS's
+// default, which includes PeerJS's own public TURN relay. No turn: URL is
+// ever written here; the relay's arrive at runtime from /api/turn.
+const STUN_SERVERS = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun.cloudflare.com:3478" },
 ];
-const PEER_OPTIONS = { debug: 0, config: { iceServers: ICE_SERVERS } };
+const TURN_ENDPOINT = "/api/turn";
+const TURN_FETCH_TIMEOUT_MS = 5000;
+export const RELAY_TIMEOUT_MS = 20000; // allocating a relay adds a little time
+
+function peerOptions(iceServers = STUN_SERVERS) {
+  return { debug: 0, config: { iceServers } };
+}
 
 const BROKER_ERRORS = new Set([
   "network", "server-error", "socket-error", "socket-closed", "disconnected",
@@ -47,6 +57,69 @@ export function normaliseCode(input) {
 export function isValidCode(input) {
   const code = normaliseCode(input);
   return code.length === CODE_LENGTH && [...code].every((c) => CODE_ALPHABET.includes(c));
+}
+
+/* ---- relay ---- */
+
+// In memory only: the credentials are a spending token, never stored.
+let relayCache = null; // { iceServers, expiresAt }
+
+function hasTurn(iceServers) {
+  return iceServers.some((s) => [].concat(s?.urls).some((u) => typeof u === "string" && /^turns?:/.test(u)));
+}
+
+// The STUN list plus Cloudflare's TURN servers, or null when the relay is
+// unavailable for any reason (offline, 403, 429, 503, timeout, bad reply).
+// The STUN entries stay so a direct pair can still win.
+export async function getRelayIceServers() {
+  if (relayCache && Date.now() < relayCache.expiresAt) return relayCache.iceServers;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TURN_FETCH_TIMEOUT_MS);
+  try {
+    const r = await fetch(TURN_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+      signal: controller.signal,
+    });
+    if (!r.ok) return null;
+    const { iceServers, ttl } = await r.json();
+    if (!Array.isArray(iceServers) || !hasTurn(iceServers)) return null;
+
+    const list = [...STUN_SERVERS, ...iceServers];
+    // Reused until 10 minutes before the credentials expire.
+    relayCache = { iceServers: list, expiresAt: Date.now() + Math.max(0, Number(ttl) - 600) * 1000 };
+    return list;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Whether a link's chosen candidate pair goes through a relay, on either end.
+export async function isRelayed(link) {
+  const pc = link?.peerConnection;
+  if (!pc) return false;
+  try {
+    const stats = await pc.getStats();
+    let pair = null;
+    stats.forEach((s) => {
+      if (s.type === "transport" && s.selectedCandidatePairId) pair = stats.get(s.selectedCandidatePairId);
+    });
+    if (!pair) {
+      stats.forEach((s) => {
+        if (s.type === "candidate-pair" && s.nominated && s.state === "succeeded") pair = s;
+      });
+    }
+    if (!pair) return false;
+    const local = stats.get(pair.localCandidateId);
+    const remote = stats.get(pair.remoteCandidateId);
+    return local?.candidateType === "relay" || remote?.candidateType === "relay";
+  } catch {
+    return false;
+  }
 }
 
 /* ---- library ---- */
@@ -161,7 +234,7 @@ export class Host extends Connection {
     this.code = code;
     this.setStatus("connecting");
 
-    this.peer = new Peer(PEER_PREFIX + code, PEER_OPTIONS);
+    this.peer = new Peer(PEER_PREFIX + code, peerOptions());
     this.watchBroker();
 
     this.peer.on("open", () => this.refreshStatus());
@@ -269,11 +342,13 @@ export class Guest extends Connection {
     this.timer = null;
   }
 
-  async connect(code, metadata) {
+  // `iceServers` left out means STUN only; the relay attempt passes
+  // getRelayIceServers()'s list and RELAY_TIMEOUT_MS.
+  async connect(code, metadata, { iceServers, timeoutMs = CONNECT_TIMEOUT_MS } = {}) {
     const Peer = await loadPeerJs();
     this.setStatus("connecting");
 
-    this.peer = new Peer(PEER_OPTIONS);
+    this.peer = new Peer(peerOptions(iceServers));
     this.watchBroker();
 
     // Nothing errors when ICE cannot find a path; it just keeps trying.
@@ -281,7 +356,7 @@ export class Guest extends Connection {
       if (this.status !== "connecting") return;
       this.hangUp();
       this.setStatus("unreachable");
-    }, CONNECT_TIMEOUT_MS);
+    }, timeoutMs);
 
     // once, not on: a broker reconnect fires "open" again.
     this.peer.once("open", () => {

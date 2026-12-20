@@ -19,7 +19,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/tray.js`, `js/update-bar.js`, `js/settings.js` | Edge tray, update bar and settings, after the specs in `docs/`. |
 | `js/infobase.js` | The info base view. Keeps the last copy in IndexedDB so it reads offline. Its Bungie data tab reads the synced manifest a page at a time from the server, so that tab needs a connection. |
 | `js/account.js` | Sign in, register, your questions, and the admin queues. |
-| `js/party.js`, `js/engine/p2p.js`, `js/qr.js` | Local multiplayer lobby over PeerJS (STUN only), with join codes, links and QR. |
+| `js/party.js`, `js/engine/p2p.js`, `js/qr.js` | Multiplayer lobby over PeerJS, with join codes, links and QR. Guests try a direct STUN route first and, when it cannot open, once more through a Cloudflare TURN relay (`docs/CFTURN-p2p-spec.md`). |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
 | `js/games/index.js` | The game registry. Empty for now. |
@@ -34,6 +34,16 @@ Variables:
 - `SUPABASE_URL`: the Supabase Project URL.
 - `SUPABASE_SERVICE_KEY`: the service_role key. Only the functions use it;
   it never reaches a browser.
+- `CF_TURN_KEY_ID`, `CF_TURN_API_TOKEN`: the Cloudflare Realtime TURN key
+  (Cloudflare dashboard, Realtime, TURN Server). Without them `/api/turn`
+  answers 503 and the party lobby stays STUN only.
+- `TURN_ALLOWED_ORIGINS` (optional): extra origins, comma separated, that may
+  call `/api/turn` besides this site.
+- `TURN_DISABLED` (optional): any value switches the relay off, after a
+  redeploy. Faster still: delete the TURN key in Cloudflare.
+
+`/api/turn` is also rate limited by a Vercel Firewall rule: Request Path
+equals `/api/turn`, Rate Limit by IP, 30 requests per 60 seconds, Deny.
 
 All tables start with `destinycorridors_` and have row level security on with
 no policies, so only the service key can read or write them. The schema is in
@@ -61,6 +71,7 @@ no policies, so only the service key can read or write them. The schema is in
 | `/api/leaderboard/submit` | POST | Puts a verified game on the board. |
 | `/api/replay/save` | POST | Keeps a replay behind a short link, `/?r=<id>`. |
 | `/api/replay` | GET | `?id=` gets a kept replay. |
+| `/api/turn` | POST | Short-lived Cloudflare TURN credentials for the party lobby's relay fallback. Same site only, rate limited; 503 when switched off or not set up. |
 
 Signed-in routes take `Authorization: Bearer <token>`. Only a hash of the
 token is stored. Sign in, register and the game routes are rate limited.

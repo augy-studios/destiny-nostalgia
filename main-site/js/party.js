@@ -1,7 +1,8 @@
-// Party lobby: up to eight people on one network, one hosting, the rest joining
-// with a short code, a link or a QR code. It pairs over a direct link
-// (engine/p2p.js, from docs/STUN-p2p-spec.md) and then waits for a game to be
-// started. No game exists yet, so the lobby is the whole feature for now; games
+// Party lobby: up to eight people, one hosting, the rest joining with a short
+// code, a link or a QR code. It pairs over a direct link (engine/p2p.js, from
+// docs/STUN-p2p-spec.md); when a guest's direct attempt cannot open, it tries
+// once more through a Cloudflare TURN relay (docs/CFTURN-p2p-spec.md). Then
+// it waits for a game to be started. No game exists yet, so the lobby is the whole feature for now; games
 // plug in through onPartyStart, sendToParty and onPartyMessage below.
 //
 // The host is authoritative. Guests send intentions (hello, ping, bye, game
@@ -9,7 +10,10 @@
 // another device is validated and shown with textContent or escapeHtml, never
 // trusted. Party scores are unverified and never ranked; the lobby says so.
 
-import { Host, Guest, generateCode, normaliseCode, isValidCode, CODE_LENGTH, PROTOCOL_VERSION } from "./engine/p2p.js";
+import {
+  Host, Guest, generateCode, normaliseCode, isValidCode, CODE_LENGTH, PROTOCOL_VERSION,
+  getRelayIceServers, RELAY_TIMEOUT_MS,
+} from "./engine/p2p.js";
 import { newSeed, parseSeed } from "./engine/seed.js";
 import { listGames } from "./games/index.js";
 import { getSettings, onSettingsChange } from "./settings.js";
@@ -27,6 +31,9 @@ const LAST_CODE_KEY = "destinycorridors.party.lastCode";
 const PID_KEY = "destinycorridors.party.pid";
 // Session storage: this tab was in a party, so a reload goes back to it.
 const ROLE_KEY = "destinycorridors.party.role";
+// Session storage: the code that last needed the relay, so a reconnect to it
+// goes straight through the relay instead of failing the direct path first.
+const RELAY_KEY = "destinycorridors.party.relayCode";
 
 const BEAT_MS = 500; // host lobby heartbeat
 const PING_MS = 1000; // guest ping when idle
@@ -34,6 +41,8 @@ const STALE_MS = 2000; // guest: nothing from the host for this long
 const SILENT_MS = 5000; // host: nothing from a guest for this long
 const RETRY_MS = 2000;
 const RETRIES = 4;
+const PREFETCH_AFTER_MS = 5000; // warm the relay while a slow direct attempt runs
+const RELAY_TRYING = "Trying another route to the host.";
 
 const store = (kind) => ({
   get(key) {
@@ -75,6 +84,10 @@ let stale = false;
 let wakeLock = null;
 let nameTouched = false;
 let beat = null;
+let route = "direct"; // guest: "direct" (STUN only) or "relay" (STUN plus TURN)
+let attempts = 0; // guest: bumped by every connect, so a stale one stops
+let prefetch = null; // guest: a pending getRelayIceServers()
+let prefetchTimer = null;
 
 const startHandlers = new Set();
 const messageHandlers = new Set();
@@ -377,20 +390,48 @@ function joinParty(input) {
   connectGuest();
 }
 
-async function connectGuest() {
+// `nextRoute` left out: the relay if this code needed it last time in this
+// tab, otherwise direct first.
+async function connectGuest(nextRoute) {
   clearTimeout(retryTimer);
-  guest?.close();
-  const g = new Guest();
-  guest = g;
-  g.addEventListener("status", ({ detail }) => guest === g && onGuestStatus(detail));
-  g.addEventListener("message", ({ detail }) => guest === g && onGuestMessage(detail.message));
+  clearTimeout(prefetchTimer);
+  const attempt = ++attempts;
+  // Cleared before closing, so the old guest's "idle" is not shown.
+  const old = guest;
+  guest = null;
+  old?.close();
+  route = nextRoute || (session.get(RELAY_KEY) === code ? "relay" : "direct");
   lastHeard = performance.now();
   stale = false;
   clearInterval(beat);
   beat = setInterval(guestBeat, PING_MS / 2);
+
+  let iceServers; // undefined: STUN only
+  if (route === "relay") {
+    setStatus({ status: "connecting", message: RELAY_TRYING });
+    renderAll();
+    const pending = prefetch || getRelayIceServers();
+    prefetch = null;
+    iceServers = await pending;
+    if (attempt !== attempts || role !== "guest") return; // left, or joined again
+    if (!iceServers) {
+      // Relay unavailable (switched off, rate limited, offline): the same
+      // message as when both routes fail.
+      setStatus({ status: "unreachable" });
+      return;
+    }
+  }
+
+  const g = new Guest();
+  guest = g;
+  g.addEventListener("status", ({ detail }) => guest === g && onGuestStatus(detail));
+  g.addEventListener("message", ({ detail }) => guest === g && onGuestMessage(detail.message));
   renderAll();
   try {
-    await g.connect(code, { pid: playerId(), name: myName("Player") });
+    await g.connect(code, { pid: playerId(), name: myName("Player") }, {
+      iceServers,
+      timeoutMs: route === "relay" ? RELAY_TIMEOUT_MS : undefined,
+    });
   } catch {
     if (guest === g) setStatus({ status: "error", message: "Could not load pairing. Check your connection." });
   }
@@ -415,7 +456,28 @@ function guestBeat() {
 
 function onGuestStatus(detail) {
   const { status: s, type } = detail;
+  if (s === "connecting" && route === "direct") {
+    // Fetch the relay's servers early, in case this direct attempt fails.
+    const g = guest;
+    clearTimeout(prefetchTimer);
+    prefetchTimer = setTimeout(() => {
+      if (route === "direct" && guest === g && g?.status === "connecting") prefetch = getRelayIceServers();
+    }, PREFETCH_AFTER_MS);
+  }
+  if (s === "unreachable" && route === "direct") {
+    // One retry through the relay, never more. The status stays
+    // "connecting": unreachable is not shown between the two attempts.
+    clearTimeout(prefetchTimer);
+    connectGuest("relay");
+    return;
+  }
+  if (s === "connecting" && route === "relay") {
+    setStatus({ ...detail, message: detail.message || RELAY_TRYING });
+    return;
+  }
   if (s === "connected") {
+    clearTimeout(prefetchTimer);
+    session.set(RELAY_KEY, route === "relay" ? code : null);
     retries = 0;
     lastHeard = performance.now();
     stale = false;
@@ -498,7 +560,10 @@ function endGuest(text) {
   role = null;
   started = false;
   session.set(ROLE_KEY, null);
+  session.set(RELAY_KEY, null);
   local.set(LAST_CODE_KEY, null);
+  clearTimeout(prefetchTimer);
+  prefetch = null;
   keepAwake(false);
   setStatus({ status: "error", message: text });
   renderAll();
@@ -512,7 +577,10 @@ function leaveParty() {
   role = null;
   started = false;
   session.set(ROLE_KEY, null);
+  session.set(RELAY_KEY, null);
   local.set(LAST_CODE_KEY, null);
+  clearTimeout(prefetchTimer);
+  prefetch = null;
   const input = $("partyCode");
   if (input) input.value = "";
   keepAwake(false);
@@ -564,13 +632,15 @@ function statusText() {
       ? "The connection to the host looks stale. Waiting for it to come back."
       : started
         ? "The host started a game."
-        : "Connected. Waiting for the host to start.";
+        : route === "relay"
+          ? "Connected through a relay. Waiting for the host to start."
+          : "Connected. Waiting for the host to start.";
   }
   if (s === "dropped") return "Lost the connection to the host.";
   if (s === "unreachable") {
     return (
-      "Could not reach the other device. Both have to be on the same network: join the same wifi, " +
-      "or turn on a hotspot on one and join it from the other. Check the code is still the one on screen."
+      "Could not reach the other device. Try joining the same wifi, or turn on a hotspot on one " +
+      "and join it from the other. Check the code is still the one on screen."
     );
   }
   return "Not in a party.";
@@ -696,7 +766,7 @@ const TEMPLATE = `
       </span>
     </label>
     <p class="muted party-small" id="partyNote" role="status"></p>
-    <p class="muted party-small">Both devices must be on the same network. If that is not possible, turn on a hotspot on one and join it from the other.</p>
+    <p class="muted party-small">Different networks usually work. If a device cannot connect, join the same wifi, or turn on a hotspot on one and join it from the other.</p>
     </div>
   </section>
 
@@ -751,13 +821,14 @@ const TEMPLATE = `
   <aside class="panel party-how">
     <h2 class="panel-head">How it works</h2>
     <div class="panel-body">
-      <p>Play together with up to ${MAX_PLAYERS} people on the same network. One device hosts and the others join with a code, a link or a QR code.</p>
+      <p>Play together with up to ${MAX_PLAYERS} people. One device hosts and the others join with a code, a link or a QR code.</p>
       <ol class="party-steps">
         <li>Pick a name and host a party.</li>
         <li>Share the join code, link or QR code.</li>
         <li>Choose a game and start it for everyone.</li>
       </ol>
       <p class="muted party-small">Party scores are unverified and never ranked.</p>
+      <p class="muted party-small">Devices connect to each other directly. When they cannot, the connection goes through Cloudflare's relay, which sees both devices' IP addresses but not what is sent: the link stays encrypted end to end.</p>
     </div>
   </aside>
   </div>
@@ -884,6 +955,7 @@ export function partyState() {
     game: lobby.game,
     seed: lobby.seed,
     me: role === "host" ? HOST_PID : role === "guest" ? playerId() : null,
+    relay: role === "guest" && status.status === "connected" && route === "relay",
     players: lobby.players.map((p) => ({ ...p })),
   };
 }
