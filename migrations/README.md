@@ -14,6 +14,7 @@ with the next number.
 | `003_destinycorridors_gear.sql` | Empty weapons and armour tables for the info base. `scripts/sync-bungie.mjs` fills them | Yes |
 | `004_destinycorridors_bungie_counts.sql` | Faster Bungie data counts and searches: a kind and an item type column on the manifest table, trigram search indexes, and one function that counts every kind and type at once. The site works without it, just slower | Yes |
 | `005_destinycorridors_natural_names.sql` | Number-aware name order for Bungie data, so numbered lore sorts 1, 2, 3 ... 10 rather than 1, 10, 11 ... 2. Gives the manifest's name column an ICU collation with numeric ordering | Yes |
+| `006_destinycorridors_weapon_foundry.sql` | A `foundry` column on the weapons table (Häkke, Omolon, SUROS ...), filled by `scripts/sync-bungie.mjs`. The Flavour Text game asks for it when it is known. The site works without it; the foundry part is then never asked | Yes |
 
 ## After 001: make yourself an admin
 

@@ -1,5 +1,5 @@
-// The game registry. No game exists yet; a game is one module that exports a
-// definition, listed here. Browser and server both import this file, so a
+// The game registry: a game is one module that exports a definition, listed
+// here. Browser and server both import this file, so a
 // game module must be pure: no DOM, no fetch, no Math.random, no Date. The
 // same code then plays the game in the browser and rebuilds it on the server
 // to check a score.
@@ -28,6 +28,9 @@
 //     isOver(state) -> bool
 //
 //     canUndo?(state) -> bool                default true: undo is unlimited
+//     isTurnOpen?(state) -> bool             default always: the current turn's
+//                                            clock runs only while true, so a game
+//                                            can show an answer between turns for free
 //     describeAction?(action, state) -> text caption for a replay step
 //     render?(el, state, info)               draws a replay frame; info is
 //                                            { replay: true, index, steps, entry }
@@ -38,8 +41,11 @@
 //   }
 //
 // To add a game: write js/games/<id>.js, import it below and add it to GAMES.
+// Its play screen is js/play/<id>.js (see js/play/host.js).
 
-export const GAMES = [];
+import flavourText from "./flavour-text.js";
+
+export const GAMES = [flavourText];
 
 export function getGame(id) {
   return GAMES.find((game) => game.id === id) ?? null;

@@ -50,7 +50,7 @@ const TABLES = {
   bosses: ["species_slug", "activity_slug"],
   vendors: ["location", "character_slug"],
   facts: ["category"],
-  weapons: ["tier", "weapon_type", "element_slug", "lore"],
+  weapons: ["tier", "weapon_type", "element_slug", "foundry", "lore"],
   armor: ["tier", "armor_type", "class_slug", "lore"],
 };
 
@@ -60,17 +60,32 @@ const PAGE_SIZE = 500;
 
 const CACHE = "public, s-maxage=300, stale-while-revalidate=86400";
 
+// Columns added by a later migration. Until it has been run, a read that
+// asks for one fails, so it is asked again without them.
+const LATER = new Set(["foundry"]);
+
+async function readColumns(short, read) {
+  const columns = [...CORE, ...TABLES[short], ...STAMP];
+  try {
+    return await read(columns.join(","));
+  } catch (err) {
+    const missing = columns.filter((c) => LATER.has(c) && String(err?.message).includes(c));
+    if (!missing.length) throw err;
+    return read(columns.filter((c) => !missing.includes(c)).join(","));
+  }
+}
+
 function fetchTable(short) {
-  const columns = [...CORE, ...TABLES[short], ...STAMP].join(",");
-  return restAll(`destinycorridors_${short}?select=${columns}&order=sort_order.asc,name.asc,id.asc`);
+  return readColumns(short, (columns) => restAll(`destinycorridors_${short}?select=${columns}&order=sort_order.asc,name.asc,id.asc`));
 }
 
 async function fetchPage(short, page) {
-  const columns = [...CORE, ...TABLES[short], ...STAMP].join(",");
   const rows =
-    (await rest(
-      `destinycorridors_${short}?select=${columns}&order=sort_order.asc,name.asc,id.asc` +
-        `&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
+    (await readColumns(short, (columns) =>
+      rest(
+        `destinycorridors_${short}?select=${columns}&order=sort_order.asc,name.asc,id.asc` +
+          `&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
+      ),
     )) ?? [];
   return { table: short, page, rows, more: rows.length === PAGE_SIZE };
 }

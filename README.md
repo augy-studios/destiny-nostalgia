@@ -22,15 +22,19 @@ Bungie, Inc. The site carries no ads and sells nothing.
 
 The site, the info base, accounts with admin approval, the question bank,
 leaderboards, replays, seeds, undo, anti-cheat and local multiplayer are
-built as an engine. **No game is plugged in yet.** Each game is a module
-registered in `main-site/js/games/index.js`; everything else picks it up
-from there.
+built as an engine. Each game is a module registered in
+`main-site/js/games/index.js`; everything else picks it up from there.
+
+The first game is **Flavour Text** (`/games/flavour-text`): one line of a
+weapon's flavour text, and the player names the weapon by up to four of its
+characteristics (name, look, foundry, rarity). Wrong picks never cost points;
+only right ones earn. See `main-site/README.md`.
 
 ## Setting up
 
-1. Create the tables: run `migrations/001_destinycorridors_schema.sql`, then
-   `002_destinycorridors_infobase_seed.sql`, then
-   `003_destinycorridors_gear.sql`, in the Supabase SQL editor.
+1. Create the tables: run every file in `migrations/` in order (`001` to
+   `006`) in the Supabase SQL editor. `migrations/README.md` says what each
+   one does.
 2. In Vercel, import this repo with **Root Directory** `main-site`, and set the
    environment variables in `main-site/.env.example`.
 3. Point `corridors.uwuapps.org` at the Vercel project.

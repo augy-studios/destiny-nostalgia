@@ -20,10 +20,14 @@
 // Then for the game:
 //   total = round(sum of points * length * pace)
 //     length    1000 for one turn, plus 10 per extra turn, at most 1250
-//     pace      like speed but gentler: 1200 at 0 ms, 1000 at n * target,
-//               800 at three times that, never lower than 800
+//     pace      like speed but gentler, on the sum of the turn times:
+//               1200 at 0 ms, 1000 at n * target, 800 at three times that,
+//               never lower than 800
 // A turn's time runs from the moment the previous turn was finished on the
-// game's path (0 for the first) to the moment it was finished.
+// game's path (0 for the first) to the moment it was finished. A game that
+// shows something between turns (an answer, say) can define
+// isTurnOpen(state): then a turn's clock starts only once the turn opens,
+// and the time between turns counts for nothing.
 
 import { parseSeed, randomSource } from "./seed.js";
 
@@ -144,24 +148,31 @@ export function trace(def, seed, context, log) {
 }
 
 // Per-turn times and undos along the path. `over` is false for a game that
-// was not played to its end.
+// was not played to its end. With def.isTurnOpen, a turn starts when it first
+// opens; otherwise when the turn before it was finished.
 export function summarise(def, tr) {
   const n = tr.turnCount;
+  const opens = typeof def.isTurnOpen === "function";
+  const isOpen = (state) => !opens || Boolean(def.isTurnOpen(state));
   const finishedAt = new Array(n).fill(null);
+  const openedAt = new Array(n).fill(null);
+  if (n > 0 && isOpen(tr.path[0].state)) openedAt[0] = 0;
   let done = 0;
   for (const step of tr.path.slice(1)) {
     const d = turnsDone(def, step.state);
     while (done < d) finishedAt[done++] = step.t;
+    if (done < n && openedAt[done] == null && isOpen(step.state)) openedAt[done] = step.t;
   }
   const over = done >= n && n > 0;
   const turns = [];
   for (let i = 0; i < n; i++) {
     const end = finishedAt[i];
-    const start = i === 0 ? 0 : finishedAt[i - 1];
-    turns.push({ ms: end == null || start == null ? null : end - start, undos: tr.undosByTurn[i] });
+    const start = openedAt[i] ?? (i === 0 ? 0 : finishedAt[i - 1]);
+    turns.push({ ms: end == null || start == null ? null : Math.max(0, end - start), undos: tr.undosByTurn[i] });
   }
   const undos = tr.undosByTurn.reduce((a, b) => a + b, 0);
-  return { over, turns, undos, durationMs: over ? finishedAt[n - 1] : null, endT: tr.endT };
+  const playMs = over ? turns.reduce((a, t) => a + t.ms, 0) : null;
+  return { over, turns, undos, durationMs: over ? finishedAt[n - 1] : null, playMs, endT: tr.endT };
 }
 
 // The score of a finished game, with its working.
@@ -186,7 +197,7 @@ export function scoreGame(def, tr, summary) {
     };
   });
   const length = lengthMultiplier(n);
-  const pace = gameSpeed(summary.durationMs, n * target);
+  const pace = gameSpeed(summary.playMs ?? summary.durationMs, n * target);
   const score = divRound(sum * length * pace, 1000000);
   return { score, sum, length, pace, turns, durationMs: summary.durationMs, undos: summary.undos, turnCount: n };
 }

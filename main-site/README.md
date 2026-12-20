@@ -13,17 +13,18 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `index.html` | The one page. `js/app.js` shows the view the path names: `/`, `/infobase`, `/infobase/<table>/<slug>`, `/boards`, `/party`, `/account`. |
 | `js/router.js` | Paths without a `#`: history, back and forward, in-site links, and old `#view` links moved to paths. |
 | `css/theme.css` | The UwU Apps theme, copied from `docs/uwuapps-theme.md` section 1. Edit the spec, then copy it again; do not edit this by hand. |
-| `css/style.css` | The Destiny-style layer over the theme: retuned surface tokens (flat graphite panels, square corners), the Inter font, rarity colours (`[data-tier]` sets `--tier`), the top bar, the edge tray and the shared components. `home.css`, `engine.css`, `party.css`, `account.css` and `infobase.css` style their own views. |
+| `css/style.css` | The Destiny-style layer over the theme: retuned surface tokens (flat graphite panels, square corners), the Inter font, rarity colours (`[data-tier]` sets `--tier`), the top bar, the edge tray and the shared components. `home.css`, `engine.css`, `party.css`, `account.css`, `infobase.css`, `games.css` and `play.css` style their own views. |
 | `fonts/` | Inter (variable, Latin and Latin Extended), self-hosted under the SIL Open Font Licence in `fonts/OFL.txt`. |
 | `js/theme.js` | Brand swatch, light or dark, and time based mode (light 09:00 to 18:00). A copy of its pre-paint part sits inline in `index.html`. |
 | `js/tray.js`, `js/update-bar.js`, `js/settings.js` | Edge tray, update bar and settings, after the specs in `docs/`. |
 | `js/infobase.js` | The info base view. Keeps the last copy in IndexedDB so it reads offline. Its Bungie data tab reads the synced manifest a page at a time from the server, so that tab needs a connection. |
 | `js/account.js` | Sign in, register, your questions, and the admin queues. |
 | `js/party.js`, `js/engine/p2p.js`, `js/qr.js` | Multiplayer lobby over PeerJS, with join codes, links and QR. Guests try a direct STUN route first and, when it cannot open, once more through a Cloudflare TURN relay (`docs/CFTURN-p2p-spec.md`). |
-| `js/games.js` | The game gallery (`/games`): a card per game in the registry. |
+| `js/games.js` | The game gallery (`/games`): a card per game in the registry. `/games/<id>` opens that game's page. |
+| `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry. Empty for now. |
+| `js/games/index.js` | The game registry: Flavour Text (`js/games/flavour-text.js`). |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers. |
 | `sw.js` | The service worker. |
 
@@ -96,7 +97,49 @@ file. The short version:
 - Raise `rulesVersion` whenever setup or scoring changes, so old logs are not
   scored under new rules.
 
-Then add the new file to the `PRECACHE` list in `sw.js` and bump `VERSION`.
+- A game that shows something between turns (an answer, say) defines
+  `isTurnOpen(state)`: a turn's clock then runs only while it is open, so
+  reading the answer is free.
+- Its play screen is `js/play/<id>.js`, listed in `PLAY_MODULES` in
+  `js/play/host.js`; the host does the page around it (how to play, start,
+  score, leaderboard, replay and seed buttons).
+
+Then add the new files to the `PRECACHE` list in `sw.js` and bump `VERSION`.
+
+## Flavour Text
+
+`js/games/flavour-text.js`, seed code `FT`. Ten lines a game, each a weapon's
+flavour text from the weapons table. For each line the player picks any of:
+
+| Part | Choices | Points |
+| --- | --- | --- |
+| Name | 4 names | 400 |
+| Look | 4 Destiny 2 screenshots | 300 |
+| Foundry | 4 foundries | 200 |
+| Rarity | Legendary or Exotic | 100 |
+
+- **Wrong answers never lose points.** A player may fill in one part or all
+  four; a wrong pick simply earns nothing, and every right one adds its
+  points. At least one pick is needed to lock in a line.
+- A part that cannot be asked hands its points to the others, so a perfect
+  line is always 1000 before speed and progress. Foundry is asked only when
+  Bungie marks one (`foundry` column, migration 006; most exotics, raid
+  weapons and Destiny 1 weapons have none). Look is asked only when the
+  weapon has a Destiny 2 screenshot (the small icons give the rarity away by
+  their background colour).
+- The wrong names are sound-alikes: weapons whose names share a word with the
+  line, or whose own flavour text shares its rarer words. About seven lines in
+  ten are chosen because such a trap exists. The pictures on offer are the
+  decoy names' own where they have one.
+- No time limit. The engine's speed factor is the system instead: the meter
+  over the board drains from ×1.5 to ×1.0 at 20 seconds and on to ×0.5. The
+  clock stops while the answer is shown (`isTurnOpen`).
+- Undo is off (`canUndo` is false): answers are shown once locked in.
+- The questions are built by `buildContext` from every weapon row, on the
+  server at game start (`serverContext`), or offline from the info base's
+  saved weapons (`localContext`; it needs the Weapons tab opened once online).
+- Lines that appear on more than one weapon, or that name their own weapon,
+  are never asked.
 
 Run `node ../scripts/test-engine.mjs` after any engine change.
 
@@ -110,7 +153,7 @@ Each turn scores `base × progress × speed × undo`:
 - **undo** takes 0.08 off for each undo into that turn, never below 0.6.
 
 The game total is then multiplied by **length** (+1% per extra turn, at most
-1.25×) and **pace** (0.8× to 1.2× from the total time). All sums are whole
+1.25×) and **pace** (0.8× to 1.2× from the summed turn times). All sums are whole
 numbers, so the browser and the server always agree. The constants are in
 `js/engine/rules.js`.
 
@@ -140,7 +183,7 @@ All start with `destinycorridors.`: `settings`, `trayOpen`, `session`,
 ## Running locally
 
 Use `vercel dev`, with a `.env` copied from `.env.example`: it runs the API and
-the rewrites in `vercel.json` that send `/infobase`, `/boards`, `/party`,
+the rewrites in `vercel.json` that send `/games`, `/infobase`, `/boards`, `/party`,
 `/account` and `/join` to the page. A plain static server (`python -m
 http.server`) only serves `/`; the other paths give a 404 there.
 

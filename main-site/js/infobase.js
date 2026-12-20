@@ -176,7 +176,7 @@ const CARD_EXTRAS = {
   vendors: ["location", "character_slug"],
   facts: ["category"],
   // Type first, as on Bungie data cards: "Scout Rifle // Exotic // Arc".
-  weapons: ["weapon_type", "tier", "element_slug"],
+  weapons: ["weapon_type", "tier", "element_slug", "foundry"],
   armor: ["armor_type", "tier", "class_slug"],
 };
 
@@ -194,7 +194,7 @@ const FILTERS = {
   factions: ["kind"],
   activities: ["kind"],
   bosses: ["species_slug"],
-  weapons: ["tier", "element_slug", "weapon_type"],
+  weapons: ["tier", "element_slug", "foundry", "weapon_type"],
   armor: ["tier", "class_slug", "armor_type"],
   vendors: ["location"],
   facts: ["category"],

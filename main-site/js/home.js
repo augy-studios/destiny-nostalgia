@@ -60,7 +60,7 @@ export function mount(el) {
         ${games.length
           ? `<p>${games.length === 1 ? "One game" : `${games.length} games`} to play.</p>
         <div class="home-games">${games
-          .map((g) => `<a class="btn btn-outline home-chip" href="/games"><span>${escapeHtml(g.title)}</span><span data-icon="chevronRight"></span></a>`)
+          .map((g) => `<a class="btn btn-outline home-chip" href="/games/${escapeHtml(g.id)}"><span>${escapeHtml(g.title)}</span><span data-icon="chevronRight"></span></a>`)
           .join("")}</div>`
           : `<p>The first games are being built. Write a question now and it could turn up in one.</p>
         <a class="btn btn-outline home-chip" href="/account"><span>Write a question</span><span data-icon="chevronRight"></span></a>`}
@@ -80,7 +80,7 @@ export function mount(el) {
         <div class="home-about">
           <h3 class="page-title home-about-title">Destiny Corridors</h3>
           <p>A place to get nostalgic about Destiny. Fan-made quizzes and trivia games test how well you remember both games, their worlds, their weapons and their stories.</p>
-          <p>It is a non-commercial fan project, made by a player and not affiliated with Bungie. The games are on their way; for now you can host a party, write questions and read up in the info base.</p>
+          <p>It is a non-commercial fan project, made by a player and not affiliated with Bungie. Flavour Text is the first game out, with more on their way. You can also write questions and read up in the info base.</p>
         </div>
       </div>
 

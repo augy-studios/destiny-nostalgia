@@ -67,8 +67,11 @@ With both games (the default), the run also rebuilds the info base's
 **weapons** and **armour** tables: every exotic and legendary item, one row per
 name, the Destiny 1 and Destiny 2 versions merged. Each has its flavour text,
 its lore (Destiny 2 lore, or a Destiny 1 Grimoire card of the same name), its
-type, rarity and element or class. Variants such as "(Adept)" fold into the
-base item. Run `migrations/003_destinycorridors_gear.sql` once first.
+type, rarity and element or class, and for weapons the foundry that made it
+(Destiny 2's foundry mark; most exotics, raid weapons and every Destiny 1
+weapon have none). Variants such as "(Adept)" fold into the base item. Run
+`migrations/003_destinycorridors_gear.sql` and
+`migrations/006_destinycorridors_weapon_foundry.sql` once first.
 
 The info base's **Bungie data** tab shows everything this script stores in
 `destinycorridors_manifest`, searched and paged by the server. A curated row's

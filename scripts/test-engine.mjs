@@ -11,6 +11,7 @@ import { evaluate, setupState, progressFactor, turnPoints, turnSpeed, gameSpeed,
 import { cleanLog, packLog, unpackLog } from "../main-site/js/engine/record.js";
 import { ReplayController } from "../main-site/js/engine/replay.js";
 import { judge } from "../main-site/api/_lib/verify.js";
+import flavourText, { buildContext, marking } from "../main-site/js/games/flavour-text.js";
 
 // A guessing game: each turn has a hidden digit from the seed, the player
 // guesses a digit, right is worth 1000.
@@ -200,6 +201,90 @@ await check("a replay has a frame per log entry, undos included", () => {
   assert.equal(r.frames[r.steps].state.guesses.length, 4);
   assert.match(r.caption(2), /undo/);
   r.destroy();
+});
+
+await check("a game with isTurnOpen stops the clock between turns", () => {
+  // TEST, but each guess closes the turn and "next" opens the following one.
+  const OPEN = {
+    ...TEST,
+    id: "test-open",
+    setup: (seed, context, rng) => ({ ...TEST.setup(seed, context, rng), open: true }),
+    validAction: (s, a) => (a === "next" ? !s.open && s.guesses.length < s.targets.length : s.open && TEST.validAction(s, a)),
+    apply: (s, a) => (a === "next" ? { ...s, open: true } : { ...s, guesses: [...s.guesses, a], open: false }),
+    isTurnOpen: (s) => s.open,
+  };
+  let now = 0;
+  const s = new GameSession(OPEN, "TD-BCDF-GHJK", { turns: 2 }, { clock: () => now });
+  now = 3000;
+  assert.equal(s.turnElapsed(), 3000);
+  assert.ok(s.act(s.state.targets[0]));
+  now = 60000; // a minute reading the answer: not counted
+  assert.equal(s.turnElapsed(), 0);
+  assert.ok(s.act("next"));
+  now = 65000;
+  assert.equal(s.turnElapsed(), 5000);
+  assert.ok(s.act(s.state.targets[1]));
+  const { summary, result } = evaluate(OPEN, s.seed, s.context, s.log);
+  assert.deepEqual(summary.turns.map((t) => t.ms), [3000, 5000]);
+  assert.equal(summary.playMs, 8000);
+  assert.equal(summary.durationMs, 65000);
+  // Pace is on the 8 s of play, so it matches a game played without the pause.
+  const plain = evaluate(TEST, "TD-BCDF-GHJK", { turns: 2 }, [[3000, "a", s.state.targets[0]], [8000, "a", s.state.targets[1]]]).result;
+  assert.equal(result.score, plain.score);
+  // The server times turns from when they opened.
+  assert.doesNotThrow(() => judge(OPEN, s.seed, s.context, s.log, 65500));
+});
+
+await check("Flavour Text builds sound-alike questions, never takes points for a wrong pick, and verifies", () => {
+  // Weapons named after words that also turn up in other lines.
+  const words = ["Red", "Crown", "Storm", "Ghost", "Iron", "Moon", "Void", "Ember", "Wolf", "Star", "Ash", "Frost", "Thorn", "Echo"];
+  const rows = words.flatMap((w, i) => [
+    { slug: `${w.toLowerCase()}-king`, name: `${w} King`, tier: i % 3 ? "Legendary" : "Exotic", weapon_type: "Hand Cannon",
+      summary: `Line ${i}: the ${words[(i + 1) % words.length].toLowerCase()} remembers what it owes.`, foundry: i % 2 ? "Omolon" : null,
+      games: ["d2"], bungie: { d2: { image: `/common/destiny2_content/screenshots/${i}.jpg` } } },
+    { slug: `${w.toLowerCase()}-song`, name: `Song of ${w}`, tier: "Legendary", weapon_type: "Hand Cannon",
+      summary: `Another tale ${i} of a ${w.toLowerCase()}less night.`, foundry: null, games: ["d1"], bungie: {} },
+  ]);
+  const seed = parseSeed("FT-BCDF-GHJK");
+  const context = buildContext(rows, seed);
+  assert.equal(context.q.length, 10);
+  assert.deepEqual(buildContext(rows, seed), context);
+  assert.ok(JSON.stringify(context).length < 20000);
+  // Most lines offer a decoy whose name shares a word with the line.
+  const lured = context.q.filter((q) => q.n.slice(1).some((n) => n.split(" ").some((w) => w.length > 2 && q.f.toLowerCase().includes(w.toLowerCase()))));
+  assert.ok(lured.length >= 5);
+  // A weapon without a screenshot or foundry is asked fewer parts.
+  assert.ok(context.q.some((q) => q.l === null) || context.q.every((q) => q.l));
+
+  let now = 0;
+  const s = new GameSession(flavourText, seed, context, { clock: () => now });
+  assert.equal(s.act({ lock: true }), false); // nothing picked yet
+  for (let i = 0; i < 10; i++) {
+    const q = s.state.qs[i];
+    now += 3000;
+    // Right name, wrong rarity: the wrong one costs nothing.
+    assert.ok(s.act({ pick: "name", i: q.name.k }));
+    assert.ok(s.act({ pick: "rarity", i: 1 - q.rarity.k }));
+    now += 1000;
+    assert.ok(s.act({ lock: true }));
+    assert.equal(s.canUndo, false);
+    const m = marking(q, s.state.answers[i]);
+    const nameOnly = marking(q, { name: q.name.k });
+    assert.equal(m.base, nameOnly.base);
+    assert.ok(m.base > 0);
+    if (i === 9) break;
+    now += 30000; // reading the answer: free
+    assert.ok(s.act({ next: true }));
+  }
+  assert.ok(s.over);
+  const local = s.localResult();
+  assert.ok(local.turns.every((t) => t.ms === 4000));
+  const { result } = judge(flavourText, seed, context, s.log, now + 500);
+  assert.equal(result.score, local.score);
+  // Everything right is 1000 a line, whatever was not asked.
+  const q0 = s.state.qs[0];
+  const all = Object.fromEntries(["name", "look", "foundry", "rarity"].filter((p) => q0[p]).map((p) => [p, q0[p].k]));
+  assert.equal(marking(q0, all).base, 1000);
 });
 
 console.log(`\n${passed} checks passed${process.exitCode ? ", some failed" : ""}`);

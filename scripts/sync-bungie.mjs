@@ -620,6 +620,27 @@ async function syncD1(summary) {
 const GEAR_TIERS = new Set(["Exotic", "Legendary"]);
 const ELEMENT_SLUGS = new Set(["kinetic", "arc", "solar", "void", "stasis", "strand"]);
 const CLASS_SLUGS = { 0: "titan", 1: "hunter", 2: "warlock" };
+
+// A Destiny 2 weapon's foundry is a trait, "foundry.<id>", whose definition
+// carries no display name, so the names are kept here. An id missing from
+// this list shows with its underscores as spaces and each word capitalised.
+const FOUNDRY_NAMES = {
+  hakke: "Häkke",
+  omolon: "Omolon",
+  suros: "SUROS",
+  veist: "Veist",
+  tex_mechanica: "Tex Mechanica",
+  daito: "Daito",
+  field_forged: "Field-Forged",
+  fotc: "FOTC",
+};
+
+function foundryOf(traitIds) {
+  const id = (Array.isArray(traitIds) ? traitIds : []).find((t) => typeof t === "string" && t.startsWith("foundry."));
+  if (!id) return null;
+  const key = id.slice("foundry.".length);
+  return FOUNDRY_NAMES[key] ?? key.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
 const ITEM_DEF = "DestinyInventoryItemDefinition";
 
 const gearSource = {
@@ -656,6 +677,7 @@ function collectGearD2(all) {
       loreHash: def.loreHash ?? null,
       damageHash: def.defaultDamageTypeHash ?? null,
       classType: def.classType,
+      foundry: foundryOf(def.traitIds),
       icon: def.displayProperties?.hasIcon === false ? undefined : imagePath(def.displayProperties?.icon),
       image: imagePath(def.screenshot),
     });
@@ -791,6 +813,10 @@ function buildGear(kind, syncedAt) {
         else if (names.length > 1) details.elements = names;
       }
       row.element_slug = element;
+      // Destiny 2 only. The chosen version's foundry; failing that, the one
+      // foundry its other versions agree on, else none.
+      const marks = new Set((d2.get(key)?.items ?? []).map((i) => i.foundry).filter(Boolean));
+      row.foundry = b?.foundry ?? (marks.size === 1 ? [...marks][0] : null);
     } else {
       row.armor_type = b?.type || a?.type || null;
       row.class_slug = CLASS_SLUGS[(b ?? a).classType] ?? null;
@@ -811,7 +837,10 @@ async function upsertGear(table, rows) {
       headers: dbHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
       body: JSON.stringify(rows.slice(i, i + BATCH)),
     });
-    if (res.status === 404 || (res.status === 400 && /PGRST20[45]|does not exist/.test(await res.clone().text()))) {
+    if (res.status === 400 && /PGRST204|'foundry' column/.test(await res.clone().text())) {
+      throw new Error(`${table} has no foundry column yet. Run migrations/006_destinycorridors_weapon_foundry.sql first.`);
+    }
+    if (res.status === 404 || (res.status === 400 && /PGRST205|does not exist/.test(await res.clone().text()))) {
       throw new Error(`${table} does not exist yet. Run migrations/003_destinycorridors_gear.sql first.`);
     }
     if (!res.ok) throw new Error(`upsert ${table}: ${res.status} ${(await res.text()).slice(0, 200)}`);
@@ -831,12 +860,13 @@ async function syncGear(summary) {
     const rows = buildGear(kind, syncedAt);
     const withLore = rows.filter((r) => r.lore).length;
     const both = rows.filter((r) => r.games.length === 2).length;
+    const made = rows.filter((r) => r.foundry).length;
     const size = Buffer.byteLength(JSON.stringify(rows));
     summary.counts[table] = rows.length;
-    console.log(`  ${table}: ${rows.length} rows, ${withLore} with lore, ${both} in both games, ${(size / 1048576).toFixed(1)} MB${dryRun ? " (dry run, not written)" : ""}`);
+    console.log(`  ${table}: ${rows.length} rows, ${withLore} with lore, ${both} in both games${kind === "weapon" ? `, ${made} with a foundry` : ""}, ${(size / 1048576).toFixed(1)} MB${dryRun ? " (dry run, not written)" : ""}`);
     if (dryRun) {
       for (const r of rows.filter((x) => x.tier === "Exotic" && x.games.length === 2).slice(0, 2)) {
-        console.log(`    e.g. ${r.name}: ${r.weapon_type ?? r.armor_type}, ${r.element_slug ?? r.class_slug ?? "any"}, lore ${r.lore ? r.lore.length + " chars from " + r.details.lore_from : "none"}`);
+        console.log(`    e.g. ${r.name}: ${r.weapon_type ?? r.armor_type}, ${r.element_slug ?? r.class_slug ?? "any"}${r.foundry ? `, ${r.foundry}` : ""}, lore ${r.lore ? r.lore.length + " chars from " + r.details.lore_from : "none"}`);
       }
     } else {
       await upsertGear(table, rows);

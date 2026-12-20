@@ -34,7 +34,7 @@
 // 4. Nothing under /api/ is ever cached. A cached round or leaderboard is a
 //    wrong answer, not a stale one.
 
-const VERSION = "destinycorridors-v22";
+const VERSION = "destinycorridors-v23";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -65,6 +65,7 @@ const PRECACHE = [
   "/css/infobase.css",
   "/css/home.css",
   "/css/games.css",
+  "/css/play.css",
 
   "/js/app.js",
   "/js/api.js",
@@ -94,6 +95,9 @@ const PRECACHE = [
   "/js/engine/client.js",
   "/js/engine/p2p.js",
   "/js/games/index.js",
+  "/js/games/flavour-text.js",
+  "/js/play/host.js",
+  "/js/play/flavour-text.js",
 
   "/fonts/inter-latin.woff2",
   "/fonts/inter-latin-ext.woff2",

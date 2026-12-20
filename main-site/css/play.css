@@ -1,0 +1,159 @@
+/* A game's page (js/play/host.js) and Flavour Text's board
+   (js/games/flavour-text.js, js/play/flavour-text.js). Theme tokens only. */
+
+/* ---- The page ---- */
+.play { max-width: 980px; width: 100%; margin: 0 auto; gap: 16px; }
+.play .section-label a { color: inherit; text-decoration: none; }
+.play .section-label a:hover { text-decoration: underline; }
+.play-intro { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .play-intro { grid-template-columns: 1fr; } }
+.play-rules p, .play-rules li { line-height: 1.55; }
+.play-list { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 4px; }
+.play-live { display: flex; flex-direction: column; gap: 12px; }
+
+.play-score .panel-head { justify-content: space-between; }
+.play-total { margin: 0; font-size: 1.05rem; color: var(--muted); }
+.play-total strong { display: block; font-size: clamp(2.4rem, 8vw, 3.6rem); line-height: 1.05; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.play-actions .btn { text-decoration: none; }
+.play-submit-msg:empty { display: none; }
+.play-working .table-wrap, .play .table-wrap { overflow-x: auto; }
+.play-table td, .play-table th { white-space: nowrap; }
+
+/* ---- Flavour Text: the bar over the board ---- */
+.ft { display: flex; flex-direction: column; gap: 12px; }
+.ft-bar {
+  position: sticky;
+  top: calc(var(--banner-h, 0px) + 8px);
+  z-index: 5;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 12px;
+}
+.ft-meter { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ft-meter[hidden] { display: none; }
+.ft-meter-label { display: inline-flex; align-items: center; gap: 6px; min-width: 9.5em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ft-meter-label svg { width: 16px; height: 16px; }
+.ft-meter-track { position: relative; flex: 1; height: 8px; border-radius: 4px; background: var(--surface-strong); border: 1px solid var(--surface-border); overflow: hidden; }
+.ft-meter-fill { position: absolute; inset: 0 auto 0 0; background: var(--brand-fill-strong); transition: width 0.1s linear; }
+.ft-meter-fill.is-slow { background: color-mix(in srgb, var(--warn) 70%, var(--surface)); }
+/* The ×1.0 point: half way along. */
+.ft-meter-mark { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: var(--ink); opacity: 0.45; }
+.ft-meter.is-paused .ft-meter-label { color: var(--muted); }
+.ft-go { margin-left: auto; min-width: 11em; justify-content: center; }
+@media (max-width: 560px) {
+  .ft-bar { flex-wrap: wrap; }
+  .ft-go { width: 100%; }
+}
+
+/* ---- The board ---- */
+.ft-board { display: flex; flex-direction: column; gap: 14px; }
+.ft-count { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.ft-line {
+  margin: 0;
+  padding: 22px 24px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-lg);
+}
+.ft-line p { margin: 0; font-size: clamp(1.15rem, 2.6vw, 1.5rem); line-height: 1.45; font-style: italic; color: var(--ink); }
+
+.ft-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .ft-parts { grid-template-columns: 1fr; } }
+.ft-part {
+  margin: 0;
+  padding: 12px;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-lg);
+}
+.ft-part-look { grid-row: span 2; }
+.ft-part-head { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; padding: 0; margin-bottom: 10px; float: left; }
+.ft-part-head + * { clear: both; }
+.ft-worth { font-size: 0.78rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ft-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; clear: both; }
+
+.ft-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--surface-strong);
+  border: 1px solid var(--surface-border);
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 0.92rem;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+.ft-opt:hover:not(:disabled) { border-color: var(--brand-ink); }
+.ft-opt:disabled { cursor: default; opacity: 1; }
+.ft-opt:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.ft-opt.is-chosen { background: var(--brand-fill-strong); border-color: var(--brand-ink); color: var(--on-brand); box-shadow: inset 0 0 0 1px var(--brand-ink); }
+
+/* Rarity buttons carry their tier colour on the whole border. */
+.ft-opt-rarity { border-color: var(--tier); border-width: 2px; }
+.ft-opt-rarity.is-chosen { background: color-mix(in srgb, var(--tier) 35%, var(--surface)); color: var(--ink); border-color: var(--tier); box-shadow: inset 0 0 0 2px var(--tier); }
+
+/* Pictures: Bungie's 16:9 screenshots, weapon sitting right of centre. */
+.ft-opts:has(.ft-opt-look) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ft-opt-look { padding: 0; min-height: 0; aspect-ratio: 16 / 9; overflow: hidden; background: #1c1c1f; }
+.ft-opt-look img { width: 100%; height: 100%; object-fit: cover; object-position: 68% 50%; transform: scale(1.25); transform-origin: 68% 50%; display: block; }
+.ft-pic-no { position: absolute; left: 6px; top: 6px; min-width: 22px; padding: 1px 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 0.75rem; font-weight: 800; }
+/* Bungie keeps a few screenshot paths that no longer load. */
+.ft-opt-look.is-broken img { visibility: hidden; }
+.ft-opt-look.is-broken::after { content: "Picture missing"; position: absolute; inset: 0; display: grid; place-items: center; color: #c9c9c9; font-size: 0.8rem; font-weight: 600; }
+.ft-opt-look.is-chosen { box-shadow: inset 0 0 0 3px var(--brand-ink); }
+.ft-opt-look.is-chosen .ft-pic-no { background: var(--brand-ink); color: var(--surface); }
+
+/* After lock in: right, wrong, and the answer that was not picked. Each
+   has an icon as well as a colour. */
+.ft-tick { display: inline-flex; flex-shrink: 0; }
+.ft-tick svg { width: 16px; height: 16px; stroke-width: 2.6; }
+.ft-opt-look .ft-tick { position: absolute; right: 6px; top: 6px; padding: 3px; border-radius: 3px; background: rgba(0, 0, 0, 0.6); color: #fff; }
+.ft-opt.is-right { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 18%, var(--surface)); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ok); }
+.ft-opt.is-answer { border-color: var(--ok); border-style: dashed; border-width: 2px; }
+.ft-opt.is-wrong { border-color: var(--error); background: color-mix(in srgb, var(--error) 14%, var(--surface)); color: var(--ink); box-shadow: inset 0 0 0 2px var(--error); }
+.ft-opt.is-right .ft-tick, .ft-opt.is-answer .ft-tick { color: var(--ok); }
+.ft-opt.is-wrong .ft-tick { color: var(--error); }
+.ft-opt-look.is-right .ft-tick, .ft-opt-look.is-answer .ft-tick, .ft-opt-look.is-wrong .ft-tick { color: #fff; }
+.ft-board.is-locked .ft-opt:not(.is-right):not(.is-answer):not(.is-wrong) { opacity: 0.55; }
+
+.ft-skip { margin: 0; font-size: 0.88rem; }
+
+/* The answer, between the line and the parts once locked in. */
+.ft-reveal { flex-direction: row; border: 2px solid var(--tier); }
+.ft-reveal-img { width: min(42%, 340px); aspect-ratio: 16 / 9; object-fit: cover; object-position: 68% 50%; background: #1c1c1f; display: block; }
+.ft-reveal-body { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; justify-content: center; }
+.ft-reveal-body .section-label { margin: 0; }
+.ft-reveal-name { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.01em; }
+.ft-reveal-meta, .ft-reveal-score { margin: 0; color: var(--muted); }
+.ft-reveal-score strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  .ft-reveal { flex-direction: column; }
+  .ft-reveal-img { width: 100%; }
+}
+
+/* ---- The look back after a game ---- */
+.ft-summary td { vertical-align: top; }
+.ft-summary .ft-cell { text-align: center; width: 4.5em; }
+.ft-cell svg { width: 16px; height: 16px; stroke-width: 2.6; }
+.ft-cell.is-right { color: var(--ok); }
+.ft-cell.is-wrong { color: var(--error); }
+.ft-cell.is-skip, .ft-cell.is-none { color: var(--muted); }
+.ft-sum-name { display: block; font-weight: 700; }
+.ft-sum-name[data-tier="Exotic"] { color: color-mix(in srgb, var(--tier-exotic) 75%, var(--ink)); }
+.ft-sum-line { display: block; color: var(--muted); font-style: italic; font-size: 0.85rem; max-width: 46ch; white-space: normal; }
+
+/* A replay frame uses the same board, smaller. */
+.replay-stage .ft-board { gap: 10px; }
+.replay-stage .ft-line { padding: 14px 16px; }
+.replay-stage .ft-line p { font-size: 1.1rem; }
+.replay-stage .ft-opt-look img { transform: none; }

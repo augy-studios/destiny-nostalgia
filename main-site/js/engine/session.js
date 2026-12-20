@@ -61,11 +61,14 @@ export class GameSession {
   }
 
   // Milliseconds the current turn has been going: since the previous turn
-  // was finished on the path of moves that stand.
+  // was finished on the path of moves that stand, or, for a game with
+  // isTurnOpen, since this turn opened (0 while it is not open).
   turnElapsed() {
+    const open = (state) => typeof this.def.isTurnOpen !== "function" || Boolean(this.def.isTurnOpen(state));
+    if (this.over || !open(this.state)) return 0;
     const done = turnsDone(this.def, this.state);
     let k = this.path.length - 1;
-    while (k > 0 && turnsDone(this.def, this.path[k - 1].state) === done) k--;
+    while (k > 0 && turnsDone(this.def, this.path[k - 1].state) === done && open(this.path[k - 1].state)) k--;
     return Math.max(0, this.elapsed() - this.path[k].t);
   }
 
