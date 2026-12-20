@@ -25,9 +25,16 @@ import { copySeed, shareReplay } from "../engine/share.js";
 
 const PLAY_MODULES = {
   "flavour-text": () => import("./flavour-text.js"),
+  "close-up": () => import("./close-up.js"),
 };
 
 export const hasPlayPage = (id) => Object.hasOwn(PLAY_MODULES, id);
+
+// What a game calls one turn: def.turnName ("picture"), else "line".
+export function turnWord(def, capital = false, count = 1) {
+  const word = `${def?.turnName ?? "line"}${count === 1 ? "" : "s"}`;
+  return capital ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+}
 
 const times = (permille) => `×${(permille / 1000).toFixed(2)}`;
 
@@ -99,10 +106,10 @@ function showResults(el, def, ui, run, result, { onAgain, party = null }) {
         <h2 class="panel-head">How it adds up</h2>
         <div class="panel-body">
           <div class="table-wrap"><table class="data-table play-table">
-            <thead><tr><th>Line</th><th class="num">Base</th><th class="num">Time</th><th class="num">Speed</th><th class="num">Progress</th><th class="num">Points</th></tr></thead>
+            <thead><tr><th>${turnWord(def, true)}</th><th class="num">Base</th><th class="num">Time</th><th class="num">Speed</th><th class="num">Progress</th><th class="num">Points</th></tr></thead>
             <tbody>${rows}</tbody>
           </table></div>
-          <p class="muted">${b.sum.toLocaleString()} points, ${times(b.length)} for ${b.turnCount} lines, ${times(b.pace)} for your pace${b.durationMs != null ? ` (${formatMs(b.turns.reduce((a, t) => a + (t.ms ?? 0), 0))} thinking)` : ""}: <strong>${Number(b.score).toLocaleString()}</strong>.</p>
+          <p class="muted">${b.sum.toLocaleString()} points, ${times(b.length)} for ${b.turnCount} ${turnWord(def, false, b.turnCount)}, ${times(b.pace)} for your pace${b.durationMs != null ? ` (${formatMs(b.turns.reduce((a, t) => a + (t.ms ?? 0), 0))} thinking)` : ""}: <strong>${Number(b.score).toLocaleString()}</strong>.</p>
         </div>
       </section>` : ""}
     </div>`;

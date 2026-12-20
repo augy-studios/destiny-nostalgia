@@ -12,6 +12,7 @@ import { cleanLog, packLog, unpackLog } from "../main-site/js/engine/record.js";
 import { ReplayController } from "../main-site/js/engine/replay.js";
 import { judge } from "../main-site/api/_lib/verify.js";
 import flavourText, { buildContext, marking, PARTS, worthOf } from "../main-site/js/games/flavour-text.js";
+import closeUp, { buildContext as closeUpContext, isRight, POINTS, ZOOMS } from "../main-site/js/games/close-up.js";
 
 // A guessing game: each turn has a hidden digit from the seed, the player
 // guesses a digit, right is worth 1000.
@@ -348,6 +349,90 @@ await check("Flavour Text still replays games from before the element part, at t
   }
   const { result } = judge(flavourText, seed, v1, s.log, now + 500);
   assert.equal(result.score, s.localResult().score);
+});
+
+await check("Close Up marks names without minding accents, case or codes", () => {
+  assert.ok(isRight({ answer: "Jötunn" }, "jotunn"));
+  assert.ok(isRight({ answer: "Jötunn" }, "JÖTUNN"));
+  assert.ok(isRight({ answer: "Bad News" }, "Bad News XF4354"));
+  assert.ok(!isRight({ answer: "Bad News" }, "Bad Omens"));
+  // A name with no plain letters is matched by name alone, never by family.
+  assert.ok(!isRight({ answer: "???" }, "!!!"));
+});
+
+await check("Close Up builds ten pictures, marks a guess by zoom, and verifies", () => {
+  const words = ["Red", "Crown", "Storm", "Ghost", "Iron", "Moon", "Void", "Ember", "Wolf", "Star", "Ash", "Frost", "Thorn", "Echo"];
+  const rows = words.map((w, i) => ({
+    slug: `${w.toLowerCase()}-king`, name: i === 0 ? "Bad News" : `${w} King`, tier: i % 3 ? "Legendary" : "Exotic",
+    weapon_type: "Hand Cannon", element_slug: i % 2 ? "solar" : "arc", games: ["d2"],
+    bungie: { d2: { image: `/common/destiny2_content/screenshots/${i}.jpg` } },
+  }));
+  // A variant of the first weapon (same family), one with no picture, and one sharing a picture.
+  rows.push({ slug: "bad-news-xf4354", name: "Bad News XF4354", tier: "Legendary", games: ["d2"], bungie: { d2: { image: "/common/destiny2_content/screenshots/99.jpg" } } });
+  rows.push({ slug: "no-picture", name: "No Picture", tier: "Legendary", games: ["d1"], bungie: {} });
+  const seed = parseSeed("CU-BCDF-GHJK");
+  const context = closeUpContext(rows, seed);
+  assert.equal(context.q.length, 10);
+  assert.deepEqual(closeUpContext(rows, seed), context);
+  assert.equal(new Set(context.q.map((q) => q.a.replace(/ XF\d+$/, ""))).size, 10);
+  assert.equal(new Set(context.q.map((q) => q.i)).size, 10);
+  assert.ok(context.q.every((q) => q.x >= 60 && q.x <= 70 && q.y >= 39 && q.y <= 48));
+  assert.equal(closeUpContext(rows.slice(0, 5), seed), null);
+
+  let now = 0;
+  const s = new GameSession(closeUp, seed, context, { clock: () => now });
+  const answer = (i) => s.state.qs[i].answer;
+  // Picture 1: right first time.
+  now += 4000;
+  assert.ok(s.act({ guess: answer(0) }));
+  assert.equal(s.canUndo, false);
+  assert.equal(closeUp.turnOutcome(s.state, 0).base, 1000);
+  now += 30000; // reading the answer: free
+  assert.ok(s.act({ next: true }));
+  // Picture 2: two wrong guesses, then right (600). A repeat is rejected.
+  now += 2000;
+  assert.ok(s.act({ guess: "Nothing Like It" }));
+  assert.equal(s.act({ guess: "  nothing like IT " }), false);
+  assert.ok(s.act({ guess: "Something Else" }));
+  assert.ok(s.act({ guess: answer(1).toUpperCase() }));
+  assert.equal(closeUp.turnOutcome(s.state, 1).base, POINTS[2]);
+  assert.equal(POINTS[2], 600);
+  assert.ok(s.act({ next: true }));
+  // Picture 3: given up.
+  now += 2000;
+  assert.ok(s.act({ giveUp: true }));
+  assert.equal(closeUp.turnOutcome(s.state, 2).base, 0);
+  assert.equal(s.act({ guess: "Late" }), false);
+  assert.ok(s.act({ next: true }));
+  // Picture 4: six wrong guesses end it.
+  for (let k = 0; k < ZOOMS.length; k++) {
+    now += 1000;
+    assert.ok(s.act({ guess: `Wrong ${k}` }));
+  }
+  assert.equal(s.state.open, false);
+  assert.equal(closeUp.turnOutcome(s.state, 3).base, 0);
+  assert.equal(s.state.results[3].solved, false);
+  assert.ok(s.act({ next: true }));
+  // Picture 5: right by family ("Bad News XF4354" is "Bad News").
+  const fam = s.state.qs[4].answer === "Bad News" ? "Bad News XF4354" : `${s.state.qs[4].answer} XF4354`;
+  now += 2000;
+  assert.ok(s.act({ guess: fam }));
+  assert.equal(closeUp.turnOutcome(s.state, 4).base, 1000);
+  assert.ok(s.act({ next: true }));
+  // The rest: right at once.
+  for (let i = 5; i < 10; i++) {
+    now += 2000;
+    assert.ok(s.act({ guess: answer(i) }));
+    if (i < 9) assert.ok(s.act({ next: true }));
+  }
+  assert.ok(s.over);
+  // The wrong shapes of action are refused.
+  assert.equal(closeUp.validAction(setupState(closeUp, seed, context), { guess: "x", extra: 1 }), false);
+  assert.equal(closeUp.validAction(setupState(closeUp, seed, context), { guess: "" }), false);
+  const local = s.localResult();
+  const { result } = judge(closeUp, seed, context, s.log, now + 500);
+  assert.equal(result.score, local.score);
+  assert.ok(local.score > 0);
 });
 
 console.log(`\n${passed} checks passed${process.exitCode ? ", some failed" : ""}`);

@@ -8,6 +8,9 @@
 //   GET /api/infobase?table=weapons|armor&version=1
 //                                         -> { version }: changes whenever a sync
 //                                         writes, so the browser knows to reload
+//   GET /api/infobase?table=weapons|armor&names=1
+//                                         -> { names }: every name, sorted, for the
+//                                         Close Up game's guess suggestions
 //   GET /api/infobase?manifest=<definition>&game=d1|d2&q=<name>
 //                                         search Bungie's manifest by name
 //
@@ -96,6 +99,12 @@ async function pagedVersion(short) {
   const [newest] = (await rest(`destinycorridors_${short}?select=updated_at&order=updated_at.desc&limit=1`)) ?? [];
   const [last] = (await rest(`destinycorridors_${short}?select=id&order=id.desc&limit=1`)) ?? [];
   return { table: short, version: `${newest?.updated_at ?? "none"}/${last?.id ?? 0}` };
+}
+
+// Every name in a paged table, and nothing else: small enough for one reply.
+async function tableNames(short) {
+  const rows = (await restAll(`destinycorridors_${short}?select=name&order=name.asc,id.asc`)) ?? [];
+  return { table: short, names: [...new Set(rows.map((r) => r.name).filter((n) => typeof n === "string" && n))] };
 }
 
 async function bundle(req, res) {
@@ -498,6 +507,10 @@ export default endpoint({
       if (query.version) {
         res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
         return pagedVersion(table);
+      }
+      if (query.names) {
+        res.setHeader("Cache-Control", CACHE);
+        return tableNames(table);
       }
       const page = Number(query.page ?? 0);
       if (!Number.isInteger(page) || page < 0 || page > 100) throw new HttpError(400, "bad_page");

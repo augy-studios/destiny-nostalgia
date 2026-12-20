@@ -36,6 +36,7 @@
 // for the play page (js/play/flavour-text.js) and for replays.
 
 import { hashString, randInt, randomSource, shuffle } from "../engine/seed.js";
+import { ELEMENTS, IMAGE_PATH, family, norm, savedWeapons, weaponRows } from "./weapons.js";
 
 export const QUESTIONS = 10;
 export const PARTS = ["name", "look", "element", "foundry", "rarity"];
@@ -43,10 +44,9 @@ export const WEIGHTS = { name: 350, look: 250, element: 150, foundry: 150, rarit
 const LEGACY_WEIGHTS = { name: 400, look: 300, element: 0, foundry: 200, rarity: 100 };
 export const PART_LABELS = { name: "Name", look: "Look", element: "Element", foundry: "Foundry", rarity: "Rarity" };
 export const TIERS = ["Legendary", "Exotic"];
-// A weapon's damage type, from weapons.element_slug (the slugs
-// scripts/sync-bungie.mjs writes, ELEMENT_SLUGS there). Destiny 1 had only
-// the first four, so a Destiny 1 weapon is offered those.
-export const ELEMENTS = { kinetic: "Kinetic", arc: "Arc", solar: "Solar", void: "Void", stasis: "Stasis", strand: "Strand" };
+// Destiny 1 had only the first four damage types, so a Destiny 1 weapon is
+// offered those. (ELEMENTS itself lives in js/games/weapons.js.)
+export { ELEMENTS };
 const D1_ELEMENTS = ["Kinetic", "Arc", "Solar", "Void"];
 // Every foundry Bungie marks, for the wrong answers. Kept in step with
 // FOUNDRY_NAMES in scripts/sync-bungie.mjs.
@@ -56,7 +56,6 @@ const OPTIONS = 4;
 const CONTEXT_VERSION = 1;
 // The points table a context is scored by: 2 has the element part.
 const POINTS_VERSION = 2;
-const IMAGE_PATH = /^\/[A-Za-z0-9_./-]{1,200}$/;
 
 // ---------------------------------------------------------------------------
 // Building the questions (the context)
@@ -84,18 +83,6 @@ function words(text) {
 // A rough stem, so "burning" meets "burn" and "kings" meets "king".
 const stem = (w) => w.replace(/(ing|ers|er|ed|es|s)$/, "").slice(0, 6) || w;
 const stems = (text) => [...new Set(words(text).map(stem))];
-
-// Weapons that are one model under a new code share a family: "Bad News"
-// and "Bad News XF4354", "IKELOS_SG_v1.0.1" and "IKELOS_SG_v1.0.2".
-function family(name) {
-  return String(name)
-    .toLowerCase()
-    .replace(/\s+x[a-z]{1,2}\d{3,5}$/, "")
-    .replace(/_v\d+(\.\d+)*$/, "")
-    .replace(/[^a-z0-9]+/g, "");
-}
-
-const norm = (text) => String(text ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 
 // A weapons table row (from the server, or the info base's saved copy) as
 // the little this game needs. Null for rows it cannot use at all.
@@ -241,50 +228,6 @@ export function buildContext(rows, seed) {
 }
 
 const NOT_ENOUGH = "There are not enough weapons with flavour text to make a game yet.";
-
-// Server only: every weapon from the database, kept warm for ten minutes.
-let serverRows = null;
-async function weaponRows() {
-  if (serverRows && Date.now() - serverRows.at < 10 * 60 * 1000) return serverRows.rows;
-  const { restAll } = await import("../../api/_lib/supabase.js");
-  const base = "slug,name,tier,weapon_type,element_slug,summary,games,look:bungie->d2->>image";
-  const path = (columns) => `destinycorridors_weapons?select=${columns}&summary=not.is.null&order=id.asc`;
-  let rows;
-  try {
-    rows = await restAll(path(`${base},foundry`));
-  } catch (err) {
-    // Before migration 006 there is no foundry column; play without it.
-    if (!String(err?.message).includes("foundry")) throw err;
-    rows = await restAll(path(base));
-  }
-  serverRows = { at: Date.now(), rows };
-  return rows;
-}
-
-// Browser only: the info base's saved copy of the weapons table (IndexedDB,
-// written by js/infobase.js when its Weapons tab loads).
-function savedWeapons() {
-  return new Promise((resolve) => {
-    try {
-      const req = globalThis.indexedDB.open("destinycorridors", 1);
-      req.onupgradeneeded = () => {
-        if (!req.result.objectStoreNames.contains("infobase")) req.result.createObjectStore("infobase");
-      };
-      req.onerror = () => resolve(null);
-      req.onsuccess = () => {
-        try {
-          const get = req.result.transaction("infobase").objectStore("infobase").get("gear:weapons");
-          get.onsuccess = () => resolve(get.result?.rows ?? null);
-          get.onerror = () => resolve(null);
-        } catch {
-          resolve(null);
-        }
-      };
-    } catch {
-      resolve(null);
-    }
-  });
-}
 
 // ---------------------------------------------------------------------------
 // The rules

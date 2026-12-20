@@ -24,7 +24,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry: Flavour Text (`js/games/flavour-text.js`). |
+| `js/games/index.js` | The game registry: Flavour Text (`js/games/flavour-text.js`) and Close Up (`js/games/close-up.js`). `js/games/weapons.js` holds what both read from the weapons table. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers. |
 | `sw.js` | The service worker. |
 
@@ -57,7 +57,7 @@ no policies, so only the service key can read or write them. The schema is in
 | --- | --- | --- |
 | `/api/infobase?bundle=1` | GET | Every info base table at once, with an ETag, except weapons and armour. `?table=<name>` for one; `?manifest=<definition>&game=d1\|d2&q=` searches the synced Bungie manifest. |
 | `/api/infobase?bungie=<kind>\|all&game=all\|d1\|d2&q=&page=<n>&size=10\|25\|50\|100` | GET | Bungie data: one page of the synced manifest, searched by name and text, with the `total`. Kinds: lore (D2 lore and D1 Grimoire cards), items (every item; `&category=<type group>` narrows them), activities, destinations, places, vendors (real vendors and kiosks), bundles (packs a vendor sells), factions, species, classes, elements. `&counts=1` instead gives the count per kind and the last sync time, `&counts=types` the items per type group; `&game=d1\|d2&hash=<n>` gives one entry in full: what it points at, what a vendor or bundle offers, the screens inside a vendor, where an item is offered, the items that carry a lore entry, and the curated rows that link to it. Pictures are Bungie paths, shown from www.bungie.net. |
-| `/api/infobase?table=weapons\|armor&page=<n>` | GET | Weapons and armour, 500 rows a page (`more` says if another follows). `&version=1` instead gives a version that changes with each sync; the browser refetches all pages when it does and keeps them in IndexedDB. |
+| `/api/infobase?table=weapons\|armor&page=<n>` | GET | Weapons and armour, 500 rows a page (`more` says if another follows). `&version=1` instead gives a version that changes with each sync; the browser refetches all pages when it does and keeps them in IndexedDB. `&names=1` gives every name and nothing else (Close Up's guess suggestions). |
 | `/api/questions` | GET | Approved questions, `?category= ?game= ?limit= ?offset=`. |
 | `/api/questions/mine` | GET POST PATCH DELETE | Your own questions. Admin questions go live at once; everyone else's wait for review. |
 | `/api/questions/upload` | POST | A one-time signed URL to upload a screenshot (png, jpeg or webp, up to 5 MB). |
@@ -162,6 +162,32 @@ flavour text from the weapons table. For each line the player picks any of:
   saved weapons (`localContext`; it needs the Weapons tab opened once online).
 - Lines that appear on more than one weapon, or that name their own weapon,
   are never asked.
+
+## Close Up
+
+`js/games/close-up.js`, seed code `CU`. Ten pictures a game, each a weapon's
+Destiny 2 screenshot zoomed far in on the weapon. The player types the
+weapon's name; suggestions come from every weapon name (the info base's
+saved weapons, else `GET /api/infobase?table=weapons&names=1`), never from
+the game's own questions. Once the names have loaded, only a real weapon
+name can be guessed, so a typo never costs a try.
+
+| Zoom | 1 | 2 | 3 | 4 | 5 | 6 (whole picture) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Scale | ×16 | ×10 | ×6 | ×3.5 | ×2 | ×1 |
+| Points for a right guess | 1000 | 800 | 600 | 450 | 300 | 150 |
+
+- Each wrong guess zooms out one step. A sixth wrong guess ends the picture
+  with no points; **Give up** ends it at any time. Then the whole picture
+  and the answer show, and the clock stops until the next picture.
+- A guess is right when it is the weapon's name, or the same weapon under
+  another code ("Bad News XF4354" for "Bad News"). Accents do not count
+  ("Jotunn" is right for "Jötunn").
+- The zoom centres on a point drawn from the seed, between 60% and 70%
+  across and 39% and 48% down: Bungie's screenshots put the weapon right of
+  centre, a little above the middle.
+- Only weapons with a Destiny 2 screenshot, one per family. Speed scoring as
+  in Flavour Text, with a 30 second target. Undo is off.
 
 Run `node ../scripts/test-engine.mjs` after any engine change.
 

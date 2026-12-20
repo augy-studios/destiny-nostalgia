@@ -16,6 +16,8 @@
 //     rulesVersion: 1,              // raise when scoring or setup changes
 //     turnTargetMs: 20000,          // a good time for one turn, for speed scoring
 //     minTurnMs: 400,               // optional: quickest believable turn (default 400)
+//     turnName: "picture",          // optional: what one turn is called on the
+//                                   // score page and in party standings (default "line")
 //
 //     setup(seed, context, rng) -> state     pure and deterministic. seed is
 //                                            { text, code, number }; context is
@@ -46,8 +48,9 @@
 // Its play screen is js/play/<id>.js (see js/play/host.js).
 
 import flavourText from "./flavour-text.js";
+import closeUp from "./close-up.js";
 
-export const GAMES = [flavourText];
+export const GAMES = [flavourText, closeUp];
 
 export function getGame(id) {
   return GAMES.find((game) => game.id === id) ?? null;

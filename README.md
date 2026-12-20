@@ -29,7 +29,11 @@ The first game is **Flavour Text** (`/games/flavour-text`): one line of a
 weapon's flavour text, and the player names the weapon by up to five of its
 characteristics (name, look, element, foundry, rarity). Wrong picks never cost points;
 only right ones earn. It also plays in the party lobby, with live standings.
-See `main-site/README.md`.
+
+The second is **Close Up** (`/games/close-up`): a weapon's screenshot zoomed
+far in. The player types its name, with suggestions; every wrong guess zooms
+out a step, six steps in all, and a Give up button moves on. The sooner it is
+named, the more it scores. See `main-site/README.md`.
 
 ## Setting up
 

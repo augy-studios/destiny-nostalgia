@@ -11,7 +11,7 @@
 
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { getGame } from "../games/index.js";
-import { hasPlayPage, mountPartyGame } from "./host.js";
+import { hasPlayPage, mountPartyGame, turnWord } from "./host.js";
 
 const MAX_SCORE = 100000000;
 const cleanInt = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : null);
@@ -35,7 +35,7 @@ export function attach(el, party) {
     const rows = rowsSorted()
       .map((r, i) => {
         const you = r.pid === current.me;
-        const where = r.score != null ? `<span class="badge ok">Finished</span>` : `Line ${Math.min(r.done + 1, r.of || 1)} of ${r.of || "?"}`;
+        const where = r.score != null ? `<span class="badge ok">Finished</span>` : `${turnWord(getGame(current.game), true)} ${Math.min(r.done + 1, r.of || 1)} of ${r.of || "?"}`;
         return `<tr class="${you ? "is-you" : ""}"><td>${r.score != null ? i + 1 : ""}</td><td>${escapeHtml(r.name)}${you ? ' <span class="muted">(you)</span>' : ""}</td><td>${where}</td><td class="num"><strong>${r.score != null ? r.score.toLocaleString() : "–"}</strong></td></tr>`;
       })
       .join("");
