@@ -15,8 +15,8 @@
   overflow: hidden;
 }
 
-/* The card's picture: until a game brings art, its glyph and seed code on a
-   brand tint. */
+/* The card's picture: the game's own art (def.art), or until it has some,
+   its glyph and seed code on a brand tint. */
 .games-art {
   position: relative;
   display: grid;
@@ -27,6 +27,10 @@
   border-bottom: 1px solid var(--line);
 }
 .games-art svg { width: 56px; height: 56px; stroke-width: 1.4; }
+/* A game's own picture: a shot of it being played, filling the frame. */
+.games-art.has-art { background: var(--surface-strong); overflow: hidden; }
+.games-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.games-art.has-art .games-code { padding: 2px 7px; border-radius: 3px; background: rgba(0, 0, 0, 0.62); color: #fff; }
 .games-code {
   position: absolute;
   right: 12px;

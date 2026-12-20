@@ -135,7 +135,7 @@
 .ft-reveal-body .section-label { margin: 0; }
 .ft-reveal-name { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.01em; }
 .ft-reveal-meta, .ft-reveal-score { margin: 0; color: var(--muted); }
-.ft-reveal-score strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.ft-reveal-score strong { font-variant-numeric: tabular-nums; }
 @media (max-width: 560px) {
   .ft-reveal { flex-direction: column; }
   .ft-reveal-img { width: 100%; }
@@ -157,3 +157,25 @@
 .replay-stage .ft-line { padding: 14px 16px; }
 .replay-stage .ft-line p { font-size: 1.1rem; }
 .replay-stage .ft-opt-look img { transform: none; }
+
+/* Bold words in the game's prose stand out in the brand's text colour. */
+.play-rules strong,
+.ft-reveal-score strong,
+.play-working .muted strong { color: var(--brand-ink); }
+
+/* ---- Party games (js/play/party-play.js) ---- */
+.party-playbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--brand-ink);
+  border-radius: var(--radius-lg);
+}
+.party-playbar > span { display: inline-flex; align-items: center; gap: 8px; }
+.party-playbar svg { width: 16px; height: 16px; }
+.party-standings .table-wrap { overflow-x: auto; }
+.party-standings .board-table td:nth-child(3), .party-standings .board-table th:nth-child(3) { text-align: left; }
+.play-party-link { justify-content: center; text-decoration: none; }

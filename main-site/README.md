@@ -21,7 +21,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/account.js` | Sign in, register, your questions, and the admin queues. |
 | `js/party.js`, `js/engine/p2p.js`, `js/qr.js` | Multiplayer lobby over PeerJS, with join codes, links and QR. Guests try a direct STUN route first and, when it cannot open, once more through a Cloudflare TURN relay (`docs/CFTURN-p2p-spec.md`). |
 | `js/games.js` | The game gallery (`/games`): a card per game in the registry. `/games/<id>` opens that game's page. |
-| `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen. |
+| `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
 | `js/games/index.js` | The game registry: Flavour Text (`js/games/flavour-text.js`). |
@@ -67,6 +67,7 @@ no policies, so only the service key can read or write them. The schema is in
 | `/api/admin/users` | GET PATCH DELETE | Admin: approve, revoke, make or remove admin, delete. |
 | `/api/admin/questions` | GET PATCH DELETE | Admin: the review queue. |
 | `/api/game/start` | POST | The start ticket for a ranked game: the seed, the context, the start time. |
+| `/api/game/context` | GET | `?game=<id>&seed=<seed>`: a game's context (its questions) for a seed, with no ticket and nothing stored. The party host fetches it and hands it to every player. Rate limited. |
 | `/api/game/finish` | POST | Replays the log, checks it and stores the score the server works out. |
 | `/api/leaderboard` | GET | `?game=<id>&board=best\|total`, top 100. |
 | `/api/leaderboard/name` | POST | Checks a display name. |
@@ -105,6 +106,17 @@ file. The short version:
   score, leaderboard, replay and seed buttons).
 
 Then add the new files to the `PRECACHE` list in `sw.js` and bump `VERSION`.
+
+## Party games
+
+When the host starts a game in the party lobby, it fetches the game's
+context for the seed (`/api/game/context`, else the game's offline source)
+and sends seed and context to every guest. Each device then plays the same
+game on its own, at its own pace (`js/play/party-play.js`). Guests send the
+host how many turns they have finished and, at the end, their score; the host
+keeps the standings and sends them to everyone, shown under the game and on
+the score page. Party scores are each device's own count: unverified, never
+ranked. A player can step back to the lobby and return to the game.
 
 ## Flavour Text
 

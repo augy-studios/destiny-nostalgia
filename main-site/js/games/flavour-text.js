@@ -306,6 +306,7 @@ const game = {
   code: "FT",
   title: "Flavour Text",
   blurb: "One line of weapon lore. Name the weapon, its look, its foundry and its rarity.",
+  art: "/images/games/flavour-text.webp",
   rulesVersion: 1,
   turnTargetMs: 20000,
   minTurnMs: 1000,

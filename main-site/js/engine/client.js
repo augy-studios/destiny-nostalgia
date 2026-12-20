@@ -103,3 +103,21 @@ export function submitScore(run, name = getSettings().name) {
   if (!name) throw new ApiError(400, "empty_name", "Save a name in the settings first.");
   return call("POST", "/api/leaderboard/submit", { game_id: run.ticket.game_id, client_key: clientKey(), name });
 }
+
+// What a party game needs to be set up, for a seed: from the server when it
+// answers (GET /api/game/context, nothing stored, never ranked), otherwise
+// from the game's offline source. Throws ApiError with a message fit to show.
+export async function partyContext(def, seed) {
+  if (typeof def.serverContext !== "function" && typeof def.localContext !== "function") return {};
+  if (typeof def.serverContext === "function") {
+    try {
+      const q = new URLSearchParams({ game: def.id, seed: seed.text });
+      const data = await call("GET", `/api/game/context?${q}`, undefined, { timeout: 10000 });
+      if (data?.context && typeof data.context === "object") return data.context;
+    } catch (err) {
+      if (err.status >= 400 && err.status < 500 && err.status !== 429) throw err;
+      if (typeof def.localContext !== "function") throw err;
+    }
+  }
+  return def.localContext(seed);
+}

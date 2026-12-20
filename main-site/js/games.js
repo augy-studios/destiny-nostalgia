@@ -14,7 +14,7 @@ let page = null; // { id, ctl } while a game's page is open
 function cardHtml(g) {
   return `
     <article class="card glass games-card">
-      <div class="games-art" aria-hidden="true"><span data-icon="gamepad"></span><span class="games-code">${escapeHtml(g.code ?? "")}</span></div>
+      <div class="games-art${g.art ? " has-art" : ""}" aria-hidden="true">${g.art ? `<img src="${escapeHtml(g.art)}" alt="" width="960" height="540" loading="lazy" decoding="async">` : `<span data-icon="gamepad"></span>`}<span class="games-code">${escapeHtml(g.code ?? "")}</span></div>
       <div class="games-body">
         <h2 class="games-name">${escapeHtml(g.title)}</h2>
         ${g.blurb ? `<p class="games-blurb">${escapeHtml(g.blurb)}</p>` : ""}

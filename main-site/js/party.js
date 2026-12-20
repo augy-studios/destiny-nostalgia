@@ -2,8 +2,9 @@
 // code, a link or a QR code. It pairs over a direct link (engine/p2p.js, from
 // docs/STUN-p2p-spec.md); when a guest's direct attempt cannot open, it tries
 // once more through a Cloudflare TURN relay (docs/CFTURN-p2p-spec.md). Then
-// it waits for a game to be started. No game exists yet, so the lobby is the whole feature for now; games
-// plug in through onPartyStart, sendToParty and onPartyMessage below.
+// it waits for the host to start a game. Games plug in through onPartyStart,
+// sendToParty and onPartyMessage below; js/play/party-play.js plays them in
+// this view and keeps the party's standings.
 //
 // The host is authoritative. Guests send intentions (hello, ping, bye, game
 // messages) and the host answers with the roster. Everything that arrives from
@@ -15,6 +16,8 @@ import {
   getRelayIceServers, RELAY_TIMEOUT_MS,
 } from "./engine/p2p.js";
 import { newSeed, parseSeed } from "./engine/seed.js";
+import { partyContext } from "./engine/client.js";
+import { errorText } from "./api.js";
 import { listGames } from "./games/index.js";
 import { getSettings, onSettingsChange } from "./settings.js";
 import { qrToSvg } from "./qr.js";
@@ -88,6 +91,8 @@ let route = "direct"; // guest: "direct" (STUN only) or "relay" (STUN plus TURN)
 let attempts = 0; // guest: bumped by every connect, so a stale one stops
 let prefetch = null; // guest: a pending getRelayIceServers()
 let prefetchTimer = null;
+let preparing = false; // host: fetching a game's questions before the start
+let gameOpen = false; // a party game is on this device, shown or not
 
 const startHandlers = new Set();
 const messageHandlers = new Set();
@@ -339,8 +344,8 @@ function stopHosting({ forget = true, tell = true } = {}) {
   renderAll();
 }
 
-function startGame() {
-  if (role !== "host") return;
+async function startGame() {
+  if (role !== "host" || preparing) return;
   const select = $("partyGame");
   const def = listGames().find((g) => g.id === select?.value);
   if (!def) return;
@@ -355,18 +360,47 @@ function startGame() {
     }
     if (!parsed) return formNote("That is not a valid seed.");
     if (parsed.code !== def.code) return formNote("That seed is for a different game.");
-    seed = parsed.text;
+    seed = parsed;
   } else {
     seed = newSeed(def.code);
   }
+
+  // The game's questions, fetched once here and handed to every player.
+  preparing = true;
+  formNote("Getting the game ready.");
+  renderRoom();
+  let context;
+  try {
+    context = await partyContext(def, seed);
+  } catch (err) {
+    formNote(errorText(err, "Getting the game ready needs a connection."));
+    return;
+  } finally {
+    preparing = false;
+    renderRoom();
+  }
+  if (role !== "host") return;
+  if (JSON.stringify(context ?? {}).length > MAX_DATA_CHARS) return formNote("That game is too big to send to the party.");
+
   formNote("");
   started = true;
   lobby.game = def.id;
-  lobby.seed = seed;
+  lobby.seed = seed.text;
   const players = hostPlayers();
-  host?.send({ type: "start", game: def.id, seed, context: {} });
+  host?.send({ type: "start", game: def.id, seed: seed.text, context });
   broadcastLobby();
-  emitStart({ game: def.id, seed, context: {}, players, isHost: true, me: HOST_PID });
+  emitStart({ game: def.id, seed: seed.text, context, players, isHost: true, me: HOST_PID });
+}
+
+// The lobby, or the party game on this device.
+function setPlaying(on) {
+  if (!root) return;
+  if (on) gameOpen = true;
+  $("partyLobby").hidden = on;
+  $("partyPlay").hidden = !on;
+  const resume = $("partyResume");
+  if (resume) resume.hidden = on || !gameOpen;
+  root.scrollIntoView({ block: "start" });
 }
 
 /* ---- guest ---- */
@@ -699,7 +733,7 @@ function renderRoom() {
       select.innerHTML = games.map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.title)}</option>`).join("");
     }
     const alone = players.length < 2;
-    btn.disabled = empty || alone;
+    btn.disabled = empty || alone || preparing;
     $("partyStartHint").textContent = empty ? "" : alone ? "Waiting for at least one more player." : "";
   } else {
     shownCode = "";
@@ -745,6 +779,8 @@ const TEMPLATE = `
   <p class="page-sub">One device hosts, everyone else joins with a code, a link or a QR code.</p>
   <div class="banner warn" id="partyOffline" hidden><span data-icon="wifiOff"></span><span>You are offline. Pairing needs a connection; everything else still works.</span></div>
 
+  <div class="stack" id="partyLobby">
+  <div class="row" id="partyResume" hidden><button class="btn btn-primary" id="partyResumeBtn" type="button"><span data-icon="play"></span>Back to the game</button></div>
   <div class="party-grid">
   <div class="party-main stack">
   <section class="panel" id="partyStart">
@@ -826,12 +862,15 @@ const TEMPLATE = `
         <li>Pick a name and host a party.</li>
         <li>Share the join code, link or QR code.</li>
         <li>Choose a game and start it for everyone.</li>
+        <li>Everyone plays the same game on their own device, at their own pace, with live standings.</li>
       </ol>
       <p class="muted party-small">Party scores are unverified and never ranked.</p>
       <p class="muted party-small">Devices connect to each other directly. When they cannot, the connection goes through Cloudflare's relay, which sees both devices' IP addresses but not what is sent: the link stays encrypted end to end.</p>
     </div>
   </aside>
   </div>
+  </div>
+  <div id="partyPlay" hidden></div>
 </div>`;
 
 export function mount(el) {
@@ -872,6 +911,12 @@ export function mount(el) {
     if (role === "guest") connectGuest();
   });
   $("partyStartBtn").addEventListener("click", startGame);
+  $("partyResumeBtn").addEventListener("click", () => setPlaying(true));
+
+  // Party games: played in this view (js/play/party-play.js).
+  import("./play/party-play.js")
+    .then(({ attach }) => attach($("partyPlay"), { onPartyStart, onPartyMessage, sendToParty, partyState, setPlaying }))
+    .catch((err) => console.warn("party games failed to load:", err));
   $("partyRoster").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-kick]");
     if (btn) kick(btn.dataset.kick);

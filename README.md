@@ -28,7 +28,8 @@ built as an engine. Each game is a module registered in
 The first game is **Flavour Text** (`/games/flavour-text`): one line of a
 weapon's flavour text, and the player names the weapon by up to four of its
 characteristics (name, look, foundry, rarity). Wrong picks never cost points;
-only right ones earn. See `main-site/README.md`.
+only right ones earn. It also plays in the party lobby, with live standings.
+See `main-site/README.md`.
 
 ## Setting up
 
