@@ -888,17 +888,34 @@ async function loadBungie({ force = false } = {}) {
   const refreshChips = () => {
     if (state.category === BD && [state.game, state.query.trim()].join("|") === countsKey) renderFilters();
   };
-  if (wantCounts) {
-    bd.countsKey = countsKey;
-    bdFetch(`/api/infobase?bungie=all&counts=1${search}`)
-      .then((counts) => { if (bd.countsKey === countsKey) Object.assign(bd, { counts: counts.counts, synced: counts.synced }); refreshChips(); })
-      .catch(() => { if (bd.countsKey === countsKey) bd.countsKey = null; });
-  }
-  if (wantTypes) {
+  const fetchTypes = () => {
     bd.typesKey = countsKey;
     bdFetch(`/api/infobase?bungie=items&counts=types${search}`)
       .then((types) => { if (bd.typesKey === countsKey) bd.types = types.types; refreshChips(); })
       .catch(() => { if (bd.typesKey === countsKey) bd.typesKey = null; });
+  };
+  if (wantCounts) {
+    bd.countsKey = countsKey;
+    if (wantTypes) bd.typesKey = countsKey;
+    // With migration 004 the kind counts come with the type counts; without
+    // it, the types are asked for separately.
+    bdFetch(`/api/infobase?bungie=all&counts=1${search}`)
+      .then((counts) => {
+        if (bd.countsKey === countsKey) Object.assign(bd, { counts: counts.counts, synced: counts.synced });
+        if (counts.types) {
+          bd.types = counts.types;
+          bd.typesKey = countsKey;
+        } else if (wantTypes) {
+          fetchTypes();
+        }
+        refreshChips();
+      })
+      .catch(() => {
+        if (bd.countsKey === countsKey) bd.countsKey = null;
+        if (wantTypes && bd.typesKey === countsKey) bd.typesKey = null;
+      });
+  } else if (wantTypes) {
+    fetchTypes();
   }
   try {
     const list = await bdFetch(`/api/infobase?bungie=${bd.kind}${search}${type}&page=${state.page}&size=${state.pageSize}`);

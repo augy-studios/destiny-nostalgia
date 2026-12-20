@@ -29,7 +29,7 @@
 
 import { createHash } from "node:crypto";
 import { endpoint, HttpError } from "../_lib/http.js";
-import { rest, restAll, restCounted } from "../_lib/supabase.js";
+import { rest, restAll, restCounted, rpc } from "../_lib/supabase.js";
 
 const CORE = ["id", "slug", "name", "games", "summary", "details", "source_urls", "bungie", "sort_order"];
 const STAMP = ["updated_at"];
@@ -299,29 +299,53 @@ async function bungieList(query) {
   return { kind, game, category, page, size, total, rows: rows.map((row) => entryOf(row, false)) };
 }
 
-// counts=1: entries per kind. counts=types: items per type group.
+// Every kind's and type group's count in one query, from
+// migrations/004_destinycorridors_bungie_counts.sql. null if that migration
+// has not been run yet, so the counts are asked one by one instead.
+let countsFunction = true;
+async function countsAtOnce(game, words) {
+  if (!countsFunction) return null;
+  try {
+    const result = await rpc("destinycorridors_bungie_counts", { p_game: game, p_words: words });
+    return {
+      counts: Object.fromEntries(Object.keys(BUNGIE_KINDS).map((k) => [k, Number(result?.counts?.[k] ?? 0)])),
+      types: Object.fromEntries(ITEM_CATEGORIES.map((c) => [c, Number(result?.types?.[c] ?? 0)])),
+    };
+  } catch (err) {
+    if (/PGRST202|\b404\b|does not exist/.test(String(err?.message))) {
+      countsFunction = false; // until this instance restarts
+      return null;
+    }
+    throw err;
+  }
+}
+
+// counts=1: entries per kind (and, with migration 004, items per type group
+// too). counts=types: items per type group.
 async function bungieCounts(query) {
   const game = bungieGame(query.game, { allowAll: true });
   const words = searchWords(query.q);
   const count = (filter) => restCounted(`destinycorridors_manifest?select=hash&${filter}`, { head: true }).then((r) => r.total);
+  const lastSync = () =>
+    // Every sync rewrites the classes, so their stamp is the last sync.
+    rest(
+      `destinycorridors_manifest?select=synced_at&game=eq.${game === "d1" ? "d1" : "d2"}` +
+        `&definition=eq.DestinyClassDefinition&order=synced_at.desc&limit=1`,
+    ).then((rows) => rows?.[0]?.synced_at ?? null);
+
+  const [atOnce, synced] = await Promise.all([countsAtOnce(game, words), query.counts === "types" ? null : lastSync()]);
+  if (atOnce) return query.counts === "types" ? { game, types: atOnce.types } : { game, ...atOnce, synced };
 
   if (query.counts === "types") {
     const totals = await Promise.all(ITEM_CATEGORIES.map((c) => count(bungieFilter("items", game, words, c))));
     return { game, types: Object.fromEntries(ITEM_CATEGORIES.map((c, i) => [c, totals[i]])) };
   }
   const kinds = Object.keys(BUNGIE_KINDS);
-  const [totals, newest] = await Promise.all([
-    Promise.all(kinds.map((kind) => count(bungieFilter(kind, game, words)))),
-    // Every sync rewrites the classes, so their stamp is the last sync.
-    rest(
-      `destinycorridors_manifest?select=synced_at&game=eq.${game === "d1" ? "d1" : "d2"}` +
-        `&definition=eq.DestinyClassDefinition&order=synced_at.desc&limit=1`,
-    ),
-  ]);
+  const totals = await Promise.all(kinds.map((kind) => count(bungieFilter(kind, game, words))));
   return {
     game,
     counts: Object.fromEntries(kinds.map((kind, i) => [kind, totals[i]])),
-    synced: newest?.[0]?.synced_at ?? null,
+    synced,
   };
 }
 
