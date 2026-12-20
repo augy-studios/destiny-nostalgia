@@ -45,6 +45,20 @@ export function rest(path, { method = "GET", body, prefer } = {}) {
   });
 }
 
+// Every row a read matches. PostgREST stops at the project's row cap (1,000
+// on Supabase), so this asks a page at a time until a short page comes back.
+// `path` must have an order that leaves no ties (end it on id or a key), or
+// rows can repeat or go missing between pages.
+export const PAGE_ROWS = 1000;
+export async function restAll(path) {
+  const rows = [];
+  for (let offset = 0; ; offset += PAGE_ROWS) {
+    const page = (await rest(`${path}${path.includes("?") ? "&" : "?"}limit=${PAGE_ROWS}&offset=${offset}`)) ?? [];
+    rows.push(...page);
+    if (page.length < PAGE_ROWS) return rows;
+  }
+}
+
 // PostgREST with an exact count of every row the filters match, from the
 // Content-Range header. head: true fetches the count alone.
 // Returns { rows, total }.

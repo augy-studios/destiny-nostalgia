@@ -25,7 +25,7 @@
 
 import { createHash } from "node:crypto";
 import { endpoint, HttpError } from "../_lib/http.js";
-import { rest, restCounted } from "../_lib/supabase.js";
+import { rest, restAll, restCounted } from "../_lib/supabase.js";
 
 const CORE = ["id", "slug", "name", "games", "summary", "details", "source_urls", "bungie", "sort_order"];
 const STAMP = ["updated_at"];
@@ -58,7 +58,7 @@ const CACHE = "public, s-maxage=300, stale-while-revalidate=86400";
 
 function fetchTable(short) {
   const columns = [...CORE, ...TABLES[short], ...STAMP].join(",");
-  return rest(`destinycorridors_${short}?select=${columns}&order=sort_order.asc,name.asc&limit=5000`);
+  return restAll(`destinycorridors_${short}?select=${columns}&order=sort_order.asc,name.asc,id.asc`);
 }
 
 async function fetchPage(short, page) {

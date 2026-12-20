@@ -97,6 +97,17 @@ async function dbGet(path) {
   return res.json();
 }
 
+// Every matching row, a page at a time: Supabase stops a read at 1,000 rows.
+// `path` needs an order with no ties (end it on id or a key).
+async function dbGetAll(path) {
+  const rows = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page = await dbGet(`${path}${path.includes("?") ? "&" : "?"}limit=1000&offset=${offset}`);
+    rows.push(...page);
+    if (page.length < 1000) return rows;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // What to take from Destiny 2
 // ---------------------------------------------------------------------------
@@ -710,7 +721,7 @@ const LINKS = [
 async function fillRefs(game, names, summary) {
   console.log(`Linking curated rows to ${game.toUpperCase()} manifest names`);
   for (const [table, defs] of LINKS) {
-    const rows = await dbGet(`destinycorridors_${table}?select=slug,name,games,bungie&limit=5000`);
+    const rows = await dbGetAll(`destinycorridors_${table}?select=slug,name,games,bungie&order=id.asc`);
     let linked = 0;
     let ambiguous = 0;
     let missing = 0;

@@ -1,7 +1,7 @@
 // Admin only. Accounts: list, approve, revoke, make or remove admin, delete.
 
 import { endpoint, HttpError, uuid } from "../_lib/http.js";
-import { rest } from "../_lib/supabase.js";
+import { rest, restAll } from "../_lib/supabase.js";
 import { requireUser } from "../_lib/auth.js";
 
 const FIELDS = "id,username,display_name,email,is_approved,is_admin,approved_at,last_login_at,created_at";
@@ -16,9 +16,7 @@ export default endpoint({
   // Pending accounts first, then newest first.
   async GET({ req }) {
     await requireUser(req, { admin: true });
-    const users = await rest(
-      `destinycorridors_users?select=${FIELDS}&order=is_approved.asc,created_at.desc&limit=500`,
-    );
+    const users = await restAll(`destinycorridors_users?select=${FIELDS}&order=is_approved.asc,created_at.desc,id.asc`);
     return { users };
   },
 

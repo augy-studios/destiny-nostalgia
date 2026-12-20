@@ -6,7 +6,7 @@
 //   DELETE  ?id= remove it and its image
 
 import { endpoint, HttpError, limit, uuid } from "../_lib/http.js";
-import { rest, removeObjects } from "../_lib/supabase.js";
+import { rest, restAll, removeObjects } from "../_lib/supabase.js";
 import { requireUser } from "../_lib/auth.js";
 import { QUESTION_FIELDS, cleanQuestion, presentQuestion } from "../_lib/question-schema.js";
 
@@ -22,8 +22,8 @@ const dropImage = (path) => (path ? removeObjects([path]).catch(() => {}) : Prom
 export default endpoint({
   async GET({ req }) {
     const user = await requireUser(req);
-    const rows = await rest(
-      `destinycorridors_questions?created_by=eq.${user.id}&select=${QUESTION_FIELDS}&order=created_at.desc&limit=500`,
+    const rows = await restAll(
+      `destinycorridors_questions?created_by=eq.${user.id}&select=${QUESTION_FIELDS}&order=created_at.desc,id.asc`,
     );
     return { questions: rows.map(presentQuestion) };
   },
