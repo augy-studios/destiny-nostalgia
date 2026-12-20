@@ -1,17 +1,33 @@
 // GET /api/replay?id=<id> -> { game, seed, context, packed }
-// A replay kept by /api/replay/save. Kept replays never change, so the answer
-// is cached at the edge for a long time.
+// A replay kept by /api/replay/save. Public by id: anyone with the short link
+// may watch it, and it holds nothing about who played. Kept replays never
+// change, so the answer is cached at the edge for a long time.
 
 import { endpoint, HttpError } from "../_lib/http.js";
 import { rest } from "../_lib/supabase.js";
 
-export default endpoint("GET", async ({ req, res }) => {
-  const id = String(req.query?.id ?? "");
-  if (!/^[A-Za-z0-9]{7}$/.test(id)) throw new HttpError(400, "bad_id");
+export default endpoint("GET", async ({ response, query }) => {
+  let id = "";
+  if (query.id !== null && query.id !== undefined) {
+    id = String(query.id);
+  }
+  if (!/^[A-Za-z0-9]{7}$/.test(id)) {
+    throw new HttpError(400, "bad_id");
+  }
 
-  const [row] = (await rest(`destinycorridors_replays?id=eq.${id}&select=game,seed,context,packed`)) ?? [];
-  if (!row) throw new HttpError(404, "not_found", "That replay could not be found.");
+  const rows = await rest(`destinycorridors_replays?id=eq.${id}&select=game,seed,context,packed`);
+  let row;
+  if (rows) {
+    row = rows[0];
+  }
+  if (!row) {
+    throw new HttpError(404, "not_found", "That replay could not be found.");
+  }
 
-  res.setHeader("Cache-Control", "public, max-age=3600, s-maxage=31536000, immutable");
-  return { game: row.game, seed: row.seed, context: row.context ?? {}, packed: row.packed };
+  response.setHeader("Cache-Control", "public, max-age=3600, s-maxage=31536000, immutable");
+  let context = row.context;
+  if (context === null || context === undefined) {
+    context = {};
+  }
+  return { game: row.game, seed: row.seed, context, packed: row.packed };
 });

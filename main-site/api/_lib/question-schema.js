@@ -13,76 +13,131 @@ export const INFOBASE_TABLES = [
 export const IMAGE_TYPES = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
+// The columns the account page reads for a question (an author's own, or an
+// admin reviewing). Who wrote it, who reviewed it and the timestamps stay
+// in the database.
 export const QUESTION_FIELDS =
-  "id,category,games,prompt,image_path,image_credit,choices,answer,explanation,infobase_ref," +
-  "requires,status,review_note,created_by,reviewed_at,created_at,updated_at";
+  "id,status,category,games,prompt,image_path,image_credit,choices,answer,explanation,infobase_ref," +
+  "requires,review_note";
 
 // The shape sent to browsers: the stored row plus a ready-to-use image URL.
 export function presentQuestion(row) {
   return { ...row, image_url: publicUrl(row.image_path) };
 }
 
-const bad = (message, field) => new HttpError(400, "bad_question", message, { field });
+// Builds the 400 error for a question that fails a check; `field` tells the
+// form which input to mark.
+function badQuestion(message, field) {
+  return new HttpError(400, "bad_question", message, { field });
+}
 
-function text(value, field, { min = 0, max, required = false, label }) {
-  const s = typeof value === "string" ? value.trim() : "";
-  if (!s) {
-    if (required) throw bad(`${label} is required.`, field);
+// Trims a text field and checks its length. Returns the text, or null when it
+// is empty and not required.
+function cleanText(value, field, { minLength = 0, maxLength, required = false, label }) {
+  let trimmed = "";
+  if (typeof value === "string") {
+    trimmed = value.trim();
+  }
+  if (!trimmed) {
+    if (required) {
+      throw badQuestion(`${label} is required.`, field);
+    }
     return null;
   }
-  if (s.length < min || s.length > max) {
-    throw bad(`${label} must be ${min ? `${min} to ` : "up to "}${max} characters.`, field);
+  if (trimmed.length < minLength || trimmed.length > maxLength) {
+    let lengthRange = "up to ";
+    if (minLength) {
+      lengthRange = `${minLength} to `;
+    }
+    throw badQuestion(`${label} must be ${lengthRange}${maxLength} characters.`, field);
   }
-  return s;
+  return trimmed;
 }
 
 // Checks a whole question (not a partial one) and returns the columns to
 // store. `canUseAnyImage` is for admins, who may keep a path that belongs to
 // another author; everyone else may only use their own folder.
 export function cleanQuestion(input, { userId, canUseAnyImage = false }) {
-  const q = input && typeof input === "object" ? input : {};
+  let question = {};
+  if (input && typeof input === "object") {
+    question = input;
+  }
 
-  const category = String(q.category ?? "");
-  if (!CATEGORIES.includes(category)) throw bad("Pick a category.", "category");
+  let category = "";
+  if (question.category !== null && question.category !== undefined) {
+    category = String(question.category);
+  }
+  if (!CATEGORIES.includes(category)) {
+    throw badQuestion("Pick a category.", "category");
+  }
 
-  const games = Array.isArray(q.games) ? [...new Set(q.games.map(String))] : [];
-  if (!games.length || games.some((g) => !GAMES.includes(g))) throw bad("Pick Destiny 1, Destiny 2 or both.", "games");
+  let games = [];
+  if (Array.isArray(question.games)) {
+    games = [...new Set(question.games.map(String))];
+  }
+  if (!games.length || games.some((game) => { return !GAMES.includes(game); })) {
+    throw badQuestion("Pick Destiny 1, Destiny 2 or both.", "games");
+  }
 
-  const prompt = text(q.prompt, "prompt", { min: 3, max: 300, required: true, label: "The question" });
+  const prompt = cleanText(question.prompt, "prompt", { minLength: 3, maxLength: 300, required: true, label: "The question" });
 
   let image_path = null;
-  if (q.image_path != null && q.image_path !== "") {
-    const path = String(q.image_path);
-    const shape = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(webp|jpg|png)$/;
-    if (!shape.test(path)) throw bad("That image is not valid.", "image_path");
-    if (!canUseAnyImage && !path.startsWith(`${userId}/`)) throw bad("That image is not yours.", "image_path");
+  if (question.image_path !== null && question.image_path !== undefined && question.image_path !== "") {
+    const path = String(question.image_path);
+    const pathShape = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(webp|jpg|png)$/;
+    if (!pathShape.test(path)) {
+      throw badQuestion("That image is not valid.", "image_path");
+    }
+    if (!canUseAnyImage && !path.startsWith(`${userId}/`)) {
+      throw badQuestion("That image is not yours.", "image_path");
+    }
     image_path = path;
   }
-  const image_credit = text(q.image_credit, "image_credit", { max: 80, label: "The image credit" });
+  const image_credit = cleanText(question.image_credit, "image_credit", { maxLength: 80, label: "The image credit" });
 
-  if (!Array.isArray(q.choices)) throw bad("Add the answer choices.", "choices");
-  const choices = q.choices.map((c) => (typeof c === "string" ? c.trim() : ""));
-  if (choices.length < 2 || choices.length > 6) throw bad("Use 2 to 6 choices.", "choices");
-  if (choices.some((c) => !c || c.length > 120)) throw bad("Each choice needs 1 to 120 characters.", "choices");
-  if (new Set(choices.map((c) => c.toLowerCase())).size !== choices.length) throw bad("Choices must all be different.", "choices");
+  if (!Array.isArray(question.choices)) {
+    throw badQuestion("Add the answer choices.", "choices");
+  }
+  const choices = question.choices.map((choice) => {
+    if (typeof choice === "string") {
+      return choice.trim();
+    }
+    return "";
+  });
+  if (choices.length < 2 || choices.length > 6) {
+    throw badQuestion("Use 2 to 6 choices.", "choices");
+  }
+  if (choices.some((choice) => { return !choice || choice.length > 120; })) {
+    throw badQuestion("Each choice needs 1 to 120 characters.", "choices");
+  }
+  const lowerCaseChoices = choices.map((choice) => { return choice.toLowerCase(); });
+  if (new Set(lowerCaseChoices).size !== choices.length) {
+    throw badQuestion("Choices must all be different.", "choices");
+  }
 
-  const answer = Number(q.answer);
-  if (!Number.isInteger(answer) || answer < 0 || answer >= choices.length) throw bad("Mark which choice is correct.", "answer");
+  const answer = Number(question.answer);
+  if (!Number.isInteger(answer) || answer < 0 || answer >= choices.length) {
+    throw badQuestion("Mark which choice is correct.", "answer");
+  }
 
-  const explanation = text(q.explanation, "explanation", { max: 600, label: "The explanation" });
+  const explanation = cleanText(question.explanation, "explanation", { maxLength: 600, label: "The explanation" });
 
   let infobase_ref = null;
-  if (q.infobase_ref != null && q.infobase_ref !== "") {
-    const ref = String(q.infobase_ref).trim().toLowerCase();
-    const m = /^([a-z_]+):([a-z0-9-]{1,80})$/.exec(ref);
-    if (!m || !INFOBASE_TABLES.includes(m[1])) throw bad("The info base link must look like table:slug.", "infobase_ref");
-    infobase_ref = ref;
+  if (question.infobase_ref !== null && question.infobase_ref !== undefined && question.infobase_ref !== "") {
+    const reference = String(question.infobase_ref).trim().toLowerCase();
+    const referenceMatch = /^([a-z_]+):([a-z0-9-]{1,80})$/.exec(reference);
+    if (!referenceMatch || !INFOBASE_TABLES.includes(referenceMatch[1])) {
+      throw badQuestion("The info base link must look like table:slug.", "infobase_ref");
+    }
+    infobase_ref = reference;
   }
 
   let requires = null;
-  if (q.requires != null && q.requires !== "") {
-    requires = String(q.requires).trim().toLowerCase();
-    if (!/^[a-z0-9-]{1,80}$/.test(requires)) throw bad("The release slug is not valid.", "requires");
+  if (question.requires !== null && question.requires !== undefined && question.requires !== "") {
+    requires = String(question.requires).trim().toLowerCase();
+    if (!/^[a-z0-9-]{1,80}$/.test(requires)) {
+      throw badQuestion("The release slug is not valid.", "requires");
+    }
   }
 
   return { category, games, prompt, image_path, image_credit, choices, answer, explanation, infobase_ref, requires };

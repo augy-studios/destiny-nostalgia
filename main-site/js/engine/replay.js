@@ -2,9 +2,9 @@
 // state after one log entry, so an undo is a frame like any other: the replay
 // shows the player taking a move back. No DOM in here; replay-view.js draws it.
 //
-//   const r = new ReplayController({ def, seed, context, log });
-//   r.on((type) => ...)   type: "frame" | "play" | "speed" | "end"
-//   r.play() / r.pause() / r.toggle() / r.step(+1 | -1) / r.seek(i) / r.setSpeed(2)
+//   const controller = new ReplayController({ def, seed, context, log });
+//   controller.on((type) => ...)   type: "frame" | "play" | "speed" | "end"
+//   controller.play() / pause() / toggle() / step(+1 | -1) / seek(frameIndex) / setSpeed(2)
 //
 // Playback keeps the player's own pace but squeezes it: a gap between two
 // entries is clamped between GAP_MIN and GAP_MAX, then divided by the speed,
@@ -17,46 +17,63 @@ export const SPEED_KEY = "destinycorridors.replaySpeed";
 const GAP_MIN = 450;
 const GAP_MAX = 1600;
 
+// The replay speed the player chose last time (1 if none was saved).
 export function loadSpeed() {
   try {
-    const v = Number(localStorage.getItem(SPEED_KEY));
-    return SPEEDS.includes(v) ? v : 1;
+    const savedSpeed = Number(localStorage.getItem(SPEED_KEY));
+    if (SPEEDS.includes(savedSpeed)) {
+      return savedSpeed;
+    }
+    return 1;
   } catch {
     return 1;
   }
 }
 
-function saveSpeed(v) {
+// Remembers the chosen replay speed for next time.
+function saveSpeed(speed) {
   try {
-    localStorage.setItem(SPEED_KEY, String(v));
+    localStorage.setItem(SPEED_KEY, String(speed));
   } catch {
     // The speed is just not remembered.
   }
 }
 
 // What a frame says in words, for the caption and the generic view.
-export function describeFrame(def, frames, i) {
-  const frame = frames[i];
-  if (i === 0) return "The game begins";
-  const turnText = `Turn ${frame.turn + 1}`;
-  if (frame.kind === "u") return `${turnText}: undo`;
-  const prev = frames[i - 1].state;
-  let what = null;
-  try {
-    what = typeof def.describeAction === "function" ? def.describeAction(frame.entry[2], prev) : null;
-  } catch {
-    what = null;
+export function describeFrame(def, frames, frameIndex) {
+  const frame = frames[frameIndex];
+  if (frameIndex === 0) {
+    return "The game begins";
   }
-  return `${turnText}: ${what ?? JSON.stringify(frame.entry[2])}`;
+  const turnText = `Turn ${frame.turn + 1}`;
+  if (frame.kind === "u") {
+    return `${turnText}: undo`;
+  }
+  const previousState = frames[frameIndex - 1].state;
+  let description = null;
+  try {
+    if (typeof def.describeAction === "function") {
+      description = def.describeAction(frame.entry[2], previousState);
+    } else {
+      description = null;
+    }
+  } catch {
+    description = null;
+  }
+  if (description === null || description === undefined) {
+    description = JSON.stringify(frame.entry[2]);
+  }
+  return `${turnText}: ${description}`;
 }
 
 export class ReplayController {
-  // Throws RulesError if the log is not a legal game.
+  // Plays the log once to build every frame. Throws RulesError if the log is
+  // not a legal game.
   constructor({ def, seed, context = {}, log }) {
     this.def = def;
-    const tr = trace(def, seed, context, log);
-    this.frames = tr.frames;
-    this.turnCount = tr.turnCount;
+    const traceResult = trace(def, seed, context, log);
+    this.frames = traceResult.frames;
+    this.turnCount = traceResult.turnCount;
     this.index = 0;
     this.playing = false;
     this.speed = loadSpeed();
@@ -64,6 +81,7 @@ export class ReplayController {
     this.timer = null;
   }
 
+  // How many steps there are after the start.
   get steps() {
     return this.frames.length - 1;
   }
@@ -72,30 +90,42 @@ export class ReplayController {
     return this.frames[this.index];
   }
 
+  // The time of the last log entry, in milliseconds.
   get endT() {
     return this.frames[this.frames.length - 1].t;
   }
 
-  caption(i = this.index) {
-    return describeFrame(this.def, this.frames, i);
+  caption(frameIndex = this.index) {
+    return describeFrame(this.def, this.frames, frameIndex);
   }
 
-  on(fn) {
-    this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
+  // Listens for "frame", "play", "speed" and "end". Returns a function that
+  // stops listening.
+  on(listener) {
+    this.listeners.add(listener);
+    return () => {
+      return this.listeners.delete(listener);
+    };
   }
 
   emit(type) {
-    for (const fn of this.listeners) fn(type);
+    for (const listener of this.listeners) {
+      listener(type);
+    }
   }
 
+  // Sets the timer for the next frame while playing: the player's own gap
+  // between the two log entries, squeezed between GAP_MIN and GAP_MAX and
+  // divided by the speed. When the last frame is reached, playing stops.
   schedule() {
     clearTimeout(this.timer);
-    if (!this.playing) return;
+    if (!this.playing) {
+      return;
+    }
     const gap = this.frames[this.index + 1].t - this.frame.t;
     const wait = Math.max(GAP_MIN, Math.min(GAP_MAX, gap)) / this.speed;
     this.timer = setTimeout(() => {
-      this.index++;
+      this.index += 1;
       this.emit("frame");
       if (this.index >= this.steps) {
         this.playing = false;
@@ -107,8 +137,11 @@ export class ReplayController {
     }, wait);
   }
 
+  // Starts playing, from the beginning if the replay had reached its end.
   play() {
-    if (this.steps === 0) return;
+    if (this.steps === 0) {
+      return;
+    }
     if (this.index >= this.steps) {
       this.index = 0;
       this.emit("frame");
@@ -119,38 +152,49 @@ export class ReplayController {
   }
 
   pause() {
-    if (!this.playing) return;
+    if (!this.playing) {
+      return;
+    }
     this.playing = false;
     clearTimeout(this.timer);
     this.emit("play");
   }
 
   toggle() {
-    if (this.playing) this.pause();
-    else this.play();
+    if (this.playing) {
+      this.pause();
+    } else {
+      this.play();
+    }
   }
 
   // Steps and seeks pause playback: the viewer is taking control.
-  seek(i) {
-    const next = Math.max(0, Math.min(this.steps, Math.round(i)));
+  seek(frameIndex) {
+    const nextIndex = Math.max(0, Math.min(this.steps, Math.round(frameIndex)));
     this.pause();
-    if (next === this.index) return;
-    this.index = next;
+    if (nextIndex === this.index) {
+      return;
+    }
+    this.index = nextIndex;
     this.emit("frame");
   }
 
-  step(d) {
-    this.seek(this.index + d);
+  // Moves forward (+1) or back (-1) by a number of frames.
+  step(distance) {
+    this.seek(this.index + distance);
   }
 
-  setSpeed(v) {
-    if (!SPEEDS.includes(v)) return;
-    this.speed = v;
-    saveSpeed(v);
+  setSpeed(speed) {
+    if (!SPEEDS.includes(speed)) {
+      return;
+    }
+    this.speed = speed;
+    saveSpeed(speed);
     this.emit("speed");
     this.schedule();
   }
 
+  // Stops the timer and forgets every listener.
   destroy() {
     clearTimeout(this.timer);
     this.playing = false;

@@ -2,9 +2,13 @@
 // with a 1.8 stroke in currentColor so it follows the text colour in all
 // 14 theme combinations. Use them as data-icon="name" and call hydrateIcons().
 
-const svg = (inner) =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
+// Wraps the drawing instructions of one icon in the shared <svg> element, so
+// every icon has the same size, stroke and colour behaviour.
+const svg = (shapeMarkup) => {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${shapeMarkup}</svg>`;
+};
 
+// Every icon, by name. Each value is a ready-to-insert SVG string.
 export const icons = {
   // sun, moon, close and clock are the theme doc's own paths.
   sun: svg(`<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/>`),
@@ -82,6 +86,12 @@ export const icons = {
   ghost: svg(`<path d="M12 3.5 17.5 7v7L12 20.5 6.5 14V7L12 3.5Z"/><circle cx="12" cy="11" r="2.3"/><path d="M12 3.5v2.5M17.5 7l-2 1.3M6.5 7l2 1.3"/>`),
 };
 
+// Returns the SVG markup for the named icon, or an empty string when there
+// is no icon with that name.
 export function icon(name) {
-  return icons[name] || "";
+  const iconMarkup = icons[name];
+  if (!iconMarkup) {
+    return "";
+  }
+  return iconMarkup;
 }

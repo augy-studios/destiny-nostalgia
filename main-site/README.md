@@ -24,7 +24,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry: Flavour Text (`js/games/flavour-text.js`) and Close Up (`js/games/close-up.js`). `js/games/weapons.js` holds what both read from the weapons table. |
+| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`) and Close Up (`js/games/close-up.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers. |
 | `sw.js` | The service worker. |
 
@@ -83,6 +83,27 @@ token is stored. Sign in, register and the game routes are rate limited.
 functions with `includeFiles`, because the server runs the same rules code as
 the browser.
 
+### Link previews
+
+Chat apps and social sites read a link's title, description and picture
+without running any script. So `vercel.json` sends `/infobase/<table>/<slug>`,
+`/infobase/bungie/<kind>/<entry>` and `/games/<id>` to `api/page.js`, which
+returns `index.html` with its `<title>`, description, `og:` and `twitter:` tags
+set for that page:
+
+- The title is the row's name, then "| Destiny Corridors Trivia".
+- The description is the row's summary. Weapons and armour get their tier and
+  type first (for example "Exotic Warlock Chest Armor").
+- The picture is the Bungie screenshot, shown as a large card. With no
+  screenshot it falls back to the site's own `DCT-main.png`.
+- Games use their title, blurb and gallery art.
+
+A row that cannot be found, or a database error, gives the site's usual tags,
+so the page always loads. `index.html` is added to the function with
+`includeFiles`. Keep the tags in `index.html` in the same form
+(`<meta property="og:title" content="...">` and so on), because `api/page.js`
+finds them by those attributes.
+
 ## Adding a game
 
 A game is one module, `js/games/<id>.js`, imported in `js/games/index.js` and
@@ -118,7 +139,7 @@ keeps the standings and sends them to everyone, shown under the game and on
 the score page. Party scores are each device's own count: unverified, never
 ranked. A player can step back to the lobby and return to the game.
 
-## Flavour Text
+## Flavour Text [Weapons]
 
 `js/games/flavour-text.js`, seed code `FT`. Ten lines a game, each a weapon's
 flavour text from the weapons table. For each line the player picks any of:
@@ -163,6 +184,36 @@ flavour text from the weapons table. For each line the player picks any of:
 - Lines that appear on more than one weapon, or that name their own weapon,
   are never asked.
 
+## Flavour Text [Armour]
+
+`js/games/flavour-text-armour.js`, seed code `FA`. The same game for armour,
+from the armour table. Both Flavour Text games are built by `makeFlavourGame`
+in `js/games/flavour-core.js`; each gives it a config (its parts, points,
+table and decoys).
+
+| Part | Choices | Points |
+| --- | --- | --- |
+| Name | 4 names | 400 |
+| Look | 4 Destiny 2 screenshots | 250 |
+| Class | Titan, Hunter or Warlock | 150 |
+| Slot | 4 of Helmet, Gauntlets, Chest Armour, Leg Armour, Class Item | 100 |
+| Rarity | Legendary or Exotic | 100 |
+
+- Armour has no element and no foundry.
+- The wrong names never give the answer away. Armour names say a lot
+  ("Cloak" is a Hunter's, "Bond" a Warlock's, "Boots" are leg armour), so
+  the four names are always two classes by two slots: the answer, a piece of
+  the answer's class in another slot, and two pieces of another class, one in
+  each of those slots. Each class and each slot shows up twice, so counting
+  them says nothing. In each place the piece with the strongest pull wins
+  (one whose name or line shares words with this line, such as the same set
+  for another class). The pictures are the decoy names' own, so they are
+  balanced the same way, and the slot choices always include the decoys'
+  slots.
+- Everything else (no wrong-answer penalty, points handed on when a part is
+  not asked, speed, undo off, offline play from the info base's saved armour)
+  works as in Flavour Text [Weapons].
+
 ## Close Up
 
 `js/games/close-up.js`, seed code `CU`. Ten pictures a game, each a weapon's
@@ -188,6 +239,20 @@ name can be guessed, so a typo never costs a try.
   centre, a little above the middle.
 - Only weapons with a Destiny 2 screenshot, one per family. Speed scoring as
   in Flavour Text, with a 30 second target. Undo is off.
+- **Weapons choice.** The start panel offers All, Legendary or Exotic. Each
+  is a game of its own (`close-up` `CU`, `close-up-legendary` `CUL`,
+  `close-up-exotic` `CUE`, built by `makeCloseUpGame`) with its own
+  leaderboard and seed code, so a shared seed always replays the same
+  choice. Only the base game shows in the gallery; the others carry
+  `variantOf: "close-up"`. The last choice is remembered in local storage,
+  and the party host can pick any of the three.
+- **Missing pictures.** At game start the server checks each picture (and
+  three spares) with a quick HEAD request and swaps any that Bungie no
+  longer serves for the next weapon in line. If a picture still fails to
+  load on the player's device, before the first guess on it, the game
+  swaps in a spare weapon by itself (a `swap` action, at most three a game,
+  shown in the replay). With no spare left it says the picture did not load,
+  and the player can still guess or give up.
 
 Run `node ../scripts/test-engine.mjs` after any engine change.
 
@@ -212,6 +277,62 @@ Only games that start with `/api/game/start` and finish with
 but are never ranked. The server checks the clock and the minimum turn time
 (400 ms), and one name cannot have two ranked games that overlap in time.
 
+## Timeline
+
+`js/games/timeline.js` (rules, context, `boardHtml`) and `js/play/timeline.js`
+(the screen), seed codes `TL`, `TL1`, `TL2`, `TLL` and `TLM`. The player puts
+a marker on a line and locks it in; the answer is revealed with how far off it
+was, and that answer stays on the line as a labelled landmark. Ten questions a
+game (fewer when the pool has fewer different questions, never fewer than 3).
+One implementation makes five games with their own seeds and leaderboards,
+chosen on one start panel (the same `variants` pattern as Close Up):
+
+| Game | Id | Code | Questions |
+| --- | --- | --- | --- |
+| Timeline: Both | `timeline` | `TL` | every dated release |
+| Timeline: Destiny 1 | `timeline-d1` | `TL1` | releases that include Destiny 1 (5 dated, so a 5 question game) |
+| Timeline: Destiny 2 | `timeline-d2` | `TL2` | releases that include Destiny 2 |
+| Timeline: Lore | `timeline-lore` | `TLL` | the lore timeline, by story order |
+| Timeline: Mixed | `timeline-mixed` | `TLM` | five release and five lore questions, shuffled |
+
+- **Dated line** (`destinycorridors_releases`): "When did X launch?", or for
+  about a quarter of the questions (only for releases with an `ended_on`)
+  "When did X end?". The line runs from the first of the month three months
+  before the pool's earliest date to the first of the month after its latest
+  date plus three months, so Destiny 1's line is short and precise. A release
+  counts only with a valid `released_on`; an `ended_on` counts only when it is
+  after the launch and not later than the newest `released_on` in the table
+  (never today's date, so a game is the same on every day). Dates are stored as
+  day numbers (days since 1970-01-01, UTC).
+- **Lore line** (`destinycorridors_lore_timeline`): "Where does X fall in the
+  story?". The events have no dates, so the line has one evenly spaced slot per
+  event in `sort_order`, drawn as labelled era bands. A band is a run of events
+  next to each other with the same `era`; the era only labels, it never orders
+  (an era can come back as a second band). The marker snaps to slots.
+- **Scoring**, before the engine's speed (20 s target), progress, length and
+  pace factors. Dated: 1000 within 14 days, then `1000 * ((365 - off) / 351)^2`
+  down to 0 at 365 days off (a month off is about 880, six months about 190).
+  Lore: `1000 * ((6 - off) / 6)^2` for `off` slots away, so 694, 444, 250, 111
+  and 28, and 0 from 6. Undo is off.
+- **Picking**: tap or drag the line (pointer events, `touch-action: none`), or
+  use the nudge buttons or the arrow keys when the line has the focus (a week,
+  or a slot on the lore line; Shift is a month, or five slots; Home and End go
+  to the ends). Lock in or Enter confirms. The line is `role="slider"` with
+  `aria-valuetext` ("14 Sep 2018", or "Position 12 of 30, Dark Age"), and the
+  reveal is read out through a live region.
+- **Context** `{ v, r, o, q }` (keys documented at the top of
+  `js/games/timeline.js`): `r` the dated range, `o` the lore slots and bands, `q`
+  the questions `{ n, s, t, d, w }`. A game keeps only the parts it needs, and a
+  Mixed game's is about 2 to 3 KB (the replay limit is 8000 characters). The
+  server reads only `slug,name,games,kind,released_on,ended_on` and
+  `slug,name,sort_order,era,when_text`; the browser reads the info base's saved
+  bundle (IndexedDB `destinycorridors` / `infobase` / key `bundle`, tables
+  `releases` and `lore_timeline`), so it needs the info base opened once online.
+  A stored context that does not add up throws "damaged".
+- Replays: `describeAction` reads like "placed 14 Sep 2018 (2 weeks late)" or
+  "placed position 12 of 30, Dark Age (2 events too early)", and `boardHtml`
+  draws each frame. The gallery art is `/images/games/timeline.webp`.
+
 ## Offline
 
 `sw.js` precaches the shell (HTML, CSS, JS, icons, manifest) and the self-hosted Inter font.
@@ -226,7 +347,8 @@ visitors keep the old copy. The update bar then offers the new one.
 ## Local storage keys
 
 All start with `destinycorridors.`: `settings`, `trayOpen`, `session`,
-`clientKey`, `party`, `replaySpeed`.
+`clientKey`, `party`, `replaySpeed`, and `variant.<game id>` (the last
+choice picked for a game with choices, such as Close Up's weapons).
 
 ## Running locally
 

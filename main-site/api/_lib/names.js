@@ -31,26 +31,49 @@ const WHOLE_WORD = new Set([
 ]);
 
 const LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", 8: "b", 9: "g" };
-const unleet = (s) => s.replace(/[0-9]/g, (d) => LEET[d] ?? d);
 
-function profane(name) {
-  const lower = name.toLowerCase();
-  const squashed = unleet(lower.replace(/[\s_-]+/g, ""));
-  if (ANYWHERE.some((w) => squashed.includes(w))) return true;
-  const words = lower.split(/[\s_-]+/).map(unleet);
-  return words.some((w) => WHOLE_WORD.has(w));
+// Swaps look-alike digits for letters, so "sh1t" is read as "shit".
+function unleet(text) {
+  return text.replace(/[0-9]/g, (digit) => {
+    const letter = LEET[digit];
+    if (letter === null || letter === undefined) {
+      return digit;
+    }
+    return letter;
+  });
+}
+
+// True when the name contains a blocked word, as described above. Spaces,
+// underscores and hyphens are squashed out for the "anywhere" list, so
+// "f u c k" is caught too.
+function isProfane(name) {
+  const lowerCaseName = name.toLowerCase();
+  const squashedName = unleet(lowerCaseName.replace(/[\s_-]+/g, ""));
+  if (ANYWHERE.some((blockedWord) => { return squashedName.includes(blockedWord); })) {
+    return true;
+  }
+  const words = lowerCaseName.split(/[\s_-]+/).map(unleet);
+  return words.some((word) => { return WHOLE_WORD.has(word); });
 }
 
 // Trimmed, whitespace collapsed, cut to 20 characters, then checked.
+// Returns the cleaned name or throws a 400 that says what is wrong.
 export function cleanName(value) {
-  let name = typeof value === "string" ? value.normalize("NFKC") : "";
+  let name = "";
+  if (typeof value === "string") {
+    name = value.normalize("NFKC");
+  }
   name = name.replace(/\s+/gu, " ").trim();
   name = Array.from(name).slice(0, MAX_LENGTH).join("").trim();
 
-  if (!name) throw new HttpError(400, "empty_name", "Enter a name.");
+  if (!name) {
+    throw new HttpError(400, "empty_name", "Enter a name.");
+  }
   if (!ALLOWED.test(name) || !/[\p{L}\p{N}]/u.test(name)) {
     throw new HttpError(400, "bad_name", "Use letters, numbers, spaces, hyphens and underscores only.");
   }
-  if (profane(name)) throw new HttpError(400, "rude_name", "Pick a different name.");
+  if (isProfane(name)) {
+    throw new HttpError(400, "rude_name", "Pick a different name.");
+  }
   return name;
 }

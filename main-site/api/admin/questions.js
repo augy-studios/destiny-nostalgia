@@ -1,75 +1,113 @@
-// Admin only. The question review queue.
+// Admin only. The question review queue. The admin flag is checked before
+// anything is read.
 //   GET     ?status=pending|approved|rejected (default pending), ?limit= ?offset=
 //   PATCH   { id, action: "approve"|"reject", note } or { id, edit: {...} }
 //   DELETE  ?id= removes the question and its image
+//
+// Each question comes with only its author's username and display name.
 
-import { endpoint, HttpError, uuid } from "../_lib/http.js";
+import { endpoint, HttpError, numberInRange, uuid } from "../_lib/http.js";
 import { rest, removeObjects } from "../_lib/supabase.js";
 import { requireUser } from "../_lib/auth.js";
 import { QUESTION_FIELDS, cleanQuestion, presentQuestion } from "../_lib/question-schema.js";
 
-const WITH_AUTHOR = `${QUESTION_FIELDS},author:destinycorridors_users!created_by(username,display_name)`;
+const FIELDS_WITH_AUTHOR = `${QUESTION_FIELDS},author:destinycorridors_users!created_by(username,display_name)`;
 
-async function load(id) {
+// Loads one question by id, or throws a 404.
+async function loadQuestion(id) {
   const rows = await rest(`destinycorridors_questions?id=eq.${id}&select=${QUESTION_FIELDS}&limit=1`);
-  if (!rows?.[0]) throw new HttpError(404, "not_found", "No such question.");
+  if (!rows || !rows[0]) {
+    throw new HttpError(404, "not_found", "No such question.");
+  }
   return rows[0];
 }
 
 export default endpoint({
-  async GET({ req, query }) {
-    await requireUser(req, { admin: true });
-    const status = String(query.status ?? "pending");
-    if (!["pending", "approved", "rejected"].includes(status)) throw new HttpError(400, "bad_status");
-    const limit = Math.min(200, Math.max(1, Math.floor(Number(query.limit)) || 100));
-    const offset = Math.max(0, Math.floor(Number(query.offset)) || 0);
+  async GET({ request, query }) {
+    await requireUser(request, { admin: true });
+    let status = "pending";
+    if (query.status !== null && query.status !== undefined) {
+      status = String(query.status);
+    }
+    if (!["pending", "approved", "rejected"].includes(status)) {
+      throw new HttpError(400, "bad_status");
+    }
+    const limit = numberInRange(query.limit, 100, 1, 200);
+    const offset = numberInRange(query.offset, 0, 0, Number.MAX_SAFE_INTEGER);
     // Oldest first for the queue, so nothing waits forever.
-    const order = status === "pending" ? "created_at.asc" : "updated_at.desc";
+    let order = "updated_at.desc";
+    if (status === "pending") {
+      order = "created_at.asc";
+    }
     const rows = await rest(
-      `destinycorridors_questions?status=eq.${status}&select=${WITH_AUTHOR}&order=${order}&limit=${limit}&offset=${offset}`,
+      `destinycorridors_questions?status=eq.${status}&select=${FIELDS_WITH_AUTHOR}&order=${order}&limit=${limit}&offset=${offset}`,
     );
     return { questions: rows.map(presentQuestion) };
   },
 
-  async PATCH({ req, body }) {
-    const me = await requireUser(req, { admin: true });
+  // Approve, reject or edit one question. Returns the updated question.
+  async PATCH({ request, body }) {
+    const admin = await requireUser(request, { admin: true });
     const id = uuid(body.id, "bad_question_id");
-    const old = await load(id);
+    const oldQuestion = await loadQuestion(id);
     const now = new Date().toISOString();
     let change;
 
     if (body.edit && typeof body.edit === "object") {
-      const fields = cleanQuestion({ ...old, ...body.edit }, { userId: me.id, canUseAnyImage: true });
-      change = { ...fields };
+      const cleanedFields = cleanQuestion({ ...oldQuestion, ...body.edit }, { userId: admin.id, canUseAnyImage: true });
+      change = { ...cleanedFields };
     } else if (body.action === "approve") {
-      const note = String(body.note ?? "").trim();
-      if (note.length > 300) throw new HttpError(400, "bad_note", "The note can be at most 300 characters.");
-      change = { status: "approved", review_note: note || null, reviewed_by: me.id, reviewed_at: now };
+      let note = "";
+      if (body.note !== null && body.note !== undefined) {
+        note = String(body.note).trim();
+      }
+      if (note.length > 300) {
+        throw new HttpError(400, "bad_note", "The note can be at most 300 characters.");
+      }
+      let reviewNote = null;
+      if (note) {
+        reviewNote = note;
+      }
+      change = { status: "approved", review_note: reviewNote, reviewed_by: admin.id, reviewed_at: now };
     } else if (body.action === "reject") {
-      const note = String(body.note ?? "").trim();
-      if (!note || note.length > 300) throw new HttpError(400, "bad_note", "Say why, in up to 300 characters.");
-      change = { status: "rejected", review_note: note, reviewed_by: me.id, reviewed_at: now };
+      let note = "";
+      if (body.note !== null && body.note !== undefined) {
+        note = String(body.note).trim();
+      }
+      if (!note || note.length > 300) {
+        throw new HttpError(400, "bad_note", "Say why, in up to 300 characters.");
+      }
+      change = { status: "rejected", review_note: note, reviewed_by: admin.id, reviewed_at: now };
     } else {
       throw new HttpError(400, "bad_action");
     }
 
-    const rows = await rest(`destinycorridors_questions?id=eq.${id}&select=${WITH_AUTHOR}`, {
+    const rows = await rest(`destinycorridors_questions?id=eq.${id}&select=${FIELDS_WITH_AUTHOR}`, {
       method: "PATCH",
       body: { ...change, updated_at: now },
       prefer: "return=representation",
     });
-    if (change.image_path !== undefined && old.image_path && old.image_path !== change.image_path) {
-      await removeObjects([old.image_path]).catch(() => {});
+    if (change.image_path !== undefined && oldQuestion.image_path && oldQuestion.image_path !== change.image_path) {
+      await removeObjects([oldQuestion.image_path]).catch(() => {
+        // Housekeeping only: a failed image delete must not undo the edit.
+        return undefined;
+      });
     }
     return { question: presentQuestion(rows[0]) };
   },
 
-  async DELETE({ req, query }) {
-    await requireUser(req, { admin: true });
+  // Deletes a question and its image.
+  async DELETE({ request, query }) {
+    await requireUser(request, { admin: true });
     const id = uuid(query.id, "bad_question_id");
-    const old = await load(id);
+    const oldQuestion = await loadQuestion(id);
     await rest(`destinycorridors_questions?id=eq.${id}`, { method: "DELETE" });
-    if (old.image_path) await removeObjects([old.image_path]).catch(() => {});
+    if (oldQuestion.image_path) {
+      await removeObjects([oldQuestion.image_path]).catch(() => {
+        // Housekeeping only: a failed image delete must not undo the delete.
+        return undefined;
+      });
+    }
     return { ok: true };
   },
 });

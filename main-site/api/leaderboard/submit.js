@@ -2,12 +2,15 @@
 //   -> { name, score, turns, duration_ms, rank, best_score, total, games, total_rank }
 // Puts a game the server has already verified (api/game/finish) on the board.
 // The score comes from the stored row, never from the request. Whether the
-// game may be ranked at all, and the overlap check, live in the SQL function.
+// game may be ranked at all, and the overlap check, live in the SQL function,
+// which also refuses a client_key that did not start the game. The game row
+// is read only with the matching client_key, so nobody else's score is seen.
 
 import { endpoint, HttpError, clientKey, limit, uuid } from "../_lib/http.js";
 import { cleanName } from "../_lib/names.js";
 import { rest, rpc } from "../_lib/supabase.js";
 
+// Each refusal the SQL function can give: [HTTP status, message].
 const REFUSALS = {
   not_found: [404, "That game does not exist."],
   not_yours: [403, "That game was started in a different browser."],
@@ -18,25 +21,59 @@ const REFUSALS = {
   overlap: [409, "That game was played at the same time as another one already on the leaderboard under this name."],
 };
 
-export default endpoint("POST", async ({ req, body }) => {
+// The value, or null when it is missing.
+function valueOrNull(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  return value;
+}
+
+export default endpoint("POST", async ({ request, body }) => {
   const id = uuid(body.game_id);
   const key = clientKey(body.client_key);
   const name = cleanName(body.name);
 
-  await limit(req, "submit", 600, 30);
+  await limit(request, "submit", 600, 30);
 
-  const [game] = (await rest(`destinycorridors_games?id=eq.${id}&select=score,turns,duration_ms`)) ?? [];
-  const [row] = (await rpc("destinycorridors_submit", { p_game_id: id, p_client_key: key, p_name: name })) ?? [];
-  if (row?.status !== "ok") {
-    const known = REFUSALS[row?.status];
-    throw new HttpError(known ? known[0] : 500, known ? row.status : "server", known ? known[1] : "Could not submit.");
+  // Only this browser's own game (matching client_key) can be read.
+  const gameRows = await rest(
+    `destinycorridors_games?id=eq.${id}&client_key=eq.${key}&select=score,turns,duration_ms`,
+  );
+  let game;
+  if (gameRows) {
+    game = gameRows[0];
+  }
+  const submitRows = await rpc("destinycorridors_submit", { p_game_id: id, p_client_key: key, p_name: name });
+  let row;
+  if (submitRows) {
+    row = submitRows[0];
+  }
+  let status;
+  if (row) {
+    status = row.status;
+  }
+  if (status !== "ok") {
+    const knownRefusal = REFUSALS[status];
+    if (knownRefusal) {
+      throw new HttpError(knownRefusal[0], status, knownRefusal[1]);
+    }
+    throw new HttpError(500, "server", "Could not submit.");
   }
 
+  let score = null;
+  let turns = null;
+  let durationMs = null;
+  if (game) {
+    score = valueOrNull(game.score);
+    turns = valueOrNull(game.turns);
+    durationMs = valueOrNull(game.duration_ms);
+  }
   return {
     name,
-    score: game?.score ?? null,
-    turns: game?.turns ?? null,
-    duration_ms: game?.duration_ms ?? null,
+    score,
+    turns,
+    duration_ms: durationMs,
     rank: Number(row.rank),
     best_score: row.best_score,
     total: Number(row.total),

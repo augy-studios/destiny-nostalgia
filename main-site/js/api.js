@@ -5,12 +5,20 @@
 //   throws ApiError { status, code, message }; code "offline" when the
 //   request never reached the server.
 
-const KEY_STORAGE = "destinycorridors.clientKey";
-const TOKEN_STORAGE = "destinycorridors.session";
+// Where this browser's random client key is kept.
+const CLIENT_KEY_STORAGE = "destinycorridors.clientKey";
+// Where the signed-in account's session token is kept.
+const SESSION_TOKEN_STORAGE = "destinycorridors.session";
 
+// The error thrown by `call` when the server answers with a failure, or when
+// the server cannot be reached at all (status 0, code "offline").
 export class ApiError extends Error {
   constructor(status, code, message) {
-    super(message || code);
+    let errorMessage = message;
+    if (!errorMessage) {
+      errorMessage = code;
+    }
+    super(errorMessage);
     this.status = status;
     this.code = code;
   }
@@ -19,77 +27,112 @@ export class ApiError extends Error {
 // A random id tying this browser's games to their submissions. Not an
 // identity: it grants nothing and is never shown.
 function makeKey() {
-  const bytes = crypto.getRandomValues(new Uint8Array(24));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const randomBytes = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...randomBytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-let memoryKey = null;
+// Used when the browser will not let us store the key: it lasts until the
+// page is closed.
+let keyHeldInMemory = null;
 
+// Returns this browser's client key, creating and saving one the first time
+// (or when the saved one is not in the expected shape).
 export function clientKey() {
   try {
-    let key = localStorage.getItem(KEY_STORAGE);
-    if (!/^[A-Za-z0-9_-]{16,64}$/.test(key ?? "")) {
-      key = makeKey();
-      localStorage.setItem(KEY_STORAGE, key);
+    let savedKey = localStorage.getItem(CLIENT_KEY_STORAGE);
+    let savedKeyText = savedKey;
+    if (savedKey === null || savedKey === undefined) {
+      savedKeyText = "";
     }
-    return key;
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(savedKeyText)) {
+      savedKey = makeKey();
+      localStorage.setItem(CLIENT_KEY_STORAGE, savedKey);
+    }
+    return savedKey;
   } catch {
-    memoryKey ??= makeKey();
-    return memoryKey;
+    if (keyHeldInMemory === null || keyHeldInMemory === undefined) {
+      keyHeldInMemory = makeKey();
+    }
+    return keyHeldInMemory;
   }
 }
 
 // The account session token. "Remember me" keeps it in localStorage, which
 // survives restarts; otherwise sessionStorage, which ends with the tab.
+// Returns null when there is no token or storage is unavailable.
 export function getToken() {
   try {
-    return localStorage.getItem(TOKEN_STORAGE) ?? sessionStorage.getItem(TOKEN_STORAGE);
+    const rememberedToken = localStorage.getItem(SESSION_TOKEN_STORAGE);
+    if (rememberedToken !== null && rememberedToken !== undefined) {
+      return rememberedToken;
+    }
+    return sessionStorage.getItem(SESSION_TOKEN_STORAGE);
   } catch {
     return null;
   }
 }
 
+// Saves the session token, in localStorage when remember is true and in
+// sessionStorage otherwise, after removing any older saved token.
 export function setToken(token, remember) {
   try {
     clearToken();
-    (remember ? localStorage : sessionStorage).setItem(TOKEN_STORAGE, token);
+    let chosenStorage = sessionStorage;
+    if (remember) {
+      chosenStorage = localStorage;
+    }
+    chosenStorage.setItem(SESSION_TOKEN_STORAGE, token);
   } catch {
     // Signed in for this page view only.
   }
 }
 
+// Removes the saved session token from both places it could be kept.
 export function clearToken() {
   try {
-    localStorage.removeItem(TOKEN_STORAGE);
-    sessionStorage.removeItem(TOKEN_STORAGE);
+    localStorage.removeItem(SESSION_TOKEN_STORAGE);
+    sessionStorage.removeItem(SESSION_TOKEN_STORAGE);
   } catch {
     // Nothing stored.
   }
 }
 
-// `auth`: send the session token. `timeout` in ms.
+// Sends one request to the API and returns the parsed JSON answer.
+// `auth`: send the session token. `timeout` in ms. Throws an ApiError when
+// the request fails or the server answers with an error status.
 export async function call(method, path, body, { auth = false, timeout = 15000 } = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
-  const headers = {};
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const abortController = new AbortController();
+  const timeoutTimer = setTimeout(() => {
+    abortController.abort();
+  }, timeout);
+  const requestHeaders = {};
+  if (body !== undefined) {
+    requestHeaders["Content-Type"] = "application/json";
+  }
   if (auth) {
-    const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
+    const sessionToken = getToken();
+    if (sessionToken) {
+      requestHeaders.Authorization = `Bearer ${sessionToken}`;
+    }
+  }
+
+  let requestBody = undefined;
+  if (body !== undefined) {
+    requestBody = JSON.stringify(body);
   }
 
   let response;
   try {
     response = await fetch(path, {
       method,
-      signal: controller.signal,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: abortController.signal,
+      headers: requestHeaders,
+      body: requestBody,
     });
   } catch {
     throw new ApiError(0, "offline", "That needs a connection.");
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timeoutTimer);
   }
 
   let data = null;
@@ -98,14 +141,40 @@ export async function call(method, path, body, { auth = false, timeout = 15000 }
   } catch {
     // An HTML error page from the platform, not the API.
   }
-  if (!response.ok) throw new ApiError(response.status, data?.error ?? "server", data?.message);
+  if (!response.ok) {
+    let errorCode = "server";
+    let errorMessage = undefined;
+    if (data !== null && data !== undefined) {
+      if (data.error !== null && data.error !== undefined) {
+        errorCode = data.error;
+      }
+      errorMessage = data.message;
+    }
+    throw new ApiError(response.status, errorCode, errorMessage);
+  }
   return data;
 }
 
-// A message fit to show for any ApiError.
-export function errorText(err, offlineText = "That needs a connection.") {
-  if (err?.code === "offline") return offlineText;
-  if (err?.code === "not_configured") return "The server is not set up yet.";
-  if (err?.code === "slow_down") return "Too many tries. Wait a few minutes and try again.";
-  return err?.message && err.message !== err.code ? err.message : "That did not go through. Try again in a moment.";
+// A message fit to show for any ApiError. offlineText replaces the default
+// wording when the request never reached the server.
+export function errorText(error, offlineText = "That needs a connection.") {
+  let errorCode = undefined;
+  let errorMessage = undefined;
+  if (error !== null && error !== undefined) {
+    errorCode = error.code;
+    errorMessage = error.message;
+  }
+  if (errorCode === "offline") {
+    return offlineText;
+  }
+  if (errorCode === "not_configured") {
+    return "The server is not set up yet.";
+  }
+  if (errorCode === "slow_down") {
+    return "Too many tries. Wait a few minutes and try again.";
+  }
+  if (errorMessage && errorMessage !== errorCode) {
+    return errorMessage;
+  }
+  return "That did not go through. Try again in a moment.";
 }

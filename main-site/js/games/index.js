@@ -19,16 +19,29 @@
 //     turnName: "picture",          // optional: what one turn is called on the
 //                                   // score page and in party standings (default "line")
 //
+//     variants: ["close-up", "close-up-legendary"],  // optional, on a base game
+//                                   // that comes in several choices: the ids of
+//                                   // every choice, the base game's own first.
+//                                   // The start panel shows them as radio buttons
+//     variantLegend: "Weapons",     // optional, on a base game: the heading over
+//                                   // those radio buttons (default "Choice")
+//     variantOf: "close-up",        // optional, on a choice that is not the base
+//                                   // game: the base game's id. Such a game is
+//                                   // its own game (own code, seeds and leaderboard)
+//                                   // but is left out of the gallery and the home page
+//     variantLabel: "Legendary",    // optional: the choice's short name for the radio
+//                                   // button (the base game's is "All")
+//
 //     setup(seed, context, rng) -> state     pure and deterministic. seed is
 //                                            { text, code, number }; context is
 //                                            what the server handed over at start;
 //                                            rng() gives uint32s (see engine/seed.js
 //                                            for randInt and shuffle).
-//     turnCount(state) -> n
-//     currentTurn(state) -> index            0-based; may equal n once over
+//     turnCount(state) -> count
+//     currentTurn(state) -> index            0-based; may equal the count once over
 //     validAction(state, action) -> bool     action must be plain JSON
 //     apply(state, action) -> newState       pure, never mutates
-//     turnOutcome(state, i) -> { base }      base is 0..1000, for a finished turn
+//     turnOutcome(state, turnIndex) -> { base }      base is 0..1000, for a finished turn
 //     isOver(state) -> bool
 //
 //     canUndo?(state) -> bool                default true: undo is unlimited
@@ -48,14 +61,25 @@
 // Its play screen is js/play/<id>.js (see js/play/host.js).
 
 import flavourText from "./flavour-text.js";
-import closeUp from "./close-up.js";
+import flavourTextArmour from "./flavour-text-armour.js";
+import closeUp, { closeUpExotic, closeUpLegendary } from "./close-up.js";
+import timeline, { timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed } from "./timeline.js";
 
-export const GAMES = [flavourText, closeUp];
+// Every game, in the order the gallery shows them.
+export const GAMES = [flavourText, flavourTextArmour, closeUp, closeUpLegendary, closeUpExotic, timeline, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed];
 
+// Finds a game by its id, or returns null when there is no such game.
 export function getGame(id) {
-  return GAMES.find((game) => game.id === id) ?? null;
+  const foundGame = GAMES.find((game) => {
+    return game.id === id;
+  });
+  if (foundGame === null || foundGame === undefined) {
+    return null;
+  }
+  return foundGame;
 }
 
+// A copy of the list of games, so callers cannot change the registry.
 export function listGames() {
   return GAMES.slice();
 }

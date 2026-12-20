@@ -21,25 +21,43 @@ const EARLY_SLACK_MS = 3000;
 // time may exceed the log's end by only this much.
 const FINISH_SLACK_MS = 30000;
 
+// The game definition for a game id, or a 400 when there is no such game.
 export function gameOf(id) {
-  const def = typeof id === "string" ? getGame(id) : null;
-  if (!def) throw new HttpError(400, "unknown_game", "That game does not exist.");
-  return def;
+  let gameDefinition = null;
+  if (typeof id === "string") {
+    gameDefinition = getGame(id);
+  }
+  if (!gameDefinition) {
+    throw new HttpError(400, "unknown_game", "That game does not exist.");
+  }
+  return gameDefinition;
 }
 
-export function seedFor(def, text) {
+// Reads seed text and checks it belongs to the given game. Returns the parsed
+// seed or throws a 400.
+export function seedFor(gameDefinition, text) {
   const seed = parseSeed(text);
-  if (!seed) throw new HttpError(400, "bad_seed", "That seed could not be read.");
-  if (seed.code !== def.code) throw new HttpError(400, "bad_seed", "That seed is for another game.");
+  if (!seed) {
+    throw new HttpError(400, "bad_seed", "That seed could not be read.");
+  }
+  if (seed.code !== gameDefinition.code) {
+    throw new HttpError(400, "bad_seed", "That seed is for another game.");
+  }
   return seed;
 }
 
 // A plain object that is small enough to keep, or {}.
-export function cleanContext(value, max = 20000) {
-  if (value == null) return {};
-  if (typeof value !== "object" || Array.isArray(value)) throw new HttpError(400, "bad_context");
+export function cleanContext(value, maxLength = 20000) {
+  if (value === null || value === undefined) {
+    return {};
+  }
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new HttpError(400, "bad_context");
+  }
   const json = JSON.stringify(value);
-  if (json.length > max) throw new HttpError(400, "bad_context", "That game's data is too big.");
+  if (json.length > maxLength) {
+    throw new HttpError(400, "bad_context", "That game's data is too big.");
+  }
   return JSON.parse(json);
 }
 
@@ -48,37 +66,53 @@ export async function readLog(value) {
   let log;
   let packed;
   if (typeof value === "string") {
-    if (value.length > MAX_PACKED) throw new HttpError(413, "log_too_big");
+    if (value.length > MAX_PACKED) {
+      throw new HttpError(413, "log_too_big");
+    }
     log = await unpackLog(value);
     packed = value;
   } else {
     log = cleanLog(value);
-    packed = log ? await packLog(log) : null;
+    if (log) {
+      packed = await packLog(log);
+    } else {
+      packed = null;
+    }
   }
-  if (!log) throw new HttpError(400, "bad_log", "That game's log could not be read.");
-  if (packed.length > MAX_PACKED) throw new HttpError(413, "log_too_big");
+  if (!log) {
+    throw new HttpError(400, "bad_log", "That game's log could not be read.");
+  }
+  if (packed.length > MAX_PACKED) {
+    throw new HttpError(413, "log_too_big");
+  }
   return { log, packed };
 }
 
 // Plays the log through the rules. Returns { summary, result } where result is
 // null if the game was not finished.
-export function replayLog(def, seed, context, log) {
+export function replayLog(gameDefinition, seed, context, log) {
   try {
-    const { summary, result } = evaluate(def, seed, context, log);
+    const { summary, result } = evaluate(gameDefinition, seed, context, log);
     return { summary, result };
-  } catch (err) {
-    if (err instanceof RulesError) throw new HttpError(400, err.code, err.message);
-    throw err;
+  } catch (error) {
+    if (error instanceof RulesError) {
+      throw new HttpError(400, error.code, error.message);
+    }
+    throw error;
   }
 }
 
 // Holds a finished game's timing against the server's clock, then scores it.
 // elapsedMs: from the ticket's start to the moment the finish request arrived.
-export function judge(def, seed, context, log, elapsedMs) {
-  const { summary, result } = replayLog(def, seed, context, log);
-  if (!result) throw new HttpError(400, "unfinished", "That game was not played to the end.");
+export function judge(gameDefinition, seed, context, log, elapsedMs) {
+  const { summary, result } = replayLog(gameDefinition, seed, context, log);
+  if (!result) {
+    throw new HttpError(400, "unfinished", "That game was not played to the end.");
+  }
 
-  if (summary.endT > RULES.MAX_GAME_MS) throw new HttpError(409, "over_time", "That game ran longer than a game can.");
+  if (summary.endT > RULES.MAX_GAME_MS) {
+    throw new HttpError(409, "over_time", "That game ran longer than a game can.");
+  }
   if (summary.endT > elapsedMs + EARLY_SLACK_MS) {
     throw new HttpError(409, "clock", "That game claims more time than had passed.");
   }
@@ -86,8 +120,11 @@ export function judge(def, seed, context, log, elapsedMs) {
     throw new HttpError(409, "over_time", "That game took far longer than its log says.");
   }
 
-  const quickest = Number.isFinite(def.minTurnMs) ? def.minTurnMs : RULES.MIN_TURN_MS;
-  if (summary.turns.some((t) => t.ms < quickest)) {
+  let quickestTurnMs = RULES.MIN_TURN_MS;
+  if (Number.isFinite(gameDefinition.minTurnMs)) {
+    quickestTurnMs = gameDefinition.minTurnMs;
+  }
+  if (summary.turns.some((turn) => { return turn.ms < quickestTurnMs; })) {
     throw new HttpError(409, "too_fast", "A turn came quicker than anyone can play it.");
   }
   return { summary, result };

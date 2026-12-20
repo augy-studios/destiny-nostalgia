@@ -34,7 +34,7 @@
 // 4. Nothing under /api/ is ever cached. A cached round or leaderboard is a
 //    wrong answer, not a stale one.
 
-const VERSION = "destinycorridors-v26";
+const VERSION = "destinycorridors-v27";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -96,11 +96,16 @@ const PRECACHE = [
   "/js/engine/p2p.js",
   "/js/games/index.js",
   "/js/games/weapons.js",
+  "/js/games/flavour-core.js",
   "/js/games/flavour-text.js",
+  "/js/games/flavour-text-armour.js",
   "/js/games/close-up.js",
+  "/js/games/timeline.js",
   "/js/play/host.js",
   "/js/play/flavour-text.js",
+  "/js/play/flavour-text-armour.js",
   "/js/play/close-up.js",
+  "/js/play/timeline.js",
   "/js/play/party-play.js",
 
   "/fonts/inter-latin.woff2",
@@ -112,7 +117,9 @@ const PRECACHE = [
   "/DCT-512.png",
   "/images/ghost.png",
   "/images/games/flavour-text.webp",
+  "/images/games/flavour-text-armour.webp",
   "/images/games/close-up.webp",
+  "/images/games/timeline.webp",
 ];
 
 self.addEventListener("install", (event) => {
@@ -120,6 +127,8 @@ self.addEventListener("install", (event) => {
   // No skipWaiting. The new worker waits until somebody accepts the update.
 });
 
+// Downloads every file in PRECACHE into the new shell cache, one at a time,
+// so the site opens offline. A file that fails is only reported, never fatal.
 async function fillShell() {
   const cache = await caches.open(SHELL);
   const failed = [];
@@ -128,11 +137,19 @@ async function fillShell() {
     PRECACHE.map(async (path) => {
       try {
         const response = await fetch(new Request(path, { cache: "reload" }));
-        if (!response.ok) throw new Error(`${response.status}`);
-        if (response.redirected) throw new Error("redirected");
+        if (!response.ok) {
+          throw new Error(`${response.status}`);
+        }
+        if (response.redirected) {
+          throw new Error("redirected");
+        }
         await cache.put(path, response);
       } catch (cause) {
-        failed.push(`${path} (${cause?.message ?? cause})`);
+        let causeText = cause;
+        if (cause !== null && cause !== undefined && cause.message !== null && cause.message !== undefined) {
+          causeText = cause.message;
+        }
+        failed.push(`${path} (${causeText})`);
       }
     })
   );
@@ -145,36 +162,66 @@ async function fillShell() {
   }
 }
 
+// When a new worker takes over, delete every cache that is not one of the
+// current ones, so old versions' files do not pile up.
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      await Promise.all(keys.filter((key) => !KEEP.has(key)).map((key) => caches.delete(key)));
+      const oldKeys = keys.filter((key) => {
+        return !KEEP.has(key);
+      });
+      await Promise.all(
+        oldKeys.map((key) => {
+          return caches.delete(key);
+        })
+      );
     })()
   );
   // No clients.claim, for the same reason there is no skipWaiting above.
 });
 
+// Messages from the page: "version" asks which build this worker is, and
+// "skip-waiting" accepts a waiting update. The message may be a plain string
+// or an object with a `type`.
 self.addEventListener("message", (event) => {
   const data = event.data;
-  const type = typeof data === "string" ? data : data?.type;
+  let type;
+  if (typeof data === "string") {
+    type = data;
+  } else if (data !== null && data !== undefined) {
+    type = data.type;
+  }
 
   if (type === "version") {
-    event.source?.postMessage({ type: "version", version: VERSION });
+    if (event.source !== null && event.source !== undefined) {
+      event.source.postMessage({ type: "version", version: VERSION });
+    }
     return;
   }
 
   // The only way either of these is ever called. js/update-bar.js posts it
   // when the reader presses Reload, and reloads on controllerchange.
   if (type === "skip-waiting") {
-    event.waitUntil(self.skipWaiting().then(() => self.clients.claim()));
+    event.waitUntil(
+      self.skipWaiting().then(() => {
+        return self.clients.claim();
+      })
+    );
   }
 });
 
+// Decides, for every request the page makes, whether this worker answers it
+// (and from which cache) or leaves it to the network. See the table at the
+// top of this file.
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (request.method !== "GET") return;
-  if (request.headers.has("range")) return;
+  if (request.method !== "GET") {
+    return;
+  }
+  if (request.headers.has("range")) {
+    return;
+  }
 
   const url = new URL(request.url);
 
@@ -191,17 +238,28 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Analytics goes straight to the network, and simply fails offline.
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) {
+    return;
+  }
 
   // Games, scores, questions and accounts: network only, and the page says
   // so offline. Nothing under /api/ is ever cached.
-  if (url.pathname.startsWith("/api/")) return;
+  if (url.pathname.startsWith("/api/")) {
+    return;
+  }
 
-  event.respondWith(request.mode === "navigate" ? navigation(request, url) : staticAsset(request, url));
+  if (request.mode === "navigate") {
+    event.respondWith(navigation(request, url));
+  } else {
+    event.respondWith(staticAsset(request, url));
+  }
 });
 
+// The addresses that are all the one site page (see navigation below).
 const SITE_PATHS = /^\/(?:(?:games|infobase|boards|party|account|join)(?:\/.*)?|r(?:\/[A-Za-z0-9]+)?\/?)$/;
 
+// Answers a page navigation from the cached shell, falling back to the
+// network and finally to the shell again when offline.
 async function navigation(request, url) {
   const shell = await caches.open(SHELL);
 
@@ -210,45 +268,66 @@ async function navigation(request, url) {
   // address (a query string never changes which page is matched here).
   // PeerJS itself is left to the network (STUN-p2p-spec.md): it is cross
   // origin, so this worker never sees it.
-  const page = SITE_PATHS.test(url.pathname) ? "/" : url.pathname;
-  const own = await shell.match(page);
-  if (own) return own;
+  let page = url.pathname;
+  if (SITE_PATHS.test(url.pathname)) {
+    page = "/";
+  }
+  const ownPage = await shell.match(page);
+  if (ownPage) {
+    return ownPage;
+  }
 
   try {
     return await fetch(request);
   } catch {
     // Offline and not a page this worker holds: the site is the only page.
-    return (await shell.match("/")) ?? Response.error();
+    const shellPage = await shell.match("/");
+    if (shellPage === null || shellPage === undefined) {
+      return Response.error();
+    }
+    return shellPage;
   }
 }
 
+// Answers a same origin file (script, style, image) cache first. A file that
+// was not precached is fetched once and kept if it is safe to store.
 async function staticAsset(request, url) {
   const shell = await caches.open(SHELL);
 
   const cached = await shell.match(url.pathname);
-  if (cached) return cached;
+  if (cached) {
+    return cached;
+  }
 
   try {
     const response = await fetch(request);
-    if (isCacheable(response)) await shell.put(url.pathname, response.clone());
+    if (isCacheable(response)) {
+      await shell.put(url.pathname, response.clone());
+    }
     return response;
   } catch {
     return new Response("Offline", { status: 503 });
   }
 }
 
+// Answers a Google Fonts request cache first, in the cache that outlives
+// versions.
 async function font(request) {
   const cache = await caches.open(FONTS);
 
   const cached = await cache.match(request.url);
-  if (cached) return cached;
+  if (cached) {
+    return cached;
+  }
 
   try {
     const response = await fetch(request);
     // The stylesheet comes back opaque when the page asks for it without
     // CORS, and says `private`, which isCacheable would refuse. It is the
     // same public file for everyone on this browser, so it is kept anyway.
-    if (response.ok || response.type === "opaque") await cache.put(request.url, response.clone());
+    if (response.ok || response.type === "opaque") {
+      await cache.put(request.url, response.clone());
+    }
     return response;
   } catch {
     return new Response("", { status: 503 });
@@ -258,12 +337,24 @@ async function font(request) {
 // Whether a same origin response may be stored. Every shell write after
 // install goes through here.
 function isCacheable(response) {
-  if (!response || response.status !== 200) return false;
-  if (response.type !== "basic" && response.type !== "default") return false;
-  if (response.redirected) return false;
+  if (!response || response.status !== 200) {
+    return false;
+  }
+  if (response.type !== "basic" && response.type !== "default") {
+    return false;
+  }
+  if (response.redirected) {
+    return false;
+  }
 
-  const control = (response.headers.get("Cache-Control") ?? "").toLowerCase();
-  if (control.includes("no-store") || control.includes("private")) return false;
+  let cacheControl = response.headers.get("Cache-Control");
+  if (cacheControl === null || cacheControl === undefined) {
+    cacheControl = "";
+  }
+  const control = cacheControl.toLowerCase();
+  if (control.includes("no-store") || control.includes("private")) {
+    return false;
+  }
 
   return true;
 }
@@ -275,7 +366,9 @@ async function image(request) {
   const cache = await caches.open(IMAGES);
 
   const cached = await cache.match(request.url);
-  if (cached) return cached;
+  if (cached) {
+    return cached;
+  }
 
   try {
     const response = await fetch(request);
@@ -289,11 +382,14 @@ async function image(request) {
   }
 }
 
+// Deletes the oldest cached images until the cache is back under its cap.
 async function trimImages(cache) {
   try {
     const keys = await cache.keys();
     const extra = keys.length - IMAGE_LIMIT;
-    for (let i = 0; i < extra; i++) await cache.delete(keys[i]);
+    for (let index = 0; index < extra; index += 1) {
+      await cache.delete(keys[index]);
+    }
   } catch {
     // A failed trim only means the cache is briefly over its cap.
   }

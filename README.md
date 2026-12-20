@@ -25,15 +25,19 @@ leaderboards, replays, seeds, undo, anti-cheat and local multiplayer are
 built as an engine. Each game is a module registered in
 `main-site/js/games/index.js`; everything else picks it up from there.
 
-The first game is **Flavour Text** (`/games/flavour-text`): one line of a
+The first game is **Flavour Text [Weapons]** (`/games/flavour-text`): one line of a
 weapon's flavour text, and the player names the weapon by up to five of its
 characteristics (name, look, element, foundry, rarity). Wrong picks never cost points;
 only right ones earn. It also plays in the party lobby, with live standings.
+**Flavour Text [Armour]** (`/games/flavour-text-armour`) does the same for
+armour: name, look, class, slot and rarity, with decoys that never give the
+class or slot away.
 
 The second is **Close Up** (`/games/close-up`): a weapon's screenshot zoomed
 far in. The player types its name, with suggestions; every wrong guess zooms
 out a step, six steps in all, and a Give up button moves on. The sooner it is
-named, the more it scores. See `main-site/README.md`.
+named, the more it scores. Players choose All, Legendary or Exotic weapons,
+each with its own leaderboard. See `main-site/README.md`.
 
 ## Setting up
 

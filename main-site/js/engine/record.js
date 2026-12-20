@@ -4,7 +4,8 @@
 // A packed log is a prefix and base64url text: "z" for deflated JSON (where
 // the platform has CompressionStream with deflate-raw), "j" for plain JSON.
 // The JSON holds each entry with its time as the gap since the last, which
-// compresses far better than absolute times.
+// compresses far better than absolute times. (This is stored data: links and
+// saved replays in this format already exist, so it must not change.)
 //
 // Caps stop a hostile log from costing anything: entries, the size of one
 // move, the length of a game, and how far a packed log may inflate.
@@ -15,50 +16,68 @@ export const MAX_GAME_MS = 2 * 60 * 60 * 1000;
 export const MAX_PACKED = 60000;
 const MAX_INFLATED = 600000;
 
+// Bytes to URL-safe base64 text (no padding). The bytes are handled in chunks
+// so a large log cannot overflow the argument limit of fromCharCode.
 function toBase64Url(bytes) {
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  let binary = "";
+  for (let start = 0; start < bytes.length; start += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 8192));
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+// URL-safe base64 text back to bytes, or null if the text is not valid.
 function fromBase64Url(text) {
-  if (typeof text !== "string" || !/^[A-Za-z0-9_-]*$/.test(text)) return null;
+  if (typeof text !== "string" || !/^[A-Za-z0-9_-]*$/.test(text)) {
+    return null;
+  }
   try {
-    const bin = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
-    return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    const binary = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(binary, (character) => {
+      return character.charCodeAt(0);
+    });
   } catch {
     return null;
   }
 }
 
-async function streamThrough(transform, bytes, maxOut) {
+// Runs bytes through a compression or decompression stream and collects the
+// output. Gives up with an error if the output would be bigger than
+// `maximumOutput` bytes, so a hostile input cannot use up the memory.
+async function streamThrough(transform, bytes, maximumOutput) {
   const writer = transform.writable.getWriter();
-  const written = writer.write(bytes).then(() => writer.close());
+  const written = writer.write(bytes).then(() => {
+    return writer.close();
+  });
   written.catch(() => {});
   const reader = transform.readable.getReader();
   const chunks = [];
   let total = 0;
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) {
+      break;
+    }
     total += value.length;
-    if (total > maxOut) {
+    if (total > maximumOutput) {
       reader.cancel().catch(() => {});
       throw new Error("too big");
     }
     chunks.push(value);
   }
   await written;
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.length;
+  const output = new Uint8Array(total);
+  let position = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, position);
+    position += chunk.length;
   }
-  return out;
+  return output;
 }
 
 let rawSupport = null;
+
+// Whether this runtime can compress with "deflate-raw" (worked out once).
 function hasRawStreams() {
   if (rawSupport === null) {
     try {
@@ -80,12 +99,20 @@ async function nodeZlib() {
   }
 }
 
+// Compresses bytes, or returns null when this runtime has no way to.
 async function deflate(bytes) {
-  if (hasRawStreams()) return streamThrough(new CompressionStream("deflate-raw"), bytes, Infinity);
+  if (hasRawStreams()) {
+    return streamThrough(new CompressionStream("deflate-raw"), bytes, Infinity);
+  }
   const zlib = await nodeZlib();
-  return zlib ? new Uint8Array(zlib.deflateRawSync(bytes)) : null;
+  if (zlib) {
+    return new Uint8Array(zlib.deflateRawSync(bytes));
+  }
+  return null;
 }
 
+// Decompresses bytes, or returns null if they are damaged or inflate to more
+// than MAX_INFLATED bytes.
 async function inflate(bytes) {
   if (typeof DecompressionStream === "function") {
     try {
@@ -95,7 +122,9 @@ async function inflate(bytes) {
     }
   }
   const zlib = await nodeZlib();
-  if (!zlib) return null;
+  if (!zlib) {
+    return null;
+  }
   try {
     return new Uint8Array(zlib.inflateRawSync(bytes, { maxOutputLength: MAX_INFLATED }));
   } catch {
@@ -103,21 +132,36 @@ async function inflate(bytes) {
   }
 }
 
-// Any JSON value to packed text.
+// Any JSON value to packed text: "z" and deflated base64url when compression
+// is available, otherwise "j" and plain base64url.
 export async function packJson(value) {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
-  const z = await deflate(bytes);
-  return z ? `z${toBase64Url(z)}` : `j${toBase64Url(bytes)}`;
+  const deflated = await deflate(bytes);
+  if (deflated) {
+    return `z${toBase64Url(deflated)}`;
+  }
+  return `j${toBase64Url(bytes)}`;
 }
 
 // Packed text back to a JSON value, or undefined if it is damaged.
 export async function unpackJson(text) {
-  if (typeof text !== "string" || text.length < 2 || text.length > MAX_PACKED) return undefined;
-  const raw = fromBase64Url(text.slice(1));
-  if (!raw) return undefined;
+  if (typeof text !== "string" || text.length < 2 || text.length > MAX_PACKED) {
+    return undefined;
+  }
+  const rawBytes = fromBase64Url(text.slice(1));
+  if (!rawBytes) {
+    return undefined;
+  }
   try {
-    const bytes = text[0] === "z" ? await inflate(raw) : text[0] === "j" ? raw : null;
-    if (!bytes || bytes.length > MAX_INFLATED) return undefined;
+    let bytes = null;
+    if (text[0] === "z") {
+      bytes = await inflate(rawBytes);
+    } else if (text[0] === "j") {
+      bytes = rawBytes;
+    }
+    if (!bytes || bytes.length > MAX_INFLATED) {
+      return undefined;
+    }
     return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return undefined;
@@ -125,43 +169,61 @@ export async function unpackJson(text) {
 }
 
 // A log from anywhere made safe, as a fresh array, or null if it is not one.
-// Times must be whole numbers that never go backwards.
-export function cleanLog(raw) {
-  if (!Array.isArray(raw) || raw.length > MAX_LOG_ENTRIES) return null;
-  const out = [];
-  let last = 0;
-  for (const entry of raw) {
-    if (!Array.isArray(entry)) return null;
-    const [t, kind] = entry;
-    if (!Number.isInteger(t) || t < last || t > MAX_GAME_MS) return null;
-    last = t;
+// Times must be whole numbers that never go backwards. Each entry is
+// [timeInMilliseconds, "a", action] for a move or [timeInMilliseconds, "u"]
+// for an undo.
+export function cleanLog(rawLog) {
+  if (!Array.isArray(rawLog) || rawLog.length > MAX_LOG_ENTRIES) {
+    return null;
+  }
+  const cleanEntries = [];
+  let previousTime = 0;
+  for (const entry of rawLog) {
+    if (!Array.isArray(entry)) {
+      return null;
+    }
+    const [time, kind] = entry;
+    if (!Number.isInteger(time) || time < previousTime || time > MAX_GAME_MS) {
+      return null;
+    }
+    previousTime = time;
     if (kind === "u") {
-      if (entry.length !== 2) return null;
-      out.push([t, "u"]);
+      if (entry.length !== 2) {
+        return null;
+      }
+      cleanEntries.push([time, "u"]);
     } else if (kind === "a") {
-      if (entry.length !== 3) return null;
-      let json;
+      if (entry.length !== 3) {
+        return null;
+      }
+      let actionJson;
       try {
-        json = JSON.stringify(entry[2]);
+        actionJson = JSON.stringify(entry[2]);
       } catch {
         return null;
       }
-      if (json === undefined || json.length > MAX_ACTION_JSON) return null;
-      out.push([t, "a", JSON.parse(json)]);
+      if (actionJson === undefined || actionJson.length > MAX_ACTION_JSON) {
+        return null;
+      }
+      cleanEntries.push([time, "a", JSON.parse(actionJson)]);
     } else {
       return null;
     }
   }
-  return out;
+  return cleanEntries;
 }
 
+// A log to packed text. Each time is stored as the gap since the entry before
+// it. Throws if the log is not valid.
 export async function packLog(log) {
-  const clean = cleanLog(log);
-  if (!clean) throw new Error("That log cannot be packed.");
-  let last = 0;
-  const rows = clean.map((e) => {
-    const row = [e[0] - last, ...e.slice(1)];
-    last = e[0];
+  const cleanEntries = cleanLog(log);
+  if (!cleanEntries) {
+    throw new Error("That log cannot be packed.");
+  }
+  let previousTime = 0;
+  const rows = cleanEntries.map((entry) => {
+    const row = [entry[0] - previousTime, ...entry.slice(1)];
+    previousTime = entry[0];
     return row;
   });
   return packJson(rows);
@@ -170,13 +232,17 @@ export async function packLog(log) {
 // The log a packed string stands for, or null if it is damaged.
 export async function unpackLog(text) {
   const rows = await unpackJson(text);
-  if (!Array.isArray(rows)) return null;
-  let t = 0;
+  if (!Array.isArray(rows)) {
+    return null;
+  }
+  let time = 0;
   const log = [];
   for (const row of rows) {
-    if (!Array.isArray(row) || !Number.isInteger(row[0]) || row[0] < 0) return null;
-    t += row[0];
-    log.push([t, ...row.slice(1)]);
+    if (!Array.isArray(row) || !Number.isInteger(row[0]) || row[0] < 0) {
+      return null;
+    }
+    time += row[0];
+    log.push([time, ...row.slice(1)]);
   }
   return cleanLog(log);
 }

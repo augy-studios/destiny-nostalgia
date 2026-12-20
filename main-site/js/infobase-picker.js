@@ -36,36 +36,69 @@ const KIND_LABELS = {
   episode: "Episode", event: "Event", update: "Update", other: "Other",
 };
 
+// The info base tables, loaded once and then kept. Holds the pending promise
+// so that two callers asking at the same time share one load.
 let tablesPromise = null;
+
+// Loads the info base tables (from infobase.js, which keeps a saved copy so
+// this also works offline). If loading fails the cached promise is cleared
+// so the next call tries again, and the error is passed on to the caller.
 function loadTables() {
-  tablesPromise ??= import("./infobase.js")
-    .then((m) => m.infobaseTables())
-    .catch((err) => {
-      tablesPromise = null; // try again next time
-      throw err;
-    });
+  if (tablesPromise === null || tablesPromise === undefined) {
+    tablesPromise = import("./infobase.js")
+      .then((infobaseModule) => {
+        return infobaseModule.infobaseTables();
+      })
+      .catch((error) => {
+        tablesPromise = null; // try again next time
+        throw error;
+      });
+  }
   return tablesPromise;
+}
+
+// The display label for a table name, or the table name itself when there
+// is no label for it.
+function labelForTable(table) {
+  const label = TABLE_LABELS[table];
+  if (label === null || label === undefined) {
+    return table;
+  }
+  return label;
 }
 
 // The page a ref points at, for showing a chosen link by name. null when the
 // tables cannot be loaded or the page is not in them.
 export async function findInfobasePage(table, slug) {
   try {
-    const rows = (await loadTables())[table] ?? [];
-    const row = rows.find((r) => r.slug === slug);
-    return row ? { table, slug, name: row.name } : null;
+    const tablesData = await loadTables();
+    let rows = tablesData[table];
+    if (rows === null || rows === undefined) {
+      rows = [];
+    }
+    const row = rows.find((candidate) => {
+      return candidate.slug === slug;
+    });
+    if (row) {
+      return { table, slug, name: row.name };
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
+// Builds the picker modal the first time it is needed and adds it to the
+// page. On later calls it returns the modal that already exists.
 function ensureModal() {
-  let el = document.getElementById(MODAL_ID);
-  if (el) return el;
-  el = document.createElement("div");
-  el.className = "modal-backdrop hidden";
-  el.id = MODAL_ID;
-  el.innerHTML = `
+  let modalElement = document.getElementById(MODAL_ID);
+  if (modalElement) {
+    return modalElement;
+  }
+  modalElement = document.createElement("div");
+  modalElement.className = "modal-backdrop hidden";
+  modalElement.id = MODAL_ID;
+  modalElement.innerHTML = `
     <div class="modal glass ib-pick" role="dialog" aria-modal="true" aria-labelledby="ibPickTitle">
       <div class="modal-head">
         <h2 id="ibPickTitle"></h2>
@@ -85,111 +118,250 @@ function ensureModal() {
       <p class="muted ib-pick-count" data-pick="count" role="status"></p>
       <ul class="ib-pick-list" data-pick="list"></ul>
     </div>`;
-  document.body.appendChild(el);
-  hydrateIcons(el);
-  return el;
+  document.body.appendChild(modalElement);
+  hydrateIcons(modalElement);
+  return modalElement;
 }
 
+// The small grey line shown under a page name in the list. For releases it
+// is the kind, the year label and the release year; for other tables it is
+// the page summary (or nothing).
 function metaOf(table, row) {
   if (table === "releases") {
-    const date = typeof row.released_on === "string" ? row.released_on.slice(0, 4) : "";
-    return [KIND_LABELS[row.kind] ?? row.kind, row.year_label, date].filter(Boolean).join(" · ");
+    let date = "";
+    if (typeof row.released_on === "string") {
+      date = row.released_on.slice(0, 4);
+    }
+    let kindLabel = KIND_LABELS[row.kind];
+    if (kindLabel === null || kindLabel === undefined) {
+      kindLabel = row.kind;
+    }
+    return [kindLabel, row.year_label, date].filter(Boolean).join(" · ");
   }
-  return row.summary ?? "";
+  if (row.summary === null || row.summary === undefined) {
+    return "";
+  }
+  return row.summary;
 }
 
+// Opens the picker and returns a promise. The promise resolves with
+// { table, slug, name } when the person chooses a page, or with null when
+// the modal is closed in any other way. `tables` is the list of table names
+// to offer, `current` is the page chosen so far (shown highlighted), and
+// `title` is the heading of the modal.
 export function pickInfobasePage({ tables, current = null, title = "Choose a page" }) {
-  const el = ensureModal();
-  const q = el.querySelector('[data-pick="q"]');
-  const select = el.querySelector('[data-pick="table"]');
-  const list = el.querySelector('[data-pick="list"]');
-  const count = el.querySelector('[data-pick="count"]');
-  el.querySelector("#ibPickTitle").textContent = title;
+  const modalElement = ensureModal();
+  const searchInput = modalElement.querySelector('[data-pick="q"]');
+  const tableSelect = modalElement.querySelector('[data-pick="table"]');
+  const pageList = modalElement.querySelector('[data-pick="list"]');
+  const countLine = modalElement.querySelector('[data-pick="count"]');
+  modalElement.querySelector("#ibPickTitle").textContent = title;
 
-  const several = tables.length > 1;
-  select.innerHTML =
-    (several ? `<option value="">All categories</option>` : "") +
-    tables.map((t) => `<option value="${t}">${escapeHtml(TABLE_LABELS[t] ?? t)}</option>`).join("");
-  select.parentElement.hidden = !several;
-  select.value = several ? (current && tables.includes(current.table) ? current.table : "") : tables[0];
-  q.value = "";
+  const hasSeveralTables = tables.length > 1;
+  let allCategoriesOption = "";
+  if (hasSeveralTables) {
+    allCategoriesOption = `<option value="">All categories</option>`;
+  }
+  const tableOptions = tables
+    .map((table) => {
+      return `<option value="${table}">${escapeHtml(labelForTable(table))}</option>`;
+    })
+    .join("");
+  tableSelect.innerHTML = allCategoriesOption + tableOptions;
+  tableSelect.parentElement.hidden = !hasSeveralTables;
+  if (hasSeveralTables) {
+    if (current && tables.includes(current.table)) {
+      tableSelect.value = current.table;
+    } else {
+      tableSelect.value = "";
+    }
+  } else {
+    tableSelect.value = tables[0];
+  }
+  searchInput.value = "";
 
-  let data = null;
+  // The info base tables, filled in once they have loaded.
+  let tablesData = null;
 
+  // Redraws the list of pages to match the search words and the chosen
+  // category, and updates the count line above it.
   function render() {
-    if (!data) return;
-    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const from = select.value ? [select.value] : tables;
+    if (!tablesData) {
+      return;
+    }
+    const searchWords = searchInput.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let tablesToSearch = tables;
+    if (tableSelect.value) {
+      tablesToSearch = [tableSelect.value];
+    }
     const matches = [];
-    for (const table of from) {
-      for (const row of data[table] ?? []) {
-        const hay = `${row.name ?? ""} ${row.slug ?? ""} ${row.summary ?? ""}`.toLowerCase();
-        if (words.every((w) => hay.includes(w))) matches.push([table, row]);
+    for (const table of tablesToSearch) {
+      let tableRows = tablesData[table];
+      if (tableRows === null || tableRows === undefined) {
+        tableRows = [];
+      }
+      for (const row of tableRows) {
+        let rowName = row.name;
+        if (rowName === null || rowName === undefined) {
+          rowName = "";
+        }
+        let rowSlug = row.slug;
+        if (rowSlug === null || rowSlug === undefined) {
+          rowSlug = "";
+        }
+        let rowSummary = row.summary;
+        if (rowSummary === null || rowSummary === undefined) {
+          rowSummary = "";
+        }
+        const searchableText = `${rowName} ${rowSlug} ${rowSummary}`.toLowerCase();
+        const matchesEveryWord = searchWords.every((searchWord) => {
+          return searchableText.includes(searchWord);
+        });
+        if (matchesEveryWord) {
+          matches.push([table, row]);
+        }
       }
     }
-    const shown = matches.slice(0, MAX_ROWS);
-    count.textContent = matches.length
-      ? matches.length > MAX_ROWS
-        ? `Showing ${MAX_ROWS} of ${matches.length}. Search to narrow them down.`
-        : `${matches.length} ${matches.length === 1 ? "page" : "pages"}`
-      : "Nothing matches that search.";
-    list.innerHTML = shown
+    const shownMatches = matches.slice(0, MAX_ROWS);
+    if (matches.length) {
+      if (matches.length > MAX_ROWS) {
+        countLine.textContent = `Showing ${MAX_ROWS} of ${matches.length}. Search to narrow them down.`;
+      } else {
+        let pageWord = "pages";
+        if (matches.length === 1) {
+          pageWord = "page";
+        }
+        countLine.textContent = `${matches.length} ${pageWord}`;
+      }
+    } else {
+      countLine.textContent = "Nothing matches that search.";
+    }
+    pageList.innerHTML = shownMatches
       .map(([table, row]) => {
-        const chosen = current && current.table === table && current.slug === row.slug;
+        // True when this row is the page chosen so far. When there is no
+        // current page this stays as that empty value, because the markup
+        // below has always printed it as the aria-pressed text.
+        let chosen = current;
+        if (current) {
+          chosen = current.table === table && current.slug === row.slug;
+        }
+        let chosenClass = "";
+        if (chosen) {
+          chosenClass = " chosen";
+        }
         const meta = metaOf(table, row);
-        return `<li><button class="ib-pick-row${chosen ? " chosen" : ""}" type="button" data-table="${escapeHtml(table)}" data-slug="${escapeHtml(row.slug)}" aria-pressed="${chosen}">
+        let tableBadge = "";
+        if (hasSeveralTables && !tableSelect.value) {
+          tableBadge = `<span class="badge">${escapeHtml(labelForTable(table))}</span>`;
+        }
+        let rowGames = row.games;
+        if (rowGames === null || rowGames === undefined) {
+          rowGames = [];
+        }
+        const gameBadges = rowGames
+          .map((game) => {
+            let gameLabel = "D2";
+            if (game === "d1") {
+              gameLabel = "D1";
+            }
+            return `<span class="badge">${gameLabel}</span>`;
+          })
+          .join("");
+        let metaLine = "";
+        if (meta) {
+          metaLine = `<span class="ib-pick-meta">${escapeHtml(meta)}</span>`;
+        }
+        return `<li><button class="ib-pick-row${chosenClass}" type="button" data-table="${escapeHtml(table)}" data-slug="${escapeHtml(row.slug)}" aria-pressed="${chosen}">
           <span class="ib-pick-name">${escapeHtml(row.name)}</span>
-          <span class="ib-pick-side">${several && !select.value ? `<span class="badge">${escapeHtml(TABLE_LABELS[table] ?? table)}</span>` : ""}${(row.games ?? [])
-            .map((g) => `<span class="badge">${g === "d1" ? "D1" : "D2"}</span>`)
-            .join("")}</span>
-          ${meta ? `<span class="ib-pick-meta">${escapeHtml(meta)}</span>` : ""}
+          <span class="ib-pick-side">${tableBadge}${gameBadges}</span>
+          ${metaLine}
         </button></li>`;
       })
       .join("");
   }
 
   return new Promise((resolve) => {
-    let done = false;
-    const finish = (value) => {
-      if (done) return;
-      done = true;
+    let isFinished = false;
+
+    // Ends the picking: stops watching the modal, removes the handlers,
+    // hands the result to the caller and closes the modal if still open.
+    // Only the first call does anything.
+    const finish = (result) => {
+      if (isFinished) {
+        return;
+      }
+      isFinished = true;
       observer.disconnect();
-      q.oninput = select.onchange = list.onclick = null;
-      resolve(value);
-      if (!el.classList.contains("hidden")) closeModal(MODAL_ID);
+      searchInput.oninput = null;
+      tableSelect.onchange = null;
+      pageList.onclick = null;
+      resolve(result);
+      if (!modalElement.classList.contains("hidden")) {
+        closeModal(MODAL_ID);
+      }
     };
     // Closed any way at all (the X, the backdrop, Escape): nothing chosen.
-    const observer = new MutationObserver(() => el.classList.contains("hidden") && finish(null));
-    observer.observe(el, { attributes: true, attributeFilter: ["class"] });
+    const observer = new MutationObserver(() => {
+      if (modalElement.classList.contains("hidden")) {
+        finish(null);
+      }
+    });
+    observer.observe(modalElement, { attributes: true, attributeFilter: ["class"] });
 
-    q.oninput = render;
-    select.onchange = render;
-    list.onclick = (e) => {
-      const btn = e.target.closest(".ib-pick-row");
-      if (!btn) return;
-      const table = btn.dataset.table;
-      const slug = btn.dataset.slug;
-      const row = (data?.[table] ?? []).find((r) => r.slug === slug);
-      finish({ table, slug, name: row?.name ?? slug });
+    searchInput.oninput = render;
+    tableSelect.onchange = render;
+    pageList.onclick = (event) => {
+      const rowButton = event.target.closest(".ib-pick-row");
+      if (!rowButton) {
+        return;
+      }
+      const table = rowButton.dataset.table;
+      const slug = rowButton.dataset.slug;
+      let tableRows = [];
+      if (tablesData !== null && tablesData !== undefined) {
+        tableRows = tablesData[table];
+        if (tableRows === null || tableRows === undefined) {
+          tableRows = [];
+        }
+      }
+      const row = tableRows.find((candidate) => {
+        return candidate.slug === slug;
+      });
+      let name = slug;
+      if (row !== null && row !== undefined) {
+        if (row.name !== null && row.name !== undefined) {
+          name = row.name;
+        }
+      }
+      finish({ table, slug, name });
     };
 
-    list.innerHTML = "";
-    count.innerHTML = `<span class="spinner" aria-hidden="true"></span> Loading the info base`;
+    pageList.innerHTML = "";
+    countLine.innerHTML = `<span class="spinner" aria-hidden="true"></span> Loading the info base`;
     openModal(MODAL_ID);
-    q.focus();
+    searchInput.focus();
 
     loadTables().then(
-      (tablesData) => {
-        if (done) return;
-        data = tablesData;
+      (loadedTables) => {
+        if (isFinished) {
+          return;
+        }
+        tablesData = loadedTables;
         render();
-        list.querySelector(".chosen")?.scrollIntoView({ block: "nearest" });
+        const chosenRow = pageList.querySelector(".chosen");
+        if (chosenRow !== null) {
+          chosenRow.scrollIntoView({ block: "nearest" });
+        }
       },
       () => {
-        if (done) return;
-        count.textContent = navigator.onLine
-          ? "The info base could not be loaded. Try again in a moment."
-          : "You are offline and the info base has not been saved on this device yet. Open the info base once with a connection.";
+        if (isFinished) {
+          return;
+        }
+        if (navigator.onLine) {
+          countLine.textContent = "The info base could not be loaded. Try again in a moment.";
+        } else {
+          countLine.textContent = "You are offline and the info base has not been saved on this device yet. Open the info base once with a connection.";
+        }
       },
     );
   });

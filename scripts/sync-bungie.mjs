@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Pulls selected definitions out of Bungie's manifest into the
 // destinycorridors_manifest table, then links curated info base rows to
-// them by exact name.
+// them by exact name. It also builds the weapons and armour tables by
+// merging the Destiny 1 and Destiny 2 versions of each item.
 //
 //   node scripts/sync-bungie.mjs [--game both|d2|d1] [--dry-run]
 //
@@ -13,98 +14,179 @@
 // Needs Node 20 or newer, and 22.5 or newer for Destiny 1 (node:sqlite).
 // No dependencies.
 
-const BUNGIE = "https://www.bungie.net";
-const BATCH = 500;
+const BUNGIE_BASE_URL = "https://www.bungie.net";
+const BATCH_SIZE = 500;
 
 // ---------------------------------------------------------------------------
 // Arguments and environment
 // ---------------------------------------------------------------------------
 
-const args = process.argv.slice(2);
-const dryRun = args.includes("--dry-run");
-const gameFlag = args.includes("--game") ? args[args.indexOf("--game") + 1] : "both";
+const commandLineArguments = process.argv.slice(2);
+const isDryRun = commandLineArguments.includes("--dry-run");
+
+// Which game(s) to read: "--game d1", "--game d2", or both by default.
+let gameFlag = "both";
+if (commandLineArguments.includes("--game")) {
+  gameFlag = commandLineArguments[commandLineArguments.indexOf("--game") + 1];
+}
 if (!["d1", "d2", "both"].includes(gameFlag)) {
   console.error('--game must be "d1", "d2" or "both".');
   process.exit(1);
 }
-const games = gameFlag === "both" ? ["d2", "d1"] : [gameFlag];
+let games = [gameFlag];
+if (gameFlag === "both") {
+  games = ["d2", "d1"];
+}
 
-const env = {
+// The text added to progress lines when nothing is being written.
+let dryRunNote = "";
+if (isDryRun) {
+  dryRunNote = " (dry run, not written)";
+}
+
+let supabaseUrlSetting = process.env.SUPABASE_URL;
+if (supabaseUrlSetting === null || supabaseUrlSetting === undefined) {
+  supabaseUrlSetting = "";
+}
+
+const environmentSettings = {
   apiKey: process.env.BUNGIE_API_KEY,
-  supabaseUrl: (process.env.SUPABASE_URL ?? "").replace(/\/+$/, ""),
+  supabaseUrl: supabaseUrlSetting.replace(/\/+$/, ""),
   serviceKey: process.env.SUPABASE_SERVICE_KEY,
 };
-if (!env.apiKey) {
+if (!environmentSettings.apiKey) {
   console.error("Set BUNGIE_API_KEY first. See scripts/README.md.");
   process.exit(1);
 }
-const haveDb = Boolean(env.supabaseUrl && env.serviceKey);
-if (!haveDb && !dryRun) {
+
+// Whether there is a database to read from and write to.
+let hasDatabase = false;
+if (environmentSettings.supabaseUrl && environmentSettings.serviceKey) {
+  hasDatabase = true;
+}
+if (!hasDatabase && !isDryRun) {
   console.error("Set SUPABASE_URL and SUPABASE_SERVICE_KEY first, or use --dry-run.");
   process.exit(1);
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Waits for the given number of milliseconds.
+function sleep(milliseconds) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
+}
+
+// Follows a chain of property names through nested objects and returns the
+// value found, or undefined as soon as any step along the way is missing
+// (null or undefined). For example valueAtPath(reply, ["Response", "version"]).
+function valueAtPath(startValue, propertyNames) {
+  let currentValue = startValue;
+  for (const propertyName of propertyNames) {
+    if (currentValue === null || currentValue === undefined) {
+      return undefined;
+    }
+    currentValue = currentValue[propertyName];
+  }
+  return currentValue;
+}
+
+// A definition's displayProperties object, or an empty object when it has
+// none, so the caller can read fields from it without checking first.
+function displayPropertiesOf(definitionData) {
+  const displayProperties = definitionData.displayProperties;
+  if (displayProperties === null || displayProperties === undefined) {
+    return {};
+  }
+  return displayProperties;
+}
 
 // ---------------------------------------------------------------------------
 // HTTP with polite retries
 // ---------------------------------------------------------------------------
 
-// Retries 429 and 5xx with growing waits, honouring Retry-After.
+// Retries 429 and 5xx with growing waits, honouring Retry-After. Gives up
+// after five attempts and throws an error that starts with `label`.
 async function fetchPolite(url, options = {}, label = url) {
-  for (let attempt = 1; ; attempt++) {
-    let res;
+  for (let attempt = 1; ; attempt += 1) {
+    let response;
     try {
-      res = await fetch(url, options);
-    } catch (err) {
-      if (attempt >= 5) throw new Error(`${label}: ${err.message}`);
+      response = await fetch(url, options);
+    } catch (error) {
+      if (attempt >= 5) {
+        throw new Error(`${label}: ${error.message}`);
+      }
       await sleep(1000 * attempt);
       continue;
     }
-    if (res.ok) return res;
-    const retryable = res.status === 429 || res.status >= 500;
-    if (!retryable || attempt >= 5) {
-      const text = await res.text().catch(() => "");
-      throw new Error(`${label}: HTTP ${res.status} ${text.slice(0, 200)}`);
+    if (response.ok) {
+      return response;
     }
-    const wait = Number(res.headers.get("retry-after")) * 1000 || 1500 * attempt;
-    console.log(`  ${label}: HTTP ${res.status}, waiting ${Math.round(wait / 1000)}s`);
-    await sleep(wait);
+    const isRetryable = response.status === 429 || response.status >= 500;
+    if (!isRetryable || attempt >= 5) {
+      const bodyText = await response.text().catch(() => {
+        return "";
+      });
+      throw new Error(`${label}: HTTP ${response.status} ${bodyText.slice(0, 200)}`);
+    }
+    let waitMilliseconds = Number(response.headers.get("retry-after")) * 1000;
+    if (!waitMilliseconds) {
+      waitMilliseconds = 1500 * attempt;
+    }
+    const waitSeconds = Math.round(waitMilliseconds / 1000);
+    console.log(`  ${label}: HTTP ${response.status}, waiting ${waitSeconds}s`);
+    await sleep(waitMilliseconds);
   }
 }
 
+// Asks the Bungie API for one path and returns the parsed JSON reply.
 async function bungieJson(path) {
-  const res = await fetchPolite(`${BUNGIE}${path}`, { headers: { "X-API-Key": env.apiKey } }, path);
-  const body = await res.json();
+  const response = await fetchPolite(`${BUNGIE_BASE_URL}${path}`, { headers: { "X-API-Key": environmentSettings.apiKey } }, path);
+  const body = await response.json();
   // Bungie answers 200 even for a bad key; ErrorCode 1 means success.
-  if (body?.ErrorCode && body.ErrorCode !== 1) {
-    throw new Error(`Bungie refused ${path}: ${body.ErrorStatus}. ${body.Message ?? ""}`.trim());
+  if (body !== null && body !== undefined && body.ErrorCode && body.ErrorCode !== 1) {
+    let bungieMessage = body.Message;
+    if (bungieMessage === null || bungieMessage === undefined) {
+      bungieMessage = "";
+    }
+    throw new Error(`Bungie refused ${path}: ${body.ErrorStatus}. ${bungieMessage}`.trim());
   }
   return body;
 }
 
-function dbHeaders(extra) {
+// The headers every Supabase request needs, plus any extra ones.
+function databaseHeaders(extraHeaders) {
   return {
-    apikey: env.serviceKey,
-    Authorization: `Bearer ${env.serviceKey}`,
+    apikey: environmentSettings.serviceKey,
+    Authorization: `Bearer ${environmentSettings.serviceKey}`,
     "Content-Type": "application/json",
-    ...extra,
+    ...extraHeaders,
   };
 }
 
-async function dbGet(path) {
-  const res = await fetchPolite(`${env.supabaseUrl}/rest/v1/${path}`, { headers: dbHeaders() }, `GET ${path.split("?")[0]}`);
-  return res.json();
+// Reads one Supabase REST path and returns the parsed JSON rows.
+async function databaseGet(path) {
+  const response = await fetchPolite(
+    `${environmentSettings.supabaseUrl}/rest/v1/${path}`,
+    { headers: databaseHeaders() },
+    `GET ${path.split("?")[0]}`,
+  );
+  return response.json();
 }
 
 // Every matching row, a page at a time: Supabase stops a read at 1,000 rows.
 // `path` needs an order with no ties (end it on id or a key).
-async function dbGetAll(path) {
+async function databaseGetAll(path) {
   const rows = [];
+  let joiner = "?";
+  if (path.includes("?")) {
+    joiner = "&";
+  }
   for (let offset = 0; ; offset += 1000) {
-    const page = await dbGet(`${path}${path.includes("?") ? "&" : "?"}limit=1000&offset=${offset}`);
+    const page = await databaseGet(`${path}${joiner}limit=1000&offset=${offset}`);
     rows.push(...page);
-    if (page.length < 1000) return rows;
+    if (page.length < 1000) {
+      return rows;
+    }
   }
 }
 
@@ -112,7 +194,7 @@ async function dbGetAll(path) {
 // What to take from Destiny 2
 // ---------------------------------------------------------------------------
 
-const D2_DEFINITIONS = [
+const DESTINY_2_DEFINITIONS = [
   "DestinyDestinationDefinition",
   "DestinyPlaceDefinition",
   "DestinyActivityTypeDefinition", // only used to name activity types; not stored
@@ -126,8 +208,20 @@ const D2_DEFINITIONS = [
   "DestinyLoreDefinition",
 ];
 
-// An image path on www.bungie.net, or undefined.
-const imagePath = (path) => (typeof path === "string" && /^\/[\w\-./%]+$/.test(path) && path !== "/img/misc/missing_icon.png" ? path : undefined);
+// An image path on www.bungie.net, or undefined when the value is not a
+// usable path (or is Bungie's "missing icon" placeholder).
+function imagePath(path) {
+  if (typeof path !== "string") {
+    return undefined;
+  }
+  if (!/^\/[\w\-./%]+$/.test(path)) {
+    return undefined;
+  }
+  if (path === "/img/misc/missing_icon.png") {
+    return undefined;
+  }
+  return path;
+}
 
 // Every item gets one of these groups, for the info base's Items filter.
 // The item type's own words decide first, then the game's itemType number.
@@ -155,16 +249,36 @@ const CATEGORY_WORDS = [
   ["Consumable", /consumable/i],
 ];
 // itemType numbers differ between the games (D1's 4 is a bounty).
+// The keys "d1" and "d2" are the game codes stored in the database.
 const CATEGORY_TYPES = {
   d2: { 1: "Material", 2: "Armour", 3: "Weapon", 8: "Engram", 9: "Consumable", 10: "Material", 12: "Quest", 13: "Quest", 14: "Emblem", 15: "Quest", 19: "Mod", 21: "Ship", 22: "Vehicle", 23: "Emote", 24: "Ghost", 25: "Package", 26: "Bounty", 29: "Finisher" },
   d1: { 1: "Material", 2: "Armour", 3: "Weapon", 4: "Bounty", 5: "Bounty", 6: "Bounty", 8: "Engram", 9: "Consumable", 10: "Material", 12: "Quest", 13: "Quest", 14: "Emblem", 15: "Quest" },
 };
+
+// Picks the info base category for an item. The words of the item's type
+// name decide first (except for plain weapons and armour, which skip that
+// step unless the name says "ornament"), then the game's itemType number.
 function itemCategory(game, itemType, typeName) {
-  const words = String(typeName ?? "");
-  if (itemType !== 3 && itemType !== 2 || /ornament/i.test(words)) {
-    for (const [category, re] of CATEGORY_WORDS) if (re.test(words)) return category;
+  let typeWords = typeName;
+  if (typeName === null || typeName === undefined) {
+    typeWords = "";
   }
-  return CATEGORY_TYPES[game][itemType] ?? "Other";
+  typeWords = String(typeWords);
+
+  const isPlainGear = itemType === 3 || itemType === 2;
+  if (!isPlainGear || /ornament/i.test(typeWords)) {
+    for (const [category, wordPattern] of CATEGORY_WORDS) {
+      if (wordPattern.test(typeWords)) {
+        return category;
+      }
+    }
+  }
+
+  const categoryFromType = CATEGORY_TYPES[game][itemType];
+  if (categoryFromType === null || categoryFromType === undefined) {
+    return "Other";
+  }
+  return categoryFromType;
 }
 
 // Bungie keeps vendors, the packs a vendor sells (bundles) and the pages
@@ -173,130 +287,295 @@ function itemCategory(game, itemType, typeName) {
 // vendor to this one as its parent.
 const CONTENTS_MAX = 300;
 
-function contentsOf(hashes, itemInfo, skip) {
-  const out = [];
-  const seen = new Set();
+// Turns a list of item hashes into the short "contents" list stored on a
+// vendor row: { hash, name, type } for each distinct, named item, at most
+// CONTENTS_MAX of them. `shouldSkip` is an optional function that returns
+// true for items to leave out.
+function contentsOf(hashes, itemInfo, shouldSkip) {
+  const contents = [];
+  const seenHashes = new Set();
   for (const hash of hashes) {
     const info = itemInfo.get(hash);
-    if (!info || seen.has(hash) || skip?.(info)) continue;
-    seen.add(hash);
-    out.push({ hash, name: info.name, type: info.type || undefined });
-    if (out.length >= CONTENTS_MAX) break;
-  }
-  return out;
-}
-
-function vendorMetaD2(all, itemInfo) {
-  const baseKind = (d) =>
-    d.displayProperties?.subtitle ? "vendor" : !d.vendorIdentifier && !d.displayProperties?.largeIcon ? "bundle" : "screen";
-  const parents = new Map();
-  for (const p of Object.values(all)) {
-    for (const entry of p.itemList ?? []) {
-      const child = itemInfo.get(entry.itemHash)?.opens;
-      if (!child || child === p.hash || !all[child]) continue;
-      if (!parents.has(child)) parents.set(child, new Set());
-      parents.get(child).add(p.hash);
+    if (!info) {
+      continue;
+    }
+    if (seenHashes.has(hash)) {
+      continue;
+    }
+    if (shouldSkip !== null && shouldSkip !== undefined && shouldSkip(info)) {
+      continue;
+    }
+    seenHashes.add(hash);
+    let itemType = info.type;
+    if (!itemType) {
+      itemType = undefined;
+    }
+    contents.push({ hash, name: info.name, type: itemType });
+    if (contents.length >= CONTENTS_MAX) {
+      break;
     }
   }
+  return contents;
+}
+
+// Works out, for every Destiny 2 vendor definition, what kind of vendor it
+// is ("vendor", "bundle" or "screen"), which vendors are its parents, and
+// what it contains. Returns a Map from vendor hash to that information.
+function vendorMetadataDestiny2(allVendors, itemInfo) {
+  // The kind a vendor has judging only by its own fields.
+  function baseKind(vendorDefinition) {
+    const displayProperties = displayPropertiesOf(vendorDefinition);
+    if (displayProperties.subtitle) {
+      return "vendor";
+    }
+    if (!vendorDefinition.vendorIdentifier && !displayProperties.largeIcon) {
+      return "bundle";
+    }
+    return "screen";
+  }
+
+  // Map from a child vendor hash to the set of vendor hashes that open it.
+  const parents = new Map();
+  for (const parentVendor of Object.values(allVendors)) {
+    let itemList = parentVendor.itemList;
+    if (itemList === null || itemList === undefined) {
+      itemList = [];
+    }
+    for (const entry of itemList) {
+      const itemInformation = itemInfo.get(entry.itemHash);
+      let childHash = undefined;
+      if (itemInformation !== null && itemInformation !== undefined) {
+        childHash = itemInformation.opens;
+      }
+      if (!childHash || childHash === parentVendor.hash || !allVendors[childHash]) {
+        continue;
+      }
+      if (!parents.has(childHash)) {
+        parents.set(childHash, new Set());
+      }
+      parents.get(childHash).add(parentVendor.hash);
+    }
+  }
+
   // A screen with no vendor above it, however far up, is shown as a vendor.
-  const underVendor = (hash) => {
-    const seen = new Set([hash]);
-    const queue = [...(parents.get(hash) ?? [])];
+  function isUnderVendor(startHash) {
+    const seenHashes = new Set([startHash]);
+    let startParents = parents.get(startHash);
+    if (startParents === null || startParents === undefined) {
+      startParents = [];
+    }
+    const queue = [...startParents];
     while (queue.length) {
-      const h = queue.shift();
-      if (seen.has(h)) continue;
-      seen.add(h);
-      if (all[h] && baseKind(all[h]) === "vendor") return true;
-      queue.push(...(parents.get(h) ?? []));
+      const currentHash = queue.shift();
+      if (seenHashes.has(currentHash)) {
+        continue;
+      }
+      seenHashes.add(currentHash);
+      if (allVendors[currentHash] && baseKind(allVendors[currentHash]) === "vendor") {
+        return true;
+      }
+      let currentParents = parents.get(currentHash);
+      if (currentParents === null || currentParents === undefined) {
+        currentParents = [];
+      }
+      queue.push(...currentParents);
     }
     return false;
-  };
-  const meta = new Map();
-  for (const d of Object.values(all)) {
-    if (!d.displayProperties?.name || d.redacted) continue;
-    let kind = baseKind(d);
-    if (kind === "screen" && !underVendor(d.hash)) kind = "vendor";
+  }
+
+  const metadata = new Map();
+  for (const vendorDefinition of Object.values(allVendors)) {
+    if (!displayPropertiesOf(vendorDefinition).name || vendorDefinition.redacted) {
+      continue;
+    }
+    let kind = baseKind(vendorDefinition);
+    if (kind === "screen" && !isUnderVendor(vendorDefinition.hash)) {
+      kind = "vendor";
+    }
+
+    let vendorItemList = vendorDefinition.itemList;
+    if (vendorItemList === null || vendorItemList === undefined) {
+      vendorItemList = [];
+    }
     // Items that only open one of this vendor's screens are shown as the screen.
     const contents = contentsOf(
-      (d.itemList ?? []).map((e) => e.itemHash),
+      vendorItemList.map((entry) => {
+        return entry.itemHash;
+      }),
       itemInfo,
-      (info) => info.opens && all[info.opens] && baseKind(all[info.opens]) === "screen",
+      (info) => {
+        return Boolean(info.opens && allVendors[info.opens] && baseKind(allVendors[info.opens]) === "screen");
+      },
     );
-    meta.set(d.hash, { vendorKind: kind, parents: [...(parents.get(d.hash) ?? [])], contents });
+
+    let parentHashes = parents.get(vendorDefinition.hash);
+    if (parentHashes === null || parentHashes === undefined) {
+      parentHashes = [];
+    }
+    metadata.set(vendorDefinition.hash, { vendorKind: kind, parents: [...parentHashes], contents });
   }
-  return meta;
+  return metadata;
 }
 
-function display(def) {
-  const p = def.displayProperties ?? {};
-  return {
-    name: typeof p.name === "string" ? p.name.trim() : "",
-    description: typeof p.description === "string" ? p.description.trim() : "",
-    icon: p.hasIcon === false ? "" : (p.icon ?? ""),
-  };
+// The name, description and icon of a Destiny 2 definition, trimmed, with
+// empty strings when a field is missing.
+function display(definitionData) {
+  const displayProperties = displayPropertiesOf(definitionData);
+
+  let name = "";
+  if (typeof displayProperties.name === "string") {
+    name = displayProperties.name.trim();
+  }
+  let description = "";
+  if (typeof displayProperties.description === "string") {
+    description = displayProperties.description.trim();
+  }
+  let icon = "";
+  if (displayProperties.hasIcon !== false) {
+    icon = displayProperties.icon;
+    if (icon === null || icon === undefined) {
+      icon = "";
+    }
+  }
+  return { name, description, icon };
 }
 
 // Small copy of displayProperties, without the icon sequences and the like.
-function trimDisplay(def) {
-  const p = def.displayProperties ?? {};
-  return { name: p.name, description: p.description, icon: p.icon, hasIcon: p.hasIcon };
-}
-
-function pick(def, keys) {
-  const out = {};
-  for (const key of keys) if (def[key] !== undefined) out[key] = def[key];
-  return out;
-}
-
-// Turns one raw definition into [row] or null to skip it.
-const SHAPES = {
-  DestinyDestinationDefinition: (def) => ({
-    ...pick(def, ["hash", "index", "placeHash", "defaultFreeroamActivityHash"]),
-    displayProperties: trimDisplay(def),
-  }),
-  DestinyPlaceDefinition: (def) => ({ ...pick(def, ["hash", "index"]), displayProperties: trimDisplay(def) }),
-  DestinyClassDefinition: (def) => ({ ...pick(def, ["hash", "index", "classType"]), displayProperties: trimDisplay(def) }),
-  DestinyDamageTypeDefinition: (def) => ({ ...pick(def, ["hash", "index", "enumValue"]), displayProperties: trimDisplay(def) }),
-  DestinyRaceDefinition: (def) => ({ ...pick(def, ["hash", "index", "raceType"]), displayProperties: trimDisplay(def) }),
-  DestinyFactionDefinition: (def) => ({ ...pick(def, ["hash", "index", "progressionHash"]), displayProperties: trimDisplay(def) }),
-  DestinyVendorDefinition: (def, { vendorMeta }) => ({
-    ...pick(def, ["hash", "index", "factionHash", "enabled", "vendorIdentifier"]),
-    displayProperties: { ...trimDisplay(def), subtitle: def.displayProperties?.subtitle },
-    image: imagePath(def.displayProperties?.largeIcon),
-    ...vendorMeta?.get(def.hash),
-  }),
-  DestinyLoreDefinition: (def) => ({ ...pick(def, ["hash", "index"]), displayProperties: trimDisplay(def), subtitle: def.subtitle }),
-};
-
-function guessKind(typeName, name) {
-  const text = `${typeName ?? ""} ${name ?? ""}`.toLowerCase();
-  if (/\braid\b/.test(text)) return "raid";
-  if (/\bdungeon\b/.test(text)) return "dungeon";
-  if (/\bstrike\b/.test(text)) return "strike";
-  return null;
-}
-
-function shapeActivity(def, typeNames) {
-  const typeName = typeNames.get(def.activityTypeHash) ?? null;
+function trimDisplay(definitionData) {
+  const displayProperties = displayPropertiesOf(definitionData);
   return {
-    ...pick(def, ["hash", "index", "activityTypeHash", "destinationHash", "placeHash", "activityLightLevel", "isPvP"]),
-    displayProperties: trimDisplay(def),
-    activityTypeName: typeName,
-    kindGuess: guessKind(typeName, def.displayProperties?.name),
-    image: imagePath(def.pgcrImage),
+    name: displayProperties.name,
+    description: displayProperties.description,
+    icon: displayProperties.icon,
+    hasIcon: displayProperties.hasIcon,
   };
 }
 
-// Every named item, not only weapons and armour.
-function shapeItem(def) {
-  if (def.blacklisted) return null;
+// Copies only the listed keys of a definition (those that are present).
+function pick(definitionData, keys) {
+  const picked = {};
+  for (const key of keys) {
+    if (definitionData[key] !== undefined) {
+      picked[key] = definitionData[key];
+    }
+  }
+  return picked;
+}
+
+// Turns one raw definition into the data stored on its row. Returns an
+// object for each kind of definition (null or undefined means "skip it").
+const SHAPES = {
+  DestinyDestinationDefinition: (definitionData) => {
+    return {
+      ...pick(definitionData, ["hash", "index", "placeHash", "defaultFreeroamActivityHash"]),
+      displayProperties: trimDisplay(definitionData),
+    };
+  },
+  DestinyPlaceDefinition: (definitionData) => {
+    return { ...pick(definitionData, ["hash", "index"]), displayProperties: trimDisplay(definitionData) };
+  },
+  DestinyClassDefinition: (definitionData) => {
+    return { ...pick(definitionData, ["hash", "index", "classType"]), displayProperties: trimDisplay(definitionData) };
+  },
+  DestinyDamageTypeDefinition: (definitionData) => {
+    return { ...pick(definitionData, ["hash", "index", "enumValue"]), displayProperties: trimDisplay(definitionData) };
+  },
+  DestinyRaceDefinition: (definitionData) => {
+    return { ...pick(definitionData, ["hash", "index", "raceType"]), displayProperties: trimDisplay(definitionData) };
+  },
+  DestinyFactionDefinition: (definitionData) => {
+    return { ...pick(definitionData, ["hash", "index", "progressionHash"]), displayProperties: trimDisplay(definitionData) };
+  },
+  DestinyVendorDefinition: (definitionData, { vendorMetadata }) => {
+    const vendorDisplayProperties = displayPropertiesOf(definitionData);
+    // The kind, parents and contents worked out by vendorMetadataDestiny2.
+    let vendorExtras = undefined;
+    if (vendorMetadata !== null && vendorMetadata !== undefined) {
+      vendorExtras = vendorMetadata.get(definitionData.hash);
+    }
+    return {
+      ...pick(definitionData, ["hash", "index", "factionHash", "enabled", "vendorIdentifier"]),
+      displayProperties: { ...trimDisplay(definitionData), subtitle: vendorDisplayProperties.subtitle },
+      image: imagePath(vendorDisplayProperties.largeIcon),
+      ...vendorExtras,
+    };
+  },
+  DestinyLoreDefinition: (definitionData) => {
+    return {
+      ...pick(definitionData, ["hash", "index"]),
+      displayProperties: trimDisplay(definitionData),
+      subtitle: definitionData.subtitle,
+    };
+  },
+};
+
+// Guesses whether an activity is a raid, dungeon or strike from the words
+// in its type name and its own name. Returns null when none of them fit.
+function guessKind(typeName, name) {
+  let typeWords = typeName;
+  if (typeName === null || typeName === undefined) {
+    typeWords = "";
+  }
+  let nameWords = name;
+  if (name === null || name === undefined) {
+    nameWords = "";
+  }
+  const text = `${typeWords} ${nameWords}`.toLowerCase();
+  if (/\braid\b/.test(text)) {
+    return "raid";
+  }
+  if (/\bdungeon\b/.test(text)) {
+    return "dungeon";
+  }
+  if (/\bstrike\b/.test(text)) {
+    return "strike";
+  }
+  return null;
+}
+
+// Builds the stored data for a Destiny 2 activity, naming its activity type
+// from the `typeNames` map (hash -> name).
+function shapeActivity(definitionData, typeNames) {
+  let typeName = typeNames.get(definitionData.activityTypeHash);
+  if (typeName === null || typeName === undefined) {
+    typeName = null;
+  }
   return {
-    ...pick(def, ["hash", "itemType", "itemSubType", "classType", "defaultDamageTypeHash", "loreHash"]),
-    tierTypeName: def.inventory?.tierTypeName,
-    itemTypeDisplayName: def.itemTypeDisplayName,
-    category: itemCategory("d2", def.itemType, def.itemTypeDisplayName),
-    screenshot: imagePath(def.screenshot),
-    previewVendorHash: def.preview?.previewVendorHash || undefined,
+    ...pick(definitionData, ["hash", "index", "activityTypeHash", "destinationHash", "placeHash", "activityLightLevel", "isPvP"]),
+    displayProperties: trimDisplay(definitionData),
+    activityTypeName: typeName,
+    kindGuess: guessKind(typeName, displayPropertiesOf(definitionData).name),
+    image: imagePath(definitionData.pgcrImage),
+  };
+}
+
+// Every named item, not only weapons and armour. Returns null for items
+// Bungie has blacklisted, so they are skipped.
+function shapeItem(definitionData) {
+  if (definitionData.blacklisted) {
+    return null;
+  }
+
+  let tierTypeName = undefined;
+  if (definitionData.inventory !== null && definitionData.inventory !== undefined) {
+    tierTypeName = definitionData.inventory.tierTypeName;
+  }
+
+  let previewVendorHash = undefined;
+  if (definitionData.preview !== null && definitionData.preview !== undefined) {
+    previewVendorHash = definitionData.preview.previewVendorHash;
+  }
+  if (!previewVendorHash) {
+    previewVendorHash = undefined;
+  }
+
+  return {
+    ...pick(definitionData, ["hash", "itemType", "itemSubType", "classType", "defaultDamageTypeHash", "loreHash"]),
+    tierTypeName,
+    itemTypeDisplayName: definitionData.itemTypeDisplayName,
+    category: itemCategory("d2", definitionData.itemType, definitionData.itemTypeDisplayName),
+    screenshot: imagePath(definitionData.screenshot),
+    previewVendorHash,
   };
 }
 
@@ -304,15 +583,17 @@ function shapeItem(def) {
 // Upserting
 // ---------------------------------------------------------------------------
 
+// Writes manifest rows to the database in batches, inserting new rows and
+// replacing existing ones (matched on game, definition and hash).
 async function upsertRows(rows) {
-  for (let i = 0; i < rows.length; i += BATCH) {
-    const slice = rows.slice(i, i + BATCH);
+  for (let startIndex = 0; startIndex < rows.length; startIndex += BATCH_SIZE) {
+    const batch = rows.slice(startIndex, startIndex + BATCH_SIZE);
     await fetchPolite(
-      `${env.supabaseUrl}/rest/v1/destinycorridors_manifest?on_conflict=game,definition,hash`,
+      `${environmentSettings.supabaseUrl}/rest/v1/destinycorridors_manifest?on_conflict=game,definition,hash`,
       {
         method: "POST",
-        headers: dbHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
-        body: JSON.stringify(slice),
+        headers: databaseHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+        body: JSON.stringify(batch),
       },
       "upsert",
     );
@@ -324,85 +605,132 @@ async function upsertRows(rows) {
 // One game's manifest
 // ---------------------------------------------------------------------------
 
-// definition -> Map(lowercase name -> [hash, ...]), used for the name matching.
-async function syncD2(summary) {
+// Reads Destiny 2's manifest, stores each wanted definition as rows, and
+// returns definition -> Map(lowercase name -> [hash, ...]), used for the
+// name matching. Returns null when the manifest cannot be read.
+async function syncDestiny2(summary) {
   console.log("Destiny 2: reading the manifest index");
-  const index = await bungieJson("/Platform/Destiny2/Manifest/");
-  const paths = index?.Response?.jsonWorldComponentContentPaths?.en;
-  if (!paths) {
+  const manifestIndex = await bungieJson("/Platform/Destiny2/Manifest/");
+  const contentPaths = valueAtPath(manifestIndex, ["Response", "jsonWorldComponentContentPaths", "en"]);
+  if (!contentPaths) {
     console.log("  No manifest paths in the reply. Skipping Destiny 2.");
     summary.notes.push("D2: manifest index had no jsonWorldComponentContentPaths.en");
     return null;
   }
-  console.log(`  Manifest version ${index.Response.version}`);
+  console.log(`  Manifest version ${manifestIndex.Response.version}`);
 
   const names = {};
   const typeNames = new Map();
   const itemInfo = new Map(); // hash -> { name, type, opens }
-  let vendorMeta = null;
+  let vendorMetadata = null;
   const syncedAt = new Date().toISOString();
 
-  for (const definition of D2_DEFINITIONS) {
-    const path = paths[definition];
-    if (!path) {
+  for (const definition of DESTINY_2_DEFINITIONS) {
+    const contentPath = contentPaths[definition];
+    if (!contentPath) {
       console.log(`  ${definition}: not in this manifest, skipped`);
       summary.notes.push(`D2: ${definition} missing from manifest`);
       continue;
     }
     console.log(`  ${definition}: downloading`);
-    const res = await fetchPolite(`${BUNGIE}${path}`, {}, definition);
-    const all = await res.json();
+    const response = await fetchPolite(`${BUNGIE_BASE_URL}${contentPath}`, {}, definition);
+    const allDefinitions = await response.json();
 
     // Kept for the weapons and armour tables, built once both games are read.
     if (definition === "DestinyDamageTypeDefinition") {
-      for (const [hash, def] of Object.entries(all)) gearSource.d2Damage.set(Number(hash), display(def).name);
+      for (const [hash, definitionData] of Object.entries(allDefinitions)) {
+        gearSource.destiny2DamageNames.set(Number(hash), display(definitionData).name);
+      }
     } else if (definition === "DestinyInventoryItemDefinition") {
-      collectGearD2(all);
-      for (const [hash, def] of Object.entries(all)) {
-        const { name } = display(def);
-        if (name && !def.redacted && !def.blacklisted) {
-          itemInfo.set(Number(hash), { name, type: text1(def.itemTypeDisplayName), opens: def.preview?.previewVendorHash || null });
+      collectGearDestiny2(allDefinitions);
+      for (const [hash, definitionData] of Object.entries(allDefinitions)) {
+        const { name } = display(definitionData);
+        if (name && !definitionData.redacted && !definitionData.blacklisted) {
+          let opensVendorHash = null;
+          if (definitionData.preview !== null && definitionData.preview !== undefined) {
+            opensVendorHash = definitionData.preview.previewVendorHash;
+          }
+          if (!opensVendorHash) {
+            opensVendorHash = null;
+          }
+          itemInfo.set(Number(hash), { name, type: trimmedText(definitionData.itemTypeDisplayName), opens: opensVendorHash });
         }
       }
     } else if (definition === "DestinyVendorDefinition") {
-      vendorMeta = vendorMetaD2(all, itemInfo);
+      vendorMetadata = vendorMetadataDestiny2(allDefinitions, itemInfo);
     } else if (definition === "DestinyLoreDefinition") {
-      for (const [hash, def] of Object.entries(all)) {
-        const { name, description } = display(def);
-        if (description) gearSource.d2Lore.set(Number(hash), { name, text: description });
+      for (const [hash, definitionData] of Object.entries(allDefinitions)) {
+        const { name, description } = display(definitionData);
+        if (description) {
+          gearSource.destiny2LoreEntries.set(Number(hash), { name, text: description });
+        }
       }
     }
 
+    // Activity types are only used to name activities, so they are not stored.
     if (definition === "DestinyActivityTypeDefinition") {
-      for (const [hash, def] of Object.entries(all)) typeNames.set(Number(hash), display(def).name);
-      continue; // helper only
+      for (const [hash, definitionData] of Object.entries(allDefinitions)) {
+        typeNames.set(Number(hash), display(definitionData).name);
+      }
+      continue;
     }
 
     const rows = [];
-    const byName = new Map();
-    for (const [hashKey, def] of Object.entries(all)) {
+    const hashesByName = new Map();
+    for (const [hashKey, definitionData] of Object.entries(allDefinitions)) {
       const hash = Number(hashKey);
-      if (!Number.isFinite(hash) || def.redacted) continue;
-      const { name, description, icon } = display(def);
-      if (!name) continue;
+      if (!Number.isFinite(hash) || definitionData.redacted) {
+        continue;
+      }
+      const { name, description, icon } = display(definitionData);
+      if (!name) {
+        continue;
+      }
 
       let data;
-      if (definition === "DestinyActivityDefinition") data = shapeActivity(def, typeNames);
-      else if (definition === "DestinyInventoryItemDefinition") data = shapeItem(def);
-      else data = SHAPES[definition]?.(def, { vendorMeta });
-      if (!data) continue;
+      if (definition === "DestinyActivityDefinition") {
+        data = shapeActivity(definitionData, typeNames);
+      } else if (definition === "DestinyInventoryItemDefinition") {
+        data = shapeItem(definitionData);
+      } else {
+        const shapeFunction = SHAPES[definition];
+        if (shapeFunction !== null && shapeFunction !== undefined) {
+          data = shapeFunction(definitionData, { vendorMetadata });
+        }
+      }
+      if (!data) {
+        continue;
+      }
 
-      rows.push({ game: "d2", definition, hash, name, description: description || null, icon: icon || null, data, synced_at: syncedAt });
-      refImages.set(`d2:${definition}:${hash}`, { icon: imagePath(icon), image: data.image ?? data.screenshot });
-      const key = name.toLowerCase();
-      if (!byName.has(key)) byName.set(key, []);
-      byName.get(key).push(hash);
+      let descriptionOrNull = description;
+      if (!descriptionOrNull) {
+        descriptionOrNull = null;
+      }
+      let iconOrNull = icon;
+      if (!iconOrNull) {
+        iconOrNull = null;
+      }
+      rows.push({ game: "d2", definition, hash, name, description: descriptionOrNull, icon: iconOrNull, data, synced_at: syncedAt });
+
+      let referenceImage = data.image;
+      if (referenceImage === null || referenceImage === undefined) {
+        referenceImage = data.screenshot;
+      }
+      referenceImages.set(`d2:${definition}:${hash}`, { icon: imagePath(icon), image: referenceImage });
+
+      const lowercaseName = name.toLowerCase();
+      if (!hashesByName.has(lowercaseName)) {
+        hashesByName.set(lowercaseName, []);
+      }
+      hashesByName.get(lowercaseName).push(hash);
     }
 
-    names[definition] = byName;
+    names[definition] = hashesByName;
     summary.counts[`d2 ${definition}`] = rows.length;
-    console.log(`  ${definition}: ${rows.length} rows${dryRun ? " (dry run, not written)" : ""}`);
-    if (!dryRun) await upsertRows(rows);
+    console.log(`  ${definition}: ${rows.length} rows${dryRunNote}`);
+    if (!isDryRun) {
+      await upsertRows(rows);
+    }
   }
   return names;
 }
@@ -417,17 +745,38 @@ async function syncD2(summary) {
 // (activityName, not displayProperties.name), so each one is read here.
 
 const MISSING_ICON = "/img/misc/missing_icon.png";
-const icon1 = (path) => (typeof path === "string" && path && path !== MISSING_ICON ? path : "");
-const text1 = (value) => (typeof value === "string" ? value.trim() : "");
-// Destiny 1 wrote its class item names in quotes ("Light Beyond").
-const d1Name = (value) => text1(value).replace(/^["\u201c](.+)["\u201d]$/, "$1").trim();
+
+// A Destiny 1 icon path, or "" when it is missing or Bungie's placeholder.
+function cleanIconPath(path) {
+  if (typeof path === "string" && path && path !== MISSING_ICON) {
+    return path;
+  }
+  return "";
+}
+
+// A string with its surrounding spaces removed, or "" for anything that is
+// not a string.
+function trimmedText(value) {
+  if (typeof value === "string") {
+    return value.trim();
+  }
+  return "";
+}
+
+// Destiny 1 wrote its class item names in quotes ("Light Beyond"); this
+// removes the quotes.
+function destiny1Name(value) {
+  return trimmedText(value).replace(/^["\u201c](.+)["\u201d]$/, "$1").trim();
+}
 
 // Grimoire text is small HTML: keep the words and the line breaks.
 function plain(html) {
-  return text1(html)
+  return trimmedText(html)
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, "")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#(\d+);/g, (match, codePoint) => {
+      return String.fromCodePoint(Number(codePoint));
+    })
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, "<")
@@ -438,92 +787,162 @@ function plain(html) {
     .trim();
 }
 
-// definition -> (def, helpers) => { name, description, icon, data } or null.
-const D1_SHAPES = {
-  DestinyDestinationDefinition: (d) => ({
-    name: d.destinationName, description: d.destinationDescription, icon: d.icon,
-    data: pick(d, ["hash", "index", "placeHash", "destinationIdentifier", "locationIdentifier"]),
-  }),
-  DestinyPlaceDefinition: (d) => ({
-    name: d.placeName, description: d.placeDescription, icon: d.icon,
-    data: pick(d, ["hash", "index"]),
-  }),
-  DestinyActivityDefinition: (d, { typeNames }) => {
-    const activityTypeName = typeNames.get(d.activityTypeHash) ?? null;
+// definition -> (definitionData, helpers) => { name, description, icon, data }
+// (or null to skip). Destiny 1 definitions use their own field names, so
+// each kind is read separately here.
+const DESTINY_1_SHAPES = {
+  DestinyDestinationDefinition: (definitionData) => {
     return {
-      name: d.activityName, description: d.activityDescription, icon: d.icon,
+      name: definitionData.destinationName, description: definitionData.destinationDescription, icon: definitionData.icon,
+      data: pick(definitionData, ["hash", "index", "placeHash", "destinationIdentifier", "locationIdentifier"]),
+    };
+  },
+  DestinyPlaceDefinition: (definitionData) => {
+    return {
+      name: definitionData.placeName, description: definitionData.placeDescription, icon: definitionData.icon,
+      data: pick(definitionData, ["hash", "index"]),
+    };
+  },
+  DestinyActivityDefinition: (definitionData, { typeNames }) => {
+    let activityTypeName = typeNames.get(definitionData.activityTypeHash);
+    if (activityTypeName === null || activityTypeName === undefined) {
+      activityTypeName = null;
+    }
+    return {
+      name: definitionData.activityName, description: definitionData.activityDescription, icon: definitionData.icon,
       data: {
-        ...pick(d, ["hash", "index", "activityTypeHash", "destinationHash", "placeHash", "activityLevel", "tier"]),
+        ...pick(definitionData, ["hash", "index", "activityTypeHash", "destinationHash", "placeHash", "activityLevel", "tier"]),
         activityTypeName,
-        kindGuess: guessKind(activityTypeName, d.activityName),
-        image: imagePath(d.pgcrImage),
+        kindGuess: guessKind(activityTypeName, definitionData.activityName),
+        image: imagePath(definitionData.pgcrImage),
       },
     };
   },
-  DestinyClassDefinition: (d) => ({ name: d.className, data: pick(d, ["hash", "index", "classType"]) }),
-  DestinyDamageTypeDefinition: (d) => ({
-    name: d.damageTypeName, description: d.description, icon: d.iconPath,
-    data: pick(d, ["hash", "index", "enumValue"]),
-  }),
-  DestinyRaceDefinition: (d) => ({ name: d.raceName, description: d.raceDescription, data: pick(d, ["hash", "index", "raceType"]) }),
-  DestinyFactionDefinition: (d) => ({
-    name: d.factionName, description: d.factionDescription, icon: d.factionIcon,
-    data: pick(d, ["hash", "index", "progressionHash"]),
-  }),
+  DestinyClassDefinition: (definitionData) => {
+    return { name: definitionData.className, data: pick(definitionData, ["hash", "index", "classType"]) };
+  },
+  DestinyDamageTypeDefinition: (definitionData) => {
+    return {
+      name: definitionData.damageTypeName, description: definitionData.description, icon: definitionData.iconPath,
+      data: pick(definitionData, ["hash", "index", "enumValue"]),
+    };
+  },
+  DestinyRaceDefinition: (definitionData) => {
+    return {
+      name: definitionData.raceName, description: definitionData.raceDescription,
+      data: pick(definitionData, ["hash", "index", "raceType"]),
+    };
+  },
+  DestinyFactionDefinition: (definitionData) => {
+    return {
+      name: definitionData.factionName, description: definitionData.factionDescription, icon: definitionData.factionIcon,
+      data: pick(definitionData, ["hash", "index", "progressionHash"]),
+    };
+  },
   // Real vendors and kiosks have a VENDOR_ identifier; the rest are packages
   // and treasures (bundles). Each lists what it offers in sales.
-  DestinyVendorDefinition: (d, { itemInfo }) => {
-    const v = d.summary ?? {};
-    const id = text1(v.vendorIdentifier);
+  DestinyVendorDefinition: (definitionData, { itemInfo }) => {
+    let vendorSummary = definitionData.summary;
+    if (vendorSummary === null || vendorSummary === undefined) {
+      vendorSummary = {};
+    }
+    const vendorIdentifier = trimmedText(vendorSummary.vendorIdentifier);
+
+    let vendorKind = "bundle";
+    if (vendorIdentifier.startsWith("VENDOR_")) {
+      vendorKind = "vendor";
+    }
+
+    let hash = definitionData.hash;
+    if (hash === null || hash === undefined) {
+      hash = vendorSummary.vendorHash;
+    }
+
+    let sales = definitionData.sales;
+    if (sales === null || sales === undefined) {
+      sales = [];
+    }
+
     return {
-      name: v.vendorName, description: v.vendorDescription, icon: v.vendorIcon,
+      name: vendorSummary.vendorName, description: vendorSummary.vendorDescription, icon: vendorSummary.vendorIcon,
       data: {
-        hash: d.hash ?? v.vendorHash, index: d.index, factionHash: v.factionHash, vendorIdentifier: v.vendorIdentifier,
-        vendorKind: id.startsWith("VENDOR_") ? "vendor" : "bundle",
-        contents: contentsOf((d.sales ?? []).map((s) => s.itemHash), itemInfo),
+        hash, index: definitionData.index, factionHash: vendorSummary.factionHash, vendorIdentifier: vendorSummary.vendorIdentifier,
+        vendorKind,
+        contents: contentsOf(sales.map((sale) => {
+          return sale.itemHash;
+        }), itemInfo),
       },
     };
   },
   // Every named item, not only weapons and armour.
-  DestinyInventoryItemDefinition: (d) => ({
-    name: d1Name(d.itemName), description: d.itemDescription, icon: d.hasIcon === false ? "" : d.icon,
-    data: {
-      ...pick(d, ["hash", "itemType", "itemSubType", "classType", "tierTypeName", "itemTypeName"]),
-      category: itemCategory("d1", d.itemType, d.itemTypeName),
-    },
-  }),
+  DestinyInventoryItemDefinition: (definitionData) => {
+    let icon = definitionData.icon;
+    if (definitionData.hasIcon === false) {
+      icon = "";
+    }
+    return {
+      name: destiny1Name(definitionData.itemName), description: definitionData.itemDescription, icon,
+      data: {
+        ...pick(definitionData, ["hash", "itemType", "itemSubType", "classType", "tierTypeName", "itemTypeName"]),
+        category: itemCategory("d1", definitionData.itemType, definitionData.itemTypeName),
+      },
+    };
+  },
   // Destiny 1's lore: the Grimoire cards, read on Bungie.net in their day.
-  DestinyGrimoireCardDefinition: (d) => ({
-    hash: d.cardId,
-    name: d.cardName, description: plain(d.cardDescription), icon: "",
-    data: { cardId: d.cardId, cardIntro: plain(d.cardIntro), rarity: d.rarity, points: d.points },
-  }),
+  DestinyGrimoireCardDefinition: (definitionData) => {
+    return {
+      hash: definitionData.cardId,
+      name: definitionData.cardName, description: plain(definitionData.cardDescription), icon: "",
+      data: {
+        cardId: definitionData.cardId, cardIntro: plain(definitionData.cardIntro),
+        rarity: definitionData.rarity, points: definitionData.points,
+      },
+    };
+  },
 };
 
-// A .content file is a zip holding one SQLite database. Reads that one file.
+// A .content file is a zip holding one SQLite database. Reads that one file
+// (stored or deflated) and returns its bytes.
 async function unzipSingle(buffer) {
   const { inflateRawSync } = await import("node:zlib");
-  const buf = Buffer.from(buffer);
+  const bytes = Buffer.from(buffer);
+
   // End of central directory: signature 0x06054b50, within the last 64 KB.
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
-    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  let endOfDirectoryOffset = -1;
+  for (let offset = bytes.length - 22; offset >= Math.max(0, bytes.length - 65557); offset -= 1) {
+    if (bytes.readUInt32LE(offset) === 0x06054b50) {
+      endOfDirectoryOffset = offset;
+      break;
+    }
   }
-  if (eocd < 0) throw new Error("the D1 manifest is not a zip file");
-  const central = buf.readUInt32LE(eocd + 16);
-  if (buf.readUInt32LE(central) !== 0x02014b50) throw new Error("the D1 manifest zip has no central directory");
-  const method = buf.readUInt16LE(central + 10);
-  const compressed = buf.readUInt32LE(central + 20);
-  const local = buf.readUInt32LE(central + 42);
-  if (buf.readUInt32LE(local) !== 0x04034b50) throw new Error("the D1 manifest zip is damaged");
-  const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
-  const data = buf.subarray(start, start + compressed);
-  if (method === 0) return data;
-  if (method === 8) return inflateRawSync(data);
-  throw new Error(`the D1 manifest zip uses compression method ${method}`);
+  if (endOfDirectoryOffset < 0) {
+    throw new Error("the D1 manifest is not a zip file");
+  }
+  const centralDirectoryOffset = bytes.readUInt32LE(endOfDirectoryOffset + 16);
+  if (bytes.readUInt32LE(centralDirectoryOffset) !== 0x02014b50) {
+    throw new Error("the D1 manifest zip has no central directory");
+  }
+  const compressionMethod = bytes.readUInt16LE(centralDirectoryOffset + 10);
+  const compressedSize = bytes.readUInt32LE(centralDirectoryOffset + 20);
+  const localHeaderOffset = bytes.readUInt32LE(centralDirectoryOffset + 42);
+  if (bytes.readUInt32LE(localHeaderOffset) !== 0x04034b50) {
+    throw new Error("the D1 manifest zip is damaged");
+  }
+  const fileStart = localHeaderOffset + 30 + bytes.readUInt16LE(localHeaderOffset + 26) + bytes.readUInt16LE(localHeaderOffset + 28);
+  const fileBytes = bytes.subarray(fileStart, fileStart + compressedSize);
+  if (compressionMethod === 0) {
+    return fileBytes;
+  }
+  if (compressionMethod === 8) {
+    return inflateRawSync(fileBytes);
+  }
+  throw new Error(`the D1 manifest zip uses compression method ${compressionMethod}`);
 }
 
-async function syncD1(summary) {
+// Reads Destiny 1's manifest (a zipped SQLite database), stores each wanted
+// definition as rows, and returns definition -> Map(lowercase name -> [hash]).
+// Returns null when the manifest cannot be read.
+async function syncDestiny1(summary) {
   console.log("Destiny 1: reading the manifest index");
   let sqlite;
   try {
@@ -534,77 +953,136 @@ async function syncD1(summary) {
     return null;
   }
 
-  const index = await bungieJson("/d1/Platform/Destiny/Manifest/");
-  const path = index?.Response?.mobileWorldContentPaths?.en;
-  if (!path) {
+  const manifestIndex = await bungieJson("/d1/Platform/Destiny/Manifest/");
+  const databasePath = valueAtPath(manifestIndex, ["Response", "mobileWorldContentPaths", "en"]);
+  if (!databasePath) {
     console.log("  No mobileWorldContentPaths.en in the reply. Skipping Destiny 1.");
     summary.notes.push("D1: manifest index had no mobileWorldContentPaths.en");
     return null;
   }
-  console.log(`  Manifest version ${index.Response.version}`);
+  console.log(`  Manifest version ${manifestIndex.Response.version}`);
   console.log("  Downloading the world database");
-  const zipped = await (await fetchPolite(`${BUNGIE}${path}`, {}, "D1 world database")).arrayBuffer();
+  const zippedResponse = await fetchPolite(`${BUNGIE_BASE_URL}${databasePath}`, {}, "D1 world database");
+  const zipped = await zippedResponse.arrayBuffer();
 
   const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const dir = await mkdtemp(join(tmpdir(), "destinycorridors-d1-"));
-  const file = join(dir, "world.sqlite");
-  await writeFile(file, await unzipSingle(zipped));
-  const db = new sqlite.DatabaseSync(file, { readOnly: true });
-  const decoder = new TextDecoder();
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), "destinycorridors-d1-"));
+  const databaseFile = join(temporaryDirectory, "world.sqlite");
+  await writeFile(databaseFile, await unzipSingle(zipped));
+  const worldDatabase = new sqlite.DatabaseSync(databaseFile, { readOnly: true });
+  const textDecoder = new TextDecoder();
 
   const names = {};
   const syncedAt = new Date().toISOString();
   const typeNames = new Map();
-  const tables = new Set(db.prepare("select name from sqlite_master where type = 'table'").all().map((r) => r.name));
-  const read = (table) =>
-    db.prepare(`select json from "${table}"`).all().map((r) => JSON.parse(typeof r.json === "string" ? r.json : decoder.decode(r.json)));
+  const tables = new Set(
+    worldDatabase
+      .prepare("select name from sqlite_master where type = 'table'")
+      .all()
+      .map((tableRow) => {
+        return tableRow.name;
+      }),
+  );
+
+  // Reads every definition of one table, parsed from its json column.
+  function readTable(table) {
+    const tableRows = worldDatabase.prepare(`select json from "${table}"`).all();
+    return tableRows.map((tableRow) => {
+      let jsonText = tableRow.json;
+      if (typeof jsonText !== "string") {
+        jsonText = textDecoder.decode(tableRow.json);
+      }
+      return JSON.parse(jsonText);
+    });
+  }
 
   const itemInfo = new Map(); // hash -> { name, type }, for what vendors offer
   try {
     if (tables.has("DestinyInventoryItemDefinition")) {
-      for (const d of read("DestinyInventoryItemDefinition")) {
-        const name = d1Name(d.itemName);
-        if (name && !d.redacted) itemInfo.set(Number(d.hash ?? d.itemHash), { name, type: text1(d.itemTypeName) });
+      for (const definitionData of readTable("DestinyInventoryItemDefinition")) {
+        const name = destiny1Name(definitionData.itemName);
+        if (name && !definitionData.redacted) {
+          let itemHash = definitionData.hash;
+          if (itemHash === null || itemHash === undefined) {
+            itemHash = definitionData.itemHash;
+          }
+          itemInfo.set(Number(itemHash), { name, type: trimmedText(definitionData.itemTypeName) });
+        }
       }
     }
     if (tables.has("DestinyActivityTypeDefinition")) {
-      for (const d of read("DestinyActivityTypeDefinition")) typeNames.set(d.activityTypeHash ?? d.hash, text1(d.activityTypeName));
+      for (const definitionData of readTable("DestinyActivityTypeDefinition")) {
+        let typeHash = definitionData.activityTypeHash;
+        if (typeHash === null || typeHash === undefined) {
+          typeHash = definitionData.hash;
+        }
+        typeNames.set(typeHash, trimmedText(definitionData.activityTypeName));
+      }
     }
 
-    for (const [definition, shape] of Object.entries(D1_SHAPES)) {
+    for (const [definition, shape] of Object.entries(DESTINY_1_SHAPES)) {
       if (!tables.has(definition)) {
         console.log(`  ${definition}: not in this manifest, skipped`);
         summary.notes.push(`D1: ${definition} missing from manifest`);
         continue;
       }
       const rows = [];
-      const byName = new Map();
-      for (const def of read(definition)) {
-        if (def.redacted) continue;
-        const out = shape(def, { typeNames, itemInfo });
-        if (!out) continue;
-        const name = text1(out.name);
-        const hash = Number(out.hash ?? def.hash);
-        if (!name || !Number.isFinite(hash)) continue;
-        const description = text1(out.description);
-        const icon = icon1(out.icon);
-        rows.push({ game: "d1", definition, hash, name, description: description || null, icon: icon || null, data: out.data, synced_at: syncedAt });
-        refImages.set(`d1:${definition}:${hash}`, { icon: imagePath(icon), image: out.data?.image });
-        const key = name.toLowerCase();
-        if (!byName.has(key)) byName.set(key, []);
-        byName.get(key).push(hash);
+      const hashesByName = new Map();
+      for (const definitionData of readTable(definition)) {
+        if (definitionData.redacted) {
+          continue;
+        }
+        const shaped = shape(definitionData, { typeNames, itemInfo });
+        if (!shaped) {
+          continue;
+        }
+        const name = trimmedText(shaped.name);
+        let rawHash = shaped.hash;
+        if (rawHash === null || rawHash === undefined) {
+          rawHash = definitionData.hash;
+        }
+        const hash = Number(rawHash);
+        if (!name || !Number.isFinite(hash)) {
+          continue;
+        }
+        const description = trimmedText(shaped.description);
+        const icon = cleanIconPath(shaped.icon);
+
+        let descriptionOrNull = description;
+        if (!descriptionOrNull) {
+          descriptionOrNull = null;
+        }
+        let iconOrNull = icon;
+        if (!iconOrNull) {
+          iconOrNull = null;
+        }
+        rows.push({ game: "d1", definition, hash, name, description: descriptionOrNull, icon: iconOrNull, data: shaped.data, synced_at: syncedAt });
+
+        let referenceImage = undefined;
+        if (shaped.data !== null && shaped.data !== undefined) {
+          referenceImage = shaped.data.image;
+        }
+        referenceImages.set(`d1:${definition}:${hash}`, { icon: imagePath(icon), image: referenceImage });
+
+        const lowercaseName = name.toLowerCase();
+        if (!hashesByName.has(lowercaseName)) {
+          hashesByName.set(lowercaseName, []);
+        }
+        hashesByName.get(lowercaseName).push(hash);
       }
-      names[definition] = byName;
+      names[definition] = hashesByName;
       summary.counts[`d1 ${definition}`] = rows.length;
-      console.log(`  ${definition}: ${rows.length} rows${dryRun ? " (dry run, not written)" : ""}`);
-      if (!dryRun) await upsertRows(rows);
+      console.log(`  ${definition}: ${rows.length} rows${dryRunNote}`);
+      if (!isDryRun) {
+        await upsertRows(rows);
+      }
     }
-    collectGearD1(read, tables);
+    collectGearDestiny1(readTable, tables);
   } finally {
-    db.close();
-    await rm(dir, { recursive: true, force: true });
+    worldDatabase.close();
+    await rm(temporaryDirectory, { recursive: true, force: true });
   }
   return names;
 }
@@ -635,87 +1113,189 @@ const FOUNDRY_NAMES = {
   fotc: "FOTC",
 };
 
+// The display name of the foundry an item belongs to, from its trait ids,
+// or null when it has no foundry trait.
 function foundryOf(traitIds) {
-  const id = (Array.isArray(traitIds) ? traitIds : []).find((t) => typeof t === "string" && t.startsWith("foundry."));
-  if (!id) return null;
-  const key = id.slice("foundry.".length);
-  return FOUNDRY_NAMES[key] ?? key.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  let traitList = [];
+  if (Array.isArray(traitIds)) {
+    traitList = traitIds;
+  }
+  const foundryTrait = traitList.find((traitId) => {
+    return typeof traitId === "string" && traitId.startsWith("foundry.");
+  });
+  if (!foundryTrait) {
+    return null;
+  }
+  const foundryKey = foundryTrait.slice("foundry.".length);
+  const knownName = FOUNDRY_NAMES[foundryKey];
+  if (knownName !== null && knownName !== undefined) {
+    return knownName;
+  }
+  return foundryKey
+    .split("_")
+    .map((word) => {
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(" ");
 }
-const ITEM_DEF = "DestinyInventoryItemDefinition";
 
+const ITEM_DEFINITION_NAME = "DestinyInventoryItemDefinition";
+
+// What was read from each game's manifest, kept until both games are read
+// so the weapons and armour tables can be built from the two together.
 const gearSource = {
-  d1: null, // [{ ...item }] once read
-  d2: null,
-  d1Damage: new Map(), // enumValue -> name
-  d2Damage: new Map(), // hash -> name
-  d1Grimoire: new Map(), // lowercase card name -> text
-  d2Lore: new Map(), // loreHash -> { name, text }
+  destiny1Items: null, // [{ ...item }] once read
+  destiny2Items: null,
+  destiny1DamageNames: new Map(), // enumValue -> name
+  destiny2DamageNames: new Map(), // hash -> name
+  destiny1GrimoireTexts: new Map(), // lowercase card name -> text
+  destiny2LoreEntries: new Map(), // loreHash -> { name, text }
 };
 
 // "Fatebringer (Adept)" -> { base: "Fatebringer", variant: "Adept" }
 function splitVariant(name) {
-  const m = /^(.*\S)\s*\(([^()]+)\)\s*$/.exec(name);
-  return m ? { base: m[1], variant: m[2].trim() } : { base: name, variant: null };
+  const match = /^(.*\S)\s*\(([^()]+)\)\s*$/.exec(name);
+  if (match) {
+    return { base: match[1], variant: match[2].trim() };
+  }
+  return { base: name, variant: null };
 }
 
-function collectGearD2(all) {
-  gearSource.d2 = [];
-  for (const [hashKey, def] of Object.entries(all)) {
-    if (def.redacted || def.equippable === false) continue;
-    if (def.itemType !== 3 && def.itemType !== 2) continue;
-    const tier = def.inventory?.tierTypeName;
-    const name = display(def).name;
-    if (!GEAR_TIERS.has(tier) || !name) continue;
-    gearSource.d2.push({
-      kind: def.itemType === 3 ? "weapon" : "armor",
+// Collects the Destiny 2 exotic and legendary weapons and armour from the
+// item definitions into gearSource.destiny2Items.
+function collectGearDestiny2(allDefinitions) {
+  gearSource.destiny2Items = [];
+  for (const [hashKey, definitionData] of Object.entries(allDefinitions)) {
+    if (definitionData.redacted || definitionData.equippable === false) {
+      continue;
+    }
+    if (definitionData.itemType !== 3 && definitionData.itemType !== 2) {
+      continue;
+    }
+    let tier = undefined;
+    if (definitionData.inventory !== null && definitionData.inventory !== undefined) {
+      tier = definitionData.inventory.tierTypeName;
+    }
+    const name = display(definitionData).name;
+    if (!GEAR_TIERS.has(tier) || !name) {
+      continue;
+    }
+
+    let kind = "armor";
+    if (definitionData.itemType === 3) {
+      kind = "weapon";
+    }
+    let itemIndex = definitionData.index;
+    if (itemIndex === null || itemIndex === undefined) {
+      itemIndex = 0;
+    }
+    let flavour = trimmedText(definitionData.flavorText);
+    if (!flavour) {
+      flavour = display(definitionData).description;
+    }
+    let loreHash = definitionData.loreHash;
+    if (loreHash === null || loreHash === undefined) {
+      loreHash = null;
+    }
+    let damageHash = definitionData.defaultDamageTypeHash;
+    if (damageHash === null || damageHash === undefined) {
+      damageHash = null;
+    }
+    const itemDisplayProperties = displayPropertiesOf(definitionData);
+    let icon = undefined;
+    if (itemDisplayProperties.hasIcon !== false) {
+      icon = imagePath(itemDisplayProperties.icon);
+    }
+
+    gearSource.destiny2Items.push({
+      kind,
       hash: Number(hashKey),
-      index: def.index ?? 0,
+      index: itemIndex,
       name,
       tier,
-      type: text1(def.itemTypeDisplayName),
-      flavour: text1(def.flavorText) || display(def).description,
-      loreHash: def.loreHash ?? null,
-      damageHash: def.defaultDamageTypeHash ?? null,
-      classType: def.classType,
-      foundry: foundryOf(def.traitIds),
-      icon: def.displayProperties?.hasIcon === false ? undefined : imagePath(def.displayProperties?.icon),
-      image: imagePath(def.screenshot),
+      type: trimmedText(definitionData.itemTypeDisplayName),
+      flavour,
+      loreHash,
+      damageHash,
+      classType: definitionData.classType,
+      foundry: foundryOf(definitionData.traitIds),
+      icon,
+      image: imagePath(definitionData.screenshot),
     });
   }
 }
 
-function collectGearD1(read, tables) {
+// Collects the Destiny 1 damage type names, Grimoire texts, and exotic and
+// legendary weapons and armour. `readTable` reads every definition of one
+// table of the Destiny 1 database.
+function collectGearDestiny1(readTable, tables) {
   if (tables.has("DestinyDamageTypeDefinition")) {
-    for (const d of read("DestinyDamageTypeDefinition")) gearSource.d1Damage.set(d.enumValue, text1(d.damageTypeName));
-  }
-  if (tables.has("DestinyGrimoireCardDefinition")) {
-    for (const d of read("DestinyGrimoireCardDefinition")) {
-      const name = text1(d.cardName).toLowerCase();
-      const text = plain(d.cardDescription);
-      if (name && text && !gearSource.d1Grimoire.has(name)) gearSource.d1Grimoire.set(name, text);
+    for (const definitionData of readTable("DestinyDamageTypeDefinition")) {
+      gearSource.destiny1DamageNames.set(definitionData.enumValue, trimmedText(definitionData.damageTypeName));
     }
   }
-  gearSource.d1 = [];
-  for (const d of read(ITEM_DEF)) {
-    if (d.redacted || d.equippable === false) continue;
-    if (d.itemType !== 3 && d.itemType !== 2) continue;
-    const name = d1Name(d.itemName);
-    if (!GEAR_TIERS.has(d.tierTypeName) || !name) continue;
-    gearSource.d1.push({
-      kind: d.itemType === 3 ? "weapon" : "armor",
-      hash: Number(d.hash ?? d.itemHash),
-      index: d.index ?? 0,
+  if (tables.has("DestinyGrimoireCardDefinition")) {
+    for (const definitionData of readTable("DestinyGrimoireCardDefinition")) {
+      const name = trimmedText(definitionData.cardName).toLowerCase();
+      const text = plain(definitionData.cardDescription);
+      if (name && text && !gearSource.destiny1GrimoireTexts.has(name)) {
+        gearSource.destiny1GrimoireTexts.set(name, text);
+      }
+    }
+  }
+  gearSource.destiny1Items = [];
+  for (const definitionData of readTable(ITEM_DEFINITION_NAME)) {
+    if (definitionData.redacted || definitionData.equippable === false) {
+      continue;
+    }
+    if (definitionData.itemType !== 3 && definitionData.itemType !== 2) {
+      continue;
+    }
+    const name = destiny1Name(definitionData.itemName);
+    if (!GEAR_TIERS.has(definitionData.tierTypeName) || !name) {
+      continue;
+    }
+
+    let kind = "armor";
+    if (definitionData.itemType === 3) {
+      kind = "weapon";
+    }
+    let itemHash = definitionData.hash;
+    if (itemHash === null || itemHash === undefined) {
+      itemHash = definitionData.itemHash;
+    }
+    let itemIndex = definitionData.index;
+    if (itemIndex === null || itemIndex === undefined) {
+      itemIndex = 0;
+    }
+    let damageTypes = [];
+    if (Array.isArray(definitionData.damageTypes)) {
+      damageTypes = definitionData.damageTypes.filter((damageType) => {
+        return damageType > 0;
+      });
+    }
+    let icon = undefined;
+    if (definitionData.hasIcon !== false) {
+      icon = imagePath(definitionData.icon);
+    }
+
+    gearSource.destiny1Items.push({
+      kind,
+      hash: Number(itemHash),
+      index: itemIndex,
       name,
-      tier: d.tierTypeName,
-      type: text1(d.itemTypeName),
-      flavour: text1(d.itemDescription),
-      damageTypes: Array.isArray(d.damageTypes) ? d.damageTypes.filter((v) => v > 0) : [],
-      classType: d.classType,
-      icon: d.hasIcon === false ? undefined : imagePath(d.icon),
+      tier: definitionData.tierTypeName,
+      type: trimmedText(definitionData.itemTypeName),
+      flavour: trimmedText(definitionData.itemDescription),
+      damageTypes,
+      classType: definitionData.classType,
+      icon,
     });
   }
 }
 
+// Turns a name into a url friendly slug: accents and apostrophes removed,
+// everything else that is not a letter or digit becomes a single hyphen.
 function slugify(name) {
   return name
     .normalize("NFKD")
@@ -728,128 +1308,302 @@ function slugify(name) {
 
 // One game's items of one kind, grouped by name without the variant: the
 // plain version wins, then one with lore, then flavour text, then the newest.
+// Returns Map(lowercase base name -> { base, items, variants, best }).
 function bestByName(items, game) {
   const groups = new Map();
   for (const item of items) {
     const { base, variant } = splitVariant(item.name);
-    const key = base.toLowerCase();
-    if (!groups.has(key)) groups.set(key, { base, items: [], variants: new Set() });
-    const g = groups.get(key);
-    g.items.push({ ...item, variant });
-    if (variant) g.variants.add(variant);
+    const groupKey = base.toLowerCase();
+    if (!groups.has(groupKey)) {
+      groups.set(groupKey, { base, items: [], variants: new Set() });
+    }
+    const group = groups.get(groupKey);
+    group.items.push({ ...item, variant });
+    if (variant) {
+      group.variants.add(variant);
+    }
   }
-  const score = (i) =>
-    (i.variant ? 0 : 8) +
-    (game === "d2" && i.loreHash && gearSource.d2Lore.has(i.loreHash) ? 4 : 0) +
-    (i.flavour ? 2 : 0) +
-    (i.tier === "Exotic" ? 1 : 0);
-  for (const g of groups.values()) {
-    g.items.sort((a, b) => score(b) - score(a) || b.index - a.index);
-    g.best = g.items[0];
+
+  // Higher is better: plain version 8, has lore 4, has flavour text 2, exotic 1.
+  function score(item) {
+    let total = 0;
+    if (!item.variant) {
+      total += 8;
+    }
+    if (game === "d2" && item.loreHash && gearSource.destiny2LoreEntries.has(item.loreHash)) {
+      total += 4;
+    }
+    if (item.flavour) {
+      total += 2;
+    }
+    if (item.tier === "Exotic") {
+      total += 1;
+    }
+    return total;
+  }
+
+  for (const group of groups.values()) {
+    group.items.sort((firstItem, secondItem) => {
+      const scoreDifference = score(secondItem) - score(firstItem);
+      if (scoreDifference) {
+        return scoreDifference;
+      }
+      return secondItem.index - firstItem.index;
+    });
+    group.best = group.items[0];
   }
   return groups;
 }
 
-function elementOfD2(item) {
-  const name = gearSource.d2Damage.get(item.damageHash);
-  const slug = name ? name.toLowerCase() : null;
-  return ELEMENT_SLUGS.has(slug) ? slug : null;
+// The element slug (such as "solar") of a Destiny 2 item, or null.
+function elementOfDestiny2(item) {
+  const damageName = gearSource.destiny2DamageNames.get(item.damageHash);
+  let slug = null;
+  if (damageName) {
+    slug = damageName.toLowerCase();
+  }
+  if (ELEMENT_SLUGS.has(slug)) {
+    return slug;
+  }
+  return null;
 }
 
-function elementsOfD1(item) {
-  return item.damageTypes.map((v) => gearSource.d1Damage.get(v)).filter(Boolean);
+// The element names of a Destiny 1 item (it can list several).
+function elementsOfDestiny1(item) {
+  return item.damageTypes
+    .map((damageType) => {
+      return gearSource.destiny1DamageNames.get(damageType);
+    })
+    .filter(Boolean);
 }
 
+// Merges the Destiny 1 and Destiny 2 items of one kind ("weapon" or
+// "armor") into one row per name, ready to be written to the weapons or
+// armour table. Row shapes and column names must stay as the tables expect.
 function buildGear(kind, syncedAt) {
-  const d1 = bestByName(gearSource.d1.filter((i) => i.kind === kind), "d1");
-  const d2 = bestByName(gearSource.d2.filter((i) => i.kind === kind), "d2");
-  const keys = new Set([...d1.keys(), ...d2.keys()]);
+  const destiny1Groups = bestByName(gearSource.destiny1Items.filter((item) => {
+    return item.kind === kind;
+  }), "d1");
+  const destiny2Groups = bestByName(gearSource.destiny2Items.filter((item) => {
+    return item.kind === kind;
+  }), "d2");
+  const groupKeys = new Set([...destiny1Groups.keys(), ...destiny2Groups.keys()]);
   const rows = [];
   const usedSlugs = new Set();
 
-  for (const key of [...keys].sort()) {
-    const a = d1.get(key)?.best ?? null; // Destiny 1 version
-    const b = d2.get(key)?.best ?? null; // Destiny 2 version
-    const name = (d2.get(key) ?? d1.get(key)).base;
-    const games = [a && "d1", b && "d2"].filter(Boolean);
+  for (const groupKey of [...groupKeys].sort()) {
+    const destiny1Group = destiny1Groups.get(groupKey);
+    const destiny2Group = destiny2Groups.get(groupKey);
+
+    let destiny1Item = null; // Destiny 1 version
+    if (destiny1Group !== null && destiny1Group !== undefined) {
+      destiny1Item = destiny1Group.best;
+    }
+    let destiny2Item = null; // Destiny 2 version
+    if (destiny2Group !== null && destiny2Group !== undefined) {
+      destiny2Item = destiny2Group.best;
+    }
+
+    let nameGroup = destiny2Group;
+    if (nameGroup === null || nameGroup === undefined) {
+      nameGroup = destiny1Group;
+    }
+    const name = nameGroup.base;
+
+    const gamesWithItem = [];
+    if (destiny1Item) {
+      gamesWithItem.push("d1");
+    }
+    if (destiny2Item) {
+      gamesWithItem.push("d2");
+    }
     const details = {};
 
     // Lore: Destiny 2's own entry, else a Destiny 1 Grimoire card of that name.
     let lore = null;
-    const d2Lore = b?.loreHash ? gearSource.d2Lore.get(b.loreHash) : null;
-    if (d2Lore) {
-      lore = d2Lore.text;
+    let destiny2LoreEntry = null;
+    if (destiny2Item && destiny2Item.loreHash) {
+      destiny2LoreEntry = gearSource.destiny2LoreEntries.get(destiny2Item.loreHash);
+    }
+    if (destiny2LoreEntry) {
+      lore = destiny2LoreEntry.text;
       details.lore_from = "Destiny 2 lore";
-      if (d2Lore.name && d2Lore.name.toLowerCase() !== key) details.lore_title = d2Lore.name;
-    } else if (gearSource.d1Grimoire.has(key)) {
-      lore = gearSource.d1Grimoire.get(key);
+      if (destiny2LoreEntry.name && destiny2LoreEntry.name.toLowerCase() !== groupKey) {
+        details.lore_title = destiny2LoreEntry.name;
+      }
+    } else if (gearSource.destiny1GrimoireTexts.has(groupKey)) {
+      lore = gearSource.destiny1GrimoireTexts.get(groupKey);
       details.lore_from = "Destiny 1 Grimoire";
     }
 
-    const variants = [...new Set([...(d1.get(key)?.variants ?? []), ...(d2.get(key)?.variants ?? [])])].sort();
-    if (variants.length) details.variants = variants;
+    let destiny1Variants = [];
+    if (destiny1Group !== null && destiny1Group !== undefined) {
+      destiny1Variants = destiny1Group.variants;
+    }
+    let destiny2Variants = [];
+    if (destiny2Group !== null && destiny2Group !== undefined) {
+      destiny2Variants = destiny2Group.variants;
+    }
+    const variants = [...new Set([...destiny1Variants, ...destiny2Variants])].sort();
+    if (variants.length) {
+      details.variants = variants;
+    }
+
+    // The summary is the Destiny 2 flavour text, else the Destiny 1 one.
+    let summaryText = null;
+    if (destiny2Item && destiny2Item.flavour) {
+      summaryText = destiny2Item.flavour;
+    } else if (destiny1Item && destiny1Item.flavour) {
+      summaryText = destiny1Item.flavour;
+    }
+
+    let sourceUrls = [];
+    if (destiny2Item) {
+      sourceUrls = [`https://www.light.gg/db/items/${destiny2Item.hash}/`];
+    }
+
+    // References to Bungie's definitions, one entry per game that has the item.
+    const bungieReferenceEntries = [];
+    if (destiny1Item) {
+      bungieReferenceEntries.push(["d1", { def: ITEM_DEFINITION_NAME, hash: destiny1Item.hash, icon: destiny1Item.icon }]);
+    }
+    if (destiny2Item) {
+      bungieReferenceEntries.push(["d2", { def: ITEM_DEFINITION_NAME, hash: destiny2Item.hash, icon: destiny2Item.icon, image: destiny2Item.image }]);
+    }
+
+    // The item used for fields both games share: Destiny 2's, else Destiny 1's.
+    let preferredItem = destiny2Item;
+    if (preferredItem === null || preferredItem === undefined) {
+      preferredItem = destiny1Item;
+    }
 
     const row = {
       name,
-      games,
-      summary: b?.flavour || a?.flavour || null,
+      games: gamesWithItem,
+      summary: summaryText,
       details,
-      source_urls: b ? [`https://www.light.gg/db/items/${b.hash}/`] : [],
-      bungie: Object.fromEntries(
-        [a && ["d1", { def: ITEM_DEF, hash: a.hash, icon: a.icon }], b && ["d2", { def: ITEM_DEF, hash: b.hash, icon: b.icon, image: b.image }]].filter(Boolean),
-      ),
-      tier: (b ?? a).tier,
+      source_urls: sourceUrls,
+      bungie: Object.fromEntries(bungieReferenceEntries),
+      tier: preferredItem.tier,
       lore,
       updated_at: syncedAt,
     };
-    row.sort_order = row.tier === "Exotic" ? 0 : 10;
-
-    if (kind === "weapon") {
-      row.weapon_type = b?.type || a?.type || null;
-      let element = b ? elementOfD2(b) : null;
-      if (!element && a) {
-        const names = elementsOfD1(a);
-        if (names.length === 1 && ELEMENT_SLUGS.has(names[0].toLowerCase())) element = names[0].toLowerCase();
-        else if (names.length > 1) details.elements = names;
-      }
-      row.element_slug = element;
-      // Destiny 2 only. The chosen version's foundry; failing that, the one
-      // foundry its other versions agree on, else none.
-      const marks = new Set((d2.get(key)?.items ?? []).map((i) => i.foundry).filter(Boolean));
-      row.foundry = b?.foundry ?? (marks.size === 1 ? [...marks][0] : null);
+    if (row.tier === "Exotic") {
+      row.sort_order = 0;
     } else {
-      row.armor_type = b?.type || a?.type || null;
-      row.class_slug = CLASS_SLUGS[(b ?? a).classType] ?? null;
+      row.sort_order = 10;
     }
 
-    let slug = slugify(name) || `item-${(b ?? a).hash}`;
-    for (let n = 2; usedSlugs.has(slug); n++) slug = `${slugify(name) || "item"}-${n}`;
+    // The item's type name: Destiny 2's, else Destiny 1's, else null.
+    let typeName = null;
+    if (destiny2Item && destiny2Item.type) {
+      typeName = destiny2Item.type;
+    } else if (destiny1Item && destiny1Item.type) {
+      typeName = destiny1Item.type;
+    }
+
+    if (kind === "weapon") {
+      row.weapon_type = typeName;
+      let element = null;
+      if (destiny2Item) {
+        element = elementOfDestiny2(destiny2Item);
+      }
+      if (!element && destiny1Item) {
+        const elementNames = elementsOfDestiny1(destiny1Item);
+        if (elementNames.length === 1 && ELEMENT_SLUGS.has(elementNames[0].toLowerCase())) {
+          element = elementNames[0].toLowerCase();
+        } else if (elementNames.length > 1) {
+          details.elements = elementNames;
+        }
+      }
+      row.element_slug = element;
+
+      // Destiny 2 only. The chosen version's foundry; failing that, the one
+      // foundry its other versions agree on, else none.
+      let destiny2ItemsOfName = [];
+      if (destiny2Group !== null && destiny2Group !== undefined) {
+        destiny2ItemsOfName = destiny2Group.items;
+      }
+      const foundryNames = new Set(
+        destiny2ItemsOfName
+          .map((item) => {
+            return item.foundry;
+          })
+          .filter(Boolean),
+      );
+      let chosenFoundry = undefined;
+      if (destiny2Item) {
+        chosenFoundry = destiny2Item.foundry;
+      }
+      if (chosenFoundry === null || chosenFoundry === undefined) {
+        if (foundryNames.size === 1) {
+          chosenFoundry = [...foundryNames][0];
+        } else {
+          chosenFoundry = null;
+        }
+      }
+      row.foundry = chosenFoundry;
+    } else {
+      row.armor_type = typeName;
+      let classSlug = CLASS_SLUGS[preferredItem.classType];
+      if (classSlug === null || classSlug === undefined) {
+        classSlug = null;
+      }
+      row.class_slug = classSlug;
+    }
+
+    // A unique slug: the name, or "item-<hash>" if the name has no letters,
+    // with -2, -3, ... added when another row already took it.
+    let slug = slugify(name);
+    if (!slug) {
+      slug = `item-${preferredItem.hash}`;
+    }
+    for (let suffixNumber = 2; usedSlugs.has(slug); suffixNumber += 1) {
+      let slugBase = slugify(name);
+      if (!slugBase) {
+        slugBase = "item";
+      }
+      slug = `${slugBase}-${suffixNumber}`;
+    }
     usedSlugs.add(slug);
     rows.push({ slug, ...row });
   }
   return rows;
 }
 
+// Writes weapon or armour rows to their table in batches, matching existing
+// rows on slug. Throws a helpful error when the table or its foundry column
+// has not been created yet.
 async function upsertGear(table, rows) {
-  for (let i = 0; i < rows.length; i += BATCH) {
-    const res = await fetch(`${env.supabaseUrl}/rest/v1/${table}?on_conflict=slug`, {
+  for (let startIndex = 0; startIndex < rows.length; startIndex += BATCH_SIZE) {
+    const response = await fetch(`${environmentSettings.supabaseUrl}/rest/v1/${table}?on_conflict=slug`, {
       method: "POST",
-      headers: dbHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
-      body: JSON.stringify(rows.slice(i, i + BATCH)),
+      headers: databaseHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+      body: JSON.stringify(rows.slice(startIndex, startIndex + BATCH_SIZE)),
     });
-    if (res.status === 400 && /PGRST204|'foundry' column/.test(await res.clone().text())) {
+    if (response.status === 400 && /PGRST204|'foundry' column/.test(await response.clone().text())) {
       throw new Error(`${table} has no foundry column yet. Run migrations/006_destinycorridors_weapon_foundry.sql first.`);
     }
-    if (res.status === 404 || (res.status === 400 && /PGRST205|does not exist/.test(await res.clone().text()))) {
+    let isMissingTable = response.status === 404;
+    if (!isMissingTable && response.status === 400) {
+      isMissingTable = /PGRST205|does not exist/.test(await response.clone().text());
+    }
+    if (isMissingTable) {
       throw new Error(`${table} does not exist yet. Run migrations/003_destinycorridors_gear.sql first.`);
     }
-    if (!res.ok) throw new Error(`upsert ${table}: ${res.status} ${(await res.text()).slice(0, 200)}`);
+    if (!response.ok) {
+      const errorText = (await response.text()).slice(0, 200);
+      throw new Error(`upsert ${table}: ${response.status} ${errorText}`);
+    }
     await sleep(150);
   }
 }
 
+// Builds the weapons and armour tables from both games and writes them (or,
+// in a dry run, prints what would be written). Needs both games read in the
+// same run.
 async function syncGear(summary) {
-  if (!gearSource.d1 || !gearSource.d2) {
+  if (!gearSource.destiny1Items || !gearSource.destiny2Items) {
     console.log("Weapons and armour: needs both games in one run (--game both), skipped.");
     summary.notes.push("weapons and armour: skipped, run with --game both to rebuild them");
     return;
@@ -858,15 +1612,50 @@ async function syncGear(summary) {
   const syncedAt = new Date().toISOString();
   for (const [kind, table] of [["weapon", "destinycorridors_weapons"], ["armor", "destinycorridors_armor"]]) {
     const rows = buildGear(kind, syncedAt);
-    const withLore = rows.filter((r) => r.lore).length;
-    const both = rows.filter((r) => r.games.length === 2).length;
-    const made = rows.filter((r) => r.foundry).length;
-    const size = Buffer.byteLength(JSON.stringify(rows));
+    const rowsWithLore = rows.filter((row) => {
+      return row.lore;
+    }).length;
+    const rowsInBothGames = rows.filter((row) => {
+      return row.games.length === 2;
+    }).length;
+    const rowsWithFoundry = rows.filter((row) => {
+      return row.foundry;
+    }).length;
+    const sizeInBytes = Buffer.byteLength(JSON.stringify(rows));
     summary.counts[table] = rows.length;
-    console.log(`  ${table}: ${rows.length} rows, ${withLore} with lore, ${both} in both games${kind === "weapon" ? `, ${made} with a foundry` : ""}, ${(size / 1048576).toFixed(1)} MB${dryRun ? " (dry run, not written)" : ""}`);
-    if (dryRun) {
-      for (const r of rows.filter((x) => x.tier === "Exotic" && x.games.length === 2).slice(0, 2)) {
-        console.log(`    e.g. ${r.name}: ${r.weapon_type ?? r.armor_type}, ${r.element_slug ?? r.class_slug ?? "any"}${r.foundry ? `, ${r.foundry}` : ""}, lore ${r.lore ? r.lore.length + " chars from " + r.details.lore_from : "none"}`);
+
+    let foundryNote = "";
+    if (kind === "weapon") {
+      foundryNote = `, ${rowsWithFoundry} with a foundry`;
+    }
+    const sizeInMegabytes = (sizeInBytes / 1048576).toFixed(1);
+    console.log(`  ${table}: ${rows.length} rows, ${rowsWithLore} with lore, ${rowsInBothGames} in both games${foundryNote}, ${sizeInMegabytes} MB${dryRunNote}`);
+
+    if (isDryRun) {
+      const exoticRowsInBothGames = rows.filter((row) => {
+        return row.tier === "Exotic" && row.games.length === 2;
+      });
+      for (const exampleRow of exoticRowsInBothGames.slice(0, 2)) {
+        let exampleType = exampleRow.weapon_type;
+        if (exampleType === null || exampleType === undefined) {
+          exampleType = exampleRow.armor_type;
+        }
+        let exampleElementOrClass = exampleRow.element_slug;
+        if (exampleElementOrClass === null || exampleElementOrClass === undefined) {
+          exampleElementOrClass = exampleRow.class_slug;
+        }
+        if (exampleElementOrClass === null || exampleElementOrClass === undefined) {
+          exampleElementOrClass = "any";
+        }
+        let exampleFoundryNote = "";
+        if (exampleRow.foundry) {
+          exampleFoundryNote = `, ${exampleRow.foundry}`;
+        }
+        let exampleLoreNote = "none";
+        if (exampleRow.lore) {
+          exampleLoreNote = exampleRow.lore.length + " chars from " + exampleRow.details.lore_from;
+        }
+        console.log(`    e.g. ${exampleRow.name}: ${exampleType}, ${exampleElementOrClass}${exampleFoundryNote}, lore ${exampleLoreNote}`);
       }
     } else {
       await upsertGear(table, rows);
@@ -880,8 +1669,9 @@ async function syncGear(summary) {
 
 // "game:definition:hash" -> { icon, image } for every row stored this run,
 // so curated rows' references can carry their pictures.
-const refImages = new Map();
+const referenceImages = new Map();
 
+// Which manifest definitions each curated info base table links to.
 const LINKS = [
   ["destinations", ["DestinyDestinationDefinition", "DestinyPlaceDefinition"]],
   ["classes", ["DestinyClassDefinition"]],
@@ -892,45 +1682,89 @@ const LINKS = [
   ["activities", ["DestinyActivityDefinition"]],
 ];
 
-async function fillRefs(game, names, summary) {
+// For one game, finds the manifest entry whose name exactly matches each
+// curated row's name and stores the reference in the row's `bungie` column.
+// Names that match more than one entry are left alone (counted as ambiguous).
+async function fillReferences(game, names, summary) {
   console.log(`Linking curated rows to ${game.toUpperCase()} manifest names`);
-  for (const [table, defs] of LINKS) {
-    const rows = await dbGetAll(`destinycorridors_${table}?select=slug,name,games,bungie&order=id.asc`);
-    let linked = 0;
-    let ambiguous = 0;
-    let missing = 0;
+  for (const [table, definitions] of LINKS) {
+    const rows = await databaseGetAll(`destinycorridors_${table}?select=slug,name,games,bungie&order=id.asc`);
+    let linkedCount = 0;
+    let ambiguousCount = 0;
+    let missingCount = 0;
 
     for (const row of rows) {
-      if (row.games?.length && !row.games.includes(game)) continue;
-      const key = String(row.name ?? "").trim().toLowerCase();
-      if (!key) continue;
+      if (row.games !== null && row.games !== undefined && row.games.length && !row.games.includes(game)) {
+        continue;
+      }
+      let rowName = row.name;
+      if (rowName === null || rowName === undefined) {
+        rowName = "";
+      }
+      const lookupKey = String(rowName).trim().toLowerCase();
+      if (!lookupKey) {
+        continue;
+      }
 
       // Every (definition, hash) this name could be, across the table's definitions.
       const candidates = [];
-      for (const def of defs) for (const hash of names[def]?.get(key) ?? []) candidates.push({ def, hash });
-      if (candidates.length === 0) { missing++; continue; }
-      if (candidates.length > 1) { ambiguous++; continue; }
+      for (const definition of definitions) {
+        const hashesByName = names[definition];
+        if (hashesByName === null || hashesByName === undefined) {
+          continue;
+        }
+        let matchingHashes = hashesByName.get(lookupKey);
+        if (matchingHashes === null || matchingHashes === undefined) {
+          matchingHashes = [];
+        }
+        for (const hash of matchingHashes) {
+          candidates.push({ definition, hash });
+        }
+      }
+      if (candidates.length === 0) {
+        missingCount += 1;
+        continue;
+      }
+      if (candidates.length > 1) {
+        ambiguousCount += 1;
+        continue;
+      }
 
-      const [ref] = candidates;
-      const pictures = refImages.get(`${game}:${ref.def}:${ref.hash}`) ?? {};
-      const next = JSON.parse(JSON.stringify({ def: ref.def, hash: ref.hash, icon: pictures.icon, image: pictures.image }));
-      const current = row.bungie?.[game];
-      if (JSON.stringify(current) === JSON.stringify(next)) continue;
+      const [reference] = candidates;
+      let pictures = referenceImages.get(`${game}:${reference.definition}:${reference.hash}`);
+      if (pictures === null || pictures === undefined) {
+        pictures = {};
+      }
+      // The stored key is "def" (a short form), but it is the existing
+      // column format that the site reads, so it stays.
+      const nextReference = JSON.parse(JSON.stringify({ def: reference.definition, hash: reference.hash, icon: pictures.icon, image: pictures.image }));
+
+      let currentReference = undefined;
+      if (row.bungie !== null && row.bungie !== undefined) {
+        currentReference = row.bungie[game];
+      }
+      if (JSON.stringify(currentReference) === JSON.stringify(nextReference)) {
+        continue;
+      }
 
       // PostgREST cannot do jsonb ||, so merge here and send the whole object.
-      const merged = { ...(row.bungie ?? {}), [game]: next };
-      linked++;
-      if (!dryRun) {
+      let existingReferences = row.bungie;
+      if (existingReferences === null || existingReferences === undefined) {
+        existingReferences = {};
+      }
+      const mergedReferences = { ...existingReferences, [game]: nextReference };
+      linkedCount += 1;
+      if (!isDryRun) {
         await fetchPolite(
-          `${env.supabaseUrl}/rest/v1/destinycorridors_${table}?slug=eq.${encodeURIComponent(row.slug)}`,
-          { method: "PATCH", headers: dbHeaders({ Prefer: "return=minimal" }), body: JSON.stringify({ bungie: merged }) },
+          `${environmentSettings.supabaseUrl}/rest/v1/destinycorridors_${table}?slug=eq.${encodeURIComponent(row.slug)}`,
+          { method: "PATCH", headers: databaseHeaders({ Prefer: "return=minimal" }), body: JSON.stringify({ bungie: mergedReferences }) },
           `patch ${table}/${row.slug}`,
         );
         await sleep(40);
       }
     }
-    summary.refs[`${game} ${table}`] = { linked, ambiguous, noMatch: missing, rows: rows.length };
-    console.log(`  ${table}: ${linked} linked, ${ambiguous} ambiguous, ${missing} no match`);
+    summary.refs[`${game} ${table}`] = { linked: linkedCount, ambiguous: ambiguousCount, noMatch: missingCount, rows: rows.length };
+    console.log(`  ${table}: ${linkedCount} linked, ${ambiguousCount} ambiguous, ${missingCount} no match`);
   }
 }
 
@@ -939,20 +1773,40 @@ async function fillRefs(game, names, summary) {
 // ---------------------------------------------------------------------------
 
 const summary = { counts: {}, refs: {}, notes: [] };
-console.log(`${dryRun ? "DRY RUN. " : ""}Games: ${games.join(", ")}`);
+let dryRunPrefix = "";
+if (isDryRun) {
+  dryRunPrefix = "DRY RUN. ";
+}
+console.log(`${dryRunPrefix}Games: ${games.join(", ")}`);
 
 for (const game of games) {
-  const names = game === "d2" ? await syncD2(summary) : await syncD1(summary);
-  if (names && haveDb) await fillRefs(game, names, summary);
-  else if (names) console.log("No database settings, so skipping the name matching.");
+  let names;
+  if (game === "d2") {
+    names = await syncDestiny2(summary);
+  } else {
+    names = await syncDestiny1(summary);
+  }
+  if (names && hasDatabase) {
+    await fillReferences(game, names, summary);
+  } else if (names) {
+    console.log("No database settings, so skipping the name matching.");
+  }
 }
 
 await syncGear(summary);
 
 console.log("\nSummary");
-for (const [label, n] of Object.entries(summary.counts)) console.log(`  ${label}: ${n} rows`);
-for (const [label, r] of Object.entries(summary.refs)) {
-  console.log(`  refs ${label}: ${r.linked} linked, ${r.ambiguous} ambiguous, ${r.noMatch} no match (of ${r.rows})`);
+for (const [label, rowCount] of Object.entries(summary.counts)) {
+  console.log(`  ${label}: ${rowCount} rows`);
 }
-for (const note of summary.notes) console.log(`  note: ${note}`);
-console.log(dryRun ? "Dry run finished. Nothing was written." : "Done.");
+for (const [label, referenceSummary] of Object.entries(summary.refs)) {
+  console.log(`  refs ${label}: ${referenceSummary.linked} linked, ${referenceSummary.ambiguous} ambiguous, ${referenceSummary.noMatch} no match (of ${referenceSummary.rows})`);
+}
+for (const note of summary.notes) {
+  console.log(`  note: ${note}`);
+}
+if (isDryRun) {
+  console.log("Dry run finished. Nothing was written.");
+} else {
+  console.log("Done.");
+}

@@ -10,10 +10,16 @@
 // messages) and the host answers with the roster. Everything that arrives from
 // another device is validated and shown with textContent or escapeHtml, never
 // trusted. Party scores are unverified and never ranked; the lobby says so.
+//
+// Messages between devices (`type`, `pid`, `name`, `players`, `game`, `seed`,
+// `context`, `data`, `you`, `v`) are contracts with devices that may run a
+// different build of the site: their keys are kept exactly as they are. In
+// particular `pid` is a player's stable identifier, and a roster entry is
+// `{ pid, name, host }`.
 
 import {
   Host, Guest, generateCode, normaliseCode, isValidCode, CODE_LENGTH, PROTOCOL_VERSION,
-  getRelayIceServers, RELAY_TIMEOUT_MS,
+  getRelayIceServers, RELAY_TIMEOUT_MILLISECONDS,
 } from "./engine/p2p.js";
 import { newSeed, parseSeed } from "./engine/seed.js";
 import { partyContext } from "./engine/client.js";
@@ -25,52 +31,60 @@ import { escapeHtml, hydrateIcons, copyText, toast } from "./ui.js";
 import { navigate } from "./router.js";
 
 export const MAX_PLAYERS = 8;
-const HOST_PID = "host";
-const MAX_NAME = 20;
+const HOST_PLAYER_ID = "host";
+const MAX_NAME_LENGTH = 20;
 const MAX_DATA_CHARS = 16000;
 
 const HOST_CODE_KEY = "destinycorridors.party.hostCode";
 const LAST_CODE_KEY = "destinycorridors.party.lastCode";
-const PID_KEY = "destinycorridors.party.pid";
+const PLAYER_ID_KEY = "destinycorridors.party.pid";
 // Session storage: this tab was in a party, so a reload goes back to it.
 const ROLE_KEY = "destinycorridors.party.role";
 // Session storage: the code that last needed the relay, so a reconnect to it
 // goes straight through the relay instead of failing the direct path first.
 const RELAY_KEY = "destinycorridors.party.relayCode";
 
-const BEAT_MS = 500; // host lobby heartbeat
-const PING_MS = 1000; // guest ping when idle
-const STALE_MS = 2000; // guest: nothing from the host for this long
-const SILENT_MS = 5000; // host: nothing from a guest for this long
-const RETRY_MS = 2000;
-const RETRIES = 4;
-const PREFETCH_AFTER_MS = 5000; // warm the relay while a slow direct attempt runs
-const RELAY_TRYING = "Trying another route to the host.";
+const HEARTBEAT_INTERVAL_MILLISECONDS = 500; // host lobby heartbeat
+const PING_INTERVAL_MILLISECONDS = 1000; // guest ping when idle
+const STALE_AFTER_MILLISECONDS = 2000; // guest: nothing from the host for this long
+const SILENT_AFTER_MILLISECONDS = 5000; // host: nothing from a guest for this long
+const RETRY_DELAY_MILLISECONDS = 2000;
+const MAX_RETRIES = 4;
+const PREFETCH_AFTER_MILLISECONDS = 5000; // warm the relay while a slow direct attempt runs
+const RELAY_TRYING_MESSAGE = "Trying another route to the host.";
 
-const store = (kind) => ({
-  get(key) {
-    try {
-      return window[kind].getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  set(key, value) {
-    try {
-      if (value == null) window[kind].removeItem(key);
-      else window[kind].setItem(key, value);
-    } catch {
-      // Blocked storage: nothing remembered, nothing broken.
-    }
-  },
-});
-const local = store("localStorage");
-const session = store("sessionStorage");
+// Wraps localStorage or sessionStorage so that blocked storage (private
+// mode, strict settings) never throws: reads give null and writes do nothing.
+// Setting a null or undefined value removes the key.
+function createSafeStorage(storageName) {
+  return {
+    get(key) {
+      try {
+        return window[storageName].getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    set(key, value) {
+      try {
+        if (value === null || value === undefined) {
+          window[storageName].removeItem(key);
+        } else {
+          window[storageName].setItem(key, value);
+        }
+      } catch {
+        // Blocked storage: nothing remembered, nothing broken.
+      }
+    },
+  };
+}
+const local = createSafeStorage("localStorage");
+const session = createSafeStorage("sessionStorage");
 
 /* ---- state ---- */
 
 let root = null; // the section
-let pendingJoin = ""; // openJoin called before mount
+let pendingJoinCode = ""; // openJoin called before mount
 let role = null; // null, "host" or "guest"
 let host = null; // p2p Host
 let guest = null; // p2p Guest
@@ -79,89 +93,189 @@ let status = { status: "idle", message: "" };
 let seats = new Map(); // host side: pid -> { pid, name, linkId, heard }
 let lobby = { players: [], game: null, seed: null }; // what the roster shows
 let started = false;
-let retriedTaken = false;
+let hasRetriedTakenCode = false;
 let retries = 0;
 let retryTimer = null;
-let lastHeard = 0;
-let stale = false;
+let lastHeardTime = 0;
+let isConnectionStale = false;
 let wakeLock = null;
-let nameTouched = false;
-let beat = null;
+let hasNameBeenTyped = false;
+let heartbeatTimer = null;
 let route = "direct"; // guest: "direct" (STUN only) or "relay" (STUN plus TURN)
-let attempts = 0; // guest: bumped by every connect, so a stale one stops
-let prefetch = null; // guest: a pending getRelayIceServers()
-let prefetchTimer = null;
-let preparing = false; // host: fetching a game's questions before the start
-let gameOpen = false; // a party game is on this device, shown or not
+let attemptCount = 0; // guest: bumped by every connect, so a stale one stops
+let relayPrefetch = null; // guest: a pending getRelayIceServers()
+let relayPrefetchTimer = null;
+let isPreparingGame = false; // host: fetching a game's questions before the start
+let isGameOpen = false; // a party game is on this device, shown or not
 
 const startHandlers = new Set();
 const messageHandlers = new Set();
 
-const $ = (id) => root?.querySelector(`#${id}`);
+// Finds an element of the party view by its id. Gives undefined before the
+// view has been mounted.
+function findElement(elementId) {
+  if (root === null || root === undefined) {
+    return undefined;
+  }
+  return root.querySelector(`#${elementId}`);
+}
+
+// Reads a property from something that may be null or undefined, giving
+// undefined instead of throwing. Used on data that arrives from other devices.
+function readProperty(object, propertyName) {
+  if (object === null || object === undefined) {
+    return undefined;
+  }
+  return object[propertyName];
+}
 
 /* ---- validation (everything from the wire goes through these) ---- */
 
+// A player's display name: text only, control characters turned into spaces,
+// whitespace collapsed, cut to the maximum length. Anything else gives "".
 function cleanName(value) {
-  if (typeof value !== "string") return "";
+  if (typeof value !== "string") {
+    return "";
+  }
   const text = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
-  return Array.from(text).slice(0, MAX_NAME).join("").trim();
+  return Array.from(text).slice(0, MAX_NAME_LENGTH).join("").trim();
 }
 
-const cleanPid = (value) => (typeof value === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(value) ? value : null);
+// A player identifier: 8 to 64 letters, digits, dashes or underscores.
+// Anything else gives null.
+function cleanPlayerId(value) {
+  if (typeof value === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(value)) {
+    return value;
+  }
+  return null;
+}
 
+// A short label such as a game id or seed: up to 40 safe characters.
+// Anything else gives null.
 function cleanShort(value) {
-  return typeof value === "string" && value.length > 0 && value.length <= 40 && /^[\w .:-]+$/.test(value) ? value : null;
+  if (typeof value === "string" && value.length > 0 && value.length <= 40 && /^[\w .:-]+$/.test(value)) {
+    return value;
+  }
+  return null;
 }
 
+// Game data from another device: an object that is small enough to send.
+// Anything else gives null.
 function cleanData(value) {
-  if (!value || typeof value !== "object") return null;
+  if (!value || typeof value !== "object") {
+    return null;
+  }
   try {
-    return JSON.stringify(value).length <= MAX_DATA_CHARS ? value : null;
+    if (JSON.stringify(value).length <= MAX_DATA_CHARS) {
+      return value;
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
-function cleanPlayers(list) {
-  if (!Array.isArray(list)) return null;
-  const out = [];
-  for (const p of list.slice(0, MAX_PLAYERS)) {
-    const pid = p?.pid === HOST_PID ? HOST_PID : cleanPid(p?.pid);
-    const name = cleanName(p?.name);
-    if (!pid || !name) continue;
-    out.push({ pid, name, host: pid === HOST_PID });
+// A roster received from the host: at most MAX_PLAYERS entries, each with a
+// valid pid and name. Gives null when it is not a list at all.
+function cleanPlayers(playerList) {
+  if (!Array.isArray(playerList)) {
+    return null;
   }
-  return out;
+  const cleanedPlayers = [];
+  for (const entry of playerList.slice(0, MAX_PLAYERS)) {
+    const entryPid = readProperty(entry, "pid");
+    let entryPlayerId;
+    if (entryPid === HOST_PLAYER_ID) {
+      entryPlayerId = HOST_PLAYER_ID;
+    } else {
+      entryPlayerId = cleanPlayerId(entryPid);
+    }
+    const name = cleanName(readProperty(entry, "name"));
+    if (!entryPlayerId || !name) {
+      continue;
+    }
+    cleanedPlayers.push({ pid: entryPlayerId, name, host: entryPlayerId === HOST_PLAYER_ID });
+  }
+  return cleanedPlayers;
 }
 
 /* ---- small helpers ---- */
 
+// This device's stable player identifier. Made once from random bytes and
+// remembered, so a reload keeps the same seat.
 function playerId() {
-  let pid = local.get(PID_KEY);
-  if (!cleanPid(pid)) {
-    const bytes = crypto.getRandomValues(new Uint8Array(12));
-    pid = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    local.set(PID_KEY, pid);
+  let storedPlayerId = local.get(PLAYER_ID_KEY);
+  if (!cleanPlayerId(storedPlayerId)) {
+    const randomBytes = crypto.getRandomValues(new Uint8Array(12));
+    storedPlayerId = btoa(String.fromCharCode(...randomBytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    local.set(PLAYER_ID_KEY, storedPlayerId);
   }
-  return pid;
+  return storedPlayerId;
 }
 
-const typedName = () => cleanName($("partyName")?.value || "");
-const myName = (fallback) => typedName() || cleanName(getSettings().name || "") || fallback;
-const joinUrl = (c) => `${location.origin}/join?id=${c}`;
-const titleOf = (id) => listGames().find((g) => g.id === id)?.title || id;
+// The name typed into the name box, cleaned up, or "" when there is none.
+function typedName() {
+  const nameInput = findElement("partyName");
+  let typedText = "";
+  if (nameInput && nameInput.value) {
+    typedText = nameInput.value;
+  }
+  return cleanName(typedText);
+}
 
-async function keepAwake(on) {
-  if (!on) {
-    const lock = wakeLock;
+// The name to use for this player: what is typed, else the name from the
+// settings, else the given fallback.
+function myName(fallbackName) {
+  const typed = typedName();
+  if (typed) {
+    return typed;
+  }
+  let settingsName = getSettings().name;
+  if (!settingsName) {
+    settingsName = "";
+  }
+  const cleanedSettingsName = cleanName(settingsName);
+  if (cleanedSettingsName) {
+    return cleanedSettingsName;
+  }
+  return fallbackName;
+}
+
+// The link a guest opens to join the given code.
+function joinUrl(joinCode) {
+  return `${location.origin}/join?id=${joinCode}`;
+}
+
+// A game's title for display, or its id when no game has that id.
+function titleOf(gameId) {
+  const matchingGame = listGames().find((game) => {
+    return game.id === gameId;
+  });
+  if (matchingGame && matchingGame.title) {
+    return matchingGame.title;
+  }
+  return gameId;
+}
+
+// Asks the browser to keep the screen on while in a party (or releases that
+// request). Refusal or no support is fine: the screen may sleep, that is all.
+async function keepAwake(shouldStayAwake) {
+  if (!shouldStayAwake) {
+    const lockToRelease = wakeLock;
     wakeLock = null;
-    lock?.release?.().catch(() => {});
+    if (lockToRelease && lockToRelease.release) {
+      lockToRelease.release().catch(() => {});
+    }
     return;
   }
-  if (wakeLock || !("wakeLock" in navigator) || document.hidden) return;
+  if (wakeLock || !("wakeLock" in navigator) || document.hidden) {
+    return;
+  }
   try {
     wakeLock = await navigator.wakeLock.request("screen");
-    wakeLock.addEventListener("release", () => (wakeLock = null));
+    wakeLock.addEventListener("release", () => {
+      wakeLock = null;
+    });
   } catch {
     // Refused or unsupported. The screen may sleep; that is all.
   }
@@ -169,90 +283,134 @@ async function keepAwake(on) {
 
 /* ---- host ---- */
 
+// The roster as the host sees it: the host first, then every seated guest.
 function hostPlayers() {
-  const list = [{ pid: HOST_PID, name: myName("Host"), host: true }];
-  for (const s of seats.values()) list.push({ pid: s.pid, name: s.name, host: false });
-  return list;
+  const players = [{ pid: HOST_PLAYER_ID, name: myName("Host"), host: true }];
+  for (const seat of seats.values()) {
+    players.push({ pid: seat.pid, name: seat.name, host: false });
+  }
+  return players;
 }
 
+// The message the host sends guests to describe the lobby.
 function lobbyMessage() {
   return { type: "lobby", players: hostPlayers(), game: lobby.game, seed: lobby.seed };
 }
 
+// Sends the lobby to every guest and redraws the host's own roster.
 function broadcastLobby() {
-  if (role !== "host") return;
+  if (role !== "host") {
+    return;
+  }
   lobby.players = hostPlayers();
-  host?.send(lobbyMessage());
+  if (host) {
+    host.send(lobbyMessage());
+  }
   renderRoom();
 }
 
+// Becomes the host: picks a join code (the remembered one unless `fresh`),
+// registers it with the pairing service and starts the lobby heartbeat.
 async function startHosting({ fresh = false } = {}) {
-  if (host) return;
+  if (host) {
+    return;
+  }
   role = "host";
   session.set(ROLE_KEY, "host");
   seats = new Map();
   lobby = { players: [], game: null, seed: null };
   started = false;
 
-  const stored = local.get(HOST_CODE_KEY);
-  code = !fresh && isValidCode(stored) ? stored : generateCode();
+  const storedCode = local.get(HOST_CODE_KEY);
+  if (!fresh && isValidCode(storedCode)) {
+    code = storedCode;
+  } else {
+    code = generateCode();
+  }
   local.set(HOST_CODE_KEY, code);
 
-  const h = new Host({ maxGuests: MAX_PLAYERS - 1 });
-  host = h;
-  h.addEventListener("status", ({ detail }) => host === h && onHostStatus(detail));
-  h.addEventListener("message", ({ detail }) => host === h && onHostMessage(detail.message, detail.from));
-  h.addEventListener("leave", ({ detail }) => host === h && onGuestLeft(detail.id));
+  const hostConnection = new Host({ maxGuests: MAX_PLAYERS - 1 });
+  host = hostConnection;
+  // Events from a host that has since been replaced are ignored.
+  hostConnection.addEventListener("status", ({ detail }) => {
+    if (host === hostConnection) {
+      onHostStatus(detail);
+    }
+  });
+  hostConnection.addEventListener("message", ({ detail }) => {
+    if (host === hostConnection) {
+      onHostMessage(detail.message, detail.from);
+    }
+  });
+  hostConnection.addEventListener("leave", ({ detail }) => {
+    if (host === hostConnection) {
+      onGuestLeft(detail.id);
+    }
+  });
 
   setStatus({ status: "connecting" });
   keepAwake(true);
-  clearInterval(beat);
-  beat = setInterval(hostBeat, BEAT_MS);
+  clearInterval(heartbeatTimer);
+  heartbeatTimer = setInterval(hostBeat, HEARTBEAT_INTERVAL_MILLISECONDS);
   renderRoom();
   try {
-    await h.start(code);
+    await hostConnection.start(code);
   } catch {
-    if (host === h) {
+    if (host === hostConnection) {
       host = null;
       setStatus({ status: "error", message: "Could not load pairing. Check your connection." });
     }
   }
 }
 
+// Handles a status change from the host connection. A "taken" code is
+// replaced by a fresh one, once.
 function onHostStatus(detail) {
-  if (detail.taken && !retriedTaken) {
+  if (detail.taken && !hasRetriedTakenCode) {
     // Something else holds this code (another tab, or the broker still
     // releasing it after a reload). Publish a fresh one, once, silently.
-    retriedTaken = true;
+    hasRetriedTakenCode = true;
     restartHosting();
     return;
   }
-  if (detail.status === "waiting" || detail.status === "connected") retriedTaken = false;
+  if (detail.status === "waiting" || detail.status === "connected") {
+    hasRetriedTakenCode = false;
+  }
   setStatus(detail);
 }
 
+// Runs every heartbeat: drops guests that went silent, then repeats the
+// lobby to everyone so late or lost messages are repaired.
 function hostBeat() {
-  if (role !== "host" || !host) return;
+  if (role !== "host" || !host) {
+    return;
+  }
   const now = performance.now();
-  let changed = false;
+  let hasChanged = false;
   for (const seat of [...seats.values()]) {
-    if (now - seat.heard > SILENT_MS) {
+    if (now - seat.heard > SILENT_AFTER_MILLISECONDS) {
       host.dropId(seat.linkId);
       seats.delete(seat.pid);
-      changed = true;
+      hasChanged = true;
     }
   }
-  if (changed) renderRoom();
+  if (hasChanged) {
+    renderRoom();
+  }
   host.send(lobbyMessage());
 }
 
+// Handles one message from a guest. Unknown message types are ignored.
 function onHostMessage(message, from) {
   switch (message.type) {
     case "hello":
-      return onHello(message, from);
+      onHello(message, from);
+      return;
     case "ping": {
       const seat = seatOfLink(from);
-      if (seat) seat.heard = performance.now();
+      if (seat) {
+        seat.heard = performance.now();
+      }
       return;
     }
     case "bye": {
@@ -267,7 +425,9 @@ function onHostMessage(message, from) {
     case "game": {
       const seat = seatOfLink(from);
       const data = cleanData(message.data);
-      if (!seat || !data) return;
+      if (!seat || !data) {
+        return;
+      }
       seat.heard = performance.now();
       emitMessage({ from: seat.pid, name: seat.name, data });
       return;
@@ -277,57 +437,91 @@ function onHostMessage(message, from) {
   }
 }
 
+// Finds the seat that belongs to a link, or null.
 function seatOfLink(linkId) {
-  for (const s of seats.values()) if (s.linkId === linkId) return s;
+  for (const seat of seats.values()) {
+    if (seat.linkId === linkId) {
+      return seat;
+    }
+  }
   return null;
 }
 
+// A guest said hello: checks its identity and protocol version, finds it a
+// seat (or turns it away) and gives it a name that is unique in the roster.
 function onHello(message, from) {
   const link = host.links.get(from);
-  const pid = cleanPid(link?.metadata?.pid);
-  if (!pid || message.v !== PROTOCOL_VERSION) {
+  const guestPid = cleanPlayerId(readProperty(readProperty(link, "metadata"), "pid"));
+  if (!guestPid || message.v !== PROTOCOL_VERSION) {
     host.dismiss(from, { type: "outdated" });
     return;
   }
-  const existing = seats.get(pid);
-  if (!existing && seats.size >= MAX_PLAYERS - 1) {
+  const existingSeat = seats.get(guestPid);
+  if (!existingSeat && seats.size >= MAX_PLAYERS - 1) {
     host.dismiss(from, { type: "full" });
     return;
   }
   // Names must be unique in a roster, or results are ambiguous.
-  const base = cleanName(link.metadata?.name) || "Player";
-  const taken = new Set([myName("Host"), ...[...seats.values()].filter((s) => s.pid !== pid).map((s) => s.name)].map((n) => n.toLowerCase()));
-  let name = base;
-  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${Array.from(base).slice(0, MAX_NAME - 3).join("")} ${n}`;
-  seats.set(pid, { pid, name, linkId: from, heard: performance.now() });
-  host.send({ ...lobbyMessage(), you: pid }, from);
+  let baseName = cleanName(readProperty(link.metadata, "name"));
+  if (!baseName) {
+    baseName = "Player";
+  }
+  const takenNames = new Set();
+  takenNames.add(myName("Host").toLowerCase());
+  for (const otherSeat of seats.values()) {
+    if (otherSeat.pid !== guestPid) {
+      takenNames.add(otherSeat.name.toLowerCase());
+    }
+  }
+  let uniqueName = baseName;
+  const shortenedBaseName = Array.from(baseName).slice(0, MAX_NAME_LENGTH - 3).join("");
+  let suffixNumber = 2;
+  while (takenNames.has(uniqueName.toLowerCase())) {
+    uniqueName = `${shortenedBaseName} ${suffixNumber}`;
+    suffixNumber += 1;
+  }
+  seats.set(guestPid, { pid: guestPid, name: uniqueName, linkId: from, heard: performance.now() });
+  host.send({ ...lobbyMessage(), you: guestPid }, from);
   broadcastLobby();
 }
 
+// A guest's link closed: free its seat and tell everyone.
 function onGuestLeft(linkId) {
   const seat = seatOfLink(linkId);
-  if (!seat) return;
+  if (!seat) {
+    return;
+  }
   seats.delete(seat.pid);
   broadcastLobby();
 }
 
-function kick(pid) {
-  const seat = seats.get(pid);
-  if (!seat || role !== "host") return;
-  seats.delete(pid);
+// The host removes a guest from the party.
+function kick(playerIdToKick) {
+  const seat = seats.get(playerIdToKick);
+  if (!seat || role !== "host") {
+    return;
+  }
+  seats.delete(playerIdToKick);
   host.dismiss(seat.linkId, { type: "kicked" });
   broadcastLobby();
 }
 
+// Stops hosting and starts again with a brand new join code.
 async function restartHosting() {
   stopHosting({ forget: true, tell: false });
   await startHosting({ fresh: true });
 }
 
+// Ends the host side of the party. `forget` clears the remembered code and
+// role; `tell` sends every guest a "closed" message first.
 function stopHosting({ forget = true, tell = true } = {}) {
-  clearInterval(beat);
+  clearInterval(heartbeatTimer);
   if (host) {
-    if (tell) for (const seat of seats.values()) host.dismiss(seat.linkId, { type: "closed" });
+    if (tell) {
+      for (const seat of seats.values()) {
+        host.dismiss(seat.linkId, { type: "closed" });
+      }
+    }
     host.close();
   }
   host = null;
@@ -338,116 +532,176 @@ function stopHosting({ forget = true, tell = true } = {}) {
   }
   role = null;
   started = false;
-  retriedTaken = false;
+  hasRetriedTakenCode = false;
   keepAwake(false);
   setStatus({ status: "idle" });
   renderAll();
 }
 
+// The host presses Start: checks the chosen game and seed, fetches the
+// game's questions once, and sends the start message (with those questions)
+// to every guest and to this device's own party game.
 async function startGame() {
-  if (role !== "host" || preparing) return;
-  const select = $("partyGame");
-  const def = listGames().find((g) => g.id === select?.value);
-  if (!def) return;
+  if (role !== "host" || isPreparingGame) {
+    return;
+  }
+  const gameSelect = findElement("partyGame");
+  let selectedGameId;
+  if (gameSelect) {
+    selectedGameId = gameSelect.value;
+  }
+  const gameDefinition = listGames().find((game) => {
+    return game.id === selectedGameId;
+  });
+  if (!gameDefinition) {
+    return;
+  }
   let seed;
-  const typed = ($("partySeed")?.value || "").trim();
-  if (typed) {
-    let parsed = null;
+  const seedInput = findElement("partySeed");
+  let typedSeedText = "";
+  if (seedInput && seedInput.value) {
+    typedSeedText = seedInput.value;
+  }
+  const typedSeed = typedSeedText.trim();
+  if (typedSeed) {
+    let parsedSeed = null;
     try {
-      parsed = parseSeed(typed);
+      parsedSeed = parseSeed(typedSeed);
     } catch {
-      parsed = null;
+      parsedSeed = null;
     }
-    if (!parsed) return formNote("That is not a valid seed.");
-    if (parsed.code !== def.code) return formNote("That seed is for a different game.");
-    seed = parsed;
+    if (!parsedSeed) {
+      formNote("That is not a valid seed.");
+      return;
+    }
+    if (parsedSeed.code !== gameDefinition.code) {
+      formNote("That seed is for a different game.");
+      return;
+    }
+    seed = parsedSeed;
   } else {
-    seed = newSeed(def.code);
+    seed = newSeed(gameDefinition.code);
   }
 
   // The game's questions, fetched once here and handed to every player.
-  preparing = true;
+  isPreparingGame = true;
   formNote("Getting the game ready.");
   renderRoom();
   let context;
   try {
-    context = await partyContext(def, seed);
-  } catch (err) {
-    formNote(errorText(err, "Getting the game ready needs a connection."));
+    context = await partyContext(gameDefinition, seed);
+  } catch (error) {
+    formNote(errorText(error, "Getting the game ready needs a connection."));
     return;
   } finally {
-    preparing = false;
+    isPreparingGame = false;
     renderRoom();
   }
-  if (role !== "host") return;
-  if (JSON.stringify(context ?? {}).length > MAX_DATA_CHARS) return formNote("That game is too big to send to the party.");
+  if (role !== "host") {
+    return;
+  }
+  let contextToMeasure = context;
+  if (context === null || context === undefined) {
+    contextToMeasure = {};
+  }
+  if (JSON.stringify(contextToMeasure).length > MAX_DATA_CHARS) {
+    formNote("That game is too big to send to the party.");
+    return;
+  }
 
   formNote("");
   started = true;
-  lobby.game = def.id;
+  lobby.game = gameDefinition.id;
   lobby.seed = seed.text;
   const players = hostPlayers();
-  host?.send({ type: "start", game: def.id, seed: seed.text, context });
+  if (host) {
+    host.send({ type: "start", game: gameDefinition.id, seed: seed.text, context });
+  }
   broadcastLobby();
-  emitStart({ game: def.id, seed: seed.text, context, players, isHost: true, me: HOST_PID });
+  emitStart({ game: gameDefinition.id, seed: seed.text, context, players, isHost: true, me: HOST_PLAYER_ID });
 }
 
 // The lobby, or the party game on this device.
-function setPlaying(on) {
-  if (!root) return;
-  if (on) gameOpen = true;
-  $("partyLobby").hidden = on;
-  $("partyPlay").hidden = !on;
-  const resume = $("partyResume");
-  if (resume) resume.hidden = on || !gameOpen;
+function setPlaying(isGameShown) {
+  if (!root) {
+    return;
+  }
+  if (isGameShown) {
+    isGameOpen = true;
+  }
+  findElement("partyLobby").hidden = isGameShown;
+  findElement("partyPlay").hidden = !isGameShown;
+  const resumeRow = findElement("partyResume");
+  if (resumeRow) {
+    resumeRow.hidden = isGameShown || !isGameOpen;
+  }
   root.scrollIntoView({ block: "start" });
 }
 
 /* ---- guest ---- */
 
+// Joins the party with the given code (as typed): checks it, leaves any
+// hosting this device was doing, remembers the code and connects.
 function joinParty(input) {
-  const c = normaliseCode(input);
-  if (!isValidCode(c)) {
+  const joinCode = normaliseCode(input);
+  if (!isValidCode(joinCode)) {
     formNote(`A code is ${CODE_LENGTH} characters.`);
     return;
   }
   formNote("");
-  if (host) stopHosting({ forget: true });
-  code = c;
+  if (host) {
+    stopHosting({ forget: true });
+  }
+  code = joinCode;
   role = "guest";
   retries = 0;
   started = false;
   lobby = { players: [], game: null, seed: null };
-  local.set(LAST_CODE_KEY, c);
+  local.set(LAST_CODE_KEY, joinCode);
   session.set(ROLE_KEY, "guest");
   keepAwake(true);
   connectGuest();
 }
 
-// `nextRoute` left out: the relay if this code needed it last time in this
-// tab, otherwise direct first.
+// Opens a connection to the host. `nextRoute` left out: the relay if this
+// code needed it last time in this tab, otherwise direct first. A newer call
+// makes any older one stop (see attemptCount).
 async function connectGuest(nextRoute) {
   clearTimeout(retryTimer);
-  clearTimeout(prefetchTimer);
-  const attempt = ++attempts;
+  clearTimeout(relayPrefetchTimer);
+  attemptCount += 1;
+  const attempt = attemptCount;
   // Cleared before closing, so the old guest's "idle" is not shown.
-  const old = guest;
+  const oldGuest = guest;
   guest = null;
-  old?.close();
-  route = nextRoute || (session.get(RELAY_KEY) === code ? "relay" : "direct");
-  lastHeard = performance.now();
-  stale = false;
-  clearInterval(beat);
-  beat = setInterval(guestBeat, PING_MS / 2);
+  if (oldGuest) {
+    oldGuest.close();
+  }
+  if (nextRoute) {
+    route = nextRoute;
+  } else if (session.get(RELAY_KEY) === code) {
+    route = "relay";
+  } else {
+    route = "direct";
+  }
+  lastHeardTime = performance.now();
+  isConnectionStale = false;
+  clearInterval(heartbeatTimer);
+  heartbeatTimer = setInterval(guestBeat, PING_INTERVAL_MILLISECONDS / 2);
 
   let iceServers; // undefined: STUN only
   if (route === "relay") {
-    setStatus({ status: "connecting", message: RELAY_TRYING });
+    setStatus({ status: "connecting", message: RELAY_TRYING_MESSAGE });
     renderAll();
-    const pending = prefetch || getRelayIceServers();
-    prefetch = null;
-    iceServers = await pending;
-    if (attempt !== attempts || role !== "guest") return; // left, or joined again
+    let pendingRelayServers = relayPrefetch;
+    if (!pendingRelayServers) {
+      pendingRelayServers = getRelayIceServers();
+    }
+    relayPrefetch = null;
+    iceServers = await pendingRelayServers;
+    if (attempt !== attemptCount || role !== "guest") {
+      return; // left, or joined again
+    }
     if (!iceServers) {
       // Relay unavailable (switched off, rate limited, offline): the same
       // message as when both routes fail.
@@ -456,74 +710,105 @@ async function connectGuest(nextRoute) {
     }
   }
 
-  const g = new Guest();
-  guest = g;
-  g.addEventListener("status", ({ detail }) => guest === g && onGuestStatus(detail));
-  g.addEventListener("message", ({ detail }) => guest === g && onGuestMessage(detail.message));
+  const guestConnection = new Guest();
+  guest = guestConnection;
+  guestConnection.addEventListener("status", ({ detail }) => {
+    if (guest === guestConnection) {
+      onGuestStatus(detail);
+    }
+  });
+  guestConnection.addEventListener("message", ({ detail }) => {
+    if (guest === guestConnection) {
+      onGuestMessage(detail.message);
+    }
+  });
   renderAll();
+  let timeoutMilliseconds;
+  if (route === "relay") {
+    timeoutMilliseconds = RELAY_TIMEOUT_MILLISECONDS;
+  }
   try {
-    await g.connect(code, { pid: playerId(), name: myName("Player") }, {
+    await guestConnection.connect(code, { pid: playerId(), name: myName("Player") }, {
       iceServers,
-      timeoutMs: route === "relay" ? RELAY_TIMEOUT_MS : undefined,
+      timeoutMilliseconds,
     });
   } catch {
-    if (guest === g) setStatus({ status: "error", message: "Could not load pairing. Check your connection." });
+    if (guest === guestConnection) {
+      setStatus({ status: "error", message: "Could not load pairing. Check your connection." });
+    }
   }
 }
 
-let lastPing = 0;
+let lastPingTime = 0;
+
+// Runs several times a second while a guest: pings the host now and then, and
+// marks the connection stale when the host has been silent for too long.
 function guestBeat() {
-  if (role !== "guest" || !guest) return;
+  if (role !== "guest" || !guest) {
+    return;
+  }
   const now = performance.now();
   if (guest.status === "connected") {
-    if (now - lastPing >= PING_MS) {
-      lastPing = now;
+    if (now - lastPingTime >= PING_INTERVAL_MILLISECONDS) {
+      lastPingTime = now;
       guest.send({ type: "ping" });
     }
-    const nowStale = now - lastHeard > STALE_MS;
-    if (nowStale !== stale) {
-      stale = nowStale;
+    const isNowStale = now - lastHeardTime > STALE_AFTER_MILLISECONDS;
+    if (isNowStale !== isConnectionStale) {
+      isConnectionStale = isNowStale;
       renderStatus();
     }
   }
 }
 
+// Handles a status change from the guest connection: relay fallback, early
+// relay lookup, reconnect attempts after a drop, and plain status updates.
 function onGuestStatus(detail) {
-  const { status: s, type } = detail;
-  if (s === "connecting" && route === "direct") {
+  const { status: connectionStatus, type: errorType } = detail;
+  if (connectionStatus === "connecting" && route === "direct") {
     // Fetch the relay's servers early, in case this direct attempt fails.
-    const g = guest;
-    clearTimeout(prefetchTimer);
-    prefetchTimer = setTimeout(() => {
-      if (route === "direct" && guest === g && g?.status === "connecting") prefetch = getRelayIceServers();
-    }, PREFETCH_AFTER_MS);
+    const watchedGuest = guest;
+    clearTimeout(relayPrefetchTimer);
+    relayPrefetchTimer = setTimeout(() => {
+      if (route === "direct" && guest === watchedGuest && watchedGuest !== null && watchedGuest.status === "connecting") {
+        relayPrefetch = getRelayIceServers();
+      }
+    }, PREFETCH_AFTER_MILLISECONDS);
   }
-  if (s === "unreachable" && route === "direct") {
+  if (connectionStatus === "unreachable" && route === "direct") {
     // One retry through the relay, never more. The status stays
     // "connecting": unreachable is not shown between the two attempts.
-    clearTimeout(prefetchTimer);
+    clearTimeout(relayPrefetchTimer);
     connectGuest("relay");
     return;
   }
-  if (s === "connecting" && route === "relay") {
-    setStatus({ ...detail, message: detail.message || RELAY_TRYING });
+  if (connectionStatus === "connecting" && route === "relay") {
+    let connectingMessage = detail.message;
+    if (!connectingMessage) {
+      connectingMessage = RELAY_TRYING_MESSAGE;
+    }
+    setStatus({ ...detail, message: connectingMessage });
     return;
   }
-  if (s === "connected") {
-    clearTimeout(prefetchTimer);
-    session.set(RELAY_KEY, route === "relay" ? code : null);
+  if (connectionStatus === "connected") {
+    clearTimeout(relayPrefetchTimer);
+    if (route === "relay") {
+      session.set(RELAY_KEY, code);
+    } else {
+      session.set(RELAY_KEY, null);
+    }
     retries = 0;
-    lastHeard = performance.now();
-    stale = false;
+    lastHeardTime = performance.now();
+    isConnectionStale = false;
     setStatus(detail);
-  } else if (s === "dropped") {
-    if (retries < RETRIES) {
+  } else if (connectionStatus === "dropped") {
+    if (retries < MAX_RETRIES) {
       scheduleRetry();
       setStatus({ status: "connecting", message: "Lost the connection to the host. Reconnecting." });
     } else {
       setStatus(detail);
     }
-  } else if (s === "error" && retries > 0 && retries < RETRIES && (type === "peer-unavailable" || !type)) {
+  } else if (connectionStatus === "error" && retries > 0 && retries < MAX_RETRIES && (errorType === "peer-unavailable" || !errorType)) {
     // While reconnecting, "nobody on that code" is usually the host reloading.
     scheduleRetry();
   } else {
@@ -531,12 +816,18 @@ function onGuestStatus(detail) {
   }
 }
 
+// Tries to reconnect after a short wait that grows with each retry.
 function scheduleRetry() {
   retries += 1;
   clearTimeout(retryTimer);
-  retryTimer = setTimeout(() => role === "guest" && connectGuest(), RETRY_MS * retries);
+  retryTimer = setTimeout(() => {
+    if (role === "guest") {
+      connectGuest();
+    }
+  }, RETRY_DELAY_MILLISECONDS * retries);
 }
 
+// What a guest is told when the host ends its place in the party.
 const ENDINGS = {
   full: `This party is full: it has ${MAX_PLAYERS} players already.`,
   kicked: "The host removed you from the party.",
@@ -544,10 +835,12 @@ const ENDINGS = {
   outdated: "This device has an older version of the site. Reload the page to update it.",
 };
 
+// Handles one message from the host: an ending, the lobby, a game start or
+// game data. Unknown types are ignored.
 function onGuestMessage(message) {
-  lastHeard = performance.now();
-  if (stale) {
-    stale = false;
+  lastHeardTime = performance.now();
+  if (isConnectionStale) {
+    isConnectionStale = false;
     renderStatus();
   }
   if (ENDINGS[message.type]) {
@@ -557,17 +850,26 @@ function onGuestMessage(message) {
   switch (message.type) {
     case "lobby": {
       const players = cleanPlayers(message.players);
-      if (!players) return;
+      if (!players) {
+        return;
+      }
       lobby = { players, game: cleanShort(message.game), seed: cleanShort(message.seed) };
-      if (typeof message.you === "string") lobby.you = cleanPid(message.you);
+      if (typeof message.you === "string") {
+        lobby.you = cleanPlayerId(message.you);
+      }
       renderRoom();
       return;
     }
     case "start": {
       const game = cleanShort(message.game);
       const seed = cleanShort(message.seed);
-      const context = cleanData(message.context) || {};
-      if (!game || !seed) return;
+      let context = cleanData(message.context);
+      if (!context) {
+        context = {};
+      }
+      if (!game || !seed) {
+        return;
+      }
       started = true;
       lobby.game = game;
       lobby.seed = seed;
@@ -577,7 +879,9 @@ function onGuestMessage(message) {
     }
     case "game": {
       const data = cleanData(message.data);
-      if (data) emitMessage({ from: HOST_PID, name: "Host", data });
+      if (data) {
+        emitMessage({ from: HOST_PLAYER_ID, name: "Host", data });
+      }
       return;
     }
     default:
@@ -588,35 +892,43 @@ function onGuestMessage(message) {
 // The party is over for this device, not just the link.
 function endGuest(text) {
   clearTimeout(retryTimer);
-  clearInterval(beat);
-  guest?.close();
+  clearInterval(heartbeatTimer);
+  if (guest) {
+    guest.close();
+  }
   guest = null;
   role = null;
   started = false;
   session.set(ROLE_KEY, null);
   session.set(RELAY_KEY, null);
   local.set(LAST_CODE_KEY, null);
-  clearTimeout(prefetchTimer);
-  prefetch = null;
+  clearTimeout(relayPrefetchTimer);
+  relayPrefetch = null;
   keepAwake(false);
   setStatus({ status: "error", message: text });
   renderAll();
 }
 
+// The guest chooses to leave: tells the host, forgets the party and clears
+// the code box.
 function leaveParty() {
   clearTimeout(retryTimer);
-  clearInterval(beat);
-  guest?.leave();
+  clearInterval(heartbeatTimer);
+  if (guest) {
+    guest.leave();
+  }
   guest = null;
   role = null;
   started = false;
   session.set(ROLE_KEY, null);
   session.set(RELAY_KEY, null);
   local.set(LAST_CODE_KEY, null);
-  clearTimeout(prefetchTimer);
-  prefetch = null;
-  const input = $("partyCode");
-  if (input) input.value = "";
+  clearTimeout(relayPrefetchTimer);
+  relayPrefetch = null;
+  const codeInput = findElement("partyCode");
+  if (codeInput) {
+    codeInput.value = "";
+  }
   keepAwake(false);
   setStatus({ status: "idle" });
   renderAll();
@@ -624,54 +936,89 @@ function leaveParty() {
 
 /* ---- events out ---- */
 
+// Tells every party game that a game has started. One game's error never
+// stops the others hearing about it.
 function emitStart(detail) {
-  for (const fn of [...startHandlers]) {
+  for (const handler of [...startHandlers]) {
     try {
-      fn(detail);
-    } catch (err) {
-      console.error(err);
+      handler(detail);
+    } catch (error) {
+      console.error(error);
     }
   }
 }
 
+// Passes a game message to every party game, in the same careful way.
 function emitMessage(detail) {
-  for (const fn of [...messageHandlers]) {
+  for (const handler of [...messageHandlers]) {
     try {
-      fn(detail);
-    } catch (err) {
-      console.error(err);
+      handler(detail);
+    } catch (error) {
+      console.error(error);
     }
   }
 }
 
 /* ---- rendering ---- */
 
+// Remembers the connection status and redraws what depends on it.
 function setStatus(detail) {
-  status = { status: detail.status, message: detail.message || "" };
+  let statusMessage = detail.message;
+  if (!statusMessage) {
+    statusMessage = "";
+  }
+  status = { status: detail.status, message: statusMessage };
   renderStatus();
-  if (role === "host") renderRoom();
+  if (role === "host") {
+    renderRoom();
+  }
 }
 
+// The sentence shown under the room title for the current status.
 function statusText() {
-  const { status: s, message } = status;
-  if (s === "error") return message || "The connection failed.";
-  if (s === "connecting") return message || (role === "host" ? "Setting up the party." : "Connecting to the host.");
-  if (s === "waiting") return "Waiting for players. Share the code, the link or the QR code.";
-  if (s === "connected") {
-    if (role === "host") {
-      const n = hostPlayers().length;
-      return `${n} ${n === 1 ? "player" : "players"} in the lobby.`;
+  const { status: currentStatus, message } = status;
+  if (currentStatus === "error") {
+    if (message) {
+      return message;
     }
-    return stale
-      ? "The connection to the host looks stale. Waiting for it to come back."
-      : started
-        ? "The host started a game."
-        : route === "relay"
-          ? "Connected through a relay. Waiting for the host to start."
-          : "Connected. Waiting for the host to start.";
+    return "The connection failed.";
   }
-  if (s === "dropped") return "Lost the connection to the host.";
-  if (s === "unreachable") {
+  if (currentStatus === "connecting") {
+    if (message) {
+      return message;
+    }
+    if (role === "host") {
+      return "Setting up the party.";
+    }
+    return "Connecting to the host.";
+  }
+  if (currentStatus === "waiting") {
+    return "Waiting for players. Share the code, the link or the QR code.";
+  }
+  if (currentStatus === "connected") {
+    if (role === "host") {
+      const playerCount = hostPlayers().length;
+      let playerWord = "players";
+      if (playerCount === 1) {
+        playerWord = "player";
+      }
+      return `${playerCount} ${playerWord} in the lobby.`;
+    }
+    if (isConnectionStale) {
+      return "The connection to the host looks stale. Waiting for it to come back.";
+    }
+    if (started) {
+      return "The host started a game.";
+    }
+    if (route === "relay") {
+      return "Connected through a relay. Waiting for the host to start.";
+    }
+    return "Connected. Waiting for the host to start.";
+  }
+  if (currentStatus === "dropped") {
+    return "Lost the connection to the host.";
+  }
+  if (currentStatus === "unreachable") {
     return (
       "Could not reach the other device. Try joining the same wifi, or turn on a hotspot on one " +
       "and join it from the other. Check the code is still the one on screen."
@@ -680,95 +1027,155 @@ function statusText() {
   return "Not in a party.";
 }
 
+// Redraws the status dot, the status sentence and the Reconnect button.
 function renderStatus() {
-  const dot = $("partyDot");
-  const line = $("partyStatus");
-  if (!dot || !line) return;
-  dot.dataset.status = stale && status.status === "connected" ? "dropped" : status.status;
-  line.textContent = statusText();
-  const retry = $("partyRetry");
-  if (retry) retry.hidden = !(role === "guest" && ["dropped", "unreachable", "error"].includes(status.status) && code);
+  const statusDot = findElement("partyDot");
+  const statusLine = findElement("partyStatus");
+  if (!statusDot || !statusLine) {
+    return;
+  }
+  if (isConnectionStale && status.status === "connected") {
+    statusDot.dataset.status = "dropped";
+  } else {
+    statusDot.dataset.status = status.status;
+  }
+  statusLine.textContent = statusText();
+  const retryButton = findElement("partyRetry");
+  if (retryButton) {
+    retryButton.hidden = !(role === "guest" && ["dropped", "unreachable", "error"].includes(status.status) && code);
+  }
 }
 
+// Shows a short note under the join form ("" clears it).
 function formNote(text) {
-  const note = $("partyNote");
-  if (note) note.textContent = text;
+  const noteElement = findElement("partyNote");
+  if (noteElement) {
+    noteElement.textContent = text;
+  }
 }
 
+// Draws the QR code that joins this party (host only).
 function renderQr() {
-  const holder = $("partyQr");
-  if (!holder) return;
-  holder.innerHTML = role === "host" && code ? qrToSvg(joinUrl(code)) : "";
-  const svg = holder.querySelector("svg");
-  if (svg) svg.setAttribute("aria-label", "QR code that joins this party");
+  const qrHolder = findElement("partyQr");
+  if (!qrHolder) {
+    return;
+  }
+  if (role === "host" && code) {
+    qrHolder.innerHTML = qrToSvg(joinUrl(code));
+  } else {
+    qrHolder.innerHTML = "";
+  }
+  const qrSvg = qrHolder.querySelector("svg");
+  if (qrSvg) {
+    qrSvg.setAttribute("aria-label", "QR code that joins this party");
+  }
 }
 
 let shownCode = "";
+
+// Redraws the whole room: which panels show, the join code, the game picker,
+// the guest's info line and the roster with its kick buttons.
 function renderRoom() {
-  if (!root) return;
-  const inRoom = role !== null;
-  $("partyStart").hidden = inRoom;
-  $("partyRoom").hidden = !inRoom;
-  $("partyHostBox").hidden = role !== "host";
-  $("partyHostGame").hidden = role !== "host";
-  $("partyGuestGame").hidden = role !== "guest";
-  if (!inRoom) return;
+  if (!root) {
+    return;
+  }
+  const isInRoom = role !== null;
+  findElement("partyStart").hidden = isInRoom;
+  findElement("partyRoom").hidden = !isInRoom;
+  findElement("partyHostBox").hidden = role !== "host";
+  findElement("partyHostGame").hidden = role !== "host";
+  findElement("partyGuestGame").hidden = role !== "guest";
+  if (!isInRoom) {
+    return;
+  }
 
   if (role === "host") {
     if (shownCode !== code) {
       shownCode = code;
-      $("partyCodeText").textContent = code;
+      findElement("partyCodeText").textContent = code;
       renderQr();
     }
     const players = hostPlayers();
     lobby.players = players;
     const games = listGames();
-    const btn = $("partyStartBtn");
-    const select = $("partyGame");
-    const empty = games.length === 0;
-    select.disabled = empty;
-    $("partyGameEmpty").hidden = !empty;
-    if (select.dataset.count !== String(games.length)) {
-      select.dataset.count = String(games.length);
-      select.innerHTML = games.map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.title)}</option>`).join("");
+    const startButton = findElement("partyStartBtn");
+    const gameSelect = findElement("partyGame");
+    const hasNoGames = games.length === 0;
+    gameSelect.disabled = hasNoGames;
+    findElement("partyGameEmpty").hidden = !hasNoGames;
+    if (gameSelect.dataset.count !== String(games.length)) {
+      gameSelect.dataset.count = String(games.length);
+      let optionsHtml = "";
+      for (const game of games) {
+        // A game with choices lists each one: "Close Up: All", "Close Up: Legendary", ...
+        let optionLabel = game.title;
+        if (game.variants) {
+          optionLabel = `${game.title}: ${game.variantLabel}`;
+        }
+        optionsHtml += `<option value="${escapeHtml(game.id)}">${escapeHtml(optionLabel)}</option>`;
+      }
+      gameSelect.innerHTML = optionsHtml;
     }
-    const alone = players.length < 2;
-    btn.disabled = empty || alone || preparing;
-    $("partyStartHint").textContent = empty ? "" : alone ? "Waiting for at least one more player." : "";
+    const isAlone = players.length < 2;
+    startButton.disabled = hasNoGames || isAlone || isPreparingGame;
+    let startHint = "";
+    if (!hasNoGames && isAlone) {
+      startHint = "Waiting for at least one more player.";
+    }
+    findElement("partyStartHint").textContent = startHint;
   } else {
     shownCode = "";
-    $("partyGuestInfo").textContent = lobby.game
-      ? `${started ? "Playing" : "Next game"}: ${titleOf(lobby.game)}`
-      : "The host has not picked a game yet.";
+    let guestInfo = "The host has not picked a game yet.";
+    if (lobby.game) {
+      let gamePrefix = "Next game";
+      if (started) {
+        gamePrefix = "Playing";
+      }
+      guestInfo = `${gamePrefix}: ${titleOf(lobby.game)}`;
+    }
+    findElement("partyGuestInfo").textContent = guestInfo;
   }
 
-  const me = role === "host" ? HOST_PID : playerId();
-  $("partyRoster").innerHTML = lobby.players
-    .map((p) => {
-      const mine = p.pid === me;
-      const kickBtn =
-        role === "host" && !p.host
-          ? `<button class="btn btn-quiet small" type="button" data-kick="${escapeHtml(p.pid)}" aria-label="Remove ${escapeHtml(p.name)}"><span data-icon="close"></span></button>`
-          : "";
-      return `<li class="party-player"><span class="party-name">${escapeHtml(p.name)}${mine ? ' <span class="muted">(you)</span>' : ""}</span>${
-        p.host ? '<span class="badge"><span data-icon="crown"></span>Host</span>' : ""
-      }${kickBtn}</li>`;
-    })
-    .join("");
-  $("partyCount").textContent = `${lobby.players.length} of ${MAX_PLAYERS}`;
-  hydrateIcons($("partyRoster"));
+  let myPlayerId = playerId();
+  if (role === "host") {
+    myPlayerId = HOST_PLAYER_ID;
+  }
+  let rosterHtml = "";
+  for (const player of lobby.players) {
+    const isMine = player.pid === myPlayerId;
+    let kickButtonHtml = "";
+    if (role === "host" && !player.host) {
+      kickButtonHtml = `<button class="btn btn-quiet small" type="button" data-kick="${escapeHtml(player.pid)}" aria-label="Remove ${escapeHtml(player.name)}"><span data-icon="close"></span></button>`;
+    }
+    let youMarkerHtml = "";
+    if (isMine) {
+      youMarkerHtml = ' <span class="muted">(you)</span>';
+    }
+    let hostBadgeHtml = "";
+    if (player.host) {
+      hostBadgeHtml = '<span class="badge"><span data-icon="crown"></span>Host</span>';
+    }
+    rosterHtml += `<li class="party-player"><span class="party-name">${escapeHtml(player.name)}${youMarkerHtml}</span>${hostBadgeHtml}${kickButtonHtml}</li>`;
+  }
+  findElement("partyRoster").innerHTML = rosterHtml;
+  findElement("partyCount").textContent = `${lobby.players.length} of ${MAX_PLAYERS}`;
+  hydrateIcons(findElement("partyRoster"));
   renderStatus();
 }
 
+// Redraws everything, including the join code and QR code.
 function renderAll() {
   shownCode = "";
   renderRoom();
   renderStatus();
 }
 
+// Shows the offline banner while the browser reports no connection.
 function syncOffline() {
-  const note = $("partyOffline");
-  if (note) note.hidden = navigator.onLine !== false;
+  const offlineNote = findElement("partyOffline");
+  if (offlineNote) {
+    offlineNote.hidden = navigator.onLine !== false;
+  }
 }
 
 /* ---- mounting ---- */
@@ -788,7 +1195,7 @@ const TEMPLATE = `
     <div class="panel-body">
     <label class="stack party-field">
       <span class="field-label">Your name</span>
-      <input class="field" id="partyName" type="text" maxlength="${MAX_NAME}" autocomplete="nickname" placeholder="Player" />
+      <input class="field" id="partyName" type="text" maxlength="${MAX_NAME_LENGTH}" autocomplete="nickname" placeholder="Player" />
     </label>
     <div class="row">
       <button class="btn btn-primary" id="partyHostBtn" type="button"><span data-icon="crown"></span>Host a party</button>
@@ -873,53 +1280,111 @@ const TEMPLATE = `
   <div id="partyPlay" hidden></div>
 </div>`;
 
-export function mount(el) {
-  if (root === el) return;
-  root = el;
-  el.innerHTML = TEMPLATE;
-  hydrateIcons(el);
+// Builds the party view inside the given container, once, and wires up every
+// button. Called by app.js the first time the party page is opened.
+export function mount(container) {
+  if (root === container) {
+    return;
+  }
+  root = container;
+  container.innerHTML = TEMPLATE;
+  hydrateIcons(container);
 
-  const name = $("partyName");
-  name.value = cleanName(getSettings().name || "");
-  name.addEventListener("input", () => {
-    nameTouched = true;
-    if (role === "host") broadcastLobby();
+  const nameInput = findElement("partyName");
+  let settingsName = getSettings().name;
+  if (!settingsName) {
+    settingsName = "";
+  }
+  nameInput.value = cleanName(settingsName);
+  nameInput.addEventListener("input", () => {
+    hasNameBeenTyped = true;
+    if (role === "host") {
+      broadcastLobby();
+    }
   });
   onSettingsChange(() => {
-    if (!nameTouched && !role) $("partyName").value = cleanName(getSettings().name || "");
+    if (!hasNameBeenTyped && !role) {
+      let changedSettingsName = getSettings().name;
+      if (!changedSettingsName) {
+        changedSettingsName = "";
+      }
+      findElement("partyName").value = cleanName(changedSettingsName);
+    }
   });
 
-  const codeInput = $("partyCode");
-  const last = normaliseCode(local.get(LAST_CODE_KEY));
-  if (isValidCode(last)) codeInput.value = last;
+  const codeInput = findElement("partyCode");
+  const lastCode = normaliseCode(local.get(LAST_CODE_KEY));
+  if (isValidCode(lastCode)) {
+    codeInput.value = lastCode;
+  }
   codeInput.addEventListener("input", () => {
-    const at = codeInput.selectionStart;
+    const caretPosition = codeInput.selectionStart;
     codeInput.value = normaliseCode(codeInput.value);
-    codeInput.setSelectionRange?.(at, at);
+    if (codeInput.setSelectionRange) {
+      codeInput.setSelectionRange(caretPosition, caretPosition);
+    }
   });
-  codeInput.addEventListener("keydown", (e) => e.key === "Enter" && joinParty(codeInput.value));
+  codeInput.addEventListener("keydown", (keyEvent) => {
+    if (keyEvent.key === "Enter") {
+      joinParty(codeInput.value);
+    }
+  });
 
-  $("partyHostBtn").addEventListener("click", () => startHosting());
-  $("partyJoinBtn").addEventListener("click", () => joinParty(codeInput.value));
-  $("partyCodeBtn").addEventListener("click", async () => toast((await copyText(code)) ? "Code copied." : "Could not copy the code.", { kind: "info" }));
-  $("partyCopyLink").addEventListener("click", async () => toast((await copyText(joinUrl(code))) ? "Link copied." : "Could not copy the link.", { kind: "info" }));
-  $("partyNewCode").addEventListener("click", () => restartHosting());
-  $("partyStop").addEventListener("click", () => stopHosting());
-  $("partyLeave").addEventListener("click", () => leaveParty());
-  $("partyRetry").addEventListener("click", () => {
-    retries = 0;
-    if (role === "guest") connectGuest();
+  findElement("partyHostBtn").addEventListener("click", () => {
+    startHosting();
   });
-  $("partyStartBtn").addEventListener("click", startGame);
-  $("partyResumeBtn").addEventListener("click", () => setPlaying(true));
+  findElement("partyJoinBtn").addEventListener("click", () => {
+    joinParty(codeInput.value);
+  });
+  findElement("partyCodeBtn").addEventListener("click", async () => {
+    const wasCopied = await copyText(code);
+    let toastText = "Could not copy the code.";
+    if (wasCopied) {
+      toastText = "Code copied.";
+    }
+    toast(toastText, { kind: "info" });
+  });
+  findElement("partyCopyLink").addEventListener("click", async () => {
+    const wasCopied = await copyText(joinUrl(code));
+    let toastText = "Could not copy the link.";
+    if (wasCopied) {
+      toastText = "Link copied.";
+    }
+    toast(toastText, { kind: "info" });
+  });
+  findElement("partyNewCode").addEventListener("click", () => {
+    restartHosting();
+  });
+  findElement("partyStop").addEventListener("click", () => {
+    stopHosting();
+  });
+  findElement("partyLeave").addEventListener("click", () => {
+    leaveParty();
+  });
+  findElement("partyRetry").addEventListener("click", () => {
+    retries = 0;
+    if (role === "guest") {
+      connectGuest();
+    }
+  });
+  findElement("partyStartBtn").addEventListener("click", startGame);
+  findElement("partyResumeBtn").addEventListener("click", () => {
+    setPlaying(true);
+  });
 
   // Party games: played in this view (js/play/party-play.js).
   import("./play/party-play.js")
-    .then(({ attach }) => attach($("partyPlay"), { onPartyStart, onPartyMessage, sendToParty, partyState, setPlaying }))
-    .catch((err) => console.warn("party games failed to load:", err));
-  $("partyRoster").addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-kick]");
-    if (btn) kick(btn.dataset.kick);
+    .then(({ attach }) => {
+      return attach(findElement("partyPlay"), { onPartyStart, onPartyMessage, sendToParty, partyState, setPlaying });
+    })
+    .catch((error) => {
+      console.warn("party games failed to load:", error);
+    });
+  findElement("partyRoster").addEventListener("click", (clickEvent) => {
+    const kickButton = clickEvent.target.closest("[data-kick]");
+    if (kickButton) {
+      kick(kickButton.dataset.kick);
+    }
   });
 
   window.addEventListener("online", syncOffline);
@@ -927,88 +1392,123 @@ export function mount(el) {
   syncOffline();
   renderAll();
 
-  if (pendingJoin) {
-    const c = pendingJoin;
-    pendingJoin = "";
-    openJoin(c);
+  if (pendingJoinCode) {
+    const codeToJoin = pendingJoinCode;
+    pendingJoinCode = "";
+    openJoin(codeToJoin);
   }
 }
 
 // Called by app.js every time the view is shown. Picks up where a reload left
 // off: the host republishes its code, a guest reconnects to its last one.
 export function show() {
-  if (!root) return;
+  if (!root) {
+    return;
+  }
   syncOffline();
-  const was = session.get(ROLE_KEY);
-  if (!role && was === "host") startHosting();
-  else if (!role && was === "guest" && isValidCode(local.get(LAST_CODE_KEY))) joinParty(local.get(LAST_CODE_KEY));
-  if (role) keepAwake(true);
+  const previousRole = session.get(ROLE_KEY);
+  if (!role && previousRole === "host") {
+    startHosting();
+  } else if (!role && previousRole === "guest" && isValidCode(local.get(LAST_CODE_KEY))) {
+    joinParty(local.get(LAST_CODE_KEY));
+  }
+  if (role) {
+    keepAwake(true);
+  }
 }
 
 // A /join?id=CODE link: show the lobby with the code filled in and connect.
 export function openJoin(input) {
-  const c = normaliseCode(input);
+  const joinCode = normaliseCode(input);
   if (!root) {
-    pendingJoin = c;
+    pendingJoinCode = joinCode;
     return;
   }
   // The invite has been read: show /party in its place, so a reload or a
   // shared address does not join again.
   navigate("/party", { replace: true });
-  $("partyCode").value = c;
-  if (isValidCode(c)) joinParty(c);
-  else formNote(`A code is ${CODE_LENGTH} characters.`);
+  findElement("partyCode").value = joinCode;
+  if (isValidCode(joinCode)) {
+    joinParty(joinCode);
+  } else {
+    formNote(`A code is ${CODE_LENGTH} characters.`);
+  }
 }
 
 /* ---- API for games ---- */
 
-// fn({ game, seed, context, players, isHost, me }); returns an unsubscribe.
-export function onPartyStart(fn) {
-  startHandlers.add(fn);
-  return () => startHandlers.delete(fn);
+// handler({ game, seed, context, players, isHost, me }); returns an unsubscribe.
+export function onPartyStart(handler) {
+  startHandlers.add(handler);
+  return () => {
+    return startHandlers.delete(handler);
+  };
 }
 
-// fn({ from, name, data }); `from` is a player id, or "host". Returns an unsubscribe.
-export function onPartyMessage(fn) {
-  messageHandlers.add(fn);
-  return () => messageHandlers.delete(fn);
+// handler({ from, name, data }); `from` is a player id, or "host". Returns an unsubscribe.
+export function onPartyMessage(handler) {
+  messageHandlers.add(handler);
+  return () => {
+    return messageHandlers.delete(handler);
+  };
 }
 
 // An object of at most a few KB. A guest sends to the host only; the host
 // sends to every guest. The host does not relay guest messages to other
 // guests, so a game that wants that rebroadcasts what it validated.
-export function sendToParty(msg) {
-  const data = cleanData(msg);
-  if (!data) return false;
+// Returns true when the message was handed to the connection.
+export function sendToParty(message) {
+  const data = cleanData(message);
+  if (!data) {
+    return false;
+  }
   if (role === "host" && host) {
     host.send({ type: "game", data });
     return true;
   }
-  if (role === "guest" && guest?.status === "connected") {
+  if (role === "guest" && guest !== null && guest.status === "connected") {
     guest.send({ type: "game", data });
     return true;
   }
   return false;
 }
 
+// A snapshot of the party for the party games: role, code, status, the
+// current game and seed, this player's id (`me`) and a copy of the roster.
 export function partyState() {
+  let partyCode = "";
+  if (role) {
+    partyCode = code;
+  }
+  let myPlayerId = null;
+  if (role === "host") {
+    myPlayerId = HOST_PLAYER_ID;
+  } else if (role === "guest") {
+    myPlayerId = playerId();
+  }
+  const rosterCopy = [];
+  for (const player of lobby.players) {
+    rosterCopy.push({ ...player });
+  }
   return {
     role,
-    code: role ? code : "",
+    code: partyCode,
     status: status.status,
     started,
     game: lobby.game,
     seed: lobby.seed,
-    me: role === "host" ? HOST_PID : role === "guest" ? playerId() : null,
+    me: myPlayerId,
     relay: role === "guest" && status.status === "connected" && route === "relay",
-    players: lobby.players.map((p) => ({ ...p })),
+    players: rosterCopy,
   };
 }
 
 /* ---- lifecycle ---- */
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible" || !role) return;
+  if (document.visibilityState !== "visible" || !role) {
+    return;
+  }
   keepAwake(true);
   // Back from the background with a channel that died meanwhile. Not for
   // unreachable: the network has not changed, so the result will not either.

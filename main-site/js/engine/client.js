@@ -12,48 +12,85 @@ import { packLog } from "./record.js";
 import { GameSession } from "./session.js";
 import { newSeed, parseSeed } from "./seed.js";
 
-// A run: { def, seed, custom, context, ticket, session, ranked, online, note }
-// seed is "{ text, code, number }". A pasted seed makes a custom, never ranked game.
+// Starts a game and returns a run:
+// { def, seed, custom, context, ticket, session, ranked, online, note }
+// where `def` is the game's definition, `seed` is "{ text, code, number }",
+// `custom` says the seed was pasted, `ticket` is { game_id, started_at } from
+// the server (null when offline), and `note` is a message for the player, if
+// any. A pasted seed makes a custom, never ranked game. The server is asked
+// first; if it cannot be reached the game is started locally, unranked.
 export async function startGame(gameId, seedInput) {
-  const def = getGame(gameId);
-  if (!def) throw new ApiError(400, "unknown_game", "That game does not exist.");
+  const definition = getGame(gameId);
+  if (!definition) {
+    throw new ApiError(400, "unknown_game", "That game does not exist.");
+  }
 
-  const custom = seedInput != null && seedInput !== "";
+  const isCustomSeed = seedInput !== null && seedInput !== undefined && seedInput !== "";
   let seed = null;
-  if (custom) {
+  if (isCustomSeed) {
     seed = parseSeed(String(seedInput));
-    if (!seed || seed.code !== def.code) throw new ApiError(400, "bad_seed", "That seed is not for this game.");
+    if (!seed || seed.code !== definition.code) {
+      throw new ApiError(400, "bad_seed", "That seed is not for this game.");
+    }
   }
 
   let ticket = null;
   let context = null;
   let note = null;
   try {
-    const data = await call("POST", "/api/game/start", { client_key: clientKey(), game: def.id, seed: seed?.text }, { timeout: 8000 });
+    let requestedSeedText;
+    if (seed !== null && seed !== undefined) {
+      requestedSeedText = seed.text;
+    }
+    const data = await call("POST", "/api/game/start", { client_key: clientKey(), game: definition.id, seed: requestedSeedText }, { timeout: 8000 });
     ticket = { game_id: data.game_id, started_at: data.started_at };
-    context = data.context ?? {};
+    context = data.context;
+    if (context === null || context === undefined) {
+      context = {};
+    }
     seed = parseSeed(data.seed);
-  } catch (err) {
+  } catch (error) {
     // A refusal that is about the request itself is the player's to fix.
-    if (err.status >= 400 && err.status < 500 && err.status !== 429) throw err;
-    note = err.code === "offline" ? "You are offline. This game will not be ranked." : `${errorText(err)} This game will not be ranked.`;
+    if (error.status >= 400 && error.status < 500 && error.status !== 429) {
+      throw error;
+    }
+    if (error.code === "offline") {
+      note = "You are offline. This game will not be ranked.";
+    } else {
+      note = `${errorText(error)} This game will not be ranked.`;
+    }
   }
 
   if (!ticket) {
-    seed ??= newSeed(def.code);
-    context = typeof def.localContext === "function" ? await def.localContext(seed) : {};
+    if (seed === null || seed === undefined) {
+      seed = newSeed(definition.code);
+    }
+    if (typeof definition.localContext === "function") {
+      context = await definition.localContext(seed);
+    } else {
+      context = {};
+    }
+  }
+
+  let gameContext = context;
+  if (gameContext === null || gameContext === undefined) {
+    gameContext = {};
+  }
+  let runNote = note;
+  if (isCustomSeed) {
+    runNote = "This game uses a pasted seed, so it will not be ranked.";
   }
 
   return {
-    def,
+    def: definition,
     seed,
-    custom,
-    context: context ?? {},
+    custom: isCustomSeed,
+    context: gameContext,
     ticket,
-    session: new GameSession(def, seed, context ?? {}),
-    ranked: Boolean(ticket) && !custom,
+    session: new GameSession(definition, seed, gameContext),
+    ranked: Boolean(ticket) && !isCustomSeed,
     online: Boolean(ticket),
-    note: custom ? "This game uses a pasted seed, so it will not be ranked." : note,
+    note: runNote,
   };
 }
 
@@ -63,11 +100,17 @@ export async function startGame(gameId, seedInput) {
 // goes onto the board straight away.
 export async function finishGame(run, { autoSubmit = false } = {}) {
   const log = run.session.finish();
-  const local = run.session.localResult();
+  const localResult = run.session.localResult();
   const packed = await packLog(log);
-  const out = {
-    score: local?.score ?? 0,
-    breakdown: local,
+  let localScore = 0;
+  if (localResult !== null && localResult !== undefined) {
+    if (localResult.score !== null && localResult.score !== undefined) {
+      localScore = localResult.score;
+    }
+  }
+  const outcome = {
+    score: localScore,
+    breakdown: localResult,
     ranked: false,
     verified: false,
     log,
@@ -75,49 +118,65 @@ export async function finishGame(run, { autoSubmit = false } = {}) {
     note: run.note,
   };
 
-  if (!run.ticket) return out;
+  if (!run.ticket) {
+    return outcome;
+  }
   try {
     const data = await call("POST", "/api/game/finish", { game_id: run.ticket.game_id, client_key: clientKey(), log: packed }, { timeout: 15000 });
-    Object.assign(out, { score: data.score, breakdown: data.breakdown, ranked: Boolean(data.ranked), verified: true });
-  } catch (err) {
-    out.note = `${errorText(err, "You went offline, so this score is not ranked.")} This score is not ranked.`;
-    return out;
+    Object.assign(outcome, { score: data.score, breakdown: data.breakdown, ranked: Boolean(data.ranked), verified: true });
+  } catch (error) {
+    outcome.note = `${errorText(error, "You went offline, so this score is not ranked.")} This score is not ranked.`;
+    return outcome;
   }
 
-  const name = getSettings().name;
-  if (autoSubmit && out.ranked && name) {
+  const savedName = getSettings().name;
+  if (autoSubmit && outcome.ranked && savedName) {
     try {
-      out.submitted = await submitScore(run, name);
-    } catch (err) {
-      out.submitError = errorText(err);
+      outcome.submitted = await submitScore(run, savedName);
+    } catch (error) {
+      outcome.submitError = errorText(error);
     }
   }
-  return out;
+  return outcome;
 }
 
 // Puts a finished, verified run on the leaderboard under a name (the saved
 // one by default). Throws ApiError with a message fit to show.
 export function submitScore(run, name = getSettings().name) {
-  if (!run.ticket) throw new ApiError(0, "not_ranked", "This game was played offline, so it cannot be ranked.");
-  if (run.custom) throw new ApiError(409, "custom_seed", "Games played from a pasted seed are not ranked.");
-  if (!name) throw new ApiError(400, "empty_name", "Save a name in the settings first.");
+  if (!run.ticket) {
+    throw new ApiError(0, "not_ranked", "This game was played offline, so it cannot be ranked.");
+  }
+  if (run.custom) {
+    throw new ApiError(409, "custom_seed", "Games played from a pasted seed are not ranked.");
+  }
+  if (!name) {
+    throw new ApiError(400, "empty_name", "Save a name in the settings first.");
+  }
   return call("POST", "/api/leaderboard/submit", { game_id: run.ticket.game_id, client_key: clientKey(), name });
 }
 
 // What a party game needs to be set up, for a seed: from the server when it
 // answers (GET /api/game/context, nothing stored, never ranked), otherwise
 // from the game's offline source. Throws ApiError with a message fit to show.
-export async function partyContext(def, seed) {
-  if (typeof def.serverContext !== "function" && typeof def.localContext !== "function") return {};
-  if (typeof def.serverContext === "function") {
+export async function partyContext(definition, seed) {
+  if (typeof definition.serverContext !== "function" && typeof definition.localContext !== "function") {
+    return {};
+  }
+  if (typeof definition.serverContext === "function") {
     try {
-      const q = new URLSearchParams({ game: def.id, seed: seed.text });
-      const data = await call("GET", `/api/game/context?${q}`, undefined, { timeout: 10000 });
-      if (data?.context && typeof data.context === "object") return data.context;
-    } catch (err) {
-      if (err.status >= 400 && err.status < 500 && err.status !== 429) throw err;
-      if (typeof def.localContext !== "function") throw err;
+      const queryParameters = new URLSearchParams({ game: definition.id, seed: seed.text });
+      const data = await call("GET", `/api/game/context?${queryParameters}`, undefined, { timeout: 10000 });
+      if (data !== null && data !== undefined && data.context && typeof data.context === "object") {
+        return data.context;
+      }
+    } catch (error) {
+      if (error.status >= 400 && error.status < 500 && error.status !== 429) {
+        throw error;
+      }
+      if (typeof definition.localContext !== "function") {
+        throw error;
+      }
     }
   }
-  return def.localContext(seed);
+  return definition.localContext(seed);
 }

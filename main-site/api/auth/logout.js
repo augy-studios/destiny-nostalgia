@@ -3,7 +3,7 @@
 import { endpoint } from "../_lib/http.js";
 import { endSession } from "../_lib/auth.js";
 
-export default endpoint("POST", async ({ req }) => {
-  await endSession(req);
+export default endpoint("POST", async ({ request }) => {
+  await endSession(request);
   return { ok: true };
 });

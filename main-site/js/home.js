@@ -8,8 +8,11 @@ import { hydrateIcons, escapeHtml } from "./ui.js";
 import { navigate } from "./router.js";
 import { listGames } from "./games/index.js";
 
+// Only icon paths of this shape (a slash, then letters, digits and a few
+// symbols) are allowed into the image address.
 const BUNGIE_PATH = /^\/[\w\-./%]+$/;
 
+// The feature cards in the middle of the page.
 const CARDS = [
   { href: "/party", icon: "users", title: "Play together", text: "Host a room and share a code, a link or a QR code so friends on the same network can join you." },
   { href: "/boards", icon: "trophy", title: "Leaderboards", text: "Ranked games are checked by the server, so every score on the boards was really played." },
@@ -17,6 +20,7 @@ const CARDS = [
   { href: "/infobase", icon: "book", title: "Brush up", text: "Lore, weapons, armour, vendors and places from Destiny 1 and 2, straight from Bungie's game files." },
 ];
 
+// The info base counts to show: [key in the API response, label shown].
 const COUNT_LABELS = [
   ["items", "Items"],
   ["lore", "Lore"],
@@ -26,22 +30,80 @@ const COUNT_LABELS = [
   ["destinations", "Destinations"],
 ];
 
-const fmt = (n) => Number(n).toLocaleString("en");
+// Formats a number with thousands separators the English way (12,345).
+function formatNumber(value) {
+  return Number(value).toLocaleString("en");
+}
 
+// Fetches a URL and returns its parsed JSON. Throws an error carrying the
+// HTTP status code when the response is not a success.
 async function getJson(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(String(res.status));
-  return res.json();
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(String(response.status));
+  }
+  return response.json();
 }
 
+// A number that goes up by one every day (days since 1 January 1970, using
+// the visitor's local date). Used to pick the same lore entry all day.
 function dayNumber() {
-  const d = new Date();
-  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  const today = new Date();
+  return Math.floor(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / 86400000);
 }
 
-export function mount(el) {
-  const games = listGames();
-  el.innerHTML = `
+// True when a click is the kind the browser handles itself (a middle click,
+// or one held with Ctrl, Cmd, Shift or Alt, such as "open in new tab"). We
+// only take over plain left clicks, to navigate inside the app.
+function isBrowserHandledClick(event) {
+  return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+}
+
+// Draws the home view into the given container element, then starts
+// loading the live parts (lore of the day and the info base counts).
+export function mount(container) {
+  // A choice of another game (Close Up: Legendary) is reached from its base
+  // game's page, so it gets no chip of its own.
+  const games = listGames().filter((game) => {
+    return !game.variantOf;
+  });
+
+  // The band under the hero: a link to every game, or a note that the games
+  // are still being built.
+  let gamesBandHtml = "";
+  if (games.length) {
+    let gamesCountText = `${games.length} games`;
+    if (games.length === 1) {
+      gamesCountText = "One game";
+    }
+    const gameLinksHtml = games
+      .map((game) => {
+        return `<a class="btn btn-outline home-chip" href="/games/${escapeHtml(game.id)}"><span>${escapeHtml(game.title)}</span><span data-icon="chevronRight"></span></a>`;
+      })
+      .join("");
+    gamesBandHtml = `<p>${gamesCountText} to play.</p>
+        <div class="home-games">${gameLinksHtml}</div>`;
+  } else {
+    gamesBandHtml = `<p>The first games are being built. Write a question now and it could turn up in one.</p>
+        <a class="btn btn-outline home-chip" href="/account"><span>Write a question</span><span data-icon="chevronRight"></span></a>`;
+  }
+
+  // One feature card for each entry in CARDS.
+  const featureCardsHtml = CARDS.map((card) => {
+    return `
+          <a class="home-feature home-chip" href="${card.href}">
+            <span class="home-feature-icon" data-icon="${card.icon}"></span>
+            <span class="home-feature-title">${card.title}</span>
+            <span class="home-feature-text">${card.text}</span>
+          </a>`;
+  }).join("");
+
+  // Grey placeholder boxes shown in place of the counts until they load.
+  const skeletonStatsHtml = COUNT_LABELS.map(() => {
+    return `<span class="home-skel home-skel-stat"></span>`;
+  }).join("");
+
+  container.innerHTML = `
     <div class="home">
       <section class="home-hero" aria-labelledby="homeTitle">
         <div class="home-hero-body">
@@ -57,25 +119,12 @@ export function mount(el) {
       </section>
 
       <div class="home-band">
-        ${games.length
-          ? `<p>${games.length === 1 ? "One game" : `${games.length} games`} to play.</p>
-        <div class="home-games">${games
-          .map((g) => `<a class="btn btn-outline home-chip" href="/games/${escapeHtml(g.id)}"><span>${escapeHtml(g.title)}</span><span data-icon="chevronRight"></span></a>`)
-          .join("")}</div>`
-          : `<p>The first games are being built. Write a question now and it could turn up in one.</p>
-        <a class="btn btn-outline home-chip" href="/account"><span>Write a question</span><span data-icon="chevronRight"></span></a>`}
+        ${gamesBandHtml}
       </div>
 
       <div class="home-index">
         <div class="home-features">
-          ${CARDS.map(
-            (c) => `
-          <a class="home-feature home-chip" href="${c.href}">
-            <span class="home-feature-icon" data-icon="${c.icon}"></span>
-            <span class="home-feature-title">${c.title}</span>
-            <span class="home-feature-text">${c.text}</span>
-          </a>`
-          ).join("")}
+          ${featureCardsHtml}
         </div>
         <div class="home-about">
           <h3 class="page-title home-about-title">Destiny Corridors</h3>
@@ -97,86 +146,141 @@ export function mount(el) {
           <section class="home-block">
             <h4 class="section-label home-label-infobase">In the info base</h4>
             <div id="homeStats">
-              <div class="home-stats">${COUNT_LABELS.map(() => `<span class="home-skel home-skel-stat"></span>`).join("")}</div>
+              <div class="home-stats">${skeletonStatsHtml}</div>
             </div>
           </section>
         </div>
       </div>
     </div>`;
-  hydrateIcons(el);
+  hydrateIcons(container);
 
-  el.querySelectorAll(".home-chip").forEach((a) =>
-    a.addEventListener("click", (e) => {
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      navigate(a.getAttribute("href"));
-    })
-  );
+  // Plain left clicks on the chips move around inside the app without a
+  // page reload; every other kind of click is left to the browser.
+  container.querySelectorAll(".home-chip").forEach((chipLink) => {
+    chipLink.addEventListener("click", (event) => {
+      if (isBrowserHandledClick(event)) {
+        return;
+      }
+      event.preventDefault();
+      navigate(chipLink.getAttribute("href"));
+    });
+  });
 
-  loadLive(el);
+  loadLive(container);
 }
 
-async function loadLive(el) {
-  const live = el.querySelector("#homeLive");
-  const [stats, lore] = await Promise.allSettled([loadStats(el), loadLore(el)]);
-  if (stats.status === "rejected" && lore.status === "rejected") live.hidden = true;
+// Fills in the "Today in the archive" section. If both parts fail (for
+// example offline) the whole section is hidden rather than left empty.
+async function loadLive(container) {
+  const liveSection = container.querySelector("#homeLive");
+  const [statsResult, loreResult] = await Promise.allSettled([loadStats(container), loadLore(container)]);
+  if (statsResult.status === "rejected" && loreResult.status === "rejected") {
+    liveSection.hidden = true;
+  }
 }
 
-async function loadStats(el) {
-  const slot = el.querySelector("#homeStats");
+// Loads the info base counts and shows them as links to each section. On
+// failure it shows a short note and rethrows so loadLive knows it failed.
+async function loadStats(container) {
+  const statsSlot = container.querySelector("#homeStats");
   try {
     const { counts } = await getJson("/api/infobase?bungie=all&counts=1");
-    const total = Object.values(counts ?? {}).reduce((a, b) => a + (Number(b) || 0), 0);
-    if (!total) throw new Error("empty");
-    slot.innerHTML = `<div class="home-stats">${COUNT_LABELS.filter(([k]) => counts[k])
-      .map(
-        ([k, label]) =>
-          `<a class="home-stat" href="/infobase/bungie/${k}"><span class="home-stat-n">${fmt(counts[k])}</span><span class="home-stat-l">${label}</span></a>`
-      )
-      .join("")}</div>`;
-    slot.querySelectorAll("a").forEach((a) =>
-      a.addEventListener("click", (e) => {
-        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
-        navigate(a.getAttribute("href"));
+    let countsByName = counts;
+    if (countsByName === null || countsByName === undefined) {
+      countsByName = {};
+    }
+    const total = Object.values(countsByName).reduce((runningTotal, countValue) => {
+      let countNumber = Number(countValue);
+      if (!countNumber) {
+        countNumber = 0;
+      }
+      return runningTotal + countNumber;
+    }, 0);
+    if (!total) {
+      throw new Error("empty");
+    }
+    const statLinksHtml = COUNT_LABELS.filter(([countKey]) => {
+      return countsByName[countKey];
+    })
+      .map(([countKey, label]) => {
+        return `<a class="home-stat" href="/infobase/bungie/${countKey}"><span class="home-stat-n">${formatNumber(counts[countKey])}</span><span class="home-stat-l">${label}</span></a>`;
       })
-    );
-  } catch (err) {
-    slot.innerHTML = `<p class="muted">Counts aren't available right now.</p>`;
-    throw err;
+      .join("");
+    statsSlot.innerHTML = `<div class="home-stats">${statLinksHtml}</div>`;
+    statsSlot.querySelectorAll("a").forEach((statLink) => {
+      statLink.addEventListener("click", (event) => {
+        if (isBrowserHandledClick(event)) {
+          return;
+        }
+        event.preventDefault();
+        navigate(statLink.getAttribute("href"));
+      });
+    });
+  } catch (error) {
+    statsSlot.innerHTML = `<p class="muted">Counts aren't available right now.</p>`;
+    throw error;
   }
 }
 
-async function loadLore(el) {
-  const slot = el.querySelector("#homeLore");
+// Picks one lore entry for today (the same one all day, cycling through all
+// of them day by day) and shows it with a link to read it in full. On
+// failure it shows a short note and rethrows so loadLive knows it failed.
+async function loadLore(container) {
+  const loreSlot = container.querySelector("#homeLore");
   try {
-    const size = 10;
-    const first = await getJson(`/api/infobase?bungie=lore&game=all&size=${size}&page=0`);
-    const total = Number(first.total) || 0;
-    if (!total) throw new Error("empty");
-    const idx = dayNumber() % total;
-    const page = Math.floor(idx / size);
-    const data = page === 0 ? first : await getJson(`/api/infobase?bungie=lore&game=all&size=${size}&page=${page}`);
-    const row = data.rows?.[idx - page * size];
-    if (!row) throw new Error("missing");
+    const pageSize = 10;
+    const firstPage = await getJson(`/api/infobase?bungie=lore&game=all&size=${pageSize}&page=0`);
+    let total = Number(firstPage.total);
+    if (!total) {
+      total = 0;
+    }
+    if (!total) {
+      throw new Error("empty");
+    }
+    const entryIndex = dayNumber() % total;
+    const pageNumber = Math.floor(entryIndex / pageSize);
+    let pageData = firstPage;
+    if (pageNumber !== 0) {
+      pageData = await getJson(`/api/infobase?bungie=lore&game=all&size=${pageSize}&page=${pageNumber}`);
+    }
+    let row = undefined;
+    if (pageData.rows !== null && pageData.rows !== undefined) {
+      row = pageData.rows[entryIndex - pageNumber * pageSize];
+    }
+    if (!row) {
+      throw new Error("missing");
+    }
     const path = `/infobase/bungie/lore/${row.game}-lore-${row.hash}`;
-    const img = typeof row.icon === "string" && BUNGIE_PATH.test(row.icon)
-      ? `<img class="home-lore-img" src="https://www.bungie.net${escapeHtml(row.icon)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">`
-      : "";
-    slot.innerHTML = `
-      <div class="home-lore-head">${img}<h4 class="home-lore-name">${escapeHtml(row.name)}</h4><span class="badge">${row.game === "d1" ? "D1" : "D2"}</span></div>
-      ${row.description ? `<p class="home-lore-text">${escapeHtml(row.description)}</p>` : ""}
+    let iconHtml = "";
+    if (typeof row.icon === "string" && BUNGIE_PATH.test(row.icon)) {
+      iconHtml = `<img class="home-lore-img" src="https://www.bungie.net${escapeHtml(row.icon)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">`;
+    }
+    let gameBadge = "D2";
+    if (row.game === "d1") {
+      gameBadge = "D1";
+    }
+    let descriptionHtml = "";
+    if (row.description) {
+      descriptionHtml = `<p class="home-lore-text">${escapeHtml(row.description)}</p>`;
+    }
+    loreSlot.innerHTML = `
+      <div class="home-lore-head">${iconHtml}<h4 class="home-lore-name">${escapeHtml(row.name)}</h4><span class="badge">${gameBadge}</span></div>
+      ${descriptionHtml}
       <a class="btn btn-outline home-lore-go" href="${path}"><span>Read it</span><span data-icon="chevronRight"></span></a>`;
-    slot.querySelector("a").addEventListener("click", (e) => {
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      e.preventDefault();
+    loreSlot.querySelector("a").addEventListener("click", (event) => {
+      if (isBrowserHandledClick(event)) {
+        return;
+      }
+      event.preventDefault();
       navigate(path);
     });
-    hydrateIcons(slot);
-  } catch (err) {
-    slot.innerHTML = `<p class="muted">Today's lore isn't available right now.</p>`;
-    throw err;
+    hydrateIcons(loreSlot);
+  } catch (error) {
+    loreSlot.innerHTML = `<p class="muted">Today's lore isn't available right now.</p>`;
+    throw error;
   }
 }
 
+// Called by the router each time the home view is shown again. The home
+// view has nothing to refresh, so this does nothing.
 export function show() {}

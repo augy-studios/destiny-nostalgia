@@ -18,99 +18,207 @@ import { savedWeapons } from "../games/weapons.js";
 
 const MAX_SUGGESTIONS = 8;
 
+// Turns anything into text: nothing (null or undefined) becomes "".
+function toText(value) {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  return String(value);
+}
+
 // Lower case, accents gone, spaces squashed: how typed text meets a name.
-const norm = (text) =>
-  String(text ?? "")
+function normalizeText(text) {
+  return toText(text)
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/\s+/g, " ")
     .trim();
+}
 
 // ---------------------------------------------------------------------------
 // The weapon names
 // ---------------------------------------------------------------------------
 
+// The one loading of the names, shared by every game played on this page.
 let namesPromise = null;
-const nameWaiters = new Set(); // called when more names are merged in
+// Functions to call when more names are merged in.
+const nameWaiters = new Set();
 
-const toEntries = (list) => {
-  const names = [...new Set((list ?? []).filter((n) => typeof n === "string" && n.trim()).map((n) => n.trim()))];
-  return names.map((name) => ({ name, key: norm(name), words: norm(name).split(" ").filter(Boolean) }));
-};
-const byName = (a, b) => a.name.localeCompare(b.name);
+// Turns a list of names into entries { name, key, words }: the name as shown,
+// the name in normalised form to compare with, and its normalised words.
+// Blank and repeated names are dropped.
+function toEntries(list) {
+  let givenNames = list;
+  if (givenNames === null || givenNames === undefined) {
+    givenNames = [];
+  }
+  const cleanNames = givenNames
+    .filter((name) => {
+      return typeof name === "string" && name.trim();
+    })
+    .map((name) => {
+      return name.trim();
+    });
+  const uniqueNames = [...new Set(cleanNames)];
+  return uniqueNames.map((name) => {
+    return { name, key: normalizeText(name), words: normalizeText(name).split(" ").filter(Boolean) };
+  });
+}
+
+// Orders entries alphabetically by name.
+function compareByName(firstEntry, secondEntry) {
+  return firstEntry.name.localeCompare(secondEntry.name);
+}
+
+// Does the real work of loadNames: reads the saved names, asks the API for
+// its names, and returns the sorted entries (or null when there are none).
+async function loadAllNames() {
+  let savedNames = [];
+  try {
+    const rows = await savedWeapons();
+    if (Array.isArray(rows)) {
+      savedNames = rows.map((row) => {
+        if (row === null || row === undefined) {
+          return undefined;
+        }
+        return row.name;
+      });
+    }
+  } catch {
+    // The API's names are still to come.
+  }
+  const namesFromApi = call("GET", "/api/infobase?table=weapons&names=1")
+    .then((data) => {
+      if (data !== null && data !== undefined && Array.isArray(data.names)) {
+        return data.names;
+      }
+      return [];
+    })
+    .catch(() => {
+      return [];
+    });
+  const entryList = toEntries(savedNames).sort(compareByName);
+  if (!entryList.length) {
+    const apiEntries = toEntries(await namesFromApi).sort(compareByName);
+    if (apiEntries.length) {
+      return apiEntries;
+    }
+    return null;
+  }
+  // Merge the API's names in the background.
+  namesFromApi.then((apiNames) => {
+    const knownKeys = new Set(
+      entryList.map((entry) => {
+        return entry.key;
+      }),
+    );
+    const extraEntries = toEntries(apiNames).filter((entry) => {
+      return !knownKeys.has(entry.key);
+    });
+    if (!extraEntries.length) {
+      return;
+    }
+    entryList.push(...extraEntries);
+    entryList.sort(compareByName);
+    for (const waiter of nameWaiters) {
+      waiter();
+    }
+  });
+  return entryList;
+}
 
 // Every weapon's name, sorted, or null when they could not be had. The list
 // returned may grow later, in place, when the API's names arrive.
 function loadNames() {
-  namesPromise ??= (async () => {
-    let saved = [];
-    try {
-      const rows = await savedWeapons();
-      if (Array.isArray(rows)) saved = rows.map((r) => r?.name);
-    } catch {
-      // The API's names are still to come.
-    }
-    const fromApi = call("GET", "/api/infobase?table=weapons&names=1")
-      .then((data) => (Array.isArray(data?.names) ? data.names : []))
-      .catch(() => []);
-    const list = toEntries(saved).sort(byName);
-    if (!list.length) {
-      const entries = toEntries(await fromApi).sort(byName);
-      return entries.length ? entries : null;
-    }
-    // Merge the API's names in the background.
-    fromApi.then((api) => {
-      const have = new Set(list.map((n) => n.key));
-      const extra = toEntries(api).filter((n) => !have.has(n.key));
-      if (!extra.length) return;
-      list.push(...extra);
-      list.sort(byName);
-      nameWaiters.forEach((fn) => fn());
-    });
-    return list;
-  })();
+  if (namesPromise === null || namesPromise === undefined) {
+    namesPromise = loadAllNames();
+  }
   // A failed load is tried again the next time a game starts.
-  namesPromise.then((n) => {
-    if (!n) namesPromise = null;
+  namesPromise.then((loadedNames) => {
+    if (!loadedNames) {
+      namesPromise = null;
+    }
   });
   return namesPromise;
 }
 
-// Names whose words start with the typed words, shortest first.
-function suggest(names, text, skip) {
-  const typed = norm(text).split(" ").filter(Boolean);
-  if (!names || !typed.length) return [];
-  return names
-    .filter((n) => !skip.has(n.key) && typed.every((t) => n.words.some((w) => w.startsWith(t))))
-    .sort((a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name))
+// Names whose words start with the typed words, shortest first. Names in
+// skippedKeys (wrong guesses already made) are left out.
+function suggest(nameEntries, typedText, skippedKeys) {
+  const typedWords = normalizeText(typedText).split(" ").filter(Boolean);
+  if (!nameEntries || !typedWords.length) {
+    return [];
+  }
+  return nameEntries
+    .filter((entry) => {
+      if (skippedKeys.has(entry.key)) {
+        return false;
+      }
+      return typedWords.every((typedWord) => {
+        return entry.words.some((entryWord) => {
+          return entryWord.startsWith(typedWord);
+        });
+      });
+    })
+    .sort((firstEntry, secondEntry) => {
+      const lengthDifference = firstEntry.name.length - secondEntry.name.length;
+      if (lengthDifference !== 0) {
+        return lengthDifference;
+      }
+      return firstEntry.name.localeCompare(secondEntry.name);
+    })
     .slice(0, MAX_SUGGESTIONS)
-    .map((n) => n.name);
+    .map((entry) => {
+      return entry.name;
+    });
 }
 
 // ---------------------------------------------------------------------------
 // How to play, and the look back
 // ---------------------------------------------------------------------------
 
-export function rulesHtml(def) {
-  const target = Math.round(def.turnTargetMs / 1000);
-  const worth = POINTS.map((p, i) => `<li>Zoom ${i + 1}${i === 0 ? " (the closest)" : i === POINTS.length - 1 ? " (the whole picture)" : ""}: ${p} points.</li>`).join("");
+// The "How to play" text for the game's start page.
+export function rulesHtml(gameDefinition) {
+  const target = Math.round(gameDefinition.turnTargetMs / 1000);
+  const worth = POINTS.map((points, zoomIndex) => {
+    let zoomNote = "";
+    if (zoomIndex === 0) {
+      zoomNote = " (the closest)";
+    } else if (zoomIndex === POINTS.length - 1) {
+      zoomNote = " (the whole picture)";
+    }
+    return `<li>Zoom ${zoomIndex + 1}${zoomNote}: ${points} points.</li>`;
+  }).join("");
   return `
     <p>You see a weapon's screenshot zoomed right in. Type its name. Every wrong guess zooms the picture out a step, and the last step shows all of it.</p>
     <ul class="play-list">${worth}</ul>
-    <p>Start typing and pick a name from the suggestions, or press Enter to guess what you've typed. There are ${ZOOMS.length} zooms, so ${ZOOMS.length} wrong guesses end the picture with no points. Variants count: "Bad News XF4354" is right for "Bad News". Press <strong>Give up</strong> any time to see the answer and move on.</p>
+    <p>Start typing and pick a name from the suggestions, or press Enter to guess what you've typed. There are ${ZOOMS.length} zooms, so ${ZOOMS.length} wrong guesses end the picture with no points. Variants count: "Bad News XF4354" is right for "Bad News". Press <strong>Give up</strong> any time to see the answer and move on. If a picture doesn't load, you get another weapon instead (up to three times a game, and only before your first guess on that picture).</p>
     <p>There is no time limit. Your speed bonus starts at ×1.5 and drains to ×1.0 by ${target} seconds, then slowly down to ×0.5. The clock stops while you read each answer. Later pictures are worth more. Ten pictures a game.</p>`;
 }
 
+// The table of pictures shown on the score page: each weapon, how the player
+// did on it and the base points it earned.
 export function summaryHtml(run) {
-  const s = run.session.state;
-  const rows = s.qs
-    .map((q, i) => {
-      const r = s.results[i];
-      if (!r) return "";
-      const how = r.solved ? `Zoom ${r.guesses.length}` : r.gaveUp ? "Gave up" : "Not found";
-      const base = r.solved ? POINTS[r.guesses.length - 1] : 0;
-      return `<tr><td>${i + 1}</td><td><span class="cu-sum-name" data-tier="${escapeHtml(q.tier)}">${escapeHtml(q.answer)}</span></td><td>${how}</td><td class="num">${r.guesses.length}</td><td class="num">${base}</td></tr>`;
+  const state = run.session.state;
+  const rows = state.qs
+    .map((question, questionIndex) => {
+      const result = state.results[questionIndex];
+      if (!result) {
+        return "";
+      }
+      let how = "Not found";
+      if (result.solved) {
+        how = `Zoom ${result.guesses.length}`;
+      } else if (result.gaveUp) {
+        how = "Gave up";
+      }
+      let basePoints = 0;
+      if (result.solved) {
+        basePoints = POINTS[result.guesses.length - 1];
+      }
+      const rowNumber = questionIndex + 1;
+      return `<tr><td>${rowNumber}</td><td><span class="cu-sum-name" data-tier="${escapeHtml(question.tier)}">${escapeHtml(question.answer)}</span></td><td>${how}</td><td class="num">${result.guesses.length}</td><td class="num">${basePoints}</td></tr>`;
     })
     .join("");
   return `
@@ -129,14 +237,23 @@ export function summaryHtml(run) {
 // The screen
 // ---------------------------------------------------------------------------
 
-export function play(el, run, { over, done }) {
-  const { session, def } = run;
+// Draws Close Up into an element and runs it: the board, the speed meter, the
+// guess box with its suggestions and the buttons. over() is called the moment
+// the game is over; done() when the player asks for the score. Returns
+// { destroy }, which takes the screen down and stops its timers and listeners.
+export function play(element, run, { over, done }) {
+  const session = run.session;
+  const gameDefinition = run.def;
   const showMeter = getSettings().show_timer !== false;
-  const uid = `cu-${Math.random().toString(36).slice(2, 8)}`;
-  el.innerHTML = `
+  const uniqueId = `cu-${Math.random().toString(36).slice(2, 8)}`;
+  let meterHiddenAttribute = " hidden";
+  if (showMeter) {
+    meterHiddenAttribute = "";
+  }
+  element.innerHTML = `
     <div class="cu">
       <div class="cu-bar panel">
-        <div class="cu-meter"${showMeter ? "" : " hidden"}>
+        <div class="cu-meter"${meterHiddenAttribute}>
           <span class="cu-meter-label"><span data-icon="timer"></span><span class="cu-meter-text">Speed ×1.50</span></span>
           <span class="cu-meter-track" aria-hidden="true"><span class="cu-meter-fill"></span><span class="cu-meter-mark"></span></span>
         </div>
@@ -146,9 +263,9 @@ export function play(el, run, { over, done }) {
       <p class="cu-live visually-hidden" role="status" aria-live="polite"></p>
       <form class="cu-form panel" autocomplete="off" novalidate hidden>
         <div class="cu-combo">
-          <label class="visually-hidden" for="${uid}-input">Weapon name</label>
-          <input class="field cu-input" id="${uid}-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${uid}-list" maxlength="80" placeholder="Type a weapon's name" autocapitalize="off" spellcheck="false" enterkeyhint="go">
-          <ul class="cu-list" id="${uid}-list" role="listbox" aria-label="Suggestions" hidden></ul>
+          <label class="visually-hidden" for="${uniqueId}-input">Weapon name</label>
+          <input class="field cu-input" id="${uniqueId}-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${uniqueId}-list" maxlength="80" placeholder="Type a weapon's name" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+          <ul class="cu-list" id="${uniqueId}-list" role="listbox" aria-label="Suggestions" hidden></ul>
         </div>
         <div class="cu-form-actions">
           <button class="btn btn-primary" type="submit"><span data-icon="check"></span>Guess</button>
@@ -157,248 +274,424 @@ export function play(el, run, { over, done }) {
         <p class="cu-msg muted" role="status"></p>
       </form>
     </div>`;
-  hydrateIcons(el);
-  const stage = el.querySelector(".cu-stage");
-  const go = el.querySelector(".cu-go");
-  const form = el.querySelector(".cu-form");
-  const input = el.querySelector(".cu-input");
-  const list = el.querySelector(".cu-list");
-  const msg = el.querySelector(".cu-msg");
-  const meterText = el.querySelector(".cu-meter-text");
-  const fill = el.querySelector(".cu-meter-fill");
-  const meter = el.querySelector(".cu-meter");
-  const bar = el.querySelector(".cu-bar");
-  const live = el.querySelector(".cu-live");
+  hydrateIcons(element);
+  const stage = element.querySelector(".cu-stage");
+  const goButton = element.querySelector(".cu-go");
+  const form = element.querySelector(".cu-form");
+  const input = element.querySelector(".cu-input");
+  const suggestionList = element.querySelector(".cu-list");
+  const messageElement = element.querySelector(".cu-msg");
+  const meterText = element.querySelector(".cu-meter-text");
+  const meterFill = element.querySelector(".cu-meter-fill");
+  const meter = element.querySelector(".cu-meter");
+  const topBar = element.querySelector(".cu-bar");
+  const liveRegion = element.querySelector(".cu-live");
 
-  let names = null; // [{ name, key, words }] once loaded, else null: any text goes
-  let shown = []; // the suggestions on screen
-  let active = -1; // the highlighted one
-  let alive = true;
-  loadNames().then((n) => {
-    if (!alive) return;
-    names = n;
+  // [{ name, key, words }] once loaded, else null: any text goes.
+  let weaponNames = null;
+  // The suggestions on screen.
+  let shownSuggestions = [];
+  // The highlighted suggestion (its index), or -1 for none.
+  let activeIndex = -1;
+  let isAlive = true;
+  loadNames().then((loadedNames) => {
+    if (!isAlive) {
+      return;
+    }
+    weaponNames = loadedNames;
     paintList();
   });
   // The list grows in place when the API's names arrive.
-  const onMoreNames = () => alive && paintList();
+  function onMoreNames() {
+    if (isAlive) {
+      paintList();
+    }
+  }
   nameWaiters.add(onMoreNames);
 
-  const wrongKeys = () => new Set(session.state.guesses.map(norm));
-
-  function paintList() {
-    shown = session.state.open ? suggest(names, input.value, wrongKeys()) : [];
-    if (active >= shown.length) active = shown.length - 1;
-    list.hidden = !shown.length;
-    list.innerHTML = shown
-      .map((n, i) => `<li class="cu-opt${i === active ? " is-active" : ""}" id="${uid}-opt-${i}" role="option" aria-selected="${i === active}" data-i="${i}">${escapeHtml(n)}</li>`)
-      .join("");
-    input.setAttribute("aria-expanded", String(shown.length > 0));
-    if (active >= 0 && shown.length) input.setAttribute("aria-activedescendant", `${uid}-opt-${active}`);
-    else input.removeAttribute("aria-activedescendant");
-    list.querySelector(".is-active")?.scrollIntoView({ block: "nearest" });
+  // The normalised wrong guesses so far on this picture.
+  function wrongKeys() {
+    return new Set(session.state.guesses.map(normalizeText));
   }
 
+  // Redraws the suggestion list under the box from what is typed.
+  function paintList() {
+    if (session.state.open) {
+      shownSuggestions = suggest(weaponNames, input.value, wrongKeys());
+    } else {
+      shownSuggestions = [];
+    }
+    if (activeIndex >= shownSuggestions.length) {
+      activeIndex = shownSuggestions.length - 1;
+    }
+    suggestionList.hidden = !shownSuggestions.length;
+    suggestionList.innerHTML = shownSuggestions
+      .map((suggestion, suggestionIndex) => {
+        const isActive = suggestionIndex === activeIndex;
+        let optionClass = "cu-opt";
+        if (isActive) {
+          optionClass = "cu-opt is-active";
+        }
+        return `<li class="${optionClass}" id="${uniqueId}-opt-${suggestionIndex}" role="option" aria-selected="${isActive}" data-i="${suggestionIndex}">${escapeHtml(suggestion)}</li>`;
+      })
+      .join("");
+    input.setAttribute("aria-expanded", String(shownSuggestions.length > 0));
+    if (activeIndex >= 0 && shownSuggestions.length) {
+      input.setAttribute("aria-activedescendant", `${uniqueId}-opt-${activeIndex}`);
+    } else {
+      input.removeAttribute("aria-activedescendant");
+    }
+    const activeOption = suggestionList.querySelector(".is-active");
+    if (activeOption) {
+      activeOption.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  // Empties and hides the suggestion list.
   function closeList() {
-    active = -1;
-    shown = [];
-    list.hidden = true;
-    list.innerHTML = "";
+    activeIndex = -1;
+    shownSuggestions = [];
+    suggestionList.hidden = true;
+    suggestionList.innerHTML = "";
     input.setAttribute("aria-expanded", "false");
     input.removeAttribute("aria-activedescendant");
   }
 
-  function pick(i) {
-    input.value = shown[i];
-    msg.textContent = "";
+  // Puts a suggestion in the box (it is guessed on the next Enter).
+  function pick(suggestionIndex) {
+    input.value = shownSuggestions[suggestionIndex];
+    messageElement.textContent = "";
     closeList();
     input.focus({ preventScroll: true });
   }
 
+  // Takes the typed guess: checks it is a real weapon name that has not been
+  // tried, then hands it to the game. The change handler below repaints.
   function submit() {
     const text = input.value.trim();
     if (!text) {
-      msg.textContent = "Type a weapon's name first.";
+      messageElement.textContent = "Type a weapon's name first.";
       return;
     }
-    const q = session.state.qs[shownIndex(session.state)];
+    const question = session.state.qs[shownIndex(session.state)];
     // The picture's own answer is always allowed, even if the name list lacks it.
-    if (names && !names.some((n) => n.key === norm(text)) && !(q && isRight(q, text))) {
-      msg.textContent = "That isn't a weapon name. Pick one from the suggestions.";
+    let isKnownName = false;
+    if (weaponNames) {
+      isKnownName = weaponNames.some((entry) => {
+        return entry.key === normalizeText(text);
+      });
+    }
+    let isPicturesAnswer = false;
+    if (question) {
+      isPicturesAnswer = isRight(question, text);
+    }
+    if (weaponNames && !isKnownName && !isPicturesAnswer) {
+      messageElement.textContent = "That isn't a weapon name. Pick one from the suggestions.";
       return;
     }
-    if (wrongKeys().has(norm(text))) {
-      msg.textContent = "You've already tried that one.";
+    if (wrongKeys().has(normalizeText(text))) {
+      messageElement.textContent = "You've already tried that one.";
       return;
     }
-    msg.textContent = "";
+    messageElement.textContent = "";
     input.value = "";
     closeList();
     // The change handler repaints; focus stays in the box.
-    if (!session.act({ guess: text })) msg.textContent = "That guess couldn't be taken.";
+    if (!session.act({ guess: text })) {
+      messageElement.textContent = "That guess couldn't be taken.";
+    }
   }
 
+  // Shows the guess box while a picture is open, or the Next picture / See
+  // your score button once it is closed.
   function paintGo() {
-    const s = session.state;
-    const closed = !s.open || session.over;
-    go.hidden = !closed;
-    form.hidden = closed;
+    const state = session.state;
+    const isClosed = !state.open || session.over;
+    goButton.hidden = !isClosed;
+    form.hidden = isClosed;
     // No empty strip when there is neither meter nor button.
-    bar.hidden = !showMeter && go.hidden;
-    if (!closed) return;
-    go.innerHTML = session.over ? `<span data-icon="trophy"></span>See your score` : `Next picture<span data-icon="chevronRight"></span>`;
-    hydrateIcons(go);
+    topBar.hidden = !showMeter && goButton.hidden;
+    if (!isClosed) {
+      return;
+    }
+    if (session.over) {
+      goButton.innerHTML = `<span data-icon="trophy"></span>See your score`;
+    } else {
+      goButton.innerHTML = `Next picture<span data-icon="chevronRight"></span>`;
+    }
+    hydrateIcons(goButton);
   }
 
-  let shownPic = -1; // the picture index last drawn
+  // The picture index last drawn, and the screenshot path that was drawn.
+  let lastDrawnPictureIndex = -1;
+  let lastDrawnImagePath = "";
 
+  // Redraws the board. When it is the same picture as before, the old image
+  // element is kept so that the zoom change animates instead of jumping.
   function paint() {
-    const oldImg = stage.querySelector(".cu-img");
-    const wasBroken = oldImg?.parentNode.classList.contains("is-broken");
-    const index = shownIndex(session.state);
+    const oldImage = stage.querySelector(".cu-img");
+    let wasBroken = false;
+    if (oldImage) {
+      wasBroken = oldImage.parentNode.classList.contains("is-broken");
+    }
+    const pictureIndex = shownIndex(session.state);
+    const drawnQuestion = session.state.qs[pictureIndex];
     stage.innerHTML = boardHtml(session.state);
     hydrateIcons(stage);
-    const fresh = stage.querySelector(".cu-img");
-    if (oldImg && fresh && index === shownPic) {
+    const freshImage = stage.querySelector(".cu-img");
+    // A swap keeps the picture's number but changes the screenshot, so the old
+    // element is only kept when the screenshot is the same one too.
+    const isSameScreenshot = drawnQuestion.image === lastDrawnImagePath;
+    if (oldImage && freshImage && pictureIndex === lastDrawnPictureIndex && isSameScreenshot) {
       // Same picture: keep the old element so its zoom transition runs.
-      const { transform, transformOrigin } = fresh.style;
-      oldImg.alt = fresh.alt;
-      fresh.replaceWith(oldImg);
-      if (wasBroken) oldImg.parentNode.classList.add("is-broken");
-      void oldImg.offsetWidth; // flush, so the change below animates
-      oldImg.style.transformOrigin = transformOrigin;
-      oldImg.style.transform = transform;
+      const { transform, transformOrigin } = freshImage.style;
+      oldImage.alt = freshImage.alt;
+      freshImage.replaceWith(oldImage);
+      if (wasBroken) {
+        oldImage.parentNode.classList.add("is-broken");
+      }
+      // Reading the width makes the browser lay the page out now, so the
+      // change below animates.
+      const forcedLayoutWidth = oldImage.offsetWidth;
+      oldImage.style.transformOrigin = transformOrigin;
+      oldImage.style.transform = transform;
     }
-    shownPic = index;
+    lastDrawnPictureIndex = pictureIndex;
+    lastDrawnImagePath = drawnQuestion.image;
     paintGo();
     paintList();
   }
 
   // The speed factor this picture would get if solved now.
   function tick() {
-    if (!showMeter) return;
-    const open = session.state.open && !session.over;
-    const speed = turnSpeed(session.turnElapsed(), def.turnTargetMs);
-    meter.classList.toggle("is-paused", !open);
-    meterText.textContent = open ? `Speed ×${(speed / 1000).toFixed(2)}` : "Clock stopped";
+    if (!showMeter) {
+      return;
+    }
+    const isOpen = session.state.open && !session.over;
+    const speed = turnSpeed(session.turnElapsed(), gameDefinition.turnTargetMs);
+    meter.classList.toggle("is-paused", !isOpen);
+    if (isOpen) {
+      meterText.textContent = `Speed ×${(speed / 1000).toFixed(2)}`;
+    } else {
+      meterText.textContent = "Clock stopped";
+    }
     // 0.5 to 1.5 across the track; the mark sits at 1.0.
-    fill.style.width = `${open ? ((speed - 500) / 1000) * 100 : 0}%`;
-    fill.classList.toggle("is-slow", speed < 1000);
+    let fillPercent = 0;
+    if (isOpen) {
+      fillPercent = ((speed - 500) / 1000) * 100;
+    }
+    meterFill.style.width = `${fillPercent}%`;
+    meterFill.classList.toggle("is-slow", speed < 1000);
   }
-  const timer = setInterval(tick, 100);
+  const meterTimer = setInterval(tick, 100);
 
   // The next picture loads while this one's answer shows.
   function preloadNext() {
-    const next = session.state.qs[session.state.results.length];
-    if (next) new Image().src = imageUrl(next.image);
+    const nextQuestion = session.state.qs[session.state.results.length];
+    if (nextQuestion) {
+      new Image().src = imageUrl(nextQuestion.image);
+    }
   }
 
   // Tell screen readers what an action did (the board is redrawn each time).
   function announce() {
-    const s = session.state;
-    const i = shownIndex(s);
-    const q = s.qs[i];
-    if (!s.open) {
-      const r = s.results[i];
-      live.textContent = r?.solved ? `Right: ${q.answer}. +${POINTS[r.guesses.length - 1]} of 1000.` : `It was ${q.answer}.`;
-    } else if (s.guesses.length) {
-      const k = zoomLevel(s);
-      live.textContent = `${s.guesses[s.guesses.length - 1]} is wrong. Zoom ${k + 1} of ${ZOOMS.length}, worth up to ${POINTS[k]}.`;
+    const state = session.state;
+    const pictureIndex = shownIndex(state);
+    const question = state.qs[pictureIndex];
+    if (!state.open) {
+      const result = state.results[pictureIndex];
+      if (result && result.solved) {
+        liveRegion.textContent = `Right: ${question.answer}. +${POINTS[result.guesses.length - 1]} of 1000.`;
+      } else {
+        liveRegion.textContent = `It was ${question.answer}.`;
+      }
+    } else if (state.guesses.length) {
+      const level = zoomLevel(state);
+      liveRegion.textContent = `${state.guesses[state.guesses.length - 1]} is wrong. Zoom ${level + 1} of ${ZOOMS.length}, worth up to ${POINTS[level]}.`;
     } else {
-      live.textContent = `Picture ${i + 1} of ${s.qs.length}. Zoom 1 of ${ZOOMS.length}.`;
+      liveRegion.textContent = `Picture ${pictureIndex + 1} of ${state.qs.length}. Zoom 1 of ${ZOOMS.length}.`;
     }
   }
 
+  // The Next picture / See your score button: shows the score page when the
+  // game is over, otherwise opens the next picture.
   function press() {
-    if (session.over) done();
-    else if (!session.state.open) session.act({ next: true });
+    if (session.over) {
+      done();
+    } else if (!session.state.open) {
+      session.act({ next: true });
+    }
   }
 
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
+  // The picture on show did not load. While the picture has had no guesses and
+  // a spare weapon is left, play the swap action: the game puts the next spare
+  // in its place. Otherwise the board's own "This picture didn't load." shows
+  // (see the CSS) and the player carries on with the guess box and Give up.
+  // Error events do not bubble, so this listens in the capture phase.
+  function onPictureError(event) {
+    const failedImage = event.target;
+    if (!(failedImage instanceof HTMLImageElement) || !failedImage.classList.contains("cu-img")) {
+      return;
+    }
+    const state = session.state;
+    const currentQuestion = state.qs[shownIndex(state)];
+    // An image that was already swapped out may still report late: ignore it.
+    if (!currentQuestion || failedImage.getAttribute("src") !== imageUrl(currentQuestion.image)) {
+      return;
+    }
+    if (!state.open || session.over) {
+      return;
+    }
+    const canSwap = state.guesses.length === 0 && state.swaps < state.spares.length;
+    if (!canSwap) {
+      liveRegion.textContent = "This picture didn't load.";
+      return;
+    }
+    if (session.act({ swap: true })) {
+      liveRegion.textContent = "That picture didn't load, so here's another weapon.";
+    }
+  }
+  stage.addEventListener("error", onPictureError, true);
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
     // Enter on a highlighted suggestion picks it; the next Enter guesses.
-    if (active >= 0 && shown[active]) pick(active);
-    else submit();
+    if (activeIndex >= 0 && shownSuggestions[activeIndex]) {
+      pick(activeIndex);
+    } else {
+      submit();
+    }
   });
-  form.querySelector(".cu-giveup").addEventListener("click", () => session.act({ giveUp: true }));
-  go.addEventListener("click", press);
+  form.querySelector(".cu-giveup").addEventListener("click", () => {
+    session.act({ giveUp: true });
+  });
+  goButton.addEventListener("click", press);
 
   input.addEventListener("input", () => {
-    active = -1;
-    msg.textContent = "";
+    activeIndex = -1;
+    messageElement.textContent = "";
     paintList();
   });
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      if (!shown.length) paintList();
-      if (!shown.length) return;
-      e.preventDefault();
-      const step = e.key === "ArrowDown" ? 1 : -1;
-      active = active < 0 ? (step > 0 ? 0 : shown.length - 1) : (active + step + shown.length) % shown.length;
+  // Arrow keys move through the suggestions (wrapping round); Escape closes them.
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (!shownSuggestions.length) {
+        paintList();
+      }
+      if (!shownSuggestions.length) {
+        return;
+      }
+      event.preventDefault();
+      let step = -1;
+      if (event.key === "ArrowDown") {
+        step = 1;
+      }
+      if (activeIndex < 0) {
+        if (step > 0) {
+          activeIndex = 0;
+        } else {
+          activeIndex = shownSuggestions.length - 1;
+        }
+      } else {
+        activeIndex = (activeIndex + step + shownSuggestions.length) % shownSuggestions.length;
+      }
       paintList();
-    } else if (e.key === "Escape" && shown.length) {
-      e.preventDefault();
-      e.stopPropagation();
+    } else if (event.key === "Escape" && shownSuggestions.length) {
+      event.preventDefault();
+      event.stopPropagation();
       closeList();
     }
   });
   input.addEventListener("blur", () => {
     // A click on a suggestion lands first (mousedown below); anything else closes it.
-    setTimeout(() => alive && document.activeElement !== input && closeList(), 120);
+    setTimeout(() => {
+      if (isAlive && document.activeElement !== input) {
+        closeList();
+      }
+    }, 120);
   });
-  input.addEventListener("focus", () => paintList());
+  input.addEventListener("focus", () => {
+    paintList();
+  });
   // mousedown, so the input does not lose focus before the click is taken.
-  list.addEventListener("mousedown", (e) => {
-    const opt = e.target.closest("[data-i]");
-    if (!opt) return;
-    e.preventDefault();
-    pick(Number(opt.dataset.i));
+  suggestionList.addEventListener("mousedown", (event) => {
+    const option = event.target.closest("[data-i]");
+    if (!option) {
+      return;
+    }
+    event.preventDefault();
+    pick(Number(option.dataset.i));
   });
 
-  const onKey = (e) => {
-    if (e.key !== "Enter" || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (document.body.classList.contains("replaying") || document.querySelector(".modal-backdrop:not(.hidden)")) return;
-    const t = e.target;
-    if (t instanceof HTMLElement && t.matches("input, textarea, select, button, a")) return;
-    if (go.hidden) return;
-    e.preventDefault();
+  // Enter anywhere on the page presses the Next picture button, unless the
+  // player is typing, a replay or a dialog is open, or the button is hidden.
+  function onKey(event) {
+    if (event.key !== "Enter" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    if (document.body.classList.contains("replaying") || document.querySelector(".modal-backdrop:not(.hidden)")) {
+      return;
+    }
+    const target = event.target;
+    if (target instanceof HTMLElement && target.matches("input, textarea, select, button, a")) {
+      return;
+    }
+    if (goButton.hidden) {
+      return;
+    }
+    event.preventDefault();
     press();
-  };
+  }
   document.addEventListener("keydown", onKey);
 
-  const offs = [
-    session.on("change", (d) => {
-      const typing = document.activeElement === input;
+  // Redraws after every change to the game, and moves the focus to where the
+  // player will want to type or press next.
+  const stopListening = [
+    session.on("change", (details) => {
+      const wasTyping = document.activeElement === input;
       paint();
-      if (d.kind === "act") announce();
-      if (d.kind === "act" && !session.state.open) {
+      if (details.kind === "act") {
+        announce();
+      }
+      if (details.kind === "act" && !session.state.open) {
         preloadNext();
-        stage.querySelector(".cu-reveal")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        go.focus({ preventScroll: true });
-      } else if (d.kind === "act" && session.state.open && !session.state.guesses.length) {
+        const revealPanel = stage.querySelector(".cu-reveal");
+        if (revealPanel) {
+          revealPanel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+        goButton.focus({ preventScroll: true });
+      } else if (details.kind === "act" && session.state.open && !session.state.guesses.length) {
         // A new picture: back to the box.
         input.value = "";
-        msg.textContent = "";
+        messageElement.textContent = "";
         input.focus({ preventScroll: true });
-        el.scrollIntoView({ block: "start", behavior: "smooth" });
-      } else if (typing || (d.kind === "act" && session.state.open)) {
+        element.scrollIntoView({ block: "start", behavior: "smooth" });
+      } else if (wasTyping || (details.kind === "act" && session.state.open)) {
         input.focus({ preventScroll: true });
       }
       tick();
     }),
-    session.on("over", () => over()),
+    session.on("over", () => {
+      over();
+    }),
   ];
 
   paint();
   tick();
-  if (session.state.open) input.focus({ preventScroll: true });
+  if (session.state.open) {
+    input.focus({ preventScroll: true });
+  }
 
   return {
     destroy() {
-      alive = false;
+      isAlive = false;
       nameWaiters.delete(onMoreNames);
-      clearInterval(timer);
+      clearInterval(meterTimer);
+      stage.removeEventListener("error", onPictureError, true);
       document.removeEventListener("keydown", onKey);
-      offs.forEach((off) => off());
+      for (const stopListeningToChange of stopListening) {
+        stopListeningToChange();
+      }
     },
   };
 }

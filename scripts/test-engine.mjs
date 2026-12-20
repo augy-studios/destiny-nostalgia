@@ -12,7 +12,8 @@ import { cleanLog, packLog, unpackLog } from "../main-site/js/engine/record.js";
 import { ReplayController } from "../main-site/js/engine/replay.js";
 import { judge } from "../main-site/api/_lib/verify.js";
 import flavourText, { buildContext, marking, PARTS, worthOf } from "../main-site/js/games/flavour-text.js";
-import closeUp, { buildContext as closeUpContext, isRight, POINTS, ZOOMS } from "../main-site/js/games/close-up.js";
+import flavourArmour, { buildContext as armourContext, marking as armourMarking, worthOf as armourWorthOf, PARTS as ARMOUR_PARTS } from "../main-site/js/games/flavour-text-armour.js";
+import closeUp, { buildContext as closeUpContext, checkedContext, findBrokenPictures, isRight, POINTS, SPARES, ZOOMS } from "../main-site/js/games/close-up.js";
 
 // A guessing game: each turn has a hidden digit from the seed, the player
 // guesses a digit, right is worth 1000.
@@ -351,6 +352,156 @@ await check("Flavour Text still replays games from before the element part, at t
   assert.equal(result.score, s.localResult().score);
 });
 
+await check("Flavour Text [Armour] asks class and slot, maps class items, shares the points of parts not asked, and verifies", () => {
+  const armourNames = ["Red", "Crown", "Storm", "Ghost", "Iron", "Moon", "Void", "Ember", "Wolf", "Star", "Ash", "Frost", "Thorn", "Echo"];
+  const armourTypes = ["Helmet", "Gauntlets", "Chest Armor", "Leg Armor", "Hunter Cloak", "Titan Mark", "Warlock Bond", "Ghost Shell", "Helmet"];
+  const classSlugs = ["titan", "hunter", "warlock", null];
+  const armourRowList = armourNames.flatMap((armourName, rowIndex) => {
+    let tier = "Legendary";
+    if (rowIndex % 3 === 0) {
+      tier = "Exotic";
+    }
+    const piece = {
+      slug: `${armourName.toLowerCase()}-guard`,
+      name: `${armourName} Guard`,
+      tier: tier,
+      armor_type: armourTypes[rowIndex % armourTypes.length],
+      class_slug: classSlugs[rowIndex % classSlugs.length],
+      summary: `Line ${rowIndex}: the ${armourNames[(rowIndex + 1) % armourNames.length].toLowerCase()} remembers what it owes.`,
+      games: ["d2"],
+      bungie: {},
+    };
+    if (rowIndex % 2 === 0) {
+      piece.bungie = { d2: { image: `/common/destiny2_content/screenshots/a${rowIndex}.jpg` } };
+    }
+    const partner = {
+      slug: `${armourName.toLowerCase()}-plate`,
+      name: `Plate of ${armourName}`,
+      tier: "Legendary",
+      armor_type: armourTypes[(rowIndex + 3) % armourTypes.length],
+      class_slug: classSlugs[(rowIndex + 1) % classSlugs.length],
+      summary: `Another tale ${rowIndex} of a ${armourName.toLowerCase()}less night.`,
+      games: ["d2"],
+      bungie: { d2: { image: `/common/destiny2_content/screenshots/b${rowIndex}.jpg` } },
+    };
+    return [piece, partner];
+  });
+  const armourSeed = parseSeed("FA-BCDF-GHJK");
+  const armourContextResult = armourContext(armourRowList, armourSeed);
+  assert.equal(armourContextResult.q.length, 10);
+  assert.deepEqual(armourContext(armourRowList, armourSeed), armourContextResult);
+  const slotNames = ["Helmet", "Gauntlets", "Chest Armour", "Leg Armour", "Class Item"];
+  const rowByName = new Map(
+    armourRowList.map((row) => {
+      return [row.name, row];
+    }),
+  );
+  for (const question of armourContextResult.q) {
+    const row = rowByName.get(question.n[0]);
+    // Class: all three classes, the piece's own first; none when it has none.
+    if (row.class_slug === null) {
+      assert.equal(question.c, null);
+    } else {
+      assert.equal(question.c.length, 3);
+      assert.deepEqual([...question.c].sort(), ["Hunter", "Titan", "Warlock"]);
+      assert.equal(question.c[0].toLowerCase(), row.class_slug);
+    }
+    // Slot: four different ones, the piece's own first; none for a Ghost shell.
+    if (row.armor_type === "Ghost Shell") {
+      assert.equal(question.o, null);
+      assert.equal(question.w, null);
+    } else {
+      assert.equal(question.o.length, 4);
+      assert.equal(new Set(question.o).size, 4);
+      assert.ok(question.o.every((slot) => {
+        return slotNames.includes(slot);
+      }));
+      assert.equal(question.o[0], question.w);
+    }
+    if (/Cloak|Mark|Bond/.test(row.armor_type)) {
+      assert.equal(question.o[0], "Class Item");
+    }
+  }
+  assert.ok(armourContextResult.q.some((question) => {
+    return question.o !== null && question.o[0] === "Class Item";
+  }));
+  assert.ok(armourContextResult.q.some((question) => {
+    return question.c === null;
+  }));
+  assert.ok(armourContextResult.q.some((question) => {
+    return question.l === null;
+  }));
+
+  let now = 0;
+  const session = new GameSession(flavourArmour, armourSeed, armourContextResult, { clock: () => now });
+  for (const question of session.state.qs) {
+    // The class options are the three classes, shuffled.
+    if (question.class !== null) {
+      assert.deepEqual([...question.class.o].sort(), ["Hunter", "Titan", "Warlock"]);
+    }
+    if (question.slot !== null) {
+      assert.equal(question.slot.o.length, 4);
+    }
+    // Everything right is 1000 a line, whatever was not asked.
+    const everythingRight = Object.fromEntries(
+      ARMOUR_PARTS.filter((part) => {
+        return question[part];
+      }).map((part) => {
+        return [part, question[part].k];
+      }),
+    );
+    assert.equal(armourMarking(question, everythingRight).base, 1000);
+  }
+  // A line asking every part is worth the listed points; one without a class
+  // or a picture hands those points to the others.
+  const fullLine = session.state.qs.find((question) => {
+    return ARMOUR_PARTS.every((part) => {
+      return question[part];
+    });
+  });
+  if (fullLine) {
+    assert.deepEqual(armourWorthOf(fullLine), { name: 400, look: 250, class: 150, slot: 100, rarity: 100 });
+  }
+  const noClassLine = session.state.qs.find((question) => {
+    return question.class === null && question.look !== null && question.slot !== null;
+  });
+  if (noClassLine) {
+    assert.deepEqual(armourWorthOf(noClassLine), { name: 470, look: 294, slot: 117, rarity: 117 });
+  }
+
+  assert.equal(session.act({ lock: true }), false); // nothing picked yet
+  for (let lineIndex = 0; lineIndex < 10; lineIndex += 1) {
+    const question = session.state.qs[lineIndex];
+    now += 3000;
+    // Right name, wrong rarity: the wrong one costs nothing.
+    assert.ok(session.act({ pick: "name", i: question.name.k }));
+    assert.ok(session.act({ pick: "rarity", i: 1 - question.rarity.k }));
+    now += 1000;
+    assert.ok(session.act({ lock: true }));
+    assert.ok(armourMarking(question, session.state.answers[lineIndex]).base > 0);
+    if (lineIndex === 9) {
+      break;
+    }
+    now += 30000; // reading the answer: free
+    assert.ok(session.act({ next: true }));
+  }
+  assert.ok(session.over);
+  const localResult = session.localResult();
+  const { result } = judge(flavourArmour, armourSeed, armourContextResult, session.log, now + 500);
+  assert.equal(result.score, localResult.score);
+  // There is no element or foundry pick in this game.
+  assert.equal(
+    new GameSession(flavourArmour, armourSeed, armourContextResult, { clock: () => now }).act({ pick: "element", i: 0 }),
+    false,
+  );
+  // A class sent in a context of the weapons game's kind is damage.
+  const damaged = JSON.parse(JSON.stringify(armourContextResult));
+  damaged.q[0].c = ["Titan", "Hunter", "Warlock", "Titan"];
+  assert.throws(() => {
+    return new GameSession(flavourArmour, armourSeed, damaged, { clock: () => now });
+  });
+});
+
 await check("Close Up marks names without minding accents, case or codes", () => {
   assert.ok(isRight({ answer: "Jötunn" }, "jotunn"));
   assert.ok(isRight({ answer: "Jötunn" }, "JÖTUNN"));
@@ -433,6 +584,570 @@ await check("Close Up builds ten pictures, marks a guess by zoom, and verifies",
   const { result } = judge(closeUp, seed, context, s.log, now + 500);
   assert.equal(result.score, local.score);
   assert.ok(local.score > 0);
+});
+
+await check("Close Up's Legendary and Exotic choices use only their tier, and play and verify", async () => {
+  const { closeUpLegendary, closeUpExotic } = await import("../main-site/js/games/close-up.js");
+  const words = ["Red", "Crown", "Storm", "Ghost", "Iron", "Moon", "Void", "Ember", "Wolf", "Star", "Ash", "Frost", "Thorn", "Echo"];
+  const rows = [];
+  for (const tier of ["Legendary", "Exotic"]) {
+    words.forEach((word, wordIndex) => {
+      rows.push({
+        slug: `${tier.toLowerCase()}-${word.toLowerCase()}`, name: `${tier} ${word}`, tier, weapon_type: "Hand Cannon",
+        element_slug: "arc", games: ["d2"],
+        bungie: { d2: { image: `/common/destiny2_content/screenshots/${tier.toLowerCase()}${wordIndex}.jpg` } },
+      });
+    });
+  }
+  const seed = parseSeed("CU-BCDF-GHJK");
+  // The base game is the original: the same context as before, and all tiers.
+  assert.equal(closeUp.id, "close-up");
+  assert.equal(closeUp.code, "CU");
+  assert.deepEqual(closeUpContext(rows, seed), closeUpContext(rows, seed, "close-up"));
+  assert.ok(closeUpContext(rows, seed).q.some((q) => q.t === "Legendary"));
+  assert.ok(closeUpContext(rows, seed).q.some((q) => q.t === "Exotic"));
+  assert.deepEqual(closeUp.variants, ["close-up", "close-up-legendary", "close-up-exotic"]);
+  assert.equal(closeUp.variantLabel, "All");
+  assert.equal(closeUpLegendary.variantOf, "close-up");
+  assert.equal(closeUpExotic.variantOf, "close-up");
+  assert.equal(closeUpLegendary.code, "CUL");
+  assert.equal(closeUpExotic.code, "CUE");
+  assert.ok(GAMES.includes(closeUpLegendary) && GAMES.includes(closeUpExotic));
+  // Each choice builds from its tier only, and differs from the others.
+  const legendarySeed = parseSeed("CUL-BCDF-GHJK");
+  const exoticSeed = parseSeed("CUE-BCDF-GHJK");
+  assert.equal(legendarySeed.code, "CUL");
+  assert.equal(exoticSeed.code, "CUE");
+  const legendaryContext = closeUpLegendary.contextFor(rows, legendarySeed);
+  const exoticContext = closeUpExotic.contextFor(rows, exoticSeed);
+  assert.equal(legendaryContext.q.length, 10);
+  assert.equal(exoticContext.q.length, 10);
+  assert.ok(legendaryContext.q.every((q) => q.t === "Legendary"));
+  assert.ok(exoticContext.q.every((q) => q.t === "Exotic"));
+  assert.notDeepEqual(legendaryContext.q.map((q) => q.a), closeUpContext(rows, seed).q.map((q) => q.a));
+  // Too few of a tier: no game.
+  assert.equal(closeUpExotic.contextFor(rows.filter((row) => row.tier === "Legendary"), exoticSeed), null);
+  // A variant plays through and the server's judge accepts it.
+  let now = 0;
+  const session = new GameSession(closeUpLegendary, legendarySeed, legendaryContext, { clock: () => now });
+  for (let pictureIndex = 0; pictureIndex < 10; pictureIndex++) {
+    now += 2000;
+    assert.ok(session.act({ guess: session.state.qs[pictureIndex].answer }));
+    if (pictureIndex < 9) {
+      assert.ok(session.act({ next: true }));
+    }
+  }
+  assert.ok(session.over);
+  const { result } = judge(closeUpLegendary, legendarySeed, legendaryContext, session.log, now + 500);
+  assert.equal(result.score, session.localResult().score);
+  assert.ok(result.score > 0);
+});
+
+// A set of weapon rows for the swap checks: twenty weapons, ten of each tier.
+function swapRows() {
+  const names = ["Red", "Crown", "Storm", "Ghost", "Iron", "Moon", "Void", "Ember", "Wolf", "Star", "Ash", "Frost", "Thorn", "Echo", "Dawn", "Dusk", "Glass", "Stone", "River", "Cloud"];
+  return names.map((name, index) => {
+    let tier = "Legendary";
+    if (index % 2 === 0) {
+      tier = "Exotic";
+    }
+    return {
+      slug: `${name.toLowerCase()}-king`, name: `${name} King`, tier, weapon_type: "Hand Cannon", element_slug: "arc", games: ["d2"],
+      bungie: { d2: { image: `/common/destiny2_content/screenshots/${index}.jpg` } },
+    };
+  });
+}
+
+await check("Close Up contexts carry spares, and a swap is valid only before a guess and up to three times", async () => {
+  const { closeUpLegendary, closeUpExotic } = await import("../main-site/js/games/close-up.js");
+  const rows = swapRows();
+  const variants = [
+    { game: closeUp, seed: parseSeed("CU-BCDF-GHJK") },
+    { game: closeUpLegendary, seed: parseSeed("CUL-BCDF-GHJK") },
+    { game: closeUpExotic, seed: parseSeed("CUE-BCDF-GHJK") },
+  ];
+  for (const { game, seed } of variants) {
+    const context = game.contextFor(rows, seed);
+    assert.equal(context.q.length, 10);
+    // Ten Legendary or Exotic weapons are not enough for ten pictures and spares.
+    if (game === closeUp) {
+      assert.equal(context.p.length, SPARES);
+    } else {
+      assert.equal(context.p, undefined);
+    }
+  }
+  // The spares are the weapons after the ten, from the same tier filter.
+  const legendaryRows = swapRows().concat(
+    ["Tide", "Salt", "Sand", "Bone"].map((name, index) => {
+      return { slug: `${name}-x`, name: `${name} Hammer`, tier: "Legendary", weapon_type: "Hand Cannon", element_slug: "arc", games: ["d2"], bungie: { d2: { image: `/extra/${index}.jpg` } } };
+    }),
+  );
+  const legendarySeed = parseSeed("CUL-BCDF-GHJK");
+  const legendaryContext = closeUpLegendary.contextFor(legendaryRows, legendarySeed);
+  assert.equal(legendaryContext.p.length, SPARES);
+  assert.ok(legendaryContext.p.every((picture) => picture.t === "Legendary"));
+  const allPictures = legendaryContext.q.concat(legendaryContext.p);
+  assert.equal(new Set(allPictures.map((picture) => picture.i)).size, 13);
+  // Adding spares never changes the ten pictures.
+  assert.equal(JSON.stringify(closeUpContext(rows, variants[0].seed).q), JSON.stringify(closeUp.contextFor(rows, variants[0].seed).q));
+
+  const seed = variants[0].seed;
+  const context = closeUp.contextFor(rows, seed);
+  let now = 0;
+  const session = new GameSession(closeUp, seed, context, { clock: () => now });
+  // A swap before any guess puts the first spare in this picture's place.
+  now += 1000;
+  assert.equal(session.state.qs[0].answer, context.q[0].a);
+  assert.ok(session.act({ swap: true }));
+  assert.equal(session.state.qs[0].answer, context.p[0].a);
+  assert.equal(session.state.qs.length, 10);
+  assert.equal(session.state.swaps, 1);
+  assert.equal(session.state.open, true);
+  assert.equal(session.state.results.length, 0);
+  // A swap with extra keys is refused.
+  assert.equal(closeUp.validAction(session.state, { swap: true, extra: 1 }), false);
+  // After a guess a swap is refused.
+  now += 1000;
+  assert.ok(session.act({ guess: "Nothing Like It" }));
+  assert.equal(session.act({ swap: true }), false);
+  // Scoring refers to the spare weapon.
+  assert.ok(session.act({ guess: context.p[0].a }));
+  assert.equal(closeUp.turnOutcome(session.state, 0).base, POINTS[1]);
+  // A swap on a closed picture is refused.
+  assert.equal(session.act({ swap: true }), false);
+  assert.ok(session.act({ next: true }));
+  // Two more swaps on picture 2, then the fourth is refused.
+  now += 1000;
+  assert.ok(session.act({ swap: true }));
+  assert.ok(session.act({ swap: true }));
+  assert.equal(session.state.qs[1].answer, context.p[2].a);
+  assert.equal(session.act({ swap: true }), false);
+  assert.equal(session.state.swaps, 3);
+  // The rest of the game, then the server's judge agrees on the score.
+  assert.ok(session.act({ guess: session.state.qs[1].answer }));
+  for (let pictureIndex = 2; pictureIndex < 10; pictureIndex++) {
+    assert.ok(session.act({ next: true }));
+    now += 2000;
+    assert.ok(session.act({ guess: session.state.qs[pictureIndex].answer }));
+  }
+  assert.ok(session.over);
+  const { result } = judge(closeUp, seed, context, session.log, now + 500);
+  assert.equal(result.score, session.localResult().score);
+  assert.ok(result.score > 0);
+  assert.equal(closeUp.describeAction({ swap: true }), "picture didn't load, swapped weapon");
+  // A log that swaps after a guess is refused by the judge.
+  const badLog = [[1000, "a", { guess: "Nothing Like It" }], [2000, "a", { swap: true }]];
+  assert.throws(() => {
+    judge(closeUp, seed, context, badLog, 3000);
+  });
+});
+
+await check("A Close Up context without spares (an old game) still plays and verifies", async () => {
+  const rows = swapRows();
+  const seed = parseSeed("CU-BCDF-GHJK");
+  const fullContext = closeUp.contextFor(rows, seed);
+  const oldContext = { v: fullContext.v, q: fullContext.q };
+  const state = setupState(closeUp, seed, oldContext);
+  assert.equal(state.spares.length, 0);
+  assert.equal(closeUp.validAction(state, { swap: true }), false);
+  let now = 0;
+  const session = new GameSession(closeUp, seed, oldContext, { clock: () => now });
+  assert.equal(session.act({ swap: true }), false);
+  for (let pictureIndex = 0; pictureIndex < 10; pictureIndex++) {
+    now += 2000;
+    assert.ok(session.act({ guess: session.state.qs[pictureIndex].answer }));
+    if (pictureIndex < 9) {
+      assert.ok(session.act({ next: true }));
+    }
+  }
+  const { result } = judge(closeUp, seed, oldContext, session.log, now + 500);
+  assert.equal(result.score, session.localResult().score);
+  // Damaged spares are refused.
+  assert.throws(() => {
+    setupState(closeUp, seed, { v: fullContext.v, q: fullContext.q, p: "nope" });
+  });
+});
+
+await check("The server's picture check swaps broken pictures for the next candidates", async () => {
+  const rows = swapRows().concat(
+    ["Tide", "Salt", "Sand", "Bone", "Silk", "Gold"].map((name, index) => {
+      return { slug: `${name}-x`, name: `${name} Hammer`, tier: "Legendary", weapon_type: "Hand Cannon", element_slug: "arc", games: ["d2"], bungie: { d2: { image: `/extra/${index}.jpg` } } };
+    }),
+  );
+  const seed = parseSeed("CU-BCDF-GHJK");
+  const plainContext = closeUp.contextFor(rows, seed);
+  const brokenPath = plainContext.q[3].i;
+  const asked = [];
+  function makeFetch(brokenPaths, status) {
+    return async (url, options) => {
+      assert.equal(options.method, "HEAD");
+      const path = new URL(url).pathname;
+      asked.push(path);
+      if (brokenPaths.includes(path)) {
+        return { ok: false, status };
+      }
+      return { ok: true, status: 200 };
+    };
+  }
+  // Nothing broken: the same context, and only the ten plus spares were asked about.
+  const cleanContext = await checkedContext(closeUp, rows, seed, makeFetch([], 404));
+  assert.deepEqual(cleanContext, plainContext);
+  assert.equal(asked.length, 13);
+  // One broken picture is replaced by the next candidate; the others keep their place.
+  const fixedContext = await checkedContext(closeUp, rows, seed, makeFetch([brokenPath], 404));
+  const fixedPaths = fixedContext.q.concat(fixedContext.p).map((picture) => picture.i);
+  assert.ok(!fixedPaths.includes(brokenPath));
+  assert.equal(fixedContext.q.length, 10);
+  assert.equal(fixedContext.p.length, 3);
+  assert.deepEqual(fixedContext.q.slice(0, 3), plainContext.q.slice(0, 3));
+  assert.deepEqual(await checkedContext(closeUp, rows, seed, makeFetch([brokenPath], 404)), fixedContext);
+  // The fixed context plays through the judge like any other.
+  let now = 0;
+  const session = new GameSession(closeUp, seed, fixedContext, { clock: () => now });
+  for (let pictureIndex = 0; pictureIndex < 10; pictureIndex++) {
+    now += 2000;
+    assert.ok(session.act({ guess: session.state.qs[pictureIndex].answer }));
+    if (pictureIndex < 9) {
+      assert.ok(session.act({ next: true }));
+    }
+  }
+  assert.equal(judge(closeUp, seed, fixedContext, session.log, now + 500).result.score, session.localResult().score);
+  // A broken replacement is replaced again (second round).
+  const secondBroken = fixedContext.q[3].i;
+  const twiceFixed = await checkedContext(closeUp, rows, seed, makeFetch([brokenPath, secondBroken], 404));
+  assert.ok(!twiceFixed.q.concat(twiceFixed.p).some((picture) => picture.i === secondBroken));
+  // The check failing is not trusted: no fetch, every call throwing, every picture
+  // "broken", a timeout-like error or a server error all leave the context alone.
+  assert.deepEqual(await checkedContext(closeUp, rows, seed, undefined), plainContext);
+  const throwingFetch = async () => {
+    throw new Error("network down");
+  };
+  assert.deepEqual(await checkedContext(closeUp, rows, seed, throwingFetch), plainContext);
+  const everythingBroken = async () => {
+    return { ok: false, status: 404 };
+  };
+  assert.deepEqual(await checkedContext(closeUp, rows, seed, everythingBroken), plainContext);
+  assert.deepEqual(await checkedContext(closeUp, rows, seed, makeFetch([brokenPath], 503)), plainContext);
+  assert.equal((await findBrokenPictures(["/a.jpg"], makeFetch(["/a.jpg"], 404))).size, 0);
+});
+
+
+// ---------------------------------------------------------------------------
+// Timeline
+// ---------------------------------------------------------------------------
+
+const timelineModule = await import("../main-site/js/games/timeline.js");
+const {
+  default: timelineGame, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed,
+  buildContext: timelineContext, pointsForDaysOff, pointsForSlotsOff, clampDay, dayFromIso, formatDay, loreBands, loreEvents, datedReleases,
+  rangeFor, offByText, slotsOffText, nudgedValue, valueFromFraction, daysFromCivil, civilFromDays,
+} = timelineModule;
+const { readFileSync } = await import("node:fs");
+
+// Reads the info base's seed file (migrations/002) into table rows, the way the
+// database would hand them over.
+function seedTimelineTables() {
+  const sql = readFileSync(new URL("../migrations/002_destinycorridors_infobase_seed.sql", import.meta.url), "utf8");
+  const releases = [];
+  const lore = [];
+  for (const statement of sql.split(/\n(?=insert into )/)) {
+    const head = /^insert into destinycorridors_(releases|lore_timeline) .*? values \('([^']*)', '((?:''|[^'])*)', '\{([a-z0-9,]*)\}'/s.exec(statement);
+    if (!head) {
+      continue;
+    }
+    const name = head[3].replace(/''/g, "'");
+    const games = head[4].split(",").filter(Boolean);
+    if (head[1] === "releases") {
+      const tail = /, (\d+), '([a-z_]+)', '(\d{4}-\d{2}-\d{2})'::date, (null|'(\d{4}-\d{2}-\d{2})'::date), '[^']*'\) on conflict/.exec(statement);
+      if (tail) {
+        releases.push({ slug: head[2], name, games, kind: tail[2], released_on: tail[3], ended_on: tail[5] || null });
+      }
+    } else {
+      const tail = /, (\d+), '([^']*)', '((?:''|[^'])*)'\) on conflict/.exec(statement);
+      if (tail) {
+        lore.push({ slug: head[2], name, sort_order: Number(tail[1]), era: tail[2], when_text: tail[3].replace(/''/g, "'") });
+      }
+    }
+  }
+  return { releases, lore };
+}
+const seedTables = seedTimelineTables();
+
+// Plays a Timeline game to the end, placing every answer exactly (or off by
+// `offset`), and returns the session and the clock's last time.
+function playTimeline(definition, seedText, context, offset = 0) {
+  let now = 0;
+  const session = new GameSession(definition, seedText, context, { clock: () => now });
+  const turns = definition.turnCount(session.state);
+  for (let turnIndex = 0; turnIndex < turns; turnIndex++) {
+    now += 4000;
+    const question = session.state.qs[turnIndex];
+    const placement = question.line === "lore" ? { slot: question.answer } : { day: question.answer + offset };
+    if (question.line === "lore" && offset) {
+      placement.slot = Math.min(session.state.lore.slots - 1, question.answer + Math.abs(offset) % 3);
+    }
+    assert.ok(session.act(placement), `placement ${turnIndex} is legal`);
+    if (turnIndex < turns - 1) {
+      assert.ok(session.act({ next: true }));
+    }
+  }
+  assert.ok(session.over);
+  return { session, now };
+}
+
+await check("Timeline reads the seed file: 5 Destiny 1 dated releases, civil dates round trip", () => {
+  assert.equal(seedTables.releases.length, 44);
+  assert.equal(seedTables.lore.length, 30);
+  const d1 = datedReleases(seedTables.releases).filter((release) => release.games.includes("d1"));
+  assert.equal(d1.length, 5);
+  assert.equal(dayFromIso("1970-01-01"), 0);
+  assert.equal(formatDay(dayFromIso("2018-09-14")), "14 Sep 2018");
+  assert.equal(dayFromIso("2018-02-30"), null);
+  assert.equal(dayFromIso(null), null);
+  for (const day of [-1, 0, 59, 11000, 17000, 20000]) {
+    const date = civilFromDays(day);
+    assert.equal(daysFromCivil(date.year, date.month, date.day), day);
+  }
+});
+
+await check("Timeline's context is deterministic, never repeats a prompt, and differs per choice", () => {
+  const seed = parseSeed("TL-BCDF-GHJK");
+  const first = timelineContext({ releases: seedTables.releases }, seed, "timeline");
+  const second = timelineContext({ releases: [...seedTables.releases].reverse() }, seed, "timeline");
+  assert.deepEqual(first, second);
+  assert.equal(first.q.length, 10);
+  const prompts = first.q.map((question) => `${question.s}|${question.t}`);
+  assert.equal(new Set(prompts).size, 10);
+  const endCount = first.q.filter((question) => question.t === "e").length;
+  assert.ok(endCount >= 2 && endCount <= 3);
+  assert.ok(first.q.every((question) => question.d >= first.r[0] && question.d <= first.r[1]));
+  assert.equal(first.o, undefined);
+  assert.notDeepEqual(first.q, timelineContext({ releases: seedTables.releases }, seed, "timeline-d2").q);
+  for (const code of ["BCDF-GHJK", "LMNP-QRST", "VWXY-2345"]) {
+    const manySeed = parseSeed(`TL-${code}`);
+    const context = timelineContext({ releases: seedTables.releases }, manySeed, "timeline");
+    assert.equal(new Set(context.q.map((question) => `${question.s}|${question.t}`)).size, context.q.length);
+  }
+});
+
+await check("Timeline's Destiny 1 and 2 pools are filtered, and Destiny 1 is a short game on a narrow range", () => {
+  const seed = parseSeed("TL1-BCDF-GHJK");
+  const d1Context = timelineDestiny1.contextFor({ releases: seedTables.releases }, seed);
+  const d1Slugs = new Set(seedTables.releases.filter((row) => row.games.includes("d1")).map((row) => row.slug));
+  assert.equal(d1Context.q.length, 5);
+  assert.ok(d1Context.q.every((question) => d1Slugs.has(question.s) && question.t === "l"));
+  assert.ok(d1Context.r[1] - d1Context.r[0] < 4 * 366);
+  assert.equal(civilFromDays(d1Context.r[0]).day, 1);
+  assert.equal(civilFromDays(d1Context.r[0]).year, 2014);
+  assert.equal(civilFromDays(d1Context.r[0]).month, 6);
+  const d2Context = timelineDestiny2.contextFor({ releases: seedTables.releases }, parseSeed("TL2-BCDF-GHJK"));
+  const d2Slugs = new Set(seedTables.releases.filter((row) => row.games.includes("d2")).map((row) => row.slug));
+  assert.equal(d2Context.q.length, 10);
+  assert.ok(d2Context.q.every((question) => d2Slugs.has(question.s)));
+  assert.ok(d2Context.r[0] > d1Context.r[0]);
+  // Too few dated releases: no game, and a damaged-row pool is ignored.
+  assert.equal(timelineDestiny1.contextFor({ releases: seedTables.releases.filter((row) => row.slug === "destiny") }, seed), null);
+  assert.equal(timelineGame.contextFor({ releases: [{ slug: "x", name: "X", games: ["d1"], released_on: "nope", ended_on: null }] }, seed), null);
+});
+
+await check("Timeline leaves out end dates that are not after the launch or are in the future", () => {
+  const rows = [
+    { slug: "a", name: "A", games: ["d2"], released_on: "2020-01-01", ended_on: "2020-06-01" },
+    { slug: "b", name: "B", games: ["d2"], released_on: "2020-06-01", ended_on: "2031-01-01" },
+    { slug: "c", name: "C", games: ["d2"], released_on: "2020-09-01", ended_on: "2020-01-01" },
+    { slug: "d", name: "D", games: ["d2"], released_on: "2021-01-01", ended_on: null },
+  ];
+  const releases = datedReleases(rows);
+  assert.deepEqual(releases.map((release) => release.end !== null), [true, false, false, false]);
+  const range = rangeFor(releases);
+  assert.equal(civilFromDays(range.start).month, 10);
+  assert.equal(civilFromDays(range.start).year, 2019);
+  assert.equal(civilFromDays(range.end).month, 5);
+  assert.equal(civilFromDays(range.end).year, 2021);
+});
+
+await check("Timeline's scoring curves: full inside 14 days, smooth to 0 at 365; lore exact to 0 at 6 slots", () => {
+  assert.equal(pointsForDaysOff(0), 1000);
+  assert.equal(pointsForDaysOff(14), 1000);
+  assert.equal(pointsForDaysOff(-14), 1000);
+  assert.equal(pointsForDaysOff(15), 994);
+  assert.equal(pointsForDaysOff(364), 0);
+  assert.equal(pointsForDaysOff(365), 0);
+  assert.equal(pointsForDaysOff(9999), 0);
+  let previous = 1000;
+  for (let days = 14; days <= 365; days++) {
+    const points = pointsForDaysOff(days);
+    assert.ok(points <= previous && points >= 0);
+    assert.equal(points, pointsForDaysOff(-days));
+    previous = points;
+  }
+  assert.equal(pointsForSlotsOff(0), 1000);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(pointsForSlotsOff), [694, 444, 250, 111, 28, 0, 0]);
+  assert.equal(pointsForSlotsOff(-2), 444);
+  assert.equal(offByText(-21), "3 weeks early");
+  assert.equal(offByText(1), "1 day late");
+  assert.equal(offByText(0), "exactly right");
+  assert.equal(slotsOffText(-2), "2 events too early");
+  assert.equal(slotsOffText(1), "1 event too late");
+});
+
+await check("Timeline's lore pool is in sort_order, with era runs as bands and a compact context", () => {
+  const shuffledRows = [...seedTables.lore].reverse();
+  const events = loreEvents(shuffledRows);
+  assert.equal(events.length, 30);
+  assert.deepEqual(events.map((event) => event.order), [...events.map((event) => event.order)].sort((a, b) => a - b));
+  assert.equal(events[0].slug, "traveler-arrives");
+  const bands = loreBands(events);
+  // Bands cover every slot once, in order, and an era can come back as a second band.
+  assert.equal(bands[0][1], 0);
+  assert.equal(bands[bands.length - 1][2], 29);
+  bands.forEach((band, index) => {
+    if (index > 0) {
+      assert.equal(band[1], bands[index - 1][2] + 1);
+      assert.notEqual(band[0], bands[index - 1][0]);
+    }
+  });
+  assert.ok(bands.filter((band) => band[0] === "Dark Age").length >= 2);
+  const context = timelineLore.contextFor({ lore: seedTables.lore }, parseSeed("TLL-BCDF-GHJK"));
+  assert.equal(context.q.length, 10);
+  assert.equal(new Set(context.q.map((question) => question.s)).size, 10);
+  assert.ok(context.q.every((question) => question.t === "o" && events[question.d].slug === question.s));
+  assert.equal(context.o.n, 30);
+  assert.equal(context.o.f, events[0].name);
+  assert.equal(context.r, undefined);
+  assert.ok(JSON.stringify(context).length < 4000);
+  const state = timelineLore.setup(parseSeed("TLL-BCDF-GHJK"), context);
+  assert.ok(state.qs.every((question) => question.era !== ""));
+  assert.equal(timelineLore.contextFor({ lore: seedTables.lore.slice(0, 2) }, parseSeed("TLL-BCDF-GHJK")), null);
+});
+
+await check("Timeline's lore game plays and the judge verifies the same score", () => {
+  const seed = parseSeed("TLL-BCDF-GHJK");
+  const context = timelineLore.contextFor({ lore: seedTables.lore }, seed);
+  const { session, now } = playTimeline(timelineLore, seed, context, 2);
+  const { result } = judge(timelineLore, seed, context, session.log, now + 500);
+  assert.equal(result.score, session.localResult().score);
+  assert.ok(result.score > 0);
+  // A placement off the line is not a legal move.
+  const fresh = new GameSession(timelineLore, seed, context);
+  assert.equal(fresh.act({ slot: 30 }), false);
+  assert.equal(fresh.act({ slot: -1 }), false);
+  assert.equal(fresh.act({ day: 100 }), false);
+  assert.equal(fresh.act({ slot: 3, extra: 1 }), false);
+  assert.equal(fresh.act({ next: true }), false);
+});
+
+await check("Timeline's dated games play and the judge verifies the same score", () => {
+  for (const [definition, seedText] of [[timelineGame, "TL-BCDF-GHJK"], [timelineDestiny1, "TL1-BCDF-GHJK"], [timelineDestiny2, "TL2-BCDF-GHJK"]]) {
+    const seed = parseSeed(seedText);
+    const context = definition.contextFor({ releases: seedTables.releases }, seed);
+    const { session, now } = playTimeline(definition, seed, context, 20);
+    const { result } = judge(definition, seed, context, session.log, now + 500);
+    assert.equal(result.score, session.localResult().score);
+    assert.ok(result.score > 0);
+    assert.equal(result.turns.length, definition.turnCount(session.state));
+    assert.ok(result.turns.every((turn) => turn.base > 0 && turn.base <= 1000));
+  }
+});
+
+await check("Timeline's mixed game has both lines, plays, verifies, and is registered with its choices", () => {
+  const seed = parseSeed("TLM-BCDF-GHJK");
+  const context = timelineMixed.contextFor(seedTables, seed);
+  assert.equal(context.q.length, 10);
+  assert.equal(context.q.filter((question) => question.t === "o").length, 5);
+  assert.ok(context.r && context.o);
+  assert.ok(JSON.stringify(context).length < 8000);
+  assert.deepEqual(timelineMixed.contextFor(seedTables, seed), context);
+  const { session, now } = playTimeline(timelineMixed, seed, context, -9);
+  const { result } = judge(timelineMixed, seed, context, session.log, now + 500);
+  assert.equal(result.score, session.localResult().score);
+  assert.ok(result.score > 0);
+  // Landmarks and replays: every frame can describe and draw itself.
+  const controller = new ReplayController({ def: timelineMixed, seed, context, log: session.log });
+  assert.ok(controller.frames.length > 10);
+  const states = controller.frames.map((frame) => frame.state);
+  for (const state of states) {
+    const html = timelineModule.boardHtml(state, { replay: true });
+    assert.ok(html.includes("tl-track"));
+  }
+  assert.ok(timelineMixed.describeAction({ day: context.q.find((question) => question.t !== "o").d }, states[0]) !== undefined);
+  assert.deepEqual(timelineGame.variants, ["timeline", "timeline-d1", "timeline-d2", "timeline-lore", "timeline-mixed"]);
+  assert.deepEqual([timelineGame, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed].map((definition) => definition.code), ["TL", "TL1", "TL2", "TLL", "TLM"]);
+  for (const definition of [timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed]) {
+    assert.equal(definition.variantOf, "timeline");
+    assert.ok(GAMES.includes(definition));
+    assert.ok(definition.variantLabel);
+  }
+  assert.ok(GAMES.includes(timelineGame));
+  // Each game's code reads back from a fresh seed.
+  for (const definition of GAMES.filter((game) => game.id.startsWith("timeline"))) {
+    assert.equal(parseSeed(newSeed(definition.code).text).code, definition.code);
+  }
+});
+
+await check("Timeline's replay captions read well", () => {
+  const seed = parseSeed("TL2-BCDF-GHJK");
+  const context = timelineDestiny2.contextFor({ releases: seedTables.releases }, seed);
+  const state = timelineDestiny2.setup(seed, context);
+  const question = state.qs[0];
+  const caption = timelineDestiny2.describeAction({ day: question.answer + 21 }, state);
+  assert.match(caption, /^placed \d{1,2} [A-Z][a-z]{2} \d{4} \(3 weeks late\)$/);
+  assert.equal(timelineDestiny2.describeAction({ next: true }, state), "next question");
+  const loreSeed = parseSeed("TLL-BCDF-GHJK");
+  const loreState = timelineLore.setup(loreSeed, timelineLore.contextFor({ lore: seedTables.lore }, loreSeed));
+  const loreQuestion = loreState.qs[0];
+  const slot = Math.min(29, loreQuestion.answer + 2);
+  assert.match(timelineLore.describeAction({ slot }, loreState), /^placed position \d+ of 30, .+ \((2 events too late|exactly right)\)$/);
+});
+
+await check("Timeline's damaged contexts throw, and the range clamp holds", () => {
+  const seed = parseSeed("TLM-BCDF-GHJK");
+  const good = timelineMixed.contextFor(seedTables, seed);
+  assert.doesNotThrow(() => timelineMixed.setup(seed, good));
+  const damage = (change) => {
+    const copy = JSON.parse(JSON.stringify(good));
+    change(copy);
+    assert.throws(() => timelineMixed.setup(seed, copy), /damaged/);
+  };
+  damage((copy) => { copy.r = [5, 5]; });
+  damage((copy) => { copy.r = "no"; });
+  damage((copy) => { copy.r = [0, 99999999]; });
+  damage((copy) => { copy.q = []; });
+  damage((copy) => { copy.q = "x"; });
+  damage((copy) => { copy.q[0].t = "z"; });
+  damage((copy) => { copy.q[0].n = ""; });
+  damage((copy) => { copy.q.push({ ...copy.q[0] }); });
+  damage((copy) => { const index = copy.q.findIndex((question) => question.t === "o"); copy.q[index].d = 999; });
+  damage((copy) => { const index = copy.q.findIndex((question) => question.t !== "o"); copy.q[index].d = copy.r[1] + 1; });
+  damage((copy) => { copy.o.b[1][1] = 99; });
+  damage((copy) => { copy.o.b.pop(); });
+  damage((copy) => { copy.o.n = 1; });
+  damage((copy) => { delete copy.o; });
+  damage((copy) => { delete copy.r; });
+  assert.throws(() => timelineMixed.setup(seed, null), /missing/);
+  assert.throws(() => timelineMixed.setup(seed, { v: 9, q: [] }), /missing/);
+  // The clamp, and the slider's helpers.
+  const range = { start: 100, end: 200 };
+  assert.equal(clampDay(range, 50), 100);
+  assert.equal(clampDay(range, 250), 200);
+  assert.equal(clampDay(range, 150), 150);
+  const state = timelineMixed.setup(seed, good);
+  const datedQuestion = state.qs.find((question) => question.line === "dated");
+  const loreQuestionInState = state.qs.find((question) => question.line === "lore");
+  assert.equal(valueFromFraction(state, datedQuestion, -3), state.range.start);
+  assert.equal(valueFromFraction(state, datedQuestion, 9), state.range.end);
+  assert.equal(valueFromFraction(state, loreQuestionInState, 1), 29);
+  assert.equal(valueFromFraction(state, loreQuestionInState, 0), 0);
+  assert.equal(nudgedValue(state, datedQuestion, state.range.end - 2, 1, false), state.range.end);
+  assert.equal(nudgedValue(state, loreQuestionInState, 0, -1, false), 0);
+  assert.equal(nudgedValue(state, loreQuestionInState, 10, 1, true), 15);
+  assert.equal(nudgedValue(state, datedQuestion, dayFromIso("2020-01-31") , 1, true), dayFromIso("2020-02-29"));
+  // A placement outside the dated line is rejected by the rules.
+  const datedFirst = timelineGame.setup(parseSeed("TL-BCDF-GHJK"), timelineGame.contextFor({ releases: seedTables.releases }, parseSeed("TL-BCDF-GHJK")));
+  assert.equal(timelineGame.validAction(datedFirst, { day: datedFirst.range.start - 1 }), false);
+  assert.equal(timelineGame.validAction(datedFirst, { day: datedFirst.range.end + 1 }), false);
+  assert.equal(timelineGame.validAction(datedFirst, { day: datedFirst.range.start }), true);
+  assert.equal(timelineGame.validAction(datedFirst, { day: 1.5 }), false);
 });
 
 console.log(`\n${passed} checks passed${process.exitCode ? ", some failed" : ""}`);

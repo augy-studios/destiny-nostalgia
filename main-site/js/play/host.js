@@ -4,7 +4,7 @@
 // game goes through here; what a game looks like while it is played comes
 // from its own play module, js/play/<id>.js:
 //
-//   export function rulesHtml(def) -> HTML text for "How to play"
+//   export function rulesHtml(gameDefinition) -> HTML text for "How to play"
 //   export function play(el, run, { over, done }) -> { destroy }
 //       draws the game into el and runs it. Calls over() the moment the
 //       session is over (the score is sent then, so the server's clock
@@ -23,75 +23,203 @@ import { mountStartPanel } from "../engine/start-panel.js";
 import { openReplay } from "../engine/replay-view.js";
 import { copySeed, shareReplay } from "../engine/share.js";
 
+// Each game's play module, loaded only when that game is opened.
 const PLAY_MODULES = {
   "flavour-text": () => import("./flavour-text.js"),
+  "flavour-text-armour": () => import("./flavour-text-armour.js"),
   "close-up": () => import("./close-up.js"),
+  // Close Up's choices are games of their own that share Close Up's screen.
+  "close-up-legendary": () => import("./close-up.js"),
+  "close-up-exotic": () => import("./close-up.js"),
+  // Timeline's choices are games of their own that share Timeline's screen.
+  timeline: () => import("./timeline.js"),
+  "timeline-d1": () => import("./timeline.js"),
+  "timeline-d2": () => import("./timeline.js"),
+  "timeline-lore": () => import("./timeline.js"),
+  "timeline-mixed": () => import("./timeline.js"),
 };
 
-export const hasPlayPage = (id) => Object.hasOwn(PLAY_MODULES, id);
-
-// What a game calls one turn: def.turnName ("picture"), else "line".
-export function turnWord(def, capital = false, count = 1) {
-  const word = `${def?.turnName ?? "line"}${count === 1 ? "" : "s"}`;
-  return capital ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+// Whether a game has a play screen of its own.
+export function hasPlayPage(id) {
+  return Object.hasOwn(PLAY_MODULES, id);
 }
 
-const times = (permille) => `×${(permille / 1000).toFixed(2)}`;
+// What a game calls one turn: gameDefinition.turnName ("picture"), else "line".
+export function turnWord(gameDefinition, capital = false, count = 1) {
+  let name = "line";
+  if (gameDefinition !== null && gameDefinition !== undefined && gameDefinition.turnName !== null && gameDefinition.turnName !== undefined) {
+    name = gameDefinition.turnName;
+  }
+  let ending = "s";
+  if (count === 1) {
+    ending = "";
+  }
+  const word = `${name}${ending}`;
+  if (capital) {
+    return word.charAt(0).toUpperCase() + word.slice(1);
+  }
+  return word;
+}
 
-const banner = (text, kind = "warn") =>
-  text ? `<div class="banner ${kind}"><span class="banner-icon" data-icon="info"></span><span>${escapeHtml(text)}</span></div>` : "";
+// Shows a speed factor kept in thousandths as a multiplier: 1500 becomes "×1.50".
+function formatMultiplier(thousandths) {
+  return `×${(thousandths / 1000).toFixed(2)}`;
+}
 
-// Runs a game in el until the player asks for the score, then shows it.
+// A coloured message strip, or nothing when there is no text.
+function banner(text, kind = "warn") {
+  if (!text) {
+    return "";
+  }
+  return `<div class="banner ${kind}"><span class="banner-icon" data-icon="info"></span><span>${escapeHtml(text)}</span></div>`;
+}
+
+// Runs a game in element until the player asks for the score, then shows it.
 // Returns { destroy }. onOver(result) hears the finished game's result.
-function playRun(el, ui, run, { top = "", bottom = "", onOver, onResults }) {
-  el.innerHTML = `<div class="play play-live">${top}${banner(run.note)}<div class="play-stage"></div>${bottom}</div>`;
-  hydrateIcons(el);
+function playRun(element, playModule, run, { top = "", bottom = "", onOver, onResults }) {
+  element.innerHTML = `<div class="play play-live">${top}${banner(run.note)}<div class="play-stage"></div>${bottom}</div>`;
+  hydrateIcons(element);
   let finishing = null;
-  const finish = () => {
+  // Finishes the game once (sending the score and stopping the server's
+  // clock), however many times it is asked for.
+  function finish() {
     if (!finishing) {
       finishing = finishGame(run, { autoSubmit: !run.party && getSettings().auto_submit });
-      finishing.then((result) => onOver?.(result), () => {});
+      finishing.then(
+        (result) => {
+          if (onOver !== null && onOver !== undefined) {
+            onOver(result);
+          }
+        },
+        () => {},
+      );
     }
     return finishing;
-  };
-  const game = ui.play(el.querySelector(".play-stage"), run, {
-    over: () => void finish(),
-    done: async () => onResults(await finish()),
+  }
+  const game = playModule.play(element.querySelector(".play-stage"), run, {
+    over: () => {
+      finish();
+    },
+    done: async () => {
+      const result = await finish();
+      return onResults(result);
+    },
   });
   return game;
 }
 
 // The score page. party: { standingsHtml, onLobby } in place of the
 // leaderboard and Play again.
-function showResults(el, def, ui, run, result, { onAgain, party = null }) {
-  const b = result.breakdown;
-  const ranked = result.ranked && !run.custom;
-  const status = party
-    ? `<span class="badge">Party game, not ranked</span>`
-    : result.submitted
-      ? `<span class="badge ok">On the leaderboard</span>`
-      : ranked
-        ? `<span class="badge ok">Ranked</span>`
-        : `<span class="badge">Not ranked</span>`;
-  const rows = (b?.turns ?? [])
-    .map(
-      (t) => `<tr><td>${t.turn}</td><td class="num">${t.base}</td><td class="num">${t.ms == null ? "" : formatMs(t.ms)}</td><td class="num">${times(t.speed)}</td><td class="num">${times(t.progress)}</td><td class="num"><strong>${t.points.toLocaleString()}</strong></td></tr>`,
-    )
+function showResults(element, gameDefinition, playModule, run, result, { onAgain, party = null }) {
+  const breakdown = result.breakdown;
+  const isRanked = Boolean(result.ranked && !run.custom);
+
+  // The badge beside "Your score".
+  let status = `<span class="badge">Not ranked</span>`;
+  if (party) {
+    status = `<span class="badge">Party game, not ranked</span>`;
+  } else if (result.submitted) {
+    status = `<span class="badge ok">On the leaderboard</span>`;
+  } else if (isRanked) {
+    status = `<span class="badge ok">Ranked</span>`;
+  }
+
+  // The "How it adds up" table rows, one per turn.
+  let turns = [];
+  if (breakdown !== null && breakdown !== undefined && breakdown.turns !== null && breakdown.turns !== undefined) {
+    turns = breakdown.turns;
+  }
+  const rows = turns
+    .map((turn) => {
+      let timeText = "";
+      if (turn.ms !== null && turn.ms !== undefined) {
+        timeText = formatMs(turn.ms);
+      }
+      return `<tr><td>${turn.turn}</td><td class="num">${turn.base}</td><td class="num">${timeText}</td><td class="num">${formatMultiplier(turn.speed)}</td><td class="num">${formatMultiplier(turn.progress)}</td><td class="num"><strong>${turn.points.toLocaleString()}</strong></td></tr>`;
+    })
     .join("");
-  el.innerHTML = `
+
+  // The pieces of the page that depend on the kind of game (party or not).
+  let pageHeadHtml = "";
+  if (!party) {
+    pageHeadHtml = `<header class="page-head"><div><p class="section-label"><a href="/games">Games</a></p><h1 class="page-title">${escapeHtml(gameDefinition.title)}</h1></div></header>`;
+  }
+  let noteHtml = "";
+  if (!party && result.note) {
+    noteHtml = `<p class="muted">${escapeHtml(result.note)}</p>`;
+  }
+  let submitErrorHtml = "";
+  if (result.submitError) {
+    submitErrorHtml = `<p class="start-error">${escapeHtml(result.submitError)}</p>`;
+  }
+  let lobbyButtonHtml = "";
+  if (party) {
+    lobbyButtonHtml = `<button class="btn btn-primary" type="button" data-lobby><span data-icon="users"></span>Back to the lobby</button>`;
+  }
+  let submitButtonHtml = "";
+  if (!party && isRanked && !result.submitted) {
+    submitButtonHtml = `<button class="btn btn-primary" type="button" data-submit><span data-icon="trophy"></span>Add to the leaderboard</button>`;
+  }
+  let leaderboardLinkHtml = "";
+  if (!party && result.submitted) {
+    leaderboardLinkHtml = `<a class="btn btn-outline" href="/boards?game=${encodeURIComponent(gameDefinition.id)}"><span data-icon="trophy"></span><span>See the leaderboard</span></a>`;
+  }
+  let playAgainButtonHtml = "";
+  if (!party) {
+    let playAgainClass = "btn-primary";
+    if (isRanked && !result.submitted) {
+      playAgainClass = "btn-quiet";
+    }
+    playAgainButtonHtml = `<button class="btn ${playAgainClass}" type="button" data-again><span data-icon="refresh"></span>Play again</button>`;
+  }
+  let standingsHtml = "";
+  if (party) {
+    standingsHtml = `<div class="play-standings">${party.standingsHtml()}</div>`;
+  }
+  let summaryHtml = "";
+  if (typeof playModule.summaryHtml === "function") {
+    summaryHtml = playModule.summaryHtml(run);
+  }
+  let workingHtml = "";
+  if (breakdown) {
+    let thinkingHtml = "";
+    if (breakdown.durationMs !== null && breakdown.durationMs !== undefined) {
+      const thinkingMs = breakdown.turns.reduce((total, turn) => {
+        let turnMs = 0;
+        if (turn.ms !== null && turn.ms !== undefined) {
+          turnMs = turn.ms;
+        }
+        return total + turnMs;
+      }, 0);
+      thinkingHtml = ` (${formatMs(thinkingMs)} thinking)`;
+    }
+    workingHtml = `
+      <section class="panel play-working">
+        <h2 class="panel-head">How it adds up</h2>
+        <div class="panel-body">
+          <div class="table-wrap"><table class="data-table play-table">
+            <thead><tr><th>${turnWord(gameDefinition, true)}</th><th class="num">Base</th><th class="num">Time</th><th class="num">Speed</th><th class="num">Progress</th><th class="num">Points</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+          <p class="muted">${breakdown.sum.toLocaleString()} points, ${formatMultiplier(breakdown.length)} for ${breakdown.turnCount} ${turnWord(gameDefinition, false, breakdown.turnCount)}, ${formatMultiplier(breakdown.pace)} for your pace${thinkingHtml}: <strong>${Number(breakdown.score).toLocaleString()}</strong>.</p>
+        </div>
+      </section>`;
+  }
+
+  element.innerHTML = `
     <div class="play stack">
-      ${party ? "" : `<header class="page-head"><div><p class="section-label"><a href="/games">Games</a></p><h1 class="page-title">${escapeHtml(def.title)}</h1></div></header>`}
+      ${pageHeadHtml}
       <section class="panel play-score">
         <h2 class="panel-head">Your score ${status}</h2>
         <div class="panel-body">
           <p class="play-total"><strong>${Number(result.score).toLocaleString()}</strong> points</p>
-          ${!party && result.note ? `<p class="muted">${escapeHtml(result.note)}</p>` : ""}
-          ${result.submitError ? `<p class="start-error">${escapeHtml(result.submitError)}</p>` : ""}
+          ${noteHtml}
+          ${submitErrorHtml}
           <div class="row play-actions">
-            ${party ? `<button class="btn btn-primary" type="button" data-lobby><span data-icon="users"></span>Back to the lobby</button>` : ""}
-            ${!party && ranked && !result.submitted ? `<button class="btn btn-primary" type="button" data-submit><span data-icon="trophy"></span>Add to the leaderboard</button>` : ""}
-            ${!party && result.submitted ? `<a class="btn btn-outline" href="/boards"><span data-icon="trophy"></span><span>See the leaderboard</span></a>` : ""}
-            ${party ? "" : `<button class="btn ${ranked && !result.submitted ? "btn-quiet" : "btn-primary"}" type="button" data-again><span data-icon="refresh"></span>Play again</button>`}
+            ${lobbyButtonHtml}
+            ${submitButtonHtml}
+            ${leaderboardLinkHtml}
+            ${playAgainButtonHtml}
             <button class="btn btn-quiet" type="button" data-replay><span data-icon="replay"></span>Watch the replay</button>
             <button class="btn btn-quiet" type="button" data-share><span data-icon="share"></span>Share the replay</button>
             <button class="btn btn-quiet" type="button" data-seed><span data-icon="seed"></span>Copy seed</button>
@@ -99,89 +227,129 @@ function showResults(el, def, ui, run, result, { onAgain, party = null }) {
           <p class="play-submit-msg muted" role="status"></p>
         </div>
       </section>
-      ${party ? `<div class="play-standings">${party.standingsHtml()}</div>` : ""}
-      ${typeof ui.summaryHtml === "function" ? ui.summaryHtml(run) : ""}
-      ${b ? `
-      <section class="panel play-working">
-        <h2 class="panel-head">How it adds up</h2>
-        <div class="panel-body">
-          <div class="table-wrap"><table class="data-table play-table">
-            <thead><tr><th>${turnWord(def, true)}</th><th class="num">Base</th><th class="num">Time</th><th class="num">Speed</th><th class="num">Progress</th><th class="num">Points</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table></div>
-          <p class="muted">${b.sum.toLocaleString()} points, ${times(b.length)} for ${b.turnCount} ${turnWord(def, false, b.turnCount)}, ${times(b.pace)} for your pace${b.durationMs != null ? ` (${formatMs(b.turns.reduce((a, t) => a + (t.ms ?? 0), 0))} thinking)` : ""}: <strong>${Number(b.score).toLocaleString()}</strong>.</p>
-        </div>
-      </section>` : ""}
+      ${standingsHtml}
+      ${summaryHtml}
+      ${workingHtml}
     </div>`;
-  hydrateIcons(el);
+  hydrateIcons(element);
 
-  const msg = el.querySelector(".play-submit-msg");
-  el.querySelector("[data-submit]")?.addEventListener("click", async (e) => {
-    const btn = e.currentTarget;
-    if (!getSettings().name) {
-      msg.textContent = "Save a name in the settings first, then add your score.";
-      openSettings();
-      return;
-    }
-    btn.disabled = true;
-    try {
-      await submitScore(run);
-      msg.textContent = `Added under ${getSettings().name}.`;
-      btn.remove();
-      toast("Your score is on the leaderboard.", { kind: "ok" });
-    } catch (err) {
-      msg.textContent = errorText(err);
-      btn.disabled = false;
-    }
+  const messageElement = element.querySelector(".play-submit-msg");
+  const submitButton = element.querySelector("[data-submit]");
+  if (submitButton) {
+    submitButton.addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      if (!getSettings().name) {
+        messageElement.textContent = "Save a name in the settings first, then add your score.";
+        openSettings();
+        return;
+      }
+      button.disabled = true;
+      try {
+        await submitScore(run);
+        messageElement.textContent = `Added under ${getSettings().name}.`;
+        button.remove();
+        toast("Your score is on the leaderboard.", { kind: "ok" });
+      } catch (error) {
+        messageElement.textContent = errorText(error);
+        button.disabled = false;
+      }
+    });
+  }
+  const againButton = element.querySelector("[data-again]");
+  if (againButton) {
+    againButton.addEventListener("click", onAgain);
+  }
+  const lobbyButton = element.querySelector("[data-lobby]");
+  if (lobbyButton) {
+    lobbyButton.addEventListener("click", () => {
+      party.onLobby();
+    });
+  }
+  const replay = { game: gameDefinition.id, seed: run.seed.text, context: run.context, log: result.log };
+  element.querySelector("[data-replay]").addEventListener("click", () => {
+    openReplay({ ...replay, meta: { title: gameDefinition.title, score: result.score, name: getSettings().name } });
   });
-  el.querySelector("[data-again]")?.addEventListener("click", onAgain);
-  el.querySelector("[data-lobby]")?.addEventListener("click", () => party.onLobby());
-  const replay = { game: def.id, seed: run.seed.text, context: run.context, log: result.log };
-  el.querySelector("[data-replay]").addEventListener("click", () =>
-    openReplay({ ...replay, meta: { title: def.title, score: result.score, name: getSettings().name } }),
-  );
-  el.querySelector("[data-share]").addEventListener("click", () => shareReplay({ ...replay, title: def.title }));
-  el.querySelector("[data-seed]").addEventListener("click", () => copySeed(run.seed));
-  el.querySelector(".play-total").scrollIntoView({ block: "nearest" });
+  element.querySelector("[data-share]").addEventListener("click", () => {
+    shareReplay({ ...replay, title: gameDefinition.title });
+  });
+  element.querySelector("[data-seed]").addEventListener("click", () => {
+    copySeed(run.seed);
+  });
+  element.querySelector(".play-total").scrollIntoView({ block: "nearest" });
 }
 
-export async function mountPlay(el, def) {
-  const ui = await PLAY_MODULES[def.id]();
-  let current = null; // what is on the page: { destroy }
-  let alive = true;
+// Opens a game's page in an element: the intro (rules and start panel), then
+// the game, then the score. gameDefinition is the page's game (for a game with
+// choices, the base game). initialVariant is the id of the choice to have
+// selected when the page opens, or null for the remembered one. Returns
+// { destroy }.
+export async function mountPlay(element, gameDefinition, { initialVariant = null } = {}) {
+  const playModule = await PLAY_MODULES[gameDefinition.id]();
+  // What is on the page: { destroy }.
+  let current = null;
+  let isAlive = true;
 
-  const clear = () => {
-    current?.destroy?.();
+  // Takes down whatever is on the page.
+  function clear() {
+    if (current !== null && current !== undefined && current.destroy !== null && current.destroy !== undefined) {
+      current.destroy();
+    }
     current = null;
-  };
+  }
 
+  // The choice (a game id) to have selected on the start panel: the one the
+  // player last played on this page, so Play again keeps the same choice.
+  let chosenVariant = initialVariant;
+
+  // Shows the rules and the start panel.
   function intro() {
     clear();
-    el.innerHTML = `
+    let blurbHtml = "";
+    if (gameDefinition.blurb) {
+      blurbHtml = `<p class="page-sub">${escapeHtml(gameDefinition.blurb)}</p>`;
+    }
+    element.innerHTML = `
       <div class="play stack">
-        <header class="page-head"><div><p class="section-label"><a href="/games">Games</a></p><h1 class="page-title">${escapeHtml(def.title)}</h1></div></header>
-        ${def.blurb ? `<p class="page-sub">${escapeHtml(def.blurb)}</p>` : ""}
+        <header class="page-head"><div><p class="section-label"><a href="/games">Games</a></p><h1 class="page-title">${escapeHtml(gameDefinition.title)}</h1></div></header>
+        ${blurbHtml}
         <div class="play-intro">
-          <section class="panel play-rules"><h2 class="panel-head">How to play</h2><div class="panel-body">${ui.rulesHtml(def)}</div></section>
+          <section class="panel play-rules"><h2 class="panel-head">How to play</h2><div class="panel-body">${playModule.rulesHtml(gameDefinition)}</div></section>
           <div class="play-start stack">
             <div></div>
             <a class="btn btn-outline play-party-link" href="/party"><span data-icon="users"></span><span>Play it with friends in a party</span></a>
           </div>
         </div>
       </div>`;
-    hydrateIcons(el);
-    const panel = mountStartPanel(el.querySelector(".play-start > div"), { game: def.id, onStart: start });
-    current = { destroy: () => panel.destroy() };
+    hydrateIcons(element);
+    const panel = mountStartPanel(element.querySelector(".play-start > div"), { game: gameDefinition.id, variant: chosenVariant, onStart: start });
+    current = {
+      destroy: () => {
+        panel.destroy();
+      },
+    };
   }
 
+  // Runs the game once the start panel has made a run, then shows the score.
   function start(run) {
     clear();
-    if (!alive) return;
-    current = playRun(el, ui, run, {
+    if (!isAlive) {
+      return;
+    }
+    chosenVariant = run.def.id;
+    // The game being played: for a game with choices, the choice's own game.
+    const playedDefinition = run.def;
+    let choiceHeadingHtml = "";
+    if (playedDefinition.variantOf || playedDefinition.variants) {
+      choiceHeadingHtml = `<p class="section-label play-choice">${escapeHtml(playedDefinition.title)}</p>`;
+    }
+    current = playRun(element, playModule, run, {
+      top: choiceHeadingHtml,
       onResults: (result) => {
-        if (!alive) return;
+        if (!isAlive) {
+          return;
+        }
         clear();
-        showResults(el, def, ui, run, result, { onAgain: intro });
+        showResults(element, playedDefinition, playModule, run, result, { onAgain: intro });
       },
     });
   }
@@ -189,9 +357,9 @@ export async function mountPlay(el, def) {
   intro();
   return {
     destroy() {
-      alive = false;
+      isAlive = false;
       clear();
-      el.innerHTML = "";
+      element.innerHTML = "";
     },
   };
 }
@@ -203,52 +371,65 @@ export async function mountPlay(el, def) {
 //   standingsHtml()                   the party's table, redrawn on demand
 //   onLobby()                         the player wants the lobby back
 // Returns { destroy, refreshStandings }.
-export async function mountPartyGame(el, def, { seed, context, top = "", onProgress, standingsHtml, onLobby }) {
-  const ui = await PLAY_MODULES[def.id]();
-  const parsed = parseSeed(seed);
+export async function mountPartyGame(element, gameDefinition, { seed, context, top = "", onProgress, standingsHtml, onLobby }) {
+  const playModule = await PLAY_MODULES[gameDefinition.id]();
+  const parsedSeed = parseSeed(seed);
   const run = {
-    def,
-    seed: parsed,
+    def: gameDefinition,
+    seed: parsedSeed,
     custom: true,
     party: true,
     context,
     ticket: null,
-    session: new GameSession(def, parsed, context),
+    session: new GameSession(gameDefinition, parsedSeed, context),
     ranked: false,
     online: false,
     note: null,
   };
-  let alive = true;
-  let onScore = false;
-  const of = run.session.turnCount;
-  const offTurn = run.session.on("turn", () => {
-    if (!run.session.over) onProgress({ done: turnsDone(def, run.session.state), of, score: null });
+  let isAlive = true;
+  let isShowingScore = false;
+  const totalTurns = run.session.turnCount;
+  // Tells the party after each finished turn (until the game is over, when
+  // onOver below reports the score instead).
+  const stopListeningToTurns = run.session.on("turn", () => {
+    if (!run.session.over) {
+      onProgress({ done: turnsDone(gameDefinition, run.session.state), of: totalTurns, score: null });
+    }
   });
-  const game = playRun(el, ui, run, {
+  const game = playRun(element, playModule, run, {
     top,
     bottom: `<div class="play-standings play-standings-live">${standingsHtml()}</div>`,
-    onOver: (result) => onProgress({ done: of, of, score: result.score }),
+    onOver: (result) => {
+      onProgress({ done: totalTurns, of: totalTurns, score: result.score });
+    },
     onResults: (result) => {
-      if (!alive) return;
+      if (!isAlive) {
+        return;
+      }
       game.destroy();
-      onScore = true;
-      showResults(el, def, ui, run, result, { party: { standingsHtml, onLobby } });
+      isShowingScore = true;
+      showResults(element, gameDefinition, playModule, run, result, { party: { standingsHtml, onLobby } });
     },
   });
-  onProgress({ done: 0, of, score: null });
+  onProgress({ done: 0, of: totalTurns, score: null });
 
   return {
+    // Redraws the standings table in place, if it is on screen.
     refreshStandings() {
-      const slot = el.querySelector(".play-standings");
-      if (!slot) return;
+      const slot = element.querySelector(".play-standings");
+      if (!slot) {
+        return;
+      }
       slot.innerHTML = standingsHtml();
       hydrateIcons(slot);
     },
     destroy() {
-      alive = false;
-      offTurn();
-      if (!onScore) game.destroy();
-      el.innerHTML = "";
+      isAlive = false;
+      stopListeningToTurns();
+      if (!isShowingScore) {
+        game.destroy();
+      }
+      element.innerHTML = "";
     },
   };
 }

@@ -1,127 +1,217 @@
 // Player settings, kept in this browser. Storage key destinycorridors.settings
 // holds { name, auto_submit, auto_replay, show_timer }. There is no difficulty
-// setting anywhere on this site.
+// setting anywhere on this site. This file also wires up the settings modal
+// (the name form and the on/off switches) when its markup is on the page.
 
 import { call, errorText } from "./api.js";
 import { openModal, $ } from "./ui.js";
 
-const STORAGE = "destinycorridors.settings";
+// The localStorage key the settings are saved under.
+const SETTINGS_STORAGE_KEY = "destinycorridors.settings";
 
-const DEFAULTS = { name: null, auto_submit: false, auto_replay: false, show_timer: true };
+// What a player gets before they change anything.
+const DEFAULT_SETTINGS = { name: null, auto_submit: false, auto_replay: false, show_timer: true };
 
-let current = null;
-const listeners = new Set();
+// The settings held in memory after the first read; null until then.
+let currentSettings = null;
+// Functions to call after every save (see onSettingsChange).
+const settingsListeners = new Set();
 
-function load() {
-  let saved = {};
+// Reads the saved settings from localStorage and checks each one, falling
+// back to the default for anything missing or the wrong type.
+function loadSettings() {
+  let savedSettings = {};
   try {
-    saved = JSON.parse(localStorage.getItem(STORAGE) ?? "{}") ?? {};
+    const savedText = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    let textToParse = savedText;
+    if (savedText === null || savedText === undefined) {
+      textToParse = "{}";
+    }
+    const parsedSettings = JSON.parse(textToParse);
+    if (parsedSettings === null || parsedSettings === undefined) {
+      savedSettings = {};
+    } else {
+      savedSettings = parsedSettings;
+    }
   } catch {
     // Unreadable or blocked storage: the defaults.
   }
-  const out = { ...DEFAULTS };
-  if (typeof saved.name === "string" && saved.name.trim()) out.name = saved.name.trim();
-  out.auto_submit = saved.auto_submit === true;
-  out.auto_replay = saved.auto_replay === true;
-  if (saved.show_timer === false) out.show_timer = false;
+  const loadedSettings = { ...DEFAULT_SETTINGS };
+  if (typeof savedSettings.name === "string" && savedSettings.name.trim()) {
+    loadedSettings.name = savedSettings.name.trim();
+  }
+  loadedSettings.auto_submit = savedSettings.auto_submit === true;
+  loadedSettings.auto_replay = savedSettings.auto_replay === true;
+  if (savedSettings.show_timer === false) {
+    loadedSettings.show_timer = false;
+  }
   // Adding scores automatically needs a name to add them under.
-  if (!out.name) out.auto_submit = false;
-  return out;
+  if (!loadedSettings.name) {
+    loadedSettings.auto_submit = false;
+  }
+  return loadedSettings;
 }
 
+// Returns a copy of the current settings, loading them on first use.
 export function getSettings() {
-  current ??= load();
-  return { ...current };
+  if (currentSettings === null || currentSettings === undefined) {
+    currentSettings = loadSettings();
+  }
+  return { ...currentSettings };
 }
 
+// Applies the given changes, saves everything, redraws the modal and tells
+// every listener. Returns the settings as they are afterwards.
 export function saveSettings(changes) {
-  const before = getSettings();
-  current = { ...before, ...changes };
-  if (typeof current.name === "string") current.name = current.name.trim() || null;
-  if (!current.name) current.auto_submit = false;
+  const settingsBefore = getSettings();
+  currentSettings = { ...settingsBefore, ...changes };
+  if (typeof currentSettings.name === "string") {
+    const trimmedName = currentSettings.name.trim();
+    if (trimmedName) {
+      currentSettings.name = trimmedName;
+    } else {
+      currentSettings.name = null;
+    }
+  }
+  if (!currentSettings.name) {
+    currentSettings.auto_submit = false;
+  }
   try {
-    localStorage.setItem(STORAGE, JSON.stringify(current));
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(currentSettings));
   } catch {
     // Kept for this page view only.
   }
-  render();
-  const after = getSettings();
-  for (const fn of listeners) {
+  renderSettingsModal();
+  const settingsAfter = getSettings();
+  for (const listener of settingsListeners) {
     try {
-      fn(after, before);
-    } catch (err) {
-      console.warn("settings listener failed:", err);
+      listener(settingsAfter, settingsBefore);
+    } catch (error) {
+      console.warn("settings listener failed:", error);
     }
   }
-  return after;
+  return settingsAfter;
 }
 
-// fn(settings, previous) runs after every save. Returns an unsubscribe.
-export function onSettingsChange(fn) {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
+// listener(settings, previous) runs after every save. Returns an unsubscribe.
+export function onSettingsChange(listener) {
+  settingsListeners.add(listener);
+  return () => {
+    return settingsListeners.delete(listener);
+  };
 }
 
 /* The modal. Only wired when its markup is on the page. */
 
-function render() {
-  if (!$("settingsModal")) return;
-  const s = getSettings();
-  $("clearNameBtn")?.classList.toggle("hidden", !s.name);
-  if ($("savedName")) $("savedName").textContent = `Now: ${s.name ?? "Not set"}`;
+// Updates the modal to show the current settings: the saved name, the state
+// of each switch, and whether automatic adding is allowed.
+function renderSettingsModal() {
+  if (!$("settingsModal")) {
+    return;
+  }
+  const settings = getSettings();
+  const clearNameButton = $("clearNameBtn");
+  if (clearNameButton) {
+    clearNameButton.classList.toggle("hidden", !settings.name);
+  }
+  if ($("savedName")) {
+    let nameText = "Not set";
+    if (settings.name !== null && settings.name !== undefined) {
+      nameText = settings.name;
+    }
+    $("savedName").textContent = `Now: ${nameText}`;
+  }
 
-  document.querySelectorAll("#settingsModal [data-setting]").forEach((el) => {
-    const on = s[el.dataset.setting];
-    el.setAttribute("aria-checked", String(on));
-    const state = el.querySelector(".switch-state");
-    if (state) state.textContent = on ? "On" : "Off";
+  document.querySelectorAll("#settingsModal [data-setting]").forEach((switchElement) => {
+    const isOn = settings[switchElement.dataset.setting];
+    switchElement.setAttribute("aria-checked", String(isOn));
+    const stateLabel = switchElement.querySelector(".switch-state");
+    if (stateLabel) {
+      if (isOn) {
+        stateLabel.textContent = "On";
+      } else {
+        stateLabel.textContent = "Off";
+      }
+    }
   });
-  const auto = document.querySelector('#settingsModal [data-setting="auto_submit"]');
-  if (auto) auto.disabled = !s.name;
-  $("autoNote")?.classList.toggle("hidden", Boolean(s.name));
+  const autoSubmitSwitch = document.querySelector('#settingsModal [data-setting="auto_submit"]');
+  if (autoSubmitSwitch) {
+    autoSubmitSwitch.disabled = !settings.name;
+  }
+  const autoNote = $("autoNote");
+  if (autoNote) {
+    autoNote.classList.toggle("hidden", Boolean(settings.name));
+  }
 }
 
+// Handles the name form: checks the name with the server (the same check a
+// score submission gets), then saves it. Shows a message either way.
 async function onSaveName(event) {
   event.preventDefault();
-  const input = $("settingsName");
-  const msg = $("nameMsg");
-  const name = input.value.trim();
-  if (!name) {
-    msg.textContent = "Enter a name.";
-    input.focus();
+  const nameInput = $("settingsName");
+  const messageElement = $("nameMsg");
+  const enteredName = nameInput.value.trim();
+  if (!enteredName) {
+    messageElement.textContent = "Enter a name.";
+    nameInput.focus();
     return;
   }
   $("saveNameBtn").disabled = true;
-  msg.textContent = "";
+  messageElement.textContent = "";
   try {
     // The server cleans and checks it, the same check a submission gets.
-    const result = await call("POST", "/api/leaderboard/name", { name });
-    saveSettings({ name: result?.name ?? name });
-    input.value = "";
-    msg.textContent = "Saved.";
-  } catch (err) {
-    msg.textContent = errorText(err, "Checking a name needs a connection.");
+    const serverResult = await call("POST", "/api/leaderboard/name", { name: enteredName });
+    let nameToSave = enteredName;
+    if (serverResult !== null && serverResult !== undefined) {
+      if (serverResult.name !== null && serverResult.name !== undefined) {
+        nameToSave = serverResult.name;
+      }
+    }
+    saveSettings({ name: nameToSave });
+    nameInput.value = "";
+    messageElement.textContent = "Saved.";
+  } catch (error) {
+    messageElement.textContent = errorText(error, "Checking a name needs a connection.");
   } finally {
     $("saveNameBtn").disabled = false;
   }
 }
 
+// Opens the settings modal with a clean name form.
 export function openSettings() {
-  if ($("nameMsg")) $("nameMsg").textContent = "";
-  if ($("settingsName")) $("settingsName").value = "";
-  render();
+  if ($("nameMsg")) {
+    $("nameMsg").textContent = "";
+  }
+  if ($("settingsName")) {
+    $("settingsName").value = "";
+  }
+  renderSettingsModal();
   openModal("settingsModal");
 }
 
+// Connects the settings button, the name form, the clear-name button and the
+// switches to their handlers, and draws the modal's first state.
 export function initSettings() {
-  $("settingsBtn")?.addEventListener("click", openSettings);
-  $("nameForm")?.addEventListener("submit", onSaveName);
-  $("clearNameBtn")?.addEventListener("click", () => {
-    saveSettings({ name: null });
-    $("nameMsg").textContent = "Name cleared.";
+  const settingsButton = $("settingsBtn");
+  if (settingsButton) {
+    settingsButton.addEventListener("click", openSettings);
+  }
+  const nameForm = $("nameForm");
+  if (nameForm) {
+    nameForm.addEventListener("submit", onSaveName);
+  }
+  const clearNameButton = $("clearNameBtn");
+  if (clearNameButton) {
+    clearNameButton.addEventListener("click", () => {
+      saveSettings({ name: null });
+      $("nameMsg").textContent = "Name cleared.";
+    });
+  }
+  document.querySelectorAll("#settingsModal [data-setting]").forEach((switchElement) => {
+    switchElement.addEventListener("click", () => {
+      const settingName = switchElement.dataset.setting;
+      saveSettings({ [settingName]: !getSettings()[settingName] });
+    });
   });
-  document.querySelectorAll("#settingsModal [data-setting]").forEach((el) => {
-    el.addEventListener("click", () => saveSettings({ [el.dataset.setting]: !getSettings()[el.dataset.setting] }));
-  });
-  render();
+  renderSettingsModal();
 }

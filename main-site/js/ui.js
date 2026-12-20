@@ -1,11 +1,24 @@
-// Shared UI helpers every feature module imports.
+// Shared UI helpers that every feature module imports: looking up elements,
+// escaping text for HTML, drawing icons, opening and closing modals, showing
+// toasts, copying and sharing text, and formatting times.
 
 import { icon } from "./icons.js";
 
-export const $ = (id) => document.getElementById(id);
+// Short for "get element by id". The name `$` is kept because settings.js
+// imports it; a later pass renames it across the whole repository.
+export const $ = (id) => {
+  return document.getElementById(id);
+};
 
+// Makes any value safe to place inside HTML text or an attribute by
+// replacing the five characters that HTML treats specially. null and
+// undefined become an empty string.
 export function escapeHtml(value) {
-  return String(value ?? "")
+  let text = "";
+  if (value !== null && value !== undefined) {
+    text = String(value);
+  }
+  return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -13,70 +26,111 @@ export function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+// Fills every element that has a data-icon attribute with its SVG icon.
 // Safe to call repeatedly; re-renders when data-icon changes.
 export function hydrateIcons(root = document) {
-  root.querySelectorAll("[data-icon]").forEach((el) => {
-    const name = el.dataset.icon;
-    if (el.dataset.iconRendered === name) return;
-    el.innerHTML = icon(name);
-    el.dataset.iconRendered = name;
+  root.querySelectorAll("[data-icon]").forEach((element) => {
+    const iconName = element.dataset.icon;
+    if (element.dataset.iconRendered === iconName) {
+      return;
+    }
+    element.innerHTML = icon(iconName);
+    element.dataset.iconRendered = iconName;
   });
 }
 
 /* Modals. Focus goes into the modal on open and back to the opener on close. */
 
-const openers = new Map();
+// Remembers which element opened each modal, by modal id, so focus can go
+// back to it when the modal closes.
+const modalOpeners = new Map();
 
+// Shows the modal with the given id and moves keyboard focus into it.
 export function openModal(id) {
   const backdrop = document.getElementById(id);
-  if (!backdrop) return;
-  openers.set(id, document.activeElement);
+  if (!backdrop) {
+    return;
+  }
+  modalOpeners.set(id, document.activeElement);
   backdrop.classList.remove("hidden");
   document.body.classList.add("modal-open");
-  backdrop.querySelector("input, button, [href]")?.focus();
+  const firstFocusable = backdrop.querySelector("input, button, [href]");
+  if (firstFocusable) {
+    firstFocusable.focus();
+  }
 }
 
+// Hides the modal with the given id and returns focus to whatever opened it.
 export function closeModal(id) {
   const backdrop = document.getElementById(id);
-  if (!backdrop) return;
+  if (!backdrop) {
+    return;
+  }
   backdrop.classList.add("hidden");
   if (!document.querySelector(".modal-backdrop:not(.hidden)")) {
     document.body.classList.remove("modal-open");
   }
-  openers.get(id)?.focus?.();
-  openers.delete(id);
+  const opener = modalOpeners.get(id);
+  if (opener !== null && opener !== undefined && typeof opener.focus === "function") {
+    opener.focus();
+  }
+  modalOpeners.delete(id);
 }
 
 // Closes the most recently opened modal. Returns false when none was open.
 export function closeTopModal() {
-  const open = [...document.querySelectorAll(".modal-backdrop:not(.hidden)")].pop();
-  if (!open) return false;
-  closeModal(open.id);
+  const openBackdrop = [...document.querySelectorAll(".modal-backdrop:not(.hidden)")].pop();
+  if (!openBackdrop) {
+    return false;
+  }
+  closeModal(openBackdrop.id);
   return true;
 }
 
 /* Toasts. One polite live region, a few seconds each. */
 
+// Shows a short message in the toast region. kind is "info", "ok" or
+// "error"; errors stay on screen a little longer.
 export function toast(text, { kind = "info" } = {}) {
   const region = document.getElementById("toastRegion");
-  if (!region) return;
-  const el = document.createElement("div");
-  el.className = `toast ${kind}`;
-  el.innerHTML = `<span class="toast-icon" data-icon="${kind === "error" ? "alert" : kind === "ok" ? "check" : "info"}"></span><span class="toast-text"></span>`;
-  el.querySelector(".toast-text").textContent = text;
-  hydrateIcons(el);
-  region.appendChild(el);
+  if (!region) {
+    return;
+  }
+  const toastElement = document.createElement("div");
+  toastElement.className = `toast ${kind}`;
+
+  let iconName = "info";
+  if (kind === "error") {
+    iconName = "alert";
+  } else if (kind === "ok") {
+    iconName = "check";
+  }
+  toastElement.innerHTML = `<span class="toast-icon" data-icon="${iconName}"></span><span class="toast-text"></span>`;
+  toastElement.querySelector(".toast-text").textContent = text;
+  hydrateIcons(toastElement);
+  region.appendChild(toastElement);
   // Next frame, so the entrance transition has a starting state.
-  requestAnimationFrame(() => el.classList.add("show"));
-  const done = () => {
-    el.classList.remove("show");
-    setTimeout(() => el.remove(), 260);
+  requestAnimationFrame(() => {
+    toastElement.classList.add("show");
+  });
+
+  // Fades the toast out, then removes it once the fade has finished.
+  const hideToast = () => {
+    toastElement.classList.remove("show");
+    setTimeout(() => {
+      toastElement.remove();
+    }, 260);
   };
-  setTimeout(done, kind === "error" ? 5000 : 3200);
+  let visibleMilliseconds = 3200;
+  if (kind === "error") {
+    visibleMilliseconds = 5000;
+  }
+  setTimeout(hideToast, visibleMilliseconds);
 }
 
 /* Clipboard and sharing. */
 
+// Copies text to the clipboard. Returns true when it worked, false when not.
 export async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -84,15 +138,15 @@ export async function copyText(text) {
   } catch {
     // Older browsers and insecure origins: the selection fallback.
     try {
-      const area = document.createElement("textarea");
-      area.value = text;
-      area.setAttribute("readonly", "");
-      area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
-      document.body.appendChild(area);
-      area.select();
-      const ok = document.execCommand("copy");
-      area.remove();
-      return ok;
+      const hiddenTextArea = document.createElement("textarea");
+      hiddenTextArea.value = text;
+      hiddenTextArea.setAttribute("readonly", "");
+      hiddenTextArea.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+      document.body.appendChild(hiddenTextArea);
+      hiddenTextArea.select();
+      const didCopy = document.execCommand("copy");
+      hiddenTextArea.remove();
+      return didCopy;
     } catch {
       return false;
     }
@@ -100,51 +154,71 @@ export async function copyText(text) {
 }
 
 // Uses the share sheet where there is one, the clipboard otherwise.
+// Returns "shared", "cancelled", "copied" or "failed".
 export async function shareOrCopy({ title, text, url }) {
   if (navigator.share) {
     try {
       await navigator.share({ title, text, url });
       return "shared";
-    } catch (err) {
-      if (err?.name === "AbortError") return "cancelled";
+    } catch (error) {
+      if (error !== null && error !== undefined && error.name === "AbortError") {
+        return "cancelled";
+      }
     }
   }
-  const ok = await copyText([text, url].filter(Boolean).join(" "));
-  return ok ? "copied" : "failed";
+  const didCopy = await copyText([text, url].filter(Boolean).join(" "));
+  if (didCopy) {
+    return "copied";
+  }
+  return "failed";
 }
 
 /* Formatting. */
 
-// 65200 -> "1:05.2"
-export function formatMs(ms) {
-  const total = Math.max(0, Math.round(Number(ms) / 100) / 10);
-  const minutes = Math.floor(total / 60);
-  const seconds = (total - minutes * 60).toFixed(1).padStart(4, "0");
+// Turns a number of milliseconds into minutes and seconds with one decimal
+// place. 65200 -> "1:05.2". The name `formatMs` is kept because other files
+// import it; a later pass renames it.
+export function formatMs(milliseconds) {
+  const totalSeconds = Math.max(0, Math.round(Number(milliseconds) / 100) / 10);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = (totalSeconds - minutes * 60).toFixed(1).padStart(4, "0");
   return `${minutes}:${seconds}`;
 }
 
-// "3 minutes ago", "yesterday", or a short date for anything older.
+// Describes how long ago a date was: "3 minutes ago", "yesterday", or a
+// short date for anything older than a week.
 export function relativeTime(date) {
-  const then = new Date(date).getTime();
-  if (!Number.isFinite(then)) return "";
-  const seconds = Math.round((Date.now() - then) / 1000);
-  if (seconds < 45) return "just now";
-  const units = [
+  const thenTimestamp = new Date(date).getTime();
+  if (!Number.isFinite(thenTimestamp)) {
+    return "";
+  }
+  const secondsAgo = Math.round((Date.now() - thenTimestamp) / 1000);
+  if (secondsAgo < 45) {
+    return "just now";
+  }
+  // Each unit with how many seconds it lasts, smallest first.
+  const timeUnits = [
     [60, "minute"],
     [3600, "hour"],
     [86400, "day"],
   ];
-  if (seconds < 7 * 86400) {
-    let value = Math.round(seconds / 60);
-    let unit = "minute";
-    for (const [size, name] of units) {
-      if (seconds >= size) {
-        value = Math.round(seconds / size);
-        unit = name;
+  if (secondsAgo < 7 * 86400) {
+    let amount = Math.round(secondsAgo / 60);
+    let unitName = "minute";
+    for (const [unitSeconds, name] of timeUnits) {
+      if (secondsAgo >= unitSeconds) {
+        amount = Math.round(secondsAgo / unitSeconds);
+        unitName = name;
       }
     }
-    if (unit === "day" && value === 1) return "yesterday";
-    return `${value} ${unit}${value === 1 ? "" : "s"} ago`;
+    if (unitName === "day" && amount === 1) {
+      return "yesterday";
+    }
+    let plural = "s";
+    if (amount === 1) {
+      plural = "";
+    }
+    return `${amount} ${unitName}${plural} ago`;
   }
-  return new Date(then).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return new Date(thenTimestamp).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }

@@ -1,6 +1,11 @@
 // Theme system: 7 brand colour swatches + light/dark mode.
 // Default is always light + classic (#ccffcc), regardless of OS preference.
 // Once the user picks something, it is persisted.
+//
+// The first part of this logic is copied into a small script in the head of
+// index.html, because that script has to run before the first paint and
+// cannot import anything. If the storage keys, the colour list, the mode
+// names or the daylight hours change here, change that script as well.
 
 const APP_KEY = "destinycorridors";
 
@@ -17,13 +22,24 @@ export const COLOR_THEMES = [
 const STORAGE_KEY_COLOR = `${APP_KEY}.colorTheme`;
 const STORAGE_KEY_MODE = `${APP_KEY}.mode`;
 
+// Turns a colour such as "#ccffcc" into the text "204, 255, 204", the form
+// the --brand-rgb CSS custom property needs.
 function hexToRgb(hex) {
-  const n = parseInt(hex.replace("#", ""), 16);
-  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+  const colourNumber = parseInt(hex.replace("#", ""), 16);
+  const red = (colourNumber >> 16) & 255;
+  const green = (colourNumber >> 8) & 255;
+  const blue = colourNumber & 255;
+  return `${red}, ${green}, ${blue}`;
 }
 
+// The id of the colour theme saved on this device, or "classic" when none
+// is saved.
 export function getStoredColorTheme() {
-  return localStorage.getItem(STORAGE_KEY_COLOR) || "classic";
+  let storedColorTheme = localStorage.getItem(STORAGE_KEY_COLOR);
+  if (!storedColorTheme) {
+    storedColorTheme = "classic";
+  }
+  return storedColorTheme;
 }
 
 /* Mode preference and mode are different things. The preference is what the
@@ -40,19 +56,36 @@ export const MODE_PREFERENCES = ["light", "dark", "time"];
 export const LIGHT_FROM_HOUR = 9;
 export const LIGHT_UNTIL_HOUR = 18;
 
+// The mode preference saved on this device ("light", "dark" or "time"),
+// or "light" when nothing valid is saved.
 export function getModePreference() {
-  const v = localStorage.getItem(STORAGE_KEY_MODE);
-  return MODE_PREFERENCES.includes(v) ? v : "light";
+  const storedPreference = localStorage.getItem(STORAGE_KEY_MODE);
+  if (MODE_PREFERENCES.includes(storedPreference)) {
+    return storedPreference;
+  }
+  return "light";
 }
 
+// True when the given time (default: now) falls inside the daylight window.
 export function isDaylightHours(now = new Date()) {
   const hour = now.getHours();
   return hour >= LIGHT_FROM_HOUR && hour < LIGHT_UNTIL_HOUR;
 }
 
+// Turns a mode preference into the mode the document should be in, which is
+// only ever "light" or "dark". "time" becomes light in daylight hours and
+// dark otherwise.
 export function resolveMode(preference) {
-  if (preference === "time") return isDaylightHours() ? "light" : "dark";
-  return preference === "dark" ? "dark" : "light";
+  if (preference === "time") {
+    if (isDaylightHours()) {
+      return "light";
+    }
+    return "dark";
+  }
+  if (preference === "dark") {
+    return "dark";
+  }
+  return "light";
 }
 
 // The mode the document is in right now, resolved. What the theme button
@@ -61,20 +94,34 @@ export function getStoredMode() {
   return resolveMode(getModePreference());
 }
 
+// Applies a colour theme to the page and saves it. An unknown id falls back
+// to the first theme (classic). Returns the theme that was applied.
 export function applyColorTheme(id) {
-  const theme = COLOR_THEMES.find((t) => t.id === id) || COLOR_THEMES[0];
+  let theme = COLOR_THEMES.find((candidate) => {
+    return candidate.id === id;
+  });
+  if (!theme) {
+    theme = COLOR_THEMES[0];
+  }
   document.documentElement.setAttribute("data-color-theme", theme.id);
   document.documentElement.style.setProperty("--brand", theme.hex);
   document.documentElement.style.setProperty("--brand-rgb", hexToRgb(theme.hex));
   localStorage.setItem(STORAGE_KEY_COLOR, theme.id);
-  const meta = document.querySelector('meta[name="theme-color"]');
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
   // The browser's own bar matches the site's top bar, dark in both modes.
-  if (meta) meta.setAttribute("content", "#0b0d10");
+  if (themeColorMeta) {
+    themeColorMeta.setAttribute("content", "#0b0d10");
+  }
   return theme;
 }
 
+// Applies a mode preference to the page and saves it. An unknown preference
+// is treated as "light". Returns the resolved mode ("light" or "dark").
 export function applyMode(preference) {
-  const chosen = MODE_PREFERENCES.includes(preference) ? preference : "light";
+  let chosen = "light";
+  if (MODE_PREFERENCES.includes(preference)) {
+    chosen = preference;
+  }
   const resolved = resolveMode(chosen);
 
   document.documentElement.setAttribute("data-mode", resolved);
@@ -90,10 +137,10 @@ export function applyMode(preference) {
    block in an app that ships the two button toggle. */
 
 let modeTimer = null;
-let watchingVisibility = false;
+let isWatchingVisibility = false;
 
 // Milliseconds until the next 09:00 or 18:00, whichever comes first.
-function msUntilNextBoundary(now = new Date()) {
+function millisecondsUntilNextBoundary(now = new Date()) {
   const next = new Date(now);
   next.setMinutes(0, 0, 0);
 
@@ -112,34 +159,47 @@ function msUntilNextBoundary(now = new Date()) {
   return Math.max(1000, next.getTime() - now.getTime() + 1000);
 }
 
+// Sets a timer to re-check the mode at the next daylight boundary, but only
+// when the preference is "time". Replaces any timer set earlier. Also makes
+// sure the mode is re-checked when the tab becomes visible again, because
+// timers can be paused while a tab is in the background.
 function scheduleModeCheck() {
   if (modeTimer !== null) {
     clearTimeout(modeTimer);
     modeTimer = null;
   }
 
-  if (getModePreference() !== "time") return;
+  if (getModePreference() !== "time") {
+    return;
+  }
 
   modeTimer = setTimeout(() => {
     modeTimer = null;
     refreshTimeMode();
-  }, msUntilNextBoundary());
+  }, millisecondsUntilNextBoundary());
 
-  if (!watchingVisibility && typeof document !== "undefined") {
-    watchingVisibility = true;
+  if (!isWatchingVisibility && typeof document !== "undefined") {
+    isWatchingVisibility = true;
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") refreshTimeMode();
+      if (document.visibilityState === "visible") {
+        refreshTimeMode();
+      }
     });
   }
 }
 
+// Re-works out the mode when the preference is "time" and updates the page
+// if it changed (for example when evening falls), telling other code with a
+// "uwu:modechange" event. Then schedules the next check.
 export function refreshTimeMode() {
-  if (getModePreference() !== "time") return;
+  if (getModePreference() !== "time") {
+    return;
+  }
 
   const resolved = resolveMode("time");
-  const current = document.documentElement.getAttribute("data-mode");
+  const currentMode = document.documentElement.getAttribute("data-mode");
 
-  if (resolved !== current) {
+  if (resolved !== currentMode) {
     document.documentElement.setAttribute("data-mode", resolved);
     document.dispatchEvent(
       new CustomEvent("uwu:modechange", {
@@ -151,6 +211,7 @@ export function refreshTimeMode() {
   scheduleModeCheck();
 }
 
+// Applies the saved colour theme and mode when the app starts.
 export function initTheme() {
   applyColorTheme(getStoredColorTheme());
   // The preference, not the resolved mode. Passing the resolved one would

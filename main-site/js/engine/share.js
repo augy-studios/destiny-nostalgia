@@ -9,37 +9,72 @@ import { getGame } from "../games/index.js";
 import { packJson, packLog, unpackJson, unpackLog } from "./record.js";
 import { parseSeed } from "./seed.js";
 
-// Copies a seed for pasting somewhere else.
+// Copies a seed for pasting somewhere else. Takes seed text or a parsed seed
+// object, shows a message saying whether it worked, and returns whether it did.
 export async function copySeed(seed) {
-  const text = typeof seed === "string" ? seed : seed?.text;
-  const ok = text ? await copyText(text) : false;
-  toast(ok ? "Seed copied." : "Could not copy the seed.", { kind: ok ? "ok" : "error" });
-  return ok;
+  let text;
+  if (typeof seed === "string") {
+    text = seed;
+  } else if (seed !== null && seed !== undefined) {
+    text = seed.text;
+  }
+  let wasCopied = false;
+  if (text) {
+    wasCopied = await copyText(text);
+  }
+  if (wasCopied) {
+    toast("Seed copied.", { kind: "ok" });
+  } else {
+    toast("Could not copy the seed.", { kind: "error" });
+  }
+  return wasCopied;
 }
 
 // Checks a pasted seed. Returns { ok: true, seed } or { ok: false, message }.
 // Pass the game's definition to also check the seed is for that game.
-export function readSeedInput(text, def) {
-  if (!String(text ?? "").trim()) return { ok: false, message: "Paste a seed first." };
+export function readSeedInput(text, definition) {
+  let typedText = text;
+  if (typedText === null || typedText === undefined) {
+    typedText = "";
+  }
+  if (!String(typedText).trim()) {
+    return { ok: false, message: "Paste a seed first." };
+  }
   const seed = parseSeed(String(text));
-  if (!seed) return { ok: false, message: "That is not a seed. A seed looks like AB-CDFG-HJKL." };
-  if (def && seed.code !== def.code) return { ok: false, message: "That seed is for a different game." };
+  if (!seed) {
+    return { ok: false, message: "That is not a seed. A seed looks like AB-CDFG-HJKL." };
+  }
+  if (definition && seed.code !== definition.code) {
+    return { ok: false, message: "That seed is for a different game." };
+  }
   return { ok: true, seed };
 }
 
+// A replay link that carries the whole log in its address, so it works with
+// no connection. `context` (the game's extra setup data) is only added when it
+// has something in it.
 export async function longReplayLink({ game, seed, context, log }) {
   const url = new URL("/", location.origin);
   url.searchParams.set("watch", await packLog(log));
-  url.searchParams.set("seed", typeof seed === "string" ? seed : seed.text);
+  let seedText = seed;
+  if (typeof seed !== "string") {
+    seedText = seed.text;
+  }
+  url.searchParams.set("seed", seedText);
   url.searchParams.set("game", game);
-  if (context && Object.keys(context).length) url.searchParams.set("ctx", await packJson(context));
+  if (context && Object.keys(context).length) {
+    url.searchParams.set("ctx", await packJson(context));
+  }
   return url.toString();
 }
 
 // The best link there is right now: short when the server takes it, long
 // otherwise. Returns { url, short }.
 export async function replayLink({ game, seed, context = {}, log }) {
-  const seedText = typeof seed === "string" ? seed : seed.text;
+  let seedText = seed;
+  if (typeof seed !== "string") {
+    seedText = seed.text;
+  }
   try {
     const packed = await packLog(log);
     const { id } = await call("POST", "/api/replay/save", { game, seed: seedText, context, packed });
@@ -49,48 +84,104 @@ export async function replayLink({ game, seed, context = {}, log }) {
   }
 }
 
-// Shares a replay with the system share sheet, or copies the link.
+// Shares a replay with the system share sheet, or copies the link, and tells
+// the player what happened.
 export async function shareReplay({ game, seed, context, log, title }) {
   const { url, short } = await replayLink({ game, seed, context, log });
-  const name = title ?? getGame(game)?.title ?? "a game";
+  let name = title;
+  if (name === null || name === undefined) {
+    const gameDefinition = getGame(game);
+    if (gameDefinition !== null && gameDefinition !== undefined) {
+      name = gameDefinition.title;
+    }
+    if (name === null || name === undefined) {
+      name = "a game";
+    }
+  }
   const result = await shareOrCopy({ title: `Destiny Corridors Trivia: ${name}`, text: `Watch this ${name} game.`, url });
-  if (result === "copied") toast(short ? "Replay link copied." : "Replay link copied. It is long because you are offline.", { kind: "ok" });
-  else if (result === "failed") toast("Could not share the replay.", { kind: "error" });
+  if (result === "copied") {
+    if (short) {
+      toast("Replay link copied.", { kind: "ok" });
+    } else {
+      toast("Replay link copied. It is long because you are offline.", { kind: "ok" });
+    }
+  } else if (result === "failed") {
+    toast("Could not share the replay.", { kind: "error" });
+  }
   return { url, short, result };
 }
 
 // Reads a page address for a replay. Returns null if there is none, or a
 // description for openReplayLink: { kind: "short", id } or
-// { kind: "long", watch, seed, game, ctx }.
+// { kind: "long", watch, seed, game, ctx } (ctx is the packed context).
 export function readReplayLink(params) {
-  const p = params instanceof URLSearchParams ? params : new URLSearchParams(String(params ?? ""));
-  const id = p.get("r");
-  if (id) return /^[A-Za-z0-9]{7}$/.test(id) ? { kind: "short", id } : { kind: "damaged" };
-  if (p.has("watch")) {
-    return { kind: "long", watch: p.get("watch"), seed: p.get("seed"), game: p.get("game"), ctx: p.get("ctx") };
+  let searchParams = params;
+  if (!(params instanceof URLSearchParams)) {
+    let paramsText = params;
+    if (paramsText === null || paramsText === undefined) {
+      paramsText = "";
+    }
+    searchParams = new URLSearchParams(String(paramsText));
+  }
+  const id = searchParams.get("r");
+  if (id) {
+    if (/^[A-Za-z0-9]{7}$/.test(id)) {
+      return { kind: "short", id };
+    }
+    return { kind: "damaged" };
+  }
+  if (searchParams.has("watch")) {
+    return {
+      kind: "long",
+      watch: searchParams.get("watch"),
+      seed: searchParams.get("seed"),
+      game: searchParams.get("game"),
+      ctx: searchParams.get("ctx"),
+    };
   }
   return null;
 }
 
 // Turns what readReplayLink found into { game, seed, context, log }, or
-// { error: text } when it cannot be played.
+// { error: text } when it cannot be played. A short link is fetched from the
+// server first; a long one already holds everything.
 export async function resolveReplayLink(link) {
-  if (!link || link.kind === "damaged") return { error: "That replay link is damaged or incomplete, so it cannot be played back." };
+  if (!link || link.kind === "damaged") {
+    return { error: "That replay link is damaged or incomplete, so it cannot be played back." };
+  }
   let raw = link;
   if (link.kind === "short") {
     try {
       const data = await call("GET", `/api/replay?id=${encodeURIComponent(link.id)}`);
-      raw = { watch: data.packed, seed: data.seed, game: data.game, context: data.context ?? {} };
-    } catch (err) {
-      if (err.code === "offline") return { error: "That replay needs a connection to open." };
-      if (err.status === 404) return { error: "That replay could not be found." };
+      let savedContext = data.context;
+      if (savedContext === null || savedContext === undefined) {
+        savedContext = {};
+      }
+      raw = { watch: data.packed, seed: data.seed, game: data.game, context: savedContext };
+    } catch (error) {
+      if (error.code === "offline") {
+        return { error: "That replay needs a connection to open." };
+      }
+      if (error.status === 404) {
+        return { error: "That replay could not be found." };
+      }
       return { error: "That replay did not load. Try again in a moment." };
     }
   }
-  const seed = parseSeed(raw.seed ?? "");
+  let seedInput = raw.seed;
+  if (seedInput === null || seedInput === undefined) {
+    seedInput = "";
+  }
+  const seed = parseSeed(seedInput);
   const log = await unpackLog(raw.watch);
   let context = raw.context;
-  if (context === undefined) context = raw.ctx ? await unpackJson(raw.ctx) : {};
+  if (context === undefined) {
+    if (raw.ctx) {
+      context = await unpackJson(raw.ctx);
+    } else {
+      context = {};
+    }
+  }
   if (!seed || !log || !raw.game || !context || typeof context !== "object" || Array.isArray(context)) {
     return { error: "That replay link is damaged or incomplete, so it cannot be played back." };
   }

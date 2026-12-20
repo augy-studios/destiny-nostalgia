@@ -2,33 +2,56 @@
 // undo, with the time it happened) and tells the page when something changes.
 // Undo is unlimited; it is never hidden, only counted by the scoring.
 //
-//   const s = new GameSession(def, seedText, context);
-//   s.act(action)   -> true if the move was legal and taken
-//   s.undo()        -> true if there was something to undo
-//   s.finish()      -> locks the session and returns a copy of the log
-//   s.on("change" | "turn" | "over", fn) -> off()
+//   const session = new GameSession(def, seedText, context);
+//   session.act(action)   -> true if the move was legal and taken
+//   session.undo()        -> true if there was something to undo
+//   session.finish()      -> locks the session and returns a copy of the log
+//   session.on("change" | "turn" | "over", listener) -> a function that stops listening
+//
+// (`def` is the game's definition: its rules, as in games/index.js.)
 
 import { canUndoNow, evaluate, setupState, turnsDone } from "./rules.js";
 import { parseSeed } from "./seed.js";
 
-const defaultClock = () => (globalThis.performance?.now ? performance.now() : Date.now());
+// The clock a session uses unless it is given one: milliseconds, from the
+// high resolution timer when there is one, otherwise from the date.
+function defaultClock() {
+  if (globalThis.performance && globalThis.performance.now) {
+    return performance.now();
+  }
+  return Date.now();
+}
 
 export class GameSession {
+  // Starts a session for a game. `def` is the game's definition, `seed` is
+  // seed text or a parsed seed, `context` is the extra setup data the game
+  // needs, and `clock` (optional) gives the time in milliseconds.
   constructor(def, seed, context = {}, { clock = defaultClock } = {}) {
     this.def = def;
-    this.seed = typeof seed === "string" ? parseSeed(seed) : seed;
-    if (!this.seed) throw new Error("That seed could not be read.");
-    this.context = context ?? {};
+    if (typeof seed === "string") {
+      this.seed = parseSeed(seed);
+    } else {
+      this.seed = seed;
+    }
+    if (!this.seed) {
+      throw new Error("That seed could not be read.");
+    }
+    if (context === null || context === undefined) {
+      this.context = {};
+    } else {
+      this.context = context;
+    }
     this.clock = clock;
-    const first = setupState(def, this.seed, this.context);
-    this.path = [{ state: first, t: 0 }];
+    const firstState = setupState(def, this.seed, this.context);
+    this.path = [{ state: firstState, t: 0 }];
     this.log = [];
     this.locked = false;
     this.listeners = { change: new Set(), turn: new Set(), over: new Set() };
-    this.t0 = clock();
-    this.lastT = 0;
+    this.startTime = clock();
+    this.lastElapsed = 0;
   }
 
+  // The game's current state (the last step on the path of moves that stand).
   get state() {
     return this.path[this.path.length - 1].state;
   }
@@ -46,8 +69,14 @@ export class GameSession {
     return Boolean(this.def.isOver(this.state));
   }
 
+  // How many undos are in the log so far.
   get undoCount() {
-    return this.log.reduce((n, e) => n + (e[1] === "u" ? 1 : 0), 0);
+    return this.log.reduce((undosSoFar, entry) => {
+      if (entry[1] === "u") {
+        return undosSoFar + 1;
+      }
+      return undosSoFar;
+    }, 0);
   }
 
   get canUndo() {
@@ -56,50 +85,78 @@ export class GameSession {
 
   // Milliseconds since the game began, never going backwards.
   elapsed() {
-    this.lastT = Math.max(this.lastT, Math.round(this.clock() - this.t0));
-    return this.lastT;
+    this.lastElapsed = Math.max(this.lastElapsed, Math.round(this.clock() - this.startTime));
+    return this.lastElapsed;
   }
 
   // Milliseconds the current turn has been going: since the previous turn
   // was finished on the path of moves that stand, or, for a game with
   // isTurnOpen, since this turn opened (0 while it is not open).
   turnElapsed() {
-    const open = (state) => typeof this.def.isTurnOpen !== "function" || Boolean(this.def.isTurnOpen(state));
-    if (this.over || !open(this.state)) return 0;
-    const done = turnsDone(this.def, this.state);
-    let k = this.path.length - 1;
-    while (k > 0 && turnsDone(this.def, this.path[k - 1].state) === done && open(this.path[k - 1].state)) k--;
-    return Math.max(0, this.elapsed() - this.path[k].t);
+    const isOpen = (state) => {
+      if (typeof this.def.isTurnOpen !== "function") {
+        return true;
+      }
+      return Boolean(this.def.isTurnOpen(state));
+    };
+    if (this.over || !isOpen(this.state)) {
+      return 0;
+    }
+    const finishedTurns = turnsDone(this.def, this.state);
+    let pathIndex = this.path.length - 1;
+    while (pathIndex > 0 && turnsDone(this.def, this.path[pathIndex - 1].state) === finishedTurns && isOpen(this.path[pathIndex - 1].state)) {
+      pathIndex -= 1;
+    }
+    return Math.max(0, this.elapsed() - this.path[pathIndex].t);
   }
 
-  on(type, fn) {
-    this.listeners[type].add(fn);
-    return () => this.listeners[type].delete(fn);
+  // Listens for "change", "turn" or "over". Returns a function that stops
+  // listening.
+  on(type, listener) {
+    this.listeners[type].add(listener);
+    return () => {
+      return this.listeners[type].delete(listener);
+    };
   }
 
+  // Tells every listener of one type that something happened.
   emit(type, detail) {
-    for (const fn of this.listeners[type]) fn(detail);
+    for (const listener of this.listeners[type]) {
+      listener(detail);
+    }
   }
 
+  // Takes a move if it is legal: records it in the log with its time, then
+  // tells the listeners. Returns whether the move was taken.
   act(action) {
-    if (this.locked || this.over || !this.def.validAction(this.state, action)) return false;
-    const before = turnsDone(this.def, this.state);
-    const t = this.elapsed();
-    const next = this.def.apply(this.state, action);
-    this.path.push({ state: next, t });
-    this.log.push([t, "a", JSON.parse(JSON.stringify(action))]);
+    if (this.locked || this.over || !this.def.validAction(this.state, action)) {
+      return false;
+    }
+    const turnsFinishedBefore = turnsDone(this.def, this.state);
+    const time = this.elapsed();
+    const nextState = this.def.apply(this.state, action);
+    this.path.push({ state: nextState, t: time });
+    this.log.push([time, "a", JSON.parse(JSON.stringify(action))]);
     this.emit("change", { kind: "act" });
-    const after = turnsDone(this.def, next);
-    if (after > before) this.emit("turn", { turn: after - 1 });
-    if (this.over) this.emit("over", {});
+    const turnsFinishedAfter = turnsDone(this.def, nextState);
+    if (turnsFinishedAfter > turnsFinishedBefore) {
+      this.emit("turn", { turn: turnsFinishedAfter - 1 });
+    }
+    if (this.over) {
+      this.emit("over", {});
+    }
     return true;
   }
 
+  // Takes back the last move that stands. The undo is kept in the log (the
+  // scoring counts it). Returns whether there was something to undo.
   undo() {
-    if (!this.canUndo) return false;
-    const t = this.elapsed();
+    if (!this.canUndo) {
+      return false;
+    }
+    const time = this.elapsed();
     this.path.pop();
-    this.log.push([t, "u"]);
+    this.log.push([time, "u"]);
     this.emit("change", { kind: "undo" });
     return true;
   }
@@ -107,7 +164,9 @@ export class GameSession {
   // Stops the game taking more moves and hands over its log.
   finish() {
     this.locked = true;
-    return this.log.map((e) => e.slice());
+    return this.log.map((entry) => {
+      return entry.slice();
+    });
   }
 
   // The score as the rules work it out locally, or null before the end.

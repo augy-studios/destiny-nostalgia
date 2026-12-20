@@ -1,0 +1,348 @@
+// The site's one page (index.html), sent with link preview tags that fit the
+// address it was asked for. Chat apps and social sites read a link's title,
+// description and picture from these tags without running any script, so
+// the page has to carry them from the start.
+//
+// vercel.json sends these addresses here:
+//
+//   /infobase/<table>/<slug>                      one curated row, such as a weapon
+//   /infobase/bungie/<kind>/<game>-<kind>-<hash>  one entry of Bungie's data
+//   /games/<id>                                   one game
+//
+// Anything else, or anything that cannot be found or read, gets the site's
+// usual tags, so the page itself always loads. Only public data is read, and
+// each query names the few columns a preview needs.
+
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { configured, rest } from "./_lib/supabase.js";
+import { getGame } from "../js/games/index.js";
+
+const SITE_ADDRESS = "https://corridors.uwuapps.org";
+const SITE_TITLE = "Destiny Corridors Trivia";
+const SITE_NAME = "UwU Apps";
+const DEFAULT_IMAGE = `${SITE_ADDRESS}/DCT-main.png`;
+const BUNGIE_ADDRESS = "https://www.bungie.net";
+const LONGEST_DESCRIPTION = 200;
+
+// How long the edge may keep a page before asking again, in seconds.
+const CACHE_HEADER = "public, s-maxage=3600, stale-while-revalidate=86400";
+
+// The curated tables a preview can come from, and the columns each one adds
+// to the shared ones (name, summary and pictures) to describe a row.
+const TABLE_COLUMNS = {
+  releases: [],
+  history: [],
+  lore_timeline: [],
+  destinations: [],
+  characters: [],
+  classes: [],
+  elements: [],
+  subclasses: [],
+  species: [],
+  factions: [],
+  activities: [],
+  bosses: [],
+  vendors: [],
+  facts: [],
+  weapons: ["tier", "weapon_type"],
+  armor: ["tier", "armor_type", "class_slug"],
+};
+
+// The Bungie kinds an entry address can name, and the manifest definitions
+// that belong to each.
+const BUNGIE_DEFINITIONS = {
+  lore: ["DestinyLoreDefinition", "DestinyGrimoireCardDefinition"],
+  items: ["DestinyInventoryItemDefinition"],
+  activities: ["DestinyActivityDefinition"],
+  destinations: ["DestinyDestinationDefinition"],
+  places: ["DestinyPlaceDefinition"],
+  vendors: ["DestinyVendorDefinition"],
+  bundles: ["DestinyVendorDefinition"],
+  factions: ["DestinyFactionDefinition"],
+  species: ["DestinyRaceDefinition"],
+  classes: ["DestinyClassDefinition"],
+  elements: ["DestinyDamageTypeDefinition"],
+};
+
+// What the armour table's class_slug values are called on the page.
+const CLASS_NAMES = { titan: "Titan", hunter: "Hunter", warlock: "Warlock" };
+
+// The page's text, read once and kept for later requests.
+let cachedPageText = null;
+
+// Reads index.html: from the files sent with this function when it can,
+// else from the site itself (an address no rewrite sends here).
+async function pageText(host) {
+  if (cachedPageText !== null) {
+    return cachedPageText;
+  }
+  try {
+    const pagePath = fileURLToPath(new URL("../index.html", import.meta.url));
+    cachedPageText = await readFile(pagePath, "utf8");
+    return cachedPageText;
+  } catch {
+    const siteResponse = await fetch(`https://${host}/index.html`);
+    if (!siteResponse.ok) {
+      throw new Error(`index.html ${siteResponse.status}`);
+    }
+    cachedPageText = await siteResponse.text();
+    return cachedPageText;
+  }
+}
+
+// Makes text safe to put inside an HTML attribute or element.
+function escapeHtml(text) {
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+// Shortens text to fit a preview, ending on a whole word with an ellipsis.
+function shorten(text, longest) {
+  const singleLine = String(text).replace(/\s+/g, " ").trim();
+  if (singleLine.length <= longest) {
+    return singleLine;
+  }
+  const cut = singleLine.slice(0, longest - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  if (lastSpace > longest / 2) {
+    return `${cut.slice(0, lastSpace)}\u2026`;
+  }
+  return `${cut}\u2026`;
+}
+
+// A full picture address from a path the sync stored, or null for none.
+function bungiePicture(path) {
+  if (typeof path !== "string" || !path.startsWith("/")) {
+    return null;
+  }
+  return `${BUNGIE_ADDRESS}${path}`;
+}
+
+// The kind of piece a weapon or armour row is, such as "Legendary Hand
+// Cannon" or "Exotic Warlock Chest Armor", or "" when the row says nothing.
+function gearLine(table, row) {
+  const words = [];
+  if (row.tier) {
+    words.push(row.tier);
+  }
+  if (table === "armor") {
+    const className = CLASS_NAMES[row.class_slug];
+    if (className) {
+      words.push(className);
+    }
+    if (row.armor_type) {
+      words.push(row.armor_type);
+    }
+  }
+  if (table === "weapons" && row.weapon_type) {
+    words.push(row.weapon_type);
+  }
+  return words.join(" ");
+}
+
+// The preview for one curated row, or null when there is no such row.
+async function curatedPreview(table, slug) {
+  if (!Object.hasOwn(TABLE_COLUMNS, table)) {
+    return null;
+  }
+  if (!/^[a-z0-9-]{1,120}$/.test(slug)) {
+    return null;
+  }
+  const columns = [
+    "name",
+    "summary",
+    "destinyTwoImage:bungie->d2->>image",
+    "destinyOneImage:bungie->d1->>image",
+    ...TABLE_COLUMNS[table],
+  ].join(",");
+  const rows = await rest(`destinycorridors_${table}?select=${columns}&slug=eq.${slug}&limit=1`);
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return null;
+  }
+  const row = rows[0];
+
+  const parts = [];
+  const kindLine = gearLine(table, row);
+  if (kindLine) {
+    parts.push(kindLine);
+  }
+  if (row.summary) {
+    parts.push(row.summary);
+  }
+
+  let image = bungiePicture(row.destinyTwoImage);
+  if (image === null) {
+    image = bungiePicture(row.destinyOneImage);
+  }
+  return { title: row.name, description: parts.join(" \u2014 "), image };
+}
+
+// The preview for one Bungie entry, named as "<game>-<kind>-<hash>", or null
+// when the address is wrong or there is no such entry.
+async function bungiePreview(kind, entryName) {
+  if (!Object.hasOwn(BUNGIE_DEFINITIONS, kind)) {
+    return null;
+  }
+  const match = /^(d1|d2)-([a-z]+)-(\d{1,12})$/.exec(entryName);
+  if (match === null) {
+    return null;
+  }
+  const game = match[1];
+  const hash = match[3];
+  const columns = "name,description,screenshot:data->>screenshot,image:data->>image";
+  const definitions = BUNGIE_DEFINITIONS[kind].join(",");
+  const rows = await rest(
+    `destinycorridors_manifest?select=${columns}&game=eq.${game}&hash=eq.${hash}&definition=in.(${definitions})&limit=1`,
+  );
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return null;
+  }
+  const row = rows[0];
+
+  let image = bungiePicture(row.screenshot);
+  if (image === null) {
+    image = bungiePicture(row.image);
+  }
+  let description = "";
+  if (row.description) {
+    description = row.description;
+  }
+  return { title: row.name, description, image };
+}
+
+// The preview for one game's page, or null when there is no such game.
+function gamePreview(gameId) {
+  const game = getGame(gameId);
+  if (game === null || game === undefined) {
+    return null;
+  }
+  let image = null;
+  if (game.art) {
+    image = `${SITE_ADDRESS}${game.art}`;
+  }
+  return { title: game.title, description: game.blurb, image };
+}
+
+// Works out the preview for a request from the query vercel.json built, or
+// null for the site's usual tags.
+async function previewFor(query) {
+  if (typeof query.game === "string") {
+    return gamePreview(query.game);
+  }
+  if (!configured()) {
+    return null;
+  }
+  if (typeof query.bungie === "string" && typeof query.entry === "string") {
+    return bungiePreview(query.bungie, query.entry);
+  }
+  if (typeof query.table === "string" && typeof query.slug === "string") {
+    return curatedPreview(query.table, query.slug);
+  }
+  return null;
+}
+
+// Swaps one tag's content in the page for new content. Each tag is found by
+// the attribute that names it, such as property="og:title".
+function replaceTagContent(page, nameAttribute, newContent) {
+  const pattern = new RegExp(`(<meta ${nameAttribute} content=")[^"]*(")`);
+  return page.replace(pattern, (whole, before, after) => {
+    return `${before}${escapeHtml(newContent)}${after}`;
+  });
+}
+
+// The page with its title, description, picture and address set from a
+// preview. With no picture the site's own picture stays, as a small card.
+function pageWithPreview(page, preview, address) {
+  const title = `${preview.title} | ${SITE_TITLE}`;
+  let description = shorten(preview.description, LONGEST_DESCRIPTION);
+  if (!description) {
+    description = `${preview.title}, in ${SITE_TITLE}: fan-made Destiny trivia.`;
+  }
+  let image = DEFAULT_IMAGE;
+  let cardType = "summary";
+  if (preview.image !== null) {
+    image = preview.image;
+    cardType = "summary_large_image";
+  }
+
+  let result = page.replace(/<title>[^<]*<\/title>/, () => {
+    return `<title>${escapeHtml(title)}</title>`;
+  });
+  result = replaceTagContent(result, 'name="description"', description);
+  result = replaceTagContent(result, 'property="og:title"', title);
+  result = replaceTagContent(result, 'property="og:description"', description);
+  result = replaceTagContent(result, 'property="og:url"', address);
+  result = replaceTagContent(result, 'property="og:image"', image);
+  result = replaceTagContent(result, 'name="twitter:image:src"', image);
+  result = replaceTagContent(result, 'name="twitter:card"', cardType);
+  result = result.replace(/(<link rel="canonical" href=")[^"]*(")/, (whole, before, after) => {
+    return `${before}${escapeHtml(address)}${after}`;
+  });
+  return result.replace('<meta name="twitter:card"', () => {
+    return (
+      `<meta name="twitter:title" content="${escapeHtml(title)}">\n` +
+      `    <meta name="twitter:description" content="${escapeHtml(description)}">\n` +
+      `    <meta name="twitter:card"`
+    );
+  });
+}
+
+// The page's own address, rebuilt from the query vercel.json built, so it
+// never depends on what the host passes along.
+function addressOf(query) {
+  if (typeof query.game === "string") {
+    return `${SITE_ADDRESS}/games/${encodeURIComponent(query.game)}`;
+  }
+  if (typeof query.bungie === "string" && typeof query.entry === "string") {
+    return `${SITE_ADDRESS}/infobase/bungie/${encodeURIComponent(query.bungie)}/${encodeURIComponent(query.entry)}`;
+  }
+  return `${SITE_ADDRESS}/infobase/${encodeURIComponent(query.table)}/${encodeURIComponent(query.slug)}`;
+}
+
+// Sends the page. Never fails because of a preview: a missing row or a
+// database error only means the site's usual tags.
+export default async function handler(request, response) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    response.setHeader("Allow", "GET, HEAD");
+    response.status(405).end();
+    return;
+  }
+
+  let host = "corridors.uwuapps.org";
+  if (typeof request.headers.host === "string") {
+    host = request.headers.host;
+  }
+  let page;
+  try {
+    page = await pageText(host);
+  } catch (error) {
+    console.error(error);
+    response.setHeader("Cache-Control", "no-store");
+    response.redirect(307, "/");
+    return;
+  }
+
+  let query = request.query;
+  if (query === null || query === undefined) {
+    query = {};
+  }
+  let preview = null;
+  try {
+    preview = await previewFor(query);
+  } catch (error) {
+    console.error(error);
+  }
+
+  let finalPage = page;
+  if (preview !== null && preview.title) {
+    finalPage = pageWithPreview(page, preview, addressOf(query));
+  }
+  response.setHeader("Content-Type", "text/html; charset=utf-8");
+  response.setHeader("Cache-Control", CACHE_HEADER);
+  response.status(200).send(finalPage);
+}

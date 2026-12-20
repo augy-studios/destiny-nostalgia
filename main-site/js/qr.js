@@ -6,49 +6,68 @@
 // fixed function patterns, then the eight masks scored by the penalty rules
 // in the spec. It is here rather than from a CDN because the lobby shows the
 // QR even while the rest of the app is offline.
+//
+// Exports: encodeQr(text) returns the module grid, qrToSvg(text, options)
+// returns an SVG string ready to set as innerHTML.
 
+// Lookup tables for arithmetic in GF(256), the number system that
+// Reed-Solomon error correction works in. GF_EXP[power] is 2 to that power,
+// GF_LOG is the reverse lookup. GF_EXP is doubled in length so that two
+// logs can be added together without wrapping round first.
 const GF_EXP = new Uint8Array(512);
 const GF_LOG = new Uint8Array(256);
 
+// Fills the two tables above once, when the file is first loaded.
 (function buildTables() {
-  let x = 1;
-  for (let i = 0; i < 255; i++) {
-    GF_EXP[i] = x;
-    GF_LOG[x] = i;
-    x <<= 1;
-    if (x & 0x100) x ^= 0x11d;
+  let value = 1;
+  for (let power = 0; power < 255; power += 1) {
+    GF_EXP[power] = value;
+    GF_LOG[value] = power;
+    value <<= 1;
+    if (value & 0x100) {
+      value ^= 0x11d;
+    }
   }
-  for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+  for (let power = 255; power < 512; power += 1) {
+    GF_EXP[power] = GF_EXP[power - 255];
+  }
 })();
 
-function gfMul(a, b) {
-  if (a === 0 || b === 0) return 0;
-  return GF_EXP[GF_LOG[a] + GF_LOG[b]];
-}
-
-function rsGeneratorPoly(degree) {
-  let poly = [1];
-  for (let i = 0; i < degree; i++) {
-    const next = new Array(poly.length + 1).fill(0);
-    for (let j = 0; j < poly.length; j++) {
-      next[j] ^= poly[j];
-      next[j + 1] ^= gfMul(poly[j], GF_EXP[i]);
-    }
-    poly = next;
+// Multiplies two numbers in GF(256) using the log tables.
+function gfMul(left, right) {
+  if (left === 0 || right === 0) {
+    return 0;
   }
-  return poly;
+  return GF_EXP[GF_LOG[left] + GF_LOG[right]];
 }
 
-function rsEncode(data, ecCount) {
-  const generator = rsGeneratorPoly(ecCount);
-  const result = new Array(ecCount).fill(0);
+// Builds the Reed-Solomon generator polynomial of the given degree: the
+// product of (x - 2^0)(x - 2^1)... up to the degree. Returns its coefficients.
+function rsGeneratorPoly(degree) {
+  let polynomial = [1];
+  for (let step = 0; step < degree; step += 1) {
+    const nextPolynomial = new Array(polynomial.length + 1).fill(0);
+    for (let position = 0; position < polynomial.length; position += 1) {
+      nextPolynomial[position] ^= polynomial[position];
+      nextPolynomial[position + 1] ^= gfMul(polynomial[position], GF_EXP[step]);
+    }
+    polynomial = nextPolynomial;
+  }
+  return polynomial;
+}
+
+// Works out the error correction codewords for one block of data bytes by
+// polynomial long division against the generator polynomial.
+function rsEncode(data, errorCorrectionCount) {
+  const generator = rsGeneratorPoly(errorCorrectionCount);
+  const result = new Array(errorCorrectionCount).fill(0);
 
   for (const byte of data) {
     const factor = byte ^ result[0];
     result.shift();
     result.push(0);
-    for (let i = 0; i < ecCount; i++) {
-      result[i] ^= gfMul(generator[i + 1], factor);
+    for (let index = 0; index < errorCorrectionCount; index += 1) {
+      result[index] ^= gfMul(generator[index + 1], factor);
     }
   }
   return result;
@@ -59,6 +78,8 @@ function rsEncode(data, ecCount) {
 // is far more than a pairing URL needs. The ceiling is 9 rather than a
 // rounder number because byte mode switches from an 8 bit character count to
 // a 16 bit one at version 10, and buildBitStream below writes the 8 bit one.
+// Keys of each entry: total = all codewords, ec = error correction codewords
+// per block, groups = list of [number of blocks, data codewords per block].
 const VERSIONS = {
   1: { total: 26, ec: 10, groups: [[1, 16]] },
   2: { total: 44, ec: 16, groups: [[1, 28]] },
@@ -73,6 +94,7 @@ const VERSIONS = {
 
 const MAX_VERSION = 9;
 
+// Row and column positions of the alignment pattern centres for each version.
 const ALIGNMENT_CENTRES = {
   1: [],
   2: [6, 18],
@@ -102,86 +124,135 @@ const VERSION_BITS = {
   9: 0x09a99,
 };
 
+// Adds up the data codewords (not error correction ones) a version holds.
+function countDataCodewords(versionInfo) {
+  return versionInfo.groups.reduce((sum, group) => {
+    const blockCount = group[0];
+    const blockSize = group[1];
+    return sum + blockCount * blockSize;
+  }, 0);
+}
+
+// Picks the smallest version whose data capacity fits the given number of
+// bytes. Returns null when even the largest supported version is too small.
 function chooseVersion(byteLength) {
-  for (let v = 1; v <= MAX_VERSION; v++) {
-    const info = VERSIONS[v];
-    const dataCodewords = info.groups.reduce((sum, [count, size]) => sum + count * size, 0);
+  for (let version = 1; version <= MAX_VERSION; version += 1) {
+    const versionInfo = VERSIONS[version];
+    const dataCodewords = countDataCodewords(versionInfo);
     // Mode indicator plus the character count indicator: 4 bits then 8,
     // which is a byte and a half, so two whole codewords of overhead.
     const needed = byteLength + 2;
-    if (dataCodewords >= needed) return v;
+    if (dataCodewords >= needed) {
+      return version;
+    }
   }
   return null;
 }
 
+// Turns the text bytes into the data codewords for the symbol: mode
+// indicator, character count, the bytes themselves, a terminator, then the
+// alternating pad bytes the spec requires until the capacity is filled.
 function buildBitStream(bytes, version) {
-  const info = VERSIONS[version];
-  const dataCodewords = info.groups.reduce((sum, [count, size]) => sum + count * size, 0);
+  const versionInfo = VERSIONS[version];
+  const dataCodewords = countDataCodewords(versionInfo);
   const bits = [];
 
-  const push = (value, length) => {
-    for (let i = length - 1; i >= 0; i--) bits.push((value >> i) & 1);
+  // Appends the lowest "length" bits of a value, most significant first.
+  const pushBits = (value, length) => {
+    for (let bitPosition = length - 1; bitPosition >= 0; bitPosition -= 1) {
+      bits.push((value >> bitPosition) & 1);
+    }
   };
 
-  push(0b0100, 4); // byte mode
+  pushBits(0b0100, 4); // byte mode
   // Byte mode's character count is 8 bits up to version 9 and 16 from
   // version 10, which is why chooseVersion stops at MAX_VERSION.
-  push(bytes.length, 8);
-  for (const byte of bytes) push(byte, 8);
+  pushBits(bytes.length, 8);
+  for (const byte of bytes) {
+    pushBits(byte, 8);
+  }
 
   // Terminator, then pad to a byte boundary.
   const capacity = dataCodewords * 8;
-  for (let i = 0; i < 4 && bits.length < capacity; i++) bits.push(0);
-  while (bits.length % 8 !== 0) bits.push(0);
+  for (let terminatorBit = 0; terminatorBit < 4 && bits.length < capacity; terminatorBit += 1) {
+    bits.push(0);
+  }
+  while (bits.length % 8 !== 0) {
+    bits.push(0);
+  }
 
   const codewords = [];
-  for (let i = 0; i < bits.length; i += 8) {
+  for (let start = 0; start < bits.length; start += 8) {
     let byte = 0;
-    for (let j = 0; j < 8; j++) byte = (byte << 1) | bits[i + j];
+    for (let offset = 0; offset < 8; offset += 1) {
+      byte = (byte << 1) | bits[start + offset];
+    }
     codewords.push(byte);
   }
 
   // The two alternating pad codewords the spec names.
-  const PADS = [0xec, 0x11];
+  const PAD_CODEWORDS = [0xec, 0x11];
   let padIndex = 0;
   while (codewords.length < dataCodewords) {
-    codewords.push(PADS[padIndex++ % 2]);
+    codewords.push(PAD_CODEWORDS[padIndex % 2]);
+    padIndex += 1;
   }
 
   return codewords;
 }
 
+// Splits the data codewords into blocks, adds error correction to each
+// block, then weaves the blocks together in the order the spec requires:
+// first the data codewords of every block in turn, then the error
+// correction codewords of every block in turn.
 function interleave(codewords, version) {
-  const info = VERSIONS[version];
+  const versionInfo = VERSIONS[version];
   const blocks = [];
   let offset = 0;
 
-  for (const [count, size] of info.groups) {
-    for (let i = 0; i < count; i++) {
-      const data = codewords.slice(offset, offset + size);
-      offset += size;
-      blocks.push({ data, ec: rsEncode(data, info.ec) });
+  for (const group of versionInfo.groups) {
+    const blockCount = group[0];
+    const blockSize = group[1];
+    for (let blockNumber = 0; blockNumber < blockCount; blockNumber += 1) {
+      const data = codewords.slice(offset, offset + blockSize);
+      offset += blockSize;
+      blocks.push({ data, ec: rsEncode(data, versionInfo.ec) });
     }
   }
 
   const result = [];
-  const maxData = Math.max(...blocks.map((b) => b.data.length));
-  for (let i = 0; i < maxData; i++) {
+  const longestBlockLength = Math.max(...blocks.map((block) => {
+    return block.data.length;
+  }));
+  for (let index = 0; index < longestBlockLength; index += 1) {
     for (const block of blocks) {
-      if (i < block.data.length) result.push(block.data[i]);
+      if (index < block.data.length) {
+        result.push(block.data[index]);
+      }
     }
   }
-  for (let i = 0; i < info.ec; i++) {
-    for (const block of blocks) result.push(block.ec[i]);
+  for (let index = 0; index < versionInfo.ec; index += 1) {
+    for (const block of blocks) {
+      result.push(block.ec[index]);
+    }
   }
   return result;
 }
 
+// Creates the empty symbol for a version and draws everything that is not
+// data: finder squares, timing lines, alignment squares, version areas and
+// the reserved format areas. Returns the module grid, a matching grid that
+// marks which cells are reserved (not available for data) and the size.
 function createMatrix(version) {
   const size = version * 4 + 17;
-  const modules = Array.from({ length: size }, () => new Array(size).fill(null));
-  const reserved = Array.from({ length: size }, () => new Array(size).fill(false));
+  const modules = Array.from({ length: size }, () => {
+    return new Array(size).fill(null);
+  });
+  const reserved = Array.from({ length: size }, () => {
+    return new Array(size).fill(false);
+  });
 
+  // Sets one module to a fixed value and marks it as not available for data.
   const setFixed = (row, col, value) => {
     modules[row][col] = value;
     reserved[row][col] = true;
@@ -189,15 +260,21 @@ function createMatrix(version) {
 
   // Finder patterns and their separators.
   const placeFinder = (top, left) => {
-    for (let r = -1; r <= 7; r++) {
-      for (let c = -1; c <= 7; c++) {
-        const row = top + r;
-        const col = left + c;
-        if (row < 0 || row >= size || col < 0 || col >= size) continue;
-        const onRing = (r >= 0 && r <= 6 && (c === 0 || c === 6)) ||
-          (c >= 0 && c <= 6 && (r === 0 || r === 6));
-        const inCore = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-        setFixed(row, col, onRing || inCore ? 1 : 0);
+    for (let rowOffset = -1; rowOffset <= 7; rowOffset += 1) {
+      for (let colOffset = -1; colOffset <= 7; colOffset += 1) {
+        const row = top + rowOffset;
+        const col = left + colOffset;
+        if (row < 0 || row >= size || col < 0 || col >= size) {
+          continue;
+        }
+        const isOnRing = (rowOffset >= 0 && rowOffset <= 6 && (colOffset === 0 || colOffset === 6)) ||
+          (colOffset >= 0 && colOffset <= 6 && (rowOffset === 0 || rowOffset === 6));
+        const isInCore = rowOffset >= 2 && rowOffset <= 4 && colOffset >= 2 && colOffset <= 4;
+        let moduleValue = 0;
+        if (isOnRing || isInCore) {
+          moduleValue = 1;
+        }
+        setFixed(row, col, moduleValue);
       }
     }
   };
@@ -206,35 +283,45 @@ function createMatrix(version) {
   placeFinder(0, size - 7);
   placeFinder(size - 7, 0);
 
-  // Timing patterns.
-  for (let i = 8; i < size - 8; i++) {
-    setFixed(6, i, i % 2 === 0 ? 1 : 0);
-    setFixed(i, 6, i % 2 === 0 ? 1 : 0);
+  // Timing patterns: alternating dark and light along row 6 and column 6.
+  for (let position = 8; position < size - 8; position += 1) {
+    let timingValue = 0;
+    if (position % 2 === 0) {
+      timingValue = 1;
+    }
+    setFixed(6, position, timingValue);
+    setFixed(position, 6, timingValue);
   }
 
   // Alignment patterns, skipping the three that would sit on a finder.
   const centres = ALIGNMENT_CENTRES[version];
   for (const row of centres) {
     for (const col of centres) {
-      const onFinder =
+      const isOnFinder =
         (row <= 8 && col <= 8) ||
         (row <= 8 && col >= size - 9) ||
         (row >= size - 9 && col <= 8);
-      if (onFinder) continue;
-      for (let r = -2; r <= 2; r++) {
-        for (let c = -2; c <= 2; c++) {
-          const ring = Math.max(Math.abs(r), Math.abs(c));
-          setFixed(row + r, col + c, ring === 1 ? 0 : 1);
+      if (isOnFinder) {
+        continue;
+      }
+      for (let rowOffset = -2; rowOffset <= 2; rowOffset += 1) {
+        for (let colOffset = -2; colOffset <= 2; colOffset += 1) {
+          const ring = Math.max(Math.abs(rowOffset), Math.abs(colOffset));
+          let alignmentValue = 1;
+          if (ring === 1) {
+            alignmentValue = 0;
+          }
+          setFixed(row + rowOffset, col + colOffset, alignmentValue);
         }
       }
     }
   }
 
-  // Version information areas, reserved here and filled in writeFormat.
+  // Version information areas, reserved here and filled in writeVersion.
   if (version >= 7) {
-    for (let i = 0; i < 18; i++) {
-      const row = Math.floor(i / 3);
-      const col = i % 3;
+    for (let bitIndex = 0; bitIndex < 18; bitIndex += 1) {
+      const row = Math.floor(bitIndex / 3);
+      const col = bitIndex % 3;
       setFixed(size - 11 + col, row, 0);
       setFixed(row, size - 11 + col, 0);
     }
@@ -242,43 +329,74 @@ function createMatrix(version) {
 
   // The dark module, and the format information areas held back.
   setFixed(size - 8, 8, 1);
-  for (let i = 0; i < 9; i++) {
-    if (modules[8][i] === null) { modules[8][i] = 0; reserved[8][i] = true; }
-    if (modules[i][8] === null) { modules[i][8] = 0; reserved[i][8] = true; }
+  for (let index = 0; index < 9; index += 1) {
+    if (modules[8][index] === null) {
+      modules[8][index] = 0;
+      reserved[8][index] = true;
+    }
+    if (modules[index][8] === null) {
+      modules[index][8] = 0;
+      reserved[index][8] = true;
+    }
   }
-  for (let i = 0; i < 8; i++) {
-    if (modules[8][size - 1 - i] === null) { modules[8][size - 1 - i] = 0; reserved[8][size - 1 - i] = true; }
-    if (modules[size - 1 - i][8] === null) { modules[size - 1 - i][8] = 0; reserved[size - 1 - i][8] = true; }
+  for (let index = 0; index < 8; index += 1) {
+    if (modules[8][size - 1 - index] === null) {
+      modules[8][size - 1 - index] = 0;
+      reserved[8][size - 1 - index] = true;
+    }
+    if (modules[size - 1 - index][8] === null) {
+      modules[size - 1 - index][8] = 0;
+      reserved[size - 1 - index][8] = true;
+    }
   }
 
   return { modules, reserved, size };
 }
 
+// Writes the codeword bits into every free module, following the spec's
+// zigzag: two columns at a time, from the right edge to the left, going up
+// then down alternately. Changes the matrix in place.
 function placeData(matrix, codewords) {
   const { modules, reserved, size } = matrix;
   const bits = [];
   for (const byte of codewords) {
-    for (let i = 7; i >= 0; i--) bits.push((byte >> i) & 1);
+    for (let bitPosition = 7; bitPosition >= 0; bitPosition -= 1) {
+      bits.push((byte >> bitPosition) & 1);
+    }
   }
 
-  let index = 0;
-  let upward = true;
+  let bitIndex = 0;
+  let isGoingUpward = true;
 
-  for (let right = size - 1; right > 0; right -= 2) {
+  for (let rightColumn = size - 1; rightColumn > 0; rightColumn -= 2) {
     // Column 6 is the vertical timing pattern and is not part of the zigzag.
-    if (right === 6) right = 5;
+    if (rightColumn === 6) {
+      rightColumn = 5;
+    }
 
-    for (let step = 0; step < size; step++) {
-      const row = upward ? size - 1 - step : step;
-      for (const col of [right, right - 1]) {
-        if (reserved[row][col]) continue;
-        modules[row][col] = index < bits.length ? bits[index++] : 0;
+    for (let step = 0; step < size; step += 1) {
+      let row = step;
+      if (isGoingUpward) {
+        row = size - 1 - step;
+      }
+      for (const col of [rightColumn, rightColumn - 1]) {
+        if (reserved[row][col]) {
+          continue;
+        }
+        let bitValue = 0;
+        if (bitIndex < bits.length) {
+          bitValue = bits[bitIndex];
+          bitIndex += 1;
+        }
+        modules[row][col] = bitValue;
       }
     }
-    upward = !upward;
+    isGoingUpward = !isGoingUpward;
   }
 }
 
+// Says whether the given mask pattern flips the module at this row and
+// column. The eight formulas are the ones listed in the QR spec.
 function maskBit(mask, row, col) {
   switch (mask) {
     case 0: return (row + col) % 2 === 0;
@@ -292,52 +410,79 @@ function maskBit(mask, row, col) {
   }
 }
 
+// Returns a copy of the module grid with one mask applied to the data
+// modules. Reserved (function pattern) modules are left alone.
 function applyMask(matrix, mask) {
   const { modules, reserved, size } = matrix;
-  const out = modules.map((row) => row.slice());
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (reserved[r][c]) continue;
-      if (maskBit(mask, r, c)) out[r][c] ^= 1;
+  const maskedGrid = modules.map((row) => {
+    return row.slice();
+  });
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      if (reserved[row][col]) {
+        continue;
+      }
+      if (maskBit(mask, row, col)) {
+        maskedGrid[row][col] ^= 1;
+      }
     }
   }
-  return out;
+  return maskedGrid;
 }
 
+// Writes the 18 version information bits (versions 7 and up only) into the
+// two reserved areas. Changes the grid in place.
 function writeVersion(grid, size, version) {
-  if (version < 7) return;
-  const bits = VERSION_BITS[version];
+  if (version < 7) {
+    return;
+  }
+  const versionBits = VERSION_BITS[version];
 
   // Least significant bit first, down the three columns beside the
   // lower-left finder and mirrored beside the upper-right one.
-  for (let i = 0; i < 18; i++) {
-    const bit = (bits >> i) & 1;
-    const row = Math.floor(i / 3);
-    const col = i % 3;
+  for (let bitIndex = 0; bitIndex < 18; bitIndex += 1) {
+    const bit = (versionBits >> bitIndex) & 1;
+    const row = Math.floor(bitIndex / 3);
+    const col = bitIndex % 3;
     grid[size - 11 + col][row] = bit;
     grid[row][size - 11 + col] = bit;
   }
 }
 
+// Writes the 15 format information bits (error correction level and mask
+// number) in both places the spec puts them. Changes the grid in place.
 function writeFormat(grid, size, mask) {
-  const bits = FORMAT_BITS[mask];
+  const formatBits = FORMAT_BITS[mask];
   // The format word is placed most significant bit first: index 0 below is
   // bit 14 of the word, not bit 0. Indexing it the other way round produces
   // a symbol that looks perfectly well formed and decodes to nothing.
-  const bit = (i) => (bits >> (14 - i)) & 1;
+  const bitAt = (index) => {
+    return (formatBits >> (14 - index)) & 1;
+  };
 
-  for (let i = 0; i <= 5; i++) grid[8][i] = bit(i);
-  grid[8][7] = bit(6);
-  grid[8][8] = bit(7);
-  grid[7][8] = bit(8);
-  for (let i = 9; i <= 14; i++) grid[14 - i][8] = bit(i);
+  for (let index = 0; index <= 5; index += 1) {
+    grid[8][index] = bitAt(index);
+  }
+  grid[8][7] = bitAt(6);
+  grid[8][8] = bitAt(7);
+  grid[7][8] = bitAt(8);
+  for (let index = 9; index <= 14; index += 1) {
+    grid[14 - index][8] = bitAt(index);
+  }
 
-  for (let i = 0; i <= 7; i++) grid[size - 1 - i][8] = bit(i);
-  for (let i = 8; i <= 14; i++) grid[8][size - 15 + i] = bit(i);
+  for (let index = 0; index <= 7; index += 1) {
+    grid[size - 1 - index][8] = bitAt(index);
+  }
+  for (let index = 8; index <= 14; index += 1) {
+    grid[8][size - 15 + index] = bitAt(index);
+  }
 
   grid[size - 8][8] = 1;
 }
 
+// Scores a masked grid with the four penalty rules from the spec. A lower
+// score means a symbol that is easier for scanners to read, and the encoder
+// keeps the mask with the lowest score.
 function penalty(grid, size) {
   let score = 0;
 
@@ -345,90 +490,130 @@ function penalty(grid, size) {
   const runScore = (line) => {
     let total = 0;
     let run = 1;
-    for (let i = 1; i < line.length; i++) {
-      if (line[i] === line[i - 1]) {
-        run++;
+    for (let index = 1; index < line.length; index += 1) {
+      if (line[index] === line[index - 1]) {
+        run += 1;
       } else {
-        if (run >= 5) total += 3 + (run - 5);
+        if (run >= 5) {
+          total += 3 + (run - 5);
+        }
         run = 1;
       }
     }
-    if (run >= 5) total += 3 + (run - 5);
+    if (run >= 5) {
+      total += 3 + (run - 5);
+    }
     return total;
   };
 
-  for (let r = 0; r < size; r++) score += runScore(grid[r]);
-  for (let c = 0; c < size; c++) score += runScore(grid.map((row) => row[c]));
+  for (let row = 0; row < size; row += 1) {
+    score += runScore(grid[row]);
+  }
+  for (let col = 0; col < size; col += 1) {
+    score += runScore(grid.map((gridRow) => {
+      return gridRow[col];
+    }));
+  }
 
   // Rule 2: 2x2 blocks of one colour.
-  for (let r = 0; r < size - 1; r++) {
-    for (let c = 0; c < size - 1; c++) {
-      const v = grid[r][c];
-      if (v === grid[r][c + 1] && v === grid[r + 1][c] && v === grid[r + 1][c + 1]) score += 3;
+  for (let row = 0; row < size - 1; row += 1) {
+    for (let col = 0; col < size - 1; col += 1) {
+      const moduleValue = grid[row][col];
+      if (moduleValue === grid[row][col + 1] && moduleValue === grid[row + 1][col] && moduleValue === grid[row + 1][col + 1]) {
+        score += 3;
+      }
     }
   }
 
   // Rule 3: the finder-like 1011101 pattern with four light modules beside it.
   const PATTERN = [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0];
   const REVERSED = [...PATTERN].reverse();
-  const hasAt = (line, start, pattern) =>
-    pattern.every((v, i) => line[start + i] === v);
+  const hasAt = (line, start, pattern) => {
+    return pattern.every((expectedValue, offset) => {
+      return line[start + offset] === expectedValue;
+    });
+  };
 
   const patternScore = (line) => {
     let total = 0;
-    for (let i = 0; i + PATTERN.length <= line.length; i++) {
-      if (hasAt(line, i, PATTERN) || hasAt(line, i, REVERSED)) total += 40;
+    for (let start = 0; start + PATTERN.length <= line.length; start += 1) {
+      if (hasAt(line, start, PATTERN) || hasAt(line, start, REVERSED)) {
+        total += 40;
+      }
     }
     return total;
   };
 
-  for (let r = 0; r < size; r++) score += patternScore(grid[r]);
-  for (let c = 0; c < size; c++) score += patternScore(grid.map((row) => row[c]));
+  for (let row = 0; row < size; row += 1) {
+    score += patternScore(grid[row]);
+  }
+  for (let col = 0; col < size; col += 1) {
+    score += patternScore(grid.map((gridRow) => {
+      return gridRow[col];
+    }));
+  }
 
   // Rule 4: deviation from an even split of dark and light.
-  let dark = 0;
-  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) dark += grid[r][c];
-  const ratio = (dark * 100) / (size * size);
-  score += Math.floor(Math.abs(ratio - 50) / 5) * 10;
+  let darkCount = 0;
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      darkCount += grid[row][col];
+    }
+  }
+  const darkPercentage = (darkCount * 100) / (size * size);
+  score += Math.floor(Math.abs(darkPercentage - 50) / 5) * 10;
 
   return score;
 }
 
-// Returns { size, modules } where modules is a size x size array of 0/1,
-// or null if the text is too long for version 10 at level M.
+// Encodes text as a QR symbol. Returns { size, modules } where modules is a
+// size x size array of 0/1, or null if the text is too long for the largest
+// supported version (9) at level M.
 export function encodeQr(text) {
   const bytes = new TextEncoder().encode(text);
   const version = chooseVersion(bytes.length);
-  if (!version) return null;
+  if (!version) {
+    return null;
+  }
 
   const codewords = interleave(buildBitStream(bytes, version), version);
   const matrix = createMatrix(version);
   placeData(matrix, codewords);
 
+  // Try all eight masks and keep the one with the lowest penalty score
+  // (the first one wins a tie).
   let best = null;
-  for (let mask = 0; mask < 8; mask++) {
+  for (let mask = 0; mask < 8; mask += 1) {
     const grid = applyMask(matrix, mask);
     writeFormat(grid, matrix.size, mask);
     writeVersion(grid, matrix.size, version);
     const score = penalty(grid, matrix.size);
-    if (!best || score < best.score) best = { score, grid };
+    if (!best || score < best.score) {
+      best = { score, grid };
+    }
   }
 
   return { size: matrix.size, modules: best.grid };
 }
 
+// Turns text into an SVG QR code, with "quiet" modules of empty border
+// around it. Returns an empty string if the text cannot be encoded.
 // One path for every dark module, which keeps the SVG small enough to set
 // as innerHTML without a second thought.
 export function qrToSvg(text, { quiet = 4 } = {}) {
   const code = encodeQr(text);
-  if (!code) return "";
+  if (!code) {
+    return "";
+  }
 
   const span = code.size + quiet * 2;
   let path = "";
 
-  for (let r = 0; r < code.size; r++) {
-    for (let c = 0; c < code.size; c++) {
-      if (code.modules[r][c]) path += `M${c + quiet} ${r + quiet}h1v1h-1z`;
+  for (let row = 0; row < code.size; row += 1) {
+    for (let col = 0; col < code.size; col += 1) {
+      if (code.modules[row][col]) {
+        path += `M${col + quiet} ${row + quiet}h1v1h-1z`;
+      }
     }
   }
 

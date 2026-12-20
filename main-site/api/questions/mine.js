@@ -1,4 +1,6 @@
-// Your own questions. Approved accounts only.
+// Your own questions. Approved accounts only. Every read and write is
+// limited to questions whose author is the signed-in user (from the
+// session, never from the request).
 //   GET     list, with status and review notes
 //   POST    create (admins go live at once, everyone else waits as pending)
 //   PATCH   { id, ...fields } edit a pending or rejected question; it goes
@@ -10,35 +12,56 @@ import { rest, restAll, removeObjects } from "../_lib/supabase.js";
 import { requireUser } from "../_lib/auth.js";
 import { QUESTION_FIELDS, cleanQuestion, presentQuestion } from "../_lib/question-schema.js";
 
-async function own(id, user) {
-  const rows = await rest(`destinycorridors_questions?id=eq.${id}&created_by=eq.${user.id}&select=${QUESTION_FIELDS}&limit=1`);
-  if (!rows?.[0]) throw new HttpError(404, "not_found", "No such question.");
+// Loads one of this user's own questions, or throws a 404 (also when the
+// question exists but belongs to someone else).
+async function loadOwnQuestion(id, user) {
+  const rows = await rest(
+    `destinycorridors_questions?id=eq.${id}&created_by=eq.${user.id}&select=${QUESTION_FIELDS}&limit=1`,
+  );
+  if (!rows || !rows[0]) {
+    throw new HttpError(404, "not_found", "No such question.");
+  }
   return rows[0];
 }
 
 // Image removal is housekeeping; a failure must not undo the change.
-const dropImage = (path) => (path ? removeObjects([path]).catch(() => {}) : Promise.resolve());
+async function dropImage(path) {
+  if (!path) {
+    return;
+  }
+  try {
+    await removeObjects([path]);
+  } catch (error) {
+    // Ignored on purpose, as described above.
+  }
+}
 
 export default endpoint({
-  async GET({ req }) {
-    const user = await requireUser(req);
+  // Lists the signed-in user's own questions, newest first.
+  async GET({ request }) {
+    const user = await requireUser(request);
     const rows = await restAll(
       `destinycorridors_questions?created_by=eq.${user.id}&select=${QUESTION_FIELDS}&order=created_at.desc,id.asc`,
     );
     return { questions: rows.map(presentQuestion) };
   },
 
-  async POST({ req, body }) {
-    const user = await requireUser(req);
-    await limit(req, "question", 3600, 60, user.id);
-    const fields = cleanQuestion(body, { userId: user.id });
+  // Creates a question owned by the signed-in user.
+  async POST({ request, body }) {
+    const user = await requireUser(request);
+    await limit(request, "question", 3600, 60, user.id);
+    const cleanedFields = cleanQuestion(body, { userId: user.id });
     const now = new Date().toISOString();
     const row = {
-      ...fields,
+      ...cleanedFields,
       created_by: user.id,
-      status: user.is_admin ? "approved" : "pending",
-      ...(user.is_admin ? { reviewed_by: user.id, reviewed_at: now } : {}),
+      status: "pending",
     };
+    if (user.is_admin) {
+      row.status = "approved";
+      row.reviewed_by = user.id;
+      row.reviewed_at = now;
+    }
     const rows = await rest(`destinycorridors_questions?select=${QUESTION_FIELDS}`, {
       method: "POST",
       body: row,
@@ -47,36 +70,45 @@ export default endpoint({
     return { question: presentQuestion(rows[0]) };
   },
 
-  async PATCH({ req, body }) {
-    const user = await requireUser(req);
-    await limit(req, "question", 3600, 60, user.id);
+  // Edits one of the user's own questions. Whatever is not sent stays as it
+  // was, and the whole result is checked again.
+  async PATCH({ request, body }) {
+    const user = await requireUser(request);
+    await limit(request, "question", 3600, 60, user.id);
     const id = uuid(body.id, "bad_question_id");
-    const old = await own(id, user);
-    if (!user.is_admin && old.status === "approved") {
+    const oldQuestion = await loadOwnQuestion(id, user);
+    if (!user.is_admin && oldQuestion.status === "approved") {
       throw new HttpError(403, "locked", "An approved question can only be changed by an admin.");
     }
 
-    // Whatever is not sent stays as it was; the whole result is checked.
-    const fields = cleanQuestion({ ...old, ...body }, { userId: user.id });
+    const cleanedFields = cleanQuestion({ ...oldQuestion, ...body }, { userId: user.id });
     const now = new Date().toISOString();
-    const change = user.is_admin
-      ? { ...fields, status: "approved", review_note: null, reviewed_by: user.id, reviewed_at: now }
-      : { ...fields, status: "pending", review_note: null, reviewed_by: null, reviewed_at: null };
-    const rows = await rest(`destinycorridors_questions?id=eq.${id}&select=${QUESTION_FIELDS}`, {
+    let change;
+    if (user.is_admin) {
+      change = { ...cleanedFields, status: "approved", review_note: null, reviewed_by: user.id, reviewed_at: now };
+    } else {
+      change = { ...cleanedFields, status: "pending", review_note: null, reviewed_by: null, reviewed_at: null };
+    }
+    // The author filter is repeated here so the update itself can only ever
+    // touch this user's own question.
+    const rows = await rest(`destinycorridors_questions?id=eq.${id}&created_by=eq.${user.id}&select=${QUESTION_FIELDS}`, {
       method: "PATCH",
       body: { ...change, updated_at: now },
       prefer: "return=representation",
     });
-    if (old.image_path && old.image_path !== fields.image_path) await dropImage(old.image_path);
+    if (oldQuestion.image_path && oldQuestion.image_path !== cleanedFields.image_path) {
+      await dropImage(oldQuestion.image_path);
+    }
     return { question: presentQuestion(rows[0]) };
   },
 
-  async DELETE({ req, query }) {
-    const user = await requireUser(req);
+  // Deletes one of the user's own questions and its image.
+  async DELETE({ request, query }) {
+    const user = await requireUser(request);
     const id = uuid(query.id, "bad_question_id");
-    const old = await own(id, user);
-    await rest(`destinycorridors_questions?id=eq.${id}`, { method: "DELETE" });
-    await dropImage(old.image_path);
+    const oldQuestion = await loadOwnQuestion(id, user);
+    await rest(`destinycorridors_questions?id=eq.${id}&created_by=eq.${user.id}`, { method: "DELETE" });
+    await dropImage(oldQuestion.image_path);
     return { ok: true };
   },
 });

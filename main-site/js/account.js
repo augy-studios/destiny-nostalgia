@@ -2,7 +2,19 @@
 // approval, write questions, and for admins approve people and questions.
 // Everything here needs a connection; playing the site does not need any of it.
 //
-// Exports: mount(el), show(), currentUser().
+// How this file is organised:
+//   - Module state: the signed-in user, which panel and tab are showing, and
+//     the lists loaded from the server.
+//   - Render functions: each one returns an HTML string for one part of the
+//     view. render() puts the whole view on the page; refreshBody() replaces
+//     only the part below the tabs.
+//   - Question form: the editor object holds the form's values while it is
+//     open, and readForm() copies what is typed back into it.
+//   - Event handlers: onClick, onSubmit, onChange and onInput are attached to
+//     the view once, in mount(), and work out what was clicked from the
+//     data-act and data-form attributes in the HTML.
+//
+// Exports: mount(container), show(), currentUser().
 // Fires document event "dct:session" { detail: { user } } on sign in and out.
 
 import { call, ApiError, errorText, getToken, setToken, clearToken } from "./api.js";
@@ -23,46 +35,117 @@ const GAME_LABELS = { d1: "Destiny 1", d2: "Destiny 2" };
 const STATUS_LABELS = { pending: "Pending", approved: "Approved", rejected: "Rejected" };
 const STATUS_KIND = { pending: "warn", approved: "ok", rejected: "error" };
 const OFFLINE_TEXT = "Accounts need a connection.";
-const MAX_SIDE = 1600;
-const MAX_BYTES = 5 * 1024 * 1024;
+// Pictures are shrunk so their longest side is at most this many pixels.
+const MAX_IMAGE_SIDE_PIXELS = 1600;
+// Pictures larger than this many bytes (5 MB) are not uploaded.
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 let root = null;
 let user = null; // the signed-in account, or null
-let booted = false; // true once the saved session has been checked
+let hasCheckedSavedSession = false; // true once the saved session has been checked
 let panel = "auth"; // "auth" | "waiting" | "signed-in"
 let authTab = "signin"; // "signin" | "register"
-let waitingFor = ""; // username shown on the waiting panel
+let waitingUsername = ""; // username shown on the waiting panel
 let section = "questions"; // "questions" | "password" | "admin"
 let adminTab = "accounts"; // "accounts" | "review"
 let reviewStatus = "pending";
-let mine = null; // my questions, or null while not loaded
+let myQuestions = null; // my questions, or null while not loaded
 let adminUsers = null;
 let reviewList = null;
 let editor = null; // the open question form: { mode, question, image, ... } or null
 let loadError = "";
 
-export const currentUser = () => user;
+// Returns the signed-in account, or null when nobody is signed in.
+export function currentUser() {
+  return user;
+}
 
 // Icons come from icons.js through data-icon, filled in by hydrateIcons.
-const icon = (name) => `<span data-icon="${name}" aria-hidden="true"></span>`;
+function icon(name) {
+  return `<span data-icon="${name}" aria-hidden="true"></span>`;
+}
 
-const online = () => navigator.onLine !== false;
-const $q = (sel) => root.querySelector(sel);
+// True unless the browser says it is offline.
+function isOnline() {
+  return navigator.onLine !== false;
+}
+
+// Finds one element inside the account view using a CSS selector.
+function queryInRoot(selector) {
+  return root.querySelector(selector);
+}
+
+// True when a value is null or undefined (but not for 0, "" or false).
+function isMissing(value) {
+  return value === null || value === undefined;
+}
+
+// Returns the value, or the fallback when the value is null or undefined.
+function valueOrDefault(value, fallbackValue) {
+  if (isMissing(value)) {
+    return fallbackValue;
+  }
+  return value;
+}
+
+// Returns the text of a label table entry, or the escaped key when the table
+// has no entry for it (for example a category added later on the server).
+function labelOrEscapedKey(labels, key) {
+  const label = labels[key];
+  if (isMissing(label)) {
+    return escapeHtml(key);
+  }
+  return label;
+}
+
+// Trims the text and returns null when nothing is left.
+function trimmedOrNull(text) {
+  const trimmedText = text.trim();
+  if (!trimmedText) {
+    return null;
+  }
+  return trimmedText;
+}
+
+// Trims the text, makes it lowercase, and returns null when nothing is left.
+function trimmedLowercaseOrNull(text) {
+  const trimmedText = text.trim().toLowerCase();
+  if (!trimmedText) {
+    return null;
+  }
+  return trimmedText;
+}
 
 // ---------------------------------------------------------------- session
 
-function setUser(next) {
-  const changed = (user?.id ?? null) !== (next?.id ?? null);
-  user = next;
-  if (!next) {
-    mine = adminUsers = reviewList = null;
+// Remembers who is signed in (or null) and tells the rest of the site, but
+// only when the person actually changed.
+function setUser(nextUser) {
+  let previousId = null;
+  if (!isMissing(user)) {
+    previousId = valueOrDefault(user.id, null);
+  }
+  let nextId = null;
+  if (!isMissing(nextUser)) {
+    nextId = valueOrDefault(nextUser.id, null);
+  }
+  const hasChanged = previousId !== nextId;
+  user = nextUser;
+  if (!nextUser) {
+    myQuestions = null;
+    adminUsers = null;
+    reviewList = null;
     editor = null;
   }
-  if (changed) document.dispatchEvent(new CustomEvent("dct:session", { detail: { user } }));
+  if (hasChanged) {
+    document.dispatchEvent(new CustomEvent("dct:session", { detail: { user } }));
+  }
 }
 
-function signedOutByServer(err) {
-  if (err instanceof ApiError && err.status === 401) {
+// When the server answers 401 (the saved sign in ran out), signs the person
+// out here too and shows the sign in panel. Returns true if it did that.
+function signedOutByServer(error) {
+  if (error instanceof ApiError && error.status === 401) {
     clearToken();
     setUser(null);
     panel = "auth";
@@ -73,95 +156,151 @@ function signedOutByServer(err) {
   return false;
 }
 
+// Checks the saved sign in token with the server (once, when the view is
+// mounted, and again if the view is shown while signed out) and picks the
+// panel to show: signed in, waiting for approval, or the sign in form.
 async function restore() {
   loadError = "";
   if (!getToken()) {
-    booted = true;
+    hasCheckedSavedSession = true;
     panel = "auth";
     return;
   }
   try {
-    const { user: me } = await call("GET", "/api/auth/me", undefined, { auth: true });
-    setUser(me);
-    panel = me.is_approved ? "signed-in" : "waiting";
-    waitingFor = me.username;
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 401) {
+    const response = await call("GET", "/api/auth/me", undefined, { auth: true });
+    const signedInUser = response.user;
+    setUser(signedInUser);
+    if (signedInUser.is_approved) {
+      panel = "signed-in";
+    } else {
+      panel = "waiting";
+    }
+    waitingUsername = signedInUser.username;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
       clearToken();
       setUser(null);
       panel = "auth";
     } else {
-      loadError = errorText(err, OFFLINE_TEXT);
+      loadError = errorText(error, OFFLINE_TEXT);
       panel = "auth";
     }
   }
-  booted = true;
+  hasCheckedSavedSession = true;
 }
 
 // ---------------------------------------------------------------- mount
 
-export function mount(el) {
-  root = el;
-  el.innerHTML = `<div class="stack"><p class="muted"><span class="spinner" aria-hidden="true"></span> Loading</p></div>`;
-  el.addEventListener("click", onClick);
-  el.addEventListener("submit", onSubmit);
-  el.addEventListener("change", onChange);
-  el.addEventListener("input", onInput);
+// Called once at start up with the element of the account view. Attaches the
+// event handlers, then checks the saved session and draws the view.
+export function mount(container) {
+  root = container;
+  container.innerHTML = `<div class="stack"><p class="muted"><span class="spinner" aria-hidden="true"></span> Loading</p></div>`;
+  container.addEventListener("click", onClick);
+  container.addEventListener("submit", onSubmit);
+  container.addEventListener("change", onChange);
+  container.addEventListener("input", onInput);
   window.addEventListener("online", syncNet);
   window.addEventListener("offline", syncNet);
   ensureConfirm();
   restore().then(() => {
     render();
-    if (panel === "signed-in") loadSection();
+    if (panel === "signed-in") {
+      loadSection();
+    }
   });
 }
 
+// Called each time the account view is opened.
 export function show() {
-  if (!root || !booted) return;
+  if (!root || !hasCheckedSavedSession) {
+    return;
+  }
   // Come back to fresh data, unless a form is open and would be lost.
-  if (panel === "signed-in" && !editor) loadSection();
-  if (panel === "auth" && getToken() && !user) restore().then(render);
+  if (panel === "signed-in" && !editor) {
+    loadSection();
+  }
+  if (panel === "auth" && getToken() && !user) {
+    restore().then(render);
+  }
 }
 
+// Shows or hides the "needs a connection" banner when the network changes.
 function syncNet() {
-  const banner = $q("#acctNet");
-  if (banner) banner.hidden = online();
+  const banner = queryInRoot("#acctNet");
+  if (banner) {
+    banner.hidden = isOnline();
+  }
 }
 
 // ---------------------------------------------------------------- render
 
+// Draws the whole account view: heading, offline banner, any load error, and
+// the panel for the current state (sign in, waiting, or signed in).
 function render() {
-  if (!root) return;
+  if (!root) {
+    return;
+  }
   let body = "";
-  if (panel === "waiting") body = waitingHtml();
-  else if (panel === "signed-in" && user) body = signedInHtml();
-  else body = authHtml();
+  if (panel === "waiting") {
+    body = waitingHtml();
+  } else if (panel === "signed-in" && user) {
+    body = signedInHtml();
+  } else {
+    body = authHtml();
+  }
+
+  let offlineHiddenAttribute = "";
+  if (isOnline()) {
+    offlineHiddenAttribute = "hidden";
+  }
+  let loadErrorHtml = "";
+  if (loadError) {
+    loadErrorHtml = `<div class="banner error" role="alert">${escapeHtml(loadError)}</div>`;
+  }
 
   root.innerHTML = `
     <div class="account stack">
       <header class="page-head"><div><p class="section-label">Account</p><h1 class="page-title">Account</h1></div></header>
       <p class="page-sub">For people who write trivia questions. You don't need one to play.</p>
-      <div id="acctNet" class="banner warn" role="status" ${online() ? "hidden" : ""}>${icon("wifiOff")} ${OFFLINE_TEXT} Playing still works offline.</div>
-      ${loadError ? `<div class="banner error" role="alert">${escapeHtml(loadError)}</div>` : ""}
+      <div id="acctNet" class="banner warn" role="status" ${offlineHiddenAttribute}>${icon("wifiOff")} ${OFFLINE_TEXT} Playing still works offline.</div>
+      ${loadErrorHtml}
       ${body}
     </div>`;
   hydrateIcons(root);
 }
 
+// The card with the "Sign in" and "Create account" tabs and the form that
+// belongs to the chosen tab.
 function authHtml() {
-  const signin = authTab === "signin";
+  const isSignInTab = authTab === "signin";
+  let signInTabClass = "";
+  let registerTabClass = "";
+  if (isSignInTab) {
+    signInTabClass = "active";
+  } else {
+    registerTabClass = "active";
+  }
+  const isRegisterTab = !isSignInTab;
+  let formHtml = "";
+  if (isSignInTab) {
+    formHtml = signInForm();
+  } else {
+    formHtml = registerForm();
+  }
   return `
     <div class="panel stack account-card account-auth">
       <h3 class="account-title">Account</h3>
       <div class="segmented" role="tablist" aria-label="Sign in or create an account">
-        <button type="button" class="mode-btn ${signin ? "active" : ""}" role="tab" aria-selected="${signin}" data-act="auth-tab" data-tab="signin">Sign in</button>
-        <button type="button" class="mode-btn ${signin ? "" : "active"}" role="tab" aria-selected="${!signin}" data-act="auth-tab" data-tab="register">Create account</button>
+        <button type="button" class="mode-btn ${signInTabClass}" role="tab" aria-selected="${isSignInTab}" data-act="auth-tab" data-tab="signin">Sign in</button>
+        <button type="button" class="mode-btn ${registerTabClass}" role="tab" aria-selected="${isRegisterTab}" data-act="auth-tab" data-tab="register">Create account</button>
       </div>
-      ${signin ? signInForm() : registerForm()}
+      ${formHtml}
       <p class="form-error" id="acctError" role="alert" hidden></p>
     </div>`;
 }
 
+// The sign in form.
 function signInForm() {
   return `
     <form class="stack" data-form="signin" autocomplete="on">
@@ -174,6 +313,7 @@ function signInForm() {
     </form>`;
 }
 
+// The create account form.
 function registerForm() {
   return `
     <form class="stack" data-form="register" autocomplete="on">
@@ -191,231 +331,443 @@ function registerForm() {
     </form>`;
 }
 
+// The panel shown when an account exists but an admin has not approved it yet.
 function waitingHtml() {
+  let usernameHtml = "";
+  if (waitingUsername) {
+    usernameHtml = ` <strong>${escapeHtml(waitingUsername)}</strong>`;
+  }
+  let signOutButtonHtml = "";
+  if (user) {
+    signOutButtonHtml = `<button class="btn btn-quiet" type="button" data-act="signout">${icon("logout")} Sign out</button>`;
+  }
   return `
     <div class="panel stack account-card">
       <h3 class="account-title">Waiting for approval</h3>
-      <p>Your account${waitingFor ? ` <strong>${escapeHtml(waitingFor)}</strong>` : ""} has been created. An admin needs to approve it before you can sign in and write questions.</p>
+      <p>Your account${usernameHtml} has been created. An admin needs to approve it before you can sign in and write questions.</p>
       <p class="muted">Come back later and sign in. There is nothing else to do.</p>
       <div class="row">
         <button class="btn" type="button" data-act="back-to-signin">${icon("chevronLeft")} Back to sign in</button>
-        ${user ? `<button class="btn btn-quiet" type="button" data-act="signout">${icon("logout")} Sign out</button>` : ""}
+        ${signOutButtonHtml}
       </div>
     </div>`;
 }
 
+// The signed-in view: who you are, the section tabs, and the open section.
+// Admins get an extra "Admin" tab.
 function signedInHtml() {
   const tabs = [
     ["questions", "My questions"],
     ["password", "Password"],
-    ...(user.is_admin ? [["admin", "Admin"]] : []),
   ];
+  if (user.is_admin) {
+    tabs.push(["admin", "Admin"]);
+  }
+
+  let adminBadgeHtml = "";
+  if (user.is_admin) {
+    adminBadgeHtml = `<span class="badge ok">Admin</span>`;
+  } else {
+    adminBadgeHtml = `<span class="badge">Approved</span>`;
+  }
+
+  const tabsHtml = tabs
+    .map(([tabId, tabLabel]) => {
+      let activeClass = "";
+      if (section === tabId) {
+        activeClass = "active";
+      }
+      const isSelected = section === tabId;
+      return `<button type="button" class="mode-btn ${activeClass}" role="tab" aria-selected="${isSelected}" data-act="section" data-section="${tabId}">${tabLabel}</button>`;
+    })
+    .join("");
+
   return `
     <div class="panel account-head">
       <div class="account-who">
         <span class="account-name">${escapeHtml(user.display_name)}</span>
         <span class="muted">@${escapeHtml(user.username)}</span>
-        ${user.is_admin ? `<span class="badge ok">Admin</span>` : `<span class="badge">Approved</span>`}
+        ${adminBadgeHtml}
       </div>
       <button class="btn btn-quiet small" type="button" data-act="signout">${icon("logout")} Sign out</button>
     </div>
     <div class="segmented" role="tablist" aria-label="Account sections">
-      ${tabs
-        .map(
-          ([id, label]) =>
-            `<button type="button" class="mode-btn ${section === id ? "active" : ""}" role="tab" aria-selected="${section === id}" data-act="section" data-section="${id}">${label}</button>`,
-        )
-        .join("")}
+      ${tabsHtml}
     </div>
     <div id="acctBody" class="stack">${sectionHtml()}</div>`;
 }
 
+// The HTML for whichever section is open. An open question form replaces
+// the question list.
 function sectionHtml() {
-  if (section === "password") return passwordHtml();
-  if (section === "admin" && user.is_admin) return adminHtml();
-  return editor ? editorHtml() : questionsHtml();
+  if (section === "password") {
+    return passwordHtml();
+  }
+  if (section === "admin" && user.is_admin) {
+    return adminHtml();
+  }
+  if (editor) {
+    return editorHtml();
+  }
+  return questionsHtml();
 }
 
+// Redraws only the section below the tabs (not the whole view), so the tabs
+// and the rest of the page keep their state.
 function refreshBody() {
-  const body = $q("#acctBody");
-  if (!body) return render();
+  const body = queryInRoot("#acctBody");
+  if (!body) {
+    render();
+    return;
+  }
   body.innerHTML = sectionHtml();
   hydrateIcons(body);
-  if (editor) lookUpPickNames();
+  if (editor) {
+    lookUpPickNames();
+  }
 }
 
+// Loads the list the open section needs from the server (my questions, all
+// accounts, or the review queue), then redraws. A 401 signs the person out;
+// other errors show in the error banner.
 async function loadSection() {
-  if (!user || panel !== "signed-in") return;
+  if (!user || panel !== "signed-in") {
+    return;
+  }
   try {
     if (section === "questions") {
-      ({ questions: mine } = await call("GET", "/api/questions/mine", undefined, { auth: true }));
+      const response = await call("GET", "/api/questions/mine", undefined, { auth: true });
+      myQuestions = response.questions;
     } else if (section === "admin" && user.is_admin) {
-      if (adminTab === "accounts") ({ users: adminUsers } = await call("GET", "/api/admin/users", undefined, { auth: true }));
-      else ({ questions: reviewList } = await call("GET", `/api/admin/questions?status=${reviewStatus}`, undefined, { auth: true }));
+      if (adminTab === "accounts") {
+        const response = await call("GET", "/api/admin/users", undefined, { auth: true });
+        adminUsers = response.users;
+      } else {
+        const response = await call("GET", `/api/admin/questions?status=${reviewStatus}`, undefined, { auth: true });
+        reviewList = response.questions;
+      }
     }
     loadError = "";
-  } catch (err) {
-    if (signedOutByServer(err)) return;
-    loadError = errorText(err, OFFLINE_TEXT);
+  } catch (error) {
+    if (signedOutByServer(error)) {
+      return;
+    }
+    loadError = errorText(error, OFFLINE_TEXT);
     render();
     return;
   }
   if (!editor) {
-    if (loadError) render();
-    else refreshBody();
+    if (loadError) {
+      render();
+    } else {
+      refreshBody();
+    }
   }
 }
 
 // ---------------------------------------------------------------- my questions
 
-function choiceList(q, withNote) {
-  return `<ol class="q-choices">${q.choices
-    .map(
-      (c, i) =>
-        `<li class="${i === q.answer ? "correct" : ""}">${i === q.answer ? `<span class="visually-hidden">Correct answer: </span>${icon("check")} ` : ""}${escapeHtml(c)}</li>`,
-    )
-    .join("")}</ol>${withNote && q.explanation ? `<p class="muted q-explain">${escapeHtml(q.explanation)}</p>` : ""}`;
+// The numbered list of answer choices for a question, with the correct one
+// marked. When shouldShowNote is true the explanation is added underneath.
+function choiceList(question, shouldShowNote) {
+  const choicesHtml = question.choices
+    .map((choice, choiceIndex) => {
+      const isCorrect = choiceIndex === question.answer;
+      let correctClass = "";
+      let correctMarkHtml = "";
+      if (isCorrect) {
+        correctClass = "correct";
+        correctMarkHtml = `<span class="visually-hidden">Correct answer: </span>${icon("check")} `;
+      }
+      return `<li class="${correctClass}">${correctMarkHtml}${escapeHtml(choice)}</li>`;
+    })
+    .join("");
+
+  let explanationHtml = "";
+  if (shouldShowNote && question.explanation) {
+    explanationHtml = `<p class="muted q-explain">${escapeHtml(question.explanation)}</p>`;
+  }
+  return `<ol class="q-choices">${choicesHtml}</ol>${explanationHtml}`;
 }
 
-function questionMeta(q) {
-  return `<span class="chip">${CATEGORIES[q.category] ?? escapeHtml(q.category)}</span>${q.games
-    .map((g) => `<span class="chip">${GAME_LABELS[g] ?? escapeHtml(g)}</span>`)
-    .join("")}${q.requires ? `<span class="chip">Needs ${escapeHtml(q.requires)}</span>` : ""}`;
+// The small chips on a question card: category, games, and the paid content
+// the question needs (if any).
+function questionMeta(question) {
+  const categoryHtml = labelOrEscapedKey(CATEGORIES, question.category);
+  const gameChipsHtml = question.games
+    .map((gameKey) => {
+      return `<span class="chip">${labelOrEscapedKey(GAME_LABELS, gameKey)}</span>`;
+    })
+    .join("");
+  let requiresHtml = "";
+  if (question.requires) {
+    requiresHtml = `<span class="chip">Needs ${escapeHtml(question.requires)}</span>`;
+  }
+  return `<span class="chip">${categoryHtml}</span>${gameChipsHtml}${requiresHtml}`;
 }
 
-function questionCard(q, actions, extra = "") {
+// One question as a card. `actions` is the HTML of the buttons shown at the
+// bottom; `extra` is optional HTML shown above them (the review note box).
+function questionCard(question, actions, extra = "") {
+  const statusKind = valueOrDefault(STATUS_KIND[question.status], "");
+  const statusLabel = labelOrEscapedKey(STATUS_LABELS, question.status);
+
+  let imageHtml = "";
+  if (question.image_url) {
+    imageHtml = `<img class="q-image" src="${escapeHtml(question.image_url)}" alt="Screenshot for this question" loading="lazy">`;
+  }
+  let imageCreditHtml = "";
+  if (question.image_credit) {
+    imageCreditHtml = `<p class="muted q-credit">Image credit: ${escapeHtml(question.image_credit)}</p>`;
+  }
+  let infobaseHtml = "";
+  if (question.infobase_ref) {
+    infobaseHtml = `<p class="muted">Info base: ${escapeHtml(question.infobase_ref)}</p>`;
+  }
+  let reviewNoteHtml = "";
+  if (question.review_note) {
+    let noteClass = "";
+    if (question.status === "rejected") {
+      noteClass = "error";
+    }
+    reviewNoteHtml = `<p class="banner ${noteClass}"><strong>Review note:</strong> ${escapeHtml(question.review_note)}</p>`;
+  }
+
   return `
-    <article class="panel q-card" data-id="${q.id}">
+    <article class="panel q-card" data-id="${question.id}">
       <div class="q-top">
-        <span class="badge ${STATUS_KIND[q.status] ?? ""}">${STATUS_LABELS[q.status] ?? escapeHtml(q.status)}</span>
-        <div class="row q-meta">${questionMeta(q)}</div>
+        <span class="badge ${statusKind}">${statusLabel}</span>
+        <div class="row q-meta">${questionMeta(question)}</div>
       </div>
-      ${q.image_url ? `<img class="q-image" src="${escapeHtml(q.image_url)}" alt="Screenshot for this question" loading="lazy">` : ""}
-      ${q.image_credit ? `<p class="muted q-credit">Image credit: ${escapeHtml(q.image_credit)}</p>` : ""}
-      <p class="q-prompt">${escapeHtml(q.prompt)}</p>
-      ${choiceList(q, true)}
-      ${q.infobase_ref ? `<p class="muted">Info base: ${escapeHtml(q.infobase_ref)}</p>` : ""}
-      ${q.review_note ? `<p class="banner ${q.status === "rejected" ? "error" : ""}"><strong>Review note:</strong> ${escapeHtml(q.review_note)}</p>` : ""}
+      ${imageHtml}
+      ${imageCreditHtml}
+      <p class="q-prompt">${escapeHtml(question.prompt)}</p>
+      ${choiceList(question, true)}
+      ${infobaseHtml}
+      ${reviewNoteHtml}
       ${extra}
       <div class="row">${actions}</div>
     </article>`;
 }
 
+// The "My questions" section: a heading with a "New question" button, then
+// one card per question the signed-in person has written.
 function questionsHtml() {
   const head = `
     <div class="row account-bar">
       <h3 class="account-title">My questions</h3>
       <button class="btn btn-primary" type="button" data-act="new-question">${icon("plus")} New question</button>
     </div>`;
-  if (!mine) return `${head}<p class="muted"><span class="spinner" aria-hidden="true"></span> Loading</p>`;
-  if (!mine.length) {
-    return `${head}<div class="empty">You have not written any questions yet. ${user.is_admin ? "As an admin, yours go live at once." : "New questions wait for an admin to review them."}</div>`;
+  if (!myQuestions) {
+    return `${head}<p class="muted"><span class="spinner" aria-hidden="true"></span> Loading</p>`;
   }
-  return `${head}<div class="stack">${mine
-    .map((q) => {
-      const canEdit = user.is_admin || q.status !== "approved";
+  if (myQuestions.length === 0) {
+    let emptyNote = "";
+    if (user.is_admin) {
+      emptyNote = "As an admin, yours go live at once.";
+    } else {
+      emptyNote = "New questions wait for an admin to review them.";
+    }
+    return `${head}<div class="empty">You have not written any questions yet. ${emptyNote}</div>`;
+  }
+  const cardsHtml = myQuestions
+    .map((question) => {
+      const canEdit = user.is_admin || question.status !== "approved";
+      let editButtonHtml = "";
+      if (canEdit) {
+        editButtonHtml = `<button class="btn small" type="button" data-act="edit-mine" data-id="${question.id}">${icon("edit")} Edit</button>`;
+      }
       return questionCard(
-        q,
-        `${canEdit ? `<button class="btn small" type="button" data-act="edit-mine" data-id="${q.id}">${icon("edit")} Edit</button>` : ""}
-         <button class="btn btn-quiet small" type="button" data-act="delete-mine" data-id="${q.id}">${icon("trash")} Delete</button>`,
+        question,
+        `${editButtonHtml}
+         <button class="btn btn-quiet small" type="button" data-act="delete-mine" data-id="${question.id}">${icon("trash")} Delete</button>`,
       );
     })
-    .join("")}</div>`;
+    .join("");
+  return `${head}<div class="stack">${cardsHtml}</div>`;
 }
 
 // ---------------------------------------------------------------- question form
 
+// Opens the question form. `mode` is "mine" (writing my own question) or
+// "admin" (an admin editing someone's question). `question` is the question
+// to edit, or null/undefined to start a blank one.
 function openEditor(mode, question) {
+  let source = question;
+  if (isMissing(question)) {
+    source = {};
+  }
+  let games = ["d2"];
+  if (source.games) {
+    games = [...source.games];
+  }
+  let choices = ["", ""];
+  if (source.choices) {
+    choices = [...source.choices];
+  }
+
   editor = {
     mode, // "mine" or "admin"
-    id: question?.id ?? null,
-    category: question?.category ?? "general",
-    games: question?.games ? [...question.games] : ["d2"],
-    prompt: question?.prompt ?? "",
-    image_credit: question?.image_credit ?? "",
-    choices: question?.choices ? [...question.choices] : ["", ""],
-    answer: question?.answer ?? 0,
-    explanation: question?.explanation ?? "",
-    infobase_ref: question?.infobase_ref ?? "",
-    requires: question?.requires ?? "",
+    id: valueOrDefault(source.id, null),
+    category: valueOrDefault(source.category, "general"),
+    games,
+    prompt: valueOrDefault(source.prompt, ""),
+    image_credit: valueOrDefault(source.image_credit, ""),
+    choices,
+    answer: valueOrDefault(source.answer, 0),
+    explanation: valueOrDefault(source.explanation, ""),
+    infobase_ref: valueOrDefault(source.infobase_ref, ""),
+    requires: valueOrDefault(source.requires, ""),
     // Page names for the two picker fields, filled in when chosen or looked
     // up after the form shows: "" not looked up yet, null not found.
     infobase_name: "",
     requires_name: "",
     // Image state: the path already saved, a new blob waiting to upload, or
     // a path uploaded by an earlier failed save (never uploaded twice).
-    image_path: question?.image_path ?? null,
-    image_url: question?.image_url ?? null,
+    image_path: valueOrDefault(source.image_path, null),
+    image_url: valueOrDefault(source.image_url, null),
     blob: null,
     blobUrl: null,
     ext: null,
     saving: false,
   };
-  section = mode === "admin" ? "admin" : "questions";
+  if (mode === "admin") {
+    section = "admin";
+  } else {
+    section = "questions";
+  }
   refreshBody();
-  $q("#qPrompt")?.focus();
+  const promptField = queryInRoot("#qPrompt");
+  if (promptField) {
+    promptField.focus();
+  }
 }
 
+// Closes the question form (dropping any picture preview) and shows the list.
 function closeEditor() {
-  if (editor?.blobUrl) URL.revokeObjectURL(editor.blobUrl);
+  if (editor && editor.blobUrl) {
+    URL.revokeObjectURL(editor.blobUrl);
+  }
   editor = null;
   refreshBody();
 }
 
+// The HTML of the question form, filled in from the `editor` object.
 function editorHtml() {
-  const f = editor;
-  const preview = f.blobUrl || f.image_url;
+  const draft = editor;
+  let previewUrl = draft.blobUrl;
+  if (!previewUrl) {
+    previewUrl = draft.image_url;
+  }
+
+  let heading = "New question";
+  if (draft.id) {
+    heading = "Edit question";
+  }
+
+  let reviewNoticeHtml = "";
+  if (draft.mode === "mine" && !user.is_admin) {
+    reviewNoticeHtml = `<p class="muted">Your question is reviewed by an admin before it appears in games. Editing one puts it back in the queue.</p>`;
+  }
+
+  const categoryOptionsHtml = Object.entries(CATEGORIES)
+    .map(([categoryId, categoryLabel]) => {
+      let selectedAttribute = "";
+      if (draft.category === categoryId) {
+        selectedAttribute = "selected";
+      }
+      return `<option value="${categoryId}" ${selectedAttribute}>${categoryLabel}</option>`;
+    })
+    .join("");
+
+  const gameCheckboxesHtml = Object.entries(GAME_LABELS)
+    .map(([gameId, gameLabel]) => {
+      let checkedAttribute = "";
+      if (draft.games.includes(gameId)) {
+        checkedAttribute = "checked";
+      }
+      return `<label class="check-row"><input type="checkbox" name="games" value="${gameId}" ${checkedAttribute}> <span>${gameLabel}</span></label>`;
+    })
+    .join("");
+
+  let previewHtml = "";
+  let chooseImageLabel = "Choose image";
+  let removeImageButtonHtml = "";
+  if (previewUrl) {
+    previewHtml = `<img class="q-image" src="${escapeHtml(previewUrl)}" alt="Chosen screenshot preview">`;
+    chooseImageLabel = "Replace image";
+    removeImageButtonHtml = `<button class="btn btn-quiet small" type="button" data-act="remove-image">${icon("trash")} Remove image</button>`;
+  }
+
+  let addChoiceDisabledAttribute = "";
+  if (draft.choices.length >= 6) {
+    addChoiceDisabledAttribute = "disabled";
+  }
+
+  let infobaseShownText = "";
+  if (draft.infobase_ref) {
+    infobaseShownText = refLabel(draft.infobase_ref, draft.infobase_name);
+  }
+  let requiresShownText = "";
+  if (draft.requires) {
+    requiresShownText = refLabel(`releases:${draft.requires}`, draft.requires_name, { table: false });
+  }
+
+  let submitDisabledAttribute = "";
+  if (draft.saving) {
+    submitDisabledAttribute = "disabled";
+  }
+  let submitLabel = "Submit question";
+  if (draft.mode === "admin") {
+    submitLabel = "Save changes";
+  } else if (draft.id) {
+    submitLabel = "Save and resubmit";
+  }
+
   return `
     <form class="panel stack q-form" data-form="question" novalidate>
-      <h3 class="account-title">${f.id ? "Edit question" : "New question"}</h3>
-      ${f.mode === "mine" && !user.is_admin ? `<p class="muted">Your question is reviewed by an admin before it appears in games. Editing one puts it back in the queue.</p>` : ""}
+      <h3 class="account-title">${heading}</h3>
+      ${reviewNoticeHtml}
 
       <label class="field-label" for="qCategory">Category</label>
-      <select class="field" id="qCategory" name="category">${Object.entries(CATEGORIES)
-        .map(([id, label]) => `<option value="${id}" ${f.category === id ? "selected" : ""}>${label}</option>`)
-        .join("")}</select>
+      <select class="field" id="qCategory" name="category">${categoryOptionsHtml}</select>
 
       <fieldset class="q-games">
         <legend class="field-label">Game</legend>
-        <div class="row">${Object.entries(GAME_LABELS)
-          .map(
-            ([id, label]) =>
-              `<label class="check-row"><input type="checkbox" name="games" value="${id}" ${f.games.includes(id) ? "checked" : ""}> <span>${label}</span></label>`,
-          )
-          .join("")}</div>
+        <div class="row">${gameCheckboxesHtml}</div>
       </fieldset>
 
       <label class="field-label" for="qPrompt">Question</label>
-      <textarea class="field" id="qPrompt" name="prompt" rows="3" maxlength="300">${escapeHtml(f.prompt)}</textarea>
+      <textarea class="field" id="qPrompt" name="prompt" rows="3" maxlength="300">${escapeHtml(draft.prompt)}</textarea>
 
       <div class="stack q-image-box">
         <span class="field-label" id="qImgLabel">Screenshot (optional)</span>
-        <div id="qPreview">${preview ? `<img class="q-image" src="${escapeHtml(preview)}" alt="Chosen screenshot preview">` : ""}</div>
+        <div id="qPreview">${previewHtml}</div>
         <div class="row">
           <input class="visually-hidden" id="qFile" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
-          <button class="btn small" type="button" data-act="pick-image" aria-describedby="qImgLabel">${icon("image")} ${preview ? "Replace image" : "Choose image"}</button>
-          ${preview ? `<button class="btn btn-quiet small" type="button" data-act="remove-image">${icon("trash")} Remove image</button>` : ""}
+          <button class="btn small" type="button" data-act="pick-image" aria-describedby="qImgLabel">${icon("image")} ${chooseImageLabel}</button>
+          ${removeImageButtonHtml}
         </div>
         <p class="hint muted">Shrunk to 1600 pixels on the longest side and saved as webp before upload. 5 MB at most.</p>
         <label class="field-label" for="qCredit">Image credit (optional)</label>
-        <input class="field" id="qCredit" name="image_credit" maxlength="80" value="${escapeHtml(f.image_credit)}">
+        <input class="field" id="qCredit" name="image_credit" maxlength="80" value="${escapeHtml(draft.image_credit)}">
       </div>
 
       <fieldset class="q-choice-box stack">
         <legend class="field-label">Answer choices (pick the correct one)</legend>
-        <div id="qChoices" class="stack">${choiceRows(f.choices, f.answer)}</div>
-        <div><button class="btn small" type="button" data-act="add-choice" ${f.choices.length >= 6 ? "disabled" : ""}>${icon("plus")} Add choice</button></div>
+        <div id="qChoices" class="stack">${choiceRows(draft.choices, draft.answer)}</div>
+        <div><button class="btn small" type="button" data-act="add-choice" ${addChoiceDisabledAttribute}>${icon("plus")} Add choice</button></div>
       </fieldset>
 
       <label class="field-label" for="qExplain">Explanation (optional)</label>
-      <textarea class="field" id="qExplain" name="explanation" rows="3" maxlength="600">${escapeHtml(f.explanation)}</textarea>
+      <textarea class="field" id="qExplain" name="explanation" rows="3" maxlength="600">${escapeHtml(draft.explanation)}</textarea>
 
       ${pickFieldHtml({
         id: "qInfo",
         name: "infobase_ref",
         label: "Info base link (optional)",
-        value: f.infobase_ref,
-        shown: f.infobase_ref ? refLabel(f.infobase_ref, f.infobase_name) : "",
+        value: draft.infobase_ref,
+        shown: infobaseShownText,
         empty: "No page linked.",
         pick: "pick-info",
         clear: "clear-info",
@@ -425,8 +777,8 @@ function editorHtml() {
         id: "qReq",
         name: "requires",
         label: "Needs paid content (optional)",
-        value: f.requires,
-        shown: f.requires ? refLabel(`releases:${f.requires}`, f.requires_name, { table: false }) : "",
+        value: draft.requires,
+        shown: requiresShownText,
         empty: "Free to play: no release needed.",
         pick: "pick-req",
         clear: "clear-req",
@@ -435,7 +787,7 @@ function editorHtml() {
 
       <p class="form-error" id="qError" role="alert" hidden></p>
       <div class="row">
-        <button class="btn btn-primary" type="submit" ${f.saving ? "disabled" : ""}>${icon("check")} ${f.mode === "admin" ? "Save changes" : f.id ? "Save and resubmit" : "Submit question"}</button>
+        <button class="btn btn-primary" type="submit" ${submitDisabledAttribute}>${icon("check")} ${submitLabel}</button>
         <button class="btn btn-quiet" type="button" data-act="cancel-question">Cancel</button>
       </div>
     </form>`;
@@ -443,15 +795,28 @@ function editorHtml() {
 
 // A field whose value is chosen in the info base picker, never typed: the
 // value rides in a hidden input so readForm() reads it like any other.
+// `shown` is the readable name shown to the person, `empty` is the text for
+// when nothing is chosen, and `pick` / `clear` are the data-act names of the
+// two buttons.
 function pickFieldHtml({ id, name, label, value, shown, empty, pick, clear, choose = "Choose page" }) {
+  let valueClass = " muted";
+  let valueText = empty;
+  let pickButtonLabel = choose;
+  let clearButtonHtml = "";
+  if (value) {
+    valueClass = "";
+    valueText = shown;
+    pickButtonLabel = "Change";
+    clearButtonHtml = `<button class="btn btn-quiet small" type="button" data-act="${clear}" aria-describedby="${id}Label">${icon("x")} Remove</button>`;
+  }
   return `
       <div class="stack q-pick">
         <span class="field-label" id="${id}Label">${label}</span>
         <input type="hidden" id="${id}" name="${name}" value="${escapeHtml(value)}">
         <div class="q-pick-row">
-          <span class="q-pick-value${value ? "" : " muted"}" id="${id}Value">${escapeHtml(value ? shown : empty)}</span>
-          <button class="btn small" type="button" data-act="${pick}" aria-describedby="${id}Label ${id}Value">${icon("book")} ${value ? "Change" : choose}</button>
-          ${value ? `<button class="btn btn-quiet small" type="button" data-act="${clear}" aria-describedby="${id}Label">${icon("x")} Remove</button>` : ""}
+          <span class="q-pick-value${valueClass}" id="${id}Value">${escapeHtml(valueText)}</span>
+          <button class="btn small" type="button" data-act="${pick}" aria-describedby="${id}Label ${id}Value">${icon("book")} ${pickButtonLabel}</button>
+          ${clearButtonHtml}
         </div>
       </div>`;
 }
@@ -459,182 +824,339 @@ function pickFieldHtml({ id, name, label, value, shown, empty, pick, clear, choo
 // "Destinations · European Dead Zone" for "destinations:european-dead-zone".
 // Before the name is looked up the slug stands in; a page that is no longer
 // in the info base says so.
-function refLabel(ref, name, { table = true } = {}) {
-  const [t, slug] = String(ref).split(":");
-  const page = name === null ? `${slug} (not found in the info base)` : name || slug;
-  return table ? `${TABLE_LABELS[t] ?? t} · ${page}` : page;
+function refLabel(reference, name, { table = true } = {}) {
+  const [tableKey, slug] = String(reference).split(":");
+  let page = "";
+  if (name === null) {
+    page = `${slug} (not found in the info base)`;
+  } else if (name) {
+    page = name;
+  } else {
+    page = slug;
+  }
+  if (table) {
+    const tableLabel = valueOrDefault(TABLE_LABELS[tableKey], tableKey);
+    return `${tableLabel} · ${page}`;
+  }
+  return page;
 }
 
 // Fills in the names of pages the form already links to (an edited question).
 function lookUpPickNames() {
-  const f = editor;
-  if (!f) return;
+  const draft = editor;
+  if (!draft) {
+    return;
+  }
+  // Each job says which editor fields to read and write, which span on the
+  // page shows the name, and how to turn the saved value into "table:slug".
   const jobs = [
-    ["infobase_ref", "infobase_name", "qInfoValue", (v) => v, true],
-    ["requires", "requires_name", "qReqValue", (v) => `releases:${v}`, false],
+    {
+      valueKey: "infobase_ref",
+      nameKey: "infobase_name",
+      spanId: "qInfoValue",
+      toReference: (value) => {
+        return value;
+      },
+      includeTable: true,
+    },
+    {
+      valueKey: "requires",
+      nameKey: "requires_name",
+      spanId: "qReqValue",
+      toReference: (value) => {
+        return `releases:${value}`;
+      },
+      includeTable: false,
+    },
   ];
-  for (const [key, nameKey, spanId, toRef, withTable] of jobs) {
-    const value = f[key];
-    if (!value || f[nameKey] !== "") continue;
-    const ref = toRef(value);
-    const [table, slug] = ref.split(":");
+  for (const job of jobs) {
+    const value = draft[job.valueKey];
+    if (!value || draft[job.nameKey] !== "") {
+      continue;
+    }
+    const reference = job.toReference(value);
+    const [table, slug] = reference.split(":");
     findInfobasePage(table, slug).then((page) => {
-      if (editor !== f || f[key] !== value) return; // changed meanwhile
-      f[nameKey] = page ? page.name : null;
-      const span = $q(`#${spanId}`);
-      if (span) span.textContent = refLabel(ref, f[nameKey], { table: withTable });
+      if (editor !== draft || draft[job.valueKey] !== value) {
+        return; // changed meanwhile
+      }
+      if (page) {
+        draft[job.nameKey] = page.name;
+      } else {
+        draft[job.nameKey] = null;
+      }
+      const span = queryInRoot(`#${job.spanId}`);
+      if (span) {
+        span.textContent = refLabel(reference, draft[job.nameKey], { table: job.includeTable });
+      }
     });
   }
 }
 
+// Opens the info base picker for the "info" link or the "req" (release)
+// field and stores the chosen page in the form.
 async function choosePage(kind) {
   readForm();
-  const f = editor;
-  const info = kind === "info";
-  const value = info ? f.infobase_ref : f.requires;
-  const [table, slug] = (info ? value : value ? `releases:${value}` : "").split(":");
-  const page = await pickInfobasePage({
-    tables: info ? Object.keys(TABLE_LABELS) : ["releases"],
-    current: value ? { table, slug } : null,
-    title: info ? "Link an info base page" : "Release this question needs",
-  });
-  if (!page || editor !== f) return;
-  if (info) Object.assign(f, { infobase_ref: `${page.table}:${page.slug}`, infobase_name: page.name });
-  else Object.assign(f, { requires: page.slug, requires_name: page.name });
+  const draft = editor;
+  const isInfoLink = kind === "info";
+  let value = draft.requires;
+  if (isInfoLink) {
+    value = draft.infobase_ref;
+  }
+  let referenceText = "";
+  if (isInfoLink) {
+    referenceText = value;
+  } else if (value) {
+    referenceText = `releases:${value}`;
+  }
+  const [table, slug] = referenceText.split(":");
+
+  let tables = ["releases"];
+  let title = "Release this question needs";
+  if (isInfoLink) {
+    tables = Object.keys(TABLE_LABELS);
+    title = "Link an info base page";
+  }
+  let current = null;
+  if (value) {
+    current = { table, slug };
+  }
+  const page = await pickInfobasePage({ tables, current, title });
+  if (!page || editor !== draft) {
+    return;
+  }
+  if (isInfoLink) {
+    Object.assign(draft, { infobase_ref: `${page.table}:${page.slug}`, infobase_name: page.name });
+  } else {
+    Object.assign(draft, { requires: page.slug, requires_name: page.name });
+  }
   refreshBody();
-  $q(`[data-act="${info ? "pick-info" : "pick-req"}"]`)?.focus();
+  let pickAction = "pick-req";
+  if (isInfoLink) {
+    pickAction = "pick-info";
+  }
+  const pickButton = queryInRoot(`[data-act="${pickAction}"]`);
+  if (pickButton) {
+    pickButton.focus();
+  }
 }
 
+// Removes the chosen page from the "info" link or the "req" field.
 function clearPage(kind) {
   readForm();
-  if (kind === "info") Object.assign(editor, { infobase_ref: "", infobase_name: "" });
-  else Object.assign(editor, { requires: "", requires_name: "" });
+  let pickAction = "pick-req";
+  if (kind === "info") {
+    Object.assign(editor, { infobase_ref: "", infobase_name: "" });
+    pickAction = "pick-info";
+  } else {
+    Object.assign(editor, { requires: "", requires_name: "" });
+  }
   refreshBody();
-  $q(`[data-act="${kind === "info" ? "pick-info" : "pick-req"}"]`)?.focus();
+  const pickButton = queryInRoot(`[data-act="${pickAction}"]`);
+  if (pickButton) {
+    pickButton.focus();
+  }
 }
 
+// One row per answer choice: a radio button to mark it correct, the text box,
+// and a remove button (disabled while only two choices are left).
 function choiceRows(choices, answer) {
   return choices
-    .map(
-      (c, i) => `
+    .map((choice, choiceIndex) => {
+      let checkedAttribute = "";
+      if (choiceIndex === answer) {
+        checkedAttribute = "checked";
+      }
+      let removeDisabledAttribute = "";
+      if (choices.length <= 2) {
+        removeDisabledAttribute = "disabled";
+      }
+      return `
       <div class="q-choice-row">
-        <input type="radio" name="answer" value="${i}" ${i === answer ? "checked" : ""} aria-label="Choice ${i + 1} is correct">
-        <input class="field" name="choice" maxlength="120" value="${escapeHtml(c)}" aria-label="Choice ${i + 1}" placeholder="Choice ${i + 1}">
-        <button class="btn btn-quiet small" type="button" data-act="remove-choice" data-i="${i}" ${choices.length <= 2 ? "disabled" : ""} aria-label="Remove choice ${i + 1}">${icon("x")}</button>
-      </div>`,
-    )
+        <input type="radio" name="answer" value="${choiceIndex}" ${checkedAttribute} aria-label="Choice ${choiceIndex + 1} is correct">
+        <input class="field" name="choice" maxlength="120" value="${escapeHtml(choice)}" aria-label="Choice ${choiceIndex + 1}" placeholder="Choice ${choiceIndex + 1}">
+        <button class="btn btn-quiet small" type="button" data-act="remove-choice" data-i="${choiceIndex}" ${removeDisabledAttribute} aria-label="Remove choice ${choiceIndex + 1}">${icon("x")}</button>
+      </div>`;
+    })
     .join("");
 }
 
 // Pulls what is typed into the form back into `editor`, so a re-render
 // (adding or removing a choice) does not lose it.
 function readForm() {
-  const form = $q('[data-form="question"]');
-  if (!form || !editor) return;
-  const f = editor;
-  f.category = form.category.value;
-  f.games = [...form.querySelectorAll('[name="games"]:checked')].map((i) => i.value);
-  f.prompt = form.prompt.value;
-  f.image_credit = form.image_credit.value;
-  f.choices = [...form.querySelectorAll('[name="choice"]')].map((i) => i.value);
-  f.answer = Number(form.querySelector('[name="answer"]:checked')?.value ?? 0);
-  f.explanation = form.explanation.value;
-  f.infobase_ref = form.infobase_ref.value;
-  f.requires = form.requires.value;
+  const form = queryInRoot('[data-form="question"]');
+  if (!form || !editor) {
+    return;
+  }
+  const draft = editor;
+  draft.category = form.category.value;
+  draft.games = [...form.querySelectorAll('[name="games"]:checked')].map((checkbox) => {
+    return checkbox.value;
+  });
+  draft.prompt = form.prompt.value;
+  draft.image_credit = form.image_credit.value;
+  draft.choices = [...form.querySelectorAll('[name="choice"]')].map((input) => {
+    return input.value;
+  });
+  const checkedAnswer = form.querySelector('[name="answer"]:checked');
+  let answerValue = 0;
+  if (checkedAnswer !== null) {
+    answerValue = checkedAnswer.value;
+  }
+  draft.answer = Number(answerValue);
+  draft.explanation = form.explanation.value;
+  draft.infobase_ref = form.infobase_ref.value;
+  draft.requires = form.requires.value;
 }
 
+// Shows (or, with empty text, hides) the error line under the question form.
 function formError(text) {
-  const el = $q("#qError");
-  if (!el) return;
-  el.textContent = text;
-  el.hidden = !text;
+  const errorLine = queryInRoot("#qError");
+  if (!errorLine) {
+    return;
+  }
+  errorLine.textContent = text;
+  errorLine.hidden = !text;
 }
 
+// Checks the question form before saving. Returns a message for the first
+// problem found, or an empty string when everything is fine. The server
+// checks again; this only saves a round trip.
 function checkForm() {
-  const f = editor;
-  if (!f.games.length) return "Pick Destiny 1, Destiny 2 or both.";
-  const prompt = f.prompt.trim();
-  if (prompt.length < 3 || prompt.length > 300) return "The question needs 3 to 300 characters.";
-  const choices = f.choices.map((c) => c.trim());
-  if (choices.some((c) => !c)) return "Fill in every choice, or remove the empty ones.";
-  if (new Set(choices.map((c) => c.toLowerCase())).size !== choices.length) return "Choices must all be different.";
-  if (f.answer < 0 || f.answer >= choices.length) return "Mark which choice is correct.";
-  if (f.infobase_ref.trim() && !/^[a-z_]+:[a-z0-9-]+$/i.test(f.infobase_ref.trim())) return "The info base link must look like table:slug.";
+  const draft = editor;
+  if (draft.games.length === 0) {
+    return "Pick Destiny 1, Destiny 2 or both.";
+  }
+  const prompt = draft.prompt.trim();
+  if (prompt.length < 3 || prompt.length > 300) {
+    return "The question needs 3 to 300 characters.";
+  }
+  const choices = draft.choices.map((choice) => {
+    return choice.trim();
+  });
+  if (choices.some((choice) => {
+    return !choice;
+  })) {
+    return "Fill in every choice, or remove the empty ones.";
+  }
+  const lowercaseChoices = choices.map((choice) => {
+    return choice.toLowerCase();
+  });
+  if (new Set(lowercaseChoices).size !== choices.length) {
+    return "Choices must all be different.";
+  }
+  if (draft.answer < 0 || draft.answer >= choices.length) {
+    return "Mark which choice is correct.";
+  }
+  if (draft.infobase_ref.trim() && !/^[a-z_]+:[a-z0-9-]+$/i.test(draft.infobase_ref.trim())) {
+    return "The info base link must look like table:slug.";
+  }
   return "";
 }
 
+// Saves the question: checks the form, uploads a new picture if there is one
+// (only once, even if the save has to be retried), then creates or updates
+// the question depending on the mode, and reloads the list.
 async function saveQuestion() {
-  if (!online()) return formError(OFFLINE_TEXT);
+  if (!isOnline()) {
+    formError(OFFLINE_TEXT);
+    return;
+  }
   readForm();
-  const f = editor;
+  const draft = editor;
   const problem = checkForm();
-  if (problem) return formError(problem);
+  if (problem) {
+    formError(problem);
+    return;
+  }
   formError("");
-  f.saving = true;
-  const submit = $q('[data-form="question"] [type="submit"]');
-  if (submit) submit.disabled = true;
+  draft.saving = true;
+  const submitButton = queryInRoot('[data-form="question"] [type="submit"]');
+  if (submitButton) {
+    submitButton.disabled = true;
+  }
 
   try {
-    if (f.blob) {
-      const target = await call(
+    if (draft.blob) {
+      const uploadTarget = await call(
         "POST",
         "/api/questions/upload",
-        { content_type: f.blob.type, size: f.blob.size },
+        { content_type: draft.blob.type, size: draft.blob.size },
         { auth: true },
       );
-      await putImage(target.url, f.blob);
-      f.image_path = target.path;
-      f.image_url = target.image_url;
-      f.blob = null; // uploaded once; a retry after a failed save reuses it
+      await putImage(uploadTarget.url, draft.blob);
+      draft.image_path = uploadTarget.path;
+      draft.image_url = uploadTarget.image_url;
+      draft.blob = null; // uploaded once; a retry after a failed save reuses it
     }
     const fields = {
-      category: f.category,
-      games: f.games,
-      prompt: f.prompt.trim(),
-      image_path: f.image_path,
-      image_credit: f.image_credit.trim() || null,
-      choices: f.choices.map((c) => c.trim()),
-      answer: f.answer,
-      explanation: f.explanation.trim() || null,
-      infobase_ref: f.infobase_ref.trim().toLowerCase() || null,
-      requires: f.requires.trim().toLowerCase() || null,
+      category: draft.category,
+      games: draft.games,
+      prompt: draft.prompt.trim(),
+      image_path: draft.image_path,
+      image_credit: trimmedOrNull(draft.image_credit),
+      choices: draft.choices.map((choice) => {
+        return choice.trim();
+      }),
+      answer: draft.answer,
+      explanation: trimmedOrNull(draft.explanation),
+      infobase_ref: trimmedLowercaseOrNull(draft.infobase_ref),
+      requires: trimmedLowercaseOrNull(draft.requires),
     };
-    if (f.mode === "admin") {
-      await call("PATCH", "/api/admin/questions", { id: f.id, edit: fields }, { auth: true });
-    } else if (f.id) {
-      await call("PATCH", "/api/questions/mine", { id: f.id, ...fields }, { auth: true });
+    if (draft.mode === "admin") {
+      await call("PATCH", "/api/admin/questions", { id: draft.id, edit: fields }, { auth: true });
+    } else if (draft.id) {
+      await call("PATCH", "/api/questions/mine", { id: draft.id, ...fields }, { auth: true });
     } else {
       await call("POST", "/api/questions/mine", fields, { auth: true });
     }
-    toast(f.mode === "admin" ? "Question saved." : user.is_admin ? "Question saved and live." : "Question sent for review.", { kind: "ok" });
-    const mode = f.mode;
+
+    let savedMessage = "Question sent for review.";
+    if (draft.mode === "admin") {
+      savedMessage = "Question saved.";
+    } else if (user.is_admin) {
+      savedMessage = "Question saved and live.";
+    }
+    toast(savedMessage, { kind: "ok" });
+    const savedMode = draft.mode;
     closeEditor();
-    if (mode === "admin") adminTab = "review";
+    if (savedMode === "admin") {
+      adminTab = "review";
+    }
     await loadSection();
-  } catch (err) {
-    f.saving = false;
-    if (submit) submit.disabled = false;
-    if (signedOutByServer(err)) return;
-    formError(errorText(err, OFFLINE_TEXT));
+  } catch (error) {
+    draft.saving = false;
+    if (submitButton) {
+      submitButton.disabled = false;
+    }
+    if (signedOutByServer(error)) {
+      return;
+    }
+    formError(errorText(error, OFFLINE_TEXT));
   }
 }
 
+// Uploads the picture to the signed storage address the server gave us.
+// Throws an ApiError when the upload fails or the connection is down.
 async function putImage(url, blob) {
   // Same body shape the storage client sends for a signed upload.
   const body = new FormData();
   body.append("cacheControl", "3600");
   body.append("", blob);
-  let res;
+  let response = null;
   try {
-    res = await fetch(url, { method: "PUT", headers: { "x-upsert": "false" }, body });
+    response = await fetch(url, { method: "PUT", headers: { "x-upsert": "false" }, body });
   } catch {
     throw new ApiError(0, "offline", OFFLINE_TEXT);
   }
-  if (!res.ok) throw new ApiError(res.status, "upload_failed", "The image did not upload. Try again.");
+  if (!response.ok) {
+    throw new ApiError(response.status, "upload_failed", "The image did not upload. Try again.");
+  }
 }
 
 // ---------------------------------------------------------------- image resize
 
+// Decodes an image file into something that can be drawn on a canvas.
 async function loadBitmap(file) {
   if (window.createImageBitmap) {
     try {
@@ -643,49 +1165,76 @@ async function loadBitmap(file) {
       // Fall through to an <img>, which reads a few more formats.
     }
   }
-  const url = URL.createObjectURL(file);
+  const objectUrl = URL.createObjectURL(file);
   try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    return img;
+    const image = new Image();
+    image.src = objectUrl;
+    await image.decode();
+    return image;
   } finally {
-    URL.revokeObjectURL(url);
+    URL.revokeObjectURL(objectUrl);
   }
 }
 
-const toBlob = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+// Turns a canvas into an image file (a Blob) of the given type and quality.
+// The blob can be null when the browser cannot make that type.
+function toBlob(canvas, type, quality) {
+  return new Promise((resolve) => {
+    canvas.toBlob(resolve, type, quality);
+  });
+}
 
 // Scales so the longest side is at most 1600 px, never upscaling, then
 // encodes webp at 0.85 (jpeg where the browser cannot) and steps the quality
 // down if it is still over 5 MB.
 async function shrink(file) {
   const bitmap = await loadBitmap(file);
-  const w = bitmap.width || bitmap.naturalWidth;
-  const h = bitmap.height || bitmap.naturalHeight;
-  const scale = Math.min(1, MAX_SIDE / Math.max(w, h));
+  let width = bitmap.width;
+  if (!width) {
+    width = bitmap.naturalWidth;
+  }
+  let height = bitmap.height;
+  if (!height) {
+    height = bitmap.naturalHeight;
+  }
+  const scale = Math.min(1, MAX_IMAGE_SIDE_PIXELS / Math.max(width, height));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(w * scale));
-  canvas.height = Math.max(1, Math.round(h * scale));
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
   canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close?.();
+  // Only an ImageBitmap has close(); a plain <img> does not.
+  if (typeof bitmap.close === "function") {
+    bitmap.close();
+  }
 
   for (const quality of [0.85, 0.7, 0.55]) {
     let blob = await toBlob(canvas, "image/webp", quality);
-    if (!blob || blob.type !== "image/webp") blob = await toBlob(canvas, "image/jpeg", quality);
-    if (blob && blob.size <= MAX_BYTES) return blob;
+    if (!blob || blob.type !== "image/webp") {
+      blob = await toBlob(canvas, "image/jpeg", quality);
+    }
+    if (blob && blob.size <= MAX_IMAGE_BYTES) {
+      return blob;
+    }
   }
   throw new Error("too_big");
 }
 
+// Called when a picture file is chosen: shrinks it and shows the preview.
 async function pickImage(file) {
-  if (!file) return;
-  if (!file.type.startsWith("image/")) return formError("Choose an image file.");
+  if (!file) {
+    return;
+  }
+  if (!file.type.startsWith("image/")) {
+    formError("Choose an image file.");
+    return;
+  }
   formError("");
   try {
     const blob = await shrink(file);
     readForm();
-    if (editor.blobUrl) URL.revokeObjectURL(editor.blobUrl);
+    if (editor.blobUrl) {
+      URL.revokeObjectURL(editor.blobUrl);
+    }
     editor.blob = blob;
     editor.blobUrl = URL.createObjectURL(blob);
     refreshBody();
@@ -696,12 +1245,17 @@ async function pickImage(file) {
 
 // ---------------------------------------------------------------- password
 
+// The change password form.
 function passwordHtml() {
+  let usernameValue = "";
+  if (!isMissing(user)) {
+    usernameValue = valueOrDefault(user.username, "");
+  }
   return `
     <form class="panel stack account-card" data-form="password" autocomplete="on">
       <h3 class="account-title">Change password</h3>
       <p class="muted">Changing it signs you out everywhere else.</p>
-      <input type="text" name="username" autocomplete="username" value="${escapeHtml(user?.username ?? "")}" hidden aria-hidden="true" tabindex="-1">
+      <input type="text" name="username" autocomplete="username" value="${escapeHtml(usernameValue)}" hidden aria-hidden="true" tabindex="-1">
       <label class="field-label" for="pwCur">Current password</label>
       <input class="field" id="pwCur" name="current" type="password" autocomplete="current-password" required maxlength="200">
       <label class="field-label" for="pwNew">New password</label>
@@ -714,84 +1268,195 @@ function passwordHtml() {
 
 // ---------------------------------------------------------------- admin
 
+// The admin section: the "Accounts" and "Questions" tabs, then either the
+// open question form, the account list, or the review queue.
 function adminHtml() {
+  let accountsTabClass = "";
+  let reviewTabClass = "";
+  if (adminTab === "accounts") {
+    accountsTabClass = "active";
+  }
+  if (adminTab === "review") {
+    reviewTabClass = "active";
+  }
+  const isAccountsTab = adminTab === "accounts";
+  const isReviewTab = adminTab === "review";
+
+  let contentHtml = "";
+  if (editor) {
+    contentHtml = editorHtml();
+  } else if (adminTab === "accounts") {
+    contentHtml = accountsHtml();
+  } else {
+    contentHtml = reviewHtml();
+  }
   return `
     <div class="segmented" role="tablist" aria-label="Admin sections">
-      <button type="button" class="mode-btn ${adminTab === "accounts" ? "active" : ""}" role="tab" aria-selected="${adminTab === "accounts"}" data-act="admin-tab" data-tab="accounts">Accounts</button>
-      <button type="button" class="mode-btn ${adminTab === "review" ? "active" : ""}" role="tab" aria-selected="${adminTab === "review"}" data-act="admin-tab" data-tab="review">Questions</button>
+      <button type="button" class="mode-btn ${accountsTabClass}" role="tab" aria-selected="${isAccountsTab}" data-act="admin-tab" data-tab="accounts">Accounts</button>
+      <button type="button" class="mode-btn ${reviewTabClass}" role="tab" aria-selected="${isReviewTab}" data-act="admin-tab" data-tab="review">Questions</button>
     </div>
-    ${editor ? editorHtml() : adminTab === "accounts" ? accountsHtml() : reviewHtml()}`;
+    ${contentHtml}`;
 }
 
+// The admin list of every account, with the buttons that approve, revoke,
+// promote or delete each one.
 function accountsHtml() {
-  if (!adminUsers) return `<p class="muted"><span class="spinner" aria-hidden="true"></span> Loading</p>`;
-  if (!adminUsers.length) return `<div class="empty">No accounts yet.</div>`;
-  const pending = adminUsers.filter((u) => !u.is_approved).length;
-  return `
-    <p class="muted">${pending ? `${pending} waiting for approval.` : "Nobody is waiting for approval."}</p>
-    <div class="stack">${adminUsers
-      .map((u) => {
-        const self = u.id === user.id;
-        const btn = (act, label, ic, extra = "") =>
-          `<button class="btn small ${extra}" type="button" data-act="${act}" data-id="${u.id}">${icon(ic)} ${label}</button>`;
-        return `
-        <article class="panel u-card" data-id="${u.id}">
+  if (!adminUsers) {
+    return `<p class="muted"><span class="spinner" aria-hidden="true"></span> Loading</p>`;
+  }
+  if (adminUsers.length === 0) {
+    return `<div class="empty">No accounts yet.</div>`;
+  }
+  const pendingCount = adminUsers.filter((account) => {
+    return !account.is_approved;
+  }).length;
+  let pendingText = "Nobody is waiting for approval.";
+  if (pendingCount) {
+    pendingText = `${pendingCount} waiting for approval.`;
+  }
+
+  const cardsHtml = adminUsers
+    .map((account) => {
+      const isSelf = account.id === user.id;
+      // Builds one small action button for this account's card.
+      const makeButton = (action, label, iconName, extraClass = "") => {
+        return `<button class="btn small ${extraClass}" type="button" data-act="${action}" data-id="${account.id}">${icon(iconName)} ${label}</button>`;
+      };
+
+      let approvalBadgeHtml = "";
+      if (account.is_approved) {
+        approvalBadgeHtml = `<span class="badge ok">Approved</span>`;
+      } else {
+        approvalBadgeHtml = `<span class="badge warn">Pending</span>`;
+      }
+      let adminBadgeHtml = "";
+      if (account.is_admin) {
+        adminBadgeHtml = `<span class="badge">Admin</span>`;
+      }
+      let selfBadgeHtml = "";
+      if (isSelf) {
+        selfBadgeHtml = `<span class="badge">You</span>`;
+      }
+      let lastSignInHtml = "";
+      if (account.last_login_at) {
+        lastSignInHtml = ` · last sign in ${escapeHtml(relativeTime(account.last_login_at))}`;
+      }
+
+      let approveButtonHtml = "";
+      if (!account.is_approved) {
+        approveButtonHtml = makeButton("user-approve", "Approve", "check", "btn-primary");
+      }
+      let revokeButtonHtml = "";
+      if (account.is_approved && !isSelf) {
+        revokeButtonHtml = makeButton("user-revoke", "Revoke", "x");
+      }
+      let makeAdminButtonHtml = "";
+      if (account.is_approved && !account.is_admin) {
+        makeAdminButtonHtml = makeButton("user-make-admin", "Make admin", "shield");
+      }
+      let removeAdminButtonHtml = "";
+      if (account.is_admin && !isSelf) {
+        removeAdminButtonHtml = makeButton("user-remove-admin", "Remove admin", "shield");
+      }
+      let deleteButtonHtml = "";
+      if (!isSelf) {
+        deleteButtonHtml = makeButton("user-delete", "Delete", "trash", "btn-quiet");
+      }
+
+      return `
+        <article class="panel u-card" data-id="${account.id}">
           <div class="u-top">
-            <span class="account-name">${escapeHtml(u.display_name)}</span>
-            <span class="muted">@${escapeHtml(u.username)}</span>
-            ${u.is_approved ? `<span class="badge ok">Approved</span>` : `<span class="badge warn">Pending</span>`}
-            ${u.is_admin ? `<span class="badge">Admin</span>` : ""}
-            ${self ? `<span class="badge">You</span>` : ""}
+            <span class="account-name">${escapeHtml(account.display_name)}</span>
+            <span class="muted">@${escapeHtml(account.username)}</span>
+            ${approvalBadgeHtml}
+            ${adminBadgeHtml}
+            ${selfBadgeHtml}
           </div>
-          <p class="muted u-line">${escapeHtml(u.email)} · joined ${escapeHtml(relativeTime(u.created_at))}${u.last_login_at ? ` · last sign in ${escapeHtml(relativeTime(u.last_login_at))}` : ""}</p>
+          <p class="muted u-line">${escapeHtml(account.email)} · joined ${escapeHtml(relativeTime(account.created_at))}${lastSignInHtml}</p>
           <div class="row">
-            ${!u.is_approved ? btn("user-approve", "Approve", "check", "btn-primary") : ""}
-            ${u.is_approved && !self ? btn("user-revoke", "Revoke", "x") : ""}
-            ${u.is_approved && !u.is_admin ? btn("user-make-admin", "Make admin", "shield") : ""}
-            ${u.is_admin && !self ? btn("user-remove-admin", "Remove admin", "shield") : ""}
-            ${!self ? btn("user-delete", "Delete", "trash", "btn-quiet") : ""}
+            ${approveButtonHtml}
+            ${revokeButtonHtml}
+            ${makeAdminButtonHtml}
+            ${removeAdminButtonHtml}
+            ${deleteButtonHtml}
           </div>
         </article>`;
-      })
-      .join("")}</div>`;
+    })
+    .join("");
+
+  return `
+    <p class="muted">${pendingText}</p>
+    <div class="stack">${cardsHtml}</div>`;
 }
 
+// The admin review queue: status filter chips, then one card per question
+// with approve / reject / edit / delete buttons and a note box for the author.
 function reviewHtml() {
   const tabs = ["pending", "approved", "rejected"]
-    .map(
-      (s) =>
-        `<button type="button" class="chip ${reviewStatus === s ? "active" : ""}" aria-pressed="${reviewStatus === s}" data-act="review-status" data-status="${s}">${STATUS_LABELS[s]}</button>`,
-    )
+    .map((status) => {
+      let activeClass = "";
+      if (reviewStatus === status) {
+        activeClass = "active";
+      }
+      const isPressed = reviewStatus === status;
+      return `<button type="button" class="chip ${activeClass}" aria-pressed="${isPressed}" data-act="review-status" data-status="${status}">${STATUS_LABELS[status]}</button>`;
+    })
     .join("");
   const head = `<div class="row">${tabs}</div>`;
-  if (!reviewList) return `${head}<p class="muted"><span class="spinner" aria-hidden="true"></span> Loading</p>`;
-  if (!reviewList.length) return `${head}<div class="empty">No ${reviewStatus} questions.</div>`;
-  return `${head}<div class="stack">${reviewList
-    .map((q) => {
-      const author = q.author ? `${escapeHtml(q.author.display_name)} (@${escapeHtml(q.author.username)})` : "a deleted account";
+  if (!reviewList) {
+    return `${head}<p class="muted"><span class="spinner" aria-hidden="true"></span> Loading</p>`;
+  }
+  if (reviewList.length === 0) {
+    return `${head}<div class="empty">No ${reviewStatus} questions.</div>`;
+  }
+  const cardsHtml = reviewList
+    .map((question) => {
+      let author = "a deleted account";
+      if (question.author) {
+        author = `${escapeHtml(question.author.display_name)} (@${escapeHtml(question.author.username)})`;
+      }
+      let noteHint = "";
+      if (question.status === "pending") {
+        noteHint = " (needed to reject)";
+      }
+      const noteText = valueOrDefault(question.review_note, "");
       const note = `
-        <label class="field-label" for="note-${q.id}">Note to the author${q.status === "pending" ? " (needed to reject)" : ""}</label>
-        <input class="field" id="note-${q.id}" data-note maxlength="300" value="${escapeHtml(q.review_note ?? "")}">`;
+        <label class="field-label" for="note-${question.id}">Note to the author${noteHint}</label>
+        <input class="field" id="note-${question.id}" data-note maxlength="300" value="${escapeHtml(noteText)}">`;
+
+      let approveButtonHtml = "";
+      if (question.status !== "approved") {
+        approveButtonHtml = `<button class="btn btn-primary small" type="button" data-act="q-approve" data-id="${question.id}">${icon("check")} Approve</button>`;
+      }
+      let rejectButtonHtml = "";
+      if (question.status !== "rejected") {
+        rejectButtonHtml = `<button class="btn small" type="button" data-act="q-reject" data-id="${question.id}">${icon("x")} Reject</button>`;
+      }
       return questionCard(
-        q,
-        `${q.status !== "approved" ? `<button class="btn btn-primary small" type="button" data-act="q-approve" data-id="${q.id}">${icon("check")} Approve</button>` : ""}
-         ${q.status !== "rejected" ? `<button class="btn small" type="button" data-act="q-reject" data-id="${q.id}">${icon("x")} Reject</button>` : ""}
-         <button class="btn small" type="button" data-act="q-edit" data-id="${q.id}">${icon("edit")} Edit</button>
-         <button class="btn btn-quiet small" type="button" data-act="q-delete" data-id="${q.id}">${icon("trash")} Delete</button>`,
+        question,
+        `${approveButtonHtml}
+         ${rejectButtonHtml}
+         <button class="btn small" type="button" data-act="q-edit" data-id="${question.id}">${icon("edit")} Edit</button>
+         <button class="btn btn-quiet small" type="button" data-act="q-delete" data-id="${question.id}">${icon("trash")} Delete</button>`,
         `<p class="muted">By ${author}</p>${note}`,
       );
     })
-    .join("")}</div>`;
+    .join("");
+  return `${head}<div class="stack">${cardsHtml}</div>`;
 }
 
 // ---------------------------------------------------------------- confirm modal
 
+// Adds the (hidden) confirmation dialog to the page once, so it can be reused
+// for every "are you sure?" question.
 function ensureConfirm() {
-  if (document.getElementById("accountConfirm")) return;
-  const wrap = document.createElement("div");
-  wrap.className = "modal-backdrop hidden";
-  wrap.id = "accountConfirm";
-  wrap.innerHTML = `
+  if (document.getElementById("accountConfirm")) {
+    return;
+  }
+  const wrapper = document.createElement("div");
+  wrapper.className = "modal-backdrop hidden";
+  wrapper.id = "accountConfirm";
+  wrapper.innerHTML = `
     <div class="modal glass" role="dialog" aria-modal="true" aria-labelledby="accountConfirmTitle">
       <h3 id="accountConfirmTitle" class="account-title"></h3>
       <p id="accountConfirmText" class="muted"></p>
@@ -800,43 +1465,60 @@ function ensureConfirm() {
         <button class="btn btn-quiet" type="button" id="accountConfirmNo">Cancel</button>
       </div>
     </div>`;
-  document.body.appendChild(wrap);
+  document.body.appendChild(wrapper);
 }
 
+// Shows the confirmation dialog with the given title, text and confirm button
+// label. Returns a promise that resolves to true if the person confirms, or
+// false if they cancel or click outside the dialog.
 function confirmDialog(title, text, okLabel = "Confirm") {
   ensureConfirm();
   document.getElementById("accountConfirmTitle").textContent = title;
   document.getElementById("accountConfirmText").textContent = text;
-  const ok = document.getElementById("accountConfirmOk");
-  const no = document.getElementById("accountConfirmNo");
+  const confirmButton = document.getElementById("accountConfirmOk");
+  const cancelButton = document.getElementById("accountConfirmNo");
   const backdrop = document.getElementById("accountConfirm");
-  ok.textContent = okLabel;
+  confirmButton.textContent = okLabel;
   return new Promise((resolve) => {
-    const done = (value) => {
-      ok.removeEventListener("click", yes);
-      no.removeEventListener("click", cancel);
-      backdrop.removeEventListener("click", outside);
+    // Removes the click handlers (so they do not pile up), closes the dialog
+    // and gives the answer.
+    const finish = (answer) => {
+      confirmButton.removeEventListener("click", onConfirm);
+      cancelButton.removeEventListener("click", onCancel);
+      backdrop.removeEventListener("click", onOutsideClick);
       closeModal("accountConfirm");
-      resolve(value);
+      resolve(answer);
     };
-    const yes = () => done(true);
-    const cancel = () => done(false);
-    const outside = (e) => e.target === backdrop && done(false);
-    ok.addEventListener("click", yes);
-    no.addEventListener("click", cancel);
-    backdrop.addEventListener("click", outside);
+    const onConfirm = () => {
+      finish(true);
+    };
+    const onCancel = () => {
+      finish(false);
+    };
+    const onOutsideClick = (event) => {
+      if (event.target === backdrop) {
+        finish(false);
+      }
+    };
+    confirmButton.addEventListener("click", onConfirm);
+    cancelButton.addEventListener("click", onCancel);
+    backdrop.addEventListener("click", onOutsideClick);
     openModal("accountConfirm");
-    ok.focus();
+    confirmButton.focus();
   });
 }
 
 // ---------------------------------------------------------------- events
 
+// Shows (or, with empty text, hides) the error line on the sign in and
+// create account forms.
 function authError(text) {
-  const el = $q("#acctError");
-  if (!el) return;
-  el.textContent = text;
-  el.hidden = !text;
+  const errorLine = queryInRoot("#acctError");
+  if (!errorLine) {
+    return;
+  }
+  errorLine.textContent = text;
+  errorLine.hidden = !text;
 }
 
 // The sign in happens over fetch, with no page load, so the browser's password
@@ -844,20 +1526,51 @@ function authError(text) {
 // details, say so outright: in Edge and Chrome this opens the "save password"
 // prompt (or updates a saved one). Other browsers go by the form itself.
 function offerToSave(id, password, name) {
-  if (!("PasswordCredential" in window) || !navigator.credentials?.store || !id || !password) return;
+  if (!("PasswordCredential" in window)) {
+    return;
+  }
+  if (isMissing(navigator.credentials) || !navigator.credentials.store) {
+    return;
+  }
+  if (!id || !password) {
+    return;
+  }
+  let displayName = name;
+  if (!displayName) {
+    displayName = id;
+  }
   navigator.credentials
-    .store(new window.PasswordCredential({ id, password, name: name || id }))
-    .catch(() => {}); // saving is off, or the person said no
+    .store(new window.PasswordCredential({ id, password, name: displayName }))
+    .catch(() => {
+      // saving is off, or the person said no
+    });
 }
 
-async function onSubmit(e) {
-  const form = e.target.closest("[data-form]");
-  if (!form) return;
-  e.preventDefault();
+// Handles all three forms in the view (sign in, create account, change
+// password) and hands the question form over to saveQuestion().
+async function onSubmit(event) {
+  const form = event.target.closest("[data-form]");
+  if (!form) {
+    return;
+  }
+  event.preventDefault();
   const kind = form.dataset.form;
   const data = Object.fromEntries(new FormData(form));
-  if (kind === "question") return saveQuestion();
-  if (!online()) return (kind === "password" ? pwError : authError)(OFFLINE_TEXT);
+  if (kind === "question") {
+    return saveQuestion();
+  }
+  // Shows an error on the line that belongs to this form.
+  const showFormError = (text) => {
+    if (kind === "password") {
+      pwError(text);
+    } else {
+      authError(text);
+    }
+  };
+  if (!isOnline()) {
+    showFormError(OFFLINE_TEXT);
+    return;
+  }
   const button = form.querySelector('[type="submit"]');
   button.disabled = true;
 
@@ -865,10 +1578,14 @@ async function onSubmit(e) {
     if (kind === "signin") {
       authError("");
       const remember = form.remember.checked;
-      const res = await call("POST", "/api/auth/login", { username: data.username, password: data.password, remember });
-      setToken(res.token, remember);
-      setUser(res.user);
-      offerToSave(data.username, data.password, res.user?.display_name);
+      const loginResponse = await call("POST", "/api/auth/login", { username: data.username, password: data.password, remember });
+      setToken(loginResponse.token, remember);
+      setUser(loginResponse.user);
+      let loginDisplayName = undefined;
+      if (!isMissing(loginResponse.user)) {
+        loginDisplayName = loginResponse.user.display_name;
+      }
+      offerToSave(data.username, data.password, loginDisplayName);
       panel = "signed-in";
       section = "questions";
       render();
@@ -876,64 +1593,110 @@ async function onSubmit(e) {
     } else if (kind === "register") {
       authError("");
       await call("POST", "/api/auth/register", data);
-      waitingFor = String(data.username).toLowerCase();
-      offerToSave(waitingFor, data.password, data.display_name);
+      waitingUsername = String(data.username).toLowerCase();
+      offerToSave(waitingUsername, data.password, data.display_name);
       panel = "waiting";
       render();
     } else if (kind === "password") {
       pwError("");
       await call("POST", "/api/auth/password", { current: data.current, next: data.next }, { auth: true });
-      offerToSave(user?.username, data.next, user?.display_name);
+      let passwordUsername = undefined;
+      let passwordDisplayName = undefined;
+      if (!isMissing(user)) {
+        passwordUsername = user.username;
+        passwordDisplayName = user.display_name;
+      }
+      offerToSave(passwordUsername, data.next, passwordDisplayName);
       form.reset();
       toast("Password changed. Other devices were signed out.", { kind: "ok" });
     }
-  } catch (err) {
-    if (kind === "signin" && err.code === "pending_approval") {
+  } catch (error) {
+    if (kind === "signin" && error.code === "pending_approval") {
       // The password was right; only the approval is missing.
       offerToSave(data.username, data.password);
-      waitingFor = String(data.username).includes("@") ? "" : String(data.username).toLowerCase();
+      if (String(data.username).includes("@")) {
+        waitingUsername = "";
+      } else {
+        waitingUsername = String(data.username).toLowerCase();
+      }
       panel = "waiting";
       render();
       return;
     }
-    if (kind !== "signin" && kind !== "register" && signedOutByServer(err)) return;
-    (kind === "password" ? pwError : authError)(errorText(err, OFFLINE_TEXT));
+    if (kind !== "signin" && kind !== "register" && signedOutByServer(error)) {
+      return;
+    }
+    showFormError(errorText(error, OFFLINE_TEXT));
     button.disabled = false;
   }
 }
 
+// Shows (or, with empty text, hides) the error line on the change password form.
 function pwError(text) {
-  const el = $q("#pwError");
-  if (!el) return;
-  el.textContent = text;
-  el.hidden = !text;
+  const errorLine = queryInRoot("#pwError");
+  if (!errorLine) {
+    return;
+  }
+  errorLine.textContent = text;
+  errorLine.hidden = !text;
 }
 
-function onInput(e) {
+// Typing in a box: for the new password box on the create account form,
+// shows a short hint about how strong the password is.
+function onInput(event) {
   // A light hint under the password box; the server has the real rules.
-  if (e.target.id === "rgPass") {
-    const v = e.target.value;
-    const kinds = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((r) => r.test(v)).length;
-    const ok = v.length >= 10 && (kinds >= 2 || v.length >= 16);
-    const out = $q("#rgStrength");
-    if (out) out.textContent = v ? (ok ? "Looks good." : "Not strong enough yet.") : "";
+  if (event.target.id === "rgPass") {
+    const password = event.target.value;
+    // How many kinds of character are used: lowercase, uppercase, digits, other.
+    const kindPatterns = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/];
+    const kindCount = kindPatterns.filter((pattern) => {
+      return pattern.test(password);
+    }).length;
+    const isStrongEnough = password.length >= 10 && (kindCount >= 2 || password.length >= 16);
+    const strengthOutput = queryInRoot("#rgStrength");
+    if (strengthOutput) {
+      let hintText = "";
+      if (password) {
+        if (isStrongEnough) {
+          hintText = "Looks good.";
+        } else {
+          hintText = "Not strong enough yet.";
+        }
+      }
+      strengthOutput.textContent = hintText;
+    }
   }
 }
 
-function onChange(e) {
-  if (e.target.id === "qFile") pickImage(e.target.files?.[0]);
+// A changed input: when a picture file is chosen in the question form, shrink
+// it and show the preview.
+function onChange(event) {
+  if (event.target.id === "qFile") {
+    const files = event.target.files;
+    let selectedFile = undefined;
+    if (!isMissing(files)) {
+      selectedFile = files[0];
+    }
+    pickImage(selectedFile);
+  }
 }
 
-async function onClick(e) {
-  const btn = e.target.closest("[data-act]");
-  if (!btn) return;
-  const act = btn.dataset.act;
-  const id = btn.dataset.id;
+// Handles every click in the view. Buttons carry a data-act attribute that
+// says what they do (and data-id with the question or account they act on),
+// so one handler covers them all.
+async function onClick(event) {
+  const button = event.target.closest("[data-act]");
+  if (!button) {
+    return;
+  }
+  const action = button.dataset.act;
+  const id = button.dataset.id;
 
-  switch (act) {
+  switch (action) {
     case "auth-tab":
-      authTab = btn.dataset.tab;
-      return render();
+      authTab = button.dataset.tab;
+      render();
+      return;
     case "back-to-signin":
       if (user) {
         clearToken();
@@ -941,7 +1704,8 @@ async function onClick(e) {
       }
       authTab = "signin";
       panel = "auth";
-      return render();
+      render();
+      return;
     case "signout":
       try {
         await call("POST", "/api/auth/logout", {}, { auth: true });
@@ -952,136 +1716,241 @@ async function onClick(e) {
       setUser(null);
       panel = "auth";
       authTab = "signin";
-      return render();
+      render();
+      return;
     case "section":
-      if (editor) closeEditor();
-      section = btn.dataset.section;
+      if (editor) {
+        closeEditor();
+      }
+      section = button.dataset.section;
       render();
       return loadSection();
     case "admin-tab":
-      if (editor) closeEditor();
-      adminTab = btn.dataset.tab;
+      if (editor) {
+        closeEditor();
+      }
+      adminTab = button.dataset.tab;
       refreshBody();
       return loadSection();
     case "review-status":
-      reviewStatus = btn.dataset.status;
+      reviewStatus = button.dataset.status;
       reviewList = null;
       refreshBody();
       return loadSection();
 
     case "new-question":
-      return openEditor("mine", null);
+      openEditor("mine", null);
+      return;
     case "edit-mine":
-      return openEditor("mine", mine.find((q) => q.id === id));
+      openEditor(
+        "mine",
+        myQuestions.find((question) => {
+          return question.id === id;
+        }),
+      );
+      return;
     case "q-edit":
-      return openEditor("admin", reviewList.find((q) => q.id === id));
+      openEditor(
+        "admin",
+        reviewList.find((question) => {
+          return question.id === id;
+        }),
+      );
+      return;
     case "cancel-question":
-      return closeEditor();
-    case "add-choice":
+      closeEditor();
+      return;
+    case "add-choice": {
       readForm();
-      if (editor.choices.length < 6) editor.choices.push("");
+      if (editor.choices.length < 6) {
+        editor.choices.push("");
+      }
       refreshBody();
-      return $q("#qChoices").lastElementChild?.querySelector('[name="choice"]')?.focus();
+      const lastChoiceRow = queryInRoot("#qChoices").lastElementChild;
+      if (lastChoiceRow !== null) {
+        const lastChoiceInput = lastChoiceRow.querySelector('[name="choice"]');
+        if (lastChoiceInput !== null) {
+          lastChoiceInput.focus();
+        }
+      }
+      return;
+    }
     case "remove-choice": {
       readForm();
-      const i = Number(btn.dataset.i);
+      const choiceIndex = Number(button.dataset.i);
       if (editor.choices.length > 2) {
-        editor.choices.splice(i, 1);
-        if (editor.answer === i) editor.answer = 0;
-        else if (editor.answer > i) editor.answer -= 1;
+        editor.choices.splice(choiceIndex, 1);
+        if (editor.answer === choiceIndex) {
+          editor.answer = 0;
+        } else if (editor.answer > choiceIndex) {
+          editor.answer -= 1;
+        }
       }
-      return refreshBody();
+      refreshBody();
+      return;
     }
-    case "pick-image":
-      return $q("#qFile")?.click();
+    case "pick-image": {
+      const fileInput = queryInRoot("#qFile");
+      if (fileInput) {
+        fileInput.click();
+      }
+      return;
+    }
     case "pick-info":
       return choosePage("info");
     case "pick-req":
       return choosePage("req");
     case "clear-info":
-      return clearPage("info");
+      clearPage("info");
+      return;
     case "clear-req":
-      return clearPage("req");
+      clearPage("req");
+      return;
     case "remove-image":
       readForm();
-      if (editor.blobUrl) URL.revokeObjectURL(editor.blobUrl);
+      if (editor.blobUrl) {
+        URL.revokeObjectURL(editor.blobUrl);
+      }
       Object.assign(editor, { blob: null, blobUrl: null, image_path: null, image_url: null });
-      return refreshBody();
+      refreshBody();
+      return;
 
     case "delete-mine":
-      return removeQuestion(`/api/questions/mine?id=${id}`, "Delete this question?", () => (mine = mine.filter((q) => q.id !== id)));
+      return removeQuestion(`/api/questions/mine?id=${id}`, "Delete this question?", () => {
+        myQuestions = myQuestions.filter((question) => {
+          return question.id !== id;
+        });
+      });
     case "q-delete":
-      return removeQuestion(`/api/admin/questions?id=${id}`, "Delete this question?", () => (reviewList = reviewList.filter((q) => q.id !== id)));
+      return removeQuestion(`/api/admin/questions?id=${id}`, "Delete this question?", () => {
+        reviewList = reviewList.filter((question) => {
+          return question.id !== id;
+        });
+      });
     case "q-approve":
-    case "q-reject":
-      return reviewQuestion(id, act === "q-approve" ? "approve" : "reject", btn);
+    case "q-reject": {
+      let reviewAction = "reject";
+      if (action === "q-approve") {
+        reviewAction = "approve";
+      }
+      return reviewQuestion(id, reviewAction, button);
+    }
 
     case "user-approve":
       return userAction(id, "approve");
     case "user-revoke":
-      if (!(await confirmDialog("Revoke this account?", "They are signed out and can no longer write questions.", "Revoke"))) return;
+      if (!(await confirmDialog("Revoke this account?", "They are signed out and can no longer write questions.", "Revoke"))) {
+        return;
+      }
       return userAction(id, "revoke");
     case "user-make-admin":
-      if (!(await confirmDialog("Make this account an admin?", "Admins can approve accounts and questions.", "Make admin"))) return;
+      if (!(await confirmDialog("Make this account an admin?", "Admins can approve accounts and questions.", "Make admin"))) {
+        return;
+      }
       return userAction(id, "make_admin");
     case "user-remove-admin":
       return userAction(id, "remove_admin");
     case "user-delete":
-      if (!(await confirmDialog("Delete this account?", "The account and its sign-ins are removed. Their questions stay.", "Delete"))) return;
+      if (!(await confirmDialog("Delete this account?", "The account and its sign-ins are removed. Their questions stay.", "Delete"))) {
+        return;
+      }
       return userDelete(id);
   }
 }
 
+// Asks for confirmation, then deletes a question on the server. `apply` is
+// called after a successful delete to drop the question from the local list.
 async function removeQuestion(path, title, apply) {
-  if (!(await confirmDialog(title, "The question and its image are removed for good.", "Delete"))) return;
+  if (!(await confirmDialog(title, "The question and its image are removed for good.", "Delete"))) {
+    return;
+  }
   try {
     await call("DELETE", path, undefined, { auth: true });
     apply();
     refreshBody();
     toast("Question deleted.", { kind: "ok" });
-  } catch (err) {
-    if (!signedOutByServer(err)) toast(errorText(err, OFFLINE_TEXT), { kind: "error" });
+  } catch (error) {
+    if (!signedOutByServer(error)) {
+      toast(errorText(error, OFFLINE_TEXT), { kind: "error" });
+    }
   }
 }
 
-async function reviewQuestion(id, action, btn) {
-  const card = btn.closest("[data-id]");
-  const note = card.querySelector("[data-note]")?.value.trim() ?? "";
+// Approves or rejects a question from the review queue, sending along the
+// note typed in the card. Rejecting needs a note so the author knows why.
+async function reviewQuestion(id, action, button) {
+  const card = button.closest("[data-id]");
+  const noteInput = card.querySelector("[data-note]");
+  let note = "";
+  if (noteInput !== null) {
+    note = noteInput.value.trim();
+  }
   if (action === "reject" && !note) {
     toast("Write a note so the author knows why.", { kind: "error" });
-    card.querySelector("[data-note]")?.focus();
+    if (noteInput !== null) {
+      noteInput.focus();
+    }
     return;
   }
   try {
     await call("PATCH", "/api/admin/questions", { id, action, note }, { auth: true });
-    reviewList = reviewList.filter((q) => q.id !== id);
+    reviewList = reviewList.filter((question) => {
+      return question.id !== id;
+    });
     refreshBody();
-    toast(action === "approve" ? "Question approved." : "Question rejected.", { kind: "ok" });
-  } catch (err) {
-    if (!signedOutByServer(err)) toast(errorText(err, OFFLINE_TEXT), { kind: "error" });
+    let doneMessage = "Question rejected.";
+    if (action === "approve") {
+      doneMessage = "Question approved.";
+    }
+    toast(doneMessage, { kind: "ok" });
+  } catch (error) {
+    if (!signedOutByServer(error)) {
+      toast(errorText(error, OFFLINE_TEXT), { kind: "error" });
+    }
   }
 }
 
+// Applies an admin action (approve, revoke, make_admin, remove_admin) to an
+// account and swaps the updated account into the list.
 async function userAction(id, action) {
   try {
-    const { user: updated } = await call("PATCH", "/api/admin/users", { user_id: id, action }, { auth: true });
-    adminUsers = adminUsers.map((u) => (u.id === id ? updated : u));
-    // Keep pending accounts on top.
-    adminUsers.sort((a, b) => Number(a.is_approved) - Number(b.is_approved) || String(b.created_at).localeCompare(a.created_at));
+    const response = await call("PATCH", "/api/admin/users", { user_id: id, action }, { auth: true });
+    const updatedUser = response.user;
+    adminUsers = adminUsers.map((account) => {
+      if (account.id === id) {
+        return updatedUser;
+      }
+      return account;
+    });
+    // Keep pending accounts on top, then the newest first.
+    adminUsers.sort((firstAccount, secondAccount) => {
+      const approvalDifference = Number(firstAccount.is_approved) - Number(secondAccount.is_approved);
+      if (approvalDifference) {
+        return approvalDifference;
+      }
+      return String(secondAccount.created_at).localeCompare(firstAccount.created_at);
+    });
     refreshBody();
     toast("Account updated.", { kind: "ok" });
-  } catch (err) {
-    if (!signedOutByServer(err)) toast(errorText(err, OFFLINE_TEXT), { kind: "error" });
+  } catch (error) {
+    if (!signedOutByServer(error)) {
+      toast(errorText(error, OFFLINE_TEXT), { kind: "error" });
+    }
   }
 }
 
+// Deletes an account on the server and removes it from the local list.
 async function userDelete(id) {
   try {
     await call("DELETE", `/api/admin/users?user_id=${id}`, undefined, { auth: true });
-    adminUsers = adminUsers.filter((u) => u.id !== id);
+    adminUsers = adminUsers.filter((account) => {
+      return account.id !== id;
+    });
     refreshBody();
     toast("Account deleted.", { kind: "ok" });
-  } catch (err) {
-    if (!signedOutByServer(err)) toast(errorText(err, OFFLINE_TEXT), { kind: "error" });
+  } catch (error) {
+    if (!signedOutByServer(error)) {
+      toast(errorText(error, OFFLINE_TEXT), { kind: "error" });
+    }
   }
 }

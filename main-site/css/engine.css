@@ -8,6 +8,12 @@
 .start-chevron.is-open { transform: rotate(180deg); }
 .start-panel .panel-body > .row { align-items: center; }
 .start-note { font-size: 0.9rem; }
+/* The choice between versions of a game (Close Up's weapons): a fieldset of
+   real radio buttons, drawn as the site's segmented control. */
+.start-variant { margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }
+.start-variant legend { padding: 0; margin-bottom: 6px; }
+.start-variant-choice { cursor: pointer; }
+.start-variant-choice:has(input:focus-visible) { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 .start-error { color: var(--error); }
 
 /* ---- Leaderboards ---- */
