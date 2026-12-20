@@ -43,7 +43,7 @@ no policies, so only the service key can read or write them. The schema is in
 | Route | Method | What it does |
 | --- | --- | --- |
 | `/api/infobase?bundle=1` | GET | Every info base table at once, with an ETag, except weapons and armour. `?table=<name>` for one; `?manifest=<definition>&game=d1\|d2&q=` searches the synced Bungie manifest. |
-| `/api/infobase?bungie=<kind>\|all&game=all\|d1\|d2&q=&page=<n>&size=10\|25\|50\|100` | GET | Bungie data: one page of the synced manifest, searched by name and text, with the `total`. Kinds: lore (D2 lore and D1 Grimoire cards), activities, destinations, places, vendors, factions, species, classes, elements. `&counts=1` instead gives the count per kind and the last sync time; `&game=d1\|d2&hash=<n>` gives one entry in full, with the entries it points at and the curated rows that link to it. |
+| `/api/infobase?bungie=<kind>\|all&game=all\|d1\|d2&q=&page=<n>&size=10\|25\|50\|100` | GET | Bungie data: one page of the synced manifest, searched by name and text, with the `total`. Kinds: lore (D2 lore and D1 Grimoire cards), items (every item; `&category=<type group>` narrows them), activities, destinations, places, vendors (real vendors and kiosks), bundles (packs a vendor sells), factions, species, classes, elements. `&counts=1` instead gives the count per kind and the last sync time, `&counts=types` the items per type group; `&game=d1\|d2&hash=<n>` gives one entry in full: what it points at, what a vendor or bundle offers, the screens inside a vendor, where an item is offered, the items that carry a lore entry, and the curated rows that link to it. Pictures are Bungie paths, shown from www.bungie.net. |
 | `/api/infobase?table=weapons\|armor&page=<n>` | GET | Weapons and armour, 500 rows a page (`more` says if another follows). `&version=1` instead gives a version that changes with each sync; the browser refetches all pages when it does and keeps them in IndexedDB. |
 | `/api/questions` | GET | Approved questions, `?category= ?game= ?limit= ?offset=`. |
 | `/api/questions/mine` | GET POST PATCH DELETE | Your own questions. Admin questions go live at once; everyone else's wait for review. |
@@ -113,7 +113,7 @@ but are never ranked. The server checks the clock and the minimum turn time
 `sw.js` precaches the shell (HTML, CSS, JS, icons, manifest) and the Jua font.
 Question screenshots from Supabase Storage are cached the first time they are
 seen. `/api/` is never cached by the service worker. The info base keeps its
-own copy in IndexedDB, except its Bungie data tab (about 11,000 entries),
+own copy in IndexedDB, except its Bungie data tab (some 56,000 entries),
 which is searched on the server and says so when offline.
 
 **Bump `VERSION` in `sw.js` with every change to a file it caches**, or

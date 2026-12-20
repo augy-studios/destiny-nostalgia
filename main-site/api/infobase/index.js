@@ -15,11 +15,15 @@
 // the browser, so the server does the searching and paging):
 //
 //   GET /api/infobase?bungie=<kind>|all&game=all|d1|d2&q=<words>&page=<n>&size=10|25|50|100
+//       [&category=<type group>, items only]
 //                                         -> { rows, total, page, size }
 //   GET /api/infobase?bungie=all&counts=1&game=...&q=...
 //                                         -> { counts: { <kind>: n }, synced }
+//   GET /api/infobase?bungie=items&counts=types&game=...&q=...
+//                                         -> { types: { <type group>: n } }
 //   GET /api/infobase?bungie=<kind>&game=d1|d2&hash=<n>
-//                                         one entry in full -> { entry, refs, curated }
+//                                         one entry in full -> { entry, refs, curated,
+//                                         parents, screens, foundIn, toldBy }
 //
 // Everything here is public data, so replies are cacheable at the edge.
 
@@ -123,35 +127,55 @@ async function searchManifest(query) {
 // Bungie data
 // ---------------------------------------------------------------------------
 
-// Each kind and the definitions it reads. Lore is Destiny 2's lore entries
-// and Destiny 1's Grimoire cards. Weapons and armour have their own tables.
+const ITEM_DEF = "DestinyInventoryItemDefinition";
+const VENDOR_DEF = "DestinyVendorDefinition";
+const LORE_DEF = "DestinyLoreDefinition";
+
+// Each kind: the definitions it reads, and for vendor definitions which of
+// them (scripts/sync-bungie.mjs sorts vendors into real vendors, bundles
+// (packs a vendor sells) and screens (pages inside a vendor's menu, shown
+// inside that vendor's entry, never listed). Lore is Destiny 2's lore entries
+// and Destiny 1's Grimoire cards.
 const BUNGIE_KINDS = {
-  lore: ["DestinyLoreDefinition", "DestinyGrimoireCardDefinition"],
-  activities: ["DestinyActivityDefinition"],
-  destinations: ["DestinyDestinationDefinition"],
-  places: ["DestinyPlaceDefinition"],
-  vendors: ["DestinyVendorDefinition"],
-  factions: ["DestinyFactionDefinition"],
-  species: ["DestinyRaceDefinition"],
-  classes: ["DestinyClassDefinition"],
-  elements: ["DestinyDamageTypeDefinition"],
+  lore: { defs: [LORE_DEF, "DestinyGrimoireCardDefinition"] },
+  items: { defs: [ITEM_DEF] },
+  activities: { defs: ["DestinyActivityDefinition"] },
+  destinations: { defs: ["DestinyDestinationDefinition"] },
+  places: { defs: ["DestinyPlaceDefinition"] },
+  vendors: { defs: [VENDOR_DEF], vendorKind: "vendor" },
+  bundles: { defs: [VENDOR_DEF], vendorKind: "bundle" },
+  factions: { defs: ["DestinyFactionDefinition"] },
+  species: { defs: ["DestinyRaceDefinition"] },
+  classes: { defs: ["DestinyClassDefinition"] },
+  elements: { defs: ["DestinyDamageTypeDefinition"] },
 };
-const KIND_OF = Object.fromEntries(
-  Object.entries(BUNGIE_KINDS).flatMap(([kind, defs]) => defs.map((def) => [def, kind])),
+const PLAIN_KIND_OF = Object.fromEntries(
+  Object.entries(BUNGIE_KINDS)
+    .filter(([, spec]) => !spec.vendorKind)
+    .flatMap(([kind, spec]) => spec.defs.map((def) => [def, kind])),
 );
+const kindOf = (definition, data) =>
+  definition === VENDOR_DEF ? (data?.vendorKind === "bundle" ? "bundles" : "vendors") : PLAIN_KIND_OF[definition];
 const BUNGIE_SIZES = [10, 25, 50, 100];
 
-// Curated tables the sync links to each definition (see fillRefs in
-// scripts/sync-bungie.mjs), for "In the info base" on an entry.
+// The Items kind's type groups (the sync's ITEM_CATEGORIES).
+const ITEM_CATEGORIES = [
+  "Weapon", "Armour", "Ornament", "Shader", "Emote", "Ship", "Vehicle", "Ghost", "Emblem", "Transmat",
+  "Finisher", "Mod", "Perk", "Engram", "Package", "Quest", "Bounty", "Consumable", "Material", "Other",
+];
+
+// Curated tables the sync links to each definition (see fillRefs and the
+// weapons and armour in scripts/sync-bungie.mjs), for "In the info base".
 const CURATED_FOR = {
-  DestinyDestinationDefinition: "destinations",
-  DestinyPlaceDefinition: "destinations",
-  DestinyClassDefinition: "classes",
-  DestinyDamageTypeDefinition: "elements",
-  DestinyRaceDefinition: "species",
-  DestinyFactionDefinition: "factions",
-  DestinyVendorDefinition: "vendors",
-  DestinyActivityDefinition: "activities",
+  DestinyDestinationDefinition: ["destinations"],
+  DestinyPlaceDefinition: ["destinations"],
+  DestinyClassDefinition: ["classes"],
+  DestinyDamageTypeDefinition: ["elements"],
+  DestinyRaceDefinition: ["species"],
+  DestinyFactionDefinition: ["factions"],
+  DestinyVendorDefinition: ["vendors"],
+  DestinyActivityDefinition: ["activities"],
+  DestinyInventoryItemDefinition: ["weapons", "armor"],
 };
 
 // Hash fields that point at another entry of the same game, shown as links.
@@ -159,7 +183,12 @@ const REF_FIELDS = [
   ["destinationHash", "DestinyDestinationDefinition"],
   ["placeHash", "DestinyPlaceDefinition"],
   ["factionHash", "DestinyFactionDefinition"],
+  ["loreHash", LORE_DEF],
+  ["previewVendorHash", VENDOR_DEF],
 ];
+
+// A screen's contents in its vendor's entry; open the screen for the rest.
+const SCREEN_CONTENTS = 60;
 
 function bungieGame(value, { allowAll }) {
   const game = String(value ?? (allowAll ? "all" : ""));
@@ -171,6 +200,12 @@ function bungieKind(value, { allowAll }) {
   const kind = String(value ?? "");
   if (Object.hasOwn(BUNGIE_KINDS, kind) || (allowAll && kind === "all")) return kind;
   throw new HttpError(400, "bad_kind");
+}
+
+function itemCategory(value) {
+  if (value == null || value === "") return null;
+  if (ITEM_CATEGORIES.includes(String(value))) return String(value);
+  throw new HttpError(400, "bad_category");
 }
 
 // Up to five words, each to be found in the name or the text. Characters
@@ -185,20 +220,31 @@ function searchWords(q) {
     .slice(0, 5);
 }
 
-function bungieFilter(kind, game, words) {
-  const defs = kind === "all" ? Object.values(BUNGIE_KINDS).flat() : BUNGIE_KINDS[kind];
-  let filter = `definition=in.(${defs.join(",")})`;
-  if (game !== "all") filter += `&game=eq.${game}`;
+const enc = encodeURIComponent;
+
+// The PostgREST filters for one kind (or all of them), game, search and type.
+function bungieFilter(kind, game, words, category = null) {
+  const parts = [];
+  if (kind === "all") {
+    const plain = Object.values(BUNGIE_KINDS).filter((s) => !s.vendorKind).flatMap((s) => s.defs);
+    parts.push(`or=${enc(`(definition.in.(${plain.join(",")}),and(definition.eq.${VENDOR_DEF},data->>vendorKind.in.(vendor,bundle)))`)}`);
+  } else {
+    const spec = BUNGIE_KINDS[kind];
+    parts.push(`definition=in.(${spec.defs.join(",")})`);
+    if (spec.vendorKind) parts.push(`${enc("data->>vendorKind")}=eq.${spec.vendorKind}`);
+    if (kind === "items" && category) parts.push(`${enc("data->>category")}=eq.${enc(category)}`);
+  }
+  if (game !== "all") parts.push(`game=eq.${game}`);
   if (words.length) {
     const each = words.map((w) => `or(name.ilike."*${w}*",description.ilike."*${w}*")`);
-    filter += `&and=${encodeURIComponent(`(${each.join(",")})`)}`;
+    parts.push(`and=${enc(`(${each.join(",")})`)}`);
   }
-  return filter;
+  return parts.join("&");
 }
 
 // What the page needs from a row's data. A list row carries a short text and
-// no hashes; a full entry carries everything.
-const INFO_KEYS = ["activityTypeName", "activityLightLevel", "activityLevel", "tier", "isPvP", "points"];
+// no lists; a full entry carries everything.
+const INFO_KEYS = ["activityTypeName", "activityLightLevel", "activityLevel", "tier", "isPvP", "points", "category", "tierTypeName"];
 
 function entryOf(row, full) {
   const data = row.data ?? {};
@@ -207,49 +253,65 @@ function entryOf(row, full) {
     const value = data[key];
     if (value !== undefined && value !== null && value !== "" && value !== 0 && value !== false) info[key] = value;
   }
+  const type = data.itemTypeDisplayName || data.itemTypeName;
+  if (type) info.type = type;
   const subtitle = data.subtitle || data.displayProperties?.subtitle;
   if (subtitle) info.subtitle = subtitle;
-  if (full && data.cardIntro) info.cardIntro = data.cardIntro;
+  if (Array.isArray(data.contents)) info.itemCount = data.contents.length;
+  if (data.vendorKind) info.vendorKind = data.vendorKind;
+  if (full) {
+    if (data.cardIntro) info.cardIntro = data.cardIntro;
+    if (Array.isArray(data.contents)) info.contents = data.contents;
+  }
 
   let description = row.description ?? "";
   if (!full && description.length > 280) description = `${description.slice(0, 277).trimEnd()}\u2026`;
   return {
     game: row.game,
-    kind: KIND_OF[row.definition],
+    kind: kindOf(row.definition, data),
     definition: row.definition,
     hash: row.hash,
     name: row.name,
     description,
+    icon: row.icon || null,
+    image: full ? data.image || data.screenshot || null : null,
     info,
   };
 }
 
+const ENTRY_COLUMNS = "game,definition,hash,name,description,icon,data";
+const link = (row) => ({ kind: kindOf(row.definition, row.data), game: row.game, hash: row.hash, name: row.name });
+
 async function bungieList(query) {
   const kind = bungieKind(query.bungie, { allowAll: true });
   const game = bungieGame(query.game, { allowAll: true });
+  const category = itemCategory(query.category);
   const size = Number(query.size ?? 25);
   if (!BUNGIE_SIZES.includes(size)) throw new HttpError(400, "bad_size");
   const page = Number(query.page ?? 0);
   if (!Number.isInteger(page) || page < 0 || page * size > 100000) throw new HttpError(400, "bad_page");
 
   const { rows, total } = await restCounted(
-    `destinycorridors_manifest?select=game,definition,hash,name,description,data` +
-      `&${bungieFilter(kind, game, searchWords(query.q))}` +
+    `destinycorridors_manifest?select=${ENTRY_COLUMNS}` +
+      `&${bungieFilter(kind, game, searchWords(query.q), category)}` +
       `&order=name.asc,game.asc,hash.asc&limit=${size}&offset=${page * size}`,
   );
-  return { kind, game, page, size, total, rows: rows.map((row) => entryOf(row, false)) };
+  return { kind, game, category, page, size, total, rows: rows.map((row) => entryOf(row, false)) };
 }
 
+// counts=1: entries per kind. counts=types: items per type group.
 async function bungieCounts(query) {
   const game = bungieGame(query.game, { allowAll: true });
   const words = searchWords(query.q);
+  const count = (filter) => restCounted(`destinycorridors_manifest?select=hash&${filter}`, { head: true }).then((r) => r.total);
+
+  if (query.counts === "types") {
+    const totals = await Promise.all(ITEM_CATEGORIES.map((c) => count(bungieFilter("items", game, words, c))));
+    return { game, types: Object.fromEntries(ITEM_CATEGORIES.map((c, i) => [c, totals[i]])) };
+  }
   const kinds = Object.keys(BUNGIE_KINDS);
   const [totals, newest] = await Promise.all([
-    Promise.all(
-      kinds.map((kind) =>
-        restCounted(`destinycorridors_manifest?select=hash&${bungieFilter(kind, game, words)}`, { head: true }),
-      ),
-    ),
+    Promise.all(kinds.map((kind) => count(bungieFilter(kind, game, words)))),
     // Every sync rewrites the classes, so their stamp is the last sync.
     rest(
       `destinycorridors_manifest?select=synced_at&game=eq.${game === "d1" ? "d1" : "d2"}` +
@@ -258,7 +320,7 @@ async function bungieCounts(query) {
   ]);
   return {
     game,
-    counts: Object.fromEntries(kinds.map((kind, i) => [kind, totals[i].total])),
+    counts: Object.fromEntries(kinds.map((kind, i) => [kind, totals[i]])),
     synced: newest?.[0]?.synced_at ?? null,
   };
 }
@@ -269,42 +331,109 @@ async function bungieEntry(query) {
   const hash = String(query.hash ?? "");
   if (!/^\d{1,12}$/.test(hash)) throw new HttpError(400, "bad_hash");
 
+  // By definition only: a vendor's screens open under the vendors kind.
   const [row] =
     (await rest(
-      `destinycorridors_manifest?select=game,definition,hash,name,description,data` +
-        `&game=eq.${game}&hash=eq.${hash}&definition=in.(${BUNGIE_KINDS[kind].join(",")})&limit=1`,
+      `destinycorridors_manifest?select=${ENTRY_COLUMNS}` +
+        `&game=eq.${game}&hash=eq.${hash}&definition=in.(${BUNGIE_KINDS[kind].defs.join(",")})&limit=1`,
     )) ?? [];
   if (!row) throw new HttpError(404, "not_found");
+  const data = row.data ?? {};
+  const manifest = `destinycorridors_manifest?game=eq.${game}`;
 
   const wanted = REF_FIELDS.filter(
-    ([field, def]) => Number(row.data?.[field]) > 0 && !(def === row.definition && Number(row.data[field]) === Number(row.hash)),
+    ([field, def]) => Number(data[field]) > 0 && !(def === row.definition && Number(data[field]) === Number(row.hash)),
   );
-  const curatedTable = CURATED_FOR[row.definition];
-  const [found, curated] = await Promise.all([
+  const isVendor = row.definition === VENDOR_DEF;
+  const parents = isVendor && Array.isArray(data.parents) ? data.parents.filter((h) => Number.isInteger(h)).slice(0, 30) : [];
+
+  const [found, curated, parentRows, screens, foundIn, toldBy] = await Promise.all([
     Promise.all(
       wanted.map(([field, def]) =>
-        rest(
-          `destinycorridors_manifest?select=hash,name&game=eq.${game}&definition=eq.${def}` +
-            `&hash=eq.${Number(row.data[field])}&limit=1`,
-        ).then((rows) => [field, def, rows?.[0]]),
+        rest(`${manifest}&select=definition,game,hash,name,data&definition=eq.${def}&hash=eq.${Number(data[field])}&limit=1`).then(
+          (rows) => [field, rows?.[0]],
+        ),
       ),
     ),
-    curatedTable
-      ? rest(
-          `destinycorridors_${curatedTable}?select=slug,name` +
-            `&bungie->${game}->>hash=eq.${hash}&bungie->${game}->>def=eq.${row.definition}&limit=10`,
+    Promise.all(
+      (CURATED_FOR[row.definition] ?? []).map((table) =>
+        rest(
+          `destinycorridors_${table}?select=slug,name` +
+            `&${enc(`bungie->${game}->>hash`)}=eq.${hash}&${enc(`bungie->${game}->>def`)}=eq.${row.definition}&limit=10`,
+        ).then((rows) => (rows ?? []).map((c) => ({ table, slug: c.slug, name: c.name }))),
+      ),
+    ).then((lists) => lists.flat()),
+    // Vendors and screens this one sits inside.
+    parents.length
+      ? rest(`${manifest}&select=definition,game,hash,name,data->vendorKind&definition=eq.${VENDOR_DEF}&hash=in.(${parents.join(",")})`)
+      : null,
+    // The screens inside this vendor, with what each offers.
+    isVendor
+      ? restAll(
+          `${manifest}&select=hash,name,description,data&definition=eq.${VENDOR_DEF}` +
+            `&${enc("data->>vendorKind")}=eq.screen&${enc("data->parents")}=cs.${enc(`[${Number(hash)}]`)}&order=name.asc,hash.asc`,
         )
+      : null,
+    // Items: the vendors and bundles that offer this one.
+    row.definition === ITEM_DEF
+      ? rest(
+          `${manifest}&select=definition,game,hash,name,data->vendorKind&definition=eq.${VENDOR_DEF}` +
+            `&${enc("data->contents")}=cs.${enc(JSON.stringify([{ hash: Number(hash) }]))}&order=name.asc&limit=40`,
+        )
+      : null,
+    // Lore: the items that carry this entry.
+    row.definition === LORE_DEF
+      ? rest(`${manifest}&select=definition,game,hash,name,data&definition=eq.${ITEM_DEF}&${enc("data->>loreHash")}=eq.${hash}&order=name.asc&limit=20`)
       : null,
   ]);
 
   const refs = {};
-  for (const [field, def, ref] of found) {
-    if (ref?.name) refs[field] = { kind: KIND_OF[def], game, hash: ref.hash, name: ref.name };
+  for (const [field, ref] of found) if (ref?.name) refs[field] = link(ref);
+
+  // Screens inside the screens, one level down, as links.
+  const childScreens = screens ?? [];
+  let grand = [];
+  if (childScreens.length) {
+    const ors = childScreens.slice(0, 40).map((s) => `data->parents.cs.[${s.hash}]`);
+    grand = await restAll(
+      `${manifest}&select=hash,name,data->parents&definition=eq.${VENDOR_DEF}&${enc("data->>vendorKind")}=eq.screen` +
+        `&or=${enc(`(${ors.join(",")})`)}&order=name.asc,hash.asc`,
+    );
   }
+  // Screens sharing a name (a subclass's page for each class) are told apart
+  // by the class in their identifier, else numbered.
+  const sameName = new Map();
+  for (const s of childScreens) sameName.set(s.name, (sameName.get(s.name) ?? 0) + 1);
+  const seenName = new Map();
+  const screenLabel = (s) => {
+    if (sameName.get(s.name) < 2) return s.name;
+    const cls = /_(HUNTER|TITAN|WARLOCK)(_|$)/.exec(String(s.data?.vendorIdentifier ?? ""))?.[1];
+    const n = (seenName.get(s.name) ?? 0) + 1;
+    seenName.set(s.name, n);
+    return cls ? `${s.name} (${cls.charAt(0)}${cls.slice(1).toLowerCase()})` : `${s.name} (${n})`;
+  };
+  const screenList = childScreens.map((s) => {
+    const contents = Array.isArray(s.data?.contents) ? s.data.contents : [];
+    return {
+      game,
+      hash: s.hash,
+      name: screenLabel(s),
+      description: s.description ?? "",
+      itemCount: contents.length,
+      contents: contents.slice(0, SCREEN_CONTENTS),
+      screens: grand.filter((g) => Array.isArray(g.parents) && g.parents.includes(s.hash)).map((g) => ({ kind: "vendors", game, hash: g.hash, name: g.name })),
+    };
+  });
+  const asVendor = (r) => ({ kind: r.vendorKind === "bundle" ? "bundles" : "vendors", game: r.game, hash: r.hash, name: r.name });
+
   return {
     entry: entryOf(row, true),
     refs,
-    curated: (curated ?? []).map((c) => ({ table: curatedTable, slug: c.slug, name: c.name })),
+    curated,
+    parents: (parentRows ?? []).map(asVendor),
+    screens: screenList,
+    foundIn: (foundIn ?? []).map(asVendor),
+    toldBy: (toldBy ?? []).map(link),
   };
 }
 
