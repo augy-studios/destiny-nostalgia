@@ -16,7 +16,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `css/style.css` | Site layout and the shared components. `engine.css`, `party.css`, `account.css` and `infobase.css` style their own views. |
 | `js/theme.js` | Brand swatch, light or dark, and time based mode (light 09:00 to 18:00). A copy of its pre-paint part sits inline in `index.html`. |
 | `js/tray.js`, `js/update-bar.js`, `js/settings.js` | Edge tray, update bar and settings, after the specs in `docs/`. |
-| `js/infobase.js` | The info base view. Keeps the last copy in IndexedDB so it reads offline. |
+| `js/infobase.js` | The info base view. Keeps the last copy in IndexedDB so it reads offline. Its Bungie data tab reads the synced manifest a page at a time from the server, so that tab needs a connection. |
 | `js/account.js` | Sign in, register, your questions, and the admin queues. |
 | `js/party.js`, `js/engine/p2p.js`, `js/qr.js` | Local multiplayer lobby over PeerJS (STUN only), with join codes, links and QR. |
 | `js/leaderboard.js` | The leaderboards view. |
@@ -43,6 +43,7 @@ no policies, so only the service key can read or write them. The schema is in
 | Route | Method | What it does |
 | --- | --- | --- |
 | `/api/infobase?bundle=1` | GET | Every info base table at once, with an ETag, except weapons and armour. `?table=<name>` for one; `?manifest=<definition>&game=d1\|d2&q=` searches the synced Bungie manifest. |
+| `/api/infobase?bungie=<kind>\|all&game=all\|d1\|d2&q=&page=<n>&size=10\|25\|50\|100` | GET | Bungie data: one page of the synced manifest, searched by name and text, with the `total`. Kinds: lore (D2 lore and D1 Grimoire cards), activities, destinations, places, vendors, factions, species, classes, elements. `&counts=1` instead gives the count per kind and the last sync time; `&game=d1\|d2&hash=<n>` gives one entry in full, with the entries it points at and the curated rows that link to it. |
 | `/api/infobase?table=weapons\|armor&page=<n>` | GET | Weapons and armour, 500 rows a page (`more` says if another follows). `&version=1` instead gives a version that changes with each sync; the browser refetches all pages when it does and keeps them in IndexedDB. |
 | `/api/questions` | GET | Approved questions, `?category= ?game= ?limit= ?offset=`. |
 | `/api/questions/mine` | GET POST PATCH DELETE | Your own questions. Admin questions go live at once; everyone else's wait for review. |
@@ -112,7 +113,8 @@ but are never ranked. The server checks the clock and the minimum turn time
 `sw.js` precaches the shell (HTML, CSS, JS, icons, manifest) and the Jua font.
 Question screenshots from Supabase Storage are cached the first time they are
 seen. `/api/` is never cached by the service worker. The info base keeps its
-own copy in IndexedDB.
+own copy in IndexedDB, except its Bungie data tab (about 11,000 entries),
+which is searched on the server and says so when offline.
 
 **Bump `VERSION` in `sw.js` with every change to a file it caches**, or
 visitors keep the old copy. The update bar then offers the new one.

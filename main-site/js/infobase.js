@@ -6,6 +6,11 @@
 //
 // Deep links: /infobase/<category>/<slug>. app.js routes on the first
 // segment only, so this module reads the rest of the path itself.
+//
+// Bungie data (the "bungie" category) is different: Bungie's manifest as the
+// sync stored it, about 11,000 entries, searched and paged by the server and
+// never saved here, so it needs a connection. Its addresses are
+// /infobase/bungie/<kind> and /infobase/bungie/<kind>/<game>-<kind>-<hash>.
 
 import { call, errorText } from "./api.js";
 import { navigate, onRoute, routeParts } from "./router.js";
@@ -28,8 +33,39 @@ const CATEGORIES = [
   ["armor", "Armour"],
   ["vendors", "Vendors"],
   ["facts", "Facts"],
+  ["bungie", "Bungie data"],
 ];
 const LABEL = Object.fromEntries(CATEGORIES);
+
+// Bungie data: its kinds (the server's BUNGIE_KINDS), and which kind each
+// manifest definition belongs to, to link a curated row's reference.
+const BD = "bungie";
+const BD_KINDS = [
+  ["lore", "Lore"],
+  ["activities", "Activities"],
+  ["destinations", "Destinations"],
+  ["places", "Places"],
+  ["vendors", "Vendors"],
+  ["factions", "Factions"],
+  ["species", "Species"],
+  ["classes", "Classes"],
+  ["elements", "Elements"],
+];
+const BD_LABEL = Object.fromEntries(BD_KINDS);
+const DEF_KIND = {
+  DestinyLoreDefinition: "lore",
+  DestinyGrimoireCardDefinition: "lore",
+  DestinyActivityDefinition: "activities",
+  DestinyDestinationDefinition: "destinations",
+  DestinyPlaceDefinition: "places",
+  DestinyVendorDefinition: "vendors",
+  DestinyFactionDefinition: "factions",
+  DestinyRaceDefinition: "species",
+  DestinyClassDefinition: "classes",
+  DestinyDamageTypeDefinition: "elements",
+};
+const BD_ENTRY = /^(d1|d2)-([a-z]+)-(\d{1,12})$/;
+const bdEntryId = (game, kind, hash) => `${game}-${kind}-${hash}`;
 
 // Thousands of rows each, with lore: not in the bundle. Each is fetched in
 // pages the first time its tab opens, and saved on its own for offline use.
@@ -205,6 +241,9 @@ const state = {
   pageSize: savedPageSize(),
   // weapons and armor: { rows, version, savedAt, loading, loaded, offline, failed }
   gear: {},
+  // Bungie data: the page on show, fetched for the kind, game, search, page
+  // and size in listKey; counts per kind for the game and search in countsKey.
+  bd: { kind: "lore", rows: null, rowsKind: null, total: 0, counts: null, synced: null, listKey: null, countsKey: null, loading: false, failed: null, offline: false, seq: 0 },
 };
 
 let root = null;
@@ -248,7 +287,12 @@ function gameBadges(games) {
 }
 
 function pathFor(table, slug) {
+  if (table === BD) return `/infobase/${BD}/${state.bd.kind}${slug ? `/${encodeURIComponent(slug)}` : ""}`;
   return `/infobase/${encodeURIComponent(table)}${slug ? `/${encodeURIComponent(slug)}` : ""}`;
+}
+
+function bdPath(kind, game, hash) {
+  return `/infobase/${BD}/${kind}/${bdEntryId(game, kind, hash)}`;
 }
 
 // A field value as plain text (cards) or HTML with links (detail panel).
@@ -413,6 +457,10 @@ function q(name) {
 function renderBanner() {
   const slot = q("banner");
   const gear = GEAR.has(state.category) ? state.gear[state.category] : null;
+  if (state.category === BD) {
+    slot.innerHTML = "";
+    return;
+  }
   const saved = gear ? (gear.offline && gear.rows ? gear : null) : state.offline && state.data ? state.data : null;
   if (saved) {
     const when = saved.savedAt ? new Date(saved.savedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "an earlier visit";
@@ -513,6 +561,8 @@ function renderList() {
   const count = q("count");
   q("pager").innerHTML = "";
   q("sizewrap").hidden = true;
+  cards.classList.remove("ib-busy");
+  if (state.category === BD) return renderBungieList();
 
   if (GEAR.has(state.category) && !state.gear[state.category]?.rows) {
     count.textContent = "";
@@ -563,10 +613,10 @@ function renderList() {
         .map(([id, label]) => [id, label, visibleRows(id).length])
         .filter(([, , n]) => n > 0)
     : [];
-  const hint = others.length
-    ? `<p class="muted">Found in other categories:</p><div class="row">${others
+  const hint = state.query.trim()
+    ? `<p class="muted">${others.length ? "Found in other categories:" : "Not in the other categories either."}</p><div class="row">${others
         .map(([id, label, n]) => `<button class="chip" type="button" data-cat="${id}">${escapeHtml(label)} (${n})</button>`)
-        .join("")}</div>`
+        .join("")}<button class="chip" type="button" data-cat="${BD}">Search Bungie data</button></div>`
     : "";
   const emptyText =
     state.query.trim() || state.game !== "all" || Object.keys(state.filters).length ? "Nothing matches that." : "This category is empty so far.";
@@ -582,6 +632,7 @@ function filterLabel(table, field, value) {
 function renderFilters() {
   const slot = q("filters");
   const table = state.category;
+  if (table === BD) return renderBungieFilters();
   const fields = FILTERS[table] ?? [];
   const html = fields
     .map((field) => {
@@ -622,6 +673,7 @@ function renderFilters() {
 }
 
 function renderAll() {
+  q("search").placeholder = state.category === BD ? "Search names and text" : "Search names and summaries";
   renderBanner();
   renderTabs();
   renderFilters();
@@ -631,15 +683,288 @@ function renderAll() {
 }
 
 // ---------------------------------------------------------------------------
+// Bungie data
+// ---------------------------------------------------------------------------
+
+function bdKindLabel(entry) {
+  if (entry.kind === "lore") return entry.game === "d1" ? "Grimoire card" : "Lore entry";
+  return BD_LABEL[entry.kind] ?? entry.kind;
+}
+
+// Short labels under a card: what kind of activity, its level, the subtitle.
+function bdExtras(entry, withKind) {
+  const i = entry.info ?? {};
+  const out = [];
+  if (withKind || entry.kind === "lore") out.push(bdKindLabel(entry));
+  if (i.activityTypeName) out.push(i.activityTypeName);
+  if (i.activityLightLevel) out.push(`Power ${i.activityLightLevel}`);
+  if (i.activityLevel) out.push(`Level ${i.activityLevel}`);
+  if (i.isPvP) out.push("PvP");
+  if (i.subtitle) out.push(i.subtitle);
+  return out.slice(0, 3);
+}
+
+function bdCardHtml(entry, withKind) {
+  const extras = bdExtras(entry, withKind)
+    .map((text) => `<span class="ib-extra">${escapeHtml(text)}</span>`)
+    .join("");
+  return `
+    <button class="card glass ib-card" type="button" data-bd="${escapeHtml(bdEntryId(entry.game, entry.kind, entry.hash))}">
+      <span class="ib-card-head">
+        <span class="ib-card-name">${escapeHtml(entry.name)}</span>
+        <span class="ib-badges">${gameBadges([entry.game])}</span>
+      </span>
+      ${entry.description ? `<span class="ib-summary">${escapeHtml(entry.description)}</span>` : ""}
+      ${extras ? `<span class="ib-extras">${extras}</span>` : ""}
+    </button>`;
+}
+
+function renderBungieFilters() {
+  const slot = q("filters");
+  const bd = state.bd;
+  const counts = bd.counts ?? {};
+  const chosen = bd.kind === "all" ? "" : bd.kind;
+  const total = bd.counts ? Object.values(counts).reduce((a, b) => a + b, 0) : null;
+  const chip = (value, text, n) =>
+    `<button class="chip${chosen === value ? " active" : ""}${n === 0 ? " ib-zero" : ""}" type="button" data-filter="kind" data-value="${escapeHtml(value)}" aria-pressed="${chosen === value}">${escapeHtml(text)}${n == null ? "" : ` <span class="ib-n">${n.toLocaleString()}</span>`}</button>`;
+  const synced = bd.synced
+    ? `, last synced ${new Date(bd.synced).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}`
+    : "";
+  slot.innerHTML = `
+    <p class="muted ib-note">Straight from Bungie's game files${escapeHtml(synced)}. Searched live, so it needs a connection.</p>
+    <div class="ib-filter" role="group" aria-label="Kind">
+      <span class="ib-filter-label">Kind</span>
+      <div class="ib-chips">
+        ${chip("", "All", total)}
+        ${BD_KINDS.map(([id, label]) => chip(id, label, bd.counts ? (counts[id] ?? 0) : null)).join("")}
+      </div>
+    </div>`;
+  slot.hidden = false;
+}
+
+function renderBungieList() {
+  const cards = q("cards");
+  const count = q("count");
+  const bd = state.bd;
+  // Named for the rows on show: while the next kind loads, the old page stays.
+  const kind = bd.rowsKind ?? bd.kind;
+  const where = kind === "all" ? "Bungie data" : `Bungie data: ${BD_LABEL[kind]}`;
+
+  if (bd.failed || bd.offline) {
+    count.textContent = "";
+    const text = bd.offline
+      ? "Bungie data is searched live, so it needs a connection. The rest of the info base works offline."
+      : bd.failed;
+    cards.innerHTML = `
+      <div class="empty">
+        <span data-icon="${bd.offline ? "wifiOff" : "alert"}"></span>
+        <p>${escapeHtml(text)}</p>
+        <button class="btn btn-quiet small" type="button" data-ib-retry>Try again</button>
+      </div>`;
+    hydrateIcons(cards);
+    return;
+  }
+  if (!bd.rows) {
+    count.textContent = "";
+    cards.innerHTML = `<div class="empty"><span class="spinner" aria-hidden="true"></span><p>Loading Bungie data</p></div>`;
+    return;
+  }
+
+  // An older page stays on show, dimmed, while the next one loads.
+  cards.classList.toggle("ib-busy", bd.loading);
+  cards.setAttribute("aria-busy", String(bd.loading));
+  if (!bd.rows.length) {
+    count.textContent = `No entries in ${where}`;
+    const empty = state.query.trim() || state.game !== "all" ? "Nothing matches that." : "Nothing here yet. Run the Bungie sync to fill it.";
+    cards.innerHTML = `<div class="empty"><span data-icon="search"></span><p>${empty}</p></div>`;
+    hydrateIcons(cards);
+    return;
+  }
+  const pages = Math.max(1, Math.ceil(bd.total / state.pageSize));
+  const from = state.page * state.pageSize;
+  count.textContent =
+    `Showing ${(from + 1).toLocaleString()} to ${(from + bd.rows.length).toLocaleString()} of ` +
+    `${bd.total.toLocaleString()} ${bd.total === 1 ? "entry" : "entries"} in ${where}`;
+  cards.innerHTML = bd.rows.map((entry) => bdCardHtml(entry, kind === "all")).join("");
+  q("sizewrap").hidden = false;
+  renderPager(pages);
+}
+
+// Replies kept for this visit, so paging back and forth and reopening an
+// entry are instant. The server and the edge cache them too.
+const bdCache = new Map();
+
+async function bdFetch(path) {
+  if (bdCache.has(path)) {
+    const hit = bdCache.get(path);
+    bdCache.delete(path);
+    bdCache.set(path, hit);
+    return hit;
+  }
+  const value = await call("GET", path);
+  bdCache.set(path, value);
+  if (bdCache.size > 80) bdCache.delete(bdCache.keys().next().value);
+  return value;
+}
+
+let bdSearchTimer = null;
+
+// Fetches the page the state describes, and the counts when the game or the
+// search changed. Answers that arrive after a newer request are dropped.
+async function loadBungie({ force = false } = {}) {
+  const bd = state.bd;
+  const query = state.query.trim();
+  const listKey = [bd.kind, state.game, query, state.page, state.pageSize].join("|");
+  const countsKey = [state.game, query].join("|");
+  if (!force && bd.listKey === listKey && !bd.failed && !bd.offline) return;
+  bd.listKey = listKey;
+  const seq = ++bd.seq;
+  bd.loading = true;
+  bd.failed = null;
+  bd.offline = false;
+  if (state.category === BD) renderList();
+
+  const search = `&game=${state.game}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
+  const wantCounts = force || bd.countsKey !== countsKey;
+  try {
+    const [list, counts] = await Promise.all([
+      bdFetch(`/api/infobase?bungie=${bd.kind}${search}&page=${state.page}&size=${state.pageSize}`),
+      wantCounts ? bdFetch(`/api/infobase?bungie=all&counts=1${search}`) : null,
+    ]);
+    if (seq !== bd.seq) return;
+    if (counts) Object.assign(bd, { counts: counts.counts, synced: counts.synced, countsKey });
+    // Past the last page (the results shrank): go to the last one.
+    if (!list.rows?.length && list.total > 0 && state.page > 0) {
+      state.page = Math.ceil(list.total / state.pageSize) - 1;
+      loadBungie();
+      return;
+    }
+    Object.assign(bd, { rows: list.rows ?? [], total: list.total ?? 0, rowsKind: list.kind ?? bd.kind });
+  } catch (err) {
+    if (seq !== bd.seq) return;
+    bd.listKey = null;
+    if (err?.code === "offline" || !navigator.onLine) bd.offline = true;
+    else bd.failed = errorText(err);
+  }
+  bd.loading = false;
+  if (state.category === BD) {
+    renderFilters();
+    renderList();
+  }
+}
+
+let bdEntrySeq = 0;
+
+function bdFieldRows(entry, refs) {
+  const i = entry.info ?? {};
+  const rows = [];
+  const add = (label, html, text) => rows.push([label, html, text]);
+  if (i.activityTypeName) add("Activity type", escapeHtml(i.activityTypeName), i.activityTypeName);
+  if (i.activityLightLevel) add("Power", escapeHtml(String(i.activityLightLevel)), String(i.activityLightLevel));
+  if (i.activityLevel) add("Level", escapeHtml(String(i.activityLevel)), String(i.activityLevel));
+  if (i.tier) add("Tier", escapeHtml(String(i.tier)), String(i.tier));
+  if (i.isPvP) add("PvP", "Yes", "Yes");
+  if (i.points) add("Grimoire score", escapeHtml(String(i.points)), String(i.points));
+  for (const [field, label] of [["destinationHash", "Destination"], ["placeHash", "Place"], ["factionHash", "Faction"]]) {
+    const ref = refs?.[field];
+    if (!ref?.name || !BD_LABEL[ref.kind]) continue;
+    // The list behind keeps its kind; only the entry changes.
+    const href = pathFor(BD, bdEntryId(ref.game, ref.kind, ref.hash));
+    add(label, `<a class="ib-bdlink" href="${escapeHtml(href)}">${escapeHtml(ref.name)}</a>`, ref.name);
+  }
+  return rows;
+}
+
+function renderBungieDetail({ entry, refs, curated }) {
+  const i = entry.info ?? {};
+  const title = modal.querySelector("#infobaseModalTitle");
+  title.innerHTML = `<span>${escapeHtml(entry.name)}</span>${copyBtn(entry.name, "name")}`;
+  hydrateIcons(title);
+
+  const lead = i.subtitle || i.cardIntro || "";
+  const text = entry.description ?? "";
+  // Long or multi-line text reads better as a block, like the gear lore.
+  const block = text.length > 220 || text.includes("\n");
+  const facts = bdFieldRows(entry, refs);
+  const linked = (curated ?? [])
+    .filter((c) => LABEL[c.table])
+    .map(
+      (c) =>
+        `<li><a class="ib-link" href="${escapeHtml(pathFor(c.table, c.slug))}" data-table="${escapeHtml(c.table)}" data-slug="${escapeHtml(c.slug)}">${escapeHtml(c.name)}</a> <span class="muted">(${escapeHtml(LABEL[c.table])})</span></li>`,
+    )
+    .join("");
+  const ref = `${entry.game === "d1" ? "D1" : "D2"} ${entry.definition} ${entry.hash}`;
+
+  const body = modal.querySelector('[data-ib="detail"]');
+  body.innerHTML = `
+    <p class="section-label">Bungie data: ${escapeHtml(bdKindLabel(entry))}</p>
+    <div class="ib-badges">${gameBadges([entry.game])}</div>
+    ${lead ? `<p class="ib-lead ib-line"><span>${escapeHtml(lead)}</span>${copyBtn(lead, "subtitle")}</p>` : ""}
+    ${text && !block ? `<p class="ib-lead ib-line"><span>${escapeHtml(text)}</span>${copyBtn(text, "description")}</p>` : ""}
+    ${facts.length ? `<dl class="ib-dl">${facts.map(([label, html, t]) => `<dt>${escapeHtml(label)}</dt><dd class="ib-line"><span>${html}</span>${copyBtn(t, label)}</dd>`).join("")}</dl>` : ""}
+    ${text && block ? `<p class="section-label ib-line"><span>${entry.kind === "lore" ? "Text" : "Description"}</span>${copyBtn(text, "text")}</p><div class="ib-lore">${escapeHtml(text)}</div>` : ""}
+    ${linked ? `<p class="section-label">In the info base</p><ul class="ib-sources">${linked}</ul>` : ""}
+    <p class="muted ib-hash ib-line"><span>Bungie manifest: ${escapeHtml(ref)}</span>${copyBtn(ref, "manifest reference")}</p>`;
+  hydrateIcons(body);
+}
+
+// Opens one entry by its id (game-kind-hash), fetching it in full.
+async function openBungieEntry(id, { push = true } = {}) {
+  const m = BD_ENTRY.exec(id ?? "");
+  if (!m || !BD_LABEL[m[2]]) return false;
+  const [, game, kind, hash] = m;
+  state.openSlug = `${BD}:${id}`;
+  const seq = ++bdEntrySeq;
+
+  const title = modal.querySelector("#infobaseModalTitle");
+  const body = modal.querySelector('[data-ib="detail"]');
+  title.textContent = "Loading";
+  body.innerHTML = `<div class="empty"><span class="spinner" aria-hidden="true"></span></div>`;
+  if (modal.classList.contains("hidden")) openModal("infobaseModal");
+  modal.querySelector(".modal").scrollTop = 0;
+  if (push) setPath(BD, id);
+
+  try {
+    const res = await bdFetch(`/api/infobase?bungie=${kind}&game=${game}&hash=${hash}`);
+    if (seq !== bdEntrySeq || state.openSlug !== `${BD}:${id}`) return true;
+    renderBungieDetail(res);
+  } catch (err) {
+    if (seq !== bdEntrySeq || state.openSlug !== `${BD}:${id}`) return true;
+    title.textContent = "Bungie data";
+    const text =
+      err?.status === 404
+        ? "That entry is not in the Bungie data. The next sync may have removed it."
+        : errorText(err, "Bungie data is searched live, so it needs a connection.");
+    body.innerHTML = `
+      <div class="empty">
+        <span data-icon="${err?.code === "offline" ? "wifiOff" : "alert"}"></span>
+        <p>${escapeHtml(text)}</p>
+        ${err?.status === 404 ? "" : `<button class="btn btn-quiet small" type="button" data-bd-retry="${escapeHtml(id)}">Try again</button>`}
+      </div>`;
+    hydrateIcons(body);
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // Detail panel
 // ---------------------------------------------------------------------------
 
+// The curated row's references into Bungie's manifest, each a link to its
+// Bungie data entry where there is one.
 function bungieHtml(bungie) {
-  const parts = Object.entries(bungie ?? {})
-    .filter(([, ref]) => ref && typeof ref === "object" && ref.hash != null)
-    .map(([game, ref]) => `${game === "d1" ? "D1" : "D2"} ${ref.def ?? "definition"} ${ref.hash}`);
-  return parts.length
-    ? `<p class="muted ib-hash ib-line"><span>Bungie manifest: ${parts.map(escapeHtml).join(" / ")}</span>${copyBtn(parts.join(" / "), "manifest reference")}</p>`
+  const refs = Object.entries(bungie ?? {}).filter(
+    ([game, ref]) => (game === "d1" || game === "d2") && ref && typeof ref === "object" && /^\d{1,12}$/.test(String(ref.hash)),
+  );
+  const text = refs.map(([game, ref]) => `${game === "d1" ? "D1" : "D2"} ${ref.def ?? "definition"} ${ref.hash}`);
+  const html = refs.map(([game, ref], i) => {
+    const kind = DEF_KIND[ref.def];
+    return kind
+      ? `<a class="ib-bdlink" href="${escapeHtml(bdPath(kind, game, ref.hash))}">${escapeHtml(text[i])}</a>`
+      : escapeHtml(text[i]);
+  });
+  return refs.length
+    ? `<p class="muted ib-hash ib-line"><span>Bungie manifest: ${html.join(" / ")}</span>${copyBtn(text.join(" / "), "manifest reference")}</p>`
     : "";
 }
 
@@ -819,10 +1144,15 @@ async function loadGear(table) {
 
 // Reads /infobase/<category>/<slug> and moves the view to match.
 function applyPath() {
-  const [view, table, slug] = routeParts();
+  const [view, table, slug, entry] = routeParts();
   // Back or forward to an address with no row in it: close the open one.
-  if ((view !== "infobase" || !slug) && state.openSlug) closeModal("infobaseModal");
+  const rowPart = table === BD ? entry : slug;
+  if ((view !== "infobase" || !rowPart) && state.openSlug) closeModal("infobaseModal");
   if (view !== "infobase") return;
+  if (table === BD) {
+    applyBungiePath(slug, entry);
+    return;
+  }
   if (table && Object.hasOwn(LABEL, table) && table !== state.category) {
     state.category = table;
     state.page = 0;
@@ -834,6 +1164,26 @@ function applyPath() {
   if (table && slug && ready && state.openSlug !== `${table}:${slug}`) {
     openDetail(table, slug, { push: false });
   }
+}
+
+// /infobase/bungie[/<kind>[/<entry>]]
+function applyBungiePath(kind, entry) {
+  let changed = false;
+  if (state.category !== BD) {
+    state.category = BD;
+    state.page = 0;
+    state.filters = {};
+    changed = true;
+  }
+  const next = kind && (BD_LABEL[kind] || kind === "all") ? kind : state.bd.kind;
+  if (next !== state.bd.kind) {
+    state.bd.kind = next;
+    state.page = 0;
+    changed = true;
+  }
+  if (changed) renderAll();
+  loadBungie();
+  if (entry && state.openSlug !== `${BD}:${entry}`) openBungieEntry(entry, { push: false });
 }
 
 // ---------------------------------------------------------------------------
@@ -849,6 +1199,7 @@ function selectCategory(id) {
   else ensureGear(id);
   setPath(id);
   renderAll();
+  if (id === BD) loadBungie();
   q("tabs").querySelector(".active")?.scrollIntoView({ block: "nearest", inline: "center" });
 }
 
@@ -861,6 +1212,11 @@ function bind() {
     if (game) {
       state.game = game.dataset.game;
       state.page = 0;
+      if (state.category === BD) {
+        renderGames();
+        loadBungie();
+        return undefined;
+      }
       renderFilters();
       renderGames();
       renderList();
@@ -868,7 +1224,8 @@ function bind() {
     }
 
     if (event.target.closest("[data-ib-retry]")) {
-      if (GEAR.has(state.category)) retryGear(state.category);
+      if (state.category === BD) loadBungie({ force: true });
+      else if (GEAR.has(state.category)) retryGear(state.category);
       else load();
       return undefined;
     }
@@ -876,6 +1233,14 @@ function bind() {
     const filter = event.target.closest("[data-filter]");
     if (filter) {
       const { filter: field, value } = filter.dataset;
+      if (state.category === BD) {
+        state.bd.kind = value || "all";
+        state.page = 0;
+        setPath(BD);
+        renderFilters();
+        loadBungie();
+        return undefined;
+      }
       if (value) state.filters[field] = value;
       else delete state.filters[field];
       state.page = 0;
@@ -887,14 +1252,16 @@ function bind() {
     const pageBtn = event.target.closest("[data-page]");
     if (pageBtn && !pageBtn.disabled) {
       state.page = Number(pageBtn.dataset.page);
-      renderList();
+      if (state.category === BD) loadBungie();
+      else renderList();
       // Back to the top of the list, where the new page starts.
       q("count").scrollIntoView({ block: "start", behavior: "smooth" });
       return undefined;
     }
 
     const card = event.target.closest(".ib-card");
-    if (card) openDetail(card.dataset.table, card.dataset.slug);
+    if (card?.dataset.bd) openBungieEntry(card.dataset.bd);
+    else if (card) openDetail(card.dataset.table, card.dataset.slug);
     return undefined;
   });
 
@@ -918,12 +1285,19 @@ function bind() {
     state.pageSize = size;
     state.page = Math.floor(first / size);
     localStorage.setItem(PAGE_SIZE_KEY, String(size));
-    renderList();
+    if (state.category === BD) loadBungie();
+    else renderList();
   });
 
   q("search").addEventListener("input", (event) => {
     state.query = event.target.value;
     state.page = 0;
+    // Bungie data asks the server, so wait for a pause in the typing.
+    clearTimeout(bdSearchTimer);
+    if (state.category === BD) {
+      bdSearchTimer = setTimeout(loadBungie, 300);
+      return;
+    }
     renderFilters();
     renderList();
   });
@@ -945,6 +1319,13 @@ function bind() {
       }
       return;
     }
+    const retry = event.target.closest("[data-bd-retry]");
+    if (retry) {
+      openBungieEntry(retry.dataset.bdRetry, { push: false });
+      return;
+    }
+    // Links to Bungie data entries (a.ib-bdlink) are plain addresses: the
+    // router moves to them and applyPath opens the entry.
     const link = event.target.closest("a.ib-link");
     if (!link) return;
     event.preventDefault();
@@ -968,6 +1349,7 @@ function bind() {
 
   onRoute(applyPath);
   window.addEventListener("online", () => {
+    if (state.category === BD && (state.bd.offline || state.bd.failed)) loadBungie({ force: true });
     if (GEAR.has(state.category) && (state.gear[state.category]?.offline || state.gear[state.category]?.failed)) retryGear(state.category);
     if (state.offline || !state.data) load();
   });

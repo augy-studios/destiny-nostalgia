@@ -70,6 +70,11 @@ its lore (Destiny 2 lore, or a Destiny 1 Grimoire card of the same name), its
 type, rarity and element or class. Variants such as "(Adept)" fold into the
 base item. Run `migrations/003_destinycorridors_gear.sql` once first.
 
+The info base's **Bungie data** tab shows what this script stores in
+`destinycorridors_manifest` (everything but the weapons and armour, which have
+their own tabs), searched and paged by the server. A curated row's "Bungie
+manifest" line links to its entry there.
+
 If Bungie rejects the key, the run stops with Bungie's own reason (for example
 `ApiInvalidOrExpiredKey`): check the key was pasted whole.
 

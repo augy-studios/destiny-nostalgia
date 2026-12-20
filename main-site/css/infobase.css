@@ -103,12 +103,17 @@
 
 .ib-list { margin: 0; padding-left: 18px; }
 
-.ib-link, .ib-source {
+.ib-link, .ib-source, .ib-bdlink {
   color: var(--brand-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.ib-link:focus-visible, .ib-source:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.ib-link:focus-visible, .ib-source:focus-visible, .ib-bdlink:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+
+/* Bungie data: the page on show dims while the next one loads. */
+.ib-cards.ib-busy { opacity: 0.55; pointer-events: none; transition: opacity 0.15s; }
+.ib-note { margin: 0 0 6px; font-size: 0.8rem; }
+.ib-chips .chip.ib-zero { opacity: 0.5; }
 
 .ib-sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .ib-source { display: inline-flex; align-items: center; gap: 6px; }

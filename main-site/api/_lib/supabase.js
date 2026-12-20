@@ -16,7 +16,7 @@ function headers(extra) {
   return { apikey: key, Authorization: `Bearer ${key}`, ...extra };
 }
 
-async function send(url, { method = "GET", body, extraHeaders } = {}) {
+async function send(url, { method = "GET", body, extraHeaders, withHeaders = false } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
@@ -28,7 +28,8 @@ async function send(url, { method = "GET", body, extraHeaders } = {}) {
     });
     const text = await res.text();
     if (!res.ok) throw new UpstreamError(`supabase ${res.status}: ${text.slice(0, 200)}`);
-    return text ? JSON.parse(text) : null;
+    const data = text ? JSON.parse(text) : null;
+    return withHeaders ? { data, headers: res.headers } : data;
   } finally {
     clearTimeout(timer);
   }
@@ -42,6 +43,19 @@ export function rest(path, { method = "GET", body, prefer } = {}) {
     body,
     extraHeaders: prefer ? { Prefer: prefer } : undefined,
   });
+}
+
+// PostgREST with an exact count of every row the filters match, from the
+// Content-Range header. head: true fetches the count alone.
+// Returns { rows, total }.
+export async function restCounted(path, { head = false } = {}) {
+  const { data, headers } = await send(`${process.env.SUPABASE_URL}/rest/v1/${path}`, {
+    method: head ? "HEAD" : "GET",
+    extraHeaders: { Prefer: "count=exact" },
+    withHeaders: true,
+  });
+  const total = Number(String(headers.get("content-range") ?? "").split("/")[1]);
+  return { rows: data ?? [], total: Number.isFinite(total) ? total : 0 };
 }
 
 export function rpc(name, args) {
