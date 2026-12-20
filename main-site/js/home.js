@@ -1,25 +1,20 @@
-// The home view: a search hero, the four places to go, and a live strip
-// (lore of the day, info base counts) that fills in after the page is up.
+// The home view. The site is for playing fan-made Destiny trivia, so it leads
+// with the games: a nostalgic hero, a band with the games from the registry
+// (or word that they are being built), then what you can do today, with the
+// info base last as the place to brush up. Lore of the day and the info base
+// counts fill in after the page is up.
 
 import { hydrateIcons, escapeHtml } from "./ui.js";
 import { navigate } from "./router.js";
+import { listGames } from "./games/index.js";
 
 const BUNGIE_PATH = /^\/[\w\-./%]+$/;
 
-const CHIPS = [
-  ["Lore", "/infobase/bungie/lore"],
-  ["Weapons", "/infobase/weapons"],
-  ["Armour", "/infobase/armor"],
-  ["Vendors", "/infobase/bungie/vendors"],
-  ["Activities", "/infobase/bungie/activities"],
-  ["Places", "/infobase/bungie/places"],
-];
-
 const CARDS = [
-  { href: "/infobase", icon: "book", title: "Info base", text: "Look up lore, items, places and characters from Destiny 1 and 2." },
-  { href: "/boards", icon: "trophy", title: "Leaderboards", text: "Check how you stack up once the games open." },
-  { href: "/party", icon: "users", title: "Play together", text: "Start a room and share a code or link so friends can join you." },
-  { href: "/account", icon: "user", title: "Write questions", text: "Make an account and add trivia questions for the games to come." },
+  { href: "/party", icon: "users", title: "Play together", text: "Host a room and share a code, a link or a QR code so friends on the same network can join you." },
+  { href: "/boards", icon: "trophy", title: "Leaderboards", text: "Ranked games are checked by the server, so every score on the boards was really played." },
+  { href: "/account", icon: "user", title: "Write questions", text: "Make an account and add your own trivia. Approved questions turn up in the games." },
+  { href: "/infobase", icon: "book", title: "Brush up", text: "Lore, weapons, armour, vendors and places from Destiny 1 and 2, straight from Bungie's game files." },
 ];
 
 const COUNT_LABELS = [
@@ -45,30 +40,30 @@ function dayNumber() {
 }
 
 export function mount(el) {
-  const wall = Array.from({ length: 7 }, () => `<span>Destiny Corridors \u00a0 Destiny Corridors \u00a0 Destiny Corridors \u00a0 Destiny Corridors</span>`).join("");
+  const games = listGames();
   el.innerHTML = `
     <div class="home">
       <section class="home-hero" aria-labelledby="homeTitle">
-        <div class="home-wall" aria-hidden="true">${wall}</div>
         <div class="home-hero-body">
-          <img class="home-ghost" src="/DCT-192.png" alt="" width="96" height="96" />
-          <p class="flavour">Archive link established. Clearance: Guardian.</p>
-          <h2 class="page-title home-title" id="homeTitle">Everything Destiny, in one place</h2>
-          <p class="page-sub home-lede">A fan-made info base for both games, with trivia games on their way.</p>
-          <form class="home-search" role="search" id="homeSearch">
-            <input id="homeSearchInput" type="search" autocomplete="off" aria-label="Search the info base"
-              placeholder="Search lore, items and places" />
-            <button class="btn btn-primary" type="submit"><span data-icon="search"></span><span>Search</span></button>
-          </form>
-          <div class="home-chips">
-            ${CHIPS.map(([label, path]) => `<a class="home-chip" href="${path}">${label}</a>`).join("")}
+          <p class="section-label home-kicker">Fan-made Destiny trivia</p>
+          <h2 class="page-title home-title" id="homeTitle">How much Destiny do you remember?</h2>
+          <p class="page-sub home-lede">Quizzes and trivia about Destiny 1 and 2, from the Tower to the Corridors of Time. Play on your own, or host a party and play with friends.</p>
+          <div class="home-actions">
+            <a class="btn btn-primary home-chip" href="/party"><span data-icon="users"></span><span>Host a party</span></a>
+            <a class="btn btn-quiet home-chip" href="/boards"><span data-icon="trophy"></span><span>Leaderboards</span></a>
           </div>
         </div>
+        <img class="home-ghost" src="/DCT-512.png" alt="" width="280" height="280" />
       </section>
 
-      <div class="home-strip">
-        <p>Look up lore, weapons, vendors and places from both games.</p>
-        <a class="btn btn-outline home-chip" href="/infobase"><span>Open the info base</span><span data-icon="chevronRight"></span></a>
+      <div class="home-band">
+        ${games.length
+          ? `<p>${games.length === 1 ? "One game" : `${games.length} games`} to play.</p>
+        <div class="home-games">${games
+          .map((g) => `<a class="btn btn-outline home-chip" href="/boards"><span>${escapeHtml(g.title)}</span><span data-icon="chevronRight"></span></a>`)
+          .join("")}</div>`
+          : `<p>The first games are being built. Write a question now and it could turn up in one.</p>
+        <a class="btn btn-outline home-chip" href="/account"><span>Write a question</span><span data-icon="chevronRight"></span></a>`}
       </div>
 
       <div class="home-index">
@@ -84,8 +79,8 @@ export function mount(el) {
         </div>
         <div class="home-about">
           <h3 class="page-title home-about-title">Destiny Corridors</h3>
-          <p>A place to look things up and, soon, to play. It gathers the lore, weapons, armour, vendors and places of Destiny 1 and 2 into one searchable info base.</p>
-          <p>It is a non-commercial fan project, made by players and not affiliated with Bungie. Trivia games are on their way; for now you can read up, write questions and set up a party.</p>
+          <p>A place to get nostalgic about Destiny. Fan-made quizzes and trivia games test how well you remember both games, their worlds, their weapons and their stories.</p>
+          <p>It is a non-commercial fan project, made by a player and not affiliated with Bungie. The games are on their way; for now you can host a party, write questions and read up in the info base.</p>
         </div>
       </div>
 
@@ -110,18 +105,6 @@ export function mount(el) {
     </div>`;
   hydrateIcons(el);
 
-  el.querySelector("#homeSearch").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const text = el.querySelector("#homeSearchInput").value.trim();
-    const top = document.getElementById("topSearchInput");
-    const form = document.getElementById("topSearch");
-    if (!text) return el.querySelector("#homeSearchInput").focus();
-    if (top && form) {
-      top.value = text;
-      form.requestSubmit();
-    }
-    return undefined;
-  });
   el.querySelectorAll(".home-chip").forEach((a) =>
     a.addEventListener("click", (e) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -145,8 +128,6 @@ async function loadStats(el) {
     const { counts } = await getJson("/api/infobase?bungie=all&counts=1");
     const total = Object.values(counts ?? {}).reduce((a, b) => a + (Number(b) || 0), 0);
     if (!total) throw new Error("empty");
-    const input = el.querySelector("#homeSearchInput");
-    input.placeholder = `Search ${fmt(total)} entries`;
     slot.innerHTML = `<div class="home-stats">${COUNT_LABELS.filter(([k]) => counts[k])
       .map(
         ([k, label]) =>
