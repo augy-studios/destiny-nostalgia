@@ -28,9 +28,10 @@
 .account-head { border-left: 3px solid var(--brand-ink); }
 .u-card .u-line { font-variant-numeric: tabular-nums; }
 @media (min-width: 900px) {
-  /* Lists of questions and accounts flow in two columns. */
-  #acctBody > .stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  #acctBody > .stack > .stack { grid-column: 1 / -1; }
+  /* Lists of questions and accounts flow in two columns. Lists only: the
+     question form is a .stack here too, and stays one column. */
+  #acctBody > div.stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  #acctBody > div.stack > .stack { grid-column: 1 / -1; }
 }
 
 .account-card,
@@ -64,6 +65,9 @@
 }
 
 .stack > .field-label { margin-bottom: -6px; }
+/* A fieldset's legend sits outside the stack's gap, so it needs its own
+   space instead: "Answer choices" was covered by the first choice. */
+.stack > legend.field-label { margin-bottom: 10px; }
 .hint { font-size: 0.85rem; margin: 0; }
 
 .form-error {
