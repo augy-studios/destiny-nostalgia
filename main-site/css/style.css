@@ -6,7 +6,9 @@
 
    Tokens views can use, beyond theme.css's:
      --radius, --radius-lg       corners: small and square
-     --panel-head                the strip behind a panel's title
+     --panel-head                the strip behind a panel's title, a table's
+                                 head row and a facts table's label column:
+                                 a tint of the brand swatch, in both modes
      --line                      hairlines and dividers
      --bar, --bar-2, --bar-ink, --bar-muted, --bar-line
                                  the top bar and the edge tray, dark in both modes
@@ -93,7 +95,7 @@ body {
   --ink: #1b1c1d;
   --muted: #5d5f61;
   --shadow: none;
-  --panel-head: #f6f6f3;
+  --panel-head: color-mix(in srgb, var(--brand) 40%, var(--surface));
   --line: #e1e1db;
 }
 :root[data-mode="dark"] {
@@ -104,7 +106,7 @@ body {
   --ink: #ededeb;
   --muted: #a3a3a0;
   --shadow: none;
-  --panel-head: #1a1a1a;
+  --panel-head: color-mix(in srgb, var(--brand) 14%, var(--surface));
   --line: #2b2b2b;
   color-scheme: dark;
 }
