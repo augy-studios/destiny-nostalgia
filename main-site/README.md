@@ -348,7 +348,7 @@ credit line from the home card or the info base page.
 - **Source:** the sheet's CSV export (`WEEKLY_CSV_URL` in
   `api/_lib/weekly-sheet.js`). `api/weekly.js` fetches it (5 second timeout),
   `parseWeeklySheet` reads it, and only the fields the site uses go out:
-  `{ credit, notes, current, upcoming }` (the next 8 weeks). The raw sheet is
+  `{ credit, notes, current, upcoming }` (every later week in the sheet, up to 104). The raw sheet is
   never sent on, and its text is treated as untrusted (control characters are
   removed, lengths capped, and every page escapes it again).
 - **Parsing:** columns are found by header words ("Raid 1", "Dungeon 2",

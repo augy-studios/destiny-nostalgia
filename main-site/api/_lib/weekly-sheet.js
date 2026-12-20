@@ -21,8 +21,10 @@ export const WEEKLY_CREDIT = {
 export const WEEKLY_CSV_URL =
   "https://docs.google.com/spreadsheets/d/1_rsLAIFeGL3idS6b12zpBcLWu-9Er0slMjraNT8k4xI/gviz/tq?tqx=out:csv&gid=1728967379";
 
-// How many weeks after the current one are sent.
-const UPCOMING_WEEKS = 8;
+// The most weeks after the current one that are sent: every week the sheet
+// has (it runs about a year ahead), with a cap so a runaway sheet cannot make
+// the reply huge.
+const UPCOMING_WEEKS = 104;
 
 // A week lasts this long (the reset is every Tuesday 17:00 UTC).
 const WEEK_MILLISECONDS = 7 * 24 * 60 * 60 * 1000;

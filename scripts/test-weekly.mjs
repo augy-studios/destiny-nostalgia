@@ -48,7 +48,7 @@ check("a minute before the Tuesday 17:00 UTC reset it is still the old week", be
 const afterReset = parseWeeklySheet(fixtureText, at("2026-12-22T17:00:00Z"));
 check("at 17:00 UTC the new week starts", afterReset.current.startsOn === "2026-12-22");
 
-check("8 upcoming weeks", sunday.upcoming.length === 8);
+check("every later week in the sheet is sent", sunday.upcoming.length === 58 && sunday.upcoming[57].startsOn === "2028-01-25");
 check("the next week follows the current one", sunday.upcoming[0].startsOn === "2026-12-22" && sunday.upcoming[0].weekNumber === 29);
 check("weeks run on into the new year", sunday.upcoming[2].startsOn === "2027-01-05");
 let isInOrder = true;

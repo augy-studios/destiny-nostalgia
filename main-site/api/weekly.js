@@ -3,7 +3,7 @@
 //   GET /api/weekly
 //     -> { credit: { text, url },
 //          notes: { alwaysFeatured, masterNote, ironBanner: { groupA, groupB } | null },
-//          current: Week, upcoming: [Week, ...up to 8] }
+//          current: Week, upcoming: [Week, ...every later week in the sheet, up to 104] }
 //   Week = { startsOn: "YYYY-MM-DD", resetAt: ISO time, weekNumber,
 //            grandmaster: { strike, shinyWeapon, focusWeapon },
 //            pvp: { name, detail } | null,
