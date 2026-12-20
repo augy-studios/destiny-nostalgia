@@ -313,6 +313,40 @@ async function openLinks() {
   }
 }
 
+// After the first page is up, quietly saves the info base, weapons, armor and
+// the weekly schedule, so the whole site works offline from then on. Skipped
+// when the device asks to save data or is already offline. Waits for an idle
+// moment (or three seconds where the browser has no idle callback) so it
+// never competes with the page the person opened.
+function prefetchForOfflineWhenIdle() {
+  const connection = navigator.connection;
+  if (connection && connection.saveData) {
+    return;
+  }
+  if (navigator.onLine === false) {
+    return;
+  }
+  const startPrefetch = async () => {
+    try {
+      const weeklyModule = await import("./weekly.js");
+      await weeklyModule.loadWeekly();
+    } catch (error) {
+      console.warn("weekly prefetch failed:", error);
+    }
+    try {
+      const infobaseModule = await import("./infobase.js");
+      await infobaseModule.prefetchForOffline();
+    } catch (error) {
+      console.warn("info base prefetch failed:", error);
+    }
+  };
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(startPrefetch, { timeout: 10000 });
+  } else {
+    window.setTimeout(startPrefetch, 3000);
+  }
+}
+
 // Starts everything, in order, and shows the first view.
 function boot() {
   initTheme();
@@ -336,7 +370,7 @@ function boot() {
     }
   });
 
-  showView(viewFromPath(), { updateUrl: false }).then(openLinks);
+  showView(viewFromPath(), { updateUrl: false }).then(openLinks).then(prefetchForOfflineWhenIdle);
 }
 
 boot();

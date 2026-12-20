@@ -23,6 +23,7 @@
 import { call, errorText } from "./api.js";
 import { navigate, onRoute, routeParts } from "./router.js";
 import { escapeHtml, hydrateIcons, openModal, closeModal, copyText, toast } from "./ui.js";
+import { mountWeeklyPage } from "./weekly.js";
 
 // The category tabs: [table name, label shown on the tab].
 const CATEGORIES = [
@@ -43,12 +44,15 @@ const CATEGORIES = [
   ["vendors", "Vendors"],
   ["facts", "Facts"],
   ["bungie", "Bungie data"],
+  ["weekly-reset", "Weekly reset"],
 ];
 const CATEGORY_LABELS = Object.fromEntries(CATEGORIES);
 
 // Bungie data: its kinds (the server's BUNGIE_KINDS), and which kind each
 // manifest definition belongs to, to link a curated row's reference.
 const BUNGIE_CATEGORY = "bungie";
+// The weekly reset page: not a table, it draws itself (js/weekly.js).
+const WEEKLY_CATEGORY = "weekly-reset";
 const BUNGIE_KINDS = [
   ["lore", "Lore"],
   ["items", "Items"],
@@ -831,7 +835,7 @@ function renderBanner() {
       gearState = null;
     }
   }
-  if (state.category === BUNGIE_CATEGORY) {
+  if (state.category === BUNGIE_CATEGORY || state.category === WEEKLY_CATEGORY) {
     slot.innerHTML = "";
     return;
   }
@@ -1056,6 +1060,22 @@ function gearPendingHtml(table) {
 
 // Redraws the cards and the heading above them.
 function renderList() {
+  const isWeekly = state.category === WEEKLY_CATEGORY;
+  // The weekly reset has no search, game filter or paging: the page hides them.
+  if (isWeekly) {
+    root.firstElementChild.classList.add("ib-weekly");
+    findPart("title").textContent = CATEGORY_LABELS[WEEKLY_CATEGORY];
+    findPart("total").textContent = "";
+    findPart("pager").innerHTML = "";
+    // A Bungie list still loading when this tab opened would leave the area
+    // dimmed and unclickable; the weekly page is never busy that way.
+    const cards = findPart("cards");
+    cards.classList.remove("ib-busy");
+    cards.removeAttribute("aria-busy");
+    mountWeeklyPage(cards);
+    return;
+  }
+  root.firstElementChild.classList.remove("ib-weekly");
   renderListBody();
   updateHead();
 }
@@ -2451,6 +2471,26 @@ function ensureGear(table) {
   }
   if (isMissing(gearLoads[table])) {
     gearLoads[table] = loadGear(table);
+  }
+}
+
+// Saves everything the info base needs for offline use, one list at a time:
+// the curated tables, then weapons, then armor. Called quietly after the first
+// page has loaded, whichever page that is. Never throws: a failure here only
+// means the lists are fetched later, when their tab is opened.
+export async function prefetchForOffline() {
+  try {
+    await infobaseTables();
+  } catch (error) {
+    console.warn("info base prefetch failed:", error);
+  }
+  for (const table of ["weapons", "armor"]) {
+    ensureGear(table);
+    try {
+      await gearLoads[table];
+    } catch (error) {
+      console.warn(`${table} prefetch failed:`, error);
+    }
   }
 }
 

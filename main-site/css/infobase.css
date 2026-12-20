@@ -394,3 +394,45 @@
 @media (prefers-reduced-motion: reduce) {
   .ib-card, .ib-tab, .ib-copy { transition: none; }
 }
+
+
+/* ---- weekly reset: the page, and the facts the home card shares ---- */
+
+/* The page has no search, game filter or counts to show. */
+.ib-weekly .ib-tools, .ib-weekly .ib-count-row, .ib-weekly .ib-pager { display: none; }
+.ib-weekly .ib-cards { display: block; }
+
+.week { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.week-credit { font-size: 0.85rem; overflow-wrap: anywhere; }
+.week-credit a { color: var(--brand-ink); text-underline-offset: 2px; }
+.week-checked { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 0.85rem; }
+.week-reset { line-height: 1.5; }
+.week-star { color: var(--warn); font-weight: 800; }
+.week-sep { color: var(--muted); }
+
+.week-facts { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.week-facts > div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 4px 12px; align-items: baseline; }
+.week-facts dt { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.week-facts dd { min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
+
+.week-now-body { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+.week-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* One week at a time: Previous, the week picker, Next. */
+.week-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.week-pager .btn { min-height: 40px; gap: 6px; }
+.week-pager .btn svg { width: 14px; height: 14px; }
+.week-choice { flex: 1 1 14rem; min-width: 0; width: auto; }
+@media (max-width: 520px) {
+  .week-choice { order: -1; flex-basis: 100%; }
+  .week-pager .btn { flex: 1 1 0; justify-content: center; }
+}
+.week-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; padding: 10px 12px; font-size: 0.88rem; color: var(--ink); background: color-mix(in srgb, var(--warn) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--surface)); border-radius: var(--radius); }
+.week-footnote { font-size: 0.85rem; }
+.week-notes { display: flex; flex-direction: column; gap: 10px; line-height: 1.55; color: var(--muted-strong, var(--muted)); }
+.week-groups { display: flex; flex-direction: column; gap: 8px; padding-left: 18px; }
+.week-groups strong { color: var(--ink); }
+.week-notes strong { color: var(--ink); }
+
+@media (max-width: 420px) {
+  .week-facts > div { grid-template-columns: 1fr; }
+}

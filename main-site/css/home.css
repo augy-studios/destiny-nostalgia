@@ -87,6 +87,13 @@
 .home-label-lore { --label-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C10.3 5.1 7.8 4.5 3.5 4.5v13c4.3 0 6.8.6 8.5 2 1.7-1.4 4.2-2 8.5-2v-13c-4.3 0-6.8.6-8.5 2Z'/%3E%3Cpath d='M12 6.5v13'/%3E%3C/svg%3E"); }
 .home-label-infobase { --label-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4.5h10.5A2.5 2.5 0 0 1 18 7v13H7.5A2.5 2.5 0 0 1 5 17.5V4.5Z'/%3E%3Cpath d='M5 17.5A2.5 2.5 0 0 1 7.5 15H18'/%3E%3Cpath d='M9 8.5h5'/%3E%3C/svg%3E"); }
 
+/* This week in Destiny: a calendar for the label, and a block that spans both columns. */
+.home-label-week { --label-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5.5' width='16' height='14.5' rx='2'/%3E%3Cpath d='M4 10h16M8.5 3.5v4M15.5 3.5v4'/%3E%3C/svg%3E"); }
+.home-block-week { grid-column: 1 / -1; }
+.home-block[hidden] { display: none; }
+.home-block-week .week-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 24px; }
+.home-block-week .week-links { margin: 0; }
+
 .home-live { display: flex; flex-direction: column; gap: 28px; padding-bottom: 24px; }
 .home-live[hidden] { display: none; }
 .home-live-title { font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.2rem); }
@@ -147,3 +154,7 @@
   .home-index { padding: 40px 0 36px; gap: 40px; }
   .home-features { grid-template-columns: 1fr; gap: 32px; }
 }
+
+/* On the home card each fact stacks its label over its value, so four or five
+   facts sit side by side without squeezing the names. */
+.home-block-week .week-facts > div { grid-template-columns: 1fr; gap: 2px; }

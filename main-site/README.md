@@ -337,6 +337,49 @@ chosen on one start panel (the same `variants` pattern as Close Up):
   "placed position 12 of 30, Dark Age (2 events too early)", and `boardHtml`
   draws each frame. The gallery art is `/images/games/timeline.webp`.
 
+## Weekly reset
+
+Destiny 2's weekly rotation (featured raids and dungeons, the Grandmaster
+strike, the PvP event, Pantheon) is read live from a public Google Sheet. It
+is somebody else's work, so it is credited everywhere it shows: **"Schedule
+from Llama's Sheets, made by Court"**, linking the sheet. Never remove the
+credit line from the home card or the info base page.
+
+- **Source:** the sheet's CSV export (`WEEKLY_CSV_URL` in
+  `api/_lib/weekly-sheet.js`). `api/weekly.js` fetches it (5 second timeout),
+  `parseWeeklySheet` reads it, and only the fields the site uses go out:
+  `{ credit, notes, current, upcoming }` (the next 8 weeks). The raw sheet is
+  never sent on, and its text is treated as untrusted (control characters are
+  removed, lengths capped, and every page escapes it again).
+- **Parsing:** columns are found by header words ("Raid 1", "Dungeon 2",
+  "PvP Event"...), not by position, and the start date column by its
+  dd/mm/yyyy cells. The current week is the latest one whose reset
+  (Tuesday 17:00 UTC) has passed, so row order and the archived weeks at the
+  bottom of the sheet do not matter. A `★` after a name means Master difficulty.
+- **Caching:** `Cache-Control: public, s-maxage=60, stale-while-revalidate=120`,
+  so a change in the sheet shows within about a minute. The browser reuses a
+  reply for a minute too.
+- **Failure:** if Google is slow or down, or the sheet no longer looks like
+  the schedule (no date column, no weeks, none of the expected columns, or no
+  row for this week), the endpoint answers `503 { error }` with `no-store`.
+  The home card then hides itself, and the info base page ("Weekly reset" tab,
+  `/infobase/weekly-reset`) says the schedule is unavailable and offers a retry.
+  The service worker never caches `/api/`, so offline it says it needs a
+  connection: a saved schedule would show last week's rotation.
+- **Test:** `node scripts/test-weekly.mjs` runs the parser against
+  `scripts/fixtures/weekly-sheet.csv`, a saved copy of the sheet.
+
+## Moving background
+
+A faint tilted marquee of "uwuCorridors" and "Destiny Corridors" sits behind
+every page. It is one fixed layer (`.watermark` in `index.html`, styled at the
+end of `css/style.css`) whose rows slide with CSS `transform` only: no script
+runs it, and its words are CSS content, so they are not page text. Settings
+has a "Moving background" choice (Moving, Still, Off), saved as
+`moving_background` in the settings and set on `<html>` as `data-motion`
+(the pre-paint script in `index.html` sets it first, so nothing flashes).
+`prefers-reduced-motion: reduce` keeps it still; print and forced colours hide it.
+
 ## Offline
 
 `sw.js` precaches the shell (HTML, CSS, JS, icons, manifest) and the self-hosted Inter font.

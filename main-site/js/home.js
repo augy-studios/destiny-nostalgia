@@ -7,6 +7,7 @@
 import { hydrateIcons, escapeHtml } from "./ui.js";
 import { navigate } from "./router.js";
 import { listGames } from "./games/index.js";
+import { loadWeekly, renderHomeWeek, homeWeekSkeletonHtml } from "./weekly.js";
 
 // Only icon paths of this shape (a slash, then letters, digits and a few
 // symbols) are allowed into the image address.
@@ -146,6 +147,10 @@ export function mount(container) {
               <div class="home-stats">${skeletonStatsHtml}</div>
             </div>
           </section>
+          <section class="home-block home-block-week" id="homeWeekBlock" aria-labelledby="homeWeekTitle">
+            <h4 class="section-label home-label-week" id="homeWeekTitle">This week in Destiny</h4>
+            <div id="homeWeek">${homeWeekSkeletonHtml()}</div>
+          </section>
         </div>
       </div>
     </div>`;
@@ -166,13 +171,39 @@ export function mount(container) {
   loadLive(container);
 }
 
-// Fills in the "Today in the archive" section. If both parts fail (for
+// Fills in the "Today in the archive" section. If every part fails (for
 // example offline) the whole section is hidden rather than left empty.
 async function loadLive(container) {
   const liveSection = container.querySelector("#homeLive");
-  const [statsResult, loreResult] = await Promise.allSettled([loadStats(container), loadLore(container)]);
-  if (statsResult.status === "rejected" && loreResult.status === "rejected") {
+  const results = await Promise.allSettled([loadStats(container), loadLore(container), loadWeek(container)]);
+  const hasAnyPart = results.some((result) => {
+    return result.status === "fulfilled";
+  });
+  if (!hasAnyPart) {
     liveSection.hidden = true;
+  }
+}
+
+// Loads this week's schedule into its block. On failure the block is hidden
+// (the other blocks stay) and the error is rethrown so loadLive knows.
+async function loadWeek(container) {
+  const weekBlock = container.querySelector("#homeWeekBlock");
+  try {
+    const schedule = await loadWeekly();
+    renderHomeWeek(container.querySelector("#homeWeek"), schedule);
+    // The card's link goes to the full page without a reload, like the chips.
+    container.querySelectorAll("#homeWeek .home-chip").forEach((chipLink) => {
+      chipLink.addEventListener("click", (event) => {
+        if (isBrowserHandledClick(event)) {
+          return;
+        }
+        event.preventDefault();
+        navigate(chipLink.getAttribute("href"));
+      });
+    });
+  } catch (error) {
+    weekBlock.hidden = true;
+    throw error;
   }
 }
 
