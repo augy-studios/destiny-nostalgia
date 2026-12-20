@@ -1879,7 +1879,7 @@ async function removeQuestion(path, title, apply) {
 // Approves or rejects a question from the review queue, sending along the
 // note typed in the card. Rejecting needs a note so the author knows why.
 async function reviewQuestion(id, action, button) {
-  const card = button.closest("[data-id]");
+  const card = button.closest("article[data-id]");
   const noteInput = card.querySelector("[data-note]");
   let note = "";
   if (noteInput !== null) {
