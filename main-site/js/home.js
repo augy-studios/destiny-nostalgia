@@ -68,24 +68,22 @@ export function mount(container) {
     return !game.variantOf;
   });
 
-  // The band under the hero: a link to every game, or a note that the games
-  // are still being built.
+  // The hero's first button goes to the games. While there are none yet, a
+  // band under the hero says so and asks for questions instead.
+  let playButtonHtml = "";
   let gamesBandHtml = "";
   if (games.length) {
-    let gamesCountText = `${games.length} games`;
-    if (games.length === 1) {
-      gamesCountText = "One game";
-    }
-    const gameLinksHtml = games
-      .map((game) => {
-        return `<a class="btn btn-outline home-chip" href="/games/${escapeHtml(game.id)}"><span>${escapeHtml(game.title)}</span><span data-icon="chevronRight"></span></a>`;
-      })
-      .join("");
-    gamesBandHtml = `<p>${gamesCountText} to play.</p>
-        <div class="home-games">${gameLinksHtml}</div>`;
+    playButtonHtml = `<a class="btn btn-primary home-chip" href="/games"><span data-icon="gamepad"></span><span>Play the games</span></a>`;
   } else {
-    gamesBandHtml = `<p>The first games are being built. Write a question now and it could turn up in one.</p>
-        <a class="btn btn-outline home-chip" href="/account"><span>Write a question</span><span data-icon="chevronRight"></span></a>`;
+    gamesBandHtml = `
+      <div class="home-band">
+        <p>The first games are being built. Write a question now and it could turn up in one.</p>
+        <a class="btn btn-outline home-chip" href="/account"><span>Write a question</span><span data-icon="chevronRight"></span></a>
+      </div>`;
+  }
+  let partyButtonClass = "btn btn-outline home-chip";
+  if (!games.length) {
+    partyButtonClass = "btn btn-primary home-chip";
   }
 
   // One feature card for each entry in CARDS.
@@ -111,16 +109,15 @@ export function mount(container) {
           <h2 class="page-title home-title" id="homeTitle">How much Destiny do you remember?</h2>
           <p class="page-sub home-lede">Quizzes and trivia about Destiny 1 and 2, from the Tower to the Corridors of Time. Play on your own, or host a party and play with friends.</p>
           <div class="home-actions">
-            <a class="btn btn-primary home-chip" href="/party"><span data-icon="users"></span><span>Host a party</span></a>
+            ${playButtonHtml}
+            <a class="${partyButtonClass}" href="/party"><span data-icon="users"></span><span>Host a party</span></a>
             <a class="btn btn-quiet home-chip" href="/boards"><span data-icon="trophy"></span><span>Leaderboards</span></a>
           </div>
         </div>
         <img class="home-ghost" src="/images/ghost.png" alt="" width="280" height="280" />
       </section>
 
-      <div class="home-band">
-        ${gamesBandHtml}
-      </div>
+      ${gamesBandHtml}
 
       <div class="home-index">
         <div class="home-features">
@@ -129,7 +126,7 @@ export function mount(container) {
         <div class="home-about">
           <h3 class="page-title home-about-title">Destiny Corridors</h3>
           <p>A place to get nostalgic about Destiny. Fan-made quizzes and trivia games test how well you remember both games, their worlds, their weapons and their stories.</p>
-          <p>It is a non-commercial fan project, made by a player and not affiliated with Bungie. Flavour Text is the first game out, with more on their way. You can also write questions and read up in the info base.</p>
+          <p>It is a non-commercial fan project, made by a player and not affiliated with Bungie. There are more games on their way. You can also write questions and read up in the info base.</p>
         </div>
       </div>
 

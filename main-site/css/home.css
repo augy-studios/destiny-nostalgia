@@ -20,6 +20,9 @@
 .home-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
 .home-actions .btn { text-decoration: none; min-height: 48px; padding: 0 20px; gap: 10px; font-size: 0.98rem; font-weight: 700; }
 .home-actions .btn svg { width: 18px; height: 18px; }
+/* The outlined button (Host a party, next to Play the games) keeps the
+   hero's plain lettering instead of the outline style's spaced capitals. */
+.home-actions .btn-outline { text-transform: none; letter-spacing: normal; }
 .home-ghost {
   width: clamp(200px, 22vw, 280px);
   height: auto;
@@ -40,7 +43,6 @@
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 .home-band p { font-size: 1.02rem; font-weight: 600; }
-.home-games { display: flex; flex-wrap: wrap; gap: 8px; }
 .home-band .btn-outline { flex: none; gap: 10px; }
 .home-band .btn-outline:hover:not(:disabled) { background: var(--on-brand); border-color: var(--on-brand); color: var(--brand); }
 .home-band .btn-outline svg, .home-lore-go svg { width: 14px; height: 14px; }
