@@ -34,7 +34,7 @@
 // 4. Nothing under /api/ is ever cached. A cached round or leaderboard is a
 //    wrong answer, not a stale one.
 
-const VERSION = "destinycorridors-v37";
+const VERSION = "destinycorridors-v38";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 

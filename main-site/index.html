@@ -40,6 +40,22 @@
             }
             document.documentElement.setAttribute("data-mode", mode);
             document.documentElement.setAttribute("data-color-theme", colorTheme);
+
+            // Moving background setting: "moving", "still" or "off". It lives
+            // in the settings JSON as moving_background and is mirrored by
+            // js/settings.js (applyMovingBackground).
+            var movingBackground = "moving";
+            try {
+                var savedSettings = JSON.parse(localStorage.getItem(storagePrefix + ".settings"));
+                if (savedSettings !== null && typeof savedSettings === "object") {
+                    if (savedSettings.moving_background === "still" || savedSettings.moving_background === "off") {
+                        movingBackground = savedSettings.moving_background;
+                    }
+                }
+            } catch (error) {
+                // Unreadable storage: the default stays.
+            }
+            document.documentElement.setAttribute("data-motion", movingBackground);
         })();
     </script>
 
@@ -100,6 +116,29 @@
 </head>
 
 <body>
+    <!-- Decorative moving watermark. Its words are drawn by CSS (css/style.css),
+         so they are not page text. It sits behind everything. -->
+    <div class="watermark" aria-hidden="true">
+        <div class="watermark-field">
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+            <div class="watermark-row"><span class="watermark-run"></span><span class="watermark-run"></span></div>
+        </div>
+    </div>
+
     <!-- Edge tray: first child of body, outside anything with a transform. -->
     <div class="hud-right">
         <div id="tray" class="tray">
@@ -214,6 +253,14 @@
                 <span>Show timers</span>
                 <span class="switch-state"></span><span class="switch" aria-hidden="true"></span>
             </button>
+
+            <p class="modal-section-label">Moving background</p>
+            <div class="mode-toggle motion-toggle" id="motionToggle" role="group" aria-label="Moving background">
+                <button class="mode-btn" type="button" data-motion-choice="moving" aria-pressed="true">Moving</button>
+                <button class="mode-btn" type="button" data-motion-choice="still" aria-pressed="false">Still</button>
+                <button class="mode-btn" type="button" data-motion-choice="off" aria-pressed="false">Off</button>
+            </div>
+            <p class="mode-note">Moving stays still when your device asks for reduced motion.</p>
 
             <p class="mode-note">
                 Settings are kept in this browser. Anyone who picks the same name shares its leaderboard entry.

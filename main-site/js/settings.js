@@ -1,5 +1,6 @@
 // Player settings, kept in this browser. Storage key destinycorridors.settings
-// holds { name, auto_submit, auto_replay, show_timer }. There is no difficulty
+// holds { name, auto_submit, auto_replay, show_timer, moving_background }
+// where moving_background is "moving", "still" or "off". There is no difficulty
 // setting anywhere on this site. This file also wires up the settings modal
 // (the name form and the on/off switches) when its markup is on the page.
 
@@ -10,7 +11,10 @@ import { openModal, findElementById } from "./ui.js";
 const SETTINGS_STORAGE_KEY = "destinycorridors.settings";
 
 // What a player gets before they change anything.
-const DEFAULT_SETTINGS = { name: null, auto_submit: false, auto_replay: false, show_timer: true };
+const DEFAULT_SETTINGS = { name: null, auto_submit: false, auto_replay: false, show_timer: true, moving_background: "moving" };
+
+// The choices for the moving background setting.
+const MOVING_BACKGROUND_CHOICES = ["moving", "still", "off"];
 
 // The settings held in memory after the first read; null until then.
 let currentSettings = null;
@@ -44,6 +48,9 @@ function loadSettings() {
   loadedSettings.auto_replay = savedSettings.auto_replay === true;
   if (savedSettings.show_timer === false) {
     loadedSettings.show_timer = false;
+  }
+  if (MOVING_BACKGROUND_CHOICES.includes(savedSettings.moving_background)) {
+    loadedSettings.moving_background = savedSettings.moving_background;
   }
   // Adding scores automatically needs a name to add them under.
   if (!loadedSettings.name) {
@@ -81,6 +88,7 @@ export function saveSettings(changes) {
   } catch {
     // Kept for this page view only.
   }
+  applyMovingBackground();
   renderSettingsModal();
   const settingsAfter = getSettings();
   for (const listener of settingsListeners) {
@@ -99,6 +107,13 @@ export function onSettingsChange(listener) {
   return () => {
     return settingsListeners.delete(listener);
   };
+}
+
+// Puts the moving background choice on <html> as data-motion, so CSS can
+// show, still or hide the watermark. index.html does the same before first
+// paint so there is no flash.
+export function applyMovingBackground() {
+  document.documentElement.setAttribute("data-motion", getSettings().moving_background);
 }
 
 /* The modal. Only wired when its markup is on the page. */
@@ -133,6 +148,11 @@ function renderSettingsModal() {
         stateLabel.textContent = "Off";
       }
     }
+  });
+  document.querySelectorAll("#settingsModal [data-motion-choice]").forEach((choiceButton) => {
+    const isChosen = choiceButton.dataset.motionChoice === settings.moving_background;
+    choiceButton.setAttribute("aria-pressed", String(isChosen));
+    choiceButton.classList.toggle("active", isChosen);
   });
   const autoSubmitSwitch = document.querySelector('#settingsModal [data-setting="auto_submit"]');
   if (autoSubmitSwitch) {
@@ -213,5 +233,11 @@ export function initSettings() {
       saveSettings({ [settingName]: !getSettings()[settingName] });
     });
   });
+  document.querySelectorAll("#settingsModal [data-motion-choice]").forEach((choiceButton) => {
+    choiceButton.addEventListener("click", () => {
+      saveSettings({ moving_background: choiceButton.dataset.motionChoice });
+    });
+  });
+  applyMovingBackground();
   renderSettingsModal();
 }
