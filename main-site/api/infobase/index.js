@@ -34,7 +34,7 @@
 
 import { createHash } from "node:crypto";
 import { endpoint, HttpError } from "../_lib/http.js";
-import { rest, restAll, restCounted, rpc } from "../_lib/supabase.js";
+import { rest, restAll, restCounted, callRemoteProcedure } from "../_lib/supabase.js";
 
 // The columns every curated table shares, in the order the page reads them.
 // The row id and update stamp stay on the server. The sort order is sent:
@@ -573,7 +573,7 @@ async function countsAtOnce(game, words) {
     return null;
   }
   try {
-    const result = await rpc("destinycorridors_bungie_counts", { p_game: game, p_words: words });
+    const result = await callRemoteProcedure("destinycorridors_bungie_counts", { p_game: game, p_words: words });
     let kindCounts;
     let typeCounts;
     if (result) {

@@ -13,7 +13,7 @@
 //     base      0..1000 from the game itself (turnOutcome)
 //     progress  1000 for the first turn rising evenly to 2000 for the last,
 //               so later turns are worth more
-//     speed     how fast the turn was: 1500 at 0 ms, 1000 at the game's target
+//     speed     how fast the turn was: 1500 at 0 milliseconds, 1000 at the game's target
 //               time, falling evenly to 500 at three times the target, and
 //               never lower than that
 //     undo      1000 with no undo, less 80 for each undo that went back into
@@ -22,7 +22,7 @@
 //   total = round(sum of points * length * pace)
 //     length    1000 for one turn, plus 10 per extra turn, at most 1250
 //     pace      like speed but gentler, on the sum of the turn times:
-//               1200 at 0 ms, 1000 at n * target, 800 at three times that,
+//               1200 at 0 milliseconds, 1000 at n * target, 800 at three times that,
 //               never lower than 800
 // A turn's time runs from the moment the previous turn was finished on the
 // game's path (0 for the first) to the moment it was finished. A game that
@@ -45,8 +45,8 @@ export const RULES = {
   PACE_MAX: 1200,
   PACE_MIN: 800,
   // Anti-cheat limits, used by the server.
-  MIN_TURN_MS: 400,
-  MAX_GAME_MS: 2 * 60 * 60 * 1000,
+  MIN_TURN_MILLISECONDS: 400,
+  MAX_GAME_MILLISECONDS: 2 * 60 * 60 * 1000,
 };
 
 // The error thrown for a seed or log the rules cannot accept. `code` is a
@@ -182,8 +182,8 @@ function turnForState(definition, state, turnCount, lastTurnIndex) {
 export function trace(definition, seed, context, log) {
   const firstState = setupState(definition, seed, context);
   const turnCount = definition.turnCount(firstState);
-  const path = [{ state: firstState, t: 0 }];
-  const frames = [{ state: firstState, entry: null, t: 0, kind: "start", turn: 0 }];
+  const path = [{ state: firstState, time: 0 }];
+  const frames = [{ state: firstState, entry: null, time: 0, kind: "start", turn: 0 }];
   const undosByTurn = new Array(turnCount).fill(0);
 
   log.forEach((entry, entryIndex) => {
@@ -194,7 +194,7 @@ export function trace(definition, seed, context, log) {
       if (definition.isOver(topState) || !definition.validAction(topState, action)) {
         throw new RulesError("bad_action", `Step ${stepNumber} is not a legal move.`);
       }
-      path.push({ state: definition.apply(topState, action), t: time });
+      path.push({ state: definition.apply(topState, action), time });
     } else if (kind === "u") {
       if (path.length < 2 || !canUndoNow(definition, topState)) {
         throw new RulesError("bad_undo", `Step ${stepNumber} is an undo that is not allowed.`);
@@ -209,14 +209,14 @@ export function trace(definition, seed, context, log) {
     }
     const state = path[path.length - 1].state;
     const turn = turnForState(definition, state, turnCount, Math.max(0, turnCount - 1));
-    frames.push({ state, entry, t: time, kind, turn });
+    frames.push({ state, entry, time, kind, turn });
   });
 
   let endTime = 0;
   if (log.length) {
     endTime = log[log.length - 1][0];
   }
-  return { frames, path, undosByTurn, turnCount, endT: endTime };
+  return { frames, path, undosByTurn, turnCount, endTime };
 }
 
 // Per-turn times and undos along the path. `over` is false for a game that
@@ -240,12 +240,12 @@ export function summarise(definition, traceResult) {
   for (const step of traceResult.path.slice(1)) {
     const turnsFinishedNow = turnsDone(definition, step.state);
     while (finishedTurns < turnsFinishedNow) {
-      finishedAt[finishedTurns] = step.t;
+      finishedAt[finishedTurns] = step.time;
       finishedTurns += 1;
     }
     const isOpenedTimeMissing = openedAt[finishedTurns] === null || openedAt[finishedTurns] === undefined;
     if (finishedTurns < turnCount && isOpenedTimeMissing && isOpen(step.state)) {
-      openedAt[finishedTurns] = step.t;
+      openedAt[finishedTurns] = step.time;
     }
   }
   const over = finishedTurns >= turnCount && turnCount > 0;
@@ -265,27 +265,31 @@ export function summarise(definition, traceResult) {
     if (!isTimeMissing) {
       turnMilliseconds = Math.max(0, endTime - startTime);
     }
-    turns.push({ ms: turnMilliseconds, undos: traceResult.undosByTurn[turnIndex] });
+    turns.push({ milliseconds: turnMilliseconds, undos: traceResult.undosByTurn[turnIndex] });
   }
   const undos = traceResult.undosByTurn.reduce((total, undosInTurn) => {
     return total + undosInTurn;
   }, 0);
-  let playMs = null;
-  let durationMs = null;
+  let playMilliseconds = null;
+  let durationMilliseconds = null;
   if (over) {
-    playMs = turns.reduce((total, turn) => {
-      return total + turn.ms;
+    playMilliseconds = turns.reduce((total, turn) => {
+      return total + turn.milliseconds;
     }, 0);
-    durationMs = finishedAt[turnCount - 1];
+    durationMilliseconds = finishedAt[turnCount - 1];
   }
-  return { over, turns, undos, durationMs, playMs, endT: traceResult.endT };
+  return { over, turns, undos, durationMilliseconds, playMilliseconds, endTime: traceResult.endTime };
 }
 
-// The score of a finished game, with its working.
+// The score of a finished game, with its working. This result is the
+// "breakdown" that the finish endpoint sends to the browser, so two of its
+// field names are a wire format that older cached pages also read and keep
+// their short spelling on purpose: each turn's `ms` (its time in
+// milliseconds) and the game's `durationMs`.
 export function scoreGame(definition, traceResult, summary) {
   const turnCount = traceResult.turnCount;
   const state = traceResult.path[traceResult.path.length - 1].state;
-  const targetMilliseconds = definition.turnTargetMs;
+  const targetMilliseconds = definition.turnTargetMilliseconds;
   let sum = 0;
   const turns = summary.turns.map((turn, turnIndex) => {
     const outcome = definition.turnOutcome(state, turnIndex);
@@ -298,27 +302,27 @@ export function scoreGame(definition, traceResult, summary) {
       numericBase = 0;
     }
     const base = clamp(Math.round(numericBase), 0, 1000);
-    const points = turnPoints(base, turnIndex, turnCount, turn.ms, targetMilliseconds, turn.undos);
+    const points = turnPoints(base, turnIndex, turnCount, turn.milliseconds, targetMilliseconds, turn.undos);
     sum += points;
     return {
       turn: turnIndex + 1,
       base,
-      ms: turn.ms,
+      ms: turn.milliseconds,
       undos: turn.undos,
       progress: progressFactor(turnIndex, turnCount),
-      speed: turnSpeed(turn.ms, targetMilliseconds),
+      speed: turnSpeed(turn.milliseconds, targetMilliseconds),
       undoFactor: undoFactor(turn.undos),
       points,
     };
   });
   const length = lengthMultiplier(turnCount);
-  let paceMilliseconds = summary.playMs;
+  let paceMilliseconds = summary.playMilliseconds;
   if (paceMilliseconds === null || paceMilliseconds === undefined) {
-    paceMilliseconds = summary.durationMs;
+    paceMilliseconds = summary.durationMilliseconds;
   }
   const pace = gameSpeed(paceMilliseconds, turnCount * targetMilliseconds);
   const score = divRound(sum * length * pace, 1000000);
-  return { score, sum, length, pace, turns, durationMs: summary.durationMs, undos: summary.undos, turnCount };
+  return { score, sum, length, pace, turns, durationMs: summary.durationMilliseconds, undos: summary.undos, turnCount };
 }
 
 // Everything at once: the trace, its summary and, if the game was finished,
@@ -330,5 +334,5 @@ export function evaluate(definition, seed, context, log) {
   if (summary.over) {
     result = scoreGame(definition, traceResult, summary);
   }
-  return { tr: traceResult, summary, result };
+  return { traceResult, summary, result };
 }

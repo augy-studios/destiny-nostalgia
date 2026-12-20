@@ -15,7 +15,7 @@ import { PART_LABELS, PARTS, WEIGHTS, weaponsConfig } from "../games/flavour-tex
 
 // The "How to play" text for the weapons game.
 export function rulesHtml(definition) {
-  const targetSeconds = Math.round(definition.turnTargetMs / 1000);
+  const targetSeconds = Math.round(definition.turnTargetMilliseconds / 1000);
   return `
     <p>You get one line of flavour text, the lore printed under a weapon's name. Work out which weapon it belongs to.</p>
     <ul class="play-list">
@@ -51,7 +51,7 @@ function summaryCellHtml(partResult) {
 export function makeSummaryHtml(config, pieceLabel) {
   return function summaryHtml(run) {
     const state = run.session.state;
-    const rows = state.qs
+    const rows = state.questions
       .map((question, lineIndex) => {
         const mark = marking(question, state.answers[lineIndex], config);
         const cells = config.parts
@@ -91,7 +91,7 @@ export function makeSummaryHtml(config, pieceLabel) {
 // `done` when the player presses "See your score".
 export function makePlayScreen(config) {
   return function play(element, run, { over, done }) {
-    const { session, def: definition } = run;
+    const { session, definition } = run;
     const shouldShowMeter = getSettings().show_timer !== false;
     let meterHiddenAttribute = " hidden";
     if (shouldShowMeter) {
@@ -129,7 +129,7 @@ export function makePlayScreen(config) {
         const pickedCount = config.parts.filter((part) => {
           return state.picks[part] !== null && state.picks[part] !== undefined;
         }).length;
-        const askedCount = partsOf(state.qs[state.answers.length], config).length;
+        const askedCount = partsOf(state.questions[state.answers.length], config).length;
         let lockInText = "Pick at least one";
         if (pickedCount > 0) {
           lockInText = `Lock in ${pickedCount} of ${askedCount}`;
@@ -153,7 +153,7 @@ export function makePlayScreen(config) {
         return;
       }
       const isOpen = session.state.open && !session.over;
-      const speed = turnSpeed(session.turnElapsed(), definition.turnTargetMs);
+      const speed = turnSpeed(session.turnElapsed(), definition.turnTargetMilliseconds);
       meter.classList.toggle("is-paused", !isOpen);
       if (isOpen) {
         meterText.textContent = `Speed ×${(speed / 1000).toFixed(2)}`;
@@ -170,7 +170,7 @@ export function makePlayScreen(config) {
     // Pictures for the next line load while this one's answer shows.
     function preloadNextPictures() {
       const state = session.state;
-      const nextQuestion = state.qs[state.answers.length];
+      const nextQuestion = state.questions[state.answers.length];
       if (!nextQuestion || !nextQuestion.look) {
         return;
       }

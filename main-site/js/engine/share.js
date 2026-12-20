@@ -113,15 +113,16 @@ export async function shareReplay({ game, seed, context, log, title }) {
 
 // Reads a page address for a replay. Returns null if there is none, or a
 // description for openReplayLink: { kind: "short", id } or
-// { kind: "long", watch, seed, game, ctx } (ctx is the packed context).
-export function readReplayLink(params) {
-  let searchParams = params;
-  if (!(params instanceof URLSearchParams)) {
-    let paramsText = params;
-    if (paramsText === null || paramsText === undefined) {
-      paramsText = "";
+// { kind: "long", watch, seed, game, packedContext } (packedContext is the
+// text of the `ctx` query parameter, which keeps its short name in links).
+export function readReplayLink(queryParameters) {
+  let searchParams = queryParameters;
+  if (!(queryParameters instanceof URLSearchParams)) {
+    let queryText = queryParameters;
+    if (queryText === null || queryText === undefined) {
+      queryText = "";
     }
-    searchParams = new URLSearchParams(String(paramsText));
+    searchParams = new URLSearchParams(String(queryText));
   }
   const id = searchParams.get("r");
   if (id) {
@@ -136,7 +137,7 @@ export function readReplayLink(params) {
       watch: searchParams.get("watch"),
       seed: searchParams.get("seed"),
       game: searchParams.get("game"),
-      ctx: searchParams.get("ctx"),
+      packedContext: searchParams.get("ctx"),
     };
   }
   return null;
@@ -176,8 +177,8 @@ export async function resolveReplayLink(link) {
   const log = await unpackLog(raw.watch);
   let context = raw.context;
   if (context === undefined) {
-    if (raw.ctx) {
-      context = await unpackJson(raw.ctx);
+    if (raw.packedContext) {
+      context = await unpackJson(raw.packedContext);
     } else {
       context = {};
     }

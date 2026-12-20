@@ -180,7 +180,7 @@ function suggest(nameEntries, typedText, skippedKeys) {
 
 // The "How to play" text for the game's start page.
 export function rulesHtml(gameDefinition) {
-  const target = Math.round(gameDefinition.turnTargetMs / 1000);
+  const target = Math.round(gameDefinition.turnTargetMilliseconds / 1000);
   const worth = POINTS.map((points, zoomIndex) => {
     let zoomNote = "";
     if (zoomIndex === 0) {
@@ -201,7 +201,7 @@ export function rulesHtml(gameDefinition) {
 // did on it and the base points it earned.
 export function summaryHtml(run) {
   const state = run.session.state;
-  const rows = state.qs
+  const rows = state.questions
     .map((question, questionIndex) => {
       const result = state.results[questionIndex];
       if (!result) {
@@ -243,7 +243,7 @@ export function summaryHtml(run) {
 // { destroy }, which takes the screen down and stops its timers and listeners.
 export function play(element, run, { over, done }) {
   const session = run.session;
-  const gameDefinition = run.def;
+  const gameDefinition = run.definition;
   const showMeter = getSettings().show_timer !== false;
   const uniqueId = `cu-${Math.random().toString(36).slice(2, 8)}`;
   let meterHiddenAttribute = " hidden";
@@ -373,7 +373,7 @@ export function play(element, run, { over, done }) {
       messageElement.textContent = "Type a weapon's name first.";
       return;
     }
-    const question = session.state.qs[shownIndex(session.state)];
+    const question = session.state.questions[shownIndex(session.state)];
     // The picture's own answer is always allowed, even if the name list lacks it.
     let isKnownName = false;
     if (weaponNames) {
@@ -435,7 +435,7 @@ export function play(element, run, { over, done }) {
       wasBroken = oldImage.parentNode.classList.contains("is-broken");
     }
     const pictureIndex = shownIndex(session.state);
-    const drawnQuestion = session.state.qs[pictureIndex];
+    const drawnQuestion = session.state.questions[pictureIndex];
     stage.innerHTML = boardHtml(session.state);
     hydrateIcons(stage);
     const freshImage = stage.querySelector(".cu-img");
@@ -468,7 +468,7 @@ export function play(element, run, { over, done }) {
       return;
     }
     const isOpen = session.state.open && !session.over;
-    const speed = turnSpeed(session.turnElapsed(), gameDefinition.turnTargetMs);
+    const speed = turnSpeed(session.turnElapsed(), gameDefinition.turnTargetMilliseconds);
     meter.classList.toggle("is-paused", !isOpen);
     if (isOpen) {
       meterText.textContent = `Speed ×${(speed / 1000).toFixed(2)}`;
@@ -487,7 +487,7 @@ export function play(element, run, { over, done }) {
 
   // The next picture loads while this one's answer shows.
   function preloadNext() {
-    const nextQuestion = session.state.qs[session.state.results.length];
+    const nextQuestion = session.state.questions[session.state.results.length];
     if (nextQuestion) {
       new Image().src = imageUrl(nextQuestion.image);
     }
@@ -497,7 +497,7 @@ export function play(element, run, { over, done }) {
   function announce() {
     const state = session.state;
     const pictureIndex = shownIndex(state);
-    const question = state.qs[pictureIndex];
+    const question = state.questions[pictureIndex];
     if (!state.open) {
       const result = state.results[pictureIndex];
       if (result && result.solved) {
@@ -509,7 +509,7 @@ export function play(element, run, { over, done }) {
       const level = zoomLevel(state);
       liveRegion.textContent = `${state.guesses[state.guesses.length - 1]} is wrong. Zoom ${level + 1} of ${ZOOMS.length}, worth up to ${POINTS[level]}.`;
     } else {
-      liveRegion.textContent = `Picture ${pictureIndex + 1} of ${state.qs.length}. Zoom 1 of ${ZOOMS.length}.`;
+      liveRegion.textContent = `Picture ${pictureIndex + 1} of ${state.questions.length}. Zoom 1 of ${ZOOMS.length}.`;
     }
   }
 
@@ -534,7 +534,7 @@ export function play(element, run, { over, done }) {
       return;
     }
     const state = session.state;
-    const currentQuestion = state.qs[shownIndex(state)];
+    const currentQuestion = state.questions[shownIndex(state)];
     // An image that was already swapped out may still report late: ignore it.
     if (!currentQuestion || failedImage.getAttribute("src") !== imageUrl(currentQuestion.image)) {
       return;

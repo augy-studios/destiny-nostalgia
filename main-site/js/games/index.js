@@ -14,8 +14,8 @@
 //     art: "/images/games/location-finder.webp",  // optional: the gallery card's
 //                                            // picture, 16:9, a shot of the game
 //     rulesVersion: 1,              // raise when scoring or setup changes
-//     turnTargetMs: 20000,          // a good time for one turn, for speed scoring
-//     minTurnMs: 400,               // optional: quickest believable turn (default 400)
+//     turnTargetMilliseconds: 20000,          // a good time for one turn, for speed scoring
+//     minTurnMilliseconds: 400,               // optional: quickest believable turn (default 400)
 //     turnName: "picture",          // optional: what one turn is called on the
 //                                   // score page and in party standings (default "line")
 //
@@ -36,7 +36,7 @@
 //                                            { text, code, number }; context is
 //                                            what the server handed over at start;
 //                                            rng() gives uint32s (see engine/seed.js
-//                                            for randInt and shuffle).
+//                                            for randomInteger and shuffle).
 //     turnCount(state) -> count
 //     currentTurn(state) -> index            0-based; may equal the count once over
 //     validAction(state, action) -> bool     action must be plain JSON

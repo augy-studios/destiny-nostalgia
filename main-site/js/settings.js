@@ -4,7 +4,7 @@
 // (the name form and the on/off switches) when its markup is on the page.
 
 import { call, errorText } from "./api.js";
-import { openModal, $ } from "./ui.js";
+import { openModal, findElementById } from "./ui.js";
 
 // The localStorage key the settings are saved under.
 const SETTINGS_STORAGE_KEY = "destinycorridors.settings";
@@ -106,20 +106,20 @@ export function onSettingsChange(listener) {
 // Updates the modal to show the current settings: the saved name, the state
 // of each switch, and whether automatic adding is allowed.
 function renderSettingsModal() {
-  if (!$("settingsModal")) {
+  if (!findElementById("settingsModal")) {
     return;
   }
   const settings = getSettings();
-  const clearNameButton = $("clearNameBtn");
+  const clearNameButton = findElementById("clearNameBtn");
   if (clearNameButton) {
     clearNameButton.classList.toggle("hidden", !settings.name);
   }
-  if ($("savedName")) {
+  if (findElementById("savedName")) {
     let nameText = "Not set";
     if (settings.name !== null && settings.name !== undefined) {
       nameText = settings.name;
     }
-    $("savedName").textContent = `Now: ${nameText}`;
+    findElementById("savedName").textContent = `Now: ${nameText}`;
   }
 
   document.querySelectorAll("#settingsModal [data-setting]").forEach((switchElement) => {
@@ -138,7 +138,7 @@ function renderSettingsModal() {
   if (autoSubmitSwitch) {
     autoSubmitSwitch.disabled = !settings.name;
   }
-  const autoNote = $("autoNote");
+  const autoNote = findElementById("autoNote");
   if (autoNote) {
     autoNote.classList.toggle("hidden", Boolean(settings.name));
   }
@@ -148,15 +148,15 @@ function renderSettingsModal() {
 // score submission gets), then saves it. Shows a message either way.
 async function onSaveName(event) {
   event.preventDefault();
-  const nameInput = $("settingsName");
-  const messageElement = $("nameMsg");
+  const nameInput = findElementById("settingsName");
+  const messageElement = findElementById("nameMsg");
   const enteredName = nameInput.value.trim();
   if (!enteredName) {
     messageElement.textContent = "Enter a name.";
     nameInput.focus();
     return;
   }
-  $("saveNameBtn").disabled = true;
+  findElementById("saveNameBtn").disabled = true;
   messageElement.textContent = "";
   try {
     // The server cleans and checks it, the same check a submission gets.
@@ -173,17 +173,17 @@ async function onSaveName(event) {
   } catch (error) {
     messageElement.textContent = errorText(error, "Checking a name needs a connection.");
   } finally {
-    $("saveNameBtn").disabled = false;
+    findElementById("saveNameBtn").disabled = false;
   }
 }
 
 // Opens the settings modal with a clean name form.
 export function openSettings() {
-  if ($("nameMsg")) {
-    $("nameMsg").textContent = "";
+  if (findElementById("nameMsg")) {
+    findElementById("nameMsg").textContent = "";
   }
-  if ($("settingsName")) {
-    $("settingsName").value = "";
+  if (findElementById("settingsName")) {
+    findElementById("settingsName").value = "";
   }
   renderSettingsModal();
   openModal("settingsModal");
@@ -192,19 +192,19 @@ export function openSettings() {
 // Connects the settings button, the name form, the clear-name button and the
 // switches to their handlers, and draws the modal's first state.
 export function initSettings() {
-  const settingsButton = $("settingsBtn");
+  const settingsButton = findElementById("settingsBtn");
   if (settingsButton) {
     settingsButton.addEventListener("click", openSettings);
   }
-  const nameForm = $("nameForm");
+  const nameForm = findElementById("nameForm");
   if (nameForm) {
     nameForm.addEventListener("submit", onSaveName);
   }
-  const clearNameButton = $("clearNameBtn");
+  const clearNameButton = findElementById("clearNameBtn");
   if (clearNameButton) {
     clearNameButton.addEventListener("click", () => {
       saveSettings({ name: null });
-      $("nameMsg").textContent = "Name cleared.";
+      findElementById("nameMsg").textContent = "Name cleared.";
     });
   }
   document.querySelectorAll("#settingsModal [data-setting]").forEach((switchElement) => {

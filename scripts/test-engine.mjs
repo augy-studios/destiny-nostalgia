@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { GAMES } from "../main-site/js/games/index.js";
-import { newSeed, parseSeed, randomSource, randInt, shuffle } from "../main-site/js/engine/seed.js";
+import { newSeed, parseSeed, randomSource, randomInteger, shuffle } from "../main-site/js/engine/seed.js";
 import { GameSession } from "../main-site/js/engine/session.js";
 import { evaluate, setupState, progressFactor, turnPoints, turnSpeed, gameSpeed, undoFactor } from "../main-site/js/engine/rules.js";
 import { cleanLog, packLog, unpackLog } from "../main-site/js/engine/record.js";
@@ -22,14 +22,14 @@ const TEST = {
   code: "TD",
   title: "Test Digits",
   rulesVersion: 1,
-  turnTargetMs: 5000,
+  turnTargetMilliseconds: 5000,
   setup(seed, context, random) {
     let turnTotal = context.turns;
     if (turnTotal === null || turnTotal === undefined) {
       turnTotal = 4;
     }
     const targets = Array.from({ length: turnTotal }, () => {
-      return randInt(random, 10);
+      return randomInteger(random, 10);
     });
     return { targets, guesses: [], order: shuffle([0, 1, 2, 3, 4], random) };
   },
@@ -261,7 +261,7 @@ await check("the server rejects impossible clocks and too fast turns", () => {
 // frames describe themselves in words.
 await check("a replay has a frame per log entry, undos included", () => {
   const session = playGame("TD-BCDF-GHJK", [{ elapsed: 900, right: true }, { elapsed: 400, undo: true }, ...rightAll(1200)]);
-  const replay = new ReplayController({ def: TEST, seed: session.seed, context: session.context, log: session.log });
+  const replay = new ReplayController({ definition: TEST, seed: session.seed, context: session.context, log: session.log });
   assert.equal(replay.steps, session.log.length);
   assert.equal(replay.frames[2].kind, "u");
   assert.equal(replay.frames[2].state.guesses.length, 0);
@@ -308,9 +308,9 @@ await check("a game with isTurnOpen stops the clock between turns", () => {
   assert.equal(session.turnElapsed(), 5000);
   assert.ok(session.act(session.state.targets[1]));
   const { summary, result } = evaluate(OPEN, session.seed, session.context, session.log);
-  assert.deepEqual(summary.turns.map((turn) => { return turn.ms; }), [3000, 5000]);
-  assert.equal(summary.playMs, 8000);
-  assert.equal(summary.durationMs, 65000);
+  assert.deepEqual(summary.turns.map((turn) => { return turn.milliseconds; }), [3000, 5000]);
+  assert.equal(summary.playMilliseconds, 8000);
+  assert.equal(summary.durationMilliseconds, 65000);
   // Pace is on the 8 s of play, so it matches a game played without the pause.
   const plain = evaluate(TEST, "TD-BCDF-GHJK", { turns: 2 }, [[3000, "a", session.state.targets[0]], [8000, "a", session.state.targets[1]]]).result;
   assert.equal(result.score, plain.score);
@@ -401,7 +401,7 @@ await check("Flavour Text builds sound-alike questions, never takes points for a
   const session = new GameSession(flavourText, seed, context, { clock: () => { return now; } });
   assert.equal(session.act({ lock: true }), false); // nothing picked yet
   for (let lineIndex = 0; lineIndex < 10; lineIndex += 1) {
-    const question = session.state.qs[lineIndex];
+    const question = session.state.questions[lineIndex];
     now += 3000;
     // Right name, wrong rarity: the wrong one costs nothing.
     assert.ok(session.act({ pick: "name", i: question.name.k }));
@@ -425,7 +425,7 @@ await check("Flavour Text builds sound-alike questions, never takes points for a
   const { result } = judge(flavourText, seed, context, session.log, now + 500);
   assert.equal(result.score, local.score);
   // Everything right is 1000 a line, whatever was not asked.
-  for (const question of session.state.qs) {
+  for (const question of session.state.questions) {
     const everythingRight = Object.fromEntries(
       PARTS.filter((part) => {
         return question[part];
@@ -436,7 +436,7 @@ await check("Flavour Text builds sound-alike questions, never takes points for a
     assert.equal(marking(question, everythingRight).base, 1000);
   }
   // A line asking every part is worth the listed points.
-  const full = session.state.qs.find((question) => {
+  const full = session.state.questions.find((question) => {
     return PARTS.every((part) => {
       return question[part];
     });
@@ -445,7 +445,7 @@ await check("Flavour Text builds sound-alike questions, never takes points for a
     assert.deepEqual(worthOf(full), { name: 350, look: 250, element: 150, foundry: 150, rarity: 100 });
   }
   // An element pick is marked like the others, and can be cleared.
-  const withElement = session.state.qs.find((question) => { return question.element; });
+  const withElement = session.state.questions.find((question) => { return question.element; });
   assert.ok(marking(withElement, { element: withElement.element.k }).base > 0);
   assert.equal(marking(withElement, { element: (withElement.element.k + 1) % 4 }).base, 0);
 });
@@ -493,7 +493,7 @@ await check("Flavour Text still replays games from before the element part, at t
   const seed = parseSeed("FT-BCDF-GHJK");
   let now = 0;
   const session = new GameSession(flavourText, seed, oldContext, { clock: () => { return now; } });
-  for (const question of session.state.qs) {
+  for (const question of session.state.questions) {
     assert.equal(question.element, null);
     // The points it was played for: 400, 300, 200 and 100 shared out.
     if (question.look && question.foundry) {
@@ -513,7 +513,7 @@ await check("Flavour Text still replays games from before the element part, at t
   assert.throws(() => { return new GameSession(flavourText, seed, bad, { clock: () => { return now; } }); });
   for (let lineIndex = 0; lineIndex < 10; lineIndex += 1) {
     now += 3000;
-    assert.ok(session.act({ pick: "name", i: session.state.qs[lineIndex].name.k }));
+    assert.ok(session.act({ pick: "name", i: session.state.questions[lineIndex].name.k }));
     assert.equal(session.act({ pick: "element", i: 0 }), false);
     assert.ok(session.act({ lock: true }));
     if (lineIndex < 9) {
@@ -609,7 +609,7 @@ await check("Flavour Text [Armour] asks class and slot, maps class items, shares
 
   let now = 0;
   const session = new GameSession(flavourArmour, armourSeed, armourContextResult, { clock: () => { return now; } });
-  for (const question of session.state.qs) {
+  for (const question of session.state.questions) {
     // The class options are the three classes, shuffled.
     if (question.class !== null) {
       assert.deepEqual([...question.class.o].sort(), ["Hunter", "Titan", "Warlock"]);
@@ -629,7 +629,7 @@ await check("Flavour Text [Armour] asks class and slot, maps class items, shares
   }
   // A line asking every part is worth the listed points; one without a class
   // or a picture hands those points to the others.
-  const fullLine = session.state.qs.find((question) => {
+  const fullLine = session.state.questions.find((question) => {
     return ARMOUR_PARTS.every((part) => {
       return question[part];
     });
@@ -637,7 +637,7 @@ await check("Flavour Text [Armour] asks class and slot, maps class items, shares
   if (fullLine) {
     assert.deepEqual(armourWorthOf(fullLine), { name: 400, look: 250, class: 150, slot: 100, rarity: 100 });
   }
-  const noClassLine = session.state.qs.find((question) => {
+  const noClassLine = session.state.questions.find((question) => {
     return question.class === null && question.look !== null && question.slot !== null;
   });
   if (noClassLine) {
@@ -646,7 +646,7 @@ await check("Flavour Text [Armour] asks class and slot, maps class items, shares
 
   assert.equal(session.act({ lock: true }), false); // nothing picked yet
   for (let lineIndex = 0; lineIndex < 10; lineIndex += 1) {
-    const question = session.state.qs[lineIndex];
+    const question = session.state.questions[lineIndex];
     now += 3000;
     // Right name, wrong rarity: the wrong one costs nothing.
     assert.ok(session.act({ pick: "name", i: question.name.k }));
@@ -734,7 +734,7 @@ await check("Close Up builds ten pictures, marks a guess by zoom, and verifies",
 
   // The answer to the picture at the given position in this game.
   function answerAt(pictureIndex) {
-    return session.state.qs[pictureIndex].answer;
+    return session.state.questions[pictureIndex].answer;
   }
 
   // Picture 1: right first time.
@@ -769,8 +769,8 @@ await check("Close Up builds ten pictures, marks a guess by zoom, and verifies",
   assert.equal(session.state.results[3].solved, false);
   assert.ok(session.act({ next: true }));
   // Picture 5: right by family ("Bad News XF4354" is "Bad News").
-  let familyGuess = `${session.state.qs[4].answer} XF4354`;
-  if (session.state.qs[4].answer === "Bad News") {
+  let familyGuess = `${session.state.questions[4].answer} XF4354`;
+  if (session.state.questions[4].answer === "Bad News") {
     familyGuess = "Bad News XF4354";
   }
   now += 2000;
@@ -849,7 +849,7 @@ await check("Close Up's Legendary and Exotic choices use only their tier, and pl
   const session = new GameSession(closeUpLegendary, legendarySeed, legendaryContext, { clock: () => { return now; } });
   for (let pictureIndex = 0; pictureIndex < 10; pictureIndex += 1) {
     now += 2000;
-    assert.ok(session.act({ guess: session.state.qs[pictureIndex].answer }));
+    assert.ok(session.act({ guess: session.state.questions[pictureIndex].answer }));
     if (pictureIndex < 9) {
       assert.ok(session.act({ next: true }));
     }
@@ -923,10 +923,10 @@ await check("Close Up contexts carry spares, and a swap is valid only before a g
   const session = new GameSession(closeUp, seed, context, { clock: () => { return now; } });
   // A swap before any guess puts the first spare in this picture's place.
   now += 1000;
-  assert.equal(session.state.qs[0].answer, context.q[0].a);
+  assert.equal(session.state.questions[0].answer, context.q[0].a);
   assert.ok(session.act({ swap: true }));
-  assert.equal(session.state.qs[0].answer, context.p[0].a);
-  assert.equal(session.state.qs.length, 10);
+  assert.equal(session.state.questions[0].answer, context.p[0].a);
+  assert.equal(session.state.questions.length, 10);
   assert.equal(session.state.swaps, 1);
   assert.equal(session.state.open, true);
   assert.equal(session.state.results.length, 0);
@@ -946,15 +946,15 @@ await check("Close Up contexts carry spares, and a swap is valid only before a g
   now += 1000;
   assert.ok(session.act({ swap: true }));
   assert.ok(session.act({ swap: true }));
-  assert.equal(session.state.qs[1].answer, context.p[2].a);
+  assert.equal(session.state.questions[1].answer, context.p[2].a);
   assert.equal(session.act({ swap: true }), false);
   assert.equal(session.state.swaps, 3);
   // The rest of the game, then the server's judge agrees on the score.
-  assert.ok(session.act({ guess: session.state.qs[1].answer }));
+  assert.ok(session.act({ guess: session.state.questions[1].answer }));
   for (let pictureIndex = 2; pictureIndex < 10; pictureIndex += 1) {
     assert.ok(session.act({ next: true }));
     now += 2000;
-    assert.ok(session.act({ guess: session.state.qs[pictureIndex].answer }));
+    assert.ok(session.act({ guess: session.state.questions[pictureIndex].answer }));
   }
   assert.ok(session.over);
   const { result } = judge(closeUp, seed, context, session.log, now + 500);
@@ -983,7 +983,7 @@ await check("A Close Up context without spares (an old game) still plays and ver
   assert.equal(session.act({ swap: true }), false);
   for (let pictureIndex = 0; pictureIndex < 10; pictureIndex += 1) {
     now += 2000;
-    assert.ok(session.act({ guess: session.state.qs[pictureIndex].answer }));
+    assert.ok(session.act({ guess: session.state.questions[pictureIndex].answer }));
     if (pictureIndex < 9) {
       assert.ok(session.act({ next: true }));
     }
@@ -1042,7 +1042,7 @@ await check("The server's picture check swaps broken pictures for the next candi
   const session = new GameSession(closeUp, seed, fixedContext, { clock: () => { return now; } });
   for (let pictureIndex = 0; pictureIndex < 10; pictureIndex += 1) {
     now += 2000;
-    assert.ok(session.act({ guess: session.state.qs[pictureIndex].answer }));
+    assert.ok(session.act({ guess: session.state.questions[pictureIndex].answer }));
     if (pictureIndex < 9) {
       assert.ok(session.act({ next: true }));
     }
@@ -1121,7 +1121,7 @@ function playTimeline(definition, seedText, context, offset = 0) {
   const turns = definition.turnCount(session.state);
   for (let turnIndex = 0; turnIndex < turns; turnIndex += 1) {
     now += 4000;
-    const question = session.state.qs[turnIndex];
+    const question = session.state.questions[turnIndex];
     let placement = { day: question.answer + offset };
     if (question.line === "lore") {
       placement = { slot: question.answer };
@@ -1277,7 +1277,7 @@ await check("Timeline's lore pool is in sort_order, with era runs as bands and a
   assert.equal(context.r, undefined);
   assert.ok(JSON.stringify(context).length < 4000);
   const state = timelineLore.setup(parseSeed("TLL-BCDF-GHJK"), context);
-  assert.ok(state.qs.every((question) => { return question.era !== ""; }));
+  assert.ok(state.questions.every((question) => { return question.era !== ""; }));
   assert.equal(timelineLore.contextFor({ lore: seedTables.lore.slice(0, 2) }, parseSeed("TLL-BCDF-GHJK")), null);
 });
 
@@ -1332,7 +1332,7 @@ await check("Timeline's mixed game has both lines, plays, verifies, and is regis
   assert.equal(result.score, session.localResult().score);
   assert.ok(result.score > 0);
   // Landmarks and replays: every frame can describe and draw itself.
-  const controller = new ReplayController({ def: timelineMixed, seed, context, log: session.log });
+  const controller = new ReplayController({ definition: timelineMixed, seed, context, log: session.log });
   assert.ok(controller.frames.length > 10);
   const states = controller.frames.map((frame) => { return frame.state; });
   for (const state of states) {
@@ -1360,13 +1360,13 @@ await check("Timeline's replay captions read well", () => {
   const seed = parseSeed("TL2-BCDF-GHJK");
   const context = timelineDestiny2.contextFor({ releases: seedTables.releases }, seed);
   const state = timelineDestiny2.setup(seed, context);
-  const question = state.qs[0];
+  const question = state.questions[0];
   const caption = timelineDestiny2.describeAction({ day: question.answer + 21 }, state);
   assert.match(caption, /^placed \d{1,2} [A-Z][a-z]{2} \d{4} \(3 weeks late\)$/);
   assert.equal(timelineDestiny2.describeAction({ next: true }, state), "next question");
   const loreSeed = parseSeed("TLL-BCDF-GHJK");
   const loreState = timelineLore.setup(loreSeed, timelineLore.contextFor({ lore: seedTables.lore }, loreSeed));
-  const loreQuestion = loreState.qs[0];
+  const loreQuestion = loreState.questions[0];
   const slot = Math.min(29, loreQuestion.answer + 2);
   assert.match(timelineLore.describeAction({ slot }, loreState), /^placed position \d+ of 30, .+ \((2 events too late|exactly right)\)$/);
 });
@@ -1410,8 +1410,8 @@ await check("Timeline's damaged contexts throw, and the range clamp holds", () =
   assert.equal(clampDay(range, 250), 200);
   assert.equal(clampDay(range, 150), 150);
   const state = timelineMixed.setup(seed, good);
-  const datedQuestion = state.qs.find((question) => { return question.line === "dated"; });
-  const loreQuestionInState = state.qs.find((question) => { return question.line === "lore"; });
+  const datedQuestion = state.questions.find((question) => { return question.line === "dated"; });
+  const loreQuestionInState = state.questions.find((question) => { return question.line === "lore"; });
   assert.equal(valueFromFraction(state, datedQuestion, -3), state.range.start);
   assert.equal(valueFromFraction(state, datedQuestion, 9), state.range.end);
   assert.equal(valueFromFraction(state, loreQuestionInState, 1), 29);

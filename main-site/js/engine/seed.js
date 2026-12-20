@@ -45,9 +45,9 @@ export function randomSource(seedNumber) {
 // A whole number in [0, upperBound), every value equally likely. Values from
 // the top of the generator's range that would favour small numbers are thrown
 // away, which is why this can draw more than once from the source.
-export function randInt(randomNumberSource, upperBound) {
+export function randomInteger(randomNumberSource, upperBound) {
   if (!Number.isInteger(upperBound) || upperBound < 1 || upperBound > TWO_TO_THE_32) {
-    throw new RangeError("randInt needs a whole number from 1 to 2^32");
+    throw new RangeError("randomInteger needs a whole number from 1 to 2^32");
   }
   const limit = TWO_TO_THE_32 - (TWO_TO_THE_32 % upperBound);
   let drawnNumber = randomNumberSource();
@@ -63,7 +63,7 @@ export function randInt(randomNumberSource, upperBound) {
 export function shuffle(list, randomNumberSource) {
   const shuffled = list.slice();
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const swapIndex = randInt(randomNumberSource, index + 1);
+    const swapIndex = randomInteger(randomNumberSource, index + 1);
     [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
   }
   return shuffled;

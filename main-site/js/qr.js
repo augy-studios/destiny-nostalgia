@@ -11,45 +11,45 @@
 // returns an SVG string ready to set as innerHTML.
 
 // Lookup tables for arithmetic in GF(256), the number system that
-// Reed-Solomon error correction works in. GF_EXP[power] is 2 to that power,
-// GF_LOG is the reverse lookup. GF_EXP is doubled in length so that two
+// Reed-Solomon error correction works in. GALOIS_FIELD_EXPONENTS[power] is 2 to that power,
+// GALOIS_FIELD_LOGARITHMS is the reverse lookup. GALOIS_FIELD_EXPONENTS is doubled in length so that two
 // logs can be added together without wrapping round first.
-const GF_EXP = new Uint8Array(512);
-const GF_LOG = new Uint8Array(256);
+const GALOIS_FIELD_EXPONENTS = new Uint8Array(512);
+const GALOIS_FIELD_LOGARITHMS = new Uint8Array(256);
 
 // Fills the two tables above once, when the file is first loaded.
 (function buildTables() {
   let value = 1;
   for (let power = 0; power < 255; power += 1) {
-    GF_EXP[power] = value;
-    GF_LOG[value] = power;
+    GALOIS_FIELD_EXPONENTS[power] = value;
+    GALOIS_FIELD_LOGARITHMS[value] = power;
     value <<= 1;
     if (value & 0x100) {
       value ^= 0x11d;
     }
   }
   for (let power = 255; power < 512; power += 1) {
-    GF_EXP[power] = GF_EXP[power - 255];
+    GALOIS_FIELD_EXPONENTS[power] = GALOIS_FIELD_EXPONENTS[power - 255];
   }
 })();
 
 // Multiplies two numbers in GF(256) using the log tables.
-function gfMul(left, right) {
+function galoisMultiply(left, right) {
   if (left === 0 || right === 0) {
     return 0;
   }
-  return GF_EXP[GF_LOG[left] + GF_LOG[right]];
+  return GALOIS_FIELD_EXPONENTS[GALOIS_FIELD_LOGARITHMS[left] + GALOIS_FIELD_LOGARITHMS[right]];
 }
 
 // Builds the Reed-Solomon generator polynomial of the given degree: the
 // product of (x - 2^0)(x - 2^1)... up to the degree. Returns its coefficients.
-function rsGeneratorPoly(degree) {
+function reedSolomonGenerator(degree) {
   let polynomial = [1];
   for (let step = 0; step < degree; step += 1) {
     const nextPolynomial = new Array(polynomial.length + 1).fill(0);
     for (let position = 0; position < polynomial.length; position += 1) {
       nextPolynomial[position] ^= polynomial[position];
-      nextPolynomial[position + 1] ^= gfMul(polynomial[position], GF_EXP[step]);
+      nextPolynomial[position + 1] ^= galoisMultiply(polynomial[position], GALOIS_FIELD_EXPONENTS[step]);
     }
     polynomial = nextPolynomial;
   }
@@ -58,8 +58,8 @@ function rsGeneratorPoly(degree) {
 
 // Works out the error correction codewords for one block of data bytes by
 // polynomial long division against the generator polynomial.
-function rsEncode(data, errorCorrectionCount) {
-  const generator = rsGeneratorPoly(errorCorrectionCount);
+function reedSolomonEncode(data, errorCorrectionCount) {
+  const generator = reedSolomonGenerator(errorCorrectionCount);
   const result = new Array(errorCorrectionCount).fill(0);
 
   for (const byte of data) {
@@ -67,7 +67,7 @@ function rsEncode(data, errorCorrectionCount) {
     result.shift();
     result.push(0);
     for (let index = 0; index < errorCorrectionCount; index += 1) {
-      result[index] ^= gfMul(generator[index + 1], factor);
+      result[index] ^= galoisMultiply(generator[index + 1], factor);
     }
   }
   return result;
@@ -78,18 +78,18 @@ function rsEncode(data, errorCorrectionCount) {
 // is far more than a pairing URL needs. The ceiling is 9 rather than a
 // rounder number because byte mode switches from an 8 bit character count to
 // a 16 bit one at version 10, and buildBitStream below writes the 8 bit one.
-// Keys of each entry: total = all codewords, ec = error correction codewords
+// Keys of each entry: total = all codewords, errorCorrectionCodewords = error correction codewords
 // per block, groups = list of [number of blocks, data codewords per block].
 const VERSIONS = {
-  1: { total: 26, ec: 10, groups: [[1, 16]] },
-  2: { total: 44, ec: 16, groups: [[1, 28]] },
-  3: { total: 70, ec: 26, groups: [[1, 44]] },
-  4: { total: 100, ec: 18, groups: [[2, 32]] },
-  5: { total: 134, ec: 24, groups: [[2, 43]] },
-  6: { total: 172, ec: 16, groups: [[4, 27]] },
-  7: { total: 196, ec: 18, groups: [[4, 31]] },
-  8: { total: 242, ec: 22, groups: [[2, 38], [2, 39]] },
-  9: { total: 292, ec: 22, groups: [[3, 36], [2, 37]] },
+  1: { total: 26, errorCorrectionCodewords: 10, groups: [[1, 16]] },
+  2: { total: 44, errorCorrectionCodewords: 16, groups: [[1, 28]] },
+  3: { total: 70, errorCorrectionCodewords: 26, groups: [[1, 44]] },
+  4: { total: 100, errorCorrectionCodewords: 18, groups: [[2, 32]] },
+  5: { total: 134, errorCorrectionCodewords: 24, groups: [[2, 43]] },
+  6: { total: 172, errorCorrectionCodewords: 16, groups: [[4, 27]] },
+  7: { total: 196, errorCorrectionCodewords: 18, groups: [[4, 31]] },
+  8: { total: 242, errorCorrectionCodewords: 22, groups: [[2, 38], [2, 39]] },
+  9: { total: 292, errorCorrectionCodewords: 22, groups: [[3, 36], [2, 37]] },
 };
 
 const MAX_VERSION = 9;
@@ -216,7 +216,7 @@ function interleave(codewords, version) {
     for (let blockNumber = 0; blockNumber < blockCount; blockNumber += 1) {
       const data = codewords.slice(offset, offset + blockSize);
       offset += blockSize;
-      blocks.push({ data, ec: rsEncode(data, versionInfo.ec) });
+      blocks.push({ data, errorCorrection: reedSolomonEncode(data, versionInfo.errorCorrectionCodewords) });
     }
   }
 
@@ -231,9 +231,9 @@ function interleave(codewords, version) {
       }
     }
   }
-  for (let index = 0; index < versionInfo.ec; index += 1) {
+  for (let index = 0; index < versionInfo.errorCorrectionCodewords; index += 1) {
     for (const block of blocks) {
-      result.push(block.ec[index]);
+      result.push(block.errorCorrection[index]);
     }
   }
   return result;
@@ -253,9 +253,9 @@ function createMatrix(version) {
   });
 
   // Sets one module to a fixed value and marks it as not available for data.
-  const setFixed = (row, col, value) => {
-    modules[row][col] = value;
-    reserved[row][col] = true;
+  const setFixed = (row, column, value) => {
+    modules[row][column] = value;
+    reserved[row][column] = true;
   };
 
   // Finder patterns and their separators.
@@ -263,8 +263,8 @@ function createMatrix(version) {
     for (let rowOffset = -1; rowOffset <= 7; rowOffset += 1) {
       for (let colOffset = -1; colOffset <= 7; colOffset += 1) {
         const row = top + rowOffset;
-        const col = left + colOffset;
-        if (row < 0 || row >= size || col < 0 || col >= size) {
+        const column = left + colOffset;
+        if (row < 0 || row >= size || column < 0 || column >= size) {
           continue;
         }
         const isOnRing = (rowOffset >= 0 && rowOffset <= 6 && (colOffset === 0 || colOffset === 6)) ||
@@ -274,7 +274,7 @@ function createMatrix(version) {
         if (isOnRing || isInCore) {
           moduleValue = 1;
         }
-        setFixed(row, col, moduleValue);
+        setFixed(row, column, moduleValue);
       }
     }
   };
@@ -296,11 +296,11 @@ function createMatrix(version) {
   // Alignment patterns, skipping the three that would sit on a finder.
   const centres = ALIGNMENT_CENTRES[version];
   for (const row of centres) {
-    for (const col of centres) {
+    for (const column of centres) {
       const isOnFinder =
-        (row <= 8 && col <= 8) ||
-        (row <= 8 && col >= size - 9) ||
-        (row >= size - 9 && col <= 8);
+        (row <= 8 && column <= 8) ||
+        (row <= 8 && column >= size - 9) ||
+        (row >= size - 9 && column <= 8);
       if (isOnFinder) {
         continue;
       }
@@ -311,7 +311,7 @@ function createMatrix(version) {
           if (ring === 1) {
             alignmentValue = 0;
           }
-          setFixed(row + rowOffset, col + colOffset, alignmentValue);
+          setFixed(row + rowOffset, column + colOffset, alignmentValue);
         }
       }
     }
@@ -321,9 +321,9 @@ function createMatrix(version) {
   if (version >= 7) {
     for (let bitIndex = 0; bitIndex < 18; bitIndex += 1) {
       const row = Math.floor(bitIndex / 3);
-      const col = bitIndex % 3;
-      setFixed(size - 11 + col, row, 0);
-      setFixed(row, size - 11 + col, 0);
+      const column = bitIndex % 3;
+      setFixed(size - 11 + column, row, 0);
+      setFixed(row, size - 11 + column, 0);
     }
   }
 
@@ -379,8 +379,8 @@ function placeData(matrix, codewords) {
       if (isGoingUpward) {
         row = size - 1 - step;
       }
-      for (const col of [rightColumn, rightColumn - 1]) {
-        if (reserved[row][col]) {
+      for (const column of [rightColumn, rightColumn - 1]) {
+        if (reserved[row][column]) {
           continue;
         }
         let bitValue = 0;
@@ -388,7 +388,7 @@ function placeData(matrix, codewords) {
           bitValue = bits[bitIndex];
           bitIndex += 1;
         }
-        modules[row][col] = bitValue;
+        modules[row][column] = bitValue;
       }
     }
     isGoingUpward = !isGoingUpward;
@@ -397,16 +397,16 @@ function placeData(matrix, codewords) {
 
 // Says whether the given mask pattern flips the module at this row and
 // column. The eight formulas are the ones listed in the QR spec.
-function maskBit(mask, row, col) {
+function maskBit(mask, row, column) {
   switch (mask) {
-    case 0: return (row + col) % 2 === 0;
+    case 0: return (row + column) % 2 === 0;
     case 1: return row % 2 === 0;
-    case 2: return col % 3 === 0;
-    case 3: return (row + col) % 3 === 0;
-    case 4: return (Math.floor(row / 2) + Math.floor(col / 3)) % 2 === 0;
-    case 5: return ((row * col) % 2) + ((row * col) % 3) === 0;
-    case 6: return (((row * col) % 2) + ((row * col) % 3)) % 2 === 0;
-    default: return (((row + col) % 2) + ((row * col) % 3)) % 2 === 0;
+    case 2: return column % 3 === 0;
+    case 3: return (row + column) % 3 === 0;
+    case 4: return (Math.floor(row / 2) + Math.floor(column / 3)) % 2 === 0;
+    case 5: return ((row * column) % 2) + ((row * column) % 3) === 0;
+    case 6: return (((row * column) % 2) + ((row * column) % 3)) % 2 === 0;
+    default: return (((row + column) % 2) + ((row * column) % 3)) % 2 === 0;
   }
 }
 
@@ -418,12 +418,12 @@ function applyMask(matrix, mask) {
     return row.slice();
   });
   for (let row = 0; row < size; row += 1) {
-    for (let col = 0; col < size; col += 1) {
-      if (reserved[row][col]) {
+    for (let column = 0; column < size; column += 1) {
+      if (reserved[row][column]) {
         continue;
       }
-      if (maskBit(mask, row, col)) {
-        maskedGrid[row][col] ^= 1;
+      if (maskBit(mask, row, column)) {
+        maskedGrid[row][column] ^= 1;
       }
     }
   }
@@ -443,9 +443,9 @@ function writeVersion(grid, size, version) {
   for (let bitIndex = 0; bitIndex < 18; bitIndex += 1) {
     const bit = (versionBits >> bitIndex) & 1;
     const row = Math.floor(bitIndex / 3);
-    const col = bitIndex % 3;
-    grid[size - 11 + col][row] = bit;
-    grid[row][size - 11 + col] = bit;
+    const column = bitIndex % 3;
+    grid[size - 11 + column][row] = bit;
+    grid[row][size - 11 + column] = bit;
   }
 }
 
@@ -509,17 +509,17 @@ function penalty(grid, size) {
   for (let row = 0; row < size; row += 1) {
     score += runScore(grid[row]);
   }
-  for (let col = 0; col < size; col += 1) {
+  for (let column = 0; column < size; column += 1) {
     score += runScore(grid.map((gridRow) => {
-      return gridRow[col];
+      return gridRow[column];
     }));
   }
 
   // Rule 2: 2x2 blocks of one colour.
   for (let row = 0; row < size - 1; row += 1) {
-    for (let col = 0; col < size - 1; col += 1) {
-      const moduleValue = grid[row][col];
-      if (moduleValue === grid[row][col + 1] && moduleValue === grid[row + 1][col] && moduleValue === grid[row + 1][col + 1]) {
+    for (let column = 0; column < size - 1; column += 1) {
+      const moduleValue = grid[row][column];
+      if (moduleValue === grid[row][column + 1] && moduleValue === grid[row + 1][column] && moduleValue === grid[row + 1][column + 1]) {
         score += 3;
       }
     }
@@ -547,17 +547,17 @@ function penalty(grid, size) {
   for (let row = 0; row < size; row += 1) {
     score += patternScore(grid[row]);
   }
-  for (let col = 0; col < size; col += 1) {
+  for (let column = 0; column < size; column += 1) {
     score += patternScore(grid.map((gridRow) => {
-      return gridRow[col];
+      return gridRow[column];
     }));
   }
 
   // Rule 4: deviation from an even split of dark and light.
   let darkCount = 0;
   for (let row = 0; row < size; row += 1) {
-    for (let col = 0; col < size; col += 1) {
-      darkCount += grid[row][col];
+    for (let column = 0; column < size; column += 1) {
+      darkCount += grid[row][column];
     }
   }
   const darkPercentage = (darkCount * 100) / (size * size);
@@ -610,9 +610,9 @@ export function qrToSvg(text, { quiet = 4 } = {}) {
   let path = "";
 
   for (let row = 0; row < code.size; row += 1) {
-    for (let col = 0; col < code.size; col += 1) {
-      if (code.modules[row][col]) {
-        path += `M${col + quiet} ${row + quiet}h1v1h-1z`;
+    for (let column = 0; column < code.size; column += 1) {
+      if (code.modules[row][column]) {
+        path += `M${column + quiet} ${row + quiet}h1v1h-1z`;
       }
     }
   }

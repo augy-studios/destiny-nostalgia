@@ -4,9 +4,9 @@
 
 import { icon } from "./icons.js";
 
-// Short for "get element by id". The name `$` is kept because settings.js
-// imports it; a later pass renames it across the whole repository.
-export const $ = (id) => {
+// Finds the element with the given id (a short wrapper around
+// document.getElementById). Returns null when there is none.
+export const findElementById = (id) => {
   return document.getElementById(id);
 };
 
@@ -176,9 +176,8 @@ export async function shareOrCopy({ title, text, url }) {
 /* Formatting. */
 
 // Turns a number of milliseconds into minutes and seconds with one decimal
-// place. 65200 -> "1:05.2". The name `formatMs` is kept because other files
-// import it; a later pass renames it.
-export function formatMs(milliseconds) {
+// place. 65200 -> "1:05.2".
+export function formatMilliseconds(milliseconds) {
   const totalSeconds = Math.max(0, Math.round(Number(milliseconds) / 100) / 10);
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = (totalSeconds - minutes * 60).toFixed(1).padStart(4, "0");

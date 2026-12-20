@@ -2,7 +2,7 @@
 // state after one log entry, so an undo is a frame like any other: the replay
 // shows the player taking a move back. No DOM in here; replay-view.js draws it.
 //
-//   const controller = new ReplayController({ def, seed, context, log });
+//   const controller = new ReplayController({ definition, seed, context, log });
 //   controller.on((type) => ...)   type: "frame" | "play" | "speed" | "end"
 //   controller.play() / pause() / toggle() / step(+1 | -1) / seek(frameIndex) / setSpeed(2)
 //
@@ -40,7 +40,7 @@ function saveSpeed(speed) {
 }
 
 // What a frame says in words, for the caption and the generic view.
-export function describeFrame(def, frames, frameIndex) {
+export function describeFrame(definition, frames, frameIndex) {
   const frame = frames[frameIndex];
   if (frameIndex === 0) {
     return "The game begins";
@@ -52,8 +52,8 @@ export function describeFrame(def, frames, frameIndex) {
   const previousState = frames[frameIndex - 1].state;
   let description = null;
   try {
-    if (typeof def.describeAction === "function") {
-      description = def.describeAction(frame.entry[2], previousState);
+    if (typeof definition.describeAction === "function") {
+      description = definition.describeAction(frame.entry[2], previousState);
     } else {
       description = null;
     }
@@ -69,9 +69,9 @@ export function describeFrame(def, frames, frameIndex) {
 export class ReplayController {
   // Plays the log once to build every frame. Throws RulesError if the log is
   // not a legal game.
-  constructor({ def, seed, context = {}, log }) {
-    this.def = def;
-    const traceResult = trace(def, seed, context, log);
+  constructor({ definition, seed, context = {}, log }) {
+    this.definition = definition;
+    const traceResult = trace(definition, seed, context, log);
     this.frames = traceResult.frames;
     this.turnCount = traceResult.turnCount;
     this.index = 0;
@@ -91,12 +91,12 @@ export class ReplayController {
   }
 
   // The time of the last log entry, in milliseconds.
-  get endT() {
-    return this.frames[this.frames.length - 1].t;
+  get endTime() {
+    return this.frames[this.frames.length - 1].time;
   }
 
   caption(frameIndex = this.index) {
-    return describeFrame(this.def, this.frames, frameIndex);
+    return describeFrame(this.definition, this.frames, frameIndex);
   }
 
   // Listens for "frame", "play", "speed" and "end". Returns a function that
@@ -122,7 +122,7 @@ export class ReplayController {
     if (!this.playing) {
       return;
     }
-    const gap = this.frames[this.index + 1].t - this.frame.t;
+    const gap = this.frames[this.index + 1].time - this.frame.time;
     const wait = Math.max(GAP_MIN, Math.min(GAP_MAX, gap)) / this.speed;
     this.timer = setTimeout(() => {
       this.index += 1;

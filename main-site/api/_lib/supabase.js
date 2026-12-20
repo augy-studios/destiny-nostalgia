@@ -5,7 +5,7 @@
 // the columns it needs and must filter by the signed-in user (or the game's
 // client key) itself.
 
-const TIMEOUT_MS = 8000;
+const TIMEOUT_MILLISECONDS = 8000;
 
 export const QUESTION_BUCKET = "destinycorridors-questions";
 
@@ -32,7 +32,7 @@ async function send(url, { method = "GET", body, extraHeaders, withHeaders = fal
   const controller = new AbortController();
   const timer = setTimeout(() => {
     controller.abort();
-  }, TIMEOUT_MS);
+  }, TIMEOUT_MILLISECONDS);
   try {
     let requestBody;
     if (body !== undefined) {
@@ -126,10 +126,10 @@ export async function restCounted(path, { head = false } = {}) {
   return { rows, total: 0 };
 }
 
-// Calls a SQL function stored in the database.
-// "rpc" means remote procedure call. Other files import this name, so it stays.
-export function rpc(name, args) {
-  return rest(`rpc/${name}`, { method: "POST", body: args });
+// Calls a stored database procedure ("remote procedure call") by name, with
+// its arguments sent as the JSON body.
+export function callRemoteProcedure(name, procedureArguments) {
+  return rest(`rpc/${name}`, { method: "POST", body: procedureArguments });
 }
 
 // A URL the browser can PUT one file to, once, within two hours.

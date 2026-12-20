@@ -8,7 +8,7 @@
 
 import { endpoint, HttpError, clientKey, limit, uuid } from "../_lib/http.js";
 import { cleanName } from "../_lib/names.js";
-import { rest, rpc } from "../_lib/supabase.js";
+import { rest, callRemoteProcedure } from "../_lib/supabase.js";
 
 // Each refusal the SQL function can give: [HTTP status, message].
 const REFUSALS = {
@@ -44,7 +44,7 @@ export default endpoint("POST", async ({ request, body }) => {
   if (gameRows) {
     game = gameRows[0];
   }
-  const submitRows = await rpc("destinycorridors_submit", { p_game_id: id, p_client_key: key, p_name: name });
+  const submitRows = await callRemoteProcedure("destinycorridors_submit", { p_game_id: id, p_client_key: key, p_name: name });
   let row;
   if (submitRows) {
     row = submitRows[0];
@@ -63,17 +63,17 @@ export default endpoint("POST", async ({ request, body }) => {
 
   let score = null;
   let turns = null;
-  let durationMs = null;
+  let durationMilliseconds = null;
   if (game) {
     score = valueOrNull(game.score);
     turns = valueOrNull(game.turns);
-    durationMs = valueOrNull(game.duration_ms);
+    durationMilliseconds = valueOrNull(game.duration_ms);
   }
   return {
     name,
     score,
     turns,
-    duration_ms: durationMs,
+    duration_ms: durationMilliseconds,
     rank: Number(row.rank),
     best_score: row.best_score,
     total: Number(row.total),

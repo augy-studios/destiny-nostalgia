@@ -6,7 +6,7 @@
 
 import { escapeHtml } from "./ui.js";
 
-const SW_URL = "/sw.js";
+const SERVICE_WORKER_URL = "/sw.js";
 
 const COPY = {
   label: "Update",
@@ -148,7 +148,7 @@ function registerWorker() {
   }
 
   navigator.serviceWorker
-    .register(SW_URL)
+    .register(SERVICE_WORKER_URL)
     .then((workerRegistration) => {
       registration = workerRegistration;
       watchForUpdate();

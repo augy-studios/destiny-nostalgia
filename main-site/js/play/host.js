@@ -14,7 +14,7 @@
 
 import { getSettings, openSettings } from "../settings.js";
 import { errorText } from "../api.js";
-import { escapeHtml, formatMs, hydrateIcons, toast } from "../ui.js";
+import { escapeHtml, formatMilliseconds, hydrateIcons, toast } from "../ui.js";
 import { finishGame, submitScore } from "../engine/client.js";
 import { GameSession } from "../engine/session.js";
 import { parseSeed } from "../engine/seed.js";
@@ -132,6 +132,9 @@ function playRun(element, playModule, run, { top = "", bottom = "", onOver, onRe
 // leaderboard and Play again.
 function showResults(element, gameDefinition, playModule, run, result, { onAgain, party = null }) {
   const breakdown = result.breakdown;
+  // The breakdown's `turn.ms` and `durationMs` are the fields the server's
+  // finish reply uses; they keep those short spellings because it is JSON
+  // that older cached pages also read.
   const isRanked = Boolean(result.ranked && !run.custom);
 
   // The badge beside "Your score".
@@ -153,7 +156,7 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
     .map((turn) => {
       let timeText = "";
       if (turn.ms !== null && turn.ms !== undefined) {
-        timeText = formatMs(turn.ms);
+        timeText = formatMilliseconds(turn.ms);
       }
       return `<tr><td>${turn.turn}</td><td class="num">${turn.base}</td><td class="num">${timeText}</td><td class="num">${formatMultiplier(turn.speed)}</td><td class="num">${formatMultiplier(turn.progress)}</td><td class="num"><strong>${turn.points.toLocaleString()}</strong></td></tr>`;
     })
@@ -204,14 +207,14 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
   if (breakdown) {
     let thinkingHtml = "";
     if (breakdown.durationMs !== null && breakdown.durationMs !== undefined) {
-      const thinkingMs = breakdown.turns.reduce((total, turn) => {
-        let turnMs = 0;
+      const thinkingMilliseconds = breakdown.turns.reduce((total, turn) => {
+        let turnMilliseconds = 0;
         if (turn.ms !== null && turn.ms !== undefined) {
-          turnMs = turn.ms;
+          turnMilliseconds = turn.ms;
         }
-        return total + turnMs;
+        return total + turnMilliseconds;
       }, 0);
-      thinkingHtml = ` (${formatMs(thinkingMs)} thinking)`;
+      thinkingHtml = ` (${formatMilliseconds(thinkingMilliseconds)} thinking)`;
     }
     workingHtml = `
       <section class="panel play-working">
@@ -355,9 +358,9 @@ export async function mountPlay(element, gameDefinition, { initialVariant = null
     if (!isAlive) {
       return;
     }
-    chosenVariant = run.def.id;
+    chosenVariant = run.definition.id;
     // The game being played: for a game with choices, the choice's own game.
-    const playedDefinition = run.def;
+    const playedDefinition = run.definition;
     let choiceHeadingHtml = "";
     if (playedDefinition.variantOf || playedDefinition.variants) {
       choiceHeadingHtml = `<p class="section-label play-choice">${escapeHtml(playedDefinition.title)}</p>`;
@@ -395,7 +398,7 @@ export async function mountPartyGame(element, gameDefinition, { seed, context, t
   const playModule = await PLAY_MODULES[gameDefinition.id]();
   const parsedSeed = parseSeed(seed);
   const run = {
-    def: gameDefinition,
+    definition: gameDefinition,
     seed: parsedSeed,
     custom: true,
     party: true,

@@ -31,7 +31,7 @@
 //       base = 1000 * ((6 - off) / 6) ^ 2
 //   which is 694, 444, 250, 111 and 28 for 1 to 5 slots off.
 //
-// The engine's speed factor is x1.5 at once, x1.0 at turnTargetMs, down to
+// The engine's speed factor is x1.5 at once, x1.0 at turnTargetMilliseconds, down to
 // x0.5, and later questions are worth more (js/engine/rules.js). Each
 // question's clock runs only while it is open (isTurnOpen): reading the answer
 // costs nothing. There is no time limit, and undo is off, because the answer
@@ -598,13 +598,13 @@ function notEnoughMessage(choiceLabel) {
 // Server only: rows of the releases and lore tables, kept warm for ten
 // minutes, with only the columns the game needs.
 const keptRows = new Map();
-const KEPT_LIFETIME_MS = 10 * 60 * 1000;
+const KEPT_LIFETIME_MILLISECONDS = 10 * 60 * 1000;
 
 // Server only: every row of a table for one query (a PostgREST path), kept for
 // ten minutes.
 async function tableRows(path) {
   const kept = keptRows.get(path);
-  if (kept !== undefined && Date.now() - kept.keptAt < KEPT_LIFETIME_MS) {
+  if (kept !== undefined && Date.now() - kept.keptAt < KEPT_LIFETIME_MILLISECONDS) {
     return kept.rows;
   }
   const { restAll } = await import("../../api/_lib/supabase.js");
@@ -845,8 +845,8 @@ export function makeTimelineGame({ id, code, title, variantLabel, options }) {
     art: "/images/games/timeline.webp",
     rulesVersion: 1,
     turnName: "question",
-    turnTargetMs: 20000,
-    minTurnMs: 1000,
+    turnTargetMilliseconds: 20000,
+    minTurnMilliseconds: 1000,
     variantLabel,
 
     // Turns the stored context into the starting state: the lines the
@@ -886,17 +886,17 @@ export function makeTimelineGame({ id, code, title, variantLabel, options }) {
       if (promptKeys.size !== questions.length) {
         throw damagedError();
       }
-      return { qs: questions, range, lore, results: [], open: true };
+      return { questions, range, lore, results: [], open: true };
     },
 
     turnCount(state) {
-      return state.qs.length;
+      return state.questions.length;
     },
     currentTurn(state) {
       return state.results.length;
     },
     isOver(state) {
-      return state.results.length >= state.qs.length;
+      return state.results.length >= state.questions.length;
     },
     isTurnOpen(state) {
       return state.open;
@@ -912,7 +912,7 @@ export function makeTimelineGame({ id, code, title, variantLabel, options }) {
     // the dated line's range) for a dated question, { slot } (a whole slot
     // of the lore line) for a lore question.
     validAction(state, action) {
-      if (!action || typeof action !== "object" || Array.isArray(action) || state.results.length >= state.qs.length) {
+      if (!action || typeof action !== "object" || Array.isArray(action) || state.results.length >= state.questions.length) {
         return false;
       }
       const keys = Object.keys(action);
@@ -922,7 +922,7 @@ export function makeTimelineGame({ id, code, title, variantLabel, options }) {
       if (!state.open || keys.length !== 1) {
         return false;
       }
-      const question = state.qs[state.results.length];
+      const question = state.questions[state.results.length];
       if (question.line === "lore") {
         return Number.isInteger(action.slot) && action.slot >= 0 && action.slot < state.lore.slots;
       }
@@ -946,7 +946,7 @@ export function makeTimelineGame({ id, code, title, variantLabel, options }) {
       if (result === null || result === undefined) {
         return { base: 0 };
       }
-      const question = state.qs[turnIndex];
+      const question = state.questions[turnIndex];
       return { base: judgement(question, placedValue(question, result)).points };
     },
 
@@ -955,10 +955,10 @@ export function makeTimelineGame({ id, code, title, variantLabel, options }) {
       if (action.next) {
         return "next question";
       }
-      if (state === null || state === undefined || state.qs === undefined) {
+      if (state === null || state === undefined || state.questions === undefined) {
         return "placed a marker";
       }
-      const question = state.qs[state.results.length];
+      const question = state.questions[state.results.length];
       const value = placedValue(question, action);
       const verdict = judgement(question, value).text;
       if (question.line === "lore") {
@@ -1291,8 +1291,8 @@ function edgeClass(percent) {
 function landmarksHtml(state, shownQuestion, answeredCount) {
   const landmarks = [];
   for (let index = 0; index < answeredCount; index += 1) {
-    if (state.qs[index].line === shownQuestion.line) {
-      landmarks.push(state.qs[index]);
+    if (state.questions[index].line === shownQuestion.line) {
+      landmarks.push(state.questions[index]);
     }
   }
   landmarks.sort((firstQuestion, secondQuestion) => {
@@ -1340,7 +1340,7 @@ function answerSentence(question) {
 // marker (hidden until pick is a value) shows the placement being made.
 export function boardHtml(state, { replay = false, interactive = false, pick = null } = {}) {
   const turnIndex = shownIndex(state);
-  const question = state.qs[turnIndex];
+  const question = state.questions[turnIndex];
   const isLocked = !state.open;
   const isLore = question.line === "lore";
   let result = null;
@@ -1441,7 +1441,7 @@ export function boardHtml(state, { replay = false, interactive = false, pick = n
 
   return `
     <div class="${boardClass}">
-      <p class="tl-count"><span>Question ${questionNumber} of ${state.qs.length}</span>${worthHtml}</p>
+      <p class="tl-count"><span>Question ${questionNumber} of ${state.questions.length}</span>${worthHtml}</p>
       <h3 class="tl-prompt">${promptHtml(question)}</h3>
       <div class="${frameClass}">
         <div class="${trackClass}"${trackAttributes}>

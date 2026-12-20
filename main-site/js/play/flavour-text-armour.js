@@ -7,7 +7,7 @@ import { PART_LABELS, WEIGHTS, armourConfig } from "../games/flavour-text-armour
 
 // The "How to play" text for the armour game.
 export function rulesHtml(definition) {
-  const targetSeconds = Math.round(definition.turnTargetMs / 1000);
+  const targetSeconds = Math.round(definition.turnTargetMilliseconds / 1000);
   return `
     <p>You get one line of flavour text, the lore printed under a piece of armour's name. Work out which piece it belongs to.</p>
     <ul class="play-list">

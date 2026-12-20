@@ -10,7 +10,7 @@
 // News"), so a player is never marked down for a variant.
 //
 // There is no time limit. The engine's speed factor is the system instead:
-// ×1.5 at once, ×1.0 at turnTargetMs, down to ×0.5. Each picture's clock runs
+// ×1.5 at once, ×1.0 at turnTargetMilliseconds, down to ×0.5. Each picture's clock runs
 // only while it is open (isTurnOpen): reading the answer costs nothing.
 //
 // The rules (setup to turnOutcome) are pure, as every game's must be. The
@@ -46,9 +46,9 @@
 //   w  its weapon type                         e  its damage type
 //   g  the games it is in ("d1", "d2")         x, y  where to aim the zoom, in %
 
-import { hashString, randInt, randomSource, shuffle } from "../engine/seed.js";
+import { hashString, randomInteger, randomSource, shuffle } from "../engine/seed.js";
 import { TIERS, weaponFromRow } from "./flavour-text.js";
-import { IMAGE_PATH, family, norm, savedWeapons, weaponRows } from "./weapons.js";
+import { IMAGE_PATH, family, normalise, savedWeapons, weaponRows } from "./weapons.js";
 
 export const QUESTIONS = 10;
 // How far the picture is scaled at each zoom level (the level is how many
@@ -61,7 +61,7 @@ const MAX_GUESS = 80;
 // How many spare weapons a game carries, which is also how many swaps it has.
 export const SPARES = 3;
 // How long the server waits for one picture to answer before moving on.
-const PICTURE_CHECK_TIMEOUT_MS = 2500;
+const PICTURE_CHECK_TIMEOUT_MILLISECONDS = 2500;
 // How many times the server rebuilds a game after finding broken pictures.
 const MAX_CHECK_ROUNDS = 3;
 
@@ -143,8 +143,8 @@ export function buildContext(rows, seed, gameId = "close-up", tiers = TIERS, bro
   // The spares are aimed after the ten, so the ten are the same as they were
   // before spares existed.
   const pictures = chosenWeapons.map((weapon) => {
-    const aimAcross = 60 + randInt(randomGenerator, 11);
-    const aimDown = 39 + randInt(randomGenerator, 10);
+    const aimAcross = 60 + randomInteger(randomGenerator, 11);
+    const aimDown = 39 + randomInteger(randomGenerator, 10);
     return {
       i: weapon.look,
       a: weapon.name,
@@ -178,7 +178,7 @@ async function checkPicture(path, fetchFunction) {
   const controller = new AbortController();
   const timer = setTimeout(() => {
     controller.abort();
-  }, PICTURE_CHECK_TIMEOUT_MS);
+  }, PICTURE_CHECK_TIMEOUT_MILLISECONDS);
   try {
     const response = await fetchFunction(imageUrl(path), { method: "HEAD", signal: controller.signal, redirect: "follow" });
     if (response.ok) {
@@ -295,7 +295,7 @@ function removeAccents(text) {
 // Whether a guess is right for a picture (question.answer is the weapon's
 // name), by name or by family.
 export function isRight(question, guess) {
-  if (norm(removeAccents(guess)) === norm(removeAccents(question.answer))) {
+  if (normalise(removeAccents(guess)) === normalise(removeAccents(question.answer))) {
     return true;
   }
   // A name with no plain letters or digits has no family to match by.
@@ -390,8 +390,8 @@ export function makeCloseUpGame({ id, code, title, tiers, variantLabel }) {
     art: "/images/games/close-up.webp",
     rulesVersion: 1,
     turnName: "picture",
-    turnTargetMs: 30000,
-    minTurnMs: 1000,
+    turnTargetMilliseconds: 30000,
+    minTurnMilliseconds: 1000,
     variantLabel,
 
     // Turns the stored context into the starting state: the list of pictures
@@ -414,17 +414,17 @@ export function makeCloseUpGame({ id, code, title, tiers, variantLabel }) {
         }
         spares = context.p.map(questionFromPicture);
       }
-      return { qs: questions, spares, swaps: 0, results: [], guesses: [], open: true };
+      return { questions, spares, swaps: 0, results: [], guesses: [], open: true };
     },
 
     turnCount(state) {
-      return state.qs.length;
+      return state.questions.length;
     },
     currentTurn(state) {
       return state.results.length;
     },
     isOver(state) {
-      return state.results.length >= state.qs.length;
+      return state.results.length >= state.questions.length;
     },
     isTurnOpen(state) {
       return state.open;
@@ -439,7 +439,7 @@ export function makeCloseUpGame({ id, code, title, tiers, variantLabel }) {
     // letters) only while it is open. A swap also needs the picture to have had
     // no guesses yet, and a spare weapon left.
     validAction(state, action) {
-      if (!action || typeof action !== "object" || Array.isArray(action) || state.results.length >= state.qs.length) {
+      if (!action || typeof action !== "object" || Array.isArray(action) || state.results.length >= state.questions.length) {
         return false;
       }
       const keys = Object.keys(action);
@@ -461,7 +461,7 @@ export function makeCloseUpGame({ id, code, title, tiers, variantLabel }) {
           return false;
         }
         return !state.guesses.some((earlierGuess) => {
-          return norm(earlierGuess) === norm(guess);
+          return normalise(earlierGuess) === normalise(guess);
         });
       }
       return false;
@@ -477,15 +477,15 @@ export function makeCloseUpGame({ id, code, title, tiers, variantLabel }) {
         return { ...state, guesses: [], open: true };
       }
       if (action.swap) {
-        const swappedQuestions = state.qs.slice();
+        const swappedQuestions = state.questions.slice();
         swappedQuestions[state.results.length] = state.spares[state.swaps];
-        return { ...state, qs: swappedQuestions, swaps: state.swaps + 1 };
+        return { ...state, questions: swappedQuestions, swaps: state.swaps + 1 };
       }
       if (action.giveUp) {
         return { ...state, results: [...state.results, { guesses: state.guesses, solved: false, gaveUp: true }], open: false };
       }
       const guess = action.guess.trim();
-      if (isRight(state.qs[state.results.length], guess)) {
+      if (isRight(state.questions[state.results.length], guess)) {
         return { ...state, results: [...state.results, { guesses: [...state.guesses, guess], solved: true, gaveUp: false }], open: false };
       }
       const guesses = [...state.guesses, guess];
@@ -608,7 +608,7 @@ export function shownIndex(state) {
 // page adds the input and buttons, so there is nothing to disable here).
 export function boardHtml(state, { replay = false } = {}) {
   const pictureIndex = shownIndex(state);
-  const question = state.qs[pictureIndex];
+  const question = state.questions[pictureIndex];
   const isLocked = !state.open;
   let result = null;
   if (isLocked) {
@@ -699,7 +699,7 @@ export function boardHtml(state, { replay = false } = {}) {
 
   return `
     <div class="${boardClass}">
-      <p class="cu-count"><span>Picture ${pictureNumber} of ${state.qs.length}</span><span>Zoom ${zoomNumber} of ${ZOOMS.length}</span>${worthHtml}</p>
+      <p class="cu-count"><span>Picture ${pictureNumber} of ${state.questions.length}</span><span>Zoom ${zoomNumber} of ${ZOOMS.length}</span>${worthHtml}</p>
       <div class="cu-frame" role="img" aria-label="${pictureLabel}, zoom ${zoomNumber} of ${ZOOMS.length}">
         <img class="cu-img" src="${escapeHtml(imageUrl(question.image))}" alt="${pictureLabel}" style="transform-origin: ${question.x}% ${question.y}%; transform: scale(${scale})" decoding="async" referrerpolicy="no-referrer" onerror="if (this.parentNode) { this.parentNode.classList.add('is-broken'); }">
         <span class="cu-pips" aria-hidden="true">${pips}</span>

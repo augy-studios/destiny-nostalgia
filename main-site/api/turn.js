@@ -18,8 +18,8 @@
 import { configured } from "./_lib/supabase.js";
 import { limit, HttpError } from "./_lib/http.js";
 
-const TTL_SECONDS = 4 * 60 * 60; // longer than the longest party
-const CLOUDFLARE_TIMEOUT_MS = 4000; // the client gives up at 5 s
+const TIME_TO_LIVE_SECONDS = 4 * 60 * 60; // longer than the longest party
+const CLOUDFLARE_TIMEOUT_MILLISECONDS = 4000; // the client gives up at 5 s
 
 // The Cloudflare address that hands out ICE servers for one key id.
 function cloudflareUrl(keyId) {
@@ -147,7 +147,7 @@ export default async function handler(request, response) {
   const controller = new AbortController();
   const timer = setTimeout(() => {
     controller.abort();
-  }, CLOUDFLARE_TIMEOUT_MS);
+  }, CLOUDFLARE_TIMEOUT_MILLISECONDS);
   try {
     const cloudflareResponse = await fetch(cloudflareUrl(CF_TURN_KEY_ID), {
       method: "POST",
@@ -155,7 +155,7 @@ export default async function handler(request, response) {
         Authorization: `Bearer ${CF_TURN_API_TOKEN}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ ttl: TTL_SECONDS }),
+      body: JSON.stringify({ ttl: TIME_TO_LIVE_SECONDS }),
       signal: controller.signal,
     });
     if (!cloudflareResponse.ok) {
@@ -170,7 +170,7 @@ export default async function handler(request, response) {
     if (!iceServers.length) {
       return response.status(502).json({ error: "upstream" });
     }
-    return response.status(200).json({ iceServers, ttl: TTL_SECONDS });
+    return response.status(200).json({ iceServers, ttl: TIME_TO_LIVE_SECONDS });
   } catch (error) {
     return response.status(502).json({ error: "upstream" });
   } finally {

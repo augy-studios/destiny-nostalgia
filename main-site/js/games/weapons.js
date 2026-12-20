@@ -28,7 +28,7 @@ export function family(name) {
 
 // Text made comparable: lower case, one space between words, trimmed.
 // Null and undefined count as empty text.
-export function norm(text) {
+export function normalise(text) {
   let safeText = text;
   if (safeText === null || safeText === undefined) {
     safeText = "";
@@ -56,12 +56,12 @@ function messageOfError(error) {
 // When the database complains about an optional column, the rows are asked
 // for again without them, so the game still plays.
 const serverRows = new Map();
-const SERVER_ROWS_LIFETIME_MS = 10 * 60 * 1000;
+const SERVER_ROWS_LIFETIME_MILLISECONDS = 10 * 60 * 1000;
 
 export async function gearRows(table, columns, filter, optionalColumns) {
   const cacheKey = `${table}|${filter}`;
   const kept = serverRows.get(cacheKey);
-  if (kept && Date.now() - kept.keptAt < SERVER_ROWS_LIFETIME_MS) {
+  if (kept && Date.now() - kept.keptAt < SERVER_ROWS_LIFETIME_MILLISECONDS) {
     return kept.rows;
   }
   const { restAll } = await import("../../api/_lib/supabase.js");

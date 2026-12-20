@@ -58,8 +58,8 @@ function cardHtml(game) {
 // Closes the open game page, if there is one, and lets it clean up.
 function closePage() {
   if (page !== null && page !== undefined) {
-    if (page.ctl !== null && page.ctl !== undefined) {
-      page.ctl.destroy();
+    if (page.controller !== null && page.controller !== undefined) {
+      page.controller.destroy();
     }
   }
   page = null;
@@ -73,13 +73,13 @@ async function openPage(gameDefinition, variantId) {
     return;
   }
   closePage();
-  const thisPage = { id: gameDefinition.id, variantId, ctl: null };
+  const thisPage = { id: gameDefinition.id, variantId, controller: null };
   page = thisPage;
   root.innerHTML = `<div class="card glass"><p class="muted"><span class="spinner"></span> Loading ${escapeHtml(gameDefinition.title)}</p></div>`;
   try {
     const controller = await mountPlay(root, gameDefinition, { initialVariant: variantId });
     if (page === thisPage) {
-      thisPage.ctl = controller;
+      thisPage.controller = controller;
     } else {
       controller.destroy();
     }

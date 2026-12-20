@@ -24,7 +24,7 @@
 // The questions come from the armour table: on the server by serverContext,
 // in the browser by localContext from the info base's saved copy.
 
-import { randInt, shuffle } from "../engine/seed.js";
+import { randomInteger, shuffle } from "../engine/seed.js";
 import { OPTIONS, TIERS, basicPieceFromRow, boardHtml as drawBoard, buildContext as buildFlavourContext, imageUrl, makeFlavourGame, marking as markAnswer, partsOf as partsOfQuestion, shownIndex, worthOf as worthOfQuestion } from "./flavour-core.js";
 import { armourRows, family, savedArmour } from "./weapons.js";
 
@@ -179,7 +179,7 @@ function pickDecoys(answer, lures, randomNumbers) {
       return false;
     }
     const windowSize = Math.min(free.length, 3);
-    const lure = free[randInt(randomNumbers, windowSize)];
+    const lure = free[randomInteger(randomNumbers, windowSize)];
     usedFamilies.add(family(lure.other.name));
     chosen.push(lure.other);
     return true;
@@ -247,8 +247,8 @@ export const armourConfig = {
   blurb: "One line of armour lore. Name the piece, its look, its class, its slot and its rarity.",
   art: "/images/games/flavour-text-armour.webp",
   rulesVersion: 1,
-  turnTargetMs: 20000,
-  minTurnMs: 1000,
+  turnTargetMilliseconds: 20000,
+  minTurnMilliseconds: 1000,
 
   parts: PARTS,
   labels: PART_LABELS,

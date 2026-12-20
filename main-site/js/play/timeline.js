@@ -35,7 +35,7 @@ import {
 // The "How to play" text for the game's start page. It covers every choice,
 // since the start page is the base game's.
 export function rulesHtml(gameDefinition) {
-  const target = Math.round(gameDefinition.turnTargetMs / 1000);
+  const target = Math.round(gameDefinition.turnTargetMilliseconds / 1000);
   return `
     <p>Each question names part of Destiny's story. Put a marker on the line where it belongs and lock it in. The answer shows at once, and what you placed stays on the line as a landmark for the rest of the game.</p>
     <ul class="play-list">
@@ -51,7 +51,7 @@ export function rulesHtml(gameDefinition) {
 // player placed, how far off that was and the base points it earned.
 export function summaryHtml(run) {
   const state = run.session.state;
-  const rows = state.qs
+  const rows = state.questions
     .map((question, questionIndex) => {
       const result = state.results[questionIndex];
       if (!result) {
@@ -84,7 +84,7 @@ export function summaryHtml(run) {
 
 // A short sentence for screen readers once a placement is locked in.
 function revealSpeech(state) {
-  const question = state.qs[shownIndex(state)];
+  const question = state.questions[shownIndex(state)];
   const result = state.results[shownIndex(state)];
   const placed = placedValue(question, result);
   const verdict = judgement(question, placed);
@@ -102,7 +102,7 @@ function revealSpeech(state) {
 // the screen down and stops its timers and listeners.
 export function play(element, run, { over, done }) {
   const session = run.session;
-  const gameDefinition = run.def;
+  const gameDefinition = run.definition;
   const showMeter = getSettings().show_timer !== false;
   let meterHiddenAttribute = " hidden";
   if (showMeter) {
@@ -148,7 +148,7 @@ export function play(element, run, { over, done }) {
 
   // The question on show, and whether it can be answered now.
   function currentQuestion() {
-    return session.state.qs[shownIndex(session.state)];
+    return session.state.questions[shownIndex(session.state)];
   }
   function isOpenNow() {
     return session.state.open && !session.over;
@@ -278,7 +278,7 @@ export function play(element, run, { over, done }) {
       return;
     }
     const isOpen = isOpenNow();
-    const speed = turnSpeed(session.turnElapsed(), gameDefinition.turnTargetMs);
+    const speed = turnSpeed(session.turnElapsed(), gameDefinition.turnTargetMilliseconds);
     meter.classList.toggle("is-paused", !isOpen);
     if (isOpen) {
       meterText.textContent = `Speed ×${(speed / 1000).toFixed(2)}`;

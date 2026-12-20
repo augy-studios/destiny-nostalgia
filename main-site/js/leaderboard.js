@@ -4,7 +4,7 @@
 
 import { call, errorText } from "./api.js";
 import { getSettings, onSettingsChange } from "./settings.js";
-import { escapeHtml, formatMs, hydrateIcons } from "./ui.js";
+import { escapeHtml, formatMilliseconds, hydrateIcons } from "./ui.js";
 import { listGames } from "./games/index.js";
 
 // The two kinds of board. `head` is the column titles, and `row` turns one
@@ -17,7 +17,7 @@ const BOARDS = {
     about: "Each name's single best game.",
     head: ["#", "Name", "Score", "Turns", "Time"],
     row: (entry) => {
-      return [entry.rank, entry.name, entry.score.toLocaleString(), entry.turns, formatMs(entry.duration_ms)];
+      return [entry.rank, entry.name, entry.score.toLocaleString(), entry.turns, formatMilliseconds(entry.duration_ms)];
     },
   },
   total: {

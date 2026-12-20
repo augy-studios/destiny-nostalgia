@@ -3,11 +3,11 @@
 // Done). Controls: back a step, play or pause, forward a step, a scrub bar,
 // speeds 0.5, 1, 2 and 4 (remembered), Done. Keys: Space, Left, Right, Esc.
 //
-// A game draws its own frames with def.render(element, state, info); without one
+// A game draws its own frames with definition.render(element, state, info); without one
 // the viewer lists every step of the game and highlights the current one.
 
 import { getSettings } from "../settings.js";
-import { escapeHtml, formatMs, hydrateIcons } from "../ui.js";
+import { escapeHtml, formatMilliseconds, hydrateIcons } from "../ui.js";
 import { getGame } from "../games/index.js";
 import { ReplayController, SPEEDS, describeFrame } from "./replay.js";
 import { copySeed, readReplayLink, resolveReplayLink, shareReplay } from "./share.js";
@@ -101,14 +101,14 @@ function message(replayElement, text) {
 
 // For a game with no drawing of its own: a list of every step, one per frame
 // after the start. Undo steps are marked with the "is-undo" class.
-function genericStage(stage, controller, def) {
+function genericStage(stage, controller, definition) {
   const items = [];
   for (let frameIndex = 1; frameIndex < controller.frames.length; frameIndex += 1) {
     let itemClass = "";
     if (controller.frames[frameIndex].kind === "u") {
       itemClass = "is-undo";
     }
-    const description = escapeHtml(describeFrame(def, controller.frames, frameIndex));
+    const description = escapeHtml(describeFrame(definition, controller.frames, frameIndex));
     items.push(`<li data-i="${frameIndex}" class="${itemClass}">${description}</li>`);
   }
   stage.innerHTML = `<p class="replay-turn muted"></p><ol class="replay-steplist">${items.join("")}</ol>`;
@@ -136,14 +136,14 @@ function paintGeneric(stage, controller) {
 // buttons, scrub bar and keys, and starts playing if the setting asks for it.
 export function openReplay({ game, seed, context = {}, log, meta = {} }) {
   const replayElement = section();
-  const def = getGame(game);
-  if (!def) {
+  const definition = getGame(game);
+  if (!definition) {
     return message(replayElement, UNKNOWN_GAME);
   }
 
   let controller;
   try {
-    controller = new ReplayController({ def, seed, context, log });
+    controller = new ReplayController({ definition, seed, context, log });
   } catch {
     return message(replayElement, "That replay could not be read. It may be from an older version of the game.");
   }
@@ -166,7 +166,7 @@ export function openReplay({ game, seed, context = {}, log, meta = {} }) {
   }
   let replayTitle = meta.title;
   if (replayTitle === null || replayTitle === undefined) {
-    replayTitle = def.title;
+    replayTitle = definition.title;
   }
   const speedButtonsHtml = SPEEDS.map((speedOption) => {
     return `<button class="mode-btn" type="button" role="radio" data-speed="${speedOption}">${speedOption}x</button>`;
@@ -209,9 +209,9 @@ export function openReplay({ game, seed, context = {}, log, meta = {} }) {
   hydrateIcons(replayElement);
 
   const stage = replayElement.querySelector("#replayStage");
-  const isGeneric = typeof def.render !== "function";
+  const isGeneric = typeof definition.render !== "function";
   if (isGeneric) {
-    genericStage(stage, controller, def);
+    genericStage(stage, controller, definition);
   }
 
   // A tick on the scrub bar for every undo.
@@ -261,13 +261,13 @@ export function openReplay({ game, seed, context = {}, log, meta = {} }) {
     }
     replayElement.querySelector("#replayPlayed").style.width = playedWidth;
     replayElement.querySelector("#replayCaption").textContent = `Step ${controller.index} of ${controller.steps}. ${controller.caption()}`;
-    replayElement.querySelector("#replayTime").textContent = `${formatMs(controller.frame.t)} / ${formatMs(controller.endT)}`;
+    replayElement.querySelector("#replayTime").textContent = `${formatMilliseconds(controller.frame.time)} / ${formatMilliseconds(controller.endTime)}`;
     replayElement.querySelector("#replayBack").disabled = controller.index === 0;
     replayElement.querySelector("#replayForward").disabled = controller.index === controller.steps;
     if (isGeneric) {
       paintGeneric(stage, controller);
     } else {
-      def.render(stage, controller.frame.state, { replay: true, index: controller.index, steps: controller.steps, entry: controller.frame.entry });
+      definition.render(stage, controller.frame.state, { replay: true, index: controller.index, steps: controller.steps, entry: controller.frame.entry });
     }
   };
 
@@ -304,7 +304,7 @@ export function openReplay({ game, seed, context = {}, log, meta = {} }) {
     copySeed(seedText);
   });
   replayElement.querySelector("[data-share]").addEventListener("click", () => {
-    shareReplay({ game, seed: seedText, context, log, title: def.title });
+    shareReplay({ game, seed: seedText, context, log, title: definition.title });
   });
 
   // Keyboard shortcuts: Esc closes, Space plays or pauses, Left and Right step.

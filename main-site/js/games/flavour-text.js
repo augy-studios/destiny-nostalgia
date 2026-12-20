@@ -134,8 +134,8 @@ export const weaponsConfig = {
   blurb: "One line of weapon lore. Name the weapon, its look, its element, its foundry and its rarity.",
   art: "/images/games/flavour-text.webp",
   rulesVersion: 2,
-  turnTargetMs: 20000,
-  minTurnMs: 1000,
+  turnTargetMilliseconds: 20000,
+  minTurnMilliseconds: 1000,
 
   parts: PARTS,
   labels: PART_LABELS,

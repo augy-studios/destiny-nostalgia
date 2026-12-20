@@ -13,8 +13,8 @@ import { GameSession } from "./session.js";
 import { newSeed, parseSeed } from "./seed.js";
 
 // Starts a game and returns a run:
-// { def, seed, custom, context, ticket, session, ranked, online, note }
-// where `def` is the game's definition, `seed` is "{ text, code, number }",
+// { definition, seed, custom, context, ticket, session, ranked, online, note }
+// where `definition` is the game's definition, `seed` is "{ text, code, number }",
 // `custom` says the seed was pasted, `ticket` is { game_id, started_at } from
 // the server (null when offline), and `note` is a message for the player, if
 // any. A pasted seed makes a custom, never ranked game. The server is asked
@@ -82,7 +82,7 @@ export async function startGame(gameId, seedInput) {
   }
 
   return {
-    def: definition,
+    definition,
     seed,
     custom: isCustomSeed,
     context: gameContext,

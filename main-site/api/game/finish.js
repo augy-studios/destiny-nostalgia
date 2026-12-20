@@ -14,10 +14,12 @@ import { endpoint, HttpError, clientKey, limit, uuid } from "../_lib/http.js";
 import { rest } from "../_lib/supabase.js";
 import { gameOf, judge, readLog, seedFor } from "../_lib/verify.js";
 
-const EXPIRES_MS = 6 * 60 * 60 * 1000;
+const EXPIRES_MILLISECONDS = 6 * 60 * 60 * 1000;
 
 // The score working the page shows: totals, and for each turn only the
 // points table's columns. Undo counts and other internals stay on the server.
+// `ms` and `durationMs` keep their short names: they are JSON fields the
+// browser reads (older cached pages too), so they must not change.
 function presentBreakdown(result) {
   const turns = result.turns.map((turn) => {
     return {
@@ -63,8 +65,8 @@ export default endpoint("POST", async ({ request, body }) => {
   if (game.finished_at) {
     throw new HttpError(409, "already_finished", "That game is already finished.");
   }
-  const elapsedMs = Date.now() - Date.parse(game.started_at);
-  if (elapsedMs > EXPIRES_MS) {
+  const elapsedMilliseconds = Date.now() - Date.parse(game.started_at);
+  if (elapsedMilliseconds > EXPIRES_MILLISECONDS) {
     throw new HttpError(410, "expired", "That game started more than 6 hours ago.");
   }
 
@@ -74,7 +76,7 @@ export default endpoint("POST", async ({ request, body }) => {
   }
   const seed = seedFor(gameDefinition, game.seed);
   const { log, packed } = await readLog(body.log);
-  const { summary, result } = judge(gameDefinition, seed, game.context, log, elapsedMs);
+  const { summary, result } = judge(gameDefinition, seed, game.context, log, elapsedMilliseconds);
 
   // Only the first finish counts: the row must still be unfinished, and it
   // must still belong to this browser. Only the id is asked back, never the
@@ -87,7 +89,7 @@ export default endpoint("POST", async ({ request, body }) => {
       log: packed,
       score: result.score,
       turns: result.turnCount,
-      duration_ms: summary.durationMs,
+      duration_ms: summary.durationMilliseconds,
       undos: summary.undos,
       verified: true,
     },

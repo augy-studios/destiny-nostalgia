@@ -122,7 +122,7 @@ export async function getRelayIceServers() {
     if (!response.ok) {
       return null;
     }
-    const { iceServers, ttl } = await response.json();
+    const { iceServers, ttl: timeToLiveSeconds } = await response.json();
     if (!Array.isArray(iceServers) || !hasTurn(iceServers)) {
       return null;
     }
@@ -131,7 +131,7 @@ export async function getRelayIceServers() {
     // Reused until 10 minutes before the credentials expire.
     relayCache = {
       iceServers: combinedServers,
-      expiresAt: Date.now() + Math.max(0, Number(ttl) - 600) * 1000,
+      expiresAt: Date.now() + Math.max(0, Number(timeToLiveSeconds) - 600) * 1000,
     };
     return combinedServers;
   } catch {

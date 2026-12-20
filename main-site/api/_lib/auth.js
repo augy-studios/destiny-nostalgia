@@ -11,8 +11,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { HttpError } from "./http.js";
 import { rest } from "./supabase.js";
 
-export const LONG_SESSION_MS = 30 * 24 * 60 * 60 * 1000; // "remember me"
-export const SHORT_SESSION_MS = 12 * 60 * 60 * 1000;
+export const LONG_SESSION_MILLISECONDS = 30 * 24 * 60 * 60 * 1000; // "remember me"
+export const SHORT_SESSION_MILLISECONDS = 12 * 60 * 60 * 1000;
 
 // The SHA-256 of a session token, as hex. Sessions are stored by this hash.
 export function hashToken(token) {
@@ -41,11 +41,11 @@ export function publicUser(user) {
 // once and never stored.
 export async function createSession(userId, shouldRemember) {
   const token = randomBytes(32).toString("base64url");
-  let lifetimeMs = SHORT_SESSION_MS;
+  let lifetimeMilliseconds = SHORT_SESSION_MILLISECONDS;
   if (shouldRemember) {
-    lifetimeMs = LONG_SESSION_MS;
+    lifetimeMilliseconds = LONG_SESSION_MILLISECONDS;
   }
-  const expiresAt = new Date(Date.now() + lifetimeMs).toISOString();
+  const expiresAt = new Date(Date.now() + lifetimeMilliseconds).toISOString();
   await rest("destinycorridors_sessions", {
     method: "POST",
     body: { user_id: userId, token_hash: hashToken(token), expires_at: expiresAt },

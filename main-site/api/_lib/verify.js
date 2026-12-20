@@ -16,10 +16,10 @@ import { HttpError } from "./http.js";
 
 // The log may claim this much more time than the server saw pass: the start
 // ticket's round trip and a little drift.
-const EARLY_SLACK_MS = 3000;
+const EARLY_SLACK_MILLISECONDS = 3000;
 // The finish request is sent the moment a game ends, so the server's elapsed
 // time may exceed the log's end by only this much.
-const FINISH_SLACK_MS = 30000;
+const FINISH_SLACK_MILLISECONDS = 30000;
 
 // The game definition for a game id, or a 400 when there is no such game.
 export function gameOf(id) {
@@ -103,28 +103,28 @@ export function replayLog(gameDefinition, seed, context, log) {
 }
 
 // Holds a finished game's timing against the server's clock, then scores it.
-// elapsedMs: from the ticket's start to the moment the finish request arrived.
-export function judge(gameDefinition, seed, context, log, elapsedMs) {
+// elapsedMilliseconds: from the ticket's start to the moment the finish request arrived.
+export function judge(gameDefinition, seed, context, log, elapsedMilliseconds) {
   const { summary, result } = replayLog(gameDefinition, seed, context, log);
   if (!result) {
     throw new HttpError(400, "unfinished", "That game was not played to the end.");
   }
 
-  if (summary.endT > RULES.MAX_GAME_MS) {
+  if (summary.endTime > RULES.MAX_GAME_MILLISECONDS) {
     throw new HttpError(409, "over_time", "That game ran longer than a game can.");
   }
-  if (summary.endT > elapsedMs + EARLY_SLACK_MS) {
+  if (summary.endTime > elapsedMilliseconds + EARLY_SLACK_MILLISECONDS) {
     throw new HttpError(409, "clock", "That game claims more time than had passed.");
   }
-  if (elapsedMs > summary.endT + FINISH_SLACK_MS) {
+  if (elapsedMilliseconds > summary.endTime + FINISH_SLACK_MILLISECONDS) {
     throw new HttpError(409, "over_time", "That game took far longer than its log says.");
   }
 
-  let quickestTurnMs = RULES.MIN_TURN_MS;
-  if (Number.isFinite(gameDefinition.minTurnMs)) {
-    quickestTurnMs = gameDefinition.minTurnMs;
+  let quickestTurnMilliseconds = RULES.MIN_TURN_MILLISECONDS;
+  if (Number.isFinite(gameDefinition.minTurnMilliseconds)) {
+    quickestTurnMilliseconds = gameDefinition.minTurnMilliseconds;
   }
-  if (summary.turns.some((turn) => { return turn.ms < quickestTurnMs; })) {
+  if (summary.turns.some((turn) => { return turn.milliseconds < quickestTurnMilliseconds; })) {
     throw new HttpError(409, "too_fast", "A turn came quicker than anyone can play it.");
   }
   return { summary, result };

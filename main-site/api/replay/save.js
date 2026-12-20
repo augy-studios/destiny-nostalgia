@@ -6,7 +6,7 @@
 
 import { randomInt } from "node:crypto";
 import { endpoint, HttpError, limit } from "../_lib/http.js";
-import { rpc } from "../_lib/supabase.js";
+import { callRemoteProcedure } from "../_lib/supabase.js";
 import { cleanContext, gameOf, readLog, replayLog, seedFor } from "../_lib/verify.js";
 
 const ID_ALPHABET = "ABCDEFGHIJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
@@ -49,7 +49,7 @@ export default endpoint("POST", async ({ request, body }) => {
   // A clash with another replay's id is all but impossible at 57^7, and is
   // simply tried again.
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const id = await rpc("destinycorridors_save_replay", {
+    const id = await callRemoteProcedure("destinycorridors_save_replay", {
       p_id: newId(),
       p_game: gameDefinition.id,
       p_seed: seed.text,

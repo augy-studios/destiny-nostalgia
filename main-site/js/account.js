@@ -200,8 +200,8 @@ export function mount(container) {
   container.addEventListener("submit", onSubmit);
   container.addEventListener("change", onChange);
   container.addEventListener("input", onInput);
-  window.addEventListener("online", syncNet);
-  window.addEventListener("offline", syncNet);
+  window.addEventListener("online", syncOnlineStatus);
+  window.addEventListener("offline", syncOnlineStatus);
   ensureConfirm();
   restore().then(() => {
     render();
@@ -226,7 +226,7 @@ export function show() {
 }
 
 // Shows or hides the "needs a connection" banner when the network changes.
-function syncNet() {
+function syncOnlineStatus() {
   const banner = queryInRoot("#acctNet");
   if (banner) {
     banner.hidden = isOnline();
@@ -628,7 +628,7 @@ function openEditor(mode, question) {
     image_url: valueOrDefault(source.image_url, null),
     blob: null,
     blobUrl: null,
-    ext: null,
+    fileExtension: null,
     saving: false,
   };
   if (mode === "admin") {
@@ -706,11 +706,11 @@ function editorHtml() {
 
   let infobaseShownText = "";
   if (draft.infobase_ref) {
-    infobaseShownText = refLabel(draft.infobase_ref, draft.infobase_name);
+    infobaseShownText = referenceLabel(draft.infobase_ref, draft.infobase_name);
   }
   let requiresShownText = "";
   if (draft.requires) {
-    requiresShownText = refLabel(`releases:${draft.requires}`, draft.requires_name, { table: false });
+    requiresShownText = referenceLabel(`releases:${draft.requires}`, draft.requires_name, { table: false });
   }
 
   let submitDisabledAttribute = "";
@@ -824,7 +824,7 @@ function pickFieldHtml({ id, name, label, value, shown, empty, pick, clear, choo
 // "Destinations · European Dead Zone" for "destinations:european-dead-zone".
 // Before the name is looked up the slug stands in; a page that is no longer
 // in the info base says so.
-function refLabel(reference, name, { table = true } = {}) {
+function referenceLabel(reference, name, { table = true } = {}) {
   const [tableKey, slug] = String(reference).split(":");
   let page = "";
   if (name === null) {
@@ -887,7 +887,7 @@ function lookUpPickNames() {
       }
       const span = queryInRoot(`#${job.spanId}`);
       if (span) {
-        span.textContent = refLabel(reference, draft[job.nameKey], { table: job.includeTable });
+        span.textContent = referenceLabel(reference, draft[job.nameKey], { table: job.includeTable });
       }
     });
   }
@@ -1562,7 +1562,7 @@ async function onSubmit(event) {
   // Shows an error on the line that belongs to this form.
   const showFormError = (text) => {
     if (kind === "password") {
-      pwError(text);
+      setPasswordError(text);
     } else {
       authError(text);
     }
@@ -1598,7 +1598,7 @@ async function onSubmit(event) {
       panel = "waiting";
       render();
     } else if (kind === "password") {
-      pwError("");
+      setPasswordError("");
       await call("POST", "/api/auth/password", { current: data.current, next: data.next }, { auth: true });
       let passwordUsername = undefined;
       let passwordDisplayName = undefined;
@@ -1632,7 +1632,7 @@ async function onSubmit(event) {
 }
 
 // Shows (or, with empty text, hides) the error line on the change password form.
-function pwError(text) {
+function setPasswordError(text) {
   const errorLine = queryInRoot("#pwError");
   if (!errorLine) {
     return;

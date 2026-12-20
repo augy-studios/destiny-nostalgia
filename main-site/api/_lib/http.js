@@ -5,7 +5,7 @@
 // Failure: the HttpError's status with { error: code, message? , ...extra }.
 
 import { createHash } from "node:crypto";
-import { configured, rpc, UpstreamError } from "./supabase.js";
+import { configured, callRemoteProcedure, UpstreamError } from "./supabase.js";
 
 // An error a handler throws on purpose. `endpoint` turns it into a reply with
 // this status and { error: code, message?, ...extra }.
@@ -87,7 +87,7 @@ export async function limit(request, name, windowSeconds, maxRequests, subject) 
   } else {
     who = addressHash(request);
   }
-  const isAllowed = await rpc("destinycorridors_hit", {
+  const isAllowed = await callRemoteProcedure("destinycorridors_hit", {
     p_bucket: `${name}:${who}`,
     p_window_seconds: windowSeconds,
     p_max: maxRequests,
@@ -183,7 +183,7 @@ export function endpoint(methodOrMap, handler) {
 // sessions and games.
 export function maybePrune() {
   if (Math.random() < 0.02) {
-    rpc("destinycorridors_prune", {}).catch(() => {
+    callRemoteProcedure("destinycorridors_prune", {}).catch(() => {
       // Housekeeping only: a failure here must never break the request.
       return undefined;
     });

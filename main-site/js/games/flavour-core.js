@@ -15,7 +15,7 @@
 // - The wrong names are sound-alikes: pieces whose names share a word with
 //   the line, or whose own flavour text speaks of the same things.
 // - There is no time limit. The engine's speed factor is the system instead:
-//   x1.5 at once, x1.0 at turnTargetMs, down to x0.5. Each question's clock
+//   x1.5 at once, x1.0 at turnTargetMilliseconds, down to x0.5. Each question's clock
 //   runs only while it is open (isTurnOpen): reading the answer costs nothing.
 // - The rules (setup to turnOutcome) are pure, as every game's must be. The
 //   questions come in the context, built by buildContext from the table's
@@ -45,7 +45,7 @@
 //
 // The config a game gives makeFlavourGame:
 //
-//   id, code, title, blurb, art, rulesVersion, turnTargetMs, minTurnMs
+//   id, code, title, blurb, art, rulesVersion, turnTargetMilliseconds, minTurnMilliseconds
 //                       the game definition's own fields (js/games/index.js)
 //   parts               every part, in the order the page shows them. It
 //                       must hold "name", "look", "rarity" and each extra part
@@ -79,8 +79,8 @@
 //   noRowsErrorCode, notEnoughMessage, missingListMessage
 //                       what goes wrong, and what the player is told
 
-import { hashString, randInt, randomSource, shuffle } from "../engine/seed.js";
-import { IMAGE_PATH, family, norm } from "./weapons.js";
+import { hashString, randomInteger, randomSource, shuffle } from "../engine/seed.js";
+import { IMAGE_PATH, family, normalise } from "./weapons.js";
 
 export const QUESTIONS = 10;
 export const OPTIONS = 4;
@@ -199,7 +199,7 @@ export function pickFrom(list, count, randomNumbers, take, keep) {
   const pool = list.slice();
   while (chosen.length < count && pool.length) {
     const windowSize = Math.min(pool.length, Math.max(count * 2, 4));
-    const [item] = pool.splice(randInt(randomNumbers, windowSize), 1);
+    const [item] = pool.splice(randomInteger(randomNumbers, windowSize), 1);
     if (keep(item, chosen)) {
       chosen.push(take(item));
     }
@@ -228,11 +228,11 @@ function isAnswerable(piece, lineCounts) {
   if (piece.flavour.length < 12 || piece.flavour.length > 300) {
     return false;
   }
-  if (lineCounts.get(norm(piece.flavour)) !== 1) {
+  if (lineCounts.get(normalise(piece.flavour)) !== 1) {
     return false;
   }
-  const baseName = norm(piece.name.replace(/\s+x[a-z]{1,2}\d{3,5}$/i, ""));
-  return !(baseName.length >= 4 && norm(piece.flavour).includes(baseName));
+  const baseName = normalise(piece.name.replace(/\s+x[a-z]{1,2}\d{3,5}$/i, ""));
+  return !(baseName.length >= 4 && normalise(piece.flavour).includes(baseName));
 }
 
 // The questions for one game, from every piece of gear there is.
@@ -281,11 +281,11 @@ export function buildContext(rows, seed, config) {
   const lineCounts = new Map();
   for (const piece of pieces) {
     if (piece.flavour) {
-      let seenBefore = lineCounts.get(norm(piece.flavour));
+      let seenBefore = lineCounts.get(normalise(piece.flavour));
       if (seenBefore === undefined) {
         seenBefore = 0;
       }
-      lineCounts.set(norm(piece.flavour), seenBefore + 1);
+      lineCounts.set(normalise(piece.flavour), seenBefore + 1);
     }
   }
   const answerable = pieces.filter((piece) => {
@@ -668,8 +668,8 @@ export function makeFlavourGame(config) {
     blurb: config.blurb,
     art: config.art,
     rulesVersion: config.rulesVersion,
-    turnTargetMs: config.turnTargetMs,
-    minTurnMs: config.minTurnMs,
+    turnTargetMilliseconds: config.turnTargetMilliseconds,
+    minTurnMilliseconds: config.minTurnMilliseconds,
 
     // The starting state: every question of the context, with its options
     // shuffled. Contexts from before a part existed (no p) still set up, for
@@ -698,17 +698,17 @@ export function makeFlavourGame(config) {
         }
         return questionState(checked, weights, config, randomNumbers);
       });
-      return { qs: questions, answers: [], picks: emptyPicksOf(config), open: true };
+      return { questions, answers: [], picks: emptyPicksOf(config), open: true };
     },
 
     turnCount(state) {
-      return state.qs.length;
+      return state.questions.length;
     },
     currentTurn(state) {
       return state.answers.length;
     },
     isOver(state) {
-      return state.answers.length >= state.qs.length;
+      return state.answers.length >= state.questions.length;
     },
     isTurnOpen(state) {
       return state.open;
@@ -721,10 +721,10 @@ export function makeFlavourGame(config) {
     // Whether an action is allowed now: next (only once locked in), lock
     // (only with at least one pick) or pick (a part and an option or null).
     validAction(state, action) {
-      if (!action || typeof action !== "object" || Array.isArray(action) || state.answers.length >= state.qs.length) {
+      if (!action || typeof action !== "object" || Array.isArray(action) || state.answers.length >= state.questions.length) {
         return false;
       }
-      const question = state.qs[state.answers.length];
+      const question = state.questions[state.answers.length];
       if (action.next === true) {
         return !state.open && Object.keys(action).length === 1;
       }
@@ -757,7 +757,7 @@ export function makeFlavourGame(config) {
       if (!state.answers[turnIndex]) {
         return { base: 0 };
       }
-      return { base: marking(state.qs[turnIndex], state.answers[turnIndex], config).base };
+      return { base: marking(state.questions[turnIndex], state.answers[turnIndex], config).base };
     },
 
     describeAction(action, state) {
@@ -765,9 +765,9 @@ export function makeFlavourGame(config) {
         return "next question";
       }
       if (action.lock) {
-        return `locked in ${pickCountOf(state.picks, config)} of ${partsOf(state.qs[state.answers.length], config).length}`;
+        return `locked in ${pickCountOf(state.picks, config)} of ${partsOf(state.questions[state.answers.length], config).length}`;
       }
-      const question = state.qs[state.answers.length];
+      const question = state.questions[state.answers.length];
       const label = config.labels[action.pick].toLowerCase();
       if (action.i === null) {
         return `cleared the ${label}`;
@@ -992,7 +992,7 @@ function revealHtml(question, mark, config) {
 // The whole board for a state. In a replay nothing can be pressed.
 export function boardHtml(state, { replay = false } = {}, config) {
   const lineIndex = shownIndex(state);
-  const question = state.qs[lineIndex];
+  const question = state.questions[lineIndex];
   const isLocked = !state.open;
   let picks = state.picks;
   if (isLocked) {
@@ -1045,7 +1045,7 @@ export function boardHtml(state, { replay = false } = {}, config) {
 
   return `
     <div class="ft-board${lockedClass}">
-      <p class="ft-count"><span>Line ${lineIndex + 1} of ${state.qs.length}</span>${pickedCount}</p>
+      <p class="ft-count"><span>Line ${lineIndex + 1} of ${state.questions.length}</span>${pickedCount}</p>
       <blockquote class="ft-line"><p>${escapeText(question.line)}</p></blockquote>
       ${reveal}
       <div class="ft-parts">${parts}</div>
