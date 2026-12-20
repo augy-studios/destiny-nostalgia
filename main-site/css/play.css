@@ -435,7 +435,53 @@
   .tl-lock { flex-basis: 100%; }
 }
 
-/* The look back after a game. */
+/* The look back after a game: the final timeline, then the table. */
+/* The final timeline: one row per question, in order along the line, each
+   with the real place (filled dot) and the player's place (hollow dot)
+   joined by a bar. The year ticks (or era bands) run down behind the rows.
+   Everything along the line is placed by left: <percent>, as on the board. */
+.tl-final .panel-body { display: flex; flex-direction: column; gap: 14px; }
+.tl-final-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.tl-final-key { display: inline-flex; align-items: center; gap: 8px; }
+.tl-final-key .tl-final-dot { position: static; margin: 0; }
+.tl-final-line { container-type: inline-size; display: flex; flex-direction: column; gap: 6px; }
+.tl-final-heading { margin: 0; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.tl-final-plot { position: relative; margin: 0 10px; padding-top: 24px; }
+.tl-final-grid { position: absolute; inset: 0; pointer-events: none; }
+.tl-final-grid .tl-tick-year { top: 20px; bottom: 0; height: auto; border-left: 1px solid var(--surface-border); }
+.tl-final-grid .tl-tick-label { top: -20px; } /* the tick starts 20px down; its year sits above it */
+.tl-final-grid .tl-tick-month, .tl-final-grid .tl-slot { display: none; }
+.tl-final-grid .tl-band { top: 20px; bottom: 0; height: auto; border-radius: 0; opacity: 0.55; }
+.tl-final-grid .tl-band-label { top: 2px; }
+.tl-final-rows { position: relative; margin: 0; padding: 0; list-style: none; }
+.tl-final-row { position: relative; height: 46px; }
+.tl-final-row + .tl-final-row { border-top: 1px dashed color-mix(in srgb, var(--surface-border) 70%, transparent); }
+/* The label row spans the line. The spacer (as wide as the distance from the
+   edge to the real place) shrinks when the name needs the room, so a long
+   name slides along instead of being cut off; only a name wider than the
+   whole line gets an ellipsis. */
+.tl-final-label { position: absolute; top: 5px; left: -6px; right: -6px; display: flex; pointer-events: none; }
+.tl-final-label.is-right { justify-content: flex-end; }
+.tl-final-spacer { flex-grow: 0; flex-shrink: 1; min-width: 0; }
+.tl-final-text {
+  flex: 0 0 auto; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  padding: 0 6px; font-size: 0.8rem; font-weight: 700; line-height: 1.35; color: var(--ink);
+  background: var(--surface); border-radius: 4px; box-sizing: border-box;
+}
+.tl-final-number { margin-right: 6px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); }
+.tl-final-gap { position: absolute; top: 31px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--brand-ink) 45%, transparent); }
+.tl-final-dot { position: absolute; top: 33px; width: 14px; height: 14px; box-sizing: border-box; margin: -7px 0 0 -7px; border-radius: 50%; display: inline-block; }
+.tl-final-dot.is-answer { background: var(--brand-ink); border: 2px solid var(--surface); box-shadow: 0 0 0 2px var(--brand-ink); }
+.tl-final-dot.is-guess { background: var(--surface); border: 3px solid var(--ink); }
+@container (min-width: 640px) {
+  .tl-final-grid .tl-band-label.is-from-640 { display: block; }
+  .tl-final-line .tl-era.is-below-640 { display: none; }
+}
+@container (min-width: 900px) {
+  .tl-final-grid .tl-band-label.is-from-900 { display: block; }
+  .tl-final-line .tl-era.is-below-900 { display: none; }
+}
+
 .tl-sum-name { display: block; font-weight: 700; }
 .tl-sum-answer { display: block; font-size: 0.85rem; color: var(--muted); }
 .tl-summary td { vertical-align: top; }

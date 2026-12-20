@@ -21,6 +21,7 @@ import {
   ZERO_POINTS_SLOTS,
   boardHtml,
   describeValue,
+  finalTimelineHtml,
   judgement,
   middleValue,
   nudgedValue,
@@ -47,7 +48,8 @@ export function rulesHtml(gameDefinition) {
     <p>There is no time limit. Your speed bonus starts at ×1.5 and drains to ×1.0 by ${target} seconds, then slowly down to ×0.5. The clock stops while you read each answer. Later questions are worth more. Ten questions a game, fewer when there aren't ten different ones to ask.</p>`;
 }
 
-// The table of questions shown on the score page: what was asked, what the
+// The look back on the score page: the final timeline with every answer and
+// placement on it, then the table of questions: what was asked, what the
 // player placed, how far off that was and the base points it earned.
 export function summaryHtml(run) {
   const state = run.session.state;
@@ -70,7 +72,7 @@ export function summaryHtml(run) {
       return `<tr><td>${questionIndex + 1}</td><td><span class="tl-sum-name">${escapeHtml(askedText)}</span><span class="tl-sum-answer">${escapeHtml(answerText)}</span></td><td>${escapeHtml(describeValue(state, question, placed))}</td><td>${escapeHtml(verdict.text)}</td><td class="num">${verdict.points}</td></tr>`;
     })
     .join("");
-  return `
+  return `${finalTimelineHtml(state)}
     <section class="panel">
       <h2 class="panel-head">The questions</h2>
       <div class="panel-body">

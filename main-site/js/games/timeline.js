@@ -1455,3 +1455,134 @@ export function boardHtml(state, { replay = false, interactive = false, pick = n
       ${revealHtml}
     </div>`;
 }
+
+// ---------------------------------------------------------------------------
+// The final timeline (score page)
+// ---------------------------------------------------------------------------
+
+// The words for one question in the final timeline: "Forsaken launch".
+function finalLabelOf(question) {
+  if (question.line === "lore") {
+    return question.name;
+  }
+  if (question.isEnd) {
+    return `${question.name} ends`;
+  }
+  return `${question.name} launch`;
+}
+
+// One row of the final timeline: the question's number and name above, then
+// the real place (a filled dot) and the player's place (a hollow dot) joined
+// by a bar. The name starts at the real place (on the left half of the line)
+// or ends there (on the right half). A spacer that can shrink stands between
+// the name and the edge, so a name with no room there slides along the line
+// instead of being cut off. A sentence for screen readers says the same as
+// the dots.
+function finalRowHtml(state, question, questionIndex) {
+  const result = state.results[questionIndex];
+  const placed = placedValue(question, result);
+  const verdict = judgement(question, placed);
+  const answerPercent = Number(percentAlong(state, question, question.answer));
+  const guessPercent = Number(percentAlong(state, question, placed));
+  const barLeft = Math.min(answerPercent, guessPercent);
+  const barWidth = Math.abs(answerPercent - guessPercent);
+  const label = finalLabelOf(question);
+  const answerText = describeValue(state, question, question.answer);
+  const guessText = describeValue(state, question, placed);
+  const labelTextHtml = `<span class="tl-final-text"><span class="tl-final-number">${questionIndex + 1}</span>${escapeHtml(label)}</span>`;
+  let labelHtml = `<span class="tl-final-label" aria-hidden="true"><span class="tl-final-spacer" style="flex-basis: ${answerPercent.toFixed(3)}%"></span>${labelTextHtml}</span>`;
+  if (answerPercent > 50) {
+    labelHtml = `<span class="tl-final-label is-right" aria-hidden="true">${labelTextHtml}<span class="tl-final-spacer" style="flex-basis: ${(100 - answerPercent).toFixed(3)}%"></span></span>`;
+  }
+  const sentence = `${questionIndex + 1}. ${label}: ${answerText}. You placed ${guessText}, ${verdict.text}.`;
+  return `
+          <li class="tl-final-row" title="${escapeHtml(sentence)}">
+            <span class="visually-hidden">${escapeHtml(sentence)}</span>
+            ${labelHtml}
+            <span class="tl-final-gap" style="left: ${barLeft.toFixed(3)}%; width: ${barWidth.toFixed(3)}%" aria-hidden="true"></span>
+            <span class="tl-final-dot is-guess" style="left: ${guessPercent.toFixed(3)}%" aria-hidden="true"></span>
+            <span class="tl-final-dot is-answer" style="left: ${answerPercent.toFixed(3)}%" aria-hidden="true"></span>
+          </li>`;
+}
+
+// One line of the final timeline (the dated line or the lore line): the year
+// ticks or era bands across the top and down behind the rows, then a row per
+// question on that line, in order along it. Empty text when no answered
+// question is on that line.
+function finalLineHtml(state, lineName, heading) {
+  const entries = [];
+  state.questions.forEach((question, questionIndex) => {
+    if (question.line === lineName && state.results[questionIndex]) {
+      entries.push({ question, questionIndex });
+    }
+  });
+  if (entries.length === 0) {
+    return "";
+  }
+  entries.sort((firstEntry, secondEntry) => {
+    return firstEntry.question.answer - secondEntry.question.answer;
+  });
+  const rowsHtml = entries
+    .map((entry) => {
+      return finalRowHtml(state, entry.question, entry.questionIndex);
+    })
+    .join("");
+  let gridHtml = "";
+  let keyHtml = "";
+  let gridClass = "tl-final-grid";
+  if (lineName === "lore") {
+    gridHtml = bandsHtml(state.lore);
+    keyHtml = eraKeyHtml(state.lore);
+    gridClass = "tl-final-grid is-lore";
+  } else {
+    gridHtml = ticksHtml(state.range);
+  }
+  let headingHtml = "";
+  if (heading !== "") {
+    headingHtml = `<h3 class="tl-final-heading">${escapeHtml(heading)}</h3>`;
+  }
+  return `
+      <div class="tl-final-line">
+        ${headingHtml}
+        <div class="tl-final-plot">
+          <div class="${gridClass}" aria-hidden="true">${gridHtml}</div>
+          <ol class="tl-final-rows">${rowsHtml}
+          </ol>
+        </div>
+        ${keyHtml}
+      </div>`;
+}
+
+// The whole game on one timeline, for the score page: every question, where
+// it really was and where the player put it. A mixed game draws the dated
+// line and the lore line one under the other. The table under it has the
+// same numbers and says everything in words.
+export function finalTimelineHtml(state) {
+  const hasDated = state.questions.some((question) => {
+    return question.line !== "lore";
+  });
+  const hasLore = state.questions.some((question) => {
+    return question.line === "lore";
+  });
+  let datedHeading = "";
+  let loreHeading = "";
+  if (hasDated && hasLore) {
+    datedHeading = "Releases";
+    loreHeading = "Lore";
+  }
+  let linesHtml = "";
+  if (hasDated) {
+    linesHtml += finalLineHtml(state, "dated", datedHeading);
+  }
+  if (hasLore) {
+    linesHtml += finalLineHtml(state, "lore", loreHeading);
+  }
+  return `
+    <section class="panel tl-final">
+      <h2 class="panel-head">The final timeline</h2>
+      <div class="panel-body">
+        <p class="tl-final-legend"><span class="tl-final-key"><span class="tl-final-dot is-answer" aria-hidden="true"></span>When it was</span><span class="tl-final-key"><span class="tl-final-dot is-guess" aria-hidden="true"></span>Where you placed it</span></p>
+        ${linesHtml}
+      </div>
+    </section>`;
+}
