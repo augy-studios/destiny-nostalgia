@@ -22,7 +22,7 @@
 
 import { call, errorText } from "./api.js";
 import { navigate, onRoute, routeParts } from "./router.js";
-import { escapeHtml, hydrateIcons, openModal, closeModal, copyText, toast } from "./ui.js";
+import { escapeHtml, hydrateIcons, openModal, closeModal, copyText, shareOrCopy, toast } from "./ui.js";
 import { mountWeeklyPage } from "./weekly.js";
 
 // The category tabs: [table name, label shown on the tab].
@@ -830,6 +830,25 @@ function shellHtml() {
     </div>`;
 }
 
+// Shares the page the detail panel shows: the phone's share sheet where
+// there is one, otherwise the link is copied. The address bar already holds
+// the row's own address (/infobase/<table>/<slug>), which also gives the
+// link its own preview picture and title.
+async function shareOpenPage() {
+  const pageAddress = `${location.origin}${location.pathname}`;
+  const titleElement = modal.querySelector("#infobaseModalTitle");
+  let pageTitle = "Destiny Corridors Trivia";
+  if (titleElement && titleElement.textContent.trim() !== "") {
+    pageTitle = `${titleElement.textContent.trim()} | Destiny Corridors Trivia`;
+  }
+  const outcome = await shareOrCopy({ title: pageTitle, url: pageAddress });
+  if (outcome === "copied") {
+    toast("Link copied.", { kind: "ok" });
+  } else if (outcome === "failed") {
+    toast("Could not share or copy the link.", { kind: "error" });
+  }
+}
+
 // The detail panel (a modal) that shows one row in full.
 function modalHtml() {
   return `
@@ -837,9 +856,14 @@ function modalHtml() {
       <div class="modal glass ib-modal" role="dialog" aria-modal="true" aria-labelledby="infobaseModalTitle">
         <div class="modal-head">
           <h2 id="infobaseModalTitle"></h2>
-          <button class="icon-btn small" type="button" data-close-modal="infobaseModal" aria-label="Close">
-            <span data-icon="close"></span>
-          </button>
+          <div class="ib-modal-actions">
+            <button class="icon-btn small" type="button" data-ib-share aria-label="Share this page" title="Share">
+              <span data-icon="share"></span>
+            </button>
+            <button class="icon-btn small" type="button" data-close-modal="infobaseModal" aria-label="Close">
+              <span data-icon="close"></span>
+            </button>
+          </div>
         </div>
         <div class="ib-detail" data-ib="detail"></div>
       </div>
@@ -2874,8 +2898,14 @@ function bind() {
     renderList();
   });
 
-  // Copy buttons, retry buttons and links to other rows inside the detail panel.
+  // Share, copy and retry buttons, and links to other rows inside the
+  // detail panel.
   modal.addEventListener("click", async (event) => {
+    const shareButton = event.target.closest("[data-ib-share]");
+    if (shareButton) {
+      await shareOpenPage();
+      return;
+    }
     const copyButton = event.target.closest(".ib-copy");
     if (copyButton) {
       const didCopy = await copyText(copyButton.dataset.copy);
