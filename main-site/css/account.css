@@ -1,18 +1,43 @@
 /* Account view. Theme tokens only; base components (.btn, .field, .card,
    .badge, .chip, .segmented, .banner) come from style.css. */
 
-.account { max-width: 760px; margin-inline: auto; }
+.account { max-width: 920px; width: 100%; margin-inline: auto; }
+/* Sign in and register sit in a centred, narrow panel. */
+.account-auth { max-width: 460px; width: 100%; margin-inline: auto; }
+
+/* A panel's first line is its title strip. */
+.account-title {
+  margin: -18px -18px 2px;
+  padding: 11px 18px;
+  background: var(--panel-head);
+  border-bottom: 1px solid var(--line);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+/* In a row (the question list's header) it is a plain heading. */
+.account-bar .account-title { margin: 0; padding: 0; background: none; border: 0; }
+.account-bar { padding: 4px 0; }
+.q-top, .u-top {
+  margin: -18px -18px 2px;
+  padding: 10px 18px;
+  background: var(--panel-head);
+  border-bottom: 1px solid var(--line);
+}
+.account-head { border-left: 3px solid var(--brand-ink); }
+.u-card .u-line { font-variant-numeric: tabular-nums; }
+@media (min-width: 900px) {
+  /* Lists of questions and accounts flow in two columns. */
+  #acctBody > .stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  #acctBody > .stack > .stack { grid-column: 1 / -1; }
+}
 
 .account-card,
 .account-head,
 .q-form,
 .q-card,
 .u-card { padding: 18px; }
-
-.account-title {
-  font-size: 1.1rem;
-  margin: 0;
-}
 
 .account-head {
   display: flex;
@@ -38,12 +63,13 @@
   justify-content: space-between;
 }
 
+.stack > .field-label { margin-bottom: -6px; }
 .hint { font-size: 0.85rem; margin: 0; }
 
 .form-error {
   margin: 0;
   padding: 10px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius);
   border: 1px solid var(--error);
   background: var(--surface-strong);
   color: var(--error);
@@ -89,7 +115,7 @@ fieldset {
   display: block;
   max-width: 100%;
   max-height: 320px;
-  border-radius: 14px;
+  border-radius: var(--radius);
   border: 1px solid var(--surface-border);
 }
 
@@ -115,7 +141,7 @@ fieldset {
 
 .q-choices li {
   padding: 6px 10px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--surface-border);
 }
 

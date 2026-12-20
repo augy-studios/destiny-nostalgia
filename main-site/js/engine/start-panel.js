@@ -21,8 +21,9 @@ export function mountStartPanel(el, { game, onStart, label = "Play" }) {
   const def = getGame(game);
   const id = `startSeed${++counter}`;
   el.innerHTML = `
-    <div class="start-panel card glass stack">
-      <p class="section-label">${escapeHtml(def?.title ?? "Game")}</p>
+    <section class="start-panel panel">
+      <h2 class="panel-head">${escapeHtml(def?.title ?? "Game")}</h2>
+      <div class="panel-body">
       <div class="row">
         <button class="btn btn-primary" type="button" data-play><span data-icon="play"></span>${escapeHtml(label)}</button>
         <button class="btn btn-quiet" type="button" data-seed-toggle aria-expanded="false" aria-controls="${id}Box">
@@ -35,7 +36,8 @@ export function mountStartPanel(el, { game, onStart, label = "Play" }) {
         <p class="muted start-note" id="${id}Note">Games played from a pasted seed are not ranked. You can still play them and watch their replays.</p>
       </div>
       <p class="start-error" role="alert" hidden></p>
-    </div>`;
+      </div>
+    </section>`;
   hydrateIcons(el);
 
   const play = el.querySelector("[data-play]");

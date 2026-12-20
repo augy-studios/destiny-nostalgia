@@ -175,8 +175,9 @@ const CARD_EXTRAS = {
   bosses: ["species_slug", "activity_slug"],
   vendors: ["location", "character_slug"],
   facts: ["category"],
-  weapons: ["tier", "weapon_type", "element_slug"],
-  armor: ["tier", "armor_type", "class_slug"],
+  // Type first, as on Bungie data cards: "Scout Rifle // Exotic // Arc".
+  weapons: ["weapon_type", "tier", "element_slug"],
+  armor: ["armor_type", "tier", "class_slug"],
 };
 
 // Filter rows under the category tabs: each field gives a row of chips, one
@@ -437,28 +438,42 @@ function visibleRows(table = state.category, skip = null) {
 function shellHtml() {
   return `
     <div class="ib">
-      <p class="section-label ib-title">Info base</p>
       <div class="ib-banner-slot" data-ib="banner"></div>
-      <div class="segmented ib-tabs" role="tablist" aria-label="Categories" data-ib="tabs"></div>
-      <div class="ib-filters" data-ib="filters"></div>
-      <div class="ib-tools">
-        <label class="ib-search">
-          <span class="visually-hidden">Search the info base</span>
-          <span class="ib-search-icon" data-icon="search"></span>
-          <input class="field" type="search" placeholder="Search names and summaries" autocomplete="off" data-ib="search">
-        </label>
-        <div class="row ib-games" role="group" aria-label="Game filter" data-ib="games"></div>
+      <header class="ib-head">
+        <p class="section-label ib-title">Info base</p>
+        <div class="ib-head-row">
+          <h2 class="ib-cat" data-ib="title">Releases</h2>
+          <span class="ib-total" data-ib="total"></span>
+        </div>
+      </header>
+      <div class="ib-layout">
+        <aside class="ib-rail" aria-label="Categories and filters">
+          <section class="panel ib-cats">
+            <h2 class="panel-head">Categories</h2>
+            <div class="ib-tabs" role="tablist" aria-orientation="vertical" aria-label="Categories" data-ib="tabs"></div>
+          </section>
+          <div class="ib-filters" data-ib="filters"></div>
+        </aside>
+        <div class="ib-main">
+          <div class="ib-tools">
+            <label class="ib-search">
+              <span class="visually-hidden">Search the info base</span>
+              <span class="ib-search-icon" data-icon="search"></span>
+              <input class="field" type="search" placeholder="Search names and summaries" autocomplete="off" data-ib="search">
+            </label>
+            <div class="row ib-games" role="group" aria-label="Game filter" data-ib="games"></div>
+            <label class="ib-size" data-ib="sizewrap" hidden>
+              <span class="muted">Per page</span>
+              <select class="field" data-ib="size">${PAGE_SIZES.map((n) => `<option value="${n}"${n === state.pageSize ? " selected" : ""}>${n}</option>`).join("")}</select>
+            </label>
+          </div>
+          <div class="ib-count-row">
+            <p class="muted ib-count" data-ib="count" aria-live="polite"></p>
+          </div>
+          <div class="ib-cards" data-ib="cards" role="tabpanel"></div>
+          <nav class="ib-pager" data-ib="pager" aria-label="Pages"></nav>
+        </div>
       </div>
-      <div class="rule"></div>
-      <div class="ib-count-row">
-        <p class="muted ib-count" data-ib="count" aria-live="polite"></p>
-        <label class="ib-size" data-ib="sizewrap" hidden>
-          <span class="muted">Per page</span>
-          <select class="field" data-ib="size">${PAGE_SIZES.map((n) => `<option value="${n}"${n === state.pageSize ? " selected" : ""}>${n}</option>`).join("")}</select>
-        </label>
-      </div>
-      <div class="ib-cards" data-ib="cards" role="tabpanel"></div>
-      <nav class="ib-pager" data-ib="pager" aria-label="Pages"></nav>
     </div>`;
 }
 
@@ -500,10 +515,30 @@ function renderBanner() {
 
 function renderTabs() {
   const tabs = q("tabs");
+  const kept = [tabs.scrollTop, tabs.scrollLeft];
   tabs.innerHTML = CATEGORIES.map(
     ([id, label]) =>
-      `<button class="mode-btn${id === state.category ? " active" : ""}" type="button" role="tab" id="ib-tab-${id}" data-cat="${id}" aria-selected="${id === state.category}" tabindex="${id === state.category ? 0 : -1}">${escapeHtml(label)}</button>`,
+      `<button class="ib-tab${id === state.category ? " active" : ""}" type="button" role="tab" id="ib-tab-${id}" data-cat="${id}" aria-selected="${id === state.category}" tabindex="${id === state.category ? 0 : -1}">${escapeHtml(label)}</button>`,
   ).join("");
+  [tabs.scrollTop, tabs.scrollLeft] = kept;
+  revealTab();
+}
+
+// Keeps the chosen tab in view inside the tab list (not the whole page).
+function revealTab() {
+  const tabs = q("tabs");
+  const a = tabs.querySelector(".active");
+  if (!a) return;
+  if (tabs.scrollHeight > tabs.clientHeight + 1) {
+    if (a.offsetTop < tabs.scrollTop || a.offsetTop + a.offsetHeight > tabs.scrollTop + tabs.clientHeight) {
+      tabs.scrollTop = a.offsetTop - (tabs.clientHeight - a.offsetHeight) / 2;
+    }
+  }
+  if (tabs.scrollWidth > tabs.clientWidth + 1) {
+    if (a.offsetLeft < tabs.scrollLeft || a.offsetLeft + a.offsetWidth > tabs.scrollLeft + tabs.clientWidth) {
+      tabs.scrollLeft = a.offsetLeft - (tabs.clientWidth - a.offsetWidth) / 2;
+    }
+  }
 }
 
 function renderGames() {
@@ -516,6 +551,12 @@ function renderGames() {
     .join("");
 }
 
+// The icon on its rarity tile; with no picture, the name's first letter.
+function tileHtml(path, name) {
+  const img = bungieImg(path, "ib-icon");
+  return `<span class="ib-tile" aria-hidden="true">${img || `<span class="ib-tile-letter">${escapeHtml(String(name ?? "?").trim().charAt(0).toUpperCase() || "?")}</span>`}</span>`;
+}
+
 function cardHtml(table, row) {
   const extras = (CARD_EXTRAS[table] ?? [])
     .map((key) => fieldText(table, key, row[key]))
@@ -523,15 +564,18 @@ function cardHtml(table, row) {
     .slice(0, 3)
     .map((text) => `<span class="ib-extra">${escapeHtml(text)}</span>`)
     .join("");
+  const tier = typeof row.tier === "string" && row.tier ? ` data-tier="${escapeHtml(row.tier)}"` : "";
   return `
-    <button class="card glass ib-card" type="button" data-table="${escapeHtml(table)}" data-slug="${escapeHtml(row.slug)}">
-      <span class="ib-card-head">
-        ${bungieImg(refPictures(row.bungie).icon, "ib-icon")}
-        <span class="ib-card-name">${escapeHtml(row.name)}</span>
-        <span class="ib-badges">${gameBadges(row.games)}</span>
+    <button class="card glass ib-card" type="button"${tier} data-table="${escapeHtml(table)}" data-slug="${escapeHtml(row.slug)}">
+      ${tileHtml(refPictures(row.bungie).icon, row.name)}
+      <span class="ib-card-body">
+        <span class="ib-card-head">
+          <span class="ib-card-name">${escapeHtml(row.name)}</span>
+          <span class="ib-badges">${gameBadges(row.games)}</span>
+        </span>
+        ${extras ? `<span class="ib-extras">${extras}</span>` : ""}
+        ${row.summary ? `<span class="ib-summary">${escapeHtml(row.summary)}</span>` : ""}
       </span>
-      ${row.summary ? `<span class="ib-summary">${escapeHtml(row.summary)}</span>` : ""}
-      ${extras ? `<span class="ib-extras">${extras}</span>` : ""}
     </button>`;
 }
 
@@ -585,6 +629,28 @@ function gearPendingHtml(table) {
 }
 
 function renderList() {
+  renderListBody();
+  updateHead();
+}
+
+// The category name and how many entries it holds, above the tools.
+function updateHead() {
+  q("title").textContent = LABEL[state.category] ?? "";
+  let text = "";
+  if (state.category === BD) {
+    const bd = state.bd;
+    if (bd.rows && !bd.failed && !bd.offline) {
+      const kind = bd.rowsKind ?? bd.kind;
+      text = `${bd.total.toLocaleString()} ${bd.total === 1 ? "entry" : "entries"}${kind === "all" ? "" : ` in ${BD_LABEL[kind]}`}`;
+    }
+  } else if (GEAR.has(state.category) ? state.gear[state.category]?.rows : state.data) {
+    const n = visibleRows().length;
+    text = `${n.toLocaleString()} ${n === 1 ? "entry" : "entries"}`;
+  }
+  q("total").textContent = text;
+}
+
+function renderListBody() {
   const cards = q("cards");
   const count = q("count");
   q("pager").innerHTML = "";
@@ -685,7 +751,7 @@ function renderFilters() {
       const total = [...counts.values()].reduce((a, b) => a + b, 0);
       const label = FIELD_LABEL[field] ?? prettyKey(field);
       const chip = (value, text, n) =>
-        `<button class="chip${(chosen ?? "") === value ? " active" : ""}" type="button" data-filter="${escapeHtml(field)}" data-value="${escapeHtml(value)}" aria-pressed="${(chosen ?? "") === value}">${escapeHtml(text)} <span class="ib-n">${n.toLocaleString()}</span></button>`;
+        `<button class="chip ib-opt${(chosen ?? "") === value ? " active" : ""}" type="button" data-filter="${escapeHtml(field)}" data-value="${escapeHtml(value)}" aria-pressed="${(chosen ?? "") === value}"><span class="ib-opt-label">${escapeHtml(text)}</span> <span class="ib-n">${n.toLocaleString()}</span></button>`;
       return `
         <div class="ib-filter" role="group" aria-label="${escapeHtml(label)}">
           <span class="ib-filter-label">${escapeHtml(label)}</span>
@@ -743,15 +809,18 @@ function bdCardHtml(entry, withKind) {
   const extras = bdExtras(entry, withKind)
     .map((text) => `<span class="ib-extra">${escapeHtml(text)}</span>`)
     .join("");
+  const tier = entry.info?.tierTypeName ? ` data-tier="${escapeHtml(entry.info.tierTypeName)}"` : "";
   return `
-    <button class="card glass ib-card" type="button" data-bd="${escapeHtml(bdEntryId(entry.game, entry.kind, entry.hash))}">
-      <span class="ib-card-head">
-        ${bungieImg(entry.icon, "ib-icon")}
-        <span class="ib-card-name">${escapeHtml(entry.name)}</span>
-        <span class="ib-badges">${gameBadges([entry.game])}</span>
+    <button class="card glass ib-card" type="button"${tier} data-bd="${escapeHtml(bdEntryId(entry.game, entry.kind, entry.hash))}">
+      ${tileHtml(entry.icon, entry.name)}
+      <span class="ib-card-body">
+        <span class="ib-card-head">
+          <span class="ib-card-name">${escapeHtml(entry.name)}</span>
+          <span class="ib-badges">${gameBadges([entry.game])}</span>
+        </span>
+        ${extras ? `<span class="ib-extras">${extras}</span>` : ""}
+        ${entry.description ? `<span class="ib-summary">${escapeHtml(entry.description)}</span>` : ""}
       </span>
-      ${entry.description ? `<span class="ib-summary">${escapeHtml(entry.description)}</span>` : ""}
-      ${extras ? `<span class="ib-extras">${extras}</span>` : ""}
     </button>`;
 }
 
@@ -762,7 +831,7 @@ function renderBungieFilters() {
   const chosen = bd.kind === "all" ? "" : bd.kind;
   const total = bd.counts ? Object.values(counts).reduce((a, b) => a + b, 0) : null;
   const chip = (value, text, n) =>
-    `<button class="chip${chosen === value ? " active" : ""}${n === 0 ? " ib-zero" : ""}" type="button" data-filter="kind" data-value="${escapeHtml(value)}" aria-pressed="${chosen === value}">${escapeHtml(text)}${n == null ? "" : ` <span class="ib-n">${n.toLocaleString()}</span>`}</button>`;
+    `<button class="chip ib-opt${chosen === value ? " active" : ""}${n === 0 ? " ib-zero" : ""}" type="button" data-filter="kind" data-value="${escapeHtml(value)}" aria-pressed="${chosen === value}"><span class="ib-opt-label">${escapeHtml(text)}</span>${n == null ? "" : ` <span class="ib-n">${n.toLocaleString()}</span>`}</button>`;
   const synced = bd.synced
     ? `, last synced ${new Date(bd.synced).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}`
     : "";
@@ -785,7 +854,7 @@ function itemTypesRow() {
   const shown = ITEM_TYPES.filter((t) => !bd.types || types[t] > 0 || bd.category === t);
   const total = bd.types ? Object.values(types).reduce((a, b) => a + b, 0) : null;
   const chip = (value, text, n) =>
-    `<button class="chip${bd.category === value ? " active" : ""}" type="button" data-filter="category" data-value="${escapeHtml(value)}" aria-pressed="${bd.category === value}">${escapeHtml(text)}${n == null ? "" : ` <span class="ib-n">${n.toLocaleString()}</span>`}</button>`;
+    `<button class="chip ib-opt${bd.category === value ? " active" : ""}${n === 0 ? " ib-zero" : ""}" type="button" data-filter="category" data-value="${escapeHtml(value)}" aria-pressed="${bd.category === value}"><span class="ib-opt-label">${escapeHtml(text)}</span>${n == null ? "" : ` <span class="ib-n">${n.toLocaleString()}</span>`}</button>`;
   return `
     <div class="ib-filter" role="group" aria-label="Type">
       <span class="ib-filter-label">Type</span>
@@ -1031,6 +1100,8 @@ function renderBungieDetail({ entry, refs, curated, parents, screens, foundIn, t
   const parentLabel = entry.kind === "bundles" ? "Sold at" : i.vendorKind === "screen" ? "Part of" : "Found in";
 
   const body = modal.querySelector('[data-ib="detail"]');
+  if (i.tierTypeName) body.dataset.tier = i.tierTypeName;
+  else delete body.dataset.tier;
   body.innerHTML = `
     ${bungieImg(entry.image, "ib-art")}
     <p class="section-label">Bungie data: ${escapeHtml(bdKindLabel(entry))}</p>
@@ -1147,6 +1218,8 @@ function renderDetail(table, row) {
   title.innerHTML = `${bungieImg(pictures.icon, "ib-title-icon")}<span>${escapeHtml(row.name)}</span>${copyBtn(row.name, "name")}`;
   hydrateIcons(title);
   const body = modal.querySelector('[data-ib="detail"]');
+  if (typeof row.tier === "string" && row.tier) body.dataset.tier = row.tier;
+  else delete body.dataset.tier;
   body.innerHTML = `
     ${bungieImg(pictures.image, "ib-art")}
     <p class="section-label">${escapeHtml(LABEL[table])}</p>
@@ -1344,7 +1417,7 @@ function selectCategory(id) {
   setPath(id);
   renderAll();
   if (id === BD) loadBungie();
-  q("tabs").querySelector(".active")?.scrollIntoView({ block: "nearest", inline: "center" });
+  revealTab();
 }
 
 function bind() {
@@ -1418,8 +1491,8 @@ function bind() {
     const ids = CATEGORIES.map(([id]) => id);
     const at = ids.indexOf(state.category);
     let next = at;
-    if (event.key === "ArrowRight") next = (at + 1) % ids.length;
-    else if (event.key === "ArrowLeft") next = (at - 1 + ids.length) % ids.length;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (at + 1) % ids.length;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (at - 1 + ids.length) % ids.length;
     else return;
     event.preventDefault();
     selectCategory(ids[next]);
@@ -1545,6 +1618,23 @@ export function show() {
   if (!state.mounted) return;
   applyPath();
   if (!state.data && !state.loading) load();
+}
+
+// The top bar's search: Bungie data, every kind, both games, this text.
+export function searchEverything(text) {
+  if (!state.mounted) return;
+  closeModal("infobaseModal");
+  state.category = BD;
+  state.bd.kind = "all";
+  state.bd.category = "";
+  state.game = "all";
+  state.filters = {};
+  state.page = 0;
+  state.query = String(text ?? "").slice(0, 120);
+  q("search").value = state.query;
+  setPath(BD);
+  renderAll();
+  loadBungie();
 }
 
 // Kept so other code can close the panel, e.g. when the view changes.

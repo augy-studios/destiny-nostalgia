@@ -68,9 +68,9 @@ function message(el, text) {
   teardown();
   takeOver(el);
   el.innerHTML = `<div class="replay-view">
-    <div class="card glass stack"><p class="section-label">Replay</p>
+    <section class="panel"><h2 class="panel-head">Replay</h2><div class="panel-body">
     <p class="replay-problem" role="alert">${escapeHtml(text)}</p>
-    <div class="row"><button class="btn btn-primary" type="button" data-done><span data-icon="close"></span>Done</button></div></div></div>`;
+    <div class="row"><button class="btn btn-primary" type="button" data-done><span data-icon="close"></span>Done</button></div></div></section></div>`;
   hydrateIcons(el);
   el.querySelector("[data-done]").addEventListener("click", closeReplay);
   el.querySelector("[data-done]").focus();
@@ -126,8 +126,8 @@ export function openReplay({ game, seed, context = {}, log, meta = {} }) {
           <button class="btn btn-quiet small" type="button" data-share><span data-icon="share"></span>Share replay</button>
         </div>
       </header>
-      <div class="card glass replay-stage" id="replayStage"></div>
-      <section class="replay-bar glass" aria-label="Replay controls">
+      <div class="panel replay-stage" id="replayStage"></div>
+      <section class="replay-bar panel" aria-label="Replay controls">
         <div class="replay-head">
           <p class="replay-caption" id="replayCaption" aria-live="polite"></p>
           <span class="replay-time" id="replayTime"></span>

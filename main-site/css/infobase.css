@@ -1,27 +1,156 @@
-/* Info base view. Theme tokens only; every colour comes from theme.css. */
+/* Info base view. Theme tokens only; every colour comes from theme.css and
+   style.css. Layout: a filter rail beside the cards from 980px up; below that
+   the tabs and filters are rows that scroll sideways. */
 
-.ib { display: flex; flex-direction: column; gap: 12px; }
+.ib { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ib-banner-slot:empty { display: none; }
+.ib-banner-slot .banner { display: flex; align-items: center; gap: 8px; }
 
-.ib-title { margin: 0; }
+.ib-layout { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ib-rail { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ib-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
-/* Category tabs: one scrollable row, so a phone swipes instead of wrapping. */
+@media (min-width: 980px) {
+  .ib-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .ib-rail { gap: 12px; }
+}
+
+/* ---- category tabs ---- */
+
+.ib-cats { box-shadow: none; }
+/* The panel title is for the vertical rail; on phones the row stands alone. */
+.ib-cats .panel-head { display: none; }
 .ib-tabs {
+  position: relative;
   display: flex;
-  grid-template-columns: none;
+  gap: 4px;
+  padding: 4px;
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
 .ib-tabs::-webkit-scrollbar { display: none; }
-.ib-tabs .mode-btn { flex: 0 0 auto; white-space: nowrap; }
+.ib-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: left;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.ib-tab:hover { background: var(--surface-strong); }
+.ib-tab.active, .ib-tab.active:hover, .ib-tab[aria-selected="true"] {
+  background: var(--brand-fill-strong);
+  color: var(--on-brand);
+}
+.ib-tab:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -2px; }
+
+@media (min-width: 980px) {
+  .ib-cats .panel-head { display: flex; }
+  .ib-tabs {
+    flex-direction: column;
+    gap: 1px;
+    padding: 6px;
+    /* All 21 in view: a list that scrolled inside itself hid the first ones. */
+    overflow: visible;
+  }
+  .ib-tab { width: 100%; flex: none; }
+}
+
+/* ---- filter groups ---- */
+
+.ib-filters { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ib-filters[hidden] { display: none; }
+.ib-note { margin: 0; font-size: 0.78rem; line-height: 1.45; }
+
+/* Phones and tablets: a label over one line of chips that scrolls sideways. */
+.ib-filter { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ib-filter-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ib-chips { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+.ib-chips::-webkit-scrollbar { display: none; }
+.ib-chips .chip { flex: none; }
+@media (min-width: 640px) and (max-width: 979px) {
+  .ib-chips { flex-wrap: wrap; overflow: visible; }
+}
+.ib-opt-label { min-width: 0; }
+.ib-n { opacity: 0.65; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.ib-chips .chip.ib-zero { opacity: 0.5; }
+
+/* Desktop: each group is a panel, each option a full-width row. */
+@media (min-width: 980px) {
+  .ib-filter {
+    gap: 0;
+    background: var(--surface);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  .ib-filter-label {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 8px 14px;
+    background: var(--panel-head);
+    border-bottom: 1px solid var(--line);
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    color: var(--ink);
+  }
+  .ib-chips {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 1px;
+    padding: 6px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    max-height: 340px;
+    scrollbar-width: thin;
+  }
+  .ib-chips .chip {
+    width: 100%;
+    justify-content: space-between;
+    min-height: 32px;
+    padding: 5px 10px;
+    border-color: transparent;
+    background: transparent;
+    font-weight: 500;
+    font-size: 0.85rem;
+    text-align: left;
+  }
+  .ib-chips .chip:hover { background: var(--surface-strong); border-color: transparent; }
+  .ib-chips .chip.active,
+  .ib-chips button.chip.active:hover { background: var(--brand-fill-strong); color: var(--on-brand); font-weight: 700; }
+  .ib-chips .ib-n { margin-left: auto; }
+  .ib-chips .chip.ib-zero { opacity: 0.45; }
+}
+
+/* ---- header strip ---- */
+
+.ib-head { display: flex; flex-direction: column; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.ib-title { margin: 0; }
+.ib-head-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.ib-cat { margin: 0; font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; color: var(--ink); }
+.ib-total { font-size: 0.85rem; font-weight: 600; color: var(--muted-strong); font-variant-numeric: tabular-nums; }
+
+/* ---- tools row ---- */
 
 .ib-tools { display: flex; flex-direction: column; gap: 10px; }
 @media (min-width: 640px) {
-  .ib-tools { flex-direction: row; align-items: center; justify-content: space-between; }
-  .ib-search { flex: 1 1 320px; max-width: 420px; }
+  .ib-tools { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .ib-search { flex: 1 1 260px; }
 }
-
-.ib-search { position: relative; display: block; }
+.ib-search { position: relative; display: block; min-width: 0; }
 .ib-search .field { width: 100%; padding-left: 38px; }
 .ib-search-icon {
   position: absolute;
@@ -32,198 +161,196 @@
   pointer-events: none;
 }
 .ib-search-icon svg { width: 18px; height: 18px; }
+.ib-games { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.ib-games::-webkit-scrollbar { display: none; }
+.ib-games .chip { flex: none; }
+.ib-size { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; }
+.ib-size[hidden] { display: none; }
+.ib-size .field { width: auto; min-height: 32px; padding-top: 5px; padding-bottom: 5px; font-variant-numeric: tabular-nums; }
 
-.ib-count { margin: 0; font-size: 0.85rem; }
+.ib-count-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: -4px; }
+.ib-count { margin: 0; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+
+/* ---- cards ---- */
 
 .ib-cards {
   display: grid;
   grid-template-columns: 1fr;
   gap: 10px;
 }
-@media (min-width: 640px) { .ib-cards { grid-template-columns: repeat(2, 1fr); } }
-@media (min-width: 1000px) { .ib-cards { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 640px) { .ib-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .ib-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1400px) { .ib-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* With the rail beside it the main column is narrower: step the grid later. */
+@media (min-width: 980px) and (max-width: 1399px) { .ib-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1400px) and (max-width: 1699px) { .ib-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1700px) { .ib-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .ib-cards .empty { grid-column: 1 / -1; }
+.ib-cards.ib-busy { opacity: 0.55; pointer-events: none; transition: opacity 0.15s; }
 
 .ib-card {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: flex-start;
-  gap: 6px;
+  gap: 14px;
   width: 100%;
+  padding: 14px 14px 14px 16px;
   text-align: left;
   font: inherit;
   color: var(--ink);
   cursor: pointer;
-  transition: transform 0.18s ease, border-color 0.18s ease;
+  box-shadow: inset 3px 0 0 var(--tier), var(--shadow);
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
-.ib-card:hover { transform: translateY(-2px); border-color: var(--brand-ink); }
+.ib-card:hover { border-color: var(--brand-ink); background: var(--surface-strong); }
 .ib-card:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 
-.ib-card-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
+/* The icon on a tile coloured by rarity (neutral when it has none). */
+.ib-tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--tier) 32%, var(--surface-strong));
+  border: 1px solid color-mix(in srgb, var(--tier) 55%, var(--surface-border));
+  overflow: hidden;
 }
-.ib-card-name { font-size: 1.05rem; color: var(--brand-ink); overflow-wrap: anywhere; flex: 1; }
+.ib-tile-letter { font-size: 1.3rem; font-weight: 800; color: var(--muted-strong); }
+
+.ib-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ib-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; width: 100%; }
+.ib-card-name { flex: 1; min-width: 0; font-size: 1.02rem; font-weight: 700; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
+.ib-badges { display: inline-flex; gap: 4px; flex: 0 0 auto; }
+.ib-extras { display: flex; flex-wrap: wrap; gap: 0 6px; font-size: 0.74rem; font-weight: 600; color: var(--muted-strong); }
+.ib-extra { text-transform: uppercase; letter-spacing: 0.06em; }
+.ib-extra + .ib-extra::before { content: "//"; margin-right: 6px; color: var(--muted); font-weight: 400; }
+.ib-summary {
+  color: var(--muted-strong);
+  font-size: 0.86rem;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 
 /* Bungie's pictures, loaded from www.bungie.net. */
-.ib-icon, .ib-title-icon {
-  flex: none;
-  border-radius: 8px;
-  object-fit: cover;
-  background: rgba(127, 127, 127, 0.14);
+.ib-icon, .ib-title-icon { flex: none; object-fit: cover; }
+.ib-icon { width: 100%; height: 100%; }
+.ib-title-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--tier) 32%, var(--surface-strong));
+  border: 1px solid color-mix(in srgb, var(--tier) 55%, var(--surface-border));
 }
-.ib-icon { width: 38px; height: 38px; }
-.ib-title-icon { width: 44px; height: 44px; }
+
+/* ---- pager ---- */
+
+.ib-pager:empty { display: none; }
+.ib-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 20px; padding: 8px 0 4px; }
+.ib-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
+.ib-pages .chip { min-width: 36px; min-height: 36px; justify-content: center; padding: 5px 8px; border-radius: var(--radius); font-variant-numeric: tabular-nums; }
+.ib-pages .chip:disabled { opacity: 0.4; cursor: default; pointer-events: none; }
+.ib-pages .chip [data-icon] { display: inline-flex; width: 16px; height: 16px; }
+.ib-gap { padding: 0 4px; color: var(--muted); }
+
+/* ---- detail panel ---- */
+
+.ib-modal { max-width: 760px; }
+#infobaseModal .modal { padding-bottom: 22px; }
+#infobaseModalTitle { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#infobaseModalTitle > span:not([data-icon]) { min-width: 0; overflow-wrap: anywhere; }
+.ib-detail { display: flex; flex-direction: column; gap: 12px; }
+.ib-lead { margin: 0; line-height: 1.55; }
 .ib-art {
   display: block;
   width: 100%;
-  max-height: 300px;
+  max-height: 340px;
   object-fit: cover;
-  border-radius: 12px;
-  background: rgba(127, 127, 127, 0.14);
+  border-radius: var(--radius);
+  background: var(--surface-strong);
+  border-bottom: 3px solid var(--tier);
 }
+.ib-detail .section-label { margin: 8px 0 0; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.ib-detail .section-label.ib-line { align-items: center; }
 
-/* What a vendor offers or a bundle holds, and the screens inside a vendor. */
+/* Facts: a two-column table. */
+.ib-dl {
+  display: grid;
+  grid-template-columns: minmax(110px, 28%) minmax(0, 1fr);
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.ib-dl dt, .ib-dl dd { padding: 8px 12px; border-top: 1px solid var(--line); }
+.ib-dl dt:first-of-type, .ib-dl dt:first-of-type + dd { border-top: 0; }
+.ib-dl dt {
+  background: var(--panel-head);
+  color: var(--muted-strong);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding-top: 10px;
+}
+.ib-dl dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.ib-dl dd p { margin: 0; }
+.ib-dl .ib-dl { border: 0; }
+.ib-list { margin: 0; padding-left: 18px; }
+
+/* What a vendor offers or a bundle holds: compact rows. */
 .ib-contents {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  max-height: 260px;
+  max-height: 280px;
   overflow: auto;
   overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
-.ib-contents .muted { font-size: 0.8rem; }
-.ib-screen {
-  border: 1px solid rgba(127, 127, 127, 0.28);
-  border-radius: 10px;
-  padding: 6px 10px;
-}
-.ib-screen summary { cursor: pointer; }
-.ib-screen summary .muted { font-size: 0.8rem; }
+.ib-contents li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 0.9rem; }
+.ib-contents li:first-child { border-top: 0; }
+.ib-contents li:nth-child(even) { background: color-mix(in srgb, var(--surface-strong) 55%, transparent); }
+.ib-contents .muted { font-size: 0.76rem; white-space: nowrap; }
+.ib-screen { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 12px; }
+.ib-screen + .ib-screen { margin-top: -4px; }
+.ib-screen summary { cursor: pointer; font-weight: 600; }
+.ib-screen summary .muted { font-size: 0.78rem; font-weight: 400; margin-left: 6px; }
 .ib-screen-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 4px; }
 .ib-screen-body p { margin: 0; }
-.ib-badges { display: inline-flex; gap: 4px; flex: 0 0 auto; }
-.ib-summary {
-  color: var(--muted-strong);
-  font-size: 0.9rem;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.ib-extras { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 0.78rem; color: var(--muted); }
-.ib-extra { text-transform: uppercase; letter-spacing: 0.06em; }
 
-/* Detail panel. */
-.ib-modal { max-width: 560px; }
-.ib-detail { display: flex; flex-direction: column; gap: 10px; }
-.ib-lead { margin: 0; line-height: 1.5; }
-
-.ib-dl {
-  display: grid;
-  grid-template-columns: minmax(90px, max-content) 1fr;
-  gap: 6px 14px;
-  margin: 0;
-}
-.ib-dl dt {
-  color: var(--muted);
-  font-size: 0.78rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding-top: 2px;
-}
-.ib-dl dd { margin: 0; overflow-wrap: anywhere; }
-.ib-dl dd p { margin: 0; }
-
-.ib-list { margin: 0; padding-left: 18px; }
-
-.ib-link, .ib-source, .ib-bdlink {
-  color: var(--brand-ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
+.ib-link, .ib-source, .ib-bdlink { color: var(--brand-ink); text-decoration: underline; text-underline-offset: 3px; }
 .ib-link:focus-visible, .ib-source:focus-visible, .ib-bdlink:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
-
-/* Bungie data: the page on show dims while the next one loads. */
-.ib-cards.ib-busy { opacity: 0.55; pointer-events: none; transition: opacity 0.15s; }
-.ib-note { margin: 0 0 6px; font-size: 0.8rem; }
-.ib-chips .chip.ib-zero { opacity: 0.5; }
 
 .ib-sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .ib-source { display: inline-flex; align-items: center; gap: 6px; }
 .ib-source svg { width: 14px; height: 14px; }
-
+.ib-sources li { display: flex; align-items: center; gap: 6px; }
 .ib-hash { margin: 0; font-size: 0.72rem; overflow-wrap: anywhere; }
 
-.ib-banner-slot:empty { display: none; }
-.ib-banner-slot .banner { display: flex; align-items: center; gap: 8px; }
-
-@media (prefers-reduced-motion: reduce) {
-  .ib-card { transition: none; }
-  .ib-card:hover { transform: none; }
-}
-
-/* Weapons and armour: lore keeps its own line breaks. */
+/* Lore keeps its own line breaks. */
 .ib-lore {
   white-space: pre-line;
-  line-height: 1.6;
+  line-height: 1.65;
   overflow-wrap: anywhere;
+  padding: 12px 14px;
+  background: var(--surface-strong);
+  border-left: 3px solid var(--line);
+  border-radius: var(--radius);
 }
-
-/* Pages under every list: numbers, and how many per page. */
-.ib-pager:empty { display: none; }
-.ib-pager {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 12px 20px;
-  padding: 16px 0 4px;
-}
-.ib-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
-.ib-pages .chip { min-width: 36px; min-height: 36px; justify-content: center; font-variant-numeric: tabular-nums; }
-.ib-pages .chip:disabled { opacity: 0.4; cursor: default; pointer-events: none; }
-.ib-pages .chip [data-icon] { display: inline-flex; width: 16px; height: 16px; }
-.ib-gap { padding: 0 2px; color: var(--muted); }
-.ib-size { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
-.ib-size .field { width: auto; padding-top: 6px; padding-bottom: 6px; }
-
-/* Count line, with how many per page at its right. */
-.ib-count-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-.ib-size[hidden] { display: none; }
-
-/* Filter rows under the category tabs. */
-.ib-filters { display: flex; flex-direction: column; gap: 8px; }
-.ib-filters[hidden] { display: none; }
-.ib-filter { display: grid; grid-template-columns: 104px 1fr; align-items: start; gap: 6px 10px; }
-.ib-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-/* Phones: each row is one line that scrolls sideways, so the list stays near. */
-@media (max-width: 560px) {
-  .ib-filter { grid-template-columns: 1fr; gap: 4px; }
-  .ib-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
-  .ib-chips::-webkit-scrollbar { display: none; }
-  .ib-chips .chip { flex: none; }
-}
-.ib-filter-label {
-  padding-top: 6px;
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.ib-n { opacity: 0.65; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 
 /* A line in the detail panel, with a copy button at its end. */
 .ib-line { display: flex; align-items: flex-start; gap: 6px; }
 .ib-line > span:first-child { flex: 1; min-width: 0; }
-#infobaseModalTitle { display: flex; align-items: center; gap: 6px; }
 .ib-copy {
   flex: none;
   display: inline-flex;
@@ -231,11 +358,21 @@
   justify-content: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   color: var(--muted);
   opacity: 0.55;
   transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 .ib-copy [data-icon] { display: inline-flex; width: 15px; height: 15px; }
 .ib-copy:hover, .ib-copy:focus-visible { opacity: 1; background: var(--surface-strong); color: var(--ink); }
-.ib-sources li { display: flex; align-items: center; gap: 6px; }
+
+@media (max-width: 520px) {
+  .ib-dl { grid-template-columns: 1fr; }
+  .ib-dl dt { padding-bottom: 2px; }
+  .ib-dl dd { border-top: 0; }
+  .ib-tile { width: 48px; height: 48px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ib-card, .ib-tab, .ib-copy { transition: none; }
+}

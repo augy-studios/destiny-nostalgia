@@ -68,7 +68,8 @@ export function applyColorTheme(id) {
   document.documentElement.style.setProperty("--brand-rgb", hexToRgb(theme.hex));
   localStorage.setItem(STORAGE_KEY_COLOR, theme.id);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme.hex);
+  // The browser's own bar matches the site's top bar, dark in both modes.
+  if (meta) meta.setAttribute("content", "#0b0d10");
   return theme;
 }
 

@@ -153,6 +153,37 @@ export async function showView(name, { updateUrl = true } = {}) {
   document.dispatchEvent(new CustomEvent("dct:view", { detail: { name } }));
 }
 
+// The top bar's search: the info base, Bungie data, every kind.
+async function searchEverything(text) {
+  await showView("infobase");
+  try {
+    const mod = mounted.get("infobase");
+    mod?.searchEverything?.(text);
+  } catch (err) {
+    console.warn("search failed:", err);
+  }
+}
+
+// The top bar: the logo goes home without a page load, and the search box
+// looks across the info base.
+function initTopBar() {
+  document.getElementById("brandLink")?.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    showView("home");
+  });
+  const form = document.getElementById("topSearch");
+  form?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = form.querySelector("input");
+    const text = input.value.trim();
+    if (!text) return input.focus();
+    searchEverything(text);
+    input.blur();
+    return undefined;
+  });
+}
+
 /* Links that open something on boot: a replay, or a party. */
 
 async function openLinks() {
@@ -194,6 +225,7 @@ function boot() {
   wireModals();
 
   initTray((name) => showView(name));
+  initTopBar();
   initSettings();
   initUpdateBar();
 

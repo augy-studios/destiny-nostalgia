@@ -34,11 +34,12 @@
 // 4. Nothing under /api/ is ever cached. A cached round or leaderboard is a
 //    wrong answer, not a stale one.
 
-const VERSION = "destinycorridors-v10";
+const VERSION = "destinycorridors-v11";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
-// Not versioned: a font file does not change with the app.
+// Google Fonts, which only the 404 page still asks for (the site's own Inter
+// is self-hosted and precached). Not versioned: a font file does not change.
 const FONTS = "destinycorridors-fonts-v1";
 
 // Question screenshots from Supabase storage. Not versioned, and capped so
@@ -49,8 +50,6 @@ const IMAGE_LIMIT = 200;
 // Everything else is deleted on activate, including the template's old
 // bare "destinycorridors-v1" cache (the shell cache is named differently).
 const KEEP = new Set([SHELL, FONTS, IMAGES]);
-
-const FONT_CSS = "https://fonts.googleapis.com/css2?family=Jua&display=swap";
 
 // Addresses the browser asks for. "/index.html" is absent because cleanUrls
 // redirects it to "/", and a redirected response cannot answer a
@@ -64,6 +63,7 @@ const PRECACHE = [
   "/css/party.css",
   "/css/account.css",
   "/css/infobase.css",
+  "/css/home.css",
 
   "/js/app.js",
   "/js/api.js",
@@ -92,6 +92,9 @@ const PRECACHE = [
   "/js/engine/p2p.js",
   "/js/games/index.js",
 
+  "/fonts/inter-latin.woff2",
+  "/fonts/inter-latin-ext.woff2",
+
   "/manifest.json",
   "/favicon.ico",
   "/DCT-192.png",
@@ -99,7 +102,7 @@ const PRECACHE = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(Promise.all([fillShell(), warmFonts()]));
+  event.waitUntil(fillShell());
   // No skipWaiting. The new worker waits until somebody accepts the update.
 });
 
@@ -125,29 +128,6 @@ async function fillShell() {
       `[destinycorridors] ${failed.length} of ${PRECACHE.length} precache entries failed. ` +
         `Offline is degraded, not off:\n  ${failed.join("\n  ")}`
     );
-  }
-}
-
-// The Jua stylesheet and its Latin file, so a first visit followed straight
-// by going offline still gets the right font. Best effort: a failure here
-// costs the font, never the install.
-async function warmFonts() {
-  try {
-    const cache = await caches.open(FONTS);
-    if (await cache.match(FONT_CSS)) return;
-
-    const css = await fetch(FONT_CSS, { mode: "cors" });
-    if (!css.ok) return;
-    const text = await css.clone().text();
-    await cache.put(FONT_CSS, css);
-
-    const latin = text.match(/\/\* latin \*\/[^}]*?url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/);
-    if (latin) {
-      const file = await fetch(latin[1], { mode: "cors" });
-      if (file.ok) await cache.put(latin[1], file);
-    }
-  } catch {
-    // Offline during install, or fonts blocked. The fallback font is fine.
   }
 }
 

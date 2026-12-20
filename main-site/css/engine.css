@@ -6,36 +6,40 @@
 .start-panel .start-error[hidden] { display: none; }
 .start-chevron { transition: transform 180ms ease; }
 .start-chevron.is-open { transform: rotate(180deg); }
+.start-panel .panel-body > .row { align-items: center; }
 .start-note { font-size: 0.9rem; }
 .start-error { color: var(--error); }
 
 /* ---- Leaderboards ---- */
-.boards { max-width: 720px; margin: 0 auto; }
-.boards-title { margin: 0; }
-.boards-body { padding: 8px 12px; overflow: hidden; }
+.boards { max-width: 920px; margin: 0 auto; width: 100%; }
+.boards-title { margin: 0; font-size: 1.3rem; }
+.boards-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.boards-controls .segmented { flex: 0 1 auto; }
+.boards-body { padding: 0; }
+.boards-body > .muted { padding: 16px; margin: 0; }
+.boards-body .empty { border: 0; margin: 0; padding: 36px 16px; }
 .boards .table-wrap { overflow-x: auto; }
 .board-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .board-table th,
-.board-table td { padding: 8px 10px; text-align: left; }
+.board-table td { padding: 10px 16px; text-align: left; }
+.board-table th:nth-child(n+3),
+.board-table td:nth-child(n+3) { text-align: right; }
 .board-table th:first-child,
-.board-table td:first-child { width: 3em; color: var(--muted); }
-.board-table th { font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.board-table tbody tr { border-top: 1px solid var(--surface-border); }
+.board-table td:first-child { width: 3.5em; color: var(--muted); }
 /* The saved name: a brand tint plus a bar, so it is not colour alone. */
-.board-table tr.is-you { background: var(--brand-fill); }
+.board-table tr.is-you td { background: color-mix(in srgb, var(--brand-fill) 55%, var(--surface)); font-weight: 700; }
 .board-table tr.is-you td:first-child { box-shadow: inset 3px 0 0 var(--brand-ink); color: var(--brand-ink); }
-.board-table tr.is-you td { font-weight: 700; }
 
 /* ---- Replay viewer ---- */
 #view-replay[hidden] { display: none; }
-.replay-view { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-.replay-top { display: flex; flex-direction: column; gap: 4px; }
-.replay-title { margin: 0; }
+.replay-view { max-width: 920px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.replay-top { display: flex; flex-direction: column; gap: 6px; padding: 16px; background: var(--surface); border: 1px solid var(--surface-border); border-left: 3px solid var(--brand-ink); border-radius: var(--radius-lg); }
+.replay-title { margin: 0; font-size: 1.4rem; }
 .replay-sub { margin: 0; }
 .replay-seed { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 .replay-problem { margin: 0; color: var(--ink); }
 
-.replay-stage { min-height: 160px; max-height: 50vh; overflow: auto; }
+.replay-stage { min-height: 160px; max-height: 50vh; overflow: auto; padding: 16px; }
 .replay-turn { margin: 0 0 8px; font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; }
 .replay-steplist { margin: 0; padding-left: 1.6em; display: flex; flex-direction: column; gap: 4px; }
 .replay-steplist li { color: var(--muted); transition: color 150ms ease; }
@@ -50,8 +54,8 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 14px;
-  border-radius: 18px;
+  padding: 12px 16px;
+  border-radius: var(--radius-lg);
 }
 .replay-head { display: flex; align-items: baseline; gap: 10px; }
 .replay-caption { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -112,7 +116,7 @@
   background: var(--brand-ink);
   border: 2px solid var(--bg);
 }
-.replay-seek:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: 8px; }
+.replay-seek:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: var(--radius); }
 
 .replay-controls {
   display: grid;
@@ -130,7 +134,7 @@
 .replay-keys kbd {
   padding: 0 5px;
   border: 1px solid var(--surface-border);
-  border-radius: 5px;
+  border-radius: 3px;
   background: var(--surface-strong);
   font-family: inherit;
   font-size: 0.78rem;

@@ -40,7 +40,7 @@ function frame() {
     root.innerHTML = `
       <div class="boards">
         <p class="section-label">Leaderboards</p>
-        <div class="empty card glass"><p>No games yet.</p><p class="muted">Scores will show up here once the first game is out.</p></div>
+        <div class="empty panel"><p>No scores yet.</p><p class="muted">Games are on their way. Scores will show up here once the first one is out.</p></div>
       </div>`;
     return false;
   }
@@ -48,14 +48,18 @@ function frame() {
   root.innerHTML = `
     <div class="boards stack">
       <p class="section-label">Leaderboards</p>
+      <div class="boards-controls">
       ${games.length > 1 ? `<div class="segmented" id="boardGames" role="tablist" aria-label="Game">${games
         .map((g) => `<button class="mode-btn" type="button" role="tab" data-game="${escapeHtml(g.id)}">${escapeHtml(g.title)}</button>`)
         .join("")}</div>` : `<h2 class="boards-title">${escapeHtml(games[0].title)}</h2>`}
       <div class="segmented" id="boardKinds" role="tablist" aria-label="Board">${Object.entries(BOARDS)
         .map(([k, b]) => `<button class="mode-btn" type="button" role="tab" data-board="${k}">${b.label}</button>`)
         .join("")}</div>
-      <p class="muted" id="boardNote"></p>
-      <div class="card glass boards-body" id="boardBody" aria-live="polite"></div>
+      </div>
+      <section class="panel">
+        <h2 class="panel-head">Scores <span class="muted" id="boardNote"></span></h2>
+        <div class="boards-body" id="boardBody" aria-live="polite"></div>
+      </section>
     </div>`;
   hydrateIcons(root);
   return true;
@@ -103,7 +107,7 @@ async function load() {
     lastEntries = data.entries ?? [];
     body.innerHTML = lastEntries.length
       ? table(spec, lastEntries)
-      : `<div class="empty"><p>No scores yet.</p><p class="muted">Finish a ranked game and add yours.</p></div>`;
+      : `<div class="empty"><p>No scores yet.</p><p class="muted">Games are on their way. Finish a ranked game and yours will be the first.</p></div>`;
   } catch (err) {
     if (ticket !== loading) return;
     lastEntries = null;

@@ -672,10 +672,13 @@ function syncOffline() {
 const TEMPLATE = `
 <div class="party stack">
   <p class="section-label">Party</p>
-  <p class="muted">Play together with up to ${MAX_PLAYERS} people on the same network. One device hosts and the others join with a code, a link or a QR code. Party scores are unverified and never ranked.</p>
   <div class="banner warn" id="partyOffline" hidden><span data-icon="wifiOff"></span><span>You are offline. Pairing needs a connection; everything else still works.</span></div>
 
-  <div class="card glass stack" id="partyStart">
+  <div class="party-grid">
+  <div class="party-main stack">
+  <section class="panel" id="partyStart">
+    <h2 class="panel-head">Start or join a room</h2>
+    <div class="panel-body">
     <label class="stack party-field">
       <span class="field-label">Your name</span>
       <input class="field" id="partyName" type="text" maxlength="${MAX_NAME}" autocomplete="nickname" placeholder="Player" />
@@ -693,9 +696,12 @@ const TEMPLATE = `
     </label>
     <p class="muted party-small" id="partyNote" role="status"></p>
     <p class="muted party-small">Both devices must be on the same network. If that is not possible, turn on a hotspot on one and join it from the other.</p>
-  </div>
+    </div>
+  </section>
 
-  <div class="card glass stack" id="partyRoom" hidden>
+  <section class="panel" id="partyRoom" hidden>
+    <h2 class="panel-head">Your room</h2>
+    <div class="panel-body">
     <div class="party-statusline" role="status">
       <span class="party-dot" id="partyDot" data-status="idle" aria-hidden="true"></span>
       <span id="partyStatus">Not in a party.</span>
@@ -737,6 +743,22 @@ const TEMPLATE = `
       <p class="muted" id="partyGuestInfo"></p>
       <div class="row"><button class="btn" id="partyLeave" type="button"><span data-icon="logout"></span>Leave party</button></div>
     </div>
+    </div>
+  </section>
+  </div>
+
+  <aside class="panel party-how">
+    <h2 class="panel-head">How it works</h2>
+    <div class="panel-body">
+      <p>Play together with up to ${MAX_PLAYERS} people on the same network. One device hosts and the others join with a code, a link or a QR code.</p>
+      <ol class="party-steps">
+        <li>Pick a name and host a party.</li>
+        <li>Share the join code, link or QR code.</li>
+        <li>Choose a game and start it for everyone.</li>
+      </ol>
+      <p class="muted party-small">Party scores are unverified and never ranked.</p>
+    </div>
+  </aside>
   </div>
 </div>`;
 

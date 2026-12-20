@@ -28,6 +28,7 @@
         })();
     </script>
 
+
     <script>
         // Edge tray: apply a stored collapsed state before first paint so a
         // returning reader sees no slide on load (edge-tray-spec.md 6.4).
@@ -59,16 +60,15 @@
     <meta property="og:site_name" content="UwU Apps" />
     <meta property="og:description" content="Trivia and an info base for Destiny 1 and Destiny 2: lore, places, characters and history." />
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/theme.css">
     <link rel="stylesheet" href="/css/style.css">
     <link rel="stylesheet" href="/css/engine.css">
     <link rel="stylesheet" href="/css/party.css">
     <link rel="stylesheet" href="/css/account.css">
     <link rel="stylesheet" href="/css/infobase.css">
-    <meta name="theme-color" content="#ccffcc" />
+    <link rel="stylesheet" href="/css/home.css">
+    <meta name="theme-color" content="#0b0d10" />
 
     <!-- Embed Image -->
     <link rel="apple-touch-icon" href="/DCT-main.png">
@@ -117,11 +117,22 @@
         </div>
     </div>
 
-    <div class="page">
-        <div class="brand">
-            <img class="brand-icon" src="/DCT-192.png" alt="" width="32" height="32">
-            <span class="brand-name">Destiny Corridors</span>
+    <header class="topbar">
+        <div class="topbar-row">
+            <a class="brand" id="brandLink" href="/">
+                <img class="brand-icon" src="/DCT-192.png" alt="" width="36" height="36">
+                <span class="brand-name">Destiny <b>Corridors</b></span>
+            </a>
+            <form class="topsearch" id="topSearch" role="search">
+                <label class="visually-hidden" for="topSearchInput">Search the info base</label>
+                <span class="topsearch-icon" data-icon="search"></span>
+                <input id="topSearchInput" type="search" placeholder="Search the info base" autocomplete="off"
+                    spellcheck="false" enterkeyhint="search" maxlength="120">
+            </form>
         </div>
+    </header>
+
+    <div class="page">
 
         <main id="main">
             <section id="view-home" class="view" role="tabpanel" aria-labelledby="tab-home"></section>

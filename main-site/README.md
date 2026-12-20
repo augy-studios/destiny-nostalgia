@@ -13,7 +13,8 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `index.html` | The one page. `js/app.js` shows the view the path names: `/`, `/infobase`, `/infobase/<table>/<slug>`, `/boards`, `/party`, `/account`. |
 | `js/router.js` | Paths without a `#`: history, back and forward, in-site links, and old `#view` links moved to paths. |
 | `css/theme.css` | The UwU Apps theme, copied from `docs/uwuapps-theme.md` section 1. Edit the spec, then copy it again; do not edit this by hand. |
-| `css/style.css` | Site layout and the shared components. `engine.css`, `party.css`, `account.css` and `infobase.css` style their own views. |
+| `css/style.css` | The Destiny-style layer over the theme: retuned surface tokens (flat graphite panels, square corners), the Inter font, rarity colours (`[data-tier]` sets `--tier`), the top bar, the edge tray and the shared components. `home.css`, `engine.css`, `party.css`, `account.css` and `infobase.css` style their own views. |
+| `fonts/` | Inter (variable, Latin and Latin Extended), self-hosted under the SIL Open Font Licence in `fonts/OFL.txt`. |
 | `js/theme.js` | Brand swatch, light or dark, and time based mode (light 09:00 to 18:00). A copy of its pre-paint part sits inline in `index.html`. |
 | `js/tray.js`, `js/update-bar.js`, `js/settings.js` | Edge tray, update bar and settings, after the specs in `docs/`. |
 | `js/infobase.js` | The info base view. Keeps the last copy in IndexedDB so it reads offline. Its Bungie data tab reads the synced manifest a page at a time from the server, so that tab needs a connection. |
@@ -110,7 +111,7 @@ but are never ranked. The server checks the clock and the minimum turn time
 
 ## Offline
 
-`sw.js` precaches the shell (HTML, CSS, JS, icons, manifest) and the Jua font.
+`sw.js` precaches the shell (HTML, CSS, JS, icons, manifest) and the self-hosted Inter font.
 Question screenshots from Supabase Storage are cached the first time they are
 seen. `/api/` is never cached by the service worker. The info base keeps its
 own copy in IndexedDB, except its Bungie data tab (some 56,000 entries),

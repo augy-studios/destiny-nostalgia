@@ -149,7 +149,8 @@ function render() {
 function authHtml() {
   const signin = authTab === "signin";
   return `
-    <div class="card glass stack account-card">
+    <div class="panel stack account-card account-auth">
+      <h3 class="account-title">Account</h3>
       <div class="segmented" role="tablist" aria-label="Sign in or create an account">
         <button type="button" class="mode-btn ${signin ? "active" : ""}" role="tab" aria-selected="${signin}" data-act="auth-tab" data-tab="signin">Sign in</button>
         <button type="button" class="mode-btn ${signin ? "" : "active"}" role="tab" aria-selected="${!signin}" data-act="auth-tab" data-tab="register">Create account</button>
@@ -191,7 +192,7 @@ function registerForm() {
 
 function waitingHtml() {
   return `
-    <div class="card glass stack account-card">
+    <div class="panel stack account-card">
       <h3 class="account-title">Waiting for approval</h3>
       <p>Your account${waitingFor ? ` <strong>${escapeHtml(waitingFor)}</strong>` : ""} has been created. An admin needs to approve it before you can sign in and write questions.</p>
       <p class="muted">Come back later and sign in. There is nothing else to do.</p>
@@ -209,7 +210,7 @@ function signedInHtml() {
     ...(user.is_admin ? [["admin", "Admin"]] : []),
   ];
   return `
-    <div class="card glass account-head">
+    <div class="panel account-head">
       <div class="account-who">
         <span class="account-name">${escapeHtml(user.display_name)}</span>
         <span class="muted">@${escapeHtml(user.username)}</span>
@@ -282,7 +283,7 @@ function questionMeta(q) {
 
 function questionCard(q, actions, extra = "") {
   return `
-    <article class="card glass q-card" data-id="${q.id}">
+    <article class="panel q-card" data-id="${q.id}">
       <div class="q-top">
         <span class="badge ${STATUS_KIND[q.status] ?? ""}">${STATUS_LABELS[q.status] ?? escapeHtml(q.status)}</span>
         <div class="row q-meta">${questionMeta(q)}</div>
@@ -359,7 +360,7 @@ function editorHtml() {
   const f = editor;
   const preview = f.blobUrl || f.image_url;
   return `
-    <form class="card glass stack q-form" data-form="question" novalidate>
+    <form class="panel stack q-form" data-form="question" novalidate>
       <h3 class="account-title">${f.id ? "Edit question" : "New question"}</h3>
       ${f.mode === "mine" && !user.is_admin ? `<p class="muted">Your question is reviewed by an admin before it appears in games. Editing one puts it back in the queue.</p>` : ""}
 
@@ -602,7 +603,7 @@ async function pickImage(file) {
 
 function passwordHtml() {
   return `
-    <form class="card glass stack account-card" data-form="password" autocomplete="on">
+    <form class="panel stack account-card" data-form="password" autocomplete="on">
       <h3 class="account-title">Change password</h3>
       <p class="muted">Changing it signs you out everywhere else.</p>
       <input type="text" name="username" autocomplete="username" value="${escapeHtml(user?.username ?? "")}" hidden aria-hidden="true" tabindex="-1">
@@ -639,7 +640,7 @@ function accountsHtml() {
         const btn = (act, label, ic, extra = "") =>
           `<button class="btn small ${extra}" type="button" data-act="${act}" data-id="${u.id}">${icon(ic)} ${label}</button>`;
         return `
-        <article class="card glass u-card" data-id="${u.id}">
+        <article class="panel u-card" data-id="${u.id}">
           <div class="u-top">
             <span class="account-name">${escapeHtml(u.display_name)}</span>
             <span class="muted">@${escapeHtml(u.username)}</span>
