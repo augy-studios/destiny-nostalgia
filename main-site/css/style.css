@@ -61,17 +61,17 @@ body {
   /* Edge tray, per edge-tray-spec.md. It starts level with the top bar's row. */
   --glass-btn: 44px;
   --edge: max(16px, calc(env(safe-area-inset-right) + 16px));
-  --tray-top: max(calc(var(--banner-h, 0px) + 11px), calc(env(safe-area-inset-top) + 11px));
+  --tray-top: max(calc(var(--banner-h, 0px) + 3px), calc(env(safe-area-inset-top) + 3px));
   --tray-time: 0.34s;
   --tray-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   /* Bar: dark in both modes, like the game's menus. Accents on it use the
      brand swatch itself, which is pale and reads on the dark. */
-  --bar: #0b0d10;
-  --bar-2: #111419;
-  --bar-ink: #e8eaed;
-  --bar-muted: #9aa2ad;
-  --bar-line: #252a32;
+  --bar: #121212;
+  --bar-2: #1c1c1c;
+  --bar-ink: #ededeb;
+  --bar-muted: #a3a3a0;
+  --bar-line: #2a2a2a;
 
   /* Rarity, with Destiny's fixed meanings. */
   --tier-exotic: #ceae33;
@@ -86,26 +86,26 @@ body {
 /* Surfaces: flat and opaque in place of the uwu glass. */
 :root,
 :root[data-mode="light"] {
-  --bg: #e8ebef;
+  --bg: #f3f3f0;
   --surface: #ffffff;
-  --surface-strong: #f3f5f8;
-  --surface-border: #d3d8df;
-  --ink: #14171c;
-  --muted: #586170;
-  --shadow: 0 1px 2px rgba(15, 20, 30, 0.07);
-  --panel-head: #eef1f4;
-  --line: #dde1e7;
+  --surface-strong: #eeeeea;
+  --surface-border: #dbdbd5;
+  --ink: #1b1c1d;
+  --muted: #5d5f61;
+  --shadow: none;
+  --panel-head: #f6f6f3;
+  --line: #e1e1db;
 }
 :root[data-mode="dark"] {
-  --bg: #0e1013;
-  --surface: #16191e;
-  --surface-strong: #1e2228;
-  --surface-border: #2a2f37;
-  --ink: #e8eaed;
-  --muted: #9aa2ad;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --panel-head: #111418;
-  --line: #262b32;
+  --bg: #171717;
+  --surface: #1e1e1e;
+  --surface-strong: #262626;
+  --surface-border: #313131;
+  --ink: #ededeb;
+  --muted: #a3a3a0;
+  --shadow: none;
+  --panel-head: #1a1a1a;
+  --line: #2b2b2b;
   color-scheme: dark;
 }
 
@@ -238,7 +238,7 @@ main:has(#view-replay:not([hidden])) > .view:not(#view-replay) { display: none; 
   gap: 18px;
   max-width: var(--page-max);
   margin: 0 auto;
-  padding: 12px var(--page-pad);
+  padding: 7px var(--page-pad);
 }
 
 .brand {
@@ -252,15 +252,15 @@ main:has(#view-replay:not([hidden])) > .view:not(#view-replay) { display: none; 
 }
 .brand:link, .brand:visited { color: var(--bar-ink); }
 .brand-icon {
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   border-radius: 50%;
 }
 .brand-name {
-  font-size: 1.05rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -269,34 +269,34 @@ main:has(#view-replay:not([hidden])) > .view:not(#view-replay) { display: none; 
 .topsearch {
   position: relative;
   flex: 1 1 auto;
-  max-width: 760px;
-  margin-inline: auto;
+  max-width: 440px;
+  margin-left: auto;
 }
 .topsearch input {
   width: 100%;
-  height: 42px;
-  padding: 0 14px 0 42px;
+  height: 36px;
+  padding: 0 12px 0 38px;
   border-radius: var(--radius);
   background: var(--bar-2);
   border: 1px solid var(--bar-line);
   color: var(--bar-ink);
-  font-size: 0.95rem;
+  font-size: 0.88rem;
   user-select: text;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .topsearch input::placeholder { color: var(--bar-muted); opacity: 1; }
 .topsearch input:hover { border-color: color-mix(in srgb, var(--bar-ink) 25%, var(--bar-line)); }
-.topsearch input:focus { outline: none; border-color: var(--brand); background: #161a20; }
+.topsearch input:focus { outline: none; border-color: var(--brand); background: var(--bar); }
 .topsearch-icon {
   position: absolute;
-  left: 13px;
+  left: 12px;
   top: 50%;
   transform: translateY(-50%);
   display: inline-flex;
   color: var(--bar-muted);
   pointer-events: none;
 }
-.topsearch-icon svg { width: 18px; height: 18px; }
+.topsearch-icon svg { width: 16px; height: 16px; }
 
 /* ---- section labels: small caps, with the page's icon ---- */
 
@@ -328,6 +328,36 @@ main:has(#view-replay:not([hidden])) > .view:not(#view-replay) { display: none; 
   background: var(--brand-ink);
   -webkit-mask: var(--label-icon) center / contain no-repeat;
   mask: var(--label-icon) center / contain no-repeat;
+}
+
+/* A page or section head, after Ishtar Collective: a big tight headline over
+   a heavy rule. <header class="page-head"><h1 class="page-title">..</h1></header> */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--ink);
+}
+.page-title {
+  font-size: clamp(1.9rem, 1.2rem + 2.4vw, 3.1rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  color: var(--ink);
+}
+.page-sub { font-style: italic; color: var(--muted); font-size: 1.05rem; }
+
+/* In-universe flavour, like a terminal readout: small monospace in the
+   brand ink. Decoration only; never the only place something is said. */
+.flavour {
+  font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.72rem;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  color: var(--brand-ink);
 }
 
 .rule {
@@ -447,6 +477,22 @@ a.link-card:hover { border-color: var(--brand-ink); background: var(--surface-st
   border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent);
 }
 .btn-quiet:hover:not(:disabled) { background: var(--surface-strong); }
+/* The one call to action in a strip or hero: outlined, tracked caps, an arrow. */
+.btn-outline {
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 70%, transparent);
+  color: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  padding: 10px 16px;
+  text-decoration: none;
+}
+.btn-outline:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.btn-outline:link, .btn-outline:visited { color: inherit; }
+.btn-outline svg { transition: transform 0.15s ease; }
+.btn-outline:hover svg { transform: translateX(3px); }
 .btn.small { min-height: 30px; padding: 5px 11px; font-size: 0.8rem; }
 .pill { border-radius: 999px; }
 
@@ -917,10 +963,9 @@ button.chip.active:hover {
     --glass-btn: 40px;
     --edge: max(10px, calc(env(safe-area-inset-right) + 10px));
   }
-  .topbar-row { gap: 10px; padding-top: 10px; padding-bottom: 10px; }
-  .brand-icon { width: 32px; height: 32px; }
+  .topbar-row { gap: 10px; }
   .brand-name { display: none; }
-  .topsearch input { height: 40px; }
+  .topsearch { max-width: none; }
   .grid-2 { grid-template-columns: 1fr; }
   .update-notice-inner { flex-wrap: wrap; }
   .update-notice p { flex-basis: 100%; }

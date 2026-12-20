@@ -671,7 +671,8 @@ function syncOffline() {
 
 const TEMPLATE = `
 <div class="party stack">
-  <p class="section-label">Party</p>
+  <header class="page-head"><div><p class="section-label">Party</p><h1 class="page-title">Play together</h1></div></header>
+  <p class="page-sub">One device hosts, everyone else joins with a code, a link or a QR code.</p>
   <div class="banner warn" id="partyOffline" hidden><span data-icon="wifiOff"></span><span>You are offline. Pairing needs a connection; everything else still works.</span></div>
 
   <div class="party-grid">

@@ -118,8 +118,8 @@ export function openReplay({ game, seed, context = {}, log, meta = {} }) {
   el.innerHTML = `
     <div class="replay-view">
       <header class="replay-top">
-        <p class="section-label">Replay</p>
-        <h2 class="replay-title">${escapeHtml(meta.title ?? def.title)}</h2>
+        <div class="page-head"><div><p class="section-label">Replay</p><h1 class="page-title">Replay</h1></div></div>
+        <p class="page-sub replay-title">${escapeHtml(meta.title ?? def.title)}</p>
         <p class="muted replay-sub">${escapeHtml(sub)}${sub ? ", " : ""}seed <span class="replay-seed">${escapeHtml(seedText)}</span></p>
         <div class="row replay-actions">
           <button class="btn btn-quiet small" type="button" data-copy-seed><span data-icon="seed"></span>Copy seed</button>

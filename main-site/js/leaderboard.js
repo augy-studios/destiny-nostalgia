@@ -39,7 +39,8 @@ function frame() {
   if (!games.length) {
     root.innerHTML = `
       <div class="boards">
-        <p class="section-label">Leaderboards</p>
+        <header class="page-head"><div><p class="section-label">Leaderboards</p><h1 class="page-title">Leaderboards</h1></div></header>
+        <p class="page-sub">Who knows the most about Destiny. Scores arrive with the first game.</p>
         <div class="empty panel"><p>No scores yet.</p><p class="muted">Games are on their way. Scores will show up here once the first one is out.</p></div>
       </div>`;
     return false;
@@ -47,7 +48,8 @@ function frame() {
 
   root.innerHTML = `
     <div class="boards stack">
-      <p class="section-label">Leaderboards</p>
+      <header class="page-head"><div><p class="section-label">Leaderboards</p><h1 class="page-title">Leaderboards</h1></div></header>
+      <p class="page-sub">Who knows the most about Destiny. Scores arrive with the first game.</p>
       <div class="boards-controls">
       ${games.length > 1 ? `<div class="segmented" id="boardGames" role="tablist" aria-label="Game">${games
         .map((g) => `<button class="mode-btn" type="button" role="tab" data-game="${escapeHtml(g.id)}">${escapeHtml(g.title)}</button>`)

@@ -45,55 +45,67 @@ function dayNumber() {
 }
 
 export function mount(el) {
+  const wall = Array.from({ length: 7 }, () => `<span>Destiny Corridors \u00a0 Destiny Corridors \u00a0 Destiny Corridors \u00a0 Destiny Corridors</span>`).join("");
   el.innerHTML = `
-    <div class="stack home">
-      <section class="panel home-hero">
-        <div class="panel-body home-hero-body">
-          <p class="section-label">Destiny 1 + Destiny 2</p>
-          <h2 class="home-title">Everything Destiny, in one place</h2>
-          <p class="home-lede">A fan-made info base for both games, with trivia games on their way.</p>
+    <div class="home">
+      <section class="home-hero" aria-labelledby="homeTitle">
+        <div class="home-wall" aria-hidden="true">${wall}</div>
+        <div class="home-hero-body">
+          <img class="home-ghost" src="/DCT-192.png" alt="" width="96" height="96" />
+          <p class="flavour">Archive link established. Clearance: Guardian.</p>
+          <h2 class="page-title home-title" id="homeTitle">Everything Destiny, in one place</h2>
+          <p class="page-sub home-lede">A fan-made info base for both games, with trivia games on their way.</p>
           <form class="home-search" role="search" id="homeSearch">
             <input id="homeSearchInput" type="search" autocomplete="off" aria-label="Search the info base"
-              placeholder="Search lore entries, items and places" />
+              placeholder="Search lore, items and places" />
             <button class="btn btn-primary" type="submit"><span data-icon="search"></span><span>Search</span></button>
           </form>
           <div class="home-chips">
-            ${CHIPS.map(([label, path]) => `<a class="chip home-chip" href="${path}">${label}</a>`).join("")}
+            ${CHIPS.map(([label, path]) => `<a class="home-chip" href="${path}">${label}</a>`).join("")}
           </div>
         </div>
       </section>
 
-      <div class="grid-2">
-        ${CARDS.map(
-          (c) => `
-          <a class="card glass link-card" href="${c.href}">
-            <span class="card-icon" data-icon="${c.icon}"></span>
-            <span class="link-card-title">${c.title}</span>
-            <span class="muted">${c.text}</span>
-            <span class="link-card-go" data-icon="chevronRight"></span>
+      <div class="home-strip">
+        <p>Look up lore, weapons, vendors and places from both games.</p>
+        <a class="btn btn-outline home-chip" href="/infobase"><span>Open the info base</span><span data-icon="chevronRight"></span></a>
+      </div>
+
+      <div class="home-index">
+        <div class="home-features">
+          ${CARDS.map(
+            (c) => `
+          <a class="home-feature home-chip" href="${c.href}">
+            <span class="home-feature-icon" data-icon="${c.icon}"></span>
+            <span class="home-feature-title">${c.title}</span>
+            <span class="home-feature-text">${c.text}</span>
           </a>`
-        ).join("")}
+          ).join("")}
+        </div>
+        <div class="home-about">
+          <h3 class="page-title home-about-title">Destiny Corridors</h3>
+          <p>A place to look things up and, soon, to play. It gathers the lore, weapons, armour, vendors and places of Destiny 1 and 2 into one searchable info base.</p>
+          <p>It is a non-commercial fan project, made by players and not affiliated with Bungie. Trivia games are on their way; for now you can read up, write questions and set up a party.</p>
+        </div>
       </div>
 
       <div class="home-live" id="homeLive">
-        <section class="panel">
-          <h3 class="panel-head">Lore of the day</h3>
-          <div class="panel-body" id="homeLore">
-            <span class="home-skel" style="width:55%"></span>
-            <span class="home-skel"></span><span class="home-skel"></span><span class="home-skel" style="width:80%"></span>
-          </div>
-        </section>
-        <section class="panel">
-          <h3 class="panel-head">In the info base</h3>
-          <div class="panel-body" id="homeStats">
-            <div class="home-stats">${COUNT_LABELS.map(() => `<span class="home-skel home-skel-stat"></span>`).join("")}</div>
-          </div>
-        </section>
-      </div>
-
-      <div class="banner home-note" role="note">
-        <span class="banner-icon" data-icon="info"></span>
-        <span>Games are on their way. For now you can read up, write questions and set up a party.</span>
+        <header class="page-head home-live-head"><h3 class="page-title home-live-title">Today in the archive</h3></header>
+        <div class="home-live-grid">
+          <section class="home-block">
+            <h4 class="section-label">Lore of the day</h4>
+            <div id="homeLore">
+              <span class="home-skel" style="width:55%"></span>
+              <span class="home-skel"></span><span class="home-skel"></span><span class="home-skel" style="width:80%"></span>
+            </div>
+          </section>
+          <section class="home-block">
+            <h4 class="section-label">In the info base</h4>
+            <div id="homeStats">
+              <div class="home-stats">${COUNT_LABELS.map(() => `<span class="home-skel home-skel-stat"></span>`).join("")}</div>
+            </div>
+          </section>
+        </div>
       </div>
     </div>`;
   hydrateIcons(el);
@@ -134,7 +146,7 @@ async function loadStats(el) {
     const total = Object.values(counts ?? {}).reduce((a, b) => a + (Number(b) || 0), 0);
     if (!total) throw new Error("empty");
     const input = el.querySelector("#homeSearchInput");
-    input.placeholder = `Search ${fmt(total)} lore, items and places`;
+    input.placeholder = `Search ${fmt(total)} entries`;
     slot.innerHTML = `<div class="home-stats">${COUNT_LABELS.filter(([k]) => counts[k])
       .map(
         ([k, label]) =>
@@ -173,12 +185,13 @@ async function loadLore(el) {
     slot.innerHTML = `
       <div class="home-lore-head">${img}<h4 class="home-lore-name">${escapeHtml(row.name)}</h4><span class="badge">${row.game === "d1" ? "D1" : "D2"}</span></div>
       ${row.description ? `<p class="home-lore-text">${escapeHtml(row.description)}</p>` : ""}
-      <a class="btn home-lore-go" href="${path}">Read it</a>`;
+      <a class="btn btn-outline home-lore-go" href="${path}"><span>Read it</span><span data-icon="chevronRight"></span></a>`;
     slot.querySelector("a").addEventListener("click", (e) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       navigate(path);
     });
+    hydrateIcons(slot);
   } catch (err) {
     slot.innerHTML = `<p class="muted">Today's lore isn't available right now.</p>`;
     throw err;

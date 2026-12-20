@@ -137,10 +137,11 @@
 
 /* ---- header strip ---- */
 
-.ib-head { display: flex; flex-direction: column; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+/* The page head, as style.css's .page-head: a big tight title over a heavy rule. */
+.ib-head { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 2px solid var(--ink); }
 .ib-title { margin: 0; }
 .ib-head-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
-.ib-cat { margin: 0; font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; color: var(--ink); }
+.ib-cat { margin: 0; font-size: clamp(1.9rem, 1.2rem + 2.4vw, 3.1rem); font-weight: 800; letter-spacing: -0.035em; line-height: 1; color: var(--ink); }
 .ib-total { font-size: 0.85rem; font-weight: 600; color: var(--muted-strong); font-variant-numeric: tabular-nums; }
 
 /* ---- tools row ---- */

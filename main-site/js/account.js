@@ -138,7 +138,8 @@ function render() {
 
   root.innerHTML = `
     <div class="account stack">
-      <h2 class="section-label">Account</h2>
+      <header class="page-head"><div><p class="section-label">Account</p><h1 class="page-title">Account</h1></div></header>
+      <p class="page-sub">For people who write trivia questions. You don't need one to play.</p>
       <div id="acctNet" class="banner warn" role="status" ${online() ? "hidden" : ""}>${icon("wifiOff")} ${OFFLINE_TEXT} Playing still works offline.</div>
       ${loadError ? `<div class="banner error" role="alert">${escapeHtml(loadError)}</div>` : ""}
       ${body}
@@ -155,7 +156,6 @@ function authHtml() {
         <button type="button" class="mode-btn ${signin ? "active" : ""}" role="tab" aria-selected="${signin}" data-act="auth-tab" data-tab="signin">Sign in</button>
         <button type="button" class="mode-btn ${signin ? "" : "active"}" role="tab" aria-selected="${!signin}" data-act="auth-tab" data-tab="register">Create account</button>
       </div>
-      <p class="muted">Accounts are for people who write questions. You do not need one to play.</p>
       ${signin ? signInForm() : registerForm()}
       <p class="form-error" id="acctError" role="alert" hidden></p>
     </div>`;
