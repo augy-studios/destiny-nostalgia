@@ -9,10 +9,26 @@
 // Only the browser that started the game (same client_key) may finish it.
 // Only the columns needed to check the game are read, and the reply carries
 // only the score and the working the score page shows.
+//
+// A game whose turns the server timed (definition.serverTurns) must, when it
+// is ranked, carry on from the turn checkpoint its turn endpoint kept in the
+// row's log column, and that checkpoint must cover every turn: otherwise
+// 409 turns_unchecked. When it is a daily run (its context has a day, by
+// the definition's contextDay), every lock must also have been accepted
+// before that day ended (409 day_over: after the reset the day's set is
+// public), and this browser may have no other row of that day that was shown
+// a prompt (409 played_today: one ranked run a day, api/_lib/daily-plays.js).
+// After a ranked finish is stored, the game's afterFinish hook runs
+// (Destinillion counts the answers there); a failure in it is logged and
+// never fails the finish.
 
 import { endpoint, HttpError, clientKey, limit, uuid } from "../_lib/http.js";
 import { rest } from "../_lib/supabase.js";
+import { dayWindow } from "../_lib/daily.js";
+import { browserPlayedError, hasPlayedRow } from "../_lib/daily-plays.js";
+import { readCheckpoint, logStartsWith } from "../_lib/turn-checkpoint.js";
 import { gameOf, judge, readLog, seedFor } from "../_lib/verify.js";
+import { unpackLog } from "../../js/engine/record.js";
 
 const EXPIRES_MILLISECONDS = 6 * 60 * 60 * 1000;
 
@@ -42,6 +58,75 @@ function presentBreakdown(result) {
   };
 }
 
+// For a ranked game whose turns the server timed: throws 409 turns_unchecked
+// unless the row's turn checkpoint saw every turn handed out and locked in
+// time, and the finished log carries on from the checkpoint's log entry for
+// entry (so no turn was replayed differently after the server checked it).
+// Returns the checkpoint.
+async function checkServerTurns(storedLog, log, turnCount) {
+  const refusal = new HttpError(409, "turns_unchecked", "That game's turns were not timed by the server.");
+  const checkpoint = readCheckpoint(storedLog);
+  if (!checkpoint) {
+    throw refusal;
+  }
+  if (checkpoint.openedOffsets.length < turnCount || checkpoint.closedOffsets.length < turnCount) {
+    throw refusal;
+  }
+  let prefixLog = [];
+  if (checkpoint.packedPrefix !== "") {
+    prefixLog = await unpackLog(checkpoint.packedPrefix);
+  }
+  if (!prefixLog || !logStartsWith(log, prefixLog)) {
+    throw refusal;
+  }
+  return checkpoint;
+}
+
+// The day of a ranked game's set ("YYYY-MM-DD") when the game has days and
+// its context names one, otherwise null.
+function rankedDayOf(gameDefinition, game) {
+  if (game.custom_seed || typeof gameDefinition.contextDay !== "function") {
+    return null;
+  }
+  const day = gameDefinition.contextDay(game.context);
+  if (typeof day !== "string") {
+    return null;
+  }
+  return day;
+}
+
+// For a ranked daily run whose turns the server timed: 409 day_over unless
+// every lock the server accepted came before the day ended (the turn
+// endpoint refuses later ones, so this only holds the line), and 409
+// played_today when this browser has another row of the day that was shown a
+// prompt (two tickets taken before either was played: only one may count).
+async function checkDailyRun(gameDefinition, game, gameId, key, day, checkpoint) {
+  const dayEnd = dayWindow(day).end.getTime();
+  const startedAt = Date.parse(game.started_at);
+  for (const closedOffset of checkpoint.closedOffsets) {
+    if (startedAt + closedOffset >= dayEnd) {
+      throw new HttpError(409, "day_over", "That set ended before this run was over, so it can't be scored.");
+    }
+  }
+  if (await hasPlayedRow(gameDefinition, key, day, gameId)) {
+    throw browserPlayedError(gameDefinition, day);
+  }
+}
+
+// Runs the game's afterFinish hook for a ranked finish that is now stored.
+// It is told { gameId, seed, context, state, request }; anything it throws is
+// logged, because the finish itself has already succeeded.
+async function runAfterFinish(gameDefinition, information) {
+  if (typeof gameDefinition.afterFinish !== "function") {
+    return;
+  }
+  try {
+    await gameDefinition.afterFinish(information);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
 export default endpoint("POST", async ({ request, body }) => {
   const id = uuid(body.game_id);
   const key = clientKey(body.client_key);
@@ -50,7 +135,7 @@ export default endpoint("POST", async ({ request, body }) => {
 
   const games = await rest(
     `destinycorridors_games?id=eq.${id}` +
-      "&select=client_key,finished_at,started_at,game,rules_version,seed,context,custom_seed",
+      "&select=client_key,finished_at,started_at,game,rules_version,seed,context,custom_seed,log",
   );
   let game;
   if (games) {
@@ -76,7 +161,14 @@ export default endpoint("POST", async ({ request, body }) => {
   }
   const seed = seedFor(gameDefinition, game.seed);
   const { log, packed } = await readLog(body.log);
-  const { summary, result } = judge(gameDefinition, seed, game.context, log, elapsedMilliseconds);
+  const { summary, result, state } = judge(gameDefinition, seed, game.context, log, elapsedMilliseconds);
+  if (gameDefinition.serverTurns && !game.custom_seed) {
+    const checkpoint = await checkServerTurns(game.log, log, result.turnCount);
+    const day = rankedDayOf(gameDefinition, game);
+    if (day !== null) {
+      await checkDailyRun(gameDefinition, game, id, key, day, checkpoint);
+    }
+  }
 
   // Only the first finish counts: the row must still be unfinished, and it
   // must still belong to this browser. Only the id is asked back, never the
@@ -96,6 +188,10 @@ export default endpoint("POST", async ({ request, body }) => {
   });
   if (!updatedRows || !updatedRows.length) {
     throw new HttpError(409, "already_finished", "That game is already finished.");
+  }
+
+  if (!game.custom_seed) {
+    await runAfterFinish(gameDefinition, { gameId: id, seed, context: game.context, state, request });
   }
 
   return { score: result.score, breakdown: presentBreakdown(result), ranked: !game.custom_seed };

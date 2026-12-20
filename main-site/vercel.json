@@ -15,6 +15,7 @@
     "functions": {
         "api/game/*.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
         "api/replay/save.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
+        "api/destinillion/*.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
         "api/page.js": { "includeFiles": "{index.html,js/{engine,games}/**}", "maxDuration": 10 },
         "api/weekly.js": { "maxDuration": 10 }
     },

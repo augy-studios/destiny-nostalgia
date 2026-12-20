@@ -1,6 +1,8 @@
 /* A game's page (js/play/host.js), Flavour Text's board
-   (js/games/flavour-text.js, js/play/flavour-text.js) and Close Up's board
-   (js/games/close-up.js, js/play/close-up.js). Theme tokens only. */
+   (js/games/flavour-text.js, js/play/flavour-text.js), Close Up's board
+   (js/games/close-up.js, js/play/close-up.js), Timeline's, and
+   Destinillion's (js/play/destinillion.js, with the shared name box
+   js/play/name-combo.js). Theme tokens only. */
 
 /* ---- The page ---- */
 .play { max-width: 980px; width: 100%; margin: 0 auto; gap: 16px; }
@@ -13,11 +15,17 @@
 .play-live { display: flex; flex-direction: column; gap: 12px; }
 
 .play-score .panel-head { justify-content: space-between; }
+/* The score heading takes focus when the score page opens (host.js); a ring
+   shows only for keyboard users. */
+.play-score-heading:focus { outline: none; }
+.play-score-heading:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 .play-total { margin: 0; font-size: 1.05rem; color: var(--muted); }
 .play-total strong { display: block; font-size: clamp(2.4rem, 8vw, 3.6rem); line-height: 1.05; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .play-actions .btn { text-decoration: none; }
 .play-submit-msg:empty { display: none; }
 .play-working .table-wrap, .play .table-wrap { overflow-x: auto; }
+/* The working table scrolls sideways on phones, so it takes keyboard focus. */
+.play-working .table-wrap:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 .play-table td, .play-table th { white-space: nowrap; }
 
 /* ---- Flavour Text: the bar over the board ---- */
@@ -507,3 +515,215 @@
 .replay-stage .tl-board { gap: 8px; }
 .replay-stage .tl-prompt { font-size: 1.05rem; }
 .tl-reveal-score strong { color: var(--brand-ink); }
+
+/* ---- The name box with suggestions (js/play/name-combo.js) ---- */
+.name-combo { margin: 0; }
+.name-combo-row { display: flex; gap: 8px; align-items: stretch; }
+.name-combo-box { position: relative; flex: 1; min-width: 0; }
+.name-combo-input { min-height: 48px; font-size: 1.05rem; }
+.name-combo-send { min-height: 48px; min-width: 6.5em; }
+.name-combo-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 18rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.name-combo-list[hidden] { display: none; }
+/* Opened above the box when a phone keyboard leaves no room below. */
+.name-combo-list.is-above { top: auto; bottom: calc(100% + 4px); }
+.name-combo-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: calc(var(--radius) - 2px);
+  cursor: pointer;
+  color: var(--ink);
+}
+.name-combo-option:hover { background: var(--surface-strong); }
+.name-combo-option.is-active { background: var(--brand-fill-strong); color: var(--on-brand); outline: 2px solid var(--brand-ink); outline-offset: -2px; }
+.name-combo-alias { font-style: italic; }
+.name-combo-name { font-weight: 650; }
+@media (max-width: 560px) {
+  .name-combo-row { flex-direction: column; }
+  .name-combo-send { width: 100%; }
+}
+@media (forced-colors: active) {
+  .name-combo-option.is-active { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}
+
+/* ---- Destinillion: tier chips (engram colours, always with the word) ---- */
+.dn-tier,
+.dn-reveal,
+.dn-tier[data-tier="none"] { --tier: color-mix(in srgb, var(--ink) 45%, transparent); }
+.dn-tier[data-tier="exotic"], .dn-reveal[data-tier="exotic"] { --tier: var(--tier-exotic); }
+.dn-tier[data-tier="legendary"], .dn-reveal[data-tier="legendary"] { --tier: var(--tier-legendary); }
+.dn-tier[data-tier="rare"], .dn-reveal[data-tier="rare"] { --tier: var(--tier-rare); }
+.dn-tier[data-tier="uncommon"], .dn-reveal[data-tier="uncommon"] { --tier: var(--tier-uncommon); }
+.dn-tier[data-tier="common"], .dn-reveal[data-tier="common"] { --tier: var(--tier-common); }
+.dn-tier[data-tier="bonus"], .dn-reveal[data-tier="bonus"] { --tier: var(--brand-ink); }
+.dn-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px 2px 6px;
+  border-radius: var(--radius);
+  border: 2px solid var(--tier);
+  background: color-mix(in srgb, var(--tier) 20%, var(--surface));
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+/* An engram: a faceted six-sided gem in the tier's colour. Decoration only. */
+.dn-engram {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 0.95em;
+  height: 1.08em;
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.55) 0 32%, transparent 33%),
+    linear-gradient(210deg, transparent 0 60%, rgba(0, 0, 0, 0.28) 61%),
+    var(--tier);
+  clip-path: polygon(50% 0, 96% 25%, 96% 75%, 50% 100%, 4% 75%, 4% 25%);
+}
+.dn-tier[data-tier="none"] .dn-engram { background: transparent; box-shadow: inset 0 0 0 2px var(--tier); }
+.dn-rules-tiers li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.dn-rules-tiers .dn-tier { min-width: 7.5em; }
+
+/* ---- Destinillion: the start page's extras ---- */
+.play-intro-extras:empty { display: none; }
+.dn-intro .panel-body { gap: 10px; }
+.dn-intro [hidden] { display: none; }
+.dn-intro-line { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-weight: 600; }
+.dn-intro-line svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; }
+.dn-intro-played { margin: 0; }
+.dn-intro-more { margin: 0; font-size: 0.9rem; }
+.dn-marks { font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace; letter-spacing: 0.08em; white-space: nowrap; }
+.dn-time { margin: 0; padding: 0; border: 0; min-width: 0; }
+.dn-time legend { padding: 0; margin-bottom: 6px; }
+.dn-time-choice { cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.dn-time-choice:has(input:focus-visible) { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+
+/* ---- Destinillion: the prompt screen ---- */
+.dn { display: flex; flex-direction: column; gap: 12px; }
+.dn [hidden] { display: none !important; }
+.dn-bar {
+  position: sticky;
+  top: calc(var(--banner-h, 0px) + 8px);
+  z-index: 5;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 14px;
+}
+.dn-count { margin: 0; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.dn-timer { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 12em; }
+.dn-clock { display: inline-flex; align-items: center; gap: 6px; min-width: 4.2em; font-weight: 800; font-variant-numeric: tabular-nums; }
+.dn-clock svg { width: 16px; height: 16px; }
+.dn-track { position: relative; flex: 1; height: 10px; border-radius: 5px; background: var(--surface-strong); border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent); overflow: hidden; }
+/* The fill is the brand ink colour (4.5:1 or better against the track in
+   every theme and mode); the paler brand fill was about 1.1:1 in light mode,
+   so the bar looked empty with time left. */
+.dn-fill { position: absolute; inset: 0; background: var(--brand-ink); transform-origin: left center; transform: scaleX(1); }
+.dn-timer.is-low .dn-fill { background: color-mix(in srgb, var(--warn) 75%, var(--surface)); }
+.dn-timer.is-low .dn-clock { color: var(--warn); }
+.dn-no-limit, .dn-party-time { margin-left: auto; font-size: 0.88rem; font-weight: 600; }
+
+.dn-card { overflow: visible; }
+.dn-card .panel-body { gap: 10px; padding: 18px 18px 16px; }
+.dn-kind { margin: 0; }
+.dn-kind:empty { display: none; }
+.dn-prompt { margin: 0; font-size: clamp(1.35rem, 1rem + 1.8vw, 2rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; color: var(--ink); }
+.dn-prompt:focus { outline: none; }
+.dn-prompt:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 4px; }
+.dn-picture { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.dn-picture img { max-width: min(100%, 480px); max-height: 280px; object-fit: contain; border-radius: var(--radius); background: var(--surface-strong); }
+.dn-picture figcaption { font-size: 0.8rem; }
+.dn-answer { display: flex; flex-direction: column; gap: 8px; }
+.dn-answer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.dn-sent { margin: 0; font-weight: 600; }
+.dn-lock { min-height: 44px; }
+.dn-message { margin: 0; font-size: 0.9rem; color: var(--warn); }
+.dn-message:empty { display: none; }
+
+/* ---- Destinillion: the reveal (also styles js/games/destinillion.js's boardHtml) ---- */
+.dn-stage:empty { display: none; }
+.dn-reveal { border: 1px solid var(--surface-border); border-left: 6px solid var(--tier); }
+.dn-reveal .panel-body { gap: 8px; }
+.dn-reveal p { margin: 0; line-height: 1.5; }
+.dn-reveal-heading { margin: 0; font-size: 1.3rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; color: var(--ink); }
+.dn-reveal-heading:focus { outline: none; }
+.dn-reveal-heading:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 4px; }
+.dn-reveal-result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dn-reveal-base { font-weight: 700; font-variant-numeric: tabular-nums; }
+.dn-callout { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.dn-callout-exotic { color: var(--tier-exotic-text); }
+.dn-callout svg { width: 18px; height: 18px; flex-shrink: 0; }
+.dn-picks { display: flex; flex-direction: column; gap: 2px; }
+.dn-examples { font-style: italic; }
+.dn-bonus { padding: 10px 12px; border-radius: var(--radius); background: var(--surface-strong); }
+.dn-reveal-actions { display: flex; justify-content: flex-end; margin-top: 4px; }
+.dn-reveal-actions .btn { min-height: 44px; min-width: 11em; }
+.dn-error { --tier: var(--error); }
+@media (max-width: 560px) {
+  .dn-reveal-actions .btn { width: 100%; }
+  .dn-lock { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dn-fill { transition: none; }
+}
+@media (forced-colors: active) {
+  .dn-tier, .dn-reveal { border-color: CanvasText; }
+  .dn-fill { forced-color-adjust: none; background: Highlight; }
+}
+
+/* ---- Destinillion: the score page ---- */
+.dn-summary .panel-body { gap: 10px; }
+.dn-summary-table td, .dn-summary-table th { vertical-align: middle; }
+.dn-summary-prompt { min-width: 12em; white-space: normal; }
+.dn-summary-wrap:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+/* Narrow screens: each answer is a card of label and value lines, so no
+   column is hidden off to the right. The header row is kept for screen
+   readers only (the cells keep their table roles). */
+@media (max-width: 560px) {
+  .dn-summary-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+  .dn-summary-table, .dn-summary-table tbody, .dn-summary-table tr, .dn-summary-table td { display: block; width: 100%; }
+  .dn-summary-table tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .dn-summary-table tr:last-child { border-bottom: 0; }
+  .dn-summary-table td { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 8px; align-items: center; padding: 3px 4px; border-bottom: 0; text-align: left; }
+  .dn-summary-table td.num { text-align: left; }
+  .dn-summary-table td::before { content: attr(data-label); content: attr(data-label) / ""; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-strong); }
+  .dn-summary-table .dn-summary-prompt { min-width: 0; font-weight: 600; }
+  .dn-summary-table td > * { justify-self: start; max-width: 100%; }
+  .dn-summary-table tbody tr:hover td { background: transparent; }
+}
+.dn-rarest { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dn-copy-status { margin: 0; }
+.dn-copy-status:empty { display: none; }
+.dn-next-set, .dn-locked-note { margin: 0; }
+
+/* A replay frame (boardHtml in js/games/destinillion.js): the same reveal,
+   smaller, as a plain block rather than a panel. */
+div.dn-reveal { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--surface); }
+div.dn-reveal p { margin: 0; }
+.dn-reveal-prompt { font-weight: 700; font-size: 1.05rem; }
+.replay-stage .dn-reveal-heading { font-size: 1.05rem; }
+.dn-timer.is-stopped .dn-clock { color: var(--muted); }

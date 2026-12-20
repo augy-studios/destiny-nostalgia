@@ -130,3 +130,28 @@ export function parseSeed(input) {
   }
   return build(code, body);
 }
+
+// A seed for a game code made from a whole number (0 to 2^32 - 1): the number
+// written in the seed alphabet as the eight-character body (29^8 is more than
+// 2^32, so every number has its own body), then build(). The same number
+// always gives the same seed, and the seed round-trips through parseSeed.
+// Used for the daily seed when migration 007 is missing. Returns null for a
+// bad code or a number outside that range.
+export function seedFromNumber(code, wholeNumber) {
+  if (!validCode(code)) {
+    return null;
+  }
+  if (!Number.isInteger(wholeNumber) || wholeNumber < 0 || wholeNumber >= TWO_TO_THE_32) {
+    return null;
+  }
+  // The number's digits in base 29, least significant last, padded to eight
+  // characters with the alphabet's first character (which stands for 0).
+  let remainingNumber = wholeNumber;
+  let body = "";
+  for (let position = 0; position < BODY_LENGTH; position += 1) {
+    const digit = remainingNumber % ALPHABET.length;
+    body = ALPHABET[digit] + body;
+    remainingNumber = Math.floor(remainingNumber / ALPHABET.length);
+  }
+  return build(code, body);
+}

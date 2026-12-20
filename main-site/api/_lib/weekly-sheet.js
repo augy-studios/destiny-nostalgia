@@ -11,6 +11,9 @@
 //
 // Exports: parseCsv (text -> rows of cells) and parseWeeklySheet.
 
+// The reset hour (UTC) is shared with the daily games.
+import { RESET_HOUR_UTC } from "./daily.js";
+
 // The credit that every place showing the schedule must carry.
 export const WEEKLY_CREDIT = {
   text: "Schedule from Llama's Sheets, made by Court",
@@ -28,9 +31,6 @@ const UPCOMING_WEEKS = 104;
 
 // A week lasts this long (the reset is every Tuesday 17:00 UTC).
 const WEEK_MILLISECONDS = 7 * 24 * 60 * 60 * 1000;
-
-// The reset hour, in UTC.
-const RESET_HOUR_UTC = 17;
 
 // No text from the sheet is kept longer than this.
 const LONGEST_TEXT = 120;

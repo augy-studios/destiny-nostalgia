@@ -241,6 +241,15 @@ function myName(fallbackName) {
   return fallbackName;
 }
 
+// The games a party can play: every game but those marked `party: false`
+// (Destinillion's Daily set, which is one ranked run a day; its Unlimited
+// choice is listed).
+function partyGames() {
+  return listGames().filter((game) => {
+    return game.party !== false;
+  });
+}
+
 // The link a guest opens to join the given code.
 function joinUrl(joinCode) {
   return `${location.origin}/join?id=${joinCode}`;
@@ -550,7 +559,7 @@ async function startGame() {
   if (gameSelect) {
     selectedGameId = gameSelect.value;
   }
-  const gameDefinition = listGames().find((game) => {
+  const gameDefinition = partyGames().find((game) => {
     return game.id === selectedGameId;
   });
   if (!gameDefinition) {
@@ -1097,7 +1106,7 @@ function renderRoom() {
     }
     const players = hostPlayers();
     lobby.players = players;
-    const games = listGames();
+    const games = partyGames();
     const startButton = findElement("partyStartBtn");
     const gameSelect = findElement("partyGame");
     const hasNoGames = games.length === 0;

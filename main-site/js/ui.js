@@ -175,6 +175,15 @@ export async function shareOrCopy({ title, text, url }) {
 
 /* Formatting. */
 
+// "20 Dec 2026" for a day "2026-12-20".
+export function formatDay(day) {
+  const date = new Date(`${day}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) {
+    return String(day);
+  }
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
 // Turns a number of milliseconds into minutes and seconds with one decimal
 // place. 65200 -> "1:05.2".
 export function formatMilliseconds(milliseconds) {

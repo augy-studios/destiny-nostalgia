@@ -1,20 +1,48 @@
-// The boards view (#view-boards): one tab per game from the registry, then
-// "Best" (each name's single best game) or "Total" (every game added up).
+// The boards view (#view-boards): one tab per ranked game from the registry
+// (games marked `unranked` have no board), then that game's board tabs:
+// "Best" (each name's single best game) and "Total" (every game added up),
+// and, for a game with a daily set (its `boards` list holds "daily"),
+// "Today" and "Yesterday" first (each name's first run of that day's set).
 // Names are one row each; the name saved in the settings is highlighted.
+// The address can ask for a game and a board: /boards?game=<id>&board=daily.
 
 import { call, errorText } from "./api.js";
 import { getSettings, onSettingsChange } from "./settings.js";
-import { escapeHtml, formatMilliseconds, hydrateIcons } from "./ui.js";
+import { escapeHtml, formatDay, formatMilliseconds, hydrateIcons } from "./ui.js";
 import { listGames } from "./games/index.js";
 
-// The two kinds of board. `head` is the column titles, and `row` turns one
-// entry from the API into the cell values for its table row. The entry
-// fields (rank, name, score, turns, duration_ms, total, games, best) are the
-// names the API sends, so they are kept as they are.
+// The board tabs. `board` is the API's board name (and `daysBack` the day
+// asked for: 0 today, 1 yesterday), `head` is the column titles, and `row`
+// turns one entry from the API into the cell values for its table row. The
+// entry fields (rank, name, score, turns, duration_ms, total, games, best)
+// are the names the API sends, so they are kept as they are. `dailyAbout` is
+// the note for a game with a daily set, where each game is one day's run.
 const BOARDS = {
+  today: {
+    label: "Today",
+    board: "daily",
+    daysBack: 0,
+    about: "Today's set: each name's first run.",
+    head: ["#", "Name", "Score", "Turns", "Time"],
+    row: (entry) => {
+      return [entry.rank, entry.name, entry.score.toLocaleString(), entry.turns, formatMilliseconds(entry.duration_ms)];
+    },
+  },
+  yesterday: {
+    label: "Yesterday",
+    board: "daily",
+    daysBack: 1,
+    about: "Yesterday's set: each name's first run.",
+    head: ["#", "Name", "Score", "Turns", "Time"],
+    row: (entry) => {
+      return [entry.rank, entry.name, entry.score.toLocaleString(), entry.turns, formatMilliseconds(entry.duration_ms)];
+    },
+  },
   best: {
     label: "Best",
+    board: "best",
     about: "Each name's single best game.",
+    dailyAbout: "Each name's best single day.",
     head: ["#", "Name", "Score", "Turns", "Time"],
     row: (entry) => {
       return [entry.rank, entry.name, entry.score.toLocaleString(), entry.turns, formatMilliseconds(entry.duration_ms)];
@@ -22,7 +50,9 @@ const BOARDS = {
   },
   total: {
     label: "Total",
+    board: "total",
     about: "Every ranked game added up under a name.",
+    dailyAbout: "Every day's run added up under a name.",
     head: ["#", "Name", "Total", "Games", "Best"],
     row: (entry) => {
       return [entry.rank, entry.name, entry.total.toLocaleString(), entry.games, entry.best.toLocaleString()];
@@ -37,10 +67,77 @@ let selectedGameId = null;
 // The game the address last asked for (/boards?game=<id>), so that it is
 // applied once and a tab the player clicks afterwards is not overridden.
 let lastRequestedGameId = null;
-// The key of the board kind showing: "best" or "total".
+// The key of the board tab showing: a key of BOARDS.
 let selectedBoardKey = "best";
+// The board the address last asked for (/boards?board=daily), applied once.
+let lastRequestedBoard = null;
+// Today's daily set as the API last named it ("YYYY-MM-DD"), or null, and
+// when that was (milliseconds), so a page left open over a reset asks again.
+let knownToday = null;
+let knownTodayTime = 0;
+// How long a known "today" is trusted.
+const KNOWN_TODAY_MILLISECONDS = 10 * 60 * 1000;
+
+// Remembers the day the API named as today's.
+function rememberToday(day) {
+  knownToday = day;
+  knownTodayTime = Date.now();
+}
 // Counts loads, so a slow answer from an older load can be ignored.
 let loadCounter = 0;
+
+// The games that have boards: every game but the never-ranked ones.
+function rankedGames() {
+  return listGames().filter((game) => {
+    return !game.unranked;
+  });
+}
+
+// The board tabs a game offers, as keys of BOARDS. A game lists its boards
+// (`boards: ["daily", "best", "total"]`); "daily" is the Today and Yesterday
+// tabs. The default is Best and Total.
+function boardKeysFor(game) {
+  let boardNames = ["best", "total"];
+  if (game && Array.isArray(game.boards) && game.boards.length > 0) {
+    boardNames = game.boards;
+  }
+  const keys = [];
+  for (const boardName of boardNames) {
+    if (boardName === "daily") {
+      keys.push("today", "yesterday");
+    } else if (Object.hasOwn(BOARDS, boardName)) {
+      keys.push(boardName);
+    }
+  }
+  return keys;
+}
+
+// The game whose board is showing, or null.
+function selectedGame() {
+  const found = rankedGames().find((game) => {
+    return game.id === selectedGameId;
+  });
+  if (found === undefined) {
+    return null;
+  }
+  return found;
+}
+
+// Keeps the selected board tab one the selected game offers, falling back to
+// the game's first tab (Today, for a game with a daily set).
+function settleBoardKey() {
+  const keys = boardKeysFor(selectedGame());
+  if (!keys.includes(selectedBoardKey) && keys.length > 0) {
+    selectedBoardKey = keys[0];
+  }
+}
+
+// The day before a day: "2026-12-19" for "2026-12-20".
+function previousDay(day) {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+}
 
 // True when a leaderboard name is the name saved in this browser's settings
 // (compared without regard to capital letters).
@@ -53,15 +150,25 @@ function isYou(name) {
 // panel. Returns false when there are no games yet (so there is nothing to
 // load), true otherwise.
 function frame() {
-  const games = listGames();
-  const requestedGameId = new URLSearchParams(location.search).get("game");
-  if (requestedGameId !== lastRequestedGameId) {
+  const games = rankedGames();
+  const addressParameters = new URLSearchParams(location.search);
+  const requestedGameId = addressParameters.get("game");
+  const requestedBoard = addressParameters.get("board");
+  if (requestedGameId !== lastRequestedGameId || requestedBoard !== lastRequestedBoard) {
     lastRequestedGameId = requestedGameId;
+    lastRequestedBoard = requestedBoard;
     const isKnownGame = games.some((game) => {
       return game.id === requestedGameId;
     });
     if (isKnownGame) {
       selectedGameId = requestedGameId;
+      // A game asked for opens on its first board, unless a board is asked for too.
+      selectedBoardKey = "";
+      if (requestedBoard === "daily") {
+        selectedBoardKey = "today";
+      } else if (requestedBoard !== null && Object.hasOwn(BOARDS, requestedBoard)) {
+        selectedBoardKey = requestedBoard;
+      }
     }
   }
   if (!games.some((game) => {
@@ -96,9 +203,10 @@ function frame() {
       .join("");
     gameControlsMarkup = `<div class="segmented" id="boardGames" role="tablist" aria-label="Game">${gameButtonsMarkup}</div>`;
   }
-  const boardButtonsMarkup = Object.entries(BOARDS)
-    .map(([boardKey, boardSpec]) => {
-      return `<button class="mode-btn" type="button" role="tab" data-board="${boardKey}">${boardSpec.label}</button>`;
+  settleBoardKey();
+  const boardButtonsMarkup = boardKeysFor(selectedGame())
+    .map((boardKey) => {
+      return `<button class="mode-btn" type="button" role="tab" data-board="${boardKey}">${BOARDS[boardKey].label}</button>`;
     })
     .join("");
 
@@ -117,6 +225,20 @@ function frame() {
     </div>`;
   hydrateIcons(root);
   return true;
+}
+
+// Redraws the board tabs for the selected game (games offer different tabs).
+function paintBoardTabs() {
+  const boardTabs = root.querySelector("#boardKinds");
+  if (!boardTabs) {
+    return;
+  }
+  settleBoardKey();
+  boardTabs.innerHTML = boardKeysFor(selectedGame())
+    .map((boardKey) => {
+      return `<button class="mode-btn" type="button" role="tab" data-board="${boardKey}">${BOARDS[boardKey].label}</button>`;
+    })
+    .join("");
 }
 
 // Marks the selected game tab and the selected board tab as active.
@@ -166,6 +288,44 @@ function table(boardSpec, entries) {
 // the saved name changes without another request. null when there are none.
 let lastEntries = null;
 
+// The API address for a board tab of a game. A past day's board needs the
+// day, worked out from today's (which the API names in its answer, so it is
+// fetched first when not yet known).
+async function boardPath(gameId, boardSpec) {
+  let path = `/api/leaderboard?game=${encodeURIComponent(gameId)}&board=${boardSpec.board}`;
+  if (boardSpec.board !== "daily" || !boardSpec.daysBack) {
+    return path;
+  }
+  if (knownToday === null || Date.now() - knownTodayTime > KNOWN_TODAY_MILLISECONDS) {
+    const todayData = await call("GET", path);
+    if (todayData && typeof todayData.day === "string") {
+      rememberToday(todayData.day);
+    }
+  }
+  if (knownToday === null) {
+    return path;
+  }
+  let day = knownToday;
+  for (let step = 0; step < boardSpec.daysBack; step += 1) {
+    day = previousDay(day);
+  }
+  path = `${path}&day=${encodeURIComponent(day)}`;
+  return path;
+}
+
+// The note beside "Scores": what the board counts, and for a daily board,
+// which day's set it is.
+function boardNote(boardSpec, game, day) {
+  let note = boardSpec.about;
+  if (game && game.daily && boardSpec.dailyAbout) {
+    note = boardSpec.dailyAbout;
+  }
+  if (boardSpec.board === "daily" && typeof day === "string") {
+    note = `${note} The set of ${formatDay(day)}.`;
+  }
+  return note;
+}
+
 // Fetches the selected game's board from the API and shows it, with a
 // loading message first and a "try again" button if the request fails. If
 // the player picks another tab while it loads, the older answer is ignored.
@@ -173,19 +333,32 @@ async function load() {
   if (!root || !selectedGameId) {
     return;
   }
+  settleBoardKey();
   paintTabs();
   const bodyElement = root.querySelector("#boardBody");
   const boardSpec = BOARDS[selectedBoardKey];
-  root.querySelector("#boardNote").textContent = boardSpec.about;
+  const game = selectedGame();
+  const noteElement = root.querySelector("#boardNote");
+  noteElement.textContent = boardNote(boardSpec, game, null);
   loadCounter += 1;
   const thisLoad = loadCounter;
   bodyElement.setAttribute("aria-busy", "true");
   bodyElement.innerHTML = `<p class="muted"><span class="spinner"></span> Loading</p>`;
 
   try {
-    const data = await call("GET", `/api/leaderboard?game=${encodeURIComponent(selectedGameId)}&board=${selectedBoardKey}`);
+    const path = await boardPath(selectedGameId, boardSpec);
     if (thisLoad !== loadCounter) {
       return;
+    }
+    const data = await call("GET", path);
+    if (thisLoad !== loadCounter) {
+      return;
+    }
+    if (boardSpec.board === "daily" && data && typeof data.day === "string") {
+      if (!boardSpec.daysBack) {
+        rememberToday(data.day);
+      }
+      noteElement.textContent = boardNote(boardSpec, game, data.day);
     }
     lastEntries = data.entries;
     if (lastEntries === null || lastEntries === undefined) {
@@ -193,6 +366,8 @@ async function load() {
     }
     if (lastEntries.length) {
       bodyElement.innerHTML = table(boardSpec, lastEntries);
+    } else if (boardSpec.board === "daily") {
+      bodyElement.innerHTML = `<div class="empty"><p>No scores for this set yet.</p><p class="muted">Play the day's set and add your score to be the first.</p></div>`;
     } else {
       bodyElement.innerHTML = `<div class="empty"><p>No scores yet.</p><p class="muted">Games are on their way. Finish a ranked game and yours will be the first.</p></div>`;
     }
@@ -225,6 +400,7 @@ export function mount(sectionElement) {
     const boardTab = event.target.closest("[data-board]");
     if (gameTab && gameTab.dataset.game !== selectedGameId) {
       selectedGameId = gameTab.dataset.game;
+      paintBoardTabs();
       load();
     } else if (boardTab && boardTab.dataset.board !== selectedBoardKey) {
       selectedBoardKey = boardTab.dataset.board;

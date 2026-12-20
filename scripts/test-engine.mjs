@@ -1,16 +1,24 @@
 // Checks the game engine with a tiny throwaway game that lives only in this
 // file. Run: node scripts/test-engine.mjs
 // Covers seeds, deterministic setup, sessions with undo, packing, scoring and
-// the server's verification (tampered logs, impossible clocks).
+// the server's verification (tampered logs, impossible clocks), and the hooks
+// for daily, timed and unranked games: days, turn checkpoints, the judge's
+// turn deadline, and the start, finish and replay endpoints and the browser's
+// startGame against a pretend database and server.
 
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { register } from "node:module";
 import { GAMES } from "../main-site/js/games/index.js";
-import { newSeed, parseSeed, randomSource, randomInteger, shuffle } from "../main-site/js/engine/seed.js";
+import { newSeed, parseSeed, randomSource, randomInteger, seedFromNumber, shuffle } from "../main-site/js/engine/seed.js";
 import { GameSession } from "../main-site/js/engine/session.js";
 import { evaluate, setupState, progressFactor, turnPoints, turnSpeed, gameSpeed, undoFactor } from "../main-site/js/engine/rules.js";
 import { cleanLog, packLog, unpackLog } from "../main-site/js/engine/record.js";
 import { ReplayController } from "../main-site/js/engine/replay.js";
-import { judge } from "../main-site/api/_lib/verify.js";
+import { judge, replayLog } from "../main-site/api/_lib/verify.js";
+import { BOARD_DAYS_BACK, DAILY_GAMES, dayOf, dayWindow, isDailyGame, RESET_HOUR_UTC, shiftDay } from "../main-site/api/_lib/daily.js";
+import { checkpointText, logStartsWith, readCheckpoint, TURN_SLACK_MILLISECONDS } from "../main-site/api/_lib/turn-checkpoint.js";
+import { addressHash, HttpError } from "../main-site/api/_lib/http.js";
 import flavourText, { buildContext, marking, PARTS, worthOf } from "../main-site/js/games/flavour-text.js";
 import flavourArmour, { buildContext as armourContext, marking as armourMarking, worthOf as armourWorthOf, PARTS as ARMOUR_PARTS } from "../main-site/js/games/flavour-text-armour.js";
 import closeUp, { buildContext as closeUpContext, checkedContext, findBrokenPictures, isRight, POINTS, SPARES, ZOOMS } from "../main-site/js/games/close-up.js";
@@ -1426,6 +1434,962 @@ await check("Timeline's damaged contexts throw, and the range clamp holds", () =
   assert.equal(timelineGame.validAction(datedFirst, { day: datedFirst.range.end + 1 }), false);
   assert.equal(timelineGame.validAction(datedFirst, { day: datedFirst.range.start }), true);
   assert.equal(timelineGame.validAction(datedFirst, { day: 1.5 }), false);
+});
+
+// ---------------------------------------------------------------------------
+// Daily, timed and unranked games: the engine hooks (seedFromNumber, days,
+// turn checkpoints, the judge's turn deadline, and the start, finish and
+// replay endpoints against a fake database)
+// ---------------------------------------------------------------------------
+
+// Proves a seed made from a number reads back through parseSeed unchanged,
+// different numbers give different seeds, the ends of the range work, and
+// bad codes or numbers give null.
+await check("seedFromNumber makes seeds that round trip, one per number", () => {
+  const numbers = [0, 1, 28, 29, 123456789, 2147483648, 4294967295];
+  const seenTexts = new Set();
+  for (const number of numbers) {
+    const seed = seedFromNumber("DN", number);
+    assert.match(seed.text, /^DN-[BCDFGHJKLMNPQRSTVWXYZ2-9]{4}-[BCDFGHJKLMNPQRSTVWXYZ2-9]{4}$/);
+    assert.deepEqual(parseSeed(seed.text), seed);
+    assert.deepEqual(seedFromNumber("DN", number), seed);
+    seenTexts.add(seed.text);
+  }
+  assert.equal(seenTexts.size, numbers.length);
+  assert.equal(seedFromNumber("DN", 0).text, "DN-BBBB-BBBB");
+  const random = randomSource(99);
+  for (let index = 0; index < 200; index += 1) {
+    const number = random();
+    assert.equal(parseSeed(seedFromNumber("TD", number).text).text, seedFromNumber("TD", number).text);
+  }
+  assert.equal(seedFromNumber("bad code", 1), null);
+  assert.equal(seedFromNumber("DN", -1), null);
+  assert.equal(seedFromNumber("DN", 4294967296), null);
+  assert.equal(seedFromNumber("DN", 1.5), null);
+  assert.equal(seedFromNumber("DN", "7"), null);
+});
+
+// Proves a day turns over at 17:00 UTC exactly, the day window is that hour
+// to 24 hours later, days shift across months, years and leap days, bad days
+// are refused, and the weekly reset uses the same hour.
+await check("daily.js: the day turns over at 17:00 UTC, with windows and shifts", () => {
+  assert.equal(RESET_HOUR_UTC, 17);
+  assert.equal(dayOf(Date.parse("2026-12-21T16:59:59.999Z")), "2026-12-20");
+  assert.equal(dayOf(Date.parse("2026-12-21T17:00:00.000Z")), "2026-12-21");
+  assert.equal(dayOf(Date.parse("2027-01-01T03:00:00Z")), "2026-12-31");
+  assert.equal(dayOf(Date.parse("2028-03-01T16:00:00Z")), "2028-02-29");
+  assert.match(dayOf(), /^\d{4}-\d{2}-\d{2}$/);
+  assert.throws(() => { return dayOf(Number.NaN); }, RangeError);
+  const dayTimes = dayWindow("2026-12-20");
+  assert.equal(dayTimes.start.toISOString(), "2026-12-20T17:00:00.000Z");
+  assert.equal(dayTimes.end.toISOString(), "2026-12-21T17:00:00.000Z");
+  assert.equal(dayOf(dayTimes.start.getTime()), "2026-12-20");
+  assert.equal(dayOf(dayTimes.end.getTime() - 1), "2026-12-20");
+  assert.equal(dayOf(dayTimes.end.getTime()), "2026-12-21");
+  assert.equal(shiftDay("2026-12-20", -1), "2026-12-19");
+  assert.equal(shiftDay("2026-12-31", 1), "2027-01-01");
+  assert.equal(shiftDay("2028-03-01", -1), "2028-02-29");
+  assert.equal(shiftDay("2026-12-20", -30), "2026-11-20");
+  assert.equal(shiftDay("2026-12-20", 0), "2026-12-20");
+  for (const badDay of ["2026-02-30", "2026-1-5", "20261220", "", "2026-13-01", null]) {
+    assert.throws(() => { return dayWindow(badDay); }, RangeError);
+  }
+  assert.throws(() => { return shiftDay("2026-12-20", 0.5); }, RangeError);
+  assert.equal(isDailyGame("destinillion"), true);
+  assert.equal(isDailyGame("close-up"), false);
+  assert.ok(DAILY_GAMES.has("destinillion"));
+  assert.ok(BOARD_DAYS_BACK >= 1);
+});
+
+// Proves a turn checkpoint is written and read back unchanged, that a packed
+// log or damaged text is not mistaken for one, and that logStartsWith
+// compares whole entries (any key order inside a move).
+await check("turn checkpoints round trip, and a log must start with the checkpoint's log", async () => {
+  const log = [[1000, "a", { a: 3 }], [2000, "a", { lock: true }], [9000, "a", { next: true }]];
+  const packed = await packLog(log);
+  const checkpoint = { packedPrefix: packed, openedOffsets: [100, 9500], closedOffsets: [2300] };
+  const text = checkpointText(checkpoint);
+  assert.ok(text.startsWith("{"));
+  assert.deepEqual(readCheckpoint(text), checkpoint);
+  assert.deepEqual(readCheckpoint(checkpointText({ packedPrefix: "", openedOffsets: [], closedOffsets: [] })), { packedPrefix: "", openedOffsets: [], closedOffsets: [] });
+  assert.equal(readCheckpoint(packed), null);
+  assert.equal(readCheckpoint(null), null);
+  assert.equal(readCheckpoint(""), null);
+  assert.equal(readCheckpoint("{not json"), null);
+  assert.equal(readCheckpoint('{"k":2,"p":"","o":[],"c":[]}'), null);
+  assert.equal(readCheckpoint('{"k":1,"p":"","o":[1],"c":[1,2]}'), null);
+  assert.equal(readCheckpoint('{"k":1,"p":"","o":[-1],"c":[]}'), null);
+  assert.equal(readCheckpoint('{"k":1,"p":"","o":[1.5],"c":[]}'), null);
+  assert.equal(readCheckpoint('{"k":1,"p":3,"o":[],"c":[]}'), null);
+  assert.equal(readCheckpoint("[1,2]"), null);
+  assert.throws(() => { return checkpointText({ packedPrefix: "", openedOffsets: [], closedOffsets: [5] }); }, TypeError);
+  assert.equal(TURN_SLACK_MILLISECONDS, 5000);
+
+  const longer = [...log, [12000, "a", { a: 4 }]];
+  assert.equal(logStartsWith(longer, log), true);
+  assert.equal(logStartsWith(log, log), true);
+  assert.equal(logStartsWith(log, []), true);
+  assert.equal(logStartsWith(log, longer), false);
+  assert.equal(logStartsWith([[1000, "a", { a: 4 }], ...log.slice(1)], log), false);
+  assert.equal(logStartsWith([[1001, "a", { a: 3 }], ...log.slice(1)], log), false);
+  assert.equal(logStartsWith([[1000, "a", { a: 3, b: 1 }], ...log.slice(1)], log), false);
+  assert.equal(logStartsWith([[1000, "a", { a: 3 }], [2000, "a", { lock: true }], [9000, "a", { next: true }]], log), true);
+  assert.equal(logStartsWith([[1000, "a", { a: 3 }], [2000, "u"], [9000, "a", { next: true }]], log), false);
+  const reordered = [[1000, "a", { x: 1, y: 2 }]];
+  assert.equal(logStartsWith(reordered, [[1000, "a", { y: 2, x: 1 }]]), true);
+  assert.equal(logStartsWith("not a log", []), false);
+});
+
+// Moves outside the stored test games' own rules: which digits a daily set
+// holds lives in the full context (t), and the browser only learns how many
+// there are (n).
+const sentDailyRuns = [];
+const afterFinishCalls = [];
+let isAfterFinishBroken = false;
+let lockedSeedText = "";
+
+// The rules of a small game shaped like Destinillion: each turn opens, the
+// player sends a digit (and may send again), locks it in, reads the answer
+// and asks for the next turn. A right digit is worth 1000.
+const TIMED_RULES = {
+  rulesVersion: 1,
+  turnTargetMilliseconds: 0,
+  minTurnMilliseconds: 600,
+  turnName: "prompt",
+  setup(seed, context) {
+    let targets = [];
+    if (Array.isArray(context.t)) {
+      targets = context.t.slice();
+    } else if (Number.isInteger(context.n)) {
+      targets = new Array(context.n).fill(null);
+    }
+    return { targets, answers: [], pending: null, open: true };
+  },
+  turnCount(state) {
+    return state.targets.length;
+  },
+  currentTurn(state) {
+    return state.answers.length;
+  },
+  validAction(state, action) {
+    if (action === null || typeof action !== "object" || Array.isArray(action)) {
+      return false;
+    }
+    const keys = Object.keys(action);
+    if (keys.length !== 1) {
+      return false;
+    }
+    const isOver = state.answers.length >= state.targets.length;
+    if (keys[0] === "a") {
+      return state.open && Number.isInteger(action.a) && action.a >= 0 && action.a <= 9;
+    }
+    if (keys[0] === "lock") {
+      return state.open && action.lock === true;
+    }
+    if (keys[0] === "next") {
+      return !state.open && !isOver && action.next === true;
+    }
+    return false;
+  },
+  apply(state, action) {
+    if (Object.prototype.hasOwnProperty.call(action, "a")) {
+      return { ...state, pending: action.a };
+    }
+    if (action.lock) {
+      return { ...state, answers: [...state.answers, state.pending], pending: null, open: false };
+    }
+    return { ...state, open: true };
+  },
+  turnOutcome(state, turnIndex) {
+    let base = 0;
+    const target = state.targets[turnIndex];
+    if (target !== null && target !== undefined && state.answers[turnIndex] === target) {
+      base = 1000;
+    }
+    return { base };
+  },
+  isOver(state) {
+    return state.answers.length >= state.targets.length;
+  },
+  canUndo() {
+    return false;
+  },
+  isTurnOpen(state) {
+    return state.open;
+  },
+};
+
+// The daily choice: one set a day, timed turns, the answers kept from the
+// browser until the game is over.
+const TIMED_DAILY = {
+  ...TIMED_RULES,
+  id: "test-daily",
+  code: "TY",
+  title: "Test Daily",
+  variants: ["test-daily", "test-daily-free"],
+  variantLegend: "Mode",
+  variantLabel: "Daily",
+  maxTurnMilliseconds: 20000,
+  daily: true,
+  serverTurns: true,
+  party: false,
+  boards: ["daily", "best", "total"],
+  lateActionAllowed(action) {
+    return action.lock === true;
+  },
+  // A practice set for a pasted seed; the locked seed stands for "today's
+  // daily seed", which may not be pasted.
+  async serverContext(seed) {
+    if (seed.text === lockedSeedText) {
+      throw new HttpError(403, "daily_locked", "Today's set is still being played.");
+    }
+    return { t: [7, 7, 7] };
+  },
+  clientContext(context) {
+    let promptTotal = 0;
+    if (Array.isArray(context.t)) {
+      promptTotal = context.t.length;
+    }
+    return { d: context.d, n: promptTotal };
+  },
+  contextDay(context) {
+    if (typeof context.d === "string") {
+      return context.d;
+    }
+    return null;
+  },
+  async afterFinish(information) {
+    afterFinishCalls.push(information);
+    if (isAfterFinishBroken) {
+      throw new Error("counting failed");
+    }
+  },
+};
+
+// The practice choice: never ranked, the whole set in the browser, offline too.
+const TIMED_FREE = {
+  ...TIMED_RULES,
+  id: "test-daily-free",
+  code: "TYF",
+  title: "Test Daily: Free",
+  variantOf: "test-daily",
+  variantLabel: "Free",
+  unranked: true,
+  async serverContext() {
+    return { t: [4, 5, 6] };
+  },
+  async localContext() {
+    return { t: [4, 5, 6] };
+  },
+  async afterFinish(information) {
+    afterFinishCalls.push(information);
+  },
+};
+GAMES.push(TIMED_DAILY, TIMED_FREE);
+
+// A whole timed game's log: for each turn, a send at `answerAt` milliseconds
+// after it opened (the right digit, or one off when `wrong` lists the turn),
+// a lock at `lockAt`, then a `next` after `readFor` milliseconds of reading.
+function timedLog(targets, { answerAt = 4000, lockAt = 5000, readFor = 30000, wrong = [] } = {}) {
+  const log = [];
+  let openedTime = 0;
+  targets.forEach((target, turnIndex) => {
+    let digit = target;
+    if (wrong.includes(turnIndex)) {
+      digit = (target + 1) % 10;
+    }
+    log.push([openedTime + answerAt, "a", { a: digit }]);
+    log.push([openedTime + lockAt, "a", { lock: true }]);
+    if (turnIndex < targets.length - 1) {
+      openedTime = openedTime + lockAt + readFor;
+      log.push([openedTime, "a", { next: true }]);
+    }
+  });
+  return log;
+}
+
+// Proves the judge's turn deadline: an answer more than 20 s + 2.5 s after
+// its turn opened is refused as too_slow, one just inside passes, a late lock
+// (allowed by lateActionAllowed) passes, reading time between turns is free,
+// the judge hands back the final state and trace, and a game without
+// maxTurnMilliseconds is never held to a deadline.
+await check("the judge holds answers to maxTurnMilliseconds, but not locks or reading time", () => {
+  const context = { d: "2026-12-20", t: [3, 1, 4] };
+  const seed = parseSeed("TY-BCDF-GHJK");
+  const good = timedLog(context.t, { readFor: 5 * 60 * 1000 });
+  const endTime = good[good.length - 1][0];
+  const judged = judge(TIMED_DAILY, seed, context, good, endTime + 500);
+  assert.equal(judged.result.score, evaluate(TIMED_DAILY, seed, context, good).result.score);
+  assert.deepEqual(judged.state.answers, [3, 1, 4]);
+  assert.equal(judged.traceResult.frames.length, good.length + 1);
+  const replayed = replayLog(TIMED_DAILY, seed, context, good);
+  assert.deepEqual(replayed.state, judged.state);
+  assert.ok(replayed.traceResult.path.length > 1);
+
+  // An answer at 22.4 s passes, at 22.6 s it is too slow, on any turn.
+  const justInTime = timedLog(context.t, { answerAt: 22400, lockAt: 22450 });
+  const justInTimeEnd = justInTime[justInTime.length - 1][0];
+  assert.doesNotThrow(() => { return judge(TIMED_DAILY, seed, context, justInTime, justInTimeEnd + 500); });
+  const tooLate = timedLog(context.t, { answerAt: 22600, lockAt: 22700 });
+  const tooLateEnd = tooLate[tooLate.length - 1][0];
+  assert.throws(() => { return judge(TIMED_DAILY, seed, context, tooLate, tooLateEnd + 500); }, { status: 409, code: "too_slow" });
+  const lastTurnLate = timedLog(context.t);
+  const lastOpened = lastTurnLate[lastTurnLate.length - 3][0];
+  lastTurnLate[lastTurnLate.length - 2] = [lastOpened + 23000, "a", { a: 4 }];
+  lastTurnLate[lastTurnLate.length - 1] = [lastOpened + 23100, "a", { lock: true }];
+  assert.throws(() => { return judge(TIMED_DAILY, seed, context, lastTurnLate, lastOpened + 23600); }, { code: "too_slow" });
+
+  // A lock at 40 s, with the answer sent in time, passes.
+  const lateLock = timedLog(context.t, { answerAt: 10000, lockAt: 40000 });
+  const lateLockEnd = lateLock[lateLock.length - 1][0];
+  assert.doesNotThrow(() => { return judge(TIMED_DAILY, seed, context, lateLock, lateLockEnd + 500); });
+
+  // A turn quicker than minTurnMilliseconds is still too fast.
+  const quick = timedLog(context.t, { answerAt: 200, lockAt: 400 });
+  const quickEnd = quick[quick.length - 1][0];
+  assert.throws(() => { return judge(TIMED_DAILY, seed, context, quick, quickEnd + 500); }, { code: "too_fast" });
+
+  // The same slow log in a game with no deadline is judged as before.
+  const withoutDeadline = { ...TIMED_DAILY, maxTurnMilliseconds: undefined };
+  assert.doesNotThrow(() => { return judge(withoutDeadline, seed, context, tooLate, tooLateEnd + 500); });
+  const withoutLateLocks = { ...TIMED_DAILY, lateActionAllowed: undefined };
+  assert.throws(() => { return judge(withoutLateLocks, seed, context, lateLock, lateLockEnd + 500); }, { code: "too_slow" });
+
+  // Every game in the registry without maxTurnMilliseconds keeps its old
+  // judge: Test Digits takes a minute a turn and still passes.
+  const slowDigits = playGame("TD-BCDF-GHJK", rightAll(60000));
+  assert.doesNotThrow(() => { return judge(TEST, slowDigits.seed, slowDigits.context, slowDigits.log, 240500); });
+  for (const game of GAMES) {
+    if (game.maxTurnMilliseconds !== undefined) {
+      assert.ok(game.maxTurnMilliseconds > 0, `${game.id} has a deadline`);
+    }
+  }
+});
+
+// Proves a game with no speed target (turnTargetMilliseconds 0) gives the
+// neutral 1000 for every turn's speed and for the pace, however long it took.
+await check("a speed target of 0 means speed and pace are always 1000", () => {
+  for (const milliseconds of [0, 600, 20000, 600000]) {
+    assert.equal(turnSpeed(milliseconds, 0), 1000);
+    assert.equal(gameSpeed(milliseconds, 0), 1000);
+  }
+  const context = { t: [3, 1, 4] };
+  const fast = evaluate(TIMED_DAILY, "TY-BCDF-GHJK", context, timedLog(context.t, { answerAt: 700, lockAt: 800 })).result;
+  const slow = evaluate(TIMED_DAILY, "TY-BCDF-GHJK", context, timedLog(context.t, { answerAt: 19000, lockAt: 19500 })).result;
+  assert.equal(fast.pace, 1000);
+  assert.equal(fast.score, slow.score);
+  assert.ok(fast.turns.every((turn) => { return turn.speed === 1000; }));
+});
+
+// A pretend Supabase for the endpoint checks: just enough PostgREST for the
+// games table (eq, neq, is, not.is.null, gte and lt filters, select, limit),
+// the rate limit function (which really counts) and a read of one rate limit
+// bucket, and replay saving.
+function fakeDatabase() {
+  const games = [];
+  const hitCounts = new Map();
+  const savedReplays = [];
+
+  // Whether a row passes one PostgREST filter, such as "eq.abc" or "is.null".
+  function passesFilter(row, column, filter) {
+    const value = row[column];
+    if (filter === "is.null") {
+      return value === null || value === undefined;
+    }
+    if (filter === "not.is.null") {
+      return value !== null && value !== undefined;
+    }
+    if (filter === "is.true") {
+      return value === true;
+    }
+    if (filter === "is.false") {
+      return value === false;
+    }
+    if (filter.startsWith("eq.")) {
+      return String(value) === filter.slice(3);
+    }
+    if (filter.startsWith("neq.")) {
+      return String(value) !== filter.slice(4);
+    }
+    if (filter.startsWith("gte.")) {
+      return Date.parse(value) >= Date.parse(filter.slice(4));
+    }
+    if (filter.startsWith("lt.")) {
+      return Date.parse(value) < Date.parse(filter.slice(3));
+    }
+    throw new Error(`fake database: no filter ${filter}`);
+  }
+
+  // The rows a query string picks out, and the columns it asks for.
+  function readQuery(searchParameters) {
+    let rows = games;
+    for (const [column, filter] of searchParameters.entries()) {
+      if (column === "select" || column === "limit" || column === "order") {
+        continue;
+      }
+      rows = rows.filter((row) => { return passesFilter(row, column, filter); });
+    }
+    const limitText = searchParameters.get("limit");
+    if (limitText) {
+      rows = rows.slice(0, Number(limitText));
+    }
+    let columns = null;
+    if (searchParameters.get("select")) {
+      columns = searchParameters.get("select").split(",");
+    }
+    return { rows, columns };
+  }
+
+  // A row cut down to the asked-for columns.
+  function pick(row, columns) {
+    if (!columns) {
+      return { ...row };
+    }
+    const picked = {};
+    for (const column of columns) {
+      picked[column] = row[column];
+    }
+    return picked;
+  }
+
+  // A JSON reply like PostgREST's.
+  function reply(status, value) {
+    return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
+  }
+
+  // Stands in for fetch: answers the Supabase REST and RPC calls the
+  // endpoints make (games rows, rate-limit counts, saved replays) from the
+  // in-memory tables above.
+  async function fakeFetch(url, options) {
+    const address = new URL(url);
+    const path = address.pathname.replace(/^\/rest\/v1\//, "");
+    let body = null;
+    if (options.body) {
+      body = JSON.parse(options.body);
+    }
+    if (path === "rpc/destinycorridors_hit") {
+      let count = 1;
+      if (hitCounts.has(body.p_bucket)) {
+        count = hitCounts.get(body.p_bucket) + 1;
+      }
+      hitCounts.set(body.p_bucket, count);
+      return reply(200, count <= body.p_max);
+    }
+    if (path === "rpc/destinycorridors_prune") {
+      return reply(200, null);
+    }
+    if (path === "rpc/destinycorridors_save_replay") {
+      savedReplays.push(body);
+      return reply(200, body.p_id);
+    }
+    if (path === "destinycorridors_rate_limits") {
+      // One bucket by name ("bucket=eq.<name>"), as api/_lib/daily-plays.js reads it.
+      const bucket = address.searchParams.get("bucket").slice(3);
+      if (hitCounts.has(bucket)) {
+        return reply(200, [{ hits: hitCounts.get(bucket) }]);
+      }
+      return reply(200, []);
+    }
+    if (path !== "destinycorridors_games") {
+      return reply(404, { code: "PGRST205", message: `Could not find the table ${path}` });
+    }
+    const { rows, columns } = readQuery(address.searchParams);
+    if (options.method === "GET") {
+      return reply(200, rows.map((row) => { return pick(row, columns); }));
+    }
+    if (options.method === "POST") {
+      const row = { id: randomUUID(), started_at: new Date().toISOString(), finished_at: null, log: null, verified: false, ...body };
+      games.push(row);
+      return reply(201, [pick(row, columns)]);
+    }
+    if (options.method === "PATCH") {
+      for (const row of rows) {
+        Object.assign(row, body);
+      }
+      return reply(200, rows.map((row) => { return pick(row, columns); }));
+    }
+    throw new Error(`fake database: no method ${options.method}`);
+  }
+  return { games, hitCounts, savedReplays, fakeFetch };
+}
+
+// Calls an endpoint the way Vercel does, with a fake request and response.
+// Returns { status, body, headers }.
+async function callEndpoint(handler, { method = "POST", body = {}, query = {}, address = "203.0.113.1" } = {}) {
+  const request = { method, body, query, headers: { "x-forwarded-for": address }, socket: {} };
+  let status = 200;
+  let payload = null;
+  const headers = {};
+  const response = {
+    headersSent: false,
+    setHeader(name, value) {
+      headers[name] = value;
+    },
+    status(code) {
+      status = code;
+      return response;
+    },
+    json(value) {
+      payload = value;
+      response.headersSent = true;
+      return response;
+    },
+  };
+  await handler(request, response);
+  return { status, body: payload, headers, request };
+}
+
+// The endpoint checks talk to the fake database, and start.js's daily set
+// comes from a stand-in for api/_lib/destinillion.js, so these checks choose
+// the day's set themselves, without the info base's rows or migration 007's
+// tables: a hook sends start.js's import of it to a tiny module that calls
+// testDailyRun below.
+process.env.SUPABASE_URL = "https://database.invalid";
+process.env.SUPABASE_SERVICE_KEY = "test-service-key";
+register(
+  `data:text/javascript,${encodeURIComponent(`
+    export async function resolve(specifier, context, nextResolve) {
+      let parentUrl = "";
+      if (typeof context.parentURL === "string") {
+        parentUrl = context.parentURL;
+      }
+      if (specifier === "../_lib/destinillion.js" && parentUrl.endsWith("/api/game/start.js")) {
+        const stand = "export function dailyRun(definition, day) { return globalThis.testDailyRun(definition, day); }";
+        return { url: "data:text/javascript," + encodeURIComponent(stand), shortCircuit: true };
+      }
+      return nextResolve(specifier, context);
+    }
+  `)}`,
+  import.meta.url,
+);
+let dailyContextOfTheDay = null;
+globalThis.testDailyRun = async (definition, day) => {
+  sentDailyRuns.push({ id: definition.id, day });
+  if (!dailyContextOfTheDay) {
+    return null;
+  }
+  return { seed: seedFromNumber(definition.code, 777), context: { ...dailyContextOfTheDay, d: day } };
+};
+const realFetch = globalThis.fetch;
+const startEndpoint = (await import("../main-site/api/game/start.js")).default;
+const finishEndpoint = (await import("../main-site/api/game/finish.js")).default;
+const replaySaveEndpoint = (await import("../main-site/api/replay/save.js")).default;
+const clientKeyOne = "client-key-one-0123456789";
+const clientKeyTwo = "client-key-two-0123456789";
+
+// Proves the start endpoint still starts the old games exactly as before
+// (now saying ranked), that a pasted seed and an unranked game are stored as
+// custom seeds and never ranked, and that only the context the browser may
+// see is sent.
+await check("start: old games unchanged, pasted seeds and unranked games are never ranked", async () => {
+  const database = fakeDatabase();
+  globalThis.fetch = database.fakeFetch;
+  try {
+    const plain = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-digits" } });
+    assert.equal(plain.status, 200);
+    assert.deepEqual(Object.keys(plain.body).sort(), ["context", "game_id", "ranked", "seed", "started_at"]);
+    assert.equal(plain.body.ranked, true);
+    assert.deepEqual(plain.body.context, {});
+    assert.equal(parseSeed(plain.body.seed).code, "TD");
+    assert.equal(database.games[0].custom_seed, false);
+
+    const pasted = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-digits", seed: "TD-BCDF-GHJK" } });
+    assert.equal(pasted.body.ranked, false);
+    assert.equal(pasted.body.seed, "TD-BCDF-GHJK");
+    assert.equal(database.games[1].custom_seed, true);
+
+    const free = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-daily-free" } });
+    assert.equal(free.status, 200);
+    assert.equal(free.body.ranked, false);
+    assert.deepEqual(free.body.context, { t: [4, 5, 6] });
+    assert.equal(free.body.day, undefined);
+    assert.equal(database.games[2].custom_seed, true);
+    assert.equal(sentDailyRuns.length, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+// Proves a daily game with no seed plays the day's set (never a random one),
+// stores the full context but sends only the redacted one, gives the day, and
+// is ranked; a pasted seed goes through the game's serverContext, which may
+// refuse today's seed; no set at all is a 503.
+await check("start: a daily game plays the day's set, stores it whole and sends it redacted", async () => {
+  const database = fakeDatabase();
+  globalThis.fetch = database.fakeFetch;
+  dailyContextOfTheDay = { t: [3, 1, 4] };
+  try {
+    const started = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-daily" }, address: "203.0.113.10" });
+    assert.equal(started.status, 200);
+    const today = dayOf();
+    assert.deepEqual(sentDailyRuns[sentDailyRuns.length - 1], { id: "test-daily", day: today });
+    assert.equal(started.body.day, today);
+    assert.equal(started.body.ranked, true);
+    assert.equal(started.body.seed, seedFromNumber("TY", 777).text);
+    assert.deepEqual(started.body.context, { d: today, n: 3 });
+    assert.deepEqual(database.games[0].context, { t: [3, 1, 4], d: today });
+    assert.equal(database.games[0].custom_seed, false);
+    assert.equal(database.games[0].seed, seedFromNumber("TY", 777).text);
+
+    // A pasted seed is practice, through serverContext; today's is refused.
+    const practice = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-daily", seed: "TY-BCDF-GHJK" }, address: "203.0.113.10" });
+    assert.equal(practice.body.ranked, false);
+    assert.equal(practice.body.day, undefined);
+    assert.deepEqual(practice.body.context, { n: 3 });
+    lockedSeedText = seedFromNumber("TY", 777).text;
+    const locked = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-daily", seed: lockedSeedText }, address: "203.0.113.10" });
+    assert.equal(locked.status, 403);
+    assert.equal(locked.body.error, "daily_locked");
+    lockedSeedText = "";
+
+    // With no set to be had, the start fails rather than playing a random one.
+    dailyContextOfTheDay = null;
+    const noSet = await callEndpoint(startEndpoint, { body: { client_key: clientKeyTwo, game: "test-daily" }, address: "203.0.113.11" });
+    assert.equal(noSet.status, 503);
+    assert.equal(noSet.body.error, "no_set");
+    assert.equal(database.games.length, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+    dailyContextOfTheDay = null;
+  }
+});
+
+// Proves the one-go-a-day rule: a start that was never shown a prompt may be
+// made again, a start that was (its row has a checkpoint or a finished log)
+// blocks the next one with 409 played_today, which says when the next set
+// comes and offers the unranked choice; yesterday's games, pasted seeds and
+// other browsers are not counted; and one address gets three daily starts a day.
+await check("start: one daily go per browser a day, restarts before a prompt allowed, three per address", async () => {
+  const database = fakeDatabase();
+  globalThis.fetch = database.fakeFetch;
+  dailyContextOfTheDay = { t: [3, 1, 4] };
+  try {
+    const first = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-daily" }, address: "203.0.113.20" });
+    assert.equal(first.status, 200);
+    const restart = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-daily" }, address: "203.0.113.20" });
+    assert.equal(restart.status, 200);
+
+    // The restarted run is shown its first prompt: its row gets a checkpoint.
+    const shownRow = database.games.find((row) => { return row.id === restart.body.game_id; });
+    shownRow.log = checkpointText({ packedPrefix: "", openedOffsets: [150], closedOffsets: [] });
+    const again = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-daily" }, address: "203.0.113.21" });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.error, "played_today");
+    assert.match(again.body.message, /^You've played today's set\. A new one comes at 17:00 UTC \(in (\d+ h \d+ min|\d+ h|\d+ min)\)\. Try Free\.$/);
+    assert.equal(again.body.next_reset, dayWindow(dayOf()).end.toISOString());
+    assert.deepEqual(Object.keys(again.body).sort(), ["error", "message", "next_reset"]);
+
+    // Another browser is not blocked; a finished log blocks just the same.
+    const other = await callEndpoint(startEndpoint, { body: { client_key: clientKeyTwo, game: "test-daily" }, address: "203.0.113.22" });
+    assert.equal(other.status, 200);
+    const otherRow = database.games.find((row) => { return row.id === other.body.game_id; });
+    otherRow.log = "jW10";
+    const otherAgain = await callEndpoint(startEndpoint, { body: { client_key: clientKeyTwo, game: "test-daily" }, address: "203.0.113.22" });
+    assert.equal(otherAgain.body.error, "played_today");
+
+    // Yesterday's game and a played practice seed today do not count.
+    const thirdKey = "client-key-three-0123456789";
+    const yesterday = dayWindow(shiftDay(dayOf(), -1));
+    database.games.push({ id: randomUUID(), game: "test-daily", client_key: thirdKey, custom_seed: false, log: "jW10", started_at: new Date(yesterday.start.getTime() + 1000).toISOString() });
+    database.games.push({ id: randomUUID(), game: "test-daily", client_key: thirdKey, custom_seed: true, log: "jW10", started_at: new Date().toISOString() });
+    const third = await callEndpoint(startEndpoint, { body: { client_key: thirdKey, game: "test-daily" }, address: "203.0.113.23" });
+    assert.equal(third.status, 200);
+
+    // Three daily starts per address a day, whatever the client key.
+    const address = "203.0.113.24";
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const fresh = await callEndpoint(startEndpoint, { body: { client_key: `throwaway-key-${attempt}-0123456789`, game: "test-daily" }, address });
+      assert.equal(fresh.status, 200);
+    }
+    const fourth = await callEndpoint(startEndpoint, { body: { client_key: "throwaway-key-9-0123456789", game: "test-daily" }, address });
+    assert.equal(fourth.status, 429);
+    assert.equal(database.hitCounts.get(`ty-daily:${addressHash({ headers: { "x-forwarded-for": address }, socket: {} })}`), 4);
+    // Other games from that address still start.
+    const plain = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-digits" }, address });
+    assert.equal(plain.status, 200);
+  } finally {
+    globalThis.fetch = realFetch;
+    dailyContextOfTheDay = null;
+  }
+});
+
+// Starts a daily run through the endpoint, then moves the row's start time
+// back so a log ending at `endTime` fits the server's clock. Returns the row.
+async function startTimedRun(database, { key = clientKeyOne, game = "test-daily", seed, address = "203.0.113.30", endTime }) {
+  const body = { client_key: key, game };
+  if (seed) {
+    body.seed = seed;
+  }
+  const started = await callEndpoint(startEndpoint, { body, address });
+  assert.equal(started.status, 200, JSON.stringify(started.body));
+  const row = database.games.find((gameRow) => { return gameRow.id === started.body.game_id; });
+  row.started_at = new Date(Date.now() - endTime - 400).toISOString();
+  return row;
+}
+
+// The checkpoint a turn endpoint would have left after the whole log: every
+// turn handed out and locked, and the full log as the prefix.
+async function fullCheckpoint(log, turnTotal) {
+  const openedOffsets = [];
+  const closedOffsets = [];
+  for (let turnIndex = 0; turnIndex < turnTotal; turnIndex += 1) {
+    openedOffsets.push(1000 + turnIndex * 40000);
+    closedOffsets.push(6000 + turnIndex * 40000);
+  }
+  return checkpointText({ packedPrefix: await packLog(log), openedOffsets, closedOffsets });
+}
+
+// Proves a ranked game with server-timed turns needs a checkpoint covering
+// every turn and a log that carries on from it, that the judge's too_slow
+// reaches the reply, and that afterFinish then runs once with the final
+// state, the full stored context and the request, while the reply stays
+// { score, breakdown, ranked }.
+await check("finish: server-timed turns need a full checkpoint, then afterFinish runs", async () => {
+  const database = fakeDatabase();
+  globalThis.fetch = database.fakeFetch;
+  dailyContextOfTheDay = { t: [3, 1, 4] };
+  afterFinishCalls.length = 0;
+  try {
+    const log = timedLog([3, 1, 4], { wrong: [1] });
+    const endTime = log[log.length - 1][0];
+    const packed = await packLog(log);
+    const row = await startTimedRun(database, { endTime, address: "203.0.113.31" });
+    const finishBody = { game_id: row.id, client_key: clientKeyOne, log: packed };
+
+    // No checkpoint, a checkpoint short of a turn, and one whose log differs.
+    const unchecked = await callEndpoint(finishEndpoint, { body: finishBody });
+    assert.equal(unchecked.status, 409);
+    assert.equal(unchecked.body.error, "turns_unchecked");
+    row.log = checkpointText({ packedPrefix: await packLog(log.slice(0, 5)), openedOffsets: [1000, 41000], closedOffsets: [6000, 46000] });
+    assert.equal((await callEndpoint(finishEndpoint, { body: finishBody })).body.error, "turns_unchecked");
+    const otherLog = timedLog([3, 1, 4]);
+    row.log = await fullCheckpoint(otherLog, 3);
+    assert.equal((await callEndpoint(finishEndpoint, { body: finishBody })).body.error, "turns_unchecked");
+    assert.equal(row.finished_at, null);
+    assert.equal(afterFinishCalls.length, 0);
+
+    // With the turn endpoint's checkpoint it finishes and counts.
+    row.log = await fullCheckpoint(log, 3);
+    const finished = await callEndpoint(finishEndpoint, { body: finishBody });
+    assert.equal(finished.status, 200, JSON.stringify(finished.body));
+    assert.deepEqual(Object.keys(finished.body).sort(), ["breakdown", "ranked", "score"]);
+    assert.equal(finished.body.ranked, true);
+    assert.equal(finished.body.score, evaluate(TIMED_DAILY, row.seed, row.context, log).result.score);
+    assert.deepEqual(finished.body.breakdown.turns.map((turn) => { return turn.base; }), [1000, 0, 1000]);
+    assert.equal(row.log, packed);
+    assert.equal(row.verified, true);
+    assert.equal(afterFinishCalls.length, 1);
+    const information = afterFinishCalls[0];
+    assert.deepEqual(Object.keys(information).sort(), ["context", "gameId", "request", "seed", "state"]);
+    assert.equal(information.gameId, row.id);
+    assert.equal(information.seed.text, row.seed);
+    assert.deepEqual(information.context, { t: [3, 1, 4], d: dayOf() });
+    assert.deepEqual(information.state.answers, [3, 2, 4]);
+    assert.equal(information.request.headers["x-forwarded-for"], "203.0.113.1");
+
+    // A second finish is refused and counts nothing more.
+    const twice = await callEndpoint(finishEndpoint, { body: finishBody });
+    assert.equal(twice.body.error, "already_finished");
+    assert.equal(afterFinishCalls.length, 1);
+
+    // An answer after time ran out is refused, checkpoint or not.
+    const slowLog = timedLog([3, 1, 4], { answerAt: 23000, lockAt: 23100 });
+    const slowEnd = slowLog[slowLog.length - 1][0];
+    const slowRow = await startTimedRun(database, { key: clientKeyTwo, endTime: slowEnd, address: "203.0.113.32" });
+    slowRow.log = await fullCheckpoint(slowLog, 3);
+    const slow = await callEndpoint(finishEndpoint, { body: { game_id: slowRow.id, client_key: clientKeyTwo, log: await packLog(slowLog) } });
+    assert.equal(slow.status, 409);
+    assert.equal(slow.body.error, "too_slow");
+    assert.equal(afterFinishCalls.length, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+    dailyContextOfTheDay = null;
+  }
+});
+
+// Proves afterFinish never runs for a pasted seed or an unranked game (and
+// that those need no checkpoint), that a failing afterFinish is logged but
+// the finish still succeeds, and that an old game finishes exactly as before.
+await check("finish: no afterFinish for custom or unranked games, and its failure never fails a finish", async () => {
+  const database = fakeDatabase();
+  globalThis.fetch = database.fakeFetch;
+  dailyContextOfTheDay = { t: [3, 1, 4] };
+  afterFinishCalls.length = 0;
+  const realConsoleError = console.error;
+  const loggedErrors = [];
+  console.error = (error) => {
+    loggedErrors.push(error);
+  };
+  try {
+    // A pasted (practice) seed of the daily game.
+    const practiceLog = timedLog([7, 7, 7]);
+    const practiceEnd = practiceLog[practiceLog.length - 1][0];
+    const practiceRow = await startTimedRun(database, { seed: "TY-BCDF-GHJK", endTime: practiceEnd, address: "203.0.113.40" });
+    const practice = await callEndpoint(finishEndpoint, { body: { game_id: practiceRow.id, client_key: clientKeyOne, log: await packLog(practiceLog) } });
+    assert.equal(practice.status, 200, JSON.stringify(practice.body));
+    assert.equal(practice.body.ranked, false);
+
+    // The unranked choice.
+    const freeLog = timedLog([4, 5, 6]);
+    const freeEnd = freeLog[freeLog.length - 1][0];
+    const freeRow = await startTimedRun(database, { game: "test-daily-free", endTime: freeEnd, address: "203.0.113.41" });
+    const free = await callEndpoint(finishEndpoint, { body: { game_id: freeRow.id, client_key: clientKeyOne, log: await packLog(freeLog) } });
+    assert.equal(free.status, 200);
+    assert.equal(free.body.ranked, false);
+    assert.equal(afterFinishCalls.length, 0);
+
+    // A ranked daily whose counting fails still finishes.
+    isAfterFinishBroken = true;
+    const log = timedLog([3, 1, 4]);
+    const endTime = log[log.length - 1][0];
+    const row = await startTimedRun(database, { key: clientKeyTwo, endTime, address: "203.0.113.42" });
+    row.log = await fullCheckpoint(log, 3);
+    const finished = await callEndpoint(finishEndpoint, { body: { game_id: row.id, client_key: clientKeyTwo, log: await packLog(log) } });
+    assert.equal(finished.status, 200);
+    assert.equal(finished.body.ranked, true);
+    assert.equal(afterFinishCalls.length, 1);
+    assert.equal(loggedErrors.length, 1);
+    assert.equal(loggedErrors[0].message, "counting failed");
+
+    // An old game: no hooks, ranked, the same reply as ever.
+    const digits = playGame("TD-BCDF-GHJK", rightAll(3000));
+    const digitsStart = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-digits", seed: "TD-BCDF-GHJK" }, address: "203.0.113.43" });
+    const digitsRow = database.games.find((gameRow) => { return gameRow.id === digitsStart.body.game_id; });
+    digitsRow.custom_seed = false;
+    digitsRow.started_at = new Date(Date.now() - 12400).toISOString();
+    const digitsFinish = await callEndpoint(finishEndpoint, { body: { game_id: digitsRow.id, client_key: clientKeyOne, log: await packLog(digits.log) } });
+    assert.equal(digitsFinish.status, 200, JSON.stringify(digitsFinish.body));
+    assert.equal(digitsFinish.body.score, digits.localResult().score);
+    assert.equal(digitsFinish.body.ranked, true);
+    assert.equal(afterFinishCalls.length, 1);
+  } finally {
+    console.error = realConsoleError;
+    isAfterFinishBroken = false;
+    globalThis.fetch = realFetch;
+    dailyContextOfTheDay = null;
+  }
+});
+
+// Proves a replay of today's daily set (or a later one) cannot be saved, an
+// earlier day's can, and games without contextDay save as before.
+await check("replay save: today's daily set is locked until the reset", async () => {
+  const database = fakeDatabase();
+  globalThis.fetch = database.fakeFetch;
+  try {
+    const log = timedLog([3, 1, 4]);
+    const packed = await packLog(log);
+    const today = dayOf();
+    for (const day of [today, shiftDay(today, 1)]) {
+      const locked = await callEndpoint(replaySaveEndpoint, { body: { game: "test-daily", seed: "TY-BCDF-GHJK", context: { d: day, t: [3, 1, 4] }, packed }, address: "203.0.113.50" });
+      assert.equal(locked.status, 403);
+      assert.equal(locked.body.error, "daily_locked");
+      assert.equal(locked.body.message, "Today's set can be shared after the 17:00 UTC reset.");
+    }
+    assert.equal(database.savedReplays.length, 0);
+    const past = await callEndpoint(replaySaveEndpoint, { body: { game: "test-daily", seed: "TY-BCDF-GHJK", context: { d: shiftDay(today, -1), t: [3, 1, 4] }, packed }, address: "203.0.113.50" });
+    assert.equal(past.status, 200, JSON.stringify(past.body));
+    assert.equal(typeof past.body.id, "string");
+    const free = await callEndpoint(replaySaveEndpoint, { body: { game: "test-daily-free", seed: "TYF-BCDF-GHJK", context: { t: [3, 1, 4] }, packed }, address: "203.0.113.50" });
+    assert.equal(free.status, 200);
+    const digits = playGame("TD-BCDF-GHJK", rightAll(3000));
+    const plain = await callEndpoint(replaySaveEndpoint, { body: { game: "test-digits", seed: "TD-BCDF-GHJK", context: { turns: 4 }, packed: await packLog(digits.log) }, address: "203.0.113.50" });
+    assert.equal(plain.status, 200);
+    assert.equal(database.savedReplays.length, 3);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+// The browser's side, run under node with a pretend server: localStorage is
+// a plain map and fetch answers what each check sets.
+const storedItems = new Map();
+globalThis.localStorage = {
+  getItem(key) {
+    if (storedItems.has(key)) {
+      return storedItems.get(key);
+    }
+    return null;
+  },
+  setItem(key, value) {
+    storedItems.set(key, String(value));
+  },
+  removeItem(key) {
+    storedItems.delete(key);
+  },
+};
+const { startGame, submitScore } = await import("../main-site/js/engine/client.js");
+
+// Sets what the pretend server answers to POST /api/game/start: a function
+// of the request body giving { status, body }, or "offline" to fail the way
+// a lost connection does.
+function serveStart(answer) {
+  globalThis.fetch = async (path, options) => {
+    if (answer === "offline") {
+      throw new TypeError("fetch failed");
+    }
+    const { status, body } = answer(JSON.parse(options.body));
+    return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  };
+}
+
+// Proves the browser takes the server's ranked flag and the day, notes that
+// unranked games are practice, never falls back to a local game for a daily
+// set (offline it says so, and a refusal such as played_today reaches the
+// page unchanged), and still falls back for every other game.
+await check("client: ranked and day from the server, daily never plays offline, unranked is practice", async () => {
+  try {
+    serveStart((body) => {
+      return { status: 200, body: { game_id: randomUUID(), seed: "TY-BCDF-GHJK", context: { d: "2026-12-20", n: 3 }, started_at: new Date().toISOString(), ranked: true, day: "2026-12-20" } };
+    });
+    const daily = await startGame("test-daily");
+    assert.equal(daily.ranked, true);
+    assert.equal(daily.day, "2026-12-20");
+    assert.equal(daily.note, null);
+    assert.equal(daily.session.turnCount, 3);
+
+    serveStart(() => {
+      return { status: 409, body: { error: "played_today", message: "You've played today's set.", next_reset: "2026-12-21T17:00:00.000Z" } };
+    });
+    await assert.rejects(startGame("test-daily"), { status: 409, code: "played_today", message: "You've played today's set." });
+
+    serveStart("offline");
+    await assert.rejects(startGame("test-daily"), { code: "offline", message: "The daily set needs a connection. Free works offline." });
+    serveStart(() => {
+      return { status: 503, body: { error: "no_set", message: "Today's set is not ready. Try again in a minute." } };
+    });
+    await assert.rejects(startGame("test-daily"), { status: 503, code: "no_set" });
+
+    serveStart(() => {
+      return { status: 200, body: { game_id: randomUUID(), seed: "TYF-BCDF-GHJK", context: { t: [4, 5, 6] }, started_at: new Date().toISOString(), ranked: false } };
+    });
+    const free = await startGame("test-daily-free");
+    assert.equal(free.ranked, false);
+    assert.equal(free.day, null);
+    assert.equal(free.note, "Free sets are practice: they aren't ranked.");
+    assert.throws(() => { return submitScore(free, "Guardian"); }, { code: "unranked" });
+    serveStart("offline");
+    const freeOffline = await startGame("test-daily-free");
+    assert.equal(freeOffline.ticket, null);
+    assert.deepEqual(freeOffline.context, { t: [4, 5, 6] });
+
+    // An older server reply without `ranked` still ranks a fresh seed.
+    serveStart(() => {
+      return { status: 200, body: { game_id: randomUUID(), seed: "TD-BCDF-GHJK", context: {}, started_at: new Date().toISOString() } };
+    });
+    const digits = await startGame("test-digits");
+    assert.equal(digits.ranked, true);
+    assert.equal(digits.day, null);
+    serveStart(() => {
+      return { status: 200, body: { game_id: randomUUID(), seed: "TD-BCDF-GHJK", context: {}, started_at: new Date().toISOString(), ranked: false } };
+    });
+    assert.equal((await startGame("test-digits")).ranked, false);
+    serveStart("offline");
+    const digitsOffline = await startGame("test-digits");
+    assert.equal(digitsOffline.ranked, false);
+    assert.equal(digitsOffline.note, "You are offline. This game will not be ranked.");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 let failureNote = "";

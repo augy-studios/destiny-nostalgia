@@ -14,7 +14,7 @@ Bungie, Inc. The site carries no ads and sells nothing.
 |---|---|
 | `main-site/` | The site: a vanilla JS PWA and its Vercel API. See `main-site/README.md`. |
 | `migrations/` | SQL to run in the Supabase SQL editor, in order. See `migrations/README.md`. |
-| `scripts/` | `sync-bungie.mjs` (fills the info base from Bungie's API) and `test-engine.mjs` (checks the game engine). See `scripts/README.md`. |
+| `scripts/` | `sync-bungie.mjs` (fills the info base from Bungie's API), `test-engine.mjs` (checks the game engine), `test-destinillion.mjs` (checks Destinillion's rules and data against fixtures in `scripts/fixtures/destinillion/`), `test-destinillion-api.mjs` (checks the Daily's fairness rules through its endpoints) and `test-weekly.mjs` (checks the weekly reset parser). See `scripts/README.md`. |
 | `design/` | The app icon's source (`dct-icon.svg`) and the script that renders it to `main-site/`. |
 | `docs/` | The shared UwU Apps specs this site follows: theme, time based mode, update bar, edge tray, peer to peer. |
 
@@ -39,11 +39,29 @@ out a step, six steps in all, and a Give up button moves on. The sooner it is
 named, the more it scores. Players choose All, Legendary or Exotic weapons,
 each with its own leaderboard. See `main-site/README.md`.
 
+The third is **Timeline** (`/games/timeline`): place a release or a lore
+event on a line. It comes as Both, Destiny 1, Destiny 2, Lore and Mixed.
+
+The fourth is **Destinillion** (`/games/destinillion`): seven prompts such as
+"Name an Exotic hand cannon" or "Name a Hive character or boss", 20 seconds
+each, and the rarer the right answer, the more it scores, in engram tiers
+from Common to Exotic. The prompts cover all of Destiny 1 and 2: weapons,
+armour, characters, bosses, vendors, places, releases, activities,
+subclasses and every enemy race. **Daily** is one set for everyone, new at
+17:00 UTC, with one ranked run a day and Today, Yesterday, Best and Total
+boards. **Unlimited** plays random practice sets, never ranked, with 20
+seconds, 60 seconds or no time limit, also offline and in the party lobby.
+
 ## Setting up
 
 1. Create the tables: run every file in `migrations/` in order (`001` to
-   `006`) in the Supabase SQL editor. `migrations/README.md` says what each
-   one does.
+   `009`) in the Supabase SQL editor. `migrations/README.md` says what each
+   one does. `007` (Destinillion's daily sets and answer counts), `008`
+   (more characters, bosses, vendors and activities, and data fixes) and
+   `009` (more data fixes) are optional: Destinillion plays without them, with rarity from the data guess
+   only and fewer prompts. Once run, new rows reach the game within about
+   ten minutes, and `007` once each server instance restarts (a redeploy
+   makes that immediate). Destinillion needs no new environment variable.
 2. In Vercel, import this repo with **Root Directory** `main-site`, and set the
    environment variables in `main-site/.env.example`.
 3. Point `corridors.uwuapps.org` at the Vercel project.

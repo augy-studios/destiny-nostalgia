@@ -52,9 +52,46 @@
 //     render?(el, state, info)               draws a replay frame; info is
 //                                            { replay: true, index, steps, entry }
 //     serverContext?(seed) -> object|Promise server only: question ids and the like,
-//                                            sent to the browser and stored with the game
+//                                            sent to the browser and stored with the game.
+//                                            Always called with the seed alone
 //     localContext?(seed) -> object|Promise  browser only: the same, from the offline
 //                                            cache, when the server cannot be reached
+//
+//   Optional fields for daily, timed and unranked games (all additive: a game
+//   without them behaves exactly as before):
+//
+//     daily: true                  one shared set a day (days start at 17:00 UTC,
+//                                  api/_lib/daily.js). Started with no seed, the
+//                                  server plays the day's set (dailyRun in
+//                                  api/_lib/destinillion.js) and never a random
+//                                  one; one ranked go per browser a day (a second
+//                                  start is refused with 409 played_today). The
+//                                  browser never falls back to a local game
+//     unranked: true               never ranked: stored as a custom seed even with
+//                                  no pasted seed, and has no leaderboard tab
+//     serverTurns: true            the turns are handed out and timed by a turn
+//                                  endpoint (api/destinillion/turn.js); a ranked
+//                                  finish must carry on from its checkpoint
+//                                  (api/_lib/turn-checkpoint.js) and cover every turn
+//     maxTurnMilliseconds: 20000   each move must come at most this long (plus
+//                                  2.5 s) after its turn opened, by the log's
+//                                  clock, or the judge refuses 409 too_slow
+//     lateActionAllowed?(action) -> bool     moves exempt from that limit (say,
+//                                            locking in an answer already sent)
+//     clientContext?(context) -> object      what the start endpoint sends the
+//                                            browser in place of the stored context
+//                                            (default: the same context)
+//     contextDay?(context) -> "YYYY-MM-DD"|null   the day a context's set belongs
+//                                            to; today's set cannot be shared yet
+//     buildDaily?(day, { seed, recentSets }) -> Promise<context|null>
+//                                            server only: the day's full context
+//     afterFinish?({ gameId, seed, context, state, request }) -> Promise
+//                                            server only: runs after a ranked
+//                                            finish is stored (state is the final
+//                                            state); errors are logged, never fatal
+//     boards: ["daily", "best", "total"]     which leaderboard tabs it has
+//                                            (default ["best", "total"])
+//     party: false                 left out of the party lobby
 //   }
 //
 // To add a game: write js/games/<id>.js, import it below and add it to GAMES.
@@ -64,9 +101,10 @@ import flavourText from "./flavour-text.js";
 import flavourTextArmour from "./flavour-text-armour.js";
 import closeUp, { closeUpExotic, closeUpLegendary } from "./close-up.js";
 import timeline, { timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed } from "./timeline.js";
+import destinillion, { destinillionUnlimited } from "./destinillion.js";
 
 // Every game, in the order the gallery shows them.
-export const GAMES = [flavourText, flavourTextArmour, closeUp, closeUpLegendary, closeUpExotic, timeline, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed];
+export const GAMES = [flavourText, flavourTextArmour, closeUp, closeUpLegendary, closeUpExotic, timeline, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed, destinillion, destinillionUnlimited];
 
 // Finds a game by its id, or returns null when there is no such game.
 export function getGame(id) {

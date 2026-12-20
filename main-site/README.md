@@ -22,11 +22,11 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/account.js` | Sign in, register, your questions, and the admin queues. |
 | `js/party.js`, `js/engine/p2p.js`, `js/qr.js` | Multiplayer lobby over PeerJS, with join codes, links and QR. Guests try a direct STUN route first and, when it cannot open, once more through a Cloudflare TURN relay (`docs/CFTURN-p2p-spec.md`). |
 | `js/games.js` | The game gallery (`/games`): a card per game in the registry. `/games/<id>` opens that game's page. |
-| `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. |
+| `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. `name-combo.js` is a reusable name box with suggestions (an ARIA combobox), used by Destinillion. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`) and Close Up (`js/games/close-up.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
-| `api/` | Vercel functions. `api/_lib/` holds the shared helpers. |
+| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
+| `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
 | `sw.js` | The service worker. |
 
 ## Environment variables
@@ -67,22 +67,24 @@ no policies, so only the service key can read or write them. The schema is in
 | `/api/auth/logout`, `/api/auth/me`, `/api/auth/password` | POST, GET, POST | Session basics. |
 | `/api/admin/users` | GET PATCH DELETE | Admin: approve, revoke, make or remove admin, delete. |
 | `/api/admin/questions` | GET PATCH DELETE | Admin: the review queue. |
-| `/api/game/start` | POST | The start ticket for a ranked game: the seed, the context, the start time. |
-| `/api/game/context` | GET | `?game=<id>&seed=<seed>`: a game's context (its questions) for a seed, with no ticket and nothing stored. The party host fetches it and hands it to every player. Rate limited. |
-| `/api/game/finish` | POST | Replays the log, checks it and stores the score the server works out. |
-| `/api/leaderboard` | GET | `?game=<id>&board=best\|total`, top 100. |
+| `/api/game/start` | POST | The start ticket for a game: the seed, the context the browser may see, the start time, and `ranked`. A daily game started with no seed gets the day's set and `day`; a second ranked daily start the same day (this browser already shown a prompt, or this address already had its ranked run) is refused with 409 `played_today` (and `next_reset`). The day is the one the stored row's start time falls in. An unranked game (Destinillion Unlimited) is never ranked. |
+| `/api/game/context` | GET | `?game=<id>&seed=<seed>`: a game's context (its questions) for a seed, with no ticket and nothing stored. The party host fetches it and hands it to every player. A daily seed answers only once its day has ended (403 `daily_locked` before). Rate limited. |
+| `/api/game/finish` | POST | Replays the log, checks it and stores the score the server works out. A game with server-timed turns must carry on from the turn endpoint's checkpoint (409 `turns_unchecked`), and an answer after the time limit is refused (409 `too_slow`). A ranked daily run must have every lock in before its day ended (409 `day_over`) and be the browser's only played row that day (409 `played_today`). |
+| `/api/destinillion/turn` | POST | `{ game_id, client_key, log }`: Destinillion's Daily hands out its prompts here, one at a time, and reveals each answer's rarity once it is locked. Times each prompt on the server's clock (20 s plus 5 s slack, else 409 `too_slow`). Each write is a compare and swap on the stored checkpoint (a racing call gets 409 `bad_turn`). After the reset nothing new is handed out or locked (409 `day_over`); the first prompt goes to one ranked run per browser and per address a day (409 `played_today`). Sends only the prompt or the reveal, never the set. |
+| `/api/destinillion/stats` | POST | `{ game_id, client_key, answers }`: after a finished Destinillion game, how many counted players gave each of your answers so far. Aggregates only; `{ prompts: [] }` without migration 007. |
+| `/api/leaderboard` | GET | `?game=<id>&board=best\|total`, top 100. `&board=daily&day=YYYY-MM-DD` (today or one of the 30 days before; default today) is a daily game's board for one day: each name's first run that day. |
 | `/api/leaderboard/name` | POST | Checks a display name. |
-| `/api/leaderboard/submit` | POST | Puts a verified game on the board. |
-| `/api/replay/save` | POST | Keeps a replay behind a short link, `/?r=<id>`. |
+| `/api/leaderboard/submit` | POST | Puts a verified, ranked game on the board. A daily game takes one entry per name per day (409 `already_today`). |
+| `/api/replay/save` | POST | Keeps a replay behind a short link, `/?r=<id>`. Today's daily set cannot be shared before the reset (403 `daily_locked`), judged by the seed, not the context sent; an earlier day's daily seed is kept with that day's stored set. |
 | `/api/replay` | GET | `?id=` gets a kept replay. |
 | `/api/turn` | POST | Short-lived Cloudflare TURN credentials for the party lobby's relay fallback. Same site only, rate limited; 503 when switched off or not set up. |
 
 Signed-in routes take `Authorization: Bearer <token>`. Only a hash of the
 token is stored. Sign in, register and the game routes are rate limited.
 
-`vercel.json` adds `js/engine/` and `js/games/` to the game and replay
-functions with `includeFiles`, because the server runs the same rules code as
-the browser.
+`vercel.json` adds `js/engine/` and `js/games/` to the game, replay and
+Destinillion functions with `includeFiles`, because the server runs the same
+rules code as the browser.
 
 ### Link previews
 
@@ -125,7 +127,18 @@ file. The short version:
   reading the answer is free.
 - Its play screen is `js/play/<id>.js`, listed in `PLAY_MODULES` in
   `js/play/host.js`; the host does the page around it (how to play, start,
-  score, leaderboard, replay and seed buttons).
+  score, leaderboard, replay and seed buttons). A play module may also
+  export `mountIntro` (extra parts under the start panel) and `bindSummary`
+  (wires its own parts of the score page); see the top of `host.js`.
+- Optional fields, all documented in `js/games/index.js`, add more without
+  changing other games: `daily` (one shared set a day, one ranked run a
+  day), `unranked` (never ranked, no board tab), `serverTurns` with
+  `maxTurnMilliseconds` and `lateActionAllowed` (turns handed out and timed
+  by the server), `clientContext` (what the browser may see of the context),
+  `contextDay`, `buildDaily`, `afterFinish`, `boards` (which board tabs)
+  and `party: false` (left out of the party lobby). A daily game's id also
+  goes in `DAILY_GAMES` in `api/_lib/daily.js`, because the leaderboard
+  functions do not load the registry.
 
 Then add the new files to the `PRECACHE` list in `sw.js` and bump `VERSION`.
 
@@ -139,6 +152,11 @@ host how many turns they have finished and, at the end, their score; the host
 keeps the standings and sends them to everyone, shown under the game and on
 the score page. Party scores are each device's own count: unverified, never
 ranked. A player can step back to the lobby and return to the game.
+
+A game marked `party: false` is left out of the lobby's list. Destinillion's
+Daily set is (it is one ranked run a day, with prompts handed out by the
+server); Destinillion: Unlimited is listed, and each device uses its own
+Time per prompt choice.
 
 ## Flavour Text [Weapons]
 
@@ -338,6 +356,94 @@ chosen on one start panel (the same `variants` pattern as Close Up):
   "placed position 12 of 30, Dark Age (2 events too early)", and `boardHtml`
   draws each frame. The gallery art is `/images/games/timeline.webp`.
 
+## Destinillion
+
+Name anything that fits the prompt; the rarer your right answer, the more it
+scores. Two games share one start panel (Mode: Daily or Unlimited) and one
+gallery card, `/images/games/destinillion.webp`:
+
+| Game | Id | Code | What it is |
+| --- | --- | --- | --- |
+| Destinillion (Daily) | `destinillion` | `DN` | One set for everyone, new at 17:00 UTC. One ranked run per browser a day, and one board entry per name a day. Boards: Today, Yesterday, Best (each name's best day) and Total. Not in the party lobby. Needs a connection. |
+| Destinillion: Unlimited | `destinillion-unlimited` | `DNU` | Random practice sets (shares from the data guess alone, independent of today's Daily), never ranked. 20 s, 60 s or no limit a prompt. Plays offline and in the party lobby. |
+
+Files: `js/games/destinillion.js` (rules, set choice, views, server and
+browser hooks; the context's short keys are documented at its top),
+`js/games/destinillion-prompts.js` (the prompt catalogue),
+`js/games/destinillion-names.js` (name keys, aliases, suggestions, typo
+matching), `js/play/destinillion.js` and `js/play/name-combo.js` (the
+screen), `api/_lib/destinillion.js` (rows, daily sets, counts, bonus
+questions), `api/destinillion/turn.js` and `api/destinillion/stats.js`.
+
+- **A set** is 7 prompts, plus sometimes an 8th bonus prompt. Each prompt
+  comes from a template such as "Name an Exotic hand cannon" or "Name a Hive
+  character or boss". There are 164 templates in 9 groups (weapons, armour,
+  characters, bosses, activities, destinations, releases, subclasses and
+  factions), covering Destiny 1 and 2 and every enemy race. A set takes at
+  most one template per group and per faction, and a Daily set rotates the
+  enemy races and rests recently used templates. Template ids are stored
+  keys: never rename one; give a changed meaning a new id.
+- **Which templates play** is worked out from the data each time a set is
+  built: 8 to 60 right answers, and no more than half of the names the
+  dropdown offers for that kind (so the dropdown never gives the answer
+  away). Templates that need rows added by migration 008 switch themselves
+  on once 008 is run (93 play on today's data, 136 after 008).
+- **Answering:** type a name and press Enter or Send; the suggestions come
+  from every name of the kind (small kinds suggest from every curated name),
+  with aliases ("Crow" for Uldren Sov) and typo matching. You can send again
+  until time runs out or you Lock in (enabled after 1.2 s). At 0 s a clear
+  match still in the box is sent. Only the chosen name is stored, never the
+  raw typing.
+- **Rarity:** each right answer's share of players is the data guess (more
+  famous things are guessed to be named more) blended with the real counts
+  from migration 007: `share = (10000 x count + 20 x guess) / (players + 20)`
+  in basis points, so the guess never switches off. Shares are frozen into
+  the context when the set is built, so everyone that day is scored on the
+  same numbers; finished Daily runs add to the counts for later days.
+
+  | Tier | Share of players | Base points |
+  | --- | --- | --- |
+  | Exotic | under 1% | 850 to 1000 |
+  | Legendary | 1% to 3% | 650 to 850 |
+  | Rare | 3% to 7% | 450 to 650 |
+  | Uncommon | 7% to 15% | 250 to 450 |
+  | Common | 15% or more | 100 to 250 |
+
+  A wrong or empty answer scores 0. There is no speed scoring
+  (`turnTargetMilliseconds: 0`); the engine's progress and length factors
+  apply. A right bonus answer is 500 base. Raise `RULES_VERSION` in
+  `js/games/destinillion.js` whenever the tiers, points or the bonus change.
+- **Bonus prompt:** an approved community question whose right choice is a
+  short name the dropdown knows (at most 4 words, no "which of these"). Off
+  while there are none.
+- **Keeping the Daily fair:** the browser gets only `{ v, m, d, n }` at start.
+  `/api/destinillion/turn` hands out each prompt when it opens and the
+  reveal when it is locked, timing each prompt on the server's clock; the
+  finish must carry on from that checkpoint. Today's seed, context and
+  replays are refused until the reset. Unlimited and practice sets are built
+  from public data alone (the data guess, no counts, no knowledge of
+  today's set), so they give nothing away about the Daily. The daily seed
+  is an HMAC of the day with a key derived from
+  `SUPABASE_SERVICE_KEY` on the server, so nobody can work out a future set
+  and no new environment variable is needed; the set itself is built from a
+  second HMAC of that seed that never leaves the server, so the seed sent at
+  start cannot rebuild it. After the reset a run of that day can hand out and
+  lock nothing new (409 `day_over`). One ranked run a day per browser and per
+  address (`api/_lib/daily-plays.js`): the address's run is used up when its
+  first prompt is handed out, so a reload before that costs nothing; Daily
+  starts are capped at 3 per address per day. Counting: once per game, once
+  per browser per day and at most twice per address per day.
+- **Without migration 007** it still plays: the daily set is rebuilt from
+  the day's seed on each server instance, rarity is the data guess alone,
+  nothing is counted (the score page shows the guess), and the API checks one
+  board entry per name per day itself.
+- **Tests:** `node ../scripts/test-destinillion.mjs` (names, catalogue
+  against `scripts/fixtures/destinillion/`, rarity, set choice, rules,
+  judge and the server hooks against a fake database) and
+  `node ../scripts/test-destinillion-api.mjs` (the start, turn, finish,
+  context and replay endpoints against an in-memory fake database: the
+  daily fairness rules).
+
 ## Weekly reset
 
 Destiny 2's weekly rotation (featured raids and dungeons, the Grandmaster
@@ -346,6 +452,8 @@ is somebody else's work, so it is credited everywhere it shows: **"Schedule
 from Llama's Sheets, made by Court"**, linking the sheet. Never remove the
 credit line from the home card or the info base page.
 
+- **Reset hour:** 17:00 UTC, `RESET_HOUR_UTC` in `api/_lib/daily.js`, shared
+  with the daily games.
 - **Source:** the sheet's CSV export (`WEEKLY_CSV_URL` in
   `api/_lib/weekly-sheet.js`). `api/weekly.js` fetches it (5 second timeout),
   `parseWeeklySheet` reads it, and only the fields the site uses go out:
@@ -419,7 +527,9 @@ has a "Moving background" choice (Moving, Still, Off), saved as
 Question screenshots from Supabase Storage are cached the first time they are
 seen. `/api/` is never cached by the service worker. The info base keeps its
 own copy in IndexedDB, except its Bungie data tab (some 56,000 entries),
-which is searched on the server and says so when offline.
+which is searched on the server and says so when offline. Destinillion's
+Daily set needs a connection and says so; Unlimited builds its sets from
+the info base's saved copy.
 
 **Bump `VERSION` in `sw.js` with every change to a file it caches**, or
 visitors keep the old copy. The update bar then offers the new one.
@@ -427,8 +537,11 @@ visitors keep the old copy. The update bar then offers the new one.
 ## Local storage keys
 
 All start with `destinycorridors.`: `settings`, `trayOpen`, `session`,
-`clientKey`, `party`, `replaySpeed`, and `variant.<game id>` (the last
-choice picked for a game with choices, such as Close Up's weapons).
+`clientKey`, `party`, `replaySpeed`, `variant.<game id>` (the last
+choice picked for a game with choices, such as Close Up's weapons),
+`destinillion.daily` (`{ day, score, tiers }`: the last Daily run this
+browser finished, for "You played today") and `destinillion.seconds`
+(`"20"`, `"60"` or `"0"`: Unlimited's time per prompt).
 
 ## Running locally
 

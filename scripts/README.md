@@ -93,3 +93,31 @@ If Bungie rejects the key, the run stops with Bungie's own reason (for example
 Run it after each new Destiny release or season, once the new content is live,
 so new places, activities and gear appear. Curated rows you add by hand pick
 up their Bungie links on the next run if the names match exactly.
+
+## Tests
+
+Node 20 or newer, no packages. Run from the repository root:
+
+| Command | What it checks |
+| --- | --- |
+| `node scripts/test-engine.mjs` | The game engine: seeds, sessions, scoring, logs, the server's judge, and the start, finish and replay endpoints against a fake database. Run it after any engine change. |
+| `node scripts/test-destinillion.mjs` | Destinillion: name matching, the prompt catalogue against the fixtures, rarity, how a Daily set is chosen, the rules, the judge, and the server hooks with and without migration 007. |
+| `node scripts/test-destinillion-api.mjs` | Destinillion's Daily fairness rules, through the real start, turn, finish, context and replay endpoints against an in-memory fake database: the seed cannot rebuild the set, nothing new after the reset, one ranked run per address and per browser, replays locked by seed, a start across the reset, turn calls racing, and migration 009's data fix. |
+| `node scripts/test-weekly.mjs` | The weekly reset parser, against `fixtures/weekly-sheet.csv`. |
+
+Destinillion's fixtures are in `fixtures/destinillion/`:
+
+- `live.json` is the live info base, cut to the columns the prompts read.
+  Refresh it after the info base changes (read-only GET requests, never a
+  write):
+  `SUPABASE_URL=... SUPABASE_SERVICE_KEY=... node scripts/fixtures/destinillion/refresh.mjs`.
+  The test fails if a template that played before stops playing.
+- `after-008.json` is the curated tables as migration 008 leaves them. It is
+  a one-off snapshot: `after-008.mjs` made it from a rows file that was
+  written while the migration was made and is not in the repository, so it
+  cannot be made again from what is committed. Now that 008 is applied,
+  refresh `live.json` instead (it then holds the same rows) and move the
+  test's `WAITING_FOR_008` list into `PLAYING_LIVE`, as the test's header
+  says. The test's `with009Fixes` adds the rows migration 009 should bring;
+  once 009 is applied and `live.json` refreshed, its `WAITING_FOR_009` list
+  moves into `PLAYING_LIVE` too.

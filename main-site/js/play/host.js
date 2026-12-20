@@ -11,11 +11,22 @@
 //       stops), and done() when the player asks for the score.
 //   export function summaryHtml(run) -> HTML text, optional: the game's own
 //       look back over the finished game, shown above the score's working.
+//   export function mountIntro(el, gameDefinition) -> { destroy }, optional:
+//       extra parts on the start page, drawn under the start panel.
+//   export function bindSummary(el, run, result) -> { destroy }, optional:
+//       wires the game's own parts of the score page once it is drawn (el is
+//       the whole score page).
+//
+// play() also gets leave() among its callbacks: it takes the player back to
+// the start page (or, in a party, to the lobby) after a run that cannot go on.
+//
+// A game with turnTargetMilliseconds 0 has no speed scoring, so its score
+// page leaves out the Speed column and the pace factor.
 
 import { getSettings, openSettings } from "../settings.js";
 import { errorText } from "../api.js";
 import { escapeHtml, formatMilliseconds, hydrateIcons, toast } from "../ui.js";
-import { finishGame, submitScore } from "../engine/client.js";
+import { finishGame, replayContext, submitScore } from "../engine/client.js";
 import { GameSession } from "../engine/session.js";
 import { parseSeed } from "../engine/seed.js";
 import { turnsDone } from "../engine/rules.js";
@@ -57,6 +68,13 @@ const PLAY_MODULES = {
   "timeline-mixed": () => {
     return import("./timeline.js");
   },
+  // Destinillion's Daily set and Unlimited share one screen.
+  destinillion: () => {
+    return import("./destinillion.js");
+  },
+  "destinillion-unlimited": () => {
+    return import("./destinillion.js");
+  },
 };
 
 // Whether a game has a play screen of its own.
@@ -95,8 +113,9 @@ function banner(text, kind = "warn") {
 }
 
 // Runs a game in element until the player asks for the score, then shows it.
-// Returns { destroy }. onOver(result) hears the finished game's result.
-function playRun(element, playModule, run, { top = "", bottom = "", onOver, onResults }) {
+// Returns { destroy }. onOver(result) hears the finished game's result;
+// onLeave() takes the player away from a run that cannot go on.
+function playRun(element, playModule, run, { top = "", bottom = "", onOver, onResults, onLeave }) {
   element.innerHTML = `<div class="play play-live">${top}${banner(run.note)}<div class="play-stage"></div>${bottom}</div>`;
   hydrateIcons(element);
   let finishing = null;
@@ -124,18 +143,26 @@ function playRun(element, playModule, run, { top = "", bottom = "", onOver, onRe
       const result = await finish();
       return onResults(result);
     },
+    leave: () => {
+      if (typeof onLeave === "function") {
+        onLeave();
+      }
+    },
   });
   return game;
 }
 
 // The score page. party: { standingsHtml, onLobby } in place of the
-// leaderboard and Play again.
+// leaderboard and Play again. Returns { destroy } for the play module's own
+// parts of the page (bindSummary).
 function showResults(element, gameDefinition, playModule, run, result, { onAgain, party = null }) {
   const breakdown = result.breakdown;
   // The breakdown's `turn.ms` and `durationMs` are the fields the server's
   // finish reply uses; they keep those short spellings because it is JSON
   // that older cached pages also read.
   const isRanked = Boolean(result.ranked && !run.custom);
+  // A game with no speed scoring has no Speed column and no pace factor.
+  const hasSpeed = gameDefinition.turnTargetMilliseconds !== 0;
 
   // The badge beside "Your score".
   let status = `<span class="badge">Not ranked</span>`;
@@ -158,7 +185,11 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
       if (turn.ms !== null && turn.ms !== undefined) {
         timeText = formatMilliseconds(turn.ms);
       }
-      return `<tr><td>${turn.turn}</td><td class="num">${turn.base}</td><td class="num">${timeText}</td><td class="num">${formatMultiplier(turn.speed)}</td><td class="num">${formatMultiplier(turn.progress)}</td><td class="num"><strong>${turn.points.toLocaleString()}</strong></td></tr>`;
+      let speedCellHtml = "";
+      if (hasSpeed) {
+        speedCellHtml = `<td class="num">${formatMultiplier(turn.speed)}</td>`;
+      }
+      return `<tr><td>${turn.turn}</td><td class="num">${turn.base}</td><td class="num">${timeText}</td>${speedCellHtml}<td class="num">${formatMultiplier(turn.progress)}</td><td class="num"><strong>${turn.points.toLocaleString()}</strong></td></tr>`;
     })
     .join("");
 
@@ -185,7 +216,12 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
   }
   let leaderboardLinkHtml = "";
   if (!party && result.submitted) {
-    leaderboardLinkHtml = `<a class="btn btn-outline" href="/boards?game=${encodeURIComponent(gameDefinition.id)}"><span data-icon="trophy"></span><span>See the leaderboard</span></a>`;
+    // A game with a daily board opens on it.
+    let boardQuery = "";
+    if (Array.isArray(gameDefinition.boards) && gameDefinition.boards.includes("daily")) {
+      boardQuery = "&board=daily";
+    }
+    leaderboardLinkHtml = `<a class="btn btn-outline" href="/boards?game=${encodeURIComponent(gameDefinition.id)}${boardQuery}"><span data-icon="trophy"></span><span>See the leaderboard</span></a>`;
   }
   let playAgainButtonHtml = "";
   if (!party) {
@@ -216,15 +252,21 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
       }, 0);
       thinkingHtml = ` (${formatMilliseconds(thinkingMilliseconds)} thinking)`;
     }
+    let speedHeadHtml = "";
+    let paceHtml = "";
+    if (hasSpeed) {
+      speedHeadHtml = `<th class="num">Speed</th>`;
+      paceHtml = `, ${formatMultiplier(breakdown.pace)} for your pace${thinkingHtml}`;
+    }
     workingHtml = `
       <section class="panel play-working">
-        <h2 class="panel-head">How it adds up</h2>
+        <h2 class="panel-head" id="play-working-heading">How it adds up</h2>
         <div class="panel-body">
-          <div class="table-wrap"><table class="data-table play-table">
-            <thead><tr><th>${turnWord(gameDefinition, true)}</th><th class="num">Base</th><th class="num">Time</th><th class="num">Speed</th><th class="num">Progress</th><th class="num">Points</th></tr></thead>
+          <div class="table-wrap" role="region" aria-labelledby="play-working-heading" tabindex="0"><table class="data-table play-table">
+            <thead><tr><th>${turnWord(gameDefinition, true)}</th><th class="num">Base</th><th class="num">Time</th>${speedHeadHtml}<th class="num">Progress</th><th class="num">Points</th></tr></thead>
             <tbody>${rows}</tbody>
           </table></div>
-          <p class="muted">${breakdown.sum.toLocaleString()} points, ${formatMultiplier(breakdown.length)} for ${breakdown.turnCount} ${turnWord(gameDefinition, false, breakdown.turnCount)}, ${formatMultiplier(breakdown.pace)} for your pace${thinkingHtml}: <strong>${Number(breakdown.score).toLocaleString()}</strong>.</p>
+          <p class="muted">${breakdown.sum.toLocaleString()} points, ${formatMultiplier(breakdown.length)} for ${breakdown.turnCount} ${turnWord(gameDefinition, false, breakdown.turnCount)}${paceHtml}: <strong>${Number(breakdown.score).toLocaleString()}</strong>.</p>
         </div>
       </section>`;
   }
@@ -233,7 +275,7 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
     <div class="play stack">
       ${pageHeadHtml}
       <section class="panel play-score">
-        <h2 class="panel-head">Your score ${status}</h2>
+        <h2 class="panel-head play-score-heading" tabindex="-1">Your score ${status}</h2>
         <div class="panel-body">
           <p class="play-total"><strong>${Number(result.score).toLocaleString()}</strong> points</p>
           ${noteHtml}
@@ -288,17 +330,50 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
       party.onLobby();
     });
   }
-  const replay = { game: gameDefinition.id, seed: run.seed.text, context: run.context, log: result.log };
-  element.querySelector("[data-replay]").addEventListener("click", () => {
-    openReplay({ ...replay, meta: { title: gameDefinition.title, score: result.score, name: getSettings().name } });
+  // The replay's parts, fetched once: a game played from a redacted context
+  // needs its full one first (replayContext). Returns null, with the reason
+  // shown under the buttons, when it cannot be had.
+  let replayPromise = null;
+  async function replayParts() {
+    if (replayPromise === null) {
+      replayPromise = replayContext(run, result).then((context) => {
+        return { game: gameDefinition.id, seed: run.seed.text, context, log: result.log };
+      });
+    }
+    try {
+      return await replayPromise;
+    } catch (error) {
+      replayPromise = null;
+      messageElement.textContent = errorText(error, "The replay needs a connection.");
+      return null;
+    }
+  }
+  element.querySelector("[data-replay]").addEventListener("click", async () => {
+    const replay = await replayParts();
+    if (replay !== null) {
+      openReplay({ ...replay, meta: { title: gameDefinition.title, score: result.score, name: getSettings().name } });
+    }
   });
-  element.querySelector("[data-share]").addEventListener("click", () => {
-    shareReplay({ ...replay, title: gameDefinition.title });
+  element.querySelector("[data-share]").addEventListener("click", async () => {
+    const replay = await replayParts();
+    if (replay !== null) {
+      shareReplay({ ...replay, title: gameDefinition.title });
+    }
   });
   element.querySelector("[data-seed]").addEventListener("click", () => {
     copySeed(run.seed);
   });
+  // The button that led here ("See your score") is gone, so focus moves to
+  // the score's heading: screen readers announce it and the keyboard carries
+  // on from the top of the score page instead of the page's start.
+  element.querySelector(".play-score-heading").focus({ preventScroll: true });
   element.querySelector(".play-total").scrollIntoView({ block: "nearest" });
+
+  // The play module's own parts of the page.
+  if (typeof playModule.bindSummary === "function") {
+    return playModule.bindSummary(element, run, result);
+  }
+  return { destroy() {} };
 }
 
 // Opens a game's page in an element: the intro (rules and start panel), then
@@ -345,8 +420,19 @@ export async function mountPlay(element, gameDefinition, { initialVariant = null
       </div>`;
     hydrateIcons(element);
     const panel = mountStartPanel(element.querySelector(".play-start > div"), { game: gameDefinition.id, variant: chosenVariant, onStart: start });
+    // The play module's extras under the start panel.
+    let introExtras = null;
+    if (typeof playModule.mountIntro === "function") {
+      const extrasElement = document.createElement("div");
+      extrasElement.className = "play-intro-extras";
+      element.querySelector(".play-start > div").after(extrasElement);
+      introExtras = playModule.mountIntro(extrasElement, gameDefinition);
+    }
     current = {
       destroy: () => {
+        if (introExtras !== null && introExtras !== undefined) {
+          introExtras.destroy();
+        }
         panel.destroy();
       },
     };
@@ -372,7 +458,12 @@ export async function mountPlay(element, gameDefinition, { initialVariant = null
           return;
         }
         clear();
-        showResults(element, playedDefinition, playModule, run, result, { onAgain: intro });
+        current = showResults(element, playedDefinition, playModule, run, result, { onAgain: intro });
+      },
+      onLeave: () => {
+        if (isAlive) {
+          intro();
+        }
       },
     });
   }
@@ -411,6 +502,8 @@ export async function mountPartyGame(element, gameDefinition, { seed, context, t
   };
   let isAlive = true;
   let isShowingScore = false;
+  // The play module's own parts of the score page, once it shows.
+  let scoreParts = null;
   const totalTurns = run.session.turnCount;
   // Tells the party after each finished turn (until the game is over, when
   // onOver below reports the score instead).
@@ -431,7 +524,10 @@ export async function mountPartyGame(element, gameDefinition, { seed, context, t
       }
       game.destroy();
       isShowingScore = true;
-      showResults(element, gameDefinition, playModule, run, result, { party: { standingsHtml, onLobby } });
+      scoreParts = showResults(element, gameDefinition, playModule, run, result, { party: { standingsHtml, onLobby } });
+    },
+    onLeave: () => {
+      onLobby();
     },
   });
   onProgress({ done: 0, of: totalTurns, score: null });
@@ -451,6 +547,9 @@ export async function mountPartyGame(element, gameDefinition, { seed, context, t
       stopListeningToTurns();
       if (!isShowingScore) {
         game.destroy();
+      }
+      if (scoreParts !== null && scoreParts !== undefined) {
+        scoreParts.destroy();
       }
       element.innerHTML = "";
     },
