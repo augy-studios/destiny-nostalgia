@@ -48,6 +48,23 @@ const CATEGORIES = [
 ];
 const CATEGORY_LABELS = Object.fromEntries(CATEGORIES);
 
+// The category tabs for other code (the top bar's suggestions), as a copy:
+// a list of [table name, label shown on the tab].
+export function infobaseCategories() {
+  return CATEGORIES.map(([id, label]) => {
+    return [id, label];
+  });
+}
+
+// The name of the event fired on document whenever the curated tables or a
+// gear list change here, so the top bar's suggestions can read them again.
+export const INFOBASE_DATA_EVENT = "dct:infobase-data";
+
+// Tells other code (the top bar's suggestions) that the data changed.
+function announceDataChange() {
+  document.dispatchEvent(new CustomEvent(INFOBASE_DATA_EVENT));
+}
+
 // Bungie data: its kinds (the server's BUNGIE_KINDS), and which kind each
 // manifest definition belongs to, to link a curated row's reference.
 const BUNGIE_CATEGORY = "bungie";
@@ -94,17 +111,19 @@ function buildBungieEntryId(game, kind, hash) {
 }
 
 // A picture from www.bungie.net, from a path the sync stored. Broken ones
-// are removed (see mount). Returns an empty string for a missing or odd path.
+// are removed (see mount; the top bar's suggestions handle their own).
+// Returns an empty string for a missing or odd path.
 const BUNGIE_PATH_PATTERN = /^\/[\w\-./%]+$/;
-function bungieImageHtml(path, cssClass) {
+export function bungieImageHtml(path, cssClass) {
   if (typeof path !== "string" || !BUNGIE_PATH_PATTERN.test(path)) {
     return "";
   }
   return `<img class="${cssClass}" src="https://www.bungie.net${path}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
 }
 
-// A curated row's pictures, from its Bungie references (Destiny 2 first).
-function referencePictures(bungie) {
+// A curated row's pictures, from its Bungie references (Destiny 2 first):
+// { icon, image }, each a bungie.net path or null.
+export function referencePictures(bungie) {
   let destinyTwo = null;
   let destinyOne = null;
   if (bungie !== null && bungie !== undefined) {
@@ -507,18 +526,30 @@ function gameBadges(games) {
 // The address of a table, or of one row in it. The Bungie data address
 // also carries the kind that is on show.
 function pathFor(table, slug) {
+  if (table === BUNGIE_CATEGORY) {
+    let slugPart = "";
+    if (slug) {
+      slugPart = `/${encodeURIComponent(slug)}`;
+    }
+    return `/infobase/${BUNGIE_CATEGORY}/${state.bungie.kind}${slugPart}`;
+  }
+  return buildTablePath(table, slug);
+}
+
+// The address of an info base tab, or of one row in it when slug is given:
+// "/infobase/releases" or "/infobase/releases/forsaken". For every tab but
+// Bungie data (see buildBungieEntryPath); the top bar's suggestions use it
+// too.
+export function buildTablePath(table, slug) {
   let slugPart = "";
   if (slug) {
     slugPart = `/${encodeURIComponent(slug)}`;
-  }
-  if (table === BUNGIE_CATEGORY) {
-    return `/infobase/${BUNGIE_CATEGORY}/${state.bungie.kind}${slugPart}`;
   }
   return `/infobase/${encodeURIComponent(table)}${slugPart}`;
 }
 
 // The address of one Bungie data entry of a given kind.
-function buildBungieEntryPath(kind, game, hash) {
+export function buildBungieEntryPath(kind, game, hash) {
   return `/infobase/${BUNGIE_CATEGORY}/${kind}/${buildBungieEntryId(game, kind, hash)}`;
 }
 
@@ -1344,8 +1375,9 @@ function renderAll() {
 // Bungie data
 // ---------------------------------------------------------------------------
 
-// What to call an entry on its card and in the detail panel.
-function bungieKindLabel(entry) {
+// What to call an entry on its card, in the detail panel and in the top
+// bar's suggestions.
+export function bungieKindLabel(entry) {
   const info = readEntryInfo(entry);
   if (entry.kind === "lore") {
     if (entry.game === "d1") {
@@ -2420,6 +2452,7 @@ async function load() {
       state.data = { version: fresh.version, tables: fresh.tables, savedAt: Date.now() };
       indexRows();
       await writeSaved(state.data);
+      announceDataChange();
     } else if (state.data) {
       // Same content: just note that it was checked now.
       state.data.savedAt = Date.now();
@@ -2439,6 +2472,11 @@ async function load() {
   applyPath();
 }
 
+// The bundle download infobaseTables is waiting on, or null. Shared, so that
+// callers asking at the same time (the offline prefetch and the top bar's
+// suggestions, on a first visit) download it once.
+let tablesFetch = null;
+
 // The curated tables for other views (the question form's page picker):
 // what this view already holds, else the saved copy, else a fresh fetch,
 // which is saved for next time. Throws only when none of those work.
@@ -2450,12 +2488,42 @@ export async function infobaseTables() {
   if (saved && saved.tables) {
     return saved.tables;
   }
+  if (tablesFetch === null) {
+    tablesFetch = fetchAndSaveTables().finally(() => {
+      tablesFetch = null;
+    });
+  }
+  return tablesFetch;
+}
+
+// Downloads the curated tables, saves them for next time and says so.
+// Resolves to the tables; throws when the reply holds none.
+async function fetchAndSaveTables() {
   const fresh = await call("GET", "/api/infobase?bundle=1");
   if (!fresh || !fresh.tables) {
     throw new Error("empty");
   }
   await writeSaved({ version: fresh.version, tables: fresh.tables, savedAt: Date.now() });
+  announceDataChange();
   return fresh.tables;
+}
+
+// The rows of the weapons or armor list for other code (the top bar's
+// suggestions): what this view already holds, else the saved copy. Never
+// fetches. Resolves to the rows, or null when neither is there yet.
+export async function infobaseGearRows(table) {
+  if (!GEAR_TABLES.has(table)) {
+    return null;
+  }
+  const rows = readGearRows(table);
+  if (!isMissing(rows)) {
+    return rows;
+  }
+  const saved = await readSaved(`gear:${table}`);
+  if (saved && saved.rows) {
+    return saved.rows;
+  }
+  return null;
 }
 
 // Weapons and armor: the saved copy shows at once; then, if the server's
@@ -2559,6 +2627,7 @@ async function loadGear(table) {
       Object.assign(gearState, { rows, version, savedAt: Date.now() });
       indexRows();
       await writeSaved({ rows, version, savedAt: gearState.savedAt }, `gear:${table}`);
+      announceDataChange();
     }
     gearState.offline = false;
   } catch (error) {

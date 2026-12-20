@@ -20,6 +20,10 @@
 //   GET /api/infobase?bungie=<kind>|all&game=all|d1|d2&q=<words>&page=<n>&size=10|25|50|100
 //       [&category=<type group>, items only]
 //                                         -> { rows, total, page, size }
+//   GET /api/infobase?bungie=<kind>|all&game=...&q=<words>&match=name&size=...
+//                                         the top bar's suggestions: names only
+//                                         (not descriptions), names that start
+//                                         with the text first -> { rows, size }
 //   GET /api/infobase?bungie=all&counts=1&game=...&q=...
 //                                         -> { counts: { <kind>: n }, synced }
 //   GET /api/infobase?bungie=items&counts=types&game=...&q=...
@@ -375,7 +379,9 @@ function searchWords(searchText) {
 const encodeValue = encodeURIComponent;
 
 // The PostgREST filters for one kind (or all of them), game, search and type.
-function bungieFilter(kind, game, words, category = null) {
+// Each search word must be in the name or the description, or with
+// isNameOnly set, in the name.
+function bungieFilter(kind, game, words, category = null, isNameOnly = false) {
   const parts = [];
   if (kind === "all") {
     const plainDefinitions = Object.values(BUNGIE_KINDS)
@@ -404,6 +410,9 @@ function bungieFilter(kind, game, words, category = null) {
   }
   if (words.length) {
     const wordFilters = words.map((word) => {
+      if (isNameOnly) {
+        return `name.ilike."*${word}*"`;
+      }
       return `or(name.ilike."*${word}*",description.ilike."*${word}*")`;
     });
     parts.push(`and=${encodeValue(`(${wordFilters.join(",")})`)}`);
@@ -520,8 +529,47 @@ function linkTo(row) {
   return { kind: kindOf(row.definition, row.vendorKind), game: row.game, hash: row.hash, name: row.name };
 }
 
+// The entries whose name holds every search word, for the top bar's
+// suggestions. Sorting by name alone would fill the reply with names that
+// merely contain the text (hundreds of names contain "osir", and only a few
+// start with it), so two lists are asked for at once: names that start with
+// the text, then names that hold it anywhere. The first list comes first,
+// repeats are dropped and the whole is cut to size. Returns { kind, game,
+// category, size, rows }.
+async function bungieNameMatches(kind, game, words, category, size) {
+  const filter = bungieFilter(kind, game, words, category, true);
+  const order = `&order=name.asc,game.asc,hash.asc&limit=${size}`;
+  const startPattern = `${words.join(" ")}*`;
+  const [startRows, anywhereRows] = await Promise.all([
+    rest(`destinycorridors_manifest?select=${LIST_COLUMNS}&${filter}&name=ilike.${encodeValue(startPattern)}${order}`),
+    rest(`destinycorridors_manifest?select=${LIST_COLUMNS}&${filter}${order}`),
+  ]);
+  const foundRows = [];
+  for (const replyRows of [startRows, anywhereRows]) {
+    if (Array.isArray(replyRows)) {
+      foundRows.push(...replyRows);
+    }
+  }
+  const rows = [];
+  const keysSeen = new Set();
+  for (const row of foundRows) {
+    if (rows.length >= size) {
+      break;
+    }
+    const key = `${row.definition}|${row.game}|${row.hash}`;
+    if (keysSeen.has(key)) {
+      continue;
+    }
+    keysSeen.add(key);
+    rows.push(entryOf(row, false));
+  }
+  return { kind, game, category, size, rows };
+}
+
 // One page of Bungie entries for a kind (or all), game, search words and
 // item type group. Returns { kind, game, category, page, size, total, rows }.
+// With match=name and search words, returns the best name matches instead
+// (see bungieNameMatches).
 async function bungieList(query) {
   const kind = bungieKind(query.bungie, { allowAll: true });
   const game = bungieGame(query.game, { allowAll: true });
@@ -541,9 +589,14 @@ async function bungieList(query) {
     throw new HttpError(400, "bad_page");
   }
 
+  const words = searchWords(query.q);
+  if (query.match === "name" && words.length > 0) {
+    return bungieNameMatches(kind, game, words, category, size);
+  }
+
   const { rows, total } = await restCounted(
     `destinycorridors_manifest?select=${LIST_COLUMNS}` +
-      `&${bungieFilter(kind, game, searchWords(query.q), category)}` +
+      `&${bungieFilter(kind, game, words, category)}` +
       `&order=name.asc,game.asc,hash.asc&limit=${size}&offset=${page * size}`,
   );
   const entries = rows.map((row) => {

@@ -10,6 +10,7 @@ import { initUpdateBar } from "./update-bar.js";
 import { initSettings } from "./settings.js";
 import { initTray, setActiveTab, VIEWS } from "./tray.js";
 import { initRouter, navigate, onRoute, pathForView, viewFromPath } from "./router.js";
+import { initSearchSuggest } from "./search-suggest.js";
 
 /* Theme modal, per uwuapps-theme.md section 6. */
 
@@ -240,7 +241,8 @@ async function searchEverything(text) {
 }
 
 // The top bar: the logo goes home without a page load, and the search box
-// looks across the info base.
+// looks across the info base. As the person types, the box suggests pages,
+// games and entries to go straight to (js/search-suggest.js).
 function initTopBar() {
   const brandLink = document.getElementById("brandLink");
   if (brandLink) {
@@ -265,6 +267,7 @@ function initTopBar() {
       searchEverything(searchText);
       searchInput.blur();
     });
+    initSearchSuggest({ onSearchEverything: searchEverything });
   }
 }
 

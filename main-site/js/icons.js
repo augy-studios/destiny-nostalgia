@@ -81,6 +81,10 @@ export const icons = {
   flag: svg(`<path d="M5 21V4"/><path d="M5 4.5h11l-2 4 2 4H5"/>`),
   gamepad: svg(`<path d="M7.5 8h9a4.5 4.5 0 0 1 4.4 5.5l-.8 3.5a2.3 2.3 0 0 1-3.9 1L14.5 16h-5l-1.7 2a2.3 2.3 0 0 1-3.9-1l-.8-3.5A4.5 4.5 0 0 1 7.5 8Z"/><path d="M8 11v3M6.5 12.5h3"/><path d="M15.5 12h.01M17.5 13.5h.01"/>`),
   crown: svg(`<path d="m3.5 8 4.3 4.2L12 5.5l4.2 6.7L20.5 8l-1.8 10.5H5.3L3.5 8Z"/><path d="M5.5 21h13"/>`),
+  // A sight for weapons and a plain shield for armour (the search
+  // suggestions' stand-ins when a Bungie icon cannot load).
+  crosshair: svg(`<circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/><path d="M12 12h.01"/>`),
+  armour: svg(`<path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6l-7-2.5Z"/><path d="M12 7.5v9"/>`),
 
   // The brand glyph: a small ghost, the Destiny companion.
   ghost: svg(`<path d="M12 3.5 17.5 7v7L12 20.5 6.5 14V7L12 3.5Z"/><circle cx="12" cy="11" r="2.3"/><path d="M12 3.5v2.5M17.5 7l-2 1.3M6.5 7l2 1.3"/>`),

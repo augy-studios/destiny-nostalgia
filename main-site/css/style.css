@@ -323,6 +323,140 @@ main:has(#view-replay:not([hidden])) > .view:not(#view-replay) { display: none; 
 }
 .topsearch-icon svg { width: 16px; height: 16px; }
 
+/* ---- search suggestions under the top bar's box (js/search-suggest.js) ----
+   The list sits in <body>, placed by the script under the box, so it can
+   rise above the edge tray (850) and the update bar (900) while staying
+   under dialogs (1000) and toasts (1100). The highlighted row has a solid
+   bar on its left as well as a tint, so it does not rely on colour alone;
+   the matched letters are bold and underlined, not just coloured. */
+
+.topsuggest {
+  position: absolute;
+  z-index: 950;
+  top: 0;
+  left: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.32);
+  animation: topsuggest-in 0.12s ease-out;
+}
+@keyframes topsuggest-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.topsuggest-group + .topsuggest-group,
+.topsuggest-group + .topsuggest-search {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.topsuggest-heading {
+  padding: 10px 14px 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.topsuggest-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 14px;
+  cursor: pointer;
+  box-shadow: inset 4px 0 0 transparent;
+}
+@media (hover: hover) {
+  .topsuggest-option:hover { background: var(--surface-strong); }
+}
+.topsuggest-option[aria-selected="true"],
+.topsuggest-option[aria-selected="true"]:hover {
+  background: var(--panel-head);
+  box-shadow: inset 4px 0 0 var(--brand-ink);
+}
+.topsuggest-icon {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--surface-strong);
+  color: var(--muted);
+}
+.topsuggest-icon svg { width: 18px; height: 18px; }
+/* Bungie's picture covers the site icon; when it fails, the script removes
+   it and the icon shows. */
+.topsuggest-picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.topsuggest-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.topsuggest-name,
+.topsuggest-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.topsuggest-name { font-size: 0.92rem; font-weight: 500; }
+.topsuggest-name mark,
+.topsuggest-name strong {
+  background: transparent;
+  color: inherit;
+  font-weight: 800;
+}
+.topsuggest-name mark {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+.topsuggest-label { font-size: 0.78rem; color: var(--muted); }
+.topsuggest-search .topsuggest-icon { color: var(--ink); }
+
+/* Phones: the whole width under the bar, square, edge to edge. */
+@media (max-width: 600px) {
+  .topsuggest {
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .topsuggest { animation: none; }
+}
+html[data-motion="off"] .topsuggest { animation: none; }
+@media (forced-colors: active) {
+  .topsuggest { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
+  .topsuggest-option[aria-selected="true"],
+  .topsuggest-option[aria-selected="true"]:hover {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    box-shadow: none;
+  }
+  .topsuggest-option[aria-selected="true"] .topsuggest-label,
+  .topsuggest-option[aria-selected="true"] .topsuggest-icon {
+    color: HighlightText;
+  }
+  .topsuggest-option[aria-selected="true"] .topsuggest-icon { background: transparent; }
+}
+
 /* ---- section labels: small caps, with the page's icon ---- */
 
 .section-label {
