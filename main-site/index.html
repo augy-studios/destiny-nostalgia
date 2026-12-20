@@ -68,6 +68,7 @@
     <link rel="stylesheet" href="/css/account.css">
     <link rel="stylesheet" href="/css/infobase.css">
     <link rel="stylesheet" href="/css/home.css">
+    <link rel="stylesheet" href="/css/games.css">
     <meta name="theme-color" content="#0b0d10" />
 
     <!-- Embed Image -->
@@ -93,6 +94,9 @@
                     <button class="glass-btn" type="button" role="tab" id="tab-home" data-view="home"
                         aria-controls="view-home" aria-selected="true" aria-label="Home" title="Home">
                         <span data-icon="home"></span></button>
+                    <button class="glass-btn" type="button" role="tab" id="tab-games" data-view="games"
+                        aria-controls="view-games" aria-selected="false" tabindex="-1" aria-label="Games"
+                        title="Games"><span data-icon="gamepad"></span></button>
                     <button class="glass-btn" type="button" role="tab" id="tab-infobase" data-view="infobase"
                         aria-controls="view-infobase" aria-selected="false" tabindex="-1" aria-label="Info base"
                         title="Info base"><span data-icon="book"></span></button>
@@ -136,6 +140,7 @@
 
         <main id="main">
             <section id="view-home" class="view" role="tabpanel" aria-labelledby="tab-home"></section>
+            <section id="view-games" class="view" role="tabpanel" aria-labelledby="tab-games" hidden></section>
             <section id="view-infobase" class="view" role="tabpanel" aria-labelledby="tab-infobase" hidden></section>
             <section id="view-boards" class="view" role="tabpanel" aria-labelledby="tab-boards" hidden></section>
             <section id="view-party" class="view" role="tabpanel" aria-labelledby="tab-party" hidden></section>

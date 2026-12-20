@@ -20,6 +20,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/infobase.js` | The info base view. Keeps the last copy in IndexedDB so it reads offline. Its Bungie data tab reads the synced manifest a page at a time from the server, so that tab needs a connection. |
 | `js/account.js` | Sign in, register, your questions, and the admin queues. |
 | `js/party.js`, `js/engine/p2p.js`, `js/qr.js` | Multiplayer lobby over PeerJS, with join codes, links and QR. Guests try a direct STUN route first and, when it cannot open, once more through a Cloudflare TURN relay (`docs/CFTURN-p2p-spec.md`). |
+| `js/games.js` | The game gallery (`/games`): a card per game in the registry. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
 | `js/games/index.js` | The game registry. Empty for now. |

@@ -10,6 +10,7 @@
 //     id: "location-finder",        // 2-40 chars of a-z, 0-9 and hyphens
 //     code: "LF",                   // 1-4 capitals, first a letter: the seed prefix
 //     title: "Location Finder",
+//     blurb: "Name the place from a screenshot.",  // optional: one line for the gallery
 //     rulesVersion: 1,              // raise when scoring or setup changes
 //     turnTargetMs: 20000,          // a good time for one turn, for speed scoring
 //     minTurnMs: 400,               // optional: quickest believable turn (default 400)

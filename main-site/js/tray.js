@@ -6,7 +6,7 @@
 const TRAY_KEY = "destinycorridors.trayOpen";
 
 // In DOM order. Must match the tab buttons and sections in index.html.
-export const VIEWS = ["home", "infobase", "boards", "party", "account"];
+export const VIEWS = ["home", "games", "infobase", "boards", "party", "account"];
 
 let tray;
 let trayTab;

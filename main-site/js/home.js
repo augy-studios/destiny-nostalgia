@@ -60,7 +60,7 @@ export function mount(el) {
         ${games.length
           ? `<p>${games.length === 1 ? "One game" : `${games.length} games`} to play.</p>
         <div class="home-games">${games
-          .map((g) => `<a class="btn btn-outline home-chip" href="/boards"><span>${escapeHtml(g.title)}</span><span data-icon="chevronRight"></span></a>`)
+          .map((g) => `<a class="btn btn-outline home-chip" href="/games"><span>${escapeHtml(g.title)}</span><span data-icon="chevronRight"></span></a>`)
           .join("")}</div>`
           : `<p>The first games are being built. Write a question now and it could turn up in one.</p>
         <a class="btn btn-outline home-chip" href="/account"><span>Write a question</span><span data-icon="chevronRight"></span></a>`}

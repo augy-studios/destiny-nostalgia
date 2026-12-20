@@ -34,7 +34,7 @@
 // 4. Nothing under /api/ is ever cached. A cached round or leaderboard is a
 //    wrong answer, not a stale one.
 
-const VERSION = "destinycorridors-v21";
+const VERSION = "destinycorridors-v22";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -64,6 +64,7 @@ const PRECACHE = [
   "/css/account.css",
   "/css/infobase.css",
   "/css/home.css",
+  "/css/games.css",
 
   "/js/app.js",
   "/js/api.js",
@@ -75,6 +76,7 @@ const PRECACHE = [
   "/js/router.js",
   "/js/update-bar.js",
   "/js/home.js",
+  "/js/games.js",
   "/js/infobase.js",
   "/js/infobase-picker.js",
   "/js/leaderboard.js",
@@ -188,12 +190,12 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(request.mode === "navigate" ? navigation(request, url) : staticAsset(request, url));
 });
 
-const SITE_PATHS = /^\/(?:(?:infobase|boards|party|account|join)(?:\/.*)?|r(?:\/[A-Za-z0-9]+)?\/?)$/;
+const SITE_PATHS = /^\/(?:(?:games|infobase|boards|party|account|join)(?:\/.*)?|r(?:\/[A-Za-z0-9]+)?\/?)$/;
 
 async function navigation(request, url) {
   const shell = await caches.open(SHELL);
 
-  // Every view path (/infobase/..., /boards, /party, /account), a join link
+  // Every view path (/games, /infobase/..., /boards, /party, /account), a join link
   // and a short replay link open the one site page, which reads its own
   // address (a query string never changes which page is matched here).
   // PeerJS itself is left to the network (STUN-p2p-spec.md): it is cross

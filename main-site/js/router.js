@@ -5,6 +5,7 @@
 //   /infobase/<table>/<slug>   one row of it, opened
 //   /infobase/bungie/<kind>[/<game>-<kind>-<hash>]
 //                              Bungie data, and one entry of it
+//   /games                     the game gallery
 //   /boards  /party  /account  the other views
 //   /join?id=CODE              a party invite (see app.js)
 //

@@ -5,7 +5,7 @@
     "regions": ["sin1"],
     "rewrites": [
         { "source": "/join", "destination": "/" },
-        { "source": "/:view(infobase|boards|party|account)", "destination": "/" },
+        { "source": "/:view(games|infobase|boards|party|account)", "destination": "/" },
         { "source": "/infobase/:path*", "destination": "/" }
     ],
     "functions": {
