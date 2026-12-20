@@ -673,8 +673,20 @@ function hostOf(url) {
 // Filtering
 // ---------------------------------------------------------------------------
 
+// Every source of a weapon or armour row, both games together, for search
+// ("vault of glass" finds what drops there). Empty for other rows.
+function sourceTextsOf(row) {
+  const sourceByGame = sourceByGameOf(row);
+  if (sourceByGame === null) {
+    return [];
+  }
+  return GEAR_SOURCE_GAMES.flatMap(([game]) => {
+    return sourceByGame[game];
+  });
+}
+
 // True when a row is in the chosen game and has every search word in its
-// searchable text (name, summary, rarity, types and aliases).
+// searchable text (name, summary, rarity, types, aliases and sources).
 function matches(row, query, game) {
   let rowGames = [];
   if (!isMissing(row.games)) {
@@ -690,7 +702,7 @@ function matches(row, query, game) {
   if (!isMissing(row.aliases)) {
     aliases = row.aliases;
   }
-  const searchableText = [row.name, row.summary, row.tier, row.weapon_type, row.armor_type, ...aliases]
+  const searchableText = [row.name, row.summary, row.tier, row.weapon_type, row.armor_type, ...aliases, ...sourceTextsOf(row)]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
@@ -2164,6 +2176,88 @@ function detailsPlain(value) {
   return String(value);
 }
 
+// The games a weapon or armour source is shown for, in order, with labels.
+const GEAR_SOURCE_GAMES = [["d2", "Destiny 2"], ["d1", "Destiny 1"]];
+// Destiny 1 lists every place a piece could drop (ten for some exotics):
+// this many show, the rest open with "+N more".
+const SOURCES_SHOWN = 4;
+
+// Where a weapon or armour row comes from, as the sync stored it in
+// details.source: { d2: [...], d1: [...] }, each game always a list (empty
+// when it has none). null when the row has no source at all.
+function sourceByGameOf(row) {
+  if (isMissing(row.details) || typeof row.details !== "object") {
+    return null;
+  }
+  const storedSource = row.details.source;
+  if (isMissing(storedSource) || typeof storedSource !== "object") {
+    return null;
+  }
+  const sourceByGame = {};
+  let hasAny = false;
+  for (const [game] of GEAR_SOURCE_GAMES) {
+    let gameSources = [];
+    if (Array.isArray(storedSource[game])) {
+      gameSources = storedSource[game].filter((sourceText) => {
+        return typeof sourceText === "string" && sourceText.trim() !== "";
+      });
+    }
+    sourceByGame[game] = gameSources;
+    if (gameSources.length) {
+      hasAny = true;
+    }
+  }
+  if (!hasAny) {
+    return null;
+  }
+  return sourceByGame;
+}
+
+// The "Source" fact of a weapon or armour row: a line per game, each marked
+// with its game. Destiny 2 gives one place per version, joined with ";" and
+// oldest first; Destiny 1 gives tags, joined with ",", and a long list shows
+// the first few with the rest behind "+N more" (which then reads "Show
+// fewer" and lists the rest on the line below). Returns [html, plain text],
+// or null when the row has no source.
+function sourceFact(row) {
+  const sourceByGame = sourceByGameOf(row);
+  if (sourceByGame === null) {
+    return null;
+  }
+  const linesHtml = [];
+  const linesText = [];
+  for (const [game, gameLabel] of GEAR_SOURCE_GAMES) {
+    const gameSources = sourceByGame[game];
+    if (gameSources.length === 0) {
+      continue;
+    }
+    let separator = ", ";
+    if (game === "d2") {
+      separator = "; ";
+    }
+    const shownSources = gameSources.slice(0, SOURCES_SHOWN);
+    const hiddenSources = gameSources.slice(SOURCES_SHOWN);
+    let moreHtml = "";
+    if (hiddenSources.length) {
+      moreHtml = `<details class="ib-source-more"><summary><span class="ib-source-count">+${hiddenSources.length} more</span><span class="ib-source-fewer">Show fewer</span></summary><span class="ib-source-rest">${escapeHtml(hiddenSources.join(separator))}</span></details>`;
+    }
+    linesHtml.push(`<span class="ib-source-line"><span class="ib-source-game">${gameLabel}:</span> ${escapeHtml(shownSources.join(separator))}${moreHtml}</span>`);
+    linesText.push(`${gameLabel}: ${gameSources.join(separator)}`);
+  }
+  return [linesHtml.join(""), linesText.join("\n")];
+}
+
+// The free-form details shown under the facts: everything but the source,
+// which has its own fact.
+function detailsWithoutSource(details) {
+  if (isMissing(details) || typeof details !== "object" || Array.isArray(details)) {
+    return details;
+  }
+  const otherDetails = { ...details };
+  delete otherDetails.source;
+  return otherDetails;
+}
+
 // Fills the detail panel with one curated row: its picture, summary, every
 // field, the free-form details, lore, sources and Bungie references.
 function renderDetail(table, row) {
@@ -2181,6 +2275,10 @@ function renderDetail(table, row) {
     .filter((fact) => {
       return Boolean(fact[1]);
     });
+  const gearSource = sourceFact(row);
+  if (gearSource !== null) {
+    facts.push(["Source", gearSource[0], gearSource[1]]);
+  }
 
   let sourceUrls = row.source_urls;
   if (isMissing(sourceUrls)) {
@@ -2234,7 +2332,7 @@ function renderDetail(table, row) {
     <div class="ib-badges">${gameBadges(row.games)}</div>
     ${summaryHtml}
     ${factsHtml}
-    ${detailsTopHtml(row.details)}
+    ${detailsTopHtml(detailsWithoutSource(row.details))}
     ${loreHtml}
     ${sourcesHtml}
     ${bungieReferencesHtml(row.bungie)}`;

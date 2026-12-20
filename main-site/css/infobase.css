@@ -308,6 +308,18 @@
 .ib-dl dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
 .ib-dl dd p { margin: 0; }
 .ib-dl .ib-dl { border: 0; }
+/* A weapon or armour piece's Source: a line per game, the game named first.
+   A long Destiny 1 list hides its tail behind "+N more". */
+.ib-source-line { display: block; }
+.ib-source-line + .ib-source-line { margin-top: 4px; }
+.ib-source-game { font-weight: 700; color: var(--muted); }
+.ib-source-more { display: inline; margin-left: 6px; }
+.ib-source-more summary { display: inline; cursor: pointer; font-weight: 700; color: var(--brand-ink); text-decoration: underline; text-underline-offset: 2px; }
+.ib-source-more summary::-webkit-details-marker { display: none; }
+.ib-source-more summary:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: 2px; }
+.ib-source-more .ib-source-fewer, .ib-source-more[open] .ib-source-count { display: none; }
+.ib-source-more[open] .ib-source-fewer { display: inline; }
+.ib-source-rest { display: block; margin-top: 2px; }
 .ib-list { margin: 0; padding-left: 18px; }
 
 /* What a vendor offers or a bundle holds: compact rows. */

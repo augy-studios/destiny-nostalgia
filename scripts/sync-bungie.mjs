@@ -206,6 +206,7 @@ const DESTINY_2_DEFINITIONS = [
   "DestinyInventoryItemDefinition", // before vendors: they list items by hash
   "DestinyVendorDefinition",
   "DestinyLoreDefinition",
+  "DestinyCollectibleDefinition", // only used for where gear comes from; not stored
 ];
 
 // An image path on www.bungie.net, or undefined when the value is not a
@@ -665,6 +666,18 @@ async function syncDestiny2(summary) {
           gearSource.destiny2LoreEntries.set(Number(hash), { name, text: description });
         }
       }
+    }
+
+    // Collectibles are only used for where each weapon and armour piece
+    // comes from (its "Source: ..." line), so they are not stored.
+    if (definition === "DestinyCollectibleDefinition") {
+      for (const [hash, definitionData] of Object.entries(allDefinitions)) {
+        const sourceText = cleanDestiny2Source(definitionData.sourceString);
+        if (sourceText) {
+          gearSource.destiny2CollectibleSources.set(Number(hash), sourceText);
+        }
+      }
+      continue;
     }
 
     // Activity types are only used to name activities, so they are not stored.
@@ -1150,7 +1163,65 @@ const gearSource = {
   destiny2DamageNames: new Map(), // hash -> name
   destiny1GrimoireTexts: new Map(), // lowercase card name -> text
   destiny2LoreEntries: new Map(), // loreHash -> { name, text }
+  destiny2CollectibleSources: new Map(), // collectibleHash -> "Vault of Glass raid"
+  destiny1RewardSources: new Map(), // sourceHash -> "Vault of Glass"
 };
+
+// Where a Destiny 2 item comes from, cleaned from its collectible's
+// sourceString: 'Source: "Vault of Glass" Raid' -> '"Vault of Glass" Raid'.
+// Empty text for lines that are not a source, such as "Random Perks: This
+// item cannot be reacquired from Collections."
+function cleanDestiny2Source(sourceString) {
+  let text = trimmedText(sourceString);
+  if (!text || /^random perks:/i.test(text)) {
+    return "";
+  }
+  text = text.replace(/^source:\s*/i, "").replace(/\.\s*$/, "").trim();
+  return text;
+}
+
+// Every distinct source of a group of items, oldest version first (by its
+// place in the manifest), each looked up with sourcesOfItem. An empty list
+// when none has one.
+function sourcesOfGroup(group, sourcesOfItem) {
+  if (group === null || group === undefined) {
+    return [];
+  }
+  const versionsOldestFirst = [...group.items].sort((firstItem, secondItem) => {
+    return firstItem.index - secondItem.index;
+  });
+  const sources = [];
+  for (const item of versionsOldestFirst) {
+    for (const sourceText of sourcesOfItem(item)) {
+      if (!sources.includes(sourceText)) {
+        sources.push(sourceText);
+      }
+    }
+  }
+  return sources;
+}
+
+// The source of one Destiny 2 version, as a list of none or one.
+function sourcesOfDestiny2Item(item) {
+  const sourceText = gearSource.destiny2CollectibleSources.get(item.collectibleHash);
+  if (sourceText) {
+    return [sourceText];
+  }
+  return [];
+}
+
+// The sources of one Destiny 1 version: the names of its reward sources,
+// leaving out "Unknown".
+function sourcesOfDestiny1Item(item) {
+  const sources = [];
+  for (const sourceHash of item.sourceHashes) {
+    const sourceName = gearSource.destiny1RewardSources.get(sourceHash);
+    if (sourceName && sourceName.toLowerCase() !== "unknown") {
+      sources.push(sourceName);
+    }
+  }
+  return sources;
+}
 
 // "Fatebringer (Adept)" -> { base: "Fatebringer", variant: "Adept" }
 function splitVariant(name) {
@@ -1201,6 +1272,10 @@ function collectGearDestiny2(allDefinitions) {
     if (damageHash === null || damageHash === undefined) {
       damageHash = null;
     }
+    let collectibleHash = definitionData.collectibleHash;
+    if (collectibleHash === null || collectibleHash === undefined) {
+      collectibleHash = null;
+    }
     const itemDisplayProperties = displayPropertiesOf(definitionData);
     let icon = undefined;
     if (itemDisplayProperties.hasIcon !== false) {
@@ -1217,6 +1292,7 @@ function collectGearDestiny2(allDefinitions) {
       flavour,
       loreHash,
       damageHash,
+      collectibleHash,
       classType: definitionData.classType,
       foundry: foundryOf(definitionData.traitIds),
       icon,
@@ -1232,6 +1308,14 @@ function collectGearDestiny1(readTable, tables) {
   if (tables.has("DestinyDamageTypeDefinition")) {
     for (const definitionData of readTable("DestinyDamageTypeDefinition")) {
       gearSource.destiny1DamageNames.set(definitionData.enumValue, trimmedText(definitionData.damageTypeName));
+    }
+  }
+  if (tables.has("DestinyRewardSourceDefinition")) {
+    for (const definitionData of readTable("DestinyRewardSourceDefinition")) {
+      const sourceName = trimmedText(definitionData.sourceName);
+      if (sourceName) {
+        gearSource.destiny1RewardSources.set(Number(definitionData.sourceHash), sourceName);
+      }
     }
   }
   if (tables.has("DestinyGrimoireCardDefinition")) {
@@ -1278,6 +1362,10 @@ function collectGearDestiny1(readTable, tables) {
     if (definitionData.hasIcon !== false) {
       icon = imagePath(definitionData.icon);
     }
+    let sourceHashes = [];
+    if (Array.isArray(definitionData.sourceHashes)) {
+      sourceHashes = definitionData.sourceHashes.map(Number);
+    }
 
     gearSource.destiny1Items.push({
       kind,
@@ -1288,6 +1376,7 @@ function collectGearDestiny1(readTable, tables) {
       type: trimmedText(definitionData.itemTypeName),
       flavour: trimmedText(definitionData.itemDescription),
       damageTypes,
+      sourceHashes,
       classType: definitionData.classType,
       icon,
     });
@@ -1447,6 +1536,22 @@ function buildGear(kind, syncedAt) {
     const variants = [...new Set([...destiny1Variants, ...destiny2Variants])].sort();
     if (variants.length) {
       details.variants = variants;
+    }
+
+    // Where it comes from, per game: every version's source, oldest first.
+    // Stored as details.source = { d2: [...], d1: [...] }, a game only when
+    // it has one.
+    const sourceByGame = {};
+    const destiny2Sources = sourcesOfGroup(destiny2Group, sourcesOfDestiny2Item);
+    if (destiny2Sources.length) {
+      sourceByGame.d2 = destiny2Sources;
+    }
+    const destiny1Sources = sourcesOfGroup(destiny1Group, sourcesOfDestiny1Item);
+    if (destiny1Sources.length) {
+      sourceByGame.d1 = destiny1Sources;
+    }
+    if (Object.keys(sourceByGame).length) {
+      details.source = sourceByGame;
     }
 
     // The summary is the Destiny 2 flavour text, else the Destiny 1 one.
@@ -1621,6 +1726,9 @@ async function syncGear(summary) {
     const rowsWithFoundry = rows.filter((row) => {
       return row.foundry;
     }).length;
+    const rowsWithSource = rows.filter((row) => {
+      return row.details.source;
+    }).length;
     const sizeInBytes = Buffer.byteLength(JSON.stringify(rows));
     summary.counts[table] = rows.length;
 
@@ -1629,7 +1737,7 @@ async function syncGear(summary) {
       foundryNote = `, ${rowsWithFoundry} with a foundry`;
     }
     const sizeInMegabytes = (sizeInBytes / 1048576).toFixed(1);
-    console.log(`  ${table}: ${rows.length} rows, ${rowsWithLore} with lore, ${rowsInBothGames} in both games${foundryNote}, ${sizeInMegabytes} MB${dryRunNote}`);
+    console.log(`  ${table}: ${rows.length} rows, ${rowsWithLore} with lore, ${rowsInBothGames} in both games${foundryNote}, ${rowsWithSource} with a source, ${sizeInMegabytes} MB${dryRunNote}`);
 
     if (isDryRun) {
       const exoticRowsInBothGames = rows.filter((row) => {
@@ -1655,7 +1763,11 @@ async function syncGear(summary) {
         if (exampleRow.lore) {
           exampleLoreNote = exampleRow.lore.length + " chars from " + exampleRow.details.lore_from;
         }
-        console.log(`    e.g. ${exampleRow.name}: ${exampleType}, ${exampleElementOrClass}${exampleFoundryNote}, lore ${exampleLoreNote}`);
+        let exampleSourceNote = "none";
+        if (exampleRow.details.source) {
+          exampleSourceNote = JSON.stringify(exampleRow.details.source);
+        }
+        console.log(`    e.g. ${exampleRow.name}: ${exampleType}, ${exampleElementOrClass}${exampleFoundryNote}, lore ${exampleLoreNote}, source ${exampleSourceNote}`);
       }
     } else {
       await upsertGear(table, rows);
