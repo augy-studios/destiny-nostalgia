@@ -126,10 +126,8 @@ export function makePlayScreen(config) {
         goButton.innerHTML = `Next line<span data-icon="chevronRight"></span>`;
         goButton.disabled = false;
       } else {
-        const pickedCount = config.parts.filter((part) => {
-          return state.picks[part] !== null && state.picks[part] !== undefined;
-        }).length;
-        const askedCount = partsOf(state.questions[state.answers.length], config).length;
+        const pickedCount = pickedCountOf(state);
+        const askedCount = askedCountOf(state);
         let lockInText = "Pick at least one";
         if (pickedCount > 0) {
           lockInText = `Lock in ${pickedCount} of ${askedCount}`;
@@ -138,6 +136,18 @@ export function makePlayScreen(config) {
         goButton.disabled = pickedCount === 0;
       }
       hydrateIcons(goButton);
+    }
+
+    // How many parts of the open line have a pick.
+    function pickedCountOf(state) {
+      return config.parts.filter((part) => {
+        return state.picks[part] !== null && state.picks[part] !== undefined;
+      }).length;
+    }
+
+    // How many parts the open line asks (the foundry is not always asked).
+    function askedCountOf(state) {
+      return partsOf(state.questions[state.answers.length], config).length;
     }
 
     // Draws the board for the current state, then the big button.
@@ -227,6 +237,13 @@ export function makePlayScreen(config) {
     }
     document.addEventListener("keydown", onKeyDown);
 
+    // Whether the line was open before the latest change, so a new line
+    // (closed before, open now) can be told apart from a pick, and how many
+    // parts had a pick, so the pick that completes the line can be told apart
+    // from a change of mind once every part is already picked.
+    let lineWasOpen = session.state.open;
+    let pickedCountBefore = pickedCountOf(session.state);
+
     // Redraws after every change, keeps the keyboard focus on the same
     // option, and scrolls to the answer or the next line.
     function onChange(change) {
@@ -253,9 +270,19 @@ export function makePlayScreen(config) {
         }
         goButton.focus({ preventScroll: true });
       }
+      // Back to the top only when a new line opens, or when a pick has just
+      // filled in the last part the line asks. Any other pick leaves the page
+      // where the player is, so they can carry on down the options.
+      const pickedCountNow = pickedCountOf(session.state);
       if (change.kind === "act" && session.state.open) {
-        element.scrollIntoView({ block: "start", behavior: "smooth" });
+        const lineHasJustOpened = !lineWasOpen;
+        const lineHasJustBeenCompleted = pickedCountNow === askedCountOf(session.state) && pickedCountBefore < pickedCountNow;
+        if (lineHasJustOpened || lineHasJustBeenCompleted) {
+          element.scrollIntoView({ block: "start", behavior: "smooth" });
+        }
       }
+      lineWasOpen = session.state.open;
+      pickedCountBefore = pickedCountNow;
       updateMeter();
     }
     const unsubscribers = [
