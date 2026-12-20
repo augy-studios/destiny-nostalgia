@@ -1291,6 +1291,19 @@ async function load() {
   applyPath();
 }
 
+// The curated tables for other views (the question form's page picker):
+// what this view already holds, else the saved copy, else a fresh fetch,
+// which is saved for next time. Throws only when none of those work.
+export async function infobaseTables() {
+  if (state.data?.tables) return state.data.tables;
+  const saved = await readSaved();
+  if (saved?.tables) return saved.tables;
+  const fresh = await call("GET", "/api/infobase?bundle=1");
+  if (!fresh?.tables) throw new Error("empty");
+  await writeSaved({ version: fresh.version, tables: fresh.tables, savedAt: Date.now() });
+  return fresh.tables;
+}
+
 // Weapons and armor: the saved copy shows at once; then, if the server's
 // version differs, every page is fetched again and saved. A failed or offline
 // load is only tried again on "Try again", on choosing the tab again, or when

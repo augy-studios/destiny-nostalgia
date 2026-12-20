@@ -7,6 +7,7 @@
 
 import { call, ApiError, errorText, getToken, setToken, clearToken } from "./api.js";
 import { escapeHtml, hydrateIcons, openModal, closeModal, toast, relativeTime } from "./ui.js";
+import { pickInfobasePage, findInfobasePage, TABLE_LABELS } from "./infobase-picker.js";
 
 const CATEGORIES = {
   location: "Location",
@@ -240,6 +241,7 @@ function refreshBody() {
   if (!body) return render();
   body.innerHTML = sectionHtml();
   hydrateIcons(body);
+  if (editor) lookUpPickNames();
 }
 
 async function loadSection() {
@@ -336,6 +338,10 @@ function openEditor(mode, question) {
     explanation: question?.explanation ?? "",
     infobase_ref: question?.infobase_ref ?? "",
     requires: question?.requires ?? "",
+    // Page names for the two picker fields, filled in when chosen or looked
+    // up after the form shows: "" not looked up yet, null not found.
+    infobase_name: "",
+    requires_name: "",
     // Image state: the path already saved, a new blob waiting to upload, or
     // a path uploaded by an earlier failed save (never uploaded twice).
     image_path: question?.image_path ?? null,
@@ -404,11 +410,28 @@ function editorHtml() {
       <label class="field-label" for="qExplain">Explanation (optional)</label>
       <textarea class="field" id="qExplain" name="explanation" rows="3" maxlength="600">${escapeHtml(f.explanation)}</textarea>
 
-      <label class="field-label" for="qInfo">Info base link (optional)</label>
-      <input class="field" id="qInfo" name="infobase_ref" maxlength="100" placeholder="destinations:european-dead-zone" value="${escapeHtml(f.infobase_ref)}">
+      ${pickFieldHtml({
+        id: "qInfo",
+        name: "infobase_ref",
+        label: "Info base link (optional)",
+        value: f.infobase_ref,
+        shown: f.infobase_ref ? refLabel(f.infobase_ref, f.infobase_name) : "",
+        empty: "No page linked.",
+        pick: "pick-info",
+        clear: "clear-info",
+      })}
 
-      <label class="field-label" for="qReq">Needs paid content (optional)</label>
-      <input class="field" id="qReq" name="requires" maxlength="80" placeholder="Release slug, blank if free to play" value="${escapeHtml(f.requires)}">
+      ${pickFieldHtml({
+        id: "qReq",
+        name: "requires",
+        label: "Needs paid content (optional)",
+        value: f.requires,
+        shown: f.requires ? refLabel(`releases:${f.requires}`, f.requires_name, { table: false }) : "",
+        empty: "Free to play: no release needed.",
+        pick: "pick-req",
+        clear: "clear-req",
+        choose: "Choose release",
+      })}
 
       <p class="form-error" id="qError" role="alert" hidden></p>
       <div class="row">
@@ -416,6 +439,78 @@ function editorHtml() {
         <button class="btn btn-quiet" type="button" data-act="cancel-question">Cancel</button>
       </div>
     </form>`;
+}
+
+// A field whose value is chosen in the info base picker, never typed: the
+// value rides in a hidden input so readForm() reads it like any other.
+function pickFieldHtml({ id, name, label, value, shown, empty, pick, clear, choose = "Choose page" }) {
+  return `
+      <div class="stack q-pick">
+        <span class="field-label" id="${id}Label">${label}</span>
+        <input type="hidden" id="${id}" name="${name}" value="${escapeHtml(value)}">
+        <div class="q-pick-row">
+          <span class="q-pick-value${value ? "" : " muted"}" id="${id}Value">${escapeHtml(value ? shown : empty)}</span>
+          <button class="btn small" type="button" data-act="${pick}" aria-describedby="${id}Label ${id}Value">${icon("book")} ${value ? "Change" : choose}</button>
+          ${value ? `<button class="btn btn-quiet small" type="button" data-act="${clear}" aria-describedby="${id}Label">${icon("x")} Remove</button>` : ""}
+        </div>
+      </div>`;
+}
+
+// "Destinations · European Dead Zone" for "destinations:european-dead-zone".
+// Before the name is looked up the slug stands in; a page that is no longer
+// in the info base says so.
+function refLabel(ref, name, { table = true } = {}) {
+  const [t, slug] = String(ref).split(":");
+  const page = name === null ? `${slug} (not found in the info base)` : name || slug;
+  return table ? `${TABLE_LABELS[t] ?? t} · ${page}` : page;
+}
+
+// Fills in the names of pages the form already links to (an edited question).
+function lookUpPickNames() {
+  const f = editor;
+  if (!f) return;
+  const jobs = [
+    ["infobase_ref", "infobase_name", "qInfoValue", (v) => v, true],
+    ["requires", "requires_name", "qReqValue", (v) => `releases:${v}`, false],
+  ];
+  for (const [key, nameKey, spanId, toRef, withTable] of jobs) {
+    const value = f[key];
+    if (!value || f[nameKey] !== "") continue;
+    const ref = toRef(value);
+    const [table, slug] = ref.split(":");
+    findInfobasePage(table, slug).then((page) => {
+      if (editor !== f || f[key] !== value) return; // changed meanwhile
+      f[nameKey] = page ? page.name : null;
+      const span = $q(`#${spanId}`);
+      if (span) span.textContent = refLabel(ref, f[nameKey], { table: withTable });
+    });
+  }
+}
+
+async function choosePage(kind) {
+  readForm();
+  const f = editor;
+  const info = kind === "info";
+  const value = info ? f.infobase_ref : f.requires;
+  const [table, slug] = (info ? value : value ? `releases:${value}` : "").split(":");
+  const page = await pickInfobasePage({
+    tables: info ? Object.keys(TABLE_LABELS) : ["releases"],
+    current: value ? { table, slug } : null,
+    title: info ? "Link an info base page" : "Release this question needs",
+  });
+  if (!page || editor !== f) return;
+  if (info) Object.assign(f, { infobase_ref: `${page.table}:${page.slug}`, infobase_name: page.name });
+  else Object.assign(f, { requires: page.slug, requires_name: page.name });
+  refreshBody();
+  $q(`[data-act="${info ? "pick-info" : "pick-req"}"]`)?.focus();
+}
+
+function clearPage(kind) {
+  readForm();
+  if (kind === "info") Object.assign(editor, { infobase_ref: "", infobase_name: "" });
+  else Object.assign(editor, { requires: "", requires_name: "" });
+  refreshBody();
+  $q(`[data-act="${kind === "info" ? "pick-info" : "pick-req"}"]`)?.focus();
 }
 
 function choiceRows(choices, answer) {
@@ -899,6 +994,14 @@ async function onClick(e) {
     }
     case "pick-image":
       return $q("#qFile")?.click();
+    case "pick-info":
+      return choosePage("info");
+    case "pick-req":
+      return choosePage("req");
+    case "clear-info":
+      return clearPage("info");
+    case "clear-req":
+      return clearPage("req");
     case "remove-image":
       readForm();
       if (editor.blobUrl) URL.revokeObjectURL(editor.blobUrl);
