@@ -53,7 +53,7 @@ export function mount(el) {
             <a class="btn btn-quiet home-chip" href="/boards"><span data-icon="trophy"></span><span>Leaderboards</span></a>
           </div>
         </div>
-        <img class="home-ghost" src="/DCT-512.png" alt="" width="280" height="280" />
+        <img class="home-ghost" src="/images/ghost.png" alt="" width="280" height="280" />
       </section>
 
       <div class="home-band">
@@ -88,14 +88,14 @@ export function mount(el) {
         <header class="page-head home-live-head"><h3 class="page-title home-live-title">Today in the archive</h3></header>
         <div class="home-live-grid">
           <section class="home-block">
-            <h4 class="section-label">Lore of the day</h4>
+            <h4 class="section-label home-label-lore">Lore of the day</h4>
             <div id="homeLore">
               <span class="home-skel" style="width:55%"></span>
               <span class="home-skel"></span><span class="home-skel"></span><span class="home-skel" style="width:80%"></span>
             </div>
           </section>
           <section class="home-block">
-            <h4 class="section-label">In the info base</h4>
+            <h4 class="section-label home-label-infobase">In the info base</h4>
             <div id="homeStats">
               <div class="home-stats">${COUNT_LABELS.map(() => `<span class="home-skel home-skel-stat"></span>`).join("")}</div>
             </div>

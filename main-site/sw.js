@@ -34,7 +34,7 @@
 // 4. Nothing under /api/ is ever cached. A cached round or leaderboard is a
 //    wrong answer, not a stale one.
 
-const VERSION = "destinycorridors-v13";
+const VERSION = "destinycorridors-v14";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -99,6 +99,7 @@ const PRECACHE = [
   "/favicon.ico",
   "/DCT-192.png",
   "/DCT-512.png",
+  "/images/ghost.png",
 ];
 
 self.addEventListener("install", (event) => {
