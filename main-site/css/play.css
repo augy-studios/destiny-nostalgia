@@ -454,25 +454,42 @@
 .tl-final-grid .tl-band { top: 20px; bottom: 0; height: auto; border-radius: 0; opacity: 0.55; }
 .tl-final-grid .tl-band-label { top: 2px; }
 .tl-final-rows { position: relative; margin: 0; padding: 0; list-style: none; }
-.tl-final-row { position: relative; height: 46px; }
+.tl-final-row { position: relative; padding-top: 5px; }
+/* The whole row is the hover target for the row's sentence (title). */
+.tl-final-hover { position: absolute; inset: 0; z-index: 1; }
 .tl-final-row + .tl-final-row { border-top: 1px dashed color-mix(in srgb, var(--surface-border) 70%, transparent); }
 /* The label row spans the line. The spacer (as wide as the distance from the
    edge to the real place) shrinks when the name needs the room, so a long
-   name slides along instead of being cut off; only a name wider than the
-   whole line gets an ellipsis. */
-.tl-final-label { position: absolute; top: 5px; left: -6px; right: -6px; display: flex; pointer-events: none; }
+   name slides along instead of being cut off; a name wider than the whole
+   line wraps onto a second line. */
+.tl-final-label { position: relative; margin: 0 -6px; display: flex; pointer-events: none; }
 .tl-final-label.is-right { justify-content: flex-end; }
 .tl-final-spacer { flex-grow: 0; flex-shrink: 1; min-width: 0; }
 .tl-final-text {
-  flex: 0 0 auto; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  flex: 0 0 auto; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
   padding: 0 6px; font-size: 0.8rem; font-weight: 700; line-height: 1.35; color: var(--ink);
   background: var(--surface); border-radius: 4px; box-sizing: border-box;
 }
 .tl-final-number { margin-right: 6px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); }
-.tl-final-gap { position: absolute; top: 31px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--brand-ink) 45%, transparent); }
-.tl-final-dot { position: absolute; top: 33px; width: 14px; height: 14px; box-sizing: border-box; margin: -7px 0 0 -7px; border-radius: 50%; display: inline-block; }
+/* The dots and the bar sit on their own strip under the name. */
+.tl-final-track { position: relative; display: block; height: 24px; }
+.tl-final-gap { position: absolute; top: 10px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--brand-ink) 45%, transparent); }
+.tl-final-dot { position: absolute; top: 12px; width: 14px; height: 14px; box-sizing: border-box; margin: -7px 0 0 -7px; border-radius: 50%; display: inline-block; }
 .tl-final-dot.is-answer { background: var(--brand-ink); border: 2px solid var(--surface); box-shadow: 0 0 0 2px var(--brand-ink); }
 .tl-final-dot.is-guess { background: var(--surface); border: 3px solid var(--ink); }
+
+/* The dots and bars (on the board and in the final timeline) are drawn with
+   fills, which a printer in its ink-saving default would drop, and which
+   Windows High Contrast replaces, leaving a missing bar and two dots that
+   look alike. Keep the fills when printing, and in forced colours draw them
+   with the system colours: the real place filled, the guess hollow. */
+.tl-dot, .tl-gap, .tl-final-dot, .tl-final-gap { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+@media (forced-colors: active) {
+  .tl-dot, .tl-gap, .tl-final-dot, .tl-final-gap { forced-color-adjust: none; }
+  .tl-gap, .tl-final-gap { background: CanvasText; }
+  .tl-dot-answer, .tl-final-dot.is-answer { background: Highlight; border-color: Canvas; box-shadow: 0 0 0 2px Highlight; }
+  .tl-dot-guess, .tl-final-dot.is-guess { background: Canvas; border-color: CanvasText; }
+}
 @container (min-width: 640px) {
   .tl-final-grid .tl-band-label.is-from-640 { display: block; }
   .tl-final-line .tl-era.is-below-640 { display: none; }

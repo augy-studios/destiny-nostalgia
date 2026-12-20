@@ -1475,9 +1475,9 @@ function finalLabelOf(question) {
 // the real place (a filled dot) and the player's place (a hollow dot) joined
 // by a bar. The name starts at the real place (on the left half of the line)
 // or ends there (on the right half). A spacer that can shrink stands between
-// the name and the edge, so a name with no room there slides along the line
-// instead of being cut off. A sentence for screen readers says the same as
-// the dots.
+// the name and the edge, so a name with no room there slides along the line,
+// and one wider than the whole line wraps onto a second line. A sentence for
+// screen readers says the same as the dots; hovering the row shows it too.
 function finalRowHtml(state, question, questionIndex) {
   const result = state.results[questionIndex];
   const placed = placedValue(question, result);
@@ -1496,12 +1496,15 @@ function finalRowHtml(state, question, questionIndex) {
   }
   const sentence = `${questionIndex + 1}. ${label}: ${answerText}. You placed ${guessText}, ${verdict.text}.`;
   return `
-          <li class="tl-final-row" title="${escapeHtml(sentence)}">
+          <li class="tl-final-row">
             <span class="visually-hidden">${escapeHtml(sentence)}</span>
+            <span class="tl-final-hover" title="${escapeHtml(sentence)}" aria-hidden="true"></span>
             ${labelHtml}
-            <span class="tl-final-gap" style="left: ${barLeft.toFixed(3)}%; width: ${barWidth.toFixed(3)}%" aria-hidden="true"></span>
-            <span class="tl-final-dot is-guess" style="left: ${guessPercent.toFixed(3)}%" aria-hidden="true"></span>
-            <span class="tl-final-dot is-answer" style="left: ${answerPercent.toFixed(3)}%" aria-hidden="true"></span>
+            <span class="tl-final-track" aria-hidden="true">
+              <span class="tl-final-gap" style="left: ${barLeft.toFixed(3)}%; width: ${barWidth.toFixed(3)}%"></span>
+              <span class="tl-final-dot is-guess" style="left: ${guessPercent.toFixed(3)}%"></span>
+              <span class="tl-final-dot is-answer" style="left: ${answerPercent.toFixed(3)}%"></span>
+            </span>
           </li>`;
 }
 
