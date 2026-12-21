@@ -53,7 +53,7 @@
 //    change), so Destinillion keeps working offline after an update. The
 //    small sound files are precached.
 
-const VERSION = "destinycorridors-v62";
+const VERSION = "destinycorridors-v63";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -170,10 +170,18 @@ const PRECACHE = [
   "/js/fishing/pond-view.js",
   "/js/fishing/rules.js",
   "/js/fishing/scene-gear.js",
+  "/js/fishing/scene-plants.js",
   "/js/fishing/scene-ponds.js",
+  "/js/fishing/scene-sky.js",
+  "/js/fishing/scene-terrain.js",
+  "/js/fishing/scene-water.js",
+  "/js/fishing/scene-weather.js",
   "/js/fishing/scene.js",
   "/js/fishing/screen.js",
   "/js/fishing/session.js",
+  "/js/fishing/still-weather.js",
+  "/js/fishing/textures.js",
+  "/js/fishing/weather.js",
 
   "/fonts/inter-latin.woff2",
   "/fonts/inter-latin-ext.woff2",
@@ -195,6 +203,12 @@ const PRECACHE = [
   "/images/fishing/pond-throne-world.webp",
   "/images/games/fishing.webp",
 
+  "/sounds/fishing/bank-thud.mp3",
+  "/sounds/fishing/rain.mp3",
+  "/sounds/fishing/splash.mp3",
+  "/sounds/fishing/storm.mp3",
+  "/sounds/fishing/thunder-clap.mp3",
+  "/sounds/fishing/water-lap.mp3",
   "/sounds/destinillion/flight-short.mp3",
   "/sounds/destinillion/flight-medium.mp3",
   "/sounds/destinillion/flight-long.mp3",
@@ -214,6 +228,8 @@ const PRECACHE = [
 // on this list are fetched or kept.
 const JOURNEY_FILES = new Set([
   "/vendor/three/three.journey.r187.min.js",
+  // The Fishing ponds' own build of the same library (more classes).
+  "/vendor/three/three.fishing.r187.min.js",
   "/images/destinillion/space/earth_1024.webp",
   "/images/destinillion/space/earth_2048.webp",
   "/images/destinillion/space/earth_clouds_1024.webp",

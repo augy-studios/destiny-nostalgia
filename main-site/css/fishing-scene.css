@@ -143,3 +143,79 @@
     transform: none;
   }
 }
+
+/* Weather in the still view (js/fishing/still-weather.js): a darker tint as
+   the clouds gather, thin slanted rain that fades in and out, and the
+   lightning flash. The script sets --fishing-cloudiness (0 to 1),
+   --fishing-wetness (0 to 1, 0.6 is rain, 1 a storm) and --fishing-rain-lean
+   (the gust's slant) on the still view, and the flash's opacity itself. */
+.fishing-still-weather-tint,
+.fishing-still-rain,
+.fishing-still-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fishing-still-weather-tint {
+  background: linear-gradient(rgba(18, 24, 32, 0.5), rgba(18, 24, 32, 0.3));
+  opacity: var(--fishing-cloudiness, 0);
+  transition: opacity 6s linear;
+}
+
+.fishing-still-rain {
+  opacity: calc(var(--fishing-wetness, 0) * 0.9);
+  transition: opacity 4s linear;
+  overflow: hidden;
+}
+
+.fishing-still-rain::before,
+.fishing-still-rain::after {
+  content: "";
+  position: absolute;
+  inset: -200px -20% 0;
+  transform: skewX(var(--fishing-rain-lean, 0deg));
+  transition: transform 2s ease;
+}
+
+/* Two layers of streaks (small drawn tiles of scattered drops), a near one
+   faster and longer than a far one, each moving down by one tile. */
+.fishing-still-rain::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cg stroke='%23dbe6f0' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M58.3 27.2L55.1 47.7' stroke-opacity='0.37'/%3E%3Cpath d='M58.3 -152.8L55.1 -132.3' stroke-opacity='0.37'/%3E%3Cpath d='M95.2 65.8L92.9 80.4' stroke-opacity='0.48'/%3E%3Cpath d='M95.2 -114.2L92.9 -99.6' stroke-opacity='0.48'/%3E%3Cpath d='M8.5 78.1L6.2 92.8' stroke-opacity='0.37'/%3E%3Cpath d='M8.5 -101.9L6.2 -87.2' stroke-opacity='0.37'/%3E%3Cpath d='M75.9 148.8L73.4 164.1' stroke-opacity='0.41'/%3E%3Cpath d='M75.9 -31.2L73.4 -15.9' stroke-opacity='0.41'/%3E%3Cpath d='M111.2 170.6L108.0 190.4' stroke-opacity='0.45'/%3E%3Cpath d='M111.2 -9.4L108.0 10.4' stroke-opacity='0.45'/%3E%3Cpath d='M171.9 8.4L168.3 31.0' stroke-opacity='0.42'/%3E%3Cpath d='M171.9 -171.6L168.3 -149.0' stroke-opacity='0.42'/%3E%3Cpath d='M27.1 21.2L24.4 38.3' stroke-opacity='0.55'/%3E%3Cpath d='M27.1 -158.8L24.4 -141.7' stroke-opacity='0.55'/%3E%3Cpath d='M33.4 104.7L30.2 125.1' stroke-opacity='0.44'/%3E%3Cpath d='M33.4 -75.3L30.2 -54.9' stroke-opacity='0.44'/%3E%3Cpath d='M97.3 11.3L95.0 25.9' stroke-opacity='0.40'/%3E%3Cpath d='M97.3 -168.7L95.0 -154.1' stroke-opacity='0.40'/%3E%3Cpath d='M120.4 77.0L117.6 94.1' stroke-opacity='0.50'/%3E%3Cpath d='M120.4 -103.0L117.6 -85.9' stroke-opacity='0.50'/%3E%3Cpath d='M80.9 54.0L77.3 75.9' stroke-opacity='0.52'/%3E%3Cpath d='M80.9 -126.0L77.3 -104.1' stroke-opacity='0.52'/%3E%3Cpath d='M44.5 103.4L41.4 122.6' stroke-opacity='0.57'/%3E%3Cpath d='M44.5 -76.6L41.4 -57.4' stroke-opacity='0.57'/%3E%3Cpath d='M128.9 51.8L125.1 75.6' stroke-opacity='0.38'/%3E%3Cpath d='M128.9 -128.2L125.1 -104.4' stroke-opacity='0.38'/%3E%3Cpath d='M74.8 136.3L72.3 151.8' stroke-opacity='0.47'/%3E%3Cpath d='M74.8 -43.7L72.3 -28.2' stroke-opacity='0.47'/%3E%3Cpath d='M8.8 120.3L5.4 141.9' stroke-opacity='0.49'/%3E%3Cpath d='M8.8 -59.7L5.4 -38.1' stroke-opacity='0.49'/%3E%3Cpath d='M154.3 56.5L151.0 77.4' stroke-opacity='0.50'/%3E%3Cpath d='M154.3 -123.5L151.0 -102.6' stroke-opacity='0.50'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  animation: fishing-still-rain-near 0.38s linear infinite;
+}
+
+.fishing-still-rain::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cg stroke='%23dbe6f0' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M57.2 71.7L55.2 84.2' stroke-opacity='0.29'/%3E%3Cpath d='M57.2 -56.3L55.2 -43.8' stroke-opacity='0.29'/%3E%3Cpath d='M64.0 75.2L62.7 83.3' stroke-opacity='0.30'/%3E%3Cpath d='M64.0 -52.8L62.7 -44.7' stroke-opacity='0.30'/%3E%3Cpath d='M78.8 101.5L77.6 109.1' stroke-opacity='0.26'/%3E%3Cpath d='M78.8 -26.5L77.6 -18.9' stroke-opacity='0.26'/%3E%3Cpath d='M13.1 103.6L11.3 114.8' stroke-opacity='0.21'/%3E%3Cpath d='M13.1 -24.4L11.3 -13.2' stroke-opacity='0.21'/%3E%3Cpath d='M121.8 123.5L120.1 134.4' stroke-opacity='0.32'/%3E%3Cpath d='M121.8 -4.5L120.1 6.4' stroke-opacity='0.32'/%3E%3Cpath d='M21.2 1.9L19.6 12.1' stroke-opacity='0.21'/%3E%3Cpath d='M21.2 -126.1L19.6 -115.9' stroke-opacity='0.21'/%3E%3Cpath d='M25.2 31.0L24.1 38.1' stroke-opacity='0.29'/%3E%3Cpath d='M25.2 -97.0L24.1 -89.9' stroke-opacity='0.29'/%3E%3Cpath d='M55.7 107.8L54.1 117.9' stroke-opacity='0.33'/%3E%3Cpath d='M55.7 -20.2L54.1 -10.1' stroke-opacity='0.33'/%3E%3Cpath d='M63.0 84.8L61.4 94.5' stroke-opacity='0.26'/%3E%3Cpath d='M63.0 -43.2L61.4 -33.5' stroke-opacity='0.26'/%3E%3Cpath d='M123.7 127.4L121.8 139.5' stroke-opacity='0.34'/%3E%3Cpath d='M123.7 -0.6L121.8 11.5' stroke-opacity='0.34'/%3E%3Cpath d='M40.5 29.4L39.1 38.1' stroke-opacity='0.21'/%3E%3Cpath d='M40.5 -98.6L39.1 -89.9' stroke-opacity='0.21'/%3E%3Cpath d='M95.5 51.3L93.6 63.3' stroke-opacity='0.28'/%3E%3Cpath d='M95.5 -76.7L93.6 -64.7' stroke-opacity='0.28'/%3E%3Cpath d='M118.9 108.5L117.8 115.5' stroke-opacity='0.24'/%3E%3Cpath d='M118.9 -19.5L117.8 -12.5' stroke-opacity='0.24'/%3E%3Cpath d='M113.1 60.2L111.0 73.0' stroke-opacity='0.28'/%3E%3Cpath d='M113.1 -67.8L111.0 -55.0' stroke-opacity='0.28'/%3E%3Cpath d='M10.9 80.6L9.0 92.2' stroke-opacity='0.25'/%3E%3Cpath d='M10.9 -47.4L9.0 -35.8' stroke-opacity='0.25'/%3E%3Cpath d='M12.6 42.6L10.6 55.4' stroke-opacity='0.35'/%3E%3Cpath d='M12.6 -85.4L10.6 -72.6' stroke-opacity='0.35'/%3E%3Cpath d='M16.4 31.5L15.2 39.1' stroke-opacity='0.21'/%3E%3Cpath d='M16.4 -96.5L15.2 -88.9' stroke-opacity='0.21'/%3E%3Cpath d='M99.2 22.7L97.6 33.1' stroke-opacity='0.29'/%3E%3Cpath d='M99.2 -105.3L97.6 -94.9' stroke-opacity='0.29'/%3E%3Cpath d='M25.3 93.7L24.0 101.5' stroke-opacity='0.33'/%3E%3Cpath d='M25.3 -34.3L24.0 -26.5' stroke-opacity='0.33'/%3E%3Cpath d='M16.2 53.9L14.9 62.1' stroke-opacity='0.25'/%3E%3Cpath d='M16.2 -74.1L14.9 -65.9' stroke-opacity='0.25'/%3E%3Cpath d='M120.5 102.8L119.0 111.7' stroke-opacity='0.38'/%3E%3Cpath d='M120.5 -25.2L119.0 -16.3' stroke-opacity='0.38'/%3E%3Cpath d='M27.7 50.5L25.8 62.6' stroke-opacity='0.33'/%3E%3Cpath d='M27.7 -77.5L25.8 -65.4' stroke-opacity='0.33'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 128px 128px;
+  animation: fishing-still-rain-far 0.52s linear infinite;
+}
+
+.fishing-still-flash {
+  background: radial-gradient(ellipse at 50% 15%, rgba(226, 234, 255, 1), rgba(200, 214, 255, 0.55) 60%, rgba(190, 204, 255, 0.3));
+  opacity: 0;
+}
+
+@keyframes fishing-still-rain-near {
+  from { transform: skewX(var(--fishing-rain-lean, 0deg)) translateY(-180px); }
+  to { transform: skewX(var(--fishing-rain-lean, 0deg)) translateY(0); }
+}
+
+@keyframes fishing-still-rain-far {
+  from { transform: skewX(var(--fishing-rain-lean, 0deg)) translateY(-128px); }
+  to { transform: skewX(var(--fishing-rain-lean, 0deg)) translateY(0); }
+}
+
+/* Reduced motion: the rain holds still (the flash still shows, as uwuStack). */
+.fishing-still.is-reduced .fishing-still-rain::before,
+.fishing-still.is-reduced .fishing-still-rain::after {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fishing-still-rain::before,
+  .fishing-still-rain::after {
+    animation: none;
+  }
+}

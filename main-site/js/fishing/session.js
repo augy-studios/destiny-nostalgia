@@ -5,7 +5,7 @@
 
 import { createFocusMeter } from "./focus-meter.js";
 import { pondById } from "./fish-data.js";
-import { judgeHook, rollBiteDelay, rollCatch, TIMINGS } from "./rules.js";
+import { cleanCatchWeather, judgeHook, rollBiteDelay, rollCatch, TIMINGS } from "./rules.js";
 
 // The clock used when none is given: the browser's monotonic time and timers.
 // It is built only when a session is made, so importing this file needs no browser.
@@ -74,6 +74,9 @@ export class FishingSession {
     this.timerId = null;
     this.isDestroyed = false;
     this.handlers = {};
+    // What the sky is doing ("clear", "rain" or "storm"); the screen keeps
+    // it up to date from the weather. Storms bring rarer fish (rules.js).
+    this.weather = "clear";
     this.focusMeter = null;
     this.unsubscribeFocus = null;
     let meter = focusMeter;
@@ -370,6 +373,12 @@ export class FishingSession {
     this.emit("empty", { reason });
   }
 
+  // Tells the session the weather a fish hooked now would be caught in:
+  // "clear", "rain" or "storm" (anything else counts as clear).
+  setWeather(weather) {
+    this.weather = cleanCatchWeather(weather);
+  }
+
   // Judges a hook press made at this time during a bite.
   tryHook(pressTime) {
     const elapsed = pressTime - this.biteStartedAt;
@@ -386,6 +395,7 @@ export class FishingSession {
       pondId: this.pondId,
       isPerfect,
       focusTier: this.focusMeter.getTier(),
+      weather: this.weather,
     });
     const catchRecord = {
       fishId: rolled.fishId,
@@ -394,6 +404,7 @@ export class FishingSession {
       weightKilograms: rolled.weightKilograms,
       isLarge: rolled.isLarge,
       isPerfect: rolled.isPerfect,
+      weather: rolled.weather,
       caughtAt: this.wallClock(),
     };
     this.landedCatch = catchRecord;

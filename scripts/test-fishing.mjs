@@ -10,8 +10,9 @@ import { FISH, fishById, fishForPond, fishForPondAndRarity, PONDS, pondById, RAR
 import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fishing/focus-meter.js";
 import { BADGES, JOURNAL_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
 import { PARTY_MESSAGE_KINDS, catchMessage, focusMessage, pondMessage, readCatchMessage, readFocusMessage, readPondMessage } from "../main-site/js/fishing/party-wire.js";
-import { FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
+import { FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
 import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing/session.js";
+import { FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, connectWeather, createWeather, flashOf, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
 
 const rootFolder = join(dirname(fileURLToPath(import.meta.url)), "..");
 const siteFolder = join(rootFolder, "main-site");
@@ -832,10 +833,17 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
       assert.ok(slotNames.includes(slot), slot + " is a slot");
       assert.ok(existsSync(join(soundFolder, slot + ".mp3")), slot + ".mp3 exists");
     }
+    // the water recordings (FISHING_RECORDINGS) are there, and every mp3 is
+    // either one of them or a delivered slot
+    const recordingFiles = Object.values(sounds.FISHING_RECORDINGS).map((recording) => { return recording.file; });
+    for (const file of recordingFiles) {
+      assert.ok(existsSync(join(soundFolder, file)), file + " exists");
+    }
     if (existsSync(soundFolder)) {
       for (const name of readdirSync(soundFolder)) {
         if (name.endsWith(".mp3")) {
-          assert.ok(sounds.DELIVERED_SOUNDS.includes(name.replace(/\.mp3$/, "")), name + " is listed");
+          const isListed = sounds.DELIVERED_SOUNDS.includes(name.replace(/\.mp3$/, "")) || recordingFiles.includes(name);
+          assert.ok(isListed, name + " is listed");
         }
       }
     }
@@ -882,6 +890,316 @@ if (process.argv.includes("--with-site")) {
       assert.ok(existsSync(join(siteFolder, path)), "sw.js PRECACHE entry exists on disk: " + path);
     }
   }
+}
+
+// ------------------------------------------------------------ 11. weather
+{ // the timeline: the first minute is clear, nothing snaps, storms only come out of rain
+  const allowedChanges = new Set(["clear>clouding", "clouding>rain", "rain>storm", "storm>rain", "rain>clearing", "clearing>clear"]);
+  let rainSpells = 0;
+  let stormSpells = 0;
+  for (let seedNumber = 1; seedNumber <= 24; seedNumber += 1) {
+    const plan = makeWeatherPlan(seeded(seedNumber * 7919));
+    for (let time = 0; time <= 60000; time += 500) {
+      const early = weatherAt(plan, time);
+      assert.equal(early.phase, "clear", "the first minute is clear (seed " + seedNumber + ")");
+      assert.equal(early.cloudiness, 0);
+      assert.equal(early.wetness, 0);
+      assert.equal(early.strike, null);
+      assert.equal(early.catchWeather, "clear");
+    }
+    let previous = weatherAt(plan, 0);
+    const hour = 3600000;
+    for (let time = 100; time <= hour; time += 100) {
+      const now = weatherAt(plan, time);
+      assert.ok(Math.abs(now.cloudiness - previous.cloudiness) <= 0.01, "the sky never snaps at " + time);
+      assert.ok(Math.abs(now.wetness - previous.wetness) <= 0.01, "the rain never snaps at " + time);
+      assert.ok(now.cloudiness >= 0 && now.cloudiness <= 1 && now.wetness >= 0 && now.wetness <= 1);
+      if (now.phase !== previous.phase) {
+        assert.ok(allowedChanges.has(previous.phase + ">" + now.phase), "allowed change " + previous.phase + ">" + now.phase);
+      }
+      if (now.isStorm) {
+        assert.ok(now.wetness >= RAIN_WETNESS - 0.0001, "a storm is always at least rain");
+        assert.ok(now.cloudiness === 1);
+      }
+      if (now.strike !== null) {
+        assert.equal(now.phase, "storm", "lightning only in a storm");
+        assert.ok(now.flash >= 0 && now.flash <= 1.4);
+      }
+      if (now.wind.strength > 0) {
+        assert.ok(now.wetness > 0, "gusts only in the rain");
+        assert.ok(now.wind.strength <= 1);
+      }
+      if (now.catchWeather === "storm") {
+        assert.equal(now.phase, "storm");
+      }
+      if (now.wetness > 0) {
+        assert.ok(now.cloudiness > 0, "no rain from a clear sky");
+      }
+      previous = now;
+    }
+    // the spells keep to their lengths
+    for (const spell of plan.spells) {
+      if (spell.end > hour) {
+        break;
+      }
+      if (spell.kind === "clear" && spell.start > 0) {
+        const length = spell.end - spell.start;
+        assert.ok(length >= WEATHER_TIMING.clearShortestMilliseconds && length <= WEATHER_TIMING.clearLongestMilliseconds, "clear spell length " + length);
+      }
+      if (spell.kind === "rain") {
+        rainSpells += 1;
+        const length = spell.leaveStart - spell.rainStart;
+        assert.ok(length >= WEATHER_TIMING.rainShortestMilliseconds && length <= WEATHER_TIMING.rainLongestMilliseconds, "rain length " + length);
+        assert.equal(spell.rainStart - spell.start, WEATHER_TIMING.cloudsGatherMilliseconds, "the clouds gather before the first drop");
+        if (spell.storm !== null) {
+          stormSpells += 1;
+          assert.ok(spell.storm.start > spell.rainStart && spell.storm.end < spell.leaveStart, "the storm sits inside its rain");
+        }
+      }
+    }
+    assert.equal(plan.spells[0].kind, "clear");
+    assert.ok(plan.spells[0].end >= WEATHER_TIMING.firstClearShortestMilliseconds && plan.spells[0].end <= WEATHER_TIMING.firstClearLongestMilliseconds);
+  }
+  assert.ok(rainSpells >= 24 * 4, "it rains a few times an hour: " + rainSpells);
+  const stormShare = stormSpells / rainSpells;
+  assert.ok(stormShare > 0.2 && stormShare < 0.47, "about one rain in three is a storm: " + stormShare);
+}
+{ // lightning keeps uwuStack's limits: strikes at least 7 s apart, thunder 0.7 to 3.5 s after
+  for (let seedNumber = 1; seedNumber <= 30; seedNumber += 1) {
+    const plan = makeWeatherPlan(seeded(seedNumber * 104729));
+    const strikes = [];
+    strikesBetween(plan, -1, 7200000, function collect(event) {
+      strikes.push(event);
+    });
+    for (let index = 1; index < strikes.length; index += 1) {
+      assert.ok(strikes[index].at - strikes[index - 1].at >= 7000, "strikes are never closer than 7 s");
+    }
+    for (const strike of strikes) {
+      assert.equal(weatherAt(plan, strike.at).phase, "storm");
+      assert.ok(strike.thunder - strike.at >= 700 && strike.thunder - strike.at <= 3500, "thunder follows its flash");
+      assert.ok(strike.near >= 0 && strike.near < 1 && strike.side >= -1 && strike.side <= 1);
+      assert.notEqual(weatherAt(plan, strike.at + 10).strike, null);
+      assert.equal(weatherAt(plan, strike.at + FLASH_MILLISECONDS + 1).strike, null);
+    }
+    const rolls = [];
+    thunderBetween(plan, 0, 7200000, function collect(event) {
+      rolls.push(event);
+    });
+    for (const roll of rolls) {
+      if (!roll.isFlash) {
+        assert.ok(roll.near < 0.35, "plain rain's thunder is far off");
+        assert.notEqual(weatherAt(plan, roll.at).phase, "storm");
+        assert.ok(weatherAt(plan, roll.at).wetness > 0, "rain's thunder only while it rains");
+      }
+    }
+    // thunderBetween in small steps finds exactly the same rolls
+    let stepped = 0;
+    for (let from = 0; from < 7200000; from += 250) {
+      thunderBetween(plan, from, from + 250, function count() {
+        stepped += 1;
+      });
+    }
+    assert.equal(stepped, rolls.length);
+  }
+  assert.equal(flashOf(null), 0);
+  const strike = { seed: 12345, near: 1, age: 0 };
+  assert.ok(flashOf(strike) > 0.9);
+  let brightest = 0;
+  for (let age = 0; age < 700; age += 5) {
+    const brightness = flashOf({ ...strike, age });
+    assert.ok(brightness >= 0 && brightness <= 1.4);
+    brightest = Math.max(brightest, brightness);
+  }
+  assert.ok(brightest > 1);
+  assert.equal(flashOf({ ...strike, age: 650 }), 0);
+}
+{ // the live weather on a fake clock: events, pause, resume, and a clean stop
+  const clock = createFakeClock();
+  const changes = [];
+  const weather = createWeather({ random: seeded(31), clock, debug: "storm", onChange: function record(snapshot) { changes.push(snapshot); } });
+  const phases = [];
+  const strikes = [];
+  const thunders = [];
+  weather.on("phase", function onPhase(change) { phases.push(change); });
+  weather.on("strike", function onStrike(event) { strikes.push({ event, at: weather.currentState().elapsedMilliseconds }); });
+  weather.on("thunder", function onThunder(event) { thunders.push({ event, at: weather.currentState().elapsedMilliseconds }); });
+  assert.equal(weather.currentState().phase, "clear");
+  assert.equal(clock.pendingCount(), 0, "nothing runs before start");
+  weather.start();
+  assert.ok(weather.isRunning());
+  clock.advance(60000);
+  assert.ok(changes.length > 100);
+  assert.deepEqual(phases.map(function phaseNames(change) { return change.to; }).slice(0, 3), ["clouding", "rain", "storm"]);
+  assert.equal(phases[1].announcement, "It's starting to rain.");
+  assert.equal(phases[2].announcement, "A storm is rolling in.");
+  assert.ok(strikes.length >= 2, "a storm has lightning: " + strikes.length);
+  for (const strike of strikes) {
+    assert.ok(Math.abs(strike.at - strike.event.at) < 1, "each strike fires on time");
+  }
+  for (const thunder of thunders) {
+    assert.ok(Math.abs(thunder.at - thunder.event.thunder) < 1, "each roll of thunder fires on time");
+  }
+  // paused: no timers, no time passes, nothing fires
+  weather.pause();
+  assert.equal(clock.pendingCount(), 0, "pause stops every timer");
+  const heldAt = weather.currentState().elapsedMilliseconds;
+  const strikesBefore = strikes.length;
+  clock.advance(120000);
+  assert.equal(weather.currentState().elapsedMilliseconds, heldAt);
+  assert.equal(strikes.length, strikesBefore);
+  weather.resume();
+  clock.advance(30000);
+  assert.ok(weather.currentState().elapsedMilliseconds > heldAt + 29000);
+  // a device that slept without hiding the tab jumps at most a second
+  weather.pause();
+  weather.resume();
+  // stopped: every timer gone, clear skies, no more events, safe twice
+  let stopCount = 0;
+  weather.on("stop", function onStop() { stopCount += 1; });
+  weather.stop();
+  weather.stop();
+  assert.equal(stopCount, 1);
+  assert.equal(clock.pendingCount(), 0, "stop leaves no timers");
+  assert.equal(weather.currentState().phase, "clear");
+  assert.equal(weather.currentState().wetness, 0);
+  assert.equal(weather.isRunning(), false);
+  const changesAfterStop = changes.length;
+  clock.advance(600000);
+  assert.equal(changes.length, changesAfterStop, "nothing after stop");
+  weather.start();
+  assert.equal(clock.pendingCount(), 0, "a stopped weather never starts again");
+}
+{ // connectWeather hands the weather to the session, the sounds, the screen reader and the scene
+  const clock = createFakeClock();
+  const weather = createWeather({ random: seeded(8), clock, debug: "storm" });
+  const calls = { weather: [], sound: [], thunder: [], announced: [], scene: [] };
+  const fakeSession = { setWeather(kind) { calls.weather.push(kind); } };
+  const fakeSounds = { setWeatherSound(levels) { calls.sound.push(levels); }, playThunder(event) { calls.thunder.push(event); } };
+  const fakePondView = { announceWeather(text) { calls.announced.push(text); } };
+  const fakeScene = { setWeather(value) { calls.scene.push(value); } };
+  const disconnect = connectWeather(weather, { session: fakeSession, sounds: fakeSounds, pondView: fakePondView, getScene() { return fakeScene; } });
+  assert.deepEqual(calls.scene, [weather]);
+  weather.start();
+  clock.advance(40000);
+  assert.ok(calls.weather.includes("rain") && calls.weather.includes("storm"));
+  assert.deepEqual(calls.announced, ["It's starting to rain.", "A storm is rolling in."]);
+  assert.ok(calls.thunder.length > 0);
+  assert.ok(calls.sound.some(function isStormy(levels) { return levels.storm > 0.9 && levels.rainLevel === 1; }));
+  disconnect();
+  weather.stop();
+  assert.deepEqual(calls.sound[calls.sound.length - 1], { rainLevel: 0, storm: 0, gust: 0 });
+  assert.equal(calls.weather[calls.weather.length - 1], "clear");
+  assert.equal(calls.scene[calls.scene.length - 1], null);
+  assert.equal(clock.pendingCount(), 0);
+  // parts that do not have the weather calls yet are simply skipped
+  const bare = createWeather({ random: seeded(9), clock, debug: "rain" });
+  const disconnectBare = connectWeather(bare, { session: {}, sounds: {}, pondView: {}, getScene() { return {}; } });
+  bare.start();
+  clock.advance(20000);
+  disconnectBare();
+  bare.stop();
+}
+{ // debug modes, sound levels and the words for screen readers
+  const storage = createFakeStorage();
+  assert.equal(readWeatherDebug(storage), null);
+  storage.setItem(WEATHER_DEBUG_STORAGE_KEY, "storm");
+  assert.equal(readWeatherDebug(storage), "storm");
+  storage.setItem(WEATHER_DEBUG_STORAGE_KEY, "hurricane");
+  assert.equal(readWeatherDebug(storage), null);
+  assert.equal(readWeatherDebug(null), null);
+  assert.deepEqual(weatherTimingFor(null), WEATHER_TIMING);
+  assert.equal(weatherTimingFor("fast").clearShortestMilliseconds, WEATHER_TIMING.clearShortestMilliseconds / 10);
+  const rainOnly = makeWeatherPlan(seeded(4), weatherTimingFor("rain"));
+  for (let time = 0; time < 1800000; time += 1000) {
+    assert.notEqual(weatherAt(rainOnly, time).phase, "storm");
+  }
+  assert.equal(weatherAt(rainOnly, 12000).phase, "rain", "debug rain starts within seconds");
+  const stormy = makeWeatherPlan(seeded(4), weatherTimingFor("storm"));
+  assert.equal(weatherAt(stormy, 20000).phase, "storm", "debug storm starts within seconds");
+  assert.equal(spellAt(stormy, 20000).kind, "rain");
+  assert.deepEqual(weatherSoundLevels({ wetness: 0.3, storminess: 0 }), { rainLevel: 0.5, storm: 0, gust: 0 });
+  assert.deepEqual(weatherSoundLevels({ wetness: 1, storminess: 1, wind: { strength: 0.4, angle: 0 } }), { rainLevel: 1, storm: 1, gust: 0.4 });
+  assert.equal(weatherAnnouncement("clear", "clouding"), null);
+  assert.equal(weatherAnnouncement("clouding", "rain"), "It's starting to rain.");
+  assert.equal(weatherAnnouncement("rain", "storm"), "A storm is rolling in.");
+  assert.equal(weatherAnnouncement("rain", "clearing"), "The rain has cleared.");
+  assert.equal(weatherAnnouncement("clearing", "clear"), null);
+}
+{ // the catch odds: clear exactly as before, rain and storms lean rarer, every total still 100%
+  for (const isPerfect of [false, true]) {
+    for (let tier = 0; tier <= 5; tier += 1) {
+      const before = rarityOdds({ isPerfect, focusTier: tier });
+      assert.deepEqual(rarityOdds({ isPerfect, focusTier: tier, weather: "clear" }), before, "clear is unchanged");
+      assert.deepEqual(rarityOdds({ isPerfect, focusTier: tier, weather: "fog" }), before, "unknown weather counts as clear");
+      const rain = rarityOdds({ isPerfect, focusTier: tier, weather: "rain" });
+      const storm = rarityOdds({ isPerfect, focusTier: tier, weather: "storm" });
+      for (const odds of [rain, storm]) {
+        assert.equal(odds.uncommon + odds.rare + odds.legendary + odds.exotic, 10000, "100% in all weather");
+        assert.ok(odds.uncommon > 0);
+      }
+      const rarePlus = function rarePlusOf(odds) { return odds.rare + odds.legendary + odds.exotic; };
+      assert.ok(rarePlus(before) < rarePlus(rain) && rarePlus(rain) < rarePlus(storm), "rain, then storms, bring rarer fish");
+      assert.ok(before.exotic < rain.exotic && rain.exotic < storm.exotic);
+      assert.ok(before.legendary < rain.legendary && rain.legendary < storm.legendary);
+      // modest: at most 7 points of Rare or better
+      assert.ok(rarePlus(storm) - rarePlus(before) <= 700);
+    }
+  }
+  for (const shift of Object.values(WEATHER_SHIFT)) {
+    assert.equal(shift.uncommon + shift.rare + shift.legendary + shift.exotic, 0);
+  }
+  assert.deepEqual(rarityOdds({ isPerfect: false, focusTier: 0, weather: "storm" }), { uncommon: 4850, rare: 4050, legendary: 970, exotic: 130 });
+  assert.equal(cleanCatchWeather("storm"), "storm");
+  assert.equal(cleanCatchWeather(undefined), "clear");
+  // measured: a storm really does roll more Exotics
+  const counts = { clear: 0, storm: 0 };
+  for (const weather of ["clear", "storm"]) {
+    const random = seeded(4242);
+    for (let roll = 0; roll < 200000; roll += 1) {
+      if (rollRarity(random, { isPerfect: false, focusTier: 0, weather }) === "exotic") {
+        counts[weather] += 1;
+      }
+    }
+  }
+  assert.ok(counts.storm > counts.clear * 2, "storm exotics " + counts.storm + " vs clear " + counts.clear);
+  // the same draws give the same clear catch as before weather existed
+  assert.deepEqual(rollCatch(seeded(5), { pondId: "nessus", isPerfect: true, focusTier: 2 }), rollCatch(seeded(5), { pondId: "nessus", isPerfect: true, focusTier: 2, weather: "clear" }));
+  assert.equal(rollCatch(seeded(5), { pondId: "edz", isPerfect: false, focusTier: 0, weather: "rain" }).weather, "rain");
+}
+{ // the session carries the weather onto the catch, and the journal keeps the first one
+  const clock = createFakeClock();
+  const session = new FishingSession({ pondId: "edz", clock, wallClock() { return 5; }, random: scripted([0.0, 0.5, 0.5, 0.5]) });
+  const caught = [];
+  session.on("catch", function onCatch(details) { caught.push(details.catchRecord); });
+  session.setWeather("storm");
+  castToBite(session, clock);
+  clock.advance(4000);
+  session.press();
+  assert.equal(caught[0].weather, "storm");
+  session.setWeather("nonsense");
+  assert.equal(session.weather, "clear");
+  session.destroy();
+
+  const storage = createFakeStorage();
+  const journal = createJournal({ storage });
+  journal.recordCatch({ ...record("hadrian-koi", 3, false, 10), weather: "rain" });
+  journal.recordCatch({ ...record("hadrian-koi", 4, false, 20), weather: "storm" });
+  journal.recordCatch(record("galliard-trevally", 4, false, 30));
+  assert.equal(journal.entryFor("hadrian-koi").firstWeather, "rain", "the first catch's weather is kept");
+  assert.equal(journal.entryFor("galliard-trevally").firstWeather, null, "no weather given: not known");
+  assert.equal(createJournal({ storage }).entryFor("hadrian-koi").firstWeather, "rain", "it is saved");
+  // a journal saved before there was weather still loads, its fish with no first weather
+  const older = createFakeStorage();
+  older.setItem(JOURNAL_STORAGE_KEY, JSON.stringify({ version: 1, fish: { "hadrian-koi": { count: 2, heaviestKilograms: 9, firstCaughtAt: 1, lastCaughtAt: 2, largeCount: 0, perfectCount: 1, ponds: ["edz"] } }, totalCount: 2, largeCount: 0, perfectCount: 1 }));
+  const olderJournal = createJournal({ storage: older });
+  assert.equal(olderJournal.summary().totalCount, 2);
+  assert.equal(olderJournal.entryFor("hadrian-koi").count, 2);
+  assert.equal(olderJournal.entryFor("hadrian-koi").firstWeather, null);
+  olderJournal.recordCatch({ ...record("hadrian-koi", 3, false, 50), weather: "storm" });
+  assert.equal(olderJournal.entryFor("hadrian-koi").firstWeather, null, "a later catch is not the first");
+  // a stored weather we do not know is dropped
+  older.setItem(JOURNAL_STORAGE_KEY, JSON.stringify({ version: 1, fish: { "hadrian-koi": { count: 1, ponds: [], firstWeather: "hail" } }, totalCount: 1 }));
+  assert.equal(createJournal({ storage: older }).entryFor("hadrian-koi").firstWeather, null);
 }
 
 console.log("fishing: ok");

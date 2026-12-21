@@ -10,7 +10,7 @@
 
 import { buildFishModel } from "./fish-models.js";
 
-export const THREE_URL = "/vendor/three/three.journey.r187.min.js";
+export const THREE_URL = "/vendor/three/three.fishing.r187.min.js";
 
 const FIELD_OF_VIEW_DEGREES = 28;
 

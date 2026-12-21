@@ -1,0 +1,406 @@
+// Tests the fishing sounds (main-site/js/fishing/fishing-sounds.js) against
+// a fake Web Audio context and a fake fetch: nothing is fetched or made
+// while sound is off, the pond's water starts and stops, every water
+// moment plays and lets go of its nodes, the weather's loops follow the
+// weather, thunder after a flash is cancelled on leaving, the quality tiers,
+// the stand-ins when a file can't load, and that every node is released.
+// Run: node scripts/test-fishing-sounds.mjs
+
+import assert from "node:assert/strict";
+import { existsSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import {
+  createFishingSounds,
+  FISHING_RECORDINGS,
+  SPLASH_CUTS,
+  THUNDER_TAKES,
+  WATER_EVENTS,
+  SCENE_WATER_EVENTS,
+  POND_AMBIENCE,
+  thunderDelayMilliseconds
+} from "../main-site/js/fishing/fishing-sounds.js";
+
+const soundFolder = fileURLToPath(new URL("../main-site/sounds/fishing/", import.meta.url));
+
+// How long each shipped file lasts, for the fake decoder.
+const FILE_SECONDS = {
+  "water-lap.mp3": 9.04,
+  "rain.mp3": 15.88,
+  "storm.mp3": 13.53,
+  "thunder-clap.mp3": 6.87,
+  "splash.mp3": 1.93,
+  "bank-thud.mp3": 0.65
+};
+
+// Waits a number of milliseconds.
+function wait(milliseconds) {
+  return new Promise(function waitFor(resolve) {
+    setTimeout(resolve, milliseconds);
+  });
+}
+
+// Makes a fake audio parameter that remembers its last target.
+function fakeParameter(value) {
+  const parameter = { value: value, target: value, events: 0 };
+  // Records a scheduled value as the parameter's target.
+  function remember(target) {
+    parameter.target = target;
+    parameter.events = parameter.events + 1;
+  }
+  parameter.setValueAtTime = remember;
+  parameter.linearRampToValueAtTime = remember;
+  parameter.exponentialRampToValueAtTime = remember;
+  parameter.setTargetAtTime = remember;
+  parameter.cancelScheduledValues = function cancel() {};
+  return parameter;
+}
+
+// Makes a fake audio context that counts the nodes it made and how many
+// are still connected or playing.
+function fakeContext() {
+  const live = { connected: new Set(), playing: new Set(), made: 0 };
+  const context = { state: "running", currentTime: 0, sampleRate: 8000, destination: { connect: function connect() {} }, live: live };
+  // Makes a fake node with connect and disconnect.
+  function fakeNode(extra) {
+    live.made = live.made + 1;
+    const node = Object.assign({
+      connect: function connect(target) {
+        live.connected.add(node);
+        return target;
+      },
+      disconnect: function disconnect() {
+        live.connected.delete(node);
+      }
+    }, extra);
+    return node;
+  }
+  // Makes a fake source that can start, stop and end.
+  function fakeSource(extra) {
+    const source = fakeNode(Object.assign({ onended: null, loop: false, buffer: null, playbackRate: fakeParameter(1), isStarted: false }, extra));
+    source.start = function start() {
+      source.isStarted = true;
+      live.playing.add(source);
+    };
+    // A stop scheduled for later (a time given) leaves it playing until
+    // the test ends it; a stop now takes it off at once.
+    source.stop = function stop(when) {
+      if (when === undefined) {
+        live.playing.delete(source);
+      }
+    };
+    source.finish = function finish() {
+      live.playing.delete(source);
+      if (typeof source.onended === "function") {
+        source.onended();
+      }
+    };
+    return source;
+  }
+  context.createGain = function createGain() {
+    return fakeNode({ gain: fakeParameter(1) });
+  };
+  context.createBiquadFilter = function createBiquadFilter() {
+    return fakeNode({ type: "lowpass", frequency: fakeParameter(350), Q: fakeParameter(1), gain: fakeParameter(0) });
+  };
+  context.createDynamicsCompressor = function createDynamicsCompressor() {
+    return fakeNode({ threshold: fakeParameter(-24), ratio: fakeParameter(12) });
+  };
+  context.createStereoPanner = function createStereoPanner() {
+    return fakeNode({ pan: fakeParameter(0) });
+  };
+  context.createDelay = function createDelay() {
+    return fakeNode({ delayTime: fakeParameter(0) });
+  };
+  context.createBufferSource = function createBufferSource() {
+    return fakeSource({});
+  };
+  context.createOscillator = function createOscillator() {
+    return fakeSource({ frequency: fakeParameter(440) });
+  };
+  context.createBuffer = function createBuffer(channels, length, rate) {
+    const data = [];
+    for (let channel = 0; channel < channels; channel += 1) {
+      data.push(new Float32Array(length));
+    }
+    return {
+      numberOfChannels: channels,
+      length: length,
+      sampleRate: rate,
+      duration: length / rate,
+      getChannelData: function getChannelData(channel) {
+        return data[channel];
+      }
+    };
+  };
+  context.decodeAudioData = function decodeAudioData(bytes) {
+    const seconds = FILE_SECONDS[bytes.file];
+    return Promise.resolve(context.createBuffer(2, Math.round(seconds * context.sampleRate), context.sampleRate));
+  };
+  context.resume = function resume() {
+    context.state = "running";
+    return Promise.resolve();
+  };
+  context.suspend = function suspend() {
+    context.state = "suspended";
+    return Promise.resolve();
+  };
+  context.close = function close() {
+    context.state = "closed";
+    return Promise.resolve();
+  };
+  return context;
+}
+
+// Makes a sound engine with a fake context and fetch. failing: file names
+// whose fetch fails.
+function makeSounds(settings) {
+  const fetched = [];
+  const contexts = [];
+  let failing = [];
+  if (Array.isArray(settings.failing)) {
+    failing = settings.failing;
+  }
+  const sounds = createFishingSounds(Object.assign({
+    createAudioContext: function createAudioContext() {
+      const context = fakeContext();
+      contexts.push(context);
+      return context;
+    },
+    fetchBytes: function fetchBytes(url) {
+      fetched.push(url);
+      const file = url.split("/").pop();
+      if (failing.includes(file)) {
+        return Promise.reject(new Error("offline"));
+      }
+      return Promise.resolve({ file: file });
+    }
+  }, settings));
+  return { sounds: sounds, fetched: fetched, contexts: contexts };
+}
+
+// Ends every one-shot source that's playing (the loops keep going).
+function finishOneShots(context) {
+  for (const source of Array.from(context.live.playing)) {
+    if (!source.loop) {
+      source.finish();
+    }
+  }
+}
+
+// ------------------------------------------------------------ the files
+for (const recording of Object.values(FISHING_RECORDINGS)) {
+  assert.ok(existsSync(soundFolder + recording.file), recording.file + " is shipped");
+  assert.ok(statSync(soundFolder + recording.file).size > 1000, recording.file + " is not empty");
+}
+let totalBytes = 0;
+for (const recording of Object.values(FISHING_RECORDINGS)) {
+  totalBytes = totalBytes + statSync(soundFolder + recording.file).size;
+}
+assert.ok(totalBytes < 600 * 1024, "the water sounds stay under 600 KB (" + totalBytes + ")");
+for (const take of THUNDER_TAKES) {
+  assert.ok(Object.prototype.hasOwnProperty.call(FISHING_RECORDINGS, take[0]), "thunder take " + take[0]);
+  assert.ok(take[2] > take[1] && take[2] <= FILE_SECONDS[FISHING_RECORDINGS[take[0]].file], "thunder take inside its file");
+}
+for (const name of Object.keys(SPLASH_CUTS)) {
+  let cuts = [SPLASH_CUTS[name]];
+  if (name === "drops") {
+    cuts = SPLASH_CUTS.drops;
+  }
+  for (const cut of cuts) {
+    assert.ok(cut[0] >= 0 && cut[0] < FILE_SECONDS["splash.mp3"], name + " starts inside splash.mp3");
+    if (cut[1] !== null) {
+      assert.ok(cut[1] > cut[0] && cut[1] <= FILE_SECONDS["splash.mp3"], name + " ends inside splash.mp3");
+    }
+  }
+}
+for (const name of SCENE_WATER_EVENTS) {
+  assert.ok(WATER_EVENTS.includes(name), name + " is a water event");
+}
+for (const name of ["lure-lands", "bobber-bob", "bite", "hooked", "fish-leaves-water", "fish-lands"]) {
+  assert.ok(SCENE_WATER_EVENTS.includes(name), name + " comes from the scene");
+}
+assert.deepEqual(Object.keys(POND_AMBIENCE).sort(), ["edz", "nessus", "throne-world"]);
+assert.equal(thunderDelayMilliseconds(1), 700);
+assert.equal(thunderDelayMilliseconds(0), 3500);
+
+// ------------------------------------------- sound off: nothing at all
+{
+  const made = makeSounds({ enabled: false });
+  made.sounds.startAmbience("edz");
+  made.sounds.play("cast");
+  made.sounds.handleWaterEvent("lure-lands", {});
+  made.sounds.setWeatherSound({ rainLevel: 1, storm: true });
+  made.sounds.playThunder({ near: 1, side: 0 });
+  made.sounds.preload();
+  await wait(20);
+  assert.equal(made.contexts.length, 0, "no audio context while sound is off");
+  assert.equal(made.fetched.length, 0, "nothing fetched while sound is off");
+  assert.equal(made.sounds.getStatus().timers, 0);
+  made.sounds.dispose();
+}
+
+// ------------------------------------ sound on: the pond, moments, weather
+{
+  const made = makeSounds({ enabled: true, volume: 0.5 });
+  made.sounds.startAmbience("edz");
+  assert.equal(made.contexts.length, 1);
+  const context = made.contexts[0];
+  await wait(20);
+  assert.deepEqual(made.fetched.slice(0, 2).sort(), ["/sounds/fishing/splash.mp3", "/sounds/fishing/water-lap.mp3"], "water and splash load first");
+  assert.equal(made.fetched.length, 6, "then the rest");
+  let status = made.sounds.getStatus();
+  assert.equal(status.loaded.length, 6);
+  assert.equal(status.ambiencePond, "edz");
+  assert.equal(status.ambienceSources, 2, "two water layers on high quality");
+  for (const source of context.live.playing) {
+    assert.equal(source.loop, true, "the water loops");
+    assert.ok(Math.abs(source.buffer.duration - 7) < 0.01, "the lapping loop is 7 s (0.25 to 8.75 s, less the 1.5 s crossfade)");
+  }
+
+  // the same pond again (the tab came back) carries on, nothing doubled
+  made.sounds.startAmbience("edz");
+  assert.equal(made.sounds.getStatus().ambienceSources, 2);
+
+  // every water moment plays something and lets go when it ends
+  for (const name of WATER_EVENTS) {
+    const before = context.live.playing.size;
+    made.sounds.handleWaterEvent(name, { pan: 0.3, weight: 0.8, perfect: true, reducedMotion: false });
+    assert.ok(context.live.playing.size > before, name + " plays");
+    finishOneShots(context);
+    assert.equal(made.sounds.getStatus().voices, 0, name + " lets go of its voice");
+  }
+  made.sounds.handleWaterEvent("not-a-moment", {});
+  made.sounds.handleWaterEvent("bite");
+  assert.equal(made.sounds.getStatus().voices, 1, "details are optional");
+  finishOneShots(context);
+
+  // the session's moments stand in for the scene's until it's wired
+  made.sounds.play("plop");
+  made.sounds.play("land");
+  assert.equal(made.sounds.getStatus().voices, 2);
+  assert.equal(made.sounds.getStatus().timers, 1, "the fish lands on the bank a moment later");
+  finishOneShots(context);
+  made.sounds.setWaterEventsFromScene(true);
+  made.sounds.play("plop");
+  made.sounds.play("bite");
+  made.sounds.play("hook");
+  assert.equal(made.sounds.getStatus().voices, 0, "once the scene sends them, play() doesn't double them");
+  made.sounds.play("cast");
+  made.sounds.play("perfect");
+  made.sounds.playCatch("exotic");
+  assert.equal(made.sounds.getStatus().voices, 1, "the cast still plays; perfect and catch wait for their clips");
+  finishOneShots(context);
+
+  // the weather
+  made.sounds.setWeatherSound({ rainLevel: 0.8, storm: false });
+  status = made.sounds.getStatus();
+  assert.equal(status.weatherSources, 2, "the rain loop and the storm bed");
+  made.sounds.setWeatherSound({ rainLevel: 1, storm: 0.5, gust: 0.2 });
+  assert.equal(made.sounds.getStatus().weatherStorm, 0.5, "a storm builds up gradually (weather.js sends 0 to 1)");
+  made.sounds.setWeatherSound({ rainLevel: 1, storm: true, gust: 0.5 });
+  assert.equal(made.sounds.getStatus().weatherStorm, 1, "true counts as a full storm");
+  assert.equal(made.sounds.getStatus().weatherSources, 2, "a storm crossfades, it doesn't start new loops");
+  await wait(600);
+  assert.ok(made.sounds.getStatus().voices > 0, "raindrops hit the water nearby");
+  finishOneShots(context);
+
+  // thunder now, and thunder after a flash
+  made.sounds.playThunder({ near: 0.9, side: -1 });
+  assert.ok(made.sounds.getStatus().voices >= 1, "thunder plays");
+  made.sounds.playThunder({ near: 0.2, side: 1, afterFlash: true });
+  assert.ok(made.sounds.getStatus().timers >= 1, "thunder waits after its flash");
+
+  // leaving the pond stops everything, and every node is let go
+  made.sounds.stopAmbience();
+  status = made.sounds.getStatus();
+  assert.equal(status.voices, 0, "no one-shots left");
+  assert.equal(status.timers, 0, "no cues left (thunder, drips, raindrops)");
+  assert.equal(status.ambiencePond, null);
+  assert.equal(status.weatherSources, 0);
+  assert.ok(status.fadingLoops >= 2, "the loops fade out first");
+  await wait(700);
+  assert.equal(made.sounds.getStatus().fadingLoops, 0);
+  assert.equal(context.live.playing.size, 0, "nothing still playing");
+  // only the master, the limiter and the three buses stay connected
+  assert.equal(context.live.connected.size, 5, "only the master chain stays connected");
+
+  // coming back to the same pond brings the storm back; another pond starts dry
+  made.sounds.startAmbience("edz");
+  assert.equal(made.sounds.getStatus().weatherSources, 2, "the storm carries on at the same pond");
+  made.sounds.startAmbience("nessus");
+  status = made.sounds.getStatus();
+  assert.equal(status.ambiencePond, "nessus");
+  assert.equal(status.weatherSources, 0, "a new pond starts dry");
+  assert.ok(status.timers >= 1, "the Cistern's drips are waiting");
+
+  // sound off lets go of the loops, on brings them back
+  made.sounds.setEnabled(false);
+  assert.equal(made.sounds.getStatus().ambiencePond, null);
+  assert.equal(made.sounds.getStatus().timers, 0);
+  made.sounds.setEnabled(true);
+  assert.equal(made.sounds.getStatus().ambiencePond, "nessus");
+
+  // low quality: one layer, fewer sounds at once
+  made.sounds.setQuality("low");
+  assert.equal(made.sounds.getStatus().ambienceSources, 1);
+  for (let index = 0; index < 20; index += 1) {
+    made.sounds.handleWaterEvent("bobber-bob", {});
+  }
+  assert.ok(made.sounds.getStatus().voices <= 6, "quiet sounds are skipped past the limit");
+
+  // a hidden tab rests the context
+  made.sounds.suspend(true);
+  assert.equal(context.state, "suspended");
+  made.sounds.handleWaterEvent("bite", {});
+  made.sounds.suspend(false);
+  assert.equal(context.state, "running");
+
+  made.sounds.dispose();
+  assert.equal(context.state, "closed");
+  assert.equal(context.live.playing.size, 0);
+  assert.equal(made.sounds.getStatus().timers, 0);
+  assert.equal(made.sounds.getStatus().fadingLoops, 0);
+  made.sounds.startAmbience("edz");
+  made.sounds.handleWaterEvent("bite", {});
+  assert.equal(made.contexts.length, 1, "nothing after dispose");
+}
+
+// ------------------------------- files that can't load: the stand-ins play
+{
+  const made = makeSounds({ enabled: true, failing: Object.keys(FILE_SECONDS) });
+  made.sounds.startAmbience("throne-world");
+  await wait(20);
+  const context = made.contexts[0];
+  const status = made.sounds.getStatus();
+  assert.equal(status.failed.length, 6);
+  assert.equal(status.ambienceSources, 3, "the synthesised water (noise and two slow waves)");
+  for (const name of WATER_EVENTS) {
+    made.sounds.handleWaterEvent(name, {});
+    assert.ok(made.sounds.getStatus().voices > 0, name + " has a stand-in");
+    finishOneShots(context);
+  }
+  made.sounds.setWeatherSound({ rainLevel: 0.5, storm: true });
+  assert.equal(made.sounds.getStatus().weatherSources, 1, "the synthesised rain");
+  made.sounds.playThunder({ near: 0.8, side: 0 });
+  assert.ok(made.sounds.getStatus().voices > 0, "the synthesised thunder");
+  made.sounds.dispose();
+  assert.equal(context.live.playing.size, 0);
+}
+
+// ------------------------------------------------- no Web Audio: silent
+{
+  const sounds = createFishingSounds({
+    enabled: true,
+    createAudioContext: function noContext() {
+      return null;
+    }
+  });
+  sounds.startAmbience("edz");
+  sounds.handleWaterEvent("bite", {});
+  sounds.setWeatherSound({ rainLevel: 1, storm: true });
+  sounds.playThunder({ near: 1 });
+  assert.equal(sounds.getStatus().contextState, "none");
+  sounds.dispose();
+}
+
+console.log("fishing sounds: ok");

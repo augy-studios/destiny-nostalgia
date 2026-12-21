@@ -9,17 +9,19 @@
 import { PONDS, FISH, fishById, pondById } from "./fish-data.js";
 import { FishingSession } from "./session.js";
 import { createJournal } from "./journal.js";
+import { WEIGHT } from "./rules.js";
 import { createFishingSounds } from "./fishing-sounds.js";
 import { createPondView } from "./pond-view.js";
 import { createJournalView } from "./journal-view.js";
+import { connectWeather, createWeather, readWeatherDebug } from "./weather.js";
 import { navigate } from "../router.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { escapeHtml } from "../ui.js";
 import { releasePictures, showPictures } from "../image-blob.js";
 
-// The Three.js file Destinillion already ships and lazy-loads.
-const THREE_URL = "/vendor/three/three.journey.r187.min.js";
+// The Fishing build of the vendored Three.js (lazy-loaded; see vendor/three/README.md).
+const THREE_URL = "/vendor/three/three.fishing.r187.min.js";
 // Where the pond pictures live.
 const IMAGE_BASE = "/images/fishing/";
 // Where the options are saved.
@@ -175,6 +177,14 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
   let pendingMeter = null;
   let hasUnlockedSound = false;
   let isFirstRoute = true;
+  // Weather: the rain and storms of this visit to a pond (weather.js), and
+  // the function that unhooks it from the scene, sounds and session.
+  let weather = null;
+  let disconnectWeather = null;
+  // Water: the function that stops hearing the 3D view's splash moments,
+  // and how heavy the fish now leaving the water is (0 to 1, for its sound).
+  let stopHearingWater = null;
+  let landingWeight = 0.5;
   const pondChangeHandlers = [];
   const localCatchHandlers = [];
   const sessionUnsubscribers = [];
@@ -258,6 +268,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
         onViewChange: function onViewChange() {
           if (!isDestroyed) {
             pondView.setSceneLoaded();
+            matchSoundsToView();
           }
         }
       });
@@ -266,12 +277,62 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
         return;
       }
       scene = created;
+      await hearWater();
     } catch (error) {
       console.warn("[fishing] the pond scene could not start; using a plain backdrop", error);
       scene = createNoopScene();
       host.classList.add("fishing-scene-plain");
     }
     scenePondId = pondId;
+  }
+
+  // Water: the 3D view's splash moments (scene-water.js onWaterEvent) play
+  // their sounds where they happen on screen, panned and further-off
+  // quieter. scene.js has already loaded that file, so this costs nothing.
+  async function hearWater() {
+    try {
+      const waterModule = await import("./scene-water.js");
+      if (isDestroyed) {
+        return;
+      }
+      if (stopHearingWater === null) {
+        stopHearingWater = waterModule.onWaterEvent(playWaterEvent);
+      }
+    } catch (error) {
+      console.warn("[fishing] the water sounds could not follow the scene", error);
+    }
+    matchSoundsToView();
+  }
+
+  // Water: plays the sound of one splash moment from the scene.
+  function playWaterEvent(event) {
+    if (isDestroyed) {
+      return;
+    }
+    const details = { pan: event.pan, distance: event.distance, perfect: event.isPerfect, reducedMotion: event.isReduced };
+    if (event.name === "fish-leaves-water") {
+      details.weight = landingWeight;
+    }
+    sounds.handleWaterEvent(event.name, details);
+  }
+
+  // Water: the 3D view sends its own splash moments, so the session's
+  // moments stop making them too; the still view sends none. Sounds follow
+  // the scene's quality (fewer raindrops nearby on phones).
+  function matchSoundsToView() {
+    let isSceneDriving = false;
+    if (stopHearingWater !== null && typeof scene.isWebGl === "function" && scene.isWebGl() === true) {
+      isSceneDriving = true;
+    }
+    sounds.setWaterEventsFromScene(isSceneDriving);
+    let soundQuality = "high";
+    if (typeof scene.getStats === "function") {
+      const stats = scene.getStats();
+      if (stats !== null && stats !== undefined && stats.quality !== "high") {
+        soundQuality = "low";
+      }
+    }
+    sounds.setQuality(soundQuality);
   }
 
   // Makes the scene show `pondId` and the pond view ready to play. A newer
@@ -301,9 +362,44 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       }
     }
     callScene("setFocusTier", session.getSnapshot().focusTier);
+    // Weather: the scene may have loaded after the visit's weather started.
+    callScene("setWeather", weather);
     callScene("resume");
     callScene("resize");
+    matchSoundsToView();
     pondView.setReady(true);
+  }
+
+  // Weather: a new visit to a pond gets new weather (always clear for the
+  // first minute), tied to the scene, the sounds, the session and the
+  // screen-reader news. It rests while the tab is hidden.
+  function startWeather() {
+    stopWeather();
+    weather = createWeather({ debug: readWeatherDebug() });
+    disconnectWeather = connectWeather(weather, {
+      session: session,
+      sounds: sounds,
+      pondView: pondView,
+      getScene: function getScene() {
+        return scene;
+      }
+    });
+    weather.start();
+    if (document.hidden) {
+      weather.pause();
+    }
+  }
+
+  // Weather: ends this visit's weather. Every timer stops, the rain sound
+  // fades out and the sky is clear.
+  function stopWeather() {
+    if (weather === null) {
+      return;
+    }
+    disconnectWeather();
+    disconnectWeather = null;
+    weather.stop();
+    weather = null;
   }
 
   // Wires the session's events to the scene, the sounds, the journal and the
@@ -359,6 +455,8 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       // flop loses nothing; the card shows later, at pickup.
       const journalResult = journal.recordCatch(details.catchRecord);
       pendingCatch = { catchRecord: details.catchRecord, journalResult: journalResult };
+      // Water: a heavier fish makes a deeper, louder splash as it leaves.
+      landingWeight = Math.max(0, Math.min(1, details.catchRecord.weightKilograms / WEIGHT.maximumKilograms));
       for (const handler of localCatchHandlers.slice()) {
         try {
           handler({ catchRecord: details.catchRecord, journalResult: journalResult });
@@ -433,6 +531,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     if (session !== null && session.getSnapshot().state !== "idle") {
       session.reelIn("leave");
     }
+    stopWeather();
     callScene("pause");
     sounds.stopAmbience();
   }
@@ -543,6 +642,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
         }
       }
     }
+    startWeather();
     preparePond(pondId, token);
     moveFocus(pondElement.querySelector(".fishing-action"));
   }
@@ -583,9 +683,16 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       return;
     }
     if (document.hidden) {
+      // Weather: holds still while hidden (no thunder in a background tab).
+      if (weather !== null) {
+        weather.pause();
+      }
       callScene("pause");
       sounds.stopAmbience();
     } else {
+      if (weather !== null) {
+        weather.resume();
+      }
       callScene("resume");
       sounds.startAmbience(currentPondId);
     }
@@ -628,6 +735,11 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       unsubscribe();
     }
     sessionUnsubscribers.length = 0;
+    stopWeather();
+    if (stopHearingWater !== null) {
+      stopHearingWater();
+      stopHearingWater = null;
+    }
     if (session !== null) {
       session.destroy();
     }

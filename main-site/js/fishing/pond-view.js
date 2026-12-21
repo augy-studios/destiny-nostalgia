@@ -65,6 +65,18 @@ export function withArticle(name) {
   return "a " + name;
 }
 
+// The words a catch card shows for the weather a fish was caught in:
+// "Caught in the rain", "Caught in a thunderstorm", or "" for clear skies.
+export function catchWeatherText(weather) {
+  if (weather === "storm") {
+    return "Caught in a thunderstorm";
+  }
+  if (weather === "rain") {
+    return "Caught in the rain";
+  }
+  return "";
+}
+
 // A weight as text, one decimal: 12.4 gives "12.4 kg".
 export function formatWeight(weightKilograms) {
   return weightKilograms.toFixed(1) + " kg";
@@ -439,6 +451,9 @@ export function createPondView(element, { session, journal, getScene, options, g
     if (record.isLarge) {
       sentence = sentence + " A big one!";
     }
+    if (catchWeatherText(record.weather) !== "") {
+      sentence = sentence + " " + catchWeatherText(record.weather) + ".";
+    }
     if (info.journalResult !== null && info.journalResult !== undefined && info.journalResult.isFirst) {
       sentence = sentence + " New in your journal!";
     }
@@ -496,6 +511,12 @@ export function createPondView(element, { session, journal, getScene, options, g
     let result = info.journalResult;
     if (result === null || result === undefined) {
       result = { isFirst: false, isNewHeaviest: false, newBadges: [] };
+    }
+    // Weather: a fish caught in the rain or a thunderstorm says so on its
+    // card (clear weather says nothing). Storms bring rarer fish.
+    const weatherText = catchWeatherText(record.weather);
+    if (weatherText !== "") {
+      tagsMarkup = tagsMarkup + `<span class="fishing-tag fishing-tag-weather" data-weather="${escapeHtml(record.weather)}">${escapeHtml(weatherText)}</span>`;
     }
     if (result.isFirst) {
       tagsMarkup = tagsMarkup + `<span class="fishing-tag fishing-tag-new">New!</span>`;
@@ -999,6 +1020,13 @@ export function createPondView(element, { session, journal, getScene, options, g
     refreshFocus: refreshFocus,
     showResult: showResult,
     announceCatch: announceCatch,
+    // Weather: tells screen readers, politely, that the weather changed
+    // ("It's starting to rain."). The screen calls it on a phase change.
+    announceWeather: function announceWeather(text) {
+      if (typeof text === "string" && text !== "") {
+        announce(text);
+      }
+    },
     showPartyCatch: showPartyCatch,
     destroy: destroy
   };

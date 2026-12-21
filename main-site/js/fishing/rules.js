@@ -26,11 +26,24 @@ export const RARITY_ODDS = {
 // Each Focused Fishing tier (0 to 5) moves this much out of Uncommon.
 export const FOCUS_TIER_SHIFT = { uncommon: -130, legendary: 100, exotic: 30 };
 
+// Storms bring rarer fish. In rain, and more so in a thunderstorm, this
+// much moves out of Uncommon into Rare and above (out of 10000, on top of
+// Perfect and Focused Fishing). Each row adds up to 0, so the odds still
+// add up to 10000. Clear weather has no row: its odds stay exactly as they
+// were before there was weather. In numbers, for a normal catch with no
+// focus: Rare or better is 45% when clear, 48% in rain and 51.5% in a
+// storm; Exotic is 0.5%, 0.7% and 1.3%.
+export const WEATHER_SHIFT = {
+  rain: { uncommon: -300, rare: 200, legendary: 80, exotic: 20 },
+  storm: { uncommon: -650, rare: 350, legendary: 220, exotic: 80 },
+};
+
 const ODDS_TOTAL = 10000;
 
 // The four rarity chances (out of 10000, adding up to 10000) for a catch that
-// is Perfect or normal at a Focused Fishing tier.
-export function rarityOdds({ isPerfect, focusTier }) {
+// is Perfect or normal at a Focused Fishing tier, in some weather ("clear",
+// "rain" or "storm"; anything else counts as clear).
+export function rarityOdds({ isPerfect, focusTier, weather }) {
   let base = RARITY_ODDS.normal;
   if (isPerfect) {
     base = RARITY_ODDS.perfect;
@@ -39,17 +52,29 @@ export function rarityOdds({ isPerfect, focusTier }) {
   if (Number.isFinite(focusTier)) {
     tier = Math.max(0, Math.min(5, Math.floor(focusTier)));
   }
+  let shift = { uncommon: 0, rare: 0, legendary: 0, exotic: 0 };
+  if (weather === "rain" || weather === "storm") {
+    shift = WEATHER_SHIFT[weather];
+  }
   return {
-    uncommon: base.uncommon + FOCUS_TIER_SHIFT.uncommon * tier,
-    rare: base.rare,
-    legendary: base.legendary + FOCUS_TIER_SHIFT.legendary * tier,
-    exotic: base.exotic + FOCUS_TIER_SHIFT.exotic * tier,
+    uncommon: base.uncommon + FOCUS_TIER_SHIFT.uncommon * tier + shift.uncommon,
+    rare: base.rare + shift.rare,
+    legendary: base.legendary + FOCUS_TIER_SHIFT.legendary * tier + shift.legendary,
+    exotic: base.exotic + FOCUS_TIER_SHIFT.exotic * tier + shift.exotic,
   };
 }
 
+// The weather a catch was made in, cleaned: "rain", "storm" or "clear".
+export function cleanCatchWeather(weather) {
+  if (weather === "rain" || weather === "storm") {
+    return weather;
+  }
+  return "clear";
+}
+
 // Picks a rarity id with one integer draw over 10000.
-export function rollRarity(random, { isPerfect, focusTier }) {
-  const odds = rarityOdds({ isPerfect, focusTier });
+export function rollRarity(random, { isPerfect, focusTier, weather }) {
+  const odds = rarityOdds({ isPerfect, focusTier, weather });
   const draw = Math.floor(random() * ODDS_TOTAL);
   let running = 0;
   for (const rarity of RARITIES) {
@@ -113,9 +138,12 @@ export function judgeHook(elapsedMilliseconds, hookWindowScale) {
   return "empty";
 }
 
-// Rolls a whole catch: rarity, then fish, then weight.
-export function rollCatch(random, { pondId, isPerfect, focusTier }) {
-  const rarity = rollRarity(random, { isPerfect, focusTier });
+// Rolls a whole catch: rarity, then fish, then weight. weather ("clear",
+// "rain" or "storm", clear when left out) is what the sky was doing when
+// the fish was hooked.
+export function rollCatch(random, { pondId, isPerfect, focusTier, weather }) {
+  const catchWeather = cleanCatchWeather(weather);
+  const rarity = rollRarity(random, { isPerfect, focusTier, weather: catchWeather });
   const fishId = rollFish(random, pondId, rarity);
   const weightKilograms = rollWeight(random, isPerfect);
   return {
@@ -125,5 +153,6 @@ export function rollCatch(random, { pondId, isPerfect, focusTier }) {
     weightKilograms,
     isLarge: isLargeWeight(weightKilograms),
     isPerfect: Boolean(isPerfect),
+    weather: catchWeather,
   };
 }

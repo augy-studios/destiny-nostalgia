@@ -20,8 +20,12 @@ import { rarityById } from "./fish-data.js";
 import { buildFishModel, disposeObjectTree } from "./fish-models.js";
 import { buildPond, WATER_LEVEL } from "./scene-ponds.js";
 import { createGear } from "./scene-gear.js";
+import { createWater } from "./scene-water.js";
+import { applyWeatherToPond, createSceneWeather } from "./scene-weather.js";
+import { createStillWeather } from "./still-weather.js";
+import { FLASH_MILLISECONDS } from "./weather.js";
 
-export const THREE_URL = "/vendor/three/three.journey.r187.min.js";
+export const THREE_URL = "/vendor/three/three.fishing.r187.min.js";
 
 const DEFAULT_IMAGE_BASE = "/images/fishing/";
 const CONTEXT_GIVE_UP_MILLISECONDS = 3000;
@@ -186,6 +190,9 @@ export async function createPondScene(container, options) {
   let active = null;
   let isDisposed = false;
   let currentPondId = settings.pondId;
+  // Weather: the live weather (weather.js) both views follow, kept so the
+  // still view can take it over.
+  let currentWeather = null;
 
   // Swaps the 3D view for the still view (used when the context never comes back).
   function swapToStill() {
@@ -196,6 +203,7 @@ export async function createPondScene(container, options) {
       active.dispose();
     }
     active = createStillView(container, settings, currentPondId);
+    active.setWeather(currentWeather);
     if (settings.onViewChange !== null) {
       settings.onViewChange();
     }
@@ -255,6 +263,16 @@ export async function createPondScene(container, options) {
     setReducedMotion(flag) {
       motion.setExplicit(flag);
       active.setReducedMotion(motion.isReduced());
+    },
+    // Weather: follows a live weather (weather.js createWeather), or none
+    // (null, clear skies): rain, wind and lightning in the 3D view, a light
+    // tint, rain and flash in the still view.
+    setWeather(weather) {
+      currentWeather = weather;
+      if (weather === undefined) {
+        currentWeather = null;
+      }
+      active.setWeather(currentWeather);
     },
     // Frees everything: loop, timers, listeners, GPU memory and the canvas.
     dispose() {
@@ -327,6 +345,23 @@ function makeTimers() {
   };
 }
 
+// Weather: the seeds of scene-ponds.js POND_SETTINGS, which wobble each
+// pond's shore.
+const POND_SHORE_SEEDS = { edz: 11, nessus: 23, "throne-world": 37 };
+
+// Weather: the seed that wobbles this pond's shore, so the rain knows where
+// the water ends: the pond's own shoreSeed when it has one, else the table.
+function shoreSeedFor(pond, pondId) {
+  if (pond && Number.isFinite(pond.shoreSeed)) {
+    return pond.shoreSeed;
+  }
+  const seed = POND_SHORE_SEEDS[pondId];
+  if (seed === undefined) {
+    return 0;
+  }
+  return seed;
+}
+
 // The size a fish lies at on the bank, from its weight, in metres.
 function fishLengthFor(weightKilograms) {
   let weight = weightKilograms;
@@ -395,15 +430,38 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
   scene.add(hemisphere);
   const sun = new THREE.PointLight("#ffffff", 2, 0, 0);
   scene.add(sun);
-  const gear = createGear(THREE, { quality: settings.quality, waterLevel: WATER_LEVEL });
+  // The water: waves, splashes and rings (scene-water.js). It stays across
+  // pond changes; each pond hands it its own look.
+  const water = createWater(THREE, scene, { pondId: settings.pondId, quality: settings.quality, camera, waterLevel: WATER_LEVEL });
+  startUpCleanups.push(function freeWater() {
+    water.dispose();
+  });
+  water.setReducedMotion(startReduced);
+  const gear = createGear(THREE, { quality: settings.quality, waterLevel: WATER_LEVEL, water });
   startUpCleanups.push(function freeGear() {
     gear.dispose();
   });
   scene.add(gear.group);
-  const rippleRows = [];
-  for (let index = 0; index < gear.rippleCount; index += 1) {
-    rippleRows.push({ x: 0, y: 0, z: 99, w: 0 });
+  // Weather: rain, wind and lightning (scene-weather.js), following the
+  // live weather handed in by setWeather. The pond's own light is kept here
+  // so the weather can dim it and the lightning light it each frame.
+  let waterSurface = null;
+  if (typeof water.getSurfaceShader === "function") {
+    waterSurface = water.getSurfaceShader();
   }
+  const weatherLayer = createSceneWeather(THREE, scene, { quality: settings.quality, waterLevel: WATER_LEVEL, surface: waterSurface });
+  startUpCleanups.push(function freeWeather() {
+    weatherLayer.dispose();
+  });
+  weatherLayer.setReducedMotion(startReduced);
+  const weatherLight = {
+    hemisphereBase: { colour: new THREE.Color(), intensity: 1 },
+    sunBase: { intensity: 1 },
+    source: null,
+    unsubscribers: [],
+    lastCloudiness: 0,
+    lastWetness: 0,
+  };
   const state = {
     pondId: settings.pondId,
     pond: null,
@@ -418,6 +476,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     awakeUntil: 0,
     renderScale: 1,
     averageFrameMilliseconds: 16,
+    slowChecks: 0,
     frameCount: 0,
     chargeStart: -1,
     fish: null,
@@ -431,6 +490,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     fishTo: new THREE.Vector3(),
     fishDuration: 1,
     fishLandedAt: 0,
+    hasTailSplashed: false,
     focusTier: 0,
     nextAmbientRipple: 4,
     giveUpTimer: null,
@@ -477,6 +537,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     camera.fov = fieldOfView;
     camera.updateProjectionMatrix();
     gear.setView({ fovDegrees: fieldOfView, aspect: camera.aspect, pixelHeight: height * ratio });
+    water.setView({ fovDegrees: fieldOfView, pixelHeight: height * ratio });
     wake(1);
   }
   const resizeObserver = new ResizeObserver(() => {
@@ -496,10 +557,38 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       state.pond.dispose();
     }
     state.pondId = pondId;
-    const pond = buildPond(THREE, pondId, { quality: settings.quality, imageBase: settings.imageBase, isReducedMotion: state.isReduced });
+    const pond = buildPond(THREE, pondId, { quality: settings.quality, imageBase: settings.imageBase, isReducedMotion: state.isReduced, maximumAnisotropy: renderer.capabilities.getMaxAnisotropy() });
     state.pond = pond;
     scene.add(pond.group);
     scene.fog = pond.fog;
+    // Realistic look (scene-ponds.js pond.renderLook): the pond picks the
+    // tone mapping and exposure, and whether the sun casts shadows. The
+    // scenery never moves, so the shadow map is drawn once per pond (and
+    // again only when asked). The pond brings its own sun and sky light, so
+    // the two lights here are switched off for it.
+    if (pond.renderLook !== undefined) {
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = pond.renderLook.toneMapping;
+      renderer.toneMappingExposure = pond.renderLook.exposure;
+      renderer.shadowMap.enabled = pond.renderLook.hasShadows;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = true;
+      hemisphere.visible = pond.renderLook.hasOwnLights !== true;
+      sun.visible = pond.renderLook.hasOwnLights !== true;
+    }
+    // The water is scene-water.js's: the pond may hand over its own look
+    // (pond.waterLook, any keys of WATER_LOOKS); an older pond's own water
+    // mesh is kept hidden.
+    if (pond.water !== undefined && pond.water !== null && pond.water.mesh !== undefined) {
+      pond.water.mesh.visible = false;
+    }
+    let pondWaterLook = {};
+    if (pond.waterLook !== undefined && pond.waterLook !== null) {
+      pondWaterLook = pond.waterLook;
+    }
+    water.setPondLook(Object.assign({}, pondWaterLook, { pondId }));
+    water.settle();
     scene.background = new THREE.Color(pond.skyColour);
     hemisphere.color.set(pond.lighting.skyColour);
     hemisphere.groundColor.set(pond.lighting.groundColour);
@@ -507,6 +596,10 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     sun.color.set(pond.lighting.sunColour);
     sun.position.set(pond.lighting.sunPosition[0], pond.lighting.sunPosition[1], pond.lighting.sunPosition[2]);
     sun.intensity = pond.lighting.sunIntensity;
+    weatherLight.hemisphereBase.colour.copy(hemisphere.color);
+    weatherLight.hemisphereBase.intensity = hemisphere.intensity;
+    weatherLight.sunBase.intensity = sun.intensity;
+    weatherLayer.setShoreSeed(shoreSeedFor(pond, pondId));
     pond.setFocusTier(state.focusTier);
     pond.setReducedMotion(state.isReduced);
     removeFish();
@@ -586,9 +679,11 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       deltaSeconds = 1 / 60;
     }
     state.lastTime = now;
+    // A change of render size clears the canvas, so it is made before this
+    // frame is drawn, never after (a slow frame would show blank).
+    adaptResolution(deltaSeconds * 1000);
     advance(deltaSeconds);
     draw();
-    adaptResolution(deltaSeconds * 1000);
     if (!state.isReduced || performance.now() < state.awakeUntil || state.fishPhase !== "none" || state.chargeStart >= 0) {
       scheduleFrame();
     } else {
@@ -603,9 +698,8 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       const progress = (performance.now() - state.chargeStart) / TIMINGS.chargeMilliseconds;
       gear.setCharge(clamp(progress, 0, 1));
     }
+    water.update(state.totalSeconds, deltaSeconds);
     gear.update(deltaSeconds, camera);
-    gear.getRippleRows(rippleRows);
-    state.pond.setRipples(rippleRows);
     state.pond.update(state.totalSeconds);
     advanceFish(deltaSeconds);
     advanceAmbientRipples(deltaSeconds);
@@ -616,6 +710,61 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       camera.rotation.y = 0;
       camera.rotation.x = CAMERA_PITCH;
     }
+    advanceWeather(deltaSeconds);
+  }
+
+  // Weather: draws this moment's rain, wind and lightning, lights and dims
+  // the pond's light, and hands the look to the pond and its water.
+  function advanceWeather(deltaSeconds) {
+    let snapshot = null;
+    if (weatherLight.source !== null) {
+      snapshot = weatherLight.source.currentState();
+    }
+    camera.updateMatrixWorld();
+    let horizonColour = null;
+    if (scene.fog && scene.fog.color) {
+      horizonColour = scene.fog.color;
+    }
+    const layerResult = weatherLayer.update({
+      snapshot,
+      clock: state.totalSeconds,
+      deltaSeconds,
+      camera,
+      pixelHeight: renderer.domElement.height,
+      horizonColour,
+      hemisphere,
+      hemisphereBase: weatherLight.hemisphereBase,
+      sun,
+      sunBase: weatherLight.sunBase,
+      water,
+    });
+    applyWeatherToPond({ pond: state.pond, water, snapshot, layerResult });
+  }
+
+  // Weather: follows a live weather, or none. Under reduced motion the frame
+  // loop rests, so a strike wakes it for its flash and the sky's slow
+  // change wakes it now and then.
+  function followWeather(weather) {
+    for (const unsubscribe of weatherLight.unsubscribers) {
+      unsubscribe();
+    }
+    weatherLight.unsubscribers = [];
+    weatherLight.source = null;
+    if (weather !== null && weather !== undefined && typeof weather.currentState === "function") {
+      weatherLight.source = weather;
+      weatherLight.unsubscribers.push(weather.on("strike", function wakeForStrike() {
+        wake(FLASH_MILLISECONDS / 1000 + 0.1);
+      }));
+      weatherLight.unsubscribers.push(weather.on("change", function wakeForSky(snapshot) {
+        const hasMoved = Math.abs(snapshot.cloudiness - weatherLight.lastCloudiness) > 0.02 || Math.abs(snapshot.wetness - weatherLight.lastWetness) > 0.02;
+        if (hasMoved) {
+          weatherLight.lastCloudiness = snapshot.cloudiness;
+          weatherLight.lastWetness = snapshot.wetness;
+          wake(0.2);
+        }
+      }));
+    }
+    wake(1);
   }
 
   // Now and then a ring appears on the water when the focus meter is up.
@@ -630,7 +779,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     state.nextAmbientRipple = 3.4 - state.focusTier * 0.5 + Math.random() * 2;
     const area = state.pond.bobberArea;
     scratchVector.set(area.centreX + (Math.random() * 2 - 1) * area.halfWidth * 2.2, WATER_LEVEL, area.centreZ + (Math.random() * 2 - 1) * 3);
-    gear.addRipple(scratchVector, 0.55);
+    water.ripple(scratchVector, "rise");
   }
 
   // Moves the landed fish: the arc onto the bank, the flop, the pick-up.
@@ -647,8 +796,13 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       fish.group.position.y = lerp(state.fishFrom.y, state.fishTo.y, progress) + Math.sin(progress * Math.PI) * 2.0;
       fish.group.rotation.z = (1 - progress) * 5.5;
       fish.flop(state.fishTime * 1.4);
+      // A second, smaller splash as its tail clears the surface.
+      if (!state.hasTailSplashed && progress >= 0.08) {
+        state.hasTailSplashed = true;
+        water.splash(state.fishFrom, "fish-tail");
+      }
       if (progress >= 1) {
-        landFishNow();
+        landFishNow(false);
       }
     } else if (state.fishPhase === "fade") {
       const progress = clamp(state.fishTime / state.fishDuration, 0, 1);
@@ -669,14 +823,21 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     }
   }
 
-  // The fish has touched down: rest pose, start the flop and the glow.
-  function landFishNow() {
+  // The fish has touched down: rest pose, start the flop and the glow, and
+  // it shakes a few drops off onto the bank. `isQuiet` (the tab was hidden)
+  // skips the drops and their sound.
+  function landFishNow(isQuiet) {
     const fish = state.fish;
     state.fishPhase = "landed";
     state.fishTime = 0;
     fish.group.position.copy(state.fishBase);
     fish.group.rotation.z = 0;
     fish.flop(0);
+    if (isQuiet !== true) {
+      scratchVector.copy(state.fishBase);
+      scratchVector.y = Math.max(state.fishBase.y - 0.04, 0.02);
+      water.splash(scratchVector, "fish-bank", { eventName: "fish-lands", sizeScale: state.fishLength });
+    }
     if (state.isReduced) {
       state.fishGlow = 1;
       fish.setGlow(1);
@@ -702,6 +863,18 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     if (state.frameCount % 45 !== 0) {
       return;
     }
+    // Still slow at the lowest render scale for three checks in a row (about
+    // two seconds): step the quality down a tier instead. Never back up in
+    // the same visit, so it can't flip-flop.
+    if (state.renderScale <= RENDER_SCALE_FLOOR && state.averageFrameMilliseconds > 30) {
+      state.slowChecks = state.slowChecks + 1;
+      if (state.slowChecks >= 3) {
+        state.slowChecks = 0;
+        downgradeQuality();
+      }
+      return;
+    }
+    state.slowChecks = 0;
     let nextScale = state.renderScale;
     if (state.averageFrameMilliseconds > 26 && state.renderScale > RENDER_SCALE_FLOOR) {
       nextScale = Math.max(RENDER_SCALE_FLOOR, state.renderScale - 0.1);
@@ -714,16 +887,42 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     }
   }
 
+  // Drops one quality tier (high to medium to low) for everything that has
+  // tiers: the water, the weather and the pond, and the pixel ratio cap.
+  function downgradeQuality() {
+    let nextQuality = settings.quality;
+    if (settings.quality === "high") {
+      nextQuality = "medium";
+    } else if (settings.quality === "medium") {
+      nextQuality = "low";
+    }
+    if (nextQuality === settings.quality) {
+      return;
+    }
+    settings.quality = nextQuality;
+    water.setQuality(nextQuality);
+    if (typeof weatherLayer.setQuality === "function") {
+      weatherLayer.setQuality(nextQuality);
+    }
+    if (state.pond !== null && typeof state.pond.setQuality === "function") {
+      state.pond.setQuality(nextQuality);
+    }
+    state.renderScale = 1;
+    state.averageFrameMilliseconds = 16;
+    resize();
+  }
+
   /* Visibility and context loss. */
 
   // Jumps every animation to its end and resolves waiting Promises.
   function settleNow() {
     timers.settleNow();
     gear.settle();
+    water.settle();
     const fish = state.fish;
     if (fish !== null) {
       if (state.fishPhase === "arc") {
-        landFishNow();
+        landFishNow(true);
       } else if (state.fishPhase === "fade") {
         removeFish();
       }
@@ -901,10 +1100,11 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       state.fishGlow = 0;
       model.setGlow(0);
       scene.add(model.group);
-      gear.bigSplash(state.fishFrom, "#ffffff");
+      state.hasTailSplashed = false;
+      gear.bigSplash(state.fishFrom, state.fishLength);
       gear.hideBobber();
       if (state.isReduced) {
-        landFishNow();
+        landFishNow(false);
       } else {
         state.fishPhase = "arc";
         model.group.position.copy(state.fishFrom);
@@ -954,16 +1154,21 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     showDistantSplash() {
       const area = state.pond.bobberArea;
       scratchVector.set(area.centreX + (Math.random() * 2 - 1) * 9, WATER_LEVEL, -14 - Math.random() * 8);
-      gear.addSplash(scratchVector, "#ffffff", 1.4);
-      gear.addRipple(scratchVector, 1.2);
+      water.splash(scratchVector, "distant");
       wake(3);
     },
     // Turns reduced motion on or off for the gear, the pond and the camera.
     setReducedMotion(flag) {
       state.isReduced = flag;
       gear.setReducedMotion(flag);
+      water.setReducedMotion(flag);
       state.pond.setReducedMotion(flag);
+      weatherLayer.setReducedMotion(flag);
       wake(1);
+    },
+    // Weather: follows a live weather (weather.js), or none (null).
+    setWeather(weather) {
+      followWeather(weather);
     },
     resize,
     // Stops drawing (tab or view hidden); waiting Promises settle now.
@@ -990,6 +1195,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
         textures: information.memory.textures,
         frames: state.frameCount,
         isReduced: state.isReduced,
+        water: water.getStats(),
       };
     },
     // Frees the frame loop, timers, listeners, GPU memory and the canvas. Safe twice.
@@ -1011,6 +1217,9 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
         state.pond.dispose();
       }
       gear.dispose();
+      water.dispose();
+      followWeather(null);
+      weatherLayer.dispose();
       disposeObjectTree(scene);
       renderer.renderLists.dispose();
       renderer.dispose();
@@ -1041,6 +1250,8 @@ function createStillView(container, settings, startPondId) {
   wrapper.appendChild(ring);
   wrapper.appendChild(fish);
   container.appendChild(wrapper);
+  // Weather: a light tint, rain and flash over the still picture.
+  const stillWeather = createStillWeather(wrapper);
   let isDisposed = false;
   let isReduced = settings.reducedMotion;
   let hasFish = false;
@@ -1149,6 +1360,10 @@ function createStillView(container, settings, startPondId) {
       isReduced = flag;
       wrapper.classList.toggle("is-reduced", isReduced);
     },
+    // Weather: follows a live weather (weather.js), or none (null).
+    setWeather(weather) {
+      stillWeather.setWeather(weather);
+    },
     // The still view is plain CSS and fits itself.
     resize() {},
     // Nothing animates in the still view; waiting Promises settle now.
@@ -1168,6 +1383,7 @@ function createStillView(container, settings, startPondId) {
       }
       isDisposed = true;
       timers.cancelAll();
+      stillWeather.dispose();
       wrapper.remove();
     },
   };

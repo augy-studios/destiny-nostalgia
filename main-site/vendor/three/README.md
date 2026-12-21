@@ -1,4 +1,4 @@
-# Three.js for Destinillion's journey scene
+# Three.js for Destinillion's journey scene and the Fishing ponds
 
 `three.journey.r187.min.js` is three.js **r187 (npm three@0.187.0)**, cut down
 to the classes the journey scene uses (`js/play/destinillion-journey.js` and
@@ -30,7 +30,42 @@ npx esbuild@0.25.12 entry.js --bundle --format=esm --minify --legal-comments=inl
 To list the names the scene uses now:
 `grep -oh 'THREE\.[A-Za-z0-9_]*' js/play/destinillion-journey.js js/play/destinillion-bodies.js | sort -u`
 
-## Exports (57)
+## The Fishing build
+
+`three.fishing.r187.min.js` is the same three.js r187, built the same way, with
+the journey's 57 names plus 20 more the realistic ponds need (sun shadows,
+tone mapping, render targets for post effects, reflections and rain):
+`ACESFilmicToneMapping`, `AddEquation`, `DepthTexture`, `DirectionalLight`, `Float32BufferAttribute`, `HalfFloatType`, `LinearFilter`, `MeshLambertMaterial`, `NeutralToneMapping`, `NoToneMapping`, `Object3D`, `OrthographicCamera`, `PCFShadowMap`, `Plane`, `UniformsLib`, `UniformsUtils`, `UnsignedByteType`, `UnsignedIntType`, `Vector4`, `WebGLRenderTarget`.
+
+- `three.fishing.r187.min.js` sha256
+  `f48ce8ec36d1d8560ff764b4d641eeb2ebba5b66388bebeba2d555b39341d7ef`
+  (600,857 bytes, about 150 KB gzip)
+
+The fishing scene (`js/fishing/scene.js` `THREE_URL`), its thumbnails and
+journal load this file; Destinillion keeps loading the journey build. To
+rebuild, use the steps above with the names below in entry.js and
+`--outfile=three.fishing.r187.min.js`. Check: rebuilding the journey's 57
+names the same way gives the journey sha256 above byte for byte.
+
+To list the names the fishing code uses now:
+`grep -oh 'THREE\.[A-Za-z0-9_]*' js/fishing/*.js | sort -u`
+
+## Exports (fishing build, 77; the journey build has the 57 listed after it)
+
+ACESFilmicToneMapping AddEquation AdditiveBlending BackSide Box3 BoxGeometry BufferAttribute 
+BufferGeometry CanvasTexture CatmullRomCurve3 CircleGeometry ClampToEdgeWrapping Color 
+ConeGeometry CustomBlending CustomToneMapping CylinderGeometry DepthTexture DirectionalLight 
+DoubleSide DynamicDrawUsage Euler ExtrudeGeometry Float32BufferAttribute FrontSide Group 
+HalfFloatType HemisphereLight IcosahedronGeometry InstancedBufferAttribute 
+InstancedBufferGeometry InstancedMesh Line LineBasicMaterial LineSegments LinearFilter 
+MathUtils Matrix4 Mesh MeshBasicMaterial MeshLambertMaterial MeshStandardMaterial 
+NeutralToneMapping NoToneMapping NormalBlending Object3D OneFactor OrthographicCamera 
+PCFShadowMap PerspectiveCamera Plane PlaneGeometry PointLight Points Quaternion RepeatWrapping 
+RingGeometry SRGBColorSpace Scene ShaderChunk ShaderMaterial Shape SphereGeometry Sprite 
+SpriteMaterial TextureLoader TorusGeometry TubeGeometry UniformsLib UniformsUtils 
+UnsignedByteType UnsignedIntType Vector2 Vector3 Vector4 WebGLRenderTarget WebGLRenderer 
+
+## Journey build names (57)
 
 AdditiveBlending BackSide Box3 BoxGeometry BufferAttribute BufferGeometry CanvasTexture 
 CatmullRomCurve3 CircleGeometry ClampToEdgeWrapping Color ConeGeometry CustomBlending 

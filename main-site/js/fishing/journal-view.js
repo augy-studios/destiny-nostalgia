@@ -10,6 +10,13 @@ import { fishGlyphMarkup, formatWeight } from "./pond-view.js";
 import { escapeHtml } from "../ui.js";
 import { releasePictures, showPictures } from "../image-blob.js";
 
+// How the journal describes the weather a fish was first caught in.
+const FIRST_WEATHER_WORDS = {
+  clear: "Clear skies",
+  rain: "In the rain",
+  storm: "In a thunderstorm",
+};
+
 // The colour of the silhouette glyph for a fish not caught yet.
 const SILHOUETTE_COLOUR = "#10161a";
 // The thumbnail size in pixels for a card and for the detail panel.
@@ -314,6 +321,12 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
       rows = rows + `<div><dt>Caught</dt><dd>${entry.count} ${timesWord}</dd></div>`;
       rows = rows + `<div><dt>Heaviest</dt><dd>${escapeHtml(formatWeight(entry.heaviestKilograms))}${largeTag}</dd></div>`;
       rows = rows + `<div><dt>First caught</dt><dd>${escapeHtml(formatDate(entry.firstCaughtAt))}</dd></div>`;
+      // Weather: the sky the fish was first caught under (older journals
+      // don't know it, and then the row is left out).
+      const firstWeather = FIRST_WEATHER_WORDS[entry.firstWeather];
+      if (firstWeather !== undefined) {
+        rows = rows + `<div><dt>Weather</dt><dd>${escapeHtml(firstWeather)}</dd></div>`;
+      }
       if (entry.perfectCount > 0) {
         rows = rows + `<div><dt>Perfect Catches</dt><dd>${entry.perfectCount}</dd></div>`;
       }

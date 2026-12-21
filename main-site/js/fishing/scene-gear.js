@@ -1,11 +1,14 @@
-// Fishing: the player's gear in the 3D scene: rod, line, bobber, ripples and splashes.
+// Fishing: the player's gear in the 3D scene: rod, line and bobber.
 //
 // The rod is fixed to the camera (it follows the view, held at the lower
-// right). The line, bobber, ripples and droplets live in the world. Nothing
-// here decides anything: the session owns the timing, and this file only
-// animates to the same numbers. Every animation is a plain function of the
-// seconds since it started, so a hidden tab can jump straight to the end
-// state with settle().
+// right). The line and bobber live in the world; the bobber rides the
+// water's waves. Splashes and ripple rings belong to the water
+// (scene-water.js): the gear only says when and where, and names the moment
+// (lure-lands, bobber-bob, bite, hooked, fish-leaves-water) so the sound
+// layer can hear it. Nothing here decides anything: the session owns the
+// timing, and this file only animates to the same numbers. Every animation
+// is a plain function of the seconds since it started, so a hidden tab can
+// jump straight to the end state with settle().
 //
 // Only names from the vendored Three.js build are used (see
 // main-site/vendor/three/README.md).
@@ -13,8 +16,12 @@
 import { disposeObjectTree } from "./fish-models.js";
 
 const LINE_POINTS = 28;
-const DROPLET_COUNT = 110;
-const RIPPLE_COUNT = 10;
+// While the bobber rests it sends out a faint ring every so often, as it
+// dips on the swell (seconds between rings, and the random spread).
+const BOB_RING_SECONDS = 2.2;
+const BOB_RING_SPREAD = 0.8;
+// A wake of faint rings behind the bobber as it is wound in.
+const WAKE_RING_SECONDS = 0.15;
 const CAST_FLIGHT_FRACTION = 0.72;
 const ROD_LENGTH = 1.7;
 const ROD_SECTIONS = 4;
@@ -48,6 +55,9 @@ function smoothTowards(current, target, rate, deltaSeconds) {
 
 // Creates the gear. Returns an object with the world `group` to add to the
 // scene, plus the methods the scene calls (see the list at the return).
+// options: { quality, waterLevel, water } where water is the pond water from
+// scene-water.js (splashes, rings and the wave height); without it the gear
+// still works, with flat water and no splashes.
 export function createGear(THREE, options) {
   let settings = options;
   if (settings === undefined || settings === null) {
@@ -57,9 +67,9 @@ export function createGear(THREE, options) {
   if (settings.waterLevel !== undefined) {
     waterLevel = settings.waterLevel;
   }
-  let quality = "medium";
-  if (settings.quality !== undefined) {
-    quality = settings.quality;
+  let water = null;
+  if (settings.water !== undefined && settings.water !== null) {
+    water = settings.water;
   }
   const group = new THREE.Group();
   group.name = "fishing-gear";
@@ -91,6 +101,8 @@ export function createGear(THREE, options) {
     viewAspect: 1,
     pixelHeight: 800,
     landedCallbackTime: -1,
+    nextBobRing: BOB_RING_SECONDS,
+    nextWakeRing: 0,
   };
   const cameraPosition = new THREE.Vector3();
   const cameraQuaternion = new THREE.Quaternion();
@@ -156,42 +168,32 @@ export function createGear(THREE, options) {
   bobber.visible = false;
   group.add(bobber);
 
-  /* Droplets (a ring buffer of tiny points). */
+  /* The water: rings, splashes and the wave height. */
 
-  const droplets = buildDroplets(THREE);
-  group.add(droplets.points);
-
-  /* Ripples: the water shader draws them from this list. */
-
-  const ripples = [];
-  for (let index = 0; index < RIPPLE_COUNT; index += 1) {
-    ripples.push({ x: 0, z: 0, age: 99, strength: 0, isStatic: false, startedAt: -99 });
-  }
-  let nextRipple = 0;
-
-  // Starts a ring on the water at `position` (x and z are used).
-  function addRipple(position, strength) {
-    const ripple = ripples[nextRipple];
-    nextRipple = (nextRipple + 1) % RIPPLE_COUNT;
-    ripple.x = position.x;
-    ripple.z = position.z;
-    ripple.strength = strength;
-    ripple.startedAt = state.elapsed;
-    ripple.isStatic = state.isReduced;
+  // Starts a ring on the water at `position` (x and z are used). `kind` is
+  // a strength number, a name from scene-water.js's RIPPLE_KINDS, or
+  // { strength, size }.
+  function addRipple(position, kind) {
+    if (water !== null) {
+      water.ripple(position, kind);
+    }
   }
 
-  // Throws a burst of droplets from `position`. `strength` is about 0.5 (a
-  // plop) to 2 (a fish leaving the water).
-  function addSplash(position, colour, strength) {
-    let splashStrength = strength;
-    if (splashStrength === undefined) {
-      splashStrength = 1;
+  // Throws a splash at `position`: `kind` names one of scene-water.js's
+  // SPLASH_KINDS, and `extra` may name the moment ({ eventName, isPerfect,
+  // sizeScale }) so the sound layer hears it.
+  function addSplash(position, kind, extra) {
+    if (water !== null) {
+      water.splash(position, kind, extra);
     }
-    if (state.isReduced) {
-      return;
+  }
+
+  // The water's height at (x, z) right now, waves and all.
+  function waterHeightAt(pointX, pointZ) {
+    if (water === null) {
+      return waterLevel;
     }
-    const count = Math.round(14 * splashStrength + 6);
-    droplets.burst(THREE, position, colour, count, splashStrength);
+    return water.heightAt(pointX, pointZ);
   }
 
   /* Views and layout. */
@@ -203,7 +205,6 @@ export function createGear(THREE, options) {
     const halfHeight = Math.tan((view.fovDegrees * Math.PI) / 360);
     state.viewHalfWidth = halfHeight * view.aspect;
     state.pixelHeight = view.pixelHeight;
-    droplets.setPixelHeight(view.pixelHeight);
     layoutRod();
   }
 
@@ -265,7 +266,7 @@ export function createGear(THREE, options) {
     return bend;
   }
 
-  // Moves the bobber, line, ripples and droplets forward by `deltaSeconds`
+  // Moves the bobber, line and its rings forward by `deltaSeconds`
   // and follows `camera` with the rod.
   function update(deltaSeconds, camera) {
     state.elapsed = state.elapsed + deltaSeconds;
@@ -294,7 +295,7 @@ export function createGear(THREE, options) {
     if (state.reelTime >= 0) {
       advanceReel(deltaSeconds);
     }
-    droplets.update(deltaSeconds);
+    advanceBobRings(deltaSeconds);
     camera.updateMatrixWorld(true);
     camera.getWorldPosition(cameraPosition);
     camera.getWorldQuaternion(cameraQuaternion);
@@ -332,15 +333,52 @@ export function createGear(THREE, options) {
     }
   }
 
-  // The bobber has reached the water: plop, rings, a small splash.
-  function landBobber() {
+  // The bobber has reached the water: it plunges and pops back up inside a
+  // tiny crown of water, and a ring spreads. `isQuiet` (the tab was hidden)
+  // leaves just the ring, with no splash and no sound.
+  function landBobber(isQuiet) {
     state.bobberFlying = false;
     state.bobberPosition.copy(state.castTo);
-    state.bobberPosition.y = waterLevel;
+    state.bobberPosition.y = waterHeightAt(state.castTo.x, state.castTo.z);
     state.slackTarget = 0.3;
-    addRipple(state.bobberPosition, 1);
-    addSplash(state.bobberPosition, "#ffffff", 0.7);
+    state.nextBobRing = BOB_RING_SECONDS + Math.random() * BOB_RING_SPREAD;
+    if (isQuiet === true) {
+      addRipple(state.bobberPosition, { strength: 1, size: 0.8 });
+    } else {
+      addSplash(state.bobberPosition, "lure", { eventName: "lure-lands" });
+      if (!state.isReduced) {
+        state.dipValue = 0.55;
+      }
+    }
     state.landedCallbackTime = state.elapsed;
+  }
+
+  // While the bobber rests on the water, a faint ring now and then as it
+  // dips on the swell; while it is wound in, a wake of faint rings.
+  function advanceBobRings(deltaSeconds) {
+    if (!state.bobberVisible || state.bobberFlying || state.isReduced) {
+      return;
+    }
+    if (state.reelTime >= 0) {
+      state.nextWakeRing = state.nextWakeRing - deltaSeconds;
+      if (state.nextWakeRing <= 0) {
+        state.nextWakeRing = WAKE_RING_SECONDS;
+        addRipple(state.bobberPosition, "wake");
+      }
+      return;
+    }
+    if (state.dipTarget > 0 || state.castTime >= 0) {
+      return;
+    }
+    state.nextBobRing = state.nextBobRing - deltaSeconds;
+    if (state.nextBobRing > 0) {
+      return;
+    }
+    state.nextBobRing = BOB_RING_SECONDS + Math.random() * BOB_RING_SPREAD;
+    addRipple(state.bobberPosition, "bobber-bob");
+    if (water !== null) {
+      water.emitEvent("bobber-bob", state.bobberPosition, { strength: 0.15, size: 0.05 });
+    }
   }
 
   // Winds the bobber in toward the player over the water.
@@ -348,11 +386,9 @@ export function createGear(THREE, options) {
     state.reelTime = state.reelTime + deltaSeconds;
     const progress = clamp(state.reelTime / state.reelDuration, 0, 1);
     const eased = easeOutCubic(progress);
-    state.bobberPosition.set(
-      lerp(state.reelFrom.x, state.reelFrom.x * 0.1, eased),
-      waterLevel,
-      lerp(state.reelFrom.z, -2.8, eased),
-    );
+    const pointX = lerp(state.reelFrom.x, state.reelFrom.x * 0.1, eased);
+    const pointZ = lerp(state.reelFrom.z, -2.8, eased);
+    state.bobberPosition.set(pointX, waterHeightAt(pointX, pointZ), pointZ);
     if (progress >= 1) {
       state.reelTime = -1;
       state.bobberVisible = false;
@@ -368,11 +404,13 @@ export function createGear(THREE, options) {
     }
     bobber.position.copy(state.bobberPosition);
     if (!state.bobberFlying) {
+      // It rides the waves, with a little bob of its own on top.
       let bob = 0;
       if (!state.isReduced && state.reelTime < 0) {
-        bob = Math.sin(state.elapsed * 2.1) * 0.014 + Math.sin(state.elapsed * 3.3 + 1) * 0.008;
+        bob = Math.sin(state.elapsed * 2.1) * 0.007 + Math.sin(state.elapsed * 3.3 + 1) * 0.004;
       }
-      bobber.position.y = waterLevel + 0.03 + bob - state.dipValue * 0.19;
+      const surface = waterHeightAt(state.bobberPosition.x, state.bobberPosition.z);
+      bobber.position.y = surface + 0.03 + bob - state.dipValue * 0.19;
       bobber.rotation.z = Math.sin(state.elapsed * 1.7) * 0.05 * (1 - state.dipValue);
     } else {
       bobber.rotation.z = state.elapsed * 6;
@@ -425,7 +463,7 @@ export function createGear(THREE, options) {
     state.lineFlash = 0;
     state.chargeValue = state.chargeTarget;
     if (state.bobberFlying) {
-      landBobber();
+      landBobber(true);
     }
     if (state.reelTime >= 0) {
       state.reelTime = -1;
@@ -434,7 +472,6 @@ export function createGear(THREE, options) {
     }
     state.dipValue = state.dipTarget;
     state.slackValue = state.slackTarget;
-    droplets.clear();
   }
 
   return {
@@ -460,7 +497,7 @@ export function createGear(THREE, options) {
         state.bobberFlying = false;
         state.bobberPosition.copy(state.castTo);
         state.slackTarget = 0.3;
-        addRipple(state.bobberPosition, 1);
+        addSplash(state.bobberPosition, "lure", { eventName: "lure-lands" });
         return;
       }
       state.castTime = 0;
@@ -489,14 +526,16 @@ export function createGear(THREE, options) {
       state.dipTarget = 1;
       state.lineFlash = 1;
       state.slackTarget = 0.03;
-      addRipple(state.bobberPosition, 0.7);
-      addSplash(state.bobberPosition, "#ffffff", 0.45);
+      addSplash(state.bobberPosition, "bite", { eventName: "bite" });
     },
-    // Lets the bobber bob back up and the line go slack.
+    // Lets the bobber bob back up (a small ring as it pops up) and the line go slack.
     raiseBobber() {
       state.dipTarget = 0;
       state.slackTarget = 0.5;
       state.lineFlash = 0;
+      if (state.bobberVisible) {
+        addRipple(state.bobberPosition, "raise");
+      }
     },
     // Jerks the rod up. A "perfect" hook adds a brighter, golden splash.
     jerk(hookQuality) {
@@ -504,17 +543,19 @@ export function createGear(THREE, options) {
       state.jerkQuality = hookQuality;
       state.lineFlash = 0;
       if (hookQuality === "perfect") {
-        addSplash(state.bobberPosition, "#ffe27a", 1.6);
-        addRipple(state.bobberPosition, 1.5);
+        addSplash(state.bobberPosition, "hook-perfect", { eventName: "hooked", isPerfect: true });
       } else {
-        addSplash(state.bobberPosition, "#ffffff", 0.9);
-        addRipple(state.bobberPosition, 1);
+        addSplash(state.bobberPosition, "hook", { eventName: "hooked" });
       }
     },
-    // A fish leaving the water: a bigger splash and rings, and the rod bends.
-    bigSplash(position, colour) {
-      addSplash(position, colour, 2);
-      addRipple(position, 1.6);
+    // A fish leaving the water: a big crown, drops and rings, and the rod
+    // bends. `sizeScale` is the fish's length in metres (about 0.3 to 1.2).
+    bigSplash(position, sizeScale) {
+      let scale = 1;
+      if (typeof sizeScale === "number") {
+        scale = sizeScale;
+      }
+      addSplash(position, "fish", { eventName: "fish-leaves-water", sizeScale: scale });
       state.liftTime = 0;
     },
     addRipple,
@@ -560,28 +601,7 @@ export function createGear(THREE, options) {
         settle();
       }
     },
-    // The current ripples as plain rows [x, z, age, strength] for the water shader.
-    // Moving ripples grow with time; static ones stay a fixed ring and fade.
-    getRippleRows(rows) {
-      for (let index = 0; index < RIPPLE_COUNT; index += 1) {
-        const ripple = ripples[index];
-        const realAge = state.elapsed - ripple.startedAt;
-        const row = rows[index];
-        row.x = ripple.x;
-        row.y = ripple.z;
-        if (ripple.isStatic) {
-          row.z = 0.9;
-          row.w = ripple.strength * clamp(1 - realAge / 1.6, 0, 1);
-        } else {
-          row.z = realAge;
-          row.w = ripple.strength;
-        }
-        if (realAge > 3.2) {
-          row.w = 0;
-        }
-      }
-    },
-    // Seconds of gear time so far (the clock the ripples use).
+    // Seconds of gear time so far.
     getElapsed() {
       return state.elapsed;
     },
@@ -590,11 +610,9 @@ export function createGear(THREE, options) {
       target.copy(tipWorld);
       return target;
     },
-    rippleCount: RIPPLE_COUNT,
-    // Frees the rod, line, bobber and droplets.
+    // Frees the rod, line and bobber (the water frees its own splashes).
     dispose() {
       disposeObjectTree(group);
-      droplets.dispose();
     },
   };
 }
@@ -653,100 +671,4 @@ function buildRod(THREE, rodAxis) {
   const tipRing = new THREE.Mesh(new THREE.SphereGeometry(0.005, 6, 5), metalMaterial);
   tipAnchor.add(tipRing);
   return { joints, tipAnchor };
-}
-
-// Builds the ring buffer of tiny droplets and the small shader that draws them.
-function buildDroplets(THREE) {
-  const positions = new Float32Array(DROPLET_COUNT * 3);
-  const sizes = new Float32Array(DROPLET_COUNT);
-  const alphas = new Float32Array(DROPLET_COUNT);
-  const colours = new Float32Array(DROPLET_COUNT * 3);
-  const velocities = new Float32Array(DROPLET_COUNT * 3);
-  const lives = new Float32Array(DROPLET_COUNT);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
-  geometry.setAttribute("size", new THREE.BufferAttribute(sizes, 1).setUsage(THREE.DynamicDrawUsage));
-  geometry.setAttribute("alpha", new THREE.BufferAttribute(alphas, 1).setUsage(THREE.DynamicDrawUsage));
-  geometry.setAttribute("tint", new THREE.BufferAttribute(colours, 3).setUsage(THREE.DynamicDrawUsage));
-  const material = new THREE.ShaderMaterial({
-    uniforms: { pixelScale: { value: 400 } },
-    vertexShader: "attribute float size; attribute float alpha; attribute vec3 tint; varying float vAlpha; varying vec3 vTint; uniform float pixelScale; void main() { vAlpha = alpha; vTint = tint; vec4 viewPosition = modelViewMatrix * vec4(position, 1.0); gl_PointSize = max(size * pixelScale / max(-viewPosition.z, 0.5), 1.5); gl_Position = projectionMatrix * viewPosition; }",
-    fragmentShader: "varying float vAlpha; varying vec3 vTint; void main() { float distanceFromCentre = length(gl_PointCoord - vec2(0.5)); if (distanceFromCentre > 0.5) { discard; } float soft = 1.0 - distanceFromCentre * 2.0; gl_FragColor = vec4(vTint, vAlpha * soft); }",
-    transparent: true,
-    depthWrite: false,
-  });
-  const points = new THREE.Points(geometry, material);
-  points.frustumCulled = false;
-  points.renderOrder = 6;
-  for (let index = 0; index < DROPLET_COUNT; index += 1) {
-    positions[index * 3 + 1] = -50;
-  }
-  let next = 0;
-  const tint = new THREE.Color();
-  return {
-    points,
-    // Scales the point size with the screen so droplets look right at any size.
-    setPixelHeight(pixelHeight) {
-      material.uniforms.pixelScale.value = pixelHeight * 0.35;
-    },
-    // Throws `count` droplets up and out from `origin`.
-    burst(threeLibrary, origin, colour, count, strength) {
-      tint.set(colour);
-      for (let step = 0; step < count; step += 1) {
-        const index = next;
-        next = (next + 1) % DROPLET_COUNT;
-        const angle = Math.random() * Math.PI * 2;
-        const spread = (0.25 + Math.random() * 0.9) * strength;
-        positions[index * 3] = origin.x;
-        positions[index * 3 + 1] = origin.y + 0.05;
-        positions[index * 3 + 2] = origin.z;
-        velocities[index * 3] = Math.cos(angle) * spread * 0.9;
-        velocities[index * 3 + 1] = (1.4 + Math.random() * 1.6) * (0.6 + strength * 0.4);
-        velocities[index * 3 + 2] = Math.sin(angle) * spread * 0.9;
-        sizes[index] = 0.05 + Math.random() * 0.05;
-        alphas[index] = 0.9;
-        colours[index * 3] = tint.r;
-        colours[index * 3 + 1] = tint.g;
-        colours[index * 3 + 2] = tint.b;
-        lives[index] = 0.7 + Math.random() * 0.5;
-      }
-    },
-    // Moves every live droplet by gravity and fades it out.
-    update(deltaSeconds) {
-      for (let index = 0; index < DROPLET_COUNT; index += 1) {
-        if (lives[index] <= 0) {
-          continue;
-        }
-        lives[index] = lives[index] - deltaSeconds;
-        velocities[index * 3 + 1] = velocities[index * 3 + 1] - 9 * deltaSeconds;
-        positions[index * 3] = positions[index * 3] + velocities[index * 3] * deltaSeconds;
-        positions[index * 3 + 1] = positions[index * 3 + 1] + velocities[index * 3 + 1] * deltaSeconds;
-        positions[index * 3 + 2] = positions[index * 3 + 2] + velocities[index * 3 + 2] * deltaSeconds;
-        alphas[index] = Math.max(0, Math.min(lives[index] * 1.6, 0.9));
-        if (lives[index] <= 0) {
-          alphas[index] = 0;
-          positions[index * 3 + 1] = -50;
-        }
-      }
-      geometry.getAttribute("position").needsUpdate = true;
-      geometry.getAttribute("alpha").needsUpdate = true;
-      geometry.getAttribute("size").needsUpdate = true;
-      geometry.getAttribute("tint").needsUpdate = true;
-    },
-    // Removes every droplet at once.
-    clear() {
-      for (let index = 0; index < DROPLET_COUNT; index += 1) {
-        lives[index] = 0;
-        alphas[index] = 0;
-        positions[index * 3 + 1] = -50;
-      }
-      geometry.getAttribute("position").needsUpdate = true;
-      geometry.getAttribute("alpha").needsUpdate = true;
-    },
-    // Frees the droplet geometry and material.
-    dispose() {
-      geometry.dispose();
-      material.dispose();
-    },
-  };
 }

@@ -481,6 +481,8 @@
   .fishing-card { left: 60px; width: calc(100% - 70px); bottom: 128px; }
   .fishing-feed { width: 70%; top: 170px; right: 10px; }
   .fishing-hud-top { flex-wrap: wrap; }
+  /* a short volume slider, so Journal and Sound stay on one row above the status line */
+  .fishing-hud .volume-slider { min-width: 60px; max-width: 84px; }
   .fishing-progress-row { grid-template-columns: 90px 1fr auto; }
 }
 

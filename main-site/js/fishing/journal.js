@@ -40,7 +40,22 @@ function badgeFishIds(badge) {
 }
 
 // The journal format this version of the game writes and reads.
+// Each fish entry is { count, heaviestKilograms, firstCaughtAt,
+// lastCaughtAt, largeCount, perfectCount, ponds, firstWeather }.
+// firstWeather ("clear", "rain" or "storm") is the weather the fish was
+// first caught in. It was added with the weather, without a new version:
+// entries saved before then have no firstWeather and read it as null
+// (not known), never as clear.
 const JOURNAL_VERSION = 1;
+const WEATHER_KINDS = ["clear", "rain", "storm"];
+
+// A stored weather kind, or null when it is missing or not one we know.
+function weatherOrNull(value) {
+  if (WEATHER_KINDS.includes(value)) {
+    return value;
+  }
+  return null;
+}
 
 // A fresh, empty journal.
 function emptyData() {
@@ -89,6 +104,7 @@ function cleanEntry(entry) {
     largeCount: numberOr(entry.largeCount, 0),
     perfectCount: numberOr(entry.perfectCount, 0),
     ponds,
+    firstWeather: weatherOrNull(entry.firstWeather),
   };
 }
 
@@ -305,7 +321,7 @@ export function createJournal({ storage } = {}) {
       let isNewHeaviest = false;
       let entry = existing;
       if (isFirst) {
-        entry = { count: 0, heaviestKilograms: 0, firstCaughtAt: caughtAt, lastCaughtAt: caughtAt, largeCount: 0, perfectCount: 0, ponds: [] };
+        entry = { count: 0, heaviestKilograms: 0, firstCaughtAt: caughtAt, lastCaughtAt: caughtAt, largeCount: 0, perfectCount: 0, ponds: [], firstWeather: weatherOrNull(catchRecord.weather) };
         data.fish[fish.id] = entry;
       } else if (weight > entry.heaviestKilograms) {
         isNewHeaviest = true;
