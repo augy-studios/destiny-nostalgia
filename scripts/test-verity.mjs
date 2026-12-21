@@ -5,6 +5,7 @@
 // the logs. Run: node scripts/test-verity.mjs
 
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { GameSession } from "../main-site/js/engine/session.js";
 import { evaluate, setupState } from "../main-site/js/engine/rules.js";
 import { newSeed, seedFromNumber } from "../main-site/js/engine/seed.js";
@@ -421,15 +422,39 @@ check("36 legal inside deals: every room holds its own shape and a deal shape, t
 // Setup, looks, determinism
 // ---------------------------------------------------------------------------
 
-check("the looks list holds at least 18 shells and 18 helmets, each with a name and a Bungie path", () => {
-  assert.ok(LOOKS.shells.length >= 18 && LOOKS.helmets.length >= 18);
+check("the looks list holds at least 18 shells and 18 helmets, each with a name and a picture saved on the site", () => {
+  assert.ok(LOOKS.shells.length >= 18);
+  assert.ok(LOOKS.helmets.length >= 18);
+  const sw = readFileSync(new URL("../main-site/sw.js", import.meta.url), "utf8");
   for (const look of [...LOOKS.shells, ...LOOKS.helmets]) {
-    assert.ok(look.name.length > 0 && look.icon.startsWith("/common/destiny2_content/"));
+    assert.ok(look.name.length > 0);
+    assert.match(look.icon, /^\/images\/verity\/looks\/[a-z0-9-]+\.webp$/);
+    assert.ok(existsSync(new URL(`../main-site${look.icon}`, import.meta.url)), look.icon);
+    assert.ok(sw.includes(`"${look.icon}"`), `${look.icon} is precached`);
+    assert.equal(iconUrl(look.icon), look.icon);
   }
   assert.equal(BOT_NAMES.length >= 12, true);
   assert.equal(GUARDIAN_COLOURS.length, 6);
-  assert.equal(iconUrl("/x.jpg"), "https://www.bungie.net/x.jpg");
+  assert.equal(iconUrl("https://www.bungie.net/x.jpg"), "");
+  assert.equal(iconUrl("/common/destiny2_content/icons/x.jpg"), "");
   assert.equal(iconUrl(""), "");
+});
+
+check("no Verity or Oracles file in the page names bungie.net or puts a picture address in CSS", () => {
+  const files = [
+    "js/games/verity-looks.js", "js/games/verity-view.js", "js/games/verity.js", "js/games/oracles.js",
+    "js/play/verity.js", "js/play/verity-scene-common.js", "js/play/verity-scene-hall.js", "js/play/verity-scene-inside.js",
+    "js/play/oracles.js", "js/play/oracles-scene.js", "js/play/coop-core.js",
+  ];
+  for (const file of files) {
+    const text = readFileSync(new URL(`../main-site/${file}`, import.meta.url), "utf8");
+    assert.ok(!text.includes("bungie.net"), file);
+    assert.ok(!/<img[^>]*\ssrc=/.test(text), `${file} sets no <img src>`);
+  }
+  for (const file of ["css/verity.css", "css/oracles.css"]) {
+    const text = readFileSync(new URL(`../main-site/${file}`, import.meta.url), "utf8");
+    assert.ok(!/url\(/.test(text), `${file} has no url()`);
+  }
 });
 
 check("the four games have their own ids, codes, titles and variant links", () => {

@@ -34,6 +34,7 @@ import { hydrateIcons } from "../ui.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
+import { releasePictures, showPictures } from "../image-blob.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { autoAction, viewFor } from "../games/verity.js";
 import { iconUrl } from "../games/verity-looks.js";
@@ -44,16 +45,34 @@ import { SHAPE_WORDS, THREE_URL, safeText, shapePictureHtml } from "./verity-sce
 // The folder with the sound files, and how loud each plays (0 to 1) before the master volume.
 const SOUND_FOLDER = "/sounds/verity";
 const SOUND_LEVELS = {
-  take: 0.6,
-  send: 0.7,
-  dissect: 0.6,
-  swap: 0.7,
+  pickup: 0.6,
+  deposit: 0.7,
+  fuse: 0.7,
+  "statue-change": 0.7,
   wrong: 0.7,
   wipe: 0.8,
-  revive: 0.8,
+  ghost: 0.8,
+  "respawn-restricted": 0.6,
+  complete: 0.8,
+  "activity-complete": 0.8,
   tick: 0.4,
   leave: 0.7,
 };
+
+// The pictures behind the scene: the Salvation's Edge banner for the hall (a
+// smaller one on narrow screens) and the Verity room for the inside rooms.
+const HALL_BACKDROP_PATH = "/images/verity/se-bg.webp";
+const SMALL_HALL_BACKDROP_PATH = "/images/verity/se-bg-640.webp";
+const ROOM_BACKDROP_PATH = "/images/verity/verity-statues-1280.webp";
+const WIDE_SCREEN_QUERY = "(min-width: 640px)";
+
+// The hall picture that suits this screen's width.
+function hallBackdropPath() {
+  if (typeof window.matchMedia === "function" && window.matchMedia(WIDE_SCREEN_QUERY).matches) {
+    return HALL_BACKDROP_PATH;
+  }
+  return SMALL_HALL_BACKDROP_PATH;
+}
 
 // How often the screen asks autoAction and refreshes the view (milliseconds).
 const TICK_MILLISECONDS = 200;
@@ -291,7 +310,10 @@ export function play(element, run, { over, done, leave }) {
       <div class="vy-bar-timer"><span class="vy-timer-label" data-timer-label></span> <b class="vy-timer" data-timer></b></div>
       <div class="vy-bar-sound"></div>
     </div>
-    <div class="vy-scene" data-scene></div>
+    <div class="vy-scene" data-scene>
+      <img class="vy-scene-bg vy-scene-bg-hall" data-picture="${hallBackdropPath()}" alt="" decoding="async">
+      <img class="vy-scene-bg vy-scene-bg-room" data-picture="${ROOM_BACKDROP_PATH}" alt="" decoding="async">
+    </div>
     <p class="vy-status" data-status role="status" aria-live="polite"></p>
     <div class="vy-panel" data-panel></div>
     <div class="vy-lower">
@@ -472,6 +494,16 @@ export function play(element, run, { over, done, leave }) {
     if (view.inside !== null) {
       handBefore = view.inside.hand;
     }
+    let outsideHandBefore = null;
+    let wasHalfStaged = false;
+    if (view.outside !== null) {
+      outsideHandBefore = view.outside.hand;
+      for (const statue of view.outside.statues) {
+        if (statue.stagedShape !== null) {
+          wasHalfStaged = true;
+        }
+      }
+    }
     let carriedColour = null;
     if (view.ghosts !== null && view.ghosts.carrying !== null) {
       carriedColour = view.guardians[view.ghosts.carrying].colour;
@@ -488,7 +520,7 @@ export function play(element, run, { over, done, leave }) {
       player.play("wrong");
       return false;
     }
-    playActionSound(act, handBefore);
+    playActionSound(act, { handBefore, outsideHandBefore, wasHalfStaged });
     if (scene !== null) {
       if (act === "send" && handBefore !== null) {
         scene.notify({ kind: "send", n: index, shape: handBefore });
@@ -503,14 +535,30 @@ export function play(element, run, { over, done, leave }) {
     return true;
   }
 
-  // The sound that goes with an accepted action.
-  function playActionSound(act, handBefore) {
-    if (act === "take" || act === "pick" || act === "carry" || act === "kill") {
-      player.play("take");
+  // The sound that goes with an accepted action. `before` holds the hands and
+  // whether half a dissection was waiting, from just before the action.
+  // Picking up a flat shape while you already hold one fuses the two. The
+  // first half of a dissection is a deposit; the second half changes two
+  // statues, and announceChanges plays that (it hears teammates and bots too).
+  function playActionSound(act, before) {
+    if (act === "take" || act === "pick") {
+      let held = before.outsideHandBefore;
+      if (act === "take") {
+        held = before.handBefore;
+      }
+      if (held !== null && held.length === 1) {
+        player.play("fuse");
+      } else {
+        player.play("pickup");
+      }
+    } else if (act === "carry") {
+      player.play("pickup");
     } else if (act === "send" || act === "dep") {
-      player.play("send");
+      player.play("deposit");
     } else if (act === "dis") {
-      player.play("dissect");
+      if (!before.wasHalfStaged) {
+        player.play("deposit");
+      }
     } else if (act === "exit") {
       if (view.inside !== null && view.inside.canExit) {
         player.play("leave");
@@ -561,13 +609,23 @@ export function play(element, run, { over, done, leave }) {
     if (view.round !== previousView.round && view.phase !== "done") {
       statusMessage = `Round ${view.round + 1} of ${view.rounds}.`;
     }
+    let isWiping = false;
     if (view.outcome !== previousView.outcome && view.outcome !== null) {
       if (view.outcome === "won") {
         statusMessage = "Nice one! Round cleared.";
+        if (view.phase === "done") {
+          player.play("activity-complete");
+        } else {
+          player.play("complete");
+        }
       } else {
         statusMessage = "The team wiped. That's the run.";
         player.play("wipe");
+        isWiping = true;
       }
+    }
+    if (view.outside !== null && previousView.outside !== null && view.outside.swaps > previousView.outside.swaps) {
+      player.play("statue-change");
     }
     let aliveBefore = 0;
     for (const entry of previousView.guardians) {
@@ -582,8 +640,11 @@ export function play(element, run, { over, done, leave }) {
       }
     }
     if (aliveNow > aliveBefore) {
-      player.play("revive");
+      player.play("ghost");
       statusMessage = "A Ghost brought someone back.";
+    }
+    if (aliveNow < aliveBefore && !isWiping) {
+      player.play("respawn-restricted");
     }
     if (view.callouts.length > previousView.callouts.length) {
       const newest = view.callouts[view.callouts.length - 1];
@@ -723,7 +784,7 @@ export function play(element, run, { over, done, leave }) {
     }
     let pictureHtml = "";
     if (address !== "") {
-      pictureHtml = `<img class="vy-chip-icon" src="${safeText(address)}" alt="" width="28" height="28" data-fallback="" data-colour="${safeText(entry.colour)}" referrerpolicy="no-referrer">`;
+      pictureHtml = `<img class="vy-chip-icon" data-picture="${safeText(address)}" alt="" width="28" height="28" decoding="async" data-fallback="" data-colour="${safeText(entry.colour)}">`;
     }
     return `${pictureHtml}<small>${safeText(shellName)}</small>`;
   }
@@ -1139,8 +1200,8 @@ export function play(element, run, { over, done, leave }) {
     submit({ k: "call", h: callPicks.h, p: callPicks.p }, "call", null);
   }
 
-  // A picture that cannot load (a Bungie icon, offline) turns into the guardian's
-  // colour and first letter.
+  // A guardian's picture that cannot load (offline, say) turns into the
+  // guardian's colour and first letter.
   function onImageError(event) {
     const image = event.target;
     if (!(image instanceof HTMLImageElement) || !image.hasAttribute("data-colour")) {
@@ -1153,6 +1214,15 @@ export function play(element, run, { over, done, leave }) {
     image.replaceWith(replacement);
   }
   root.addEventListener("error", onImageError, true);
+  root.addEventListener("picture-error", onImageError);
+
+  // Every picture on this screen asks for its file with data-picture; this
+  // shows each new one as a blob: picture as soon as it is drawn.
+  const pictureWatcher = new MutationObserver(() => {
+    showPictures(root);
+  });
+  pictureWatcher.observe(root, { childList: true, subtree: true });
+  showPictures(root);
 
   /* Start. */
 
@@ -1190,6 +1260,9 @@ export function play(element, run, { over, done, leave }) {
       panelElement.removeEventListener("click", onPanelClick);
       panelElement.removeEventListener("change", onPanelChange);
       root.removeEventListener("error", onImageError, true);
+      root.removeEventListener("picture-error", onImageError);
+      pictureWatcher.disconnect();
+      releasePictures(root);
       stopFollowingSettings();
       soundToggle.destroy();
       player.dispose();

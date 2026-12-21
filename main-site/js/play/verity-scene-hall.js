@@ -10,9 +10,9 @@
 // onPick({ act, n }) hears a click on a statue ("dis", n = the statue), a knight
 // ("kill"), the ogre ("ogre"), a floor shape ("pick", n = the item), a Ghost
 // ("carry", n = the guardian) or a pedestal ("dep", n = the pedestal). Each has a
-// button in the control panel too. Bungie's shell and helmet pictures are HTML
-// labels placed over the scene (no textures from other sites). options.iconUrl(path)
-// turns a stored icon path into an address. See verity-scene-common.js.
+// button in the control panel too. The shell and helmet pictures (Bungie's,
+// saved on the site) are HTML labels placed over the scene. options.iconUrl(path)
+// checks a stored icon path. See verity-scene-common.js.
 
 import { createSceneHost, safeText, shapePictureHtml, SHAPE_WORDS } from "./verity-scene-common.js";
 
@@ -45,8 +45,9 @@ export function createHallScene(container, options) {
 }
 
 // A small chip with a guardian's helmet or shell picture and name, as HTML for
-// a label. The picture falls back to the guardian's colour and first letter if
-// it cannot load (the play screen listens for the load error).
+// a label. The picture asks for its file with data-picture (the play screen
+// shows it as a blob: picture) and falls back to the guardian's colour and
+// first letter if it cannot load (the play screen listens for that).
 export function guardianChipHtml(guardian, picture, iconUrl) {
   const entry = guardian[picture];
   let address = "";
@@ -56,7 +57,7 @@ export function guardianChipHtml(guardian, picture, iconUrl) {
   const initial = safeText(guardian.name.charAt(0));
   let imageHtml = `<span class="vy-chip-initial" style="background:${safeText(guardian.colour)}">${initial}</span>`;
   if (address !== "") {
-    imageHtml = `<img class="vy-chip-icon" src="${safeText(address)}" alt="" width="28" height="28" data-fallback="${initial}" data-colour="${safeText(guardian.colour)}" referrerpolicy="no-referrer">`;
+    imageHtml = `<img class="vy-chip-icon" data-picture="${safeText(address)}" alt="" width="28" height="28" decoding="async" data-fallback="${initial}" data-colour="${safeText(guardian.colour)}">`;
   }
   return `<span class="vy-chip">${imageHtml}<b>${safeText(guardian.name)}</b></span>`;
 }

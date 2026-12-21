@@ -257,8 +257,10 @@ the oracles appear and the player has 12 seconds to shoot them in the same order
 - The screen: `js/play/oracles.js` (control panel, keys, the timers), `js/play/oracles-scene.js` (Three.js
   ring with a CSS still view when WebGL is missing), `css/oracles.css`. Test hooks: `data-act`,
   `data-spot`, `[data-status]`, `[data-timer]`.
-- Sounds: the seven real oracle tones in `sounds/oracles/`; `negation.mp3`, `shatter.mp3` and
-  `clear.mp3` are stand-ins (see `sounds/oracles/CREDITS.md`). Images: `images/oracles/`.
+- Sounds (`sounds/oracles/`, all from Destiny 2, see its `CREDITS.md`): the seven oracle tones,
+  `shatter`, `complete` (a wave cleared), `marked-for-negation` (a wrong shot), and in Ranked
+  `ritual-of-negation` when the wave's time would have run out, then `team-wipe`. Images:
+  `images/oracles/`, shown as an `<img data-picture>` layer behind the ring, not a CSS background.
 
 ## Verity
 
@@ -271,15 +273,19 @@ Verity is Salvation's Edge's statue puzzle: three rounds (Full encounter: three 
   of the dead) and **Full encounter** (`verity-full`, `VF`).
 - A ranked run is always solo with five bots. The rules are `js/games/verity-*.js`
   (`verity-ops.js` is the rules core, `verity-bots.js` the bots, `verity-view.js` what one guardian may
-  see, `verity-looks.js` the Ghost shells and helmets from Bungie's public manifest). Nothing hidden
+  see, `verity-looks.js` the Ghost shells and helmets from Bungie's public manifest, with their icons
+  saved in `images/verity/looks/` and shown through `data-picture`). Nothing hidden
   ever reaches a screen: the play module draws only `viewFor(state, guardian, time)`.
 - The screens: `js/play/verity.js` plus the Three.js scenes `verity-scene-inside.js` and
   `verity-scene-hall.js` (shared pieces in `verity-scene-common.js`), each with a still view for no
   WebGL, and `css/verity.css`. Test hooks: `data-act`, `data-n`, `data-statue`, `data-solid`,
   `data-key`, `data-hand`, `data-holding`, `data-sees`, `data-role`.
 - Server checks: `api/_lib/verify-verity.js` (stamps, quick-fire moves, no co-op log, no `bot` action).
-- Sounds in `sounds/verity/` are stand-ins (see its `CREDITS.md`); shape icons are ChiriVulpes' fan
-  icons (`images/verity/CREDITS.md`).
+- Sounds in `sounds/verity/` are Salvation's Edge and Destiny 2 clips the owner picked (pickup,
+  deposit, statue change, fuse, Ghost revive, respawn restricted, wipe, round complete, activity
+  complete); `wrong`, `tick` and `leave` are still stand-ins (see its `CREDITS.md`). Shape icons are
+  ChiriVulpes' fan icons (`images/verity/CREDITS.md`). Every picture on the screen is an
+  `<img data-picture>` that `showPictures` turns into a `blob:` picture.
 
 ## Co-op party games
 

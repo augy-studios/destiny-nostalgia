@@ -21,6 +21,7 @@ import { escapeHtml, hydrateIcons } from "../ui.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
+import { showPictures } from "../image-blob.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { SPOTS, SPOT_NAMES, WAVE_SIZES, WINDOW_MILLISECONDS, FLASH_MILLISECONDS, autoAction, liveSpots, oracleStatus, previewSchedule } from "../games/oracles.js";
 
@@ -37,16 +38,36 @@ const SOUND_LEVELS = {
   "oracle-R2": 0.9,
   "oracle-R3": 0.9,
   song: 0.8,
-  negation: 0.7,
   shatter: 0.7,
-  clear: 0.7,
+  complete: 0.7,
+  "marked-for-negation": 0.8,
+  "ritual-of-negation": 0.8,
+  "team-wipe": 0.7,
 };
+
+// The Vault of Glass picture behind the ring, and a smaller one for narrow screens.
+const BACKDROP_PATH = "/images/oracles/vog-bg.webp";
+const SMALL_BACKDROP_PATH = "/images/oracles/vog-bg-640.webp";
+const WIDE_SCREEN_QUERY = "(min-width: 700px)";
+
+// The backdrop picture that suits this screen's width.
+function backdropPath() {
+  if (typeof window.matchMedia === "function" && window.matchMedia(WIDE_SCREEN_QUERY).matches) {
+    return BACKDROP_PATH;
+  }
+  return SMALL_BACKDROP_PATH;
+}
 
 // How often the screen looks at the clock, and how often it asks autoAction.
 const TICK_MILLISECONDS = 50;
 const AUTO_ACTION_MILLISECONDS = 200;
 // A flash that is this late (a busy or hidden tab) is skipped, not played.
 const LATE_FLASH_MILLISECONDS = 450;
+// In Ranked, the Ritual of Negation lands when the wave's time would have run
+// out, as in the raid, but never sooner than this after the mark (so the two
+// sounds don't overlap), and the team wipe follows the boom by this much.
+const RITUAL_AFTER_MARK_MILLISECONDS = 1800;
+const WIPE_AFTER_RITUAL_MILLISECONDS = 1500;
 // How long the "Listen to the song" demo plays (the file is 9.9 s).
 const SONG_MILLISECONDS = 10000;
 
@@ -64,7 +85,7 @@ export function rulesHtml(gameDefinition) {
       <li><strong>Practice.</strong> A mistake marks you for Negation and the same wave comes back, with the same order. Practice isn't ranked and has no board.</li>
     </ul>
     <p>Click or tap an oracle, use the seven buttons under the ring, or press the keys 1 to 7. They follow the ring: 1 Left 1, 2 Left 2, 3 Left 3, 4 Middle, 5 Right 1, 6 Right 2, 7 Right 3.</p>
-    <p>Sound helps a lot, so turn it on. Every flash also shows its name on screen, so you can play without it too. Oracle tones: Bungie, Destiny 2.</p>`;
+    <p>Sound helps a lot, so turn it on. Every flash also shows its name on screen, so you can play without it too. The sounds are from Destiny 2, by Bungie.</p>`;
 }
 
 // The spots of a wave, from its preview flashes (the first pass lists each once).
@@ -316,7 +337,7 @@ export function play(element, run, { over, done }) {
           <span class="or-timer-track" aria-hidden="true"${timerTrackHiddenAttribute}><span class="or-timer-fill"></span></span>
         </div>
       </div>
-      <div class="or-stage"></div>
+      <div class="or-stage"><img class="or-stage-bg" data-picture="${backdropPath()}" alt="" decoding="async"></div>
       <div class="or-panel panel">
         <p class="or-pass" aria-hidden="true"></p>
         <p class="or-status" data-status role="status" aria-live="polite" tabindex="-1"></p>
@@ -327,6 +348,7 @@ export function play(element, run, { over, done }) {
   hydrateIcons(element);
   const rootElement = element.querySelector(".or");
   const stage = element.querySelector(".or-stage");
+  showPictures(stage);
   const waveElement = element.querySelector("[data-wave]");
   const marksElement = element.querySelector("[data-marks]");
   const timerElement = element.querySelector("[data-timer]");
@@ -570,7 +592,7 @@ export function play(element, run, { over, done }) {
         scene.shatter(spot);
       }
       player.play("shatter");
-      player.play("clear");
+      player.play("complete");
       if (scene !== null) {
         window.setTimeout(() => {
           if (!isGone && scene !== null) {
@@ -594,7 +616,7 @@ export function play(element, run, { over, done }) {
     if (scene !== null) {
       scene.fail();
     }
-    player.play("negation");
+    playFailSounds(before, wasTooSlow);
     if (isPractice) {
       if (wasTooSlow) {
         setStatus("Out of time. You're Marked for Negation. The same wave is coming back.");
@@ -608,6 +630,44 @@ export function play(element, run, { over, done }) {
     } else {
       setStatus("That wasn't the next one. That's the end of this run.");
     }
+  }
+
+  // Plays a sound a little later, unless the screen has gone by then.
+  function playLater(name, delay) {
+    const handle = window.setTimeout(() => {
+      flashTimers = flashTimers.filter((other) => {
+        return other !== handle;
+      });
+      if (!isGone) {
+        player.play(name);
+      }
+    }, delay);
+    flashTimers.push(handle);
+  }
+
+  // The sounds of a failed wave. In Practice you're just marked for Negation.
+  // In Ranked a wrong shot marks you, the Ritual of Negation hits when the
+  // wave's time would have run out (straight away when it just did), and then
+  // the team wipes.
+  function playFailSounds(before, wasTooSlow) {
+    if (isPractice) {
+      player.play("marked-for-negation");
+      return;
+    }
+    let ritualDelay = 0;
+    if (!wasTooSlow) {
+      player.play("marked-for-negation");
+      ritualDelay = RITUAL_AFTER_MARK_MILLISECONDS;
+      if (before.windowEndsAt !== null) {
+        ritualDelay = Math.max(ritualDelay, before.windowEndsAt - session.elapsed());
+      }
+    }
+    if (ritualDelay === 0) {
+      player.play("ritual-of-negation");
+    } else {
+      playLater("ritual-of-negation", ritualDelay);
+    }
+    playLater("team-wipe", ritualDelay + WIPE_AFTER_RITUAL_MILLISECONDS);
   }
 
   // Updates the bar, the pips, the spot buttons and the action buttons for the current status.

@@ -77,7 +77,9 @@ export function sortedCode(code) {
   return String(code).split("").sort().join("");
 }
 
-// A small picture of a shape or solid for the still view and the panel.
+// A small picture of a shape or solid for the still view and the panel. It
+// asks for its picture with data-picture, so it shows as a blob: picture once
+// the play screen calls showPictures.
 export function shapePictureHtml(code, extraClass) {
   const sorted = sortedCode(code);
   let fileName = SHAPE_PICTURES[sorted];
@@ -92,7 +94,7 @@ export function shapePictureHtml(code, extraClass) {
   if (extraClass) {
     className = className + " " + extraClass;
   }
-  return `<img class="${className}" src="/images/verity/shapes/${fileName}.webp" alt="${safeText(word)}" width="64" height="64" loading="lazy">`;
+  return `<img class="${className}" data-picture="/images/verity/shapes/${fileName}.webp" alt="${safeText(word)}" width="64" height="64" decoding="async">`;
 }
 
 // Whether this browser can open a WebGL 2 context at all. The test context is
