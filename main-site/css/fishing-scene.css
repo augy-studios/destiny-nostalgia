@@ -1,0 +1,118 @@
+/* Fishing: the scene container, the canvas, and the still view (no WebGL). */
+
+.fishing-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: #1d2a2c;
+}
+
+.fishing-scene .fishing-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+/* The still view: a painted sky, far ridges and water in each pond's colours. */
+.fishing-still {
+  background: linear-gradient(#c9d6df 0%, #b8c9d6 34%, #3f5a3a 35%, #2f4a48 50%, #243d3b 78%, #3f5a3a 100%);
+}
+
+.fishing-still[data-pond="nessus"] {
+  background: linear-gradient(#7fe0c0 0%, #b8f2dd 34%, #55705a 35%, #a9dccf 50%, #6fb8a6 78%, #55705a 100%);
+}
+
+.fishing-still[data-pond="throne-world"] {
+  background: linear-gradient(#6f8a5a 0%, #9bd0a0 34%, #3a3a2a 35%, #34411f 50%, #1f2a1c 78%, #4a5424 100%);
+}
+
+.fishing-still-bobber {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  background: linear-gradient(#d8281e 50%, #f3f3ee 50%);
+  border: 2px solid #10161c;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  animation: fishing-still-bob 2.4s ease-in-out infinite;
+}
+
+.fishing-still-bobber.is-visible {
+  opacity: 1;
+}
+
+.fishing-still-bobber.is-dipped {
+  transform: translateY(6px) scale(0.8);
+  animation: none;
+}
+
+.fishing-still-ring {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fishing-still-ring.is-visible {
+  opacity: 1;
+  animation: fishing-still-ring 0.9s ease-out infinite;
+}
+
+.fishing-still-fish {
+  position: absolute;
+  left: 50%;
+  bottom: 14%;
+  width: 120px;
+  height: 60px;
+  margin-left: -60px;
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  filter: drop-shadow(0 0 14px var(--fishing-glow, #9fd0ff));
+}
+
+.fishing-still-fish.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@keyframes fishing-still-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+
+@keyframes fishing-still-ring {
+  0% { transform: scale(0.6); opacity: 0.95; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+
+/* Reduced motion: the bobber stays put and the ring is a still ring. */
+.fishing-still.is-reduced .fishing-still-bobber,
+.fishing-still.is-reduced .fishing-still-ring.is-visible {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fishing-still-bobber,
+  .fishing-still-ring.is-visible {
+    animation: none;
+  }
+  .fishing-still-fish {
+    transition: opacity 0.1s linear;
+    transform: none;
+  }
+}

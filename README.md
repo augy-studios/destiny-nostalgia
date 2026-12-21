@@ -14,7 +14,7 @@ Bungie, Inc. The site carries no ads and sells nothing.
 |---|---|
 | `main-site/` | The site: a vanilla JS PWA and its Vercel API. See `main-site/README.md`. |
 | `migrations/` | SQL to run in the Supabase SQL editor, in order. See `migrations/README.md`. |
-| `scripts/` | `sync-bungie.mjs` (fills the info base from Bungie's API), `test-engine.mjs` (checks the game engine), `test-destinillion.mjs` (checks Destinillion's rules and data against fixtures in `scripts/fixtures/destinillion/`), `test-destinillion-api.mjs` (checks the Daily's fairness rules through its endpoints), `test-destinillion-security.mjs`, `test-destinillion-practice.mjs` and `test-destinillion-fame.mjs` (Destinillion's stats limits, counted practice runs and wiki fame), `sync-fame.mjs` and `test-fame.mjs` (the wiki fame score) and `test-weekly.mjs` (checks the weekly reset parser). See `scripts/README.md`. |
+| `scripts/` | `sync-bungie.mjs` (fills the info base from Bungie's API), `test-engine.mjs` (checks the game engine), `test-destinillion.mjs` (checks Destinillion's rules and data against fixtures in `scripts/fixtures/destinillion/`), `test-destinillion-api.mjs` (checks the Daily's fairness rules through its endpoints), `test-destinillion-security.mjs`, `test-destinillion-practice.mjs` and `test-destinillion-fame.mjs` (Destinillion's stats limits, counted practice runs and wiki fame), `test-fishing.mjs` (Fishing's rules, journal and wiring), `sync-fame.mjs` and `test-fame.mjs` (the wiki fame score) and `test-weekly.mjs` (checks the weekly reset parser). See `scripts/README.md`. |
 | `design/` | The app icon's source (`dct-icon.svg`) and the script that renders it to `main-site/`. |
 | `docs/` | The shared UwU Apps specs this site follows: theme, time based mode, update bar, edge tray, peer to peer. |
 
@@ -53,6 +53,13 @@ boards. **Unlimited** plays random practice sets, never ranked, with 25,
 60 or 250 seconds a prompt, also offline and in the party lobby.
 Online practice runs answered within 25 seconds a prompt help the "players
 gave this answer" percentages; party, offline and pasted-seed runs don't.
+
+**Fishing** (`/games/fishing`) is a relaxed extra that sits next to the games but
+is not one of them: no score, no leaderboard, no ranking, nothing sent to the
+server. Pick a pond (the EDZ, Nessus or the Throne World), hold to cast, tap when
+the bobber dips (tap fast for a Perfect Catch) and fill your fish journal with
+32 fish. Everything runs in the browser and the journal is kept on your device.
+See `main-site/README.md`.
 
 ## Setting up
 

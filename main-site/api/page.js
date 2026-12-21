@@ -217,6 +217,15 @@ async function bungiePreview(kind, entryName) {
 
 // The preview for one game's page, or null when there is no such game.
 function gamePreview(gameId) {
+  // Fishing is a casual extra that is not in the games registry, so its
+  // preview is written out here.
+  if (gameId === "fishing") {
+    return {
+      title: "Fishing",
+      description: "Kick back at a pond in the EDZ, on Nessus or in the Throne World, cast a line and fill your fish journal. Just for fun: no scores, no leaderboard.",
+      image: `${SITE_ADDRESS}/images/games/fishing.webp`
+    };
+  }
   const game = getGame(gameId);
   if (game === null || game === undefined) {
     return null;

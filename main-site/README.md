@@ -32,6 +32,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/play/destinillion-bodies.js`, `js/play/destinillion-journey.js` | Destinillion's 3D journey scene (Three.js): the planets, moons and made-up places, and the ship's flights between stops. Falls back to a still view with no WebGL. |
 | `vendor/three/` | Three.js (MIT licence, `vendor/three/LICENSE`), vendored; loaded only when a Destinillion game starts. |
 | `images/destinillion/space/`, `sounds/destinillion/` | The scene's textures and the sound effects. Each folder has a `CREDITS.md` with every source and licence. |
+| `js/fishing/`, `css/fishing.css`, `css/fishing-scene.css`, `images/fishing/`, `sounds/fishing/` | Fishing (`/games/fishing`), a casual screen that `js/games.js` opens (it is not in the game registry, so it has no score, board or party lobby entry). `screen.js` mounts it and owns the session, journal and sounds; `pond-view.js` is the pond HUD and `journal-view.js` the journal; `session.js` is the fishing state machine, with `rules.js`, `focus-meter.js`, `fish-data.js`, `journal.js` and `party-wire.js` as pure helpers (tested by `scripts/test-fishing.mjs`); `scene.js`, `scene-ponds.js`, `scene-gear.js`, `fish-models.js` and `fish-thumbnails.js` draw the 3D ponds and fish with the vendored Three.js (a still view without WebGL). Sound slots in `fishing-sounds.js` stay silent until the clips in `sounds/fishing/` are added (see its `CREDITS.md`). The party seams are in `screen.js` (`party`). |
 | `sw.js` | The service worker. |
 
 ## Environment variables

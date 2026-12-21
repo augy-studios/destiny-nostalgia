@@ -81,4 +81,20 @@ assert.ok(Math.abs(gainNodes[0].gain.value - 0.3) < 1e-9, "level on the gain nod
 assert.equal(fakeContext.resumed, 1);
 routed.dispose();
 
+// own levels: a game names its own sounds and their levels
+created.length = 0;
+const custom = createSoundPlayer({ baseUrl: "/sounds/oracles", enabled: true, volume: 0.5, levels: { "oracle-L1": 0.8, shatter: 0.4 }, createAudio: fakeAudio });
+custom.play("correct");
+assert.equal(created.length, 0, "a name outside the given levels is unknown");
+custom.play("oracle-L1");
+assert.equal(created[0].url, "/sounds/oracles/oracle-L1.mp3");
+assert.ok(Math.abs(created[0].volume - 0.4) < 1e-9, "level from the given map times volume");
+custom.preload();
+assert.equal(created.length, 2, "preload loads only the given names");
+custom.dispose();
+const standard = createSoundPlayer({ enabled: true, createAudio: fakeAudio });
+standard.play("tap");
+assert.ok(Math.abs(created[created.length - 1].volume - 0.6) < 1e-9, "without levels the standard table is kept");
+standard.dispose();
+
 console.log("sound: ok");

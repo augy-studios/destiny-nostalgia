@@ -46,7 +46,7 @@
 //    change), so Destinillion keeps working offline after an update. The
 //    small sound files are precached.
 
-const VERSION = "destinycorridors-v51";
+const VERSION = "destinycorridors-v59";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -83,6 +83,8 @@ const PRECACHE = [
   "/css/games.css",
   "/css/play.css",
   "/css/sound.css",
+  "/css/fishing.css",
+  "/css/fishing-scene.css",
 
   "/js/app.js",
   "/js/api.js",
@@ -138,6 +140,21 @@ const PRECACHE = [
   "/js/play/destinillion-journey.js",
   "/js/play/name-combo.js",
   "/js/play/party-play.js",
+  "/js/fishing/fish-data.js",
+  "/js/fishing/fish-models.js",
+  "/js/fishing/fish-thumbnails.js",
+  "/js/fishing/fishing-sounds.js",
+  "/js/fishing/focus-meter.js",
+  "/js/fishing/journal-view.js",
+  "/js/fishing/journal.js",
+  "/js/fishing/party-wire.js",
+  "/js/fishing/pond-view.js",
+  "/js/fishing/rules.js",
+  "/js/fishing/scene-gear.js",
+  "/js/fishing/scene-ponds.js",
+  "/js/fishing/scene.js",
+  "/js/fishing/screen.js",
+  "/js/fishing/session.js",
 
   "/fonts/inter-latin.woff2",
   "/fonts/inter-latin-ext.woff2",
@@ -152,6 +169,13 @@ const PRECACHE = [
   "/images/games/close-up.webp",
   "/images/games/timeline.webp",
   "/images/games/destinillion.webp",
+  "/images/fishing/emote-fishing.webp",
+  "/images/fishing/ghost-angler.webp",
+  "/images/fishing/journal-deep.webp",
+  "/images/fishing/pond-edz.webp",
+  "/images/fishing/pond-nessus.webp",
+  "/images/fishing/pond-throne-world.webp",
+  "/images/games/fishing.webp",
 
   "/sounds/destinillion/flight-short.mp3",
   "/sounds/destinillion/flight-medium.mp3",
