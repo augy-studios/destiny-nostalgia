@@ -49,6 +49,7 @@
 import { hashString, randomInteger, randomSource, shuffle } from "../engine/seed.js";
 import { TIERS, weaponFromRow } from "./flavour-text.js";
 import { IMAGE_PATH, family, normalise, savedWeapons, weaponRows } from "./weapons.js";
+import { CLOSE_UP_AIMS } from "./close-up-aims.js";
 
 export const QUESTIONS = 10;
 // How far the picture is scaled at each zoom level (the level is how many
@@ -83,6 +84,25 @@ function compareWeapons(firstWeapon, secondWeapon) {
     return -1;
   }
   return 1;
+}
+
+// The aims stored for a screenshot in close-up-aims.js, as a flat list
+// [across1, down1, across2, down2, ...] of whole percentages, or null when
+// it has none (or the entry is not a usable list). The key is the file name
+// of the screenshot's path without ".jpg".
+export function storedAims(path) {
+  const fileName = /\/([A-Za-z0-9_-]+)\.jpg$/.exec(String(path));
+  if (fileName === null || !Object.hasOwn(CLOSE_UP_AIMS, fileName[1])) {
+    return null;
+  }
+  const aims = CLOSE_UP_AIMS[fileName[1]];
+  if (!Array.isArray(aims) || aims.length < 2 || aims.length % 2 !== 0) {
+    return null;
+  }
+  if (!aims.every(isWholePercent)) {
+    return null;
+  }
+  return aims;
 }
 
 // The pictures for one game, from every weapon there is whose tier is in
@@ -135,16 +155,30 @@ export function buildContext(rows, seed, gameId = "close-up", tiers = TIERS, bro
     return null;
   }
 
-  // Bungie's screenshots put the weapon right of centre and a little above the
-  // middle, about 65% 44%. The first look is ×16, so the aim stays close to
-  // there: any further out and it can land on the empty backdrop.
+  // Where each picture's zoom is aimed. Most screenshots have aims stored in
+  // close-up-aims.js, found ahead of time on the weapon itself (see
+  // storedAims). Long weapons (sniper rifles, swords, glaives) lie on a slant
+  // across the picture, so one fixed spot would often show only the backdrop.
+  // A picture with stored aims uses one of them, picked by its own generator
+  // (aimGenerator), so the main generator is drawn exactly as it always was:
+  // the same seed picks the same weapons, and a picture without stored aims
+  // (a weapon added since the aims were made) gets the same aim as before.
+  // That old aim is near 65% 44%, right of centre and a little above the
+  // middle, where most screenshots put the weapon.
   // The keys of each picture are the stored short keys described at the top
   // of this file.
   // The spares are aimed after the ten, so the ten are the same as they were
   // before spares existed.
+  const aimGenerator = randomSource(hashString(`${seed.text}|${gameId}|${CONTEXT_VERSION}|aims`));
   const pictures = chosenWeapons.map((weapon) => {
-    const aimAcross = 60 + randomInteger(randomGenerator, 11);
-    const aimDown = 39 + randomInteger(randomGenerator, 10);
+    let aimAcross = 60 + randomInteger(randomGenerator, 11);
+    let aimDown = 39 + randomInteger(randomGenerator, 10);
+    const aims = storedAims(weapon.look);
+    if (aims !== null) {
+      const aimIndex = randomInteger(aimGenerator, aims.length / 2);
+      aimAcross = aims[aimIndex * 2];
+      aimDown = aims[aimIndex * 2 + 1];
+    }
     return {
       i: weapon.look,
       a: weapon.name,

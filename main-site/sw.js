@@ -46,7 +46,7 @@
 //    change), so Destinillion keeps working offline after an update. The
 //    small sound files are precached.
 
-const VERSION = "destinycorridors-v50";
+const VERSION = "destinycorridors-v51";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -122,6 +122,7 @@ const PRECACHE = [
   "/js/games/flavour-text.js",
   "/js/games/flavour-text-armour.js",
   "/js/games/close-up.js",
+  "/js/games/close-up-aims.js",
   "/js/games/timeline.js",
   "/js/games/destinillion.js",
   "/js/games/destinillion-names.js",
