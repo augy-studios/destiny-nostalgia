@@ -1,5 +1,5 @@
 // POST /api/game/finish  { game_id, client_key, log }
-//   -> { score, breakdown, ranked }
+//   -> { score, breakdown, ranked, seed?, counting? }
 // Sent the moment a game ends, so the clock stops then and not whenever the
 // player gets round to submitting. The server replays the log, checks it, and
 // stores the score it worked out itself; the browser's own figure is never
@@ -18,17 +18,44 @@
 // before that day ended (409 day_over: after the reset the day's set is
 // public), and this browser may have no other row of that day that was shown
 // a prompt (409 played_today: one ranked run a day, api/_lib/daily-plays.js).
+// A turn whose lock the server took late (after its limit and the slack,
+// see isLateTurn) must hold no move but that lock, so it scored 0 (409
+// too_slow otherwise; the turn endpoint already refuses it).
+//
+// Such a game's clock stopped when the server took its last lock, so its
+// log is held to that moment rather than to when the finish arrived: a
+// finish sent again after a reload, or after a phone woke up, still counts.
 // After a ranked finish is stored, the game's afterFinish hook runs
 // (Destinillion counts the answers there); a failure in it is logged and
 // never fails the finish.
+//
+// An unranked practice run whose set the server picked for it (the game's
+// issuedSeed hook gives the seed that set was built from: Destinillion's
+// online Unlimited) is never refused for its timing, but it counts toward
+// the answer percentages only when every turn was handed out and locked
+// through the turn endpoint (the checkpoint covers every turn and the log
+// carries on from it), every lock came within countedTurnMilliseconds +
+// TURN_SLACK_MILLISECONDS of its hand-out on the server's clock, and every
+// answer within countedTurnMilliseconds + 2.5 s of its turn opening by the
+// log's clock (the Daily set's own limits). Then the game's
+// afterPracticeFinish hook counts it, once (migration 011; there is no daily
+// cap per address, by choice). The reply adds:
+//   seed      the seed the set was built from (until now only the server had
+//             it), so the score page can share and replay the same set
+//   counting  "counted", or why not: "late" (an answer came after the time),
+//             "unchecked" (a turn was not timed by the server) or
+//             "unavailable" (counting is off, failed, or the game was
+//             already counted)
+// Party, offline and pasted-seed runs get neither.
 
 import { endpoint, HttpError, clientKey, limit, uuid } from "../_lib/http.js";
 import { rest } from "../_lib/supabase.js";
 import { dayWindow } from "../_lib/daily.js";
 import { browserPlayedError, hasPlayedRow } from "../_lib/daily-plays.js";
-import { readCheckpoint, logStartsWith } from "../_lib/turn-checkpoint.js";
-import { gameOf, judge, readLog, seedFor } from "../_lib/verify.js";
+import { isLateTurn, logStartsWith, readCheckpoint, TURN_SLACK_MILLISECONDS } from "../_lib/turn-checkpoint.js";
+import { checkTurnDeadlines, gameOf, judge, readLog, replayLog, seedFor } from "../_lib/verify.js";
 import { unpackLog } from "../../js/engine/record.js";
+import { turnsDone } from "../../js/engine/rules.js";
 
 const EXPIRES_MILLISECONDS = 6 * 60 * 60 * 1000;
 
@@ -82,6 +109,57 @@ async function checkServerTurns(storedLog, log, turnCount) {
   return checkpoint;
 }
 
+// For a game whose turns the server timed: the milliseconds after started_at
+// when the server took the game's last lock, when the row's checkpoint saw
+// every turn of this log handed out and locked; otherwise null. The game was
+// over then on the server's clock, so judge() holds the log to that moment
+// rather than to when the finish arrived.
+function serverEndOffset(gameDefinition, seed, game, log) {
+  const checkpoint = readCheckpoint(game.log);
+  if (checkpoint === null || checkpoint.closedOffsets.length === 0) {
+    return null;
+  }
+  const { result } = replayLog(gameDefinition, seed, game.context, log);
+  if (!result || checkpoint.closedOffsets.length < result.turnCount || checkpoint.openedOffsets.length < result.turnCount) {
+    return null;
+  }
+  return checkpoint.closedOffsets[checkpoint.closedOffsets.length - 1];
+}
+
+// How many moves each turn had while it was open, along a judged game's
+// trace: a move counts for the turn that was open just before it.
+function movesPerTurn(gameDefinition, traceResult) {
+  const moveCounts = [];
+  const frames = traceResult.frames;
+  for (let frameIndex = 1; frameIndex < frames.length; frameIndex += 1) {
+    const previousState = frames[frameIndex - 1].state;
+    let isOpen = !gameDefinition.isOver(previousState);
+    if (isOpen && typeof gameDefinition.isTurnOpen === "function") {
+      isOpen = Boolean(gameDefinition.isTurnOpen(previousState));
+    }
+    if (frames[frameIndex].kind === "a" && isOpen) {
+      const turnIndex = turnsDone(gameDefinition, previousState);
+      let movesSoFar = 0;
+      if (Number.isInteger(moveCounts[turnIndex])) {
+        movesSoFar = moveCounts[turnIndex];
+      }
+      moveCounts[turnIndex] = movesSoFar + 1;
+    }
+  }
+  return moveCounts;
+}
+
+// 409 too_slow unless every turn the server locked late (isLateTurn) had
+// its lock as its only move: time ran out, so nothing sent in it may count.
+function checkLateTurns(gameDefinition, checkpoint, traceResult) {
+  const moveCounts = movesPerTurn(gameDefinition, traceResult);
+  checkpoint.closedOffsets.forEach((closedOffset, turnIndex) => {
+    if (isLateTurn(gameDefinition, checkpoint.openedOffsets[turnIndex], closedOffset) && moveCounts[turnIndex] !== 1) {
+      throw new HttpError(409, "too_slow", "An answer came after time ran out.");
+    }
+  });
+}
+
 // The day of a ranked game's set ("YYYY-MM-DD") when the game has days and
 // its context names one, otherwise null.
 function rankedDayOf(gameDefinition, game) {
@@ -111,6 +189,79 @@ async function checkDailyRun(gameDefinition, game, gameId, key, day, checkpoint)
   if (await hasPlayedRow(gameDefinition, key, day, gameId)) {
     throw browserPlayedError(gameDefinition, day);
   }
+}
+
+// The seed of a practice run's set when the server picked that set for the
+// run (the game's issuedSeed hook), or null for every other game: a ranked
+// one, a pasted seed, a game without the hook.
+function issuedSeedOf(gameDefinition, game) {
+  if (!game.custom_seed || typeof gameDefinition.issuedSeed !== "function") {
+    return null;
+  }
+  const issuedSeedText = gameDefinition.issuedSeed(game.context);
+  if (typeof issuedSeedText !== "string") {
+    return null;
+  }
+  return issuedSeedText;
+}
+
+// Whether a practice run whose set the server picked kept to the counted
+// time on every turn (see the top of this file). Returns "ok", "unchecked"
+// (the turns were not all timed by the server, or the game sets no counted
+// time) or "late". storedLog is the row's log column (the checkpoint) before
+// the finish, log the finished log, traceResult its replay's trace.
+async function practiceTiming(gameDefinition, storedLog, log, traceResult, turnCount) {
+  const countedMilliseconds = gameDefinition.countedTurnMilliseconds;
+  if (!Number.isFinite(countedMilliseconds) || countedMilliseconds <= 0) {
+    return "unchecked";
+  }
+  let checkpoint;
+  try {
+    checkpoint = await checkServerTurns(storedLog, log, turnCount);
+  } catch (error) {
+    if (error instanceof HttpError && error.code === "turns_unchecked") {
+      return "unchecked";
+    }
+    throw error;
+  }
+  // The server's clock: each lock after its own hand-out.
+  for (let turnIndex = 0; turnIndex < turnCount; turnIndex += 1) {
+    const turnMilliseconds = checkpoint.closedOffsets[turnIndex] - checkpoint.openedOffsets[turnIndex];
+    if (turnMilliseconds > countedMilliseconds + TURN_SLACK_MILLISECONDS) {
+      return "late";
+    }
+  }
+  // The log's clock: every answer within the time, as the judge holds the
+  // Daily set to it.
+  try {
+    checkTurnDeadlines({ ...gameDefinition, maxTurnMilliseconds: countedMilliseconds }, traceResult);
+  } catch (error) {
+    if (error instanceof HttpError && error.code === "too_slow") {
+      return "late";
+    }
+    throw error;
+  }
+  return "ok";
+}
+
+// Counts a finished practice run that kept to the time, through the game's
+// afterPracticeFinish hook (told { gameId, context, state, request }).
+// Returns "counted" when the hook says "ok" and "unavailable" otherwise
+// (counting is off, or it failed: that is logged and never fails the
+// finish).
+async function countPracticeRun(gameDefinition, information) {
+  if (typeof gameDefinition.afterPracticeFinish !== "function") {
+    return "unavailable";
+  }
+  try {
+    const status = await gameDefinition.afterPracticeFinish(information);
+    if (status === "ok") {
+      return "counted";
+    }
+  } catch (error) {
+    console.error(error);
+  }
+  return "unavailable";
 }
 
 // Runs the game's afterFinish hook for a ranked finish that is now stored.
@@ -161,13 +312,32 @@ export default endpoint("POST", async ({ request, body }) => {
   }
   const seed = seedFor(gameDefinition, game.seed);
   const { log, packed } = await readLog(body.log);
-  const { summary, result, state } = judge(gameDefinition, seed, game.context, log, elapsedMilliseconds);
+  let judgedMilliseconds = elapsedMilliseconds;
+  if (gameDefinition.serverTurns) {
+    // Never earlier than the log's own end, so a log that is ahead of the
+    // server's times is judged exactly as before; only a finish that came
+    // long after the last lock is held to that lock instead.
+    const endOffset = serverEndOffset(gameDefinition, seed, game, log);
+    if (endOffset !== null && log.length > 0) {
+      const logEnd = Number(log[log.length - 1][0]);
+      judgedMilliseconds = Math.min(elapsedMilliseconds, Math.max(endOffset, logEnd));
+    }
+  }
+  const { summary, result, state, traceResult } = judge(gameDefinition, seed, game.context, log, judgedMilliseconds);
   if (gameDefinition.serverTurns && !game.custom_seed) {
     const checkpoint = await checkServerTurns(game.log, log, result.turnCount);
     const day = rankedDayOf(gameDefinition, game);
     if (day !== null) {
       await checkDailyRun(gameDefinition, game, id, key, day, checkpoint);
     }
+    checkLateTurns(gameDefinition, checkpoint, traceResult);
+  }
+  // A practice run whose set the server picked: whether it may count. Read
+  // before the finish overwrites the checkpoint in the log column.
+  const issuedSeedText = issuedSeedOf(gameDefinition, game);
+  let timing = null;
+  if (issuedSeedText !== null) {
+    timing = await practiceTiming(gameDefinition, game.log, log, traceResult, result.turnCount);
   }
 
   // Only the first finish counts: the row must still be unfinished, and it
@@ -194,5 +364,14 @@ export default endpoint("POST", async ({ request, body }) => {
     await runAfterFinish(gameDefinition, { gameId: id, seed, context: game.context, state, request });
   }
 
-  return { score: result.score, breakdown: presentBreakdown(result), ranked: !game.custom_seed };
+  const reply = { score: result.score, breakdown: presentBreakdown(result), ranked: !game.custom_seed };
+  if (issuedSeedText !== null) {
+    let counting = timing;
+    if (timing === "ok") {
+      counting = await countPracticeRun(gameDefinition, { gameId: id, context: game.context, state, request });
+    }
+    reply.seed = issuedSeedText;
+    reply.counting = counting;
+  }
+  return reply;
 });

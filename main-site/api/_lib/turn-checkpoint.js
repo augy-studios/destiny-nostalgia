@@ -1,9 +1,8 @@
-// Server-timed turns (critique A1 and A2), for games whose definition says
-// serverTurns: true. The browser never holds the whole set: each prompt is
-// handed out, and each locked turn is checked, by a turn endpoint
-// (api/destinillion/turn.js). The server's own clock times every turn, and
-// the log so far is kept as a checkpoint, so the finished log must carry on
-// from it.
+// Server-timed turns, for games whose definition says serverTurns: true.
+// The browser never holds the whole set: each prompt is handed out, and each
+// locked turn is checked, by a turn endpoint (api/destinillion/turn.js).
+// The server's own clock times every turn, and the log so far is kept as a
+// checkpoint, so the finished log must carry on from it.
 //
 // The checkpoint lives in the games row's existing `log` column while the row
 // is unfinished (finish.js overwrites it with the final packed log), so it
@@ -26,6 +25,20 @@ import { MAX_PACKED } from "../../js/engine/record.js";
 // (maxTurnMilliseconds) on the server's clock: the round trips and a little
 // drift.
 export const TURN_SLACK_MILLISECONDS = 5000;
+
+// Whether a turn handed out at openedOffset is late at laterOffset (both in
+// milliseconds after started_at, on the server's clock): the game's turn
+// limit (maxTurnMilliseconds) and TURN_SLACK_MILLISECONDS have both passed.
+// A late turn may only be locked with no answer, and scores 0 (the turn
+// endpoint takes nothing else, and finish.js checks it again). Never true
+// for a game with no turn limit.
+export function isLateTurn(gameDefinition, openedOffset, laterOffset) {
+  const maximumMilliseconds = gameDefinition.maxTurnMilliseconds;
+  if (!Number.isFinite(maximumMilliseconds) || maximumMilliseconds <= 0) {
+    return false;
+  }
+  return laterOffset - openedOffset > maximumMilliseconds + TURN_SLACK_MILLISECONDS;
+}
 
 // The checkpoint format version this file reads and writes (the "k" key).
 const CHECKPOINT_VERSION = 1;

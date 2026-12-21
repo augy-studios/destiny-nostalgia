@@ -615,11 +615,18 @@
 .dn-intro-line svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; }
 .dn-intro-played { margin: 0; }
 .dn-intro-more { margin: 0; font-size: 0.9rem; }
+.dn-intro-counts { margin: 0; font-size: 0.9rem; }
 .dn-marks { font-family: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace; letter-spacing: 0.08em; white-space: nowrap; }
 .dn-time { margin: 0; padding: 0; border: 0; min-width: 0; }
 .dn-time legend { padding: 0; margin-bottom: 6px; }
 .dn-time-choice { cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 .dn-time-choice:has(input:focus-visible) { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.dn-time-note { margin: 0; font-size: 0.9rem; }
+.dn-intro-continue p { margin: 0; }
+/* A button that reads as a link inside a sentence (Settings). */
+.dn-text-button { padding: 0; border: 0; background: none; font: inherit; color: var(--brand-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.dn-text-button:hover { text-decoration-thickness: 2px; }
+.dn-text-button:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: 2px; }
 
 /* ---- Destinillion: the prompt screen ---- */
 .dn { display: flex; flex-direction: column; gap: 12px; }
@@ -683,6 +690,7 @@
 .dn-reveal-actions { display: flex; justify-content: flex-end; margin-top: 4px; }
 .dn-reveal-actions .btn { min-height: 44px; min-width: 11em; }
 .dn-error { --tier: var(--error); }
+.dn-timed-out { font-weight: 600; }
 @media (max-width: 560px) {
   .dn-reveal-actions .btn { width: 100%; }
   .dn-lock { width: 100%; }
@@ -715,10 +723,14 @@
   .dn-summary-table td > * { justify-self: start; max-width: 100%; }
   .dn-summary-table tbody tr:hover td { background: transparent; }
 }
+.dn-scored-cell { display: flex; flex-direction: column; gap: 2px; }
+.dn-now { font-size: 0.85rem; }
+.dn-scored-note { margin: 0; font-size: 0.9rem; line-height: 1.5; }
 .dn-rarest { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .dn-copy-status { margin: 0; }
 .dn-copy-status:empty { display: none; }
-.dn-next-set, .dn-locked-note { margin: 0; }
+.dn-next-set, .dn-locked-note, .dn-count-note { margin: 0; }
+.dn-count-note[hidden] { display: none; }
 
 /* A replay frame (boardHtml in js/games/destinillion.js): the same reveal,
    smaller, as a plain block rather than a panel. */

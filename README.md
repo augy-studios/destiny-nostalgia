@@ -14,7 +14,7 @@ Bungie, Inc. The site carries no ads and sells nothing.
 |---|---|
 | `main-site/` | The site: a vanilla JS PWA and its Vercel API. See `main-site/README.md`. |
 | `migrations/` | SQL to run in the Supabase SQL editor, in order. See `migrations/README.md`. |
-| `scripts/` | `sync-bungie.mjs` (fills the info base from Bungie's API), `test-engine.mjs` (checks the game engine), `test-destinillion.mjs` (checks Destinillion's rules and data against fixtures in `scripts/fixtures/destinillion/`), `test-destinillion-api.mjs` (checks the Daily's fairness rules through its endpoints) and `test-weekly.mjs` (checks the weekly reset parser). See `scripts/README.md`. |
+| `scripts/` | `sync-bungie.mjs` (fills the info base from Bungie's API), `test-engine.mjs` (checks the game engine), `test-destinillion.mjs` (checks Destinillion's rules and data against fixtures in `scripts/fixtures/destinillion/`), `test-destinillion-api.mjs` (checks the Daily's fairness rules through its endpoints), `test-destinillion-security.mjs`, `test-destinillion-practice.mjs` and `test-destinillion-fame.mjs` (Destinillion's stats limits, counted practice runs and wiki fame), `sync-fame.mjs` and `test-fame.mjs` (the wiki fame score) and `test-weekly.mjs` (checks the weekly reset parser). See `scripts/README.md`. |
 | `design/` | The app icon's source (`dct-icon.svg`) and the script that renders it to `main-site/`. |
 | `docs/` | The shared UwU Apps specs this site follows: theme, time based mode, update bar, edge tray, peer to peer. |
 
@@ -51,15 +51,20 @@ subclasses and every enemy race. **Daily** is one set for everyone, new at
 17:00 UTC, with one ranked run a day and Today, Yesterday, Best and Total
 boards. **Unlimited** plays random practice sets, never ranked, with 20
 seconds, 60 seconds or no time limit, also offline and in the party lobby.
+Online practice runs answered within 20 seconds a prompt help the "players
+gave this answer" percentages; party, offline and pasted-seed runs don't.
 
 ## Setting up
 
 1. Create the tables: run every file in `migrations/` in order (`001` to
-   `009`) in the Supabase SQL editor. `migrations/README.md` says what each
+   `012`) in the Supabase SQL editor. `migrations/README.md` says what each
    one does. `007` (Destinillion's daily sets and answer counts), `008`
-   (more characters, bosses, vendors and activities, and data fixes) and
-   `009` (more data fixes) are optional: Destinillion plays without them, with rarity from the data guess
-   only and fewer prompts. Once run, new rows reach the game within about
+   (more characters, bosses, vendors and activities, and data fixes),
+   `009` and `010` (more data fixes), `011` (online Unlimited runs count
+   toward the answer percentages) and `012` (wiki fame for the starting
+   rarity guess, filled by `scripts/sync-fame.mjs`) are optional:
+   Destinillion plays without them, with rarity from the data guess only
+   and fewer prompts. Once run, new rows reach the game within about
    ten minutes, and `007` once each server instance restarts (a redeploy
    makes that immediate). Destinillion needs no new environment variable.
 2. In Vercel, import this repo with **Root Directory** `main-site`, and set the

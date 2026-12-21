@@ -126,7 +126,9 @@ function isStateOpen(gameDefinition, state) {
 // "opens" each time the game moves into an open state for a new turn, or
 // back into one after it was closed, which is the frame by frame version of
 // the rules' summarise. Games without maxTurnMilliseconds are never checked.
-function checkTurnDeadlines(gameDefinition, traceResult) {
+// finish.js also calls it with another limit, to see whether an unranked
+// practice run kept to the Daily set's time.
+export function checkTurnDeadlines(gameDefinition, traceResult) {
   const maximumMilliseconds = gameDefinition.maxTurnMilliseconds;
   if (!Number.isFinite(maximumMilliseconds) || maximumMilliseconds <= 0) {
     return;

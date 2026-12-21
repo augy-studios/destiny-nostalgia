@@ -94,6 +94,70 @@ Run it after each new Destiny release or season, once the new content is live,
 so new places, activities and gear appear. Curated rows you add by hand pick
 up their Bungie links on the next run if the names match exactly.
 
+## sync-fame.mjs
+
+Works out a "wiki fame" score, 0 to 1, for every answer Destinillion can use
+(weapons, Exotic armour, characters, bosses, activities, destinations,
+releases, subclasses, Supers, factions and species), from the two big Destiny
+wikis, Destinypedia and the Destiny Fandom wiki: how many wiki articles link
+to the answer's page (leaving out links that come from navigation boxes) and
+how long the page is, on a log scale and compared only with answers of the
+same kind. Destinypedia leads: the Fandom wiki's score is used only for an
+answer Destinypedia has no page for, at half weight. Links through a
+redirect ("Zavala") count. It gives Destinillion's starting rarity guess one
+more thing to go on (the server blends it in once the table has rows; see
+"Rarity" in `main-site/README.md`): Gjallarhorn, Thorn, Oryx and the Vault of Glass score near 1, a
+little-known Legendary between 0.1 and 0.2, and an answer with no page on
+either wiki 0.05 in the files but no row in the table (no page found is
+more often a gap in the wikis or the matching than a sign of an obscure
+answer, so the game gives it its kind's median, as for an answer added
+since the last run; re-run the script after each info base migration). The formula and how answers are matched to pages are explained at the
+top of the script. Node 20 or newer, no packages.
+
+It reads the info base with read-only GET requests and asks the wikis'
+public API politely (one request at a time, at most two a second, a plain
+User-Agent that gives the site's public address as the contact and no personal details, longer waits on HTTP 429 and 5xx). A
+full run asks the wikis about 2,000 times and takes about twenty minutes.
+
+Set `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` as for sync-bungie.mjs (no
+Bungie key needed), then try a dry run first. It writes nothing to the
+database, only a JSON file (and a CSV file with `--csv`) to look through:
+
+```powershell
+node scripts/sync-fame.mjs --dry-run --out fame.json --csv fame.csv --cache fame-cache
+```
+
+(`fame.json`, `fame.csv` and `fame-cache/` in the repository folder are in
+`.gitignore`; any other folder works too.)
+
+Once `migrations/012_destinycorridors_fame.sql` has been run, the real run
+also upserts every score into `destinycorridors_fame` (one row per kind and
+slug; running it again updates the rows in place), then deletes the rows it
+did not write (answers renamed, merged or deleted since an earlier run):
+
+```powershell
+node scripts/sync-fame.mjs --write --cache fame-cache
+```
+
+Options:
+
+- `--dry-run` (the default) writes nothing to the database.
+- `--write` also upserts the scores into `destinycorridors_fame` and then
+  deletes rows for answers that are gone.
+- `--out file.json` where the JSON file goes (default: `fame.json` in the
+  system's temporary folder).
+- `--csv file.csv` also writes a CSV file (kind, slug, name, wiki title,
+  backlinks, page bytes, fame).
+- `--cache folder` keeps every wiki reply in that folder and reuses it, so a
+  second run (for example the `--write` after a dry run) does not ask the
+  wikis again. Delete the folder to read the wikis afresh. Keep it out of the
+  repository.
+
+Run it again after a big release or a few seasons, once the wikis have
+caught up, so new answers get a score (until then a new answer is treated as
+of middling fame). A run in the middle of a day never changes that day's
+Destinillion scores: the day's set is frozen when it is first played.
+
 ## Tests
 
 Node 20 or newer, no packages. Run from the repository root:
@@ -102,8 +166,13 @@ Node 20 or newer, no packages. Run from the repository root:
 | --- | --- |
 | `node scripts/test-engine.mjs` | The game engine: seeds, sessions, scoring, logs, the server's judge, and the start, finish and replay endpoints against a fake database. Run it after any engine change. |
 | `node scripts/test-destinillion.mjs` | Destinillion: name matching, the prompt catalogue against the fixtures, rarity, how a Daily set is chosen, the rules, the judge, and the server hooks with and without migration 007. |
-| `node scripts/test-destinillion-api.mjs` | Destinillion's Daily fairness rules, through the real start, turn, finish, context and replay endpoints against an in-memory fake database: the seed cannot rebuild the set, nothing new after the reset, one ranked run per address and per browser, replays locked by seed, a start across the reset, turn calls racing, and migration 009's data fix. |
+| `node scripts/test-destinillion-api.mjs` | Destinillion's Daily fairness rules, through the real start, turn, finish, context and replay endpoints against an in-memory fake database: the seed cannot rebuild the set, nothing new after the reset, one ranked run per address and per browser, replays locked by seed, a start across the reset, turn calls racing, a prompt whose time ran out scoring 0 while the run goes on, a reload carrying on with the server's time, only Unlimited taking more than 20 seconds a prompt, and migration 009's data fix. |
+| `node scripts/test-destinillion-security.mjs` | The stats endpoint gives live counts only for this browser's own finished ranked Daily run, worked out from the stored log (never from the request), and the daily set's random choices come from the server's secret HMAC stream, so prompt 1 cannot give away the rest; past days, Unlimited and practice sets stay deterministic. |
+| `node scripts/test-destinillion-practice.mjs` | Which Destinillion Unlimited runs count toward the answer percentages (migration 011), through the real start, turn, finish, stats and context endpoints against an in-memory fake database: online runs get a redacted set their ticket seed cannot rebuild; a run counts once, with the Daily's tally, only when every turn was timed by the server and every answer came within 20 seconds; pasted seeds, party and offline sets never count; there is no daily cap (a 4th and 5th run from one address count) and a game still counts only once; without 011 nothing breaks; the Daily keeps its frozen counts; a counted practice run still gets no live counts from stats. |
+| `node scripts/test-destinillion-fame.mjs` | Wiki fame (migration 012) in Destinillion's starting rarity guess, on the saved live rows and through the real server library against an in-memory fake database: without fame every set is exactly as before; a famous answer leans Common and an obscure one rarer while which templates play is unchanged; real counts still take over; bad rows are dropped and Supers never moved; a row with no score gets its table's median; a fame sync mid-day changes neither a stored day's set nor an instance's kept one; fame never reaches the browser. |
+| `psql -d <test database> -f scripts/test-destinillion-practice.sql` | Migration 011's function itself, on a throwaway Postgres database with 001 to 007 and 011 run (never the live one): its refusals, the tally, that only one version of the function exists after running 011 over both older drafts, and who may call it. Runs in a transaction that is rolled back and prints `failures` (should be 0). |
 | `node scripts/test-weekly.mjs` | The weekly reset parser, against `fixtures/weekly-sheet.csv`. |
+| `node scripts/test-fame.mjs` | The wiki fame score in `sync-fame.mjs`, without asking any wiki or database: the formula on made-up answers (log scale, each kind on its own, Destinypedia first and Fandom alone at half weight, no page), the titles an answer is looked up under (accented spellings, places before "of the"), pages that are about something else (a bracketed note, a Crucible map, an emblem, a noted version beside a plain page), a malformed source link, the requests `--write` sends (upserts, then deleting rows it did not write), that answers with no page are not stored, and the User-Agent's public contact. |
 
 Destinillion's fixtures are in `fixtures/destinillion/`:
 
@@ -112,12 +181,16 @@ Destinillion's fixtures are in `fixtures/destinillion/`:
   write):
   `SUPABASE_URL=... SUPABASE_SERVICE_KEY=... node scripts/fixtures/destinillion/refresh.mjs`.
   The test fails if a template that played before stops playing.
-- `after-008.json` is the curated tables as migration 008 leaves them. It is
-  a one-off snapshot: `after-008.mjs` made it from a rows file that was
-  written while the migration was made and is not in the repository, so it
-  cannot be made again from what is committed. Now that 008 is applied,
-  refresh `live.json` instead (it then holds the same rows) and move the
-  test's `WAITING_FOR_008` list into `PLAYING_LIVE`, as the test's header
-  says. The test's `with009Fixes` adds the rows migration 009 should bring;
-  once 009 is applied and `live.json` refreshed, its `WAITING_FOR_009` list
-  moves into `PLAYING_LIVE` too.
+  It now holds the rows after migrations 008 and 009 (both applied). The
+  weapon and armour rows have no slug column (the prompts never read it).
+- `test-destinillion.mjs` plays `live.json` as it is (`PLAYING_LIVE`, the
+  templates that play now) and through `with010Fixes`, which applies exactly
+  what migration 010 (not applied yet) changes; `WAITING_FOR_010` lists the
+  six templates 010 turns on. Once 010 is applied, refresh `live.json`, move
+  `WAITING_FOR_010` into `PLAYING_LIVE`, and `with010Fixes` then changes
+  nothing.
+- `after-008.json` is the curated tables as migration 008 left them, before
+  009. It is a one-off snapshot (`after-008.mjs` made it from a rows file
+  that is not in the repository) and is now read only by
+  `test-destinillion-api.mjs`, whose migration 009 check needs the rows from
+  before 009: keep it.

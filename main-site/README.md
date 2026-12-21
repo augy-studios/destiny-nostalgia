@@ -67,11 +67,11 @@ no policies, so only the service key can read or write them. The schema is in
 | `/api/auth/logout`, `/api/auth/me`, `/api/auth/password` | POST, GET, POST | Session basics. |
 | `/api/admin/users` | GET PATCH DELETE | Admin: approve, revoke, make or remove admin, delete. |
 | `/api/admin/questions` | GET PATCH DELETE | Admin: the review queue. |
-| `/api/game/start` | POST | The start ticket for a game: the seed, the context the browser may see, the start time, and `ranked`. A daily game started with no seed gets the day's set and `day`; a second ranked daily start the same day (this browser already shown a prompt, or this address already had its ranked run) is refused with 409 `played_today` (and `next_reset`). The day is the one the stored row's start time falls in. An unranked game (Destinillion Unlimited) is never ranked. |
+| `/api/game/start` | POST | The start ticket for a game: the seed, the context the browser may see, the start time, and `ranked`. A daily game started with no seed gets the day's set and `day`; a second ranked daily start the same day (this browser already shown a prompt, or this address already had its ranked run) is refused with 409 `played_today` (and `next_reset`). The day is the one the stored row's start time falls in. An unranked game (Destinillion Unlimited) is never ranked. A game with an `issuedContext` hook (Destinillion Unlimited) started with no seed plays a set the server picks for that run from a seed it keeps back until the finish, and gets the redacted context. |
 | `/api/game/context` | GET | `?game=<id>&seed=<seed>`: a game's context (its questions) for a seed, with no ticket and nothing stored. The party host fetches it and hands it to every player. A daily seed answers only once its day has ended (403 `daily_locked` before). Rate limited. |
-| `/api/game/finish` | POST | Replays the log, checks it and stores the score the server works out. A game with server-timed turns must carry on from the turn endpoint's checkpoint (409 `turns_unchecked`), and an answer after the time limit is refused (409 `too_slow`). A ranked daily run must have every lock in before its day ended (409 `day_over`) and be the browser's only played row that day (409 `played_today`). |
-| `/api/destinillion/turn` | POST | `{ game_id, client_key, log }`: Destinillion's Daily hands out its prompts here, one at a time, and reveals each answer's rarity once it is locked. Times each prompt on the server's clock (20 s plus 5 s slack, else 409 `too_slow`). Each write is a compare and swap on the stored checkpoint (a racing call gets 409 `bad_turn`). After the reset nothing new is handed out or locked (409 `day_over`); the first prompt goes to one ranked run per browser and per address a day (409 `played_today`). Sends only the prompt or the reveal, never the set. |
-| `/api/destinillion/stats` | POST | `{ game_id, client_key, answers }`: after a finished Destinillion game, how many counted players gave each of your answers so far. Aggregates only; `{ prompts: [] }` without migration 007. |
+| `/api/game/finish` | POST | Replays the log, checks it and stores the score the server works out. A game with server-timed turns must carry on from the turn endpoint's checkpoint (409 `turns_unchecked`), and an answer after the time limit is refused (409 `too_slow`). A turn the server locked late must have had no move but that lock (409 `too_slow`). A server-timed game is judged up to its last server-timed lock, not to when the finish arrived, so a finish sent again after a reload or a phone waking still counts. A ranked daily run must have every lock in before its day ended (409 `day_over`) and be the browser's only played row that day (409 `played_today`). An online Destinillion Unlimited run whose set the server picked also gets `seed` (the seed that set was built from) and `counting`: `counted`, or why not (`late`, `unchecked`, `unavailable`). |
+| `/api/destinillion/turn` | POST | `{ game_id, client_key, log }`: Destinillion's Daily, and an online Unlimited run whose set the server picked, hand out their prompts here, one at a time, and reveal each answer's rarity once it is locked. Times each Daily prompt on the server's clock: an open reply carries `seconds` and `milliseconds` (the time left) and `isLate`; once 20 s plus 5 s slack have passed, a lock with no answer is still taken (the prompt scores 0, "Time ran out", and the run goes on) but an answer is refused (409 `too_slow`). Unlimited's are timed but never refused (the player may have chosen more time), and only count toward the percentages when in time. Each write is a compare and swap on the stored checkpoint (a racing call gets 409 `bad_turn`). After the reset nothing new is handed out or locked (409 `day_over`); the first prompt goes to one ranked run per browser and per address a day (409 `played_today`). Sends only the prompt or the reveal, never the set. |
+| `/api/destinillion/stats` | POST | `{ game_id, client_key }`: for this browser's own finished, ranked Daily run only (the Daily game, not a pasted seed, same rules version, its context names a day), how many counted runs have given each of its answers so far, per prompt. The prompts and your answers are worked out from the stored game (its finished log replayed), never from the request (an `answers` list from older pages is ignored). Another browser's game is 404, an unfinished one 409 `unfinished`; Unlimited, practice and past-day sets, older rules versions and no migration 007 get `{ prompts: [] }` (their sets reach the browser whole, so live counts would give a template's rarity table away). Aggregates only. The score page calls it only for ranked Daily runs. |
 | `/api/leaderboard` | GET | `?game=<id>&board=best\|total`, top 100. `&board=daily&day=YYYY-MM-DD` (today or one of the 30 days before; default today) is a daily game's board for one day: each name's first run that day. |
 | `/api/leaderboard/name` | POST | Checks a display name. |
 | `/api/leaderboard/submit` | POST | Puts a verified, ranked game on the board. A daily game takes one entry per name per day (409 `already_today`). |
@@ -135,8 +135,11 @@ file. The short version:
   day), `unranked` (never ranked, no board tab), `serverTurns` with
   `maxTurnMilliseconds` and `lateActionAllowed` (turns handed out and timed
   by the server), `clientContext` (what the browser may see of the context),
-  `contextDay`, `buildDaily`, `afterFinish`, `boards` (which board tabs)
-  and `party: false` (left out of the party lobby). A daily game's id also
+  `contextDay`, `buildDaily`, `afterFinish`, `issuedContext`,
+  `issuedSeed`, `countedTurnMilliseconds` and `afterPracticeFinish` (an
+  unranked set the server picks for a run, which may count once it is
+  finished in time), `boards` (which board tabs) and `party: false` (left
+  out of the party lobby). A daily game's id also
   goes in `DAILY_GAMES` in `api/_lib/daily.js`, because the leaderboard
   functions do not load the registry.
 
@@ -156,7 +159,8 @@ ranked. A player can step back to the lobby and return to the game.
 A game marked `party: false` is left out of the lobby's list. Destinillion's
 Daily set is (it is one ranked run a day, with prompts handed out by the
 server); Destinillion: Unlimited is listed, and each device uses its own
-Time per prompt choice.
+Time per prompt choice. Party runs hold the whole set on each device, so
+they never count toward Destinillion's answer percentages.
 
 ## Flavour Text [Weapons]
 
@@ -365,7 +369,7 @@ gallery card, `/images/games/destinillion.webp`:
 | Game | Id | Code | What it is |
 | --- | --- | --- | --- |
 | Destinillion (Daily) | `destinillion` | `DN` | One set for everyone, new at 17:00 UTC. One ranked run per browser a day, and one board entry per name a day. Boards: Today, Yesterday, Best (each name's best day) and Total. Not in the party lobby. Needs a connection. |
-| Destinillion: Unlimited | `destinillion-unlimited` | `DNU` | Random practice sets (shares from the data guess alone, independent of today's Daily), never ranked. 20 s, 60 s or no limit a prompt. Plays offline and in the party lobby. |
+| Destinillion: Unlimited | `destinillion-unlimited` | `DNU` | Random practice sets (shares from the data guess alone, independent of today's Daily), never ranked, as many as you like. 20 s, 60 s or no limit a prompt. Online with no pasted seed, the prompts come one at a time from the server and the run helps the answer percentages (see below). Also plays offline, from a pasted seed and in the party lobby, which never count. |
 
 Files: `js/games/destinillion.js` (rules, set choice, views, server and
 browser hooks; the context's short keys are documented at its top),
@@ -387,7 +391,8 @@ questions), `api/destinillion/turn.js` and `api/destinillion/stats.js`.
   built: 8 to 60 right answers, and no more than half of the names the
   dropdown offers for that kind (so the dropdown never gives the answer
   away). Templates that need rows added by migration 008 switch themselves
-  on once 008 is run (93 play on today's data, 136 after 008).
+  on once 008 is run; those that need 010's rows the same way (133 play on
+  the live data with 008 and 009, 139 after 010).
 - **Answering:** type a name and press Enter or Send; the suggestions come
   from every name of the kind (small kinds suggest from every curated name),
   with aliases ("Crow" for Uldren Sov) and typo matching. You can send again
@@ -397,9 +402,26 @@ questions), `api/destinillion/turn.js` and `api/destinillion/stats.js`.
 - **Rarity:** each right answer's share of players is the data guess (more
   famous things are guessed to be named more) blended with the real counts
   from migration 007: `share = (10000 x count + 20 x guess) / (players + 20)`
-  in basis points, so the guess never switches off. Shares are frozen into
+  in basis points, so the guess never switches off, and the counts take over
+  as players answer. The guess ranks a prompt's answers by a popularity
+  weight from the data (in both games, launch content, vaulted, Exotic ...;
+  `popularity` in `js/games/destinillion-prompts.js`) and gives them Zipf
+  shares by rank. With migration 012 and its table filled by
+  `scripts/sync-fame.mjs`, each answer's **wiki fame** (0 to 1, from how many
+  Destinypedia articles link to its page; see the script) moves that weight
+  too, from x0.5 for the least known to x2 for the most famous, so Gjallarhorn
+  leans Common and a little-known Legendary rarer. Supers are left out (the
+  wiki's Destiny 2 Super pages are stubs). An answer the table has no score
+  for (added since the last sync, or with no wiki page found, which the
+  script does not store) gets the median fame of its own table
+  (`withMedianFame`), so it is treated as unknown rather than obscure. The server reads the table with
+  the info base rows (`readFame` in `api/_lib/destinillion.js`) and only the
+  shares in a set ever reach a browser. Without 012, or with the table
+  empty, the guess is exactly as before; offline sets never have fame. Shares are frozen into
   the context when the set is built, so everyone that day is scored on the
-  same numbers; finished Daily runs add to the counts for later days.
+  same numbers (a fame sync in the middle of a day never changes that day's
+  scores); finished Daily runs, and online Unlimited runs that kept to the
+  Daily's time, add to the counts for later days.
 
   | Tier | Share of players | Base points |
   | --- | --- | --- |
@@ -427,12 +449,44 @@ questions), `api/destinillion/turn.js` and `api/destinillion/stats.js`.
   `SUPABASE_SERVICE_KEY` on the server, so nobody can work out a future set
   and no new environment variable is needed; the set itself is built from a
   second HMAC of that seed that never leaves the server, so the seed sent at
-  start cannot rebuild it. After the reset a run of that day can hand out and
+  start cannot rebuild it, and every random choice of the day's set (which
+  templates, their order, the featured enemy race, the bonus) is drawn from
+  a server-only HMAC-SHA256 stream (`dailyRandomSources`, passed to
+  `buildDaily` as `randomSourceFor`), never from a 32 bit generator, so the
+  rest of the set cannot be brute-forced from its first prompt. Every player
+  gets the same 20 s a prompt. If the tab is hidden or the connection drops,
+  the clock keeps running: the run is kept in the browser
+  (`destinycorridors.dailyRun`) and carries on after a reload with the
+  server's time left, and a prompt whose time ran out meanwhile scores 0
+  while the run goes on (a late answer is still refused). After the reset a run of that day can hand out and
   lock nothing new (409 `day_over`). One ranked run a day per browser and per
   address (`api/_lib/daily-plays.js`): the address's run is used up when its
   first prompt is handed out, so a reload before that costs nothing; Daily
   starts are capped at 3 per address per day. Counting: once per game, once
   per browser per day and at most twice per address per day.
+- **Practice runs help the percentages** (migration 011): an Unlimited run
+  started online with no seed plays a set the server picks for it, built
+  from a second random seed it keeps in the stored context (`s`) and only
+  sends at the finish (so the ticket's seed cannot rebuild the set). The
+  browser gets `{ v, m, n }` and the prompts one at a time from
+  `/api/destinillion/turn`, like the Daily. At the finish the run counts,
+  into the same counts as Daily runs and with the same weight, when every
+  prompt was handed out and locked through the turn endpoint, every lock
+  came within 20 s + 5 s of its hand-out on the server's clock and every
+  answer within 20 s + 2.5 s by the log's clock; otherwise it still scores
+  and the score page says why it did not count. Each game counts once
+  (`destinycorridors_destinillion_counted`), with no daily cap per address
+  (by choice: every finished, server-verified, server-issued game counts at
+  most once, so a determined scripted player could shift counts by playing
+  many real server-timed runs, which the turn endpoint's rate limit slows
+  down). Party, offline and
+  pasted-seed runs hold the whole set in the browser and never count. Each
+  Daily set keeps the counts frozen at its first start, so practice answers
+  reach later days' sets only. The counts are of runs, not people. Without
+  011 those runs play the same and are not counted.
+- **Without migration 012** (or with its table empty) the data guess has no
+  wiki fame and every set is as before; a missing table switches off only
+  the fame read.
 - **Without migration 007** it still plays: the daily set is rebuilt from
   the day's seed on each server instance, rarity is the data guess alone,
   nothing is counted (the score page shows the guess), and the API checks one
@@ -442,7 +496,13 @@ questions), `api/destinillion/turn.js` and `api/destinillion/stats.js`.
   judge and the server hooks against a fake database) and
   `node ../scripts/test-destinillion-api.mjs` (the start, turn, finish,
   context and replay endpoints against an in-memory fake database: the
-  daily fairness rules).
+  daily fairness rules, time running out, resuming after a reload),
+  `node ../scripts/test-destinillion-security.mjs` (the stats endpoint's
+  limits and the daily set's secret random stream),
+  `node ../scripts/test-destinillion-practice.mjs` (which Unlimited runs
+  count toward the percentages) and
+  `node ../scripts/test-destinillion-fame.mjs` (wiki fame in the data guess,
+  and a day's set staying frozen).
 
 ## Weekly reset
 
@@ -529,7 +589,8 @@ seen. `/api/` is never cached by the service worker. The info base keeps its
 own copy in IndexedDB, except its Bungie data tab (some 56,000 entries),
 which is searched on the server and says so when offline. Destinillion's
 Daily set needs a connection and says so; Unlimited builds its sets from
-the info base's saved copy.
+the info base's saved copy (offline runs never count toward the answer
+percentages).
 
 **Bump `VERSION` in `sw.js` with every change to a file it caches**, or
 visitors keep the old copy. The update bar then offers the new one.
@@ -540,8 +601,11 @@ All start with `destinycorridors.`: `settings`, `trayOpen`, `session`,
 `clientKey`, `party`, `replaySpeed`, `variant.<game id>` (the last
 choice picked for a game with choices, such as Close Up's weapons),
 `destinillion.daily` (`{ day, score, tiers }`: the last Daily run this
-browser finished, for "You played today") and `destinillion.seconds`
-(`"20"`, `"60"` or `"0"`: Unlimited's time per prompt).
+browser finished, for "You played today"), `destinillion.seconds`
+(`"20"`, `"60"` or `"0"`: Unlimited's time per prompt) and `dailyRun` (an
+unfinished ranked Daily run, kept by `js/engine/client.js` so a reload can
+carry it on: game, ticket, seed, the redacted context, the log so far and
+the prompts and reveals already shown; forgotten once the run is finished).
 
 ## Running locally
 

@@ -17,7 +17,10 @@ with the next number.
 | `006_destinycorridors_weapon_foundry.sql` | A `foundry` column on the weapons table (Häkke, Omolon, SUROS ...), filled by `scripts/sync-bungie.mjs`. The Flavour Text game asks for it when it is known. The site works without it; the foundry part is then never asked | Yes |
 | `007_destinycorridors_destinillion.sql` | Destinillion's daily sets (frozen the first time each day is played, so everyone that day is scored on the same rarity numbers), answer counts for rarity, the functions that read and record them, and one daily-board entry per name per day. Without it, Destinillion still plays: the daily set is rebuilt from the date with a key only the server has, rarity is the data guess alone, nothing is counted, and the API checks the one-entry-per-name rule itself | Yes |
 | `008_destinycorridors_destinillion_data.sql` | More info base rows (characters, bosses, vendors, activities across every faction) and fixes to existing rows, for Destinillion's prompts | Yes |
-| `009_destinycorridors_destinillion_fixes.sql` | Fixes to info base rows found after 008 (Valus Ta'aurc is the Destiny 1 Cerberus Vae III strike boss, in both games). Needs 008 first; without it nothing changes | Yes |
+| `009_destinycorridors_destinillion_fixes.sql` | One fix found after 008: Valus Ta'aurc is the boss of the Destiny 1 strike Cerberus Vae III (and comes back in Destiny 2's Dares of Eternity), so his row points at the strike and lists both games. Run it after 008 (without 008 it changes nothing). Applied to the live database | Yes |
+| `010_destinycorridors_destinillion_more_fixes.sql` | More fixes to info base rows found after 008, each checked against Bungie's manifest or Destinypedia: Saint-14's first appearance (Curse of Osiris); Amanda Holliday was in Destiny 1 from its launch; Sloane, Asher Mir, Hawthorne, Eris Morn, Ana Bray and Osiris work with the Vanguard (Hawthorne is the Clan Steward, not a Hunter); Xûr, Hawthorne and Eris Morn (Destiny 1) sell in the Tower; Calus, the Witness, Xol, Nokris, Valus Thuun and Dendron as campaign bosses; the New Pacific Arcology is on Titan from Destiny 2's launch and was vaulted in Beyond Light; The Reef was in Destiny from the start (and is not a social space) while the Vestian Outpost opened in House of Wolves; the Eliksni Quarter is a social space and Felwinter Peak is not a patrol zone (its social space is the Iron Temple, and the game treats the two names as one answer); the Lighthouse, Destiny 1's social space on Mercury; the House of Judgment and the Shadow Legion; three source links that led to the wrong Destinypedia page (The Plaguelands, Titan, Pantheon). Turns on six more Destinillion prompts. Run it after 009; without 008 it still runs cleanly and skips any row whose activity, release or character is missing. Not applied yet | Yes |
+| `011_destinycorridors_destinillion_practice_counts.sql` | Destinillion's online Unlimited (practice) runs count toward the answer percentages, into the same counts as Daily runs and with the same weight: one function that counts a finished run once, only for a set the server picked for that run, with no daily cap per address (by choice). Needs 007 first. Without it those runs play the same and are not counted. Not applied yet | Yes |
+| `012_destinycorridors_fame.sql` | A "wiki fame" score (0 to 1) for every answer Destinillion can use, worked out from Destinypedia and the Destiny Fandom wiki (how many articles link to the answer's page, and its length), which the server blends into Destinillion's starting rarity guess (famous answers lean Common, obscure ones rarer; Supers left out; a day's set stays frozen). The table starts empty: `scripts/sync-fame.mjs --write` fills it (see `scripts/README.md`); run it again after any later migration that adds answers (until then a new answer gets the median fame of its kind). Row level security on, no policies, no grants to the browser roles. Without it, or with it empty, Destinillion plays exactly as before. Run it after 011. Not applied yet | Yes |
 
 ## After 001: make yourself an admin
 
@@ -48,6 +51,16 @@ where username = 'your_username';
   (the address is hashed, kept in the rate limit table for a day). The API
   also hands out only one ranked daily run a day per address (see
   `main-site/api/_lib/daily-plays.js`), so in practice it is one. So one
-  address adds at most one or two answers a day to any prompt, and the
-  data guess keeps the weight of 20 players in every share, so a handful of
-  fake runs cannot set an answer's rarity.
+  address adds at most one or two answers a day to any prompt from Daily
+  runs, and the data guess keeps the weight of 20 players in every share,
+  so a handful of fake runs cannot set an answer's rarity.
+- With 011, online Unlimited runs count too: each finished game counts
+  once, only when the server picked its set, timed every prompt and saw
+  every answer within 20 seconds (party, offline and pasted-seed runs never
+  count). There is no daily cap on counted runs per address, by choice, so a
+  determined scripted player could shift counts by playing many real,
+  server-timed runs (the turn endpoint's rate limit slows that down); the
+  handful-of-fake-runs protection above applies to Daily runs only. These go into the same totals, so the
+  counts are of runs rather than of people. Each day's Daily set keeps the
+  counts as they stood when that day was first played, so practice answers
+  only reach later days' sets.

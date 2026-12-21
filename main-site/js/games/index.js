@@ -83,12 +83,41 @@
 //                                            (default: the same context)
 //     contextDay?(context) -> "YYYY-MM-DD"|null   the day a context's set belongs
 //                                            to; today's set cannot be shared yet
-//     buildDaily?(day, { seed, recentSets }) -> Promise<context|null>
-//                                            server only: the day's full context
+//     buildDaily?(day, { seed, recentSets, randomSourceFor }) -> Promise<context|null>
+//                                            server only: the day's full context.
+//                                            seed: the day's set seed (an HMAC of
+//                                            the public daily seed, never sent);
+//                                            recentSets: earlier days' template
+//                                            ids, newest first; randomSourceFor:
+//                                            function(attempt) -> a source of
+//                                            unsigned 32 bit numbers from the
+//                                            server's secret HMAC stream for the
+//                                            day (dailyRandomSources in
+//                                            api/_lib/destinillion.js), to draw
+//                                            every random choice from, so the set
+//                                            cannot be worked out from its first
+//                                            prompt
 //     afterFinish?({ gameId, seed, context, state, request }) -> Promise
 //                                            server only: runs after a ranked
 //                                            finish is stored (state is the final
 //                                            state); errors are logged, never fatal
+//     issuedContext?() -> Promise<context>   server only: the context for a set
+//                                            the server picks for a run started
+//                                            with no seed, in place of
+//                                            serverContext(seed) (Destinillion's
+//                                            Unlimited builds it from a seed it
+//                                            keeps to itself until the finish)
+//     issuedSeed?(context) -> text|null      server only: the seed such a set was
+//                                            built from, or null for any other
+//                                            context; finish.js sends it back
+//                                            and may count the run
+//     countedTurnMilliseconds: 20000         such a run counts only when every
+//                                            turn was timed by the turn endpoint
+//                                            and every answer came within this
+//     afterPracticeFinish?({ gameId, context, state, request }) -> Promise<status>
+//                                            server only: counts such a run once
+//                                            it kept to that time ("ok" when it
+//                                            was counted); errors are logged
 //     boards: ["daily", "best", "total"]     which leaderboard tabs it has
 //                                            (default ["best", "total"])
 //     party: false                 left out of the party lobby

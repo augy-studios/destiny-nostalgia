@@ -70,6 +70,20 @@ export const MAX_KIND_SHARE_PERCENT = 50;
 // counted players can never make every unnamed answer look Exotic.
 export const SMOOTHING_PLAYERS = 20;
 
+// The info base tables whose wiki fame (destinycorridors_fame, filled by
+// scripts/sync-fame.mjs, read by the server into data.fame) moves the data
+// guess. Supers are left out: Destinypedia's Destiny 2 Super pages are
+// stubs, so their fame would favour Destiny 1's Supers.
+export const FAME_KINDS = [
+  "weapons", "armor", "characters", "bosses", "activities", "destinations",
+  "releases", "subclasses", "factions", "species",
+];
+
+// Fame in thousandths (0 to 1000) for a row the fame table has no score for
+// (an answer added since the last sync): the value that leaves its weight
+// where it was (500 + 1.5 * 333 = 1000, see famed).
+const NEUTRAL_FAME_PERMILLE = 333;
+
 // The enemy races a prompt can be about. A set holds at most one prompt per
 // race, and the daily set prefers races not seen in recent days, so no one
 // race dominates.
@@ -750,8 +764,10 @@ addTemplate({
   // first_appearance falls back to being in Destiny 2 alone. Before
   // migration 008 the Spider was marked as in Destiny 1 and Brother Vance as
   // Destiny 2 only, and Saint-14 waits for a first_appearance (Curse of
-  // Osiris; mentioned in Destiny 1, first seen in Destiny 2).
-  expect: { includes: ["Hawthorne", "Devrim Kay", "Spider", "Osiris", "Saint-14"], excludes: ["Brother Vance"] },
+  // Osiris; mentioned in Destiny 1, first seen in Destiny 2). Amanda
+  // Holliday, the Tower's shipwright from Destiny 1's launch, is stored as
+  // first appearing in Destiny 2 until migration 010.
+  expect: { includes: ["Hawthorne", "Devrim Kay", "Spider", "Osiris", "Saint-14"], excludes: ["Brother Vance", "Amanda Holliday"] },
   accepts(row, table, facts) {
     if (typeof row.first_appearance === "string" && row.first_appearance !== "") {
       const release = facts.releaseBySlug.get(row.first_appearance);
@@ -799,8 +815,9 @@ addTemplate({
   text: "Name a character who works with the Vanguard",
   faction: "guardians",
   // Sloane, the Vanguard's Deputy Commander, is stored with affiliation
-  // "Titan" until migration 009.
-  expect: { includes: ["Sloane"] },
+  // "Titan" until migration 010, and Eris Morn, Ana Bray and Osiris (whose
+  // Destinypedia infoboxes list the Vanguard) under other affiliations.
+  expect: { includes: ["Sloane", "Eris Morn", "Ana Bray", "Osiris"] },
   accepts(row) {
     return row.affiliation === "vanguard";
   },
@@ -841,9 +858,10 @@ addTemplate({
   kind: "character",
   text: "Name a vendor in the Tower",
   // Xûr (in the Tower Bazaar since The Final Shape, and at Tower spots in
-  // Destiny 1) and Hawthorne (who moved to the Tower) need vendors rows in
-  // the Tower, which migration 009 adds.
-  expect: { includes: ["Eva Levante", "Lakshmi-2", "Arach Jalaal", "Xûr", "Hawthorne"] },
+  // Destiny 1), Hawthorne (who moved to the Tower) and Eris Morn (in the
+  // Tower in Destiny 1) need vendors rows in the Tower, which migration 010
+  // adds.
+  expect: { includes: ["Eva Levante", "Lakshmi-2", "Arach Jalaal", "Xûr", "Hawthorne", "Eris Morn"] },
   accepts(row, table, facts) {
     return facts.towerVendors.has(row.slug);
   },
@@ -947,9 +965,11 @@ addTemplate({
   group: "bosses",
   kind: "boss",
   text: "Name a boss from a story campaign",
-  // Calus, the Lightfall campaign's last boss, needs a campaign boss row
-  // (migration 009); until then this prompt would mark him wrong.
-  expect: { includes: ["Emperor Calus"] },
+  // Calus, the Lightfall campaign's last boss, and Xol, Nokris, Valus Thuun
+  // and Dendron (bosses of Warmind and Curse of Osiris story missions that
+  // were reused as strikes) need campaign boss rows (migration 010); until
+  // then this prompt would mark them wrong.
+  expect: { includes: ["Emperor Calus", "Xol, Will of the Thousands", "Nokris, Herald of Xol", "Valus Thuun", "Dendron, Root Mind"] },
   accepts(row, table, facts) {
     const activity = bossActivity(facts, row);
     return activity !== null && activity.kind === "campaign";
@@ -1121,7 +1141,7 @@ addTemplate({
   group: "destinations",
   kind: "destination",
   text: "Name a place from Destiny's or Destiny 2's launch",
-  // Until migration 009, The Reef and the Vestian Outpost had their
+  // Until migration 010, The Reef and the Vestian Outpost had their
   // introduced_in swapped, and the New Pacific Arcology (Destiny 2's launch)
   // was dated Season of the Deep.
   expect: { includes: ["The Cosmodrome", "The Reef", "New Pacific Arcology"], excludes: ["Vestian Outpost"] },
@@ -1164,6 +1184,10 @@ addTemplate({
   group: "destinations",
   kind: "destination",
   text: "Name a social space",
+  // Migration 010 adds the Lighthouse and makes Felwinter Peak a place, not
+  // a second social space ("Felwinter Peak" is another name for the Iron
+  // Temple, see SAME_AS in destinillion-names.js).
+  expect: { includes: ["The Iron Temple", "The Lighthouse"] },
   accepts(row) {
     return row.kind === "social space";
   },
@@ -1524,6 +1548,9 @@ function scaled(weight, numerator, denominator) {
 //   launch content (introduced_in or first_appearance "destiny" or
 //   "destiny-2") ×3/2; vaulted ×2/3; an expansion in a template that mixes
 //   release kinds ×2; a raid in a template that mixes raids and dungeons ×3/2.
+// Then, only when the server gave the data wiki fame (data.fame), the
+// row's fame moves it once more (see famed): a famous answer is guessed
+// more common, an obscure one rarer.
 export function popularity(row, template, data, table) {
   let weight = 12;
   if (isIn(row, "d1") && isIn(row, "d2")) {
@@ -1561,7 +1588,47 @@ export function popularity(row, template, data, table) {
   if (template.mixesKinds === true && row.kind === "raid") {
     weight = scaled(weight, 3, 2);
   }
-  return weight;
+  return famed(weight, row, data, table);
+}
+
+// A row's wiki fame in thousandths (0 to 1000) from data.fame, which the
+// server reads from destinycorridors_fame:
+// { weapons: { "gjallarhorn": 910, ... }, characters: { ... }, ... }.
+// null when the data has no fame at all (the browser's own data, no
+// migration 012, an empty table), so the weight is left as it is. When it
+// has some, every row gets a value, so all answers of a template stay on
+// the same scale: a row with no score (a Super, a table the sync has not
+// filled, an answer added since the last sync) gets NEUTRAL_FAME_PERMILLE.
+export function famePermilleOf(row, data, table) {
+  if (data === null || typeof data !== "object" || data.fame === null || typeof data.fame !== "object") {
+    return null;
+  }
+  if (!FAME_KINDS.includes(table) || !Object.hasOwn(data.fame, table) || typeof row.slug !== "string") {
+    return NEUTRAL_FAME_PERMILLE;
+  }
+  const fameOfTable = data.fame[table];
+  if (fameOfTable === null || typeof fameOfTable !== "object" || !Object.hasOwn(fameOfTable, row.slug)) {
+    return NEUTRAL_FAME_PERMILLE;
+  }
+  const permille = fameOfTable[row.slug];
+  if (!Number.isInteger(permille) || permille < 0 || permille > 1000) {
+    return NEUTRAL_FAME_PERMILLE;
+  }
+  return permille;
+}
+
+// The weight with the row's wiki fame blended in: multiplied by
+// 500 + 1.5 * famePermille, so from ×500 at fame 0 to ×2000 at fame 1
+// (four times as much), with fame 1/3 the middle (×1000). Every answer of a
+// template is multiplied the same way, so only their order changes, and
+// answers of equal weight are told apart by fame instead of sharing a rank.
+// Whole numbers only. Unchanged without fame (famePermilleOf null).
+function famed(weight, row, data, table) {
+  const permille = famePermilleOf(row, data, table);
+  if (permille === null) {
+    return weight;
+  }
+  return weight * (500 + Math.floor((3 * permille) / 2));
 }
 
 // The data guess as shares in basis points (hundredths of a percent), one per

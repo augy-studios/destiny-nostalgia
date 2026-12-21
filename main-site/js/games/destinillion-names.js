@@ -93,7 +93,8 @@ const KIND_TABLES = {
 
 // Words a character's or boss's name may start with that people leave out:
 // "Emperor Calus" is also "Calus", "Captain Avarokk" also "Avarokk".
-const TITLE_WORDS = new Set([
+// scripts/sync-fame.mjs looks wiki titles up with them too.
+export const TITLE_WORDS = new Set([
   "archon", "brother", "captain", "commander", "dominus", "dredgen", "emperor", "empress",
   "kell", "lady", "lord", "master", "premier", "prince", "princess", "queen", "sister",
 ]);
@@ -130,9 +131,13 @@ const EXTRA_ALIASES = {
 // Rows stored under two names that are one thing, keyed by the answerKey of
 // one name, giving the answerKey of the name they merge into (and are shown
 // as). Destiny 1's "The 4th Horseman" came back in Destiny 2 as "The Fourth
-// Horseman": one Exotic shotgun, so one answer, in both games.
+// Horseman": one Exotic shotgun, so one answer, in both games. Rise of
+// Iron's social space is the Iron Temple on Felwinter Peak, and players
+// (and the 2016 press) called it "Felwinter Peak": one place, so one
+// answer, shown as "The Iron Temple".
 const SAME_AS = {
   "4thhorseman": "fourthhorseman",
+  felwinterpeak: "irontemple",
 };
 
 // The Season and Episode name patterns whose last part is a short name:

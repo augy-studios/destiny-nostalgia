@@ -10,6 +10,10 @@
 //   - a start that crosses the 17:00 UTC reset plays the new day's set;
 //   - a browser cannot keep a second ticket of the day for later;
 //   - two turn calls at once cannot both lock the same turn;
+//   - a prompt whose time ran out while the tab was hidden scores 0, and the
+//     run goes on and is scored (a late answer is still refused);
+//   - a reload carries the run on with the server's time, never more;
+//   - only Unlimited takes longer than 20 seconds a prompt;
 //   - migration 009 makes Valus Ta'aurc a strike boss.
 // Run: node scripts/test-destinillion-api.mjs
 
@@ -365,7 +369,7 @@ globalThis.fetch = async (url, options) => {
 process.env.SUPABASE_URL = "https://database.invalid";
 process.env.SUPABASE_SERVICE_KEY = "test-service-key-for-destinillion-api";
 
-const { parseSeed } = await import("../main-site/js/engine/seed.js");
+const { newSeed, parseSeed } = await import("../main-site/js/engine/seed.js");
 const { packLog } = await import("../main-site/js/engine/record.js");
 const { readCheckpoint } = await import("../main-site/api/_lib/turn-checkpoint.js");
 const { dayOf, shiftDay } = await import("../main-site/api/_lib/daily.js");
@@ -546,12 +550,14 @@ await check("the daily seed sent at start cannot rebuild the day's set (without 
       questions: [],
     });
     assert.notDeepEqual(templateIds(fromPublicSeed), templateIds(stored), "the public seed rebuilt the set");
-    // The server builds it from the secret set seed (the positive control).
+    // The server builds it from the secret set seed and the day's secret
+    // random stream (the positive control).
     const fromSetSeed = rules.buildContext(liveData, library.dailySetSeed(destinillion, parseSeed(started.body.seed)), destinillion.id, {
       mode: "d",
       day,
       recentSets: [],
       questions: [],
+      randomSourceFor: library.dailyRandomSources(destinillion, parseSeed(started.body.seed)),
     });
     assert.deepEqual(templateIds(fromSetSeed), templateIds(stored));
     // The set seed is not the public seed, and differs per day.
@@ -864,6 +870,185 @@ await check("two turn calls at once cannot both lock the same turn; a twin call 
   );
   assert.deepEqual(locks[0].body, locks[1].body);
   assert.equal(readCheckpoint(storedGame(twinRun.gameId).log).closedOffsets.length, 1);
+});
+
+await check("a prompt whose time ran out while away scores 0; the run goes on and is scored", async () => {
+  freshStart("2026-12-21T12:00:00.000Z", false);
+  const key = newKey();
+  const address = newAddress();
+  const started = await startDaily(key, address);
+  const run = newRun(started, key, address);
+  const opened = await sendTurn(run);
+  assert.equal(opened.status, 200);
+  assert.equal(opened.body.seconds, 20);
+  assert.equal(opened.body.milliseconds, 20000);
+  assert.equal(opened.body.isLate, false);
+  const prompt = storedGame(run.gameId).context.q[0];
+  const rightName = nameOfAnswer(prompt, prompt.a[prompt.a.length - 1][0]);
+  // An answer sent in time, then the tab is hidden for 40 seconds.
+  clock.now += 3000;
+  run.log.push([logTime(run), "a", { a: rightName }]);
+  clock.now += 40000;
+  // Coming back, the browser asks what happened: time ran out.
+  const asked = await sendTurn(run);
+  assert.equal(asked.status, 200);
+  assert.equal(asked.body.phase, "open");
+  assert.equal(asked.body.seconds, 0);
+  assert.equal(asked.body.milliseconds, 0);
+  assert.equal(asked.body.isLate, true);
+  // Nothing new while the late prompt is open: no next prompt early.
+  const early = { ...run, log: [...run.log, [logTime(run), "a", { next: true }]] };
+  assert.equal((await sendTurn(early)).status, 400);
+  // The late answer is still refused...
+  run.log.push([logTime(run), "a", { lock: true }]);
+  const lateAnswer = await sendTurn(run);
+  assert.equal(lateAnswer.status, 409);
+  assert.equal(lateAnswer.body.error, "too_slow");
+  // ...and the same lock with no answer is taken: 0 points, "Time ran out".
+  run.log = [[logTime(run), "a", { lock: true }]];
+  const timedOut = await sendTurn(run);
+  assert.equal(timedOut.status, 200, JSON.stringify(timedOut.body));
+  assert.equal(timedOut.body.phase, "reveal");
+  assert.equal(timedOut.body.isLate, true);
+  assert.equal(timedOut.body.reveal.base, 0);
+  assert.equal(timedOut.body.reveal.answer, null);
+  // Asked again (a reload), the reveal still says time ran out.
+  const again = await sendTurn(run);
+  assert.equal(again.body.isLate, true);
+  // A lock carrying an answer is never taken late, even when sent again.
+  const sneaky = { ...run, log: [[logTime(run) - 2, "a", { a: rightName }], [logTime(run) - 1, "a", { lock: true }]] };
+  assert.equal((await sendTurn(sneaky)).status, 409);
+  // The rest of the run is played in time, with a right answer on prompt 2.
+  clock.now += 2000;
+  const promptTotal = storedGame(run.gameId).context.q.length;
+  const secondPrompt = storedGame(run.gameId).context.q[1];
+  const secondName = nameOfAnswer(secondPrompt, secondPrompt.a[0][0]);
+  const second = await playPrompt(run, 1, secondName);
+  assert.equal(second.status, 200);
+  assert.equal(second.body.isLate, false);
+  assert.ok(second.body.reveal.base > 0);
+  for (let promptIndex = 2; promptIndex < promptTotal; promptIndex += 1) {
+    clock.now += 2000;
+    assert.equal((await playPrompt(run, promptIndex, "")).status, 200);
+  }
+  const finished = await finishRun(run);
+  assert.equal(finished.status, 200, JSON.stringify(finished.body));
+  assert.equal(finished.body.ranked, true);
+  assert.equal(finished.body.breakdown.turns[0].base, 0);
+  assert.equal(finished.body.breakdown.turns[1].base, second.body.reveal.base);
+  assert.ok(finished.body.score > 0);
+  // finish.js holds the line too: a late lock with an answer in it is refused.
+  freshStart("2026-12-21T12:00:00.000Z", false);
+  const forgedKey = newKey();
+  const forgedStart = await startDaily(forgedKey, newAddress());
+  const forgedRun = newRun(forgedStart, forgedKey, newAddress());
+  const forgedPrompt = storedGame(forgedRun.gameId).context.q[0];
+  assert.equal((await playPrompt(forgedRun, 0, nameOfAnswer(forgedPrompt, forgedPrompt.a[0][0]))).status, 200);
+  for (let promptIndex = 1; promptIndex < promptTotal; promptIndex += 1) {
+    clock.now += 2000;
+    assert.equal((await playPrompt(forgedRun, promptIndex, "")).status, 200);
+  }
+  const row = storedGame(forgedRun.gameId);
+  const checkpoint = readCheckpoint(row.log);
+  checkpoint.openedOffsets[0] = Math.max(0, checkpoint.closedOffsets[0] - 40000);
+  checkpoint.closedOffsets[0] = checkpoint.openedOffsets[0] + 40000;
+  row.log = JSON.stringify({ k: 1, p: checkpoint.packedPrefix, o: checkpoint.openedOffsets, c: checkpoint.closedOffsets });
+  const forgedFinish = await finishRun(forgedRun);
+  assert.equal(forgedFinish.status, 409);
+  assert.equal(forgedFinish.body.error, "too_slow");
+});
+
+await check("a reload carries the run on with the server's time left, never more", async () => {
+  freshStart("2026-12-21T12:00:00.000Z", false);
+  const key = newKey();
+  const address = newAddress();
+  const started = await startDaily(key, address);
+  const run = newRun(started, key, address);
+  assert.equal((await sendTurn(run)).status, 200);
+  // The page reloads 8 s in and sends the kept log again.
+  clock.now += 8000;
+  const resumed = await sendTurn(run);
+  assert.equal(resumed.status, 200);
+  assert.equal(resumed.body.milliseconds, 12000);
+  assert.equal(resumed.body.seconds, 12);
+  assert.equal(resumed.body.isLate, false);
+  // A new ticket is refused (one ranked run a day): carrying on is the way.
+  const restarted = await startDaily(key, address);
+  assert.equal(restarted.status, 409);
+  assert.equal(restarted.body.error, "played_today");
+  // A shorter (made up) log than the server's checkpoint is refused.
+  clock.now += 2000;
+  run.log.push([logTime(run), "a", { lock: true }]);
+  assert.equal((await sendTurn(run)).status, 200);
+  const behind = { ...run, log: [] };
+  assert.equal((await sendTurn(behind)).status, 409);
+  // The rest of the run, then the page closes before the finish arrives and
+  // is opened again two minutes later: the finish still counts.
+  const promptTotal = storedGame(run.gameId).context.q.length;
+  for (let promptIndex = 1; promptIndex < promptTotal; promptIndex += 1) {
+    clock.now += 2000;
+    assert.equal((await playPrompt(run, promptIndex, "")).status, 200);
+  }
+  clock.now += 120000;
+  const lastAgain = await sendTurn(run);
+  assert.equal(lastAgain.status, 200);
+  assert.equal(lastAgain.body.isOver, true);
+  const finished = await finishRun(run);
+  assert.equal(finished.status, 200, JSON.stringify(finished.body));
+  assert.equal(finished.body.ranked, true);
+});
+
+await check("only Unlimited takes more than 20 seconds a prompt", async () => {
+  freshStart("2026-12-21T12:00:00.000Z", false);
+  // Unlimited (no limit, never ranked): 50 seconds on a prompt is fine.
+  const key = newKey();
+  const address = newAddress();
+  const started = await callEndpoint(startHandler, { body: { client_key: key, game: "destinillion-unlimited" }, address });
+  assert.equal(started.status, 200, JSON.stringify(started.body));
+  assert.equal(started.body.ranked, false);
+  // An online Unlimited set the server picked comes one prompt at a time
+  // from the turn endpoint, with no time limit there: a lock 51 s after the
+  // hand-out is taken, never refused as late.
+  const context = storedGame(started.body.game_id).context;
+  const promptTotal = context.q.length;
+  const run = newRun(started, key, address);
+  for (let promptIndex = 0; promptIndex < promptTotal; promptIndex += 1) {
+    if (promptIndex > 0) {
+      clock.now += 1000;
+      run.log.push([logTime(run), "a", { next: true }]);
+    }
+    const opened = await sendTurn(run);
+    assert.equal(opened.status, 200, JSON.stringify(opened.body));
+    assert.equal(opened.body.phase, "open");
+    assert.equal(opened.body.seconds, null);
+    assert.equal(opened.body.isLate, false);
+    clock.now += 50000;
+    run.log.push([logTime(run), "a", { a: nameOfAnswer(context.q[promptIndex], context.q[promptIndex].a[0][0]) }]);
+    clock.now += 1000;
+    run.log.push([logTime(run), "a", { lock: true }]);
+    const locked = await sendTurn(run);
+    assert.equal(locked.status, 200, JSON.stringify(locked.body));
+    assert.equal(locked.body.isLate, false);
+  }
+  clock.now += 500;
+  const finished = await finishRun(run);
+  assert.equal(finished.status, 200, JSON.stringify(finished.body));
+  assert.equal(finished.body.ranked, false);
+  // Scored, but too slow to count toward the answer percentages.
+  assert.equal(finished.body.counting, "late");
+  // A pasted Daily seed (not ranked) still has 20 seconds on the server's clock.
+  const pastedKey = newKey();
+  const pastedStart = await callEndpoint(startHandler, { body: { client_key: pastedKey, game: "destinillion", seed: newSeed("DN").text }, address: newAddress() });
+  assert.equal(pastedStart.status, 200, JSON.stringify(pastedStart.body));
+  const pastedRun = newRun(pastedStart, pastedKey, newAddress());
+  assert.equal((await sendTurn(pastedRun)).status, 200);
+  const pastedPrompt = storedGame(pastedRun.gameId).context.q[0];
+  clock.now += 50000;
+  pastedRun.log.push([logTime(pastedRun) - 30000, "a", { a: nameOfAnswer(pastedPrompt, pastedPrompt.a[0][0]) }]);
+  pastedRun.log.push([logTime(pastedRun), "a", { lock: true }]);
+  const pastedLate = await sendTurn(pastedRun);
+  assert.equal(pastedLate.status, 409);
+  assert.equal(pastedLate.body.error, "too_slow");
 });
 
 await check("migration 009: Valus Ta'aurc is the Cerberus Vae III strike boss, in both games", async () => {

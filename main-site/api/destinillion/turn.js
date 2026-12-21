@@ -1,10 +1,19 @@
 // POST /api/destinillion/turn  { game_id, client_key, log }
-//   -> { phase: "open", prompt: PromptView, seconds: 20 }
-//   or { phase: "reveal", reveal: RevealView, isOver: boolean }
+//   -> { phase: "open", prompt: PromptView, seconds: 20, milliseconds: 20000, isLate: false }
+//   or { phase: "reveal", reveal: RevealView, isOver: boolean, isLate: boolean }
 // Hands out a Daily game's prompts one at a time and checks each locked turn
-// on the server's own clock (critique A1 and A2). The browser holds only a
-// redacted context, so it learns a prompt when it is handed out here, and an
-// answer's rarity once its turn is locked.
+// on the server's own clock, so nobody can see a prompt early or take longer
+// than everyone else. The browser holds only a redacted context, so it
+// learns a prompt when it is handed out here, and an answer's rarity once its
+// turn is locked.
+//
+// An online Unlimited run whose set the server picked plays the same way
+// (its definition has serverTurns, and start.js sent it a redacted context).
+// Unlimited has no maxTurnMilliseconds, so `seconds` is null and a late lock
+// is not refused here: the player may have chosen 60 seconds or no limit.
+// The hand-out and lock times are kept in the checkpoint all the same, and
+// finish.js counts such a run toward the answer percentages only when every
+// lock came within the Daily set's time.
 //
 // log is the packed log so far (or an array of entries; empty or missing for
 // the first call). The server replays it against the stored, full context
@@ -15,15 +24,24 @@
 //   - A turn is open and was not handed out yet (the log is empty, or its
 //     last action is { next: true }), and nothing was played in it: record
 //     the hand-out time and reply "open" with the prompt.
-//   - A turn is open and was handed out: reply "open" again with the seconds
-//     left (a reload can carry on); nothing is stored.
+//   - A turn is open and was handed out: reply "open" again with the time
+//     left (a reload, or a tab that comes back into view, can carry on);
+//     nothing is stored. isLate says its time ran out on the server's clock
+//     (see below), so only a lock with no answer is taken now.
 //   - The last action locked a turn that was handed out and not yet locked:
-//     refuse 409 too_slow when more than maxTurnMilliseconds +
-//     TURN_SLACK_MILLISECONDS have passed on the server's clock since it was
-//     handed out; otherwise record the lock time and reply "reveal" (isOver
-//     after the last prompt).
+//     when more than maxTurnMilliseconds + TURN_SLACK_MILLISECONDS have
+//     passed on the server's clock since it was handed out, the turn is late.
+//     A late lock is taken only when it is the turn's one move (no answer
+//     was sent in it, so it scores 0: "Time ran out"); a late lock with an
+//     answer is refused 409 too_slow, and the browser sends the lock again
+//     without the answer. Otherwise (or then) record the lock time and reply
+//     "reveal" (isOver after the last prompt, isLate for a late lock). A
+//     hidden tab, a phone that switched apps or a slow network so costs one
+//     prompt, never the whole run, and being late gains nothing: the late
+//     prompt scores 0, and the next one is handed out only after its { next },
+//     on the server's clock as always.
 //   - The last action locked a turn whose lock was already recorded: reply
-//     "reveal" again; nothing is stored.
+//     "reveal" again (isLate from the recorded times); nothing is stored.
 //   - Anything else (a turn played before it was handed out, a lock that
 //     skipped this endpoint): 409 bad_turn.
 // finish.js later refuses a serverTurns game unless every turn's lock was
@@ -59,13 +77,7 @@ import { rest } from "../_lib/supabase.js";
 import { dayOf, RESET_HOUR_UTC } from "../_lib/daily.js";
 import { addressPlayedError, browserPlayedError, claimAddressPlay, hasPlayedRow } from "../_lib/daily-plays.js";
 import { readLog, replayLog, seedFor } from "../_lib/verify.js";
-import {
-  checkpointMatchFilter,
-  checkpointText,
-  logStartsWith,
-  readCheckpoint,
-  TURN_SLACK_MILLISECONDS,
-} from "../_lib/turn-checkpoint.js";
+import { checkpointMatchFilter, checkpointText, isLateTurn, logStartsWith, readCheckpoint } from "../_lib/turn-checkpoint.js";
 import { turnsDone } from "../../js/engine/rules.js";
 import { unpackLog } from "../../js/engine/record.js";
 import { getGame } from "../../js/games/index.js";
@@ -148,14 +160,46 @@ function badTurnError() {
   return new HttpError(409, "bad_turn", "That turn was not handed out by the server. Start a new game.");
 }
 
-// The whole seconds left on an open turn, or null for a game with no turn
-// limit.
-function secondsLeft(gameDefinition, openedOffset, nowOffset) {
+// The game's turn limit in milliseconds, or null for a game with none.
+function turnLimitOf(gameDefinition) {
   const maximumMilliseconds = gameDefinition.maxTurnMilliseconds;
   if (!Number.isFinite(maximumMilliseconds) || maximumMilliseconds <= 0) {
     return null;
   }
-  return Math.max(0, Math.ceil((maximumMilliseconds - (nowOffset - openedOffset)) / 1000));
+  return maximumMilliseconds;
+}
+
+// The "open" reply for a turn handed out at openedOffset: the prompt, and
+// the time left on the server's clock as whole seconds (rounded up, for the
+// screen) and as milliseconds (for the browser's own deadline), both null for
+// a game with no limit and never below 0. isLate: the time and the slack have
+// run out (isLateTurn in api/_lib/turn-checkpoint.js).
+function openReply(gameDefinition, context, turnIndex, openedOffset, nowOffset) {
+  const maximumMilliseconds = turnLimitOf(gameDefinition);
+  let seconds = null;
+  let milliseconds = null;
+  if (maximumMilliseconds !== null) {
+    milliseconds = Math.max(0, maximumMilliseconds - (nowOffset - openedOffset));
+    seconds = Math.ceil(milliseconds / 1000);
+  }
+  return {
+    phase: "open",
+    prompt: promptView(context, turnIndex),
+    seconds,
+    milliseconds,
+    isLate: isLateTurn(gameDefinition, openedOffset, nowOffset),
+  };
+}
+
+// Whether the last action of `log` is a lock the game allows late
+// (lateActionAllowed), and the only move after the checkpoint's log, which
+// ends where the turn was handed out: nothing was sent in the turn.
+function isLoneLock(gameDefinition, log, checkpointLength) {
+  if (log.length !== checkpointLength + 1 || typeof gameDefinition.lateActionAllowed !== "function") {
+    return false;
+  }
+  const lastEntry = log[log.length - 1];
+  return lastEntry[1] === "a" && Boolean(gameDefinition.lateActionAllowed(lastEntry[2]));
 }
 
 // Stores a new checkpoint in the unfinished row, still only for this browser,
@@ -307,7 +351,8 @@ export default endpoint("POST", async ({ request, body }) => {
     }
     checkpoint = { packedPrefix: "", openedOffsets: [], closedOffsets: [] };
   }
-  if (!logStartsWith(log, await checkpointLog(checkpoint))) {
+  const storedLog = await checkpointLog(checkpoint);
+  if (!logStartsWith(log, storedLog)) {
     throw badTurnError();
   }
 
@@ -323,11 +368,7 @@ export default endpoint("POST", async ({ request, body }) => {
     }
     // Handed out already: say so again, with the time left.
     if (openedOffsets.length === openTurn + 1) {
-      return {
-        phase: "open",
-        prompt: promptView(game.context, openTurn),
-        seconds: secondsLeft(gameDefinition, openedOffsets[openTurn], nowOffset),
-      };
+      return openReply(gameDefinition, game.context, openTurn, openedOffsets[openTurn], nowOffset);
     }
     // Hand it out now, if nothing was played in it before.
     if (openedOffsets.length !== openTurn || openFramesOfTurn(gameDefinition, traceResult, openTurn) !== 1) {
@@ -344,11 +385,7 @@ export default endpoint("POST", async ({ request, body }) => {
       openedOffsets: [...openedOffsets, nowOffset],
       closedOffsets,
     });
-    return {
-      phase: "open",
-      prompt: promptView(game.context, openTurn),
-      seconds: secondsLeft(gameDefinition, handedOut.openedOffsets[openTurn], nowOffset),
-    };
+    return openReply(gameDefinition, game.context, openTurn, handedOut.openedOffsets[openTurn], nowOffset);
   }
 
   // The last action locked a turn.
@@ -359,15 +396,17 @@ export default endpoint("POST", async ({ request, body }) => {
   const isOver = Boolean(gameDefinition.isOver(state));
   if (closedOffsets.length === lockedCount && openedOffsets.length === lockedCount) {
     // Already recorded: the same reveal again.
-    return { phase: "reveal", reveal: revealView(game.context, state, lockedTurn), isOver };
+    const wasLate = isLateTurn(gameDefinition, openedOffsets[lockedTurn], closedOffsets[lockedTurn]);
+    return { phase: "reveal", reveal: revealView(game.context, state, lockedTurn), isOver, isLate: wasLate };
   }
   if (closedOffsets.length !== lockedTurn || openedOffsets.length !== lockedCount) {
     throw badTurnError();
   }
-  const maximumMilliseconds = gameDefinition.maxTurnMilliseconds;
-  const isLimited = Number.isFinite(maximumMilliseconds) && maximumMilliseconds > 0;
-  if (isLimited && nowOffset - openedOffsets[lockedTurn] > maximumMilliseconds + TURN_SLACK_MILLISECONDS) {
-    throw new HttpError(409, "too_slow", "That answer came after time ran out.");
+  // Time ran out on the server's clock: only a lock with no answer is taken
+  // (the turn scores 0). The browser sends it again without the answer.
+  const isLate = isLateTurn(gameDefinition, openedOffsets[lockedTurn], nowOffset);
+  if (isLate && !isLoneLock(gameDefinition, log, storedLog.length)) {
+    throw new HttpError(409, "too_slow", "Time ran out on that prompt before the answer arrived, so it scores 0.");
   }
   if (isDayOver) {
     throw dayOverError();
@@ -377,5 +416,5 @@ export default endpoint("POST", async ({ request, body }) => {
     openedOffsets,
     closedOffsets: [...closedOffsets, nowOffset],
   });
-  return { phase: "reveal", reveal: revealView(game.context, state, lockedTurn), isOver };
+  return { phase: "reveal", reveal: revealView(game.context, state, lockedTurn), isOver, isLate };
 });

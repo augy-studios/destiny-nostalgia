@@ -24,13 +24,22 @@
 // never shown anything may be made again, so a reload before the first
 // prompt does not lock anyone out.
 //
-// The daily seed in the reply gives nothing away: the day's set is built
-// from a secret derived from it on the server (api/_lib/destinillion.js
-// dailySetSeed), so the seed alone cannot rebuild the set.
+// The daily seed in the reply gives nothing away: every random choice of
+// the day's set is drawn from a stream of HMACs under a key only the server
+// holds (api/_lib/destinillion.js dailyRandomSources), so neither the seed
+// nor the day's first prompts can rebuild the rest of the set.
+//
+// A game with an issuedContext hook (Destinillion's Unlimited) takes the set
+// from it when no seed was pasted: the server picks the set for this run,
+// from a seed of its own that the reply does not carry, so the ticket's seed
+// cannot rebuild it (finish.js tells the browser that seed once the run is
+// over). Only such a run's answers may count toward Destinillion's answer
+// percentages; a pasted seed's never do.
 //
 // The stored context is the full one; the browser gets
-// definition.clientContext(context) when the game has that hook (a daily set
-// without its answers or rarities), otherwise the same context.
+// definition.clientContext(context) when the game has that hook (a daily set,
+// or an Unlimited set the server picked, without its answers or rarities),
+// otherwise the same context.
 //
 // The new game row is tied to the browser's client_key, which is what later
 // lets only that browser finish and submit it.
@@ -137,6 +146,10 @@ export default endpoint("POST", async ({ request, body }) => {
     const run = await dailySet(gameDefinition, day);
     seed = run.seed;
     rawContext = run.context;
+  } else if (!isCustomSeed && typeof gameDefinition.issuedContext === "function") {
+    // A set the server picks for this run (Destinillion's online Unlimited),
+    // which need not be the one serverContext(seed) would build.
+    rawContext = await gameDefinition.issuedContext();
   } else if (typeof gameDefinition.serverContext === "function") {
     rawContext = await gameDefinition.serverContext(seed);
   }

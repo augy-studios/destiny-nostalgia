@@ -4,15 +4,17 @@
 // draws the prompt, the timer, the name box (js/play/name-combo.js), the
 // reveal and the score page's extras.
 //
-// Daily: the run's context has no prompts (see the client context in
-// js/games/destinillion.js). Each prompt comes from POST
-// /api/destinillion/turn with the packed log so far, once on opening (the
-// first prompt, and after each { next }) and once after each { lock }, whose
-// reply is the reveal. Unlimited (and party games, and practice sets from a
-// pasted seed) hold the whole context, so promptView and revealView are
-// worked out here in the browser. Which way a run goes is decided by the
-// context itself: a context with prompts (q) is played here, one without
-// asks the server.
+// Daily, and Unlimited online with no pasted seed: the run's context has no
+// prompts (see the client context in js/games/destinillion.js). Each prompt
+// comes from POST /api/destinillion/turn with the packed log so far, once on
+// opening (the first prompt, and after each { next }) and once after each
+// { lock }, whose reply is the reveal. Such an Unlimited run counts toward
+// the answer percentages when every answer is in within 20 seconds (the
+// server decides, at the finish). Party games, offline games and pasted
+// Unlimited seeds hold the whole context, so promptView and revealView are
+// worked out here in the browser, and they never count. Which way a run goes
+// is decided by the context itself: a context with prompts (q) is played
+// here, one without asks the server.
 //
 // What the run keeps for the score page, on run.destinillion:
 //   { reveals: [RevealView], prompts: [PromptView], seconds, isServerTurns }
@@ -24,13 +26,19 @@
 //       right bonus, or "" for a miss.
 //   destinycorridors.destinillion.seconds  "20", "60" or "0" (no limit): the
 //       time per prompt chosen for Unlimited (WCAG 2.2.1, Timing Adjustable).
+// A Daily run in progress is also kept, through js/engine/client.js
+// (destinycorridors.dailyRun, described there), with this module's own
+// record of what was shown: { prompts: [PromptView], reveals: [RevealView] }.
+// A reload, a crash or a closed tab then carries the run on from where the
+// server has it ("Continue today's run" on the start page).
 
 import { call, clientKey, errorText } from "../api.js";
-import { getSettings } from "../settings.js";
+import { getSettings, openSettings } from "../settings.js";
 import { copyText, escapeHtml, formatDay, hydrateIcons } from "../ui.js";
+import { forgetUnfinishedRun, readUnfinishedRun, rewindSession, saveUnfinishedRun } from "../engine/client.js";
 import { packLog } from "../engine/record.js";
 import { BONUS_BASE, MAX_SENDS, PROMPT_COUNT, PROMPT_SECONDS, RARITY_TIERS, dayOf, dayWindow, loadKindEntries, promptView, revealView } from "../games/destinillion.js";
-import { answerId, idIndex, resolve, suggest } from "../games/destinillion-names.js";
+import { idIndex, resolve, suggest } from "../games/destinillion-names.js";
 import { mountNameCombo } from "./name-combo.js";
 
 // Where the last finished Daily run is remembered (see the top of the file).
@@ -78,6 +86,17 @@ const KIND_LABELS = {
 };
 // The letter each tier gets in the copied result.
 const TIER_LETTERS = { exotic: "E", legendary: "L", rare: "R", uncommon: "U", common: "C" };
+// A ticket can be played for this long after it was given (as in
+// api/game/finish.js), so a kept run is not offered after it.
+const TICKET_MILLISECONDS = 6 * 60 * 60 * 1000;
+// The turn endpoint's answers that end a run for good: the kept run is
+// forgotten, and the play screen offers a way on.
+const FINAL_TURN_ERRORS = ["not_found", "not_yours", "already_finished", "expired", "rules_changed", "bad_turn", "too_slow", "day_over", "played_today", "unknown_game"];
+
+// The game id the start page should start as soon as it is drawn, or null.
+// The play screen sets it just before it goes back to the start page, for
+// "Play today's new set" and "Play Unlimited" (see mountIntro).
+let pendingStartId = null;
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -188,6 +207,21 @@ function timeToNextSet() {
   const now = Date.now();
   const todayWindow = dayWindow(dayOf(now));
   return formatSpan(todayWindow.end - now);
+}
+
+// The other mode of a game with modes (Unlimited for the Daily game's
+// definition), from its variants, or null.
+function otherModeId(gameDefinition) {
+  if (!gameDefinition || !Array.isArray(gameDefinition.variants)) {
+    return null;
+  }
+  const otherIds = gameDefinition.variants.filter((variantId) => {
+    return variantId !== gameDefinition.id;
+  });
+  if (otherIds.length === 0) {
+    return null;
+  }
+  return otherIds[0];
 }
 
 // What a prompt's kind is called on the screen.
@@ -339,25 +373,43 @@ export function rulesHtml(gameDefinition) {
     <p>Each set has ${PROMPT_COUNT} prompts, such as "Name an Exotic hand cannon". Name anything that fits. The fewer Guardians who give your answer, the more it scores.</p>
     <ul class="play-list dn-rules-tiers">${tierItems}<li>A wrong answer, or none: 0 points.</li></ul>
     <p>Type a name and press Enter or <strong>Send</strong>. The suggestions help with spelling, and typos, old names and nicknames are fine. You can send again to change your answer until time runs out, or press <strong>Lock in</strong> when you're sure. When the time is up, a clear match still in the box is sent for you.</p>
-    <p><strong>Daily</strong>: one set for everyone, ${seconds} seconds a prompt, new every day at 17:00 UTC. One ranked run a day. <strong>Unlimited</strong>: random practice sets, never ranked, with ${PROMPT_SECONDS} seconds, 60 seconds or no time limit.</p>
+    <p><strong>Daily</strong>: one set for everyone, new every day at 17:00 UTC. One ranked run a day, and to keep the ranking fair every player gets the same ${seconds} seconds a prompt. If you leave the page or lose the connection, the clock keeps running: come back to carry on, and a prompt whose time ran out meanwhile scores 0. <strong>Unlimited</strong>: random practice sets, never ranked, with ${PROMPT_SECONDS} seconds, 60 seconds or no time limit. Online Unlimited runs help the answer percentages (how many players gave each answer) when every answer is locked in within ${PROMPT_SECONDS} seconds; party, offline and pasted-seed runs don't count.</p>
     <p>Some sets end with a bonus prompt from the community's questions: a right answer is worth ${BONUS_BASE} points before the bonus for later prompts.</p>`;
+}
+
+// The prompts locked in a kept run's log: its { lock } moves.
+function lockedCountOf(log) {
+  let lockedCount = 0;
+  for (const entry of log) {
+    const action = entry[2];
+    if (action !== null && typeof action === "object" && action.lock === true) {
+      lockedCount += 1;
+    }
+  }
+  return lockedCount;
+}
+
+// The kept Daily run of today (engine/client.js), or null.
+function todaysKeptRun(gameDefinition) {
+  const kept = readUnfinishedRun(gameDefinition.id);
+  if (kept === null || kept.day !== dayOf(Date.now())) {
+    return null;
+  }
+  return kept;
 }
 
 // Optional host.js hook: extras on the start page under the start panel.
 // Daily: "Today's set · new set in 3 h 12 min", "You played today: 6,412"
-// from localStorage, and a Play Unlimited button when the Daily set cannot be
-// started. Unlimited: "Practice sets. Not ranked." and the time per prompt.
-// It follows the start panel's Mode radio buttons. Returns { destroy }.
+// from localStorage, "Continue today's run" for a run a reload interrupted,
+// and a Play Unlimited button when the Daily set cannot be started.
+// Unlimited: "Practice sets. Not ranked.", which runs help the answer
+// percentages, and the time per prompt.
+// It follows the start panel's Mode radio buttons. When the play screen
+// asked for a game to start straight away (pendingStartId: "Play today's new
+// set", "Play Unlimited"), it starts it. Returns { destroy }.
 export function mountIntro(element, gameDefinition) {
-  let unlimitedId = null;
-  if (Array.isArray(gameDefinition.variants)) {
-    const otherIds = gameDefinition.variants.filter((variantId) => {
-      return variantId !== gameDefinition.id;
-    });
-    if (otherIds.length > 0) {
-      unlimitedId = otherIds[0];
-    }
-  }
+  const unlimitedId = otherModeId(gameDefinition);
+  const timeNoteId = `dn-time-note-${Math.random().toString(36).slice(2, 8)}`;
   const timeChoicesHtml = TIME_CHOICES.map((choice) => {
     return `<label class="mode-btn dn-time-choice"><input class="visually-hidden" type="radio" name="dn-time" value="${choice.seconds}"><span>${escapeHtml(choice.label)}</span></label>`;
   }).join("");
@@ -367,18 +419,24 @@ export function mountIntro(element, gameDefinition) {
         <div class="dn-intro-daily stack">
           <p class="dn-intro-line"><span data-icon="clock" aria-hidden="true"></span><span>Today's set. A new one comes in <span class="dn-intro-reset"></span>.</span></p>
           <p class="dn-intro-played" hidden></p>
+          <div class="dn-intro-continue stack" hidden>
+            <p><strong>Your run is still going.</strong> <span class="dn-intro-continue-text"></span></p>
+            <button class="btn btn-primary" type="button" data-dn-continue><span data-icon="play" aria-hidden="true"></span>Continue today's run</button>
+          </div>
           <div class="dn-intro-offer stack" hidden>
             <p class="muted">Unlimited plays random practice sets, with more time if you want it.</p>
             <button class="btn btn-outline" type="button" data-dn-unlimited><span data-icon="play" aria-hidden="true"></span>Play Unlimited</button>
           </div>
-          <p class="muted dn-intro-more">Need more time? Unlimited lets you take 60 seconds a prompt, or as long as you like.</p>
+          <p class="muted dn-intro-more">The Daily set is ranked, so everyone gets ${PROMPT_SECONDS} seconds a prompt. Need more time? Unlimited lets you take 60 seconds a prompt, or as long as you like.</p>
         </div>
         <div class="dn-intro-unlimited stack" hidden>
           <p class="dn-intro-line"><span data-icon="refresh" aria-hidden="true"></span><span>Practice sets. Not ranked.</span></p>
-          <fieldset class="dn-time">
+          <p class="muted dn-intro-counts">Online practice runs help the answer percentages when every answer is locked in within ${PROMPT_SECONDS} seconds. Party, offline and pasted-seed runs don't count.</p>
+          <fieldset class="dn-time" aria-describedby="${timeNoteId}">
             <legend class="field-label">Time per prompt</legend>
             <div class="segmented">${timeChoicesHtml}</div>
           </fieldset>
+          <p class="muted dn-time-note" id="${timeNoteId}">Take as long as you need: Unlimited isn't ranked. To hide the countdown, turn off Show timers in <button class="dn-text-button" type="button" data-dn-settings>Settings</button>; spoken warnings stay on.</p>
         </div>
       </div>
     </section>`;
@@ -396,6 +454,10 @@ export function mountIntro(element, gameDefinition) {
   const offerElement = element.querySelector(".dn-intro-offer");
   const offerButton = element.querySelector("[data-dn-unlimited]");
   const moreTimeElement = element.querySelector(".dn-intro-more");
+  const continueElement = element.querySelector(".dn-intro-continue");
+  const continueText = element.querySelector(".dn-intro-continue-text");
+  const continueButton = element.querySelector("[data-dn-continue]");
+  const settingsButton = element.querySelector("[data-dn-settings]");
 
   // The mode the start panel has selected: its checked radio's game id.
   function selectedMode() {
@@ -431,7 +493,17 @@ export function mountIntro(element, gameDefinition) {
     unlimitedPart.hidden = isDaily;
     resetElement.textContent = timeToNextSet();
     const record = readStored(DAILY_STORAGE_KEY);
-    const isPlayedToday = record !== null && typeof record === "object" && record.day === dayOf(Date.now());
+    const kept = todaysKeptRun(gameDefinition);
+    const isPlayedToday = kept === null && record !== null && typeof record === "object" && record.day === dayOf(Date.now());
+    continueElement.hidden = !(isDaily && kept !== null);
+    if (kept !== null) {
+      const lockedCount = lockedCountOf(kept.log);
+      let promptTotal = contextParts(kept.context).promptTotal;
+      if (!(promptTotal > 0)) {
+        promptTotal = PROMPT_COUNT;
+      }
+      continueText.textContent = `You've locked in ${lockedCount} of ${promptTotal} prompts. The clock kept running while you were away, so a prompt whose time ran out scores 0.`;
+    }
     playedElement.hidden = !isPlayedToday;
     if (isPlayedToday) {
       let marks = [];
@@ -441,24 +513,41 @@ export function mountIntro(element, gameDefinition) {
       // The marks are letters and dots: a screen reader gets them in words.
       playedElement.innerHTML = `<strong>You played today: ${escapeHtml(Number(record.score).toLocaleString())}</strong> <span class="dn-marks" role="img" aria-label="${escapeHtml(marksWords(marks))}">${escapeHtml(marksText(marks))}</span>`;
     }
-    offerElement.hidden = !(isDaily && unlimitedId !== null && (isPlayedToday || isStartErrorShowing()));
+    offerElement.hidden = !(isDaily && kept === null && unlimitedId !== null && (isPlayedToday || isStartErrorShowing()));
     // The offer already says Unlimited has more time: one pitch is enough.
     moreTimeElement.hidden = !offerElement.hidden;
     paintTimeChoice();
   }
 
+  // Switches the start panel to a mode (a game id) and starts it, as if the
+  // player had picked it and pressed Play. Returns whether it could.
+  function startMode(modeId) {
+    const modeRadio = startArea.querySelector(`.start-variant input[value="${modeId}"]`);
+    if (modeRadio) {
+      modeRadio.checked = true;
+      modeRadio.dispatchEvent(new Event("change", { bubbles: true }));
+    } else if (modeId !== gameDefinition.id) {
+      return false;
+    }
+    const playButton = startArea.querySelector("[data-play]");
+    if (!playButton) {
+      return false;
+    }
+    playButton.click();
+    return true;
+  }
+
   // Switches the start panel to Unlimited and starts it.
   function playUnlimited() {
-    const unlimitedRadio = startArea.querySelector(`.start-variant input[value="${unlimitedId}"]`);
-    if (!unlimitedRadio) {
-      return;
+    if (unlimitedId !== null) {
+      startMode(unlimitedId);
     }
-    unlimitedRadio.checked = true;
-    unlimitedRadio.dispatchEvent(new Event("change", { bubbles: true }));
-    const playButton = startArea.querySelector("[data-play]");
-    if (playButton) {
-      playButton.click();
-    }
+  }
+
+  // Carries on today's kept run: the Daily mode's Play picks it up
+  // (engine/client.js startGame).
+  function continueRun() {
+    startMode(gameDefinition.id);
   }
 
   // A Mode change on the start panel, or a time choice here.
@@ -472,6 +561,10 @@ export function mountIntro(element, gameDefinition) {
 
   startArea.addEventListener("change", onChange);
   offerButton.addEventListener("click", playUnlimited);
+  continueButton.addEventListener("click", continueRun);
+  settingsButton.addEventListener("click", () => {
+    openSettings();
+  });
   // The start panel's error line (played today, offline) brings up the offer.
   const errorWatcher = new MutationObserver(() => {
     paint();
@@ -482,6 +575,13 @@ export function mountIntro(element, gameDefinition) {
   }
   const resetTimer = setInterval(paint, 30000);
   paint();
+
+  // The play screen asked for a game to start as soon as the start page is back.
+  if (pendingStartId !== null) {
+    const modeId = pendingStartId;
+    pendingStartId = null;
+    startMode(modeId);
+  }
 
   return {
     destroy() {
@@ -498,8 +598,9 @@ export function mountIntro(element, gameDefinition) {
 // ---------------------------------------------------------------------------
 
 // The reveal panel's HTML for one locked prompt. reveal is a RevealView (see
-// js/games/destinillion.js); names maps answer ids to names (or is null);
-// isLast says whether this was the last prompt.
+// js/games/destinillion.js), with isTimedOut set here when the prompt's time
+// ran out on the server's clock (it scores 0); names maps answer ids to
+// names (or is null); isLast says whether this was the last prompt.
 function revealHtml(reveal, names, isLast, headingId) {
   let answerText = "";
   if (reveal.answer) {
@@ -526,6 +627,8 @@ function revealHtml(reveal, names, isLast, headingId) {
     if (reveal.isRight) {
       headingText = `Right: ${rightAnswer}`;
       points = reveal.base;
+    } else if (reveal.isTimedOut) {
+      headingText = `Time ran out. It was ${rightAnswer}`;
     } else if (answerText) {
       headingText = `It was ${rightAnswer}`;
     } else {
@@ -561,7 +664,9 @@ function revealHtml(reveal, names, isLast, headingId) {
       shareHtml = `<p class="dn-reveal-share">${escapeHtml(oneInText(reveal.shareBasisPoints))} so far gave this answer.</p>`;
     }
   } else {
-    if (answerText) {
+    if (reveal.isTimedOut) {
+      headingText = "Time ran out";
+    } else if (answerText) {
       headingText = `${answerText} isn't on the list`;
     } else {
       headingText = "No answer";
@@ -599,6 +704,14 @@ function revealHtml(reveal, names, isLast, headingId) {
     }
   }
 
+  let timedOutHtml = "";
+  if (reveal.isTimedOut) {
+    let goesOnText = "The rest of your run goes on.";
+    if (isLast) {
+      goesOnText = "Your other prompts still count.";
+    }
+    timedOutHtml = `<p class="dn-timed-out">The time for this prompt ran out while you were away or offline, so it scores 0. ${goesOnText}</p>`;
+  }
   let nextHtml = `Next prompt<span data-icon="chevronRight" aria-hidden="true"></span>`;
   if (isLast) {
     nextHtml = `<span data-icon="trophy" aria-hidden="true"></span>See your score`;
@@ -608,6 +721,7 @@ function revealHtml(reveal, names, isLast, headingId) {
       <div class="panel-body stack">
         <h3 class="dn-reveal-heading" id="${headingId}" tabindex="-1">${escapeHtml(headingText)}</h3>
         ${resultHtml}
+        ${timedOutHtml}
         ${calloutHtml}
         ${shareHtml}
         ${earlyHtml}
@@ -654,7 +768,24 @@ export function play(element, run, callbacks) {
     totalPrompts = session.turnCount;
   }
 
-  run.destinillion = { reveals: [], prompts: [], seconds, isServerTurns };
+  // A run carried on after a reload (engine/client.js startGame sets
+  // run.resumed): the prompts and reveals it had already shown.
+  let shownPrompts = [];
+  let shownReveals = [];
+  const resumed = run.resumed;
+  if (resumed !== null && resumed !== undefined && typeof resumed === "object") {
+    if (Array.isArray(resumed.prompts)) {
+      shownPrompts = resumed.prompts.slice();
+    }
+    if (Array.isArray(resumed.reveals)) {
+      shownReveals = resumed.reveals.slice();
+    }
+  }
+  run.destinillion = { reveals: shownReveals, prompts: shownPrompts, seconds, isServerTurns };
+  // Whether this run is kept in the browser so a reload can carry it on: a
+  // ranked Daily run (see keepRun). An online Unlimited run is server-timed
+  // too, but is never kept.
+  const isKept = isServerTurns && Boolean(definition.daily) && Boolean(run.ticket) && !run.custom;
 
   let timerHiddenAttribute = "";
   if (timeLimit === 0 || !showTimer) {
@@ -737,6 +868,13 @@ export function play(element, run, callbacks) {
   // The timers: the logic tick and the bar's animation frame.
   let tickTimer = null;
   let frameRequest = null;
+  // Daily: the open prompt's deadline on the session's clock (elapsed()
+  // milliseconds), from the server's own count of the time left, or null
+  // until the server has said.
+  let serverDeadline = null;
+  // Daily: whether the open prompt's time ran out on the server's clock, so
+  // it is being locked with no answer (see lockTimedOut).
+  let isTimingOut = false;
   // The server's turn requests run one at a time, in order.
   let turnQueue = Promise.resolve();
   // Whether over() has been called.
@@ -769,17 +907,70 @@ export function play(element, run, callbacks) {
     callbacks.over();
   }
 
-  // Asks the server for the next step of a Daily run: sends the log so far
-  // and gets back either an open prompt or a reveal. Requests run in order.
+  // The point in the log where the open (or just locked) prompt began: just
+  // after the last { next }, or 0 for the first prompt. The server's
+  // checkpoint ends there until the prompt is locked.
+  function promptStartLength() {
+    for (let entryIndex = session.log.length - 1; entryIndex >= 0; entryIndex -= 1) {
+      const action = session.log[entryIndex][2];
+      if (action !== null && typeof action === "object" && action.next === true) {
+        return entryIndex + 1;
+      }
+    }
+    return 0;
+  }
+
+  // Keeps a ranked Daily run in the browser (engine/client.js
+  // saveUnfinishedRun) with what was shown so far, so a reload can carry it
+  // on: until the day's reset or the ticket's 6 hours, whichever is first.
+  function keepRun() {
+    if (!isKept || phase === "gone") {
+      return;
+    }
+    let until = Date.parse(run.ticket.started_at) + TICKET_MILLISECONDS;
+    const runDay = runDayOf(run);
+    if (runDay !== null) {
+      try {
+        until = Math.min(until, dayWindow(runDay).end);
+      } catch {
+        // A day that is not a date: the ticket's time stands.
+      }
+    }
+    if (!Number.isFinite(until)) {
+      return;
+    }
+    saveUnfinishedRun(run, { until, extra: { prompts: run.destinillion.prompts, reveals: run.destinillion.reveals } });
+  }
+
+  // Takes a move and keeps the run (see keepRun). Returns whether it was taken.
+  function act(action) {
+    const isTaken = session.act(action);
+    if (isTaken) {
+      keepRun();
+    }
+    return isTaken;
+  }
+
+  // Asks the server for the next step of a run whose prompts it hands out
+  // (Daily, online Unlimited): sends the log so far and gets back either an
+  // open prompt or a reveal. Requests run in order.
+  // Resolves to { reply, sentElapsed }: the server's reply and the session's
+  // elapsed() when the request was sent.
   function requestTurn() {
     const request = turnQueue.then(async () => {
       if (!run.ticket) {
-        const offlineError = new Error("The daily set needs a connection. Unlimited works offline.");
+        let offlineText = "This set needs a connection.";
+        if (definition.daily) {
+          offlineText = "The daily set needs a connection. Unlimited works offline.";
+        }
+        const offlineError = new Error(offlineText);
         offlineError.code = "offline";
         throw offlineError;
       }
       const packed = await packLog(session.log);
-      return call("POST", "/api/destinillion/turn", { game_id: run.ticket.game_id, client_key: clientKey(), log: packed }, { timeout: 12000 });
+      const sentElapsed = session.elapsed();
+      const reply = await call("POST", "/api/destinillion/turn", { game_id: run.ticket.game_id, client_key: clientKey(), log: packed }, { timeout: 12000 });
+      return { reply, sentElapsed };
     });
     turnQueue = request.catch(() => {
       return null;
@@ -812,12 +1003,28 @@ export function play(element, run, callbacks) {
     }
   }
 
-  // Milliseconds left on the open prompt (Infinity with no limit).
+  // Milliseconds left on the open prompt (Infinity with no limit). Daily:
+  // the sooner of the prompt's own clock in the log (the server holds the
+  // log to it) and the server's count of the time left, if it gave one.
   function millisecondsLeft() {
     if (timeLimit === 0) {
       return Infinity;
     }
-    return timeLimit - session.turnElapsed();
+    let left = timeLimit - session.turnElapsed();
+    if (serverDeadline !== null) {
+      left = Math.min(left, serverDeadline - session.elapsed());
+    }
+    return left;
+  }
+
+  // Takes the server's count of the time left from an "open" reply (see
+  // requestTurn): the deadline is counted from when the request was sent, so
+  // the round trip never adds time.
+  function takeServerTime(turnReply) {
+    const milliseconds = turnReply.reply.milliseconds;
+    if (typeof milliseconds === "number" && Number.isFinite(milliseconds)) {
+      serverDeadline = turnReply.sentElapsed + Math.max(0, milliseconds);
+    }
   }
 
   // Moves the bar every frame (once a second with reduced motion).
@@ -896,7 +1103,7 @@ export function play(element, run, callbacks) {
   // Takes a name from the box: sends it as the answer, unless nothing
   // matched (then the last answer stands and the player is told why).
   function onSend(name, typed) {
-    if (phase !== "open") {
+    if (phase !== "open" || isTimingOut) {
       return;
     }
     if (!name) {
@@ -917,7 +1124,7 @@ export function play(element, run, callbacks) {
       sentElement.textContent = `Sent: ${name}. That's already your answer.`;
       return;
     }
-    if (!session.act({ a: name })) {
+    if (!act({ a: name })) {
       showMessage("That answer couldn't be taken. Lock in the one you have.");
       return;
     }
@@ -940,9 +1147,18 @@ export function play(element, run, callbacks) {
     }
     currentPrompt = view;
     run.destinillion.prompts[promptIndex] = view;
+    keepRun();
     phase = "open";
+    // A prompt carried on after a reload keeps what was already sent.
+    const openState = session.state;
     lastSentName = "";
     sendCount = 0;
+    if (openState.open && typeof openState.pending === "string") {
+      lastSentName = openState.pending;
+    }
+    if (openState.open && Number.isInteger(openState.sends)) {
+      sendCount = openState.sends;
+    }
     currentEntries = null;
     paintCount();
     kindElement.textContent = kindLabel(view.kind);
@@ -961,7 +1177,11 @@ export function play(element, run, callbacks) {
       pictureElement.hidden = true;
     }
     answerElement.hidden = false;
-    sentElement.textContent = "No answer sent yet.";
+    if (lastSentName) {
+      sentElement.textContent = `Sent: ${lastSentName}`;
+    } else {
+      sentElement.textContent = "No answer sent yet.";
+    }
     showMessage("");
     stage.innerHTML = "";
     if (combo !== null) {
@@ -994,9 +1214,29 @@ export function play(element, run, callbacks) {
         return [barElement, promptElement];
       },
     });
+    if (sendCount >= MAX_SENDS) {
+      combo.setDisabled(true);
+    }
     scrollBelowBar(cardElement);
     combo.focus();
     tick();
+  }
+
+  // Shows a prompt that is already locked (a run carried on after a reload,
+  // waiting for its reveal): its words, without the name box.
+  function showLockedPrompt(view) {
+    currentPrompt = view;
+    paintCount();
+    if (view !== null) {
+      kindElement.textContent = kindLabel(view.kind);
+      promptElement.textContent = view.text;
+    } else {
+      kindElement.textContent = "";
+      promptElement.textContent = "Checking your answer.";
+    }
+    pictureElement.hidden = true;
+    answerElement.hidden = true;
+    stage.innerHTML = "";
   }
 
   // Shows the "loading" state while a prompt is on its way.
@@ -1015,24 +1255,43 @@ export function play(element, run, callbacks) {
   // context otherwise.
   async function openPrompt() {
     showLoading();
+    serverDeadline = null;
+    isTimingOut = false;
     startTimer();
     if (!isServerTurns) {
       showPrompt(promptView(context, promptIndex));
       return;
     }
+    keepRun();
     try {
-      const reply = await requestTurn();
+      const turnReply = await requestTurn();
       if (phase === "gone") {
         return;
       }
+      const reply = turnReply.reply;
       if (reply && reply.phase === "open" && reply.prompt) {
         if (phase === "loading") {
+          takeServerTime(turnReply);
+          // The time ran out while the page was closed or asleep: the
+          // prompt is shown again and locked with no answer at once.
+          isTimingOut = reply.isLate === true;
           showPrompt(reply.prompt);
+          if (isTimingOut) {
+            lockIn();
+          }
         }
       } else if (reply && reply.phase === "reveal" && reply.reveal) {
-        // The server already has this turn locked (a reload resumed it).
+        // The server already has this turn locked (a reload resumed it):
+        // the prompt's words as they were shown (kept with the run), then
+        // its reveal.
         stopTimer();
-        showReveal(reply.reveal, Boolean(reply.isOver));
+        let lockedView = null;
+        if (shownPrompts[promptIndex]) {
+          lockedView = shownPrompts[promptIndex];
+        }
+        showLockedPrompt(lockedView);
+        showClockStopped();
+        showReveal(reply.reveal, Boolean(reply.isOver), reply.isLate === true);
       } else {
         showError("The prompt didn't come through.", openPrompt);
       }
@@ -1044,20 +1303,36 @@ export function play(element, run, callbacks) {
     }
   }
 
+  // Whether the open prompt may be locked now: once it is open, or while it
+  // is loading when the prompt comes from the context. A prompt the server
+  // hands out is never locked before it arrives: the lock would reach the
+  // server ahead of the prompt's own hand-out, and the prompt's words would
+  // never be shown; the server's reply says itself when the time ran out
+  // meanwhile (isLate, see openPrompt).
+  function canLockNow() {
+    if (phase === "open") {
+      return true;
+    }
+    if (phase === "loading" && !isServerTurns) {
+      return true;
+    }
+    return false;
+  }
+
   // The time is up: send a clear match still in the box (unless the tab was
   // hidden past the deadline or the page noticed too late), then lock in.
   function timeUp() {
-    if (phase !== "open" && phase !== "loading") {
+    if (!canLockNow()) {
       return;
     }
     timerStatus.textContent = "Time's up";
     const isNoticedInTime = millisecondsLeft() > -LATE_SEND_MILLISECONDS;
-    if (phase === "open" && !document.hidden && isNoticedInTime && combo !== null && currentEntries !== null && sendCount < MAX_SENDS) {
+    if (phase === "open" && !isTimingOut && !document.hidden && isNoticedInTime && combo !== null && currentEntries !== null && sendCount < MAX_SENDS) {
       const typed = combo.typedText();
       if (typed.trim()) {
         const result = resolve(currentEntries, typed);
         if (result && result.name && result.isStrong && result.name !== lastSentName) {
-          if (session.act({ a: result.name })) {
+          if (act({ a: result.name })) {
             lastSentName = result.name;
             sendCount = sendCount + 1;
           }
@@ -1076,9 +1351,21 @@ export function play(element, run, callbacks) {
     fillElement.style.transform = "scaleX(0)";
   }
 
+  // Daily: takes back whatever was sent for the open prompt (it never
+  // reached the server in time), so the prompt is locked with no answer and
+  // scores 0. The server's checkpoint ends where the prompt began, and the
+  // log carries on from there.
+  function dropAnswers() {
+    rewindSession(session, promptStartLength());
+    lastSentName = "";
+    sendCount = 0;
+  }
+
   // Closes the open prompt with the last answer sent and shows its reveal.
+  // Daily, once the prompt's time ran out on the server's clock
+  // (isTimingOut): with no answer, "Time ran out".
   async function lockIn() {
-    if (phase !== "open" && phase !== "loading") {
+    if (!canLockNow()) {
       return;
     }
     stopTimer();
@@ -1088,12 +1375,16 @@ export function play(element, run, callbacks) {
       combo.setDisabled(true);
     }
     lockButton.disabled = true;
-    if (lastSentName) {
+    if (isTimingOut) {
+      dropAnswers();
+      timerStatus.textContent = "Time ran out";
+      sentElement.textContent = "Time ran out, so this prompt scores 0.";
+    } else if (lastSentName) {
       sentElement.textContent = `Locked in: ${lastSentName}`;
     } else {
       sentElement.textContent = "Locked in with no answer.";
     }
-    session.act({ lock: true });
+    act({ lock: true });
     if (!isServerTurns) {
       const reveal = revealView(context, session.state, promptIndex);
       showReveal(reveal, session.over);
@@ -1103,15 +1394,19 @@ export function play(element, run, callbacks) {
   }
 
   // Asks the server for the reveal of the prompt just locked.
+  // When the server says the answer came after the prompt's time ran out
+  // (409 too_slow), the prompt is locked again with no answer: it scores 0
+  // and the run goes on.
   async function fetchReveal() {
     phase = "locking";
     try {
-      const reply = await requestTurn();
+      const turnReply = await requestTurn();
       if (phase === "gone") {
         return;
       }
+      const reply = turnReply.reply;
       if (reply && reply.phase === "reveal" && reply.reveal) {
-        showReveal(reply.reveal, Boolean(reply.isOver));
+        showReveal(reply.reveal, Boolean(reply.isOver), reply.isLate === true);
       } else {
         showError("The answer didn't come through.", fetchReveal);
       }
@@ -1119,15 +1414,40 @@ export function play(element, run, callbacks) {
       if (phase === "gone") {
         return;
       }
+      if (error && error.code === "too_slow" && !isTimingOut) {
+        relockTimedOut();
+        return;
+      }
       showError(errorText(error, "Your answer needs a connection to be checked."), fetchReveal, error);
     }
   }
 
+  // The lock just sent came too late on the server's clock: takes the lock
+  // and the answer back, locks again with no answer, and asks for the reveal.
+  function relockTimedOut() {
+    isTimingOut = true;
+    dropAnswers();
+    timerStatus.textContent = "Time ran out";
+    sentElement.textContent = "Time ran out, so this prompt scores 0.";
+    if (!act({ lock: true })) {
+      showError("The prompt couldn't be closed.", null);
+      return;
+    }
+    fetchReveal();
+  }
+
   // Shows a reveal, moves the focus to its heading (Next is the next stop)
   // and, after the last prompt of a Daily run, tells host.js it is over.
-  async function showReveal(reveal, isLast) {
+  // isLate: the server took the lock after the prompt's time ran out (it
+  // scores 0, "Time ran out").
+  async function showReveal(serverReveal, isLast, isLate) {
     phase = "reveal";
+    let reveal = serverReveal;
+    if (isLate) {
+      reveal = { ...serverReveal, isTimedOut: true };
+    }
     run.destinillion.reveals[promptIndex] = reveal;
+    keepRun();
     answerElement.hidden = true;
     if (combo !== null) {
       combo.destroy();
@@ -1165,7 +1485,7 @@ export function play(element, run, callbacks) {
     if (phase !== "reveal") {
       return;
     }
-    if (!session.act({ next: true })) {
+    if (!act({ next: true })) {
       showError("The next prompt couldn't be opened.", null);
       return;
     }
@@ -1173,24 +1493,44 @@ export function play(element, run, callbacks) {
     openPrompt();
   }
 
+  // Goes back to the start page and has it start a game at once (see
+  // pendingStartId and mountIntro), or just reloads the page when host.js
+  // gave no leave().
+  function leaveAndStart(modeId) {
+    if (typeof callbacks.leave === "function") {
+      pendingStartId = modeId;
+      callbacks.leave();
+    } else {
+      location.reload();
+    }
+  }
+
   // Shows what went wrong, with Try again when retry is given, and a way
-  // back to the start (or to the score, once the run is over) when the run
-  // cannot go on.
+  // on when the run cannot go on: to the score once the run is over, "Play
+  // today's new set" when the day ended under it (409 day_over), "Play
+  // Unlimited" when today's ranked run was already played (409
+  // played_today), otherwise back to the start. An answer that ends the run
+  // for good (FINAL_TURN_ERRORS) forgets the kept run.
   function showError(text, retry, error) {
     stopTimer();
+    const previousPhase = phase;
     phase = "error";
     answerElement.hidden = true;
     if (combo !== null) {
       combo.setDisabled(true);
     }
+    let errorCode = "";
+    if (error && typeof error.code === "string") {
+      errorCode = error.code;
+    }
     let isFatal = retry === null;
-    let shownText = text;
-    if (error && error.code === "too_slow") {
-      isFatal = true;
-      shownText = `${text} This run can't be scored.`;
-    } else if (error && error.status >= 400 && error.status < 500 && error.status !== 429 && error.code !== "offline") {
+    if (error && error.status >= 400 && error.status < 500 && error.status !== 429 && errorCode !== "offline") {
       isFatal = true;
     }
+    if (FINAL_TURN_ERRORS.includes(errorCode) && run.ticket) {
+      forgetUnfinishedRun(run.ticket.game_id);
+    }
+    const unlimitedId = otherModeId(definition);
     let retryHtml = "";
     if (!isFatal && retry) {
       retryHtml = `<button class="btn btn-primary" type="button" data-dn-retry><span data-icon="refresh" aria-hidden="true"></span>Try again</button>`;
@@ -1198,11 +1538,35 @@ export function play(element, run, callbacks) {
     let leaveHtml = `<button class="btn btn-outline" type="button" data-dn-leave>Back to the start</button>`;
     if (session.over) {
       leaveHtml = `<button class="btn btn-outline" type="button" data-dn-score><span data-icon="trophy" aria-hidden="true"></span>See your score</button>`;
+    } else if (errorCode === "day_over") {
+      leaveHtml = `<button class="btn btn-primary" type="button" data-dn-start="${escapeHtml(definition.id)}"><span data-icon="play" aria-hidden="true"></span>Play today's new set</button>`;
+    } else if (errorCode === "played_today" && unlimitedId !== null) {
+      leaveHtml = `<button class="btn btn-primary" type="button" data-dn-start="${escapeHtml(unlimitedId)}"><span data-icon="play" aria-hidden="true"></span>Play Unlimited</button><button class="btn btn-outline" type="button" data-dn-leave>Back to the start</button>`;
+    }
+    let shownText = text;
+    if (errorCode === "played_today" && unlimitedId !== null) {
+      shownText = `${text} Unlimited has random practice sets, with more time if you want it.`;
+    }
+    // The day ending and today's run being played already are not faults,
+    // just where the run stops, so they say so.
+    let headingText = "Something went wrong";
+    if (errorCode === "day_over") {
+      headingText = "Today's set has ended";
+    } else if (errorCode === "played_today") {
+      headingText = "You've played today's set";
+    }
+    // A run that cannot go on while its next prompt was still loading: the
+    // card stops saying a prompt is on its way, and the timer (frozen at
+    // the full time) is hidden, so nothing looks about to start.
+    if (isFatal && previousPhase === "loading" && !session.over) {
+      timerElement.hidden = true;
+      kindElement.textContent = "";
+      promptElement.textContent = "This run has ended.";
     }
     stage.innerHTML = `
       <section class="dn-reveal dn-error panel" aria-labelledby="${uniqueId}-error">
         <div class="panel-body stack">
-          <h3 class="dn-reveal-heading" id="${uniqueId}-error" tabindex="-1">Something went wrong</h3>
+          <h3 class="dn-reveal-heading" id="${uniqueId}-error" tabindex="-1">${escapeHtml(headingText)}</h3>
           <p>${escapeHtml(shownText)}</p>
           <div class="row">${retryHtml}${leaveHtml}</div>
         </div>
@@ -1226,6 +1590,12 @@ export function play(element, run, callbacks) {
         }
       });
     }
+    const startButton = stage.querySelector("[data-dn-start]");
+    if (startButton) {
+      startButton.addEventListener("click", () => {
+        leaveAndStart(startButton.getAttribute("data-dn-start"));
+      });
+    }
     const scoreButton = stage.querySelector("[data-dn-score]");
     if (scoreButton) {
       scoreButton.addEventListener("click", () => {
@@ -1236,12 +1606,49 @@ export function play(element, run, callbacks) {
     stage.querySelector(".dn-reveal-heading").focus({ preventScroll: true });
   }
 
+  // Daily: asks the server how much time the open prompt has left (a tab
+  // that was hidden, or a phone that slept, may have missed its deadline).
+  // Time that ran out on the server's clock locks the prompt with no answer
+  // ("Time ran out", 0 points) and the run goes on; otherwise the deadline
+  // follows the server's count. A failed request changes nothing: the
+  // page's own clock goes on.
+  async function checkWithServer() {
+    const openIndex = promptIndex;
+    let turnReply;
+    try {
+      turnReply = await requestTurn();
+    } catch {
+      return;
+    }
+    if (phase !== "open" || promptIndex !== openIndex) {
+      return;
+    }
+    const reply = turnReply.reply;
+    if (!reply || reply.phase !== "open") {
+      return;
+    }
+    takeServerTime(turnReply);
+    if (reply.isLate === true) {
+      isTimingOut = true;
+      lockIn();
+      return;
+    }
+    tick();
+  }
+
   // A tab coming back into view checks the clock at once (a hidden tab's
   // timers run late), so a prompt that ran out while hidden is locked with
-  // the answer sent in time, and nothing typed is sent.
+  // the answer sent in time, and nothing typed is sent; the Daily set also
+  // asks the server what happened meanwhile (checkWithServer).
   function onVisibilityChange() {
+    if (document.hidden) {
+      return;
+    }
     if (phase === "open" || phase === "loading") {
       tick();
+    }
+    if (phase === "open" && isServerTurns) {
+      checkWithServer();
     }
   }
 
@@ -1283,8 +1690,37 @@ export function play(element, run, callbacks) {
     }
   });
 
+  // Carries on a run after a reload (run.resumed): the server says where it
+  // stands from the kept log. An open prompt is asked for again (with the
+  // time the server has left on it); a prompt whose lock was the last move
+  // gets its reveal (or, if the lock came too late, is locked again with no
+  // answer).
+  function resumeRun() {
+    const state = session.state;
+    let lockedCount = 0;
+    if (Array.isArray(state.results)) {
+      lockedCount = state.results.length;
+    }
+    timerStatus.textContent = "Carrying on with today's run";
+    if (state.open && !session.over) {
+      promptIndex = lockedCount;
+      openPrompt();
+      return;
+    }
+    promptIndex = Math.max(0, lockedCount - 1);
+    let lockedView = null;
+    if (shownPrompts[promptIndex]) {
+      lockedView = shownPrompts[promptIndex];
+    }
+    showLockedPrompt(lockedView);
+    showClockStopped();
+    fetchReveal();
+  }
+
   if (isServerTurns && !(totalPrompts > 0)) {
     showError("This set couldn't be read.", null);
+  } else if (resumed !== null && resumed !== undefined && isServerTurns) {
+    resumeRun();
   } else {
     openPrompt();
   }
@@ -1349,13 +1785,44 @@ function runPromptText(run, turnIndex) {
   return "";
 }
 
-// The look back on the score page: Prompt, Your answer, Tier, Base, Players
-// so far, then Copy result and (Daily) the time to the next set. On narrow
-// screens each row shows as a card, so no column hides off to the side.
-// bindSummary fills in the live "Players so far" and wires the buttons.
+// What a right answer was scored as, for the score page's "Scored as"
+// column: the share its tier came from ("About 1 in 12 players"), or "Our
+// guess: ..." when no counted player had given it yet (the share is then
+// the data guess alone, as in Unlimited, whose sets never use counts).
+function scoredAsText(reveal) {
+  const share = oneInText(reveal.shareBasisPoints);
+  if (isGuessed(reveal)) {
+    return `Our guess: ${share.toLowerCase()}`;
+  }
+  return share;
+}
+
+// Whether a right answer's share is the data guess alone: no counted player
+// had given it when the set was made (or the set has no counts at all).
+function isGuessed(reveal) {
+  return !(Number(reveal.players) > 0) || Number(reveal.count) === 0;
+}
+
+// Whether a run is a ranked Daily run whose live counts the score page may
+// show (its prompts were counted for everyone).
+function isCountedDaily(run) {
+  return Boolean(run.definition && run.definition.daily && run.ticket && !run.custom);
+}
+
+// The look back on the score page: Prompt, Your answer, Tier, Base, Scored
+// as, then a note on what "Scored as" means, Copy result and (Daily) the
+// time to the next set. "Scored as" is the share the tier came from, frozen
+// with the set (for the Daily set, when the day's set was made, the same for
+// everyone). bindSummary adds, for the Daily set and clearly labelled, how
+// many counted players have given the answer now. On narrow screens each row
+// shows as a card, so no column hides off to the side.
 export function summaryHtml(run) {
   const reveals = runReveals(run);
+  const isDaily = Boolean(run.definition && run.definition.daily);
   let rarest = null;
+  // Whether any right answer was scored from the data guess ("Our guess"),
+  // so the note says what that means.
+  let hasGuess = false;
   const rows = reveals
     .map((reveal, turnIndex) => {
       if (!reveal) {
@@ -1367,7 +1834,9 @@ export function summaryHtml(run) {
         promptLabel = "Bonus";
       }
       let answerHtml = `<span class="muted">No answer</span>`;
-      if (reveal.answer) {
+      if (reveal.isTimedOut) {
+        answerHtml = `<span class="muted">Time ran out</span>`;
+      } else if (reveal.answer) {
         answerHtml = escapeHtml(reveal.answer);
       }
       let tierHtml = "";
@@ -1385,7 +1854,10 @@ export function summaryHtml(run) {
         playersHtml = `<span class="muted">It was ${escapeHtml(rightAnswer)}</span>`;
       } else if (reveal.isRight) {
         tierHtml = tierChipHtml(reveal.tier, reveal.tierLabel);
-        playersHtml = escapeHtml(oneInText(reveal.shareBasisPoints));
+        playersHtml = `<span class="dn-scored-as">${escapeHtml(scoredAsText(reveal))}</span>`;
+        if (isGuessed(reveal)) {
+          hasGuess = true;
+        }
         if (rarest === null || Number(reveal.shareBasisPoints) < Number(rarest.shareBasisPoints)) {
           rarest = reveal;
         }
@@ -1400,16 +1872,32 @@ export function summaryHtml(run) {
       // as a card (css/play.css). The roles keep it a table for screen
       // readers when CSS draws it as blocks (some browsers drop the table
       // meaning then).
-      return `<tr role="row"><td role="cell" data-label="#">${promptLabel}</td><td role="cell" class="dn-summary-prompt" data-label="Prompt">${escapeHtml(promptText)}</td><td role="cell" data-label="Your answer">${answerHtml}</td><td role="cell" data-label="Tier">${tierHtml}</td><td role="cell" class="num" data-label="Base">${Number(reveal.base).toLocaleString()}</td><td role="cell" data-label="Players so far" data-dn-players="${turnIndex}">${playersHtml}</td></tr>`;
+      return `<tr role="row"><td role="cell" data-label="#">${promptLabel}</td><td role="cell" class="dn-summary-prompt" data-label="Prompt">${escapeHtml(promptText)}</td><td role="cell" data-label="Your answer">${answerHtml}</td><td role="cell" data-label="Tier">${tierHtml}</td><td role="cell" class="num" data-label="Base">${Number(reveal.base).toLocaleString()}</td><td role="cell" data-label="Scored as" data-dn-players="${turnIndex}"><span class="dn-scored-cell">${playersHtml}</span></td></tr>`;
     })
     .join("");
   let rarestHtml = "";
   if (rarest !== null) {
     rarestHtml = `<p class="dn-rarest">Your rarest find: <strong>${escapeHtml(rarest.answer)}</strong> ${tierChipHtml(rarest.tier, rarest.tierLabel)}</p>`;
   }
+  // What "Scored as" means, and (Daily) what "Now" means.
+  let scoredNoteHtml = `<p class="muted dn-scored-note">Scored as: how rare the answer was by our own guess, made from the info base and, where we have them, how often the Destiny wikis mention each answer. Unlimited sets don't use the answer percentages.</p>`;
+  if (isDaily) {
+    scoredNoteHtml = `<p class="muted dn-scored-note">Scored as: the share of players who had given that answer when the set was made. It stays the same all day, so everyone who plays the set is scored the same way.`;
+    if (hasGuess) {
+      scoredNoteHtml = `${scoredNoteHtml} "Our guess" means no counted player had given that answer yet when the set was made, so its share came from our own guess (made from the info base and, where we have them, how often the Destiny wikis mention each answer).`;
+    }
+    if (isCountedDaily(run)) {
+      scoredNoteHtml = `${scoredNoteHtml} Now: how many counted players have given it so far. That number keeps changing as more Guardians play, and doesn't change your score.`;
+    }
+    scoredNoteHtml = `${scoredNoteHtml}</p>`;
+  }
   let nextSetHtml = "";
+  let countNoteHtml = "";
   if (run.definition && run.definition.daily) {
     nextSetHtml = `<p class="muted dn-next-set">The next Daily set comes in <span class="dn-next-set-time">${escapeHtml(timeToNextSet())}</span>.</p>`;
+  } else {
+    // Whether this practice run helps the percentages (bindSummary fills it in).
+    countNoteHtml = `<p class="muted dn-count-note"></p>`;
   }
   return `
     <section class="panel dn-summary">
@@ -1417,14 +1905,16 @@ export function summaryHtml(run) {
       <div class="panel-body stack">
         ${rarestHtml}
         <div class="table-wrap dn-summary-wrap" role="region" aria-labelledby="dn-summary-heading" tabindex="0"><table class="data-table dn-summary-table" role="table">
-          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">#</th><th role="columnheader" scope="col">Prompt</th><th role="columnheader" scope="col">Your answer</th><th role="columnheader" scope="col">Tier</th><th role="columnheader" scope="col" class="num">Base</th><th role="columnheader" scope="col">Players so far</th></tr></thead>
+          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">#</th><th role="columnheader" scope="col">Prompt</th><th role="columnheader" scope="col">Your answer</th><th role="columnheader" scope="col">Tier</th><th role="columnheader" scope="col" class="num">Base</th><th role="columnheader" scope="col">Scored as</th></tr></thead>
           <tbody role="rowgroup">${rows}</tbody>
         </table></div>
+        ${scoredNoteHtml}
         <div class="row">
           <button class="btn btn-outline" type="button" data-dn-copy><span data-icon="copy" aria-hidden="true"></span>Copy result</button>
         </div>
         <p class="muted dn-copy-status" role="status"></p>
         ${nextSetHtml}
+        ${countNoteHtml}
       </div>
     </section>`;
 }
@@ -1455,30 +1945,65 @@ function resultText(run, result, reveals) {
   return `${heading} · ${score.toLocaleString()}\n${marksText(marks)}\n${location.origin}/games/${gameId}`;
 }
 
-// The live "Players so far" text for one prompt: how many counted players
-// gave this answer, from POST /api/destinillion/stats.
-function livePlayersText(stat, reveal) {
+// The live "Now: 3 of 12 players" text for one prompt of a Daily run: how
+// many counted players have given this answer so far, from POST
+// /api/destinillion/stats. Kept apart from "Scored as" (and labelled), as it
+// keeps changing and is not what the score used. null for a miss, or when
+// nobody is counted yet.
+function nowPlayersText(stat, reveal) {
   const count = Number(stat.count);
   const players = Number(stat.players);
-  if (!reveal.isRight || !(players > 0)) {
+  if (!reveal.isRight || !(players > 0) || !(count >= 0)) {
     return null;
   }
-  if (count <= 0) {
-    return "No counted player yet";
+  let playerWord = "players";
+  if (players === 1) {
+    playerWord = "player";
   }
-  if (count === 1) {
-    return "Only you so far";
+  return `Now: ${count.toLocaleString()} of ${players.toLocaleString()} ${playerWord} so far`;
+}
+
+// The line the score page says about whether a finished Unlimited run is in
+// the answer counts: the server's verdict (result.counting) when it gave
+// one, otherwise why the run never counts (party, offline, pasted seed).
+// "" for a Daily run, whose page says nothing about it (a ranked Daily run
+// always counts, once a day, in finish.js).
+function countNoteText(run, result) {
+  if (run.definition && run.definition.daily) {
+    return "";
   }
-  const countText = `${count.toLocaleString()} of ${players.toLocaleString()}`;
-  const oneIn = Math.max(1, Math.round(players / count));
-  if (oneIn === 1) {
-    return `Almost every player (${countText})`;
+  let counting = null;
+  if (result && typeof result.counting === "string") {
+    counting = result.counting;
   }
-  return `1 in ${oneIn.toLocaleString()} players (${countText})`;
+  if (counting === "counted") {
+    return "This run counts toward the answer percentages. Thanks for helping.";
+  }
+  if (counting === "late") {
+    return `This run doesn't count toward the answer percentages: an answer was locked in after ${PROMPT_SECONDS} seconds.`;
+  }
+  if (counting === "unchecked") {
+    return "This run doesn't count toward the answer percentages: not every prompt was timed by the server.";
+  }
+  if (counting === "unavailable") {
+    return "This run couldn't be counted toward the answer percentages this time.";
+  }
+  if (run.party) {
+    return "Party runs don't count toward the answer percentages.";
+  }
+  if (!run.ticket) {
+    return "Offline runs don't count toward the answer percentages.";
+  }
+  if (run.custom) {
+    return "Runs from a pasted seed don't count toward the answer percentages.";
+  }
+  return "This run doesn't count toward the answer percentages.";
 }
 
 // Optional host.js hook: wires the score page's own parts after it is drawn:
-// live "1 in N players so far" from POST /api/destinillion/stats, Copy result,
+// whether an Unlimited run counted toward the percentages (the finish's
+// counting), the Daily set's live "Now: 3 of 12 players so far" under
+// "Scored as", from POST /api/destinillion/stats, Copy result,
 // the "Next set in ..." line for Daily, remembering today's Daily run, and
 // hiding the replay and seed buttons for today's Daily set until the next
 // reset (today's set must not leak). Returns { destroy }.
@@ -1489,6 +2014,13 @@ export function bindSummary(element, run, result) {
   const today = dayOf(Date.now());
   // The run's day: start.js names it for a Daily run; the context has it too.
   const runDay = runDayOf(run);
+  // What the page says about whether an Unlimited run is in the answer counts.
+  const countNote = element.querySelector(".dn-count-note");
+  if (countNote) {
+    const noteText = countNoteText(run, result);
+    countNote.textContent = noteText;
+    countNote.hidden = noteText === "";
+  }
 
   // Copy result.
   const copyButton = element.querySelector("[data-dn-copy]");
@@ -1535,19 +2067,12 @@ export function bindSummary(element, run, result) {
     }, 30000);
   }
 
-  // Live counts, for a run the server knows.
-  if (run.ticket && reveals.length > 0) {
-    const answers = [];
-    for (const reveal of reveals) {
-      if (reveal && !reveal.isBonus) {
-        if (reveal.isRight && reveal.answer) {
-          answers.push(answerId(reveal.answer));
-        } else {
-          answers.push("");
-        }
-      }
-    }
-    call("POST", "/api/destinillion/stats", { game_id: run.ticket.game_id, client_key: clientKey(), answers }, { timeout: 10000 })
+  // Live counts, for a ranked Daily run only: Unlimited sets are scored
+  // from the data guess alone, so counts would only confuse there.
+  // The server works the answers out from the run's stored log, so none are
+  // sent.
+  if (isCountedDaily(run) && reveals.length > 0) {
+    call("POST", "/api/destinillion/stats", { game_id: run.ticket.game_id, client_key: clientKey() }, { timeout: 10000 })
       .then((data) => {
         if (!isAlive || !data || !Array.isArray(data.prompts)) {
           return;
@@ -1562,15 +2087,18 @@ export function bindSummary(element, run, result) {
           if (!stat) {
             return;
           }
-          const text = livePlayersText(stat, reveal);
-          const cell = element.querySelector(`[data-dn-players="${turnIndex}"]`);
-          if (text !== null && cell) {
-            cell.textContent = text;
+          const text = nowPlayersText(stat, reveal);
+          const cell = element.querySelector(`[data-dn-players="${turnIndex}"] .dn-scored-cell`);
+          if (text !== null && cell && !cell.querySelector(".dn-now")) {
+            const nowLine = document.createElement("span");
+            nowLine.className = "dn-now muted";
+            nowLine.textContent = text;
+            cell.append(nowLine);
           }
         });
       })
       .catch(() => {
-        // The numbers from the reveals stay.
+        // "Scored as" stays; "Now" is only an extra.
       });
   }
 

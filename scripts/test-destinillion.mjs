@@ -4,12 +4,13 @@
 // server's judge, and the server hooks against a fake database.
 // Run: node scripts/test-destinillion.mjs
 //
-// The fixtures are in scripts/fixtures/destinillion/: live.json is the live
-// info base (refresh it with refresh.mjs there), after-008.json the curated
-// tables as migration 008 leaves them (made by after-008.mjs there; the
-// checks that need it are skipped when it is missing). Once 008 is applied,
-// refreshing live.json makes the two the same, and the WAITING_FOR_008 list
-// below moves into PLAYING_LIVE.
+// The fixture is scripts/fixtures/destinillion/live.json: the live info
+// base, read after migrations 008 and 009 were applied (refresh it with
+// refresh.mjs there). Migration 010 is not applied yet: with010Fixes below
+// makes the same changes to a copy of the fixture, and the checks play both.
+// Once 010 is applied, refresh live.json, move the WAITING_FOR_010 list
+// below into PLAYING_LIVE, and with010Fixes then changes nothing that
+// matters.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -62,6 +63,7 @@ import destinillion, {
   dayOf,
   dayWindow,
   destinillionUnlimited,
+  issuedSeedOf,
   promptView,
   rarityOf,
   recordedAnswers,
@@ -114,23 +116,9 @@ function loadLiveData() {
   return data;
 }
 
-// The data after migration 008, when its fixture is there: the live gear
-// with the curated tables of after-008.json. null without it.
-function loadAfter008Data(liveData) {
-  const file = path.join(fixtureFolder, "after-008.json");
-  if (!fs.existsSync(file)) {
-    return null;
-  }
-  const fixture = JSON.parse(fs.readFileSync(file, "utf8"));
-  const data = { weapons: liveData.weapons, armor: liveData.armor };
-  for (const [tableName, table] of Object.entries(fixture.tables)) {
-    data[tableName] = rowObjects(table);
-  }
-  return data;
-}
-
 const liveData = loadLiveData();
-const after008Data = loadAfter008Data(liveData);
+// The live data as migration 010 will leave it (with010Fixes is below).
+const after010Data = with010Fixes(liveData);
 
 // The curated tables only (no gear), as in a browser that never saved the
 // weapons or armour lists.
@@ -260,10 +248,7 @@ await check("aliases in a kind: Crow, Atheon, Fallen, Super merge, collisions", 
 });
 
 await check("kind lists: sorted, no key points at two names, no id collisions", () => {
-  for (const data of [liveData, after008Data]) {
-    if (data === null) {
-      continue;
-    }
+  for (const data of [liveData, after010Data]) {
     for (const kind of Object.keys(KINDS)) {
       const entries = kindEntries(kind, data);
       assert.ok(entries.length > 0, kind);
@@ -395,50 +380,51 @@ await check("suggest: the order never depends on a prompt's answers (no leak)", 
 // 3. The catalogue against the live fixture
 // ---------------------------------------------------------------------------
 
-// Templates that play with today's live data. The test fails if one stops
-// playing (a SOURCE_GROUPS string changed, a row was lost), rather than the
-// template quietly leaving the game.
+// Templates that play with today's live data (migrations 008 and 009
+// applied). The test fails if one stops playing (a SOURCE_GROUPS string changed, a row was
+// lost), rather than the template quietly leaving the game.
 const PLAYING_LIVE = [
   "wx-hand-cannon", "wx-auto-rifle", "wx-scout-rifle", "wx-sniper-rifle", "wx-pulse-rifle", "wx-fusion-rifle", "wx-sword",
   "wx-shotgun", "wx-machine-gun", "wx-grenade-launcher", "wx-trace-rifle", "wx-sidearm", "wx-rocket-launcher", "wx-combat-bow",
   "wx-smg-sidearm", "wx-lfr-glaive", "wx-d1only", "wx-both", "wx-d1", "wx-solar", "wx-arc", "wx-void", "wx-kinetic", "wx-darkness",
   "wl-glaive", "wl-trace-rifle", "wl-linear-fusion-rifle", "wl-combat-bow", "wf-veist", "wf-fotc", "wf-field-forged", "wf-tex-mechanica",
   "ws-vault-of-glass", "ws-crotas-end", "ws-kings-fall", "ws-wrath-of-the-machine", "ws-leviathan", "ws-last-wish",
-  "ws-garden-of-salvation", "ws-desert-perpetual", "ws-prophecy", "ws-equilibrium", "ws-iron-banner", "ws-gambit",
-  "ws-black-armory", "ws-menagerie", "ws-dawning", "ws-festival-of-the-lost", "ws-grandmaster", "ws-guardian-games",
-  "ws-raids-2020-on", "ws-dungeons-2022-on",
+  "ws-garden-of-salvation", "ws-desert-perpetual", "ws-prophecy", "ws-equilibrium", "ws-trials", "ws-iron-banner", "ws-gambit",
+  "ws-prison-of-elders", "ws-black-armory", "ws-menagerie", "ws-dawning", "ws-festival-of-the-lost", "ws-grandmaster",
+  "ws-guardian-games", "ws-raids-2020-on", "ws-dungeons-2022-on",
   "ax-titan-helmet", "ax-titan-gauntlets", "ax-titan-chest", "ax-titan-legs", "ax-hunter-helmet", "ax-hunter-gauntlets",
   "ax-hunter-chest", "ax-hunter-legs", "ax-warlock-helmet", "ax-warlock-gauntlets", "ax-warlock-chest", "ax-warlock-legs",
   "ax-titan", "ax-hunter", "ax-warlock", "ax-class-item", "ax-d1only", "ax-both",
-  "cb-eliksni", "cb-cabal", "bo-dungeon",
-  "ac-raid", "ac-d2-raid", "ac-dungeon", "ac-new-endgame", "ac-old-endgame", "de-earth",
+  "ch-d1", "ch-human", "ch-awoken", "ch-exo", "ch-forsaken-on", "ch-vendor", "ch-field-vendor",
+  "cb-eliksni", "cb-cabal", "cb-vex", "cb-hive", "cb-taken", "cb-scorn",
+  "bo-raid", "bo-d2-raid", "bo-d1-raid", "bo-dungeon", "bo-strike", "bo-eliksni", "bo-cabal", "bo-vex", "bo-hive", "bo-taken", "bo-scorn",
+  "ac-raid", "ac-d2-raid", "ac-dungeon", "ac-new-endgame", "ac-old-endgame", "ac-strike", "ac-d1", "ac-modes", "ac-pvp",
+  "ac-hive-endgame", "ac-vex-endgame", "ac-cabal-endgame", "ac-eliksni-endgame", "ac-taken-endgame",
+  "de-earth", "de-d1", "de-d2only", "de-forsaken-on", "de-patrol",
   "re-d2-expansion", "re-expansion", "re-season", "re-season-episode", "re-early-d2", "re-late-d2",
-  "su-all", "su-d2", "su-d1", "su-light", "sp-warlock", "sp-solar", "fa-house", "fa-enemy-race",
+  "su-all", "su-d2", "su-d1", "su-light", "sp-all", "sp-titan", "sp-hunter", "sp-warlock", "sp-arc", "sp-solar",
+  "fa-house", "fa-enemy-race",
 ];
 
-// Templates that must stay off with today's live data, because their rows
-// are wrong or incomplete until migration 008.
-const WAITING_FOR_008 = [
-  "ch-d1", "ch-d2new", "ch-human", "ch-awoken", "ch-exo", "ch-vanguard", "ch-forsaken-on", "ch-vendor", "ch-tower-vendor", "ch-field-vendor",
-  "cb-vex", "cb-hive", "cb-taken", "cb-scorn", "bo-raid", "bo-d2-raid", "bo-d1-raid", "bo-strike", "bo-campaign", "bo-eliksni", "bo-cabal",
-  "bo-vex", "bo-hive", "bo-taken", "bo-scorn", "ac-strike", "ac-d1", "ac-modes", "ac-pvp", "ac-hive-endgame", "ac-vex-endgame",
-  "ac-cabal-endgame", "ac-eliksni-endgame", "ac-taken-endgame", "de-d1", "de-d2only", "de-launch", "de-forsaken-on", "de-patrol",
-  "sp-all", "sp-titan", "sp-hunter", "sp-arc",
-];
+// Templates that stay off with today's live data because a row they need is
+// still wrong or missing, and that migration 010 turns on (with010Fixes
+// below makes the same changes to the fixture).
+const WAITING_FOR_010 = ["ch-d2new", "ch-vanguard", "ch-tower-vendor", "bo-campaign", "de-launch", "de-social"];
 
-// Templates that stay off even after migration 008, because a row they need
-// is still wrong or missing there; migration 009 fixes those rows
-// (with009Fixes below makes the same changes to the fixture).
-const WAITING_FOR_009 = ["ch-d2new", "ch-vanguard", "ch-tower-vendor", "bo-campaign", "de-launch"];
-
-// The rows migration 009 adds or corrects, applied to a copy of the
-// after-008 data: Saint-14's first appearance, Sloane in the Vanguard, Xûr
-// and Hawthorne selling in the Tower, a campaign boss row for Calus, the New
-// Pacific Arcology on Titan from Destiny 2's launch, The Reef and the
-// Vestian Outpost's releases the right way round, Felwinter Peak and the
-// Eliksni Quarter as social spaces, and the House of Judgment and the
-// Shadow Legion.
-function with009Fixes(data) {
+// The rows migration 010 adds or corrects, applied to a copy of the data,
+// in the columns the catalogue reads (keep it the same as
+// migrations/010_destinycorridors_destinillion_more_fixes.sql): Saint-14's
+// first appearance, Sloane, Asher Mir, Hawthorne, Eris Morn, Ana Bray and
+// Osiris working with the Vanguard, Amanda Holliday in both games from
+// Destiny 1's launch, Xûr, Hawthorne and Eris Morn selling in the Tower,
+// campaign boss rows for Calus, the Witness, Xol, Nokris, Valus Thuun and
+// Dendron, the New Pacific Arcology on Titan from Destiny 2's launch
+// (vaulted with Beyond Light), The Reef and the Vestian Outpost's releases
+// the right way round (and The Reef no longer a social space), Felwinter
+// Peak a place ("other", not a patrol zone), the Eliksni Quarter a social
+// space, the Lighthouse added, and the House of Judgment and the Shadow
+// Legion.
+function with010Fixes(data) {
   // A copy of the rows of one table with some fields changed by slug.
   function patched(rows, changesBySlug) {
     return rows.map((row) => {
@@ -448,27 +434,56 @@ function with009Fixes(data) {
       return row;
     });
   }
+  // The rows of one table with new rows added or, by slug, replaced.
+  function upserted(rows, newRows) {
+    const newSlugs = new Set(newRows.map((row) => {
+      return row.slug;
+    }));
+    const kept = rows.filter((row) => {
+      return !newSlugs.has(row.slug);
+    });
+    return [...kept, ...newRows];
+  }
   return {
     ...data,
-    characters: patched(data.characters, { "saint-14": { first_appearance: "curse-of-osiris" }, sloane: { affiliation: "vanguard" } }),
-    vendors: [
-      ...data.vendors,
-      { slug: "xur-tower", name: "Xûr", games: ["d1", "d2"], location: "the-tower", character_slug: "xur" },
-      { slug: "hawthorne-tower", name: "Hawthorne", games: ["d2"], location: "the-tower", character_slug: "hawthorne" },
-    ],
-    bosses: [...data.bosses, { slug: "calus-lightfall", name: "Emperor Calus", games: ["d2"], species_slug: "cabal", activity_slug: "campaign-lightfall" }],
-    destinations: patched(data.destinations, {
-      "new-pacific-arcology": { body: "Saturn", introduced_in: "destiny-2" },
-      "the-reef": { introduced_in: "destiny" },
-      "vestian-outpost": { introduced_in: "house-of-wolves" },
-      "felwinter-peak": { kind: "social space" },
-      "the-eliksni-quarter": { kind: "social space" },
+    characters: patched(data.characters, {
+      "saint-14": { first_appearance: "curse-of-osiris" },
+      sloane: { affiliation: "vanguard" },
+      "asher-mir": { affiliation: "vanguard" },
+      hawthorne: { affiliation: "vanguard", role: "Clan Steward" },
+      "eris-morn": { affiliation: "vanguard" },
+      "ana-bray": { affiliation: "vanguard" },
+      osiris: { affiliation: "vanguard" },
+      "amanda-holliday": { games: ["d1", "d2"], first_appearance: "destiny" },
     }),
-    factions: [
-      ...data.factions,
-      { slug: "house-of-judgment", name: "House of Judgment", games: ["d1", "d2"], kind: "enemy house", species_slug: "eliksni" },
+    vendors: upserted(patched(data.vendors, {
+      "amanda-holliday-vendor": { games: ["d1", "d2"] },
+    }), [
+      { slug: "xur-tower-vendor", name: "Xûr (Tower Bazaar)", games: ["d1", "d2"], location: "the-tower", character_slug: "xur" },
+      { slug: "hawthorne-tower-vendor", name: "Hawthorne (Clan Steward)", games: ["d2"], location: "the-tower", character_slug: "hawthorne" },
+      { slug: "eris-morn-tower-vendor", name: "Eris Morn (Tower)", games: ["d1"], location: "the-tower", character_slug: "eris-morn" },
+    ]),
+    bosses: upserted(data.bosses, [
+      { slug: "calus-lightfall", name: "Emperor Calus", games: ["d2"], species_slug: "cabal", activity_slug: "campaign-lightfall" },
+      { slug: "witness-final-shape", name: "The Witness", games: ["d2"], species_slug: null, activity_slug: "campaign-the-final-shape" },
+      { slug: "xol-warmind", name: "Xol, Will of the Thousands", games: ["d2"], species_slug: null, activity_slug: "campaign-warmind" },
+      { slug: "nokris-warmind", name: "Nokris, Herald of Xol", games: ["d2"], species_slug: "hive", activity_slug: "campaign-warmind" },
+      { slug: "valus-thuun-curse-of-osiris", name: "Valus Thuun", games: ["d2"], species_slug: "cabal", activity_slug: "campaign-curse-of-osiris" },
+      { slug: "dendron-curse-of-osiris", name: "Dendron, Root Mind", games: ["d2"], species_slug: "vex", activity_slug: "campaign-curse-of-osiris" },
+    ]),
+    destinations: upserted(patched(data.destinations, {
+      "new-pacific-arcology": { body: "Saturn", introduced_in: "destiny-2", vaulted_in: "beyond-light" },
+      "the-reef": { introduced_in: "destiny", kind: "other" },
+      "vestian-outpost": { introduced_in: "house-of-wolves" },
+      "felwinter-peak": { kind: "other" },
+      "the-eliksni-quarter": { kind: "social space" },
+    }), [
+      { slug: "the-lighthouse", name: "The Lighthouse", games: ["d1"], body: "Mercury", kind: "social space", introduced_in: "house-of-wolves", vaulted_in: null },
+    ]),
+    factions: upserted(data.factions, [
+      { slug: "house-of-judgment", name: "House of Judgment", games: ["d1", "d2"], kind: "ally house", species_slug: "eliksni" },
       { slug: "shadow-legion", name: "Shadow Legion", games: ["d2"], kind: "enemy legion", species_slug: "cabal" },
-    ],
+    ]),
   };
 }
 
@@ -501,7 +516,7 @@ await check("catalogue: ids, groups and kinds are sound", () => {
   }
 });
 
-await check("catalogue: the live templates that play, and those that wait for 008", () => {
+await check("catalogue: the live templates that play, and those that wait for 010", () => {
   const playing = new Set(playableTemplates(liveData).map((item) => {
     return item.template.id;
   }));
@@ -509,10 +524,10 @@ await check("catalogue: the live templates that play, and those that wait for 00
     return !playing.has(templateId);
   });
   assert.deepEqual(missing, [], "templates that stopped playing");
-  const wronglyOn = WAITING_FOR_008.filter((templateId) => {
+  const wronglyOn = WAITING_FOR_010.filter((templateId) => {
     return playing.has(templateId);
   });
-  assert.deepEqual(wronglyOn, [], "templates that should wait for migration 008");
+  assert.deepEqual(wronglyOn, [], "templates that should wait for migration 010");
   // Every group can still be played with the live data alone.
   const playingGroups = new Set(playableTemplates(liveData).map((item) => {
     return item.template.group;
@@ -520,51 +535,43 @@ await check("catalogue: the live templates that play, and those that wait for 00
   assert.equal(playingGroups.size, GROUPS.length);
 });
 
-await check("catalogue: after migration 008 the waiting templates turn on by themselves", () => {
-  if (after008Data === null) {
-    console.log("     (no after-008.json fixture: skipped)");
-    return;
-  }
-  const playing = new Set(playableTemplates(after008Data).map((item) => {
+await check("catalogue: after migration 010 the waiting templates turn on by themselves, and none turns off", () => {
+  const playingBefore = new Set(playableTemplates(liveData).map((item) => {
     return item.template.id;
   }));
-  const stillOff = [...PLAYING_LIVE, ...WAITING_FOR_008].filter((templateId) => {
-    return !playing.has(templateId) && !WAITING_FOR_009.includes(templateId);
-  });
-  assert.deepEqual(stillOff, []);
-  // The ones whose rows 009 fixes stay off until then, and turn on with it.
-  const wronglyOn = WAITING_FOR_009.filter((templateId) => {
-    return playing.has(templateId);
-  });
-  assert.deepEqual(wronglyOn, [], "templates that should wait for migration 009");
-  const playingAfter009 = new Set(playableTemplates(with009Fixes(after008Data)).map((item) => {
+  const playingAfter = new Set(playableTemplates(after010Data).map((item) => {
     return item.template.id;
   }));
-  const offAfter009 = [...PLAYING_LIVE, ...WAITING_FOR_008].filter((templateId) => {
-    return !playingAfter009.has(templateId);
+  const turnedOn = [...playingAfter].filter((templateId) => {
+    return !playingBefore.has(templateId);
   });
-  assert.deepEqual(offAfter009, [], "templates still off after migration 009");
-  // Every enemy race but the Dread (two bosses so far) has prompts to rotate.
-  // (Checked against the counts the catalogue gave on the 008 rows.)
-  const perFaction = new Map();
-  for (const item of playableTemplates(after008Data)) {
-    if (ENEMY_FACTIONS.includes(item.template.faction)) {
-      addOne(perFaction, item.template.faction);
-    }
-  }
-  for (const faction of ENEMY_FACTIONS) {
-    if (faction === "dread") {
-      continue;
-    }
-    assert.ok(perFaction.get(faction) >= 2, `${faction}: ${perFaction.get(faction)}`);
-  }
+  assert.deepEqual(turnedOn.sort(), WAITING_FOR_010.slice().sort());
+  const turnedOff = [...playingBefore].filter((templateId) => {
+    return !playingAfter.has(templateId);
+  });
+  assert.deepEqual(turnedOff, []);
 });
 
-await check("catalogue: every playing template qualifies (8-60 answers, at most 50% of its list) and is typeable", () => {
-  for (const data of [liveData, after008Data, curatedOnly(liveData)]) {
-    if (data === null) {
-      continue;
+await check("catalogue: every enemy race but the Dread has prompts to rotate", () => {
+  for (const data of [liveData, after010Data]) {
+    const perFaction = new Map();
+    for (const item of playableTemplates(data)) {
+      if (ENEMY_FACTIONS.includes(item.template.faction)) {
+        addOne(perFaction, item.template.faction);
+      }
     }
+    for (const faction of ENEMY_FACTIONS) {
+      // The Dread have two bosses so far, too few for a prompt.
+      if (faction === "dread") {
+        assert.equal(perFaction.has(faction), false);
+        continue;
+      }
+      assert.ok(perFaction.get(faction) >= 2, `${faction}: ${perFaction.get(faction)}`);
+    }
+  }
+});
+await check("catalogue: every playing template qualifies (8-60 answers, at most 50% of its list) and is typeable", () => {
+  for (const data of [liveData, after010Data, curatedOnly(liveData)]) {
     for (const { template, answers } of playableTemplates(data)) {
       assert.ok(answers.length >= MIN_ANSWERS && answers.length <= MAX_ANSWERS, template.id);
       const listEntries = suggestionEntries(template.kind, data);
@@ -648,7 +655,7 @@ await check("catalogue: known answers and data traps", () => {
   }
 });
 
-await check("catalogue: review fixes (raid loot, one Horseman, Sundered Doctrine, first appearances, 009 rows)", () => {
+await check("catalogue: review fixes (raid loot, one Horseman, Sundered Doctrine, first appearances, 009 and 010 rows)", () => {
   // Returns the names a template accepts with some data.
   function answerNames(templateId, data) {
     const template = TEMPLATES.find((item) => {
@@ -681,35 +688,81 @@ await check("catalogue: review fixes (raid loot, one Horseman, Sundered Doctrine
   assert.equal(entryFor(weaponNames, "4th Horseman").name, "The Fourth Horseman");
   // Sundered Doctrine is a dungeon first released in 2025.
   assert.ok(answerNames("ws-dungeons-2022-on", liveData).includes("Finality's Auger"));
-  if (after008Data !== null) {
-    // First appeared in Destiny 2: by first_appearance, not by games.
-    const firstInDestiny2 = answerNames("ch-d2new", after008Data);
-    for (const name of ["Osiris", "Savathun", "Xivu Arath", "Spider", "Ana Bray"]) {
-      assert.ok(firstInDestiny2.includes(name), name);
-    }
-    for (const name of ["Brother Vance", "Zavala", "Eris Morn"]) {
-      assert.equal(firstInDestiny2.includes(name), false, name);
-    }
-    // With migration 009's rows: Saint-14 counts, Xûr and Hawthorne are Tower
-    // vendors, Calus is a campaign boss, Sloane works with the Vanguard, The
-    // Reef and the New Pacific Arcology are launch places (the Vestian
-    // Outpost is not), the Arcology is not on Earth, and the new house and
-    // legion are answers.
-    const fixed = with009Fixes(after008Data);
-    assert.ok(answerNames("ch-d2new", fixed).includes("Saint-14"));
-    assert.ok(answerNames("ch-tower-vendor", fixed).includes("Xûr"));
-    assert.ok(answerNames("ch-tower-vendor", fixed).includes("Hawthorne"));
-    assert.ok(answerNames("bo-campaign", fixed).includes("Emperor Calus"));
-    assert.ok(answerNames("ch-vanguard", fixed).includes("Sloane"));
-    const launchPlaces = answerNames("de-launch", fixed);
-    assert.ok(launchPlaces.includes("The Reef") && launchPlaces.includes("New Pacific Arcology"));
-    assert.equal(launchPlaces.includes("Vestian Outpost"), false);
-    assert.equal(answerNames("de-earth", fixed).includes("New Pacific Arcology"), false);
-    assert.equal(answerNames("de-patrol", fixed).includes("Felwinter Peak"), false);
-    assert.equal(answerNames("de-patrol", fixed).includes("The Eliksni Quarter"), false);
-    assert.ok(answerNames("fa-house", fixed).includes("House of Judgment"));
-    assert.ok(answerNames("fa-enemy-race", fixed).includes("Shadow Legion"));
+  // First appeared in Destiny 2: by first_appearance, not by games.
+  const firstInDestiny2 = answerNames("ch-d2new", liveData);
+  for (const name of ["Osiris", "Savathun", "Xivu Arath", "Spider", "Ana Bray"]) {
+    assert.ok(firstInDestiny2.includes(name), name);
   }
+  for (const name of ["Brother Vance", "Zavala", "Eris Morn"]) {
+    assert.equal(firstInDestiny2.includes(name), false, name);
+  }
+  // Migration 009 (applied, so in the live rows): Valus Ta'aurc is a strike
+  // boss in both games, and Cerberus Vae III a Cabal endgame activity.
+  assert.ok(answerNames("bo-strike", liveData).includes("Valus Ta'aurc"));
+  assert.ok(answerNames("ac-cabal-endgame", liveData).includes("Cerberus Vae III"));
+  // With migration 010's rows: Saint-14 counts and Amanda Holliday does not
+  // (she was in Destiny 1 from launch); Xûr, Hawthorne and Eris Morn are
+  // Tower vendors (Hawthorne still one at the Farm, Eris on the Moon); Calus
+  // and the Witness are campaign bosses and still raid bosses, and Xol,
+  // Nokris, Valus Thuun and Dendron campaign bosses and still strike bosses;
+  // Sloane, Eris Morn, Ana Bray and Osiris work with the Vanguard; The Reef
+  // and the New Pacific Arcology are launch places (the Vestian Outpost is
+  // not); the Arcology is on Titan and was vaulted; the Eliksni Quarter and
+  // the Lighthouse are social spaces, and Felwinter Peak is one answer with
+  // the Iron Temple, never a patrol zone; and the new house and legion are
+  // answers (the House of Judgment is not an enemy).
+  const fixed = after010Data;
+  assert.ok(answerNames("ch-d2new", fixed).includes("Saint-14"));
+  assert.ok(answerNames("ch-tower-vendor", fixed).includes("Xûr"));
+  assert.ok(answerNames("ch-tower-vendor", fixed).includes("Hawthorne"));
+  assert.ok(answerNames("ch-field-vendor", fixed).includes("Hawthorne"));
+  assert.ok(answerNames("bo-campaign", fixed).includes("Emperor Calus"));
+  assert.ok(answerNames("bo-raid", fixed).includes("Emperor Calus"));
+  assert.ok(answerNames("bo-campaign", fixed).includes("The Witness"));
+  assert.ok(answerNames("bo-raid", fixed).includes("The Witness"));
+  assert.ok(answerNames("bo-strike", fixed).includes("Valus Ta'aurc"));
+  assert.ok(answerNames("ac-cabal-endgame", fixed).includes("Cerberus Vae III"));
+  for (const name of ["Sloane", "Eris Morn", "Ana Bray", "Osiris"]) {
+    assert.ok(answerNames("ch-vanguard", fixed).includes(name), name);
+  }
+  assert.ok(answerNames("ch-tower-vendor", fixed).includes("Eris Morn"));
+  assert.ok(answerNames("ch-field-vendor", fixed).includes("Eris Morn"));
+  assert.equal(answerNames("ch-d2new", fixed).includes("Amanda Holliday"), false);
+  for (const name of ["Xol, Will of the Thousands", "Nokris, Herald of Xol", "Valus Thuun", "Dendron, Root Mind"]) {
+    assert.ok(answerNames("bo-campaign", fixed).includes(name), name);
+    assert.ok(answerNames("bo-strike", fixed).includes(name), name);
+  }
+  // Two rows under one name are one answer.
+  const campaignBosses = answerNames("bo-campaign", fixed);
+  assert.equal(campaignBosses.length, new Set(campaignBosses).size);
+  const launchPlaces = answerNames("de-launch", fixed);
+  assert.ok(launchPlaces.includes("The Reef") && launchPlaces.includes("New Pacific Arcology"));
+  assert.equal(launchPlaces.includes("Vestian Outpost"), false);
+  assert.equal(answerNames("de-earth", fixed).includes("New Pacific Arcology"), false);
+  assert.ok(answerNames("de-vaulted", fixed).includes("New Pacific Arcology"));
+  for (const place of ["The Eliksni Quarter", "The Lighthouse", "The Iron Temple"]) {
+    assert.equal(answerNames("de-patrol", fixed).includes(place), false, place);
+    assert.ok(answerNames("de-social", fixed).includes(place), place);
+  }
+  // Felwinter Peak and the Iron Temple are one answer, shown as the Iron
+  // Temple, in every kind (SAME_AS), so the social space counts once.
+  const places = kindEntries("destination", fixed);
+  assert.equal(entryFor(places, "Felwinter Peak"), entryFor(places, "The Iron Temple"));
+  assert.equal(entryFor(places, "Felwinter Peak").name, "The Iron Temple");
+  assert.equal(answerNames("de-social", fixed).includes("Felwinter Peak"), false);
+  assert.equal(answerNames("de-patrol", fixed).includes("The Iron Temple"), false);
+  assert.equal(answerNames("de-social", fixed).includes("The Reef"), false);
+  assert.ok(answerNames("de-social", fixed).includes("Vestian Outpost"));
+  assert.ok(answerNames("fa-house", fixed).includes("House of Judgment"));
+  assert.equal(answerNames("fa-enemy-race", fixed).includes("House of Judgment"), false);
+  assert.ok(answerNames("fa-enemy-race", fixed).includes("Shadow Legion"));
+  // Before 010 the live rows still have the old values.
+  assert.equal(answerNames("ch-tower-vendor", liveData).includes("Xûr"), false);
+  assert.equal(answerNames("bo-campaign", liveData).includes("Emperor Calus"), false);
+  assert.equal(answerNames("ch-vanguard", liveData).includes("Sloane"), false);
+  assert.equal(answerNames("ch-tower-vendor", liveData).includes("Eris Morn"), false);
+  assert.equal(answerNames("bo-campaign", liveData).includes("Xol, Will of the Thousands"), false);
+  assert.ok(answerNames("ch-d2new", liveData).includes("Amanda Holliday"));
 });
 
 // ---------------------------------------------------------------------------
@@ -844,10 +897,7 @@ await check("buildContext: exclude, too little data, no gear", () => {
 });
 
 await check("buildContext: the daily set avoids recent templates and rotates enemy races", () => {
-  for (const data of [liveData, after008Data]) {
-    if (data === null) {
-      continue;
-    }
+  for (const data of [liveData, after010Data]) {
     const playable = playableTemplates(data);
     const groupSizes = new Map();
     for (const item of playable) {
@@ -887,11 +937,9 @@ await check("buildContext: the daily set avoids recent templates and rotates ene
         addOne(timesUsed, templateId);
       }
     }
-    // Once 008 is in, no prompt comes back on more than two days in five.
-    if (data === after008Data) {
-      for (const [templateId, count] of timesUsed) {
-        assert.ok(count * 5 <= dayCount * 2, `${templateId} on ${count} of ${dayCount} days`);
-      }
+    // No prompt comes back on more than two days in five.
+    for (const [templateId, count] of timesUsed) {
+      assert.ok(count * 5 <= dayCount * 2, `${templateId} on ${count} of ${dayCount} days`);
     }
     assert.ok(daysWithTwoRaces * 10 <= dayCount, `${daysWithTwoRaces} days with two races`);
     // No one race dominates: none has more than a third of the race prompts.
@@ -994,8 +1042,18 @@ await check("redactContext: the Daily client context has no answers or shares", 
   assert.equal(destinillion.contextDay(context), "2026-12-20");
   assert.equal(contextDay({ ...context, m: "u" }), null);
   assert.equal(contextDay(null), null);
-  // Unlimited keeps the whole context (no clientContext of its own).
-  assert.equal(destinillionUnlimited.clientContext, undefined);
+  // Unlimited keeps the whole context for a pasted seed's set; a set the
+  // server picked for an online run (its seed under s) is redacted too, and
+  // the seed it holds is never in what the browser gets.
+  const practice = { ...context, m: "u", s: "DNU-BCDF-GHJK" };
+  delete practice.d;
+  assert.equal(destinillionUnlimited.clientContext({ ...context, m: "u" }).q.length, 7);
+  assert.equal(issuedSeedOf({ ...context, m: "u" }), null);
+  assert.equal(issuedSeedOf(practice), "DNU-BCDF-GHJK");
+  assert.equal(issuedSeedOf({ ...practice, s: "DN-BCDF-GHJK" }), null);
+  assert.equal(issuedSeedOf({ ...practice, s: "dnu-bcdf-ghjk" }), null);
+  assert.deepEqual(destinillionUnlimited.clientContext(practice), { v: 1, m: "u", n: 8 });
+  assert.equal(JSON.stringify(destinillionUnlimited.clientContext(practice)).includes("DNU"), false);
 });
 
 await check("promptView and revealView", () => {
@@ -1298,7 +1356,7 @@ await check("replayContext: a DN replay uses the full context and is checked aga
   const log = playWhole(destinillion, seed.text, context, { answerFor }).finish();
   const score = evaluate(destinillion, seed, context, log).result.score;
   assert.ok(score > 0);
-  const run = { definition: destinillion, seed, context: redactContext(context) };
+  const run = { definition: destinillion, seed, context: redactContext(context), ticket: { game_id: "a" } };
   const result = { score, log };
   // The context endpoint's reply, per test: { status, body }, and the
   // addresses asked for.
@@ -1327,11 +1385,18 @@ await check("replayContext: a DN replay uses the full context and is checked aga
     await assert.rejects(replayContext(run, result), (error) => {
       return error.code === "daily_locked" && /once the day is over/.test(error.message);
     });
-    // A game with the whole context in the browser fetches nothing.
+    // A run set up in the browser (offline or a party: no ticket) holds the
+    // whole context and fetches nothing.
     const askedBefore = asked.length;
-    const unlimitedRun = { definition: destinillionUnlimited, seed: parseSeed("DNU-BCDF-GHJK"), context: { ...context, m: "u" } };
+    const unlimitedRun = { definition: destinillionUnlimited, seed: parseSeed("DNU-BCDF-GHJK"), context: { ...context, m: "u" }, ticket: null };
     assert.equal(await replayContext(unlimitedRun, result), unlimitedRun.context);
     assert.equal(asked.length, askedBefore);
+    // An online Unlimited run fetches its set by the run's seed (after the
+    // finish, the seed the server picked the set from).
+    const onlineRun = { definition: destinillionUnlimited, seed: parseSeed("DNU-BCDF-GHJK"), context: { v: 1, m: "u", n: 8 }, ticket: { game_id: "b" } };
+    nextReply = { status: 200, body: { seed: "DNU-BCDF-GHJK", context: { ...context, m: "u" } } };
+    assert.deepEqual(await replayContext(onlineRun, result), { ...context, m: "u" });
+    assert.equal(asked[asked.length - 1], `/api/game/context?game=destinillion-unlimited&seed=${encodeURIComponent("DNU-BCDF-GHJK")}`);
   } finally {
     globalThis.fetch = savedFetch;
   }

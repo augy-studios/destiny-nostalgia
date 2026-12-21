@@ -12,20 +12,41 @@
 // is the data guess only, and nothing is counted. Migration 008 (more rows,
 // fixed rows) is optional too: templates switch on by themselves when their
 // answers qualify, because a set is always built from the rows as they are.
+// Migration 011 (counting online Unlimited runs) is optional as well: without
+// it those runs play the same and are simply not counted; a missing 011
+// never switches off the 007 calls.
+//
+// Migration 012 (wiki fame, filled by scripts/sync-fame.mjs) is optional too.
+// When its table has rows, they are read with the info base rows (data.fame,
+// see readFame) and blended into the data guess of how common each answer
+// is (popularity in js/games/destinillion-prompts.js): a famous answer leans
+// Common, an obscure one rarer. Counted players still take over as they
+// answer (blend). Fame never reaches a browser as it is: it only moves the
+// shares inside a set. A day's set is frozen with its shares when it is
+// first built (007), so a fame sync in the middle of a day never changes
+// that day's scores; without 007 each instance keeps its day's set for the
+// whole day. Without 012, or with the table empty, everything plays exactly
+// as before; a missing 012 switches off only the fame read.
 //
 // The HMAC key is derived here from SUPABASE_SERVICE_KEY (HMAC-SHA256 of a
 // fixed label), so no new environment variable is needed. Neither the key
 // nor any HMAC made with it is ever sent to a browser.
 //
-// Two values come from it for each day:
+// Three things come from it for each day:
 //   - the daily seed (dailyFallbackSeed): the day's public name. start.js
 //     sends it with the day's set, and it is stored with the day under 007.
 //     Nobody without the service key can work out a future day's seed.
-//   - the set seed (dailySetSeed): an HMAC of the daily seed, which the
-//     day's set is actually built from. It is never sent, so the public
-//     daily seed and the public info base alone cannot rebuild the day's set
-//     (its prompts, their order, the answers and the bonus) before the day
-//     is over.
+//   - the set seed (dailySetSeed): an HMAC of the daily seed, passed to
+//     buildDaily as its seed. It is never sent.
+//   - the day's random stream (dailyRandomSources): every random choice of
+//     the day's set (which templates, their order, the featured enemy race,
+//     the bonus) is drawn from HMAC-SHA256 blocks under the key, never from
+//     a 32 bit generator state. A seed of 32 bits alone (the daily seed, or
+//     the set seed) could be found by trying all 2^32 of them against the
+//     day's first prompt, which would then give away the other six; the
+//     stream has the key's 256 bits behind it, so seeing prompts tells
+//     nothing about the ones still to come. So the public daily seed and the
+//     public info base cannot rebuild the day's set before the day is over.
 // With 007 the day's set is frozen when it is first built, so instances
 // agree even while 007 is being applied; without it every instance builds
 // the same set from the same set seed.
@@ -35,7 +56,7 @@ import { addressHash, HttpError } from "./http.js";
 import { callRemoteProcedure, publicUrl, rest, restAll } from "./supabase.js";
 import { BOARD_DAYS_BACK, dayOf, shiftDay } from "./daily.js";
 import { parseSeed, seedFromNumber } from "../../js/engine/seed.js";
-import { isBonusEligible } from "../../js/games/destinillion-prompts.js";
+import { FAME_KINDS, isBonusEligible } from "../../js/games/destinillion-prompts.js";
 
 // Rows and questions are kept this long before they are read again.
 const KEEP_MILLISECONDS = 10 * 60 * 1000;
@@ -47,6 +68,15 @@ const DAILY_KEY_LABEL = "destinycorridors destinillion daily seed v1";
 // What the set seed's HMAC message starts with (then the daily seed's
 // text). Never changed, for the same reason.
 const SET_SEED_PREFIX = "set|";
+
+// What each block of a day's random stream is the HMAC of starts with (then
+// the game id, the daily seed's text, the try and the block number). Never
+// changed, so a day built again (without 007) comes out the same.
+const SET_STREAM_PREFIX = "set stream|";
+
+// Bytes in one number drawn from a stream block (an HMAC-SHA256 block of 32
+// bytes gives eight).
+const STREAM_NUMBER_BYTES = 4;
 
 // How many earlier days of daily sets are read for recency (the prompts
 // file avoids a template used within the last min(21, group size - 1) days).
@@ -110,6 +140,16 @@ const QUESTION_COLUMNS = "id,category,prompt,choices,answer,explanation,image_pa
 // Whether the 007 tables and functions answered last time. True until a call
 // finds them missing; then false until the instance restarts.
 let isDatabaseReady = true;
+
+// Whether migration 011's practice counting function answered last time.
+// True until a call finds it missing; then false until the instance
+// restarts (online Unlimited runs are then simply not counted).
+let isPracticeCountingReady = true;
+
+// Whether migration 012's fame table answered last time. True until a read
+// finds it missing; then false until the instance restarts (the data guess
+// is then made without fame).
+let isFameReady = true;
 
 // { keptAt, promise } for destinillionRows, or null before the first read.
 let keptRows = null;
@@ -214,15 +254,112 @@ function weaponRow(row) {
   };
 }
 
-// Reads every table at once and puts them together.
+// Wiki fame rows as the prompts read them (data.fame): { [table]: { [slug]:
+// fame in thousandths, 0 to 1000 } }, only for FAME_KINDS, only well-formed
+// rows. null when no row is usable (an empty table), so the data guess is
+// made exactly as without fame. rows: [{ kind, slug, fame }]. Exported for
+// the tests.
+export function fameOfRows(rows) {
+  if (!Array.isArray(rows)) {
+    return null;
+  }
+  const fame = {};
+  let usableCount = 0;
+  for (const row of rows) {
+    if (row === null || typeof row !== "object" || !FAME_KINDS.includes(row.kind) || typeof row.slug !== "string") {
+      continue;
+    }
+    const value = Number(row.fame);
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      continue;
+    }
+    if (!Object.hasOwn(fame, row.kind)) {
+      fame[row.kind] = {};
+    }
+    fame[row.kind][row.slug] = Math.round(value * 1000);
+    usableCount += 1;
+  }
+  if (usableCount === 0) {
+    return null;
+  }
+  return fame;
+}
+
+// Gives every info base row the fame table has no score for (an answer
+// added since the last sync-fame run, or one no wiki page was found for)
+// the middle (median) score of its own table, so it keeps a middling place
+// in the rank-based guess instead of leaning rare: a fixed neutral value
+// sits below the median of nearly every table, and new content is often
+// what players name most. Only tables the fame data has scores for are
+// filled; others keep the prompts' neutral value (famePermilleOf). data:
+// { fame, weapons: [{ slug, ... }], ... }, changed in place (data.fame
+// only) and returned. Exported for the tests.
+export function withMedianFame(data) {
+  if (data === null || typeof data !== "object" || data.fame === null || typeof data.fame !== "object") {
+    return data;
+  }
+  for (const table of Object.keys(data.fame)) {
+    const fameOfTable = data.fame[table];
+    const rows = data[table];
+    if (fameOfTable === null || typeof fameOfTable !== "object" || !Array.isArray(rows)) {
+      continue;
+    }
+    const values = Object.values(fameOfTable).sort((first, second) => {
+      return first - second;
+    });
+    if (values.length === 0) {
+      continue;
+    }
+    const middleIndex = Math.floor(values.length / 2);
+    let median = values[middleIndex];
+    if (values.length % 2 === 0) {
+      median = Math.round((values[middleIndex - 1] + values[middleIndex]) / 2);
+    }
+    for (const row of rows) {
+      if (row !== null && typeof row === "object" && typeof row.slug === "string" && !Object.hasOwn(fameOfTable, row.slug)) {
+        fameOfTable[row.slug] = median;
+      }
+    }
+  }
+  return data;
+}
+
+// Reads the wiki fame table (migration 012) for the data guess: fameOfRows
+// of its kind, slug and fame columns, or null without 012, with an empty
+// table, or when the read fails (logged; the set is built without fame
+// rather than not at all).
+async function readFame() {
+  if (!isFameReady) {
+    return null;
+  }
+  try {
+    const rows = await restAll("destinycorridors_fame?select=kind,slug,fame&order=kind.asc,slug.asc");
+    return fameOfRows(rows);
+  } catch (error) {
+    if (MISSING_OBJECT_PATTERN.test(messageOf(error))) {
+      isFameReady = false;
+      console.warn("Destinillion: migration 012 is not applied; the data guess is made without wiki fame.");
+      return null;
+    }
+    console.error("Destinillion: wiki fame could not be read; the data guess is made without it.", messageOf(error));
+    return null;
+  }
+}
+
+// Reads every table at once and puts them together, with the wiki fame
+// (data.fame, null without it; rows it has no score for get their table's
+// median, see withMedianFame).
 async function readAllRows() {
   const tableNames = Object.keys(ROW_SOURCES);
-  const tables = await Promise.all(
-    tableNames.map((tableName) => {
-      return readTable(ROW_SOURCES[tableName]);
-    }),
-  );
-  const data = {};
+  const [tables, fame] = await Promise.all([
+    Promise.all(
+      tableNames.map((tableName) => {
+        return readTable(ROW_SOURCES[tableName]);
+      }),
+    ),
+    readFame(),
+  ]);
+  const data = { fame };
   tableNames.forEach((tableName, index) => {
     let rows = tables[index];
     if (!Array.isArray(rows)) {
@@ -233,13 +370,14 @@ async function readAllRows() {
     }
     data[tableName] = rows;
   });
-  return data;
+  return withMedianFame(data);
 }
 
 // Every row the prompts read, kept warm for ten minutes, with explicit column
 // lists (see destinillion-prompts.js; never lore or summary):
 // { weapons, armor, characters, bosses, vendors, activities, destinations,
-//   releases, subclasses, factions, species }. Throws when the database
+//   releases, subclasses, factions, species, fame }, fame being the wiki
+// fame (fameOfRows) or null. Throws when the database
 // cannot be read (the caller's endpoint answers 502).
 export async function destinillionRows() {
   if (!isFresh(keptRows)) {
@@ -329,16 +467,8 @@ export async function readCounts(templateIds) {
 // { gameId: uuid, prompts: ["wx-hand-cannon", ...], answers: ["1k9xq2a" | "", ...], request }
 export async function recordGame({ gameId, prompts, answers, request }) {
   try {
-    const cleanPrompts = cleanTemplateIds(prompts, MAX_RECORDED_PROMPTS);
-    const isAnswerListUsable =
-      Array.isArray(answers) &&
-      cleanPrompts !== null &&
-      cleanPrompts.length > 0 &&
-      answers.length === cleanPrompts.length &&
-      answers.every((answerId) => {
-        return answerId === "" || (typeof answerId === "string" && ANSWER_ID_PATTERN.test(answerId));
-      });
-    if (!isAnswerListUsable || typeof gameId !== "string" || !request || !request.headers) {
+    const cleanPrompts = recordablePrompts(prompts, answers);
+    if (cleanPrompts === null || typeof gameId !== "string" || !request || !request.headers) {
       return "bad_input";
     }
     const reply = await withDatabase(() => {
@@ -358,6 +488,64 @@ export async function recordGame({ gameId, prompts, answers, request }) {
     return reply.value;
   } catch (error) {
     console.error("Destinillion: a finished game could not be counted.", messageOf(error));
+    return null;
+  }
+}
+
+// Whether a prompts list and an answers list can be sent to a record
+// function: 1 to MAX_RECORDED_PROMPTS template ids, each once, and one
+// answer id or "" per prompt. Returns the cleaned prompts, or null.
+function recordablePrompts(prompts, answers) {
+  const cleanPrompts = cleanTemplateIds(prompts, MAX_RECORDED_PROMPTS);
+  if (cleanPrompts === null || cleanPrompts.length === 0 || !Array.isArray(answers) || answers.length !== cleanPrompts.length) {
+    return null;
+  }
+  const isEveryAnswerUsable = answers.every((answerId) => {
+    return answerId === "" || (typeof answerId === "string" && ANSWER_ID_PATTERN.test(answerId));
+  });
+  if (!isEveryAnswerUsable) {
+    return null;
+  }
+  return cleanPrompts;
+}
+
+// Counts one finished online Unlimited run's answers, through migration
+// 011's destinycorridors_destinillion_record_practice, into the same counts
+// as the Daily set's, with the same weight. The function counts a game at
+// most once and only an Unlimited game whose set the server picked for it (its
+// stored context's s); there is no daily cap per address (by choice).
+// finish.js has already checked the run's timing.
+// Never throws: failures are logged. Returns the function's status ("ok",
+// "already_counted", "not_issued", ...), "bad_input" when the
+// lists are not usable, or null without 007 or 011 (or when the call fails).
+// { gameId: uuid, prompts: ["wx-hand-cannon", ...], answers: ["1k9xq2a" | "", ...], request }
+export async function recordPracticeGame({ gameId, prompts, answers, request }) {
+  const cleanPrompts = recordablePrompts(prompts, answers);
+  if (cleanPrompts === null || typeof gameId !== "string" || !request || !request.headers) {
+    return "bad_input";
+  }
+  if (!isDatabaseReady || !isPracticeCountingReady) {
+    return null;
+  }
+  try {
+    const status = await callRemoteProcedure("destinycorridors_destinillion_record_practice", {
+      p_game_id: gameId,
+      p_prompts: cleanPrompts,
+      p_answers: answers.slice(),
+    });
+    if (typeof status !== "string") {
+      return null;
+    }
+    return status;
+  } catch (error) {
+    // A missing 011 switches off practice counting only, never the 007
+    // calls the Daily set needs.
+    if (MISSING_OBJECT_PATTERN.test(messageOf(error))) {
+      isPracticeCountingReady = false;
+      console.warn("Destinillion: migration 011 is not applied; online Unlimited runs are not counted.");
+      return null;
+    }
+    console.error("Destinillion: a finished practice run could not be counted.", messageOf(error));
     return null;
   }
 }
@@ -466,6 +654,46 @@ export function dailySetSeed(definition, seed) {
   return seedFromNumber(definition.code, digest.readUInt32BE(0));
 }
 
+// The random sources a daily set is built with (buildContext's
+// randomSourceFor option), for the day whose daily seed is `seed` (parsed).
+// Returns function(attempt) -> nextRandomNumber, where each call of
+// nextRandomNumber gives the next unsigned 32 bit integer of the stream
+// HMAC-SHA256(key, "set stream|<game id>|<daily seed>|<attempt>|<block>"),
+// block 0, 1, 2 ... in turn, eight numbers per block (big-endian), with the
+// same key as dailyFallbackSeed. The same day and try always give the same
+// numbers, so every instance (and a rebuild without 007) builds the same
+// set; without the key nothing about them can be worked out. Server only:
+// neither the key nor any block is ever sent.
+export function dailyRandomSources(definition, seed) {
+  const key = dailyKey();
+  const streamName = `${SET_STREAM_PREFIX}${definition.id}|${seed.text}`;
+  return function randomSourceFor(attempt) {
+    let blockNumber = 0;
+    let block = Buffer.alloc(0);
+    let offset = 0;
+    return function nextRandomNumber() {
+      if (offset >= block.length) {
+        block = createHmac("sha256", key).update(`${streamName}|${attempt}|${blockNumber}`).digest();
+        blockNumber += 1;
+        offset = 0;
+      }
+      const number = block.readUInt32BE(offset);
+      offset += STREAM_NUMBER_BYTES;
+      return number;
+    };
+  };
+}
+
+// The options buildDaily is given for the day whose daily seed is `seed`:
+// the set seed, the day's secret random stream and the recent sets.
+function dailyBuildOptions(definition, seed, recentSets) {
+  return {
+    seed: dailySetSeed(definition, seed),
+    randomSourceFor: dailyRandomSources(definition, seed),
+    recentSets,
+  };
+}
+
 // The template ids of the daily sets of the RECENT_DAYS days before `day`,
 // newest first: entry 0 is the day before, entry 1 two days before, and so
 // on, with [] for a day nobody played (so a position is always a distance in
@@ -517,10 +745,11 @@ function storedRun(definition, row) {
 }
 
 // Builds the day's set, or throws no_set. Returns the daily seed (the day's
-// public name) with the set, which is built from its secret set seed.
+// public name) with the set, which is built from the day's secret random
+// stream (dailyBuildOptions).
 async function buildDailyRun(definition, day, recentSets) {
   const seed = dailyFallbackSeed(definition, day);
-  const context = await definition.buildDaily(day, { seed: dailySetSeed(definition, seed), recentSets });
+  const context = await definition.buildDaily(day, dailyBuildOptions(definition, seed, recentSets));
   if (!context || typeof context !== "object") {
     throw noSetError();
   }
@@ -582,8 +811,9 @@ function forgetOldDailyRuns(day) {
 // The day's set for a daily game: { seed, context } with seed a parsed seed
 // ({ text, code, number }) and context the full stored context.
 // With 007: the stored row for (game, day); or, for the day's first player,
-// definition.buildDaily(day, { seed, recentSets }) with the day's set seed
-// (dailySetSeed), claimed with the daily seed through
+// definition.buildDaily(day, { seed, randomSourceFor, recentSets }) with the
+// day's set seed and secret random stream (dailyBuildOptions), claimed with
+// the daily seed through
 // destinycorridors_destinillion_day (a concurrent first start
 // may win, and then its set is returned). Without 007: the same build with
 // no recent sets, kept per instance for the day. Throws HttpError 503 no_set
@@ -648,7 +878,7 @@ export async function pastDailyContext(definition, seed) {
     if (day >= today) {
       throw dailyLockedError();
     }
-    const context = await definition.buildDaily(day, { seed: dailySetSeed(definition, seed), recentSets: [] });
+    const context = await definition.buildDaily(day, dailyBuildOptions(definition, seed, []));
     if (!context || typeof context !== "object") {
       return null;
     }
@@ -661,6 +891,8 @@ export async function pastDailyContext(definition, seed) {
 // instance would.
 export function forgetEverythingForTests() {
   isDatabaseReady = true;
+  isPracticeCountingReady = true;
+  isFameReady = true;
   keptRows = null;
   keptQuestions = null;
   keptDailyKey = null;

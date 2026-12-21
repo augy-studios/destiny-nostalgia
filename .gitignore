@@ -3,3 +3,8 @@
 !.env.example
 node_modules/
 .vercel/
+
+# sync-fame.mjs output and cache, when written into the repo folder
+fame.json
+fame.csv
+fame-cache/

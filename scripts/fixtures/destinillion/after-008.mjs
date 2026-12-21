@@ -4,11 +4,14 @@
 // file written while migration 008 was made ({ tables: { name: [rows] } },
 // every table after the migration) and never touches the database. That
 // rows file is not in the repository, so after-008.json is kept as a
-// snapshot; since 008 is applied, refresh.mjs reads the same rows live.
+// snapshot. Since 008 and 009 are applied, live.json (refresh.mjs) holds
+// the same curated rows except 009's Valus Ta'aurc fix, and
+// test-destinillion.mjs reads only live.json; after-008.json is still read
+// by test-destinillion-api.mjs (its migration 009 check starts from the
+// rows before 009).
 //
 // Run from the repository root:
 //   node scripts/fixtures/destinillion/after-008.mjs path/to/rows.json
-// then node scripts/test-destinillion.mjs, which plays both fixtures.
 
 import fs from "node:fs";
 import path from "node:path";

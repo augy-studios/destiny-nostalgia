@@ -4,6 +4,27 @@
 // Online, a game has a ticket and can be ranked. Offline (or when the server
 // will not answer) it is a local game: it plays and scores the same, with the
 // score worked out here, but it is unranked and has no ticket.
+//
+// A ranked daily run whose turns the server times (definition.serverTurns,
+// such as Destinillion's Daily) can be carried on after a reload, a crash or
+// a closed tab: its play module keeps it in localStorage with
+// saveUnfinishedRun, and startGame picks it up again instead of asking for a
+// new ticket (the server would refuse one: one ranked run a day). Stored
+// under destinycorridors.dailyRun, written and read only here:
+//   { game: "destinillion",            // the game's id
+//     gameId: "<uuid>",                 // the ticket's game_id
+//     startedAt: "<ISO time>",          // the ticket's started_at
+//     seed: "DN-XXXX-XXXX",             // the run's seed text
+//     context: { ... },                 // the context start.js sent (redacted)
+//     day: "2026-12-20",                // the daily set's day, or null
+//     ranked: true,                     // whether the server ranks the run
+//     until: 1766250000000,             // carry on only before this time (ms)
+//     origin: 1766232000000,            // the wall-clock time (ms) of the log's 0
+//     log: [[time, "a", action], ...],  // the log so far, as the session keeps it
+//     extra: { ... } }                  // the play module's own (what was shown)
+// Nothing in it is new to the server: the server keeps its own checkpoint of
+// the run and answers only from that (api/destinillion/turn.js), so a stored
+// run can neither reveal a prompt early nor add time.
 
 import { ApiError, call, clientKey, errorText } from "../api.js";
 import { getSettings } from "../settings.js";
@@ -12,6 +33,200 @@ import { packLog } from "./record.js";
 import { evaluate } from "./rules.js";
 import { GameSession } from "./session.js";
 import { newSeed, parseSeed } from "./seed.js";
+
+// Where an unfinished server-timed daily run is kept (see the top of the file).
+const UNFINISHED_RUN_KEY = "destinycorridors.dailyRun";
+
+// The clock of a game whose turns the server times: the wall clock, which
+// keeps running while a phone sleeps or a tab is frozen (the high resolution
+// timer can stop then) and goes on across a reload, just like the server's.
+function wallClock() {
+  return Date.now();
+}
+
+// Whether a game keeps its log on the wall clock and can be carried on after
+// a reload: a daily game whose turns the server times.
+function isResumable(definition) {
+  return Boolean(definition && definition.serverTurns && definition.daily);
+}
+
+// Reads the stored unfinished run, or null when there is none or storage is
+// not allowed.
+function readStoredRun() {
+  try {
+    const text = localStorage.getItem(UNFINISHED_RUN_KEY);
+    if (text === null) {
+      return null;
+    }
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+// Whether a stored value looks like an unfinished run (see the top of the file).
+function isStoredRun(value) {
+  if (value === null || typeof value !== "object") {
+    return false;
+  }
+  const hasTexts = typeof value.game === "string" && typeof value.gameId === "string" && typeof value.startedAt === "string" && typeof value.seed === "string";
+  const hasNumbers = Number.isFinite(value.until) && Number.isFinite(value.origin);
+  return hasTexts && hasNumbers && Array.isArray(value.log) && value.context !== null && typeof value.context === "object";
+}
+
+// The unfinished run kept for a game, or null when there is none, it is for
+// another game, or its time to carry on is over (then it is forgotten).
+export function readUnfinishedRun(gameId) {
+  const stored = readStoredRun();
+  if (!isStoredRun(stored) || stored.game !== gameId) {
+    return null;
+  }
+  if (Date.now() >= stored.until) {
+    forgetUnfinishedRun(stored.gameId);
+    return null;
+  }
+  return stored;
+}
+
+// Keeps a ranked server-timed run so it can be carried on (see the top of
+// the file). until: the time (ms) after which it can no longer go on, such
+// as the end of its day; extra: the play module's own record of what was
+// shown. Only a run with a ticket, not from a pasted seed, of a resumable
+// game is kept. A browser that refuses storage just cannot carry on.
+export function saveUnfinishedRun(run, { until, extra = null }) {
+  if (!run.ticket || run.custom || !isResumable(run.definition)) {
+    return;
+  }
+  let day = null;
+  if (typeof run.day === "string") {
+    day = run.day;
+  }
+  const record = {
+    game: run.definition.id,
+    gameId: run.ticket.game_id,
+    startedAt: run.ticket.started_at,
+    seed: run.seed.text,
+    context: run.context,
+    day,
+    ranked: Boolean(run.ranked),
+    until,
+    origin: Date.now() - run.session.elapsed(),
+    log: run.session.log,
+    extra,
+  };
+  try {
+    localStorage.setItem(UNFINISHED_RUN_KEY, JSON.stringify(record));
+  } catch {
+    // Nothing to do.
+  }
+}
+
+// Forgets the kept unfinished run, if it is the one with this ticket id
+// (any kept run when no id is given).
+export function forgetUnfinishedRun(ticketId) {
+  const stored = readStoredRun();
+  if (stored === null) {
+    return;
+  }
+  if (ticketId !== undefined && ticketId !== null && isStoredRun(stored) && stored.gameId !== ticketId) {
+    return;
+  }
+  try {
+    localStorage.removeItem(UNFINISHED_RUN_KEY);
+  } catch {
+    // Nothing to do.
+  }
+}
+
+// Builds the path of states for the first `entryCount` entries of a log
+// from a session's first state, checking each move as the rules do. Throws
+// an Error for a move that is not legal.
+function pathForLog(session, log, entryCount) {
+  const definition = session.definition;
+  const path = [session.path[0]];
+  for (let entryIndex = 0; entryIndex < entryCount; entryIndex += 1) {
+    const [time, kind, action] = log[entryIndex];
+    const topState = path[path.length - 1].state;
+    if (kind === "a") {
+      if (definition.isOver(topState) || !definition.validAction(topState, action)) {
+        throw new Error("That run's log could not be read.");
+      }
+      path.push({ state: definition.apply(topState, action), time });
+    } else if (kind === "u" && path.length > 1) {
+      path.pop();
+    } else {
+      throw new Error("That run's log could not be read.");
+    }
+  }
+  return path;
+}
+
+// Takes a session back to its first `entryCount` log entries, as if the
+// later ones had never been played (for a server-timed turn whose time ran
+// out: its answer is dropped so the turn can be locked with none). The clock
+// is not turned back. Tells no listener: the play module redraws itself.
+export function rewindSession(session, entryCount) {
+  const keptCount = Math.max(0, Math.min(entryCount, session.log.length));
+  session.path = pathForLog(session, session.log, keptCount);
+  session.log = session.log.slice(0, keptCount);
+}
+
+// A session carried on from a stored log: the same states, the log with its
+// own times, and the wall clock going on from the stored origin, so later
+// moves are timed as if the page had never closed. Throws an Error for a log
+// that does not replay.
+function restoredSession(definition, seed, context, stored) {
+  const session = new GameSession(definition, seed, context, { clock: wallClock });
+  session.startTime = stored.origin;
+  const log = stored.log.map((entry) => {
+    return JSON.parse(JSON.stringify(entry));
+  });
+  session.path = pathForLog(session, log, log.length);
+  session.log = log;
+  if (log.length > 0) {
+    session.lastElapsed = Math.max(0, Number(log[log.length - 1][0]));
+  }
+  return session;
+}
+
+// The run for a kept unfinished run, as startGame returns it, with
+// `resumed` set to the play module's extra record (or {}). null when it
+// cannot be read (then it is forgotten).
+function resumedRun(definition, stored) {
+  const seed = parseSeed(stored.seed);
+  if (seed === null || seed.code !== definition.code) {
+    forgetUnfinishedRun(stored.gameId);
+    return null;
+  }
+  let session;
+  try {
+    session = restoredSession(definition, seed, stored.context, stored);
+  } catch {
+    forgetUnfinishedRun(stored.gameId);
+    return null;
+  }
+  let extra = stored.extra;
+  if (extra === null || typeof extra !== "object") {
+    extra = {};
+  }
+  let day = null;
+  if (typeof stored.day === "string") {
+    day = stored.day;
+  }
+  return {
+    definition,
+    seed,
+    custom: false,
+    context: stored.context,
+    ticket: { game_id: stored.gameId, started_at: stored.startedAt },
+    session,
+    ranked: stored.ranked === true,
+    online: true,
+    note: null,
+    day,
+    resumed: extra,
+  };
+}
 
 // The message for a daily game that cannot reach the server: "The daily set
 // needs a connection.", plus " Unlimited works offline." when the game has a
@@ -45,6 +260,11 @@ function dailyOfflineText(definition) {
 // unranked, except a daily game (definition.daily), whose set only the
 // server knows: then the error is thrown, with a message fit to show.
 // Refusals such as 409 played_today are thrown unchanged.
+//
+// A resumable daily game (see isResumable) with a kept unfinished run, and
+// no pasted seed, carries that run on instead: no new ticket is asked for,
+// and the run has `resumed` (the play module's extra record). Its play
+// module asks the server where the run stands before showing anything.
 export async function startGame(gameId, seedInput) {
   const definition = getGame(gameId);
   if (!definition) {
@@ -52,6 +272,15 @@ export async function startGame(gameId, seedInput) {
   }
 
   const isCustomSeed = seedInput !== null && seedInput !== undefined && seedInput !== "";
+  if (!isCustomSeed && isResumable(definition)) {
+    const stored = readUnfinishedRun(definition.id);
+    if (stored !== null) {
+      const resumed = resumedRun(definition, stored);
+      if (resumed !== null) {
+        return resumed;
+      }
+    }
+  }
   let seed = null;
   if (isCustomSeed) {
     seed = parseSeed(String(seedInput));
@@ -136,13 +365,20 @@ export async function startGame(gameId, seedInput) {
     isRanked = false;
   }
 
+  // A server-timed daily run keeps its log on the wall clock, like the
+  // server, so it can be carried on after a reload (see wallClock).
+  let sessionOptions = {};
+  if (isResumable(definition)) {
+    sessionOptions = { clock: wallClock };
+  }
+
   return {
     definition,
     seed,
     custom: isCustomSeed,
     context: gameContext,
     ticket,
-    session: new GameSession(definition, seed, gameContext),
+    session: new GameSession(definition, seed, gameContext, sessionOptions),
     ranked: isRanked,
     online: Boolean(ticket),
     note: runNote,
@@ -151,9 +387,16 @@ export async function startGame(gameId, seedInput) {
 }
 
 // Ends a run. Returns { score, breakdown, ranked, verified, log, packed, note,
-// submitted?, submitError? }. The server's score wins when it answers; the
-// local one stands otherwise. With autoSubmit and a saved name, a ranked game
-// goes onto the board straight away.
+// counting?, submitted?, submitError? }. The server's score wins when it
+// answers; the local one stands otherwise. With autoSubmit and a saved name,
+// a ranked game goes onto the board straight away.
+//
+// For a practice run whose set the server picked (Destinillion's online
+// Unlimited), the server also says whether it counted toward the answer
+// percentages (counting: "counted", "late", "unchecked" or "unavailable"),
+// and gives the seed the set was really built from, which the run takes on
+// from here (run.seed), so Copy seed and the replay give the set that was
+// played.
 export async function finishGame(run, { autoSubmit = false } = {}) {
   const log = run.session.finish();
   const localResult = run.session.localResult();
@@ -180,10 +423,31 @@ export async function finishGame(run, { autoSubmit = false } = {}) {
   try {
     const data = await call("POST", "/api/game/finish", { game_id: run.ticket.game_id, client_key: clientKey(), log: packed }, { timeout: 15000 });
     Object.assign(outcome, { score: data.score, breakdown: data.breakdown, ranked: Boolean(data.ranked), verified: true });
+    if (typeof data.counting === "string") {
+      outcome.counting = data.counting;
+    }
+    if (typeof data.seed === "string") {
+      const setSeed = parseSeed(data.seed);
+      if (setSeed !== null && setSeed.code === run.definition.code) {
+        run.seed = setSeed;
+      }
+    }
   } catch (error) {
-    outcome.note = `${errorText(error, "You went offline, so this score is not ranked.")} This score is not ranked.`;
+    // A refusal is final; a run that could not reach the server stays kept,
+    // so the start page can carry it on and send it again.
+    const isRefused = error.status >= 400 && error.status < 500 && error.status !== 429;
+    if (isRefused) {
+      forgetUnfinishedRun(run.ticket.game_id);
+    }
+    const keptRun = readUnfinishedRun(run.definition.id);
+    if (!isRefused && keptRun !== null && keptRun.gameId === run.ticket.game_id) {
+      outcome.note = `${errorText(error, "You went offline.")} Your score isn't sent yet: choose Continue today's run on the start page to send it again.`;
+    } else {
+      outcome.note = `${errorText(error, "You went offline, so this score is not ranked.")} This score is not ranked.`;
+    }
     return outcome;
   }
+  forgetUnfinishedRun(run.ticket.game_id);
 
   const savedName = getSettings().name;
   if (autoSubmit && outcome.ranked && savedName) {
@@ -215,15 +479,17 @@ export function submitScore(run, name = getSettings().name) {
 }
 
 // The context a finished run's replay needs. Most games already hold it
-// (run.context). A game with a clientContext hook played from a redacted
-// one (no prompts, so a replay of it would score 0), so its full context is
-// fetched from GET /api/game/context, which gives a past day's stored set or
-// rebuilds a practice set, and today's set is refused there (403). The
-// fetched context must give the run's own score for the run's log; if it does
-// not (the set has changed since), it is not used. Throws ApiError with a
-// message fit to show.
+// (run.context), and so does any run set up in the browser (offline, or a
+// party game: no ticket). A game with a clientContext hook may have been
+// played from a redacted one (no prompts, so a replay of it would score 0),
+// so its full context is fetched from GET /api/game/context for the run's
+// seed (for an online Unlimited set, the seed finishGame was given), which
+// gives a past day's stored set or rebuilds a practice set, and today's set
+// is refused there (403). The fetched context must give the run's own score
+// for the run's log; if it does not (the set has changed since), it is not
+// used. Throws ApiError with a message fit to show.
 export async function replayContext(run, result) {
-  if (typeof run.definition.clientContext !== "function") {
+  if (typeof run.definition.clientContext !== "function" || !run.ticket) {
     return run.context;
   }
   const queryParameters = new URLSearchParams({ game: run.definition.id, seed: run.seed.text });

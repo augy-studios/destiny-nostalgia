@@ -2,7 +2,11 @@
 // the more it scores. Two games share this file: the Daily set ("destinillion",
 // code DN, one ranked run a day, prompts handed out one at a time by
 // /api/destinillion/turn) and Unlimited practice ("destinillion-unlimited",
-// code DNU, never ranked, the whole context in the browser).
+// code DNU, never ranked). An online Unlimited run the server picked the set
+// for gets its prompts one at a time from the turn endpoint too, and its
+// answers then count toward the answer percentages; party, offline and
+// pasted-seed Unlimited runs hold the whole context in the browser and never
+// count.
 //
 // The rules here are pure (no DOM, no fetch, no Math.random, no Date.now).
 // The hooks marked "server only" reach the database through a dynamic import
@@ -38,16 +42,24 @@
 //       r: "Cayde-6",                // the right answer as written, for the reveal
 //       u: "https://.../q.webp",     // optional image url
 //       c: "credit",                 // optional image credit
-//       x: "explanation" }           // optional, at most 300 characters
+//       x: "explanation" },          // optional, at most 300 characters
+//     s: "DNU-BXK4-M9TR"             // stored only, never sent before the run
+//                                    // is finished: an online Unlimited set
+//                                    // the server picked for this run, built
+//                                    // from this seed (a second random seed,
+//                                    // not the ticket's). Its finished, timed
+//                                    // runs count toward the percentages
 //   }
 //   JSON.stringify(context).length is at most 6,500, and the 7 prompts hold
 //   at most ANSWER_BUDGET answers in all, so it fits a replay (8,000).
 //
-// The client context (what start.js sends the browser for a Daily game,
-// from clientContext): { v: 1, m: "d", d: "2026-12-20", n: 8 }
+// The client context (what start.js sends the browser for a Daily game, and
+// for an online Unlimited set the server picked, from clientContext):
+// { v: 1, m: "d", d: "2026-12-20", n: 8 } (Unlimited: { v: 1, m: "u", n: 7 })
 //   n is how many prompts the run has, bonus included (7 or 8). No prompt
 //   text, no answers, no shares: those come from /api/destinillion/turn one
-//   prompt at a time. Unlimited, party and offline games keep the full context.
+//   prompt at a time. Party, offline and pasted-seed Unlimited games keep the
+//   full context.
 //
 // Counts (from readCounts in api/_lib/destinillion.js):
 //   { "wx-hand-cannon": { "1k9xq2a": 128, "z03kd": 2, "*": 412, "?": 430 } }
@@ -75,7 +87,7 @@
 //     open: true }                             // whether a prompt is open
 // ---------------------------------------------------------------------------
 
-import { hashString, randomInteger, randomSource, shuffle } from "../engine/seed.js";
+import { hashString, newSeed, parseSeed, randomInteger, randomSource, shuffle } from "../engine/seed.js";
 import { KINDS, answerId, answerKey, entryIds, suggestionEntries } from "./destinillion-names.js";
 import { BONUS_KIND_OF_CATEGORY, ENEMY_FACTIONS, GROUPS, MIN_ANSWERS, SMOOTHING_PLAYERS, blend, playableTemplates, priorShares } from "./destinillion-prompts.js";
 
@@ -86,7 +98,9 @@ export const CONTEXT_VERSION = 1;
 export const RULES_VERSION = 1;
 // Seven rarity prompts a set.
 export const PROMPT_COUNT = 7;
-// Seconds per prompt in the Daily game (and Unlimited's default).
+// Seconds per prompt in the Daily game (and Unlimited's default). An online
+// Unlimited run counts toward the percentages only when every answer came
+// within this long too.
 export const PROMPT_SECONDS = 20;
 // Sends allowed per prompt.
 export const MAX_SENDS = 20;
@@ -100,6 +114,8 @@ export const EARLY_PLAYERS = 50;
 export const ANSWER_BUDGET = 200;
 // The longest a context may be, as JSON text (the replay cap is 8,000).
 export const MAX_CONTEXT_CHARACTERS = 6500;
+// Unlimited's game code (its seeds read "DNU-XXXX-XXXX").
+const UNLIMITED_CODE = "DNU";
 // The most enemy races one set may be about (the daily set aims for one; a
 // second comes in only when nothing else fits), so no race crowds a set.
 const MAX_ENEMY_RACES = 2;
@@ -559,6 +575,14 @@ function worstCaseLength(context) {
 //               api/_lib/destinillion.js) for the bonus; daily always takes
 //               one when there is any, unlimited one time in three. Questions
 //               with a picture are left out (no text alternative yet)
+//   randomSourceFor  optional function(attempt) -> a random number source
+//               (a function giving unsigned 32 bit integers) for each try.
+//               The server passes one for the daily set (dailyRandomSources
+//               in api/_lib/destinillion.js: an HMAC stream under a secret
+//               key), so the day's order cannot be brute-forced from its
+//               first prompt. Without it each try's source is mulberry32
+//               started from hashString(seed text, game, version, try), as
+//               Unlimited and practice sets (public seeds) always are
 // Rules: 7 prompts, at most one per group and one per faction, one gear,
 // one people and one world prompt when there are any, at most ANSWER_BUDGET
 // answers in all, JSON at most MAX_CONTEXT_CHARACTERS even once counts are
@@ -596,7 +620,12 @@ export function buildContext(data, seed, gameId, options) {
   // Templates left out after a try that came out too long.
   const tooLong = new Set();
   for (let attempt = 0; attempt < 10; attempt += 1) {
-    const randomNumberSource = randomSource(hashString(`${seedText}|${gameId}|${CONTEXT_VERSION}|${attempt}`));
+    let randomNumberSource = null;
+    if (typeof settings.randomSourceFor === "function") {
+      randomNumberSource = settings.randomSourceFor(attempt);
+    } else {
+      randomNumberSource = randomSource(hashString(`${seedText}|${gameId}|${CONTEXT_VERSION}|${attempt}`));
+    }
     let candidates = playableNow.filter((item) => {
       return !exclude.includes(item.template.id) && !tooLong.has(item.template.id);
     });
@@ -754,6 +783,27 @@ export function contextDay(context) {
     return null;
   }
   return parts.day;
+}
+
+// The seed an online Unlimited set was built from, when the server picked
+// the set for its run (the stored key s, see the top of this file): its seed
+// text, such as "DNU-BXK4-M9TR". null for any other context: a pasted seed's
+// set, a party or offline set, a Daily set, or a client context. finish.js
+// counts such a run's answers and tells the browser this seed once the run
+// is over.
+export function issuedSeedOf(context) {
+  if (context === null || typeof context !== "object") {
+    return null;
+  }
+  const issuedSeedText = context.s;
+  if (typeof issuedSeedText !== "string") {
+    return null;
+  }
+  const issuedSeed = parseSeed(issuedSeedText);
+  if (issuedSeed === null || issuedSeed.code !== UNLIMITED_CODE || issuedSeed.text !== issuedSeedText) {
+    return null;
+  }
+  return issuedSeedText;
 }
 
 // How many prompts a full context has, bonus included.
@@ -1425,7 +1475,8 @@ async function noSetError() {
 
 // Server only: a practice or Unlimited set for a seed: random templates,
 // shares from the data guess alone. These contexts reach the browser whole
-// (an Unlimited start, GET /api/game/context for any seed), so they carry no
+// (a pasted-seed start, GET /api/game/context for any seed, and a set the
+// server picked for an Unlimited run once that run is over), so they carry no
 // counts: the players' answers for a template are kept over all days, and a
 // template comes back in later Daily sets, so live counts here would hand
 // out the rarity table of a future Daily prompt. Nor do they depend on
@@ -1441,6 +1492,12 @@ async function practiceContext(seed, gameId) {
     throw await noSetError();
   }
   return context;
+}
+
+// Whether an action may come after a prompt's time is up: only { lock }
+// (locking in an answer sent in time still counts; a late answer does not).
+function isLateLock(action) {
+  return action !== null && typeof action === "object" && action.lock === true;
 }
 
 // The Daily game: one shared set a day, ranked, prompts one at a time.
@@ -1462,9 +1519,7 @@ const destinillion = {
 
   // A late { lock } is allowed (an answer sent in time still counts); a late
   // answer is not.
-  lateActionAllowed(action) {
-    return action !== null && typeof action === "object" && action.lock === true;
-  },
+  lateActionAllowed: isLateLock,
 
   // Server only: the context for a pasted DN seed. Today's or a future day's
   // daily seed is refused (403 daily_locked, thrown by pastDailyContext); a
@@ -1480,8 +1535,11 @@ const destinillion = {
   },
 
   // Server only: the day's set, for dailyRun in api/_lib/destinillion.js.
-  // options: { seed, recentSets }. Returns the full context (mode "d"), with
-  // counts blended in, or null when no set can be built.
+  // options: { seed, recentSets, randomSourceFor }: randomSourceFor is the
+  // day's secret random stream (dailyRandomSources in
+  // api/_lib/destinillion.js), passed on to buildContext; the server always
+  // gives it. Returns the full context (mode "d"), with counts blended in, or
+  // null when no set can be built.
   async buildDaily(day, options) {
     let settings = options;
     if (settings === null || settings === undefined) {
@@ -1490,7 +1548,13 @@ const destinillion = {
     const library = await serverLibrary();
     const data = await library.destinillionRows();
     const questions = await library.eligibleQuestions(data);
-    const context = buildContext(data, settings.seed, destinillion.id, { mode: "d", day, recentSets: settings.recentSets, questions });
+    const context = buildContext(data, settings.seed, destinillion.id, {
+      mode: "d",
+      day,
+      recentSets: settings.recentSets,
+      questions,
+      randomSourceFor: settings.randomSourceFor,
+    });
     if (context === null) {
       return null;
     }
@@ -1524,23 +1588,79 @@ const destinillion = {
   },
 };
 
-// Unlimited: random sets, never ranked, the whole context in the browser, so
-// it also plays offline and in party games. It has no maxTurnMilliseconds:
-// the play page offers 20 seconds, 60 seconds or no limit (WCAG 2.2.1,
-// Timing Adjustable).
+// Unlimited: random sets, never ranked, unlimited to play. It has no
+// maxTurnMilliseconds: the play page offers 20 seconds, 60 seconds or no
+// limit (WCAG 2.2.1, Timing Adjustable).
+//   - Online, with no pasted seed: the server picks the set (issuedContext)
+//     and hands its prompts out one at a time through the turn endpoint, like
+//     the Daily set. Once finished, the run's answers count toward the
+//     percentages, with the same weight as a Daily run's, when every turn
+//     was timed by the server and every answer came within
+//     countedTurnMilliseconds (finish.js, afterPracticeFinish); each game
+//     counts once and there is no daily cap per address (migration 011).
+//   - Party, offline and pasted-seed runs hold the whole context in the
+//     browser and never count.
 export const destinillionUnlimited = {
   ...sharedRules,
   id: "destinillion-unlimited",
-  code: "DNU",
+  code: UNLIMITED_CODE,
   title: "Destinillion: Unlimited",
   variantOf: "destinillion",
   variantLabel: "Unlimited",
   unranked: true,
+  serverTurns: true,
+  countedTurnMilliseconds: PROMPT_SECONDS * 1000,
+  lateActionAllowed: isLateLock,
 
   // Server only: a random set for this seed, from the data guess alone
-  // (see practiceContext).
+  // (see practiceContext). For a pasted seed, a party (GET /api/game/context)
+  // and replays.
   async serverContext(seed) {
     return practiceContext(seed, destinillionUnlimited.id);
+  },
+
+  // Server only, for start.js when no seed was pasted: a set the server picks
+  // for this run. It is built from a second random seed, kept in the stored
+  // context (key s) and never sent before the run is over, so the ticket's
+  // seed in the start reply cannot rebuild the set: the prompts can only be
+  // had one at a time from the turn endpoint. That stored seed is also what
+  // marks the run as one that may count (issuedSeedOf).
+  async issuedContext() {
+    const setSeed = newSeed(UNLIMITED_CODE);
+    const context = await practiceContext(setSeed, destinillionUnlimited.id);
+    return { ...context, s: setSeed.text };
+  },
+
+  // What start.js sends the browser: a set the server picked for this run is
+  // redacted like the Daily set's (its prompts come from the turn endpoint);
+  // a pasted seed's set is sent whole, as before.
+  clientContext(context) {
+    if (issuedSeedOf(context) !== null) {
+      return redactContext(context);
+    }
+    return context;
+  },
+
+  // Server only, for finish.js: the seed a set the server picked was built
+  // from (shown to the player once the run is over), or null.
+  issuedSeed(context) {
+    return issuedSeedOf(context);
+  },
+
+  // Server only, called by finish.js after a finished run of a set the server
+  // picked, once every turn was timed by the server and every answer came in
+  // time: counts the run's answers through recordPracticeGame in
+  // api/_lib/destinillion.js, into the same counts as the Daily set's (once per
+  // game, no daily cap per address). info: { gameId, context, state,
+  // request }. Returns the status ("ok" when counted), or null when it could
+  // not be counted. Errors are caught by the caller.
+  async afterPracticeFinish(info) {
+    if (info === null || info === undefined || issuedSeedOf(info.context) === null) {
+      return "not_issued";
+    }
+    const library = await serverLibrary();
+    const recorded = recordedAnswers(info.context, info.state);
+    return library.recordPracticeGame({ gameId: info.gameId, prompts: recorded.prompts, answers: recorded.answers, request: info.request });
   },
 
   // Browser only: the same from loadLocalData(), shares from the data guess.

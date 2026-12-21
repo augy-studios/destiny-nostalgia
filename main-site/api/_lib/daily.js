@@ -1,7 +1,7 @@
 // Days for daily games and the weekly reset: a day starts at 17:00 UTC, so
 // "2026-12-20" runs from 17:00 UTC on 20 December to 17:00 UTC on the 21st.
 // Imports nothing from js/games, so any endpoint can use it without bundling
-// the game modules (critique 13). The browser has its own copy of dayOf and
+// the game modules. The browser has its own copy of dayOf and
 // dayWindow in js/games/destinillion.js (for the countdown), and a test
 // checks the two agree.
 
