@@ -4,13 +4,13 @@
     "description": "Fan-made Destiny trivia: quizzes that test how much of Destiny 1 and 2 you remember, alone or with friends.",
     "icons": [
         {
-            "src": "DCT-192.png",
+            "src": "DCT-192-v2.png",
             "type": "image/png",
             "sizes": "192x192",
             "purpose": "any maskable"
         },
         {
-            "src": "DCT-512.png",
+            "src": "DCT-512-v2.png",
             "type": "image/png",
             "sizes": "512x512",
             "purpose": "any maskable"

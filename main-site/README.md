@@ -111,7 +111,7 @@ set for that page:
 - The description is the row's summary. Weapons and armour get their tier and
   type first (for example "Exotic Warlock Chest Armor").
 - The picture is the Bungie screenshot, shown as a large card. With no
-  screenshot it falls back to the site's own `DCT-main.png`. Its address is
+  screenshot it falls back to the site's own `DCT-main-v2.png`. Its address is
   `https://corridors.uwuapps.org/api/image?token=<token>`, never a Bungie
   address. This is the one picture address that stays public in the page
   source, on purpose: crawlers cannot run script, so they could not fetch a
