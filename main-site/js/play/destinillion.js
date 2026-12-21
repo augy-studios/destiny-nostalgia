@@ -3047,13 +3047,17 @@ function routeWhere(distance) {
   return restTitle(distance);
 }
 
+// The flight log has its own "Share my score" button, so the score page
+// leaves out its general one.
+export const ownsScoreShare = true;
+
 // The look back on the score page (host.js's "Your journey" panel shows the
 // total above it): the headline, the "further than" line (ranked Daily, from
 // stats), a local streak, the route overview, and a table of each answer:
 // Prompt, Your answer, Tier, Distance and Players (the share it was scored
 // as, frozen with the set). bindSummary adds, for the Daily set and clearly
 // labelled, how many counted players have given the answer now, and each
-// row's other answers. Then Share result, and the time to the next set. On
+// row's other answers. Then Share my score, and the time to the next set. On
 // narrow screens each row shows as a card, so no column hides off to the
 // side.
 export function summaryHtml(run) {
@@ -3160,7 +3164,7 @@ export function summaryHtml(run) {
         </table></div>
         ${scoredNoteHtml}
         <div class="row">
-          <button class="btn btn-outline" type="button" data-dn-share><span data-icon="share" aria-hidden="true"></span>Share result</button>
+          <button class="btn btn-outline" type="button" data-dn-share><span data-icon="share" aria-hidden="true"></span>Share my score</button>
         </div>
         <p class="muted dn-copy-status" role="status"></p>
         ${nextSetHtml}
@@ -3442,7 +3446,7 @@ export function bindSummary(element, run, result) {
       if (didCopy) {
         copyStatus.textContent = "Copied. It has no prompts or answers, so it spoils nothing.";
       } else {
-        copyStatus.textContent = "Couldn't copy the result.";
+        copyStatus.textContent = "Couldn't copy your score.";
       }
     });
   }

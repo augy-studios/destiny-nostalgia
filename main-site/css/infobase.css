@@ -440,3 +440,10 @@
 /* The detail panel's header buttons: Share, then Close. */
 .ib-modal .modal-head h2 { flex: 1 1 auto; min-width: 0; }
 .ib-modal-actions { display: flex; align-items: center; gap: 6px; flex: none; margin-left: 8px; }
+/* Previous and Next, with "3 of 24" between them. */
+.ib-stepper { display: flex; align-items: center; gap: 4px; margin-right: 4px; }
+.ib-stepper[hidden] { display: none; }
+.ib-step-count { font-size: 0.8rem; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 4.5em; text-align: center; }
+@media (max-width: 420px) {
+  .ib-step-count { display: none; }
+}

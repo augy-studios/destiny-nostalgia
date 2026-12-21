@@ -25,7 +25,7 @@
 
 import { getSettings, openSettings } from "../settings.js";
 import { errorText } from "../api.js";
-import { escapeHtml, formatMilliseconds, hydrateIcons, toast } from "../ui.js";
+import { escapeHtml, formatMilliseconds, hydrateIcons, shareOrCopy, toast } from "../ui.js";
 import { finishGame, replayContext, submitScore } from "../engine/client.js";
 import { GameSession } from "../engine/session.js";
 import { parseSeed } from "../engine/seed.js";
@@ -155,6 +155,45 @@ function playRun(element, playModule, run, { top = "", bottom = "", onOver, onRe
 // The score page. party: { standingsHtml, onLobby } in place of the
 // leaderboard and Play again. Returns { destroy } for the play module's own
 // parts of the page (bindSummary).
+// The words "Share my score" sends: the game, the score and a link to the
+// game's page. No replay and no seed, so it spoils nothing. A play module
+// can write its own (scoreShareText), which this falls back from.
+function scoreShareText(gameDefinition, playModule, run, result) {
+  if (typeof playModule.scoreShareText === "function") {
+    const ownText = playModule.scoreShareText(run, result);
+    if (typeof ownText === "string" && ownText !== "") {
+      return ownText;
+    }
+  }
+  let playedDefinition = gameDefinition;
+  if (run.definition !== null && run.definition !== undefined) {
+    playedDefinition = run.definition;
+  }
+  let gameId = playedDefinition.id;
+  if (playedDefinition.variantOf) {
+    gameId = playedDefinition.variantOf;
+  }
+  const scoreText = Number(result.score).toLocaleString();
+  let scoreLine = `I scored ${scoreText} points. Can you beat it?`;
+  if (gameDefinition.scoreLabel === "Distance") {
+    scoreLine = `I flew ${scoreText}. Can you get further?`;
+  }
+  const lines = [`Destiny Corridors Trivia: ${playedDefinition.title}`, scoreLine, `${location.origin}/games/${gameId}`];
+  return lines.join("\n");
+}
+
+// Shares the score with the share sheet where there is one, or copies it,
+// and tells the player what happened.
+async function shareScore(gameDefinition, playModule, run, result) {
+  const text = scoreShareText(gameDefinition, playModule, run, result);
+  const outcome = await shareOrCopy({ text: text });
+  if (outcome === "copied") {
+    toast("Score copied. Paste it wherever you like.", { kind: "ok" });
+  } else if (outcome === "failed") {
+    toast("Couldn't share your score.", { kind: "error" });
+  }
+}
+
 function showResults(element, gameDefinition, playModule, run, result, { onAgain, party = null }) {
   const breakdown = result.breakdown;
   // The breakdown's `turn.ms` and `durationMs` are the fields the server's
@@ -244,6 +283,12 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
     scoreHeading = "Your journey";
     scoreHtml = `You flew <strong>${Number(result.score).toLocaleString()}</strong>`;
   }
+  // "Share my score", unless the game's own summary already has one
+  // (playModule.ownsScoreShare, as Destinillion's flight log does).
+  let shareScoreButtonHtml = "";
+  if (playModule.ownsScoreShare !== true) {
+    shareScoreButtonHtml = `<button class="btn btn-quiet" type="button" data-share-score><span data-icon="share"></span>Share my score</button>`;
+  }
   let summaryHtml = "";
   if (typeof playModule.summaryHtml === "function") {
     summaryHtml = playModule.summaryHtml(run);
@@ -297,6 +342,7 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
             ${submitButtonHtml}
             ${leaderboardLinkHtml}
             ${playAgainButtonHtml}
+            ${shareScoreButtonHtml}
             <button class="btn btn-quiet" type="button" data-replay><span data-icon="replay"></span>Watch the replay</button>
             <button class="btn btn-quiet" type="button" data-share><span data-icon="share"></span>Share the replay</button>
             <button class="btn btn-quiet" type="button" data-seed><span data-icon="seed"></span>Copy seed</button>
@@ -375,6 +421,12 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
   element.querySelector("[data-seed]").addEventListener("click", () => {
     copySeed(run.seed);
   });
+  const shareScoreButton = element.querySelector("[data-share-score]");
+  if (shareScoreButton) {
+    shareScoreButton.addEventListener("click", () => {
+      shareScore(gameDefinition, playModule, run, result);
+    });
+  }
   // The button that led here ("See your score") is gone, so focus moves to
   // the score's heading: screen readers announce it and the keyboard carries
   // on from the top of the score page instead of the page's start.

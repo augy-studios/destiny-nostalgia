@@ -849,6 +849,77 @@ async function shareOpenPage() {
   }
 }
 
+// The key that names a card's entry, in the same form as state.openSlug:
+// "<table>:<slug>" for an info base row, "bungie:<id>" for Bungie data.
+function cardEntryKey(card) {
+  if (card.dataset.bd) {
+    return `${BUNGIE_CATEGORY}:${card.dataset.bd}`;
+  }
+  return `${card.dataset.table}:${card.dataset.slug}`;
+}
+
+// The cards on the page of the list that is on show, in order.
+function pageCards() {
+  const cards = findPart("cards");
+  if (cards === null) {
+    return [];
+  }
+  return Array.from(cards.querySelectorAll(".ib-card"));
+}
+
+// Where the open entry sits among the page's cards: its index, or -1 when
+// it isn't on this page (such as a row opened from a link in another one).
+function openCardIndex() {
+  const cards = pageCards();
+  for (let cardIndex = 0; cardIndex < cards.length; cardIndex += 1) {
+    if (cardEntryKey(cards[cardIndex]) === state.openSlug) {
+      return cardIndex;
+    }
+  }
+  return -1;
+}
+
+// Shows the detail panel's Previous and Next buttons and the "3 of 24"
+// count when the open entry is on the page, and turns off the button that
+// would go past either end. They hide when the entry isn't on the page.
+function updateStepper() {
+  const stepper = modal.querySelector('[data-ib="stepper"]');
+  if (stepper === null) {
+    return;
+  }
+  const cards = pageCards();
+  const cardIndex = openCardIndex();
+  if (cardIndex === -1 || cards.length < 2) {
+    stepper.hidden = true;
+    return;
+  }
+  stepper.hidden = false;
+  modal.querySelector('[data-ib="stepcount"]').textContent = `${cardIndex + 1} of ${cards.length}`;
+  modal.querySelector('[data-ib-step="-1"]').disabled = cardIndex === 0;
+  modal.querySelector('[data-ib-step="1"]').disabled = cardIndex === cards.length - 1;
+}
+
+// Opens the entry before (direction -1) or after (direction 1) the open one
+// on the page, if there is one, and scrolls the list behind to its card so
+// closing the panel lands near it.
+function stepEntry(direction) {
+  const cards = pageCards();
+  const cardIndex = openCardIndex();
+  if (cardIndex === -1) {
+    return;
+  }
+  const targetCard = cards[cardIndex + direction];
+  if (targetCard === undefined) {
+    return;
+  }
+  if (targetCard.dataset.bd) {
+    openBungieEntry(targetCard.dataset.bd);
+  } else {
+    openDetail(targetCard.dataset.table, targetCard.dataset.slug);
+  }
+  targetCard.scrollIntoView({ block: "nearest" });
+}
+
 // The detail panel (a modal) that shows one row in full.
 function modalHtml() {
   return `
@@ -857,6 +928,15 @@ function modalHtml() {
         <div class="modal-head">
           <h2 id="infobaseModalTitle"></h2>
           <div class="ib-modal-actions">
+            <div class="ib-stepper" data-ib="stepper" hidden>
+              <button class="icon-btn small" type="button" data-ib-step="-1" aria-label="Previous entry" title="Previous entry">
+                <span data-icon="chevronLeft"></span>
+              </button>
+              <span class="ib-step-count muted" data-ib="stepcount"></span>
+              <button class="icon-btn small" type="button" data-ib-step="1" aria-label="Next entry" title="Next entry">
+                <span data-icon="chevronRight"></span>
+              </button>
+            </div>
             <button class="icon-btn small" type="button" data-ib-share aria-label="Share this page" title="Share">
               <span data-icon="share"></span>
             </button>
@@ -2136,6 +2216,7 @@ async function openBungieEntry(id, { push = true } = {}) {
     openModal("infobaseModal");
   }
   modal.querySelector(".modal").scrollTop = 0;
+  updateStepper();
   if (push) {
     setPath(BUNGIE_CATEGORY, id);
   }
@@ -2426,6 +2507,7 @@ function openDetail(table, slug, { push = true } = {}) {
   renderDetail(table, row);
   openModal("infobaseModal");
   modal.querySelector(".modal").scrollTop = 0;
+  updateStepper();
   if (push) {
     setPath(table, slug);
   }
@@ -2898,9 +2980,37 @@ function bind() {
     renderList();
   });
 
+  // The left and right arrow keys step to the previous and next entry on
+  // the page while the detail panel is open, unless focus is in a field.
+  modal.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
+      return;
+    }
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+    if (event.target.closest("input, textarea, select, [contenteditable]")) {
+      return;
+    }
+    if (openCardIndex() === -1) {
+      return;
+    }
+    event.preventDefault();
+    if (event.key === "ArrowLeft") {
+      stepEntry(-1);
+    } else {
+      stepEntry(1);
+    }
+  });
+
   // Share, copy and retry buttons, and links to other rows inside the
   // detail panel.
   modal.addEventListener("click", async (event) => {
+    const stepButton = event.target.closest("[data-ib-step]");
+    if (stepButton) {
+      stepEntry(Number(stepButton.dataset.ibStep));
+      return;
+    }
     const shareButton = event.target.closest("[data-ib-share]");
     if (shareButton) {
       await shareOpenPage();
