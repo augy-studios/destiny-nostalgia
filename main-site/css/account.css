@@ -124,6 +124,14 @@ fieldset {
   border: 1px solid var(--surface-border);
 }
 
+/* A question picture is fetched as bytes and gets its address a moment after
+   the card is drawn; until then the empty frame stays quiet. */
+.q-image:not([src]) {
+  visibility: hidden;
+  width: 160px;
+  height: 90px;
+}
+
 .q-meta { gap: 6px; }
 
 .q-prompt {

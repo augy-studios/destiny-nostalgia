@@ -13,7 +13,8 @@ import { escapeHtml, hydrateIcons } from "../ui.js";
 import { call } from "../api.js";
 import { getSettings } from "../settings.js";
 import { turnSpeed } from "../engine/rules.js";
-import { POINTS, ZOOMS, boardHtml, imageUrl, isRight, shownIndex, zoomLevel } from "../games/close-up.js";
+import { POINTS, ZOOMS, boardHtml, isRight, shownIndex, zoomLevel } from "../games/close-up.js";
+import { preloadPicture, showPictures } from "../image-blob.js";
 import { savedWeapons } from "../games/weapons.js";
 
 const MAX_SUGGESTIONS = 8;
@@ -423,7 +424,8 @@ export function play(element, run, { over, done }) {
     hydrateIcons(goButton);
   }
 
-  // The picture index last drawn, and the screenshot path that was drawn.
+  // The picture index last drawn, and the screenshot reference (the token the
+  // server gave) that was drawn.
   let lastDrawnPictureIndex = -1;
   let lastDrawnImagePath = "";
 
@@ -443,7 +445,8 @@ export function play(element, run, { over, done }) {
     // A swap keeps the picture's number but changes the screenshot, so the old
     // element is only kept when the screenshot is the same one too.
     const isSameScreenshot = drawnQuestion.image === lastDrawnImagePath;
-    if (oldImage && freshImage && pictureIndex === lastDrawnPictureIndex && isSameScreenshot) {
+    const isKeepingOldImage = Boolean(oldImage) && Boolean(freshImage) && pictureIndex === lastDrawnPictureIndex && isSameScreenshot;
+    if (isKeepingOldImage) {
       // Same picture: keep the old element so its zoom transition runs.
       const { transform, transformOrigin } = freshImage.style;
       oldImage.alt = freshImage.alt;
@@ -456,6 +459,10 @@ export function play(element, run, { over, done }) {
       const forcedLayoutWidth = oldImage.offsetWidth;
       oldImage.style.transformOrigin = transformOrigin;
       oldImage.style.transform = transform;
+    } else {
+      // A new picture: fetch its bytes and show them (js/image-blob.js). The
+      // kept image already has its own, so it is left alone.
+      showPictures(stage);
     }
     lastDrawnPictureIndex = pictureIndex;
     lastDrawnImagePath = drawnQuestion.image;
@@ -490,7 +497,7 @@ export function play(element, run, { over, done }) {
   function preloadNext() {
     const nextQuestion = session.state.questions[session.state.results.length];
     if (nextQuestion) {
-      new Image().src = imageUrl(nextQuestion.image);
+      preloadPicture(nextQuestion.image);
     }
   }
 
@@ -528,16 +535,21 @@ export function play(element, run, { over, done }) {
   // a spare weapon is left, play the swap action: the game puts the next spare
   // in its place. Otherwise the board's own "This picture didn't load." shows
   // (see the CSS) and the player carries on with the guess box and Give up.
-  // Error events do not bubble, so this listens in the capture phase.
+  // js/image-blob.js sends a bubbling "picture-error" when a picture's bytes
+  // cannot be fetched or shown.
   function onPictureError(event) {
     const failedImage = event.target;
     if (!(failedImage instanceof HTMLImageElement) || !failedImage.classList.contains("cu-img")) {
       return;
     }
+    const failedFrame = failedImage.closest(".cu-frame");
+    if (failedFrame !== null) {
+      failedFrame.classList.add("is-broken");
+    }
     const state = session.state;
     const currentQuestion = state.questions[shownIndex(state)];
     // An image that was already swapped out may still report late: ignore it.
-    if (!currentQuestion || failedImage.getAttribute("src") !== imageUrl(currentQuestion.image)) {
+    if (!currentQuestion || failedImage.dataset.picture !== currentQuestion.image) {
       return;
     }
     if (!state.open || session.over) {
@@ -552,7 +564,7 @@ export function play(element, run, { over, done }) {
       liveRegion.textContent = "That picture didn't load, so here's another weapon.";
     }
   }
-  stage.addEventListener("error", onPictureError, true);
+  stage.addEventListener("picture-error", onPictureError);
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();

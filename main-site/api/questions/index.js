@@ -11,13 +11,6 @@ import { CATEGORIES, GAMES, presentQuestion } from "../_lib/question-schema.js";
 const PUBLIC_FIELDS =
   "id,category,games,prompt,image_path,image_credit,choices,answer,explanation,infobase_ref,requires";
 
-// The public shape of a question: the image address is sent, the storage
-// path it came from is not.
-function presentPublicQuestion(row) {
-  const { image_path, ...publicQuestion } = presentQuestion(row);
-  return publicQuestion;
-}
-
 export default endpoint("GET", async ({ response, query }) => {
   let filter = "status=eq.approved";
   if (query.category) {
@@ -45,5 +38,5 @@ export default endpoint("GET", async ({ response, query }) => {
     nextOffset = offset + limit;
   }
   response.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
-  return { questions: rows.slice(0, limit).map(presentPublicQuestion), has_more: hasMore, next_offset: nextOffset };
+  return { questions: rows.slice(0, limit).map(presentQuestion), has_more: hasMore, next_offset: nextOffset };
 });

@@ -4,10 +4,14 @@
 //   PATCH   { id, action: "approve"|"reject", note } or { id, edit: {...} }
 //   DELETE  ?id= removes the question and its image
 //
+// A question's picture is the field `image` in an edit ("keep" when left out,
+// null for none, or an upload handle); replies carry has_image and
+// image_version, and the picture is read from /api/image?id=<question id>.
+//
 // Each question comes with only its author's username and display name.
 
 import { endpoint, HttpError, numberInRange, uuid } from "../_lib/http.js";
-import { rest, removeObjects } from "../_lib/supabase.js";
+import { rest, removeImageIfUnused } from "../_lib/supabase.js";
 import { requireUser } from "../_lib/auth.js";
 import { QUESTION_FIELDS, cleanQuestion, presentQuestion } from "../_lib/question-schema.js";
 
@@ -54,7 +58,11 @@ export default endpoint({
     let change;
 
     if (body.edit && typeof body.edit === "object") {
-      const cleanedFields = cleanQuestion({ ...oldQuestion, ...body.edit }, { userId: admin.id, canUseAnyImage: true });
+      // A picture left out of the edit stays as it was ("keep").
+      const cleanedFields = cleanQuestion(
+        { ...oldQuestion, image: "keep", ...body.edit },
+        { userId: admin.id, canUseAnyImage: true, currentImagePath: oldQuestion.image_path },
+      );
       change = { ...cleanedFields };
     } else if (body.action === "approve") {
       let note = "";
@@ -88,7 +96,7 @@ export default endpoint({
       prefer: "return=representation",
     });
     if (change.image_path !== undefined && oldQuestion.image_path && oldQuestion.image_path !== change.image_path) {
-      await removeObjects([oldQuestion.image_path]).catch(() => {
+      await removeImageIfUnused(oldQuestion.image_path).catch(() => {
         // Housekeeping only: a failed image delete must not undo the edit.
         return undefined;
       });
@@ -103,7 +111,7 @@ export default endpoint({
     const oldQuestion = await loadQuestion(id);
     await rest(`destinycorridors_questions?id=eq.${id}`, { method: "DELETE" });
     if (oldQuestion.image_path) {
-      await removeObjects([oldQuestion.image_path]).catch(() => {
+      await removeImageIfUnused(oldQuestion.image_path).catch(() => {
         // Housekeeping only: a failed image delete must not undo the delete.
         return undefined;
       });
