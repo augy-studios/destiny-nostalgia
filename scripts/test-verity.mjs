@@ -9,10 +9,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { GameSession } from "../main-site/js/engine/session.js";
 import { evaluate, setupState } from "../main-site/js/engine/rules.js";
 import { newSeed, seedFromNumber } from "../main-site/js/engine/seed.js";
-import { judge } from "../main-site/api/_lib/verify.js";
+import { judge, replayLog } from "../main-site/api/_lib/verify.js";
 import { checkVerityRun } from "../main-site/api/_lib/verify-verity.js";
 import { HttpError } from "../main-site/api/_lib/http.js";
-import { GAMES } from "../main-site/js/games/index.js";
+import { GAMES, sharedContext } from "../main-site/js/games/index.js";
 import verityDissect, {
   advanceTo, autoAction, BOT_CALL_DELAY, BOT_KEY_DELAY, checkStampedLog, describeAction, EVENT_A_SENDS, EXIT_BLOCK_CODES,
   HINT_CODES, MIN_ACTION_GAP_MILLISECONDS, REVIVE_MILLISECONDS, ROUND_MILLISECONDS, soloRoleOf, verityFull, verityGhosts,
@@ -1381,6 +1381,28 @@ check("co-op: three people win Inside and Dissect together, six win Ghosts toget
   const two = verityGhosts.coop.contextFor(["A", "B"]);
   const twoGhosts = playOut(verityGhosts, seedFromNumber("VG", 556), { context: two });
   assert.deepEqual(twoGhosts.session.state.results.map((result) => { return result.o; }), ["won", "won", "won"]);
+});
+
+check("co-op: a shared link's context has no names, and the game replays from it to the same score", () => {
+  const context = verityInside.coop.contextFor(["Ada", "Bo", "Cy"]);
+  const shared = sharedContext(verityInside, context);
+  assert.deepEqual(shared, { h: 3 });
+  assert.deepEqual(context.n, ["Ada", "Bo", "Cy"], "the game's own context keeps its names");
+  assert.deepEqual(sharedContext(verityInside, {}), {});
+  const played = playOut(verityInside, seedFromNumber("VI", 555), { context });
+  const log = played.session.finish();
+  const withNames = replayLog(verityInside, played.session.seed, context, log);
+  const withoutNames = replayLog(verityInside, played.session.seed, shared, log);
+  assert.equal(withoutNames.summary.over, true);
+  assert.ok(withNames.result.score > 0);
+  assert.equal(withoutNames.result.score, withNames.result.score);
+  assert.deepEqual(setupState(verityInside, played.session.seed, shared).fixed.names.slice(0, 3), ["Guardian 1", "Guardian 2", "Guardian 3"]);
+  const others = GAMES.filter((definition) => { return definition.coop === undefined; });
+  assert.ok(others.length > 0);
+  for (const definition of others) {
+    const plain = { n: 3, d: "2026-01-01" };
+    assert.equal(sharedContext(definition, plain), plain, `${definition.id} keeps its context as it is`);
+  }
 });
 
 check("co-op: a person who leaves is replaced by a bot with the host's bot move, and the game still finishes", () => {

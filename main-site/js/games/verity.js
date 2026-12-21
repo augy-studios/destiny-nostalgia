@@ -172,6 +172,17 @@ function makeCoop(mode) {
     contextFor(names) {
       return { h: names.length, n: names };
     },
+    // The context as it leaves this device in a shared replay or score link:
+    // everything but the names, so a link never says who was in the party.
+    // Set up from it, the players are "Guardian 1", "Guardian 2" and so on.
+    sharedContext(context) {
+      if (context === null || typeof context !== "object" || Array.isArray(context)) {
+        return context;
+      }
+      const shared = { ...context };
+      delete shared.n;
+      return shared;
+    },
     viewFor,
     // The move that hands a guardian who left over to a bot.
     leaveAction(guardian) {

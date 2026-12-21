@@ -31,6 +31,7 @@ import { createHmac, randomInt } from "node:crypto";
 import { endpoint, HttpError, clientKey, limit, uuid } from "../_lib/http.js";
 import { callRemoteProcedure, rest } from "../_lib/supabase.js";
 import { cleanContext, gameOf, readLog, replayLog, seedFor } from "../_lib/verify.js";
+import { sharedContext } from "../../js/games/index.js";
 import { contextWithSource, refuseTodaysSet } from "../_lib/replay-context.js";
 import { buildSummary, FLIGHT_GAMES } from "../_lib/score-summary.js";
 import { contextFromBrowser } from "../_lib/picture-token.js";
@@ -143,8 +144,10 @@ async function unseenGame(request, body) {
   // kept, as POST /api/replay/save does, so a kept score page holds paths
   // like every other stored context. The incoming context may be longer than
   // the stored one (tokens are longer).
+  // A co-op party's names are dropped too (sharedContext), so nothing
+  // about who played is kept even when the page sent them.
   const incomingContext = cleanContext(body.context, 12000);
-  const sentContext = cleanContext(contextFromBrowser(definition, incomingContext), 8000);
+  const sentContext = cleanContext(sharedContext(definition, contextFromBrowser(definition, incomingContext)), 8000);
   refuseTodaysSet(definition, sentContext);
   if (typeof body.packed !== "string") {
     throw new HttpError(400, "bad_replay", "You can only share a finished game.");

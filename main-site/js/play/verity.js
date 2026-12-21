@@ -208,14 +208,22 @@ export function summaryHtml(run, { isShared = false } = {}) {
     } else if (entry.outcome === "wipe") {
       outcome = "The team wiped";
     }
-    rows = rows + `<tr><td>Round ${index + 1}</td><td>${outcome}</td><td>${entry.base}</td></tr>`;
+    rows = rows + `<tr><td>Round ${index + 1}</td><td>${outcome}</td><td class="num">${entry.base}</td></tr>`;
   }
   let headingText = "How your rounds went";
   if (isShared) {
     headingText = "How the rounds went";
   }
-  return `<h3>${headingText}</h3>
-    <div class="table-wrap"><table class="table play-table"><thead><tr><th>Round</th><th>What happened</th><th>Base points</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `
+    <section class="panel">
+      <h2 class="panel-head">${headingText}</h2>
+      <div class="panel-body">
+        <div class="table-wrap"><table class="data-table play-table">
+          <thead><tr><th>Round</th><th>What happened</th><th class="num">Base points</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table></div>
+      </div>
+    </section>`;
 }
 
 /* Small text helpers. */

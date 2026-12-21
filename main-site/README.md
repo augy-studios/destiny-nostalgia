@@ -304,8 +304,11 @@ default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6; t
   their seat for 15 seconds (`RETURN_GRACE_MILLISECONDS`) in case they come straight back. Someone who
   comes back after a bot took their seat watches it: they get its views and the result, but their
   presses are ignored.
-- Standings show one "Team" row. A co-op run is never ranked, and a guest's score page has no replay or seed.
-- Nothing about a party is stored in the database.
+- Standings show one "Team" row. A co-op run is never ranked, and a guest's score page has no replay, seed
+  or Share my score (a score link needs the real seed and log, which only the host has).
+- Nothing about a party is stored in the database. When the host shares the replay or a score link, the
+  players' names are left out (`coop.sharedContext`, applied by `js/engine/share.js` and again by
+  `/api/replay/save` and `/api/score/save`), so the link shows "Guardian 1", "Guardian 2" and so on.
 
 ## Party games
 
