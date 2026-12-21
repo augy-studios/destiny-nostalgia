@@ -13,7 +13,8 @@
 //                           (js/image-blob.js): kept for offline, only ok
 //                           answers
 //   /api/ (anything else)   not intercepted: rounds need the network
-//   same origin assets      cache first
+//   same origin assets      cache first (this includes the site's own pictures,
+//                           which the page fetches and shows as blob: URLs)
 //   /sounds/ range requests answered from the cache when the file is there
 //                           (an <audio> element asks for byte ranges)
 //   Google Fonts            cache first, in a cache that outlives versions

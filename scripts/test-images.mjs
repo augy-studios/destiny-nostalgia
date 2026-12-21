@@ -703,6 +703,57 @@ await check("questions: editing keeps, replaces or removes the picture", async (
   assert.equal(adminKept.body.question.has_image, true);
 });
 
+// ---------------------------------------------------------------------------
+// Site picture files: the page shows them as blob: pictures too
+// ---------------------------------------------------------------------------
+
+await check("imageAddress accepts site picture files and refuses the rest", async () => {
+  const { imageAddress } = await import("../main-site/js/image-blob.js");
+  for (const path of ["/DCT-192.png", "/images/ghost.png", "/images/games/close-up.webp", "/a/b_c-d.JPG", "/x.svg"]) {
+    assert.equal(imageAddress(path), path, path);
+  }
+  const refused = [
+    "images/ghost.png",
+    "//example.com/x.png",
+    "/images/../secret.png",
+    "/images//x.png",
+    "/api/image.png",
+    "/./api/image.png",
+    "/images/./x.png",
+    "/.hidden/x.png",
+    "/api/page.png",
+    "/images/ghost.txt",
+    "/images/ghost.png?x=1",
+    "/images/ghost.png#x",
+    "https://example.com/x.png",
+    "blob:http://localhost/1",
+    "data:image/png;base64,AAAA",
+    "/sw.js",
+    `/${"a".repeat(250)}.png`,
+    ""
+  ];
+  for (const text of refused) {
+    assert.equal(imageAddress(text), null, text);
+  }
+  assert.ok(imageAddress("~" + "A".repeat(60)).startsWith("/api/image?token="));
+});
+
+await check("no site file is written as <img src=\"/...\" in the page code", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const roots = ["main-site/index.html", "main-site/404.html"];
+  for (const folder of ["main-site/js", "main-site/js/games", "main-site/js/play", "main-site/js/engine"]) {
+    for (const name of readdirSync(folder)) {
+      if (name.endsWith(".js")) {
+        roots.push(`${folder}/${name}`);
+      }
+    }
+  }
+  for (const file of roots) {
+    const text = readFileSync(file, "utf8");
+    assert.ok(!/<img[^>]*\ssrc="\//.test(text), `${file} has an <img> with a site src`);
+  }
+});
+
 console.log(`images (in process): ok (${checkCount} checks)`);
 
 // ---------------------------------------------------------------------------
