@@ -27,12 +27,13 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
 | `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`) and Verity (`js/games/verity.js` and its helpers). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
-| `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
+| `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`, `sounds/fishing/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
 | `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
 | `js/play/destinillion-bodies.js`, `js/play/destinillion-journey.js` | Destinillion's 3D journey scene (Three.js): the planets, moons and made-up places, and the ship's flights between stops. Falls back to a still view with no WebGL. |
-| `vendor/three/` | Three.js (MIT licence, `vendor/three/LICENSE`), vendored; loaded only when a game with a 3D scene starts (Destinillion, Oracles or Verity). |
+| `vendor/three/` | Three.js (MIT licence, `vendor/three/LICENSE`), vendored; loaded only when a game with a 3D scene starts (Destinillion, Oracles, Verity or Fishing). |
 | `images/destinillion/space/`, `sounds/destinillion/` | Destinillion's scene textures and sound effects. Each folder has a `CREDITS.md` with every source and licence. |
 | `images/oracles/`, `sounds/oracles/`, `images/verity/`, `sounds/verity/` | The Oracles and Verity backdrops, shapes, Ghost shell and helmet icons, and sounds. `sounds/oracles/`, `images/verity/` and `sounds/verity/` each have a `CREDITS.md` saying where every file came from. |
+| `js/fishing/`, `css/fishing.css`, `css/fishing-scene.css`, `images/fishing/`, `sounds/fishing/` | Fishing (`/games/fishing`), a casual screen that `js/games.js` opens (it is not in the game registry, so it has no score, board or party lobby entry). `screen.js` mounts it and owns the session, journal and sounds; `pond-view.js` is the pond HUD and `journal-view.js` the journal; `session.js` is the fishing state machine, with `rules.js`, `focus-meter.js`, `fish-data.js`, `journal.js` and `party-wire.js` as pure helpers (tested by `scripts/test-fishing.mjs`); `scene.js`, `scene-ponds.js`, `scene-gear.js`, `fish-models.js` and `fish-thumbnails.js` draw the 3D ponds and fish with the vendored Three.js (a still view without WebGL). Sound slots in `fishing-sounds.js` stay silent until the clips in `sounds/fishing/` are added (see its `CREDITS.md`). The party seams are in `screen.js` (`party`). |
 | `sw.js` | The service worker. |
 
 ## Environment variables
@@ -91,14 +92,16 @@ no policies, so only the service key can read or write them. The schema is in
 | `/api/leaderboard/submit` | POST | Puts a verified, ranked game on the board. A daily game takes one entry per name per day (409 `already_today`). |
 | `/api/replay/save` | POST | Keeps a replay behind a short link, `/?r=<id>`. Today's daily set cannot be shared before the reset (403 `daily_locked`), judged by the seed, not the context sent; an earlier day's daily seed is kept with that day's stored set. |
 | `/api/replay` | GET | `?id=` gets a kept replay. Its context holds picture tokens, even though the stored replay keeps raw paths. |
+| `/api/score/save` | POST | Keeps a score page behind a short link, `/s/<id>`, for "Share my score". The server works the page out itself (a ticketed run is re-read from its stored game; a run with no ticket is re-judged from its seed, context and packed log) and never trusts a total from the browser. The same finished game gives the same id. A Destinillion Daily's prompts and answers are kept apart and held back until the 17:00 UTC reset (the distance, tiers and route show at once). Nothing about who played is kept. |
+| `/api/score` | GET | `?id=` gets a kept score page. For today's Daily the reply carries no prompts or answers until the reset (the server decides, on its own clock). Link previews for `/s/<id>` come from `/api/page`. |
 | `/api/turn` | POST | Short-lived Cloudflare TURN credentials for the party lobby's relay fallback. Same site only, rate limited; 503 when switched off or not set up. |
 
 Signed-in routes take `Authorization: Bearer <token>`. Only a hash of the
 token is stored. Sign in, register and the game routes are rate limited.
 
-`vercel.json` adds `js/engine/` and `js/games/` to the game, replay and
-Destinillion functions with `includeFiles`, because the server runs the same
-rules code as the browser.
+`vercel.json` adds `js/engine/` and `js/games/` to the game, replay, score
+link and Destinillion functions with `includeFiles`, because the server runs
+the same rules code as the browser.
 
 ### Link previews
 

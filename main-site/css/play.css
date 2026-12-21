@@ -682,6 +682,8 @@
 .dn-distance { grid-area: distance; margin: 0; display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
 .dn-distance-label { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .dn-distance-value { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+/* The unit after a distance (million km), smaller than the number. */
+.dn-distance-unit { font-size: 0.78rem; font-weight: 700; color: var(--muted); }
 .dn-sound { grid-area: sound; display: flex; justify-content: flex-end; }
 .dn-sound .sound-toggle { min-height: 40px; padding-inline: 10px; }
 /* The site's tray tab ("Hide menu", fixed at the top right) hangs over the
@@ -788,6 +790,7 @@
 }
 .dn-meter p { margin: 0; }
 .dn-meter-value { font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.dn-meter-unit { font-size: 0.55em; font-weight: 700; letter-spacing: 0.02em; color: var(--dn-glass-muted); white-space: nowrap; }
 .dn-meter-units { font-size: 0.74rem; color: var(--dn-glass-muted); }
 
 /* The route gauge on the right edge: the Tower at the bottom, Kepler at the
@@ -814,7 +817,7 @@
 }
 .dn-toast p { margin: 0; }
 .dn-toast-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.dn-toast-gain { font-size: 1.35rem; font-weight: 850; font-variant-numeric: tabular-nums; }
+.dn-toast-gain { font-size: 1.35rem; font-weight: 850; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dn-toast-name { margin-top: 4px !important; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .dn-toast-share { font-size: 0.8rem; color: var(--dn-glass-muted); }
 .dn-toast .dn-tier { border-color: var(--tier); background: color-mix(in srgb, var(--tier) 28%, #10141f); color: #ffffff; }
@@ -942,6 +945,8 @@
   box-shadow: none;
 }
 .dn-slot[data-state="missed"] .dn-slot-distance { color: var(--muted); }
+/* The line under the flight log's strip that says what its distances are in. */
+.dn-log-legend { margin: 4px 0 0; font-size: 0.78rem; }
 .dn-slot[data-tier="exotic"] { --tier: var(--tier-exotic); }
 .dn-slot[data-tier="legendary"] { --tier: var(--tier-legendary); }
 .dn-slot[data-tier="rare"] { --tier: var(--tier-rare); }
@@ -954,7 +959,7 @@
 /* While a phone keyboard is up, the journey shrinks to a strip and the log
    hides, so the prompt and the box stay in view. */
 .dn.is-keyboard .dn-journey { height: 96px; }
-.dn.is-keyboard .dn-place-line, .dn.is-keyboard .dn-meter-units, .dn.is-keyboard .dn-log { display: none; }
+.dn.is-keyboard .dn-place-line, .dn.is-keyboard .dn-meter-units, .dn.is-keyboard .dn-log, .dn.is-keyboard .dn-log-legend { display: none; }
 .dn.is-keyboard .dn-bar { position: static; }
 /* In flight with the keyboard up, the card folds to the name box (which keeps
    focus, so the keyboard stays) and the journey takes the freed height. */
@@ -1044,7 +1049,7 @@ div.dn-reveal p { margin: 0; }
   .dn-summary-table, .dn-summary-table tbody, .dn-summary-table tr, .dn-summary-table td { display: block; width: 100%; }
   .dn-summary-table tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
   .dn-summary-table tr:last-child { border-bottom: 0; }
-  .dn-summary-table td { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 8px; align-items: start; padding: 3px 4px; border-bottom: 0; text-align: left; }
+  .dn-summary-table td { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 8px; align-items: start; padding: 3px 4px; border-bottom: 0; text-align: left; }
   .dn-summary-table td.num { text-align: left; }
   .dn-summary-table td::before { content: attr(data-label); content: attr(data-label) / ""; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-strong, var(--muted)); }
   .dn-summary-table .dn-summary-prompt { min-width: 0; font-weight: 600; }
@@ -1056,8 +1061,6 @@ div.dn-reveal p { margin: 0; }
 .dn-scored-cell { display: flex; flex-direction: column; gap: 2px; }
 .dn-now { font-size: 0.85rem; }
 .dn-scored-note { margin: 0; font-size: 0.9rem; line-height: 1.5; }
-.dn-copy-status { margin: 0; }
-.dn-copy-status:empty { display: none; }
 .dn-next-set, .dn-locked-note, .dn-count-note { margin: 0; }
 .dn-count-note[hidden], .dn-further[hidden], .dn-streak-line[hidden] { display: none; }
 /* The score page's "See the whole route" dialog: the 3D map, always dark
@@ -1098,6 +1101,18 @@ div.dn-reveal p { margin: 0; }
   .dn-route-ship, .dn-route-stop[data-reached="true"] { background: CanvasText; }
   .dn-route-stop { background: GrayText; }
 }
+
+/* ---- The page behind a shared score link (js/engine/score-view.js) ---- */
+.score-view { display: block; }
+.score-view[hidden] { display: none; }
+.score-page { min-width: 0; }
+.score-page .play-actions { align-items: center; }
+/* Today's Daily prompts and answers, held back by the server until the
+   reset: a quiet placeholder in the cells, and the note under the table. */
+.dn-hidden-cell { font-style: italic; }
+.dn-hidden-note, .dn-set-line, .dn-unchecked-note { margin: 0; }
+.dn-hidden-note { padding: 10px 12px; border-radius: var(--radius); background: var(--surface-strong); }
+.dn-hidden-note .dn-text-button { font: inherit; }
 
 /* ---- Destinillion: the start page's sound switch and the rules' credits ---- */
 .dn-intro-sound { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }

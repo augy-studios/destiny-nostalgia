@@ -1,0 +1,1174 @@
+// Fishing: the 3D pond scene and its controller.
+//
+// createPondScene(container, options) draws a first-person pond with Three.js
+// (loaded on demand, the same vendored build Destinillion uses) and returns a
+// controller the screen drives: charge, cast, bite, hook, land a fish, pick it
+// up. The scene never decides anything. The session owns all timing, and the
+// scene animates to the same TIMINGS numbers, so every Promise settles on its
+// own timer even when the tab is hidden, the context is lost or the scene is
+// disposed.
+//
+// If WebGL 2 is missing, Three.js fails to load, or the context is lost for
+// good, a plain "still view" takes over: a painted gradient pond, a bobber dot, a
+// ring for the bite and a coloured fish glyph. It has the same controller.
+//
+// Party hooks for later: showDistantSplash() (someone else's catch) and
+// setFocusTier() (a shared Focused Fishing meter) already exist.
+
+import { TIMINGS } from "./rules.js";
+import { rarityById } from "./fish-data.js";
+import { buildFishModel, disposeObjectTree } from "./fish-models.js";
+import { buildPond, WATER_LEVEL } from "./scene-ponds.js";
+import { createGear } from "./scene-gear.js";
+
+export const THREE_URL = "/vendor/three/three.journey.r187.min.js";
+
+const DEFAULT_IMAGE_BASE = "/images/fishing/";
+const CONTEXT_GIVE_UP_MILLISECONDS = 3000;
+const PICKUP_MILLISECONDS = 300;
+const REEL_MILLISECONDS = 700;
+const CAMERA_HEIGHT = 1.7;
+const CAMERA_PITCH = -0.27;
+const RENDER_SCALE_FLOOR = 0.6;
+
+// The files a pond needs offline besides its own images (kept by the service worker).
+export function offlineFiles() {
+  return [THREE_URL];
+}
+
+// Returns `value`, or `fallback` when the value is undefined.
+function valueOrDefault(value, fallback) {
+  if (value === undefined) {
+    return fallback;
+  }
+  return value;
+}
+
+// Keeps `value` between `low` and `high`.
+function clamp(value, low, high) {
+  if (value < low) {
+    return low;
+  }
+  if (value > high) {
+    return high;
+  }
+  return value;
+}
+
+// Straight-line mix of two numbers; `blend` 0 is `from`, 1 is `to`.
+function lerp(from, to, blend) {
+  return from + (to - from) * blend;
+}
+
+// Picks a starting quality from what the browser says about the device.
+// Adaptive resolution adjusts from there.
+function guessQuality() {
+  let memory = navigator.deviceMemory;
+  if (memory === undefined) {
+    memory = 4;
+  }
+  let cores = navigator.hardwareConcurrency;
+  if (cores === undefined) {
+    cores = 4;
+  }
+  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  if (memory <= 2 || cores <= 4) {
+    return "low";
+  }
+  if (isCoarsePointer || memory <= 4) {
+    return "medium";
+  }
+  return "high";
+}
+
+// Whether this browser can open a WebGL 2 context at all (Three.js needs it).
+// The test context is handed back at once.
+function canUseWebGl2() {
+  try {
+    const testCanvas = document.createElement("canvas");
+    const context = testCanvas.getContext("webgl2");
+    if (context === null) {
+      return false;
+    }
+    const loseExtension = context.getExtension("WEBGL_lose_context");
+    if (loseExtension !== null) {
+      loseExtension.loseContext();
+    }
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+// Works out whether motion should be reduced, live: the caller's own flag,
+// prefers-reduced-motion, or the site's background setting "off"
+// (html[data-motion="off"]).
+function watchMotionPreference(explicitFlag) {
+  let explicit = explicitFlag;
+  const listeners = [];
+  const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let lastValue = compute();
+
+  // The combined answer.
+  function compute() {
+    const dataMotion = document.documentElement.getAttribute("data-motion");
+    if (explicit || mediaQuery.matches || dataMotion === "off") {
+      return true;
+    }
+    return false;
+  }
+
+  // Tells the listeners when the combined answer changes.
+  function recheck() {
+    const value = compute();
+    if (value === lastValue) {
+      return;
+    }
+    lastValue = value;
+    for (const listener of listeners) {
+      listener(value);
+    }
+  }
+
+  mediaQuery.addEventListener("change", recheck);
+  const observer = new MutationObserver(recheck);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
+  return {
+    // True when motion should be reduced right now.
+    isReduced() {
+      return lastValue;
+    },
+    // Forces reduced motion on (true) on top of the system and site settings.
+    setExplicit(flag) {
+      explicit = flag;
+      recheck();
+    },
+    // Adds a listener called with the new value whenever it changes.
+    onChange(listener) {
+      listeners.push(listener);
+    },
+    // Stops watching the system and site motion settings.
+    dispose() {
+      mediaQuery.removeEventListener("change", recheck);
+      observer.disconnect();
+      listeners.length = 0;
+    },
+  };
+}
+
+// Reads the options with their defaults.
+function readOptions(options) {
+  let given = options;
+  if (given === undefined || given === null) {
+    given = {};
+  }
+  const settings = {};
+  settings.pondId = valueOrDefault(given.pondId, "edz");
+  settings.reducedMotion = given.reducedMotion === true;
+  settings.quality = valueOrDefault(given.quality, null);
+  if (settings.quality === null) {
+    settings.quality = guessQuality();
+  }
+  settings.threeUrl = valueOrDefault(given.threeUrl, THREE_URL);
+  settings.imageBase = valueOrDefault(given.imageBase, DEFAULT_IMAGE_BASE);
+  settings.onViewChange = null;
+  if (typeof given.onViewChange === "function") {
+    settings.onViewChange = given.onViewChange;
+  }
+  return settings;
+}
+
+// Creates the pond scene inside `container`. Resolves with the controller once
+// the first frame is drawn (or the still view is up). See the file comment.
+export async function createPondScene(container, options) {
+  const settings = readOptions(options);
+  const motion = watchMotionPreference(settings.reducedMotion);
+  let active = null;
+  let isDisposed = false;
+  let currentPondId = settings.pondId;
+
+  // Swaps the 3D view for the still view (used when the context never comes back).
+  function swapToStill() {
+    if (isDisposed) {
+      return;
+    }
+    if (active !== null) {
+      active.dispose();
+    }
+    active = createStillView(container, settings, currentPondId);
+    if (settings.onViewChange !== null) {
+      settings.onViewChange();
+    }
+  }
+
+  if (!canUseWebGl2()) {
+    active = createStillView(container, settings, currentPondId);
+  } else {
+    try {
+      const THREE = await import(settings.threeUrl);
+      active = await createWebGlView(THREE, container, settings, motion.isReduced(), swapToStill);
+    } catch (error) {
+      console.warn("[fishing] the 3D scene could not start; showing the still view", error);
+      for (const leftover of container.querySelectorAll(".fishing-scene")) {
+        leftover.remove();
+      }
+      active = createStillView(container, settings, currentPondId);
+    }
+  }
+  motion.onChange((isReduced) => {
+    if (active !== null) {
+      active.setReducedMotion(isReduced);
+    }
+  });
+
+  // Forwards a call to whichever view is active right now.
+  function forward(name) {
+    return function forwarded(...parameters) {
+      return active[name](...parameters);
+    };
+  }
+
+  return {
+    startCharge: forward("startCharge"),
+    cancelCharge: forward("cancelCharge"),
+    cast: forward("cast"),
+    bite: forward("bite"),
+    hook: forward("hook"),
+    emptyHook: forward("emptyHook"),
+    reelIn: forward("reelIn"),
+    landFish: forward("landFish"),
+    pickUpFish: forward("pickUpFish"),
+    fishScreenPoint: forward("fishScreenPoint"),
+    setFocusTier: forward("setFocusTier"),
+    showDistantSplash: forward("showDistantSplash"),
+    resize: forward("resize"),
+    pause: forward("pause"),
+    resume: forward("resume"),
+    isWebGl: forward("isWebGl"),
+    getStats: forward("getStats"),
+    // Swaps to another pond in the same renderer; resolves when it is drawn.
+    setPond(pondId) {
+      currentPondId = pondId;
+      return active.setPond(pondId);
+    },
+    // Turns reduced motion on or off (on top of the system setting).
+    setReducedMotion(flag) {
+      motion.setExplicit(flag);
+      active.setReducedMotion(motion.isReduced());
+    },
+    // Frees everything: loop, timers, listeners, GPU memory and the canvas.
+    dispose() {
+      if (isDisposed) {
+        return;
+      }
+      isDisposed = true;
+      motion.dispose();
+      active.dispose();
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Shared bits for both views                                           */
+/* ------------------------------------------------------------------ */
+
+// Makes a timer helper that remembers its timers so dispose can cancel them,
+// and a Promise helper that always settles (even when disposed early).
+function makeTimers() {
+  const timers = new Set();
+  const settlers = new Set();
+  return {
+    // Runs `callback` after `milliseconds`.
+    start(callback, milliseconds) {
+      const handle = setTimeout(() => {
+        timers.delete(handle);
+        callback();
+      }, milliseconds);
+      timers.add(handle);
+      return handle;
+    },
+    // Stops one timer started with start().
+    stop(handle) {
+      clearTimeout(handle);
+      timers.delete(handle);
+    },
+    // A Promise that resolves with `value` after `milliseconds`, or as soon as
+    // settleNow() or cancelAll() runs.
+    wait(milliseconds, value) {
+      return new Promise((resolve) => {
+        const entry = { resolve, value };
+        settlers.add(entry);
+        const handle = setTimeout(() => {
+          timers.delete(handle);
+          settlers.delete(entry);
+          resolve(value);
+        }, milliseconds);
+        timers.add(handle);
+        entry.handle = handle;
+      });
+    },
+    // Resolves every waiting Promise now (and cancels their timers).
+    settleNow() {
+      for (const entry of settlers) {
+        clearTimeout(entry.handle);
+        timers.delete(entry.handle);
+        entry.resolve(entry.value);
+      }
+      settlers.clear();
+    },
+    // Settles every waiting Promise and stops every timer (on dispose).
+    cancelAll() {
+      this.settleNow();
+      for (const handle of timers) {
+        clearTimeout(handle);
+      }
+      timers.clear();
+    },
+  };
+}
+
+// The size a fish lies at on the bank, from its weight, in metres.
+function fishLengthFor(weightKilograms) {
+  let weight = weightKilograms;
+  if (weight === undefined) {
+    weight = 8;
+  }
+  return 0.55 + (0.6 * weight) / 25;
+}
+
+/* ------------------------------------------------------------------ */
+/* The 3D view                                                          */
+/* ------------------------------------------------------------------ */
+
+// Builds the WebGL view and resolves with its controller once the first
+// frame is on screen. If start-up fails part-way, everything it set up is
+// taken down again (observer, listeners, timers, GPU memory, and the WebGL
+// context itself, since browsers allow only a few) before the error goes on.
+async function createWebGlView(THREE, container, settings, startReduced, onGiveUp) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "fishing-scene fishing-scene-webgl";
+  container.appendChild(wrapper);
+  const startUpCleanups = [];
+  let renderer = null;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: settings.quality !== "low", alpha: false, powerPreference: "high-performance" });
+    renderer.domElement.setAttribute("aria-hidden", "true");
+    renderer.domElement.className = "fishing-canvas";
+    wrapper.appendChild(renderer.domElement);
+    return await startWebGlView(THREE, container, settings, startReduced, onGiveUp, wrapper, renderer, startUpCleanups);
+  } catch (error) {
+    for (const cleanup of startUpCleanups.reverse()) {
+      try {
+        cleanup();
+      } catch (cleanupError) {
+        console.warn("[fishing] a start-up clean-up failed", cleanupError);
+      }
+    }
+    if (renderer !== null) {
+      renderer.renderLists.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    }
+    wrapper.remove();
+    throw error;
+  }
+}
+
+// The body of createWebGlView, given its wrapper and renderer. Every
+// resource it makes pushes a clean-up onto `startUpCleanups`, which
+// createWebGlView runs only when start-up throws.
+async function startWebGlView(THREE, container, settings, startReduced, onGiveUp, wrapper, renderer, startUpCleanups) {
+  const timers = makeTimers();
+  startUpCleanups.push(function cancelTimers() {
+    timers.cancelAll();
+  });
+  const scene = new THREE.Scene();
+  startUpCleanups.push(function freeScene() {
+    disposeObjectTree(scene);
+  });
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 700);
+  camera.position.set(0, CAMERA_HEIGHT, 0.2);
+  camera.rotation.order = "YXZ";
+  camera.rotation.x = CAMERA_PITCH;
+  scene.add(camera);
+  const hemisphere = new THREE.HemisphereLight("#ffffff", "#444444", 1.2);
+  scene.add(hemisphere);
+  const sun = new THREE.PointLight("#ffffff", 2, 0, 0);
+  scene.add(sun);
+  const gear = createGear(THREE, { quality: settings.quality, waterLevel: WATER_LEVEL });
+  startUpCleanups.push(function freeGear() {
+    gear.dispose();
+  });
+  scene.add(gear.group);
+  const rippleRows = [];
+  for (let index = 0; index < gear.rippleCount; index += 1) {
+    rippleRows.push({ x: 0, y: 0, z: 99, w: 0 });
+  }
+  const state = {
+    pondId: settings.pondId,
+    pond: null,
+    isReduced: startReduced,
+    isDisposed: false,
+    isPaused: false,
+    isVisible: document.visibilityState !== "hidden",
+    isContextLost: false,
+    frameHandle: 0,
+    lastTime: 0,
+    totalSeconds: 0,
+    awakeUntil: 0,
+    renderScale: 1,
+    averageFrameMilliseconds: 16,
+    frameCount: 0,
+    chargeStart: -1,
+    fish: null,
+    fishPhase: "none",
+    fishTime: 0,
+    fishGlow: 0,
+    fishBase: new THREE.Vector3(),
+    fishLength: 1,
+    fishCentreOffset: 0,
+    fishFrom: new THREE.Vector3(),
+    fishTo: new THREE.Vector3(),
+    fishDuration: 1,
+    fishLandedAt: 0,
+    focusTier: 0,
+    nextAmbientRipple: 4,
+    giveUpTimer: null,
+    width: 1,
+    height: 1,
+  };
+  const scratchVector = new THREE.Vector3();
+  startUpCleanups.push(function freeStartState() {
+    state.isDisposed = true;
+    cancelAnimationFrame(state.frameHandle);
+    if (state.pond !== null) {
+      state.pond.dispose();
+    }
+  });
+
+  /* Sizing. */
+
+  // The highest pixel ratio this quality allows.
+  function pixelRatioCap() {
+    if (settings.quality === "high") {
+      return 2;
+    }
+    if (settings.quality === "medium") {
+      return 1.5;
+    }
+    return 1;
+  }
+
+  // Fits the canvas to the container and tells the camera and gear.
+  function resize() {
+    const box = container.getBoundingClientRect();
+    const width = Math.max(Math.round(box.width), 1);
+    const height = Math.max(Math.round(box.height), 1);
+    state.width = width;
+    state.height = height;
+    const ratio = Math.min(window.devicePixelRatio, pixelRatioCap()) * state.renderScale;
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    let fieldOfView = 62;
+    if (camera.aspect < 1) {
+      fieldOfView = lerp(78, 62, clamp((camera.aspect - 0.45) / 0.55, 0, 1));
+    }
+    camera.fov = fieldOfView;
+    camera.updateProjectionMatrix();
+    gear.setView({ fovDegrees: fieldOfView, aspect: camera.aspect, pixelHeight: height * ratio });
+    wake(1);
+  }
+  const resizeObserver = new ResizeObserver(() => {
+    resize();
+  });
+  resizeObserver.observe(container);
+  startUpCleanups.push(function stopObserving() {
+    resizeObserver.disconnect();
+  });
+
+  /* The pond. */
+
+  // Builds `pondId` and swaps it in for the old one.
+  function loadPond(pondId) {
+    if (state.pond !== null) {
+      scene.remove(state.pond.group);
+      state.pond.dispose();
+    }
+    state.pondId = pondId;
+    const pond = buildPond(THREE, pondId, { quality: settings.quality, imageBase: settings.imageBase, isReducedMotion: state.isReduced });
+    state.pond = pond;
+    scene.add(pond.group);
+    scene.fog = pond.fog;
+    scene.background = new THREE.Color(pond.skyColour);
+    hemisphere.color.set(pond.lighting.skyColour);
+    hemisphere.groundColor.set(pond.lighting.groundColour);
+    hemisphere.intensity = pond.lighting.intensity;
+    sun.color.set(pond.lighting.sunColour);
+    sun.position.set(pond.lighting.sunPosition[0], pond.lighting.sunPosition[1], pond.lighting.sunPosition[2]);
+    sun.intensity = pond.lighting.sunIntensity;
+    pond.setFocusTier(state.focusTier);
+    pond.setReducedMotion(state.isReduced);
+    removeFish();
+    gear.hideBobber();
+    wake(2);
+  }
+
+  // A random spot in this pond's bobber area, 8 to 12 m out.
+  function randomBobberTarget(target) {
+    const area = state.pond.bobberArea;
+    const pointX = area.centreX + (Math.random() * 2 - 1) * area.halfWidth;
+    const pointZ = area.centreZ + (Math.random() * 2 - 1) * area.halfDepth;
+    target.set(pointX, WATER_LEVEL, pointZ);
+    return target;
+  }
+
+  /* Fish on the bank. */
+
+  // Takes the landed fish out of the scene and frees it.
+  function removeFish() {
+    if (state.fish !== null) {
+      scene.remove(state.fish.group);
+      state.fish.dispose();
+      state.fish = null;
+    }
+    state.fishPhase = "none";
+  }
+
+  // Where on the bank a fish of `length` metres should lie, so it fits the view.
+  function bankSpotFor(length) {
+    const area = state.pond.bankArea;
+    const halfWidth = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * 2.2;
+    let spread = area.halfWidth;
+    if (spread > halfWidth * 0.2) {
+      spread = halfWidth * 0.2;
+    }
+    const pointX = area.centreX + (Math.random() * 2 - 1) * spread;
+    const pointZ = area.centreZ - area.halfDepth * 0.3 + Math.random() * area.halfDepth;
+    return { x: pointX, z: pointZ };
+  }
+
+  // Draws the fish model in its resting pose on the bank.
+  function placeFishOnBank(spot) {
+    const yaw = state.fish.group.rotation.y;
+    const centreShift = state.fishCentreOffset * state.fishLength * Math.cos(yaw);
+    state.fishBase.set(spot.x - centreShift, 0.06 * state.fishLength + 0.03, spot.z);
+    state.fish.group.position.copy(state.fishBase);
+  }
+
+  /* Animation. */
+
+  // Keeps drawing for `seconds` more (reduced motion only draws on change).
+  function wake(seconds) {
+    const until = performance.now() + seconds * 1000;
+    if (until > state.awakeUntil) {
+      state.awakeUntil = until;
+    }
+    scheduleFrame();
+  }
+
+  // Asks for the next frame if none is waiting and drawing is allowed.
+  function scheduleFrame() {
+    if (state.frameHandle !== 0 || state.isDisposed || state.isPaused || !state.isVisible || state.isContextLost) {
+      return;
+    }
+    state.frameHandle = requestAnimationFrame(frame);
+  }
+
+  // One frame: advance everything, draw, and ask for the next one if needed.
+  function frame(now) {
+    state.frameHandle = 0;
+    if (state.isDisposed) {
+      return;
+    }
+    let deltaSeconds = (now - state.lastTime) / 1000;
+    if (state.lastTime === 0 || deltaSeconds > 0.25) {
+      deltaSeconds = 1 / 60;
+    }
+    state.lastTime = now;
+    advance(deltaSeconds);
+    draw();
+    adaptResolution(deltaSeconds * 1000);
+    if (!state.isReduced || performance.now() < state.awakeUntil || state.fishPhase !== "none" || state.chargeStart >= 0) {
+      scheduleFrame();
+    } else {
+      state.lastTime = 0;
+    }
+  }
+
+  // Moves the clock, gear, pond, fish and camera forward.
+  function advance(deltaSeconds) {
+    state.totalSeconds = state.totalSeconds + deltaSeconds;
+    if (state.chargeStart >= 0) {
+      const progress = (performance.now() - state.chargeStart) / TIMINGS.chargeMilliseconds;
+      gear.setCharge(clamp(progress, 0, 1));
+    }
+    gear.update(deltaSeconds, camera);
+    gear.getRippleRows(rippleRows);
+    state.pond.setRipples(rippleRows);
+    state.pond.update(state.totalSeconds);
+    advanceFish(deltaSeconds);
+    advanceAmbientRipples(deltaSeconds);
+    if (!state.isReduced) {
+      camera.rotation.y = Math.sin(state.totalSeconds * 0.21) * 0.004;
+      camera.rotation.x = CAMERA_PITCH + Math.sin(state.totalSeconds * 0.33) * 0.002;
+    } else {
+      camera.rotation.y = 0;
+      camera.rotation.x = CAMERA_PITCH;
+    }
+  }
+
+  // Now and then a ring appears on the water when the focus meter is up.
+  function advanceAmbientRipples(deltaSeconds) {
+    if (state.focusTier <= 0 || state.isReduced) {
+      return;
+    }
+    state.nextAmbientRipple = state.nextAmbientRipple - deltaSeconds;
+    if (state.nextAmbientRipple > 0) {
+      return;
+    }
+    state.nextAmbientRipple = 3.4 - state.focusTier * 0.5 + Math.random() * 2;
+    const area = state.pond.bobberArea;
+    scratchVector.set(area.centreX + (Math.random() * 2 - 1) * area.halfWidth * 2.2, WATER_LEVEL, area.centreZ + (Math.random() * 2 - 1) * 3);
+    gear.addRipple(scratchVector, 0.55);
+  }
+
+  // Moves the landed fish: the arc onto the bank, the flop, the pick-up.
+  function advanceFish(deltaSeconds) {
+    const fish = state.fish;
+    if (fish === null) {
+      return;
+    }
+    state.fishTime = state.fishTime + deltaSeconds;
+    const base = state.fishLength;
+    if (state.fishPhase === "arc") {
+      const progress = clamp(state.fishTime / state.fishDuration, 0, 1);
+      fish.group.position.lerpVectors(state.fishFrom, state.fishTo, progress);
+      fish.group.position.y = lerp(state.fishFrom.y, state.fishTo.y, progress) + Math.sin(progress * Math.PI) * 2.0;
+      fish.group.rotation.z = (1 - progress) * 5.5;
+      fish.flop(state.fishTime * 1.4);
+      if (progress >= 1) {
+        landFishNow();
+      }
+    } else if (state.fishPhase === "fade") {
+      const progress = clamp(state.fishTime / state.fishDuration, 0, 1);
+      fish.group.position.set(
+        lerp(state.fishBase.x, 0, progress),
+        state.fishBase.y + progress * 0.7,
+        lerp(state.fishBase.z, 0.6, progress),
+      );
+      fish.group.scale.setScalar(base * (1 - progress * 0.75));
+      fish.setGlow(state.fishGlow * (1 - progress));
+    } else if (state.fishPhase === "landed") {
+      const sinceLanding = state.fishTime;
+      if (!state.isReduced) {
+        fish.flop(sinceLanding);
+      }
+      state.fishGlow = clamp(state.fishGlow + deltaSeconds * 1.6, 0, 1);
+      fish.setGlow(state.fishGlow);
+    }
+  }
+
+  // The fish has touched down: rest pose, start the flop and the glow.
+  function landFishNow() {
+    const fish = state.fish;
+    state.fishPhase = "landed";
+    state.fishTime = 0;
+    fish.group.position.copy(state.fishBase);
+    fish.group.rotation.z = 0;
+    fish.flop(0);
+    if (state.isReduced) {
+      state.fishGlow = 1;
+      fish.setGlow(1);
+    }
+    wake(2);
+  }
+
+  // Draws one frame.
+  function draw() {
+    if (state.isContextLost) {
+      return;
+    }
+    renderer.render(scene, camera);
+    state.frameCount = state.frameCount + 1;
+  }
+
+  // Lowers the render scale when frames are slow and raises it again when fast.
+  function adaptResolution(frameMilliseconds) {
+    if (state.isReduced) {
+      return;
+    }
+    state.averageFrameMilliseconds = state.averageFrameMilliseconds * 0.92 + frameMilliseconds * 0.08;
+    if (state.frameCount % 45 !== 0) {
+      return;
+    }
+    let nextScale = state.renderScale;
+    if (state.averageFrameMilliseconds > 26 && state.renderScale > RENDER_SCALE_FLOOR) {
+      nextScale = Math.max(RENDER_SCALE_FLOOR, state.renderScale - 0.1);
+    } else if (state.averageFrameMilliseconds < 14 && state.renderScale < 1) {
+      nextScale = Math.min(1, state.renderScale + 0.05);
+    }
+    if (nextScale !== state.renderScale) {
+      state.renderScale = nextScale;
+      resize();
+    }
+  }
+
+  /* Visibility and context loss. */
+
+  // Jumps every animation to its end and resolves waiting Promises.
+  function settleNow() {
+    timers.settleNow();
+    gear.settle();
+    const fish = state.fish;
+    if (fish !== null) {
+      if (state.fishPhase === "arc") {
+        landFishNow();
+      } else if (state.fishPhase === "fade") {
+        removeFish();
+      }
+    }
+  }
+
+  // A hidden tab stops drawing at once.
+  function onVisibilityChange() {
+    state.isVisible = document.visibilityState !== "hidden";
+    if (!state.isVisible) {
+      settleNow();
+      return;
+    }
+    state.lastTime = 0;
+    wake(1);
+  }
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  startUpCleanups.push(function stopFollowingVisibility() {
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+  });
+
+  // The GPU took the context away. Ask for it back; if it does not return in
+  // 3 seconds, the still view takes over.
+  function onContextLost(event) {
+    event.preventDefault();
+    state.isContextLost = true;
+    settleNow();
+    state.giveUpTimer = timers.start(() => {
+      if (state.isContextLost && !state.isDisposed) {
+        onGiveUp();
+      }
+    }, CONTEXT_GIVE_UP_MILLISECONDS);
+  }
+
+  // The context is back: draw again.
+  function onContextRestored() {
+    state.isContextLost = false;
+    if (state.giveUpTimer !== null) {
+      timers.stop(state.giveUpTimer);
+      state.giveUpTimer = null;
+    }
+    wake(2);
+  }
+  renderer.domElement.addEventListener("webglcontextlost", onContextLost);
+  renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
+  startUpCleanups.push(function stopFollowingContext() {
+    renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
+    renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
+  });
+
+  /* Start up. */
+
+  loadPond(settings.pondId);
+  resize();
+  // A tiny, far-away fish is added for the first shader warm-up, so the first
+  // real catch does not stall while its shaders compile.
+  let warmUpFish = null;
+  try {
+    warmUpFish = buildFishModel(THREE, "vexing-placoderm", { quality: settings.quality, hasGlow: true });
+    warmUpFish.group.scale.setScalar(0.01);
+    warmUpFish.group.position.set(0, -80, 0);
+    warmUpFish.setGlow(1);
+    scene.add(warmUpFish.group);
+  } catch (error) {
+    warmUpFish = null;
+  }
+  try {
+    await renderer.compileAsync(scene, camera);
+  } catch (error) {
+    console.warn("[fishing] shader warm-up failed", error);
+  }
+  if (warmUpFish !== null) {
+    scene.remove(warmUpFish.group);
+    warmUpFish.dispose();
+  }
+  if (!state.isDisposed) {
+    advance(1 / 60);
+    draw();
+    scheduleFrame();
+  }
+
+  /* The controller. */
+
+  return {
+    // This is the 3D view.
+    isWebGl() {
+      return true;
+    },
+    // Swaps to another pond in this renderer and resolves when it is drawn.
+    setPond(pondId) {
+      loadPond(pondId);
+      return new Promise((resolve) => {
+        timers.start(resolve, 16);
+        advance(1 / 60);
+        draw();
+      });
+    },
+    // The rod draws back while the player holds the button.
+    startCharge() {
+      state.chargeStart = performance.now();
+      wake(1);
+    },
+    // The rod relaxes.
+    cancelCharge() {
+      state.chargeStart = -1;
+      gear.setCharge(0);
+      wake(1);
+    },
+    // Whips the rod and drops the bobber 8 to 12 m out. Resolves when it has settled.
+    cast() {
+      state.chargeStart = -1;
+      const target = randomBobberTarget(new THREE.Vector3());
+      removeFish();
+      gear.playCast(target, TIMINGS.castSettleMilliseconds);
+      wake(TIMINGS.castSettleMilliseconds / 1000 + 1);
+      return timers.wait(TIMINGS.castSettleMilliseconds, undefined);
+    },
+    // The bobber is pulled under and the line brightens once.
+    bite() {
+      gear.dipBobber();
+      wake(2);
+    },
+    // The rod jerks up. "perfect" adds a brighter splash.
+    hook(quality) {
+      gear.jerk(quality);
+      wake(2);
+    },
+    // Nothing on the hook: the bobber bobs up, the line goes slack, and winds in.
+    emptyHook(reason) {
+      gear.raiseBobber();
+      wake(2);
+      timers.start(() => {
+        gear.reelIn(REEL_MILLISECONDS);
+        wake(2);
+      }, 500);
+    },
+    // A quiet wind-in with no splash.
+    reelIn() {
+      gear.reelIn(REEL_MILLISECONDS);
+      wake(2);
+    },
+    // The fish jumps out at the bobber and lands on the bank. Resolves when it lands.
+    landFish(catchRecord) {
+      removeFish();
+      let model = null;
+      try {
+        model = buildFishModel(THREE, catchRecord.fishId, { quality: settings.quality, hasGlow: true });
+      } catch (error) {
+        console.warn("[fishing] no model for " + catchRecord.fishId, error);
+        return timers.wait(TIMINGS.landingMilliseconds, undefined);
+      }
+      state.fish = model;
+      state.fishLength = fishLengthFor(catchRecord.weightKilograms);
+      const halfWidth = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * 2.2;
+      model.group.updateMatrixWorld(true);
+      const unitBox = new THREE.Box3().setFromObject(model.group);
+      const unitExtent = Math.max(unitBox.max.x - unitBox.min.x, 0.5);
+      state.fishCentreOffset = (unitBox.max.x + unitBox.min.x) * 0.5;
+      state.fishLength = Math.max(Math.min(state.fishLength, (halfWidth * 2 * 0.82) / unitExtent), 0.3);
+      model.group.scale.setScalar(state.fishLength);
+      model.group.rotation.order = "YXZ";
+      let heading = 0;
+      if (Math.random() < 0.5) {
+        heading = Math.PI;
+      }
+      model.group.rotation.x = Math.PI / 2 + 0.4;
+      model.group.rotation.y = heading + (Math.random() - 0.5) * 0.5;
+      gear.getBobberPosition(state.fishFrom);
+      state.fishFrom.y = WATER_LEVEL + 0.1;
+      const spot = bankSpotFor(state.fishLength);
+      placeFishOnBank(spot);
+      state.fishTo.copy(state.fishBase);
+      state.fishDuration = TIMINGS.landingMilliseconds / 1000;
+      state.fishTime = 0;
+      state.fishGlow = 0;
+      model.setGlow(0);
+      scene.add(model.group);
+      gear.bigSplash(state.fishFrom, "#ffffff");
+      gear.hideBobber();
+      if (state.isReduced) {
+        landFishNow();
+      } else {
+        state.fishPhase = "arc";
+        model.group.position.copy(state.fishFrom);
+      }
+      wake(TIMINGS.landingMilliseconds / 1000 + 2);
+      return timers.wait(TIMINGS.landingMilliseconds, undefined);
+    },
+    // The fish lifts toward the camera and fades (about 300 ms).
+    pickUpFish() {
+      if (state.fish === null) {
+        return Promise.resolve();
+      }
+      state.fishPhase = "fade";
+      state.fishTime = 0;
+      state.fishDuration = PICKUP_MILLISECONDS / 1000;
+      wake(1);
+      return timers.wait(PICKUP_MILLISECONDS, undefined).then(() => {
+        if (state.fishPhase === "fade") {
+          removeFish();
+        }
+      });
+    },
+    // Where the landed fish is on screen, in CSS pixels inside the container.
+    // Null while it is still flying, so the Pick up button only shows once
+    // the fish is lying on the bank.
+    fishScreenPoint() {
+      if (state.fish === null || state.fishPhase !== "landed") {
+        return null;
+      }
+      camera.updateMatrixWorld(true);
+      scratchVector.copy(state.fish.group.position);
+      scratchVector.y = scratchVector.y + 0.12;
+      scratchVector.project(camera);
+      const pointX = ((scratchVector.x + 1) / 2) * state.width;
+      const pointY = ((1 - scratchVector.y) / 2) * state.height;
+      const isOnScreen = scratchVector.z < 1 && pointX >= 0 && pointX <= state.width && pointY >= 0 && pointY <= state.height;
+      return { x: pointX, y: pointY, isOnScreen };
+    },
+    // More fish shadows and rings as the meter fills (0 to 5).
+    setFocusTier(tier) {
+      state.focusTier = clamp(tier, 0, 5);
+      state.pond.setFocusTier(state.focusTier);
+      state.nextAmbientRipple = 1;
+      wake(1);
+    },
+    // Party hook: someone else's catch splashes somewhere far out on the pond.
+    showDistantSplash() {
+      const area = state.pond.bobberArea;
+      scratchVector.set(area.centreX + (Math.random() * 2 - 1) * 9, WATER_LEVEL, -14 - Math.random() * 8);
+      gear.addSplash(scratchVector, "#ffffff", 1.4);
+      gear.addRipple(scratchVector, 1.2);
+      wake(3);
+    },
+    // Turns reduced motion on or off for the gear, the pond and the camera.
+    setReducedMotion(flag) {
+      state.isReduced = flag;
+      gear.setReducedMotion(flag);
+      state.pond.setReducedMotion(flag);
+      wake(1);
+    },
+    resize,
+    // Stops drawing (tab or view hidden); waiting Promises settle now.
+    pause() {
+      state.isPaused = true;
+      settleNow();
+    },
+    // Starts drawing again after pause().
+    resume() {
+      state.isPaused = false;
+      state.lastTime = 0;
+      wake(1);
+    },
+    // Counts for tests and a stats readout.
+    getStats() {
+      const information = renderer.info;
+      return {
+        isWebGl: true,
+        quality: settings.quality,
+        renderScale: state.renderScale,
+        triangles: information.render.triangles,
+        drawCalls: information.render.calls,
+        geometries: information.memory.geometries,
+        textures: information.memory.textures,
+        frames: state.frameCount,
+        isReduced: state.isReduced,
+      };
+    },
+    // Frees the frame loop, timers, listeners, GPU memory and the canvas. Safe twice.
+    dispose() {
+      if (state.isDisposed) {
+        return;
+      }
+      timers.settleNow();
+      state.isDisposed = true;
+      timers.cancelAll();
+      cancelAnimationFrame(state.frameHandle);
+      resizeObserver.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
+      renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
+      removeFish();
+      if (state.pond !== null) {
+        scene.remove(state.pond.group);
+        state.pond.dispose();
+      }
+      gear.dispose();
+      disposeObjectTree(scene);
+      renderer.renderLists.dispose();
+      renderer.dispose();
+      // Hand the context back now: browsers allow only a few live WebGL contexts.
+      renderer.forceContextLoss();
+      wrapper.remove();
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* The still view                                                       */
+/* ------------------------------------------------------------------ */
+
+// The plain fallback: a painted gradient pond, a bobber dot, a ring for the bite and
+// a rarity-coloured fish glyph. Same controller as the 3D view; no WebGL.
+function createStillView(container, settings, startPondId) {
+  const timers = makeTimers();
+  const wrapper = document.createElement("div");
+  wrapper.className = "fishing-scene fishing-still";
+  const bobber = document.createElement("div");
+  bobber.className = "fishing-still-bobber";
+  const ring = document.createElement("div");
+  ring.className = "fishing-still-ring";
+  const fish = document.createElement("div");
+  fish.className = "fishing-still-fish";
+  wrapper.appendChild(bobber);
+  wrapper.appendChild(ring);
+  wrapper.appendChild(fish);
+  container.appendChild(wrapper);
+  let isDisposed = false;
+  let isReduced = settings.reducedMotion;
+  let hasFish = false;
+
+  // Marks which pond this is; the stylesheet paints a matching sky and water gradient.
+  function showPond(pondId) {
+    wrapper.setAttribute("data-pond", pondId);
+  }
+  showPond(startPondId);
+
+  // Draws a simple fish glyph (inline SVG) in the rarity colour.
+  function setFishGlyph(rarityId) {
+    const rarity = rarityById(rarityId);
+    let colour = "#9fd0ff";
+    if (rarity !== null) {
+      colour = rarity.glow;
+    }
+    fish.style.setProperty("--fishing-glow", colour);
+    fish.innerHTML = "<svg viewBox=\"0 0 120 60\" width=\"120\" height=\"60\" aria-hidden=\"true\"><path d=\"M8 30 C30 6 72 4 96 30 C72 56 30 54 8 30 Z M96 30 L116 12 L110 30 L116 48 Z\" fill=\"" + colour + "\" stroke=\"#10161c\" stroke-width=\"3\" stroke-linejoin=\"round\"/><circle cx=\"28\" cy=\"26\" r=\"4\" fill=\"#10161c\"/></svg>";
+  }
+
+  // Clears the bobber, ring and fish.
+  function clearAll() {
+    bobber.classList.remove("is-visible", "is-dipped");
+    ring.classList.remove("is-visible");
+    fish.classList.remove("is-visible");
+    hasFish = false;
+  }
+
+  return {
+    // The still view is never 3D.
+    isWebGl() {
+      return false;
+    },
+    // Shows another pond's colours and clears the bobber and fish.
+    setPond(pondId) {
+      showPond(pondId);
+      clearAll();
+      return Promise.resolve();
+    },
+    // The still view has no rod to draw back, so charging shows nothing.
+    startCharge() {},
+    // Nothing to undo either.
+    cancelCharge() {},
+    // The bobber appears on the water; resolves when the line settles.
+    cast() {
+      clearAll();
+      bobber.classList.add("is-visible");
+      return timers.wait(TIMINGS.castSettleMilliseconds, undefined);
+    },
+    // The bobber dips and a ring shows: a bite.
+    bite() {
+      bobber.classList.add("is-dipped");
+      ring.classList.add("is-visible");
+    },
+    // Hooked: the ring goes.
+    hook() {
+      ring.classList.remove("is-visible");
+    },
+    // Nothing on the line: the bobber pops up, then goes.
+    emptyHook() {
+      bobber.classList.remove("is-dipped");
+      ring.classList.remove("is-visible");
+      timers.start(() => {
+        bobber.classList.remove("is-visible");
+      }, 600);
+    },
+    // Winds in quietly: the bobber and ring go.
+    reelIn() {
+      bobber.classList.remove("is-visible", "is-dipped");
+      ring.classList.remove("is-visible");
+    },
+    // Shows the fish glyph in its rarity colour; resolves when it has landed.
+    landFish(catchRecord) {
+      let rarityId = catchRecord.rarity;
+      if (rarityId === undefined) {
+        rarityId = "uncommon";
+      }
+      setFishGlyph(rarityId);
+      bobber.classList.remove("is-visible", "is-dipped");
+      ring.classList.remove("is-visible");
+      fish.classList.add("is-visible");
+      hasFish = true;
+      return timers.wait(TIMINGS.landingMilliseconds, undefined);
+    },
+    // Takes the fish away; resolves after the pick-up time.
+    pickUpFish() {
+      fish.classList.remove("is-visible");
+      hasFish = false;
+      return timers.wait(PICKUP_MILLISECONDS, undefined);
+    },
+    // Where the fish glyph's top is, so the Pick up button can sit just above it.
+    fishScreenPoint() {
+      if (!hasFish) {
+        return null;
+      }
+      const box = wrapper.getBoundingClientRect();
+      return { x: box.width * 0.5, y: box.height * 0.56 + 10, isOnScreen: true };
+    },
+    // No fish shadows in the still view.
+    setFocusTier() {},
+    // No far-off splashes in the still view.
+    showDistantSplash() {},
+    // Turns reduced motion on or off: the bobber stops bobbing.
+    setReducedMotion(flag) {
+      isReduced = flag;
+      wrapper.classList.toggle("is-reduced", isReduced);
+    },
+    // The still view is plain CSS and fits itself.
+    resize() {},
+    // Nothing animates in the still view; waiting Promises settle now.
+    pause() {
+      timers.settleNow();
+    },
+    // Nothing to restart.
+    resume() {},
+    // Counts for tests and a stats readout.
+    getStats() {
+      return { isWebGl: false, quality: "still", isReduced };
+    },
+    // Clears the timers and removes the still view. Safe twice.
+    dispose() {
+      if (isDisposed) {
+        return;
+      }
+      isDisposed = true;
+      timers.cancelAll();
+      wrapper.remove();
+    },
+  };
+}

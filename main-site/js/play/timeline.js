@@ -51,9 +51,15 @@ export function rulesHtml(gameDefinition) {
 
 // The look back on the score page: the final timeline with every answer and
 // placement on it, then the table of questions: what was asked, what the
-// player placed, how far off that was and the base points it earned.
-export function summaryHtml(run) {
+// player placed, how far off that was and the base points it earned. On a
+// page behind a shared score link (options.isShared) the column says "Placed"
+// instead of "You placed".
+export function summaryHtml(run, { isShared = false } = {}) {
   const state = run.session.state;
+  let placedHeading = "You placed";
+  if (isShared) {
+    placedHeading = "Placed";
+  }
   const rows = state.questions
     .map((question, questionIndex) => {
       const result = state.results[questionIndex];
@@ -78,7 +84,7 @@ export function summaryHtml(run) {
       <h2 class="panel-head">The questions</h2>
       <div class="panel-body">
         <div class="table-wrap"><table class="data-table tl-summary">
-          <thead><tr><th>#</th><th>Question</th><th>You placed</th><th>Off by</th><th class="num">Base</th></tr></thead>
+          <thead><tr><th>#</th><th>Question</th><th>${placedHeading}</th><th>Off by</th><th class="num">Base</th></tr></thead>
           <tbody>${rows}</tbody>
         </table></div>
       </div>

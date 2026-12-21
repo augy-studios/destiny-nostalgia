@@ -59,6 +59,7 @@
 
 import { endpoint, HttpError, clientKey, limit, uuid } from "../_lib/http.js";
 import { rest } from "../_lib/supabase.js";
+import { presentBreakdown } from "../_lib/breakdown.js";
 import { dayWindow } from "../_lib/daily.js";
 import { browserPlayedError, hasPlayedRow } from "../_lib/daily-plays.js";
 import { isLateTurn, logStartsWith, readCheckpoint, timedDefinition, TURN_SLACK_MILLISECONDS } from "../_lib/turn-checkpoint.js";
@@ -67,32 +68,6 @@ import { unpackLog } from "../../js/engine/record.js";
 import { turnsDone } from "../../js/engine/rules.js";
 
 const EXPIRES_MILLISECONDS = 6 * 60 * 60 * 1000;
-
-// The score working the page shows: totals, and for each turn only the
-// points table's columns. Undo counts and other internals stay on the server.
-// `ms` and `durationMs` keep their short names: they are JSON fields the
-// browser reads (older cached pages too), so they must not change.
-function presentBreakdown(result) {
-  const turns = result.turns.map((turn) => {
-    return {
-      turn: turn.turn,
-      base: turn.base,
-      ms: turn.ms,
-      progress: turn.progress,
-      speed: turn.speed,
-      points: turn.points,
-    };
-  });
-  return {
-    score: result.score,
-    sum: result.sum,
-    length: result.length,
-    pace: result.pace,
-    turns,
-    durationMs: result.durationMs,
-    turnCount: result.turnCount,
-  };
-}
 
 // For a ranked game whose turns the server timed: throws 409 turns_unchecked
 // unless the row's turn checkpoint saw every turn handed out and locked in

@@ -1,0 +1,695 @@
+// The fishing screen: a standalone page inside the games view, at
+// /games/fishing (pond picker), /games/fishing/<pond> and
+// /games/fishing/journal. It owns one FishingSession, one journal, one set of
+// sounds and (once a pond is first visited) one 3D scene, and wires them to
+// the pond view and the journal view. Fishing is just for fun: nothing here
+// sends a score anywhere. It also leaves a few "party" seams (see
+// mountFishing) for the later fish-together layer; nothing is networked now.
+
+import { PONDS, FISH, fishById, pondById } from "./fish-data.js";
+import { FishingSession } from "./session.js";
+import { createJournal } from "./journal.js";
+import { createFishingSounds } from "./fishing-sounds.js";
+import { createPondView } from "./pond-view.js";
+import { createJournalView } from "./journal-view.js";
+import { navigate } from "../router.js";
+import { getSettings, onSettingsChange } from "../settings.js";
+import { warmDestinillionAssets } from "../offline-warm.js";
+import { escapeHtml } from "../ui.js";
+import { releasePictures, showPictures } from "../image-blob.js";
+
+// The Three.js file Destinillion already ships and lazy-loads.
+const THREE_URL = "/vendor/three/three.journey.r187.min.js";
+// Where the pond pictures live.
+const IMAGE_BASE = "/images/fishing/";
+// Where the options are saved.
+const OPTIONS_STORAGE_KEY = "destinycorridors.fishing.options";
+// The screen's own stylesheet.
+const STYLESHEET_URL = "/css/fishing.css";
+// The scene container, canvas and still view styles (builder 2).
+const SCENE_STYLESHEET_URL = "/css/fishing-scene.css";
+
+// The stylesheets already asked for, so each is added to the page once.
+const stylesheetPromises = new Map();
+
+// Adds a stylesheet link to the page once. Resolves when it has loaded or
+// failed (the game still works unstyled), never rejects.
+export function ensureStylesheet(href) {
+  if (stylesheetPromises.has(href)) {
+    return stylesheetPromises.get(href);
+  }
+  const promise = new Promise(function waitForStylesheet(resolve) {
+    const existing = document.querySelector(`link[rel="stylesheet"][href="${href}"]`);
+    if (existing !== null) {
+      resolve();
+      return;
+    }
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.addEventListener("load", function onLoad() {
+      resolve();
+    });
+    link.addEventListener("error", function onError() {
+      resolve();
+    });
+    document.head.append(link);
+  });
+  stylesheetPromises.set(href, promise);
+  return promise;
+}
+
+// A scene that does nothing, used when the real one cannot load. Every method
+// is safe to call and resolves at once, so the game still plays on a plain
+// picture.
+function createNoopScene() {
+  // Returns a function that does nothing and resolves.
+  function doNothing() {
+    return Promise.resolve();
+  }
+  return {
+    setPond: doNothing,
+    startCharge: doNothing,
+    cancelCharge: doNothing,
+    cast: doNothing,
+    bite: doNothing,
+    hook: doNothing,
+    emptyHook: doNothing,
+    reelIn: doNothing,
+    landFish: doNothing,
+    pickUpFish: doNothing,
+    // No scene, so no fish on screen.
+    fishScreenPoint: function fishScreenPoint() {
+      return null;
+    },
+    setFocusTier: doNothing,
+    showDistantSplash: doNothing,
+    setReducedMotion: doNothing,
+    resize: doNothing,
+    pause: doNothing,
+    resume: doNothing,
+    dispose: doNothing,
+    // Never a 3D view.
+    isWebGl: function isWebGl() {
+      return false;
+    },
+    // Nothing to count.
+    getStats: function getStats() {
+      return {};
+    }
+  };
+}
+
+// Reads the saved options: { relaxedHook }. Anything unreadable gives the
+// defaults.
+function readOptions() {
+  const options = { relaxedHook: false };
+  try {
+    const text = window.localStorage.getItem(OPTIONS_STORAGE_KEY);
+    if (text !== null) {
+      const saved = JSON.parse(text);
+      if (saved !== null && typeof saved === "object" && saved.relaxedHook === true) {
+        options.relaxedHook = true;
+      }
+    }
+  } catch (error) {
+    // Unreadable options: the defaults are fine.
+  }
+  return options;
+}
+
+// Makes the small options store the pond view uses: get() and set(changes).
+function createOptionsStore() {
+  let current = readOptions();
+  return {
+    // A copy of the current options.
+    get: function get() {
+      return { relaxedHook: current.relaxedHook };
+    },
+    // Changes the options given and saves them on this device.
+    set: function set(changes) {
+      current = { relaxedHook: current.relaxedHook };
+      if (changes.relaxedHook === true || changes.relaxedHook === false) {
+        current.relaxedHook = changes.relaxedHook;
+      }
+      try {
+        window.localStorage.setItem(OPTIONS_STORAGE_KEY, JSON.stringify(current));
+      } catch (error) {
+        // Not saved on this device; the choice still holds for now.
+      }
+    }
+  };
+}
+
+// Mounts the fishing screen into `root`. routeParts is what follows
+// "/games/fishing" in the address, for example [], ["edz"] or ["journal"].
+// isCurrent() (optional) is asked once the stylesheets have loaded; when it
+// says false, nothing is drawn and the result is null.
+// Returns { showRoute(routeParts), destroy(), party }. The party object is the
+// seam for the later "fish together" layer:
+//   getPondId()                  the pond being fished, or null
+//   onPondChange(handler)        handler(pondId) when the player changes pond
+//   onLocalCatch(handler)        handler({ catchRecord, journalResult }) at every catch
+//   showPartyCatch(info)         shows another player's catch as a pop-up
+//   useFocusMeter(meter)         swaps in a shared Focused Fishing meter (set meter.isShared = true so changing pond does not empty it)
+export async function mountFishing(root, { routeParts, isCurrent }) {
+  await ensureStylesheet(STYLESHEET_URL);
+  await ensureStylesheet(SCENE_STYLESHEET_URL);
+  // Superseded while the stylesheets loaded (the player went elsewhere):
+  // leave `root` alone, it belongs to another page now.
+  if (typeof isCurrent === "function" && isCurrent() !== true) {
+    return null;
+  }
+
+  let isDestroyed = false;
+  let routeToken = 0;
+  let currentPondId = null;
+  let session = null;
+  let pondView = null;
+  let scene = createNoopScene();
+  let scenePromise = null;
+  let scenePondId = null;
+  let thumbnailPromise = null;
+  let thumbnailRenderer = null;
+  let pendingCatch = null;
+  let pendingMeter = null;
+  let hasUnlockedSound = false;
+  let isFirstRoute = true;
+  const pondChangeHandlers = [];
+  const localCatchHandlers = [];
+  const sessionUnsubscribers = [];
+
+  const journal = createJournal();
+  const options = createOptionsStore();
+  const startSettings = getSettings();
+  const sounds = createFishingSounds({ enabled: startSettings.game_sound === true, volume: startSettings.game_volume });
+
+  root.innerHTML = `
+    <div class="fishing">
+      <section class="fishing-picker" hidden></section>
+      <section class="fishing-pond-screen" hidden></section>
+      <section class="fishing-journal-screen" hidden></section>
+    </div>`;
+  const pickerElement = root.querySelector(".fishing-picker");
+  const pondElement = root.querySelector(".fishing-pond-screen");
+  const journalElement = root.querySelector(".fishing-journal-screen");
+
+  // Gives the pond view and journal view the shared thumbnail renderer, made
+  // on first need. Resolves null when 3D pictures are not possible.
+  function getThumbnails() {
+    if (thumbnailPromise === null) {
+      thumbnailPromise = makeThumbnails();
+    }
+    return thumbnailPromise;
+  }
+
+  // Makes the shared thumbnail renderer.
+  async function makeThumbnails() {
+    try {
+      const thumbnails = await import("./fish-thumbnails.js");
+      const renderer = await thumbnails.createThumbnailRenderer({ threeUrl: THREE_URL, width: 192, height: 120 });
+      if (isDestroyed) {
+        renderer.dispose();
+        return null;
+      }
+      thumbnailRenderer = renderer;
+      return renderer;
+    } catch (error) {
+      console.warn("[fishing] fish pictures could not start; showing drawn fish", error);
+      return null;
+    }
+  }
+
+  const journalView = createJournalView(journalElement, { journal: journal, threeUrl: THREE_URL, getThumbnails: getThumbnails });
+
+  // Calls a method of the current scene without ever letting it throw or
+  // reject: a broken scene must not stop the game.
+  function callScene(methodName, argument) {
+    const method = scene[methodName];
+    if (typeof method !== "function") {
+      return;
+    }
+    try {
+      const result = method.call(scene, argument);
+      if (result !== undefined && result !== null && typeof result.catch === "function") {
+        result.catch(function warnAboutScene(error) {
+          console.warn("[fishing] scene " + methodName + " failed", error);
+        });
+      }
+    } catch (error) {
+      console.warn("[fishing] scene " + methodName + " failed", error);
+    }
+  }
+
+  // Loads the 3D scene into the pond view's scene host. If anything fails the
+  // no-op scene stays and the pond picture shows as a plain backdrop.
+  async function loadScene(pondId) {
+    const host = pondView.getSceneHost();
+    try {
+      const sceneModule = await import("./scene.js");
+      warmDestinillionAssets(sceneModule.offlineFiles());
+      const created = await sceneModule.createPondScene(host, {
+        pondId: pondId,
+        reducedMotion: false,
+        threeUrl: sceneModule.THREE_URL,
+        imageBase: IMAGE_BASE,
+        // The 3D view gave up and the still view took over: it shows the
+        // pond picture, so load it now.
+        onViewChange: function onViewChange() {
+          if (!isDestroyed) {
+            pondView.setSceneLoaded();
+          }
+        }
+      });
+      if (isDestroyed) {
+        created.dispose();
+        return;
+      }
+      scene = created;
+    } catch (error) {
+      console.warn("[fishing] the pond scene could not start; using a plain backdrop", error);
+      scene = createNoopScene();
+      host.classList.add("fishing-scene-plain");
+    }
+    scenePondId = pondId;
+  }
+
+  // Makes the scene show `pondId` and the pond view ready to play. A newer
+  // route cancels an older one's finishing touches.
+  async function preparePond(pondId, token) {
+    pondView.setReady(false);
+    if (scenePromise === null) {
+      scenePromise = loadScene(pondId);
+    }
+    await scenePromise;
+    if (isDestroyed) {
+      return;
+    }
+    pondView.setSceneLoaded();
+    if (token !== routeToken) {
+      return;
+    }
+    if (scenePondId !== pondId) {
+      scenePondId = pondId;
+      try {
+        await scene.setPond(pondId);
+      } catch (error) {
+        console.warn("[fishing] scene setPond failed", error);
+      }
+      if (isDestroyed || token !== routeToken) {
+        return;
+      }
+    }
+    callScene("setFocusTier", session.getSnapshot().focusTier);
+    callScene("resume");
+    callScene("resize");
+    pondView.setReady(true);
+  }
+
+  // Wires the session's events to the scene, the sounds, the journal and the
+  // party handlers.
+  function wireSession() {
+    // Subscribes to one session event and keeps the way to unsubscribe.
+    function listen(eventName, handler) {
+      sessionUnsubscribers.push(session.on(eventName, handler));
+    }
+    listen("state", function onState(change) {
+      if (!hasUnlockedSound && change.previousState === "idle") {
+        hasUnlockedSound = true;
+        sounds.preload();
+        sounds.startAmbience(currentPondId);
+      }
+    });
+    listen("charge-start", function onChargeStart() {
+      callScene("startCharge");
+    });
+    listen("charge-cancel", function onChargeCancel() {
+      callScene("cancelCharge");
+    });
+    listen("cast", function onCast() {
+      callScene("cast");
+      sounds.play("cast");
+    });
+    listen("line-out", function onLineOut() {
+      sounds.play("plop");
+    });
+    listen("bite", function onBite() {
+      callScene("bite");
+      sounds.play("bite");
+    });
+    listen("hook", function onHook(details) {
+      callScene("hook", details.quality);
+      sounds.play("hook");
+      if (details.quality === "perfect") {
+        sounds.play("perfect");
+      }
+    });
+    listen("empty", function onEmpty(details) {
+      callScene("emptyHook", details.reason);
+      sounds.play("miss");
+    });
+    listen("reel-in", function onReelIn() {
+      callScene("reelIn");
+    });
+    listen("focus", function onFocus(change) {
+      callScene("setFocusTier", change.tier);
+    });
+    listen("catch", function onCatch(details) {
+      // The journal is written right away, so closing the tab during the
+      // flop loses nothing; the card shows later, at pickup.
+      const journalResult = journal.recordCatch(details.catchRecord);
+      pendingCatch = { catchRecord: details.catchRecord, journalResult: journalResult };
+      for (const handler of localCatchHandlers.slice()) {
+        try {
+          handler({ catchRecord: details.catchRecord, journalResult: journalResult });
+        } catch (error) {
+          console.warn("[fishing] a catch handler failed", error);
+        }
+      }
+    });
+    listen("land", function onLand(details) {
+      callScene("landFish", details.catchRecord);
+      sounds.play("land");
+      sounds.playCatch(details.catchRecord.rarity);
+      if (pendingCatch !== null) {
+        pondView.announceCatch(pendingCatch);
+      }
+    });
+    listen("pickup", function onPickup() {
+      callScene("pickUpFish");
+      sounds.play("pickup");
+      if (pendingCatch !== null) {
+        pondView.showResult(pendingCatch);
+        pendingCatch = null;
+      }
+    });
+    // A new pond drops any catch still waiting for its card. The party's
+    // pond handlers are told once, by showPond, not here as well.
+    listen("pond", function onPond() {
+      pendingCatch = null;
+    });
+  }
+
+  // Makes the session and the pond view on the first visit to a pond.
+  function ensurePond(pondId) {
+    if (session !== null) {
+      return;
+    }
+    let scale = 1;
+    if (options.get().relaxedHook) {
+      scale = 2;
+    }
+    session = new FishingSession({ pondId: pondId, hookWindowScale: scale });
+    if (pendingMeter !== null) {
+      session.setFocusMeter(pendingMeter);
+      pendingMeter = null;
+    }
+    pondView = createPondView(pondElement, {
+      session: session,
+      journal: journal,
+      sounds: sounds,
+      // The scene in use now (the no-op one until the real one loads).
+      getScene: function getScene() {
+        return scene;
+      },
+      options: options,
+      getThumbnails: getThumbnails
+    });
+    wireSession();
+  }
+
+  // Hides all three screens.
+  function hideAll() {
+    pickerElement.hidden = true;
+    journalView.hide();
+    if (pondView !== null) {
+      pondView.hide();
+    }
+  }
+
+  // Stops fishing when the player leaves the pond: the line is wound in, the
+  // scene rests and the ambience stops.
+  function leavePond() {
+    if (session !== null && session.getSnapshot().state !== "idle") {
+      session.reelIn("leave");
+    }
+    callScene("pause");
+    sounds.stopAmbience();
+  }
+
+  // Moves keyboard focus to something sensible on the new screen so screen
+  // readers announce the change.
+  function moveFocus(target) {
+    if (isFirstRoute || target === null) {
+      return;
+    }
+    target.focus({ preventScroll: true });
+  }
+
+  // Draws the pond picker.
+  function renderPicker() {
+    const summary = journal.summary();
+    let cards = "";
+    for (const pond of PONDS) {
+      const progress = summary.ponds[pond.id];
+      let stars = "";
+      let starNames = [];
+      for (const fish of FISH) {
+        if (fish.rarity === "exotic" && fish.ponds.includes(pond.id) && journal.isCaught(fish.id)) {
+          stars = stars + `<span class="fishing-star" aria-hidden="true">&#9733;</span>`;
+          starNames.push(fish.name);
+        }
+      }
+      let starsText = "";
+      if (starNames.length > 0) {
+        starsText = `<span class="visually-hidden">Exotic caught: ${escapeHtml(starNames.join(", "))}</span>`;
+      }
+      cards = cards + `
+        <li>
+          <a class="fishing-pond-card glass" href="/games/fishing/${escapeHtml(pond.id)}">
+            <span class="fishing-pond-art"><img data-picture="${IMAGE_BASE}pond-${escapeHtml(pond.id)}.webp" alt="" width="960" height="540" decoding="async"></span>
+            <span class="fishing-pond-info">
+              <span class="fishing-pond-title">${escapeHtml(pond.name)}</span>
+              <span class="fishing-pond-place">${escapeHtml(pond.place)}</span>
+              <span class="fishing-pond-found">${progress.found} of ${progress.total} found <span class="fishing-stars">${stars}</span>${starsText}</span>
+            </span>
+          </a>
+        </li>`;
+    }
+    releasePictures(pickerElement);
+    pickerElement.innerHTML = `
+      <div class="fishing-picker-inner stack">
+        <header class="page-head">
+          <div>
+            <p class="section-label">Games</p>
+            <h1 class="page-title fishing-title" tabindex="-1"><img class="fishing-emote" data-picture="${IMAGE_BASE}emote-fishing.webp" alt="" width="40" height="40"><span>Fishing</span></h1>
+          </div>
+          <a class="btn btn-outline small" href="/games">Back to games</a>
+        </header>
+        <p class="page-sub">Just for fun: no scores, no leaderboard. Cast a line and fill your journal.</p>
+        <ul class="fishing-pond-cards">${cards}</ul>
+        <p><a class="btn btn-primary" href="/games/fishing/journal">Open your journal (${summary.speciesCaught} of ${summary.speciesTotal} found)</a></p>
+        <section class="fishing-how card glass" aria-labelledby="fishingHowTitle">
+          <h2 class="fishing-block-title" id="fishingHowTitle">How it works</h2>
+          <ol class="fishing-how-list">
+            <li><strong>Hold to cast.</strong> Press and hold the button (or Space) until the ring fills.</li>
+            <li><strong>Tap when the bobber dips.</strong> You will see and hear that something bit.</li>
+            <li><strong>Tap fast for a Perfect Catch.</strong> Quick hands find rarer fish.</li>
+          </ol>
+        </section>
+      </div>`;
+    showPictures(pickerElement);
+  }
+
+  // Shows the pond picker.
+  function showPicker() {
+    leavePond();
+    hideAll();
+    currentPondId = null;
+    renderPicker();
+    pickerElement.hidden = false;
+    moveFocus(pickerElement.querySelector(".fishing-title"));
+  }
+
+  // Shows the journal.
+  function showJournal() {
+    leavePond();
+    hideAll();
+    currentPondId = null;
+    journalView.show();
+    moveFocus(journalElement.querySelector(".page-title"));
+  }
+
+  // Shows a pond and starts the scene and ambience for it.
+  function showPond(pondId) {
+    routeToken = routeToken + 1;
+    const token = routeToken;
+    hideAll();
+    ensurePond(pondId);
+    const hasChangedPond = currentPondId !== pondId;
+    if (session.getSnapshot().pondId !== pondId) {
+      session.setPond(pondId);
+    }
+    currentPondId = pondId;
+    pondView.setPond(pondId);
+    pondView.show();
+    sounds.startAmbience(pondId);
+    if (hasChangedPond) {
+      for (const handler of pondChangeHandlers.slice()) {
+        try {
+          handler(pondId);
+        } catch (error) {
+          console.warn("[fishing] a pond handler failed", error);
+        }
+      }
+    }
+    preparePond(pondId, token);
+    moveFocus(pondElement.querySelector(".fishing-action"));
+  }
+
+  // Draws whatever the address after /games/fishing asks for.
+  function showRoute(newRouteParts) {
+    if (isDestroyed) {
+      return;
+    }
+    routeToken = routeToken + 1;
+    let first = "";
+    if (newRouteParts.length > 0) {
+      first = newRouteParts[0];
+    }
+    if (first === "") {
+      showPicker();
+    } else if (first === "journal") {
+      showJournal();
+    } else if (pondById(first) !== null) {
+      showPond(first);
+    } else {
+      navigate("/games/fishing", { replace: true });
+      return;
+    }
+    isFirstRoute = false;
+  }
+
+  // Applies the site's game sound settings to the fishing sounds.
+  function applySoundSettings(settings) {
+    sounds.setEnabled(settings.game_sound === true);
+    sounds.setVolume(settings.game_volume);
+  }
+  const stopFollowingSettings = onSettingsChange(applySoundSettings);
+
+  // The tab was hidden or shown: the scene and the ambience rest while hidden.
+  function handleVisibility() {
+    if (currentPondId === null || root.hidden) {
+      return;
+    }
+    if (document.hidden) {
+      callScene("pause");
+      sounds.stopAmbience();
+    } else {
+      callScene("resume");
+      sounds.startAmbience(currentPondId);
+    }
+  }
+  document.addEventListener("visibilitychange", handleVisibility);
+
+  // The whole games view was hidden (the player went to another tab of the
+  // site): wind the line in and rest everything. Showing the view again
+  // calls showRoute, which brings the right screen back.
+  const hiddenObserver = new MutationObserver(function onRootAttributes() {
+    if (root.hidden && !isDestroyed) {
+      leavePond();
+      hideAll();
+      // No pond is showing now: tab switches must not wake the scene or the
+      // ambience, and a pond still loading must not finish onto a hidden view.
+      currentPondId = null;
+      routeToken = routeToken + 1;
+    }
+  });
+  hiddenObserver.observe(root, { attributes: true, attributeFilter: ["hidden"] });
+
+  // The journal changed while the picker shows (another tab caught a fish).
+  const stopFollowingJournal = journal.onChange(function onJournalChange() {
+    if (!pickerElement.hidden) {
+      renderPicker();
+    }
+  });
+
+  // Takes the whole screen down.
+  function destroy() {
+    if (isDestroyed) {
+      return;
+    }
+    isDestroyed = true;
+    document.removeEventListener("visibilitychange", handleVisibility);
+    hiddenObserver.disconnect();
+    stopFollowingSettings();
+    stopFollowingJournal();
+    for (const unsubscribe of sessionUnsubscribers) {
+      unsubscribe();
+    }
+    sessionUnsubscribers.length = 0;
+    if (session !== null) {
+      session.destroy();
+    }
+    if (pondView !== null) {
+      pondView.destroy();
+    }
+    journalView.destroy();
+    callScene("dispose");
+    if (thumbnailRenderer !== null) {
+      thumbnailRenderer.dispose();
+      thumbnailRenderer = null;
+    }
+    sounds.dispose();
+    pondChangeHandlers.length = 0;
+    localCatchHandlers.length = 0;
+    releasePictures(root);
+    root.innerHTML = "";
+  }
+
+  // Adds a handler to a list and returns the function that removes it.
+  function addHandler(list, handler) {
+    list.push(handler);
+    return function removeHandler() {
+      const position = list.indexOf(handler);
+      if (position >= 0) {
+        list.splice(position, 1);
+      }
+    };
+  }
+
+  const party = {
+    // The pond being fished, or null on the picker or the journal.
+    getPondId: function getPondId() {
+      return currentPondId;
+    },
+    // Calls handler(pondId) when the player changes pond; returns a remover.
+    onPondChange: function onPondChange(handler) {
+      return addHandler(pondChangeHandlers, handler);
+    },
+    // Calls handler({ catchRecord, journalResult }) at every catch; returns a remover.
+    onLocalCatch: function onLocalCatch(handler) {
+      return addHandler(localCatchHandlers, handler);
+    },
+    // Shows another player's catch in the feed.
+    showPartyCatch: function showPartyCatch(info) {
+      if (pondView !== null && fishById(info.fishId) !== null) {
+        pondView.showPartyCatch(info);
+      }
+    },
+    // Swaps in a (shared) Focused Fishing meter.
+    useFocusMeter: function useFocusMeter(meter) {
+      if (session === null) {
+        pendingMeter = meter;
+        return;
+      }
+      session.setFocusMeter(meter);
+      pondView.refreshFocus();
+      callScene("setFocusTier", session.getSnapshot().focusTier);
+    }
+  };
+
+  showRoute(routeParts);
+
+  return { showRoute: showRoute, destroy: destroy, party: party };
+}

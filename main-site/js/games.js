@@ -1,7 +1,9 @@
 // The games view (#view-games): /games is a gallery of every game in the
 // registry (js/games/index.js), one card each, with the ways to play it;
-// /games/<id> is that game's page (js/play/host.js). Until the first game is
-// added it says they are being built.
+// /games/<id> is that game's page (js/play/host.js). Fishing is a casual
+// extra that is not in the registry (no score, no leaderboard): its card is
+// added after the registry cards and /games/fishing/... opens its own screen
+// (js/fishing/screen.js).
 
 import { escapeHtml, hydrateIcons } from "./ui.js";
 import { showPictures } from "./image-blob.js";
@@ -15,6 +17,21 @@ let root = null;
 // when the gallery is showing. `variantId` is the choice asked for in the
 // address (or null) and `ctl` is the controller returned by mountPlay.
 let page = null;
+// The fishing screen that is open right now, as { controller, pendingParts },
+// or null. `controller` stays null while the screen's code loads;
+// `pendingParts` is the latest address (after /games/fishing) asked for.
+let fishingPage = null;
+
+// The id of the fishing screen's address (/games/fishing).
+const FISHING_ID = "fishing";
+// The fishing card's words and picture. Fishing is not a registry game, so
+// the card is described here.
+const FISHING_CARD = {
+  title: "Fishing",
+  code: "CHILL",
+  art: "/images/games/fishing.webp",
+  blurb: "Kick back at a pond in the EDZ, on Nessus or in the Throne World, cast a line and fill your fish journal. Just for fun: no scores, no leaderboard."
+};
 
 // Whether a game belongs in the gallery. A choice of another game (such as
 // Close Up: Legendary) is not a card of its own: its base game's page offers it.
@@ -56,8 +73,32 @@ function cardHtml(game) {
     </article>`;
 }
 
-// Closes the open game page, if there is one, and lets it clean up.
+// Builds the HTML of the fishing card: same look as the other cards, with
+// Go fishing and Journal buttons and no Leaderboard or Play together.
+function fishingCardHtml() {
+  return `
+    <article class="card glass games-card">
+      <div class="games-art has-art" aria-hidden="true"><img data-picture="${escapeHtml(FISHING_CARD.art)}" alt="" width="960" height="540" decoding="async"><span class="games-code">${escapeHtml(FISHING_CARD.code)}</span></div>
+      <div class="games-body">
+        <h2 class="games-name">${escapeHtml(FISHING_CARD.title)}</h2>
+        <p class="games-blurb">${escapeHtml(FISHING_CARD.blurb)}</p>
+        <div class="games-actions">
+          <a class="btn btn-primary small" href="/games/fishing"><span data-icon="play"></span><span>Go fishing</span></a>
+          <a class="btn btn-outline small" href="/games/fishing/journal"><span data-icon="book"></span><span>Journal</span></a>
+        </div>
+      </div>
+    </article>`;
+}
+
+// Closes the open game page and the fishing screen, if there are any, and
+// lets them clean up.
 function closePage() {
+  if (fishingPage !== null) {
+    if (fishingPage.controller !== null) {
+      fishingPage.controller.destroy();
+    }
+    fishingPage = null;
+  }
   if (page !== null && page !== undefined) {
     if (page.controller !== null && page.controller !== undefined) {
       page.controller.destroy();
@@ -93,6 +134,58 @@ async function openPage(gameDefinition, variantId) {
   }
 }
 
+// Opens the fishing screen, or tells the open one to show another of its
+// screens (the picker, a pond or the journal). `parts` is what follows
+// /games/fishing in the address. While the screen's code loads, the latest
+// address is remembered and applied when it is ready.
+async function openFishing(parts) {
+  if (fishingPage !== null) {
+    if (fishingPage.controller !== null) {
+      fishingPage.controller.showRoute(parts);
+    } else {
+      fishingPage.pendingParts = parts;
+    }
+    return;
+  }
+  closePage();
+  const thisPage = { controller: null, pendingParts: parts };
+  fishingPage = thisPage;
+  root.innerHTML = `<div class="card glass"><p class="muted"><span class="spinner"></span> Loading Fishing</p></div>`;
+  try {
+    const fishingModule = await import("./fishing/screen.js");
+    // The player may have moved on while the code loaded: then the screen
+    // must never be drawn into `root`, which now holds another page.
+    if (fishingPage !== thisPage) {
+      return;
+    }
+    const controller = await fishingModule.mountFishing(root, {
+      routeParts: parts,
+      // Tells mountFishing, after its stylesheets load, whether to go on.
+      isCurrent: function isCurrent() {
+        return fishingPage === thisPage;
+      },
+    });
+    if (controller === null) {
+      return;
+    }
+    if (fishingPage === thisPage) {
+      thisPage.controller = controller;
+      if (thisPage.pendingParts !== parts) {
+        controller.showRoute(thisPage.pendingParts);
+      }
+    } else {
+      controller.destroy();
+    }
+  } catch (error) {
+    console.warn("fishing failed:", error);
+    if (fishingPage === thisPage) {
+      fishingPage = null;
+      root.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>Fishing wouldn't load. Check your connection and reload the page.</span></div>`;
+    }
+    hydrateIcons(root);
+  }
+}
+
 // Draws whatever the address asks for: a game's page for /games/<id>, or
 // the gallery of every game for /games.
 function render() {
@@ -100,6 +193,10 @@ function render() {
     return;
   }
   const [viewName, gameId] = routeParts();
+  if (viewName === "games" && gameId === FISHING_ID) {
+    openFishing(routeParts().slice(2));
+    return;
+  }
   let gameDefinition = null;
   if (viewName === "games" && gameId) {
     gameDefinition = getGame(gameId);
@@ -116,18 +213,9 @@ function render() {
   }
   closePage();
   const games = listGames().filter(isListedGame);
-  let galleryMarkup = `<div class="empty panel games-empty">
-            <span class="games-empty-icon" data-icon="gamepad" aria-hidden="true"></span>
-            <p><strong>The first games are being built.</strong></p>
-            <p class="muted">They'll show up here as soon as they're ready. Write a question now and it might end up in one.</p>
-            <div class="row games-empty-actions">
-              <a class="btn btn-primary" href="/account"><span data-icon="edit"></span><span>Write a question</span></a>
-              <a class="btn btn-outline" href="/infobase"><span data-icon="book"></span><span>Brush up in the info base</span></a>
-            </div>
-          </div>`;
-  if (games.length) {
-    galleryMarkup = `<div class="games-grid">${games.map(cardHtml).join("")}</div>`;
-  }
+  // The fishing card comes after the registry cards, and shows even when the
+  // registry is empty.
+  const galleryMarkup = `<div class="games-grid">${games.map(cardHtml).join("")}${fishingCardHtml()}</div>`;
   root.innerHTML = `
     <div class="games stack">
       <header class="page-head"><div><p class="section-label">Games</p><h1 class="page-title">Game gallery</h1></div></header>

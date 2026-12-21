@@ -1,0 +1,145 @@
+/* Fishing: the scene container, the canvas, and the still view (no WebGL). */
+
+.fishing-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: #1d2a2c;
+}
+
+.fishing-scene .fishing-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+/* The still view: the pond's own picture (the backdrop behind the scene,
+   kept to the top half) is the far bank and sky. From the middle down an
+   opaque pond is painted in each pond's colours: a misty edge, a pale
+   shoreline, then water that darkens toward the player, with a few soft
+   ripple lines, so the float sits on water rather than over land. */
+.fishing-scene.fishing-still {
+  --still-mist: rgba(184, 201, 214, 0.75);
+  --still-shore: #8fa7a2;
+  --still-water-far: #3f5e56;
+  --still-water-mid: #2f4a48;
+  --still-water-near: #1f3432;
+  background:
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0) 22px, rgba(255, 255, 255, 0.09) 23px, rgba(255, 255, 255, 0) 26px) 0 100% / 100% 49% no-repeat,
+    linear-gradient(rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 40%, var(--still-mist) 50%, var(--still-shore) 50.6%, var(--still-water-far) 52.5%, var(--still-water-mid) 76%, var(--still-water-near) 100%);
+}
+
+.fishing-scene.fishing-still[data-pond="nessus"] {
+  --still-mist: rgba(127, 224, 192, 0.7);
+  --still-shore: #d4f5ea;
+  --still-water-far: #8ccbbb;
+  --still-water-mid: #6fb3a1;
+  --still-water-near: #4f9c8a;
+}
+
+.fishing-scene.fishing-still[data-pond="throne-world"] {
+  --still-mist: rgba(155, 208, 160, 0.6);
+  --still-shore: #7c8a2e;
+  --still-water-far: #34411f;
+  --still-water-mid: #2a3519;
+  --still-water-near: #1f2a1c;
+}
+
+.fishing-still-bobber {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  background: linear-gradient(#d8281e 50%, #f3f3ee 50%);
+  border: 2px solid #10161c;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  animation: fishing-still-bob 2.4s ease-in-out infinite;
+}
+
+.fishing-still-bobber.is-visible {
+  opacity: 1;
+}
+
+.fishing-still-bobber.is-dipped {
+  transform: translateY(6px) scale(0.8);
+  animation: none;
+}
+
+.fishing-still-ring {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fishing-still-ring.is-visible {
+  opacity: 1;
+  animation: fishing-still-ring 0.9s ease-out infinite;
+}
+
+/* The landed fish sits up on the water, clear of the action button, big
+   enough to be the hero of the moment. */
+.fishing-still-fish {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 168px;
+  height: 84px;
+  margin-left: -84px;
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  filter: drop-shadow(0 0 14px var(--fishing-glow, #9fd0ff));
+}
+
+.fishing-still-fish svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fishing-still-fish.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@keyframes fishing-still-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+
+@keyframes fishing-still-ring {
+  0% { transform: scale(0.6); opacity: 0.95; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+
+/* Reduced motion: the bobber stays put and the ring is a still ring. */
+.fishing-still.is-reduced .fishing-still-bobber,
+.fishing-still.is-reduced .fishing-still-ring.is-visible {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fishing-still-bobber,
+  .fishing-still-ring.is-visible {
+    animation: none;
+  }
+  .fishing-still-fish {
+    transition: opacity 0.1s linear;
+    transform: none;
+  }
+}

@@ -1,0 +1,887 @@
+// Tests for the fishing game's logic: data, odds, rules, the state machine,
+// the focus meter, the journal, the party wire and some static code checks.
+// Run: node scripts/test-fishing.mjs   (add --with-site to check sw.js too)
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { randomSource } from "../main-site/js/engine/seed.js";
+import { FISH, fishById, fishForPond, fishForPondAndRarity, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
+import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fishing/focus-meter.js";
+import { BADGES, JOURNAL_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
+import { PARTY_MESSAGE_KINDS, catchMessage, focusMessage, pondMessage, readCatchMessage, readFocusMessage, readPondMessage } from "../main-site/js/fishing/party-wire.js";
+import { FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
+import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing/session.js";
+
+const rootFolder = join(dirname(fileURLToPath(import.meta.url)), "..");
+const siteFolder = join(rootFolder, "main-site");
+const fishJson = JSON.parse(readFileSync(join(rootFolder, "assets-inbox/research/fishing/fish.json"), "utf8"));
+
+// A seeded random function giving numbers from 0 up to (not including) 1.
+function seeded(seedNumber) {
+  const source = randomSource(seedNumber);
+  return function nextNumber() {
+    return source() / 4294967296;
+  };
+}
+
+// A random function that returns the given numbers in turn, then the last one forever.
+function scripted(numbers) {
+  let position = 0;
+  return function nextNumber() {
+    const value = numbers[Math.min(position, numbers.length - 1)];
+    position += 1;
+    return value;
+  };
+}
+
+// ---------------------------------------------------------------- 1. data
+assert.equal(FISH.length, 32);
+assert.equal(fishJson.length, 32);
+const idSet = new Set();
+for (let index = 0; index < FISH.length; index += 1) {
+  const fish = FISH[index];
+  const source = fishJson[index];
+  assert.equal(fish.id, source.slug);
+  assert.equal(fish.name, source.name);
+  assert.equal(fish.recordHash, source.recordHash);
+  assert.equal(fish.rarity, source.tierTypeName.toLowerCase());
+  assert.match(fish.id, /^[a-z0-9-]+$/, "url safe id " + fish.id);
+  assert.ok(!idSet.has(fish.id), "unique id");
+  idSet.add(fish.id);
+  assert.ok(rarityById(fish.rarity), "known rarity");
+  let expectedPonds = ["edz", "nessus", "throne-world"];
+  if (source.location !== "Any" && fish.id !== "kheprian-axehead") {
+    const names = { EDZ: "edz", Nessus: "nessus", "Throne World": "throne-world" };
+    expectedPonds = source.location.split(",").map((part) => {
+      return names[part.trim()];
+    });
+  }
+  assert.deepEqual(fish.ponds, expectedPonds, "ponds of " + fish.id);
+  let expectedNamed = null;
+  if (source.weapon_in_manifest && !String(source.puns_on_weapon).includes("inferred")) {
+    expectedNamed = source.puns_on_weapon;
+  }
+  assert.equal(fish.namedAfter, expectedNamed, "namedAfter of " + fish.id);
+}
+assert.equal(fishById("traxian-toad").namedAfter, null);
+assert.equal(fishById("ignition-toad").namedAfter, null);
+assert.equal(fishById("gnawing-hun-gar").namedAfter, "Gnawing Hunger");
+assert.equal(fishById("drangelfish-baroque").namedAfter.startsWith("Drang"), true);
+assert.equal(fishById("nope"), null);
+assert.equal(pondById("nope"), null);
+assert.equal(rarityById("nope"), null);
+assert.equal(PONDS.length, 3);
+assert.deepEqual(RARITIES.map((rarity) => { return rarity.id; }), ["uncommon", "rare", "legendary", "exotic"]);
+const expectedPondFish = {
+  edz: {
+    rare: ["Aachen Cichlid", "Agronatlantic Salmon", "Azimuth Angelfish", "Chiron's Carp", "Golden Trevallyhoo", "Hardcase Haddock", "Lamian Lobster", "Madrugadan Mackerel"],
+    legendary: ["Drangelfish (Baroque)", "Galliard Trevally", "Salvager's Salmon", "Servant Lobster", "Temptation's Haddock"],
+    exotic: ["Aeonian Alpha-Betta", "Kheprian Axehead"],
+  },
+  nessus: {
+    rare: ["Aachen Cichlid", "Allegrian Jack", "Cuboid Cod", "Golden Trevallyhoo", "Hardcase Haddock", "Koi Cirrus", "Madrugadan Mackerel", "Traxian Toad"],
+    legendary: ["Cod Duello", "Galliard Trevally", "Ignition Toad", "No Turning Jack", "Temptation's Haddock"],
+    exotic: ["Vexing Placoderm", "Kheprian Axehead"],
+  },
+  "throne-world": {
+    rare: ["Aachen Cichlid", "Agronatlantic Salmon", "Chiron's Carp", "Cup Bearer Catfish", "Gusevian Gar", "Koi Cirrus", "Lamian Lobster", "Traxian Toad"],
+    legendary: ["Deafening Whisker", "Gnawing Hun Gar", "Ignition Toad", "Salvager's Salmon", "Servant Lobster"],
+    exotic: ["Whispering Mothcarp", "Kheprian Axehead"],
+  },
+};
+for (const pond of PONDS) {
+  assert.equal(fishForPond(pond.id).length, 19);
+  assert.equal(fishForPondAndRarity(pond.id, "uncommon").length, 4);
+  assert.equal(fishForPondAndRarity(pond.id, "rare").length, 8);
+  assert.equal(fishForPondAndRarity(pond.id, "legendary").length, 5);
+  assert.equal(fishForPondAndRarity(pond.id, "exotic").length, 2);
+  for (const rarityId of ["rare", "legendary", "exotic"]) {
+    const names = fishForPondAndRarity(pond.id, rarityId).map((fish) => { return fish.name; });
+    assert.deepEqual(names.slice().sort(), expectedPondFish[pond.id][rarityId].slice().sort(), pond.id + " " + rarityId);
+  }
+}
+assert.equal(fishById("kheprian-axehead").note.length > 0, true);
+assert.equal(fishById("vexing-placoderm").note.includes("Ambition"), true);
+
+// ---------------------------------------------------------------- 2. odds
+for (let tier = 0; tier <= 5; tier += 1) {
+  const normal = rarityOdds({ isPerfect: false, focusTier: tier });
+  const perfect = rarityOdds({ isPerfect: true, focusTier: tier });
+  for (const odds of [normal, perfect]) {
+    assert.equal(odds.uncommon + odds.rare + odds.legendary + odds.exotic, 10000, "sums to 10000 at tier " + tier);
+  }
+  assert.ok(perfect.legendary + perfect.exotic > normal.legendary + normal.exotic);
+  assert.equal(normal.uncommon, RARITY_ODDS.normal.uncommon + FOCUS_TIER_SHIFT.uncommon * tier);
+  assert.equal(normal.legendary, RARITY_ODDS.normal.legendary + 100 * tier);
+  assert.equal(normal.exotic, RARITY_ODDS.normal.exotic + 30 * tier);
+}
+assert.deepEqual(rarityOdds({ isPerfect: false, focusTier: 5 }), { uncommon: 4850, rare: 3700, legendary: 1250, exotic: 200 });
+assert.deepEqual(rarityOdds({ isPerfect: true, focusTier: 5 }), { uncommon: 2850, rare: 4500, legendary: 2200, exotic: 450 });
+for (const isPerfect of [false, true]) {
+  for (const focusTier of [0, 5]) {
+    const random = seeded(1234 + focusTier + Number(isPerfect));
+    const counts = { uncommon: 0, rare: 0, legendary: 0, exotic: 0 };
+    const rolls = 200000;
+    for (let roll = 0; roll < rolls; roll += 1) {
+      counts[rollRarity(random, { isPerfect, focusTier })] += 1;
+    }
+    const odds = rarityOdds({ isPerfect, focusTier });
+    for (const rarityId of Object.keys(counts)) {
+      const measured = (counts[rarityId] / rolls) * 100;
+      const wanted = odds[rarityId] / 100;
+      assert.ok(Math.abs(measured - wanted) < 0.5, rarityId + " " + measured + " vs " + wanted);
+    }
+  }
+}
+assert.equal(rollRarity(() => { return 0; }, { isPerfect: false, focusTier: 0 }), "uncommon");
+assert.equal(rollRarity(() => { return 0.9999999; }, { isPerfect: false, focusTier: 0 }), "exotic");
+for (const pond of PONDS) {
+  for (const rarity of RARITIES) {
+    const choices = fishForPondAndRarity(pond.id, rarity.id).map((fish) => { return fish.id; });
+    const random = seeded(99);
+    const seen = new Set();
+    for (let roll = 0; roll < 2000; roll += 1) {
+      const fishId = rollFish(random, pond.id, rarity.id);
+      assert.ok(choices.includes(fishId));
+      seen.add(fishId);
+    }
+    assert.equal(seen.size, choices.length, "reaches every fish");
+  }
+}
+assert.equal(rollFish(() => { return 0.5; }, "nope", "rare"), null);
+const catchRolled = rollCatch(seeded(5), { pondId: "nessus", isPerfect: true, focusTier: 2 });
+assert.equal(catchRolled.pondId, "nessus");
+assert.equal(fishById(catchRolled.fishId).rarity, catchRolled.rarity);
+assert.equal(catchRolled.isPerfect, true);
+
+// ------------------------------------------------- 3. weights, bite delay
+{
+  const random = seeded(77);
+  const total = { normal: 0, perfect: 0 };
+  const rolls = 50000;
+  let largeNormal = 0;
+  let largePerfect = 0;
+  for (let roll = 0; roll < rolls; roll += 1) {
+    const normalWeight = rollWeight(random, false);
+    const perfectWeight = rollWeight(random, true);
+    for (const weight of [normalWeight, perfectWeight]) {
+      assert.ok(weight >= 1 && weight <= 25, "weight in range");
+      assert.ok(Math.abs(weight * 10 - Math.round(weight * 10)) < 1e-9, "one decimal");
+    }
+    total.normal += normalWeight;
+    total.perfect += perfectWeight;
+    if (isLargeWeight(normalWeight)) {
+      largeNormal += 1;
+    }
+    if (isLargeWeight(perfectWeight)) {
+      largePerfect += 1;
+    }
+  }
+  assert.ok(total.perfect / rolls > total.normal / rolls);
+  assert.ok(largePerfect > largeNormal);
+  assert.ok(Math.abs(largeNormal / rolls - 0.16) < 0.03);
+  assert.ok(Math.abs(largePerfect / rolls - 0.29) < 0.03);
+  assert.equal(rollWeight(() => { return 0; }, true), 1);
+  assert.equal(rollWeight(() => { return 0.9999999; }, true), 25);
+  assert.equal(isLargeWeight(17.9), false);
+  assert.equal(isLargeWeight(18), true);
+  let minimum = Infinity;
+  let maximum = -Infinity;
+  const delayRandom = seeded(31);
+  for (let roll = 0; roll < 20000; roll += 1) {
+    const delay = rollBiteDelay(delayRandom);
+    assert.ok(Number.isInteger(delay) && delay >= 4000 && delay <= 14000);
+    minimum = Math.min(minimum, delay);
+    maximum = Math.max(maximum, delay);
+  }
+  assert.ok(minimum < 4500 && maximum > 13500);
+  assert.equal(rollBiteDelay(() => { return 0; }), 4000);
+  assert.equal(rollBiteDelay(() => { return 0.9999999999; }), 14000);
+}
+
+// ----------------------------------------------------------- 4. hook judging
+assert.equal(judgeHook(0, 1), "perfect");
+assert.equal(judgeHook(449, 1), "perfect");
+assert.equal(judgeHook(450, 1), "normal");
+assert.equal(judgeHook(1199, 1), "normal");
+assert.equal(judgeHook(1200, 1), "empty");
+assert.equal(judgeHook(899, 2), "perfect");
+assert.equal(judgeHook(900, 2), "normal");
+assert.equal(judgeHook(2399, 2), "normal");
+assert.equal(judgeHook(2400, 2), "empty");
+assert.equal(judgeHook(449), "perfect");
+
+// ---------------------------------------------------- 5. the state machine
+// A fake clock: time only moves when advance() is called, and timers run in order.
+function createFakeClock() {
+  let time = 1000;
+  let nextId = 1;
+  const timers = new Map();
+  return {
+    now() {
+      return time;
+    },
+    setTimeout(callback, milliseconds) {
+      const id = nextId;
+      nextId += 1;
+      timers.set(id, { at: time + milliseconds, callback });
+      return id;
+    },
+    clearTimeout(id) {
+      timers.delete(id);
+    },
+    pendingCount() {
+      return timers.size;
+    },
+    advance(milliseconds) {
+      const target = time + milliseconds;
+      for (;;) {
+        let nextTimerId = null;
+        let nextAt = Infinity;
+        for (const [id, timer] of timers) {
+          if (timer.at <= target && timer.at < nextAt) {
+            nextAt = timer.at;
+            nextTimerId = id;
+          }
+        }
+        if (nextTimerId === null) {
+          break;
+        }
+        const timer = timers.get(nextTimerId);
+        timers.delete(nextTimerId);
+        time = timer.at;
+        timer.callback();
+      }
+      time = target;
+    },
+  };
+}
+
+// Makes a session on a fake clock and records every event it fires.
+function makeSession(options) {
+  const clock = createFakeClock();
+  const settings = { pondId: "edz", clock, wallClock: () => { return 1700000000000; }, random: seeded(8), ...options };
+  const session = new FishingSession(settings);
+  const events = [];
+  for (const name of ["state", "charge-start", "charge-cancel", "cast", "line-out", "bite", "hook", "catch", "empty", "land", "pickup", "reel-in", "pond", "focus"]) {
+    session.on(name, (payload) => {
+      events.push({ name, payload });
+    });
+  }
+  return { session, clock, events };
+}
+
+// Names of the events except state and focus.
+function names(events) {
+  return events.filter((event) => { return event.name !== "state" && event.name !== "focus"; }).map((event) => { return event.name; });
+}
+
+// Casts and waits until the bite. The bite delay is fixed by a scripted random.
+function castToBite(session, clock) {
+  session.press();
+  clock.advance(600);
+  clock.advance(1000);
+}
+
+{ // release before 600 ms cancels
+  const { session, clock, events } = makeSession();
+  session.press();
+  assert.equal(session.getSnapshot().state, "charging");
+  clock.advance(300);
+  assert.ok(Math.abs(session.getSnapshot().chargeProgress - 0.5) < 1e-9);
+  clock.advance(299);
+  session.release();
+  assert.equal(session.getSnapshot().state, "idle");
+  assert.deepEqual(names(events), ["charge-start", "charge-cancel"]);
+  assert.equal(clock.pendingCount(), 0);
+  clock.advance(5000);
+  assert.deepEqual(names(events), ["charge-start", "charge-cancel"]);
+}
+
+{ // a full perfect catch, event order, timings, journal-ready record
+  const random = scripted([0.5, 0.1, 0.1, 0.5, 0.5, 0.5, 0.5]);
+  const { session, clock, events } = makeSession({ random });
+  session.press();
+  clock.advance(600);
+  assert.equal(session.getSnapshot().state, "casting", "casts without release");
+  session.release();
+  assert.equal(session.getSnapshot().state, "casting", "release after cast is ignored");
+  clock.advance(999);
+  assert.equal(session.getSnapshot().state, "casting");
+  clock.advance(1);
+  assert.equal(session.getSnapshot().state, "waiting");
+  assert.ok(names(events).includes("line-out"));
+  // random 0.5 -> delay 4000 + floor(0.5 * 10001) = 9000
+  clock.advance(8999);
+  assert.equal(session.getSnapshot().state, "waiting");
+  clock.advance(1);
+  assert.equal(session.getSnapshot().state, "bite");
+  const biteEvent = events.find((event) => { return event.name === "bite"; });
+  assert.equal(biteEvent.payload.perfectMilliseconds, 450);
+  assert.equal(biteEvent.payload.normalMilliseconds, 1200);
+  clock.advance(449);
+  session.press();
+  assert.equal(session.getSnapshot().state, "landing");
+  const hook = events.find((event) => { return event.name === "hook"; });
+  assert.equal(hook.payload.quality, "perfect");
+  assert.equal(hook.payload.reactionMilliseconds, 449);
+  const caught = events.find((event) => { return event.name === "catch"; }).payload.catchRecord;
+  assert.equal(caught.isPerfect, true);
+  assert.equal(caught.pondId, "edz");
+  assert.equal(caught.caughtAt, 1700000000000);
+  assert.ok(fishForPond("edz").some((fish) => { return fish.id === caught.fishId; }));
+  assert.equal(caught.isLarge, isLargeWeight(caught.weightKilograms));
+  clock.advance(799);
+  assert.equal(session.getSnapshot().state, "landing");
+  clock.advance(1);
+  assert.equal(session.getSnapshot().state, "landed");
+  assert.deepEqual(session.getSnapshot().landedCatch, caught);
+  // a press while landed picks up and does not start a charge
+  session.press();
+  assert.equal(session.getSnapshot().state, "idle");
+  session.release();
+  assert.equal(session.getSnapshot().state, "idle");
+  assert.deepEqual(names(events), ["charge-start", "cast", "line-out", "bite", "hook", "catch", "land", "pickup"]);
+  const pickup = events[events.length - 1];
+  assert.equal(pickup.name, "pickup");
+  assert.equal(pickup.payload.isAuto, false);
+  assert.equal(clock.pendingCount(), 0);
+}
+
+{ // normal hook, late miss, early miss, and the pond rules
+  const random = scripted([0.0, 0.9, 0.9, 0.9]); // delay 4000
+  const { session, clock, events } = makeSession({ random });
+  castToBite(session, clock);
+  clock.advance(3999);
+  assert.equal(session.getSnapshot().state, "waiting");
+  clock.advance(1);
+  clock.advance(450);
+  session.press();
+  assert.equal(events.find((event) => { return event.name === "hook"; }).payload.quality, "normal");
+  session.pickUp();
+  assert.equal(session.getSnapshot().state, "landing", "a fish in the air cannot be picked up yet");
+  clock.advance(800);
+  session.pickUp();
+  assert.equal(session.getSnapshot().state, "idle");
+}
+{ // atTime decides the judging, not when the handler runs
+  const random = scripted([0.0, 0.9]);
+  const { session, clock, events } = makeSession({ random });
+  castToBite(session, clock);
+  clock.advance(4000);
+  const biteTime = session.getSnapshot().biteStartedAt;
+  clock.advance(1000);
+  session.press(biteTime + 100);
+  assert.equal(events.find((event) => { return event.name === "hook"; }).payload.quality, "perfect");
+}
+{ // too late: empty hook once the 1200 ms window and the grace are over, with no press
+  const random = scripted([0.0, 0.9]);
+  const { session, clock, events } = makeSession({ random });
+  castToBite(session, clock);
+  clock.advance(4000);
+  clock.advance(1199 + LATE_GRACE_MILLISECONDS);
+  assert.equal(session.getSnapshot().state, "bite");
+  clock.advance(1);
+  assert.equal(session.getSnapshot().state, "idle");
+  const empty = events.find((event) => { return event.name === "empty"; });
+  assert.equal(empty.payload.reason, "late");
+  assert.equal(clock.pendingCount(), 0);
+  // a press at 1200 or later judged by atTime is also late
+}
+{
+  const random = scripted([0.0, 0.9]);
+  const { session, clock, events } = makeSession({ random });
+  castToBite(session, clock);
+  clock.advance(4000);
+  const biteTime = session.getSnapshot().biteStartedAt;
+  session.press(biteTime + 1200);
+  assert.equal(events.find((event) => { return event.name === "empty"; }).payload.reason, "late");
+  assert.equal(names(events).includes("hook"), false);
+}
+{ // a press made inside the window but handled during the grace still hooks
+  const random = scripted([0.0, 0.9, 0.9, 0.9]);
+  const { session, clock, events } = makeSession({ random });
+  castToBite(session, clock);
+  clock.advance(4000);
+  const biteTime = session.getSnapshot().biteStartedAt;
+  clock.advance(1200 + LATE_GRACE_MILLISECONDS - 10);
+  assert.equal(session.getSnapshot().state, "bite");
+  session.press(biteTime + 1100);
+  assert.equal(events.find((event) => { return event.name === "hook"; }).payload.quality, "normal");
+}
+{ // a press stamped before the idle state began (delivered late) starts nothing
+  const random = scripted([0.0, 0.9]);
+  const { session, clock, events } = makeSession({ random });
+  castToBite(session, clock);
+  clock.advance(4000 + 1200 + LATE_GRACE_MILLISECONDS);
+  assert.equal(session.getSnapshot().state, "idle");
+  const idleSince = session.getSnapshot().stateStartedAt;
+  session.press(idleSince - 30);
+  assert.equal(session.getSnapshot().state, "idle");
+  assert.equal(names(events).includes("charge-start"), true, "only the first cast's charge");
+  assert.equal(names(events).filter((name) => { return name === "charge-start"; }).length, 1);
+  session.press(idleSince + 5);
+  assert.equal(session.getSnapshot().state, "charging");
+}
+{ // early presses in casting and in waiting
+  const first = makeSession();
+  first.session.press();
+  first.clock.advance(600);
+  first.clock.advance(500);
+  first.session.press();
+  assert.equal(first.events.find((event) => { return event.name === "empty"; }).payload.reason, "early");
+  assert.equal(first.session.getSnapshot().state, "idle");
+  assert.equal(first.clock.pendingCount(), 0);
+  const second = makeSession();
+  castToBite(second.session, second.clock);
+  second.clock.advance(2000);
+  second.session.press();
+  assert.equal(second.events.find((event) => { return event.name === "empty"; }).payload.reason, "early");
+  second.session.press();
+  assert.equal(second.session.getSnapshot().state, "charging", "can cast again at once");
+}
+{ // auto pickup at 5000
+  const random = scripted([0.0, 0.9]);
+  const { session, clock, events } = makeSession({ random });
+  castToBite(session, clock);
+  clock.advance(4000);
+  session.press();
+  clock.advance(800);
+  clock.advance(4999);
+  assert.equal(session.getSnapshot().state, "landed");
+  clock.advance(1);
+  assert.equal(session.getSnapshot().state, "idle");
+  const pickup = events.find((event) => { return event.name === "pickup"; });
+  assert.equal(pickup.payload.isAuto, true);
+}
+{ // activate in each state
+  const random = scripted([0.0]);
+  const { session, clock, events } = makeSession({ random });
+  session.activate();
+  assert.equal(session.getSnapshot().state, "casting");
+  clock.advance(1000);
+  assert.equal(session.getSnapshot().state, "waiting");
+  session.activate();
+  assert.equal(events.find((event) => { return event.name === "empty"; }).payload.reason, "early");
+  session.activate();
+  clock.advance(1000);
+  clock.advance(4000);
+  assert.equal(session.getSnapshot().state, "bite");
+  session.activate();
+  assert.equal(session.getSnapshot().state, "landing");
+  clock.advance(800);
+  session.activate();
+  assert.equal(session.getSnapshot().state, "idle");
+  assert.equal(names(events).filter((name) => { return name === "pickup"; }).length, 1);
+}
+{ // reelIn is silent; a landed fish is picked up
+  const { session, clock, events } = makeSession();
+  castToBite(session, clock);
+  session.reelIn("hidden");
+  assert.equal(session.getSnapshot().state, "idle");
+  assert.equal(names(events).includes("empty"), false);
+  assert.equal(events[events.length - 1].name, "reel-in");
+  assert.equal(events[events.length - 1].payload.reason, "hidden");
+  assert.equal(clock.pendingCount(), 0);
+  session.reelIn("hidden");
+  assert.equal(names(events).filter((name) => { return name === "reel-in"; }).length, 1, "nothing to wind in");
+  const random = scripted([0.0, 0.9]);
+  const second = makeSession({ random });
+  castToBite(second.session, second.clock);
+  second.clock.advance(4000);
+  second.session.press();
+  second.clock.advance(800);
+  second.session.reelIn("leave");
+  assert.ok(names(second.events).includes("pickup"));
+  assert.equal(second.session.getSnapshot().state, "idle");
+  assert.equal(second.clock.pendingCount(), 0);
+}
+{ // setPond, meter reset, unknown pond
+  const { session, clock, events } = makeSession();
+  session.focusMeter.setValue(60);
+  castToBite(session, clock);
+  session.setPond("nessus");
+  assert.equal(session.getSnapshot().state, "idle");
+  assert.equal(session.getSnapshot().pondId, "nessus");
+  assert.equal(session.focusMeter.getValue(), 0);
+  assert.ok(names(events).includes("pond"));
+  assert.throws(() => { session.setPond("moon"); });
+  assert.equal(session.getSnapshot().pondId, "nessus");
+  assert.throws(() => { return new FishingSession({ pondId: "moon" }); });
+}
+{ // destroy leaves no timers, even mid-landing (the fish is picked up first)
+  const random = scripted([0.0, 0.9]);
+  const { session, clock, events } = makeSession({ random });
+  castToBite(session, clock);
+  clock.advance(4000);
+  session.press();
+  session.destroy();
+  assert.equal(clock.pendingCount(), 0);
+  assert.ok(names(events).includes("pickup"));
+  session.press();
+  assert.equal(clock.pendingCount(), 0);
+  const second = makeSession();
+  second.session.press();
+  second.session.destroy();
+  assert.equal(second.clock.pendingCount(), 0);
+}
+{ // a forced Legendary raises the meter and the odds read the tier
+  const random = scripted([0.0, 0.9, 0.97, 0.0, 0.5]); // delay 4000, then rarity draw 0.97 -> legendary or better
+  const { session, clock, events } = makeSession({ random });
+  castToBite(session, clock);
+  clock.advance(4000);
+  session.press();
+  const caught = events.find((event) => { return event.name === "catch"; }).payload.catchRecord;
+  assert.equal(caught.rarity, "legendary");
+  assert.equal(session.focusMeter.getValue(), 10);
+  assert.ok(events.some((event) => { return event.name === "focus" && event.payload.value === 10; }));
+}
+{ // the hook window scale option doubles both windows
+  const random = scripted([0.0, 0.9]);
+  const { session, clock, events } = makeSession({ random, hookWindowScale: 2 });
+  castToBite(session, clock);
+  clock.advance(4000);
+  assert.equal(events.find((event) => { return event.name === "bite"; }).payload.perfectMilliseconds, 900);
+  clock.advance(1000);
+  session.press();
+  assert.equal(events.find((event) => { return event.name === "hook"; }).payload.quality, "normal");
+}
+{ // a swapped-in shared meter is used and followed
+  const { session } = makeSession();
+  const shared = createFocusMeter();
+  session.setFocusMeter(shared);
+  shared.setValue(45);
+  assert.equal(session.getSnapshot().focusTier, 2);
+}
+
+// ----------------------------------------------------------- 6. focus meter
+{
+  const meter = createFocusMeter();
+  const changes = [];
+  const stop = meter.onChange((change) => { changes.push(change); });
+  assert.equal(meter.getValue(), 0);
+  assert.equal(meter.getTier(), 0);
+  assert.deepEqual(meter.recordCatch("uncommon"), { value: 0, tier: 0, previousTier: 0 });
+  meter.recordCatch("rare");
+  assert.equal(changes.length, 0, "no change, no event");
+  assert.equal(FOCUS_GAIN.legendary, 10);
+  const legendary = meter.recordCatch("legendary");
+  assert.deepEqual(legendary, { value: 10, tier: 0, previousTier: 0 });
+  const second = meter.recordCatch("legendary");
+  assert.deepEqual(second, { value: 20, tier: 1, previousTier: 0 });
+  meter.recordCatch("exotic");
+  assert.equal(meter.getValue(), 45);
+  assert.equal(meter.getTier(), 2);
+  meter.setValue(99);
+  assert.equal(meter.getTier(), 4);
+  meter.recordCatch("exotic");
+  assert.equal(meter.getValue(), FOCUS_MAXIMUM);
+  assert.equal(meter.getTier(), 5);
+  meter.setValue(500);
+  assert.equal(meter.getValue(), 100);
+  meter.setValue(-3);
+  assert.equal(meter.getValue(), 0);
+  meter.setValue(60);
+  meter.reset();
+  assert.equal(meter.getValue(), 0);
+  const count = changes.length;
+  stop();
+  meter.setValue(50);
+  assert.equal(changes.length, count);
+}
+
+// -------------------------------------------------------------- 7. journal
+// A fake localStorage; failOnWrite makes setItem throw like a full disk.
+function createFakeStorage() {
+  const values = new Map();
+  return {
+    failOnWrite: false,
+    getItem(key) {
+      if (values.has(key)) {
+        return values.get(key);
+      }
+      return null;
+    },
+    setItem(key, value) {
+      if (this.failOnWrite) {
+        throw new Error("storage full");
+      }
+      values.set(key, String(value));
+    },
+    removeItem(key) {
+      values.delete(key);
+    },
+  };
+}
+
+// A catch record for the journal tests.
+function record(fishId, weightKilograms, isPerfect, caughtAt) {
+  return { fishId, pondId: "edz", rarity: fishById(fishId).rarity, weightKilograms, isLarge: isLargeWeight(weightKilograms), isPerfect, caughtAt };
+}
+
+{
+  const storage = createFakeStorage();
+  const journal = createJournal({ storage });
+  assert.equal(journal.summary().totalCount, 0);
+  assert.equal(journal.canSave(), true);
+  assert.equal(journal.entryFor("hadrian-koi"), null);
+  assert.equal(journal.recordCatch({ fishId: "not-a-fish", weightKilograms: 5 }), null);
+  assert.equal(storage.getItem(JOURNAL_STORAGE_KEY), null, "unknown fish saves nothing");
+  let changeCount = 0;
+  journal.onChange(() => { changeCount += 1; });
+  const first = journal.recordCatch(record("hadrian-koi", 10, false, 1000));
+  assert.equal(first.isFirst, true);
+  assert.equal(first.isNewHeaviest, false);
+  assert.deepEqual(first.newBadges, ["hook-line-sinker"]);
+  assert.equal(changeCount, 1);
+  const second = journal.recordCatch(record("hadrian-koi", 18.5, true, 2000));
+  assert.equal(second.isFirst, false);
+  assert.equal(second.isNewHeaviest, true);
+  assert.ok(second.newBadges.includes("bigger-tank"));
+  const third = journal.recordCatch(record("hadrian-koi", 5, false, 3000));
+  assert.equal(third.isNewHeaviest, false);
+  const entry = journal.entryFor("hadrian-koi");
+  assert.equal(entry.count, 3);
+  assert.equal(entry.heaviestKilograms, 18.5);
+  assert.equal(entry.firstCaughtAt, 1000);
+  assert.equal(entry.lastCaughtAt, 3000);
+  assert.equal(entry.largeCount, 1);
+  assert.equal(entry.perfectCount, 1);
+  assert.deepEqual(entry.ponds, ["edz"]);
+  journal.recordCatch({ ...record("hadrian-koi", 6, false, 4000), pondId: "nessus" });
+  assert.deepEqual(journal.entryFor("hadrian-koi").ponds, ["edz", "nessus"]);
+  const reloaded = createJournal({ storage });
+  assert.deepEqual(reloaded.getData(), journal.getData());
+  const summary = reloaded.summary();
+  assert.equal(summary.speciesCaught, 1);
+  assert.equal(summary.speciesTotal, 32);
+  assert.equal(summary.totalCount, 4);
+  assert.equal(summary.largeCount, 1);
+  assert.equal(summary.perfectCount, 1);
+  assert.deepEqual(summary.ponds.edz, { found: 1, total: 17 });
+  assert.deepEqual(summary.rarities.uncommon, { found: 1, total: 4 });
+  assert.deepEqual(summary.rarities.exotic, { found: 0, total: 4 });
+  journal.clear();
+  assert.equal(journal.summary().totalCount, 0);
+  assert.equal(createJournal({ storage }).summary().totalCount, 0);
+}
+{ // exotics do not count towards pond progress; badges and their steps
+  const journal = createJournal({ storage: createFakeStorage() });
+  journal.recordCatch(record("aeonian-alpha-betta", 3, false, 1));
+  assert.deepEqual(journal.summary().ponds.edz, { found: 0, total: 17 });
+  assert.deepEqual(journal.summary().rarities.exotic, { found: 1, total: 4 });
+  assert.equal(BADGES.length, 10);
+  const states = journal.badges();
+  const byId = {};
+  for (const badge of states) {
+    byId[badge.id] = badge;
+  }
+  assert.equal(byId["edz-angler"].goal, 15);
+  assert.equal(byId["nessus-angler"].goal, 15);
+  assert.equal(byId["throne-world-angler"].goal, 15);
+  assert.equal(byId["uncommon-angler"].goal, 4);
+  assert.equal(byId["rare-angler"].goal, 14);
+  assert.equal(byId["legendary-angler"].goal, 10);
+  assert.equal(byId["exotic-angler"].goal, 4);
+  assert.equal(byId["gotta-hook-em-all"].goal, 32);
+  assert.equal(byId["exotic-angler"].progress, 1);
+  assert.equal(byId["hook-line-sinker"].stepCount, 5);
+  assert.equal(byId["hook-line-sinker"].stepIndex, 1);
+  assert.equal(byId["hook-line-sinker"].goal, 10);
+  assert.equal(byId["bigger-tank"].stepIndex, 0);
+  assert.equal(byId["bigger-tank"].goal, 1);
+  // catch every EDZ rare and legendary: the pond badge unlocks on the last one
+  const wanted = fishForPond("edz").filter((fish) => { return fish.rarity !== "uncommon"; });
+  let lastResult = null;
+  for (const fish of wanted) {
+    lastResult = journal.recordCatch(record(fish.id, 2, false, 5));
+  }
+  assert.ok(lastResult.newBadges.includes("edz-angler"));
+  const after = journal.badges().find((badge) => { return badge.id === "edz-angler"; });
+  assert.equal(after.isDone, true);
+  assert.equal(after.progress, 15);
+  // every fish: the step badges finish at the last step, and Gotta Hook 'Em All
+  for (const fish of FISH) {
+    for (let times = 0; times < 4; times += 1) {
+      journal.recordCatch(record(fish.id, 20, true, 6));
+    }
+  }
+  for (const badge of journal.badges()) {
+    assert.equal(badge.isDone, true, badge.id + " done");
+    assert.equal(badge.stepIndex, badge.stepCount);
+  }
+  assert.equal(journal.badges().find((badge) => { return badge.id === "hook-line-sinker"; }).goal, 100);
+}
+{ // step goals for the total and large badges
+  const journal = createJournal({ storage: createFakeStorage() });
+  for (let times = 0; times < 10; times += 1) {
+    journal.recordCatch(record("at-least-it-s-a-carp", 1, false, times));
+  }
+  const badge = journal.badges().find((item) => { return item.id === "hook-line-sinker"; });
+  assert.equal(badge.stepIndex, 2);
+  assert.equal(badge.goal, 25);
+  assert.equal(badge.progress, 10);
+}
+{ // corrupt data is kept and a fresh journal starts; a throwing write keeps memory
+  const storage = createFakeStorage();
+  storage.setItem(JOURNAL_STORAGE_KEY, "{not json");
+  const journal = createJournal({ storage });
+  assert.equal(journal.summary().totalCount, 0);
+  assert.equal(storage.getItem(JOURNAL_STORAGE_KEY + ".broken"), "{not json");
+  assert.equal(journal.canSave(), true);
+  storage.failOnWrite = true;
+  const result = journal.recordCatch(record("hadrian-koi", 4, false, 1));
+  assert.equal(result.isFirst, true);
+  assert.equal(journal.canSave(), false);
+  assert.equal(journal.summary().totalCount, 1);
+  storage.failOnWrite = false;
+  journal.recordCatch(record("hadrian-koi", 4, false, 2));
+  assert.equal(journal.canSave(), true);
+  // a journal from a newer version of the game is left alone: read-only here
+  const newerText = JSON.stringify({ version: 9, fish: { "hadrian-koi": {} }, totalCount: 40 });
+  const newer = createFakeStorage();
+  newer.setItem(JOURNAL_STORAGE_KEY, newerText);
+  const newerJournal = createJournal({ storage: newer });
+  assert.equal(newerJournal.summary().totalCount, 0);
+  assert.equal(newerJournal.canSave(), false);
+  assert.equal(newer.getItem(JOURNAL_STORAGE_KEY + ".broken"), null);
+  newerJournal.recordCatch(record("hadrian-koi", 4, false, 3));
+  assert.equal(newerJournal.summary().totalCount, 1, "the catch still counts in memory");
+  assert.equal(newer.getItem(JOURNAL_STORAGE_KEY), newerText, "the newer journal is never written over");
+  newerJournal.clear();
+  assert.equal(newer.getItem(JOURNAL_STORAGE_KEY), newerText);
+  // an older or odd version number is still treated as broken
+  const wrongVersion = createFakeStorage();
+  wrongVersion.setItem(JOURNAL_STORAGE_KEY, JSON.stringify({ version: 0, fish: {} }));
+  assert.equal(createJournal({ storage: wrongVersion }).summary().totalCount, 0);
+  assert.ok(wrongVersion.getItem(JOURNAL_STORAGE_KEY + ".broken"));
+}
+
+// ---------------------------------------------------------- 8. party wire
+{
+  const catchRecord = { fishId: "galliard-trevally", pondId: "edz", rarity: "legendary", weightKilograms: 19.2, isLarge: true, isPerfect: true, caughtAt: 5 };
+  const message = catchMessage(catchRecord, "Augy");
+  assert.deepEqual(message, { kind: "fishing-catch", pond: "edz", fish: "galliard-trevally", kilograms: 19.2, perfect: true, name: "Augy" });
+  assert.deepEqual(readCatchMessage(JSON.parse(JSON.stringify(message))), { pondId: "edz", fishId: "galliard-trevally", rarity: "legendary", weightKilograms: 19.2, isLarge: true, isPerfect: true, playerName: "Augy" });
+  assert.equal(readCatchMessage({ ...message, name: "  Augy  " }).playerName, "Augy");
+  const bad = [null, undefined, "text", 5, [], { ...message, kind: "other" }, { ...message, pond: "moon" }, { ...message, fish: "nope" },
+    { ...message, pond: "throne-world" }, { ...message, kilograms: 0.9 }, { ...message, kilograms: 25.1 }, { ...message, kilograms: 12.34 },
+    { ...message, kilograms: "12" }, { ...message, kilograms: NaN }, { ...message, perfect: "yes" }, { ...message, perfect: 1 },
+    { ...message, name: "A".repeat(25) }, { ...message, name: 42 }];
+  for (const data of bad) {
+    assert.equal(readCatchMessage(data), null, JSON.stringify(data));
+  }
+  assert.notEqual(readCatchMessage({ ...message, name: "A".repeat(24) }), null);
+  assert.deepEqual(focusMessage("nessus", 40), { kind: "fishing-focus", pond: "nessus", value: 40 });
+  assert.deepEqual(readFocusMessage(focusMessage("nessus", 40)), { pondId: "nessus", value: 40 });
+  assert.equal(readFocusMessage(focusMessage("moon", 40)), null);
+  assert.equal(readFocusMessage(focusMessage("edz", 101)), null);
+  assert.equal(readFocusMessage(focusMessage("edz", -1)), null);
+  assert.equal(readFocusMessage({ kind: "fishing-focus", pond: "edz", value: "5" }), null);
+  assert.equal(readFocusMessage(pondMessage("edz")), null);
+  assert.equal(readFocusMessage([]), null);
+  assert.deepEqual(pondMessage("throne-world"), { kind: "fishing-pond", pond: "throne-world" });
+  assert.deepEqual(readPondMessage(pondMessage("throne-world")), { pondId: "throne-world" });
+  assert.equal(readPondMessage({ kind: "fishing-pond", pond: "x" }), null);
+  assert.equal(readPondMessage(null), null);
+  assert.equal(readPondMessage(catchMessage(catchRecord, "A")), null);
+  assert.deepEqual(PARTY_MESSAGE_KINDS, { catch: "fishing-catch", focus: "fishing-focus", pond: "fishing-pond" });
+}
+
+// -------------------------------------------------------- 9. static checks
+{
+  const fishingFolder = join(siteFolder, "js/fishing");
+  const files = readdirSync(fishingFolder).filter((name) => { return name.endsWith(".js"); });
+  for (const required of ["fish-data.js", "rules.js", "focus-meter.js", "session.js", "journal.js", "party-wire.js"]) {
+    assert.ok(files.includes(required), required + " exists");
+  }
+  const readme = readFileSync(join(siteFolder, "vendor/three/README.md"), "utf8");
+  const exportText = readme.split("## Exports")[1].split("\n").slice(1).join(" ");
+  const exportNames = new Set(exportText.match(/[A-Za-z0-9_]+/g).filter((word) => { return /^[A-Z]/.test(word); }));
+  exportNames.delete("Exports");
+  for (const name of files) {
+    const source = readFileSync(join(fishingFolder, name), "utf8");
+    // Remove comments and the text inside strings so only code is checked.
+    const code = source
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/(^|[^:])\/\/.*$/gm, "$1")
+      .replace(/"(?:[^"\\\n]|\\.)*"/g, '""')
+      .replace(/'(?:[^'\\\n]|\\.)*'/g, "''");
+    assert.ok(!/\?\.[A-Za-z_$[(]/.test(code), name + ": no optional chaining");
+    assert.ok(!/\?\?/.test(code), name + ": no ??");
+    assert.ok(!/=>\s*[^{\s]/.test(code), name + ": no brace-less arrow");
+    assert.ok(!/!!/.test(code), name + ": no !!");
+    for (const match of source.matchAll(/THREE\.([A-Za-z0-9_]+)/g)) {
+      assert.ok(exportNames.has(match[1]), name + ": THREE." + match[1] + " is not in the vendored build");
+    }
+  }
+  if (files.includes("fish-models.js")) {
+    const models = await import(pathToFileURL(join(fishingFolder, "fish-models.js")).href);
+    assert.deepEqual(Object.keys(models.FISH_RECIPES).sort(), FISH.map((fish) => { return fish.id; }).sort());
+    for (const fish of FISH) {
+      assert.ok(models.FISH_FAMILIES.includes(models.FISH_RECIPES[fish.id].family), fish.id + " family");
+    }
+  }
+  const slotNames = ["cast", "plop", "bite", "hook", "perfect", "catch-uncommon", "catch-rare", "catch-legendary", "catch-exotic", "miss", "land", "pickup", "ambience-edz", "ambience-nessus", "ambience-throne"];
+  if (files.includes("fishing-sounds.js")) {
+    const sounds = await import(pathToFileURL(join(fishingFolder, "fishing-sounds.js")).href);
+    assert.deepEqual(Object.keys(sounds.SOUND_SLOTS).sort(), slotNames.slice().sort());
+    const soundFolder = join(siteFolder, "sounds/fishing");
+    for (const slot of sounds.DELIVERED_SOUNDS) {
+      assert.ok(slotNames.includes(slot), slot + " is a slot");
+      assert.ok(existsSync(join(soundFolder, slot + ".mp3")), slot + ".mp3 exists");
+    }
+    if (existsSync(soundFolder)) {
+      for (const name of readdirSync(soundFolder)) {
+        if (name.endsWith(".mp3")) {
+          assert.ok(sounds.DELIVERED_SOUNDS.includes(name.replace(/\.mp3$/, "")), name + " is listed");
+        }
+      }
+    }
+  }
+  const registry = await import(pathToFileURL(join(siteFolder, "js/games/index.js")).href);
+  assert.equal(registry.getGame("fishing"), null);
+  for (const game of registry.GAMES) {
+    assert.notEqual(game.id, "fishing");
+  }
+}
+
+// ---------------------------------------------------------- 10. site wiring
+if (process.argv.includes("--with-site")) {
+  const serviceWorker = readFileSync(join(siteFolder, "sw.js"), "utf8");
+  const listText = serviceWorker.split("const PRECACHE = [")[1].split("];")[0];
+  const listed = new Set(listText.match(/"[^"]+"/g).map((text) => { return text.slice(1, -1); }));
+  const wanted = ["/css/fishing.css", "/css/fishing-scene.css", "/images/games/fishing.webp"];
+  for (const name of readdirSync(join(siteFolder, "js/fishing"))) {
+    if (name.endsWith(".js")) {
+      wanted.push("/js/fishing/" + name);
+    }
+  }
+  for (const name of readdirSync(join(siteFolder, "images/fishing"))) {
+    if (name.endsWith(".webp")) {
+      wanted.push("/images/fishing/" + name);
+    }
+  }
+  const soundFolder = join(siteFolder, "sounds/fishing");
+  if (existsSync(soundFolder)) {
+    for (const name of readdirSync(soundFolder)) {
+      if (name.endsWith(".mp3")) {
+        wanted.push("/sounds/fishing/" + name);
+      }
+    }
+  }
+  for (const path of wanted) {
+    assert.ok(listed.has(path), "sw.js PRECACHE lists " + path);
+  }
+  // and the other way: every fishing file PRECACHE lists is really there,
+  // so a renamed or deleted file can't leave a failing precache entry
+  const fishingPrefixes = ["/js/fishing/", "/css/fishing", "/images/fishing/", "/sounds/fishing/", "/images/games/fishing"];
+  for (const path of listed) {
+    if (fishingPrefixes.some((prefix) => { return path.startsWith(prefix); })) {
+      assert.ok(existsSync(join(siteFolder, path)), "sw.js PRECACHE entry exists on disk: " + path);
+    }
+  }
+}
+
+console.log("fishing: ok");

@@ -163,8 +163,10 @@ function shotTimes(run) {
 }
 
 // The look back on the score page: how each wave went, the Marked for
-// Negation count in practice and the fastest shot.
-export function summaryHtml(run) {
+// Negation count in practice and the fastest shot. On the page behind a
+// shared score link (options.isShared) it speaks of the player who shared it:
+// "This Guardian cleared 3 of 5 waves."
+export function summaryHtml(run, { isShared = false } = {}) {
   const state = run.session.state;
   const status = oracleStatus(state, run.session.elapsed());
   const isPractice = run.definition.unranked === true;
@@ -188,20 +190,29 @@ export function summaryHtml(run) {
   if (isPractice) {
     marksHead = `<th class="num">Marks</th>`;
   }
+  // Who the sentences are about: the player, or whoever shared the score.
+  let playerWord = "You";
+  let ownerWord = "Your";
+  let markedWord = "You were";
+  if (isShared) {
+    playerWord = "This Guardian";
+    ownerWord = "Their";
+    markedWord = "They were";
+  }
   const times = shotTimes(run);
   let fastestText = "No correct shots this time.";
   if (times.length > 0) {
-    fastestText = `Your fastest shot took ${formatSeconds(Math.min(...times))}.`;
+    fastestText = `${ownerWord} fastest shot took ${formatSeconds(Math.min(...times))}.`;
   }
   let marksLine = "";
   if (isPractice) {
-    marksLine = `<p>You were Marked for Negation ${state.marks} ${markWord(state.marks)}.</p>`;
+    marksLine = `<p>${markedWord} Marked for Negation ${state.marks} ${markWord(state.marks)}.</p>`;
   }
   return `
     <section class="panel">
       <h2 class="panel-head">The waves</h2>
       <div class="panel-body">
-        <p>You cleared ${clearedCount} of ${WAVE_SIZES.length} waves. ${fastestText}</p>
+        <p>${playerWord} cleared ${clearedCount} of ${WAVE_SIZES.length} waves. ${fastestText}</p>
         ${marksLine}
         <div class="table-wrap"><table class="data-table or-summary">
           <thead><tr><th>#</th><th>Size</th><th>Result</th>${marksHead}</tr></thead>

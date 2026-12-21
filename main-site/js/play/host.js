@@ -9,13 +9,23 @@
 //       draws the game into el and runs it. Calls over() the moment the
 //       session is over (the score is sent then, so the server's clock
 //       stops), and done() when the player asks for the score.
-//   export function summaryHtml(run) -> HTML text, optional: the game's own
-//       look back over the finished game, shown above the score's working.
+//   export function summaryHtml(run, { isShared }) -> HTML text, optional:
+//       the game's own look back over the finished game, shown above the
+//       score's working. On a shared score page (isShared true) run is
+//       rebuilt from the log (js/engine/score-view.js): its session has only
+//       state, turnCount, log, path and elapsed(), and the words speak of
+//       whoever shared it. A co-op guest's run has no session at all.
 //   export function mountIntro(el, gameDefinition) -> { destroy }, optional:
 //       extra parts on the start page, drawn under the start panel.
 //   export function bindSummary(el, run, result) -> { destroy }, optional:
 //       wires the game's own parts of the score page once it is drawn (el is
 //       the whole score page).
+//   export const ownsScoreShare, optional: true when the game's own summary
+//       has the Share my score button (Destinillion's flight log does).
+//
+// "Share my score" shares a short link to the score page (/s/<id>, see
+// js/engine/share.js and js/engine/score-view.js), which draws summaryHtml
+// again for whoever opens it.
 //
 // play() also gets leave() among its callbacks: it takes the player back to
 // the start page (or, in a party, to the lobby) after a run that cannot go on.
@@ -25,14 +35,14 @@
 
 import { getSettings, openSettings } from "../settings.js";
 import { errorText } from "../api.js";
-import { escapeHtml, formatMilliseconds, hydrateIcons, shareOrCopy, toast } from "../ui.js";
+import { escapeHtml, formatMilliseconds, hydrateIcons, toast } from "../ui.js";
 import { finishGame, replayContext, submitScore } from "../engine/client.js";
 import { GameSession } from "../engine/session.js";
 import { parseSeed } from "../engine/seed.js";
 import { turnsDone } from "../engine/rules.js";
 import { mountStartPanel } from "../engine/start-panel.js";
 import { openReplay } from "../engine/replay-view.js";
-import { copySeed, shareReplay } from "../engine/share.js";
+import { copySeed, shareReplay, shareScoreLink } from "../engine/share.js";
 import { createCoopGuest, createCoopHost, guardianOrder } from "./coop-core.js";
 
 // Each game's play module, loaded only when that game is opened.
@@ -179,73 +189,36 @@ function playRun(element, playModule, run, { top = "", bottom = "", onOver, onRe
   return game;
 }
 
-// The score page. party: { standingsHtml, onLobby } in place of the
-// leaderboard and Play again. Returns { destroy } for the play module's own
-// parts of the page (bindSummary).
-// The words "Share my score" sends: the game, the score and a link to the
-// game's page. No replay and no seed, so it spoils nothing. A play module
-// can write its own (scoreShareText), which this falls back from.
-function scoreShareText(gameDefinition, playModule, run, result) {
-  if (typeof playModule.scoreShareText === "function") {
-    const ownText = playModule.scoreShareText(run, result);
-    if (typeof ownText === "string" && ownText !== "") {
-      return ownText;
-    }
+// A game's play module, loaded the first time it is asked for: the same
+// module the game's page uses. null for a game with no play page. The score
+// page behind a shared link (js/engine/score-view.js) draws a game's own
+// summaryHtml with it.
+export async function loadPlayModule(gameId) {
+  if (!hasPlayPage(gameId)) {
+    return null;
   }
-  let playedDefinition = gameDefinition;
-  if (run.definition !== null && run.definition !== undefined) {
-    playedDefinition = run.definition;
-  }
-  let gameId = playedDefinition.id;
-  if (playedDefinition.variantOf) {
-    gameId = playedDefinition.variantOf;
-  }
-  const scoreText = Number(result.score).toLocaleString();
-  let scoreLine = `I scored ${scoreText} points. Can you beat it?`;
-  if (gameDefinition.scoreLabel === "Distance") {
-    scoreLine = `I flew ${scoreText}. Can you get further?`;
-  }
-  const lines = [`Destiny Corridors Trivia: ${playedDefinition.title}`, scoreLine, `${location.origin}/games/${gameId}`];
-  return lines.join("\n");
+  return PLAY_MODULES[gameId]();
 }
 
-// Shares the score with the share sheet where there is one, or copies it,
-// and tells the player what happened.
-async function shareScore(gameDefinition, playModule, run, result) {
-  const text = scoreShareText(gameDefinition, playModule, run, result);
-  const outcome = await shareOrCopy({ text: text });
-  if (outcome === "copied") {
-    toast("Score copied. Paste it wherever you like.", { kind: "ok" });
-  } else if (outcome === "failed") {
-    toast("Couldn't share your score.", { kind: "error" });
+// The "How it adds up" section: one row for every turn (its base points,
+// time, speed and progress factors, and points), then the sum and the
+// factors that made the score. Returns "" for a game with no breakdown or
+// one whose score is a plain sum (definition.flatScoring, such as
+// Destinillion's distance: its own summary shows each turn's part). With
+// isShared the sentence under the table speaks of a score somebody else
+// shared: "That's 7,654 points. With ×1.10 for 10 pictures and ×1.00 for
+// the pace (2:31.4 thinking), it comes to 8,420."
+export function workingHtml(gameDefinition, breakdown, { isShared = false } = {}) {
+  if (breakdown === null || breakdown === undefined || gameDefinition.flatScoring) {
+    return "";
   }
-}
-
-// withoutReplay hides the replay and seed buttons (a co-op guest has neither
-// the seed nor the log), and leaves out the play module's own look back,
-// which needs a session.
-function showResults(element, gameDefinition, playModule, run, result, { onAgain, party = null, withoutReplay = false }) {
-  const breakdown = result.breakdown;
+  // A game with no speed scoring has no Speed column and no pace factor.
+  const hasSpeed = gameDefinition.turnTargetMilliseconds !== 0;
   // The breakdown's `turn.ms` and `durationMs` are the fields the server's
   // finish reply uses; they keep those short spellings because it is JSON
   // that older cached pages also read.
-  const isRanked = Boolean(result.ranked && !run.custom);
-  // A game with no speed scoring has no Speed column and no pace factor.
-  const hasSpeed = gameDefinition.turnTargetMilliseconds !== 0;
-
-  // The badge beside "Your score".
-  let status = `<span class="badge">Not ranked</span>`;
-  if (party) {
-    status = `<span class="badge">Party game, not ranked</span>`;
-  } else if (result.submitted) {
-    status = `<span class="badge ok">On the leaderboard</span>`;
-  } else if (isRanked) {
-    status = `<span class="badge ok">Ranked</span>`;
-  }
-
-  // The "How it adds up" table rows, one per turn.
   let turns = [];
-  if (breakdown !== null && breakdown !== undefined && breakdown.turns !== null && breakdown.turns !== undefined) {
+  if (breakdown.turns !== null && breakdown.turns !== undefined) {
     turns = breakdown.turns;
   }
   const rows = turns
@@ -261,6 +234,84 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
       return `<tr><td>${turn.turn}</td><td class="num">${turn.base}</td><td class="num">${timeText}</td>${speedCellHtml}<td class="num">${formatMultiplier(turn.progress)}</td><td class="num"><strong>${turn.points.toLocaleString()}</strong></td></tr>`;
     })
     .join("");
+  let thinkingHtml = "";
+  if (breakdown.durationMs !== null && breakdown.durationMs !== undefined) {
+    const thinkingMilliseconds = turns.reduce((total, turn) => {
+      let turnMilliseconds = 0;
+      if (turn.ms !== null && turn.ms !== undefined) {
+        turnMilliseconds = turn.ms;
+      }
+      return total + turnMilliseconds;
+    }, 0);
+    thinkingHtml = ` (${formatMilliseconds(thinkingMilliseconds)} thinking)`;
+  }
+  let speedHeadHtml = "";
+  let paceHtml = "";
+  if (hasSpeed) {
+    let paceOwner = "your";
+    if (isShared) {
+      paceOwner = "the";
+    }
+    speedHeadHtml = `<th class="num">Speed</th>`;
+    paceHtml = ` and ${formatMultiplier(breakdown.pace)} for ${paceOwner} pace${thinkingHtml}`;
+  }
+  const lengthText = `${formatMultiplier(breakdown.length)} for ${breakdown.turnCount} ${turnWord(gameDefinition, false, breakdown.turnCount)}`;
+  let sentenceHtml = `You got ${breakdown.sum.toLocaleString()} points. With ${lengthText}${paceHtml}, that comes to <strong>${Number(breakdown.score).toLocaleString()}</strong>.`;
+  if (isShared) {
+    sentenceHtml = `That's ${breakdown.sum.toLocaleString()} points. With ${lengthText}${paceHtml}, it comes to <strong>${Number(breakdown.score).toLocaleString()}</strong>.`;
+  }
+  return `
+      <section class="panel play-working">
+        <h2 class="panel-head" id="play-working-heading">How it adds up</h2>
+        <div class="panel-body">
+          <div class="table-wrap" role="region" aria-labelledby="play-working-heading" tabindex="0"><table class="data-table play-table">
+            <thead><tr><th>${turnWord(gameDefinition, true)}</th><th class="num">Base</th><th class="num">Time</th>${speedHeadHtml}<th class="num">Progress</th><th class="num">Points</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+          <p class="muted">${sentenceHtml}</p>
+        </div>
+      </section>`;
+}
+
+// The score's words for the total on a score page: "<strong>8,420</strong>
+// points", or for a game that names its score (definition.scoreLabel, such
+// as Destinillion's "Distance") with a unit (definition.scoreUnit): "You flew
+// <strong>3,414</strong> million km". With isShared it is somebody else's
+// score: "Flew <strong>3,414</strong> million km".
+export function scoreTotalHtml(gameDefinition, score, { isShared = false } = {}) {
+  const scoreText = Number(score).toLocaleString();
+  if (gameDefinition.scoreLabel !== "Distance") {
+    return `<strong>${scoreText}</strong> points`;
+  }
+  let unitText = "";
+  if (typeof gameDefinition.scoreUnit === "string" && gameDefinition.scoreUnit !== "") {
+    unitText = ` ${gameDefinition.scoreUnit}`;
+  }
+  if (isShared) {
+    return `Flew <strong>${scoreText}</strong>${unitText}`;
+  }
+  return `You flew <strong>${scoreText}</strong>${unitText}`;
+}
+
+// The score page. party: { standingsHtml, onLobby } in place of the
+// leaderboard and Play again. Returns { destroy } for the play module's own
+// parts of the page (bindSummary). withoutReplay hides the replay and seed
+// buttons and Share my score (a co-op guest has neither the seed nor the log,
+// and a score link needs both), and leaves out the play module's own look
+// back, which needs a session.
+function showResults(element, gameDefinition, playModule, run, result, { onAgain, party = null, withoutReplay = false }) {
+  const breakdown = result.breakdown;
+  const isRanked = Boolean(result.ranked && !run.custom);
+
+  // The badge beside "Your score".
+  let status = `<span class="badge">Not ranked</span>`;
+  if (party) {
+    status = `<span class="badge">Party game, not ranked</span>`;
+  } else if (result.submitted) {
+    status = `<span class="badge ok">On the leaderboard</span>`;
+  } else if (isRanked) {
+    status = `<span class="badge ok">Ranked</span>`;
+  }
 
   // The pieces of the page that depend on the kind of game (party or not).
   let pageHeadHtml = "";
@@ -306,17 +357,17 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
   }
   // The score's words: "Your score" and "points", unless the game names its
   // score itself (definition.scoreLabel, such as Destinillion's "Distance":
-  // "Your journey" and "You flew 3,413").
+  // "Your journey" and "You flew 3,413 million km").
   let scoreHeading = "Your score";
-  let scoreHtml = `<strong>${Number(result.score).toLocaleString()}</strong> points`;
   if (gameDefinition.scoreLabel === "Distance") {
     scoreHeading = "Your journey";
-    scoreHtml = `You flew <strong>${Number(result.score).toLocaleString()}</strong>`;
   }
-  // "Share my score", unless the game's own summary already has one
-  // (playModule.ownsScoreShare, as Destinillion's flight log does).
+  const scoreHtml = scoreTotalHtml(gameDefinition, result.score);
+  // "Share my score" (a short link to the score page), unless the game's own
+  // summary already has one (playModule.ownsScoreShare, as Destinillion's
+  // flight log does).
   let shareScoreButtonHtml = "";
-  if (playModule.ownsScoreShare !== true) {
+  if (playModule.ownsScoreShare !== true && !withoutReplay) {
     shareScoreButtonHtml = `<button class="btn btn-quiet" type="button" data-share-score><span data-icon="share"></span>Share my score</button>`;
   }
   // The game's own summary. A co-op guest's run has no session: a game that
@@ -325,40 +376,7 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
   if (typeof playModule.summaryHtml === "function") {
     summaryHtml = playModule.summaryHtml(run);
   }
-  let workingHtml = "";
-  // A game whose score is a plain sum (definition.flatScoring, such as
-  // Destinillion's distance) has no factors to explain, and its own summary
-  // shows each turn's part.
-  if (breakdown && !gameDefinition.flatScoring) {
-    let thinkingHtml = "";
-    if (breakdown.durationMs !== null && breakdown.durationMs !== undefined) {
-      const thinkingMilliseconds = breakdown.turns.reduce((total, turn) => {
-        let turnMilliseconds = 0;
-        if (turn.ms !== null && turn.ms !== undefined) {
-          turnMilliseconds = turn.ms;
-        }
-        return total + turnMilliseconds;
-      }, 0);
-      thinkingHtml = ` (${formatMilliseconds(thinkingMilliseconds)} thinking)`;
-    }
-    let speedHeadHtml = "";
-    let paceHtml = "";
-    if (hasSpeed) {
-      speedHeadHtml = `<th class="num">Speed</th>`;
-      paceHtml = ` and ${formatMultiplier(breakdown.pace)} for your pace${thinkingHtml}`;
-    }
-    workingHtml = `
-      <section class="panel play-working">
-        <h2 class="panel-head" id="play-working-heading">How it adds up</h2>
-        <div class="panel-body">
-          <div class="table-wrap" role="region" aria-labelledby="play-working-heading" tabindex="0"><table class="data-table play-table">
-            <thead><tr><th>${turnWord(gameDefinition, true)}</th><th class="num">Base</th><th class="num">Time</th>${speedHeadHtml}<th class="num">Progress</th><th class="num">Points</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table></div>
-          <p class="muted">You got ${breakdown.sum.toLocaleString()} points. With ${formatMultiplier(breakdown.length)} for ${breakdown.turnCount} ${turnWord(gameDefinition, false, breakdown.turnCount)}${paceHtml}, that comes to <strong>${Number(breakdown.score).toLocaleString()}</strong>.</p>
-        </div>
-      </section>`;
-  }
+  const workingSectionHtml = workingHtml(gameDefinition, breakdown);
 
   let replayButtonsHtml = `<button class="btn btn-quiet" type="button" data-replay><span data-icon="replay"></span>Watch the replay</button>
             <button class="btn btn-quiet" type="button" data-share><span data-icon="share"></span>Share the replay</button>
@@ -389,7 +407,7 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
       </section>
       ${standingsHtml}
       ${summaryHtml}
-      ${workingHtml}
+      ${workingSectionHtml}
     </div>`;
   hydrateIcons(element);
 
@@ -469,8 +487,13 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
   }
   const shareScoreButton = element.querySelector("[data-share-score]");
   if (shareScoreButton) {
-    shareScoreButton.addEventListener("click", () => {
-      shareScore(gameDefinition, playModule, run, result);
+    shareScoreButton.addEventListener("click", async () => {
+      shareScoreButton.disabled = true;
+      try {
+        await shareScoreLink({ run, result });
+      } finally {
+        shareScoreButton.disabled = false;
+      }
     });
   }
   // The button that led here ("See your score") is gone, so focus moves to

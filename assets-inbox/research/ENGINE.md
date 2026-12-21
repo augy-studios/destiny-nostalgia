@@ -194,11 +194,12 @@ Exports (host.js:7-24):
 |---|---|---|
 | `rulesHtml(gameDefinition)` | yes | HTML for "How to play" on the start page (covers every variant; the page is the base game's). |
 | `play(element, run, { over, done, leave })` | yes | Draw and run the game. `run.session` is the GameSession, `run.definition` the played definition, `run.party` true in parties. Call `over()` the moment `session.over` (sends finish so the server clock stops) and `done()` when the player asks for the score. `leave()` returns to start page / lobby. Return `{ destroy }` that removes timers and listeners. Timeline's pattern: `session.on("over", () => { over(); })` and a Next button that calls `done()` when over (play/timeline.js:302-305, 416-418). |
-| `summaryHtml(run)` | no | Game's own look back, above "How it adds up". |
+| `summaryHtml(run, { isShared })` | no | Game's own look back, above "How it adds up". It is drawn again on the shared score page (`/s/<id>`, `js/engine/score-view.js`) with `isShared` true, so it must work from a rebuilt run with no live controls. |
 | `mountIntro(element, gameDefinition)` | no | Extras under the start panel (Destinillion uses it for sound and time choice). |
 | `bindSummary(element, run, result)` | no | Wire the summary's controls; return `{ destroy }`. |
-| `scoreShareText(run, result)` | no | Custom "Share my score" text (host.js:161-183). Default: title, "I scored N points. Can you beat it?", link to `/games/<base id>`. |
 | `ownsScoreShare` | no | `true` hides the host's Share my score button (host.js:287-290). |
+
+"Share my score" makes a short `/s/<id>` link through `shareScoreLink` (`js/engine/share.js`); the words that go with it come from `js/engine/score-message.js`. There is no per-game share text hook.
 
 Score page (host.js:197-401) already gives every game: status badge, Add to
 leaderboard (ranked only), Play again, **Share my score**, Watch the replay,
@@ -395,7 +396,7 @@ Nothing below exists yet:
 1. `main-site/js/games/<id>.js`: pure definition(s), documented short keys.
 2. Import and add to `GAMES` in `main-site/js/games/index.js`.
 3. `main-site/js/play/<id>.js`: `rulesHtml`, `play` (+ optional `summaryHtml`,
-   `mountIntro`, `bindSummary`, `scoreShareText`).
+   `mountIntro`, `bindSummary`).
 4. `PLAY_MODULES` entries in `main-site/js/play/host.js` for the base and every variant.
 5. Original art `main-site/images/games/<id>.webp`; original/CC0 sounds in
    `main-site/sounds/<id>/` with CREDITS.md; sound player generalised.

@@ -257,15 +257,23 @@ function paintTabs() {
 
 // A board's column titles for a game: a game that names its score
 // (definition.scoreLabel, such as Destinillion's "Distance") shows that name
-// for "Score", and "Total distance" for "Total" (from scoreNoun).
+// for "Score", and "Total distance" for "Total" (from scoreNoun). A game with
+// a unit (definition.scoreUnit, Destinillion's "million km") puts it in the
+// heading of every score column, so the cells keep bare numbers.
 function headFor(boardSpec, game) {
   let scoreLabel = "Score";
   let totalLabel = "Total";
+  let bestLabel = "Best";
   if (game && typeof game.scoreLabel === "string" && game.scoreLabel !== "") {
     scoreLabel = game.scoreLabel;
   }
   if (game && typeof game.scoreNoun === "string" && game.scoreNoun !== "") {
     totalLabel = `Total ${game.scoreNoun}`;
+  }
+  if (game && typeof game.scoreUnit === "string" && game.scoreUnit !== "") {
+    scoreLabel = `${scoreLabel} (${game.scoreUnit})`;
+    totalLabel = `${totalLabel} (${game.scoreUnit})`;
+    bestLabel = `${bestLabel} (${game.scoreUnit})`;
   }
   return boardSpec.head.map((headingText) => {
     if (headingText === "Score") {
@@ -273,6 +281,9 @@ function headFor(boardSpec, game) {
     }
     if (headingText === "Total") {
       return totalLabel;
+    }
+    if (headingText === "Best") {
+      return bestLabel;
     }
     return headingText;
   });

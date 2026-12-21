@@ -105,6 +105,9 @@ export function attach(element, party) {
     if (gameDefinition && typeof gameDefinition.scoreLabel === "string" && gameDefinition.scoreLabel !== "") {
       scoreLabel = gameDefinition.scoreLabel;
     }
+    if (gameDefinition && typeof gameDefinition.scoreUnit === "string" && gameDefinition.scoreUnit !== "") {
+      scoreLabel = `${scoreLabel} (${gameDefinition.scoreUnit})`;
+    }
     if (current.coop) {
       return teamStandingsHtml(scoreLabel);
     }

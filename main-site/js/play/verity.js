@@ -174,7 +174,9 @@ export function mountIntro(element, gameDefinition) {
 }
 
 // The look back on the score page: one row per round, with what happened.
-export function summaryHtml(run) {
+// On the page behind a shared score link (options.isShared) the heading is
+// "How the rounds went" instead of "How your rounds went".
+export function summaryHtml(run, { isShared = false } = {}) {
   const hasCoop = run.coop !== null && run.coop !== undefined;
   let view = null;
   if (run.session === null || run.session === undefined) {
@@ -208,7 +210,11 @@ export function summaryHtml(run) {
     }
     rows = rows + `<tr><td>Round ${index + 1}</td><td>${outcome}</td><td>${entry.base}</td></tr>`;
   }
-  return `<h3>How your rounds went</h3>
+  let headingText = "How your rounds went";
+  if (isShared) {
+    headingText = "How the rounds went";
+  }
+  return `<h3>${headingText}</h3>
     <div class="table-wrap"><table class="table play-table"><thead><tr><th>Round</th><th>What happened</th><th>Base points</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 

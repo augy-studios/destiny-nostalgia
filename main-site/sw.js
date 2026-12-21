@@ -53,7 +53,7 @@
 //    change), so Destinillion keeps working offline after an update. The
 //    small sound files are precached.
 
-const VERSION = "destinycorridors-v63";
+const VERSION = "destinycorridors-v64";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -101,6 +101,8 @@ const PRECACHE = [
   "/css/sound.css",
   "/css/oracles.css",
   "/css/verity.css",
+  "/css/fishing.css",
+  "/css/fishing-scene.css",
 
   "/js/app.js",
   "/js/api.js",
@@ -132,6 +134,8 @@ const PRECACHE = [
   "/js/engine/replay.js",
   "/js/engine/replay-view.js",
   "/js/engine/share.js",
+  "/js/engine/score-message.js",
+  "/js/engine/score-view.js",
   "/js/engine/start-panel.js",
   "/js/engine/client.js",
   "/js/engine/p2p.js",
@@ -172,6 +176,21 @@ const PRECACHE = [
   "/js/play/verity-scene-inside.js",
   "/js/play/verity.js",
   "/js/play/coop-core.js",
+  "/js/fishing/fish-data.js",
+  "/js/fishing/fish-models.js",
+  "/js/fishing/fish-thumbnails.js",
+  "/js/fishing/fishing-sounds.js",
+  "/js/fishing/focus-meter.js",
+  "/js/fishing/journal-view.js",
+  "/js/fishing/journal.js",
+  "/js/fishing/party-wire.js",
+  "/js/fishing/pond-view.js",
+  "/js/fishing/rules.js",
+  "/js/fishing/scene-gear.js",
+  "/js/fishing/scene-ponds.js",
+  "/js/fishing/scene.js",
+  "/js/fishing/screen.js",
+  "/js/fishing/session.js",
 
   "/fonts/inter-latin.woff2",
   "/fonts/inter-latin-ext.woff2",
@@ -250,6 +269,12 @@ const PRECACHE = [
   "/images/verity/looks/tyrian-shell.webp",
   "/images/verity/looks/veritys-brow.webp",
   "/images/verity/looks/wanderers-shell.webp",
+  "/images/fishing/emote-fishing.webp",
+  "/images/fishing/ghost-angler.webp",
+  "/images/fishing/pond-edz.webp",
+  "/images/fishing/pond-nessus.webp",
+  "/images/fishing/pond-throne-world.webp",
+  "/images/games/fishing.webp",
 
   "/sounds/destinillion/flight-short.mp3",
   "/sounds/destinillion/flight-medium.mp3",
@@ -507,15 +532,15 @@ self.addEventListener("fetch", (event) => {
 });
 
 // The addresses that are all the one site page (see navigation below).
-const SITE_PATHS = /^\/(?:(?:games|infobase|boards|party|account|join)(?:\/.*)?|r(?:\/[A-Za-z0-9]+)?\/?)$/;
+const SITE_PATHS = /^\/(?:(?:games|infobase|boards|party|account|join)(?:\/.*)?|r(?:\/[A-Za-z0-9]+)?\/?|s\/[A-Za-z0-9]+\/?)$/;
 
 // Answers a page navigation from the cached shell, falling back to the
 // network and finally to the shell again when offline.
 async function navigation(request, url) {
   const shell = await caches.open(SHELL);
 
-  // Every view path (/games, /infobase/..., /boards, /party, /account), a join link
-  // and a short replay link open the one site page, which reads its own
+  // Every view path (/games, /infobase/..., /boards, /party, /account), a join link,
+  // a short replay link and a short score link (/s/<id>) open the one site page, which reads its own
   // address (a query string never changes which page is matched here).
   // PeerJS itself is left to the network (STUN-p2p-spec.md): it is cross
   // origin, so this worker never sees it.
