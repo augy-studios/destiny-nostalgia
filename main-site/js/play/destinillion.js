@@ -66,6 +66,7 @@ import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { mountNameCombo } from "./name-combo.js";
+import { loadBlobImage, releasePictures } from "../image-blob.js";
 
 // Where the last finished Daily run is remembered (see the top of the file).
 const DAILY_STORAGE_KEY = "destinycorridors.destinillion.daily";
@@ -113,7 +114,8 @@ const REDUCED_STALL_HOLD_MILLISECONDS = 1000;
 // How long the stall animation plays (the scene's own; a still view waits
 // this long too).
 const STALL_MILLISECONDS = 800;
-// The finale: the scene's crane up over the route, then a short hold.
+// The finale: the scene's crane up over the route (the scene says how long
+// it may take), then a short hold.
 const FINALE_HOLD_MILLISECONDS = 500;
 // How long the finish sound needs before the results may replace the game
 // (it has faded by then; see sounds/destinillion/CREDITS.md).
@@ -1070,12 +1072,13 @@ export function play(element, run, callbacks) {
         <div class="dn-sound"></div>
       </div>
       <div class="dn-main">
-        <div class="dn-journey" role="img" aria-label="Your ship at the Tower, distance 0">
-          <div class="dn-scene"></div>
+        <div class="dn-journey">
+          <div class="dn-scene" role="img" aria-label="Your ship at the Tower, distance 0"></div>
           <div class="dn-place"><p class="dn-place-over"></p><p class="dn-place-title"></p><p class="dn-place-line"></p></div>
           <div class="dn-meter"><p class="dn-meter-value"></p><p class="dn-meter-units"></p></div>
           <span class="dn-gauge"><span class="dn-gauge-fill"></span>${gaugeTicksHtml()}<span class="dn-gauge-marker"></span></span>
           <div class="dn-toast" hidden></div>
+          <button class="dn-skip" type="button" hidden>Skip to my results</button>
         </div>
         <div class="dn-side">
           <section class="dn-card panel" aria-labelledby="${headingId}">
@@ -1111,6 +1114,7 @@ export function play(element, run, callbacks) {
   const distanceValueElement = element.querySelector(".dn-distance-value");
   const soundElement = element.querySelector(".dn-sound");
   const journeyElement = element.querySelector(".dn-journey");
+  const skipElement = element.querySelector(".dn-skip");
   const sceneElement = element.querySelector(".dn-scene");
   const placeElement = element.querySelector(".dn-place");
   const placeOverElement = element.querySelector(".dn-place-over");
@@ -1125,6 +1129,9 @@ export function play(element, run, callbacks) {
   const kindElement = element.querySelector(".dn-kind");
   const promptElement = element.querySelector(".dn-prompt");
   const pictureElement = element.querySelector(".dn-picture");
+  // Counts picture loads, so that a slow one for an earlier prompt never
+  // hides the figure of a later one.
+  let pictureLoadCount = 0;
   const comboElement = element.querySelector(".dn-combo");
   const badgeElement = element.querySelector(".dn-badge");
   const messageElement = element.querySelector(".dn-message");
@@ -1424,7 +1431,7 @@ export function play(element, run, callbacks) {
   function paintJourney(distance) {
     paintCard(placeCard(distance));
     paintDistance(distance);
-    journeyElement.setAttribute("aria-label", journeyLabel(distance));
+    sceneElement.setAttribute("aria-label", journeyLabel(distance));
   }
 
   // Shows the toast beside the ship (decoration: the same news goes to the
@@ -1950,8 +1957,19 @@ export function play(element, run, callbacks) {
     kindElement.textContent = kindLabel(kind);
     promptElement.textContent = view.text;
     const pictureImage = pictureElement.querySelector("img");
-    if (view.imageUrl) {
-      pictureImage.src = view.imageUrl;
+    if (view.imageQuestionId) {
+      // The picture is fetched by the question's id (with the player's
+      // sign-in when they have one) and shown from a blob: address. If it
+      // cannot be shown the figure goes away, because the prompt still
+      // reads fine without it. A later prompt's picture is not hidden by an
+      // earlier one finishing late.
+      pictureLoadCount = pictureLoadCount + 1;
+      const thisPictureLoad = pictureLoadCount;
+      loadBlobImage(pictureImage, { questionId: view.imageQuestionId }).then((isShown) => {
+        if (!isShown && thisPictureLoad === pictureLoadCount) {
+          pictureElement.hidden = true;
+        }
+      });
       let creditText = "";
       if (view.imageCredit) {
         creditText = `Picture: ${view.imageCredit}`;
@@ -1959,6 +1977,8 @@ export function play(element, run, callbacks) {
       pictureElement.querySelector("figcaption").textContent = creditText;
       pictureElement.hidden = false;
     } else {
+      pictureLoadCount = pictureLoadCount + 1;
+      releasePictures(pictureElement);
       pictureImage.removeAttribute("src");
       pictureElement.hidden = true;
     }
@@ -2529,8 +2549,61 @@ export function play(element, run, callbacks) {
     openPrompt();
   }
 
-  // The end of the run: the final card, the crane up over the route, then
-  // the score page (host.js), with no button to press.
+  // Whether the player skipped the finish shot (the button, a tap on the
+  // scene, or Enter, Space or Escape).
+  let isFinaleSkipped = false;
+
+  // Jumps to the end of the finish shot and on to the score page.
+  function skipFinale() {
+    if (phase !== "finale" || isFinaleSkipped) {
+      return;
+    }
+    isFinaleSkipped = true;
+    if (scene !== null) {
+      scene.skipFinish();
+    }
+  }
+
+  // Escape skips the finish shot from anywhere. Enter and Space skip it only
+  // when nothing else has focus or the focus is in the answer box, so links
+  // and the sound button keep working. The Skip button handles its own keys.
+  function onSkipKey(event) {
+    if (event.target === skipElement) {
+      return;
+    }
+    const isEscape = event.key === "Escape";
+    const isAction = event.key === "Enter" || event.key === " ";
+    const isFocusFree = event.target === document.body || event.target === document.documentElement;
+    const isInBox = event.target instanceof Element && event.target.closest(".dn-combo") !== null;
+    if (isEscape || (isAction && (isFocusFree || isInBox))) {
+      event.preventDefault();
+      skipFinale();
+    }
+  }
+
+  // Offers the skip while the finish shot plays: the button, a tap on the
+  // scene and the keys. Nothing is offered when the shot is only a quick
+  // fade (reduced motion, or the plain still view).
+  function startSkipping() {
+    if (isMotionReduced() || scene.finishLimitMilliseconds() === 0) {
+      return;
+    }
+    skipElement.hidden = false;
+    skipElement.addEventListener("click", skipFinale);
+    journeyElement.addEventListener("click", skipFinale);
+    document.addEventListener("keydown", onSkipKey, true);
+  }
+
+  // Takes the skip away again (the shot is over, or the screen closes).
+  function stopSkipping() {
+    skipElement.hidden = true;
+    skipElement.removeEventListener("click", skipFinale);
+    journeyElement.removeEventListener("click", skipFinale);
+    document.removeEventListener("keydown", onSkipKey, true);
+  }
+
+  // The end of the run: the final card, the crane up over the route (with a
+  // way to skip it), then the score page (host.js).
   async function finale() {
     setPhase("finale");
     stopTimer();
@@ -2542,7 +2615,7 @@ export function play(element, run, callbacks) {
     combo.setSource({ loadEntries: noEntries, placeholder: "No more prompts" });
     paintCard({ overline: "Journey's end", title: restTitle(finalDistance), line: `${formatNumber(finalDistance)} · ${astronomicalUnitsText(finalDistance)}` });
     paintDistance(finalDistance);
-    journeyElement.setAttribute("aria-label", journeyLabel(finalDistance));
+    sceneElement.setAttribute("aria-label", journeyLabel(finalDistance));
     kindElement.textContent = "";
     promptElement.textContent = "Journey's end";
     pictureElement.hidden = true;
@@ -2550,15 +2623,22 @@ export function play(element, run, callbacks) {
     announce(`That's the journey done. You flew ${formatNumber(finalDistance)} and reached ${placeWords(finalDistance)}.`);
     playSound("finish");
     const finishStartedAt = Date.now();
+    isFinaleSkipped = false;
     if (scene !== null) {
-      await settleWithin(scene.showFinish(finalDistance), 3000, null);
+      // The shot says how long it can take at the most, so a slow device
+      // gets the whole crane and a broken one still moves on.
+      startSkipping();
+      await settleWithin(scene.showFinish(finalDistance), scene.finishLimitMilliseconds() + 1000, null);
+      stopSkipping();
     } else {
       await wait(FINALE_HOLD_MILLISECONDS);
     }
-    await wait(FINALE_HOLD_MILLISECONDS);
+    if (!isFinaleSkipped) {
+      await wait(FINALE_HOLD_MILLISECONDS);
+    }
     // A quick finale (reduced motion, or the still view) would cut the
     // finish sound off, so with sound on it waits for the sound to fade.
-    if (getSettings().game_sound === true) {
+    if (getSettings().game_sound === true && !isFinaleSkipped) {
       const finishLeft = FINISH_SOUND_MILLISECONDS - (Date.now() - finishStartedAt);
       if (finishLeft > 0) {
         await wait(finishLeft);
@@ -2848,6 +2928,7 @@ export function play(element, run, callbacks) {
       stopTimer();
       stopListening();
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      stopSkipping();
       element.removeEventListener("keydown", unlockSound, true);
       element.removeEventListener("pointerdown", unlockSound, true);
       if (window.visualViewport) {
@@ -3040,6 +3121,62 @@ function routeHtml(reveals, distance) {
     </figure>`;
 }
 
+// The flights of a run, in order, for the 3D map of the route: { fromDistance,
+// toDistance, tier, label }, tier being the tier id or "bonus". Answers that
+// flew nothing are left out.
+function legsOf(reveals) {
+  const legs = [];
+  let legStart = 0;
+  for (const reveal of reveals) {
+    const gained = revealDistance(reveal);
+    if (gained > 0) {
+      let tierId = reveal.tier;
+      let label = tierLabelOf(reveal.tier);
+      if (reveal.isBonus) {
+        tierId = "bonus";
+        label = "Bonus boost";
+      }
+      legs.push({ fromDistance: legStart, toDistance: legStart + gained, tier: tierId, label });
+      legStart = legStart + gained;
+    }
+  }
+  return legs;
+}
+
+// The "See the whole route" dialog of the score page: a native dialog with
+// the 3D map (filled in by bindSummary when it opens) and the flights in
+// words, so colour is never the only cue. Empty when the run flew nowhere.
+function overviewDialogHtml(legs, distance) {
+  if (legs.length === 0) {
+    return "";
+  }
+  let flightWord = "flights";
+  if (legs.length === 1) {
+    flightWord = "flight";
+  }
+  const mapLabel = `A map of your route from the Tower to ${placeWords(distance)}, in ${legs.length} ${flightWord}.`;
+  const items = legs
+    .map((leg) => {
+      let tierText = leg.label;
+      if (tierText === "") {
+        tierText = "Flight";
+      }
+      return `<li>${escapeHtml(tierText)}: ${formatNumber(leg.fromDistance)} to ${formatNumber(leg.toDistance)}</li>`;
+    })
+    .join("");
+  return `
+    <dialog class="dn-overview-dialog" aria-labelledby="dn-overview-heading">
+      <div class="dn-overview-head">
+        <h3 id="dn-overview-heading">Your whole route</h3>
+        <button class="btn btn-outline" type="button" data-dn-overview-close>Close</button>
+      </div>
+      <p class="muted">Every planet along the way, with each of your flights drawn in its tier's colour.</p>
+      <div class="dn-overview-scene" role="img" aria-label="${escapeHtml(mapLabel)}"></div>
+      <p class="muted dn-overview-note" role="status"></p>
+      <ol class="dn-overview-legs" aria-label="Your flights">${items}</ol>
+    </dialog>`;
+}
+
 // Where the ship stopped, for the route overview's middle label: the stop
 // it rests at ("Io", "The Tower" at 0), "Past Titan" in open space after
 // it, or "Beyond the edge".
@@ -3064,6 +3201,11 @@ export function summaryHtml(run) {
   const reveals = runReveals(run);
   const isDaily = Boolean(run.definition && run.definition.daily);
   const distance = totalDistanceOf(reveals);
+  const routeLegs = legsOf(reveals);
+  let overviewButtonHtml = "";
+  if (routeLegs.length > 0) {
+    overviewButtonHtml = `<button class="btn btn-outline" type="button" data-dn-overview aria-haspopup="dialog">See the whole route</button>`;
+  }
   // Whether any right answer was scored from the data guess ("Our guess"),
   // so the note says what that means.
   let hasGuess = false;
@@ -3165,7 +3307,9 @@ export function summaryHtml(run) {
         ${scoredNoteHtml}
         <div class="row">
           <button class="btn btn-outline" type="button" data-dn-share><span data-icon="share" aria-hidden="true"></span>Share my score</button>
+          ${overviewButtonHtml}
         </div>
+        ${overviewDialogHtml(routeLegs, distance)}
         <p class="muted dn-copy-status" role="status"></p>
         ${nextSetHtml}
         ${countNoteHtml}
@@ -3451,6 +3595,78 @@ export function bindSummary(element, run, result) {
     });
   }
 
+  // See the whole route: a dialog with the 3D overview of every planet and
+  // each flight, made when it opens and freed (WebGL included) when it closes.
+  const overviewButton = element.querySelector("[data-dn-overview]");
+  const overviewDialog = element.querySelector(".dn-overview-dialog");
+  let overviewScene = null;
+  // Counts the openings, so a map that loads after the dialog closed is
+  // thrown away instead of shown.
+  let overviewOpening = 0;
+  if (overviewButton && overviewDialog) {
+    const overviewBox = overviewDialog.querySelector(".dn-overview-scene");
+    const overviewNote = overviewDialog.querySelector(".dn-overview-note");
+    const overviewLegs = legsOf(reveals);
+
+    // Opens the dialog, then makes the map in it.
+    overviewButton.addEventListener("click", async () => {
+      if (overviewDialog.open) {
+        return;
+      }
+      overviewDialog.showModal();
+      overviewOpening = overviewOpening + 1;
+      const thisOpening = overviewOpening;
+      overviewNote.textContent = "Loading the map…";
+      try {
+        const journeyModule = await import("./destinillion-journey.js");
+        const createdScene = await journeyModule.createJourneyScene(overviewBox, { reducedMotion: true, overviewOnly: true, startDistance: distance });
+        if (!isAlive || !overviewDialog.open || thisOpening !== overviewOpening) {
+          createdScene.dispose();
+          return;
+        }
+        if (!createdScene.isWebGl()) {
+          createdScene.dispose();
+          overviewNote.textContent = "Your browser can't draw the 3D map, but the route bar above shows every flight.";
+          return;
+        }
+        overviewScene = createdScene;
+        await createdScene.showOverview(overviewLegs, distance);
+        if (overviewScene === createdScene) {
+          overviewNote.textContent = "";
+        }
+      } catch (error) {
+        console.warn("[destinillion] the route map could not open", error);
+        overviewNote.textContent = "The map couldn't load this time, but the route bar above shows every flight.";
+      }
+    });
+
+    // Frees the map when the dialog closes (Close, Escape or the backdrop)
+    // and hands focus back to the button.
+    overviewDialog.addEventListener("close", () => {
+      closeOverviewScene();
+      overviewNote.textContent = "";
+      overviewButton.focus();
+    });
+    overviewDialog.querySelector("[data-dn-overview-close]").addEventListener("click", () => {
+      overviewDialog.close();
+    });
+    // A click on the dark backdrop (the dialog element itself) closes it too.
+    overviewDialog.addEventListener("click", (event) => {
+      if (event.target === overviewDialog) {
+        overviewDialog.close();
+      }
+    });
+  }
+
+  // Disposes the map's scene (its WebGL context goes with it).
+  function closeOverviewScene() {
+    overviewOpening = overviewOpening + 1;
+    if (overviewScene !== null) {
+      overviewScene.dispose();
+      overviewScene = null;
+    }
+  }
+
   // Each row's other answers, from the names of the prompt's kind.
   for (const disclosure of element.querySelectorAll("[data-dn-more]")) {
     const turnIndex = Number(disclosure.getAttribute("data-dn-more"));
@@ -3561,6 +3777,7 @@ export function bindSummary(element, run, result) {
   return {
     destroy() {
       isAlive = false;
+      closeOverviewScene();
       if (nextSetTimer !== null) {
         clearInterval(nextSetTimer);
       }

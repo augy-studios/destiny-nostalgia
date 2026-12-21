@@ -19,6 +19,7 @@ import { endpoint, HttpError, limit } from "../_lib/http.js";
 import { callRemoteProcedure } from "../_lib/supabase.js";
 import { dayOf, isDailyGame, RESET_HOUR_UTC } from "../_lib/daily.js";
 import { cleanContext, gameOf, readLog, replayLog, seedFor } from "../_lib/verify.js";
+import { contextFromBrowser } from "../_lib/picture-token.js";
 
 const ID_ALPHABET = "ABCDEFGHIJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const ID_LENGTH = 7;
@@ -70,7 +71,12 @@ function newId() {
 export default endpoint("POST", async ({ request, body }) => {
   const gameDefinition = gameOf(body.game);
   const seed = seedFor(gameDefinition, body.seed);
-  const sentContext = cleanContext(body.context, 8000);
+  // The page sends picture tokens (pages cached from before may still send
+  // raw paths); they are turned back into paths before anything is judged or
+  // kept, so stored replays hold paths like every other stored context. The
+  // incoming context may be longer than the stored one (tokens are longer).
+  const incomingContext = cleanContext(body.context, 12000);
+  const sentContext = cleanContext(contextFromBrowser(gameDefinition, incomingContext), 8000);
   refuseTodaysSet(gameDefinition, sentContext);
   if (typeof body.packed !== "string") {
     throw new HttpError(400, "bad_replay", "You can only share a finished game.");

@@ -13,6 +13,22 @@
 //
 // Needs Node 20 or newer, and 22.5 or newer for Destiny 1 (node:sqlite).
 // No dependencies.
+//
+// Bungie keeps many entries under several hashes (same name, text and
+// picture). Only one of each is stored, by the rule in
+// scripts/manifest-dedupe.mjs (the same as migration 014): the copies are
+// left out of the upsert, deleted if an earlier run stored them, and the
+// hashes that named them are moved to the copy that stays (not a vendor
+// screen's parents). A row the info base refers to is never deleted.
+
+import {
+  CURATED_TABLES,
+  dedupeManifestRows,
+  duplicateDeletePathsOf,
+  keeperHashOf,
+  referencedKeysOf,
+  remapManifestReferences,
+} from "./manifest-dedupe.mjs";
 
 const BUNGIE_BASE_URL = "https://www.bungie.net";
 const BATCH_SIZE = 500;
@@ -603,6 +619,142 @@ async function upsertRows(rows) {
 }
 
 // ---------------------------------------------------------------------------
+// Duplicates (see scripts/manifest-dedupe.mjs)
+// ---------------------------------------------------------------------------
+
+// The manifest rows the info base refers to (from every curated table's
+// `bungie` column), read once at the start of the run. Empty when there is
+// no database (a dry run without one), so every copy then counts as
+// unreferenced.
+let referencedKeys = new Set();
+
+// For every duplicate left out this run, "game:definition:hash" -> the hash
+// of the copy that stays, so the weapons and armour tables refer to that one.
+const manifestKeepers = new Map();
+
+// How many hashes to delete in one request (keeps the address short).
+const DELETE_BATCH_SIZE = 200;
+
+// Reads every curated table's `bungie` column and returns the Set of
+// manifest rows they refer to. Stops the run with an error if a table cannot
+// be read, so duplicates are never deleted without knowing what is in use.
+async function loadReferencedKeys() {
+  const curatedRows = [];
+  for (const table of CURATED_TABLES) {
+    const rows = await databaseGetAll(`destinycorridors_${table}?select=bungie&order=slug.asc`);
+    for (const row of rows) {
+      curatedRows.push(row);
+    }
+  }
+  return referencedKeysOf(curatedRows);
+}
+
+// Deletes the duplicates of one game and definition that an earlier run (or
+// a run before migration 014) stored. `freshReferencedKeys` is read again
+// just before, and a row in it is kept. Rows that are not in the table are
+// simply not found.
+async function deleteDuplicateRows(game, definition, droppedRows, freshReferencedKeys) {
+  for (const path of duplicateDeletePathsOf(game, definition, droppedRows, freshReferencedKeys, DELETE_BATCH_SIZE)) {
+    await fetchPolite(
+      `${environmentSettings.supabaseUrl}/rest/v1/${path}`,
+      { method: "DELETE", headers: databaseHeaders({ Prefer: "return=minimal" }) },
+      `delete duplicates ${definition}`,
+    );
+    await sleep(150);
+  }
+}
+
+// Writes one game's rows: leaves out the duplicates, moves the hashes that
+// named them, upserts what stays one definition at a time, and deletes
+// stored copies of the duplicates. `definitions` is the order to write and
+// report them in. Returns definition -> Map(lowercase name -> [hash, ...])
+// of the rows that stay, for the name matching.
+async function storeGameRows(game, gameRows, definitions, summary) {
+  const { keptRows, droppedRows, keeperHashes } = dedupeManifestRows(gameRows, referencedKeys);
+  for (const [key, keeperHash] of keeperHashes) {
+    manifestKeepers.set(key, keeperHash);
+  }
+  const remapped = remapManifestReferences(keptRows, keeperHashes);
+  summary.counts[`${game} duplicates left out`] = droppedRows.length;
+  console.log(`  ${droppedRows.length} duplicates left out, ${remapped.changedRowCount} rows point at the copy that stays instead`);
+
+  let freshReferencedKeys = referencedKeys;
+  if (!isDryRun && droppedRows.length > 0) {
+    freshReferencedKeys = await loadReferencedKeys();
+  }
+
+  const names = {};
+  for (const definition of definitions) {
+    const rows = remapped.rows.filter((row) => {
+      return row.definition === definition;
+    });
+    const droppedOfDefinition = droppedRows.filter((row) => {
+      return row.definition === definition;
+    });
+
+    const hashesByName = new Map();
+    for (const row of rows) {
+      let referenceImage = undefined;
+      if (row.data !== null && row.data !== undefined) {
+        referenceImage = row.data.image;
+        if (referenceImage === null || referenceImage === undefined) {
+          referenceImage = row.data.screenshot;
+        }
+      }
+      referenceImages.set(`${game}:${definition}:${row.hash}`, { icon: imagePath(row.icon), image: referenceImage });
+
+      const lowercaseName = row.name.toLowerCase();
+      if (!hashesByName.has(lowercaseName)) {
+        hashesByName.set(lowercaseName, []);
+      }
+      hashesByName.get(lowercaseName).push(row.hash);
+    }
+    names[definition] = hashesByName;
+
+    summary.counts[`${game} ${definition}`] = rows.length;
+    let duplicateNote = "";
+    if (droppedOfDefinition.length > 0) {
+      duplicateNote = `, ${droppedOfDefinition.length} duplicates left out`;
+    }
+    console.log(`  ${definition}: ${rows.length} rows${duplicateNote}${dryRunNote}`);
+    if (!isDryRun) {
+      await upsertRows(rows);
+      await deleteDuplicateRows(game, definition, droppedOfDefinition, freshReferencedKeys);
+    }
+  }
+  return names;
+}
+
+// After everything is written: migration 014's function deletes any copy
+// still in the table by the same rule (one an earlier run stored that Bungie
+// has since dropped, so this run never saw it; its older synced_at makes it
+// lose to the copy this run wrote) and moves the hashes that named it.
+// Without 014, or if the call fails, it notes that and goes on.
+async function removeLeftoverDuplicates(summary) {
+  console.log("Duplicates: checking the whole table (migration 014)");
+  const response = await fetch(`${environmentSettings.supabaseUrl}/rest/v1/rpc/destinycorridors_manifest_dedupe`, {
+    method: "POST",
+    headers: databaseHeaders(),
+    body: "{}",
+  });
+  if (response.status === 404 || (!response.ok && /PGRST202/.test(await response.clone().text()))) {
+    console.log("  Migration 014 has not been run, so only this run's duplicates were removed.");
+    summary.notes.push("duplicates: run migrations/014_destinycorridors_manifest_dedupe.sql to check the whole table");
+    return;
+  }
+  // Everything this run wrote is already free of copies, so a failure here
+  // (a statement timeout, say) is reported rather than stopping the run.
+  if (!response.ok) {
+    const errorText = (await response.text()).slice(0, 200);
+    console.log(`  Failed: ${response.status} ${errorText}`);
+    summary.notes.push("duplicates: the whole-table check failed; run select destinycorridors_manifest_dedupe(); in the SQL editor");
+    return;
+  }
+  const result = await response.json();
+  console.log(`  ${result.deleted} more deleted, ${result.references_moved} references moved`);
+}
+
+// ---------------------------------------------------------------------------
 // One game's manifest
 // ---------------------------------------------------------------------------
 
@@ -620,7 +772,8 @@ async function syncDestiny2(summary) {
   }
   console.log(`  Manifest version ${manifestIndex.Response.version}`);
 
-  const names = {};
+  const gameRows = [];
+  const storedDefinitions = [];
   const typeNames = new Map();
   const itemInfo = new Map(); // hash -> { name, type, opens }
   let vendorMetadata = null;
@@ -688,8 +841,6 @@ async function syncDestiny2(summary) {
       continue;
     }
 
-    const rows = [];
-    const hashesByName = new Map();
     for (const [hashKey, definitionData] of Object.entries(allDefinitions)) {
       const hash = Number(hashKey);
       if (!Number.isFinite(hash) || definitionData.redacted) {
@@ -723,29 +874,13 @@ async function syncDestiny2(summary) {
       if (!iconOrNull) {
         iconOrNull = null;
       }
-      rows.push({ game: "d2", definition, hash, name, description: descriptionOrNull, icon: iconOrNull, data, synced_at: syncedAt });
-
-      let referenceImage = data.image;
-      if (referenceImage === null || referenceImage === undefined) {
-        referenceImage = data.screenshot;
-      }
-      referenceImages.set(`d2:${definition}:${hash}`, { icon: imagePath(icon), image: referenceImage });
-
-      const lowercaseName = name.toLowerCase();
-      if (!hashesByName.has(lowercaseName)) {
-        hashesByName.set(lowercaseName, []);
-      }
-      hashesByName.get(lowercaseName).push(hash);
+      gameRows.push({ game: "d2", definition, hash, name, description: descriptionOrNull, icon: iconOrNull, data, synced_at: syncedAt });
     }
-
-    names[definition] = hashesByName;
-    summary.counts[`d2 ${definition}`] = rows.length;
-    console.log(`  ${definition}: ${rows.length} rows${dryRunNote}`);
-    if (!isDryRun) {
-      await upsertRows(rows);
-    }
+    storedDefinitions.push(definition);
   }
-  return names;
+
+  console.log("  Writing Destiny 2's rows");
+  return storeGameRows("d2", gameRows, storedDefinitions, summary);
 }
 
 // ---------------------------------------------------------------------------
@@ -987,7 +1122,8 @@ async function syncDestiny1(summary) {
   const worldDatabase = new sqlite.DatabaseSync(databaseFile, { readOnly: true });
   const textDecoder = new TextDecoder();
 
-  const names = {};
+  const gameRows = [];
+  const storedDefinitions = [];
   const syncedAt = new Date().toISOString();
   const typeNames = new Map();
   const tables = new Set(
@@ -1041,8 +1177,6 @@ async function syncDestiny1(summary) {
         summary.notes.push(`D1: ${definition} missing from manifest`);
         continue;
       }
-      const rows = [];
-      const hashesByName = new Map();
       for (const definitionData of readTable(definition)) {
         if (definitionData.redacted) {
           continue;
@@ -1071,33 +1205,18 @@ async function syncDestiny1(summary) {
         if (!iconOrNull) {
           iconOrNull = null;
         }
-        rows.push({ game: "d1", definition, hash, name, description: descriptionOrNull, icon: iconOrNull, data: shaped.data, synced_at: syncedAt });
-
-        let referenceImage = undefined;
-        if (shaped.data !== null && shaped.data !== undefined) {
-          referenceImage = shaped.data.image;
-        }
-        referenceImages.set(`d1:${definition}:${hash}`, { icon: imagePath(icon), image: referenceImage });
-
-        const lowercaseName = name.toLowerCase();
-        if (!hashesByName.has(lowercaseName)) {
-          hashesByName.set(lowercaseName, []);
-        }
-        hashesByName.get(lowercaseName).push(hash);
+        gameRows.push({ game: "d1", definition, hash, name, description: descriptionOrNull, icon: iconOrNull, data: shaped.data, synced_at: syncedAt });
       }
-      names[definition] = hashesByName;
-      summary.counts[`d1 ${definition}`] = rows.length;
-      console.log(`  ${definition}: ${rows.length} rows${dryRunNote}`);
-      if (!isDryRun) {
-        await upsertRows(rows);
-      }
+      storedDefinitions.push(definition);
     }
     collectGearDestiny1(readTable, tables);
   } finally {
     worldDatabase.close();
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
-  return names;
+
+  console.log("  Writing Destiny 1's rows");
+  return storeGameRows("d1", gameRows, storedDefinitions, summary);
 }
 
 // ---------------------------------------------------------------------------
@@ -1567,13 +1686,17 @@ function buildGear(kind, syncedAt) {
       sourceUrls = [`https://www.light.gg/db/items/${destiny2Item.hash}/`];
     }
 
-    // References to Bungie's definitions, one entry per game that has the item.
+    // References to Bungie's definitions, one entry per game that has the
+    // item. A version left out as a duplicate is referred to by the copy
+    // that stays (same name, text and icon).
     const bungieReferenceEntries = [];
     if (destiny1Item) {
-      bungieReferenceEntries.push(["d1", { def: ITEM_DEFINITION_NAME, hash: destiny1Item.hash, icon: destiny1Item.icon }]);
+      const destiny1Hash = keeperHashOf(manifestKeepers, "d1", ITEM_DEFINITION_NAME, destiny1Item.hash);
+      bungieReferenceEntries.push(["d1", { def: ITEM_DEFINITION_NAME, hash: destiny1Hash, icon: destiny1Item.icon }]);
     }
     if (destiny2Item) {
-      bungieReferenceEntries.push(["d2", { def: ITEM_DEFINITION_NAME, hash: destiny2Item.hash, icon: destiny2Item.icon, image: destiny2Item.image }]);
+      const destiny2Hash = keeperHashOf(manifestKeepers, "d2", ITEM_DEFINITION_NAME, destiny2Item.hash);
+      bungieReferenceEntries.push(["d2", { def: ITEM_DEFINITION_NAME, hash: destiny2Hash, icon: destiny2Item.icon, image: destiny2Item.image }]);
     }
 
     // The item used for fields both games share: Destiny 2's, else Destiny 1's.
@@ -1891,6 +2014,14 @@ if (isDryRun) {
 }
 console.log(`${dryRunPrefix}Games: ${games.join(", ")}`);
 
+if (hasDatabase) {
+  console.log("Reading which Bungie entries the info base refers to");
+  referencedKeys = await loadReferencedKeys();
+  console.log(`  ${referencedKeys.size} references`);
+} else {
+  summary.notes.push("no database: duplicates were counted as if the info base referred to none of them");
+}
+
 for (const game of games) {
   let names;
   if (game === "d2") {
@@ -1906,6 +2037,10 @@ for (const game of games) {
 }
 
 await syncGear(summary);
+
+if (!isDryRun) {
+  await removeLeftoverDuplicates(summary);
+}
 
 console.log("\nSummary");
 for (const [label, rowCount] of Object.entries(summary.counts)) {

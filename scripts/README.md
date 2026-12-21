@@ -57,6 +57,29 @@ The run prints how many rows each definition gave, how many curated rows were
 linked, and how many were skipped because a name matched more than one
 definition or none. Running it again is safe: rows are updated in place.
 
+Bungie keeps many entries under several hashes (a reissued weapon, an
+ornament's copies, Earth twice). The run stores one row per entry, by the
+rule in `scripts/manifest-dedupe.mjs` (the same as
+`migrations/014_destinycorridors_manifest_dedupe.sql`): rows of one game
+with the same Bungie data kind, name (spaces at the ends trimmed), text and
+picture (missing and empty are the same) are copies. The copy the info base
+refers to stays (any curated table's `bungie` column, weapons and armour
+included; such a row is never deleted), else one from the game's latest sync
+(newest `synced_at`), else the one with the most data, else the lowest hash.
+The other copies are left out of the upsert and deleted if an earlier run
+stored them, and hashes in other rows that named them (an activity's
+destination, an item's lore, a vendor's contents ...) point at the copy that
+stays; the weapons and armour tables refer to it too. A vendor screen's
+parents are not changed, so a deleted vendor copy's screens stop being listed
+instead of showing twice under the vendor that stays. At the end the run
+calls 014's `destinycorridors_manifest_dedupe()`, which applies the same rule
+to the whole table, so a copy an earlier run stored that Bungie has since
+dropped goes as well: it is not from the latest sync, so it loses to the copy
+Bungie still has, and the next run does not write that copy only to see it
+deleted again (without 014 the run says so and goes on). Placeholder entries ("bug sdickins about ...") stay unless they are
+exact copies. The run prints how many copies it left out. A name that only
+matched copies of one entry now links its curated row.
+
 Destiny 1's manifest only comes as a zipped SQLite database, which the script
 unzips and reads with Node's built-in `node:sqlite`. That needs Node 22.5 or
 newer, and Node prints an "ExperimentalWarning: SQLite" line, which is
@@ -214,6 +237,7 @@ Node 20 or newer, no packages. Run from the repository root:
 | `node scripts/test-coop.mjs` | Co-op party play (`js/play/coop-core.js`): guardian order, intent cleaning, views per guardian with no seed, a leaver becoming a bot, over a fake game and the real Verity games. |
 | `node scripts/test-sound.mjs` | The sound player (`js/sound.js`) with a fake audio element: silent until switched on, every sound name and level, the volume (also through a gain node), nothing while the tab is hidden, a missing file or no audio support staying silent, and that no oscillator or synthesis is used. |
 | `node scripts/test-weekly.mjs` | The weekly reset parser, against `fixtures/weekly-sheet.csv`. |
+| `node scripts/test-manifest-dedupe.mjs` | The Bungie data duplicate rule, on a throwaway local Postgres 16 database it makes and drops (never the live one; the server in `/home/pgtest` on port 55432 by default, started if it is down, or set `DEDUPE_TEST_PGHOST`, `DEDUPE_TEST_PGPORT`, `DEDUPE_TEST_PGUSER`): migration 014 and the dry run queries against a hand-made manifest (a referenced copy, two referenced copies, null and empty text and pictures, trimmed names, other pictures, other games, placeholders, rows with no kind, data lengths with emoji, escapes and big numbers, moved hashes, a vendor screen's parents left alone, running it twice, copies an earlier run left that lose to the copy Bungie still has), that the dry run's safety check (c) is empty and can fail, `scripts/manifest-dedupe.mjs` keeping exactly the same rows, and `sync-bungie.mjs` itself against a fake Bungie and database (what it upserts, deletes and links, nothing written on a dry run, and nothing left for 014 to delete). |
 | `node scripts/test-fame.mjs` | The wiki fame score in `sync-fame.mjs`, without asking any wiki or database: the formula on made-up answers (log scale, each kind on its own, Destinypedia first and Fandom alone at half weight, no page), the titles an answer is looked up under (accented spellings, places before "of the"), pages that are about something else (a bracketed note, a Crucible map, an emblem, a noted version beside a plain page), a malformed source link, the requests `--write` sends (upserts, then deleting rows it did not write), that answers with no page are not stored, and the User-Agent's public contact. |
 
 Destinillion's fixtures are in `fixtures/destinillion/`:

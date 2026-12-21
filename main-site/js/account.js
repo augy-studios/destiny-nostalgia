@@ -19,6 +19,7 @@
 
 import { call, ApiError, errorText, getToken, setToken, clearToken } from "./api.js";
 import { escapeHtml, hydrateIcons, openModal, closeModal, toast, relativeTime } from "./ui.js";
+import { showPictures } from "./image-blob.js";
 import { pickInfobasePage, findInfobasePage, TABLE_LABELS } from "./infobase-picker.js";
 
 const CATEGORIES = {
@@ -37,8 +38,9 @@ const STATUS_KIND = { pending: "warn", approved: "ok", rejected: "error" };
 const OFFLINE_TEXT = "You need to be online to use accounts.";
 // Pictures are shrunk so their longest side is at most this many pixels.
 const MAX_IMAGE_SIDE_PIXELS = 1600;
-// Pictures larger than this many bytes (5 MB) are not uploaded.
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+// Pictures larger than this many bytes (3 MB) are not uploaded. The server
+// takes the picture inside a JSON request, which has a size limit.
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 
 let root = null;
 let user = null; // the signed-in account, or null
@@ -200,6 +202,7 @@ export function mount(container) {
   container.addEventListener("submit", onSubmit);
   container.addEventListener("change", onChange);
   container.addEventListener("input", onInput);
+  container.addEventListener("picture-error", onPictureError);
   window.addEventListener("online", syncOnlineStatus);
   window.addEventListener("offline", syncOnlineStatus);
   ensureConfirm();
@@ -223,6 +226,19 @@ export function show() {
   if (panel === "auth" && getToken() && !user) {
     restore().then(render);
   }
+}
+
+// A question picture that could not be fetched is swapped for a short note,
+// so there is no broken picture icon on the card.
+function onPictureError(event) {
+  const failedElement = event.target;
+  if (!(failedElement instanceof HTMLImageElement)) {
+    return;
+  }
+  const note = document.createElement("p");
+  note.className = "muted q-credit";
+  note.textContent = "That picture didn't load. Try again in a moment.";
+  failedElement.replaceWith(note);
 }
 
 // Shows or hides the "needs a connection" banner when the network changes.
@@ -268,6 +284,7 @@ function render() {
       ${body}
     </div>`;
   hydrateIcons(root);
+  showPictures(root);
 }
 
 // The card with the "Sign in" and "Create account" tabs and the form that
@@ -422,6 +439,7 @@ function refreshBody() {
   }
   body.innerHTML = sectionHtml();
   hydrateIcons(body);
+  showPictures(body);
   if (editor) {
     lookUpPickNames();
   }
@@ -513,8 +531,8 @@ function questionCard(question, actions, extra = "") {
   const statusLabel = labelOrEscapedKey(STATUS_LABELS, question.status);
 
   let imageHtml = "";
-  if (question.image_url) {
-    imageHtml = `<img class="q-image" src="${escapeHtml(question.image_url)}" alt="Screenshot for this question" loading="lazy">`;
+  if (question.has_image) {
+    imageHtml = `<img class="q-image" data-question-image="${escapeHtml(question.id)}" data-image-version="${escapeHtml(valueOrDefault(question.image_version, ""))}" alt="Screenshot for this question" decoding="async">`;
   }
   let imageCreditHtml = "";
   if (question.image_credit) {
@@ -589,6 +607,15 @@ function questionsHtml() {
 
 // ---------------------------------------------------------------- question form
 
+// What a draft sends as `image` before anything changes: "keep" when the
+// question already has a picture, otherwise null (no picture).
+function initialImageField(source) {
+  if (source.has_image) {
+    return "keep";
+  }
+  return null;
+}
+
 // Opens the question form. `mode` is "mine" (writing my own question) or
 // "admin" (an admin editing someone's question). `question` is the question
 // to edit, or null/undefined to start a blank one.
@@ -622,10 +649,14 @@ function openEditor(mode, question) {
     // up after the form shows: "" not looked up yet, null not found.
     infobase_name: "",
     requires_name: "",
-    // Image state: the path already saved, a new blob waiting to upload, or
-    // a path uploaded by an earlier failed save (never uploaded twice).
-    image_path: valueOrDefault(source.image_path, null),
-    image_url: valueOrDefault(source.image_url, null),
+    // Image state: has_image / image_version say whether a picture is already
+    // saved (shown by its question id, never by an address). `image` is what
+    // the next save sends: "keep" the saved picture, null for none, or the
+    // handle of a new upload (a retry after a failed save reuses it, so a
+    // picture is never uploaded twice). `blob` is a new picture waiting to upload.
+    has_image: Boolean(source.has_image),
+    image_version: valueOrDefault(source.image_version, null),
+    image: initialImageField(source),
     blob: null,
     blobUrl: null,
     fileExtension: null,
@@ -655,9 +686,14 @@ function closeEditor() {
 // The HTML of the question form, filled in from the `editor` object.
 function editorHtml() {
   const draft = editor;
-  let previewUrl = draft.blobUrl;
-  if (!previewUrl) {
-    previewUrl = draft.image_url;
+  let previewHtml = "";
+  let hasPreview = false;
+  if (draft.blobUrl) {
+    previewHtml = `<img class="q-image" src="${draft.blobUrl}" alt="Chosen screenshot preview">`;
+    hasPreview = true;
+  } else if (draft.has_image && draft.id) {
+    previewHtml = `<img class="q-image" data-question-image="${escapeHtml(draft.id)}" data-image-version="${escapeHtml(valueOrDefault(draft.image_version, ""))}" alt="Saved screenshot preview" decoding="async">`;
+    hasPreview = true;
   }
 
   let heading = "New question";
@@ -690,11 +726,9 @@ function editorHtml() {
     })
     .join("");
 
-  let previewHtml = "";
   let chooseImageLabel = "Choose image";
   let removeImageButtonHtml = "";
-  if (previewUrl) {
-    previewHtml = `<img class="q-image" src="${escapeHtml(previewUrl)}" alt="Chosen screenshot preview">`;
+  if (hasPreview) {
     chooseImageLabel = "Replace image";
     removeImageButtonHtml = `<button class="btn btn-quiet small" type="button" data-act="remove-image">${icon("trash")} Remove image</button>`;
   }
@@ -748,7 +782,7 @@ function editorHtml() {
           <button class="btn small" type="button" data-act="pick-image" aria-describedby="qImgLabel">${icon("image")} ${chooseImageLabel}</button>
           ${removeImageButtonHtml}
         </div>
-        <p class="hint muted">We shrink it to 1600 pixels on the longest side and save it as webp before uploading. 5 MB max.</p>
+        <p class="hint muted">We shrink it to 1600 pixels on the longest side and save it as webp before uploading. 3 MB max.</p>
         <label class="field-label" for="qCredit">Image credit (optional)</label>
         <input class="field" id="qCredit" name="image_credit" maxlength="80" value="${escapeHtml(draft.image_credit)}">
       </div>
@@ -1078,22 +1112,20 @@ async function saveQuestion() {
 
   try {
     if (draft.blob) {
-      const uploadTarget = await call(
+      const uploadReply = await call(
         "POST",
         "/api/questions/upload",
-        { content_type: draft.blob.type, size: draft.blob.size },
-        { auth: true },
+        { content_type: draft.blob.type, data: await blobToBase64(draft.blob) },
+        { auth: true, timeout: 60000 },
       );
-      await putImage(uploadTarget.url, draft.blob);
-      draft.image_path = uploadTarget.path;
-      draft.image_url = uploadTarget.image_url;
+      draft.image = uploadReply.upload;
       draft.blob = null; // uploaded once; a retry after a failed save reuses it
     }
     const fields = {
       category: draft.category,
       games: draft.games,
       prompt: draft.prompt.trim(),
-      image_path: draft.image_path,
+      image: draft.image,
       image_credit: trimmedOrNull(draft.image_credit),
       choices: draft.choices.map((choice) => {
         return choice.trim();
@@ -1136,22 +1168,20 @@ async function saveQuestion() {
   }
 }
 
-// Uploads the picture to the signed storage address the server gave us.
-// Throws an ApiError when the upload fails or the connection is down.
-async function putImage(url, blob) {
-  // Same body shape the storage client sends for a signed upload.
-  const body = new FormData();
-  body.append("cacheControl", "3600");
-  body.append("", blob);
-  let response = null;
-  try {
-    response = await fetch(url, { method: "PUT", headers: { "x-upsert": "false" }, body });
-  } catch {
-    throw new ApiError(0, "offline", OFFLINE_TEXT);
-  }
-  if (!response.ok) {
-    throw new ApiError(response.status, "upload_failed", "Couldn't upload the image. Try again.");
-  }
+// Turns a picture file into base64 text, which is how it travels to the server
+// inside a JSON request. Returns just the base64 characters.
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => {
+      const dataUrl = String(reader.result);
+      resolve(dataUrl.slice(dataUrl.indexOf(",") + 1));
+    });
+    reader.addEventListener("error", () => {
+      reject(new ApiError(0, "read_failed", "Couldn't read that image. Try another one."));
+    });
+    reader.readAsDataURL(blob);
+  });
 }
 
 // ---------------------------------------------------------------- image resize
@@ -1186,7 +1216,7 @@ function toBlob(canvas, type, quality) {
 
 // Scales so the longest side is at most 1600 px, never upscaling, then
 // encodes webp at 0.85 (jpeg where the browser cannot) and steps the quality
-// down if it is still over 5 MB.
+// down if it is still over 3 MB.
 async function shrink(file) {
   const bitmap = await loadBitmap(file);
   let width = bitmap.width;
@@ -1811,7 +1841,7 @@ async function onClick(event) {
       if (editor.blobUrl) {
         URL.revokeObjectURL(editor.blobUrl);
       }
-      Object.assign(editor, { blob: null, blobUrl: null, image_path: null, image_url: null });
+      Object.assign(editor, { blob: null, blobUrl: null, has_image: false, image_version: null, image: null });
       refreshBody();
       return;
 

@@ -6,12 +6,13 @@
 
 import { hydrateIcons, escapeHtml } from "./ui.js";
 import { navigate } from "./router.js";
+import { showPictures } from "./image-blob.js";
 import { listGames } from "./games/index.js";
 import { loadWeekly, renderHomeWeek, homeWeekSkeletonHtml } from "./weekly.js";
 
-// Only icon paths of this shape (a slash, then letters, digits and a few
-// symbols) are allowed into the image address.
-const BUNGIE_PATH = /^\/[\w\-./%]+$/;
+// The icon arrives as a picture token (see js/image-blob.js); anything else
+// is not shown.
+const PICTURE_TOKEN = /^~[A-Za-z0-9_-]{40,400}$/;
 
 // The feature cards in the middle of the page.
 const CARDS = [
@@ -115,7 +116,7 @@ export function mount(container) {
             <a class="btn btn-quiet home-chip" href="/boards"><span data-icon="trophy"></span><span>Leaderboards</span></a>
           </div>
         </div>
-        <img class="home-ghost" src="/images/ghost.png" alt="" width="280" height="280" />
+        <img class="home-ghost" data-picture="/images/ghost.png" alt="" width="280" height="280" />
       </section>
 
       ${gamesBandHtml}
@@ -155,6 +156,7 @@ export function mount(container) {
       </div>
     </div>`;
   hydrateIcons(container);
+  showPictures(container);
 
   // Plain left clicks on the chips move around inside the app without a
   // page reload; every other kind of click is left to the browser.
@@ -280,8 +282,8 @@ async function loadLore(container) {
     }
     const path = `/infobase/bungie/lore/${row.game}-lore-${row.hash}`;
     let iconHtml = "";
-    if (typeof row.icon === "string" && BUNGIE_PATH.test(row.icon)) {
-      iconHtml = `<img class="home-lore-img" src="https://www.bungie.net${escapeHtml(row.icon)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">`;
+    if (typeof row.icon === "string" && PICTURE_TOKEN.test(row.icon)) {
+      iconHtml = `<img class="home-lore-img" data-picture="${row.icon}" alt="" decoding="async">`;
     }
     let gameBadge = "D2";
     if (row.game === "d1") {
@@ -303,6 +305,10 @@ async function loadLore(container) {
       navigate(path);
     });
     hydrateIcons(loreSlot);
+    showPictures(loreSlot);
+    loreSlot.addEventListener("picture-error", (event) => {
+      event.target.remove();
+    });
   } catch (error) {
     loreSlot.innerHTML = `<p class="muted">Can't load today's lore right now.</p>`;
     throw error;

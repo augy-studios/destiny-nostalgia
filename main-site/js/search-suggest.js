@@ -16,6 +16,7 @@
 import { call } from "./api.js";
 import { escapeHtml, hydrateIcons } from "./ui.js";
 import { navigate, onRoute, pathForView } from "./router.js";
+import { showPictures } from "./image-blob.js";
 
 // Fewer characters than this give no suggestions: one letter matches almost
 // everything, so the list would be noise.
@@ -337,7 +338,7 @@ function markedNameHtml(name, query, queryWords) {
 
 // One thing that can be suggested. group is a GROUPS id; label is the small
 // line under the name; iconName is a js/icons.js icon, shown when there is
-// no picture or it cannot load; picturePath is a bungie.net path or null.
+// no picture or it cannot load; picturePath is a picture token or null.
 function makeEntry({ group, name, aliases = [], label, path, iconName, picturePath = null }) {
   const foldedAliases = aliases
     .filter((alias) => {
@@ -849,6 +850,7 @@ function renderSuggestions() {
   html += searchRowHtml(suggestions.length - 1, typedText);
   suggestionList.innerHTML = html;
   hydrateIcons(suggestionList);
+  showPictures(suggestionList);
 
   let newHighlight = -1;
   if (previousKey !== null) {
@@ -1161,10 +1163,10 @@ export function initSearchSuggest({ onSearchEverything }) {
     chooseSuggestion(Number(optionElement.dataset.suggestionIndex), { isTouch });
   });
   // A Bungie picture that cannot load (offline, or gone) is removed, which
-  // leaves the site's own icon underneath showing. Error events do not
-  // bubble, so this listens on the way down.
+  // leaves the site's own icon underneath showing. The picture-error event
+  // comes from js/image-blob.js and bubbles up to the list.
   suggestionList.addEventListener(
-    "error",
+    "picture-error",
     (event) => {
       const failedElement = event.target;
       if (failedElement instanceof HTMLImageElement) {

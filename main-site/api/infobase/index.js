@@ -32,6 +32,10 @@
 //                                         one entry in full -> { entry, refs, curated,
 //                                         parents, screens, foundIn, toldBy }
 //
+// Pictures are never sent as Bungie addresses: every icon and image in a reply
+// is a picture token (api/_lib/picture-token.js) that /api/image turns back
+// into the picture. Weapons rows also carry `aims` (where Close Up zooms in).
+//
 // Everything here is public data, so replies are cacheable at the edge. No
 // account or game data is ever read here, and every query names the exact
 // columns it needs (nothing is selected with *).
@@ -39,6 +43,8 @@
 import { createHash } from "node:crypto";
 import { endpoint, HttpError } from "../_lib/http.js";
 import { rest, restAll, restCounted, callRemoteProcedure } from "../_lib/supabase.js";
+import { keyFingerprint, pictureToken, tokenizeBungieReference } from "../_lib/picture-token.js";
+import { storedAims } from "../../js/games/close-up.js";
 
 // The columns every curated table shares, in the order the page reads them.
 // The row id and update stamp stay on the server. The sort order is sent:
@@ -101,11 +107,33 @@ async function readColumns(tableName, read) {
   }
 }
 
+// The rows of a curated table as the page may see them: every picture path in
+// the "bungie" column is a picture token (the page never learns where a
+// picture lives; /api/image turns a token back into the picture). Weapons
+// rows also carry `aims`, where Close Up zooms in on that weapon's picture,
+// worked out here from the raw path, because the page only has the token.
+function presentRows(tableName, rows) {
+  if (!Array.isArray(rows)) {
+    return rows;
+  }
+  return rows.map((row) => {
+    const presented = { ...row, bungie: tokenizeBungieReference(row.bungie) };
+    if (tableName === "weapons" && row.bungie && row.bungie.d2 && typeof row.bungie.d2.image === "string") {
+      const aims = storedAims(row.bungie.d2.image);
+      if (aims !== null) {
+        presented.aims = aims;
+      }
+    }
+    return presented;
+  });
+}
+
 // Every row of one curated table, in display order.
-function fetchTable(tableName) {
-  return readColumns(tableName, (columns) => {
+async function fetchTable(tableName) {
+  const rows = await readColumns(tableName, (columns) => {
     return restAll(`destinycorridors_${tableName}?select=${columns}&order=sort_order.asc,name.asc,id.asc`);
   });
+  return presentRows(tableName, rows);
 }
 
 // One page (PAGE_SIZE rows) of a paged table. `more` says whether another
@@ -120,11 +148,14 @@ async function fetchPage(tableName, page) {
   if (rows === null || rows === undefined) {
     rows = [];
   }
-  return { table: tableName, page, rows, more: rows.length === PAGE_SIZE };
+  return { table: tableName, page, rows: presentRows(tableName, rows), more: rows.length === PAGE_SIZE };
 }
 
 // The newest write and the highest id: the sync stamps every row it writes,
-// so this moves on each sync, and on any row added.
+// so this moves on each sync, and on any row added. The end of the version
+// ("t1-" and a stamp of the picture key) changes when the rows' format or
+// the key does, so a saved copy holding raw paths or tokens of another key is
+// loaded again.
 async function pagedVersion(tableName) {
   const newestRows = await rest(`destinycorridors_${tableName}?select=updated_at&order=updated_at.desc&limit=1`);
   const lastRows = await rest(`destinycorridors_${tableName}?select=id&order=id.desc&limit=1`);
@@ -136,7 +167,7 @@ async function pagedVersion(tableName) {
   if (lastRows && lastRows[0] && lastRows[0].id !== null && lastRows[0].id !== undefined) {
     lastId = lastRows[0].id;
   }
-  return { table: tableName, version: `${newestStamp}/${lastId}` };
+  return { table: tableName, version: `${newestStamp}/${lastId}/t1-${keyFingerprint()}` };
 }
 
 // Every name in a paged table, and nothing else: small enough for one reply.
@@ -192,6 +223,15 @@ async function bundle(request, response) {
   return { version, tables };
 }
 
+// The token for a Bungie picture path, or null when there is none (or it is
+// not a usable path).
+function tokenOrNull(path) {
+  if (typeof path !== "string" || path === "") {
+    return null;
+  }
+  return pictureToken(path);
+}
+
 const DEFINITION_PATTERN = /^Destiny[A-Za-z]{2,60}Definition$/;
 
 // Searches Bungie's manifest by name for one kind of definition. Returns
@@ -227,7 +267,9 @@ async function searchManifest(query) {
   const rows = await rest(path);
   let results = [];
   if (rows) {
-    results = rows;
+    results = rows.map((row) => {
+      return { ...row, icon: tokenOrNull(row.icon) };
+    });
   }
   return { results };
 }
@@ -496,19 +538,14 @@ function entryOf(row, isFull) {
     description = `${description.slice(0, 277).trimEnd()}\u2026`;
   }
 
-  let icon = row.icon;
-  if (!icon) {
-    icon = null;
-  }
+  const icon = tokenOrNull(row.icon);
   let image = null;
   if (isFull) {
-    image = row.image;
-    if (!image) {
-      image = row.screenshot;
+    let imagePath = row.image;
+    if (!imagePath) {
+      imagePath = row.screenshot;
     }
-    if (!image) {
-      image = null;
-    }
+    image = tokenOrNull(imagePath);
   }
   return {
     game: row.game,

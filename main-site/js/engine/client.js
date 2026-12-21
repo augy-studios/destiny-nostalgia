@@ -33,6 +33,7 @@ import { packLog } from "./record.js";
 import { evaluate } from "./rules.js";
 import { GameSession } from "./session.js";
 import { newSeed, parseSeed } from "./seed.js";
+import { PICTURE_TOKEN } from "../games/weapons.js";
 
 // Where an unfinished server-timed daily run is kept (see the top of the file).
 const UNFINISHED_RUN_KEY = "destinycorridors.dailyRun";
@@ -229,12 +230,35 @@ function restoredSession(definition, seed, context, stored) {
   return session;
 }
 
+// Whether a stored context still names a picture by its raw path. Runs kept
+// in this browser before pictures were hidden do: the page can no longer show
+// those, so such a run is let go rather than resumed with pictures that never
+// load. Games with no pictures never ask the converter, so they are never
+// flagged.
+function hasRawPictureReference(definition, context) {
+  if (typeof definition.mapPictures !== "function") {
+    return false;
+  }
+  let isRaw = false;
+  definition.mapPictures(context, (reference) => {
+    if (!PICTURE_TOKEN.test(reference)) {
+      isRaw = true;
+    }
+    return reference;
+  });
+  return isRaw;
+}
+
 // The run for a kept unfinished run, as startGame returns it, with
 // `resumed` set to the play module's extra record (or {}). null when it
 // cannot be read (then it is forgotten).
 function resumedRun(definition, stored) {
   const seed = parseSeed(stored.seed);
   if (seed === null || seed.code !== definition.code) {
+    forgetUnfinishedRun(stored.gameId);
+    return null;
+  }
+  if (hasRawPictureReference(definition, stored.context)) {
     forgetUnfinishedRun(stored.gameId);
     return null;
   }
