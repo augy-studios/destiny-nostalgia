@@ -84,6 +84,9 @@ export function attach(element, party) {
     if (gameDefinition && typeof gameDefinition.scoreLabel === "string" && gameDefinition.scoreLabel !== "") {
       scoreLabel = gameDefinition.scoreLabel;
     }
+    if (gameDefinition && typeof gameDefinition.scoreUnit === "string" && gameDefinition.scoreUnit !== "") {
+      scoreLabel = `${scoreLabel} (${gameDefinition.scoreUnit})`;
+    }
     const rows = rowsSorted()
       .map((row, rowIndex) => {
         const isYou = row.pid === current.me;

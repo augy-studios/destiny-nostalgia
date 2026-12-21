@@ -1,12 +1,18 @@
-// Sharing: seeds and replays. A seed is copied as text. A replay becomes a
-// short link, /?r=<7 characters>, when the server can keep it, and otherwise a
-// long link that carries the whole log in its address and so works offline:
+// Sharing: seeds, replays and scores. A seed is copied as text. A replay
+// becomes a short link, /?r=<7 characters>, when the server can keep it, and
+// otherwise a long link that carries the whole log in its address and so
+// works offline:
 //   /?watch=<packed log>&seed=<seed>&game=<id>&ctx=<packed context>
+// "Share my score" is always a short link, /s/<7 characters>, to the score
+// page (js/engine/score-view.js); with no short link there is nothing to
+// share, so it says so.
 
-import { call } from "../api.js";
+import { ApiError, call, clientKey, errorText } from "../api.js";
 import { copyText, shareOrCopy, toast } from "../ui.js";
 import { getGame } from "../games/index.js";
+import { dayOf } from "../games/destinillion.js";
 import { packJson, packLog, unpackJson, unpackLog } from "./record.js";
+import { scoreShareMessage } from "./score-message.js";
 import { parseSeed } from "./seed.js";
 
 // Copies a seed for pasting somewhere else. Takes seed text or a parsed seed
@@ -187,4 +193,75 @@ export async function resolveReplayLink(link) {
     return { error: "That replay link looks broken or cut off, so we can't play it." };
   }
   return { game: raw.game, seed: seed.text, context, log };
+}
+
+// The score links already made, by finished result: the promise of { url },
+// so pressing Share my score again reuses the link. A failed promise is
+// dropped so it can be tried again.
+const scoreLinks = new WeakMap();
+
+// The short link to a finished game's score page: { url }. Kept per result,
+// so pressing the button again reuses it. A game the server finished is
+// shared by its game id and this browser's key (the server works the page
+// out from its own row); a game it never saw (offline, a party) is sent the
+// way a replay is, and its page says it was not checked. Throws an ApiError
+// with a message fit to show.
+export function scoreLink(run, result) {
+  if (scoreLinks.has(result)) {
+    return scoreLinks.get(result);
+  }
+  const linkPromise = makeScoreLink(run, result);
+  scoreLinks.set(result, linkPromise);
+  linkPromise.catch(() => {
+    scoreLinks.delete(result);
+  });
+  return linkPromise;
+}
+
+// Asks the server for the link (see scoreLink).
+async function makeScoreLink(run, result) {
+  let body = null;
+  if (run.ticket && result.verified) {
+    body = { game_id: run.ticket.game_id, client_key: clientKey() };
+  } else if (run.ticket) {
+    throw new ApiError(0, "not_sent", "Your score hasn't reached our server yet, so we can't make a link for it.");
+  } else {
+    body = { game: run.definition.id, seed: run.seed.text, context: run.context, packed: result.packed };
+  }
+  const { id } = await call("POST", "/api/score/save", body);
+  return { url: new URL(`/s/${id}`, location.origin).toString() };
+}
+
+// Shares a finished game's score link with the share sheet, or copies it,
+// and says what happened. The words are the score and what the link opens
+// (js/engine/score-message.js). If the link can't be made it says so and
+// shares nothing: there is no text fallback.
+export async function shareScoreLink({ run, result }) {
+  let link = null;
+  try {
+    link = await scoreLink(run, result);
+  } catch (error) {
+    if (error.code === "offline") {
+      toast("You need a connection to make a link for your score.", { kind: "error" });
+    } else if (error.code === "not_sent") {
+      toast(error.message, { kind: "error" });
+    } else {
+      toast(errorText(error, "We couldn't make a link for your score. Give it another go in a moment."), { kind: "error" });
+    }
+    return null;
+  }
+  let day = null;
+  if (run.context !== null && run.context !== undefined && typeof run.context.d === "string") {
+    day = run.context.d;
+  } else if (typeof run.day === "string") {
+    day = run.day;
+  }
+  const message = scoreShareMessage({ definition: run.definition, score: result.score, day: day, today: dayOf(Date.now()) });
+  const outcome = await shareOrCopy({ title: `Destiny Corridors Trivia: ${run.definition.title}`, text: message, url: link.url });
+  if (outcome === "copied") {
+    toast("Link copied. Paste it wherever you like.", { kind: "ok" });
+  } else if (outcome === "failed") {
+    toast("Couldn't copy the link. Give it another go.", { kind: "error" });
+  }
+  return { url: link.url, outcome: outcome };
 }

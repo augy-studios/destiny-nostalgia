@@ -55,13 +55,16 @@
 
 import { call, clientKey, errorText } from "../api.js";
 import { getSettings, onSettingsChange, openSettings } from "../settings.js";
-import { copyText, escapeHtml, formatDay, hydrateIcons } from "../ui.js";
+import { escapeHtml, formatDay, hydrateIcons } from "../ui.js";
 import { icons } from "../icons.js";
 import { forgetUnfinishedRun, readUnfinishedRun, rewindSession, saveUnfinishedRun, setStartOptions } from "../engine/client.js";
 import { packLog } from "../engine/record.js";
+import { shareScoreLink } from "../engine/share.js";
+import { getGame } from "../games/index.js";
+import { parseSeed } from "../engine/seed.js";
 import { BONUS_BASE, MAX_SENDS, PROMPT_COUNT, PROMPT_SECONDS, RARITY_TIERS, TURN_SECONDS_CHOICES, acceptsOf, dayOf, dayWindow, loadKindEntries, promptView, revealView } from "../games/destinillion.js";
 import { answerId, idIndex, resolve, suggest } from "../games/destinillion-names.js";
-import { ROUTE_END, STOPS, nextStopAfter, stopIndexForDistance } from "../games/destinillion-route.js";
+import { DISTANCE_UNIT, ROUTE_END, STOPS, distanceText, nextStopAfter, stopIndexForDistance } from "../games/destinillion-route.js";
 import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
@@ -398,17 +401,6 @@ function totalDistanceOf(reveals) {
   return total;
 }
 
-// A tier's label from its id, for the stored record ("" when unknown).
-function tierLabelOf(tierId) {
-  const tier = RARITY_TIERS.find((candidate) => {
-    return candidate.id === tierId;
-  });
-  if (tier === undefined) {
-    return "";
-  }
-  return tier.label;
-}
-
 // A share's band as a sentence opening for "How to play": "Fewer than 0.25%
 // of players said it", "Between 1% and 3% of players said it" or "At least
 // 15% of players said it".
@@ -446,10 +438,10 @@ function sentenceTitle(stop) {
 
 // Where a distance has taken the ship, as words for a sentence: "Titan,
 // Saturn", "the Reef, the Asteroid Belt", or "beyond the edge of the system,
-// 300 past Kepler".
+// 300 million km past Kepler".
 function placeWords(distance) {
   if (distance > ROUTE_END) {
-    return `beyond the edge of the system, ${formatNumber(distance - ROUTE_END)} past Kepler`;
+    return `beyond the edge of the system, ${distanceText(distance - ROUTE_END)} past Kepler`;
   }
   const stop = STOPS[stopIndexForDistance(distance)];
   let words = sentenceTitle(stop);
@@ -506,7 +498,7 @@ function isAtStop(distance) {
 //     looks ahead to the next stop's body)
 function placeCard(distance) {
   if (distance > ROUTE_END) {
-    return { overline: "Past the edge", title: "Beyond the edge", line: `${formatNumber(distance - ROUTE_END)} past Kepler` };
+    return { overline: "Past the edge", title: "Beyond the edge", line: `${distanceText(distance - ROUTE_END)} past Kepler` };
   }
   const reached = STOPS[stopIndexForDistance(distance)];
   if (isAtStop(distance)) {
@@ -527,7 +519,7 @@ function placeCard(distance) {
   if (legFraction >= 0.7) {
     overline = "Approaching";
   }
-  return { overline: overline, title: next.title, line: `${formatNumber(Math.round(next.distance - distance))} to go` };
+  return { overline: overline, title: next.title, line: `${distanceText(Math.round(next.distance - distance))} to go` };
 }
 
 // Where a run ended, as a title: the stop it reached ("Titan") when it
@@ -543,25 +535,26 @@ function restTitle(distance) {
   return `Past ${sentenceTitle(reached)}`;
 }
 
-// The journey view's accessible name: "Your ship at the Tower, distance 0",
-// "Your ship just past Mars, distance 1,720", "Your ship between Mars and the
-// Reef, distance 1,800" or "Your ship beyond the edge, 300 past Kepler".
+// The journey view's accessible name: "Your ship at the Tower, distance 0
+// million km", "Your ship just past Mars, distance 1,720 million km", "Your
+// ship between Mars and the Reef, distance 1,800 million km" or "Your ship
+// beyond the edge, 300 million km past Kepler".
 function journeyLabel(distance) {
   if (distance > ROUTE_END) {
-    return `Your ship beyond the edge of the system, ${formatNumber(distance - ROUTE_END)} past Kepler, distance ${formatNumber(distance)}`;
+    return `Your ship beyond the edge of the system, ${distanceText(distance - ROUTE_END)} past Kepler, distance ${distanceText(distance)}`;
   }
   const reached = STOPS[stopIndexForDistance(distance)];
   if (distance === reached.distance) {
-    return `Your ship at ${sentenceTitle(reached)}, distance ${formatNumber(distance)}`;
+    return `Your ship at ${sentenceTitle(reached)}, distance ${distanceText(distance)}`;
   }
   if (distance - reached.distance <= ARRIVE_WINDOW) {
-    return `Your ship just past ${sentenceTitle(reached)}, distance ${formatNumber(distance)}`;
+    return `Your ship just past ${sentenceTitle(reached)}, distance ${distanceText(distance)}`;
   }
   const next = nextStopAfter(distance);
   if (next === null) {
-    return `Your ship past ${sentenceTitle(reached)}, distance ${formatNumber(distance)}`;
+    return `Your ship past ${sentenceTitle(reached)}, distance ${distanceText(distance)}`;
   }
-  return `Your ship between ${sentenceTitle(reached)} and ${sentenceTitle(next)}, distance ${formatNumber(distance)}`;
+  return `Your ship between ${sentenceTitle(reached)} and ${sentenceTitle(next)}, distance ${distanceText(distance)}`;
 }
 
 // The sentence about stops a flight reached, for the screen reader: "Arrived
@@ -637,11 +630,11 @@ export function rulesHtml(gameDefinition) {
   const tiersRarestFirst = RARITY_TIERS.slice().reverse();
   const tierItems = tiersRarestFirst
     .map((tier) => {
-      let distanceText = `${formatNumber(tier.lowBase)} to ${formatNumber(tier.highBase)}`;
+      let rangeText = `${formatNumber(tier.lowBase)} to ${distanceText(tier.highBase)}`;
       if (tier.lowBase === tier.highBase) {
-        distanceText = formatNumber(tier.highBase);
+        rangeText = distanceText(tier.highBase);
       }
-      return `<li>${tierChipHtml(tier.id, tier.label)} <span>${bandText(tier)}, so you fly ${distanceText}.</span></li>`;
+      return `<li>${tierChipHtml(tier.id, tier.label)} <span>${bandText(tier)}, so you fly ${rangeText}.</span></li>`;
     })
     .join("");
   let seconds = PROMPT_SECONDS;
@@ -658,7 +651,7 @@ export function rulesHtml(gameDefinition) {
     <p>Type a name and hit Enter. If it doesn't fit, the box shakes and you can go again straight away, as many times as the clock allows (up to ${MAX_SENDS}). Your first right answer is the one that counts, and the next prompt comes up on its own. The suggestions are there to help with spelling, and typos, old names and nicknames all work. If what you typed is only close to a name, you'll get a "Did you mean …?" first, so you don't waste a try.</p>
     <p><strong>Daily</strong> is the same set for everyone, and it changes every day at 17:00 UTC. You get one ranked run a day, and everyone gets ${seconds} seconds a prompt so it stays fair. The clock keeps going if you leave the page or lose your connection. You can come back and carry on, but any prompt that ran out while you were gone counts as a stall. One in a Destinillion only turns up in the Daily, because it needs real player numbers behind it.</p>
     <p><strong>Unlimited</strong> gives you random practice sets that never go on the leaderboard, and you can pick ${PROMPT_SECONDS}, ${otherChoices.join(" or ")} seconds a prompt. If you play online and answer each one within ${PROMPT_SECONDS} seconds, your answers help work out how popular each answer really is. Party games, offline games and pasted seeds don't count towards that.</p>
-    <p>Every so often a set ends with a bonus question from the community. You only get one go at it, and getting it right flies you ${BONUS_BASE} further.</p>
+    <p>Every so often a set ends with a bonus question from the community. You only get one go at it, and getting it right flies you ${distanceText(BONUS_BASE)} further.</p>
     <p>Sound starts off. You can turn it on from the game screen or in Settings, and anything a sound tells you also shows up on screen.</p>
     <details class="dn-credits">
       <summary>Pictures, sounds and 3D</summary>
@@ -706,7 +699,7 @@ function streakText(record) {
 }
 
 // Optional host.js hook: extras on the start page under the start panel.
-// Daily: "Today's set · new set in 3 h 12 min", "You flew 3,550 today" from
+// Daily: "Today's set · new set in 3 h 12 min", "You flew 3,550 million km today" from
 // localStorage, "Continue today's run" for a run a reload interrupted, and a
 // Play Unlimited button when the Daily set cannot be started.
 // Unlimited: "Practice sets. Not ranked.", which runs help the answer
@@ -837,7 +830,7 @@ export function mountIntro(element, gameDefinition) {
       if (streak !== "") {
         streakHtml = ` <span class="dn-streak">${escapeHtml(streak)}</span>`;
       }
-      playedElement.innerHTML = `<strong>You flew ${escapeHtml(formatNumber(score))} today</strong> and reached ${escapeHtml(placeWords(score))}.${streakHtml}`;
+      playedElement.innerHTML = `<strong>You flew ${escapeHtml(distanceText(score))} today</strong> and reached ${escapeHtml(placeWords(score))}.${streakHtml}`;
     }
     offerElement.hidden = !(isDaily && kept === null && unlimitedId !== null && (isPlayedToday || isStartErrorShowing()));
     // The offer already says Unlimited has more time: one pitch is enough.
@@ -1066,14 +1059,14 @@ export function play(element, run, callbacks) {
           <span class="dn-track" aria-hidden="true"><span class="dn-fill"></span></span>
         </div>
         ${partyTimeHtml}
-        <p class="dn-distance"><span class="dn-distance-label">Distance</span> <strong class="dn-distance-value">0</strong></p>
+        <p class="dn-distance"><span class="dn-distance-label">Distance</span> <strong class="dn-distance-value">0</strong> <span class="dn-distance-unit">${DISTANCE_UNIT}</span></p>
         <div class="dn-sound"></div>
       </div>
       <div class="dn-main">
-        <div class="dn-journey" role="img" aria-label="Your ship at the Tower, distance 0">
+        <div class="dn-journey" role="img" aria-label="Your ship at the Tower, distance 0 ${DISTANCE_UNIT}">
           <div class="dn-scene"></div>
           <div class="dn-place"><p class="dn-place-over"></p><p class="dn-place-title"></p><p class="dn-place-line"></p></div>
-          <div class="dn-meter"><p class="dn-meter-value"></p><p class="dn-meter-units"></p></div>
+          <div class="dn-meter"><p class="dn-meter-value"><span class="dn-meter-number"></span> <span class="dn-meter-unit">${DISTANCE_UNIT}</span></p><p class="dn-meter-units"></p></div>
           <span class="dn-gauge"><span class="dn-gauge-fill"></span>${gaugeTicksHtml()}<span class="dn-gauge-marker"></span></span>
           <div class="dn-toast" hidden></div>
         </div>
@@ -1095,6 +1088,7 @@ export function play(element, run, callbacks) {
           </section>
           <div class="dn-stage"></div>
           <ol class="dn-log" aria-label="Flight log">${flightLogHtml(slotCount)}</ol>
+          <p class="dn-log-legend muted">Distances are in ${DISTANCE_UNIT}</p>
         </div>
       </div>
       <div class="visually-hidden dn-live" role="log" aria-live="polite"></div>
@@ -1116,7 +1110,7 @@ export function play(element, run, callbacks) {
   const placeOverElement = element.querySelector(".dn-place-over");
   const placeTitleElement = element.querySelector(".dn-place-title");
   const placeLineElement = element.querySelector(".dn-place-line");
-  const meterValueElement = element.querySelector(".dn-meter-value");
+  const meterValueElement = element.querySelector(".dn-meter-number");
   const meterUnitsElement = element.querySelector(".dn-meter-units");
   const gaugeFillElement = element.querySelector(".dn-gauge-fill");
   const gaugeMarkerElement = element.querySelector(".dn-gauge-marker");
@@ -1458,7 +1452,7 @@ export function play(element, run, callbacks) {
       promptName = "Bonus boost";
     }
     const spoken = slot.querySelector(".dn-slot-text");
-    const distanceText = slot.querySelector(".dn-slot-distance");
+    const slotDistanceElement = slot.querySelector(".dn-slot-distance");
     if (reveal === null) {
       slot.setAttribute("data-state", "current");
       slot.setAttribute("aria-current", "step");
@@ -1476,12 +1470,12 @@ export function play(element, run, callbacks) {
       }
       slot.setAttribute("data-state", "done");
       slot.setAttribute("data-tier", tierId);
-      distanceText.textContent = `+${formatNumber(distance)}`;
-      spoken.textContent = `${promptName}: ${label}, flew ${formatNumber(distance)}`;
+      slotDistanceElement.textContent = `+${formatNumber(distance)}`;
+      spoken.textContent = `${promptName}: ${label}, flew ${distanceText(distance)}`;
     } else {
       slot.setAttribute("data-state", "missed");
       slot.setAttribute("data-tier", "none");
-      distanceText.textContent = "0";
+      slotDistanceElement.textContent = "0";
       spoken.textContent = `${promptName}: missed`;
     }
   }
@@ -2414,7 +2408,7 @@ export function play(element, run, callbacks) {
       spokenShare = shareWords(reveal);
       shareHtml = `<p class="dn-toast-share">${escapeHtml(spokenShare)}</p>`;
     }
-    showToast(`<p class="dn-toast-head">${tierChipHtml(tierName, tierLabel)}<strong class="dn-toast-gain">+${escapeHtml(formatNumber(gained))}</strong></p><p class="dn-toast-name">${escapeHtml(answerName)}</p>${shareHtml}`, tierName);
+    showToast(`<p class="dn-toast-head">${tierChipHtml(tierName, tierLabel)}<strong class="dn-toast-gain">+${escapeHtml(distanceText(gained))}</strong></p><p class="dn-toast-name">${escapeHtml(answerName)}</p>${shareHtml}`, tierName);
     // A ship that rested at a stop leaves it now ("Leaving Mars"); the card
     // names each stop the flight passes (onStopPassed), then where it rests.
     if (isAtStop(fromDistance)) {
@@ -2427,7 +2421,7 @@ export function play(element, run, callbacks) {
       spoken = `You got the bonus: ${answerName}.`;
       playSound("correct");
     }
-    spoken = `${spoken} You flew ${formatNumber(gained)}. That's ${formatNumber(toDistance)} in total. ${passedSentence(toDistance, passedStops)}`;
+    spoken = `${spoken} You flew ${distanceText(gained)}. That's ${distanceText(toDistance)} in total. ${passedSentence(toDistance, passedStops)}`;
     announce(spoken.trim());
     // With reduced motion the flight is a quick cut, so the short flight
     // sound plays for every tier and is gone before the next prompt opens.
@@ -2540,14 +2534,14 @@ export function play(element, run, callbacks) {
     // answer (the box stays mounted and focused).
     combo.clear();
     combo.setSource({ loadEntries: noEntries, placeholder: "No more prompts" });
-    paintCard({ overline: "Journey's end", title: restTitle(finalDistance), line: `${formatNumber(finalDistance)} · ${astronomicalUnitsText(finalDistance)}` });
+    paintCard({ overline: "Journey's end", title: restTitle(finalDistance), line: `${distanceText(finalDistance)} · ${astronomicalUnitsText(finalDistance)}` });
     paintDistance(finalDistance);
     journeyElement.setAttribute("aria-label", journeyLabel(finalDistance));
     kindElement.textContent = "";
     promptElement.textContent = "Journey's end";
     pictureElement.hidden = true;
-    showMessage(`You flew ${formatNumber(finalDistance)}. Your results are on their way.`, "ok");
-    announce(`That's the journey done. You flew ${formatNumber(finalDistance)} and reached ${placeWords(finalDistance)}.`);
+    showMessage(`You flew ${distanceText(finalDistance)}. Your results are on their way.`, "ok");
+    announce(`That's the journey done. You flew ${distanceText(finalDistance)} and reached ${placeWords(finalDistance)}.`);
     playSound("finish");
     const finishStartedAt = Date.now();
     if (scene !== null) {
@@ -2813,7 +2807,7 @@ export function play(element, run, callbacks) {
         tierName = "bonus";
         tierLabel = "Bonus boost";
       }
-      showToast(`<p class="dn-toast-head">${tierChipHtml(tierName, tierLabel)}<strong class="dn-toast-gain">+${escapeHtml(formatNumber(revealDistance(shownReveal)))}</strong></p>`, tierName);
+      showToast(`<p class="dn-toast-head">${tierChipHtml(tierName, tierLabel)}<strong class="dn-toast-gain">+${escapeHtml(distanceText(revealDistance(shownReveal)))}</strong></p>`, tierName);
     }
     await wait(1000);
     hideToast();
@@ -2966,12 +2960,17 @@ function isCountedDaily(run) {
 }
 
 // The "Your answer" cell's words for a prompt that flew nothing: "Time ran
-// out", "Time ran out. Your last try was Thorn", "Out of tries. Your last try was Thorn"
-// or "Time ran out while you were away".
-function missedAnswerText(reveal, ending) {
+// out", "Time ran out. Your last try was Thorn", "Out of tries. Your last try
+// was Thorn" or "Time ran out while you were away". On a shared flight log
+// (isShared) it says "Their last try" instead of "Your last try".
+function missedAnswerText(reveal, ending, isShared = false) {
   let lastTry = "";
   if (reveal.answer) {
-    lastTry = `. Your last try was ${reveal.answer}`;
+    let owner = "Your";
+    if (isShared) {
+      owner = "Their";
+    }
+    lastTry = `. ${owner} last try was ${reveal.answer}`;
   }
   if (ending === "tries") {
     return `Out of tries${lastTry}`;
@@ -2982,16 +2981,28 @@ function missedAnswerText(reveal, ending) {
   return `Time ran out${lastTry}`;
 }
 
-// The headline: "You flew 3,550 and reached Titan, Saturn." or, past the
-// end, "You flew 7,300: 300 past Kepler, beyond the edge of the system."
-function headlineText(distance) {
+// The headline: "You flew 3,550 million km and reached Titan, Saturn." or,
+// past the end, "You flew 7,300 million km, which is 300 million km past
+// Kepler and beyond the edge of the system." A shared flight log
+// (isShared) speaks of the player in the third person: "This Guardian flew
+// 3,550 million km and reached Titan, Saturn." and "This Guardian's ship
+// stayed at the Tower."
+function headlineText(distance, isShared = false) {
+  let subject = "You";
+  let verb = "flew";
+  if (isShared) {
+    subject = "This Guardian";
+  }
   if (distance > ROUTE_END) {
-    return `You flew ${formatNumber(distance)}, which is ${formatNumber(distance - ROUTE_END)} past Kepler and beyond the edge of the system.`;
+    return `${subject} ${verb} ${distanceText(distance)}, which is ${distanceText(distance - ROUTE_END)} past Kepler and beyond the edge of the system.`;
   }
   if (distance === 0) {
+    if (isShared) {
+      return "This Guardian's ship stayed at the Tower.";
+    }
     return "Your ship stayed at the Tower this time.";
   }
-  return `You flew ${formatNumber(distance)} and reached ${placeWords(distance)}.`;
+  return `${subject} ${verb} ${distanceText(distance)} and reached ${placeWords(distance)}.`;
 }
 
 // The route overview: a track from the Tower to Kepler (or further, for a
@@ -3051,6 +3062,110 @@ function routeWhere(distance) {
 // leaves out its general one.
 export const ownsScoreShare = true;
 
+// "21 December 2026" for a day "2026-12-21".
+function longDay(day) {
+  const date = new Date(`${day}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) {
+    return formatDay(day);
+  }
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+// The line under a shared flight log's heading: "The Daily set for 21
+// December 2026", or "Unlimited, set DNU-XXXX-XXXX" (just "Unlimited" when
+// there is no set to name).
+function sharedSetLine(run) {
+  const isDaily = Boolean(run.definition && run.definition.daily);
+  if (isDaily) {
+    const runDay = runDayOf(run);
+    if (runDay === null) {
+      return "The Daily set";
+    }
+    return `The Daily set for ${longDay(runDay)}`;
+  }
+  if (run.seed && typeof run.seed.text === "string") {
+    return `Unlimited, set ${run.seed.text}`;
+  }
+  return "Unlimited";
+}
+
+// The note under a shared Daily flight log whose prompts and answers the
+// server is still holding back, with the time left until the reset.
+function hiddenNoteHtml(revealsAt) {
+  let timeLeft = "less than a minute";
+  const revealTime = Date.parse(revealsAt);
+  if (Number.isFinite(revealTime)) {
+    timeLeft = formatSpan(revealTime - Date.now());
+  }
+  return `<p class="muted dn-hidden-note">These are today's Daily prompts, so we're keeping them and the answers hidden until the next set comes in at 17:00 UTC (in <span class="dn-hidden-time">${escapeHtml(timeLeft)}</span>). Play today's Daily to see the prompts for yourself, or come back after the reset.</p>`;
+}
+
+// One row of the flight log table for a prompt whose parts are on show.
+// Returns { promptHtml, answerHtml, tierHtml, playersHtml, hasGuess }.
+function shownRowParts(run, reveal, turnIndex, isShared) {
+  const view = runPromptView(run, turnIndex);
+  let promptText = "";
+  if (view !== null) {
+    promptText = view.text;
+  }
+  const parts = { promptHtml: "", answerHtml: "", tierHtml: "", playersHtml: "", hasGuess: false };
+  let moreHtml = "";
+  if (reveal.isBonus) {
+    let rightAnswer = "";
+    if (reveal.rightAnswer) {
+      rightAnswer = reveal.rightAnswer;
+    }
+    if (reveal.isRight) {
+      parts.answerHtml = escapeHtml(reveal.answer);
+      parts.tierHtml = tierChipHtml("bonus", "Right");
+    } else {
+      if (reveal.answer) {
+        parts.answerHtml = escapeHtml(reveal.answer);
+      } else {
+        parts.answerHtml = `<span class="muted">Time ran out</span>`;
+      }
+      parts.tierHtml = tierChipHtml("none", "Missed");
+    }
+    parts.playersHtml = `<span class="muted">It was ${escapeHtml(rightAnswer)}</span>`;
+    if (reveal.explanation) {
+      moreHtml = `<p class="dn-bonus-note">${escapeHtml(reveal.explanation)}</p>`;
+    }
+  } else if (reveal.isRight) {
+    parts.answerHtml = escapeHtml(reveal.answer);
+    parts.tierHtml = tierChipHtml(reveal.tier, reveal.tierLabel);
+    parts.playersHtml = `<span class="dn-scored-as">${escapeHtml(scoredAsText(reveal))}</span>`;
+    parts.hasGuess = isGuessed(reveal);
+    moreHtml = `<details class="dn-more" data-dn-more="${turnIndex}"><summary>Other answers</summary><div class="dn-more-body"><p class="muted">Loading…</p></div></details>`;
+  } else {
+    parts.answerHtml = `<span class="muted">${escapeHtml(missedAnswerText(reveal, runEnding(run, turnIndex), isShared))}</span>`;
+    parts.tierHtml = tierChipHtml("none", "Missed");
+    parts.playersHtml = `<span class="muted">No distance</span>`;
+    moreHtml = `<details class="dn-more" data-dn-more="${turnIndex}"><summary>Right answers</summary><div class="dn-more-body"><p class="muted">Loading…</p></div></details>`;
+  }
+  parts.promptHtml = `<span>${escapeHtml(promptText)}</span>${moreHtml}`;
+  return parts;
+}
+
+// One row of the flight log table while the server holds the prompts and
+// answers back: only the tier and the distance are known.
+function hiddenRowParts(reveal) {
+  const parts = {
+    promptHtml: `<span class="muted dn-hidden-cell">Hidden until the reset</span>`,
+    answerHtml: `<span class="muted dn-hidden-cell">Hidden</span>`,
+    tierHtml: "",
+    playersHtml: "",
+    hasGuess: false,
+  };
+  if (reveal.isRight && reveal.isBonus) {
+    parts.tierHtml = tierChipHtml("bonus", "Right");
+  } else if (reveal.isRight) {
+    parts.tierHtml = tierChipHtml(reveal.tier, reveal.tierLabel);
+  } else {
+    parts.tierHtml = tierChipHtml("none", "Missed");
+  }
+  return parts;
+}
+
 // The look back on the score page (host.js's "Your journey" panel shows the
 // total above it): the headline, the "further than" line (ranked Daily, from
 // stats), a local streak, the route overview, and a table of each answer:
@@ -3060,10 +3175,25 @@ export const ownsScoreShare = true;
 // row's other answers. Then Share my score, and the time to the next set. On
 // narrow screens each row shows as a card, so no column hides off to the
 // side.
-export function summaryHtml(run) {
+//
+// Options, for the page a shared score link opens (sharedSummaryHtml):
+//   isShared    "Flight log" and "Answer" in place of "Your flight log" and
+//               "Your answer", the player in the third person, and no Share
+//               my score, streak, "further than" or next-set lines
+//   isHidden    the server is still holding back today's Daily prompts and
+//               answers, so each row keeps only its number, tier and distance
+//   isChecked   false when our server never saw the game (offline, party)
+//   revealsAt   when the hidden parts open (a time, as text)
+export function summaryHtml(run, { isShared = false, isHidden = false, isChecked = true, revealsAt = null } = {}) {
   const reveals = runReveals(run);
   const isDaily = Boolean(run.definition && run.definition.daily);
   const distance = totalDistanceOf(reveals);
+  let heading = "Your flight log";
+  let answerHeading = "Your answer";
+  if (isShared) {
+    heading = "Flight log";
+    answerHeading = "Answer";
+  }
   // Whether any right answer was scored from the data guess ("Our guess"),
   // so the note says what that means.
   let hasGuess = false;
@@ -3072,64 +3202,38 @@ export function summaryHtml(run) {
       if (!reveal) {
         return "";
       }
-      const view = runPromptView(run, turnIndex);
-      let promptText = "";
-      if (view !== null) {
-        promptText = view.text;
-      }
       let promptLabel = `${turnIndex + 1}`;
       if (reveal.isBonus) {
         promptLabel = "Bonus";
       }
-      let answerHtml = "";
-      let tierHtml = "";
-      let playersHtml = "";
-      let moreHtml = "";
-      if (reveal.isBonus) {
-        let rightAnswer = "";
-        if (reveal.rightAnswer) {
-          rightAnswer = reveal.rightAnswer;
-        }
-        if (reveal.isRight) {
-          answerHtml = escapeHtml(reveal.answer);
-          tierHtml = tierChipHtml("bonus", "Right");
-        } else {
-          if (reveal.answer) {
-            answerHtml = escapeHtml(reveal.answer);
-          } else {
-            answerHtml = `<span class="muted">Time ran out</span>`;
-          }
-          tierHtml = tierChipHtml("none", "Missed");
-        }
-        playersHtml = `<span class="muted">It was ${escapeHtml(rightAnswer)}</span>`;
-        if (reveal.explanation) {
-          moreHtml = `<p class="dn-bonus-note">${escapeHtml(reveal.explanation)}</p>`;
-        }
-      } else if (reveal.isRight) {
-        answerHtml = escapeHtml(reveal.answer);
-        tierHtml = tierChipHtml(reveal.tier, reveal.tierLabel);
-        playersHtml = `<span class="dn-scored-as">${escapeHtml(scoredAsText(reveal))}</span>`;
-        if (isGuessed(reveal)) {
-          hasGuess = true;
-        }
-        moreHtml = `<details class="dn-more" data-dn-more="${turnIndex}"><summary>Other answers</summary><div class="dn-more-body"><p class="muted">Loading…</p></div></details>`;
+      let parts = null;
+      if (isHidden) {
+        parts = hiddenRowParts(reveal);
       } else {
-        answerHtml = `<span class="muted">${escapeHtml(missedAnswerText(reveal, runEnding(run, turnIndex)))}</span>`;
-        tierHtml = tierChipHtml("none", "Missed");
-        playersHtml = `<span class="muted">No distance</span>`;
-        moreHtml = `<details class="dn-more" data-dn-more="${turnIndex}"><summary>Right answers</summary><div class="dn-more-body"><p class="muted">Loading…</p></div></details>`;
+        parts = shownRowParts(run, reveal, turnIndex, isShared);
       }
-      let distanceText = "0";
+      if (parts.hasGuess) {
+        hasGuess = true;
+      }
+      let rowDistanceText = "0";
       if (revealDistance(reveal) > 0) {
-        distanceText = `+${formatNumber(revealDistance(reveal))}`;
+        rowDistanceText = `+${formatNumber(revealDistance(reveal))}`;
       }
       // data-label names each cell's column where narrow screens show a row
       // as a card (css/play.css). The roles keep it a table for screen
       // readers when CSS draws it as blocks (some browsers drop the table
       // meaning then).
-      return `<tr role="row"><td role="cell" data-label="#">${promptLabel}</td><td role="cell" class="dn-summary-prompt" data-label="Prompt"><span>${escapeHtml(promptText)}</span>${moreHtml}</td><td role="cell" data-label="Your answer">${answerHtml}</td><td role="cell" data-label="Tier">${tierHtml}</td><td role="cell" class="num" data-label="Distance">${distanceText}</td><td role="cell" data-label="Players" data-dn-players="${turnIndex}"><span class="dn-scored-cell">${playersHtml}</span></td></tr>`;
+      let playersCellHtml = "";
+      if (!isHidden) {
+        playersCellHtml = `<td role="cell" data-label="Players" data-dn-players="${turnIndex}"><span class="dn-scored-cell">${parts.playersHtml}</span></td>`;
+      }
+      return `<tr role="row"><td role="cell" data-label="#">${promptLabel}</td><td role="cell" class="dn-summary-prompt" data-label="Prompt">${parts.promptHtml}</td><td role="cell" data-label="${answerHeading}">${parts.answerHtml}</td><td role="cell" data-label="Tier">${parts.tierHtml}</td><td role="cell" class="num" data-label="Distance (${DISTANCE_UNIT})">${rowDistanceText}</td>${playersCellHtml}</tr>`;
     })
     .join("");
+  let playersHeadHtml = `<th role="columnheader" scope="col">Players</th>`;
+  if (isHidden) {
+    playersHeadHtml = "";
+  }
   // What the Players column means, and (Daily) what "Now" means.
   let scoredNoteHtml = `<p class="muted dn-scored-note">The Players column is our best guess at how rare each answer is. We work it out from the info base and, where we can, how often the Destiny wikis mention it. Unlimited sets don't use real player numbers, so One in a Destinillion only turns up in the Daily.</p>`;
   if (isDaily) {
@@ -3142,44 +3246,51 @@ export function summaryHtml(run) {
     }
     scoredNoteHtml = `${scoredNoteHtml}</p>`;
   }
+  if (isHidden) {
+    scoredNoteHtml = hiddenNoteHtml(revealsAt);
+  }
   let nextSetHtml = "";
   let countNoteHtml = "";
-  if (isDaily) {
-    nextSetHtml = `<p class="muted dn-next-set">The next Daily set comes in <span class="dn-next-set-time">${escapeHtml(timeToNextSet())}</span>.</p>`;
+  let shareRowHtml = "";
+  let furtherLinesHtml = "";
+  let setLineHtml = "";
+  let uncheckedHtml = "";
+  if (isShared) {
+    setLineHtml = `<p class="muted dn-set-line">${escapeHtml(sharedSetLine(run))}</p>`;
+    if (!isChecked) {
+      uncheckedHtml = `<p class="muted dn-unchecked-note">This one was played offline or in a party, so our server didn't check it.</p>`;
+    }
   } else {
-    // Whether this practice run helps the percentages (bindSummary fills it in).
-    countNoteHtml = `<p class="muted dn-count-note"></p>`;
+    furtherLinesHtml = `<p class="dn-further" hidden></p><p class="dn-streak-line" hidden></p>`;
+    shareRowHtml = `<div class="row">
+          <button class="btn btn-outline" type="button" data-dn-share><span data-icon="share" aria-hidden="true"></span>Share my score</button>
+        </div>`;
+    if (isDaily) {
+      nextSetHtml = `<p class="muted dn-next-set">The next Daily set comes in <span class="dn-next-set-time">${escapeHtml(timeToNextSet())}</span>.</p>`;
+    } else {
+      // Whether this practice run helps the percentages (bindSummary fills it in).
+      countNoteHtml = `<p class="muted dn-count-note"></p>`;
+    }
   }
   return `
     <section class="panel dn-summary">
-      <h2 class="panel-head" id="dn-summary-heading">Your flight log</h2>
+      <h2 class="panel-head" id="dn-summary-heading">${heading}</h2>
       <div class="panel-body stack">
-        <p class="dn-headline">${escapeHtml(headlineText(distance))}</p>
-        <p class="dn-further" hidden></p>
-        <p class="dn-streak-line" hidden></p>
+        ${setLineHtml}
+        <p class="dn-headline">${escapeHtml(headlineText(distance, isShared))}</p>
+        ${uncheckedHtml}
+        ${furtherLinesHtml}
         ${routeHtml(reveals, distance)}
         <div class="table-wrap dn-summary-wrap" role="region" aria-labelledby="dn-summary-heading" tabindex="0"><table class="data-table dn-summary-table" role="table">
-          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">#</th><th role="columnheader" scope="col">Prompt</th><th role="columnheader" scope="col">Your answer</th><th role="columnheader" scope="col">Tier</th><th role="columnheader" scope="col" class="num">Distance</th><th role="columnheader" scope="col">Players</th></tr></thead>
+          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">#</th><th role="columnheader" scope="col">Prompt</th><th role="columnheader" scope="col">${answerHeading}</th><th role="columnheader" scope="col">Tier</th><th role="columnheader" scope="col" class="num">Distance (${DISTANCE_UNIT})</th>${playersHeadHtml}</tr></thead>
           <tbody role="rowgroup">${rows}</tbody>
         </table></div>
         ${scoredNoteHtml}
-        <div class="row">
-          <button class="btn btn-outline" type="button" data-dn-share><span data-icon="share" aria-hidden="true"></span>Share my score</button>
-        </div>
-        <p class="muted dn-copy-status" role="status"></p>
+        ${shareRowHtml}
         ${nextSetHtml}
         ${countNoteHtml}
       </div>
     </section>`;
-}
-
-// "21 December 2026" for a day "2026-12-21".
-function longDay(day) {
-  const date = new Date(`${day}T12:00:00Z`);
-  if (Number.isNaN(date.getTime())) {
-    return formatDay(day);
-  }
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 // The "further than" sentence from the stats reply's run part ({ players,
@@ -3216,67 +3327,6 @@ function furtherText(standing) {
   }
   const percent = Math.round((behind / players) * 100);
   return `Further than ${percent}% of ${formatNumber(players)} other players so far today.`;
-}
-
-// The text Share result shares (or copies): plain words, with no prompts
-// and no answers, so it spoils nothing.
-//   Destinillion, 21 December 2026
-//   I flew 3,550 and reached Titan, Saturn.
-//   1 Rare, 2 Uncommon, 3 missed, ... 7 Legendary. Bonus: right.
-//   Further than 63% of 1,204 other players so far today.
-//   https://<host>/games/destinillion
-// Unlimited's first line is "Destinillion: Unlimited, set DNU-XXXX-XXXX",
-// with no "further" line.
-function shareText(run, reveals, distance, further) {
-  const isDaily = Boolean(run.definition && run.definition.daily);
-  let heading = "Destinillion: Unlimited";
-  if (isDaily) {
-    heading = "Destinillion";
-    const runDay = runDayOf(run);
-    if (runDay !== null) {
-      heading = `Destinillion, ${longDay(runDay)}`;
-    }
-  } else if (run.seed && typeof run.seed.text === "string") {
-    heading = `Destinillion: Unlimited, set ${run.seed.text}`;
-  }
-  let flewLine = `I flew ${formatNumber(distance)} and reached ${placeWords(distance)}.`;
-  if (distance > ROUTE_END) {
-    flewLine = `I flew ${formatNumber(distance)}, which is ${formatNumber(distance - ROUTE_END)} past Kepler and beyond the edge of the system.`;
-  } else if (distance === 0) {
-    flewLine = "My ship stayed at the Tower.";
-  }
-  const promptParts = [];
-  let bonusText = "";
-  reveals.forEach((reveal, turnIndex) => {
-    if (!reveal) {
-      return;
-    }
-    if (reveal.isBonus) {
-      if (reveal.isRight) {
-        bonusText = " Bonus: right.";
-      } else {
-        bonusText = " Bonus: missed.";
-      }
-      return;
-    }
-    let word = "missed";
-    if (reveal.isRight && reveal.tier) {
-      word = tierLabelOf(reveal.tier);
-    }
-    promptParts.push(`${turnIndex + 1} ${word}`);
-  });
-  const lines = [heading, flewLine, `${promptParts.join(", ")}.${bonusText}`];
-  if (isDaily && further.startsWith("Further")) {
-    lines.push(further);
-  }
-  let gameId = "destinillion";
-  if (run.definition && run.definition.variantOf) {
-    gameId = run.definition.variantOf;
-  } else if (run.definition && run.definition.id) {
-    gameId = run.definition.id;
-  }
-  lines.push(`${location.origin}/games/${gameId}`);
-  return lines.join("\n");
 }
 
 // The live "So far, 3 of 12 players have said it" text for one prompt of a Daily run: how
@@ -3393,65 +3443,10 @@ function fillMoreAnswers(body, reveal, names) {
   body.innerHTML = lines.join("");
 }
 
-// Optional host.js hook: wires the score page's own parts after it is drawn:
-// whether an Unlimited run counted toward the percentages (the finish's
-// counting), the ranked Daily's "further than" line and live "Now" counts
-// from POST /api/destinillion/stats, each row's other answers, Share
-// result, the streak and the "Next set in ..." line for Daily, remembering
-// today's Daily run, and hiding the replay and seed buttons for today's
-// Daily set until the next reset (today's set must not leak). Returns
-// { destroy }.
-export function bindSummary(element, run, result) {
-  const reveals = runReveals(run);
-  let isAlive = true;
-  const isDaily = Boolean(run.definition && run.definition.daily);
-  const today = dayOf(Date.now());
-  // The run's day: start.js names it for a Daily run; the context has it too.
-  const runDay = runDayOf(run);
-  let distance = totalDistanceOf(reveals);
-  if (result && Number.isFinite(Number(result.score))) {
-    distance = Number(result.score);
-  }
-  // The "further than" sentence once the stats have said, for the share text.
-  let further = "";
-
-  // What the page says about whether an Unlimited run is in the answer counts.
-  const countNote = element.querySelector(".dn-count-note");
-  if (countNote) {
-    const noteText = countNoteText(run, result);
-    countNote.textContent = noteText;
-    countNote.hidden = noteText === "";
-  }
-
-  // Share result: the share sheet where the browser has one, else a copy.
-  const shareButton = element.querySelector("[data-dn-share]");
-  const copyStatus = element.querySelector(".dn-copy-status");
-  if (shareButton) {
-    shareButton.addEventListener("click", async () => {
-      const text = shareText(run, reveals, distance, further);
-      if (typeof navigator.share === "function" && window.matchMedia("(pointer: coarse)").matches) {
-        try {
-          await navigator.share({ text: text });
-          return;
-        } catch (error) {
-          if (error && error.name === "AbortError") {
-            return;
-          }
-        }
-      }
-      const didCopy = await copyText(text);
-      if (!isAlive || !copyStatus) {
-        return;
-      }
-      if (didCopy) {
-        copyStatus.textContent = "Copied. It has no prompts or answers, so it spoils nothing.";
-      } else {
-        copyStatus.textContent = "Couldn't copy your score.";
-      }
-    });
-  }
-
-  // Each row's other answers, from the names of the prompt's kind.
+// Fills each row's "Other answers" (or, for a miss, "Right answers") when it
+// is opened, from the names of the prompt's kind. isStillShowing() says
+// whether the page is still on screen (a late answer is then dropped).
+function bindOtherAnswers(element, run, reveals, isStillShowing) {
   for (const disclosure of element.querySelectorAll("[data-dn-more]")) {
     const turnIndex = Number(disclosure.getAttribute("data-dn-more"));
     const reveal = reveals[turnIndex];
@@ -3472,11 +3467,61 @@ export function bindSummary(element, run, result) {
         return new Map();
       })
       .then((names) => {
-        if (isAlive && reveal) {
+        if (isStillShowing() && reveal) {
           fillMoreAnswers(body, reveal, names);
         }
       });
   }
+}
+
+// Optional host.js hook: wires the score page's own parts after it is drawn:
+// whether an Unlimited run counted toward the percentages (the finish's
+// counting), the ranked Daily's "further than" line and live "Now" counts
+// from POST /api/destinillion/stats, each row's other answers, Share my
+// score (a short link to this flight log), the streak and the "Next set in ..." line for Daily, remembering
+// today's Daily run, and hiding the replay and seed buttons for today's
+// Daily set until the next reset (today's set must not leak). Returns
+// { destroy }.
+export function bindSummary(element, run, result) {
+  const reveals = runReveals(run);
+  let isAlive = true;
+  const isDaily = Boolean(run.definition && run.definition.daily);
+  const today = dayOf(Date.now());
+  // The run's day: start.js names it for a Daily run; the context has it too.
+  const runDay = runDayOf(run);
+  let distance = totalDistanceOf(reveals);
+  if (result && Number.isFinite(Number(result.score))) {
+    distance = Number(result.score);
+  }
+  // What the page says about whether an Unlimited run is in the answer counts.
+  const countNote = element.querySelector(".dn-count-note");
+  if (countNote) {
+    const noteText = countNoteText(run, result);
+    countNote.textContent = noteText;
+    countNote.hidden = noteText === "";
+  }
+
+  // Share my score: a short link to this flight log (js/engine/share.js),
+  // through the share sheet where the browser has one, else copied. The
+  // button waits while the link is being made.
+  const shareButton = element.querySelector("[data-dn-share]");
+  if (shareButton) {
+    shareButton.addEventListener("click", async () => {
+      shareButton.disabled = true;
+      try {
+        await shareScoreLink({ run, result });
+      } finally {
+        if (isAlive) {
+          shareButton.disabled = false;
+        }
+      }
+    });
+  }
+
+  // Each row's other answers, from the names of the prompt's kind.
+  bindOtherAnswers(element, run, reveals, () => {
+    return isAlive;
+  });
 
   // Today's Daily set stays secret until the reset: no replay, no seed.
   if (isDaily && runDay !== null && runDay >= today) {
@@ -3488,7 +3533,7 @@ export function bindSummary(element, run, result) {
     }
     const actions = element.querySelector(".play-actions");
     if (actions && !element.querySelector(".dn-locked-note")) {
-      actions.insertAdjacentHTML("afterend", `<p class="muted dn-locked-note">You can share the replay and the seed after the 17:00 UTC reset, so nobody sees today's set early.</p>`);
+      actions.insertAdjacentHTML("afterend", `<p class="muted dn-locked-note">You can share the replay and the seed after the 17:00 UTC reset, so nobody sees today's set early. Share my score works now, and it keeps the prompts and answers hidden until then.</p>`);
     }
   }
 
@@ -3524,7 +3569,7 @@ export function bindSummary(element, run, result) {
         if (!isAlive || !data) {
           return;
         }
-        further = furtherText(data.run);
+        const further = furtherText(data.run);
         const furtherElement = element.querySelector(".dn-further");
         if (furtherElement && further !== "") {
           furtherElement.textContent = further;
@@ -3563,6 +3608,122 @@ export function bindSummary(element, run, result) {
       isAlive = false;
       if (nextSetTimer !== null) {
         clearInterval(nextSetTimer);
+      }
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The flight log behind a shared score link (js/engine/score-view.js)
+// ---------------------------------------------------------------------------
+
+// A run-like object for the page GET /api/score gave for a Destinillion
+// score link, so summaryHtml can draw it as it draws a finished run. The
+// context is the client's one (no prompts), and the turns carry the
+// reveal, the prompt and the ending of each prompt. The server leaves out
+// the prompt and answer fields while the Daily set is held back, so those
+// reveals simply have none.
+function sharedRunOf(page) {
+  const reveals = [];
+  const prompts = [];
+  const endings = [];
+  page.turns.forEach((turn, index) => {
+    reveals.push({
+      index: index,
+      total: page.total,
+      isBonus: turn.isBonus,
+      isRight: turn.isRight,
+      tier: turn.tier,
+      tierLabel: turn.tierLabel,
+      distance: turn.distance,
+      base: turn.distance,
+      answer: turn.answer,
+      shareBasisPoints: turn.shareBasisPoints,
+      count: turn.count,
+      players: turn.players,
+      validCount: turn.validCount,
+      commonIds: turn.commonIds,
+      rarerIds: turn.rarerIds,
+      exampleIds: turn.exampleIds,
+      rightAnswer: turn.rightAnswer,
+      explanation: turn.explanation,
+    });
+    if (typeof turn.prompt === "string" && turn.prompt !== "") {
+      prompts.push({ text: turn.prompt, kind: turn.kind });
+    } else {
+      prompts.push(null);
+    }
+    if (typeof turn.ending === "string") {
+      endings.push(turn.ending);
+    } else {
+      endings.push(undefined);
+    }
+  });
+  let seed = null;
+  if (typeof page.set === "string") {
+    seed = parseSeed(page.set);
+  }
+  return {
+    definition: getGame(page.game),
+    context: { v: 1, m: page.mode, d: page.day, n: page.total },
+    seed: seed,
+    ticket: null,
+    custom: true,
+    party: false,
+    destinillion: { reveals: reveals, prompts: prompts, endings: endings },
+  };
+}
+
+// The flight log for a shared score link's page (the reply of GET
+// /api/score for a "flight" score): the same table as the player's own, as
+// "Flight log", with the prompts and answers replaced by a note while the
+// server still holds them back (page.isHidden).
+export function sharedSummaryHtml(page) {
+  return summaryHtml(sharedRunOf(page), { isShared: true, isHidden: page.isHidden, isChecked: page.checked, revealsAt: page.revealsAt });
+}
+
+// Wires a drawn shared flight log: each row's other answers, and, while the
+// answers are held back, the countdown (every 30 seconds). Once the reset
+// has passed the note offers a button that calls onReveal(), which loads the
+// page again. Returns { destroy }.
+export function bindSharedSummary(element, page, { onReveal }) {
+  let isAlive = true;
+  let countdownTimer = null;
+  const run = sharedRunOf(page);
+  if (!page.isHidden) {
+    bindOtherAnswers(element, run, runReveals(run), () => {
+      return isAlive;
+    });
+  } else {
+    const noteElement = element.querySelector(".dn-hidden-note");
+    const revealTime = Date.parse(page.revealsAt);
+    // Redraws the time left, or once the reset has come offers the button.
+    const paintCountdown = () => {
+      if (!noteElement || !Number.isFinite(revealTime)) {
+        return;
+      }
+      if (Date.now() < revealTime) {
+        const timeElement = noteElement.querySelector(".dn-hidden-time");
+        if (timeElement) {
+          timeElement.textContent = formatSpan(revealTime - Date.now());
+        }
+        return;
+      }
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+      noteElement.innerHTML = `The reset's been. <button class="dn-text-button" type="button" data-dn-reveal>See the answers</button>`;
+      noteElement.querySelector("[data-dn-reveal]").addEventListener("click", () => {
+        onReveal();
+      });
+    };
+    countdownTimer = setInterval(paintCountdown, 30000);
+    paintCountdown();
+  }
+  return {
+    destroy() {
+      isAlive = false;
+      if (countdownTimer !== null) {
+        clearInterval(countdownTimer);
       }
     },
   };

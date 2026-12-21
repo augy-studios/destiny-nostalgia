@@ -26,7 +26,7 @@
 // Bungie ship or structure are NOT modelled: those stops are open space with
 // natural scenery, and the play module's name card carries the place.
 
-import { STOPS, ROUTE_END, stopIndexForDistance } from "../games/destinillion-route.js";
+import { STOPS, ROUTE_END, distanceText, stopIndexForDistance } from "../games/destinillion-route.js";
 import { createBody, BODY_IDS, backdropFor, mapFilesFor } from "./destinillion-bodies.js";
 
 /* Settings that never change. */
@@ -643,7 +643,7 @@ function createStillView(container, settings) {
     const stop = STOPS[stopIndexForDistance(distance)];
     if (distance > ROUTE_END) {
       title.textContent = "Beyond the edge";
-      line.textContent = `${Math.round(distance - ROUTE_END)} past Kepler`;
+      line.textContent = `${distanceText(distance - ROUTE_END)} past Kepler`;
       return;
     }
     title.textContent = stop.title;

@@ -1862,6 +1862,11 @@ await check("boardHtml: escaped, tier word shown, works without the answers", ()
   assert.ok(locked.includes(`data-tier="${tier.tier}"`));
   assert.ok(locked.includes(`>${tier.label}<`));
   assert.ok(locked.includes("Most common:"));
+  // Every distance carries its unit (display only: the numbers are the same).
+  assert.match(locked, /worth \+[\d,]+ million km/);
+  assert.match(locked, /The ship has flown [\d,]+ million km and reached/);
+  assert.equal(destinillion.scoreUnit, "million km");
+  assert.equal(destinillionUnlimited.scoreUnit, "million km");
   const redactedState = destinillion.setup(parseSeed("DN-BCDF-GHJK"), redactContext(context));
   assert.ok(boardHtml({ ...redactedState, results: [{ answer: "Thorn" }], open: false }, null).includes("Prompt 1 of 7"));
 });

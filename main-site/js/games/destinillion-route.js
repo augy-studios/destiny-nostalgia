@@ -11,6 +11,22 @@
 // Traveler (inside the Traveler) and the Lawless Frontier (a menu grouping
 // across Mars, Venus and Europa).
 
+// The unit of every distance a player is shown. The numbers are on a made-up
+// scale (the Tower is 0, Saturn's rings are about 3,300 and Kepler is 7,000),
+// so this is display only: stored scores never change.
+export const DISTANCE_UNIT = "million km";
+
+// A distance as players read it, with its unit: 3414 gives "3,414 million
+// km". Rounds to a whole number; anything that is not a finite number of at
+// least 0 reads as 0.
+export function distanceText(distance) {
+  let shown = 0;
+  if (Number.isFinite(distance) && distance >= 0) {
+    shown = Math.round(distance);
+  }
+  return `${shown.toLocaleString("en-GB")} ${DISTANCE_UNIT}`;
+}
+
 // The distance of the last stop, Kepler. Flying on past it is "beyond".
 export const ROUTE_END = 7000;
 

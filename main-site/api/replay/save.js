@@ -17,46 +17,11 @@
 import { randomInt } from "node:crypto";
 import { endpoint, HttpError, limit } from "../_lib/http.js";
 import { callRemoteProcedure } from "../_lib/supabase.js";
-import { dayOf, isDailyGame, RESET_HOUR_UTC } from "../_lib/daily.js";
 import { cleanContext, gameOf, readLog, replayLog, seedFor } from "../_lib/verify.js";
+import { contextForSeed, refuseTodaysSet } from "../_lib/replay-context.js";
 
 const ID_ALPHABET = "ABCDEFGHIJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const ID_LENGTH = 7;
-
-// Throws 403 daily_locked when the context is a daily set whose day has not
-// ended yet ("YYYY-MM-DD" text compares in date order). Games without a
-// contextDay hook, and contexts it gives no day for, are never refused.
-function refuseTodaysSet(gameDefinition, context) {
-  if (typeof gameDefinition.contextDay !== "function") {
-    return;
-  }
-  let day;
-  try {
-    day = gameDefinition.contextDay(context);
-  } catch (error) {
-    // A context the game cannot read is as unusable as a bad log.
-    throw new HttpError(400, "bad_replay", "Couldn't read that replay.");
-  }
-  if (typeof day === "string" && day >= dayOf()) {
-    throw new HttpError(403, "daily_locked", `You can share today's set after the ${RESET_HOUR_UTC}:00 UTC reset.`);
-  }
-}
-
-// The context a replay of this seed is kept with. For a daily game: today's
-// (or a later day's) daily seed throws 403 daily_locked, and an earlier day's
-// daily seed gives that day's set as the server stored it. Any other seed
-// (and any other game) keeps the context the browser sent.
-async function contextForSeed(gameDefinition, seed, sentContext) {
-  if (!isDailyGame(gameDefinition.id)) {
-    return sentContext;
-  }
-  const { pastDailyContext } = await import("../_lib/destinillion.js");
-  const storedContext = await pastDailyContext(gameDefinition, seed);
-  if (storedContext === null || storedContext === undefined) {
-    return sentContext;
-  }
-  return cleanContext(storedContext);
-}
 
 // A random short id, ID_LENGTH characters from ID_ALPHABET.
 function newId() {

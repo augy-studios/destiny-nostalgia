@@ -4,6 +4,7 @@
     "cleanUrls": true,
     "regions": ["sin1"],
     "rewrites": [
+        { "source": "/s/:id", "destination": "/api/page?score=:id" },
         { "source": "/join", "destination": "/" },
         { "source": "/:view(games|infobase|boards|party|account)", "destination": "/" },
         { "source": "/infobase/bungie/:kind/:entry", "destination": "/api/page?bungie=:kind&entry=:entry" },
@@ -15,6 +16,7 @@
     "functions": {
         "api/game/*.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
         "api/replay/save.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
+        "api/score/save.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
         "api/destinillion/*.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
         "api/page.js": { "includeFiles": "{index.html,js/{engine,games}/**}", "maxDuration": 10 },
         "api/weekly.js": { "maxDuration": 10 }

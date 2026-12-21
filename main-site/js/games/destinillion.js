@@ -103,7 +103,7 @@
 import { hashString, newSeed, parseSeed, randomInteger, randomSource, shuffle } from "../engine/seed.js";
 import { KINDS, answerId, answerKey, entryIds, suggestionEntries } from "./destinillion-names.js";
 import { BONUS_KIND_OF_CATEGORY, ENEMY_FACTIONS, GROUPS, MIN_ANSWERS, SMOOTHING_PLAYERS, blend, playableTemplates, priorShares } from "./destinillion-prompts.js";
-import { ROUTE_END, describeDistance } from "./destinillion-route.js";
+import { DISTANCE_UNIT, ROUTE_END, describeDistance, distanceText } from "./destinillion-route.js";
 
 // The version of the context's format and of how a set is chosen.
 export const CONTEXT_VERSION = 1;
@@ -1219,9 +1219,9 @@ export function boardHtml(state, info) {
       if (reveal.isRight) {
         bonusWord = "Right!";
       }
-      resultHtml = `<p class="dn-bonus">${bonusWord} It was <strong>${escapeHtml(reveal.rightAnswer)}</strong> (+${reveal.distance} boost)</p>`;
+      resultHtml = `<p class="dn-bonus">${bonusWord} It was <strong>${escapeHtml(reveal.rightAnswer)}</strong> (+${distanceText(reveal.distance)} boost)</p>`;
     } else if (reveal.isRight) {
-      resultHtml = `<p><span class="dn-tier" data-tier="${escapeHtml(reveal.tier)}">${escapeHtml(reveal.tierLabel)}</span> answer, worth +${reveal.distance}</p>`;
+      resultHtml = `<p><span class="dn-tier" data-tier="${escapeHtml(reveal.tier)}">${escapeHtml(reveal.tierLabel)}</span> answer, worth +${distanceText(reveal.distance)}</p>`;
     } else {
       resultHtml = `<p class="dn-callout">Nothing fit, so the ship stalled (+0)</p>`;
     }
@@ -1275,10 +1275,10 @@ function journeyHtml(state, lockedCount) {
   }
   const distance = distanceFlown(state, lockedCount);
   const reachedStop = describeDistance(distance).reachedStop;
-  const distanceText = distance.toLocaleString("en-GB");
-  let journeyText = `The ship has flown ${distanceText} and reached ${reachedStop.title}.`;
+  const flownText = distanceText(distance);
+  let journeyText = `The ship has flown ${flownText} and reached ${reachedStop.title}.`;
   if (distance > ROUTE_END) {
-    journeyText = `The ship has flown ${distanceText}. That's ${(distance - ROUTE_END).toLocaleString("en-GB")} past ${reachedStop.title}, beyond the edge of the system.`;
+    journeyText = `The ship has flown ${flownText}. That's ${distanceText(distance - ROUTE_END)} past ${reachedStop.title}, beyond the edge of the system.`;
   }
   return `<p class="dn-journey-line">${escapeHtml(journeyText)}</p>`;
 }
@@ -1540,6 +1540,9 @@ const sharedRules = {
   // What the score pages call the score.
   scoreLabel: "Distance",
   scoreNoun: "distance",
+  // The unit shown after every distance (display only: the stored numbers
+  // and the scores are the same as before).
+  scoreUnit: DISTANCE_UNIT,
 
   // The state: every prompt's result so far and whether a prompt is open.
   // The first prompt is open from the start. The context is the full one

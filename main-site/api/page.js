@@ -8,15 +8,19 @@
 //   /infobase/<table>/<slug>                      one curated row, such as a weapon
 //   /infobase/bungie/<kind>/<game>-<kind>-<hash>  one entry of Bungie's data
 //   /games/<id>                                   one game
+//   /s/<id>                                       a shared score page
 //
 // Anything else, or anything that cannot be found or read, gets the site's
 // usual tags, so the page itself always loads. Only public data is read, and
-// each query names the few columns a preview needs.
+// each query names the few columns a preview needs. A shared score's preview
+// reads only the score and the mode, never its prompts or answers, so it is
+// safe to cache even while a Daily's answers are held back.
 
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { configured, rest } from "./_lib/supabase.js";
 import { getGame } from "../js/games/index.js";
+import { ROUTE_END, STOPS, distanceText, stopIndexForDistance } from "../js/games/destinillion-route.js";
 
 const SITE_ADDRESS = "https://corridors.uwuapps.org";
 const SITE_TITLE = "Destiny Corridors Trivia";
@@ -228,6 +232,71 @@ function gamePreview(gameId) {
   return { title: game.title, description: game.blurb, image };
 }
 
+// A stop's title as it reads inside a sentence: "the Moon", "Titan".
+function sentenceTitle(stop) {
+  if (stop.title.startsWith("The ")) {
+    return `the ${stop.title.slice(4)}`;
+  }
+  return stop.title;
+}
+
+// The preview's line about where a flight ended.
+function flightEndText(distance) {
+  if (distance > ROUTE_END) {
+    return "This Guardian flew right past Kepler and out of the solar system.";
+  }
+  if (distance <= 0) {
+    return "This Guardian's ship stayed at the Tower.";
+  }
+  return `This Guardian made it to ${sentenceTitle(STOPS[stopIndexForDistance(distance)])}.`;
+}
+
+// A whole number with thousands separators.
+function thousands(number) {
+  return Math.round(number).toLocaleString("en-GB");
+}
+
+// The preview for a shared score page, or null when there is no such page.
+// Only the game, kind, score, mode and day are read: never the prompts,
+// answers or the digest.
+async function scorePreview(id) {
+  if (!/^[A-Za-z0-9]{7}$/.test(id)) {
+    return null;
+  }
+  const columns = "game,kind:summary->>kind,score:summary->score,mode:summary->>mode,day:summary->>day,checked:summary->checked";
+  const rows = await rest(`destinycorridors_score_links?id=eq.${id}&select=${columns}&limit=1`);
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return null;
+  }
+  const row = rows[0];
+  const game = getGame(row.game);
+  const score = Number(row.score);
+  if (game === null || game === undefined || !Number.isFinite(score)) {
+    return null;
+  }
+  let image = null;
+  if (game.art) {
+    image = `${SITE_ADDRESS}${game.art}`;
+  }
+  if (row.kind === "flight") {
+    let place = "Destinillion";
+    if (row.mode === "d" && row.checked === true) {
+      place = "the Destinillion Daily";
+    }
+    const description = `${flightEndText(score)} Open the flight log to see how the journey went, prompt by prompt.`;
+    return { title: `Flew ${distanceText(score)} in ${place}`, description, image };
+  }
+  let turnName = "question";
+  if (game.turnName) {
+    turnName = game.turnName;
+  }
+  return {
+    title: `${thousands(score)} points in ${game.title}`,
+    description: `See how the game went, ${turnName} by ${turnName}, then have a go yourself.`,
+    image,
+  };
+}
+
 // Works out the preview for a request from the query vercel.json built, or
 // null for the site's usual tags.
 async function previewFor(query) {
@@ -236,6 +305,9 @@ async function previewFor(query) {
   }
   if (!configured()) {
     return null;
+  }
+  if (typeof query.score === "string") {
+    return scorePreview(query.score);
   }
   if (typeof query.bungie === "string" && typeof query.entry === "string") {
     return bungiePreview(query.bungie, query.entry);
@@ -295,6 +367,9 @@ function pageWithPreview(page, preview, address) {
 // The page's own address, rebuilt from the query vercel.json built, so it
 // never depends on what the host passes along.
 function addressOf(query) {
+  if (typeof query.score === "string") {
+    return `${SITE_ADDRESS}/s/${encodeURIComponent(query.score)}`;
+  }
   if (typeof query.game === "string") {
     return `${SITE_ADDRESS}/games/${encodeURIComponent(query.game)}`;
   }
