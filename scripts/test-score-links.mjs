@@ -464,6 +464,18 @@ const { replayLog } = await import("../main-site/api/_lib/verify.js");
 const { distanceText } = await import("../main-site/js/games/destinillion-route.js");
 const { GameSession } = await import("../main-site/js/engine/session.js");
 const flavour = await import("../main-site/js/games/flavour-text.js");
+const { contextForBrowser } = await import("../main-site/api/_lib/picture-token.js");
+
+// The picture addresses no score reply may ever hold (docs/hide-images-spec.md).
+const PICTURE_ADDRESS_PARTS = ["bungie.net", "destinypedia", "fandom", "wiki.gallery", "/common/destiny", "/img/destiny", "supabase.co/storage"];
+
+// Throws when a reply's text names a picture by its address.
+function assertNoPictureAddress(value, label) {
+  const text = JSON.stringify(value);
+  for (const part of PICTURE_ADDRESS_PARTS) {
+    assert.ok(!text.includes(part), `${label} holds ${part}`);
+  }
+}
 const destinillion = rules.default;
 
 // Calls an endpoint handler like Vercel would. Returns { status, body,
@@ -1019,7 +1031,14 @@ await check("another game's page carries the server's own working, from the row 
   assert.deepEqual(page.breakdown, presentBreakdown(judged));
   assert.equal(page.seed, seed.text);
   assert.equal(page.packed, packed);
-  assert.deepEqual(page.context, context);
+  // The stored page keeps raw picture paths; the reply has tokens in their
+  // place, the same ones GET /api/replay would send.
+  assert.deepEqual(database.scoreLinks[0].summary.context, context);
+  assert.deepEqual(page.context, contextForBrowser(flavour.default, context));
+  assert.notDeepEqual(page.context, context);
+  assert.ok(/"~[A-Za-z0-9_-]{40,}"/.test(JSON.stringify(page.context)), "the reply has picture tokens");
+  assertNoPictureAddress(page, "the score page");
+  assertNoPictureAddress(saved.body, "the save reply");
   assert.equal((await readScore(saved.body.id)).headers["Cache-Control"], "public, max-age=3600, s-maxage=31536000, immutable");
   // A score that no longer matches the rules is refused.
   row.score = row.score + 1;
@@ -1039,6 +1058,32 @@ await check("another game's page carries the server's own working, from the row 
   assert.equal(unseenPage.checked, false);
   assert.equal(unseenPage.ranked, false);
   assert.deepEqual(unseenPage.breakdown, presentBreakdown(judged));
+  assertNoPictureAddress(unseenPage, "the unchecked score page");
+
+  // A page today sends picture tokens, as GET /api/game/context gave them:
+  // they are kept as paths, so it is the same game (the same id) as the one
+  // sent with raw paths, and the reply has tokens again.
+  const tokenContext = contextForBrowser(flavour.default, context);
+  const fromTokens = await callEndpoint(scoreSaveHandler, {
+    body: { game: "flavour-text", seed: seed.text, context: tokenContext, packed },
+    address: newAddress(),
+  });
+  assert.equal(fromTokens.status, 200, JSON.stringify(fromTokens.body));
+  assert.equal(fromTokens.body.id, unseen.body.id);
+  const keptLink = database.scoreLinks.find((link) => {
+    return link.id === unseen.body.id;
+  });
+  assert.deepEqual(keptLink.summary.context, context);
+  assert.deepEqual((await readScore(fromTokens.body.id)).body.context, tokenContext);
+  // A token that is not ours, or one that names a wiki picture, is refused.
+  const forgedContext = JSON.parse(JSON.stringify(tokenContext));
+  forgedContext.q[0].l[0] = `~${"A".repeat(60)}`;
+  const forged = await callEndpoint(scoreSaveHandler, {
+    body: { game: "flavour-text", seed: seed.text, context: forgedContext, packed },
+    address: newAddress(),
+  });
+  assert.equal(forged.status, 400, JSON.stringify(forged.body));
+  assert.equal(forged.body.error, "bad_replay");
 });
 
 await check("a game not over, a tampered log, too many links and a page that is too big are refused", async () => {
@@ -1121,6 +1166,7 @@ await check("the link preview says million km and never holds a prompt; a bad id
   const saved = await saveScore(played);
   const preview = await callEndpoint(pageHandler, { method: "GET", query: { score: saved.body.id }, address: newAddress() });
   assert.equal(preview.status, 200);
+  assert.ok(preview.text.includes('<meta property="og:image" content="https://corridors.uwuapps.org/images/games/destinillion.webp"'));
   const score = played.finished.body.score;
   assert.ok(preview.text.includes(`Flew ${distanceText(score)} in the Destinillion Daily`), "the title has the distance and unit");
   assert.ok(preview.text.includes("million km"));
@@ -1150,6 +1196,16 @@ await check("the link preview says million km and never holds a prompt; a bad id
   const unlimitedSaved = await saveScore(unlimited);
   const unlimitedPreview = await callEndpoint(pageHandler, { method: "GET", query: { score: unlimitedSaved.body.id }, address: newAddress() });
   assert.ok(unlimitedPreview.text.includes(`Flew ${distanceText(unlimited.finished.body.score)} in Destinillion |`));
+  // The preview's picture is the game's own art on this site (or the site's
+  // own picture for a game with none), never a Bungie or wiki address.
+  for (const page of [preview, unlimitedPreview]) {
+    const imageTag = /<meta property="og:image" content="([^"]*)"/.exec(page.text);
+    assert.ok(imageTag !== null, "the preview has an og:image");
+    assert.ok(/^https:\/\/corridors\.uwuapps\.org\/(images\/games\/[a-z-]+\.webp|DCT-main-v2\.png)$/.test(imageTag[1]), imageTag[1]);
+    for (const part of PICTURE_ADDRESS_PARTS) {
+      assert.ok(!page.text.includes(part), `the preview holds ${part}`);
+    }
+  }
 });
 
 await check("scorePageReply and scoreCacheHeader around the reset", () => {

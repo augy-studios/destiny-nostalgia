@@ -128,7 +128,9 @@ function flightSummary(definition, seed, context, replay, options) {
 
 // The score page of a finished game of any other kind: what a replay keeps
 // (seed, context, packed log) plus the server's working of the score. The
-// browser rebuilds the game from the three with the rules it plays by.
+// browser rebuilds the game from the three with the rules it plays by. The
+// context is kept with raw picture paths, as every stored context is; the
+// reply turns them into tokens (api/score/index.js).
 function engineSummary(definition, seed, context, replay, options) {
   return {
     summary: {

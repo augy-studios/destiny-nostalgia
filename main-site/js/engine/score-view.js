@@ -6,9 +6,13 @@
 // game its own look back and "How it adds up", and each has a "Play this
 // game" button. Today's Daily prompts and answers are held back by the
 // server until the 17:00 UTC reset, so the page shows what it was given.
+// Pictures follow the site's hidden picture rules (docs/hide-images-spec.md):
+// the reply names them by picture token only, and anything drawn here asks
+// for its picture with data-picture, which js/image-blob.js shows as blob:.
 
 import { call } from "../api.js";
 import { escapeHtml, hydrateIcons } from "../ui.js";
+import { showPictures } from "../image-blob.js";
 import { getGame } from "../games/index.js";
 import { unpackLog } from "./record.js";
 import { evaluate } from "./rules.js";
@@ -202,6 +206,7 @@ async function drawPage(scoreElement, page, reload, isCurrent) {
       ${workingPartHtml}
     </div>`;
   hydrateIcons(scoreElement);
+  showPictures(scoreElement);
   if (flightModule !== null) {
     boundParts = flightModule.bindSharedSummary(scoreElement, page, { onReveal: reload });
   }

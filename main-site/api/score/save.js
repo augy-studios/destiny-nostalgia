@@ -12,7 +12,8 @@
 //      played it may share it.
 //   B. A game the server never saw (offline, or a party game):
 //      { game, seed, context, packed }, the same body and the same checks as
-//      POST /api/replay/save. It is kept as not checked.
+//      POST /api/replay/save. It is kept as not checked. The context's picture
+//      tokens are turned back into stored paths first (contextFromBrowser).
 //
 // A Destinillion Daily's set stays secret until its day is over:
 //   - for A, the row only exists after finish.js took every lock before the
@@ -29,6 +30,7 @@ import { callRemoteProcedure, rest } from "../_lib/supabase.js";
 import { cleanContext, gameOf, readLog, replayLog, seedFor } from "../_lib/verify.js";
 import { contextWithSource, refuseTodaysSet } from "../_lib/replay-context.js";
 import { buildSummary, FLIGHT_GAMES } from "../_lib/score-summary.js";
+import { contextFromBrowser } from "../_lib/picture-token.js";
 
 const ID_ALPHABET = "ABCDEFGHIJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const ID_LENGTH = 7;
@@ -112,7 +114,13 @@ async function finishedGame(request, body) {
 async function unseenGame(request, body) {
   const definition = gameOf(body.game);
   const seed = seedFor(definition, body.seed);
-  const sentContext = cleanContext(body.context, 8000);
+  // The page sends picture tokens (pages cached from before may still send
+  // raw paths); they are turned back into paths before anything is judged or
+  // kept, as POST /api/replay/save does, so a kept score page holds paths
+  // like every other stored context. The incoming context may be longer than
+  // the stored one (tokens are longer).
+  const incomingContext = cleanContext(body.context, 12000);
+  const sentContext = cleanContext(contextFromBrowser(definition, incomingContext), 8000);
   refuseTodaysSet(definition, sentContext);
   if (typeof body.packed !== "string") {
     throw new HttpError(400, "bad_replay", "You can only share a finished game.");

@@ -89,7 +89,9 @@ function flightReply(row, isHidden) {
 }
 
 // The reply for a plain score page: the working and what the browser needs to
-// rebuild the finished game with the rules it plays by.
+// rebuild the finished game with the rules it plays by. The context is the
+// stored one, with raw picture paths: api/score/index.js turns them into
+// picture tokens before the reply goes out.
 function engineReply(row) {
   const summary = row.summary;
   return {
