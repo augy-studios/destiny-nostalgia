@@ -11,6 +11,8 @@
 //                           the site page too
 //   /api/                   not intercepted: rounds need the network
 //   same origin assets      cache first
+//   /sounds/ range requests answered from the cache when the file is there
+//                           (an <audio> element asks for byte ranges)
 //   Google Fonts            cache first, in a cache that outlives versions
 //   Supabase public images  cache first, in their own capped cache
 //   other cross origin      not intercepted (analytics)
@@ -33,8 +35,18 @@
 //
 // 4. Nothing under /api/ is ever cached. A cached round or leaderboard is a
 //    wrong answer, not a stale one.
+//
+// 5. Destinillion's 3D scene (Three.js, about 600 KB, and the planet maps) is
+//    not precached for everybody. The first game asks the worker for the
+//    files its device uses (the 'warm-destinillion' message, with the list,
+//    from js/offline-warm.js; the worker fetches them itself, so this works
+//    on a first visit the worker does not control yet), and anything on
+//    JOURNEY_FILES the scene fetches is kept too. They go in the JOURNEY
+//    cache, which outlives versions (its files change name when they
+//    change), so Destinillion keeps working offline after an update. The
+//    small sound files are precached.
 
-const VERSION = "destinycorridors-v43";
+const VERSION = "destinycorridors-v44";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -47,9 +59,13 @@ const FONTS = "destinycorridors-fonts-v1";
 const IMAGES = "destinycorridors-images";
 const IMAGE_LIMIT = 200;
 
+// Destinillion's 3D files (JOURNEY_FILES). Not versioned: they outlive
+// updates, and activate drops any file no longer on the list.
+const JOURNEY = "destinycorridors-journey-v1";
+
 // Everything else is deleted on activate, including the template's old
 // bare "destinycorridors-v1" cache (the shell cache is named differently).
-const KEEP = new Set([SHELL, FONTS, IMAGES]);
+const KEEP = new Set([SHELL, FONTS, IMAGES, JOURNEY]);
 
 // Addresses the browser asks for. "/index.html" is absent because cleanUrls
 // redirects it to "/", and a redirected response cannot answer a
@@ -66,6 +82,7 @@ const PRECACHE = [
   "/css/home.css",
   "/css/games.css",
   "/css/play.css",
+  "/css/sound.css",
 
   "/js/app.js",
   "/js/api.js",
@@ -73,6 +90,9 @@ const PRECACHE = [
   "/js/icons.js",
   "/js/theme.js",
   "/js/settings.js",
+  "/js/sound.js",
+  "/js/sound-toggle.js",
+  "/js/offline-warm.js",
   "/js/tray.js",
   "/js/router.js",
   "/js/search-suggest.js",
@@ -106,12 +126,15 @@ const PRECACHE = [
   "/js/games/destinillion.js",
   "/js/games/destinillion-names.js",
   "/js/games/destinillion-prompts.js",
+  "/js/games/destinillion-route.js",
   "/js/play/host.js",
   "/js/play/flavour-text.js",
   "/js/play/flavour-text-armour.js",
   "/js/play/close-up.js",
   "/js/play/timeline.js",
   "/js/play/destinillion.js",
+  "/js/play/destinillion-bodies.js",
+  "/js/play/destinillion-journey.js",
   "/js/play/name-combo.js",
   "/js/play/party-play.js",
 
@@ -128,7 +151,44 @@ const PRECACHE = [
   "/images/games/close-up.webp",
   "/images/games/timeline.webp",
   "/images/games/destinillion.webp",
+
+  "/sounds/destinillion/flight-short.mp3",
+  "/sounds/destinillion/flight-medium.mp3",
+  "/sounds/destinillion/flight-long.mp3",
+  "/sounds/destinillion/arrive.mp3",
+  "/sounds/destinillion/correct.mp3",
+  "/sounds/destinillion/wrong.mp3",
+  "/sounds/destinillion/tick.mp3",
+  "/sounds/destinillion/timeout.mp3",
+  "/sounds/destinillion/finish.mp3",
+  "/sounds/destinillion/tap.mp3",
 ];
+
+// Destinillion's 3D files, kept in the JOURNEY cache: the Three.js build and
+// every planet map any quality loads (the 1024 px maps for low and medium,
+// the 2048 px ones that high uses instead for six bodies). The page's
+// 'warm-destinillion' message names the ones its device needs; only paths
+// on this list are fetched or kept.
+const JOURNEY_FILES = new Set([
+  "/vendor/three/three.journey.r187.min.js",
+  "/images/destinillion/space/earth_1024.webp",
+  "/images/destinillion/space/earth_2048.webp",
+  "/images/destinillion/space/earth_clouds_1024.webp",
+  "/images/destinillion/space/moon_1024.webp",
+  "/images/destinillion/space/moon_2048.webp",
+  "/images/destinillion/space/mars_1024.webp",
+  "/images/destinillion/space/mars_2048.webp",
+  "/images/destinillion/space/jupiter_1024.webp",
+  "/images/destinillion/space/jupiter_2048.webp",
+  "/images/destinillion/space/io_1024.webp",
+  "/images/destinillion/space/europa_1024.webp",
+  "/images/destinillion/space/saturn_1024.webp",
+  "/images/destinillion/space/saturn_2048.webp",
+  "/images/destinillion/space/saturn_ring_1024x8.webp",
+  "/images/destinillion/space/titan_1024.webp",
+  "/images/destinillion/space/neptune_1024.webp",
+  "/images/destinillion/space/neptune_2048.webp",
+]);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(fillShell());
@@ -170,6 +230,33 @@ async function fillShell() {
   }
 }
 
+// Fetches the 3D scene's files the page named (those on JOURNEY_FILES) into
+// the JOURNEY cache, one at a time, skipping any that are already there. A
+// file that fails is skipped: the scene then just fetches it itself next
+// time, online.
+async function warmDestinillion(files) {
+  const cache = await caches.open(JOURNEY);
+  let paths = [];
+  if (Array.isArray(files)) {
+    paths = files.filter((path) => {
+      return typeof path === "string" && JOURNEY_FILES.has(path);
+    });
+  }
+  for (const path of paths) {
+    try {
+      const existing = await cache.match(path);
+      if (existing === undefined || existing === null) {
+        const response = await fetch(path);
+        if (isCacheable(response)) {
+          await cache.put(path, response);
+        }
+      }
+    } catch {
+      // Offline or refused: nothing to keep.
+    }
+  }
+}
+
 // When a new worker takes over, delete every cache that is not one of the
 // current ones, so old versions' files do not pile up.
 self.addEventListener("activate", (event) => {
@@ -184,12 +271,23 @@ self.addEventListener("activate", (event) => {
           return caches.delete(key);
         })
       );
+      // 3D files an older build kept that this one no longer uses.
+      if (keys.includes(JOURNEY)) {
+        const journey = await caches.open(JOURNEY);
+        const requests = await journey.keys();
+        for (const request of requests) {
+          if (!JOURNEY_FILES.has(new URL(request.url).pathname)) {
+            await journey.delete(request);
+          }
+        }
+      }
     })()
   );
   // No clients.claim, for the same reason there is no skipWaiting above.
 });
 
-// Messages from the page: "version" asks which build this worker is, and
+// Messages from the page: "version" asks which build this worker is,
+// "warm-destinillion" keeps the 3D scene's files for offline play, and
 // "skip-waiting" accepts a waiting update. The message may be a plain string
 // or an object with a `type`.
 self.addEventListener("message", (event) => {
@@ -205,6 +303,16 @@ self.addEventListener("message", (event) => {
     if (event.source !== null && event.source !== undefined) {
       event.source.postMessage({ type: "version", version: VERSION });
     }
+    return;
+  }
+
+  // The page asks for Destinillion's 3D files to be kept for offline play.
+  if (type === "warm-destinillion") {
+    let files = [];
+    if (data !== null && typeof data === "object" && Array.isArray(data.files)) {
+      files = data.files;
+    }
+    event.waitUntil(warmDestinillion(files));
     return;
   }
 
@@ -227,11 +335,16 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") {
     return;
   }
+  const url = new URL(request.url);
+
+  // An <audio> element asks for byte ranges. A sound file that is in the
+  // cache is answered from it; anything else goes to the network as before.
   if (request.headers.has("range")) {
+    if (url.origin === self.location.origin && url.pathname.startsWith("/sounds/")) {
+      event.respondWith(soundRange(request, url));
+    }
     return;
   }
-
-  const url = new URL(request.url);
 
   if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
     event.respondWith(font(request));
@@ -258,6 +371,8 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(navigation(request, url));
+  } else if (JOURNEY_FILES.has(url.pathname)) {
+    event.respondWith(journeyAsset(request, url));
   } else {
     event.respondWith(staticAsset(request, url));
   }
@@ -297,6 +412,42 @@ async function navigation(request, url) {
   }
 }
 
+// Answers a byte range request for a sound from the cached whole file, as a
+// 206 response. When the file is not cached, or the range is not a simple
+// "bytes=start-end", the request goes to the network unchanged.
+async function soundRange(request, url) {
+  const shell = await caches.open(SHELL);
+  const cached = await shell.match(url.pathname);
+  const match = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range"));
+  if (cached === undefined || cached === null || match === null) {
+    return fetch(request);
+  }
+  const bytes = await cached.arrayBuffer();
+  const total = bytes.byteLength;
+  let start = 0;
+  let end = total - 1;
+  if (match[1] !== "") {
+    start = Number(match[1]);
+    if (match[2] !== "") {
+      end = Math.min(Number(match[2]), total - 1);
+    }
+  } else if (match[2] !== "") {
+    start = Math.max(0, total - Number(match[2]));
+  }
+  if (start > end || start >= total) {
+    return new Response("", { status: 416, headers: { "Content-Range": `bytes */${total}` } });
+  }
+  return new Response(bytes.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      "Content-Type": "audio/mpeg",
+      "Content-Length": String(end - start + 1),
+      "Content-Range": `bytes ${start}-${end}/${total}`,
+      "Accept-Ranges": "bytes"
+    }
+  });
+}
+
 // Answers a same origin file (script, style, image) cache first. A file that
 // was not precached is fetched once and kept if it is safe to store.
 async function staticAsset(request, url) {
@@ -311,6 +462,25 @@ async function staticAsset(request, url) {
     const response = await fetch(request);
     if (isCacheable(response)) {
       await shell.put(url.pathname, response.clone());
+    }
+    return response;
+  } catch {
+    return new Response("Offline", { status: 503 });
+  }
+}
+
+// Answers one of Destinillion's 3D files (JOURNEY_FILES) cache first from
+// the JOURNEY cache, fetching and keeping it the first time.
+async function journeyAsset(request, url) {
+  const journey = await caches.open(JOURNEY);
+  const cached = await journey.match(url.pathname);
+  if (cached) {
+    return cached;
+  }
+  try {
+    const response = await fetch(request);
+    if (isCacheable(response)) {
+      await journey.put(url.pathname, response.clone());
     }
     return response;
   } catch {

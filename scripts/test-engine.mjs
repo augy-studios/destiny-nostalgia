@@ -1781,6 +1781,73 @@ await check("a speed target of 0 means speed and pace are always 1000", () => {
   assert.ok(fast.turns.every((turn) => { return turn.speed === 1000; }));
 });
 
+// Proves flatScoring makes the score the plain sum of the bases (progress and
+// length 1000), whatever the turn count, while a game without it scores
+// exactly as before (a fixed log's score, worked out by hand from the
+// rules, stays the same).
+await check("flatScoring: the score is the sum of the bases; other games unchanged", () => {
+  const steps = [{ elapsed: 1000, right: true }, { elapsed: 1000, right: false }, { elapsed: 1000, right: true }, { elapsed: 1000, right: true }];
+  const session = playGame("TD-BCDF-GHJK", steps);
+  const flat = { ...TEST, flatScoring: true, turnTargetMilliseconds: 0 };
+  const flatResult = evaluate(flat, session.seed, session.context, session.log).result;
+  assert.equal(flatResult.score, 3000);
+  assert.equal(flatResult.sum, 3000);
+  assert.equal(flatResult.length, 1000);
+  assert.ok(flatResult.turns.every((turn) => { return turn.progress === 1000 && turn.points === turn.base; }));
+  // The same game without flatScoring (and no speed target): progress
+  // 1000, 1333, 1666, 2000 and length 1030 for 4 turns.
+  const plain = { ...TEST, turnTargetMilliseconds: 0 };
+  const plainResult = evaluate(plain, session.seed, session.context, session.log).result;
+  assert.deepEqual(plainResult.turns.map((turn) => { return turn.progress; }), [1000, 1333, 1666, 2000]);
+  assert.equal(plainResult.sum, 1000 + 1666 + 2000);
+  assert.equal(plainResult.length, 1030);
+  assert.equal(plainResult.score, Math.round((4666 * 1030) / 1000));
+  // TEST itself (speed target 5000) is as before: a snapshot, the score the
+  // rules gave before flatScoring existed (checked against them).
+  const testResult = evaluate(TEST, session.seed, session.context, session.log).result;
+  assert.equal(testResult.score, 7804);
+  // flatScoring true only: a truthy value that is not true changes nothing.
+  const almost = { ...plain, flatScoring: "yes" };
+  assert.equal(evaluate(almost, session.seed, session.context, session.log).result.score, plainResult.score);
+});
+
+// Proves a game's legacyValidAction lets older logs replay, but never the
+// server's strict checks (judge, replayLog with isStrict).
+await check("legacyValidAction: older moves replay; the strict checks refuse them", () => {
+  // A stricter Test Digits: only even guesses are legal now; any digit was before.
+  const stricter = {
+    ...TEST,
+    validAction(state, action) {
+      return TEST.validAction(state, action) && action % 2 === 0;
+    },
+    legacyValidAction(state, action) {
+      return TEST.validAction(state, action);
+    },
+  };
+  const log = [[1000, "a", 3], [2000, "a", 4], [3000, "a", 5], [4000, "a", 6]];
+  const replayed = evaluate(stricter, "TD-BCDF-GHJK", { turns: 4 }, log);
+  assert.equal(replayed.summary.over, true);
+  assert.equal(new ReplayController({ definition: stricter, seed: "TD-BCDF-GHJK", context: { turns: 4 }, log }).steps, 4);
+  assert.equal(replayLog(stricter, parseSeed("TD-BCDF-GHJK"), { turns: 4 }, log).summary.over, true);
+  assert.throws(() => {
+    evaluate(stricter, "TD-BCDF-GHJK", { turns: 4 }, log, { isStrict: true });
+  }, (error) => {
+    return error.code === "bad_action";
+  });
+  assert.throws(() => {
+    judge(stricter, parseSeed("TD-BCDF-GHJK"), { turns: 4 }, log, 4500);
+  }, (error) => {
+    return error.status === 400 && error.code === "bad_action";
+  });
+  // Without the hook, nothing changes: an illegal move is illegal everywhere.
+  const noHook = { ...stricter, legacyValidAction: undefined };
+  assert.throws(() => {
+    evaluate(noHook, "TD-BCDF-GHJK", { turns: 4 }, log);
+  }, (error) => {
+    return error.code === "bad_action";
+  });
+});
+
 // A pretend Supabase for the endpoint checks: just enough PostgREST for the
 // games table (eq, neq, is, not.is.null, gte and lt filters, select, limit),
 // the rate limit function (which really counts) and a read of one rate limit
@@ -2007,6 +2074,42 @@ await check("start: old games unchanged, pasted seeds and unranked games are nev
     assert.equal(sentDailyRuns.length, 0);
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+// Proves a page that plays other rules than the server's is refused before
+// anything is stored (409 client_outdated): a version that is not the
+// definition's always, no version only for a game that needs one
+// (needsClientRulesVersion); a game that does not still starts with none.
+await check("start: a page with other rules is told to reload, before any row is stored", async () => {
+  const database = fakeDatabase();
+  globalThis.fetch = database.fakeFetch;
+  dailyContextOfTheDay = { t: [3, 1, 4] };
+  try {
+    const plain = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-digits" } });
+    assert.equal(plain.status, 200);
+    const same = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-digits", rules: 1 } });
+    assert.equal(same.status, 200);
+    assert.equal(database.games.length, 2);
+    for (const version of [2, 0, "x"]) {
+      const other = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-digits", rules: version } });
+      assert.equal(other.status, 409, `rules ${version}`);
+      assert.deepEqual(other.body, { error: "client_outdated", message: "This game was updated. Reload the page to play the new version." });
+    }
+    TIMED_DAILY.needsClientRulesVersion = true;
+    const missing = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-daily" }, address: "203.0.113.12" });
+    assert.equal(missing.status, 409);
+    assert.equal(missing.body.error, "client_outdated");
+    assert.equal(database.games.length, 2);
+    assert.equal(sentDailyRuns.length, 0);
+    const current = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-daily", rules: TIMED_DAILY.rulesVersion }, address: "203.0.113.12" });
+    assert.equal(current.status, 200);
+    assert.equal(database.games.length, 3);
+  } finally {
+    globalThis.fetch = realFetch;
+    dailyContextOfTheDay = null;
+    delete TIMED_DAILY.needsClientRulesVersion;
+    sentDailyRuns.length = 0;
   }
 });
 
@@ -2338,10 +2441,14 @@ function serveStart(answer) {
 // page unchanged), and still falls back for every other game.
 await check("client: ranked and day from the server, daily never plays offline, unranked is practice", async () => {
   try {
+    let sentBody = null;
     serveStart((body) => {
+      sentBody = body;
       return { status: 200, body: { game_id: randomUUID(), seed: "TY-BCDF-GHJK", context: { d: "2026-12-20", n: 3 }, started_at: new Date().toISOString(), ranked: true, day: "2026-12-20" } };
     });
     const daily = await startGame("test-daily");
+    // The page says which rules it plays.
+    assert.equal(sentBody.rules, TIMED_DAILY.rulesVersion);
     assert.equal(daily.ranked, true);
     assert.equal(daily.day, "2026-12-20");
     assert.equal(daily.note, null);
@@ -2351,6 +2458,11 @@ await check("client: ranked and day from the server, daily never plays offline, 
       return { status: 409, body: { error: "played_today", message: "You've played today's set.", next_reset: "2026-12-21T17:00:00.000Z" } };
     });
     await assert.rejects(startGame("test-daily"), { status: 409, code: "played_today", message: "You've played today's set." });
+    serveStart(() => {
+      return { status: 409, body: { error: "client_outdated", message: "This game was updated. Reload the page to play the new version." } };
+    });
+    await assert.rejects(startGame("test-daily"), { status: 409, code: "client_outdated" });
+    await assert.rejects(startGame("test-digits"), { status: 409, code: "client_outdated" });
 
     serveStart("offline");
     await assert.rejects(startGame("test-daily"), { code: "offline", message: "The daily set needs a connection. Free works offline." });

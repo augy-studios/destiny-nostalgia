@@ -24,6 +24,10 @@
 //     pace      like speed but gentler, on the sum of the turn times:
 //               1200 at 0 milliseconds, 1000 at n * target, 800 at three times that,
 //               never lower than 800
+// A game whose definition says flatScoring: true (Destinillion, whose base
+// is a distance) keeps every turn's progress factor and the length
+// multiplier at 1000, so with no speed or undo factors its score is the
+// plain sum of its bases. The breakdown keeps its shape.
 // A turn's time runs from the moment the previous turn was finished on the
 // game's path (0 for the first) to the moment it was finished. A game that
 // shows something between turns (an answer, say) can define
@@ -121,7 +125,13 @@ export function lengthMultiplier(turnCount) {
 // The points for one turn: the game's own base score for it, multiplied by the
 // progress, speed and undo factors (each in thousandths).
 export function turnPoints(base, turnIndex, turnCount, milliseconds, targetMilliseconds, undoCount) {
-  const product = base * progressFactor(turnIndex, turnCount) * turnSpeed(milliseconds, targetMilliseconds) * undoFactor(undoCount);
+  return pointsWithProgress(base, progressFactor(turnIndex, turnCount), milliseconds, targetMilliseconds, undoCount);
+}
+
+// The points for one turn with a given progress factor (1000 for a game
+// with flatScoring), times the speed and undo factors.
+function pointsWithProgress(base, progress, milliseconds, targetMilliseconds, undoCount) {
+  const product = base * progress * turnSpeed(milliseconds, targetMilliseconds) * undoFactor(undoCount);
   return divRound(product, 1000000000);
 }
 
@@ -173,13 +183,30 @@ function turnForState(definition, state, turnCount, lastTurnIndex) {
   return clamp(turn, 0, lastTurnIndex);
 }
 
+// Whether a move is legal in a state. options.isStrict (the server's
+// checks) holds it to the game's validAction alone. Otherwise (a replay, a
+// game played in the browser) a move the game's legacyValidAction allows is
+// legal too: a game whose rules got stricter keeps replays saved under its
+// older rules playable.
+function isLegalMove(definition, state, action, options) {
+  if (definition.validAction(state, action)) {
+    return true;
+  }
+  const isStrict = options !== null && options !== undefined && options.isStrict === true;
+  if (isStrict || typeof definition.legacyValidAction !== "function") {
+    return false;
+  }
+  return Boolean(definition.legacyValidAction(state, action));
+}
+
 // Plays a log from the start. Throws RulesError on an illegal move or undo.
 // Returns the state after every log entry (`frames`, with the start at 0), the
 // path of surviving moves (`path`, each { state, t }) and the undos per turn.
 // In a frame or path step, `t` is the time of the log entry in milliseconds,
 // `entry` is the log entry itself, `kind` is "start", "a" or "u" and `turn`
-// is the turn the state is in.
-export function trace(definition, seed, context, log) {
+// is the turn the state is in. options: { isStrict } (see isLegalMove);
+// may be left out.
+export function trace(definition, seed, context, log, options) {
   const firstState = setupState(definition, seed, context);
   const turnCount = definition.turnCount(firstState);
   const path = [{ state: firstState, time: 0 }];
@@ -191,7 +218,7 @@ export function trace(definition, seed, context, log) {
     const stepNumber = entryIndex + 1;
     const topState = path[path.length - 1].state;
     if (kind === "a") {
-      if (definition.isOver(topState) || !definition.validAction(topState, action)) {
+      if (definition.isOver(topState) || !isLegalMove(definition, topState, action, options)) {
         throw new RulesError("bad_action", `Step ${stepNumber} is not a legal move.`);
       }
       path.push({ state: definition.apply(topState, action), time });
@@ -290,6 +317,7 @@ export function scoreGame(definition, traceResult, summary) {
   const turnCount = traceResult.turnCount;
   const state = traceResult.path[traceResult.path.length - 1].state;
   const targetMilliseconds = definition.turnTargetMilliseconds;
+  const isFlat = definition.flatScoring === true;
   let sum = 0;
   const turns = summary.turns.map((turn, turnIndex) => {
     const outcome = definition.turnOutcome(state, turnIndex);
@@ -302,20 +330,27 @@ export function scoreGame(definition, traceResult, summary) {
       numericBase = 0;
     }
     const base = clamp(Math.round(numericBase), 0, 1000);
-    const points = turnPoints(base, turnIndex, turnCount, turn.milliseconds, targetMilliseconds, turn.undos);
+    let progress = progressFactor(turnIndex, turnCount);
+    if (isFlat) {
+      progress = 1000;
+    }
+    const points = pointsWithProgress(base, progress, turn.milliseconds, targetMilliseconds, turn.undos);
     sum += points;
     return {
       turn: turnIndex + 1,
       base,
       ms: turn.milliseconds,
       undos: turn.undos,
-      progress: progressFactor(turnIndex, turnCount),
+      progress,
       speed: turnSpeed(turn.milliseconds, targetMilliseconds),
       undoFactor: undoFactor(turn.undos),
       points,
     };
   });
-  const length = lengthMultiplier(turnCount);
+  let length = lengthMultiplier(turnCount);
+  if (isFlat) {
+    length = 1000;
+  }
   let paceMilliseconds = summary.playMilliseconds;
   if (paceMilliseconds === null || paceMilliseconds === undefined) {
     paceMilliseconds = summary.durationMilliseconds;
@@ -327,8 +362,9 @@ export function scoreGame(definition, traceResult, summary) {
 
 // Everything at once: the trace, its summary and, if the game was finished,
 // its score (otherwise null). Throws RulesError for an illegal log.
-export function evaluate(definition, seed, context, log) {
-  const traceResult = trace(definition, seed, context, log);
+// options: { isStrict } for trace; may be left out.
+export function evaluate(definition, seed, context, log, options) {
+  const traceResult = trace(definition, seed, context, log, options);
   const summary = summarise(definition, traceResult);
   let result = null;
   if (summary.over) {

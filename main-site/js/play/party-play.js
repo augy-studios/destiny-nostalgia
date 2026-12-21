@@ -77,6 +77,13 @@ export function attach(element, party) {
     if (!current) {
       return "";
     }
+    // The score column's title: the game's own name for its score
+    // (definition.scoreLabel, such as Destinillion's "Distance"), or "Score".
+    let scoreLabel = "Score";
+    const gameDefinition = getGame(current.game);
+    if (gameDefinition && typeof gameDefinition.scoreLabel === "string" && gameDefinition.scoreLabel !== "") {
+      scoreLabel = gameDefinition.scoreLabel;
+    }
     const rows = rowsSorted()
       .map((row, rowIndex) => {
         const isYou = row.pid === current.me;
@@ -107,7 +114,7 @@ export function attach(element, party) {
       <section class="panel party-standings">
         <h2 class="panel-head">Party standings <span class="muted">Unverified, never ranked</span></h2>
         <div class="table-wrap"><table class="board-table">
-          <thead><tr><th>#</th><th>Player</th><th>Progress</th><th class="num">Score</th></tr></thead>
+          <thead><tr><th>#</th><th>Player</th><th>Progress</th><th class="num">${escapeHtml(scoreLabel)}</th></tr></thead>
           <tbody>${rows}</tbody>
         </table></div>
       </section>`;

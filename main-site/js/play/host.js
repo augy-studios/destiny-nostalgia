@@ -235,12 +235,24 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
   if (party) {
     standingsHtml = `<div class="play-standings">${party.standingsHtml()}</div>`;
   }
+  // The score's words: "Your score" and "points", unless the game names its
+  // score itself (definition.scoreLabel, such as Destinillion's "Distance":
+  // "Your journey" and "flown").
+  let scoreHeading = "Your score";
+  let scoreUnit = "points";
+  if (gameDefinition.scoreLabel === "Distance") {
+    scoreHeading = "Your journey";
+    scoreUnit = "flown";
+  }
   let summaryHtml = "";
   if (typeof playModule.summaryHtml === "function") {
     summaryHtml = playModule.summaryHtml(run);
   }
   let workingHtml = "";
-  if (breakdown) {
+  // A game whose score is a plain sum (definition.flatScoring, such as
+  // Destinillion's distance) has no factors to explain, and its own summary
+  // shows each turn's part.
+  if (breakdown && !gameDefinition.flatScoring) {
     let thinkingHtml = "";
     if (breakdown.durationMs !== null && breakdown.durationMs !== undefined) {
       const thinkingMilliseconds = breakdown.turns.reduce((total, turn) => {
@@ -275,9 +287,9 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
     <div class="play stack">
       ${pageHeadHtml}
       <section class="panel play-score">
-        <h2 class="panel-head play-score-heading" tabindex="-1">Your score ${status}</h2>
+        <h2 class="panel-head play-score-heading" tabindex="-1">${escapeHtml(scoreHeading)} ${status}</h2>
         <div class="panel-body">
-          <p class="play-total"><strong>${Number(result.score).toLocaleString()}</strong> points</p>
+          <p class="play-total"><strong>${Number(result.score).toLocaleString()}</strong> ${escapeHtml(scoreUnit)}</p>
           ${noteHtml}
           ${submitErrorHtml}
           <div class="row play-actions">

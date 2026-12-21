@@ -301,6 +301,10 @@ function answerGames(method, searchParameters, body) {
     return jsonReply(201, [selectedColumns(row, searchParameters)]);
   }
   const rows = filteredRows(database.games, searchParameters);
+  if (method === "HEAD") {
+    // A count alone (Prefer: count=exact), as restCounted asks.
+    return new Response(null, { status: 200, headers: { "Content-Range": `*/${rows.length}` } });
+  }
   if (method === "GET") {
     return jsonReply(
       200,
@@ -380,7 +384,18 @@ const { packLog } = await import("../main-site/js/engine/record.js");
 const { idIndex, kindEntries } = await import("../main-site/js/games/destinillion-names.js");
 const rules = await import("../main-site/js/games/destinillion.js");
 const library = await import("../main-site/api/_lib/destinillion.js");
-const startHandler = (await import("../main-site/api/game/start.js")).default;
+const startEndpoint = (await import("../main-site/api/game/start.js")).default;
+const { RULES_VERSION: pageRulesVersion } = await import("../main-site/js/games/destinillion.js");
+
+// The start endpoint as an up-to-date page calls it (js/engine/client.js
+// startGame): the body carries the page's rules version, unless the check
+// sets its own `rules`.
+async function startHandler(request, response) {
+  if (!Object.hasOwn(request.body, "rules")) {
+    request.body = { ...request.body, rules: pageRulesVersion };
+  }
+  await startEndpoint(request, response);
+}
 const turnHandler = (await import("../main-site/api/destinillion/turn.js")).default;
 const finishHandler = (await import("../main-site/api/game/finish.js")).default;
 const contextHandler = (await import("../main-site/api/game/context.js")).default;
@@ -668,6 +683,8 @@ await check("stats: a finished Daily run gets the counts of the answers its stor
     const reply = await askStats(run.gameId, key, answers);
     assert.equal(reply.status, 200, JSON.stringify(reply.body));
     assert.deepEqual(reply.body.prompts, expected);
+    // The day's other runs: none yet.
+    assert.deepEqual(reply.body.run, { players: 0, behind: 0 });
     // Only the run's own seven templates were read.
     assert.deepEqual(database.readTemplates, templateIds(context));
   }

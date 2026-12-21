@@ -255,12 +255,36 @@ function paintTabs() {
   });
 }
 
-// Builds the HTML table for a board kind (boardSpec) and its entries. The
-// row for the player's own saved name is highlighted.
-function table(boardSpec, entries) {
-  const headerCellsMarkup = boardSpec.head
+// A board's column titles for a game: a game that names its score
+// (definition.scoreLabel, such as Destinillion's "Distance") shows that name
+// for "Score", and "Total distance" for "Total" (from scoreNoun).
+function headFor(boardSpec, game) {
+  let scoreLabel = "Score";
+  let totalLabel = "Total";
+  if (game && typeof game.scoreLabel === "string" && game.scoreLabel !== "") {
+    scoreLabel = game.scoreLabel;
+  }
+  if (game && typeof game.scoreNoun === "string" && game.scoreNoun !== "") {
+    totalLabel = `Total ${game.scoreNoun}`;
+  }
+  return boardSpec.head.map((headingText) => {
+    if (headingText === "Score") {
+      return scoreLabel;
+    }
+    if (headingText === "Total") {
+      return totalLabel;
+    }
+    return headingText;
+  });
+}
+
+// Builds the HTML table for a board kind (boardSpec) and its entries, for
+// the game the board belongs to. The row for the player's own saved name is
+// highlighted.
+function table(boardSpec, entries, game) {
+  const headerCellsMarkup = headFor(boardSpec, game)
     .map((headingText) => {
-      return `<th scope="col">${headingText}</th>`;
+      return `<th scope="col">${escapeHtml(headingText)}</th>`;
     })
     .join("");
   const bodyRowsMarkup = entries
@@ -365,7 +389,7 @@ async function load() {
       lastEntries = [];
     }
     if (lastEntries.length) {
-      bodyElement.innerHTML = table(boardSpec, lastEntries);
+      bodyElement.innerHTML = table(boardSpec, lastEntries, game);
     } else if (boardSpec.board === "daily") {
       bodyElement.innerHTML = `<div class="empty"><p>No scores for this set yet.</p><p class="muted">Play the day's set and add your score to be the first.</p></div>`;
     } else {
@@ -416,7 +440,7 @@ export function mount(sectionElement) {
     }
     const bodyElement = root.querySelector("#boardBody");
     if (bodyElement && lastEntries.length) {
-      bodyElement.innerHTML = table(BOARDS[selectedBoardKey], lastEntries);
+      bodyElement.innerHTML = table(BOARDS[selectedBoardKey], lastEntries, selectedGame());
     }
   });
   frame();

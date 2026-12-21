@@ -575,6 +575,9 @@
 .dn-tier[data-tier="uncommon"], .dn-reveal[data-tier="uncommon"] { --tier: var(--tier-uncommon); }
 .dn-tier[data-tier="common"], .dn-reveal[data-tier="common"] { --tier: var(--tier-common); }
 .dn-tier[data-tier="bonus"], .dn-reveal[data-tier="bonus"] { --tier: var(--brand-ink); }
+/* One in a Destinillion: a prismatic engram (rarer than Exotic). */
+.dn-tier[data-tier="destinillion"], .dn-reveal[data-tier="destinillion"] { --tier: #b65cf0; }
+.dn-tier[data-tier="destinillion"] .dn-engram { background: conic-gradient(from 30deg, #ff7eb6, #ffd36e, #7effc1, #6ecbff, #c77dff, #ff7eb6); }
 .dn-tier {
   display: inline-flex;
   align-items: center;
@@ -606,6 +609,17 @@
 .dn-tier[data-tier="none"] .dn-engram { background: transparent; box-shadow: inset 0 0 0 2px var(--tier); }
 .dn-rules-tiers li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .dn-rules-tiers .dn-tier { min-width: 7.5em; }
+/* From 480px the legend is two columns, the chips in the first, so every
+   "x% of players: flies …" starts at the same place. Each row is a subgrid
+   of the list's grid (it stays a list item for screen readers). */
+@supports (grid-template-columns: subgrid) {
+  @media (min-width: 480px) {
+    .dn-rules-tiers { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; }
+    .dn-rules-tiers li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
+    .dn-rules-tiers .dn-tier { min-width: 0; justify-self: start; }
+    .dn-rules-stall > span { grid-column: 1 / -1; }
+  }
+}
 
 /* ---- Destinillion: the start page's extras ---- */
 .play-intro-extras:empty { display: none; }
@@ -628,22 +642,30 @@
 .dn-text-button:hover { text-decoration-thickness: 2px; }
 .dn-text-button:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: 2px; }
 
-/* ---- Destinillion: the prompt screen ---- */
-.dn { display: flex; flex-direction: column; gap: 12px; }
+/* ---- Destinillion: the journey screen ----
+   One continuous run: the bar (prompt count, timer, distance, sound), the
+   journey view (the 3D scene from js/play/destinillion-journey.js, with the
+   stop's name card, the distance meter, the route gauge and the tier toast
+   drawn over it), and the prompt card with the name box and the flight log.
+   Two columns from 900px, the journey as a band above the card below that. */
+.play:has(.dn) { max-width: 1180px; }
+.dn { --dn-space: #05070f; --dn-glass: rgba(8, 12, 24, 0.86); --dn-glass-ink: #f3f6ff; --dn-glass-muted: #c4cce0; display: flex; flex-direction: column; gap: 12px; }
 .dn [hidden] { display: none !important; }
+
 .dn-bar {
   position: sticky;
   top: calc(var(--banner-h, 0px) + 8px);
   z-index: 5;
-  flex-direction: row;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "count timer distance sound" "party party party party";
   align-items: center;
-  gap: 8px 16px;
-  padding: 10px 14px;
+  gap: 6px 16px;
+  padding: 8px 12px;
 }
-.dn-count { margin: 0; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
-.dn-timer { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 12em; }
-.dn-clock { display: inline-flex; align-items: center; gap: 6px; min-width: 4.2em; font-weight: 800; font-variant-numeric: tabular-nums; }
+.dn-count { grid-area: count; margin: 0; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.dn-timer { grid-area: timer; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.dn-clock { display: inline-flex; align-items: center; gap: 6px; min-width: 4.4em; font-weight: 800; font-variant-numeric: tabular-nums; }
 .dn-clock svg { width: 16px; height: 16px; }
 .dn-track { position: relative; flex: 1; height: 10px; border-radius: 5px; background: var(--surface-strong); border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent); overflow: hidden; }
 /* The fill is the brand ink colour (4.5:1 or better against the track in
@@ -652,26 +674,286 @@
 .dn-fill { position: absolute; inset: 0; background: var(--brand-ink); transform-origin: left center; transform: scaleX(1); }
 .dn-timer.is-low .dn-fill { background: color-mix(in srgb, var(--warn) 75%, var(--surface)); }
 .dn-timer.is-low .dn-clock { color: var(--warn); }
-.dn-no-limit, .dn-party-time { margin-left: auto; font-size: 0.88rem; font-weight: 600; }
+.dn-timer.is-stopped .dn-clock { color: var(--muted); }
+.dn-party-time { grid-area: party; margin: 0; font-size: 0.85rem; font-weight: 600; }
+.dn-distance { grid-area: distance; margin: 0; display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.dn-distance-label { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.dn-distance-value { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.dn-sound { grid-area: sound; display: flex; justify-content: flex-end; }
+.dn-sound .sound-toggle { min-height: 40px; padding-inline: 10px; }
+/* The site's tray tab ("Hide menu", fixed at the top right) hangs over the
+   page's right edge while the tray is open; the stuck bar keeps its switch
+   clear of it. */
+@media (max-width: 1480px) {
+  body.tray-open .dn-sound { margin-right: 28px; }
+}
+/* The smallest phones: the switch drops its "On" / "Off" tag (its icon, a
+   speaker with or without a cross, still shows the state, and aria-checked
+   tells screen readers), so "Prompt 3 of 7" keeps its room beside it. */
+@media (max-width: 360px) {
+  .dn-sound .sound-toggle-state { display: none; }
+}
+/* Phones: count, distance and sound on one line, the timer under them. */
+/* Phones: the count and the sound switch on one line, the timer under them.
+   The distance is the journey's own meter there (the bar has no room). */
+@media (max-width: 640px) {
+  .dn-bar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "count sound" "timer timer" "party party"; gap: 2px 10px; padding: 6px 10px 8px; }
+  .dn-distance { display: none; }
+  .dn-sound .sound-toggle { min-height: 44px; }
+}
+
+.dn-main { display: flex; flex-direction: column; gap: 12px; }
+.dn-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+/* The journey view: always dark, like space, in both modes. Its overlays use
+   their own light-on-dark colours (at least 7:1 on the glass). */
+.dn-journey {
+  position: relative;
+  height: clamp(210px, 38vh, 320px);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--dn-glass-ink);
+  background:
+    radial-gradient(ellipse at 30% 20%, rgba(80, 110, 180, 0.25), transparent 60%),
+    radial-gradient(ellipse at 80% 90%, rgba(140, 90, 170, 0.18), transparent 55%),
+    var(--dn-space);
+  border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+}
+@media (max-width: 360px) {
+  .dn-journey { height: clamp(180px, 32vh, 230px); }
+}
+/* A landscape phone: the band shrinks with the height, so the name card
+   stays below the sticky bar while the name box is scrolled into view. */
+@media (max-height: 500px) and (max-width: 899px) {
+  .dn-journey { height: clamp(140px, calc(100vh - 230px), 210px); }
+}
+@media (min-width: 900px) {
+  .dn-main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.85fr); align-items: start; gap: 16px; }
+  .dn-journey { position: sticky; top: calc(var(--banner-h, 0px) + 84px); height: clamp(420px, calc(100vh - 190px), 620px); }
+}
+.dn-scene { position: absolute; inset: 0; z-index: 0; }
+.dn-scene canvas, .dn-scene img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* The still view (no WebGL): the name card already says where the ship is,
+   so the scene's own caption gives way to a quiet starfield. */
+.dn.is-still-view .dn-journey-still p { display: none; }
+.dn.is-still-view .dn-journey-still::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 22%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1px 1px at 28% 64%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 47% 38%, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(1px 1px at 63% 78%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(2px 2px at 76% 18%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1px 1px at 88% 52%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 36% 88%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1px 1px at 8% 74%, rgba(255, 255, 255, 0.7), transparent);
+}
+
+.dn-place {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  left: 10px;
+  max-width: min(72%, 22rem);
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--dn-glass);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.dn-place p { margin: 0; }
+.dn-place-over { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dn-glass-muted); }
+.dn-place-title { font-size: clamp(1rem, 0.9rem + 0.6vw, 1.35rem); font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; }
+.dn-place-line { margin-top: 2px !important; font-size: 0.8rem; line-height: 1.35; color: var(--dn-glass-muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+@media (max-width: 640px) {
+  .dn-place-line { -webkit-line-clamp: 1; line-clamp: 1; }
+}
+.dn-place-line:empty { display: none; }
+.dn-place.is-arrived { border-color: color-mix(in srgb, var(--brand) 70%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 50%, transparent); }
+
+.dn-meter {
+  position: absolute;
+  z-index: 2;
+  left: 10px;
+  bottom: 10px;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  background: var(--dn-glass);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.dn-meter p { margin: 0; }
+.dn-meter-value { font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.dn-meter-units { font-size: 0.74rem; color: var(--dn-glass-muted); }
+
+/* The route gauge on the right edge: the Tower at the bottom, Kepler at the
+   top, a tick for each stop. Decoration (the meter and the label say it). */
+.dn-gauge { position: absolute; z-index: 2; top: 14px; bottom: 14px; right: 12px; width: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); }
+.dn-gauge-fill { position: absolute; inset: 0; border-radius: 3px; background: linear-gradient(to top, var(--brand), color-mix(in srgb, var(--brand) 60%, #ffffff)); transform-origin: center bottom; transform: scaleY(0); transition: transform 0.25s linear; }
+.dn-gauge-tick { position: absolute; left: -3px; right: -3px; height: 2px; margin-bottom: -1px; background: rgba(255, 255, 255, 0.55); }
+.dn-gauge-marker { position: absolute; left: 50%; bottom: 0; width: 14px; height: 14px; margin: 0 0 -7px -7px; background: #ffffff; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.8)); }
+
+/* The tier toast: what the answer was worth, beside the ship. */
+.dn-toast {
+  position: absolute;
+  z-index: 3;
+  right: 30px;
+  bottom: 10px;
+  max-width: min(58%, 18rem);
+  padding: 8px 12px 9px;
+  border-radius: var(--radius);
+  background: var(--dn-glass);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 5px solid var(--tier);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  --tier: rgba(255, 255, 255, 0.5);
+}
+.dn-toast p { margin: 0; }
+.dn-toast-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.dn-toast-gain { font-size: 1.35rem; font-weight: 850; font-variant-numeric: tabular-nums; }
+.dn-toast-name { margin-top: 4px !important; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.dn-toast-share { font-size: 0.8rem; color: var(--dn-glass-muted); }
+.dn-toast .dn-tier { border-color: var(--tier); background: color-mix(in srgb, var(--tier) 28%, #10141f); color: #ffffff; }
+.dn-toast[data-tier="none"] { --tier: rgba(255, 255, 255, 0.45); }
+.dn-toast[data-tier="none"] .dn-tier { background: #10141f; }
+/* The toast is dark in both modes, so its "Stalled" and bonus chips take
+   light colours of their own (the page's ink and brand ink are dark in light
+   mode, and would barely show on it). */
+.dn-toast .dn-tier[data-tier="none"] { --tier: rgba(255, 255, 255, 0.6); }
+.dn-toast .dn-tier[data-tier="bonus"] { --tier: color-mix(in srgb, var(--brand) 55%, #ffffff); }
+/* A short journey band (a small phone, a landscape phone: css class set by
+   js/play/destinillion.js from the band's height): the toast keeps to the
+   chip, the gain and the name (the share is in the spoken message), so it
+   never covers the distance meter. */
+.dn.is-short-journey .dn-toast-share { display: none; }
+.dn.is-short-journey .dn-toast-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+@media (max-width: 640px) {
+  /* The band is short: the toast takes the top right, over the scene, and
+     the name card gives way while it shows. */
+  .dn-toast { top: 10px; bottom: auto; right: 26px; max-width: min(64%, 16rem); }
+  .dn-journey:has(.dn-toast:not([hidden])) .dn-place { opacity: 0; }
+}
 
 .dn-card { overflow: visible; }
-.dn-card .panel-body { gap: 10px; padding: 18px 18px 16px; }
+.dn-card .panel-body { gap: 10px; padding: 16px 18px 12px; }
 .dn-kind { margin: 0; }
 .dn-kind:empty { display: none; }
-.dn-prompt { margin: 0; font-size: clamp(1.35rem, 1rem + 1.8vw, 2rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; color: var(--ink); }
+.dn-prompt { margin: 0; font-size: clamp(1.3rem, 1rem + 1.5vw, 1.9rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; color: var(--ink); }
 .dn-prompt:focus { outline: none; }
 .dn-prompt:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 4px; }
 .dn-picture { margin: 0; display: flex; flex-direction: column; gap: 4px; }
-.dn-picture img { max-width: min(100%, 480px); max-height: 280px; object-fit: contain; border-radius: var(--radius); background: var(--surface-strong); }
+.dn-picture img { max-width: min(100%, 420px); max-height: 220px; object-fit: contain; border-radius: var(--radius); background: var(--surface-strong); }
 .dn-picture figcaption { font-size: 0.8rem; }
-.dn-answer { display: flex; flex-direction: column; gap: 8px; }
-.dn-answer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
-.dn-sent { margin: 0; font-weight: 600; }
-.dn-lock { min-height: 44px; }
-.dn-message { margin: 0; font-size: 0.9rem; color: var(--warn); }
+.dn-answer { display: flex; flex-direction: column; gap: 6px; }
+.dn-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 1.6em; }
+.dn-badge { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 2px 10px 2px 6px; border-radius: 999px; border: 2px solid var(--error); color: var(--error); background: color-mix(in srgb, var(--error) 10%, var(--surface)); font-size: 0.82rem; font-weight: 800; }
+.dn-badge-icon svg { width: 14px; height: 14px; display: block; }
+.dn-message { margin: 0; flex: 1 1 14em; font-size: 0.92rem; font-weight: 600; line-height: 1.4; color: var(--muted-strong, var(--muted)); }
 .dn-message:empty { display: none; }
+.dn-message[data-kind="error"] { color: var(--error); }
+.dn-message[data-kind="ok"] { color: var(--ok); }
+.dn-message[data-kind="warn"] { color: var(--warn); }
+.dn-tries { margin: 0; font-size: 0.82rem; }
+.dn-tries:empty { display: none; }
 
-/* ---- Destinillion: the reveal (also styles js/games/destinillion.js's boardHtml) ---- */
+/* Name box feedback (js/play/name-combo.js): a red edge for a miss, a
+   green one for a fit; the shake and the flash only with motion allowed. */
+.name-combo.is-error .name-combo-input { border-color: var(--error); box-shadow: 0 0 0 2px color-mix(in srgb, var(--error) 35%, transparent); }
+.name-combo.is-fit .name-combo-input { border-color: var(--ok); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 40%, transparent); }
+.name-combo.is-busy .name-combo-send { cursor: progress; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="off"]) .name-combo.is-shake .name-combo-box { animation: dn-shake 0.32s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+  html:not([data-motion="off"]) .name-combo.is-shake-small .name-combo-box { animation: dn-shake-small 0.32s ease-in-out; }
+  html:not([data-motion="off"]) .name-combo.is-fit .name-combo-input { transition: box-shadow 0.2s ease-out; }
+  html:not([data-motion="off"]) .dn-toast:not(.is-leaving) { animation: dn-toast-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  html:not([data-motion="off"]) .dn-place { transition: opacity 0.2s ease, border-color 0.3s ease; }
+}
+.dn-toast.is-leaving { opacity: 0; transition: opacity 0.2s ease; }
+@keyframes dn-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-9px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(3px); }
+}
+@keyframes dn-shake-small {
+  0%, 100% { transform: translateX(0); }
+  33% { transform: translateX(-4px); }
+  66% { transform: translateX(4px); }
+}
+@keyframes dn-toast-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The flight log: one slot per prompt (and the bonus), filled in with the
+   tier's engram and the distance as the run goes. */
+.dn-log { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 6px; }
+.dn-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 2px 5px;
+  border-radius: var(--radius);
+  border: 1px dashed color-mix(in srgb, var(--ink) 30%, transparent);
+  background: var(--surface);
+  --tier: color-mix(in srgb, var(--ink) 30%, transparent);
+}
+.dn-slot-number { font-size: 0.7rem; font-weight: 800; color: var(--muted); }
+.dn-slot-mark { display: flex; font-size: 1.05rem; }
+.dn-slot .dn-engram { background: transparent; box-shadow: inset 0 0 0 2px var(--tier); }
+.dn-slot-distance { min-height: 1.2em; font-size: 0.7rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.dn-slot[data-state="current"] { border: 2px solid var(--brand-ink); padding: 5px 1px 4px; }
+.dn-slot[data-state="current"] .dn-slot-number { color: var(--ink); }
+.dn-slot[data-state="done"], .dn-slot[data-state="missed"] { border-style: solid; }
+.dn-slot[data-state="done"] .dn-engram {
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.55) 0 32%, transparent 33%),
+    linear-gradient(210deg, transparent 0 60%, rgba(0, 0, 0, 0.28) 61%),
+    var(--tier);
+  box-shadow: none;
+}
+.dn-slot[data-state="missed"] .dn-slot-distance { color: var(--muted); }
+.dn-slot[data-tier="exotic"] { --tier: var(--tier-exotic); }
+.dn-slot[data-tier="legendary"] { --tier: var(--tier-legendary); }
+.dn-slot[data-tier="rare"] { --tier: var(--tier-rare); }
+.dn-slot[data-tier="uncommon"] { --tier: var(--tier-uncommon); }
+.dn-slot[data-tier="common"] { --tier: var(--tier-common); }
+.dn-slot[data-tier="bonus"] { --tier: var(--brand-ink); }
+.dn-slot[data-tier="destinillion"] { --tier: #c77dff; }
+.dn-slot[data-tier="destinillion"] .dn-engram { background: conic-gradient(from 30deg, #ff7eb6, #ffd36e, #7effc1, #6ecbff, #c77dff, #ff7eb6); }
+
+/* While a phone keyboard is up, the journey shrinks to a strip and the log
+   hides, so the prompt and the box stay in view. */
+.dn.is-keyboard .dn-journey { height: 96px; }
+.dn.is-keyboard .dn-place-line, .dn.is-keyboard .dn-meter-units, .dn.is-keyboard .dn-log { display: none; }
+.dn.is-keyboard .dn-bar { position: static; }
+/* In flight with the keyboard up, the card folds to the name box (which keeps
+   focus, so the keyboard stays) and the journey takes the freed height. */
+.dn.is-keyboard:is([data-phase="locking"], [data-phase="flying"], [data-phase="finale"]) .dn-journey { height: max(160px, calc(var(--dn-visible-height, 60vh) - 150px)); }
+.dn.is-keyboard:is([data-phase="locking"], [data-phase="flying"], [data-phase="finale"]) :is(.dn-kind, .dn-prompt, .dn-picture, .dn-feedback) { display: none; }
+
+@media (forced-colors: active) {
+  .dn-journey { border-color: CanvasText; }
+  .dn-place, .dn-meter, .dn-toast { border: 1px solid CanvasText; }
+  .dn-toast { border-left-width: 5px; }
+  .dn-gauge, .dn-gauge-fill, .dn-gauge-marker, .dn-gauge-tick { forced-color-adjust: none; }
+  /* An empty track with an outline: a filled GrayText track looked full. */
+  .dn-gauge { background: Canvas; outline: 1px solid CanvasText; }
+  .dn-gauge-fill, .dn-gauge-marker { background: Highlight; }
+  .dn-gauge-tick { background: CanvasText; }
+  .dn-fill { forced-color-adjust: none; background: Highlight; }
+  .dn-slot { border-color: CanvasText; }
+  .dn-slot[data-state="current"] { border-color: Highlight; }
+  .dn-badge { border-color: CanvasText; color: CanvasText; }
+  .name-combo.is-error .name-combo-input, .name-combo.is-fit .name-combo-input { border: 2px solid Highlight; box-shadow: none; }
+}
+
+/* ---- Destinillion: the reveal (styles js/games/destinillion.js's boardHtml
+   in replays, and the error card in .dn-stage) ---- */
 .dn-stage:empty { display: none; }
 .dn-reveal { border: 1px solid var(--surface-border); border-left: 6px solid var(--tier); }
 .dn-reveal .panel-body { gap: 8px; }
@@ -679,35 +961,56 @@
 .dn-reveal-heading { margin: 0; font-size: 1.3rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; color: var(--ink); }
 .dn-reveal-heading:focus { outline: none; }
 .dn-reveal-heading:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 4px; }
-.dn-reveal-result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.dn-reveal-base { font-weight: 700; font-variant-numeric: tabular-nums; }
+.dn-reveal .row .btn { min-height: 44px; }
 .dn-callout { display: flex; align-items: center; gap: 6px; font-weight: 700; }
 .dn-callout-exotic { color: var(--tier-exotic-text); }
 .dn-callout svg { width: 18px; height: 18px; flex-shrink: 0; }
 .dn-picks { display: flex; flex-direction: column; gap: 2px; }
-.dn-examples { font-style: italic; }
 .dn-bonus { padding: 10px 12px; border-radius: var(--radius); background: var(--surface-strong); }
-.dn-reveal-actions { display: flex; justify-content: flex-end; margin-top: 4px; }
-.dn-reveal-actions .btn { min-height: 44px; min-width: 11em; }
+.dn-journey-line { font-weight: 600; color: var(--muted-strong, var(--muted)); }
 .dn-error { --tier: var(--error); }
-.dn-timed-out { font-weight: 600; }
-@media (max-width: 560px) {
-  .dn-reveal-actions .btn { width: 100%; }
-  .dn-lock { width: 100%; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .dn-fill { transition: none; }
+  .dn-fill, .dn-gauge-fill { transition: none; }
 }
 @media (forced-colors: active) {
   .dn-tier, .dn-reveal { border-color: CanvasText; }
-  .dn-fill { forced-color-adjust: none; background: Highlight; }
 }
+/* A replay frame (boardHtml): the same reveal, smaller, as a plain block. */
+div.dn-reveal { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--surface); }
+div.dn-reveal p { margin: 0; }
+.dn-reveal-prompt { font-weight: 700; font-size: 1.05rem; }
+.replay-stage .dn-reveal-heading { font-size: 1.05rem; }
 
 /* ---- Destinillion: the score page ---- */
-.dn-summary .panel-body { gap: 10px; }
-.dn-summary-table td, .dn-summary-table th { vertical-align: middle; }
+.dn-summary .panel-body { gap: 12px; }
+.dn-headline { margin: 0; font-size: clamp(1.15rem, 1rem + 0.8vw, 1.45rem); font-weight: 800; letter-spacing: -0.01em; line-height: 1.3; }
+.dn-further { margin: 0; font-weight: 700; color: var(--brand-ink); }
+.dn-streak-line { margin: 0; font-weight: 600; }
+.dn-route { margin: 4px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.dn-route-track { position: relative; height: 12px; margin: 8px 8px 0; border-radius: 6px; background: var(--surface-strong); border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); }
+.dn-route-leg { position: absolute; top: -1px; bottom: -1px; background: var(--tier); border-right: 2px solid var(--surface); --tier: var(--brand-ink); }
+.dn-route-leg:first-of-type { border-radius: 6px 0 0 6px; }
+.dn-route-leg[data-tier="exotic"] { --tier: var(--tier-exotic); }
+.dn-route-leg[data-tier="legendary"] { --tier: var(--tier-legendary); }
+.dn-route-leg[data-tier="rare"] { --tier: var(--tier-rare); }
+.dn-route-leg[data-tier="uncommon"] { --tier: var(--tier-uncommon); }
+.dn-route-leg[data-tier="common"] { --tier: var(--tier-common); }
+.dn-route-leg[data-tier="destinillion"] { background: linear-gradient(90deg, #ff7eb6, #ffd36e, #7effc1, #6ecbff, #c77dff); }
+.dn-route-stop { position: absolute; z-index: 1; top: -5px; width: 2px; height: 20px; margin-left: -1px; background: color-mix(in srgb, var(--ink) 35%, transparent); }
+.dn-route-stop[data-reached="true"] { background: var(--ink); }
+.dn-route-ship { position: absolute; z-index: 2; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; background: var(--ink); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.dn-route-labels { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+.dn-route-where { font-weight: 700; color: var(--ink); text-align: center; }
+.dn-summary-table td, .dn-summary-table th { vertical-align: top; }
 .dn-summary-prompt { min-width: 12em; white-space: normal; }
+.dn-summary-prompt > span { display: block; }
 .dn-summary-wrap:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.dn-more { margin-top: 4px; font-weight: 400; }
+.dn-more summary { cursor: pointer; min-height: 24px; color: var(--brand-ink); font-size: 0.85rem; font-weight: 600; }
+.dn-more summary:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: 2px; }
+.dn-more-body { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; font-size: 0.88rem; }
+.dn-more-body p { margin: 0; }
+.dn-bonus-note { margin: 4px 0 0; font-size: 0.85rem; font-weight: 400; color: var(--muted); }
 /* Narrow screens: each answer is a card of label and value lines, so no
    column is hidden off to the right. The header row is kept for screen
    readers only (the cells keep their table roles). */
@@ -716,26 +1019,34 @@
   .dn-summary-table, .dn-summary-table tbody, .dn-summary-table tr, .dn-summary-table td { display: block; width: 100%; }
   .dn-summary-table tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
   .dn-summary-table tr:last-child { border-bottom: 0; }
-  .dn-summary-table td { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 8px; align-items: center; padding: 3px 4px; border-bottom: 0; text-align: left; }
+  .dn-summary-table td { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 8px; align-items: start; padding: 3px 4px; border-bottom: 0; text-align: left; }
   .dn-summary-table td.num { text-align: left; }
-  .dn-summary-table td::before { content: attr(data-label); content: attr(data-label) / ""; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-strong); }
+  .dn-summary-table td::before { content: attr(data-label); content: attr(data-label) / ""; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-strong, var(--muted)); }
   .dn-summary-table .dn-summary-prompt { min-width: 0; font-weight: 600; }
-  .dn-summary-table td > * { justify-self: start; max-width: 100%; }
+  .dn-summary-table .dn-summary-prompt > * { grid-column: 2; }
+  .dn-summary-table td > * { justify-self: start; max-width: 100%; min-width: 0; }
   .dn-summary-table tbody tr:hover td { background: transparent; }
+  .dn-route-labels { font-size: 0.74rem; }
 }
 .dn-scored-cell { display: flex; flex-direction: column; gap: 2px; }
 .dn-now { font-size: 0.85rem; }
 .dn-scored-note { margin: 0; font-size: 0.9rem; line-height: 1.5; }
-.dn-rarest { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .dn-copy-status { margin: 0; }
 .dn-copy-status:empty { display: none; }
 .dn-next-set, .dn-locked-note, .dn-count-note { margin: 0; }
-.dn-count-note[hidden] { display: none; }
+.dn-count-note[hidden], .dn-further[hidden], .dn-streak-line[hidden] { display: none; }
+@media (forced-colors: active) {
+  .dn-route-track { border-color: CanvasText; }
+  .dn-route-leg, .dn-route-ship, .dn-route-stop { forced-color-adjust: none; }
+  .dn-route-leg { background: Highlight; border-right-color: Canvas; }
+  .dn-route-ship, .dn-route-stop[data-reached="true"] { background: CanvasText; }
+  .dn-route-stop { background: GrayText; }
+}
 
-/* A replay frame (boardHtml in js/games/destinillion.js): the same reveal,
-   smaller, as a plain block rather than a panel. */
-div.dn-reveal { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--surface); }
-div.dn-reveal p { margin: 0; }
-.dn-reveal-prompt { font-weight: 700; font-size: 1.05rem; }
-.replay-stage .dn-reveal-heading { font-size: 1.05rem; }
-.dn-timer.is-stopped .dn-clock { color: var(--muted); }
+/* ---- Destinillion: the start page's sound switch and the rules' credits ---- */
+.dn-intro-sound { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.dn-intro-sound p { margin: 0; font-size: 0.9rem; }
+.dn-streak { font-weight: 700; color: var(--brand-ink); }
+.dn-credits { font-size: 0.9rem; }
+.dn-credits summary { cursor: pointer; min-height: 24px; font-weight: 700; }
+.dn-credits p, .dn-credits ul { margin: 6px 0 0; }

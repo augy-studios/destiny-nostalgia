@@ -29,15 +29,24 @@
 // (Destinillion counts the answers there); a failure in it is logged and
 // never fails the finish.
 //
+// A game whose turn limit depends on the run (a turnMillisecondsOf hook:
+// Destinillion's online Unlimited, held to the 25, 60 or 250 seconds a
+// prompt chosen at its start) is judged by that limit
+// (api/_lib/turn-checkpoint.js timedDefinition): an answer after it, by the
+// log's clock, is 409 too_slow, and so is a turn the server locked late with
+// more than its lock in it, as for the Daily set.
+//
 // An unranked practice run whose set the server picked for it (the game's
 // issuedSeed hook gives the seed that set was built from: Destinillion's
-// online Unlimited) is never refused for its timing, but it counts toward
-// the answer percentages only when every turn was handed out and locked
+// online Unlimited) is held to its own chosen limit only (above), but it
+// counts toward the answer percentages only when every turn was handed out
+// and locked
 // through the turn endpoint (the checkpoint covers every turn and the log
 // carries on from it), every lock came within countedTurnMilliseconds +
 // TURN_SLACK_MILLISECONDS of its hand-out on the server's clock, and every
 // answer within countedTurnMilliseconds + 2.5 s of its turn opening by the
-// log's clock (the Daily set's own limits). Then the game's
+// log's clock (the Daily set's own limits: 25 + 5 and 25 + 2.5 seconds for
+// Destinillion, whatever time the player chose). Then the game's
 // afterPracticeFinish hook counts it, once (migration 011; there is no daily
 // cap per address, by choice). The reply adds:
 //   seed      the seed the set was built from (until now only the server had
@@ -52,7 +61,7 @@ import { endpoint, HttpError, clientKey, limit, uuid } from "../_lib/http.js";
 import { rest } from "../_lib/supabase.js";
 import { dayWindow } from "../_lib/daily.js";
 import { browserPlayedError, hasPlayedRow } from "../_lib/daily-plays.js";
-import { isLateTurn, logStartsWith, readCheckpoint, TURN_SLACK_MILLISECONDS } from "../_lib/turn-checkpoint.js";
+import { isLateTurn, logStartsWith, readCheckpoint, timedDefinition, TURN_SLACK_MILLISECONDS } from "../_lib/turn-checkpoint.js";
 import { checkTurnDeadlines, gameOf, judge, readLog, replayLog, seedFor } from "../_lib/verify.js";
 import { unpackLog } from "../../js/engine/record.js";
 import { turnsDone } from "../../js/engine/rules.js";
@@ -205,6 +214,24 @@ function issuedSeedOf(gameDefinition, game) {
   return issuedSeedText;
 }
 
+// For a practice run whose set the server picked: 409 too_slow when a turn
+// the server locked late (after its chosen limit and the slack) held more
+// than its lock, as for a ranked run. The turn endpoint already refuses such
+// a lock; this holds the line. A run whose turns were not all timed by the
+// server is left alone here (it just never counts).
+async function checkPracticeLateTurns(gameDefinition, storedLog, log, traceResult, turnCount) {
+  let checkpoint;
+  try {
+    checkpoint = await checkServerTurns(storedLog, log, turnCount);
+  } catch (error) {
+    if (error instanceof HttpError && error.code === "turns_unchecked") {
+      return;
+    }
+    throw error;
+  }
+  checkLateTurns(gameDefinition, checkpoint, traceResult);
+}
+
 // Whether a practice run whose set the server picked kept to the counted
 // time on every turn (see the top of this file). Returns "ok", "unchecked"
 // (the turns were not all timed by the server, or the game sets no counted
@@ -306,10 +333,13 @@ export default endpoint("POST", async ({ request, body }) => {
     throw new HttpError(410, "expired", "That game started more than 6 hours ago.");
   }
 
-  const gameDefinition = gameOf(game.game);
-  if (gameDefinition.rulesVersion !== game.rules_version) {
+  const storedGameDefinition = gameOf(game.game);
+  if (storedGameDefinition.rulesVersion !== game.rules_version) {
     throw new HttpError(409, "rules_changed", "The game was updated while you played. Start a new one.");
   }
+  // The game's definition with this run's turn limit (see the top of this
+  // file).
+  const gameDefinition = timedDefinition(storedGameDefinition, game.context);
   const seed = seedFor(gameDefinition, game.seed);
   const { log, packed } = await readLog(body.log);
   let judgedMilliseconds = elapsedMilliseconds;
@@ -332,11 +362,13 @@ export default endpoint("POST", async ({ request, body }) => {
     }
     checkLateTurns(gameDefinition, checkpoint, traceResult);
   }
-  // A practice run whose set the server picked: whether it may count. Read
-  // before the finish overwrites the checkpoint in the log column.
+  // A practice run whose set the server picked: held to its chosen limit on
+  // the server's clock as well, and whether it may count. Read before the
+  // finish overwrites the checkpoint in the log column.
   const issuedSeedText = issuedSeedOf(gameDefinition, game);
   let timing = null;
   if (issuedSeedText !== null) {
+    await checkPracticeLateTurns(gameDefinition, game.log, log, traceResult, result.turnCount);
     timing = await practiceTiming(gameDefinition, game.log, log, traceResult, result.turnCount);
   }
 

@@ -1,8 +1,11 @@
 // Destinillion's prompt catalogue: every "Name a ..." template, which rows
 // answer it, and the data guess (prior) of how often each answer is given.
-// Pure (no DOM, no fetch, no Math.random, no Date). The tier bands and points
-// (rarityOf) live in the rules file, destinillion.js, because they are
-// scoring: changing them changes scores, so they sit beside rulesVersion.
+// Pure (no DOM, no fetch, no Math.random, no Date). The tier bands and the
+// distance each one flies (rarityOf) live in the rules file, destinillion.js,
+// because they are scoring: changing them changes scores, so they sit beside
+// rulesVersion. SMOOTHING_PLAYERS here also sets how many counted players a
+// prompt needs before an answer can be One in a Destinillion
+// (TOP_TIER_MIN_PLAYERS there), so changing it is a rules change too.
 //
 // Template (one entry of TEMPLATES, in a fixed order):
 //

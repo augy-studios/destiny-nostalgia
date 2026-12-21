@@ -37,6 +37,46 @@ import { newSeed, parseSeed } from "./seed.js";
 // Where an unfinished server-timed daily run is kept (see the top of the file).
 const UNFINISHED_RUN_KEY = "destinycorridors.dailyRun";
 
+// What a game's start page adds to its start request, by game id: a
+// function returning { seconds } (Destinillion Unlimited's chosen time per
+// prompt, sent as `seconds` when the game lists it in turnSecondsChoices).
+// Set with setStartOptions by the game's play module.
+const startOptionReaders = new Map();
+
+// Lets a game's play module add the player's choices to its start request:
+// readOptions() is called when a game of this id starts without a pasted
+// seed, and returns { seconds }. Only a value the game offers
+// (definition.turnSecondsChoices) is sent.
+export function setStartOptions(gameId, readOptions) {
+  if (typeof readOptions === "function") {
+    startOptionReaders.set(gameId, readOptions);
+  } else {
+    startOptionReaders.delete(gameId);
+  }
+}
+
+// The chosen seconds a prompt to send with a start request, or undefined
+// when the game offers no choice or none was made.
+function chosenStartSeconds(definition) {
+  const readOptions = startOptionReaders.get(definition.id);
+  if (readOptions === undefined || !Array.isArray(definition.turnSecondsChoices)) {
+    return undefined;
+  }
+  let chosen = null;
+  try {
+    chosen = readOptions();
+  } catch {
+    return undefined;
+  }
+  if (chosen === null || typeof chosen !== "object") {
+    return undefined;
+  }
+  if (!definition.turnSecondsChoices.includes(chosen.seconds)) {
+    return undefined;
+  }
+  return chosen.seconds;
+}
+
 // The clock of a game whose turns the server times: the wall clock, which
 // keeps running while a phone sleeps or a tab is frozen (the high resolution
 // timer can stop then) and goes on across a reload, just like the server's.
@@ -294,12 +334,18 @@ export async function startGame(gameId, seedInput) {
   let note = null;
   let serverRanked = null;
   let day = null;
+  let serverSeconds = null;
   try {
     let requestedSeedText;
+    let requestedSeconds;
     if (seed !== null && seed !== undefined) {
       requestedSeedText = seed.text;
+    } else {
+      requestedSeconds = chosenStartSeconds(definition);
     }
-    const data = await call("POST", "/api/game/start", { client_key: clientKey(), game: definition.id, seed: requestedSeedText }, { timeout: 8000 });
+    // `rules` tells the server which rules this page plays, so a page kept
+    // from before a rules change is told to reload (409 client_outdated).
+    const data = await call("POST", "/api/game/start", { client_key: clientKey(), game: definition.id, rules: definition.rulesVersion, seed: requestedSeedText, seconds: requestedSeconds }, { timeout: 8000 });
     ticket = { game_id: data.game_id, started_at: data.started_at };
     context = data.context;
     if (context === null || context === undefined) {
@@ -311,6 +357,9 @@ export async function startGame(gameId, seedInput) {
     }
     if (typeof data.day === "string") {
       day = data.day;
+    }
+    if (typeof data.seconds === "number" && Number.isFinite(data.seconds)) {
+      serverSeconds = data.seconds;
     }
   } catch (error) {
     // A refusal that is about the request itself is the player's to fix.
@@ -383,6 +432,9 @@ export async function startGame(gameId, seedInput) {
     online: Boolean(ticket),
     note: runNote,
     day,
+    // The seconds a prompt the server holds this run to, when the player
+    // chose them (Destinillion's online Unlimited); null otherwise.
+    seconds: serverSeconds,
   };
 }
 

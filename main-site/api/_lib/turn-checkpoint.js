@@ -26,6 +26,29 @@ import { MAX_PACKED } from "../../js/engine/record.js";
 // drift.
 export const TURN_SLACK_MILLISECONDS = 5000;
 
+// The definition to time one stored run by: the game's own when it has a
+// fixed turn limit (maxTurnMilliseconds, the Daily's 25 seconds) or no
+// turnMillisecondsOf hook; otherwise a copy whose maxTurnMilliseconds is
+// the limit that hook reads from the run's stored context (Destinillion's
+// online Unlimited: the 25, 60 or 250 seconds chosen at the start). A run
+// the hook gives no limit for keeps the game's own definition (untimed).
+// Every check that reads maxTurnMilliseconds (isLateTurn, the turn
+// endpoint's time left, verify.js judge) then holds the run to its limit.
+export function timedDefinition(gameDefinition, context) {
+  const fixedMilliseconds = gameDefinition.maxTurnMilliseconds;
+  if (Number.isFinite(fixedMilliseconds) && fixedMilliseconds > 0) {
+    return gameDefinition;
+  }
+  if (typeof gameDefinition.turnMillisecondsOf !== "function") {
+    return gameDefinition;
+  }
+  const chosenMilliseconds = gameDefinition.turnMillisecondsOf(context);
+  if (!Number.isFinite(chosenMilliseconds) || chosenMilliseconds <= 0) {
+    return gameDefinition;
+  }
+  return { ...gameDefinition, maxTurnMilliseconds: chosenMilliseconds };
+}
+
 // Whether a turn handed out at openedOffset is late at laterOffset (both in
 // milliseconds after started_at, on the server's clock): the game's turn
 // limit (maxTurnMilliseconds) and TURN_SLACK_MILLISECONDS have both passed.

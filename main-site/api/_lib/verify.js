@@ -95,10 +95,14 @@ export async function readLog(value) {
 // Plays the log through the rules. Returns { summary, result, state,
 // traceResult }: result is null if the game was not finished, state is the
 // state the log ends in, and traceResult is the rules' full trace (every
-// frame, for checks that look at single moves).
-export function replayLog(gameDefinition, seed, context, log) {
+// frame, for checks that look at single moves). options: { isStrict }: hold
+// every move to the game's current validAction alone (the turn endpoint and
+// judge do); without it a move the game's older rules allowed is taken too
+// (legacyValidAction in js/engine/rules.js), so a replay saved under them
+// still reads.
+export function replayLog(gameDefinition, seed, context, log, options) {
   try {
-    const { traceResult, summary, result } = evaluate(gameDefinition, seed, context, log);
+    const { traceResult, summary, result } = evaluate(gameDefinition, seed, context, log, options);
     const state = traceResult.path[traceResult.path.length - 1].state;
     return { summary, result, state, traceResult };
   } catch (error) {
@@ -168,9 +172,12 @@ export function checkTurnDeadlines(gameDefinition, traceResult) {
 
 // Holds a finished game's timing against the server's clock, then scores it.
 // elapsedMilliseconds: from the ticket's start to the moment the finish request arrived.
+// Every move is held to the game's current rules (isStrict). For a game whose
+// turn limit depends on the run (Destinillion's online Unlimited), pass the
+// definition from timedDefinition in api/_lib/turn-checkpoint.js.
 // Returns { summary, result, state, traceResult } (see replayLog).
 export function judge(gameDefinition, seed, context, log, elapsedMilliseconds) {
-  const { summary, result, state, traceResult } = replayLog(gameDefinition, seed, context, log);
+  const { summary, result, state, traceResult } = replayLog(gameDefinition, seed, context, log, { isStrict: true });
   if (!result) {
     throw new HttpError(400, "unfinished", "That game was not played to the end.");
   }

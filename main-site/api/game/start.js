@@ -1,5 +1,5 @@
-// POST /api/game/start  { client_key, game, seed? }
-//   -> { game_id, seed, context, started_at, ranked, day? }
+// POST /api/game/start  { client_key, game, rules?, seed?, seconds? }
+//   -> { game_id, seed, context, started_at, ranked, day?, seconds? }
 // The start ticket. A game can only go on the leaderboard if it began here,
 // which gives it a start time no browser can move. With no seed the server
 // picks one; a pasted seed is playable but never ranked. Games started
@@ -36,6 +36,24 @@
 // over). Only such a run's answers may count toward Destinillion's answer
 // percentages; a pasted seed's never do.
 //
+// Such a game may also offer a choice of time a turn (turnSecondsChoices:
+// Destinillion's Unlimited offers 25, 60 or 250 seconds a prompt). The
+// browser sends the player's choice as `seconds`; it is stored in the set
+// (issuedContext({ seconds })), the server holds the run to it from then on
+// (the turn endpoint and finish.js), and the reply repeats it. Left out, the
+// first choice is used; a number that is not offered is 400 bad_seconds. Any
+// other start ignores `seconds`.
+//
+// The browser sends the rules version its page plays (`rules`, the
+// definition's rulesVersion). A page the service worker kept from before a
+// rules change plays the old rules, which the turn endpoint and finish.js
+// would refuse move by move, so its start is refused first with 409
+// client_outdated ("reload the page"), before any row or daily run is
+// claimed: always when the version it sends is not the server's, and when
+// it sends none for a game whose definition says needsClientRulesVersion
+// (Destinillion: its rules version 1 pages sent none). Other games still
+// accept a start with no version, from pages older than this check.
+//
 // The stored context is the full one; the browser gets
 // definition.clientContext(context) when the game has that hook (a daily set,
 // or an Unlimited set the server picked, without its answers or rarities),
@@ -69,6 +87,36 @@ async function refuseSecondDailyStart(gameDefinition, key, day, request) {
   if (await hasAddressPlayed(gameDefinition, day, request)) {
     throw addressPlayedError(gameDefinition, day);
   }
+}
+
+// Refuses with 409 client_outdated a start from a page that plays other
+// rules than the server's: a rules version that is not the definition's,
+// or none at all for a game that needs one (needsClientRulesVersion).
+function refuseOutdatedPage(gameDefinition, value) {
+  const isMissing = value === null || value === undefined || value === "";
+  if (isMissing && !gameDefinition.needsClientRulesVersion) {
+    return;
+  }
+  if (!isMissing && Number(value) === gameDefinition.rulesVersion) {
+    return;
+  }
+  throw new HttpError(409, "client_outdated", "This game was updated. Reload the page to play the new version.");
+}
+
+// The seconds a turn the player chose for a game that offers a choice
+// (definition.turnSecondsChoices), checked: the first choice when the
+// request leaves it out, 400 bad_seconds for a value that is not offered.
+function chosenSeconds(gameDefinition, value) {
+  const choices = gameDefinition.turnSecondsChoices;
+  if (value === null || value === undefined || value === "") {
+    return choices[0];
+  }
+  const seconds = Number(value);
+  if (!choices.includes(seconds)) {
+    const listed = `${choices.slice(0, -1).join(", ")} or ${choices[choices.length - 1]}`;
+    throw new HttpError(400, "bad_seconds", `Choose ${listed} seconds a prompt.`);
+  }
+  return seconds;
 }
 
 // The day's shared set for a daily game: { seed, context }, from
@@ -121,6 +169,7 @@ async function moveToRowDay(gameDefinition, key, request, row) {
 export default endpoint("POST", async ({ request, body }) => {
   const key = clientKey(body.client_key);
   const gameDefinition = gameOf(body.game);
+  refuseOutdatedPage(gameDefinition, body.rules);
 
   const isCustomSeed = body.seed !== null && body.seed !== undefined && body.seed !== "";
   const isDailySet = Boolean(gameDefinition.daily) && !isCustomSeed;
@@ -139,6 +188,7 @@ export default endpoint("POST", async ({ request, body }) => {
   // serverContext (403 daily_locked).
   let rawContext = {};
   let day = null;
+  let seconds = null;
   if (isDailySet) {
     day = dayOf();
     await refuseSecondDailyStart(gameDefinition, key, day, request);
@@ -148,8 +198,14 @@ export default endpoint("POST", async ({ request, body }) => {
     rawContext = run.context;
   } else if (!isCustomSeed && typeof gameDefinition.issuedContext === "function") {
     // A set the server picks for this run (Destinillion's online Unlimited),
-    // which need not be the one serverContext(seed) would build.
-    rawContext = await gameDefinition.issuedContext();
+    // which need not be the one serverContext(seed) would build, with the
+    // time a turn the player chose when the game offers a choice.
+    const issueOptions = {};
+    if (Array.isArray(gameDefinition.turnSecondsChoices) && gameDefinition.turnSecondsChoices.length > 0) {
+      seconds = chosenSeconds(gameDefinition, body.seconds);
+      issueOptions.seconds = seconds;
+    }
+    rawContext = await gameDefinition.issuedContext(issueOptions);
   } else if (typeof gameDefinition.serverContext === "function") {
     rawContext = await gameDefinition.serverContext(seed);
   }
@@ -204,6 +260,9 @@ export default endpoint("POST", async ({ request, body }) => {
   };
   if (day !== null) {
     reply.day = day;
+  }
+  if (seconds !== null) {
+    reply.seconds = seconds;
   }
   return reply;
 });

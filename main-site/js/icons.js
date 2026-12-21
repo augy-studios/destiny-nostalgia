@@ -77,6 +77,8 @@ export const icons = {
   // Game and trivia vocabulary.
   seed: svg(`<path d="M12 20.5v-8"/><path d="M12 12.5C12 8.5 9 6 5 6c0 4 2.5 6.5 7 6.5Z"/><path d="M12 15c0-3.2 2.3-5.5 6-5.5 0 3.3-2.3 5.5-6 5.5Z"/>`),
   timer: svg(`<circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.8l2.3 1.7"/><path d="M9.5 3.5h5M12 3.5v3"/>`),
+  volume: svg(`<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5Z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.7 7.7 0 0 1 0 11"/>`),
+  volumeOff: svg(`<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>`),
   star: svg(`<path d="m12 3.8 2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 17.2l-5.3 2.8 1.1-5.9L3.5 10l5.9-.8L12 3.8Z"/>`),
   flag: svg(`<path d="M5 21V4"/><path d="M5 4.5h11l-2 4 2 4H5"/>`),
   gamepad: svg(`<path d="M7.5 8h9a4.5 4.5 0 0 1 4.4 5.5l-.8 3.5a2.3 2.3 0 0 1-3.9 1L14.5 16h-5l-1.7 2a2.3 2.3 0 0 1-3.9-1l-.8-3.5A4.5 4.5 0 0 1 7.5 8Z"/><path d="M8 11v3M6.5 12.5h3"/><path d="M15.5 12h.01M17.5 13.5h.01"/>`),

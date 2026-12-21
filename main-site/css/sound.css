@@ -1,0 +1,24 @@
+/* The game sound control (js/sound-toggle.js), the volume slider in the
+   settings window, and the links in the footer's credits line. */
+
+.sound-control { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sound-toggle { gap: 6px; min-height: 44px; min-width: 44px; }
+.sound-toggle[aria-checked="true"] { border-color: var(--brand-ink); }
+.sound-toggle-icon { display: inline-flex; }
+.sound-toggle-icon svg { width: 18px; height: 18px; }
+/* "On" / "Off" after the word "Sound": a small tag, so it reads as the
+   switch's state rather than part of its name. */
+.sound-toggle-state { padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; font-size: 0.75em; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.5; }
+
+.volume-row { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: 0.9rem; color: var(--ink); }
+.volume-row label { flex-shrink: 0; }
+.volume-slider { flex: 1; min-width: 96px; max-width: 220px; min-height: 24px; accent-color: var(--brand-ink); }
+.volume-slider:disabled { opacity: 0.55; }
+.sound-volume[hidden] { display: none; }
+
+.foot-note a { color: inherit; text-decoration: underline; }
+
+@media (forced-colors: active) {
+  .sound-toggle[aria-checked="true"] { border-color: Highlight; }
+  .volume-slider { accent-color: Highlight; }
+}

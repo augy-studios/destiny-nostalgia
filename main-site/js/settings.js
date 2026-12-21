@@ -1,6 +1,8 @@
 // Player settings, kept in this browser. Storage key destinycorridors.settings
-// holds { name, auto_submit, auto_replay, show_timer, moving_background }
-// where moving_background is "moving", "still" or "off". There is no difficulty
+// holds { name, auto_submit, auto_replay, show_timer, moving_background,
+// game_sound, game_volume } where moving_background is "moving", "still" or
+// "off", game_sound is false until a player turns game sounds on, and
+// game_volume is a number from 0 to 1. There is no difficulty
 // setting anywhere on this site. This file also wires up the settings modal
 // (the name form and the on/off switches) when its markup is on the page.
 
@@ -11,7 +13,7 @@ import { openModal, findElementById } from "./ui.js";
 const SETTINGS_STORAGE_KEY = "destinycorridors.settings";
 
 // What a player gets before they change anything.
-const DEFAULT_SETTINGS = { name: null, auto_submit: false, auto_replay: false, show_timer: true, moving_background: "moving" };
+const DEFAULT_SETTINGS = { name: null, auto_submit: false, auto_replay: false, show_timer: true, moving_background: "moving", game_sound: false, game_volume: 0.7 };
 
 // The choices for the moving background setting.
 const MOVING_BACKGROUND_CHOICES = ["moving", "still", "off"];
@@ -20,6 +22,21 @@ const MOVING_BACKGROUND_CHOICES = ["moving", "still", "off"];
 let currentSettings = null;
 // Functions to call after every save (see onSettingsChange).
 const settingsListeners = new Set();
+
+// Turns a saved volume into a number from 0 to 1. Anything that is not a
+// number gives the default volume.
+function cleanGameVolume(value) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_SETTINGS.game_volume;
+  }
+  if (value < 0) {
+    return 0;
+  }
+  if (value > 1) {
+    return 1;
+  }
+  return value;
+}
 
 // Reads the saved settings from localStorage and checks each one, falling
 // back to the default for anything missing or the wrong type.
@@ -52,6 +69,9 @@ function loadSettings() {
   if (MOVING_BACKGROUND_CHOICES.includes(savedSettings.moving_background)) {
     loadedSettings.moving_background = savedSettings.moving_background;
   }
+  // Sound is off unless it was switched on, and the volume is kept in range.
+  loadedSettings.game_sound = savedSettings.game_sound === true;
+  loadedSettings.game_volume = cleanGameVolume(savedSettings.game_volume);
   // Adding scores automatically needs a name to add them under.
   if (!loadedSettings.name) {
     loadedSettings.auto_submit = false;
@@ -83,6 +103,7 @@ export function saveSettings(changes) {
   if (!currentSettings.name) {
     currentSettings.auto_submit = false;
   }
+  currentSettings.game_volume = cleanGameVolume(currentSettings.game_volume);
   try {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(currentSettings));
   } catch {
@@ -154,6 +175,12 @@ function renderSettingsModal() {
     choiceButton.setAttribute("aria-pressed", String(isChosen));
     choiceButton.classList.toggle("active", isChosen);
   });
+  const volumeSlider = findElementById("gameVolume");
+  if (volumeSlider) {
+    volumeSlider.value = String(Math.round(settings.game_volume * 100));
+    volumeSlider.disabled = !settings.game_sound;
+    volumeSlider.setAttribute("aria-valuetext", `${Math.round(settings.game_volume * 100)} percent`);
+  }
   const autoSubmitSwitch = document.querySelector('#settingsModal [data-setting="auto_submit"]');
   if (autoSubmitSwitch) {
     autoSubmitSwitch.disabled = !settings.name;
@@ -233,6 +260,12 @@ export function initSettings() {
       saveSettings({ [settingName]: !getSettings()[settingName] });
     });
   });
+  const volumeSlider = findElementById("gameVolume");
+  if (volumeSlider) {
+    volumeSlider.addEventListener("input", () => {
+      saveSettings({ game_volume: Number(volumeSlider.value) / 100 });
+    });
+  }
   document.querySelectorAll("#settingsModal [data-motion-choice]").forEach((choiceButton) => {
     choiceButton.addEventListener("click", () => {
       saveSettings({ moving_background: choiceButton.dataset.motionChoice });

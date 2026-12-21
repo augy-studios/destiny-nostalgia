@@ -19,8 +19,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSeed } from "../main-site/js/engine/seed.js";
 import { GameSession } from "../main-site/js/engine/session.js";
-import { evaluate } from "../main-site/js/engine/rules.js";
-import { judge } from "../main-site/api/_lib/verify.js";
+import { evaluate, trace } from "../main-site/js/engine/rules.js";
+import { judge, replayLog } from "../main-site/api/_lib/verify.js";
+import { timedDefinition } from "../main-site/api/_lib/turn-checkpoint.js";
 import * as serverDays from "../main-site/api/_lib/daily.js";
 import {
   SMALL_KIND_SIZE,
@@ -51,12 +52,21 @@ import {
   priorShares,
   templateAnswers,
 } from "../main-site/js/games/destinillion-prompts.js";
+import { ROUTE_END, STOPS as ROUTE_STOPS } from "../main-site/js/games/destinillion-route.js";
 import destinillion, {
   ANSWER_BUDGET,
   BONUS_BASE,
   MAX_CONTEXT_CHARACTERS,
+  MAX_SENDS,
   PROMPT_COUNT,
+  PROMPT_SECONDS,
+  RARITY_TIERS,
   RULES_VERSION,
+  TOP_TIER_MIN_PLAYERS,
+  TURN_SECONDS_CHOICES,
+  acceptsOf,
+  chosenTurnMilliseconds,
+  sendVerdict,
   boardHtml,
   buildContext,
   contextDay,
@@ -789,30 +799,63 @@ await check("priorShares: Zipf by rank, ties share the average", () => {
   assert.deepEqual(priorShares([]), []);
 });
 
-await check("rarityOf: band edges", () => {
-  assert.deepEqual(rarityOf(0), { tier: "exotic", label: "Exotic", base: 1000 });
+await check("rarityOf: band edges (rules version 2: distances, six tiers)", () => {
+  assert.equal(RULES_VERSION, 2);
+  assert.equal(PROMPT_SECONDS, 25);
+  assert.equal(BONUS_BASE, 300);
+  assert.equal(RARITY_TIERS.length, 6);
+  // The distance at every band edge (section 9.1 of the spec).
+  const edges = [[5000, 200], [1500, 300], [700, 450], [300, 600], [100, 750], [25, 900], [24, 1000], [0, 1000]];
+  for (const [share, distance] of edges) {
+    assert.equal(rarityOf(share).base, distance, `share ${share}`);
+  }
+  assert.deepEqual(rarityOf(0), { tier: "destinillion", label: "One in a Destinillion", base: 1000 });
+  assert.deepEqual(rarityOf(24), { tier: "destinillion", label: "One in a Destinillion", base: 1000 });
+  assert.deepEqual(rarityOf(25), { tier: "exotic", label: "Exotic", base: 900 });
   assert.equal(rarityOf(99).tier, "exotic");
-  assert.equal(rarityOf(99).base, 851);
-  assert.deepEqual(rarityOf(100), { tier: "legendary", label: "Legendary", base: 850 });
-  assert.equal(rarityOf(210).base, 740);
+  assert.equal(rarityOf(99).base, 752);
+  assert.deepEqual(rarityOf(100), { tier: "legendary", label: "Legendary", base: 750 });
+  assert.equal(rarityOf(210).base, 667);
   assert.equal(rarityOf(299).tier, "legendary");
-  assert.deepEqual(rarityOf(300), { tier: "rare", label: "Rare", base: 650 });
+  assert.deepEqual(rarityOf(300), { tier: "rare", label: "Rare", base: 600 });
   assert.equal(rarityOf(699).tier, "rare");
   assert.deepEqual(rarityOf(700), { tier: "uncommon", label: "Uncommon", base: 450 });
   assert.equal(rarityOf(1499).tier, "uncommon");
-  assert.equal(rarityOf(1499).base, 250);
-  assert.deepEqual(rarityOf(1500), { tier: "common", label: "Common", base: 250 });
-  assert.equal(rarityOf(5000).base, 100);
-  assert.equal(rarityOf(10000).base, 100);
+  assert.equal(rarityOf(1499).base, 300);
+  assert.deepEqual(rarityOf(1500), { tier: "common", label: "Common", base: 300 });
+  assert.equal(rarityOf(10000).base, 200);
   assert.equal(rarityOf(-5).base, 1000);
-  // Base never rises as the share rises.
+  // The top tier is the last row, flat at 1,000, and 7 of them reach the
+  // end of the route (Kepler).
+  const topTier = RARITY_TIERS[RARITY_TIERS.length - 1];
+  assert.deepEqual(topTier, { id: "destinillion", label: "One in a Destinillion", fromBasisPoints: 0, toBasisPoints: 25, highBase: 1000, lowBase: 1000 });
+  assert.equal(ROUTE_END, PROMPT_COUNT * topTier.highBase);
+  // The bands join up: each one's lower edge is the next one's upper edge,
+  // and (up to Exotic) its highest distance the next one's lowest. The top
+  // tier is a flat 1,000 above Exotic's 900.
+  for (let index = 0; index + 1 < RARITY_TIERS.length; index += 1) {
+    assert.equal(RARITY_TIERS[index].fromBasisPoints, RARITY_TIERS[index + 1].toBasisPoints);
+    if (index + 2 < RARITY_TIERS.length) {
+      assert.equal(RARITY_TIERS[index].highBase, RARITY_TIERS[index + 1].lowBase);
+    }
+  }
+  assert.equal(RARITY_TIERS[RARITY_TIERS.length - 2].highBase, 900);
+  // Distance never rises as the share rises.
   let previousBase = 1001;
   for (let share = 0; share <= 10000; share += 1) {
     const base = rarityOf(share).base;
     assert.ok(base <= previousBase, `share ${share}`);
     previousBase = base;
   }
-  assert.equal(RULES_VERSION, 1);
+  // One in a Destinillion needs real player counts: with fewer than
+  // TOP_TIER_MIN_PLAYERS counted (and so every Unlimited prompt, n 0), a
+  // share under 25 bp flies the Exotic edge, 900.
+  assert.equal(TOP_TIER_MIN_PLAYERS, 20);
+  assert.deepEqual(rarityOf(3, 0), { tier: "exotic", label: "Exotic", base: 900 });
+  assert.deepEqual(rarityOf(24, 19), { tier: "exotic", label: "Exotic", base: 900 });
+  assert.deepEqual(rarityOf(24, 20), { tier: "destinillion", label: "One in a Destinillion", base: 1000 });
+  assert.deepEqual(rarityOf(80, 0), rarityOf(80));
+  assert.deepEqual(rarityOf(3000, 0), rarityOf(3000));
 });
 
 await check("blend: never switches the prior off", () => {
@@ -1257,6 +1300,371 @@ await check("rules: scores, alias ids accepted, the bonus", () => {
   });
 });
 
+// A known name that fits prompt promptIndex of a context (its first
+// answer's), and the kind's list.
+function fittingName(context, promptIndex) {
+  const entries = kindEntries(context.q[promptIndex].k, liveData);
+  return idIndex(entries).get(context.q[promptIndex].a[0][0]);
+}
+
+// A name from prompt promptIndex's kind list that does not fit it.
+function wrongName(context, promptIndex) {
+  const accepted = new Set(acceptsOf(context, promptIndex));
+  const entries = kindEntries(context.q[promptIndex].k, liveData);
+  const wrong = entries.find((entry) => {
+    return !accepted.has(answerId(entry.name));
+  });
+  return wrong.name;
+}
+
+await check("rules version 2: the first fitting answer is final; MAX_SENDS counts it; the bonus takes one try", () => {
+  assert.equal(MAX_SENDS, 20);
+  const questions = [{ id: "a", category: "character", prompt: "Who was the Hunter Vanguard?", answer: "Cayde-6", explanation: null, imageUrl: null, imageCredit: null }];
+  const context = buildContext(liveData, daySeed(11), "destinillion", { mode: "d", day: "2026-12-20", questions });
+  assert.equal(typeof context.b, "object");
+  const clock = fakeClock();
+  const session = new GameSession(destinillion, "DN-BCDF-GHJK", context, { clock: clock.read });
+  const fit = fittingName(context, 0);
+  const wrong = wrongName(context, 0);
+  // 19 wrong sends, then the fitting one (the 20th), then nothing more.
+  for (let sendIndex = 0; sendIndex < 19; sendIndex += 1) {
+    clock.now += 100;
+    assert.equal(session.act({ a: wrong }), true, `wrong send ${sendIndex + 1}`);
+  }
+  clock.now += 100;
+  assert.equal(session.act({ a: fit }), true, "the fitting 20th send");
+  assert.equal(session.act({ a: wrong }), false, "a send after a fitting send");
+  assert.equal(destinillion.validAction(session.state, { a: fit }), false, "even the same name again");
+  assert.equal(destinillion.validAction(session.state, { a: "" }), false, "even an empty send");
+  clock.now += 1000;
+  assert.equal(session.act({ lock: true }), true);
+  const firstReveal = revealView(context, session.state, 0);
+  assert.equal(firstReveal.isRight, true);
+  assert.equal(firstReveal.isTimedOut, false);
+  assert.equal(firstReveal.tries, 20);
+  assert.equal(firstReveal.distance, firstReveal.base);
+  assert.equal(firstReveal.distance, rarityOf(context.q[0].a[0][1], context.q[0].n).base);
+  // 20 wrong sends use every try: the fitting one is refused.
+  clock.now += 3000;
+  assert.equal(session.act({ next: true }), true);
+  const wrongForSecond = wrongName(context, 1);
+  for (let sendIndex = 0; sendIndex < 20; sendIndex += 1) {
+    clock.now += 100;
+    assert.equal(session.act({ a: wrongForSecond }), true);
+  }
+  assert.equal(session.act({ a: fittingName(context, 1) }), false, "a 21st send");
+  clock.now += 1000;
+  assert.equal(session.act({ lock: true }), true);
+  // A lock with a pending send that does not fit: time ran out, 0.
+  const timedOut = revealView(context, session.state, 1);
+  assert.equal(timedOut.answer, wrongForSecond);
+  assert.equal(timedOut.isRight, false);
+  assert.equal(timedOut.isTimedOut, true);
+  assert.equal(timedOut.base, 0);
+  assert.equal(timedOut.distance, 0);
+  assert.equal(timedOut.tries, 20);
+  // A lock with nothing sent: time ran out too.
+  for (let promptIndex = 2; promptIndex < 7; promptIndex += 1) {
+    clock.now += 3000;
+    session.act({ next: true });
+    clock.now += 1000;
+    session.act({ lock: true });
+  }
+  const nothing = revealView(context, session.state, 2);
+  assert.equal(nothing.answer, null);
+  assert.equal(nothing.isTimedOut, true);
+  assert.equal(nothing.tries, 0);
+  // The bonus: one send, whatever it is.
+  clock.now += 3000;
+  assert.equal(session.act({ next: true }), true);
+  clock.now += 1000;
+  assert.equal(session.act({ a: "Zavala" }), true);
+  assert.equal(session.act({ a: "Cayde-6" }), false, "a second send on the bonus");
+  clock.now += 500;
+  assert.equal(session.act({ lock: true }), true);
+  const bonusReveal = revealView(context, session.state, 7);
+  assert.equal(bonusReveal.isBonus, true);
+  assert.equal(bonusReveal.isRight, false);
+  assert.equal(bonusReveal.isTimedOut, false, "a wrong bonus answer is not a time out");
+  assert.equal(bonusReveal.distance, 0);
+  assert.equal(bonusReveal.tries, 1);
+
+  // The Daily client context cannot tell a fit, so it allows the send (the
+  // play page holds to accepts; the server refuses it), but it still knows
+  // the bonus by its place and allows it one send.
+  const redacted = redactContext(context);
+  const redactedState = destinillion.setup(parseSeed("DN-BCDF-GHJK"), redacted);
+  const afterFit = destinillion.apply(redactedState, { a: fit });
+  assert.equal(destinillion.validAction(afterFit, { a: wrong }), true);
+  const results = [];
+  for (let promptIndex = 0; promptIndex < 7; promptIndex += 1) {
+    results.push({ answer: null, tries: 0 });
+  }
+  const bonusOpen = { ...redactedState, results, open: true };
+  assert.equal(destinillion.validAction(bonusOpen, { a: "Zavala" }), true);
+  assert.equal(destinillion.validAction(destinillion.apply(bonusOpen, { a: "Zavala" }), { a: "Cayde-6" }), false);
+  // Unlimited plays by the same rules.
+  const unlimitedState = destinillionUnlimited.setup(parseSeed("DNU-BCDF-GHJK"), context);
+  assert.equal(destinillionUnlimited.validAction(destinillionUnlimited.apply(unlimitedState, { a: fit }), { a: wrong }), false);
+});
+
+await check("replays: a log made under rules version 1 still plays back; the server's checks refuse it", () => {
+  const questions = [{ id: "a", category: "character", prompt: "Who was the Hunter Vanguard?", answer: "Cayde-6", explanation: null, imageUrl: null, imageCredit: null }];
+  const context = buildContext(liveData, daySeed(12), "destinillion", { mode: "d", day: "2026-12-01", questions });
+  const seed = parseSeed("DN-BCDF-GHJK");
+  // Version 1 allowed a later send to replace a fitting one, and several
+  // sends on the bonus. The last send is the one that counts.
+  const log = [];
+  let time = 0;
+  for (let promptIndex = 0; promptIndex < 8; promptIndex += 1) {
+    if (promptIndex > 0) {
+      time += 2000;
+      log.push([time, "a", { next: true }]);
+    }
+    if (promptIndex < 7) {
+      time += 1000;
+      log.push([time, "a", { a: fittingName(context, promptIndex) }]);
+      time += 1000;
+      log.push([time, "a", { a: wrongName(context, promptIndex) }]);
+    } else {
+      time += 1000;
+      log.push([time, "a", { a: "Zavala" }]);
+      time += 1000;
+      log.push([time, "a", { a: "Cayde-6" }]);
+    }
+    time += 1000;
+    log.push([time, "a", { lock: true }]);
+  }
+  const replayed = evaluate(destinillion, seed, context, log);
+  assert.equal(replayed.summary.over, true);
+  // Rescored by today's rules: every prompt's last send does not fit, the
+  // bonus's last send is right.
+  assert.equal(replayed.result.score, BONUS_BASE);
+  // The trace used by the replay viewer reads it too.
+  assert.equal(trace(destinillion, seed, context, log).frames.length, log.length + 1);
+  // The server holds every move to rules version 2.
+  assert.throws(() => {
+    evaluate(destinillion, seed, context, log, { isStrict: true });
+  }, (error) => {
+    return error.code === "bad_action";
+  });
+  assert.throws(() => {
+    replayLog(destinillion, seed, context, log, { isStrict: true });
+  }, (error) => {
+    return error.status === 400 && error.code === "bad_action";
+  });
+  assert.throws(() => {
+    judge(destinillion, seed, context, log, time + 500);
+  }, (error) => {
+    return error.status === 400 && error.code === "bad_action";
+  });
+  assert.equal(replayLog(destinillion, seed, context, log).result.score, BONUS_BASE);
+  // A move no version allowed is refused everywhere.
+  const badLog = [[1000, "a", { next: true }]];
+  assert.throws(() => {
+    evaluate(destinillion, seed, context, badLog);
+  }, (error) => {
+    return error.code === "bad_action";
+  });
+});
+
+await check("acceptsOf and sendVerdict: the ids that fit, sorted, nothing else", () => {
+  const questions = [{ id: "a", category: "character", prompt: "Who was the Hunter Vanguard?", answer: "Cayde-6", explanation: null, imageUrl: null, imageCredit: null }];
+  const context = withCounts(buildContext(liveData, daySeed(13), "destinillion", { mode: "d", day: "2026-12-20", questions }), {});
+  let aliasSeen = false;
+  for (let promptIndex = 0; promptIndex < 7; promptIndex += 1) {
+    const accepts = acceptsOf(context, promptIndex);
+    const expected = new Set();
+    for (const answer of context.q[promptIndex].a) {
+      expected.add(answer[0]);
+      for (const aliasId of answer.slice(3)) {
+        expected.add(aliasId);
+        aliasSeen = true;
+      }
+    }
+    assert.deepEqual(new Set(accepts), expected);
+    assert.equal(accepts.length, expected.size, "each id once");
+    assert.deepEqual(accepts, accepts.slice().sort(), "sorted as text");
+    for (const id of accepts) {
+      assert.equal(typeof id, "string", "ids only: no shares or counts");
+    }
+    // A typed name fits exactly when its id is in accepts, for every name
+    // of the kind's list.
+    for (const entry of kindEntries(context.q[promptIndex].k, liveData)) {
+      for (const text of [entry.name, ...entry.aliases]) {
+        if (typeof text !== "string") {
+          continue;
+        }
+        const verdict = sendVerdict(context, promptIndex, text);
+        let expectedVerdict = "nope";
+        if (accepts.includes(answerId(text))) {
+          expectedVerdict = "fits";
+        }
+        assert.equal(verdict, expectedVerdict, `${text} on prompt ${promptIndex}`);
+      }
+    }
+  }
+  assert.ok(aliasSeen, "the set has alias ids to check");
+  assert.equal(sendVerdict(context, 0, "Definitely Not An Answer"), "nope");
+  assert.equal(sendVerdict(context, 0, ""), "nope");
+  // The bonus, an index out of range and the Daily client context get null.
+  assert.equal(acceptsOf(context, 7), null);
+  assert.equal(sendVerdict(context, 7, "Cayde-6"), null);
+  assert.equal(acceptsOf(context, 8), null);
+  assert.equal(acceptsOf(context, -1), null);
+  assert.equal(acceptsOf(context, 1.5), null);
+  assert.equal(acceptsOf(redactContext(context), 0), null);
+  assert.equal(sendVerdict(redactContext(context), 0, "Thorn"), null);
+  assert.equal(acceptsOf(null, 0), null);
+  // The list leaks no order: shuffling the stored answers gives the same list.
+  const reordered = JSON.parse(JSON.stringify(context));
+  reordered.q[0].a.reverse();
+  assert.deepEqual(acceptsOf(reordered, 0), acceptsOf(context, 0));
+});
+
+// A copy of a context where every answer has the share `share` and every
+// prompt was counted from `players` players.
+function withEveryShare(context, share, players) {
+  const copy = JSON.parse(JSON.stringify(context));
+  for (const prompt of copy.q) {
+    prompt.n = players;
+    for (const answer of prompt.a) {
+      answer[1] = share;
+    }
+  }
+  return copy;
+}
+
+await check("evaluate: the score is the distance flown (7 x 1,000 = Kepler, the bonus past it)", () => {
+  const questions = [{ id: "a", category: "character", prompt: "Who was the Hunter Vanguard?", answer: "Cayde-6", explanation: null, imageUrl: null, imageCredit: null }];
+  const built = buildContext(liveData, daySeed(14), "destinillion", { mode: "d", day: "2026-12-20", questions });
+  const seed = "DN-BCDF-GHJK";
+  // Every answer One in a Destinillion, counted from 400 players.
+  const topContext = withEveryShare(built, 10, 400);
+  function rightAnswer(promptIndex) {
+    if (promptIndex < 7) {
+      return fittingName(topContext, promptIndex);
+    }
+    return "Cayde-6";
+  }
+  const perfect = evaluate(destinillion, parseSeed(seed), topContext, playWhole(destinillion, seed, topContext, { answerFor: rightAnswer }).finish()).result;
+  assert.equal(perfect.score, 7300);
+  for (const turn of perfect.turns) {
+    assert.equal(turn.progress, 1000);
+    assert.equal(turn.speed, 1000);
+    assert.equal(turn.undoFactor, 1000);
+  }
+  assert.equal(perfect.length, 1000);
+  assert.equal(perfect.pace, 1000);
+  const noBonus = { ...topContext };
+  delete noBonus.b;
+  const seven = evaluate(destinillion, parseSeed(seed), noBonus, playWhole(destinillion, seed, noBonus, { answerFor: rightAnswer }).finish()).result;
+  assert.equal(seven.score, 7000);
+  assert.equal(seven.score, ROUTE_END);
+  // The same shares without counted players (an Unlimited set, or early
+  // days) stop at the Exotic edge: 7 x 900, short of Kepler.
+  const guessed = withEveryShare(noBonus, 10, 0);
+  const guessedScore = evaluate(destinillionUnlimited, parseSeed("DNU-BCDF-GHJK"), guessed, playWhole(destinillionUnlimited, "DNU-BCDF-GHJK", guessed, { answerFor: rightAnswer }).finish()).result.score;
+  assert.equal(guessedScore, 6300);
+  assert.ok(guessedScore < ROUTE_END);
+  // A mixed run: some right, some wrong, some empty. The score is the sum of
+  // the reveals' distances, exactly.
+  function mixedAnswer(promptIndex) {
+    if (promptIndex === 7) {
+      return "Cayde-6";
+    }
+    if (promptIndex % 3 === 1) {
+      return null;
+    }
+    if (promptIndex % 3 === 2) {
+      return wrongName(built, promptIndex);
+    }
+    return fittingName(built, promptIndex);
+  }
+  const mixedSession = playWhole(destinillion, seed, built, { answerFor: mixedAnswer });
+  const mixed = evaluate(destinillion, parseSeed(seed), built, mixedSession.finish()).result;
+  let distanceTotal = 0;
+  for (let promptIndex = 0; promptIndex < 8; promptIndex += 1) {
+    distanceTotal += revealView(built, mixedSession.state, promptIndex).distance;
+  }
+  assert.equal(mixed.score, distanceTotal);
+  assert.equal(mixed.sum, distanceTotal);
+  assert.ok(mixed.score > BONUS_BASE);
+});
+
+await check("calibration: the middle run reaches Jupiter to Saturn; guesses alone never reach Kepler", () => {
+  const reef = ROUTE_STOPS.find((stop) => {
+    return stop.id === "reef";
+  });
+  const titan = ROUTE_STOPS.find((stop) => {
+    return stop.id === "titan";
+  });
+  const letters = "BCDFGHJKLMNPQRSTVWXYZ23456789";
+  const contexts = [];
+  for (let index = 0; contexts.length < 60 && index < 200; index += 1) {
+    const seed = parseSeed(`DNU-BC${letters[index % 29]}${letters[Math.floor(index / 29) % 29]}-GH${letters[(index * 7) % 29]}${letters[(index * 3) % 29]}`);
+    const context = buildContext(liveData, seed, "destinillion-unlimited", { mode: "u", exclude: [], questions: [] });
+    if (context !== null) {
+      contexts.push(context);
+    }
+  }
+  assert.ok(contexts.length >= 40);
+  // A fixed random stream, so the check never flakes.
+  let randomState = 99;
+  function random() {
+    randomState = (randomState * 1103515245 + 12345) % 2147483648;
+    return randomState / 2147483648;
+  }
+  // The mix model: 60% answer in proportion to the share, 40% pick any
+  // right answer; 15% miss.
+  const totals = [];
+  let priorsMaximum = 0;
+  for (let run = 0; run < 5000; run += 1) {
+    const context = contexts[Math.floor(random() * contexts.length)];
+    let total = 0;
+    let bestTotal = 0;
+    for (const prompt of context.q) {
+      let rarest = 10000;
+      for (const answer of prompt.a) {
+        rarest = Math.min(rarest, answer[1]);
+      }
+      bestTotal += rarityOf(rarest, prompt.n).base;
+      if (random() < 0.15) {
+        continue;
+      }
+      const shares = prompt.a.map((answer) => {
+        return answer[1];
+      });
+      let share;
+      if (random() < 0.6) {
+        let remaining = random() * shares.reduce((sum, value) => {
+          return sum + value;
+        }, 0);
+        let answerIndex = 0;
+        while (remaining > shares[answerIndex] && answerIndex < shares.length - 1) {
+          remaining -= shares[answerIndex];
+          answerIndex += 1;
+        }
+        share = shares[answerIndex];
+      } else {
+        share = shares[Math.floor(random() * shares.length)];
+      }
+      total += rarityOf(share, prompt.n).base;
+    }
+    totals.push(total);
+    priorsMaximum = Math.max(priorsMaximum, bestTotal);
+  }
+  totals.sort((first, second) => {
+    return first - second;
+  });
+  const median = totals[Math.floor((totals.length - 1) / 2)];
+  assert.ok(median >= reef.distance && median <= titan.distance, `median ${median}`);
+  if (process.env.SHOW_CALIBRATION) {
+    console.log(`calibration: median ${median}, priors-only maximum ${priorsMaximum}`);
+  }
+  assert.ok(priorsMaximum < ROUTE_END, `priors-only maximum ${priorsMaximum}`);
+});
+
 // Plays a whole game: each prompt sends `answerFor(promptIndex)` (or nothing
 // when it gives null) `sendAt` ms after the prompt opens, locks `lockAt` ms
 // after it opens, and waits `revealFor` ms before the next. Returns the session.
@@ -1307,8 +1715,22 @@ await check("judge: matches the browser's score; too slow, late lock, too fast",
   assert.equal(judged.result.pace, 1000);
   assert.equal(judged.state.results.length, 8);
 
-  // An answer 22.6 s after the prompt opened is too slow.
-  const slow = playWhole(destinillion, "DN-BCDF-GHJK", context, { answerFor, sendAt: 22600, lockAt: 23000 });
+  // Distance is the score: the plain sum of the bases, progress and length
+  // all 1000.
+  const baseTotal = judged.result.turns.reduce((total, turn) => {
+    return total + turn.base;
+  }, 0);
+  assert.equal(judged.result.score, baseTotal);
+  assert.equal(judged.result.length, 1000);
+  for (const turn of judged.result.turns) {
+    assert.equal(turn.progress, 1000);
+  }
+
+  // An answer sent within 25 + 2.5 s passes; at 27.6 s it is too slow.
+  const justInTime = playWhole(destinillion, "DN-BCDF-GHJK", context, { answerFor, sendAt: 27400, lockAt: 27500 });
+  const justInTimeLog = justInTime.finish();
+  judge(destinillion, parseSeed("DN-BCDF-GHJK"), context, justInTimeLog, justInTimeLog[justInTimeLog.length - 1][0] + 500);
+  const slow = playWhole(destinillion, "DN-BCDF-GHJK", context, { answerFor, sendAt: 27600, lockAt: 28000 });
   const slowLog = slow.finish();
   assert.throws(() => {
     judge(destinillion, parseSeed("DN-BCDF-GHJK"), context, slowLog, slowLog[slowLog.length - 1][0] + 500);
@@ -1320,10 +1742,32 @@ await check("judge: matches the browser's score; too slow, late lock, too fast",
   const lateLog = lateLock.finish();
   const lateJudged = judge(destinillion, parseSeed("DN-BCDF-GHJK"), context, lateLog, lateLog[lateLog.length - 1][0] + 500);
   assert.equal(lateJudged.result.score, judged.result.score);
-  // Unlimited has no time limit at all.
+  // Unlimited without a set the server picked (a pasted seed, party,
+  // offline) is timed by the browser alone: the judge sets no limit.
   const unlimitedSlow = playWhole(destinillionUnlimited, "DNU-BCDF-GHJK", { ...context, m: "u" }, { answerFor, sendAt: 50000, lockAt: 51000 });
   const unlimitedLog = unlimitedSlow.finish();
   judge(destinillionUnlimited, parseSeed("DNU-BCDF-GHJK"), { ...context, m: "u" }, unlimitedLog, unlimitedLog[unlimitedLog.length - 1][0] + 500);
+  assert.equal(timedDefinition(destinillionUnlimited, { ...context, m: "u" }), destinillionUnlimited);
+  // An online Unlimited run is held to the time it chose (t): 60 s here,
+  // so 50 s passes and 62.6 s is too slow; with 250 s, 200 s passes.
+  const issuedContext = { ...context, m: "u", s: "DNU-BXK4-M9TR", t: 60 };
+  const timedUnlimited = timedDefinition(destinillionUnlimited, issuedContext);
+  assert.equal(timedUnlimited.maxTurnMilliseconds, 60000);
+  judge(timedUnlimited, parseSeed("DNU-BCDF-GHJK"), issuedContext, unlimitedLog, unlimitedLog[unlimitedLog.length - 1][0] + 500);
+  const tooSlowForSixty = playWhole(destinillionUnlimited, "DNU-BCDF-GHJK", issuedContext, { answerFor, sendAt: 62600, lockAt: 63000 }).finish();
+  assert.throws(() => {
+    judge(timedUnlimited, parseSeed("DNU-BCDF-GHJK"), issuedContext, tooSlowForSixty, tooSlowForSixty[tooSlowForSixty.length - 1][0] + 500);
+  }, (error) => {
+    return error.code === "too_slow";
+  });
+  const longContext = { ...issuedContext, t: 250 };
+  const slowButChosen = playWhole(destinillionUnlimited, "DNU-BCDF-GHJK", longContext, { answerFor, sendAt: 200000, lockAt: 201000 }).finish();
+  judge(timedDefinition(destinillionUnlimited, longContext), parseSeed("DNU-BCDF-GHJK"), longContext, slowButChosen, slowButChosen[slowButChosen.length - 1][0] + 500);
+  // A stored choice that is not offered (or none) is held to 25 s; the
+  // Daily keeps its own 25 s whatever its context says.
+  assert.equal(timedDefinition(destinillionUnlimited, { ...issuedContext, t: 0 }).maxTurnMilliseconds, 25000);
+  assert.equal(timedDefinition(destinillionUnlimited, { ...issuedContext, t: undefined }).maxTurnMilliseconds, 25000);
+  assert.equal(timedDefinition(destinillion, { ...context, t: 250 }), destinillion);
   // A turn under 600 ms is too fast.
   const fast = playWhole(destinillion, "DN-BCDF-GHJK", context, { answerFor, sendAt: 100, lockAt: 300 });
   const fastLog = fast.finish();
@@ -1453,7 +1897,11 @@ await check("definitions: the frozen fields", () => {
   assert.equal(destinillion.rulesVersion, RULES_VERSION);
   assert.equal(destinillion.turnTargetMilliseconds, 0);
   assert.equal(destinillion.minTurnMilliseconds, 600);
-  assert.equal(destinillion.maxTurnMilliseconds, 20000);
+  assert.equal(destinillion.maxTurnMilliseconds, 25000);
+  assert.equal(destinillion.flatScoring, true);
+  assert.equal(destinillion.scoreLabel, "Distance");
+  assert.equal(destinillion.scoreNoun, "distance");
+  assert.equal(destinillion.turnSecondsChoices, undefined, "the Daily is 25 s for everyone");
   assert.equal(destinillion.daily, true);
   assert.equal(destinillion.serverTurns, true);
   assert.equal(destinillion.party, false);
@@ -1464,6 +1912,10 @@ await check("definitions: the frozen fields", () => {
   assert.equal(destinillionUnlimited.variantOf, "destinillion");
   assert.equal(destinillionUnlimited.unranked, true);
   assert.equal(destinillionUnlimited.maxTurnMilliseconds, undefined);
+  assert.deepEqual(destinillionUnlimited.turnSecondsChoices, [25, 60, 250]);
+  assert.deepEqual(TURN_SECONDS_CHOICES, [25, 60, 250]);
+  assert.equal(destinillionUnlimited.countedTurnMilliseconds, 25000);
+  assert.equal(destinillionUnlimited.flatScoring, true);
   assert.equal(destinillionUnlimited.rulesVersion, RULES_VERSION);
   assert.equal(typeof destinillionUnlimited.localContext, "function");
 });

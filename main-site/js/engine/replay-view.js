@@ -155,9 +155,15 @@ export function openReplay({ game, seed, context = {}, log, meta = {} }) {
   if (typeof seed !== "string") {
     seedText = seed.text;
   }
+  // "1,234 points", or for a game that names its score (definition.scoreLabel,
+  // such as Destinillion's "Distance") "3,550 flown".
   let scoreText = null;
   if (meta.score !== null && meta.score !== undefined) {
-    scoreText = `${Number(meta.score).toLocaleString()} points`;
+    let scoreUnit = "points";
+    if (definition.scoreLabel === "Distance") {
+      scoreUnit = "flown";
+    }
+    scoreText = `${Number(meta.score).toLocaleString()} ${scoreUnit}`;
   }
   const subtitle = [meta.name, scoreText].filter(Boolean).join(", ");
   let subtitleSeparator = "";

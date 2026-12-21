@@ -43,15 +43,15 @@ The third is **Timeline** (`/games/timeline`): place a release or a lore
 event on a line. It comes as Both, Destiny 1, Destiny 2, Lore and Mixed.
 
 The fourth is **Destinillion** (`/games/destinillion`): seven prompts such as
-"Name an Exotic hand cannon" or "Name a Hive character or boss", 20 seconds
-each, and the rarer the right answer, the more it scores, in engram tiers
-from Common to Exotic. The prompts cover all of Destiny 1 and 2: weapons,
-armour, characters, bosses, vendors, places, releases, activities,
-subclasses and every enemy race. **Daily** is one set for everyone, new at
-17:00 UTC, with one ranked run a day and Today, Yesterday, Best and Total
-boards. **Unlimited** plays random practice sets, never ranked, with 20
-seconds, 60 seconds or no time limit, also offline and in the party lobby.
-Online practice runs answered within 20 seconds a prompt help the "players
+"Name an Exotic hand cannon" or "Name a Hive character or boss", 25 seconds
+each, and the rarer the right answer, the further it flies your ship across
+the solar system, in engram tiers from Common to Exotic. The prompts cover
+all of Destiny 1 and 2: weapons, armour, characters, bosses, vendors,
+places, releases, activities, subclasses and every enemy race. **Daily**
+is one set for everyone, new at 17:00 UTC, with one ranked run a day and Today, Yesterday, Best and Total
+boards. **Unlimited** plays random practice sets, never ranked, with 25,
+60 or 250 seconds a prompt, also offline and in the party lobby.
+Online practice runs answered within 25 seconds a prompt help the "players
 gave this answer" percentages; party, offline and pasted-seed runs don't.
 
 ## Setting up

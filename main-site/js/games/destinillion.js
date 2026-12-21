@@ -1,22 +1,24 @@
-// Destinillion: name anything that fits the prompt; the rarer your answer,
-// the more it scores. Two games share this file: the Daily set ("destinillion",
-// code DN, one ranked run a day, prompts handed out one at a time by
-// /api/destinillion/turn) and Unlimited practice ("destinillion-unlimited",
-// code DNU, never ranked). An online Unlimited run the server picked the set
-// for gets its prompts one at a time from the turn endpoint too, and its
-// answers then count toward the answer percentages; party, offline and
-// pasted-seed Unlimited runs hold the whole context in the browser and never
-// count.
+// Destinillion: name anything that fits the prompt, and fly. Each answer that
+// fits flies the ship on across the solar system, further the rarer it is;
+// the score is the distance flown. Two games share this file: the Daily set
+// ("destinillion", code DN, one ranked run a day, prompts handed out one at a
+// time by /api/destinillion/turn) and Unlimited practice
+// ("destinillion-unlimited", code DNU, never ranked). An online Unlimited run
+// the server picked the set for gets its prompts one at a time from the turn
+// endpoint too, and its answers then count toward the answer percentages;
+// party, offline and pasted-seed Unlimited runs hold the whole context in the
+// browser and never count.
 //
-// The rules here are pure (no DOM, no fetch, no Math.random, no Date.now).
-// The hooks marked "server only" reach the database through a dynamic import
-// of api/_lib/destinillion.js, never a static one (a static import would
-// break the browser). The hooks marked "browser only" read IndexedDB and the
-// info base API, also through dynamic imports.
-//
-// These definitions are not in the registry by themselves: js/games/index.js
-// lists both in GAMES.
-//
+// Rules version 2 (the journey):
+//   - 25 seconds a prompt (Daily, party and Unlimited's default; online
+//     Unlimited also offers 60 and 250, chosen at the start and held by the
+//     server, see TURN_SECONDS_CHOICES).
+//   - The first name that fits is final: no send may follow a fitting send
+//     on the same prompt, and the fitting send counts toward MAX_SENDS.
+//   - The bonus prompt takes one send.
+//   - Each answer's base is its distance (see RARITY_TIERS), and flatScoring
+//     makes the score the plain sum of the distances.
+// Replays of runs played under version 1 still play back (legacyValidAction).
 // ---------------------------------------------------------------------------
 // The context (stored in destinycorridors_games.context, the days table and
 // replays). Its short keys are stored data and are never renamed:
@@ -49,6 +51,11 @@
 //                                    // from this seed (a second random seed,
 //                                    // not the ticket's). Its finished, timed
 //                                    // runs count toward the percentages
+//     t: 60                          // stored only, with s: the seconds a
+//                                    // prompt the player chose when the run
+//                                    // started (TURN_SECONDS_CHOICES); the
+//                                    // turn endpoint and finish.js hold the
+//                                    // run to it. Missing: PROMPT_SECONDS
 //   }
 //   JSON.stringify(context).length is at most 6,500, and the 7 prompts hold
 //   at most ANSWER_BUDGET answers in all, so it fits a replay (8,000).
@@ -71,7 +78,12 @@
 // anything a person typed and replays are public.
 //   { a: "Thorn" }    while a prompt is open: the canonical name sent, or ""
 //                     for nothing (at most 80 characters, at most MAX_SENDS
-//                     per prompt; a later send replaces an earlier one)
+//                     per prompt; a later send replaces an earlier one).
+//                     Rules version 2: never after a send that fits the
+//                     prompt (with the full context; the browser's Daily
+//                     engine cannot tell, so the play page holds to it from
+//                     the hand-out's accepts list and the server refuses a
+//                     log that breaks it), and only one on the bonus prompt
 //   { lock: true }    while a prompt is open: closes it with the last send
 //   { next: true }    while a prompt is closed and the run is not over: opens
 //                     the next prompt
@@ -81,7 +93,8 @@
 //   { prompts: q | null,   // the context's prompts; null for the Daily client context
 //     bonus: b | null,
 //     total: 7 | 8,        // prompts in the run, bonus included
-//     results: [{ answer: "Thorn" | null }],   // one per locked prompt
+//     results: [{ answer: "Thorn" | null,      // one per locked prompt
+//                 tries: 3 }],                 // sends made on it
 //     pending: "Thorn" | null,                 // the open prompt's last send
 //     sends: 3,                                // sends on the open prompt
 //     open: true }                             // whether a prompt is open
@@ -90,24 +103,33 @@
 import { hashString, newSeed, parseSeed, randomInteger, randomSource, shuffle } from "../engine/seed.js";
 import { KINDS, answerId, answerKey, entryIds, suggestionEntries } from "./destinillion-names.js";
 import { BONUS_KIND_OF_CATEGORY, ENEMY_FACTIONS, GROUPS, MIN_ANSWERS, SMOOTHING_PLAYERS, blend, playableTemplates, priorShares } from "./destinillion-prompts.js";
+import { ROUTE_END, describeDistance } from "./destinillion-route.js";
 
 // The version of the context's format and of how a set is chosen.
 export const CONTEXT_VERSION = 1;
-// Both definitions' rulesVersion. Raise it when the tier bands, the points,
-// BONUS_BASE or turnOutcome change: finish.js then refuses games in flight.
-export const RULES_VERSION = 1;
+// Both definitions' rulesVersion. Raise it when the tier bands, the
+// distances, BONUS_BASE, the time a prompt, validAction or turnOutcome
+// change: the turn endpoint and finish.js then refuse games in flight.
+// Version 2: the journey (distances, One in a Destinillion, 25 seconds, the
+// first fitting answer is final, one try on the bonus, flatScoring).
+export const RULES_VERSION = 2;
 // Seven rarity prompts a set.
 export const PROMPT_COUNT = 7;
-// Seconds per prompt in the Daily game (and Unlimited's default). An online
-// Unlimited run counts toward the percentages only when every answer came
-// within this long too.
-export const PROMPT_SECONDS = 20;
-// Sends allowed per prompt.
+// Seconds per prompt in the Daily game, party and Unlimited's default. An
+// online Unlimited run counts toward the percentages only when every answer
+// came within this long too.
+export const PROMPT_SECONDS = 25;
+// The seconds a prompt an online Unlimited run may choose at its start
+// (start.js, the "seconds" field), held by the server: the default, more,
+// and ten times the default (WCAG 2.2.1, Timing Adjustable). There is no
+// "no limit": with no Skip button it would trap a player on a prompt.
+export const TURN_SECONDS_CHOICES = [PROMPT_SECONDS, 60, 250];
+// Sends allowed per prompt, the fitting one included.
 export const MAX_SENDS = 20;
 // The longest name an action may carry.
 export const MAX_ANSWER_LENGTH = 80;
-// The bonus prompt's base points (no tier).
-export const BONUS_BASE = 500;
+// The bonus prompt's distance when it is right ("Bonus boost", no tier).
+export const BONUS_BASE = 300;
 // Below this many counted players a prompt's reveal says "Early days".
 export const EARLY_PLAYERS = 50;
 // The most answers the 7 prompts of a set may hold together.
@@ -131,25 +153,47 @@ const RESET_HOUR_UTC = 17;
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1000;
 
 // The rarity tiers, rarest last. A share in basis points falls in the band
-// [fromBasisPoints, toBasisPoints); base points run linearly from highBase at
-// fromBasisPoints down to lowBase at toBasisPoints (Common: 250 at 15% down to
-// 100 at 50% and above). A wrong or empty answer scores 0 and has no tier.
+// [fromBasisPoints, toBasisPoints); the distance (the base) runs linearly
+// from highBase at fromBasisPoints down to lowBase at toBasisPoints (Common:
+// 300 at 15% down to 200 at 50% and above). The bands join with no gaps or
+// jumps. A wrong or empty answer flies 0 and has no tier. Seven answers in
+// the top tier fly 7 x 1,000 = 7,000, the end of the route (Kepler).
 export const RARITY_TIERS = [
-  { id: "common", label: "Common", fromBasisPoints: 1500, toBasisPoints: 5000, highBase: 250, lowBase: 100 },
-  { id: "uncommon", label: "Uncommon", fromBasisPoints: 700, toBasisPoints: 1500, highBase: 450, lowBase: 250 },
-  { id: "rare", label: "Rare", fromBasisPoints: 300, toBasisPoints: 700, highBase: 650, lowBase: 450 },
-  { id: "legendary", label: "Legendary", fromBasisPoints: 100, toBasisPoints: 300, highBase: 850, lowBase: 650 },
-  { id: "exotic", label: "Exotic", fromBasisPoints: 0, toBasisPoints: 100, highBase: 1000, lowBase: 850 },
+  { id: "common", label: "Common", fromBasisPoints: 1500, toBasisPoints: 5000, highBase: 300, lowBase: 200 },
+  { id: "uncommon", label: "Uncommon", fromBasisPoints: 700, toBasisPoints: 1500, highBase: 450, lowBase: 300 },
+  { id: "rare", label: "Rare", fromBasisPoints: 300, toBasisPoints: 700, highBase: 600, lowBase: 450 },
+  { id: "legendary", label: "Legendary", fromBasisPoints: 100, toBasisPoints: 300, highBase: 750, lowBase: 600 },
+  { id: "exotic", label: "Exotic", fromBasisPoints: 25, toBasisPoints: 100, highBase: 900, lowBase: 750 },
+  { id: "destinillion", label: "One in a Destinillion", fromBasisPoints: 0, toBasisPoints: 25, highBase: 1000, lowBase: 1000 },
 ];
 
-// The tier and base points for a share in basis points:
-// { tier: "legendary", label: "Legendary", base: 740 } for 210. Inside a
+// The top tier (One in a Destinillion) needs real player counts: a prompt
+// counted from fewer players than this (and so every Unlimited prompt, whose
+// shares are the data guess alone and whose n is 0) tops out at the edge of
+// the Exotic band, 900. It is the guess's own weight in players, so the
+// counts carry at least half of every share.
+export const TOP_TIER_MIN_PLAYERS = SMOOTHING_PLAYERS;
+
+// The tier and distance (base) for a share in basis points:
+// { tier: "legendary", label: "Legendary", base: 667 } for 210. Inside a
 // band, base = lowBase + floor((highBase - lowBase) * (toBasisPoints - share)
-// / (toBasisPoints - fromBasisPoints)). Whole numbers only.
-export function rarityOf(shareBasisPoints) {
+// / (toBasisPoints - fromBasisPoints)). Whole numbers only. playerCount, when
+// given, is the prompt's counted players (its n): below TOP_TIER_MIN_PLAYERS
+// a share inside the top tier's band counts as that band's upper edge, so
+// only counted players can make an answer One in a Destinillion. Leave it
+// out for the bands alone.
+export function rarityOf(shareBasisPoints, playerCount) {
   let share = Math.floor(Number(shareBasisPoints));
   if (!(share > 0)) {
     share = 0;
+  }
+  const topTier = RARITY_TIERS[RARITY_TIERS.length - 1];
+  let isCounted = true;
+  if (playerCount !== undefined) {
+    isCounted = Number.isFinite(playerCount) && playerCount >= TOP_TIER_MIN_PLAYERS;
+  }
+  if (!isCounted && share < topTier.toBasisPoints) {
+    share = topTier.toBasisPoints;
   }
   for (const band of RARITY_TIERS) {
     if (share >= band.fromBasisPoints) {
@@ -857,6 +901,74 @@ function matchingAnswer(prompt, name) {
   return found;
 }
 
+// The ids that fit prompt turnIndex of a full context: every answer's own id
+// and alias ids, each once, sorted as text (never in the context's order,
+// which follows the shares, and with no shares or counts), for the turn
+// endpoint's hand-out: the browser then tells at once whether a name fits
+// (acceptsOf(context, index).includes(answerId(name)), the same rule as
+// matchingAnswer) and learns the answer's rarity only from the reveal. null
+// for the bonus prompt (one try, judged by the server), an index out of
+// range, or a context without answers (the Daily client context).
+export function acceptsOf(context, turnIndex) {
+  if (context === null || typeof context !== "object") {
+    return null;
+  }
+  const storedPrompts = readContext(context).storedPrompts;
+  if (storedPrompts === null || !Number.isInteger(turnIndex) || turnIndex < 0 || turnIndex >= storedPrompts.length) {
+    return null;
+  }
+  const ids = new Set();
+  for (const answer of readPrompt(storedPrompts[turnIndex]).answers) {
+    ids.add(answer.id);
+    for (const aliasId of answer.aliasIds) {
+      ids.add(aliasId);
+    }
+  }
+  return Array.from(ids).sort((firstId, secondId) => {
+    if (firstId < secondId) {
+      return -1;
+    }
+    if (firstId > secondId) {
+      return 1;
+    }
+    return 0;
+  });
+}
+
+// Whether a name fits prompt turnIndex of a full context: "fits" when it
+// matches one of the prompt's answers (by its own id or an alias id), "nope"
+// when it does not. null for the bonus prompt, an index out of range, or a
+// context without answers (the Daily client context).
+export function sendVerdict(context, turnIndex, name) {
+  if (context === null || typeof context !== "object") {
+    return null;
+  }
+  const storedPrompts = readContext(context).storedPrompts;
+  if (storedPrompts === null || !Number.isInteger(turnIndex) || turnIndex < 0 || turnIndex >= storedPrompts.length) {
+    return null;
+  }
+  if (matchingAnswer(readPrompt(storedPrompts[turnIndex]), name) === null) {
+    return "nope";
+  }
+  return "fits";
+}
+
+// Whether the open prompt of a state is the bonus prompt: the 8th of a run
+// that has one. Works with the Daily client context too, which knows the
+// run's length but not its prompts.
+function isBonusOpen(state) {
+  return state.total > PROMPT_COUNT && state.results.length >= PROMPT_COUNT;
+}
+
+// Whether the open prompt's last send fits it. Needs the full context;
+// false without it (the Daily client context) or on the bonus prompt.
+function isPendingFitting(state) {
+  if (!Array.isArray(state.prompts) || state.results.length >= state.prompts.length) {
+    return false;
+  }
+  return matchingAnswer(readPrompt(state.prompts[state.results.length]), state.pending) !== null;
+}
+
 // The answers of a prompt (from readPrompt), most often given first (higher
 // share first, then the context's order).
 function answersByShare(prompt) {
@@ -877,14 +989,20 @@ function idsOf(answers) {
 // Unlimited works it out in the browser). null before that prompt is locked:
 // { index: 2, total: 8, isBonus: false,
 //   answer: "Thorn" | null,          // the name the player sent, null for none
+//   tries: 3,                        // sends made on this prompt
 //   isRight: true,
+//   isTimedOut: false,               // no answer, or (on a rarity prompt) one
+//                                    // that does not fit: the time ran out
+//                                    // before a name fitted
 //   tier: "legendary" | null,        // null when wrong, empty or the bonus
 //   tierLabel: "Legendary" | null,
-//   base: 740,
+//   base: 667,                       // the distance flown (0 when not right)
+//   distance: 667,                   // the same number, by its new name
 //   shareBasisPoints: 210, count: 4, // this answer's share and count, as frozen (null when wrong)
 //   players: 412,                    // the prompt's n
 //   isEarly: true,                   // players < EARLY_PLAYERS
-//   isFirstEver: false,              // Exotic, count 0, players >= SMOOTHING_PLAYERS
+//   isFirstEver: false,              // One in a Destinillion or Exotic, count 0,
+//                                    // players >= SMOOTHING_PLAYERS
 //   validCount: 14,                  // how many right answers there are
 //   commonIds: ["1k9xq2a", "...", "..."],   // the 3 most given answers
 //   rarerIds: ["...", "..."],               // 2 Legendary or Exotic answers (not the player's)
@@ -912,19 +1030,27 @@ export function revealView(context, state, turnIndex) {
   if (turnIndex >= total) {
     return null;
   }
-  let answer = state.results[turnIndex].answer;
+  const result = state.results[turnIndex];
+  let answer = result.answer;
   if (typeof answer !== "string" || answer === "") {
     answer = null;
+  }
+  let tries = 0;
+  if (Number.isInteger(result.tries)) {
+    tries = result.tries;
   }
   const view = {
     index: turnIndex,
     total,
     isBonus: false,
     answer,
+    tries,
     isRight: false,
+    isTimedOut: answer === null,
     tier: null,
     tierLabel: null,
     base: 0,
+    distance: 0,
     shareBasisPoints: null,
     count: null,
     players: 0,
@@ -945,6 +1071,7 @@ export function revealView(context, state, turnIndex) {
     view.isRight = answer !== null && bonus.acceptedIds.includes(answerId(answer));
     if (view.isRight) {
       view.base = BONUS_BASE;
+      view.distance = BONUS_BASE;
     }
     view.rightAnswer = bonus.rightAnswer;
     view.explanation = bonus.explanation;
@@ -967,6 +1094,7 @@ export function revealView(context, state, turnIndex) {
   view.commonIds = idsOf(commonAnswers);
   view.rarerIds = idsOf(rarerAnswers);
   if (matched === null) {
+    view.isTimedOut = true;
     // Examples the reveal has not named yet, from the middle of the list
     // (the most common ones are already under "Most common").
     const exampleAnswers = sorted
@@ -977,14 +1105,16 @@ export function revealView(context, state, turnIndex) {
     view.exampleIds = idsOf(exampleAnswers);
     return view;
   }
-  const rarity = rarityOf(matched.shareBasisPoints);
+  const rarity = rarityOf(matched.shareBasisPoints, prompt.playerCount);
   view.isRight = true;
   view.tier = rarity.tier;
   view.tierLabel = rarity.label;
   view.base = rarity.base;
+  view.distance = rarity.base;
   view.shareBasisPoints = matched.shareBasisPoints;
   view.count = matched.count;
-  view.isFirstEver = rarity.tier === "exotic" && matched.count === 0 && prompt.playerCount >= SMOOTHING_PLAYERS;
+  const isTopTiers = rarity.tier === "destinillion" || rarity.tier === "exotic";
+  view.isFirstEver = isTopTiers && matched.count === 0 && prompt.playerCount >= SMOOTHING_PLAYERS;
   return view;
 }
 
@@ -1020,11 +1150,12 @@ function escapeHtml(value) {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
-// The reveal panel and replay frame as HTML text (no DOM), using the dn-*
-// classes styled in css/play.css: the prompt being played (or the last one
-// locked), what was sent, and, once locked, the tier with its word (never
-// colour alone). info is { replay: boolean, names: Map<id, name> | null };
-// names, when given, adds the most common answers.
+// A replay frame as HTML text (no DOM), using the dn-* classes: the prompt
+// being played (or the last one locked), what was sent and in how many
+// tries, and, once locked, the tier with its word (never colour alone) and
+// the distance it flew; then, with the full context, the distance flown so
+// far and the stop reached. info is { replay: boolean, names: Map<id, name>
+// | null }; names, when given, adds the most common answers.
 export function boardHtml(state, info) {
   let names = null;
   if (info !== null && info !== undefined && info.names instanceof Map) {
@@ -1040,7 +1171,7 @@ export function boardHtml(state, info) {
   const isBonus = promptIndex >= PROMPT_COUNT || (hasContext && promptIndex >= state.prompts.length);
   let label = `Prompt ${promptIndex + 1} of ${state.total}`;
   if (isBonus) {
-    label = `Bonus prompt (${promptIndex + 1} of ${state.total})`;
+    label = `Bonus boost (${promptIndex + 1} of ${state.total})`;
   }
   let promptText = "";
   if (hasContext) {
@@ -1055,23 +1186,29 @@ export function boardHtml(state, info) {
     questionHtml = `<p class="dn-reveal-prompt">${escapeHtml(promptText)}</p>`;
   }
 
-  // Still open: what was sent so far.
+  // Still open: what was sent so far, and how many tries it took.
   if (!isShowingLocked) {
     let sentHtml = `<p class="dn-reveal-sent muted">Nothing sent yet.</p>`;
     if (typeof state.pending === "string" && state.pending !== "") {
-      sentHtml = `<p class="dn-reveal-sent">Sent: <strong>${escapeHtml(state.pending)}</strong></p>`;
+      sentHtml = `<p class="dn-reveal-sent">Sent: <strong>${escapeHtml(state.pending)}</strong> (${triesText(state.sends)})</p>`;
     }
-    return `<div class="dn-reveal"><h3 class="dn-reveal-heading" tabindex="-1">${escapeHtml(label)}</h3>${questionHtml}${sentHtml}</div>`;
+    return `<div class="dn-reveal"><h3 class="dn-reveal-heading" tabindex="-1">${escapeHtml(label)}</h3>${questionHtml}${sentHtml}${journeyHtml(state, lockedCount)}</div>`;
   }
 
-  // Locked: the answer and, with the context, its tier.
-  let answer = state.results[promptIndex].answer;
+  // Locked: the answer, its tries and, with the context, its tier and
+  // distance.
+  const lockedResult = state.results[promptIndex];
+  let answer = lockedResult.answer;
   if (typeof answer !== "string") {
     answer = "";
   }
-  let saidHtml = `<p>No answer.</p>`;
+  let saidHtml = `<p>No answer: time ran out.</p>`;
   if (answer !== "") {
-    saidHtml = `<p>Said <strong>${escapeHtml(answer)}</strong></p>`;
+    let triesNote = "";
+    if (Number.isInteger(lockedResult.tries) && lockedResult.tries > 0) {
+      triesNote = ` (${triesText(lockedResult.tries)})`;
+    }
+    saidHtml = `<p>Said <strong>${escapeHtml(answer)}</strong>${triesNote}</p>`;
   }
   let resultHtml = "";
   let picksHtml = "";
@@ -1082,11 +1219,11 @@ export function boardHtml(state, info) {
       if (reveal.isRight) {
         bonusWord = "Right";
       }
-      resultHtml = `<p class="dn-bonus">${bonusWord}: the answer was <strong>${escapeHtml(reveal.rightAnswer)}</strong> (+${reveal.base} base)</p>`;
+      resultHtml = `<p class="dn-bonus">${bonusWord}: the answer was <strong>${escapeHtml(reveal.rightAnswer)}</strong> (+${reveal.distance} boost)</p>`;
     } else if (reveal.isRight) {
-      resultHtml = `<p><span class="dn-tier" data-tier="${escapeHtml(reveal.tier)}">${escapeHtml(reveal.tierLabel)}</span> +${reveal.base} base</p>`;
+      resultHtml = `<p><span class="dn-tier" data-tier="${escapeHtml(reveal.tier)}">${escapeHtml(reveal.tierLabel)}</span> flew +${reveal.distance}</p>`;
     } else {
-      resultHtml = `<p class="dn-callout">Not on the list: +0 base</p>`;
+      resultHtml = `<p class="dn-callout">Nothing that fits: +0</p>`;
     }
     if (!reveal.isBonus && names !== null) {
       const commonNames = reveal.commonIds
@@ -1101,7 +1238,48 @@ export function boardHtml(state, info) {
       }
     }
   }
-  return `<div class="dn-reveal"><h3 class="dn-reveal-heading" tabindex="-1">${escapeHtml(label)}</h3>${questionHtml}${saidHtml}${resultHtml}${picksHtml}</div>`;
+  return `<div class="dn-reveal"><h3 class="dn-reveal-heading" tabindex="-1">${escapeHtml(label)}</h3>${questionHtml}${saidHtml}${resultHtml}${picksHtml}${journeyHtml(state, lockedCount)}</div>`;
+}
+
+// "1 try" or "4 tries".
+function triesText(tryCount) {
+  if (tryCount === 1) {
+    return "1 try";
+  }
+  return `${tryCount} tries`;
+}
+
+// The distance flown over the first lockedCount prompts of a state, with
+// the full context (the replay's); 0 without it.
+function distanceFlown(state, lockedCount) {
+  if (!Array.isArray(state.prompts)) {
+    return 0;
+  }
+  const context = { q: state.prompts, b: state.bonus };
+  let total = 0;
+  for (let promptIndex = 0; promptIndex < lockedCount; promptIndex += 1) {
+    const reveal = revealView(context, state, promptIndex);
+    if (reveal !== null) {
+      total += reveal.distance;
+    }
+  }
+  return total;
+}
+
+// A replay frame's journey line: the distance flown so far and the last
+// stop of the route it reached (js/games/destinillion-route.js), for a
+// state with the full context; "" without it.
+function journeyHtml(state, lockedCount) {
+  if (!Array.isArray(state.prompts)) {
+    return "";
+  }
+  const distance = distanceFlown(state, lockedCount);
+  const reachedStop = describeDistance(distance).reachedStop;
+  let placeText = `reached ${reachedStop.title}`;
+  if (distance > ROUTE_END) {
+    placeText = `${(distance - ROUTE_END).toLocaleString("en-GB")} past ${reachedStop.title}, beyond the edge`;
+  }
+  return `<p class="dn-journey-line">Distance ${distance.toLocaleString("en-GB")}: ${escapeHtml(placeText)}</p>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1315,15 +1493,52 @@ function checkedBonus(storedBonus) {
   return storedBonus;
 }
 
+// Whether an action has the shape of a move rules version 1 allowed in this
+// state: { a: name } and { lock: true } while a prompt is open (any number
+// of sends up to MAX_SENDS), { next: true } while one is closed and more are
+// to come. Nothing else, no extra keys.
+function isVersionOneAction(state, action) {
+  if (action === null || typeof action !== "object" || Array.isArray(action)) {
+    return false;
+  }
+  const keys = Object.keys(action);
+  if (keys.length !== 1 || state.results.length >= state.total) {
+    return false;
+  }
+  if (keys[0] === "a") {
+    const sentName = action.a;
+    return state.open && typeof sentName === "string" && sentName.length <= MAX_ANSWER_LENGTH && state.sends < MAX_SENDS;
+  }
+  if (keys[0] === "lock") {
+    return state.open && action.lock === true;
+  }
+  if (keys[0] === "next") {
+    return !state.open && action.next === true;
+  }
+  return false;
+}
+
 // The rules both games share (setup, actions, scoring). turnOutcome reads
 // the answers from the context when they are there; with the Daily client
 // context (no answers) it gives base 0 and the browser shows the server's
 // breakdown instead.
 const sharedRules = {
   rulesVersion: RULES_VERSION,
+  // A start must say which rules version its page plays
+  // (api/game/start.js). Pages from before version 2, which the service
+  // worker can keep serving until the player reloads, sent none; the server
+  // could not replay their moves, so their starts are refused.
+  needsClientRulesVersion: true,
   turnTargetMilliseconds: 0,
   minTurnMilliseconds: 600,
   turnName: "prompt",
+  // The score is the distance flown: every turn's progress factor and the
+  // length multiplier are 1000 (js/engine/rules.js scoreGame), and with no
+  // turn target and no undo the speed, pace and undo factors are 1000 too.
+  flatScoring: true,
+  // What the score pages call the score.
+  scoreLabel: "Distance",
+  scoreNoun: "distance",
 
   // The state: every prompt's result so far and whether a prompt is open.
   // The first prompt is open from the start. The context is the full one
@@ -1364,31 +1579,35 @@ const sharedRules = {
     return state.results.length;
   },
 
-  // { a: name } and { lock: true } while a prompt is open; { next: true }
+  // Rules version 2: { a: name } while a prompt is open, up to MAX_SENDS
+  // sends (the fitting one included), never after a send that fits (with
+  // the full context: the first fitting answer is final), and only one on
+  // the bonus prompt; { lock: true } while a prompt is open; { next: true }
   // while one is closed and more are to come. Nothing else, no extra keys.
   validAction(state, action) {
-    if (action === null || typeof action !== "object" || Array.isArray(action)) {
+    if (!isVersionOneAction(state, action)) {
       return false;
     }
-    const keys = Object.keys(action);
-    if (keys.length !== 1 || state.results.length >= state.total) {
-      return false;
+    if (typeof action.a === "string") {
+      if (isBonusOpen(state)) {
+        return state.sends === 0;
+      }
+      return !isPendingFitting(state);
     }
-    if (keys[0] === "a") {
-      const sentName = action.a;
-      return state.open && typeof sentName === "string" && sentName.length <= MAX_ANSWER_LENGTH && state.sends < MAX_SENDS;
-    }
-    if (keys[0] === "lock") {
-      return state.open && action.lock === true;
-    }
-    if (keys[0] === "next") {
-      return !state.open && action.next === true;
-    }
-    return false;
+    return true;
   },
 
-  // A send replaces the last one; a lock closes the prompt with it; next
-  // opens the following prompt.
+  // Replays only (js/engine/rules.js trace, unless it is told to be
+  // strict): the moves rules version 1 allowed, so a replay saved before
+  // version 2 (where a later send could replace a fitting one, and the
+  // bonus took several) still plays back. The server's checks are always
+  // strict.
+  legacyValidAction(state, action) {
+    return isVersionOneAction(state, action);
+  },
+
+  // A send replaces the last one; a lock closes the prompt with it (and
+  // keeps how many sends it took); next opens the following prompt.
   apply(state, action) {
     const sentName = action.a;
     if (typeof sentName === "string") {
@@ -1399,25 +1618,27 @@ const sharedRules = {
       return { ...state, pending, sends: state.sends + 1 };
     }
     if (action.lock === true) {
-      return { ...state, results: [...state.results, { answer: state.pending }], pending: null, sends: 0, open: false };
+      const result = { answer: state.pending, tries: state.sends };
+      return { ...state, results: [...state.results, result], pending: null, sends: 0, open: false };
     }
     return { ...state, open: true };
   },
 
-  // Rarity prompt: the matched answer's rarityOf(share).base, else 0.
-  // Bonus: BONUS_BASE when the answer's id is accepted, else 0. Without the
-  // answers (the Daily client context) every turn is 0 here.
+  // Rarity prompt: the matched answer's distance, rarityOf(share, n).base,
+  // else 0. Bonus: BONUS_BASE when the answer's id is accepted, else 0.
+  // Without the answers (the Daily client context) every turn is 0 here.
   turnOutcome(state, turnIndex) {
     if (!Array.isArray(state.prompts) || turnIndex >= state.results.length) {
       return { base: 0 };
     }
     const answer = state.results[turnIndex].answer;
     if (turnIndex < state.prompts.length) {
-      const matched = matchingAnswer(readPrompt(state.prompts[turnIndex]), answer);
+      const prompt = readPrompt(state.prompts[turnIndex]);
+      const matched = matchingAnswer(prompt, answer);
       if (matched === null) {
         return { base: 0 };
       }
-      return { base: rarityOf(matched.shareBasisPoints).base };
+      return { base: rarityOf(matched.shareBasisPoints, prompt.playerCount).base };
     }
     if (state.bonus === null || typeof answer !== "string" || answer === "") {
       return { base: 0 };
@@ -1433,7 +1654,9 @@ const sharedRules = {
   canUndo() {
     return false;
   },
-  // The clock runs only while a prompt is open: the reveal is free time.
+  // The clock runs only while a prompt is open: the flight between a lock
+  // and the next { next } is free time, so it never eats the next prompt's
+  // seconds (the turn endpoint starts that clock only at the hand-out).
   isTurnOpen(state) {
     return state.open && state.results.length < state.total;
   },
@@ -1506,7 +1729,7 @@ const destinillion = {
   id: "destinillion",
   code: "DN",
   title: "Destinillion",
-  blurb: "Name anything that fits. The rarer your answer, the more it scores.",
+  blurb: "Name anything that fits. The rarer your answer, the further it flies you.",
   art: "/images/games/destinillion.webp",
   variants: ["destinillion", "destinillion-unlimited"],
   variantLegend: "Mode",
@@ -1588,18 +1811,36 @@ const destinillion = {
   },
 };
 
-// Unlimited: random sets, never ranked, unlimited to play. It has no
-// maxTurnMilliseconds: the play page offers 20 seconds, 60 seconds or no
-// limit (WCAG 2.2.1, Timing Adjustable).
+// The seconds a prompt stored in an online Unlimited context (its t key,
+// see the top of this file) as milliseconds: PROMPT_SECONDS when it is
+// missing or not one of TURN_SECONDS_CHOICES. null for any other context
+// (a pasted seed's, party, offline, the Daily's), which the server does
+// not time.
+export function chosenTurnMilliseconds(context) {
+  if (issuedSeedOf(context) === null) {
+    return null;
+  }
+  const chosenSeconds = context.t;
+  if (TURN_SECONDS_CHOICES.includes(chosenSeconds)) {
+    return chosenSeconds * 1000;
+  }
+  return PROMPT_SECONDS * 1000;
+}
+
+// Unlimited: random sets, never ranked, unlimited to play. It has no fixed
+// maxTurnMilliseconds: the player chooses 25, 60 or 250 seconds a prompt
+// (TURN_SECONDS_CHOICES; WCAG 2.2.1, Timing Adjustable).
 //   - Online, with no pasted seed: the server picks the set (issuedContext)
 //     and hands its prompts out one at a time through the turn endpoint, like
-//     the Daily set. Once finished, the run's answers count toward the
+//     the Daily set, and holds the run to the chosen time
+//     (turnMillisecondsOf; a late lock is taken only as the turn's one move,
+//     as in the Daily). Once finished, the run's answers count toward the
 //     percentages, with the same weight as a Daily run's, when every turn
 //     was timed by the server and every answer came within
 //     countedTurnMilliseconds (finish.js, afterPracticeFinish); each game
 //     counts once and there is no daily cap per address (migration 011).
 //   - Party, offline and pasted-seed runs hold the whole context in the
-//     browser and never count.
+//     browser, are timed by the browser alone and never count.
 export const destinillionUnlimited = {
   ...sharedRules,
   id: "destinillion-unlimited",
@@ -1610,7 +1851,16 @@ export const destinillionUnlimited = {
   unranked: true,
   serverTurns: true,
   countedTurnMilliseconds: PROMPT_SECONDS * 1000,
+  turnSecondsChoices: TURN_SECONDS_CHOICES,
   lateActionAllowed: isLateLock,
+
+  // Server only: the turn limit of a run, from its stored context, for a
+  // game without a fixed maxTurnMilliseconds (api/_lib/turn-checkpoint.js
+  // timedDefinition): the chosen seconds of a set the server picked, null
+  // for any other run.
+  turnMillisecondsOf(context) {
+    return chosenTurnMilliseconds(context);
+  },
 
   // Server only: a random set for this seed, from the data guess alone
   // (see practiceContext). For a pasted seed, a party (GET /api/game/context)
@@ -1624,11 +1874,17 @@ export const destinillionUnlimited = {
   // context (key s) and never sent before the run is over, so the ticket's
   // seed in the start reply cannot rebuild the set: the prompts can only be
   // had one at a time from the turn endpoint. That stored seed is also what
-  // marks the run as one that may count (issuedSeedOf).
-  async issuedContext() {
+  // marks the run as one that may count (issuedSeedOf). options: { seconds }
+  // the seconds a prompt the player chose, already checked by start.js
+  // against turnSecondsChoices (PROMPT_SECONDS when missing), kept as t.
+  async issuedContext(options) {
+    let seconds = PROMPT_SECONDS;
+    if (options !== null && options !== undefined && TURN_SECONDS_CHOICES.includes(options.seconds)) {
+      seconds = options.seconds;
+    }
     const setSeed = newSeed(UNLIMITED_CODE);
     const context = await practiceContext(setSeed, destinillionUnlimited.id);
-    return { ...context, s: setSeed.text };
+    return { ...context, s: setSeed.text, t: seconds };
   },
 
   // What start.js sends the browser: a set the server picked for this run is

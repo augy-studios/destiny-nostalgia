@@ -27,6 +27,11 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
 | `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
+| `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays the recorded files in `sounds/destinillion/` (nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
+| `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
+| `js/play/destinillion-bodies.js`, `js/play/destinillion-journey.js` | Destinillion's 3D journey scene (Three.js): the planets, moons and made-up places, and the ship's flights between stops. Falls back to a still view with no WebGL. |
+| `vendor/three/` | Three.js (MIT licence, `vendor/three/LICENSE`), vendored; loaded only when a Destinillion game starts. |
+| `images/destinillion/space/`, `sounds/destinillion/` | The scene's textures and the sound effects. Each folder has a `CREDITS.md` with every source and licence. |
 | `sw.js` | The service worker. |
 
 ## Environment variables
@@ -70,7 +75,7 @@ no policies, so only the service key can read or write them. The schema is in
 | `/api/game/start` | POST | The start ticket for a game: the seed, the context the browser may see, the start time, and `ranked`. A daily game started with no seed gets the day's set and `day`; a second ranked daily start the same day (this browser already shown a prompt, or this address already had its ranked run) is refused with 409 `played_today` (and `next_reset`). The day is the one the stored row's start time falls in. An unranked game (Destinillion Unlimited) is never ranked. A game with an `issuedContext` hook (Destinillion Unlimited) started with no seed plays a set the server picks for that run from a seed it keeps back until the finish, and gets the redacted context. |
 | `/api/game/context` | GET | `?game=<id>&seed=<seed>`: a game's context (its questions) for a seed, with no ticket and nothing stored. The party host fetches it and hands it to every player. A daily seed answers only once its day has ended (403 `daily_locked` before). Rate limited. |
 | `/api/game/finish` | POST | Replays the log, checks it and stores the score the server works out. A game with server-timed turns must carry on from the turn endpoint's checkpoint (409 `turns_unchecked`), and an answer after the time limit is refused (409 `too_slow`). A turn the server locked late must have had no move but that lock (409 `too_slow`). A server-timed game is judged up to its last server-timed lock, not to when the finish arrived, so a finish sent again after a reload or a phone waking still counts. A ranked daily run must have every lock in before its day ended (409 `day_over`) and be the browser's only played row that day (409 `played_today`). An online Destinillion Unlimited run whose set the server picked also gets `seed` (the seed that set was built from) and `counting`: `counted`, or why not (`late`, `unchecked`, `unavailable`). |
-| `/api/destinillion/turn` | POST | `{ game_id, client_key, log }`: Destinillion's Daily, and an online Unlimited run whose set the server picked, hand out their prompts here, one at a time, and reveal each answer's rarity once it is locked. Times each Daily prompt on the server's clock: an open reply carries `seconds` and `milliseconds` (the time left) and `isLate`; once 20 s plus 5 s slack have passed, a lock with no answer is still taken (the prompt scores 0, "Time ran out", and the run goes on) but an answer is refused (409 `too_slow`). Unlimited's are timed but never refused (the player may have chosen more time), and only count toward the percentages when in time. Each write is a compare and swap on the stored checkpoint (a racing call gets 409 `bad_turn`). After the reset nothing new is handed out or locked (409 `day_over`); the first prompt goes to one ranked run per browser and per address a day (409 `played_today`). Sends only the prompt or the reveal, never the set. |
+| `/api/destinillion/turn` | POST | `{ game_id, client_key, log }`: Destinillion's Daily, and an online Unlimited run whose set the server picked, hand out their prompts here, one at a time, and reveal each answer's rarity once it is locked. Times each Daily prompt on the server's clock: an open reply carries `seconds` and `milliseconds` (the time left) and `isLate`; once 25 s plus 5 s slack have passed, a lock with no answer is still taken (the prompt scores 0, "Time ran out", and the run goes on) but an answer is refused (409 `too_slow`). Unlimited's are timed but never refused (the player may have chosen more time), and only count toward the percentages when in time. Each write is a compare and swap on the stored checkpoint (a racing call gets 409 `bad_turn`). After the reset nothing new is handed out or locked (409 `day_over`); the first prompt goes to one ranked run per browser and per address a day (409 `played_today`). Sends only the prompt or the reveal, never the set. |
 | `/api/destinillion/stats` | POST | `{ game_id, client_key }`: for this browser's own finished, ranked Daily run only (the Daily game, not a pasted seed, same rules version, its context names a day), how many counted runs have given each of its answers so far, per prompt. The prompts and your answers are worked out from the stored game (its finished log replayed), never from the request (an `answers` list from older pages is ignored). Another browser's game is 404, an unfinished one 409 `unfinished`; Unlimited, practice and past-day sets, older rules versions and no migration 007 get `{ prompts: [] }` (their sets reach the browser whole, so live counts would give a template's rarity table away). Aggregates only. The score page calls it only for ranked Daily runs. |
 | `/api/leaderboard` | GET | `?game=<id>&board=best\|total`, top 100. `&board=daily&day=YYYY-MM-DD` (today or one of the 30 days before; default today) is a daily game's board for one day: each name's first run that day. |
 | `/api/leaderboard/name` | POST | Checks a display name. |
@@ -369,7 +374,7 @@ gallery card, `/images/games/destinillion.webp`:
 | Game | Id | Code | What it is |
 | --- | --- | --- | --- |
 | Destinillion (Daily) | `destinillion` | `DN` | One set for everyone, new at 17:00 UTC. One ranked run per browser a day, and one board entry per name a day. Boards: Today, Yesterday, Best (each name's best day) and Total. Not in the party lobby. Needs a connection. |
-| Destinillion: Unlimited | `destinillion-unlimited` | `DNU` | Random practice sets (shares from the data guess alone, independent of today's Daily), never ranked, as many as you like. 20 s, 60 s or no limit a prompt. Online with no pasted seed, the prompts come one at a time from the server and the run helps the answer percentages (see below). Also plays offline, from a pasted seed and in the party lobby, which never count. |
+| Destinillion: Unlimited | `destinillion-unlimited` | `DNU` | Random practice sets (shares from the data guess alone, independent of today's Daily), never ranked, as many as you like. 25 s, 60 s or 250 s a prompt. Online with no pasted seed, the prompts come one at a time from the server and the run helps the answer percentages (see below). Also plays offline, from a pasted seed and in the party lobby, which never count. |
 
 Files: `js/games/destinillion.js` (rules, set choice, views, server and
 browser hooks; the context's short keys are documented at its top),
@@ -454,7 +459,7 @@ questions), `api/destinillion/turn.js` and `api/destinillion/stats.js`.
   a server-only HMAC-SHA256 stream (`dailyRandomSources`, passed to
   `buildDaily` as `randomSourceFor`), never from a 32 bit generator, so the
   rest of the set cannot be brute-forced from its first prompt. Every player
-  gets the same 20 s a prompt. If the tab is hidden or the connection drops,
+  gets the same 25 s a prompt. If the tab is hidden or the connection drops,
   the clock keeps running: the run is kept in the browser
   (`destinycorridors.dailyRun`) and carries on after a reload with the
   server's time left, and a prompt whose time ran out meanwhile scores 0
@@ -472,8 +477,8 @@ questions), `api/destinillion/turn.js` and `api/destinillion/stats.js`.
   `/api/destinillion/turn`, like the Daily. At the finish the run counts,
   into the same counts as Daily runs and with the same weight, when every
   prompt was handed out and locked through the turn endpoint, every lock
-  came within 20 s + 5 s of its hand-out on the server's clock and every
-  answer within 20 s + 2.5 s by the log's clock; otherwise it still scores
+  came within 25 s + 5 s of its hand-out on the server's clock and every
+  answer within 25 s + 2.5 s by the log's clock; otherwise it still scores
   and the score page says why it did not count. Each game counts once
   (`destinycorridors_destinillion_counted`), with no daily cap per address
   (by choice: every finished, server-verified, server-issued game counts at
@@ -581,6 +586,27 @@ has a "Moving background" choice (Moving, Still, Off), saved as
 (the pre-paint script in `index.html` sets it first, so nothing flashes).
 `prefers-reduced-motion: reduce` keeps it still; print and forced colours hide it.
 
+## Credits
+
+Shown in the page footer and kept here: Destinillion's planet images are from
+NASA, NASA/JPL-Caltech, the Space Science Institute, USGS Astrogeology, NASA
+Earth Observatory and NASA's Scientific Visualization Studio (public domain or
+free for any use), colour-graded for the game; the game is not endorsed by
+NASA, and no NASA logo is used (`images/destinillion/space/CREDITS.md`). Its
+sound effects are CC0 recordings by Kenney (kenney.nl) and Almitory
+(OpenGameArt) (`sounds/destinillion/CREDITS.md`). The 3D scene is drawn with
+[Three.js](https://threejs.org), MIT licence (`vendor/three/LICENSE`). Inter is
+under the SIL Open Font Licence (`fonts/OFL.txt`).
+
+## Game sound
+
+Settings has "Game sounds" (off by default) and a volume slider, saved as
+`game_sound` and `game_volume` (0 to 1) in the settings. A play screen adds
+the same control with `createSoundToggle({ onChange })` from
+`js/sound-toggle.js`: a switch button ("Sound on" / "Sound off") and a volume
+slider that shows while sound is on. It reads and writes the same two
+settings, so the settings window and the play screen always agree.
+
 ## Offline
 
 `sw.js` precaches the shell (HTML, CSS, JS, icons, manifest) and the self-hosted Inter font.
@@ -588,9 +614,16 @@ Question screenshots from Supabase Storage are cached the first time they are
 seen. `/api/` is never cached by the service worker. The info base keeps its
 own copy in IndexedDB, except its Bungie data tab (some 56,000 entries),
 which is searched on the server and says so when offline. Destinillion's
-Daily set needs a connection and says so; Unlimited builds its sets from
-the info base's saved copy (offline runs never count toward the answer
-percentages).
+Daily set needs a connection and says so; the ten Destinillion sound files
+are precached, and the 3D scene's files (Three.js and the planet maps of
+the device's quality) are kept the first time a game starts, even on a first
+visit (`js/offline-warm.js` sends the worker the `warm-destinillion` message
+with the list, and the worker fetches them itself; anything on its
+`JOURNEY_FILES` list the scene loads is also kept). They live in a cache
+that outlives updates (`destinycorridors-journey-v1`), so Destinillion works
+offline after one game, and still does after the next update; Unlimited
+builds its sets from the info base's saved copy (offline runs never count
+toward the answer percentages).
 
 **Bump `VERSION` in `sw.js` with every change to a file it caches**, or
 visitors keep the old copy. The update bar then offers the new one.
@@ -602,7 +635,7 @@ All start with `destinycorridors.`: `settings`, `trayOpen`, `session`,
 choice picked for a game with choices, such as Close Up's weapons),
 `destinillion.daily` (`{ day, score, tiers }`: the last Daily run this
 browser finished, for "You played today"), `destinillion.seconds`
-(`"20"`, `"60"` or `"0"`: Unlimited's time per prompt) and `dailyRun` (an
+(Unlimited's time per prompt) and `dailyRun` (an
 unfinished ranked Daily run, kept by `js/engine/client.js` so a reload can
 carry it on: game, ticket, seed, the redacted context, the log so far and
 the prompts and reveals already shown; forgotten once the run is finished).

@@ -7,10 +7,11 @@
 // one rule:
 //   - an online Unlimited start with no seed gets a redacted context, and the
 //     ticket's seed cannot rebuild the set;
-//   - a run played through the turn endpoint within 20 seconds is counted,
+//   - a run played through the turn endpoint within 25 seconds is counted,
 //     with the same tally as a Daily run, and finish tells the set's seed;
 //   - a late answer (log time) or a late lock (server time) is not counted,
-//     and the run still scores;
+//     and the run still scores (a run that chose 60 s: one that chose 25 s
+//     is refused at the lock);
 //   - a run whose turns were not all timed by the server is not counted;
 //   - pasted seeds, party sets and offline sets are never counted;
 //   - a game counts once, and there is no daily cap per address (five runs
@@ -435,11 +436,22 @@ process.env.SUPABASE_SERVICE_KEY = "test-service-key-for-destinillion-practice";
 
 const { parseSeed } = await import("../main-site/js/engine/seed.js");
 const { packLog } = await import("../main-site/js/engine/record.js");
-const { readCheckpoint } = await import("../main-site/api/_lib/turn-checkpoint.js");
+const { readCheckpoint, checkpointText } = await import("../main-site/api/_lib/turn-checkpoint.js");
 const { idIndex, kindEntries } = await import("../main-site/js/games/destinillion-names.js");
 const rules = await import("../main-site/js/games/destinillion.js");
 const library = await import("../main-site/api/_lib/destinillion.js");
-const startHandler = (await import("../main-site/api/game/start.js")).default;
+const startEndpoint = (await import("../main-site/api/game/start.js")).default;
+const { RULES_VERSION: pageRulesVersion } = await import("../main-site/js/games/destinillion.js");
+
+// The start endpoint as an up-to-date page calls it (js/engine/client.js
+// startGame): the body carries the page's rules version, unless the check
+// sets its own `rules`.
+async function startHandler(request, response) {
+  if (!Object.hasOwn(request.body, "rules")) {
+    request.body = { ...request.body, rules: pageRulesVersion };
+  }
+  await startEndpoint(request, response);
+}
 const turnHandler = (await import("../main-site/api/destinillion/turn.js")).default;
 const finishHandler = (await import("../main-site/api/game/finish.js")).default;
 const statsHandler = (await import("../main-site/api/destinillion/stats.js")).default;
@@ -512,9 +524,11 @@ function storedGame(gameId) {
   });
 }
 
-// Starts a game. seed is the pasted seed text, or undefined. Returns { status, body }.
-function startGame(game, key, address, seed) {
-  return callEndpoint(startHandler, { body: { client_key: key, game, seed }, address });
+// Starts a game. seed is the pasted seed text, or undefined; seconds the
+// time a prompt chosen for online Unlimited, or undefined (25). Returns
+// { status, body }.
+function startGame(game, key, address, seed, seconds) {
+  return callEndpoint(startHandler, { body: { client_key: key, game, seed, seconds }, address });
 }
 
 // A run in progress: its ticket and its log so far (times in milliseconds
@@ -586,9 +600,10 @@ async function finishRun(run) {
 }
 
 // Starts and plays a whole online Unlimited run (no pasted seed), giving
-// each prompt its most common answer. Returns { run, started, finished }.
-async function playCountedRun(key, address, timings) {
-  const started = await startGame(unlimited.id, key, address);
+// each prompt its most common answer, with `seconds` a prompt chosen (25
+// when left out). Returns { run, started, finished }.
+async function playCountedRun(key, address, timings, seconds) {
+  const started = await startGame(unlimited.id, key, address, undefined, seconds);
   assert.equal(started.status, 200, JSON.stringify(started.body));
   const run = newRun(started, key, address);
   const stored = storedGame(run.gameId).context;
@@ -635,12 +650,13 @@ await check("an online Unlimited start gets a redacted context, and its ticket s
   assert.equal(fromTicketSeed.body.context.s, undefined);
   // The set's seed gives the same set (so a replay after the finish works).
   const fromSetSeed = await callEndpoint(contextHandler, { method: "GET", query: { game: unlimited.id, seed: setSeedText }, address: newAddress() });
-  const { s: storedSetSeed, ...storedWithoutSeed } = stored.context;
+  const { s: storedSetSeed, t: storedSeconds, ...storedWithoutSeed } = stored.context;
   assert.equal(storedSetSeed, setSeedText);
+  assert.equal(storedSeconds, 25);
   assert.deepEqual(fromSetSeed.body.context, storedWithoutSeed);
 });
 
-await check("a run played through the turn endpoint within 20 s is counted once, like a Daily run, and finish tells its seed", async () => {
+await check("a run played through the turn endpoint within 25 s is counted once, like a Daily run, and finish tells its seed", async () => {
   freshStart("2026-12-21T12:00:00.000Z");
   const { run, finished, answers } = await playCountedRun(newKey(), newAddress());
   assert.equal(finished.status, 200, JSON.stringify(finished.body));
@@ -666,27 +682,60 @@ await check("a run played through the turn endpoint within 20 s is counted once,
 });
 
 await check("a late answer (log time) or a late lock (server time) is not counted; the run still scores", async () => {
-  // An answer sent 23 s after the prompt opened (more than 20 s + 2.5 s).
+  // A run that chose 60 s a prompt: an answer sent 28 s after the prompt
+  // opened (more than 25 s + 2.5 s) is taken, but not counted.
   freshStart("2026-12-21T12:00:00.000Z");
-  const lateAnswer = await playCountedRun(newKey(), newAddress(), [{}, {}, { answerDelay: 23000, lockDelay: 1000 }]);
+  const lateAnswer = await playCountedRun(newKey(), newAddress(), [{}, {}, { answerDelay: 28000, lockDelay: 1000 }], 60);
   assert.equal(lateAnswer.finished.status, 200, JSON.stringify(lateAnswer.finished.body));
   assert.equal(lateAnswer.finished.body.counting, "late");
   assert.ok(lateAnswer.finished.body.score > 0);
   assert.equal(typeof lateAnswer.finished.body.seed, "string");
   assert.equal(database.counts.size, 0);
   assert.equal(database.counted.size, 0);
-  // An answer in time, locked 26 s after the hand-out by the server's clock
-  // (more than 20 s + 5 s). Unlimited's turn endpoint lets it through, as
-  // the player may have chosen 60 seconds.
+  // An answer in time, locked 31 s after the hand-out by the server's clock
+  // (more than 25 s + 5 s). The turn endpoint lets it through, as the
+  // player chose 60 seconds.
   freshStart("2026-12-21T12:00:00.000Z");
-  const lateLock = await playCountedRun(newKey(), newAddress(), [{ answerDelay: 2000, lockDelay: 24000 }]);
+  const lateLock = await playCountedRun(newKey(), newAddress(), [{ answerDelay: 2000, lockDelay: 29000 }], 60);
   assert.equal(lateLock.finished.status, 200, JSON.stringify(lateLock.finished.body));
   assert.equal(lateLock.finished.body.counting, "late");
   assert.equal(database.counts.size, 0);
-  // At the edge: an answer at 19 s and a lock at 22 s still count.
+  // At the edge: an answer at 27 s and a lock at 29 s still count, at 25 s
+  // and at 60 s chosen.
+  for (const seconds of [25, 60]) {
+    freshStart("2026-12-21T12:00:00.000Z");
+    const inTime = await playCountedRun(newKey(), newAddress(), [{ answerDelay: 27000, lockDelay: 2000 }], seconds);
+    assert.equal(inTime.finished.status, 200, JSON.stringify(inTime.finished.body));
+    assert.equal(inTime.finished.body.counting, "counted");
+  }
+  // With 25 s chosen (the default), the late answer never reaches the
+  // finish: the turn endpoint refuses it at the lock.
   freshStart("2026-12-21T12:00:00.000Z");
-  const inTime = await playCountedRun(newKey(), newAddress(), [{ answerDelay: 19000, lockDelay: 3000 }]);
-  assert.equal(inTime.finished.body.counting, "counted");
+  const key = newKey();
+  const address = newAddress();
+  const started = await startGame(unlimited.id, key, address);
+  const run = newRun(started, key, address);
+  const refused = await playPrompt(run, 0, nameOfAnswer(storedGame(run.gameId).context.q[0], 0), { answerDelay: 28000, lockDelay: 1000 });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error, "too_slow");
+  // The finish holds the line as well: a checkpoint whose first turn the
+  // server locked past 25 s + 5 s while it held an answer is refused.
+  freshStart("2026-12-21T12:00:00.000Z");
+  const heldKey = newKey();
+  const heldStarted = await startGame(unlimited.id, heldKey, address);
+  const heldRun = newRun(heldStarted, heldKey, address);
+  const heldAnswers = storedGame(heldRun.gameId).context.q.map((prompt) => {
+    return nameOfAnswer(prompt, 0);
+  });
+  await playWholeRun(heldRun, heldAnswers);
+  const heldRow = storedGame(heldRun.gameId);
+  const heldCheckpoint = readCheckpoint(heldRow.log);
+  heldCheckpoint.closedOffsets[0] = heldCheckpoint.openedOffsets[0] + 31000;
+  heldRow.log = checkpointText(heldCheckpoint);
+  const heldFinish = await finishRun(heldRun);
+  assert.equal(heldFinish.status, 409, JSON.stringify(heldFinish.body));
+  assert.equal(heldFinish.body.error, "too_slow");
+  assert.equal(database.counts.size, 0);
 });
 
 await check("a run whose turns were not all timed by the server is not counted", async () => {

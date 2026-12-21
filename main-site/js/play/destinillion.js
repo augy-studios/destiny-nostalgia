@@ -1,31 +1,52 @@
 // Destinillion's play screen, for both the Daily and the Unlimited game (see
 // js/play/host.js for the play-module contract). The rules and the name lists
-// come from js/games/destinillion.js and js/games/destinillion-names.js; this
-// draws the prompt, the timer, the name box (js/play/name-combo.js), the
-// reveal and the score page's extras.
+// come from js/games/destinillion.js and js/games/destinillion-names.js, the
+// route from js/games/destinillion-route.js; this draws the journey (the 3D
+// scene of js/play/destinillion-journey.js, with HTML name cards, a distance
+// meter and toasts over it), the prompt, the timer, the name box
+// (js/play/name-combo.js) and the score page's extras.
+//
+// One fluid run: the player types a name and presses Enter. A name that does
+// not fit shakes the box and buzzes, and the player tries again at once (up
+// to MAX_SENDS sends a prompt, the fitting one included). The first name that
+// fits is the answer: the prompt locks, the ship flies on by that answer's
+// distance, and the next prompt opens by itself with its full time. When the
+// time runs out the ship stalls and the next prompt opens. There is no Lock
+// in, Next or Skip button, and the name box is mounted once per run and never
+// disabled, so the focus (and a phone's on-screen keyboard) stays in it.
+//
+// Whether a name fits is known at once, in the browser: a run that holds the
+// whole context (party, offline, a pasted Unlimited seed) asks acceptsOf
+// itself; a run whose prompts the server hands out (Daily, online Unlimited)
+// gets the open prompt's `accepts` with the prompt from POST
+// /api/destinillion/turn. The server checks every move again at the lock.
+// The bonus prompt (when a set has one) takes one try, judged at the lock.
 //
 // Daily, and Unlimited online with no pasted seed: the run's context has no
-// prompts (see the client context in js/games/destinillion.js). Each prompt
-// comes from POST /api/destinillion/turn with the packed log so far, once on
-// opening (the first prompt, and after each { next }) and once after each
-// { lock }, whose reply is the reveal. Such an Unlimited run counts toward
-// the answer percentages when every answer is in within 20 seconds (the
-// server decides, at the finish). Party games, offline games and pasted
-// Unlimited seeds hold the whole context, so promptView and revealView are
-// worked out here in the browser, and they never count. Which way a run goes
-// is decided by the context itself: a context with prompts (q) is played
-// here, one without asks the server.
+// prompts. Each prompt comes from /api/destinillion/turn with the packed log
+// so far, once on opening (the first prompt, and after each { next }) and
+// once after each { lock }, whose reply is the reveal. The flight between a
+// lock and the next { next } is free time: { next } is appended, and the
+// next prompt asked for, only after the ship has arrived and the tab is
+// visible. Such an Unlimited run counts toward the answer percentages when
+// every answer comes within PROMPT_SECONDS (the server decides, at the
+// finish).
 //
 // What the run keeps for the score page, on run.destinillion:
-//   { reveals: [RevealView], prompts: [PromptView], seconds, isServerTurns }
+//   { reveals: [RevealView], prompts: [PromptView], seconds, isServerTurns,
+//     endings: ["time" | "tries" | "late" | undefined] }
+// endings says why a prompt that scored nothing ended: its time ran out,
+// its tries ran out, or its time ran out while the page was away.
 //
 // Browser storage (localStorage), both written and read only here:
-//   destinycorridors.destinillion.daily    { day, score, tiers }: the last
-//       Daily run this browser finished; day is "YYYY-MM-DD", tiers is one
-//       entry per prompt: a tier id ("exotic" ... "common"), "bonus" for a
-//       right bonus, or "" for a miss.
-//   destinycorridors.destinillion.seconds  "20", "60" or "0" (no limit): the
-//       time per prompt chosen for Unlimited (WCAG 2.2.1, Timing Adjustable).
+//   destinycorridors.destinillion.daily    { day, score, tiers, streak,
+//       lastDay }: the last Daily run this browser finished; day is
+//       "YYYY-MM-DD", score the distance flown, tiers one entry per prompt (a
+//       tier id, "bonus" for a right bonus, or "" for a miss), streak how many
+//       days in a row ended with lastDay (local only).
+//   destinycorridors.destinillion.seconds  25, 60 or 250: the time per prompt
+//       chosen for Unlimited (WCAG 2.2.1, Timing Adjustable). Any other saved
+//       value (an older 20 or 0) reads as PROMPT_SECONDS.
 // A Daily run in progress is also kept, through js/engine/client.js
 // (destinycorridors.dailyRun, described there), with this module's own
 // record of what was shown: { prompts: [PromptView], reveals: [RevealView] }.
@@ -33,32 +54,33 @@
 // server has it ("Continue today's run" on the start page).
 
 import { call, clientKey, errorText } from "../api.js";
-import { getSettings, openSettings } from "../settings.js";
+import { getSettings, onSettingsChange, openSettings } from "../settings.js";
 import { copyText, escapeHtml, formatDay, hydrateIcons } from "../ui.js";
-import { forgetUnfinishedRun, readUnfinishedRun, rewindSession, saveUnfinishedRun } from "../engine/client.js";
+import { icons } from "../icons.js";
+import { forgetUnfinishedRun, readUnfinishedRun, rewindSession, saveUnfinishedRun, setStartOptions } from "../engine/client.js";
 import { packLog } from "../engine/record.js";
-import { BONUS_BASE, MAX_SENDS, PROMPT_COUNT, PROMPT_SECONDS, RARITY_TIERS, dayOf, dayWindow, loadKindEntries, promptView, revealView } from "../games/destinillion.js";
-import { idIndex, resolve, suggest } from "../games/destinillion-names.js";
+import { BONUS_BASE, MAX_SENDS, PROMPT_COUNT, PROMPT_SECONDS, RARITY_TIERS, TURN_SECONDS_CHOICES, acceptsOf, dayOf, dayWindow, loadKindEntries, promptView, revealView } from "../games/destinillion.js";
+import { answerId, idIndex, resolve, suggest } from "../games/destinillion-names.js";
+import { ROUTE_END, STOPS, nextStopAfter, stopIndexForDistance } from "../games/destinillion-route.js";
+import { createSoundPlayer } from "../sound.js";
+import { createSoundToggle } from "../sound-toggle.js";
+import { warmDestinillionAssets } from "../offline-warm.js";
 import { mountNameCombo } from "./name-combo.js";
 
 // Where the last finished Daily run is remembered (see the top of the file).
 const DAILY_STORAGE_KEY = "destinycorridors.destinillion.daily";
 // Where Unlimited's time per prompt is remembered (see the top of the file).
 const SECONDS_STORAGE_KEY = "destinycorridors.destinillion.seconds";
-// The time choices Unlimited offers, in seconds; 0 means no limit.
-const TIME_CHOICES = [
-  { seconds: PROMPT_SECONDS, label: `${PROMPT_SECONDS} seconds` },
-  { seconds: 60, label: "60 seconds" },
-  { seconds: 0, label: "No limit" },
-];
-// Lock in stays off this long into a prompt, so a quick lock can never make
-// a turn shorter than the rules allow (minTurnMilliseconds), which would
-// make the server refuse the whole run.
-const LOCK_DELAY_MILLISECONDS = 1200;
-// At the time-out, a typed answer is still sent when the page notices the
-// time-out at most this late (a busy or sleeping tab notices it late; the
-// server allows 2.5 seconds).
-const LATE_SEND_MILLISECONDS = 1500;
+// The time choices Unlimited offers, in seconds (TURN_SECONDS_CHOICES: 25,
+// 60 and 250, ten times the default). There is no "no limit": with no Skip
+// button it would leave a player stuck on a prompt.
+const TIME_CHOICES = TURN_SECONDS_CHOICES.map((choiceSeconds) => {
+  return { seconds: choiceSeconds, label: `${choiceSeconds} seconds` };
+});
+// A prompt is locked no sooner than this far into it, so a quick answer can
+// never make a turn shorter than the rules allow (minTurnMilliseconds, 600),
+// which would make the server refuse the whole run.
+const LOCK_AFTER_MILLISECONDS = 700;
 // How often the timer's logic runs (the bar itself moves every frame).
 const TICK_MILLISECONDS = 200;
 // The spoken warnings: milliseconds left, and what is said.
@@ -66,6 +88,39 @@ const TIME_WARNINGS = [
   { milliseconds: 10000, text: "10 seconds left" },
   { milliseconds: 5000, text: "5 seconds left" },
 ];
+// The last seconds that tick (with sound on), counted down.
+const TICKING_SECONDS = 5;
+// After this long waiting for the server's reveal, the card says so.
+const SERVER_WAIT_MILLISECONDS = 3000;
+// How long a flight lasts by tier (matched to the flight sounds; the scene
+// uses the same table). Used for the distance meter's count and when the 3D
+// scene is not there.
+const FLIGHT_MILLISECONDS = { common: 1100, uncommon: 1900, rare: 1900, legendary: 2600, exotic: 2600, destinillion: 2600, bonus: 1100 };
+// Which recorded flight sound goes with each tier.
+const FLIGHT_SOUNDS = { common: "flight-short", uncommon: "flight-medium", rare: "flight-medium", legendary: "flight-long", exotic: "flight-long", destinillion: "flight-long", bonus: "flight-short" };
+// With reduced motion every move is a short fade (the scene's own cut).
+const CUT_MILLISECONDS = 250;
+// After a flight the ship rests this long before the next prompt opens:
+// longer when it reached a stop (the name card changed), and longer still
+// with reduced motion, as no movement carries the news.
+const ARRIVE_HOLD_MILLISECONDS = 900;
+const CRUISE_HOLD_MILLISECONDS = 300;
+const REDUCED_ARRIVE_HOLD_MILLISECONDS = 1200;
+const REDUCED_CRUISE_HOLD_MILLISECONDS = 600;
+// A stall (no answer fitted) holds this long after its animation.
+const STALL_HOLD_MILLISECONDS = 600;
+const REDUCED_STALL_HOLD_MILLISECONDS = 1000;
+// How long the stall animation plays (the scene's own; a still view waits
+// this long too).
+const STALL_MILLISECONDS = 800;
+// The finale: the scene's crane up over the route, then a short hold.
+const FINALE_HOLD_MILLISECONDS = 500;
+// The still "Doesn't fit" badge shows this long (reduced motion).
+const BADGE_MILLISECONDS = 1500;
+// A stop counts as "arrived at" up to this far past it (as in the scene).
+const ARRIVE_WINDOW = 60;
+// The screen reader log keeps this many messages.
+const LIVE_MESSAGE_LIMIT = 3;
 // What each kind of prompt is called on the screen.
 const KIND_LABELS = {
   weapon: "Weapon",
@@ -84,14 +139,26 @@ const KIND_LABELS = {
   curated: "Name",
   any: "Name",
 };
-// The letter each tier gets in the copied result.
-const TIER_LETTERS = { exotic: "E", legendary: "L", rare: "R", uncommon: "U", common: "C" };
+// What a stop is part of, for sentences such as "You reached Titan, Saturn."
+const PLACE_PARENTS = {
+  tower: "Earth",
+  cosmodrome: "Earth",
+  reef: "the Asteroid Belt",
+  io: "Jupiter",
+  europa: "Jupiter",
+  dreadnaught: "Saturn's rings",
+  titan: "Saturn",
+  neomuna: "Neptune",
+  kepler: "the Oort Cloud",
+};
 // A ticket can be played for this long after it was given (as in
 // api/game/finish.js), so a kept run is not offered after it.
 const TICKET_MILLISECONDS = 6 * 60 * 60 * 1000;
 // The turn endpoint's answers that end a run for good: the kept run is
 // forgotten, and the play screen offers a way on.
 const FINAL_TURN_ERRORS = ["not_found", "not_yours", "already_finished", "expired", "rules_changed", "bad_turn", "too_slow", "day_over", "played_today", "unknown_game"];
+// Where the recorded sound effects are (sound/destinillion/*.mp3, CC0).
+const SOUND_FOLDER = "/sounds/destinillion/";
 
 // The game id the start page should start as soon as it is drawn, or null.
 // The play screen sets it just before it goes back to the start page, for
@@ -126,25 +193,22 @@ function writeStored(key, value) {
   }
 }
 
-// Unlimited's chosen time per prompt in seconds (0 for no limit), from the
-// browser's storage, or the Daily set's 20 seconds when nothing is saved.
+// Unlimited's chosen time per prompt in seconds, from the browser's storage,
+// or PROMPT_SECONDS when nothing (or a value no longer offered) is saved.
 function chosenSeconds() {
   const saved = Number(readStored(SECONDS_STORAGE_KEY));
-  const isOffered = TIME_CHOICES.some((choice) => {
-    return choice.seconds === saved;
-  });
-  if (readStored(SECONDS_STORAGE_KEY) !== null && isOffered) {
+  if (TURN_SECONDS_CHOICES.includes(saved)) {
     return saved;
   }
   return PROMPT_SECONDS;
 }
 
-// How long a run gives each prompt, in seconds (0 for no limit). A game with
-// a server-checked limit (the Daily set, and practice runs of a pasted DN
-// seed) always uses it. A party game gives everyone the same
+// How long a run gives each prompt, in seconds. A game with a fixed limit
+// (the Daily set) always uses it. A party game gives everyone the same
 // PROMPT_SECONDS, whatever each player picked for Unlimited on their own
-// device: one player with no limit would have an edge over the others.
-// Unlimited played alone uses the player's choice.
+// device. An online Unlimited run uses the seconds the server holds it to
+// (the start reply's, run.seconds); any other Unlimited run the player's
+// choice.
 function runSeconds(run) {
   const definition = run.definition;
   if (definition.maxTurnMilliseconds) {
@@ -153,14 +217,17 @@ function runSeconds(run) {
   if (run.party) {
     return PROMPT_SECONDS;
   }
+  if (TURN_SECONDS_CHOICES.includes(run.seconds)) {
+    return run.seconds;
+  }
   return chosenSeconds();
 }
 
 // What the play screen needs from a run's context, read from its short keys
 // (see the top of js/games/destinillion.js): { hasPrompts, promptTotal, day }.
-// hasPrompts is false for the Daily client context ({ v, m, d, n }), whose
-// prompts come from the server; promptTotal is its n (0 otherwise); day is
-// the context's d, or null.
+// hasPrompts is false for the client context ({ v, m, d, n }), whose prompts
+// come from the server; promptTotal is its n (0 otherwise); day is the
+// context's d, or null.
 function contextParts(context) {
   const parts = { hasPrompts: false, promptTotal: 0, day: null };
   if (context === null || context === undefined || typeof context !== "object") {
@@ -232,6 +299,15 @@ function kindLabel(kind) {
   return "Name";
 }
 
+// A whole number with thousands separators: 3550 -> "3,550".
+function formatNumber(value) {
+  let number = Math.round(Number(value));
+  if (!Number.isFinite(number)) {
+    number = 0;
+  }
+  return number.toLocaleString("en-GB");
+}
+
 // "About 1 in 27 players", from a share in basis points (hundredths of a percent).
 function oneInText(shareBasisPoints) {
   const share = Number(shareBasisPoints);
@@ -242,7 +318,21 @@ function oneInText(shareBasisPoints) {
   if (oneIn === 1) {
     return "Almost every player";
   }
-  return `About 1 in ${oneIn.toLocaleString()} players`;
+  return `About 1 in ${formatNumber(oneIn)} players`;
+}
+
+// A share in basis points as a percentage: 210 -> "2.1%", 24 -> "0.24%".
+function percentText(shareBasisPoints) {
+  const share = Number(shareBasisPoints);
+  if (!(share >= 0)) {
+    return "";
+  }
+  let digits = 1;
+  if (share < 100) {
+    digits = 2;
+  }
+  const percent = Number((share / 100).toFixed(digits));
+  return `${percent.toLocaleString("en-GB")}%`;
 }
 
 // The names for a list of answer ids, skipping ids the name list does not
@@ -261,12 +351,12 @@ function namesOf(ids, names) {
   return found;
 }
 
-// A tier's chip: the tier's word inside its engram colour, never colour alone.
+// A tier's chip: the tier's word beside its engram, never colour alone.
 function tierChipHtml(tierId, labelText) {
   return `<span class="dn-tier" data-tier="${escapeHtml(tierId)}"><span class="dn-engram" aria-hidden="true"></span>${escapeHtml(labelText)}</span>`;
 }
 
-// What a reveal counts as in the copied result and the stored record: a tier
+// What a reveal counts as in the stored record and the share text: a tier
 // id, "bonus" for a right bonus, or "" for a miss.
 function revealMark(reveal) {
   if (!reveal || !reveal.isRight) {
@@ -281,63 +371,43 @@ function revealMark(reveal) {
   return "";
 }
 
-// The marks as letters: "E L R · C U L +B".
-function marksText(marks) {
-  const letters = [];
-  let hasBonus = false;
-  for (const mark of marks) {
-    if (mark === "bonus") {
-      hasBonus = true;
-    } else if (Object.hasOwn(TIER_LETTERS, mark)) {
-      letters.push(TIER_LETTERS[mark]);
-    } else {
-      letters.push("·");
-    }
+// The distance a reveal flew (0 for a miss). Older reveals had only base.
+function revealDistance(reveal) {
+  if (!reveal) {
+    return 0;
   }
-  let text = letters.join(" ");
-  if (hasBonus) {
-    text = `${text} +B`;
+  let distance = Number(reveal.distance);
+  if (!Number.isFinite(distance)) {
+    distance = Number(reveal.base);
   }
-  return text;
+  if (!Number.isFinite(distance) || distance < 0) {
+    return 0;
+  }
+  return distance;
 }
 
-// The marks in words, for screen readers: "1 Exotic, 2 Rare, 4 misses, right
-// bonus". The tiers go rarest first; a count of 0 is left out.
-function marksWords(marks) {
-  const tierCounts = new Map();
-  let missCount = 0;
-  let hasBonus = false;
-  for (const mark of marks) {
-    if (mark === "bonus") {
-      hasBonus = true;
-    } else if (Object.hasOwn(TIER_LETTERS, mark)) {
-      let count = tierCounts.get(mark);
-      if (count === undefined) {
-        count = 0;
-      }
-      tierCounts.set(mark, count + 1);
-    } else {
-      missCount += 1;
-    }
+// The total distance of a list of reveals (holes count as 0).
+function totalDistanceOf(reveals) {
+  let total = 0;
+  for (const reveal of reveals) {
+    total = total + revealDistance(reveal);
   }
-  const parts = [];
-  for (const tier of RARITY_TIERS.slice().reverse()) {
-    if (tierCounts.has(tier.id)) {
-      parts.push(`${tierCounts.get(tier.id)} ${tier.label}`);
-    }
-  }
-  if (missCount === 1) {
-    parts.push("1 miss");
-  } else if (missCount > 1) {
-    parts.push(`${missCount} misses`);
-  }
-  if (hasBonus) {
-    parts.push("right bonus");
-  }
-  return parts.join(", ");
+  return total;
 }
 
-// A share's band as words: "under 1%", "1% to 3%" or "15% and more".
+// A tier's label from its id, for the stored record ("" when unknown).
+function tierLabelOf(tierId) {
+  const tier = RARITY_TIERS.find((candidate) => {
+    return candidate.id === tierId;
+  });
+  if (tier === undefined) {
+    return "";
+  }
+  return tier.label;
+}
+
+// A share's band as words: "under 0.25% of players", "1% to 3% of players"
+// or "15% of players or more".
 function bandText(tier) {
   const fromPercent = tier.fromBasisPoints / 100;
   const toPercent = tier.toBasisPoints / 100;
@@ -351,30 +421,243 @@ function bandText(tier) {
 }
 
 // ---------------------------------------------------------------------------
+// The route in words
+// ---------------------------------------------------------------------------
+
+// The stops and waypoints strictly after fromDistance and at or before
+// toDistance, in route order.
+function stopsBetween(fromDistance, toDistance) {
+  return STOPS.filter((stop) => {
+    return stop.distance > fromDistance && stop.distance <= toDistance;
+  });
+}
+
+// A stop's title as it reads inside a sentence: "the Moon", "Titan".
+function sentenceTitle(stop) {
+  if (stop.title.startsWith("The ")) {
+    return `the ${stop.title.slice(4)}`;
+  }
+  return stop.title;
+}
+
+// Where a distance has taken the ship, as words for a sentence: "Titan,
+// Saturn", "the Reef, the Asteroid Belt", or "beyond the edge of the system,
+// 300 past Kepler".
+function placeWords(distance) {
+  if (distance > ROUTE_END) {
+    return `beyond the edge of the system, ${formatNumber(distance - ROUTE_END)} past Kepler`;
+  }
+  const stop = STOPS[stopIndexForDistance(distance)];
+  let words = sentenceTitle(stop);
+  if (Object.hasOwn(PLACE_PARENTS, stop.id)) {
+    words = `${words}, ${PLACE_PARENTS[stop.id]}`;
+  }
+  return words;
+}
+
+// Astronomical units from the Sun at a distance along the route, worked out
+// in a straight line between the stops' own values.
+function astronomicalUnitsAt(distance) {
+  const index = stopIndexForDistance(distance);
+  const here = STOPS[index];
+  if (index + 1 >= STOPS.length) {
+    return here.astronomicalUnits;
+  }
+  const next = STOPS[index + 1];
+  const fraction = (distance - here.distance) / (next.distance - here.distance);
+  return here.astronomicalUnits + (next.astronomicalUnits - here.astronomicalUnits) * fraction;
+}
+
+// "5.2 AU from the Sun", "120 AU from the Sun", or past Kepler "Past the
+// Oort Cloud".
+function astronomicalUnitsText(distance) {
+  if (distance > ROUTE_END) {
+    return "Past the Oort Cloud";
+  }
+  const units = astronomicalUnitsAt(distance);
+  let shown = formatNumber(units);
+  if (units < 10) {
+    shown = units.toFixed(1);
+  }
+  return `${shown} AU from the Sun`;
+}
+
+// Whether a distance rests at a stop: within ARRIVE_WINDOW past it (where
+// the scene frames that stop's body).
+function isAtStop(distance) {
+  if (distance > ROUTE_END) {
+    return false;
+  }
+  const reached = STOPS[stopIndexForDistance(distance)];
+  return distance - reached.distance <= ARRIVE_WINDOW;
+}
+
+// What the name card shows for a ship resting at a distance: { overline,
+// title, line }. It names what the 3D scene frames there (SPEC-3D 1.4).
+//   - past Kepler: "Past the edge", "Beyond the edge", "300 past Kepler"
+//   - within ARRIVE_WINDOW of a stop: "Arrived" (or "Launch" at the start,
+//     "Now passing" for a waypoint)
+//   - in the last 30% of a leg: "Approaching" the next stop, and how far
+//   - otherwise, in open space: "Next stop" and how far it is (the scene
+//     looks ahead to the next stop's body)
+function placeCard(distance) {
+  if (distance > ROUTE_END) {
+    return { overline: "Past the edge", title: "Beyond the edge", line: `${formatNumber(distance - ROUTE_END)} past Kepler` };
+  }
+  const reached = STOPS[stopIndexForDistance(distance)];
+  if (isAtStop(distance)) {
+    let overline = "Arrived";
+    if (distance === 0) {
+      overline = "Launch";
+    } else if (reached.kind === "waypoint") {
+      overline = "Now passing";
+    }
+    return { overline: overline, title: reached.title, line: reached.line };
+  }
+  const next = nextStopAfter(distance);
+  if (next === null) {
+    return { overline: "Arrived", title: reached.title, line: reached.line };
+  }
+  const legFraction = (distance - reached.distance) / (next.distance - reached.distance);
+  let overline = "Next stop";
+  if (legFraction >= 0.7) {
+    overline = "Approaching";
+  }
+  return { overline: overline, title: next.title, line: `${formatNumber(Math.round(next.distance - distance))} to go` };
+}
+
+// Where a run ended, as a title: the stop it reached ("Titan") when it
+// rests there, "Past Titan" further on, or "Beyond the edge" past Kepler.
+function restTitle(distance) {
+  if (distance > ROUTE_END) {
+    return "Beyond the edge";
+  }
+  const reached = STOPS[stopIndexForDistance(distance)];
+  if (isAtStop(distance)) {
+    return reached.title;
+  }
+  return `Past ${sentenceTitle(reached)}`;
+}
+
+// The journey view's accessible name: "Your ship at the Tower, distance 0",
+// "Your ship just past Mars, distance 1,720", "Your ship between Mars and the
+// Reef, distance 1,800" or "Your ship beyond the edge, 300 past Kepler".
+function journeyLabel(distance) {
+  if (distance > ROUTE_END) {
+    return `Your ship beyond the edge of the system, ${formatNumber(distance - ROUTE_END)} past Kepler, distance ${formatNumber(distance)}`;
+  }
+  const reached = STOPS[stopIndexForDistance(distance)];
+  if (distance === reached.distance) {
+    return `Your ship at ${sentenceTitle(reached)}, distance ${formatNumber(distance)}`;
+  }
+  if (distance - reached.distance <= ARRIVE_WINDOW) {
+    return `Your ship just past ${sentenceTitle(reached)}, distance ${formatNumber(distance)}`;
+  }
+  const next = nextStopAfter(distance);
+  if (next === null) {
+    return `Your ship past ${sentenceTitle(reached)}, distance ${formatNumber(distance)}`;
+  }
+  return `Your ship between ${sentenceTitle(reached)} and ${sentenceTitle(next)}, distance ${formatNumber(distance)}`;
+}
+
+// The sentence about stops a flight reached, for the screen reader: "Arrived
+// at Titan, Saturn.", "Now passing the Moon.", or "" when it passed none.
+function passedSentence(distance, passedStops) {
+  if (passedStops.length === 0) {
+    return "";
+  }
+  const card = placeCard(distance);
+  if (card.overline === "Arrived") {
+    return `Arrived at ${placeWords(distance)}.`;
+  }
+  if (card.overline === "Past the edge") {
+    return "Past the edge of the system.";
+  }
+  return `Now passing ${sentenceTitle(passedStops[passedStops.length - 1])}.`;
+}
+
+// The flight's easing, the same as the 3D scene's (cubic-bezier(0.45, 0,
+// 0.2, 1) in destinillion-journey.js), so the meter counts with the ship:
+// the share of the distance flown after `progress` (0 to 1) of the time.
+function flightEase(progress) {
+  if (progress <= 0) {
+    return 0;
+  }
+  if (progress >= 1) {
+    return 1;
+  }
+  // One axis of the curve from (0, 0) to (1, 1) at a parameter.
+  function axis(parameter, firstControl, secondControl) {
+    const inverse = 1 - parameter;
+    return 3 * inverse * inverse * parameter * firstControl + 3 * inverse * parameter * parameter * secondControl + parameter * parameter * parameter;
+  }
+  // The slope of axis() at a parameter.
+  function slope(parameter, firstControl, secondControl) {
+    const inverse = 1 - parameter;
+    return 3 * inverse * inverse * firstControl + 6 * inverse * parameter * (secondControl - firstControl) + 3 * parameter * parameter * (1 - secondControl);
+  }
+  let guess = progress;
+  for (let step = 0; step < 8; step += 1) {
+    const gradient = slope(guess, 0.45, 0.2);
+    if (Math.abs(gradient) < 1e-6) {
+      break;
+    }
+    guess = Math.min(1, Math.max(0, guess - (axis(guess, 0.45, 0.2) - progress) / gradient));
+  }
+  return axis(guess, 0, 1);
+}
+
+// The name box's placeholder for a kind: "Type a boss's name", "Type an
+// activity's name", or "Type a name" for a mixed prompt.
+function placeholderFor(kind) {
+  const label = kindLabel(kind).toLowerCase();
+  if (label === "name" || label === "") {
+    return "Type a name";
+  }
+  let article = "a";
+  if (/^[aeiou]/.test(label)) {
+    article = "an";
+  }
+  return `Type ${article} ${label}'s name`;
+}
+
+// ---------------------------------------------------------------------------
 // How to play, and the start page's extras
 // ---------------------------------------------------------------------------
 
-// "How to play": 7 prompts (sometimes a bonus 8th), 20 seconds each in the
-// Daily set, name anything that fits, rarer answers score more, the tier
-// table with points, typos and old names are fine, the answer can be changed
-// until time runs out, Unlimited's "more time" choice.
+// "How to play": the journey, 7 prompts (sometimes a bonus 8th), 25 seconds
+// each in the Daily set, name anything that fits and retry at once on a
+// miss, rarer answers fly further (the distance table), the bonus's one try,
+// Unlimited's time choice, and the credits for the pictures and sounds.
 export function rulesHtml(gameDefinition) {
   const tiersRarestFirst = RARITY_TIERS.slice().reverse();
   const tierItems = tiersRarestFirst
     .map((tier) => {
-      return `<li>${tierChipHtml(tier.id, tier.label)} <span>${bandText(tier)}: ${tier.lowBase} to ${tier.highBase} points.</span></li>`;
+      let distanceText = `${formatNumber(tier.lowBase)} to ${formatNumber(tier.highBase)}`;
+      if (tier.lowBase === tier.highBase) {
+        distanceText = formatNumber(tier.highBase);
+      }
+      return `<li>${tierChipHtml(tier.id, tier.label)} <span>${bandText(tier)}: flies ${distanceText}.</span></li>`;
     })
     .join("");
   let seconds = PROMPT_SECONDS;
   if (gameDefinition && gameDefinition.maxTurnMilliseconds) {
     seconds = Math.round(gameDefinition.maxTurnMilliseconds / 1000);
   }
+  const otherChoices = TURN_SECONDS_CHOICES.filter((choiceSeconds) => {
+    return choiceSeconds !== PROMPT_SECONDS;
+  });
   return `
-    <p>Each set has ${PROMPT_COUNT} prompts, such as "Name an Exotic hand cannon". Name anything that fits. The fewer Guardians who give your answer, the more it scores.</p>
-    <ul class="play-list dn-rules-tiers">${tierItems}<li>A wrong answer, or none: 0 points.</li></ul>
-    <p>Type a name and press Enter or <strong>Send</strong>. The suggestions help with spelling, and typos, old names and nicknames are fine. You can send again to change your answer until time runs out, or press <strong>Lock in</strong> when you're sure. When the time is up, a clear match still in the box is sent for you.</p>
-    <p><strong>Daily</strong>: one set for everyone, new every day at 17:00 UTC. One ranked run a day, and to keep the ranking fair every player gets the same ${seconds} seconds a prompt. If you leave the page or lose the connection, the clock keeps running: come back to carry on, and a prompt whose time ran out meanwhile scores 0. <strong>Unlimited</strong>: random practice sets, never ranked, with ${PROMPT_SECONDS} seconds, 60 seconds or no time limit. Online Unlimited runs help the answer percentages (how many players gave each answer) when every answer is locked in within ${PROMPT_SECONDS} seconds; party, offline and pasted-seed runs don't count.</p>
-    <p>Some sets end with a bonus prompt from the community's questions: a right answer is worth ${BONUS_BASE} points before the bonus for later prompts.</p>`;
+    <p>Fly your ship from the Tower across the solar system to Kepler, past the edge. Each set has ${PROMPT_COUNT} prompts, such as "Name an Exotic hand cannon". Name anything that fits: the fewer Guardians who give your answer, the further it flies you.</p>
+    <ul class="play-list dn-rules-tiers">${tierItems}<li class="dn-rules-stall"><span>No answer that fits before the time runs out: the ship stalls and flies nothing.</span></li></ul>
+    <p>Type a name and press Enter (or <strong>Send</strong>). A name that doesn't fit shakes the box: try another straight away, up to ${MAX_SENDS} tries a prompt. The first name that fits is your answer: the ship flies on and the next prompt opens by itself. The suggestions help with spelling, and typos, old names and nicknames are fine. When a name is only a close guess, Enter asks "Did you mean …?" first, so a guess never costs you a try.</p>
+    <p><strong>Daily</strong>: one set for everyone, new every day at 17:00 UTC. One ranked run a day, and to keep the ranking fair every player gets the same ${seconds} seconds a prompt. If you leave the page or lose the connection, the clock keeps running: come back to carry on, and a prompt whose time ran out meanwhile flies nothing. One in a Destinillion needs real player counts, so it turns up in the Daily. <strong>Unlimited</strong>: random practice sets, never ranked, with ${PROMPT_SECONDS}, ${otherChoices.join(" or ")} seconds a prompt. Online Unlimited runs help the answer percentages (how many players gave each answer) when every answer comes within ${PROMPT_SECONDS} seconds; party, offline and pasted-seed runs don't count.</p>
+    <p>Some sets end with a bonus boost from the community's questions: one try, and a right answer flies you ${BONUS_BASE} further.</p>
+    <p>Game sounds are off unless you turn them on, on the game screen or in Settings. Everything a sound tells you is also shown on screen.</p>
+    <details class="dn-credits">
+      <summary>Pictures, sounds and 3D</summary>
+      <p>Planet imagery: NASA, NASA/JPL-Caltech, Space Science Institute, USGS Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio, colour-graded for this game; not endorsed by NASA. Sound effects: Kenney (kenney.nl) and Almitory (OpenGameArt), CC0, edited for this game. 3D engine: three.js (MIT licence). The ship and the scene are our own; no Destiny art is used.</p>
+    </details>`;
 }
 
 // The prompts locked in a kept run's log: its { lock } moves.
@@ -398,12 +681,31 @@ function todaysKeptRun(gameDefinition) {
   return kept;
 }
 
+// The local streak line for a stored Daily record: "3 days in a row", or ""
+// for a streak under 2 or one that ended before yesterday.
+function streakText(record) {
+  if (record === null || typeof record !== "object") {
+    return "";
+  }
+  const streak = Number(record.streak);
+  if (!(streak >= 2) || typeof record.lastDay !== "string") {
+    return "";
+  }
+  const today = dayOf(Date.now());
+  const yesterday = dayOf(dayWindow(today).start - 1);
+  if (record.lastDay !== today && record.lastDay !== yesterday) {
+    return "";
+  }
+  return `${formatNumber(streak)} days in a row`;
+}
+
 // Optional host.js hook: extras on the start page under the start panel.
-// Daily: "Today's set · new set in 3 h 12 min", "You played today: 6,412"
-// from localStorage, "Continue today's run" for a run a reload interrupted,
-// and a Play Unlimited button when the Daily set cannot be started.
+// Daily: "Today's set · new set in 3 h 12 min", "You flew 3,550 today" from
+// localStorage, "Continue today's run" for a run a reload interrupted, and a
+// Play Unlimited button when the Daily set cannot be started.
 // Unlimited: "Practice sets. Not ranked.", which runs help the answer
-// percentages, and the time per prompt.
+// percentages, and the time per prompt (25, 60 or 250 seconds), which the
+// start request sends (setStartOptions). Both: the game sounds switch.
 // It follows the start panel's Mode radio buttons. When the play screen
 // asked for a game to start straight away (pendingStartId: "Play today's new
 // set", "Play Unlimited"), it starts it. Returns { destroy }.
@@ -413,11 +715,12 @@ export function mountIntro(element, gameDefinition) {
   const timeChoicesHtml = TIME_CHOICES.map((choice) => {
     return `<label class="mode-btn dn-time-choice"><input class="visually-hidden" type="radio" name="dn-time" value="${choice.seconds}"><span>${escapeHtml(choice.label)}</span></label>`;
   }).join("");
+  const longestChoice = TURN_SECONDS_CHOICES[TURN_SECONDS_CHOICES.length - 1];
   element.innerHTML = `
     <section class="panel dn-intro">
       <div class="panel-body stack">
         <div class="dn-intro-daily stack">
-          <p class="dn-intro-line"><span data-icon="clock" aria-hidden="true"></span><span>Today's set. A new one comes in <span class="dn-intro-reset"></span>.</span></p>
+          <p class="dn-intro-line"><span data-icon="clock" aria-hidden="true"></span><span>Today's journey. A new set comes in <span class="dn-intro-reset"></span>.</span></p>
           <p class="dn-intro-played" hidden></p>
           <div class="dn-intro-continue stack" hidden>
             <p><strong>Your run is still going.</strong> <span class="dn-intro-continue-text"></span></p>
@@ -427,16 +730,19 @@ export function mountIntro(element, gameDefinition) {
             <p class="muted">Unlimited plays random practice sets, with more time if you want it.</p>
             <button class="btn btn-outline" type="button" data-dn-unlimited><span data-icon="play" aria-hidden="true"></span>Play Unlimited</button>
           </div>
-          <p class="muted dn-intro-more">The Daily set is ranked, so everyone gets ${PROMPT_SECONDS} seconds a prompt. Need more time? Unlimited lets you take 60 seconds a prompt, or as long as you like.</p>
+          <p class="muted dn-intro-more">The Daily set is ranked, so everyone gets ${PROMPT_SECONDS} seconds a prompt. Need more time? Unlimited lets you take up to ${longestChoice} seconds a prompt.</p>
         </div>
         <div class="dn-intro-unlimited stack" hidden>
           <p class="dn-intro-line"><span data-icon="refresh" aria-hidden="true"></span><span>Practice sets. Not ranked.</span></p>
-          <p class="muted dn-intro-counts">Online practice runs help the answer percentages when every answer is locked in within ${PROMPT_SECONDS} seconds. Party, offline and pasted-seed runs don't count.</p>
+          <p class="muted dn-intro-counts">Online practice runs help the answer percentages when every answer comes within ${PROMPT_SECONDS} seconds. Party, offline and pasted-seed runs don't count.</p>
           <fieldset class="dn-time" aria-describedby="${timeNoteId}">
             <legend class="field-label">Time per prompt</legend>
             <div class="segmented">${timeChoicesHtml}</div>
           </fieldset>
-          <p class="muted dn-time-note" id="${timeNoteId}">Take as long as you need: Unlimited isn't ranked. To hide the countdown, turn off Show timers in <button class="dn-text-button" type="button" data-dn-settings>Settings</button>; spoken warnings stay on.</p>
+          <p class="muted dn-time-note" id="${timeNoteId}">Take the time you need: Unlimited isn't ranked. To hide the countdown, turn off Show timers in <button class="dn-text-button" type="button" data-dn-settings>Settings</button>; spoken warnings stay on.</p>
+        </div>
+        <div class="dn-intro-sound">
+          <p class="muted">Game sounds are off unless you turn them on.</p>
         </div>
       </div>
     </section>`;
@@ -458,6 +764,19 @@ export function mountIntro(element, gameDefinition) {
   const continueText = element.querySelector(".dn-intro-continue-text");
   const continueButton = element.querySelector("[data-dn-continue]");
   const settingsButton = element.querySelector("[data-dn-settings]");
+  const soundToggle = createSoundToggle({ hasVolume: true });
+  element.querySelector(".dn-intro-sound").append(soundToggle.element);
+
+  // The start request carries Unlimited's chosen time (js/engine/client.js).
+  if (unlimitedId !== null) {
+    setStartOptions(unlimitedId, () => {
+      return { seconds: chosenSeconds() };
+    });
+  }
+  // The journey's code starts loading now, so the game screen opens quickly.
+  import("./destinillion-journey.js").catch(() => {
+    // The game screen tries again, and falls back to the still view.
+  });
 
   // The mode the start panel has selected: its checked radio's game id.
   function selectedMode() {
@@ -502,16 +821,17 @@ export function mountIntro(element, gameDefinition) {
       if (!(promptTotal > 0)) {
         promptTotal = PROMPT_COUNT;
       }
-      continueText.textContent = `You've locked in ${lockedCount} of ${promptTotal} prompts. The clock kept running while you were away, so a prompt whose time ran out scores 0.`;
+      continueText.textContent = `You've answered ${lockedCount} of ${promptTotal} prompts. The clock kept running while you were away, so a prompt whose time ran out flies nothing.`;
     }
     playedElement.hidden = !isPlayedToday;
     if (isPlayedToday) {
-      let marks = [];
-      if (Array.isArray(record.tiers)) {
-        marks = record.tiers;
+      const score = Number(record.score);
+      let streakHtml = "";
+      const streak = streakText(record);
+      if (streak !== "") {
+        streakHtml = ` <span class="dn-streak">${escapeHtml(streak)}</span>`;
       }
-      // The marks are letters and dots: a screen reader gets them in words.
-      playedElement.innerHTML = `<strong>You played today: ${escapeHtml(Number(record.score).toLocaleString())}</strong> <span class="dn-marks" role="img" aria-label="${escapeHtml(marksWords(marks))}">${escapeHtml(marksText(marks))}</span>`;
+      playedElement.innerHTML = `<strong>You flew ${escapeHtml(formatNumber(score))} today</strong> and reached ${escapeHtml(placeWords(score))}.${streakHtml}`;
     }
     offerElement.hidden = !(isDaily && kept === null && unlimitedId !== null && (isPlayedToday || isStartErrorShowing()));
     // The offer already says Unlimited has more time: one pitch is enough.
@@ -587,6 +907,7 @@ export function mountIntro(element, gameDefinition) {
     destroy() {
       clearInterval(resetTimer);
       errorWatcher.disconnect();
+      soundToggle.destroy();
       startArea.removeEventListener("change", onChange);
       element.innerHTML = "";
     },
@@ -594,156 +915,82 @@ export function mountIntro(element, gameDefinition) {
 }
 
 // ---------------------------------------------------------------------------
-// The reveal
-// ---------------------------------------------------------------------------
-
-// The reveal panel's HTML for one locked prompt. reveal is a RevealView (see
-// js/games/destinillion.js), with isTimedOut set here when the prompt's time
-// ran out on the server's clock (it scores 0); names maps answer ids to
-// names (or is null); isLast says whether this was the last prompt.
-function revealHtml(reveal, names, isLast, headingId) {
-  let answerText = "";
-  if (reveal.answer) {
-    answerText = reveal.answer;
-  }
-  let headingText = "";
-  let resultHtml = "";
-  let calloutHtml = "";
-  let shareHtml = "";
-  let earlyHtml = "";
-  let picksHtml = "";
-  let examplesHtml = "";
-  let bonusHtml = "";
-  let countHtml = "";
-  let tierAttribute = "none";
-
-  if (reveal.isBonus) {
-    tierAttribute = "bonus";
-    let rightAnswer = "";
-    if (reveal.rightAnswer) {
-      rightAnswer = reveal.rightAnswer;
-    }
-    let points = 0;
-    if (reveal.isRight) {
-      headingText = `Right: ${rightAnswer}`;
-      points = reveal.base;
-    } else if (reveal.isTimedOut) {
-      headingText = `Time ran out. It was ${rightAnswer}`;
-    } else if (answerText) {
-      headingText = `It was ${rightAnswer}`;
-    } else {
-      headingText = `No answer. It was ${rightAnswer}`;
-    }
-    resultHtml = `<p class="dn-reveal-result">${tierChipHtml("bonus", "Bonus")} <span class="dn-reveal-base">+${Number(points).toLocaleString()} base</span></p>`;
-    if (!reveal.isRight && answerText) {
-      resultHtml = `${resultHtml}<p>You said ${escapeHtml(answerText)}.</p>`;
-    }
-    if (reveal.explanation) {
-      bonusHtml = `<div class="dn-bonus"><p>${escapeHtml(reveal.explanation)}</p></div>`;
-    }
-  } else if (reveal.isRight) {
-    tierAttribute = reveal.tier;
-    headingText = `You said ${answerText}`;
-    resultHtml = `<p class="dn-reveal-result">${tierChipHtml(reveal.tier, reveal.tierLabel)} <span class="dn-reveal-base">+${Number(reveal.base).toLocaleString()} base</span></p>`;
-    if (reveal.tier === "exotic") {
-      let calloutText = "Exotic find.";
-      if (reveal.isFirstEver) {
-        calloutText = "Exotic find. No Guardian had named this before you.";
-      }
-      calloutHtml = `<p class="dn-callout dn-callout-exotic"><span data-icon="star" aria-hidden="true"></span>${escapeHtml(calloutText)}</p>`;
-    }
-    // The share line, unless the callout already says nobody gave it before.
-    if (reveal.isFirstEver) {
-      shareHtml = "";
-    } else if (!(Number(reveal.players) > 0)) {
-      // Nobody is counted yet: the share is the data guess alone.
-      shareHtml = `<p class="dn-reveal-share">Our guess: ${escapeHtml(oneInText(reveal.shareBasisPoints).toLowerCase())} would give this answer.</p>`;
-    } else if (reveal.count === 0) {
-      shareHtml = `<p class="dn-reveal-share">No player so far had given this answer, so its rarity is our guess.</p>`;
-    } else {
-      shareHtml = `<p class="dn-reveal-share">${escapeHtml(oneInText(reveal.shareBasisPoints))} so far gave this answer.</p>`;
-    }
-  } else {
-    if (reveal.isTimedOut) {
-      headingText = "Time ran out";
-    } else if (answerText) {
-      headingText = `${answerText} isn't on the list`;
-    } else {
-      headingText = "No answer";
-    }
-    resultHtml = `<p class="dn-reveal-result">${tierChipHtml("none", "No points")} <span class="dn-reveal-base">+0 base</span></p>`;
-    const exampleNames = namesOf(reveal.exampleIds, names);
-    if (exampleNames.length > 0) {
-      examplesHtml = `<p class="dn-examples">Other right answers include ${escapeHtml(exampleNames.join(", "))}.</p>`;
-    }
-  }
-
-  if (!reveal.isBonus) {
-    if (reveal.isEarly) {
-      earlyHtml = `<p class="dn-early muted">Early days for this prompt: its rarity is partly our guess.</p>`;
-    }
-    const commonNames = namesOf(reveal.commonIds, names);
-    const rarerNames = namesOf(reveal.rarerIds, names);
-    let commonHtml = "";
-    if (commonNames.length > 0) {
-      commonHtml = `<p><strong>Most common:</strong> ${escapeHtml(commonNames.join(", "))}</p>`;
-    }
-    let rarerHtml = "";
-    if (rarerNames.length > 0) {
-      rarerHtml = `<p><strong>Rarer picks:</strong> ${escapeHtml(rarerNames.join(", "))}</p>`;
-    }
-    if (commonHtml || rarerHtml) {
-      picksHtml = `<div class="dn-picks">${commonHtml}${rarerHtml}</div>`;
-    }
-    if (reveal.validCount) {
-      let answerWord = "answers";
-      if (reveal.validCount === 1) {
-        answerWord = "answer";
-      }
-      countHtml = `<p class="muted dn-valid-count">${Number(reveal.validCount).toLocaleString()} right ${answerWord} in all.</p>`;
-    }
-  }
-
-  let timedOutHtml = "";
-  if (reveal.isTimedOut) {
-    let goesOnText = "The rest of your run goes on.";
-    if (isLast) {
-      goesOnText = "Your other prompts still count.";
-    }
-    timedOutHtml = `<p class="dn-timed-out">The time for this prompt ran out while you were away or offline, so it scores 0. ${goesOnText}</p>`;
-  }
-  let nextHtml = `Next prompt<span data-icon="chevronRight" aria-hidden="true"></span>`;
-  if (isLast) {
-    nextHtml = `<span data-icon="trophy" aria-hidden="true"></span>See your score`;
-  }
-  return `
-    <section class="dn-reveal panel" data-tier="${escapeHtml(tierAttribute)}" aria-labelledby="${headingId}">
-      <div class="panel-body stack">
-        <h3 class="dn-reveal-heading" id="${headingId}" tabindex="-1">${escapeHtml(headingText)}</h3>
-        ${resultHtml}
-        ${timedOutHtml}
-        ${calloutHtml}
-        ${shareHtml}
-        ${earlyHtml}
-        ${picksHtml}
-        ${examplesHtml}
-        ${bonusHtml}
-        ${countHtml}
-        <div class="dn-reveal-actions"><button class="btn btn-primary dn-next" type="button" data-dn-next>${nextHtml}</button></div>
-      </div>
-    </section>`;
-}
-
-// ---------------------------------------------------------------------------
 // The screen
 // ---------------------------------------------------------------------------
 
-// Draws the game into element and runs it; calls over() the moment the run
-// is over (for the Daily set, once the last reveal has come back, so the
-// server has checked every turn before the score is sent) and done() when
-// the player asks for the score. leave(), when host.js passes it, takes the
-// player back to the start page after a run that cannot go on. Returns
-// { destroy }.
+// Whether motion should be kept still: the player's system setting, or the
+// site's background setting "off" (html[data-motion="off"], js/settings.js).
+// The journey scene follows the same two by itself.
+function isMotionReduced() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return true;
+  }
+  return document.documentElement.getAttribute("data-motion") === "off";
+}
+
+// A Promise that resolves after a number of milliseconds.
+function wait(milliseconds) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
+}
+
+// Waits for a Promise, but never longer than `milliseconds`: resolves with
+// its value, or with `fallback` when it fails or takes too long. The game
+// never waits on a picture.
+function settleWithin(promise, milliseconds, fallback) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      resolve(fallback);
+    }, milliseconds);
+    Promise.resolve(promise).then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
+}
+
+// The flight log's slots: one per prompt ("B" for the bonus). Each has a
+// hidden text that a screen reader reads in place of the marks.
+function flightLogHtml(promptTotal) {
+  const slots = [];
+  for (let slotIndex = 0; slotIndex < promptTotal; slotIndex += 1) {
+    let number = String(slotIndex + 1);
+    let spoken = `Prompt ${slotIndex + 1}: still to come`;
+    if (slotIndex >= PROMPT_COUNT) {
+      number = "B";
+      spoken = "Bonus boost: still to come";
+    }
+    slots.push(`<li class="dn-slot" data-slot="${slotIndex}" data-state="todo"><span class="dn-slot-number" aria-hidden="true">${number}</span><span class="dn-slot-mark" aria-hidden="true"><span class="dn-engram"></span></span><span class="dn-slot-distance" aria-hidden="true"></span><span class="visually-hidden dn-slot-text">${spoken}</span></li>`);
+  }
+  return slots.join("");
+}
+
+// The ticks of the distance gauge: one per stop on the route, placed by
+// distance from the bottom (the gauge fills upward).
+function gaugeTicksHtml() {
+  return STOPS.filter((stop) => {
+    return stop.kind === "stop" && stop.distance > 0 && stop.distance < ROUTE_END;
+  })
+    .map((stop) => {
+      const percent = (stop.distance / ROUTE_END) * 100;
+      return `<span class="dn-gauge-tick" style="bottom: ${percent.toFixed(2)}%"></span>`;
+    })
+    .join("");
+}
+
+// Draws the game into element and runs it as one continuous journey; calls
+// over() the moment the run is over (once the last reveal is in, so the
+// server has checked every turn and the score can be sent while the finale
+// plays) and done() when the finale ends, so the score page follows with no
+// button. leave(), when host.js passes it, takes the player back to the
+// start page after a run that cannot go on. Returns { destroy }.
 export function play(element, run, callbacks) {
   const session = run.session;
   const definition = run.definition;
@@ -756,7 +1003,6 @@ export function play(element, run, callbacks) {
   const seconds = runSeconds(run);
   const timeLimit = seconds * 1000;
   const showTimer = getSettings().show_timer !== false;
-  const isReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const uniqueId = `dn-${Math.random().toString(36).slice(2, 8)}`;
   const headingId = `${uniqueId}-heading`;
 
@@ -781,122 +1027,580 @@ export function play(element, run, callbacks) {
       shownReveals = resumed.reveals.slice();
     }
   }
-  run.destinillion = { reveals: shownReveals, prompts: shownPrompts, seconds, isServerTurns };
+  run.destinillion = { reveals: shownReveals, prompts: shownPrompts, seconds, isServerTurns, endings: [] };
   // Whether this run is kept in the browser so a reload can carry it on: a
   // ranked Daily run (see keepRun). An online Unlimited run is server-timed
   // too, but is never kept.
   const isKept = isServerTurns && Boolean(definition.daily) && Boolean(run.ticket) && !run.custom;
 
+  // The distance flown so far: the sum of the reveals shown. The meter and
+  // the ship show shownDistance, which catches up during a flight.
+  let totalDistance = totalDistanceOf(shownReveals);
+  let shownDistance = totalDistance;
+
   let timerHiddenAttribute = "";
-  if (timeLimit === 0 || !showTimer) {
+  if (!showTimer) {
     timerHiddenAttribute = " hidden";
-  }
-  let noLimitHtml = "";
-  if (timeLimit === 0) {
-    noLimitHtml = `<span class="dn-no-limit muted">No time limit</span>`;
   }
   // In a party everyone has the same time, whatever they chose for Unlimited.
   let partyTimeHtml = "";
-  if (run.party && timeLimit > 0) {
-    partyTimeHtml = `<span class="dn-party-time muted">${seconds} seconds a prompt for everyone</span>`;
+  if (run.party) {
+    partyTimeHtml = `<p class="dn-party-time muted">${seconds} seconds a prompt for everyone</p>`;
+  }
+  let slotCount = totalPrompts;
+  if (!(slotCount > 0)) {
+    slotCount = PROMPT_COUNT;
   }
   element.innerHTML = `
-    <div class="dn">
+    <div class="dn" data-phase="loading">
       <div class="dn-bar panel">
         <p class="dn-count"></p>
         <div class="dn-timer"${timerHiddenAttribute}>
           <span class="dn-clock"><span data-icon="timer" aria-hidden="true"></span><span class="dn-seconds"></span></span>
           <span class="dn-track" aria-hidden="true"><span class="dn-fill"></span></span>
         </div>
-        ${noLimitHtml}
         ${partyTimeHtml}
+        <p class="dn-distance"><span class="dn-distance-label">Distance</span> <strong class="dn-distance-value">0</strong></p>
+        <div class="dn-sound"></div>
       </div>
-      <section class="dn-card panel">
-        <div class="panel-body stack">
-          <p class="dn-kind section-label"></p>
-          <h2 class="dn-prompt" id="${headingId}" tabindex="-1"></h2>
-          <figure class="dn-picture" hidden><img alt="The question's picture"><figcaption class="muted"></figcaption></figure>
-          <div class="dn-answer">
-            <div class="dn-combo"></div>
-            <div class="dn-answer-row">
-              <p class="dn-sent" aria-live="polite"></p>
-              <button class="btn btn-outline dn-lock" type="button" disabled><span data-icon="check" aria-hidden="true"></span>Lock in</button>
-            </div>
-            <p class="dn-message" aria-live="polite"></p>
-          </div>
+      <div class="dn-main">
+        <div class="dn-journey" role="img" aria-label="Your ship at the Tower, distance 0">
+          <div class="dn-scene"></div>
+          <div class="dn-place"><p class="dn-place-over"></p><p class="dn-place-title"></p><p class="dn-place-line"></p></div>
+          <div class="dn-meter"><p class="dn-meter-value"></p><p class="dn-meter-units"></p></div>
+          <span class="dn-gauge"><span class="dn-gauge-fill"></span>${gaugeTicksHtml()}<span class="dn-gauge-marker"></span></span>
+          <div class="dn-toast" hidden></div>
         </div>
-      </section>
-      <div class="dn-stage"></div>
+        <div class="dn-side">
+          <section class="dn-card panel" aria-labelledby="${headingId}">
+            <div class="panel-body stack">
+              <p class="dn-kind section-label"></p>
+              <h2 class="dn-prompt" id="${headingId}"></h2>
+              <figure class="dn-picture" hidden><img alt="The question's picture"><figcaption class="muted"></figcaption></figure>
+              <div class="dn-answer">
+                <div class="dn-combo"></div>
+                <div class="dn-feedback">
+                  <p class="dn-badge" hidden><span class="dn-badge-icon" aria-hidden="true">${icons.x}</span><span>Doesn't fit</span></p>
+                  <p class="dn-message" data-kind="info"></p>
+                  <p class="dn-tries muted"></p>
+                </div>
+              </div>
+            </div>
+          </section>
+          <div class="dn-stage"></div>
+          <ol class="dn-log" aria-label="Flight log">${flightLogHtml(slotCount)}</ol>
+        </div>
+      </div>
+      <div class="visually-hidden dn-live" role="log" aria-live="polite"></div>
       <p class="visually-hidden dn-timer-status" role="status"></p>
     </div>`;
   hydrateIcons(element);
 
+  const rootElement = element.querySelector(".dn");
   const barElement = element.querySelector(".dn-bar");
   const countElement = element.querySelector(".dn-count");
   const timerElement = element.querySelector(".dn-timer");
   const secondsElement = element.querySelector(".dn-seconds");
   const fillElement = element.querySelector(".dn-fill");
+  const distanceValueElement = element.querySelector(".dn-distance-value");
+  const soundElement = element.querySelector(".dn-sound");
+  const journeyElement = element.querySelector(".dn-journey");
+  const sceneElement = element.querySelector(".dn-scene");
+  const placeElement = element.querySelector(".dn-place");
+  const placeOverElement = element.querySelector(".dn-place-over");
+  const placeTitleElement = element.querySelector(".dn-place-title");
+  const placeLineElement = element.querySelector(".dn-place-line");
+  const meterValueElement = element.querySelector(".dn-meter-value");
+  const meterUnitsElement = element.querySelector(".dn-meter-units");
+  const gaugeFillElement = element.querySelector(".dn-gauge-fill");
+  const gaugeMarkerElement = element.querySelector(".dn-gauge-marker");
+  const toastElement = element.querySelector(".dn-toast");
   const cardElement = element.querySelector(".dn-card");
   const kindElement = element.querySelector(".dn-kind");
   const promptElement = element.querySelector(".dn-prompt");
   const pictureElement = element.querySelector(".dn-picture");
-  const answerElement = element.querySelector(".dn-answer");
   const comboElement = element.querySelector(".dn-combo");
-  const sentElement = element.querySelector(".dn-sent");
-  const lockButton = element.querySelector(".dn-lock");
+  const badgeElement = element.querySelector(".dn-badge");
   const messageElement = element.querySelector(".dn-message");
+  const triesElement = element.querySelector(".dn-tries");
   const stage = element.querySelector(".dn-stage");
+  const liveElement = element.querySelector(".dn-live");
   const timerStatus = element.querySelector(".dn-timer-status");
 
-  // "loading" (waiting for a prompt), "open", "locking" (waiting for a
-  // reveal), "reveal", "error" or "gone" (destroyed).
+  // "loading" (a prompt is on its way), "open", "locking" (a fitting answer
+  // or the time-out, waiting for the reveal), "flying" (the flight and the
+  // rest after it), "finale", "error" or "gone" (destroyed).
   let phase = "loading";
   // The prompt being played (0-based), and its view once it is known.
   let promptIndex = 0;
   let currentPrompt = null;
-  // The name box for the open prompt, or null.
-  let combo = null;
-  // The entries of the open prompt's kind once loaded, for the time-out.
-  let currentEntries = null;
-  // Promises of the names by id for each kind, for the reveals.
-  const namesByKind = new Map();
-  // The name last sent for the open prompt, and how many sends it has had.
-  let lastSentName = "";
+  // The ids that fit the open prompt (acceptsOf / the hand-out's accepts),
+  // or null for the bonus prompt, which is judged at the lock.
+  let currentAccepts = null;
+  // The names already sent on the open prompt, and how many sends it had.
+  let triedNames = new Set();
   let sendCount = 0;
-  // Which spoken warnings were given for the open prompt.
+  // A close guess Enter offered as "Did you mean ...?": { typed, name }.
+  // The same Enter again sends it.
+  let offeredGuess = null;
+  // Why the open prompt is ending with nothing: "time", "tries" or "late".
+  let currentEnding = null;
+  // Which spoken warnings and ticks were given for the open prompt.
   let warningsGiven = new Set();
+  let lastTickSecond = null;
   // The timers: the logic tick and the bar's animation frame.
   let tickTimer = null;
   let frameRequest = null;
-  // Daily: the open prompt's deadline on the session's clock (elapsed()
+  // A server-handed prompt's deadline on the session's clock (elapsed()
   // milliseconds), from the server's own count of the time left, or null
   // until the server has said.
   let serverDeadline = null;
-  // Daily: whether the open prompt's time ran out on the server's clock, so
-  // it is being locked with no answer (see lockTimedOut).
+  // Whether the open prompt's time ran out on the server's clock, so it is
+  // being locked with no answer (see lockWithNothing).
   let isTimingOut = false;
+  // Whether the log's last { next } may not have reached the server yet: a
+  // hand-out request failed, or a reload carried on a run whose kept log
+  // ends in { next } (see realignHandOut).
+  let isHandOutUnsure = false;
   // The server's turn requests run one at a time, in order.
   let turnQueue = Promise.resolve();
   // Whether over() has been called.
   let isOverReported = false;
+  // Timers that clear feedback (the still badge, the waiting note).
+  let badgeTimer = null;
+  let waitingTimer = null;
+  // The meter's count-up animation frame.
+  let meterFrame = null;
+  // Code waiting for the tab to be visible again (see whenVisible).
+  let visibilityWaiters = [];
+  // Whether motion is reduced now (system setting or background "off").
+  let isReduced = isMotionReduced();
 
-  // Names by id for a kind, loaded once (a failed load gives an empty map).
-  function namesFor(kind) {
-    if (!namesByKind.has(kind)) {
-      const loading = Promise.resolve()
-        .then(() => {
-          return loadKindEntries(kind);
-        })
-        .then((entries) => {
-          return idIndex(entries);
-        })
-        .catch(() => {
-          return new Map();
-        });
-      namesByKind.set(kind, loading);
+  // ---- Sound (js/sound.js: recorded CC0 files only, off by default) ----
+
+  const startSettings = getSettings();
+  const player = createSoundPlayer({ baseUrl: SOUND_FOLDER, enabled: startSettings.game_sound === true, volume: startSettings.game_volume });
+  let isSoundUnlocked = false;
+  // Loads the sounds inside a key press or tap, once sound is on, so the
+  // browser lets them play (it needs a user gesture first).
+  function unlockSound() {
+    if (isSoundUnlocked || getSettings().game_sound !== true) {
+      return;
     }
-    return namesByKind.get(kind);
+    isSoundUnlocked = true;
+    player.preload();
   }
+  // Follows the sound switch here and in the settings window.
+  function applySoundSettings(settings) {
+    player.setEnabled(settings.game_sound === true);
+    player.setVolume(settings.game_volume);
+    if (settings.game_sound === true) {
+      isSoundUnlocked = false;
+      unlockSound();
+    }
+  }
+  const soundToggle = createSoundToggle({ hasVolume: false });
+  soundElement.append(soundToggle.element);
+  const stopFollowingSettings = onSettingsChange(applySoundSettings);
+  // The Play or Continue press that opened this screen counts as the gesture.
+  unlockSound();
+  // Plays one of the recorded sounds (silent when sound is off).
+  function playSound(name) {
+    player.play(name);
+  }
+
+  // ---- Reduced motion, followed live ----
+
+  const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  // Re-reads the motion setting and tells the page and the scene.
+  function onMotionChange() {
+    isReduced = isMotionReduced();
+    rootElement.classList.toggle("is-reduced", isReduced);
+    if (scene !== null) {
+      scene.setReducedMotion(isReduced);
+    }
+  }
+  motionQuery.addEventListener("change", onMotionChange);
+  const motionWatcher = new MutationObserver(onMotionChange);
+  motionWatcher.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
+  rootElement.classList.toggle("is-reduced", isReduced);
+
+  // ---- The 3D journey (js/play/destinillion-journey.js) ----
+
+  // The scene once it is up, else null (the overlays work without it).
+  let scene = null;
+  // The distance the scene was asked to start at.
+  let sceneStartDistance = shownDistance;
+  const scenePromise = import("./destinillion-journey.js")
+    .then((journeyModule) => {
+      warmDestinillionAssets(journeyModule.offlineFiles());
+      sceneStartDistance = shownDistance;
+      return journeyModule.createJourneyScene(sceneElement, {
+        reducedMotion: isReduced,
+        startDistance: shownDistance,
+        onArrive: onStopPassed,
+      });
+    })
+    .then((createdScene) => {
+      if (phase === "gone") {
+        createdScene.dispose();
+        return null;
+      }
+      scene = createdScene;
+      rootElement.classList.toggle("is-still-view", !scene.isWebGl());
+      // A flight that ran while the scene was loading moved the ship on.
+      if (shownDistance !== sceneStartDistance) {
+        scene.jumpTo(shownDistance);
+      }
+      return scene;
+    })
+    .catch((error) => {
+      console.warn("[destinillion] the journey view could not start", error);
+      rootElement.classList.add("is-still-view");
+      return null;
+    });
+  // The scene follows its box's size (the layout changes with the width and
+  // the phone keyboard).
+  const sizeWatcher = new ResizeObserver(() => {
+    // A short band (under 240 px) gets a smaller toast (css/play.css), so it
+    // never covers the distance meter.
+    rootElement.classList.toggle("is-short-journey", journeyElement.clientHeight > 0 && journeyElement.clientHeight < 240);
+    if (scene !== null) {
+      scene.resize();
+    }
+  });
+  sizeWatcher.observe(journeyElement);
+
+  // A stop or waypoint the ship passes in flight: the name card says so.
+  function onStopPassed(stop) {
+    if (phase !== "flying" || stop === null || stop === undefined) {
+      return;
+    }
+    paintCard({ overline: "Now passing", title: stop.title, line: stop.line });
+  }
+
+  // ---- The phone keyboard ----
+
+  const coarsePointer = window.matchMedia("(pointer: coarse)");
+  // Phones (css/play.css): the toast sits over the name card there.
+  const narrowQuery = window.matchMedia("(max-width: 640px)");
+  // With the on-screen keyboard open on a phone, the journey shrinks to a
+  // strip while a prompt is open, and the card to its input row in flight
+  // (css/play.css .is-keyboard), so the box and the flight both stay seen.
+  function onViewportResize() {
+    let isKeyboard = false;
+    if (window.visualViewport && coarsePointer.matches) {
+      isKeyboard = window.visualViewport.height < 0.75 * window.innerHeight;
+    }
+    const wasKeyboard = rootElement.classList.contains("is-keyboard");
+    rootElement.classList.toggle("is-keyboard", isKeyboard);
+    if (isKeyboard && window.visualViewport) {
+      rootElement.style.setProperty("--dn-visible-height", `${Math.round(window.visualViewport.height)}px`);
+    }
+    // The keyboard just opened over an open prompt: line the strip, the
+    // prompt and the box up above it.
+    if (isKeyboard && !wasKeyboard && phase === "open") {
+      scrollRunIntoView();
+    }
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", onViewportResize);
+  }
+
+  // ---- Small screen helpers ----
+
+  // Sets the phase, and what the box does with Enter in it.
+  function setPhase(newPhase) {
+    phase = newPhase;
+    rootElement.setAttribute("data-phase", newPhase);
+    combo.setBusy(newPhase !== "open");
+  }
+
+  // Adds one message to the screen reader log (the last few are kept): one
+  // combined message per event, so nothing cuts anything off.
+  function announce(text) {
+    if (!text) {
+      return;
+    }
+    const line = document.createElement("p");
+    line.textContent = text;
+    liveElement.append(line);
+    while (liveElement.children.length > LIVE_MESSAGE_LIMIT) {
+      liveElement.firstElementChild.remove();
+    }
+  }
+
+  // Shows a message under the box: kind "error" (a warning colour), "ok" or
+  // "info". An empty text clears it.
+  function showMessage(text, kind) {
+    messageElement.textContent = text;
+    let messageKind = "info";
+    if (kind) {
+      messageKind = kind;
+    }
+    messageElement.setAttribute("data-kind", messageKind);
+  }
+
+  // The "Tries left: 3" line, shown when 5 or fewer are left.
+  function paintTries() {
+    const triesLeft = MAX_SENDS - sendCount;
+    if (phase === "open" && currentAccepts !== null && triesLeft <= 5 && triesLeft > 0) {
+      triesElement.textContent = `Tries left: ${triesLeft}`;
+    } else {
+      triesElement.textContent = "";
+    }
+  }
+
+  // Shows the still "Doesn't fit" badge for a moment (reduced motion has no
+  // shake; with motion it shows too, for anyone who missed the shake).
+  function showBadge() {
+    badgeElement.hidden = false;
+    if (badgeTimer !== null) {
+      clearTimeout(badgeTimer);
+    }
+    badgeTimer = setTimeout(() => {
+      badgeTimer = null;
+      badgeElement.hidden = true;
+    }, BADGE_MILLISECONDS);
+  }
+
+  // The name card over the journey.
+  function paintCard(card) {
+    placeElement.classList.toggle("is-arrived", card.overline === "Arrived");
+    placeOverElement.textContent = card.overline;
+    placeTitleElement.textContent = card.title;
+    placeLineElement.textContent = card.line;
+  }
+
+  // The meter, the gauge and the bar's distance, for a distance.
+  function paintDistance(distance) {
+    const roundedDistance = Math.round(distance);
+    meterValueElement.textContent = formatNumber(roundedDistance);
+    meterUnitsElement.textContent = astronomicalUnitsText(roundedDistance);
+    distanceValueElement.textContent = formatNumber(roundedDistance);
+    const fraction = Math.min(1, Math.max(0, roundedDistance / ROUTE_END));
+    gaugeFillElement.style.transform = `scaleY(${fraction})`;
+    gaugeMarkerElement.style.bottom = `${(fraction * 100).toFixed(2)}%`;
+  }
+
+  // Counts the meter up from one distance to another over a flight (at once
+  // with reduced motion).
+  function countMeter(fromDistance, toDistance, milliseconds) {
+    if (meterFrame !== null) {
+      cancelAnimationFrame(meterFrame);
+      meterFrame = null;
+    }
+    if (isReduced || milliseconds <= 0) {
+      paintDistance(toDistance);
+      return;
+    }
+    const startTime = performance.now();
+    // One frame of the count: eased like the scene's flight (flightEase).
+    function step(now) {
+      const progress = Math.min(1, (now - startTime) / milliseconds);
+      const eased = flightEase(progress);
+      paintDistance(fromDistance + (toDistance - fromDistance) * eased);
+      if (progress < 1 && phase !== "gone") {
+        meterFrame = requestAnimationFrame(step);
+      } else {
+        meterFrame = null;
+        paintDistance(toDistance);
+      }
+    }
+    meterFrame = requestAnimationFrame(step);
+  }
+
+  // Puts the overlays (card, meter, label) at the ship's distance.
+  function paintJourney(distance) {
+    paintCard(placeCard(distance));
+    paintDistance(distance);
+    journeyElement.setAttribute("aria-label", journeyLabel(distance));
+  }
+
+  // Shows the toast beside the ship (decoration: the same news goes to the
+  // screen reader log). tierId picks its colour.
+  function showToast(html, tierId) {
+    toastElement.innerHTML = html;
+    toastElement.setAttribute("data-tier", tierId);
+    toastElement.hidden = false;
+    toastElement.classList.remove("is-leaving");
+  }
+
+  // Fades the toast out.
+  function hideToast() {
+    toastElement.classList.add("is-leaving");
+    setTimeout(() => {
+      if (toastElement.classList.contains("is-leaving")) {
+        toastElement.hidden = true;
+        toastElement.classList.remove("is-leaving");
+      }
+    }, 220);
+  }
+
+  // The flight log slot of a prompt: its mark, distance and spoken text.
+  function paintSlot(slotIndex, reveal) {
+    const slot = element.querySelector(`.dn-slot[data-slot="${slotIndex}"]`);
+    if (!slot) {
+      return;
+    }
+    let promptName = `Prompt ${slotIndex + 1}`;
+    if (slotIndex >= PROMPT_COUNT) {
+      promptName = "Bonus boost";
+    }
+    const spoken = slot.querySelector(".dn-slot-text");
+    const distanceText = slot.querySelector(".dn-slot-distance");
+    if (reveal === null) {
+      slot.setAttribute("data-state", "current");
+      slot.setAttribute("aria-current", "step");
+      spoken.textContent = `${promptName}: now`;
+      return;
+    }
+    slot.removeAttribute("aria-current");
+    const distance = revealDistance(reveal);
+    if (reveal.isRight) {
+      let tierId = reveal.tier;
+      let label = reveal.tierLabel;
+      if (reveal.isBonus) {
+        tierId = "bonus";
+        label = "right";
+      }
+      slot.setAttribute("data-state", "done");
+      slot.setAttribute("data-tier", tierId);
+      distanceText.textContent = `+${formatNumber(distance)}`;
+      spoken.textContent = `${promptName}: ${label}, ${formatNumber(distance)}`;
+    } else {
+      slot.setAttribute("data-state", "missed");
+      slot.setAttribute("data-tier", "none");
+      distanceText.textContent = "0";
+      spoken.textContent = `${promptName}: missed`;
+    }
+  }
+
+  // The "Prompt 3 of 7" line (or "Bonus boost: one try").
+  function paintCount() {
+    let promptCount = totalPrompts;
+    if (currentPrompt !== null && currentPrompt.total) {
+      promptCount = currentPrompt.total;
+    }
+    if (currentPrompt !== null && currentPrompt.isBonus) {
+      countElement.textContent = "Bonus boost: one try";
+    } else if (promptIndex >= PROMPT_COUNT) {
+      countElement.textContent = "Bonus boost";
+    } else {
+      countElement.textContent = `Prompt ${promptIndex + 1} of ${Math.min(promptCount, PROMPT_COUNT)}`;
+    }
+  }
+
+  // Scrolls an element into view below the sticky timer bar: its
+  // scroll-margin-top is the bar's height plus the bar's own offset from the
+  // top, so scrollIntoView never leaves its first line under the bar.
+  function scrollBelowBar(target) {
+    const barTop = parseFloat(getComputedStyle(barElement).top);
+    let stickyOffset = 0;
+    if (Number.isFinite(barTop)) {
+      stickyOffset = barTop;
+    }
+    target.style.scrollMarginTop = `${Math.ceil(stickyOffset + barElement.offsetHeight + 8)}px`;
+    target.scrollIntoView({ block: "nearest" });
+  }
+
+  // Lines the run up under the site's top edge for a new prompt: the bar at
+  // its sticky place and the journey whole below it, then (a short screen,
+  // or a phone keyboard) only as far as needed to show the name box.
+  function scrollRunIntoView() {
+    const barTop = parseFloat(getComputedStyle(barElement).top);
+    let stickyOffset = 0;
+    if (Number.isFinite(barTop)) {
+      stickyOffset = barTop;
+    }
+    rootElement.style.scrollMarginTop = `${Math.ceil(stickyOffset)}px`;
+    rootElement.scrollIntoView({ block: "start" });
+    let visibleHeight = window.innerHeight;
+    if (window.visualViewport) {
+      visibleHeight = window.visualViewport.height;
+    }
+    // The visual viewport (above a phone keyboard) can be shorter than the
+    // layout one that scrollIntoView aims at, so scroll by the difference.
+    const formBox = combo.input.closest("form").getBoundingClientRect();
+    if (formBox.bottom > visibleHeight - 8) {
+      window.scrollBy(0, Math.ceil(formBox.bottom - (visibleHeight - 8)));
+    }
+  }
+
+  // Puts the focus back in the name box when it has gone nowhere (the page
+  // itself), so typing goes on through the whole run. A player who moved it
+  // on purpose (to the sound switch, say) keeps it there.
+  function keepFocusInBox() {
+    const focused = document.activeElement;
+    if (focused === null || focused === document.body || focused === combo.input || !document.contains(focused)) {
+      combo.focus();
+    }
+  }
+
+  // Resolves once the tab is visible (at once when it already is), so a
+  // hidden tab never starts a prompt's clock nobody sees.
+  function whenVisible() {
+    if (!document.hidden) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      visibilityWaiters.push(resolve);
+    });
+  }
+
+  // ---- The name box: mounted once for the whole run ----
+
+  // The suggestion list of the open prompt's kind (none before a prompt).
+  function entriesOfOpenPrompt() {
+    if (currentPrompt === null) {
+      return Promise.resolve([]);
+    }
+    return loadKindEntries(currentPrompt.kind);
+  }
+
+  // No suggestions (the run is over).
+  function noEntries() {
+    return Promise.resolve([]);
+  }
+
+  const combo = mountNameCombo(comboElement, {
+    loadEntries: entriesOfOpenPrompt,
+    suggest: (entries, typed) => {
+      return suggest(entries, typed);
+    },
+    resolve: (entries, typed) => {
+      return resolve(entries, typed);
+    },
+    onSend,
+    onBusy,
+    labelledBy: headingId,
+    placeholder: "Type a name",
+    sendLabel: "Send",
+    // The suggestions never cover the timer, and cover the prompt only
+    // when there is no other room.
+    keepClear: () => {
+      return [barElement, promptElement];
+    },
+  });
+
+  // Enter or Send while no prompt is open: nothing is sent, and the player
+  // is told why (no sound).
+  function onBusy() {
+    let text = "";
+    if (phase === "loading") {
+      text = "Next prompt coming.";
+    } else if (phase === "locking" || phase === "flying") {
+      text = "Hold on: flying.";
+    } else if (phase === "finale") {
+      text = "Journey's end: your results are coming.";
+    }
+    if (text !== "") {
+      showMessage(text, "info");
+      announce(text);
+    }
+  }
+
+  // ---- The run's moves and the server ----
 
   // Tells host.js the run is over, once.
   function reportOver() {
@@ -955,8 +1659,9 @@ export function play(element, run, callbacks) {
   // (Daily, online Unlimited): sends the log so far and gets back either an
   // open prompt or a reveal. Requests run in order.
   // Resolves to { reply, sentElapsed }: the server's reply and the session's
-  // elapsed() when the request was sent.
-  function requestTurn() {
+  // elapsed() when the request was sent. entryCount, if given, sends only the
+  // log's first entryCount entries (see realignHandOut).
+  function requestTurn(entryCount) {
     const request = turnQueue.then(async () => {
       if (!run.ticket) {
         let offlineText = "This set needs a connection.";
@@ -967,7 +1672,11 @@ export function play(element, run, callbacks) {
         offlineError.code = "offline";
         throw offlineError;
       }
-      const packed = await packLog(session.log);
+      let sentLog = session.log;
+      if (Number.isInteger(entryCount)) {
+        sentLog = session.log.slice(0, entryCount);
+      }
+      const packed = await packLog(sentLog);
       const sentElapsed = session.elapsed();
       const reply = await call("POST", "/api/destinillion/turn", { game_id: run.ticket.game_id, client_key: clientKey(), log: packed }, { timeout: 12000 });
       return { reply, sentElapsed };
@@ -978,18 +1687,7 @@ export function play(element, run, callbacks) {
     return request;
   }
 
-  // The "Prompt 3 of 7" line (or "Bonus prompt").
-  function paintCount() {
-    let promptCount = totalPrompts;
-    if (currentPrompt !== null && currentPrompt.total) {
-      promptCount = currentPrompt.total;
-    }
-    if (currentPrompt !== null && currentPrompt.isBonus) {
-      countElement.textContent = "Bonus prompt";
-    } else {
-      countElement.textContent = `Prompt ${promptIndex + 1} of ${Math.min(promptCount, PROMPT_COUNT)}`;
-    }
-  }
+  // ---- The timer ----
 
   // Stops the timer's tick and animation.
   function stopTimer() {
@@ -1003,13 +1701,10 @@ export function play(element, run, callbacks) {
     }
   }
 
-  // Milliseconds left on the open prompt (Infinity with no limit). Daily:
-  // the sooner of the prompt's own clock in the log (the server holds the
-  // log to it) and the server's count of the time left, if it gave one.
+  // Milliseconds left on the open prompt: the sooner of the prompt's own
+  // clock in the log (the server holds the log to it) and the server's count
+  // of the time left, if it gave one.
   function millisecondsLeft() {
-    if (timeLimit === 0) {
-      return Infinity;
-    }
     let left = timeLimit - session.turnElapsed();
     if (serverDeadline !== null) {
       left = Math.min(left, serverDeadline - session.elapsed());
@@ -1033,28 +1728,24 @@ export function play(element, run, callbacks) {
     if (phase !== "open" && phase !== "loading") {
       return;
     }
-    if (timeLimit > 0 && !isReducedMotion) {
+    if (!isReduced) {
       const left = Math.max(0, millisecondsLeft());
       fillElement.style.transform = `scaleX(${left / timeLimit})`;
     }
     frameRequest = requestAnimationFrame(paintBar);
   }
 
-  // The timer's logic: the seconds shown, the spoken warnings, Lock in
-  // turning on after a moment, and the time-out.
+  // The timer's logic: the seconds shown, the spoken warnings, the last
+  // seconds' ticks, and the time-out.
   function tick() {
     if (phase !== "open" && phase !== "loading") {
-      return;
-    }
-    lockButton.disabled = phase !== "open" || session.turnElapsed() < LOCK_DELAY_MILLISECONDS;
-    if (timeLimit === 0) {
       return;
     }
     const left = millisecondsLeft();
     const wholeSeconds = Math.max(0, Math.ceil(left / 1000));
     secondsElement.textContent = `${wholeSeconds} s`;
     timerElement.classList.toggle("is-low", left <= 5000);
-    if (isReducedMotion) {
+    if (isReduced) {
       fillElement.style.transform = `scaleX(${wholeSeconds / seconds})`;
     }
     for (const warning of TIME_WARNINGS) {
@@ -1063,203 +1754,116 @@ export function play(element, run, callbacks) {
         timerStatus.textContent = warning.text;
       }
     }
+    if (phase === "open" && left > 0 && wholeSeconds <= TICKING_SECONDS && wholeSeconds !== lastTickSecond) {
+      lastTickSecond = wholeSeconds;
+      playSound("tick");
+    }
     if (left <= 0) {
       timeUp();
     }
   }
 
-  // Starts the timer for the prompt that is opening.
+  // Starts the timer for the prompt that is opening, from the full time.
   function startTimer() {
     stopTimer();
     warningsGiven = new Set();
+    lastTickSecond = null;
     // Each prompt's warnings must be new text, or a screen reader that skips
     // an unchanged live region would stay silent ("10 seconds left" again).
     timerStatus.textContent = "";
     timerElement.classList.remove("is-low", "is-stopped");
     fillElement.style.transform = "scaleX(1)";
+    secondsElement.textContent = `${seconds} s`;
     tick();
     tickTimer = setInterval(tick, TICK_MILLISECONDS);
     frameRequest = requestAnimationFrame(paintBar);
   }
 
-  // Scrolls an element into view below the sticky timer bar: its
-  // scroll-margin-top is the bar's height plus the bar's own offset from the
-  // top, so scrollIntoView never leaves its first line under the bar.
-  function scrollBelowBar(target) {
-    const barTop = parseFloat(getComputedStyle(barElement).top);
-    let stickyOffset = 0;
-    if (Number.isFinite(barTop)) {
-      stickyOffset = barTop;
-    }
-    target.style.scrollMarginTop = `${Math.ceil(stickyOffset + barElement.offsetHeight + 8)}px`;
-    target.scrollIntoView({ block: "nearest" });
+  // Shows the clock as stopped between prompts, with a word for why
+  // ("Locked", "Time's up"), so a frozen count is not mistaken for time
+  // running.
+  function showClockStopped(word) {
+    secondsElement.textContent = word;
+    timerElement.classList.remove("is-low");
+    timerElement.classList.add("is-stopped");
+    fillElement.style.transform = "scaleX(0)";
   }
 
-  // Shows a message under the box (an empty text clears it).
-  function showMessage(text) {
-    messageElement.textContent = text;
-  }
+  // ---- Prompts ----
 
-  // Takes a name from the box: sends it as the answer, unless nothing
-  // matched (then the last answer stands and the player is told why).
-  function onSend(name, typed) {
-    if (phase !== "open" || isTimingOut) {
-      return;
-    }
-    if (!name) {
-      if (typed.trim()) {
-        showMessage(`No name matches "${typed.trim()}". Pick one from the suggestions.`);
-      } else {
-        showMessage("Type a name first.");
-      }
-      return;
-    }
-    if (millisecondsLeft() <= 0) {
-      timeUp();
-      return;
-    }
-    if (name === lastSentName) {
-      showMessage("");
-      combo.clear();
-      sentElement.textContent = `Sent: ${name}. That's already your answer.`;
-      return;
-    }
-    if (!act({ a: name })) {
-      showMessage("That answer couldn't be taken. Lock in the one you have.");
-      return;
-    }
-    lastSentName = name;
-    sendCount = sendCount + 1;
-    sentElement.textContent = `Sent: ${name}`;
-    showMessage("");
-    combo.clear();
-    if (sendCount >= MAX_SENDS) {
-      combo.setDisabled(true);
-      showMessage("That's the most answers one prompt takes. Lock it in.");
-      lockButton.focus({ preventScroll: true });
-    }
-  }
-
-  // Shows a prompt and opens the name box for it.
-  function showPrompt(view) {
-    if (phase === "gone") {
-      return;
-    }
-    currentPrompt = view;
-    run.destinillion.prompts[promptIndex] = view;
-    keepRun();
-    phase = "open";
-    // A prompt carried on after a reload keeps what was already sent.
-    const openState = session.state;
-    lastSentName = "";
-    sendCount = 0;
-    if (openState.open && typeof openState.pending === "string") {
-      lastSentName = openState.pending;
-    }
-    if (openState.open && Number.isInteger(openState.sends)) {
-      sendCount = openState.sends;
-    }
-    currentEntries = null;
-    paintCount();
-    kindElement.textContent = kindLabel(view.kind);
-    promptElement.textContent = view.text;
-    const pictureImage = pictureElement.querySelector("img");
-    if (view.imageUrl) {
-      pictureImage.src = view.imageUrl;
-      let creditText = "";
-      if (view.imageCredit) {
-        creditText = `Picture: ${view.imageCredit}`;
-      }
-      pictureElement.querySelector("figcaption").textContent = creditText;
-      pictureElement.hidden = false;
-    } else {
-      pictureImage.removeAttribute("src");
-      pictureElement.hidden = true;
-    }
-    answerElement.hidden = false;
-    if (lastSentName) {
-      sentElement.textContent = `Sent: ${lastSentName}`;
-    } else {
-      sentElement.textContent = "No answer sent yet.";
-    }
-    showMessage("");
-    stage.innerHTML = "";
-    if (combo !== null) {
-      combo.destroy();
-    }
-    const kind = view.kind;
-    namesFor(kind);
-    combo = mountNameCombo(comboElement, {
-      loadEntries: () => {
-        return Promise.resolve(loadKindEntries(kind)).then((entries) => {
-          if (currentPrompt === view) {
-            currentEntries = entries;
-          }
-          return entries;
-        });
-      },
-      suggest: (entries, typed) => {
-        return suggest(entries, typed);
-      },
-      resolve: (entries, typed) => {
-        return resolve(entries, typed);
-      },
-      onSend,
-      labelledBy: headingId,
-      placeholder: `Type a ${kindLabel(kind).toLowerCase()}'s name`,
-      sendLabel: "Send",
-      // The suggestions never cover the timer, and cover the prompt only
-      // when there is no other room.
-      keepClear: () => {
-        return [barElement, promptElement];
-      },
-    });
-    if (sendCount >= MAX_SENDS) {
-      combo.setDisabled(true);
-    }
-    scrollBelowBar(cardElement);
-    combo.focus();
-    tick();
-  }
-
-  // Shows a prompt that is already locked (a run carried on after a reload,
-  // waiting for its reveal): its words, without the name box.
-  function showLockedPrompt(view) {
-    currentPrompt = view;
-    paintCount();
-    if (view !== null) {
-      kindElement.textContent = kindLabel(view.kind);
-      promptElement.textContent = view.text;
-    } else {
-      kindElement.textContent = "";
-      promptElement.textContent = "Checking your answer.";
-    }
-    pictureElement.hidden = true;
-    answerElement.hidden = true;
-    stage.innerHTML = "";
-  }
-
-  // Shows the "loading" state while a prompt is on its way.
+  // Shows the card while the next prompt is on its way.
   function showLoading() {
-    phase = "loading";
+    setPhase("loading");
     currentPrompt = null;
+    currentAccepts = null;
     paintCount();
     kindElement.textContent = "";
-    promptElement.textContent = "Loading the prompt.";
+    promptElement.textContent = "Plotting the next course…";
     pictureElement.hidden = true;
-    answerElement.hidden = true;
     stage.innerHTML = "";
+    showMessage("");
+    paintTries();
   }
 
-  // Opens prompt promptIndex: from the server for the Daily set, from the
-  // context otherwise.
+  // Before asking again for a prompt whose hand-out may not have reached the
+  // server (isHandOutUnsure). The prompt's clock, in the log and on the
+  // server, must start when the server hands it out, not when { next } was
+  // first appended: a prompt handed out late would otherwise open with its
+  // time gone, and the server would refuse its answers. So the log up to the
+  // last lock is sent first. A server that has not handed the prompt out
+  // answers with that lock's reveal again (nothing is stored); then { next }
+  // is taken back and appended afresh, now. A server that has (it holds the
+  // longer log) refuses the shorter one, and the log stays as it is: the
+  // prompt's time has been running on both clocks since then. When the
+  // request fails, the log stays as it is and the check is made next time.
+  async function realignHandOut() {
+    const nextLength = promptStartLength();
+    if (nextLength === 0 || nextLength !== session.log.length) {
+      isHandOutUnsure = false;
+      return;
+    }
+    let isHandedOut = true;
+    try {
+      const probe = await requestTurn(nextLength - 1);
+      if (probe.reply && probe.reply.phase === "reveal") {
+        isHandedOut = false;
+      }
+    } catch (error) {
+      // A refusal (4xx) means the server holds a longer log: handed out.
+      // No answer at all says nothing: ask again next time.
+      if (!(error && error.status >= 400 && error.status < 500 && error.status !== 429)) {
+        return;
+      }
+    }
+    isHandOutUnsure = false;
+    if (isHandedOut || phase === "gone") {
+      return;
+    }
+    rewindSession(session, nextLength - 1);
+    act({ next: true });
+  }
+
+  // Opens prompt promptIndex: from the server for a server-timed run, from
+  // the context otherwise. Whatever was typed meanwhile is cleared.
   async function openPrompt() {
     showLoading();
+    combo.clear();
+    triedNames = new Set();
+    sendCount = 0;
+    offeredGuess = null;
+    currentEnding = null;
     serverDeadline = null;
     isTimingOut = false;
+    paintSlot(promptIndex, null);
+    if (isServerTurns && isHandOutUnsure) {
+      await realignHandOut();
+      if (phase !== "loading") {
+        return;
+      }
+    }
     startTimer();
     if (!isServerTurns) {
-      showPrompt(promptView(context, promptIndex));
+      showPrompt(promptView(context, promptIndex), acceptsOf(context, promptIndex));
       return;
     }
     keepRun();
@@ -1275,32 +1879,311 @@ export function play(element, run, callbacks) {
           // The time ran out while the page was closed or asleep: the
           // prompt is shown again and locked with no answer at once.
           isTimingOut = reply.isLate === true;
-          showPrompt(reply.prompt);
+          showPrompt(reply.prompt, reply.accepts);
           if (isTimingOut) {
-            lockIn();
+            currentEnding = "late";
+            lockWithNothing();
           }
         }
       } else if (reply && reply.phase === "reveal" && reply.reveal) {
         // The server already has this turn locked (a reload resumed it):
         // the prompt's words as they were shown (kept with the run), then
-        // its reveal.
+        // its reveal and flight.
         stopTimer();
         let lockedView = null;
         if (shownPrompts[promptIndex]) {
           lockedView = shownPrompts[promptIndex];
         }
         showLockedPrompt(lockedView);
-        showClockStopped();
-        showReveal(reply.reveal, Boolean(reply.isOver), reply.isLate === true);
+        showClockStopped("Locked");
+        afterReveal(reply.reveal, Boolean(reply.isOver), reply.isLate === true);
       } else {
+        isHandOutUnsure = true;
         showError("The prompt didn't come through.", openPrompt);
       }
     } catch (error) {
       if (phase === "gone") {
         return;
       }
+      isHandOutUnsure = true;
       showError(errorText(error, "The prompt needs a connection."), openPrompt, error);
     }
+  }
+
+  // Shows a prompt and opens the name box for it (the same box, with the
+  // prompt kind's word list). acceptsList: the ids that fit, or null/absent
+  // for the bonus prompt.
+  function showPrompt(view, acceptsList) {
+    if (phase === "gone") {
+      return;
+    }
+    currentPrompt = view;
+    currentAccepts = null;
+    if (Array.isArray(acceptsList) && !view.isBonus) {
+      currentAccepts = acceptsList;
+    }
+    run.destinillion.prompts[promptIndex] = view;
+    keepRun();
+    setPhase("open");
+    // A prompt carried on after a reload keeps what was already sent.
+    const openState = session.state;
+    let resumedName = null;
+    if (openState.open && Number.isInteger(openState.sends)) {
+      sendCount = openState.sends;
+    }
+    if (openState.open && typeof openState.pending === "string" && openState.pending !== "") {
+      resumedName = openState.pending;
+      triedNames.add(resumedName);
+    }
+    paintCount();
+    const kind = view.kind;
+    kindElement.textContent = kindLabel(kind);
+    promptElement.textContent = view.text;
+    const pictureImage = pictureElement.querySelector("img");
+    if (view.imageUrl) {
+      pictureImage.src = view.imageUrl;
+      let creditText = "";
+      if (view.imageCredit) {
+        creditText = `Picture: ${view.imageCredit}`;
+      }
+      pictureElement.querySelector("figcaption").textContent = creditText;
+      pictureElement.hidden = false;
+    } else {
+      pictureImage.removeAttribute("src");
+      pictureElement.hidden = true;
+    }
+    combo.setSource({ loadEntries: entriesOfOpenPrompt, placeholder: placeholderFor(kind) });
+    showMessage("");
+    paintTries();
+    let opening = `Prompt ${promptIndex + 1} of ${Math.min(totalPrompts, PROMPT_COUNT)}: ${view.text}`;
+    if (view.isBonus) {
+      opening = `Bonus boost, one try: ${view.text}`;
+    }
+    // A full stop after the prompt's words, so the time is not heard as
+    // part of them; the time is what is left (less after a reload).
+    if (!/[.?!:]$/.test(opening.trim())) {
+      opening = `${opening.trim()}.`;
+    }
+    const secondsLeft = Math.max(0, Math.ceil(millisecondsLeft() / 1000));
+    let secondsWord = "seconds";
+    if (secondsLeft === 1) {
+      secondsWord = "second";
+    }
+    announce(`${opening} ${secondsLeft} ${secondsWord}.`);
+    scrollRunIntoView();
+    keepFocusInBox();
+    tick();
+    // A reload after a fitting send: it is locked now.
+    if (resumedName !== null && currentAccepts !== null && currentAccepts.includes(answerId(resumedName))) {
+      startLock(resumedName);
+      return;
+    }
+    // A reload after the bonus's one try: it is locked now.
+    if (resumedName !== null && view.isBonus) {
+      startLock(null);
+      return;
+    }
+    if (sendCount >= MAX_SENDS) {
+      outOfTries();
+    }
+  }
+
+  // Shows a prompt that is already locked (a run carried on after a reload,
+  // waiting for its reveal): its words.
+  function showLockedPrompt(view) {
+    currentPrompt = view;
+    paintCount();
+    if (view !== null) {
+      kindElement.textContent = kindLabel(view.kind);
+      promptElement.textContent = view.text;
+    } else {
+      kindElement.textContent = "";
+      promptElement.textContent = "Checking your answer.";
+    }
+    pictureElement.hidden = true;
+    stage.innerHTML = "";
+  }
+
+  // ---- Enter ----
+
+  // Takes a name from the box (Enter, Send, or a tap on a suggestion). Every
+  // check is local, so a wrong name is told at once, with no network call:
+  //   nothing typed, a close guess ("Did you mean ...?", no try used), no
+  //   name matching, a name already tried (no try used); then the send: the
+  //   bonus's one try, a name that fits (the answer: lock and fly) or one
+  //   that does not (shake, buzz, empty box, try again).
+  function onSend(name, typed, details) {
+    if (phase !== "open") {
+      onBusy();
+      return;
+    }
+    if (millisecondsLeft() <= 0) {
+      timeUp();
+      return;
+    }
+    let isStrong = false;
+    let isHighlighted = false;
+    if (details) {
+      isStrong = details.isStrong === true;
+      isHighlighted = details.isHighlighted === true;
+    }
+    const typedText = typed.trim();
+    if (!name) {
+      offeredGuess = null;
+      if (typedText) {
+        const text = `No name matches "${typedText}".`;
+        showMessage(`${text} Fix the spelling, or pick a suggestion.`, "error");
+        announce(text);
+        combo.shake("unknown");
+        combo.selectAll();
+        playSound("tap");
+        if (isReduced) {
+          showBadge();
+        }
+      } else {
+        showMessage("Type a name first.", "info");
+        announce("Type a name first.");
+      }
+      return;
+    }
+    if (!isStrong && !isHighlighted) {
+      const isConfirmed = offeredGuess !== null && offeredGuess.typed === typed && offeredGuess.name === name;
+      if (!isConfirmed) {
+        offeredGuess = { typed, name };
+        combo.highlight(name);
+        const text = `Did you mean ${name}? Press Enter to send it.`;
+        showMessage(text, "info");
+        announce(text);
+        return;
+      }
+    }
+    offeredGuess = null;
+    if (triedNames.has(name)) {
+      const text = `You tried ${name} already.`;
+      showMessage(text, "error");
+      announce(text);
+      combo.selectAll();
+      playSound("tap");
+      return;
+    }
+    if (sendCount >= MAX_SENDS) {
+      outOfTries();
+      return;
+    }
+    if (currentPrompt !== null && currentPrompt.isBonus) {
+      sendBonus(name);
+      return;
+    }
+    if (!act({ a: name })) {
+      showMessage("That answer couldn't be taken.", "error");
+      return;
+    }
+    sendCount = sendCount + 1;
+    triedNames.add(name);
+    // A prompt with no list of fitting ids (an older server) takes its first
+    // name as the answer, as the bonus does.
+    if (currentAccepts === null || currentAccepts.includes(answerId(name))) {
+      startLock(name);
+      return;
+    }
+    wrongName(name);
+  }
+
+  // A known name that does not fit: shake, buzz, the box empties and keeps
+  // the focus, and the player tries again at once.
+  function wrongName(name) {
+    combo.clear();
+    combo.shake("wrong");
+    playSound("wrong");
+    showBadge();
+    wobbleShip();
+    const left = Math.max(0, Math.ceil(millisecondsLeft() / 1000));
+    showMessage(`${name} doesn't fit. Try another.`, "error");
+    paintTries();
+    let secondWord = "seconds";
+    if (left === 1) {
+      secondWord = "second";
+    }
+    announce(`${name} doesn't fit. Try another. ${left} ${secondWord} left.`);
+    if (sendCount >= MAX_SENDS) {
+      outOfTries();
+    }
+  }
+
+  // The ship wobbles for a name that does not fit (the scene keeps still
+  // with reduced motion).
+  function wobbleShip() {
+    if (scene !== null) {
+      scene.showWrong();
+    }
+  }
+
+  // Every try on this prompt is used: it ends with nothing (no button: the
+  // ship stalls and the run goes on).
+  function outOfTries() {
+    if (phase !== "open") {
+      return;
+    }
+    currentEnding = "tries";
+    const text = `That's all ${MAX_SENDS} tries for this prompt.`;
+    showMessage(text, "error");
+    lockWithNothing();
+  }
+
+  // The bonus prompt's one try: sent, then locked at once; the reveal says
+  // whether it was right.
+  function sendBonus(name) {
+    if (!act({ a: name })) {
+      showMessage("That answer couldn't be taken.", "error");
+      return;
+    }
+    sendCount = sendCount + 1;
+    triedNames.add(name);
+    startLock(null);
+  }
+
+  // ---- Locking ----
+
+  // A fitting answer (fittingName), or the bonus's one try (null): the
+  // engines light while the prompt is locked and its reveal fetched.
+  function startLock(fittingName) {
+    setPhase("locking");
+    stopTimer();
+    showClockStopped("Locked");
+    combo.clear();
+    triesElement.textContent = "";
+    if (fittingName !== null) {
+      combo.flashFit();
+      playSound("correct");
+      showMessage(`${fittingName} fits!`, "ok");
+    } else {
+      showMessage("Sent. Let's see…", "info");
+    }
+    if (scene !== null) {
+      scene.ignite();
+    }
+    lockWhenAllowed();
+  }
+
+  // Locks the open prompt once it is LOCK_AFTER_MILLISECONDS old (never
+  // sooner than the rules allow), then gets its reveal.
+  async function lockWhenAllowed() {
+    const waitMilliseconds = LOCK_AFTER_MILLISECONDS - session.turnElapsed();
+    if (waitMilliseconds > 0) {
+      await wait(waitMilliseconds);
+    }
+    if (phase !== "locking") {
+      return;
+    }
+    if (!act({ lock: true })) {
+      showError("The prompt couldn't be closed.", null);
+      return;
+    }
+    if (!isServerTurns) {
+      afterReveal(revealView(context, session.state, promptIndex), session.over, false);
+      return;
+    }
+    await fetchReveal();
   }
 
   // Whether the open prompt may be locked now: once it is open, or while it
@@ -1319,36 +2202,18 @@ export function play(element, run, callbacks) {
     return false;
   }
 
-  // The time is up: send a clear match still in the box (unless the tab was
-  // hidden past the deadline or the page noticed too late), then lock in.
+  // The time is up: the prompt locks with whatever was last sent (which
+  // never fits, or it would be locked already), so it flies nothing. Text
+  // still in the box is not sent.
   function timeUp() {
     if (!canLockNow()) {
       return;
     }
-    timerStatus.textContent = "Time's up";
-    const isNoticedInTime = millisecondsLeft() > -LATE_SEND_MILLISECONDS;
-    if (phase === "open" && !isTimingOut && !document.hidden && isNoticedInTime && combo !== null && currentEntries !== null && sendCount < MAX_SENDS) {
-      const typed = combo.typedText();
-      if (typed.trim()) {
-        const result = resolve(currentEntries, typed);
-        if (result && result.name && result.isStrong && result.name !== lastSentName) {
-          if (act({ a: result.name })) {
-            lastSentName = result.name;
-            sendCount = sendCount + 1;
-          }
-        }
-      }
+    if (currentEnding === null) {
+      currentEnding = "time";
     }
-    lockIn();
-  }
-
-  // Shows the clock as stopped between prompts, so a frozen count is not
-  // mistaken for time running.
-  function showClockStopped() {
-    secondsElement.textContent = "Locked";
-    timerElement.classList.remove("is-low");
-    timerElement.classList.add("is-stopped");
-    fillElement.style.transform = "scaleX(0)";
+    timerStatus.textContent = "Time's up";
+    lockWithNothing();
   }
 
   // Daily: takes back whatever was sent for the open prompt (it never
@@ -1357,48 +2222,48 @@ export function play(element, run, callbacks) {
   // log carries on from there.
   function dropAnswers() {
     rewindSession(session, promptStartLength());
-    lastSentName = "";
     sendCount = 0;
   }
 
-  // Closes the open prompt with the last answer sent and shows its reveal.
-  // Daily, once the prompt's time ran out on the server's clock
-  // (isTimingOut): with no answer, "Time ran out".
-  async function lockIn() {
+  // Locks the open prompt with nothing that fits (time out, tries used up,
+  // or the time ran out while the page was away) and gets its reveal.
+  async function lockWithNothing() {
     if (!canLockNow()) {
       return;
     }
     stopTimer();
-    showClockStopped();
-    phase = "locking";
-    if (combo !== null) {
-      combo.setDisabled(true);
-    }
-    lockButton.disabled = true;
+    showClockStopped("Time's up");
+    setPhase("locking");
+    triesElement.textContent = "";
     if (isTimingOut) {
       dropAnswers();
-      timerStatus.textContent = "Time ran out";
-      sentElement.textContent = "Time ran out, so this prompt scores 0.";
-    } else if (lastSentName) {
-      sentElement.textContent = `Locked in: ${lastSentName}`;
-    } else {
-      sentElement.textContent = "Locked in with no answer.";
     }
-    act({ lock: true });
+    if (!act({ lock: true })) {
+      showError("The prompt couldn't be closed.", null);
+      return;
+    }
     if (!isServerTurns) {
-      const reveal = revealView(context, session.state, promptIndex);
-      showReveal(reveal, session.over);
+      afterReveal(revealView(context, session.state, promptIndex), session.over, false);
       return;
     }
     await fetchReveal();
   }
 
-  // Asks the server for the reveal of the prompt just locked.
-  // When the server says the answer came after the prompt's time ran out
-  // (409 too_slow), the prompt is locked again with no answer: it scores 0
-  // and the run goes on.
+  // Asks the server for the reveal of the prompt just locked. After a few
+  // seconds the card says it is waiting. When the server says the answer
+  // came after the prompt's time ran out (409 too_slow), the prompt is
+  // locked again with no answer: it scores 0 and the run goes on.
   async function fetchReveal() {
-    phase = "locking";
+    setPhase("locking");
+    if (waitingTimer !== null) {
+      clearTimeout(waitingTimer);
+    }
+    waitingTimer = setTimeout(() => {
+      waitingTimer = null;
+      if (phase === "locking") {
+        showMessage("Waiting for the server…", "info");
+      }
+    }, SERVER_WAIT_MILLISECONDS);
     try {
       const turnReply = await requestTurn();
       if (phase === "gone") {
@@ -1406,7 +2271,7 @@ export function play(element, run, callbacks) {
       }
       const reply = turnReply.reply;
       if (reply && reply.phase === "reveal" && reply.reveal) {
-        showReveal(reply.reveal, Boolean(reply.isOver), reply.isLate === true);
+        afterReveal(reply.reveal, Boolean(reply.isOver), reply.isLate === true);
       } else {
         showError("The answer didn't come through.", fetchReveal);
       }
@@ -1426,9 +2291,9 @@ export function play(element, run, callbacks) {
   // and the answer back, locks again with no answer, and asks for the reveal.
   function relockTimedOut() {
     isTimingOut = true;
+    currentEnding = "late";
     dropAnswers();
     timerStatus.textContent = "Time ran out";
-    sentElement.textContent = "Time ran out, so this prompt scores 0.";
     if (!act({ lock: true })) {
       showError("The prompt couldn't be closed.", null);
       return;
@@ -1436,55 +2301,206 @@ export function play(element, run, callbacks) {
     fetchReveal();
   }
 
-  // Shows a reveal, moves the focus to its heading (Next is the next stop)
-  // and, after the last prompt of a Daily run, tells host.js it is over.
-  // isLate: the server took the lock after the prompt's time ran out (it
-  // scores 0, "Time ran out").
-  async function showReveal(serverReveal, isLast, isLate) {
-    phase = "reveal";
+  // ---- After the reveal: fly (or stall), then the next prompt by itself ----
+
+  // Takes a reveal: records it, flies the ship by its distance (or stalls),
+  // and then opens the next prompt (after the last, the finale and the
+  // score page). isLast: the run is over; isLate: the server took the lock
+  // after the prompt's time ran out (it scores 0, "Time ran out").
+  async function afterReveal(serverReveal, isLast, isLate) {
+    if (phase === "gone") {
+      return;
+    }
+    if (waitingTimer !== null) {
+      clearTimeout(waitingTimer);
+      waitingTimer = null;
+    }
     let reveal = serverReveal;
     if (isLate) {
       reveal = { ...serverReveal, isTimedOut: true };
+      currentEnding = "late";
+    }
+    if (currentPrompt === null && shownPrompts[promptIndex]) {
+      currentPrompt = shownPrompts[promptIndex];
     }
     run.destinillion.reveals[promptIndex] = reveal;
+    if (currentEnding !== null && !reveal.isRight) {
+      run.destinillion.endings[promptIndex] = currentEnding;
+    }
     keepRun();
-    answerElement.hidden = true;
-    if (combo !== null) {
-      combo.destroy();
-      combo = null;
-    }
-    let kind = "curated";
-    if (currentPrompt !== null) {
-      kind = currentPrompt.kind;
-    }
-    const names = await namesFor(kind);
-    if (phase !== "reveal") {
-      return;
-    }
-    const revealHeadingId = `${uniqueId}-reveal-${promptIndex}`;
-    stage.innerHTML = revealHtml(reveal, names, isLast, revealHeadingId);
-    hydrateIcons(stage);
-    const nextButton = stage.querySelector("[data-dn-next]");
-    nextButton.addEventListener("click", () => {
-      if (isLast) {
-        callbacks.done();
-      } else {
-        nextPrompt();
-      }
-    });
-    const revealHeading = stage.querySelector(".dn-reveal-heading");
-    revealHeading.focus({ preventScroll: true });
-    scrollBelowBar(stage);
+    setPhase("flying");
+    showMessage("");
+    paintSlot(promptIndex, reveal);
     if (isLast) {
+      // The score is sent now, while the last flight and the finale play.
       reportOver();
     }
-  }
-
-  // Opens the next prompt.
-  function nextPrompt() {
-    if (phase !== "reveal") {
+    if (revealDistance(reveal) > 0) {
+      await flyFor(reveal);
+    } else {
+      await stallFor(reveal);
+    }
+    if (phase === "gone") {
       return;
     }
+    if (isLast) {
+      await finale();
+      return;
+    }
+    await whenVisible();
+    if (phase !== "flying") {
+      return;
+    }
+    nextPrompt();
+  }
+
+  // What the toast and the screen reader say about how rare a right answer
+  // was: "About 1 in 48 players", "Our guess: about 1 in 48 players", "First
+  // ever: no Guardian had named it", plus "Early days" when few played.
+  function shareWords(reveal) {
+    if (reveal.isFirstEver) {
+      return "First ever: no Guardian had named it before";
+    }
+    let words = oneInText(reveal.shareBasisPoints);
+    if (isGuessed(reveal)) {
+      words = `Our guess: ${words.toLowerCase()}`;
+    }
+    if (reveal.isEarly) {
+      words = `${words} (early days)`;
+    }
+    return words;
+  }
+
+  // A right answer (or the bonus): the toast, the sounds, the flight, the
+  // card on arrival, and a short rest.
+  async function flyFor(reveal) {
+    const fromDistance = totalDistance;
+    const gained = revealDistance(reveal);
+    const toDistance = fromDistance + gained;
+    totalDistance = toDistance;
+    let tierName = reveal.tier;
+    let tierLabel = reveal.tierLabel;
+    if (reveal.isBonus) {
+      tierName = "bonus";
+      tierLabel = "Bonus boost";
+    }
+    if (!Object.hasOwn(FLIGHT_MILLISECONDS, tierName)) {
+      tierName = "common";
+    }
+    const passedStops = stopsBetween(fromDistance, toDistance);
+    let answerName = "";
+    if (reveal.answer) {
+      answerName = reveal.answer;
+    }
+    let shareHtml = "";
+    let spokenShare = "";
+    if (reveal.isBonus) {
+      shareHtml = `<p class="dn-toast-share">Right answer</p>`;
+    } else {
+      spokenShare = shareWords(reveal);
+      shareHtml = `<p class="dn-toast-share">${escapeHtml(spokenShare)}</p>`;
+    }
+    showToast(`<p class="dn-toast-head">${tierChipHtml(tierName, tierLabel)}<strong class="dn-toast-gain">+${escapeHtml(formatNumber(gained))}</strong></p><p class="dn-toast-name">${escapeHtml(answerName)}</p>${shareHtml}`, tierName);
+    // A ship that rested at a stop leaves it now ("Leaving Mars"); the card
+    // names each stop the flight passes (onStopPassed), then where it rests.
+    if (isAtStop(fromDistance)) {
+      const leftStop = STOPS[stopIndexForDistance(fromDistance)];
+      paintCard({ overline: "Leaving", title: leftStop.title, line: leftStop.line });
+    }
+    // One message for the whole event.
+    let spoken = `${tierLabel}. ${answerName}, ${spokenShare.toLowerCase()}.`;
+    if (reveal.isBonus) {
+      spoken = `Bonus right: ${answerName}.`;
+      playSound("correct");
+    }
+    spoken = `${spoken} Flew ${formatNumber(gained)}, total ${formatNumber(toDistance)}. ${passedSentence(toDistance, passedStops)}`;
+    announce(spoken.trim());
+    playSound(FLIGHT_SOUNDS[tierName]);
+    let duration = FLIGHT_MILLISECONDS[tierName];
+    if (isReduced) {
+      duration = CUT_MILLISECONDS;
+    }
+    shownDistance = toDistance;
+    countMeter(fromDistance, toDistance, duration);
+    if (scene !== null) {
+      await settleWithin(scene.flyTo(toDistance, tierName), duration + 2500, null);
+    } else {
+      await wait(duration);
+    }
+    if (phase === "gone") {
+      return;
+    }
+    // On a phone the toast takes the name card's place while it shows: it
+    // goes as the ship lands, so the card ("Arrived Io") shows for the rest.
+    if (narrowQuery.matches) {
+      hideToast();
+    }
+    paintJourney(toDistance);
+    if (passedStops.length > 0) {
+      playSound("arrive");
+    }
+    let hold = CRUISE_HOLD_MILLISECONDS;
+    if (passedStops.length > 0 && isReduced) {
+      hold = REDUCED_ARRIVE_HOLD_MILLISECONDS;
+    } else if (passedStops.length > 0) {
+      hold = ARRIVE_HOLD_MILLISECONDS;
+    } else if (isReduced) {
+      hold = REDUCED_CRUISE_HOLD_MILLISECONDS;
+    }
+    await wait(hold);
+    hideToast();
+  }
+
+  // Nothing fitted (time out, tries used up, or a wrong bonus try): the ship
+  // stalls, with the reason in a toast, then a short rest.
+  async function stallFor(reveal) {
+    let headline = "Time ran out";
+    let spoken = "Time ran out. No distance.";
+    if (reveal.isBonus) {
+      let rightAnswer = "";
+      if (reveal.rightAnswer) {
+        rightAnswer = reveal.rightAnswer;
+      }
+      headline = `The answer was ${rightAnswer}`;
+      spoken = `Not this time: the answer was ${rightAnswer}. No boost.`;
+      if (!reveal.answer) {
+        headline = `Time ran out: it was ${rightAnswer}`;
+        spoken = `Time ran out. The answer was ${rightAnswer}. No boost.`;
+      }
+      if (reveal.answer) {
+        combo.shake("wrong");
+        playSound("wrong");
+        showBadge();
+      }
+    } else if (currentEnding === "tries") {
+      headline = "Out of tries";
+      spoken = `That's all ${MAX_SENDS} tries. No distance.`;
+    } else if (currentEnding === "late") {
+      headline = "Time ran out while you were away";
+      spoken = "The time for this prompt ran out while you were away. No distance.";
+    }
+    showToast(`<p class="dn-toast-head">${tierChipHtml("none", "Stalled")}<strong class="dn-toast-gain">+0</strong></p><p class="dn-toast-name">${escapeHtml(headline)}</p>`, "none");
+    announce(spoken);
+    playSound("timeout");
+    if (scene !== null) {
+      await settleWithin(scene.showStall(), STALL_MILLISECONDS + 1500, null);
+    } else {
+      await wait(STALL_MILLISECONDS);
+    }
+    if (phase === "gone") {
+      return;
+    }
+    let hold = STALL_HOLD_MILLISECONDS;
+    if (isReduced) {
+      hold = REDUCED_STALL_HOLD_MILLISECONDS;
+    }
+    await wait(hold);
+    hideToast();
+  }
+
+  // Opens the next prompt: { next } is appended now (after the flight, with
+  // the tab visible), so the next prompt's clock starts only now.
+  function nextPrompt() {
     if (!act({ next: true })) {
       showError("The next prompt couldn't be opened.", null);
       return;
@@ -1492,6 +2508,40 @@ export function play(element, run, callbacks) {
     promptIndex = promptIndex + 1;
     openPrompt();
   }
+
+  // The end of the run: the final card, the crane up over the route, then
+  // the score page (host.js), with no button to press.
+  async function finale() {
+    setPhase("finale");
+    stopTimer();
+    showClockStopped("Done");
+    const finalDistance = totalDistance;
+    // Typing during the last flight is cleared: there is nothing left to
+    // answer (the box stays mounted and focused).
+    combo.clear();
+    combo.setSource({ loadEntries: noEntries, placeholder: "No more prompts" });
+    paintCard({ overline: "Journey's end", title: restTitle(finalDistance), line: `${formatNumber(finalDistance)} · ${astronomicalUnitsText(finalDistance)}` });
+    paintDistance(finalDistance);
+    journeyElement.setAttribute("aria-label", journeyLabel(finalDistance));
+    kindElement.textContent = "";
+    promptElement.textContent = "Journey's end";
+    pictureElement.hidden = true;
+    showMessage(`You flew ${formatNumber(finalDistance)}. Your results are coming.`, "ok");
+    announce(`Journey's end. You flew ${formatNumber(finalDistance)} and reached ${placeWords(finalDistance)}.`);
+    playSound("finish");
+    if (scene !== null) {
+      await settleWithin(scene.showFinish(finalDistance), 3000, null);
+    } else {
+      await wait(FINALE_HOLD_MILLISECONDS);
+    }
+    await wait(FINALE_HOLD_MILLISECONDS);
+    if (phase !== "finale") {
+      return;
+    }
+    callbacks.done();
+  }
+
+  // ---- Errors ----
 
   // Goes back to the start page and has it start a game at once (see
   // pendingStartId and mountIntro), or just reloads the page when host.js
@@ -1514,11 +2564,13 @@ export function play(element, run, callbacks) {
   function showError(text, retry, error) {
     stopTimer();
     const previousPhase = phase;
-    phase = "error";
-    answerElement.hidden = true;
-    if (combo !== null) {
-      combo.setDisabled(true);
+    setPhase("error");
+    if (waitingTimer !== null) {
+      clearTimeout(waitingTimer);
+      waitingTimer = null;
     }
+    showMessage("");
+    triesElement.textContent = "";
     let errorCode = "";
     if (error && typeof error.code === "string") {
       errorCode = error.code;
@@ -1537,7 +2589,7 @@ export function play(element, run, callbacks) {
     }
     let leaveHtml = `<button class="btn btn-outline" type="button" data-dn-leave>Back to the start</button>`;
     if (session.over) {
-      leaveHtml = `<button class="btn btn-outline" type="button" data-dn-score><span data-icon="trophy" aria-hidden="true"></span>See your score</button>`;
+      leaveHtml = `<button class="btn btn-outline" type="button" data-dn-score><span data-icon="trophy" aria-hidden="true"></span>See your results</button>`;
     } else if (errorCode === "day_over") {
       leaveHtml = `<button class="btn btn-primary" type="button" data-dn-start="${escapeHtml(definition.id)}"><span data-icon="play" aria-hidden="true"></span>Play today's new set</button>`;
     } else if (errorCode === "played_today" && unlimitedId !== null) {
@@ -1577,6 +2629,7 @@ export function play(element, run, callbacks) {
       // Asking again is safe: the server answers the same log the same way.
       retryButton.addEventListener("click", () => {
         stage.innerHTML = "";
+        combo.focus();
         retry();
       });
     }
@@ -1604,14 +2657,17 @@ export function play(element, run, callbacks) {
       });
     }
     stage.querySelector(".dn-reveal-heading").focus({ preventScroll: true });
+    scrollBelowBar(stage);
   }
 
-  // Daily: asks the server how much time the open prompt has left (a tab
-  // that was hidden, or a phone that slept, may have missed its deadline).
-  // Time that ran out on the server's clock locks the prompt with no answer
-  // ("Time ran out", 0 points) and the run goes on; otherwise the deadline
-  // follows the server's count. A failed request changes nothing: the
-  // page's own clock goes on.
+  // ---- The tab and the keyboard ----
+
+  // Asks the server how much time the open prompt has left (a tab that was
+  // hidden, or a phone that slept, may have missed its deadline). Time that
+  // ran out on the server's clock locks the prompt with no answer ("Time
+  // ran out", 0) and the run goes on; otherwise the deadline follows the
+  // server's count. A failed request changes nothing: the page's own clock
+  // goes on.
   async function checkWithServer() {
     const openIndex = promptIndex;
     let turnReply;
@@ -1630,7 +2686,8 @@ export function play(element, run, callbacks) {
     takeServerTime(turnReply);
     if (reply.isLate === true) {
       isTimingOut = true;
-      lockIn();
+      currentEnding = "late";
+      lockWithNothing();
       return;
     }
     tick();
@@ -1638,8 +2695,9 @@ export function play(element, run, callbacks) {
 
   // A tab coming back into view checks the clock at once (a hidden tab's
   // timers run late), so a prompt that ran out while hidden is locked with
-  // the answer sent in time, and nothing typed is sent; the Daily set also
-  // asks the server what happened meanwhile (checkWithServer).
+  // nothing, and nothing typed is sent; a server-timed run also asks the
+  // server what happened meanwhile (checkWithServer). A flight that ended
+  // while the tab was hidden carries on to the next prompt now.
   function onVisibilityChange() {
     if (document.hidden) {
       return;
@@ -1650,60 +2708,57 @@ export function play(element, run, callbacks) {
     if (phase === "open" && isServerTurns) {
       checkWithServer();
     }
-  }
-
-  // Enter anywhere on the page presses Next while a reveal shows, unless the
-  // player is on a control, or a replay or a dialog is open.
-  function onKeyDown(event) {
-    if (event.key !== "Enter" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
-      return;
-    }
-    if (phase !== "reveal") {
-      return;
-    }
-    if (document.body.classList.contains("replaying") || document.querySelector(".modal-backdrop:not(.hidden)")) {
-      return;
-    }
-    const target = event.target;
-    if (target instanceof HTMLElement && target.matches("input, textarea, select, button, a")) {
-      return;
-    }
-    const nextButton = stage.querySelector("[data-dn-next]");
-    if (nextButton) {
-      event.preventDefault();
-      nextButton.click();
+    const waiters = visibilityWaiters;
+    visibilityWaiters = [];
+    for (const resolveWaiter of waiters) {
+      resolveWaiter();
     }
   }
 
-  lockButton.addEventListener("click", () => {
-    if (phase === "open" && session.turnElapsed() >= LOCK_DELAY_MILLISECONDS) {
-      lockIn();
-    }
-  });
   document.addEventListener("visibilitychange", onVisibilityChange);
-  document.addEventListener("keydown", onKeyDown);
-  // Unlimited is over the moment its last prompt is locked; the Daily set
-  // waits for the server's last reveal (see showReveal).
+  element.addEventListener("keydown", unlockSound, true);
+  element.addEventListener("pointerdown", unlockSound, true);
+  // A run that holds its whole context is over the moment its last prompt is
+  // locked; a server-timed run waits for the server's last reveal (see
+  // afterReveal).
   const stopListening = session.on("over", () => {
     if (!isServerTurns) {
       reportOver();
     }
   });
 
+  // ---- Start, or carry on after a reload ----
+
+  // Fills in what a resumed run had already shown: the flight log and the
+  // ship's place.
+  function paintResumed() {
+    shownReveals.forEach((reveal, revealIndex) => {
+      if (reveal) {
+        paintSlot(revealIndex, reveal);
+      }
+    });
+    paintJourney(totalDistance);
+  }
+
   // Carries on a run after a reload (run.resumed): the server says where it
-  // stands from the kept log. An open prompt is asked for again (with the
-  // time the server has left on it); a prompt whose lock was the last move
-  // gets its reveal (or, if the lock came too late, is locked again with no
-  // answer).
-  function resumeRun() {
+  // stands from the kept log. The ship is placed at once (no flights are
+  // replayed). An open prompt is asked for again (with the time the server
+  // has left on it); a prompt whose lock was the last move gets its reveal
+  // and flight, or, when that reveal was already shown (a reload during the
+  // flight), its toast for a moment, and the run goes on.
+  async function resumeRun() {
     const state = session.state;
     let lockedCount = 0;
     if (Array.isArray(state.results)) {
       lockedCount = state.results.length;
     }
-    timerStatus.textContent = "Carrying on with today's run";
+    paintResumed();
+    announce("Carrying on with today's run.");
     if (state.open && !session.over) {
       promptIndex = lockedCount;
+      // A kept log that ends in { next }: its hand-out may never have
+      // reached the server (see realignHandOut).
+      isHandOutUnsure = true;
       openPrompt();
       return;
     }
@@ -1713,10 +2768,43 @@ export function play(element, run, callbacks) {
       lockedView = shownPrompts[promptIndex];
     }
     showLockedPrompt(lockedView);
-    showClockStopped();
-    fetchReveal();
+    showClockStopped("Locked");
+    const shownReveal = shownReveals[promptIndex];
+    if (!shownReveal) {
+      fetchReveal();
+      return;
+    }
+    // Its reveal was shown before the reload: its distance is already in
+    // the total. The toast shows for a moment, then the run goes on.
+    setPhase("flying");
+    if (shownReveal.isRight) {
+      let tierName = shownReveal.tier;
+      let tierLabel = shownReveal.tierLabel;
+      if (shownReveal.isBonus) {
+        tierName = "bonus";
+        tierLabel = "Bonus boost";
+      }
+      showToast(`<p class="dn-toast-head">${tierChipHtml(tierName, tierLabel)}<strong class="dn-toast-gain">+${escapeHtml(formatNumber(revealDistance(shownReveal)))}</strong></p>`, tierName);
+    }
+    await wait(1000);
+    hideToast();
+    if (phase !== "flying") {
+      return;
+    }
+    if (session.over) {
+      reportOver();
+      await finale();
+      return;
+    }
+    await whenVisible();
+    if (phase === "flying") {
+      nextPrompt();
+    }
   }
 
+  paintJourney(totalDistance);
+  paintCount();
+  combo.focus();
   if (isServerTurns && !(totalPrompts > 0)) {
     showError("This set couldn't be read.", null);
   } else if (resumed !== null && resumed !== undefined && isServerTurns) {
@@ -1731,11 +2819,37 @@ export function play(element, run, callbacks) {
       stopTimer();
       stopListening();
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      document.removeEventListener("keydown", onKeyDown);
-      if (combo !== null) {
-        combo.destroy();
-        combo = null;
+      element.removeEventListener("keydown", unlockSound, true);
+      element.removeEventListener("pointerdown", unlockSound, true);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener("resize", onViewportResize);
       }
+      motionQuery.removeEventListener("change", onMotionChange);
+      motionWatcher.disconnect();
+      sizeWatcher.disconnect();
+      stopFollowingSettings();
+      soundToggle.destroy();
+      player.dispose();
+      if (badgeTimer !== null) {
+        clearTimeout(badgeTimer);
+      }
+      if (waitingTimer !== null) {
+        clearTimeout(waitingTimer);
+      }
+      if (meterFrame !== null) {
+        cancelAnimationFrame(meterFrame);
+      }
+      visibilityWaiters = [];
+      if (scene !== null) {
+        scene.dispose();
+        scene = null;
+      }
+      scenePromise.then((lateScene) => {
+        if (lateScene !== null) {
+          lateScene.dispose();
+        }
+      });
+      combo.destroy();
     },
   };
 }
@@ -1764,35 +2878,48 @@ function runReveals(run) {
   return reveals;
 }
 
-// The prompt text of a finished run's prompt, from the play screen or the context.
-function runPromptText(run, turnIndex) {
+// The prompt view of a finished run's prompt, from the play screen or the
+// context, or null.
+function runPromptView(run, turnIndex) {
   if (run.destinillion && Array.isArray(run.destinillion.prompts)) {
     const view = run.destinillion.prompts[turnIndex];
     if (view && view.text) {
-      return view.text;
+      return view;
     }
   }
   if (contextParts(run.context).hasPrompts) {
     try {
       const view = promptView(run.context, turnIndex);
       if (view && view.text) {
-        return view.text;
+        return view;
       }
     } catch {
-      return "";
+      return null;
     }
   }
-  return "";
+  return null;
 }
 
-// What a right answer was scored as, for the score page's "Scored as"
-// column: the share its tier came from ("About 1 in 12 players"), or "Our
-// guess: ..." when no counted player had given it yet (the share is then
-// the data guess alone, as in Unlimited, whose sets never use counts).
+// Why a prompt that flew nothing ended ("time", "tries", "late"), from the
+// play screen, or null.
+function runEnding(run, turnIndex) {
+  if (run.destinillion && Array.isArray(run.destinillion.endings)) {
+    const ending = run.destinillion.endings[turnIndex];
+    if (typeof ending === "string") {
+      return ending;
+    }
+  }
+  return null;
+}
+
+// What a right answer was scored as, for the Players column: "2.1% · about
+// 1 in 48", or "Our guess: 2.1% · about 1 in 48" when no counted player had
+// given it yet (the share is then the data guess alone, as in Unlimited,
+// whose sets never use counts).
 function scoredAsText(reveal) {
-  const share = oneInText(reveal.shareBasisPoints);
+  const share = `${percentText(reveal.shareBasisPoints)} · ${oneInText(reveal.shareBasisPoints).toLowerCase()}`;
   if (isGuessed(reveal)) {
-    return `Our guess: ${share.toLowerCase()}`;
+    return `Our guess: ${share}`;
   }
   return share;
 }
@@ -1809,17 +2936,101 @@ function isCountedDaily(run) {
   return Boolean(run.definition && run.definition.daily && run.ticket && !run.custom);
 }
 
-// The look back on the score page: Prompt, Your answer, Tier, Base, Scored
-// as, then a note on what "Scored as" means, Copy result and (Daily) the
-// time to the next set. "Scored as" is the share the tier came from, frozen
-// with the set (for the Daily set, when the day's set was made, the same for
-// everyone). bindSummary adds, for the Daily set and clearly labelled, how
-// many counted players have given the answer now. On narrow screens each row
-// shows as a card, so no column hides off to the side.
+// The "Your answer" cell's words for a prompt that flew nothing: "Time ran
+// out", "Time ran out (last try: Thorn)", "Out of tries (last try: Thorn)"
+// or "Time ran out while you were away".
+function missedAnswerText(reveal, ending) {
+  let lastTry = "";
+  if (reveal.answer) {
+    lastTry = ` (last try: ${reveal.answer})`;
+  }
+  if (ending === "tries") {
+    return `Out of tries${lastTry}`;
+  }
+  if (ending === "late") {
+    return "Time ran out while you were away";
+  }
+  return `Time ran out${lastTry}`;
+}
+
+// The headline: "You flew 3,550 and reached Titan, Saturn." or, past the
+// end, "You flew 7,300: 300 past Kepler, beyond the edge of the system."
+function headlineText(distance) {
+  if (distance > ROUTE_END) {
+    return `You flew ${formatNumber(distance)}: ${formatNumber(distance - ROUTE_END)} past Kepler, beyond the edge of the system.`;
+  }
+  if (distance === 0) {
+    return "Your ship stayed at the Tower this time.";
+  }
+  return `You flew ${formatNumber(distance)} and reached ${placeWords(distance)}.`;
+}
+
+// The route overview: a track from the Tower to Kepler (or further, for a
+// run past the end) with the stops as ticks, each answer's leg in its
+// tier's colour, and the ship where it stopped. A picture with one label
+// for screen readers; the table below says the same in full.
+function routeHtml(reveals, distance) {
+  const trackEnd = Math.max(ROUTE_END, distance);
+  // A distance as a percentage along the track.
+  function percentOf(value) {
+    return `${((value / trackEnd) * 100).toFixed(2)}%`;
+  }
+  const legs = [];
+  let legStart = 0;
+  reveals.forEach((reveal) => {
+    const gained = revealDistance(reveal);
+    if (gained > 0) {
+      let tierId = reveal.tier;
+      if (reveal.isBonus) {
+        tierId = "bonus";
+      }
+      legs.push(`<span class="dn-route-leg" data-tier="${escapeHtml(tierId)}" style="left: ${percentOf(legStart)}; width: ${percentOf(gained)}"></span>`);
+      legStart = legStart + gained;
+    }
+  });
+  const ticks = STOPS.filter((stop) => {
+    return stop.kind === "stop";
+  })
+    .map((stop) => {
+      let reachedAttribute = "false";
+      if (stop.distance <= distance) {
+        reachedAttribute = "true";
+      }
+      return `<span class="dn-route-stop" data-reached="${reachedAttribute}" style="left: ${percentOf(stop.distance)}"></span>`;
+    })
+    .join("");
+  const label = `The route from the Tower to Kepler. ${journeyLabel(distance).replace("Your ship", "Your ship stopped")}.`;
+  let endLabel = "Kepler";
+  if (distance > ROUTE_END) {
+    endLabel = "Beyond the edge";
+  }
+  return `
+    <figure class="dn-route" role="img" aria-label="${escapeHtml(label)}">
+      <div class="dn-route-track">${ticks}${legs.join("")}<span class="dn-route-ship" style="left: ${percentOf(distance)}"></span></div>
+      <div class="dn-route-labels"><span>The Tower</span><span class="dn-route-where">${escapeHtml(routeWhere(distance))} · ${escapeHtml(astronomicalUnitsText(distance))}</span><span>${escapeHtml(endLabel)}</span></div>
+    </figure>`;
+}
+
+// Where the ship stopped, for the route overview's middle label: the stop
+// it rests at ("Io", "The Tower" at 0), "Past Titan" in open space after
+// it, or "Beyond the edge".
+function routeWhere(distance) {
+  return restTitle(distance);
+}
+
+// The look back on the score page (host.js's "Your journey" panel shows the
+// total above it): the headline, the "further than" line (ranked Daily, from
+// stats), a local streak, the route overview, and a table of each answer:
+// Prompt, Your answer, Tier, Distance and Players (the share it was scored
+// as, frozen with the set). bindSummary adds, for the Daily set and clearly
+// labelled, how many counted players have given the answer now, and each
+// row's other answers. Then Share result, and the time to the next set. On
+// narrow screens each row shows as a card, so no column hides off to the
+// side.
 export function summaryHtml(run) {
   const reveals = runReveals(run);
   const isDaily = Boolean(run.definition && run.definition.daily);
-  let rarest = null;
+  const distance = totalDistanceOf(reveals);
   // Whether any right answer was scored from the data guess ("Our guess"),
   // so the note says what that means.
   let hasGuess = false;
@@ -1828,72 +3039,79 @@ export function summaryHtml(run) {
       if (!reveal) {
         return "";
       }
-      const promptText = runPromptText(run, turnIndex);
+      const view = runPromptView(run, turnIndex);
+      let promptText = "";
+      if (view !== null) {
+        promptText = view.text;
+      }
       let promptLabel = `${turnIndex + 1}`;
       if (reveal.isBonus) {
         promptLabel = "Bonus";
       }
-      let answerHtml = `<span class="muted">No answer</span>`;
-      if (reveal.isTimedOut) {
-        answerHtml = `<span class="muted">Time ran out</span>`;
-      } else if (reveal.answer) {
-        answerHtml = escapeHtml(reveal.answer);
-      }
+      let answerHtml = "";
       let tierHtml = "";
       let playersHtml = "";
+      let moreHtml = "";
       if (reveal.isBonus) {
-        if (reveal.isRight) {
-          tierHtml = tierChipHtml("bonus", "Right");
-        } else {
-          tierHtml = tierChipHtml("none", "Missed");
-        }
         let rightAnswer = "";
         if (reveal.rightAnswer) {
           rightAnswer = reveal.rightAnswer;
         }
+        if (reveal.isRight) {
+          answerHtml = escapeHtml(reveal.answer);
+          tierHtml = tierChipHtml("bonus", "Right");
+        } else {
+          if (reveal.answer) {
+            answerHtml = escapeHtml(reveal.answer);
+          } else {
+            answerHtml = `<span class="muted">Time ran out</span>`;
+          }
+          tierHtml = tierChipHtml("none", "Missed");
+        }
         playersHtml = `<span class="muted">It was ${escapeHtml(rightAnswer)}</span>`;
+        if (reveal.explanation) {
+          moreHtml = `<p class="dn-bonus-note">${escapeHtml(reveal.explanation)}</p>`;
+        }
       } else if (reveal.isRight) {
+        answerHtml = escapeHtml(reveal.answer);
         tierHtml = tierChipHtml(reveal.tier, reveal.tierLabel);
         playersHtml = `<span class="dn-scored-as">${escapeHtml(scoredAsText(reveal))}</span>`;
         if (isGuessed(reveal)) {
           hasGuess = true;
         }
-        if (rarest === null || Number(reveal.shareBasisPoints) < Number(rarest.shareBasisPoints)) {
-          rarest = reveal;
-        }
-      } else if (reveal.answer) {
-        tierHtml = tierChipHtml("none", "Miss");
-        playersHtml = `<span class="muted">Not on the list</span>`;
+        moreHtml = `<details class="dn-more" data-dn-more="${turnIndex}"><summary>Other answers</summary><div class="dn-more-body"><p class="muted">Loading…</p></div></details>`;
       } else {
-        tierHtml = tierChipHtml("none", "Miss");
-        playersHtml = `<span class="muted">Nothing to count</span>`;
+        answerHtml = `<span class="muted">${escapeHtml(missedAnswerText(reveal, runEnding(run, turnIndex)))}</span>`;
+        tierHtml = tierChipHtml("none", "Missed");
+        playersHtml = `<span class="muted">No distance</span>`;
+        moreHtml = `<details class="dn-more" data-dn-more="${turnIndex}"><summary>Right answers</summary><div class="dn-more-body"><p class="muted">Loading…</p></div></details>`;
+      }
+      let distanceText = "0";
+      if (revealDistance(reveal) > 0) {
+        distanceText = `+${formatNumber(revealDistance(reveal))}`;
       }
       // data-label names each cell's column where narrow screens show a row
       // as a card (css/play.css). The roles keep it a table for screen
       // readers when CSS draws it as blocks (some browsers drop the table
       // meaning then).
-      return `<tr role="row"><td role="cell" data-label="#">${promptLabel}</td><td role="cell" class="dn-summary-prompt" data-label="Prompt">${escapeHtml(promptText)}</td><td role="cell" data-label="Your answer">${answerHtml}</td><td role="cell" data-label="Tier">${tierHtml}</td><td role="cell" class="num" data-label="Base">${Number(reveal.base).toLocaleString()}</td><td role="cell" data-label="Scored as" data-dn-players="${turnIndex}"><span class="dn-scored-cell">${playersHtml}</span></td></tr>`;
+      return `<tr role="row"><td role="cell" data-label="#">${promptLabel}</td><td role="cell" class="dn-summary-prompt" data-label="Prompt"><span>${escapeHtml(promptText)}</span>${moreHtml}</td><td role="cell" data-label="Your answer">${answerHtml}</td><td role="cell" data-label="Tier">${tierHtml}</td><td role="cell" class="num" data-label="Distance">${distanceText}</td><td role="cell" data-label="Players" data-dn-players="${turnIndex}"><span class="dn-scored-cell">${playersHtml}</span></td></tr>`;
     })
     .join("");
-  let rarestHtml = "";
-  if (rarest !== null) {
-    rarestHtml = `<p class="dn-rarest">Your rarest find: <strong>${escapeHtml(rarest.answer)}</strong> ${tierChipHtml(rarest.tier, rarest.tierLabel)}</p>`;
-  }
-  // What "Scored as" means, and (Daily) what "Now" means.
-  let scoredNoteHtml = `<p class="muted dn-scored-note">Scored as: how rare the answer was by our own guess, made from the info base and, where we have them, how often the Destiny wikis mention each answer. Unlimited sets don't use the answer percentages.</p>`;
+  // What the Players column means, and (Daily) what "Now" means.
+  let scoredNoteHtml = `<p class="muted dn-scored-note">Players: how rare the answer was by our own guess, made from the info base and, where we have them, how often the Destiny wikis mention each answer. Unlimited sets don't use the answer percentages, so One in a Destinillion turns up only in the Daily.</p>`;
   if (isDaily) {
-    scoredNoteHtml = `<p class="muted dn-scored-note">Scored as: the share of players who had given that answer when the set was made. It stays the same all day, so everyone who plays the set is scored the same way.`;
+    scoredNoteHtml = `<p class="muted dn-scored-note">Players: the share of players who had given that answer when the set was made. It stays the same all day, so everyone who plays the set is scored the same way.`;
     if (hasGuess) {
       scoredNoteHtml = `${scoredNoteHtml} "Our guess" means no counted player had given that answer yet when the set was made, so its share came from our own guess (made from the info base and, where we have them, how often the Destiny wikis mention each answer).`;
     }
     if (isCountedDaily(run)) {
-      scoredNoteHtml = `${scoredNoteHtml} Now: how many counted players have given it so far. That number keeps changing as more Guardians play, and doesn't change your score.`;
+      scoredNoteHtml = `${scoredNoteHtml} Now: how many counted players have given it so far. That number keeps changing as more Guardians play, and doesn't change your distance.`;
     }
     scoredNoteHtml = `${scoredNoteHtml}</p>`;
   }
   let nextSetHtml = "";
   let countNoteHtml = "";
-  if (run.definition && run.definition.daily) {
+  if (isDaily) {
     nextSetHtml = `<p class="muted dn-next-set">The next Daily set comes in <span class="dn-next-set-time">${escapeHtml(timeToNextSet())}</span>.</p>`;
   } else {
     // Whether this practice run helps the percentages (bindSummary fills it in).
@@ -1901,16 +3119,19 @@ export function summaryHtml(run) {
   }
   return `
     <section class="panel dn-summary">
-      <h2 class="panel-head" id="dn-summary-heading">Your answers</h2>
+      <h2 class="panel-head" id="dn-summary-heading">Your flight log</h2>
       <div class="panel-body stack">
-        ${rarestHtml}
+        <p class="dn-headline">${escapeHtml(headlineText(distance))}</p>
+        <p class="dn-further" hidden></p>
+        <p class="dn-streak-line" hidden></p>
+        ${routeHtml(reveals, distance)}
         <div class="table-wrap dn-summary-wrap" role="region" aria-labelledby="dn-summary-heading" tabindex="0"><table class="data-table dn-summary-table" role="table">
-          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">#</th><th role="columnheader" scope="col">Prompt</th><th role="columnheader" scope="col">Your answer</th><th role="columnheader" scope="col">Tier</th><th role="columnheader" scope="col" class="num">Base</th><th role="columnheader" scope="col">Scored as</th></tr></thead>
+          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">#</th><th role="columnheader" scope="col">Prompt</th><th role="columnheader" scope="col">Your answer</th><th role="columnheader" scope="col">Tier</th><th role="columnheader" scope="col" class="num">Distance</th><th role="columnheader" scope="col">Players</th></tr></thead>
           <tbody role="rowgroup">${rows}</tbody>
         </table></div>
         ${scoredNoteHtml}
         <div class="row">
-          <button class="btn btn-outline" type="button" data-dn-copy><span data-icon="copy" aria-hidden="true"></span>Copy result</button>
+          <button class="btn btn-outline" type="button" data-dn-share><span data-icon="share" aria-hidden="true"></span>Share result</button>
         </div>
         <p class="muted dn-copy-status" role="status"></p>
         ${nextSetHtml}
@@ -1919,22 +3140,101 @@ export function summaryHtml(run) {
     </section>`;
 }
 
-// The text Copy result puts on the clipboard: the game and day, the score,
-// one letter per prompt (E L R U C, "·" for a miss, "+B" for a right bonus)
-// and the game's link. Never the answers.
-function resultText(run, result, reveals) {
-  const marks = reveals.map(revealMark);
-  let heading = "Destinillion Unlimited";
-  if (run.definition && run.definition.daily) {
-    const runDay = runDayOf(run);
-    heading = "Destinillion";
-    if (runDay !== null) {
-      heading = `Destinillion ${formatDay(runDay)}`;
-    }
+// "21 December 2026" for a day "2026-12-21".
+function longDay(day) {
+  const date = new Date(`${day}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) {
+    return formatDay(day);
   }
-  let score = 0;
-  if (result && result.score) {
-    score = Number(result.score);
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+// The "further than" sentence from the stats reply's run part ({ players,
+// behind }: the other finished ranked runs of the day, and how many of them
+// flew less), or "" without one.
+//   no others:    "You're the first to finish today's journey."
+//   none behind:  "All 4 other players so far today flew at least as far."
+//   under 10:     "Further than 3 of the 6 other players so far today."
+//   otherwise:    "Further than 63% of 1,204 other players so far today."
+function furtherText(standing) {
+  if (standing === null || typeof standing !== "object") {
+    return "";
+  }
+  const players = Number(standing.players);
+  const behind = Number(standing.behind);
+  if (!Number.isInteger(players) || !Number.isInteger(behind) || players < 0 || behind < 0 || behind > players) {
+    return "";
+  }
+  if (players === 0) {
+    return "You're the first to finish today's journey.";
+  }
+  if (behind === 0 && players === 1) {
+    return "The 1 other player so far today flew at least as far.";
+  }
+  if (behind === 0) {
+    return `All ${formatNumber(players)} other players so far today flew at least as far.`;
+  }
+  if (players < 10) {
+    let playerWords = `the ${players} other players`;
+    if (players === 1) {
+      playerWords = "the 1 other player";
+    }
+    return `Further than ${behind} of ${playerWords} so far today.`;
+  }
+  const percent = Math.round((behind / players) * 100);
+  return `Further than ${percent}% of ${formatNumber(players)} other players so far today.`;
+}
+
+// The text Share result shares (or copies): plain words, with no prompts
+// and no answers, so it spoils nothing.
+//   Destinillion, 21 December 2026
+//   I flew 3,550 and reached Titan, Saturn.
+//   1 Rare, 2 Uncommon, 3 missed, ... 7 Legendary. Bonus: right.
+//   Further than 63% of 1,204 other players so far today.
+//   https://<host>/games/destinillion
+// Unlimited's first line is "Destinillion: Unlimited, set DNU-XXXX-XXXX",
+// with no "further" line.
+function shareText(run, reveals, distance, further) {
+  const isDaily = Boolean(run.definition && run.definition.daily);
+  let heading = "Destinillion: Unlimited";
+  if (isDaily) {
+    heading = "Destinillion";
+    const runDay = runDayOf(run);
+    if (runDay !== null) {
+      heading = `Destinillion, ${longDay(runDay)}`;
+    }
+  } else if (run.seed && typeof run.seed.text === "string") {
+    heading = `Destinillion: Unlimited, set ${run.seed.text}`;
+  }
+  let flewLine = `I flew ${formatNumber(distance)} and reached ${placeWords(distance)}.`;
+  if (distance > ROUTE_END) {
+    flewLine = `I flew ${formatNumber(distance)}: ${formatNumber(distance - ROUTE_END)} past Kepler, beyond the edge of the system.`;
+  } else if (distance === 0) {
+    flewLine = "My ship stayed at the Tower.";
+  }
+  const promptParts = [];
+  let bonusText = "";
+  reveals.forEach((reveal, turnIndex) => {
+    if (!reveal) {
+      return;
+    }
+    if (reveal.isBonus) {
+      if (reveal.isRight) {
+        bonusText = " Bonus: right.";
+      } else {
+        bonusText = " Bonus: missed.";
+      }
+      return;
+    }
+    let word = "missed";
+    if (reveal.isRight && reveal.tier) {
+      word = tierLabelOf(reveal.tier);
+    }
+    promptParts.push(`${turnIndex + 1} ${word}`);
+  });
+  const lines = [heading, flewLine, `${promptParts.join(", ")}.${bonusText}`];
+  if (isDaily && further.startsWith("Further")) {
+    lines.push(further);
   }
   let gameId = "destinillion";
   if (run.definition && run.definition.variantOf) {
@@ -1942,14 +3242,15 @@ function resultText(run, result, reveals) {
   } else if (run.definition && run.definition.id) {
     gameId = run.definition.id;
   }
-  return `${heading} · ${score.toLocaleString()}\n${marksText(marks)}\n${location.origin}/games/${gameId}`;
+  lines.push(`${location.origin}/games/${gameId}`);
+  return lines.join("\n");
 }
 
 // The live "Now: 3 of 12 players" text for one prompt of a Daily run: how
 // many counted players have given this answer so far, from POST
-// /api/destinillion/stats. Kept apart from "Scored as" (and labelled), as it
-// keeps changing and is not what the score used. null for a miss, or when
-// nobody is counted yet.
+// /api/destinillion/stats. Kept apart from the frozen share (and
+// labelled), as it keeps changing and is not what the distance used. null
+// for a miss, or when nobody is counted yet.
 function nowPlayersText(stat, reveal) {
   const count = Number(stat.count);
   const players = Number(stat.players);
@@ -1960,7 +3261,7 @@ function nowPlayersText(stat, reveal) {
   if (players === 1) {
     playerWord = "player";
   }
-  return `Now: ${count.toLocaleString()} of ${players.toLocaleString()} ${playerWord} so far`;
+  return `Now: ${formatNumber(count)} of ${formatNumber(players)} ${playerWord} so far`;
 }
 
 // The line the score page says about whether a finished Unlimited run is in
@@ -1980,7 +3281,10 @@ function countNoteText(run, result) {
     return "This run counts toward the answer percentages. Thanks for helping.";
   }
   if (counting === "late") {
-    return `This run doesn't count toward the answer percentages: an answer was locked in after ${PROMPT_SECONDS} seconds.`;
+    return `This run doesn't count toward the answer percentages: an answer came after ${PROMPT_SECONDS} seconds.`;
+  }
+  if (counting === "limited") {
+    return "This run doesn't count toward the answer percentages: only 3 Unlimited runs a day count from one internet connection. Your distance is the same.";
   }
   if (counting === "unchecked") {
     return "This run doesn't count toward the answer percentages: not every prompt was timed by the server.";
@@ -2000,13 +3304,66 @@ function countNoteText(run, result) {
   return "This run doesn't count toward the answer percentages.";
 }
 
+// The local record of a finished ranked Daily run, with the streak carried
+// on from the day before (or started again): { day, score, tiers, streak,
+// lastDay }.
+function dailyRecord(runDay, score, reveals) {
+  const previous = readStored(DAILY_STORAGE_KEY);
+  let streak = 1;
+  if (previous !== null && typeof previous === "object" && typeof previous.lastDay === "string") {
+    const previousStreak = Number(previous.streak);
+    let dayBefore = "";
+    try {
+      dayBefore = dayOf(dayWindow(runDay).start - 1);
+    } catch {
+      dayBefore = "";
+    }
+    if (previous.lastDay === runDay && previousStreak >= 1) {
+      streak = previousStreak;
+    } else if (previous.lastDay === dayBefore && previousStreak >= 1) {
+      streak = previousStreak + 1;
+    }
+  }
+  return { day: runDay, score: score, tiers: reveals.map(revealMark), streak: streak, lastDay: runDay };
+}
+
+// Fills one row's "Other answers" (or, for a miss, "Right answers") from
+// the reveal's answer ids and the kind's names.
+function fillMoreAnswers(body, reveal, names) {
+  const commonNames = namesOf(reveal.commonIds, names);
+  const rarerNames = namesOf(reveal.rarerIds, names);
+  const exampleNames = namesOf(reveal.exampleIds, names);
+  const lines = [];
+  if (commonNames.length > 0) {
+    lines.push(`<p><strong>Most common:</strong> ${escapeHtml(commonNames.join(", "))}</p>`);
+  }
+  if (rarerNames.length > 0) {
+    lines.push(`<p><strong>Rarer picks:</strong> ${escapeHtml(rarerNames.join(", "))}</p>`);
+  }
+  if (exampleNames.length > 0) {
+    lines.push(`<p><strong>Also right:</strong> ${escapeHtml(exampleNames.join(", "))}</p>`);
+  }
+  if (Number(reveal.validCount) > 0) {
+    let answerWord = "answers";
+    if (Number(reveal.validCount) === 1) {
+      answerWord = "answer";
+    }
+    lines.push(`<p class="muted">${formatNumber(reveal.validCount)} right ${answerWord} in all.</p>`);
+  }
+  if (lines.length === 0) {
+    lines.push(`<p class="muted">No other answers to show.</p>`);
+  }
+  body.innerHTML = lines.join("");
+}
+
 // Optional host.js hook: wires the score page's own parts after it is drawn:
 // whether an Unlimited run counted toward the percentages (the finish's
-// counting), the Daily set's live "Now: 3 of 12 players so far" under
-// "Scored as", from POST /api/destinillion/stats, Copy result,
-// the "Next set in ..." line for Daily, remembering today's Daily run, and
-// hiding the replay and seed buttons for today's Daily set until the next
-// reset (today's set must not leak). Returns { destroy }.
+// counting), the ranked Daily's "further than" line and live "Now" counts
+// from POST /api/destinillion/stats, each row's other answers, Share
+// result, the streak and the "Next set in ..." line for Daily, remembering
+// today's Daily run, and hiding the replay and seed buttons for today's
+// Daily set until the next reset (today's set must not leak). Returns
+// { destroy }.
 export function bindSummary(element, run, result) {
   const reveals = runReveals(run);
   let isAlive = true;
@@ -2014,6 +3371,13 @@ export function bindSummary(element, run, result) {
   const today = dayOf(Date.now());
   // The run's day: start.js names it for a Daily run; the context has it too.
   const runDay = runDayOf(run);
+  let distance = totalDistanceOf(reveals);
+  if (result && Number.isFinite(Number(result.score))) {
+    distance = Number(result.score);
+  }
+  // The "further than" sentence once the stats have said, for the share text.
+  let further = "";
+
   // What the page says about whether an Unlimited run is in the answer counts.
   const countNote = element.querySelector(".dn-count-note");
   if (countNote) {
@@ -2022,21 +3386,59 @@ export function bindSummary(element, run, result) {
     countNote.hidden = noteText === "";
   }
 
-  // Copy result.
-  const copyButton = element.querySelector("[data-dn-copy]");
+  // Share result: the share sheet where the browser has one, else a copy.
+  const shareButton = element.querySelector("[data-dn-share]");
   const copyStatus = element.querySelector(".dn-copy-status");
-  if (copyButton) {
-    copyButton.addEventListener("click", async () => {
-      const didCopy = await copyText(resultText(run, result, reveals));
+  if (shareButton) {
+    shareButton.addEventListener("click", async () => {
+      const text = shareText(run, reveals, distance, further);
+      if (typeof navigator.share === "function" && window.matchMedia("(pointer: coarse)").matches) {
+        try {
+          await navigator.share({ text: text });
+          return;
+        } catch (error) {
+          if (error && error.name === "AbortError") {
+            return;
+          }
+        }
+      }
+      const didCopy = await copyText(text);
       if (!isAlive || !copyStatus) {
         return;
       }
       if (didCopy) {
-        copyStatus.textContent = "Copied. Your answers stay secret.";
+        copyStatus.textContent = "Copied. It has no prompts or answers, so it spoils nothing.";
       } else {
         copyStatus.textContent = "The result couldn't be copied.";
       }
     });
+  }
+
+  // Each row's other answers, from the names of the prompt's kind.
+  for (const disclosure of element.querySelectorAll("[data-dn-more]")) {
+    const turnIndex = Number(disclosure.getAttribute("data-dn-more"));
+    const reveal = reveals[turnIndex];
+    const view = runPromptView(run, turnIndex);
+    const body = disclosure.querySelector(".dn-more-body");
+    let kind = "curated";
+    if (view !== null && view.kind) {
+      kind = view.kind;
+    }
+    Promise.resolve()
+      .then(() => {
+        return loadKindEntries(kind);
+      })
+      .then((entries) => {
+        return idIndex(entries);
+      })
+      .catch(() => {
+        return new Map();
+      })
+      .then((names) => {
+        if (isAlive && reveal) {
+          fillMoreAnswers(body, reveal, names);
+        }
+      });
   }
 
   // Today's Daily set stays secret until the reset: no replay, no seed.
@@ -2053,9 +3455,17 @@ export function bindSummary(element, run, result) {
     }
   }
 
-  // Remember a finished, ranked Daily run for the start page.
+  // Remember a finished, ranked Daily run for the start page, with the
+  // local streak, and show the streak.
   if (isDaily && run.ticket && !run.custom && runDay !== null && result) {
-    writeStored(DAILY_STORAGE_KEY, { day: runDay, score: Number(result.score), tiers: reveals.map(revealMark) });
+    const record = dailyRecord(runDay, distance, reveals);
+    writeStored(DAILY_STORAGE_KEY, record);
+    const streakLine = element.querySelector(".dn-streak-line");
+    const streak = streakText(record);
+    if (streakLine && streak !== "") {
+      streakLine.textContent = `Daily streak: ${streak}.`;
+      streakLine.hidden = false;
+    }
   }
 
   // The time to the next set, kept fresh.
@@ -2067,14 +3477,23 @@ export function bindSummary(element, run, result) {
     }, 30000);
   }
 
-  // Live counts, for a ranked Daily run only: Unlimited sets are scored
-  // from the data guess alone, so counts would only confuse there.
-  // The server works the answers out from the run's stored log, so none are
-  // sent.
+  // Live counts and the "further than" line, for a ranked Daily run only:
+  // Unlimited sets are scored from the data guess alone, so counts would
+  // only confuse there. The server works the answers out from the run's
+  // stored log, so none are sent.
   if (isCountedDaily(run) && reveals.length > 0) {
     call("POST", "/api/destinillion/stats", { game_id: run.ticket.game_id, client_key: clientKey() }, { timeout: 10000 })
       .then((data) => {
-        if (!isAlive || !data || !Array.isArray(data.prompts)) {
+        if (!isAlive || !data) {
+          return;
+        }
+        further = furtherText(data.run);
+        const furtherElement = element.querySelector(".dn-further");
+        if (furtherElement && further !== "") {
+          furtherElement.textContent = further;
+          furtherElement.hidden = false;
+        }
+        if (!Array.isArray(data.prompts)) {
           return;
         }
         let rarityIndex = 0;
@@ -2098,7 +3517,7 @@ export function bindSummary(element, run, result) {
         });
       })
       .catch(() => {
-        // "Scored as" stays; "Now" is only an extra.
+        // The frozen share stays; "Now" and "further" are only extras.
       });
   }
 

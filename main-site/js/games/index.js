@@ -73,7 +73,7 @@
 //                                  endpoint (api/destinillion/turn.js); a ranked
 //                                  finish must carry on from its checkpoint
 //                                  (api/_lib/turn-checkpoint.js) and cover every turn
-//     maxTurnMilliseconds: 20000   each move must come at most this long (plus
+//     maxTurnMilliseconds: 25000   each move must come at most this long (plus
 //                                  2.5 s) after its turn opened, by the log's
 //                                  clock, or the judge refuses 409 too_slow
 //     lateActionAllowed?(action) -> bool     moves exempt from that limit (say,
@@ -111,7 +111,7 @@
 //                                            built from, or null for any other
 //                                            context; finish.js sends it back
 //                                            and may count the run
-//     countedTurnMilliseconds: 20000         such a run counts only when every
+//     countedTurnMilliseconds: 25000         such a run counts only when every
 //                                            turn was timed by the turn endpoint
 //                                            and every answer came within this
 //     afterPracticeFinish?({ gameId, context, state, request }) -> Promise<status>

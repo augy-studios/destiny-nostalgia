@@ -1,19 +1,31 @@
 // POST /api/destinillion/turn  { game_id, client_key, log }
-//   -> { phase: "open", prompt: PromptView, seconds: 20, milliseconds: 20000, isLate: false }
+//   -> { phase: "open", prompt: PromptView, seconds: 25, milliseconds: 25000,
+//        isLate: false, accepts: ["0a1b2c", ...] }
 //   or { phase: "reveal", reveal: RevealView, isOver: boolean, isLate: boolean }
 // Hands out a Daily game's prompts one at a time and checks each locked turn
 // on the server's own clock, so nobody can see a prompt early or take longer
 // than everyone else. The browser holds only a redacted context, so it
-// learns a prompt when it is handed out here, and an answer's rarity once its
-// turn is locked.
+// learns which names fit a prompt when the prompt is handed out here
+// (`accepts`, the sorted answer and alias ids from acceptsOf in
+// js/games/destinillion.js: no shares, counts or order, never for the bonus
+// prompt, which has one try and is judged here), and their rarity only once
+// its turn is locked. The browser judges every try at once from `accepts`
+// (no request per wrong name) and locks right after the first name that
+// fits; the replay here holds the log to the rules (a send after a fitting
+// send, a 21st send or a second send on the bonus is 400 bad_action).
+//
+// The 25 seconds of a prompt start at its hand-out, on the server's clock.
+// The flight after a lock is free time: the next prompt is handed out, and
+// its clock starts, only when the browser asks with a log ending in
+// { next: true }.
 //
 // An online Unlimited run whose set the server picked plays the same way
-// (its definition has serverTurns, and start.js sent it a redacted context).
-// Unlimited has no maxTurnMilliseconds, so `seconds` is null and a late lock
-// is not refused here: the player may have chosen 60 seconds or no limit.
-// The hand-out and lock times are kept in the checkpoint all the same, and
-// finish.js counts such a run toward the answer percentages only when every
-// lock came within the Daily set's time.
+// (its definition has serverTurns, and start.js sent it a redacted context),
+// held to the seconds a prompt the player chose at the start (25, 60 or 250,
+// stored in its context; api/_lib/turn-checkpoint.js timedDefinition), with
+// the same late rules as the Daily set and no day rules. finish.js counts
+// such a run toward the answer percentages only when every lock came within
+// the Daily set's time.
 //
 // log is the packed log so far (or an array of entries; empty or missing for
 // the first call). The server replays it against the stored, full context
@@ -34,7 +46,10 @@
 //     A late lock is taken only when it is the turn's one move (no answer
 //     was sent in it, so it scores 0: "Time ran out"); a late lock with an
 //     answer is refused 409 too_slow, and the browser sends the lock again
-//     without the answer. Otherwise (or then) record the lock time and reply
+//     without the answer. The same 409 comes when a send in the log is
+//     late by the log's own clock (more than the limit and 2.5 s after its
+//     turn opened, verify.js checkTurnDeadlines), which finish.js would
+//     refuse. Otherwise (or then) record the lock time and reply
 //     "reveal" (isOver after the last prompt, isLate for a late lock). A
 //     hidden tab, a phone that switched apps or a slow network so costs one
 //     prompt, never the whole run, and being late gains nothing: the late
@@ -76,12 +91,12 @@ import { endpoint, HttpError, clientKey, limit, uuid } from "../_lib/http.js";
 import { rest } from "../_lib/supabase.js";
 import { dayOf, RESET_HOUR_UTC } from "../_lib/daily.js";
 import { addressPlayedError, browserPlayedError, claimAddressPlay, hasPlayedRow } from "../_lib/daily-plays.js";
-import { readLog, replayLog, seedFor } from "../_lib/verify.js";
-import { checkpointMatchFilter, checkpointText, isLateTurn, logStartsWith, readCheckpoint } from "../_lib/turn-checkpoint.js";
+import { checkTurnDeadlines, readLog, replayLog, seedFor } from "../_lib/verify.js";
+import { checkpointMatchFilter, checkpointText, isLateTurn, logStartsWith, readCheckpoint, timedDefinition } from "../_lib/turn-checkpoint.js";
 import { turnsDone } from "../../js/engine/rules.js";
 import { unpackLog } from "../../js/engine/record.js";
 import { getGame } from "../../js/games/index.js";
-import { promptView, revealView } from "../../js/games/destinillion.js";
+import { acceptsOf, promptView, revealView } from "../../js/games/destinillion.js";
 
 // The same limit as finish.js: a game older than this cannot be played on.
 const EXPIRES_MILLISECONDS = 6 * 60 * 60 * 1000;
@@ -173,7 +188,9 @@ function turnLimitOf(gameDefinition) {
 // the time left on the server's clock as whole seconds (rounded up, for the
 // screen) and as milliseconds (for the browser's own deadline), both null for
 // a game with no limit and never below 0. isLate: the time and the slack have
-// run out (isLateTurn in api/_lib/turn-checkpoint.js).
+// run out (isLateTurn in api/_lib/turn-checkpoint.js). accepts: the ids that
+// fit a rarity prompt (acceptsOf), left out for the bonus prompt.
+// gameDefinition is the run's timed definition (timedDefinition).
 function openReply(gameDefinition, context, turnIndex, openedOffset, nowOffset) {
   const maximumMilliseconds = turnLimitOf(gameDefinition);
   let seconds = null;
@@ -182,13 +199,18 @@ function openReply(gameDefinition, context, turnIndex, openedOffset, nowOffset) 
     milliseconds = Math.max(0, maximumMilliseconds - (nowOffset - openedOffset));
     seconds = Math.ceil(milliseconds / 1000);
   }
-  return {
+  const reply = {
     phase: "open",
     prompt: promptView(context, turnIndex),
     seconds,
     milliseconds,
     isLate: isLateTurn(gameDefinition, openedOffset, nowOffset),
   };
+  const accepts = acceptsOf(context, turnIndex);
+  if (accepts !== null) {
+    reply.accepts = accepts;
+  }
+  return reply;
 }
 
 // Whether the last action of `log` is a lock the game allows late
@@ -332,10 +354,13 @@ export default endpoint("POST", async ({ request, body }) => {
     throw new HttpError(410, "expired", "That game started more than 6 hours ago.");
   }
 
-  const gameDefinition = turnGameOf(game.game);
-  if (gameDefinition.rulesVersion !== game.rules_version) {
+  const storedGameDefinition = turnGameOf(game.game);
+  if (storedGameDefinition.rulesVersion !== game.rules_version) {
     throw new HttpError(409, "rules_changed", "The game was updated while you played. Start a new one.");
   }
+  // The game's definition with this run's turn limit (the Daily's 25
+  // seconds, or the time an online Unlimited run chose at its start).
+  const gameDefinition = timedDefinition(storedGameDefinition, game.context);
   const seed = seedFor(gameDefinition, game.seed);
   const { log, packed } = await requestLog(body.log);
   // A ranked daily run's day, and whether it has ended (then only turns the
@@ -356,7 +381,7 @@ export default endpoint("POST", async ({ request, body }) => {
     throw badTurnError();
   }
 
-  const { state, traceResult } = replayLog(gameDefinition, seed, game.context, log);
+  const { state, traceResult } = replayLog(gameDefinition, seed, game.context, log, { isStrict: true });
   const lockedCount = turnsDone(gameDefinition, state);
   const openedOffsets = checkpoint.openedOffsets;
   const closedOffsets = checkpoint.closedOffsets;
@@ -408,6 +433,11 @@ export default endpoint("POST", async ({ request, body }) => {
   if (isLate && !isLoneLock(gameDefinition, log, storedLog.length)) {
     throw new HttpError(409, "too_slow", "Time ran out on that prompt before the answer arrived, so it scores 0.");
   }
+  // The log's own clock too, as finish.js's judge will hold it: a send more
+  // than the limit and 2.5 s after its turn opened is refused now (409
+  // too_slow, and the browser sends the lock again alone), rather than
+  // costing the whole run at the finish.
+  checkTurnDeadlines(gameDefinition, traceResult);
   if (isDayOver) {
     throw dayOverError();
   }
