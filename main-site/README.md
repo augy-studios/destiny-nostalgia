@@ -111,7 +111,7 @@ set for that page:
 - The description is the row's summary. Weapons and armour get their tier and
   type first (for example "Exotic Warlock Chest Armor").
 - The picture is the Bungie screenshot, shown as a large card. With no
-  screenshot it falls back to the site's own `DCT-main.png`. Its address is
+  screenshot it falls back to the site's own `DCT-main-v2.png`. Its address is
   `https://corridors.uwuapps.org/api/image?token=<token>`, never a Bungie
   address. This is the one picture address that stays public in the page
   source, on purpose: crawlers cannot run script, so they could not fetch a
@@ -168,7 +168,7 @@ original address (the design is in `../docs/hide-images-spec.md`).
 - The saved info base copies (weapons and armour in IndexedDB) carry a
   version ending in `t1-<key stamp>`, so copies made before tokens, or under
   another key, are loaded again.
-- **The site's own picture files** (`/DCT-192.png`, `/images/ghost.png`, the
+- **The site's own picture files** (`/DCT-192-v2.png`, `/images/ghost.png`, the
   gallery art in `/images/games/`) are shown as `blob:` pictures too. Write
   `<img data-picture="/images/ghost.png" alt="" width=".." height="..">` (no
   `src`) and call `showPictures(container)`; the loader fetches the path as is

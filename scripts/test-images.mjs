@@ -709,7 +709,7 @@ await check("questions: editing keeps, replaces or removes the picture", async (
 
 await check("imageAddress accepts site picture files and refuses the rest", async () => {
   const { imageAddress } = await import("../main-site/js/image-blob.js");
-  for (const path of ["/DCT-192.png", "/images/ghost.png", "/images/games/close-up.webp", "/a/b_c-d.JPG", "/x.svg"]) {
+  for (const path of ["/DCT-192-v2.png", "/images/ghost.png", "/images/games/close-up.webp", "/a/b_c-d.JPG", "/x.svg"]) {
     assert.equal(imageAddress(path), path, path);
   }
   const refused = [

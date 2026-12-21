@@ -164,7 +164,7 @@ try {
     };
     const site = make("/images/ghost.png", false);
     const lazy = make("/images/ghost.png", true);
-    const absolute = make(`${window.location.origin}/DCT-192.png`, false);
+    const absolute = make(`${window.location.origin}/DCT-192-v2.png`, false);
     const data = make(dataAddress, false);
     const outside = make(outsideAddress, false);
     const apiPath = make("/api/page.png", false);
@@ -172,7 +172,7 @@ try {
     await new Promise((resolve) => {
       setTimeout(resolve, 1500);
     });
-    changed.setAttribute("src", "/DCT-192.png");
+    changed.setAttribute("src", "/DCT-192-v2.png");
     await new Promise((resolve) => {
       setTimeout(resolve, 1000);
     });

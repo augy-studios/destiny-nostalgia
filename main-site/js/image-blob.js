@@ -7,7 +7,7 @@
 // A picture "source" is either
 //   - a token string starting with "~" (Bungie / wiki pictures, made by the
 //     server),
-//   - a path to one of the site's own picture files, such as "/DCT-192.png"
+//   - a path to one of the site's own picture files, such as "/DCT-192-v2.png"
 //     (fetched as is, with no sign-in header), or
 //   - { questionId, version } for an image uploaded with a question. That one
 //     is fetched with the Authorization header, never a query string token.

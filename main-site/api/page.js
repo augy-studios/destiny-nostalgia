@@ -22,7 +22,7 @@ import { getGame } from "../js/games/index.js";
 const SITE_ADDRESS = "https://corridors.uwuapps.org";
 const SITE_TITLE = "Destiny Corridors Trivia";
 const SITE_NAME = "UwU Apps";
-const DEFAULT_IMAGE = `${SITE_ADDRESS}/DCT-main.png`;
+const DEFAULT_IMAGE = `${SITE_ADDRESS}/DCT-main-v2.png`;
 const LONGEST_DESCRIPTION = 200;
 
 // How long the edge may keep a page before asking again, in seconds.
