@@ -53,7 +53,7 @@
 //    change), so Destinillion keeps working offline after an update. The
 //    small sound files are precached.
 
-const VERSION = "destinycorridors-v57";
+const VERSION = "destinycorridors-v58";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
