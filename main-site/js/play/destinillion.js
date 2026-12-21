@@ -406,18 +406,19 @@ function tierLabelOf(tierId) {
   return tier.label;
 }
 
-// A share's band as words: "under 0.25% of players", "1% to 3% of players"
-// or "15% of players or more".
+// A share's band as a sentence opening for "How to play": "Fewer than 0.25%
+// of players said it", "Between 1% and 3% of players said it" or "At least
+// 15% of players said it".
 function bandText(tier) {
   const fromPercent = tier.fromBasisPoints / 100;
   const toPercent = tier.toBasisPoints / 100;
   if (tier.fromBasisPoints === 0) {
-    return `under ${toPercent}% of players`;
+    return `Fewer than ${toPercent}% of players said it`;
   }
   if (tier.id === "common") {
-    return `${fromPercent}% of players or more`;
+    return `At least ${fromPercent}% of players said it`;
   }
-  return `${fromPercent}% to ${toPercent}% of players`;
+  return `Between ${fromPercent}% and ${toPercent}% of players said it`;
 }
 
 // ---------------------------------------------------------------------------
@@ -637,7 +638,7 @@ export function rulesHtml(gameDefinition) {
       if (tier.lowBase === tier.highBase) {
         distanceText = formatNumber(tier.highBase);
       }
-      return `<li>${tierChipHtml(tier.id, tier.label)} <span>${bandText(tier)}: flies ${distanceText}.</span></li>`;
+      return `<li>${tierChipHtml(tier.id, tier.label)} <span>${bandText(tier)}, so you fly ${distanceText}.</span></li>`;
     })
     .join("");
   let seconds = PROMPT_SECONDS;
@@ -648,12 +649,14 @@ export function rulesHtml(gameDefinition) {
     return choiceSeconds !== PROMPT_SECONDS;
   });
   return `
-    <p>Fly your ship from the Tower across the solar system to Kepler, past the edge. Each set has ${PROMPT_COUNT} prompts, such as "Name an Exotic hand cannon". Name anything that fits: the fewer Guardians who give your answer, the further it flies you.</p>
-    <ul class="play-list dn-rules-tiers">${tierItems}<li class="dn-rules-stall"><span>No answer that fits before the time runs out: the ship stalls and flies nothing.</span></li></ul>
-    <p>Type a name and press Enter (or <strong>Send</strong>). A name that doesn't fit shakes the box: try another straight away, up to ${MAX_SENDS} tries a prompt. The first name that fits is your answer: the ship flies on and the next prompt opens by itself. The suggestions help with spelling, and typos, old names and nicknames are fine. When a name is only a close guess, Enter asks "Did you mean …?" first, so a guess never costs you a try.</p>
-    <p><strong>Daily</strong>: one set for everyone, new every day at 17:00 UTC. One ranked run a day, and to keep the ranking fair every player gets the same ${seconds} seconds a prompt. If you leave the page or lose the connection, the clock keeps running: come back to carry on, and a prompt whose time ran out meanwhile flies nothing. One in a Destinillion needs real player counts, so it turns up in the Daily. <strong>Unlimited</strong>: random practice sets, never ranked, with ${PROMPT_SECONDS}, ${otherChoices.join(" or ")} seconds a prompt. Online Unlimited runs help the answer percentages (how many players gave each answer) when every answer comes within ${PROMPT_SECONDS} seconds; party, offline and pasted-seed runs don't count.</p>
-    <p>Some sets end with a bonus boost from the community's questions: one try, and a right answer flies you ${BONUS_BASE} further.</p>
-    <p>Game sounds are off unless you turn them on, on the game screen or in Settings. Everything a sound tells you is also shown on screen.</p>
+    <p>You're flying a ship from the Tower all the way out to Kepler, past the edge of the solar system. Every right answer pushes you further along.</p>
+    <p>Each run is ${PROMPT_COUNT} prompts, like "Name an Exotic hand cannon", and anything that fits counts. The catch is that the less obvious your answer, the further you go. If loads of other players said the same thing, you only nudge forward. If hardly anyone thought of it, you really fly.</p>
+    <ul class="play-list dn-rules-tiers">${tierItems}<li class="dn-rules-stall"><span>Run out of time without a right answer and your ship stalls, so you don't move at all on that one.</span></li></ul>
+    <p>Type a name and hit Enter. If it doesn't fit, the box shakes and you can go again straight away, as many times as the clock allows (up to ${MAX_SENDS}). Your first right answer is the one that counts, and the next prompt comes up on its own. The suggestions are there to help with spelling, and typos, old names and nicknames all work. If what you typed is only close to a name, you'll get a "Did you mean …?" first, so you don't waste a try.</p>
+    <p><strong>Daily</strong> is the same set for everyone, and it changes every day at 17:00 UTC. You get one ranked run a day, and everyone gets ${seconds} seconds a prompt so it stays fair. The clock keeps going if you leave the page or lose your connection. You can come back and carry on, but any prompt that ran out while you were gone counts as a stall. One in a Destinillion only turns up in the Daily, because it needs real player numbers behind it.</p>
+    <p><strong>Unlimited</strong> gives you random practice sets that never go on the leaderboard, and you can pick ${PROMPT_SECONDS}, ${otherChoices.join(" or ")} seconds a prompt. If you play online and answer each one within ${PROMPT_SECONDS} seconds, your answers help work out how popular each answer really is. Party games, offline games and pasted seeds don't count towards that.</p>
+    <p>Every so often a set ends with a bonus question from the community. You only get one go at it, and getting it right flies you ${BONUS_BASE} further.</p>
+    <p>Sound starts off. You can turn it on from the game screen or in Settings, and anything a sound tells you also shows up on screen.</p>
     <details class="dn-credits">
       <summary>Pictures, sounds and 3D</summary>
       <p>Planet imagery: NASA, NASA/JPL-Caltech, Space Science Institute, USGS Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio, colour-graded for this game; not endorsed by NASA. Sound effects: Kenney (kenney.nl) and Almitory (OpenGameArt), CC0, edited for this game. 3D engine: three.js (MIT licence). The ship and the scene are our own; no Destiny art is used.</p>
