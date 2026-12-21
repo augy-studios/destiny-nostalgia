@@ -91,14 +91,16 @@ no policies, so only the service key can read or write them. The schema is in
 | `/api/leaderboard/submit` | POST | Puts a verified, ranked game on the board. A daily game takes one entry per name per day (409 `already_today`). |
 | `/api/replay/save` | POST | Keeps a replay behind a short link, `/?r=<id>`. Today's daily set cannot be shared before the reset (403 `daily_locked`), judged by the seed, not the context sent; an earlier day's daily seed is kept with that day's stored set. |
 | `/api/replay` | GET | `?id=` gets a kept replay. Its context holds picture tokens, even though the stored replay keeps raw paths. |
+| `/api/score/save` | POST | Keeps a score page behind a short link, `/s/<id>`, for "Share my score". The server works the page out itself (a ticketed run is re-read from its stored game; a run with no ticket is re-judged from its seed, context and packed log) and never trusts a total from the browser. The same finished game gives the same id. A Destinillion Daily's prompts and answers are kept apart and held back until the 17:00 UTC reset (the distance, tiers and route show at once). Nothing about who played is kept. |
+| `/api/score` | GET | `?id=` gets a kept score page. For today's Daily the reply carries no prompts or answers until the reset (the server decides, on its own clock). Link previews for `/s/<id>` come from `/api/page`. |
 | `/api/turn` | POST | Short-lived Cloudflare TURN credentials for the party lobby's relay fallback. Same site only, rate limited; 503 when switched off or not set up. |
 
 Signed-in routes take `Authorization: Bearer <token>`. Only a hash of the
 token is stored. Sign in, register and the game routes are rate limited.
 
-`vercel.json` adds `js/engine/` and `js/games/` to the game, replay and
-Destinillion functions with `includeFiles`, because the server runs the same
-rules code as the browser.
+`vercel.json` adds `js/engine/` and `js/games/` to the game, replay, score
+link and Destinillion functions with `includeFiles`, because the server runs
+the same rules code as the browser.
 
 ### Link previews
 

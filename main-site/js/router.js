@@ -8,6 +8,7 @@
 //   /games                     the game gallery
 //   /boards  /party  /account  the other views
 //   /join?id=CODE              a party invite (see app.js)
+//   /s/<id>                    a shared score (see app.js)
 //
 // vercel.json rewrites each of these to the one page, and sw.js answers them
 // with the cached page offline. Changing the address fires "dct:route" on

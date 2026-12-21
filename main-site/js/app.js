@@ -209,6 +209,16 @@ export async function showView(name, { updateUrl = true } = {}) {
     name = "home";
   }
 
+  // A shared score page that is open ends first (it puts back the views it
+  // hid, and this function then shows the right one).
+  const openScoreSection = document.getElementById("view-score");
+  let wasScoreOpen = false;
+  if (openScoreSection && !openScoreSection.hidden) {
+    wasScoreOpen = true;
+    const scoreView = await import("./engine/score-view.js");
+    scoreView.closeScoreView();
+  }
+
   for (const viewName of VIEWS) {
     const sectionElement = sectionOfView(viewName);
     if (sectionElement) {
@@ -216,14 +226,17 @@ export async function showView(name, { updateUrl = true } = {}) {
     }
   }
   // A replay is not a tab, but it covers the page; leaving for a tab ends it.
-  const replaySection = document.getElementById("view-replay");
-  if (replaySection) {
-    replaySection.hidden = true;
+  // So does a shared score page (js/engine/score-view.js).
+  for (const coverId of ["view-replay", "view-score"]) {
+    const coverSection = document.getElementById(coverId);
+    if (coverSection) {
+      coverSection.hidden = true;
+    }
   }
 
   setActiveTab(name);
   // Silent: this function is already showing the view the path names.
-  if (updateUrl && viewFromPath() !== name) {
+  if (updateUrl && (wasScoreOpen || viewFromPath() !== name)) {
     navigate(pathForView(name), { silent: true });
   }
 
@@ -287,13 +300,43 @@ function initTopBar() {
   }
 }
 
-/* Links that open something on boot: a replay, or a party. */
+/* Links that open something on boot: a shared score, a replay, or a party. */
 
-// Looks at the address for a replay link (?r= or ?watch=) or a party invite
-// (?join= or /join?id=) and opens it. A failure shows a toast and never
-// stops the page.
+// Opens the score page for the address if it is a shared score link,
+// /s/<id> (a broken one says so). Returns whether the address was one. A
+// failure shows a toast and never stops the page.
+async function openScoreAddress() {
+  try {
+    const { readScoreLinkPath } = await import("./engine/score-message.js");
+    const scoreLink = readScoreLinkPath(location.pathname);
+    if (scoreLink === null) {
+      return false;
+    }
+    const scoreView = await import("./engine/score-view.js");
+    if (scoreLink.kind === "short") {
+      await scoreView.openScoreLink(scoreLink.id);
+    } else {
+      scoreView.showBrokenScoreLink();
+    }
+  } catch (error) {
+    console.warn("score link failed:", error);
+    toast("Couldn't open that score link.", { kind: "error" });
+  }
+  return true;
+}
+
+// Looks at the address for a shared score (/s/<id>), a replay link (?r= or
+// ?watch=) or a party invite (?join= or /join?id=) and opens it. A failure
+// shows a toast and never stops the page.
 async function openLinks() {
   const queryParameters = new URLSearchParams(location.search);
+
+  if (location.pathname.startsWith("/s/")) {
+    const isScoreAddress = await openScoreAddress();
+    if (isScoreAddress) {
+      return;
+    }
+  }
 
   if (queryParameters.has("r") || queryParameters.has("watch")) {
     try {
@@ -391,7 +434,20 @@ function boot() {
   initRouter();
   showFooterCreditsForPath();
   onPathChange(showFooterCreditsForPath);
-  onRoute(() => {
+  onRoute(async () => {
+    // Back and forward to a shared score page open it again; any other
+    // address closes it if it is open.
+    if (location.pathname.startsWith("/s/")) {
+      const isScoreAddress = await openScoreAddress();
+      if (isScoreAddress) {
+        return;
+      }
+    }
+    const scoreSection = document.getElementById("view-score");
+    if (scoreSection && !scoreSection.hidden) {
+      const scoreView = await import("./engine/score-view.js");
+      scoreView.closeScoreView();
+    }
     const viewName = viewFromPath();
     if (viewName !== currentViewName) {
       showView(viewName, { updateUrl: false });

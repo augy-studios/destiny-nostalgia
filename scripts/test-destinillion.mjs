@@ -1862,8 +1862,46 @@ await check("boardHtml: escaped, tier word shown, works without the answers", ()
   assert.ok(locked.includes(`data-tier="${tier.tier}"`));
   assert.ok(locked.includes(`>${tier.label}<`));
   assert.ok(locked.includes("Most common:"));
+  // Every distance carries its unit (display only: the numbers are the same).
+  assert.match(locked, /worth \+[\d,]+ million km/);
+  assert.match(locked, /The ship has flown [\d,]+ million km and reached/);
+  assert.equal(destinillion.scoreUnit, "million km");
+  assert.equal(destinillionUnlimited.scoreUnit, "million km");
   const redactedState = destinillion.setup(parseSeed("DN-BCDF-GHJK"), redactContext(context));
   assert.ok(boardHtml({ ...redactedState, results: [{ answer: "Thorn" }], open: false }, null).includes("Prompt 1 of 7"));
+});
+
+await check("summaryHtml: See the whole route lists each flight in million km, on the player's own page only", async () => {
+  const play = await import("../main-site/js/play/destinillion.js");
+  const reveals = [
+    { index: 0, total: 3, isBonus: false, isRight: true, tier: "legendary", tierLabel: "Legendary", distance: 120, base: 120, answer: "Thorn" },
+    { index: 1, total: 3, isBonus: false, isRight: false, tier: null, tierLabel: "", distance: 0, base: 0, answer: "Nope" },
+    { index: 2, total: 3, isBonus: false, isRight: true, tier: "exotic", tierLabel: "Exotic", distance: 3300, base: 3300, answer: "Ace of Spades" },
+  ];
+  const run = {
+    definition: destinillionUnlimited,
+    context: { v: 1, m: "u", n: 3 },
+    seed: null,
+    ticket: null,
+    custom: true,
+    party: false,
+    destinillion: { reveals, prompts: [{ text: "A", kind: "curated" }, { text: "B", kind: "curated" }, { text: "C", kind: "curated" }], endings: [] },
+  };
+  const own = play.summaryHtml(run);
+  assert.ok(own.includes("data-dn-overview"));
+  assert.ok(own.includes("dn-overview-dialog"));
+  const items = own.match(/<li>[^<]*<\/li>/g);
+  // The miss flew nothing, so it has no flight.
+  assert.equal(items.length, 2);
+  assert.ok(items[0].includes(": 0 to 120 million km"));
+  assert.ok(items[1].includes(": 120 to 3,420 million km"));
+  assert.equal(own.includes("dn-copy-status"), false);
+  const shared = play.summaryHtml(run, { isShared: true });
+  for (const part of ["data-dn-overview", "dn-overview-dialog", "data-dn-share"]) {
+    assert.equal(shared.includes(part), false, part);
+  }
+  // The journey's label carries the unit from the start.
+  assert.ok(fs.readFileSync(new URL("../main-site/js/play/destinillion.js", import.meta.url), "utf8").includes('aria-label="Your ship at the Tower, distance 0 ${DISTANCE_UNIT}"'));
 });
 
 await check("days: the browser's copy agrees with api/_lib/daily.js", () => {

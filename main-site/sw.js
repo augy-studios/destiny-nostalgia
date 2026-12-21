@@ -53,7 +53,7 @@
 //    change), so Destinillion keeps working offline after an update. The
 //    small sound files are precached.
 
-const VERSION = "destinycorridors-v61";
+const VERSION = "destinycorridors-v62";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -132,6 +132,8 @@ const PRECACHE = [
   "/js/engine/replay.js",
   "/js/engine/replay-view.js",
   "/js/engine/share.js",
+  "/js/engine/score-message.js",
+  "/js/engine/score-view.js",
   "/js/engine/start-panel.js",
   "/js/engine/client.js",
   "/js/engine/p2p.js",
@@ -424,15 +426,15 @@ self.addEventListener("fetch", (event) => {
 });
 
 // The addresses that are all the one site page (see navigation below).
-const SITE_PATHS = /^\/(?:(?:games|infobase|boards|party|account|join)(?:\/.*)?|r(?:\/[A-Za-z0-9]+)?\/?)$/;
+const SITE_PATHS = /^\/(?:(?:games|infobase|boards|party|account|join)(?:\/.*)?|r(?:\/[A-Za-z0-9]+)?\/?|s\/[A-Za-z0-9]+\/?)$/;
 
 // Answers a page navigation from the cached shell, falling back to the
 // network and finally to the shell again when offline.
 async function navigation(request, url) {
   const shell = await caches.open(SHELL);
 
-  // Every view path (/games, /infobase/..., /boards, /party, /account), a join link
-  // and a short replay link open the one site page, which reads its own
+  // Every view path (/games, /infobase/..., /boards, /party, /account), a join link,
+  // a short replay link and a short score link (/s/<id>) open the one site page, which reads its own
   // address (a query string never changes which page is matched here).
   // PeerJS itself is left to the network (STUN-p2p-spec.md): it is cross
   // origin, so this worker never sees it.
