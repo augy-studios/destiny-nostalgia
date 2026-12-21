@@ -19,14 +19,14 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { configured, rest } from "./_lib/supabase.js";
+import { pictureToken } from "./_lib/picture-token.js";
 import { getGame } from "../js/games/index.js";
 import { ROUTE_END, STOPS, distanceText, stopIndexForDistance } from "../js/games/destinillion-route.js";
 
 const SITE_ADDRESS = "https://corridors.uwuapps.org";
 const SITE_TITLE = "Destiny Corridors Trivia";
 const SITE_NAME = "UwU Apps";
-const DEFAULT_IMAGE = `${SITE_ADDRESS}/DCT-main.png`;
-const BUNGIE_ADDRESS = "https://www.bungie.net";
+const DEFAULT_IMAGE = `${SITE_ADDRESS}/DCT-main-v2.png`;
 const LONGEST_DESCRIPTION = 200;
 
 // How long the edge may keep a page before asking again, in seconds.
@@ -119,12 +119,20 @@ function shorten(text, longest) {
   return `${cut}\u2026`;
 }
 
-// A full picture address from a path the sync stored, or null for none.
+// The address of a picture for a link preview, from a path the sync stored,
+// or null for none. It points at this site's own /api/image with a picture
+// token, never at Bungie. This is the one picture address that stays public:
+// chat apps and search crawlers read the tag without running any script, so
+// they cannot fetch the picture the way the page does.
 function bungiePicture(path) {
   if (typeof path !== "string" || !path.startsWith("/")) {
     return null;
   }
-  return `${BUNGIE_ADDRESS}${path}`;
+  const token = pictureToken(path);
+  if (token === null) {
+    return null;
+  }
+  return `${SITE_ADDRESS}/api/image?token=${token}`;
 }
 
 // The kind of piece a weapon or armour row is, such as "Legendary Hand

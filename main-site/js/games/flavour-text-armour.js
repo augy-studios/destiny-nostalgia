@@ -25,10 +25,10 @@
 // in the browser by localContext from the info base's saved copy.
 
 import { randomInteger, shuffle } from "../engine/seed.js";
-import { OPTIONS, TIERS, basicPieceFromRow, boardHtml as drawBoard, buildContext as buildFlavourContext, imageUrl, makeFlavourGame, marking as markAnswer, partsOf as partsOfQuestion, shownIndex, worthOf as worthOfQuestion } from "./flavour-core.js";
+import { OPTIONS, TIERS, basicPieceFromRow, boardHtml as drawBoard, buildContext as buildFlavourContext, makeFlavourGame, marking as markAnswer, partsOf as partsOfQuestion, shownIndex, worthOf as worthOfQuestion } from "./flavour-core.js";
 import { armourRows, family, savedArmour } from "./weapons.js";
 
-export { TIERS, imageUrl, shownIndex };
+export { TIERS, shownIndex };
 
 export const PARTS = ["name", "look", "class", "slot", "rarity"];
 export const WEIGHTS = { name: 400, look: 250, class: 150, slot: 100, rarity: 100 };

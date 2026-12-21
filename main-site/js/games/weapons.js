@@ -12,6 +12,42 @@
 // bungie.net, never a full address.
 export const IMAGE_PATH = /^\/[A-Za-z0-9_./-]{1,200}$/;
 
+// A picture token made by the server (api/_lib/picture-token.js): a "~" and
+// base64url text. Everything the server sends to the page names pictures
+// this way, so the page never learns where a picture is kept.
+export const PICTURE_TOKEN = /^~[A-Za-z0-9_-]{40,400}$/;
+
+// Whether a value is a picture reference a game may hold: a stored path (the
+// server's own copy) or a token (what the browser is given). Games only ever
+// compare references for equality, so both kinds judge the same.
+export function isPictureReference(value) {
+  if (typeof value !== "string") {
+    return false;
+  }
+  if (IMAGE_PATH.test(value)) {
+    return true;
+  }
+  return PICTURE_TOKEN.test(value);
+}
+
+// A list of zoom aims for Close Up, [across1, down1, across2, down2, ...] in
+// whole percents from 0 to 100, as the info base's weapons rows carry them
+// (api/infobase adds them, because the picture there is a token with no file
+// name to look the aims up by). Returns the list, or null when the value is
+// not a usable list.
+export function readAims(value) {
+  if (!Array.isArray(value) || value.length < 2 || value.length % 2 !== 0) {
+    return null;
+  }
+  const isAllPercents = value.every((entry) => {
+    return Number.isInteger(entry) && entry >= 0 && entry <= 100;
+  });
+  if (!isAllPercents) {
+    return null;
+  }
+  return value;
+}
+
 // A weapon's damage type, from weapons.element_slug (the slugs
 // scripts/sync-bungie.mjs writes, ELEMENT_SLUGS there).
 export const ELEMENTS = { kinetic: "Kinetic", arc: "Arc", solar: "Solar", void: "Void", stasis: "Stasis", strand: "Strand" };

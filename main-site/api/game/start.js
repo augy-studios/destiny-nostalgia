@@ -59,6 +59,11 @@
 // or an Unlimited set the server picked, without its answers or rarities),
 // otherwise the same context.
 //
+// Pictures in the context (Close Up, Flavour Text) are stored as raw paths,
+// which the server judges with, but the browser gets picture tokens instead
+// (api/_lib/picture-token.js contextForBrowser): it never learns a picture's
+// address, and /api/image turns a token back into the picture.
+//
 // The new game row is tied to the browser's client_key, which is what later
 // lets only that browser finish and submit it.
 
@@ -67,6 +72,7 @@ import { rest } from "../_lib/supabase.js";
 import { dayOf } from "../_lib/daily.js";
 import { addressPlayedError, browserPlayedError, hasAddressPlayed, hasPlayedRow } from "../_lib/daily-plays.js";
 import { cleanContext, gameOf, seedFor } from "../_lib/verify.js";
+import { contextForBrowser } from "../_lib/picture-token.js";
 import { newSeed } from "../../js/engine/seed.js";
 
 // Daily starts allowed per address per day. A start that is never shown a
@@ -253,6 +259,7 @@ export default endpoint("POST", async ({ request, body }) => {
   if (typeof gameDefinition.clientContext === "function") {
     clientContext = cleanContext(gameDefinition.clientContext(context));
   }
+  clientContext = contextForBrowser(gameDefinition, clientContext);
 
   maybePrune();
   const reply = {
