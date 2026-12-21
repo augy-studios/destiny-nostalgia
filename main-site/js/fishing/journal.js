@@ -39,9 +39,12 @@ function badgeFishIds(badge) {
   return ids;
 }
 
+// The journal format this version of the game writes and reads.
+const JOURNAL_VERSION = 1;
+
 // A fresh, empty journal.
 function emptyData() {
-  return { version: 1, fish: {}, totalCount: 0, largeCount: 0, perfectCount: 0 };
+  return { version: JOURNAL_VERSION, fish: {}, totalCount: 0, largeCount: 0, perfectCount: 0 };
 }
 
 // True for a plain object.
@@ -94,7 +97,7 @@ function cleanData(parsed) {
   if (!isPlainObject(parsed)) {
     return null;
   }
-  if (parsed.version !== 1) {
+  if (parsed.version !== JOURNAL_VERSION) {
     return null;
   }
   if (!isPlainObject(parsed.fish)) {
@@ -136,13 +139,18 @@ export function createJournal({ storage } = {}) {
   }
   let data = emptyData();
   let isSaveWorking = store !== null;
+  // True while storage holds a journal from a newer version of the game.
+  let isReadOnly = false;
   const listeners = [];
   let isListeningToStorage = false;
 
   // Reads the journal from storage. Unreadable text is kept under the
-  // ".broken" key and a fresh journal starts.
+  // ".broken" key and a fresh journal starts. A journal written by a newer
+  // version of the game (another tab after an update) is left exactly as it
+  // is: this page then keeps catches in memory only and never saves over it.
   function load() {
     data = emptyData();
+    isReadOnly = false;
     if (store === null) {
       return;
     }
@@ -156,12 +164,18 @@ export function createJournal({ storage } = {}) {
     if (text === null || text === undefined) {
       return;
     }
-    let cleaned = null;
+    let parsed = null;
     try {
-      cleaned = cleanData(JSON.parse(text));
+      parsed = JSON.parse(text);
     } catch (error) {
-      cleaned = null;
+      parsed = null;
     }
+    if (isPlainObject(parsed) && typeof parsed.version === "number" && parsed.version > JOURNAL_VERSION) {
+      isReadOnly = true;
+      isSaveWorking = false;
+      return;
+    }
+    const cleaned = cleanData(parsed);
     if (cleaned === null) {
       try {
         store.setItem(BROKEN_STORAGE_KEY, text);
@@ -175,7 +189,7 @@ export function createJournal({ storage } = {}) {
 
   // Writes the journal. If that fails the journal stays in memory and canSave() turns false.
   function save() {
-    if (store === null) {
+    if (store === null || isReadOnly) {
       isSaveWorking = false;
       return;
     }
@@ -375,7 +389,7 @@ export function createJournal({ storage } = {}) {
     // Starts the journal over.
     clear() {
       data = emptyData();
-      if (store !== null) {
+      if (store !== null && !isReadOnly) {
         try {
           store.removeItem(JOURNAL_STORAGE_KEY);
         } catch (error) {

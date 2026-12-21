@@ -11,7 +11,7 @@ import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fis
 import { BADGES, JOURNAL_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
 import { PARTY_MESSAGE_KINDS, catchMessage, focusMessage, pondMessage, readCatchMessage, readFocusMessage, readPondMessage } from "../main-site/js/fishing/party-wire.js";
 import { FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
-import { FishingSession } from "../main-site/js/fishing/session.js";
+import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing/session.js";
 
 const rootFolder = join(dirname(fileURLToPath(import.meta.url)), "..");
 const siteFolder = join(rootFolder, "main-site");
@@ -375,12 +375,12 @@ function castToBite(session, clock) {
   session.press(biteTime + 100);
   assert.equal(events.find((event) => { return event.name === "hook"; }).payload.quality, "perfect");
 }
-{ // too late: empty hook at 1200 with no press
+{ // too late: empty hook once the 1200 ms window and the grace are over, with no press
   const random = scripted([0.0, 0.9]);
   const { session, clock, events } = makeSession({ random });
   castToBite(session, clock);
   clock.advance(4000);
-  clock.advance(1199);
+  clock.advance(1199 + LATE_GRACE_MILLISECONDS);
   assert.equal(session.getSnapshot().state, "bite");
   clock.advance(1);
   assert.equal(session.getSnapshot().state, "idle");
@@ -398,6 +398,31 @@ function castToBite(session, clock) {
   session.press(biteTime + 1200);
   assert.equal(events.find((event) => { return event.name === "empty"; }).payload.reason, "late");
   assert.equal(names(events).includes("hook"), false);
+}
+{ // a press made inside the window but handled during the grace still hooks
+  const random = scripted([0.0, 0.9, 0.9, 0.9]);
+  const { session, clock, events } = makeSession({ random });
+  castToBite(session, clock);
+  clock.advance(4000);
+  const biteTime = session.getSnapshot().biteStartedAt;
+  clock.advance(1200 + LATE_GRACE_MILLISECONDS - 10);
+  assert.equal(session.getSnapshot().state, "bite");
+  session.press(biteTime + 1100);
+  assert.equal(events.find((event) => { return event.name === "hook"; }).payload.quality, "normal");
+}
+{ // a press stamped before the idle state began (delivered late) starts nothing
+  const random = scripted([0.0, 0.9]);
+  const { session, clock, events } = makeSession({ random });
+  castToBite(session, clock);
+  clock.advance(4000 + 1200 + LATE_GRACE_MILLISECONDS);
+  assert.equal(session.getSnapshot().state, "idle");
+  const idleSince = session.getSnapshot().stateStartedAt;
+  session.press(idleSince - 30);
+  assert.equal(session.getSnapshot().state, "idle");
+  assert.equal(names(events).includes("charge-start"), true, "only the first cast's charge");
+  assert.equal(names(events).filter((name) => { return name === "charge-start"; }).length, 1);
+  session.press(idleSince + 5);
+  assert.equal(session.getSnapshot().state, "charging");
 }
 { // early presses in casting and in waiting
   const first = makeSession();
@@ -713,8 +738,22 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   storage.failOnWrite = false;
   journal.recordCatch(record("hadrian-koi", 4, false, 2));
   assert.equal(journal.canSave(), true);
+  // a journal from a newer version of the game is left alone: read-only here
+  const newerText = JSON.stringify({ version: 9, fish: { "hadrian-koi": {} }, totalCount: 40 });
+  const newer = createFakeStorage();
+  newer.setItem(JOURNAL_STORAGE_KEY, newerText);
+  const newerJournal = createJournal({ storage: newer });
+  assert.equal(newerJournal.summary().totalCount, 0);
+  assert.equal(newerJournal.canSave(), false);
+  assert.equal(newer.getItem(JOURNAL_STORAGE_KEY + ".broken"), null);
+  newerJournal.recordCatch(record("hadrian-koi", 4, false, 3));
+  assert.equal(newerJournal.summary().totalCount, 1, "the catch still counts in memory");
+  assert.equal(newer.getItem(JOURNAL_STORAGE_KEY), newerText, "the newer journal is never written over");
+  newerJournal.clear();
+  assert.equal(newer.getItem(JOURNAL_STORAGE_KEY), newerText);
+  // an older or odd version number is still treated as broken
   const wrongVersion = createFakeStorage();
-  wrongVersion.setItem(JOURNAL_STORAGE_KEY, JSON.stringify({ version: 9, fish: {} }));
+  wrongVersion.setItem(JOURNAL_STORAGE_KEY, JSON.stringify({ version: 0, fish: {} }));
   assert.equal(createJournal({ storage: wrongVersion }).summary().totalCount, 0);
   assert.ok(wrongVersion.getItem(JOURNAL_STORAGE_KEY + ".broken"));
 }
@@ -834,6 +873,14 @@ if (process.argv.includes("--with-site")) {
   }
   for (const path of wanted) {
     assert.ok(listed.has(path), "sw.js PRECACHE lists " + path);
+  }
+  // and the other way: every fishing file PRECACHE lists is really there,
+  // so a renamed or deleted file can't leave a failing precache entry
+  const fishingPrefixes = ["/js/fishing/", "/css/fishing", "/images/fishing/", "/sounds/fishing/", "/images/games/fishing"];
+  for (const path of listed) {
+    if (fishingPrefixes.some((prefix) => { return path.startsWith(prefix); })) {
+      assert.ok(existsSync(join(siteFolder, path)), "sw.js PRECACHE entry exists on disk: " + path);
+    }
   }
 }
 

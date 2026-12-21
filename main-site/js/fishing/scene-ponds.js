@@ -34,7 +34,7 @@ const POND_SETTINGS = {
   nessus: {
     seed: 23,
     zenith: "#7fe0c0", horizon: "#b8f2dd", fogColour: "#7fe0c0", fogNear: 15, fogFar: 110,
-    waterDeep: "#6fb8a6", waterShallow: "#a9dccf", waterSky: "#bff0de", waterGlow: "#7fe8c8", waterSheen: "#e4fff6",
+    waterDeep: "#4f9c8a", waterShallow: "#8ccbbb", waterSky: "#bff0de", waterGlow: "#7fe8c8", waterSheen: "#e4fff6",
     sheenAmount: 0.18, glowAmount: 0.35,
     ground: "#55705a", mud: "#5b7a5f", foliage: ["#d9703a", "#7a3b2a"],
     hemisphereSky: "#a8f0d8", hemisphereGround: "#55705a", hemisphereIntensity: 1.35,
@@ -411,6 +411,14 @@ function makeGround(THREE, settings, random) {
   return mesh;
 }
 
+// The bank runs from under the camera (z 0.2) to the wet strip at the
+// water's edge (z about -2.4). Flat decals closer than BANK_DECAL_NEAR sit
+// almost under the lens and blow up into shapes you can't make out, so
+// mud, leaves and scrap stay between it and the water.
+const BANK_DECAL_NEAR = -1.05;
+const BANK_DECAL_DEPTH = 1.2;
+const LEAVES_PER_PATCH = 6;
+
 // Patches of mud and bare ground on the bank (flat dark discs just above the grass).
 function addMudPatches(THREE, parent, settings, random, count) {
   const material = new THREE.MeshStandardMaterial({ color: settings.mud, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -420,8 +428,8 @@ function addMudPatches(THREE, parent, settings, random, count) {
   for (let index = 0; index < count; index += 1) {
     const edgeBias = random();
     items.push({
-      x: (random() - 0.5) * 20, y: 0.01, z: 0.8 - random() * 4.4,
-      sx: Math.min(0.9, 0.4 + random() * 1.1 * (1 + edgeBias)), sy: 1, sz: Math.min(0.45, 0.3 + random() * 0.8), rotation: random() * 3, colour: "#ffffff",
+      x: (random() - 0.5) * 20, y: 0.01, z: BANK_DECAL_NEAR - random() * BANK_DECAL_DEPTH,
+      sx: Math.min(0.7, 0.3 + random() * 0.8 * (1 + edgeBias)), sy: 1, sz: Math.min(0.3, 0.18 + random() * 0.5), rotation: random() * 3, colour: "#ffffff",
     });
   }
   placeInstances(THREE, parent, geometry, material, items);
@@ -440,10 +448,20 @@ function addAutumnBank(THREE, parent, settings, random, quality) {
     if (random() < 0.35) {
       colour = settings.foliage[1];
     }
-    leaves.push({
-      x: (random() - 0.5) * 22, y: 0.015, z: 1.2 - random() * 3.8,
-      sx: 0.25 + random() * 0.5, sy: 1, sz: 0.15 + random() * 0.35, rotation: random() * 3, colour,
-    });
+    const centreX = (random() - 0.5) * 22;
+    const centreZ = BANK_DECAL_NEAR - random() * BANK_DECAL_DEPTH;
+    const size = 0.15 + random() * 0.2;
+    const depth = 0.1 + random() * 0.15;
+    const turn = random() * 3;
+    // Each patch is a little scatter of single leaves, not one big disc.
+    for (let leaf = 0; leaf < LEAVES_PER_PATCH; leaf += 1) {
+      const angle = leaf * 2.4 + turn;
+      const reach = 0.35 + (leaf % 3) * 0.3;
+      leaves.push({
+        x: centreX + Math.cos(angle) * size * reach, y: 0.015, z: Math.min(centreZ + Math.sin(angle) * depth * reach, BANK_DECAL_NEAR),
+        sx: 0.05 + (leaf % 2) * 0.02, sy: 1, sz: 0.03 + (leaf % 3) * 0.008, rotation: turn + leaf * 1.3, colour,
+      });
+    }
   }
   placeInstances(THREE, parent, leafGeometry, leafMaterial, leaves);
   const scrapGeometry = new THREE.BoxGeometry(0.5, 0.12, 0.28);
@@ -451,9 +469,14 @@ function addAutumnBank(THREE, parent, settings, random, quality) {
   const scrapCount = countFor(quality, 5);
   for (let index = 0; index < scrapCount; index += 1) {
     const piece = new THREE.Mesh(scrapGeometry, scrapMaterial);
-    const size = 0.8 + random() * 1.2;
+    const size = 0.5 + random() * 0.6;
     piece.scale.set(size, size, size);
-    piece.position.set((random() - 0.5) * 16, 0.05, -0.2 - random() * 2.2);
+    let pointX = (random() - 0.5) * 16;
+    // Keep scrap off to the sides, clear of the rod and the landed fish.
+    if (Math.abs(pointX) < 2) {
+      pointX = pointX + Math.sign(pointX) * 2;
+    }
+    piece.position.set(pointX, 0.05, BANK_DECAL_NEAR - 0.1 - random() * (BANK_DECAL_DEPTH - 0.2));
     piece.rotation.set((random() - 0.5) * 0.3, random() * 3, (random() - 0.5) * 0.3);
     parent.add(piece);
   }
@@ -708,9 +731,19 @@ function buildNessusProps(THREE, parent, settings, random, quality, extras) {
     if (random() < 0.5) {
       sign = -1;
     }
-    const size = 0.5 + random() * 1.3;
+    let size = 0.5 + random() * 1.3;
+    let pointX = sign * (3 + random() * 28);
+    const pointZ = 0.5 - random() * 40;
+    // Out in the water, keep the middle clear (that's where the float
+    // lands) and keep these clumps small, so they don't read as boulders.
+    if (pointZ < -2.4 && Math.abs(pointX) < 9) {
+      pointX = pointX + sign * 6;
+    }
+    if (pointZ < -2.4) {
+      size = size * 0.7;
+    }
     bushes.push({
-      x: sign * (3 + random() * 28), y: size * 0.4, z: 0.5 - random() * 40,
+      x: pointX, y: size * 0.4, z: pointZ,
       sx: size * 1.3, sy: size * 0.8, sz: size * 1.1, rotation: random() * 6, colour: bushColours[Math.floor(random() * 3)],
     });
   }
@@ -971,7 +1004,7 @@ export function buildPond(THREE, pondId, options) {
       sunIntensity: settings.sunIntensity,
     },
     bobberArea: { centreX: 0, centreZ: -9.8, halfWidth: 2.6, halfDepth: 1.2, minimumDistance: 8.5, maximumDistance: 11.5 },
-    bankArea: { centreX: 0, centreZ: -1.95, halfWidth: 0.6, halfDepth: 0.2 },
+    bankArea: { centreX: 0, centreZ: -2.12, halfWidth: 0.6, halfDepth: 0.14 },
     water,
     update,
     // Shows more fish shadows as the Focused Fishing meter fills (0 to 5).
@@ -981,6 +1014,7 @@ export function buildPond(THREE, pondId, options) {
         shadows[index].visible = index < visibleShadows;
       }
     },
+    // Turns reduced motion on or off (the waterfall and slabs stop drifting).
     setReducedMotion(flag) {
       reduced = flag;
     },
@@ -992,6 +1026,7 @@ export function buildPond(THREE, pondId, options) {
         rippleStrengths[index] = rows[index].w;
       }
     },
+    // Frees the pond's geometries, materials and textures.
     dispose() {
       disposeObjectTree(group);
       water.mesh.material.dispose();

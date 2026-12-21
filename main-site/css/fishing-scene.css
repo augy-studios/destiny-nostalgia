@@ -16,25 +16,42 @@
   touch-action: none;
 }
 
-/* The still view: the pond's own picture (the backdrop behind the scene)
-   shows through the top, with water painted over the bottom in each pond's
-   colours. */
+/* The still view: the pond's own picture (the backdrop behind the scene,
+   kept to the top half) is the far bank and sky. From the middle down an
+   opaque pond is painted in each pond's colours: a misty edge, a pale
+   shoreline, then water that darkens toward the player, with a few soft
+   ripple lines, so the float sits on water rather than over land. */
 .fishing-scene.fishing-still {
-  background: linear-gradient(rgba(36, 61, 59, 0) 0%, rgba(36, 61, 59, 0) 46%, rgba(47, 74, 72, 0.88) 54%, rgba(36, 61, 59, 0.96) 78%, rgba(63, 90, 58, 0.96) 100%);
+  --still-mist: rgba(184, 201, 214, 0.75);
+  --still-shore: #8fa7a2;
+  --still-water-far: #3f5e56;
+  --still-water-mid: #2f4a48;
+  --still-water-near: #1f3432;
+  background:
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0) 22px, rgba(255, 255, 255, 0.09) 23px, rgba(255, 255, 255, 0) 26px) 0 100% / 100% 49% no-repeat,
+    linear-gradient(rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 40%, var(--still-mist) 50%, var(--still-shore) 50.6%, var(--still-water-far) 52.5%, var(--still-water-mid) 76%, var(--still-water-near) 100%);
 }
 
 .fishing-scene.fishing-still[data-pond="nessus"] {
-  background: linear-gradient(rgba(111, 184, 166, 0) 0%, rgba(111, 184, 166, 0) 46%, rgba(169, 220, 207, 0.86) 54%, rgba(111, 184, 166, 0.95) 78%, rgba(85, 112, 90, 0.95) 100%);
+  --still-mist: rgba(127, 224, 192, 0.7);
+  --still-shore: #d4f5ea;
+  --still-water-far: #8ccbbb;
+  --still-water-mid: #6fb3a1;
+  --still-water-near: #4f9c8a;
 }
 
 .fishing-scene.fishing-still[data-pond="throne-world"] {
-  background: linear-gradient(rgba(31, 42, 28, 0) 0%, rgba(31, 42, 28, 0) 46%, rgba(52, 65, 31, 0.88) 54%, rgba(31, 42, 28, 0.96) 78%, rgba(74, 84, 36, 0.96) 100%);
+  --still-mist: rgba(155, 208, 160, 0.6);
+  --still-shore: #7c8a2e;
+  --still-water-far: #34411f;
+  --still-water-mid: #2a3519;
+  --still-water-near: #1f2a1c;
 }
 
 .fishing-still-bobber {
   position: absolute;
   left: 50%;
-  top: 54%;
+  top: 62%;
   width: 18px;
   height: 18px;
   margin: -9px 0 0 -9px;
@@ -59,7 +76,7 @@
 .fishing-still-ring {
   position: absolute;
   left: 50%;
-  top: 54%;
+  top: 62%;
   width: 56px;
   height: 56px;
   margin: -28px 0 0 -28px;
@@ -74,17 +91,25 @@
   animation: fishing-still-ring 0.9s ease-out infinite;
 }
 
+/* The landed fish sits up on the water, clear of the action button, big
+   enough to be the hero of the moment. */
 .fishing-still-fish {
   position: absolute;
   left: 50%;
-  bottom: 14%;
-  width: 120px;
-  height: 60px;
-  margin-left: -60px;
+  top: 56%;
+  width: 168px;
+  height: 84px;
+  margin-left: -84px;
   opacity: 0;
   transform: translateY(16px);
   transition: opacity 0.25s ease, transform 0.25s ease;
   filter: drop-shadow(0 0 14px var(--fishing-glow, #9fd0ff));
+}
+
+.fishing-still-fish svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .fishing-still-fish.is-visible {

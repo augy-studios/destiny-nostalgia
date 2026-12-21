@@ -11,17 +11,27 @@ import { judgeHook, rollBiteDelay, rollCatch, TIMINGS } from "./rules.js";
 // It is built only when a session is made, so importing this file needs no browser.
 function createDefaultClock() {
   return {
+    // The time now, in milliseconds (same clock as event time stamps).
     now() {
       return globalThis.performance.now();
     },
+    // Runs `callback` once after `milliseconds`; returns its id.
     setTimeout(callback, milliseconds) {
       return globalThis.setTimeout(callback, milliseconds);
     },
+    // Cancels a timer made by setTimeout above.
     clearTimeout(timerId) {
       globalThis.clearTimeout(timerId);
     },
   };
 }
+
+// How long after the hook window closes the session still waits before it
+// calls the bite missed. On a busy page a press made inside the window can
+// reach press() a little after the window's timer would have fired; judging
+// is by the press's own time stamp, so waiting a moment costs nothing and
+// keeps an on-time press from being called late.
+export const LATE_GRACE_MILLISECONDS = 250;
 
 // Makes sure the hook window scale is 1 or 2.
 function cleanScale(scale) {
@@ -143,9 +153,19 @@ export class FishingSession {
     return this.clock.now();
   }
 
+  // True for a press stamped before the current state began: it belongs to
+  // the state before (a slow page delivered it late), so it must not start
+  // anything new here.
+  isStalePress(atTime) {
+    return Number.isFinite(atTime) && atTime < this.stateStartedAt;
+  }
+
   // The player pressed down (pointer, Space or Enter).
   press(atTime) {
     if (this.isDestroyed) {
+      return;
+    }
+    if (this.state === "idle" && this.isStalePress(atTime)) {
       return;
     }
     if (this.state === "idle") {
@@ -194,6 +214,9 @@ export class FishingSession {
   // One tap with no press and release before it (screen readers, switch access).
   activate(atTime) {
     if (this.isDestroyed) {
+      return;
+    }
+    if (this.state === "idle" && this.isStalePress(atTime)) {
       return;
     }
     if (this.state === "idle") {
@@ -335,7 +358,7 @@ export class FishingSession {
       normalMilliseconds: TIMINGS.normalWindowMilliseconds * this.hookWindowScale,
     });
     const session = this;
-    this.startTimer(TIMINGS.normalWindowMilliseconds * this.hookWindowScale, function windowClosed() {
+    this.startTimer(TIMINGS.normalWindowMilliseconds * this.hookWindowScale + LATE_GRACE_MILLISECONDS, function windowClosed() {
       session.failHook("late");
     });
   }

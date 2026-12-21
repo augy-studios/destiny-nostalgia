@@ -12,7 +12,6 @@ Bungie, Inc. All rights reserved; used here in a non-commercial fan project.
 | `pond-throne-world.webp` | 960x540 | Throne World free roam screen (`pgcr/throneworld_freeroam.jpg`) | same |
 | `emote-fishing.webp` | 96x96 | the "Fishing" emote icon | screen header |
 | `ghost-angler.webp` | 320x320 | the Angler Shell Ghost screenshot, cropped to the shell | journal header |
-| `journal-deep.webp` | 720x405 | Season of the Deep background (`background_season_21.png`) | journal background |
 
 `../games/fishing.webp` (the gallery card and link preview) is a screenshot
 of our own fishing game, taken in the browser.

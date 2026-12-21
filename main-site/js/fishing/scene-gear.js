@@ -151,6 +151,8 @@ export function createGear(THREE, options) {
   const bobberTip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), bobberTipMaterial);
   bobberTip.position.y = 0.31;
   bobber.add(bobberTop, bobberBottom, bobberStick, bobberTip);
+  // A touch bigger than life, so the float still stands out on bright water.
+  bobber.scale.setScalar(1.35);
   bobber.visible = false;
   group.add(bobber);
 
@@ -477,6 +479,7 @@ export function createGear(THREE, options) {
       state.lineVisible = true;
       state.reelTime = -1;
     },
+    // Copies where the bobber is now into `target` and returns it.
     getBobberPosition(target) {
       target.copy(state.bobberPosition);
       return target;
@@ -543,12 +546,14 @@ export function createGear(THREE, options) {
       state.dipTarget = 0;
       state.dipValue = 0;
     },
+    // True while the bobber is out (flying or on the water).
     isBobberVisible() {
       return state.bobberVisible;
     },
     settle,
     setView,
     update,
+    // Turns reduced motion on or off; on, everything moving settles at once.
     setReducedMotion(flag) {
       state.isReduced = flag;
       if (flag) {
@@ -576,6 +581,7 @@ export function createGear(THREE, options) {
         }
       }
     },
+    // Seconds of gear time so far (the clock the ripples use).
     getElapsed() {
       return state.elapsed;
     },
@@ -585,6 +591,7 @@ export function createGear(THREE, options) {
       return target;
     },
     rippleCount: RIPPLE_COUNT,
+    // Frees the rod, line, bobber and droplets.
     dispose() {
       disposeObjectTree(group);
       droplets.dispose();
@@ -736,6 +743,7 @@ function buildDroplets(THREE) {
       geometry.getAttribute("position").needsUpdate = true;
       geometry.getAttribute("alpha").needsUpdate = true;
     },
+    // Frees the droplet geometry and material.
     dispose() {
       geometry.dispose();
       material.dispose();

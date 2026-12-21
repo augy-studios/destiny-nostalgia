@@ -216,9 +216,11 @@ export async function createThumbnailRenderer(options) {
 // The stand-in used when WebGL is not available: every picture is null.
 function makeUnavailableRenderer() {
   return {
+    // Never draws anything: resolves null, so the caller keeps its drawn fish.
     render() {
       return Promise.resolve(null);
     },
+    // Nothing to free.
     dispose() {},
   };
 }

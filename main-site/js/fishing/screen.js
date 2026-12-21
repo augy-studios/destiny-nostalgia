@@ -78,6 +78,7 @@ function createNoopScene() {
     reelIn: doNothing,
     landFish: doNothing,
     pickUpFish: doNothing,
+    // No scene, so no fish on screen.
     fishScreenPoint: function fishScreenPoint() {
       return null;
     },
@@ -88,9 +89,11 @@ function createNoopScene() {
     pause: doNothing,
     resume: doNothing,
     dispose: doNothing,
+    // Never a 3D view.
     isWebGl: function isWebGl() {
       return false;
     },
+    // Nothing to count.
     getStats: function getStats() {
       return {};
     }
@@ -119,9 +122,11 @@ function readOptions() {
 function createOptionsStore() {
   let current = readOptions();
   return {
+    // A copy of the current options.
     get: function get() {
       return { relaxedHook: current.relaxedHook };
     },
+    // Changes the options given and saves them on this device.
     set: function set(changes) {
       current = { relaxedHook: current.relaxedHook };
       if (changes.relaxedHook === true || changes.relaxedHook === false) {
@@ -138,6 +143,8 @@ function createOptionsStore() {
 
 // Mounts the fishing screen into `root`. routeParts is what follows
 // "/games/fishing" in the address, for example [], ["edz"] or ["journal"].
+// isCurrent() (optional) is asked once the stylesheets have loaded; when it
+// says false, nothing is drawn and the result is null.
 // Returns { showRoute(routeParts), destroy(), party }. The party object is the
 // seam for the later "fish together" layer:
 //   getPondId()                  the pond being fished, or null
@@ -145,9 +152,14 @@ function createOptionsStore() {
 //   onLocalCatch(handler)        handler({ catchRecord, journalResult }) at every catch
 //   showPartyCatch(info)         shows another player's catch as a pop-up
 //   useFocusMeter(meter)         swaps in a shared Focused Fishing meter (set meter.isShared = true so changing pond does not empty it)
-export async function mountFishing(root, { routeParts }) {
+export async function mountFishing(root, { routeParts, isCurrent }) {
   await ensureStylesheet(STYLESHEET_URL);
   await ensureStylesheet(SCENE_STYLESHEET_URL);
+  // Superseded while the stylesheets loaded (the player went elsewhere):
+  // leave `root` alone, it belongs to another page now.
+  if (typeof isCurrent === "function" && isCurrent() !== true) {
+    return null;
+  }
 
   let isDestroyed = false;
   let routeToken = 0;
@@ -236,7 +248,19 @@ export async function mountFishing(root, { routeParts }) {
     try {
       const sceneModule = await import("./scene.js");
       warmDestinillionAssets(sceneModule.offlineFiles());
-      const created = await sceneModule.createPondScene(host, { pondId: pondId, reducedMotion: false, threeUrl: sceneModule.THREE_URL, imageBase: IMAGE_BASE });
+      const created = await sceneModule.createPondScene(host, {
+        pondId: pondId,
+        reducedMotion: false,
+        threeUrl: sceneModule.THREE_URL,
+        imageBase: IMAGE_BASE,
+        // The 3D view gave up and the still view took over: it shows the
+        // pond picture, so load it now.
+        onViewChange: function onViewChange() {
+          if (!isDestroyed) {
+            pondView.setSceneLoaded();
+          }
+        }
+      });
       if (isDestroyed) {
         created.dispose();
         return;
@@ -258,7 +282,11 @@ export async function mountFishing(root, { routeParts }) {
       scenePromise = loadScene(pondId);
     }
     await scenePromise;
-    if (isDestroyed || token !== routeToken) {
+    if (isDestroyed) {
+      return;
+    }
+    pondView.setSceneLoaded();
+    if (token !== routeToken) {
       return;
     }
     if (scenePondId !== pondId) {
@@ -281,6 +309,7 @@ export async function mountFishing(root, { routeParts }) {
   // Wires the session's events to the scene, the sounds, the journal and the
   // party handlers.
   function wireSession() {
+    // Subscribes to one session event and keeps the way to unsubscribe.
     function listen(eventName, handler) {
       sessionUnsubscribers.push(session.on(eventName, handler));
     }
@@ -354,15 +383,10 @@ export async function mountFishing(root, { routeParts }) {
         pendingCatch = null;
       }
     });
-    listen("pond", function onPond(details) {
+    // A new pond drops any catch still waiting for its card. The party's
+    // pond handlers are told once, by showPond, not here as well.
+    listen("pond", function onPond() {
       pendingCatch = null;
-      for (const handler of pondChangeHandlers.slice()) {
-        try {
-          handler(details.pondId);
-        } catch (error) {
-          console.warn("[fishing] a pond handler failed", error);
-        }
-      }
     });
   }
 
@@ -384,6 +408,7 @@ export async function mountFishing(root, { routeParts }) {
       session: session,
       journal: journal,
       sounds: sounds,
+      // The scene in use now (the no-op one until the real one loads).
       getScene: function getScene() {
         return scene;
       },
@@ -554,7 +579,7 @@ export async function mountFishing(root, { routeParts }) {
 
   // The tab was hidden or shown: the scene and the ambience rest while hidden.
   function handleVisibility() {
-    if (currentPondId === null) {
+    if (currentPondId === null || root.hidden) {
       return;
     }
     if (document.hidden) {
@@ -574,6 +599,10 @@ export async function mountFishing(root, { routeParts }) {
     if (root.hidden && !isDestroyed) {
       leavePond();
       hideAll();
+      // No pond is showing now: tab switches must not wake the scene or the
+      // ambience, and a pond still loading must not finish onto a hidden view.
+      currentPondId = null;
+      routeToken = routeToken + 1;
     }
   });
   hiddenObserver.observe(root, { attributes: true, attributeFilter: ["hidden"] });
@@ -630,20 +659,25 @@ export async function mountFishing(root, { routeParts }) {
   }
 
   const party = {
+    // The pond being fished, or null on the picker or the journal.
     getPondId: function getPondId() {
       return currentPondId;
     },
+    // Calls handler(pondId) when the player changes pond; returns a remover.
     onPondChange: function onPondChange(handler) {
       return addHandler(pondChangeHandlers, handler);
     },
+    // Calls handler({ catchRecord, journalResult }) at every catch; returns a remover.
     onLocalCatch: function onLocalCatch(handler) {
       return addHandler(localCatchHandlers, handler);
     },
+    // Shows another player's catch in the feed.
     showPartyCatch: function showPartyCatch(info) {
       if (pondView !== null && fishById(info.fishId) !== null) {
         pondView.showPartyCatch(info);
       }
     },
+    // Swaps in a (shared) Focused Fishing meter.
     useFocusMeter: function useFocusMeter(meter) {
       if (session === null) {
         pendingMeter = meter;

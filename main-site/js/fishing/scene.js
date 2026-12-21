@@ -134,16 +134,20 @@ function watchMotionPreference(explicitFlag) {
   const observer = new MutationObserver(recheck);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
   return {
+    // True when motion should be reduced right now.
     isReduced() {
       return lastValue;
     },
+    // Forces reduced motion on (true) on top of the system and site settings.
     setExplicit(flag) {
       explicit = flag;
       recheck();
     },
+    // Adds a listener called with the new value whenever it changes.
     onChange(listener) {
       listeners.push(listener);
     },
+    // Stops watching the system and site motion settings.
     dispose() {
       mediaQuery.removeEventListener("change", recheck);
       observer.disconnect();
@@ -167,6 +171,10 @@ function readOptions(options) {
   }
   settings.threeUrl = valueOrDefault(given.threeUrl, THREE_URL);
   settings.imageBase = valueOrDefault(given.imageBase, DEFAULT_IMAGE_BASE);
+  settings.onViewChange = null;
+  if (typeof given.onViewChange === "function") {
+    settings.onViewChange = given.onViewChange;
+  }
   return settings;
 }
 
@@ -188,6 +196,9 @@ export async function createPondScene(container, options) {
       active.dispose();
     }
     active = createStillView(container, settings, currentPondId);
+    if (settings.onViewChange !== null) {
+      settings.onViewChange();
+    }
   }
 
   if (!canUseWebGl2()) {
@@ -276,6 +287,7 @@ function makeTimers() {
       timers.add(handle);
       return handle;
     },
+    // Stops one timer started with start().
     stop(handle) {
       clearTimeout(handle);
       timers.delete(handle);
@@ -304,6 +316,7 @@ function makeTimers() {
       }
       settlers.clear();
     },
+    // Settles every waiting Promise and stops every timer (on dispose).
     cancelAll() {
       this.settleNow();
       for (const handle of timers) {
@@ -328,17 +341,51 @@ function fishLengthFor(weightKilograms) {
 /* ------------------------------------------------------------------ */
 
 // Builds the WebGL view and resolves with its controller once the first
-// frame is on screen.
+// frame is on screen. If start-up fails part-way, everything it set up is
+// taken down again (observer, listeners, timers, GPU memory, and the WebGL
+// context itself, since browsers allow only a few) before the error goes on.
 async function createWebGlView(THREE, container, settings, startReduced, onGiveUp) {
-  const timers = makeTimers();
   const wrapper = document.createElement("div");
   wrapper.className = "fishing-scene fishing-scene-webgl";
   container.appendChild(wrapper);
-  const renderer = new THREE.WebGLRenderer({ antialias: settings.quality !== "low", alpha: false, powerPreference: "high-performance" });
-  renderer.domElement.setAttribute("aria-hidden", "true");
-  renderer.domElement.className = "fishing-canvas";
-  wrapper.appendChild(renderer.domElement);
+  const startUpCleanups = [];
+  let renderer = null;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: settings.quality !== "low", alpha: false, powerPreference: "high-performance" });
+    renderer.domElement.setAttribute("aria-hidden", "true");
+    renderer.domElement.className = "fishing-canvas";
+    wrapper.appendChild(renderer.domElement);
+    return await startWebGlView(THREE, container, settings, startReduced, onGiveUp, wrapper, renderer, startUpCleanups);
+  } catch (error) {
+    for (const cleanup of startUpCleanups.reverse()) {
+      try {
+        cleanup();
+      } catch (cleanupError) {
+        console.warn("[fishing] a start-up clean-up failed", cleanupError);
+      }
+    }
+    if (renderer !== null) {
+      renderer.renderLists.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    }
+    wrapper.remove();
+    throw error;
+  }
+}
+
+// The body of createWebGlView, given its wrapper and renderer. Every
+// resource it makes pushes a clean-up onto `startUpCleanups`, which
+// createWebGlView runs only when start-up throws.
+async function startWebGlView(THREE, container, settings, startReduced, onGiveUp, wrapper, renderer, startUpCleanups) {
+  const timers = makeTimers();
+  startUpCleanups.push(function cancelTimers() {
+    timers.cancelAll();
+  });
   const scene = new THREE.Scene();
+  startUpCleanups.push(function freeScene() {
+    disposeObjectTree(scene);
+  });
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 700);
   camera.position.set(0, CAMERA_HEIGHT, 0.2);
   camera.rotation.order = "YXZ";
@@ -349,6 +396,9 @@ async function createWebGlView(THREE, container, settings, startReduced, onGiveU
   const sun = new THREE.PointLight("#ffffff", 2, 0, 0);
   scene.add(sun);
   const gear = createGear(THREE, { quality: settings.quality, waterLevel: WATER_LEVEL });
+  startUpCleanups.push(function freeGear() {
+    gear.dispose();
+  });
   scene.add(gear.group);
   const rippleRows = [];
   for (let index = 0; index < gear.rippleCount; index += 1) {
@@ -388,6 +438,13 @@ async function createWebGlView(THREE, container, settings, startReduced, onGiveU
     height: 1,
   };
   const scratchVector = new THREE.Vector3();
+  startUpCleanups.push(function freeStartState() {
+    state.isDisposed = true;
+    cancelAnimationFrame(state.frameHandle);
+    if (state.pond !== null) {
+      state.pond.dispose();
+    }
+  });
 
   /* Sizing. */
 
@@ -426,6 +483,9 @@ async function createWebGlView(THREE, container, settings, startReduced, onGiveU
     resize();
   });
   resizeObserver.observe(container);
+  startUpCleanups.push(function stopObserving() {
+    resizeObserver.disconnect();
+  });
 
   /* The pond. */
 
@@ -681,6 +741,9 @@ async function createWebGlView(THREE, container, settings, startReduced, onGiveU
     wake(1);
   }
   document.addEventListener("visibilitychange", onVisibilityChange);
+  startUpCleanups.push(function stopFollowingVisibility() {
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+  });
 
   // The GPU took the context away. Ask for it back; if it does not return in
   // 3 seconds, the still view takes over.
@@ -706,6 +769,10 @@ async function createWebGlView(THREE, container, settings, startReduced, onGiveU
   }
   renderer.domElement.addEventListener("webglcontextlost", onContextLost);
   renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
+  startUpCleanups.push(function stopFollowingContext() {
+    renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
+    renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
+  });
 
   /* Start up. */
 
@@ -741,6 +808,7 @@ async function createWebGlView(THREE, container, settings, startReduced, onGiveU
   /* The controller. */
 
   return {
+    // This is the 3D view.
     isWebGl() {
       return true;
     },
@@ -860,8 +928,10 @@ async function createWebGlView(THREE, container, settings, startReduced, onGiveU
       });
     },
     // Where the landed fish is on screen, in CSS pixels inside the container.
+    // Null while it is still flying, so the Pick up button only shows once
+    // the fish is lying on the bank.
     fishScreenPoint() {
-      if (state.fish === null || (state.fishPhase !== "landed" && state.fishPhase !== "arc")) {
+      if (state.fish === null || state.fishPhase !== "landed") {
         return null;
       }
       camera.updateMatrixWorld(true);
@@ -888,6 +958,7 @@ async function createWebGlView(THREE, container, settings, startReduced, onGiveU
       gear.addRipple(scratchVector, 1.2);
       wake(3);
     },
+    // Turns reduced motion on or off for the gear, the pond and the camera.
     setReducedMotion(flag) {
       state.isReduced = flag;
       gear.setReducedMotion(flag);
@@ -895,10 +966,12 @@ async function createWebGlView(THREE, container, settings, startReduced, onGiveU
       wake(1);
     },
     resize,
+    // Stops drawing (tab or view hidden); waiting Promises settle now.
     pause() {
       state.isPaused = true;
       settleNow();
     },
+    // Starts drawing again after pause().
     resume() {
       state.isPaused = false;
       state.lastTime = 0;
@@ -998,28 +1071,36 @@ function createStillView(container, settings, startPondId) {
   }
 
   return {
+    // The still view is never 3D.
     isWebGl() {
       return false;
     },
+    // Shows another pond's colours and clears the bobber and fish.
     setPond(pondId) {
       showPond(pondId);
       clearAll();
       return Promise.resolve();
     },
+    // The still view has no rod to draw back, so charging shows nothing.
     startCharge() {},
+    // Nothing to undo either.
     cancelCharge() {},
+    // The bobber appears on the water; resolves when the line settles.
     cast() {
       clearAll();
       bobber.classList.add("is-visible");
       return timers.wait(TIMINGS.castSettleMilliseconds, undefined);
     },
+    // The bobber dips and a ring shows: a bite.
     bite() {
       bobber.classList.add("is-dipped");
       ring.classList.add("is-visible");
     },
+    // Hooked: the ring goes.
     hook() {
       ring.classList.remove("is-visible");
     },
+    // Nothing on the line: the bobber pops up, then goes.
     emptyHook() {
       bobber.classList.remove("is-dipped");
       ring.classList.remove("is-visible");
@@ -1027,10 +1108,12 @@ function createStillView(container, settings, startPondId) {
         bobber.classList.remove("is-visible");
       }, 600);
     },
+    // Winds in quietly: the bobber and ring go.
     reelIn() {
       bobber.classList.remove("is-visible", "is-dipped");
       ring.classList.remove("is-visible");
     },
+    // Shows the fish glyph in its rarity colour; resolves when it has landed.
     landFish(catchRecord) {
       let rarityId = catchRecord.rarity;
       if (rarityId === undefined) {
@@ -1043,32 +1126,42 @@ function createStillView(container, settings, startPondId) {
       hasFish = true;
       return timers.wait(TIMINGS.landingMilliseconds, undefined);
     },
+    // Takes the fish away; resolves after the pick-up time.
     pickUpFish() {
       fish.classList.remove("is-visible");
       hasFish = false;
       return timers.wait(PICKUP_MILLISECONDS, undefined);
     },
+    // Where the fish glyph's top is, so the Pick up button can sit just above it.
     fishScreenPoint() {
       if (!hasFish) {
         return null;
       }
       const box = wrapper.getBoundingClientRect();
-      return { x: box.width * 0.5, y: box.height * 0.78, isOnScreen: true };
+      return { x: box.width * 0.5, y: box.height * 0.56 + 10, isOnScreen: true };
     },
+    // No fish shadows in the still view.
     setFocusTier() {},
+    // No far-off splashes in the still view.
     showDistantSplash() {},
+    // Turns reduced motion on or off: the bobber stops bobbing.
     setReducedMotion(flag) {
       isReduced = flag;
       wrapper.classList.toggle("is-reduced", isReduced);
     },
+    // The still view is plain CSS and fits itself.
     resize() {},
+    // Nothing animates in the still view; waiting Promises settle now.
     pause() {
       timers.settleNow();
     },
+    // Nothing to restart.
     resume() {},
+    // Counts for tests and a stats readout.
     getStats() {
       return { isWebGl: false, quality: "still", isReduced };
     },
+    // Clears the timers and removes the still view. Safe twice.
     dispose() {
       if (isDisposed) {
         return;

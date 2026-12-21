@@ -153,7 +153,21 @@ async function openFishing(parts) {
   root.innerHTML = `<div class="card glass"><p class="muted"><span class="spinner"></span> Loading Fishing</p></div>`;
   try {
     const fishingModule = await import("./fishing/screen.js");
-    const controller = await fishingModule.mountFishing(root, { routeParts: parts });
+    // The player may have moved on while the code loaded: then the screen
+    // must never be drawn into `root`, which now holds another page.
+    if (fishingPage !== thisPage) {
+      return;
+    }
+    const controller = await fishingModule.mountFishing(root, {
+      routeParts: parts,
+      // Tells mountFishing, after its stylesheets load, whether to go on.
+      isCurrent: function isCurrent() {
+        return fishingPage === thisPage;
+      },
+    });
+    if (controller === null) {
+      return;
+    }
     if (fishingPage === thisPage) {
       thisPage.controller = controller;
       if (thisPage.pendingParts !== parts) {

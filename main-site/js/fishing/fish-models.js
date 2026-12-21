@@ -358,13 +358,17 @@ export const FISH_RECIPES = {
   "agronatlantic-salmon": {
     family: "salmon", rarity: "rare",
     colours: { back: "#4a6478", flank: "#b9c6cc", belly: "#f1f2ee", fin: "#6f7e86", pattern: "#161a1c", eye: "#d6d6c8" },
-    patterns: [{ type: "spots", colour: "#14181a", cells: 26, rows: 7, minimumVertical: 0.05, maximumVertical: 0.85, radius: 0.28, from: 0.3, to: 0.9, chance: 0.55 }],
+    patterns: [{ type: "spots", colour: "#14181a", cells: 26, rows: 7, minimumVertical: 0.05, maximumVertical: 0.85, radius: 0.4, from: 0.3, to: 0.9, chance: 0.55 }],
   },
   "allegrian-jack": {
     family: "jack", rarity: "rare",
     colours: { back: "#6e8396", flank: "#c8d3d8", belly: "#f1f2ee", fin: "#d8a823", pattern: "#e8b923", eye: "#d6d6c8" },
     patterns: [{ type: "stripe", colour: "#e8b923", level: 0.05, width: 0.14, from: 0.08, to: 0.95, strength: 0.95 },
       { type: "bars", count: 1, from: 0.88, to: 0.9, colour: "#2a3138", width: 0.5, strength: 0.65, minimumVertical: 0.2 }],
+    spec: {
+      profile: [[0, 0.02, 0.02, 0.012], [0.1, 0.045, 0.045, 0.025], [0.3, 0.095, 0.09, 0.05], [0.5, 0.13, 0.125, 0.068],
+        [0.7, 0.135, 0.12, 0.07], [0.84, 0.12, 0.09, 0.06], [0.94, 0.08, 0.05, 0.04], [0.99, 0.03, 0.018, 0.015], [1, 0.003, 0.003, 0.003]],
+    },
   },
   "azimuth-angelfish": {
     family: "angelfish", rarity: "rare",
@@ -438,11 +442,22 @@ export const FISH_RECIPES = {
   },
   "cod-duello": {
     family: "cod", rarity: "legendary",
-    colours: { back: "#4a5a30", flank: "#80905a", belly: "#ece6c4", fin: "#6a7140", pattern: "#2c351a", eye: "#d0c070" },
-    patterns: [{ type: "mottle", colour: "#2c351a", strength: 0.5, frequency: 11 },
-      { type: "stripe", colour: "#f1eed2", level: 0.12, width: 0.05, from: 0.15, to: 0.9, strength: 0.9 }],
-    finTip: "#d0192c",
-    spec: { squareness: 0.78 },
+    colours: { back: "#5e2616", flank: "#a8512c", belly: "#f0d7b4", fin: "#6e2c1a", pattern: "#2e0f08", eye: "#e8c060" },
+    patterns: [{ type: "mottle", colour: "#5a1e10", strength: 0.35, frequency: 10 },
+      { type: "bars", count: 2, from: 0.48, to: 0.68, colour: "#2e0f08", width: 0.55, strength: 0.75, minimumVertical: -0.1 },
+      { type: "stripe", colour: "#f6e2c4", level: 0.12, width: 0.05, from: 0.15, to: 0.9, strength: 0.9 }],
+    finTip: "#e0202e",
+    spec: {
+      squareness: 0.78,
+      fins: [
+        { side: "top", from: 0.62, to: 0.8, height: 0.15, shape: SHAPE_RAKE },
+        { side: "top", from: 0.38, to: 0.56, height: 0.1, shape: SHAPE_SAIL },
+        { side: "top", from: 0.14, to: 0.32, height: 0.075, shape: SHAPE_SAIL },
+        { side: "bottom", from: 0.3, to: 0.5, height: 0.1, shape: SHAPE_SAIL },
+        { side: "bottom", from: 0.12, to: 0.28, height: 0.065, shape: SHAPE_SAIL },
+      ],
+      barbels: [{ along: 0.975, drop: -0.85, spread: 0.0, length: 0.1 }],
+    },
     scale: 1.12,
   },
   "deafening-whisker": {
@@ -472,9 +487,14 @@ export const FISH_RECIPES = {
   },
   "galliard-trevally": {
     family: "trevally", rarity: "legendary",
-    colours: { back: "#2c353e", flank: "#657480", belly: "#c0c9cc", fin: "#3c4852", pattern: "#161c20", eye: "#202020" },
-    patterns: [{ type: "mottle", colour: "#101418", strength: 0.35, frequency: 9 },
-      { type: "spots", colour: "#141a1e", cells: 18, rows: 5, minimumVertical: 0, maximumVertical: 0.8, radius: 0.25, from: 0.3, to: 0.88, chance: 0.35 }],
+    colours: { back: "#27313a", flank: "#6f7f8c", belly: "#cfd6d8", fin: "#1c2228", pattern: "#0c1014", eye: "#202020" },
+    patterns: [{ type: "mottle", colour: "#101418", strength: 0.2, frequency: 9 },
+      { type: "spots", colour: "#0c1014", cells: 12, rows: 4, minimumVertical: -0.2, maximumVertical: 0.8, radius: 0.5, from: 0.3, to: 0.86, chance: 0.5 }],
+    spec: {
+      profile: [[0, 0.02, 0.02, 0.012], [0.1, 0.05, 0.05, 0.025], [0.3, 0.13, 0.12, 0.05], [0.5, 0.2, 0.19, 0.072],
+        [0.7, 0.22, 0.18, 0.078], [0.84, 0.215, 0.12, 0.068], [0.93, 0.19, 0.065, 0.05], [0.985, 0.11, 0.03, 0.025], [1, 0.01, 0.006, 0.006]],
+      eye: { along: 0.9, up: 0.32, radius: 0.03 },
+    },
     scale: 1.1,
   },
   "gnawing-hun-gar": {
@@ -496,9 +516,11 @@ export const FISH_RECIPES = {
   },
   "no-turning-jack": {
     family: "jack", rarity: "legendary",
-    colours: { back: "#3a2f44", flank: "#8a7a9a", belly: "#e6dcc8", fin: "#4a3a58", pattern: "#10151a", eye: "#d6d6c8" },
+    colours: { back: "#3a2f44", flank: "#8a7a9a", belly: "#e8c45a", fin: "#4a3a58", pattern: "#0a0e12", eye: "#d6d6c8" },
     patterns: [{ type: "spots", colour: "#0a0e12", cells: 1, rows: 1, minimumVertical: 0.0, maximumVertical: 0.6, radius: 1.5, from: 0.75, to: 0.83, chance: 1, fixed: true },
-      { type: "bars", count: 1, from: 0.28, to: 0.36, colour: "#1a1222", width: 0.9, strength: 0.7, minimumVertical: -0.3 }],
+      { type: "spots", colour: "#0a0e12", cells: 1, rows: 1, minimumVertical: -0.6, maximumVertical: -0.2, radius: 1.2, from: 0.68, to: 0.73, chance: 1, fixed: true },
+      { type: "stripe", colour: "#d9a42a", level: -0.75, width: 0.35, from: 0.1, to: 0.9, strength: 0.65 }],
+    finTip: "#e8b028",
     spec: {
       profile: [[0, 0.02, 0.02, 0.012], [0.1, 0.06, 0.06, 0.028], [0.3, 0.145, 0.14, 0.055], [0.5, 0.21, 0.2, 0.075],
         [0.7, 0.225, 0.2, 0.078], [0.84, 0.2, 0.13, 0.065], [0.94, 0.12, 0.07, 0.045], [0.99, 0.04, 0.025, 0.02], [1, 0.006, 0.005, 0.005]],
@@ -523,6 +545,7 @@ export const FISH_RECIPES = {
     patterns: [{ type: "stripe", colour: "#1a1224", level: 0.1, width: 0.045, from: 0.05, to: 0.82, strength: 1 },
       { type: "spots", colour: "#14111a", cells: 1, rows: 1, minimumVertical: 0.15, maximumVertical: 0.55, radius: 1.4, from: 0.7, to: 0.78, chance: 1, fixed: true },
       { type: "stripe", colour: "#c79aff", level: 0.2, width: 0.6, from: 0.05, to: 0.95, strength: 0.28 }],
+    spec: { tail: { kind: "forked", size: 1 } },
   },
   "aeonian-alpha-betta": {
     family: "betta", rarity: "exotic",
@@ -885,10 +908,18 @@ function specFor(recipe) {
   return spec;
 }
 
+// The size of the painted skin each body gets: along the fish by around it.
+// Painting a texture (not vertex colours) keeps thin lines and small spots
+// sharp, because they no longer have to land on a body vertex to show.
+const SKIN_WIDTH = 256;
+const SKIN_HEIGHT = 128;
+
 // Builds the whole lofted body as one geometry, then cuts it in two at the
 // split so the tail half can swing while the front half stays still. Returns
 // { front, rear } geometries (rear is null when `split` is not wanted).
-function buildBodyGeometries(THREE, recipe, spec, palette, seed, options) {
+// The uv runs `along` (tail 0 to nose 1) by the ring angle (0 to 1), the
+// same layout buildSkinTexture paints.
+function buildBodyGeometries(THREE, spec, options) {
   const segmentCount = BODY_SEGMENTS;
   const ringCount = BODY_RINGS;
   const startX = valueOrDefault(options.startX, -0.5);
@@ -896,8 +927,7 @@ function buildBodyGeometries(THREE, recipe, spec, palette, seed, options) {
   const squareness = valueOrDefault(spec.squareness, 1);
   const rowLength = ringCount + 1;
   const positions = new Float32Array((segmentCount + 1) * rowLength * 3);
-  const colours = new Float32Array((segmentCount + 1) * rowLength * 3);
-  const scratch = new THREE.Color();
+  const uvs = new Float32Array((segmentCount + 1) * rowLength * 2);
   for (let segment = 0; segment <= segmentCount; segment += 1) {
     const along = segment / segmentCount;
     const rows = sampleRows(spec.profile, along);
@@ -911,23 +941,28 @@ function buildBodyGeometries(THREE, recipe, spec, palette, seed, options) {
       }
       const roundedSine = Math.sign(sine) * Math.pow(Math.abs(sine), squareness);
       const roundedCosine = Math.sign(cosine) * Math.pow(Math.abs(cosine), squareness);
-      const base = (segment * rowLength + ring) * 3;
-      positions[base] = lerp(startX, endX, along);
-      positions[base + 1] = roundedSine * height;
-      positions[base + 2] = roundedCosine * rows[2];
-      let side = 1;
-      if (cosine < 0) {
-        side = -1;
-      }
-      bodyColour(recipe, palette, along, sine, side, seed, scratch);
-      colours[base] = scratch.r;
-      colours[base + 1] = scratch.g;
-      colours[base + 2] = scratch.b;
+      const vertex = segment * rowLength + ring;
+      positions[vertex * 3] = lerp(startX, endX, along);
+      positions[vertex * 3 + 1] = roundedSine * height;
+      positions[vertex * 3 + 2] = roundedCosine * rows[2];
+      uvs[vertex * 2] = along;
+      uvs[vertex * 2 + 1] = ring / ringCount;
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(bodyIndices(segmentCount, ringCount, rowLength));
+  geometry.computeVertexNormals();
+  joinSeamNormals(geometry, segmentCount, ringCount);
+  const splitSegment = Math.round(SPLIT_ALONG * segmentCount);
+  return { front: sliceBody(THREE, geometry, splitSegment, segmentCount, rowLength), rear: sliceBody(THREE, geometry, 0, splitSegment, rowLength), splitX: lerp(startX, endX, splitSegment / segmentCount), whole: geometry };
+}
+
+// The triangle list for a lofted body of `segmentCount` by `ringCount`
+// quads. The corners go round so every face points out of the fish
+// (a positive volume), which the front-side body material needs.
+function bodyIndices(segmentCount, ringCount, rowLength) {
   const indices = [];
   for (let segment = 0; segment < segmentCount; segment += 1) {
     for (let ring = 0; ring < ringCount; ring += 1) {
@@ -935,14 +970,49 @@ function buildBodyGeometries(THREE, recipe, spec, palette, seed, options) {
       const second = first + 1;
       const third = first + rowLength;
       const fourth = third + 1;
-      indices.push(first, second, third, second, fourth, third);
+      indices.push(first, third, second, second, third, fourth);
     }
   }
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  joinSeamNormals(geometry, segmentCount, ringCount);
-  const splitSegment = Math.round(SPLIT_ALONG * segmentCount);
-  return { front: sliceBody(THREE, geometry, splitSegment, segmentCount, rowLength), rear: sliceBody(THREE, geometry, 0, splitSegment, rowLength), splitX: lerp(startX, endX, splitSegment / segmentCount), whole: geometry };
+  return indices;
+}
+
+// Paints a fish's skin (back, flank and belly colours plus every pattern)
+// into a small canvas texture laid out like the body's uv.
+function buildSkinTexture(THREE, recipe, palette, seed) {
+  const canvas = document.createElement("canvas");
+  canvas.width = SKIN_WIDTH;
+  canvas.height = SKIN_HEIGHT;
+  const context = canvas.getContext("2d");
+  const image = context.createImageData(SKIN_WIDTH, SKIN_HEIGHT);
+  const scratch = new THREE.Color();
+  const output = { r: 0, g: 0, b: 0 };
+  for (let row = 0; row < SKIN_HEIGHT; row += 1) {
+    const angle = ((row + 0.5) / SKIN_HEIGHT) * Math.PI * 2;
+    const vertical = Math.sin(angle);
+    let side = 1;
+    if (Math.cos(angle) < 0) {
+      side = -1;
+    }
+    // Canvas rows run top-down, and the texture is flipped on upload, so
+    // the last canvas row is uv 0.
+    const canvasRow = SKIN_HEIGHT - 1 - row;
+    for (let column = 0; column < SKIN_WIDTH; column += 1) {
+      const along = (column + 0.5) / SKIN_WIDTH;
+      bodyColour(recipe, palette, along, vertical, side, seed, scratch);
+      scratch.getRGB(output, THREE.SRGBColorSpace);
+      const base = (canvasRow * SKIN_WIDTH + column) * 4;
+      image.data[base] = Math.round(clamp(output.r, 0, 1) * 255);
+      image.data[base + 1] = Math.round(clamp(output.g, 0, 1) * 255);
+      image.data[base + 2] = Math.round(clamp(output.b, 0, 1) * 255);
+      image.data[base + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  return texture;
 }
 
 // The first and last ring points of each row are the same place; this gives
@@ -970,20 +1040,12 @@ function sliceBody(THREE, geometry, firstSegment, lastSegment, rowLength) {
   const startVertex = firstSegment * rowLength;
   const endVertex = (lastSegment + 1) * rowLength;
   const sliced = new THREE.BufferGeometry();
-  for (const name of ["position", "normal", "color"]) {
+  for (const name of ["position", "normal", "uv"]) {
     const source = geometry.getAttribute(name);
-    sliced.setAttribute(name, new THREE.BufferAttribute(source.array.slice(startVertex * 3, endVertex * 3), 3));
+    const size = source.itemSize;
+    sliced.setAttribute(name, new THREE.BufferAttribute(source.array.slice(startVertex * size, endVertex * size), size));
   }
-  const indices = [];
-  const ringCount = rowLength - 1;
-  for (let segment = 0; segment < lastSegment - firstSegment; segment += 1) {
-    for (let ring = 0; ring < ringCount; ring += 1) {
-      const first = segment * rowLength + ring;
-      const third = first + rowLength;
-      indices.push(first, first + 1, third, first + 1, third + 1, third);
-    }
-  }
-  sliced.setIndex(indices);
+  sliced.setIndex(bodyIndices(lastSegment - firstSegment, rowLength - 1, rowLength));
   return sliced;
 }
 
@@ -1328,28 +1390,33 @@ function addFinlets(THREE, spec, palette, groups, recipe) {
 }
 
 // The toadfish's wide mouth and the little fleshy flaps around its jaw.
+// The lip sits flush on the front of the head and the flaps splay out
+// sideways along the jaw edge, so the head reads as a broad toad mouth.
 function addToadParts(THREE, spec, palette, groups, recipe) {
+  const lipMaterial = new THREE.MeshStandardMaterial({ color: palette.belly, roughness: 0.8 });
+  const lip = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), lipMaterial);
+  lip.scale.set(0.42, 0.16, 0.95);
+  lip.position.set(0.445, -0.03, 0);
+  groups.front.add(lip);
   const mouthMaterial = new THREE.MeshBasicMaterial({ color: "#1a0f08" });
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.01, 0.15), mouthMaterial);
-  mouth.position.set(0.47, -0.05, 0);
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.007, 0.13), mouthMaterial);
+  mouth.position.set(0.478, -0.022, 0);
   mouth.rotation.z = -0.15;
   groups.front.add(mouth);
   const flapColour = palette.flank.clone().lerp(palette.belly, 0.4);
-  for (let index = 0; index < 5; index += 1) {
-    const unit = index / 4 - 0.5;
+  for (let index = 0; index < 4; index += 1) {
+    const unit = index / 3;
+    const startX = 0.47 - unit * 0.07;
+    const startZ = 0.055 + unit * 0.05;
     for (const sign of [1, -1]) {
       const points = [
-        [0.44 + index * 0.012, -0.075, sign * (0.05 + Math.abs(unit) * 0.09)],
-        [0.45 + index * 0.012, -0.12, sign * (0.06 + Math.abs(unit) * 0.1)],
+        [startX, -0.036, sign * startZ],
+        [startX - 0.006, -0.043, sign * (startZ + 0.016)],
+        [startX - 0.01, -0.047, sign * (startZ + 0.03)],
       ];
-      groups.front.add(makeTube(THREE, points, 0.007, flapColour, 4));
+      groups.front.add(makeTube(THREE, points, 0.0055, flapColour, 4));
     }
   }
-  const lipMaterial = new THREE.MeshStandardMaterial({ color: palette.belly, roughness: 0.8 });
-  const lip = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), lipMaterial);
-  lip.scale.set(0.45, 0.14, 1.05);
-  lip.position.set(0.44, -0.062, 0);
-  groups.front.add(lip);
 }
 
 // A placoderm's bony jaw blades and the plate seams on its armoured head.
@@ -1578,7 +1645,7 @@ function makeHaloTexture(THREE) {
 function makeRimMaterial(THREE, colour) {
   return new THREE.ShaderMaterial({
     uniforms: { glowColour: { value: new THREE.Color(colour) }, strength: { value: 0 } },
-    vertexShader: "varying vec3 vNormalView; void main() { vec3 pushed = position + normal * 0.016; vNormalView = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(pushed, 1.0); }",
+    vertexShader: "varying vec3 vNormalView; void main() { vec3 pushed = position + normal * 0.022; vNormalView = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(pushed, 1.0); }",
     fragmentShader: "uniform vec3 glowColour; uniform float strength; varying vec3 vNormalView; void main() { float rim = 1.0 - abs(vNormalView.z); float alpha = pow(clamp(rim + 0.15, 0.0, 1.0), 1.6) * strength; gl_FragColor = vec4(glowColour * alpha * 1.6, alpha); }",
     side: THREE.BackSide,
     transparent: true,
@@ -1664,13 +1731,14 @@ export function buildFishModel(THREE, fishId, options) {
       });
     }
   } else {
-    const bodies = buildBodyGeometries(THREE, recipe, spec, palette, seed, {});
+    const bodies = buildBodyGeometries(THREE, spec, {});
     bodies.whole.dispose();
     let metalness = 0.05;
     if (recipe.shiny === true) {
       metalness = 0.55;
     }
-    const bodyMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness });
+    const skin = buildSkinTexture(THREE, recipe, palette, seed);
+    const bodyMaterial = new THREE.MeshStandardMaterial({ map: skin, roughness: 0.42, metalness });
     if (recipe.ghostly === true) {
       bodyMaterial.roughness = 0.6;
     }
@@ -1819,6 +1887,7 @@ function buildGlow(THREE, recipe, glowable, hasGlow) {
   }
   return {
     group,
+    // Sets the glow from 0 (off) to 1 (full): rim, halo, light and pillar.
     setStrength(strength) {
       rimMaterial.uniforms.strength.value = strength;
       haloMaterial.opacity = strength * 0.5;
@@ -1827,6 +1896,7 @@ function buildGlow(THREE, recipe, glowable, hasGlow) {
         pillarMaterial.uniforms.strength.value = strength * pillarWeight;
       }
     },
+    // Frees the rim material (the rest goes with the fish's own dispose).
     dispose() {
       rimMaterial.dispose();
     },

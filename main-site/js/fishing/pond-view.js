@@ -55,6 +55,16 @@ export function fishGlyphMarkup(colour) {
   return `<svg class="fishing-glyph" viewBox="0 0 64 40" aria-hidden="true" focusable="false"><path d="M4 20 C14 6 36 4 46 18 L60 6 L58 20 L60 34 L46 22 C36 36 14 34 4 20 Z" fill="${colour}"></path><circle cx="16" cy="17" r="2.2" fill="#ffffff" opacity="0.85"></circle></svg>`;
 }
 
+// A fish name with "a" or "an" in front, so sentences read naturally:
+// "a Cuboid Cod" but "an Aachen Cichlid". Every fish name starting with a
+// vowel letter also starts with a vowel sound.
+export function withArticle(name) {
+  if (/^[aeiou]/i.test(name)) {
+    return "an " + name;
+  }
+  return "a " + name;
+}
+
 // A weight as text, one decimal: 12.4 gives "12.4 kg".
 export function formatWeight(weightKilograms) {
   return weightKilograms.toFixed(1) + " kg";
@@ -76,11 +86,13 @@ function clampUnit(value) {
 // the screen's wiring), getScene() (the current scene controller, never
 // null), options ({ get(), set(changes) } for { relaxedHook }) and
 // getThumbnails() (resolves with the thumbnail renderer or null).
-// Returns { setPond, show, hide, setReady, getSceneHost, getStage,
+// Returns { setPond, show, hide, setReady, setSceneLoaded, getSceneHost, getStage,
 // refreshFocus, showResult, announceCatch, showPartyCatch, destroy }.
 export function createPondView(element, { session, journal, getScene, options, getThumbnails }) {
   let pondId = PONDS[0].id;
   let isReady = false;
+  // False until the screen says the scene has loaded (see setSceneLoaded).
+  let hasScene = false;
   let isShown = false;
   let isDestroyed = false;
   let sessionState = "idle";
@@ -149,7 +161,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     }
     return `
       <div class="fishing-stage" data-pond="${escapeHtml(PONDS[0].id)}" data-state="idle">
-        <div class="fishing-backdrop" aria-hidden="true">${backdropMarkup(PONDS[0].id)}</div>
+        <div class="fishing-backdrop" aria-hidden="true"></div>
         <div class="fishing-scene-host"></div>
         <div class="fishing-vignette" aria-hidden="true"></div>
         <div class="fishing-hud">
@@ -276,6 +288,13 @@ export function createPondView(element, { session, journal, getScene, options, g
       label = "Getting the pond ready...";
     }
     actionLabel.textContent = label;
+    // Screen reader and switch players can tap once to cast, so the idle
+    // button says so (keeping the visible words at the start of its name).
+    if (isReady && sessionState === "idle") {
+      actionButton.setAttribute("aria-label", label + ", or tap once");
+    } else {
+      actionButton.removeAttribute("aria-label");
+    }
     actionButton.setAttribute("aria-disabled", String(!isReady));
     stage.setAttribute("data-state", sessionState);
     hintElement.hidden = sessionState !== "idle";
@@ -315,7 +334,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     }
   }
 
-  // Keeps the Pick up button over the fish. Hidden when the scene cannot say
+  // Keeps the Pick up button just above the fish. Hidden when the scene cannot say
   // where the fish is (the main button still works).
   function placePickupButton() {
     let point = null;
@@ -413,7 +432,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     if (rarity !== null) {
       rarityName = " " + rarity.name + ".";
     }
-    let sentence = "You caught a " + fishName + ", " + formatWeight(record.weightKilograms) + "." + rarityName;
+    let sentence = "You caught " + withArticle(fishName) + ", " + formatWeight(record.weightKilograms) + "." + rarityName;
     if (record.isPerfect) {
       sentence = "Perfect Catch! " + fishName + ", " + formatWeight(record.weightKilograms) + "." + rarityName;
     }
@@ -486,6 +505,11 @@ export function createPondView(element, { session, journal, getScene, options, g
     let badgeMarkup = "";
     for (const sentence of badgeSentences(result)) {
       badgeMarkup = badgeMarkup + `<p class="fishing-card-badge">${escapeHtml(sentence)}</p>`;
+    }
+    // The journal couldn't save (storage full or blocked): say so here too,
+    // not only on the journal page.
+    if (!journal.canSave()) {
+      badgeMarkup = badgeMarkup + `<p class="fishing-card-note">Heads up: your journal can't be saved on this device right now, so this catch only lasts while the page is open.</p>`;
     }
     cardElement.style.setProperty("--rarity-colour", rarity.colour);
     cardElement.style.setProperty("--rarity-glow", rarity.glow);
@@ -564,7 +588,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     if (info.isPerfect) {
       perfectText = " Perfect Catch!";
     }
-    const text = info.playerName + " caught a " + fish.name + "! " + rarityName + formatWeight(info.weightKilograms) + "." + perfectText;
+    const text = info.playerName + " caught " + withArticle(fish.name) + "! " + rarityName + formatWeight(info.weightKilograms) + "." + perfectText;
     const item = document.createElement("p");
     item.className = "fishing-feed-item";
     if (rarity !== null) {
@@ -596,6 +620,37 @@ export function createPondView(element, { session, journal, getScene, options, g
     refreshButton();
   }
 
+  // Loads the pond picture behind the scene only when it can be seen: in the
+  // still view or on the plain backdrop. The 3D view covers it completely,
+  // so there it is not fetched at all (45 to 72 KB saved on mobile data).
+  // Called again by the screen once the scene has loaded.
+  function refreshBackdrop() {
+    let isWebGl = false;
+    try {
+      isWebGl = getScene().isWebGl() === true;
+    } catch (error) {
+      isWebGl = false;
+    }
+    if (isWebGl || !hasScene) {
+      // No picture element at all until it is needed, so the page never
+      // holds an image that isn't a loaded blob: picture.
+      releasePictures(backdrop);
+      backdrop.innerHTML = "";
+      return;
+    }
+    if (backdrop.querySelector("img") === null) {
+      backdrop.innerHTML = backdropMarkup(pondId);
+    }
+    showPictures(backdrop);
+  }
+
+  // The screen says the scene has finished loading (or failed to), so the
+  // backdrop can now be loaded if the scene needs it.
+  function setSceneLoaded() {
+    hasScene = true;
+    refreshBackdrop();
+  }
+
   // Shows which pond this is: its name, its backdrop picture and the menu.
   function setPond(newPondId) {
     const pond = pondById(newPondId);
@@ -605,12 +660,12 @@ export function createPondView(element, { session, journal, getScene, options, g
     pondId = newPondId;
     pondNameElement.textContent = pond.name;
     pondButton.setAttribute("aria-label", "Pond: " + pond.name + ", " + pond.place + ". Change pond");
-    if (stage.getAttribute("data-pond") !== newPondId || backdrop.querySelector("img") === null) {
+    if (stage.getAttribute("data-pond") !== newPondId) {
       releasePictures(backdrop);
-      backdrop.innerHTML = backdropMarkup(newPondId);
+      backdrop.innerHTML = "";
     }
     stage.setAttribute("data-pond", newPondId);
-    showPictures(backdrop);
+    refreshBackdrop();
     for (const link of menuLinks) {
       if (link.getAttribute("data-pond") === newPondId) {
         link.setAttribute("aria-current", "page");
@@ -662,10 +717,15 @@ export function createPondView(element, { session, journal, getScene, options, g
   }
 
   // True when the event's target is some other control (a link, another
-  // button, a field) that should get the press instead of the fishing.
+  // button, a field) that should get the press instead of the fishing, or
+  // anything in the top bar (the pond menu's title, help text and padding
+  // included), so reading the menu never casts the line.
   function isOtherControl(target) {
     if (target === null || target === undefined || typeof target.closest !== "function") {
       return false;
+    }
+    if (target.closest(".fishing-hud-top") !== null) {
+      return true;
     }
     const control = target.closest("button, a, input, select, textarea, label, summary, [contenteditable]");
     if (control === null) {
@@ -711,6 +771,9 @@ export function createPondView(element, { session, journal, getScene, options, g
     if (performance.now() - lastKeyReleaseAt < 400) {
       return;
     }
+    // Hearing "Bite!" read out and then double-tapping takes a while, so a
+    // player who plays this way gets the longer hook window from now on.
+    session.setHookWindowScale(2);
     session.activate(event.timeStamp);
   }
 
@@ -792,7 +855,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     }));
     unsubscribers.push(session.on("bite", function onBite() {
       refreshStatus();
-      announceNow("Bite! Hook it now!");
+      announceNow("Bite!");
     }));
     unsubscribers.push(session.on("hook", function onHook(details) {
       if (details.quality === "perfect") {
@@ -924,9 +987,12 @@ export function createPondView(element, { session, journal, getScene, options, g
     show: show,
     hide: hide,
     setReady: setReady,
+    setSceneLoaded: setSceneLoaded,
+    // The element the screen loads the scene into.
     getSceneHost: function getSceneHost() {
       return sceneHost;
     },
+    // The stage element (the play area).
     getStage: function getStage() {
       return stage;
     },

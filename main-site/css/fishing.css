@@ -12,7 +12,9 @@
 /* ---------- picker ---------- */
 
 .fishing-title { display: inline-flex; align-items: center; gap: 12px; }
-.fishing-title:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 4px; }
+/* The heading takes focus only so screen readers start there; like the rest
+   of the site's page headings it draws no focus box. */
+.fishing-title:focus-visible { outline: none; }
 .fishing-emote { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; }
 
 .fishing-pond-cards {
@@ -70,7 +72,12 @@
 /* The pond's picture, behind the scene: an <img data-picture> so the page
    only ever holds a blob: address for it (js/image-blob.js). */
 .fishing-backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
-.fishing-backdrop img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* The pond picture fills the top half only (the still view paints water
+   below it), framed on each place's landmark so phones keep it in view. */
+.fishing-backdrop img { width: 100%; height: 52%; object-fit: cover; object-position: 50% 40%; display: block; }
+.fishing-stage[data-pond="edz"] .fishing-backdrop img { object-position: 70% 40%; }
+.fishing-stage[data-pond="nessus"] .fishing-backdrop img { object-position: 60% 35%; }
+.fishing-stage[data-pond="throne-world"] .fishing-backdrop img { object-position: 60% 35%; }
 
 .fishing-scene-host { position: absolute; inset: 0; z-index: 0; }
 .fishing-scene-host.fishing-scene-plain { background: transparent; }
@@ -316,10 +323,10 @@
 .fishing-action-label { position: relative; padding-left: 24px; }
 .fishing-hint { margin: 0; font-size: 0.8rem; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
 
-/* pick up button over the fish */
+/* pick up button just above the fish, so it never hides the catch */
 .fishing-pickup {
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, calc(-100% - 22px));
   padding: 8px 16px;
   border-radius: 999px;
   border: 2px solid #fff;
@@ -330,10 +337,11 @@
   cursor: pointer;
 }
 
-/* catch card, bottom left */
+/* catch card, bottom left, just right of the Focused Fishing meter so a
+   tall card never covers it */
 .fishing-card {
   position: absolute;
-  left: 10px;
+  left: 80px;
   bottom: 14px;
   width: min(280px, 44%);
   display: flex;
@@ -353,6 +361,7 @@
 .fishing-card-meta { margin: 0; font-size: 0.85rem; color: rgba(255, 255, 255, 0.9); }
 .fishing-card-tags { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .fishing-card-badge { margin: 4px 0 0; font-size: 0.82rem; font-weight: 700; color: #ffd84a; }
+.fishing-card-note { margin: 4px 0 0; font-size: 0.78rem; color: #ffe9a8; }
 @keyframes fishing-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 .fishing-tag {
@@ -375,7 +384,8 @@
 .fishing-journal-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .fishing-journal-ghost { width: 72px; height: 72px; border-radius: 12px; object-fit: cover; }
 .fishing-journal-title { flex: 1; min-width: 200px; }
-.fishing-journal-title .page-title:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 4px; }
+.fishing-journal-title .page-title:focus-visible { outline: none; }
+.fishing-journal-title .muted { margin-top: 8px; }
 .fishing-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 0; }
 .fishing-stats > div { padding: 10px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--surface-border); }
 .fishing-stats dt { font-size: 0.8rem; color: var(--muted-strong); }
@@ -408,6 +418,12 @@
 .fishing-tab:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 
 .fishing-fish-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+/* Phones: two fish a row, so the whole grid isn't one long column. */
+@media (max-width: 520px) {
+  .fishing-fish-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .fishing-fish-card { padding: 8px 6px; }
+  .fishing-fish-name { font-size: 0.88rem; }
+}
 .fishing-fish-card {
   width: 100%;
   height: 100%;
@@ -429,6 +445,10 @@
 .fishing-thumb { display: grid; place-items: center; width: 100%; max-width: 150px; aspect-ratio: 8 / 5; }
 .fishing-thumb img { width: 100%; height: auto; display: block; }
 .fishing-thumb .fishing-glyph { width: 70%; }
+/* A fish not caught yet is a near-black shape. On dark cards that is too
+   faint to read, so dark mode lifts it to a mid grey (about 3.8:1 against
+   the card), for both the 3D picture and the drawn fallback. */
+:root[data-mode="dark"] .fishing-thumb[data-silhouette="yes"] > * { filter: invert(0.48); }
 .fishing-fish-name { font-weight: 800; font-size: 0.95rem; overflow-wrap: anywhere; }
 .fishing-fish-rarity { font-size: 0.78rem; font-weight: 700; color: var(--muted-strong); }
 .fishing-fish-count { font-size: 0.78rem; color: var(--muted-strong); }
@@ -458,7 +478,7 @@
   .fishing-meter { top: 112px; bottom: 130px; width: 40px; padding: 6px 4px; }
   .fishing-meter-label { display: none; }
   .fishing-status { top: 112px; left: 60px; right: 10px; transform: none; max-width: none; border-radius: 14px; font-size: 0.95rem; }
-  .fishing-card { left: 60px; width: calc(100% - 70px); bottom: 118px; }
+  .fishing-card { left: 60px; width: calc(100% - 70px); bottom: 128px; }
   .fishing-feed { width: 70%; top: 170px; right: 10px; }
   .fishing-hud-top { flex-wrap: wrap; }
   .fishing-progress-row { grid-template-columns: 90px 1fr auto; }
