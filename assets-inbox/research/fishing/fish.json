@@ -1,0 +1,915 @@
+[
+ {
+  "recordHash": 1136707388,
+  "hash": null,
+  "name": "At Least It's a Carp",
+  "slug": "at-least-it-s-a-carp",
+  "puns_on_weapon": null,
+  "weapon_in_manifest": false,
+  "weapon_tiers": [],
+  "tierTypeName": "Uncommon",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch… At Least It's a Carp",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/at-least-it-s-a-carp.png",
+   "fish-icons/at-least-it-s-a-carp-alt1.png"
+  ],
+  "location": "Any",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 3775818187,
+  "hash": null,
+  "name": "Cydonian Cichlid",
+  "slug": "cydonian-cichlid",
+  "puns_on_weapon": "Cydonia-AR1",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Uncommon"
+  ],
+  "tierTypeName": "Uncommon",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Cydonian Cichlid.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/cydonian-cichlid.png",
+   "fish-icons/cydonian-cichlid-alt1.png"
+  ],
+  "location": "Any",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 1184450997,
+  "hash": null,
+  "name": "Hadrian Koi",
+  "slug": "hadrian-koi",
+  "puns_on_weapon": "Hadrian-A",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Uncommon"
+  ],
+  "tierTypeName": "Uncommon",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Hadrian Koi.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/hadrian-koi.png",
+   "fish-icons/hadrian-koi-alt1.png"
+  ],
+  "location": "Any",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 3081348702,
+  "hash": null,
+  "name": "Minueting Mackerel",
+  "slug": "minueting-mackerel",
+  "puns_on_weapon": "Minuet-42/Minuet-12",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Legendary"
+  ],
+  "tierTypeName": "Uncommon",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Minueting Mackerel.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/minueting-mackerel.png",
+   "fish-icons/minueting-mackerel-alt1.png"
+  ],
+  "location": "Any",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 3821517233,
+  "hash": null,
+  "name": "Aachen Cichlid",
+  "slug": "aachen-cichlid",
+  "puns_on_weapon": "Aachen-LR2",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Rare"
+  ],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch an Aachen Cichlid.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/aachen-cichlid.png",
+   "fish-icons/aachen-cichlid-alt1.png"
+  ],
+  "location": "Any",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 3998588662,
+  "hash": null,
+  "name": "Agronatlantic Salmon",
+  "slug": "agronatlantic-salmon",
+  "puns_on_weapon": "Agrona PR2/PR4",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Rare"
+  ],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch an Agronatlantic Salmon.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/agronatlantic-salmon.png",
+   "fish-icons/agronatlantic-salmon-alt1.png"
+  ],
+  "location": "EDZ, Throne World",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 305477331,
+  "hash": null,
+  "name": "Allegrian Jack",
+  "slug": "allegrian-jack",
+  "puns_on_weapon": "Allegro-34",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Rare"
+  ],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch an Allegrian Jack.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/allegrian-jack.png",
+   "fish-icons/allegrian-jack-alt1.png"
+  ],
+  "location": "Nessus",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 2310653154,
+  "hash": null,
+  "name": "Azimuth Angelfish",
+  "slug": "azimuth-angelfish",
+  "puns_on_weapon": "Azimuth DSu",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Rare"
+  ],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch an Azimuth Angelfish.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/azimuth-angelfish.png",
+   "fish-icons/azimuth-angelfish-alt1.png"
+  ],
+  "location": "EDZ",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 3420416378,
+  "hash": null,
+  "name": "Chiron's Carp",
+  "slug": "chiron-s-carp",
+  "puns_on_weapon": null,
+  "weapon_in_manifest": false,
+  "weapon_tiers": [],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Chiron's Carp.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/chiron-s-carp.png",
+   "fish-icons/chiron-s-carp-alt1.png"
+  ],
+  "location": "EDZ, Throne World",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 1820537638,
+  "hash": null,
+  "name": "Cuboid Cod",
+  "slug": "cuboid-cod",
+  "puns_on_weapon": "Cuboid ARu",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Rare"
+  ],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Cuboid Cod.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/cuboid-cod.png",
+   "fish-icons/cuboid-cod-alt1.png"
+  ],
+  "location": "Nessus",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 2468256932,
+  "hash": null,
+  "name": "Cup Bearer Catfish",
+  "slug": "cup-bearer-catfish",
+  "puns_on_weapon": "Cup-Bearer SA/2",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Rare"
+  ],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Cup-Bearer Catfish.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/cup-bearer-catfish.png",
+   "fish-icons/cup-bearer-catfish-alt1.png"
+  ],
+  "location": "Throne World",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 583260973,
+  "hash": null,
+  "name": "Golden Trevallyhoo",
+  "slug": "golden-trevallyhoo",
+  "puns_on_weapon": null,
+  "weapon_in_manifest": false,
+  "weapon_tiers": [],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Golden Trevallyhoo.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/golden-trevallyhoo.png",
+   "fish-icons/golden-trevallyhoo-alt1.png"
+  ],
+  "location": "EDZ, Nessus",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 151832733,
+  "hash": null,
+  "name": "Gusevian Gar",
+  "slug": "gusevian-gar",
+  "puns_on_weapon": "Guseva-C",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Rare"
+  ],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Gusevian Gar.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/gusevian-gar.png",
+   "fish-icons/gusevian-gar-alt1.png"
+  ],
+  "location": "Throne World",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 2612359540,
+  "hash": null,
+  "name": "Hardcase Haddock",
+  "slug": "hardcase-haddock",
+  "puns_on_weapon": null,
+  "weapon_in_manifest": false,
+  "weapon_tiers": [],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Hardcase Haddock.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/hardcase-haddock.png",
+   "fish-icons/hardcase-haddock-alt1.png"
+  ],
+  "location": "EDZ, Nessus",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 3914115223,
+  "hash": null,
+  "name": "Koi Cirrus",
+  "slug": "koi-cirrus",
+  "puns_on_weapon": "Psi Cirrus II",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Rare"
+  ],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Koi Cirrus.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/koi-cirrus.png",
+   "fish-icons/koi-cirrus-alt1.png"
+  ],
+  "location": "Throne World, Nessus",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 1099115065,
+  "hash": null,
+  "name": "Lamian Lobster",
+  "slug": "lamian-lobster",
+  "puns_on_weapon": "Lamia HC2",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Rare"
+  ],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Lamian Lobster.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/lamian-lobster.png",
+   "fish-icons/lamian-lobster-alt1.png"
+  ],
+  "location": "EDZ, Throne World",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 4165738920,
+  "hash": null,
+  "name": "Madrugadan Mackerel",
+  "slug": "madrugadan-mackerel",
+  "puns_on_weapon": "Madrugada SR2",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Rare"
+  ],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Madrugadan Mackerel.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/madrugadan-mackerel.png",
+   "fish-icons/madrugadan-mackerel-alt1.png"
+  ],
+  "location": "EDZ, Nessus",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 1504217571,
+  "hash": null,
+  "name": "Traxian Toad",
+  "slug": "traxian-toad",
+  "puns_on_weapon": "Trax (Trax Arda II / Trax Dynia / Trax Lysis II) - inferred",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Rare",
+   "Uncommon"
+  ],
+  "tierTypeName": "Rare",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Traxian Toad.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/traxian-toad.png",
+   "fish-icons/traxian-toad-alt1.png"
+  ],
+  "location": "Throne World, Nessus",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 938043848,
+  "hash": null,
+  "name": "Cod Duello",
+  "slug": "cod-duello",
+  "puns_on_weapon": "Code Duello",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Legendary"
+  ],
+  "tierTypeName": "Legendary",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Cod Duello.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/cod-duello.png",
+   "fish-icons/cod-duello-alt1.png"
+  ],
+  "location": "Nessus",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 2440190801,
+  "hash": null,
+  "name": "Deafening Whisker",
+  "slug": "deafening-whisker",
+  "puns_on_weapon": "Deafening Whisper",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Legendary"
+  ],
+  "tierTypeName": "Legendary",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Deafening Whisker.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/deafening-whisker.png",
+   "fish-icons/deafening-whisker-alt1.png"
+  ],
+  "location": "Throne World",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 2295044628,
+  "hash": null,
+  "name": "Drangelfish (Baroque)",
+  "slug": "drangelfish-baroque",
+  "puns_on_weapon": "Drang (Baroque)",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Legendary"
+  ],
+  "tierTypeName": "Legendary",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Drangelfish (Baroque).",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/drangelfish-baroque.png",
+   "fish-icons/drangelfish-baroque-alt1.png"
+  ],
+  "location": "EDZ",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 3982872811,
+  "hash": null,
+  "name": "Galliard Trevally",
+  "slug": "galliard-trevally",
+  "puns_on_weapon": "Galliard-42",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Legendary"
+  ],
+  "tierTypeName": "Legendary",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Galliard Trevalley.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/galliard-trevally.png",
+   "fish-icons/galliard-trevally-alt1.png"
+  ],
+  "location": "EDZ, Nessus",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 729316630,
+  "hash": null,
+  "name": "Gnawing Hun Gar",
+  "slug": "gnawing-hun-gar",
+  "puns_on_weapon": "Gnawing Hunger",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Legendary"
+  ],
+  "tierTypeName": "Legendary",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Gnawing Hun Gar.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/gnawing-hun-gar.png",
+   "fish-icons/gnawing-hun-gar-alt1.png"
+  ],
+  "location": "Throne World",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 3824155546,
+  "hash": null,
+  "name": "Ignition Toad",
+  "slug": "ignition-toad",
+  "puns_on_weapon": "Ignition Code - inferred",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Legendary"
+  ],
+  "tierTypeName": "Legendary",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch an Ignition Toad.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/ignition-toad.png",
+   "fish-icons/ignition-toad-alt1.png"
+  ],
+  "location": "Throne World, Nessus",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 307419853,
+  "hash": null,
+  "name": "No Turning Jack",
+  "slug": "no-turning-jack",
+  "puns_on_weapon": "No Turning Back",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Legendary"
+  ],
+  "tierTypeName": "Legendary",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a No Turning Jack.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/no-turning-jack.png",
+   "fish-icons/no-turning-jack-alt1.png"
+  ],
+  "location": "Nessus",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 4013700867,
+  "hash": null,
+  "name": "Salvager's Salmon",
+  "slug": "salvager-s-salmon",
+  "puns_on_weapon": "Salvager's Salvo",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Legendary"
+  ],
+  "tierTypeName": "Legendary",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Salvager's Salmon.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/salvager-s-salmon.png",
+   "fish-icons/salvager-s-salmon-alt1.png"
+  ],
+  "location": "EDZ, Throne World",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 2811057884,
+  "hash": null,
+  "name": "Servant Lobster",
+  "slug": "servant-lobster",
+  "puns_on_weapon": "Servant Leader",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Legendary"
+  ],
+  "tierTypeName": "Legendary",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Servant Lobster.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/servant-lobster.png",
+   "fish-icons/servant-lobster-alt1.png"
+  ],
+  "location": "EDZ, Throne World",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 686316983,
+  "hash": null,
+  "name": "Temptation's Haddock",
+  "slug": "temptation-s-haddock",
+  "puns_on_weapon": "Temptation's Hook",
+  "weapon_in_manifest": true,
+  "weapon_tiers": [
+   "Legendary"
+  ],
+  "tierTypeName": "Legendary",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Temptation's Haddock.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/temptation-s-haddock.png",
+   "fish-icons/temptation-s-haddock-alt1.png"
+  ],
+  "location": "EDZ, Nessus",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 3215008487,
+  "hash": null,
+  "name": "Aeonian Alpha-Betta",
+  "slug": "aeonian-alpha-betta",
+  "puns_on_weapon": null,
+  "weapon_in_manifest": false,
+  "weapon_tiers": [],
+  "tierTypeName": "Exotic",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch an Aeonian Alpha-Betta.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/aeonian-alpha-betta.png",
+   "fish-icons/aeonian-alpha-betta-alt1.png"
+  ],
+  "location": "EDZ",
+  "location_source": "web-search summary citing siliconera/progametalk/gamepur (those pages blocked or not fetched for location; unconfirmed by a fetched page)",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 3045091722,
+  "hash": null,
+  "name": "Kheprian Axehead",
+  "slug": "kheprian-axehead",
+  "puns_on_weapon": null,
+  "weapon_in_manifest": false,
+  "weapon_tiers": [],
+  "tierTypeName": "Exotic",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Kheprian Axehead.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/kheprian-axehead.png",
+   "fish-icons/kheprian-axehead-alt1.png"
+  ],
+  "location": "EDZ (launch); all three ponds later",
+  "location_source": "https://www.gamesradar.com/destiny-2-fishing-guide-focused-fishing-tackle-bait/ (EDZ) ; https://www.pcgamer.com/destiny-2-broken-blade-exotic-fish (All destinations)",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 4065264321,
+  "hash": null,
+  "name": "Vexing Placoderm",
+  "slug": "vexing-placoderm",
+  "puns_on_weapon": null,
+  "weapon_in_manifest": false,
+  "weapon_tiers": [],
+  "tierTypeName": "Exotic",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Vexing Placoderm.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/vexing-placoderm.png",
+   "fish-icons/vexing-placoderm-alt1.png"
+  ],
+  "location": "Nessus",
+  "location_source": "web-search summary citing siliconera/progametalk/gamepur (those pages blocked or not fetched for location; unconfirmed by a fetched page)",
+  "collectibleHash": null,
+  "triumph_hint": null
+ },
+ {
+  "recordHash": 3821744120,
+  "hash": null,
+  "name": "Whispering Mothcarp",
+  "slug": "whispering-mothcarp",
+  "puns_on_weapon": null,
+  "weapon_in_manifest": false,
+  "weapon_tiers": [],
+  "tierTypeName": "Exotic",
+  "rarity_source": "https://www.destinypedia.com/Fishing_Pond (cross-checked https://progametalk.com/destiny-2/exotic-fish-guide/)",
+  "flavorText": null,
+  "description": "Catch a Whispering Mothcarp.",
+  "icon": "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+  "icon_frames": [
+   "/common/destiny2_content/icons/0d982b16bff7e62c884f103303603a1a.png",
+   "/common/destiny2_content/icons/d2644073e8bf6eb8e30c6c2ed6d3410f.png"
+  ],
+  "screenshot": null,
+  "icon_files": [
+   "fish-icons/whispering-mothcarp.png",
+   "fish-icons/whispering-mothcarp-alt1.png"
+  ],
+  "location": "Throne World",
+  "location_source": "web-search summary citing siliconera/progametalk/gamepur (those pages blocked or not fetched for location; unconfirmed by a fetched page)",
+  "collectibleHash": null,
+  "triumph_hint": null
+ }
+]
