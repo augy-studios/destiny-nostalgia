@@ -17,8 +17,10 @@
 --                 prompts and answers. null for everything else
 --   hidden_until  when hidden_parts may be shown: the end of that Daily
 --                 set's day (17:00 UTC). null when nothing is held back
---   digest        sha-256 (hex) the API makes from the game, so the same
---                 finished game shared twice gets the same id
+--   digest        HMAC-SHA256 (hex) the API makes from the game under a key
+--                 made from the service key, so the same finished game
+--                 shared twice gets the same id, and nobody with only the
+--                 database can match a link to its game
 --
 -- Kept indefinitely, like replays.
 

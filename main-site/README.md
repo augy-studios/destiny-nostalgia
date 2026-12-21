@@ -97,9 +97,9 @@ no policies, so only the service key can read or write them. The schema is in
 Signed-in routes take `Authorization: Bearer <token>`. Only a hash of the
 token is stored. Sign in, register and the game routes are rate limited.
 
-`vercel.json` adds `js/engine/` and `js/games/` to the game, replay and
-Destinillion functions with `includeFiles`, because the server runs the same
-rules code as the browser.
+`vercel.json` adds `js/engine/` and `js/games/` to the game, replay, score
+link and Destinillion functions with `includeFiles`, because the server runs
+the same rules code as the browser.
 
 ### Link previews
 

@@ -3,7 +3,10 @@
 // "Share my score". The page is worked out here, from the server's own replay
 // of the game, so nothing the browser says about the score is kept. Nothing
 // about who played is kept either. The same finished game shared twice gets
-// the same id.
+// the same id, through a digest: an HMAC-SHA256 under a key made from
+// SUPABASE_SERVICE_KEY (HMAC-SHA256 of DIGEST_KEY_LABEL), so somebody with
+// only the database can't work a link back to its game. A new service key
+// only means a game shared again gets a new id; old links keep working.
 //
 // Two kinds of request:
 //   A. A game the server finished (it had a ticket and /api/game/finish took
@@ -24,7 +27,7 @@
 //     names today or later, is refused with 403 daily_locked, and an earlier
 //     day's seed is kept with that day's stored set, never the browser's.
 
-import { createHash, randomInt } from "node:crypto";
+import { createHmac, randomInt } from "node:crypto";
 import { endpoint, HttpError, clientKey, limit, uuid } from "../_lib/http.js";
 import { callRemoteProcedure, rest } from "../_lib/supabase.js";
 import { cleanContext, gameOf, readLog, replayLog, seedFor } from "../_lib/verify.js";
@@ -40,6 +43,12 @@ const ID_LENGTH = 7;
 const MAX_SUMMARY_CHARACTERS = 120000;
 const MAX_HIDDEN_CHARACTERS = 60000;
 
+// The fixed label the digest key is made from under the service key.
+const DIGEST_KEY_LABEL = "destinycorridors score link digest v1";
+
+// The digest key once made, with the service key it was made from.
+let keptDigestKey = null;
+
 // A random short id, ID_LENGTH characters from ID_ALPHABET.
 function newId() {
   let id = "";
@@ -49,10 +58,25 @@ function newId() {
   return id;
 }
 
-// The sha-256 of some text, in hex. The digest is what makes the same game
-// shared twice give the same id.
+// The key digests are made with: HMAC-SHA256 of DIGEST_KEY_LABEL under the
+// service key. Made once per service key value.
+function digestKey() {
+  const serviceKey = process.env.SUPABASE_SERVICE_KEY;
+  if (!serviceKey) {
+    throw new Error("Score links: SUPABASE_SERVICE_KEY is needed for the digest.");
+  }
+  if (keptDigestKey === null || keptDigestKey.serviceKey !== serviceKey) {
+    const key = createHmac("sha256", serviceKey).update(DIGEST_KEY_LABEL).digest();
+    keptDigestKey = { serviceKey, key };
+  }
+  return keptDigestKey.key;
+}
+
+// The HMAC-SHA256 of some text under digestKey(), in hex. The digest is what
+// makes the same game shared twice give the same id, and without the
+// service key nobody can make one from a game id.
 function digestOf(text) {
-  return createHash("sha256").update(text).digest("hex");
+  return createHmac("sha256", digestKey()).update(text).digest("hex");
 }
 
 // A game the server finished (kind A). Returns what the summary is built

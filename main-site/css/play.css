@@ -828,6 +828,28 @@
    mode, and would barely show on it). */
 .dn-toast .dn-tier[data-tier="none"] { --tier: rgba(255, 255, 255, 0.6); }
 .dn-toast .dn-tier[data-tier="bonus"] { --tier: color-mix(in srgb, var(--brand) 55%, #ffffff); }
+/* The finish shot's skip button: bottom right, clear of the meter, over the
+   toast. Hidden except while the shot plays (js/play/destinillion.js). */
+.dn-skip {
+  position: absolute;
+  z-index: 4;
+  right: 30px;
+  bottom: 10px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  background: var(--dn-glass);
+  color: var(--dn-glass-ink);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dn-skip[hidden] { display: none; }
+.dn-skip:hover { background: rgba(8, 12, 24, 0.96); border-color: #ffffff; }
+.dn-skip:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+
 /* A short journey band (a small phone, a landscape phone: css class set by
    js/play/destinillion.js from the band's height): the toast keeps to the
    chip, the gain and the name (the share is in the spoken message), so it
@@ -1041,6 +1063,37 @@ div.dn-reveal p { margin: 0; }
 .dn-scored-note { margin: 0; font-size: 0.9rem; line-height: 1.5; }
 .dn-next-set, .dn-locked-note, .dn-count-note { margin: 0; }
 .dn-count-note[hidden], .dn-further[hidden], .dn-streak-line[hidden] { display: none; }
+/* The score page's "See the whole route" dialog: the 3D map, always dark
+   like space in both modes, over the flights in words. */
+.dn-overview-dialog {
+  margin: auto;
+  width: min(96vw, 880px);
+  max-height: 92vh;
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--ink);
+}
+.dn-overview-dialog[open] { display: flex; flex-direction: column; gap: 10px; }
+.dn-overview-dialog::backdrop { background: rgba(3, 5, 10, 0.72); }
+.dn-overview-dialog p { margin: 0; }
+.dn-overview-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dn-overview-head h3 { margin: 0; }
+.dn-overview-scene {
+  position: relative;
+  flex: none;
+  height: clamp(240px, 44vh, 520px);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #05070f;
+  border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+}
+.dn-overview-scene canvas { display: block; width: 100%; height: 100%; }
+.dn-overview-note:empty { display: none; }
+.dn-overview-legs { margin: 0; padding-left: 1.6em; display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
+.dn-overview-legs li { font-variant-numeric: tabular-nums; }
 @media (forced-colors: active) {
   .dn-route-track { border-color: CanvasText; }
   .dn-route-leg, .dn-route-ship, .dn-route-stop { forced-color-adjust: none; }

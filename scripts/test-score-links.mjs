@@ -17,7 +17,7 @@
 // Run: node scripts/test-score-links.mjs
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -800,6 +800,13 @@ await check("the same game shared twice has one id; someone else's, an unfinishe
   assert.equal(first.status, 200);
   assert.equal(second.body.id, first.body.id);
   assert.equal(database.scoreLinks.length, 1);
+  // The digest is keyed by the service key, so a database dump can't be
+  // matched back to the game's row with a plain sha-256 of its id.
+  const storedDigest = database.scoreLinks[0].digest;
+  assert.match(storedDigest, /^[0-9a-f]{64}$/);
+  assert.notEqual(storedDigest, createHash("sha256").update(`game|${played.run.gameId}`).digest("hex"));
+  const digestKey = createHmac("sha256", process.env.SUPABASE_SERVICE_KEY).update("destinycorridors score link digest v1").digest();
+  assert.equal(storedDigest, createHmac("sha256", digestKey).update(`game|${played.run.gameId}`).digest("hex"));
   // A different browser.
   const stranger = await callEndpoint(scoreSaveHandler, {
     body: { game_id: played.run.gameId, client_key: newKey() },

@@ -59,9 +59,23 @@ const STALL_MILLISECONDS = 800;
 // A name that does not fit: the ship wobbles and the camera trembles a little.
 const WOBBLE_MILLISECONDS = 300;
 
-// The finish shot: a crane up to the whole flown route, then a short hold.
-const FINISH_CRANE_MILLISECONDS = 900;
-const FINISH_TOTAL_MILLISECONDS = 1600;
+// The finish shot: a hold on the last view while the overview is made ready,
+// then a crane up to the whole flown route, then a hold on the route.
+// - The ready hold waits for the stand-in planets and one hidden warm-up
+//   draw, but never longer than FINISH_WARM_LIMIT_MILLISECONDS.
+// - The shot runs on its own clock: each drawn frame moves it on by its real
+//   time, but by at most FINISH_STEP_LIMIT_MILLISECONDS, so one slow frame
+//   slows the shot down instead of skipping most of it.
+// - FINISH_CEILING_MILLISECONDS is the most the crane and the hold may take
+//   on the wall clock, so a very slow device still moves on.
+const FINISH_CRANE_MILLISECONDS = 1800;
+const FINISH_HOLD_MILLISECONDS = 2000;
+const FINISH_STEP_LIMIT_MILLISECONDS = 100;
+const FINISH_WARM_LIMIT_MILLISECONDS = 1500;
+const FINISH_CEILING_MILLISECONDS = 6000;
+// Frames drawn on the last view after the warm-up draw, before the crane
+// starts (the warm-up's one slow frame lands here, while nothing moves).
+const FINISH_SETTLE_FRAMES = 2;
 
 // A stop counts as "arrived at" from its distance to this many units past it
 // (SPEC-FINAL 3.3). Inside that window the ship rests beside the body.
@@ -164,6 +178,41 @@ const WORLD_BODIES = [
   { key: "kepler", ids: ["kepler"], centre: [1270, 0, -80], radius: 5 },
   { key: "edge", ids: ["edge"], centre: [1386, -3, -98], radius: 60, isField: true, isGiant: true },
 ];
+
+// The stand-in planets of the finish shot: a plain lit sphere per world body
+// (a small copy of its map where it has one), so the overview shows every
+// planet of the route even though the real bodies are freed once the ship is
+// far past them. `colour` is the sphere's colour (and the fallback when a map
+// does not load); `map` is the name of the planet's map ("" for none; the file
+// is the one this quality already loads, see standInFileFor); `size` scales the
+// radius (rock fields are shown smaller, as a hint rather than a ball). The
+// Sun is always a real body and the edge is too far to matter.
+const STAND_INS = {
+  earth: { colour: "#3d6fb0", map: "earth", size: 1 },
+  moon: { colour: "#b5b2ac", map: "moon", size: 1 },
+  venus: { colour: "#d9c89a", map: "", size: 1 },
+  mercury: { colour: "#9a8f86", map: "", size: 1 },
+  mars: { colour: "#b5603f", map: "mars", size: 1 },
+  reef: { colour: "#7a5aa8", map: "", size: 0.5 },
+  jupiter: { colour: "#c9a37a", map: "jupiter", size: 1 },
+  io: { colour: "#d9c26a", map: "io", size: 1 },
+  europa: { colour: "#cdbfa8", map: "europa", size: 1 },
+  saturn: { colour: "#d8c690", map: "saturn", size: 1 },
+  titan: { colour: "#c99a54", map: "titan", size: 1 },
+  leviathan: { colour: "#a88a4a", map: "", size: 0.5 },
+  nessus: { colour: "#c46a4a", map: "", size: 1 },
+  neptune: { colour: "#4a72d0", map: "neptune", size: 1 },
+  kuiper: { colour: "#8a96a8", map: "", size: 0.5 },
+  heliopause: { colour: "#4a7ab0", map: "", size: 0.5 },
+  kepler: { colour: "#8fb0d8", map: "", size: 1 },
+};
+// A stand-in's map is drawn this size, however big the file is.
+const STAND_IN_MAP_WIDTH = 256;
+const STAND_IN_MAP_HEIGHT = 128;
+// Stand-ins are built a little after the scene starts, one at a time, and
+// only while the ship is resting.
+const STAND_IN_DELAY_MILLISECONDS = 2500;
+const STAND_IN_STEP_MILLISECONDS = 400;
 
 // Bodies whose sky layers, haze or motes belong to one stretch of the route
 // (the bodies module fades them with setPresence): [first, last] distance
@@ -286,6 +335,8 @@ export function offlineFiles() {
 //   reducedMotion  true to cut with a fade instead of flying. The scene also
 //                  honours prefers-reduced-motion and html[data-motion="off"]
 //                  by itself, live.
+//   overviewOnly   true for the score page's map: no flights, only the Sun and
+//                  the stand-in planets, then showOverview(legs, total)
 //   quality        "high", "medium" or "low"; guessed from the device if left out
 //   textureBase    URL folder of the planet maps (ending in "/")
 //   threeUrl       URL of the vendored Three.js build (three.journey.r187.min.js)
@@ -296,7 +347,8 @@ export function offlineFiles() {
 //                  order, with the STOPS entry from destinillion-route.js
 //   onStall()      called when the stall animation has played
 // The controls: flyTo(distance, tierName), showWrong(), showStall(),
-// showFinish(totalDistance), setReducedMotion(flag), resize(), pause(),
+// showFinish(totalDistance), skipFinish(), finishLimitMilliseconds(),
+// showOverview(legs, totalDistance), setReducedMotion(flag), resize(), pause(),
 // resume(), dispose(), getStats(), and the extras ignite(), jumpTo(distance),
 // setAccentColor(colour), projectWorldPoint(point), projectStops() and isWebGl().
 export async function createJourneyScene(container, options) {
@@ -356,10 +408,28 @@ export async function createJourneyScene(container, options) {
     showStall() {
       return active.showStall();
     },
-    // The end of the run: the camera cranes up over the whole flown route.
-    // Resolves when the shot is done (about 1.6 s; a fade with reduced motion).
+    // The end of the run: the camera holds a moment on the last view while
+    // the overview is made ready, then cranes up over the whole flown route.
+    // Resolves when the shot is done (about 4 s, and never after
+    // finishLimitMilliseconds(); a fade with reduced motion).
     showFinish(totalDistance) {
       return active.showFinish(totalDistance);
+    },
+    // Jumps to the end of the finish shot, if one is running.
+    skipFinish() {
+      active.skipFinish();
+    },
+    // The most the finish shot can take, in milliseconds (0 in the still
+    // view, which has no shot). The game waits this long, at most.
+    finishLimitMilliseconds() {
+      return active.finishLimitMilliseconds();
+    },
+    // The score page's map: the overview of a finished run from its flights,
+    // { fromDistance, toDistance, tier } each, with the distance it ended
+    // at. Meant for a scene made with overviewOnly: true. Resolves when the
+    // view is up.
+    showOverview(legs, totalDistance) {
+      return active.showOverview(legs, totalDistance);
     },
     // The game's own reduced-motion choice (the scene also listens itself).
     setReducedMotion(flag) {
@@ -461,6 +531,7 @@ function readOptions(container, options) {
   }
   return {
     reducedMotion: given.reducedMotion === true,
+    isOverviewOnly: given.overviewOnly === true,
     quality,
     textureBase,
     threeUrl,
@@ -673,6 +744,13 @@ function createStillView(container, settings) {
     showFinish() {
       return Promise.resolve();
     },
+    skipFinish() {},
+    finishLimitMilliseconds() {
+      return 0;
+    },
+    showOverview() {
+      return Promise.resolve();
+    },
     ignite() {
       return Promise.resolve();
     },
@@ -872,10 +950,31 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     applyPixelRatio();
     renderer.setSize(width, height, false);
     state.needsDraw = true;
+    refitOverview();
     if (isReducedMotion || state.animationFrame === 0) {
       snapIfIdle();
+      if (state.isFinished && state.overview !== null) {
+        placeOverview(state.overview, 1);
+      }
       draw();
     }
+  }
+
+  // Fits the overview camera to the view's new shape (the phone turned, the
+  // keyboard closed) while the finish shot is running or holding.
+  function refitOverview() {
+    let overview = state.overview;
+    if (state.finish !== null) {
+      overview = state.finish.overview;
+    }
+    if (overview === null) {
+      return;
+    }
+    const fit = finishOverlay.refit(camera.aspect);
+    overview.position.copy(fit.position);
+    overview.quaternion.copy(fit.quaternion);
+    overview.fov = fit.fov;
+    overview.far = fit.far;
   }
 
   // Sets the camera's field of view: the base plus the flight's extra.
@@ -1097,7 +1196,7 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     const isStill = isStillBackground();
 
     if (state.finish !== null) {
-      updateFinish(frameTime);
+      updateFinish(frameTime, deltaSeconds);
       return;
     }
     if (state.isFinished && state.overview !== null) {
@@ -1555,8 +1654,11 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
   /* The finish shot. */
 
   // Cranes the camera up over the whole flown route, draws each flight as
-  // a line in its tier's colour, and holds. With reduced motion it is a
-  // fade cut to the same view.
+  // a line in its tier's colour, and holds. First it holds on the last view
+  // until the overview is ready (the stand-in planets are built and one
+  // hidden draw has paid for the GPU's first look at them), so the slow
+  // first overview frame never lands inside the move. With reduced motion
+  // it is a fade cut to the same view.
   function showFinish(totalDistance) {
     if (state.isDisposed) {
       return Promise.resolve();
@@ -1568,47 +1670,144 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     finishFlight();
     finishEffect();
     const overview = finishOverlay.build(route, state.flightLog, finalDistance, camera.aspect, container.clientHeight);
-    bodies.setOverview(true);
+    // Anything not built yet is built now, without waiting for idle time.
+    bodies.prepareStandIns(isShotQuiet, true);
     if (isReducedMotion || !state.isVisible || state.isPaused || state.isContextLost) {
-      return fadeCut(() => {
-        placeOverview(overview, 1);
-        state.isFinished = true;
-        state.overview = overview;
-        draw();
+      return waitForStandIns().then(() => {
+        if (state.isDisposed) {
+          return undefined;
+        }
+        return fadeCut(() => {
+          bodies.setOverview(true);
+          placeOverview(overview, 1);
+          state.isFinished = true;
+          state.overview = overview;
+          draw();
+        });
       });
     }
     return new Promise((resolve) => {
       const finish = {
-        startTime: performance.now(),
         overview,
         fromPosition: camera.position.clone(),
         fromQuaternion: camera.quaternion.clone(),
         fromFov: camera.fov,
         resolve,
         fallbackTimer: 0,
+        warmTimer: 0,
+        // "waiting" for the stand-ins, "settling" after the warm-up draw,
+        // then "crane" (the crane and the hold after it).
+        phase: "waiting",
+        settledFrames: 0,
+        // How far the shot has run, in milliseconds of its own clock.
+        shotTime: 0,
+        craneStartedAt: 0,
       };
       finish.fallbackTimer = startTimer(() => {
         if (state.finish === finish) {
           endFinish();
         }
-      }, FINISH_TOTAL_MILLISECONDS + 250);
+      }, finishLimitMilliseconds());
+      // Never hold on the last view longer than the warm limit.
+      finish.warmTimer = startTimer(() => {
+        if (state.finish === finish && finish.phase !== "crane") {
+          startCrane(finish, performance.now());
+        }
+      }, FINISH_WARM_LIMIT_MILLISECONDS);
       state.finish = finish;
       scheduleFrame();
     });
   }
 
-  // One frame of the crane up: eases the camera from where it was to the
+  // The most the whole finish shot can take, in milliseconds: the ready hold
+  // plus the ceiling for the crane and the hold. The game waits this long.
+  function finishLimitMilliseconds() {
+    return FINISH_WARM_LIMIT_MILLISECONDS + FINISH_CEILING_MILLISECONDS;
+  }
+
+  // Whether the scene is resting (no flight, effect or finish shot), so the
+  // stand-in planets may be built without costing a frame.
+  function isShotQuiet() {
+    return state.flight === null && state.effect === null && state.finish === null;
+  }
+
+  // Resolves when the stand-in planets are ready, or after the warm limit.
+  function waitForStandIns() {
+    return new Promise((resolve) => {
+      let isDone = false;
+      function finishWaiting() {
+        if (!isDone) {
+          isDone = true;
+          resolve();
+        }
+      }
+      bodies.standInsReady().then(finishWaiting);
+      startTimer(finishWaiting, FINISH_WARM_LIMIT_MILLISECONDS);
+    });
+  }
+
+  // One hidden draw of the overview, then the view the player was on again.
+  // The GPU's first look at all the planets and lines is slow; paying for it
+  // here, on a view that does not move, keeps it out of the crane.
+  function warmOverviewDraw(finish) {
+    bodies.setOverview(true);
+    placeOverview(finish.overview, 1);
+    renderer.render(scene, camera);
+    bodies.setOverview(false);
+    finishOverlay.setVisible(false);
+    camera.position.copy(finish.fromPosition);
+    camera.quaternion.copy(finish.fromQuaternion);
+    camera.fov = finish.fromFov;
+    camera.far = SKY_RADIUS * 1.3;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    bodies.clampToPixels(camera, container.clientHeight, 0);
+    bodies.update(state.distance, camera, state.elapsedSeconds, false);
+    sky.follow(camera, sunCentre, state.elapsedSeconds);
+  }
+
+  // Starts the crane: the shot's own clock begins at zero from this frame.
+  function startCrane(finish, frameTime) {
+    clearTimer(finish.warmTimer);
+    finish.phase = "crane";
+    finish.shotTime = 0;
+    finish.craneStartedAt = frameTime;
+    bodies.setOverview(true);
+    state.needsDraw = true;
+  }
+
+  // One frame of the finish shot. While it waits and settles the camera
+  // stays on the last view. In the crane the camera eases from there to the
   // overview, then holds until the shot's time is up.
-  function updateFinish(frameTime) {
+  function updateFinish(frameTime, deltaSeconds) {
     const finish = state.finish;
-    const elapsed = frameTime - finish.startTime;
-    const progress = easeInOutCubic(Math.min(1, elapsed / FINISH_CRANE_MILLISECONDS));
-    placeOverview(finish.overview, progress, finish);
     ship.setThrottle(0.35, state.elapsedSeconds, true);
     for (const trail of trails) {
       trail.update(frameTime / 1000, camera.position, state.trailColour, state.trailWidth);
     }
-    if (elapsed >= FINISH_TOTAL_MILLISECONDS) {
+    if (finish.phase === "waiting") {
+      if (bodies.areStandInsReady()) {
+        warmOverviewDraw(finish);
+        finish.phase = "settling";
+        finish.settledFrames = 0;
+      }
+      return;
+    }
+    if (finish.phase === "settling") {
+      finish.settledFrames = finish.settledFrames + 1;
+      if (finish.settledFrames >= FINISH_SETTLE_FRAMES) {
+        startCrane(finish, frameTime);
+      }
+      return;
+    }
+    // Frames after the first move the shot on by their real time, at most
+    // FINISH_STEP_LIMIT_MILLISECONDS each.
+    if (frameTime > finish.craneStartedAt) {
+      finish.shotTime = finish.shotTime + Math.min(deltaSeconds * 1000, FINISH_STEP_LIMIT_MILLISECONDS);
+    }
+    const progress = easeInOutCubic(Math.min(1, finish.shotTime / FINISH_CRANE_MILLISECONDS));
+    placeOverview(finish.overview, progress, finish);
+    if (finish.shotTime >= FINISH_CRANE_MILLISECONDS + FINISH_HOLD_MILLISECONDS || frameTime - finish.craneStartedAt > FINISH_CEILING_MILLISECONDS) {
       endFinish();
     }
   }
@@ -1649,10 +1848,21 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     state.finish = null;
     state.isFinished = true;
     state.overview = finish.overview;
+    bodies.setOverview(true);
     placeOverview(finish.overview, 1);
     clearTimer(finish.fallbackTimer);
+    clearTimer(finish.warmTimer);
     state.needsDraw = true;
     finish.resolve();
+  }
+
+  // Skips the rest of the finish shot: the view jumps to the overview and
+  // the shot's Promise resolves. Nothing happens when no shot is running.
+  function skipFinish() {
+    if (state.finish !== null) {
+      endFinish();
+      draw();
+    }
   }
 
   // Leaves the overview (a flight after the finish, in tests or a replay).
@@ -1670,6 +1880,35 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     bodies.clampToPixels(camera, container.clientHeight, 0);
     camera.far = SKY_RADIUS * 1.3;
     snapToDistance();
+  }
+
+  // The colour of a flight's line for a tier, as the contrail had it: the
+  // tier's colour mixed toward white.
+  function legColourOf(tierName) {
+    const flightSettings = tierFlightOf(tierName);
+    let colour = flightSettings.colour;
+    if (colour === "brand") {
+      colour = settings.accentColor;
+    }
+    return new THREE.Color(colour).lerp(new THREE.Color(0xffffff), 0.35);
+  }
+
+  // Shows the overview of a run that is over, from its flights alone (the
+  // score page's map of the route): `legs` is a list of { fromDistance,
+  // toDistance, tier } with tier "common" ... "destinillion" or "bonus", and
+  // `totalDistance` is how far the run got. Then it is the same shot as at
+  // the end of a run.
+  function showOverview(legs, totalDistance) {
+    state.flightLog = [];
+    for (const leg of legs) {
+      state.flightLog.push({ fromDistance: Number(leg.fromDistance), toDistance: Number(leg.toDistance), colour: legColourOf(leg.tier) });
+    }
+    let finalDistance = Number(totalDistance);
+    if (!Number.isFinite(finalDistance) || finalDistance < 0) {
+      finalDistance = 0;
+    }
+    state.distance = finalDistance;
+    return showFinish(finalDistance);
   }
 
   /* Tab visibility, pausing and the WebGL context. */
@@ -1770,7 +2009,29 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     draw();
     fadeLayer.style.opacity = "0";
     scheduleFrame();
-    prefetchRouteMaps();
+    if (settings.isOverviewOnly) {
+      warmOverlay();
+      bodies.prepareStandIns(isShotQuiet, true);
+    } else {
+      prefetchRouteMaps();
+      // A little later, when the first prompt is being read, the finish
+      // shot's shaders are compiled and its stand-in planets start to be
+      // built, one at a time while the ship rests.
+      startTimer(() => {
+        warmOverlay();
+        bodies.prepareStandIns(isShotQuiet, false);
+      }, STAND_IN_DELAY_MILLISECONDS);
+    }
+  }
+
+  // Compiles the finish overlay's shaders ahead of the finish shot.
+  function warmOverlay() {
+    if (state.isDisposed || state.isContextLost) {
+      return;
+    }
+    finishOverlay.warm(renderer, camera, scene).catch((error) => {
+      console.warn("[journey] the finish overlay warm-up failed", error);
+    });
   }
 
   /* The controls. */
@@ -1817,6 +2078,7 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
     renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
     bodies.dispose();
+    finishOverlay.dispose();
     disposeObjectTree(scene);
     for (const texture of ownedTextures) {
       texture.dispose();
@@ -1882,6 +2144,9 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
       return startEffect("stall", STALL_MILLISECONDS);
     },
     showFinish,
+    skipFinish,
+    finishLimitMilliseconds,
+    showOverview,
     ignite() {
       state.isStalled = false;
       state.throttleTarget = 1;
@@ -2747,6 +3012,9 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
         wanted.add(worldBody.key);
       }
     }
+    if (settings.isOverviewOnly) {
+      return wanted;
+    }
     let lookAhead = RESIDENT_AHEAD;
     if (Number.isFinite(ahead)) {
       lookAhead = ahead;
@@ -2889,6 +3157,227 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
     }
   }
 
+  /* The stand-in planets of the finish shot (see STAND_INS). */
+
+  const standIns = {
+    group: new THREE.Group(),
+    meshes: [],
+    geometry: null,
+    isDone: false,
+    tried: new Set(),
+    isQuiet: null,
+    isHurried: false,
+    handle: 0,
+    isIdleHandle: false,
+    waiters: [],
+  };
+  standIns.group.name = "stand-ins";
+
+  // Marks the stand-ins as finished (all built, or given up) and wakes
+  // everything waiting for them.
+  function finishStandIns() {
+    standIns.isDone = true;
+    const waiters = standIns.waiters;
+    standIns.waiters = [];
+    for (const wake of waiters) {
+      wake();
+    }
+  }
+
+  // The file name of a planet's map at this quality (the same file the real
+  // body loads, so it is already in the browser's cache), or "" if none.
+  function standInFileFor(name) {
+    for (const fileName of mapFilesFor(settings.quality)) {
+      if (fileName.startsWith(`${name}_`) && /^[0-9]/.test(fileName.slice(name.length + 1))) {
+        return fileName;
+      }
+    }
+    return "";
+  }
+
+  // Loads a map file and draws it small on a canvas. Resolves with the canvas,
+  // or with null when the picture does not load (the sphere keeps its colour).
+  function loadStandInCanvas(fileName) {
+    return new Promise((resolve) => {
+      const image = new Image();
+      const giveUpTimer = setTimeout(() => {
+        image.onload = null;
+        image.onerror = null;
+        resolve(null);
+      }, READY_TIMEOUT_MILLISECONDS);
+      image.onload = () => {
+        clearTimeout(giveUpTimer);
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = STAND_IN_MAP_WIDTH;
+          canvas.height = STAND_IN_MAP_HEIGHT;
+          canvas.getContext("2d").drawImage(image, 0, 0, STAND_IN_MAP_WIDTH, STAND_IN_MAP_HEIGHT);
+          resolve(canvas);
+        } catch (error) {
+          resolve(null);
+        }
+      };
+      image.onerror = () => {
+        clearTimeout(giveUpTimer);
+        resolve(null);
+      };
+      image.src = settings.textureBase + fileName;
+    });
+  }
+
+  // Builds one stand-in sphere (with Saturn's rings where they belong),
+  // compiles its shader and uploads its map, and keeps it for the finish
+  // shot. It is not in the scene until the finish shot asks (setOverview).
+  async function buildStandIn(worldBody, look) {
+    if (standIns.geometry === null) {
+      standIns.geometry = new THREE.SphereGeometry(1, 24, 16);
+    }
+    const material = new THREE.MeshStandardMaterial({ color: look.colour, roughness: 1, metalness: 0, emissive: look.colour, emissiveIntensity: 0.3 });
+    let texture = null;
+    const mapFile = standInFileFor(look.map);
+    if (mapFile !== "") {
+      const canvas = await loadStandInCanvas(mapFile);
+      if (canvas !== null) {
+        texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        material.map = texture;
+        material.emissiveMap = texture;
+        material.color.set("#ffffff");
+        material.emissive.set("#ffffff");
+      }
+    }
+    if (isDisposed) {
+      material.dispose();
+      if (texture !== null) {
+        texture.dispose();
+      }
+      return;
+    }
+    const mesh = new THREE.Mesh(standIns.geometry, material);
+    mesh.name = `stand-in-${worldBody.key}`;
+    mesh.position.fromArray(worldBody.centre);
+    mesh.userData.worldBody = worldBody;
+    mesh.userData.baseScale = worldBody.radius * look.size;
+    mesh.userData.texture = texture;
+    mesh.scale.setScalar(mesh.userData.baseScale);
+    if (worldBody.hasRings) {
+      const ringMaterial = new THREE.MeshStandardMaterial({ color: "#cbb98a", roughness: 1, metalness: 0, emissive: "#cbb98a", emissiveIntensity: 0.3, side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.25, 2.2, 48), ringMaterial);
+      ring.rotation.x = -Math.PI / 2 + THREE.MathUtils.degToRad(SATURN_TILT_DEGREES);
+      mesh.add(ring);
+    }
+    standIns.group.add(mesh);
+    standIns.meshes.push(mesh);
+    try {
+      await renderer.compileAsync(mesh, warmUpCamera, scene);
+    } catch (error) {
+      console.warn(`[journey] shader warm-up for the "${worldBody.key}" stand-in failed`, error);
+    }
+    if (!isDisposed && texture !== null) {
+      renderer.initTexture(texture);
+    }
+  }
+
+  // Builds the stand-ins one at a time. Each step waits for the ship to rest
+  // (and for idle time) unless the finish shot is already asking for them.
+  function runStandInStep() {
+    standIns.handle = 0;
+    if (isDisposed) {
+      return;
+    }
+    if (!standIns.isHurried && !standIns.isQuiet()) {
+      // The ship is flying: look again a little later.
+      standIns.isIdleHandle = false;
+      standIns.handle = setTimeout(runStandInStep, STAND_IN_STEP_MILLISECONDS);
+      return;
+    }
+    let nextBody = null;
+    for (const worldBody of WORLD_BODIES) {
+      if (STAND_INS[worldBody.key] !== undefined && !standIns.tried.has(worldBody.key)) {
+        nextBody = worldBody;
+        break;
+      }
+    }
+    if (nextBody === null) {
+      finishStandIns();
+      return;
+    }
+    standIns.tried.add(nextBody.key);
+    buildStandIn(nextBody, STAND_INS[nextBody.key]).then(
+      () => {
+        scheduleStandInStep();
+      },
+      (error) => {
+        console.warn(`[journey] the "${nextBody.key}" stand-in could not be built`, error);
+        scheduleStandInStep();
+      }
+    );
+  }
+
+  // Asks for the next step: at once when hurried, else in idle time.
+  function scheduleStandInStep() {
+    if (isDisposed || standIns.isDone) {
+      return;
+    }
+    if (standIns.handle !== 0) {
+      return;
+    }
+    if (standIns.isHurried) {
+      standIns.isIdleHandle = false;
+      standIns.handle = setTimeout(runStandInStep, 0);
+      return;
+    }
+    if (typeof requestIdleCallback === "function") {
+      standIns.isIdleHandle = true;
+      standIns.handle = requestIdleCallback(runStandInStep, { timeout: 3000 });
+      return;
+    }
+    standIns.isIdleHandle = false;
+    standIns.handle = setTimeout(runStandInStep, STAND_IN_STEP_MILLISECONDS);
+  }
+
+  // Cancels the step that is waiting, if any.
+  function cancelStandInStep() {
+    if (standIns.handle === 0) {
+      return;
+    }
+    if (standIns.isIdleHandle) {
+      cancelIdleCallback(standIns.handle);
+    } else {
+      clearTimeout(standIns.handle);
+    }
+    standIns.handle = 0;
+  }
+
+  // Shows or hides the stand-ins in the scene. A stand-in is hidden where the
+  // real body is built.
+  function placeStandIns() {
+    for (const mesh of standIns.meshes) {
+      const entry = entries[mesh.userData.worldBody.key];
+      let hasRealBody = false;
+      if (entry !== undefined && entry.isReady) {
+        hasRealBody = true;
+      }
+      mesh.visible = !hasRealBody;
+    }
+  }
+
+  // The scale that makes a body at least `minimumPixels` tall on screen, or
+  // its own scale when it is big enough (or `minimumPixels` is 0).
+  function scaleForPixels(position, radius, baseScale, camera, viewHeight, minimumPixels) {
+    if (minimumPixels <= 0) {
+      return baseScale;
+    }
+    const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+    const away = Math.max(1, camera.position.distanceTo(position));
+    const pixelsPerUnit = viewHeight / (2 * away * Math.tan(halfFov));
+    const pixels = 2 * radius * pixelsPerUnit;
+    if (pixels < minimumPixels) {
+      return baseScale * (minimumPixels / pixels);
+    }
+    return baseScale;
+  }
+
   return {
     // Makes every body built from now on use low detail.
     lowerDetail() {
@@ -2974,10 +3463,46 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
           entry.body.update(elapsedSeconds);
         }
       }
+      if (isOverview) {
+        placeStandIns();
+      }
     },
-    // The finish shot keeps every built body and draws them at any range.
+    // The finish shot keeps every built body and draws them at any range,
+    // and adds a stand-in sphere for each planet that is no longer built.
     setOverview(flag) {
       isOverview = flag;
+      if (flag && standIns.group.parent === null) {
+        scene.add(standIns.group);
+        placeStandIns();
+      } else if (!flag && standIns.group.parent !== null) {
+        scene.remove(standIns.group);
+      }
+    },
+    // Starts building the stand-ins, one per idle moment while `isQuiet()`
+    // says the ship is resting. `isHurried` builds them without waiting.
+    prepareStandIns(isQuiet, isHurried) {
+      if (isDisposed || standIns.isDone) {
+        return;
+      }
+      standIns.isQuiet = isQuiet;
+      if (isHurried && !standIns.isHurried) {
+        standIns.isHurried = true;
+        cancelStandInStep();
+      }
+      scheduleStandInStep();
+    },
+    // Whether every stand-in is built (or given up on).
+    areStandInsReady() {
+      return standIns.isDone;
+    },
+    // A Promise that resolves when every stand-in is built (or given up on).
+    standInsReady() {
+      if (standIns.isDone || isDisposed) {
+        return Promise.resolve();
+      }
+      return new Promise((resolve) => {
+        standIns.waiters.push(resolve);
+      });
     },
     // Freezes (true) or releases every body's own animation.
     setReducedMotion(flag) {
@@ -2991,27 +3516,34 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
     // Scales bodies up so each is at least `minimumPixels` tall on screen
     // (the finish shot: far planets stay visible). 0 restores them.
     clampToPixels(camera, viewHeight, minimumPixels) {
-      const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
       for (const key of Object.keys(entries)) {
         const entry = entries[key];
         if (!entry.isReady) {
           continue;
         }
         let scale = entry.baseScale;
-        if (minimumPixels > 0 && !entry.worldBody.isField && entry.worldBody.key !== "edge") {
-          const away = Math.max(1, camera.position.distanceTo(entry.holder.position));
-          const pixelsPerUnit = viewHeight / (2 * away * Math.tan(halfFov));
-          const pixels = 2 * entry.worldBody.radius * pixelsPerUnit;
-          if (pixels < minimumPixels) {
-            scale = entry.baseScale * (minimumPixels / pixels);
-          }
+        if (!entry.worldBody.isField && entry.worldBody.key !== "edge") {
+          scale = scaleForPixels(entry.holder.position, entry.worldBody.radius, entry.baseScale, camera, viewHeight, minimumPixels);
         }
         entry.holder.scale.setScalar(scale);
+      }
+      for (const mesh of standIns.meshes) {
+        const worldBody = mesh.userData.worldBody;
+        let scale = mesh.userData.baseScale;
+        if (!worldBody.isField) {
+          scale = scaleForPixels(mesh.position, worldBody.radius, mesh.userData.baseScale, camera, viewHeight, minimumPixels);
+        }
+        mesh.scale.setScalar(scale);
       }
     },
     // After a context restore: images upload again by themselves, but
     // canvas or data textures inside bodies need a nudge.
     markTexturesForUpload() {
+      for (const mesh of standIns.meshes) {
+        if (mesh.userData.texture !== null) {
+          mesh.userData.texture.needsUpdate = true;
+        }
+      }
       for (const key of Object.keys(entries)) {
         const entry = entries[key];
         if (entry.holder === null) {
@@ -3033,6 +3565,26 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
     },
     dispose() {
       isDisposed = true;
+      cancelStandInStep();
+      scene.remove(standIns.group);
+      for (const mesh of standIns.meshes) {
+        mesh.traverse((object) => {
+          if (object !== mesh && object.geometry !== undefined) {
+            object.geometry.dispose();
+          }
+          if (object.material !== undefined) {
+            object.material.dispose();
+          }
+        });
+        if (mesh.userData.texture !== null) {
+          mesh.userData.texture.dispose();
+        }
+      }
+      standIns.meshes = [];
+      if (standIns.geometry !== null) {
+        standIns.geometry.dispose();
+      }
+      finishStandIns();
       for (const key of Object.keys(entries)) {
         release(entries[key]);
       }
@@ -3868,6 +4420,13 @@ function buildBreakthroughRing(THREE) {
 
 /* The finish shot's overlay: the flown route in tier colours. */
 
+// How far the margin around the route is, as a share of the view's half
+// width: the route fills about this much of the width, leaving room for the
+// route gauge and the cards drawn over the canvas.
+const OVERVIEW_WIDTH_MARGIN = 0.78;
+// The faint line for the whole route is this opaque once the crane is done.
+const FAINT_ROUTE_OPACITY = 0.18;
+
 // Builds the overlay drawn over the overview at the end of a run: each
 // flight's leg as a tube in its tier's colour, a faint line for the rest of
 // the route, a glowing dot at every place (so far worlds stay findable),
@@ -3884,6 +4443,22 @@ function buildFinishOverlay(THREE, ownedTextures) {
   ownedTextures.push(dotTexture);
   let overviewPlaces = [];
   const projected = new THREE.Vector3();
+  // What the last build() fitted the overview camera to, so refit() can fit
+  // it again when the view's shape changes.
+  let fitPoints = [];
+  // A tiny tube and dot kept only so their shader programs stay compiled
+  // from the warm-up until the overlay is freed.
+  let warmGroup = null;
+
+  // The material of a route tube.
+  function makeTubeMaterial(colour, opacity) {
+    return new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false, toneMapped: false });
+  }
+
+  // The material of a glowing dot.
+  function makeDotMaterial() {
+    return new THREE.SpriteMaterial({ map: dotTexture, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, depthTest: false, sizeAttenuation: false, toneMapped: false });
+  }
 
   // Frees the overlay's current tubes and dots.
   function clear() {
@@ -3898,11 +4473,32 @@ function buildFinishOverlay(THREE, ownedTextures) {
     }
   }
 
+  // Works out the overview camera: fitted to `points`, pitched 55 degrees
+  // down, field of view 50. `away` is how far it stands from the route.
+  function fitCamera(points, aspect) {
+    const box = new THREE.Box3().setFromPoints(points);
+    const centre = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const fov = 50;
+    const pitch = THREE.MathUtils.degToRad(55);
+    const spanAcross = Math.max(size.x, 20);
+    const spanDeep = Math.max(size.z, 20);
+    const verticalHalf = THREE.MathUtils.degToRad(fov / 2);
+    const horizontalHalf = Math.atan(Math.tan(verticalHalf) * aspect);
+    const distanceForWidth = (spanAcross * OVERVIEW_WIDTH_MARGIN) / Math.tan(horizontalHalf);
+    const distanceForDepth = (spanDeep * 0.55 * Math.sin(pitch) + size.y * 0.5) / Math.tan(verticalHalf);
+    const away = Math.max(distanceForWidth, distanceForDepth, 30);
+    const position = centre.clone().add(new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)).multiplyScalar(away));
+    const lookMatrix = new THREE.Matrix4().lookAt(position, centre, new THREE.Vector3(0, 1, 0));
+    const quaternion = new THREE.Quaternion().setFromRotationMatrix(lookMatrix);
+    return { position, quaternion, fov, far: away * 3 + SKY_RADIUS * 1.3, away };
+  }
+
   return {
     group,
     // Builds the overlay for a run that ended at `finalDistance` and works
     // out the overview camera: fitted to the flown route plus the next
-    // place, pitched 55 degrees down, field of view 50.
+    // place (see fitCamera).
     build(route, flightLog, finalDistance, aspect, viewHeight) {
       clear();
       const points = route.pointsBetween(0, finalDistance, 120);
@@ -3918,31 +4514,17 @@ function buildFinishOverlay(THREE, ownedTextures) {
           points.push(point);
         }
       }
-      const box = new THREE.Box3().setFromPoints(points);
-      const centre = box.getCenter(new THREE.Vector3());
-      const size = box.getSize(new THREE.Vector3());
-      const fov = 50;
-      const pitch = THREE.MathUtils.degToRad(55);
-      const spanAcross = Math.max(size.x, 20);
-      const spanDeep = Math.max(size.z, 20);
-      const verticalHalf = THREE.MathUtils.degToRad(fov / 2);
-      const horizontalHalf = Math.atan(Math.tan(verticalHalf) * aspect);
-      const distanceForWidth = (spanAcross * 0.55) / Math.tan(horizontalHalf);
-      const distanceForDepth = (spanDeep * 0.55 * Math.sin(pitch) + size.y * 0.5) / Math.tan(verticalHalf);
-      const away = Math.max(distanceForWidth, distanceForDepth, 30);
-      const position = centre.clone().add(new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)).multiplyScalar(away));
-      const lookMatrix = new THREE.Matrix4().lookAt(position, centre, new THREE.Vector3(0, 1, 0));
-      const quaternion = new THREE.Quaternion().setFromRotationMatrix(lookMatrix);
+      fitPoints = points;
+      const fit = fitCamera(points, aspect);
+      const verticalHalf = THREE.MathUtils.degToRad(fit.fov / 2);
       // Tubes at least about 2 px wide at the overview's distance.
-      const pixelsPerUnit = Math.max(1, viewHeight) / (2 * away * Math.tan(verticalHalf));
+      const pixelsPerUnit = Math.max(1, viewHeight) / (2 * fit.away * Math.tan(verticalHalf));
       const tubeRadius = Math.max(0.3, 1.4 / pixelsPerUnit);
       // The whole route, faint, so the way on is visible.
       const fullPoints = route.pointsBetween(0, ROUTE_END, 400);
       const fullCurve = new THREE.CatmullRomCurve3(fullPoints);
-      const faint = new THREE.Mesh(
-        new THREE.TubeGeometry(fullCurve, 400, tubeRadius * 0.45, 6, false),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, depthWrite: false, toneMapped: false })
-      );
+      const faint = new THREE.Mesh(new THREE.TubeGeometry(fullCurve, 400, tubeRadius * 0.45, 6, false), makeTubeMaterial(0xffffff, 0));
+      faint.userData.isFaint = true;
       group.add(faint);
       for (const flight of flightLog) {
         if (flight.toDistance <= flight.fromDistance) {
@@ -3950,10 +4532,7 @@ function buildFinishOverlay(THREE, ownedTextures) {
         }
         const legPoints = route.pointsBetween(flight.fromDistance, flight.toDistance, 40);
         const legCurve = new THREE.CatmullRomCurve3(legPoints);
-        const tube = new THREE.Mesh(
-          new THREE.TubeGeometry(legCurve, 40, tubeRadius, 8, false),
-          new THREE.MeshBasicMaterial({ color: flight.colour, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })
-        );
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(legCurve, 40, tubeRadius, 8, false), makeTubeMaterial(flight.colour, 0));
         tube.userData.isLeg = true;
         group.add(tube);
       }
@@ -3963,7 +4542,7 @@ function buildFinishOverlay(THREE, ownedTextures) {
         if (node.body !== null && node.framing === "body") {
           where = node.body.centre;
         }
-        const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, depthTest: false, sizeAttenuation: false, toneMapped: false }));
+        const dot = new THREE.Sprite(makeDotMaterial());
         dot.position.copy(where);
         // About 7 px across in the phone band; places not reached yet dimmer.
         dot.scale.setScalar(0.05);
@@ -3980,29 +4559,71 @@ function buildFinishOverlay(THREE, ownedTextures) {
           overviewPlaces.push({ id: stop.id, title: stop.title, point: where.clone() });
         }
       }
-      const shipMarker = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, depthTest: false, sizeAttenuation: false, toneMapped: false }));
+      const shipMarker = new THREE.Sprite(makeDotMaterial());
       shipMarker.position.copy(route.poseAt(finalDistance).position);
       shipMarker.scale.setScalar(0.09);
       shipMarker.userData.isDot = true;
       shipMarker.userData.peakOpacity = 1;
       group.add(shipMarker);
-      return { position, quaternion, fov, far: away * 3 + SKY_RADIUS * 1.3 };
+      return { position: fit.position, quaternion: fit.quaternion, fov: fit.fov, far: fit.far };
     },
-    // Fades the overlay in with the crane (`progress` 0 to 1).
+    // Fits the overview camera again for a view of another shape (the
+    // phone turned, the keyboard closed). Returns the new camera numbers.
+    refit(aspect) {
+      const fit = fitCamera(fitPoints, aspect);
+      return { position: fit.position, quaternion: fit.quaternion, fov: fit.fov, far: fit.far };
+    },
+    // Compiles the overlay's two shaders and uploads the dot picture ahead
+    // of time, with a tiny tube and dot that are kept until dispose().
+    async warm(renderer, camera, targetScene) {
+      if (warmGroup !== null) {
+        return;
+      }
+      warmGroup = new THREE.Group();
+      const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 1)]);
+      warmGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 2, 0.1, 3, false), makeTubeMaterial(0xffffff, 0)));
+      warmGroup.add(new THREE.Sprite(makeDotMaterial()));
+      await renderer.compileAsync(warmGroup, camera, targetScene);
+      renderer.initTexture(dotTexture);
+    },
+    // Fades the overlay in with the crane (`progress` 0 to 1). The faint
+    // line for the rest of the route fades in with it too, so it never
+    // shows as a wide grey band at the start.
     show(progress) {
       group.visible = true;
       for (const child of group.children) {
         if (child.userData.isLeg === true) {
           child.material.opacity = progress;
+        } else if (child.userData.isFaint === true) {
+          child.material.opacity = FAINT_ROUTE_OPACITY * progress;
         } else if (child.userData.isDot === true) {
           child.material.opacity = child.userData.peakOpacity * progress;
         }
       }
     },
+    // Shows or hides the overlay without freeing it.
+    setVisible(isVisible) {
+      group.visible = isVisible;
+    },
     hide() {
       group.visible = false;
       clear();
       overviewPlaces = [];
+    },
+    // Frees the warm-up objects (the rest is freed with the scene).
+    dispose() {
+      if (warmGroup === null) {
+        return;
+      }
+      warmGroup.traverse((object) => {
+        if (object.geometry !== undefined) {
+          object.geometry.dispose();
+        }
+        if (object.material !== undefined) {
+          object.material.dispose();
+        }
+      });
+      warmGroup = null;
     },
     // Where each place is on screen, in CSS pixels.
     projectStops(camera, width, height) {
