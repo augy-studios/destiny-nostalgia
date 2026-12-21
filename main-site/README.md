@@ -25,7 +25,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. `name-combo.js` is a reusable name box with suggestions (an ARIA combobox), used by Destinillion. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
+| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`) and Verity (`js/games/verity.js` and its helpers). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
 | `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays the recorded files in `sounds/destinillion/` (nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
 | `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
@@ -148,7 +148,67 @@ file. The short version:
   goes in `DAILY_GAMES` in `api/_lib/daily.js`, because the leaderboard
   functions do not load the registry.
 
+- A game with timers or bots (Oracles, Verity) cannot let `apply` read the
+  clock, so every logged action carries its own game time, `t`, in whole
+  milliseconds since the game started. The play module reads
+  `session.elapsed()` just before `session.act`, and calls the game's
+  `autoAction(state, time)` every 200 ms to log what time alone causes (a
+  window running out, a round timing out). `validAction` refuses a stamp that
+  goes backwards or past two hours, and the game's `checkStampedLog` (called
+  from `api/_lib/verify.js` through `verify-oracles.js` and
+  `verify-verity.js`) holds each stamp against the log's own entry time.
+
 Then add the new files to the `PRECACHE` list in `sw.js` and bump `VERSION`.
+
+## Oracles
+
+Oracles is Vault of Glass's oracle room. Seven oracles stand in a ring (`L1 L2 L3 M R1 R2 R3`,
+keys 1 to 7). Each of five waves (3, 4, 5, 6 and 7 oracles) flashes and sings a fresh order twice, then
+the oracles appear and the player has 12 seconds to shoot them in the same order.
+
+- Two choices, each its own game: **Ranked** (`oracles`, code `OR`, its own board; one mistake or a
+  timeout ends the run) and **Practice** (`oracles-practice`, code `ORP`, unranked; a mistake "marks you
+  for Negation" and the same wave comes back in the same order).
+- Rules and the preview schedule: `js/games/oracles.js`. Server checks: `api/_lib/verify-oracles.js`
+  (stamped actions, and shots recorded too close together).
+- The screen: `js/play/oracles.js` (control panel, keys, the timers), `js/play/oracles-scene.js` (Three.js
+  ring with a CSS still view when WebGL is missing), `css/oracles.css`. Test hooks: `data-act`,
+  `data-spot`, `[data-status]`, `[data-timer]`.
+- Sounds: the seven real oracle tones in `sounds/oracles/`; `negation.mp3`, `shatter.mp3` and
+  `clear.mp3` are stand-ins (see `sounds/oracles/CREDITS.md`). Images: `images/oracles/`.
+
+## Verity
+
+Verity is Salvation's Edge's statue puzzle: three rounds (Full encounter: three cycles), 3:30 a round
+(Ghosts: one minute). Shapes are circle, square and triangle; solids are made from two of them.
+
+- Four choices, each its own game and board: **Dissect** (`verity`, `VD`: the outside team, with
+  the inside team as bots), **Inside** (`verity-inside`, `VI`: one room, bots in the others),
+  **Ghosts** (`verity-ghosts`, `VG`: the fake death; a coin each round makes you the survivor or one
+  of the dead) and **Full encounter** (`verity-full`, `VF`).
+- A ranked run is always solo with five bots. The rules are `js/games/verity-*.js`
+  (`verity-ops.js` is the rules core, `verity-bots.js` the bots, `verity-view.js` what one guardian may
+  see, `verity-looks.js` the Ghost shells and helmets from Bungie's public manifest). Nothing hidden
+  ever reaches a screen: the play module draws only `viewFor(state, guardian, time)`.
+- The screens: `js/play/verity.js` plus the Three.js scenes `verity-scene-inside.js` and
+  `verity-scene-hall.js` (shared pieces in `verity-scene-common.js`), each with a still view for no
+  WebGL, and `css/verity.css`. Test hooks: `data-act`, `data-n`, `data-statue`, `data-solid`,
+  `data-key`, `data-hand`, `data-holding`, `data-sees`, `data-role`.
+- Server checks: `api/_lib/verify-verity.js` (stamps, quick-fire moves, no co-op log, no `bot` action).
+- Sounds in `sounds/verity/` are stand-ins (see its `CREDITS.md`); shape icons are ChiriVulpes' fan
+  icons (`images/verity/CREDITS.md`).
+
+## Co-op party games
+
+A game with a `coop` block (the Verity games) can be played in the party lobby as a team: pick "Co-op:
+one team, one puzzle" under Play style (it is saved in `destinycorridors.party.style`). Race stays the
+default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6; the other guardians are bots.
+
+- Only the host runs the game. It keeps the real seed; guests get a decoy tag and receive only the view
+  for their own guardian, over the same peer-to-peer link as a race. A guest sends its presses as
+  intents (`js/play/coop-core.js` stamps them with the host's clock). A guest who leaves is replaced by a bot.
+- Standings show one "Team" row. A co-op run is never ranked, and a guest's score page has no replay or seed.
+- Nothing about a party is stored in the database.
 
 ## Party games
 

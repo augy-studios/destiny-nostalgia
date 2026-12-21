@@ -131,9 +131,11 @@ import flavourTextArmour from "./flavour-text-armour.js";
 import closeUp, { closeUpExotic, closeUpLegendary } from "./close-up.js";
 import timeline, { timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed } from "./timeline.js";
 import destinillion, { destinillionUnlimited } from "./destinillion.js";
+import oracles, { oraclesPractice } from "./oracles.js";
+import verityDissect, { verityInside, verityGhosts, verityFull } from "./verity.js";
 
 // Every game, in the order the gallery shows them.
-export const GAMES = [flavourText, flavourTextArmour, closeUp, closeUpLegendary, closeUpExotic, timeline, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed, destinillion, destinillionUnlimited];
+export const GAMES = [flavourText, flavourTextArmour, closeUp, closeUpLegendary, closeUpExotic, timeline, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed, destinillion, destinillionUnlimited, oracles, oraclesPractice, verityDissect, verityInside, verityGhosts, verityFull];
 
 // Finds a game by its id, or returns null when there is no such game.
 export function getGame(id) {

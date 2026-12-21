@@ -361,10 +361,10 @@ check("practice: a full run with two marks scores less than a clean one, and bot
   const messy = makePlayer(oraclesPractice, 24);
   clearWave(messy);
   startWave(messy);
-  messy.wait(200);
+  messy.wait(300);
   messy.act({ k: "s", n: messy.order().find((spot) => { return spot !== messy.order()[0]; }) });
   startWave(messy);
-  messy.wait(200);
+  messy.wait(300);
   messy.act({ k: "s", n: messy.order().find((spot) => { return spot !== messy.order()[0]; }) });
   clearWave(messy);
   clearWave(messy);
@@ -468,9 +468,9 @@ check("server refuses shots recorded together with stretched stamps", () => {
   const order = player.order();
   player.wait(300);
   player.act({ k: "s", n: order[0] });
-  player.wait(MIN_SHOT_GAP_MILLISECONDS);
+  player.wait(150);
   player.act({ k: "s", n: order[1] });
-  player.wait(MIN_SHOT_GAP_MILLISECONDS);
+  player.wait(150);
   player.act({ k: "s", n: order[2] });
   assert.equal(player.session.state.wave, 1);
   const log = player.session.finish();
@@ -499,6 +499,22 @@ check("server refuses shots recorded together with stretched stamps", () => {
   assert.ok(problem, "squeezed shots were accepted");
   assert.equal(problem.code, "too_fast");
   assert.throws(() => { return checkOraclesRun(oracles, trace.traceResult); }, HttpError);
+});
+
+check("server refuses a wave shot the instant the oracles appear", () => {
+  const player = makePlayer(oracles, 30);
+  startWave(player);
+  const order = player.order();
+  player.act({ k: "s", n: order[0] });
+  player.wait(MIN_SHOT_GAP_MILLISECONDS);
+  player.act({ k: "s", n: order[1] });
+  player.wait(MIN_SHOT_GAP_MILLISECONDS);
+  player.act({ k: "s", n: order[2] });
+  const log = player.session.finish();
+  const trace = evaluate(oracles, player.seed, {}, log, { isStrict: true });
+  const problem = checkStampedLog(trace.traceResult);
+  assert.ok(problem, "instant shots were accepted");
+  assert.equal(problem.code, "too_fast");
 });
 
 check("the engine's own trace keeps one frame per move", () => {

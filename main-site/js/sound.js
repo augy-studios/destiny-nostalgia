@@ -1,5 +1,6 @@
 // Sound effects player for the site's games. It plays the recorded files
-// delivered in sounds/destinillion/ with HTMLAudioElement: nothing is
+// delivered in a game's sounds folder (sounds/destinillion/ by default, or
+// the folder and names a game passes in) with HTMLAudioElement: nothing is
 // synthesised. Where the browser has WebAudio, each element is routed through
 // a gain node (the level control), because iPhone and iPad ignore the
 // element's own volume property; the gain node only scales the recording. Sound is off until the game turns it on, a missing file or
@@ -35,7 +36,9 @@ function clampUnit(value) {
 }
 
 // Creates the player. options: baseUrl (folder of the mp3 files, with or
-// without a trailing slash), enabled (default false), volume (0 to 1, default
+// without a trailing slash), levels (optional: a map of sound name to level,
+// 0 to 1, naming the sounds this player knows; without it the player keeps
+// SOUND_LEVELS above), enabled (default false), volume (0 to 1, default
 // 1), createAudio (test hook: a function from url to an audio-like object)
 // and createAudioContext (test hook: a function returning an AudioContext-like
 // object; by default the browser's own, when it has one).
@@ -50,6 +53,10 @@ export function createSoundPlayer(options) {
   }
   if (baseUrl !== "" && !baseUrl.endsWith("/")) {
     baseUrl = baseUrl + "/";
+  }
+  let soundLevels = SOUND_LEVELS;
+  if (settings.levels !== undefined && settings.levels !== null && typeof settings.levels === "object") {
+    soundLevels = settings.levels;
   }
   let isEnabled = settings.enabled === true;
   let volume = 1;
@@ -116,7 +123,7 @@ export function createSoundPlayer(options) {
   // Returns the audio element for a sound name, creating it on first use.
   // Returns null for an unknown name or when audio is unavailable.
   function getElement(name) {
-    if (!Object.prototype.hasOwnProperty.call(SOUND_LEVELS, name)) {
+    if (!Object.prototype.hasOwnProperty.call(soundLevels, name)) {
       return null;
     }
     if (elements.has(name)) {
@@ -155,7 +162,7 @@ export function createSoundPlayer(options) {
       return;
     }
     try {
-      const level = SOUND_LEVELS[name] * volume;
+      const level = clampUnit(soundLevels[name]) * volume;
       if (gains.has(name)) {
         element.volume = 1;
         gains.get(name).gain.value = level;
@@ -198,7 +205,7 @@ export function createSoundPlayer(options) {
     if (isDisposed || !isEnabled) {
       return;
     }
-    for (const name of Object.keys(SOUND_LEVELS)) {
+    for (const name of Object.keys(soundLevels)) {
       const element = getElement(name);
       if (element !== null && typeof element.load === "function") {
         element.load();

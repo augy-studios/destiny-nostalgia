@@ -8,6 +8,15 @@
 //   guest -> host  { kind: "progress", seed, done, of, score }   score null until over
 //   host -> all    { kind: "standings", seed, rows: [{ pid, name, done, of, score }] }
 // Anything for a seed other than the game on show is ignored.
+//
+// Co-op games (definition.coop, started with `coop` set) are one team on one
+// puzzle that only the host runs; see js/play/coop-core.js. The standings are
+// then one "Team" row (host -> all, the same "standings" message), and these
+// messages go to the co-op controller that host.js builds:
+//   guest -> host   { kind: "intent", seed, action }
+//   host -> a guest { kind: "view", seed, seq, view }
+//   host -> all     { kind: "clock", seed, t }   and   { kind: "coop-over", seed, result }
+// `seed` is then a decoy tag; the real seed never leaves the host.
 
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { getGame } from "../games/index.js";
@@ -84,6 +93,9 @@ export function attach(element, party) {
     if (gameDefinition && typeof gameDefinition.scoreLabel === "string" && gameDefinition.scoreLabel !== "") {
       scoreLabel = gameDefinition.scoreLabel;
     }
+    if (current.coop) {
+      return teamStandingsHtml(scoreLabel);
+    }
     const rows = rowsSorted()
       .map((row, rowIndex) => {
         const isYou = row.pid === current.me;
@@ -120,6 +132,34 @@ export function attach(element, party) {
       </section>`;
   }
 
+  // A co-op game's standings: one row for the whole team.
+  function teamStandingsHtml(scoreLabel) {
+    const teamRow = current.rows.get("team");
+    let where = "Waiting to start";
+    let scoreText = "–";
+    if (teamRow) {
+      let totalTurns = "?";
+      let turnsForTeam = 1;
+      if (teamRow.of) {
+        totalTurns = teamRow.of;
+        turnsForTeam = teamRow.of;
+      }
+      where = `${turnWord(getGame(current.game), true)} ${Math.min(teamRow.done + 1, turnsForTeam)} of ${totalTurns}`;
+      if (hasScore(teamRow)) {
+        where = `<span class="badge ok">Finished</span>`;
+        scoreText = teamRow.score.toLocaleString();
+      }
+    }
+    return `
+      <section class="panel party-standings">
+        <h2 class="panel-head">Team <span class="muted">One team, one puzzle. Not ranked</span></h2>
+        <div class="table-wrap"><table class="board-table">
+          <thead><tr><th>Team</th><th>Progress</th><th class="num">${escapeHtml(scoreLabel)}</th></tr></thead>
+          <tbody><tr class="is-you"><td>Everyone in the party</td><td>${where}</td><td class="num"><strong>${scoreText}</strong></td></tr></tbody>
+        </table></div>
+      </section>`;
+  }
+
   // Redraws the standings table on screen, if there is a game.
   function refresh() {
     if (current && current.controller) {
@@ -143,6 +183,14 @@ export function attach(element, party) {
       return;
     }
     current.ownProgress = progress;
+    // In a co-op game only the host reports, for the whole team.
+    if (current.coop) {
+      if (current.isHost) {
+        current.rows.set("team", { pid: "team", name: "Team", done: progress.done, of: progress.of, score: progress.score });
+        broadcast();
+      }
+      return;
+    }
     const ownRow = current.rows.get(current.me);
     if (ownRow) {
       Object.assign(ownRow, { done: progress.done, of: progress.of, score: progress.score });
@@ -153,6 +201,33 @@ export function attach(element, party) {
       party.sendToParty({ kind: "progress", seed: current.seed, ...progress });
       refresh();
     }
+  }
+
+  // What host.js needs to run a co-op game on this device: who is who, and
+  // how to talk to one guest, to everyone and to the host.
+  function coopSetup({ isHost, seed, realSeed, players, me }) {
+    return {
+      isHost,
+      tag: seed,
+      realSeed,
+      players,
+      me,
+      sendToPlayer: (pid, message) => {
+        return party.sendToPlayer(pid, message);
+      },
+      broadcast: (message) => {
+        return party.sendToParty(message);
+      },
+      sendToHost: (message) => {
+        return party.sendToParty(message);
+      },
+      // The players still in the party, for noticing a guest who left.
+      getPlayerIds: () => {
+        return party.partyState().players.map((player) => {
+          return player.pid;
+        });
+      },
+    };
   }
 
   // Takes the party game down and empties the element.
@@ -170,7 +245,7 @@ export function attach(element, party) {
   }
 
   // The host has started a game: set up the standings and mount the game.
-  party.onPartyStart(async ({ game, seed, context, players, isHost, me }) => {
+  party.onPartyStart(async ({ game, seed, context, players, isHost, me, coop = false, realSeed = null }) => {
     epoch += 1;
     const thisEpoch = epoch;
     stop();
@@ -183,26 +258,50 @@ export function attach(element, party) {
       element.querySelector("[data-lobby]").addEventListener("click", lobby);
       return;
     }
+    // A co-op game is only possible when the game has a co-op side.
+    const isCoop = coop === true && Boolean(definition.coop);
+    // The standings rows: one per player, or in co-op one for the whole team.
+    let startRows = new Map(
+      players.map((player) => {
+        return [player.pid, { pid: player.pid, name: player.name, done: 0, of: 0, score: null }];
+      }),
+    );
+    if (isCoop) {
+      startRows = new Map([["team", { pid: "team", name: "Team", done: 0, of: 0, score: null }]]);
+    }
     current = {
       game,
       seed,
       me,
       isHost,
+      coop: isCoop,
+      // Co-op messages that arrive before the game has finished loading.
+      waiting: [],
       ownProgress: null,
       controller: null,
-      rows: new Map(
-        players.map((player) => {
-          return [player.pid, { pid: player.pid, name: player.name, done: 0, of: 0, score: null }];
-        }),
-      ),
+      rows: startRows,
     };
-    const top = `<div class="party-playbar"><span><span data-icon="users"></span> Party game: <strong>${escapeHtml(definition.title)}</strong></span><button class="btn btn-quiet small" type="button" data-lobby><span data-icon="chevronLeft"></span>Lobby</button></div>`;
+    let gameKindText = "Party game";
+    if (isCoop) {
+      gameKindText = "Co-op party game";
+    }
+    const top = `<div class="party-playbar"><span><span data-icon="users"></span> ${gameKindText}: <strong>${escapeHtml(definition.title)}</strong></span><button class="btn btn-quiet small" type="button" data-lobby><span data-icon="chevronLeft"></span>Lobby</button></div>`;
     try {
-      const controller = await mountPartyGame(element, definition, { seed, context, top, onProgress, standingsHtml, onLobby: lobby });
+      let coopOptions = null;
+      if (isCoop) {
+        coopOptions = coopSetup({ isHost, seed, realSeed, players, me });
+      }
+      const controller = await mountPartyGame(element, definition, { seed, context, top, onProgress, standingsHtml, onLobby: lobby, coop: coopOptions });
       if (thisEpoch !== epoch) {
         return controller.destroy();
       }
       current.controller = controller;
+      // Hand over what arrived while the game was loading.
+      const waitingMessages = current.waiting;
+      current.waiting = [];
+      for (const waitingMessage of waitingMessages) {
+        controller.onCoopMessage(waitingMessage.from, waitingMessage.data);
+      }
       const lobbyButton = element.querySelector("[data-lobby]");
       if (lobbyButton) {
         lobbyButton.addEventListener("click", lobby);
@@ -214,10 +313,33 @@ export function attach(element, party) {
     }
   });
 
+  // A co-op message: intents go (only) to the host, from a guest; views, the
+  // clock and the result go (only) to a guest, from the host. The standings
+  // use the same message as a race. A message that comes before the game has
+  // loaded waits (a short list) until it has.
+  function routeCoopMessage(from, data) {
+    const isForHost = current.isHost && data.kind === "intent" && from !== "host";
+    const isFromHost = !current.isHost && from === "host" && (data.kind === "view" || data.kind === "clock" || data.kind === "coop-over");
+    if (!isForHost && !isFromHost) {
+      return;
+    }
+    if (current.controller) {
+      current.controller.onCoopMessage(from, data);
+      return;
+    }
+    if (current.waiting.length < 50) {
+      current.waiting.push({ from, data });
+    }
+  }
+
   // Messages from other devices: the host collects guests' progress; guests
   // take the host's standings. Anything for a different seed is ignored.
   party.onPartyMessage(({ from, data }) => {
     if (!current || data.seed !== current.seed) {
+      return;
+    }
+    if (current.coop && data.kind !== "standings") {
+      routeCoopMessage(from, data);
       return;
     }
     if (current.isHost && data.kind === "progress") {

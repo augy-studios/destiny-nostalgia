@@ -46,7 +46,7 @@
 //    change), so Destinillion keeps working offline after an update. The
 //    small sound files are precached.
 
-const VERSION = "destinycorridors-v51";
+const VERSION = "destinycorridors-v52";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -83,6 +83,8 @@ const PRECACHE = [
   "/css/games.css",
   "/css/play.css",
   "/css/sound.css",
+  "/css/oracles.css",
+  "/css/verity.css",
 
   "/js/app.js",
   "/js/api.js",
@@ -138,6 +140,21 @@ const PRECACHE = [
   "/js/play/destinillion-journey.js",
   "/js/play/name-combo.js",
   "/js/play/party-play.js",
+  "/js/games/oracles.js",
+  "/js/games/verity-bots.js",
+  "/js/games/verity-looks.js",
+  "/js/games/verity-ops.js",
+  "/js/games/verity-rules.js",
+  "/js/games/verity-shapes.js",
+  "/js/games/verity-view.js",
+  "/js/games/verity.js",
+  "/js/play/oracles-scene.js",
+  "/js/play/oracles.js",
+  "/js/play/verity-scene-common.js",
+  "/js/play/verity-scene-hall.js",
+  "/js/play/verity-scene-inside.js",
+  "/js/play/verity.js",
+  "/js/play/coop-core.js",
 
   "/fonts/inter-latin.woff2",
   "/fonts/inter-latin-ext.woff2",
@@ -152,6 +169,19 @@ const PRECACHE = [
   "/images/games/close-up.webp",
   "/images/games/timeline.webp",
   "/images/games/destinillion.webp",
+  "/images/games/oracles.webp",
+  "/images/games/verity.webp",
+  "/images/verity/shapes/circle.webp",
+  "/images/verity/shapes/cone.webp",
+  "/images/verity/shapes/cube.webp",
+  "/images/verity/shapes/cylinder.webp",
+  "/images/verity/shapes/prism.webp",
+  "/images/verity/shapes/pyramid.webp",
+  "/images/verity/shapes/sphere.webp",
+  "/images/verity/shapes/square.webp",
+  "/images/verity/shapes/triangle.webp",
+  "/images/oracles/vog-bg-640.webp",
+  "/images/verity/se-bg-640.webp",
 
   "/sounds/destinillion/flight-short.mp3",
   "/sounds/destinillion/flight-medium.mp3",
@@ -163,6 +193,26 @@ const PRECACHE = [
   "/sounds/destinillion/timeout.mp3",
   "/sounds/destinillion/finish.mp3",
   "/sounds/destinillion/tap.mp3",
+  "/sounds/oracles/clear.mp3",
+  "/sounds/oracles/negation.mp3",
+  "/sounds/oracles/oracle-L1.mp3",
+  "/sounds/oracles/oracle-L2.mp3",
+  "/sounds/oracles/oracle-L3.mp3",
+  "/sounds/oracles/oracle-M.mp3",
+  "/sounds/oracles/oracle-R1.mp3",
+  "/sounds/oracles/oracle-R2.mp3",
+  "/sounds/oracles/oracle-R3.mp3",
+  "/sounds/oracles/shatter.mp3",
+  "/sounds/oracles/song.mp3",
+  "/sounds/verity/dissect.mp3",
+  "/sounds/verity/leave.mp3",
+  "/sounds/verity/revive.mp3",
+  "/sounds/verity/send.mp3",
+  "/sounds/verity/swap.mp3",
+  "/sounds/verity/take.mp3",
+  "/sounds/verity/tick.mp3",
+  "/sounds/verity/wipe.mp3",
+  "/sounds/verity/wrong.mp3",
 ];
 
 // Destinillion's 3D files, kept in the JOURNEY cache: the Three.js build and

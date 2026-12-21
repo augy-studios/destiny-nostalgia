@@ -33,6 +33,7 @@ import { turnsDone } from "../engine/rules.js";
 import { mountStartPanel } from "../engine/start-panel.js";
 import { openReplay } from "../engine/replay-view.js";
 import { copySeed, shareReplay } from "../engine/share.js";
+import { createCoopGuest, createCoopHost, guardianOrder } from "./coop-core.js";
 
 // Each game's play module, loaded only when that game is opened.
 const PLAY_MODULES = {
@@ -75,6 +76,26 @@ const PLAY_MODULES = {
   "destinillion-unlimited": () => {
     return import("./destinillion.js");
   },
+  // Oracles (Vault of Glass): Ranked and Practice share one screen.
+  oracles: () => {
+    return import("./oracles.js");
+  },
+  "oracles-practice": () => {
+    return import("./oracles.js");
+  },
+  // Verity (Salvation's Edge): its four modes share one screen.
+  verity: () => {
+    return import("./verity.js");
+  },
+  "verity-inside": () => {
+    return import("./verity.js");
+  },
+  "verity-ghosts": () => {
+    return import("./verity.js");
+  },
+  "verity-full": () => {
+    return import("./verity.js");
+  },
 };
 
 // Whether a game has a play screen of its own.
@@ -115,7 +136,9 @@ function banner(text, kind = "warn") {
 // Runs a game in element until the player asks for the score, then shows it.
 // Returns { destroy }. onOver(result) hears the finished game's result;
 // onLeave() takes the player away from a run that cannot go on.
-function playRun(element, playModule, run, { top = "", bottom = "", onOver, onResults, onLeave }) {
+// finishOverride() (optional) gives the result in place of finishGame: a co-op
+// guest has no session of its own, so it waits for the host's result.
+function playRun(element, playModule, run, { top = "", bottom = "", onOver, onResults, onLeave, finishOverride = null }) {
   element.innerHTML = `<div class="play play-live">${top}${banner(run.note)}<div class="play-stage"></div>${bottom}</div>`;
   hydrateIcons(element);
   let finishing = null;
@@ -123,7 +146,11 @@ function playRun(element, playModule, run, { top = "", bottom = "", onOver, onRe
   // clock), however many times it is asked for.
   function finish() {
     if (!finishing) {
-      finishing = finishGame(run, { autoSubmit: !run.party && getSettings().auto_submit });
+      if (finishOverride !== null) {
+        finishing = finishOverride();
+      } else {
+        finishing = finishGame(run, { autoSubmit: !run.party && getSettings().auto_submit });
+      }
       finishing.then(
         (result) => {
           if (onOver !== null && onOver !== undefined) {
@@ -194,7 +221,10 @@ async function shareScore(gameDefinition, playModule, run, result) {
   }
 }
 
-function showResults(element, gameDefinition, playModule, run, result, { onAgain, party = null }) {
+// withoutReplay hides the replay and seed buttons (a co-op guest has neither
+// the seed nor the log), and leaves out the play module's own look back,
+// which needs a session.
+function showResults(element, gameDefinition, playModule, run, result, { onAgain, party = null, withoutReplay = false }) {
   const breakdown = result.breakdown;
   // The breakdown's `turn.ms` and `durationMs` are the fields the server's
   // finish reply uses; they keep those short spellings because it is JSON
@@ -290,7 +320,7 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
     shareScoreButtonHtml = `<button class="btn btn-quiet" type="button" data-share-score><span data-icon="share"></span>Share my score</button>`;
   }
   let summaryHtml = "";
-  if (typeof playModule.summaryHtml === "function") {
+  if (typeof playModule.summaryHtml === "function" && !withoutReplay) {
     summaryHtml = playModule.summaryHtml(run);
   }
   let workingHtml = "";
@@ -328,6 +358,13 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
       </section>`;
   }
 
+  let replayButtonsHtml = `<button class="btn btn-quiet" type="button" data-replay><span data-icon="replay"></span>Watch the replay</button>
+            <button class="btn btn-quiet" type="button" data-share><span data-icon="share"></span>Share the replay</button>
+            <button class="btn btn-quiet" type="button" data-seed><span data-icon="seed"></span>Copy seed</button>`;
+  if (withoutReplay) {
+    replayButtonsHtml = "";
+  }
+
   element.innerHTML = `
     <div class="play stack">
       ${pageHeadHtml}
@@ -343,9 +380,7 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
             ${leaderboardLinkHtml}
             ${playAgainButtonHtml}
             ${shareScoreButtonHtml}
-            <button class="btn btn-quiet" type="button" data-replay><span data-icon="replay"></span>Watch the replay</button>
-            <button class="btn btn-quiet" type="button" data-share><span data-icon="share"></span>Share the replay</button>
-            <button class="btn btn-quiet" type="button" data-seed><span data-icon="seed"></span>Copy seed</button>
+            ${replayButtonsHtml}
           </div>
           <p class="play-submit-msg muted" role="status"></p>
         </div>
@@ -406,21 +441,30 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
       return null;
     }
   }
-  element.querySelector("[data-replay]").addEventListener("click", async () => {
-    const replay = await replayParts();
-    if (replay !== null) {
-      openReplay({ ...replay, meta: { title: gameDefinition.title, score: result.score, name: getSettings().name } });
-    }
-  });
-  element.querySelector("[data-share]").addEventListener("click", async () => {
-    const replay = await replayParts();
-    if (replay !== null) {
-      shareReplay({ ...replay, title: gameDefinition.title });
-    }
-  });
-  element.querySelector("[data-seed]").addEventListener("click", () => {
-    copySeed(run.seed);
-  });
+  const replayButton = element.querySelector("[data-replay]");
+  if (replayButton) {
+    replayButton.addEventListener("click", async () => {
+      const replay = await replayParts();
+      if (replay !== null) {
+        openReplay({ ...replay, meta: { title: gameDefinition.title, score: result.score, name: getSettings().name } });
+      }
+    });
+  }
+  const shareReplayButton = element.querySelector("[data-share]");
+  if (shareReplayButton) {
+    shareReplayButton.addEventListener("click", async () => {
+      const replay = await replayParts();
+      if (replay !== null) {
+        shareReplay({ ...replay, title: gameDefinition.title });
+      }
+    });
+  }
+  const seedButton = element.querySelector("[data-seed]");
+  if (seedButton) {
+    seedButton.addEventListener("click", () => {
+      copySeed(run.seed);
+    });
+  }
   const shareScoreButton = element.querySelector("[data-share-score]");
   if (shareScoreButton) {
     shareScoreButton.addEventListener("click", () => {
@@ -434,7 +478,7 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
   element.querySelector(".play-total").scrollIntoView({ block: "nearest" });
 
   // The play module's own parts of the page.
-  if (typeof playModule.bindSummary === "function") {
+  if (typeof playModule.bindSummary === "function" && !withoutReplay) {
     return playModule.bindSummary(element, run, result);
   }
   return { destroy() {} };
@@ -548,9 +592,13 @@ export async function mountPlay(element, gameDefinition, { initialVariant = null
 //                                     once the game is over
 //   standingsHtml()                   the party's table, redrawn on demand
 //   onLobby()                         the player wants the lobby back
-// Returns { destroy, refreshStandings }.
-export async function mountPartyGame(element, gameDefinition, { seed, context, top = "", onProgress, standingsHtml, onLobby }) {
+//   coop (optional)                   a co-op game, see mountCoopPartyGame below
+// Returns { destroy, refreshStandings, onCoopMessage }.
+export async function mountPartyGame(element, gameDefinition, { seed, context, top = "", onProgress, standingsHtml, onLobby, coop = null }) {
   const playModule = await PLAY_MODULES[gameDefinition.id]();
+  if (coop !== null) {
+    return mountCoopPartyGame(element, gameDefinition, playModule, { seed, top, onProgress, standingsHtml, onLobby, coop });
+  }
   const parsedSeed = parseSeed(seed);
   const run = {
     definition: gameDefinition,
@@ -615,6 +663,223 @@ export async function mountPartyGame(element, gameDefinition, { seed, context, t
       if (scoreParts !== null && scoreParts !== undefined) {
         scoreParts.destroy();
       }
+      element.innerHTML = "";
+    },
+  };
+}
+
+// How long a co-op guest waits for the host's result before settling for the
+// score in its own last view.
+const COOP_RESULT_WAIT_MILLISECONDS = 10000;
+// How often the co-op host's clock ticks (views, timeouts, who is still here).
+const COOP_TICK_MILLISECONDS = 250;
+
+// A co-op party game. Only the host runs the game (js/play/coop-core.js);
+// guests only draw the views the host sends them. `coop` holds:
+//   isHost, tag (the decoy seed, also `seed`), realSeed (host only),
+//   players (the roster at the start), me,
+//   sendToPlayer(pid, message), broadcast(message), sendToHost(message),
+//   getPlayerIds() -> pids still in the party (host only)
+// The play module gets run.coop = { isHost, guardian, sendIntent(action),
+// onView(handler) -> stop }. For a guest run.session is null.
+// Returns { destroy, refreshStandings, onCoopMessage(from, data) }.
+async function mountCoopPartyGame(element, gameDefinition, playModule, { seed, top, onProgress, standingsHtml, onLobby, coop }) {
+  let isAlive = true;
+  let isShowingScore = false;
+  let scoreParts = null;
+  let core = null;
+  let run = null;
+  let session = null;
+  let stopListeningToTurns = () => {};
+  let tickTimer = null;
+  let finishOverride = null;
+
+  if (coop.isHost) {
+    const roster = guardianOrder(coop.players);
+    const names = roster.map((pid) => {
+      const player = coop.players.find((entry) => {
+        return entry.pid === pid;
+      });
+      return player.name;
+    });
+    const context = gameDefinition.coop.contextFor(names);
+    const realSeed = parseSeed(coop.realSeed);
+    session = new GameSession(gameDefinition, realSeed, context);
+    let autoAction = null;
+    if (typeof playModule.autoAction === "function") {
+      autoAction = playModule.autoAction;
+    }
+    core = createCoopHost({
+      definition: gameDefinition,
+      session,
+      players: coop.players,
+      me: coop.me,
+      tag: seed,
+      sendToPlayer: coop.sendToPlayer,
+      broadcast: coop.broadcast,
+      autoAction,
+      onReplaced: (pid) => {
+        const player = coop.players.find((entry) => {
+          return entry.pid === pid;
+        });
+        let playerName = "A player";
+        if (player) {
+          playerName = player.name;
+        }
+        toast(`${playerName} left. A bot is taking their place.`, { kind: "info" });
+      },
+    });
+    run = {
+      definition: gameDefinition,
+      seed: realSeed,
+      custom: true,
+      party: true,
+      context,
+      ticket: null,
+      session,
+      ranked: false,
+      online: false,
+      note: null,
+      coop: {
+        isHost: true,
+        guardian: core.guardianOf(coop.me),
+        sendIntent: core.localIntent,
+        onView: core.onView,
+      },
+    };
+    const totalTurns = session.turnCount;
+    stopListeningToTurns = session.on("turn", () => {
+      if (!session.over) {
+        onProgress({ done: turnsDone(gameDefinition, session.state), of: totalTurns, score: null });
+      }
+    });
+    // The host's heartbeat: the game's timeouts, changed views, the clock, and
+    // a bot for any guest who has left the party.
+    tickTimer = setInterval(() => {
+      core.tick();
+      const idsHere = coop.getPlayerIds();
+      for (const pid of roster) {
+        if (pid !== coop.me && !idsHere.includes(pid) && core.guardianOf(pid) !== undefined) {
+          core.playerLeft(pid);
+        }
+      }
+    }, COOP_TICK_MILLISECONDS);
+  } else {
+    core = createCoopGuest({ tag: seed, sendToHost: coop.sendToHost });
+    run = {
+      definition: gameDefinition,
+      seed: parseSeed(seed),
+      custom: true,
+      party: true,
+      context: {},
+      ticket: null,
+      session: null,
+      ranked: false,
+      online: false,
+      note: null,
+      coop: {
+        isHost: false,
+        get guardian() {
+          return core.guardian();
+        },
+        sendIntent: core.sendIntent,
+        onView: core.onView,
+      },
+    };
+    // The guest's score page waits for the host's result. If it never comes,
+    // the score in the last view is the next best thing.
+    finishOverride = () => {
+      return new Promise((resolve) => {
+        let waitTimer = null;
+        let stopWaiting = null;
+        let isSettled = false;
+        // Hands over a finished result, once.
+        function settle(result) {
+          if (isSettled) {
+            return;
+          }
+          isSettled = true;
+          clearTimeout(waitTimer);
+          if (stopWaiting !== null) {
+            stopWaiting();
+          }
+          resolve({ score: result.score, breakdown: result.breakdown, ranked: false, verified: false, log: null, packed: null, note: null });
+        }
+        stopWaiting = core.onOver(settle);
+        if (isSettled) {
+          stopWaiting();
+          return;
+        }
+        waitTimer = setTimeout(() => {
+          let score = 0;
+          const view = core.latestView();
+          if (view !== null && view.result !== null && view.result !== undefined && Number.isInteger(view.result.score)) {
+            score = view.result.score;
+          }
+          settle({ score, breakdown: null });
+        }, COOP_RESULT_WAIT_MILLISECONDS);
+      });
+    };
+  }
+
+  const playedRun = run;
+  const game = playRun(element, playModule, playedRun, {
+    top,
+    bottom: `<div class="play-standings play-standings-live">${standingsHtml()}</div>`,
+    finishOverride,
+    onOver: (result) => {
+      if (coop.isHost) {
+        onProgress({ done: session.turnCount, of: session.turnCount, score: result.score });
+      }
+    },
+    onResults: (result) => {
+      if (!isAlive) {
+        return;
+      }
+      game.destroy();
+      isShowingScore = true;
+      scoreParts = showResults(element, gameDefinition, playModule, playedRun, result, { party: { standingsHtml, onLobby }, withoutReplay: !coop.isHost });
+    },
+    onLeave: () => {
+      onLobby();
+    },
+  });
+  if (coop.isHost) {
+    onProgress({ done: 0, of: session.turnCount, score: null });
+  }
+
+  return {
+    // Redraws the standings table in place, if it is on screen.
+    refreshStandings() {
+      const slot = element.querySelector(".play-standings");
+      if (!slot) {
+        return;
+      }
+      slot.innerHTML = standingsHtml();
+      hydrateIcons(slot);
+    },
+    // A co-op message from another device (see party-play.js).
+    onCoopMessage(from, data) {
+      if (!isAlive) {
+        return;
+      }
+      if (coop.isHost) {
+        core.onMessage(from, data);
+      } else if (from === "host") {
+        core.onMessage(data);
+      }
+    },
+    destroy() {
+      isAlive = false;
+      clearInterval(tickTimer);
+      stopListeningToTurns();
+      if (!isShowingScore) {
+        game.destroy();
+      }
+      if (scoreParts !== null && scoreParts !== undefined) {
+        scoreParts.destroy();
+      }
+      core.destroy();
       element.innerHTML = "";
     },
   };
