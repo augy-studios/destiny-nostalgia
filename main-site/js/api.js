@@ -5,6 +5,8 @@
 //   throws ApiError { status, code, message }; code "offline" when the
 //   request never reached the server.
 
+import { forgetPrivatePictures } from "./image-blob.js";
+
 // Where this browser's random client key is kept.
 const CLIENT_KEY_STORAGE = "destinycorridors.clientKey";
 // Where the signed-in account's session token is kept.
@@ -87,8 +89,10 @@ export function setToken(token, remember) {
   }
 }
 
-// Removes the saved session token from both places it could be kept.
+// Removes the saved session token from both places it could be kept, and
+// forgets any uploaded pictures this browser fetched for the signed-in person.
 export function clearToken() {
+  forgetPrivatePictures();
   try {
     localStorage.removeItem(SESSION_TOKEN_STORAGE);
     sessionStorage.removeItem(SESSION_TOKEN_STORAGE);
@@ -142,6 +146,10 @@ export async function call(method, path, body, { auth = false, timeout = 15000 }
     // An HTML error page from the platform, not the API.
   }
   if (!response.ok) {
+    // An ended session must not leave someone's uploaded pictures behind.
+    if (auth && response.status === 401) {
+      forgetPrivatePictures();
+    }
     let errorCode = "server";
     let errorMessage = undefined;
     if (data !== null && data !== undefined) {

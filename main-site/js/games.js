@@ -4,6 +4,7 @@
 // added it says they are being built.
 
 import { escapeHtml, hydrateIcons } from "./ui.js";
+import { showPictures } from "./image-blob.js";
 import { navigate, onRoute, routeParts } from "./router.js";
 import { getGame, listGames } from "./games/index.js";
 import { hasPlayPage, mountPlay } from "./play/host.js";
@@ -29,7 +30,7 @@ function cardHtml(game) {
   let artMarkup = `<span data-icon="gamepad"></span>`;
   if (game.art) {
     artClass = " has-art";
-    artMarkup = `<img src="${escapeHtml(game.art)}" alt="" width="960" height="540" loading="lazy" decoding="async">`;
+    artMarkup = `<img data-picture="${escapeHtml(game.art)}" alt="" width="960" height="540" decoding="async">`;
   }
   const codeText = escapeHtml(game.code);
   let blurbMarkup = "";
@@ -134,6 +135,8 @@ function render() {
       ${galleryMarkup}
     </div>`;
   hydrateIcons(root);
+  // The art loads as the cards come near the screen.
+  showPictures(root, { lazy: true });
   root.querySelectorAll("a[href^='/']").forEach((linkElement) => {
     linkElement.addEventListener("click", (event) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {

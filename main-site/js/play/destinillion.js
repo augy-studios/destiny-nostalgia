@@ -66,6 +66,7 @@ import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { mountNameCombo } from "./name-combo.js";
+import { loadBlobImage, releasePictures } from "../image-blob.js";
 
 // Where the last finished Daily run is remembered (see the top of the file).
 const DAILY_STORAGE_KEY = "destinycorridors.destinillion.daily";
@@ -1128,6 +1129,9 @@ export function play(element, run, callbacks) {
   const kindElement = element.querySelector(".dn-kind");
   const promptElement = element.querySelector(".dn-prompt");
   const pictureElement = element.querySelector(".dn-picture");
+  // Counts picture loads, so that a slow one for an earlier prompt never
+  // hides the figure of a later one.
+  let pictureLoadCount = 0;
   const comboElement = element.querySelector(".dn-combo");
   const badgeElement = element.querySelector(".dn-badge");
   const messageElement = element.querySelector(".dn-message");
@@ -1953,8 +1957,19 @@ export function play(element, run, callbacks) {
     kindElement.textContent = kindLabel(kind);
     promptElement.textContent = view.text;
     const pictureImage = pictureElement.querySelector("img");
-    if (view.imageUrl) {
-      pictureImage.src = view.imageUrl;
+    if (view.imageQuestionId) {
+      // The picture is fetched by the question's id (with the player's
+      // sign-in when they have one) and shown from a blob: address. If it
+      // cannot be shown the figure goes away, because the prompt still
+      // reads fine without it. A later prompt's picture is not hidden by an
+      // earlier one finishing late.
+      pictureLoadCount = pictureLoadCount + 1;
+      const thisPictureLoad = pictureLoadCount;
+      loadBlobImage(pictureImage, { questionId: view.imageQuestionId }).then((isShown) => {
+        if (!isShown && thisPictureLoad === pictureLoadCount) {
+          pictureElement.hidden = true;
+        }
+      });
       let creditText = "";
       if (view.imageCredit) {
         creditText = `Picture: ${view.imageCredit}`;
@@ -1962,6 +1977,8 @@ export function play(element, run, callbacks) {
       pictureElement.querySelector("figcaption").textContent = creditText;
       pictureElement.hidden = false;
     } else {
+      pictureLoadCount = pictureLoadCount + 1;
+      releasePictures(pictureElement);
       pictureImage.removeAttribute("src");
       pictureElement.hidden = true;
     }

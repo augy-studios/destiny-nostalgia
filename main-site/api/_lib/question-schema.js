@@ -2,7 +2,7 @@
 // endpoints and the admin ones. Mirrors the checks in the table.
 
 import { HttpError } from "./http.js";
-import { publicUrl } from "./supabase.js";
+import { imageVersion, readUploadHandle } from "./picture-token.js";
 
 export const CATEGORIES = ["location", "boss", "lore", "weapon", "armor", "character", "activity", "general"];
 export const GAMES = ["d1", "d2"];
@@ -11,7 +11,7 @@ export const INFOBASE_TABLES = [
   "subclasses", "species", "factions", "activities", "bosses", "vendors", "facts",
 ];
 export const IMAGE_TYPES = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 
 // The columns the account page reads for a question (an author's own, or an
 // admin reviewing). Who wrote it, who reviewed it and the timestamps stay
@@ -20,9 +20,17 @@ export const QUESTION_FIELDS =
   "id,status,category,games,prompt,image_path,image_credit,choices,answer,explanation,infobase_ref," +
   "requires,review_note";
 
-// The shape sent to browsers: the stored row plus a ready-to-use image URL.
+// The shape sent to browsers: the stored row without the storage path,
+// plus whether it has a picture and a short stamp (image_version) that
+// changes when the picture does. The page fetches the picture by the
+// question's id from /api/image; no storage address is ever sent.
 export function presentQuestion(row) {
-  return { ...row, image_url: publicUrl(row.image_path) };
+  const { image_path, ...visible } = row;
+  let hasImage = false;
+  if (typeof image_path === "string" && image_path !== "") {
+    hasImage = true;
+  }
+  return { ...visible, has_image: hasImage, image_version: imageVersion(image_path) };
 }
 
 // Builds the 400 error for a question that fails a check; `field` tells the
@@ -57,7 +65,11 @@ function cleanText(value, field, { minLength = 0, maxLength, required = false, l
 // Checks a whole question (not a partial one) and returns the columns to
 // store. `canUseAnyImage` is for admins, who may keep a path that belongs to
 // another author; everyone else may only use their own folder.
-export function cleanQuestion(input, { userId, canUseAnyImage = false }) {
+// The picture comes from the field `image`: "keep" keeps the question's
+// current picture (`currentImagePath`, the path stored today), null or
+// nothing means no picture, and an upload handle (from /api/questions/upload)
+// is the new picture. `image_path` from the browser is never read.
+export function cleanQuestion(input, { userId, canUseAnyImage = false, currentImagePath = null }) {
   let question = {};
   if (input && typeof input === "object") {
     question = input;
@@ -82,14 +94,16 @@ export function cleanQuestion(input, { userId, canUseAnyImage = false }) {
   const prompt = cleanText(question.prompt, "prompt", { minLength: 3, maxLength: 300, required: true, label: "The question" });
 
   let image_path = null;
-  if (question.image_path !== null && question.image_path !== undefined && question.image_path !== "") {
-    const path = String(question.image_path);
+  if (question.image === "keep") {
+    image_path = currentImagePath;
+  } else if (question.image !== null && question.image !== undefined && question.image !== "") {
+    const path = readUploadHandle(String(question.image));
     const pathShape = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(webp|jpg|png)$/;
-    if (!pathShape.test(path)) {
-      throw badQuestion("We can't use that image.", "image_path");
+    if (path === null || !pathShape.test(path)) {
+      throw badQuestion("We can't use that image.", "image");
     }
     if (!canUseAnyImage && !path.startsWith(`${userId}/`)) {
-      throw badQuestion("That image belongs to someone else.", "image_path");
+      throw badQuestion("That image belongs to someone else.", "image");
     }
     image_path = path;
   }

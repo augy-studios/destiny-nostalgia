@@ -41,7 +41,6 @@ import {
   basicPieceFromRow,
   boardHtml as drawBoard,
   buildContext as buildFlavourContext,
-  imageUrl,
   makeFlavourGame,
   marking as markAnswer,
   partsOf as partsOfQuestion,
@@ -50,7 +49,7 @@ import {
 } from "./flavour-core.js";
 import { ELEMENTS, savedWeapons, weaponRows } from "./weapons.js";
 
-export { QUESTIONS, TIERS, ELEMENTS, imageUrl, shownIndex };
+export { QUESTIONS, TIERS, ELEMENTS, shownIndex };
 
 export const PARTS = ["name", "look", "element", "foundry", "rarity"];
 export const WEIGHTS = { name: 350, look: 250, element: 150, foundry: 150, rarity: 100 };
