@@ -168,9 +168,32 @@ original address (the design is in `../docs/hide-images-spec.md`).
 - The saved info base copies (weapons and armour in IndexedDB) carry a
   version ending in `t1-<key stamp>`, so copies made before tokens, or under
   another key, are loaded again.
-- Local static images shipped with the site (`images/`, icons, the Destinillion
-  planet maps) are not addresses to hide and are left alone. `source_urls`
-  on info base rows are page links, not pictures, and stay.
+- **The site's own picture files** (`/DCT-192-v2.png`, `/images/ghost.png`, the
+  gallery art in `/images/games/`) are shown as `blob:` pictures too. Write
+  `<img data-picture="/images/ghost.png" alt="" width=".." height="..">` (no
+  `src`) and call `showPictures(container)`; the loader fetches the path as is
+  (no sign-in header) through the service worker's normal static file route,
+  so they still show offline. A path must start with one `/`, not be under
+  `/api/`, hold only letters, digits, `_ - . /` (no `..`, no `//`) and end in
+  png, webp, jpg, jpeg, gif, avif or svg. `app.js` preloads the logo and the
+  Ghost at startup and shows the header logo; `home.js` and `games.js` call
+  `showPictures` after they draw (the gallery art is lazy). The 404 page loads
+  `image-blob.js` itself.
+- **Safety net.** `startPictureSafetyNet()` (started once in `app.js`) watches
+  `document.body` and swaps any `<img>` whose `src` is a same-origin site
+  picture path (also added later, or changed later) over to a `blob:` URL
+  through the same loader. It never touches `blob:`, `data:` or cross-origin
+  addresses, keeps alt text, sizes and `loading="lazy"` (a lazy image loads
+  as it nears the screen), and if the blob cannot be made it puts the
+  original `src` back (and does not try that address again).
+- Three.js textures, favicons and the manifest icons are not `<img>` tags and
+  are left alone. `source_urls` on info base rows are page links, not
+  pictures, and stay.
+- Checks: `node scripts/test-images.mjs`, and the browser check
+  `PICTURE_TEST_SERVER=<harness address> NODE_PATH=<playwright> node scripts/test-pictures-browser.mjs`
+  (every `<img>` on the main pages, both sizes and colour modes, ends with a
+  `blob:` address; the logo does not move; the logo and Ghost are `blob:`
+  offline; the safety net).
 
 ## Adding a game
 

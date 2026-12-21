@@ -116,7 +116,7 @@ export function mount(container) {
             <a class="btn btn-quiet home-chip" href="/boards"><span data-icon="trophy"></span><span>Leaderboards</span></a>
           </div>
         </div>
-        <img class="home-ghost" src="/images/ghost.png" alt="" width="280" height="280" />
+        <img class="home-ghost" data-picture="/images/ghost.png" alt="" width="280" height="280" />
       </section>
 
       ${gamesBandHtml}
@@ -156,6 +156,7 @@ export function mount(container) {
       </div>
     </div>`;
   hydrateIcons(container);
+  showPictures(container);
 
   // Plain left clicks on the chips move around inside the app without a
   // page reload; every other kind of click is left to the browser.

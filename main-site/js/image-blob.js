@@ -6,7 +6,9 @@
 //
 // A picture "source" is either
 //   - a token string starting with "~" (Bungie / wiki pictures, made by the
-//     server), or
+//     server),
+//   - a path to one of the site's own picture files, such as "/DCT-192-v2.png"
+//     (fetched as is, with no sign-in header), or
 //   - { questionId, version } for an image uploaded with a question. That one
 //     is fetched with the Authorization header, never a query string token.
 //
@@ -25,6 +27,10 @@ const MAX_CACHED_BLOBS = 80;
 const MAX_LOADING_AT_ONCE = 6;
 // A token as the server makes it (see api/_lib/picture-token.js).
 const TOKEN_PATTERN = /^~[A-Za-z0-9_-]{40,400}$/;
+// A path to one of the site's own picture files: it starts with one slash,
+// is not under /api/, and ends in a picture extension. ".." and "//" are
+// refused by sitePathOf below.
+const SITE_FILE_PATTERN = /^\/(?!api\/)[A-Za-z0-9_\-./]{1,200}\.(png|webp|jpe?g|gif|avif|svg)$/i;
 // A question id (a uuid).
 const QUESTION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // The picture version of an uploaded image.
@@ -47,19 +53,38 @@ const trackedElements = new Set();
 const privateAddresses = new Set();
 
 let removalObserver = null;
+let safetyNetObserver = null;
+// Images the safety net could not load as a blob: the original address that
+// was put back on them, so the net does not try the same address again.
+const givenUpAddresses = new WeakMap();
 let visibilityObserver = null;
 let waitingElements = new Map();
 let loadingCount = 0;
 let queuedLoads = [];
 
-// Returns the route address for a picture source, or null when the source is
-// not a token and not a question image (a raw path or anything else).
+// Returns the path when the text is a path to one of the site's own picture
+// files, otherwise null. Paths with ".." or "//" are refused.
+function sitePathOf(text) {
+  if (typeof text !== "string") {
+    return null;
+  }
+  if (text.includes("..") || text.includes("//") || text.includes("/.")) {
+    return null;
+  }
+  if (!SITE_FILE_PATTERN.test(text)) {
+    return null;
+  }
+  return text;
+}
+
+// Returns the address to fetch for a picture source, or null when the source
+// is not a token, a site picture path or a question image.
 export function imageAddress(source) {
   if (typeof source === "string") {
     if (TOKEN_PATTERN.test(source)) {
       return `/api/image?token=${encodeURIComponent(source)}`;
     }
-    return null;
+    return sitePathOf(source);
   }
   if (source === null || source === undefined || typeof source !== "object") {
     return null;
@@ -347,7 +372,7 @@ function runQueue() {
 }
 
 // Reads the picture source an <img> asks for from its data attributes:
-// data-picture holds a token, data-question-image holds a question id (with
+// data-picture holds a token or a site picture path, data-question-image holds a question id (with
 // data-image-version). Returns null when it has neither.
 function sourceOfElement(element) {
   if (element.dataset.picture) {
@@ -448,4 +473,109 @@ export function openPicture(element) {
     return;
   }
   window.open(held.entry.url, "_blank", "noopener");
+}
+
+// Reads the address on an <img>'s src attribute and returns the site picture
+// path it names, or null. Only a same-origin, non-blob address with no query
+// or hash that matches the site picture pattern counts; blob:, data: and
+// cross-origin addresses are never returned.
+function siteSourceOfAttribute(rawSource) {
+  if (typeof rawSource !== "string" || rawSource === "") {
+    return null;
+  }
+  if (rawSource.startsWith("blob:") || rawSource.startsWith("data:")) {
+    return null;
+  }
+  let parsed = null;
+  try {
+    parsed = new URL(rawSource, window.location.href);
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== window.location.origin) {
+    return null;
+  }
+  if (parsed.search !== "" || parsed.hash !== "") {
+    return null;
+  }
+  return sitePathOf(parsed.pathname);
+}
+
+// Swaps one <img> that points at a site picture file over to a blob: URL.
+// Pictures that asked for one with data-picture or data-question-image are
+// left to showPictures. The original address is taken off first so the
+// browser stops fetching it. If the blob cannot be made, the original
+// address is put back (and remembered, so there is no loop) so the picture
+// still shows. alt, sizes, classes and loading="lazy" are kept; a lazy
+// picture is loaded when it comes near the screen.
+function swapSiteImage(element) {
+  if (element.tagName !== "IMG") {
+    return;
+  }
+  if (element.dataset.picture || element.dataset.questionImage) {
+    return;
+  }
+  const rawSource = element.getAttribute("src");
+  const sitePath = siteSourceOfAttribute(rawSource);
+  if (sitePath === null) {
+    return;
+  }
+  if (givenUpAddresses.get(element) === rawSource) {
+    return;
+  }
+  const isLazy = element.getAttribute("loading") === "lazy";
+  element.removeAttribute("src");
+  loadBlobImage(element, sitePath, { lazy: isLazy }).then((isShown) => {
+    if (isShown) {
+      return;
+    }
+    if (element.dataset.pictureState === "failed" && !element.hasAttribute("src")) {
+      givenUpAddresses.set(element, rawSource);
+      element.setAttribute("src", rawSource);
+    }
+  });
+}
+
+// Looks at a node the page added (and everything inside it) for images to swap.
+function swapSiteImagesIn(node) {
+  if (node.nodeType !== 1) {
+    return;
+  }
+  if (node.tagName === "IMG") {
+    swapSiteImage(node);
+    return;
+  }
+  for (const element of node.querySelectorAll("img")) {
+    swapSiteImage(element);
+  }
+}
+
+// Starts the page-wide safety net once: any <img> that gets (or is added with)
+// a site picture address, whoever wrote it, is swapped to a blob: URL through
+// the same loader. Safe to call again.
+export function startPictureSafetyNet() {
+  if (safetyNetObserver !== null) {
+    return;
+  }
+  if (typeof MutationObserver === "undefined" || !document.body) {
+    return;
+  }
+  safetyNetObserver = new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === "attributes") {
+        swapSiteImage(record.target);
+        continue;
+      }
+      for (const node of record.addedNodes) {
+        swapSiteImagesIn(node);
+      }
+    }
+  });
+  safetyNetObserver.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["src"]
+  });
+  swapSiteImagesIn(document.body);
 }
