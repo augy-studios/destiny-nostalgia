@@ -15,10 +15,10 @@ const BUNGIE_PATH = /^\/[\w\-./%]+$/;
 
 // The feature cards in the middle of the page.
 const CARDS = [
-  { href: "/party", icon: "users", title: "Play together", text: "Host a room and share a code, a link or a QR code so friends on the same network can join you." },
-  { href: "/boards", icon: "trophy", title: "Leaderboards", text: "Ranked games are checked by the server, so every score on the boards was really played." },
-  { href: "/account", icon: "user", title: "Write questions", text: "Make an account and add your own trivia. Approved questions turn up in the games." },
-  { href: "/infobase", icon: "book", title: "Brush up", text: "Lore, weapons, armour, vendors and places from Destiny 1 and 2, straight from Bungie's game files." },
+  { href: "/party", icon: "users", title: "Play together", text: "Host a room and share a code, link or QR code so friends on the same network can jump in." },
+  { href: "/boards", icon: "trophy", title: "Leaderboards", text: "The server checks every ranked game, so every score on the boards was really played." },
+  { href: "/account", icon: "user", title: "Write questions", text: "Make an account and add your own trivia. Once an admin approves your questions, they turn up in the games." },
+  { href: "/infobase", icon: "book", title: "Brush up", text: "Lore, weapons, armour, vendors and places from Destiny 1 and 2, pulled straight from Bungie's game files." },
 ];
 
 // The info base counts to show: [key in the API response, label shown].
@@ -78,7 +78,7 @@ export function mount(container) {
   } else {
     gamesBandHtml = `
       <div class="home-band">
-        <p>The first games are being built. Write a question now and it could turn up in one.</p>
+        <p>The first games are still being built. Write a question now and it might end up in one.</p>
         <a class="btn btn-outline home-chip" href="/account"><span>Write a question</span><span data-icon="chevronRight"></span></a>
       </div>`;
   }
@@ -108,7 +108,7 @@ export function mount(container) {
         <div class="home-hero-body">
           <p class="section-label home-kicker">Fan-made Destiny trivia</p>
           <h2 class="page-title home-title" id="homeTitle">How much Destiny do you remember?</h2>
-          <p class="page-sub home-lede">Quizzes and trivia about Destiny 1 and 2, from the Tower to the Corridors of Time. Play on your own, or host a party and play with friends.</p>
+          <p class="page-sub home-lede">Quizzes and trivia about Destiny 1 and 2, from the Tower to the Corridors of Time. Play on your own, or host a party and play with your friends.</p>
           <div class="home-actions">
             ${playButtonHtml}
             <a class="${partyButtonClass}" href="/party"><span data-icon="users"></span><span>Host a party</span></a>
@@ -126,8 +126,8 @@ export function mount(container) {
         </div>
         <div class="home-about">
           <h3 class="page-title home-about-title">Destiny Corridors</h3>
-          <p>A place to get nostalgic about Destiny. Fan-made quizzes and trivia games test how well you remember both games, their worlds, their weapons and their stories.</p>
-          <p>It is a non-commercial fan project, made by a player and not affiliated with Bungie. There are more games on their way. You can also write questions and read up in the info base.</p>
+          <p>A place to get nostalgic about Destiny. These fan-made quizzes and trivia games test how well you remember both games, their worlds, their weapons and their stories.</p>
+          <p>It's a non-commercial fan project, made by a player and not affiliated with Bungie. More games are on the way. You can also write your own questions and read up in the info base.</p>
         </div>
       </div>
 
@@ -245,7 +245,7 @@ async function loadStats(container) {
       });
     });
   } catch (error) {
-    statsSlot.innerHTML = `<p class="muted">Counts aren't available right now.</p>`;
+    statsSlot.innerHTML = `<p class="muted">Can't load the counts right now.</p>`;
     throw error;
   }
 }
@@ -304,7 +304,7 @@ async function loadLore(container) {
     });
     hydrateIcons(loreSlot);
   } catch (error) {
-    loreSlot.innerHTML = `<p class="muted">Today's lore isn't available right now.</p>`;
+    loreSlot.innerHTML = `<p class="muted">Can't load today's lore right now.</p>`;
     throw error;
   }
 }

@@ -151,11 +151,11 @@ function renderSettingsModal() {
     clearNameButton.classList.toggle("hidden", !settings.name);
   }
   if (findElementById("savedName")) {
-    let nameText = "Not set";
+    let nameText = "Not set yet";
     if (settings.name !== null && settings.name !== undefined) {
       nameText = settings.name;
     }
-    findElementById("savedName").textContent = `Now: ${nameText}`;
+    findElementById("savedName").textContent = `Your name: ${nameText}`;
   }
 
   document.querySelectorAll("#settingsModal [data-setting]").forEach((switchElement) => {
@@ -199,7 +199,7 @@ async function onSaveName(event) {
   const messageElement = findElementById("nameMsg");
   const enteredName = nameInput.value.trim();
   if (!enteredName) {
-    messageElement.textContent = "Enter a name.";
+    messageElement.textContent = "Type a name first.";
     nameInput.focus();
     return;
   }
@@ -218,7 +218,7 @@ async function onSaveName(event) {
     nameInput.value = "";
     messageElement.textContent = "Saved.";
   } catch (error) {
-    messageElement.textContent = errorText(error, "Checking a name needs a connection.");
+    messageElement.textContent = errorText(error, "You need to be online to check a name.");
   } finally {
     findElementById("saveNameBtn").disabled = false;
   }

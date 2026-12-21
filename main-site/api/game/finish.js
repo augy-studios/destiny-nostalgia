@@ -100,7 +100,7 @@ function presentBreakdown(result) {
 // entry (so no turn was replayed differently after the server checked it).
 // Returns the checkpoint.
 async function checkServerTurns(storedLog, log, turnCount) {
-  const refusal = new HttpError(409, "turns_unchecked", "That game's turns were not timed by the server.");
+  const refusal = new HttpError(409, "turns_unchecked", "We couldn't time every answer in that game, so it can't be ranked.");
   const checkpoint = readCheckpoint(storedLog);
   if (!checkpoint) {
     throw refusal;
@@ -164,7 +164,7 @@ function checkLateTurns(gameDefinition, checkpoint, traceResult) {
   const moveCounts = movesPerTurn(gameDefinition, traceResult);
   checkpoint.closedOffsets.forEach((closedOffset, turnIndex) => {
     if (isLateTurn(gameDefinition, checkpoint.openedOffsets[turnIndex], closedOffset) && moveCounts[turnIndex] !== 1) {
-      throw new HttpError(409, "too_slow", "An answer came after time ran out.");
+      throw new HttpError(409, "too_slow", "An answer came in after time ran out.");
     }
   });
 }
@@ -320,22 +320,22 @@ export default endpoint("POST", async ({ request, body }) => {
     game = games[0];
   }
   if (!game) {
-    throw new HttpError(404, "not_found", "That game does not exist.");
+    throw new HttpError(404, "not_found", "We can't find that game.");
   }
   if (game.client_key !== key) {
     throw new HttpError(403, "not_yours", "That game was started in a different browser.");
   }
   if (game.finished_at) {
-    throw new HttpError(409, "already_finished", "That game is already finished.");
+    throw new HttpError(409, "already_finished", "That game is already over.");
   }
   const elapsedMilliseconds = Date.now() - Date.parse(game.started_at);
   if (elapsedMilliseconds > EXPIRES_MILLISECONDS) {
-    throw new HttpError(410, "expired", "That game started more than 6 hours ago.");
+    throw new HttpError(410, "expired", "That game started more than 6 hours ago, so it's timed out.");
   }
 
   const storedGameDefinition = gameOf(game.game);
   if (storedGameDefinition.rulesVersion !== game.rules_version) {
-    throw new HttpError(409, "rules_changed", "The game was updated while you played. Start a new one.");
+    throw new HttpError(409, "rules_changed", "The game got an update while you were playing. Start a new one.");
   }
   // The game's definition with this run's turn limit (see the top of this
   // file).
@@ -389,7 +389,7 @@ export default endpoint("POST", async ({ request, body }) => {
     },
   });
   if (!updatedRows || !updatedRows.length) {
-    throw new HttpError(409, "already_finished", "That game is already finished.");
+    throw new HttpError(409, "already_finished", "That game is already over.");
   }
 
   if (!game.custom_seed) {

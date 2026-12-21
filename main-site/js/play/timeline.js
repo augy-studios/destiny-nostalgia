@@ -28,6 +28,7 @@ import {
   percentAlong,
   pickBounds,
   placedValue,
+  revealSentences,
   shownIndex,
   sliderNumbers,
   valueFromFraction,
@@ -61,9 +62,9 @@ export function summaryHtml(run) {
       }
       const placed = placedValue(question, result);
       const verdict = judgement(question, placed);
-      let askedText = `${question.name}: launch`;
+      let askedText = `${question.name} (launch)`;
       if (question.isEnd) {
-        askedText = `${question.name}: end`;
+        askedText = `${question.name} (end)`;
       }
       if (question.line === "lore") {
         askedText = question.name;
@@ -90,8 +91,7 @@ function revealSpeech(state) {
   const result = state.results[shownIndex(state)];
   const placed = placedValue(question, result);
   const verdict = judgement(question, placed);
-  const answerText = describeValue(state, question, question.answer);
-  return `${question.name}: ${answerText}. You placed ${describeValue(state, question, placed)}, ${verdict.text}. +${verdict.points} of ${FULL_POINTS}.`;
+  return `${revealSentences(state, question, placed)} That's ${verdict.points} out of ${FULL_POINTS.toLocaleString("en-GB")}.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -285,7 +285,7 @@ export function play(element, run, { over, done }) {
     if (isOpen) {
       meterText.textContent = `Speed ×${(speed / 1000).toFixed(2)}`;
     } else {
-      meterText.textContent = "Clock stopped";
+      meterText.textContent = "Clock paused";
     }
     // 0.5 to 1.5 across the track; the mark sits at 1.0.
     let fillPercent = 0;

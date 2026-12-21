@@ -132,7 +132,7 @@ await check("the same seed makes the same setup, another seed another", () => {
   assert.deepEqual(first, second);
   const third = setupState(TEST, "TD-BCDF-GHJL", { turns: 6 });
   assert.notDeepEqual(first, third);
-  assert.throws(() => { return setupState(TEST, "XX-BCDF-GHJK", {}); }, /another game/);
+  assert.throws(() => { return setupState(TEST, "XX-BCDF-GHJK", {}); }, /a different game/);
   const firstSource = randomSource(1234);
   const secondSource = randomSource(1234);
   assert.deepEqual([firstSource(), firstSource(), firstSource()], [secondSource(), secondSource(), secondSource()]);
@@ -274,7 +274,7 @@ await check("a replay has a frame per log entry, undos included", () => {
   assert.equal(replay.frames[2].kind, "u");
   assert.equal(replay.frames[2].state.guesses.length, 0);
   assert.equal(replay.frames[replay.steps].state.guesses.length, 4);
-  assert.match(replay.caption(2), /undo/);
+  assert.match(replay.caption(2), /took back the last move/);
   replay.destroy();
 });
 
@@ -968,7 +968,7 @@ await check("Close Up contexts carry spares, and a swap is valid only before a g
   const { result } = judge(closeUp, seed, context, session.log, now + 500);
   assert.equal(result.score, session.localResult().score);
   assert.ok(result.score > 0);
-  assert.equal(closeUp.describeAction({ swap: true }), "picture didn't load, swapped weapon");
+  assert.equal(closeUp.describeAction({ swap: true }), "the picture didn't load, so the game swapped in another weapon");
   // A log that swaps after a guess is refused by the judge.
   const badLog = [[1000, "a", { guess: "Nothing Like It" }], [2000, "a", { swap: true }]];
   assert.throws(() => {
@@ -1371,7 +1371,7 @@ await check("Timeline's replay captions read well", () => {
   const question = state.questions[0];
   const caption = timelineDestiny2.describeAction({ day: question.answer + 21 }, state);
   assert.match(caption, /^placed \d{1,2} [A-Z][a-z]{2} \d{4} \(3 weeks late\)$/);
-  assert.equal(timelineDestiny2.describeAction({ next: true }, state), "next question");
+  assert.equal(timelineDestiny2.describeAction({ next: true }, state), "went to the next question");
   const loreSeed = parseSeed("TLL-BCDF-GHJK");
   const loreState = timelineLore.setup(loreSeed, timelineLore.contextFor({ lore: seedTables.lore }, loreSeed));
   const loreQuestion = loreState.questions[0];
@@ -1380,7 +1380,7 @@ await check("Timeline's replay captions read well", () => {
 });
 
 // Proves each kind of damage to a stored Timeline context is refused with a
-// "damaged" error, missing contexts are refused, the range clamp and the
+// "something's wrong" error, missing contexts are refused, the range clamp and the
 // slider helpers hold at their edges, and the rules reject placements
 // outside the dated line.
 await check("Timeline's damaged contexts throw, and the range clamp holds", () => {
@@ -1392,7 +1392,7 @@ await check("Timeline's damaged contexts throw, and the range clamp holds", () =
   function expectDamaged(change) {
     const copy = JSON.parse(JSON.stringify(good));
     change(copy);
-    assert.throws(() => { return timelineMixed.setup(seed, copy); }, /damaged/);
+    assert.throws(() => { return timelineMixed.setup(seed, copy); }, /Something's wrong with this game's timeline/);
   }
 
   expectDamaged((copy) => { copy.r = [5, 5]; });
@@ -1410,8 +1410,8 @@ await check("Timeline's damaged contexts throw, and the range clamp holds", () =
   expectDamaged((copy) => { copy.o.n = 1; });
   expectDamaged((copy) => { delete copy.o; });
   expectDamaged((copy) => { delete copy.r; });
-  assert.throws(() => { return timelineMixed.setup(seed, null); }, /missing/);
-  assert.throws(() => { return timelineMixed.setup(seed, { v: 9, q: [] }); }, /missing/);
+  assert.throws(() => { return timelineMixed.setup(seed, null); }, /timeline didn't load/);
+  assert.throws(() => { return timelineMixed.setup(seed, { v: 9, q: [] }); }, /timeline didn't load/);
   // The clamp, and the slider's helpers.
   const range = { start: 100, end: 200 };
   assert.equal(clampDay(range, 50), 100);
@@ -2178,7 +2178,7 @@ await check("start: one daily go per browser a day, restarts before a prompt all
     const again = await callEndpoint(startEndpoint, { body: { client_key: clientKeyOne, game: "test-daily" }, address: "203.0.113.21" });
     assert.equal(again.status, 409);
     assert.equal(again.body.error, "played_today");
-    assert.match(again.body.message, /^You've played today's set\. A new one comes at 17:00 UTC \(in (\d+ h \d+ min|\d+ h|\d+ min)\)\. Try Free\.$/);
+    assert.match(again.body.message, /^You've played today's set\. The next one arrives at 17:00 UTC, in (\d+ h \d+ min|\d+ h|\d+ min)\. Try Free\.$/);
     assert.equal(again.body.next_reset, dayWindow(dayOf()).end.toISOString());
     assert.deepEqual(Object.keys(again.body).sort(), ["error", "message", "next_reset"]);
 
@@ -2386,7 +2386,7 @@ await check("replay save: today's daily set is locked until the reset", async ()
       const locked = await callEndpoint(replaySaveEndpoint, { body: { game: "test-daily", seed: "TY-BCDF-GHJK", context: { d: day, t: [3, 1, 4] }, packed }, address: "203.0.113.50" });
       assert.equal(locked.status, 403);
       assert.equal(locked.body.error, "daily_locked");
-      assert.equal(locked.body.message, "Today's set can be shared after the 17:00 UTC reset.");
+      assert.equal(locked.body.message, "You can share today's set after the 17:00 UTC reset.");
     }
     assert.equal(database.savedReplays.length, 0);
     const past = await callEndpoint(replaySaveEndpoint, { body: { game: "test-daily", seed: "TY-BCDF-GHJK", context: { d: shiftDay(today, -1), t: [3, 1, 4] }, packed }, address: "203.0.113.50" });
@@ -2465,9 +2465,9 @@ await check("client: ranked and day from the server, daily never plays offline, 
     await assert.rejects(startGame("test-digits"), { status: 409, code: "client_outdated" });
 
     serveStart("offline");
-    await assert.rejects(startGame("test-daily"), { code: "offline", message: "The daily set needs a connection. Free works offline." });
+    await assert.rejects(startGame("test-daily"), { code: "offline", message: "You need to be online for the Daily set. Free works offline." });
     serveStart(() => {
-      return { status: 503, body: { error: "no_set", message: "Today's set is not ready. Try again in a minute." } };
+      return { status: 503, body: { error: "no_set", message: "Today's set isn't ready yet. Try again in a minute." } };
     });
     await assert.rejects(startGame("test-daily"), { status: 503, code: "no_set" });
 
@@ -2477,7 +2477,7 @@ await check("client: ranked and day from the server, daily never plays offline, 
     const free = await startGame("test-daily-free");
     assert.equal(free.ranked, false);
     assert.equal(free.day, null);
-    assert.equal(free.note, "Free sets are practice: they aren't ranked.");
+    assert.equal(free.note, "Free sets are for practice, so they aren't ranked.");
     assert.throws(() => { return submitScore(free, "Guardian"); }, { code: "unranked" });
     serveStart("offline");
     const freeOffline = await startGame("test-daily-free");
@@ -2498,7 +2498,7 @@ await check("client: ranked and day from the server, daily never plays offline, 
     serveStart("offline");
     const digitsOffline = await startGame("test-digits");
     assert.equal(digitsOffline.ranked, false);
-    assert.equal(digitsOffline.note, "You are offline. This game will not be ranked.");
+    assert.equal(digitsOffline.note, "You're offline, so this game won't be ranked.");
   } finally {
     globalThis.fetch = realFetch;
   }

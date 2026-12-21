@@ -34,7 +34,7 @@ export class GameSession {
       this.seed = seed;
     }
     if (!this.seed) {
-      throw new Error("That seed could not be read.");
+      throw new Error("We couldn't read that seed.");
     }
     if (context === null || context === undefined) {
       this.context = {};

@@ -593,8 +593,8 @@ NASA, NASA/JPL-Caltech, the Space Science Institute, USGS Astrogeology, NASA
 Earth Observatory and NASA's Scientific Visualization Studio (public domain or
 free for any use), colour-graded for the game; the game is not endorsed by
 NASA, and no NASA logo is used (`images/destinillion/space/CREDITS.md`). Its
-sound effects are CC0 recordings by Kenney (kenney.nl) and Almitory
-(OpenGameArt) (`sounds/destinillion/CREDITS.md`). The 3D scene is drawn with
+sound effects are CC0 recordings from Freesound by KVV_Audio, Nox_Sound, AudioPapkin, neopolitansixth, Zat_Dude, felix.blume, qubodup, Rob_Marion, xilith.com, Jace, xkeril, squidge316, stewdio2003, Jofae, Crinkem, InMotionAudio, SoundDesignForYou, JW_Audio, cb9382, Sanderboah and Mihacappy, edited
+and mixed for the game (`sounds/destinillion/CREDITS.md`). The 3D scene is drawn with
 [Three.js](https://threejs.org), MIT licence (`vendor/three/LICENSE`). Inter is
 under the SIL Open Font Licence (`fonts/OFL.txt`).
 

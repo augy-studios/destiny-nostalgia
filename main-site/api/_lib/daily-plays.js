@@ -68,7 +68,7 @@ export function playedTodayError(gameDefinition, day, firstSentence) {
   return new HttpError(
     409,
     "played_today",
-    `${firstSentence} A new one comes at ${RESET_HOUR_UTC}:00 UTC (in ${resetText}).${otherChoiceText(gameDefinition)}`,
+    `${firstSentence} The next one arrives at ${RESET_HOUR_UTC}:00 UTC, in ${resetText}.${otherChoiceText(gameDefinition)}`,
     { next_reset: dayTimes.end.toISOString() },
   );
 }
@@ -80,7 +80,7 @@ export function browserPlayedError(gameDefinition, day) {
 
 // The played_today error for an address whose ranked run of the day is used.
 export function addressPlayedError(gameDefinition, day) {
-  return playedTodayError(gameDefinition, day, "Today's ranked set has already been played from this network.");
+  return playedTodayError(gameDefinition, day, "Someone on this network has already played today's ranked set.");
 }
 
 // The rate limit bucket that counts an address's ranked runs of a day, e.g.

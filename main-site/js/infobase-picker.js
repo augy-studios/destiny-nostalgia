@@ -358,9 +358,9 @@ export function pickInfobasePage({ tables, current = null, title = "Choose a pag
           return;
         }
         if (navigator.onLine) {
-          countLine.textContent = "The info base could not be loaded. Try again in a moment.";
+          countLine.textContent = "Couldn't load the info base. Try again in a moment.";
         } else {
-          countLine.textContent = "You are offline and the info base has not been saved on this device yet. Open the info base once with a connection.";
+          countLine.textContent = "You're offline, and the info base isn't saved on this device yet. Open it once while you're online.";
         }
       },
     );

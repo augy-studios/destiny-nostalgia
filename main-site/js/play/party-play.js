@@ -112,7 +112,7 @@ export function attach(element, party) {
       .join("");
     return `
       <section class="panel party-standings">
-        <h2 class="panel-head">Party standings <span class="muted">Unverified, never ranked</span></h2>
+        <h2 class="panel-head">Party standings <span class="muted">Not checked or ranked</span></h2>
         <div class="table-wrap"><table class="board-table">
           <thead><tr><th>#</th><th>Player</th><th>Progress</th><th class="num">${escapeHtml(scoreLabel)}</th></tr></thead>
           <tbody>${rows}</tbody>
@@ -177,7 +177,7 @@ export function attach(element, party) {
     party.setPlaying(true);
     const definition = getGame(game);
     if (!definition || !hasPlayPage(game)) {
-      element.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>This device does not have that game. Reload the page to update the site, then rejoin.</span></div>
+      element.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>This device doesn't have that game yet. Reload the page to update the site, then rejoin.</span></div>
         <div class="row"><button class="btn" type="button" data-lobby><span data-icon="users"></span>Back to the lobby</button></div>`;
       hydrateIcons(element);
       element.querySelector("[data-lobby]").addEventListener("click", lobby);
@@ -209,7 +209,7 @@ export function attach(element, party) {
       }
     } catch (error) {
       console.warn("party game failed:", error);
-      element.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>That game could not start on this device. Reload the page to update the site, then join again.</span></div>`;
+      element.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>That game wouldn't start on this device. Reload the page to update the site, then join again.</span></div>`;
       hydrateIcons(element);
     }
   });

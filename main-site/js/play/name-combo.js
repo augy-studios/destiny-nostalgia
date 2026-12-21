@@ -111,7 +111,7 @@ export function mountNameCombo(element, options) {
         </div>
         <button class="btn btn-primary name-combo-send" type="submit"><span data-icon="check" aria-hidden="true"></span><span>${escapeHtml(sendLabel)}</span></button>
       </div>
-      <p class="visually-hidden" id="${baseId}-hint">Suggestions appear as you type. Use the up and down arrow keys to choose one, and Enter to send it. Choosing a suggestion with a click or a tap sends it too.</p>
+      <p class="visually-hidden" id="${baseId}-hint">Suggestions pop up as you type. Use the up and down arrows to pick one, then press Enter to send it. Clicking or tapping a suggestion sends it too.</p>
     </form>`;
 
   hydrateIcons(element);

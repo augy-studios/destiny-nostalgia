@@ -26,7 +26,7 @@ export default endpoint("POST", async ({ request, body }) => {
     throw new HttpError(400, "bad_size");
   }
   if (size > MAX_IMAGE_BYTES) {
-    throw new HttpError(413, "too_big", "Images can be at most 5 MB.");
+    throw new HttpError(413, "too_big", "Images can be up to 5 MB.");
   }
 
   const path = `${user.id}/${randomUUID()}.${extension}`;

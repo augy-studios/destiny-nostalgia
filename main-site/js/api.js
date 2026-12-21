@@ -130,7 +130,7 @@ export async function call(method, path, body, { auth = false, timeout = 15000 }
       body: requestBody,
     });
   } catch {
-    throw new ApiError(0, "offline", "That needs a connection.");
+    throw new ApiError(0, "offline", "You need to be online for that.");
   } finally {
     clearTimeout(timeoutTimer);
   }
@@ -157,7 +157,7 @@ export async function call(method, path, body, { auth = false, timeout = 15000 }
 
 // A message fit to show for any ApiError. offlineText replaces the default
 // wording when the request never reached the server.
-export function errorText(error, offlineText = "That needs a connection.") {
+export function errorText(error, offlineText = "You need to be online for that.") {
   let errorCode = undefined;
   let errorMessage = undefined;
   if (error !== null && error !== undefined) {
@@ -168,13 +168,13 @@ export function errorText(error, offlineText = "That needs a connection.") {
     return offlineText;
   }
   if (errorCode === "not_configured") {
-    return "The server is not set up yet.";
+    return "The server isn't set up yet.";
   }
   if (errorCode === "slow_down") {
-    return "Too many tries. Wait a few minutes and try again.";
+    return "Too many tries. Give it a few minutes and try again.";
   }
   if (errorMessage && errorMessage !== errorCode) {
     return errorMessage;
   }
-  return "That did not go through. Try again in a moment.";
+  return "That didn't work. Try again in a moment.";
 }

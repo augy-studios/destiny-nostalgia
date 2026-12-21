@@ -6,7 +6,7 @@ import { endpoint, HttpError, limit, maybePrune } from "../_lib/http.js";
 import { rest } from "../_lib/supabase.js";
 import { checkPassword } from "../_lib/password.js";
 
-const TAKEN_ERROR = new HttpError(409, "taken", "That username or email is already in use.");
+const TAKEN_ERROR = new HttpError(409, "taken", "Someone's already using that username or email.");
 
 // Returns a request field as text ("" when it is missing).
 function textField(value) {
@@ -22,15 +22,15 @@ export default endpoint("POST", async ({ request, body }) => {
 
   const username = textField(body.username).trim().toLowerCase();
   if (!/^[a-z0-9_]{3,30}$/.test(username)) {
-    throw new HttpError(400, "bad_username", "Username: 3 to 30 letters, numbers or underscores.");
+    throw new HttpError(400, "bad_username", "Usernames need 3 to 30 letters, numbers or underscores.");
   }
   const display_name = textField(body.display_name).trim();
   if (display_name.length < 1 || display_name.length > 40) {
-    throw new HttpError(400, "bad_display_name", "Display name: 1 to 40 characters.");
+    throw new HttpError(400, "bad_display_name", "Display names need 1 to 40 characters.");
   }
   const email = textField(body.email).trim().toLowerCase();
   if (email.length > 200 || !/^[^\s@,()]+@[^\s@,()]+\.[^\s@,()]+$/.test(email)) {
-    throw new HttpError(400, "bad_email", "Enter a valid email address.");
+    throw new HttpError(400, "bad_email", "That email address doesn't look right.");
   }
   checkPassword(body.password);
 

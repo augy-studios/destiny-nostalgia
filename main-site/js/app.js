@@ -72,7 +72,7 @@ function syncThemeModalState() {
   if (modeNote) {
     modeNote.hidden = activePreference !== "time";
     if (activePreference === "time") {
-      modeNote.textContent = `Following the clock. Currently ${resolvedMode}.`;
+      modeNote.textContent = `Following the clock. It's ${resolvedMode} right now.`;
     }
   }
 
@@ -154,7 +154,7 @@ function showViewError(sectionElement, name, error) {
   sectionElement.innerHTML = `
     <div class="banner error" role="alert">
       <span class="banner-icon" data-icon="alert"></span>
-      <span>This part of the site could not load. Check your connection and reload the page.</span>
+      <span>This part of the site didn't load. Check your connection and reload the page.</span>
     </div>`;
   hydrateIcons(sectionElement);
 }
@@ -291,7 +291,7 @@ async function openLinks() {
       }
     } catch (error) {
       console.warn("replay link failed:", error);
-      toast("That replay link could not be opened.", { kind: "error" });
+      toast("Couldn't open that replay link.", { kind: "error" });
     }
     return;
   }
@@ -311,7 +311,7 @@ async function openLinks() {
       await openJoin(partyCode);
     } catch (error) {
       console.warn("join link failed:", error);
-      toast("That party link could not be opened.", { kind: "error" });
+      toast("Couldn't open that party link.", { kind: "error" });
     }
   }
 }

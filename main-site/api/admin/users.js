@@ -13,7 +13,7 @@ const ACCOUNT_FIELDS = "id,username,display_name,email,is_approved,is_admin,last
 async function loadAccount(id) {
   const rows = await rest(`destinycorridors_users?id=eq.${id}&select=${ACCOUNT_FIELDS}&limit=1`);
   if (!rows || !rows[0]) {
-    throw new HttpError(404, "not_found", "No such account.");
+    throw new HttpError(404, "not_found", "Can't find that account.");
   }
   return rows[0];
 }
@@ -48,7 +48,7 @@ export default endpoint({
         break;
       case "revoke":
         if (isOwnAccount) {
-          throw new HttpError(400, "not_yourself", "You cannot revoke your own account.");
+          throw new HttpError(400, "not_yourself", "You can't revoke your own account.");
         }
         change = { is_approved: false, is_admin: false };
         break;
@@ -60,7 +60,7 @@ export default endpoint({
         break;
       case "remove_admin":
         if (isOwnAccount) {
-          throw new HttpError(400, "not_yourself", "You cannot remove your own admin role.");
+          throw new HttpError(400, "not_yourself", "You can't remove your own admin role.");
         }
         change = { is_admin: false };
         break;
@@ -89,7 +89,7 @@ export default endpoint({
     const admin = await requireUser(request, { admin: true });
     const id = uuid(query.user_id, "bad_user_id");
     if (id === admin.id) {
-      throw new HttpError(400, "not_yourself", "You cannot delete your own account.");
+      throw new HttpError(400, "not_yourself", "You can't delete your own account.");
     }
     await loadAccount(id);
     await rest(`destinycorridors_users?id=eq.${id}`, { method: "DELETE" });

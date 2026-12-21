@@ -93,7 +93,7 @@ export async function limit(request, name, windowSeconds, maxRequests, subject) 
     p_max: maxRequests,
   });
   if (isAllowed === false) {
-    throw new HttpError(429, "slow_down", "Too many requests. Wait a few minutes and try again.");
+    throw new HttpError(429, "slow_down", "Too many requests. Give it a few minutes and try again.");
   }
 }
 

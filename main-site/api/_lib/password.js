@@ -24,15 +24,15 @@ export function checkPassword(password) {
   }
   // bcrypt only reads the first 72 bytes, so more than that adds nothing.
   if (Buffer.byteLength(password) > 72) {
-    throw weakPasswordError("Use at most 72 characters.");
+    throw weakPasswordError("Keep it to 72 characters or fewer.");
   }
 
   const lowerCasePassword = password.toLowerCase();
   if (COMMON_PASSWORDS.has(lowerCasePassword)) {
-    throw weakPasswordError("That password is too common. Pick something less guessable.");
+    throw weakPasswordError("That password is too common. Pick something harder to guess.");
   }
   if (new Set(password).size < 6) {
-    throw weakPasswordError("Use a wider mix of characters.");
+    throw weakPasswordError("Use a bigger mix of characters, not the same few over and over.");
   }
 
   const characterTypeCount =
@@ -42,6 +42,6 @@ export function checkPassword(password) {
     Number(/[^A-Za-z0-9]/.test(password));
   // A long passphrase needs fewer character types than a short password.
   if (characterTypeCount < 2 && password.length < 16) {
-    throw weakPasswordError("Mix letters with numbers or symbols, or make it 16 characters or longer.");
+    throw weakPasswordError("Mix letters with numbers or symbols, or make it at least 16 characters long.");
   }
 }

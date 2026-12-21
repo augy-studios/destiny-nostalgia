@@ -65,7 +65,7 @@ export default endpoint("POST", async ({ request, body }) => {
     throw WRONG_LOGIN_ERROR;
   }
   if (!user.is_approved) {
-    throw new HttpError(403, "pending_approval", "Your account is waiting for an admin to approve it.");
+    throw new HttpError(403, "pending_approval", "An admin still needs to approve your account.");
   }
 
   const now = new Date().toISOString();

@@ -29,13 +29,13 @@ let isDailySubmitReady = true;
 
 // Each refusal the SQL function can give: [HTTP status, message].
 const REFUSALS = {
-  not_found: [404, "That game does not exist."],
+  not_found: [404, "We can't find that game."],
   not_yours: [403, "That game was started in a different browser."],
-  unfinished: [409, "That game has not been finished and checked yet."],
-  custom_seed: [409, "Games played from a pasted seed are not ranked."],
+  unfinished: [409, "That game hasn't been finished and checked yet."],
+  custom_seed: [409, "Games from a pasted seed aren't ranked."],
   already_submitted: [409, "That game is already on the leaderboard."],
   expired: [410, "That game finished more than an hour ago. Play again to rank a score."],
-  overlap: [409, "That game was played at the same time as another one already on the leaderboard under this name."],
+  overlap: [409, "That game overlapped with another one already on the leaderboard under this name."],
   already_today: [409, "That name is already on today's board."],
 };
 
@@ -134,7 +134,7 @@ export default endpoint("POST", async ({ request, body }) => {
     if (knownRefusal) {
       throw new HttpError(knownRefusal[0], status, knownRefusal[1]);
     }
-    throw new HttpError(500, "server", "Could not submit.");
+    throw new HttpError(500, "server", "Couldn't submit your score. Try again.");
   }
 
   let score = null;

@@ -51,7 +51,7 @@ const SILENT_AFTER_MILLISECONDS = 5000; // host: nothing from a guest for this l
 const RETRY_DELAY_MILLISECONDS = 2000;
 const MAX_RETRIES = 4;
 const PREFETCH_AFTER_MILLISECONDS = 5000; // warm the relay while a slow direct attempt runs
-const RELAY_TRYING_MESSAGE = "Trying another route to the host.";
+const RELAY_TRYING_MESSAGE = "Trying another way to reach the host.";
 
 // Wraps localStorage or sessionStorage so that blocked storage (private
 // mode, strict settings) never throws: reads give null and writes do nothing.
@@ -367,7 +367,7 @@ async function startHosting({ fresh = false } = {}) {
   } catch {
     if (host === hostConnection) {
       host = null;
-      setStatus({ status: "error", message: "Could not load pairing. Check your connection." });
+      setStatus({ status: "error", message: "Couldn't set up pairing. Check your connection and try again." });
     }
   }
 }
@@ -580,7 +580,7 @@ async function startGame() {
       parsedSeed = null;
     }
     if (!parsedSeed) {
-      formNote("That is not a valid seed.");
+      formNote("That seed doesn't look right.");
       return;
     }
     if (parsedSeed.code !== gameDefinition.code) {
@@ -600,7 +600,7 @@ async function startGame() {
   try {
     context = await partyContext(gameDefinition, seed);
   } catch (error) {
-    formNote(errorText(error, "Getting the game ready needs a connection."));
+    formNote(errorText(error, "Couldn't get the game ready. Check your connection and try again."));
     return;
   } finally {
     isPreparingGame = false;
@@ -614,7 +614,7 @@ async function startGame() {
     contextToMeasure = {};
   }
   if (JSON.stringify(contextToMeasure).length > MAX_DATA_CHARS) {
-    formNote("That game is too big to send to the party.");
+    formNote("That game's too big to send to everyone.");
     return;
   }
 
@@ -654,7 +654,7 @@ function setPlaying(isGameShown) {
 function joinParty(input) {
   const joinCode = normaliseCode(input);
   if (!isValidCode(joinCode)) {
-    formNote(`A code is ${CODE_LENGTH} characters.`);
+    formNote(`Codes are ${CODE_LENGTH} characters long.`);
     return;
   }
   formNote("");
@@ -743,7 +743,7 @@ async function connectGuest(nextRoute) {
     });
   } catch {
     if (guest === guestConnection) {
-      setStatus({ status: "error", message: "Could not load pairing. Check your connection." });
+      setStatus({ status: "error", message: "Couldn't set up pairing. Check your connection and try again." });
     }
   }
 }
@@ -813,7 +813,7 @@ function onGuestStatus(detail) {
   } else if (connectionStatus === "dropped") {
     if (retries < MAX_RETRIES) {
       scheduleRetry();
-      setStatus({ status: "connecting", message: "Lost the connection to the host. Reconnecting." });
+      setStatus({ status: "connecting", message: "Lost the connection to the host. Trying to reconnect." });
     } else {
       setStatus(detail);
     }
@@ -838,10 +838,10 @@ function scheduleRetry() {
 
 // What a guest is told when the host ends its place in the party.
 const ENDINGS = {
-  full: `This party is full: it has ${MAX_PLAYERS} players already.`,
+  full: `This party's full. It already has ${MAX_PLAYERS} players.`,
   kicked: "The host removed you from the party.",
   closed: "The host ended the party.",
-  outdated: "This device has an older version of the site. Reload the page to update it.",
+  outdated: "Your copy of the site is out of date. Reload the page to update it.",
 };
 
 // Handles one message from the host: an ending, the lobby, a game start or
@@ -990,19 +990,19 @@ function statusText() {
     if (message) {
       return message;
     }
-    return "The connection failed.";
+    return "Couldn't connect.";
   }
   if (currentStatus === "connecting") {
     if (message) {
       return message;
     }
     if (role === "host") {
-      return "Setting up the party.";
+      return "Setting up your party.";
     }
     return "Connecting to the host.";
   }
   if (currentStatus === "waiting") {
-    return "Waiting for players. Share the code, the link or the QR code.";
+    return "Waiting for players. Share the code, link or QR code.";
   }
   if (currentStatus === "connected") {
     if (role === "host") {
@@ -1014,7 +1014,7 @@ function statusText() {
       return `${playerCount} ${playerWord} in the lobby.`;
     }
     if (isConnectionStale) {
-      return "The connection to the host looks stale. Waiting for it to come back.";
+      return "The connection to the host has gone quiet. Waiting for it to come back.";
     }
     if (started) {
       return "The host started a game.";
@@ -1029,8 +1029,8 @@ function statusText() {
   }
   if (currentStatus === "unreachable") {
     return (
-      "Could not reach the other device. Try joining the same wifi, or turn on a hotspot on one " +
-      "and join it from the other. Check the code is still the one on screen."
+      "Couldn't reach the other device. Try getting both on the same wifi, or turn on a hotspot on one " +
+      "and join from the other. Also check the code matches the one on screen."
     );
   }
   return "Not in a party.";
@@ -1129,12 +1129,12 @@ function renderRoom() {
     startButton.disabled = hasNoGames || isAlone || isPreparingGame;
     let startHint = "";
     if (!hasNoGames && isAlone) {
-      startHint = "Waiting for at least one more player.";
+      startHint = "You need at least one more player to start.";
     }
     findElement("partyStartHint").textContent = startHint;
   } else {
     shownCode = "";
-    let guestInfo = "The host has not picked a game yet.";
+    let guestInfo = "The host hasn't picked a game yet.";
     if (lobby.game) {
       let gamePrefix = "Next game";
       if (started) {
@@ -1192,8 +1192,8 @@ function syncOffline() {
 const TEMPLATE = `
 <div class="party stack">
   <header class="page-head"><div><p class="section-label">Party</p><h1 class="page-title">Play together</h1></div></header>
-  <p class="page-sub">One device hosts, everyone else joins with a code, a link or a QR code.</p>
-  <div class="banner warn" id="partyOffline" hidden><span data-icon="wifiOff"></span><span>You are offline. Pairing needs a connection; everything else still works.</span></div>
+  <p class="page-sub">One of you hosts, and everyone else joins with a code, a link or a QR code.</p>
+  <div class="banner warn" id="partyOffline" hidden><span data-icon="wifiOff"></span><span>You're offline. You need a connection to set up a party, but everything else still works.</span></div>
 
   <div class="stack" id="partyLobby">
   <div class="row" id="partyResume" hidden><button class="btn btn-primary" id="partyResumeBtn" type="button"><span data-icon="play"></span>Back to the game</button></div>
@@ -1218,7 +1218,7 @@ const TEMPLATE = `
       </span>
     </label>
     <p class="muted party-small" id="partyNote" role="status"></p>
-    <p class="muted party-small">Different networks usually work. If a device cannot connect, join the same wifi, or turn on a hotspot on one and join it from the other.</p>
+    <p class="muted party-small">Different networks usually work fine. If a device can't connect, try the same wifi, or turn on a hotspot on one and join from the other.</p>
     </div>
   </section>
 
@@ -1233,7 +1233,7 @@ const TEMPLATE = `
 
     <div class="stack party-hostbox" id="partyHostBox" hidden>
       <p class="section-label">Join code</p>
-      <button class="party-code" id="partyCodeBtn" type="button" aria-label="Copy the join code"><span id="partyCodeText"></span></button>
+      <button class="party-code" id="partyCodeBtn" type="button"><span class="visually-hidden">Copy the join code </span><span id="partyCodeText"></span></button>
       <p class="muted party-small">Tap the code to copy it.</p>
       <div class="party-qr" id="partyQr"></div>
       <div class="row party-actions">
@@ -1250,12 +1250,12 @@ const TEMPLATE = `
     <div class="stack" id="partyHostGame" hidden>
       <p class="section-label">Game</p>
       <select class="field" id="partyGame" aria-label="Game"></select>
-      <p class="empty party-empty" id="partyGameEmpty" hidden>No games yet. They are on the way.</p>
+      <p class="empty party-empty" id="partyGameEmpty" hidden>No games yet, but they're on the way.</p>
       <label class="stack party-field">
         <span class="field-label">Seed (optional)</span>
         <input class="field" id="partySeed" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Paste a seed to replay a game" />
       </label>
-      <p class="muted party-small">Party games are unverified and never ranked, with or without a custom seed.</p>
+      <p class="muted party-small">Party games never count for the ranked boards, even with a custom seed.</p>
       <div class="row">
         <button class="btn btn-primary" id="partyStartBtn" type="button" disabled><span data-icon="play"></span>Start game</button>
       </div>
@@ -1273,15 +1273,15 @@ const TEMPLATE = `
   <aside class="panel party-how">
     <h2 class="panel-head">How it works</h2>
     <div class="panel-body">
-      <p>Play together with up to ${MAX_PLAYERS} people. One device hosts and the others join with a code, a link or a QR code.</p>
+      <p>Play together with up to ${MAX_PLAYERS} people. One of you hosts and the others join with a code, a link or a QR code.</p>
       <ol class="party-steps">
         <li>Pick a name and host a party.</li>
         <li>Share the join code, link or QR code.</li>
         <li>Choose a game and start it for everyone.</li>
-        <li>Everyone plays the same game on their own device, at their own pace, with live standings.</li>
+        <li>Everyone plays the same game on their own device, at their own pace, and you can watch the standings live.</li>
       </ol>
-      <p class="muted party-small">Party scores are unverified and never ranked.</p>
-      <p class="muted party-small">Devices connect to each other directly. When they cannot, the connection goes through Cloudflare's relay, which sees both devices' IP addresses but not what is sent: the link stays encrypted end to end.</p>
+      <p class="muted party-small">Party scores never count for the ranked boards.</p>
+      <p class="muted party-small">Devices connect to each other directly. If that doesn't work, the connection goes through Cloudflare's relay. The relay can see both devices' IP addresses but not what you send, because it's encrypted end to end.</p>
     </div>
   </aside>
   </div>
@@ -1347,7 +1347,7 @@ export function mount(container) {
   });
   findElement("partyCodeBtn").addEventListener("click", async () => {
     const wasCopied = await copyText(code);
-    let toastText = "Could not copy the code.";
+    let toastText = "Couldn't copy the code.";
     if (wasCopied) {
       toastText = "Code copied.";
     }
@@ -1355,7 +1355,7 @@ export function mount(container) {
   });
   findElement("partyCopyLink").addEventListener("click", async () => {
     const wasCopied = await copyText(joinUrl(code));
-    let toastText = "Could not copy the link.";
+    let toastText = "Couldn't copy the link.";
     if (wasCopied) {
       toastText = "Link copied.";
     }
@@ -1440,7 +1440,7 @@ export function openJoin(input) {
   if (isValidCode(joinCode)) {
     joinParty(joinCode);
   } else {
-    formNote(`A code is ${CODE_LENGTH} characters.`);
+    formNote(`Codes are ${CODE_LENGTH} characters long.`);
   }
 }
 

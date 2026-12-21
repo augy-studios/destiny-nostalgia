@@ -114,7 +114,11 @@ function chosenSeconds(gameDefinition, value) {
   const seconds = Number(value);
   if (!choices.includes(seconds)) {
     const listed = `${choices.slice(0, -1).join(", ")} or ${choices[choices.length - 1]}`;
-    throw new HttpError(400, "bad_seconds", `Choose ${listed} seconds a prompt.`);
+    let turnName = "question";
+    if (typeof gameDefinition.turnName === "string" && gameDefinition.turnName !== "") {
+      turnName = gameDefinition.turnName;
+    }
+    throw new HttpError(400, "bad_seconds", `Pick ${listed} seconds per ${turnName}.`);
   }
   return seconds;
 }
@@ -126,7 +130,7 @@ async function dailySet(gameDefinition, day) {
   const { dailyRun } = await import("../_lib/destinillion.js");
   const run = await dailyRun(gameDefinition, day);
   if (!run || !run.seed || !run.context) {
-    throw new HttpError(503, "no_set", "Today's set is not ready. Try again in a minute.");
+    throw new HttpError(503, "no_set", "Today's set isn't ready yet. Try again in a minute.");
   }
   // The seed comes back parsed; seed text is read (and checked) here too.
   let seed = run.seed;
@@ -134,7 +138,7 @@ async function dailySet(gameDefinition, day) {
     seed = seedFor(gameDefinition, seed);
   }
   if (seed.code !== gameDefinition.code) {
-    throw new HttpError(503, "no_set", "Today's set is not ready. Try again in a minute.");
+    throw new HttpError(503, "no_set", "Today's set isn't ready yet. Try again in a minute.");
   }
   return { seed, context: run.context };
 }

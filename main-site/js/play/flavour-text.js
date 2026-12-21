@@ -170,7 +170,7 @@ export function makePlayScreen(config) {
         // 0.5 to 1.5 across the track; the mark sits at 1.0.
         meterFill.style.width = `${((speed - 500) / 1000) * 100}%`;
       } else {
-        meterText.textContent = "Clock stopped";
+        meterText.textContent = "Clock paused";
         meterFill.style.width = "0%";
       }
       meterFill.classList.toggle("is-slow", speed < 1000);

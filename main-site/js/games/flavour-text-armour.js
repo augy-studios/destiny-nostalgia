@@ -236,7 +236,7 @@ function drawExtraOptions(piece, randomNumbers, decoyPieces) {
   return extraOptions;
 }
 
-const NOT_ENOUGH = "There are not enough armour pieces with flavour text to make a game yet.";
+const NOT_ENOUGH = "There aren't enough armour pieces with flavour text to make a game yet.";
 
 // Everything that makes this Flavour Text the armour one. See the list of
 // fields at the top of js/games/flavour-core.js.
@@ -244,7 +244,7 @@ export const armourConfig = {
   id: "flavour-text-armour",
   code: "FA",
   title: "Flavour Text [Armour]",
-  blurb: "One line of armour lore. Name the piece, its look, its class, its slot and its rarity.",
+  blurb: "One line of armour lore. Guess the piece, its look, its class, its slot and its rarity.",
   art: "/images/games/flavour-text-armour.webp",
   rulesVersion: 1,
   turnTargetMilliseconds: 20000,
@@ -261,9 +261,9 @@ export const armourConfig = {
     { part: "slot", contextKey: "o", optionCount: OPTIONS, allowedValues: SLOTS, firstPointsVersion: 1, colourAttribute: null },
   ],
   notAskedNotes: {
-    look: "No Destiny 2 picture of this piece, so no look question.",
-    class: "No class on this piece, so no class question.",
-    slot: "No slot we can name for this piece, so no slot question.",
+    look: "This piece has no Destiny 2 picture, so there's no look question.",
+    class: "This piece has no class, so there's no class question.",
+    slot: "We can't tell which slot this piece goes in, so there's no slot question.",
   },
 
   pieceFromRow: armourFromRow,
@@ -282,7 +282,7 @@ export const armourConfig = {
   },
   noRowsErrorCode: "no_armour",
   notEnoughMessage: NOT_ENOUGH,
-  missingListMessage: "This game needs the armour list. Open the info base's Armour tab once while online, then it works offline too.",
+  missingListMessage: "This game needs the armour list. Open the Armour tab in the info base once while you're online and it'll work offline too.",
 };
 
 // The questions for one game, from every armour piece there is.

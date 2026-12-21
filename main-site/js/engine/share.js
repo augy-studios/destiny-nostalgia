@@ -25,7 +25,7 @@ export async function copySeed(seed) {
   if (wasCopied) {
     toast("Seed copied.", { kind: "ok" });
   } else {
-    toast("Could not copy the seed.", { kind: "error" });
+    toast("Couldn't copy the seed.", { kind: "error" });
   }
   return wasCopied;
 }
@@ -42,7 +42,7 @@ export function readSeedInput(text, definition) {
   }
   const seed = parseSeed(String(text));
   if (!seed) {
-    return { ok: false, message: "That is not a seed. A seed looks like AB-CDFG-HJKL." };
+    return { ok: false, message: "That doesn't look like a seed. A seed looks like AB-CDFG-HJKL." };
   }
   if (definition && seed.code !== definition.code) {
     return { ok: false, message: "That seed is for a different game." };
@@ -103,10 +103,10 @@ export async function shareReplay({ game, seed, context, log, title }) {
     if (short) {
       toast("Replay link copied.", { kind: "ok" });
     } else {
-      toast("Replay link copied. It is long because you are offline.", { kind: "ok" });
+      toast("Replay link copied. It's a long one because you're offline.", { kind: "ok" });
     }
   } else if (result === "failed") {
-    toast("Could not share the replay.", { kind: "error" });
+    toast("Couldn't share the replay.", { kind: "error" });
   }
   return { url, short, result };
 }
@@ -148,7 +148,7 @@ export function readReplayLink(queryParameters) {
 // server first; a long one already holds everything.
 export async function resolveReplayLink(link) {
   if (!link || link.kind === "damaged") {
-    return { error: "That replay link is damaged or incomplete, so it cannot be played back." };
+    return { error: "That replay link looks broken or cut off, so we can't play it." };
   }
   let raw = link;
   if (link.kind === "short") {
@@ -161,12 +161,12 @@ export async function resolveReplayLink(link) {
       raw = { watch: data.packed, seed: data.seed, game: data.game, context: savedContext };
     } catch (error) {
       if (error.code === "offline") {
-        return { error: "That replay needs a connection to open." };
+        return { error: "You need a connection to open that replay." };
       }
       if (error.status === 404) {
-        return { error: "That replay could not be found." };
+        return { error: "We couldn't find that replay." };
       }
-      return { error: "That replay did not load. Try again in a moment." };
+      return { error: "That replay didn't load. Give it another go in a moment." };
     }
   }
   let seedInput = raw.seed;
@@ -184,7 +184,7 @@ export async function resolveReplayLink(link) {
     }
   }
   if (!seed || !log || !raw.game || !context || typeof context !== "object" || Array.isArray(context)) {
-    return { error: "That replay link is damaged or incomplete, so it cannot be played back." };
+    return { error: "That replay link looks broken or cut off, so we can't play it." };
   }
   return { game: raw.game, seed: seed.text, context, log };
 }

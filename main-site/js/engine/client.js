@@ -189,13 +189,13 @@ function pathForLog(session, log, entryCount) {
     const topState = path[path.length - 1].state;
     if (kind === "a") {
       if (definition.isOver(topState) || !definition.validAction(topState, action)) {
-        throw new Error("That run's log could not be read.");
+        throw new Error("We couldn't read that run.");
       }
       path.push({ state: definition.apply(topState, action), time });
     } else if (kind === "u" && path.length > 1) {
       path.pop();
     } else {
-      throw new Error("That run's log could not be read.");
+      throw new Error("We couldn't read that run.");
     }
   }
   return path;
@@ -268,11 +268,11 @@ function resumedRun(definition, stored) {
   };
 }
 
-// The message for a daily game that cannot reach the server: "The daily set
-// needs a connection.", plus " Unlimited works offline." when the game has a
+// The message for a daily game that cannot reach the server: "You need to
+// be online for the Daily set.", plus " Unlimited works offline." when the game has a
 // choice that is never ranked and can be set up offline.
 function dailyOfflineText(definition) {
-  let text = "The daily set needs a connection.";
+  let text = "You need to be online for the Daily set.";
   let variantIds = [];
   if (Array.isArray(definition.variants)) {
     variantIds = definition.variants;
@@ -308,7 +308,7 @@ function dailyOfflineText(definition) {
 export async function startGame(gameId, seedInput) {
   const definition = getGame(gameId);
   if (!definition) {
-    throw new ApiError(400, "unknown_game", "That game does not exist.");
+    throw new ApiError(400, "unknown_game", "That game doesn't exist.");
   }
 
   const isCustomSeed = seedInput !== null && seedInput !== undefined && seedInput !== "";
@@ -325,7 +325,7 @@ export async function startGame(gameId, seedInput) {
   if (isCustomSeed) {
     seed = parseSeed(String(seedInput));
     if (!seed || seed.code !== definition.code) {
-      throw new ApiError(400, "bad_seed", "That seed is not for this game.");
+      throw new ApiError(400, "bad_seed", "That seed isn't for this game.");
     }
   }
 
@@ -375,9 +375,9 @@ export async function startGame(gameId, seedInput) {
       throw error;
     }
     if (error.code === "offline") {
-      note = "You are offline. This game will not be ranked.";
+      note = "You're offline, so this game won't be ranked.";
     } else {
-      note = `${errorText(error)} This game will not be ranked.`;
+      note = `${errorText(error)} This game won't be ranked.`;
     }
   }
 
@@ -398,13 +398,13 @@ export async function startGame(gameId, seedInput) {
   }
   let runNote = note;
   if (isCustomSeed) {
-    runNote = "This game uses a pasted seed, so it will not be ranked.";
+    runNote = "This game uses a pasted seed, so it won't be ranked.";
   } else if (definition.unranked) {
     let practiceName = "These games";
     if (definition.variantLabel) {
       practiceName = `${definition.variantLabel} sets`;
     }
-    runNote = `${practiceName} are practice: they aren't ranked.`;
+    runNote = `${practiceName} are for practice, so they aren't ranked.`;
   }
 
   // The server's word on ranking wins when it gave one; a pasted seed or an
@@ -493,9 +493,9 @@ export async function finishGame(run, { autoSubmit = false } = {}) {
     }
     const keptRun = readUnfinishedRun(run.definition.id);
     if (!isRefused && keptRun !== null && keptRun.gameId === run.ticket.game_id) {
-      outcome.note = `${errorText(error, "You went offline.")} Your score isn't sent yet: choose Continue today's run on the start page to send it again.`;
+      outcome.note = `${errorText(error, "You went offline.")} Your score hasn't been sent yet. Choose Continue today's run on the start page to send it again.`;
     } else {
-      outcome.note = `${errorText(error, "You went offline, so this score is not ranked.")} This score is not ranked.`;
+      outcome.note = `${errorText(error, "You went offline.")} This score won't be ranked.`;
     }
     return outcome;
   }
@@ -516,16 +516,16 @@ export async function finishGame(run, { autoSubmit = false } = {}) {
 // one by default). Throws ApiError with a message fit to show.
 export function submitScore(run, name = getSettings().name) {
   if (!run.ticket) {
-    throw new ApiError(0, "not_ranked", "This game was played offline, so it cannot be ranked.");
+    throw new ApiError(0, "not_ranked", "You played this one offline, so it can't be ranked.");
   }
   if (run.custom) {
-    throw new ApiError(409, "custom_seed", "Games played from a pasted seed are not ranked.");
+    throw new ApiError(409, "custom_seed", "Games from a pasted seed aren't ranked.");
   }
   if (run.definition.unranked) {
-    throw new ApiError(409, "unranked", "These games are practice: they aren't ranked.");
+    throw new ApiError(409, "unranked", "These are practice games, so they aren't ranked.");
   }
   if (!name) {
-    throw new ApiError(400, "empty_name", "Save a name in the settings first.");
+    throw new ApiError(400, "empty_name", "Save a name in Settings first.");
   }
   return call("POST", "/api/leaderboard/submit", { game_id: run.ticket.game_id, client_key: clientKey(), name });
 }
@@ -550,11 +550,11 @@ export async function replayContext(run, result) {
     data = await call("GET", `/api/game/context?${queryParameters}`, undefined, { timeout: 10000 });
   } catch (error) {
     if (error.status === 403) {
-      throw new ApiError(403, "daily_locked", "Today's set can be replayed once the day is over.");
+      throw new ApiError(403, "daily_locked", "You can watch the replay of today's set once the day is over.");
     }
     throw error;
   }
-  const mismatch = new ApiError(409, "replay_changed", "This set has changed since you played it, so its replay can't be shown.");
+  const mismatch = new ApiError(409, "replay_changed", "This set has changed since you played it, so we can't show the replay.");
   if (data === null || data === undefined || data.context === null || typeof data.context !== "object") {
     throw mismatch;
   }

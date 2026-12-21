@@ -17,7 +17,7 @@ const FIELDS_WITH_AUTHOR = `${QUESTION_FIELDS},author:destinycorridors_users!cre
 async function loadQuestion(id) {
   const rows = await rest(`destinycorridors_questions?id=eq.${id}&select=${QUESTION_FIELDS}&limit=1`);
   if (!rows || !rows[0]) {
-    throw new HttpError(404, "not_found", "No such question.");
+    throw new HttpError(404, "not_found", "Can't find that question.");
   }
   return rows[0];
 }
@@ -62,7 +62,7 @@ export default endpoint({
         note = String(body.note).trim();
       }
       if (note.length > 300) {
-        throw new HttpError(400, "bad_note", "The note can be at most 300 characters.");
+        throw new HttpError(400, "bad_note", "Keep the note to 300 characters or fewer.");
       }
       let reviewNote = null;
       if (note) {
@@ -75,7 +75,7 @@ export default endpoint({
         note = String(body.note).trim();
       }
       if (!note || note.length > 300) {
-        throw new HttpError(400, "bad_note", "Say why, in up to 300 characters.");
+        throw new HttpError(400, "bad_note", "Add a note saying why, up to 300 characters.");
       }
       change = { status: "rejected", review_note: note, reviewed_by: admin.id, reviewed_at: now };
     } else {

@@ -19,7 +19,7 @@ async function loadOwnQuestion(id, user) {
     `destinycorridors_questions?id=eq.${id}&created_by=eq.${user.id}&select=${QUESTION_FIELDS}&limit=1`,
   );
   if (!rows || !rows[0]) {
-    throw new HttpError(404, "not_found", "No such question.");
+    throw new HttpError(404, "not_found", "Can't find that question.");
   }
   return rows[0];
 }
@@ -78,7 +78,7 @@ export default endpoint({
     const id = uuid(body.id, "bad_question_id");
     const oldQuestion = await loadOwnQuestion(id, user);
     if (!user.is_admin && oldQuestion.status === "approved") {
-      throw new HttpError(403, "locked", "An approved question can only be changed by an admin.");
+      throw new HttpError(403, "locked", "Only an admin can change an approved question.");
     }
 
     const cleanedFields = cleanQuestion({ ...oldQuestion, ...body }, { userId: user.id });

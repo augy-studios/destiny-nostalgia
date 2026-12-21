@@ -10,7 +10,7 @@ const SERVICE_WORKER_URL = "/sw.js";
 
 const COPY = {
   label: "Update",
-  ready: "A new version of Destiny Corridors Trivia is ready.",
+  ready: "There's a new version of Destiny Corridors Trivia ready.",
   reload: "Reload",
   later: "Not now",
 };

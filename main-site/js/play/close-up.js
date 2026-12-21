@@ -208,7 +208,7 @@ export function summaryHtml(run) {
       if (!result) {
         return "";
       }
-      let how = "Not found";
+      let how = "Missed it";
       if (result.solved) {
         how = `Zoom ${result.guesses.length}`;
       } else if (result.gaveUp) {
@@ -399,7 +399,7 @@ export function play(element, run, { over, done }) {
     closeList();
     // The change handler repaints; focus stays in the box.
     if (!session.act({ guess: text })) {
-      messageElement.textContent = "That guess couldn't be taken.";
+      messageElement.textContent = "Couldn't take that guess. Try again.";
     }
   }
 
@@ -474,7 +474,7 @@ export function play(element, run, { over, done }) {
     if (isOpen) {
       meterText.textContent = `Speed ×${(speed / 1000).toFixed(2)}`;
     } else {
-      meterText.textContent = "Clock stopped";
+      meterText.textContent = "Clock paused";
     }
     // 0.5 to 1.5 across the track; the mark sits at 1.0.
     let fillPercent = 0;
@@ -502,13 +502,13 @@ export function play(element, run, { over, done }) {
     if (!state.open) {
       const result = state.results[pictureIndex];
       if (result && result.solved) {
-        liveRegion.textContent = `Right: ${question.answer}. +${POINTS[result.guesses.length - 1]} of 1000.`;
+        liveRegion.textContent = `That's right, ${question.answer}. Worth ${POINTS[result.guesses.length - 1]} out of 1,000.`;
       } else {
         liveRegion.textContent = `It was ${question.answer}.`;
       }
     } else if (state.guesses.length) {
       const level = zoomLevel(state);
-      liveRegion.textContent = `${state.guesses[state.guesses.length - 1]} is wrong. Zoom ${level + 1} of ${ZOOMS.length}, worth up to ${POINTS[level]}.`;
+      liveRegion.textContent = `${state.guesses[state.guesses.length - 1]} isn't it. Zoom ${level + 1} of ${ZOOMS.length}, worth up to ${POINTS[level]}.`;
     } else {
       liveRegion.textContent = `Picture ${pictureIndex + 1} of ${state.questions.length}. Zoom 1 of ${ZOOMS.length}.`;
     }

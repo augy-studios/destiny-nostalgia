@@ -49,7 +49,7 @@ function cleanText(value, field, { minLength = 0, maxLength, required = false, l
     if (minLength) {
       lengthRange = `${minLength} to `;
     }
-    throw badQuestion(`${label} must be ${lengthRange}${maxLength} characters.`, field);
+    throw badQuestion(`${label} needs to be ${lengthRange}${maxLength} characters.`, field);
   }
   return trimmed;
 }
@@ -86,10 +86,10 @@ export function cleanQuestion(input, { userId, canUseAnyImage = false }) {
     const path = String(question.image_path);
     const pathShape = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(webp|jpg|png)$/;
     if (!pathShape.test(path)) {
-      throw badQuestion("That image is not valid.", "image_path");
+      throw badQuestion("We can't use that image.", "image_path");
     }
     if (!canUseAnyImage && !path.startsWith(`${userId}/`)) {
-      throw badQuestion("That image is not yours.", "image_path");
+      throw badQuestion("That image belongs to someone else.", "image_path");
     }
     image_path = path;
   }
@@ -112,12 +112,12 @@ export function cleanQuestion(input, { userId, canUseAnyImage = false }) {
   }
   const lowerCaseChoices = choices.map((choice) => { return choice.toLowerCase(); });
   if (new Set(lowerCaseChoices).size !== choices.length) {
-    throw badQuestion("Choices must all be different.", "choices");
+    throw badQuestion("Each choice needs to be different.", "choices");
   }
 
   const answer = Number(question.answer);
   if (!Number.isInteger(answer) || answer < 0 || answer >= choices.length) {
-    throw badQuestion("Mark which choice is correct.", "answer");
+    throw badQuestion("Pick which choice is the right one.", "answer");
   }
 
   const explanation = cleanText(question.explanation, "explanation", { maxLength: 600, label: "The explanation" });
@@ -136,7 +136,7 @@ export function cleanQuestion(input, { userId, canUseAnyImage = false }) {
   if (question.requires !== null && question.requires !== undefined && question.requires !== "") {
     requires = String(question.requires).trim().toLowerCase();
     if (!/^[a-z0-9-]{1,80}$/.test(requires)) {
-      throw badQuestion("The release slug is not valid.", "requires");
+      throw badQuestion("We don't recognise that release.", "requires");
     }
   }
 

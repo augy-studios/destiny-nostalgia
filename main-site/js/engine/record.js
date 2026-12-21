@@ -218,7 +218,7 @@ export function cleanLog(rawLog) {
 export async function packLog(log) {
   const cleanEntries = cleanLog(log);
   if (!cleanEntries) {
-    throw new Error("That log cannot be packed.");
+    throw new Error("We couldn't pack that log.");
   }
   let previousTime = 0;
   const rows = cleanEntries.map((entry) => {

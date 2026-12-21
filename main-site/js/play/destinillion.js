@@ -115,6 +115,9 @@ const REDUCED_STALL_HOLD_MILLISECONDS = 1000;
 const STALL_MILLISECONDS = 800;
 // The finale: the scene's crane up over the route, then a short hold.
 const FINALE_HOLD_MILLISECONDS = 500;
+// How long the finish sound needs before the results may replace the game
+// (it has faded by then; see sounds/destinillion/CREDITS.md).
+const FINISH_SOUND_MILLISECONDS = 1400;
 // The still "Doesn't fit" badge shows this long (reduced motion).
 const BADGE_MILLISECONDS = 1500;
 // A stop counts as "arrived at" up to this far past it (as in the scene).
@@ -316,7 +319,7 @@ function oneInText(shareBasisPoints) {
   }
   const oneIn = Math.max(1, Math.round(10000 / share));
   if (oneIn === 1) {
-    return "Almost every player";
+    return "Nearly everyone";
   }
   return `About 1 in ${formatNumber(oneIn)} players`;
 }
@@ -659,7 +662,7 @@ export function rulesHtml(gameDefinition) {
     <p>Sound starts off. You can turn it on from the game screen or in Settings, and anything a sound tells you also shows up on screen.</p>
     <details class="dn-credits">
       <summary>Pictures, sounds and 3D</summary>
-      <p>Planet imagery: NASA, NASA/JPL-Caltech, Space Science Institute, USGS Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio, colour-graded for this game; not endorsed by NASA. Sound effects: Kenney (kenney.nl) and Almitory (OpenGameArt), CC0, edited for this game. 3D engine: three.js (MIT licence). The ship and the scene are our own; no Destiny art is used.</p>
+      <p>Planet imagery: NASA, NASA/JPL-Caltech, Space Science Institute, USGS Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio, colour-graded for this game; not endorsed by NASA. Sound effects: KVV_Audio, Nox_Sound, AudioPapkin, neopolitansixth, Zat_Dude, felix.blume, qubodup, Rob_Marion, xilith.com, Jace, xkeril, squidge316, stewdio2003, Jofae, Crinkem, InMotionAudio, SoundDesignForYou, JW_Audio, cb9382, Sanderboah and Mihacappy (<a href="https://freesound.org" rel="noopener">Freesound</a>), CC0, edited and mixed for this game. 3D engine: three.js (MIT licence). The ship and the scene are our own; no Destiny art is used.</p>
     </details>`;
 }
 
@@ -723,29 +726,29 @@ export function mountIntro(element, gameDefinition) {
     <section class="panel dn-intro">
       <div class="panel-body stack">
         <div class="dn-intro-daily stack">
-          <p class="dn-intro-line"><span data-icon="clock" aria-hidden="true"></span><span>Today's journey. A new set comes in <span class="dn-intro-reset"></span>.</span></p>
+          <p class="dn-intro-line"><span data-icon="clock" aria-hidden="true"></span><span>Today's journey. The next set is ready in <span class="dn-intro-reset"></span>.</span></p>
           <p class="dn-intro-played" hidden></p>
           <div class="dn-intro-continue stack" hidden>
             <p><strong>Your run is still going.</strong> <span class="dn-intro-continue-text"></span></p>
             <button class="btn btn-primary" type="button" data-dn-continue><span data-icon="play" aria-hidden="true"></span>Continue today's run</button>
           </div>
           <div class="dn-intro-offer stack" hidden>
-            <p class="muted">Unlimited plays random practice sets, with more time if you want it.</p>
+            <p class="muted">Unlimited gives you random practice sets, with more time if you want it.</p>
             <button class="btn btn-outline" type="button" data-dn-unlimited><span data-icon="play" aria-hidden="true"></span>Play Unlimited</button>
           </div>
           <p class="muted dn-intro-more">The Daily set is ranked, so everyone gets ${PROMPT_SECONDS} seconds a prompt. Need more time? Unlimited lets you take up to ${longestChoice} seconds a prompt.</p>
         </div>
         <div class="dn-intro-unlimited stack" hidden>
-          <p class="dn-intro-line"><span data-icon="refresh" aria-hidden="true"></span><span>Practice sets. Not ranked.</span></p>
-          <p class="muted dn-intro-counts">Online practice runs help the answer percentages when every answer comes within ${PROMPT_SECONDS} seconds. Party, offline and pasted-seed runs don't count.</p>
+          <p class="dn-intro-line"><span data-icon="refresh" aria-hidden="true"></span><span>Practice sets. These aren't ranked.</span></p>
+          <p class="muted dn-intro-counts">If you play online and answer every prompt within ${PROMPT_SECONDS} seconds, your run helps work out the answer percentages. Party games, offline games and pasted seeds don't count.</p>
           <fieldset class="dn-time" aria-describedby="${timeNoteId}">
             <legend class="field-label">Time per prompt</legend>
             <div class="segmented">${timeChoicesHtml}</div>
           </fieldset>
-          <p class="muted dn-time-note" id="${timeNoteId}">Take the time you need: Unlimited isn't ranked. To hide the countdown, turn off Show timers in <button class="dn-text-button" type="button" data-dn-settings>Settings</button>; spoken warnings stay on.</p>
+          <p class="muted dn-time-note" id="${timeNoteId}">Unlimited isn't ranked, so pick whichever time suits you. Want to hide the countdown? Turn off Show timers in <button class="dn-text-button" type="button" data-dn-settings>Settings</button>. You'll still hear the spoken warnings.</p>
         </div>
         <div class="dn-intro-sound">
-          <p class="muted">Game sounds are off unless you turn them on.</p>
+          <p class="muted">Sound is off until you turn it on.</p>
         </div>
       </div>
     </section>`;
@@ -824,7 +827,7 @@ export function mountIntro(element, gameDefinition) {
       if (!(promptTotal > 0)) {
         promptTotal = PROMPT_COUNT;
       }
-      continueText.textContent = `You've answered ${lockedCount} of ${promptTotal} prompts. The clock kept running while you were away, so any prompt that ran out in the meantime flies nowhere.`;
+      continueText.textContent = `You've answered ${lockedCount} of ${promptTotal} prompts. The clock kept ticking while you were away, so any prompt that ran out in the meantime stalled the ship.`;
     }
     playedElement.hidden = !isPlayedToday;
     if (isPlayedToday) {
@@ -1079,7 +1082,7 @@ export function play(element, run, callbacks) {
             <div class="panel-body stack">
               <p class="dn-kind section-label"></p>
               <h2 class="dn-prompt" id="${headingId}"></h2>
-              <figure class="dn-picture" hidden><img alt="The question's picture"><figcaption class="muted"></figcaption></figure>
+              <figure class="dn-picture" hidden><img alt="Picture for this prompt"><figcaption class="muted"></figcaption></figure>
               <div class="dn-answer">
                 <div class="dn-combo"></div>
                 <div class="dn-feedback">
@@ -1348,7 +1351,11 @@ export function play(element, run, callbacks) {
   function paintTries() {
     const triesLeft = MAX_SENDS - sendCount;
     if (phase === "open" && currentAccepts !== null && triesLeft <= 5 && triesLeft > 0) {
-      triesElement.textContent = `Tries left: ${triesLeft}`;
+      let triesWord = "tries";
+      if (triesLeft === 1) {
+        triesWord = "try";
+      }
+      triesElement.textContent = `${triesLeft} ${triesWord} left`;
     } else {
       triesElement.textContent = "";
     }
@@ -1470,7 +1477,7 @@ export function play(element, run, callbacks) {
       slot.setAttribute("data-state", "done");
       slot.setAttribute("data-tier", tierId);
       distanceText.textContent = `+${formatNumber(distance)}`;
-      spoken.textContent = `${promptName}: ${label}, ${formatNumber(distance)}`;
+      spoken.textContent = `${promptName}: ${label}, flew ${formatNumber(distance)}`;
     } else {
       slot.setAttribute("data-state", "missed");
       slot.setAttribute("data-tier", "none");
@@ -1479,14 +1486,14 @@ export function play(element, run, callbacks) {
     }
   }
 
-  // The "Prompt 3 of 7" line (or "Bonus boost: one try").
+  // The "Prompt 3 of 7" line (or "Bonus boost, one try only").
   function paintCount() {
     let promptCount = totalPrompts;
     if (currentPrompt !== null && currentPrompt.total) {
       promptCount = currentPrompt.total;
     }
     if (currentPrompt !== null && currentPrompt.isBonus) {
-      countElement.textContent = "Bonus boost: one try";
+      countElement.textContent = "Bonus boost, one try only";
     } else if (promptIndex >= PROMPT_COUNT) {
       countElement.textContent = "Bonus boost";
     } else {
@@ -1591,11 +1598,11 @@ export function play(element, run, callbacks) {
   function onBusy() {
     let text = "";
     if (phase === "loading") {
-      text = "Next prompt coming.";
+      text = "The next prompt is on its way.";
     } else if (phase === "locking" || phase === "flying") {
-      text = "Hold on: flying.";
+      text = "Hold on, you're still flying.";
     } else if (phase === "finale") {
-      text = "Journey's end: your results are coming.";
+      text = "That's the journey done. Your results are on their way.";
     }
     if (text !== "") {
       showMessage(text, "info");
@@ -1667,9 +1674,9 @@ export function play(element, run, callbacks) {
   function requestTurn(entryCount) {
     const request = turnQueue.then(async () => {
       if (!run.ticket) {
-        let offlineText = "This set needs a connection.";
+        let offlineText = "You need to be online for this set.";
         if (definition.daily) {
-          offlineText = "The daily set needs a connection. Unlimited works offline.";
+          offlineText = "You need to be online for the Daily set. Unlimited works offline.";
         }
         const offlineError = new Error(offlineText);
         offlineError.code = "offline";
@@ -1898,18 +1905,18 @@ export function play(element, run, callbacks) {
           lockedView = shownPrompts[promptIndex];
         }
         showLockedPrompt(lockedView);
-        showClockStopped("Locked");
+        showClockStopped("Locked in");
         afterReveal(reply.reveal, Boolean(reply.isOver), reply.isLate === true);
       } else {
         isHandOutUnsure = true;
-        showError("The prompt didn't come through.", openPrompt);
+        showError("That prompt didn't load. Give it another go.", openPrompt);
       }
     } catch (error) {
       if (phase === "gone") {
         return;
       }
       isHandOutUnsure = true;
-      showError(errorText(error, "The prompt needs a connection."), openPrompt, error);
+      showError(errorText(error, "Couldn't load the prompt. Check your connection and try again."), openPrompt, error);
     }
   }
 
@@ -2034,8 +2041,8 @@ export function play(element, run, callbacks) {
     if (!name) {
       offeredGuess = null;
       if (typedText) {
-        const text = `No name matches "${typedText}".`;
-        showMessage(`${text} Fix the spelling, or pick a suggestion.`, "error");
+        const text = `Couldn't find "${typedText}".`;
+        showMessage(`${text} Check the spelling or pick a suggestion.`, "error");
         announce(text);
         combo.shake("unknown");
         combo.selectAll();
@@ -2062,7 +2069,7 @@ export function play(element, run, callbacks) {
     }
     offeredGuess = null;
     if (triedNames.has(name)) {
-      const text = `You tried ${name} already.`;
+      const text = `You've already tried ${name}.`;
       showMessage(text, "error");
       announce(text);
       combo.selectAll();
@@ -2078,7 +2085,7 @@ export function play(element, run, callbacks) {
       return;
     }
     if (!act({ a: name })) {
-      showMessage("That answer couldn't be taken.", "error");
+      showMessage("That didn't go through. Try again.", "error");
       return;
     }
     sendCount = sendCount + 1;
@@ -2128,7 +2135,7 @@ export function play(element, run, callbacks) {
       return;
     }
     currentEnding = "tries";
-    const text = `That's all ${MAX_SENDS} tries for this prompt.`;
+    const text = `You've used all ${MAX_SENDS} tries on this prompt.`;
     showMessage(text, "error");
     lockWithNothing();
   }
@@ -2137,7 +2144,7 @@ export function play(element, run, callbacks) {
   // whether it was right.
   function sendBonus(name) {
     if (!act({ a: name })) {
-      showMessage("That answer couldn't be taken.", "error");
+      showMessage("That didn't go through. Try again.", "error");
       return;
     }
     sendCount = sendCount + 1;
@@ -2152,7 +2159,7 @@ export function play(element, run, callbacks) {
   function startLock(fittingName) {
     setPhase("locking");
     stopTimer();
-    showClockStopped("Locked");
+    showClockStopped("Locked in");
     combo.clear();
     triesElement.textContent = "";
     if (fittingName !== null) {
@@ -2160,7 +2167,7 @@ export function play(element, run, callbacks) {
       playSound("correct");
       showMessage(`${fittingName} fits!`, "ok");
     } else {
-      showMessage("Sent. Let's see…", "info");
+      showMessage("Got it. Let's see…", "info");
     }
     if (scene !== null) {
       scene.ignite();
@@ -2179,7 +2186,7 @@ export function play(element, run, callbacks) {
       return;
     }
     if (!act({ lock: true })) {
-      showError("The prompt couldn't be closed.", null);
+      showError("We couldn't finish that prompt.", null);
       return;
     }
     if (!isServerTurns) {
@@ -2215,7 +2222,9 @@ export function play(element, run, callbacks) {
     if (currentEnding === null) {
       currentEnding = "time";
     }
-    timerStatus.textContent = "Time's up";
+    // The stall message in the log says the time ran out, so the timer's
+    // status region is cleared rather than saying it a second time.
+    timerStatus.textContent = "";
     lockWithNothing();
   }
 
@@ -2242,7 +2251,7 @@ export function play(element, run, callbacks) {
       dropAnswers();
     }
     if (!act({ lock: true })) {
-      showError("The prompt couldn't be closed.", null);
+      showError("We couldn't finish that prompt.", null);
       return;
     }
     if (!isServerTurns) {
@@ -2264,7 +2273,7 @@ export function play(element, run, callbacks) {
     waitingTimer = setTimeout(() => {
       waitingTimer = null;
       if (phase === "locking") {
-        showMessage("Waiting for the server…", "info");
+        showMessage("Hang on, still checking…", "info");
       }
     }, SERVER_WAIT_MILLISECONDS);
     try {
@@ -2276,7 +2285,7 @@ export function play(element, run, callbacks) {
       if (reply && reply.phase === "reveal" && reply.reveal) {
         afterReveal(reply.reveal, Boolean(reply.isOver), reply.isLate === true);
       } else {
-        showError("The answer didn't come through.", fetchReveal);
+        showError("We couldn't check your answer. Give it another go.", fetchReveal);
       }
     } catch (error) {
       if (phase === "gone") {
@@ -2286,7 +2295,7 @@ export function play(element, run, callbacks) {
         relockTimedOut();
         return;
       }
-      showError(errorText(error, "Your answer needs a connection to be checked."), fetchReveal, error);
+      showError(errorText(error, "Couldn't check your answer. Make sure you're online and try again."), fetchReveal, error);
     }
   }
 
@@ -2296,9 +2305,10 @@ export function play(element, run, callbacks) {
     isTimingOut = true;
     currentEnding = "late";
     dropAnswers();
-    timerStatus.textContent = "Time ran out";
+    // stallFor says the time ran out; this region stays quiet (see timeUp).
+    timerStatus.textContent = "";
     if (!act({ lock: true })) {
-      showError("The prompt couldn't be closed.", null);
+      showError("We couldn't finish that prompt.", null);
       return;
     }
     fetchReveal();
@@ -2358,18 +2368,19 @@ export function play(element, run, callbacks) {
   }
 
   // What the toast and the screen reader say about how rare a right answer
-  // was: "About 1 in 48 players", "Our guess: about 1 in 48 players", "First
-  // ever: no Guardian had named it", plus "Early days" when few played.
+  // was: "About 1 in 48 players", "About 1 in 48 players at our best guess",
+  // "Nobody had said this one before", plus ", but it's early days" when few
+  // played.
   function shareWords(reveal) {
     if (reveal.isFirstEver) {
-      return "First ever: no Guardian had named it before";
+      return "Nobody had said this one before";
     }
     let words = oneInText(reveal.shareBasisPoints);
     if (isGuessed(reveal)) {
-      words = `Our guess: ${words.toLowerCase()}`;
+      words = `${words} at our best guess`;
     }
     if (reveal.isEarly) {
-      words = `${words} (early days)`;
+      words = `${words}, but it's early days`;
     }
     return words;
   }
@@ -2413,12 +2424,18 @@ export function play(element, run, callbacks) {
     // One message for the whole event.
     let spoken = `${tierLabel}. ${answerName}, ${spokenShare.toLowerCase()}.`;
     if (reveal.isBonus) {
-      spoken = `Bonus right: ${answerName}.`;
+      spoken = `You got the bonus: ${answerName}.`;
       playSound("correct");
     }
-    spoken = `${spoken} Flew ${formatNumber(gained)}, total ${formatNumber(toDistance)}. ${passedSentence(toDistance, passedStops)}`;
+    spoken = `${spoken} You flew ${formatNumber(gained)}. That's ${formatNumber(toDistance)} in total. ${passedSentence(toDistance, passedStops)}`;
     announce(spoken.trim());
-    playSound(FLIGHT_SOUNDS[tierName]);
+    // With reduced motion the flight is a quick cut, so the short flight
+    // sound plays for every tier and is gone before the next prompt opens.
+    let flightSound = FLIGHT_SOUNDS[tierName];
+    if (isReduced) {
+      flightSound = "flight-short";
+    }
+    playSound(flightSound);
     let duration = FLIGHT_MILLISECONDS[tierName];
     if (isReduced) {
       duration = CUT_MILLISECONDS;
@@ -2458,16 +2475,16 @@ export function play(element, run, callbacks) {
   // stalls, with the reason in a toast, then a short rest.
   async function stallFor(reveal) {
     let headline = "Time ran out";
-    let spoken = "Time ran out. No distance.";
+    let spoken = "Time ran out. The ship stalls.";
     if (reveal.isBonus) {
       let rightAnswer = "";
       if (reveal.rightAnswer) {
         rightAnswer = reveal.rightAnswer;
       }
       headline = `The answer was ${rightAnswer}`;
-      spoken = `Not this time: the answer was ${rightAnswer}. No boost.`;
+      spoken = `Not this time. The answer was ${rightAnswer}. No boost.`;
       if (!reveal.answer) {
-        headline = `Time ran out: it was ${rightAnswer}`;
+        headline = `Time ran out. It was ${rightAnswer}`;
         spoken = `Time ran out. The answer was ${rightAnswer}. No boost.`;
       }
       if (reveal.answer) {
@@ -2477,10 +2494,10 @@ export function play(element, run, callbacks) {
       }
     } else if (currentEnding === "tries") {
       headline = "Out of tries";
-      spoken = `That's all ${MAX_SENDS} tries. No distance.`;
+      spoken = `You've used all ${MAX_SENDS} tries. The ship stalls.`;
     } else if (currentEnding === "late") {
       headline = "Time ran out while you were away";
-      spoken = "The time for this prompt ran out while you were away. No distance.";
+      spoken = "Time ran out on this prompt while you were away. The ship stalls.";
     }
     showToast(`<p class="dn-toast-head">${tierChipHtml("none", "Stalled")}<strong class="dn-toast-gain">+0</strong></p><p class="dn-toast-name">${escapeHtml(headline)}</p>`, "none");
     announce(spoken);
@@ -2505,7 +2522,7 @@ export function play(element, run, callbacks) {
   // the tab visible), so the next prompt's clock starts only now.
   function nextPrompt() {
     if (!act({ next: true })) {
-      showError("The next prompt couldn't be opened.", null);
+      showError("We couldn't open the next prompt.", null);
       return;
     }
     promptIndex = promptIndex + 1;
@@ -2529,15 +2546,24 @@ export function play(element, run, callbacks) {
     kindElement.textContent = "";
     promptElement.textContent = "Journey's end";
     pictureElement.hidden = true;
-    showMessage(`You flew ${formatNumber(finalDistance)}. Your results are coming.`, "ok");
-    announce(`Journey's end. You flew ${formatNumber(finalDistance)} and reached ${placeWords(finalDistance)}.`);
+    showMessage(`You flew ${formatNumber(finalDistance)}. Your results are on their way.`, "ok");
+    announce(`That's the journey done. You flew ${formatNumber(finalDistance)} and reached ${placeWords(finalDistance)}.`);
     playSound("finish");
+    const finishStartedAt = Date.now();
     if (scene !== null) {
       await settleWithin(scene.showFinish(finalDistance), 3000, null);
     } else {
       await wait(FINALE_HOLD_MILLISECONDS);
     }
     await wait(FINALE_HOLD_MILLISECONDS);
+    // A quick finale (reduced motion, or the still view) would cut the
+    // finish sound off, so with sound on it waits for the sound to fade.
+    if (getSettings().game_sound === true) {
+      const finishLeft = FINISH_SOUND_MILLISECONDS - (Date.now() - finishStartedAt);
+      if (finishLeft > 0) {
+        await wait(finishLeft);
+      }
+    }
     if (phase !== "finale") {
       return;
     }
@@ -2608,7 +2634,7 @@ export function play(element, run, callbacks) {
     if (errorCode === "day_over") {
       headingText = "Today's set has ended";
     } else if (errorCode === "played_today") {
-      headingText = "You've played today's set";
+      headingText = "You've already played today's set";
     }
     // A run that cannot go on while its next prompt was still loading: the
     // card stops saying a prompt is on its way, and the timer (frozen at
@@ -2771,7 +2797,7 @@ export function play(element, run, callbacks) {
       lockedView = shownPrompts[promptIndex];
     }
     showLockedPrompt(lockedView);
-    showClockStopped("Locked");
+    showClockStopped("Locked in");
     const shownReveal = shownReveals[promptIndex];
     if (!shownReveal) {
       fetchReveal();
@@ -2809,7 +2835,7 @@ export function play(element, run, callbacks) {
   paintCount();
   combo.focus();
   if (isServerTurns && !(totalPrompts > 0)) {
-    showError("This set couldn't be read.", null);
+    showError("We couldn't load this set.", null);
   } else if (resumed !== null && resumed !== undefined && isServerTurns) {
     resumeRun();
   } else {
@@ -2916,13 +2942,13 @@ function runEnding(run, turnIndex) {
 }
 
 // What a right answer was scored as, for the Players column: "2.1% · about
-// 1 in 48", or "Our guess: 2.1% · about 1 in 48" when no counted player had
+// 1 in 48 players", or "Our best guess: 2.1%, about 1 in 48 players" when no counted player had
 // given it yet (the share is then the data guess alone, as in Unlimited,
 // whose sets never use counts).
 function scoredAsText(reveal) {
-  const share = `${percentText(reveal.shareBasisPoints)} · ${oneInText(reveal.shareBasisPoints).toLowerCase()}`;
+  const share = `${percentText(reveal.shareBasisPoints)}, ${oneInText(reveal.shareBasisPoints).toLowerCase()}`;
   if (isGuessed(reveal)) {
-    return `Our guess: ${share}`;
+    return `Our best guess: ${share}`;
   }
   return share;
 }
@@ -2940,12 +2966,12 @@ function isCountedDaily(run) {
 }
 
 // The "Your answer" cell's words for a prompt that flew nothing: "Time ran
-// out", "Time ran out (last try: Thorn)", "Out of tries (last try: Thorn)"
+// out", "Time ran out. Your last try was Thorn", "Out of tries. Your last try was Thorn"
 // or "Time ran out while you were away".
 function missedAnswerText(reveal, ending) {
   let lastTry = "";
   if (reveal.answer) {
-    lastTry = ` (last try: ${reveal.answer})`;
+    lastTry = `. Your last try was ${reveal.answer}`;
   }
   if (ending === "tries") {
     return `Out of tries${lastTry}`;
@@ -2960,7 +2986,7 @@ function missedAnswerText(reveal, ending) {
 // end, "You flew 7,300: 300 past Kepler, beyond the edge of the system."
 function headlineText(distance) {
   if (distance > ROUTE_END) {
-    return `You flew ${formatNumber(distance)}: ${formatNumber(distance - ROUTE_END)} past Kepler, beyond the edge of the system.`;
+    return `You flew ${formatNumber(distance)}, which is ${formatNumber(distance - ROUTE_END)} past Kepler and beyond the edge of the system.`;
   }
   if (distance === 0) {
     return "Your ship stayed at the Tower this time.";
@@ -3101,14 +3127,14 @@ export function summaryHtml(run) {
     })
     .join("");
   // What the Players column means, and (Daily) what "Now" means.
-  let scoredNoteHtml = `<p class="muted dn-scored-note">Players: how rare the answer was by our own guess, made from the info base and, where we have them, how often the Destiny wikis mention each answer. Unlimited sets don't use the answer percentages, so One in a Destinillion turns up only in the Daily.</p>`;
+  let scoredNoteHtml = `<p class="muted dn-scored-note">The Players column is our best guess at how rare each answer is. We work it out from the info base and, where we can, how often the Destiny wikis mention it. Unlimited sets don't use real player numbers, so One in a Destinillion only turns up in the Daily.</p>`;
   if (isDaily) {
-    scoredNoteHtml = `<p class="muted dn-scored-note">Players: the share of players who had given that answer when the set was made. It stays the same all day, so everyone who plays the set is scored the same way.`;
+    scoredNoteHtml = `<p class="muted dn-scored-note">The Players column shows the share of players who'd given that answer when the set was made. It's fixed for the day, so everyone on the same set is scored the same way.`;
     if (hasGuess) {
-      scoredNoteHtml = `${scoredNoteHtml} "Our guess" means no counted player had given that answer yet when the set was made, so its share came from our own guess (made from the info base and, where we have them, how often the Destiny wikis mention each answer).`;
+      scoredNoteHtml = `${scoredNoteHtml} "Our best guess" means nobody had given that answer yet when the set was made, so we worked out its share ourselves from the info base and, where we can, how often the Destiny wikis mention it.`;
     }
     if (isCountedDaily(run)) {
-      scoredNoteHtml = `${scoredNoteHtml} Now: how many counted players have given it so far. That number keeps changing as more Guardians play, and doesn't change your distance.`;
+      scoredNoteHtml = `${scoredNoteHtml} "So far" is how many players have given that answer to this prompt up to now, not just today. That number keeps changing as more Guardians play, and it doesn't change your distance.`;
     }
     scoredNoteHtml = `${scoredNoteHtml}</p>`;
   }
@@ -3172,7 +3198,7 @@ function furtherText(standing) {
     return "You're the first to finish today's journey.";
   }
   if (behind === 0 && players === 1) {
-    return "The 1 other player so far today flew at least as far.";
+    return "The only other player so far today flew at least as far.";
   }
   if (behind === 0) {
     return `All ${formatNumber(players)} other players so far today flew at least as far.`;
@@ -3211,7 +3237,7 @@ function shareText(run, reveals, distance, further) {
   }
   let flewLine = `I flew ${formatNumber(distance)} and reached ${placeWords(distance)}.`;
   if (distance > ROUTE_END) {
-    flewLine = `I flew ${formatNumber(distance)}: ${formatNumber(distance - ROUTE_END)} past Kepler, beyond the edge of the system.`;
+    flewLine = `I flew ${formatNumber(distance)}, which is ${formatNumber(distance - ROUTE_END)} past Kepler and beyond the edge of the system.`;
   } else if (distance === 0) {
     flewLine = "My ship stayed at the Tower.";
   }
@@ -3249,7 +3275,7 @@ function shareText(run, reveals, distance, further) {
   return lines.join("\n");
 }
 
-// The live "Now: 3 of 12 players" text for one prompt of a Daily run: how
+// The live "So far, 3 of 12 players have said it" text for one prompt of a Daily run: how
 // many counted players have given this answer so far, from POST
 // /api/destinillion/stats. Kept apart from the frozen share (and
 // labelled), as it keeps changing and is not what the distance used. null
@@ -3264,7 +3290,11 @@ function nowPlayersText(stat, reveal) {
   if (players === 1) {
     playerWord = "player";
   }
-  return `Now: ${formatNumber(count)} of ${formatNumber(players)} ${playerWord} so far`;
+  let verb = "have";
+  if (count === 1) {
+    verb = "has";
+  }
+  return `So far, ${formatNumber(count)} of ${formatNumber(players)} ${playerWord} ${verb} said it`;
 }
 
 // The line the score page says about whether a finished Unlimited run is in
@@ -3281,30 +3311,30 @@ function countNoteText(run, result) {
     counting = result.counting;
   }
   if (counting === "counted") {
-    return "This run counts toward the answer percentages. Thanks for helping.";
+    return "This run counts towards the answer percentages. Thanks for helping out.";
   }
   if (counting === "late") {
-    return `This run doesn't count toward the answer percentages: an answer came after ${PROMPT_SECONDS} seconds.`;
+    return `This run doesn't count towards the answer percentages because an answer came after ${PROMPT_SECONDS} seconds.`;
   }
   if (counting === "limited") {
-    return "This run doesn't count toward the answer percentages: only 3 Unlimited runs a day count from one internet connection. Your distance is the same.";
+    return "This run doesn't count towards the answer percentages because only 3 Unlimited runs a day count from one internet connection. Your distance is the same.";
   }
   if (counting === "unchecked") {
-    return "This run doesn't count toward the answer percentages: not every prompt was timed by the server.";
+    return "This run doesn't count towards the answer percentages because we couldn't time every prompt.";
   }
   if (counting === "unavailable") {
-    return "This run couldn't be counted toward the answer percentages this time.";
+    return "We couldn't count this run towards the answer percentages this time.";
   }
   if (run.party) {
-    return "Party runs don't count toward the answer percentages.";
+    return "Party games don't count towards the answer percentages.";
   }
   if (!run.ticket) {
-    return "Offline runs don't count toward the answer percentages.";
+    return "Offline games don't count towards the answer percentages.";
   }
   if (run.custom) {
-    return "Runs from a pasted seed don't count toward the answer percentages.";
+    return "Games from a pasted seed don't count towards the answer percentages.";
   }
-  return "This run doesn't count toward the answer percentages.";
+  return "This run doesn't count towards the answer percentages.";
 }
 
 // The local record of a finished ranked Daily run, with the streak carried
@@ -3412,7 +3442,7 @@ export function bindSummary(element, run, result) {
       if (didCopy) {
         copyStatus.textContent = "Copied. It has no prompts or answers, so it spoils nothing.";
       } else {
-        copyStatus.textContent = "The result couldn't be copied.";
+        copyStatus.textContent = "Couldn't copy the result.";
       }
     });
   }
@@ -3454,7 +3484,7 @@ export function bindSummary(element, run, result) {
     }
     const actions = element.querySelector(".play-actions");
     if (actions && !element.querySelector(".dn-locked-note")) {
-      actions.insertAdjacentHTML("afterend", `<p class="muted dn-locked-note">The replay and the seed can be shared after the 17:00 UTC reset, so nobody sees today's set early.</p>`);
+      actions.insertAdjacentHTML("afterend", `<p class="muted dn-locked-note">You can share the replay and the seed after the 17:00 UTC reset, so nobody sees today's set early.</p>`);
     }
   }
 
@@ -3466,7 +3496,7 @@ export function bindSummary(element, run, result) {
     const streakLine = element.querySelector(".dn-streak-line");
     const streak = streakText(record);
     if (streakLine && streak !== "") {
-      streakLine.textContent = `Daily streak: ${streak}.`;
+      streakLine.textContent = `You've played the Daily ${streak}.`;
       streakLine.hidden = false;
     }
   }

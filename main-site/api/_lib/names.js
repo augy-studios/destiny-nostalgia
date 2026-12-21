@@ -67,7 +67,7 @@ export function cleanName(value) {
   name = Array.from(name).slice(0, MAX_LENGTH).join("").trim();
 
   if (!name) {
-    throw new HttpError(400, "empty_name", "Enter a name.");
+    throw new HttpError(400, "empty_name", "Type a name first.");
   }
   if (!ALLOWED.test(name) || !/[\p{L}\p{N}]/u.test(name)) {
     throw new HttpError(400, "bad_name", "Use letters, numbers, spaces, hyphens and underscores only.");

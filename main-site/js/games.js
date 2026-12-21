@@ -86,7 +86,7 @@ async function openPage(gameDefinition, variantId) {
   } catch (error) {
     console.warn("game page failed:", error);
     if (page === thisPage) {
-      root.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>This game could not load. Check your connection and reload the page.</span></div>`;
+      root.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>This game wouldn't load. Check your connection and reload the page.</span></div>`;
     }
     hydrateIcons(root);
   }
@@ -118,7 +118,7 @@ function render() {
   let galleryMarkup = `<div class="empty panel games-empty">
             <span class="games-empty-icon" data-icon="gamepad" aria-hidden="true"></span>
             <p><strong>The first games are being built.</strong></p>
-            <p class="muted">They will show up here as they are finished. Write a question now and it could turn up in one.</p>
+            <p class="muted">They'll show up here as soon as they're ready. Write a question now and it might end up in one.</p>
             <div class="row games-empty-actions">
               <a class="btn btn-primary" href="/account"><span data-icon="edit"></span><span>Write a question</span></a>
               <a class="btn btn-outline" href="/infobase"><span data-icon="book"></span><span>Brush up in the info base</span></a>

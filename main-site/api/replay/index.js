@@ -21,7 +21,7 @@ export default endpoint("GET", async ({ response, query }) => {
     row = rows[0];
   }
   if (!row) {
-    throw new HttpError(404, "not_found", "That replay could not be found.");
+    throw new HttpError(404, "not_found", "Couldn't find that replay.");
   }
 
   response.setHeader("Cache-Control", "public, max-age=3600, s-maxage=31536000, immutable");

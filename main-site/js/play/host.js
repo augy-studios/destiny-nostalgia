@@ -237,12 +237,12 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
   }
   // The score's words: "Your score" and "points", unless the game names its
   // score itself (definition.scoreLabel, such as Destinillion's "Distance":
-  // "Your journey" and "flown").
+  // "Your journey" and "You flew 3,413").
   let scoreHeading = "Your score";
-  let scoreUnit = "points";
+  let scoreHtml = `<strong>${Number(result.score).toLocaleString()}</strong> points`;
   if (gameDefinition.scoreLabel === "Distance") {
     scoreHeading = "Your journey";
-    scoreUnit = "flown";
+    scoreHtml = `You flew <strong>${Number(result.score).toLocaleString()}</strong>`;
   }
   let summaryHtml = "";
   if (typeof playModule.summaryHtml === "function") {
@@ -268,7 +268,7 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
     let paceHtml = "";
     if (hasSpeed) {
       speedHeadHtml = `<th class="num">Speed</th>`;
-      paceHtml = `, ${formatMultiplier(breakdown.pace)} for your pace${thinkingHtml}`;
+      paceHtml = ` and ${formatMultiplier(breakdown.pace)} for your pace${thinkingHtml}`;
     }
     workingHtml = `
       <section class="panel play-working">
@@ -278,7 +278,7 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
             <thead><tr><th>${turnWord(gameDefinition, true)}</th><th class="num">Base</th><th class="num">Time</th>${speedHeadHtml}<th class="num">Progress</th><th class="num">Points</th></tr></thead>
             <tbody>${rows}</tbody>
           </table></div>
-          <p class="muted">${breakdown.sum.toLocaleString()} points, ${formatMultiplier(breakdown.length)} for ${breakdown.turnCount} ${turnWord(gameDefinition, false, breakdown.turnCount)}${paceHtml}: <strong>${Number(breakdown.score).toLocaleString()}</strong>.</p>
+          <p class="muted">You got ${breakdown.sum.toLocaleString()} points. With ${formatMultiplier(breakdown.length)} for ${breakdown.turnCount} ${turnWord(gameDefinition, false, breakdown.turnCount)}${paceHtml}, that comes to <strong>${Number(breakdown.score).toLocaleString()}</strong>.</p>
         </div>
       </section>`;
   }
@@ -289,7 +289,7 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
       <section class="panel play-score">
         <h2 class="panel-head play-score-heading" tabindex="-1">${escapeHtml(scoreHeading)} ${status}</h2>
         <div class="panel-body">
-          <p class="play-total"><strong>${Number(result.score).toLocaleString()}</strong> ${escapeHtml(scoreUnit)}</p>
+          <p class="play-total">${scoreHtml}</p>
           ${noteHtml}
           ${submitErrorHtml}
           <div class="row play-actions">
@@ -356,7 +356,7 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
       return await replayPromise;
     } catch (error) {
       replayPromise = null;
-      messageElement.textContent = errorText(error, "The replay needs a connection.");
+      messageElement.textContent = errorText(error, "You need a connection to load the replay.");
       return null;
     }
   }

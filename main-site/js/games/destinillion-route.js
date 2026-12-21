@@ -20,7 +20,7 @@ export const STOPS = [
   {
     id: "tower",
     title: "The Tower",
-    line: "Earth · The Last City. Also on Earth: European Dead Zone, The Farm, The H.E.L.M., Felwinter Peak, The Plaguelands, The Eliksni Quarter",
+    line: "Earth, in the Last City. Also on Earth are the European Dead Zone, the Farm, the H.E.L.M., Felwinter Peak, the Plaguelands and the Eliksni Quarter",
     slugs: ["the-tower", "the-last-city", "european-dead-zone", "the-farm", "the-helm", "felwinter-peak", "iron-temple", "the-plaguelands", "the-eliksni-quarter"],
     games: ["d1", "d2"],
     astronomicalUnits: 1.0,
@@ -30,7 +30,7 @@ export const STOPS = [
   {
     id: "cosmodrome",
     title: "The Cosmodrome",
-    line: "Earth · Old Russia, where a Guardian first finds a ship",
+    line: "Earth, in Old Russia. It's where a Guardian first finds a ship",
     slugs: ["the-cosmodrome", "old-russia"],
     games: ["d1", "d2"],
     astronomicalUnits: 1.0,
@@ -70,7 +70,7 @@ export const STOPS = [
   {
     id: "sun",
     title: "Slingshot round the Sun",
-    line: "Slingshot round the Sun: closest pass 0.3 AU",
+    line: "A slingshot round the Sun, getting as close as 0.3 AU",
     slugs: [],
     games: [],
     astronomicalUnits: 0.3,
@@ -80,7 +80,7 @@ export const STOPS = [
   {
     id: "mars",
     title: "Mars",
-    line: "Meridian Bay · Hellas Basin · Tharsis Outpost. The way into the Black Garden is under Meridian Bay",
+    line: "Meridian Bay, Hellas Basin and Tharsis Outpost. The way into the Black Garden is under Meridian Bay",
     slugs: ["mars", "meridian-bay", "hellas-basin", "tharsis-outpost"],
     games: ["d1", "d2"],
     astronomicalUnits: 1.52,
@@ -90,7 +90,7 @@ export const STOPS = [
   {
     id: "reef",
     title: "The Reef",
-    line: "Asteroid Belt · Vestian Outpost, The Tangled Shore, The Dreaming City",
+    line: "The Asteroid Belt, with Vestian Outpost, the Tangled Shore and the Dreaming City",
     slugs: ["the-reef", "vestian-outpost", "the-tangled-shore", "the-dreaming-city"],
     games: ["d1", "d2"],
     astronomicalUnits: 2.7,
@@ -130,7 +130,7 @@ export const STOPS = [
   {
     id: "titan",
     title: "Titan",
-    line: "Saturn · New Pacific Arcology",
+    line: "Saturn's moon, New Pacific Arcology",
     slugs: ["titan", "new-pacific-arcology"],
     games: ["d2"],
     astronomicalUnits: 9.5,
@@ -140,7 +140,7 @@ export const STOPS = [
   {
     id: "leviathan",
     title: "The Leviathan",
-    line: "Calus's world-eater, which fed on Nessus after the Red War",
+    line: "Calus's world-eater. It fed on Nessus after the Red War",
     slugs: ["the-leviathan"],
     games: ["d2"],
     astronomicalUnits: 24.6,
@@ -150,7 +150,7 @@ export const STOPS = [
   {
     id: "nessus",
     title: "Nessus",
-    line: "A centaur between Saturn and Neptune: its orbit swings from about 12 to 37 AU",
+    line: "A centaur between Saturn and Neptune. Its orbit swings from about 12 to 37 AU",
     slugs: ["nessus"],
     games: ["d2"],
     astronomicalUnits: 24.6,
@@ -180,7 +180,7 @@ export const STOPS = [
   {
     id: "heliopause",
     title: "The heliopause",
-    line: "The edge of the Sun's wind: leaving the solar system",
+    line: "The edge of the Sun's wind, where you leave the solar system",
     slugs: [],
     games: [],
     astronomicalUnits: 120,

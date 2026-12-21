@@ -39,15 +39,21 @@ function saveSpeed(speed) {
   }
 }
 
-// What a frame says in words, for the caption and the generic view.
+// What a frame says in words, for the caption and the generic view:
+// "Picture 3: went to the next picture". Each turn goes by the game's own
+// word for it (definition.turnName, else "line", as on the score page).
 export function describeFrame(definition, frames, frameIndex) {
   const frame = frames[frameIndex];
   if (frameIndex === 0) {
     return "The game begins";
   }
-  const turnText = `Turn ${frame.turn + 1}`;
+  let turnName = "line";
+  if (definition && typeof definition.turnName === "string" && definition.turnName !== "") {
+    turnName = definition.turnName;
+  }
+  const turnText = `${turnName.charAt(0).toUpperCase()}${turnName.slice(1)} ${frame.turn + 1}`;
   if (frame.kind === "u") {
-    return `${turnText}: undo`;
+    return `${turnText}: took back the last move`;
   }
   const previousState = frames[frameIndex - 1].state;
   let description = null;

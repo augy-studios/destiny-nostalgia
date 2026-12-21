@@ -689,7 +689,7 @@ await check("one ranked run a day per address: a fresh client key gets played_to
   const refusedTurn = await sendTurn(secondRun);
   assert.equal(refusedTurn.status, 409);
   assert.equal(refusedTurn.body.error, "played_today");
-  assert.match(refusedTurn.body.message, /from this network/);
+  assert.match(refusedTurn.body.message, /on this network/);
   assert.match(refusedTurn.body.message, /Try Unlimited/);
   // A start from that address with a third key is refused at once.
   const thirdStart = await startDaily(newKey(), address);

@@ -190,10 +190,10 @@ export default endpoint("POST", async ({ request, body }) => {
     game = games[0];
   }
   if (game === null) {
-    throw new HttpError(404, "not_found", "That game does not exist.");
+    throw new HttpError(404, "not_found", "We couldn't find that game.");
   }
   if (!game.finished_at) {
-    throw new HttpError(409, "unfinished", "Finish the game to see how others answered.");
+    throw new HttpError(409, "unfinished", "Finish the game to see how everyone else answered.");
   }
   const gameDefinition = getGame(game.game);
   if (!isFinishedDailyRun(game, gameDefinition)) {

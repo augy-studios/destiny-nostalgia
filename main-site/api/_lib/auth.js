@@ -92,7 +92,7 @@ export async function requireUser(request, { admin = false } = {}) {
     throw new HttpError(401, "signed_out", "Sign in first.");
   }
   if (!user.is_approved) {
-    throw new HttpError(403, "pending_approval", "Your account is waiting for an admin to approve it.");
+    throw new HttpError(403, "pending_approval", "An admin still needs to approve your account.");
   }
   if (admin && !user.is_admin) {
     throw new HttpError(403, "not_admin", "Only admins can do that.");

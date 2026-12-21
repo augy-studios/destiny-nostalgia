@@ -123,7 +123,7 @@ function drawExtraOptions(weapon, randomNumbers) {
   return extraOptions;
 }
 
-const NOT_ENOUGH = "There are not enough weapons with flavour text to make a game yet.";
+const NOT_ENOUGH = "There aren't enough weapons with flavour text to make a game yet.";
 
 // Everything that makes this Flavour Text the weapons one. See the list of
 // fields at the top of js/games/flavour-core.js.
@@ -131,7 +131,7 @@ export const weaponsConfig = {
   id: "flavour-text",
   code: "FT",
   title: "Flavour Text [Weapons]",
-  blurb: "One line of weapon lore. Name the weapon, its look, its element, its foundry and its rarity.",
+  blurb: "One line of weapon lore. Guess the weapon, its look, its element, its foundry and its rarity.",
   art: "/images/games/flavour-text.webp",
   rulesVersion: 2,
   turnTargetMilliseconds: 20000,
@@ -148,9 +148,9 @@ export const weaponsConfig = {
     { part: "foundry", contextKey: "m", optionCount: OPTIONS, allowedValues: null, firstPointsVersion: 1, colourAttribute: null },
   ],
   notAskedNotes: {
-    look: "No Destiny 2 picture of this weapon, so no look question.",
-    element: "No single element on this weapon, so no element question.",
-    foundry: "No foundry mark on this weapon, so no foundry question.",
+    look: "This weapon has no Destiny 2 picture, so there's no look question.",
+    element: "This weapon doesn't have one clear element, so there's no element question.",
+    foundry: "This weapon has no foundry listed, so there's no foundry question.",
   },
 
   pieceFromRow: weaponFromRow,
@@ -168,7 +168,7 @@ export const weaponsConfig = {
   },
   noRowsErrorCode: "no_weapons",
   notEnoughMessage: NOT_ENOUGH,
-  missingListMessage: "This game needs the weapons list. Open the info base's Weapons tab once while online, then it works offline too.",
+  missingListMessage: "This game needs the weapons list. Open the Weapons tab in the info base once while you're online and it'll work offline too.",
 };
 
 // The questions for one game, from every weapon there is. Deterministic for

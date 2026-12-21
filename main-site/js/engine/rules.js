@@ -142,10 +142,10 @@ export function setupState(definition, seed, context) {
     parsedSeed = parseSeed(seed);
   }
   if (!parsedSeed) {
-    throw new RulesError("bad_seed", "That seed could not be read.");
+    throw new RulesError("bad_seed", "We couldn't read that seed.");
   }
   if (parsedSeed.code !== definition.code) {
-    throw new RulesError("bad_seed", "That seed is for another game.");
+    throw new RulesError("bad_seed", "That seed is for a different game.");
   }
   let gameContext = context;
   if (context === null || context === undefined) {
@@ -219,12 +219,12 @@ export function trace(definition, seed, context, log, options) {
     const topState = path[path.length - 1].state;
     if (kind === "a") {
       if (definition.isOver(topState) || !isLegalMove(definition, topState, action, options)) {
-        throw new RulesError("bad_action", `Step ${stepNumber} is not a legal move.`);
+        throw new RulesError("bad_action", `Step ${stepNumber} isn't a legal move.`);
       }
       path.push({ state: definition.apply(topState, action), time });
     } else if (kind === "u") {
       if (path.length < 2 || !canUndoNow(definition, topState)) {
-        throw new RulesError("bad_undo", `Step ${stepNumber} is an undo that is not allowed.`);
+        throw new RulesError("bad_undo", `Step ${stepNumber} is an undo that isn't allowed.`);
       }
       path.pop();
       const stateAfterUndo = path[path.length - 1].state;
@@ -232,7 +232,7 @@ export function trace(definition, seed, context, log, options) {
       const undoneTurn = turnForState(definition, stateAfterUndo, turnCount, turnCount - 1);
       undosByTurn[undoneTurn] += 1;
     } else {
-      throw new RulesError("bad_log", `Step ${stepNumber} is not a move or an undo.`);
+      throw new RulesError("bad_log", `Step ${stepNumber} isn't a move or an undo.`);
     }
     const state = path[path.length - 1].state;
     const turn = turnForState(definition, state, turnCount, Math.max(0, turnCount - 1));

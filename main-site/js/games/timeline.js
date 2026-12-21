@@ -230,9 +230,9 @@ export function offByText(difference) {
     }
     amount = `${years} years`;
     if (months === 1) {
-      amount = `${years} years 1 month`;
+      amount = `${years} years and 1 month`;
     } else if (months > 1) {
-      amount = `${years} years ${months} months`;
+      amount = `${years} years and ${months} months`;
     }
   }
   if (difference < 0) {
@@ -580,15 +580,15 @@ export function buildContext(sources, seed, gameId = "timeline", options = { use
 // short name ("Both", "Destiny 1", "Destiny 2", "Lore" or "Mixed").
 function notEnoughMessage(choiceLabel) {
   if (choiceLabel === "Lore") {
-    return "There are not enough lore timeline events to make a Timeline game yet.";
+    return "There aren't enough lore timeline events to make a Timeline game yet.";
   }
   if (choiceLabel === "Mixed") {
-    return "There are not enough dated releases and lore events to make a Timeline game yet.";
+    return "There aren't enough dated releases and lore events to make a Timeline game yet.";
   }
   if (choiceLabel === "Both") {
-    return "There are not enough dated releases to make a Timeline game yet.";
+    return "There aren't enough dated releases to make a Timeline game yet.";
   }
-  return `There are not enough dated ${choiceLabel} releases to make a Timeline game yet.`;
+  return `There aren't enough dated ${choiceLabel} releases to make a Timeline game yet.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -661,7 +661,7 @@ function savedTables() {
 
 // The error for a stored context that cannot be read.
 function damagedError() {
-  return new Error("This game's timeline is damaged.");
+  return new Error("Something's wrong with this game's timeline. Try starting a new game.");
 }
 
 // Checks the stored lore line ({ n, b, f, l }, see the top of this file) and
@@ -855,7 +855,7 @@ export function makeTimelineGame({ id, code, title, variantLabel, options }) {
     // context is missing or damaged.
     setup(seed, context) {
       if (context === null || context === undefined || context.v !== CONTEXT_VERSION) {
-        throw new Error("This game's timeline is missing. Reload the page to update the site.");
+        throw new Error("This game's timeline didn't load. Reload the page and try again.");
       }
       let range = null;
       if (context.r !== undefined) {
@@ -953,7 +953,7 @@ export function makeTimelineGame({ id, code, title, variantLabel, options }) {
     // A replay step in words. The state is the one before the action.
     describeAction(action, state) {
       if (action.next) {
-        return "next question";
+        return "went to the next question";
       }
       if (state === null || state === undefined || state.questions === undefined) {
         return "placed a marker";
@@ -1006,13 +1006,13 @@ export function makeTimelineGame({ id, code, title, variantLabel, options }) {
     async localContext(seed) {
       const tables = await savedTables();
       if (tables === null) {
-        throw new Error("This game needs the info base's lists. Open the info base once while online, then it works offline too.");
+        throw new Error("This game needs the info base's lists. Open the info base once while you're online and it'll work offline too.");
       }
       const sources = { releases: tables.releases, lore: tables.lore_timeline };
       const hasReleases = !options.useReleases || (Array.isArray(sources.releases) && sources.releases.length > 0);
       const hasLore = !options.useLore || (Array.isArray(sources.lore) && sources.lore.length > 0);
       if (!hasReleases || !hasLore) {
-        throw new Error("This game needs the releases and lore lists. Open the info base once while online, then it works offline too.");
+        throw new Error("This game needs the releases and lore lists. Open the info base once while you're online and it'll work offline too.");
       }
       const context = game.contextFor(sources, seed);
       if (!context) {
@@ -1315,6 +1315,38 @@ function landmarksHtml(state, shownQuestion, answeredCount) {
     .join("");
 }
 
+// Plain-text words for where a value sits on a question's line, ready to
+// follow a verb: "at position 5 of 12, in the Golden Age" on the lore line,
+// "on 4 Sep 2018" on the dated line.
+function valuePhrase(state, question, value) {
+  if (question.line === "lore") {
+    const era = eraOfSlot(state.lore, value);
+    if (era === "") {
+      return `at position ${value + 1} of ${state.lore.slots}`;
+    }
+    return `at position ${value + 1} of ${state.lore.slots}, in the ${era}`;
+  }
+  return `on ${formatDay(value)}`;
+}
+
+// Plain-text sentences for a locked question, read by screen readers and
+// shown on hover in the final timeline: "Forsaken launched on 4 Sep 2018.
+// You placed it on 1 Aug 2018, 1 month early." For lore: "The Collapse is at
+// position 4 of 30, in the Collapse. You placed it at position 6 of 30, in
+// the Dark Age, 2 events too late." placed is the player's value.
+export function revealSentences(state, question, placed) {
+  const verdict = judgement(question, placed);
+  let answerText = `${question.name} is ${valuePhrase(state, question, question.answer)}`;
+  if (question.line !== "lore") {
+    let verbed = "launched";
+    if (question.isEnd) {
+      verbed = "ended";
+    }
+    answerText = `${question.name} ${verbed} ${valuePhrase(state, question, question.answer)}`;
+  }
+  return `${answerText}. You placed it ${valuePhrase(state, question, placed)}, ${verdict.text}.`;
+}
+
 // The sentence that says when (or where) the answer was.
 function answerSentence(question) {
   if (question.line === "lore") {
@@ -1378,16 +1410,13 @@ export function boardHtml(state, { replay = false, interactive = false, pick = n
         <span class="tl-bubble tl-bubble-guess${guessRow}${edgeClass(guessPercent)}" style="left: ${guessPercent}%">You: ${escapeHtml(guessText)}</span>
         <span class="tl-dot tl-dot-answer" style="left: ${answerPercent}%" aria-hidden="true"></span>
         <span class="tl-bubble tl-bubble-answer${edgeClass(answerPercent)}" style="left: ${answerPercent}%">${escapeHtml(answerText)}</span>`;
-    let placedText = `You placed ${formatDay(placed)}`;
-    if (isLore) {
-      placedText = `You placed position ${placed + 1} of ${state.lore.slots}, ${escapeHtml(eraOfSlot(state.lore, placed))}`;
-    }
+    const placedText = `You placed it ${escapeHtml(valuePhrase(state, question, placed))}`;
     revealHtml = `
       <section class="tl-reveal panel" aria-live="polite">
         <p class="section-label">It was</p>
         <h3 class="tl-reveal-name">${answerSentence(question)}</h3>
-        <p class="tl-reveal-meta">${placedText}: ${verdict.text}.</p>
-        <p class="tl-reveal-score">+${verdict.points} of ${FULL_POINTS}, before speed.</p>
+        <p class="tl-reveal-meta">${placedText}, ${verdict.text}.</p>
+        <p class="tl-reveal-score">${verdict.points} out of ${FULL_POINTS.toLocaleString("en-GB")}, before the speed bonus.</p>
       </section>`;
   } else if (interactive) {
     let pickHidden = " hidden";
@@ -1406,7 +1435,7 @@ export function boardHtml(state, { replay = false, interactive = false, pick = n
   let trackAttributes = "";
   if (interactive && !isLocked) {
     let valueNow = middleValue(state, question);
-    let valueText = "No place picked yet. Tap the line, or press an arrow key.";
+    let valueText = "Nothing placed yet. Tap the line or press an arrow key.";
     if (pick !== null) {
       valueNow = pick;
       valueText = describeValue(state, question, pick);
@@ -1481,20 +1510,17 @@ function finalLabelOf(question) {
 function finalRowHtml(state, question, questionIndex) {
   const result = state.results[questionIndex];
   const placed = placedValue(question, result);
-  const verdict = judgement(question, placed);
   const answerPercent = Number(percentAlong(state, question, question.answer));
   const guessPercent = Number(percentAlong(state, question, placed));
   const barLeft = Math.min(answerPercent, guessPercent);
   const barWidth = Math.abs(answerPercent - guessPercent);
   const label = finalLabelOf(question);
-  const answerText = describeValue(state, question, question.answer);
-  const guessText = describeValue(state, question, placed);
   const labelTextHtml = `<span class="tl-final-text"><span class="tl-final-number">${questionIndex + 1}</span>${escapeHtml(label)}</span>`;
   let labelHtml = `<span class="tl-final-label" aria-hidden="true"><span class="tl-final-spacer" style="flex-basis: ${answerPercent.toFixed(3)}%"></span>${labelTextHtml}</span>`;
   if (answerPercent > 50) {
     labelHtml = `<span class="tl-final-label is-right" aria-hidden="true">${labelTextHtml}<span class="tl-final-spacer" style="flex-basis: ${(100 - answerPercent).toFixed(3)}%"></span></span>`;
   }
-  const sentence = `${questionIndex + 1}. ${label}: ${answerText}. You placed ${guessText}, ${verdict.text}.`;
+  const sentence = `${questionIndex + 1}. ${revealSentences(state, question, placed)}`;
   return `
           <li class="tl-final-row">
             <span class="visually-hidden">${escapeHtml(sentence)}</span>

@@ -728,7 +728,7 @@ async function recentDailySets(definition, day) {
 
 // The 503 for a day whose set cannot be built or stored.
 function noSetError() {
-  return new HttpError(503, "no_set", "Today's set is not ready. Try again in a minute.");
+  return new HttpError(503, "no_set", "Today's set isn't ready yet. Try again in a minute.");
 }
 
 // A stored day row as { seed, context }, or null when its seed cannot be
@@ -839,7 +839,7 @@ function dailyLockedError() {
   return new HttpError(
     403,
     "daily_locked",
-    "That is a daily set that has not ended yet. It can be played as practice after the 17:00 UTC reset.",
+    "That daily set is still running. You can play it as practice after the 17:00 UTC reset.",
   );
 }
 

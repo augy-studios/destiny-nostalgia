@@ -32,7 +32,7 @@ export function gameOf(id) {
     gameDefinition = getGame(id);
   }
   if (!gameDefinition) {
-    throw new HttpError(400, "unknown_game", "That game does not exist.");
+    throw new HttpError(400, "unknown_game", "We don't recognise that game.");
   }
   return gameDefinition;
 }
@@ -42,10 +42,10 @@ export function gameOf(id) {
 export function seedFor(gameDefinition, text) {
   const seed = parseSeed(text);
   if (!seed) {
-    throw new HttpError(400, "bad_seed", "That seed could not be read.");
+    throw new HttpError(400, "bad_seed", "Couldn't read that seed.");
   }
   if (seed.code !== gameDefinition.code) {
-    throw new HttpError(400, "bad_seed", "That seed is for another game.");
+    throw new HttpError(400, "bad_seed", "That seed is for a different game.");
   }
   return seed;
 }
@@ -84,7 +84,7 @@ export async function readLog(value) {
     }
   }
   if (!log) {
-    throw new HttpError(400, "bad_log", "That game's log could not be read.");
+    throw new HttpError(400, "bad_log", "Couldn't read that game's record.");
   }
   if (packed.length > MAX_PACKED) {
     throw new HttpError(413, "log_too_big");
@@ -158,7 +158,7 @@ export function checkTurnDeadlines(gameDefinition, traceResult) {
       const action = frame.entry[2];
       const isTooLate = frame.time > openedTime + maximumMilliseconds + LATE_SLACK_MILLISECONDS;
       if (isTooLate && !isLateActionAllowed(action)) {
-        throw new HttpError(409, "too_slow", "An answer came after time ran out.");
+        throw new HttpError(409, "too_slow", "An answer came in after time ran out.");
       }
     }
     const isOpenNow = isStateOpen(gameDefinition, frame.state);
@@ -179,17 +179,17 @@ export function checkTurnDeadlines(gameDefinition, traceResult) {
 export function judge(gameDefinition, seed, context, log, elapsedMilliseconds) {
   const { summary, result, state, traceResult } = replayLog(gameDefinition, seed, context, log, { isStrict: true });
   if (!result) {
-    throw new HttpError(400, "unfinished", "That game was not played to the end.");
+    throw new HttpError(400, "unfinished", "That game wasn't played to the end.");
   }
 
   if (summary.endTime > RULES.MAX_GAME_MILLISECONDS) {
-    throw new HttpError(409, "over_time", "That game ran longer than a game can.");
+    throw new HttpError(409, "over_time", "That game ran longer than a game is allowed to.");
   }
   if (summary.endTime > elapsedMilliseconds + EARLY_SLACK_MILLISECONDS) {
-    throw new HttpError(409, "clock", "That game claims more time than had passed.");
+    throw new HttpError(409, "clock", "That game claims more time than actually passed.");
   }
   if (elapsedMilliseconds > summary.endTime + FINISH_SLACK_MILLISECONDS) {
-    throw new HttpError(409, "over_time", "That game took far longer than its log says.");
+    throw new HttpError(409, "over_time", "That game took far longer than its record says.");
   }
 
   let quickestTurnMilliseconds = RULES.MIN_TURN_MILLISECONDS;
@@ -197,7 +197,7 @@ export function judge(gameDefinition, seed, context, log, elapsedMilliseconds) {
     quickestTurnMilliseconds = gameDefinition.minTurnMilliseconds;
   }
   if (summary.turns.some((turn) => { return turn.milliseconds < quickestTurnMilliseconds; })) {
-    throw new HttpError(409, "too_fast", "A turn came quicker than anyone can play it.");
+    throw new HttpError(409, "too_fast", "An answer came in faster than anyone could play it.");
   }
   checkTurnDeadlines(gameDefinition, traceResult);
   return { summary, result, state, traceResult };

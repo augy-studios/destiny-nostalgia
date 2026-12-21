@@ -110,7 +110,7 @@ const TURN_CALLS_PER_WINDOW = 200;
 function turnGameOf(gameId) {
   const gameDefinition = getGame(gameId);
   if (gameDefinition === null || !gameDefinition.serverTurns) {
-    throw new HttpError(400, "unknown_game", "That game does not hand out its turns here.");
+    throw new HttpError(400, "unknown_game", "That game can't be played here. Start it from the games page.");
   }
   return gameDefinition;
 }
@@ -140,7 +140,7 @@ async function checkpointLog(checkpoint) {
   }
   const log = await unpackLog(checkpoint.packedPrefix);
   if (!log) {
-    throw new HttpError(409, "bad_turn", "That game's turns could not be read. Start a new one.");
+    throw new HttpError(409, "bad_turn", "We couldn't read that game. Start a new one.");
   }
   return log;
 }
@@ -172,7 +172,7 @@ function openFramesOfTurn(gameDefinition, traceResult, turnIndex) {
 
 // The 409 for a call that does not follow the turns as handed out.
 function badTurnError() {
-  return new HttpError(409, "bad_turn", "That turn was not handed out by the server. Start a new game.");
+  return new HttpError(409, "bad_turn", "We can't check that answer. Start a new game.");
 }
 
 // The game's turn limit in milliseconds, or null for a game with none.
@@ -275,7 +275,7 @@ async function storeOrMatch(gameId, key, storedText, intended) {
   }
   const standing = await checkpointNow(gameId, key);
   if (standing === null) {
-    throw new HttpError(409, "already_finished", "That game is already finished.");
+    throw new HttpError(409, "already_finished", "That game is already over.");
   }
   if (!isSameProgress(standing, intended)) {
     throw badTurnError();
@@ -288,7 +288,7 @@ function dayOverError() {
   return new HttpError(
     409,
     "day_over",
-    `That set ended at the ${RESET_HOUR_UTC}:00 UTC reset, so this run can't go on. Today's new set is ready.`,
+    `That set ended at the ${RESET_HOUR_UTC}:00 UTC reset, so you can't carry on with this run. Today's new set is ready.`,
   );
 }
 
@@ -339,24 +339,24 @@ export default endpoint("POST", async ({ request, body }) => {
     game = games[0];
   }
   if (game === null) {
-    throw new HttpError(404, "not_found", "That game does not exist.");
+    throw new HttpError(404, "not_found", "We couldn't find that game.");
   }
   if (game.client_key !== key) {
     throw new HttpError(403, "not_yours", "That game was started in a different browser.");
   }
   if (game.finished_at) {
-    throw new HttpError(409, "already_finished", "That game is already finished.");
+    throw new HttpError(409, "already_finished", "That game is already over.");
   }
   // Milliseconds since the server started the game (never below 0, should
   // the database's clock be a little ahead of this one).
   const nowOffset = Math.max(0, Date.now() - Date.parse(game.started_at));
   if (nowOffset > EXPIRES_MILLISECONDS) {
-    throw new HttpError(410, "expired", "That game started more than 6 hours ago.");
+    throw new HttpError(410, "expired", "That game started more than 6 hours ago, so it's timed out.");
   }
 
   const storedGameDefinition = turnGameOf(game.game);
   if (storedGameDefinition.rulesVersion !== game.rules_version) {
-    throw new HttpError(409, "rules_changed", "The game was updated while you played. Start a new one.");
+    throw new HttpError(409, "rules_changed", "The game got an update while you were playing. Start a new one.");
   }
   // The game's definition with this run's turn limit (the Daily's 25
   // seconds, or the time an online Unlimited run chose at its start).
@@ -431,7 +431,7 @@ export default endpoint("POST", async ({ request, body }) => {
   // (the turn scores 0). The browser sends it again without the answer.
   const isLate = isLateTurn(gameDefinition, openedOffsets[lockedTurn], nowOffset);
   if (isLate && !isLoneLock(gameDefinition, log, storedLog.length)) {
-    throw new HttpError(409, "too_slow", "Time ran out on that prompt before the answer arrived, so it scores 0.");
+    throw new HttpError(409, "too_slow", "Time ran out before your answer got through, so that prompt scores 0.");
   }
   // The log's own clock too, as finish.js's judge will hold it: a send more
   // than the limit and 2.5 s after its turn opened is refused now (409

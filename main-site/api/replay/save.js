@@ -35,10 +35,10 @@ function refuseTodaysSet(gameDefinition, context) {
     day = gameDefinition.contextDay(context);
   } catch (error) {
     // A context the game cannot read is as unusable as a bad log.
-    throw new HttpError(400, "bad_replay", "That replay could not be read.");
+    throw new HttpError(400, "bad_replay", "Couldn't read that replay.");
   }
   if (typeof day === "string" && day >= dayOf()) {
-    throw new HttpError(403, "daily_locked", `Today's set can be shared after the ${RESET_HOUR_UTC}:00 UTC reset.`);
+    throw new HttpError(403, "daily_locked", `You can share today's set after the ${RESET_HOUR_UTC}:00 UTC reset.`);
   }
 }
 
@@ -73,7 +73,7 @@ export default endpoint("POST", async ({ request, body }) => {
   const sentContext = cleanContext(body.context, 8000);
   refuseTodaysSet(gameDefinition, sentContext);
   if (typeof body.packed !== "string") {
-    throw new HttpError(400, "bad_replay", "Only a finished game can be shared.");
+    throw new HttpError(400, "bad_replay", "You can only share a finished game.");
   }
   const { log, packed } = await readLog(body.packed);
 
@@ -88,10 +88,10 @@ export default endpoint("POST", async ({ request, body }) => {
     if (error instanceof HttpError) {
       throw error;
     }
-    throw new HttpError(400, "bad_replay", "That replay could not be read.");
+    throw new HttpError(400, "bad_replay", "Couldn't read that replay.");
   }
   if (!isOver) {
-    throw new HttpError(400, "bad_replay", "Only a finished game can be shared.");
+    throw new HttpError(400, "bad_replay", "You can only share a finished game.");
   }
 
   // A clash with another replay's id is all but impossible at 57^7, and is

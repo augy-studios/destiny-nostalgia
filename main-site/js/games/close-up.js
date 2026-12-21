@@ -269,9 +269,9 @@ export async function checkedContext(game, rows, seed, fetchFunction = globalThi
 // "Legendary" or "Exotic"; "All" keeps the original wording.
 function notEnoughMessage(variantLabel) {
   if (variantLabel === "All") {
-    return "There are not enough weapons with pictures to make a game yet.";
+    return "There aren't enough weapons with pictures to make a game yet.";
   }
-  return `There are not enough ${variantLabel} weapons with pictures to make a game yet.`;
+  return `There aren't enough ${variantLabel} weapons with pictures to make a game yet.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -329,7 +329,7 @@ function readQuestion(rawPicture) {
 function questionFromPicture(rawPicture) {
   const picture = readQuestion(rawPicture);
   if (!picture) {
-    throw new Error("This game's pictures are damaged.");
+    throw new Error("Something's wrong with this game's pictures. Try starting a new game.");
   }
   let slug = null;
   if (typeof picture.s === "string") {
@@ -400,17 +400,17 @@ export function makeCloseUpGame({ id, code, title, tiers, variantLabel }) {
     // context is missing or damaged.
     setup(seed, context) {
       if (context === null || context === undefined || context.v !== CONTEXT_VERSION) {
-        throw new Error("This game's pictures are missing. Reload the page to update the site.");
+        throw new Error("This game's pictures didn't load. Reload the page and try again.");
       }
       if (!Array.isArray(context.q) || !context.q.length || context.q.length > 30) {
-        throw new Error("This game's pictures are missing. Reload the page to update the site.");
+        throw new Error("This game's pictures didn't load. Reload the page and try again.");
       }
       const questions = context.q.map(questionFromPicture);
       // The spares: none in a context made before swaps existed.
       let spares = [];
       if (context.p !== undefined) {
         if (!Array.isArray(context.p) || context.p.length > SPARES) {
-          throw new Error("This game's pictures are damaged.");
+          throw new Error("Something's wrong with this game's pictures. Try starting a new game.");
         }
         spares = context.p.map(questionFromPicture);
       }
@@ -507,10 +507,10 @@ export function makeCloseUpGame({ id, code, title, tiers, variantLabel }) {
 
     describeAction(action) {
       if (action.next) {
-        return "next picture";
+        return "went to the next picture";
       }
       if (action.swap) {
-        return "picture didn't load, swapped weapon";
+        return "the picture didn't load, so the game swapped in another weapon";
       }
       if (action.giveUp) {
         return "gave up";
@@ -550,7 +550,7 @@ export function makeCloseUpGame({ id, code, title, tiers, variantLabel }) {
     async localContext(seed) {
       const rows = await savedWeapons();
       if (!rows || !rows.length) {
-        throw new Error("This game needs the weapons list. Open the info base's Weapons tab once while online, then it works offline too.");
+        throw new Error("This game needs the weapons list. Open the Weapons tab in the info base once while you're online and it'll work offline too.");
       }
       const context = game.contextFor(rows, seed);
       if (!context) {
@@ -655,11 +655,11 @@ export function boardHtml(state, { replay = false } = {}) {
   // Once the picture is closed, the answer and what it scored.
   let reveal = "";
   if (isLocked) {
-    let note = "Not found: 0 of 1000.";
+    let note = "You didn't get this one. 0 out of 1,000.";
     if (result.solved) {
-      note = `Right at zoom ${result.guesses.length}: +${POINTS[result.guesses.length - 1]} of 1000, before speed.`;
+      note = `You got it at zoom ${result.guesses.length}. ${POINTS[result.guesses.length - 1]} out of 1,000, before the speed bonus.`;
     } else if (result.gaveUp) {
-      note = "Given up: 0 of 1000.";
+      note = "You gave up. 0 out of 1,000.";
     }
     const gameNames = question.games
       .map((gameCode) => {

@@ -845,7 +845,7 @@ async function shareOpenPage() {
   if (outcome === "copied") {
     toast("Link copied.", { kind: "ok" });
   } else if (outcome === "failed") {
-    toast("Could not share or copy the link.", { kind: "error" });
+    toast("Couldn't share or copy the link.", { kind: "error" });
   }
 }
 
@@ -1102,7 +1102,7 @@ function gearPendingHtml(table) {
   let messageText = gearState.failed;
   let iconName = "alert";
   if (gearState.offline) {
-    messageText = `You are offline and no ${CATEGORY_LABELS[table].toLowerCase()} are saved yet. Open this tab once with a connection and it will be kept for later.`;
+    messageText = `You're offline, and there are no ${CATEGORY_LABELS[table].toLowerCase()} saved on this device yet. Open this tab once while you're online and they'll be here next time.`;
     iconName = "wifiOff";
   }
   return `
@@ -1207,12 +1207,12 @@ function renderListBody() {
       let noticeHtml;
       let iconName = "alert";
       if (state.offline) {
-        noticeHtml = "You are offline and nothing is saved yet. Open the info base once with a connection and it will be kept for later.";
+        noticeHtml = "You're offline, and nothing is saved on this device yet. Open the info base once while you're online and it'll be here next time.";
         iconName = "wifiOff";
       } else {
         let failedText = state.failed;
         if (isMissing(failedText)) {
-          failedText = "The info base could not be loaded.";
+          failedText = "Couldn't load the info base.";
         }
         noticeHtml = escapeHtml(failedText);
       }
@@ -1270,7 +1270,7 @@ function renderListBody() {
   if (hasSearchText) {
     let foundText = "Not in the other categories either.";
     if (otherCategories.length) {
-      foundText = "Found in other categories:";
+      foundText = "Other categories have matches, though.";
     }
     const otherChipsHtml = otherCategories
       .map(([id, label, matchCount]) => {
@@ -1542,7 +1542,7 @@ function renderBungieFilters() {
   }
   let syncedNote = "";
   if (bungie.synced) {
-    syncedNote = `, last synced ${formatShortDate(bungie.synced)}`;
+    syncedNote = ` Last synced ${formatShortDate(bungie.synced)}.`;
   }
   const kindChipsHtml = BUNGIE_KINDS.map(([id, label]) => {
     let kindCount = null;
@@ -1559,7 +1559,7 @@ function renderBungieFilters() {
     typesRowHtml = itemTypesRow();
   }
   slot.innerHTML = `
-    <p class="muted ib-note">Straight from Bungie's game files${escapeHtml(syncedNote)}. Searched live, so it needs a connection.</p>
+    <p class="muted ib-note">Straight from Bungie's game files.${escapeHtml(syncedNote)} It's searched live, so you'll need a connection.</p>
     <div class="ib-filter" role="group" aria-label="Kind">
       <span class="ib-filter-label">Kind</span>
       <div class="ib-chips">
@@ -1627,7 +1627,7 @@ function renderBungieList() {
     let messageText = bungie.failed;
     let iconName = "alert";
     if (bungie.offline) {
-      messageText = "Bungie data is searched live, so it needs a connection. The rest of the info base works offline.";
+      messageText = "Bungie data is searched live, so you'll need a connection. The rest of the info base works offline.";
       iconName = "wifiOff";
     }
     cards.innerHTML = `
@@ -1650,7 +1650,7 @@ function renderBungieList() {
   cards.setAttribute("aria-busy", String(bungie.loading));
   if (!bungie.rows.length) {
     count.textContent = `No entries in ${where}`;
-    let emptyText = "Nothing here yet. Run the Bungie sync to fill it.";
+    let emptyText = "Nothing here yet. It fills up once the Bungie sync has been run.";
     if (state.query.trim() || state.game !== "all") {
       emptyText = "Nothing matches that.";
     }
@@ -2154,9 +2154,9 @@ async function openBungieEntry(id, { push = true } = {}) {
     const isNotFound = readErrorField(error, "status") === 404;
     let messageText;
     if (isNotFound) {
-      messageText = "That entry is not in the Bungie data. The next sync may have removed it.";
+      messageText = "We can't find that entry in the Bungie data. The latest sync may have removed it.";
     } else {
-      messageText = errorText(error, "Bungie data is searched live, so it needs a connection.");
+      messageText = errorText(error, "Bungie data is searched live, so you'll need a connection.");
     }
     let iconName = "alert";
     if (readErrorField(error, "code") === "offline") {
@@ -2909,7 +2909,7 @@ function bind() {
     const copyButton = event.target.closest(".ib-copy");
     if (copyButton) {
       const didCopy = await copyText(copyButton.dataset.copy);
-      let toastMessage = "Could not copy that.";
+      let toastMessage = "Couldn't copy that.";
       let toastKind = "error";
       if (didCopy) {
         toastMessage = "Copied.";

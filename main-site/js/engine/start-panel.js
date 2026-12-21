@@ -159,7 +159,7 @@ export function mountStartPanel(element, { game, onStart, label = "Play", varian
       <div class="start-seed stack" id="${id}Box" hidden>
         <label class="field-label" for="${id}">Seed</label>
         <input class="field" id="${id}" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${escapeHtml(seedPlaceholderCode)}-XXXX-XXXX" aria-describedby="${id}Note">
-        <p class="muted start-note" id="${id}Note">Games played from a pasted seed are not ranked. You can still play them and watch their replays.</p>
+        <p class="muted start-note" id="${id}Note">A game from a pasted seed isn't ranked, but you can still play it and watch the replay.</p>
       </div>
       <p class="start-error" role="alert" hidden></p>
       </div>

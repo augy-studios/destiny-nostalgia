@@ -1190,7 +1190,7 @@ export function boardHtml(state, info) {
   if (!isShowingLocked) {
     let sentHtml = `<p class="dn-reveal-sent muted">Nothing sent yet.</p>`;
     if (typeof state.pending === "string" && state.pending !== "") {
-      sentHtml = `<p class="dn-reveal-sent">Sent: <strong>${escapeHtml(state.pending)}</strong> (${triesText(state.sends)})</p>`;
+      sentHtml = `<p class="dn-reveal-sent">Sent <strong>${escapeHtml(state.pending)}</strong> (${triesText(state.sends)})</p>`;
     }
     return `<div class="dn-reveal"><h3 class="dn-reveal-heading" tabindex="-1">${escapeHtml(label)}</h3>${questionHtml}${sentHtml}${journeyHtml(state, lockedCount)}</div>`;
   }
@@ -1202,28 +1202,28 @@ export function boardHtml(state, info) {
   if (typeof answer !== "string") {
     answer = "";
   }
-  let saidHtml = `<p>No answer: time ran out.</p>`;
+  let saidHtml = `<p>No answer. Time ran out.</p>`;
   if (answer !== "") {
     let triesNote = "";
     if (Number.isInteger(lockedResult.tries) && lockedResult.tries > 0) {
       triesNote = ` (${triesText(lockedResult.tries)})`;
     }
-    saidHtml = `<p>Said <strong>${escapeHtml(answer)}</strong>${triesNote}</p>`;
+    saidHtml = `<p>Answered <strong>${escapeHtml(answer)}</strong>${triesNote}</p>`;
   }
   let resultHtml = "";
   let picksHtml = "";
   if (hasContext) {
     const reveal = revealView({ q: state.prompts, b: state.bonus }, state, promptIndex);
     if (reveal.isBonus) {
-      let bonusWord = "Not right";
+      let bonusWord = "Not quite.";
       if (reveal.isRight) {
-        bonusWord = "Right";
+        bonusWord = "Right!";
       }
-      resultHtml = `<p class="dn-bonus">${bonusWord}: the answer was <strong>${escapeHtml(reveal.rightAnswer)}</strong> (+${reveal.distance} boost)</p>`;
+      resultHtml = `<p class="dn-bonus">${bonusWord} It was <strong>${escapeHtml(reveal.rightAnswer)}</strong> (+${reveal.distance} boost)</p>`;
     } else if (reveal.isRight) {
-      resultHtml = `<p><span class="dn-tier" data-tier="${escapeHtml(reveal.tier)}">${escapeHtml(reveal.tierLabel)}</span> flew +${reveal.distance}</p>`;
+      resultHtml = `<p><span class="dn-tier" data-tier="${escapeHtml(reveal.tier)}">${escapeHtml(reveal.tierLabel)}</span> answer, worth +${reveal.distance}</p>`;
     } else {
-      resultHtml = `<p class="dn-callout">Nothing that fits: +0</p>`;
+      resultHtml = `<p class="dn-callout">Nothing fit, so the ship stalled (+0)</p>`;
     }
     if (!reveal.isBonus && names !== null) {
       const commonNames = reveal.commonIds
@@ -1275,11 +1275,12 @@ function journeyHtml(state, lockedCount) {
   }
   const distance = distanceFlown(state, lockedCount);
   const reachedStop = describeDistance(distance).reachedStop;
-  let placeText = `reached ${reachedStop.title}`;
+  const distanceText = distance.toLocaleString("en-GB");
+  let journeyText = `The ship has flown ${distanceText} and reached ${reachedStop.title}.`;
   if (distance > ROUTE_END) {
-    placeText = `${(distance - ROUTE_END).toLocaleString("en-GB")} past ${reachedStop.title}, beyond the edge`;
+    journeyText = `The ship has flown ${distanceText}. That's ${(distance - ROUTE_END).toLocaleString("en-GB")} past ${reachedStop.title}, beyond the edge of the system.`;
   }
-  return `<p class="dn-journey-line">Distance ${distance.toLocaleString("en-GB")}: ${escapeHtml(placeText)}</p>`;
+  return `<p class="dn-journey-line">${escapeHtml(journeyText)}</p>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1426,7 +1427,7 @@ export async function loadKindEntries(kind) {
 
 // The error for a context the rules cannot read.
 function damagedError() {
-  return new Error("This Destinillion set is damaged.");
+  return new Error("Something's wrong with this Destinillion set.");
 }
 
 // Whether a value is a whole number from 0 up.
@@ -1673,7 +1674,7 @@ const sharedRules = {
         return "locked in";
       }
       if (action.next === true) {
-        return "next prompt";
+        return "went to the next prompt";
       }
     }
     return "";
@@ -1693,7 +1694,7 @@ async function serverLibrary() {
 // Server only: the 503 error for "no set can be built from the data".
 async function noSetError() {
   const { HttpError } = await import("../../api/_lib/http.js");
-  return new HttpError(503, "no_set", "There aren't enough info base rows to build a Destinillion set right now.");
+  return new HttpError(503, "no_set", "There aren't enough info base entries to build a Destinillion set right now.");
 }
 
 // Server only: a practice or Unlimited set for a seed: random templates,
@@ -1729,7 +1730,7 @@ const destinillion = {
   id: "destinillion",
   code: "DN",
   title: "Destinillion",
-  blurb: "Name anything that fits. The rarer your answer, the further it flies you.",
+  blurb: "Name anything that fits. The rarer your answer, the further your ship flies.",
   art: "/images/games/destinillion.webp",
   variants: ["destinillion", "destinillion-unlimited"],
   variantLegend: "Mode",
@@ -1925,11 +1926,11 @@ export const destinillionUnlimited = {
     try {
       data = await loadLocalData();
     } catch {
-      throw new Error("Unlimited needs the info base's lists. Open the info base once while online, then it works offline too.");
+      throw new Error("Unlimited needs the info base lists. Open the info base once while you're online and it'll work offline too.");
     }
     const context = buildContext(data, seed, destinillionUnlimited.id, { mode: "u", exclude: [], questions: [] });
     if (context === null) {
-      throw new Error("There aren't enough saved info base rows to build a set offline.");
+      throw new Error("There aren't enough saved info base entries to build a set offline.");
     }
     return context;
   },

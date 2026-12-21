@@ -22,7 +22,7 @@ const BOARDS = {
     label: "Today",
     board: "daily",
     daysBack: 0,
-    about: "Today's set: each name's first run.",
+    about: "Each name's first run today.",
     head: ["#", "Name", "Score", "Turns", "Time"],
     row: (entry) => {
       return [entry.rank, entry.name, entry.score.toLocaleString(), entry.turns, formatMilliseconds(entry.duration_ms)];
@@ -32,7 +32,7 @@ const BOARDS = {
     label: "Yesterday",
     board: "daily",
     daysBack: 1,
-    about: "Yesterday's set: each name's first run.",
+    about: "Each name's first run yesterday.",
     head: ["#", "Name", "Score", "Turns", "Time"],
     row: (entry) => {
       return [entry.rank, entry.name, entry.score.toLocaleString(), entry.turns, formatMilliseconds(entry.duration_ms)];
@@ -41,8 +41,8 @@ const BOARDS = {
   best: {
     label: "Best",
     board: "best",
-    about: "Each name's single best game.",
-    dailyAbout: "Each name's best single day.",
+    about: "Each name's best game.",
+    dailyAbout: "Each name's best day.",
     head: ["#", "Name", "Score", "Turns", "Time"],
     row: (entry) => {
       return [entry.rank, entry.name, entry.score.toLocaleString(), entry.turns, formatMilliseconds(entry.duration_ms)];
@@ -51,8 +51,8 @@ const BOARDS = {
   total: {
     label: "Total",
     board: "total",
-    about: "Every ranked game added up under a name.",
-    dailyAbout: "Every day's run added up under a name.",
+    about: "All of a name's ranked games added together.",
+    dailyAbout: "All of a name's daily runs added together.",
     head: ["#", "Name", "Total", "Games", "Best"],
     row: (entry) => {
       return [entry.rank, entry.name, entry.total.toLocaleString(), entry.games, entry.best.toLocaleString()];
@@ -187,8 +187,8 @@ function frame() {
     root.innerHTML = `
       <div class="boards">
         <header class="page-head"><div><p class="section-label">Leaderboards</p><h1 class="page-title">Leaderboards</h1></div></header>
-        <p class="page-sub">Who knows the most about Destiny. Scores arrive with the first game.</p>
-        <div class="empty panel"><p>No scores yet.</p><p class="muted">Games are on their way. Scores will show up here once the first one is out.</p></div>
+        <p class="page-sub">See who knows Destiny best.</p>
+        <div class="empty panel"><p>No scores yet.</p><p class="muted">Games are on their way, and scores will show up here once the first one's out.</p></div>
       </div>`;
     return false;
   }
@@ -213,7 +213,7 @@ function frame() {
   root.innerHTML = `
     <div class="boards stack">
       <header class="page-head"><div><p class="section-label">Leaderboards</p><h1 class="page-title">Leaderboards</h1></div></header>
-      <p class="page-sub">Who knows the most about Destiny. Scores arrive with the first game.</p>
+      <p class="page-sub">See who knows Destiny best.</p>
       <div class="boards-controls">
       ${gameControlsMarkup}
       <div class="segmented" id="boardKinds" role="tablist" aria-label="Board">${boardButtonsMarkup}</div>
@@ -337,15 +337,16 @@ async function boardPath(gameId, boardSpec) {
   return path;
 }
 
-// The note beside "Scores": what the board counts, and for a daily board,
-// which day's set it is.
+// The note beside "Scores" (inside its heading, so kept to one short
+// phrase): what the board counts, and for a daily board, which day's set it
+// is.
 function boardNote(boardSpec, game, day) {
   let note = boardSpec.about;
   if (game && game.daily && boardSpec.dailyAbout) {
     note = boardSpec.dailyAbout;
   }
   if (boardSpec.board === "daily" && typeof day === "string") {
-    note = `${note} The set of ${formatDay(day)}.`;
+    note = `Each name's first run on the ${formatDay(day)} set.`;
   }
   return note;
 }
@@ -402,9 +403,9 @@ async function load() {
     lastEntries = null;
     let errorMessage = "";
     if (error.code === "offline") {
-      errorMessage = "The leaderboards need a connection.";
+      errorMessage = "You need a connection to see the leaderboards.";
     } else {
-      errorMessage = errorText(error, "The leaderboards need a connection.");
+      errorMessage = errorText(error, "You need a connection to see the leaderboards.");
     }
     bodyElement.innerHTML = `<div class="empty"><p>${escapeHtml(errorMessage)}</p><button class="btn btn-quiet small" type="button" data-retry><span data-icon="refresh"></span>Try again</button></div>`;
     hydrateIcons(bodyElement);

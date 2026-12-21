@@ -34,7 +34,7 @@ const CATEGORIES = {
 const GAME_LABELS = { d1: "Destiny 1", d2: "Destiny 2" };
 const STATUS_LABELS = { pending: "Pending", approved: "Approved", rejected: "Rejected" };
 const STATUS_KIND = { pending: "warn", approved: "ok", rejected: "error" };
-const OFFLINE_TEXT = "Accounts need a connection.";
+const OFFLINE_TEXT = "You need to be online to use accounts.";
 // Pictures are shrunk so their longest side is at most this many pixels.
 const MAX_IMAGE_SIDE_PIXELS = 1600;
 // Pictures larger than this many bytes (5 MB) are not uploaded.
@@ -319,14 +319,14 @@ function registerForm() {
     <form class="stack" data-form="register" autocomplete="on">
       <label class="field-label" for="rgUser">Username</label>
       <input class="field" id="rgUser" name="username" autocomplete="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" aria-describedby="rgUserHint">
-      <p class="hint muted" id="rgUserHint">3 to 30 letters, numbers or underscores. Saved in lowercase.</p>
+      <p class="hint muted" id="rgUserHint">Use 3 to 30 letters, numbers or underscores. We save it in lowercase.</p>
       <label class="field-label" for="rgName">Display name</label>
       <input class="field" id="rgName" name="display_name" autocomplete="nickname" required maxlength="40">
       <label class="field-label" for="rgEmail">Email</label>
       <input class="field" id="rgEmail" name="email" type="email" autocomplete="email" required maxlength="200">
       <label class="field-label" for="rgPass">Password</label>
       <input class="field" id="rgPass" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="72" aria-describedby="rgPassHint">
-      <p class="hint muted" id="rgPassHint">At least 10 characters, mixing letters with numbers or symbols (or 16 or more characters). <span id="rgStrength"></span></p>
+      <p class="hint muted" id="rgPassHint">Use at least 10 characters, mixing letters with numbers or symbols. Or just make it 16 characters or longer. <span id="rgStrength"></span></p>
       <button class="btn btn-primary" type="submit">${icon("plus")} Create account</button>
     </form>`;
 }
@@ -344,8 +344,8 @@ function waitingHtml() {
   return `
     <div class="panel stack account-card">
       <h3 class="account-title">Waiting for approval</h3>
-      <p>Your account${usernameHtml} has been created. An admin needs to approve it before you can sign in and write questions.</p>
-      <p class="muted">Come back later and sign in. There is nothing else to do.</p>
+      <p>Your account${usernameHtml} is all set up. An admin has to approve it before you can sign in and write questions.</p>
+      <p class="muted">Check back later and sign in. There's nothing else you need to do.</p>
       <div class="row">
         <button class="btn" type="button" data-act="back-to-signin">${icon("chevronLeft")} Back to sign in</button>
         ${signOutButtonHtml}
@@ -564,11 +564,11 @@ function questionsHtml() {
   if (myQuestions.length === 0) {
     let emptyNote = "";
     if (user.is_admin) {
-      emptyNote = "As an admin, yours go live at once.";
+      emptyNote = "As an admin, yours go live straight away.";
     } else {
-      emptyNote = "New questions wait for an admin to review them.";
+      emptyNote = "An admin checks new questions before they go live.";
     }
-    return `${head}<div class="empty">You have not written any questions yet. ${emptyNote}</div>`;
+    return `${head}<div class="empty">You haven't written any questions yet. ${emptyNote}</div>`;
   }
   const cardsHtml = myQuestions
     .map((question) => {
@@ -667,7 +667,7 @@ function editorHtml() {
 
   let reviewNoticeHtml = "";
   if (draft.mode === "mine" && !user.is_admin) {
-    reviewNoticeHtml = `<p class="muted">Your question is reviewed by an admin before it appears in games. Editing one puts it back in the queue.</p>`;
+    reviewNoticeHtml = `<p class="muted">An admin reviews your question before it shows up in games. If you edit it later, it goes back for another look.</p>`;
   }
 
   const categoryOptionsHtml = Object.entries(CATEGORIES)
@@ -748,13 +748,13 @@ function editorHtml() {
           <button class="btn small" type="button" data-act="pick-image" aria-describedby="qImgLabel">${icon("image")} ${chooseImageLabel}</button>
           ${removeImageButtonHtml}
         </div>
-        <p class="hint muted">Shrunk to 1600 pixels on the longest side and saved as webp before upload. 5 MB at most.</p>
+        <p class="hint muted">We shrink it to 1600 pixels on the longest side and save it as webp before uploading. 5 MB max.</p>
         <label class="field-label" for="qCredit">Image credit (optional)</label>
         <input class="field" id="qCredit" name="image_credit" maxlength="80" value="${escapeHtml(draft.image_credit)}">
       </div>
 
       <fieldset class="q-choice-box stack">
-        <legend class="field-label">Answer choices (pick the correct one)</legend>
+        <legend class="field-label">Answer choices (pick the right one)</legend>
         <div id="qChoices" class="stack">${choiceRows(draft.choices, draft.answer)}</div>
         <div><button class="btn small" type="button" data-act="add-choice" ${addChoiceDisabledAttribute}>${icon("plus")} Add choice</button></div>
       </fieldset>
@@ -779,7 +779,7 @@ function editorHtml() {
         label: "Needs paid content (optional)",
         value: draft.requires,
         shown: requiresShownText,
-        empty: "Free to play: no release needed.",
+        empty: "Free to play, no release needed.",
         pick: "pick-req",
         clear: "clear-req",
         choose: "Choose release",
@@ -1043,10 +1043,10 @@ function checkForm() {
     return choice.toLowerCase();
   });
   if (new Set(lowercaseChoices).size !== choices.length) {
-    return "Choices must all be different.";
+    return "Each choice needs to be different.";
   }
   if (draft.answer < 0 || draft.answer >= choices.length) {
-    return "Mark which choice is correct.";
+    return "Pick which choice is the right one.";
   }
   if (draft.infobase_ref.trim() && !/^[a-z_]+:[a-z0-9-]+$/i.test(draft.infobase_ref.trim())) {
     return "The info base link must look like table:slug.";
@@ -1150,7 +1150,7 @@ async function putImage(url, blob) {
     throw new ApiError(0, "offline", OFFLINE_TEXT);
   }
   if (!response.ok) {
-    throw new ApiError(response.status, "upload_failed", "The image did not upload. Try again.");
+    throw new ApiError(response.status, "upload_failed", "Couldn't upload the image. Try again.");
   }
 }
 
@@ -1225,7 +1225,7 @@ async function pickImage(file) {
     return;
   }
   if (!file.type.startsWith("image/")) {
-    formError("Choose an image file.");
+    formError("Pick an image file.");
     return;
   }
   formError("");
@@ -1239,7 +1239,7 @@ async function pickImage(file) {
     editor.blobUrl = URL.createObjectURL(blob);
     refreshBody();
   } catch {
-    formError("That image could not be read or is too large. Try a smaller one.");
+    formError("Couldn't read that image, or it's too big. Try a smaller one.");
   }
 }
 
@@ -1260,7 +1260,7 @@ function passwordHtml() {
       <input class="field" id="pwCur" name="current" type="password" autocomplete="current-password" required maxlength="200">
       <label class="field-label" for="pwNew">New password</label>
       <input class="field" id="pwNew" name="next" type="password" autocomplete="new-password" required minlength="10" maxlength="72">
-      <p class="hint muted">At least 10 characters, mixing letters with numbers or symbols (or 16 or more characters).</p>
+      <p class="hint muted">Use at least 10 characters, mixing letters with numbers or symbols. Or just make it 16 characters or longer.</p>
       <p class="form-error" id="pwError" role="alert" hidden></p>
       <div><button class="btn btn-primary" type="submit">${icon("check")} Change password</button></div>
     </form>`;
@@ -1417,7 +1417,7 @@ function reviewHtml() {
       }
       let noteHint = "";
       if (question.status === "pending") {
-        noteHint = " (needed to reject)";
+        noteHint = " (needed if you reject)";
       }
       const noteText = valueOrDefault(question.review_note, "");
       const note = `
@@ -1839,7 +1839,7 @@ async function onClick(event) {
     case "user-approve":
       return userAction(id, "approve");
     case "user-revoke":
-      if (!(await confirmDialog("Revoke this account?", "They are signed out and can no longer write questions.", "Revoke"))) {
+      if (!(await confirmDialog("Revoke this account?", "They'll be signed out and won't be able to write questions.", "Revoke"))) {
         return;
       }
       return userAction(id, "revoke");
@@ -1851,7 +1851,7 @@ async function onClick(event) {
     case "user-remove-admin":
       return userAction(id, "remove_admin");
     case "user-delete":
-      if (!(await confirmDialog("Delete this account?", "The account and its sign-ins are removed. Their questions stay.", "Delete"))) {
+      if (!(await confirmDialog("Delete this account?", "The account and its sign-ins get deleted. Their questions stay.", "Delete"))) {
         return;
       }
       return userDelete(id);
@@ -1861,7 +1861,7 @@ async function onClick(event) {
 // Asks for confirmation, then deletes a question on the server. `apply` is
 // called after a successful delete to drop the question from the local list.
 async function removeQuestion(path, title, apply) {
-  if (!(await confirmDialog(title, "The question and its image are removed for good.", "Delete"))) {
+  if (!(await confirmDialog(title, "The question and its image will be deleted for good.", "Delete"))) {
     return;
   }
   try {

@@ -161,9 +161,9 @@ function scheduleWeeks(data, now) {
 function savedNoteText(schedule) {
   const savedDay = new Date(schedule.checkedAt).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
   if (schedule.error && schedule.error.code === "offline") {
-    return `You're offline. This is the schedule saved on ${savedDay}.`;
+    return `You're offline, so this is the schedule saved on ${savedDay}.`;
   }
-  return `The schedule couldn't be checked just now. This is the copy saved on ${savedDay}.`;
+  return `Couldn't check for a newer schedule just now, so this is the copy saved on ${savedDay}.`;
 }
 
 // The date of a reset in the visitor's own time, such as "Wed 23 Dec".
@@ -328,7 +328,7 @@ function notesHtml(notes) {
   }
   if (notes.ironBanner) {
     parts.push(`
-      <p><strong>Iron Banner</strong> weapon bonus focus alternates between two groups each time it is active.</p>
+      <p><strong>Iron Banner</strong> swaps its bonus weapon focus between two groups each time it runs.</p>
       <ul class="week-groups">
         <li><strong>Group A:</strong> ${escapeHtml(notes.ironBanner.groupA.join(", "))}</li>
         <li><strong>Group B:</strong> ${escapeHtml(notes.ironBanner.groupB.join(", "))}</li>
@@ -426,7 +426,7 @@ function pageHtml(schedule) {
           ${weekFactsHtml(week)}
         </div>
       </section>
-      <p class="muted week-footnote">Weeks begin on Tuesday at 17:00 UTC. Times are in your own time zone.</p>
+      <p class="muted week-footnote">Weeks start on Tuesday at 17:00 UTC. Times shown are in your own time zone.</p>
       <section class="week-section" aria-labelledby="weekNotesTitle">
         <h3 class="section-label" id="weekNotesTitle">Good to know</h3>
         <div class="week-notes">${notesHtml(schedule.data.notes)}</div>
@@ -448,9 +448,9 @@ function failedPageHtml(error) {
   let iconName = "alert";
   if (error && error.code === "offline") {
     if (error.savedHasRunOut) {
-      messageText = "You're offline, and the schedule saved on this device has run out of weeks. It will update the next time you're online.";
+      messageText = "You're offline, and the schedule saved on this device is out of date. It'll update next time you're online.";
     } else {
-      messageText = "You're offline, and the weekly schedule hasn't been saved on this device yet. Open this page once while online and it will be kept for offline use.";
+      messageText = "You're offline, and the weekly schedule isn't saved on this device yet. Open this page once while you're online and it'll work offline too.";
     }
     iconName = "wifiOff";
   }

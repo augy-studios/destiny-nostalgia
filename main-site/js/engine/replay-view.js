@@ -13,7 +13,7 @@ import { ReplayController, SPEEDS, describeFrame } from "./replay.js";
 import { copySeed, readReplayLink, resolveReplayLink, shareReplay } from "./share.js";
 import { navigate } from "../router.js";
 
-const UNKNOWN_GAME = "This replay is for a game this version does not have.";
+const UNKNOWN_GAME = "This replay is for a game this version of the site doesn't have.";
 
 let replayController = null;
 let hiddenSections = [];
@@ -145,7 +145,7 @@ export function openReplay({ game, seed, context = {}, log, meta = {} }) {
   try {
     controller = new ReplayController({ definition, seed, context, log });
   } catch {
-    return message(replayElement, "That replay could not be read. It may be from an older version of the game.");
+    return message(replayElement, "We couldn't read that replay. It might be from an older version of the game.");
   }
   teardown();
   replayController = controller;
@@ -156,16 +156,20 @@ export function openReplay({ game, seed, context = {}, log, meta = {} }) {
     seedText = seed.text;
   }
   // "1,234 points", or for a game that names its score (definition.scoreLabel,
-  // such as Destinillion's "Distance") "3,550 flown".
+  // such as Destinillion's "Distance") "Flew 3,550".
   let scoreText = null;
   if (meta.score !== null && meta.score !== undefined) {
-    let scoreUnit = "points";
+    scoreText = `${Number(meta.score).toLocaleString()} points`;
     if (definition.scoreLabel === "Distance") {
-      scoreUnit = "flown";
+      scoreText = `Flew ${Number(meta.score).toLocaleString()}`;
     }
-    scoreText = `${Number(meta.score).toLocaleString()} ${scoreUnit}`;
   }
-  const subtitle = [meta.name, scoreText].filter(Boolean).join(", ");
+  // "Augy, 1,234 points", or "Augy flew 3,550" for a game that names its
+  // score ("Flew 3,550" alone when there is no name).
+  let subtitle = [meta.name, scoreText].filter(Boolean).join(", ");
+  if (definition.scoreLabel === "Distance" && meta.name && scoreText !== null) {
+    subtitle = `${meta.name} flew ${Number(meta.score).toLocaleString()}`;
+  }
   let subtitleSeparator = "";
   if (subtitle) {
     subtitleSeparator = ", ";
@@ -209,7 +213,7 @@ export function openReplay({ game, seed, context = {}, log, meta = {} }) {
           </div>
           <button class="btn btn-quiet replay-close" id="replayClose" type="button" aria-keyshortcuts="Escape"><span data-icon="close"></span>Done</button>
         </div>
-        <p class="replay-keys muted"><kbd>Space</kbd> play or pause, <kbd>Left</kbd> <kbd>Right</kbd> step, <kbd>Esc</kbd> done.</p>
+        <p class="replay-keys muted">Press <kbd>Space</kbd> to play or pause, <kbd>Left</kbd> and <kbd>Right</kbd> to step, and <kbd>Esc</kbd> to close.</p>
       </section>
     </div>`;
   hydrateIcons(replayElement);

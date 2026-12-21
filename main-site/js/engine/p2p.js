@@ -226,18 +226,18 @@ export function describePeerError(error) {
   }
   switch (errorType) {
     case "peer-unavailable":
-      return "Nobody is hosting with that code. Check it and try again.";
+      return "Nobody's hosting with that code. Check it and try again.";
     case "unavailable-id":
-      return "That code is already in use. Generate a new one.";
+      return "That code is already taken. Make a new one.";
     case "network":
     case "server-error":
     case "socket-error":
     case "socket-closed":
-      return "Cannot reach the pairing service. Everything else still works.";
+      return "Couldn't reach the pairing service. Everything else still works.";
     case "browser-incompatible":
-      return "This browser cannot make peer-to-peer connections.";
+      return "This browser can't make peer-to-peer connections.";
     default:
-      return "The connection failed.";
+      return "The connection didn't work. Try again.";
   }
 }
 

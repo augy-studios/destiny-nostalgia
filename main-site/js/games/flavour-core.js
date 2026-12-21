@@ -677,7 +677,7 @@ export function makeFlavourGame(config) {
     setup(seed, context, randomNumbers) {
       const hasNoQuestions = !context || context.v !== config.contextVersion || !Array.isArray(context.q) || !context.q.length;
       if (hasNoQuestions || context.q.length > 30) {
-        throw new Error("This game's questions are missing. Reload the page to update the site.");
+        throw new Error("This game's questions didn't load. Reload the page and try again.");
       }
       let points = context.p;
       if (points === null || points === undefined) {
@@ -685,7 +685,7 @@ export function makeFlavourGame(config) {
       }
       const isLegacy = config.legacyWeights !== null && points === 1;
       if (points !== config.pointsVersion && !isLegacy) {
-        throw new Error("This game's questions are newer than this page. Reload the page to update the site.");
+        throw new Error("This game is newer than the version of the site you have open. Reload the page to update.");
       }
       let weights = config.weights;
       if (isLegacy) {
@@ -694,7 +694,7 @@ export function makeFlavourGame(config) {
       const questions = context.q.map((raw) => {
         const checked = readQuestion(raw, points, config);
         if (!checked) {
-          throw new Error("This game's questions are damaged.");
+          throw new Error("Something's wrong with this game's questions. Try starting a new game.");
         }
         return questionState(checked, weights, config, randomNumbers);
       });
@@ -762,7 +762,7 @@ export function makeFlavourGame(config) {
 
     describeAction(action, state) {
       if (action.next) {
-        return "next question";
+        return "went to the next line";
       }
       if (action.lock) {
         return `locked in ${pickCountOf(state.picks, config)} of ${partsOf(state.questions[state.answers.length], config).length}`;
@@ -770,7 +770,7 @@ export function makeFlavourGame(config) {
       const question = state.questions[state.answers.length];
       const label = config.labels[action.pick].toLowerCase();
       if (action.i === null) {
-        return `cleared the ${label}`;
+        return `cleared the ${label} pick`;
       }
       if (action.pick === "look") {
         return `picked picture ${action.i + 1}`;
@@ -862,7 +862,7 @@ function optionStateOf(isMarked, isAnswer, isChosen) {
 // What a screen reader adds to an option's label once it is marked.
 function optionStateNote(state) {
   if (state === "answer") {
-    return ", the answer";
+    return ", the right answer";
   }
   if (state === "right") {
     return ", right";
@@ -984,7 +984,7 @@ function revealHtml(question, mark, config) {
           <p class="section-label">It was</p>
           <h3 class="ft-reveal-name">${escapeText(question.answer.name)}</h3>
           <p class="ft-reveal-meta">${meta}</p>
-          <p class="ft-reveal-score"><strong>${mark.base}</strong> of 1000 for this line, before speed.</p>
+          <p class="ft-reveal-score"><strong>${mark.base}</strong> out of 1,000 for this line, before the speed bonus.</p>
         </div>
       </section>`;
 }
