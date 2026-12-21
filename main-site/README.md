@@ -13,7 +13,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `index.html` | The one page. `js/app.js` shows the view the path names: `/`, `/infobase`, `/infobase/<table>/<slug>`, `/boards`, `/party`, `/account`. |
 | `js/router.js` | Paths without a `#`: history, back and forward, in-site links, and old `#view` links moved to paths. |
 | `css/theme.css` | The UwU Apps theme, copied from `docs/uwuapps-theme.md` section 1. Edit the spec, then copy it again; do not edit this by hand. |
-| `css/style.css` | The Destiny-style layer over the theme: retuned surface tokens (flat graphite panels, square corners), the Inter font, rarity colours (`[data-tier]` sets `--tier`), the top bar, the edge tray and the shared components. `home.css`, `engine.css`, `party.css`, `account.css`, `infobase.css`, `games.css` and `play.css` style their own views. |
+| `css/style.css` | The Destiny-style layer over the theme: retuned surface tokens (flat graphite panels, square corners), the Inter font, rarity colours (`[data-tier]` sets `--tier`), the top bar, the edge tray and the shared components. `home.css`, `engine.css`, `party.css`, `account.css`, `infobase.css`, `games.css` and `play.css` style their own views, and `oracles.css` and `verity.css` style those two games' play screens. |
 | `fonts/` | Inter (variable, Latin and Latin Extended), self-hosted under the SIL Open Font Licence in `fonts/OFL.txt`. |
 | `js/theme.js` | Brand swatch, light or dark, and time based mode (light 09:00 to 18:00). A copy of its pre-paint part sits inline in `index.html`. |
 | `js/tray.js`, `js/update-bar.js`, `js/settings.js` | Edge tray, update bar and settings, after the specs in `docs/`. |
@@ -27,11 +27,12 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
 | `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`) and Verity (`js/games/verity.js` and its helpers). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
-| `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays the recorded files in `sounds/destinillion/` (nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
+| `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
 | `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
 | `js/play/destinillion-bodies.js`, `js/play/destinillion-journey.js` | Destinillion's 3D journey scene (Three.js): the planets, moons and made-up places, and the ship's flights between stops. Falls back to a still view with no WebGL. |
-| `vendor/three/` | Three.js (MIT licence, `vendor/three/LICENSE`), vendored; loaded only when a Destinillion game starts. |
-| `images/destinillion/space/`, `sounds/destinillion/` | The scene's textures and the sound effects. Each folder has a `CREDITS.md` with every source and licence. |
+| `vendor/three/` | Three.js (MIT licence, `vendor/three/LICENSE`), vendored; loaded only when a game with a 3D scene starts (Destinillion, Oracles or Verity). |
+| `images/destinillion/space/`, `sounds/destinillion/` | Destinillion's scene textures and sound effects. Each folder has a `CREDITS.md` with every source and licence. |
+| `images/oracles/`, `sounds/oracles/`, `images/verity/`, `sounds/verity/` | The Oracles and Verity backdrops, shapes, Ghost shell and helmet icons, and sounds. `sounds/oracles/`, `images/verity/` and `sounds/verity/` each have a `CREDITS.md` saying where every file came from. |
 | `sw.js` | The service worker. |
 
 ## Environment variables
@@ -295,7 +296,11 @@ default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6; t
 
 - Only the host runs the game. It keeps the real seed; guests get a decoy tag and receive only the view
   for their own guardian, over the same peer-to-peer link as a race. A guest sends its presses as
-  intents (`js/play/coop-core.js` stamps them with the host's clock). A guest who leaves is replaced by a bot.
+  intents (`js/play/coop-core.js` stamps them with the host's clock). A guest who leaves on purpose is
+  replaced by a bot straight away. One who only drops out (a lost connection, a phone that slept) keeps
+  their seat for 15 seconds (`RETURN_GRACE_MILLISECONDS`) in case they come straight back. Someone who
+  comes back after a bot took their seat watches it: they get its views and the result, but their
+  presses are ignored.
 - Standings show one "Team" row. A co-op run is never ranked, and a guest's score page has no replay or seed.
 - Nothing about a party is stored in the database.
 

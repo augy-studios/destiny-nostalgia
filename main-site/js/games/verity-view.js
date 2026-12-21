@@ -16,7 +16,7 @@
 
 import { GUARDIAN_COLOURS } from "./verity-looks.js";
 import {
-  exitBlockOf, hasReceivedBoth, holdingLetters, insidePlan, KNIGHTS_PER_WAVE, latestKey, looksEmpty, MAX_CALLOUTS,
+  exitBlockOf, hasReceivedBoth, holdingLetters, insidePlan, KNIGHTS_PER_WAVE, knowsGhostPedestal, latestKey, looksEmpty, MAX_CALLOUTS,
   MODE_GHOSTS, OGRE_HITS, roomOf, roundData, isHuman, isOutside,
 } from "./verity-ops.js";
 import { advanceTo } from "./verity-rules.js";
@@ -169,7 +169,7 @@ function outsideView(state, guardian) {
     }),
     canDissect: outside.statues.map((solid, index) => {
       const isStaged = outside.staged !== null && outside.staged.s === index;
-      return isActive && hand !== null && hand.length === 1 && solid.includes(hand) && !isStaged;
+      return isActive && key !== null && hand !== null && hand.length === 1 && solid.includes(hand) && !isStaged;
     }),
     canDump: isActive && hand !== null && hand.length === 2,
     swaps: outside.swaps,
@@ -213,7 +213,7 @@ function ghostsView(state, guardian) {
     carrying,
     canCarry,
     canDeposit: [0, 1, 2, 3, 4, 5].map((pedestal) => {
-      return isAlive && carrying !== null && looksEmpty(ghost, pedestal);
+      return isAlive && carrying !== null && looksEmpty(ghost, pedestal) && knowsGhostPedestal(state, guardian, carrying, state.t);
     }),
     sees,
     hasCalled: ghost.called[guardian],
@@ -265,6 +265,10 @@ function insideHint(state, room) {
   if (block === "needClear") {
     return "dropHand";
   }
+  if (block === "needReceive") {
+    // The right shape, but made from shapes that weren't sent: put it back and wait for the team.
+    return "waitReceive";
+  }
   return block;
 }
 
@@ -300,6 +304,9 @@ function ghostHint(state, guardian) {
     return "waitRevive";
   }
   if (ghost.carrying[guardian] >= 0) {
+    if (!knowsGhostPedestal(state, guardian, ghost.carrying[guardian], state.t)) {
+      return "waitCall";
+    }
     return "deposit";
   }
   if (ghost.lying.length > 0) {

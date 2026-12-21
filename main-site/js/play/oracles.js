@@ -23,12 +23,13 @@ import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { showPictures } from "../image-blob.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
-import { SPOTS, SPOT_NAMES, WAVE_SIZES, WINDOW_MILLISECONDS, FLASH_MILLISECONDS, autoAction, liveSpots, oracleStatus, previewSchedule } from "../games/oracles.js";
+import { SPOTS, SPOT_NAMES, WAVE_SIZES, WINDOW_MILLISECONDS, FLASH_MILLISECONDS, STEP_MILLISECONDS, MIN_SHOT_GAP_MILLISECONDS, autoAction, liveSpots, oracleStatus, previewSchedule } from "../games/oracles.js";
 
 // The folder with the oracle tones and effects.
 const SOUND_FOLDER = "/sounds/oracles";
 
 // The sounds and how loud each plays (0 to 1) before the master volume.
+// The game's own player loads only the ones its mode can play (gameLevels).
 const SOUND_LEVELS = {
   "oracle-L1": 0.9,
   "oracle-L2": 0.9,
@@ -44,6 +45,23 @@ const SOUND_LEVELS = {
   "ritual-of-negation": 0.8,
   "team-wipe": 0.7,
 };
+
+// The sounds a game screen loads: no song (that is the start page's demo),
+// and in Practice no Ritual of Negation or team wipe, since Practice never
+// plays them.
+function gameLevels(isPractice) {
+  const levels = {};
+  for (const name of Object.keys(SOUND_LEVELS)) {
+    if (name === "song") {
+      continue;
+    }
+    if (isPractice && (name === "ritual-of-negation" || name === "team-wipe")) {
+      continue;
+    }
+    levels[name] = SOUND_LEVELS[name];
+  }
+  return levels;
+}
 
 // The Vault of Glass picture behind the ring, and a smaller one for narrow screens.
 const BACKDROP_PATH = "/images/oracles/vog-bg.webp";
@@ -61,8 +79,10 @@ function backdropPath() {
 // How often the screen looks at the clock, and how often it asks autoAction.
 const TICK_MILLISECONDS = 50;
 const AUTO_ACTION_MILLISECONDS = 200;
-// A flash that is this late (a busy or hidden tab) is skipped, not played.
-const LATE_FLASH_MILLISECONDS = 450;
+// A flash that is this late (a hidden tab) is skipped, not played. A busy
+// page still shows a late flash, as long as the next one isn't due yet,
+// because a missing flash leaves the player without the order.
+const LATE_FLASH_MILLISECONDS = STEP_MILLISECONDS - 200;
 // In Ranked, the Ritual of Negation lands when the wave's time would have run
 // out, as in the raid, but never sooner than this after the mark (so the two
 // sounds don't overlap), and the team wipe follows the boom by this much.
@@ -214,7 +234,7 @@ export function mountIntro(element, gameDefinition) {
           <button class="btn btn-outline" type="button" data-or-listen><span data-icon="volume" aria-hidden="true"></span><span class="or-listen-text">Listen to the song</span></button>
           <div class="or-intro-sound"></div>
         </div>
-        <p class="muted or-intro-note">Sound is off until you turn it on. The song button plays anyway, because you asked.</p>
+        <p class="muted or-intro-note">The song button plays even when game sound is off.</p>
       </div>
     </section>`;
   hydrateIcons(element);
@@ -231,7 +251,6 @@ export function mountIntro(element, gameDefinition) {
   function showListen() {
     isPlaying = false;
     listenText.textContent = "Listen to the song";
-    listenButton.setAttribute("aria-pressed", "false");
   }
 
   // Starts the demo, or stops it when it is already playing.
@@ -247,11 +266,9 @@ export function mountIntro(element, gameDefinition) {
     songPlayer.play("song");
     isPlaying = true;
     listenText.textContent = "Stop the song";
-    listenButton.setAttribute("aria-pressed", "true");
     songTimer = window.setTimeout(showListen, SONG_MILLISECONDS);
   }
   listenButton.addEventListener("click", onListen);
-  listenButton.setAttribute("aria-pressed", "false");
   // The game's screen starts loading now, so it opens quickly.
   import("./oracles-scene.js").catch(() => {
     // The game screen tries again, and falls back to the still view.
@@ -356,7 +373,7 @@ export function play(element, run, { over, done }) {
   const statusElement = element.querySelector("[data-status]");
   const passElement = element.querySelector(".or-pass");
   const pipElements = element.querySelectorAll(".or-pip");
-  const spotButtons = element.querySelectorAll(".or-spot");
+  const spotButtons = Array.from(element.querySelectorAll(".or-spot"));
   const startButton = element.querySelector('[data-act="go"]');
   const giveUpButton = element.querySelector('[data-act="q"]');
   const scoreButton = element.querySelector('[data-act="done"]');
@@ -364,7 +381,7 @@ export function play(element, run, { over, done }) {
   // ---- Sound ----
 
   const startSettings = getSettings();
-  const player = createSoundPlayer({ baseUrl: SOUND_FOLDER, levels: SOUND_LEVELS, enabled: startSettings.game_sound === true, volume: startSettings.game_volume });
+  const player = createSoundPlayer({ baseUrl: SOUND_FOLDER, levels: gameLevels(isPractice), enabled: startSettings.game_sound === true, volume: startSettings.game_volume });
   let isSoundUnlocked = false;
   // Loads the sounds inside a press or tap, once sound is on, so the browser lets them play.
   function unlockSound() {
@@ -443,6 +460,12 @@ export function play(element, run, { over, done }) {
   let previousLive = liveSpots(session.state);
   let flashTimers = [];
   let lastTimerText = "";
+  // Shots that came too soon after the one before (two quick taps, or a busy
+  // phone handing over two taps at once). The rules refuse a shot inside
+  // MIN_SHOT_GAP_MILLISECONDS, so a right one waits here and is fired as soon
+  // as the gap has passed, instead of being lost.
+  let waitingShots = [];
+  let waitingTimer = 0;
 
   // Writes the status line (the live region).
   function setStatus(text) {
@@ -508,7 +531,11 @@ export function play(element, run, { over, done }) {
     while (nextFlashIndex < previewFlashes.length && time >= previewFlashes[nextFlashIndex].at) {
       const flash = previewFlashes[nextFlashIndex];
       nextFlashIndex = nextFlashIndex + 1;
-      if (time - flash.at > LATE_FLASH_MILLISECONDS) {
+      let isNextDue = false;
+      if (nextFlashIndex < previewFlashes.length && time >= previewFlashes[nextFlashIndex].at) {
+        isNextDue = true;
+      }
+      if (isNextDue || time - flash.at > LATE_FLASH_MILLISECONDS) {
         continue;
       }
       if (flash.pass === secondPassNumber && secondPassNumber !== 0) {
@@ -626,9 +653,9 @@ export function play(element, run, { over, done }) {
       return;
     }
     if (wasTooSlow) {
-      setStatus("Out of time. That's the end of this run.");
+      setStatus("Out of time. The Ritual of Negation got you, so that's the end of this run.");
     } else {
-      setStatus("That wasn't the next one. That's the end of this run.");
+      setStatus("Wrong one. You're Marked for Negation, and Ranked has no cleanse, so that's the end of this run.");
     }
   }
 
@@ -683,9 +710,13 @@ export function play(element, run, { over, done }) {
     }
     marksElement.textContent = String(status.marks);
     const liveNow = liveSpots(session.state);
+    const focusedSpot = spotButtons.indexOf(document.activeElement);
     for (let index = 0; index < spotButtons.length; index += 1) {
       const isLive = status.phase === "active" && liveNow.includes(index);
       spotButtons[index].disabled = !isLive;
+    }
+    if (focusedSpot >= 0 && spotButtons[focusedSpot].disabled) {
+      keepFocusNearSpots();
     }
     const isFirstIntro = status.phase === "intro" && !hasStarted;
     startButton.hidden = !isFirstIntro;
@@ -694,6 +725,21 @@ export function play(element, run, { over, done }) {
     }
     scoreButton.hidden = status.phase !== "done";
     paintTimer(status, time);
+  }
+
+  // A spot button with focus was just switched off (it was shot, or the wave
+  // ended). Focus moves to the first spot still up, in screen order so it
+  // gives nothing away, or to the status line when none is, so a keyboard or
+  // screen reader player never drops back to the top of the page.
+  function keepFocusNearSpots() {
+    const stillUp = spotButtons.find((button) => {
+      return !button.disabled;
+    });
+    if (stillUp !== undefined) {
+      stillUp.focus({ preventScroll: true });
+      return;
+    }
+    statusElement.focus({ preventScroll: true });
   }
 
   // Updates the timer text and bar. Only writes when something changed.
@@ -755,8 +801,47 @@ export function play(element, run, { over, done }) {
     return session.act(action);
   }
 
+  // Forgets any shots that were waiting for the gap.
+  function dropWaitingShots() {
+    window.clearTimeout(waitingTimer);
+    waitingTimer = 0;
+    waitingShots = [];
+  }
+
+  // Whether a shot now would land inside the gap after the last shot.
+  function isInsideShotGap() {
+    const state = session.state;
+    return state.hits > 0 && session.elapsed() < state.lastShotAt + MIN_SHOT_GAP_MILLISECONDS;
+  }
+
+  // Fires the first waiting shot, then waits again for the next one.
+  function fireWaitingShot() {
+    waitingTimer = 0;
+    if (isGone || session.over || waitingShots.length === 0) {
+      dropWaitingShots();
+      return;
+    }
+    const status = oracleStatus(session.state, session.elapsed());
+    if (status.phase !== "active") {
+      dropWaitingShots();
+      return;
+    }
+    if (isInsideShotGap()) {
+      waitingTimer = window.setTimeout(fireWaitingShot, session.state.lastShotAt + MIN_SHOT_GAP_MILLISECONDS - session.elapsed() + 1);
+      return;
+    }
+    const spot = waitingShots.shift();
+    session.act({ k: "s", n: spot, t: session.elapsed() });
+    if (waitingShots.length > 0) {
+      waitingTimer = window.setTimeout(fireWaitingShot, MIN_SHOT_GAP_MILLISECONDS + 1);
+    }
+  }
+
   // Shoots a spot (a press, a tap, a key). Anything that is not a live
-  // oracle right now is simply not a move.
+  // oracle right now is simply not a move. A shot that comes too soon after
+  // the last one waits for the gap when it is the right next one (counting
+  // any shots already waiting), and is dropped when it is not, so two keys
+  // pressed together never cost a run.
   function shoot(spot) {
     if (isGone || session.over) {
       return;
@@ -767,9 +852,20 @@ export function play(element, run, { over, done }) {
     }
     const status = oracleStatus(session.state, session.elapsed());
     if (status.phase !== "active") {
+      dropWaitingShots();
       return;
     }
     unlockSound();
+    if (waitingShots.length > 0 || isInsideShotGap()) {
+      const expected = liveSpots(session.state)[waitingShots.length];
+      if (spot === expected) {
+        waitingShots.push(spot);
+        if (waitingTimer === 0) {
+          waitingTimer = window.setTimeout(fireWaitingShot, session.state.lastShotAt + MIN_SHOT_GAP_MILLISECONDS - session.elapsed() + 1);
+        }
+      }
+      return;
+    }
     session.act({ k: "s", n: spot, t: session.elapsed() });
   }
 
@@ -840,15 +936,31 @@ export function play(element, run, { over, done }) {
     paintTimer(oracleStatus(session.state, session.elapsed()), session.elapsed());
   }, TICK_MILLISECONDS);
 
+  // Scrolls the screen up to its top bar when the bar is above the window or
+  // Start is below it (on a phone the Play button sits far down the page).
+  function bringIntoView() {
+    const rootBox = rootElement.getBoundingClientRect();
+    const startBox = startButton.getBoundingClientRect();
+    if (rootBox.top < 0 || startBox.bottom > window.innerHeight) {
+      rootElement.style.scrollMarginTop = "8px";
+      rootElement.scrollIntoView({ block: "start" });
+    }
+  }
+
   // The first picture.
   setStatus("Press Start when you're ready. Watch and listen to the oracles, then shoot them in the same order.");
   paint(previous, session.elapsed());
+  bringIntoView();
   // A game that was already going (it should not be) is brought up to date.
   if (previous.phase === "preview") {
     hasStarted = true;
     beginPreview();
   } else if (previous.phase !== "intro") {
     hasStarted = true;
+  }
+  // Keyboard players land on Start, so Enter or Space begins the run.
+  if (!hasStarted) {
+    startButton.focus({ preventScroll: true });
   }
 
   return {
@@ -858,6 +970,7 @@ export function play(element, run, { over, done }) {
       }
       isGone = true;
       window.clearInterval(tickHandle);
+      dropWaitingShots();
       for (const handle of flashTimers) {
         window.clearTimeout(handle);
       }

@@ -38,6 +38,9 @@ export {
   REVIVE_MILLISECONDS, ROUND_MILLISECONDS, SHAPES, SHAPE_NAMES, SOLID_NAMES,
 };
 
+// How much later than its own stamp a round's "go" may be logged (it is read just before it is acted).
+const GO_STAMP_SKEW_MILLISECONDS = 250;
+
 export const VERITY_IDS = ["verity", "verity-inside", "verity-ghosts", "verity-full"];
 
 // The statue of a shape, spelled out for a replay caption.
@@ -116,7 +119,10 @@ export function soloRoleOf(state, round) {
 
 // The server's extra check on a Verity log. It holds each move's own clock stamp against the
 // time the log recorded it, and refuses co-op help in a ranked run. Returns null or { code, message }:
-//   stamp     a move's `t` is later than its log time, or more than a second earlier
+//   stamp     a move's `t` is later than its log time, or more than a second earlier, or a
+//             round's "go" logged more than GO_STAMP_SKEW_MILLISECONDS after its `t` (a round's
+//             time is counted from the log, but its bots and timers run from `t`, so a late
+//             "go" would take time off the round while the game played out the same)
 //   too_fast  two moves by the same guardian (other than "w") recorded less than half the
 //             minimum gap apart, so stamps cannot have been spread out while the moves came together
 //   coop      more than one person in the first state, or a "bot" move: a ranked run is solo
@@ -133,6 +139,9 @@ export function checkStampedLog(traceResult) {
     const logTime = frame.entry[0];
     const action = frame.entry[2];
     if (!Number.isInteger(action.t) || action.t > logTime || action.t < logTime - 1000) {
+      return { code: "stamp", message: "That game's clock doesn't add up." };
+    }
+    if (action.k === "go" && logTime - action.t > GO_STAMP_SKEW_MILLISECONDS) {
       return { code: "stamp", message: "That game's clock doesn't add up." };
     }
     if (action.k === "bot") {

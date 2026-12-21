@@ -13,6 +13,7 @@ import { GameSession } from "../main-site/js/engine/session.js";
 import {
   CLOCK_INTERVAL_MILLISECONDS,
   MAX_INTENTS_PER_SECOND,
+  RETURN_GRACE_MILLISECONDS,
   VIEW_REFRESH_MILLISECONDS,
   cleanIntent,
   createCoopGuest,
@@ -180,8 +181,13 @@ function makeRoom(guestCount, { humanCount = guestCount + 1 } = {}) {
   const broadcastLog = [];
   const sentToHost = [];
 
+  // Guests that are out of the party for now: nothing reaches them.
+  const away = new Set();
   // Sends one message to one guest (through JSON, as the wire would).
   function toGuest(pid, message) {
+    if (away.has(pid)) {
+      return;
+    }
     const copy = JSON.parse(JSON.stringify(message));
     received.get(pid).push(copy);
     guests.get(pid).onMessage(copy);
@@ -230,6 +236,17 @@ function makeRoom(guestCount, { humanCount = guestCount + 1 } = {}) {
     realSeed,
     broadcastLog,
     sentToHost,
+    // Sets who is in the party (the others get nothing) and tells the host,
+    // with the pids that left on purpose.
+    roster(presentIds, leftIds) {
+      away.clear();
+      for (const pid of guests.keys()) {
+        if (!presentIds.includes(pid)) {
+          away.add(pid);
+        }
+      }
+      hostCore.updateRoster(presentIds, leftIds);
+    },
     // Moves the clock on and runs the host's heartbeat.
     advance(milliseconds) {
       time += milliseconds;
@@ -519,6 +536,99 @@ await check("onReplaced hears about the bot that took over", () => {
   assert.deepEqual(heard, [["guest-1", 1]]);
   host.destroy();
   host.destroy();
+});
+
+// Counts the views one guest of a room was sent.
+function viewsSentTo(room, pid) {
+  return room.received.get(pid).filter((message) => {
+    return message.kind === "view";
+  }).length;
+}
+
+await check("a guest who drops for a moment keeps their seat and gets their view again", () => {
+  const room = makeRoom(2, { humanCount: 3 });
+  room.advance(100);
+  const everyone = ["host", "guest-1", "guest-2"];
+  const withoutTwo = ["host", "guest-1"];
+  room.roster(withoutTwo, []);
+  room.advance(RETURN_GRACE_MILLISECONDS - 1000);
+  room.roster(withoutTwo, []);
+  assert.equal(room.session.state.humans.includes(2), true, "still a person inside the grace time");
+  const viewsBefore = viewsSentTo(room, "guest-2");
+  room.roster(everyone, []);
+  assert.equal(viewsSentTo(room, "guest-2"), viewsBefore + 1, "the view is sent again as soon as they are back");
+  room.guests.get("guest-2").sendIntent({ k: "say", d: room.guests.get("guest-2").latestView().secret });
+  assert.notEqual(room.session.state.said[2], null, "their moves still count");
+  // Away again, this time for too long: a bot takes over.
+  room.roster(withoutTwo, []);
+  room.advance(RETURN_GRACE_MILLISECONDS);
+  room.roster(withoutTwo, []);
+  assert.equal(room.session.state.humans.includes(2), false, "a bot has the seat after the grace time");
+});
+
+await check("a guest who left on purpose gets a bot at once", () => {
+  const room = makeRoom(2, { humanCount: 3 });
+  room.advance(100);
+  room.roster(["host", "guest-1"], ["guest-2"]);
+  assert.equal(room.session.state.humans.includes(2), false);
+  assert.equal(room.session.state.humans.includes(1), true);
+});
+
+await check("someone a bot replaced who comes back is told, can watch, and their moves are ignored", () => {
+  const room = makeRoom(2, { humanCount: 3 });
+  room.advance(100);
+  room.roster(["host", "guest-1"], ["guest-2"]);
+  const returning = room.guests.get("guest-2");
+  let toldCount = 0;
+  returning.onReplaced(() => {
+    toldCount += 1;
+  });
+  const viewsWhileAway = viewsSentTo(room, "guest-2");
+  room.advance(300);
+  assert.equal(viewsSentTo(room, "guest-2"), viewsWhileAway, "no views while away");
+  room.roster(["host", "guest-1", "guest-2"], []);
+  room.roster(["host", "guest-1", "guest-2"], []);
+  assert.equal(toldCount, 1, "told once");
+  assert.equal(returning.isReplaced(), true);
+  assert.equal(viewsSentTo(room, "guest-2"), viewsWhileAway + 1, "watching: their old seat's view again");
+  assert.equal(returning.latestView().you, 2);
+  assert.equal(room.host.onMessage("guest-2", { kind: "intent", seed: room.tag.text, action: { k: "ping" } }), false);
+  // The rest of the team finishes and the watcher gets the result too.
+  room.host.localIntent({ k: "say", d: room.host.latestView().secret });
+  room.guests.get("guest-1").sendIntent({ k: "say", d: room.guests.get("guest-1").latestView().secret });
+  for (let beat = 0; beat < 8; beat += 1) {
+    room.advance(300);
+  }
+  let total = 0;
+  for (const value of room.guests.get("guest-1").latestView().said) {
+    total += value;
+  }
+  room.guests.get("guest-1").sendIntent({ k: "sum", v: total });
+  room.advance(300);
+  assert.ok(room.session.over);
+  assert.notEqual(returning.result(), null, "the watcher has the team's result");
+});
+
+await check("a watcher who arrives after the end still gets the result", () => {
+  const room = makeRoom(1, { humanCount: 2 });
+  room.advance(100);
+  room.roster(["host"], ["guest-1"]);
+  room.host.localIntent({ k: "say", d: room.host.latestView().secret });
+  for (let beat = 0; beat < 8; beat += 1) {
+    room.advance(300);
+  }
+  let total = 0;
+  for (const value of room.host.latestView().said) {
+    total += value;
+  }
+  room.host.localIntent({ k: "sum", v: total });
+  for (let beat = 0; beat < 20; beat += 1) {
+    room.advance(VIEW_REFRESH_MILLISECONDS);
+  }
+  const returning = room.guests.get("guest-1");
+  assert.equal(returning.result(), null, "nothing reached them while away");
+  room.roster(["host", "guest-1"], []);
+  assert.notEqual(returning.result(), null);
 });
 
 await check("views are sent only when they change, plus a slow refresh", () => {

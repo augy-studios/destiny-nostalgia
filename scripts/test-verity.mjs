@@ -19,7 +19,7 @@ import verityDissect, {
   verityInside, viewFor, SHAPES,
 } from "../main-site/js/games/verity.js";
 import { allKeys, dissectPlan, isSolved, minimumSwaps, needOf, solidOf, SOLID_NAMES } from "../main-site/js/games/verity-shapes.js";
-import { cloneState, jitter, startRound } from "../main-site/js/games/verity-ops.js";
+import { CALLOUT_READ_MILLISECONDS, cloneState, jitter, keyText, latestKey, startRound } from "../main-site/js/games/verity-ops.js";
 import { BOT_NAMES, GUARDIAN_COLOURS, iconUrl, LOOKS } from "../main-site/js/games/verity-looks.js";
 
 let passed = 0;
@@ -121,6 +121,28 @@ function makeTable(definition, roundChanges, seedNumber) {
     // Starts round one.
     start() {
       table.must(0, { k: "go" });
+    },
+    // Makes sure the key has been called (nobody outside may dissect before): waits for the
+    // bot's callout, or has the first inside person call it when no bot will.
+    waitForKey() {
+      if (latestKey(session.state) !== null) {
+        return;
+      }
+      if (session.state.keyAt !== null) {
+        box.now = Math.max(box.now, session.state.keyAt);
+        table.wait(0);
+        return;
+      }
+      const data = session.state.fixed.rounds[session.state.round];
+      table.must(data.insideTeam[0], { k: "key", c: keyText(data) });
+    },
+    // The fallen guardian who sees this Ghost's statue calls it out, then time moves on
+    // long enough for the callout to be read.
+    callFor(target) {
+      const ghost = session.state.ghost;
+      const caller = ghost.dead.find((guardian) => { return ghost.sees[guardian] === target; });
+      table.must(caller, { k: "call", h: target, p: ghost.pedestalOf[target] });
+      box.now += CALLOUT_READ_MILLISECONDS;
     },
   };
   return table;
@@ -564,6 +586,7 @@ function fetchShape(table, guardian, shape) {
 // Does one dissection: gets the shape and dissects it at the statue.
 function dissectAt(table, guardian, statue, shape) {
   fetchShape(table, guardian, shape);
+  table.waitForKey();
   table.must(guardian, { k: "dis", s: statue });
 }
 
@@ -622,6 +645,8 @@ check("dissect rules: second half on the same statue, a shape the statue lacks, 
   const table = makeTable(verityDissect, roundFor("CST", "CST", "TSC"));
   table.start();
   fetchShape(table, 0, "C");
+  table.refuse(0, { k: "dis", s: 0 });
+  table.waitForKey();
   table.refuse(0, { k: "dis", s: 1 });
   table.must(0, { k: "dis", s: 0 });
   assert.deepEqual(table.state.outside.staged, { s: 0, x: "C" });
@@ -1009,11 +1034,14 @@ check("ghosts: the right pedestal brings a Ghost back, who can then carry too", 
   const first = ghost.dead[0];
   table.must(survivor, { k: "carry", h: first });
   table.refuse(survivor, { k: "carry", h: ghost.dead[1] });
+  table.refuse(survivor, { k: "dep", p: table.state.ghost.pedestalOf[first] });
+  table.callFor(first);
   table.must(survivor, { k: "dep", p: table.state.ghost.pedestalOf[first] });
   assert.equal(table.state.ghost.alive[first], true);
   table.must(first, { k: "carry", h: ghost.dead[1] });
   table.refuse(first, { k: "carry", h: ghost.dead[2] });
   table.refuse(ghost.dead[2], { k: "carry", h: ghost.dead[3] });
+  table.callFor(ghost.dead[1]);
   table.must(first, { k: "dep", p: ghost.pedestalOf[ghost.dead[1]] });
   assert.equal(table.state.ghost.alive.filter(Boolean).length, 3);
 });
@@ -1025,6 +1053,7 @@ check("ghosts: a wrong pedestal that looks empty wipes the team; a pedestal that
   const first = ghost.dead[0];
   const second = ghost.dead[1];
   table.must(survivor, { k: "carry", h: first });
+  table.callFor(first);
   table.refuse(survivor, { k: "dep", p: ghost.pedestalOf[survivor] });
   table.refuse(survivor, { k: "dep", p: 6 });
   table.must(survivor, { k: "dep", p: ghost.pedestalOf[second] });
@@ -1143,6 +1172,7 @@ check("full: during the first Ghost event the inside team cannot move, the outsi
   for (const fallen of ghost.dead) {
     table.must(fallen, { k: "call", h: ghost.sees[fallen], p: ghost.pedestalOf[ghost.sees[fallen]] });
   }
+  table.box.now += CALLOUT_READ_MILLISECONDS;
   const view = viewFor(table.state, ghost.dead[0], table.box.now);
   assert.equal(view.role, "dead");
   assert.notEqual(view.ghosts.sees, null);
@@ -1175,6 +1205,7 @@ check("full: after the event a room leaves only once its own outside statue matc
   for (const fallen of ghost.dead) {
     table.must(fallen, { k: "call", h: ghost.sees[fallen], p: ghost.pedestalOf[ghost.sees[fallen]] });
   }
+  table.box.now += CALLOUT_READ_MILLISECONDS;
   for (let index = 0; index < 3; index += 1) {
     table.must(3 + index, { k: "carry", h: ghost.dead[index] });
     table.must(3 + index, { k: "dep", p: ghost.pedestalOf[ghost.dead[index]] });
@@ -1213,6 +1244,7 @@ check("full: after the event a room leaves only once its own outside statue matc
   for (const fallen of last.dead) {
     table.must(fallen, { k: "call", h: last.sees[fallen], p: last.pedestalOf[last.sees[fallen]] });
   }
+  table.box.now += CALLOUT_READ_MILLISECONDS;
   for (const fallen of last.dead) {
     table.must(4, { k: "carry", h: fallen });
     table.must(4, { k: "dep", p: last.pedestalOf[fallen] });
@@ -1745,6 +1777,99 @@ check("seeds from the picker are not mixed up: each Verity game rejects another 
   const dissectSeed = newSeed("VD");
   assert.throws(() => { return setupState(verityInside, dissectSeed.text, {}); });
   assert.doesNotThrow(() => { return setupState(verityDissect, dissectSeed.text, {}); });
+});
+
+check("a forged Ghosts log that puts a Ghost down before anyone called it is refused by the judge", () => {
+  const seed = seedWithRole(verityGhosts, "survivor");
+  const state = setupState(verityGhosts, seed, {});
+  const ghost = advanceTo(verityGhosts.apply(state, { k: "go", t: 0, g: 0 }), 10).ghost;
+  const carried = ghost.lying[0];
+  const pedestal = ghost.pedestalOf[carried];
+  const forged = [[0, "a", { k: "go", t: 0, g: 0 }], [60, "a", { k: "carry", h: carried, t: 60, g: 0 }], [120, "a", { k: "dep", p: pedestal, t: 120, g: 0 }]];
+  assert.throws(() => { return judge(verityGhosts, seed, {}, forged, 1000); }, (error) => { return error.status === 400 && error.code === "bad_action"; });
+  // The same Ghost may go down once its callout has been up long enough to read.
+  const box = { now: 0 };
+  const session = new GameSession(verityGhosts, seed, {}, { clock: () => { return box.now; } });
+  assert.equal(session.act({ k: "go", t: 0, g: 0 }), true);
+  box.now = 60;
+  assert.equal(session.act({ k: "carry", h: carried, t: 60, g: 0 }), true);
+  box.now = 120;
+  assert.equal(viewFor(session.state, 0, 120).hint, "waitCall");
+  assert.equal(viewFor(session.state, 0, 120).ghosts.canDeposit[pedestal], false);
+  assert.equal(session.act({ k: "dep", p: pedestal, t: 120, g: 0 }), false);
+  let calledAt = null;
+  for (let time = 150; time < 20000 && calledAt === null; time += 50) {
+    const callout = advanceTo(session.state, time).callouts.find((entry) => { return entry.k === "ghost" && entry.h === carried; });
+    if (callout) {
+      calledAt = callout.a;
+    }
+  }
+  assert.ok(calledAt !== null, "nobody called the carried Ghost");
+  box.now = calledAt + 100;
+  assert.equal(session.act({ k: "dep", p: pedestal, t: box.now, g: 0 }), false, "a callout nobody has had time to read");
+  box.now = calledAt + 400;
+  assert.equal(viewFor(session.state, 0, box.now).ghosts.canDeposit[pedestal], true);
+  assert.equal(session.act({ k: "dep", p: pedestal, t: box.now, g: 0 }), true);
+});
+
+check("a forged Dissect log that dissects before the key was called is refused by the judge", () => {
+  const seed = seedFromNumber("VD", 4242);
+  const state = setupState(verityDissect, seed, {});
+  const data = state.fixed.rounds[0];
+  const shape = data.waves[0][0];
+  const statue = data.statues.findIndex((solid) => { return solid.includes(shape); });
+  const forged = [
+    [0, "a", { k: "go", t: 0, g: 0 }], [60, "a", { k: "kill", n: 0, t: 60, g: 0 }], [120, "a", { k: "pick", n: 0, t: 120, g: 0 }],
+    [180, "a", { k: "dis", s: statue, t: 180, g: 0 }],
+  ];
+  assert.throws(() => { return judge(verityDissect, seed, {}, forged, 1000); }, (error) => { return error.status === 400 && error.code === "bad_action"; });
+  const early = evaluate(verityDissect, seed, {}, forged.slice(0, 3), { isStrict: true });
+  assert.equal(viewFor(early.traceResult.frames[3].state, 0, 180).outside.canDissect[statue], false);
+  const afterKey = BOT_KEY_DELAY + 100;
+  const later = forged.slice(0, 3).concat([[afterKey, "a", { k: "dis", s: statue, t: afterKey, g: 0 }]]);
+  const trace = evaluate(verityDissect, seed, {}, later, { isStrict: true });
+  assert.equal(trace.traceResult.frames.length, 5);
+});
+
+check("checkVerityRun refuses a round's go logged long after its stamp (409 stamp)", () => {
+  const { log, seed } = shortLog({}, (session, box) => {
+    box.now = 200;
+    session.act({ k: "go", t: 200, g: 0 });
+    box.now = 900;
+    session.act({ k: "take", n: 0, t: 900, g: 0 });
+  });
+  const honest = evaluate(verityInside, seed, {}, log, { isStrict: true });
+  assert.equal(checkStampedLog(honest.traceResult), null);
+  const late = log.map((entry) => { return [entry[0], entry[1], { ...entry[2] }]; });
+  late[0][0] = late[0][2].t + 900;
+  late[1][0] = Math.max(late[1][0], late[0][0]);
+  const trace = evaluate(verityInside, seed, {}, late, { isStrict: true });
+  assert.equal(checkStampedLog(trace.traceResult).code, "stamp");
+});
+
+check("inside: the right shape made from your own deal says to put it back and wait for the team", () => {
+  const table = makeTable(verityInside, roundFor("CST", "TCS", "CST"));
+  table.start();
+  table.must(1, { k: "take", n: 0 });
+  table.must(1, { k: "send", s: 0 });
+  assert.deepEqual(table.state.inside.holdings[0].map((holding) => { return holding.s; }), ["C", "T", "S"]);
+  table.must(0, { k: "take", n: 1 });
+  table.must(0, { k: "take", n: 1 });
+  assert.equal(table.state.inside.hand[0], "ST");
+  const view = viewFor(table.state, 0, table.box.now);
+  assert.equal(view.inside.exitBlock, "needReceive");
+  assert.equal(view.hint, "waitReceive");
+  assert.ok(HINT_CODES.includes(view.hint));
+});
+
+check("every hint and exit code the rules can send has its own line in the play page", () => {
+  const pageText = readFileSync(new URL("../main-site/js/play/verity.js", import.meta.url), "utf8");
+  const hintStart = pageText.indexOf("const HINT_LINES");
+  assert.ok(hintStart >= 0, "the play page has no HINT_LINES");
+  const hintBlock = pageText.slice(hintStart, pageText.indexOf("};", hintStart));
+  for (const code of HINT_CODES) {
+    assert.ok(new RegExp(`\\b${code}:`).test(hintBlock), `HINT_LINES has no line for ${code}`);
+  }
 });
 
 console.log(`${passed} checks passed`);

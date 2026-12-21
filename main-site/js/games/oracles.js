@@ -56,8 +56,11 @@ export const MIN_SHOT_GAP_MILLISECONDS = 80;
 // The server's floors on a log's clock: the first shot of a wave comes at
 // least this long after the oracles appear, and each later shot at least the
 // gap below after the one before it (counted from the oracles appearing).
-const MIN_REACTION_MILLISECONDS = 250;
-const MIN_WAVE_SHOT_GAP_MILLISECONDS = 120;
+// So a wave of 7 can't be finished in under 1.38 s: about as fast as a very
+// quick player can tap a sequence they know on the 1 to 7 keys, and well
+// under anyone aiming at the ring with a mouse or a finger.
+const MIN_REACTION_MILLISECONDS = 300;
+const MIN_WAVE_SHOT_GAP_MILLISECONDS = 180;
 // No action may be stamped later than this (two hours, the engine's limit).
 const MAX_ACTION_TIME_MILLISECONDS = 7200000;
 

@@ -319,8 +319,10 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
   if (playModule.ownsScoreShare !== true) {
     shareScoreButtonHtml = `<button class="btn btn-quiet" type="button" data-share-score><span data-icon="share"></span>Share my score</button>`;
   }
+  // The game's own summary. A co-op guest's run has no session: a game that
+  // can draw its summary from the guest's last view (run.coop.latestView) does.
   let summaryHtml = "";
-  if (typeof playModule.summaryHtml === "function" && !withoutReplay) {
+  if (typeof playModule.summaryHtml === "function") {
     summaryHtml = playModule.summaryHtml(run);
   }
   let workingHtml = "";
@@ -673,13 +675,21 @@ export async function mountPartyGame(element, gameDefinition, { seed, context, t
 const COOP_RESULT_WAIT_MILLISECONDS = 10000;
 // How often the co-op host's clock ticks (views, timeouts, who is still here).
 const COOP_TICK_MILLISECONDS = 250;
+// How often a co-op guest checks that the host is still there.
+const COOP_HOST_CHECK_MILLISECONDS = 1000;
+// A co-op guest that hears nothing from the host for this long says so (the
+// host sends the clock every 2 seconds, so a quiet host is a lost one).
+const COOP_HOST_QUIET_MILLISECONDS = 8000;
 
 // A co-op party game. Only the host runs the game (js/play/coop-core.js);
 // guests only draw the views the host sends them. `coop` holds:
 //   isHost, tag (the decoy seed, also `seed`), realSeed (host only),
 //   players (the roster at the start), me,
 //   sendToPlayer(pid, message), broadcast(message), sendToHost(message),
-//   getPlayerIds() -> pids still in the party (host only)
+//   getPlayerIds() -> pids still in the party (host only),
+//   getLeftIds() -> pids that left on purpose (host only),
+//   hostStatus() -> "here", "lost" (reconnecting), "cut" (stopped trying) or
+//   "gone" (out of the party) (guest only)
 // The play module gets run.coop = { isHost, guardian, sendIntent(action),
 // onView(handler) -> stop }. For a guest run.session is null.
 // Returns { destroy, refreshStandings, onCoopMessage(from, data) }.
@@ -693,6 +703,11 @@ async function mountCoopPartyGame(element, gameDefinition, playModule, { seed, t
   let stopListeningToTurns = () => {};
   let tickTimer = null;
   let finishOverride = null;
+  // Guest only: watching that the host is still there.
+  let hostCheckTimer = null;
+  let lastHostMessageTime = performance.now();
+  let hostNotice = "here";
+  let isGameStopped = false;
 
   if (coop.isHost) {
     const roster = guardianOrder(coop.players);
@@ -754,18 +769,27 @@ async function mountCoopPartyGame(element, gameDefinition, playModule, { seed, t
       }
     });
     // The host's heartbeat: the game's timeouts, changed views, the clock, and
-    // a bot for any guest who has left the party.
+    // who is still in the party (a bot takes the seat of a guest who left, see
+    // coop-core.js updateRoster).
     tickTimer = setInterval(() => {
       core.tick();
-      const idsHere = coop.getPlayerIds();
-      for (const pid of roster) {
-        if (pid !== coop.me && !idsHere.includes(pid) && core.guardianOf(pid) !== undefined) {
-          core.playerLeft(pid);
-        }
-      }
+      core.updateRoster(coop.getPlayerIds(), coop.getLeftIds());
     }, COOP_TICK_MILLISECONDS);
   } else {
     core = createCoopGuest({ tag: seed, sendToHost: coop.sendToHost });
+    // Away too long: a bot has this player's seat now, so say so where it stays
+    // on screen (the game goes on, and this device can still watch it).
+    core.onReplaced(() => {
+      if (!isAlive) {
+        return;
+      }
+      toast("You were away a while, so a bot took your place. You can still watch how the team does.", { kind: "info" });
+      const playbar = element.querySelector(".party-playbar");
+      if (playbar !== null && element.querySelector("[data-coop-replaced]") === null) {
+        playbar.insertAdjacentHTML("afterend", `<div class="banner" role="status" data-coop-replaced><span class="banner-icon" data-icon="info"></span><span>A bot took your place while you were away. You're watching now: your moves won't count.</span></div>`);
+        hydrateIcons(element);
+      }
+    });
     run = {
       definition: gameDefinition,
       seed: parseSeed(seed),
@@ -784,6 +808,7 @@ async function mountCoopPartyGame(element, gameDefinition, playModule, { seed, t
         },
         sendIntent: core.sendIntent,
         onView: core.onView,
+        latestView: core.latestView,
       },
     };
     // The guest's score page waits for the host's result. If it never comes,
@@ -846,6 +871,58 @@ async function mountCoopPartyGame(element, gameDefinition, playModule, { seed, t
   });
   if (coop.isHost) {
     onProgress({ done: 0, of: session.turnCount, score: null });
+  } else {
+    hostCheckTimer = setInterval(checkHost, COOP_HOST_CHECK_MILLISECONDS);
+  }
+
+  // A guest's check that the host is still there: a note while the link is
+  // being mended or has broken, and an end to the game once this device is out
+  // of the party (a co-op game only runs on the host, so it can't go on).
+  function checkHost() {
+    if (!isAlive || isShowingScore) {
+      return;
+    }
+    let state = coop.hostStatus();
+    // Once the team's result is here, the host isn't needed any more.
+    if (core.result() !== null) {
+      state = "here";
+    }
+    if (state === "here" && performance.now() - lastHostMessageTime > COOP_HOST_QUIET_MILLISECONDS) {
+      state = "lost";
+    }
+    if (state === hostNotice) {
+      return;
+    }
+    hostNotice = state;
+    const oldNote = element.querySelector("[data-coop-host]");
+    if (oldNote !== null) {
+      oldNote.remove();
+    }
+    const playbar = element.querySelector(".party-playbar");
+    let noteText = "";
+    if (state === "lost") {
+      noteText = "Lost touch with the host. Trying to get back in…";
+    } else if (state === "cut") {
+      noteText = "Lost the connection to the host. Go back to the lobby and press Reconnect to jump back in.";
+    }
+    if (noteText !== "" && playbar !== null) {
+      playbar.insertAdjacentHTML("afterend", `<div class="banner warn" role="status" data-coop-host><span class="banner-icon" data-icon="alert"></span><span>${noteText}</span></div>`);
+      hydrateIcons(element);
+    }
+    if (state === "gone") {
+      clearInterval(hostCheckTimer);
+      isGameStopped = true;
+      game.destroy();
+      const stage = element.querySelector(".play-stage");
+      if (stage !== null) {
+        stage.innerHTML = `<div class="banner warn" role="alert" data-coop-host><span class="banner-icon" data-icon="alert"></span><span>The party has ended, so this co-op game can't go on. Sorry about that!</span></div>
+          <div class="row party-coop-gone"><button class="btn btn-primary" type="button" data-coop-lobby><span data-icon="users"></span>Back to the lobby</button></div>`;
+        hydrateIcons(stage);
+        stage.querySelector("[data-coop-lobby]").addEventListener("click", () => {
+          onLobby();
+        });
+      }
+    }
   }
 
   return {
@@ -866,14 +943,16 @@ async function mountCoopPartyGame(element, gameDefinition, playModule, { seed, t
       if (coop.isHost) {
         core.onMessage(from, data);
       } else if (from === "host") {
+        lastHostMessageTime = performance.now();
         core.onMessage(data);
       }
     },
     destroy() {
       isAlive = false;
       clearInterval(tickTimer);
+      clearInterval(hostCheckTimer);
       stopListeningToTurns();
-      if (!isShowingScore) {
+      if (!isShowingScore && !isGameStopped) {
         game.destroy();
       }
       if (scoreParts !== null && scoreParts !== undefined) {

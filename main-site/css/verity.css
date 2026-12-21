@@ -17,7 +17,7 @@
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
-  max-height: 560px;
+  max-height: min(55vh, 520px);
   border-radius: 14px;
   overflow: hidden;
   background-color: #0a0d18;
@@ -33,11 +33,19 @@
 .vy-scene-bg-room { display: none; }
 .vy-scene.is-room .vy-scene-bg-room { display: block; }
 .vy-scene.is-room .vy-scene-bg-hall { display: none; }
+/* While the 3D hall is up, the picture behind it is the real Verity hall (pale
+   stone and ribs), not the dark raid banner shown before the game starts, and
+   the dark wash gives way to a light one so the white stone stays white. */
+.vy-scene:has(.vy-scene-hall .vy-canvas) .vy-scene-bg-room { display: block; object-position: center 70%; }
+.vy-scene:has(.vy-scene-hall .vy-canvas) .vy-scene-bg-hall { display: none; }
+.vy-scene:has(.vy-canvas) { background-color: #c9cede; }
+.vy-scene:has(.vy-canvas)::before { background: linear-gradient(180deg, rgba(236, 239, 250, 0.2), rgba(120, 128, 160, 0.25)); }
 .vy-scene-wrap { position: absolute; inset: 0; z-index: 1; touch-action: manipulation; }
 .vy-canvas-holder { position: absolute; inset: 0; }
 .vy-canvas { display: block; width: 100%; height: 100%; }
 .vy-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .vy-label { position: absolute; left: 0; top: 0; color: #f2f5ff; font-size: 0.78rem; line-height: 1.15; text-align: center; white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); will-change: transform; }
+/* Labels sit on pale stone, so every one gets a dark pill behind it. */
 .vy-label strong { display: block; font-size: 0.85rem; }
 .vy-label small { display: block; opacity: 0.85; }
 .vy-label-name { background: rgba(10, 14, 30, 0.62); padding: 2px 8px; border-radius: 8px; }
@@ -45,9 +53,9 @@
 .vy-label-hand { background: rgba(10, 14, 30, 0.7); padding: 2px 8px; border-radius: 8px; }
 .vy-label-exit { background: rgba(10, 14, 30, 0.75); padding: 4px 10px; border-radius: 999px; border: 1px solid #7aa7ff; }
 .vy-label-exit.is-ready { border-color: #7ee0a8; color: #9ff0c0; }
-.vy-label-number { font-weight: 800; font-size: 0.95rem; opacity: 0.9; }
-.vy-label-quiet { opacity: 0.85; }
-.vy-label-wall { color: #1a2140; text-shadow: none; font-weight: 700; }
+.vy-label-number { font-weight: 800; font-size: 0.85rem; min-width: 1.6em; padding: 1px 6px; border-radius: 999px; background: rgba(20, 24, 44, 0.72); }
+.vy-label-quiet { padding: 1px 7px; border-radius: 999px; background: rgba(20, 24, 44, 0.66); font-size: 0.72rem; }
+.vy-label-wall { color: #1f2747; text-shadow: 0 0 6px rgba(255, 255, 255, 0.9); font-weight: 700; }
 .vy-label-chip { background: rgba(10, 14, 30, 0.7); padding: 2px 6px; border-radius: 999px; }
 
 /* ---- Chips (a guardian's helmet and name) ---- */
@@ -95,7 +103,9 @@
 .vy-callouts { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 2px; max-height: 9em; overflow-y: auto; }
 .vy-roster { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .vy-roster-item { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 4px 8px; border-radius: 10px; border-left: 4px solid var(--vy-colour, var(--brand)); background: var(--surface-strong); font-size: 0.8rem; }
-.vy-roster-item.is-down { opacity: 0.6; }
+/* Down: a dashed edge and greyed pictures. The text keeps full colour so it stays easy to read. */
+.vy-roster-item.is-down { border-left-style: dashed; }
+.vy-roster-item.is-down img { filter: grayscale(1); opacity: 0.55; }
 .vy-roster-item .vy-chip b { color: var(--ink); }
 .vy-roster-shell { display: inline-flex; align-items: center; gap: 4px; color: var(--muted-strong); }
 .vy-roster-note { color: var(--muted-strong); font-size: 0.72rem; }
@@ -111,7 +121,11 @@
   .vy-scene, .vy-label-name, .vy-still-card { border-color: CanvasText; }
 }
 
-/* On a phone the chips over the scene show only the picture or initial. */
+/* On a phone the chips over the scene show only the picture or initial, and
+   the labels get smaller so three statues' names fit side by side. */
 @media (max-width: 639px) {
   .vy-label-chip .vy-chip b { display: none; }
+  .vy-label { font-size: 0.68rem; }
+  .vy-label strong { font-size: 0.74rem; }
+  .vy-label-name { padding: 1px 6px; }
 }

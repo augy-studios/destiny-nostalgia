@@ -55,6 +55,8 @@ export const ROUND_COUNT = 3;
 export const WAVE_COUNT = 20;
 export const MAX_ACTION_TIME_MILLISECONDS = 7200000;
 export const MAX_CALLOUTS = 20;
+// How long a person needs to read a Ghost callout before they can act on it.
+export const CALLOUT_READ_MILLISECONDS = 300;
 
 export const MODE_DISSECT = "dissect";
 export const MODE_INSIDE = "inside";
@@ -68,7 +70,7 @@ export const EXIT_BLOCK_CODES = ["needReceive", "needCollect", "needClear", "wai
 export const HINT_CODES = [
   "readStatues", "gatherToOwner", "giveOwn", "collect", "leave", "dropHand", "waitTeam", "waitEvent",
   "waitOutside", "waitKey", "findKnight", "hitOgre", "pickShape", "dissect", "dump", "carry",
-  "deposit", "callOut", "waitRevive",
+  "deposit", "callOut", "waitRevive", "waitCall", "waitReceive",
 ];
 
 // ---------------------------------------------------------------------------
@@ -878,6 +880,30 @@ export function depositGhost(state, guardian, pedestal, time) {
   return true;
 }
 
+// True when a person carrying this Ghost can know where it goes at `time`: somebody called
+// it out at least CALLOUT_READ_MILLISECONDS ago, they saw its statue themselves while they
+// were down, or only one pedestal still looks empty. Until then a person may not put it down
+// (in the raid the survivor can't know a pedestal before a fallen player calls it).
+export function knowsGhostPedestal(state, guardian, carried, time) {
+  const ghost = state.ghost;
+  if (ghost.dead.includes(guardian) && ghost.sees[guardian] === carried) {
+    return true;
+  }
+  const isCalled = state.callouts.some((callout) => {
+    return callout.k === "ghost" && callout.h === carried && callout.a + CALLOUT_READ_MILLISECONDS <= time;
+  });
+  if (isCalled) {
+    return true;
+  }
+  let emptyCount = 0;
+  for (let pedestal = 0; pedestal < 6; pedestal += 1) {
+    if (looksEmpty(ghost, pedestal)) {
+      emptyCount += 1;
+    }
+  }
+  return emptyCount === 1;
+}
+
 // A guardian picks up a Ghost lying in the hall. Returns false when that is not allowed.
 export function carryGhost(state, guardian, target) {
   const ghost = state.ghost;
@@ -1102,7 +1128,10 @@ function performOutside(state, action) {
     outside.dumps += 1;
     return true;
   }
-  // dis
+  // dis: nobody outside can know which way to dissect before the key has been called.
+  if (latestKey(state) === null) {
+    return false;
+  }
   if (hand === null || hand.length !== 1 || !isIndex(action.s, 3) || !outside.statues[action.s].includes(hand)) {
     return false;
   }
@@ -1126,6 +1155,10 @@ function performGhost(state, action, time) {
     return carryGhost(state, action.g, action.h);
   }
   if (action.k === "dep") {
+    const carried = state.ghost.carrying[action.g];
+    if (carried >= 0 && !knowsGhostPedestal(state, action.g, carried, time)) {
+      return false;
+    }
     return depositGhost(state, action.g, action.p, time);
   }
   return callGhost(state, action.g, action.h, action.p, time);

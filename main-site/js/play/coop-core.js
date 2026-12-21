@@ -20,10 +20,18 @@
 //   host -> a guest { kind: "view", seed, seq, view }
 //   host -> all     { kind: "clock", seed, t }
 //   host -> all     { kind: "coop-over", seed, result: { score, breakdown } }
+//   host -> a guest { kind: "coop-replaced", seed }   a bot has their seat now
 //
 // A guardian is a seat in the puzzle (0 is the host, then the guests in the
 // order they joined). Games with more guardians than players fill the empty
 // ones with bots.
+//
+// Who is still here: the host passes the party's roster in with
+// updateRoster(). A guest who left on purpose gets a bot straight away; one
+// who only vanished (a dropped connection, a phone that slept) keeps their
+// seat for RETURN_GRACE_MILLISECONDS, in case they come straight back. Someone
+// who comes back after a bot took over watches their old seat: they get its
+// views and the result, but their moves are ignored.
 
 // The longest an intent may be once written as JSON.
 export const INTENT_MAX_CHARS = 300;
@@ -37,6 +45,8 @@ export const OVER_REPEATS = 15;
 export const MAX_INTENTS_PER_SECOND = 30;
 // The biggest score a result may hold.
 export const MAX_SCORE = 100000000;
+// How long a guest may be missing from the party before a bot takes their seat.
+export const RETURN_GRACE_MILLISECONDS = 15000;
 
 const MAX_INTENT_KEYS = 8;
 const MAX_INTENT_TEXT_LENGTH = 16;
@@ -176,8 +186,8 @@ function buildResult(session) {
 //   autoAction   (state, time) -> action or null (optional): the game's own
 //                timeouts and phase changes, acted whenever it gives one
 //   onReplaced(pid, guardian)    called when a bot takes over a guest (optional)
-// Returns { onMessage, localIntent, tick, playerLeft, onView, latestView,
-// onOver, result, guardianOf, destroy }.
+// Returns { onMessage, localIntent, tick, playerLeft, updateRoster, onView,
+// latestView, onOver, result, guardianOf, destroy }.
 export function createCoopHost(options) {
   const { definition, session, players, me, tag, sendToPlayer, broadcast } = options;
   let now = defaultNow;
@@ -192,6 +202,10 @@ export function createCoopHost(options) {
   const hostGuardian = guardianByPlayer.get(me);
   // Players that still sit at the puzzle (not left, not replaced by a bot).
   const activePlayers = new Set(order);
+  // Players a bot replaced who are back in the party, watching their old seat.
+  const watchers = new Set();
+  // When each missing player was first seen missing: pid -> time.
+  const absentSince = new Map();
   // What was last sent to each guest: { key, sentAt, sequence }.
   const sent = new Map();
   const intentTimes = new Map();
@@ -243,7 +257,7 @@ export function createCoopHost(options) {
   // the slow refresh is due), and hands the host's own view to its handlers.
   function pushViews(isForced) {
     const nowValue = now();
-    for (const pid of activePlayers) {
+    for (const pid of [...activePlayers, ...watchers]) {
       const guardian = guardianByPlayer.get(pid);
       const view = buildView(guardian);
       if (view === null) {
@@ -389,7 +403,7 @@ export function createCoopHost(options) {
       }
       const guardian = guardianByPlayer.get(pid);
       activePlayers.delete(pid);
-      sent.delete(pid);
+      absentSince.delete(pid);
       if (session.over) {
         return guardian;
       }
@@ -401,6 +415,60 @@ export function createCoopHost(options) {
       }
       pushViews(false);
       return guardian;
+    },
+
+    // Called on every heartbeat with the pids in the party now and the pids
+    // that left on purpose. A guest who left on purpose, or has been missing
+    // for RETURN_GRACE_MILLISECONDS, is handed to a bot (see playerLeft). A
+    // guest who comes back is sent their view again straight away; if a bot
+    // took their seat meanwhile, they are told so and may watch.
+    updateRoster(presentIds, leftIds) {
+      if (isDestroyed || !Array.isArray(presentIds)) {
+        return;
+      }
+      let leftList = [];
+      if (Array.isArray(leftIds)) {
+        leftList = leftIds;
+      }
+      const nowValue = now();
+      for (const pid of order) {
+        if (pid === me) {
+          continue;
+        }
+        const isPresent = presentIds.includes(pid);
+        if (activePlayers.has(pid)) {
+          if (isPresent) {
+            if (absentSince.has(pid)) {
+              absentSince.delete(pid);
+              const record = sent.get(pid);
+              if (record !== undefined) {
+                record.key = "";
+              }
+            }
+          } else if (leftList.includes(pid)) {
+            host.playerLeft(pid);
+          } else if (!absentSince.has(pid)) {
+            absentSince.set(pid, nowValue);
+          } else if (nowValue - absentSince.get(pid) >= RETURN_GRACE_MILLISECONDS) {
+            host.playerLeft(pid);
+          }
+          continue;
+        }
+        if (isPresent && !watchers.has(pid)) {
+          watchers.add(pid);
+          const record = sent.get(pid);
+          if (record !== undefined) {
+            record.key = "";
+          }
+          sendToPlayer(pid, { kind: "coop-replaced", seed: tag });
+          if (overResult !== null) {
+            sendToPlayer(pid, { kind: "coop-over", seed: tag, result: overResult });
+          }
+        } else if (!isPresent) {
+          watchers.delete(pid);
+        }
+      }
+      pushViews(false);
     },
 
     // Listens for the host's own view. A listener added late is given the
@@ -468,7 +536,7 @@ export function createCoopHost(options) {
 //   sendToHost(msg)  sends to the host
 //   now()            a clock in milliseconds (optional)
 // Returns { onMessage, sendIntent, onView, latestView, guardian, elapsed,
-// onOver, result, destroy }.
+// onOver, result, onReplaced, isReplaced, destroy }.
 export function createCoopGuest(options) {
   const { tag, sendToHost } = options;
   let now = defaultNow;
@@ -477,6 +545,8 @@ export function createCoopGuest(options) {
   }
   const viewHandlers = new Set();
   const overHandlers = new Set();
+  const replacedHandlers = new Set();
+  let isReplaced = false;
   let lastSequence = 0;
   let latest = null;
   let ownGuardian = null;
@@ -523,6 +593,15 @@ export function createCoopGuest(options) {
           return false;
         }
         syncClock(data.t);
+        return true;
+      }
+      if (data.kind === "coop-replaced") {
+        if (!isReplaced) {
+          isReplaced = true;
+          for (const handler of [...replacedHandlers]) {
+            handler();
+          }
+        }
         return true;
       }
       if (data.kind === "coop-over") {
@@ -606,11 +685,30 @@ export function createCoopGuest(options) {
       return overResult;
     },
 
+    // Listens for the host saying a bot has this player's seat now (they were
+    // away too long). Called at once if that already happened. Returns a
+    // function that stops listening.
+    onReplaced(handler) {
+      replacedHandlers.add(handler);
+      if (isReplaced) {
+        handler();
+      }
+      return () => {
+        return replacedHandlers.delete(handler);
+      };
+    },
+
+    // Whether a bot has this player's seat now.
+    isReplaced() {
+      return isReplaced;
+    },
+
     // Stops listening; safe to call twice.
     destroy() {
       isDestroyed = true;
       viewHandlers.clear();
       overHandlers.clear();
+      replacedHandlers.clear();
     },
   };
   return guest;

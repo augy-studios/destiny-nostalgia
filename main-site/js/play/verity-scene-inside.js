@@ -24,8 +24,13 @@ const FLY_SECONDS = 0.55;
 // How long the glass wall takes to break and fall away.
 const SHATTER_SECONDS = 0.9;
 
-// Where the statues stand, left to right.
+// Where the statues stand, left to right, and how big they are drawn.
 const STATUE_X = [-2.6, 0, 2.6];
+const STATUE_SCALE = 1.15;
+
+// Where the knights stand (in front of the statues) and how big they are drawn.
+const KNIGHT_Z = 2.9;
+const KNIGHT_SCALE = 0.72;
 
 // Builds the inside room for a container and returns the scene controls.
 // options: { reducedMotion, onPick({ act, n }), threeUrl }.
@@ -47,35 +52,36 @@ function buildInsideWorld(kit, host) {
   scene.add(staticGroup);
   scene.add(dynamic);
 
-  scene.add(new THREE.HemisphereLight(0xbccaff, 0x1c2036, 1.5));
-  const lamp = new THREE.PointLight(0xb4c8ff, 90, 30, 2);
-  lamp.position.set(0, 5.5, 5);
+  // Pale daylight from above, a cool lamp in front and a low red light near the
+  // statues, like the real room where the red figures stand out on white stone.
+  scene.add(new THREE.HemisphereLight(0xf4f6ff, 0x7d829c, 1.9));
+  const lamp = new THREE.PointLight(0xe8eeff, 120, 30, 2);
+  lamp.position.set(0, 6.5, 6);
   scene.add(lamp);
+  const redLight = new THREE.PointLight(0xff3a5c, 9, 7, 2);
+  redLight.position.set(0, 1.4, 1.6);
+  scene.add(redLight);
 
-  // The room: floor, back wall and two side walls.
-  const floorMaterial = kit.plain(0x1c2236, 0.9, 0x0a1022, 0.4);
-  const wallMaterial = kit.plain(0xb7c3e6, 0.9, 0x7f93c8, 0.75);
-  kit.addBox(staticGroup, 12, 0.2, 12, 0, -0.1, 3, floorMaterial);
-  kit.addBox(staticGroup, 9.6, 5.2, 0.2, 0, 2.7, -2.1, wallMaterial);
+  buildRoomShell(kit, staticGroup);
 
   // The shadows on the back wall use four materials of their own so they can
-  // ramp in and out one after another.
+  // ramp in and out one after another. Slate blue, like the real cut-outs.
   const shadowMaterials = [];
   for (let index = 0; index < 4; index = index + 1) {
-    shadowMaterials.push(new THREE.MeshBasicMaterial({ color: 0x04050a, transparent: true, opacity: 0.8 }));
+    shadowMaterials.push(new THREE.MeshBasicMaterial({ color: 0x4a5582, transparent: true, opacity: 0.85 }));
   }
 
   // The glass wall in front of the room, and the shards it breaks into.
   const glassGroup = new THREE.Group();
   const glassMaterial = new THREE.MeshStandardMaterial({
-    color: 0x9fd8ff,
-    emissive: 0x4aa8ff,
-    emissiveIntensity: 0.25,
+    color: 0xcfe6ff,
+    emissive: 0x7fb8ff,
+    emissiveIntensity: 0.2,
     transparent: true,
-    opacity: 0.1,
+    opacity: 0.08,
     roughness: 0.1,
   });
-  const glassEdgeMaterial = kit.plain(0x9fd8ff, 0.3, 0x4aa8ff, 0.8);
+  const glassEdgeMaterial = kit.plain(0xdfeaff, 0.3, 0x9cc4ff, 0.7);
   kit.addBox(glassGroup, 9.4, 4.4, 0.05, 0, 2.2, 7.4, glassMaterial);
   kit.addBox(glassGroup, 9.4, 0.08, 0.08, 0, 0.04, 7.4, glassEdgeMaterial);
   kit.addBox(glassGroup, 9.4, 0.08, 0.08, 0, 4.4, 7.4, glassEdgeMaterial);
@@ -96,6 +102,7 @@ function buildInsideWorld(kit, host) {
   let isGlassBroken = false;
   let isReduced = false;
   let latestSeconds = 0;
+  const handPosition = new THREE.Vector3(0, 0.7, 5.2);
 
   host.setCamera(new THREE.Vector3(0, 3.4, 10.5), new THREE.Vector3(0, 1.7, 0.5), 5.1);
 
@@ -142,7 +149,7 @@ function buildInsideWorld(kit, host) {
       wallShapes.push(shadow);
     }
     if (held.length === 0) {
-      labels.push({ key: "wall", html: "Nothing left on your wall", position: new THREE.Vector3(0, 3.3, -1.9), className: "vy-label-wall" });
+      labels.push({ key: "wall", html: "Nothing left on your wall", position: new THREE.Vector3(0, 4.7, -1.9), className: "vy-label-wall" });
     }
 
     // The three statues holding the callout shapes.
@@ -154,13 +161,14 @@ function buildInsideWorld(kit, host) {
       }
       const statue = kit.statueFigure(accent, entry.isYou);
       statue.position.set(STATUE_X[index], 0, 0);
+      statue.scale.setScalar(STATUE_SCALE);
       dynamic.add(statue);
       let look = "solid";
       if (entry.isCleared) {
         look = "ghost";
       }
-      const holdPoint = statue.userData.hold.clone().add(statue.position);
-      placeShape(dynamic, entry.shape, look, holdPoint, 0.55, !isReduced);
+      const holdPoint = statue.userData.hold.clone().multiplyScalar(STATUE_SCALE).add(statue.position);
+      placeShape(dynamic, entry.shape, look, holdPoint, 0.72, !isReduced);
       let name = PLACE_NAMES[index];
       let tag = "";
       if (entry.isYou) {
@@ -177,11 +185,11 @@ function buildInsideWorld(kit, host) {
       labels.push({
         key: "statue" + index,
         html: `<strong>${safeText(name)}</strong>${note}`,
-        position: new THREE.Vector3(STATUE_X[index], 2.75, 0),
+        position: new THREE.Vector3(STATUE_X[index], 3.35, 0),
         className: "vy-label-name" + tag,
       });
       if (inside.canSend[index]) {
-        picks.push({ position: new THREE.Vector3(STATUE_X[index], 1.3, 0), radius: 60, act: "send", n: index });
+        picks.push({ position: new THREE.Vector3(STATUE_X[index], 1.5, 0), radius: 60, act: "send", n: index });
       }
     }
 
@@ -191,29 +199,35 @@ function buildInsideWorld(kit, host) {
       const knightX = -3.3 + index * (6.6 / (knightCount - 1));
       const hasShape = index < held.length;
       const knight = kit.knightFigure(!hasShape);
-      knight.position.set(knightX, 0, 2.2);
-      knight.scale.setScalar(0.8);
+      knight.position.set(knightX, 0, KNIGHT_Z);
+      knight.scale.setScalar(KNIGHT_SCALE);
       dynamic.add(knight);
       if (hasShape) {
-        const spot = knight.userData.hold.clone().multiplyScalar(0.8).add(knight.position);
+        const spot = knight.userData.hold.clone().multiplyScalar(KNIGHT_SCALE).add(knight.position);
         placeShape(dynamic, held[index], "solid", spot, 0.65, !isReduced);
         labels.push({
           key: "knight" + index,
           html: SHAPE_WORDS[held[index]],
-          position: new THREE.Vector3(knightX, 0, 2.2),
+          position: new THREE.Vector3(knightX, 0, KNIGHT_Z),
           className: "vy-label-quiet",
           isBelow: true,
         });
         if (inside.canTake[index]) {
-          picks.push({ position: new THREE.Vector3(knightX, 1.8, 2.2), radius: 56, act: "take", n: index });
+          picks.push({ position: new THREE.Vector3(knightX, 1.5, KNIGHT_Z), radius: 56, act: "take", n: index });
         }
       }
     }
 
-    // The shape in your hand, floating at the bottom of the screen.
+    // The shape in your hand, floating at the bottom of the screen. With an odd
+    // number of knights one stands in the middle, so the hand moves aside, to
+    // the gap between two knights as seen from the camera.
+    handPosition.set(0, 0.7, 5.2);
+    if (knightCount % 2 === 1) {
+      handPosition.x = 1.15;
+    }
     if (inside.hand !== null) {
-      placeShape(dynamic, inside.hand, "solid", new THREE.Vector3(0, 0.8, 4.4), 0.8, !isReduced);
-      labels.push({ key: "hand", html: "In your hand", position: new THREE.Vector3(0, 1.5, 4.4), className: "vy-label-hand" });
+      placeShape(dynamic, inside.hand, "solid", handPosition, 0.8, !isReduced);
+      labels.push({ key: "hand", html: "In your hand", position: new THREE.Vector3(handPosition.x, 1.35, handPosition.z), className: "vy-label-hand" });
     }
 
     // The way out: the glass wall. The label says whether you can leave yet.
@@ -225,7 +239,7 @@ function buildInsideWorld(kit, host) {
       labels.push({ key: "exit", html: "Leave", position: new THREE.Vector3(3.7, 1.4, 7.4), className: exitClass });
       picks.push({ position: new THREE.Vector3(3.7, 1.2, 7.4), radius: 58, act: "exit", n: 0 });
     } else {
-      labels.push({ key: "out", html: "You're out", position: new THREE.Vector3(0, 2.2, 7.4), className: "vy-label-you" });
+      labels.push({ key: "out", html: "You're out", position: new THREE.Vector3(0, 2.2, 7.4), className: "vy-label-hand vy-label-you" });
     }
     host.setPicks(picks);
     host.setLabels(labels);
@@ -297,13 +311,13 @@ function buildInsideWorld(kit, host) {
     const count = wallShapes.length;
     for (let index = 0; index < count; index = index + 1) {
       if (count === 1) {
-        shadowMaterials[0].opacity = 0.8;
+        shadowMaterials[0].opacity = 0.85;
         continue;
       }
       let distance = Math.abs((seconds % count) - index);
       distance = Math.min(distance, count - distance);
       const weight = Math.max(0, 1 - distance);
-      shadowMaterials[index % shadowMaterials.length].opacity = 0.05 + 0.75 * weight * weight;
+      shadowMaterials[index % shadowMaterials.length].opacity = 0.06 + 0.79 * weight * weight;
     }
     for (let index = flights.length - 1; index >= 0; index = index - 1) {
       const flight = flights[index];
@@ -340,8 +354,8 @@ function buildInsideWorld(kit, host) {
       }
       const mesh = kit.shapeMesh(event.shape, "solid");
       mesh.scale.setScalar(0.6);
-      const from = new THREE.Vector3(0, 0.8, 4.4);
-      const to = new THREE.Vector3(target, 1.75, 1.3);
+      const from = handPosition.clone();
+      const to = new THREE.Vector3(target + 0.53 * STATUE_SCALE, 2.3 * STATUE_SCALE, 0.3 * STATUE_SCALE);
       mesh.position.copy(from);
       dynamic.add(mesh);
       flights.push({ mesh: mesh, from: from, to: to, start: performance.now() / 1000 });
@@ -367,6 +381,40 @@ function buildInsideWorld(kit, host) {
       glassMaterial.dispose();
     },
   };
+}
+
+// Builds the parts of the room that never change, into `group`: the pale lattice
+// back wall and side walls, the stone floor and the tall carved fins standing
+// between the statues and the walls.
+function buildRoomShell(kit, group) {
+  const THREE = kit.THREE;
+  const floor = new THREE.Mesh(kit.geometry("room-floor", () => {
+    return new THREE.PlaneGeometry(18, 14);
+  }), kit.floorMaterial(4, false));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(0, 0, 3);
+  group.add(floor);
+  const backWall = new THREE.Mesh(kit.geometry("room-back", () => {
+    return new THREE.PlaneGeometry(18, 9);
+  }), kit.latticeMaterial(1.7, 0.85));
+  backWall.position.set(0, 4.3, -2.1);
+  group.add(backWall);
+  for (const side of [-1, 1]) {
+    const sideWall = new THREE.Mesh(kit.geometry("room-side", () => {
+      return new THREE.PlaneGeometry(11, 9);
+    }), kit.latticeMaterial(1, 0.85));
+    sideWall.position.set(side * 6.6, 4.3, 3.2);
+    sideWall.rotation.y = -side * (Math.PI / 2 - 0.28);
+    group.add(sideWall);
+    const backFins = kit.finCluster(4, 3.2);
+    backFins.position.set(side * 4.7, 0, -1.4);
+    backFins.rotation.y = side * 0.35;
+    group.add(backFins);
+    const frontFins = kit.finCluster(3, 2.3);
+    frontFins.position.set(side * 5.3, 0, 3.6);
+    frontFins.rotation.y = -side * 1.2;
+    group.add(frontFins);
+  }
 }
 
 // The still view of the inside room: plain HTML pictures with the same facts.

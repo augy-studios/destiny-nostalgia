@@ -93,6 +93,8 @@ let guest = null; // p2p Guest
 let code = "";
 let status = { status: "idle", message: "" };
 let seats = new Map(); // host side: pid -> { pid, name, linkId, heard }
+let leftOnPurpose = new Set(); // host side: pids that said bye or were removed, until they come back
+let lastBeatTime = 0; // host side: when hostBeat last ran
 let lobby = { players: [], game: null, seed: null }; // what the roster shows
 let started = false;
 let hasRetriedTakenCode = false;
@@ -296,9 +298,19 @@ function titleOf(gameId) {
     return game.id === gameId;
   });
   if (matchingGame && matchingGame.title) {
-    return matchingGame.title;
+    return gameLabel(matchingGame);
   }
   return gameId;
+}
+
+// A game's name as the lobby lists it. A game with choices names the one it
+// is ("Close Up: All", "Verity: Dissect"); its other choices have their own
+// titles ("Verity: Inside").
+function gameLabel(game) {
+  if (game.variants && game.variantLabel) {
+    return `${game.title}: ${game.variantLabel}`;
+  }
+  return game.title;
 }
 
 // Asks the browser to keep the screen on while in a party (or releases that
@@ -362,6 +374,8 @@ async function startHosting({ fresh = false } = {}) {
   role = "host";
   session.set(ROLE_KEY, "host");
   seats = new Map();
+  leftOnPurpose = new Set();
+  lastBeatTime = performance.now();
   lobby = { players: [], game: null, seed: null };
   started = false;
 
@@ -424,12 +438,22 @@ function onHostStatus(detail) {
 }
 
 // Runs every heartbeat: drops guests that went silent, then repeats the
-// lobby to everyone so late or lost messages are repaired.
+// lobby to everyone so late or lost messages are repaired. When this device
+// itself was stuck (a busy page, a phone that slept), the guests' pings may
+// still be waiting to be read, so nobody is dropped for that silence: they
+// all get a fresh start instead.
 function hostBeat() {
   if (role !== "host" || !host) {
     return;
   }
   const now = performance.now();
+  const wasStuck = now - lastBeatTime > SILENT_AFTER_MILLISECONDS / 2;
+  lastBeatTime = now;
+  if (wasStuck) {
+    for (const seat of seats.values()) {
+      seat.heard = now;
+    }
+  }
   let hasChanged = false;
   for (const seat of [...seats.values()]) {
     if (now - seat.heard > SILENT_AFTER_MILLISECONDS) {
@@ -462,6 +486,7 @@ function onHostMessage(message, from) {
       const seat = seatOfLink(from);
       if (seat) {
         seats.delete(seat.pid);
+        leftOnPurpose.add(seat.pid);
         broadcastLobby();
       }
       return;
@@ -525,6 +550,7 @@ function onHello(message, from) {
     suffixNumber += 1;
   }
   seats.set(guestPid, { pid: guestPid, name: uniqueName, linkId: from, heard: performance.now() });
+  leftOnPurpose.delete(guestPid);
   host.send({ ...lobbyMessage(), you: guestPid }, from);
   broadcastLobby();
 }
@@ -546,6 +572,7 @@ function kick(playerIdToKick) {
     return;
   }
   seats.delete(playerIdToKick);
+  leftOnPurpose.add(playerIdToKick);
   host.dismiss(seat.linkId, { type: "kicked" });
   broadcastLobby();
 }
@@ -570,6 +597,7 @@ function stopHosting({ forget = true, tell = true } = {}) {
   }
   host = null;
   seats = new Map();
+  leftOnPurpose = new Set();
   if (forget) {
     local.set(HOST_CODE_KEY, null);
     session.set(ROLE_KEY, null);
@@ -1168,11 +1196,7 @@ function renderRoom() {
       let optionsHtml = "";
       for (const game of games) {
         // A game with choices lists each one: "Close Up: All", "Close Up: Legendary", ...
-        let optionLabel = game.title;
-        if (game.variants) {
-          optionLabel = `${game.title}: ${game.variantLabel}`;
-        }
-        optionsHtml += `<option value="${escapeHtml(game.id)}">${escapeHtml(optionLabel)}</option>`;
+        optionsHtml += `<option value="${escapeHtml(game.id)}">${escapeHtml(gameLabel(game))}</option>`;
       }
       gameSelect.innerHTML = optionsHtml;
     }
@@ -1586,7 +1610,10 @@ export function sendToPlayer(playerIdToSendTo, message) {
 }
 
 // A snapshot of the party for the party games: role, code, status, the
-// current game and seed, this player's id (`me`) and a copy of the roster.
+// current game and seed, this player's id (`me`), a copy of the roster and
+// (host only) `left`, the pids that left on purpose or were removed and
+// haven't come back. Someone missing from the roster but not in `left` may
+// only have lost their connection for a moment.
 export function partyState() {
   let partyCode = "";
   if (role) {
@@ -1602,6 +1629,10 @@ export function partyState() {
   for (const player of lobby.players) {
     rosterCopy.push({ ...player });
   }
+  let leftCopy = [];
+  if (role === "host") {
+    leftCopy = [...leftOnPurpose];
+  }
   return {
     role,
     code: partyCode,
@@ -1612,6 +1643,7 @@ export function partyState() {
     me: myPlayerId,
     relay: role === "guest" && status.status === "connected" && route === "relay",
     players: rosterCopy,
+    left: leftCopy,
   };
 }
 

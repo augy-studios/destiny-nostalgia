@@ -131,6 +131,9 @@
 .party-style-option:has(input:checked) { border-color: var(--brand-ink); }
 .party-style-option input { flex: none; accent-color: var(--brand-ink); }
 
+/* A co-op guest's note that the party has ended, and the way back to the lobby. */
+.party-coop-gone { margin-top: 12px; }
+
 @media (prefers-reduced-motion: reduce) {
   .party-dot,
   .party-code { transition: none; animation: none; }

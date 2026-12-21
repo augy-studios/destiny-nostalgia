@@ -1,8 +1,11 @@
-# Three.js for Destinillion's journey scene
+# Three.js for the 3D scenes (Destinillion, Oracles and Verity)
 
 `three.journey.r187.min.js` is three.js **r187 (npm three@0.187.0)**, cut down
-to the classes the journey scene uses (`js/play/destinillion-journey.js` and
-`js/play/destinillion-bodies.js`) and minified. MIT licence: see `LICENSE`;
+to the classes the site's 3D scenes use (Destinillion's journey in
+`js/play/destinillion-journey.js` and `js/play/destinillion-bodies.js`, the
+Oracles ring in `js/play/oracles-scene.js`, and the Verity rooms and hall in
+`js/play/verity-scene-*.js`) and minified. The file name still says "journey"
+because Destinillion was first. MIT licence: see `LICENSE`;
 the `@license` banner is kept in the file.
 
 - npm tarball `three-0.187.0.tgz`, sha256
@@ -13,12 +16,13 @@ the `@license` banner is kept in the file.
 
 The file name carries the version, so it is served with a one-year
 `immutable` Cache-Control (`vercel.json`). A new build gets a new name; change
-`threeUrl` in destinillion-journey.js and the file list in `sw.js` with it.
+`DEFAULT_THREE_URL` in destinillion-journey.js, `THREE_URL` in oracles-scene.js
+and in verity-scene-common.js, and the file list in `sw.js` with it.
 
 ## Rebuilding
 
-The scene may use only the names below. If it starts using another
-`THREE.*` class, rebuild, or the scene falls back to the still view.
+The scenes may use only the names below. If one starts using another
+`THREE.*` class, rebuild, or that scene falls back to the still view.
 
 ```sh
 npm pack three@0.187.0 --ignore-scripts
@@ -27,8 +31,8 @@ mkdir pkg && tar -xzf three-0.187.0.tgz -C pkg
 npx esbuild@0.25.12 entry.js --bundle --format=esm --minify --legal-comments=inline --outfile=three.journey.r187.min.js
 ```
 
-To list the names the scene uses now:
-`grep -oh 'THREE\.[A-Za-z0-9_]*' js/play/destinillion-journey.js js/play/destinillion-bodies.js | sort -u`
+To list the names the scenes use now:
+`grep -oh 'THREE\.[A-Za-z0-9_]*' js/play/destinillion-journey.js js/play/destinillion-bodies.js js/play/oracles-scene.js js/play/verity-scene-*.js | sort -u`
 
 ## Exports (57)
 

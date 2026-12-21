@@ -89,21 +89,27 @@ const FLAT_SHAPES = ["C", "S", "T"];
 // One friendly line for each hint the view can carry. A code that is not here
 // (the rules may add some later) gets the plain fallback below.
 const HINT_LINES = {
+  readStatues: "Have a look at the statues, then start when you're ready.",
   gatherToOwner: "Got a shape that belongs to someone else? Send it to their room.",
   giveOwn: "Send your own shape to a room that hasn't had one from you yet.",
   collect: "You have both shapes you need. Pick them up from your wall.",
   leave: "You've got everything. Head for the glass.",
+  dropHand: "That's not quite right. Put those shapes back on your wall for now.",
+  waitReceive: "That's the right shape, but both halves have to come from your team. Put it back for now.",
   waitTeam: "You're done here. Wait for your team.",
+  waitEvent: "Hang on. You can't leave until the first Ghost event has happened.",
+  waitOutside: "Hang on while the outside team sorts out your statue.",
+  waitKey: "Waiting for the inside team to call the key.",
   findKnight: "Take down a knight to get a shape.",
-  killKnights: "Take down all three knights first.",
   hitOgre: "Now hit the ogre.",
   pickShape: "Pick up a shape from the floor.",
   dissect: "Dissect a statue to swap its shape.",
-  waitKey: "Waiting for the inside team to call the key.",
-  carryGhost: "Pick up a Ghost and carry it to its pedestal.",
-  depositGhost: "Put the Ghost on the pedestal where its guardian stood.",
+  dump: "You're holding two shapes. Dump them and pick up just one.",
+  carry: "Pick up a Ghost and carry it to its pedestal.",
+  deposit: "Put the Ghost on the pedestal where its guardian stood.",
   callOut: "Call out the statue you can see.",
-  waitCall: "Wait for a callout, then carry the Ghost it names.",
+  waitRevive: "You've called it. Hang tight while your team brings you back.",
+  waitCall: "Hold on to that Ghost until someone calls out where it goes.",
 };
 const HINT_FALLBACK = "Keep going. You've got this.";
 
@@ -169,18 +175,24 @@ export function mountIntro(element, gameDefinition) {
 
 // The look back on the score page: one row per round, with what happened.
 export function summaryHtml(run) {
-  if (run.session === null || run.session === undefined) {
-    return "";
-  }
-  let guardian = 0;
-  if (run.coop !== null && run.coop !== undefined && Number.isInteger(run.coop.guardian)) {
-    guardian = run.coop.guardian;
-  }
+  const hasCoop = run.coop !== null && run.coop !== undefined;
   let view = null;
-  try {
-    view = viewFor(run.session.state, guardian, run.session.elapsed());
-  } catch (error) {
-    return "";
+  if (run.session === null || run.session === undefined) {
+    // A co-op guest has no session, only the last view the host sent.
+    if (!hasCoop || typeof run.coop.latestView !== "function") {
+      return "";
+    }
+    view = run.coop.latestView();
+  } else {
+    let guardian = 0;
+    if (hasCoop && Number.isInteger(run.coop.guardian)) {
+      guardian = run.coop.guardian;
+    }
+    try {
+      view = viewFor(run.session.state, guardian, run.session.elapsed());
+    } catch (error) {
+      return "";
+    }
   }
   if (view === null || view.result === null || view.result === undefined) {
     return "";
@@ -270,14 +282,33 @@ function decorativeShapeHtml(code) {
 function calloutText(view, callout) {
   const who = nameOf(view, callout.from);
   if (callout.kind === "key") {
-    const letters = String(callout.shapes).split("").join(" ");
-    return `${who} says ${letters}`;
+    const letters = String(callout.shapes).split("");
+    const words = letters.map((letter) => {
+      return SHAPE_WORDS[letter];
+    });
+    const caller = view.guardians[callout.from];
+    if (caller !== undefined && caller.isYou) {
+      return `You called ${letters.join(" ")} (${words.join(", ")})`;
+    }
+    return `${who} says ${letters.join(" ")} (${words.join(", ")})`;
   }
   const target = view.guardians[callout.h];
   if (target !== undefined && target.isYou) {
     return `${who}: you're on ${callout.p + 1}`;
   }
   return `${who}: ${nameOf(view, callout.h)} is on ${callout.p + 1}`;
+}
+
+// What to say when the team goes down in a Ghost event, from this player's side of it.
+function teamDownMessage(view) {
+  const me = view.guardians[view.you];
+  if (me !== undefined && !me.isAlive) {
+    return "You're down. Call out the statue you can see.";
+  }
+  if (view.role === "survivor" || view.role === "carrier") {
+    return "Your team went down. You're carrying the Ghosts now.";
+  }
+  return "Your team went down. Their Ghosts need carrying back.";
 }
 
 /* The play screen. */
@@ -370,6 +401,8 @@ export function play(element, run, { over, done, leave }) {
   let isOverReported = false;
   let isDestroyed = false;
   let lastPanelKey = "";
+  // The phase the panel was last drawn for (null before the first draw).
+  let lastPanelPhase = null;
   let lastMetaKey = "";
   let lastTickSecond = -1;
   // The key picks the player has made in the pickers, kept across redraws.
@@ -645,6 +678,7 @@ export function play(element, run, { over, done, leave }) {
     }
     if (aliveNow < aliveBefore && !isWiping) {
       player.play("respawn-restricted");
+      statusMessage = teamDownMessage(view);
     }
     if (view.callouts.length > previousView.callouts.length) {
       const newest = view.callouts[view.callouts.length - 1];
@@ -926,6 +960,9 @@ export function play(element, run, { over, done, leave }) {
       if (entry.target) {
         targetAttribute = ` data-target="${entry.target}"`;
         note = ` (needs ${safeText(wordFor(entry.target))})`;
+        if (entry.solid === entry.target) {
+          note = " (that's the one)";
+        }
       }
       let staged = "";
       if (entry.stagedShape !== null) {
@@ -1109,6 +1146,28 @@ export function play(element, run, { over, done, leave }) {
       if (again !== null) {
         again.focus({ preventScroll: true });
       }
+    }
+    const isFirstDraw = lastPanelPhase === null;
+    const hasPhaseChanged = view.phase !== lastPanelPhase;
+    lastPanelPhase = view.phase;
+    if (hasPhaseChanged && (view.phase === "intro" || view.phase === "done")) {
+      focusBannerButton(isFirstDraw);
+    }
+  }
+
+  // When the panel turns into the start or the score banner, its button gets the focus, as
+  // long as the focus was in the panel or on the status line (or nowhere yet, on the first
+  // draw). So Start is ready to press when the game opens, and "See your score" at the end.
+  function focusBannerButton(isFirstDraw) {
+    const focused = document.activeElement;
+    const isNowhere = focused === null || focused === document.body;
+    const isNearby = focused === statusElement || panelElement.contains(focused);
+    if (!isNearby && !(isFirstDraw && isNowhere)) {
+      return;
+    }
+    const bannerButton = panelElement.querySelector('[data-act="done"], [data-act="go"]');
+    if (bannerButton !== null && !bannerButton.disabled) {
+      bannerButton.focus({ preventScroll: true });
     }
   }
 

@@ -33,6 +33,7 @@ const ACTION_KINDS = [
 // At the same moment timers come first, then the key callout, then bots by number.
 function nextDue(state) {
   let best = null;
+  // Keeps the earliest due item; ties go to the lower rank, then the lower guardian number.
   const consider = (time, rank, guardian, kind) => {
     if (time === null) {
       return;

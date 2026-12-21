@@ -1,5 +1,5 @@
 // Verity's outside hall, in 3D. Three big statues each holding a solid, three
-// knights with a flat shape above them, an ogre with hit pips, shapes lying on the
+// Hive knights with a flat shape above them, an ogre with hit pips, shapes lying on the
 // floor, the shape in your hand, and, at the front, six numbered pedestals with
 // the statues this player may see and any Ghosts lying in the hall. It draws only
 // from the view this player is given (view.outside and view.ghosts).
@@ -21,6 +21,9 @@ const FLY_SECONDS = 0.6;
 
 // The x of statue, knight and pedestal places.
 const STATUE_X = [-3.9, 0, 3.9];
+
+// How big the three outside statues are drawn.
+const STATUE_SCALE = 1.6;
 const KNIGHT_X = [-3, 0, 3];
 
 // Where pedestal number `pedestal` (0 to 5) stands.
@@ -71,18 +74,16 @@ function buildHallWorld(kit, host, options, container) {
   const scene = host.scene;
   const dynamic = new THREE.Group();
   scene.add(dynamic);
-  scene.add(new THREE.HemisphereLight(0xbccaff, 0x1c2036, 1.5));
-  const lamp = new THREE.PointLight(0xb4c8ff, 140, 40, 2);
-  lamp.position.set(0, 7, 6);
+  // Pale daylight, a cool lamp in front and a warm glow low in the middle, like
+  // the white hall with its gold-lit pedestals.
+  scene.add(new THREE.HemisphereLight(0xf4f6ff, 0x7d829c, 1.9));
+  const lamp = new THREE.PointLight(0xe8eeff, 170, 42, 2);
+  lamp.position.set(0, 8, 8);
   scene.add(lamp);
-
-  // A dark round floor, so the Salvation's Edge picture shows behind the figures.
-  const floor = kit.disc(12, 0.2, 0x141a2e, 0x0a1022);
-  floor.material = kit.material("hall-floor", () => {
-    return new THREE.MeshStandardMaterial({ color: 0x141a2e, roughness: 0.9, transparent: true, opacity: 0.72 });
-  });
-  floor.position.set(0, -0.1, 3);
-  scene.add(floor);
+  const warmLight = new THREE.PointLight(0xffb45a, 14, 12, 2);
+  warmLight.position.set(0, 1.2, 4.5);
+  scene.add(warmLight);
+  buildHallShell(kit, scene);
 
   let bobbers = [];
   const flights = [];
@@ -116,24 +117,27 @@ function buildHallWorld(kit, host, options, container) {
   }
 
   // Draws the outside part: statues, knights, ogre, floor shapes and hand.
-  function drawOutside(outside, picks, labels) {
+  // `hasPedestals` says whether the Ghost pedestals are drawn too.
+  function drawOutside(outside, picks, labels, hasPedestals) {
     for (let index = 0; index < outside.statues.length; index = index + 1) {
       const entry = outside.statues[index];
       const statue = kit.statueFigure(null, true);
-      statue.scale.setScalar(1.4);
+      statue.scale.setScalar(STATUE_SCALE);
       statue.position.set(STATUE_X[index], 0, -2.4);
       dynamic.add(statue);
-      const hold = statue.userData.hold.clone().multiplyScalar(1.4).add(statue.position);
+      const hold = statue.userData.hold.clone().multiplyScalar(STATUE_SCALE).add(statue.position);
       placeShape(entry.solid, "solid", hold, 1, !isReduced);
       if (entry.stagedShape !== null) {
         const halo = kit.shapeMesh(entry.stagedShape, "solid");
         halo.scale.setScalar(0.55);
-        halo.position.set(hold.x + 0.9, hold.y + 0.7, hold.z);
+        halo.position.set(hold.x - 1.2, hold.y + 0.5, hold.z);
         dynamic.add(halo);
       }
       let note = "";
       const isNarrow = container.clientWidth < NARROW_WIDTH;
-      if (entry.target && !isNarrow) {
+      if (entry.target && isNarrow) {
+        note = `<small>wants ${safeText(SHAPE_WORDS[entry.target])}</small>`;
+      } else if (entry.target) {
         note = `<small>Needs a ${safeText(SHAPE_WORDS[entry.target])}</small>`;
       }
       if (entry.stagedShape !== null && !isNarrow) {
@@ -142,11 +146,11 @@ function buildHallWorld(kit, host, options, container) {
       labels.push({
         key: "statue" + index,
         html: `<strong>${safeText(SHAPE_WORDS[entry.solid])}</strong>${note}`,
-        position: new THREE.Vector3(STATUE_X[index], 3.9, -2.4),
+        position: new THREE.Vector3(STATUE_X[index], 4.75, -2.4),
         className: "vy-label-name",
       });
       if (outside.canDissect[index]) {
-        picks.push({ position: new THREE.Vector3(STATUE_X[index], 2.4, -2.4), radius: 62, act: "dis", n: index });
+        picks.push({ position: new THREE.Vector3(STATUE_X[index], 2.2, -2.4), radius: 62, act: "dis", n: index });
       }
     }
     for (let index = 0; index < outside.knights.length; index = index + 1) {
@@ -179,11 +183,13 @@ function buildHallWorld(kit, host, options, container) {
         mesh.position.set((pip - (outside.ogre.hitsLeft - 1) / 2) * 0.5, 4.2, 1.4);
         dynamic.add(mesh);
       }
+      // Under its feet, so it never covers the statues' labels above.
       labels.push({
         key: "ogre",
         html: `<strong>Ogre</strong><small>${outside.ogre.hitsLeft} hits left</small>`,
-        position: new THREE.Vector3(0, 6, 1.4),
+        position: new THREE.Vector3(0, 0, 1.9),
         className: "vy-label-name",
+        isBelow: true,
       });
       picks.push({ position: new THREE.Vector3(0, 1.8, 1.4), radius: 80, act: "ogre", n: 0 });
     }
@@ -197,7 +203,13 @@ function buildHallWorld(kit, host, options, container) {
     }
     if (outside.hand !== null) {
       placeShape(outside.hand, "solid", new THREE.Vector3(0, 1.0, 7.6), 0.8, !isReduced);
-      labels.push({ key: "hand", html: "In your hand", position: new THREE.Vector3(0, 1.9, 7.6), className: "vy-label-hand" });
+      // Under the shape, so it stays clear of the knights' labels; above it when
+      // the pedestals' numbers are underneath.
+      let handLabel = { key: "hand", html: "In your hand", position: new THREE.Vector3(0, 0.35, 7.6), className: "vy-label-hand", isBelow: true };
+      if (hasPedestals) {
+        handLabel = { key: "hand", html: "In your hand", position: new THREE.Vector3(0, 1.9, 7.6), className: "vy-label-hand" };
+      }
+      labels.push(handLabel);
     }
   }
 
@@ -206,9 +218,6 @@ function buildHallWorld(kit, host, options, container) {
   function drawGhosts(ghosts, view, picks, labels) {
     for (let pedestal = 0; pedestal < 6; pedestal = pedestal + 1) {
       const place = pedestalPosition(THREE, pedestal);
-      const base = kit.disc(0.85, 0.3, 0x30385a, 0x16204a);
-      base.position.set(place.x, 0.15, place.z);
-      dynamic.add(base);
       labels.push({
         key: "pedestal" + pedestal,
         html: String(pedestal + 1),
@@ -220,11 +229,16 @@ function buildHallWorld(kit, host, options, container) {
       if (ghosts.sees !== null && ghosts.sees.p === pedestal) {
         shown = ghosts.sees.h;
       }
-      if (shown !== null) {
+      if (shown === null) {
+        const basket = kit.basketFigure(ghosts.canDeposit[pedestal]);
+        basket.scale.setScalar(1.1);
+        basket.position.set(place.x, 0, place.z);
+        dynamic.add(basket);
+      } else {
         const guardian = view.guardians[shown];
         const statue = kit.statueFigure(colourOf(guardian), true);
-        statue.scale.setScalar(0.8);
-        statue.position.set(place.x, 0.3, place.z);
+        statue.scale.setScalar(0.85);
+        statue.position.set(place.x, 0, place.z);
         dynamic.add(statue);
         labels.push({
           key: "who" + pedestal,
@@ -235,26 +249,41 @@ function buildHallWorld(kit, host, options, container) {
         });
       }
       if (ghosts.canDeposit[pedestal]) {
-        picks.push({ position: new THREE.Vector3(place.x, 0.8, place.z), radius: 50, act: "dep", n: pedestal });
+        picks.push({ position: new THREE.Vector3(place.x, 0.6, place.z), radius: 50, act: "dep", n: pedestal });
       }
+    }
+    // The Ghosts lying in the hall. With the knights also on the floor they lie
+    // further forward and wider apart, their names under them, clear of the knights.
+    let lyingZ = 3.8;
+    let lyingGap = 1.9;
+    let isLabelBelow = false;
+    if (view.outside !== null) {
+      lyingZ = 5.3;
+      lyingGap = 2.6;
+      isLabelBelow = true;
     }
     for (let index = 0; index < ghosts.lying.length; index = index + 1) {
       const holder = ghosts.lying[index];
       const guardian = view.guardians[holder];
-      const offsetX = (index - (ghosts.lying.length - 1) / 2) * 1.9;
+      const offsetX = (index - (ghosts.lying.length - 1) / 2) * lyingGap;
       const ghost = kit.ghostFigure(colourOf(guardian));
-      ghost.scale.setScalar(1.4);
-      ghost.position.set(offsetX, 0.9, 3.8);
+      ghost.scale.setScalar(1.6);
+      ghost.position.set(offsetX, 0.9, lyingZ);
       dynamic.add(ghost);
       bobbers.push({ mesh: ghost, baseY: 0.9, phase: index });
+      let labelHeight = 1.7;
+      if (isLabelBelow) {
+        labelHeight = 0.35;
+      }
       labels.push({
         key: "lying" + holder,
         html: guardianChipHtml(guardian, "shell", iconUrl),
-        position: new THREE.Vector3(offsetX, 1.7, 3.8),
+        position: new THREE.Vector3(offsetX, labelHeight, lyingZ),
         className: "vy-label-chip",
+        isBelow: isLabelBelow,
       });
       if (ghosts.canCarry.indexOf(holder) !== -1) {
-        picks.push({ position: new THREE.Vector3(offsetX, 0.9, 3.8), radius: 48, act: "carry", n: holder });
+        picks.push({ position: new THREE.Vector3(offsetX, 0.9, lyingZ), radius: 48, act: "carry", n: holder });
       }
     }
     if (ghosts.carrying !== null) {
@@ -288,7 +317,7 @@ function buildHallWorld(kit, host, options, container) {
     const picks = [];
     const labels = [];
     if (view.outside !== null) {
-      drawOutside(view.outside, picks, labels);
+      drawOutside(view.outside, picks, labels, view.ghosts !== null);
     }
     if (view.ghosts !== null) {
       drawGhosts(view.ghosts, view, picks, labels);
@@ -348,6 +377,31 @@ function buildHallWorld(kit, host, options, container) {
   };
 }
 
+// Builds the parts of the hall that never change, into `scene`: a pale stone
+// floor that fades into the picture of the real hall behind it, tall carved fins
+// at the sides and two great pale ribs arching over the statues.
+function buildHallShell(kit, scene) {
+  const THREE = kit.THREE;
+  const floor = new THREE.Mesh(kit.geometry("hall-floor", () => {
+    return new THREE.CircleGeometry(15, 48);
+  }), kit.floorMaterial(3.5, true));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(0, 0.01, 2.5);
+  scene.add(floor);
+  for (const side of [-1, 1]) {
+    const fins = kit.finCluster(5, 4.2);
+    fins.position.set(side * 7.4, 0, -3.2);
+    fins.rotation.y = side * 0.5;
+    scene.add(fins);
+    const rib = new THREE.Mesh(kit.geometry("hall-rib", () => {
+      return new THREE.TorusGeometry(7.5, 0.16, 8, 48, Math.PI * 0.62);
+    }), kit.paleStone());
+    rib.position.set(side * 0.8, -1.2, -5.2 - (side + 1) * 0.6);
+    rib.rotation.set(0, side * 0.25, Math.PI * 0.19 + (side + 1) * 0.35);
+    scene.add(rib);
+  }
+}
+
 // The still view of the hall: plain HTML pictures with the same facts. Clicking
 // a picture asks for the same action the 3D scene would. Returns
 // { update, notify, dispose }.
@@ -392,7 +446,11 @@ function createHallStill(wrapper, options) {
           }
           let caption = SHAPE_WORDS[entry.solid];
           if (entry.target) {
-            caption = caption + " (needs " + SHAPE_WORDS[entry.target] + ")";
+            if (entry.solid === entry.target) {
+              caption = caption + " (that's the one)";
+            } else {
+              caption = caption + " (needs " + SHAPE_WORDS[entry.target] + ")";
+            }
           }
           if (entry.stagedShape !== null) {
             caption = caption + ", half out: " + SHAPE_WORDS[entry.stagedShape];

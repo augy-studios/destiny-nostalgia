@@ -16,6 +16,7 @@
 //   guest -> host   { kind: "intent", seed, action }
 //   host -> a guest { kind: "view", seed, seq, view }
 //   host -> all     { kind: "clock", seed, t }   and   { kind: "coop-over", seed, result }
+//   host -> a guest { kind: "coop-replaced", seed }   a bot took their seat while they were away
 // `seed` is then a decoy tag; the real seed never leaves the host.
 
 import { escapeHtml, hydrateIcons } from "../ui.js";
@@ -23,6 +24,11 @@ import { getGame } from "../games/index.js";
 import { hasPlayPage, mountPartyGame, turnWord } from "./host.js";
 
 const MAX_SCORE = 100000000;
+// The co-op messages only the host sends (see js/play/coop-core.js).
+const COOP_KINDS_FROM_HOST = ["view", "clock", "coop-over", "coop-replaced"];
+// How often the host sends the standings again, so a guest who was away for a
+// moment (or joined the game late) catches up.
+const STANDINGS_REPEAT_MILLISECONDS = 5000;
 
 // Returns the value when it is a whole number from 0 up to the maximum,
 // otherwise null. Used on everything a guest sends, which cannot be trusted.
@@ -52,6 +58,12 @@ export function attach(element, party) {
   // Counts the games started, so a game that was replaced while it was still
   // loading can be told apart and thrown away.
   let epoch = 0;
+  // The host sends the standings again now and then (see STANDINGS_REPEAT_MILLISECONDS).
+  setInterval(() => {
+    if (current && current.isHost) {
+      party.sendToParty({ kind: "standings", seed: current.seed, rows: rowsSorted().slice(0, 8) });
+    }
+  }, STANDINGS_REPEAT_MILLISECONDS);
 
   // The standings, best first: finished players by score (highest first),
   // then the others by how many turns they have done, then by name.
@@ -221,11 +233,48 @@ export function attach(element, party) {
       sendToHost: (message) => {
         return party.sendToParty(message);
       },
-      // The players still in the party, for noticing a guest who left.
+      // The players still in the party, for noticing a guest who left. Once
+      // this device has stopped hosting, nobody else is.
       getPlayerIds: () => {
-        return party.partyState().players.map((player) => {
+        const state = party.partyState();
+        if (state.role !== "host") {
+          return [me];
+        }
+        return state.players.map((player) => {
           return player.pid;
         });
+      },
+      // Guest only: whether the host is still there. "here", "lost" while the
+      // link is being mended, "cut" once it stopped trying (the lobby's
+      // Reconnect button can still bring it back), or "gone" once this device
+      // is out of the party.
+      hostStatus: () => {
+        const state = party.partyState();
+        if (state.role !== "guest") {
+          return "gone";
+        }
+        if (state.status === "connected") {
+          return "here";
+        }
+        if (state.status === "connecting") {
+          return "lost";
+        }
+        return "cut";
+      },
+      // The players who left on purpose (or were removed), so a bot can take
+      // their seat at once instead of waiting for them to come back.
+      // Once this device has stopped hosting, everyone else has left for good.
+      getLeftIds: () => {
+        const state = party.partyState();
+        if (state.role !== "host") {
+          return players.map((player) => {
+            return player.pid;
+          });
+        }
+        if (Array.isArray(state.left)) {
+          return state.left;
+        }
+        return [];
       },
     };
   }
@@ -285,7 +334,12 @@ export function attach(element, party) {
     if (isCoop) {
       gameKindText = "Co-op party game";
     }
-    const top = `<div class="party-playbar"><span><span data-icon="users"></span> ${gameKindText}: <strong>${escapeHtml(definition.title)}</strong></span><button class="btn btn-quiet small" type="button" data-lobby><span data-icon="chevronLeft"></span>Lobby</button></div>`;
+    // The game's name as the lobby lists it ("Verity: Dissect", "Oracles: Ranked").
+    let gameName = definition.title;
+    if (definition.variants && definition.variantLabel) {
+      gameName = `${definition.title}: ${definition.variantLabel}`;
+    }
+    const top = `<div class="party-playbar"><span><span data-icon="users"></span> ${gameKindText}: <strong>${escapeHtml(gameName)}</strong></span><button class="btn btn-quiet small" type="button" data-lobby><span data-icon="chevronLeft"></span>Lobby</button></div>`;
     try {
       let coopOptions = null;
       if (isCoop) {
@@ -319,7 +373,7 @@ export function attach(element, party) {
   // loaded waits (a short list) until it has.
   function routeCoopMessage(from, data) {
     const isForHost = current.isHost && data.kind === "intent" && from !== "host";
-    const isFromHost = !current.isHost && from === "host" && (data.kind === "view" || data.kind === "clock" || data.kind === "coop-over");
+    const isFromHost = !current.isHost && from === "host" && COOP_KINDS_FROM_HOST.includes(data.kind);
     if (!isForHost && !isFromHost) {
       return;
     }

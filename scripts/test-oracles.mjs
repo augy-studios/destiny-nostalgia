@@ -137,7 +137,11 @@ check("setup is deterministic and waves have distinct spots", () => {
     differentSeeds.add(JSON.stringify(setupState(oracles, seedFromNumber("OR", seedNumber), {}).waves));
   }
   assert.ok(differentSeeds.size > 30);
-  const practice = setupState(oraclesPractice, parseSeed("ORP-ABCD-EFGH") || seedFromNumber("ORP", 5), {});
+  let practiceSeed = parseSeed("ORP-ABCD-EFGH");
+  if (!practiceSeed) {
+    practiceSeed = seedFromNumber("ORP", 5);
+  }
+  const practice = setupState(oraclesPractice, practiceSeed, {});
   assert.equal(practice.mode, "practice");
 });
 
@@ -468,9 +472,9 @@ check("server refuses shots recorded together with stretched stamps", () => {
   const order = player.order();
   player.wait(300);
   player.act({ k: "s", n: order[0] });
-  player.wait(150);
+  player.wait(200);
   player.act({ k: "s", n: order[1] });
-  player.wait(150);
+  player.wait(200);
   player.act({ k: "s", n: order[2] });
   assert.equal(player.session.state.wave, 1);
   const log = player.session.finish();
@@ -524,6 +528,39 @@ check("the engine's own trace keeps one frame per move", () => {
   const evaluated = evaluate(oracles, player.seed, {}, log, { isStrict: true });
   assert.equal(evaluated.traceResult.frames.length, log.length + 1);
   assert.equal(evaluated.summary.over, false);
+});
+
+// A whole ranked run on one seed, each wave's first shot `reaction` ms after the
+// oracles appear and each later shot `gap` ms after the one before. Returns the
+// judged score, or the error code when the judge refuses the log.
+function scriptedRun(reaction, gap) {
+  const player = makePlayer(oracles, 7);
+  for (let wave = 0; wave < 5; wave += 1) {
+    startWave(player);
+    const order = player.order().slice();
+    player.wait(reaction);
+    for (let index = 0; index < order.length; index += 1) {
+      if (index > 0) {
+        player.wait(gap);
+      }
+      assert.equal(player.act({ k: "s", n: order[index] }), true);
+    }
+  }
+  const log = player.session.finish();
+  try {
+    return judge(oracles, player.seed, {}, log, player.session.elapsed() + 500).result.score;
+  } catch (error) {
+    return error.code;
+  }
+}
+
+check("server refuses a scripted run at reflexes no person has, and takes a very quick keyboard run", () => {
+  assert.equal(scriptedRun(250, 120), "too_fast");
+  assert.equal(scriptedRun(300, 150), "too_fast");
+  const quick = scriptedRun(300, 200);
+  assert.equal(typeof quick, "number");
+  const steady = scriptedRun(500, 350);
+  assert.ok(quick > steady);
 });
 
 console.log(`${passed} checks passed`);
