@@ -158,6 +158,43 @@ caught up, so new answers get a score (until then a new answer is treated as
 of middling fame). A run in the middle of a day never changes that day's
 Destinillion scores: the day's set is frozen when it is first played.
 
+## close-up-aims.mjs
+
+Works out where Close Up aims its zoom on each weapon's screenshot and writes
+`main-site/js/games/close-up-aims.js`. It downloads every screenshot the
+weapons table points to (once: they are kept in a cache folder), finds the
+weapon in each (the parts that stand out from the smooth grey backdrop), and
+picks up to three aims whose ×16 view is mostly weapon with some detail in
+it, and whose ×10 and ×6 views show the weapon well too. Needs Node 20 or
+newer and ffmpeg, and the same `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` as
+above. It only reads from the database.
+
+```powershell
+node scripts/close-up-aims.mjs
+```
+
+Options:
+
+- `--cache folder` keeps the screenshots there (default: a folder in the
+  system's temporary folder). A second run downloads only new ones.
+- `--out file` writes the module somewhere else.
+- `--report file.json` also writes every screenshot's aims and scores.
+
+Run it again after a sync brings in new weapons. Until then a new weapon's
+picture is aimed the old way (right of centre, a little above the middle).
+A full run takes a few minutes.
+
+A view that is flat (a plain stock, a black receiver in shadow) or mostly
+glow is only used when a picture has nothing better. A few screenshots the
+analysis still gets wrong have aims picked by hand in `HAND_PICKED_AIMS` at
+the top of the script; add to that list if a new weapon's views look wrong.
+
+A screenshot that bungie.net no longer has (404 or 410) loses its aims. One
+that could not be downloaded or decoded this time keeps the aims it already
+has in the module. If more than 5% fail, or the weapons table gives no
+screenshots, the run writes nothing and ends with an error, so a bad run
+never empties the module.
+
 ## Tests
 
 Node 20 or newer, no packages. Run from the repository root:

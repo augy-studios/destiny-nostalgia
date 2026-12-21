@@ -803,6 +803,127 @@ await check("Close Up builds ten pictures, marks a guess by zoom, and verifies",
   assert.ok(local.score > 0);
 });
 
+// Proves Close Up aims at the stored aims (close-up-aims.js) when a screenshot
+// has them and the old way when it does not, that the stored aims never move
+// the weapons a seed picks or the old aims of the other pictures, that a seed
+// gives the same aims every time, and that every stored aim is in bounds.
+await check("Close Up aims at stored aims, falls back without them, and keeps the same weapons", async () => {
+  const { CLOSE_UP_AIMS } = await import("../main-site/js/games/close-up-aims.js");
+  const { closeUpExotic, closeUpLegendary, storedAims } = await import("../main-site/js/games/close-up.js");
+  // Every stored entry is a list of whole-percent pairs inside the picture.
+  const aimKeys = Object.keys(CLOSE_UP_AIMS).sort();
+  assert.ok(aimKeys.length > 1000);
+  for (const key of aimKeys) {
+    const aims = CLOSE_UP_AIMS[key];
+    assert.ok(/^[0-9]+$/.test(key), key);
+    assert.ok(Array.isArray(aims) && aims.length >= 2 && aims.length <= 6 && aims.length % 2 === 0, key);
+    assert.ok(aims.every((value) => { return Number.isInteger(value) && value >= 0 && value <= 100; }), key);
+    assert.deepEqual(storedAims(`/common/destiny2_content/screenshots/${key}.jpg`), aims);
+  }
+  assert.equal(storedAims("/common/destiny2_content/screenshots/1.jpg"), null);
+  assert.equal(storedAims("/common/destiny2_content/screenshots/"), null);
+  assert.equal(storedAims(null), null);
+
+  // Thirty-nine weapons (thirteen of them Exotic, so every choice has spares):
+  // the even ones have stored aims, the odd ones do not.
+  const words = ["Red", "Crown", "Storm", "Ghost", "Iron", "Moon", "Void", "Ember", "Wolf", "Star", "Ash", "Frost", "Thorn", "Echo", "Dusk", "Dawn", "Hawk", "Reef", "Glass", "Bell", "Oak", "Pike", "Rune", "Sail", "Tide", "Vale", "Wren", "Yew", "Zinc", "Opal", "Quill", "Lark", "Moss", "Flint", "Brook", "Cedar", "Gale", "Hollow", "Jade"];
+  // Builds the rows, giving each weapon the picture imageFor returns for it.
+  function rowsWith(imageFor) {
+    return words.map((word, wordIndex) => {
+      let tier = "Legendary";
+      if (wordIndex % 3 === 0) {
+        tier = "Exotic";
+      }
+      return {
+        slug: `${word.toLowerCase()}-blade`,
+        name: `${word} Blade`,
+        tier,
+        weapon_type: "Sword",
+        games: ["d2"],
+        bungie: { d2: { image: imageFor(wordIndex) } },
+      };
+    });
+  }
+  // The picture each weapon has: stored aims for the even ones.
+  function mixedImage(wordIndex) {
+    if (wordIndex % 2 === 0) {
+      return `/common/destiny2_content/screenshots/${aimKeys[wordIndex]}.jpg`;
+    }
+    return `/common/destiny2_content/screenshots/${wordIndex}.jpg`;
+  }
+  // The same weapons, none of whose pictures have stored aims.
+  function plainImage(wordIndex) {
+    return `/common/destiny2_content/screenshots/${wordIndex}.jpg`;
+  }
+  const mixedRows = rowsWith(mixedImage);
+  const plainRows = rowsWith(plainImage);
+
+  // Pictures without stored aims get exactly what Close Up built before the
+  // stored aims existed: these were recorded from that older code, for one
+  // seed in each choice (each weapon's slug, then its aim).
+  const recorded = {
+    CU: "pike-blade:69,42 bell-blade:65,43 gale-blade:63,47 reef-blade:65,40 hawk-blade:66,39 iron-blade:66,41 echo-blade:65,45 lark-blade:61,46 moon-blade:62,47 red-blade:62,41 void-blade:67,46 glass-blade:65,44 dawn-blade:61,40",
+    CUL: "hollow-blade:67,48 sail-blade:65,43 brook-blade:64,43 vale-blade:65,48 rune-blade:65,39 moon-blade:65,42 storm-blade:70,47 hawk-blade:64,45 echo-blade:63,43 reef-blade:62,47 zinc-blade:67,48 wolf-blade:69,41 crown-blade:65,47",
+    CUE: "dawn-blade:61,44 red-blade:63,47 pike-blade:66,40 glass-blade:64,40 void-blade:62,47 tide-blade:61,44 flint-blade:62,45 star-blade:66,41 ghost-blade:65,48 quill-blade:60,45 yew-blade:60,45 gale-blade:60,45 thorn-blade:64,41",
+  };
+  for (const game of [closeUp, closeUpLegendary, closeUpExotic]) {
+    const plainContext = game.contextFor(plainRows, seedFromNumber(game.code, 7 * 104729 + 7));
+    const built = plainContext.q.concat(plainContext.p).map((picture) => {
+      return `${picture.s}:${picture.x},${picture.y}`;
+    });
+    assert.equal(built.join(" "), recorded[game.code], game.code);
+  }
+  const seenPairs = new Set();
+  let storedCount = 0;
+  let plainCount = 0;
+  for (let seedNumber = 0; seedNumber < 40; seedNumber += 1) {
+    for (const game of [closeUp, closeUpLegendary, closeUpExotic]) {
+      const seed = seedFromNumber(game.code, seedNumber * 104729 + 7);
+      const mixed = game.contextFor(mixedRows, seed);
+      const plain = game.contextFor(plainRows, seed);
+      assert.deepEqual(game.contextFor(mixedRows, seed), mixed);
+      assert.ok(Array.isArray(mixed.p) && Array.isArray(plain.p));
+      const mixedPictures = mixed.q.concat(mixed.p);
+      const plainPictures = plain.q.concat(plain.p);
+      // The same weapons, in the same order, for the ten and the spares.
+      assert.deepEqual(mixedPictures.map((picture) => { return picture.s; }), plainPictures.map((picture) => { return picture.s; }));
+      mixedPictures.forEach((picture, pictureIndex) => {
+        const aims = storedAims(picture.i);
+        if (aims === null) {
+          // No stored aims: the very aim the game always gave this picture.
+          plainCount += 1;
+          assert.equal(picture.x, plainPictures[pictureIndex].x);
+          assert.equal(picture.y, plainPictures[pictureIndex].y);
+          assert.ok(picture.x >= 60 && picture.x <= 70 && picture.y >= 39 && picture.y <= 48);
+          return;
+        }
+        storedCount += 1;
+        const pairs = [];
+        for (let aimIndex = 0; aimIndex < aims.length; aimIndex += 2) {
+          pairs.push(`${aims[aimIndex]},${aims[aimIndex + 1]}`);
+        }
+        assert.ok(pairs.includes(`${picture.x},${picture.y}`), `${picture.i} ${picture.x},${picture.y}`);
+        seenPairs.add(`${picture.i}|${picture.x},${picture.y}`);
+      });
+      // The stored context still sets up and plays.
+      assert.equal(setupState(game, seed, mixed).questions.length, 10);
+    }
+  }
+  assert.ok(storedCount > 0);
+  assert.ok(plainCount > 0);
+  // Across seeds, a picture is not stuck on one of its aims.
+  const aimsPerPicture = new Map();
+  for (const entry of seenPairs) {
+    const [path] = entry.split("|");
+    let count = 0;
+    if (aimsPerPicture.has(path)) {
+      count = aimsPerPicture.get(path);
+    }
+    aimsPerPicture.set(path, count + 1);
+  }
+  assert.ok([...aimsPerPicture.values()].some((count) => { return count > 1; }));
+});
+
 // Proves the Legendary and Exotic choices draw only from their own tier, the
 // base game is unchanged, the choices are registered with their codes, a
 // choice with too few weapons makes no game, and a variant plays and verifies.

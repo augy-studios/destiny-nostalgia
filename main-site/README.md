@@ -262,9 +262,15 @@ name can be guessed, so a typo never costs a try.
 - A guess is right when it is the weapon's name, or the same weapon under
   another code ("Bad News XF4354" for "Bad News"). Accents do not count
   ("Jotunn" is right for "Jötunn").
-- The zoom centres on a point drawn from the seed, between 60% and 70%
-  across and 39% and 48% down: Bungie's screenshots put the weapon right of
-  centre, a little above the middle.
+- Where the zoom aims comes from `js/games/close-up-aims.js`: up to three
+  aims per screenshot, found ahead of time on the weapon itself by
+  `scripts/close-up-aims.mjs` (long weapons such as sniper rifles, swords and
+  glaives lie on a slant, so one fixed spot often showed only the backdrop).
+  The seed picks one of them with a generator of its own, so the weapons a
+  seed picks are the same as before. A screenshot with no stored aims (a
+  weapon added since the script last ran) is aimed the old way: a point
+  from the seed between 60% and 70% across and 39% and 48% down. Rerun the
+  script after a sync brings in new weapons.
 - Only weapons with a Destiny 2 screenshot, one per family. Speed scoring as
   in Flavour Text, with a 30 second target. Undo is off.
 - **Weapons choice.** The start panel offers All, Legendary or Exotic. Each
