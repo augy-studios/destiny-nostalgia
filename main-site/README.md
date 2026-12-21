@@ -43,6 +43,13 @@ Variables:
 - `SUPABASE_URL`: the Supabase Project URL.
 - `SUPABASE_SERVICE_KEY`: the service_role key. Only the functions use it;
   it never reaches a browser.
+- `IMAGE_TOKEN_KEY`: a secret of 32 or more characters that seals picture
+  tokens (see "Hidden picture addresses"). Make one with a password
+  manager. If it is not set, the tokens are made from `SUPABASE_SERVICE_KEY`
+  (and the server logs a warning once), so nothing breaks, but a separate key
+  is cleaner. Changing it changes every token: saved copies of the info base
+  reload by themselves, pictures kept at the edge are fetched once more, and
+  stored games and replays are not affected (they keep raw paths).
 - `CF_TURN_KEY_ID`, `CF_TURN_API_TOKEN`: the Cloudflare Realtime TURN key
   (Cloudflare dashboard, Realtime, TURN Server). Without them `/api/turn`
   answers 503 and the party lobby stays STUN only.
@@ -63,11 +70,12 @@ no policies, so only the service key can read or write them. The schema is in
 | Route | Method | What it does |
 | --- | --- | --- |
 | `/api/infobase?bundle=1` | GET | Every info base table at once, with an ETag, except weapons and armour. `?table=<name>` for one; `?manifest=<definition>&game=d1\|d2&q=` searches the synced Bungie manifest. |
-| `/api/infobase?bungie=<kind>\|all&game=all\|d1\|d2&q=&page=<n>&size=10\|25\|50\|100` | GET | Bungie data: one page of the synced manifest, searched by name and text, with the `total`. Kinds: lore (D2 lore and D1 Grimoire cards), items (every item; `&category=<type group>` narrows them), activities, destinations, places, vendors (real vendors and kiosks), bundles (packs a vendor sells), factions, species, classes, elements. `&counts=1` instead gives the count per kind and the last sync time, `&counts=types` the items per type group; `&game=d1\|d2&hash=<n>` gives one entry in full: what it points at, what a vendor or bundle offers, the screens inside a vendor, where an item is offered, the items that carry a lore entry, and the curated rows that link to it. Pictures are Bungie paths, shown from www.bungie.net. |
+| `/api/infobase?bungie=<kind>\|all&game=all\|d1\|d2&q=&page=<n>&size=10\|25\|50\|100` | GET | Bungie data: one page of the synced manifest, searched by name and text, with the `total`. Kinds: lore (D2 lore and D1 Grimoire cards), items (every item; `&category=<type group>` narrows them), activities, destinations, places, vendors (real vendors and kiosks), bundles (packs a vendor sells), factions, species, classes, elements. `&counts=1` instead gives the count per kind and the last sync time, `&counts=types` the items per type group; `&game=d1\|d2&hash=<n>` gives one entry in full: what it points at, what a vendor or bundle offers, the screens inside a vendor, where an item is offered, the items that carry a lore entry, and the curated rows that link to it. Pictures are picture tokens (opaque text), shown through `/api/image`, never Bungie addresses. Weapons rows also carry `aims`, where Close Up zooms in. |
 | `/api/infobase?table=weapons\|armor&page=<n>` | GET | Weapons and armour, 500 rows a page (`more` says if another follows). `&version=1` instead gives a version that changes with each sync; the browser refetches all pages when it does and keeps them in IndexedDB. `&names=1` gives every name and nothing else (Close Up's guess suggestions). |
-| `/api/questions` | GET | Approved questions, `?category= ?game= ?limit= ?offset=`. |
+| `/api/image` | GET | A picture's bytes, never its address. `?id=<question id>` is an uploaded question picture (signed in with `Authorization: Bearer`: its owner and admins may fetch an unapproved one; anyone may fetch an approved one; otherwise 404; a bad session is 401). `?token=<picture token>` is a Bungie or wiki picture, fetched on the server and kept at the edge for a year. Any other method is 405. See "Hidden picture addresses". |
+| `/api/questions` | GET | Approved questions, `?category= ?game= ?limit= ?offset=`. A question with a picture has `has_image` and `image_version`; the picture itself comes from `/api/image?id=`. |
 | `/api/questions/mine` | GET POST PATCH DELETE | Your own questions. Admin questions go live at once; everyone else's wait for review. |
-| `/api/questions/upload` | POST | A one-time signed URL to upload a screenshot (png, jpeg or webp, up to 5 MB). |
+| `/api/questions/upload` | POST | `{ content_type, data }`: uploads a screenshot (png, jpeg or webp, up to 3 MB, `data` is base64) through the server and answers `{ upload: "<handle>" }`. The question form sends the handle as `image` when it saves the question (`"keep"` keeps the current picture in an edit, `null` removes it). The browser never talks to storage. |
 | `/api/auth/register` | POST | Creates an account that waits for an admin. |
 | `/api/auth/login` | POST | Signs in an approved account. `remember` gives 30 days, otherwise 12 hours. |
 | `/api/auth/logout`, `/api/auth/me`, `/api/auth/password` | POST, GET, POST | Session basics. |
@@ -82,7 +90,7 @@ no policies, so only the service key can read or write them. The schema is in
 | `/api/leaderboard/name` | POST | Checks a display name. |
 | `/api/leaderboard/submit` | POST | Puts a verified, ranked game on the board. A daily game takes one entry per name per day (409 `already_today`). |
 | `/api/replay/save` | POST | Keeps a replay behind a short link, `/?r=<id>`. Today's daily set cannot be shared before the reset (403 `daily_locked`), judged by the seed, not the context sent; an earlier day's daily seed is kept with that day's stored set. |
-| `/api/replay` | GET | `?id=` gets a kept replay. |
+| `/api/replay` | GET | `?id=` gets a kept replay. Its context holds picture tokens, even though the stored replay keeps raw paths. |
 | `/api/turn` | POST | Short-lived Cloudflare TURN credentials for the party lobby's relay fallback. Same site only, rate limited; 503 when switched off or not set up. |
 
 Signed-in routes take `Authorization: Bearer <token>`. Only a hash of the
@@ -104,7 +112,11 @@ set for that page:
 - The description is the row's summary. Weapons and armour get their tier and
   type first (for example "Exotic Warlock Chest Armor").
 - The picture is the Bungie screenshot, shown as a large card. With no
-  screenshot it falls back to the site's own `DCT-main.png`.
+  screenshot it falls back to the site's own `DCT-main-v2.png`. Its address is
+  `https://corridors.uwuapps.org/api/image?token=<token>`, never a Bungie
+  address. This is the one picture address that stays public in the page
+  source, on purpose: crawlers cannot run script, so they could not fetch a
+  picture the way the page does.
 - Games use their title, blurb and gallery art.
 
 A row that cannot be found, or a database error, gives the site's usual tags,
@@ -112,6 +124,77 @@ so the page always loads. `index.html` is added to the function with
 `includeFiles`. Keep the tags in `index.html` in the same form
 (`<meta property="og:title" content="...">` and so on), because `api/page.js`
 finds them by those attributes.
+
+## Hidden picture addresses
+
+The page never learns where a picture is kept, and never asks for the
+original address (the design is in `../docs/hide-images-spec.md`).
+
+- **Uploaded question pictures** (Supabase Storage) are read by the server
+  with its own key. Replies carry `has_image` and `image_version` and no path
+  or address. `GET /api/image?id=<question id>` sends the bytes with
+  `Content-Type`, `Content-Length`, `Cache-Control: private, max-age=86400`,
+  `Vary: Authorization` and `X-Content-Type-Options: nosniff`. The session
+  token travels in the `Authorization` header, never the query string. The
+  owner and admins can fetch an unapproved question's picture; anyone can
+  fetch an approved one. Someone else's and a missing question are both 404.
+  Uploads go through `/api/questions/upload`, so the page never sees a signed
+  storage address. The bucket no longer has to be public; making it private
+  is a later step in its own new migration, after checking nothing else uses
+  the old public addresses.
+- **Bungie and wiki pictures** (bungie.net `/common/...` icons and
+  screenshots, `/img/...` activity art, destiny.wiki.gallery and
+  destinypedia `/images/...`) are named by picture tokens. A token is
+  AES-256-GCM of the path under `IMAGE_TOKEN_KEY`, with a synthetic IV, so the
+  same picture always has the same token (replies, saved copies and caches
+  stay stable). `GET /api/image?token=` decrypts it, allows only those three
+  hosts (it is not an open proxy), fetches the picture on the server and
+  answers with `Cache-Control: public, max-age=31536000, s-maxage=31536000,
+  immutable`, so each picture is asked of Bungie about once. A picture Bungie
+  no longer has is a short cached 404 (Close Up swaps in a spare); trouble
+  upstream is a 502 that is not cached.
+- **Stored data keeps raw paths.** The database, game rows, Destinillion days
+  and saved replays hold picture paths, and the server judges with them. Only
+  what is sent to the page carries tokens (`contextForBrowser` in
+  `api/_lib/picture-token.js`, used by `/api/game/start`, `/api/game/context`
+  and `/api/replay`); a context coming back (`/api/replay/save`) is turned
+  back into paths first, and raw paths from pages cached before this change
+  are still accepted. Each game with pictures has a `mapPictures` hook for
+  this. Tokens hold nothing the rules read; the rules only compare them for
+  equality, so the browser and the server score the same game the same way.
+- **The page** (`js/image-blob.js`) fetches each picture's bytes (with the
+  `Authorization` header for uploaded ones), makes a `blob:` URL, sets it on
+  the `<img>` and revokes it when the element is redrawn or removed. No
+  `<img>` is given an http(s) picture address.
+- The saved info base copies (weapons and armour in IndexedDB) carry a
+  version ending in `t1-<key stamp>`, so copies made before tokens, or under
+  another key, are loaded again.
+- **The site's own picture files** (`/DCT-192-v2.png`, `/images/ghost.png`, the
+  gallery art in `/images/games/`) are shown as `blob:` pictures too. Write
+  `<img data-picture="/images/ghost.png" alt="" width=".." height="..">` (no
+  `src`) and call `showPictures(container)`; the loader fetches the path as is
+  (no sign-in header) through the service worker's normal static file route,
+  so they still show offline. A path must start with one `/`, not be under
+  `/api/`, hold only letters, digits, `_ - . /` (no `..`, no `//`) and end in
+  png, webp, jpg, jpeg, gif, avif or svg. `app.js` preloads the logo and the
+  Ghost at startup and shows the header logo; `home.js` and `games.js` call
+  `showPictures` after they draw (the gallery art is lazy). The 404 page loads
+  `image-blob.js` itself.
+- **Safety net.** `startPictureSafetyNet()` (started once in `app.js`) watches
+  `document.body` and swaps any `<img>` whose `src` is a same-origin site
+  picture path (also added later, or changed later) over to a `blob:` URL
+  through the same loader. It never touches `blob:`, `data:` or cross-origin
+  addresses, keeps alt text, sizes and `loading="lazy"` (a lazy image loads
+  as it nears the screen), and if the blob cannot be made it puts the
+  original `src` back (and does not try that address again).
+- Three.js textures, favicons and the manifest icons are not `<img>` tags and
+  are left alone. `source_urls` on info base rows are page links, not
+  pictures, and stay.
+- Checks: `node scripts/test-images.mjs`, and the browser check
+  `PICTURE_TEST_SERVER=<harness address> NODE_PATH=<playwright> node scripts/test-pictures-browser.mjs`
+  (every `<img>` on the main pages, both sizes and colour modes, ends with a
+  `blob:` address; the logo does not move; the logo and Ghost are `blob:`
+  offline; the safety net).
 
 ## Adding a game
 
@@ -617,8 +700,9 @@ settings, so the settings window and the play screen always agree.
 ## Offline
 
 `sw.js` precaches the shell (HTML, CSS, JS, icons, manifest) and the self-hosted Inter font.
-Question screenshots from Supabase Storage are cached the first time they are
-seen. `/api/` is never cached by the service worker. The info base keeps its
+Pictures (`/api/image`) are cached the first time they are seen, only when
+the reply is ok. Everything else under `/api/` is never cached by the service
+worker. The info base keeps its
 own copy in IndexedDB, except its Bungie data tab (some 56,000 entries),
 which is searched on the server and says so when offline. Destinillion's
 Daily set needs a connection and says so; the ten Destinillion sound files

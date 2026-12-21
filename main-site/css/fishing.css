@@ -59,8 +59,6 @@
   overflow: hidden;
   border-radius: 14px;
   background-color: #1b2a2a;
-  background-size: cover;
-  background-position: center;
   color: #fff;
   user-select: none;
   -webkit-user-select: none;
@@ -69,9 +67,10 @@
   touch-action: none;
   isolation: isolate;
 }
-.fishing-stage[data-pond="edz"] { background-image: url("/images/fishing/pond-edz.webp"); }
-.fishing-stage[data-pond="nessus"] { background-image: url("/images/fishing/pond-nessus.webp"); }
-.fishing-stage[data-pond="throne-world"] { background-image: url("/images/fishing/pond-throne-world.webp"); }
+/* The pond's picture, behind the scene: an <img data-picture> so the page
+   only ever holds a blob: address for it (js/image-blob.js). */
+.fishing-backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.fishing-backdrop img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .fishing-scene-host { position: absolute; inset: 0; z-index: 0; }
 .fishing-scene-host.fishing-scene-plain { background: transparent; }

@@ -9,6 +9,7 @@
 import { PONDS, fishById, pondById, rarityById } from "./fish-data.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { escapeHtml, hydrateIcons } from "../ui.js";
+import { releasePictures, showPictures } from "../image-blob.js";
 
 // How long a message about a miss stays on screen, in milliseconds.
 const MESSAGE_MILLISECONDS = 3500;
@@ -103,6 +104,7 @@ export function createPondView(element, { session, journal, getScene, options, g
 
   element.innerHTML = buildMarkup();
   const stage = element.querySelector(".fishing-stage");
+  const backdrop = element.querySelector(".fishing-backdrop");
   const sceneHost = element.querySelector(".fishing-scene-host");
   const vignette = element.querySelector(".fishing-vignette");
   const actionButton = element.querySelector(".fishing-action");
@@ -129,6 +131,12 @@ export function createPondView(element, { session, journal, getScene, options, g
   const soundToggle = createSoundToggle({ hasVolume: true });
   toggleHolder.append(soundToggle.element);
 
+  // The pond's own picture, layered behind the scene (the still view shows
+  // it; the 3D view draws over it).
+  function backdropMarkup(forPondId) {
+    return `<img data-picture="/images/fishing/pond-${escapeHtml(forPondId)}.webp" alt="" width="960" height="540" decoding="async">`;
+  }
+
   // Builds the markup of the whole screen.
   function buildMarkup() {
     let pondLinks = "";
@@ -141,6 +149,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     }
     return `
       <div class="fishing-stage" data-pond="${escapeHtml(PONDS[0].id)}" data-state="idle">
+        <div class="fishing-backdrop" aria-hidden="true">${backdropMarkup(PONDS[0].id)}</div>
         <div class="fishing-scene-host"></div>
         <div class="fishing-vignette" aria-hidden="true"></div>
         <div class="fishing-hud">
@@ -596,7 +605,12 @@ export function createPondView(element, { session, journal, getScene, options, g
     pondId = newPondId;
     pondNameElement.textContent = pond.name;
     pondButton.setAttribute("aria-label", "Pond: " + pond.name + ", " + pond.place + ". Change pond");
+    if (stage.getAttribute("data-pond") !== newPondId || backdrop.querySelector("img") === null) {
+      releasePictures(backdrop);
+      backdrop.innerHTML = backdropMarkup(newPondId);
+    }
     stage.setAttribute("data-pond", newPondId);
+    showPictures(backdrop);
     for (const link of menuLinks) {
       if (link.getAttribute("data-pond") === newPondId) {
         link.setAttribute("aria-current", "page");
@@ -882,6 +896,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     }
     feedTimers.length = 0;
     soundToggle.destroy();
+    releasePictures(element);
     element.innerHTML = "";
   }
 

@@ -8,6 +8,7 @@ import { FISH, PONDS, RARITIES, fishById, pondById, rarityById } from "./fish-da
 import { isLargeWeight } from "./rules.js";
 import { fishGlyphMarkup, formatWeight } from "./pond-view.js";
 import { escapeHtml } from "../ui.js";
+import { releasePictures, showPictures } from "../image-blob.js";
 
 // The colour of the silhouette glyph for a fish not caught yet.
 const SILHOUETTE_COLOUR = "#10161a";
@@ -148,7 +149,7 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
   function headerMarkup(summary) {
     return `
       <header class="fishing-journal-head">
-        <img class="fishing-journal-ghost" src="/images/fishing/ghost-angler.webp" alt="" width="96" height="96" loading="lazy">
+        <img class="fishing-journal-ghost" data-picture="/images/fishing/ghost-angler.webp" alt="" width="96" height="96">
         <div class="fishing-journal-title">
           <p class="section-label">Fishing</p>
           <h1 class="page-title" tabindex="-1">Your fish journal</h1>
@@ -357,6 +358,7 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
       detailHidden = "";
       detailClass = " is-open";
     }
+    releasePictures(element);
     element.innerHTML = `
       <div class="fishing-journal stack">
         ${headerMarkup(summary)}
@@ -371,6 +373,7 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
         </section>
         <p class="fishing-clear-row"><button class="fishing-clear" type="button">Clear journal</button></p>
       </div>`;
+    showPictures(element);
     watchPictures(element);
   }
 
@@ -518,6 +521,7 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
     isDestroyed = true;
     element.removeEventListener("click", handleClick);
     element.removeEventListener("keydown", handleKeyDown);
+    releasePictures(element);
     element.innerHTML = "";
   }
 

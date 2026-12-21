@@ -11,9 +11,11 @@
 // sync stored it, every item included (some 56,000 entries), searched and
 // paged by the server and never saved here, so it needs a connection.
 //
-// Pictures are Bungie's own, loaded from www.bungie.net: the paths come from
-// the sync (manifest rows, and the bungie references on curated rows). Its
-// addresses are /infobase/bungie/<kind> and
+// Pictures are Bungie's own, but the page never asks Bungie for them: the
+// server swaps each picture's path for an opaque token, and js/image-blob.js
+// fetches the bytes from our own /api/image route and shows them as blob:
+// pictures. The pictures come from the sync (manifest rows, and the bungie
+// references on curated rows). Its addresses are /infobase/bungie/<kind> and
 // /infobase/bungie/<kind>/<game>-<kind>-<hash>.
 //
 // Naming note: the field names of rows and API replies (for example
@@ -24,6 +26,7 @@ import { call, errorText } from "./api.js";
 import { navigate, onRoute, routeParts } from "./router.js";
 import { escapeHtml, hydrateIcons, openModal, closeModal, copyText, shareOrCopy, toast } from "./ui.js";
 import { mountWeeklyPage } from "./weekly.js";
+import { showPictures } from "./image-blob.js";
 
 // The category tabs: [table name, label shown on the tab].
 const CATEGORIES = [
@@ -110,19 +113,21 @@ function buildBungieEntryId(game, kind, hash) {
   return `${game}-${kind}-${hash}`;
 }
 
-// A picture from www.bungie.net, from a path the sync stored. Broken ones
-// are removed (see mount; the top bar's suggestions handle their own).
-// Returns an empty string for a missing or odd path.
-const BUNGIE_PATH_PATTERN = /^\/[\w\-./%]+$/;
-export function bungieImageHtml(path, cssClass) {
-  if (typeof path !== "string" || !BUNGIE_PATH_PATTERN.test(path)) {
+// An <img> for a Bungie picture, from the token the server made for it. It
+// has no src: call showPictures on the container once the html is on the page
+// and the picture arrives as a blob: address. Returns an empty string for a
+// missing value or anything that is not a token (such as a raw path from an
+// old saved copy).
+const PICTURE_TOKEN_PATTERN = /^~[A-Za-z0-9_-]{40,400}$/;
+export function bungieImageHtml(token, cssClass) {
+  if (typeof token !== "string" || !PICTURE_TOKEN_PATTERN.test(token)) {
     return "";
   }
-  return `<img class="${cssClass}" src="https://www.bungie.net${path}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+  return `<img class="${cssClass}" data-picture="${token}" alt="" decoding="async">`;
 }
 
 // A curated row's pictures, from its Bungie references (Destiny 2 first):
-// { icon, image }, each a bungie.net path or null.
+// { icon, image }, each a picture token or null.
 export function referencePictures(bungie) {
   let destinyTwo = null;
   let destinyOne = null;
@@ -1327,6 +1332,7 @@ function renderListBody() {
         return cardHtml(state.category, row);
       })
       .join("");
+    showPictures(cards, { lazy: true });
     findPart("sizewrap").hidden = false;
     renderPager(pageCount);
     return;
@@ -1748,6 +1754,7 @@ function renderBungieList() {
       return bungieCardHtml(entry, kind === "all");
     })
     .join("");
+  showPictures(cards, { lazy: true });
   findPart("sizewrap").hidden = false;
   renderPager(pageCount);
 }
@@ -2080,6 +2087,7 @@ function renderBungieDetail({ entry, refs, curated, parents, screens, foundIn, t
   const title = modal.querySelector("#infobaseModalTitle");
   title.innerHTML = `${bungieImageHtml(entry.icon, "ib-title-icon")}<span>${escapeHtml(entry.name)}</span>${copyButtonHtml(entry.name, "name")}`;
   hydrateIcons(title);
+  showPictures(title);
 
   let lead = info.subtitle;
   if (!lead) {
@@ -2189,6 +2197,7 @@ function renderBungieDetail({ entry, refs, curated, parents, screens, foundIn, t
     ${linkedHtml}
     <p class="muted ib-hash ib-line"><span>Bungie manifest: ${escapeHtml(manifestReference)}</span>${copyButtonHtml(manifestReference, "manifest reference")}</p>`;
   hydrateIcons(body);
+  showPictures(body);
 }
 
 // Opens one entry by its id (game-kind-hash), fetching it in full. Returns
@@ -2455,6 +2464,7 @@ function renderDetail(table, row) {
   const title = modal.querySelector("#infobaseModalTitle");
   title.innerHTML = `${bungieImageHtml(pictures.icon, "ib-title-icon")}<span>${escapeHtml(row.name)}</span>${copyButtonHtml(row.name, "name")}`;
   hydrateIcons(title);
+  showPictures(title);
   const body = modal.querySelector('[data-ib="detail"]');
   if (typeof row.tier === "string" && row.tier) {
     body.dataset.tier = row.tier;
@@ -2494,6 +2504,7 @@ function renderDetail(table, row) {
     ${sourcesHtml}
     ${bungieReferencesHtml(row.bungie)}`;
   hydrateIcons(body);
+  showPictures(body);
 }
 
 // Opens the detail panel for a row. Returns false when the row is unknown.
@@ -3109,9 +3120,9 @@ export function mount(rootElement) {
 
   hydrateIcons(root);
   hydrateIcons(modal);
-  // A picture Bungie no longer serves is removed rather than shown broken.
+  // A picture that did not load is removed rather than shown broken.
   document.addEventListener(
-    "error",
+    "picture-error",
     (event) => {
       const failedElement = event.target;
       if (failedElement instanceof HTMLImageElement && /\bib-(icon|title-icon|art)\b/.test(failedElement.className)) {

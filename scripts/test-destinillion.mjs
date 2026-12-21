@@ -1102,11 +1102,11 @@ await check("redactContext: the Daily client context has no answers or shares", 
 await check("promptView and revealView", () => {
   const questions = [{ id: "a", category: "character", prompt: "Who was the Hunter Vanguard?", answer: "Cayde-6", explanation: "Cayde-6, of course.", imageUrl: null, imageCredit: null }];
   const context = withCounts(buildContext(liveData, daySeed(5), "destinillion", { mode: "d", day: "2026-12-20", questions }), {});
-  assert.deepEqual(promptView(context, 0), { index: 0, total: 8, text: context.q[0].p, kind: context.q[0].k, isBonus: false, imageUrl: null, imageCredit: null });
-  assert.deepEqual(promptView(context, 7), { index: 7, total: 8, text: context.b.p, kind: context.b.k, isBonus: true, imageUrl: null, imageCredit: null });
+  assert.deepEqual(promptView(context, 0), { index: 0, total: 8, text: context.q[0].p, kind: context.q[0].k, isBonus: false, imageQuestionId: null, imageCredit: null });
+  assert.deepEqual(promptView(context, 7), { index: 7, total: 8, text: context.b.p, kind: context.b.k, isBonus: true, imageQuestionId: null, imageCredit: null });
   // A stored bonus with a picture (u, c) still shows it.
-  const withPicture = { ...context, b: { ...context.b, u: "https://example.test/q.webp", c: "Bungie" } };
-  assert.deepEqual(promptView(withPicture, 7), { index: 7, total: 8, text: context.b.p, kind: context.b.k, isBonus: true, imageUrl: "https://example.test/q.webp", imageCredit: "Bungie" });
+  const withPicture = { ...context, b: { ...context.b, u: "1", c: "Bungie" } };
+  assert.deepEqual(promptView(withPicture, 7), { index: 7, total: 8, text: context.b.p, kind: context.b.k, isBonus: true, imageQuestionId: context.b.i, imageCredit: "Bungie" });
   assert.equal(promptView(context, 8), null);
   assert.equal(promptView(redactContext(context), 0), null);
 

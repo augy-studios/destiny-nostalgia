@@ -1,21 +1,30 @@
 #!/usr/bin/env sh
-# Renders dct-icon.svg to main-site's DCT-main.png (2250), DCT-512.png,
-# DCT-192.png and favicon.ico. Needs Microsoft Edge and Python with Pillow.
-# Run from this folder: sh render-icon.sh
+# Builds the app icons from the home page's Ghost (main-site/images/ghost.png):
+# DCT-main-v2.png (2250), DCT-512-v2.png, DCT-192-v2.png and favicon.ico, each
+# the Ghost at 74% of the icon's width on the pale green background.
+# Needs Python with Pillow. Run it from anywhere: sh design/render-icon.sh
 set -e
 cd "$(dirname "$0")"
-printf '%s' '<!doctype html><style>html,body{margin:0;overflow:hidden}img{display:block;width:2250px;height:2250px}</style><img src="dct-icon.svg">' > render.html
-"/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" --headless=new --disable-gpu --hide-scrollbars \
-  --force-device-scale-factor=1 --window-size=2250,2250 \
-  --screenshot="$(cygpath -w "$PWD")\\raw.png" "file:///$(cygpath -m "$PWD")/render.html" >/dev/null 2>&1
 python - <<'PY'
 from PIL import Image
-src = Image.open("raw.png").convert("RGB")
-out = "../main-site/"
-src.save(out + "DCT-main.png", optimize=True)
-for n in (512, 192):
-    src.resize((n, n), Image.LANCZOS).save(out + f"DCT-{n}.png", optimize=True)
-src.resize((256, 256), Image.LANCZOS).convert("RGBA").save(
-    out + "favicon.ico", sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+
+siteFolder = "../main-site/"
+ghost = Image.open(siteFolder + "images/ghost.png").convert("RGBA")
+backgroundColour = (204, 255, 204, 255)
+
+
+# The icon at one size: the Ghost centred on the background.
+def makeIcon(size):
+    canvas = Image.new("RGBA", (size, size), backgroundColour)
+    ghostSize = round(size * 0.74)
+    resizedGhost = ghost.resize((ghostSize, ghostSize), Image.LANCZOS)
+    offset = (size - ghostSize) // 2
+    canvas.alpha_composite(resizedGhost, (offset, offset))
+    return canvas.convert("RGB")
+
+
+for name, size in (("DCT-main-v2", 2250), ("DCT-512-v2", 512), ("DCT-192-v2", 192)):
+    makeIcon(size).save(siteFolder + name + ".png", optimize=True)
+makeIcon(256).save(
+    siteFolder + "favicon.ico", sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 PY
-rm -f raw.png render.html

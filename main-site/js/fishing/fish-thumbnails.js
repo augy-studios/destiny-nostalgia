@@ -1,7 +1,9 @@
 // Fishing: small pictures of the fish models, for the journal.
 //
 // One tiny offscreen WebGL renderer draws a fish at a fixed three-quarter
-// angle, reads the picture out as a webp data URL, and frees the fish again.
+// angle, reads the picture out as webp bytes, and frees the fish again. The
+// page only ever gets a blob: URL for each picture, like every other picture
+// on the site (js/image-blob.js).
 // Pictures are remembered in memory, so each fish is only drawn once per
 // mode. Without WebGL 2 (or if Three.js fails to load) render() resolves
 // null and the journal shows a plain inline glyph instead.
@@ -11,6 +13,29 @@ import { buildFishModel } from "./fish-models.js";
 export const THREE_URL = "/vendor/three/three.journey.r187.min.js";
 
 const FIELD_OF_VIEW_DEGREES = 28;
+
+// Turns a data URL into a blob: URL holding the same bytes, or null when the
+// data URL cannot be read.
+function blobUrlOf(dataUrl) {
+  if (typeof dataUrl !== "string") {
+    return null;
+  }
+  const commaIndex = dataUrl.indexOf(",");
+  if (!dataUrl.startsWith("data:") || commaIndex < 0) {
+    return null;
+  }
+  const header = dataUrl.slice(5, commaIndex);
+  let type = header.split(";")[0];
+  if (type === "") {
+    type = "image/png";
+  }
+  const text = atob(dataUrl.slice(commaIndex + 1));
+  const bytes = new Uint8Array(text.length);
+  for (let index = 0; index < text.length; index += 1) {
+    bytes[index] = text.charCodeAt(index);
+  }
+  return URL.createObjectURL(new Blob([bytes], { type: type }));
+}
 
 // Whether this browser can open a WebGL 2 context at all (Three.js needs it).
 // The test context is handed back at once.
@@ -84,7 +109,7 @@ export async function createThumbnailRenderer(options) {
     return makeUnavailableRenderer();
   }
 
-  // Draws one fish and returns a data URL, or null if anything goes wrong.
+  // Draws one fish and returns a blob: URL, or null if anything goes wrong.
   function drawFish(fishId, isSilhouette) {
     let model = null;
     try {
@@ -108,7 +133,7 @@ export async function createThumbnailRenderer(options) {
       camera.position.set(centreX + distance * 0.18, centreY + distance * 0.2, centreZ + distance);
       camera.lookAt(centreX, centreY, centreZ);
       renderer.render(scene, camera);
-      return renderer.domElement.toDataURL("image/webp", 0.85);
+      return blobUrlOf(renderer.domElement.toDataURL("image/webp", 0.85));
     } catch (error) {
       console.warn("[fishing] could not draw " + fishId, error);
       return null;
@@ -121,7 +146,7 @@ export async function createThumbnailRenderer(options) {
   }
 
   return {
-    // Resolves with a data URL picture of the fish, or null when it cannot be drawn.
+    // Resolves with a blob: URL picture of the fish, or null when it cannot be drawn.
     // Calls are queued one after another so they never share the canvas.
     render(fishId, renderOptions) {
       let isSilhouette = false;
@@ -150,9 +175,9 @@ export async function createThumbnailRenderer(options) {
         if (cache.has(key)) {
           return cache.get(key);
         }
-        const dataUrl = drawFish(fishId, isSilhouette);
-        cache.set(key, dataUrl);
-        return dataUrl;
+        const pictureUrl = drawFish(fishId, isSilhouette);
+        cache.set(key, pictureUrl);
+        return pictureUrl;
       });
       drawing = next.then(
         () => {
@@ -178,6 +203,11 @@ export async function createThumbnailRenderer(options) {
       renderer.renderLists.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
+      for (const pictureUrl of cache.values()) {
+        if (pictureUrl !== null) {
+          URL.revokeObjectURL(pictureUrl);
+        }
+      }
       cache.clear();
     },
   };

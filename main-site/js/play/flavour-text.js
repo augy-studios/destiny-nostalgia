@@ -10,7 +10,8 @@
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { getSettings } from "../settings.js";
 import { turnSpeed } from "../engine/rules.js";
-import { boardHtml, imageUrl, marking, partsOf } from "../games/flavour-core.js";
+import { boardHtml, marking, partsOf, showBoardPictures } from "../games/flavour-core.js";
+import { preloadPicture } from "../image-blob.js";
 import { PART_LABELS, PARTS, WEIGHTS, weaponsConfig } from "../games/flavour-text.js";
 
 // The "How to play" text for the weapons game.
@@ -153,6 +154,7 @@ export function makePlayScreen(config) {
     // Draws the board for the current state, then the big button.
     function paint() {
       stage.innerHTML = boardHtml(session.state, undefined, config);
+      showBoardPictures(stage);
       hydrateIcons(stage);
       paintGoButton();
     }
@@ -177,15 +179,16 @@ export function makePlayScreen(config) {
     }
     const meterTimer = setInterval(updateMeter, 100);
 
-    // Pictures for the next line load while this one's answer shows.
+    // Pictures for the next line are fetched while this one's answer shows
+    // (they wait in the page's picture memory, so drawing them is instant).
     function preloadNextPictures() {
       const state = session.state;
       const nextQuestion = state.questions[state.answers.length];
       if (!nextQuestion || !nextQuestion.look) {
         return;
       }
-      for (const path of nextQuestion.look.o) {
-        new Image().src = imageUrl(path);
+      for (const reference of nextQuestion.look.o) {
+        preloadPicture(reference);
       }
     }
 

@@ -9,12 +9,15 @@
 //   navigation              the shell this worker owns, network if absent;
 //                           /join and /r paths (and ?r= / ?watch= on /) are
 //                           the site page too
-//   /api/                   not intercepted: rounds need the network
-//   same origin assets      cache first
+//   /api/image              pictures the page asks for by token or question id
+//                           (js/image-blob.js): kept for offline, only ok
+//                           answers
+//   /api/ (anything else)   not intercepted: rounds need the network
+//   same origin assets      cache first (this includes the site's own pictures,
+//                           which the page fetches and shows as blob: URLs)
 //   /sounds/ range requests answered from the cache when the file is there
 //                           (an <audio> element asks for byte ranges)
 //   Google Fonts            cache first, in a cache that outlives versions
-//   Supabase public images  cache first, in their own capped cache
 //   other cross origin      not intercepted (analytics)
 //   anything but GET        not intercepted
 //
@@ -33,8 +36,12 @@
 //    fails the whole install on one bad path, and without 'reload' a bumped
 //    worker can fill its new cache from the HTTP cache's old files.
 //
-// 4. Nothing under /api/ is ever cached. A cached round or leaderboard is a
-//    wrong answer, not a stale one.
+// 4. Nothing under /api/ is ever cached, except /api/image, and only answers
+//    that are ok. A cached round or leaderboard is a wrong answer, not a
+//    stale one; a picture never changes under its address. A picture's
+//    address is the only cache key (cache.match ignores request headers), so
+//    uploaded pictures live in their own cache that the page empties on sign
+//    out (forgetPrivatePictures in js/image-blob.js).
 //
 // 5. Destinillion's 3D scene (Three.js, about 600 KB, and the planet maps) is
 //    not precached for everybody. The first game asks the worker for the
@@ -54,10 +61,19 @@ const SHELL = `destinycorridors-shell-${VERSION}`;
 // is self-hosted and precached). Not versioned: a font file does not change.
 const FONTS = "destinycorridors-fonts-v1";
 
-// Question screenshots from Supabase storage. Not versioned, and capped so
-// a long browsing session cannot grow it without limit.
-const IMAGES = "destinycorridors-images";
-const IMAGE_LIMIT = 200;
+// Pictures the site's own /api/image sends. Not versioned, and capped so a
+// long browsing session cannot grow either cache without limit.
+//   IMAGES          Bungie and wiki pictures (?token=...): the same for
+//                   everybody, so cache first
+//   PRIVATE_IMAGES  uploaded question pictures (?id=...): only for whoever
+//                   may see them, so network first. The same name as
+//                   PRIVATE_IMAGE_CACHE in js/image-blob.js.
+// The old "destinycorridors-images" cache (Supabase addresses) is not kept,
+// so activate drops it.
+const IMAGES = "destinycorridors-images-v2";
+const IMAGE_LIMIT = 400;
+const PRIVATE_IMAGES = "destinycorridors-uploads";
+const PRIVATE_IMAGE_LIMIT = 100;
 
 // Destinillion's 3D files (JOURNEY_FILES). Not versioned: they outlive
 // updates, and activate drops any file no longer on the list.
@@ -65,7 +81,7 @@ const JOURNEY = "destinycorridors-journey-v1";
 
 // Everything else is deleted on activate, including the template's old
 // bare "destinycorridors-v1" cache (the shell cache is named differently).
-const KEEP = new Set([SHELL, FONTS, IMAGES, JOURNEY]);
+const KEEP = new Set([SHELL, FONTS, IMAGES, PRIVATE_IMAGES, JOURNEY]);
 
 // Addresses the browser asks for. "/index.html" is absent because cleanUrls
 // redirects it to "/", and a redirected response cannot answer a
@@ -95,6 +111,7 @@ const PRECACHE = [
   "/js/sound.js",
   "/js/sound-toggle.js",
   "/js/offline-warm.js",
+  "/js/image-blob.js",
   "/js/tray.js",
   "/js/router.js",
   "/js/search-suggest.js",
@@ -161,8 +178,8 @@ const PRECACHE = [
 
   "/manifest.json",
   "/favicon.ico",
-  "/DCT-192.png",
-  "/DCT-512.png",
+  "/DCT-192-v2.png",
+  "/DCT-512-v2.png",
   "/images/ghost.png",
   "/images/games/flavour-text.webp",
   "/images/games/flavour-text-armour.webp",
@@ -376,20 +393,24 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Public question images: cache first, so a screenshot seen once works
-  // offline. Only that one path on Supabase; the API and signed URLs are not.
-  if (url.hostname.endsWith(".supabase.co") && url.pathname.startsWith("/storage/v1/object/public/")) {
-    event.respondWith(image(request));
-    return;
-  }
-
   // Analytics goes straight to the network, and simply fails offline.
   if (url.origin !== self.location.origin) {
     return;
   }
 
+  // Pictures: kept for offline use, so one seen once still shows with no
+  // network. Only /api/image; see rule 4.
+  if (url.pathname === "/api/image") {
+    if (url.searchParams.has("token")) {
+      event.respondWith(tokenPicture(request));
+    } else {
+      event.respondWith(uploadedPicture(request));
+    }
+    return;
+  }
+
   // Games, scores, questions and accounts: network only, and the page says
-  // so offline. Nothing under /api/ is ever cached.
+  // so offline. Nothing else under /api/ is ever cached.
   if (url.pathname.startsWith("/api/")) {
     return;
   }
@@ -562,22 +583,23 @@ function isCacheable(response) {
   return true;
 }
 
-// Question screenshots. The page loads them as plain <img>, so the response
-// may be opaque; an opaque one is stored too, since its status is hidden but
-// it is the same public file for everyone. Oldest entries go first.
-async function image(request) {
+// A Bungie or wiki picture, asked for by its token. The same bytes for
+// everybody and for ever, so the cached copy is used when there is one;
+// otherwise it comes from the network and only an ok answer is kept (a 404
+// kept under the address would break the picture for good). The cache is
+// looked up by address alone, so the page's Authorization header is no part
+// of it (there is none on these anyway).
+async function tokenPicture(request) {
   const cache = await caches.open(IMAGES);
-
-  const cached = await cache.match(request.url);
+  const cached = await cache.match(request.url, { ignoreVary: true });
   if (cached) {
     return cached;
   }
-
   try {
     const response = await fetch(request);
-    if (response.ok || response.type === "opaque") {
+    if (response.ok) {
       await cache.put(request.url, response.clone());
-      trimImages(cache);
+      await trimPictures(cache, IMAGE_LIMIT);
     }
     return response;
   } catch {
@@ -585,11 +607,39 @@ async function image(request) {
   }
 }
 
-// Deletes the oldest cached images until the cache is back under its cap.
-async function trimImages(cache) {
+// An uploaded question picture, asked for by question id. Whether the
+// person may see it is the server's call, so the network is asked first;
+// only an ok answer is kept, for when there is no network. Not being able to
+// reach the server, or being refused, never shows a kept copy to someone the
+// server refused: a refusal is returned as it is. The cache is the page's to
+// empty on sign out.
+async function uploadedPicture(request) {
+  const cache = await caches.open(PRIVATE_IMAGES);
+  try {
+    const response = await fetch(request);
+    if (response.ok) {
+      await cache.put(request.url, response.clone());
+      await trimPictures(cache, PRIVATE_IMAGE_LIMIT);
+    } else if (response.status === 401) {
+      // The session ended or was revoked: nothing kept for it may be shown
+      // to whoever is on this device next.
+      await caches.delete(PRIVATE_IMAGES);
+    }
+    return response;
+  } catch {
+    const cached = await cache.match(request.url, { ignoreVary: true });
+    if (cached) {
+      return cached;
+    }
+    return Response.error();
+  }
+}
+
+// Deletes the oldest cached pictures until the cache is back under its cap.
+async function trimPictures(cache, limit) {
   try {
     const keys = await cache.keys();
-    const extra = keys.length - IMAGE_LIMIT;
+    const extra = keys.length - limit;
     for (let index = 0; index < extra; index += 1) {
       await cache.delete(keys[index]);
     }

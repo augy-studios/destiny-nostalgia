@@ -6,6 +6,7 @@
 // client key) itself.
 
 const TIMEOUT_MILLISECONDS = 8000;
+const UPLOAD_TIMEOUT_MILLISECONDS = 20000;
 
 export const QUESTION_BUCKET = "destinycorridors-questions";
 
@@ -132,21 +133,61 @@ export function callRemoteProcedure(name, procedureArguments) {
   return rest(`rpc/${name}`, { method: "POST", body: procedureArguments });
 }
 
-// A URL the browser can PUT one file to, once, within two hours.
-// Returns { url, path }.
-export async function signedUploadUrl(path, bucket = QUESTION_BUCKET) {
-  const data = await send(`${process.env.SUPABASE_URL}/storage/v1/object/upload/sign/${bucket}/${path}`, {
-    method: "POST",
-    body: {},
-  });
-  let relativeUrl;
-  if (data) {
-    relativeUrl = data.url;
+// Keeps one file in storage, under a path nobody has used yet (an existing
+// path is refused, never replaced). The bytes come from the server, so the
+// browser never gets a storage address. Throws UpstreamError when storage
+// says no.
+export async function uploadObject(path, bytes, contentType, bucket = QUESTION_BUCKET) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, UPLOAD_TIMEOUT_MILLISECONDS);
+  try {
+    const upstreamResponse = await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, {
+      method: "POST",
+      signal: controller.signal,
+      headers: buildHeaders({ "Content-Type": contentType, "x-upsert": "false" }),
+      body: bytes,
+    });
+    if (!upstreamResponse.ok) {
+      const responseText = await upstreamResponse.text();
+      throw new UpstreamError(`supabase storage ${upstreamResponse.status}: ${responseText.slice(0, 200)}`);
+    }
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
-  if (!relativeUrl) {
-    throw new UpstreamError("supabase storage: no signed url");
+}
+
+// Reads one file from storage with the service key, so it works whether the
+// bucket is public or private. Returns { bytes, contentType } (bytes is a
+// Buffer; contentType may be "") or null when there is no such file. Throws
+// UpstreamError for any other failure.
+export async function downloadObject(path, bucket = QUESTION_BUCKET) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, UPLOAD_TIMEOUT_MILLISECONDS);
+  try {
+    const upstreamResponse = await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, {
+      method: "GET",
+      signal: controller.signal,
+      headers: buildHeaders({}),
+    });
+    if (upstreamResponse.status === 404 || upstreamResponse.status === 400) {
+      return null;
+    }
+    if (!upstreamResponse.ok) {
+      throw new UpstreamError(`supabase storage ${upstreamResponse.status}`);
+    }
+    let contentType = upstreamResponse.headers.get("content-type");
+    if (contentType === null || contentType === undefined) {
+      contentType = "";
+    }
+    return { bytes: Buffer.from(await upstreamResponse.arrayBuffer()), contentType };
+  } finally {
+    clearTimeout(timer);
   }
-  return { url: `${process.env.SUPABASE_URL}/storage/v1${relativeUrl}`, path };
 }
 
 // Deletes the given files from storage. Does nothing for an empty list.
@@ -160,11 +201,16 @@ export function removeObjects(paths, bucket = QUESTION_BUCKET) {
   });
 }
 
-// The public URL of an object in a public bucket, or null when there is no
-// path.
-export function publicUrl(path, bucket = QUESTION_BUCKET) {
-  if (!path) {
+// Deletes an uploaded image from storage unless some question still uses it
+// (an upload handle can be attached to more than one question). Call after
+// the question that held it has been changed or deleted.
+export async function removeImageIfUnused(path) {
+  if (typeof path !== "string" || path === "") {
     return null;
   }
-  return `${process.env.SUPABASE_URL}/storage/v1/object/public/${bucket}/${path}`;
+  const rows = await rest(`destinycorridors_questions?image_path=eq.${encodeURIComponent(path)}&select=id&limit=1`);
+  if (Array.isArray(rows) && rows.length > 0) {
+    return null;
+  }
+  return removeObjects([path]);
 }

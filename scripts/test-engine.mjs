@@ -2625,6 +2625,133 @@ await check("client: ranked and day from the server, daily never plays offline, 
   }
 });
 
+// Proves hiding picture addresses changes nothing about the games: the
+// context built in the browser from rows that carry tokens (and aims, as the
+// info base's replies give them) is exactly the context the server builds
+// from rows that carry paths, once the server's context has its pictures
+// turned into the same tokens. This is what lets a browser build the same
+// seed offline, and what lets the server judge a context it sent as tokens.
+await check("contexts built from token rows match the server's contexts with their pictures turned into tokens", async () => {
+  const { closeUpLegendary, closeUpExotic, storedAims } = await import("../main-site/js/games/close-up.js");
+  const { CLOSE_UP_AIMS } = await import("../main-site/js/games/close-up-aims.js");
+  const { PICTURE_TOKEN } = await import("../main-site/js/games/weapons.js");
+  // A stand-in for the server's tokens: the same path always gives the same
+  // token, and it looks like a real one to the rules.
+  function fakeToken(path) {
+    return `~${Buffer.from(`fake-token-padding-padding|${path}`).toString("base64url")}`;
+  }
+  assert.ok(PICTURE_TOKEN.test(fakeToken("/common/destiny2_content/screenshots/x.jpg")));
+  function fakeConvert(reference) {
+    if (PICTURE_TOKEN.test(reference)) {
+      return reference;
+    }
+    return fakeToken(reference);
+  }
+  const fileIds = Object.keys(CLOSE_UP_AIMS).slice(0, 40);
+  const baseNames = ["Red", "Crown", "Storm", "Ghost", "Iron", "Moon", "Void", "Ember", "Wolf", "Star", "Ash", "Frost", "Thorn", "Echo", "Dawn", "Dusk", "Glass", "Stone", "River", "Cloud"];
+  // Forty names, so each tier alone has enough weapons for a whole game.
+  const names = [...baseNames, ...baseNames.map((baseName) => {
+    return `${baseName}fall`;
+  })];
+  const elementSlugs = ["kinetic", "arc", "solar", "void", "stasis", "strand"];
+  const weaponPathRows = [];
+  const weaponTokenRows = [];
+  names.forEach((name, index) => {
+    // Every other weapon has a screenshot with stored aims; the rest do not.
+    let fileId = `unaimed${index}`;
+    if (index % 2 === 0) {
+      fileId = fileIds[index];
+    }
+    const path = `/common/destiny2_content/screenshots/${fileId}.jpg`;
+    let tier = "Legendary";
+    if (index % 2 === 0) {
+      tier = "Exotic";
+    }
+    const base = {
+      slug: `${name.toLowerCase()}-king`,
+      name: `${name} King`,
+      tier,
+      weapon_type: "Hand Cannon",
+      element_slug: elementSlugs[index % elementSlugs.length],
+      summary: `Line ${index}: the ${names[(index + 1) % names.length].toLowerCase()} remembers what it owes.`,
+      foundry: "Omolon",
+      games: ["d2"],
+    };
+    weaponPathRows.push({ ...base, bungie: { d2: { image: path } } });
+    const tokenRow = { ...base, bungie: { d2: { image: fakeToken(path) } } };
+    const aims = storedAims(path);
+    if (aims !== null) {
+      tokenRow.aims = aims;
+    }
+    weaponTokenRows.push(tokenRow);
+  });
+  const armourPathRows = [];
+  const armourTokenRows = [];
+  names.forEach((name, index) => {
+    const path = `/common/destiny2_content/screenshots/armour${index}.jpg`;
+    const base = {
+      slug: `${name.toLowerCase()}-guard`,
+      name: `${name} Guard`,
+      tier: "Legendary",
+      armor_type: "Helmet",
+      class_slug: "titan",
+      summary: `Line ${index}: the ${names[(index + 1) % names.length].toLowerCase()} guards what it owes.`,
+      games: ["d2"],
+    };
+    armourPathRows.push({ ...base, bungie: { d2: { image: path } } });
+    armourTokenRows.push({ ...base, bungie: { d2: { image: fakeToken(path) } } });
+  });
+  let sawAims = false;
+  for (const game of [closeUp, closeUpLegendary, closeUpExotic]) {
+    const seed = parseSeed(`${game.code}-BCDF-GHJK`);
+    const fromPaths = game.contextFor(weaponPathRows, seed);
+    const fromTokens = game.contextFor(weaponTokenRows, seed);
+    assert.ok(fromPaths !== null && fromTokens !== null, game.id);
+    assert.deepEqual(fromTokens, game.mapPictures(fromPaths, fakeConvert), game.id);
+    // Converting twice changes nothing, and the original is never changed.
+    assert.deepEqual(game.mapPictures(fromTokens, fakeConvert), fromTokens, game.id);
+    assert.ok(fromPaths.q[0].i.startsWith("/common/"), game.id);
+    // The stored table's aims were really used for some of the pictures.
+    for (const picture of fromPaths.q) {
+      if (storedAims(picture.i) !== null) {
+        sawAims = true;
+      }
+    }
+  }
+  assert.ok(sawAims);
+  const flavourSeed = parseSeed("FT-BCDF-GHJK");
+  assert.deepEqual(buildContext(weaponTokenRows, flavourSeed), flavourText.mapPictures(buildContext(weaponPathRows, flavourSeed), fakeConvert));
+  const armourSeed = parseSeed("FA-BCDF-GHJK");
+  assert.deepEqual(armourContext(armourTokenRows, armourSeed), flavourArmour.mapPictures(armourContext(armourPathRows, armourSeed), fakeConvert));
+  // A damaged context comes back as it is, for the rules to refuse later.
+  assert.equal(closeUp.mapPictures(null, fakeConvert), null);
+  assert.deepEqual(flavourText.mapPictures({ v: 1 }, fakeConvert), { v: 1 });
+  // A browser's context with tokens plays and judges like the server's.
+  const cuSeed = parseSeed("CU-BCDF-GHJK");
+  const tokenContext = closeUp.contextFor(weaponTokenRows, cuSeed);
+  let tokenClock = 1000;
+  const tokenSession = new GameSession(closeUp, cuSeed, tokenContext, { clock: () => { return tokenClock; } });
+  tokenClock = 3000;
+  assert.ok(tokenSession.act({ giveUp: true }));
+  assert.equal(tokenSession.state.results.length, 1);
+});
+
+// Proves Destinillion's picture flag: a question with a picture is left out
+// of a set, and a context sent to the page never holds an address.
+await check("Destinillion contexts sent to the page carry only a picture flag", async () => {
+  const { default: destinillion, destinillionUnlimited } = await import("../main-site/js/games/destinillion.js");
+  const context = { v: 1, q: [], b: { i: "abc", p: "Who?", k: "character", a: ["x"], r: "Cayde-6", u: "https://example.test/q.webp" } };
+  for (const game of [destinillion, destinillionUnlimited]) {
+    const mapped = game.mapPictures(context, (reference) => {
+      throw new Error("never asked");
+    });
+    assert.equal(mapped.b.u, "1");
+    assert.equal(context.b.u, "https://example.test/q.webp");
+  }
+  const withoutPicture = { v: 1, q: [], b: { i: "abc", p: "Who?", k: "character", a: ["x"], r: "Cayde-6" } };
+  assert.deepEqual(destinillion.mapPictures(withoutPicture, null), withoutPicture);
+});
+
 let failureNote = "";
 if (process.exitCode) {
   failureNote = ", some failed";

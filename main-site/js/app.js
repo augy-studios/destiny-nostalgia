@@ -11,6 +11,7 @@ import { initSettings } from "./settings.js";
 import { initTray, setActiveTab, VIEWS } from "./tray.js";
 import { initRouter, navigate, onPathChange, onRoute, pathForView, routeParts, viewFromPath } from "./router.js";
 import { initSearchSuggest } from "./search-suggest.js";
+import { preloadPicture, showPictures, startPictureSafetyNet } from "./image-blob.js";
 
 /* Theme modal, per uwuapps-theme.md section 6. */
 
@@ -367,6 +368,13 @@ function prefetchForOfflineWhenIdle() {
 
 // Starts everything, in order, and shows the first view.
 function boot() {
+  // The header logo and the home page's Ghost are shown as blob: pictures
+  // too; fetch them first so they are ready by the time the page draws. The
+  // safety net swaps any other site picture an <img> gets later.
+  preloadPicture("/DCT-192-v2.png");
+  preloadPicture("/images/ghost.png");
+  showPictures(document.body);
+  startPictureSafetyNet();
   initTheme();
   hydrateIcons();
   updateThemeButtonIcon();

@@ -80,7 +80,8 @@
 //                       what goes wrong, and what the player is told
 
 import { hashString, randomInteger, randomSource, shuffle } from "../engine/seed.js";
-import { IMAGE_PATH, family, normalise } from "./weapons.js";
+import { family, isPictureReference, normalise, readAims } from "./weapons.js";
+import { showPictures } from "../image-blob.js";
 
 export const QUESTIONS = 10;
 export const OPTIONS = 4;
@@ -90,9 +91,10 @@ export const TIERS = ["Legendary", "Exotic"];
 // Reading table rows
 // ---------------------------------------------------------------------------
 
-// A picture path from a table row: the row's own `look` column (the server
-// asks for it), or else the Destiny 2 screenshot inside its Bungie data (the
-// info base's saved copy). Null when there is none.
+// A picture reference from a table row: the row's own `look` column (the
+// server asks for it, and it is a path there), or else the Destiny 2
+// screenshot inside its Bungie data (the info base's saved copy, where the
+// server has already turned it into a token). Null when there is none.
 export function lookPathOfRow(row) {
   if (row.look !== null && row.look !== undefined) {
     return row.look;
@@ -123,7 +125,7 @@ export function basicPieceFromRow(row) {
     flavour = row.summary.replace(/\s+/g, " ").trim();
   }
   let lookPath = null;
-  if (typeof look === "string" && IMAGE_PATH.test(look)) {
+  if (isPictureReference(look)) {
     lookPath = look;
   }
   let games = [];
@@ -139,6 +141,7 @@ export function basicPieceFromRow(row) {
     flavour: flavour,
     look: lookPath,
     games: games,
+    aims: readAims(row.aims),
   };
 }
 
@@ -495,7 +498,7 @@ export function readQuestion(raw, points, config) {
       return null;
     }
     const hasBadPath = raw.l.some((path) => {
-      return !IMAGE_PATH.test(path);
+      return !isPictureReference(path);
     });
     if (hasBadPath) {
       return null;
@@ -784,6 +787,30 @@ export function makeFlavourGame(config) {
         isReplay = true;
       }
       element.innerHTML = boardHtml(state, { replay: isReplay }, config);
+      showBoardPictures(element);
+    },
+
+    // Gives a context with every look picture reference passed through
+    // `convert` (path to token and back, for the server's replies). Returns a
+    // new context and never changes the one passed in; a damaged context comes
+    // back as it is, for the rules to refuse later.
+    mapPictures(context, convert) {
+      if (context === null || typeof context !== "object" || !Array.isArray(context.q)) {
+        return context;
+      }
+      const questions = context.q.map((question) => {
+        if (question === null || typeof question !== "object" || !Array.isArray(question.l)) {
+          return question;
+        }
+        const looks = question.l.map((reference) => {
+          if (typeof reference !== "string") {
+            return reference;
+          }
+          return convert(reference);
+        });
+        return { ...question, l: looks };
+      });
+      return { ...context, q: questions };
     },
 
     async serverContext(seed) {
@@ -825,9 +852,27 @@ export function escapeText(value) {
   });
 }
 
-// Where Bungie keeps a picture, from the path the tables store.
-export function imageUrl(path) {
-  return `https://www.bungie.net${path}`;
+// Shows the pictures on a board that has just been drawn into `element`, and
+// (once per element) makes a picture that will not load behave as it always
+// has: a look option is marked broken so the player can see it is not their
+// fault, and the reveal picture simply goes away. The pictures come through
+// js/image-blob.js, so the page only ever holds blob: addresses.
+export function showBoardPictures(element) {
+  if (element.dataset.boardPictureErrors !== "listening") {
+    element.dataset.boardPictureErrors = "listening";
+    element.addEventListener("picture-error", (event) => {
+      const picture = event.target;
+      const optionButton = picture.closest(".ft-opt");
+      if (optionButton !== null) {
+        optionButton.classList.add("is-broken");
+        return;
+      }
+      if (picture.classList.contains("ft-reveal-img")) {
+        picture.remove();
+      }
+    });
+  }
+  showPictures(element);
 }
 
 // The question on show: the current one, or the last one once it is over.
@@ -910,7 +955,7 @@ function optionHtml(question, part, optionIndex, picks, mark, isLive, config) {
   }
   let inner = `<span>${escapeText(value)}</span>`;
   if (part === "look") {
-    inner = `<img src="${escapeText(imageUrl(value))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('is-broken')"><span class="ft-pic-no">${optionIndex + 1}</span>`;
+    inner = `<img data-picture="${escapeText(value)}" alt="" decoding="async"><span class="ft-pic-no">${optionIndex + 1}</span>`;
   }
   let stateClass = "";
   if (state) {
@@ -966,7 +1011,7 @@ function partHtml(question, part, lineIndex, picks, mark, isLive, worth, config)
 function revealHtml(question, mark, config) {
   let picture = "";
   if (question.answer.look) {
-    picture = `<img class="ft-reveal-img" src="${escapeText(imageUrl(question.answer.look))}" alt="${escapeText(question.answer.name)}" referrerpolicy="no-referrer" onerror="this.remove()">`;
+    picture = `<img class="ft-reveal-img" data-picture="${escapeText(question.answer.look)}" alt="${escapeText(question.answer.name)}" decoding="async">`;
   }
   const gamesText = question.games
     .map((game) => {

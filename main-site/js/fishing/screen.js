@@ -16,6 +16,7 @@ import { navigate } from "../router.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { escapeHtml } from "../ui.js";
+import { releasePictures, showPictures } from "../image-blob.js";
 
 // The Three.js file Destinillion already ships and lazy-loads.
 const THREE_URL = "/vendor/three/three.journey.r187.min.js";
@@ -441,7 +442,7 @@ export async function mountFishing(root, { routeParts }) {
       cards = cards + `
         <li>
           <a class="fishing-pond-card glass" href="/games/fishing/${escapeHtml(pond.id)}">
-            <span class="fishing-pond-art"><img src="${IMAGE_BASE}pond-${escapeHtml(pond.id)}.webp" alt="" width="960" height="540" loading="lazy" decoding="async"></span>
+            <span class="fishing-pond-art"><img data-picture="${IMAGE_BASE}pond-${escapeHtml(pond.id)}.webp" alt="" width="960" height="540" decoding="async"></span>
             <span class="fishing-pond-info">
               <span class="fishing-pond-title">${escapeHtml(pond.name)}</span>
               <span class="fishing-pond-place">${escapeHtml(pond.place)}</span>
@@ -450,12 +451,13 @@ export async function mountFishing(root, { routeParts }) {
           </a>
         </li>`;
     }
+    releasePictures(pickerElement);
     pickerElement.innerHTML = `
       <div class="fishing-picker-inner stack">
         <header class="page-head">
           <div>
             <p class="section-label">Games</p>
-            <h1 class="page-title fishing-title" tabindex="-1"><img class="fishing-emote" src="${IMAGE_BASE}emote-fishing.webp" alt="" width="40" height="40"><span>Fishing</span></h1>
+            <h1 class="page-title fishing-title" tabindex="-1"><img class="fishing-emote" data-picture="${IMAGE_BASE}emote-fishing.webp" alt="" width="40" height="40"><span>Fishing</span></h1>
           </div>
           <a class="btn btn-outline small" href="/games">Back to games</a>
         </header>
@@ -471,6 +473,7 @@ export async function mountFishing(root, { routeParts }) {
           </ol>
         </section>
       </div>`;
+    showPictures(pickerElement);
   }
 
   // Shows the pond picker.
@@ -611,6 +614,7 @@ export async function mountFishing(root, { routeParts }) {
     sounds.dispose();
     pondChangeHandlers.length = 0;
     localCatchHandlers.length = 0;
+    releasePictures(root);
     root.innerHTML = "";
   }
 

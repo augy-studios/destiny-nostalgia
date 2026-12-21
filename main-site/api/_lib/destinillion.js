@@ -53,7 +53,7 @@
 
 import { createHmac } from "node:crypto";
 import { addressHash, HttpError } from "./http.js";
-import { callRemoteProcedure, publicUrl, rest, restAll } from "./supabase.js";
+import { callRemoteProcedure, rest, restAll } from "./supabase.js";
 import { BOARD_DAYS_BACK, dayOf, shiftDay } from "./daily.js";
 import { parseSeed, seedFromNumber } from "../../js/engine/seed.js";
 import { FAME_KINDS, isBonusEligible } from "../../js/games/destinillion-prompts.js";
@@ -576,7 +576,7 @@ function textOrNull(value) {
 // Approved community questions that can be bonus prompts (isBonusEligible),
 // in a fixed order:
 // [{ id: "<question uuid>", category: "character", prompt: "Who ...?", answer: "Cayde-6",
-//    explanation: "..." | null, imageUrl: "https://..." | null, imageCredit: "..." | null }]
+//    explanation: "..." | null, hasImage: true | false, imageCredit: "..." | null }]
 // answer is the right choice's text. [] when there are none (there are none
 // yet) or when they cannot be read. Never throws.
 export async function eligibleQuestions(data) {
@@ -609,7 +609,7 @@ export async function eligibleQuestions(data) {
         prompt: row.prompt,
         answer: rightChoice,
         explanation: textOrNull(row.explanation),
-        imageUrl: publicUrl(row.image_path),
+        hasImage: textOrNull(row.image_path) !== null,
         imageCredit: textOrNull(row.image_credit),
       });
     }

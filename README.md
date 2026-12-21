@@ -85,7 +85,10 @@ See `main-site/README.md`.
 
 ## Icon
 
-`design/dct-icon.svg` is the source: a Ghost after the sticker artist's
-drawing, with an UwU face. To re-render the PNGs and `favicon.ico` after
-editing it, run `sh design/render-icon.sh` (needs Microsoft Edge and Python
-with Pillow).
+The app icons (`DCT-192-v2.png`, `DCT-512-v2.png`, `DCT-main-v2.png` and
+`favicon.ico`) are the home page's Ghost, `main-site/images/ghost.png`, on the
+pale green background. To build them again after changing the Ghost, run
+`sh design/render-icon.sh` (needs Python with Pillow). When an icon changes,
+give the files a new `-vN` ending and update every reference, so browsers and
+installed apps fetch the new one. `design/dct-icon.svg` is the older drawing,
+kept for reference.

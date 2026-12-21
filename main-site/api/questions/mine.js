@@ -6,9 +6,12 @@
 //   PATCH   { id, ...fields } edit a pending or rejected question; it goes
 //           back to pending unless you are an admin
 //   DELETE  ?id= remove it and its image
+// The picture is the field `image`: "keep" (edits only), null for none, or the
+// upload handle /api/questions/upload gave back. Replies carry has_image and
+// image_version; the picture itself comes from /api/image?id=<question id>.
 
 import { endpoint, HttpError, limit, uuid } from "../_lib/http.js";
-import { rest, restAll, removeObjects } from "../_lib/supabase.js";
+import { rest, restAll, removeImageIfUnused } from "../_lib/supabase.js";
 import { requireUser } from "../_lib/auth.js";
 import { QUESTION_FIELDS, cleanQuestion, presentQuestion } from "../_lib/question-schema.js";
 
@@ -30,7 +33,7 @@ async function dropImage(path) {
     return;
   }
   try {
-    await removeObjects([path]);
+    await removeImageIfUnused(path);
   } catch (error) {
     // Ignored on purpose, as described above.
   }
@@ -81,7 +84,11 @@ export default endpoint({
       throw new HttpError(403, "locked", "Only an admin can change an approved question.");
     }
 
-    const cleanedFields = cleanQuestion({ ...oldQuestion, ...body }, { userId: user.id });
+    // Whatever is not sent stays as it was, the picture included ("keep").
+    const cleanedFields = cleanQuestion(
+      { ...oldQuestion, image: "keep", ...body },
+      { userId: user.id, currentImagePath: oldQuestion.image_path },
+    );
     const now = new Date().toISOString();
     let change;
     if (user.is_admin) {

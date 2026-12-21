@@ -42,7 +42,9 @@
 //       k: "character-or-boss",      // kind
 //       a: ["4kd9s", "x81"],         // accepted ids (the answer's own and alias ids)
 //       r: "Cayde-6",                // the right answer as written, for the reveal
-//       u: "https://.../q.webp",     // optional image url
+//       u: "1",                      // optional: the question has a picture
+//                                    // (a flag only: the picture itself is
+//                                    // fetched by question id from /api/image)
 //       c: "credit",                 // optional image credit
 //       x: "explanation" },          // optional, at most 300 characters
 //     s: "DNU-BXK4-M9TR"             // stored only, never sent before the run
@@ -238,7 +240,7 @@ function readPrompt(storedPrompt) {
 }
 
 // The stored bonus { i, p, k, a, r, u?, c?, x? } as
-// { questionId, text, kind, acceptedIds, rightAnswer, imageUrl, imageCredit,
+// { questionId, text, kind, acceptedIds, rightAnswer, hasImage, imageCredit,
 // explanation }; the optional ones are null when missing or empty.
 function readBonus(storedBonus) {
   // An optional text field, or null.
@@ -254,7 +256,7 @@ function readBonus(storedBonus) {
     kind: storedBonus.k,
     acceptedIds: storedBonus.a,
     rightAnswer: storedBonus.r,
-    imageUrl: optionalText(storedBonus.u),
+    hasImage: optionalText(storedBonus.u) !== null,
     imageCredit: optionalText(storedBonus.c),
     explanation: optionalText(storedBonus.x),
   };
@@ -561,7 +563,7 @@ function promptFromTemplate(item) {
 }
 
 // The bonus prompt for one eligible question ({ id, category, prompt,
-// answer, explanation, imageUrl, imageCredit }), or null when its answer is
+// answer, explanation, hasImage, imageCredit }), or null when its answer is
 // not in its kind's list. The accepted ids are the matching entry's.
 function bonusFromQuestion(question, data) {
   const kind = BONUS_KIND_OF_CATEGORY[question.category];
@@ -580,8 +582,8 @@ function bonusFromQuestion(question, data) {
     accepted.push(answerId(question.answer));
   }
   const bonus = { i: question.id, p: question.prompt.slice(0, MAX_BONUS_PROMPT_LENGTH), k: kind, a: accepted, r: question.answer };
-  if (typeof question.imageUrl === "string" && question.imageUrl !== "") {
-    bonus.u = question.imageUrl;
+  if (question.hasImage === true) {
+    bonus.u = "1";
   }
   if (typeof question.imageCredit === "string" && question.imageCredit !== "") {
     bonus.c = question.imageCredit;
@@ -652,7 +654,13 @@ export function buildContext(data, seed, gameId, options) {
   // alternative for their picture, and when the picture is the question
   // ("Who is this?") a screen reader user could not answer it.
   questions = questions.filter((question) => {
-    return question === null || typeof question !== "object" || typeof question.imageUrl !== "string" || question.imageUrl === "";
+    if (question === null || typeof question !== "object") {
+      return true;
+    }
+    if (question.hasImage === true) {
+      return false;
+    }
+    return typeof question.imageUrl !== "string" || question.imageUrl === "";
   });
   const seedText = String(seed.text);
   const playableNow = playableTemplates(data);
@@ -864,7 +872,10 @@ function promptTotalOf(context) {
 // sends this; Unlimited reads it straight from the context). Needs the full
 // context; null for an index past the end:
 // { index: 2, total: 8, text: "Name an Exotic hand cannon", kind: "weapon",
-//   isBonus: false, imageUrl: null, imageCredit: null }
+//   isBonus: false, imageQuestionId: null, imageCredit: null }
+// A bonus question with a picture has imageQuestionId set to the question's
+// id: the page fetches the picture by that id (js/image-blob.js), so no
+// address is ever part of a view.
 export function promptView(context, turnIndex) {
   if (context === null || typeof context !== "object") {
     return null;
@@ -879,10 +890,14 @@ export function promptView(context, turnIndex) {
   }
   if (turnIndex < parts.storedPrompts.length) {
     const prompt = readPrompt(parts.storedPrompts[turnIndex]);
-    return { index: turnIndex, total, text: prompt.text, kind: prompt.kind, isBonus: false, imageUrl: null, imageCredit: null };
+    return { index: turnIndex, total, text: prompt.text, kind: prompt.kind, isBonus: false, imageQuestionId: null, imageCredit: null };
   }
   const bonus = readBonus(parts.storedBonus);
-  return { index: turnIndex, total, text: bonus.text, kind: bonus.kind, isBonus: true, imageUrl: bonus.imageUrl, imageCredit: bonus.imageCredit };
+  let imageQuestionId = null;
+  if (bonus.hasImage) {
+    imageQuestionId = bonus.questionId;
+  }
+  return { index: turnIndex, total, text: bonus.text, kind: bonus.kind, isBonus: true, imageQuestionId: imageQuestionId, imageCredit: bonus.imageCredit };
 }
 
 // The answer of a prompt (from readPrompt) that a name matches, by its own
@@ -1525,6 +1540,20 @@ function isVersionOneAction(state, action) {
 // breakdown instead.
 const sharedRules = {
   rulesVersion: RULES_VERSION,
+  // Gives a context as the server sends it to the page: the bonus question's
+  // picture flag "u" is always just "1" (older stored contexts kept an
+  // address there), because the page fetches that picture by the question's
+  // id. It never uses `convert`: there is no reference to turn. Returns a new
+  // context, never changes the one passed in; a damaged one comes back as is.
+  mapPictures(context, convert) {
+    if (context === null || typeof context !== "object" || context.b === null || typeof context.b !== "object") {
+      return context;
+    }
+    if (typeof context.b.u !== "string" || context.b.u === "") {
+      return context;
+    }
+    return { ...context, b: { ...context.b, u: "1" } };
+  },
   // A start must say which rules version its page plays
   // (api/game/start.js). Pages from before version 2, which the service
   // worker can keep serving until the player reloads, sent none; the server

@@ -48,7 +48,8 @@
 
 import { hashString, randomInteger, randomSource, shuffle } from "../engine/seed.js";
 import { TIERS, weaponFromRow } from "./flavour-text.js";
-import { IMAGE_PATH, family, normalise, savedWeapons, weaponRows } from "./weapons.js";
+import { family, isPictureReference, normalise, readAims, savedWeapons, weaponRows } from "./weapons.js";
+import { showPictures } from "../image-blob.js";
 import { CLOSE_UP_AIMS } from "./close-up-aims.js";
 
 export const QUESTIONS = 10;
@@ -95,14 +96,7 @@ export function storedAims(path) {
   if (fileName === null || !Object.hasOwn(CLOSE_UP_AIMS, fileName[1])) {
     return null;
   }
-  const aims = CLOSE_UP_AIMS[fileName[1]];
-  if (!Array.isArray(aims) || aims.length < 2 || aims.length % 2 !== 0) {
-    return null;
-  }
-  if (!aims.every(isWholePercent)) {
-    return null;
-  }
-  return aims;
+  return readAims(CLOSE_UP_AIMS[fileName[1]]);
 }
 
 // The pictures for one game, from every weapon there is whose tier is in
@@ -173,7 +167,13 @@ export function buildContext(rows, seed, gameId = "close-up", tiers = TIERS, bro
   const pictures = chosenWeapons.map((weapon) => {
     let aimAcross = 60 + randomInteger(randomGenerator, 11);
     let aimDown = 39 + randomInteger(randomGenerator, 10);
-    const aims = storedAims(weapon.look);
+    // Rows from the server's API carry their aims already (their picture is a
+    // token, which has no file name to look up); rows read on the server do not
+    // and use the stored table. Either way the same picture gets the same aims.
+    let aims = weapon.aims;
+    if (aims === null || aims === undefined) {
+      aims = storedAims(weapon.look);
+    }
     if (aims !== null) {
       const aimIndex = randomInteger(aimGenerator, aims.length / 2);
       aimAcross = aims[aimIndex * 2];
@@ -203,6 +203,14 @@ export function buildContext(rows, seed, gameId = "close-up", tiers = TIERS, bro
 // Checking the pictures (server only)
 // ---------------------------------------------------------------------------
 
+// Where Bungie keeps a picture, from the path the tables store. Server only:
+// the server's own check of a picture (checkPicture) is the one place that
+// builds an address. The page never does: it is given tokens and asks the
+// site's own /api/image for the bytes (js/image-blob.js).
+function bungieAddress(path) {
+  return `https://www.bungie.net${path}`;
+}
+
 // Asks bungie.net whether one picture is there (a HEAD request, so nothing is
 // downloaded). Returns "broken" when the picture is definitely gone (a 4xx
 // answer, other than the ones that only mean "not now" or "no HEAD"), "ok"
@@ -214,7 +222,7 @@ async function checkPicture(path, fetchFunction) {
     controller.abort();
   }, PICTURE_CHECK_TIMEOUT_MILLISECONDS);
   try {
-    const response = await fetchFunction(imageUrl(path), { method: "HEAD", signal: controller.signal, redirect: "follow" });
+    const response = await fetchFunction(bungieAddress(path), { method: "HEAD", signal: controller.signal, redirect: "follow" });
     if (response.ok) {
       return "ok";
     }
@@ -345,7 +353,7 @@ function isWholePercent(value) {
 // Checks one picture of a stored context (keys described at the top of this
 // file) and returns it, or null when it is damaged.
 function readQuestion(rawPicture) {
-  if (!rawPicture || typeof rawPicture.i !== "string" || !IMAGE_PATH.test(rawPicture.i)) {
+  if (!rawPicture || typeof rawPicture.i !== "string" || !isPictureReference(rawPicture.i)) {
     return null;
   }
   if (typeof rawPicture.a !== "string" || !rawPicture.a.trim() || rawPicture.a.length >= 200) {
@@ -559,6 +567,16 @@ export function makeCloseUpGame({ id, code, title, tiers, variantLabel }) {
         isReplay = Boolean(info.replay);
       }
       element.innerHTML = boardHtml(state, { replay: isReplay });
+      showCloseUpPictures(element);
+    },
+
+    // Gives a context with every picture reference turned by `convert` (a
+    // function from one reference to another, e.g. path to token), for the
+    // server to send to the page (and to read back from it). Returns a new
+    // context and never changes the one passed in. A damaged context comes
+    // back as it is: the rules reject it later, as they always did.
+    mapPictures(context, convert) {
+      return mapCloseUpPictures(context, convert);
     },
 
     // Builds this game's pictures from weapons table rows: this game's tiers
@@ -604,6 +622,44 @@ export function makeCloseUpGame({ id, code, title, tiers, variantLabel }) {
   return game;
 }
 
+// Copies a Close Up context with the picture reference of every picture
+// (q, and the spares in p) passed through `convert`. See the game's
+// mapPictures. Anything that is not the expected shape is left as it is.
+function mapCloseUpPictures(context, convert) {
+  if (context === null || typeof context !== "object" || !Array.isArray(context.q)) {
+    return context;
+  }
+  function mapList(list) {
+    return list.map((picture) => {
+      if (picture === null || typeof picture !== "object" || typeof picture.i !== "string") {
+        return picture;
+      }
+      return { ...picture, i: convert(picture.i) };
+    });
+  }
+  const mapped = { ...context, q: mapList(context.q) };
+  if (Array.isArray(context.p)) {
+    mapped.p = mapList(context.p);
+  }
+  return mapped;
+}
+
+// Shows the picture on a board drawn into `element` (the page's blob: copy
+// of the bytes), and, once per element, marks the frame broken when the
+// picture cannot be loaded, as the page always did.
+export function showCloseUpPictures(element) {
+  if (element.dataset.closeUpPictureErrors !== "listening") {
+    element.dataset.closeUpPictureErrors = "listening";
+    element.addEventListener("picture-error", (event) => {
+      const frame = event.target.closest(".cu-frame");
+      if (frame !== null) {
+        frame.classList.add("is-broken");
+      }
+    });
+  }
+  showPictures(element);
+}
+
 // Close Up with every weapon: the original game, unchanged.
 const closeUp = makeCloseUpGame({ id: "close-up", code: "CU", title: "Close Up", tiers: TIERS, variantLabel: "All" });
 // Close Up with Legendary weapons only.
@@ -624,10 +680,6 @@ function escapeHtml(value) {
   return toText(value).replace(/[&<>"']/g, (character) => {
     return HTML_ESCAPES[character];
   });
-}
-
-export function imageUrl(path) {
-  return `https://www.bungie.net${path}`;
 }
 
 // The picture on show: the current one, or the last one once it is over.
@@ -735,7 +787,7 @@ export function boardHtml(state, { replay = false } = {}) {
     <div class="${boardClass}">
       <p class="cu-count"><span>Picture ${pictureNumber} of ${state.questions.length}</span><span>Zoom ${zoomNumber} of ${ZOOMS.length}</span>${worthHtml}</p>
       <div class="cu-frame" role="img" aria-label="${pictureLabel}, zoom ${zoomNumber} of ${ZOOMS.length}">
-        <img class="cu-img" src="${escapeHtml(imageUrl(question.image))}" alt="${pictureLabel}" style="transform-origin: ${question.x}% ${question.y}%; transform: scale(${scale})" decoding="async" referrerpolicy="no-referrer" onerror="if (this.parentNode) { this.parentNode.classList.add('is-broken'); }">
+        <img class="cu-img" data-picture="${escapeHtml(question.image)}" alt="${pictureLabel}" style="transform-origin: ${question.x}% ${question.y}%; transform: scale(${scale})" decoding="async">
         <span class="cu-pips" aria-hidden="true">${pips}</span>
       </div>
       ${guessesHtml}
