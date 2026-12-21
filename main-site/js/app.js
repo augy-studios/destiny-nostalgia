@@ -9,7 +9,7 @@ import { hydrateIcons, openModal, closeModal, closeTopModal, toast } from "./ui.
 import { initUpdateBar } from "./update-bar.js";
 import { initSettings } from "./settings.js";
 import { initTray, setActiveTab, VIEWS } from "./tray.js";
-import { initRouter, navigate, onRoute, pathForView, viewFromPath } from "./router.js";
+import { initRouter, navigate, onPathChange, onRoute, pathForView, routeParts, viewFromPath } from "./router.js";
 import { initSearchSuggest } from "./search-suggest.js";
 
 /* Theme modal, per uwuapps-theme.md section 6. */
@@ -184,6 +184,21 @@ async function loadView(name) {
   }
   mountedViews.set(name, viewModule);
   return viewModule;
+}
+
+// Shows the Destinillion credits in the footer only on Destinillion's own
+// page (/games/destinillion), and hides them everywhere else.
+function showFooterCreditsForPath() {
+  const creditsElement = document.getElementById("footDestinillionCredits");
+  if (creditsElement === null) {
+    return;
+  }
+  const pathParts = routeParts();
+  let isDestinillionPage = false;
+  if (pathParts.length >= 2 && pathParts[0] === "games" && pathParts[1] === "destinillion") {
+    isDestinillionPage = true;
+  }
+  creditsElement.hidden = !isDestinillionPage;
 }
 
 // Shows the named view and hides the others. updateUrl moves the address to
@@ -366,6 +381,8 @@ function boot() {
   initUpdateBar();
 
   initRouter();
+  showFooterCreditsForPath();
+  onPathChange(showFooterCreditsForPath);
   onRoute(() => {
     const viewName = viewFromPath();
     if (viewName !== currentViewName) {

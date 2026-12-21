@@ -20,6 +20,11 @@ import { VIEWS } from "./tray.js";
 // The name of the event fired on window whenever the address changes.
 const ROUTE_EVENT = "dct:route";
 
+// The name of the event fired on window after every address change, silent
+// ones included. Things that only depend on the address (such as which
+// footer credits show) listen for this one.
+const PATH_EVENT = "dct:path";
+
 // Decodes one piece of an address (turning "%20" back into a space). A piece
 // that is not valid encoding is returned untouched.
 function decodePathPart(part) {
@@ -69,11 +74,18 @@ export function navigate(path, { replace = false, silent = false } = {}) {
   if (!silent) {
     window.dispatchEvent(new Event(ROUTE_EVENT));
   }
+  window.dispatchEvent(new Event(PATH_EVENT));
 }
 
 // Calls handler every time the address changes (including back and forward).
 export function onRoute(handler) {
   window.addEventListener(ROUTE_EVENT, handler);
+}
+
+// Calls handler after every address change, including silent ones and back
+// and forward.
+export function onPathChange(handler) {
+  window.addEventListener(PATH_EVENT, handler);
 }
 
 // True when a link should be handled here rather than by a page load.
@@ -122,6 +134,7 @@ export function initRouter() {
 
   window.addEventListener("popstate", () => {
     window.dispatchEvent(new Event(ROUTE_EVENT));
+    window.dispatchEvent(new Event(PATH_EVENT));
   });
 
   document.addEventListener("click", (event) => {
