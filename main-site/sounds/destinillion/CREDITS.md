@@ -18,7 +18,7 @@ xkeril's recording "Hit reverb (dark)" (a stick hit in a marble and rock room) u
 | timeout.mp3 | squidge316; stewdio2003; Jofae; xkeril | https://freesound.org/people/squidge316/sounds/443465/ , https://freesound.org/people/stewdio2003/sounds/238373/ , https://freesound.org/people/Jofae/sounds/408141/ , https://freesound.org/people/xkeril/sounds/701308/ | "sci fi device powers down"; "CP_Power_Down03_mid.aif"; "Cinematic Low Pitch Impact"; "Hit reverb (dark)" | Device power-down used whole (1.52 s). Under it, the motor power-down slowed further (0.85x to 0.5x) into a groan at full level, plus the low impact (low-passed 150 Hz) 12 dB down as the breaker tripping. Light cold room reverb, high-pass 30 Hz, +6 dB around 1 kHz for phone speakers, fades (1.75 s). |
 | arrive.mp3 | xkeril; Crinkem | https://freesound.org/people/xkeril/sounds/736851/ , https://freesound.org/people/Crinkem/sounds/481789/ | "One hit (sonar inspired)"; "Metallic latch release.wav" | Metal-jar sonar hit cut to 0.65 s with a 0.2 s fade. The latch, 10 dB down, on the attack as a docking clamp. High-passed at 120 Hz. Set 2.5 dB quieter than before (it plays often). |
 | finish.mp3 | InMotionAudio; Jofae; SoundDesignForYou | https://freesound.org/people/InMotionAudio/sounds/697057/ , https://freesound.org/people/Jofae/sounds/408141/ , https://freesound.org/people/SoundDesignForYou/sounds/697753/ | "DSGNBram_BramDistorted01_InMotionAudio_FREESampleSunday.wav"; "Cinematic Low Pitch Impact"; "METLImpt_Metal Resonant Impact With Long Tail_SDFY_Metal Resonant_02.wav" | Distorted braam (0.05-2.05 s). The low impact (low-passed 180 Hz, 3 dB down) and the resonant metal impact (at full level) both land on the braam's full-power point at 0.33 s. High-pass 45 Hz, +6 dB around 1 kHz for phone speakers, light saturation, 0.7 s fade (2.0 s). |
-| correct.mp3 | JW_Audio | https://freesound.org/people/JW_Audio/sounds/828680/ | "UIMisc_Digital, Interface, Message, Selection, Confirmation, Alert_10_JW Audio_User Interface" | First digital pulse and its sub thump (0-0.30 s), high-passed at 35 Hz, 0.08 s fade. |
+| correct.mp3 | xkeril | https://freesound.org/people/xkeril/sounds/736851/ | "One hit (sonar inspired)" | The sonar hit (0-0.5 s) played 1.5x faster, cut to 0.30 s, band-limited, 0.12 s fade. (Was alternate correct-b; chosen by ear on 2026-12-21 to replace JW_Audio's darker pulse, which sounded too much like a wrong answer.) |
 | wrong.mp3 | cb9382; Jofae | https://freesound.org/people/cb9382/sounds/870126/ , https://freesound.org/people/Jofae/sounds/408141/ | "Computer Glitch 2"; "Cinematic Low Pitch Impact" | A burst of the glitch (0.42-0.68 s) slowed to 0.88x and band-limited 80 Hz-3.5 kHz, over the low impact's first 0.22 s (low-passed 150 Hz, 8 dB down) as a sub knock. High-pass 25 Hz to remove a small DC offset (0.30 s). |
 | tick.mp3 | Sanderboah | https://freesound.org/people/Sanderboah/sounds/674113/ | "Geiger counter (dry)" | One Geiger-Muller click, starting right on the click (37 ms), band-limited 300 Hz-12 kHz, quick fade, about -30.5 LUFS. |
 | tap.mp3 | Mihacappy | https://freesound.org/people/Mihacappy/sounds/876593/ | "relay1.wav" | Whole 50 ms relay clack, band-limited 150 Hz-9 kHz, top above 5 kHz turned down 3.5 dB, the first spike rounded off by light saturation, silence trimmed, about -27 LUFS. |
@@ -87,7 +87,7 @@ xkeril's recording "Hit reverb (dark)" (a stick hit in a marble and rock room) u
   reason Qvantor's sounds were rejected.
 - These sources were made by their authors in audio software rather than recorded with a microphone. They are
   finished files, not sounds we generated, but they are listed in case "no synths" is meant more strictly:
-  JW_Audio 828680 (Phase Plant and Portal; correct.mp3), MirMaximus 864199 (Ableton, a heavily distorted version of
+  JW_Audio 828680 (Phase Plant and Portal; was correct.mp3, no longer used), MirMaximus 864199 (Ableton, a heavily distorted version of
   his own click sound; wrong-b, wrong-c), vykroft 431316 (synth plus metal percussion; finish-b), Vospi 343738 (granular
   synthesis; flight-long-b) and KolbyRFX 881730 (a whoosh instrument fed by modular-synth recordings;
   flight-short-c). InMotionAudio's braam (finish.mp3) and KVV_Audio's whoosh (flight-short.mp3) are designed sound
@@ -95,6 +95,6 @@ xkeril's recording "Hit reverb (dark)" (a stick hit in a marble and rock room) u
 
 ## Suggested credit line for the site
 
-"Sound effects: KVV_Audio, Nox_Sound, AudioPapkin, neopolitansixth, Zat_Dude, felix.blume, qubodup, Rob_Marion, xilith.com, Jace, xkeril, squidge316, stewdio2003, Jofae, Crinkem, InMotionAudio, SoundDesignForYou, JW_Audio, cb9382, Sanderboah and Mihacappy (Freesound), CC0."
+"Sound effects: KVV_Audio, Nox_Sound, AudioPapkin, neopolitansixth, Zat_Dude, felix.blume, qubodup, Rob_Marion, xilith.com, Jace, xkeril, squidge316, stewdio2003, Jofae, Crinkem, InMotionAudio, SoundDesignForYou, cb9382, Sanderboah and Mihacappy (Freesound), CC0."
 
-(21 authors. If you swap in alternates, add their authors from the alternates table.)
+(20 authors. If you swap in alternates, add their authors from the alternates table.)

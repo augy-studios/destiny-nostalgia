@@ -662,7 +662,7 @@ export function rulesHtml(gameDefinition) {
     <p>Sound starts off. You can turn it on from the game screen or in Settings, and anything a sound tells you also shows up on screen.</p>
     <details class="dn-credits">
       <summary>Pictures, sounds and 3D</summary>
-      <p>Planet imagery: NASA, NASA/JPL-Caltech, Space Science Institute, USGS Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio, colour-graded for this game; not endorsed by NASA. Sound effects: KVV_Audio, Nox_Sound, AudioPapkin, neopolitansixth, Zat_Dude, felix.blume, qubodup, Rob_Marion, xilith.com, Jace, xkeril, squidge316, stewdio2003, Jofae, Crinkem, InMotionAudio, SoundDesignForYou, JW_Audio, cb9382, Sanderboah and Mihacappy (<a href="https://freesound.org" rel="noopener">Freesound</a>), CC0, edited and mixed for this game. 3D engine: three.js (MIT licence). The ship and the scene are our own; no Destiny art is used.</p>
+      <p>Planet imagery: NASA, NASA/JPL-Caltech, Space Science Institute, USGS Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio, colour-graded for this game; not endorsed by NASA. Sound effects: KVV_Audio, Nox_Sound, AudioPapkin, neopolitansixth, Zat_Dude, felix.blume, qubodup, Rob_Marion, xilith.com, Jace, xkeril, squidge316, stewdio2003, Jofae, Crinkem, InMotionAudio, SoundDesignForYou, cb9382, Sanderboah and Mihacappy (<a href="https://freesound.org" rel="noopener">Freesound</a>), CC0, edited and mixed for this game. 3D engine: three.js (MIT licence). The ship and the scene are our own; no Destiny art is used.</p>
     </details>`;
 }
 
