@@ -191,10 +191,11 @@ export function rulesHtml(gameDefinition) {
     return `<li>Zoom ${zoomIndex + 1}${zoomNote}: ${points} points.</li>`;
   }).join("");
   return `
-    <p>You see a weapon's screenshot zoomed right in. Type its name. Every wrong guess zooms the picture out a step, and the last step shows all of it.</p>
+    <p>You'll see a weapon's picture zoomed right in. Type its name. Each wrong guess zooms out a little, and the last zoom shows the whole picture.</p>
     <ul class="play-list">${worth}</ul>
-    <p>Start typing and pick a name from the suggestions, or press Enter to guess what you've typed. There are ${ZOOMS.length} zooms, so ${ZOOMS.length} wrong guesses end the picture with no points. Variants count: "Bad News XF4354" is right for "Bad News". Press <strong>Give up</strong> any time to see the answer and move on. If a picture doesn't load, you get another weapon instead (up to three times a game, and only before your first guess on that picture).</p>
-    <p>There is no time limit. Your speed bonus starts at ×1.5 and drains to ×1.0 by ${target} seconds, then slowly down to ×0.5. The clock stops while you read each answer. Later pictures are worth more. Ten pictures a game.</p>`;
+    <p>Start typing and pick a name from the suggestions, or just press Enter to guess what you've typed. There are ${ZOOMS.length} zooms, so after ${ZOOMS.length} wrong guesses the picture's gone and you get no points for it. Variants count too, so "Bad News XF4354" is fine for "Bad News". If you're stuck, press <strong>Give up</strong> to see the answer and move on.</p>
+    <p>If a picture doesn't load, you'll get a different weapon instead. That can happen up to three times a game, as long as you haven't guessed on that picture yet.</p>
+    <p>There's no time limit, but being quick pays off. Your speed bonus starts at ×1.5 and drops to ×1.0 by ${target} seconds, then slowly sinks to ×0.5. The clock pauses while you're reading each answer. Each picture is worth a bit more than the one before, and there are ten in a game.</p>`;
 }
 
 // The table of pictures shown on the score page: each weapon, how the player

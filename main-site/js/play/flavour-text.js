@@ -17,17 +17,17 @@ import { PART_LABELS, PARTS, WEIGHTS, weaponsConfig } from "../games/flavour-tex
 export function rulesHtml(definition) {
   const targetSeconds = Math.round(definition.turnTargetMilliseconds / 1000);
   return `
-    <p>You get one line of flavour text, the lore printed under a weapon's name. Work out which weapon it belongs to.</p>
+    <p>You'll get one line of flavour text, the bit of lore printed under a weapon's name. Your job is to work out which weapon it came from.</p>
     <ul class="play-list">
-      <li><strong>${PART_LABELS.name}</strong>: pick it from four names (${WEIGHTS.name} points).</li>
-      <li><strong>${PART_LABELS.look}</strong>: pick it from four pictures (${WEIGHTS.look}).</li>
-      <li><strong>${PART_LABELS.element}</strong>: its damage type, Kinetic, Arc, Solar, Void, Stasis or Strand (${WEIGHTS.element}).</li>
-      <li><strong>${PART_LABELS.foundry}</strong>: the armoury that made it (${WEIGHTS.foundry}), when Bungie marks one.</li>
-      <li><strong>${PART_LABELS.rarity}</strong>: Legendary or Exotic (${WEIGHTS.rarity}).</li>
+      <li><strong>${PART_LABELS.name}</strong>: which of four names is it? (${WEIGHTS.name} points)</li>
+      <li><strong>${PART_LABELS.look}</strong>: which of four pictures is it? (${WEIGHTS.look})</li>
+      <li><strong>${PART_LABELS.element}</strong>: is it Kinetic, Arc, Solar, Void, Stasis or Strand? (${WEIGHTS.element})</li>
+      <li><strong>${PART_LABELS.foundry}</strong>: which armoury made it? This only comes up when Bungie lists one. (${WEIGHTS.foundry})</li>
+      <li><strong>${PART_LABELS.rarity}</strong>: is it Legendary or Exotic? (${WEIGHTS.rarity})</li>
     </ul>
-    <p>Answer at least one part to lock in a line. <strong>Fill in as many as you like: a wrong pick never costs you points.</strong> You only gain points for the parts you get right. When a part isn't asked, its points go to the others, so a perfect line is always worth 1000.</p>
-    <p>Watch out: the wrong names are sound-alikes, weapons whose names or lore echo the line.</p>
-    <p>There is no time limit. Your speed bonus starts at ×1.5 and drains to ×1.0 by ${targetSeconds} seconds, then slowly down to ×0.5. The clock stops while you read each answer. Later lines are worth more. Ten lines a game.</p>`;
+    <p>Answer at least one of these to lock in a line. After that, have a go at as many as you like, because <strong>a wrong pick never loses you points</strong>. You just don't get anything for it. If a weapon has no question for one part, those points are shared out among the rest, so a perfect line is always worth 1,000.</p>
+    <p>Be careful with the names. The wrong ones are picked to look alike, weapons whose names or lore sound like the line.</p>
+    <p>There's no time limit, but being quick pays off. Your speed bonus starts at ×1.5 and drops to ×1.0 by ${targetSeconds} seconds, then slowly sinks to ×0.5. The clock pauses while you're reading each answer. Each line is worth a bit more than the one before, and there are ten in a game.</p>`;
 }
 
 // The cell of the summary table for one part of one line: not asked,

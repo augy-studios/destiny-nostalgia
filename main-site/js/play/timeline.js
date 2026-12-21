@@ -38,14 +38,14 @@ import {
 export function rulesHtml(gameDefinition) {
   const target = Math.round(gameDefinition.turnTargetMilliseconds / 1000);
   return `
-    <p>Each question names part of Destiny's story. Put a marker on the line where it belongs and lock it in. The answer shows at once, and what you placed stays on the line as a landmark for the rest of the game.</p>
+    <p>Each question is about a moment in Destiny's history. Put a marker where you think it goes on the line and lock it in. You'll see the real answer straight away, and it stays on the line as a landmark for the rest of the game.</p>
     <ul class="play-list">
-      <li><strong>Releases</strong> (Both, Destiny 1, Destiny 2): when did a game, expansion, season or episode <em>launch</em>? Now and then, when did it <em>end</em>? Within ${FULL_POINTS_DAYS} days of the real date is worth ${FULL_POINTS}. The points then fall smoothly to nothing at ${ZERO_POINTS_DAYS} days off.</li>
-      <li><strong>Lore</strong>: where does an event fall in the story? The line has one slot for each event, in story order, with the eras marked on it and no dates. The right slot is worth ${FULL_POINTS}, falling to nothing at ${ZERO_POINTS_SLOTS} slots off.</li>
+      <li><strong>Releases</strong> (Both, Destiny 1 or Destiny 2): when did a game, expansion, season or episode come out? Every so often it asks when one ended instead. Land within ${FULL_POINTS_DAYS} days of the real date for the full ${FULL_POINTS} points. The further off you are, the fewer you get, down to nothing at ${ZERO_POINTS_DAYS} days.</li>
+      <li><strong>Lore</strong>: where does an event sit in the story? This line has no dates, just one slot for each event in story order, with the eras marked. The right slot gets ${FULL_POINTS}, dropping to nothing at ${ZERO_POINTS_SLOTS} slots away.</li>
       <li><strong>Mixed</strong>: five of each, shuffled together.</li>
     </ul>
-    <p>Tap or drag on the line, then nudge with the buttons or the arrow keys: a week at a time (a slot on the lore line), or a month (${BIG_NUDGE_SLOTS} slots) with Shift. Press <strong>Lock in</strong> or Enter when you're happy.</p>
-    <p>There is no time limit. Your speed bonus starts at ×1.5 and drains to ×1.0 by ${target} seconds, then slowly down to ×0.5. The clock stops while you read each answer. Later questions are worth more. Ten questions a game, fewer when there aren't ten different ones to ask.</p>`;
+    <p>Tap or drag on the line to place your marker, then fine-tune it with the buttons or the arrow keys. Each nudge moves it a week, or one slot on the lore line. Hold Shift to move a month (${BIG_NUDGE_SLOTS} slots) at a time. When you're happy, press <strong>Lock in</strong> or Enter.</p>
+    <p>There's no time limit, but being quick pays off. Your speed bonus starts at ×1.5 and drops to ×1.0 by ${target} seconds, then slowly sinks to ×0.5. The clock pauses while you're reading each answer. Each question is worth a bit more than the one before. There are ten in a game, or fewer if there aren't ten different ones to ask.</p>`;
 }
 
 // The look back on the score page: the final timeline with every answer and

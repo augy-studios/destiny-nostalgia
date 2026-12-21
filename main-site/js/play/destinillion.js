@@ -651,7 +651,7 @@ export function rulesHtml(gameDefinition) {
   return `
     <p>You're flying a ship from the Tower all the way out to Kepler, past the edge of the solar system. Every right answer pushes you further along.</p>
     <p>Each run is ${PROMPT_COUNT} prompts, like "Name an Exotic hand cannon", and anything that fits counts. The catch is that the less obvious your answer, the further you go. If loads of other players said the same thing, you only nudge forward. If hardly anyone thought of it, you really fly.</p>
-    <ul class="play-list dn-rules-tiers">${tierItems}<li class="dn-rules-stall"><span>Run out of time without a right answer and your ship stalls, so you don't move at all on that one.</span></li></ul>
+    <ul class="play-list dn-rules-tiers">${tierItems}<li class="dn-rules-stall"><span>Run out of time without a right answer and the ship stalls and flies nowhere.</span></li></ul>
     <p>Type a name and hit Enter. If it doesn't fit, the box shakes and you can go again straight away, as many times as the clock allows (up to ${MAX_SENDS}). Your first right answer is the one that counts, and the next prompt comes up on its own. The suggestions are there to help with spelling, and typos, old names and nicknames all work. If what you typed is only close to a name, you'll get a "Did you mean …?" first, so you don't waste a try.</p>
     <p><strong>Daily</strong> is the same set for everyone, and it changes every day at 17:00 UTC. You get one ranked run a day, and everyone gets ${seconds} seconds a prompt so it stays fair. The clock keeps going if you leave the page or lose your connection. You can come back and carry on, but any prompt that ran out while you were gone counts as a stall. One in a Destinillion only turns up in the Daily, because it needs real player numbers behind it.</p>
     <p><strong>Unlimited</strong> gives you random practice sets that never go on the leaderboard, and you can pick ${PROMPT_SECONDS}, ${otherChoices.join(" or ")} seconds a prompt. If you play online and answer each one within ${PROMPT_SECONDS} seconds, your answers help work out how popular each answer really is. Party games, offline games and pasted seeds don't count towards that.</p>
@@ -824,7 +824,7 @@ export function mountIntro(element, gameDefinition) {
       if (!(promptTotal > 0)) {
         promptTotal = PROMPT_COUNT;
       }
-      continueText.textContent = `You've answered ${lockedCount} of ${promptTotal} prompts. The clock kept running while you were away, so a prompt whose time ran out flies nothing.`;
+      continueText.textContent = `You've answered ${lockedCount} of ${promptTotal} prompts. The clock kept running while you were away, so any prompt that ran out in the meantime flies nowhere.`;
     }
     playedElement.hidden = !isPlayedToday;
     if (isPlayedToday) {
