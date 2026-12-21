@@ -34,3 +34,9 @@ Files are in /tmp/claude-0/s/883262768916/scratchpad/clips-out/page/audio/
   - Respawn restricted: respawn-restricted-a -> audio/respawn-restricted.mp3
   - Activity complete (strike finish): activity-complete-a -> audio/activity-complete.mp3
   - Verity shape pickup / deposit / statue change / fuse / ghost revive / wipe: the A candidate of each -> audio/verity-<name>.mp3
+
+## Negation (owner's picks from the Marked for Negation page)
+
+- `audio/marked-for-negation.mp3` = mark-applied-a (MJCaboose000, 25.03-26.60 s): plays when a player shoots the wrong oracle and is marked.
+- `audio/ritual-of-negation.mp3` = ritual-detonation-d (Omnishambles, 3.51-5.20 s): the Ritual of Negation boom that wipes the team, about 12 s after the mark.
+- `audio/wrong-oracle-moment.mp3` = wrong-oracle-moment-mj-a (MJCaboose000, 15 s from the mark to the boom): the whole moment in one file, for a replay or a demo; the game itself plays the two short sounds above at the right times.
