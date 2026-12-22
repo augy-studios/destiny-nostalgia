@@ -6,8 +6,10 @@
 // a heavier fish, sounds can overlap and pan, and the weather can fade in
 // and out under the pond.
 //
-// The recordings live in /sounds/fishing/ (see CREDITS.md there) and are
-// precached by sw.js. Nothing is fetched until the player turns sound on.
+// The recordings live in /sounds/fishing/ (see CREDITS.md there). sw.js
+// keeps them in its long-lived JOURNEY cache once Fishing has been opened
+// (screen.js asks for soundFiles()); they are not precached. Nothing is
+// fetched for playing until the player turns sound on.
 // Until a recording has decoded, or if it can't, a synthesised stand-in
 // (also ported from uwuStack) plays in its place. Without Web Audio the
 // game is simply quiet, as before. Everything a sound says is also shown

@@ -817,6 +817,36 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
       assert.ok(exportNames.has(match[1]), name + ": THREE." + match[1] + " is not in the vendored build");
     }
   }
+  // Every 3D scene on the site (Destinillion, Oracles, Verity, Fishing)
+  // shares the one Three.js build: each names that file, and every
+  // THREE.<Name> it uses is both on the README's list and really exported.
+  const bundlePath = join(siteFolder, "vendor/three/three.site.r187.min.js");
+  assert.ok(existsSync(bundlePath), "the shared Three.js build exists");
+  const bundle = await import(pathToFileURL(bundlePath).href);
+  const bundleNames = new Set(Object.keys(bundle));
+  assert.deepEqual([...bundleNames].sort(), [...exportNames].sort(), "the README lists exactly the build's exports");
+  const sceneFiles = ["js/play/destinillion-journey.js", "js/play/destinillion-bodies.js", "js/play/oracles-scene.js"];
+  for (const name of readdirSync(join(siteFolder, "js/play"))) {
+    if (name.startsWith("verity-scene-") && name.endsWith(".js")) {
+      sceneFiles.push("js/play/" + name);
+    }
+  }
+  assert.ok(sceneFiles.includes("js/play/verity-scene-hall.js"), "Verity's hall scene is checked");
+  assert.ok(sceneFiles.includes("js/play/verity-scene-inside.js"), "Verity's inside scene is checked");
+  for (const name of files) {
+    sceneFiles.push("js/fishing/" + name);
+  }
+  for (const sceneFile of sceneFiles) {
+    const source = readFileSync(join(siteFolder, sceneFile), "utf8");
+    assert.ok(!source.includes("three.journey"), sceneFile + " does not name the old journey build");
+    for (const match of source.matchAll(/THREE\.([A-Za-z0-9_]+)/g)) {
+      assert.ok(bundleNames.has(match[1]), sceneFile + ": THREE." + match[1] + " is not exported by three.site");
+    }
+  }
+  for (const urlFile of ["js/play/destinillion-journey.js", "js/play/oracles-scene.js", "js/play/verity-scene-common.js", "js/fishing/scene.js", "js/fishing/screen.js", "js/fishing/fish-thumbnails.js"]) {
+    const source = readFileSync(join(siteFolder, urlFile), "utf8");
+    assert.ok(source.includes('"/vendor/three/three.site.r187.min.js"'), urlFile + " loads the shared build");
+  }
   if (files.includes("fish-models.js")) {
     const models = await import(pathToFileURL(join(fishingFolder, "fish-models.js")).href);
     assert.deepEqual(Object.keys(models.FISH_RECIPES).sort(), FISH.map((fish) => { return fish.id; }).sort());

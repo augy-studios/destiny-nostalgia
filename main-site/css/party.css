@@ -115,6 +115,25 @@
 
 .party-empty { margin: 0; }
 
+/* The "Play style" choice for a game that can be raced or played as a team. */
+.party-style { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.party-style legend { padding: 0; margin-bottom: 6px; }
+.party-style-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--surface-strong);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.party-style-option:has(input:checked) { border-color: var(--brand-ink); }
+.party-style-option input { flex: none; accent-color: var(--brand-ink); }
+
+/* A co-op guest's note that the party has ended, and the way back to the lobby. */
+.party-coop-gone { margin-top: 12px; }
+
 @media (prefers-reduced-motion: reduce) {
   .party-dot,
   .party-code { transition: none; animation: none; }

@@ -1,11 +1,18 @@
-# Three.js for Destinillion's journey scene and the Fishing ponds
+# Three.js for the site's 3D scenes
 
 `three.site.r187.min.js` is three.js **r187 (npm three@0.187.0)**, cut down
-to the classes the site's two 3D scenes use (Destinillion's journey:
-`js/play/destinillion-journey.js` and `js/play/destinillion-bodies.js`; and
-Fishing: `js/fishing/*.js`) and minified. Both games load this one file, so
-a player who plays both downloads and keeps it once. MIT licence: see
-`LICENSE`; the `@license` banner is kept in the file.
+to the classes the site's 3D scenes use, and minified. Every 3D scene loads
+this one file, so a player who plays several games downloads and keeps it
+once (in the service worker's long-lived JOURNEY cache):
+
+| Scene | Files | Names it uses |
+| --- | --- | --- |
+| Destinillion's journey | `js/play/destinillion-journey.js`, `js/play/destinillion-bodies.js` | 57 |
+| The Oracles ring | `js/play/oracles-scene.js` | 20 |
+| Verity's hall and the rooms inside | `js/play/verity-scene-common.js`, `js/play/verity-scene-hall.js`, `js/play/verity-scene-inside.js` | 36 |
+| The Fishing ponds and the journal's fish | `js/fishing/*.js` | 51 |
+
+MIT licence: see `LICENSE`; the `@license` banner is kept in the file.
 
 - npm tarball `three-0.187.0.tgz`, sha256
   `ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728`
@@ -15,15 +22,21 @@ a player who plays both downloads and keeps it once. MIT licence: see
 
 The file name carries the version, so it is served with a one-year
 `immutable` Cache-Control (`vercel.json`). A new build gets a new name; change
-`DEFAULT_THREE_URL` in destinillion-journey.js, `THREE_URL` in
-js/fishing/scene.js, screen.js and fish-thumbnails.js, and the file list in
-`sw.js` with it.
+it everywhere the old one is named:
+
+- `DEFAULT_THREE_URL` in `js/play/destinillion-journey.js`
+- `THREE_URL` in `js/play/oracles-scene.js` and `js/play/verity-scene-common.js`
+- `THREE_URL` in `js/fishing/scene.js`, `js/fishing/screen.js` and
+  `js/fishing/fish-thumbnails.js`
+- the JOURNEY_FILES list in `sw.js` (and `longLived` in
+  `scripts/test-fishing.mjs`)
 
 ## Rebuilding
 
 The scenes may use only the names below. If one starts using another
-`THREE.*` class, rebuild, or that scene falls back to its still view
-(`scripts/test-fishing.mjs` checks the fishing code against the list).
+`THREE.*` class, rebuild, or that scene falls back to its still view.
+`scripts/test-fishing.mjs` checks every scene's code against the list, and
+that each scene names this file.
 
 ```sh
 npm pack three@0.187.0 --ignore-scripts
@@ -32,16 +45,22 @@ mkdir pkg && tar -xzf three-0.187.0.tgz -C pkg
 npx esbuild@0.25.12 entry.js --bundle --format=esm --minify --legal-comments=inline --outfile=three.site.r187.min.js
 ```
 
-To list the names the scenes use now:
-`grep -oh 'THREE\.[A-Za-z0-9_]*' js/play/destinillion-journey.js js/play/destinillion-bodies.js js/fishing/*.js | sort -u`
+To list the names the scenes use now (run in `main-site/`):
+`grep -oh 'THREE\.[A-Za-z0-9_]*' js/play/destinillion-journey.js js/play/destinillion-bodies.js js/play/oracles-scene.js js/play/verity-scene-*.js js/fishing/*.js | sort -u`
 
-The build is reproducible: the earlier journey-only build (its 57 names, the
-same steps) came out byte for byte as its recorded sha256
-(`c070cdb3b2af56a43c71f5ed9700e170dfbecb76b54a79cd3c950ed8147f95e7`).
-Fishing adds 6 names to the journey's: `ACESFilmicToneMapping`, `DirectionalLight`, `LinearFilter`, `MeshLambertMaterial`, `NeutralToneMapping`, `PCFShadowMap`
-(sun shadows, tone mapping and simpler lit materials). Most of WebGLRenderer
-(render targets, depth textures and so on) is in the file whatever is listed,
-since the renderer itself uses it.
+Today that is exactly the 63 names below: every export is used by at least
+one scene.
+
+The build is reproducible: the earlier journey-only build
+(`three.journey.r187.min.js`, its 57 names, the same steps) came out byte for
+byte as its recorded sha256
+(`c070cdb3b2af56a43c71f5ed9700e170dfbecb76b54a79cd3c950ed8147f95e7`). That
+file served Destinillion, Oracles and Verity, whose names are all among its
+57; this build replaces it. Fishing adds 6 names: `ACESFilmicToneMapping`,
+`DirectionalLight`, `LinearFilter`, `MeshLambertMaterial`,
+`NeutralToneMapping`, `PCFShadowMap` (sun shadows, tone mapping and simpler
+lit materials). Most of WebGLRenderer (render targets, depth textures and so
+on) is in the file whatever is listed, since the renderer itself uses it.
 
 ## Exports (63)
 

@@ -13,6 +13,8 @@ import { evaluate, RULES, RulesError } from "../../js/engine/rules.js";
 import { cleanLog, MAX_PACKED, packLog, unpackLog } from "../../js/engine/record.js";
 import { parseSeed } from "../../js/engine/seed.js";
 import { HttpError } from "./http.js";
+import { checkOraclesRun } from "./verify-oracles.js";
+import { checkVerityRun } from "./verify-verity.js";
 
 // The log may claim this much more time than the server saw pass: the start
 // ticket's round trip and a little drift.
@@ -200,5 +202,7 @@ export function judge(gameDefinition, seed, context, log, elapsedMilliseconds) {
     throw new HttpError(409, "too_fast", "An answer came in faster than anyone could play it.");
   }
   checkTurnDeadlines(gameDefinition, traceResult);
+  checkOraclesRun(gameDefinition, traceResult);
+  checkVerityRun(gameDefinition, traceResult);
   return { summary, result, state, traceResult };
 }

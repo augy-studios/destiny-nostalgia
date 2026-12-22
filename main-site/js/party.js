@@ -38,6 +38,8 @@ const MAX_DATA_CHARS = 16000;
 const HOST_CODE_KEY = "destinycorridors.party.hostCode";
 const LAST_CODE_KEY = "destinycorridors.party.lastCode";
 const PLAYER_ID_KEY = "destinycorridors.party.pid";
+// How the host likes to play a game that offers both: "race" or "coop".
+const PLAY_STYLE_KEY = "destinycorridors.party.style";
 // Session storage: this tab was in a party, so a reload goes back to it.
 const ROLE_KEY = "destinycorridors.party.role";
 // Session storage: the code that last needed the relay, so a reconnect to it
@@ -91,6 +93,8 @@ let guest = null; // p2p Guest
 let code = "";
 let status = { status: "idle", message: "" };
 let seats = new Map(); // host side: pid -> { pid, name, linkId, heard }
+let leftOnPurpose = new Set(); // host side: pids that said bye or were removed, until they come back
+let lastBeatTime = 0; // host side: when hostBeat last ran
 let lobby = { players: [], game: null, seed: null }; // what the roster shows
 let started = false;
 let hasRetriedTakenCode = false;
@@ -250,6 +254,39 @@ function partyGames() {
   });
 }
 
+// The game picked in the host's game list, or undefined.
+function selectedGame() {
+  const gameSelect = findElement("partyGame");
+  if (!gameSelect) {
+    return undefined;
+  }
+  return partyGames().find((game) => {
+    return game.id === gameSelect.value;
+  });
+}
+
+// The play style the host has chosen for the picked game: "coop" only when
+// the game has a co-op way to play and the host asked for it, else "race".
+function chosenPlayStyle(gameDefinition) {
+  if (!gameDefinition || !gameDefinition.coop) {
+    return "race";
+  }
+  const coopRadio = findElement("partyStyleCoop");
+  if (coopRadio && coopRadio.checked) {
+    return "coop";
+  }
+  return "race";
+}
+
+// What a game is called in a sentence about co-op: its choice's name ("Inside")
+// when it has one, otherwise its title.
+function coopName(gameDefinition) {
+  if (gameDefinition.variantLabel) {
+    return gameDefinition.variantLabel;
+  }
+  return gameDefinition.title;
+}
+
 // The link a guest opens to join the given code.
 function joinUrl(joinCode) {
   return `${location.origin}/join?id=${joinCode}`;
@@ -261,9 +298,19 @@ function titleOf(gameId) {
     return game.id === gameId;
   });
   if (matchingGame && matchingGame.title) {
-    return matchingGame.title;
+    return gameLabel(matchingGame);
   }
   return gameId;
+}
+
+// A game's name as the lobby lists it. A game with choices names the one it
+// is ("Close Up: All", "Verity: Dissect"); its other choices have their own
+// titles ("Verity: Inside").
+function gameLabel(game) {
+  if (game.variants && game.variantLabel) {
+    return `${game.title}: ${game.variantLabel}`;
+  }
+  return game.title;
 }
 
 // Asks the browser to keep the screen on while in a party (or releases that
@@ -327,6 +374,8 @@ async function startHosting({ fresh = false } = {}) {
   role = "host";
   session.set(ROLE_KEY, "host");
   seats = new Map();
+  leftOnPurpose = new Set();
+  lastBeatTime = performance.now();
   lobby = { players: [], game: null, seed: null };
   started = false;
 
@@ -389,12 +438,22 @@ function onHostStatus(detail) {
 }
 
 // Runs every heartbeat: drops guests that went silent, then repeats the
-// lobby to everyone so late or lost messages are repaired.
+// lobby to everyone so late or lost messages are repaired. When this device
+// itself was stuck (a busy page, a phone that slept), the guests' pings may
+// still be waiting to be read, so nobody is dropped for that silence: they
+// all get a fresh start instead.
 function hostBeat() {
   if (role !== "host" || !host) {
     return;
   }
   const now = performance.now();
+  const wasStuck = now - lastBeatTime > SILENT_AFTER_MILLISECONDS / 2;
+  lastBeatTime = now;
+  if (wasStuck) {
+    for (const seat of seats.values()) {
+      seat.heard = now;
+    }
+  }
   let hasChanged = false;
   for (const seat of [...seats.values()]) {
     if (now - seat.heard > SILENT_AFTER_MILLISECONDS) {
@@ -427,6 +486,7 @@ function onHostMessage(message, from) {
       const seat = seatOfLink(from);
       if (seat) {
         seats.delete(seat.pid);
+        leftOnPurpose.add(seat.pid);
         broadcastLobby();
       }
       return;
@@ -490,6 +550,7 @@ function onHello(message, from) {
     suffixNumber += 1;
   }
   seats.set(guestPid, { pid: guestPid, name: uniqueName, linkId: from, heard: performance.now() });
+  leftOnPurpose.delete(guestPid);
   host.send({ ...lobbyMessage(), you: guestPid }, from);
   broadcastLobby();
 }
@@ -511,6 +572,7 @@ function kick(playerIdToKick) {
     return;
   }
   seats.delete(playerIdToKick);
+  leftOnPurpose.add(playerIdToKick);
   host.dismiss(seat.linkId, { type: "kicked" });
   broadcastLobby();
 }
@@ -535,6 +597,7 @@ function stopHosting({ forget = true, tell = true } = {}) {
   }
   host = null;
   seats = new Map();
+  leftOnPurpose = new Set();
   if (forget) {
     local.set(HOST_CODE_KEY, null);
     session.set(ROLE_KEY, null);
@@ -554,15 +617,13 @@ async function startGame() {
   if (role !== "host" || isPreparingGame) {
     return;
   }
-  const gameSelect = findElement("partyGame");
-  let selectedGameId;
-  if (gameSelect) {
-    selectedGameId = gameSelect.value;
-  }
-  const gameDefinition = partyGames().find((game) => {
-    return game.id === selectedGameId;
-  });
+  const gameDefinition = selectedGame();
   if (!gameDefinition) {
+    return;
+  }
+  const isCoop = chosenPlayStyle(gameDefinition) === "coop";
+  if (isCoop && hostPlayers().length > gameDefinition.coop.maxPlayers) {
+    formNote(`Co-op ${coopName(gameDefinition)} takes up to ${gameDefinition.coop.maxPlayers} players.`);
     return;
   }
   let seed;
@@ -590,6 +651,24 @@ async function startGame() {
     seed = parsedSeed;
   } else {
     seed = newSeed(gameDefinition.code);
+  }
+
+  // A co-op game keeps its real seed on the host alone. Everyone else (and
+  // the lobby message) only ever gets a made-up tag in its place, so a guest
+  // can never work out what the rest of the team can't see.
+  if (isCoop) {
+    const tag = newSeed(gameDefinition.code);
+    formNote("");
+    started = true;
+    lobby.game = gameDefinition.id;
+    lobby.seed = tag.text;
+    const coopPlayers = hostPlayers();
+    if (host) {
+      host.send({ type: "start", game: gameDefinition.id, seed: tag.text, context: {}, coop: 1 });
+    }
+    broadcastLobby();
+    emitStart({ game: gameDefinition.id, seed: tag.text, realSeed: seed.text, context: {}, players: coopPlayers, isHost: true, me: HOST_PLAYER_ID, coop: true });
+    return;
   }
 
   // The game's questions, fetched once here and handed to every player.
@@ -627,7 +706,7 @@ async function startGame() {
     host.send({ type: "start", game: gameDefinition.id, seed: seed.text, context });
   }
   broadcastLobby();
-  emitStart({ game: gameDefinition.id, seed: seed.text, context, players, isHost: true, me: HOST_PLAYER_ID });
+  emitStart({ game: gameDefinition.id, seed: seed.text, context, players, isHost: true, me: HOST_PLAYER_ID, coop: false });
 }
 
 // The lobby, or the party game on this device.
@@ -883,7 +962,7 @@ function onGuestMessage(message) {
       lobby.game = game;
       lobby.seed = seed;
       renderRoom();
-      emitStart({ game, seed, context, players: lobby.players, isHost: false, me: playerId() });
+      emitStart({ game, seed, context, players: lobby.players, isHost: false, me: playerId(), coop: message.coop === 1 });
       return;
     }
     case "game": {
@@ -1117,19 +1196,28 @@ function renderRoom() {
       let optionsHtml = "";
       for (const game of games) {
         // A game with choices lists each one: "Close Up: All", "Close Up: Legendary", ...
-        let optionLabel = game.title;
-        if (game.variants) {
-          optionLabel = `${game.title}: ${game.variantLabel}`;
-        }
-        optionsHtml += `<option value="${escapeHtml(game.id)}">${escapeHtml(optionLabel)}</option>`;
+        optionsHtml += `<option value="${escapeHtml(game.id)}">${escapeHtml(gameLabel(game))}</option>`;
       }
       gameSelect.innerHTML = optionsHtml;
     }
+    // The "Play style" choice shows only for a game that has a co-op way to play.
+    const pickedGame = selectedGame();
+    let hasCoop = false;
+    if (pickedGame && pickedGame.coop) {
+      hasCoop = true;
+    }
+    findElement("partyStyle").hidden = !hasCoop;
     const isAlone = players.length < 2;
-    startButton.disabled = hasNoGames || isAlone || isPreparingGame;
+    let isTooManyForCoop = false;
+    if (hasCoop && chosenPlayStyle(pickedGame) === "coop" && players.length > pickedGame.coop.maxPlayers) {
+      isTooManyForCoop = true;
+    }
+    startButton.disabled = hasNoGames || isAlone || isPreparingGame || isTooManyForCoop;
     let startHint = "";
     if (!hasNoGames && isAlone) {
       startHint = "You need at least one more player to start.";
+    } else if (isTooManyForCoop) {
+      startHint = `Co-op ${coopName(pickedGame)} takes up to ${pickedGame.coop.maxPlayers} players.`;
     }
     findElement("partyStartHint").textContent = startHint;
   } else {
@@ -1251,6 +1339,11 @@ const TEMPLATE = `
       <p class="section-label">Game</p>
       <select class="field" id="partyGame" aria-label="Game"></select>
       <p class="empty party-empty" id="partyGameEmpty" hidden>No games yet, but they're on the way.</p>
+      <fieldset class="party-style" id="partyStyle" hidden>
+        <legend class="field-label">Play style</legend>
+        <label class="party-style-option"><input type="radio" name="partyStyle" id="partyStyleRace" value="race" checked /><span>Race: same puzzle, fastest wins</span></label>
+        <label class="party-style-option"><input type="radio" name="partyStyle" id="partyStyleCoop" value="coop" /><span>Co-op: one team, one puzzle</span></label>
+      </fieldset>
       <label class="stack party-field">
         <span class="field-label">Seed (optional)</span>
         <input class="field" id="partySeed" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Paste a seed to replay a game" />
@@ -1377,6 +1470,22 @@ export function mount(container) {
     }
   });
   findElement("partyStartBtn").addEventListener("click", startGame);
+  // The game and the play style change what Start needs, so redraw the room.
+  // The style is remembered for next time.
+  if (local.get(PLAY_STYLE_KEY) === "coop") {
+    findElement("partyStyleCoop").checked = true;
+  }
+  findElement("partyGame").addEventListener("change", renderRoom);
+  for (const styleRadio of [findElement("partyStyleRace"), findElement("partyStyleCoop")]) {
+    styleRadio.addEventListener("change", () => {
+      if (findElement("partyStyleCoop").checked) {
+        local.set(PLAY_STYLE_KEY, "coop");
+      } else {
+        local.set(PLAY_STYLE_KEY, "race");
+      }
+      renderRoom();
+    });
+  }
   findElement("partyResumeBtn").addEventListener("click", () => {
     setPlaying(true);
   });
@@ -1384,7 +1493,7 @@ export function mount(container) {
   // Party games: played in this view (js/play/party-play.js).
   import("./play/party-play.js")
     .then(({ attach }) => {
-      return attach(findElement("partyPlay"), { onPartyStart, onPartyMessage, sendToParty, partyState, setPlaying });
+      return attach(findElement("partyPlay"), { onPartyStart, onPartyMessage, sendToParty, sendToPlayer, partyState, setPlaying });
     })
     .catch((error) => {
       console.warn("party games failed to load:", error);
@@ -1446,7 +1555,9 @@ export function openJoin(input) {
 
 /* ---- API for games ---- */
 
-// handler({ game, seed, context, players, isHost, me }); returns an unsubscribe.
+// handler({ game, seed, context, players, isHost, me, coop, realSeed }); returns an unsubscribe.
+// coop is true for a co-op game: `seed` is then only a decoy tag, and the host
+// (alone) also gets `realSeed`.
 export function onPartyStart(handler) {
   startHandlers.add(handler);
   return () => {
@@ -1482,8 +1593,27 @@ export function sendToParty(message) {
   return false;
 }
 
+// Host only: sends a game message to one player instead of everyone (a
+// co-op game's private views). Same size limit as sendToParty. Returns true
+// when the message was handed to that player's connection.
+export function sendToPlayer(playerIdToSendTo, message) {
+  const data = cleanData(message);
+  if (!data || role !== "host" || !host) {
+    return false;
+  }
+  const seat = seats.get(playerIdToSendTo);
+  if (!seat) {
+    return false;
+  }
+  host.send({ type: "game", data }, seat.linkId);
+  return true;
+}
+
 // A snapshot of the party for the party games: role, code, status, the
-// current game and seed, this player's id (`me`) and a copy of the roster.
+// current game and seed, this player's id (`me`), a copy of the roster and
+// (host only) `left`, the pids that left on purpose or were removed and
+// haven't come back. Someone missing from the roster but not in `left` may
+// only have lost their connection for a moment.
 export function partyState() {
   let partyCode = "";
   if (role) {
@@ -1499,6 +1629,10 @@ export function partyState() {
   for (const player of lobby.players) {
     rosterCopy.push({ ...player });
   }
+  let leftCopy = [];
+  if (role === "host") {
+    leftCopy = [...leftOnPurpose];
+  }
   return {
     role,
     code: partyCode,
@@ -1509,6 +1643,7 @@ export function partyState() {
     me: myPlayerId,
     relay: role === "guest" && status.status === "connected" && route === "relay",
     players: rosterCopy,
+    left: leftCopy,
   };
 }
 

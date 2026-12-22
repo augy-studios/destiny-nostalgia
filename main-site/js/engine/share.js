@@ -9,7 +9,7 @@
 
 import { ApiError, call, clientKey, errorText } from "../api.js";
 import { copyText, shareOrCopy, toast } from "../ui.js";
-import { getGame } from "../games/index.js";
+import { getGame, sharedContext } from "../games/index.js";
 import { dayOf } from "../games/destinillion.js";
 import { packJson, packLog, unpackJson, unpackLog } from "./record.js";
 import { scoreShareMessage } from "./score-message.js";
@@ -58,8 +58,9 @@ export function readSeedInput(text, definition) {
 
 // A replay link that carries the whole log in its address, so it works with
 // no connection. `context` (the game's extra setup data) is only added when it
-// has something in it.
-export async function longReplayLink({ game, seed, context, log }) {
+// has something in it, and never with a co-op party's names (sharedContext).
+export async function longReplayLink({ game, seed, context: fullContext, log }) {
+  const context = sharedContext(getGame(game), fullContext);
   const url = new URL("/", location.origin);
   url.searchParams.set("watch", await packLog(log));
   let seedText = seed;
@@ -75,8 +76,10 @@ export async function longReplayLink({ game, seed, context, log }) {
 }
 
 // The best link there is right now: short when the server takes it, long
-// otherwise. Returns { url, short }.
-export async function replayLink({ game, seed, context = {}, log }) {
+// otherwise. Returns { url, short }. A co-op party's names never go to the
+// server (sharedContext).
+export async function replayLink({ game, seed, context: fullContext = {}, log }) {
+  const context = sharedContext(getGame(game), fullContext);
   let seedText = seed;
   if (typeof seed !== "string") {
     seedText = seed.text;
@@ -204,7 +207,8 @@ const scoreLinks = new WeakMap();
 // so pressing the button again reuses it. A game the server finished is
 // shared by its game id and this browser's key (the server works the page
 // out from its own row); a game it never saw (offline, a party) is sent the
-// way a replay is, and its page says it was not checked. Throws an ApiError
+// way a replay is, and its page says it was not checked. A co-op party's
+// names are left out of what is sent (sharedContext). Throws an ApiError
 // with a message fit to show.
 export function scoreLink(run, result) {
   if (scoreLinks.has(result)) {
@@ -226,7 +230,7 @@ async function makeScoreLink(run, result) {
   } else if (run.ticket) {
     throw new ApiError(0, "not_sent", "Your score hasn't reached our server yet, so we can't make a link for it.");
   } else {
-    body = { game: run.definition.id, seed: run.seed.text, context: run.context, packed: result.packed };
+    body = { game: run.definition.id, seed: run.seed.text, context: sharedContext(run.definition, run.context), packed: result.packed };
   }
   const { id } = await call("POST", "/api/score/save", body);
   return { url: new URL(`/s/${id}`, location.origin).toString() };

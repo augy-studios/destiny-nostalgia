@@ -121,6 +121,11 @@
 //     boards: ["daily", "best", "total"]     which leaderboard tabs it has
 //                                            (default ["best", "total"])
 //     party: false                 left out of the party lobby
+//     coop: { ..., contextFor(names) -> context, sharedContext?(context) -> context }
+//                                  can be played as one team in the party lobby
+//                                  (js/play/coop-core.js). sharedContext is the
+//                                  context as it may leave the device in a shared
+//                                  replay or score link: without the players' names
 //   }
 //
 // To add a game: write js/games/<id>.js, import it below and add it to GAMES.
@@ -131,9 +136,11 @@ import flavourTextArmour from "./flavour-text-armour.js";
 import closeUp, { closeUpExotic, closeUpLegendary } from "./close-up.js";
 import timeline, { timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed } from "./timeline.js";
 import destinillion, { destinillionUnlimited } from "./destinillion.js";
+import oracles, { oraclesPractice } from "./oracles.js";
+import verityDissect, { verityInside, verityGhosts, verityFull } from "./verity.js";
 
 // Every game, in the order the gallery shows them.
-export const GAMES = [flavourText, flavourTextArmour, closeUp, closeUpLegendary, closeUpExotic, timeline, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed, destinillion, destinillionUnlimited];
+export const GAMES = [flavourText, flavourTextArmour, closeUp, closeUpLegendary, closeUpExotic, timeline, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed, destinillion, destinillionUnlimited, oracles, oraclesPractice, verityDissect, verityInside, verityGhosts, verityFull];
 
 // Finds a game by its id, or returns null when there is no such game.
 export function getGame(id) {
@@ -144,6 +151,22 @@ export function getGame(id) {
     return null;
   }
   return foundGame;
+}
+
+// The context as it may be sent off this device or kept by the server, in a
+// shared replay or score link: a co-op game's players' names are taken out
+// (definition.coop.sharedContext). Any other context comes back as it is.
+export function sharedContext(definition, context) {
+  if (definition === null || definition === undefined) {
+    return context;
+  }
+  if (definition.coop === null || definition.coop === undefined) {
+    return context;
+  }
+  if (typeof definition.coop.sharedContext !== "function") {
+    return context;
+  }
+  return definition.coop.sharedContext(context);
 }
 
 // A copy of the list of games, so callers cannot change the registry.

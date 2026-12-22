@@ -43,17 +43,21 @@
 //    uploaded pictures live in their own cache that the page empties on sign
 //    out (forgetPrivatePictures in js/image-blob.js).
 //
-// 5. The 3D games' big files (Three.js, about 600 KB, Destinillion's planet
-//    maps and Fishing's recordings) are not precached for everybody. The
-//    first game asks the worker for the files its device uses (the
-//    'warm-destinillion' message, with the list, from js/offline-warm.js; the
-//    worker fetches them itself, so this works on a first visit the worker
-//    does not control yet), and anything on JOURNEY_FILES a game fetches is
-//    kept too. They go in the JOURNEY cache, which outlives versions (its
-//    files change name when they change), so the games keep working offline
-//    after an update. Destinillion's small sound files are precached.
+// 5. The 3D games' big files (Three.js, about 600 KB, which Destinillion,
+//    Oracles, Verity and Fishing all share; Destinillion's planet maps; and
+//    Fishing's recordings) are not precached for everybody. The first game
+//    asks the worker for the files its device uses (the 'warm-destinillion'
+//    message, with the list, from js/offline-warm.js; the worker fetches them
+//    itself, so this works on a first visit the worker does not control
+//    yet), and anything on JOURNEY_FILES a game fetches is kept too. They go
+//    in the JOURNEY cache, which outlives versions (its files change name
+//    when they change), so the games keep working offline after an update.
+//    Destinillion's, Oracles' and Verity's sound files are precached: those
+//    games play them through js/sound.js, whose <audio> elements ask for byte
+//    ranges, and soundRange answers ranges from the shell cache only. Fishing
+//    fetches its recordings whole for Web Audio, so they can live here.
 
-const VERSION = "destinycorridors-v63";
+const VERSION = "destinycorridors-v65";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -99,6 +103,8 @@ const PRECACHE = [
   "/css/games.css",
   "/css/play.css",
   "/css/sound.css",
+  "/css/oracles.css",
+  "/css/verity.css",
   "/css/fishing.css",
   "/css/fishing-scene.css",
 
@@ -159,6 +165,21 @@ const PRECACHE = [
   "/js/play/destinillion-journey.js",
   "/js/play/name-combo.js",
   "/js/play/party-play.js",
+  "/js/games/oracles.js",
+  "/js/games/verity-bots.js",
+  "/js/games/verity-looks.js",
+  "/js/games/verity-ops.js",
+  "/js/games/verity-rules.js",
+  "/js/games/verity-shapes.js",
+  "/js/games/verity-view.js",
+  "/js/games/verity.js",
+  "/js/play/oracles-scene.js",
+  "/js/play/oracles.js",
+  "/js/play/verity-scene-common.js",
+  "/js/play/verity-scene-hall.js",
+  "/js/play/verity-scene-inside.js",
+  "/js/play/verity.js",
+  "/js/play/coop-core.js",
   "/js/fishing/fish-data.js",
   "/js/fishing/fish-models.js",
   "/js/fishing/fish-thumbnails.js",
@@ -196,6 +217,70 @@ const PRECACHE = [
   "/images/games/close-up.webp",
   "/images/games/timeline.webp",
   "/images/games/destinillion.webp",
+  "/images/games/oracles.webp",
+  "/images/games/verity.webp",
+  "/images/verity/shapes/circle.webp",
+  "/images/verity/shapes/cone.webp",
+  "/images/verity/shapes/cube.webp",
+  "/images/verity/shapes/cylinder.webp",
+  "/images/verity/shapes/prism.webp",
+  "/images/verity/shapes/pyramid.webp",
+  "/images/verity/shapes/sphere.webp",
+  "/images/verity/shapes/square.webp",
+  "/images/verity/shapes/triangle.webp",
+  "/images/oracles/vog-bg-640.webp",
+  "/images/verity/se-bg-640.webp",
+  "/images/oracles/vog-bg.webp",
+  "/images/verity/se-bg.webp",
+  "/images/verity/verity-statues-1280.webp",
+  "/images/verity/looks/an-insurmountable-skullfort.webp",
+  "/images/verity/looks/apotheosis-veil.webp",
+  "/images/verity/looks/arc-shell.webp",
+  "/images/verity/looks/assassins-cowl.webp",
+  "/images/verity/looks/bankjar-shell.webp",
+  "/images/verity/looks/blight-ranger.webp",
+  "/images/verity/looks/cadmus-ridge-lancecap.webp",
+  "/images/verity/looks/celestial-nighthawk.webp",
+  "/images/verity/looks/clean-lines-shell.webp",
+  "/images/verity/looks/clvs-241-shell.webp",
+  "/images/verity/looks/crimson-shell.webp",
+  "/images/verity/looks/crown-of-tempests.webp",
+  "/images/verity/looks/cyrtarachnes-facade.webp",
+  "/images/verity/looks/deimosuffusion.webp",
+  "/images/verity/looks/dolphin-wave-shell.webp",
+  "/images/verity/looks/eternal-warrior.webp",
+  "/images/verity/looks/experimental-pattern-shell.webp",
+  "/images/verity/looks/eye-of-another-world.webp",
+  "/images/verity/looks/felwinters-helm.webp",
+  "/images/verity/looks/foetracer.webp",
+  "/images/verity/looks/freyja-shell.webp",
+  "/images/verity/looks/graviton-forfeit.webp",
+  "/images/verity/looks/gyro-shell.webp",
+  "/images/verity/looks/hieratic-shell.webp",
+  "/images/verity/looks/iron-companionship-shell.webp",
+  "/images/verity/looks/khepris-horn.webp",
+  "/images/verity/looks/knucklehead-radar.webp",
+  "/images/verity/looks/lantern-shell.webp",
+  "/images/verity/looks/m3-d1-shell.webp",
+  "/images/verity/looks/mask-of-bakris.webp",
+  "/images/verity/looks/mask-of-fealty.webp",
+  "/images/verity/looks/mask-of-the-quiet-one.webp",
+  "/images/verity/looks/nucleus-shell.webp",
+  "/images/verity/looks/one-eyed-mask.webp",
+  "/images/verity/looks/pelagic-shell.webp",
+  "/images/verity/looks/precious-scars.webp",
+  "/images/verity/looks/promised-end-shell.webp",
+  "/images/verity/looks/rimed-shell.webp",
+  "/images/verity/looks/seraph-shell.webp",
+  "/images/verity/looks/skull-of-dire-ahamkara.webp",
+  "/images/verity/looks/spectroscopic-shell.webp",
+  "/images/verity/looks/sponsored-shell.webp",
+  "/images/verity/looks/sweeper-shell.webp",
+  "/images/verity/looks/the-stag.webp",
+  "/images/verity/looks/timeswept-shell.webp",
+  "/images/verity/looks/tyrian-shell.webp",
+  "/images/verity/looks/veritys-brow.webp",
+  "/images/verity/looks/wanderers-shell.webp",
   "/images/fishing/emote-fishing.webp",
   "/images/fishing/ghost-angler.webp",
   "/images/fishing/pond-edz.webp",
@@ -213,16 +298,41 @@ const PRECACHE = [
   "/sounds/destinillion/timeout.mp3",
   "/sounds/destinillion/finish.mp3",
   "/sounds/destinillion/tap.mp3",
+  "/sounds/oracles/complete.mp3",
+  "/sounds/oracles/marked-for-negation.mp3",
+  "/sounds/oracles/oracle-L1.mp3",
+  "/sounds/oracles/oracle-L2.mp3",
+  "/sounds/oracles/oracle-L3.mp3",
+  "/sounds/oracles/oracle-M.mp3",
+  "/sounds/oracles/oracle-R1.mp3",
+  "/sounds/oracles/oracle-R2.mp3",
+  "/sounds/oracles/oracle-R3.mp3",
+  "/sounds/oracles/ritual-of-negation.mp3",
+  "/sounds/oracles/shatter.mp3",
+  "/sounds/oracles/song.mp3",
+  "/sounds/oracles/team-wipe.mp3",
+  "/sounds/verity/activity-complete.mp3",
+  "/sounds/verity/complete.mp3",
+  "/sounds/verity/deposit.mp3",
+  "/sounds/verity/fuse.mp3",
+  "/sounds/verity/ghost.mp3",
+  "/sounds/verity/leave.mp3",
+  "/sounds/verity/pickup.mp3",
+  "/sounds/verity/respawn-restricted.mp3",
+  "/sounds/verity/statue-change.mp3",
+  "/sounds/verity/tick.mp3",
+  "/sounds/verity/wipe.mp3",
+  "/sounds/verity/wrong.mp3",
 ];
 
-// The 3D games' files, kept in the JOURNEY cache: the Three.js build, Fishing's
-// recordings and
-// every planet map any quality loads (the 1024 px maps for low and medium,
-// the 2048 px ones that high uses instead for six bodies). The page's
-// 'warm-destinillion' message names the ones its device needs; only paths
-// on this list are fetched or kept.
+// The 3D games' files, kept in the JOURNEY cache: the Three.js build,
+// Fishing's recordings and every planet map any quality loads (the 1024 px
+// maps for low and medium, the 2048 px ones that high uses instead for six
+// bodies). The page's 'warm-destinillion' message names the ones its device
+// needs; only paths on this list are fetched or kept.
 const JOURNEY_FILES = new Set([
-  // Three.js, one build for both Destinillion and the Fishing ponds.
+  // Three.js, one build for every 3D scene: Destinillion, Oracles, Verity and
+  // the Fishing ponds.
   "/vendor/three/three.site.r187.min.js",
   // Fishing's recordings (about 0.5 MB), kept once Fishing has been opened
   // (screen.js names them). Like everything here, a changed file gets a new

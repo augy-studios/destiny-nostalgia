@@ -52,6 +52,15 @@ export const WINDOW_MILLISECONDS = 12000;
 export const BREAK_MILLISECONDS = 2500;
 export const CLEANSE_MILLISECONDS = 3500;
 export const MIN_SHOT_GAP_MILLISECONDS = 80;
+
+// The server's floors on a log's clock: the first shot of a wave comes at
+// least this long after the oracles appear, and each later shot at least the
+// gap below after the one before it (counted from the oracles appearing).
+// So a wave of 7 can't be finished in under 1.38 s: about as fast as a very
+// quick player can tap a sequence they know on the 1 to 7 keys, and well
+// under anyone aiming at the ring with a mouse or a finger.
+const MIN_REACTION_MILLISECONDS = 300;
+const MIN_WAVE_SHOT_GAP_MILLISECONDS = 180;
 // No action may be stamped later than this (two hours, the engine's limit).
 const MAX_ACTION_TIME_MILLISECONDS = 7200000;
 
@@ -420,10 +429,13 @@ export function describeAction(action) {
 // holds each stamp to the rules; this holds the stamps to the log's own times:
 //   stamp     an action's t is never later than the time the log recorded it,
 //             and never more than a second earlier (it is read just before)
-//   too_fast  two shots recorded less than half the shot gap apart, so the
+//   too_fast  a wave's shots fired faster than a person could react and aim,
+//             or two shots recorded less than half the shot gap apart, so the
 //             stamps cannot have been spread out while the shots came together
 export function checkStampedLog(traceResult) {
   let previousShotTime = null;
+  let appearedTime = null;
+  let waveShots = 0;
   for (const frame of traceResult.frames) {
     if (frame.kind !== "a") {
       continue;
@@ -433,10 +445,21 @@ export function checkStampedLog(traceResult) {
     if (!Number.isInteger(action.t) || action.t > logTime || action.t < logTime - 1000) {
       return { code: "stamp", message: "That game's clock doesn't add up." };
     }
+    if (action.k === "r") {
+      appearedTime = logTime;
+      waveShots = 0;
+    }
     if (action.k === "s") {
       if (previousShotTime !== null && logTime - previousShotTime < MIN_SHOT_GAP_MILLISECONDS / 2) {
         return { code: "too_fast", message: "Those shots came in faster than anyone could fire them." };
       }
+      if (appearedTime !== null) {
+        const floor = MIN_REACTION_MILLISECONDS + MIN_WAVE_SHOT_GAP_MILLISECONDS * waveShots;
+        if (logTime - appearedTime < floor) {
+          return { code: "too_fast", message: "Those shots came in faster than anyone could fire them." };
+        }
+      }
+      waveShots += 1;
       previousShotTime = logTime;
     }
   }

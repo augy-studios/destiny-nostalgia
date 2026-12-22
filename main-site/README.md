@@ -13,7 +13,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `index.html` | The one page. `js/app.js` shows the view the path names: `/`, `/infobase`, `/infobase/<table>/<slug>`, `/boards`, `/party`, `/account`. |
 | `js/router.js` | Paths without a `#`: history, back and forward, in-site links, and old `#view` links moved to paths. |
 | `css/theme.css` | The UwU Apps theme, copied from `docs/uwuapps-theme.md` section 1. Edit the spec, then copy it again; do not edit this by hand. |
-| `css/style.css` | The Destiny-style layer over the theme: retuned surface tokens (flat graphite panels, square corners), the Inter font, rarity colours (`[data-tier]` sets `--tier`), the top bar, the edge tray and the shared components. `home.css`, `engine.css`, `party.css`, `account.css`, `infobase.css`, `games.css` and `play.css` style their own views. |
+| `css/style.css` | The Destiny-style layer over the theme: retuned surface tokens (flat graphite panels, square corners), the Inter font, rarity colours (`[data-tier]` sets `--tier`), the top bar, the edge tray and the shared components. `home.css`, `engine.css`, `party.css`, `account.css`, `infobase.css`, `games.css` and `play.css` style their own views, and `oracles.css` and `verity.css` style those two games' play screens. |
 | `fonts/` | Inter (variable, Latin and Latin Extended), self-hosted under the SIL Open Font Licence in `fonts/OFL.txt`. |
 | `js/theme.js` | Brand swatch, light or dark, and time based mode (light 09:00 to 18:00). A copy of its pre-paint part sits inline in `index.html`. |
 | `js/tray.js`, `js/update-bar.js`, `js/settings.js` | Edge tray, update bar and settings, after the specs in `docs/`. |
@@ -25,13 +25,14 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. `name-combo.js` is a reusable name box with suggestions (an ARIA combobox), used by Destinillion. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
+| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`) and Verity (`js/games/verity.js` and its helpers). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
-| `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays the recorded files in `sounds/destinillion/` (nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
+| `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`, `sounds/fishing/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
 | `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
 | `js/play/destinillion-bodies.js`, `js/play/destinillion-journey.js` | Destinillion's 3D journey scene (Three.js): the planets, moons and made-up places, and the ship's flights between stops. Falls back to a still view with no WebGL. |
-| `vendor/three/` | Three.js (MIT licence, `vendor/three/LICENSE`), vendored; loaded only when a Destinillion game starts. |
-| `images/destinillion/space/`, `sounds/destinillion/` | The scene's textures and the sound effects. Each folder has a `CREDITS.md` with every source and licence. |
+| `vendor/three/` | Three.js (MIT licence, `vendor/three/LICENSE`), vendored; loaded only when a game with a 3D scene starts (Destinillion, Oracles, Verity or Fishing). |
+| `images/destinillion/space/`, `sounds/destinillion/` | Destinillion's scene textures and sound effects. Each folder has a `CREDITS.md` with every source and licence. |
+| `images/oracles/`, `sounds/oracles/`, `images/verity/`, `sounds/verity/` | The Oracles and Verity backdrops, shapes, Ghost shell and helmet icons, and sounds. `sounds/oracles/`, `images/verity/` and `sounds/verity/` each have a `CREDITS.md` saying where every file came from. |
 | `js/fishing/`, `css/fishing.css`, `css/fishing-scene.css`, `images/fishing/`, `sounds/fishing/` | Fishing (`/games/fishing`), a casual screen that `js/games.js` opens (it is not in the game registry, so it has no score, board or party lobby entry). `screen.js` mounts it and owns the session, journal and sounds; `pond-view.js` is the pond HUD and `journal-view.js` the journal; `session.js` is the fishing state machine, with `rules.js`, `focus-meter.js`, `fish-data.js`, `journal.js` and `party-wire.js` as pure helpers (tested by `scripts/test-fishing.mjs`); `scene.js`, `scene-ponds.js`, `scene-gear.js`, `fish-models.js` and `fish-thumbnails.js` draw the 3D ponds and fish with the vendored Three.js (a still view without WebGL). Sound slots in `fishing-sounds.js` stay silent until the clips in `sounds/fishing/` are added (see its `CREDITS.md`). The party seams are in `screen.js` (`party`). |
 | `sw.js` | The service worker. |
 
@@ -234,7 +235,80 @@ file. The short version:
   goes in `DAILY_GAMES` in `api/_lib/daily.js`, because the leaderboard
   functions do not load the registry.
 
+- A game with timers or bots (Oracles, Verity) cannot let `apply` read the
+  clock, so every logged action carries its own game time, `t`, in whole
+  milliseconds since the game started. The play module reads
+  `session.elapsed()` just before `session.act`, and calls the game's
+  `autoAction(state, time)` every 200 ms to log what time alone causes (a
+  window running out, a round timing out). `validAction` refuses a stamp that
+  goes backwards or past two hours, and the game's `checkStampedLog` (called
+  from `api/_lib/verify.js` through `verify-oracles.js` and
+  `verify-verity.js`) holds each stamp against the log's own entry time.
+
 Then add the new files to the `PRECACHE` list in `sw.js` and bump `VERSION`.
+
+## Oracles
+
+Oracles is Vault of Glass's oracle room. Seven oracles stand in a ring (`L1 L2 L3 M R1 R2 R3`,
+keys 1 to 7). Each of five waves (3, 4, 5, 6 and 7 oracles) flashes and sings a fresh order twice, then
+the oracles appear and the player has 12 seconds to shoot them in the same order.
+
+- Two choices, each its own game: **Ranked** (`oracles`, code `OR`, its own board; one mistake or a
+  timeout ends the run) and **Practice** (`oracles-practice`, code `ORP`, unranked; a mistake "marks you
+  for Negation" and the same wave comes back in the same order).
+- Rules and the preview schedule: `js/games/oracles.js`. Server checks: `api/_lib/verify-oracles.js`
+  (stamped actions, and shots recorded too close together).
+- The screen: `js/play/oracles.js` (control panel, keys, the timers), `js/play/oracles-scene.js` (Three.js
+  ring with a CSS still view when WebGL is missing), `css/oracles.css`. Test hooks: `data-act`,
+  `data-spot`, `[data-status]`, `[data-timer]`.
+- Sounds (`sounds/oracles/`, all from Destiny 2, see its `CREDITS.md`): the seven oracle tones,
+  `shatter`, `complete` (a wave cleared), `marked-for-negation` (a wrong shot), and in Ranked
+  `ritual-of-negation` when the wave's time would have run out, then `team-wipe`. Images:
+  `images/oracles/`, shown as an `<img data-picture>` layer behind the ring, not a CSS background.
+
+## Verity
+
+Verity is Salvation's Edge's statue puzzle: three rounds (Full encounter: three cycles), 3:30 a round
+(Ghosts: one minute). Shapes are circle, square and triangle; solids are made from two of them.
+
+- Four choices, each its own game and board: **Dissect** (`verity`, `VD`: the outside team, with
+  the inside team as bots), **Inside** (`verity-inside`, `VI`: one room, bots in the others),
+  **Ghosts** (`verity-ghosts`, `VG`: the fake death; a coin each round makes you the survivor or one
+  of the dead) and **Full encounter** (`verity-full`, `VF`).
+- A ranked run is always solo with five bots. The rules are `js/games/verity-*.js`
+  (`verity-ops.js` is the rules core, `verity-bots.js` the bots, `verity-view.js` what one guardian may
+  see, `verity-looks.js` the Ghost shells and helmets from Bungie's public manifest, with their icons
+  saved in `images/verity/looks/` and shown through `data-picture`). Nothing hidden
+  ever reaches a screen: the play module draws only `viewFor(state, guardian, time)`.
+- The screens: `js/play/verity.js` plus the Three.js scenes `verity-scene-inside.js` and
+  `verity-scene-hall.js` (shared pieces in `verity-scene-common.js`), each with a still view for no
+  WebGL, and `css/verity.css`. Test hooks: `data-act`, `data-n`, `data-statue`, `data-solid`,
+  `data-key`, `data-hand`, `data-holding`, `data-sees`, `data-role`.
+- Server checks: `api/_lib/verify-verity.js` (stamps, quick-fire moves, no co-op log, no `bot` action).
+- Sounds in `sounds/verity/` are Salvation's Edge and Destiny 2 clips the owner picked (pickup,
+  deposit, statue change, fuse, Ghost revive, respawn restricted, wipe, round complete, activity
+  complete); `wrong`, `tick` and `leave` are still stand-ins (see its `CREDITS.md`). Shape icons are
+  ChiriVulpes' fan icons (`images/verity/CREDITS.md`). Every picture on the screen is an
+  `<img data-picture>` that `showPictures` turns into a `blob:` picture.
+
+## Co-op party games
+
+A game with a `coop` block (the Verity games) can be played in the party lobby as a team: pick "Co-op:
+one team, one puzzle" under Play style (it is saved in `destinycorridors.party.style`). Race stays the
+default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6; the other guardians are bots.
+
+- Only the host runs the game. It keeps the real seed; guests get a decoy tag and receive only the view
+  for their own guardian, over the same peer-to-peer link as a race. A guest sends its presses as
+  intents (`js/play/coop-core.js` stamps them with the host's clock). A guest who leaves on purpose is
+  replaced by a bot straight away. One who only drops out (a lost connection, a phone that slept) keeps
+  their seat for 15 seconds (`RETURN_GRACE_MILLISECONDS`) in case they come straight back. Someone who
+  comes back after a bot took their seat watches it: they get its views and the result, but their
+  presses are ignored.
+- Standings show one "Team" row. A co-op run is never ranked, and a guest's score page has no replay, seed
+  or Share my score (a score link needs the real seed and log, which only the host has).
+- Nothing about a party is stored in the database. When the host shares the replay or a score link, the
+  players' names are left out (`coop.sharedContext`, applied by `js/engine/share.js` and again by
+  `/api/replay/save` and `/api/score/save`), so the link shows "Guardian 1", "Guardian 2" and so on.
 
 ## Party games
 
@@ -707,16 +781,19 @@ the reply is ok. Everything else under `/api/` is never cached by the service
 worker. The info base keeps its
 own copy in IndexedDB, except its Bungie data tab (some 56,000 entries),
 which is searched on the server and says so when offline. Destinillion's
-Daily set needs a connection and says so; the ten Destinillion sound files
-are precached, and the 3D scene's files (Three.js and the planet maps of
-the device's quality) are kept the first time a game starts, even on a first
-visit (`js/offline-warm.js` sends the worker the `warm-destinillion` message
-with the list, and the worker fetches them itself; anything on its
-`JOURNEY_FILES` list the scene loads is also kept). They live in a cache
-that outlives updates (`destinycorridors-journey-v1`), so Destinillion works
-offline after one game, and still does after the next update; Unlimited
-builds its sets from the info base's saved copy (offline runs never count
-toward the answer percentages).
+Daily set needs a connection and says so. Destinillion's, Oracles' and
+Verity's sound files are precached (they play through `<audio>` elements,
+whose byte range requests the worker answers from the precache). The 3D
+games' big files (the one Three.js build every scene shares, the planet maps
+of the device's quality and Fishing's recordings) are kept the first time a
+game that needs them starts, even on a first visit (`js/offline-warm.js`
+sends the worker the `warm-destinillion` message with the list, and the
+worker fetches them itself; anything on its `JOURNEY_FILES` list a scene
+loads is also kept). They live in a cache that outlives updates
+(`destinycorridors-journey-v1`), so the 3D games work offline after one
+game, and still do after the next update; Destinillion's Unlimited builds its
+sets from the info base's saved copy (offline runs never count toward the
+answer percentages).
 
 **Bump `VERSION` in `sw.js` with every change to a file it caches**, or
 visitors keep the old copy. The update bar then offers the new one.

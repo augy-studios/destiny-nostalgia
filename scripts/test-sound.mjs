@@ -1,6 +1,6 @@
 // Unit test for js/sound.js with a fake Audio. Run: node scripts/test-sound.mjs
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createSoundPlayer, SOUND_LEVELS } from "../main-site/js/sound.js";
 
 const created = [];
@@ -96,5 +96,31 @@ const standard = createSoundPlayer({ enabled: true, createAudio: fakeAudio });
 standard.play("tap");
 assert.ok(Math.abs(created[created.length - 1].volume - 0.6) < 1e-9, "without levels the standard table is kept");
 standard.dispose();
+
+// Oracles and Verity: every sound a play screen names has its file, every file
+// in the folder is used, and the service worker precaches each one.
+const serviceWorker = readFileSync(new URL("../main-site/sw.js", import.meta.url), "utf8");
+for (const game of ["oracles", "verity"]) {
+  const screen = readFileSync(new URL(`../main-site/js/play/${game}.js`, import.meta.url), "utf8");
+  const block = screen.slice(screen.indexOf("const SOUND_LEVELS = {"), screen.indexOf("};", screen.indexOf("const SOUND_LEVELS = {")));
+  const names = Array.from(block.matchAll(/^\s+"?([a-zA-Z0-9-]+)"?:/gm), (match) => {
+    return match[1];
+  });
+  assert.ok(names.length > 5, `${game} names its sounds`);
+  const delivered = readdirSync(new URL(`../main-site/sounds/${game}/`, import.meta.url)).filter((file) => {
+    return file.endsWith(".mp3");
+  });
+  for (const name of names) {
+    assert.ok(delivered.includes(name + ".mp3"), `${game}/${name}.mp3 delivered`);
+  }
+  for (const file of delivered) {
+    assert.ok(names.includes(file.replace(/\.mp3$/, "")), `${game}/${file} is used`);
+    assert.ok(serviceWorker.includes(`"/sounds/${game}/${file}"`), `${game}/${file} is precached`);
+  }
+}
+const precacheBlock = serviceWorker.slice(serviceWorker.indexOf("const PRECACHE"), serviceWorker.indexOf("];", serviceWorker.indexOf("const PRECACHE")));
+for (const match of precacheBlock.matchAll(/"(\/sounds\/[^"]+)"/g)) {
+  assert.ok(existsSync(new URL(`../main-site${match[1]}`, import.meta.url)), `${match[1]} exists`);
+}
 
 console.log("sound: ok");

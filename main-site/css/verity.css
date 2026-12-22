@@ -1,0 +1,131 @@
+/* Verity's play screen (js/play/verity.js and the scenes in
+   js/play/verity-scene-*.js). Everything is prefixed .vy-. Theme tokens are used
+   for the page parts; the 3D stage is always dark, so its text is light. */
+
+.vy { display: flex; flex-direction: column; gap: 12px; }
+
+/* ---- The bar over the scene ---- */
+.vy-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 12px; border-radius: 12px; background: var(--surface-strong); border: 1px solid var(--surface-border); }
+.vy-bar-info { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+.vy-round { font-weight: 800; }
+.vy-timer { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.vy-timer.is-low { color: var(--error); }
+.vy-timer-label { color: var(--muted-strong); font-size: 0.85rem; }
+
+/* ---- The stage ---- */
+.vy-scene {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: min(55vh, 520px);
+  border-radius: 14px;
+  overflow: hidden;
+  background-color: #0a0d18;
+  border: 1px solid var(--surface-border);
+  isolation: isolate;
+}
+.vy-scene::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6, 9, 20, 0.35), rgba(6, 9, 20, 0.7)); z-index: 0; pointer-events: none; }
+@media (min-width: 640px) {
+  .vy-scene { aspect-ratio: 16 / 9; }
+}
+/* The picture behind the scene is an <img> (shown as a blob: picture), not a CSS background. */
+.vy-scene-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; z-index: -1; pointer-events: none; }
+.vy-scene-bg-room { display: none; }
+.vy-scene.is-room .vy-scene-bg-room { display: block; }
+.vy-scene.is-room .vy-scene-bg-hall { display: none; }
+/* While the 3D hall is up, the picture behind it is the real Verity hall (pale
+   stone and ribs), not the dark raid banner shown before the game starts, and
+   the dark wash gives way to a light one so the white stone stays white. */
+.vy-scene:has(.vy-scene-hall .vy-canvas) .vy-scene-bg-room { display: block; object-position: center 70%; }
+.vy-scene:has(.vy-scene-hall .vy-canvas) .vy-scene-bg-hall { display: none; }
+.vy-scene:has(.vy-canvas) { background-color: #c9cede; }
+.vy-scene:has(.vy-canvas)::before { background: linear-gradient(180deg, rgba(236, 239, 250, 0.2), rgba(120, 128, 160, 0.25)); }
+.vy-scene-wrap { position: absolute; inset: 0; z-index: 1; touch-action: manipulation; }
+.vy-canvas-holder { position: absolute; inset: 0; }
+.vy-canvas { display: block; width: 100%; height: 100%; }
+.vy-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.vy-label { position: absolute; left: 0; top: 0; color: #f2f5ff; font-size: 0.78rem; line-height: 1.15; text-align: center; white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); will-change: transform; }
+/* Labels sit on pale stone, so every one gets a dark pill behind it. */
+.vy-label strong { display: block; font-size: 0.85rem; }
+.vy-label small { display: block; opacity: 0.85; }
+.vy-label-name { background: rgba(10, 14, 30, 0.62); padding: 2px 8px; border-radius: 8px; }
+.vy-label-you strong, .vy-label-you { color: #9ff0c0; }
+.vy-label-hand { background: rgba(10, 14, 30, 0.7); padding: 2px 8px; border-radius: 8px; }
+.vy-label-exit { background: rgba(10, 14, 30, 0.75); padding: 4px 10px; border-radius: 999px; border: 1px solid #7aa7ff; }
+.vy-label-exit.is-ready { border-color: #7ee0a8; color: #9ff0c0; }
+.vy-label-number { font-weight: 800; font-size: 0.85rem; min-width: 1.6em; padding: 1px 6px; border-radius: 999px; background: rgba(20, 24, 44, 0.72); }
+.vy-label-quiet { padding: 1px 7px; border-radius: 999px; background: rgba(20, 24, 44, 0.66); font-size: 0.72rem; }
+.vy-label-wall { color: #1f2747; text-shadow: 0 0 6px rgba(255, 255, 255, 0.9); font-weight: 700; }
+.vy-label-chip { background: rgba(10, 14, 30, 0.7); padding: 2px 6px; border-radius: 999px; }
+
+/* ---- Chips (a guardian's helmet and name) ---- */
+.vy-chip { display: inline-flex; align-items: center; gap: 4px; }
+.vy-chip b { font-weight: 700; font-size: 0.78rem; }
+.vy-chip-icon { width: 24px; height: 24px; border-radius: 6px; object-fit: cover; background: rgba(255, 255, 255, 0.12); }
+.vy-chip-initial { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: #101418; font-weight: 800; font-size: 0.8rem; }
+
+/* ---- The still view (no WebGL, or the context was lost) ---- */
+.vy-scene-wrap.vy-still { overflow: auto; padding: 8px; }
+.vy-still-room { display: flex; flex-direction: column; gap: 8px; color: #f2f5ff; }
+.vy-still-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.vy-still-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.8; width: 5.5em; }
+.vy-still-card { display: grid; justify-items: center; gap: 2px; padding: 4px 8px; border-radius: 10px; background: rgba(10, 14, 30, 0.65); border: 1px solid rgba(255, 255, 255, 0.18); font-size: 0.75rem; max-width: 9em; text-align: center; }
+.vy-still-card.is-pickable { border-color: #7aa7ff; cursor: pointer; }
+.vy-still-card.is-you { border-color: #7ee0a8; }
+.vy-still-card.is-cleared { opacity: 0.5; }
+.vy-still-shadow { filter: brightness(0) opacity(0.8); }
+.vy-still-note { opacity: 0.8; font-size: 0.8rem; }
+.vy-still-exit { padding: 4px 12px; border-radius: 999px; border: 1px solid #7aa7ff; background: rgba(10, 14, 30, 0.75); color: inherit; }
+.vy-still-exit.is-ready { border-color: #7ee0a8; }
+.vy-shape-img { width: 40px; height: 40px; object-fit: contain; }
+
+/* ---- Status and control panel ---- */
+.vy-status { margin: 0; min-height: 1.4em; padding: 8px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--surface-border); font-weight: 600; }
+.vy-panel { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; }
+.vy-group { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--surface-border); }
+.vy-group h3, .vy-card h3 { margin: 0; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-strong); }
+.vy-group p { margin: 0; }
+.vy-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.vy-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; text-align: left; }
+.vy-btn .vy-shape-img { width: 28px; height: 28px; }
+.vy-hand { font-weight: 800; }
+.vy-why { color: var(--warn); }
+.vy-ok { color: var(--ok); font-weight: 700; }
+.vy-key-line { display: flex; align-items: baseline; gap: 12px; }
+.vy-key { font-size: 1.6rem; font-weight: 800; letter-spacing: 0.25em; font-variant-numeric: tabular-nums; }
+.vy-pick { display: flex; flex-direction: column; gap: 2px; font-size: 0.8rem; color: var(--muted-strong); }
+.vy-pick select { min-height: 44px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--surface-border); background: var(--surface-strong); color: var(--ink); font: inherit; }
+.vy-total b { font-size: 1.4rem; }
+
+/* ---- Callouts and roster ---- */
+.vy-lower { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.vy-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--surface-border); }
+.vy-callouts { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 2px; max-height: 9em; overflow-y: auto; }
+.vy-roster { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.vy-roster-item { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 4px 8px; border-radius: 10px; border-left: 4px solid var(--vy-colour, var(--brand)); background: var(--surface-strong); font-size: 0.8rem; }
+/* Down: a dashed edge and greyed pictures. The text keeps full colour so it stays easy to read. */
+.vy-roster-item.is-down { border-left-style: dashed; }
+.vy-roster-item.is-down img { filter: grayscale(1); opacity: 0.55; }
+.vy-roster-item .vy-chip b { color: var(--ink); }
+.vy-roster-shell { display: inline-flex; align-items: center; gap: 4px; color: var(--muted-strong); }
+.vy-roster-note { color: var(--muted-strong); font-size: 0.72rem; }
+.vy-intro { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---- Reduced motion: nothing here animates, but keep fades short ---- */
+@media (prefers-reduced-motion: reduce) {
+  .vy * { transition: none !important; animation: none !important; }
+}
+:root[data-motion="off"] .vy * { transition: none !important; animation: none !important; }
+
+@media (forced-colors: active) {
+  .vy-scene, .vy-label-name, .vy-still-card { border-color: CanvasText; }
+}
+
+/* On a phone the chips over the scene show only the picture or initial, and
+   the labels get smaller so three statues' names fit side by side. */
+@media (max-width: 639px) {
+  .vy-label-chip .vy-chip b { display: none; }
+  .vy-label { font-size: 0.68rem; }
+  .vy-label strong { font-size: 0.74rem; }
+  .vy-label-name { padding: 1px 6px; }
+}

@@ -2625,6 +2625,24 @@ await check("client: ranked and day from the server, daily never plays offline, 
   }
 });
 
+await check("registry: Oracles and Verity are listed, with unique ids and codes, choices tied to their base game", async () => {
+  const wanted = ["oracles", "oracles-practice", "verity", "verity-inside", "verity-ghosts", "verity-full"];
+  for (const id of wanted) {
+    assert.ok(GAMES.some((game) => { return game.id === id; }), id);
+  }
+  assert.equal(new Set(GAMES.map((game) => { return game.id; })).size, GAMES.length);
+  assert.equal(new Set(GAMES.map((game) => { return game.code; })).size, GAMES.length);
+  assert.deepEqual(GAMES.find((game) => { return game.id === "oracles"; }).variants, ["oracles", "oracles-practice"]);
+  assert.deepEqual(GAMES.find((game) => { return game.id === "verity"; }).variants, ["verity", "verity-inside", "verity-ghosts", "verity-full"]);
+  assert.equal(GAMES.find((game) => { return game.id === "oracles-practice"; }).unranked, true);
+  for (const id of wanted.slice(1)) {
+    const game = GAMES.find((candidate) => { return candidate.id === id; });
+    if (id !== "verity") {
+      assert.ok(game.variantOf === "oracles" || game.variantOf === "verity");
+    }
+  }
+});
+
 // Proves hiding picture addresses changes nothing about the games: the
 // context built in the browser from rows that carry tokens (and aims, as the
 // info base's replies give them) is exactly the context the server builds

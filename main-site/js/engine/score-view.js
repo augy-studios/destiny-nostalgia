@@ -112,8 +112,11 @@ function problemText(error) {
 
 // What a game's own look back needs from a finished run, rebuilt from the
 // seed, context and packed log the page carries: the run object the play
-// module's summaryHtml reads. Throws when the game can't be replayed (a much
-// older game).
+// module's summaryHtml reads. Its session stands in for the finished one: the
+// final state, the log and the path of states it went through (Oracles reads
+// each shot's time from them), and elapsed(), a clock stopped at the last
+// move, which is when the game ended. Throws when the game can't be replayed
+// (a much older game).
 async function rebuiltRun(definition, page) {
   const seed = parseSeed(page.seed);
   const log = await unpackLog(page.packed);
@@ -126,7 +129,16 @@ async function rebuiltRun(definition, page) {
     definition: definition,
     seed: seed,
     context: page.context,
-    session: { state: finalState, turnCount: definition.turnCount(finalState) },
+    session: {
+      state: finalState,
+      turnCount: definition.turnCount(finalState),
+      log: log,
+      path: traceResult.path,
+      // The time of the last move: the game was over from then on.
+      elapsed() {
+        return traceResult.endTime;
+      },
+    },
     ticket: null,
     custom: true,
     party: false,
