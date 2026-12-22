@@ -6,11 +6,12 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomSource } from "../main-site/js/engine/seed.js";
+import { activePondId, nextActivityChange } from "../main-site/js/fishing/activity.js";
 import { FISH, fishById, fishForPond, fishForPondAndRarity, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
 import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fishing/focus-meter.js";
 import { BADGES, JOURNAL_STORAGE_KEY, JOURNAL_WEATHER_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
 import { PARTY_MESSAGE_KINDS, catchMessage, focusMessage, pondMessage, readCatchMessage, readFocusMessage, readPondMessage } from "../main-site/js/fishing/party-wire.js";
-import { FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
+import { ACTIVITY_BITE_SCALE, ACTIVITY_SHIFT, FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
 import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing/session.js";
 import { FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, connectWeather, createWeather, flashOf, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
 
@@ -1258,6 +1259,70 @@ if (process.argv.includes("--with-site")) {
   // a stored weather we do not know is dropped
   older.setItem(JOURNAL_STORAGE_KEY, JSON.stringify({ version: 1, fish: { "hadrian-koi": { count: 1, ponds: [], firstWeather: "hail" } }, totalCount: 1 }));
   assert.equal(createJournal({ storage: older }).entryFor("hadrian-koi").firstWeather, null);
+}
+
+// ---------------------------------------------------- 12. increased activity
+{ // one pond at a time, a new one at each 17:00 UTC reset, every pond in turn
+  const reset = Date.UTC(2026, 11, 22, 17);
+  const day = 86400000;
+  assert.equal(nextActivityChange(reset - 1), reset);
+  assert.equal(nextActivityChange(reset), reset + day);
+  for (let index = 0; index < 400; index += 1) {
+    const start = reset + index * day;
+    const pond = activePondId(start);
+    assert.ok(pondById(pond) !== null);
+    assert.equal(activePondId(start + day - 1), pond, "the same pond all day");
+    assert.equal(new Set([pond, activePondId(start + day), activePondId(start + 2 * day)]).size, 3, "all three ponds every three days");
+  }
+  assert.ok(pondById(activePondId(5)) !== null && pondById(activePondId(-day * 7)) !== null);
+}
+{ // the odds lean rarer, still add up, and never run out of Uncommon even with everything stacked
+  assert.equal(Object.values(ACTIVITY_SHIFT).reduce((sum, part) => { return sum + part; }, 0), 0);
+  for (const isPerfect of [false, true]) {
+    for (const weather of ["clear", "rain", "storm"]) {
+      for (let focusTier = 0; focusTier <= 5; focusTier += 1) {
+        const usual = rarityOdds({ isPerfect, focusTier, weather });
+        const busy = rarityOdds({ isPerfect, focusTier, weather, isActive: true });
+        assert.deepEqual(rarityOdds({ isPerfect, focusTier, weather, isActive: false }), usual);
+        assert.equal(busy.uncommon + busy.rare + busy.legendary + busy.exotic, 10000);
+        assert.ok(busy.uncommon > 0 && busy.rare > usual.rare && busy.legendary > usual.legendary && busy.exotic > usual.exotic);
+      }
+    }
+  }
+  assert.deepEqual(rarityOdds({ isPerfect: false, focusTier: 0, isActive: true }), { uncommon: 5000, rare: 3950, legendary: 940, exotic: 110 });
+  assert.equal(rollBiteDelay(() => { return 0; }, true), 4000 * ACTIVITY_BITE_SCALE);
+  assert.equal(rollBiteDelay(() => { return 0.9999999999; }, true), 14000 * ACTIVITY_BITE_SCALE);
+}
+{ // the session follows it: a quicker bite at the busy pond, and the usual wait once the reset has passed
+  let time = Date.UTC(2026, 11, 22, 16, 59);
+  const pondId = activePondId(time);
+  const clock = createFakeClock();
+  const session = new FishingSession({ pondId, clock, wallClock() { return time; }, random: scripted([0]) });
+  assert.equal(session.isActivePond(), true);
+  castToBite(session, clock);
+  clock.advance(2400);
+  assert.equal(session.getSnapshot().state, "bite", "a bite after 2.4 seconds, not 4");
+  session.reelIn("test");
+  time += 60000;
+  assert.equal(session.isActivePond(), false);
+  castToBite(session, clock);
+  clock.advance(3999);
+  assert.equal(session.getSnapshot().state, "waiting");
+  clock.advance(1);
+  assert.equal(session.getSnapshot().state, "bite");
+  session.destroy();
+  // the odds follow it too: the same Perfect Catch draw is Uncommon at a quiet pond and Rare at the busy one
+  const rarities = [];
+  for (const [pond, wait] of [[pondId, 4000], [activePondId(time), 2400]]) {
+    const otherClock = createFakeClock();
+    const other = new FishingSession({ pondId: pond, clock: otherClock, wallClock() { return time; }, random: scripted([0, 0.32, 0.5, 0.5]) });
+    other.on("catch", function onCatch(details) { rarities.push(details.catchRecord.rarity); });
+    castToBite(other, otherClock);
+    otherClock.advance(wait);
+    other.press();
+    other.destroy();
+  }
+  assert.deepEqual(rarities, ["uncommon", "rare"]);
 }
 
 console.log("fishing: ok");

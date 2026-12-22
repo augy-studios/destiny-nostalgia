@@ -36,11 +36,26 @@
 }
 .fishing-pond-card:hover { border-color: color-mix(in srgb, var(--ink) 35%, var(--surface-border)); }
 .fishing-pond-card:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 3px; }
-.fishing-pond-art { display: block; aspect-ratio: 16 / 9; background: var(--surface-strong); overflow: hidden; }
+.fishing-pond-art { position: relative; display: block; aspect-ratio: 16 / 9; background: var(--surface-strong); overflow: hidden; }
 .fishing-pond-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .fishing-pond-info { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px 14px; }
 .fishing-pond-title { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; }
 .fishing-pond-place { color: var(--muted-strong); font-size: 0.9rem; }
+.fishing-pond-card.is-active-pond { border-color: #c79a00; }
+:root[data-mode="dark"] .fishing-pond-card.is-active-pond { border-color: #ffd84a; }
+/* the pond with increased activity: a gold tag on its picture, a line under its name */
+.fishing-active-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #ffd84a;
+  color: #1a1400;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+.fishing-active-note { margin-top: 6px; font-size: 0.9rem; }
 .fishing-pond-found { margin-top: 6px; font-size: 0.9rem; font-weight: 700; }
 .fishing-stars { color: #8a6a00; letter-spacing: 2px; }
 :root[data-mode="dark"] .fishing-stars { color: #ffd84a; }
@@ -126,6 +141,8 @@
 /* pond menu */
 .fishing-pond-menu { position: relative; }
 .fishing-pond-button { gap: 8px; }
+.fishing-pond-label { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
+.fishing-active-text { color: #ffd84a; font-size: 0.78rem; font-weight: 700; }
 .fishing-menu-caret svg { width: 14px; height: 14px; }
 .fishing-menu {
   position: absolute;
@@ -481,6 +498,8 @@
   .fishing-card { left: 60px; width: calc(100% - 70px); bottom: 128px; }
   .fishing-feed { width: 70%; top: 170px; right: 10px; }
   .fishing-hud-top { flex-wrap: wrap; }
+  /* room for the "Increased activity" line without pushing Journal and Sound down */
+  .fishing-hud .fishing-pond-button { padding-top: 3px; padding-bottom: 3px; }
   /* a short volume slider, so Journal and Sound stay on one row above the status line */
   .fishing-hud .volume-slider { min-width: 60px; max-width: 84px; }
   .fishing-progress-row { grid-template-columns: 90px 1fr auto; }

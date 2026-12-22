@@ -6,6 +6,7 @@
 // sends a score anywhere. It also leaves a few "party" seams (see
 // mountFishing) for the later fish-together layer; nothing is networked now.
 
+import { activePondId, nextActivityChange } from "./activity.js";
 import { PONDS, FISH, fishById, pondById } from "./fish-data.js";
 import { FishingSession } from "./session.js";
 import { createJournal } from "./journal.js";
@@ -59,6 +60,11 @@ export function ensureStylesheet(href) {
   });
   stylesheetPromises.set(href, promise);
   return promise;
+}
+
+// A time as the player's own clock shows it, like "17:00" or "5:00 PM".
+function clockText(time) {
+  return new Date(time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 // A scene that does nothing, used when the real one cannot load. Every method
@@ -177,6 +183,10 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
   let pendingMeter = null;
   let hasUnlockedSound = false;
   let isFirstRoute = true;
+  // The pond with increased activity (activity.js), and the timer that waits
+  // for it to move on.
+  let activeNow = activePondId(Date.now());
+  let activityTimer = null;
   // Weather: the rain and storms of this visit to a pond (weather.js), and
   // the function that unhooks it from the scene, sounds and session.
   let weather = null;
@@ -520,6 +530,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       options: options,
       getThumbnails: getThumbnails
     });
+    pondView.setActivePond(activeNow);
     wireSession();
   }
 
@@ -575,9 +586,40 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     target.focus({ preventScroll: true });
   }
 
+  // Increased activity: checks which pond has it now, tells whatever is on
+  // screen if it has moved on, and waits for the next move. Also called when
+  // the tab is shown again, since a sleeping device can hold the timer up.
+  function followActivity() {
+    if (isDestroyed) {
+      return;
+    }
+    const now = Date.now();
+    const newActive = activePondId(now);
+    if (newActive !== activeNow) {
+      activeNow = newActive;
+      if (pondView !== null) {
+        pondView.setActivePond(activeNow);
+        if (currentPondId === activeNow) {
+          pondView.announceActivity("The fish have just moved in here. Enjoy!");
+        } else if (currentPondId !== null) {
+          pondView.announceActivity("The busy spot has moved to " + pondById(activeNow).name + ".");
+        }
+      }
+      if (!pickerElement.hidden) {
+        renderPicker();
+      }
+    }
+    if (activityTimer !== null) {
+      window.clearTimeout(activityTimer);
+    }
+    // The small extra wait makes sure the reset has passed when the timer fires.
+    activityTimer = window.setTimeout(followActivity, nextActivityChange(now) - now + 50);
+  }
+
   // Draws the pond picker.
   function renderPicker() {
     const summary = journal.summary();
+    const activeUntil = clockText(nextActivityChange(Date.now()));
     let cards = "";
     for (const pond of PONDS) {
       const progress = summary.ponds[pond.id];
@@ -593,13 +635,22 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       if (starNames.length > 0) {
         starsText = `<span class="visually-hidden">Exotic caught: ${escapeHtml(starNames.join(", "))}</span>`;
       }
+      let activeTag = "";
+      let activeNote = "";
+      let activeClass = "";
+      if (pond.id === activeNow) {
+        activeClass = " is-active-pond";
+        activeTag = `<span class="fishing-active-tag">Increased activity</span>`;
+        activeNote = `<span class="fishing-active-note">Quicker bites and more rare fish until ${escapeHtml(activeUntil)}</span>`;
+      }
       cards = cards + `
         <li>
-          <a class="fishing-pond-card glass" href="/games/fishing/${escapeHtml(pond.id)}">
-            <span class="fishing-pond-art"><img data-picture="${IMAGE_BASE}pond-${escapeHtml(pond.id)}.webp" alt="" width="960" height="540" decoding="async"></span>
+          <a class="fishing-pond-card glass${activeClass}" href="/games/fishing/${escapeHtml(pond.id)}">
+            <span class="fishing-pond-art"><img data-picture="${IMAGE_BASE}pond-${escapeHtml(pond.id)}.webp" alt="" width="960" height="540" decoding="async">${activeTag}</span>
             <span class="fishing-pond-info">
               <span class="fishing-pond-title">${escapeHtml(pond.name)}</span>
               <span class="fishing-pond-place">${escapeHtml(pond.place)}</span>
+              ${activeNote}
               <span class="fishing-pond-found">${progress.found} of ${progress.total} found <span class="fishing-stars">${stars}</span>${starsText}</span>
             </span>
           </a>
@@ -624,6 +675,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
             <li><strong>Hold to cast.</strong> Press and hold the button (or Space) until the ring fills.</li>
             <li><strong>Tap when the bobber dips.</strong> You will see and hear that something bit.</li>
             <li><strong>Tap fast for a Perfect Catch.</strong> Quick hands find rarer fish.</li>
+            <li><strong>Look for increased activity.</strong> One pond is always busier than the rest. Fish bite sooner there, and you're more likely to land a rare one. It moves to another pond every day.</li>
           </ol>
         </section>
       </div>`;
@@ -685,6 +737,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       return;
     }
     routeToken = routeToken + 1;
+    followActivity();
     let first = "";
     if (newRouteParts.length > 0) {
       first = newRouteParts[0];
@@ -711,6 +764,9 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
 
   // The tab was hidden or shown: the scene and the ambience rest while hidden.
   function handleVisibility() {
+    if (!document.hidden) {
+      followActivity();
+    }
     if (currentPondId === null || root.hidden) {
       return;
     }
@@ -759,6 +815,10 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       return;
     }
     isDestroyed = true;
+    if (activityTimer !== null) {
+      window.clearTimeout(activityTimer);
+      activityTimer = null;
+    }
     document.removeEventListener("visibilitychange", handleVisibility);
     hiddenObserver.disconnect();
     stopFollowingSettings();

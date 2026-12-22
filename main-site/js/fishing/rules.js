@@ -38,12 +38,23 @@ export const WEATHER_SHIFT = {
   storm: { uncommon: -650, rare: 350, legendary: 220, exotic: 80 },
 };
 
+// The pond with increased activity (activity.js) also brings rarer fish: this
+// moves out of Uncommon the same way, on top of everything above. For a
+// normal catch in clear weather with no focus, Rare or better goes from 45%
+// to 50% and Exotic from 0.5% to 1.1%.
+export const ACTIVITY_SHIFT = { uncommon: -500, rare: 250, legendary: 190, exotic: 60 };
+
+// At that pond the wait for a bite is this share of the usual one (2.4 to
+// 8.4 seconds instead of 4 to 14), so more fish come out in the same time.
+export const ACTIVITY_BITE_SCALE = 0.6;
+
 const ODDS_TOTAL = 10000;
 
 // The four rarity chances (out of 10000, adding up to 10000) for a catch that
 // is Perfect or normal at a Focused Fishing tier, in some weather ("clear",
-// "rain" or "storm"; anything else counts as clear).
-export function rarityOdds({ isPerfect, focusTier, weather }) {
+// "rain" or "storm"; anything else counts as clear). isActive is true at the
+// pond with increased activity.
+export function rarityOdds({ isPerfect, focusTier, weather, isActive }) {
   let base = RARITY_ODDS.normal;
   if (isPerfect) {
     base = RARITY_ODDS.perfect;
@@ -56,11 +67,15 @@ export function rarityOdds({ isPerfect, focusTier, weather }) {
   if (weather === "rain" || weather === "storm") {
     shift = WEATHER_SHIFT[weather];
   }
+  let activity = { uncommon: 0, rare: 0, legendary: 0, exotic: 0 };
+  if (isActive === true) {
+    activity = ACTIVITY_SHIFT;
+  }
   return {
-    uncommon: base.uncommon + FOCUS_TIER_SHIFT.uncommon * tier + shift.uncommon,
-    rare: base.rare + shift.rare,
-    legendary: base.legendary + FOCUS_TIER_SHIFT.legendary * tier + shift.legendary,
-    exotic: base.exotic + FOCUS_TIER_SHIFT.exotic * tier + shift.exotic,
+    uncommon: base.uncommon + FOCUS_TIER_SHIFT.uncommon * tier + shift.uncommon + activity.uncommon,
+    rare: base.rare + shift.rare + activity.rare,
+    legendary: base.legendary + FOCUS_TIER_SHIFT.legendary * tier + shift.legendary + activity.legendary,
+    exotic: base.exotic + FOCUS_TIER_SHIFT.exotic * tier + shift.exotic + activity.exotic,
   };
 }
 
@@ -73,8 +88,8 @@ export function cleanCatchWeather(weather) {
 }
 
 // Picks a rarity id with one integer draw over 10000.
-export function rollRarity(random, { isPerfect, focusTier, weather }) {
-  const odds = rarityOdds({ isPerfect, focusTier, weather });
+export function rollRarity(random, { isPerfect, focusTier, weather, isActive }) {
+  const odds = rarityOdds({ isPerfect, focusTier, weather, isActive });
   const draw = Math.floor(random() * ODDS_TOTAL);
   let running = 0;
   for (const rarity of RARITIES) {
@@ -116,10 +131,15 @@ export function isLargeWeight(weightKilograms) {
 }
 
 // How long the bobber waits before a bite, a whole number of milliseconds.
-export function rollBiteDelay(random) {
+// Shorter at the pond with increased activity (isActive true).
+export function rollBiteDelay(random, isActive) {
   const minimum = TIMINGS.biteDelayMinimumMilliseconds;
   const maximum = TIMINGS.biteDelayMaximumMilliseconds;
-  return minimum + Math.floor(random() * (maximum - minimum + 1));
+  const delay = minimum + Math.floor(random() * (maximum - minimum + 1));
+  if (isActive === true) {
+    return Math.round(delay * ACTIVITY_BITE_SCALE);
+  }
+  return delay;
 }
 
 // Judges a hook press by how long after the bite it came. The scale is 1 by
@@ -140,10 +160,10 @@ export function judgeHook(elapsedMilliseconds, hookWindowScale) {
 
 // Rolls a whole catch: rarity, then fish, then weight. weather ("clear",
 // "rain" or "storm", clear when left out) is what the sky was doing when
-// the fish was hooked.
-export function rollCatch(random, { pondId, isPerfect, focusTier, weather }) {
+// the fish was hooked, and isActive whether the pond had increased activity.
+export function rollCatch(random, { pondId, isPerfect, focusTier, weather, isActive }) {
   const catchWeather = cleanCatchWeather(weather);
-  const rarity = rollRarity(random, { isPerfect, focusTier, weather: catchWeather });
+  const rarity = rollRarity(random, { isPerfect, focusTier, weather: catchWeather, isActive });
   const fishId = rollFish(random, pondId, rarity);
   const weightKilograms = rollWeight(random, isPerfect);
   return {

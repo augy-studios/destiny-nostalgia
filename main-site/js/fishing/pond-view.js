@@ -98,10 +98,12 @@ function clampUnit(value) {
 // the screen's wiring), getScene() (the current scene controller, never
 // null), options ({ get(), set(changes) } for { relaxedHook }) and
 // getThumbnails() (resolves with the thumbnail renderer or null).
-// Returns { setPond, show, hide, setReady, setSceneLoaded, getSceneHost, getStage,
+// Returns { setPond, setActivePond, show, hide, setReady, setSceneLoaded, getSceneHost, getStage,
 // refreshFocus, showResult, announceCatch, showPartyCatch, destroy }.
 export function createPondView(element, { session, journal, getScene, options, getThumbnails }) {
   let pondId = PONDS[0].id;
+  // The pond with increased activity now (activity.js), or null until the screen says.
+  let activePond = null;
   let isReady = false;
   // False until the screen says the scene has loaded (see setSceneLoaded).
   let hasScene = false;
@@ -142,6 +144,7 @@ export function createPondView(element, { session, journal, getScene, options, g
   const meterFills = element.querySelectorAll(".fishing-meter-fill");
   const meterValueText = element.querySelector(".fishing-meter-value");
   const pondButton = element.querySelector(".fishing-pond-button");
+  const pondActiveTag = element.querySelector(".fishing-pond-active");
   const pondNameElement = element.querySelector(".fishing-pond-name");
   const menuElement = element.querySelector(".fishing-menu");
   const menuLinks = element.querySelectorAll(".fishing-menu-pond");
@@ -165,7 +168,7 @@ export function createPondView(element, { session, journal, getScene, options, g
   function buildMarkup() {
     let pondLinks = "";
     for (const pond of PONDS) {
-      pondLinks = pondLinks + `<li><a class="fishing-menu-pond" href="/games/fishing/${escapeHtml(pond.id)}" data-pond="${escapeHtml(pond.id)}"><span class="fishing-menu-pond-name">${escapeHtml(pond.name)}</span><span class="fishing-menu-pond-place">${escapeHtml(pond.place)}</span></a></li>`;
+      pondLinks = pondLinks + `<li><a class="fishing-menu-pond" href="/games/fishing/${escapeHtml(pond.id)}" data-pond="${escapeHtml(pond.id)}"><span class="fishing-menu-pond-name">${escapeHtml(pond.name)}</span><span class="fishing-menu-pond-place">${escapeHtml(pond.place)}</span><span class="fishing-active-text" hidden>Increased activity</span></a></li>`;
     }
     let meterSections = "";
     for (let index = 0; index < METER_SECTIONS; index = index + 1) {
@@ -180,7 +183,10 @@ export function createPondView(element, { session, journal, getScene, options, g
           <div class="fishing-hud-top">
             <div class="fishing-pond-menu">
               <button class="btn fishing-pond-button" type="button" aria-expanded="false" aria-controls="fishingMenu">
-                <span class="fishing-pond-name"></span>
+                <span class="fishing-pond-label">
+                  <span class="fishing-pond-name"></span>
+                  <span class="fishing-active-text fishing-pond-active" hidden>Increased activity</span>
+                </span>
                 <span class="fishing-menu-caret" data-icon="chevronDown"></span>
               </button>
               <div class="fishing-menu glass" id="fishingMenu" hidden>
@@ -672,6 +678,27 @@ export function createPondView(element, { session, journal, getScene, options, g
     refreshBackdrop();
   }
 
+  // Marks the pond with increased activity, on the pond button (when it is
+  // this pond) and in the pond menu.
+  function refreshActivity() {
+    const pond = pondById(pondId);
+    let activeWords = "";
+    if (activePond === pondId) {
+      activeWords = " Increased activity.";
+    }
+    pondActiveTag.hidden = activePond !== pondId;
+    pondButton.setAttribute("aria-label", "Pond: " + pond.name + ", " + pond.place + "." + activeWords + " Change pond");
+    for (const link of menuLinks) {
+      link.querySelector(".fishing-active-text").hidden = link.getAttribute("data-pond") !== activePond;
+    }
+  }
+
+  // The screen says which pond has increased activity now.
+  function setActivePond(newActivePondId) {
+    activePond = newActivePondId;
+    refreshActivity();
+  }
+
   // Shows which pond this is: its name, its backdrop picture and the menu.
   function setPond(newPondId) {
     const pond = pondById(newPondId);
@@ -680,7 +707,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     }
     pondId = newPondId;
     pondNameElement.textContent = pond.name;
-    pondButton.setAttribute("aria-label", "Pond: " + pond.name + ", " + pond.place + ". Change pond");
+    refreshActivity();
     if (stage.getAttribute("data-pond") !== newPondId) {
       releasePictures(backdrop);
       backdrop.innerHTML = "";
@@ -1005,6 +1032,12 @@ export function createPondView(element, { session, journal, getScene, options, g
 
   return {
     setPond: setPond,
+    setActivePond: setActivePond,
+    // Says, on the status line and to screen readers, that the increased
+    // activity has moved on (the daily reset passed during the visit).
+    announceActivity: function announceActivity(text) {
+      showMessage(text, true);
+    },
     show: show,
     hide: hide,
     setReady: setReady,
