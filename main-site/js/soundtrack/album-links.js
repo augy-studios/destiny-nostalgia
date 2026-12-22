@@ -4,7 +4,8 @@
 // release that is on none of them. Checked on 22 December 2026.
 //
 // Curse of Osiris and Warmind are one album. The 2014 Destiny album and Music
-// of the Spheres are both inside "The Music of Destiny, Volume 1".
+// of the Spheres are both inside "The Music of Destiny, Volume 1". Season of
+// Plunder is only a playlist by the official Destiny 2 channel.
 export const ALBUM_LINKS = {
   "destiny": {
     spotify: "https://open.spotify.com/album/5ZJrV5uHaqQbQNdMIPhSct",
@@ -93,5 +94,5 @@ export const ALBUM_LINKS = {
   },
   "whisper-of-the-worm": null,
   "prophecy-dungeon": null,
-  "season-of-plunder": null,
+  "season-of-plunder": { youtubeMusic: "https://music.youtube.com/playlist?list=PLw2gyMFmq40rPuZKmnEV1wdQFf9pGfhmC" },
 };

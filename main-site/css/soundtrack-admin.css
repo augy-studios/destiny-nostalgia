@@ -87,7 +87,11 @@
 .soundtrack-track-list { list-style: none; margin: 0; padding: 0 14px 10px; }
 .soundtrack-track-list li { display: flex; align-items: center; gap: 10px; min-height: 42px; border-top: 1px solid var(--line); }
 .soundtrack-track-list .soundtrack-name { flex: 1; font-weight: 400; }
-/* Where a track plays in the games, at the end of its line. */
+/* An uploaded file's length and size, in columns that line up. */
+.soundtrack-length, .soundtrack-size { flex: none; font-size: 0.8125rem; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.soundtrack-length { min-width: 2.6em; }
+.soundtrack-size { min-width: 4.2em; }
+/* Where a track plays in the games. */
 .soundtrack-places { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 45%; }
 .soundtrack-place {
   padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px;
@@ -104,7 +108,11 @@
   .soundtrack-track-list li { flex-wrap: wrap; gap: 2px 8px; padding: 6px 0; }
   .soundtrack-track-list .soundtrack-number { min-width: 1.6em; }
   .soundtrack-track-list .soundtrack-name { flex-basis: calc(100% - 3em); }
-  .soundtrack-track-list .soundtrack-small { flex: 1; padding-left: calc(1.4em + 8px); }
+  .soundtrack-track-list .soundtrack-places { flex: 1 1 60px; min-width: 0; max-width: none; }
+  .soundtrack-place { white-space: normal; text-align: center; }
+  .soundtrack-length { min-width: 2.2em; }
+  .soundtrack-size { min-width: 3.7em; }
+  .soundtrack-album-links span.muted { display: none; }
 }
 
 /* The "which track is this?" window. */

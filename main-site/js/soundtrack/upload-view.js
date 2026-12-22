@@ -327,6 +327,9 @@ function albumLinksHtml(release) {
     return `<p class="soundtrack-album-links muted">This one isn't on Spotify or YouTube Music.</p>`;
   }
   const linkHtml = (address, name) => {
+    if (address === undefined) {
+      return "";
+    }
     return `<a href="${address}" target="_blank" rel="noopener noreferrer">${name}<span class="visually-hidden">, ${escapeHtml(release.name)}, opens in a new tab</span></a>`;
   };
   return `<p class="soundtrack-album-links"><span class="muted">Album on</span> ${linkHtml(links.spotify, "Spotify")} ${linkHtml(links.youtubeMusic, "YouTube Music")} ${linkHtml(links.amazon, "Amazon")}</p>`;
@@ -833,13 +836,14 @@ function refreshRelease(listName, release, tracks) {
   setHtml(details.querySelector("ul"), tracks.map(trackLineHtml).join(""));
 }
 
-// One track in either list: one that's uploaded has its length, size and a
-// button to take it out again.
+// One track in either list, with its tags. One that's uploaded has its length,
+// size and a button to take it out again after them, at the far right.
 function trackLineHtml(track) {
   const file = uploadedFiles.get(track.id);
   let stateHtml = "";
   if (file !== undefined) {
-    stateHtml = `<span class="soundtrack-small muted">${clockText(file.duration_ms / 1000)}, ${sizeText(file.bytes)}</span>
+    stateHtml = `<span class="soundtrack-length muted">${clockText(file.duration_ms / 1000)}</span>
+      <span class="soundtrack-size muted">${sizeText(file.bytes)}</span>
       <button class="icon-btn small" type="button" data-upload-action="remove" data-track="${track.id}" aria-label="Remove ${escapeHtml(track.title)}">${icon("trash")}</button>`;
   }
   let numberText = "";
@@ -849,7 +853,7 @@ function trackLineHtml(track) {
       numberText = `${track.disc}-${track.number}`;
     }
   }
-  return `<li><span class="soundtrack-number muted">${numberText}</span><span class="soundtrack-name">${escapeHtml(track.title)}</span>${stateHtml}${placeTagsHtml(track)}</li>`;
+  return `<li><span class="soundtrack-number muted">${numberText}</span><span class="soundtrack-name">${escapeHtml(track.title)}</span>${placeTagsHtml(track)}${stateHtml}</li>`;
 }
 
 // The tags at the end of a track's line that say where in the games it plays.

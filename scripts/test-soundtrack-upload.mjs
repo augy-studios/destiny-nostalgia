@@ -586,6 +586,11 @@ function testAlbumLinks() {
     if (links === null) {
       continue;
     }
+    if (slug === "season-of-plunder") {
+      assert.deepEqual(Object.keys(links), ["youtubeMusic"]);
+      assert.match(links.youtubeMusic, /^https:\/\/music\.youtube\.com\/playlist\?list=PL[\w-]+$/);
+      continue;
+    }
     assert.match(links.spotify, /^https:\/\/open\.spotify\.com\/album\/[A-Za-z0-9]{22}$/, slug);
     assert.match(links.youtubeMusic, /^https:\/\/music\.youtube\.com\/playlist\?list=OLAK5uy_[\w-]{33}$/, slug);
     assert.match(links.amazon, /^https:\/\/www\.amazon\.com\/dp\/B0[A-Z0-9]{8}$/, slug);
