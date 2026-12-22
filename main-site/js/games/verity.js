@@ -28,13 +28,13 @@ import { viewFor } from "./verity-view.js";
 import {
   BOT_CALL_DELAY, BOT_CARRY_STEP, BOT_DISSECT_STEP, BOT_INSIDE_STEP, BOT_KEY_DELAY, EVENT_A_SENDS, EXIT_BLOCK_CODES,
   HINT_CODES, KNIGHTS_PER_WAVE, makeSetup, MAX_PLAYERS, MIN_ACTION_GAP_MILLISECONDS, MODE_DISSECT, MODE_FULL,
-  MODE_GHOSTS, MODE_INSIDE, OGRE_HITS, REVIVE_MILLISECONDS, ROUND_COUNT, ROUND_MILLISECONDS,
+  MODE_GHOSTS, MODE_INSIDE, OGRES_PER_WAVE, REVIVE_MILLISECONDS, ROUND_COUNT, ROUND_MILLISECONDS,
 } from "./verity-ops.js";
 import { SHAPES, SHAPE_NAMES, SOLID_NAMES } from "./verity-shapes.js";
 
 export {
   advanceTo, autoAction, viewFor, BOT_CALL_DELAY, BOT_CARRY_STEP, BOT_DISSECT_STEP, BOT_INSIDE_STEP, BOT_KEY_DELAY,
-  EVENT_A_SENDS, EXIT_BLOCK_CODES, HINT_CODES, KNIGHTS_PER_WAVE, MIN_ACTION_GAP_MILLISECONDS, OGRE_HITS,
+  EVENT_A_SENDS, EXIT_BLOCK_CODES, HINT_CODES, KNIGHTS_PER_WAVE, MIN_ACTION_GAP_MILLISECONDS, OGRES_PER_WAVE,
   REVIVE_MILLISECONDS, ROUND_MILLISECONDS, SHAPES, SHAPE_NAMES, SOLID_NAMES,
 };
 
@@ -79,7 +79,10 @@ export function describeAction(action) {
     return `Defeated knight ${action.n + 1}`;
   }
   if (kind === "ogre") {
-    return "Hit the ogre";
+    if (action.n === undefined) {
+      return "Hit the ogre";
+    }
+    return `Defeated ogre ${action.n + 1}`;
   }
   if (kind === "pick") {
     return "Picked up a shape from the floor";

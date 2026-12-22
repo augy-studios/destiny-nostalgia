@@ -277,6 +277,9 @@ Verity is Salvation's Edge's statue puzzle: three rounds (Full encounter: three 
   the inside team as bots), **Inside** (`verity-inside`, `VI`: one room, bots in the others),
   **Ghosts** (`verity-ghosts`, `VG`: the fake death; a coin each round makes you the survivor or one
   of the dead) and **Full encounter** (`verity-full`, `VF`).
+- Outside, three knights each drop a flat shape. With all three down, two ogres come
+  (`OGRES_PER_WAVE`), and beating both brings the next three knights. Logs from before 22 December 2026
+  have one ogre that takes three hits (an `ogre` move with no `n`), and still replay that way.
 - A ranked run is always solo with five bots. The rules are `js/games/verity-*.js`
   (`verity-ops.js` is the rules core, `verity-bots.js` the bots, `verity-view.js` what one guardian may
   see, `verity-looks.js` the Ghost shells and helmets from Bungie's public manifest, with their icons

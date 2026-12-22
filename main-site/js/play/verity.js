@@ -83,6 +83,9 @@ const TICK_SECONDS = 10;
 // The words for the three room and statue places, in order.
 const PLACE_NAMES = ["Left", "Middle", "Right"];
 
+// Where the two ogres stand.
+const OGRE_PLACES = ["left", "right"];
+
 // The three flat shapes, in the order the pickers show them.
 const FLAT_SHAPES = ["C", "S", "T"];
 
@@ -101,7 +104,7 @@ const HINT_LINES = {
   waitOutside: "Hang on while the outside team sorts out your statue.",
   waitKey: "Waiting for the inside team to call the key.",
   findKnight: "Take down a knight to get a shape.",
-  hitOgre: "Now hit the ogre.",
+  hitOgre: "Take down both ogres and the knights come back.",
   pickShape: "Pick up a shape from the floor.",
   dissect: "Dissect a statue to swap its shape.",
   dump: "You're holding two shapes. Dump them and pick up just one.",
@@ -144,7 +147,7 @@ export function rulesHtml(gameDefinition) {
   return `
     <p>Three small puzzle rooms, one big team job. There are three flat shapes (Circle, Square, Triangle) and six solids made from pairs of them: Sphere (two Circles), Cube (two Squares), Pyramid (two Triangles), Cylinder (Circle and Square), Cone (Circle and Triangle) and Prism (Square and Triangle). A game is three rounds. Each round gets ${minutes}:${rest}, except Ghosts, which gets one minute.</p>
     <ul class="play-list">
-      <li><strong>Dissect</strong> (outside): three statues each hold a solid. The inside team calls the key, like Circle Square Triangle. Each statue needs the solid made of the two shapes its key shape is not: key Circle needs a Prism, key Square a Cone, key Triangle a Cylinder. Take down the knights for flat shapes, then dissect: use a flat shape on a statue that holds it to start a swap, then another on a second statue to finish it. Fewer swaps score more.</li>
+      <li><strong>Dissect</strong> (outside): three statues each hold a solid. The inside team calls the key, like Circle Square Triangle. Each statue needs the solid made of the two shapes its key shape is not: key Circle needs a Prism, key Square a Cone, key Triangle a Cylinder. Take down the knights for flat shapes, then dissect: use a flat shape on a statue that holds it to start a swap, then another on a second statue to finish it. Out of knights? Two ogres turn up. Take them both down and three more knights come. Fewer swaps score more.</li>
       <li><strong>Inside</strong>: you are in one room. Your wall shows the shapes your room holds. Take a shape from a knight, then send it through the glass to another room. Your own statue's shape is the one you must not end up with. You need the two other shapes.</li>
       <li><strong>Ghosts</strong>: most of the team has just "died". Each fallen guardian can see one statue and calls it out. The survivor carries Ghosts to pedestals. Put a Ghost on the wrong pedestal and the round is over straight away. Sometimes you're the survivor, sometimes you're one of the fallen.</li>
       <li><strong>Full encounter</strong>: all of it. Each cycle has the rooms, a Ghost event partway through, the dissecting, and then the big Ghost event. A wipe ends the run.</li>
@@ -499,7 +502,7 @@ export function play(element, run, { over, done, leave }) {
 
   // Builds the action object for a button or a scene click.
   function actionFor(act, index) {
-    if (act === "take" || act === "kill" || act === "pick") {
+    if (act === "take" || act === "kill" || act === "ogre" || act === "pick") {
       return { k: act, n: index };
     }
     if (act === "send" || act === "dis") {
@@ -951,7 +954,7 @@ export function play(element, run, { over, done, leave }) {
     return html;
   }
 
-  // The panel for an outside view: key, statues, knights, ogre, floor, hand.
+  // The panel for an outside view: key, statues, knights, ogres, floor, hand.
   function outsidePanelHtml(outside) {
     let html = `<section class="vy-group"><h3>The key</h3>`;
     if (outside.key === null) {
@@ -986,7 +989,7 @@ export function play(element, run, { over, done, leave }) {
       html = html + buttonHtml("dis", index, label, outside.canDissect[index], ` data-statue="${index}" data-solid="${entry.solid}"${targetAttribute}`);
     }
     html = html + `</div><p class="vy-swaps">Swaps so far: ${outside.swaps}</p></section>`;
-    html = html + `<section class="vy-group"><h3>Knights and ogre</h3><div class="vy-row">`;
+    html = html + `<section class="vy-group"><h3>Knights and ogres</h3><div class="vy-row">`;
     for (let index = 0; index < outside.knights.length; index = index + 1) {
       const entry = outside.knights[index];
       let label = "Knight down";
@@ -995,10 +998,12 @@ export function play(element, run, { over, done, leave }) {
       }
       html = html + buttonHtml("kill", index, label, outside.canKill[index], "");
     }
-    if (outside.ogre.isUp) {
-      html = html + buttonHtml("ogre", null, `Hit the ogre (${outside.ogre.hitsLeft} left)`, true, "");
-    } else {
-      html = html + buttonHtml("ogre", null, "Hit the ogre", false, "");
+    for (let index = 0; index < outside.ogres.length; index = index + 1) {
+      let label = `Take down the ${OGRE_PLACES[index]} ogre`;
+      if (outside.ogres[index].isDown) {
+        label = "Ogre down";
+      }
+      html = html + buttonHtml("ogre", index, label, outside.canHitOgre[index], "");
     }
     html = html + `</div></section>`;
     html = html + `<section class="vy-group"><h3>On the floor</h3><div class="vy-row">`;

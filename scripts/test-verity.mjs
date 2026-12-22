@@ -15,7 +15,7 @@ import { HttpError } from "../main-site/api/_lib/http.js";
 import { GAMES, sharedContext } from "../main-site/js/games/index.js";
 import verityDissect, {
   advanceTo, autoAction, BOT_CALL_DELAY, BOT_KEY_DELAY, checkStampedLog, describeAction, EVENT_A_SENDS, EXIT_BLOCK_CODES,
-  HINT_CODES, MIN_ACTION_GAP_MILLISECONDS, REVIVE_MILLISECONDS, ROUND_MILLISECONDS, soloRoleOf, verityFull, verityGhosts,
+  HINT_CODES, MIN_ACTION_GAP_MILLISECONDS, OGRES_PER_WAVE, REVIVE_MILLISECONDS, ROUND_MILLISECONDS, soloRoleOf, verityFull, verityGhosts,
   verityInside, viewFor, SHAPES,
 } from "../main-site/js/games/verity.js";
 import { allKeys, dissectPlan, isSolved, minimumSwaps, needOf, solidOf, SOLID_NAMES } from "../main-site/js/games/verity-shapes.js";
@@ -282,7 +282,7 @@ function outsideMove(view) {
   if (anyAlive >= 0) {
     return { k: "kill", n: anyAlive };
   }
-  return { k: "ogre" };
+  return { k: "ogre", n: outside.ogres.findIndex((ogre) => { return ogre.isUp; }) };
 }
 
 // What one player does with their view now.
@@ -558,7 +558,7 @@ check("bot timing wobble is a pure function of its numbers and stays in range", 
 // Dissect (outside)
 // ---------------------------------------------------------------------------
 
-// Gets one flat shape into a guardian's hand by killing knights, hitting the ogre and picking up.
+// Gets one flat shape into a guardian's hand by killing knights and ogres and picking up.
 function fetchShape(table, guardian, shape) {
   for (let attempt = 0; attempt < 80; attempt += 1) {
     const outside = table.state.outside;
@@ -577,7 +577,7 @@ function fetchShape(table, guardian, shape) {
     if (anyAlive >= 0) {
       table.must(guardian, { k: "kill", n: anyAlive });
     } else {
-      table.must(guardian, { k: "ogre" });
+      table.must(guardian, { k: "ogre", n: outside.ogres.indexOf(true) });
     }
   }
   throw new Error("could not get the shape");
@@ -692,7 +692,7 @@ check("a dead swap (the same shape both times) and a longer route cost 150 per s
   assert.equal(table.state.results[0].b, 850);
 });
 
-check("floor items keep their ids when another item is picked; the ogre brings the next wave", () => {
+check("floor items keep their ids when another item is picked; two ogres bring the next wave", () => {
   const table = makeTable(verityDissect, roundFor("CST", "CST", "TSC"));
   table.start();
   table.must(0, { k: "kill", n: 0 });
@@ -703,22 +703,42 @@ check("floor items keep their ids when another item is picked; the ogre brings t
   table.must(0, { k: "pick", n: 1 });
   assert.deepEqual(table.state.outside.floor.map((item) => { return item.n; }), [0, 2]);
   table.refuse(0, { k: "pick", n: 1 });
-  table.must(0, { k: "ogre" });
-  table.must(0, { k: "ogre" });
+  assert.equal(OGRES_PER_WAVE, 2);
+  assert.deepEqual(viewFor(table.state, 0, table.state.t).outside.canHitOgre, [true, true]);
+  table.refuse(0, { k: "ogre", n: 2 });
+  table.must(0, { k: "ogre", n: 1 });
   assert.equal(table.state.outside.knights.some((isAlive) => { return isAlive; }), false);
-  table.must(0, { k: "ogre" });
+  table.refuse(0, { k: "ogre", n: 1 });
+  assert.deepEqual(viewFor(table.state, 0, table.state.t).outside.ogres, [{ isUp: true, isDown: false }, { isUp: false, isDown: true }]);
+  table.must(0, { k: "ogre", n: 0 });
   assert.deepEqual(table.state.outside.knights, [true, true, true]);
+  assert.deepEqual(table.state.outside.ogres, [true, true]);
   assert.equal(table.state.outside.waveCount, 1);
   table.must(0, { k: "kill", n: 1 });
   assert.deepEqual(table.state.outside.floor.map((item) => { return item.n; }), [0, 2, 4]);
+  table.refuse(0, { k: "ogre", n: 0 });
   table.refuse(0, { k: "ogre" });
+});
+
+check("an older log's one ogre (no n) still takes three hits, so old replays and score links hold", () => {
+  const table = makeTable(verityDissect, roundFor("CST", "CST", "TSC"));
+  table.start();
+  for (const knight of [0, 1, 2]) {
+    table.must(0, { k: "kill", n: knight });
+  }
+  table.must(0, { k: "ogre" });
+  table.must(0, { k: "ogre" });
+  assert.equal(table.state.outside.waveCount, 0);
+  table.must(0, { k: "ogre" });
+  assert.equal(table.state.outside.waveCount, 1);
+  assert.deepEqual(table.state.outside.knights, [true, true, true]);
 });
 
 check("only outside guardians may use the outside moves (an inside bot's guardian may not)", () => {
   const table = makeTable(verityDissect, roundFor("CST", "CST", "TSC"));
   table.start();
   table.refuse(3, { k: "kill", n: 0 });
-  table.refuse(5, { k: "ogre" });
+  table.refuse(5, { k: "ogre", n: 0 });
   table.must(2, { k: "kill", n: 0 });
 });
 
@@ -1678,7 +1698,7 @@ check("autoAction writes a 'w' move exactly when a timer, bot or phase changes t
 check("describeAction has words for every kind of move", () => {
   const kinds = [
     { k: "go" }, { k: "w" }, { k: "bot", h: 1 }, { k: "take", n: 0 }, { k: "send", s: 1 }, { k: "drop" }, { k: "exit" },
-    { k: "key", c: "CST" }, { k: "kill", n: 0 }, { k: "ogre" }, { k: "pick", n: 3 }, { k: "dis", s: 2 }, { k: "dump" },
+    { k: "key", c: "CST" }, { k: "kill", n: 0 }, { k: "ogre" }, { k: "ogre", n: 1 }, { k: "pick", n: 3 }, { k: "dis", s: 2 }, { k: "dump" },
     { k: "carry", h: 2 }, { k: "dep", p: 4 }, { k: "call", h: 1, p: 2 },
   ];
   for (const action of kinds) {

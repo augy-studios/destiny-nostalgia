@@ -1,5 +1,5 @@
 // Verity's outside hall, in 3D. Three big statues each holding a solid, three
-// Hive knights with a flat shape above them, an ogre with hit pips, shapes lying on the
+// Hive knights with a flat shape above them, the two ogres that follow them, shapes lying on the
 // floor, the shape in your hand, and, at the front, six numbered pedestals with
 // the statues this player may see and any Ghosts lying in the hall. It draws only
 // from the view this player is given (view.outside and view.ghosts).
@@ -8,7 +8,7 @@
 //   scene.update(view);  scene.notify({ kind: "dep", n, h });  scene.dispose();
 //
 // onPick({ act, n }) hears a click on a statue ("dis", n = the statue), a knight
-// ("kill"), the ogre ("ogre"), a floor shape ("pick", n = the item), a Ghost
+// ("kill"), an ogre ("ogre"), a floor shape ("pick", n = the item), a Ghost
 // ("carry", n = the guardian) or a pedestal ("dep", n = the pedestal). Each has a
 // button in the control panel too. The shell and helmet pictures (Bungie's,
 // saved on the site) are HTML labels placed over the scene. options.iconUrl(path)
@@ -25,6 +25,9 @@ const STATUE_X = [-3.9, 0, 3.9];
 // How big the three outside statues are drawn.
 const STATUE_SCALE = 1.6;
 const KNIGHT_X = [-3, 0, 3];
+
+// The two ogres stand between the statues, so they never hide one.
+const OGRE_X = [-2, 2];
 
 // Where pedestal number `pedestal` (0 to 5) stands.
 function pedestalPosition(THREE, pedestal) {
@@ -116,7 +119,7 @@ function buildHallWorld(kit, host, options, container) {
     return new THREE.Color(guardian.colour).getHex();
   }
 
-  // Draws the outside part: statues, knights, ogre, floor shapes and hand.
+  // Draws the outside part: statues, knights, ogres, floor shapes and hand.
   // `hasPedestals` says whether the Ghost pedestals are drawn too.
   function drawOutside(outside, picks, labels, hasPedestals) {
     for (let index = 0; index < outside.statues.length; index = index + 1) {
@@ -173,25 +176,24 @@ function buildHallWorld(kit, host, options, container) {
         }
       }
     }
-    if (outside.ogre.isUp) {
-      const ogre = kit.ogreFigure();
-      ogre.position.set(0, 0, 1.4);
-      dynamic.add(ogre);
-      for (let pip = 0; pip < outside.ogre.hitsLeft; pip = pip + 1) {
-        const mesh = kit.shapeMesh("CC", "solid");
-        mesh.scale.setScalar(0.3);
-        mesh.position.set((pip - (outside.ogre.hitsLeft - 1) / 2) * 0.5, 4.2, 1.4);
-        dynamic.add(mesh);
+    for (let index = 0; index < outside.ogres.length; index = index + 1) {
+      if (!outside.ogres[index].isUp) {
+        continue;
       }
+      const ogre = kit.ogreFigure();
+      ogre.position.set(OGRE_X[index], 0, 1.4);
+      dynamic.add(ogre);
       // Under its feet, so it never covers the statues' labels above.
       labels.push({
-        key: "ogre",
-        html: `<strong>Ogre</strong><small>${outside.ogre.hitsLeft} hits left</small>`,
-        position: new THREE.Vector3(0, 0, 1.9),
+        key: "ogre" + index,
+        html: "<strong>Ogre</strong>",
+        position: new THREE.Vector3(OGRE_X[index], 0, 1.9),
         className: "vy-label-name",
         isBelow: true,
       });
-      picks.push({ position: new THREE.Vector3(0, 1.8, 1.4), radius: 80, act: "ogre", n: 0 });
+      if (outside.canHitOgre[index]) {
+        picks.push({ position: new THREE.Vector3(OGRE_X[index], 1.8, 1.4), radius: 80, act: "ogre", n: index });
+      }
     }
     for (let index = 0; index < outside.floor.length; index = index + 1) {
       const item = outside.floor[index];
@@ -475,8 +477,17 @@ function createHallStill(wrapper, options) {
           }
           knightsHtml = knightsHtml + card(className, "kill", index, picture, safeText(caption));
         }
-        if (outside.ogre.isUp) {
-          knightsHtml = knightsHtml + card("vy-still-card is-pickable", "ogre", 0, "", `Ogre, ${outside.ogre.hitsLeft} hits left`);
+        for (let index = 0; index < outside.ogres.length; index = index + 1) {
+          const entry = outside.ogres[index];
+          if (entry.isDown) {
+            knightsHtml = knightsHtml + card("vy-still-card is-cleared", "ogre", index, "", "Ogre down");
+          } else if (entry.isUp) {
+            let className = "vy-still-card";
+            if (outside.canHitOgre[index]) {
+              className = className + " is-pickable";
+            }
+            knightsHtml = knightsHtml + card(className, "ogre", index, "", "Ogre");
+          }
         }
         let floorHtml = "";
         for (let index = 0; index < outside.floor.length; index = index + 1) {

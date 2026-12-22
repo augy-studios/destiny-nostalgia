@@ -28,7 +28,7 @@
 //   inside     null | { holdings, hand, received, exited, sends, blocked, drops,
 //              given, sendsTotal, eventStarted } (arrays of 3, one per room)
 //              holdings[room] = [{ s: "C", o: origin room or -1 }]
-//   outside    null | { statues, staged, hands, knights, ogreHits, waveCount, floor,
+//   outside    null | { statues, staged, hands, knights, ogres, ogreHits, waveCount, floor,
 //              swaps, dumps, par, plan, planKey }
 //   ghost      null | { kind: "A"|"B", dead, alive, lying, carrying, carryTarget,
 //              called, pedestalOf, sees, survivor, endsAt }
@@ -44,7 +44,12 @@ export const ROUND_MILLISECONDS = 210000;
 export const REVIVE_MILLISECONDS = 60000;
 export const EVENT_A_SENDS = 6;
 export const KNIGHTS_PER_WAVE = 3;
-export const OGRE_HITS = 3;
+// Once a wave's knights are down, this many ogres are up; with both of them down the
+// next knights come.
+export const OGRES_PER_WAVE = 2;
+// Logs from before 22 December 2026 had one ogre that took this many hits (an "ogre"
+// move with no `n`). They still replay that way.
+const OLD_OGRE_HITS = 3;
 export const BOT_INSIDE_STEP = 2000;
 export const BOT_DISSECT_STEP = 3500;
 export const BOT_CALL_DELAY = 1500;
@@ -426,6 +431,7 @@ function makeOutside(data) {
     staged: null,
     hands: filled(6, null),
     knights: filled(KNIGHTS_PER_WAVE, true),
+    ogres: filled(OGRES_PER_WAVE, true),
     ogreHits: 0,
     waveCount: 0,
     floor: [],
@@ -1077,6 +1083,14 @@ function performInside(state, action, time) {
   return true;
 }
 
+// The next three knights come, with two fresh ogres to follow them.
+function startNextWave(outside) {
+  outside.ogreHits = 0;
+  outside.ogres = filled(OGRES_PER_WAVE, true);
+  outside.waveCount += 1;
+  outside.knights = filled(KNIGHTS_PER_WAVE, true);
+}
+
 // Moves outside: kill, ogre, pick, dis, dump.
 function performOutside(state, action) {
   const outside = state.outside;
@@ -1097,11 +1111,19 @@ function performOutside(state, action) {
     if (outside.knights.some(Boolean)) {
       return false;
     }
-    outside.ogreHits += 1;
-    if (outside.ogreHits >= OGRE_HITS) {
-      outside.ogreHits = 0;
-      outside.waveCount += 1;
-      outside.knights = filled(KNIGHTS_PER_WAVE, true);
+    if (action.n === undefined) {
+      outside.ogreHits += 1;
+      if (outside.ogreHits >= OLD_OGRE_HITS) {
+        startNextWave(outside);
+      }
+      return true;
+    }
+    if (!isIndex(action.n, OGRES_PER_WAVE) || !outside.ogres[action.n]) {
+      return false;
+    }
+    outside.ogres[action.n] = false;
+    if (!outside.ogres.some(Boolean)) {
+      startNextWave(outside);
     }
     return true;
   }

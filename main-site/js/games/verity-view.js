@@ -17,7 +17,7 @@
 import { GUARDIAN_COLOURS } from "./verity-looks.js";
 import {
   exitBlockOf, hasReceivedBoth, holdingLetters, insidePlan, KNIGHTS_PER_WAVE, knowsGhostPedestal, latestKey, looksEmpty, MAX_CALLOUTS,
-  MODE_GHOSTS, OGRE_HITS, roomOf, roundData, isHuman, isOutside,
+  MODE_GHOSTS, roomOf, roundData, isHuman, isOutside,
 } from "./verity-ops.js";
 import { advanceTo } from "./verity-rules.js";
 import { needOf } from "./verity-shapes.js";
@@ -130,7 +130,7 @@ function insideView(state, room) {
   };
 }
 
-// What an outside guardian sees: statues, knights, the ogre, shapes on the floor, their hand.
+// What an outside guardian sees: statues, knights, the ogres, shapes on the floor, their hand.
 function outsideView(state, guardian) {
   const data = roundData(state);
   const outside = state.outside;
@@ -138,7 +138,7 @@ function outsideView(state, guardian) {
   const key = latestKey(state);
   const isActive = state.phase === "play" || state.phase === "eventA";
   const wave = data.waves[outside.waveCount % data.waves.length];
-  const hasOgre = !outside.knights.some(Boolean);
+  const hasOgres = !outside.knights.some(Boolean);
   const canUseHand = hand === null || hand.length === 1;
   return {
     statues: outside.statues.map((solid, index) => {
@@ -156,13 +156,19 @@ function outsideView(state, guardian) {
     knights: wave.slice(0, KNIGHTS_PER_WAVE).map((shape, index) => {
       return { shape, isAlive: outside.knights[index] };
     }),
-    ogre: { isUp: hasOgre, hitsLeft: OGRE_HITS - outside.ogreHits },
+    // The ogres come once the knights are down. `isDown` is one already beaten this wave.
+    ogres: outside.ogres.map((isStanding) => {
+      return { isUp: hasOgres && isStanding, isDown: hasOgres && !isStanding };
+    }),
     floor: outside.floor.map((item) => {
       return { n: item.n, shape: item.s };
     }),
     hand,
     canKill: outside.knights.map((isAlive) => {
       return isActive && isAlive;
+    }),
+    canHitOgre: outside.ogres.map((isStanding) => {
+      return isActive && hasOgres && isStanding;
     }),
     canPick: outside.floor.map(() => {
       return isActive && canUseHand;

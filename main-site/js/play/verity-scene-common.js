@@ -914,7 +914,7 @@ function createKit(THREE) {
   }
 
   // A big dark Hive ogre, about three units tall. `userData.hold` is above its
-  // head, where the hit pips float.
+  // head.
   function ogreFigure() {
     const group = new THREE.Group();
     const hide = plain(0x3d3631, 0.8, 0x140c0a, 0.4);

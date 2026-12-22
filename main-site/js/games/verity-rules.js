@@ -11,7 +11,8 @@
 //   t  the game time of the move in whole milliseconds (read just before it is acted)
 //   g  the guardian (0 to 5) who made the move; always a person, never a bot
 // and, depending on the kind:
-//   n  an index: the holding taken, the knight killed, the floor item picked
+//   n  an index: the holding taken, the knight or ogre killed, the floor item picked
+//      (an "ogre" with no n is from an older log: see OLD_OGRE_HITS in verity-ops.js)
 //   s  a room (send) or statue (dis)
 //   h  a guardian: the Ghost carried or called out; the person who left (bot)
 //   p  a pedestal, 0 to 5 (shown to players as 1 to 6)

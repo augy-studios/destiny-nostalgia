@@ -355,6 +355,7 @@ Here is what the game actually checks:
 **Section 5.1: shape source and holding**
 - Outside Hive Knights drop 2D shapes: **CONFIRMED** (d2 wiki, PCGamesN, Murphy).
 - 3 knights per wave, then an Unstoppable Ogre, and killing it respawns the knights: **CONFIRMED**. Sources:
+  - **Corrected 22 Dec 2026: it is TWO Unstoppable Ogres** (the owner, Destinypedia's Salvation's Edge page and the Vaexil guide). Both must die before the three knights come back. PCGamesN's single ogre is out of date.
   - PCGamesN: "Once all three Knights are killed, an Unstoppable Ogre spawns. Killing it spawns three new Knights."
   - A reddit snippet: "killing all three knights in the main room will spawn an unstoppable champion, which will respawn the knights".
   - The d2 wiki: Unstoppable Ogres spawn outside after the knights die.
