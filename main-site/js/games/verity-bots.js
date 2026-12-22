@@ -4,8 +4,9 @@
 // written in the log: the log holds only what people do, and the bots follow
 // from the seed and the time.
 //
-//   Inside room bot    the "doubles" method: send any shape that is not yours back to
-//                      its owner; give your own shape to each other room once; when you
+//   Inside room bot    the "double up" method: send any shape that is not yours back to
+//                      its owner; once your wall shows two of your own, give one to each
+//                      other room; when you
 //                      have been given both shapes you need, collect them and leave. Its
 //                      knights and ogres aren't played out: a step takes as long as they would.
 //   Outside dissector  follows the shortest dissection plan for the newest key callout,

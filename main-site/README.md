@@ -301,6 +301,8 @@ Verity is Salvation's Edge's statue puzzle: three rounds (Full encounter: three 
   before 22 December 2026 have none and replay by the first rules: knights in a random order, rooms that
   can leave early, bots that give each shape once, and inside a knight for every shape, no ogres and a
   `drop` move.
+- Since the third rules (`v` 3) the inside bots double up: they keep their own shape until they have two
+  of it, however long you hold their second one (`isDoublingUp`). In `v` 2 they sent it out sooner.
 - A ranked run is always solo with five bots. The rules are `js/games/verity-*.js`
   (`verity-ops.js` is the rules core, `verity-bots.js` the bots, `verity-view.js` what one guardian may
   see, `verity-looks.js` the Ghost shells and helmets from Bungie's public manifest, with their icons

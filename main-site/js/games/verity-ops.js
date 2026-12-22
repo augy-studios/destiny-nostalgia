@@ -68,7 +68,10 @@ export const ROUND_COUNT = 3;
 // shape only once (so a room that sent its shapes on could be stuck for good), and an inside
 // room had a knight for every shape, no ogres and a "drop" move to put shapes back.
 export const FIRST_RULES = 1;
-export const CURRENT_RULES = 2;
+// The second rules, from 22 December 2026, had bots that sent their own shape out as soon as
+// nothing else was on their wall. Since the third they double up first (see isDoublingUp).
+const KNIGHT_RULES = 2;
+export const CURRENT_RULES = 3;
 export const WAVE_COUNT = 20;
 export const MAX_ACTION_TIME_MILLISECONDS = 7200000;
 export const MAX_CALLOUTS = 20;
@@ -85,7 +88,7 @@ export const MAX_PLAYERS = { dissect: 3, inside: 3, ghosts: 6, full: 3 };
 // Every code that the view's exitBlock or hint can hold (the screen writes one friendly line each).
 export const EXIT_BLOCK_CODES = ["needReceive", "needCollect", "needClear", "waitPairs", "waitEvent", "waitOutside"];
 export const HINT_CODES = [
-  "readStatues", "gatherToOwner", "giveOwn", "collect", "leave", "dropHand", "waitTeam", "waitEvent",
+  "readStatues", "gatherToOwner", "giveOwn", "waitDouble", "collect", "leave", "dropHand", "waitTeam", "waitEvent",
   "waitOutside", "waitKey", "findKnight", "hitOgre", "pickShape", "dissect", "dump", "carry",
   "deposit", "callOut", "waitRevive", "waitCall", "waitReceive", "waitPairs", "waitShapes", "sendRound", "sendBack", "leaveShape",
 ];
@@ -834,8 +837,25 @@ export function hasShapeToSend(state, room, shapes) {
   });
 }
 
+// True while a room should hold on to its own shape: the usual way to do this is to "double
+// up", so every wall first shows two of its own shape, and only then does each room send one
+// to each of the others. Over once the room has two, or has sent one, or when its second one
+// isn't coming (somebody was sent it and keeps it).
+export function isDoublingUp(state, room) {
+  if (state.rules < CURRENT_RULES || state.inside.given[room].includes(true)) {
+    return false;
+  }
+  const own = roundData(state).key[room];
+  if (roomLetters(state, room).split(own).length - 1 !== 1) {
+    return false;
+  }
+  return [0, 1, 2].some((other) => {
+    return other !== room && roomLetters(state, other).includes(own) && shouldPassOn(state, other, own);
+  });
+}
+
 // The plan of a room that isn't ready yet: pass on shapes that belong to somebody else, then
-// give your own to whoever has none, as often as it takes.
+// (once doubled up) give your own to whoever has none, as often as it takes.
 function sharingPlan(state, room) {
   const data = roundData(state);
   const inside = state.inside;
@@ -852,7 +872,7 @@ function sharingPlan(state, room) {
   const ownIndex = holdings.findIndex((holding) => {
     return holding.s === data.key[room];
   });
-  if (ownIndex >= 0) {
+  if (ownIndex >= 0 && !isDoublingUp(state, room)) {
     const target = roomWithout(state, room, data.key[room]);
     if (target >= 0) {
       return { kind: "give", index: ownIndex, target };
@@ -1206,10 +1226,10 @@ export function performAction(state, action, time) {
       startRound(state, time, FIRST_RULES);
       return true;
     }
-    if (action.v !== CURRENT_RULES) {
+    if (action.v !== KNIGHT_RULES && action.v !== CURRENT_RULES) {
       return false;
     }
-    startRound(state, time, CURRENT_RULES);
+    startRound(state, time, action.v);
     return true;
   }
   if (kind === "w") {

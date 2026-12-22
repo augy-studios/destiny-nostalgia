@@ -16,7 +16,7 @@
 
 import { GUARDIAN_COLOURS } from "./verity-looks.js";
 import {
-  currentWave, exitBlockOf, FIRST_RULES, hasInsideOgres, hasReceivedBoth, hasShapeToSend, holdingLetters, INSIDE_KNIGHTS, insideKnights, insidePlan, KNIGHTS_PER_WAVE, knowsGhostPedestal, latestKey, looksEmpty, MAX_CALLOUTS,
+  currentWave, exitBlockOf, FIRST_RULES, hasInsideOgres, hasReceivedBoth, hasShapeToSend, holdingLetters, INSIDE_KNIGHTS, insideKnights, insidePlan, isDoublingUp, KNIGHTS_PER_WAVE, knowsGhostPedestal, latestKey, looksEmpty, MAX_CALLOUTS,
   MODE_GHOSTS, roomLetters, roomOf, roundData, isHuman, isOutside, sendTargetOf, shouldPassOn,
 } from "./verity-ops.js";
 import { advanceTo } from "./verity-rules.js";
@@ -289,6 +289,9 @@ function knightHint(state, room) {
     return "sendBack";
   }
   if (hand === own) {
+    if (isDoublingUp(state, room)) {
+      return "waitDouble";
+    }
     return "giveOwn";
   }
   if (hand !== null && shouldPassOn(state, room, hand)) {
@@ -320,6 +323,12 @@ function knightHint(state, room) {
   });
   if (isOneToPassOn) {
     return "gatherToOwner";
+  }
+  const hasForeignToPassOn = wallShapes.some((shape) => {
+    return shape !== own && shouldPassOn(state, room, shape);
+  });
+  if (!hasForeignToPassOn && isDoublingUp(state, room)) {
+    return "waitDouble";
   }
   if (hasShapeToSend(state, room, upShapes)) {
     return "giveOwn";

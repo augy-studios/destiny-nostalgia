@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v88";
+const VERSION = "destinycorridors-v89";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 

@@ -96,6 +96,7 @@ const HINT_LINES = {
   readStatues: "Have a look at the statues, then start when you're ready.",
   gatherToOwner: "Got a shape that belongs to someone else? Send it to their room.",
   giveOwn: "Send your own shape to a room that needs one from you.",
+  waitDouble: "Hold on to your own shape. Wait until you have two of them, then send one to each room.",
   collect: "You have both shapes you need. Pick them up from your wall.",
   leave: "You've got everything. Head for the glass.",
   dropHand: "That's not quite right. Put those shapes back on your wall for now.",
@@ -163,6 +164,7 @@ export function rulesHtml() {
       points: [
         "You need the two shapes that <strong>aren't</strong> your statue's. Your teammates send them to you.",
         "Kill a knight, grab its shape and dunk it into the statue of whoever needs it.",
+        "<strong>Usual strat: double up.</strong> Pass on every shape that isn't yours until everyone's wall shows two of their own. Then send one of yours to each teammate.",
         "One shape at a time. Dunk two and nobody gets them, so they come back with your knights.",
         "Both knights down? Kill the two ogres to bring them back.",
         "Nobody can leave until all three of you have your two shapes.",
