@@ -92,7 +92,7 @@ export function createSharedClock(testParts) {
   return {
     // The time now, in milliseconds since 1970.
     now() {
-      return parts.deviceNow() + offset;
+      return Math.round(parts.deviceNow() + offset);
     },
     // Asks for the time when that is due: at first, every half an hour, and
     // when the device's clock has been changed. Cheap to call often. Resolves

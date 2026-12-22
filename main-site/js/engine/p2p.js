@@ -31,6 +31,8 @@ const STUN_SERVERS = [
 ];
 const TURN_ENDPOINT = "/api/turn";
 const TURN_FETCH_TIMEOUT_MILLISECONDS = 5000;
+// How long a last message gets before the connection is taken down.
+const GOODBYE_MILLISECONDS = 1000;
 export const RELAY_TIMEOUT_MILLISECONDS = 20000; // allocating a relay adds a little time
 
 // Builds the options object every new Peer is created with, so PeerJS never
@@ -322,6 +324,7 @@ export class Host extends Connection {
     super();
     this.maxGuests = maxGuests;
     this.links = new Map(); // guest peer id -> open link
+    this.dismissedAt = -Infinity; // when a guest was last told goodbye
   }
 
   // Registers under the code on the PeerJS broker and starts accepting guests.
@@ -440,6 +443,7 @@ export class Host extends Connection {
       // Already closing; nothing more to tell it.
     }
     link.close({ flush: true });
+    this.dismissedAt = performance.now();
     this.refreshStatus();
   }
 
@@ -461,7 +465,17 @@ export class Host extends Connection {
     for (const link of [...this.links.values()]) {
       this.drop(link);
     }
-    this.destroyPeer();
+    if (this.peer && performance.now() - this.dismissedAt < GOODBYE_MILLISECONDS) {
+      // Somebody was told goodbye just now: that has to get out first.
+      const peer = this.peer;
+      this.peer = null;
+      peer.disconnect();
+      setTimeout(() => {
+        peer.destroy();
+      }, GOODBYE_MILLISECONDS);
+    } else {
+      this.destroyPeer();
+    }
     this.setStatus("idle");
   }
 }
@@ -560,7 +574,7 @@ export class Guest extends Connection {
       if (peer !== null && peer !== undefined) {
         peer.destroy();
       }
-    }, 1000);
+    }, GOODBYE_MILLISECONDS);
     this.setStatus("idle");
   }
 

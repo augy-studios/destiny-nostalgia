@@ -45,6 +45,16 @@ assert.equal(readWho({ kind: "fishing-who", p: "edz", w: [null, 4, { pid: "a", s
 /* Names ------------------------------------------------------------- */
 
 assert.deepEqual(readDisplayName("  Augy   S "), { name: "Augy S", problem: null });
+for (const blank of ["\u3164", "\uffa0", "a\u115f", "a\u200bb"]) {
+  assert.equal(readDisplayName(blank).problem, "bad_name", "nothing to see");
+}
+for (const rude of ["fu\u0323ck", "fu\u0441k", "f\u00fcck", "\u0455hit"]) {
+  assert.notEqual(readDisplayName(rude).problem, null, rude);
+}
+for (const fine of ["Zoë", "Дмитрий", "தமிழ்", "สมชาย", "하늘", "李小龍", "Γιώργος", "José-7"]) {
+  assert.equal(readDisplayName(fine).problem, null, fine);
+  assert.equal(readDisplayName(fine).name, fine.normalize("NFKC"));
+}
 assert.equal(readDisplayName("<img src=x>").problem, "bad_name");
 assert.equal(readDisplayName("sh1t").problem, "rude_name");
 assert.equal(readDisplayName(undefined).problem, "empty_name");
@@ -52,6 +62,8 @@ assert.equal(cleanName(" Augy "), "Augy");
 assert.throws(() => { cleanName("f u c k"); }, (error) => { return error.status === 400 && error.code === "rude_name"; });
 const land = { kind: "land", id: LIVE_ID, fishId: "hadrian-koi", weightKilograms: 3.5, isPerfect: false };
 assert.equal(readLiveMessage(writeLiveMessage({ ...land, name: "Augy" })).name, "Augy");
+const here = { kind: "here", id: LIVE_ID, place: 1, ageSeconds: 0, bobber: null };
+assert.deepEqual(readLiveMessage(writeLiveMessage({ ...here, name: "Augy" })), { ...here, name: "Augy" });
 assert.equal(readLiveMessage(writeLiveMessage({ ...land, name: "sh1t" })).name, null, "a rude name isn't shown");
 assert.equal(readLiveMessage(writeLiveMessage({ ...land, name: null })).name, null);
 
@@ -179,6 +191,17 @@ assert.deepEqual(host.state.people.filter((other) => { return other.isBot; }).ma
 assert.equal(startedBots[1].isStopped, true);
 assert.equal(new Set(host.state.people.map((other) => { return other.place; })).size, SHORE_PLACES);
 
+// Nobody has gone, so there is room for no ninth. When one loses their
+// connection, whoever takes their seat in the lobby gets their place here too.
+party.players = party.players.filter((player) => { return player.pid !== "friend-6"; });
+party.players.push({ pid: "friend-7", name: "Friend 7" }, { pid: "friend-8", name: "Friend 8" });
+newGuest("friend-7").shore.arrive("");
+assert.equal(host.state.people.some((other) => { return other.isBot; }), false);
+newGuest("friend-8").shore.arrive("");
+assert.deepEqual(host.state.people.map((other) => { return other.pid; }).filter((pid) => { return ["friend-6", "friend-7", "friend-8"].includes(pid); }).sort(), ["friend-7", "friend-8"]);
+guests.get("friend-8").shore.endParty();
+assert.deepEqual(guests.get("friend-8").people, []);
+
 // Another pond: everybody comes along, and nobody but the host can do it.
 const friend = guests.get("friend-1");
 friend.shore.changePond("nessus");
@@ -186,7 +209,6 @@ assert.equal(host.state.pondId, "edz");
 host.shore.changePond("nessus");
 assert.equal(friend.state.pondId, "nessus");
 assert.deepEqual([host.pondChanges, friend.pondChanges], [1, 1]);
-assert.equal(startedBots.at(-1).pondId, "nessus");
 
 // Strangers to the party, floods and nonsense get nowhere.
 host.actions.length = 0;
@@ -213,7 +235,7 @@ assert.equal(friend.state.others.length, SHORE_PLACES - 1, "and back when the ho
 party.players = [];
 party.left = null;
 pass(1500);
-assert.deepEqual(host.state.people.map((other) => { return other.pid; }), ["host", "bot-1"]);
+assert.deepEqual(host.state.people.map((other) => { return other.pid; }), ["host"]);
 for (const guest of guests.values()) {
   guest.shore.stop();
 }
@@ -228,16 +250,18 @@ assert.ok(startedBots.every((bot) => { return bot.isStopped; }));
   let partyListener = null;
   const told = [];
   const fakeParty = { listen(listener) { partyListener = listener; }, arrive(liveId) { told.push(`arrive ${liveId}`); }, leave() { told.push("leave"); }, tell(kind, details) { told.push([kind, details]); } };
-  const seen = { place: null, others: [], moments: [] };
+  const seen = { place: null, others: [], moments: [], arrivals: [] };
   const liveTold = [];
   const company = createPondCompany({
     onPlace: (place) => { seen.place = place; },
     onOthers: (others) => { seen.others = others; },
+    onArrival: (name) => { seen.arrivals.push(name); },
     onMoment: (id, message, name) => { seen.moments.push([id, message.kind, name, message.x]); },
   }, {
     party: fakeParty,
     company: "everyone",
     getName: () => { return "Augy"; },
+    now: () => { return now; },
     makeLive: (callbacks) => {
       live = { callbacks, pondId: null, join(pondId) { live.pondId = pondId; }, leave() { live.pondId = null; }, wake() {}, getId() { return LIVE_ID; }, tell(kind, details) { liveTold.push([kind, details]); }, dispose() {} };
       return live;
@@ -268,6 +292,23 @@ assert.ok(startedBots.every((bot) => { return bot.isStopped; }));
   assert.ok(Math.abs(liveTold.at(-1)[1].x - (0.5 + placeX(3))) < 0.001);
   company.tell("land", { fishId: "hadrian-koi", weightKilograms: 3, isPerfect: false });
   assert.equal(liveTold.at(-1)[1].name, "Augy");
+  // Who is new is said once, by name if they have one.
+  const newcomer = { id: "newcomernewc", name: "Kim", place: 4, bobber: null, hasJustCome: true };
+  const nameless = { id: "namelessname", name: null, place: 5, bobber: null, hasJustCome: true };
+  assert.deepEqual(seen.arrivals, [], "nobody who was here before");
+  live.callbacks.onOthers([newcomer]);
+  live.callbacks.onOthers([newcomer, nameless]);
+  assert.deepEqual(seen.arrivals, ["Kim", null]);
+  now += 300000;
+  live.callbacks.onOthers([]);
+  live.callbacks.onOthers([newcomer]);
+  assert.equal(seen.arrivals.length, 2, "a moment away is no arrival");
+  live.callbacks.onOthers([]);
+  now += 300000;
+  live.callbacks.onOthers([newcomer]);
+  assert.equal(seen.arrivals.length, 3);
+  partyListener.onChange({ pondId: "edz", place: 0, people: [], others: [mate, { ...mate, pid: "guest-bb", name: "Ben", place: 2, liveId: "", hasJustCome: true }] });
+  assert.equal(seen.arrivals.at(-1), "Ben");
   // A full party leaves no room for strangers.
   const many = [];
   for (let place = 1; place < SHORE_PLACES; place += 1) {

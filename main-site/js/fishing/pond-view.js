@@ -104,7 +104,7 @@ let viewCounter = 0;
 // onCompanyChoice() (whose rods to see was changed in the options) and party,
 // null unless a party fishes here: { isHost, onPond(pondId), onLobby() }.
 // Returns { setPond, setActivePond, show, hide, setReady, setSceneLoaded, getSceneHost, getStage,
-// refreshFocus, showResult, announceCatch, showPartyCatch, destroy }.
+// refreshFocus, showResult, announceCatch, showPartyCatch, showArrival, destroy }.
 export function createPondView(element, { session, journal, getScene, options, getThumbnails, onShare, onCompanyChoice, party }) {
   let pondId = PONDS[0].id;
   // The pond with increased activity now (activity.js), or null until the screen says.
@@ -643,10 +643,33 @@ export function createPondView(element, { session, journal, getScene, options, g
       perfectText = " Perfect Catch!";
     }
     const text = info.playerName + " caught " + withArticle(fish.name) + "! " + rarityName + formatWeight(info.weightKilograms) + "." + perfectText;
+    let glow = null;
+    if (rarity !== null) {
+      glow = rarity.glow;
+    }
+    addToFeed(text, glow);
+    if (info.isInView === true) {
+      return;
+    }
+    try {
+      getScene().showDistantSplash();
+    } catch (error) {
+      // A scene without the splash is fine.
+    }
+  }
+
+  // Says that somebody else has come to the pond.
+  function showArrival(playerName) {
+    addToFeed(playerName + " is nearby.", null);
+  }
+
+  // Adds a line to the feed for a while. glow colours its edge (null for the
+  // plain one).
+  function addToFeed(text, glow) {
     const item = document.createElement("p");
     item.className = "fishing-feed-item";
-    if (rarity !== null) {
-      item.style.setProperty("--rarity-glow", rarity.glow);
+    if (glow !== null) {
+      item.style.setProperty("--rarity-glow", glow);
     }
     item.textContent = text;
     feedElement.append(item);
@@ -661,14 +684,6 @@ export function createPondView(element, { session, journal, getScene, options, g
       }
     }, FEED_MILLISECONDS);
     feedTimers.push(timerId);
-    if (info.isInView === true) {
-      return;
-    }
-    try {
-      getScene().showDistantSplash();
-    } catch (error) {
-      // A scene without the splash is fine.
-    }
   }
 
   // Marks the pond view ready (the scene has loaded) or not.
@@ -1129,6 +1144,7 @@ export function createPondView(element, { session, journal, getScene, options, g
       }
     },
     showPartyCatch: showPartyCatch,
+    showArrival: showArrival,
     destroy: destroy
   };
 }

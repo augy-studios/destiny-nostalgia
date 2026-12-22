@@ -15,6 +15,7 @@ import { shownIndex, showBoardPictures } from "../games/flavour-core.js";
 import { answerKey, answerWords, suggest } from "../games/destinillion-names.js";
 import { CLIP_SECONDS } from "../games/soundtrack-clips.js";
 import {
+  albumName,
   clipButtonHtml,
   composerChipsHtml,
   fullWorth,
@@ -60,7 +61,7 @@ export function rulesHtml() {
       points: [
         `<strong>${PART_LABELS.song}</strong>: start typing and pick it from the list, ${points.song} points`,
         `<strong>${PART_LABELS.game}</strong>: Destiny 1 or 2, ${points.game} points`,
-        `<strong>${PART_LABELS.release}</strong>: the game, DLC or season, ${points.release} points`,
+        `<strong>${PART_LABELS.release}</strong>: the soundtrack album it's on, ${points.release} points`,
         `<strong>${PART_LABELS.year}</strong>: it can be a bit later than the DLC, ${points.year} points`,
         `<strong>${PART_LABELS.composers}</strong>: we'll say how many you can pick, ${points.composers} points shared between them`,
       ],
@@ -77,7 +78,7 @@ export function rulesHtml() {
 // ---------------------------------------------------------------------------
 
 // The short headings of the look back's columns.
-const SUMMARY_HEADINGS = { song: "Title", game: "Game", release: "Release", year: "Year", composers: "Composers" };
+const SUMMARY_HEADINGS = { song: "Title", game: "Game", release: "Album", year: "Year", composers: "Composers" };
 
 // The cell of the look back for one part of one track: not asked, skipped,
 // right or wrong, or for the composers how many were right.
@@ -979,7 +980,7 @@ export function play(element, run, { over, done }) {
     messageText.textContent = "";
     songCombo.clear();
     songMessage.textContent = "";
-    announceText.textContent = `It was ${question.title}, from ${question.answerRelease.name}. ${base} out of 1,000 for this track.`;
+    announceText.textContent = `It was ${question.title}, from ${albumName(question.answerRelease)}. ${base} out of 1,000 for this track.`;
     const nextQuestion = state.questions[state.answers.length];
     if (nextQuestion !== undefined) {
       player.preload(nextQuestion.clip);

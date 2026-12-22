@@ -124,7 +124,7 @@ function flavourCard(summary, state, config, marking) {
 const TRACK_PARTS = [
   ["song", "Song title"],
   ["game", "Game"],
-  ["release", "Release"],
+  ["release", "Album"],
   ["year", "Year"],
   ["composers", "Composers"],
 ];

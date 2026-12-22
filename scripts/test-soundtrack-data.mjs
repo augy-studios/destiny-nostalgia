@@ -100,8 +100,11 @@ check("composers have unique ids and names, and aliases that mean one person", (
 check("releases have unique slugs and names, a game, and a year that matches their day", () => {
   assertUnique(RELEASES.map((release) => { return release.slug; }), "release slug");
   assertUnique(RELEASES.map((release) => { return release.name; }), "release name");
+  const albums = new Set(RELEASES.map((release) => { return release.album; }));
+  assert.equal(albums.size, RELEASES.length - 1, "an album each, but for Curse of Osiris with Warmind");
   const thisYear = new Date().getUTCFullYear();
   for (const release of RELEASES) {
+    assert.ok(typeof release.album === "string" && release.album.length <= 60, release.slug);
     assert.match(release.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
     assert.ok(release.game === "d1" || release.game === "d2", release.slug);
     if (release.year === null) {

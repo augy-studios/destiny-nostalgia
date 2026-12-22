@@ -27,6 +27,20 @@ function readOptions() {
 }
 
 let current = null;
+const changeHandlers = new Set();
+
+// Another tab changed them: read them again, so this tab doesn't write its old
+// ones back.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", function onStorage(event) {
+    if (event.key === STORAGE_KEY || event.key === null) {
+      current = null;
+      for (const handler of [...changeHandlers]) {
+        handler();
+      }
+    }
+  });
+}
 
 export const fishingOptions = {
   // A copy of the current options.
@@ -35,6 +49,14 @@ export const fishingOptions = {
       current = readOptions();
     }
     return { ...current };
+  },
+  // Calls handler() when they were changed in another tab. Returns a function
+  // that stops that.
+  onChangedElsewhere(handler) {
+    changeHandlers.add(handler);
+    return function stopListening() {
+      changeHandlers.delete(handler);
+    };
   },
   // Changes the options given and saves them on this device.
   set(changes) {

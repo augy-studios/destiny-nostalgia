@@ -100,7 +100,7 @@ const second = newPlayer();
 second.live.join("edz");
 pass(LISTEN_MILLISECONDS + 200);
 assert.equal(second.place, 1);
-assert.deepEqual(second.others, [{ id: first.id, place: 0, bobber: { x: 0.5, z: -9.5 }, hasJustCome: true }]);
+assert.deepEqual(second.others, [{ id: first.id, name: null, place: 0, bobber: { x: 0.5, z: -9.5 }, hasJustCome: true }]);
 assert.deepEqual(placesSeen(first), [1]);
 
 // What one does, the other is told, as it happens.
@@ -210,7 +210,7 @@ assert.equal(pocket.place, placeBefore);
 // Only what a player could really send is read.
 const id = "abcdefghijkl";
 const good = { v: 1, t: "here", id, s: 2, a: 10, o: [1, -9] };
-assert.deepEqual(readLiveMessage(good), { kind: "here", id, place: 2, ageSeconds: 10, bobber: { x: 1, z: -9 } });
+assert.deepEqual(readLiveMessage(good), { kind: "here", id, place: 2, ageSeconds: 10, bobber: { x: 1, z: -9 }, name: null });
 for (const bad of [
   null, 5, "here", {}, { ...good, v: 2 }, { ...good, id: "<b>hello</b>" }, { ...good, id: "short" }, { ...good, s: PLACES }, { ...good, s: 1.5 },
   { ...good, a: -1 }, { ...good, a: "10" }, { ...good, t: "shout" }, { v: 1, t: "cast", id, x: 900, z: -9 }, { v: 1, t: "cast", id, x: 0, z: 5 },
@@ -219,7 +219,7 @@ for (const bad of [
   assert.equal(readLiveMessage(bad), null, JSON.stringify(bad));
 }
 assert.equal(readLiveMessage({ ...good, o: ["x", 3] }).bobber, null);
-assert.equal(readLiveMessage({ ...good, name: "Somebody" }).name, undefined, "nothing else gets through");
+assert.equal(readLiveMessage({ ...good, nick: "Somebody" }).nick, undefined, "nothing else gets through");
 const written = writeLiveMessage({ kind: "land", id, fishId: "hadrian-koi", weightKilograms: 3.5, isPerfect: false });
 assert.deepEqual(readLiveMessage(written), { kind: "land", id, fishId: "hadrian-koi", weightKilograms: 3.5, isPerfect: false, name: null });
 

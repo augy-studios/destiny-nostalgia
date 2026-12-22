@@ -69,7 +69,7 @@ await check("Soundtrack: the score, time and points are the kept ones, and the a
   assert.deepEqual(card.chart, { kind: "bars", bases: [850, 0] });
   assert.deepEqual(card.boxes, [
     { label: "Game", value: "1", of: 2 },
-    { label: "Release", value: "1", of: 2 },
+    { label: "Album", value: "1", of: 2 },
     { label: "Year", value: "1", of: 2 },
     { label: "Composers", value: "2", of: 6 },
   ]);

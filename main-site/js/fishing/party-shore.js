@@ -27,7 +27,7 @@ export const HOST_LOST_MILLISECONDS = 20000;
 //   send(data)       host: to every guest; guest: to the host
 //   getParty()       host: { players: [{ pid, name }], left: [pid] }. left is
 //                    null once the party is over
-//   onPeople(people) (optional) who is at the pond changed
+//   onPeople(people, pondId)   (optional) who is at the pond, or the pond, changed
 // testParts (tests only) can replace now(), repeat(callback, milliseconds),
 // which returns a function that stops it, and startBot(options).
 // Returns an object with:
@@ -44,6 +44,7 @@ export const HOST_LOST_MILLISECONDS = 20000;
 //   changePond(pondId)        host: takes everybody to another pond
 //   hear(from, data)          a message came in
 //   sayAll()                  host: tells everybody again (somebody came back)
+//   endParty()                guest: they are out of the party, so the rest go
 //   stop()
 export function createPartyShore(options, testParts) {
   let parts = {
@@ -85,7 +86,7 @@ export function createPartyShore(options, testParts) {
   // Tells the screen how things are now.
   function report() {
     if (typeof options.onPeople === "function") {
-      options.onPeople(people);
+      options.onPeople(people, pondId);
     }
     if (listener === null) {
       return;
@@ -178,6 +179,7 @@ export function createPartyShore(options, testParts) {
     member.bot = parts.startBot({
       place: member.place,
       pondId,
+      wallClock: sharedClock.now,
       getWeather: catchWeather,
       onAction(action) {
         pass(member, action);
@@ -200,13 +202,19 @@ export function createPartyShore(options, testParts) {
       return known;
     }
     if (freePlace() === null) {
-      const bots = [...members.values()].filter((member) => {
+      const all = [...members.values()];
+      const bots = all.filter((member) => {
         return member.isBot;
       });
-      if (bots.length === 0) {
+      // Then a place kept for somebody who lost their connection.
+      const away = all.filter((member) => {
+        return !member.isBot && member.pid !== me && nameOf(member.pid) === null;
+      });
+      const [leaving] = [...bots.reverse(), ...away];
+      if (leaving === undefined) {
         return null;
       }
-      removeMember(bots[bots.length - 1]);
+      removeMember(leaving);
     }
     const member = { pid, name, isBot: false, isHere: false, place: freePlace(), bobber: null, liveId: "", missingSince: null, recent: [], bot: null };
     members.set(pid, member);
@@ -465,6 +473,13 @@ export function createPartyShore(options, testParts) {
       } else if (!isStopped) {
         sayMe();
       }
+    },
+    endParty() {
+      if (isHost) {
+        return;
+      }
+      people = [];
+      report();
     },
     stop() {
       isStopped = true;

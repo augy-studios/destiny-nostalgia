@@ -43,11 +43,29 @@ function unleet(text) {
   });
 }
 
+// Cyrillic and Greek letters that look like Latin ones.
+const LOOK_ALIKES = {
+  а: "a", в: "b", с: "c", е: "e", н: "h", і: "i", ј: "j", к: "k", м: "m", о: "o", р: "p", ѕ: "s", т: "t", у: "y", х: "x", ԁ: "d", ԛ: "q", ԝ: "w",
+  α: "a", ε: "e", ι: "i", κ: "k", ν: "v", ο: "o", ρ: "p", τ: "t", υ: "u", χ: "x",
+};
+
+// The name as somebody would read it: no accents, look-alikes as Latin letters.
+function readable(name) {
+  const bare = name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return Array.from(bare).map((letter) => {
+    const latin = LOOK_ALIKES[letter];
+    if (latin === undefined) {
+      return letter;
+    }
+    return latin;
+  }).join("");
+}
+
 // True when the name contains a blocked word, as described above. Spaces,
 // underscores and hyphens are squashed out for the "anywhere" list, so
 // "f u c k" is caught too.
 function isProfane(name) {
-  const lowerCaseName = name.toLowerCase();
+  const lowerCaseName = readable(name);
   const squashedName = unleet(lowerCaseName.replace(/[\s_-]+/g, ""));
   if (ANYWHERE.some((blockedWord) => { return squashedName.includes(blockedWord); })) {
     return true;
@@ -70,7 +88,8 @@ export function readDisplayName(value) {
   if (!name) {
     return { name, problem: "empty_name" };
   }
-  if (!ALLOWED.test(name) || !/[\p{L}\p{N}]/u.test(name)) {
+  // Letters that show as nothing (Hangul fillers) are out too.
+  if (/\p{Default_Ignorable_Code_Point}/u.test(name) || !ALLOWED.test(name) || !/[\p{L}\p{N}]/u.test(name)) {
     return { name, problem: "bad_name" };
   }
   if (isProfane(name)) {

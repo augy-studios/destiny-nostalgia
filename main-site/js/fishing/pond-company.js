@@ -7,19 +7,25 @@
 import { createLivePond } from "./live-pond.js";
 import { lowestFreePlace, placeX, SHORE_PLACES } from "./shore-places.js";
 
+// Somebody who was here this short a while ago hasn't just arrived: they looked
+// at the lobby, or lost their connection.
+const SHORT_AWAY_MILLISECONDS = 60000;
+
 // callbacks:
 //   onPlace(place)          this player's place on the shore (0 is the middle)
 //   onOthers(others)        [{ id, place, bobber, hasJustCome }]
+//   onArrival(name)         somebody new came to the pond; name is null when they
+//                           have none
 //   onMoment(id, message, name)   somebody did something (live-pond.js); name
 //                           is who, or null when they have none
 // options:
 //   party         the party's shore, or null
 //   company       "everyone" or "party" to start with
 //   getName()     this player's name for strangers, or null
-//   makeLive(callbacks)     for tests
+//   makeLive(callbacks), now()   for tests
 // Returns { arrive(pondId), leave(), setCompany(company), tell(kind, details),
 // wake(), dispose() }.
-export function createPondCompany(callbacks, { party, company, getName, makeLive = createLivePond }) {
+export function createPondCompany(callbacks, { party, company, getName, makeLive = createLivePond, now = () => { return performance.now(); } }) {
   let choice = company;
   let pondId = null;
   // Among the strangers: this player's place, and the others there.
@@ -30,6 +36,9 @@ export function createPondCompany(callbacks, { party, company, getName, makeLive
   let toldPlace = null;
   // Where strangers are shown while there is a party, by id.
   const shownPlaces = new Map();
+  // Everybody on the screen now, by id, and when each one was last seen here.
+  let shownIds = [];
+  const lastSeen = new Map();
 
   function isWithParty() {
     return party !== null && partyState !== null && partyState.place !== null;
@@ -75,6 +84,17 @@ export function createPondCompany(callbacks, { party, company, getName, makeLive
     }
   }
 
+  // Tells the screen about whoever has just come.
+  function announce(others) {
+    for (const other of others) {
+      const seenAt = lastSeen.get(other.id);
+      lastSeen.set(other.id, now());
+      if (other.hasJustCome && (seenAt === undefined || now() - seenAt > SHORT_AWAY_MILLISECONDS)) {
+        callbacks.onArrival(other.name);
+      }
+    }
+  }
+
   // Tells the screen where this player stands and who else is there.
   function report() {
     if (pondId === null) {
@@ -86,7 +106,7 @@ export function createPondCompany(callbacks, { party, company, getName, makeLive
       place = partyState.place;
       placeStrangers();
       others = partyState.others.map((person) => {
-        return { id: `party:${person.pid}`, place: person.place, bobber: person.bobber, hasJustCome: person.hasJustCome };
+        return { id: `party:${person.pid}`, name: person.name, place: person.place, bobber: person.bobber, hasJustCome: person.hasJustCome };
       });
       for (const stranger of strangers) {
         const shownPlace = shownPlaces.get(stranger.id);
@@ -99,10 +119,19 @@ export function createPondCompany(callbacks, { party, company, getName, makeLive
       toldPlace = place;
       callbacks.onPlace(place);
     }
+    // Those who are still here were seen until now.
+    for (const id of shownIds) {
+      lastSeen.set(id, now());
+    }
+    shownIds = others.map((other) => {
+      return other.id;
+    });
     callbacks.onOthers(others);
+    announce(others);
   }
 
   const live = makeLive({
+    getName,
     onPlace(place) {
       livePlace = place;
       report();
@@ -176,6 +205,8 @@ export function createPondCompany(callbacks, { party, company, getName, makeLive
     livePlace = 0;
     toldPlace = null;
     shownPlaces.clear();
+    shownIds = [];
+    lastSeen.clear();
     if (party !== null) {
       party.leave();
     }

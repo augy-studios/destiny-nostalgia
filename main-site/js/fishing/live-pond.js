@@ -3,8 +3,8 @@
 //
 // It goes through Supabase Realtime's broadcast channels, which only pass
 // messages on: nothing is stored anywhere, and there is no account or address in
-// them, just a random id made up for this visit and, with a catch, the player's
-// leaderboard name if they have set one. The key below is
+// them, just a random id made up for this visit and the player's leaderboard
+// name if they have set one. The key below is
 // the project's public one, meant to be in a page (row level security guards
 // the tables). It is spoken to straight over a WebSocket (the Phoenix
 // protocol), so no library is needed.
@@ -24,8 +24,8 @@
 //
 // The messages, all with v (version), t (kind) and id (who):
 //   want                      who is here?
-//   here { s, a, o }          I am: my place, seconds I have had it, and where
-//                             my bobber is ([x, z] or 0)
+//   here { s, a, o, n }       I am: my place, seconds I have had it, where my
+//                             bobber is ([x, z] or 0), and my name if I have one
 //   bye                       I am leaving
 //   charge, uncharge          I'm drawing the rod back, or let it down again
 //   cast { x, z }             my bobber flies to there
@@ -97,11 +97,20 @@ export function isBobberPlace(x, z) {
   return isBetween(x, -BOBBER_LIMITS.x, BOBBER_LIMITS.x) && isBetween(z, BOBBER_LIMITS.farZ, BOBBER_LIMITS.nearZ);
 }
 
+// A name from the channel, or null.
+function readName(value) {
+  const { name, problem } = readDisplayName(value);
+  if (problem !== null) {
+    return null;
+  }
+  return name;
+}
+
 // Reads a message from the channel. Returns null for anything that isn't one,
 // otherwise a new object with only the parts it knows, under full names:
-// { kind, id } and, by kind, place, ageSeconds and bobber ({ x, z } or null),
-// x and z, isPerfect, or fishId, weightKilograms, isPerfect and name (null when
-// there is none, or none fit to show).
+// { kind, id } and, by kind, place, ageSeconds, bobber ({ x, z } or null) and
+// name, x and z, isPerfect, or fishId, weightKilograms, isPerfect and name. A
+// name is null when there is none, or none fit to show.
 export function readLiveMessage(value) {
   if (value === null || typeof value !== "object" || value.v !== VERSION) {
     return null;
@@ -123,6 +132,7 @@ export function readLiveMessage(value) {
     if (Array.isArray(value.o) && isBobberPlace(value.o[0], value.o[1])) {
       message.bobber = { x: value.o[0], z: value.o[1] };
     }
+    message.name = readName(value.n);
     return message;
   }
   if (value.t === "cast") {
@@ -144,11 +154,7 @@ export function readLiveMessage(value) {
     message.fishId = value.f;
     message.weightKilograms = value.k;
     message.isPerfect = value.p === 1;
-    message.name = null;
-    const { name, problem } = readDisplayName(value.n);
-    if (problem === null) {
-      message.name = name;
-    }
+    message.name = readName(value.n);
     return message;
   }
   return null;
@@ -172,9 +178,9 @@ export function writeLiveMessage(message) {
   if (message.kind === "land") {
     value.f = message.fishId;
     value.k = message.weightKilograms;
-    if (typeof message.name === "string") {
-      value.n = message.name;
-    }
+  }
+  if (["here", "land"].includes(message.kind) && typeof message.name === "string") {
+    value.n = message.name;
   }
   if (message.isPerfect === true) {
     value.p = 1;
@@ -212,8 +218,9 @@ function newId() {
 // Makes the live link. callbacks:
 //   onPlace(place)            this player's place on the shore changed (0 is
 //                             the middle)
-//   onOthers(others)          who else is here: [{ id, place, bobber,
+//   onOthers(others)          who else is here: [{ id, name, place, bobber,
 //                             hasJustCome }]; after onPlace, on arriving
+//   getName()                 (optional) this player's name, or null
 //   onMoment(id, message)     somebody did something (a message above, from
 //                             charge to pickup)
 // testParts (tests only) can replace createSocket(address), now(), makeId() and
@@ -250,7 +257,7 @@ export function createLivePond(callbacks, testParts) {
   let lastAnswerAt = -Infinity;
   // Where this player's bobber is, for somebody who arrives later.
   let myBobber = null;
-  // Everybody else by id: { place, ageSeconds, heardAt, bobber,
+  // Everybody else by id: { name, place, ageSeconds, heardAt, bobber,
   // hasJustCome, recent }.
   const others = new Map();
   let nextReference = 1;
@@ -270,7 +277,7 @@ export function createLivePond(callbacks, testParts) {
     }
     const list = [];
     for (const [id, other] of others) {
-      list.push({ id, place: other.place, bobber: other.bobber, hasJustCome: other.hasJustCome });
+      list.push({ id, name: other.name, place: other.place, bobber: other.bobber, hasJustCome: other.hasJustCome });
     }
     callbacks.onOthers(list);
   }
@@ -302,7 +309,11 @@ export function createLivePond(callbacks, testParts) {
   // Says that this player is here, and where.
   function sayHere() {
     if (myPlace !== null) {
-      broadcast({ kind: "here", place: myPlace, ageSeconds: (parts.now() - placeSince) / 1000, bobber: myBobber });
+      let name = null;
+      if (typeof callbacks.getName === "function") {
+        name = callbacks.getName();
+      }
+      broadcast({ kind: "here", name, place: myPlace, ageSeconds: (parts.now() - placeSince) / 1000, bobber: myBobber });
     }
   }
 
@@ -418,11 +429,12 @@ export function createLivePond(callbacks, testParts) {
       if (others.size >= PLACES) {
         return;
       }
-      others.set(message.id, { place: message.place, ageSeconds: message.ageSeconds, heardAt: parts.now(), bobber: message.bobber, hasJustCome: message.ageSeconds < JUST_COME_SECONDS, recent: [] });
+      others.set(message.id, { name: message.name, place: message.place, ageSeconds: message.ageSeconds, heardAt: parts.now(), bobber: message.bobber, hasJustCome: message.ageSeconds < JUST_COME_SECONDS, recent: [] });
       sayOthers();
     } else {
       const hasMoved = known.place !== message.place;
       known.place = message.place;
+      known.name = message.name;
       known.ageSeconds = message.ageSeconds;
       known.heardAt = parts.now();
       known.bobber = message.bobber;

@@ -6,6 +6,8 @@ import { checkAndSaveName, getSettings } from "./settings.js";
 import { closeModal, hydrateIcons, openModal } from "./ui.js";
 
 const MODAL_ID = "namePrompt";
+// The router says so on `window` when the address changes (js/router.js).
+const PATH_EVENT = "dct:path";
 let hasSkipped = false;
 // The question on screen now, as a promise, or null.
 let asking = null;
@@ -37,8 +39,9 @@ function ensureModal() {
   hydrateIcons(wrapper);
 }
 
-// Shows the dialog. Resolves to "saved", "skipped" or "closed".
-function ask() {
+// Shows the dialog, with `suggestion` filled in. Resolves to "saved",
+// "skipped" or "closed".
+function ask(suggestion) {
   ensureModal();
   const backdrop = document.getElementById(MODAL_ID);
   const form = backdrop.querySelector("form");
@@ -46,11 +49,13 @@ function ask() {
   const saveButton = backdrop.querySelector("[type=submit]");
   const skipButton = backdrop.querySelector("[data-skip]");
   const message = backdrop.querySelector("[data-message]");
-  input.value = "";
+  input.value = suggestion;
   message.textContent = "";
   saveButton.disabled = false;
   return new Promise(function waitForAnswer(resolve) {
     let answer = "closed";
+    let isOver = false;
+    const askedAt = window.location.pathname;
 
     async function onSubmit(event) {
       event.preventDefault();
@@ -60,6 +65,10 @@ function ask() {
       saveButton.disabled = true;
       message.textContent = "";
       const problem = await checkAndSaveName(input.value);
+      if (isOver) {
+        // Closed while the name was being checked.
+        return;
+      }
       saveButton.disabled = false;
       if (problem !== null) {
         message.textContent = problem;
@@ -73,8 +82,16 @@ function ask() {
       answer = "skipped";
       closeModal(MODAL_ID);
     }
+    // The player went to another page, with the Back button for one.
+    function onPath() {
+      if (window.location.pathname !== askedAt) {
+        closeModal(MODAL_ID);
+      }
+    }
     // However it closes: a button, Escape or a click beside it.
     function onClosed() {
+      isOver = true;
+      window.removeEventListener(PATH_EVENT, onPath);
       form.removeEventListener("submit", onSubmit);
       skipButton.removeEventListener("click", onSkip);
       backdrop.removeEventListener("modalclosed", onClosed);
@@ -83,6 +100,7 @@ function ask() {
     form.addEventListener("submit", onSubmit);
     skipButton.addEventListener("click", onSkip);
     backdrop.addEventListener("modalclosed", onClosed);
+    window.addEventListener(PATH_EVENT, onPath);
     openModal(MODAL_ID);
     input.focus();
   });
@@ -90,18 +108,21 @@ function ask() {
 
 // Asks for a name if there is none yet and the player hasn't skipped it.
 // Resolves to true when the game can go on, or false when they closed the
-// question without answering.
-export async function askForNameFirst() {
+// question without answering. options:
+//   suggestion       a name to start from
+//   isClosingFine    the game is open already, so closing it is as good as
+//                    skipping it
+export async function askForNameFirst({ suggestion = "", isClosingFine = false } = {}) {
   if (getSettings().name || hasSkipped) {
     return true;
   }
   if (asking === null) {
-    asking = ask();
+    asking = ask(suggestion);
   }
   const answer = await asking;
   asking = null;
-  if (answer === "skipped") {
+  if (answer === "skipped" || (answer === "closed" && isClosingFine)) {
     hasSkipped = true;
   }
-  return answer !== "closed";
+  return answer !== "closed" || isClosingFine;
 }

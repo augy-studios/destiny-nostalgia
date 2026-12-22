@@ -333,6 +333,7 @@ export function attach(element, party) {
     hydrateIcons(element);
     element.querySelector("[data-lobby]").addEventListener("click", lobby);
     const withElement = element.querySelector("[data-fishing-with]");
+    let endText = "";
     const shore = createPartyShore({
       isHost,
       me,
@@ -349,14 +350,29 @@ export function attach(element, party) {
         }
         return { players: state.players, left: state.left };
       },
-      onPeople: (people) => {
-        const text = fishingWithText(people);
+      onPeople: (people, pondId) => {
+        if (isHost) {
+          party.setFishingPond(pondId);
+        }
+        let text = fishingWithText(people);
+        if (endText !== "") {
+          text = endText;
+        }
         if (withElement.textContent !== text) {
           withElement.textContent = text;
         }
       },
     });
-    const thisFishing = { seed, shore, screen: null };
+    const thisFishing = {
+      seed,
+      shore,
+      screen: null,
+      // The player isn't in the party any more. They can fish on alone.
+      end(text) {
+        endText = text;
+        shore.endParty();
+      },
+    };
     fishing = thisFishing;
     try {
       const { mountFishing } = await import("../fishing/screen.js");
@@ -506,6 +522,12 @@ export function attach(element, party) {
 
   // Messages from other devices: the host collects guests' progress; guests
   // take the host's standings. Anything for a different seed is ignored.
+  party.onPartyEnd((text) => {
+    if (fishing !== null) {
+      fishing.end(text);
+    }
+  });
+
   party.onPartyMessage(({ from, data }) => {
     if (fishing !== null) {
       if (data.seed === fishing.seed) {

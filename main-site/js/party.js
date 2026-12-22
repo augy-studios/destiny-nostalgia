@@ -118,10 +118,12 @@ let relayPrefetch = null; // guest: a pending getRelayIceServers()
 let relayPrefetchTimer = null;
 let isPreparingGame = false; // host: fetching a game's questions before the start
 let isGameOpen = false; // a party game is on this device, shown or not
+let missedStart = null; // a start that came before party-play.js was loaded
 let fishingStart = null; // host: the start message of the fishing going on, for who comes later
 
 const startHandlers = new Set();
 const messageHandlers = new Set();
+const endHandlers = new Set();
 
 // Finds an element of the party view by its id. Gives undefined before the
 // view has been mounted.
@@ -610,8 +612,17 @@ function kick(playerIdToKick) {
 
 // Stops hosting and starts again with a brand new join code.
 async function restartHosting() {
+  // The host may be out fishing: whoever joins with the new code still can.
+  const goingOn = fishingStart;
   stopHosting({ forget: true, tell: false });
-  await startHosting({ fresh: true });
+  const isHosting = startHosting({ fresh: true });
+  if (goingOn !== null) {
+    fishingStart = goingOn;
+    started = true;
+    lobby.game = goingOn.game;
+    lobby.seed = goingOn.seed;
+  }
+  await isHosting;
 }
 
 // Ends the host side of the party. `forget` clears the remembered code and
@@ -657,7 +668,6 @@ async function startGame() {
     startFishing();
     return;
   }
-  fishingStart = null;
   const isCoop = chosenPlayStyle(gameDefinition) === "coop";
   if (isCoop && hostPlayers().length > gameDefinition.coop.maxPlayers) {
     formNote(`Co-op ${coopName(gameDefinition)} takes up to ${gameDefinition.coop.maxPlayers} players.`);
@@ -696,6 +706,7 @@ async function startGame() {
   if (isCoop) {
     const tag = newSeed(gameDefinition.code);
     formNote("");
+    fishingStart = null;
     started = true;
     lobby.game = gameDefinition.id;
     lobby.seed = tag.text;
@@ -735,6 +746,7 @@ async function startGame() {
   }
 
   formNote("");
+  fishingStart = null;
   started = true;
   lobby.game = gameDefinition.id;
   lobby.seed = seed.text;
@@ -767,10 +779,21 @@ function startFishing() {
   emitStart({ game: FISHING_GAME.id, seed: trip, context: { pond: pond.id, bots: botCount }, players: hostPlayers(), isHost: true, me: HOST_PLAYER_ID, coop: false });
 }
 
+// Host: the party has moved to another pond, so whoever comes later goes there.
+function setFishingPond(pondId) {
+  if (fishingStart !== null) {
+    fishingStart = { ...fishingStart, context: { pond: pondId } };
+  }
+}
+
 // The lobby, or the party game on this device.
 function setPlaying(isGameShown) {
   if (!root) {
     return;
+  }
+  if (!isGameShown) {
+    // It may have been changed at the pond.
+    showCompanyChoice(findElement("partyCompany"));
   }
   if (isGameShown) {
     isGameOpen = true;
@@ -1053,6 +1076,10 @@ function endGuest(text) {
   keepAwake(false);
   setStatus({ status: "error", message: text });
   renderAll();
+  missedStart = null;
+  for (const handler of [...endHandlers]) {
+    handler(text);
+  }
 }
 
 // The guest chooses to leave: tells the host, forgets the party and clears
@@ -1075,7 +1102,11 @@ function leaveParty() {
   if (codeInput) {
     codeInput.value = "";
   }
+  missedStart = null;
   keepAwake(false);
+  for (const handler of [...endHandlers]) {
+    handler("You left the party.");
+  }
   setStatus({ status: "idle" });
   renderAll();
 }
@@ -1085,6 +1116,11 @@ function leaveParty() {
 // Tells every party game that a game has started. One game's error never
 // stops the others hearing about it.
 function emitStart(detail) {
+  if (startHandlers.size === 0) {
+    // js/play/party-play.js is still loading: it hears of this when it is in.
+    missedStart = detail;
+    return;
+  }
   for (const handler of [...startHandlers]) {
     try {
       handler(detail);
@@ -1232,13 +1268,12 @@ function renderRoom() {
   findElement("partyHostGame").hidden = role !== "host";
   findElement("partyGuestGame").hidden = role !== "guest";
   const companyChoice = findElement("partyCompany");
-  const wasCompanyHidden = companyChoice.hidden;
   if (role === "host") {
     companyChoice.hidden = !isFishingPicked();
   } else {
     companyChoice.hidden = lobby.game !== FISHING_GAME.id && lobby.next !== FISHING_GAME.id;
   }
-  if (wasCompanyHidden && !companyChoice.hidden) {
+  if (!companyChoice.hidden) {
     showCompanyChoice(companyChoice);
   }
   if (!isInRoom) {
@@ -1498,13 +1533,17 @@ const TEMPLATE = `
   <div id="partyPlay" hidden></div>
 </div>`;
 
-// Asks for a leaderboard name when no name is typed here and none is set.
-// Resolves to false when the player closed the question.
+// Asks for a leaderboard name when none is set, starting from the name typed
+// here. Resolves to false when the player closed the question.
 async function hasNameOrSkips() {
-  if (typedName()) {
-    return true;
+  const hadName = Boolean(getSettings().name);
+  const canGoOn = await askForNameFirst({ suggestion: typedName() });
+  if (!hadName && getSettings().name) {
+    // The name they settled on is their name here too.
+    hasNameBeenTyped = false;
+    findElement("partyName").value = cleanName(getSettings().name);
   }
-  return askForNameFirst();
+  return canGoOn;
 }
 
 // Joins with a code, after asking for a name if there is none.
@@ -1561,6 +1600,8 @@ export function mount(container) {
   });
   codeInput.addEventListener("keydown", (keyEvent) => {
     if (keyEvent.key === "Enter") {
+      // Else the same key press also answers the question about a name.
+      keyEvent.preventDefault();
       joinWithName(codeInput.value);
     }
   });
@@ -1630,7 +1671,7 @@ export function mount(container) {
   // Party games: played in this view (js/play/party-play.js).
   import("./play/party-play.js")
     .then(({ attach }) => {
-      return attach(findElement("partyPlay"), { onPartyStart, onPartyMessage, sendToParty, sendToPlayer, partyState, setPlaying });
+      return attach(findElement("partyPlay"), { onPartyStart, onPartyMessage, onPartyEnd, sendToParty, sendToPlayer, partyState, setPlaying, setFishingPond });
     })
     .catch((error) => {
       console.warn("party games failed to load:", error);
@@ -1697,6 +1738,14 @@ export function openJoin(input) {
 // (alone) also gets `realSeed`.
 export function onPartyStart(handler) {
   startHandlers.add(handler);
+  if (missedStart !== null) {
+    const detail = missedStart;
+    missedStart = null;
+    // Once whoever is asking has set up the rest.
+    queueMicrotask(() => {
+      handler(detail);
+    });
+  }
   return () => {
     return startHandlers.delete(handler);
   };
@@ -1707,6 +1756,15 @@ export function onPartyMessage(handler) {
   messageHandlers.add(handler);
   return () => {
     return messageHandlers.delete(handler);
+  };
+}
+
+// handler(text) is called on a guest's device when they are no longer in the
+// party; text says why. Returns an unsubscribe.
+export function onPartyEnd(handler) {
+  endHandlers.add(handler);
+  return () => {
+    return endHandlers.delete(handler);
   };
 }
 

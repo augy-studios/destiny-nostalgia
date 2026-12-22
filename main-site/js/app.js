@@ -122,7 +122,9 @@ function wireModals() {
     if (event.target.classList && event.target.classList.contains("modal-backdrop")) {
       clickedBackdrop = event.target;
     }
-    if (clickedBackdrop && pressStartElement === clickedBackdrop) {
+    // The second click of a double click is still about the button that opened
+    // the dialog.
+    if (clickedBackdrop && event.detail < 2 && pressStartElement === clickedBackdrop) {
       closeModal(clickedBackdrop.id);
     }
   });

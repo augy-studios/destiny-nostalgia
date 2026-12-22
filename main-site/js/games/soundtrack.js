@@ -100,7 +100,7 @@ const MOST_PER_RELEASE = 3;
 // with all five asked they come to 1250. The four besides the song come to
 // 1000, so games from before the title was asked score what they always did.
 export const PARTS = ["song", "game", "release", "year", "composers"];
-export const PART_LABELS = { song: "Song title", game: "Game", release: "Release", year: "Year it came out", composers: "Composers" };
+export const PART_LABELS = { song: "Song title", game: "Game", release: "Album", year: "Year it came out", composers: "Composers" };
 export const WEIGHTS = { song: 250, game: 150, release: 350, composers: 300, year: 200 };
 // The parts answered by picking one option.
 export const PICK_PARTS = ["game", "release", "year"];
@@ -239,13 +239,27 @@ export function composerNamesText(composerIds, added = NOTHING_ADDED) {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
+// The title of a release's album. A release that was added has only its name.
+export function albumName(release) {
+  if (release.album !== undefined) {
+    return release.album;
+  }
+  if (/^destiny/i.test(release.name)) {
+    return release.name;
+  }
+  if (release.game === "d1") {
+    return `Destiny: ${release.name}`;
+  }
+  return `Destiny 2: ${release.name}`;
+}
+
 // The words for an option of a part, from its stored value.
 export function optionLabel(part, value, added = NOTHING_ADDED) {
   if (part === "game") {
     return GAME_NAMES[value];
   }
   if (part === "release") {
-    return findRelease(value, added).name;
+    return albumName(findRelease(value, added));
   }
   return String(value);
 }
@@ -1168,10 +1182,14 @@ export function composerChipsHtml(question, picks, isMarked, isLive) {
 }
 
 // What a track is from, in the parts a line of text joins together: its
-// release, its game's name, and the year when it was asked.
+// album, its game's name when the album doesn't say it, and the year when it
+// was asked.
 export function originOf(question) {
-  const { name, game: gameId } = question.answerRelease;
-  const origin = [name, GAME_NAMES[gameId]];
+  const album = albumName(question.answerRelease);
+  const origin = [album];
+  if (!/^destiny(:| 2)/i.test(album)) {
+    origin.push(GAME_NAMES[question.answerRelease.game]);
+  }
   if (question.answerYear !== null) {
     origin.push(String(question.answerYear));
   }
