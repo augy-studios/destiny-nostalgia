@@ -8,10 +8,14 @@
 // again; the Three.js textures made from them belong to one pond's kit and
 // are freed with it (kit.dispose()).
 //
-// Sizes: 512 px squares on high quality, 256 px on medium and low (the
+// Sizes: 512 px squares on high and medium quality, 256 px on low (the
 // ground shader samples each texture at two scales, so repeats don't show).
+// The tiling ground textures also get anisotropic filtering, so they stay
+// sharp where they're seen at a slant.
 
 const CACHE_LIMIT = 28;
+// The most anisotropy each tier asks for (the renderer may allow less).
+const GROUND_ANISOTROPY = { high: 8, medium: 4, low: 2 };
 const canvasCache = new Map();
 const fieldCache = new Map();
 
@@ -191,8 +195,18 @@ function paintWrapped(canvas, paint) {
 /* Ground, mud and rock                                                 */
 /* ------------------------------------------------------------------ */
 
-// Grass seen from above: a mottled ramp, short dark and light blade strokes
-// and a few dry flecks.
+// `colour` made darker or lighter by `scale`.
+function scaleRgb(colour, scale) {
+  return [colour[0] * scale, colour[1] * scale, colour[2] * scale];
+}
+
+// Keeps a share between 0 and 1.
+function clampShare(value) {
+  return Math.min(1, Math.max(0, value));
+}
+
+// Grass seen from above: a mottled ramp under a thick coat of blade strokes,
+// the dark ones first and the lit ones over them, and a few dry flecks.
 function paintGrass(size, palette, seed) {
   const canvas = newCanvas(size, size);
   const field = noiseField(size, 8, 5, seed, false);
@@ -201,19 +215,20 @@ function paintGrass(size, palette, seed) {
   const dark = hexToRgb(palette.grassLow);
   const light = hexToRgb(palette.grassHigh);
   const dry = hexToRgb(palette.grassDry);
-  const strokes = Math.round((1500 * size * size) / (512 * 512));
+  const strokes = Math.round((9000 * size * size) / (512 * 512));
   const blades = [];
   for (let index = 0; index < strokes; index += 1) {
-    const angle = -Math.PI / 2 + (random() - 0.5) * 1.6;
-    const length = (6 + random() * 8) * (size / 512);
-    let colour = mixRgb(dark, light, random());
-    if (random() < 0.08) {
+    const angle = -Math.PI / 2 + (random() - 0.5) * 2.2;
+    const length = (9 + random() * 13) * (size / 512);
+    const layer = index / strokes;
+    let colour = mixRgb(scaleRgb(dark, 0.7 + 0.4 * layer), light, clampShare(layer * 0.9 + (random() - 0.5) * 0.7));
+    if (random() < 0.025) {
       colour = dry;
     }
     blades.push({ x: random() * size, y: random() * size, angle, length, colour, alpha: 0.35 + random() * 0.4 });
   }
   paintWrapped(canvas, function drawBlades(context, offsetX, offsetY) {
-    context.lineWidth = Math.max(1, size / 512);
+    context.lineWidth = Math.max(1, (1.6 * size) / 512);
     for (const blade of blades) {
       context.strokeStyle = rgbaText(blade.colour, blade.alpha);
       context.beginPath();
@@ -766,12 +781,17 @@ function paintLightShaft() {
 // Makes one pond's texture kit. Every method returns a Three.js texture
 // (sRGB, mipmapped) and remembers it, so kit.dispose() frees them all when
 // the pond goes. `quality` picks the painted size of the tiling textures.
-// `maximumAnisotropy` (the renderer's limit) is accepted but not used yet;
-// see wrap() for why.
+// `maximumAnisotropy` is the renderer's limit; only the ground textures use
+// anisotropic filtering.
 export function createTextureKit(THREE, quality, maximumAnisotropy) {
-  let size = 256;
-  if (quality === "high") {
-    size = 512;
+  // 1024 px on high was measured too slow to paint (about 1.4 s a pond).
+  let size = 512;
+  if (quality === "low") {
+    size = 256;
+  }
+  let groundAnisotropy = GROUND_ANISOTROPY[quality];
+  if (maximumAnisotropy !== undefined) {
+    groundAnisotropy = Math.min(groundAnisotropy, maximumAnisotropy);
   }
   const made = [];
 
@@ -779,9 +799,7 @@ export function createTextureKit(THREE, quality, maximumAnisotropy) {
   function wrap(canvas, isTiling) {
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    // No anisotropic filtering: on software rendering and weak phone GPUs
-    // it cost more than the whole old scene, and the far banks it would
-    // sharpen sit in haze anyway.
+    // No anisotropic filtering here; ground() turns it on for its own.
     texture.anisotropy = 1;
     if (isTiling) {
       texture.wrapS = THREE.RepeatWrapping;
@@ -794,6 +812,13 @@ export function createTextureKit(THREE, quality, maximumAnisotropy) {
     return texture;
   }
 
+  // A tiling ground texture: wrapped, with the tier's anisotropy.
+  function wrapGround(canvas) {
+    const texture = wrap(canvas, true);
+    texture.anisotropy = groundAnisotropy;
+    return texture;
+  }
+
   return {
     size,
     // Grass, bare dirt, mud and rock for the ground and rocks, in the
@@ -801,11 +826,11 @@ export function createTextureKit(THREE, quality, maximumAnisotropy) {
     ground(palette, seed) {
       const key = palette.grassLow + palette.dirtLow + palette.mudLow + palette.rockLow + "/" + size + "/" + seed;
       return {
-        grass: wrap(cachedCanvas("grass/" + key, function paint() { return paintGrass(size, palette, seed); }), true),
-        dirt: wrap(cachedCanvas("dirt/" + key, function paint() { return paintDirt(size, palette, seed); }), true),
-        mud: wrap(cachedCanvas("mud/" + key, function paint() { return paintMud(size, palette, seed); }), true),
-        rock: wrap(cachedCanvas("rock/" + key, function paint() { return paintRock(size, palette, seed); }), true),
-        moss: wrap(cachedCanvas("moss/" + palette.moss + "/" + size + "/" + seed, function paint() { return paintMoss(size, palette, seed); }), true),
+        grass: wrapGround(cachedCanvas("grass/" + key, function paint() { return paintGrass(size, palette, seed); })),
+        dirt: wrapGround(cachedCanvas("dirt/" + key, function paint() { return paintDirt(size, palette, seed); })),
+        mud: wrapGround(cachedCanvas("mud/" + key, function paint() { return paintMud(size, palette, seed); })),
+        rock: wrapGround(cachedCanvas("rock/" + key, function paint() { return paintRock(size, palette, seed); })),
+        moss: wrapGround(cachedCanvas("moss/" + palette.moss + "/" + size + "/" + seed, function paint() { return paintMoss(size, palette, seed); })),
         macro: this.groundMacro(seed),
       };
     },

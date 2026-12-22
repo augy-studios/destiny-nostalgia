@@ -33,23 +33,49 @@ const PICKUP_MILLISECONDS = 300;
 const REEL_MILLISECONDS = 700;
 const CAMERA_HEIGHT = 1.7;
 const CAMERA_PITCH = -0.27;
-const RENDER_SCALE_FLOOR = 0.6;
+// Sharpness. Each tier caps the device pixels drawn per CSS pixel, and the
+// whole canvas is held to about this many device pixels, so a huge desktop
+// window isn't drawn at a silly size.
+const PIXEL_RATIO_CAPS = { high: 3, medium: 2.5, low: 2 };
+const PIXEL_BUDGETS = { high: 5000000, medium: 3200000, low: 1800000 };
+// On a sharp screen (two or more device pixels per CSS pixel) the picture is
+// never drawn under this ratio, unless the low tier is still very slow.
+const SHARP_SCREEN_RATIO = 2;
+const SHARP_SCREEN_LOWEST_RATIO = 1.25;
+// How far the render scale falls. Above the low tier it stops at the soft
+// floor, and the tier's extras go before the picture gets any blockier. The
+// last floor is only for a low tier that is still very slow.
+const RENDER_SCALE_SOFT_FLOOR = 0.85;
+const RENDER_SCALE_FLOOR = 0.7;
+const RENDER_SCALE_LAST_FLOOR = 0.5;
 // Adaptive quality: how often the frame times are judged (in real time,
 // not frames, so a slow device is judged as quickly as a fast one), the
-// frame times that count as slow and fast, and how much longer than the
-// display's own shortest frame a frame must be to count as slow at all (a
-// screen held at 30 Hz, such as a phone in low-power mode, is not slow).
+// frame times that count as slow, and how much longer than the display's own
+// shortest frame a frame must be to count as slow at all (a screen held at
+// 30 Hz, such as a phone in low-power mode, is not slow).
 const QUALITY_CHECK_MILLISECONDS = 1500;
 const QUALITY_CHECK_MINIMUM_FRAMES = 6;
+const STALL_MILLISECONDS = 250;
+const STALLS_THAT_COUNT = 3;
+// A pond that has just loaded stutters while the phone gets its pictures and
+// shaders ready, so this many checks pass before anything is judged.
+const SETTLING_CHECKS = 2;
 const SLOW_FRAME_MILLISECONDS = 26;
 const TIER_SLOW_FRAME_MILLISECONDS = 30;
 const VERY_SLOW_FRAME_MILLISECONDS = 50;
-const FAST_FRAME_MILLISECONDS = 14;
 const DISPLAY_FRAME_ALLOWANCE = 1.5;
 // The shortest gap seen only tells the display's rate when it is no longer
 // than this (a display at 25 Hz or more); when every frame is slower, the
 // device itself is slow and the plain limits apply.
 const DISPLAY_FRAME_LONGEST = 40;
+// The render scale climbs back while the average frame is within this much
+// of the display's shortest, or under the fast limit. A raise followed by
+// frames longer than the second figure times the display's shortest (or the
+// fast limit, whichever is longer) is taken back, and that level isn't
+// tried again this visit.
+const KEEPING_UP_ALLOWANCE = 1.1;
+const RAISE_FAILED_ALLOWANCE = 1.25;
+const FAST_FRAME_MILLISECONDS = 18;
 
 // The files a pond needs offline besides its own images (kept by the service worker).
 export function offlineFiles() {
@@ -80,39 +106,154 @@ function lerp(from, to, blend) {
   return from + (to - from) * blend;
 }
 
-// Picks a starting quality from what the browser says about the device.
-// Adaptive resolution adjusts from there.
+// Picks a starting quality from what the browser says about the device: low
+// only for a really weak one, medium for other phones and modest computers,
+// high for the rest. Adaptive resolution adjusts from there.
 function guessQuality() {
-  let memory = navigator.deviceMemory;
-  if (memory === undefined) {
-    memory = 4;
-  }
-  let cores = navigator.hardwareConcurrency;
-  if (cores === undefined) {
-    cores = 4;
-  }
-  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
-  if (memory <= 2 || cores <= 4) {
+  const memory = navigator.deviceMemory;
+  const cores = navigator.hardwareConcurrency;
+  if ((memory !== undefined && memory <= 2) || (cores !== undefined && cores <= 2)) {
     return "low";
   }
-  if (isCoarsePointer || memory <= 4) {
+  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  // Browsers that don't report memory or cores count as having 4.
+  if (isCoarsePointer || valueOrDefault(memory, 4) <= 4 || valueOrDefault(cores, 4) <= 4) {
     return "medium";
   }
   return "high";
 }
 
-// Whether the renderer smooths its edges (multisampling). High always does.
-// Medium only on a screen of fewer than two device pixels per CSS pixel: on
-// a sharper (phone) screen the edges are already fine, and multisampling
-// was a fifth of the frame time there. Low never does.
-function wantsAntialiasing(quality) {
-  if (quality === "high") {
-    return true;
+// The pixel ratio to draw a `width` by `height` (CSS pixels) canvas at: the
+// screen's own, capped by the tier and by its pixel budget (never below 1
+// for that), then multiplied by the adaptive render scale. A sharp screen
+// keeps at least SHARP_SCREEN_LOWEST_RATIO unless `isBlockyAllowed`.
+export function pixelRatioFor(quality, devicePixelRatio, width, height, renderScale, isBlockyAllowed) {
+  let ratio = Math.min(devicePixelRatio, PIXEL_RATIO_CAPS[quality]);
+  const budget = PIXEL_BUDGETS[quality];
+  if (width * height * ratio * ratio > budget) {
+    ratio = Math.max(Math.min(ratio, 1), Math.sqrt(budget / (width * height)));
   }
-  if (quality === "medium") {
-    return window.devicePixelRatio < 2;
+  ratio = ratio * renderScale;
+  if (devicePixelRatio >= SHARP_SCREEN_RATIO && !isBlockyAllowed) {
+    ratio = Math.max(ratio, SHARP_SCREEN_LOWEST_RATIO);
   }
-  return false;
+  return ratio;
+}
+
+// A fresh record for the adaptive quality decisions of one visit.
+export function newAdaptation() {
+  return {
+    renderScale: 1,
+    // The render scale stays under this (a raise to it turned slow).
+    scaleCeiling: 2,
+    hasJustRaised: false,
+    isBlockyAllowed: false,
+    slowChecks: 0,
+    verySlowChecks: 0,
+    settlingChecks: SETTLING_CHECKS,
+  };
+}
+
+// Judges one batch of frames and updates `adaptation`. `sample` is
+// { quality, averageGap, averageWork, shortestFrame }, in milliseconds.
+// Answers "downgrade" (drop a quality tier), "resize" (the render scale
+// changed) or null (leave things as they are). A gap only counts as slow
+// when it is clearly longer than the display's own shortest frame, so a
+// screen held at 30 Hz is left alone, unless the work in the frame itself
+// (moving and drawing) is that slow.
+export function judgeFrames(adaptation, sample) {
+  const isDisplayKnown = sample.shortestFrame <= DISPLAY_FRAME_LONGEST;
+  let displayFloor = 0;
+  if (isDisplayKnown) {
+    displayFloor = sample.shortestFrame * DISPLAY_FRAME_ALLOWANCE;
+  }
+  // Judged on the gap, or on the work alone when that is slower.
+  function isSlowerThan(limit) {
+    if (sample.averageWork > limit) {
+      return true;
+    }
+    return sample.averageGap > Math.max(limit, displayFloor);
+  }
+  if (adaptation.settlingChecks > 0) {
+    adaptation.settlingChecks = adaptation.settlingChecks - 1;
+    return null;
+  }
+  const hasJustRaised = adaptation.hasJustRaised;
+  adaptation.hasJustRaised = false;
+  // Very slow twice running: step the quality down at once, wherever the
+  // render scale is. With nothing left to drop, let the picture get blockier.
+  if (isSlowerThan(VERY_SLOW_FRAME_MILLISECONDS)) {
+    adaptation.verySlowChecks = adaptation.verySlowChecks + 1;
+    if (adaptation.verySlowChecks >= 2) {
+      if (sample.quality !== "low") {
+        adaptation.verySlowChecks = 0;
+        adaptation.slowChecks = 0;
+        return "downgrade";
+      }
+      if (adaptation.renderScale <= RENDER_SCALE_FLOOR) {
+        adaptation.isBlockyAllowed = true;
+      }
+    }
+  } else {
+    adaptation.verySlowChecks = 0;
+  }
+  // The last raise didn't keep up: take it back for good.
+  let isRaiseFailed = false;
+  if (hasJustRaised) {
+    let limit = FAST_FRAME_MILLISECONDS * RAISE_FAILED_ALLOWANCE;
+    if (isDisplayKnown) {
+      // Never stricter than the fast limit: one odd short gap says little.
+      limit = Math.max(limit, sample.shortestFrame * RAISE_FAILED_ALLOWANCE);
+    }
+    isRaiseFailed = sample.averageGap > limit;
+  }
+  if (isRaiseFailed) {
+    adaptation.scaleCeiling = adaptation.renderScale;
+    adaptation.renderScale = roundScale(adaptation.renderScale - 0.05);
+    return "resize";
+  }
+  let floor = RENDER_SCALE_SOFT_FLOOR;
+  if (sample.quality === "low") {
+    floor = RENDER_SCALE_FLOOR;
+    if (adaptation.isBlockyAllowed) {
+      floor = RENDER_SCALE_LAST_FLOOR;
+    }
+  }
+  // Still slow at the floor for two checks in a row (three seconds): step
+  // the quality down a tier. The tier never goes back up in the same visit,
+  // so it can't flip-flop.
+  if (sample.quality !== "low" && adaptation.renderScale <= floor && isSlowerThan(TIER_SLOW_FRAME_MILLISECONDS)) {
+    adaptation.slowChecks = adaptation.slowChecks + 1;
+    if (adaptation.slowChecks >= 2) {
+      adaptation.slowChecks = 0;
+      return "downgrade";
+    }
+    return null;
+  }
+  adaptation.slowChecks = 0;
+  if (isSlowerThan(SLOW_FRAME_MILLISECONDS)) {
+    if (adaptation.renderScale <= floor) {
+      return null;
+    }
+    adaptation.renderScale = roundScale(Math.max(floor, adaptation.renderScale - 0.1));
+    return "resize";
+  }
+  let isKeepingUp = sample.averageGap < FAST_FRAME_MILLISECONDS;
+  if (isDisplayKnown && sample.averageGap <= sample.shortestFrame * KEEPING_UP_ALLOWANCE) {
+    isKeepingUp = true;
+  }
+  const raised = roundScale(Math.min(1, adaptation.renderScale + 0.05));
+  if (isKeepingUp && raised > adaptation.renderScale && raised < adaptation.scaleCeiling) {
+    adaptation.renderScale = raised;
+    adaptation.hasJustRaised = true;
+    return "resize";
+  }
+  return null;
+}
+
+// Rounds a render scale to hundredths, so steps don't drift.
+function roundScale(scale) {
+  return Math.round(scale * 100) / 100;
 }
 
 // Whether this browser can open a WebGL 2 context at all (Three.js needs it).
@@ -416,7 +557,7 @@ async function createWebGlView(THREE, container, settings, startReduced, onGiveU
   const startUpCleanups = [];
   let renderer = null;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: wantsAntialiasing(settings.quality), alpha: false, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
     renderer.domElement.setAttribute("aria-hidden", "true");
     renderer.domElement.className = "fishing-canvas";
     wrapper.appendChild(renderer.domElement);
@@ -505,10 +646,9 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     lastWorkMilliseconds: 0,
     totalSeconds: 0,
     awakeUntil: 0,
-    renderScale: 1,
+    adaptation: newAdaptation(),
+    stallsInARow: 0,
     averageFrameMilliseconds: 16,
-    slowChecks: 0,
-    verySlowChecks: 0,
     checkStartedAt: 0,
     checkFrameSum: 0,
     checkWorkSum: 0,
@@ -546,17 +686,6 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
 
   /* Sizing. */
 
-  // The highest pixel ratio this quality allows.
-  function pixelRatioCap() {
-    if (settings.quality === "high") {
-      return 2;
-    }
-    if (settings.quality === "medium") {
-      return 1.5;
-    }
-    return 1;
-  }
-
   // Fits the canvas to the container and tells the camera and gear.
   function resize() {
     const box = container.getBoundingClientRect();
@@ -564,7 +693,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     const height = Math.max(Math.round(box.height), 1);
     state.width = width;
     state.height = height;
-    const ratio = Math.min(window.devicePixelRatio, pixelRatioCap()) * state.renderScale;
+    const ratio = pixelRatioFor(settings.quality, window.devicePixelRatio, width, height, state.adaptation.renderScale, state.adaptation.isBlockyAllowed);
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
@@ -596,6 +725,8 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       state.pond.dispose();
     }
     state.pondId = pondId;
+    state.adaptation.settlingChecks = SETTLING_CHECKS;
+    state.adaptation.hasJustRaised = false;
     const pond = buildPond(THREE, pondId, { quality: settings.quality, imageBase: settings.imageBase, isReducedMotion: state.isReduced, maximumAnisotropy: renderer.capabilities.getMaxAnisotropy() });
     state.pond = pond;
     scene.add(pond.group);
@@ -901,11 +1032,9 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
   }
 
   // Lowers the render scale when frames are slow and raises it again when
-  // fast; when even the lowest render scale is too slow, steps the quality
-  // down a tier. Frames are judged every QUALITY_CHECK_MILLISECONDS on their
-  // average gap. A gap only counts as slow when it is clearly longer than the
-  // display's own shortest frame, so a screen held at 30 Hz is left alone,
-  // unless the work in the frame itself (moving and drawing) is that slow.
+  // they keep up with the display; when lowering it isn't enough, steps the
+  // quality down a tier (judgeFrames). Frames are judged every
+  // QUALITY_CHECK_MILLISECONDS on their average gap.
   // `frameMilliseconds` is the gap since the last frame, or -1 for the first.
   function adaptResolution(frameMilliseconds) {
     if (state.isReduced || frameMilliseconds <= 0) {
@@ -916,8 +1045,14 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     }
     state.averageFrameMilliseconds = state.averageFrameMilliseconds * 0.92 + frameMilliseconds * 0.08;
     // A gap over a quarter of a second is a stall (a shader compiling, the
-    // tab coming back), not the frame rate.
-    if (frameMilliseconds < 250) {
+    // tab coming back), not the frame rate, unless they keep on coming: then
+    // the device really is that slow.
+    if (frameMilliseconds < STALL_MILLISECONDS) {
+      state.stallsInARow = 0;
+    } else {
+      state.stallsInARow = state.stallsInARow + 1;
+    }
+    if (state.stallsInARow === 0 || state.stallsInARow >= STALLS_THAT_COUNT) {
       state.checkFrameSum = state.checkFrameSum + frameMilliseconds;
       state.checkWorkSum = state.checkWorkSum + state.lastWorkMilliseconds;
       state.checkFrameCount = state.checkFrameCount + 1;
@@ -936,50 +1071,10 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     state.checkFrameSum = 0;
     state.checkWorkSum = 0;
     state.checkFrameCount = 0;
-    // How slow a frame must be to count, for this display.
-    let displayFloor = 0;
-    if (state.shortestFrameMilliseconds <= DISPLAY_FRAME_LONGEST) {
-      displayFloor = state.shortestFrameMilliseconds * DISPLAY_FRAME_ALLOWANCE;
-    }
-    // Judged on the gap, or on the work alone when that is slower.
-    function isSlowerThan(limit) {
-      if (averageWork > limit) {
-        return true;
-      }
-      return averageGap > Math.max(limit, displayFloor);
-    }
-    // Very slow: step the quality down at once, wherever the render scale is.
-    if (isSlowerThan(VERY_SLOW_FRAME_MILLISECONDS)) {
-      state.verySlowChecks = state.verySlowChecks + 1;
-      if (state.verySlowChecks >= 2) {
-        state.verySlowChecks = 0;
-        state.slowChecks = 0;
-        downgradeQuality();
-        return;
-      }
-    } else {
-      state.verySlowChecks = 0;
-    }
-    // Still slow at the lowest render scale for two checks in a row (three
-    // seconds): step the quality down a tier. Never back up in the same
-    // visit, so it can't flip-flop.
-    if (state.renderScale <= RENDER_SCALE_FLOOR && isSlowerThan(TIER_SLOW_FRAME_MILLISECONDS)) {
-      state.slowChecks = state.slowChecks + 1;
-      if (state.slowChecks >= 2) {
-        state.slowChecks = 0;
-        downgradeQuality();
-      }
-      return;
-    }
-    state.slowChecks = 0;
-    let nextScale = state.renderScale;
-    if (isSlowerThan(SLOW_FRAME_MILLISECONDS) && state.renderScale > RENDER_SCALE_FLOOR) {
-      nextScale = Math.max(RENDER_SCALE_FLOOR, state.renderScale - 0.1);
-    } else if (averageGap < FAST_FRAME_MILLISECONDS && state.renderScale < 1) {
-      nextScale = Math.min(1, state.renderScale + 0.05);
-    }
-    if (nextScale !== state.renderScale) {
-      state.renderScale = nextScale;
+    const action = judgeFrames(state.adaptation, { quality: settings.quality, averageGap, averageWork, shortestFrame: state.shortestFrameMilliseconds });
+    if (action === "downgrade") {
+      downgradeQuality();
+    } else if (action === "resize") {
       resize();
     }
   }
@@ -990,7 +1085,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
   // reeds at once; the pond itself is then rebuilt at the new tier (fewer
   // trees, a coarser ground, no shadows on low) at the next quiet moment,
   // when no line is out and no fish is on show. The render scale is kept,
-  // and climbs back by itself if frames are now fast.
+  // and climbs back by itself if frames now keep up.
   function downgradeQuality() {
     let nextQuality = settings.quality;
     if (settings.quality === "high") {
@@ -1026,6 +1121,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     state.isPondRebuildWanted = false;
     loadPond(state.pondId);
     // The rebuild itself is a stall; the next check starts afresh.
+    state.adaptation.hasJustRaised = false;
     state.checkStartedAt = 0;
     state.checkFrameSum = 0;
     state.checkWorkSum = 0;
@@ -1057,6 +1153,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       return;
     }
     state.lastTime = 0;
+    state.adaptation.hasJustRaised = false;
     state.checkStartedAt = 0;
     state.checkFrameSum = 0;
     state.checkWorkSum = 0;
@@ -1321,7 +1418,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       return {
         isWebGl: true,
         quality: settings.quality,
-        renderScale: state.renderScale,
+        renderScale: state.adaptation.renderScale,
         triangles: information.render.triangles,
         drawCalls: information.render.calls,
         geometries: information.memory.geometries,

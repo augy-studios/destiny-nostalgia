@@ -15,7 +15,7 @@ code, not shipped as files.
 
 | File | Made from (in uwuStack) | Cut | Size | Used for |
 |---|---|---|---|---|
-| `water-lap.mp3` | `haishui.wav` | 0.50 to 9.50 s, stereo, 64 kb/s. Looped from 0.25 to 8.75 s with a 1.5 s crossfade (uwuStack's `WaterLoop.wav`) | 9.0 s, 73 KB | The water lapping at every pond, in two layers at different speeds and filters for each pond |
+| `water-lap.mp3` | `haishui.wav` | 0.50 to 9.50 s, stereo, 64 kb/s. Looped from 0.25 to 8.75 s with a 1.5 s crossfade (uwuStack's `WaterLoop.wav`) | 9.0 s, 73 KB | The water lapping at every pond, in two layers at different speeds and filters for each pond. Also the waves breaking on the near shore: single laps at 3.66 to 4.95 s, 7.46 to 8.56 s and 5.80 to 7.10 s, taken in turn (`WAVE_CUTS`) |
 | `rain.mp3` | `Rain.mp3` ("rain sound effect", SoundBible.com) | whole, 64 kb/s, with a 150 Hz highpass (the rumble below it was half the file's energy and the playback chain cuts it anyway) and the swell between about 4.5 and 11 s eased down to the level around it with a slow gain envelope, so the loop no longer surges every 14 s. Looped from 0.1 to 15.8 s with a 2 s crossfade (`RainLoop.wav`) | 15.9 s, 127 KB | The rain loop, light rain and storm |
 | `storm.mp3` | `RainAndThunder.mp3` | 1.9 to 15.4 s, 64 kb/s. Thunder rolls at 0.3 to 5.5 s and 8.4 to 13.3 s (`Thunder2.wav`, `Thunder3.wav`); the heavy rain bed between them, 3.7 to 8.3 s, looped with a 1 s crossfade | 13.5 s, 108 KB | Thunder takes 2 and 3, and the storm's heavy rain |
 | `thunder-clap.mp3` | `Thunder.mp3` | from 0.30 s, 80 kb/s. The take is 0.15 to 6.80 s (`Thunder1.wav`) | 6.9 s, 69 KB | Thunder take 1 |

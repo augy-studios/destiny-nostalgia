@@ -13,6 +13,10 @@ import { BADGES, JOURNAL_STORAGE_KEY, JOURNAL_WEATHER_STORAGE_KEY, createJournal
 import { PARTY_MESSAGE_KINDS, catchMessage, focusMessage, pondMessage, readCatchMessage, readFocusMessage, readPondMessage } from "../main-site/js/fishing/party-wire.js";
 import { ACTIVITY_BITE_SCALE, ACTIVITY_SHIFT, FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
 import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing/session.js";
+import { judgeFrames, newAdaptation, pixelRatioFor } from "../main-site/js/fishing/scene.js";
+import { BEACH_LENGTH, BEACH_RISE, SHELF_DROP, SHORE_GLSL, beachHeight, nearLineAt, shoreBeat, shoreInward, shoreWaveSize } from "../main-site/js/fishing/scene-shore.js";
+import { WATER_LEVEL, makeHeightField } from "../main-site/js/fishing/scene-terrain.js";
+import { WATER_EVENTS as SCENE_EVENTS, WATER_LOOKS, createWater, onWaterEvent } from "../main-site/js/fishing/scene-water.js";
 import { FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, connectWeather, createWeather, flashOf, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
 
 const rootFolder = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -1323,6 +1327,89 @@ if (process.argv.includes("--with-site")) {
     other.destroy();
   }
   assert.deepEqual(rarities, ["uncommon", "rare"]);
+}
+
+/* 13. The shore: the beach, its waves and the rain that lands there. */
+
+{ // the beach climbs steadily from under the water to the level bank, and never jumps
+  assert.equal(beachHeight(0), 0);
+  assert.ok(Math.abs(beachHeight(-BEACH_LENGTH) - BEACH_RISE) < 1e-9 && Math.abs(beachHeight(99) + SHELF_DROP) < 1e-9);
+  for (let inward = -2; inward < 2; inward += 0.05) {
+    assert.ok(beachHeight(inward) >= beachHeight(inward + 0.05) && beachHeight(inward) - beachHeight(inward + 0.05) < 0.03);
+  }
+}
+for (const pond of PONDS) { // the ground and the water agree on the shore at every pond, and the fish still lies on level ground
+  const look = WATER_LOOKS[pond.id];
+  const outline = { centreX: look.pondCentre[0], centreZ: look.pondCentre[1], radiusX: look.pondRadii[0], radiusZ: look.pondRadii[1], seed: look.pondSeed };
+  const field = makeHeightField({ seed: look.pondSeed, pondDepth: 3, hillHeight: 4, bumpHeight: 0.4 });
+  for (let pointX = -30; pointX <= 30; pointX += 1.5) {
+    for (let pointZ = 0; pointZ >= -46; pointZ -= 0.5) {
+      const inward = shoreInward(pointX, pointZ, outline);
+      assert.equal(field.shoreDistance(pointX, pointZ), -inward);
+      if (inward > 0.05) {
+        assert.ok(field.heightAt(pointX, pointZ) < WATER_LEVEL, "the bed is under the water");
+      }
+    }
+  }
+  for (let pointX = -1; pointX <= 1; pointX += 0.25) {
+    assert.ok(Math.abs(field.heightAt(pointX, -2.3)) < 0.02, "level where the fish lies");
+    // Joined smoothly to the oval, so the edge is where the line says or a little nearer in.
+    assert.ok(shoreInward(pointX, nearLineAt(pointX, look.pondSeed) + 0.02, outline) < 0);
+  }
+  // the highest wave in the wildest storm still stops short of the level bank
+  assert.ok(look.shoreWave[2] * (1 + 1.8 * 0.35) + 0.04 < BEACH_LENGTH);
+  for (let index = 0; index < 50; index += 1) {
+    const size = shoreWaveSize(index, look.pondSeed);
+    assert.ok(size >= 0.6 && size <= 1);
+  }
+  assert.ok(shoreBeat(0, -4, 20 + look.shoreWave[0], look.shoreWave[0], look.pondSeed) - shoreBeat(0, -4, 20, look.shoreWave[0], look.pondSeed) - 1 < 1e-9);
+}
+{ // each wave is heard once, in time with the waves drawn, and never with less movement on
+  assert.ok(SCENE_EVENTS.includes("wave-breaks"));
+  assert.ok(SHORE_GLSL.includes("void waterShoreWave("));
+  assert.equal(typeof createWater, "function");
+  assert.equal(typeof onWaterEvent, "function");
+  const weatherSource = readFileSync(join(siteFolder, "js/fishing/scene-weather.js"), "utf8");
+  assert.ok(!weatherSource.includes("rainHit"), "a drop's own ring is the only ring it makes");
+  assert.ok(!/landing\s*=[^;]*uWind/.test(weatherSource), "the wind never moves where a drop lands");
+}
+
+/* 14. Sharpness: phones get a sharp picture, and it comes back after a slow start. */
+
+{ // a phone's stage is drawn at 2.5 times its size (it was 1), and a huge window stays inside its budget
+  assert.equal(pixelRatioFor("medium", 3, 360, 560, 1, false), 2.5);
+  assert.equal(pixelRatioFor("low", 3, 360, 560, 1, false), 2);
+  assert.equal(pixelRatioFor("high", 1, 1280, 700, 1, false), 1);
+  assert.ok(pixelRatioFor("low", 3, 360, 560, 0.5, false) >= 1.25);
+  const ratio = pixelRatioFor("high", 3, 2200, 1200, 1, false);
+  assert.ok(2200 * 1200 * ratio * ratio < 5000001);
+}
+{ // runs the checks for a phone whose frames take `gapFor(check)`; answers the tier and scale it ends at
+  function settle(gapFor, shortestFrame, checks) {
+    const adaptation = newAdaptation();
+    let quality = "medium";
+    let changes = 0;
+    for (let check = 0; check < checks; check += 1) {
+      const averageGap = gapFor(check);
+      const action = judgeFrames(adaptation, { quality, averageGap, averageWork: 5, shortestFrame });
+      if (action === "downgrade") {
+        quality = "low";
+      }
+      if (action !== null && check > checks / 2) {
+        changes += 1;
+      }
+    }
+    return { quality, scale: adaptation.renderScale, changes };
+  }
+  const sharp = { quality: "medium", scale: 1, changes: 0 };
+  assert.deepEqual(settle(() => { return 16.7; }, 16.6, 100), sharp);
+  assert.deepEqual(settle(() => { return 33.4; }, 33.2, 100), sharp, "low-power mode isn't slow");
+  assert.deepEqual(settle((check) => { return check < 2 ? 90 : 16.7; }, 16.6, 100), sharp, "a stutter while the pond loads costs nothing");
+  // slow for a while, then fine: the sharpness climbs back, even if one odd frame came early
+  for (const shortest of [16.6, 12, 8.3]) {
+    assert.deepEqual(settle((check) => { return check < 4 ? 28 : 16.7; }, shortest, 200), sharp);
+  }
+  assert.equal(settle(() => { return 60; }, 40.1, 60).quality, "low", "a slow phone still gets the lighter pond");
 }
 
 console.log("fishing: ok");

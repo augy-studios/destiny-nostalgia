@@ -491,18 +491,87 @@
 /* ---------- phones ---------- */
 
 @media (max-width: 700px) {
-  .fishing-stage { aspect-ratio: auto; height: 70vh; min-height: 460px; }
-  .fishing-meter { top: 112px; bottom: 130px; width: 40px; padding: 6px 4px; }
+  /* the rem part makes the stage much taller when the player's text is bigger */
+  .fishing-stage { aspect-ratio: auto; height: 70vh; min-height: max(460px, calc(40rem - 180px)); }
   .fishing-meter-label { display: none; }
-  .fishing-status { top: 112px; left: 60px; right: 10px; transform: none; max-width: none; border-radius: 14px; font-size: 0.95rem; }
-  .fishing-card { left: 60px; width: calc(100% - 70px); bottom: 128px; }
-  .fishing-feed { width: 70%; top: 170px; right: 10px; }
-  .fishing-hud-top { flex-wrap: wrap; }
   /* room for the "Increased activity" line without pushing Journal and Sound down */
   .fishing-hud .fishing-pond-button { padding-top: 3px; padding-bottom: 3px; }
-  /* a short volume slider, so Journal and Sound stay on one row above the status line */
+  /* a short volume slider, so Journal and Sound stay on one row where they fit */
   .fishing-hud .volume-slider { min-width: 60px; max-width: 84px; }
   .fishing-progress-row { grid-template-columns: 90px 1fr auto; }
+}
+
+/* Small screens, upright or sideways: the HUD is one grid, so each piece
+   takes the room it needs and pushes the others along instead of covering
+   them, however tall the top row or the status line gets. The feed gets
+   whatever height is left, and hides its oldest pop-ups first. */
+@media (max-width: 700px), (max-width: 950px) and (max-height: 500px) {
+  .fishing-hud {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) minmax(0, auto) auto;
+    grid-template-areas:
+      "top top"
+      "meter status"
+      "meter feed"
+      "card card"
+      "action action";
+    gap: 8px;
+    padding: 10px 10px 14px;
+  }
+  .fishing-hud-top { grid-area: top; position: static; flex-wrap: wrap; justify-content: flex-end; }
+  .fishing-pond-menu { margin-right: auto; }
+  /* the open pond menu fits inside the stage, and scrolls when it's taller */
+  .fishing-stage { container-type: size; }
+  .fishing-menu {
+    width: min(320px, 100cqw - 20px);
+    max-height: calc(100cqh - 74px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+  /* Journal and Sound wrap one at a time, so only Sound drops to a second row */
+  .fishing-hud-right { display: contents; }
+  .fishing-meter { grid-area: meter; position: static; width: 40px; min-height: 0; overflow: hidden; padding: 6px 4px; }
+  .fishing-status { grid-area: status; position: static; transform: none; max-width: none; border-radius: 14px; font-size: 0.95rem; }
+  .fishing-feed {
+    grid-area: feed;
+    position: static;
+    justify-self: end;
+    justify-content: flex-end;
+    width: min(440px, 100%);
+    min-height: 0;
+    overflow: hidden;
+    /* a pop-up that only partly fits fades out instead of being sliced */
+    -webkit-mask-image: linear-gradient(transparent, #000 16px);
+    mask-image: linear-gradient(transparent, #000 16px);
+  }
+  .fishing-feed-item { flex-shrink: 0; }
+  .fishing-card { grid-area: card; position: static; align-self: end; width: auto; min-height: 0; max-height: 100%; overflow-y: auto; }
+  .fishing-action-wrap { grid-area: action; position: static; justify-self: center; transform: none; }
+}
+
+/* Narrow phones: a smaller fish picture, so the catch card stays short. */
+@media (max-width: 400px) {
+  .fishing-stage { min-height: max(520px, calc(45rem - 200px)); }
+  .fishing-card { gap: 8px; padding: 8px; }
+  .fishing-card-picture, .fishing-card-picture img { width: 52px; }
+}
+
+/* Phones held sideways are wide but short, so the main button moves to the
+   right, beside the catch card. */
+@media (max-width: 950px) and (max-height: 500px) and (orientation: landscape) {
+  .fishing-hud {
+    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "top top top"
+      "meter status feed"
+      "meter card feed"
+      "meter card action";
+  }
+  .fishing-status { align-self: start; }
+  .fishing-action-wrap { align-self: end; }
 }
 
 /* ---------- less movement ---------- */

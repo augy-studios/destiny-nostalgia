@@ -328,6 +328,9 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     if (event.name === "fish-leaves-water") {
       details.weight = landingWeight;
     }
+    if (event.name === "wave-breaks") {
+      details.strength = event.strength;
+    }
     sounds.handleWaterEvent(event.name, details);
   }
 

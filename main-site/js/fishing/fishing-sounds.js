@@ -124,42 +124,57 @@ export const SPLASH_CUTS = {
   drops: [[0.99, 1.05], [1.13, 1.17], [1.2, 1.24], [1.34, 1.39]]
 };
 
+// The single laps in water-lap.mp3 that play when a wave breaks on the near
+// shore, as [from, to, level]: from and to in seconds of the shipped file
+// (each starts at a lap's swell and runs through its wash back), level evens
+// out how loud the three are. Taken in turn, so never the same twice running.
+export const WAVE_CUTS = [
+  [3.66, 4.95, 0.7],
+  [7.46, 8.56, 1.15],
+  [5.8, 7.1, 1.2]
+];
+
 // The water's sound at each pond. Each layer is the lapping loop at its own
 // speed (rate, which lowers the pitch too), dulled by a lowpass (cutoff,
 // Hz), at its own level (gain) and place (pan, -1 left to 1 right), started
 // part of the way through (offset, 0 to 1 of the loop) so two layers never
 // wash in together. echo is the Cistern's rock basin. drips and bubbles are
 // the odd sound now and then, every minimum to maximum milliseconds.
+// wave shapes the waves breaking on the near shore: rate (speed and pitch),
+// cutoff (Hz) and level. The layers are kept soft so those waves lead.
 // rainShelf lifts the rain's top end (dB) for rain on leaves.
 export const POND_AMBIENCE = {
   edz: {
     layers: [
-      { rate: 1, cutoff: 2600, gain: 0.42, pan: 0, offset: 0 },
-      { rate: 0.93, cutoff: 900, gain: 0.22, pan: 0.3, offset: 0.5 }
+      { rate: 1, cutoff: 2600, gain: 0.28, pan: 0, offset: 0 },
+      { rate: 0.93, cutoff: 900, gain: 0.15, pan: 0.3, offset: 0.5 }
     ],
     echo: null,
     drips: null,
     bubbles: null,
+    wave: { rate: 1, cutoff: 5000, level: 1 },
     rainShelf: 2
   },
   nessus: {
     layers: [
-      { rate: 0.88, cutoff: 1800, gain: 0.4, pan: 0, offset: 0 },
-      { rate: 0.8, cutoff: 600, gain: 0.18, pan: -0.2, offset: 0.5 }
+      { rate: 0.88, cutoff: 1800, gain: 0.27, pan: 0, offset: 0 },
+      { rate: 0.8, cutoff: 600, gain: 0.12, pan: -0.2, offset: 0.5 }
     ],
     echo: { delaySeconds: 0.19, feedback: 0.28, cutoff: 1500, wet: 0.25 },
     drips: { minimumMilliseconds: 3000, maximumMilliseconds: 8000 },
     bubbles: null,
+    wave: { rate: 0.94, cutoff: 3600, level: 0.9 },
     rainShelf: 0
   },
   "throne-world": {
     layers: [
-      { rate: 0.8, cutoff: 1100, gain: 0.5, pan: 0, offset: 0 },
-      { rate: 0.72, cutoff: 450, gain: 0.2, pan: 0.15, offset: 0.5 }
+      { rate: 0.8, cutoff: 1100, gain: 0.33, pan: 0, offset: 0 },
+      { rate: 0.72, cutoff: 450, gain: 0.13, pan: 0.15, offset: 0.5 }
     ],
     echo: null,
     drips: null,
     bubbles: { minimumMilliseconds: 4000, maximumMilliseconds: 9000 },
+    wave: { rate: 0.85, cutoff: 2200, level: 1.1 },
     rainShelf: 0
   }
 };
@@ -204,6 +219,25 @@ export const WEATHER_SOUND = {
   releaseMilliseconds: 5000
 };
 
+// A wave breaking on the near shore.
+//   level         the lap's level before WAVE_CUTS, the pond and the strength
+//   weakest       the share of that level a wave of strength 0 gets
+//   slapStrength  waves this big or bigger add a dulled slap from splash.mp3
+//   slapLevel, slapCutoff   how loud and how dull that slap is
+//   hissLevel     the soft hiss as the water drains back
+//   hissDelaySeconds        when it starts, about as the wave turns
+//   rainQuieten   the share taken off under full rain, so it doesn't clutter
+export const WAVE_SOUND = {
+  level: 0.45,
+  weakest: 0.55,
+  slapStrength: 0.55,
+  slapLevel: 0.22,
+  slapCutoff: 1600,
+  hissLevel: 0.012,
+  hissDelaySeconds: 0.9,
+  rainQuieten: 0.5
+};
+
 // Thunder, as uwuStack has it: the loudest a near roll gets, and how long
 // after a lightning flash it arrives (more the further off the strike).
 export const THUNDER_GAIN = 0.5;
@@ -216,6 +250,7 @@ export const THUNDER_DELAY_SPREAD_MILLISECONDS = 2800;
 //   weight    0 to 1, the fish's weight on its scale (fish-leaves-water)
 //   perfect   true for a Perfect Catch (hooked)
 //   reducedMotion  true when the fish doesn't flop (fish-lands)
+//   strength  0 to 1, how big the wave is (wave-breaks)
 export const WATER_EVENTS = [
   "lure-lands",
   "bobber-bob",
@@ -228,13 +263,14 @@ export const WATER_EVENTS = [
   "reel-in",
   "pickup",
   "ambient-ripple",
-  "distant-splash"
+  "distant-splash",
+  "wave-breaks"
 ];
 
 // The water moments scene-water.js's onWaterEvent sends. Until it's wired
 // (setWaterEventsFromScene(true)), play() makes these from the session's
 // events instead.
-export const SCENE_WATER_EVENTS = ["lure-lands", "bobber-bob", "bite", "hooked", "fish-leaves-water", "fish-lands"];
+export const SCENE_WATER_EVENTS = ["lure-lands", "bobber-bob", "bite", "hooked", "fish-leaves-water", "fish-lands", "wave-breaks"];
 
 // The master level (uwuStack's), and how many one-shots may sound at once
 // on each quality (quiet ones like rain drops are skipped past the limit).
@@ -459,6 +495,7 @@ export function createFishingSounds(options) {
   let hasStartedLoading = false;
   let hasGestureListeners = false;
   let thunderTakeIndex = 0;
+  let waveCutIndex = 0;
 
   // Decoded recordings by key, the promises of those still loading, and
   // the keys that couldn't load (their stand-in plays instead).
@@ -956,9 +993,13 @@ export function createFishingSounds(options) {
   }
 
   // The way into the effects for a sound placed by details: panned, and
-  // quieter and duller the further off it is.
-  function placedDestination(voice, details) {
+  // quieter and duller the further off it is. into is the node to feed
+  // instead of the effects, when given.
+  function placedDestination(voice, details, into) {
     let destination = effectsBus;
+    if (into !== undefined) {
+      destination = into;
+    }
     const distance = clampNumber(details.distance, 0, 100, 0);
     if (distance > 0) {
       const distant = far(distance);
@@ -1037,7 +1078,8 @@ export function createFishingSounds(options) {
 
   // A burst of filtered noise: a click, a slap, a hiss (uwuStack's burst).
   // settings: level, decay, attack, type, frequency, q, kind ("white" or
-  // "brown"), destination. Returns the filter, so a caller can sweep it.
+  // "brown"), offset (seconds into the noise, random if not given),
+  // destination. Returns the filter, so a caller can sweep it.
   function burst(voice, at, settings) {
     let attack = 0.0008;
     if (typeof settings.attack === "number") {
@@ -1060,7 +1102,11 @@ export function createFishingSounds(options) {
     source.connect(filter);
     filter.connect(gain);
     gain.connect(settings.destination);
-    source.start(at, Math.random());
+    let offset = Math.random();
+    if (typeof settings.offset === "number") {
+      offset = settings.offset;
+    }
+    source.start(at, offset);
     source.stop(at + attack + settings.decay * 7);
     return filter;
   }
@@ -1143,11 +1189,11 @@ export function createFishingSounds(options) {
     lowpass.frequency.value = 520;
     lowpass.Q.value = 0.8;
     const swell = context.createGain();
-    swell.gain.value = 0.6;
+    swell.gain.value = 0.4;
     const swellWave = context.createOscillator();
     swellWave.frequency.value = 0.32;
     const swellDepth = context.createGain();
-    swellDepth.gain.value = 0.4;
+    swellDepth.gain.value = 0.27;
     swellWave.connect(swellDepth);
     swellDepth.connect(swell.gain);
     const cutoffWave = context.createOscillator();
@@ -1462,6 +1508,31 @@ export function createFishingSounds(options) {
     }
   }
 
+  // A small wave breaking on the near shore: one lap from the water
+  // recording, a dulled slap when it's a big one, and a soft hiss as it
+  // drains back. It plays through the pond's own water, so it gets the
+  // Cistern's echo and the rain's easing, and stops with the pond.
+  function soundWaveBreaks(voice, details) {
+    const pond = ambience.recipe.wave;
+    const strength = clampNumber(details.strength, 0, 1, 0.5);
+    const rain = 1 - WAVE_SOUND.rainQuieten * wantedWeather.rainLevel;
+    const scale = (WAVE_SOUND.weakest + (1 - WAVE_SOUND.weakest) * strength) * pond.level * rain;
+    const placed = placedDestination(voice, details, ambience.input);
+    const destination = makeFilter(voice, "lowpass", pond.cutoff, 0.7, placed);
+    const cut = WAVE_CUTS[waveCutIndex % WAVE_CUTS.length];
+    waveCutIndex = waveCutIndex + 1;
+    const rate = pond.rate * jitter(0.08);
+    const at = context.currentTime;
+    if (!playCut(voice, "waterLap", cut, { rate: rate, level: WAVE_SOUND.level * cut[2] * scale, destination: destination, fadeSeconds: 0.5 })) {
+      burst(voice, at, { level: 0.22 * scale, decay: 0.22, attack: 0.04, type: "lowpass", frequency: 800, q: 0.6, kind: "brown", offset: 0, destination: destination });
+    }
+    if (strength >= WAVE_SOUND.slapStrength) {
+      const dull = makeFilter(voice, "lowpass", WAVE_SOUND.slapCutoff, 0.7, destination);
+      playCut(voice, "splash", SPLASH_CUTS.crown, { rate: rate, level: WAVE_SOUND.slapLevel * strength * scale, destination: dull, fadeSeconds: 0.12 });
+    }
+    burst(voice, at + WAVE_SOUND.hissDelaySeconds, { level: WAVE_SOUND.hissLevel * scale, decay: 0.22, attack: 0.6, type: "bandpass", frequency: 2600 * pond.rate, q: 0.6, offset: 0, destination: destination });
+  }
+
   // Each water moment's sound, and whether it's quiet (skipped when too
   // many sounds are playing).
   const WATER_SOUNDS = {
@@ -1476,7 +1547,8 @@ export function createFishingSounds(options) {
     "reel-in": { play: soundReelIn, isQuiet: true },
     pickup: { play: soundPickup, isQuiet: true },
     "ambient-ripple": { play: soundAmbientRipple, isQuiet: true },
-    "distant-splash": { play: soundDistantSplash, isQuiet: false }
+    "distant-splash": { play: soundDistantSplash, isQuiet: false },
+    "wave-breaks": { play: soundWaveBreaks, isQuiet: true }
   };
 
   // True when the fish shouldn't flop: the details say so, or the player
@@ -1503,6 +1575,10 @@ export function createFishingSounds(options) {
     }
     ensureContext();
     if (!isReady()) {
+      return;
+    }
+    // A wave belongs to the pond's water, so there's none away from a pond.
+    if (eventName === "wave-breaks" && ambience === null) {
       return;
     }
     let eventDetails = details;

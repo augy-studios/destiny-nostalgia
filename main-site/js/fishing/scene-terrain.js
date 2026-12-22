@@ -13,6 +13,8 @@
 // material used for rocks, Vex slabs, cliffs and bark (moss on top, a wet
 // band at the waterline).
 
+import { BEACH_LENGTH, SHELF_DROP, SHELF_LENGTH, beachHeight, shoreInward } from "./scene-shore.js";
+
 export const WATER_LEVEL = -0.2;
 
 // The lake's outline: the same wobbly oval the old bank's hole had, and
@@ -22,9 +24,9 @@ const LAKE_CENTRE_Z = -24.4;
 const LAKE_RADIUS_X = 40;
 const LAKE_RADIUS_Z = 22;
 
-// The bank where the camera, the rod and the landed fish are: kept at y 0.
+// The bank where the camera, the rod and the landed fish are is kept level
+// (y 0) this far to each side, from the top of the beach back.
 const BANK_HALF_WIDTH = 7;
-const BANK_FRONT_Z = -2.3;
 // Ground this far under the water level (metres) is pond bed (see makeTerrain).
 const BED_DEPTH = 0.3;
 
@@ -93,36 +95,28 @@ export function smoothStep(edgeLow, edgeHigh, value) {
 export function makeHeightField(settings) {
   const seed = settings.seed;
 
+  const outline = { centreX: 0, centreZ: LAKE_CENTRE_Z, radiusX: LAKE_RADIUS_X, radiusZ: LAKE_RADIUS_Z, seed };
+
   // How far (metres) a point is from the water's edge, positive on land:
-  // the negative of scene-water.js's waterShoreDistance(), so the ground,
-  // the water and the rain agree on where the shore is.
+  // the shore the water and the rain use too (scene-shore.js), the other
+  // way round.
   function shoreDistance(pointX, pointZ) {
-    const scaledX = pointX / LAKE_RADIUS_X;
-    const scaledZ = (pointZ - LAKE_CENTRE_Z) / LAKE_RADIUS_Z;
-    const angle = Math.atan2(-scaledZ, scaledX);
-    const wobble = 1 + Math.sin(angle * 3 + seed) * 0.05 + Math.sin(angle * 7 + seed * 2) * 0.025;
-    return -(1 - Math.sqrt(scaledX * scaledX + scaledZ * scaledZ) / wobble) * Math.min(LAKE_RADIUS_X, LAKE_RADIUS_Z) * wobble;
+    return -shoreInward(pointX, pointZ, outline);
   }
 
   // The ground's height at a point.
   function heightAt(pointX, pointZ) {
     const distance = shoreDistance(pointX, pointZ);
-    let height = 0;
+    let height = WATER_LEVEL + beachHeight(-distance);
     if (distance < 0) {
-      const outward = -distance;
-      height = WATER_LEVEL - 0.28 * smoothStep(0, 0.9, outward) - (settings.pondDepth - 0.28) * smoothStep(0.9, 9, outward);
-    } else {
-      height = WATER_LEVEL + 0.23 * smoothStep(0, 0.45, distance);
-      const hills = settings.hillHeight * fractalNoise(pointX * 0.018 + 40, pointZ * 0.018 + 40, seed, 4) * smoothStep(3, 30, distance);
-      const bumps = settings.bumpHeight * (fractalNoise(pointX * 0.35, pointZ * 0.35, seed + 7, 3) - 0.5) * smoothStep(0.4, 2.2, distance);
-      height = height + hills + bumps;
+      return height - (settings.pondDepth - SHELF_DROP) * smoothStep(SHELF_LENGTH, 9, -distance);
     }
+    const hills = settings.hillHeight * fractalNoise(pointX * 0.018 + 40, pointZ * 0.018 + 40, seed, 4) * smoothStep(3, 30, distance);
+    const bumps = settings.bumpHeight * (fractalNoise(pointX * 0.35, pointZ * 0.35, seed + 7, 3) - 0.5) * smoothStep(1.2, 2.8, distance);
+    height = height + hills + bumps;
     // Hold the bank level where the camera stands and the fish lands.
-    // The bank's front edge wanders a little further out (never in), and
-    // slopes into the water over most of a metre rather than a step.
-    const frontZ = BANK_FRONT_Z - 0.45 * fractalNoise(pointX * 0.6 + 5, 3.3, seed + 13, 2);
-    const lock = (1 - smoothStep(BANK_HALF_WIDTH, BANK_HALF_WIDTH + 2.5, Math.abs(pointX))) * smoothStep(frontZ - 0.7, frontZ + 0.1, pointZ);
-    return height + (0 - height) * lock;
+    const lock = (1 - smoothStep(BANK_HALF_WIDTH, BANK_HALF_WIDTH + 2.5, Math.abs(pointX))) * smoothStep(BEACH_LENGTH - 0.3, BEACH_LENGTH, distance);
+    return height * (1 - lock);
   }
 
   return { heightAt, shoreDistance };
@@ -135,12 +129,12 @@ export function makeHeightField(settings) {
 // Grid sizes (columns across, rows into the distance) per quality.
 function gridFor(quality) {
   if (quality === "high") {
-    return { columns: 220, rows: 190 };
+    return { columns: 220, rows: 220 };
   }
   if (quality === "medium") {
-    return { columns: 110, rows: 96 };
+    return { columns: 130, rows: 140 };
   }
-  return { columns: 100, rows: 90 };
+  return { columns: 110, rows: 110 };
 }
 
 // Where grid column `step` of `count` sits across (metres): tight in the
@@ -150,16 +144,26 @@ function gridX(step, count) {
   return 130 * across * (0.35 + 0.65 * across * across);
 }
 
-// Where grid row `step` of `count` sits (metres): tight near the camera,
-// wider far away.
+// The rows nearest the camera, over the bank and the beach, are evenly and
+// tightly spaced so the water's edge runs smoothly: this share of them,
+// over this many metres.
+const NEAR_ROW_SHARE = 0.45;
+const NEAR_ROW_METRES = 9;
+
+// Where grid row `step` of `count` sits (metres): tight as far as the
+// beach, then wider and wider into the distance.
 function gridZ(step, count) {
   const along = step / count;
-  return 3 - 203 * along * along;
+  if (along <= NEAR_ROW_SHARE) {
+    return 3 - (along / NEAR_ROW_SHARE) * NEAR_ROW_METRES;
+  }
+  const beyond = (along - NEAR_ROW_SHARE) / (1 - NEAR_ROW_SHARE);
+  return 3 - NEAR_ROW_METRES - 11 * beyond - 183 * beyond * beyond;
 }
 
 // The ground shader's additions (inside MeshStandardMaterial). Splats
 // grass, earth, mud, wet mud and rock by height above water, slope and a
-// broad noise; each texture is sampled at two scales on medium and high.
+// broad noise, with fine detail laid over the ground close to the camera.
 const GROUND_VERTEX_HEAD = "varying vec3 groundWorld;\nvarying vec3 groundNormal;\n";
 const GROUND_VERTEX_BODY = [
   "groundWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;",
@@ -177,18 +181,18 @@ const GROUND_FRAGMENT_HEAD = [
   "uniform float wetness;",
   "uniform float dirtAmount;",
   "uniform float grassTint;",
+  "uniform vec2 detailMean;",
 ].join("\n");
 // The splat. One sample of the packed variation map (macroMap: red broad
 // patches, green medium, blue fine mottling) decides the mix and breaks up
-// the tiling, so each ground texture is read once per pixel at one scale
-// (five plain reads in all; branching or explicit gradients cost far more
-// on software and older phone GPUs than they save).
+// the tiling, so each ground texture is read once per pixel at one scale,
+// and again only for the fine detail close to the camera.
 const GROUND_FRAGMENT_SPLAT = [
   "vec2 groundPoint = groundWorld.xz * 0.4;",
   "float heightAboveWater = groundWorld.y - waterLevel;",
   "float slope = 1.0 - normalize(groundNormal).y;",
   "vec3 macro = texture2D(macroMap, groundWorld.xz * 0.019).rgb;",
-  "float mottle = 0.74 + 0.52 * macro.b;",
+  "float mottle = 0.84 + 0.32 * macro.b;",
   "float dirtWeight = smoothstep(0.88 - dirtAmount, 1.04 - dirtAmount, macro.r * 0.75 + macro.g * 0.25);",
   "// The bank you stand on stays mostly grass, whatever the patches do.",
   "dirtWeight *= 1.0 - 0.8 * (1.0 - smoothstep(4.0, 7.0, abs(groundWorld.x))) * smoothstep(-4.0, -2.5, groundWorld.z);",
@@ -208,6 +212,20 @@ const GROUND_FRAGMENT_SPLAT = [
   "landColour = mix(landColour, mudColour, shoreWeight);",
   "landColour = mix(landColour, rockColour, rockWeight * (1.0 - wetWeight));",
   "landColour = mix(landColour, mudColour * vec3(0.5, 0.52, 0.55), wetWeight);",
+  "// Close up, blades and grit far finer than the ground textures: the same",
+  "// textures again at a tighter, turned scale, as light and dark only",
+  "// (measured against each texture's own average brightness).",
+  "float closeness = 1.0 - smoothstep(4.0, 14.0, length(cameraPosition - groundWorld));",
+  "if (closeness > 0.0) {",
+  "  vec2 finePoint = vec2(groundPoint.x * 2.9 - groundPoint.y * 1.7, groundPoint.x * 1.7 + groundPoint.y * 2.9);",
+  "#ifdef CHEAP_GROUND",
+  "  vec3 fine = texture2D(grassMap, finePoint).rgb / detailMean.x;",
+  "#else",
+  "  vec3 fine = mix(texture2D(dirtMap, finePoint).rgb / detailMean.y, texture2D(grassMap, finePoint).rgb / detailMean.x, (1.0 - dirtWeight) * (1.0 - shoreWeight));",
+  "#endif",
+  "  float detail = dot(fine, vec3(0.3333));",
+  "  landColour *= mix(1.0, clamp(detail, 0.4, 1.9), closeness * 0.8);",
+  "}",
   "landColour *= mottle * (1.0 - 0.25 * wetness);",
   "diffuseColor.rgb *= landColour;",
 ].join("\n");
@@ -223,6 +241,26 @@ const GROUND_ROUGHNESS = [
   "roughnessFactor = mix(roughnessFactor, 0.72, shoreWeight * (1.0 - wetWeight));",
   "roughnessFactor = max(0.45, roughnessFactor - 0.25 * wetness);",
 ].join("\n");
+
+// The average brightness (linear, the mean of red, green and blue) of a
+// painted texture, for the ground's close-up detail.
+function averageBrightness(texture) {
+  const size = 16;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  context.imageSmoothingQuality = "high";
+  context.drawImage(texture.image, 0, 0, size, size);
+  const pixels = context.getImageData(0, 0, size, size).data;
+  let total = 0;
+  for (let index = 0; index < pixels.length; index += 1) {
+    if (index % 4 !== 3) {
+      total = total + Math.pow(pixels[index] / 255, 2.2);
+    }
+  }
+  return Math.max(total / (size * size * 3), 0.003);
+}
 
 // Builds the ground for a pond. `textures` is the kit's ground set
 // ({ grass, dirt, mud, rock }). Returns { mesh, uniforms, heightAt,
@@ -313,6 +351,7 @@ export function makeTerrain(THREE, settings, quality, textures) {
     wetness: { value: 0 },
     dirtAmount: { value: settings.dirtAmount },
     grassTint: { value: 1 },
+    detailMean: { value: new THREE.Vector2(averageBrightness(textures.grass), averageBrightness(textures.dirt)) },
   };
   // Below high quality, the cheaper Lambert lighting (no wet shine) and
   // fewer texture reads (CHEAP_GROUND).

@@ -14,6 +14,7 @@ import {
   FISHING_RECORDINGS,
   SPLASH_CUTS,
   THUNDER_TAKES,
+  WAVE_CUTS,
   WATER_EVENTS,
   SCENE_WATER_EVENTS,
   POND_AMBIENCE,
@@ -42,10 +43,11 @@ function wait(milliseconds) {
 
 // Makes a fake audio parameter that remembers its last target.
 function fakeParameter(value) {
-  const parameter = { value: value, target: value, events: 0 };
+  const parameter = { value: value, target: value, events: 0, highest: 0 };
   // Records a scheduled value as the parameter's target.
   function remember(target) {
     parameter.target = target;
+    parameter.highest = Math.max(parameter.highest, target);
     parameter.events = parameter.events + 1;
   }
   parameter.setValueAtTime = remember;
@@ -78,8 +80,10 @@ function fakeContext() {
   // Makes a fake source that can start, stop and end.
   function fakeSource(extra) {
     const source = fakeNode(Object.assign({ onended: null, loop: false, buffer: null, playbackRate: fakeParameter(1), isStarted: false }, extra));
-    source.start = function start() {
+    source.start = function start(when, offset, length) {
       source.isStarted = true;
+      source.offset = offset;
+      source.length = length;
       live.playing.add(source);
     };
     // A stop scheduled for later (a time given) leaves it playing until
@@ -214,6 +218,11 @@ for (const name of Object.keys(SPLASH_CUTS)) {
     }
   }
 }
+assert.ok(WAVE_CUTS.length >= 2 && WAVE_CUTS.length <= 3, "two or three wave cuts");
+for (const cut of WAVE_CUTS) {
+  assert.ok(cut[0] >= 0 && cut[1] > cut[0] && cut[1] <= FILE_SECONDS["water-lap.mp3"], "wave cut inside water-lap.mp3");
+}
+assert.ok(WATER_EVENTS.includes("wave-breaks") && SCENE_WATER_EVENTS.includes("wave-breaks"), "waves are a scene water event");
 for (const name of SCENE_WATER_EVENTS) {
   assert.ok(WATER_EVENTS.includes(name), name + " is a water event");
 }
@@ -379,6 +388,82 @@ assert.equal(thunderDelayMilliseconds(0), 3500);
   made.sounds.startAmbience("edz");
   made.sounds.handleWaterEvent("bite", {});
   assert.equal(made.contexts.length, 1, "nothing after dispose");
+}
+
+// ------------------------------------------- waves breaking on the shore
+
+// Plays one water moment and returns the loudest level of each recording it
+// played: { sources, lapLevel, loudest }, then ends it.
+function playAndMeasure(made, name, details) {
+  const context = made.contexts[0];
+  const before = new Set(context.live.playing);
+  const connectedBefore = new Set(context.live.connected);
+  made.sounds.handleWaterEvent(name, details);
+  const sources = Array.from(context.live.playing).filter((source) => !before.has(source));
+  const levels = Array.from(context.live.connected)
+    .filter((node) => !connectedBefore.has(node) && node.gain !== undefined && node.gain.events > 0)
+    .map((node) => node.gain.highest);
+  finishOneShots(context);
+  return { sources: sources, lapLevel: levels[0], loudest: Math.max(0, ...levels) };
+}
+
+for (const pondId of Object.keys(POND_AMBIENCE)) {
+  const made = makeSounds({ enabled: true });
+  made.sounds.startAmbience(pondId);
+  await wait(20);
+
+  // the cuts are taken in turn, never the same twice running
+  const offsets = [];
+  for (let index = 0; index < 7; index += 1) {
+    const wave = playAndMeasure(made, "wave-breaks", { strength: 0.4 });
+    offsets.push(wave.sources[0].offset);
+  }
+  for (let index = 1; index < offsets.length; index += 1) {
+    assert.notEqual(offsets[index], offsets[index - 1], "a different lap each time");
+  }
+  assert.deepEqual(new Set(offsets), new Set(WAVE_CUTS.map((cut) => cut[0])), "every cut gets a turn");
+
+  // a bigger wave is louder (the same cut, three waves apart), and has a slap
+  const small = playAndMeasure(made, "wave-breaks", { strength: 0.1 });
+  playAndMeasure(made, "wave-breaks", {});
+  playAndMeasure(made, "wave-breaks", {});
+  const big = playAndMeasure(made, "wave-breaks", { strength: 1 });
+  assert.ok(big.lapLevel > small.lapLevel * 1.5, "level follows strength");
+  assert.ok(big.sources.length > small.sources.length, "a big wave slaps");
+
+  // well under the lure landing, the bite and the hook
+  for (const name of ["lure-lands", "bite", "hooked"]) {
+    assert.ok(playAndMeasure(made, name, {}).loudest > big.loudest, "a wave is quieter than " + name);
+  }
+
+  // quieter under heavy rain
+  playAndMeasure(made, "wave-breaks", {});
+  playAndMeasure(made, "wave-breaks", {});
+  made.sounds.setWeatherSound({ rainLevel: 1 });
+  const wet = playAndMeasure(made, "wave-breaks", { strength: 1 });
+  assert.ok(wet.lapLevel < big.lapLevel * 0.7, "quieter under heavy rain");
+  made.sounds.setWeatherSound({ rainLevel: 0 });
+  finishOneShots(made.contexts[0]);
+
+  // skipped past the voice limit, while a bite still plays
+  made.sounds.setQuality("low");
+  for (let index = 0; index < 20; index += 1) {
+    made.sounds.handleWaterEvent("wave-breaks", { strength: 1 });
+  }
+  assert.equal(made.sounds.getStatus().voices, 6, "waves are skipped past the limit");
+  made.sounds.handleWaterEvent("bite", {});
+  assert.equal(made.sounds.getStatus().voices, 7, "a bite is never skipped");
+
+  // silent with sound off, and away from the pond
+  made.sounds.setEnabled(false);
+  made.sounds.handleWaterEvent("wave-breaks", { strength: 1 });
+  assert.equal(made.sounds.getStatus().voices, 0, "no wave with sound off");
+  made.sounds.setEnabled(true);
+  made.sounds.stopAmbience();
+  await wait(500);
+  made.sounds.handleWaterEvent("wave-breaks", { strength: 1 });
+  assert.equal(made.sounds.getStatus().voices, 0, "no wave after leaving the pond");
+  made.sounds.dispose();
 }
 
 // ------------------------------- files that can't load: the stand-ins play

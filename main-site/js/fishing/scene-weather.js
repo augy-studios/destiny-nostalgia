@@ -25,8 +25,8 @@
 // How bright and when comes from weather.js (flashOf and strikeAt, which
 // are uwuStack's).
 //
-// Quality: high has the most drops, medium half, low fewer still and only a
-// few of their splashes. Reduced motion: the rain holds still (a frozen
+// Quality: high has the most drops, medium half, low fewer still.
+// Every drop has its splash. Reduced motion: the rain holds still (a frozen
 // picture of rain, no splashes), the bolt and flash still show, as uwuStack.
 //
 // The water's own waves: by default the drops land on a flat pond at the
@@ -53,7 +53,7 @@ const RAIN_CENTRE_UP = 5;
 const RAIN_CENTRE_FORWARD = 8;
 // How many drops for each quality, and how many of them splash.
 const DROP_COUNTS = { high: 8000, medium: 4000, low: 1500 };
-const SPLASH_COUNTS = { high: 8000, medium: 4000, low: 500 };
+const SPLASH_COUNTS = { high: 8000, medium: 4000, low: 1500 };
 
 // The pond's oval (scene-ponds.js makeGround): the water is inside it, the
 // bank (its top at y = 0) outside.
@@ -89,11 +89,6 @@ const BOLT_SCALE_DISTANCE = 21;
 // them: it is drawn this much wider again so that part reads at a glance.
 const BOLT_WIDEN = 1.4;
 
-// Some drops a second also ring the water itself (water.rainHit: a ring
-// that bends the mirrored sky, as a real drop does), near the bobber where
-// you look, more in a storm. Fewer on lower qualities.
-const WATER_HITS_PER_SECOND = { high: 110, medium: 55, low: 20 };
-
 // The colours: a cool grey the drops lean to, white for the splashes, and
 // the blue-white a strike lights things with.
 const RAIN_GREY = [0.62, 0.68, 0.76];
@@ -103,41 +98,51 @@ const FLASH_COLOUR = [0.85, 0.88, 1.0];
 /* Shaders (uwuStack's rain.js, names spelt out)                        */
 /* ------------------------------------------------------------------ */
 
-// The water's height at a spot when no waves are handed in: flat.
-const FLAT_WATER_GLSL = `
-  float rainWaterHeight(vec2 at, float time) {
-    return 0.0;
-  }
-`;
-
-// 1 on the bank, 0 over the water: outside or inside the pond's wobbly oval.
-const SHORE_GLSL = `
+// The pond when no surface is handed in: flat, inside its wobbly oval.
+//   rainWaterShift(at, time)   how far the waves have moved the water at a spot
+//   rainGroundHeight(at)       the bank's height there, or far below when
+//                              the spot is over the water
+const FLAT_POND_GLSL = `
   uniform float uShoreSeed;
-  float isOnBank(vec2 at) {
+  vec3 rainWaterShift(vec2 at, float time) {
+    return vec3(0.0);
+  }
+  float rainGroundHeight(vec2 at) {
     vec2 local = vec2(at.x / ${POND_HALF_WIDTH.toFixed(1)}, (-at.y - (${POND_CENTRE_Z.toFixed(2)})) / ${POND_HALF_DEPTH.toFixed(1)});
     float angle = atan(local.y, local.x);
     float wobble = 1.0 + sin(angle * 3.0 + uShoreSeed) * 0.05 + sin(angle * 7.0 + uShoreSeed * 2.0) * 0.025;
-    return step(wobble, length(local));
+    if (length(local) < wobble) {
+      return -1000.0;
+    }
+    return ${BANK_HEIGHT.toFixed(1)};
   }
 `;
 
-// The height and shore chunks for the water's own surface (scene-water.js
-// getSurfaceShader): its Gerstner swell and its wobbly oval.
+// The same two for the water's own surface (scene-water.js
+// getSurfaceShader): its waves, its shore and the slope of its beach.
 function surfaceChunks(surfaceGlsl) {
   return `
   ${surfaceGlsl}
-  float rainWaterHeight(vec2 at, float time) {
+  vec3 rainWaterShift(vec2 at, float time) {
     vec3 waveNormal;
-    return waterSwell(at, time, waveNormal).y;
+    return waterSwell(at, time, waveNormal);
   }
-  float isOnBank(vec2 at) {
-    return step(waterShoreDistance(at), 0.0);
+  float rainGroundHeight(vec2 at) {
+    float inward = waterShoreDistance(at);
+    if (inward > 0.0) {
+      return -1000.0;
+    }
+    return uWaterLevel + waterShoreGround(inward);
   }
 `;
 }
 
 // Where a drop is in its life, for both the streaks and the splashes.
-// waterGlsl defines rainWaterHeight() and isOnBank().
+// waterGlsl defines rainWaterShift() and rainGroundHeight().
+//
+// The random spot is where the drop LANDS, and the wind only slants the way
+// there. So a gust never drags a splash across the water: the drop, its crown
+// and its ring all belong to one spot on the surface and ride the waves with it.
 function dropGlsl(waterGlsl) {
   return `
   uniform float uTime;
@@ -154,12 +159,12 @@ function dropGlsl(waterGlsl) {
   const float SPLASH = ${SPLASH_SECONDS.toFixed(3)};
 
   // A drop's life this time round:
-  //   start    where it set off, across
+  //   landing  the spot it lands on, across, before the waves move it
   //   age      seconds since it set off
-  //   hit      the height it lands at
   //   fallTime seconds it takes to get there
+  //   ground   the height of the bank there (or far below, over the water)
   //   onWater  1 into the water, 0 onto the bank, -1 let go unseen
-  void dropState(out vec2 start, out float age, out float hit, out float fallTime, out float onWater) {
+  void dropState(out vec2 landing, out float age, out float fallTime, out float ground, out float onWater) {
     float period = FALL / uSpeed + SPLASH;
     float local = uTime + aSeed.z * period;
     float cycle = floor(local / period);
@@ -168,26 +173,29 @@ function dropGlsl(waterGlsl) {
     vec2 spread = fract(aSeed.xy + cycle * vec2(0.6180340, 0.7548777));
     float span = 2.0 * uRange;
     vec2 corner = uCentre.xz - uRange;
-    start = corner + mod(spread * span - corner, span);
+    landing = corner + mod(spread * span - corner, span);
 
     float top = uCentre.y;
-    float guess = clamp((top - uLevel) / uSpeed, 0.0, FALL / uSpeed);
-    vec2 landing = start + uWind * guess;
-    float waterHeight = uLevel + rainWaterHeight(landing, uTime);
-    float solidHeight = -1000.0;
-    if (isOnBank(landing) > 0.5) {
-      solidHeight = ${BANK_HEIGHT.toFixed(1)};
-    }
+    ground = rainGroundHeight(landing);
+    float level = uLevel;
     onWater = 1.0;
-    if (solidHeight > waterHeight) {
+    if (ground > -999.0) {
       onWater = 0.0;
+      level = ground;
     }
-    hit = max(waterHeight, solidHeight);
-    if (hit < top - FALL) {
-      hit = top - FALL;
+    if (level < top - FALL) {
+      level = top - FALL;
       onWater = -1.0;
     }
-    fallTime = (top - hit) / uSpeed;
+    fallTime = (top - level) / uSpeed;
+  }
+
+  // Where that spot is now: on the bank, or on the water and moving with it.
+  vec3 landedAt(vec2 landing, float ground, float onWater) {
+    if (onWater > 0.5) {
+      return vec3(landing.x, uLevel, landing.y) + rainWaterShift(landing, uTime);
+    }
+    return vec3(landing.x, max(ground, uCentre.y - FALL), landing.y);
   }
 `;
 }
@@ -204,12 +212,19 @@ function streakVertexGlsl(common) {
   varying float vAlong;
   varying float vAlpha;
   void main() {
-    vec2 start;
-    float age, hit, fallTime, onWater;
-    dropState(start, age, hit, fallTime, onWater);
+    vec2 landing;
+    float age, fallTime, ground, onWater;
+    dropState(landing, age, fallTime, ground, onWater);
+    // Not falling just now: nothing more to work out.
+    if (step(aSeed.w, uAmount) < 0.5 || (age - fallTime) * uSpeed > uLength) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    vec3 target = landedAt(landing, ground, onWater);
+    float hit = target.y;
     vec3 velocity = vec3(uWind.x, -uSpeed, uWind.y);
     vec3 direction = normalize(velocity);
-    vec2 across = start + uWind * age;
+    vec2 across = target.xz + uWind * (age - fallTime);
     vec3 head = vec3(across.x, uCentre.y - uSpeed * age, across.y);
     vec3 tail = head - direction * uLength;
     // Cut off where it lands: the tail follows the head in and is gone.
@@ -262,17 +277,16 @@ function splashVertexGlsl(common) {
   varying float vSplash;
   varying float vPart;
   varying float vRandom;
+  varying float vEdge;
   void main() {
-    vec2 start;
-    float age, hit, fallTime, onWater;
-    dropState(start, age, hit, fallTime, onWater);
+    vec2 landing;
+    float age, fallTime, ground, onWater;
+    dropState(landing, age, fallTime, ground, onWater);
     float splash = (age - fallTime) / SPLASH;
     float shown = step(0.0, splash) * step(splash, 1.0) * step(aSeed.w, uAmount) * step(0.0, onWater);
-    vec2 at = start + uWind * fallTime;
-    float height = hit;
-    // Into the water: on the waves as they are now, not as they were.
-    if (onWater > 0.5) {
-      height = uLevel + rainWaterHeight(at, uTime);
+    if (shown < 0.5) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
     }
     float size = 0.7 + 0.6 * fract(aSeed.w * 13.7);
     vec3 place;
@@ -280,11 +294,12 @@ function splashVertexGlsl(common) {
       // The ring, on the water only.
       shown *= onWater;
       float radius = (0.02 + 0.15 * sqrt(max(splash, 0.0))) * size;
-      place = vec3(at.x + aCorner.x * radius, height + 0.004, at.y + aCorner.y * radius);
+      // Each corner rides the waves itself, so the ring lies on the surface.
+      place = landedAt(landing + aCorner * radius, ground, onWater) + vec3(0.0, 0.005, 0.0);
     } else {
       // The crown, stood up to face the camera.
       shown *= step(splash * 2.6, 1.0);
-      vec3 base = vec3(at.x, height, at.y);
+      vec3 base = landedAt(landing, ground, onWater);
       vec2 facing = normalize(cameraPosition.xz - base.xz + 1e-4);
       vec3 side = vec3(-facing.y, 0.0, facing.x);
       place = base + side * aCorner.x * 0.05 * size + vec3(0.0, aCorner.y * 0.07 * size, 0.0);
@@ -293,6 +308,9 @@ function splashVertexGlsl(common) {
     vSplash = splash;
     vPart = aPart;
     vRandom = aSeed.w;
+    // Faded at the box's sides, like the drops.
+    vec2 offset = abs(landing - uCentre.xz) / uRange;
+    vEdge = 1.0 - smoothstep(0.75, 1.0, max(offset.x, offset.y));
     if (shown > 0.5) {
       gl_Position = projectionMatrix * viewMatrix * vec4(place, 1.0);
     } else {
@@ -310,20 +328,25 @@ const SPLASH_FRAGMENT_GLSL = `
   varying float vSplash;
   varying float vPart;
   varying float vRandom;
+  varying float vEdge;
   float randomFor(float value) {
     return fract(sin(value * 12.9898 + vRandom * 78.233) * 43758.5453);
   }
   void main() {
     float alpha = 0.0;
+    float shade = 1.0;
     if (vPart < 0.5) {
-      // A ring, and a fainter one inside it once it has spread.
+      // A ring: a bright crest with its dark trough just inside, and a
+      // fainter crest within once it has spread, as a ripple catches the sky.
       float distanceOut = length(vUv);
       // Squared by hand: pow() of a negative number is undefined.
-      float outer = (distanceOut - 0.8) * 9.0;
+      float outer = (distanceOut - 0.84) * 11.0;
+      float trough = (distanceOut - 0.66) * 10.0;
       float inner = (distanceOut - 0.42) * 12.0;
-      float ring = exp(-outer * outer);
-      float innerRing = exp(-inner * inner) * smoothstep(0.25, 0.6, vSplash) * 0.5;
-      alpha = (ring + innerRing) * (1.0 - vSplash) * (1.0 - vSplash) * 0.5;
+      float bright = exp(-outer * outer) + exp(-inner * inner) * smoothstep(0.25, 0.6, vSplash) * 0.5;
+      float dark = exp(-trough * trough) * 0.55;
+      shade = mix(0.3, 1.0, bright / (bright + dark + 0.0001));
+      alpha = (bright + dark) * (1.0 - vSplash) * (1.0 - vSplash) * 0.6;
     } else {
       // Droplets thrown up and out on arcs, falling back as they go, and
       // the drop's own rebound, a little column, at the start.
@@ -341,9 +364,9 @@ const SPLASH_FRAGMENT_GLSL = `
       alpha = max(alpha, column * (1.0 - progress));
       alpha *= (1.0 - progress) * 0.8;
     }
-    alpha *= uOpacity;
+    alpha *= uOpacity * vEdge;
     if (alpha < 0.003) discard;
-    gl_FragColor = vec4(uColour * (1.0 + uFlash * 0.3), alpha);
+    gl_FragColor = vec4(uColour * shade * (1.0 + uFlash * 0.3), alpha);
     #include <colorspace_fragment>
   }
 `;
@@ -525,7 +548,7 @@ export function createSceneWeather(THREE, scene, options) {
   if (Number.isFinite(given.waterLevel)) {
     waterLevel = given.waterLevel;
   }
-  let waterGlsl = FLAT_WATER_GLSL + SHORE_GLSL;
+  let waterGlsl = FLAT_POND_GLSL;
   let shared = {};
   if (given.surface && typeof given.surface.glsl === "string" && given.surface.uniforms) {
     waterGlsl = surfaceChunks(given.surface.glsl);
@@ -632,24 +655,6 @@ export function createSceneWeather(THREE, scene, options) {
   const windWanted = new THREE.Vector2();
   const lightningDirection = new THREE.Vector3(0, 0.3, -1).normalize();
   let rainClock = 0;
-  let waterHitsDue = 0;
-
-  // Rings a few drops on the water itself near where the player looks.
-  function hitWater(water, wetness, storminess, deltaSeconds) {
-    if (water === null || water === undefined || typeof water.rainHit !== "function" || isReduced) {
-      return;
-    }
-    waterHitsDue = waterHitsDue + WATER_HITS_PER_SECOND[quality] * wetness * deltaSeconds;
-    if (waterHitsDue > 6) {
-      waterHitsDue = 6;
-    }
-    while (waterHitsDue >= 1) {
-      waterHitsDue = waterHitsDue - 1;
-      const position = new THREE.Vector3((Math.random() * 2 - 1) * 7, waterLevel, -3.2 - Math.random() * 13);
-      const strength = 0.12 + Math.random() * 0.18 + storminess * 0.1;
-      water.rainHit(position, strength);
-    }
-  }
 
   // Lights the hemisphere light and dims the sun for the weather, from
   // their pond's own values each frame (so nothing adds up over frames).
@@ -676,7 +681,6 @@ export function createSceneWeather(THREE, scene, options) {
   //   horizonColour   the pond's fog colour now, which tints the drops
   //   hemisphere, hemisphereBase { colour, intensity }   optional
   //   sun, sunBase { intensity }                          optional
-  //   water           optional, the water (its rainHit rings a few drops)
   // }
   // Returns { flash, lightningGlow, lightningDirection, isRaining }:
   // flash is the strike's brightness (0 to 1.4) and lightningGlow how much
@@ -749,7 +753,6 @@ export function createSceneWeather(THREE, scene, options) {
       } else {
         uniforms.uOpacity.value = 1;
       }
-      hitWater(frame.water, wetness, clamp(snapshot.storminess, 0, 1), deltaSeconds);
     }
 
     let lit = 0;

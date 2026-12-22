@@ -309,21 +309,29 @@ function addGrass(THREE, context) {
   const geometry = makeTuftGeometry(THREE, random, { bladeCount: 9, height: 1, width: 0.026, spread: 0.07, lean: 0.55, baseColour: settings.tuftBase, tipColour: settings.tuftTip });
   const material = makeGrassMaterial(THREE, sway, 0.12, "grass");
   const items = [];
-  const nearCount = countFor(quality, 700, 320, 200);
+  const nearCount = countFor(quality, 1500, 900, 450);
   const nearSpots = pickSpots(random, nearCount, { minimumX: -14, maximumX: 14, nearZ: -0.7, farZ: -4.5 }, function onBank(pointX, pointZ) {
-    return terrain.heightAt(pointX, pointZ) > WATER_LEVEL + 0.06;
+    // Not on the beach, where the waves run up.
+    return terrain.heightAt(pointX, pointZ) > WATER_LEVEL + 0.13;
   });
   for (const spot of nearSpots) {
     let size = 0.28 + random() * 0.3;
     if (isInFishStrip(spot.x, spot.z)) {
       size = 0.1 + random() * 0.08;
+    } else if (Math.abs(spot.x) < 3.2) {
+      // Low enough to see the waves come in over it.
+      size = 0.14 + random() * 0.12;
     }
     items.push({ x: spot.x, y: terrain.heightAt(spot.x, spot.z) - 0.01, z: spot.z, sx: size * (0.8 + random() * 0.5), sy: size, sz: size * (0.8 + random() * 0.5), rotation: random() * 6.3, colour: shadeColour(THREE, 0.75 + random() * 0.35) });
   }
   const farCount = countFor(quality, 1000, 280, 160);
   const farSpots = pickSpots(random, farCount, { minimumX: -48, maximumX: 48, nearZ: -2, farZ: -62 }, function nearShore(pointX, pointZ) {
     const distance = terrain.shoreDistance(pointX, pointZ);
-    if (distance < 0.15 || distance > 14) {
+    if (distance < 0.7 || distance > 14) {
+      return false;
+    }
+    // The bank straight ahead has its own low tufts.
+    if (Math.abs(pointX) < 3.2 && pointZ > -5) {
       return false;
     }
     return random() < 1.2 - distance / 12;
@@ -360,6 +368,11 @@ function addReeds(THREE, context, counts, hasHeads) {
       return false;
     }
     if (isInPlayLane(pointX, pointZ) || Math.abs(pointX) < 3.5) {
+      return false;
+    }
+    // By the beach the water is clear enough to see their roots, so there
+    // they keep to its edge.
+    if (distance < -0.25 && Math.abs(pointX) < 15 && pointZ > -9) {
       return false;
     }
     // Clumps: more where broad noise is high.
@@ -416,7 +429,7 @@ function addRocks(THREE, context, counts) {
   boulderMesh.castShadow = true;
   boulderMesh.receiveShadow = true;
   const pebbles = [];
-  const pebbleSpots = pickSpots(random, counts.pebbles, { minimumX: -9, maximumX: 9, nearZ: -1.4, farZ: -3.4 }, function nearWater(pointX, pointZ) {
+  const pebbleSpots = pickSpots(random, counts.pebbles, { minimumX: -9, maximumX: 9, nearZ: -1.4, farZ: -4.4 }, function nearWater(pointX, pointZ) {
     return !isInFishStrip(pointX, pointZ) || random() < 0.3;
   });
   for (const spot of pebbleSpots) {

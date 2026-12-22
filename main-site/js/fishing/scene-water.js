@@ -14,10 +14,12 @@
 // arcs, all worked out from the splash's age, so a hidden tab can simply
 // jump past it.
 //
-// Rain: rainHit(position, strength) adds a tiny splash with its own ripple
-// ring at one point (cheap: one instance in a GPU-animated ring buffer, so
-// hundreds a second are fine), and setRainLevel(0 to 1) stipples the whole
-// surface with fine rain rings in the shader.
+// The shore: small waves roll in, break, run up the beach and drain back,
+// with foam on them (scene-shore.js). In front of the camera the water is
+// drawn as a thin sheet lying on the beach, cut off at its ragged wet edge.
+//
+// Rain: every drop draws its own ring where it lands (scene-weather.js).
+// Past the drops, setRainLevel(0 to 1) stipples the far water in the shader.
 //
 // createWater(THREE, scene, options) returns:
 //   group                         add once; it stays across pond changes
@@ -25,7 +27,6 @@
 //   splash(position, kind, extra) a crown, drops and a ring; kind is a name
 //                                 from SPLASH_KINDS or an options object
 //   ripple(position, options)     a ring only ({ strength, size } or a number)
-//   rainHit(position, strength, isOnGround)
 //   setRainLevel(level)           0 dry to 1 a downpour
 //   setWeather({ wetness, storm, gust, flash, flashNear })
 //   setPondLook(look)             colours, waves, clarity... (WATER_LOOKS)
@@ -51,10 +52,14 @@
 //   "hooked"             the rod jerks and the hook sets (isPerfect for a perfect hook)
 //   "fish-leaves-water"  the caught fish jumps out of the water
 //   "fish-lands"         the fish drops onto the bank, shaking off drops
-// Rain hits and someone else's far-off splash send no event.
+//   "wave-breaks"        a small wave reaches the beach in front of the camera
+//                        and runs up it (strength is how big it is)
+// Rain and someone else's far-off splash send no event.
 //
 // Only names from the vendored Three.js build are used (see
 // main-site/vendor/three/README.md).
+
+import { SHORE_GLSL, nearLineAt, shoreBeat, shoreInward, shoreWaveSize, shoreWeatherScale } from "./scene-shore.js";
 
 /* ------------------------------------------------------------------ */
 /* Numbers                                                              */
@@ -66,25 +71,28 @@ const RIPPLE_SECONDS = 4;
 const SPLASH_SLOTS = 8;
 const SPLASH_SECONDS = 1.1;
 const FISH_SHADOW_SLOTS = 10;
-// A rain hit's splash and ring last this long, in seconds (uwuStack's SPLASH).
-const RAIN_HIT_SECONDS = 0.55;
+// The water mesh starts at this z, under the bank, and this share of its
+// rows covers the first NEAR_ROW_METRES, where the waves run up the beach.
+const NEAR_EDGE_Z = -0.8;
+const NEAR_ROW_SHARE = 0.45;
+const NEAR_ROW_METRES = 6.5;
 
 // Per quality: the water mesh, how much chop and rain stipple the shader
-// draws, how many drops a splash throws, whether crowns stand, and how many
-// rain hits can be alive at once. Low keeps only the crowns that matter to
-// play (the lure landing, the hook and the fish leaving the water): each is
-// one mesh from a small fixed pool, so they cost next to nothing.
+// draws, how many drops a splash throws and whether crowns stand. Low keeps
+// only the crowns that matter to play (the lure landing, the hook and the
+// fish leaving the water): each is one mesh from a small fixed pool, so they
+// cost next to nothing.
 const QUALITY_TIERS = {
-  high: { segmentsX: 192, segmentsZ: 120, define: "", dropsPerSplash: 16, hasCrowns: true, hasKeyCrowns: true, rainHits: 640 },
-  medium: { segmentsX: 112, segmentsZ: 70, define: "MEDIUM", dropsPerSplash: 10, hasCrowns: true, hasKeyCrowns: true, rainHits: 320 },
-  low: { segmentsX: 36, segmentsZ: 24, define: "LOW", dropsPerSplash: 6, hasCrowns: false, hasKeyCrowns: true, rainHits: 120 },
+  high: { segmentsX: 200, segmentsZ: 170, define: "", dropsPerSplash: 16, hasCrowns: true, hasKeyCrowns: true },
+  medium: { segmentsX: 140, segmentsZ: 110, define: "MEDIUM", dropsPerSplash: 10, hasCrowns: true, hasKeyCrowns: true },
+  low: { segmentsX: 100, segmentsZ: 80, define: "LOW", dropsPerSplash: 6, hasCrowns: false, hasKeyCrowns: true },
 };
 
 // The weather's tints, from uwuStack: the lightning's blue-white.
 const FLASH_RGB = [0.85, 0.88, 1.0];
 
 // The splash moments the sound layer can hear.
-export const WATER_EVENTS = ["lure-lands", "bobber-bob", "bite", "hooked", "fish-leaves-water", "fish-lands"];
+export const WATER_EVENTS = ["lure-lands", "bobber-bob", "bite", "hooked", "fish-leaves-water", "fish-lands", "wave-breaks"];
 
 // Named splashes. size is the thing's footprint in metres and strength 0
 // to 1 (uwuStack's numbers: together they set how big the crown and how
@@ -129,10 +137,12 @@ export const RIPPLE_KINDS = {
 //   chop                fine ripple strength
 //   clarity             how fast colour deepens with depth (higher is murkier)
 //   maxDepth            metres in the middle
-//   foamAmount          shore lap
+//   foamAmount          how white the waves at the shore are, 0 to 1
+//   shoreWave           the waves that roll in and run up the beach:
+//                       [seconds between them, crest height, how far they
+//                       run up the bank, how far out they rise (metres)]
 //   glowColour, glowAmount, sheenColour, sheenAmount   Nessus' glow, the swamp's sheen
 //   scumColour, scumAmount   floating algae (kept out of the play lane)
-//   seeThrough          0 opaque; above 0 the bed under the water shows
 //   pondCentre, pondRadii, pondSeed   the basin's oval (the bank's hole)
 //   area                [centreX, centreZ, width, depth] of the water mesh
 export const WATER_LOOKS = {
@@ -142,9 +152,9 @@ export const WATER_LOOKS = {
     sunDirection: [-0.45, 0.55, -0.7], sunColour: "#fff1dc", glowStrength: 0.35, glint: 0.7,
     shoreColour: "#1a2620", shoreHeight: 13, shoreAmount: 0.85,
     swell: [[1.0, 0.3, 4.0, 0.012], [0.5, -0.85, 2.6, 0.008], [-0.3, 1.0, 1.7, 0.005]],
-    chop: 0.012, clarity: 0.9, maxDepth: 2.6, foamAmount: 0.25,
+    chop: 0.012, clarity: 0.9, maxDepth: 2.6, foamAmount: 0.95, shoreWave: [5.2, 0.042, 0.5, 3.2],
     glowColour: "#000000", glowAmount: 0, sheenColour: "#4d6b63", sheenAmount: 0,
-    scumColour: "#3a4020", scumAmount: 0, seeThrough: 0,
+    scumColour: "#3a4020", scumAmount: 0,
     pondCentre: [0, -24.4], pondRadii: [40, 22], pondSeed: 11, area: [0, -24.4, 96, 60],
   },
   nessus: {
@@ -153,9 +163,9 @@ export const WATER_LOOKS = {
     sunDirection: [0.35, 0.6, -0.72], sunColour: "#e8fff4", glowStrength: 0.55, glint: 1.0,
     shoreColour: "#3f6e62", shoreHeight: 8, shoreAmount: 0.7,
     swell: [[1.0, 0.2, 3.4, 0.008], [0.4, -0.9, 2.2, 0.006], [-0.5, 0.85, 1.4, 0.004]],
-    chop: 0.009, clarity: 0.45, maxDepth: 3.2, foamAmount: 0.15,
+    chop: 0.009, clarity: 0.45, maxDepth: 3.2, foamAmount: 0.9, shoreWave: [5.8, 0.036, 0.46, 3.0],
     glowColour: "#7fe8c8", glowAmount: 0.2, sheenColour: "#e4fff6", sheenAmount: 0.12,
-    scumColour: "#3a4020", scumAmount: 0, seeThrough: 0,
+    scumColour: "#3a4020", scumAmount: 0,
     pondCentre: [0, -24.4], pondRadii: [40, 22], pondSeed: 23, area: [0, -24.4, 96, 60],
   },
   "throne-world": {
@@ -164,9 +174,9 @@ export const WATER_LOOKS = {
     sunDirection: [-0.62, 0.14, -0.77], sunColour: "#f0b050", glowStrength: 1.1, glint: 1.8,
     shoreColour: "#141a10", shoreHeight: 11, shoreAmount: 0.8,
     swell: [[1.0, 0.1, 5.0, 0.004], [0.3, -0.95, 3.0, 0.003], [-0.6, 0.8, 1.9, 0.002]],
-    chop: 0.005, clarity: 1.4, maxDepth: 2.0, foamAmount: 0.05,
+    chop: 0.005, clarity: 1.4, maxDepth: 2.0, foamAmount: 0.7, shoreWave: [6.5, 0.028, 0.4, 2.6],
     glowColour: "#000000", glowAmount: 0, sheenColour: "#7c8a2e", sheenAmount: 0.45,
-    scumColour: "#5f6a24", scumAmount: 0.3, seeThrough: 0,
+    scumColour: "#5f6a24", scumAmount: 0.3,
     pondCentre: [0, -24.4], pondRadii: [40, 22], pondSeed: 37, area: [0, -24.4, 96, 60],
   },
 };
@@ -264,7 +274,7 @@ function overcast(colour, towardGrey, dim) {
 /* Shaders                                                              */
 /* ------------------------------------------------------------------ */
 
-// The surface itself, shared by the water, the rain hits and (through
+// The surface itself, shared by the water and (through
 // getSurfaceShader) the weather's rain: the basin's oval and the waves.
 // Every uniform here starts with uWater or uPond so it can sit in any shader.
 const SURFACE_GLSL = [
@@ -277,15 +287,7 @@ const SURFACE_GLSL = [
   "uniform vec2 uPondCentre;",
   "uniform vec2 uPondRadii;",
   "uniform float uPondSeed;",
-  // How far inside the pond's wobbly oval a point is, in metres (0 on the
-  // shore line, negative out on the bank). The same wobble the bank's hole uses.
-  "float waterShoreDistance(vec2 point) {",
-  "  vec2 offset = point - uPondCentre;",
-  "  vec2 scaled = offset / uPondRadii;",
-  "  float angle = atan(-scaled.y, scaled.x);",
-  "  float wobble = 1.0 + sin(angle * 3.0 + uPondSeed) * 0.05 + sin(angle * 7.0 + uPondSeed * 2.0) * 0.025;",
-  "  return (1.0 - length(scaled) / wobble) * min(uPondRadii.x, uPondRadii.y) * wobble;",
-  "}",
+  SHORE_GLSL,
   // One Gerstner wave: moves the surface round in a circle, so crests come
   // out sharp and troughs broad. Deep water's dispersion sets its speed.
   "void waterGerstner(vec2 point, vec4 wave, float time, inout vec3 displacement, inout vec3 waveNormal) {",
@@ -303,16 +305,36 @@ const SURFACE_GLSL = [
   "  waveNormal.y -= sharpness * waveNumber * amplitude * sine;",
   "}",
   // The three waves added up, calming to nothing at the shore so they never
-  // poke through the bank. Returns the displacement; waveNormal is the normal.
-  "vec3 waterSwell(vec2 point, float time, out vec3 waveNormal) {",
+  // poke through the bank, and the small waves that roll in there. Returns
+  // the displacement; waveNormal is the normal and shore what the shading
+  // needs: metres inside the water, foam, metres inside the wet edge, and 1
+  // at the beach in front of the camera.
+  "vec3 waterSurface(vec2 point, float time, out vec3 waveNormal, out vec4 shore) {",
   "  vec3 displacement = vec3(0.0);",
   "  waveNormal = vec3(0.0, 1.0, 0.0);",
   "  waterGerstner(point, uWaterSwellA, time, displacement, waveNormal);",
   "  waterGerstner(point, uWaterSwellB, time, displacement, waveNormal);",
   "  waterGerstner(point, uWaterSwellC, time, displacement, waveNormal);",
-  "  float calm = smoothstep(0.0, 2.5, waterShoreDistance(point));",
+  "  float inward = waterShoreDistance(point);",
+  "  float calm = smoothstep(0.0, 2.5, inward);",
   "  waveNormal = vec3(waveNormal.x * calm, 1.0 - (1.0 - waveNormal.y) * calm, waveNormal.z * calm);",
-  "  return displacement * calm;",
+  "  displacement *= calm;",
+  "  shore = vec4(inward, 0.0, 1.0, waterNearShore(point));",
+  "  if (inward < uWaterShoreWave.w + 1.0) {",
+  "    float height;",
+  "    float slope;",
+  "    waterShoreWave(point, inward, time, height, slope, shore.y, shore.z);",
+  // Away from the beach in front, the water stays level and the ground cuts it.
+  "    displacement.y += mix(min(height, uWaterShoreWave.y), height, shore.w);",
+  "    vec2 outOval = (point - uPondCentre) / (uPondRadii * uPondRadii);",
+  "    vec2 towardsWater = normalize(mix(-normalize(outOval + 0.00001), vec2(0.0, -1.0), shore.w));",
+  "    waveNormal.xz -= towardsWater * slope;",
+  "  }",
+  "  return displacement;",
+  "}",
+  "vec3 waterSwell(vec2 point, float time, out vec3 waveNormal) {",
+  "  vec4 shore;",
+  "  return waterSurface(point, time, waveNormal, shore);",
   "}",
 ].join("\n");
 
@@ -335,7 +357,6 @@ const WATER_VERTEX = [
   "varying vec3 vWorld;",
   "varying vec2 vFlat;",
   "varying float vHeight;",
-  "varying vec3 vWaveNormal;",
   SURFACE_GLSL,
   "void main() {",
   "  vec4 world = modelMatrix * vec4(position, 1.0);",
@@ -343,7 +364,6 @@ const WATER_VERTEX = [
   "  vec3 displacement = waterSwell(world.xz, uWaterTime, waveNormal);",
   "  vFlat = world.xz;",
   "  vHeight = displacement.y;",
-  "  vWaveNormal = waveNormal;",
   "  world.xyz += displacement;",
   "  vWorld = world.xyz;",
   "  gl_Position = projectionMatrix * viewMatrix * world;",
@@ -376,7 +396,6 @@ const WATER_FRAGMENT = [
   "uniform float uSheenAmount;",
   "uniform vec3 uScumColour;",
   "uniform float uScumAmount;",
-  "uniform float uSeeThrough;",
   "uniform float uRain;",
   "uniform vec4 uRipples[" + RIPPLE_SLOTS + "];",
   "uniform vec4 uRippleShapes[" + RIPPLE_SLOTS + "];",
@@ -391,7 +410,6 @@ const WATER_FRAGMENT = [
   "varying vec3 vWorld;",
   "varying vec2 vFlat;",
   "varying float vHeight;",
-  "varying vec3 vWaveNormal;",
   SURFACE_GLSL,
   NOISE_GLSL,
   // Ripples riding on the swell, too fine for the mesh, so only in the
@@ -403,12 +421,13 @@ const WATER_FRAGMENT = [
   "  float fade = 1.0 - smoothstep(waveLength * 30.0, waveLength * 90.0, distanceToCamera);",
   "  normal.xz -= heading * cos(waveNumber * dot(heading, point) - angularSpeed * uWaterTime) * uChop * fade;",
   "}",
-  // Rain stipple: the surface split into cells a little over a hand wide,
-  // and in a share of them (more the harder it rains) a tiny ring spreads
-  // from a new random spot each time round. Faded out with distance, where
-  // the rings would be smaller than a pixel.
+  // Rain stipple, only far out, past where each drop is drawn landing with
+  // its own ring (scene-weather.js): the surface split into cells a little
+  // over a hand wide, and in a share of them (more the harder it rains) a
+  // tiny ring spreads from a new random spot each time round. Faded out
+  // again where the rings would be smaller than a pixel.
   "void addRainDimples(vec2 point, float distanceToCamera, inout vec3 normal) {",
-  "  float fade = (1.0 - smoothstep(8.0, 32.0, distanceToCamera)) * uRain;",
+  "  float fade = smoothstep(12.0, 16.0, distanceToCamera) * (1.0 - smoothstep(20.0, 36.0, distanceToCamera)) * uRain;",
   "  if (fade <= 0.001) {",
   "    return;",
   "  }",
@@ -465,7 +484,7 @@ const WATER_FRAGMENT = [
   "  float around = atan(-shorePoint.y, shorePoint.x);",
   "  float treeTop = uShoreHeight * (0.6 + 0.55 * waterNoise(vec2(around * 9.0, 1.3)) + 0.25 * waterNoise(vec2(around * 40.0, 4.1)));",
   "  float climbed = reach * direction.y;",
-  "  float isShore = 1.0 - smoothstep(treeTop * 0.9, treeTop * 1.1, climbed);",
+  "  float isShore = 1.0 - smoothstep(treeTop * 0.55, treeTop * 1.45, climbed);",
   // Fogged over the mirrored ray's own length only: the water's fog, laid
   // on last, covers the way from the water to the eye.
   "  vec3 shore = mix(uShoreColour * (0.8 + 0.4 * clamp(climbed / max(treeTop, 0.01), 0.0, 1.0)), uFogColour, fogOver(reach));",
@@ -478,21 +497,33 @@ const WATER_FRAGMENT = [
   "  float crest = 0.0;",
   "  float grain = 0.5;",
   "  vec3 normal;",
-  "#ifdef LOW",
-  // Low quality: the mesh's own normal; no chop, no stipple.
-  "  normal = vWaveNormal;",
-  "#else",
-  "  waterSwell(point, uWaterTime, normal);",
+  "  vec4 shore;",
+  "  waterSurface(point, uWaterTime, normal, shore);",
+  "  float shoreIn = shore.x;",
+  "  float lace = 0.5;",
+  "  if (shoreIn < 2.0) {",
+  // Foam is a web of thin bubbles: noise folded so its middle values are ridges.
+  "    float wide = 1.0 - abs(waterNoise(point * 6.0 + vec2(uWaterTime * 0.12, 0.0)) * 2.0 - 1.0);",
+  "    float fine = 1.0 - abs(waterNoise(point * 15.0 - vec2(0.0, uWaterTime * 0.16)) * 2.0 - 1.0);",
+  "    lace = wide * 0.45 + fine * 0.35 + waterNoise(point * 46.0) * 0.2;",
+  "  }",
+  // Up on the beach, dry land past the ragged edge of the sheet of water.
+  "  if (shore.w > 0.5 && shore.z < (lace - 0.6) * 0.12) {",
+  "    discard;",
+  "  }",
   "  addChop(point, vec2(0.8, 0.6), 1.7, distanceToCamera, normal);",
   "  addChop(point, vec2(-0.6, 0.9), 1.1, distanceToCamera, normal);",
+  "#ifndef LOW",
   "  addChop(point, vec2(0.95, -0.3), 0.73, distanceToCamera, normal);",
   "#ifndef MEDIUM",
   "  addChop(point, vec2(-0.2, -1.0), 0.47, distanceToCamera, normal);",
   "  addChop(point, vec2(0.4, 0.9), 0.31, distanceToCamera, normal);",
   "#endif",
+  "#endif",
   "  if (uRain > 0.0) {",
   "    addRainDimples(point, distanceToCamera, normal);",
   "  }",
+  "#ifndef LOW",
   "  grain = waterNoise(point * 7.0 + vec2(uWaterTime * 0.3, 0.0)) * 0.6 + waterNoise(point * 19.0 - vec2(0.0, uWaterTime * 0.5)) * 0.4;",
   "#endif",
   // Rings spreading from splashes (every quality: the bite ring is how the
@@ -525,7 +556,6 @@ const WATER_FRAGMENT = [
   // Colour from the depth: the shallows' colour by the bank, deeper as the
   // bed falls away, a little light through thin crests, and the bed itself
   // in the first half metre.
-  "  float shoreIn = waterShoreDistance(point);",
   "  float depth = uMaxDepth * (1.0 - exp(-max(shoreIn, 0.0) * 0.45));",
   "  float deepness = 1.0 - exp(-depth * uClarity);",
   "  vec3 body = mix(uShallow, uDeep, deepness);",
@@ -535,6 +565,7 @@ const WATER_FRAGMENT = [
   "  if (uGlowAmount > 0.0 || uSheenAmount > 0.0) {",
   "    float swirl = waterNoise(point * 0.35 + vec2(uWaterTime * 0.03, -uWaterTime * 0.02)) * 0.6 + waterNoise(point * 0.9 - vec2(uWaterTime * 0.05, uWaterTime * 0.03)) * 0.4;",
   "    body += uGlowColour * uGlowAmount * (0.4 + swirl * 0.6) * 0.5;",
+  "    swirl += ((waterNoise(point * 4.0) - 0.5) * 0.2 + (waterNoise(point * 14.0) - 0.5) * 0.14) * (1.0 - smoothstep(8.0, 22.0, distanceToCamera));",
   "    body = mix(body, uSheenColour, smoothstep(0.52, 0.85, swirl) * uSheenAmount);",
   "  }",
   // Fish shadows under the surface, below the reflection, as real ones are.
@@ -558,27 +589,28 @@ const WATER_FRAGMENT = [
   "  if (uScumAmount > 0.0) {",
   "    float drift = uWaterTime * 0.01;",
   "    float field = waterNoise(point * 0.35 + vec2(drift, 0.0)) * 0.65 + waterNoise(point * 1.1 - vec2(0.0, drift)) * 0.35;",
+  // Ragged at its edges close to, where a soft blur would show.
+  "    float near = 1.0 - smoothstep(8.0, 22.0, distanceToCamera);",
+  "    field += ((waterNoise(point * 5.0) - 0.5) * 0.2 + (waterNoise(point * 19.0) - 0.5) * 0.14) * near;",
   "    float lane = (1.0 - smoothstep(3.5, 4.5, abs(point.x))) * smoothstep(-15.0, -14.0, point.y) * (1.0 - smoothstep(-5.0, -4.0, point.y));",
   "    float nearShore = 1.0 + (1.0 - smoothstep(0.0, 3.0, shoreIn));",
-  "    scum = clamp(smoothstep(0.55, 0.75, field) * uScumAmount * nearShore, 0.0, 1.0) * (1.0 - lane);",
+  "    scum = clamp(smoothstep(0.55 + 0.05 * near, 0.75 - 0.07 * near, field) * uScumAmount * nearShore, 0.0, 1.0) * (1.0 - lane);",
   "    colour = mix(colour, uScumColour * (0.75 + grain * 0.4), scum);",
   "  }",
   // The sun: a hard glint off facets turned just right, a sheen round it.
   "  float sunFacing = max(dot(normal, normalize(uSunDirection + toCamera)), 0.0);",
   "  colour += uSunColour * uGlint * (pow(sunFacing, 900.0) * 2.2 + pow(sunFacing, 80.0) * 0.12) * (1.0 - scum);",
-  // Foam where the water laps the shore and where something went in,
-  // broken up so it reads as foam.
-  "  float foam = 0.0;",
-  "  if (uFoamAmount > 0.0) {",
-  "    float surge = smoothstep(0.6, 1.0, sin(shoreIn * 26.0 - uWaterTime * 2.4)) * (1.0 - smoothstep(0.03, 0.3, shoreIn));",
-  "    foam = max(1.0 - smoothstep(0.0, 0.12, shoreIn), surge * 0.45) * uFoamAmount;",
-  "  }",
-  "  foam *= smoothstep(0.35, 0.75, grain + foam * 0.2);",
+  // Foam on the waves at the shore, broken into lace, and white water where
+  // something went in.
+  "  float foam = shore.y * uFoamAmount;",
+  "  foam *= smoothstep(1.0 - foam * 0.62, 1.16 - foam * 0.62, lace);",
   "  foam = max(foam, clamp(churn, 0.0, 1.0) * smoothstep(0.2, 0.5, grain));",
   "  foam = clamp(foam, 0.0, 1.0);",
-  "  colour = mix(colour, uFoam, foam * 0.75);",
+  "  colour = mix(colour, uFoam, foam * 0.8);",
   "  colour += uFoam * clamp(crest, 0.0, 1.0) * 0.06;",
-  "  float alpha = 1.0 - uSeeThrough * (1.0 - deepness) * (1.0 - fresnel) * (1.0 - foam);",
+  // The beach shows through the last of the water.
+  "  float cover = max(mix(0.3, 1.0, smoothstep(-0.15, 1.1, shoreIn)), max(foam, fresnel));",
+  "  float alpha = mix(1.0, cover, shore.w);",
   "  gl_FragColor = vec4(colour, alpha);",
   "  #include <tonemapping_fragment>",
   "  #include <colorspace_fragment>",
@@ -587,104 +619,6 @@ const WATER_FRAGMENT = [
   "  float fogAmount = fogOver(distanceToCamera);",
   "  vec3 fogColour = linearToOutputTexel(vec4(uFogColour, 1.0)).rgb;",
   "  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColour, fogAmount);",
-  "}",
-].join("\n");
-
-// Rain hits, from uwuStack's rain splash: one instance per hit, eight
-// corners. Four make a flat quad on the water for the ring (only on water),
-// four a camera-facing quad for the tiny crown of droplets. Each hit's
-// whole life is worked out from the clock, so nothing moves on the CPU.
-const RAIN_HIT_VERTEX = [
-  "attribute vec4 aHit;",
-  "attribute vec3 aDetail;",
-  "attribute float aPart;",
-  "attribute vec2 aCorner;",
-  "uniform float uHitTime;",
-  "varying vec2 vCorner;",
-  "varying float vProgress;",
-  "varying float vPart;",
-  "varying float vSeed;",
-  SURFACE_GLSL,
-  "void main() {",
-  "  float progress = (uHitTime - aHit.w) / " + glslNumber(RAIN_HIT_SECONDS) + ";",
-  "  float isShown = step(0.0, progress) * step(progress, 1.0) * step(0.001, aDetail.x);",
-  "  float onWater = aDetail.y;",
-  "  vec2 at = aHit.xz;",
-  "  float height = aHit.y;",
-  "  if (onWater > 0.5) {",
-  "    vec3 waveNormal;",
-  "    height = uWaterLevel + waterSwell(at, uWaterTime, waveNormal).y;",
-  "  }",
-  "  float size = (0.7 + 0.6 * fract(aDetail.z * 13.7)) * (0.6 + 0.6 * aDetail.x);",
-  "  vec3 placed;",
-  "  if (aPart < 0.5) {",
-  "    isShown *= onWater;",
-  "    float radius = (0.02 + 0.15 * sqrt(max(progress, 0.0))) * size;",
-  "    placed = vec3(at.x + aCorner.x * radius, height + 0.006, at.y + aCorner.y * radius);",
-  "  } else {",
-  "    isShown *= step(progress * 2.6, 1.0);",
-  "    vec3 base = vec3(at.x, height, at.y);",
-  "    vec2 facing = normalize(cameraPosition.xz - base.xz + 0.0001);",
-  "    vec3 side = vec3(-facing.y, 0.0, facing.x);",
-  "    placed = base + side * aCorner.x * 0.05 * size + vec3(0.0, aCorner.y * 0.07 * size, 0.0);",
-  "  }",
-  "  vCorner = aCorner;",
-  "  vProgress = progress;",
-  "  vPart = aPart;",
-  "  vSeed = aDetail.z;",
-  "  if (isShown > 0.5) {",
-  "    gl_Position = projectionMatrix * viewMatrix * vec4(placed, 1.0);",
-  "  } else {",
-  "    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);",
-  "  }",
-  "}",
-].join("\n");
-
-const RAIN_HIT_FRAGMENT = [
-  "uniform vec3 uColour;",
-  "uniform float uOpacity;",
-  "uniform float uFlash;",
-  "varying vec2 vCorner;",
-  "varying float vProgress;",
-  "varying float vPart;",
-  "varying float vSeed;",
-  "float randomFor(float value) {",
-  "  return fract(sin(value * 12.9898 + vSeed * 78.233) * 43758.5453);",
-  "}",
-  "void main() {",
-  "  float alpha = 0.0;",
-  "  if (vPart < 0.5) {",
-  // A ring, and a fainter one inside it once it has spread. Squared by
-  // hand: pow() of a negative number is undefined.
-  "    float radius = length(vCorner);",
-  "    float outer = (radius - 0.8) * 9.0;",
-  "    float inner = (radius - 0.42) * 12.0;",
-  "    float ring = exp(-outer * outer);",
-  "    float innerRing = exp(-inner * inner) * smoothstep(0.25, 0.6, vProgress) * 0.5;",
-  "    alpha = (ring + innerRing) * (1.0 - vProgress) * (1.0 - vProgress) * 0.5;",
-  "  } else {",
-  // Droplets thrown up and out on arcs, falling back as they go, and the
-  // drop's own rebound, a little column, at the start.
-  "    float rise = clamp(vProgress * 2.6, 0.0, 1.0);",
-  "    for (int index = 0; index < 5; index++) {",
-  "      float droplet = float(index);",
-  "      float spread = (droplet - 2.0) * 0.5 * (0.55 + 0.4 * randomFor(droplet + 1.0));",
-  "      float lift = 0.7 + 0.3 * randomFor(droplet + 7.0);",
-  "      vec2 centre = vec2(spread * rise * 0.9, lift * 2.2 * rise - 2.0 * rise * rise);",
-  "      float dropletRadius = 0.11 * (1.0 - 0.45 * rise);",
-  "      alpha = max(alpha, 1.0 - smoothstep(dropletRadius * 0.5, dropletRadius, length((vCorner - centre) * vec2(1.0, 1.4))));",
-  "    }",
-  "    float column = (1.0 - smoothstep(0.03, 0.12, abs(vCorner.x))) * (1.0 - smoothstep(0.0, 0.08, vCorner.y - 0.7 * rise * (1.0 - rise) * 2.0));",
-  "    alpha = max(alpha, column * (1.0 - rise));",
-  "    alpha *= (1.0 - rise) * 0.8;",
-  "  }",
-  "  alpha *= uOpacity;",
-  "  if (alpha < 0.003) {",
-  "    discard;",
-  "  }",
-  "  gl_FragColor = vec4(uColour * (1.0 + uFlash * 0.3), alpha);",
-  "  #include <tonemapping_fragment>",
-  "  #include <colorspace_fragment>",
   "}",
 ].join("\n");
 
@@ -717,28 +651,6 @@ function makeCrownGeometry(THREE) {
     colours[index * 4 + 3] = alpha;
   }
   geometry.setAttribute("color", new THREE.BufferAttribute(colours, 4));
-  return geometry;
-}
-
-// The rain hits' instanced geometry for `capacity` hits: eight corners
-// placed by the shader, and the per-hit attributes (aHit: x, y, z, start
-// time; aDetail: strength, on water 1 or 0, a random seed).
-function makeRainHitGeometry(THREE, capacity) {
-  const geometry = new THREE.InstancedBufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(8 * 3), 3));
-  geometry.setAttribute("aCorner", new THREE.BufferAttribute(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1, -1, 0, 1, 0, -1, 1, 1, 1]), 2));
-  geometry.setAttribute("aPart", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0, 1, 1, 1, 1]), 1));
-  geometry.setIndex([0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6]);
-  const hits = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
-  hits.setUsage(THREE.DynamicDrawUsage);
-  const details = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-  details.setUsage(THREE.DynamicDrawUsage);
-  for (let index = 0; index < capacity; index += 1) {
-    hits.array[index * 4 + 3] = -100;
-  }
-  geometry.setAttribute("aHit", hits);
-  geometry.setAttribute("aDetail", details);
-  geometry.instanceCount = capacity;
   return geometry;
 }
 
@@ -788,14 +700,12 @@ export function createWater(THREE, scene, options) {
     flashNear: 0,
     rainLevel: 0,
     pixelAngle: 0.0015,
-    nextRainHit: 0,
-    lastRainHitAt: -100,
-    isRainHitDirty: false,
     seedCounter: 1,
+    lastWaveIndex: null,
   };
 
-  /* Uniforms. The surface ones are shared by the water and the rain hits
-     (and lent to the weather's rain through getSurfaceShader). */
+  /* Uniforms. The surface ones are also lent to the weather's rain,
+     through getSurfaceShader. */
 
   const surfaceUniforms = {
     uWaterTime: { value: 0 },
@@ -807,6 +717,7 @@ export function createWater(THREE, scene, options) {
     uPondCentre: { value: new THREE.Vector2() },
     uPondRadii: { value: new THREE.Vector2(40, 22) },
     uPondSeed: { value: 11 },
+    uWaterShoreWave: { value: new Float32Array(4) },
   };
   const rippleRows = new Float32Array(RIPPLE_SLOTS * 4);
   const rippleShapes = new Float32Array(RIPPLE_SLOTS * 4);
@@ -837,7 +748,6 @@ export function createWater(THREE, scene, options) {
     uSheenAmount: { value: 0 },
     uScumColour: { value: new THREE.Color() },
     uScumAmount: { value: 0 },
-    uSeeThrough: { value: 0 },
     uRain: { value: 0 },
     uRipples: { value: rippleRows },
     uRippleShapes: { value: rippleShapes },
@@ -865,20 +775,32 @@ export function createWater(THREE, scene, options) {
   };
   const flashColour = new THREE.Color(FLASH_RGB[0], FLASH_RGB[1], FLASH_RGB[2]);
   const whiteColour = new THREE.Color(1, 1, 1);
-  const scratchColour = new THREE.Color();
 
   /* The water mesh. */
 
-  const waterMaterial = new THREE.ShaderMaterial({
-    uniforms: waterUniforms,
-    vertexShader: WATER_VERTEX,
-    fragmentShader: WATER_FRAGMENT,
-    defines: definesFor(quality),
-  });
-  const waterMesh = new THREE.Mesh(makeWaterGeometry(quality), waterMaterial);
+  // One shader in two materials: the far water is solid and drawn first, so
+  // the pond bed under it costs nothing; the water at the beach is
+  // see-through where it runs thin. Both hide what is behind them.
+  const farMaterial = makeWaterMaterial(false);
+  const nearMaterial = makeWaterMaterial(true);
+  const waterMesh = new THREE.Mesh(makeWaterGeometry(quality), [farMaterial, nearMaterial]);
   waterMesh.name = "water-surface";
   waterMesh.frustumCulled = false;
+  // Before the ground under it and every other see-through thing over it.
+  waterMesh.renderOrder = -20;
   group.add(waterMesh);
+
+  // The water's shader as a material (both share one set of uniforms).
+  function makeWaterMaterial(isSeeThrough) {
+    return new THREE.ShaderMaterial({
+      uniforms: waterUniforms,
+      vertexShader: WATER_VERTEX,
+      fragmentShader: WATER_FRAGMENT,
+      defines: definesFor(quality),
+      transparent: isSeeThrough,
+      depthWrite: true,
+    });
+  }
 
   // The shader switches for a quality: LOW or MEDIUM, and how many rain
   // stipple layers to draw.
@@ -901,6 +823,27 @@ export function createWater(THREE, scene, options) {
     const area = state.look.area;
     const geometry = new THREE.PlaneGeometry(area[2], area[3], tierSettings.segmentsX, tierSettings.segmentsZ);
     geometry.rotateX(-Math.PI / 2);
+    // Close rows at the beach, wide ones far out, and columns closer
+    // together in the middle.
+    const positions = geometry.getAttribute("position");
+    const farRows = area[3] / 2 - area[1] + NEAR_EDGE_Z - NEAR_ROW_METRES;
+    for (let index = 0; index < positions.count; index += 1) {
+      const across = positions.getX(index) / (area[2] / 2);
+      const row = Math.floor(index / (tierSettings.segmentsX + 1));
+      const along = 1 - row / tierSettings.segmentsZ;
+      let distance = (along / NEAR_ROW_SHARE) * NEAR_ROW_METRES;
+      if (along > NEAR_ROW_SHARE) {
+        const beyond = (along - NEAR_ROW_SHARE) / (1 - NEAR_ROW_SHARE);
+        distance = NEAR_ROW_METRES + farRows * (0.2 * beyond + 0.8 * beyond * beyond);
+      }
+      positions.setX(index, (area[2] / 2) * across * (0.35 + 0.65 * across * across));
+      positions.setZ(index, NEAR_EDGE_Z - distance - area[1]);
+    }
+    // The rows run from the far side to the beach: solid ones, then see-through.
+    const farRowCount = Math.floor(tierSettings.segmentsZ * (1 - NEAR_ROW_SHARE));
+    const farIndexCount = farRowCount * tierSettings.segmentsX * 6;
+    geometry.addGroup(0, farIndexCount, 0);
+    geometry.addGroup(farIndexCount, geometry.getIndex().count - farIndexCount, 1);
     return geometry;
   }
 
@@ -1193,96 +1136,6 @@ export function createWater(THREE, scene, options) {
     }
   }
 
-  /* Rain hits. */
-
-  const rainHitCapacity = QUALITY_TIERS.high.rainHits;
-  const rainHitGeometry = makeRainHitGeometry(THREE, rainHitCapacity);
-  const rainHitUniforms = {
-    uHitTime: { value: 0 },
-    uColour: { value: new THREE.Color(1, 1, 1) },
-    uOpacity: { value: 0.75 },
-    uFlash: { value: 0 },
-  };
-  for (const key of Object.keys(surfaceUniforms)) {
-    rainHitUniforms[key] = surfaceUniforms[key];
-  }
-  const rainHitMaterial = new THREE.ShaderMaterial({
-    uniforms: rainHitUniforms,
-    vertexShader: RAIN_HIT_VERTEX,
-    fragmentShader: RAIN_HIT_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const rainHitMesh = new THREE.Mesh(rainHitGeometry, rainHitMaterial);
-  rainHitMesh.name = "water-rain-hits";
-  rainHitMesh.frustumCulled = false;
-  rainHitMesh.renderOrder = 4;
-  rainHitMesh.visible = false;
-  group.add(rainHitMesh);
-  // Low quality has no bloom, so its rain hits are drawn a little stronger (as uwuStack's).
-  if (quality === "low") {
-    rainHitUniforms.uOpacity.value = 1;
-  }
-
-  // A raindrop lands at `position`: a tiny crown of droplets and, on water,
-  // its own spreading ring. strength 0 to 1 (bigger drops); isOnGround puts
-  // the crown at position.y with no ring.
-  function rainHit(position, strength, isOnGround) {
-    if (state.isDisposed) {
-      return;
-    }
-    let hitStrength = 0.6;
-    if (typeof strength === "number") {
-      hitStrength = clamp(strength, 0.05, 1);
-    }
-    const limit = QUALITY_TIERS[quality].rainHits;
-    if (state.nextRainHit >= limit) {
-      state.nextRainHit = 0;
-    }
-    const slot = state.nextRainHit;
-    state.nextRainHit = state.nextRainHit + 1;
-    const hits = rainHitGeometry.getAttribute("aHit");
-    const details = rainHitGeometry.getAttribute("aDetail");
-    hits.array[slot * 4] = position.x;
-    hits.array[slot * 4 + 1] = position.y;
-    hits.array[slot * 4 + 2] = position.z;
-    hits.array[slot * 4 + 3] = state.elapsed;
-    details.array[slot * 3] = hitStrength;
-    let onWater = 1;
-    if (isOnGround === true) {
-      onWater = 0;
-    }
-    details.array[slot * 3 + 1] = onWater;
-    details.array[slot * 3 + 2] = Math.random();
-    state.isRainHitDirty = true;
-    state.lastRainHitAt = state.elapsed;
-  }
-
-  // Sends new rain hits to the GPU and hides the mesh when none are alive.
-  function updateRainHits() {
-    const isAlive = state.elapsed - state.lastRainHitAt < RAIN_HIT_SECONDS + 0.05;
-    rainHitMesh.visible = isAlive;
-    rainHitUniforms.uHitTime.value = state.elapsed;
-    rainHitGeometry.instanceCount = QUALITY_TIERS[quality].rainHits;
-    if (state.isRainHitDirty) {
-      rainHitGeometry.getAttribute("aHit").needsUpdate = true;
-      rainHitGeometry.getAttribute("aDetail").needsUpdate = true;
-      state.isRainHitDirty = false;
-    }
-  }
-
-  // Ends every rain hit now.
-  function clearRainHits() {
-    const hits = rainHitGeometry.getAttribute("aHit");
-    for (let index = 0; index < rainHitCapacity; index += 1) {
-      hits.array[index * 4 + 3] = -100;
-    }
-    state.isRainHitDirty = true;
-    state.lastRainHitAt = -100;
-    state.nextRainHit = 0;
-  }
-
   /* The look and the weather. */
 
   // Sets the pond's water from `look` (keys as WATER_LOOKS; missing keys
@@ -1322,13 +1175,6 @@ export function createWater(THREE, scene, options) {
     waterUniforms.uSheenAmount.value = chosen.sheenAmount;
     waterUniforms.uScumColour.value.set(chosen.scumColour);
     waterUniforms.uScumAmount.value = chosen.scumAmount;
-    waterUniforms.uSeeThrough.value = chosen.seeThrough;
-    const isSeeThrough = chosen.seeThrough > 0;
-    if (waterMaterial.transparent !== isSeeThrough) {
-      waterMaterial.transparent = isSeeThrough;
-      waterMaterial.depthWrite = !isSeeThrough;
-      waterMaterial.needsUpdate = true;
-    }
     const swellRows = [surfaceUniforms.uWaterSwellA.value, surfaceUniforms.uWaterSwellB.value, surfaceUniforms.uWaterSwellC.value];
     let crestHeight = 0;
     for (let index = 0; index < 3; index += 1) {
@@ -1343,6 +1189,8 @@ export function createWater(THREE, scene, options) {
     surfaceUniforms.uPondCentre.value.set(chosen.pondCentre[0], chosen.pondCentre[1]);
     surfaceUniforms.uPondRadii.value.set(chosen.pondRadii[0], chosen.pondRadii[1]);
     surfaceUniforms.uPondSeed.value = chosen.pondSeed;
+    surfaceUniforms.uWaterShoreWave.value.set(chosen.shoreWave);
+    state.lastWaveIndex = null;
     const oldGeometry = waterMesh.geometry;
     waterMesh.geometry = makeWaterGeometry(quality);
     oldGeometry.dispose();
@@ -1376,7 +1224,6 @@ export function createWater(THREE, scene, options) {
       waterUniforms.uHorizon.value.lerp(flashColour, Math.min(1, 0.25 * lit));
       waterUniforms.uZenith.value.lerp(flashColour, Math.min(1, 0.25 * lit));
     }
-    rainHitUniforms.uFlash.value = state.flash;
     let rainLevel = state.rainLevel;
     if (state.isReduced) {
       rainLevel = rainLevel * 0.5;
@@ -1400,26 +1247,18 @@ export function createWater(THREE, scene, options) {
       waterUniforms.uFogNear.value = fog.near;
       waterUniforms.uFogFar.value = fog.far;
     }
-    // Rain hits take the air's colour, lightened (uwuStack's horizon.lerp(WHITE, 0.75)).
-    scratchColour.copy(fog.color).lerp(whiteColour, 0.75);
-    rainHitUniforms.uColour.value.copy(scratchColour);
   }
 
   /* The surface height, in JS (for the bobber and splashes). */
 
-  // How far inside the basin's oval (pointX, pointZ) is, in metres: the JS twin of
-  // waterShoreDistance() in the shader.
-  function shoreDistanceAt(pointX, pointZ) {
+  // The pond's outline, for scene-shore.js.
+  function outlineNow() {
     const chosen = state.look;
-    const scaledX = (pointX - chosen.pondCentre[0]) / chosen.pondRadii[0];
-    const scaledZ = (pointZ - chosen.pondCentre[1]) / chosen.pondRadii[1];
-    const angle = Math.atan2(-scaledZ, scaledX);
-    const wobble = 1 + Math.sin(angle * 3 + chosen.pondSeed) * 0.05 + Math.sin(angle * 7 + chosen.pondSeed * 2) * 0.025;
-    return (1 - Math.hypot(scaledX, scaledZ) / wobble) * Math.min(chosen.pondRadii[0], chosen.pondRadii[1]) * wobble;
+    return { centreX: chosen.pondCentre[0], centreZ: chosen.pondCentre[1], radiusX: chosen.pondRadii[0], radiusZ: chosen.pondRadii[1], seed: chosen.pondSeed };
   }
 
   // The water's height at (pointX, pointZ) right now: the waves' vertical part (their
-  // small sideways shift is left out), calmed at the shore as in the shader.
+  // small sideways shift and the shore's own waves are left out), calmed at the shore as in the shader.
   function heightAt(pointX, pointZ) {
     const time = surfaceUniforms.uWaterTime.value;
     const scale = surfaceUniforms.uWaterWaveScale.value;
@@ -1431,7 +1270,7 @@ export function createWater(THREE, scene, options) {
       const phase = waveNumber * ((wave[0] * pointX + wave[1] * pointZ) / length) - angularSpeed * time;
       height = height + wave[3] * scale * Math.sin(phase);
     }
-    const shoreIn = shoreDistanceAt(pointX, pointZ);
+    const shoreIn = shoreInward(pointX, pointZ, outlineNow());
     const calm = clamp(shoreIn / 2.5, 0, 1);
     const smoothCalm = calm * calm * (3 - 2 * calm);
     return waterLevel + height * smoothCalm;
@@ -1469,10 +1308,26 @@ export function createWater(THREE, scene, options) {
     emitWaterEvent(event);
   }
 
+  // Says so each time a wave reaches the beach straight in front of the
+  // camera, so its splash is heard as it is seen.
+  function listenForWaves() {
+    const chosen = state.look;
+    const pointZ = nearLineAt(0, chosen.pondSeed);
+    const index = Math.floor(shoreBeat(0, pointZ, state.waveTime, chosen.shoreWave[0], chosen.pondSeed));
+    const isNext = state.lastWaveIndex !== null && index === state.lastWaveIndex + 1;
+    state.lastWaveIndex = index;
+    if (!isNext || state.isReduced) {
+      return;
+    }
+    const weather = shoreWeatherScale(surfaceUniforms.uWaterWaveScale.value);
+    const strength = clamp(shoreWaveSize(index, chosen.pondSeed) * weather * (chosen.shoreWave[1] / 0.042) * 0.9, 0, 1);
+    emitEvent("wave-breaks", { x: 0, y: waterLevel, z: pointZ }, { strength, size: 1 });
+  }
+
   /* Per frame. */
 
   // Moves the water to `timeSeconds` (the scene's running clock; frozen
-  // waves under reduced motion) and ages rings, splashes and rain hits by
+  // waves under reduced motion) and ages rings and splashes by
   // `deltaSeconds`.
   function update(timeSeconds, deltaSeconds) {
     if (state.isDisposed) {
@@ -1492,12 +1347,12 @@ export function createWater(THREE, scene, options) {
     surfaceUniforms.uWaterLevel.value = waterLevel;
     readFog();
     applyWeather();
+    listenForWaves();
     writeRipples();
     drawSplashes();
-    updateRainHits();
   }
 
-  // Ends every splash and rain hit now (the tab was hidden).
+  // Ends every splash now (the tab was hidden).
   function settle() {
     for (const record of splashes) {
       record.isActive = false;
@@ -1506,8 +1361,6 @@ export function createWater(THREE, scene, options) {
       crown.visible = false;
     }
     drops.count = 0;
-    clearRainHits();
-    rainHitMesh.visible = false;
   }
 
   // Swaps the mesh and shader for another quality.
@@ -1519,14 +1372,9 @@ export function createWater(THREE, scene, options) {
     const oldGeometry = waterMesh.geometry;
     waterMesh.geometry = makeWaterGeometry(quality);
     oldGeometry.dispose();
-    waterMaterial.defines = definesFor(quality);
-    waterMaterial.needsUpdate = true;
-    rainHitUniforms.uOpacity.value = 0.75;
-    if (quality === "low") {
-      rainHitUniforms.uOpacity.value = 1;
-    }
-    if (state.nextRainHit >= QUALITY_TIERS[quality].rainHits) {
-      state.nextRainHit = 0;
+    for (const material of waterMesh.material) {
+      material.defines = definesFor(quality);
+      material.needsUpdate = true;
     }
   }
 
@@ -1539,7 +1387,6 @@ export function createWater(THREE, scene, options) {
     update,
     splash,
     ripple: addRipple,
-    rainHit,
     // How hard the surface is stippled by rain, 0 dry to 1 a downpour.
     setRainLevel(level) {
       let rainLevel = Number(level);
@@ -1645,7 +1492,8 @@ export function createWater(THREE, scene, options) {
       state.isDisposed = true;
       scene.remove(group);
       waterMesh.geometry.dispose();
-      waterMaterial.dispose();
+      farMaterial.dispose();
+      nearMaterial.dispose();
       crownGeometry.dispose();
       for (const crown of crowns) {
         crown.material.dispose();
@@ -1653,8 +1501,6 @@ export function createWater(THREE, scene, options) {
       drops.geometry.dispose();
       dropMaterial.dispose();
       drops.dispose();
-      rainHitGeometry.dispose();
-      rainHitMaterial.dispose();
     },
   };
 }
