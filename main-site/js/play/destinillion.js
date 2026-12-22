@@ -46,9 +46,9 @@
 //       "YYYY-MM-DD", score the distance flown, tiers one entry per prompt (a
 //       tier id, "bonus" for a right bonus, or "" for a miss), streak how many
 //       days in a row ended with lastDay (local only).
-//   destinycorridors.destinillion.seconds  25, 60 or 250: the time per prompt
-//       chosen for Unlimited (WCAG 2.2.1, Timing Adjustable). Any other saved
-//       value (an older 20 or 0) reads as PROMPT_SECONDS.
+//   destinycorridors.destinillion.seconds  25, 60 or 0 (no limit): the time per
+//       prompt chosen for Unlimited (WCAG 2.2.1, Timing Adjustable). An older
+//       250 reads as no limit, any other value as PROMPT_SECONDS.
 // A Daily run in progress is also kept, through js/engine/client.js
 // (destinycorridors.dailyRun, described there), with this module's own
 // record of what was shown: { prompts: [PromptView], reveals: [RevealView] }.
@@ -64,12 +64,13 @@ import { packLog } from "../engine/record.js";
 import { shareScoreLink } from "../engine/share.js";
 import { getGame } from "../games/index.js";
 import { parseSeed } from "../engine/seed.js";
-import { BONUS_BASE, MAX_SENDS, PROMPT_COUNT, PROMPT_SECONDS, RARITY_TIERS, TURN_SECONDS_CHOICES, acceptsOf, dayOf, dayWindow, loadKindEntries, promptView, revealView } from "../games/destinillion.js";
+import { BONUS_BASE, MAX_SENDS, NO_LIMIT_SECONDS, PROMPT_COUNT, PROMPT_SECONDS, RARITY_TIERS, TURN_SECONDS_CHOICES, acceptsOf, dayOf, dayWindow, loadKindEntries, promptView, revealView } from "../games/destinillion.js";
 import { answerId, idIndex, resolve, suggest } from "../games/destinillion-names.js";
 import { DISTANCE_UNIT, ROUTE_END, STOPS, distanceText, nextStopAfter, stopIndexForDistance } from "../games/destinillion-route.js";
 import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { createJourneyAudio, layerFiles } from "./destinillion-audio.js";
+import { GAME_START_EVENT } from "./game-start.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { mountNameCombo } from "./name-combo.js";
 import { loadBlobImage, releasePictures } from "../image-blob.js";
@@ -79,9 +80,13 @@ import { rulesSectionsHtml } from "./rules-html.js";
 const DAILY_STORAGE_KEY = "destinycorridors.destinillion.daily";
 // Where Unlimited's time per prompt is remembered (see the top of the file).
 const SECONDS_STORAGE_KEY = "destinycorridors.destinillion.seconds";
-// The time choices Unlimited offers, in seconds (TURN_SECONDS_CHOICES: 25,
-// 60 and 250, ten times the default).
+// The longest time Unlimited offered before it had no limit.
+const OLD_LONGEST_SECONDS = 250;
+// The time choices Unlimited offers (TURN_SECONDS_CHOICES).
 const TIME_CHOICES = TURN_SECONDS_CHOICES.map((choiceSeconds) => {
+  if (choiceSeconds === NO_LIMIT_SECONDS) {
+    return { seconds: choiceSeconds, label: "No limit" };
+  }
   return { seconds: choiceSeconds, label: `${choiceSeconds} seconds` };
 });
 // A prompt is locked no sooner than this far into it, so a quick answer can
@@ -209,14 +214,17 @@ function writeStored(key, value) {
 // Unlimited's chosen time per prompt in seconds, from the browser's storage,
 // or PROMPT_SECONDS when nothing (or a value no longer offered) is saved.
 function chosenSeconds() {
-  const saved = Number(readStored(SECONDS_STORAGE_KEY));
+  const saved = readStored(SECONDS_STORAGE_KEY);
+  if (saved === OLD_LONGEST_SECONDS) {
+    return NO_LIMIT_SECONDS;
+  }
   if (TURN_SECONDS_CHOICES.includes(saved)) {
     return saved;
   }
   return PROMPT_SECONDS;
 }
 
-// How long a run gives each prompt, in seconds. A game with a fixed limit
+// How long a run gives each prompt, in seconds, or NO_LIMIT_SECONDS. A game with a fixed limit
 // (the Daily set) always uses it. A party game gives everyone the same
 // PROMPT_SECONDS, whatever each player picked for Unlimited on their own
 // device. An online Unlimited run uses the seconds the server holds it to
@@ -652,7 +660,6 @@ export function rulesHtml() {
       return `<li>${tierChipHtml(tier.id, tier.label)} <span>${bandText(tier)}: ${rangeText}</span></li>`;
     })
     .join("");
-  const longestSeconds = TURN_SECONDS_CHOICES[TURN_SECONDS_CHOICES.length - 1];
   const howTo = rulesSectionsHtml([
     {
       points: [
@@ -668,7 +675,7 @@ export function rulesHtml() {
       title: "Pick your mode",
       points: [
         `<strong>Daily</strong>: one ranked go a day, same prompts for everyone, ${PROMPT_SECONDS} seconds each. New set at 17:00 UTC. The clock doesn't stop if you leave.`,
-        `<strong>Unlimited</strong>: random prompts, up to ${longestSeconds} seconds each, and you can skip the ones you don't know. Not ranked.`,
+        `<strong>Unlimited</strong>: random prompts, with a time limit or without, and you can skip the ones you don't know. Not ranked. Pick No limit if you're just here for the music.`,
       ],
     },
     {
@@ -730,7 +737,7 @@ function streakText(record) {
 // localStorage, "Continue today's run" for a run a reload interrupted, and a
 // Play Unlimited button when the Daily set cannot be started.
 // Unlimited: "Practice sets. Not ranked.", which runs help the answer
-// percentages, and the time per prompt (25, 60 or 250 seconds), which the
+// percentages, and the time per prompt (25 or 60 seconds, or no limit), which the
 // start request sends (setStartOptions). Both: the game sounds switch.
 // It follows the start panel's Mode radio buttons. When the play screen
 // asked for a game to start straight away (pendingStartId: "Play today's new
@@ -1012,6 +1019,17 @@ function gaugeTicksHtml() {
     .join("");
 }
 
+// Leaves a run's music playing after the run itself is gone. It still follows
+// the sound settings, and ends when another game starts.
+function leaveMusicPlaying(journeyAudio) {
+  journeyAudio.leave();
+  const stopFollowingSettings = onSettingsChange(journeyAudio.update);
+  document.addEventListener(GAME_START_EVENT, () => {
+    stopFollowingSettings();
+    journeyAudio.makeWay();
+  }, { once: true });
+}
+
 // Draws the game into element and runs it as one continuous journey; calls
 // over() the moment the run is over (once the last reveal is in, so the
 // server has checked every turn and the score can be sent while the finale
@@ -1028,6 +1046,7 @@ export function play(element, run, callbacks) {
   const parts = contextParts(context);
   const isServerTurns = !parts.hasPrompts;
   const seconds = runSeconds(run);
+  const hasTimeLimit = seconds !== NO_LIMIT_SECONDS;
   const timeLimit = seconds * 1000;
   const showTimer = getSettings().show_timer !== false;
   const uniqueId = `dn-${Math.random().toString(36).slice(2, 8)}`;
@@ -1127,6 +1146,8 @@ export function play(element, run, callbacks) {
   hydrateIcons(element);
 
   const rootElement = element.querySelector(".dn");
+  // With no limit there is no bar to run down.
+  element.querySelector(".dn-track").hidden = !hasTimeLimit;
   const barElement = element.querySelector(".dn-bar");
   const countElement = element.querySelector(".dn-count");
   const timerElement = element.querySelector(".dn-timer");
@@ -1220,6 +1241,9 @@ export function play(element, run, callbacks) {
   const player = createSoundPlayer({ baseUrl: SOUND_FOLDER, enabled: startSettings.game_sound === true, volume: startSettings.game_volume });
   // The music under the run and the hum of each flight.
   const journeyAudio = createJourneyAudio(startSettings);
+  // Another game starts (this one's own start came before it was made): the
+  // music makes way for it.
+  document.addEventListener(GAME_START_EVENT, journeyAudio.makeWay);
   let isSoundUnlocked = false;
   // Loads the sounds inside a key press or tap, once sound is on, so the
   // browser lets them play (it needs a user gesture first).
@@ -1756,8 +1780,11 @@ export function play(element, run, callbacks) {
 
   // Milliseconds left on the open prompt: the sooner of the prompt's own
   // clock in the log (the server holds the log to it) and the server's count
-  // of the time left, if it gave one.
+  // of the time left, if it gave one. Infinity for a run with no limit.
   function millisecondsLeft() {
+    if (!hasTimeLimit) {
+      return Infinity;
+    }
     let left = timeLimit - session.turnElapsed();
     if (serverDeadline !== null) {
       left = Math.min(left, serverDeadline - session.elapsed());
@@ -1791,7 +1818,7 @@ export function play(element, run, callbacks) {
   // The timer's logic: the seconds shown, the spoken warnings, the last
   // seconds' ticks, and the time-out.
   function tick() {
-    if (phase !== "open" && phase !== "loading") {
+    if (!hasTimeLimit || (phase !== "open" && phase !== "loading")) {
       return;
     }
     const left = millisecondsLeft();
@@ -1826,6 +1853,10 @@ export function play(element, run, callbacks) {
     timerStatus.textContent = "";
     timerElement.classList.remove("is-low", "is-stopped");
     fillElement.style.transform = "scaleX(1)";
+    if (!hasTimeLimit) {
+      secondsElement.textContent = "No limit";
+      return;
+    }
     secondsElement.textContent = `${seconds} s`;
     tick();
     tickTimer = setInterval(tick, TICK_MILLISECONDS);
@@ -2030,12 +2061,15 @@ export function play(element, run, callbacks) {
     if (!/[.?!:]$/.test(opening.trim())) {
       opening = `${opening.trim()}.`;
     }
-    const secondsLeft = Math.max(0, Math.ceil(millisecondsLeft() / 1000));
-    let secondsWord = "seconds";
-    if (secondsLeft === 1) {
-      secondsWord = "second";
+    if (hasTimeLimit) {
+      const secondsLeft = Math.max(0, Math.ceil(millisecondsLeft() / 1000));
+      let secondsWord = "seconds";
+      if (secondsLeft === 1) {
+        secondsWord = "second";
+      }
+      opening = `${opening} ${secondsLeft} ${secondsWord}.`;
     }
-    announce(`${opening} ${secondsLeft} ${secondsWord}.`);
+    announce(opening);
     scrollRunIntoView();
     keepFocusInBox();
     tick();
@@ -2890,8 +2924,8 @@ export function play(element, run, callbacks) {
     tick();
   }
 
-  // The music and the hum go quiet while the game is out of sight: the
-  // browser tab is hidden, or another page of the site is showing.
+  // The hum goes quiet while the game is out of sight: the browser tab is
+  // hidden, or another page of the site is showing. The music plays on.
   function hushWhenAway() {
     journeyAudio.setHidden(document.hidden || rootElement.getClientRects().length === 0);
   }
@@ -3048,7 +3082,14 @@ export function play(element, run, callbacks) {
       soundToggle.destroy();
       musicToggle.destroy();
       player.dispose();
-      journeyAudio.dispose();
+      // A finished run fades its music out. One left halfway leaves it
+      // playing, wherever on the site the player goes next.
+      document.removeEventListener(GAME_START_EVENT, journeyAudio.makeWay);
+      if (isOverReported) {
+        journeyAudio.dispose();
+      } else {
+        leaveMusicPlaying(journeyAudio);
+      }
       if (badgeTimer !== null) {
         clearTimeout(badgeTimer);
       }

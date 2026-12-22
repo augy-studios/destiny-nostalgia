@@ -12,6 +12,11 @@
 // Nothing is fetched until the player turns sound on. Music has its own
 // switch and volume (game_music and music_volume in js/settings.js), and
 // plays only while game sounds are on.
+//
+// The music doesn't stop when the player looks at another browser tab or
+// another page of the site, not even when that closes the game: a run left
+// halfway leaves its music playing (leave() below) until another game starts
+// (js/play/game-start.js) or it is switched off. Everything else goes quiet.
 
 import { createOrbitMusic } from "./orbit-music.js";
 
@@ -33,6 +38,9 @@ const HIDE_FADE_SECONDS = 0.15;
 // When the run is over (or left) everything fades over this long.
 const GOODBYE_SECONDS = 1.6;
 
+// How long the music of a run that was left takes to make way for another game.
+const MAKE_WAY_SECONDS = 0.5;
+
 // Every loop's site path, for the service worker to keep for offline play. A
 // changed loop needs a new file name (see JOURNEY_FILES in sw.js).
 export function layerFiles() {
@@ -51,6 +59,15 @@ function createBrowserContext() {
     // No sound then.
   }
   return null;
+}
+
+// Tells an iPhone what kind of sound this is, where it can be told:
+// "playback" is music that may go on while Safari is in the background, "auto"
+// is the browser's own choice.
+function setAudioSession(type) {
+  if (typeof navigator !== "undefined" && navigator.audioSession !== undefined) {
+    navigator.audioSession.type = type;
+  }
 }
 
 // Fetches a file as bytes. Throws when it is not there.
@@ -77,7 +94,12 @@ function fadeTo(context, gain, level, seconds) {
 //   unlock()            call inside a press, so the browser lets sound play
 //   update(settings)    the settings changed
 //   startFlight(), endFlight()   the hum
-//   setHidden(flag)     the tab was hidden or shown
+//   setHidden(flag)     the game went out of sight or came back: only the
+//                       music goes on meanwhile
+//   makeWay()           another game starts: the music stops until the next
+//                       unlock(), or for good after leave()
+//   leave()             the player left a run halfway: lets go of everything
+//                       but the music. update() still works after it
 //   dispose()           fades everything out, then lets go
 export function createJourneyAudio(settings, testParts) {
   let createContext = createBrowserContext;
@@ -96,6 +118,10 @@ export function createJourneyAudio(settings, testParts) {
   const started = new Set();
   let isFlying = false;
   let isHidden = false;
+  // The run was left, and only its music is still here.
+  let isLeft = false;
+  // Another game is playing, so the music rests.
+  let hasMadeWay = false;
   let isDisposed = false;
 
   // Whether the player wants to hear a group now.
@@ -114,7 +140,7 @@ export function createJourneyAudio(settings, testParts) {
     if (group === "music") {
       return current.music_volume;
     }
-    if (isFlying) {
+    if (isFlying && !isHidden && !isLeft) {
       return current.game_volume;
     }
     return 0;
@@ -168,13 +194,13 @@ export function createJourneyAudio(settings, testParts) {
     fadeTo(context, groups.music, groupLevel("music"), MUSIC_FADE_IN_SECONDS);
   }
 
-  // Lets the music play while it is wanted and the page shows, and stops it
+  // Lets the music play while it is wanted, on this page or not, and stops it
   // where it is otherwise. Switched off, it fades before it stops.
   function settleMusic() {
     if (music === null || isDisposed) {
       return;
     }
-    if (isHidden) {
+    if (hasMadeWay) {
       music.setPlaying(false);
     } else if (isWanted("music")) {
       music.setPlaying(true);
@@ -187,13 +213,15 @@ export function createJourneyAudio(settings, testParts) {
     }
   }
 
-  // Runs the audio clock while the page shows and sound is on, and rests it
+  // Runs the audio clock while there is something to hear, and rests it
   // otherwise, so a quiet page doesn't keep a phone's audio busy.
   function settleClock() {
     if (context === null || isDisposed) {
       return;
     }
-    if (isHidden || current.game_sound !== true) {
+    const isMusicOn = isWanted("music") && !hasMadeWay;
+    const isGameShowing = !isHidden && !isLeft;
+    if (current.game_sound !== true || (!isMusicOn && !isGameShowing)) {
       if (context.state === "running") {
         context.suspend().catch(() => {});
       }
@@ -206,6 +234,13 @@ export function createJourneyAudio(settings, testParts) {
   function unlock() {
     if (isDisposed || current.game_sound !== true) {
       return;
+    }
+    // A press in this game takes the music back from another one.
+    if (!isLeft) {
+      hasMadeWay = false;
+    }
+    if (isWanted("music")) {
+      setAudioSession("playback");
     }
     if (context === null) {
       context = createContext();
@@ -223,7 +258,9 @@ export function createJourneyAudio(settings, testParts) {
     }
     settleClock();
     settleMusic();
-    startWanted();
+    if (!isLeft) {
+      startWanted();
+    }
   }
 
   // Follows the switches and sliders.
@@ -266,30 +303,53 @@ export function createJourneyAudio(settings, testParts) {
       if (context === null || isDisposed) {
         return;
       }
-      if (!isHidden) {
-        fadeTo(context, master, 1, HIDE_FADE_SECONDS);
-      } else {
-        master.gain.cancelScheduledValues(context.currentTime);
-        master.gain.setValueAtTime(0, context.currentTime);
-      }
+      fadeTo(context, groups.hum, groupLevel("hum"), HIDE_FADE_SECONDS);
       settleClock();
       settleMusic();
     },
-    dispose() {
-      if (isDisposed) {
+    makeWay() {
+      if (isLeft) {
+        letGo(MAKE_WAY_SECONDS);
         return;
       }
-      isDisposed = true;
+      hasMadeWay = true;
+      settleClock();
+      settleMusic();
+    },
+    leave() {
+      if (isLeft || isDisposed) {
+        return;
+      }
+      isLeft = true;
       if (context === null) {
+        isDisposed = true;
         return;
       }
-      music.finish();
-      fadeTo(context, master, 0, GOODBYE_SECONDS);
-      const leaving = context;
-      setTimeout(() => {
-        music.dispose();
-        leaving.close().catch(() => {});
-      }, GOODBYE_SECONDS * 1000 + 100);
+      fadeTo(context, groups.hum, 0, HIDE_FADE_SECONDS);
+      settleClock();
+    },
+    dispose() {
+      letGo(GOODBYE_SECONDS);
     },
   };
+
+  // Fades everything out over some seconds, then lets go of the audio.
+  function letGo(seconds) {
+    if (isDisposed) {
+      return;
+    }
+    isDisposed = true;
+    if (context === null) {
+      return;
+    }
+    setAudioSession("auto");
+    music.finish();
+    // A suspended clock would hold the fade until a later resume.
+    fadeTo(context, master, 0, seconds);
+    const leaving = context;
+    setTimeout(() => {
+      music.dispose();
+      leaving.close().catch(() => {});
+    }, seconds * 1000 + 100);
+  }
 }

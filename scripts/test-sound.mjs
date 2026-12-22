@@ -219,10 +219,26 @@ assert.equal(humGain.gain.value, 0.8, "which leaves the hum alone");
 journey.endFlight();
 journey.setHidden(true);
 await settle();
-assert.equal(loopContext.state, "suspended", "a hidden tab is quiet");
-assert.equal(musicCalls.at(-1), false);
+assert.equal(loopContext.state, "suspended", "with the music off, a hidden tab rests the audio");
 journey.setHidden(false);
 await settle();
+assert.equal(loopContext.state, "running");
+journey.update(loud);
+journey.startFlight();
+journey.setHidden(true);
+await settle();
+assert.equal(loopContext.state, "running", "the music plays on in a hidden tab");
+assert.equal(musicCalls.at(-1), true);
+assert.equal(humGain.gain.value, 0, "but the hum doesn't");
+journey.setHidden(false);
+await settle();
+assert.equal(humGain.gain.value, 0.8);
+journey.endFlight();
+journey.makeWay();
+await settle();
+assert.equal(musicCalls.at(-1), false, "the music makes way for another game");
+journey.unlock();
+assert.equal(musicCalls.at(-1), true, "and is back at the next press in this one");
 assert.equal(loopContext.state, "running");
 assert.equal(masterGain.gain.value, 1);
 journey.update(quiet);
@@ -250,6 +266,36 @@ await new Promise((resolve) => {
 });
 assert.ok(loopContext.isClosed, "the audio is let go after the fade");
 assert.ok(musicCalls.includes("dispose"));
+
+// A run left halfway: only its music stays, it follows the settings, and it
+// ends when another game starts.
+{
+  musicCalls.length = 0;
+  const left = createJourneyAudio(loud, loopParts);
+  left.unlock();
+  left.startFlight();
+  left.leave();
+  await settle();
+  const leftContext = loopContexts.at(-1);
+  assert.equal(leftContext.gains[2].gain.value, 0, "the hum stops with the game");
+  assert.equal(leftContext.state, "running");
+  assert.equal(musicCalls.at(-1), true, "the music plays on");
+  left.update(quiet);
+  await settle();
+  assert.equal(leftContext.state, "suspended", "it follows the sound switch");
+  left.update(loud);
+  await settle();
+  assert.equal(leftContext.state, "running");
+  left.makeWay();
+  assert.equal(musicCalls.at(-1), "finish");
+  assert.equal(leftContext.gains[0].gain.value, 0, "another game ends it");
+  await new Promise((resolve) => { setTimeout(resolve, 700); });
+  assert.ok(leftContext.isClosed);
+  const silent = createJourneyAudio(quiet, loopParts);
+  silent.leave();
+  silent.update(loud);
+  assert.equal(loopContexts.at(-1), leftContext, "a run that was silent leaves nothing behind");
+}
 
 // The orbit music player itself (js/play/orbit-music.js), with a fake element
 // and a clock that runs when it is told to.

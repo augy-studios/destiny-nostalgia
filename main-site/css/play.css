@@ -674,6 +674,7 @@
 .dn-count { grid-area: count; margin: 0; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
 .dn-timer { grid-area: timer; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .dn-clock { display: inline-flex; align-items: center; gap: 6px; min-width: 4.4em; font-weight: 800; font-variant-numeric: tabular-nums; }
+.dn-track[hidden] { display: none; }
 .dn-clock svg { width: 16px; height: 16px; }
 .dn-track { position: relative; flex: 1; height: 10px; border-radius: 5px; background: var(--surface-strong); border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent); overflow: hidden; }
 /* The fill is the brand ink colour (4.5:1 or better against the track in

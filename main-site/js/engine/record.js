@@ -12,7 +12,7 @@
 
 export const MAX_LOG_ENTRIES = 2000;
 export const MAX_ACTION_JSON = 300;
-export const MAX_GAME_MILLISECONDS = 2 * 60 * 60 * 1000;
+export const MAX_GAME_MILLISECONDS = 6 * 60 * 60 * 1000;
 export const MAX_PACKED = 60000;
 const MAX_INFLATED = 600000;
 

@@ -19,6 +19,7 @@ import { createTripLog, readTrip } from "./trip.js";
 import { sharedTripHtml, shareTrip, tripListHtml, tripSentence } from "./trip-view.js";
 import { connectWeather, createWeather, readWeatherDebug } from "./weather.js";
 import { navigate } from "../router.js";
+import { announceGameStart } from "../play/game-start.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { ensureStylesheet, escapeHtml, hydrateIcons } from "../ui.js";
@@ -755,6 +756,8 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     currentPondId = pondId;
     pondView.setPond(pondId);
     pondView.show();
+    // Music left playing from another game stops now.
+    announceGameStart();
     sounds.startAmbience(pondId);
     if (hasChangedPond) {
       for (const handler of pondChangeHandlers.slice()) {

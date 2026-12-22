@@ -30,7 +30,7 @@ export const TURN_SLACK_MILLISECONDS = 5000;
 // fixed turn limit (maxTurnMilliseconds, the Daily's 25 seconds) or no
 // turnMillisecondsOf hook; otherwise a copy whose maxTurnMilliseconds is
 // the limit that hook reads from the run's stored context (Destinillion's
-// online Unlimited: the 25, 60 or 250 seconds chosen at the start). A run
+// online Unlimited: the 25 or 60 seconds, or no limit, chosen at the start). A run
 // the hook gives no limit for keeps the game's own definition (untimed).
 // Every check that reads maxTurnMilliseconds (isLateTurn, the turn
 // endpoint's time left, verify.js judge) then holds the run to its limit.

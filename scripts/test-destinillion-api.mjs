@@ -1142,7 +1142,38 @@ await check("only Unlimited takes more than 25 seconds a prompt, and only the ti
   defaultRun.log.push([logTime(defaultRun), "a", { lock: true }]);
   assert.equal((await sendTurn(defaultRun)).body.error, "too_slow");
 
-  // 250 s chosen: 200 s on a prompt is fine.
+  // No limit chosen: half an hour on every prompt is fine.
+  {
+    const freeKey = newKey();
+    const freeAddress = newAddress();
+    const freeStart = await callEndpoint(startHandler, { body: { client_key: freeKey, game: "destinillion-unlimited", seconds: 0 }, address: freeAddress });
+    assert.equal(freeStart.body.seconds, 0);
+    const freeRun = newRun(freeStart, freeKey, freeAddress);
+    const freeContext = storedGame(freeRun.gameId).context;
+    assert.equal(freeContext.t, 0);
+    let freeReply = null;
+    for (let promptIndex = 0; promptIndex < freeContext.q.length; promptIndex += 1) {
+      const opened = await sendTurn(freeRun);
+      assert.equal(opened.body.seconds, null);
+      assert.equal(opened.body.milliseconds, null);
+      clock.now += 1800000;
+      freeRun.log.push([logTime(freeRun), "a", { a: nameOfAnswer(freeContext.q[promptIndex], freeContext.q[promptIndex].a[0][0]) }]);
+      clock.now += 1000;
+      freeRun.log.push([logTime(freeRun), "a", { lock: true }]);
+      freeReply = await sendTurn(freeRun);
+      assert.equal(freeReply.status, 200, JSON.stringify(freeReply.body));
+      assert.equal(freeReply.body.isLate, false);
+      if (!freeReply.body.isOver) {
+        clock.now += 1000;
+        freeRun.log.push([logTime(freeRun), "a", { next: true }]);
+      }
+    }
+    assert.ok(freeReply.body.isOver);
+    const freeFinish = await callEndpoint(finishHandler, { body: { game_id: freeRun.gameId, client_key: freeKey, log: freeRun.log }, address: freeAddress });
+    assert.equal(freeFinish.status, 200, JSON.stringify(freeFinish.body));
+  }
+
+  // 250 s, offered once, is still taken from an old page: 200 s is fine.
   const longKey = newKey();
   const longAddress = newAddress();
   const longStart = await callEndpoint(startHandler, { body: { client_key: longKey, game: "destinillion-unlimited", seconds: 250 }, address: longAddress });
@@ -1159,8 +1190,8 @@ await check("only Unlimited takes more than 25 seconds a prompt, and only the ti
   assert.equal(longLock.body.isLate, false);
   assert.ok(longLock.body.reveal.distance > 0);
 
-  // No limit, or any time not offered, is refused at the start.
-  for (const seconds of [0, 20, 61, "lots", -25]) {
+  // Any time not offered is refused at the start.
+  for (const seconds of [20, 61, false, "lots", -25]) {
     const refused = await callEndpoint(startHandler, { body: { client_key: newKey(), game: "destinillion-unlimited", seconds }, address: newAddress() });
     assert.equal(refused.status, 400, `seconds ${seconds}`);
     assert.equal(refused.body.error, "bad_seconds");

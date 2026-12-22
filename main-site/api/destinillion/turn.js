@@ -21,7 +21,7 @@
 //
 // An online Unlimited run whose set the server picked plays the same way
 // (its definition has serverTurns, and start.js sent it a redacted context),
-// held to the seconds a prompt the player chose at the start (25, 60 or 250,
+// held to the seconds a prompt the player chose at the start (25, 60 or no limit,
 // stored in its context; api/_lib/turn-checkpoint.js timedDefinition), with
 // the same late rules as the Daily set and no day rules. finish.js counts
 // such a run toward the answer percentages only when every lock came within

@@ -44,6 +44,7 @@ import { turnsDone } from "../engine/rules.js";
 import { mountStartPanel } from "../engine/start-panel.js";
 import { openReplay } from "../engine/replay-view.js";
 import { copySeed, shareReplay, shareScoreLink } from "../engine/share.js";
+import { announceGameStart } from "./game-start.js";
 import { createCoopGuest, createCoopHost, guardianOrder } from "./coop-core.js";
 
 // Each game's play module, loaded only when that game is opened.
@@ -153,6 +154,8 @@ function banner(text, kind = "warn") {
 // finishOverride() (optional) gives the result in place of finishGame: a co-op
 // guest has no session of its own, so it waits for the host's result.
 function playRun(element, playModule, run, { top = "", bottom = "", onOver, onResults, onLeave, finishOverride = null }) {
+  // Music left playing from another game stops now.
+  announceGameStart();
   element.innerHTML = `<div class="play play-live">${top}${banner(run.note)}<div class="play-stage"></div>${bottom}</div>`;
   hydrateIcons(element);
   let finishing = null;

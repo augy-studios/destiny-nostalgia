@@ -50,7 +50,7 @@ all of Destiny 1 and 2: weapons, armour, characters, bosses, vendors,
 places, releases, activities, subclasses and every enemy race. **Daily**
 is one set for everyone, new at 17:00 UTC, with one ranked run a day and Today, Yesterday, Best and Total
 boards. **Unlimited** plays random practice sets, never ranked, with 25,
-60 or 250 seconds a prompt, also offline and in the party lobby.
+60 seconds a prompt or no limit, also offline and in the party lobby.
 Online practice runs answered within 25 seconds a prompt help the "players
 gave this answer" percentages; party, offline and pasted-seed runs don't.
 

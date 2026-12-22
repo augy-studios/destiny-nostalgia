@@ -1749,7 +1749,8 @@ await check("judge: matches the browser's score; too slow, late lock, too fast",
   judge(destinillionUnlimited, parseSeed("DNU-BCDF-GHJK"), { ...context, m: "u" }, unlimitedLog, unlimitedLog[unlimitedLog.length - 1][0] + 500);
   assert.equal(timedDefinition(destinillionUnlimited, { ...context, m: "u" }), destinillionUnlimited);
   // An online Unlimited run is held to the time it chose (t): 60 s here,
-  // so 50 s passes and 62.6 s is too slow; with 250 s, 200 s passes.
+  // so 50 s passes and 62.6 s is too slow; with no limit, 200 s passes
+  // (as it does with 250 s, which was offered once).
   const issuedContext = { ...context, m: "u", s: "DNU-BXK4-M9TR", t: 60 };
   const timedUnlimited = timedDefinition(destinillionUnlimited, issuedContext);
   assert.equal(timedUnlimited.maxTurnMilliseconds, 60000);
@@ -1763,9 +1764,13 @@ await check("judge: matches the browser's score; too slow, late lock, too fast",
   const longContext = { ...issuedContext, t: 250 };
   const slowButChosen = playWhole(destinillionUnlimited, "DNU-BCDF-GHJK", longContext, { answerFor, sendAt: 200000, lockAt: 201000 }).finish();
   judge(timedDefinition(destinillionUnlimited, longContext), parseSeed("DNU-BCDF-GHJK"), longContext, slowButChosen, slowButChosen[slowButChosen.length - 1][0] + 500);
+  const freeContext = { ...issuedContext, t: 0 };
+  assert.equal(timedDefinition(destinillionUnlimited, freeContext), destinillionUnlimited);
+  const slowAndFree = playWhole(destinillionUnlimited, "DNU-BCDF-GHJK", freeContext, { answerFor, sendAt: 1200000, lockAt: 1201000 }).finish();
+  judge(destinillionUnlimited, parseSeed("DNU-BCDF-GHJK"), freeContext, slowAndFree, slowAndFree[slowAndFree.length - 1][0] + 500);
   // A stored choice that is not offered (or none) is held to 25 s; the
   // Daily keeps its own 25 s whatever its context says.
-  assert.equal(timedDefinition(destinillionUnlimited, { ...issuedContext, t: 0 }).maxTurnMilliseconds, 25000);
+  assert.equal(timedDefinition(destinillionUnlimited, { ...issuedContext, t: 20 }).maxTurnMilliseconds, 25000);
   assert.equal(timedDefinition(destinillionUnlimited, { ...issuedContext, t: undefined }).maxTurnMilliseconds, 25000);
   assert.equal(timedDefinition(destinillion, { ...context, t: 250 }), destinillion);
   // A turn under 600 ms is too fast.
@@ -1957,8 +1962,8 @@ await check("definitions: the frozen fields", () => {
   assert.equal(destinillionUnlimited.variantOf, "destinillion");
   assert.equal(destinillionUnlimited.unranked, true);
   assert.equal(destinillionUnlimited.maxTurnMilliseconds, undefined);
-  assert.deepEqual(destinillionUnlimited.turnSecondsChoices, [25, 60, 250]);
-  assert.deepEqual(TURN_SECONDS_CHOICES, [25, 60, 250]);
+  assert.deepEqual(destinillionUnlimited.turnSecondsChoices, [25, 60, 0]);
+  assert.deepEqual(TURN_SECONDS_CHOICES, [25, 60, 0]);
   assert.equal(destinillionUnlimited.countedTurnMilliseconds, 25000);
   assert.equal(destinillionUnlimited.flatScoring, true);
   assert.equal(destinillionUnlimited.rulesVersion, RULES_VERSION);

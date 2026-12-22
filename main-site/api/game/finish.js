@@ -30,7 +30,7 @@
 // never fails the finish.
 //
 // A game whose turn limit depends on the run (a turnMillisecondsOf hook:
-// Destinillion's online Unlimited, held to the 25, 60 or 250 seconds a
+// Destinillion's online Unlimited, held to the 25 or 60 seconds (or no limit) a
 // prompt chosen at its start) is judged by that limit
 // (api/_lib/turn-checkpoint.js timedDefinition): an answer after it, by the
 // log's clock, is 409 too_slow, and so is a turn the server locked late with

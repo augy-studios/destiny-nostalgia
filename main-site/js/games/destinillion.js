@@ -11,7 +11,7 @@
 //
 // Rules version 2 (the journey):
 //   - 25 seconds a prompt (Daily, party and Unlimited's default; online
-//     Unlimited also offers 60 and 250, chosen at the start and held by the
+//     Unlimited also offers 60 and no limit, chosen at the start and held by the
 //     server, see TURN_SECONDS_CHOICES).
 //   - The first name that fits is final: no send may follow a fitting send
 //     on the same prompt, and the fitting send counts toward MAX_SENDS.
@@ -57,7 +57,8 @@
 //                                    // prompt the player chose when the run
 //                                    // started (TURN_SECONDS_CHOICES); the
 //                                    // turn endpoint and finish.js hold the
-//                                    // run to it. Missing: PROMPT_SECONDS
+//                                    // run to it. 0 is no limit. Missing:
+//                                    // PROMPT_SECONDS
 //   }
 //   JSON.stringify(context).length is at most 6,500, and the 7 prompts hold
 //   at most ANSWER_BUDGET answers in all, so it fits a replay (8,000).
@@ -122,10 +123,14 @@ export const PROMPT_COUNT = 7;
 // came within this long too.
 export const PROMPT_SECONDS = 25;
 // The seconds a prompt an online Unlimited run may choose at its start
-// (start.js, the "seconds" field), held by the server: the default, more,
-// and ten times the default (WCAG 2.2.1, Timing Adjustable). There is no
-// "no limit": with no Skip button it would trap a player on a prompt.
-export const TURN_SECONDS_CHOICES = [PROMPT_SECONDS, 60, 250];
+// (start.js, the "seconds" field), held by the server: the default, more, and
+// no limit at all (WCAG 2.2.1, Timing Adjustable), for people who are only
+// here for the music.
+export const NO_LIMIT_SECONDS = 0;
+export const TURN_SECONDS_CHOICES = [PROMPT_SECONDS, 60, NO_LIMIT_SECONDS];
+// A choice that was offered once. The server still takes it, from a page that
+// was open or cached before it went.
+const RETIRED_SECONDS_CHOICES = [250];
 // Sends allowed per prompt, the fitting one included.
 export const MAX_SENDS = 20;
 // The longest name an action may carry.
@@ -1848,20 +1853,23 @@ const destinillion = {
 // see the top of this file) as milliseconds: PROMPT_SECONDS when it is
 // missing or not one of TURN_SECONDS_CHOICES. null for any other context
 // (a pasted seed's, party, offline, the Daily's), which the server does
-// not time.
+// not time, and for a run with no limit.
 export function chosenTurnMilliseconds(context) {
   if (issuedSeedOf(context) === null) {
     return null;
   }
   const chosenSeconds = context.t;
-  if (TURN_SECONDS_CHOICES.includes(chosenSeconds)) {
+  if (chosenSeconds === NO_LIMIT_SECONDS) {
+    return null;
+  }
+  if (TURN_SECONDS_CHOICES.includes(chosenSeconds) || RETIRED_SECONDS_CHOICES.includes(chosenSeconds)) {
     return chosenSeconds * 1000;
   }
   return PROMPT_SECONDS * 1000;
 }
 
 // Unlimited: random sets, never ranked, unlimited to play. It has no fixed
-// maxTurnMilliseconds: the player chooses 25, 60 or 250 seconds a prompt
+// maxTurnMilliseconds: the player chooses 25 or 60 seconds a prompt, or no limit
 // (TURN_SECONDS_CHOICES; WCAG 2.2.1, Timing Adjustable).
 //   - Online, with no pasted seed: the server picks the set (issuedContext)
 //     and hands its prompts out one at a time through the turn endpoint, like
@@ -1885,6 +1893,7 @@ export const destinillionUnlimited = {
   serverTurns: true,
   countedTurnMilliseconds: PROMPT_SECONDS * 1000,
   turnSecondsChoices: TURN_SECONDS_CHOICES,
+  retiredTurnSecondsChoices: RETIRED_SECONDS_CHOICES,
   lateActionAllowed: isLateLock,
 
   // Server only: the turn limit of a run, from its stored context, for a
@@ -1912,7 +1921,7 @@ export const destinillionUnlimited = {
   // against turnSecondsChoices (PROMPT_SECONDS when missing), kept as t.
   async issuedContext(options) {
     let seconds = PROMPT_SECONDS;
-    if (options !== null && options !== undefined && TURN_SECONDS_CHOICES.includes(options.seconds)) {
+    if (options !== null && options !== undefined && (TURN_SECONDS_CHOICES.includes(options.seconds) || RETIRED_SECONDS_CHOICES.includes(options.seconds))) {
       seconds = options.seconds;
     }
     const setSeed = newSeed(UNLIMITED_CODE);

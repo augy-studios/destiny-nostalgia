@@ -37,7 +37,7 @@
 // percentages; a pasted seed's never do.
 //
 // Such a game may also offer a choice of time a turn (turnSecondsChoices:
-// Destinillion's Unlimited offers 25, 60 or 250 seconds a prompt). The
+// Destinillion's Unlimited offers 25 or 60 seconds a prompt, or 0 for no limit). The
 // browser sends the player's choice as `seconds`; it is stored in the set
 // (issuedContext({ seconds })), the server holds the run to it from then on
 // (the turn endpoint and finish.js), and the reply repeats it. Left out, the
@@ -111,14 +111,19 @@ function refuseOutdatedPage(gameDefinition, value) {
 
 // The seconds a turn the player chose for a game that offers a choice
 // (definition.turnSecondsChoices), checked: the first choice when the
-// request leaves it out, 400 bad_seconds for a value that is not offered.
+// request leaves it out, 400 bad_seconds for a value that is not offered. One
+// that was offered once (retiredTurnSecondsChoices) is still taken.
 function chosenSeconds(gameDefinition, value) {
   const choices = gameDefinition.turnSecondsChoices;
   if (value === null || value === undefined || value === "") {
     return choices[0];
   }
   const seconds = Number(value);
-  if (!choices.includes(seconds)) {
+  const retiredChoices = gameDefinition.retiredTurnSecondsChoices;
+  if (Array.isArray(retiredChoices) && retiredChoices.includes(seconds)) {
+    return seconds;
+  }
+  if (typeof value === "boolean" || Array.isArray(value) || !choices.includes(seconds)) {
     const listed = `${choices.slice(0, -1).join(", ")} or ${choices[choices.length - 1]}`;
     let turnName = "question";
     if (typeof gameDefinition.turnName === "string" && gameDefinition.turnName !== "") {

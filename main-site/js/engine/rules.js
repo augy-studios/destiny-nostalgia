@@ -50,7 +50,7 @@ export const RULES = {
   PACE_MIN: 800,
   // Anti-cheat limits, used by the server.
   MIN_TURN_MILLISECONDS: 400,
-  MAX_GAME_MILLISECONDS: 2 * 60 * 60 * 1000,
+  MAX_GAME_MILLISECONDS: 6 * 60 * 60 * 1000,
 };
 
 // The error thrown for a seed or log the rules cannot accept. `code` is a

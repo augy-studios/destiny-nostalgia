@@ -250,7 +250,7 @@ file. The short version:
   `session.elapsed()` just before `session.act`, and calls the game's
   `autoAction(state, time)` every 200 ms to log what time alone causes (a
   window running out, a round timing out). `validAction` refuses a stamp that
-  goes backwards or past two hours, and the game's `checkStampedLog` (called
+  goes backwards or past six hours, and the game's `checkStampedLog` (called
   from `api/_lib/verify.js` through `verify-oracles.js` and
   `verify-verity.js`) holds each stamp against the log's own entry time.
 
@@ -653,7 +653,7 @@ gallery card, `/images/games/destinillion.webp`:
 | Game | Id | Code | What it is |
 | --- | --- | --- | --- |
 | Destinillion (Daily) | `destinillion` | `DN` | One set for everyone, new at 17:00 UTC. One ranked run per browser a day, and one board entry per name a day. Boards: Today, Yesterday, Best (each name's best day) and Total. Not in the party lobby. Needs a connection. |
-| Destinillion: Unlimited | `destinillion-unlimited` | `DNU` | Random practice sets (shares from the data guess alone, independent of today's Daily), never ranked, as many as you like. 25 s, 60 s or 250 s a prompt, with a Skip button (it locks the prompt with no answer). Online with no pasted seed, the prompts come one at a time from the server and the run helps the answer percentages (see below). Also plays offline, from a pasted seed and in the party lobby, which never count. |
+| Destinillion: Unlimited | `destinillion-unlimited` | `DNU` | Random practice sets (shares from the data guess alone, independent of today's Daily), never ranked, as many as you like. 25 s, 60 s or no limit a prompt, with a Skip button (it locks the prompt with no answer). Online with no pasted seed, the prompts come one at a time from the server and the run helps the answer percentages (see below). Also plays offline, from a pasted seed and in the party lobby, which never count. |
 
 Files: `js/games/destinillion.js` (rules, set choice, views, server and
 browser hooks; the context's short keys are documented at its top),
@@ -897,7 +897,10 @@ joins in once it is. Each track is made about as loud as the others from the
 levels noted at upload. The music needs a connection. It has its own switch and
 volume, `game_music` (on by default) and `music_volume`, in the settings and
 on the play screen (`createSoundToggle({ isMusic: true })`), and plays only
-while "Game sounds" is on.
+while "Game sounds" is on. Looking at another browser tab or another page of the
+site doesn't stop it (the hum and the effects do go quiet). A run left halfway
+leaves its music playing until another game starts (`js/play/game-start.js`) or
+it is switched off; a finished run fades it out.
 
 Soundtrack is the exception: the music is the question, so it plays whether
 or not "Game sounds" is on. Its volume slider is the same `game_volume`. It
