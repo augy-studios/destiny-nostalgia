@@ -80,6 +80,15 @@ export function guardianChipHtml(guardian, picture, iconUrl) {
   return `<span class="vy-chip">${imageHtml}<b>${safeText(guardian.name)}</b></span>`;
 }
 
+// The hall's three statues for somebody who has left their room while the others are still in
+// theirs, or null.
+function hallStatuesOf(view) {
+  if (view.ghosts !== null || view.inside === null || !view.inside.hallStatues) {
+    return null;
+  }
+  return view.inside.hallStatues;
+}
+
 // The container width, in pixels, under which statue labels drop their second line.
 const NARROW_WIDTH = 520;
 
@@ -229,6 +238,27 @@ function buildHallWorld(kit, host, options, container) {
     }
   }
 
+  // Draws the hall for somebody who has just left their room: its three statues, to look at only.
+  function drawJustOut(hallStatues, labels) {
+    for (let index = 0; index < hallStatues.length; index = index + 1) {
+      const statue = kit.statueFigure(null, true);
+      statue.scale.setScalar(STATUE_SCALE);
+      const place = statuePosition(THREE, index);
+      statue.position.copy(place);
+      statue.rotation.y = -STATUE_ANGLES[index];
+      dynamic.add(statue);
+      const hold = statue.userData.hold.clone().multiplyScalar(STATUE_SCALE).applyEuler(statue.rotation).add(place);
+      placeShape(hallStatues[index], "solid", hold, 1, !isReduced);
+      labels.push({
+        key: "statue" + index,
+        html: `<strong>${safeText(SHAPE_WORDS[hallStatues[index]])}</strong>`,
+        position: new THREE.Vector3(place.x, 4.75, place.z),
+        className: "vy-label-name",
+      });
+    }
+    labels.push({ key: "out", html: "You're out", position: new THREE.Vector3(0, 0.6, 7), className: "vy-label-hand vy-label-you" });
+  }
+
   // Draws the Ghost part: pedestals, the statues on them, lying Ghosts, the
   // Ghost being carried.
   function drawGhosts(ghosts, view, picks, labels) {
@@ -321,10 +351,11 @@ function buildHallWorld(kit, host, options, container) {
 
   // Shows a new view.
   function update(view) {
-    if (view.outside === null && view.ghosts === null) {
+    const hallStatues = hallStatuesOf(view);
+    if (view.outside === null && view.ghosts === null && hallStatues === null) {
       return;
     }
-    const key = JSON.stringify([view.outside, view.ghosts, view.guardians, isReduced, container.clientWidth < NARROW_WIDTH]);
+    const key = JSON.stringify([view.outside, view.ghosts, hallStatues, view.guardians, isReduced, container.clientWidth < NARROW_WIDTH]);
     if (key === lastKey) {
       return;
     }
@@ -337,6 +368,9 @@ function buildHallWorld(kit, host, options, container) {
     }
     if (view.ghosts !== null) {
       drawGhosts(view.ghosts, view, picks, labels);
+    }
+    if (hallStatues !== null) {
+      drawJustOut(hallStatues, labels);
     }
     if (view.ghosts !== null && view.outside === null) {
       host.setCamera(new THREE.Vector3(0, 6, 16.5), new THREE.Vector3(0, 1.1, 6.5), 8.4);
@@ -519,6 +553,13 @@ function createHallStill(wrapper, options) {
         html = html + `<div class="vy-still-row"><span class="vy-still-title">Statues</span>${statuesHtml}</div>`;
         html = html + `<div class="vy-still-row"><span class="vy-still-title">Knights</span>${knightsHtml}</div>`;
         html = html + `<div class="vy-still-row"><span class="vy-still-title">Floor</span>${floorHtml}<span class="vy-still-title">Hand</span>${handHtml}</div>`;
+      }
+      const hallStatues = hallStatuesOf(view);
+      if (hallStatues !== null) {
+        const statuesHtml = hallStatues.map((solid) => {
+          return `<div class="vy-still-card">${shapePictureHtml(solid)}<span>${safeText(SHAPE_WORDS[solid])}</span></div>`;
+        }).join("");
+        html = html + `<div class="vy-still-row"><span class="vy-still-title">Statues</span>${statuesHtml}<span class="vy-still-note">You're out</span></div>`;
       }
       const ghosts = view.ghosts;
       if (ghosts !== null && ghosts !== undefined) {

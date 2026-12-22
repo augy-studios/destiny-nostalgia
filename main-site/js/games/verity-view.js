@@ -137,8 +137,17 @@ function insideView(state, room) {
       sendTo = target;
     }
   }
+  // Once out through the glass you stand in the hall, in front of its three statues.
+  let hallStatues = null;
+  if (isExited) {
+    hallStatues = data.key.map(needOf);
+    if (state.outside !== null) {
+      hallStatues = state.outside.statues.slice();
+    }
+  }
   return {
     room,
+    hallStatues,
     sendTo,
     statues: data.key.map((shape, index) => {
       return { shape, isYou: index === room, isCleared: index === room || inside.received[room].includes(shape) || hasReceivedBoth(state, room) };

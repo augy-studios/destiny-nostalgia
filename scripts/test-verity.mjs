@@ -1543,8 +1543,11 @@ check("full: after the event a room leaves only once its own outside statue matc
   assert.deepEqual(table.state.outside.statues, ["ST", "CS", "CT"]);
   assert.equal(viewFor(table.state, 0, table.box.now).inside.exitBlock, null);
   assert.equal(viewFor(table.state, 1, table.box.now).inside.exitBlock, "waitOutside");
+  assert.equal(viewFor(table.state, 0, table.box.now).inside.hallStatues, null, "nobody in a room sees the hall");
   table.must(0, { k: "exit" });
   assert.equal(table.state.inside.exited[0], true);
+  assert.deepEqual(viewFor(table.state, 0, table.box.now).inside.hallStatues, ["ST", "CS", "CT"], "once out, you see the hall's statues");
+  assert.equal(viewFor(table.state, 1, table.box.now).inside.hallStatues, null);
   table.must(1, { k: "exit" });
   assert.equal(table.state.inside.exited[1], false);
   dissectAt(table, 3, 1, "S");

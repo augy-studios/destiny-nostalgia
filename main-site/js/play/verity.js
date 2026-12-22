@@ -134,6 +134,9 @@ const EXIT_LINES = {
 };
 const EXIT_FALLBACK = "You can't leave yet.";
 
+// How long the glass takes to break when you leave your room, before the hall shows.
+const GLASS_MILLISECONDS = 900;
+
 // What each role is called on screen.
 const ROLE_WORDS = {
   outside: "Outside",
@@ -478,6 +481,7 @@ export function play(element, run, { over, done, leave }) {
 
   let scene = null;
   let sceneKind = "";
+  let leavingTimer = 0;
   let sceneToken = 0;
   let isReducedSetting = false;
   if (startSettings.moving_background === "off") {
@@ -489,19 +493,36 @@ export function play(element, run, { over, done, leave }) {
     submit(actionFor(pick.act, pick.n), pick.act, pick.n);
   }
 
-  // Makes sure the right scene is showing for this view: the room for an inside
-  // view, the hall for outside and Ghost views. Switching builds the new scene
-  // and drops the old one.
+  // Makes sure the right scene is showing for this view: the room while you are
+  // in it, the hall for outside and Ghost views and once you have left your room.
+  // Switching builds the new scene and drops the old one.
   function ensureScene() {
     let wanted = "";
-    if (view.inside !== null) {
-      wanted = "inside";
-    } else if (view.outside !== null || view.ghosts !== null) {
+    if (view.outside !== null || view.ghosts !== null || (view.inside !== null && view.inside.isExited)) {
       wanted = "hall";
+    } else if (view.inside !== null) {
+      wanted = "inside";
     }
     if (wanted === sceneKind) {
+      clearTimeout(leavingTimer);
+      leavingTimer = 0;
       return;
     }
+    // Going out through the glass: see it break first.
+    const isLeaving = sceneKind === "inside" && view.inside !== null && view.inside.isExited;
+    if (isLeaving && scene !== null && leavingTimer >= 0) {
+      if (leavingTimer === 0) {
+        leavingTimer = setTimeout(() => {
+          leavingTimer = -1;
+          if (!isDestroyed) {
+            ensureScene();
+          }
+        }, GLASS_MILLISECONDS);
+      }
+      return;
+    }
+    clearTimeout(leavingTimer);
+    leavingTimer = 0;
     sceneKind = wanted;
     sceneElement.classList.toggle("is-room", wanted === "inside");
     sceneToken = sceneToken + 1;
@@ -908,6 +929,9 @@ export function play(element, run, { over, done, leave }) {
 
   // The panel for an inside view: wall, knights and ogres, hand, send, exit and the key.
   function insidePanelHtml(inside) {
+    if (inside.isExited) {
+      return `<section class="vy-group"><h3>Leaving</h3><p class="vy-ok">You're out. Wait for the rest of the team.</p></section>` + keyPickerHtml(inside);
+    }
     let html = `<section class="vy-group"><h3>Your wall</h3>`;
     if (inside.holdings.length === 0) {
       html = html + `<p class="muted">Nothing left on your wall. New shapes show up here when your team sends them.</p>`;
@@ -967,13 +991,9 @@ export function play(element, run, { over, done, leave }) {
     html = html + `</section>`;
     html = html + `<section class="vy-group"><h3>Leaving</h3>`;
     html = html + `<p class="vy-received">You've received: ${receivedText(inside)}</p>`;
-    if (inside.isExited) {
-      html = html + `<p class="vy-ok">You're out. Wait for the rest of the team.</p>`;
-    } else {
-      html = html + buttonHtml("exit", null, "Leave through the glass", true, "");
-      if (!inside.canExit) {
-        html = html + `<p class="vy-why" data-exit-block="${safeText(inside.exitBlock)}">${safeText(exitText(inside.exitBlock))}</p>`;
-      }
+    html = html + buttonHtml("exit", null, "Leave through the glass", true, "");
+    if (!inside.canExit) {
+      html = html + `<p class="vy-why" data-exit-block="${safeText(inside.exitBlock)}">${safeText(exitText(inside.exitBlock))}</p>`;
     }
     html = html + `</section>`;
     html = html + keyPickerHtml(inside);
@@ -1201,7 +1221,7 @@ export function play(element, run, { over, done, leave }) {
     if (view.phase === "intro" || view.phase === "done") {
       html = bannerPanelHtml();
     } else {
-      if (view.inside !== null) {
+      if (view.inside !== null && view.ghosts === null) {
         html = html + insidePanelHtml(view.inside);
       }
       if (view.outside !== null) {
@@ -1395,6 +1415,7 @@ export function play(element, run, { over, done, leave }) {
       }
       isDestroyed = true;
       window.clearInterval(tickTimer);
+      clearTimeout(leavingTimer);
       if (stopSession !== null) {
         stopSession();
       }

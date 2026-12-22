@@ -295,6 +295,8 @@ Verity is Salvation's Edge's statue puzzle: three rounds (Full encounter: three 
   two ogres come, and beating both brings the knights back. One shape in the hand goes to the room of
   the statue it is put into; two go to nobody and come back with the knights. That is the only way to
   put shapes back. A knight's shape can also be left (`kill`) until the next pair. Anybody outside can dissect, half a swap each if they like.
+- Once you leave your room the picture changes to the hall (`hallStatues` in the view), and the
+  Ghost parts of the full encounter always show the hall with its pedestals.
 - Inside, nobody can leave until all three rooms have their two shapes, and the bots keep handing
   shapes out, so no room can be left without.
 - A round's `go` move says which rules it plays by (`v`, `CURRENT_RULES` in `verity-ops.js`). Logs from
