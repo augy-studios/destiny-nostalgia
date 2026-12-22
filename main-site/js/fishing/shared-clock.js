@@ -115,3 +115,6 @@ export function createSharedClock(testParts) {
     },
   };
 }
+
+// The one clock the site uses.
+export const sharedClock = createSharedClock();

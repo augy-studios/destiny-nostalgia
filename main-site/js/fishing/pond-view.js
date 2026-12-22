@@ -93,15 +93,19 @@ function clampUnit(value) {
   return value;
 }
 
+// How many pond screens were made, for their ids.
+let viewCounter = 0;
+
 // Builds the pond screen inside `element` and returns its controller.
 // Needs: session (FishingSession), journal, sounds (unused here but kept for
 // the screen's wiring), getScene() (the current scene controller, never
-// null), options ({ get(), set(changes) } for { relaxedHook }) and
-// getThumbnails() (resolves with the thumbnail renderer or null) and onShare()
-// (the player wants to share this trip's catch).
+// null), options (options.js), getThumbnails() (resolves with the thumbnail
+// renderer or null), onShare() (the player wants to share this trip's catch),
+// onCompanyChoice() (whose rods to see was changed in the options) and party,
+// null unless a party fishes here: { isHost, onPond(pondId), onLobby() }.
 // Returns { setPond, setActivePond, show, hide, setReady, setSceneLoaded, getSceneHost, getStage,
 // refreshFocus, showResult, announceCatch, showPartyCatch, destroy }.
-export function createPondView(element, { session, journal, getScene, options, getThumbnails, onShare }) {
+export function createPondView(element, { session, journal, getScene, options, getThumbnails, onShare, onCompanyChoice, party }) {
   let pondId = PONDS[0].id;
   // The pond with increased activity now (activity.js), or null until the screen says.
   let activePond = null;
@@ -129,6 +133,9 @@ export function createPondView(element, { session, journal, getScene, options, g
   const feedTimers = [];
   const unsubscribers = [];
 
+  // Two ponds can be in the page (the party's and the player's own).
+  viewCounter = viewCounter + 1;
+  const menuId = "fishingMenu" + viewCounter;
   element.innerHTML = buildMarkup();
   const stage = element.querySelector(".fishing-stage");
   const backdrop = element.querySelector(".fishing-backdrop");
@@ -149,7 +156,8 @@ export function createPondView(element, { session, journal, getScene, options, g
   const pondNameElement = element.querySelector(".fishing-pond-name");
   const menuElement = element.querySelector(".fishing-menu");
   const menuLinks = element.querySelectorAll(".fishing-menu-pond");
-  const relaxedSwitch = element.querySelector(".fishing-relaxed");
+  const relaxedSwitch = element.querySelector("[data-relaxed]");
+  const companySwitch = element.querySelector("[data-company]");
   const toggleHolder = element.querySelector(".fishing-sound-holder");
   const feedElement = element.querySelector(".fishing-feed");
   const cardElement = element.querySelector(".fishing-card");
@@ -176,6 +184,18 @@ export function createPondView(element, { session, journal, getScene, options, g
     for (let index = 0; index < METER_SECTIONS; index = index + 1) {
       meterSections = `<span class="fishing-meter-section"><span class="fishing-meter-fill"></span></span>` + meterSections;
     }
+    let pondMenuMarkup = `<p class="fishing-menu-title">Change pond</p><ul class="fishing-menu-list">${pondLinks}</ul>`;
+    let linksMarkup = `<a href="/games/fishing">All ponds</a><a href="/games">Back to games</a>`;
+    let journalMarkup = `<a class="btn fishing-journal-link" href="/games/fishing/journal">Journal</a>`;
+    if (party !== null) {
+      linksMarkup = `<button class="fishing-menu-button" type="button" data-lobby>Back to the lobby</button>`;
+      journalMarkup = "";
+      if (party.isHost) {
+        pondMenuMarkup = `<p class="fishing-menu-title">Take the party to</p><ul class="fishing-menu-list">${pondLinks}</ul>`;
+      } else {
+        pondMenuMarkup = `<p class="fishing-menu-title">Your host picks the pond</p>`;
+      }
+    }
     return `
       <div class="fishing-stage" data-pond="${escapeHtml(PONDS[0].id)}" data-state="idle">
         <div class="fishing-backdrop" aria-hidden="true"></div>
@@ -184,32 +204,35 @@ export function createPondView(element, { session, journal, getScene, options, g
         <div class="fishing-hud">
           <div class="fishing-hud-top">
             <div class="fishing-pond-menu">
-              <button class="btn fishing-pond-button" type="button" aria-expanded="false" aria-controls="fishingMenu">
+              <button class="btn fishing-pond-button" type="button" aria-expanded="false" aria-controls="${menuId}">
                 <span class="fishing-pond-label">
                   <span class="fishing-pond-name"></span>
                   <span class="fishing-active-text fishing-pond-active" hidden>Increased activity</span>
                 </span>
                 <span class="fishing-menu-caret" data-icon="chevronDown"></span>
               </button>
-              <div class="fishing-menu glass" id="fishingMenu" hidden>
-                <p class="fishing-menu-title">Change pond</p>
-                <ul class="fishing-menu-list">${pondLinks}</ul>
+              <div class="fishing-menu glass" id="${menuId}" hidden>
+                ${pondMenuMarkup}
                 <div class="fishing-menu-options">
-                  <button class="fishing-relaxed" type="button" role="switch" aria-checked="false" aria-describedby="fishingRelaxedHelp">
+                  <button class="fishing-relaxed" type="button" role="switch" aria-checked="false" aria-describedby="${menuId}Relaxed" data-relaxed>
                     <span class="fishing-switch-track" aria-hidden="true"><span class="fishing-switch-thumb"></span></span>
                     <span>More time to hook</span>
                   </button>
-                  <p class="fishing-menu-help" id="fishingRelaxedHelp">Doubles how long you have to tap after a bite.</p>
+                  <p class="fishing-menu-help" id="${menuId}Relaxed">Doubles how long you have to tap after a bite.</p>
+                  <button class="fishing-relaxed" type="button" role="switch" aria-checked="false" aria-describedby="${menuId}Company" data-company>
+                    <span class="fishing-switch-track" aria-hidden="true"><span class="fishing-switch-thumb"></span></span>
+                    <span>See everyone at the pond</span>
+                  </button>
+                  <p class="fishing-menu-help" id="${menuId}Company">Turn it off to only see your party.</p>
                 </div>
                 <div class="fishing-menu-links">
-                  <a href="/games/fishing">All ponds</a>
-                  <a href="/games">Back to games</a>
+                  ${linksMarkup}
                 </div>
               </div>
             </div>
             <div class="fishing-hud-right">
               <button class="btn fishing-share" type="button" hidden><span data-icon="share"></span><span class="fishing-share-text">Share</span></button>
-              <a class="btn fishing-journal-link" href="/games/fishing/journal">Journal</a>
+              ${journalMarkup}
               <div class="fishing-sound-holder"></div>
             </div>
           </div>
@@ -744,13 +767,17 @@ export function createPondView(element, { session, journal, getScene, options, g
 
   // Opens the pond menu.
   function openMenu() {
+    // They may have been changed in the lobby or on the pond picker.
+    drawSwitches();
     menuElement.hidden = false;
     pondButton.setAttribute("aria-expanded", "true");
   }
 
-  // Draws the "More time to hook" switch from the saved options.
-  function drawRelaxedSwitch() {
-    relaxedSwitch.setAttribute("aria-checked", String(options.get().relaxedHook === true));
+  // Draws the menu's switches from the saved options.
+  function drawSwitches() {
+    const saved = options.get();
+    relaxedSwitch.setAttribute("aria-checked", String(saved.relaxedHook === true));
+    companySwitch.setAttribute("aria-checked", String(saved.company === "everyone"));
   }
 
   // Lets go of a held press (pointer or keyboard), telling the session.
@@ -877,13 +904,11 @@ export function createPondView(element, { session, journal, getScene, options, g
     releaseHeld();
   }
 
-  // The tab was hidden or shown. Hiding reels in quietly.
+  // The tab was hidden or shown. The line stays out; a bite nobody sees just
+  // gets away.
   function handleVisibility() {
     if (document.hidden) {
       releaseHeld();
-      if (sessionState !== "idle") {
-        session.reelIn("hidden");
-      }
     }
   }
 
@@ -939,7 +964,31 @@ export function createPondView(element, { session, journal, getScene, options, g
     } else {
       session.setHookWindowScale(1);
     }
-    drawRelaxedSwitch();
+    drawSwitches();
+  }
+
+  // The "See everyone at the pond" switch was pressed.
+  function handleCompanyClick() {
+    let company = "everyone";
+    if (companySwitch.getAttribute("aria-checked") === "true") {
+      company = "party";
+    }
+    options.set({ company: company });
+    drawSwitches();
+    onCompanyChoice();
+  }
+
+  // Party: a pond in the menu takes everybody there instead of following
+  // the link.
+  function handlePartyPondClick(event) {
+    const link = event.target.closest(".fishing-menu-pond");
+    if (link === null) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    closeMenu(true);
+    party.onPond(link.getAttribute("data-pond"));
   }
 
   // The pond button opens or closes the menu.
@@ -1029,12 +1078,17 @@ export function createPondView(element, { session, journal, getScene, options, g
   pickupButton.addEventListener("click", handlePickupClick);
   pondButton.addEventListener("click", handlePondButtonClick);
   relaxedSwitch.addEventListener("click", handleRelaxedClick);
+  companySwitch.addEventListener("click", handleCompanyClick);
+  if (party !== null) {
+    menuElement.addEventListener("click", handlePartyPondClick);
+    element.querySelector("[data-lobby]").addEventListener("click", party.onLobby);
+  }
   shareButton.addEventListener("click", function handleShareClick() {
     onShare();
   });
   listenToSession();
   drawRing(0);
-  drawRelaxedSwitch();
+  drawSwitches();
   setPond(pondId);
   refreshButton();
   refreshStatus();

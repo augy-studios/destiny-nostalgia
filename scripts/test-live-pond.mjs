@@ -26,6 +26,9 @@ class FakeSocket {
     this.topic = null;
     sockets.add(this);
     setTimeout(() => {
+      if (this.owner.isStopped) {
+        return;
+      }
       if (!isServiceUp) {
         this.readyState = 3;
         sockets.delete(this);
@@ -43,9 +46,12 @@ class FakeSocket {
       this.topic = message.topic;
       this.onmessage({ data: JSON.stringify({ topic: this.topic, event: "phx_reply", ref: message.ref, payload: { status: "ok", response: {} } }) });
     }
-    if (message.event === "broadcast") {
+    if (message.event === "heartbeat" && !this.isDead) {
+      this.onmessage({ data: JSON.stringify({ topic: "phoenix", event: "phx_reply", ref: message.ref, payload: { status: "ok", response: {} } }) });
+    }
+    if (message.event === "broadcast" && !this.isDead) {
       for (const socket of [...sockets]) {
-        if (socket !== this && socket.topic === message.topic) {
+        if (socket !== this && socket.topic === message.topic && !socket.isDead) {
           socket.onmessage({ data: JSON.stringify({ topic: message.topic, event: "broadcast", ref: null, payload: message.payload }) });
         }
       }
@@ -68,7 +74,7 @@ function newPlayer() {
       onMoment: (id, message) => { player.moments.push(message); },
     },
     {
-      createSocket: (address) => { return new FakeSocket(address); },
+      createSocket: (address) => { const socket = new FakeSocket(address); socket.owner = player; return socket; },
       now: () => { return now; },
       makeId: () => { idCount += 1; player.id = `id${String(idCount).padStart(10, "0")}`; return player.id; },
     },
@@ -166,6 +172,7 @@ assert.equal(new Set(everyone.map((player) => { return player.place; })).size, e
 // Somebody whose device just stopped is forgotten.
 const gone = [...sockets].find((socket) => { return socket.topic === "realtime:destinycorridors-pond-edz-0"; });
 sockets.delete(gone);
+gone.owner.isStopped = true;
 gone.readyState = 3;
 pass(GONE_MILLISECONDS + HERE_MILLISECONDS + 1000);
 const stillHere = everyone.filter((player) => { return player.others.length > 0; });
@@ -173,6 +180,32 @@ assert.equal(stillHere.length, 4);
 for (const player of stillHere) {
   assert.equal(player.others.length, 3);
 }
+
+// A phone in a pocket: the connection dies without a word. The others keep
+// seeing the rod, and the player gets the same place back on returning.
+const pocket = stillHere[0];
+const friend = stillHere[1];
+const placeBefore = pocket.place;
+const idBefore = pocket.live.getId();
+const heldSocket = [...sockets].find((socket) => { return socket.topic === "realtime:destinycorridors-pond-edz-0" && socket.owner === pocket; });
+heldSocket.isDead = true;
+now += 100000;
+assert.equal(friend.others.length, 3);
+pocket.live.wake();
+pass(4000 + LISTEN_MILLISECONDS + 500);
+assert.equal(pocket.place, placeBefore);
+assert.equal(pocket.live.getId(), idBefore);
+assert.equal(pocket.others.length, 3);
+assert.equal(friend.others.length, 3);
+// Without a wake the heartbeat finds out by itself, and a quick look away changes nothing.
+const socketNow = [...sockets].find((socket) => { return socket.owner === pocket; });
+pocket.live.wake();
+pass(5000);
+assert.equal([...sockets].find((socket) => { return socket.owner === pocket; }), socketNow);
+socketNow.isDead = true;
+pass(60000);
+assert.notEqual([...sockets].find((socket) => { return socket.owner === pocket; }), socketNow);
+assert.equal(pocket.place, placeBefore);
 
 // Only what a player could really send is read.
 const id = "abcdefghijkl";
@@ -188,7 +221,7 @@ for (const bad of [
 assert.equal(readLiveMessage({ ...good, o: ["x", 3] }).bobber, null);
 assert.equal(readLiveMessage({ ...good, name: "Somebody" }).name, undefined, "nothing else gets through");
 const written = writeLiveMessage({ kind: "land", id, fishId: "hadrian-koi", weightKilograms: 3.5, isPerfect: false });
-assert.deepEqual(readLiveMessage(written), { kind: "land", id, fishId: "hadrian-koi", weightKilograms: 3.5, isPerfect: false });
+assert.deepEqual(readLiveMessage(written), { kind: "land", id, fishId: "hadrian-koi", weightKilograms: 3.5, isPerfect: false, name: null });
 
 // Somebody who sends far too much is only heard now and then.
 const [loud, listener] = stillHere;

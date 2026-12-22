@@ -18,9 +18,15 @@
 //   host -> all     { kind: "clock", seed, t }   and   { kind: "coop-over", seed, result }
 //   host -> a guest { kind: "coop-replaced", seed }   a bot took their seat while they were away
 // `seed` is then a decoy tag; the real seed never leaves the host.
+//
+// Fishing (started as the game "fishing") has no score, turns or standings:
+// everybody is at the same pond, live. Its messages are in
+// js/fishing/party-wire.js, and `seed` is only that trip's name.
 
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { getGame } from "../games/index.js";
+import { pondById } from "../fishing/fish-data.js";
+import { createPartyShore } from "../fishing/party-shore.js";
 import { hasPlayPage, mountPartyGame, turnWord } from "./host.js";
 
 const MAX_SCORE = 100000000;
@@ -55,6 +61,8 @@ export function attach(element, party) {
   // The game on show: { game, seed, controller, rows: Map, me, isHost, ownProgress },
   // or null when none is. rows holds one standings row per player.
   let current = null;
+  // The fishing on show instead: { seed, shore, screen }, or null.
+  let fishing = null;
   // Counts the games started, so a game that was replaced while it was still
   // loading can be told apart and thrown away.
   let epoch = 0;
@@ -282,8 +290,111 @@ export function attach(element, party) {
     };
   }
 
+  // Who is fishing with this player, in words.
+  function fishingWithText(people) {
+    const names = [];
+    for (const person of people) {
+      if (!person.isMe) {
+        names.push(person.name);
+      }
+    }
+    if (names.length === 0) {
+      return "Waiting for the others";
+    }
+    if (names.length === 1) {
+      return `Fishing with ${names[0]}`;
+    }
+    return `Fishing with ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  }
+
+  // The host takes the party fishing.
+  async function startFishing({ seed, context, isHost, me }) {
+    // The host says it again to somebody who comes back. They may be in the
+    // lobby on purpose, so it stays as it is.
+    if (fishing !== null && fishing.seed === seed) {
+      fishing.shore.sayAll();
+      return;
+    }
+    epoch += 1;
+    const thisEpoch = epoch;
+    stop();
+    const pond = pondById(context.pond);
+    if (pond === null) {
+      return;
+    }
+    let botCount = 0;
+    if (Number.isInteger(context.bots)) {
+      botCount = context.bots;
+    }
+    party.setPlaying(true);
+    element.innerHTML = `
+      <div class="party-playbar"><span class="party-fishing-with"><span data-icon="users"></span> <span data-fishing-with role="status"></span></span><button class="btn btn-quiet small" type="button" data-lobby><span data-icon="chevronLeft"></span>Lobby</button></div>
+      <div data-fishing><p class="muted"><span class="spinner"></span> Loading Fishing</p></div>`;
+    hydrateIcons(element);
+    element.querySelector("[data-lobby]").addEventListener("click", lobby);
+    const withElement = element.querySelector("[data-fishing-with]");
+    const shore = createPartyShore({
+      isHost,
+      me,
+      pondId: pond.id,
+      botCount,
+      send: (data) => {
+        party.sendToParty({ ...data, seed });
+      },
+      getParty: () => {
+        const state = party.partyState();
+        // Once this device has stopped hosting, everybody else has gone.
+        if (state.role !== "host") {
+          return { players: [], left: null };
+        }
+        return { players: state.players, left: state.left };
+      },
+      onPeople: (people) => {
+        const text = fishingWithText(people);
+        if (withElement.textContent !== text) {
+          withElement.textContent = text;
+        }
+      },
+    });
+    const thisFishing = { seed, shore, screen: null };
+    fishing = thisFishing;
+    try {
+      const { mountFishing } = await import("../fishing/screen.js");
+      const screen = await mountFishing(element.querySelector("[data-fishing]"), {
+        routeParts: [],
+        isCurrent: () => {
+          return thisEpoch === epoch;
+        },
+        party: { shore, onLobby: lobby },
+      });
+      if (screen === null) {
+        return;
+      }
+      if (thisEpoch !== epoch) {
+        screen.destroy();
+        return;
+      }
+      thisFishing.screen = screen;
+    } catch (error) {
+      console.warn("party fishing failed:", error);
+      if (thisEpoch !== epoch) {
+        return;
+      }
+      stop();
+      element.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>Fishing wouldn't start on this device. Reload the page to update the site, then join again.</span></div>`;
+      hydrateIcons(element);
+    }
+  }
+
   // Takes the party game down and empties the element.
   function stop() {
+    if (fishing !== null) {
+      if (fishing.screen !== null) {
+        fishing.screen.destroy();
+      }
+      fishing.shore.stop();
+      fishing = null;
+    }
     if (current && current.controller) {
       current.controller.destroy();
     }
@@ -298,6 +409,10 @@ export function attach(element, party) {
 
   // The host has started a game: set up the standings and mount the game.
   party.onPartyStart(async ({ game, seed, context, players, isHost, me, coop = false, realSeed = null }) => {
+    if (game === "fishing") {
+      await startFishing({ seed, context, isHost, me });
+      return;
+    }
     epoch += 1;
     const thisEpoch = epoch;
     stop();
@@ -392,6 +507,12 @@ export function attach(element, party) {
   // Messages from other devices: the host collects guests' progress; guests
   // take the host's standings. Anything for a different seed is ignored.
   party.onPartyMessage(({ from, data }) => {
+    if (fishing !== null) {
+      if (data.seed === fishing.seed) {
+        fishing.shore.hear(from, data);
+      }
+      return;
+    }
     if (!current || data.seed !== current.seed) {
       return;
     }

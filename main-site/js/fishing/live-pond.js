@@ -2,8 +2,9 @@
 // catch is told to the others as it happens, and theirs to this player.
 //
 // It goes through Supabase Realtime's broadcast channels, which only pass
-// messages on: nothing is stored anywhere, and there is no account, name or
-// address in them, just a random id made up for this visit. The key below is
+// messages on: nothing is stored anywhere, and there is no account or address in
+// them, just a random id made up for this visit and, with a catch, the player's
+// leaderboard name if they have set one. The key below is
 // the project's public one, meant to be in a page (row level security guards
 // the tables). It is spoken to straight over a WebSocket (the Phoenix
 // protocol), so no library is needed.
@@ -17,6 +18,10 @@
 // public channel. Without a connection, or if anything goes wrong, the player
 // simply fishes alone, and it tries again later.
 //
+// A player whose tab is in the background is still at the pond. One whose
+// device stopped (a phone in a pocket) keeps their place for GONE_MILLISECONDS
+// and gets it back when they return in time.
+//
 // The messages, all with v (version), t (kind) and id (who):
 //   want                      who is here?
 //   here { s, a, o }          I am: my place, seconds I have had it, and where
@@ -25,11 +30,15 @@
 //   charge, uncharge          I'm drawing the rod back, or let it down again
 //   cast { x, z }             my bobber flies to there
 //   bite, hook { p }, empty, reel   as they say; p is 1 for a Perfect Catch
-//   land { f, k, p }          I caught this fish: its id and weight (kg)
+//   land { f, k, p, n }       I caught this fish: its id and weight (kg), and my
+//                             name if I have one
 //   pickup                    I picked it up
 
+import { readDisplayName } from "../display-names.js";
 import { fishById } from "./fish-data.js";
 import { WEIGHT } from "./rules.js";
+import { lowestFreePlace } from "./shore-places.js";
+import { repeatSteadily } from "./steady-timer.js";
 
 const PROJECT_HOST = "tkyyklkrnaxgosmjpvbi.supabase.co";
 const PUBLIC_KEY =
@@ -48,9 +57,14 @@ export const LISTEN_MILLISECONDS = 900;
 // The connection's own heartbeat, which Realtime asks for.
 const HEARTBEAT_MILLISECONDS = 25000;
 // How often each player says they are still here, and how long after the last
-// word from somebody they count as gone.
+// word from somebody they count as gone. That is long enough for a look at
+// another app on a phone, which stops the page.
 export const HERE_MILLISECONDS = 20000;
-export const GONE_MILLISECONDS = 50000;
+export const GONE_MILLISECONDS = 150000;
+// After a silence this long a connection may have died without a word, so a
+// returning player asks it for a sign of life and gives it this long.
+const QUIET_MILLISECONDS = 30000;
+const SIGN_OF_LIFE_MILLISECONDS = 4000;
 // Somebody who has had their place for less than this has only just come.
 const JUST_COME_SECONDS = 3;
 // Waits before trying again after the connection broke; the last one repeats.
@@ -69,7 +83,7 @@ const PLAIN_KINDS = ["want", "bye", "charge", "uncharge", "bite", "empty", "reel
 /* ------------------------------------------------------------------ */
 
 // A number as it goes over the wire: two decimals are plenty.
-function round(value) {
+export function round(value) {
   return Math.round(value * 100) / 100;
 }
 
@@ -79,14 +93,15 @@ function isBetween(value, low, high) {
 }
 
 // Whether x and z are somewhere a bobber can be.
-function isBobberPlace(x, z) {
+export function isBobberPlace(x, z) {
   return isBetween(x, -BOBBER_LIMITS.x, BOBBER_LIMITS.x) && isBetween(z, BOBBER_LIMITS.farZ, BOBBER_LIMITS.nearZ);
 }
 
 // Reads a message from the channel. Returns null for anything that isn't one,
 // otherwise a new object with only the parts it knows, under full names:
 // { kind, id } and, by kind, place, ageSeconds and bobber ({ x, z } or null),
-// x and z, isPerfect, or fishId, weightKilograms and isPerfect.
+// x and z, isPerfect, or fishId, weightKilograms, isPerfect and name (null when
+// there is none, or none fit to show).
 export function readLiveMessage(value) {
   if (value === null || typeof value !== "object" || value.v !== VERSION) {
     return null;
@@ -129,6 +144,11 @@ export function readLiveMessage(value) {
     message.fishId = value.f;
     message.weightKilograms = value.k;
     message.isPerfect = value.p === 1;
+    message.name = null;
+    const { name, problem } = readDisplayName(value.n);
+    if (problem === null) {
+      message.name = name;
+    }
     return message;
   }
   return null;
@@ -152,11 +172,27 @@ export function writeLiveMessage(message) {
   if (message.kind === "land") {
     value.f = message.fishId;
     value.k = message.weightKilograms;
+    if (typeof message.name === "string") {
+      value.n = message.name;
+    }
   }
   if (message.isPerfect === true) {
     value.p = 1;
   }
   return value;
+}
+
+// Whether somebody sends more than a person fishing ever would. recent is the
+// list of when they last did (kept up to date here).
+export function isFlooding(recent, now) {
+  while (recent.length > 0 && now - recent[0] >= FLOOD_MILLISECONDS) {
+    recent.shift();
+  }
+  if (recent.length >= FLOOD_COUNT) {
+    return true;
+  }
+  recent.push(now);
+  return false;
 }
 
 // A random id for one visit.
@@ -180,8 +216,9 @@ function newId() {
 //                             hasJustCome }]; after onPlace, on arriving
 //   onMoment(id, message)     somebody did something (a message above, from
 //                             charge to pickup)
-// testParts (tests only) can replace createSocket(address), now() and
-// makeId(). Returns { join(pondId), leave(), tell(kind, details), dispose() }.
+// testParts (tests only) can replace createSocket(address), now(), makeId() and
+// repeat(callback, milliseconds). Returns { join(pondId), leave(), wake(),
+// getId(), tell(kind, details), dispose() }.
 export function createLivePond(callbacks, testParts) {
   let parts = {
     createSocket(address) {
@@ -191,6 +228,7 @@ export function createLivePond(callbacks, testParts) {
       return performance.now();
     },
     makeId: newId,
+    repeat: repeatSteadily,
   };
   if (testParts !== undefined) {
     parts = { ...parts, ...testParts };
@@ -203,6 +241,11 @@ export function createLivePond(callbacks, testParts) {
   // This player's place, or null while still listening for who is here.
   let myPlace = null;
   let placeSince = 0;
+  // The place this player had before the connection broke, to take again.
+  let lastPlace = null;
+  // When anything last came in, and whether an answer to our heartbeat is due.
+  let lastHeardAt = 0;
+  let isAnswerDue = false;
   // When we last told somebody that a place is ours.
   let lastAnswerAt = -Infinity;
   // Where this player's bobber is, for somebody who arrives later.
@@ -215,8 +258,9 @@ export function createLivePond(callbacks, testParts) {
   let failures = 0;
   let listenTimer = null;
   let retryTimer = null;
-  let heartbeatTimer = null;
-  let hereTimer = null;
+  let stopHeartbeat = null;
+  let stopHere = null;
+  let signOfLifeTimer = null;
   let isDisposed = false;
 
   // Tells the screen who is here now, once this player has a place too.
@@ -262,18 +306,17 @@ export function createLivePond(callbacks, testParts) {
     }
   }
 
-  // The lowest place nobody else has, or null when all are taken.
+  // The place this player had before if it is still free, else the lowest
+  // nobody has, or null when all are taken.
   function freePlace() {
     const taken = new Set();
     for (const other of others.values()) {
       taken.add(other.place);
     }
-    for (let place = 0; place < PLACES; place += 1) {
-      if (!taken.has(place)) {
-        return place;
-      }
+    if (lastPlace !== null && !taken.has(lastPlace)) {
+      return lastPlace;
     }
-    return null;
+    return lowestFreePlace(taken, PLACES);
   }
 
   // Takes a free place, or moves on to the next room when there is none.
@@ -285,7 +328,10 @@ export function createLivePond(callbacks, testParts) {
       return;
     }
     myPlace = place;
-    placeSince = parts.now();
+    if (place !== lastPlace) {
+      placeSince = parts.now();
+      lastPlace = place;
+    }
     callbacks.onPlace(place);
     sayOthers();
     sayHere();
@@ -295,6 +341,7 @@ export function createLivePond(callbacks, testParts) {
   function moveOn() {
     broadcast({ kind: "bye" });
     const nextRoom = room + 1;
+    lastPlace = null;
     closeSocket();
     if (nextRoom < MOST_ROOMS) {
       room = nextRoom;
@@ -313,7 +360,7 @@ export function createLivePond(callbacks, testParts) {
       return;
     }
     const other = others.get(message.id);
-    if (other !== undefined && isFlooding(other)) {
+    if (other !== undefined && isFlooding(other.recent, parts.now())) {
       return;
     }
     if (message.kind === "here") {
@@ -336,19 +383,6 @@ export function createLivePond(callbacks, testParts) {
       other.bobber = null;
     }
     callbacks.onMoment(message.id, message);
-  }
-
-  // Whether somebody sends more than a person fishing ever would.
-  function isFlooding(other) {
-    const now = parts.now();
-    other.recent = other.recent.filter((time) => {
-      return now - time < FLOOD_MILLISECONDS;
-    });
-    if (other.recent.length >= FLOOD_COUNT) {
-      return true;
-    }
-    other.recent.push(now);
-    return false;
   }
 
   // Somebody says they are here. known is what we had of them, if anything.
@@ -397,6 +431,7 @@ export function createLivePond(callbacks, testParts) {
       }
     }
     if (message.place === myPlace) {
+      lastPlace = null;
       takePlace();
     }
   }
@@ -429,19 +464,20 @@ export function createLivePond(callbacks, testParts) {
       return;
     }
     socket = opened;
-    myId = parts.makeId();
     myPlace = null;
+    lastHeardAt = parts.now();
+    isAnswerDue = false;
     opened.onopen = () => {
       if (socket !== opened) {
         return;
       }
       sendRaw(topicNow(), "phx_join", { config: { broadcast: { self: false, ack: false }, presence: { key: "" }, postgres_changes: [], private: false } });
-      heartbeatTimer = setInterval(() => {
-        sendRaw("phoenix", "heartbeat", {});
-      }, HEARTBEAT_MILLISECONDS);
+      stopHeartbeat = parts.repeat(beat, HEARTBEAT_MILLISECONDS);
     };
     opened.onmessage = (event) => {
       if (socket === opened) {
+        lastHeardAt = parts.now();
+        isAnswerDue = false;
         readRaw(event.data);
       }
     };
@@ -451,6 +487,26 @@ export function createLivePond(callbacks, testParts) {
         tryLater();
       }
     };
+  }
+
+  // The connection's heartbeat. Realtime answers each one, so when nothing at
+  // all has come in since the last, the connection is dead.
+  function beat() {
+    if (isAnswerDue) {
+      closeSocket();
+      tryLater();
+      return;
+    }
+    isAnswerDue = true;
+    sendRaw("phoenix", "heartbeat", {});
+  }
+
+  // Opens a new connection right away.
+  function openAgain() {
+    clearTimeout(retryTimer);
+    failures = 0;
+    closeSocket();
+    open();
   }
 
   // Reads one Phoenix message.
@@ -478,7 +534,7 @@ export function createLivePond(callbacks, testParts) {
       failures = 0;
       broadcast({ kind: "want" });
       listenTimer = setTimeout(takePlace, LISTEN_MILLISECONDS);
-      hereTimer = setInterval(keepUp, HERE_MILLISECONDS);
+      stopHere = parts.repeat(keepUp, HERE_MILLISECONDS);
       return;
     }
     if (raw.event === "phx_error" || raw.event === "phx_close") {
@@ -490,8 +546,15 @@ export function createLivePond(callbacks, testParts) {
   // Lets go of the connection and everybody on it.
   function closeSocket() {
     clearTimeout(listenTimer);
-    clearInterval(heartbeatTimer);
-    clearInterval(hereTimer);
+    clearTimeout(signOfLifeTimer);
+    if (stopHeartbeat !== null) {
+      stopHeartbeat();
+      stopHeartbeat = null;
+    }
+    if (stopHere !== null) {
+      stopHere();
+      stopHere = null;
+    }
     isJoined = false;
     myPlace = null;
     const closing = socket;
@@ -525,6 +588,7 @@ export function createLivePond(callbacks, testParts) {
     broadcast({ kind: "bye" });
     closeSocket();
     pondId = null;
+    lastPlace = null;
     myBobber = null;
   }
 
@@ -538,9 +602,38 @@ export function createLivePond(callbacks, testParts) {
       pondId = newPondId;
       room = 0;
       failures = 0;
+      myId = parts.makeId();
       open();
     },
     leave,
+    // The player looks at the page again: a connection that was lost while
+    // they were away is put right at once, not after the usual wait.
+    wake() {
+      if (pondId === null || isDisposed) {
+        return;
+      }
+      if (socket === null) {
+        openAgain();
+        return;
+      }
+      if (parts.now() - lastHeardAt < QUIET_MILLISECONDS) {
+        return;
+      }
+      const watched = socket;
+      const heardBefore = lastHeardAt;
+      isAnswerDue = true;
+      sendRaw("phoenix", "heartbeat", {});
+      clearTimeout(signOfLifeTimer);
+      signOfLifeTimer = setTimeout(() => {
+        if (socket === watched && lastHeardAt === heardBefore) {
+          openAgain();
+        }
+      }, SIGN_OF_LIFE_MILLISECONDS);
+    },
+    // This player's id at the pond being visited.
+    getId() {
+      return myId;
+    },
     // Tells the others what this player just did: a kind from the list at the
     // top, and its details under their full names (see readLiveMessage).
     tell(kind, details) {

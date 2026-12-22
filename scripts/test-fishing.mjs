@@ -10,7 +10,6 @@ import { activePondId, nextActivityChange } from "../main-site/js/fishing/activi
 import { FISH, fishById, fishForPond, fishForPondAndRarity, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
 import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fishing/focus-meter.js";
 import { BADGES, JOURNAL_STORAGE_KEY, JOURNAL_WEATHER_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
-import { PARTY_MESSAGE_KINDS, catchMessage, focusMessage, pondMessage, readCatchMessage, readFocusMessage, readPondMessage } from "../main-site/js/fishing/party-wire.js";
 import { ACTIVITY_BITE_SCALE, ACTIVITY_SHIFT, FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
 import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing/session.js";
 import { judgeFrames, newAdaptation, pixelRatioFor } from "../main-site/js/fishing/scene.js";
@@ -21,7 +20,7 @@ import { WATER_LEVEL, makeHeightField } from "../main-site/js/fishing/scene-terr
 import { WATER_EVENTS as SCENE_EVENTS, WATER_LOOKS, createWater, onWaterEvent, waterLookFor } from "../main-site/js/fishing/scene-water.js";
 import { createSharedClock } from "../main-site/js/fishing/shared-clock.js";
 import timeHandler from "../main-site/api/now.js";
-import { BLOCK_MILLISECONDS, FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, connectWeather, createWeather, flashOf, makePondWeatherPlan, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
+import { BLOCK_MILLISECONDS, BLOCK_START_MILLISECONDS, FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, connectWeather, createWeather, flashOf, makePondWeatherPlan, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
 
 const rootFolder = join(dirname(fileURLToPath(import.meta.url)), "..");
 const siteFolder = join(rootFolder, "main-site");
@@ -768,38 +767,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   assert.ok(wrongVersion.getItem(JOURNAL_STORAGE_KEY + ".broken"));
 }
 
-// ---------------------------------------------------------- 8. party wire
-{
-  const catchRecord = { fishId: "galliard-trevally", pondId: "edz", rarity: "legendary", weightKilograms: 19.2, isLarge: true, isPerfect: true, caughtAt: 5 };
-  const message = catchMessage(catchRecord, "Augy");
-  assert.deepEqual(message, { kind: "fishing-catch", pond: "edz", fish: "galliard-trevally", kilograms: 19.2, perfect: true, name: "Augy" });
-  assert.deepEqual(readCatchMessage(JSON.parse(JSON.stringify(message))), { pondId: "edz", fishId: "galliard-trevally", rarity: "legendary", weightKilograms: 19.2, isLarge: true, isPerfect: true, playerName: "Augy" });
-  assert.equal(readCatchMessage({ ...message, name: "  Augy  " }).playerName, "Augy");
-  const bad = [null, undefined, "text", 5, [], { ...message, kind: "other" }, { ...message, pond: "moon" }, { ...message, fish: "nope" },
-    { ...message, pond: "throne-world" }, { ...message, kilograms: 0.9 }, { ...message, kilograms: 25.1 }, { ...message, kilograms: 12.34 },
-    { ...message, kilograms: "12" }, { ...message, kilograms: NaN }, { ...message, perfect: "yes" }, { ...message, perfect: 1 },
-    { ...message, name: "A".repeat(25) }, { ...message, name: 42 }];
-  for (const data of bad) {
-    assert.equal(readCatchMessage(data), null, JSON.stringify(data));
-  }
-  assert.notEqual(readCatchMessage({ ...message, name: "A".repeat(24) }), null);
-  assert.deepEqual(focusMessage("nessus", 40), { kind: "fishing-focus", pond: "nessus", value: 40 });
-  assert.deepEqual(readFocusMessage(focusMessage("nessus", 40)), { pondId: "nessus", value: 40 });
-  assert.equal(readFocusMessage(focusMessage("moon", 40)), null);
-  assert.equal(readFocusMessage(focusMessage("edz", 101)), null);
-  assert.equal(readFocusMessage(focusMessage("edz", -1)), null);
-  assert.equal(readFocusMessage({ kind: "fishing-focus", pond: "edz", value: "5" }), null);
-  assert.equal(readFocusMessage(pondMessage("edz")), null);
-  assert.equal(readFocusMessage([]), null);
-  assert.deepEqual(pondMessage("throne-world"), { kind: "fishing-pond", pond: "throne-world" });
-  assert.deepEqual(readPondMessage(pondMessage("throne-world")), { pondId: "throne-world" });
-  assert.equal(readPondMessage({ kind: "fishing-pond", pond: "x" }), null);
-  assert.equal(readPondMessage(null), null);
-  assert.equal(readPondMessage(catchMessage(catchRecord, "A")), null);
-  assert.deepEqual(PARTY_MESSAGE_KINDS, { catch: "fishing-catch", focus: "fishing-focus", pond: "fishing-pond" });
-}
-
-// -------------------------------------------------------- 9. static checks
+// -------------------------------------------------------- 8. static checks
 {
   const fishingFolder = join(siteFolder, "js/fishing");
   const files = readdirSync(fishingFolder).filter((name) => { return name.endsWith(".js"); });
@@ -1184,12 +1152,17 @@ if (process.argv.includes("--with-site")) {
   let rainy = 0;
   let stormy = 0;
   let looks = 0;
+  let busyLooks = 0;
+  let busyWet = 0;
+  let busyStormy = 0;
   let hasTurned = false;
   for (const pondId of ["edz", "nessus", "throne-world"]) {
     const plan = makePondWeatherPlan(pondId);
     const firstBlock = Math.floor(start / BLOCK_MILLISECONDS);
     for (let block = firstBlock; block < firstBlock + 40; block += 1) {
-      const seam = block * BLOCK_MILLISECONDS;
+      const seam = block * BLOCK_MILLISECONDS + BLOCK_START_MILLISECONDS;
+      const isBusy = activePondId(seam) === pondId;
+      assert.equal(activePondId(seam + BLOCK_MILLISECONDS - 1) === pondId, isBusy, "busy or not for a whole stretch");
       let previous = weatherAt(plan, seam - 70000);
       const windBefore = previous.wind.angle;
       for (let time = seam - 69900; time <= seam + 70000; time += 100) {
@@ -1208,6 +1181,15 @@ if (process.argv.includes("--with-site")) {
       for (let time = seam; time < seam + BLOCK_MILLISECONDS; time += 10000) {
         const kind = weatherAt(plan, time).catchWeather;
         looks += 1;
+        if (isBusy) {
+          busyLooks += 1;
+        }
+        if (isBusy && kind !== "clear") {
+          busyWet += 1;
+        }
+        if (isBusy && kind === "storm") {
+          busyStormy += 1;
+        }
         if (kind === "rain") {
           rainy += 1;
         }
@@ -1224,7 +1206,11 @@ if (process.argv.includes("--with-site")) {
   // Thunder and lightning: found the same however the time is cut up, also across a seam.
   const whole = [];
   const cut = [];
-  const from = start - (start % BLOCK_MILLISECONDS) - 1800000;
+  const quietLooks = looks - busyLooks;
+  const shares = { busyWet: busyWet / busyLooks, quietWet: (rainy + stormy - busyWet) / quietLooks, busyStormy: busyStormy / busyLooks, quietStormy: (stormy - busyStormy) / quietLooks };
+  assert.ok(shares.busyWet > shares.quietWet * 1.3, "wetter where the fish are: " + JSON.stringify(shares));
+  assert.ok(shares.busyStormy > shares.quietStormy * 1.6, "and stormier: " + JSON.stringify(shares));
+  const from = start - ((start - BLOCK_START_MILLISECONDS) % BLOCK_MILLISECONDS) - 1800000;
   thunderBetween(makePondWeatherPlan("nessus"), from, from + 8 * 3600000, function collect(event) { whole.push(event); });
   const cutPlan = makePondWeatherPlan("nessus");
   for (let time = from; time < from + 8 * 3600000; time += 700) {

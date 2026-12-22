@@ -74,7 +74,7 @@ function cardHtml(game) {
 }
 
 // Builds the HTML of the fishing card: same look as the other cards, with
-// Go fishing and Journal buttons and no Leaderboard or Play together.
+// Go fishing, Journal and Play together buttons and no Leaderboard.
 function fishingCardHtml() {
   return `
     <article class="card glass games-card">
@@ -85,6 +85,7 @@ function fishingCardHtml() {
         <div class="games-actions">
           <a class="btn btn-primary small" href="/games/fishing"><span data-icon="play"></span><span>Go fishing</span></a>
           <a class="btn btn-outline small" href="/games/fishing/journal"><span data-icon="book"></span><span>Journal</span></a>
+          <a class="btn btn-outline small" href="/party"><span data-icon="users"></span><span>Play together</span></a>
         </div>
       </div>
     </article>`;

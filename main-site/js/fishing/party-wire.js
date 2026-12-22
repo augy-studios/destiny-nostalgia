@@ -1,133 +1,134 @@
-// Party wire format for fishing together later. These are only message
-// builders and readers (no networking). The keys below become a contract once
-// shipped: never rename them. Readers reject anything odd and return null.
+// The messages of a party fishing together, inside the lobby's "game" envelope
+// (js/party.js). The host decides who stands where and passes on what each
+// player does; party-shore.js uses these. The keys are a contract with devices
+// that may run another version of the site: never rename them. Readers return
+// null for anything odd.
+//
+//   guest -> host   { kind: "fishing-me", seed, h, i }
+//        h: 1 while the player has the pond open, else 0. i: their id among
+//        everybody at the pond (live-pond.js), or "" when they aren't there
+//   guest -> host   { kind: "fishing-do", seed, m }
+//        m: what they did, a message of live-pond.js
+//   host -> all     { kind: "fishing-who", seed, p, w: [{ pid, n, b, s, o, i }] }
+//        p: the pond. For each one there: n name, b 1 for a bot, s place,
+//        o where the bobber is ([x, z] or 0), i as above
+//   host -> all     { kind: "fishing-do", seed, pid, m }
 
-import { fishById, pondById, rarityById } from "./fish-data.js";
-import { isLargeWeight, WEIGHT } from "./rules.js";
+import { pondById } from "./fish-data.js";
+import { isBobberPlace, readLiveMessage, round, writeLiveMessage } from "./live-pond.js";
+import { SHORE_PLACES } from "./shore-places.js";
 
-export const PARTY_MESSAGE_KINDS = { catch: "fishing-catch", focus: "fishing-focus", pond: "fishing-pond" };
+export const FISHING_KINDS = { me: "fishing-me", action: "fishing-do", who: "fishing-who" };
 
-const MAXIMUM_NAME_LENGTH = 24;
+const LONGEST_NAME = 24;
+// live-pond.js messages say who they are from. Here that is known already, so
+// they all carry this.
+const NO_ID = "party0000000";
+// What a player can do (the rest of live-pond.js's kinds are about its rooms).
+const ACTIONS = ["charge", "uncharge", "cast", "bite", "hook", "empty", "reel", "land", "pickup"];
 
-// True for a plain object (not null, not an array).
-function isPlainObject(data) {
-  if (typeof data !== "object") {
-    return false;
-  }
-  if (data === null) {
-    return false;
-  }
-  return !Array.isArray(data);
+// Whether a value is a plain object.
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-// Builds the message that tells the party about a catch.
-export function catchMessage(catchRecord, playerName) {
+// An id among everybody at the pond, or "" for anything else.
+function readPondId(value) {
+  if (typeof value === "string" && /^[a-z0-9]{12}$/.test(value)) {
+    return value;
+  }
+  return "";
+}
+
+export function writeMe({ isHere, liveId }) {
+  let here = 0;
+  if (isHere) {
+    here = 1;
+  }
+  return { kind: FISHING_KINDS.me, h: here, i: liveId };
+}
+
+export function readMe(data) {
+  if (!isObject(data) || data.kind !== FISHING_KINDS.me) {
+    return null;
+  }
+  return { isHere: data.h === 1, liveId: readPondId(data.i) };
+}
+
+// action: { kind, ...details } as live-pond.js's tell takes it. pid is given by
+// the host only.
+export function writeAction(action, pid) {
+  const data = { kind: FISHING_KINDS.action, m: writeLiveMessage({ ...action, id: NO_ID }) };
+  if (pid !== undefined) {
+    data.pid = pid;
+  }
+  return data;
+}
+
+// Returns { pid, action }; pid is "" when there is none.
+export function readAction(data) {
+  if (!isObject(data) || data.kind !== FISHING_KINDS.action) {
+    return null;
+  }
+  const action = readLiveMessage(data.m);
+  if (action === null || !ACTIONS.includes(action.kind)) {
+    return null;
+  }
+  let pid = "";
+  if (typeof data.pid === "string") {
+    pid = data.pid;
+  }
+  return { pid, action };
+}
+
+// people: [{ pid, name, isBot, place, bobber, liveId }].
+export function writeWho(pondId, people) {
   return {
-    kind: PARTY_MESSAGE_KINDS.catch,
-    pond: catchRecord.pondId,
-    fish: catchRecord.fishId,
-    kilograms: catchRecord.weightKilograms,
-    perfect: Boolean(catchRecord.isPerfect),
-    name: String(playerName),
+    kind: FISHING_KINDS.who,
+    p: pondId,
+    w: people.map((person) => {
+      let bot = 0;
+      if (person.isBot) {
+        bot = 1;
+      }
+      let bobber = 0;
+      if (person.bobber !== null) {
+        bobber = [round(person.bobber.x), round(person.bobber.z)];
+      }
+      return { pid: person.pid, n: person.name, b: bot, s: person.place, o: bobber, i: person.liveId };
+    }),
   };
 }
 
-// Reads a catch message. Returns null unless everything checks out: a known
-// pond, a fish that lives in that pond, a weight from 1 to 25 on 0.1 steps, a
-// true or false perfect flag and a name of at most 24 characters.
-export function readCatchMessage(data) {
-  if (!isPlainObject(data)) {
+// Returns { pondId, people }. Somebody who makes no sense is left out.
+export function readWho(data) {
+  if (!isObject(data) || data.kind !== FISHING_KINDS.who || pondById(data.p) === null || !Array.isArray(data.w)) {
     return null;
   }
-  if (data.kind !== PARTY_MESSAGE_KINDS.catch) {
-    return null;
+  const people = [];
+  const taken = new Set();
+  const seen = new Set();
+  for (const entry of data.w.slice(0, SHORE_PLACES)) {
+    if (!isObject(entry) || typeof entry.pid !== "string" || entry.pid === "" || entry.pid.length > 64 || seen.has(entry.pid)) {
+      continue;
+    }
+    if (!Number.isInteger(entry.s) || entry.s < 0 || entry.s >= SHORE_PLACES || taken.has(entry.s)) {
+      continue;
+    }
+    let name = "";
+    if (typeof entry.n === "string") {
+      name = Array.from(entry.n.trim()).slice(0, LONGEST_NAME).join("");
+    }
+    if (name === "") {
+      name = "Player";
+    }
+    let bobber = null;
+    if (Array.isArray(entry.o) && isBobberPlace(entry.o[0], entry.o[1])) {
+      bobber = { x: entry.o[0], z: entry.o[1] };
+    }
+    seen.add(entry.pid);
+    taken.add(entry.s);
+    people.push({ pid: entry.pid, name, isBot: entry.b === 1, place: entry.s, bobber, liveId: readPondId(entry.i) });
   }
-  if (pondById(data.pond) === null) {
-    return null;
-  }
-  const fish = fishById(data.fish);
-  if (fish === null) {
-    return null;
-  }
-  if (!fish.ponds.includes(data.pond)) {
-    return null;
-  }
-  if (typeof data.kilograms !== "number") {
-    return null;
-  }
-  if (!Number.isFinite(data.kilograms)) {
-    return null;
-  }
-  if (data.kilograms < WEIGHT.minimumKilograms || data.kilograms > WEIGHT.maximumKilograms) {
-    return null;
-  }
-  if (Math.abs(data.kilograms * 10 - Math.round(data.kilograms * 10)) > 0.000001) {
-    return null;
-  }
-  if (typeof data.perfect !== "boolean") {
-    return null;
-  }
-  if (typeof data.name !== "string") {
-    return null;
-  }
-  const playerName = data.name.trim();
-  if (playerName.length > MAXIMUM_NAME_LENGTH) {
-    return null;
-  }
-  return {
-    pondId: data.pond,
-    fishId: fish.id,
-    rarity: rarityById(fish.rarity).id,
-    weightKilograms: data.kilograms,
-    isLarge: isLargeWeight(data.kilograms),
-    isPerfect: data.perfect,
-    playerName,
-  };
-}
-
-// Builds the message that shares the Focused Fishing meter value.
-export function focusMessage(pondId, value) {
-  return { kind: PARTY_MESSAGE_KINDS.focus, pond: pondId, value };
-}
-
-// Reads a meter message: a known pond and a value from 0 to 100.
-export function readFocusMessage(data) {
-  if (!isPlainObject(data)) {
-    return null;
-  }
-  if (data.kind !== PARTY_MESSAGE_KINDS.focus) {
-    return null;
-  }
-  if (pondById(data.pond) === null) {
-    return null;
-  }
-  if (typeof data.value !== "number") {
-    return null;
-  }
-  if (!Number.isFinite(data.value)) {
-    return null;
-  }
-  if (data.value < 0 || data.value > 100) {
-    return null;
-  }
-  return { pondId: data.pond, value: data.value };
-}
-
-// Builds the message that says which pond the party is fishing at.
-export function pondMessage(pondId) {
-  return { kind: PARTY_MESSAGE_KINDS.pond, pond: pondId };
-}
-
-// Reads a pond message: a known pond.
-export function readPondMessage(data) {
-  if (!isPlainObject(data)) {
-    return null;
-  }
-  if (data.kind !== PARTY_MESSAGE_KINDS.pond) {
-    return null;
-  }
-  if (pondById(data.pond) === null) {
-    return null;
-  }
-  return { pondId: data.pond };
+  return { pondId: data.p, people };
 }

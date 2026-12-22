@@ -18,6 +18,7 @@
 import { errorText } from "../api.js";
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { getGame } from "../games/index.js";
+import { askForNameFirst } from "../name-prompt.js";
 import { startGame } from "./client.js";
 import { readSeedInput } from "./share.js";
 import { parseSeed } from "./seed.js";
@@ -253,6 +254,9 @@ export function mountStartPanel(element, { game, onStart, label = "Play", varian
     }
     playButton.disabled = true;
     try {
+      if (!(await askForNameFirst())) {
+        return;
+      }
       const run = await startGame(selectedId, seedText);
       await onStart(run);
     } catch (error) {

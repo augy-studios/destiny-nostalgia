@@ -12,7 +12,7 @@
 // trusted. Party scores are unverified and never ranked; the lobby says so.
 //
 // Messages between devices (`type`, `pid`, `name`, `players`, `game`, `seed`,
-// `context`, `data`, `you`, `v`) are contracts with devices that may run a
+// `next`, `context`, `data`, `you`, `v`) are contracts with devices that may run a
 // different build of the site: their keys are kept exactly as they are. In
 // particular `pid` is a player's stable identifier, and a roster entry is
 // `{ pid, name, host }`.
@@ -29,11 +29,18 @@ import { getSettings, onSettingsChange } from "./settings.js";
 import { qrToSvg } from "./qr.js";
 import { escapeHtml, hydrateIcons, copyText, toast } from "./ui.js";
 import { navigate } from "./router.js";
+import { askForNameFirst } from "./name-prompt.js";
+import { PONDS, pondById } from "./fishing/fish-data.js";
+import { companyChoiceHtml, followCompanyChoice, showCompanyChoice } from "./fishing/options.js";
 
 export const MAX_PLAYERS = 8;
 const HOST_PLAYER_ID = "host";
 const MAX_NAME_LENGTH = 20;
 const MAX_DATA_CHARS = 16000;
+// Fishing isn't in the games registry (it has no score), so the lobby lists it
+// itself. js/play/party-play.js plays it with js/fishing/party-shore.js.
+const FISHING_GAME = { id: "fishing", title: "Fishing" };
+const MOST_FISHING_BOTS = 7;
 
 const HOST_CODE_KEY = "destinycorridors.party.hostCode";
 const LAST_CODE_KEY = "destinycorridors.party.lastCode";
@@ -111,6 +118,7 @@ let relayPrefetch = null; // guest: a pending getRelayIceServers()
 let relayPrefetchTimer = null;
 let isPreparingGame = false; // host: fetching a game's questions before the start
 let isGameOpen = false; // a party game is on this device, shown or not
+let fishingStart = null; // host: the start message of the fishing going on, for who comes later
 
 const startHandlers = new Set();
 const messageHandlers = new Set();
@@ -247,11 +255,24 @@ function myName(fallbackName) {
 
 // The games a party can play: every game but those marked `party: false`
 // (Destinillion's Daily set, which is one ranked run a day; its Unlimited
-// choice is listed).
+// choice is listed), and Fishing.
 function partyGames() {
-  return listGames().filter((game) => {
+  const games = listGames().filter((game) => {
     return game.party !== false;
   });
+  return [...games, FISHING_GAME];
+}
+
+// Whether the game picked in the host's game list is Fishing.
+function isFishingPicked() {
+  const pickedGame = selectedGame();
+  return pickedGame !== undefined && pickedGame.id === FISHING_GAME.id;
+}
+
+// How many bots the host wants for fishing, as far as there is room.
+function chosenBotCount() {
+  const wantedCount = Number(findElement("partyFishingBots").value);
+  return Math.max(0, Math.min(wantedCount, MAX_PLAYERS - hostPlayers().length));
 }
 
 // The game picked in the host's game list, or undefined.
@@ -294,7 +315,7 @@ function joinUrl(joinCode) {
 
 // A game's title for display, or its id when no game has that id.
 function titleOf(gameId) {
-  const matchingGame = listGames().find((game) => {
+  const matchingGame = [...listGames(), FISHING_GAME].find((game) => {
     return game.id === gameId;
   });
   if (matchingGame && matchingGame.title) {
@@ -350,7 +371,13 @@ function hostPlayers() {
 
 // The message the host sends guests to describe the lobby.
 function lobbyMessage() {
-  return { type: "lobby", players: hostPlayers(), game: lobby.game, seed: lobby.seed };
+  const message = { type: "lobby", players: hostPlayers(), game: lobby.game, seed: lobby.seed };
+  // The game picked for the next start, so guests can get ready for it.
+  const pickedGame = selectedGame();
+  if (pickedGame !== undefined) {
+    message.next = pickedGame.id;
+  }
+  return message;
 }
 
 // Sends the lobby to every guest and redraws the host's own roster.
@@ -553,6 +580,10 @@ function onHello(message, from) {
   leftOnPurpose.delete(guestPid);
   host.send({ ...lobbyMessage(), you: guestPid }, from);
   broadcastLobby();
+  // Anybody can come fishing halfway, or come back to it.
+  if (fishingStart !== null) {
+    host.send(fishingStart, from);
+  }
 }
 
 // A guest's link closed: free its seat and tell everyone.
@@ -604,6 +635,7 @@ function stopHosting({ forget = true, tell = true } = {}) {
   }
   role = null;
   started = false;
+  fishingStart = null;
   hasRetriedTakenCode = false;
   keepAwake(false);
   setStatus({ status: "idle" });
@@ -621,6 +653,11 @@ async function startGame() {
   if (!gameDefinition) {
     return;
   }
+  if (gameDefinition.id === FISHING_GAME.id) {
+    startFishing();
+    return;
+  }
+  fishingStart = null;
   const isCoop = chosenPlayStyle(gameDefinition) === "coop";
   if (isCoop && hostPlayers().length > gameDefinition.coop.maxPlayers) {
     formNote(`Co-op ${coopName(gameDefinition)} takes up to ${gameDefinition.coop.maxPlayers} players.`);
@@ -707,6 +744,27 @@ async function startGame() {
   }
   broadcastLobby();
   emitStart({ game: gameDefinition.id, seed: seed.text, context, players, isHost: true, me: HOST_PLAYER_ID, coop: false });
+}
+
+// The host takes the party fishing: everybody goes to the picked pond. The
+// "seed" only tells this trip from another.
+function startFishing() {
+  const pond = pondById(findElement("partyPond").value);
+  const botCount = chosenBotCount();
+  if (pond === null || (hostPlayers().length < 2 && botCount === 0)) {
+    return;
+  }
+  const trip = `FISH-${generateCode()}`;
+  formNote("");
+  started = true;
+  lobby.game = FISHING_GAME.id;
+  lobby.seed = trip;
+  fishingStart = { type: "start", game: FISHING_GAME.id, seed: trip, context: { pond: pond.id } };
+  if (host) {
+    host.send(fishingStart);
+  }
+  broadcastLobby();
+  emitStart({ game: FISHING_GAME.id, seed: trip, context: { pond: pond.id, bots: botCount }, players: hostPlayers(), isHost: true, me: HOST_PLAYER_ID, coop: false });
 }
 
 // The lobby, or the party game on this device.
@@ -941,7 +999,7 @@ function onGuestMessage(message) {
       if (!players) {
         return;
       }
-      lobby = { players, game: cleanShort(message.game), seed: cleanShort(message.seed) };
+      lobby = { players, game: cleanShort(message.game), seed: cleanShort(message.seed), next: cleanShort(message.next) };
       if (typeof message.you === "string") {
         lobby.you = cleanPlayerId(message.you);
       }
@@ -1173,6 +1231,16 @@ function renderRoom() {
   findElement("partyHostBox").hidden = role !== "host";
   findElement("partyHostGame").hidden = role !== "host";
   findElement("partyGuestGame").hidden = role !== "guest";
+  const companyChoice = findElement("partyCompany");
+  const wasCompanyHidden = companyChoice.hidden;
+  if (role === "host") {
+    companyChoice.hidden = !isFishingPicked();
+  } else {
+    companyChoice.hidden = lobby.game !== FISHING_GAME.id && lobby.next !== FISHING_GAME.id;
+  }
+  if (wasCompanyHidden && !companyChoice.hidden) {
+    showCompanyChoice(companyChoice);
+  }
   if (!isInRoom) {
     return;
   }
@@ -1207,7 +1275,15 @@ function renderRoom() {
       hasCoop = true;
     }
     findElement("partyStyle").hidden = !hasCoop;
-    const isAlone = players.length < 2;
+    const isFishing = isFishingPicked();
+    findElement("partyFishing").hidden = !isFishing;
+    findElement("partySeedField").hidden = isFishing;
+    findElement("partyRankNote").hidden = isFishing;
+    // No more bots than there are places left.
+    for (const option of findElement("partyFishingBots").options) {
+      option.disabled = Number(option.value) > MAX_PLAYERS - players.length;
+    }
+    const isAlone = players.length < 2 && !(isFishing && chosenBotCount() > 0);
     let isTooManyForCoop = false;
     if (hasCoop && chosenPlayStyle(pickedGame) === "coop" && players.length > pickedGame.coop.maxPlayers) {
       isTooManyForCoop = true;
@@ -1216,6 +1292,9 @@ function renderRoom() {
     let startHint = "";
     if (!hasNoGames && isAlone) {
       startHint = "You need at least one more player to start.";
+      if (isFishing) {
+        startHint = "You need at least one more player or a bot to start.";
+      }
     } else if (isTooManyForCoop) {
       startHint = `Co-op ${coopName(pickedGame)} takes up to ${pickedGame.coop.maxPlayers} players.`;
     }
@@ -1223,6 +1302,9 @@ function renderRoom() {
   } else {
     shownCode = "";
     let guestInfo = "The host hasn't picked a game yet.";
+    if (lobby.next) {
+      guestInfo = `Next game: ${titleOf(lobby.next)}`;
+    }
     if (lobby.game) {
       let gamePrefix = "Next game";
       if (started) {
@@ -1276,6 +1358,28 @@ function syncOffline() {
 }
 
 /* ---- mounting ---- */
+
+// The ponds to pick from, as HTML options.
+function pondOptionsHtml() {
+  let html = "";
+  for (const pond of PONDS) {
+    html += `<option value="${escapeHtml(pond.id)}">${escapeHtml(pond.name)}, ${escapeHtml(pond.place)}</option>`;
+  }
+  return html;
+}
+
+// How many bots to pick from, as HTML options.
+function botOptionsHtml() {
+  let html = `<option value="0">No bots</option>`;
+  for (let count = 1; count <= MOST_FISHING_BOTS; count += 1) {
+    let word = "bots";
+    if (count === 1) {
+      word = "bot";
+    }
+    html += `<option value="${count}">${count} ${word}</option>`;
+  }
+  return html;
+}
 
 const TEMPLATE = `
 <div class="party stack">
@@ -1335,6 +1439,7 @@ const TEMPLATE = `
     <div class="row party-rosterhead"><p class="section-label">Players</p><span class="badge" id="partyCount"></span></div>
     <ul class="party-roster" id="partyRoster"></ul>
 
+    <fieldset class="party-style" id="partyCompany" hidden>${companyChoiceHtml("partyCompany")}</fieldset>
     <div class="stack" id="partyHostGame" hidden>
       <p class="section-label">Game</p>
       <select class="field" id="partyGame" aria-label="Game"></select>
@@ -1344,11 +1449,22 @@ const TEMPLATE = `
         <label class="party-style-option"><input type="radio" name="partyStyle" id="partyStyleRace" value="race" checked /><span>Race: same puzzle, fastest wins</span></label>
         <label class="party-style-option"><input type="radio" name="partyStyle" id="partyStyleCoop" value="coop" /><span>Co-op: one team, one puzzle</span></label>
       </fieldset>
-      <label class="stack party-field">
+      <div class="stack" id="partyFishing" hidden>
+        <label class="stack party-field">
+          <span class="field-label">Pond</span>
+          <select class="field" id="partyPond">${pondOptionsHtml()}</select>
+        </label>
+        <label class="stack party-field">
+          <span class="field-label">Bots</span>
+          <select class="field" id="partyFishingBots">${botOptionsHtml()}</select>
+        </label>
+        <p class="muted party-small">Friends can still join after you start.</p>
+      </div>
+      <label class="stack party-field" id="partySeedField">
         <span class="field-label">Seed (optional)</span>
         <input class="field" id="partySeed" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Paste a seed to replay a game" />
       </label>
-      <p class="muted party-small">Party games never count for the ranked boards, even with a custom seed.</p>
+      <p class="muted party-small" id="partyRankNote">Party games never count for the ranked boards, even with a custom seed.</p>
       <div class="row">
         <button class="btn btn-primary" id="partyStartBtn" type="button" disabled><span data-icon="play"></span>Start game</button>
       </div>
@@ -1381,6 +1497,23 @@ const TEMPLATE = `
   </div>
   <div id="partyPlay" hidden></div>
 </div>`;
+
+// Asks for a leaderboard name when no name is typed here and none is set.
+// Resolves to false when the player closed the question.
+async function hasNameOrSkips() {
+  if (typedName()) {
+    return true;
+  }
+  return askForNameFirst();
+}
+
+// Joins with a code, after asking for a name if there is none.
+async function joinWithName(input) {
+  if (isValidCode(input) && !(await hasNameOrSkips())) {
+    return;
+  }
+  joinParty(input);
+}
 
 // Builds the party view inside the given container, once, and wires up every
 // button. Called by app.js the first time the party page is opened.
@@ -1428,15 +1561,17 @@ export function mount(container) {
   });
   codeInput.addEventListener("keydown", (keyEvent) => {
     if (keyEvent.key === "Enter") {
-      joinParty(codeInput.value);
+      joinWithName(codeInput.value);
     }
   });
 
-  findElement("partyHostBtn").addEventListener("click", () => {
-    startHosting();
+  findElement("partyHostBtn").addEventListener("click", async () => {
+    if (await hasNameOrSkips()) {
+      startHosting();
+    }
   });
   findElement("partyJoinBtn").addEventListener("click", () => {
-    joinParty(codeInput.value);
+    joinWithName(codeInput.value);
   });
   findElement("partyCodeBtn").addEventListener("click", async () => {
     const wasCopied = await copyText(code);
@@ -1475,7 +1610,9 @@ export function mount(container) {
   if (local.get(PLAY_STYLE_KEY) === "coop") {
     findElement("partyStyleCoop").checked = true;
   }
-  findElement("partyGame").addEventListener("change", renderRoom);
+  findElement("partyGame").addEventListener("change", broadcastLobby);
+  findElement("partyFishingBots").addEventListener("change", renderRoom);
+  followCompanyChoice(findElement("partyCompany"));
   for (const styleRadio of [findElement("partyStyleRace"), findElement("partyStyleCoop")]) {
     styleRadio.addEventListener("change", () => {
       if (findElement("partyStyleCoop").checked) {
@@ -1547,7 +1684,7 @@ export function openJoin(input) {
   navigate("/party", { replace: true });
   findElement("partyCode").value = joinCode;
   if (isValidCode(joinCode)) {
-    joinParty(joinCode);
+    joinWithName(joinCode);
   } else {
     formNote(`Codes are ${CODE_LENGTH} characters long.`);
   }

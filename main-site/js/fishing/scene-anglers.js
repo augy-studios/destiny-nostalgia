@@ -2,7 +2,7 @@
 // and bobbers (scene-gear.js, as the player's own), held further along the
 // shore. The people themselves aren't shown, and neither are their names. The
 // rods only ever do what those players do at that moment: scene.js hands over
-// what comes in from live-pond.js.
+// what comes in from pond-company.js.
 //
 // Their splashes are seen but not heard: the sounds are for this player's own
 // line.
@@ -10,10 +10,7 @@
 import { TIMINGS } from "./rules.js";
 import { buildFishModel, disposeObjectTree } from "./fish-models.js";
 import { createGear } from "./scene-gear.js";
-
-// How far along the shore each place is from the middle, in metres. Places
-// next to each other are filled first, so company stays in view.
-const PLACE_X = [0, 1.2, -1.2, 2.4, -2.4, 3.6];
+import { placeX } from "./shore-places.js";
 
 // Where their rods are held: a little behind the camera (at z 0.2), at the height
 // the player's own is. The handles and reels are then outside the picture, as
@@ -36,11 +33,6 @@ const PICKUP_SECONDS = 0.35;
 // Fish somebody never picked up (their message got lost) goes after this long.
 const FISH_LONGEST_SECONDS = 20;
 const REEL_MILLISECONDS = 700;
-
-// How far along the shore a place is, in metres.
-export function placeX(place) {
-  return PLACE_X[place];
-}
 
 // Makes the other players' part of the scene. options:
 //   quality          "high", "medium" or "low"

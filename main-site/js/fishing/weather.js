@@ -36,6 +36,8 @@
 /* The numbers                                                          */
 /* ------------------------------------------------------------------ */
 
+import { activePondId } from "./activity.js";
+
 // How the weather changes while you fish, in milliseconds.
 export const WEATHER_TIMING = {
   // Every stretch of BLOCK_MILLISECONDS starts clear, for 1 to 3 minutes (and
@@ -50,7 +52,7 @@ export const WEATHER_TIMING = {
   rainShortestMilliseconds: 60000,
   rainLongestMilliseconds: 240000,
   stormRainShortestMilliseconds: 120000,
-  // About one rain in three turns into a thunderstorm.
+  // One rain in this many turns into a thunderstorm.
   stormOneIn: 3,
   // The storm starts 25% to 40% of the way into the rain and lasts 40% to
   // 60% of what is left of it (at least stormShortestMilliseconds).
@@ -68,11 +70,24 @@ export const WEATHER_TIMING = {
   cloudsPartMilliseconds: 40000,
 };
 
+// The pond with increased activity (activity.js) has rougher weather: shorter
+// dry spells, longer rain, and half of it turns into a storm.
+export const BUSY_WEATHER_CHANGES = {
+  clearShortestMilliseconds: 60000,
+  clearLongestMilliseconds: 180000,
+  rainShortestMilliseconds: 90000,
+  rainLongestMilliseconds: 270000,
+  stormOneIn: 2,
+};
+
 // A pond's weather is planned in stretches this long, so the weather of any
-// moment is found without going through all the weather before it. A stretch
+// moment is found without going through all the weather before it. They start at
+// 05:00, 11:00, 17:00 and 23:00 UTC, so the increased activity, which moves on
+// at 17:00, is never at a pond for only part of a stretch. A stretch
 // starts and ends clear, and its last rain is over at least
 // BLOCK_CLEAR_END_MILLISECONDS before the end, so the seam never shows.
 export const BLOCK_MILLISECONDS = 6 * 60 * 60 * 1000;
+export const BLOCK_START_MILLISECONDS = 5 * 60 * 60 * 1000;
 const BLOCK_CLEAR_END_MILLISECONDS = 60000;
 // The wind may blow the other way in the next stretch: it turns this slowly,
 // during the clear start.
@@ -354,7 +369,15 @@ export function makePondWeatherPlan(pondId, timing) {
   for (const letter of pondId) {
     pondSeed = mix(pondSeed, letter.charCodeAt(0));
   }
-  return { isPond: true, pondSeed, timing: settings, blocks: new Map() };
+  return { isPond: true, pondId, pondSeed, timing: settings, blocks: new Map() };
+}
+
+// Which stretch `time` falls in, and when a stretch starts.
+function blockIndexAt(time) {
+  return Math.floor((time - BLOCK_START_MILLISECONDS) / BLOCK_MILLISECONDS);
+}
+function blockStart(index) {
+  return index * BLOCK_MILLISECONDS + BLOCK_START_MILLISECONDS;
 }
 
 // Which way the wind blows in stretch `index` of a pond's weather, in radians.
@@ -368,18 +391,22 @@ function windSideOf(pondSeed, index) {
 // The stretch of a pond's weather that `time` falls in: { start, plan }, where
 // the plan's own times count from start. Kept while it is near what is asked.
 function blockOf(pondPlan, time) {
-  const index = Math.floor(time / BLOCK_MILLISECONDS);
+  const index = blockIndexAt(time);
   const known = pondPlan.blocks.get(index);
   if (known !== undefined) {
     return known;
   }
   const seed = mix(mix(pondPlan.pondSeed, BLOCK_SALT), index);
+  const start = blockStart(index);
+  let timing = pondPlan.timing;
+  if (activePondId(start) === pondPlan.pondId) {
+    timing = { ...timing, ...BUSY_WEATHER_CHANGES };
+  }
   let draws = 0;
   const plan = makeWeatherPlan(function nextNumber() {
     draws = draws + 1;
     return mix(seed, draws) / 4294967296;
-  }, pondPlan.timing, BLOCK_MILLISECONDS);
-  const start = index * BLOCK_MILLISECONDS;
+  }, timing, BLOCK_MILLISECONDS);
   plan.windBase = windSideOf(pondPlan.pondSeed, index);
   plan.windBefore = windSideOf(pondPlan.pondSeed, index - 1);
   plan.windPhase = (mix(pondPlan.pondSeed, WIND_PHASE_SALT) / 4294967296) * Math.PI * 2;
@@ -397,10 +424,10 @@ function blockOf(pondPlan, time) {
 // Calls each(block) for the stretches of a pond's weather that thunder or a
 // strike between `from` and `to` could come from.
 function blocksBetween(pondPlan, from, to, each) {
-  const first = Math.floor((from - THUNDER_DELAY_MILLISECONDS - THUNDER_DELAY_SPREAD_MILLISECONDS) / BLOCK_MILLISECONDS);
-  const last = Math.floor(to / BLOCK_MILLISECONDS);
+  const first = blockIndexAt(from - THUNDER_DELAY_MILLISECONDS - THUNDER_DELAY_SPREAD_MILLISECONDS);
+  const last = blockIndexAt(to);
   for (let index = first; index <= last; index += 1) {
-    each(blockOf(pondPlan, index * BLOCK_MILLISECONDS));
+    each(blockOf(pondPlan, blockStart(index)));
   }
 }
 

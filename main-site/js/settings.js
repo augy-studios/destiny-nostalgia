@@ -205,22 +205,14 @@ function renderSettingsModal() {
   }
 }
 
-// Handles the name form: checks the name with the server (the same check a
-// score submission gets), then saves it. Shows a message either way.
-async function onSaveName(event) {
-  event.preventDefault();
-  const nameInput = findElementById("settingsName");
-  const messageElement = findElementById("nameMsg");
-  const enteredName = nameInput.value.trim();
+// Checks a name with the server (the same check a score submission gets) and
+// saves it. Resolves to null, or to what to tell the player when it can't be.
+export async function checkAndSaveName(value) {
+  const enteredName = value.trim();
   if (!enteredName) {
-    messageElement.textContent = "Type a name first.";
-    nameInput.focus();
-    return;
+    return "Type a name first.";
   }
-  findElementById("saveNameBtn").disabled = true;
-  messageElement.textContent = "";
   try {
-    // The server cleans and checks it, the same check a submission gets.
     const serverResult = await call("POST", "/api/leaderboard/name", { name: enteredName });
     let nameToSave = enteredName;
     if (serverResult !== null && serverResult !== undefined) {
@@ -229,13 +221,28 @@ async function onSaveName(event) {
       }
     }
     saveSettings({ name: nameToSave });
-    nameInput.value = "";
-    messageElement.textContent = "Saved.";
+    return null;
   } catch (error) {
-    messageElement.textContent = errorText(error, "You need to be online to check a name.");
-  } finally {
-    findElementById("saveNameBtn").disabled = false;
+    return errorText(error, "You need to be online to check a name.");
   }
+}
+
+// Handles the name form. Shows a message either way.
+async function onSaveName(event) {
+  event.preventDefault();
+  const nameInput = findElementById("settingsName");
+  const messageElement = findElementById("nameMsg");
+  findElementById("saveNameBtn").disabled = true;
+  messageElement.textContent = "";
+  const problem = await checkAndSaveName(nameInput.value);
+  findElementById("saveNameBtn").disabled = false;
+  if (problem !== null) {
+    messageElement.textContent = problem;
+    nameInput.focus();
+    return;
+  }
+  nameInput.value = "";
+  messageElement.textContent = "Saved.";
 }
 
 // Opens the settings modal with a clean name form.
