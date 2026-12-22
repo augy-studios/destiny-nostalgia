@@ -4,27 +4,28 @@
 // token and fetches the picture itself. Uploaded question images use the same
 // sealing for the "upload handle" the upload route gives back (see below).
 //
-// A token is AES-256-GCM of the plain text [format][host code][prefix code]
-// [rest of the path], with a synthetic IV (the first 12 bytes of an HMAC of
-// the plain text) so the same picture always gets the same token. That keeps
-// replies cacheable and lets the browser, the edge and the service worker
-// reuse a picture. Only three hosts can ever come out of a token, so the
+// A token seals the plain text [format][host code][prefix code][rest of the
+// path] (api/_lib/token-seal.js), and the same picture always gets the same
+// token. That keeps replies cacheable and lets the browser, the edge and the
+// service worker reuse a picture. Only three hosts can ever come out of a token, so the
 // image route is not an open proxy.
 //
-// The key is IMAGE_TOKEN_KEY (32 or more characters). Without it the key is
-// made from SUPABASE_SERVICE_KEY, with a warning once. Changing the key
-// changes every token; stored contexts keep raw paths and are not affected.
+// Changing the key (see token-seal.js) changes every token; stored contexts
+// keep raw paths and are not affected.
+//
+// contextForBrowser and contextFromBrowser, at the end, also turn a game's
+// soundtrack clips into clip tokens and back (api/_lib/clip-token.js).
 
-import { createCipheriv, createDecipheriv, createHash, createHmac } from "node:crypto";
+import { createHmac } from "node:crypto";
+import { clipForBrowser, clipFromBrowser } from "./clip-token.js";
 import { HttpError } from "./http.js";
+import { masterKey, open as openToken, seal as sealToken } from "./token-seal.js";
 import { PICTURE_TOKEN } from "../../js/games/weapons.js";
 
 export const BUNGIE_HOST = "www.bungie.net";
 const FORMAT_VERSION = 1;
 const UPLOAD_HOST_CODE = 9;
-const MINIMUM_KEY_LENGTH = 32;
-const IV_BYTES = 12;
-const TAG_BYTES = 16;
+const PURPOSE = "picture";
 const MAXIMUM_REMEMBERED = 5000;
 
 // Host codes, as written inside a token. 9 is an upload handle and is never
@@ -50,83 +51,29 @@ const PREFIXES = [
 const PATH_SHAPE = /^\/[A-Za-z0-9_\-./]{1,250}$/;
 const UPLOAD_SHAPE = /^[A-Za-z0-9_\-./]{1,200}$/;
 
-// The keys made from the master key, kept until the settings change.
-let keptKeys = null;
-let hasWarnedAboutKey = false;
+// Tokens already made, for the key setting they were made under.
+let rememberedIdentity = null;
 const rememberedTokens = new Map();
 
-// The three keys this module uses, made once per key setting:
-// { identity, encryptionKey, ivKey, versionKey }. Throws when neither
-// IMAGE_TOKEN_KEY nor SUPABASE_SERVICE_KEY is set.
-function keys() {
-  let setting = process.env.IMAGE_TOKEN_KEY;
-  let isFallback = false;
-  if (setting === null || setting === undefined || setting === "") {
-    setting = process.env.SUPABASE_SERVICE_KEY;
-    isFallback = true;
+// Forgets the remembered tokens when the key setting has changed since they
+// were made. Throws when no key is set.
+function checkRememberedTokens() {
+  const { identity } = masterKey();
+  if (identity !== rememberedIdentity) {
+    rememberedIdentity = identity;
+    rememberedTokens.clear();
   }
-  if (setting === null || setting === undefined || setting === "") {
-    throw new Error("Picture tokens need IMAGE_TOKEN_KEY (or SUPABASE_SERVICE_KEY).");
-  }
-  if (!isFallback && setting.length < MINIMUM_KEY_LENGTH) {
-    throw new Error(`IMAGE_TOKEN_KEY needs at least ${MINIMUM_KEY_LENGTH} characters.`);
-  }
-  const identity = `${isFallback}|${setting}`;
-  if (keptKeys !== null && keptKeys.identity === identity) {
-    return keptKeys;
-  }
-  if (isFallback && !hasWarnedAboutKey) {
-    hasWarnedAboutKey = true;
-    console.warn("IMAGE_TOKEN_KEY is not set, so picture tokens are made from the service key.");
-  }
-  let master;
-  if (isFallback) {
-    master = createHmac("sha256", setting).update("destinycorridors picture token master v1").digest();
-  } else {
-    master = createHash("sha256").update(setting).digest();
-  }
-  keptKeys = {
-    identity,
-    encryptionKey: createHmac("sha256", master).update("destinycorridors picture token key v1").digest(),
-    ivKey: createHmac("sha256", master).update("destinycorridors picture token iv v1").digest(),
-    versionKey: master,
-  };
-  rememberedTokens.clear();
-  return keptKeys;
 }
 
-// Seals plain bytes into token text: "~" and base64url of iv, ciphertext, tag.
+// Seals plain bytes into a picture token (or an upload handle).
 function seal(plainBytes) {
-  const { encryptionKey, ivKey } = keys();
-  const iv = createHmac("sha256", ivKey).update(plainBytes).digest().subarray(0, IV_BYTES);
-  const cipher = createCipheriv("aes-256-gcm", encryptionKey, iv);
-  const body = Buffer.concat([cipher.update(plainBytes), cipher.final()]);
-  return `~${Buffer.concat([iv, body, cipher.getAuthTag()]).toString("base64url")}`;
+  return sealToken(PURPOSE, plainBytes);
 }
 
-// Opens token text back into its plain bytes, or null when it is not a token
-// this key made (wrong shape, damaged, or made under another key).
+// Opens a picture token or an upload handle into its plain bytes, or null
+// when it is not one of ours.
 function open(text) {
-  if (typeof text !== "string" || !PICTURE_TOKEN.test(text)) {
-    return null;
-  }
-  const raw = Buffer.from(text.slice(1), "base64url");
-  // Only the one canonical spelling of a token is accepted, so a token with
-  // extra or changed trailing characters is not a second name for a picture.
-  if (raw.length < IV_BYTES + TAG_BYTES + 3 || raw.toString("base64url") !== text.slice(1)) {
-    return null;
-  }
-  try {
-    const { encryptionKey } = keys();
-    const iv = raw.subarray(0, IV_BYTES);
-    const tag = raw.subarray(raw.length - TAG_BYTES);
-    const body = raw.subarray(IV_BYTES, raw.length - TAG_BYTES);
-    const decipher = createDecipheriv("aes-256-gcm", encryptionKey, iv);
-    decipher.setAuthTag(tag);
-    return Buffer.concat([decipher.update(body), decipher.final()]);
-  } catch (error) {
-    return null;
-  }
+  return openToken(PURPOSE, text);
 }
 
 // Whether a path may be named by a token for a host: shaped like a picture
@@ -158,7 +105,7 @@ export function pictureToken(path, host = BUNGIE_HOST) {
     return null;
   }
   const memoryKey = `${host}|${path}`;
-  keys();
+  checkRememberedTokens();
   const remembered = rememberedTokens.get(memoryKey);
   if (remembered !== undefined) {
     return remembered;
@@ -234,13 +181,13 @@ export function imageVersion(imagePath) {
   if (typeof imagePath !== "string" || imagePath === "") {
     return null;
   }
-  return createHmac("sha256", keys().versionKey).update(`image version|${imagePath}`).digest("hex").slice(0, 12);
+  return createHmac("sha256", masterKey().master).update(`image version|${imagePath}`).digest("hex").slice(0, 12);
 }
 
 // A short stamp of the key setting, for the saved-copy version of the info
 // base (so copies holding tokens of another key are reloaded).
 export function keyFingerprint() {
-  return createHmac("sha256", keys().versionKey).update("key fingerprint").digest("hex").slice(0, 6);
+  return createHmac("sha256", masterKey().master).update("key fingerprint").digest("hex").slice(0, 6);
 }
 
 // A picture reference the page may hold: a token as is, a stored path as its
@@ -299,21 +246,33 @@ export function tokenizeBungieReference(bungie) {
 }
 
 // A game context as the page may see it: the game's own mapPictures hook
-// turns every picture path into a token (or hides it). Games without the
-// hook have no pictures and the context is returned as it is.
+// turns every picture path into a token (or hides it), and its mapClips hook
+// does the same for soundtrack clips. A game may have either, both or
+// neither; with neither the context is returned as it is.
 export function contextForBrowser(definition, context) {
-  if (definition && typeof definition.mapPictures === "function") {
-    return definition.mapPictures(context, toToken);
-  }
-  return context;
+  return mapContext(definition, context, toToken, clipForBrowser);
 }
 
-// A context from the page as the server keeps it: tokens become paths, raw
-// paths (from pages cached before tokens) pass. A bad token is 400
+// A context from the page as the server keeps it: tokens become paths and
+// clip references. Raw picture paths (from pages cached before tokens) pass;
+// clips have always been tokens, so a raw clip does not. A bad token is 400
 // bad_replay.
 export function contextFromBrowser(definition, context) {
-  if (definition && typeof definition.mapPictures === "function") {
-    return definition.mapPictures(context, toPath);
+  return mapContext(definition, context, toPath, clipFromBrowser);
+}
+
+// Runs whichever of the two hooks a game definition has over a context, with
+// one converter for pictures and one for clips.
+function mapContext(definition, context, convertPicture, convertClip) {
+  if (!definition) {
+    return context;
   }
-  return context;
+  let mapped = context;
+  if (typeof definition.mapPictures === "function") {
+    mapped = definition.mapPictures(mapped, convertPicture);
+  }
+  if (typeof definition.mapClips === "function") {
+    mapped = definition.mapClips(mapped, convertClip);
+  }
+  return mapped;
 }

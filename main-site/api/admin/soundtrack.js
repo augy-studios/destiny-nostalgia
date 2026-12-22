@@ -1,0 +1,235 @@
+// Admin only. The soundtrack uploads behind the Soundtrack game. The admin
+// flag is checked before anything is read.
+//   GET     -> { files: [{ track_id, bytes, duration_ms, uploaded_at }] }
+//   POST    { action: "sign", track_id } -> { upload_url, path }
+//           An address the page then PUTs the MP3 to (Content-Type
+//           audio/mpeg). It goes straight to storage because a whole track is
+//           too big to pass through the API.
+//   POST    { action: "save", track_id, path, bytes, duration_ms, offsets,
+//           levels } -> { file }
+//           Called after the PUT, with what the page read from the MP3. The
+//           stored file is checked before the row is kept, and the file it
+//           replaces is deleted.
+//   DELETE  ?track_id= -> { deleted: true }
+
+import { randomUUID } from "node:crypto";
+import { endpoint, HttpError } from "../_lib/http.js";
+import { objectSize, removeObjects, rest, restAll, signedUploadUrl } from "../_lib/supabase.js";
+import { requireUser } from "../_lib/auth.js";
+import { isMissingTable, MAXIMUM_CLIP_BYTES, readSegment, SOUNDTRACK_BUCKET, SOUNDTRACK_TABLE } from "../_lib/soundtrack.js";
+import { CLIP_SECONDS } from "../../js/games/soundtrack-clips.js";
+import { TRACKS } from "../../js/games/soundtrack-tracks.js";
+
+const FILE_FIELDS = "track_id,bytes,duration_ms,uploaded_at";
+const MAXIMUM_FILE_BYTES = 40 * 1024 * 1024;
+const MAXIMUM_DURATION_MILLISECONDS = 2 * 60 * 60 * 1000;
+const LOWEST_LEVEL = -200;
+const HIGHEST_LEVEL = 20;
+const FILE_NAME_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mp3$/;
+
+const TRACK_IDS = new Set(TRACKS.map((track) => {
+  return track.id;
+}));
+
+// The track id from a request, or a 400 when no such track exists.
+function cleanTrackId(value) {
+  if (typeof value !== "string" || !TRACK_IDS.has(value)) {
+    throw new HttpError(400, "bad_track", "We don't know that track.");
+  }
+  return value;
+}
+
+// The storage path from a request: the track's own folder and a file name
+// this route made, or a 400.
+function cleanPath(value, trackId) {
+  const folder = `${trackId}/`;
+  if (typeof value !== "string" || !value.startsWith(folder) || !FILE_NAME_SHAPE.test(value.slice(folder.length))) {
+    throw new HttpError(400, "bad_path", "That upload doesn't belong to this track.");
+  }
+  return value;
+}
+
+// A whole number from a request that must be in a range, or a 400.
+function cleanNumber(value, lowest, highest, code, message) {
+  if (!Number.isInteger(value) || value < lowest || value > highest) {
+    throw new HttpError(400, code, message);
+  }
+  return value;
+}
+
+// Whether a list holds about one entry for every whole second of a track. One
+// either way is let through, for the piece of a second at the end.
+function hasOnePerSecond(list, durationMilliseconds) {
+  return Math.abs(list.length - Math.ceil(durationMilliseconds / 1000)) <= 1;
+}
+
+// The byte offsets from a request: one for each whole second, each further
+// into the file than the last, and no 5 seconds bigger than a clip may be.
+function cleanOffsets(value, bytes, durationMilliseconds) {
+  const message = "We couldn't make sense of that MP3. Try saving it again as a normal MP3.";
+  if (!Array.isArray(value) || value.length === 0 || !hasOnePerSecond(value, durationMilliseconds)) {
+    throw new HttpError(400, "bad_offsets", message);
+  }
+  let previousOffset = -1;
+  for (const offset of value) {
+    if (!Number.isInteger(offset) || offset <= previousOffset || offset >= bytes) {
+      throw new HttpError(400, "bad_offsets", message);
+    }
+    previousOffset = offset;
+  }
+  for (let index = CLIP_SECONDS; index < value.length; index += 1) {
+    if (value[index] - value[index - CLIP_SECONDS] > MAXIMUM_CLIP_BYTES) {
+      throw new HttpError(400, "bad_offsets", message);
+    }
+  }
+  return value;
+}
+
+// The loudness of each second from a request. Left out or empty is fine: the
+// game then picks from the whole track.
+function cleanLevels(value, durationMilliseconds) {
+  if (value === null || value === undefined) {
+    return [];
+  }
+  const message = "Something's off with that track's loudness. Try adding it again.";
+  if (!Array.isArray(value)) {
+    throw new HttpError(400, "bad_levels", message);
+  }
+  if (value.length > 0 && !hasOnePerSecond(value, durationMilliseconds)) {
+    throw new HttpError(400, "bad_levels", message);
+  }
+  for (const level of value) {
+    cleanNumber(level, LOWEST_LEVEL, HIGHEST_LEVEL, "bad_levels", message);
+  }
+  return value;
+}
+
+// Deletes a stored file. A failure is ignored: it only leaves an unused file
+// in a private bucket, and must not undo what the admin did.
+async function removeFile(path) {
+  await removeObjects([path], SOUNDTRACK_BUCKET).catch(() => {
+    return undefined;
+  });
+}
+
+// The storage path a track has now, or null when it is not uploaded.
+async function storedPath(trackId) {
+  const rows = await rest(`${SOUNDTRACK_TABLE}?track_id=eq.${trackId}&select=storage_path&limit=1`);
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return null;
+  }
+  return rows[0].storage_path;
+}
+
+// Turns "the table is not there" into words an admin can act on.
+async function withTable(run) {
+  try {
+    return await run();
+  } catch (error) {
+    if (isMissingTable(error)) {
+      throw new HttpError(503, "not_ready", "The database isn't set up for soundtracks yet. Run migration 016 first.");
+    }
+    throw error;
+  }
+}
+
+// Checks that storage really holds the file the page described: there, the
+// right size, and with sound where the offsets say. Throws a 400 when not.
+async function checkStoredFile(file) {
+  const storedBytes = await objectSize(file.storage_path, SOUNDTRACK_BUCKET);
+  if (storedBytes === null) {
+    throw new HttpError(400, "not_uploaded", "That file never arrived. Try uploading it again.");
+  }
+  if (storedBytes !== file.bytes) {
+    throw new HttpError(400, "bad_size", "Only part of that file arrived. Try uploading it again.");
+  }
+  const lastStart = Math.max(0, file.offsets.length - 1 - CLIP_SECONDS);
+  const segment = await readSegment(file, Math.floor(lastStart / 2));
+  if (segment === null) {
+    throw new HttpError(400, "bad_file", "We couldn't play that file. Make sure it's an MP3.");
+  }
+}
+
+// Answers { action: "sign" }.
+async function signUpload(body) {
+  const trackId = cleanTrackId(body.track_id);
+  const path = `${trackId}/${randomUUID()}.mp3`;
+  return { upload_url: await signedUploadUrl(path, SOUNDTRACK_BUCKET), path };
+}
+
+// Answers { action: "save" }.
+async function saveUpload(body, admin) {
+  const trackId = cleanTrackId(body.track_id);
+  const path = cleanPath(body.path, trackId);
+  const bytes = cleanNumber(body.bytes, 1, MAXIMUM_FILE_BYTES, "bad_size", "Tracks can be up to 40 MB.");
+  const duration = cleanNumber(body.duration_ms, 1, MAXIMUM_DURATION_MILLISECONDS, "bad_duration", "That track's length doesn't look right.");
+  const file = {
+    track_id: trackId,
+    storage_path: path,
+    bytes,
+    duration_ms: duration,
+    offsets: cleanOffsets(body.offsets, bytes, duration),
+    levels: cleanLevels(body.levels, duration),
+    uploaded_by: admin.id,
+    uploaded_at: new Date().toISOString(),
+  };
+  const oldPath = await storedPath(trackId);
+  try {
+    await checkStoredFile(file);
+  } catch (error) {
+    // A file that can't be used is not kept, unless the game is using it.
+    if (error instanceof HttpError && path !== oldPath) {
+      await removeFile(path);
+    }
+    throw error;
+  }
+  const rows = await rest(`${SOUNDTRACK_TABLE}?on_conflict=track_id&select=${FILE_FIELDS}`, {
+    method: "POST",
+    body: file,
+    prefer: "resolution=merge-duplicates,return=representation",
+  });
+  if (oldPath !== null && oldPath !== path) {
+    await removeFile(oldPath);
+  }
+  return { file: rows[0] };
+}
+
+export default endpoint({
+  async GET({ request, response }) {
+    await requireUser(request, { admin: true });
+    response.setHeader("Cache-Control", "no-store");
+    const files = await withTable(() => {
+      return restAll(`${SOUNDTRACK_TABLE}?select=${FILE_FIELDS}&order=track_id.asc`);
+    });
+    return { files };
+  },
+
+  async POST({ request, body }) {
+    const admin = await requireUser(request, { admin: true });
+    if (body.action === "sign") {
+      return signUpload(body);
+    }
+    if (body.action === "save") {
+      return withTable(() => {
+        return saveUpload(body, admin);
+      });
+    }
+    throw new HttpError(400, "bad_action");
+  },
+
+  // Takes a track out of the game. Games already played keep their answers,
+  // but their clip of it no longer loads (once the edge forgets it).
+  async DELETE({ request, query }) {
+    await requireUser(request, { admin: true });
+    const trackId = cleanTrackId(query.track_id);
+    await withTable(async () => {
+      const path = await storedPath(trackId);
+      if (path === null) {
+        throw new HttpError(404, "not_found", "That track isn't uploaded.");
+      }
+      await rest(`${SOUNDTRACK_TABLE}?track_id=eq.${trackId}`, { method: "DELETE" });
+      await removeFile(path);
+    });
+    return { deleted: true };
+  },
+});

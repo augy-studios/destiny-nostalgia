@@ -1,5 +1,6 @@
 // The Account view (#view-account): sign in, create an account, wait for
-// approval, write questions, and for admins approve people and questions.
+// approval, write questions, and for admins approve people and questions and
+// upload the soundtrack (js/soundtrack/upload-view.js).
 // Everything here needs a connection; playing the site does not need any of it.
 //
 // How this file is organised:
@@ -49,7 +50,8 @@ let panel = "auth"; // "auth" | "waiting" | "signed-in"
 let authTab = "signin"; // "signin" | "register"
 let waitingUsername = ""; // username shown on the waiting panel
 let section = "questions"; // "questions" | "password" | "admin"
-let adminTab = "accounts"; // "accounts" | "review"
+let adminTab = "accounts"; // "accounts" | "review" | "soundtrack"
+let soundtrackUpload = null; // the Soundtrack tab's module, loaded when an admin first opens it
 let reviewStatus = "pending";
 let myQuestions = null; // my questions, or null while not loaded
 let adminUsers = null;
@@ -138,6 +140,9 @@ function setUser(nextUser) {
     adminUsers = null;
     reviewList = null;
     editor = null;
+    if (soundtrackUpload !== null) {
+      soundtrackUpload.forgetSoundtrackUpload();
+    }
   }
   if (hasChanged) {
     document.dispatchEvent(new CustomEvent("dct:session", { detail: { user } }));
@@ -285,6 +290,7 @@ function render() {
     </div>`;
   hydrateIcons(root);
   showPictures(root);
+  fillSoundtrackTab();
 }
 
 // The card with the "Sign in" and "Create account" tabs and the form that
@@ -443,6 +449,27 @@ function refreshBody() {
   if (editor) {
     lookUpPickNames();
   }
+  fillSoundtrackTab();
+}
+
+// Puts the soundtrack upload page into the Soundtrack tab, when that is open.
+// Its code is only fetched here, so nobody else ever downloads it. The page
+// itself is kept between visits, so an upload goes on in the background.
+async function fillSoundtrackTab() {
+  const place = queryInRoot("#soundtrackTab");
+  if (!place) {
+    return;
+  }
+  try {
+    soundtrackUpload = await import("./soundtrack/upload-view.js");
+  } catch {
+    place.textContent = "This page didn't load. Check your connection and open the tab again.";
+    return;
+  }
+  // The person may have moved on or signed out while it loaded.
+  if (place.isConnected && user) {
+    await soundtrackUpload.openSoundtrackUpload(place, { confirmDialog, signedOut: signedOutByServer });
+  }
 }
 
 // Loads the list the open section needs from the server (my questions, all
@@ -450,6 +477,17 @@ function refreshBody() {
 // other errors show in the error banner.
 async function loadSection() {
   if (!user || panel !== "signed-in") {
+    return;
+  }
+  if (section === "admin" && user.is_admin && adminTab === "soundtrack") {
+    // The upload page loads its own list. It only needs drawing when an old
+    // error is in the way, or when it isn't there yet.
+    if (loadError) {
+      loadError = "";
+      render();
+    } else if (!queryInRoot("#soundtrackTab")) {
+      refreshBody();
+    }
     return;
   }
   try {
@@ -1298,25 +1336,33 @@ function passwordHtml() {
 
 // ---------------------------------------------------------------- admin
 
-// The admin section: the "Accounts" and "Questions" tabs, then either the
-// open question form, the account list, or the review queue.
+// The admin section: the "Accounts", "Questions" and "Soundtrack" tabs, then
+// either the open question form, the account list, the review queue, or the
+// place where the soundtrack upload page goes (see fillSoundtrackTab).
 function adminHtml() {
   let accountsTabClass = "";
   let reviewTabClass = "";
+  let soundtrackTabClass = "";
   if (adminTab === "accounts") {
     accountsTabClass = "active";
   }
   if (adminTab === "review") {
     reviewTabClass = "active";
   }
+  if (adminTab === "soundtrack") {
+    soundtrackTabClass = "active";
+  }
   const isAccountsTab = adminTab === "accounts";
   const isReviewTab = adminTab === "review";
+  const isSoundtrackTab = adminTab === "soundtrack";
 
   let contentHtml = "";
   if (editor) {
     contentHtml = editorHtml();
   } else if (adminTab === "accounts") {
     contentHtml = accountsHtml();
+  } else if (adminTab === "soundtrack") {
+    contentHtml = `<div id="soundtrackTab"><p class="muted"><span class="spinner" aria-hidden="true"></span> Loading</p></div>`;
   } else {
     contentHtml = reviewHtml();
   }
@@ -1324,6 +1370,7 @@ function adminHtml() {
     <div class="segmented" role="tablist" aria-label="Admin sections">
       <button type="button" class="mode-btn ${accountsTabClass}" role="tab" aria-selected="${isAccountsTab}" data-act="admin-tab" data-tab="accounts">Accounts</button>
       <button type="button" class="mode-btn ${reviewTabClass}" role="tab" aria-selected="${isReviewTab}" data-act="admin-tab" data-tab="review">Questions</button>
+      <button type="button" class="mode-btn ${soundtrackTabClass}" role="tab" aria-selected="${isSoundtrackTab}" data-act="admin-tab" data-tab="soundtrack">Soundtrack</button>
     </div>
     ${contentHtml}`;
 }

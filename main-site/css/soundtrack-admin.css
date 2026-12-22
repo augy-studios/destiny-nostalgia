@@ -1,0 +1,95 @@
+/* The admin's Soundtrack upload page (js/soundtrack/upload-view.js), which
+   adds this file itself when it is opened. Theme tokens and the base
+   components of style.css and account.css only. */
+
+.soundtrack-admin { display: flex; flex-direction: column; gap: var(--gap); }
+.soundtrack-admin [hidden] { display: none; }
+
+/* Where files are dropped. */
+.soundtrack-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 26px 16px;
+  border: 2px dashed color-mix(in srgb, var(--ink) 40%, transparent);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+.soundtrack-drop .row { justify-content: center; }
+.soundtrack-drop.is-over {
+  border-color: var(--brand-ink);
+  background: var(--brand-fill);
+  color: var(--on-brand);
+}
+
+.soundtrack-differences { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.soundtrack-differences > span { flex: 1 1 260px; }
+
+/* The list of files. */
+.soundtrack-files { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.9rem; text-align: left; }
+.soundtrack-files th {
+  padding: 8px 10px;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-strong);
+  border-bottom: 1px solid var(--line);
+}
+.soundtrack-files td { padding: 10px; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.soundtrack-files td > * { margin-bottom: 5px; }
+.soundtrack-files tr:last-child td { border-bottom: 0; }
+.soundtrack-files tr.is-passive .soundtrack-name { font-weight: 400; color: var(--muted-strong); }
+.soundtrack-files progress { display: block; width: 100%; height: 8px; accent-color: var(--brand-ink); }
+.soundtrack-files .btn { display: flex; }
+
+.soundtrack-name { display: block; font-weight: 700; overflow-wrap: anywhere; }
+.soundtrack-small { display: block; font-size: 0.8rem; }
+.soundtrack-small.muted { color: var(--muted-strong); }
+.soundtrack-difference { color: var(--warn); }
+
+/* On a phone each file is a small card: the cells go below each other. */
+@media (max-width: 700px) {
+  .soundtrack-files, .soundtrack-files tbody, .soundtrack-files tr, .soundtrack-files td { display: block; }
+  .soundtrack-files thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .soundtrack-files tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .soundtrack-files tr:last-child { border-bottom: 0; }
+  .soundtrack-files td { padding: 4px 0; border-bottom: 0; }
+  .soundtrack-files td:empty { display: none; }
+  .soundtrack-files td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted-strong);
+  }
+}
+
+/* What's uploaded, a release at a time, and the rest under a fold. */
+.soundtrack-others { margin-top: 14px; }
+.soundtrack-others > summary { min-height: 44px; padding: 11px 0; color: var(--muted-strong); cursor: pointer; }
+.soundtrack-others > summary:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.soundtrack-releases { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); }
+.soundtrack-releases details { border-top: 1px solid var(--line); margin-top: -1px; }
+.soundtrack-releases summary { min-height: 44px; padding: 11px 14px; font-weight: 700; cursor: pointer; }
+.soundtrack-releases summary:hover { background: var(--surface-strong); }
+.soundtrack-releases summary:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -2px; }
+.soundtrack-releases summary .badge { margin-left: 6px; }
+.soundtrack-track-list { list-style: none; margin: 0; padding: 0 14px 10px; }
+.soundtrack-track-list li { display: flex; align-items: center; gap: 10px; min-height: 42px; border-top: 1px solid var(--line); }
+.soundtrack-track-list .soundtrack-name { flex: 1; font-weight: 400; }
+.soundtrack-number { min-width: 2.2em; text-align: right; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+
+/* On a narrow phone the length and size go below the title. */
+@media (max-width: 420px) {
+  .soundtrack-track-list { padding: 0 10px 10px; }
+  .soundtrack-track-list li { flex-wrap: wrap; gap: 2px 8px; padding: 6px 0; }
+  .soundtrack-track-list .soundtrack-number { min-width: 1.6em; }
+  .soundtrack-track-list .soundtrack-name { flex-basis: calc(100% - 3em); }
+  .soundtrack-track-list .soundtrack-small { flex: 1; padding-left: calc(1.4em + 8px); }
+}
+
+/* The "which track is this?" window. */
+.soundtrack-picker-file { margin: 6px 0 10px; overflow-wrap: anywhere; }

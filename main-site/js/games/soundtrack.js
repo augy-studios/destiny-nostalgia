@@ -1,0 +1,838 @@
+// Soundtrack: 5 seconds of an official Destiny soundtrack play, and the
+// player says which game it is from, which release, who composed it and which
+// year the soundtrack came out. The same spirit as Flavour Text
+// (js/games/flavour-core.js), whose small helpers it borrows:
+//
+// - One answer is enough to lock in a track; every extra one that is right
+//   earns more. A wrong one costs nothing.
+// - The composers are a list the player builds, never longer than the track's
+//   real number of composers, so ticking everyone is no use. Each right one
+//   earns an equal share of the part.
+// - The game is asked only when both games have music to play (see g below).
+//   When it is not, its points are shared out among the other parts, so a
+//   perfect answer is always 1000.
+// - There is no time limit, but the engine's speed factor counts. A track's
+//   clock runs only while it is open (isTurnOpen).
+//
+// The rules (setup to turnOutcome) are pure. The questions come in the
+// context, built by buildContext from the uploaded files' rows and the track
+// list, on the server only: the music is there, so the browser cannot make a
+// game by itself.
+//
+// The context ("stored data with short keys"). It is kept in saved games,
+// replays and share links, so its keys never change:
+//
+//   { v: 1, p: <points version>, g: <whether the game is asked>, q: [ question, ... ] }
+//
+//   q   the questions, each one:
+//         i   the track's id
+//         t   the track's title
+//         c   the clip: "<track id>@<start second>" as the server keeps it,
+//             or an opaque token starting "~" as the page gets it. The rules
+//             treat it as text and never look inside
+//         r   the four release slugs, the right one first
+//         y   the four years, in the same order as r
+//         m   the ids of the track's composers
+//
+// Everything that is scored is in the context, so a later fix to the
+// catalogue never changes a game that was already played.
+//
+// The actions (kept in replays too):
+//   { pick: "game" | "release" | "year", i: <option index or null> }
+//   { composer: "<composer id>", on: true | false }
+//   { lock: true }
+//   { next: true }
+
+import { hashString, randomInteger, randomSource, shuffle } from "../engine/seed.js";
+import { escapeText, optionsOf, shownIndex, showBoardPictures, worthOf as worthOfParts } from "./flavour-core.js";
+import { clipReference, isClipReference, playableStarts } from "./soundtrack-clips.js";
+import { COMPOSERS, RELEASES } from "./soundtrack-catalogue.js";
+import { PICTURE_TOKEN } from "./weapons.js";
+
+export const QUESTIONS = 10;
+export const OPTIONS = 4;
+const CONTEXT_VERSION = 1;
+const POINTS_VERSION = 1;
+// The most tracks one release may have in a game, while there are others.
+const MOST_PER_RELEASE = 3;
+
+// The parts of a question, in the order the page shows them, their names and
+// what each is worth.
+export const PARTS = ["game", "release", "year", "composers"];
+export const PART_LABELS = { game: "Game", release: "Release", year: "Year it came out", composers: "Composers" };
+export const WEIGHTS = { game: 150, release: 350, composers: 300, year: 200 };
+// The parts answered by picking one option.
+export const PICK_PARTS = ["game", "release", "year"];
+
+// The game option's values, in the order they are shown, and their names.
+const GAME_IDS = ["d1", "d2"];
+const GAME_NAMES = { d1: "Destiny 1", d2: "Destiny 2" };
+
+const NOT_ENOUGH_CODE = "no_soundtracks";
+const NOT_ENOUGH_MESSAGE = "We're still adding the music for this game. Come back soon and give it a go.";
+const NEEDS_CONNECTION_MESSAGE = "You need to be online for this game, because the music is played from our site. Check your connection and try again.";
+
+// What flavour-core's worthOf needs to know about this game.
+const POINTS_CONFIG = { parts: PARTS, weights: WEIGHTS };
+
+const releasesBySlug = new Map(
+  RELEASES.map((release) => {
+    return [release.slug, release];
+  }),
+);
+const composersById = new Map(
+  COMPOSERS.map((composer) => {
+    return [composer.id, composer];
+  }),
+);
+
+// A composer's name, for an id the rules have already checked.
+export function composerName(composerId) {
+  const composer = composersById.get(composerId);
+  if (composer === undefined) {
+    return composerId;
+  }
+  return composer.name;
+}
+
+// Several composers as a sentence would say them: "A, B and C".
+export function composerNamesText(composerIds) {
+  const names = composerIds.map(composerName);
+  if (names.length < 2) {
+    return names.join("");
+  }
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+// The words for an option of a part, from its stored value.
+export function optionLabel(part, value) {
+  if (part === "game") {
+    return GAME_NAMES[value];
+  }
+  if (part === "release") {
+    return releasesBySlug.get(value).name;
+  }
+  return String(value);
+}
+
+// ---------------------------------------------------------------------------
+// Building the questions (the context)
+// ---------------------------------------------------------------------------
+
+// Orders playable tracks by id, so the same uploads always give the same
+// questions whatever order the database returned them in.
+function comparePlayable(first, second) {
+  if (first.track.id < second.track.id) {
+    return -1;
+  }
+  if (first.track.id > second.track.id) {
+    return 1;
+  }
+  return 0;
+}
+
+// The tracks a question can be made from: { track, release, starts } for
+// every uploaded file that is in the track list and has somewhere to start.
+function playableTracks(files, tracks) {
+  const tracksById = new Map(
+    tracks.map((track) => {
+      return [track.id, track];
+    }),
+  );
+  const playable = new Map();
+  for (const file of files) {
+    const track = tracksById.get(file.track_id);
+    if (track === undefined || !releasesBySlug.has(track.release) || track.composers.length === 0) {
+      continue;
+    }
+    const starts = playableStarts(file);
+    if (starts.length > 0) {
+      playable.set(track.id, { track: track, release: releasesBySlug.get(track.release), starts: starts });
+    }
+  }
+  return [...playable.values()].sort(comparePlayable);
+}
+
+// Chooses the tracks of a game from a shuffled list: at most three from one
+// release. When that is too few the limit goes up one at a time, so the
+// releases stay as even as the uploads allow.
+function chooseTracks(shuffledTracks) {
+  const chosen = [];
+  const countsByRelease = new Map();
+  for (let limit = MOST_PER_RELEASE; limit <= QUESTIONS && chosen.length < QUESTIONS; limit += 1) {
+    for (const candidate of shuffledTracks) {
+      if (chosen.length >= QUESTIONS) {
+        break;
+      }
+      let releaseCount = countsByRelease.get(candidate.release.slug);
+      if (releaseCount === undefined) {
+        releaseCount = 0;
+      }
+      if (releaseCount >= limit || chosen.includes(candidate)) {
+        continue;
+      }
+      countsByRelease.set(candidate.release.slug, releaseCount + 1);
+      chosen.push(candidate);
+    }
+  }
+  return chosen;
+}
+
+// Whether two releases may be offered side by side: they came out in different
+// years, and neither one's year could fairly be given for the other.
+function canStandTogether(first, second) {
+  if (first.year === second.year) {
+    return false;
+  }
+  return !first.avoidYears.includes(second.year) && !second.avoidYears.includes(first.year);
+}
+
+// Every way to add `count` of the candidates to the releases already offered
+// so that all of them can stand together. Returns a list of lists.
+function setsToAdd(offered, candidates, count) {
+  if (count === 0) {
+    return [[]];
+  }
+  const sets = [];
+  candidates.forEach((candidate, candidateIndex) => {
+    const fits = offered.every((release) => {
+      return canStandTogether(release, candidate);
+    });
+    if (!fits) {
+      return;
+    }
+    for (const rest of setsToAdd([...offered, candidate], candidates.slice(candidateIndex + 1), count - 1)) {
+      sets.push([candidate, ...rest]);
+    }
+  });
+  return sets;
+}
+
+// The three wrong releases for an answer. All four offered have to stand
+// together, the wrong ones with each other too: if only the answer had to fit
+// with the rest, two wrong ones that clash would give themselves away. When
+// the game itself is a question two of the four are from each game, so
+// counting gives nothing away. Otherwise as many as can be are from the
+// answer's game (Destiny 1 has too few releases to fill all four). Some
+// releases fit in only a few sets, so every set is worked out and one drawn.
+function decoysFor(answer, isGameAsked, randomNumbers) {
+  const sameGame = RELEASES.filter((release) => {
+    return release.game === answer.game;
+  });
+  const otherGame = RELEASES.filter((release) => {
+    return release.game !== answer.game;
+  });
+  let sameGameCount = OPTIONS - 1;
+  if (isGameAsked) {
+    sameGameCount = OPTIONS / 2 - 1;
+  }
+  while (sameGameCount >= 0) {
+    const sets = [];
+    for (const sameGameSet of setsToAdd([answer], sameGame, sameGameCount)) {
+      for (const otherGameSet of setsToAdd([answer, ...sameGameSet], otherGame, OPTIONS - 1 - sameGameCount)) {
+        sets.push([...sameGameSet, ...otherGameSet]);
+      }
+    }
+    if (sets.length > 0) {
+      return sets[randomInteger(randomNumbers, sets.length)];
+    }
+    sameGameCount -= 1;
+  }
+  return [];
+}
+
+// The questions for one game. files are the uploaded music's rows
+// ({ track_id, duration_ms, levels }), tracks the whole track list.
+// Deterministic for a seed and a set of rows. Null when there is not enough
+// music for a whole game yet.
+export function buildContext(files, tracks, seed) {
+  const playable = playableTracks(files, tracks);
+  if (playable.length < QUESTIONS) {
+    return null;
+  }
+  const randomNumbers = randomSource(hashString(`${seed.text}|soundtrack|${CONTEXT_VERSION}.${POINTS_VERSION}`));
+  const isGameAsked = GAME_IDS.every((gameId) => {
+    return playable.some((candidate) => {
+      return candidate.release.game === gameId;
+    });
+  });
+  const chosen = chooseTracks(shuffle(playable, randomNumbers));
+  const questions = shuffle(chosen, randomNumbers).map((candidate) => {
+    const { track, release, starts } = candidate;
+    const start = starts[randomInteger(randomNumbers, starts.length)];
+    const offered = [release, ...decoysFor(release, isGameAsked, randomNumbers)];
+    const question = {};
+    question.i = track.id;
+    question.t = track.title;
+    question.c = clipReference(track.id, start);
+    question.r = offered.map((offeredRelease) => {
+      return offeredRelease.slug;
+    });
+    question.y = offered.map((offeredRelease) => {
+      return offeredRelease.year;
+    });
+    question.m = track.composers.slice();
+    return question;
+  });
+  const hasShortOptions = questions.some((question) => {
+    return question.r.length !== OPTIONS;
+  });
+  if (hasShortOptions) {
+    return null;
+  }
+  return { v: CONTEXT_VERSION, p: POINTS_VERSION, g: isGameAsked, q: questions };
+}
+
+// ---------------------------------------------------------------------------
+// The rules
+// ---------------------------------------------------------------------------
+
+// Whether a value is a short, non-empty text.
+function isShortText(value, longest) {
+  return typeof value === "string" && value.length > 0 && value.length <= longest;
+}
+
+// Whether a value is a list with no value in it twice.
+function isListOfDifferent(value) {
+  return Array.isArray(value) && new Set(value).size === value.length;
+}
+
+// Whether a stored question can be trusted: every key there, the right shape,
+// and only releases and composers the catalogue knows.
+function isSoundQuestion(raw) {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    return false;
+  }
+  if (!isShortText(raw.i, 80) || !isShortText(raw.t, 200) || !isShortText(raw.c, 401)) {
+    return false;
+  }
+  if (!isClipReference(raw.c) && !PICTURE_TOKEN.test(raw.c)) {
+    return false;
+  }
+  if (!isListOfDifferent(raw.r) || raw.r.length !== OPTIONS || !isListOfDifferent(raw.y) || raw.y.length !== OPTIONS) {
+    return false;
+  }
+  const hasKnownReleases = raw.r.every((slug) => {
+    return releasesBySlug.has(slug);
+  });
+  const hasGoodYears = raw.y.every((year) => {
+    return Number.isInteger(year) && year >= 2014 && year <= 2100;
+  });
+  if (!hasKnownReleases || !hasGoodYears || !isListOfDifferent(raw.m) || raw.m.length === 0) {
+    return false;
+  }
+  return raw.m.every((composerId) => {
+    return composersById.has(composerId);
+  });
+}
+
+// The year options, in ascending order, with the index of the right one (the
+// first of the stored list). Same shape as flavour-core's optionsOf.
+function yearOptions(years) {
+  const sortedYears = years.slice().sort((first, second) => {
+    return first - second;
+  });
+  return { o: sortedYears, k: sortedYears.indexOf(years[0]) };
+}
+
+// Builds one question as the game keeps it while playing, from a checked
+// question of the context:
+//   trackId, title, clip   as stored
+//   answerRelease, answerYear   the right release (from the catalogue) and year
+//   game, release, year    the options, { o: values, k: index of the right
+//                          one }; game is null when it is not asked
+//   composers              the ids of the track's composers
+function questionState(raw, isGameAsked, randomNumbers) {
+  const answerRelease = releasesBySlug.get(raw.r[0]);
+  let gameOptions = null;
+  if (isGameAsked) {
+    gameOptions = { o: GAME_IDS.slice(), k: GAME_IDS.indexOf(answerRelease.game) };
+  }
+  return {
+    trackId: raw.i,
+    title: raw.t,
+    clip: raw.c,
+    answerRelease: answerRelease,
+    answerYear: raw.y[0],
+    game: gameOptions,
+    release: optionsOf(raw.r, randomNumbers),
+    year: yearOptions(raw.y),
+    composers: raw.m.slice(),
+  };
+}
+
+// The picks of a fresh track: nothing chosen in any part.
+function emptyPicks() {
+  return { game: null, release: null, year: null, composers: [] };
+}
+
+// The parts a question asks, in the order the page shows them.
+export function partsOf(question) {
+  return PARTS.filter((part) => {
+    return question[part] !== null;
+  });
+}
+
+// What each part a question asks is worth out of 1000: { release: 350, ... }.
+export function worthOf(question) {
+  return worthOfParts(question, POINTS_CONFIG);
+}
+
+// Whether a part has an answer.
+export function hasPick(picks, part) {
+  if (part === "composers") {
+    return picks.composers.length > 0;
+  }
+  return picks[part] !== null;
+}
+
+// How many parts have an answer.
+export function pickCountOf(picks) {
+  return PARTS.filter((part) => {
+    return hasPick(picks, part);
+  }).length;
+}
+
+// What a locked answer earned: { parts: [...], base }. A part is
+//   { part, pick, key, right, worth, earned }
+// where right is true or false, or null for a part left blank. For the
+// composers right is how many of the picked ones are right, and there is a
+// total, the track's number of composers; key is their list of ids.
+export function marking(question, picks) {
+  const worth = worthOf(question);
+  let available = 0;
+  let earnedWeight = 0;
+  const parts = partsOf(question).map((part) => {
+    available += WEIGHTS[part];
+    if (part === "composers") {
+      const total = question.composers.length;
+      let right = null;
+      let earned = 0;
+      if (picks.composers.length > 0) {
+        right = picks.composers.filter((composerId) => {
+          return question.composers.includes(composerId);
+        }).length;
+        earnedWeight += Math.floor((WEIGHTS.composers * right) / total);
+        earned = Math.floor((worth.composers * right) / total);
+      }
+      return { part: part, pick: picks.composers, key: question.composers, right: right, total: total, worth: worth.composers, earned: earned };
+    }
+    let right = null;
+    let earned = 0;
+    if (picks[part] !== null) {
+      right = picks[part] === question[part].k;
+    }
+    if (right === true) {
+      earnedWeight += WEIGHTS[part];
+      earned = worth[part];
+    }
+    return { part: part, pick: picks[part], key: question[part].k, right: right, worth: worth[part], earned: earned };
+  });
+  return { parts: parts, base: Math.floor((earnedWeight * 1000) / available) };
+}
+
+// Whether a composer action is allowed: adding one the catalogue knows, not
+// picked yet and within the track's number of composers, or taking a picked
+// one off.
+function isComposerActionValid(question, picks, action) {
+  if (Object.keys(action).length !== 2 || typeof action.on !== "boolean") {
+    return false;
+  }
+  const isPicked = picks.composers.includes(action.composer);
+  if (!action.on) {
+    return isPicked;
+  }
+  return composersById.has(action.composer) && !isPicked && picks.composers.length < question.composers.length;
+}
+
+const game = {
+  id: "soundtrack",
+  code: "ST",
+  title: "Soundtrack",
+  blurb: "Hear 5 seconds of music and work out where it's from.",
+  art: "/images/games/soundtrack.webp",
+  rulesVersion: 1,
+  turnTargetMilliseconds: 30000,
+  minTurnMilliseconds: 1000,
+  turnName: "track",
+
+  // The starting state: every question of the context, with its releases
+  // shuffled. Throws, with a message fit to show, for a damaged context.
+  setup(seed, context, randomNumbers) {
+    const hasNoQuestions = !context || context.v !== CONTEXT_VERSION || !Array.isArray(context.q) || !context.q.length;
+    if (hasNoQuestions || context.q.length > 30) {
+      throw new Error("This game's questions didn't load. Reload the page and try again.");
+    }
+    if (context.p !== POINTS_VERSION) {
+      throw new Error("This game is newer than the version of the site you have open. Reload the page to update.");
+    }
+    if (typeof context.g !== "boolean" || !context.q.every(isSoundQuestion)) {
+      throw new Error("Something's wrong with this game's questions. Try starting a new game.");
+    }
+    const questions = context.q.map((raw) => {
+      return questionState(raw, context.g, randomNumbers);
+    });
+    return { questions: questions, answers: [], picks: emptyPicks(), open: true };
+  },
+
+  turnCount(state) {
+    return state.questions.length;
+  },
+  currentTurn(state) {
+    return state.answers.length;
+  },
+  isOver(state) {
+    return state.answers.length >= state.questions.length;
+  },
+  isTurnOpen(state) {
+    return state.open;
+  },
+  // Answers are shown once locked in, so taking one back would be a cheat.
+  canUndo() {
+    return false;
+  },
+
+  // Whether an action is allowed now (see the actions at the top).
+  validAction(state, action) {
+    if (!action || typeof action !== "object" || Array.isArray(action) || state.answers.length >= state.questions.length) {
+      return false;
+    }
+    if (action.next === true) {
+      return !state.open && Object.keys(action).length === 1;
+    }
+    if (!state.open) {
+      return false;
+    }
+    if (action.lock === true) {
+      return Object.keys(action).length === 1 && pickCountOf(state.picks) > 0;
+    }
+    const question = state.questions[state.answers.length];
+    if (typeof action.composer === "string") {
+      return isComposerActionValid(question, state.picks, action);
+    }
+    if (typeof action.pick === "string" && Object.keys(action).length === 2 && Object.hasOwn(action, "i")) {
+      if (!PICK_PARTS.includes(action.pick) || question[action.pick] === null) {
+        return false;
+      }
+      return action.i === null || (Number.isInteger(action.i) && action.i >= 0 && action.i < question[action.pick].o.length);
+    }
+    return false;
+  },
+
+  apply(state, action) {
+    if (action.next) {
+      return { ...state, open: true, picks: emptyPicks() };
+    }
+    if (action.lock) {
+      return { ...state, open: false, answers: [...state.answers, { ...state.picks }] };
+    }
+    if (typeof action.composer === "string") {
+      let composers = [...state.picks.composers, action.composer];
+      if (!action.on) {
+        composers = state.picks.composers.filter((composerId) => {
+          return composerId !== action.composer;
+        });
+      }
+      return { ...state, picks: { ...state.picks, composers: composers } };
+    }
+    return { ...state, picks: { ...state.picks, [action.pick]: action.i } };
+  },
+
+  turnOutcome(state, turnIndex) {
+    if (!state.answers[turnIndex]) {
+      return { base: 0 };
+    }
+    return { base: marking(state.questions[turnIndex], state.answers[turnIndex]).base };
+  },
+
+  describeAction(action, state) {
+    if (action.next) {
+      return "went to the next track";
+    }
+    const question = state.questions[state.answers.length];
+    if (action.lock) {
+      return `locked in ${pickCountOf(state.picks)} of ${partsOf(question).length}`;
+    }
+    if (typeof action.composer === "string") {
+      if (action.on) {
+        return `added ${composerName(action.composer)}`;
+      }
+      return `took off ${composerName(action.composer)}`;
+    }
+    if (action.i === null) {
+      return `cleared the ${action.pick} pick`;
+    }
+    return `${action.pick}: ${optionLabel(action.pick, question[action.pick].o[action.i])}`;
+  },
+
+  // A replay frame. The little play buttons are wired by the play screen's
+  // own audio file, loaded only here in the browser.
+  render(element, state, info) {
+    let isReplay = false;
+    if (info && info.replay) {
+      isReplay = true;
+    }
+    element.innerHTML = boardHtml(state, { replay: isReplay });
+    showBoardPictures(element);
+    import("../play/soundtrack-audio.js")
+      .then((audioModule) => {
+        audioModule.showClipButtons(element);
+      })
+      .catch(() => {
+        // The replay works without sound.
+      });
+  },
+
+  // Gives a context with every clip passed through `convert` (reference to
+  // token and back, for the server's replies), as mapPictures does for the
+  // picture games. Returns a new context and never changes the one passed in;
+  // a damaged context comes back as it is, for the rules to refuse later.
+  mapClips(context, convert) {
+    if (context === null || typeof context !== "object" || !Array.isArray(context.q)) {
+      return context;
+    }
+    const questions = context.q.map((question) => {
+      if (question === null || typeof question !== "object" || typeof question.c !== "string") {
+        return question;
+      }
+      return { ...question, c: convert(question.c) };
+    });
+    return { ...context, q: questions };
+  },
+
+  async serverContext(seed) {
+    const { soundtrackFiles } = await import("../../api/_lib/soundtrack.js");
+    const { TRACKS } = await import("./soundtrack-tracks.js");
+    const context = buildContext(await soundtrackFiles(), TRACKS, seed);
+    if (context === null) {
+      const { HttpError } = await import("../../api/_lib/http.js");
+      throw new HttpError(503, NOT_ENOUGH_CODE, NOT_ENOUGH_MESSAGE);
+    }
+    return context;
+  },
+
+  // Runs when no ticket could be had. The music lives on the server, so there
+  // is no offline game: this asks the server once more for the questions
+  // alone (an unranked game), and otherwise says why there is no game. Doing
+  // it this way lets "we're still adding the music" reach the player, who
+  // would else be told they are offline.
+  async localContext(seed) {
+    const { call } = await import("../api.js");
+    const queryParameters = new URLSearchParams({ game: "soundtrack", seed: seed.text });
+    try {
+      const data = await call("GET", `/api/game/context?${queryParameters}`, undefined, { timeout: 10000 });
+      return data.context;
+    } catch (error) {
+      if (error.code === "offline") {
+        throw new Error(NEEDS_CONNECTION_MESSAGE);
+      }
+      throw error;
+    }
+  },
+};
+
+export default game;
+
+// ---------------------------------------------------------------------------
+// Drawing (HTML text only: the play page wires it up, replays show it). It
+// uses Flavour Text's board styles (ft-) and a few of its own (st-, in
+// css/soundtrack.css).
+// ---------------------------------------------------------------------------
+
+// How a pick looks once it is marked, or while it is only chosen:
+//   "right", "wrong", "answer" (right, but not picked), "chosen" or "".
+function pickStateOf(isMarked, isAnswer, isChosen) {
+  if (!isMarked) {
+    if (isChosen) {
+      return "chosen";
+    }
+    return "";
+  }
+  if (isAnswer && isChosen) {
+    return "right";
+  }
+  if (isAnswer) {
+    return "answer";
+  }
+  if (isChosen) {
+    return "wrong";
+  }
+  return "";
+}
+
+// What a screen reader adds to a marked pick, and its tick or cross.
+const STATE_NOTES = { right: ", right", wrong: ", wrong", answer: ", the right answer", chosen: "", "": "" };
+const STATE_ICONS = { right: "check", answer: "check", wrong: "x" };
+
+// The tick or cross on a marked pick, or nothing.
+function tickHtml(pickState) {
+  if (!Object.hasOwn(STATE_ICONS, pickState)) {
+    return "";
+  }
+  return `<span class="ft-tick" data-icon="${STATE_ICONS[pickState]}"></span>`;
+}
+
+// The class that styles a pick's state, with its leading space, or nothing.
+function stateClassOf(pickState) {
+  if (pickState === "") {
+    return "";
+  }
+  return ` is-${pickState}`;
+}
+
+// The badge beside a part's name: what it can earn before the answer is
+// locked in, and what it earned after. result is the part's entry from
+// marking, or null before.
+export function partStatusHtml(result, worth) {
+  if (result === null) {
+    return `<span class="ft-worth">up to +${worth}</span>`;
+  }
+  if (result.right === null) {
+    return `<span class="badge">Skipped</span>`;
+  }
+  if (result.part === "composers") {
+    let badgeKind = "ok";
+    if (result.right === 0) {
+      badgeKind = "error";
+    }
+    return `<span class="badge ${badgeKind}">${result.right} of ${result.total}, +${result.earned}</span>`;
+  }
+  if (result.right) {
+    return `<span class="badge ok">+${result.earned}</span>`;
+  }
+  return `<span class="badge error">Wrong, +0</span>`;
+}
+
+// A part's entry in a marking, or null when there is no marking yet.
+export function resultOf(mark, part) {
+  if (mark === null) {
+    return null;
+  }
+  return mark.parts.find((markedPart) => {
+    return markedPart.part === part;
+  });
+}
+
+// One option button of a part.
+function optionHtml(question, part, optionIndex, picks, isMarked, isLive) {
+  const options = question[part];
+  const isChosen = picks[part] === optionIndex;
+  const pickState = pickStateOf(isMarked, optionIndex === options.k, isChosen);
+  const label = escapeText(optionLabel(part, options.o[optionIndex]));
+  let disabledAttribute = " disabled";
+  if (isLive && !isMarked) {
+    disabledAttribute = "";
+  }
+  return `<button type="button" class="ft-opt${stateClassOf(pickState)}" role="radio" aria-checked="${isChosen}" aria-label="${label}${STATE_NOTES[pickState]}" data-part="${part}" data-i="${optionIndex}"${disabledAttribute}><span>${label}</span>${tickHtml(pickState)}</button>`;
+}
+
+// The parts answered by picking one option: their names, what they are worth
+// and their buttons. mark is the track's marking once locked in, else null.
+export function pickPartsHtml(question, turnIndex, picks, mark, isLive) {
+  const worth = worthOf(question);
+  const parts = partsOf(question).filter((part) => {
+    return part !== "composers";
+  });
+  const partsHtml = parts
+    .map((part) => {
+      const labelId = `st-${part}-${turnIndex}`;
+      const items = question[part].o
+        .map((value, optionIndex) => {
+          return optionHtml(question, part, optionIndex, picks, mark !== null, isLive);
+        })
+        .join("");
+      return `
+    <fieldset class="ft-part st-part-${part}" role="radiogroup" aria-labelledby="${labelId}">
+      <legend class="ft-part-head"><span class="field-label" id="${labelId}">${PART_LABELS[part]}</span>${partStatusHtml(resultOf(mark, part), worth[part])}</legend>
+      <div class="ft-opts">${items}</div>
+    </fieldset>`;
+    })
+    .join("");
+  return `<div class="ft-parts">${partsHtml}</div>`;
+}
+
+// The picked composers as a list of chips. While the track is open each has a
+// button that takes it off (isLive); once it is marked they show right or
+// wrong, and the ones that were missed come after them.
+export function composerChipsHtml(question, picks, isMarked, isLive) {
+  let shownIds = picks.composers;
+  if (isMarked) {
+    const missedIds = question.composers.filter((composerId) => {
+      return !picks.composers.includes(composerId);
+    });
+    shownIds = [...picks.composers, ...missedIds];
+  }
+  const items = shownIds
+    .map((composerId) => {
+      const name = escapeText(composerName(composerId));
+      const pickState = pickStateOf(isMarked, question.composers.includes(composerId), picks.composers.includes(composerId));
+      if (isLive && !isMarked) {
+        return `<li><button type="button" class="st-chip is-chosen" data-remove-composer="${escapeText(composerId)}" aria-label="Take off ${name}"><span>${name}</span><span class="st-chip-icon" data-icon="x"></span></button></li>`;
+      }
+      let note = STATE_NOTES[pickState];
+      if (pickState === "answer") {
+        note = ", you missed this one";
+      }
+      return `<li class="st-chip${stateClassOf(pickState)}"><span>${name}</span><span class="visually-hidden">${note}</span>${tickHtml(pickState)}</li>`;
+    })
+    .join("");
+  if (items === "") {
+    return "";
+  }
+  return `<ul class="st-chips" aria-label="Picked composers">${items}</ul>`;
+}
+
+// The panel shown once a track is locked in: the cover, what the track was
+// and the points for it.
+export function revealHtml(question, mark) {
+  const release = question.answerRelease;
+  return `
+      <section class="ft-reveal st-reveal panel">
+        <img class="ft-reveal-img st-cover" data-picture="${escapeText(release.cover)}" alt="" decoding="async">
+        <div class="ft-reveal-body">
+          <p class="section-label">It was</p>
+          <h3 class="ft-reveal-name">${escapeText(question.title)}</h3>
+          <p class="ft-reveal-meta">${escapeText(release.name)} · ${GAME_NAMES[release.game]} · ${question.answerYear}</p>
+          <p class="ft-reveal-meta">By ${escapeText(composerNamesText(question.composers))}</p>
+          <p class="ft-reveal-score"><strong>${mark.base}</strong> out of 1,000 for this track, before the speed bonus.</p>
+        </div>
+      </section>`;
+}
+
+// A small button that plays a track's clip, for replays and the look back
+// after a game. js/play/soundtrack-audio.js answers the click.
+export function clipButtonHtml(question, turnIndex) {
+  return `<button type="button" class="icon-btn st-clip" data-soundtrack-clip="${escapeText(question.clip)}" aria-label="Hear track ${turnIndex + 1}"><span data-icon="play"></span></button>`;
+}
+
+// The whole board for a state, as a replay shows it: nothing in it can be
+// changed. The play page draws the same pieces around its own player.
+export function boardHtml(state, { replay = false } = {}) {
+  const turnIndex = shownIndex(state);
+  const question = state.questions[turnIndex];
+  const isLocked = !state.open;
+  let picks = state.picks;
+  let mark = null;
+  let reveal = "";
+  let lockedClass = "";
+  if (isLocked) {
+    picks = state.answers[turnIndex];
+    mark = marking(question, picks);
+    reveal = revealHtml(question, mark);
+    lockedClass = " is-locked";
+  }
+  let chips = composerChipsHtml(question, picks, isLocked, !replay);
+  if (chips === "") {
+    chips = `<p class="muted st-none">Nobody picked yet.</p>`;
+  }
+  return `
+    <div class="ft-board st-board${lockedClass}">
+      <p class="ft-count st-count"><span>Track ${turnIndex + 1} of ${state.questions.length}</span>${clipButtonHtml(question, turnIndex)}</p>
+      ${reveal}
+      ${pickPartsHtml(question, turnIndex, picks, mark, !replay)}
+      <section class="ft-part st-composers">
+        <div class="ft-part-head"><span class="field-label">${PART_LABELS.composers}</span>${partStatusHtml(resultOf(mark, "composers"), worthOf(question).composers)}</div>
+        ${chips}
+      </section>
+    </div>`;
+}

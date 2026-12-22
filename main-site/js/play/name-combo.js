@@ -73,6 +73,11 @@ const SCREEN_MARGIN = 8;
 //   labelledBy: "dn-prompt-heading",   // id of the prompt heading (aria-labelledby)
 //   placeholder: "Type a name",
 //   sendLabel: "Send",
+//   hint: "...",            // optional: the hidden description of how the box
+//                           // works, in place of the standard one
+//   suggestWhenEmpty: true, // optional (default false): an empty box suggests
+//                           // too, on focus, on a click and on an arrow key.
+//                           // suggest is then also called with ""
 //   keepClear() -> Element[]  // optional: elements above the box that the list
 //                             // must not cover when it opens above it, most
 //                             // important first (a sticky timer, then the
@@ -91,6 +96,11 @@ export function mountNameCombo(element, options) {
   if (options.sendLabel) {
     sendLabel = options.sendLabel;
   }
+  let hint = "Suggestions pop up as you type. Use the up and down arrows to pick one, then press Enter to send it. Clicking or tapping a suggestion sends it too.";
+  if (options.hint) {
+    hint = options.hint;
+  }
+  const shouldSuggestWhenEmpty = options.suggestWhenEmpty === true;
   // The input is named by the prompt heading when there is one, so a screen
   // reader reads the prompt on focus; otherwise by a hidden label.
   let labelHtml = "";
@@ -111,7 +121,7 @@ export function mountNameCombo(element, options) {
         </div>
         <button class="btn btn-primary name-combo-send" type="submit"><span data-icon="check" aria-hidden="true"></span><span>${escapeHtml(sendLabel)}</span></button>
       </div>
-      <p class="visually-hidden" id="${baseId}-hint">Suggestions pop up as you type. Use the up and down arrows to pick one, then press Enter to send it. Clicking or tapping a suggestion sends it too.</p>
+      <p class="visually-hidden" id="${baseId}-hint">${escapeHtml(hint)}</p>
     </form>`;
 
   hydrateIcons(element);
@@ -159,7 +169,7 @@ export function mountNameCombo(element, options) {
           return readyEntries;
         }
         entries = readyEntries;
-        if (isAlive && document.activeElement === input && input.value.trim()) {
+        if (isAlive && document.activeElement === input && hasSomethingToSuggest()) {
           paintList();
         }
         return entries;
@@ -261,10 +271,16 @@ export function mountNameCombo(element, options) {
     return `<li class="${optionClass}" id="${baseId}-option-${suggestionIndex}" role="option" aria-selected="${isActive}" data-option-index="${suggestionIndex}">${labelText}</li>`;
   }
 
+  // Whether the box holds something to suggest for: some text, or nothing at
+  // all when the page asked for suggestions in an empty box.
+  function hasSomethingToSuggest() {
+    return shouldSuggestWhenEmpty || input.value.trim() !== "";
+  }
+
   // Redraws the suggestion list from what is typed.
   function paintList() {
     const typed = input.value;
-    if (isDisabled || entries === null || !typed.trim()) {
+    if (isDisabled || entries === null || !hasSomethingToSuggest()) {
       shownSuggestions = [];
     } else {
       shownSuggestions = options.suggest(entries, typed);
@@ -430,6 +446,13 @@ export function mountNameCombo(element, options) {
     }
   }
 
+  // A click in an empty box that already has the focus opens its list again.
+  function onInputClick() {
+    if (shouldSuggestWhenEmpty && shownSuggestions.length === 0) {
+      paintList();
+    }
+  }
+
   // A press on an option keeps the focus in the box (the click sends it).
   function onListMouseDown(event) {
     if (event.target.closest("[data-option-index]")) {
@@ -467,6 +490,7 @@ export function mountNameCombo(element, options) {
   input.addEventListener("keydown", onKeyDown);
   input.addEventListener("blur", onBlur);
   input.addEventListener("focus", paintList);
+  input.addEventListener("click", onInputClick);
   suggestionList.addEventListener("mousedown", onListMouseDown);
   suggestionList.addEventListener("click", onListClick);
   if (window.visualViewport) {

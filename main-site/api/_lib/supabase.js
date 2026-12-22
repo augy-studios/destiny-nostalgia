@@ -190,6 +190,81 @@ export async function downloadObject(path, bucket = QUESTION_BUCKET) {
   }
 }
 
+// Reads part of one file from storage with the service key: the bytes from
+// `start` up to but not including `end`. Asks storage for just that range; if
+// it answers with the whole file anyway, the part is cut out here. Returns a
+// Buffer of exactly end - start bytes, or null when there is no such file or
+// it does not hold that range. Throws UpstreamError for any other failure.
+export async function downloadObjectRange(path, start, end, bucket) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, TIMEOUT_MILLISECONDS);
+  try {
+    const upstreamResponse = await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, {
+      method: "GET",
+      signal: controller.signal,
+      headers: buildHeaders({ Range: `bytes=${start}-${end - 1}`, "Accept-Encoding": "identity" }),
+    });
+    if ([400, 404, 416].includes(upstreamResponse.status)) {
+      return null;
+    }
+    if (!upstreamResponse.ok) {
+      throw new UpstreamError(`supabase storage ${upstreamResponse.status}`);
+    }
+    let bytes = Buffer.from(await upstreamResponse.arrayBuffer());
+    if (upstreamResponse.status === 206) {
+      const contentRange = String(upstreamResponse.headers.get("content-range"));
+      if (!contentRange.startsWith(`bytes ${start}-`)) {
+        throw new UpstreamError("supabase storage sent another range");
+      }
+    } else {
+      bytes = bytes.subarray(start, end);
+    }
+    if (bytes.length !== end - start) {
+      return null;
+    }
+    return bytes;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The size in bytes of one file in storage, or null when there is no such
+// file. Throws UpstreamError for any other failure.
+export async function objectSize(path, bucket) {
+  let details;
+  try {
+    details = await send(`${process.env.SUPABASE_URL}/storage/v1/object/info/${bucket}/${path}`);
+  } catch (error) {
+    // Storage answers a missing file with either status.
+    if (error instanceof UpstreamError && /^supabase (400|404):/.test(error.message)) {
+      return null;
+    }
+    throw error;
+  }
+  if (details === null || !Number.isInteger(details.size)) {
+    return null;
+  }
+  return details.size;
+}
+
+// An address the browser can PUT one file to, straight into storage, without
+// any other sign-in. It works for two hours, for this path only, and never
+// replaces a file that is already there. Used for files too big to pass
+// through the API. Give it only to someone allowed to upload.
+export async function signedUploadUrl(path, bucket) {
+  const signed = await send(`${process.env.SUPABASE_URL}/storage/v1/object/upload/sign/${bucket}/${path}`, {
+    method: "POST",
+    body: {},
+  });
+  // Storage answers { url: "/object/upload/sign/<bucket>/<path>?token=..." }.
+  if (signed === null || typeof signed.url !== "string" || !signed.url.startsWith("/object/upload/sign/")) {
+    throw new UpstreamError("supabase storage gave no upload address");
+  }
+  return `${process.env.SUPABASE_URL}/storage/v1${signed.url}`;
+}
+
 // Deletes the given files from storage. Does nothing for an empty list.
 export function removeObjects(paths, bucket = QUESTION_BUCKET) {
   if (!paths.length) {

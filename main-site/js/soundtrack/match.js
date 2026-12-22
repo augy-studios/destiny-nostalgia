@@ -1,0 +1,894 @@
+// Works out which soundtrack track an MP3 file is, for the admin's Soundtrack
+// upload page (js/soundtrack/upload-view.js). Pure: no DOM, no fetch.
+//
+//   matchFile(file) -> { trackId, sureness, reason, warnings, suggestions }
+//     file: { path, tags, seconds }, tags as js/soundtrack/mp3.js reads them
+//     sureness: "sure", "likely" or "ask". With "ask", trackId is null and the
+//     person picks, helped by suggestions (track ids, the best one first).
+//   compareComposers(track, tags) -> how the file's composers differ from ours
+//
+// The one rule: never guess. A title has to be a track's title (small spelling
+// slips need the album and the length to agree as well), everything else in a
+// file name has to be something we know, such as an album, a number or a
+// composer, and nothing the file says may speak against the track.
+
+import { COMPOSERS, RELEASES } from "../games/soundtrack-catalogue.js";
+import { TRACKS } from "../games/soundtrack-tracks.js";
+
+// A length this close (in seconds) speaks for a track, and one further away
+// than the second number speaks against it. In between says nothing.
+const SAME_LENGTH_SECONDS = 3;
+const OTHER_LENGTH_SECONDS = 6;
+const MOST_SUGGESTIONS = 5;
+
+// Words that say nothing about which track a file is.
+const FILLER_WORDS = new Set([
+  "original", "official", "soundtrack", "soundtracks", "score", "ost", "music", "game", "video", "of", "from", "by", "and", "with",
+  "track", "tracks", "disc", "disk", "cd", "volume", "vol", "album", "edition", "deluxe", "digital", "bungie", "inc", "records", "various", "artists",
+  "mp3", "flac", "wav", "kbps", "320kbps", "256kbps", "192kbps", "128kbps", "320", "256", "v0", "hq", "copy", "audio", "feat", "ft", "featuring", "misha", "mansoor",
+]);
+// Words that make a different version of a track. A title with one of these is
+// never treated as a slip of the title without it.
+const VERSION_WORDS = ["remix", "reprise", "live", "demo", "cover", "instrumental", "extended", "edit", "mix", "piano", "remaster", "remastered", "acoustic", "medley", "version"];
+// Extra ways people write an album, by release slug.
+const OTHER_ALBUM_NAMES = {
+  "the-taken-king": ["ttk"],
+  "forsaken-annual-pass": ["annual pass", "forsaken the annual pass"],
+  "prophecy-dungeon": ["prophecy dungeon"],
+};
+
+const composersById = new Map(
+  COMPOSERS.map((composer) => {
+    return [composer.id, composer];
+  }),
+);
+const releasesBySlug = new Map(
+  RELEASES.map((release) => {
+    return [release.slug, release];
+  }),
+);
+const tracksById = new Map(
+  TRACKS.map((track) => {
+    return [track.id, track];
+  }),
+);
+
+// The track with this id, or null.
+export function trackById(trackId) {
+  const track = tracksById.get(trackId);
+  if (track === undefined) {
+    return null;
+  }
+  return track;
+}
+
+// The release with this slug.
+export function releaseBySlug(slug) {
+  return releasesBySlug.get(slug);
+}
+
+// ---------------------------------------------------------------- words
+
+// Makes two spellings of the same words equal: no accents, no capitals, no
+// apostrophes, "&" as "and", every other mark a space. "Hashladûn's Fall" ->
+// "hashladuns fall", "Fallen S.A.B.E.R." -> "fallen saber".
+export function foldText(text) {
+  return text
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/['’‘`´]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/([a-z]{2}) s\b(?! [a-z]\b)/g, "$1s") // an apostrophe a ripper made a "_"
+    .replace(/\b([a-z]) (?=[a-z]\b)/g, "$1") // letters with dots, "S.A.B.E.R."
+    .trim();
+}
+
+// Takes "feat. somebody" out of a title, with its brackets.
+function withoutGuest(text) {
+  return text.replace(/\s*[([]\s*(feat|ft|featuring)\b[^)\]]*[)\]]/i, "").replace(/\s+(feat|ft|featuring)\b\.?.*$/i, "");
+}
+
+// Splits a text into folded words. A dash with spaces round it, which keeps
+// the parts of a file name apart, becomes the word "|".
+function wordsOf(text) {
+  return text
+    .replace(/_/g, " ")
+    .split(/\s[-–—|~]+\s/)
+    .map((part) => {
+      return foldText(part);
+    })
+    .join(" | ")
+    .split(" ")
+    .filter(Boolean);
+}
+
+// ---------------------------------------------------------------- names we know
+
+// Every phrase that can stand in an album or file name beside the title:
+// { words, kind: "release" | "game" | "person", value }, the longest first.
+const KNOWN_PHRASES = [];
+
+// Adds one phrase to KNOWN_PHRASES.
+function addPhrase(text, kind, value) {
+  const words = foldText(text).split(" ");
+  KNOWN_PHRASES.push({ words, kind, value });
+}
+
+for (const release of RELEASES) {
+  if (release.slug === "destiny" || release.slug === "destiny-2") {
+    continue; // the bare game name: see "game" below
+  }
+  addPhrase(release.name, "release", release.slug);
+  if (release.name.startsWith("The ")) {
+    addPhrase(release.name.slice(4), "release", release.slug);
+  }
+  const otherNames = OTHER_ALBUM_NAMES[release.slug];
+  if (otherNames !== undefined) {
+    for (const otherName of otherNames) {
+      addPhrase(otherName, "release", release.slug);
+    }
+  }
+}
+for (const name of ["destiny 2", "destiny ii", "destiny2", "d2"]) {
+  addPhrase(name, "game", "d2");
+}
+for (const name of ["destiny 1", "destiny1", "d1"]) {
+  addPhrase(name, "game", "d1");
+}
+addPhrase("destiny", "game", "");
+for (const composer of COMPOSERS) {
+  for (const name of [composer.name, ...composer.aliases]) {
+    addPhrase(name, "person", composer.id);
+  }
+}
+KNOWN_PHRASES.sort((first, second) => {
+  return second.words.length - first.words.length;
+});
+
+// The titles a file may carry for a track: folded, with and without a guest.
+// [{ track, words, isReleaseName }], the longest title first.
+const TITLES = [];
+const releaseNames = new Set(
+  RELEASES.map((release) => {
+    return foldText(release.name);
+  }),
+);
+for (const track of TRACKS) {
+  const spellings = new Set([foldText(track.title), foldText(withoutGuest(track.title))]);
+  for (const spelling of spellings) {
+    TITLES.push({ track, words: spelling.split(" "), isReleaseName: releaseNames.has(spelling) || releaseNames.has(`the ${spelling}`) });
+  }
+}
+TITLES.sort((first, second) => {
+  return second.words.length - first.words.length;
+});
+
+// True when `phrase` (a list of words) stands in `words` at this place.
+function standsAt(words, place, phrase) {
+  return phrase.every((word, index) => {
+    return words[place + index] === word;
+  });
+}
+
+// Sorts words into the names we know. Returns { releases (slugs), games ("d1",
+// "d2" or "" for a bare "Destiny"), people (composer ids), numbers, unknown
+// (words that are none of these), saysSoundtrack }.
+function explainWords(words) {
+  const explained = { releases: [], games: [], people: [], numbers: [], unknown: [], saysSoundtrack: false };
+  let place = 0;
+  while (place < words.length) {
+    const word = words[place];
+    const phrase = KNOWN_PHRASES.find((candidate) => {
+      return standsAt(words, place, candidate.words);
+    });
+    if (phrase !== undefined) {
+      if (phrase.kind === "release") {
+        explained.releases.push(phrase.value);
+      } else if (phrase.kind === "game") {
+        explained.games.push(phrase.value);
+      } else {
+        explained.people.push(phrase.value);
+      }
+      place += phrase.words.length;
+      continue;
+    }
+    if (["soundtrack", "ost", "score"].includes(word)) {
+      explained.saysSoundtrack = true;
+    } else if (/^\d{1,3}$/.test(word) && word !== "320" && word !== "256") {
+      explained.numbers.push(Number(word));
+    } else if (word !== "|" && !FILLER_WORDS.has(word) && !/^20[12]\d$/.test(word)) {
+      explained.unknown.push(word);
+    }
+    place += 1;
+  }
+  return explained;
+}
+
+// Some releases came out on one album (Curse of Osiris with Warmind), so
+// naming one of them can mean the other too. They share a cover.
+function withAlbumMates(slugs) {
+  const covers = slugs.map((slug) => {
+    return releasesBySlug.get(slug).cover;
+  });
+  const mates = RELEASES.filter((release) => {
+    return covers.includes(release.cover);
+  });
+  return new Set(
+    mates.map((release) => {
+      return release.slug;
+    }),
+  );
+}
+
+// Which album words name: { releases, game, isForeign }. releases is a Set of
+// slugs, or null when they don't say. isForeign: it is an album of something
+// else, or one we don't know.
+function albumOf(words, { mustSaySoundtrack }) {
+  const explained = explainWords(words);
+  if (explained.releases.length > 0) {
+    return { releases: withAlbumMates(explained.releases), game: null, isForeign: false };
+  }
+  let game = null;
+  if (explained.games.includes("d2")) {
+    game = "d2";
+  } else if (explained.games.includes("d1")) {
+    game = "d1";
+  }
+  if (explained.games.length === 0 || explained.unknown.length > 0) {
+    return { releases: null, game, isForeign: true };
+  }
+  if (mustSaySoundtrack && !explained.saysSoundtrack) {
+    return { releases: null, game, isForeign: false };
+  }
+  let slug = "destiny";
+  if (game === "d2") {
+    slug = "destiny-2";
+  }
+  return { releases: new Set([slug]), game: null, isForeign: false };
+}
+
+const UNKNOWN_ALBUM = { releases: null, game: null, isForeign: false };
+
+// ---------------------------------------------------------------- titles
+
+// Every track whose title stands in a text while all the rest of the text is
+// something we know. Returns [{ track, rest }], where rest is what
+// explainWords found around the title.
+function titlesIn(text) {
+  const found = [];
+  for (const words of [wordsOf(text), wordsOf(withoutGuest(text))]) {
+    for (const title of TITLES) {
+      for (let place = 0; place + title.words.length <= words.length; place += 1) {
+        if (!standsAt(words, place, title.words)) {
+          continue;
+        }
+        const wordsAround = [...words.slice(0, place), "|", ...words.slice(place + title.words.length)];
+        const rest = explainWords(wordsAround);
+        if (rest.unknown.length > 0) {
+          continue;
+        }
+        const isKnown = found.some((other) => {
+          return other.track.id === title.track.id;
+        });
+        // "Destiny 2 Forsaken - Track 05" names an album, not the track
+        // called Forsaken: its number has to be that track's own.
+        const isAlbumOnly =
+          title.isReleaseName &&
+          rest.numbers.length > 0 &&
+          !numberAgrees(title.track, rest.numbers[rest.numbers.length - 1], null);
+        if (!isKnown && !isAlbumOnly) {
+          found.push({ track: title.track, rest, titleLength: title.words.length });
+        }
+      }
+    }
+  }
+  if (found.length < 2) {
+    return found;
+  }
+  // "Destiny 2 - Shadowkeep - Prophecy": both names are albums as well as
+  // tracks. The one that needs the fewest names of other albums wins, and
+  // when that decides nothing, all stay and the person picks.
+  const coherent = found.filter((candidate) => {
+    return candidate.rest.releases.length === 0 || withAlbumMates(candidate.rest.releases).has(candidate.track.release);
+  });
+  if (coherent.length > 0) {
+    return coherent;
+  }
+  return found;
+}
+
+// How many single letter changes turn one text into the other.
+function editDistance(first, second) {
+  let previousRow = Array.from({ length: second.length + 1 }, (unused, index) => {
+    return index;
+  });
+  for (let row = 1; row <= first.length; row += 1) {
+    const currentRow = [row];
+    for (let column = 1; column <= second.length; column += 1) {
+      let replaceCost = 1;
+      if (first[row - 1] === second[column - 1]) {
+        replaceCost = 0;
+      }
+      currentRow.push(Math.min(previousRow[column] + 1, currentRow[column - 1] + 1, previousRow[column - 1] + replaceCost));
+    }
+    previousRow = currentRow;
+  }
+  return previousRow[second.length];
+}
+
+// The parts of a title that are never a spelling slip: its numbers (Roman
+// ones too) and words such as "remix". "Convergence, Part 1" is not a slip of "Part 2".
+function fixedParts(words) {
+  return words
+    .filter((word) => {
+      return /\d/.test(word) || /^[ivx]+$/.test(word) || VERSION_WORDS.includes(word);
+    })
+    .join(" ");
+}
+
+// Folded words without a leading "the".
+function withoutThe(words) {
+  if (words[0] === "the" && words.length > 1) {
+    return words.slice(1);
+  }
+  return words;
+}
+
+// The part of a file name or tag that is most likely the title: its last
+// piece between dashes that isn't only names and numbers.
+function likelyTitleWords(text) {
+  const pieces = wordsOf(text).join(" ").split("|").map((piece) => {
+    return piece.trim().split(" ").filter(Boolean);
+  });
+  for (const piece of pieces.reverse()) {
+    let words = piece;
+    while (words.length > 1 && /^\d+$/.test(words[0])) {
+      words = words.slice(1);
+    }
+    if (explainWords(words).unknown.length > 0) {
+      return words;
+    }
+  }
+  return [];
+}
+
+// How alike two titles are, from 0 to 1.
+function likeness(firstWords, secondWords) {
+  const first = withoutThe(firstWords).join(" ");
+  const second = withoutThe(secondWords).join(" ");
+  if (first === "" || second === "") {
+    return 0;
+  }
+  const spelling = 1 - editDistance(first, second) / Math.max(first.length, second.length);
+  const sharedWords = firstWords.filter((word) => {
+    return word !== "the" && secondWords.includes(word);
+  }).length;
+  return Math.max(spelling, (0.9 * 2 * sharedWords) / (firstWords.length + secondWords.length));
+}
+
+// True when a title is a track's title with a small slip in it.
+function isSpellingSlip(fileWords, trackWords) {
+  const fileTitle = withoutThe(fileWords);
+  const trackTitle = withoutThe(trackWords);
+  if (fixedParts(fileTitle) !== fixedParts(trackTitle)) {
+    return false;
+  }
+  const mostChanges = Math.min(3, Math.floor(trackTitle.join(" ").length / 6));
+  return editDistance(fileTitle.join(" "), trackTitle.join(" ")) <= mostChanges;
+}
+
+// ---------------------------------------------------------------- evidence
+
+// Each of these answers true (speaks for the track), false (against it) or
+// null (the file doesn't say).
+
+// Whether a track number is this track's. Albums with several discs are
+// numbered either from 1 on each disc or straight through, so both are right.
+function numberAgrees(track, number, disc) {
+  if (number === null) {
+    return null;
+  }
+  const albumTracks = TRACKS.filter((other) => {
+    return releasesBySlug.get(other.release).cover === releasesBySlug.get(track.release).cover;
+  });
+  const earlierDiscs = albumTracks.filter((other) => {
+    return other.disc < track.disc;
+  });
+  const hasSeveralDiscs = albumTracks.some((other) => {
+    return other.disc !== track.disc;
+  });
+  if (number === track.number || number === track.number + earlierDiscs.length) {
+    // Rippers split one of our discs in two now and then ("disc 2, track 21"),
+    // so the disc only counts when we have several as well.
+    return !hasSeveralDiscs || disc === null || disc === track.disc;
+  }
+  if (!hasSeveralDiscs && disc !== null && disc > 1) {
+    return null; // the ripper split the album over more discs than we do
+  }
+  return false;
+}
+
+// Whether the album is this track's.
+function albumAgrees(track, album) {
+  if (album.releases !== null) {
+    return album.releases.has(track.release);
+  }
+  if (album.game !== null && album.game !== releasesBySlug.get(track.release).game) {
+    return false;
+  }
+  return null;
+}
+
+// Whether the file is as long as the track.
+function lengthAgrees(track, seconds) {
+  if (seconds === null || !track.seconds) {
+    return null;
+  }
+  const difference = Math.abs(track.seconds - seconds);
+  if (difference <= SAME_LENGTH_SECONDS) {
+    return true;
+  }
+  if (difference > OTHER_LENGTH_SECONDS) {
+    return false;
+  }
+  return null;
+}
+
+// "2:05" for 125 seconds.
+export function clockText(seconds) {
+  const wholeSeconds = Math.round(seconds);
+  return `${Math.floor(wholeSeconds / 60)}:${String(wholeSeconds % 60).padStart(2, "0")}`;
+}
+
+// Joins words for a sentence: "a", "a and b", "a, b and c".
+function sentenceList(items) {
+  if (items.length < 2) {
+    return items.join("");
+  }
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+// ---------------------------------------------------------------- the match
+
+// Splits a path into its folders and the file name without ".mp3".
+function splitPath(path) {
+  const parts = path.split("/").filter(Boolean);
+  let fileName = parts.pop();
+  if (fileName === undefined) {
+    fileName = "";
+  }
+  return { folders: parts, stem: fileName.replace(/\.mp3$/i, "") };
+}
+
+// The nearest folder that names an album ("Destiny 2 - Forsaken/CD 1").
+function albumOfFolders(folders) {
+  for (const folder of [...folders].reverse()) {
+    const album = albumOf(wordsOf(folder), { mustSaySoundtrack: true });
+    if (album.releases !== null) {
+      return album;
+    }
+  }
+  return UNKNOWN_ALBUM;
+}
+
+// True for a title tag that says nothing: "", "Track 05", "Untitled" or only
+// the album's name and numbers.
+function isEmptyTitle(title) {
+  if (/^(untitled|unknown.*)$/i.test(title.trim())) {
+    return true;
+  }
+  return explainWords(wordsOf(title)).unknown.length === 0 && titlesIn(title).length === 0;
+}
+
+// Everything a file says about itself, gathered once for all the checks.
+function gatherClues(file) {
+  const { folders, stem } = splitPath(file.path);
+  const tags = file.tags;
+  const hasTitleTag = !isEmptyTitle(tags.title);
+  let tagTitles = [];
+  if (hasTitleTag) {
+    tagTitles = titlesIn(tags.title);
+  }
+  const nameTitles = titlesIn(stem);
+
+  // The album: from its tag, then the file name, then the folder.
+  let album = UNKNOWN_ALBUM;
+  if (tags.album) {
+    album = albumOf(wordsOf(tags.album), { mustSaySoundtrack: false });
+  }
+  const nameParts = explainWords(wordsOf(stem));
+  let namesAround = nameParts;
+  if (nameTitles.length === 1) {
+    namesAround = nameTitles[0].rest;
+  }
+  if (album.releases === null && !album.isForeign) {
+    const isPlainAlbumName = namesAround.unknown.length === 0;
+    if (namesAround.releases.length > 0) {
+      album = { releases: withAlbumMates(namesAround.releases), game: null, isForeign: false };
+    } else if (isPlainAlbumName && namesAround.games.length > 0 && namesAround.saysSoundtrack) {
+      let slug = "destiny";
+      if (namesAround.games.includes("d2")) {
+        slug = "destiny-2";
+      }
+      album = { releases: new Set([slug]), game: null, isForeign: false };
+    } else {
+      const folderAlbum = albumOfFolders(folders);
+      if (folderAlbum.releases !== null) {
+        album = folderAlbum;
+      } else if (namesAround.games.includes("d2")) {
+        album = { releases: null, game: "d2", isForeign: false };
+      } else if (namesAround.games.includes("d1")) {
+        album = { releases: null, game: "d1", isForeign: false };
+      }
+    }
+  }
+
+  // The track and disc numbers: from their tags, else the file name's last
+  // number and the one before it.
+  let number = tags.track;
+  let disc = tags.disc;
+  if (number === null && namesAround.numbers.length > 0) {
+    number = namesAround.numbers[namesAround.numbers.length - 1];
+    if (number === 0) {
+      number = null;
+    }
+    if (disc === null && namesAround.numbers.length > 1) {
+      disc = namesAround.numbers[namesAround.numbers.length - 2];
+    }
+  }
+
+  // The people: when none of them has anything to do with Destiny and the
+  // album isn't one of ours, the file is probably somebody else's music.
+  const people = `${tags.composer} ${tags.artist}`.trim();
+  const hasStrangers = people !== "" && namesInTag(people).every((name) => {
+    return composerByName(name) === null && !/\b(bungie|various)\b/i.test(name);
+  });
+
+  return { stem, tags, hasTitleTag, tagTitles, nameTitles, album, number, disc, hasStrangers, seconds: file.seconds };
+}
+
+// What the clues say about one track:
+// { album, number, length } each true, false or null.
+function weigh(track, clues) {
+  return {
+    album: albumAgrees(track, clues.album),
+    number: numberAgrees(track, clues.number, clues.disc),
+    length: lengthAgrees(track, clues.seconds),
+  };
+}
+
+// The result when a person has to choose.
+function askAnswer(clues, reason, preferredTracks) {
+  const preferredIds = preferredTracks.map((track) => {
+    return track.id;
+  });
+  const fileWords = [];
+  if (clues.hasTitleTag) {
+    fileWords.push(likelyTitleWords(clues.tags.title));
+  }
+  fileWords.push(likelyTitleWords(clues.stem));
+  const scored = TRACKS.map((track) => {
+    const evidence = weigh(track, clues);
+    let score = 0;
+    for (const words of fileWords) {
+      score = Math.max(score, likeness(words, foldText(track.title).split(" ")));
+    }
+    let hasReason = score >= 0.5;
+    if (evidence.album === true) {
+      score += 0.25;
+      if (evidence.number === true || evidence.length === true) {
+        hasReason = true;
+      }
+    } else if (evidence.album === false) {
+      score -= 0.15;
+    }
+    if (evidence.number === true) {
+      score += 0.1;
+    }
+    if (evidence.length === true) {
+      score += 0.2;
+    }
+    if (preferredIds.includes(track.id)) {
+      score += 5;
+      hasReason = true;
+    }
+    return { id: track.id, score, hasReason };
+  });
+  const best = scored.filter((candidate) => {
+    return candidate.hasReason;
+  });
+  best.sort((first, second) => {
+    return second.score - first.score;
+  });
+  return {
+    trackId: null,
+    sureness: "ask",
+    reason,
+    warnings: [],
+    suggestions: best.slice(0, MOST_SUGGESTIONS).map((candidate) => {
+      return candidate.id;
+    }),
+  };
+}
+
+// The result for a track that was found, with how sure it is and why.
+function foundAnswer(track, evidence, { isSlip, clues }) {
+  const agreeing = [];
+  if (evidence.album === true) {
+    agreeing.push("album");
+  }
+  if (evidence.number === true) {
+    agreeing.push("track number");
+  }
+  if (evidence.length === true) {
+    agreeing.push("length");
+  }
+  const warnings = [];
+  if (evidence.number === false) {
+    warnings.push(`The file says track ${clues.number}, our list says ${track.number}.`);
+  }
+  if (evidence.length === false) {
+    warnings.push(`The file is ${clockText(clues.seconds)} long, our list says ${clockText(track.seconds)}.`);
+  }
+  let sureness = "sure";
+  if (isSlip || warnings.length > 0 || agreeing.length === 0) {
+    sureness = "likely";
+  }
+  let reason = "";
+  if (isSlip && agreeing.length > 0) {
+    reason = `The title is almost the same, and the ${sentenceList(agreeing)} fit.`;
+  } else if (agreeing.length > 0) {
+    reason = `The ${sentenceList(["title", ...agreeing])} fit.`;
+  } else {
+    reason = "Only the title fits, so have a quick look.";
+  }
+  return { trackId: track.id, sureness, reason, warnings, suggestions: [] };
+}
+
+// Finds the track of one file. See the top of this file.
+export function matchFile(file) {
+  const clues = gatherClues(file);
+
+  // 1. Which tracks have the title? The tag is asked first.
+  let titled = [];
+  if (clues.tagTitles.length > 0) {
+    titled = clues.tagTitles;
+    const nameSaysOther =
+      clues.nameTitles.length > 0 &&
+      !clues.nameTitles.some((named) => {
+        return titled.some((tagged) => {
+          return tagged.track.id === named.track.id;
+        });
+      });
+    if (nameSaysOther) {
+      const both = [...clues.tagTitles, ...clues.nameTitles];
+      return askAnswer(clues, "The file's name and its title tag are two different tracks.", both.map(trackOf));
+    }
+  } else if (!clues.hasTitleTag) {
+    titled = clues.nameTitles;
+  } else if (clues.nameTitles.length > 0) {
+    // A title tag we don't know, but a file name we do.
+    return askAnswer(clues, "The file's title tag isn't a track we know.", clues.nameTitles.map(trackOf));
+  }
+
+  if (titled.length > 0) {
+    return chooseTitled(titled.map(trackOf), clues);
+  }
+  return chooseWithoutTitle(clues);
+}
+
+// The track of a { track, ... } entry.
+function trackOf(entry) {
+  return entry.track;
+}
+
+// Picks between the tracks that have the file's title, or asks.
+function chooseTitled(tracks, clues) {
+  let candidates = tracks;
+  // Several with one title: the album decides, then the number, then the length.
+  for (const clueName of ["album", "number", "length"]) {
+    if (candidates.length < 2) {
+      break;
+    }
+    const agreeing = candidates.filter((track) => {
+      return weigh(track, clues)[clueName] === true;
+    });
+    if (agreeing.length > 0) {
+      candidates = agreeing;
+    }
+  }
+  if (candidates.length > 1) {
+    return askAnswer(clues, "More than one track has this title.", candidates);
+  }
+  const track = candidates[0];
+  const evidence = weigh(track, clues);
+  if (evidence.album === false) {
+    return askAnswer(clues, "We know the title, but from another album.", [track]);
+  }
+  const isFromUnknownAlbum = clues.album.isForeign || clues.hasStrangers;
+  if (evidence.album !== true && isFromUnknownAlbum && evidence.length !== true) {
+    return askAnswer(clues, "We know the title, but this could be somebody else's track.", [track]);
+  }
+  if (evidence.album !== true && evidence.length === false) {
+    return askAnswer(clues, `We know the title, but that track is ${clockText(track.seconds)} long and this file is ${clockText(clues.seconds)}.`, [track]);
+  }
+  return foundAnswer(track, evidence, { isSlip: false, clues });
+}
+
+// For a file whose title we don't have: a small spelling slip, or no title at
+// all with everything else agreeing. Anything less is a question.
+function chooseWithoutTitle(clues) {
+  let titleWords = likelyTitleWords(clues.stem);
+  if (clues.hasTitleTag) {
+    titleWords = likelyTitleWords(clues.tags.title);
+  }
+  const isUntitled = titleWords.length === 0;
+  const fitting = TRACKS.filter((track) => {
+    const evidence = weigh(track, clues);
+    if (isUntitled) {
+      // The length is checked below: when two discs both have a track 5, a
+      // length that happens to fit one of them must not decide.
+      return evidence.album === true && evidence.number === true;
+    }
+    if (evidence.album !== true || evidence.length !== true) {
+      return false;
+    }
+    return isSpellingSlip(titleWords, foldText(track.title).split(" ")) || isSpellingSlip(titleWords, foldText(withoutGuest(track.title)).split(" "));
+  });
+  if (fitting.length === 1 && lengthAgrees(fitting[0], clues.seconds) === true) {
+    const evidence = weigh(fitting[0], clues);
+    const answer = foundAnswer(fitting[0], evidence, { isSlip: !isUntitled, clues });
+    if (isUntitled) {
+      answer.sureness = "likely";
+      answer.reason = "There's no title in the file, but the album, track number and length fit.";
+    }
+    return answer;
+  }
+  if (isUntitled) {
+    return askAnswer(clues, "There's no title in this file.", fitting);
+  }
+  return askAnswer(clues, "We don't have a track with this title.", []);
+}
+
+// ---------------------------------------------------------------- composers
+
+// Splits a composer or artist tag into names: "A, B & C / D" -> [A, B, C, D].
+function namesInTag(text) {
+  return text
+    .split(/[,;/|\\]|\s&\s|\sand\s|\s(?:feat|ft)\.?\s|\sfeaturing\s/i)
+    .map((name) => {
+      return name.trim();
+    })
+    .filter((name) => {
+      return name !== "" && !/^(ii|iii|jr|sr)\.?$/i.test(name);
+    });
+}
+
+// The composer with this name, or null. Also knows short forms with the same
+// surname ("M. Salvatori", "Marty O'Donnell", "Wilbert Roget").
+function composerByName(name) {
+  const words = foldText(name).split(" ");
+  const folded = words.join(" ");
+  const exact = COMPOSERS.find((composer) => {
+    return [composer.name, ...composer.aliases].some((spelling) => {
+      return foldText(spelling) === folded;
+    });
+  });
+  if (exact !== undefined) {
+    return exact;
+  }
+  // Compared without "II" and with "C Paul" as either "C" or "Paul".
+  const nameWords = words.filter((word) => {
+    return !["ii", "iii", "jr", "sir"].includes(word);
+  });
+  const surname = nameWords[nameWords.length - 1];
+  const similar = COMPOSERS.filter((composer) => {
+    const composerWords = foldText(composer.name).split(" ").filter((word) => {
+      return word !== "ii";
+    });
+    if (nameWords.length < 2 || composerWords[composerWords.length - 1] !== surname) {
+      return false;
+    }
+    const givenNames = composerWords.slice(0, -1);
+    return nameWords.slice(0, -1).some((given) => {
+      return givenNames.some((other) => {
+        return other[0] === given[0] && (given.length === 1 || other.length === 1 || given.slice(0, 3) === other.slice(0, 3));
+      });
+    });
+  });
+  if (similar.length === 1) {
+    return similar[0];
+  }
+  return null;
+}
+
+// Compares the composers in the file's tags with our list. Returns null when
+// they are the same or the file doesn't say, and otherwise
+//   { source: "composer" | "artist", fileNames, listNames, extra, missing }
+// (extra: named by the file but not by us, missing: the other way round). The
+// artist tag is only read when there is no composer tag, and only when it
+// names one of the composers, because it often just says "Bungie".
+export function compareComposers(track, tags) {
+  let source = "composer";
+  let names = namesInTag(tags.composer);
+  if (names.length === 0) {
+    source = "artist";
+    names = namesInTag(tags.artist);
+    const hasComposer = names.some((name) => {
+      return composerByName(name) !== null;
+    });
+    if (!hasComposer) {
+      return null;
+    }
+  }
+  const fileIds = [];
+  const fileNames = [];
+  const extra = [];
+  for (const name of names) {
+    const composer = composerByName(name);
+    if (composer === null) {
+      fileNames.push(name);
+      extra.push(name);
+    } else if (!fileIds.includes(composer.id)) {
+      fileIds.push(composer.id);
+      fileNames.push(composer.name);
+      if (!track.composers.includes(composer.id)) {
+        extra.push(composer.name);
+      }
+    }
+  }
+  const missing = track.composers
+    .filter((id) => {
+      return !fileIds.includes(id);
+    })
+    .map(composerName);
+  if (extra.length === 0 && missing.length === 0) {
+    return null;
+  }
+  return { source, fileNames, listNames: track.composers.map(composerName), extra, missing };
+}
+
+// The full name of a composer id.
+function composerName(id) {
+  return composersById.get(id).name;
+}
+
+// One line of words about a difference compareComposers found.
+export function differenceText(difference) {
+  const parts = [];
+  if (difference.extra.length > 0) {
+    parts.push(`also names ${sentenceList(difference.extra)}`);
+  }
+  if (difference.missing.length > 0) {
+    parts.push(`doesn't name ${sentenceList(difference.missing)}`);
+  }
+  let start = "The file's composer tag";
+  let end = "";
+  if (difference.source === "artist") {
+    start = "The file's artist tag";
+    end = " There's no composer tag, so don't trust this one too much.";
+  }
+  return `${start} ${sentenceList(parts)}.${end}`;
+}
+
+// The text "Copy the differences" puts on the clipboard. `entries` is a list
+// of { path, trackId, difference }.
+export function differencesReport(entries) {
+  const paragraphs = entries.map((entry) => {
+    const track = tracksById.get(entry.trackId);
+    const release = releasesBySlug.get(track.release);
+    let tagName = "composer tag";
+    if (entry.difference.source === "artist") {
+      tagName = "artist tag, there's no composer tag";
+    }
+    return [
+      `${track.title} (${release.name}, track ${track.number}, ${track.id})`,
+      `  File: ${entry.path}`,
+      `  The file says (${tagName}): ${entry.difference.fileNames.join(", ")}`,
+      `  Our list says: ${entry.difference.listNames.join(", ")}`,
+    ].join("\n");
+  });
+  return paragraphs.join("\n\n");
+}

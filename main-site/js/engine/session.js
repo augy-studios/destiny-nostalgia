@@ -83,6 +83,18 @@ export class GameSession {
     return !this.locked && this.path.length > 1 && canUndoNow(this.definition, this.state);
   }
 
+  // Starts the clock again from 0, for a game that had something to load
+  // before the player could begin. Only before the first move: once there is a
+  // log, its times must stand. Returns whether it did.
+  restartClock() {
+    if (this.locked || this.log.length > 0) {
+      return false;
+    }
+    this.startTime = this.clock();
+    this.lastElapsed = 0;
+    return true;
+  }
+
   // Milliseconds since the game began, never going backwards.
   elapsed() {
     this.lastElapsed = Math.max(this.lastElapsed, Math.round(this.clock() - this.startTime));

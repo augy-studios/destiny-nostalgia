@@ -59,7 +59,7 @@
 //    ranges, and soundRange answers ranges from the shell cache only. Fishing
 //    fetches its recordings whole for Web Audio, so they can live here.
 
-const VERSION = "destinycorridors-v72";
+const VERSION = "destinycorridors-v73";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -105,6 +105,7 @@ const PRECACHE = [
   "/css/games.css",
   "/css/play.css",
   "/css/sound.css",
+  "/css/soundtrack.css",
   "/css/oracles.css",
   "/css/verity.css",
   "/css/fishing.css",
@@ -150,6 +151,9 @@ const PRECACHE = [
   "/js/games/flavour-core.js",
   "/js/games/flavour-text.js",
   "/js/games/flavour-text-armour.js",
+  "/js/games/soundtrack.js",
+  "/js/games/soundtrack-catalogue.js",
+  "/js/games/soundtrack-clips.js",
   "/js/games/close-up.js",
   "/js/games/close-up-aims.js",
   "/js/games/timeline.js",
@@ -160,6 +164,8 @@ const PRECACHE = [
   "/js/play/host.js",
   "/js/play/flavour-text.js",
   "/js/play/flavour-text-armour.js",
+  "/js/play/soundtrack.js",
+  "/js/play/soundtrack-audio.js",
   "/js/play/close-up.js",
   "/js/play/timeline.js",
   "/js/play/destinillion.js",
@@ -219,11 +225,30 @@ const PRECACHE = [
   "/images/ghost.png",
   "/images/games/flavour-text.webp",
   "/images/games/flavour-text-armour.webp",
+  "/images/games/soundtrack.webp",
   "/images/games/close-up.webp",
   "/images/games/timeline.webp",
   "/images/games/destinillion.webp",
   "/images/games/oracles.webp",
   "/images/games/verity.webp",
+  "/images/soundtrack/beyond-light.webp",
+  "/images/soundtrack/curse-of-osiris-warmind.webp",
+  "/images/soundtrack/destiny-2.webp",
+  "/images/soundtrack/destiny.webp",
+  "/images/soundtrack/forsaken-annual-pass.webp",
+  "/images/soundtrack/forsaken.webp",
+  "/images/soundtrack/legacy-of-the-past.webp",
+  "/images/soundtrack/lightfall.webp",
+  "/images/soundtrack/monument-of-triumph.webp",
+  "/images/soundtrack/prophecy-dungeon.webp",
+  "/images/soundtrack/rise-of-iron.webp",
+  "/images/soundtrack/season-of-plunder.webp",
+  "/images/soundtrack/shadowkeep.webp",
+  "/images/soundtrack/the-edge-of-fate.webp",
+  "/images/soundtrack/the-final-shape.webp",
+  "/images/soundtrack/the-taken-king.webp",
+  "/images/soundtrack/the-witch-queen.webp",
+  "/images/soundtrack/whisper-of-the-worm.webp",
   "/images/verity/shapes/circle.webp",
   "/images/verity/shapes/cone.webp",
   "/images/verity/shapes/cube.webp",

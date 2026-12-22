@@ -13,19 +13,19 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `index.html` | The one page. `js/app.js` shows the view the path names: `/`, `/infobase`, `/infobase/<table>/<slug>`, `/boards`, `/party`, `/account`. |
 | `js/router.js` | Paths without a `#`: history, back and forward, in-site links, and old `#view` links moved to paths. |
 | `css/theme.css` | The UwU Apps theme, copied from `docs/uwuapps-theme.md` section 1. Edit the spec, then copy it again; do not edit this by hand. |
-| `css/style.css` | The Destiny-style layer over the theme: retuned surface tokens (flat graphite panels, square corners), the Inter font, rarity colours (`[data-tier]` sets `--tier`), the top bar, the edge tray and the shared components. `home.css`, `engine.css`, `party.css`, `account.css`, `infobase.css`, `games.css` and `play.css` style their own views, and `oracles.css` and `verity.css` style those two games' play screens. |
+| `css/style.css` | The Destiny-style layer over the theme: retuned surface tokens (flat graphite panels, square corners), the Inter font, rarity colours (`[data-tier]` sets `--tier`), the top bar, the edge tray and the shared components. `home.css`, `engine.css`, `party.css`, `account.css`, `infobase.css`, `games.css` and `play.css` style their own views, and `oracles.css`, `verity.css` and `soundtrack.css` style those games' play screens (`soundtrack-admin.css` is loaded only by the upload page). |
 | `fonts/` | Inter (variable, Latin and Latin Extended), self-hosted under the SIL Open Font Licence in `fonts/OFL.txt`. |
 | `js/theme.js` | Brand swatch, light or dark, and time based mode (light 09:00 to 18:00). A copy of its pre-paint part sits inline in `index.html`. |
 | `js/tray.js`, `js/update-bar.js`, `js/settings.js` | Edge tray, update bar and settings, after the specs in `docs/`. |
 | `js/search-suggest.js` | The top bar search box's drop-down suggestions (see Search suggestions below). |
 | `js/infobase.js` | The info base view. Keeps the last copy in IndexedDB so it reads offline. Its Bungie data tab reads the synced manifest a page at a time from the server, so that tab needs a connection. |
-| `js/account.js` | Sign in, register, your questions, and the admin queues. |
+| `js/account.js` | Sign in, register, your questions, the admin queues and, for admins, the Soundtrack upload tab. |
 | `js/party.js`, `js/engine/p2p.js`, `js/qr.js` | Multiplayer lobby over PeerJS, with join codes, links and QR. Guests try a direct STUN route first and, when it cannot open, once more through a Cloudflare TURN relay (`docs/CFTURN-p2p-spec.md`). |
 | `js/games.js` | The game gallery (`/games`): a card per game in the registry. `/games/<id>` opens that game's page. |
-| `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. `name-combo.js` is a reusable name box with suggestions (an ARIA combobox), used by Destinillion. |
+| `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. `name-combo.js` is a reusable name box with suggestions (an ARIA combobox), used by Destinillion and Soundtrack. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`) and Verity (`js/games/verity.js` and its helpers). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
+| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`) and Verity (`js/games/verity.js` and its helpers). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
 | `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`, `sounds/fishing/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
 | `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
@@ -33,6 +33,10 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `vendor/three/` | Three.js (MIT licence, `vendor/three/LICENSE`), vendored; loaded only when a game with a 3D scene starts (Destinillion, Oracles, Verity or Fishing). |
 | `images/destinillion/space/`, `sounds/destinillion/` | Destinillion's scene textures and sound effects. Each folder has a `CREDITS.md` with every source and licence. |
 | `images/oracles/`, `sounds/oracles/`, `images/verity/`, `sounds/verity/` | The Oracles and Verity backdrops, shapes, Ghost shell and helmet icons, and sounds. `sounds/oracles/`, `images/verity/` and `sounds/verity/` each have a `CREDITS.md` saying where every file came from. |
+| `js/games/soundtrack-catalogue.js`, `js/games/soundtrack-tracks.js`, `js/games/soundtrack-clips.js` | Soundtrack's data: the composers and releases (every page), the full track list (the server and the upload page only), and how a 5 second clip is named and which moments are worth playing. |
+| `js/play/soundtrack-audio.js` | Fetches Soundtrack's clips, and runs the small "hear it" buttons in replays and score tables. |
+| `js/soundtrack/` | The admin's upload page: `mp3.js` reads an MP3's tags, frames and loudness in the browser, `match.js` works out which track a file is, `upload-view.js` is the page. Loaded only when an admin opens the tab. |
+| `images/soundtrack/` | The soundtracks' cover art, shown once a track is locked in. Sources are in its `CREDITS.md`. |
 | `js/fishing/`, `css/fishing.css`, `css/fishing-scene.css`, `images/fishing/`, `sounds/fishing/` | Fishing (`/games/fishing`), a casual screen that `js/games.js` opens (it is not in the game registry, so it has no score, board or party lobby entry). `screen.js` mounts it and owns the session, journal and sounds; `pond-view.js` is the pond HUD and `journal-view.js` the journal; `session.js` is the fishing state machine, with `rules.js`, `activity.js` (the one pond with increased activity, which moves on at each 17:00 UTC reset), `focus-meter.js`, `fish-data.js`, `journal.js` and `party-wire.js` as pure helpers (tested by `scripts/test-fishing.mjs`); `scene.js`, `scene-ponds.js`, `scene-gear.js`, `fish-models.js` and `fish-thumbnails.js` draw the 3D ponds and fish with the vendored Three.js (a still view without WebGL). The Cistern's water is radiolarian fluid (Vex milk), so `scene-water.js` gives it white electric arcs (`arcAmount` in `WATER_LOOKS`) that also spark from splashes. `scene-post.js` is the post-processing (bloom, sun shafts, sharpening, a colour grade per pond in `POST_LOOKS`, vignette and dithering): the frame is drawn off screen in half floats and tone-mapped at the end, on the medium and high tiers only; the low tier, and a browser that can't, draw straight to the screen. `scene-shore.js` is the one description of the shore that the ground, the water and the rain share: the beach and the small waves that run up it (each one that breaks in front of you is heard, through the `wave-breaks` water event). Sound slots in `fishing-sounds.js` stay silent until the clips in `sounds/fishing/` are added (see its `CREDITS.md`). The party seams are in `screen.js` (`party`). |
 | `sw.js` | The service worker. |
 
@@ -45,7 +49,7 @@ Variables:
 - `SUPABASE_SERVICE_KEY`: the service_role key. Only the functions use it;
   it never reaches a browser.
 - `IMAGE_TOKEN_KEY`: a secret of 32 or more characters that seals picture
-  tokens (see "Hidden picture addresses"). Make one with a password
+  tokens (see "Hidden picture addresses") and Soundtrack's clip tokens. Make one with a password
   manager. If it is not set, the tokens are made from `SUPABASE_SERVICE_KEY`
   (and the server logs a warning once), so nothing breaks, but a separate key
   is cleaner. Changing it changes every token: saved copies of the info base
@@ -74,6 +78,7 @@ no policies, so only the service key can read or write them. The schema is in
 | `/api/infobase?bungie=<kind>\|all&game=all\|d1\|d2&q=&page=<n>&size=10\|25\|50\|100` | GET | Bungie data: one page of the synced manifest, searched by name and text, with the `total`. Kinds: lore (D2 lore and D1 Grimoire cards), items (every item; `&category=<type group>` narrows them), activities, destinations, places, vendors (real vendors and kiosks), bundles (packs a vendor sells), factions, species, classes, elements. `&counts=1` instead gives the count per kind and the last sync time, `&counts=types` the items per type group; `&game=d1\|d2&hash=<n>` gives one entry in full: what it points at, what a vendor or bundle offers, the screens inside a vendor, where an item is offered, the items that carry a lore entry, and the curated rows that link to it. Pictures are picture tokens (opaque text), shown through `/api/image`, never Bungie addresses. Weapons rows also carry `aims`, where Close Up zooms in. |
 | `/api/infobase?table=weapons\|armor&page=<n>` | GET | Weapons and armour, 500 rows a page (`more` says if another follows). `&version=1` instead gives a version that changes with each sync; the browser refetches all pages when it does and keeps them in IndexedDB. `&names=1` gives every name and nothing else (Close Up's guess suggestions). |
 | `/api/image` | GET | A picture's bytes, never its address. `?id=<question id>` is an uploaded question picture (signed in with `Authorization: Bearer`: its owner and admins may fetch an unapproved one; anyone may fetch an approved one; otherwise 404; a bad session is 401). `?token=<picture token>` is a Bungie or wiki picture, fetched on the server and kept at the edge for a year. Any other method is 405. See "Hidden picture addresses". |
+| `/api/clip` | GET | `?token=<clip token>`: about 5 seconds of a soundtrack as `audio/mpeg`, kept at the edge and in the browser for a year. The token comes with a game and names one moment of one track, so a page can only play what a game handed it. 404 for any other token or a track that is gone, 502 (not cached) when storage fails. See "Soundtrack". |
 | `/api/questions` | GET | Approved questions, `?category= ?game= ?limit= ?offset=`. A question with a picture has `has_image` and `image_version`; the picture itself comes from `/api/image?id=`. |
 | `/api/questions/mine` | GET POST PATCH DELETE | Your own questions. Admin questions go live at once; everyone else's wait for review. |
 | `/api/questions/upload` | POST | `{ content_type, data }`: uploads a screenshot (png, jpeg or webp, up to 3 MB, `data` is base64) through the server and answers `{ upload: "<handle>" }`. The question form sends the handle as `image` when it saves the question (`"keep"` keeps the current picture in an edit, `null` removes it). The browser never talks to storage. |
@@ -82,6 +87,7 @@ no policies, so only the service key can read or write them. The schema is in
 | `/api/auth/logout`, `/api/auth/me`, `/api/auth/password` | POST, GET, POST | Session basics. |
 | `/api/admin/users` | GET PATCH DELETE | Admin: approve, revoke, make or remove admin, delete. |
 | `/api/admin/questions` | GET PATCH DELETE | Admin: the review queue. |
+| `/api/admin/soundtrack` | GET POST DELETE | Admin: the soundtrack uploads. GET lists them. POST `{ action: "sign", track_id }` gives an address the browser PUTs the MP3 to (straight into the private bucket, because a whole track is too big for a function), then `{ action: "save", ... }` checks the stored file and puts the track in the game. DELETE `?track_id=` takes it out. 503 `not_ready` until migration 016 has been run. |
 | `/api/game/start` | POST | The start ticket for a game: the seed, the context the browser may see, the start time, and `ranked`. A daily game started with no seed gets the day's set and `day`; a second ranked daily start the same day (this browser already shown a prompt, or this address already had its ranked run) is refused with 409 `played_today` (and `next_reset`). The day is the one the stored row's start time falls in. An unranked game (Destinillion Unlimited) is never ranked. A game with an `issuedContext` hook (Destinillion Unlimited) started with no seed plays a set the server picks for that run from a seed it keeps back until the finish, and gets the redacted context. |
 | `/api/game/context` | GET | `?game=<id>&seed=<seed>`: a game's context (its questions) for a seed, with no ticket and nothing stored. The party host fetches it and hands it to every player. A daily seed answers only once its day has ended (403 `daily_locked` before). Rate limited. |
 | `/api/game/finish` | POST | Replays the log, checks it and stores the score the server works out. A game with server-timed turns must carry on from the turn endpoint's checkpoint (409 `turns_unchecked`), and an answer after the time limit is refused (409 `too_slow`). A turn the server locked late must have had no move but that lock (409 `too_slow`). A server-timed game is judged up to its last server-timed lock, not to when the finish arrived, so a finish sent again after a reload or a phone waking still counts. A ranked daily run must have every lock in before its day ended (409 `day_over`) and be the browser's only played row that day (409 `played_today`). An online Destinillion Unlimited run whose set the server picked also gets `seed` (the seed that set was built from) and `counting`: `counted`, or why not (`late`, `unchecked`, `unavailable`). |
@@ -406,6 +412,60 @@ table and decoys).
 - Everything else (no wrong-answer penalty, points handed on when a part is
   not asked, speed, undo off, offline play from the info base's saved armour)
   works as in Flavour Text [Weapons].
+
+## Soundtrack
+
+`js/games/soundtrack.js`, seed code `ST`. Ten tracks a game. Each plays 5
+seconds of an official Destiny soundtrack, as often as the player likes, and
+the player answers any of:
+
+| Part | Choices | Points |
+| --- | --- | --- |
+| Game | Destiny 1 or Destiny 2 | 150 |
+| Release | 4 releases | 350 |
+| Year it came out | 4 years | 200 |
+| Composers | typed names, up to the track's real number | 300 |
+
+- **Wrong answers never lose points**, and one answer is enough to lock in, as
+  in Flavour Text. The composers are capped at the track's real number (the
+  page says how many), so picking everybody is no use; each right one earns an
+  equal share.
+- The game part is asked only when songs of both games are uploaded. Until
+  then its points go to the other parts, so a perfect track is always 1000.
+- The four releases are from four different years, and the years on offer are
+  exactly theirs. When the game is asked, two are from each game. The wrong
+  ones come from the whole catalogue, uploaded or not. A release's
+  `avoidYears` are years a player could fairly give for it, and never stand
+  beside it. That goes for all four, not just the right one: two wrong ones
+  that clash would give themselves away.
+- At most three tracks from one release, unless there are too few others.
+- The speed meter reaches ×1.0 at 30 seconds. Undo is off, and the clock
+  stops while the answer is shown. It starts once the first clip has loaded,
+  or after 8 seconds (`restartClock` in `js/engine/session.js`).
+- The game needs a connection, and at least 10 uploaded songs. Before that it
+  says the music is still being added.
+
+**Adding music.** An admin opens Account, Admin, Soundtrack and drops in MP3s
+(up to 40 MB each; single songs are fine, whole albums aren't needed). The
+page reads each file, matches it to the track list by its tags, name and
+length, and asks about any it isn't sure of. Run
+`../migrations/016_destinycorridors_soundtrack.sql` once first. The files go
+in a private Supabase bucket: **never put them in this repository**, which is
+public.
+
+**Clips.** An MP3 is a row of small frames, so the upload page notes where
+each second starts and how loud it is. The server picks a moment that isn't
+near silent (`playableStarts`), a different one from game to game. It keeps it
+as `<track id>@<second>`, and gives the page a sealed token instead (`mapClips`, `api/_lib/clip-token.js`). `/api/clip` reads only
+those bytes from storage. A replay sent by a page must hold tokens, never
+plain references, so nobody can ask for a whole track piece by piece.
+
+**The catalogue.** Track ids, release slugs and composer ids are stored in
+games and replays: never rename or remove one. Add new composers and releases
+at the end. Each game carries its own answers, so a
+later fix never changes a game already played. Where every fact came from is
+in `../assets-inbox/research/soundtrack/SOURCES.md`;
+`scripts/test-soundtrack-data.mjs` checks the lists.
 
 ## Close Up
 
@@ -778,6 +838,12 @@ the same control with `createSoundToggle({ onChange })` from
 slider that shows while sound is on. It reads and writes the same two
 settings, so the settings window and the play screen always agree.
 
+Soundtrack is the exception: the music is the question, so it plays whether
+or not "Game sounds" is on. Its volume slider is the same `game_volume`. It
+plays through a plain `<audio>` element, which an iPhone's silent switch
+doesn't mute. iOS ignores an `<audio>` element's volume, so there the phone's
+own buttons set how loud it is.
+
 ## Offline
 
 `sw.js` precaches the shell (HTML, CSS, JS, icons, manifest) and the self-hosted Inter font.
@@ -800,7 +866,9 @@ game, and still do after the next update (when a new Three.js build gets a new
 name, the updated worker fetches it at install if the old one was kept);
 Destinillion's Unlimited builds its
 sets from the info base's saved copy (offline runs never count toward the
-answer percentages).
+answer percentages). Soundtrack needs a connection and says so: its clips
+(`/api/clip`) are never kept by the service worker, only by the browser's own
+cache.
 
 **Bump `VERSION` in `sw.js` with every change to a file it caches**, or
 visitors keep the old copy. The update bar then offers the new one.

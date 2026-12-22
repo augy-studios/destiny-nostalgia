@@ -23,7 +23,9 @@
 .play-total strong { display: block; font-size: clamp(2.4rem, 8vw, 3.6rem); line-height: 1.05; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .play-actions .btn { text-decoration: none; }
 .play-submit-msg:empty { display: none; }
-.play-working .table-wrap, .play .table-wrap { overflow-x: auto; }
+/* Positioned, so the hidden words for screen readers in a wide table scroll
+   with it and never widen the page. */
+.play-working .table-wrap, .play .table-wrap { position: relative; overflow-x: auto; }
 /* The working table scrolls sideways on phones, so it takes keyboard focus. */
 .play-working .table-wrap:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 .play-table td, .play-table th { white-space: nowrap; }

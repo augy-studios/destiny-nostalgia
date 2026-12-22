@@ -14,7 +14,7 @@ Bungie, Inc. The site carries no ads and sells nothing.
 |---|---|
 | `main-site/` | The site: a vanilla JS PWA and its Vercel API. See `main-site/README.md`. |
 | `migrations/` | SQL to run in the Supabase SQL editor, in order. See `migrations/README.md`. |
-| `scripts/` | `sync-bungie.mjs` (fills the info base from Bungie's API), `test-engine.mjs` (checks the game engine), `test-destinillion.mjs` (checks Destinillion's rules and data against fixtures in `scripts/fixtures/destinillion/`), `test-destinillion-api.mjs` (checks the Daily's fairness rules through its endpoints), `test-destinillion-security.mjs`, `test-destinillion-practice.mjs` and `test-destinillion-fame.mjs` (Destinillion's stats limits, counted practice runs and wiki fame), `test-fishing.mjs` (Fishing's rules, journal and wiring), `sync-fame.mjs` and `test-fame.mjs` (the wiki fame score), `test-oracles.mjs`, `test-verity.mjs` and `test-coop.mjs` (Oracles' and Verity's rules, and the co-op host), and `test-weekly.mjs` (checks the weekly reset parser). See `scripts/README.md`. |
+| `scripts/` | `sync-bungie.mjs` (fills the info base from Bungie's API), `test-engine.mjs` (checks the game engine), `test-destinillion.mjs` (checks Destinillion's rules and data against fixtures in `scripts/fixtures/destinillion/`), `test-destinillion-api.mjs` (checks the Daily's fairness rules through its endpoints), `test-destinillion-security.mjs`, `test-destinillion-practice.mjs` and `test-destinillion-fame.mjs` (Destinillion's stats limits, counted practice runs and wiki fame), `test-fishing.mjs` (Fishing's rules, journal and wiring), `sync-fame.mjs` and `test-fame.mjs` (the wiki fame score), `test-oracles.mjs`, `test-verity.mjs` and `test-coop.mjs` (Oracles' and Verity's rules, and the co-op host), `test-soundtrack.mjs`, `test-soundtrack-data.mjs`, `test-soundtrack-api.mjs` and `test-soundtrack-upload.mjs` (Soundtrack's rules, catalogue, clips and upload page), and `test-weekly.mjs` (checks the weekly reset parser). See `scripts/README.md`. |
 | `design/` | The app icon's source (`dct-icon.svg`) and the script that renders it to `main-site/`. |
 | `docs/` | The shared UwU Apps specs this site follows: theme, time based mode, update bar, edge tray, peer to peer. |
 
@@ -62,6 +62,14 @@ The sixth is **Verity** (`/games/verity`): the Salvation's Edge statue
 puzzle. Choose Dissect, Inside, Ghosts or Full encounter. It plays in the
 party lobby, and also as co-op, where a team plays one run on the host's
 device. See `main-site/README.md`.
+
+The seventh is **Soundtrack** (`/games/soundtrack`): 5 seconds of an official
+Destiny soundtrack play, as often as the player likes, and the player says
+which game and release it is from, which year it came out and who composed it.
+As in Flavour Text, wrong answers never cost points and more right ones earn
+more. It needs a connection, and at least 10 songs uploaded by an admin
+(migration `016`, then Account, Admin, Soundtrack). It also plays in the party
+lobby. See `main-site/README.md`.
 
 **Fishing** (`/games/fishing`) is a relaxed extra that sits next to the games but
 is not one of them: no score, no leaderboard, no ranking, nothing sent to the

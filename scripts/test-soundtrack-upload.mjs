@@ -1,0 +1,458 @@
+// Checks how the admin's Soundtrack upload page reads MP3 files
+// (main-site/js/soundtrack/mp3.js) and works out which track each one is
+// (main-site/js/soundtrack/match.js).
+// Run: node scripts/test-soundtrack-upload.mjs
+// The MP3 part makes its own files with ffmpeg and is skipped without it.
+
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { COMPOSERS, RELEASES } from "../main-site/js/games/soundtrack-catalogue.js";
+import { TRACKS } from "../main-site/js/games/soundtrack-tracks.js";
+import { loudnessLevels, Mp3Error, readMp3, readTags } from "../main-site/js/soundtrack/mp3.js";
+import { compareComposers, differencesReport, foldText, matchFile } from "../main-site/js/soundtrack/match.js";
+
+const NO_TAGS = { title: "", album: "", artist: "", composer: "", track: null, disc: null };
+
+// ---------------------------------------------------------------- mp3.js
+
+// How loud a beep is in each second of the test sound: every second has its
+// own pitch, so a cut can be checked by listening for the right one.
+const TEST_SECONDS = 24;
+
+// The pitch of one second of the test sound.
+function pitchOf(second) {
+  return 300 + second * 100;
+}
+
+// Writes the test sound: one pitch a second, as raw 16 bit samples.
+function writeTestSound(path, sampleRate, channelCount) {
+  const samples = new Int16Array(TEST_SECONDS * sampleRate * channelCount);
+  for (let index = 0; index < TEST_SECONDS * sampleRate; index += 1) {
+    const second = Math.floor(index / sampleRate);
+    const value = Math.round(12000 * Math.sin((2 * Math.PI * pitchOf(second) * index) / sampleRate));
+    for (let channel = 0; channel < channelCount; channel += 1) {
+      samples[index * channelCount + channel] = value;
+    }
+  }
+  writeFileSync(path, Buffer.from(samples.buffer));
+}
+
+// How strong one pitch is in some samples (the Goertzel sum).
+function strengthOf(samples, sampleRate, pitch) {
+  let real = 0;
+  let imaginary = 0;
+  for (let index = 0; index < samples.length; index += 1) {
+    const angle = (2 * Math.PI * pitch * index) / sampleRate;
+    real += samples[index] * Math.cos(angle);
+    imaginary += samples[index] * Math.sin(angle);
+  }
+  return real * real + imaginary * imaginary;
+}
+
+// Which second of the test sound some samples come from.
+function heardSecond(samples, sampleRate) {
+  let best = 0;
+  let bestStrength = -1;
+  for (let second = 0; second < TEST_SECONDS; second += 1) {
+    const strength = strengthOf(samples, sampleRate, pitchOf(second));
+    if (strength > bestStrength) {
+      best = second;
+      bestStrength = strength;
+    }
+  }
+  return best;
+}
+
+// Decodes MP3 bytes with ffmpeg to one channel of samples.
+function decode(bytes, sampleRate) {
+  const result = spawnSync("ffmpeg", ["-v", "error", "-f", "mp3", "-i", "pipe:0", "-ac", "1", "-ar", String(sampleRate), "-f", "s16le", "pipe:1"], {
+    input: bytes,
+    maxBuffer: 1 << 28,
+  });
+  const buffer = result.stdout;
+  return new Int16Array(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.length - (buffer.length % 2)));
+}
+
+// Cuts 5 seconds out of a file with its offsets, decodes the cut and checks
+// that every second of it is the right one.
+function checkCuts(bytes, offsets, sampleRate, name) {
+  for (const start of [0, 1, 7, 13, TEST_SECONDS - 6]) {
+    const cut = bytes.subarray(offsets[start], offsets[start + 5]);
+    const samples = decode(cut, sampleRate);
+    const seconds = samples.length / sampleRate;
+    assert.ok(Math.abs(seconds - 5) < 0.08, `${name}: the cut at ${start} lasts ${seconds} seconds`);
+    for (let index = 0; index < 5; index += 1) {
+      // The middle of each second, away from the encoder's small delay.
+      const middle = samples.subarray((index + 0.3) * sampleRate, (index + 0.8) * sampleRate);
+      assert.equal(heardSecond(middle, sampleRate), start + index, `${name}: second ${index} of the cut at ${start}`);
+    }
+  }
+}
+
+const TITLE = "Hashladûn’s Fall 光";
+const COMPOSER = "Skye Lewin, Michael Salvatori, Martin O'Donnell";
+
+// Makes MP3s with every encoder setting that matters and checks them.
+function testMp3Files(folder) {
+  const kinds = [
+    { name: "constant 128, v2.3 tags", rate: 44100, channels: 2, encode: ["-b:a", "128k"], tags: ["-id3v2_version", "3"] },
+    { name: "constant 320 at 48000, v2.4 tags", rate: 48000, channels: 2, encode: ["-b:a", "320k"], tags: ["-id3v2_version", "4"] },
+    { name: "variable, v2.3 and old tags", rate: 44100, channels: 2, encode: ["-q:a", "0"], tags: ["-id3v2_version", "3", "-write_id3v1", "1"] },
+    { name: "variable mono, no tags", rate: 44100, channels: 1, encode: ["-q:a", "5"], tags: null },
+    { name: "average rate, v2.4 tags", rate: 44100, channels: 2, encode: ["-abr", "1", "-b:a", "160k"], tags: ["-id3v2_version", "4"] },
+    { name: "constant without a notes frame", rate: 44100, channels: 2, encode: ["-b:a", "192k", "-write_xing", "0"], tags: null },
+    { name: "22050 mono (MPEG 2)", rate: 22050, channels: 1, encode: ["-b:a", "64k"], tags: ["-id3v2_version", "3"] },
+    { name: "11025 mono (MPEG 2.5)", rate: 11025, channels: 1, encode: ["-b:a", "32k"], tags: null },
+  ];
+  for (const kind of kinds) {
+    const rawPath = join(folder, "sound.raw");
+    const mp3Path = join(folder, "sound.mp3");
+    writeTestSound(rawPath, kind.rate, kind.channels);
+    let tagArguments = ["-map_metadata", "-1", "-id3v2_version", "0"];
+    if (kind.tags !== null) {
+      tagArguments = [
+        ...kind.tags,
+        "-metadata", `title=${TITLE}`,
+        "-metadata", "album=Destiny 2: Shadowkeep (Original Soundtrack)",
+        "-metadata", "artist=Bungie",
+        "-metadata", `composer=${COMPOSER}`,
+        "-metadata", "track=12/22",
+        "-metadata", "disc=1/1",
+      ];
+    }
+    execFileSync("ffmpeg", [
+      "-v", "error", "-y", "-f", "s16le", "-ar", String(kind.rate), "-ac", String(kind.channels), "-i", rawPath,
+      "-c:a", "libmp3lame", ...kind.encode, ...tagArguments, mp3Path,
+    ]);
+    const bytes = new Uint8Array(readFileSync(mp3Path));
+    const file = readMp3(bytes);
+
+    if (kind.tags === null) {
+      assert.deepEqual(file.tags, NO_TAGS, kind.name);
+    } else {
+      assert.deepEqual(
+        file.tags,
+        { title: TITLE, album: "Destiny 2: Shadowkeep (Original Soundtrack)", artist: "Bungie", composer: COMPOSER, track: 12, disc: 1 },
+        kind.name,
+      );
+    }
+
+    // The length and frame count agree with ffprobe's own count of packets.
+    const probed = execFileSync("ffprobe", ["-v", "error", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", mp3Path]).toString();
+    let samplesInFrame = 1152;
+    if (kind.rate < 32000) {
+      samplesInFrame = 576;
+    }
+    const probedMilliseconds = Math.round((Number.parseInt(probed, 10) * samplesInFrame * 1000) / kind.rate);
+    assert.equal(file.durationMilliseconds, probedMilliseconds, `${kind.name}: the length`);
+    assert.equal(file.offsets.length, Math.ceil(file.durationMilliseconds / 1000), `${kind.name}: one offset a second`);
+    for (let second = 0; second < file.offsets.length; second += 1) {
+      assert.equal(bytes[file.offsets[second]], 0xff, `${kind.name}: a frame starts at second ${second}`);
+      assert.ok(second === 0 || file.offsets[second] > file.offsets[second - 1], `${kind.name}: offsets go up`);
+    }
+    checkCuts(bytes, file.offsets, kind.rate, kind.name);
+
+    // Damaged bytes in the middle and a second tag in front change nothing much.
+    const middle = file.offsets[10];
+    const damaged = Buffer.concat([bytes.subarray(0, middle), Buffer.alloc(700, 0x55), bytes.subarray(middle)]);
+    const repaired = readMp3(new Uint8Array(damaged));
+    assert.equal(repaired.durationMilliseconds, file.durationMilliseconds, `${kind.name}: damaged bytes are skipped`);
+    assert.equal(repaired.offsets[12], file.offsets[12] + 700, `${kind.name}: offsets after damaged bytes`);
+  }
+  console.log(`ok  mp3.js: ${kinds.length} kinds of file, their tags, lengths and cuts`);
+
+  // Other kinds of file are refused, whatever they are called.
+  const rawPath = join(folder, "sound.raw");
+  for (const [extension, codec] of [["m4a", "aac"], ["aac", "aac"], ["wav", "pcm_s16le"], ["flac", "flac"], ["mp2", "mp2"]]) {
+    const path = join(folder, `other.${extension}`);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "s16le", "-ar", "11025", "-ac", "1", "-i", rawPath, "-ar", "44100", "-c:a", codec, path]);
+    assert.throws(() => { readMp3(new Uint8Array(readFileSync(path))); }, Mp3Error, `${extension} is not an MP3`);
+  }
+  console.log("ok  mp3.js: m4a, aac, wav, flac and mp2 are refused");
+}
+
+// Builds an ID3v2 tag by hand, for the versions ffmpeg does not write.
+function handMadeTag(version, frames, { flags = 0 } = {}) {
+  const parts = [];
+  for (const [name, content, writeSize] of frames) {
+    let header = Buffer.from(name, "latin1");
+    if (version === 2) {
+      header = Buffer.concat([header, Buffer.from([content.length >> 16, (content.length >> 8) & 255, content.length & 255])]);
+    } else {
+      let sizeBytes = Buffer.alloc(4);
+      if (writeSize === "seven bits") {
+        sizeBytes = Buffer.from([0, 0, content.length >> 7, content.length & 127]);
+      } else {
+        sizeBytes.writeUInt32BE(content.length);
+      }
+      header = Buffer.concat([header, sizeBytes, Buffer.from([0, 0])]);
+    }
+    parts.push(header, content);
+  }
+  const body = Buffer.concat([...parts, Buffer.alloc(40)]);
+  const size = body.length;
+  return Buffer.concat([Buffer.from("ID3"), Buffer.from([version, 0, flags, 0, size >> 14, (size >> 7) & 127, size & 127]), body]);
+}
+
+// The tag versions and habits of older rippers, and iTunes.
+function testHandMadeTags() {
+  const latin = (text) => {
+    return Buffer.concat([Buffer.from([0]), Buffer.from(text, "latin1")]);
+  };
+  const bigEndian = Buffer.concat([Buffer.from([1, 0xfe, 0xff]), Buffer.from("Hymn", "utf16le").swap16(), Buffer.from([0, 0])]);
+  const old = readTags(handMadeTag(2, [["TT2", latin("Hidden Truth")], ["TCM", latin("Skye Lewin, Josh Mosser")], ["TRK", latin("10/32")], ["TPA", latin("1/2")]])).tags;
+  assert.deepEqual([old.title, old.composer, old.track, old.disc], ["Hidden Truth", "Skye Lewin, Josh Mosser", 10, 1]);
+  assert.equal(readTags(handMadeTag(3, [["TIT2", bigEndian]])).tags.title, "Hymn");
+
+  const longText = Buffer.concat([Buffer.from([3]), Buffer.from(`${"a".repeat(150)}\u0000Second`)]);
+  for (const writeSize of ["seven bits", "ordinary"]) {
+    const tags = readTags(handMadeTag(4, [["TCOM", longText, writeSize], ["TIT2", latin("After"), "seven bits"]])).tags;
+    assert.equal(tags.composer, `${"a".repeat(150)} / Second`, writeSize);
+    assert.equal(tags.title, "After", writeSize);
+  }
+
+  // The old tag cuts at 30 letters, so a full field is not trusted.
+  const oldTag = Buffer.alloc(228);
+  oldTag.write("TAG", 100, "latin1");
+  oldTag.write("The Man They Called Cayde", 103, "latin1");
+  oldTag.write("Destiny 2: Forsaken (Original ", 163, "latin1");
+  oldTag[226] = 19;
+  const oldTags = readTags(oldTag).tags;
+  assert.deepEqual([oldTags.title, oldTags.album, oldTags.track], ["The Man They Called Cayde", "", 19]);
+  console.log("ok  mp3.js: v2.2, UTF-16, iTunes sizes, several values and the old tag");
+
+  const loud = new Float32Array(300).fill(0.1);
+  loud.fill(0, 100, 200);
+  assert.deepEqual(loudnessLevels([loud, loud], 100, 4), [-20, -100, -20, -100]);
+  console.log("ok  mp3.js: loudness");
+}
+
+// ---------------------------------------------------------------- match.js
+
+const releasesBySlug = new Map(RELEASES.map((release) => {
+  return [release.slug, release];
+}));
+const composerNames = new Map(COMPOSERS.map((composer) => {
+  return [composer.id, composer.name];
+}));
+
+// The album as Bungie writes it.
+function albumName(track) {
+  const release = releasesBySlug.get(track.release);
+  let name = release.name;
+  if (release.slug === "curse-of-osiris" || release.slug === "warmind") {
+    name = "Curse of Osiris & Warmind";
+  }
+  if (release.slug === "destiny" || release.slug === "destiny-2") {
+    return name;
+  }
+  if (release.game === "d1") {
+    return `Destiny: ${name}`;
+  }
+  return `Destiny 2: ${name}`;
+}
+
+// A name a file system takes: the forbidden marks become "_" or go away.
+function fileSafe(text, replacement) {
+  return text.replace(/[\\/:*?"<>|]/g, replacement);
+}
+
+// The file name styles. Each gives { path, tags } for a track.
+const STYLES = {
+  "05 - Title.mp3": (track, number) => {
+    return { path: `${number} - ${track.title}.mp3` };
+  },
+  "05 Title.mp3 in an album folder": (track, number) => {
+    return { path: `Music/${fileSafe(albumName(track), "")} (Original Soundtrack)/CD${track.disc}/${number} ${track.title}.mp3` };
+  },
+  "Album - Track 05 - Title.mp3": (track) => {
+    return { path: `${fileSafe(albumName(track), "")} Original Soundtrack - Track ${track.number} - ${track.title}.mp3` };
+  },
+  "Composer - Title.mp3": (track) => {
+    return { path: `${composerNames.get(track.composers[0])} - ${track.title}.mp3` };
+  },
+  "Composers - Album - 1-05 Title.mp3": (track, number) => {
+    const names = track.composers.map((id) => {
+      return composerNames.get(id);
+    });
+    return { path: `${names.join(", ")} - ${fileSafe(albumName(track), "_")} - ${track.disc}-${number} ${track.title}.mp3` };
+  },
+  "1-05_Title_With_Underscores.mp3": (track, number) => {
+    return { path: `${track.disc}-${number}_${track.title.replace(/[^A-Za-z0-9û]+/g, "_").replace(/_$/, "")}.mp3` };
+  },
+  "05. title in small letters, no accents.mp3": (track, number) => {
+    return { path: `${number}. ${foldText(track.title)}.mp3` };
+  },
+  "Title [Album OST] (320kbps).mp3": (track) => {
+    return { path: `${track.title} [${fileSafe(albumName(track), " ")} OST] (320kbps).mp3` };
+  },
+  "Title.mp3": (track) => {
+    return { path: `${track.title}.mp3` };
+  },
+  "a meaningless name with full tags": (track, number) => {
+    return {
+      path: `88f13f2b-${number}.mp3`,
+      tags: { ...NO_TAGS, title: track.title.replace(/'/g, "’"), album: `${albumName(track)} (Original Soundtrack)`, artist: "Bungie", track: track.number, disc: track.disc },
+    };
+  },
+  "05 Title.mp3 with full tags": (track, number) => {
+    return {
+      path: `${number} ${track.title}.mp3`,
+      tags: { ...NO_TAGS, title: track.title, album: `${albumName(track)} (Original Soundtrack)`, artist: "Michael Salvatori", track: track.number, disc: track.disc },
+    };
+  },
+  "Track 05.mp3 in an album folder, no title": (track, number) => {
+    return { path: `${fileSafe(albumName(track), "")} OST/Track ${number}.mp3`, isUntitled: true };
+  },
+  "one wrong letter, with an album tag": (track, number) => {
+    const middle = Math.floor(track.title.length / 2);
+    const title = `${track.title.slice(0, middle)}q${track.title.slice(middle + 1)}`;
+    return { path: `${number} ${title}.mp3`, tags: { ...NO_TAGS, title, album: `${albumName(track)} OST` }, isUntitled: true };
+  },
+};
+
+// Feeds every track back in, in every style, with its true length, a slightly
+// different one and a very different one. A wrong track is never allowed.
+function testEveryTrack() {
+  const lengthChanges = [0, 1.7, -4.5, 45];
+  let wrongCount = 0;
+  let askedCount = 0;
+  for (const [styleName, makeFile] of Object.entries(STYLES)) {
+    const rates = [];
+    for (const lengthChange of lengthChanges) {
+      let hits = 0;
+      let sureHits = 0;
+      const asked = [];
+      let suggested = 0;
+      let isUntitled = false;
+      for (const track of TRACKS) {
+        const made = makeFile(track, String(track.number).padStart(2, "0"));
+        isUntitled = Boolean(made.isUntitled);
+        let tags = NO_TAGS;
+        if (made.tags !== undefined) {
+          tags = made.tags;
+        }
+        const match = matchFile({ path: made.path, tags, seconds: track.seconds + lengthChange });
+        if (match.trackId === track.id) {
+          hits += 1;
+          if (match.sureness === "sure") {
+            sureHits += 1;
+          }
+        } else if (match.trackId !== null) {
+          wrongCount += 1;
+          console.log(`WRONG  ${made.path} -> ${match.trackId}, not ${track.id}`);
+        } else {
+          asked.push(track.title);
+          askedCount += 1;
+          if (match.suggestions.includes(track.id)) {
+            suggested += 1;
+          }
+        }
+      }
+      rates.push(`${lengthChange}s ${hits}/${TRACKS.length} (${sureHits} sure, asked ${asked.length} with ${suggested} suggested)`);
+      if (lengthChange === 0 && !isUntitled) {
+        assert.equal(hits, TRACKS.length, `${styleName}: ${asked.slice(0, 5).join(", ")}`);
+      }
+    }
+    console.log(`    ${styleName}\n        ${rates.join("\n        ")}`);
+  }
+  assert.equal(wrongCount, 0);
+  console.log(`ok  match.js: ${Object.keys(STYLES).length * lengthChanges.length * TRACKS.length} files, no wrong track, asked ${askedCount} times`);
+}
+
+// Files that are not on the soundtracks, or say two things at once, must be
+// asked about. Every track is also taken off the list's album, so to speak:
+// its title under every other album has to be a question.
+function testNeverGuesses() {
+  let checked = 0;
+  for (const track of TRACKS) {
+    for (const release of RELEASES) {
+      const sampleTrack = { ...track, release: release.slug };
+      if (release.cover === releasesBySlug.get(track.release).cover) {
+        continue;
+      }
+      const match = matchFile({ path: "x.mp3", tags: { ...NO_TAGS, title: track.title, album: albumName(sampleTrack) }, seconds: track.seconds });
+      assert.equal(match.trackId, null, `${track.title} from ${release.name}`);
+      assert.ok(match.suggestions.includes(track.id));
+      checked += 1;
+    }
+    for (const extra of ["(Live)", "(Remix)", "Part 7", "II", "Reprise", "(Piano Cover)"]) {
+      if (foldText(track.title).endsWith(foldText(extra))) {
+        continue;
+      }
+      const path = `${track.title} ${extra}.mp3`;
+      const match = matchFile({ path, tags: NO_TAGS, seconds: track.seconds });
+      const isRemixOfItself = match.trackId !== null && foldText(`${track.title} ${extra}`) === foldText(TRACKS.find((other) => {
+        return other.id === match.trackId;
+      }).title);
+      assert.ok(match.trackId === null || isRemixOfItself, `${path} -> ${match.trackId}`);
+      checked += 1;
+    }
+  }
+
+  const questions = [
+    ["the remix under the plain title", "All In.mp3", { title: "All In", album: "Destiny 2: The Edge of Fate (Original Soundtrack)" }, 200],
+    ["somebody else's music", "Prey.mp3", { title: "Prey", album: "Wiped Out!", artist: "The Neighbourhood" }, 284],
+    ["somebody else's music with no album", "Control.mp3", { title: "Control", artist: "Janet Jackson" }, 352],
+    ["an album called like a track", "Destiny 2 Forsaken - Track 05.mp3", {}, 214],
+    ["a whole album in one file", "Destiny 2 - Shadowkeep (Full Soundtrack).mp3", {}, 5000],
+    ["name and tag disagree", "05 - Towerfall.mp3", { title: "Lost Light", album: "Destiny 2 (Original Soundtrack)" }, 200],
+    ["a title nobody has", "Destiny 2 - 05 - Dancing Hawkmoon.mp3", {}, 200],
+    ["Destiny 1 in a Destiny 2 album", "The Fallen.mp3", { title: "The Fallen", album: "Destiny 2" }, 277],
+    ["part 3 of two parts", "Convergence, Part 3.mp3", { title: "Convergence, Part 3", album: "Destiny 2: Curse of Osiris" }, 100],
+    ["only a number", "05.mp3", {}, 200],
+    ["an empty name", ".mp3", {}, 100],
+  ];
+  for (const [name, path, tags, seconds] of questions) {
+    const match = matchFile({ path, tags: { ...NO_TAGS, ...tags }, seconds });
+    assert.equal(match.trackId, null, `${name} -> ${match.trackId}`);
+    assert.equal(match.sureness, "ask", name);
+  }
+  console.log(`ok  match.js: ${checked + questions.length} doubtful files, all asked about`);
+}
+
+// The gentle notes about composers.
+function testComposers() {
+  const track = { id: "destiny-2-01", title: "Inner Light", release: "destiny-2", number: 1, composers: ["salvatori", "lewin", "johnson"] };
+  const compare = (tags) => {
+    return compareComposers(track, { ...NO_TAGS, ...tags });
+  };
+  assert.equal(compare({}), null);
+  assert.equal(compare({ composer: "C. Paul Johnson; Skye Lewin & Michael Salvatori" }), null);
+  assert.equal(compare({ composer: "M. Salvatori / Skye Lewin / Paul Johnson", artist: "Somebody" }), null);
+  assert.equal(compare({ artist: "Bungie" }), null);
+  assert.equal(compare({ artist: "Various Artists" }), null);
+  const difference = compare({ composer: "Michael Salvatori, Skye Lewin, Marty O’Donnell, Jane Doe" });
+  assert.deepEqual(difference.extra, ["Martin O'Donnell", "Jane Doe"]);
+  assert.deepEqual(difference.missing, ["C Paul Johnson"]);
+  assert.equal(difference.source, "composer");
+  assert.equal(compare({ artist: "Skye Lewin" }).source, "artist");
+  assert.equal(compareComposers({ ...track, composers: ["roget"] }, { ...NO_TAGS, composer: "Wilbert Roget, II" }), null);
+  for (const composer of COMPOSERS) {
+    for (const name of [composer.name, ...composer.aliases, composer.name.toUpperCase()]) {
+      assert.equal(compareComposers({ ...track, composers: [composer.id] }, { ...NO_TAGS, composer: name }), null, name);
+    }
+  }
+  const report = differencesReport([{ path: "01.mp3", trackId: TRACKS[0].id, difference }]);
+  assert.ok(report.includes(TRACKS[0].title) && report.includes("Jane Doe") && report.includes("C Paul Johnson"));
+  console.log("ok  match.js: composer notes");
+}
+
+testHandMadeTags();
+if (spawnSync("ffmpeg", ["-version"]).status === 0) {
+  const folder = mkdtempSync(join(tmpdir(), "soundtrack-upload-"));
+  try {
+    testMp3Files(folder);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+} else {
+  console.log("--  mp3.js: no ffmpeg here, so the files it makes were not checked");
+}
+testEveryTrack();
+testNeverGuesses();
+testComposers();
+console.log("All soundtrack upload checks passed.");

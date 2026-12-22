@@ -56,6 +56,11 @@
 //                                            Always called with the seed alone
 //     localContext?(seed) -> object|Promise  browser only: the same, from the offline
 //                                            cache, when the server cannot be reached
+//     mapPictures?(context, convert) -> context   every picture reference in a
+//                                            context passed through convert; the
+//                                            server swaps paths for tokens with
+//                                            it (api/_lib/picture-token.js)
+//     mapClips?(context, convert) -> context      the same for music clips
 //
 //   Optional fields for daily, timed and unranked games (all additive: a game
 //   without them behaves exactly as before):
@@ -133,6 +138,7 @@
 
 import flavourText from "./flavour-text.js";
 import flavourTextArmour from "./flavour-text-armour.js";
+import soundtrack from "./soundtrack.js";
 import closeUp, { closeUpExotic, closeUpLegendary } from "./close-up.js";
 import timeline, { timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed } from "./timeline.js";
 import destinillion, { destinillionUnlimited } from "./destinillion.js";
@@ -140,7 +146,7 @@ import oracles, { oraclesPractice } from "./oracles.js";
 import verityDissect, { verityInside, verityGhosts, verityFull } from "./verity.js";
 
 // Every game, in the order the gallery shows them.
-export const GAMES = [flavourText, flavourTextArmour, closeUp, closeUpLegendary, closeUpExotic, timeline, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed, destinillion, destinillionUnlimited, oracles, oraclesPractice, verityDissect, verityInside, verityGhosts, verityFull];
+export const GAMES = [flavourText, flavourTextArmour, soundtrack, closeUp, closeUpLegendary, closeUpExotic, timeline, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed, destinillion, destinillionUnlimited, oracles, oraclesPractice, verityDissect, verityInside, verityGhosts, verityFull];
 
 // Finds a game by its id, or returns null when there is no such game.
 export function getGame(id) {

@@ -53,6 +53,9 @@ const PLAY_MODULES = {
   "flavour-text-armour": () => {
     return import("./flavour-text-armour.js");
   },
+  soundtrack: () => {
+    return import("./soundtrack.js");
+  },
   "close-up": () => {
     return import("./close-up.js");
   },
