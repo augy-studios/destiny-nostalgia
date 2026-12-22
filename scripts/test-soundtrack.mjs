@@ -106,9 +106,14 @@ await check("every option rule holds for fifty games, with one game's music and 
         assert.equal(question.t, track.title);
         assert.deepEqual(question.m, track.composers);
         assert.equal(new Set(question.r).size, 4);
-        assert.equal(new Set(question.y).size, 4, "four different years");
         const offered = question.r.map((slug) => { return releasesBySlug.get(slug); });
-        assert.deepEqual(question.y, offered.map((release) => { return release.year; }), "years line up with the releases");
+        const years = offered.map((release) => { return release.year; });
+        if (years.includes(null)) {
+          assert.equal(question.y, null, "no year is asked beside a release without one");
+        } else {
+          assert.deepEqual(question.y, years, "years line up with the releases");
+          assert.equal(new Set(question.y).size, 4, "four different years");
+        }
         assert.equal(offered[0], answer);
         // The wrong ones too: two that clash would give themselves away.
         for (const release of offered) {
@@ -251,6 +256,11 @@ await check("a perfect game earns 1000 a track and the server agrees on the scor
 await check("each right composer earns an equal share and wrong ones cost nothing", () => {
   const { session } = sessionOn(buildContext(mixedFiles, TRACKS, SEEDS[1]), SEEDS[1]);
   for (const question of session.state.questions) {
+    // Without a year its 200 points are shared out among the rest.
+    let available = 1000;
+    if (question.year === null) {
+      available = 800;
+    }
     const total = question.composers.length;
     for (let right = 0; right <= total; right += 1) {
       const composers = [...question.composers.slice(0, right), ...wrongComposers(question).slice(0, total - right)];
@@ -258,11 +268,11 @@ await check("each right composer earns an equal share and wrong ones cost nothin
       const part = mark.parts.find((candidate) => { return candidate.part === "composers"; });
       assert.equal(part.right, right);
       assert.equal(part.total, total);
-      assert.equal(part.earned, Math.floor((300 * right) / total));
-      assert.equal(mark.base, Math.floor((300 * right) / total));
+      assert.equal(part.earned, Math.floor((worthOf(question).composers * right) / total));
+      assert.equal(mark.base, Math.floor((Math.floor((300 * right) / total) * 1000) / available));
     }
     const wrongGame = marking(question, { game: 1 - question.game.k, release: question.release.k, year: null, composers: [] });
-    assert.equal(wrongGame.base, 350);
+    assert.equal(wrongGame.base, Math.floor((350 * 1000) / available));
     assert.equal(wrongGame.parts.find((candidate) => { return candidate.part === "composers"; }).right, null);
     assert.equal(wrongGame.parts.find((candidate) => { return candidate.part === "game"; }).right, false);
   }
@@ -306,12 +316,74 @@ await check("picks outside a part's options are refused", () => {
 await check("years are shown in order, and the games as Destiny 1 then Destiny 2", () => {
   for (const seed of SEEDS) {
     for (const question of sessionOn(buildContext(mixedFiles, TRACKS, seed), seed).session.state.questions) {
-      assert.deepEqual(question.year.o, question.year.o.slice().sort());
-      assert.equal(question.year.o[question.year.k], question.answerYear);
+      if (question.year === null) {
+        assert.equal(question.answerYear, null);
+      } else {
+        assert.deepEqual(question.year.o, question.year.o.slice().sort());
+        assert.equal(question.year.o[question.year.k], question.answerYear);
+      }
       assert.deepEqual(question.game.o, ["d1", "d2"]);
       assert.equal(question.game.o[question.game.k], question.answerRelease.game);
       assert.equal(question.release.o[question.release.k], question.answerRelease.slug);
     }
+  }
+});
+
+await check("a release without a year: the year isn't asked, and that gives nothing away", () => {
+  const files = filesOf().filter((file) => { return !file.track_id.startsWith("music-of-the-spheres") || /-0[68]$/.test(file.track_id); });
+  let isAnswerCount = 0;
+  let isDecoyCount = 0;
+  let datedCount = 0;
+  for (let index = 0; index < 400; index += 1) {
+    const seed = { text: `undated ${index}` };
+    const context = buildContext(files, TRACKS, seed);
+    assert.equal(context.p, 3, "a page from before asks for a reload");
+    for (const question of context.q) {
+      if (question.r[0] === "music-of-the-spheres") {
+        isAnswerCount += 1;
+        assert.equal(question.y, null);
+        assert.ok(!question.r.includes("destiny"), "Destiny has the same recordings");
+      } else if (question.y === null) {
+        isDecoyCount += 1;
+        assert.ok(question.r.includes("music-of-the-spheres"));
+      } else {
+        datedCount += 1;
+      }
+    }
+  }
+  assert.ok(isAnswerCount > 10 && isDecoyCount > isAnswerCount * 3, `${isAnswerCount} answers, ${isDecoyCount} wrong answers`);
+  assert.ok(datedCount > isDecoyCount * 2, "most questions still ask for the year");
+
+  // Played through: the points of the year go to the rest.
+  const onlyThese = [...filesOf(["music-of-the-spheres"]), ...filesOf(["forsaken"]).slice(0, 3)];
+  const { session, clock } = sessionOn(buildContext(onlyThese, TRACKS, SEEDS[0]), SEEDS[0]);
+  let sawUndated = false;
+  while (!session.over) {
+    const question = session.state.questions[session.state.answers.length];
+    if (question.answerRelease.slug === "music-of-the-spheres") {
+      sawUndated = true;
+      assert.deepEqual(partsOf(question), ["game", "release", "composers"]);
+      assert.ok(!session.act({ pick: "year", i: 0 }));
+    }
+    for (const action of rightActions(question)) {
+      clock.now += 900;
+      assert.ok(session.act(action));
+    }
+    session.act({ lock: true });
+    assert.equal(soundtrack.turnOutcome(session.state, session.state.answers.length - 1).base, 1000);
+    const board = boardHtml(session.state, { replay: true });
+    assert.ok(!board.includes("null") && !board.includes("undefined"));
+    if (!session.over) {
+      clock.now += 900;
+      assert.ok(session.act({ next: true }));
+    }
+  }
+  assert.ok(sawUndated);
+});
+
+await check("games made before still play", () => {
+  for (const pointsVersion of [1, 2]) {
+    sessionOn({ ...buildContext(destinyTwoFiles, TRACKS, SEEDS[0]), p: pointsVersion }, SEEDS[0]);
   }
 });
 
@@ -326,7 +398,7 @@ await check("damaged contexts are refused", () => {
   sessionOn(good, SEEDS[0]);
   assert.throws(() => { return sessionOn({}, SEEDS[0]); });
   refuses("version", (context) => { context.v = 2; });
-  refuses("points version", (context) => { context.p = 3; });
+  refuses("points version", (context) => { context.p = 4; });
   refuses("no game flag", (context) => { delete context.g; });
   refuses("no questions", (context) => { context.q = []; });
   refuses("too many questions", (context) => { context.q = Array.from({ length: 31 }, () => { return context.q[0]; }); });
@@ -355,7 +427,9 @@ await check("mapClips changes only the clips and leaves the original alone", () 
 });
 
 await check("replay captions and frames cover every action", () => {
-  const { session } = sessionOn(buildContext(mixedFiles, TRACKS, SEEDS[5]), SEEDS[5]);
+  // A game whose first question asks everything.
+  const seed = SEEDS.find((candidate) => { return buildContext(mixedFiles, TRACKS, candidate).q[0].y !== null; });
+  const { session } = sessionOn(buildContext(mixedFiles, TRACKS, seed), seed);
   const question = session.state.questions[0];
   assert.equal(soundtrack.describeAction({ pick: "year", i: 0 }, session.state), `year: ${question.year.o[0]}`);
   assert.equal(soundtrack.describeAction({ pick: "game", i: 1 }, session.state), "game: Destiny 2");
@@ -410,7 +484,6 @@ await check("a game with additions plays, carries their names, and gives nothing
   for (const seed of SEEDS) {
     const context = JSON.parse(JSON.stringify(buildContext([...addedFiles, ...destinyTwoFiles], catalogue.tracks, seed, catalogue.added)));
     assert.deepEqual(context.x.m.map((entry) => { return entry[0]; }).sort(), ["anna", "jane-doe"], "always everybody, whoever is in the game");
-    assert.equal(context.p, 2, "an older page asks for a reload");
     const { session, clock } = sessionOn(context, seed);
     const names = pickableComposers(session.state.questions[0].added).map((entry) => { return entry.name; });
     assert.ok(names.includes("Jane <b>Doe") && names.includes("Amelie Anna"));
@@ -452,6 +525,22 @@ await check("an added release of any year and game can be the answer", () => {
           const context = buildContext(files, catalogue.tracks, seed, catalogue.added);
           assert.notEqual(context, null, `${gameId} ${year}`);
           sessionOn(context, seed);
+        }
+      }
+    }
+  }
+});
+
+await check("an added release without a year can be the answer too", () => {
+  for (const gameId of ["d1", "d2"]) {
+    const catalogue = mergedCatalogue({ ...ADDITIONS, releases: [{ slug: "renegades", name: "Renegades", game: gameId, year: null }] });
+    const addedFiles = catalogue.tracks.filter((track) => { return track.release === "renegades"; }).map(fileOf);
+    for (const files of [[...addedFiles, ...mixedFiles], [...addedFiles, ...destinyTwoFiles]]) {
+      for (const seed of SEEDS) {
+        const context = buildContext(files, catalogue.tracks, seed, catalogue.added);
+        sessionOn(context, seed);
+        for (const question of context.q) {
+          assert.equal(question.y === null, question.r.includes("renegades") || question.r.includes("music-of-the-spheres"));
         }
       }
     }

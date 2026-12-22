@@ -32,6 +32,13 @@ An MP3's own composer tag is a hint, not proof. The tags of the Destiny 2
 | The Edge of Fate | 2025-07-15 | [Apple](https://music.apple.com/us/album/1826616421), [Deezer](https://www.deezer.com/en/album/785489191) | |
 | Legacy of the Past | 2025-09-18 | [Apple](https://music.apple.com/us/album/1839945651), [Deezer](https://www.deezer.com/en/album/821766701) | [MusicBrainz](https://musicbrainz.org/release/c30de256-06d4-4398-8d9b-3cbf152b2431) |
 | Monument of Triumph | 2026-06-09 | [Apple](https://music.apple.com/us/album/6778168505), [Deezer](https://www.deezer.com/en/album/991767281) | |
+| Music of the Spheres | no single year (see below) | [Apple](https://music.apple.com/us/album/1791143740), [Deezer](https://www.deezer.com/en/album/699327631) (tracks 1 to 8 of The Music of Destiny, Volume 1) | [Destinypedia](https://www.destinypedia.com/Music_of_the_Spheres) |
+
+Music of the Spheres: Apple, Deezer and Destinypedia agree on all eight songs'
+composers and lengths. It has no year in the game. It was planned for 2014,
+leaked on 25 December 2017, was first sold on 1 June 2018 with the records of
+The Music of Destiny, Volume 1, and came to streaming on 24 January 2025
+(Deezer says 17 January). Destinypedia writes "The Ecstacy" here.
 
 ## What was corrected
 
@@ -125,6 +132,8 @@ A wrong year is never offered when a player could fairly give it
 - Forsaken Annual Pass, 2018: its first season began that December.
 - Curse of Osiris, Warmind and Forsaken Annual Pass, 2025: they only came to
   streaming that January.
+- Music of the Spheres, 2014: not for its year but to keep it away from
+  Destiny, which has excerpts from two of its songs.
 - Legacy of the Past, 2022 to 2024: it gathers music from
   [The Witch Queen to The Final Shape](https://www.destinypedia.com/Destiny_2:_Legacy_of_the_Past_Original_Soundtrack).
 - Monument of Triumph, 2015 and 2018 to 2022: no source says where each song is

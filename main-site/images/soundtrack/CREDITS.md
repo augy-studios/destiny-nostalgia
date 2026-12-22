@@ -24,3 +24,4 @@ Destinypedia had no page for that soundtrack.
 - the-edge-of-fate.webp: https://destiny.wiki.gallery/images/f/f5/Edge_of_Fate_Soundtrack.webp
 - legacy-of-the-past.webp: https://destiny.wiki.gallery/images/4/42/Destiny_2_Legacy_of_the_Past_OST_Cover.webp
 - monument-of-triumph.webp: https://music.apple.com/us/album/6778168505
+- music-of-the-spheres.webp: https://destiny.wiki.gallery/images/9/9e/1_MOTS_Cover_square.jpg

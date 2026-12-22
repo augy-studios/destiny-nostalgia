@@ -834,6 +834,14 @@ function trackLineHtml(track) {
   return `<li><span class="soundtrack-number muted">${numberText}</span><span class="soundtrack-name">${escapeHtml(track.title)}</span>${stateHtml}</li>`;
 }
 
+// A release with its year, when it has one: "Lightfall (2023)".
+function releaseText(release) {
+  if (release.year === null) {
+    return release.name;
+  }
+  return `${release.name} (${release.year})`;
+}
+
 // The songs and composers that were added, each with a button that takes it
 // back. Says what is missing when the database has no place for them.
 function refreshAdditions() {
@@ -861,7 +869,7 @@ function refreshAdditions() {
     .map((track) => {
       const release = releaseBySlug(track.release);
       const composers = track.composers.map(composerNameOf).join(", ");
-      return `<li><span class="soundtrack-name">${escapeHtml(track.title)}<span class="soundtrack-small muted">New song, ${escapeHtml(release.name)} (${release.year}), by ${escapeHtml(composers)}</span></span>
+      return `<li><span class="soundtrack-name">${escapeHtml(track.title)}<span class="soundtrack-small muted">New song, ${escapeHtml(releaseText(release))}, by ${escapeHtml(composers)}</span></span>
         <button class="icon-btn small" type="button" data-upload-action="remove-song" data-track="${track.id}" aria-label="Take ${escapeHtml(track.title)} off the list" ${disabledAttribute}>${icon("trash")}</button></li>`;
     });
   const creditLines = additions.credits
@@ -1375,7 +1383,8 @@ function ensureNewSongForm() {
           <label class="field-label" for="stReleaseGame">Game</label>
           <select class="field" id="stReleaseGame" name="release_game"><option value="d2">Destiny 2</option><option value="d1">Destiny 1</option></select>
           <label class="field-label" for="stReleaseYear">Year its soundtrack came out</label>
-          <input class="field" id="stReleaseYear" name="release_year" type="number" inputmode="numeric" min="${FIRST_YEARS.d1}" max="${nextYear}" step="1">
+          <input class="field" id="stReleaseYear" name="release_year" type="number" inputmode="numeric" min="${FIRST_YEARS.d1}" max="${nextYear}" step="1" aria-describedby="stReleaseYearHint">
+          <p class="hint muted" id="stReleaseYearHint">Leave this empty if there isn't a clear year, and the game won't ask for it.</p>
         </fieldset>
         <label class="field-label" for="stSongComposers">Composers, with commas between them</label>
         <textarea class="field" id="stSongComposers" name="composers" rows="2" aria-describedby="stSongPeople"></textarea>
@@ -1436,9 +1445,9 @@ function newSongProblem(fields, people) {
     if (fields.release_name.value.trim() === "") {
       return "Give the new release a name.";
     }
-    const year = fields.release_year.valueAsNumber;
+    const year = yearIn(fields);
     const firstYear = FIRST_YEARS[fields.release_game.value];
-    if (!Number.isInteger(year) || year < firstYear || year > Number(fields.release_year.max)) {
+    if (year !== null && (!Number.isInteger(year) || year < firstYear || year > Number(fields.release_year.max))) {
       return `The year has to be between ${firstYear} and ${fields.release_year.max} for that game.`;
     }
   }
@@ -1452,6 +1461,24 @@ function newSongProblem(fields, people) {
     return `"${longName.name.slice(0, 30)}..." is too long for a name. Are there commas between the composers?`;
   }
   return "";
+}
+
+// The year in the new song form: null when it was left empty, NaN when it is no
+// number.
+function yearIn(fields) {
+  const field = fields.release_year;
+  if (field.value === "" && !field.validity.badInput) {
+    return null;
+  }
+  return field.valueAsNumber;
+}
+
+// Where a release goes in a list by year. One without a year goes last.
+function sortYear(release) {
+  if (release.year === null) {
+    return 0;
+  }
+  return release.year;
 }
 
 // Opens the new song window for a row, filled in with what the file says.
@@ -1478,10 +1505,10 @@ function openNewSong(row) {
   const drawReleases = () => {
     const chosen = fields.release.value;
     const newestFirst = [...allReleases()].sort((first, second) => {
-      return second.year - first.year;
+      return sortYear(second) - sortYear(first);
     });
     const releaseOptions = newestFirst.map((release) => {
-      return `<option value="${release.slug}">${escapeHtml(release.name)} (${release.year})</option>`;
+      return `<option value="${release.slug}">${escapeHtml(releaseText(release))}</option>`;
     });
     fields.release.innerHTML = `<option value="">Choose one</option><option value="${NEW_RELEASE}">A new release</option>${releaseOptions.join("")}`;
     fields.release.value = chosen;
@@ -1550,7 +1577,7 @@ function openNewSong(row) {
       }),
     };
     if (fields.release.value === NEW_RELEASE) {
-      song.new_release = { name: fields.release_name.value, game: fields.release_game.value, year: fields.release_year.valueAsNumber };
+      song.new_release = { name: fields.release_name.value, game: fields.release_game.value, year: yearIn(fields) };
     } else {
       song.release = fields.release.value;
     }

@@ -487,4 +487,12 @@ export const TRACKS = [
   { id: "monument-of-triumph-2-21", release: "monument-of-triumph", disc: 2, number: 21, title: "On the Podium", composers: ["salvatori", "lewin", "mosser", "sechrist"], seconds: 94 },
   { id: "monument-of-triumph-2-22", release: "monument-of-triumph", disc: 2, number: 22, title: "Bonfire Heart", composers: ["salvatori", "mosser", "lewin", "sechrist"], seconds: 99 },
   { id: "monument-of-triumph-2-23", release: "monument-of-triumph", disc: 2, number: 23, title: "Ancient Pumpkin Rituals", composers: ["salvatori", "lewin", "mosser", "sechrist"], seconds: 86 },
+  { id: "music-of-the-spheres-01", release: "music-of-the-spheres", disc: 1, number: 1, title: "The Path", composers: ["odonnell", "salvatori", "mccartney"], seconds: 380 },
+  { id: "music-of-the-spheres-02", release: "music-of-the-spheres", disc: 1, number: 2, title: "The Union", composers: ["odonnell", "salvatori"], seconds: 268 },
+  { id: "music-of-the-spheres-03", release: "music-of-the-spheres", disc: 1, number: 3, title: "The Ruin", composers: ["odonnell", "salvatori"], seconds: 320 },
+  { id: "music-of-the-spheres-04", release: "music-of-the-spheres", disc: 1, number: 4, title: "The Tribulation", composers: ["odonnell", "salvatori", "mccartney"], seconds: 353 },
+  { id: "music-of-the-spheres-05", release: "music-of-the-spheres", disc: 1, number: 5, title: "The Rose", composers: ["odonnell", "salvatori", "mccartney"], seconds: 324 },
+  { id: "music-of-the-spheres-06", release: "music-of-the-spheres", disc: 1, number: 6, title: "The Ecstasy", composers: ["odonnell", "salvatori"], seconds: 399 },
+  { id: "music-of-the-spheres-07", release: "music-of-the-spheres", disc: 1, number: 7, title: "The Prison", composers: ["odonnell", "salvatori", "mccartney"], seconds: 388 },
+  { id: "music-of-the-spheres-08", release: "music-of-the-spheres", disc: 1, number: 8, title: "The Hope", composers: ["odonnell", "salvatori", "mccartney"], seconds: 468 },
 ];

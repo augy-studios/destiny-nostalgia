@@ -497,6 +497,21 @@ function testAdditions() {
   const numbered = newSongFrom(tagged("a.mp3", { title: "B", track: 1001, disc: 100 }));
   assert.deepEqual([numbered.number, numbered.disc], [null, null]);
 
+  // Music of the Spheres, whatever the album is called, and not Destiny's
+  // excerpts from the same songs.
+  for (const album of ["", "Music of the Spheres", "Destiny: Music of the Spheres", "The Music of Destiny, Volume 1 (Original Game Soundtrack)"]) {
+    for (const [title, number, seconds, id] of [["The Ecstasy", 6, 399, "music-of-the-spheres-06"], ["The Hope", 8, 468, "music-of-the-spheres-08"], ["Excerpt from The Hope", 11, 136, "destiny-03"]]) {
+      const path = `${String(number).padStart(2, "0")} ${title}.mp3`;
+      const found = matchFile({ path, tags: { ...NO_TAGS, title, album, track: number }, seconds });
+      if (!(id === "destiny-03" && album.includes("Spheres"))) {
+        assert.deepEqual([found.trackId, album], [id, album]);
+      }
+    }
+  }
+  assert.equal(matchFile({ path: "06 The Ecstasy.mp3", tags: NO_TAGS, seconds: 399 }).trackId, "music-of-the-spheres-06");
+  assert.equal(matchFile({ path: "08 The Hope.mp3", tags: NO_TAGS, seconds: 468 }).trackId, "music-of-the-spheres-08");
+  assert.ok(matchFile({ path: "The Ecstacy.mp3", tags: NO_TAGS, seconds: 399 }).suggestions.includes("music-of-the-spheres-06"));
+
   // Somebody with the same surname is somebody else, unless it's an initial.
   for (const name of ["Christopher Johnson", "Paula Johnson", "Michelle Salvatori", "Mark O'Donnell", "David Grey"]) {
     const [person] = composersInText(name);

@@ -7,7 +7,7 @@
 // The additions, as the server hands them out:
 //
 //   { composers: [{ id, name }],
-//     releases:  [{ slug, name, game, year }],
+//     releases:  [{ slug, name, game, year (or null: not asked) }],
 //     tracks:    [{ id, release, disc, number, title, composers, seconds }],
 //     credits:   [{ track_id, composer }] }
 //

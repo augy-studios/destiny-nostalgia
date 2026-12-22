@@ -204,12 +204,15 @@ async function releaseOf(body, catalogue, admin) {
     throw new HttpError(400, "bad_game", "Say whether it's from Destiny 1 or Destiny 2.");
   }
   const nextYear = new Date().getUTCFullYear() + 1;
-  const year = cleanNumber(body.new_release.year, FIRST_YEARS[game], nextYear, `The year has to be between ${FIRST_YEARS[game]} and ${nextYear} for that game.`);
+  let { year } = body.new_release;
+  if (year !== null) {
+    year = cleanNumber(year, FIRST_YEARS[game], nextYear, `The year has to be between ${FIRST_YEARS[game]} and ${nextYear} for that game.`);
+  }
   const sameRelease = catalogue.releases.find((candidate) => {
     return isSameName(candidate.name, name);
   });
   if (sameRelease !== undefined) {
-    throw new HttpError(409, "release_exists", `${sameRelease.name} (${sameRelease.year}) is on the list already. Choose it there instead.`);
+    throw new HttpError(409, "release_exists", `${sameRelease.name} is on the list already. Choose it there instead.`);
   }
   const takenSlugs = catalogue.releases.map((candidate) => {
     return candidate.slug;
@@ -220,7 +223,7 @@ async function releaseOf(body, catalogue, admin) {
 }
 
 // { action: "add-track", title, composers (names), seconds, disc, number,
-// release or new_release { name, game, year } }: a song we don't have.
+// release or new_release { name, game, year (or null) } }: a song we don't have.
 export async function addTrack(body, admin) {
   const additions = await requireAdditions();
   const catalogue = mergedCatalogue(additions);

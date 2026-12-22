@@ -3,7 +3,8 @@
 // server and the admin upload page load. Pure data: no DOM, no fetch.
 //
 // Ids and slugs are stored in games, replays and share links, so never rename
-// one. A composer or a release may be added at the end.
+// one. A composer or a release may be added at the end: raise
+// NEWEST_POINTS_VERSION in js/games/soundtrack.js with it.
 //
 // A composer: { id, name, aliases } (aliases: other spellings, for the
 // suggestions as the player types and for reading an MP3's own tags).
@@ -41,14 +42,19 @@ export const COMPOSERS = [
 // A release, the "which DLC is it from" answers:
 //   slug, name    the stored id and the words on the button
 //   game          "d1" or "d2"
-//   year          the year its soundtrack came out
-//   releasedOn    the day its soundtrack came out
+//   year          the year its soundtrack came out, or null when there is no
+//                 single one: then the year isn't asked. Music of the Spheres
+//                 was planned for 2014, leaked in 2017, first sold in 2018
+//                 (with a set of records) and reached streaming in 2025
+//   releasedOn    the day its soundtrack came out, or null as well
 //   avoidYears    other years a player could fairly give (the DLC itself came
 //                 out earlier, say): never offered beside this release.
 //                 The Taken King's album has music from The Dark Below
 //                 (2014), the three from 2018 and 2019 with 2025 only reached
 //                 streaming then, and Legacy of the Past and Monument of
-//                 Triumph gather music from older seasons and events
+//                 Triumph gather music from older seasons and events. Music
+//                 of the Spheres and Destiny (2014) share recordings: Destiny
+//                 has excerpts from The Hope and The Ecstasy
 //   cover         the soundtrack's cover art, shown once a track is locked in
 export const RELEASES = [
   { slug: "destiny", name: "Destiny", game: "d1", year: 2014, releasedOn: "2014-09-26", avoidYears: [], cover: "/images/soundtrack/destiny.webp" },
@@ -70,4 +76,5 @@ export const RELEASES = [
   { slug: "the-edge-of-fate", name: "The Edge of Fate", game: "d2", year: 2025, releasedOn: "2025-07-15", avoidYears: [], cover: "/images/soundtrack/the-edge-of-fate.webp" },
   { slug: "legacy-of-the-past", name: "Legacy of the Past", game: "d2", year: 2025, releasedOn: "2025-09-18", avoidYears: [2022, 2023, 2024], cover: "/images/soundtrack/legacy-of-the-past.webp" },
   { slug: "monument-of-triumph", name: "Monument of Triumph", game: "d2", year: 2026, releasedOn: "2026-06-09", avoidYears: [2015, 2018, 2019, 2020, 2021, 2022], cover: "/images/soundtrack/monument-of-triumph.webp" },
+  { slug: "music-of-the-spheres", name: "Music of the Spheres", game: "d1", year: null, releasedOn: null, avoidYears: [2014], cover: "/images/soundtrack/music-of-the-spheres.webp" },
 ];

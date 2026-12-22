@@ -36,7 +36,7 @@ export const icons = {
   pause: svg(`<path d="M8 5v14M16 5v14"/>`),
   stepBack: svg(`<path d="M6 5v14"/><path d="M19 5.5v13L9 12l10-6.5Z"/>`),
   stepForward: svg(`<path d="M18 5v14"/><path d="M5 5.5v13L15 12 5 5.5Z"/>`),
-  replay: svg(`<path d="M4 11a8 8 0 1 1 2.3 5.7"/><path d="M4 5v6h6"/><path d="M10.5 9.5v5l4-2.5-4-2.5Z"/>`),
+  replay: svg(`<path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5"/><path d="M20 4v4.5h-4.5"/>`),
   undo: svg(`<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>`),
   refresh: svg(`<path d="M20 11a8 8 0 0 0-14.3-4.3L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15.5"/><path d="M20 20v-4.5h-4.5"/>`),
 

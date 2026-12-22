@@ -11,6 +11,10 @@
 // - The game is asked only when both games have music to play (see g below).
 //   When it is not, its points are shared out among the other parts, so a
 //   perfect answer is always 1000.
+// - The year is asked only when all four releases on offer have one. Music of
+//   the Spheres has none everybody would agree on. If only its own tracks left
+//   the year out, that would give them away, so it goes for every question it
+//   is offered in. The points are shared out in the same way.
 // - There is no time limit, but the engine's speed factor counts. A track's
 //   clock runs only while it is open (isTurnOpen).
 //
@@ -22,7 +26,7 @@
 // The context ("stored data with short keys"). It is kept in saved games,
 // replays and share links, so its keys never change:
 //
-//   { v: 1, p: <points version>, g: <whether the game is asked>, q: [ question, ... ],
+//   { v: 1, p: <1 to NEWEST_POINTS_VERSION>, g: <whether the game is asked>, q: [ question, ... ],
 //     x: { m: [[id, name], ...], r: [[slug, name, game], ...] } }
 //
 //   q   the questions, each one:
@@ -32,7 +36,8 @@
 //             or an opaque token starting "~" as the page gets it. The rules
 //             treat it as text and never look inside
 //         r   the four release slugs, the right one first
-//         y   the four years, in the same order as r
+//         y   the four years, in the same order as r, or null when the year
+//             is not asked
 //         m   the ids of the track's composers
 //
 //   x   only there when an admin has added to the list
@@ -59,10 +64,17 @@ export const QUESTIONS = 10;
 export const OPTIONS = 4;
 const CONTEXT_VERSION = 1;
 const POINTS_VERSION = 1;
-// The points version of a context that brings names along (x below). The
-// points are the same, but a page from before there was an x can't read it,
-// and this makes it say "reload" instead of "something's wrong".
-const POINTS_VERSION_WITH_ADDED = 2;
+// What new contexts say as their p. The points have never changed, but a page
+// kept from before can't read every new context, and a p it doesn't know makes
+// it say "reload" instead of "something's wrong". So raise this for a new
+// release or composer in the catalogue, and for a new kind of context:
+//   2   contexts can bring names along (x)
+//   3   Music of the Spheres, and questions without a year
+const NEWEST_POINTS_VERSION = 3;
+// One in how many questions offers a release without a year as a wrong answer,
+// when it could. Rare, because the year isn't asked then, but not never, or
+// seeing one would mean it is the answer.
+const UNDATED_DECOY_ONE_IN = 4;
 // The most composers a context brings along, so it stays small.
 const MOST_ADDED_COMPOSERS = 60;
 // The shape of an added composer's id or release's slug.
@@ -245,12 +257,21 @@ function chooseTracks(shuffledTracks) {
 }
 
 // Whether two releases may be offered side by side: they came out in different
-// years, and neither one's year could fairly be given for the other.
+// years, and neither one's year could fairly be given for the other. A release
+// without a year (null) has none to clash with.
 function canStandTogether(first, second) {
-  if (first.year === second.year) {
+  const haveSameYear = first.year !== null && first.year === second.year;
+  if (first.slug === second.slug || haveSameYear) {
     return false;
   }
   return !first.avoidYears.includes(second.year) && !second.avoidYears.includes(first.year);
+}
+
+// Whether every one of some releases has a year.
+function haveAllYears(releases) {
+  return releases.every((release) => {
+    return release.year !== null;
+  });
 }
 
 // Every way to add `count` of the candidates to the releases already offered
@@ -281,6 +302,8 @@ function setsToAdd(offered, candidates, count) {
 // counting gives nothing away. Otherwise as many as can be are from the
 // answer's game (Destiny 1 has too few releases to fill all four). Some
 // releases fit in only a few sets, so every set is worked out and one drawn.
+// Sets with a release without a year are drawn less often (see
+// UNDATED_DECOY_ONE_IN), unless the answer has none itself.
 // releases is every release there is.
 function decoysFor(answer, releases, isGameAsked, randomNumbers) {
   const sameGame = releases.filter((release) => {
@@ -301,7 +324,17 @@ function decoysFor(answer, releases, isGameAsked, randomNumbers) {
       }
     }
     if (sets.length > 0) {
-      return sets[randomInteger(randomNumbers, sets.length)];
+      const datedSets = sets.filter(haveAllYears);
+      let drawnFrom = sets;
+      if (answer.year !== null && datedSets.length > 0 && datedSets.length < sets.length) {
+        drawnFrom = datedSets;
+        if (randomInteger(randomNumbers, UNDATED_DECOY_ONE_IN) === 0) {
+          drawnFrom = sets.filter((set) => {
+            return !haveAllYears(set);
+          });
+        }
+      }
+      return drawnFrom[randomInteger(randomNumbers, drawnFrom.length)];
     }
     sameGameCount -= 1;
   }
@@ -338,9 +371,12 @@ export function buildContext(files, tracks, seed, added = NOTHING_ADDED) {
     question.r = offered.map((offeredRelease) => {
       return offeredRelease.slug;
     });
-    question.y = offered.map((offeredRelease) => {
-      return offeredRelease.year;
-    });
+    question.y = null;
+    if (haveAllYears(offered)) {
+      question.y = offered.map((offeredRelease) => {
+        return offeredRelease.year;
+      });
+    }
     question.m = track.composers.slice();
     return question;
   });
@@ -350,11 +386,10 @@ export function buildContext(files, tracks, seed, added = NOTHING_ADDED) {
   if (hasShortOptions) {
     return null;
   }
-  const context = { v: CONTEXT_VERSION, p: POINTS_VERSION, g: isGameAsked, q: questions };
+  const context = { v: CONTEXT_VERSION, p: NEWEST_POINTS_VERSION, g: isGameAsked, q: questions };
   const extras = extrasOf(questions, added);
   if (extras !== null) {
     context.x = extras;
-    context.p = POINTS_VERSION_WITH_ADDED;
   }
   return context;
 }
@@ -449,6 +484,19 @@ function readExtras(extras) {
   };
 }
 
+// Whether a stored question's years are four different ones, or null for none.
+function areGoodYears(years) {
+  if (years === null) {
+    return true;
+  }
+  if (!isListOfDifferent(years) || years.length !== OPTIONS) {
+    return false;
+  }
+  return years.every((year) => {
+    return Number.isInteger(year) && year >= 2014 && year <= 2100;
+  });
+}
+
 // Whether a stored question can be trusted: every key there, the right shape,
 // and only releases and composers the catalogue or the context's x knows.
 function isSoundQuestion(raw, added) {
@@ -461,16 +509,13 @@ function isSoundQuestion(raw, added) {
   if (!isClipReference(raw.c) && !PICTURE_TOKEN.test(raw.c)) {
     return false;
   }
-  if (!isListOfDifferent(raw.r) || raw.r.length !== OPTIONS || !isListOfDifferent(raw.y) || raw.y.length !== OPTIONS) {
+  if (!isListOfDifferent(raw.r) || raw.r.length !== OPTIONS) {
     return false;
   }
   const hasKnownReleases = raw.r.every((slug) => {
     return findRelease(slug, added) !== undefined;
   });
-  const hasGoodYears = raw.y.every((year) => {
-    return Number.isInteger(year) && year >= 2014 && year <= 2100;
-  });
-  if (!hasKnownReleases || !hasGoodYears || !isListOfDifferent(raw.m) || raw.m.length === 0) {
+  if (!hasKnownReleases || !areGoodYears(raw.y) || !isListOfDifferent(raw.m) || raw.m.length === 0) {
     return false;
   }
   return raw.m.every((composerId) => {
@@ -490,9 +535,10 @@ function yearOptions(years) {
 // Builds one question as the game keeps it while playing, from a checked
 // question of the context:
 //   trackId, title, clip   as stored
-//   answerRelease, answerYear   the right release (from the catalogue) and year
+//   answerRelease, answerYear   the right release (from the catalogue) and
+//                          year (null when the year is not asked)
 //   game, release, year    the options, { o: values, k: index of the right
-//                          one }; game is null when it is not asked
+//                          one }; game and year are null when not asked
 //   composers              the ids of the track's composers
 //   added                  what the game brought along besides the catalogue
 function questionState(raw, added, isGameAsked, randomNumbers) {
@@ -501,15 +547,21 @@ function questionState(raw, added, isGameAsked, randomNumbers) {
   if (isGameAsked) {
     gameOptions = { o: GAME_IDS.slice(), k: GAME_IDS.indexOf(answerRelease.game) };
   }
+  let answerYear = null;
+  let years = null;
+  if (raw.y !== null) {
+    answerYear = raw.y[0];
+    years = yearOptions(raw.y);
+  }
   return {
     trackId: raw.i,
     title: raw.t,
     clip: raw.c,
     answerRelease: answerRelease,
-    answerYear: raw.y[0],
+    answerYear: answerYear,
     game: gameOptions,
     release: optionsOf(raw.r, randomNumbers),
-    year: yearOptions(raw.y),
+    year: years,
     composers: raw.m.slice(),
     added: added,
   };
@@ -617,7 +669,7 @@ const game = {
     if (hasNoQuestions || context.q.length > 30) {
       throw new Error("This game's questions didn't load. Reload the page and try again.");
     }
-    if (context.p !== POINTS_VERSION && context.p !== POINTS_VERSION_WITH_ADDED) {
+    if (!Number.isInteger(context.p) || context.p < 1 || context.p > NEWEST_POINTS_VERSION) {
       throw new Error("This game is newer than the version of the site you have open. Reload the page to update.");
     }
     const added = readExtras(context.x);
@@ -944,6 +996,17 @@ export function composerChipsHtml(question, picks, isMarked, isLive) {
   return `<ul class="st-chips" aria-label="Picked composers">${items}</ul>`;
 }
 
+// What a track is from, in the parts a line of text joins together: its
+// release, its game's name, and the year when it was asked.
+export function originOf(question) {
+  const { name, game: gameId } = question.answerRelease;
+  const origin = [name, GAME_NAMES[gameId]];
+  if (question.answerYear !== null) {
+    origin.push(String(question.answerYear));
+  }
+  return origin;
+}
+
 // The panel shown once a track is locked in: the cover, what the track was
 // and the points for it.
 export function revealHtml(question, mark) {
@@ -958,7 +1021,7 @@ export function revealHtml(question, mark) {
         <div class="ft-reveal-body">
           <p class="section-label">It was</p>
           <h3 class="ft-reveal-name">${escapeText(question.title)}</h3>
-          <p class="ft-reveal-meta">${escapeText(release.name)} · ${GAME_NAMES[release.game]} · ${question.answerYear}</p>
+          <p class="ft-reveal-meta">${escapeText(originOf(question).join(" · "))}</p>
           <p class="ft-reveal-meta">By ${escapeText(composerNamesText(question.composers, question.added))}</p>
           <p class="ft-reveal-score"><strong>${mark.base}</strong> out of 1,000 for this track, before the speed bonus.</p>
         </div>

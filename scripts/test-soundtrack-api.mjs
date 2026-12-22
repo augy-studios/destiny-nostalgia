@@ -760,6 +760,8 @@ await check("additions: a song that fails halfway shows nowhere, and works the s
   assert.equal(halfway.tracks.length, TRACKS.length);
   await post({ ...NEW_SONG, new_release: { ...NEW_SONG.new_release, year: 2026 } });
   assert.deepEqual((await soundtrackCatalogue()).added.releases.map((release) => { return release.year; }), [2026]);
+  await post({ ...NEW_SONG, new_release: { name: "Undated", game: "d1", year: null } });
+  assert.deepEqual((await soundtrackCatalogue()).added.releases.map((release) => { return release.year; }), [2026, null]);
 });
 
 await check("additions: without migration 017 the rest works and adding says so", async () => {

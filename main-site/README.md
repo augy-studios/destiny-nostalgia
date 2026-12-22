@@ -432,6 +432,11 @@ the player answers any of:
   equal share.
 - The game part is asked only when songs of both games are uploaded. Until
   then its points go to the other parts, so a perfect track is always 1000.
+- The year is left out when one of the four releases has no clear year (`year:
+  null` in the catalogue, or a new release added without one). Only Music of
+  the Spheres has none so far. It goes for every question such a release is
+  offered in, not just its own tracks, or a missing year would give them away.
+  As a wrong answer it comes up in about one question in four.
 - The four releases are from four different years, and the years on offer are
   exactly theirs. When the game is asked, two are from each game. The wrong
   ones come from the whole catalogue, uploaded or not. A release's
@@ -468,9 +473,12 @@ A game made while there are additions carries their names in its context
 (`x`), so it plays the same after they are changed or removed. To ship an
 addition with the site, put it in the catalogue files under the id it has in
 the table; its row is then ignored.
-Such a context has points version 2 instead of 1, so a page from before there
-were additions asks for a reload. A new release can't be older than its game's
-first soundtrack (2014, or 2017 for Destiny 2).
+A new release can't be older than its game's first soundtrack (2014, or 2017
+for Destiny 2). Its year can be left empty, and then it isn't asked.
+
+A page kept from before an update doesn't know a new release or composer, so
+raise `NEWEST_POINTS_VERSION` in `js/games/soundtrack.js` when the catalogue
+gets one: the old page then asks for a reload.
 
 **Clips.** An MP3 is a row of small frames, so the upload page notes where
 each second starts and how loud it is. The server picks a moment that isn't

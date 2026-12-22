@@ -53,8 +53,9 @@ function webpSizeOf(bytes) {
 
 // True when the candidate may stand beside the answer as a wrong one: another
 // release from another year, and neither one's year would be fair for the other.
+// One without a year is left out here: every release has to do without those.
 function canStandBeside(answer, candidate) {
-  if (candidate.slug === answer.slug || candidate.year === answer.year) {
+  if (candidate.slug === answer.slug || candidate.year === null || candidate.year === answer.year) {
     return false;
   }
   return !answer.avoidYears.includes(candidate.year) && !candidate.avoidYears.includes(answer.year);
@@ -103,6 +104,10 @@ check("releases have unique slugs and names, a game, and a year that matches the
   for (const release of RELEASES) {
     assert.match(release.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
     assert.ok(release.game === "d1" || release.game === "d2", release.slug);
+    if (release.year === null) {
+      assert.equal(release.releasedOn, null, `${release.slug} has a day but no year`);
+      continue;
+    }
     assert.match(release.releasedOn, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(new Date(`${release.releasedOn}T00:00:00Z`).toISOString().slice(0, 10), release.releasedOn);
     assert.equal(Number(release.releasedOn.slice(0, 4)), release.year, release.slug);

@@ -20,6 +20,7 @@ import {
   marking,
   PART_LABELS,
   PARTS,
+  originOf,
   partsOf,
   partStatusHtml,
   pickCountOf,
@@ -51,7 +52,7 @@ export function rulesHtml(definition) {
       <li><strong>${PART_LABELS.composers}</strong>: who wrote it? (${WEIGHTS.composers})</li>
     </ul>
     <p>For the composers, start typing a name and pick it from the list. Most tracks have a few, and we'll tell you how many you can pick. Each one you get right earns you an equal share of the points. If you change your mind, take a name off and pick someone else.</p>
-    <p>Answer at least one of these to lock in a track. After that, have a go at as many as you like, because <strong>a wrong answer never loses you points</strong>. You just don't get anything for it. If all the music we have is from one game, we skip that question and share its points out among the rest, so a perfect track is always worth 1,000.</p>
+    <p>Answer at least one of these to lock in a track. After that, have a go at as many as you like, because <strong>a wrong answer never loses you points</strong>. You just don't get anything for it. Sometimes we skip a question: the game when all our music is from the same one, and the year when one of the four releases doesn't have a clear one. Its points are shared out among the rest, so a perfect track is always worth 1,000.</p>
     <p>There's no time limit, but being quick pays off. Your speed bonus starts at ×1.5 and drops to ×1.0 by ${targetSeconds} seconds, then slowly sinks to ×0.5. The clock waits for the first track's music to load, and it pauses while you're reading each answer. Each track is worth a bit more than the one before, and there are ten in a game.</p>
     <p>Turn your sound up before you start.</p>`;
 }
@@ -95,7 +96,7 @@ export function summaryHtml(run) {
       const cells = PARTS.map((part) => {
         return summaryCellHtml(resultOf(mark, part));
       }).join("");
-      return `<tr><td>${clipButtonHtml(question, turnIndex)}</td><td><span class="ft-sum-name">${escapeHtml(question.title)}</span><span class="ft-sum-line">${escapeHtml(question.answerRelease.name)}, ${question.answerYear}</span></td>${cells}<td class="num">${mark.base}</td></tr>`;
+      return `<tr><td>${clipButtonHtml(question, turnIndex)}</td><td><span class="ft-sum-name">${escapeHtml(question.title)}</span><span class="ft-sum-line">${escapeHtml(originOf(question).join(", "))}</span></td>${cells}<td class="num">${mark.base}</td></tr>`;
     })
     .join("");
   const headings = PARTS.map((part) => {
