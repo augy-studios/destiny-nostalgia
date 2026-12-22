@@ -16,18 +16,25 @@ const BROKEN_STORAGE_KEY = "destinycorridors.fishing.journal.broken";
 // may have been started over since).
 export const JOURNAL_WEATHER_STORAGE_KEY = "destinycorridors.fishing.journalWeather";
 
+// A copy of our own fish's entries, for the same reason: the game from before
+// they arrived drops every fish it doesn't know when it rewrites the journal.
+export const JOURNAL_OWN_FISH_STORAGE_KEY = "destinycorridors.fishing.journalOwnFish";
+
 // How each badge is earned. kind "species" counts different fish from the
-// listed rarities and ponds, "total" counts every catch, "large" counts fish
+// listed rarities and ponds: the fish from Destiny 2, or our own with isOurs
+// (so a badge someone has earned stays earned). "total" counts every catch, "large" counts fish
 // of 18 kg or more. Badges with steps unlock one step at a time.
 export const BADGES = [
-  { id: "edz-angler", title: "EDZ Angler", description: "Catch every Rare or better fish in the Outskirts.", kind: "species", pondId: "edz", rarities: ["rare", "legendary", "exotic"] },
-  { id: "nessus-angler", title: "Nessus Angler", description: "Catch every Rare or better fish in the Cistern.", kind: "species", pondId: "nessus", rarities: ["rare", "legendary", "exotic"] },
-  { id: "throne-world-angler", title: "Throne World Angler", description: "Catch every Rare or better fish in the Miasma.", kind: "species", pondId: "throne-world", rarities: ["rare", "legendary", "exotic"] },
-  { id: "uncommon-angler", title: "Uncommon Angler", description: "Catch every Uncommon fish.", kind: "species", pondId: null, rarities: ["uncommon"] },
-  { id: "rare-angler", title: "Rare Angler", description: "Catch every Rare fish.", kind: "species", pondId: null, rarities: ["rare"] },
-  { id: "legendary-angler", title: "Legendary Angler", description: "Catch every Legendary fish.", kind: "species", pondId: null, rarities: ["legendary"] },
-  { id: "exotic-angler", title: "Exotic Angler", description: "Catch every Exotic fish.", kind: "species", pondId: null, rarities: ["exotic"] },
-  { id: "gotta-hook-em-all", title: "Gotta Hook 'Em All", description: "Catch every kind of fish.", kind: "species", pondId: null, rarities: ["uncommon", "rare", "legendary", "exotic"] },
+  { id: "edz-angler", title: "EDZ Angler", description: "Catch every Rare or better Destiny 2 fish in the Outskirts.", kind: "species", pondId: "edz", rarities: ["rare", "legendary", "exotic"] },
+  { id: "nessus-angler", title: "Nessus Angler", description: "Catch every Rare or better Destiny 2 fish in the Cistern.", kind: "species", pondId: "nessus", rarities: ["rare", "legendary", "exotic"] },
+  { id: "throne-world-angler", title: "Throne World Angler", description: "Catch every Rare or better Destiny 2 fish in the Miasma.", kind: "species", pondId: "throne-world", rarities: ["rare", "legendary", "exotic"] },
+  { id: "uncommon-angler", title: "Uncommon Angler", description: "Catch every Uncommon fish from Destiny 2.", kind: "species", pondId: null, rarities: ["uncommon"] },
+  { id: "rare-angler", title: "Rare Angler", description: "Catch every Rare fish from Destiny 2.", kind: "species", pondId: null, rarities: ["rare"] },
+  { id: "legendary-angler", title: "Legendary Angler", description: "Catch every Legendary fish from Destiny 2.", kind: "species", pondId: null, rarities: ["legendary"] },
+  { id: "exotic-angler", title: "Exotic Angler", description: "Catch every Exotic fish from Destiny 2.", kind: "species", pondId: null, rarities: ["exotic"] },
+  { id: "gotta-hook-em-all", title: "Gotta Hook 'Em All", description: "Catch all 32 fish from Destiny 2.", kind: "species", pondId: null, rarities: ["uncommon", "rare", "legendary", "exotic"] },
+  { id: "fish-out-of-lore", title: "Fish Out of Lore", description: "Catch every one of our own fish, Exotics aside.", kind: "species", pondId: null, rarities: ["uncommon", "rare", "legendary"], isOurs: true },
+  { id: "world-drop", title: "World Drop", description: "Catch different Exotic fish of our own.", kind: "species", pondId: null, rarities: ["exotic"], isOurs: true, steps: [1, 5, 10, 21] },
   { id: "hook-line-sinker", title: "Hook, Line, Sinker", description: "Catch fish, again and again.", kind: "total", steps: [1, 10, 25, 50, 100] },
   { id: "bigger-tank", title: "We're Gonna Need a Bigger Tank", description: "Catch fish of 18 kg or more.", kind: "large", steps: [1, 5, 10, 25, 50] },
 ];
@@ -36,7 +43,7 @@ export const BADGES = [
 function badgeFishIds(badge) {
   const ids = [];
   for (const fish of FISH) {
-    if (!badge.rarities.includes(fish.rarity)) {
+    if (!badge.rarities.includes(fish.rarity) || fish.isFromGame === (badge.isOurs === true)) {
       continue;
     }
     if (badge.pondId !== null && !fish.ponds.includes(badge.pondId)) {
@@ -209,7 +216,48 @@ export function createJournal({ storage } = {}) {
       return;
     }
     data = cleaned;
+    restoreOwnFish();
     restoreWeather();
+  }
+
+  // Puts back any of our own fish an older copy of the game dropped, from the
+  // separate copy (JOURNAL_OWN_FISH_STORAGE_KEY). The total still counts their
+  // catches then, so only as many come back as the total has room for: after
+  // the journal was started over there is none.
+  function restoreOwnFish() {
+    let saved = null;
+    try {
+      saved = JSON.parse(store.getItem(JOURNAL_OWN_FISH_STORAGE_KEY));
+    } catch (error) {
+      saved = null;
+    }
+    if (!isPlainObject(saved)) {
+      return;
+    }
+    let room = data.totalCount;
+    for (const fishId of Object.keys(data.fish)) {
+      room -= data.fish[fishId].count;
+    }
+    for (const fishId of Object.keys(saved)) {
+      const fish = fishById(fishId);
+      const entry = cleanEntry(saved[fishId]);
+      if (fish === null || fish.isFromGame || entry === null || data.fish[fishId] || entry.count > room) {
+        continue;
+      }
+      data.fish[fishId] = entry;
+      room -= entry.count;
+    }
+  }
+
+  // Writes the separate copy of our own fish.
+  function saveOwnFish() {
+    const copies = {};
+    for (const fishId of Object.keys(data.fish)) {
+      if (!fishById(fishId).isFromGame) {
+        copies[fishId] = data.fish[fishId];
+      }
+    }
+    store.setItem(JOURNAL_OWN_FISH_STORAGE_KEY, JSON.stringify(copies));
   }
 
   // Fills in any firstWeather the journal lost from the separate copy
@@ -256,6 +304,7 @@ export function createJournal({ storage } = {}) {
     }
     try {
       store.setItem(JOURNAL_STORAGE_KEY, JSON.stringify(data));
+      saveOwnFish();
       saveWeather();
       isSaveWorking = true;
     } catch (error) {
@@ -272,7 +321,7 @@ export function createJournal({ storage } = {}) {
 
   // Another tab changed the journal: read it again and tell the listeners.
   function handleStorageEvent(event) {
-    if (event.key !== JOURNAL_STORAGE_KEY && event.key !== JOURNAL_WEATHER_STORAGE_KEY && event.key !== null) {
+    if (![JOURNAL_STORAGE_KEY, JOURNAL_OWN_FISH_STORAGE_KEY, JOURNAL_WEATHER_STORAGE_KEY, null].includes(event.key)) {
       return;
     }
     load();
@@ -307,15 +356,23 @@ export function createJournal({ storage } = {}) {
 
   // Works out one badge from the current data.
   function badgeState(badge) {
+    let count = data.totalCount;
     if (badge.kind === "species") {
       const ids = badgeFishIds(badge);
       const caught = countCaught(ids);
+      if (badge.steps !== undefined) {
+        return steppedState(badge, caught);
+      }
       return { id: badge.id, title: badge.title, description: badge.description, progress: caught, goal: ids.length, stepIndex: Number(caught >= ids.length), stepCount: 1, isDone: caught >= ids.length };
     }
-    let count = data.totalCount;
     if (badge.kind === "large") {
       count = data.largeCount;
     }
+    return steppedState(badge, count);
+  }
+
+  // The state of a badge with steps, `count` along.
+  function steppedState(badge, count) {
     const steps = stepProgress(badge.steps, count);
     return { id: badge.id, title: badge.title, description: badge.description, progress: steps.progress, goal: steps.goal, stepIndex: steps.stepIndex, stepCount: badge.steps.length, isDone: steps.stepIndex >= badge.steps.length };
   }
@@ -454,6 +511,7 @@ export function createJournal({ storage } = {}) {
       if (store !== null && !isReadOnly) {
         try {
           store.removeItem(JOURNAL_STORAGE_KEY);
+          store.removeItem(JOURNAL_OWN_FISH_STORAGE_KEY);
           store.removeItem(JOURNAL_WEATHER_STORAGE_KEY);
         } catch (error) {
           isSaveWorking = false;

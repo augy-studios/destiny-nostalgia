@@ -12,6 +12,7 @@
 import { WATER_LEVEL, fractalNoise, makeMesaGeometry, makeRockGeometry, makeStoneMaterial, smoothStep } from "../scene-terrain.js";
 import { placeMany } from "../scene-plants.js";
 import { addMist, countFor, isInFishStrip, isInLandingStrip, pickSpots, shadeColour } from "../scene-parts.js";
+import { addCircuits, addSparks, makeGlowMaterial, makeGlowWriter, pointOnFace } from "../scene-sparks.js";
 
 // The structure is laid out in the pixels of the reference picture (2576 by
 // 1449): the prow's edge stands at PICTURE_CENTRE across, the milk at
@@ -499,46 +500,6 @@ function makeBoxWriter(THREE, random) {
   return { pushBox, finish };
 }
 
-// Collects flat, glowing strips and squares into one geometry. The uv holds
-// how far along its line a point is (metres) and the line's own number, so
-// each can pulse and flicker by itself (see glowMaterial).
-function makeGlowWriter(THREE) {
-  const positions = [];
-  const colours = [];
-  const uvs = [];
-  const indices = [];
-
-  // A strip from `start` to `end`, `width` wide across `sideways`.
-  function pushStrip(start, end, sideways, width, bright, along, number) {
-    const first = positions.length / 3;
-    const length = start.distanceTo(end);
-    for (const corner of [[0, -1], [1, -1], [1, 1], [0, 1]]) {
-      let point = start;
-      if (corner[0] === 1) {
-        point = end;
-      }
-      const reach = (corner[1] * width) / 2;
-      positions.push(point.x + sideways.x * reach, point.y + sideways.y * reach, point.z + sideways.z * reach);
-      colours.push(bright * 0.9, bright, bright * 0.95);
-      uvs.push(along + corner[0] * length, number);
-    }
-    indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
-  }
-
-  // The finished geometry.
-  function finish() {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-    geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colours), 3));
-    geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uvs), 2));
-    geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
-    geometry.computeBoundingSphere();
-    return geometry;
-  }
-
-  return { pushStrip, finish };
-}
-
 // The place in the world that shows at (pictureX, pictureY) of the reference
 // picture from where the player stands, `depth` metres out. The arms are
 // spread a little wider than the picture's, to fill a wide screen.
@@ -706,16 +667,6 @@ function prowFaces(THREE, height, halfDiagonal, topShare) {
   return faces;
 }
 
-// The place on a face for two shares (0 to 1) across and up it, `lift` metres
-// off it.
-function pointOnFace(THREE, face, across, tall, lift) {
-  const taper = 1 + (face.topShare - 1) * tall;
-  return new THREE.Vector3().copy(face.origin)
-    .addScaledVector(face.frame.right, (across - 0.5) * face.width * taper + face.lean * tall)
-    .addScaledVector(face.frame.up, tall * face.height)
-    .addScaledVector(face.frame.out, lift);
-}
-
 // A comb of thin glowing lines side by side, climbing a face together and
 // stepping aside together halfway, `reach` of the face's height long.
 function addComb(THREE, glow, random, face, across, bottom, count, reach) {
@@ -735,46 +686,6 @@ function addComb(THREE, glow, random, face, across, bottom, count, reach) {
     for (let place = 0; place < places.length - 1; place += 1) {
       glow.pushStrip(places[place], places[place + 1], face.frame.right, 0.1, 0.75 - line * 0.05, along, number);
       along = along + places[place].distanceTo(places[place + 1]);
-    }
-  }
-}
-
-// Lays glowing circuit lines over a face: each starts somewhere on it, and
-// runs on in short straight pieces, turning square corners. `region`:
-// { left, right, bottom, top } as shares of the face, and optionally
-// `stride`, how much longer than usual their pieces are. They hang `lift`
-// metres off it, so slabs that stand prouder break them up.
-function addCircuits(THREE, glow, random, face, region, count, lift, width) {
-  let stride = 1;
-  if (region.stride !== undefined) {
-    stride = region.stride;
-  }
-  const { frame } = face;
-  for (let line = 0; line < count; line += 1) {
-    let across = region.left + random() * (region.right - region.left);
-    let tall = region.bottom + random() * random() * (region.top - region.bottom);
-    let isUpward = random() < 0.65;
-    let along = random() * 40;
-    const number = Math.floor(random() * 97);
-    const bright = 0.35 + random() * random() * 1.5;
-    const lineWidth = width * (0.6 + random() * 0.9);
-    const pieces = 3 + Math.floor(random() * 6);
-    for (let piece = 0; piece < pieces; piece += 1) {
-      const start = pointOnFace(THREE, face, across, tall, lift);
-      let sideways = frame.up;
-      if (isUpward) {
-        tall = tall + (0.02 + random() * 0.11) * stride * Math.sign(random() - 0.3);
-        sideways = frame.right;
-      } else {
-        across = across + (0.015 + random() * 0.09) * stride * Math.sign(random() - 0.5);
-      }
-      if (across < 0.02 || across > 0.98 || tall < 0.03 || tall > 0.97) {
-        break;
-      }
-      const end = pointOnFace(THREE, face, across, tall, lift);
-      glow.pushStrip(start, end, sideways, lineWidth, bright, along, number);
-      along = along + start.distanceTo(end);
-      isUpward = !isUpward;
     }
   }
 }
@@ -930,41 +841,6 @@ function bronzeMaterial(THREE, cavern, colour, cap, stain) {
   return addCavernHaze(cavern, material, cap, 0.5);
 }
 
-// What the seams and small lights are drawn with. Slow pulses run along
-// each line; as `charge` climbs in a storm the lines flare and stutter, each
-// in its own time, and a strike lights them all.
-function glowMaterial(THREE, cavern) {
-  const material = new THREE.MeshBasicMaterial({ color: "#ffffff", vertexColors: true, side: THREE.DoubleSide });
-  material.onBeforeCompile = function addPulse(shader) {
-    shader.uniforms.glowTime = cavern.time;
-    shader.uniforms.glowCharge = cavern.charge;
-    shader.uniforms.glowFlash = cavern.flash;
-    shader.vertexShader = [
-      "uniform float glowTime;",
-      "uniform float glowCharge;",
-      "uniform float glowFlash;",
-      "varying float glowPower;",
-    ].join("\n") + "\n" + shader.vertexShader.replace(
-      "#include <fog_vertex>",
-      [
-        "#include <fog_vertex>",
-        "float glowPulse = 0.72 + 0.4 * sin(uv.x * 0.5 - glowTime * 1.3 + uv.y * 2.4);",
-        "float glowTick = floor(glowTime * (7.0 + mod(uv.y, 5.0)));",
-        "float glowSpark = step(0.62, fract(sin(glowTick * 12.9898 + uv.y * 78.233) * 43758.5453));",
-        "glowPower = glowPulse + glowCharge * (0.35 + glowSpark * 2.2) + glowFlash * 2.5;",
-      ].join("\n"),
-    );
-    shader.fragmentShader = "varying float glowPower;\n" + shader.fragmentShader.replace(
-      "#include <color_fragment>",
-      "#include <color_fragment>\ndiffuseColor.rgb *= glowPower * vec3(1.5, 1.75, 1.6);",
-    );
-  };
-  material.customProgramCacheKey = function cacheKey() {
-    return "fishing-vex-glow";
-  };
-  return addCavernHaze(cavern, material, 0.3, 0);
-}
-
 // The great bent pipe that comes out of the right arms and dives into the
 // milk, and a thinner one far left.
 function addPipes(THREE, context, material) {
@@ -1005,7 +881,7 @@ function addStructure(THREE, context, cavern) {
   const bronze = bronzeMaterial(THREE, cavern, "#c99b70", null, 5);
   group.add(new THREE.Mesh(writer.finish(), bronze));
   addPipes(THREE, context, bronze);
-  group.add(new THREE.Mesh(glow.finish(), glowMaterial(THREE, cavern)));
+  group.add(new THREE.Mesh(glow.finish(), addCavernHaze(cavern, makeGlowMaterial(THREE, cavern), 0.3, 0)));
 }
 
 /* ------------------------------------------------------------------ */
@@ -1254,105 +1130,18 @@ const ARCS = [
 ];
 const STRIKE_COUNT = 3;
 
-// One jagged arc as flat ribbons facing the player: a main channel and a few
-// forks, white-hot in the core and cyan in the wide faint band round it.
-function arcGeometry(THREE, random, arc) {
-  const positions = [];
-  const colours = [];
-  const indices = [];
+// The same arcs as places in the world, all just in front of the structure
+// (addSparks in scene-sparks.js draws them).
+function arcPlaces(THREE) {
   const depth = PROW_DEPTH - 12;
-
-  // Adds a ribbon `width` metres wide through `points`.
-  function pushRibbon(points, width, colour) {
-    for (let index = 0; index < points.length; index += 1) {
-      const before = points[Math.max(0, index - 1)];
-      const after = points[Math.min(points.length - 1, index + 1)];
-      const length = Math.max(0.001, Math.hypot(after.x - before.x, after.y - before.y));
-      const sideX = -(after.y - before.y) / length;
-      const sideY = (after.x - before.x) / length;
-      const taper = 0.35 + 0.65 * Math.sin((Math.PI * (index + 0.5)) / points.length);
-      const first = positions.length / 3;
-      for (const side of [-1, 0, 1]) {
-        positions.push(points[index].x + (sideX * side * width * taper) / 2, points[index].y + (sideY * side * width * taper) / 2, points[index].z);
-        let light = 0;
-        if (side === 0) {
-          light = 1;
-        }
-        colours.push(colour[0] * light, colour[1] * light, colour[2] * light);
-      }
-      if (index < points.length - 1) {
-        indices.push(first, first + 1, first + 4, first, first + 4, first + 3, first + 1, first + 2, first + 5, first + 1, first + 5, first + 4);
-      }
-    }
-  }
-
-  // A jagged line between two places: halved again and again, each new
-  // middle knocked aside less than the last.
-  function jaggedLine(start, end, sway, splits) {
-    let points = [start, end];
-    let knock = sway;
-    for (let split = 0; split < splits; split += 1) {
-      const next = [points[0]];
-      for (let index = 1; index < points.length; index += 1) {
-        const middle = new THREE.Vector3().addVectors(points[index - 1], points[index]).multiplyScalar(0.5);
-        middle.x = middle.x + (random() - 0.5) * knock;
-        middle.y = middle.y + (random() - 0.5) * knock;
-        next.push(middle, points[index]);
-      }
-      points = next;
-      knock = knock * 0.55;
-    }
-    return points;
-  }
-
-  const start = pointInPicture(THREE, arc.from[0], arc.from[1], depth);
-  const end = pointInPicture(THREE, arc.to[0], arc.to[1], depth);
-  const middle = pointInPicture(THREE, (arc.from[0] + arc.to[0]) / 2, (arc.from[1] + arc.to[1]) / 2 + arc.bow, depth);
-  const reach = start.distanceTo(end);
-  const main = jaggedLine(start, middle, reach * 0.16, 4).concat(jaggedLine(middle, end, reach * 0.16, 4).slice(1));
-  const channels = [{ points: main, width: arc.width }];
-  for (let fork = 0; fork < 4; fork += 1) {
-    const root = main[3 + Math.floor(random() * (main.length - 6))];
-    const tip = new THREE.Vector3(root.x + (random() - 0.5) * reach * 0.35, root.y + (random() - 0.65) * reach * 0.3, root.z);
-    channels.push({ points: jaggedLine(root, tip, reach * 0.09, 3), width: arc.width * 0.45 });
-  }
-  for (const channel of channels) {
-    pushRibbon(channel.points, channel.width * 5, [0.07, 0.24, 0.26]);
-    pushRibbon(channel.points, channel.width, [2.4, 3.0, 3.0]);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colours), 3));
-  geometry.setIndex(indices);
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-// Builds every arc once, hidden. Returns { strikes, crackles }: lists of
-// { mesh, material }.
-function addArcs(THREE, context) {
-  const { group, random } = context;
-  const strikes = [];
-  const crackles = [];
-  for (let index = 0; index < ARCS.length; index += 1) {
-    const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(arcGeometry(THREE, random, ARCS[index]), material);
-    mesh.visible = false;
-    mesh.renderOrder = 4;
-    group.add(mesh);
-    if (index < STRIKE_COUNT) {
-      strikes.push({ mesh, material });
-    } else {
-      crackles.push({ mesh, material });
-    }
-  }
-  return { strikes, crackles };
-}
-
-// A repeatable number from 0 to 1 for a whole number.
-function hashNumber(value) {
-  const wave = Math.sin(value * 127.1 + 11.7) * 43758.5453;
-  return wave - Math.floor(wave);
+  return ARCS.map(function placeArc(arc) {
+    return {
+      start: pointInPicture(THREE, arc.from[0], arc.from[1], depth),
+      middle: pointInPicture(THREE, (arc.from[0] + arc.to[0]) / 2, (arc.from[1] + arc.to[1]) / 2 + arc.bow, depth),
+      end: pointInPicture(THREE, arc.to[0], arc.to[1], depth),
+      width: arc.width,
+    };
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -1506,7 +1295,7 @@ function addLedge(THREE, context, cavern) {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   group.add(mesh);
-  group.add(new THREE.Mesh(glow.finish(), glowMaterial(THREE, cavern)));
+  group.add(new THREE.Mesh(glow.finish(), addCavernHaze(cavern, makeGlowMaterial(THREE, cavern), 0.3, 0)));
   return ledgeStone.material;
 }
 
@@ -1539,7 +1328,7 @@ export function build(THREE, context) {
   const ledge = addLedge(THREE, context, cavern);
   const ledgeColour = ledge.color.clone();
   const ground = context.terrain.mesh.material[0];
-  const arcs = addArcs(THREE, context);
+  const sparks = addSparks(THREE, context, arcPlaces(THREE), { random: context.random, strikeCount: STRIKE_COUNT });
   // The milk is a lamp of its own: it lights the ledge, the rocks and
   // whatever is reeled in. (Low does without: every light costs each pixel.)
   const milkLight = new THREE.PointLight("#cdf0d6", 0, 13, 1.4);
@@ -1552,30 +1341,18 @@ export function build(THREE, context) {
   if (!context.isToneMappedLater) {
     fallStrength = 0.5;
   }
-  let clock = 0;
-  let storminess = 0;
-  let strikeNumber = 0;
-  let isStriking = false;
 
   // Runs the milk down, pulses the seams and picks the storm's small arcs.
   context.extras.animate = function animate(clockSeconds) {
-    clock = clockSeconds;
     cavern.time.value = clockSeconds;
     cavern.fallTexture.offset.y = (clockSeconds * 0.22) % 1;
-    const tick = Math.floor(clockSeconds * 11);
-    for (let index = 0; index < arcs.crackles.length; index += 1) {
-      const crackle = arcs.crackles[index];
-      // Each has its own second or so of life, now and then, and stutters.
-      const isAwake = hashNumber(Math.floor(clockSeconds * 1.6 + index * 0.37) + index * 31) < 0.4 * storminess;
-      crackle.mesh.visible = clockSeconds > 0 && isAwake && hashNumber(tick + index * 17) < 0.6;
-      crackle.material.opacity = 0.4 + 0.6 * hashNumber(tick * 3 + index);
-    }
+    sparks.animate(clockSeconds);
   };
 
   // Charges the structure in a storm, and turns a strike into an arc
   // between its arms: a new one each time, stuttering as it fades.
   context.extras.setWeather = function setWeather(look) {
-    storminess = look.storminess;
+    sparks.setWeather(look);
     const glow = Math.min(1.4, look.lightningGlow);
     cavern.charge.value = look.storminess * 0.8 + look.wetness * 0.1;
     cavern.flash.value = glow;
@@ -1584,20 +1361,6 @@ export function build(THREE, context) {
     const pale = 1 + 0.6 * look.cloudiness;
     cavern.hazeAmber.value.set(AMBER_TINT[0] * pale, AMBER_TINT[1] * pale, AMBER_TINT[2] * pale);
     cavern.structureCap.value = STRUCTURE_CAP - 0.22 * look.cloudiness;
-    if (glow > 0.02 && !isStriking) {
-      isStriking = true;
-      strikeNumber = strikeNumber + 1;
-    } else if (glow <= 0.02) {
-      isStriking = false;
-    }
-    for (let index = 0; index < arcs.strikes.length; index += 1) {
-      const strike = arcs.strikes[index];
-      const isChosen = isStriking && (strikeNumber % arcs.strikes.length === index || (glow > 0.8 && (strikeNumber + 1) % arcs.strikes.length === index));
-      strike.mesh.visible = isChosen;
-      if (isChosen) {
-        strike.material.opacity = Math.min(1, glow * (0.8 + 0.4 * hashNumber(Math.floor(clock * 24) + index)));
-      }
-    }
     // The lake lights the ledge from below whatever the haze does, so wet
     // rock and mud never sink into black.
     const lift = 1 + 1.1 * look.cloudiness;

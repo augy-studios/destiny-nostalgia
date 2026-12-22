@@ -1,10 +1,10 @@
 // The fishing journal page (/games/fishing/journal): progress for the whole
-// game, the badges, and a grid with one card for each of the 32 fish. A fish
+// game, the badges, and a grid with one card for each fish. A fish
 // that has not been caught shows as a dark shape with "???". Cards open a
 // detail panel. The pictures are small 3D renders made on demand, loaded
 // lazily as the cards scroll into view, with a drawn fish as the fallback.
 
-import { FISH, PONDS, RARITIES, fishById, isUndergroundPond, pondById, rarityById } from "./fish-data.js";
+import { FISH, PONDS, RARITIES, fishById, hasVexWeather, isUndergroundPond, pondById, rarityById } from "./fish-data.js";
 import { isLargeWeight } from "./rules.js";
 import { fishGlyphMarkup, formatWeight } from "./pond-view.js";
 import { escapeHtml } from "../ui.js";
@@ -16,12 +16,27 @@ const FIRST_WEATHER_WORDS = {
   rain: "In the rain",
   storm: "In a thunderstorm",
 };
-// The same for a fish first caught underground.
-const FIRST_WEATHER_WORDS_UNDERGROUND = {
-  clear: "Clear and calm",
+// The same where the rain is Vex milk and the storms are electric.
+const FIRST_WEATHER_WORDS_VEX = {
+  clear: "Clear skies",
   rain: "In dripping Vex milk",
   storm: "In an electric storm",
 };
+
+// The journal's words for the weather ("clear", "rain" or "storm") a fish was
+// first caught in at a pond, or undefined for a weather it doesn't know.
+export function firstWeatherText(weather, pondId) {
+  if (weather === "clear" && isUndergroundPond(pondId)) {
+    return "Clear and calm";
+  }
+  if (hasVexWeather(pondId)) {
+    return FIRST_WEATHER_WORDS_VEX[weather];
+  }
+  return FIRST_WEATHER_WORDS[weather];
+}
+
+// How hard the real fish behind one of our own is to catch, by catchDifficulty.
+const CATCH_WORDS = ["", "Easy to catch", "Takes some know-how", "Hard to catch", "Catch of a lifetime"];
 
 // The colour of the silhouette glyph for a fish not caught yet.
 const SILHOUETTE_COLOUR = "#10161a";
@@ -197,7 +212,7 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
       <section class="fishing-journal-block" aria-labelledby="fishingProgressTitle">
         <h2 class="fishing-block-title" id="fishingProgressTitle">Progress</h2>
         <div class="fishing-progress-grid">
-          <div><h3 class="fishing-block-sub">By pond</h3>${pondRows}<p class="muted fishing-small">Ponds count their 17 everyday fish; Exotics show as a gold star.</p></div>
+          <div><h3 class="fishing-block-sub">By pond</h3>${pondRows}<p class="muted fishing-small">Ponds count their everyday fish; Exotics show as a gold star.</p></div>
           <div><h3 class="fishing-block-sub">By rarity</h3>${rarityRows}</div>
         </div>
       </section>`;
@@ -332,11 +347,7 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
       rows = rows + `<div><dt>First caught</dt><dd>${escapeHtml(formatDate(entry.firstCaughtAt))}</dd></div>`;
       // Weather: the sky the fish was first caught under (older journals
       // don't know it, and then the row is left out).
-      let weatherWords = FIRST_WEATHER_WORDS;
-      if (isUndergroundPond(entry.ponds[0])) {
-        weatherWords = FIRST_WEATHER_WORDS_UNDERGROUND;
-      }
-      const firstWeather = weatherWords[entry.firstWeather];
+      const firstWeather = firstWeatherText(entry.firstWeather, entry.ponds[0]);
       if (firstWeather !== undefined) {
         rows = rows + `<div><dt>Weather</dt><dd>${escapeHtml(firstWeather)}</dd></div>`;
       }
@@ -346,12 +357,18 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
       if (fish.namedAfter) {
         rows = rows + `<div><dt>Named after</dt><dd>${escapeHtml(fish.namedAfter)}</dd></div>`;
       }
+      if (!fish.isFromGame) {
+        rows = rows + `<div><dt>Real fish</dt><dd>${escapeHtml(fish.realFish)}</dd></div>`;
+        rows = rows + `<div><dt>In real life</dt><dd>${escapeHtml(CATCH_WORDS[fish.catchDifficulty])}</dd></div>`;
+      }
     } else {
       rows = rows + `<div><dt>Status</dt><dd>Not caught yet. Keep casting!</dd></div>`;
     }
     rows = `<div><dt>Rarity</dt><dd>${escapeHtml(rarity.name)}</dd></div><div><dt>Found at</dt><dd>${escapeHtml(pondText)}</dd></div>` + rows;
     let noteMarkup = "";
-    if (entry !== null && fish.note) {
+    if (entry !== null && !fish.isFromGame) {
+      noteMarkup = `<p class="fishing-detail-note">You won't find this one in Destiny 2. We made it up.</p>`;
+    } else if (entry !== null && fish.note) {
       noteMarkup = `<p class="fishing-detail-note">${escapeHtml(fish.note)}</p>`;
     }
     return `
@@ -367,10 +384,17 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
   // Draws the whole page.
   function render() {
     const summary = journal.summary();
-    let cards = "";
+    // The fish from Destiny 2, then our own, each under its own heading.
+    let gameCards = "";
+    let ownCards = "";
     for (const fish of FISH) {
-      if (isOnTab(fish)) {
-        cards = cards + cardMarkup(fish);
+      if (!isOnTab(fish)) {
+        continue;
+      }
+      if (fish.isFromGame) {
+        gameCards = gameCards + cardMarkup(fish);
+      } else {
+        ownCards = ownCards + cardMarkup(fish);
       }
     }
     let banner = "";
@@ -395,7 +419,13 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
           <h2 class="fishing-block-title" id="fishingCardsTitle">Fish</h2>
           ${tabsMarkup()}
           <div class="fishing-detail${detailClass}" role="region" aria-label="Fish details"${detailHidden}>${detail}</div>
-          <ul class="fishing-fish-grid" id="fishingJournalPanel" role="tabpanel" aria-labelledby="fishingTab-${escapeHtml(activeTab)}">${cards}</ul>
+          <div id="fishingJournalPanel" role="tabpanel" aria-labelledby="fishingTab-${escapeHtml(activeTab)}">
+            <h3 class="fishing-block-sub" id="fishingGameFishTitle">From Destiny 2</h3>
+            <ul class="fishing-fish-grid" aria-labelledby="fishingGameFishTitle">${gameCards}</ul>
+            <h3 class="fishing-block-sub fishing-own-title" id="fishingOwnFishTitle">Our own</h3>
+            <p class="muted fishing-small">These aren't in Destiny 2. We crossed real fish with Destiny 2 weapons.</p>
+            <ul class="fishing-fish-grid" aria-labelledby="fishingOwnFishTitle">${ownCards}</ul>
+          </div>
         </section>
         <p class="fishing-clear-row"><button class="fishing-clear" type="button">Clear journal</button></p>
       </div>`;

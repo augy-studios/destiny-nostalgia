@@ -7,10 +7,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomSource } from "../main-site/js/engine/seed.js";
 import { activePondId, nextActivityChange } from "../main-site/js/fishing/activity.js";
-import { FISH, fishById, fishForPond, fishForPondAndRarity, isUndergroundPond, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
+import { FISH, ownFishRarity, fishById, fishForPond, fishForPondAndRarity, hasVexWeather, isUndergroundPond, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
 import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fishing/focus-meter.js";
 import { BADGES, JOURNAL_STORAGE_KEY, JOURNAL_WEATHER_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
-import { ACTIVITY_BITE_SCALE, ACTIVITY_SHIFT, FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
+import { biteWeights, ACTIVITY_BITE_SCALE, ACTIVITY_SHIFT, FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
+import { catchWeatherText } from "../main-site/js/fishing/pond-view.js";
+import { firstWeatherText } from "../main-site/js/fishing/journal-view.js";
 import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing/session.js";
 import { judgeFrames, newAdaptation, pixelRatioFor } from "../main-site/js/fishing/scene.js";
 import { PLACE_LOOKS } from "../main-site/js/fishing/ponds/looks.js";
@@ -21,7 +23,7 @@ import { WATER_LEVEL, makeHeightField } from "../main-site/js/fishing/scene-terr
 import { WATER_EVENTS as SCENE_EVENTS, WATER_LOOKS, createWater, onWaterEvent, waterLookFor } from "../main-site/js/fishing/scene-water.js";
 import { createSharedClock } from "../main-site/js/fishing/shared-clock.js";
 import timeHandler from "../main-site/api/now.js";
-import { BLOCK_MILLISECONDS, BLOCK_START_MILLISECONDS, FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, connectWeather, createWeather, flashOf, makePondWeatherPlan, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
+import { BLOCK_MILLISECONDS, BLOCK_START_MILLISECONDS, FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, arrivalAnnouncement, connectWeather, createWeather, flashOf, makePondWeatherPlan, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
 
 const rootFolder = join(dirname(fileURLToPath(import.meta.url)), "..");
 const siteFolder = join(rootFolder, "main-site");
@@ -46,12 +48,15 @@ function scripted(numbers) {
 }
 
 // ---------------------------------------------------------------- 1. data
-assert.equal(FISH.length, 32);
+const GAME_FISH = FISH.filter((fish) => { return fish.isFromGame; });
+const OWN_FISH = FISH.filter((fish) => { return !fish.isFromGame; });
+assert.equal(GAME_FISH.length, 32);
 assert.equal(fishJson.length, 32);
 const GAME_PONDS = ["edz", "nessus", "throne-world"];
 const idSet = new Set();
-for (let index = 0; index < FISH.length; index += 1) {
+for (let index = 0; index < GAME_FISH.length; index += 1) {
   const fish = FISH[index];
+  assert.equal(fish.isFromGame, true, "the game's own fish come first (shared trips count on it)");
   const source = fishJson[index];
   assert.equal(fish.id, source.slug);
   assert.equal(fish.name, source.name);
@@ -106,19 +111,52 @@ const expectedPondFish = {
   },
 };
 for (const pond of PONDS) {
-  assert.equal(fishForPond(pond.id).length, 19);
-  assert.equal(fishForPondAndRarity(pond.id, "uncommon").length, 4);
-  assert.equal(fishForPondAndRarity(pond.id, "rare").length, 8);
-  assert.equal(fishForPondAndRarity(pond.id, "legendary").length, 5);
-  assert.equal(fishForPondAndRarity(pond.id, "exotic").length, 2);
+  // [from Destiny 2, our own] at every pond.
+  const expectedCounts = { uncommon: [4, 9], rare: [8, 9], legendary: [5, 11], exotic: [2, 9] };
+  for (const rarityId of Object.keys(expectedCounts)) {
+    const here = fishForPondAndRarity(pond.id, rarityId);
+    const fromGame = here.filter((fish) => { return fish.isFromGame; }).length;
+    assert.deepEqual([fromGame, here.length - fromGame], expectedCounts[rarityId], pond.id + " " + rarityId);
+  }
   assert.ok(fishForPond(pond.id).some((fish) => { return fish.id === "kheprian-axehead"; }));
   if (!GAME_PONDS.includes(pond.id)) {
     continue;
   }
   for (const rarityId of ["rare", "legendary", "exotic"]) {
-    const names = fishForPondAndRarity(pond.id, rarityId).map((fish) => { return fish.name; });
+    const names = fishForPondAndRarity(pond.id, rarityId).filter((fish) => { return fish.isFromGame; }).map((fish) => { return fish.name; });
     assert.deepEqual(names.slice().sort(), expectedPondFish[pond.id][rarityId].slice().sort(), pond.id + " " + rarityId);
   }
+}
+// Our own fish: after the game's, each a different real fish and weapon, with
+// the weapon's rarity.
+assert.equal(OWN_FISH.length, 82);
+assert.deepEqual(FISH.slice(32), OWN_FISH);
+for (const key of ["id", "name", "realFish", "namedAfter"]) {
+  assert.equal(new Set(OWN_FISH.map((fish) => { return fish[key]; })).size, 82, "no " + key + " twice");
+}
+for (const fish of OWN_FISH) {
+  assert.match(fish.id, /^[a-z0-9-]+$/);
+  assert.ok(!idSet.has(fish.id), fish.id + " is new");
+  assert.ok([1, 2, 3, 4].includes(fish.catchDifficulty), fish.id);
+  assert.ok(["common", "uncommon", "rare", "legendary", "exotic"].includes(fish.weaponRarity), fish.id);
+  assert.ok(fish.ponds.length > 0 && fish.ponds.every((pondId) => { return pondById(pondId) !== null; }), fish.id + " ponds");
+  assert.equal(new Set(fish.ponds).size, fish.ponds.length);
+  assert.ok(rarityById(fish.rarity) !== null, fish.id);
+}
+assert.equal(ownFishRarity("common"), "uncommon");
+assert.equal(ownFishRarity("legendary"), "legendary");
+assert.equal(fishById("troutbreak-perfected").rarity, "exotic");
+assert.equal(fishById("blob-justice").rarity, "legendary");
+{ // Ours never bite more often than Destiny 2's, and the hard ones less often.
+  const exotics = fishForPondAndRarity("edz", "exotic");
+  const weights = biteWeights(exotics);
+  const sumOf = (isFromGame) => {
+    return exotics.reduce((sum, fish, index) => { return sum + (fish.isFromGame === isFromGame ? weights[index] : 0); }, 0);
+  };
+  assert.equal(sumOf(true), 2);
+  assert.ok(Math.abs(sumOf(false) - 2) < 1e-9);
+  const weightOf = (fishId) => { return weights[exotics.findIndex((fish) => { return fish.id === fishId; })]; };
+  assert.ok(weightOf("troutbreak-perfected") > weightOf("the-wardcliff-coelacanth"));
 }
 assert.equal(fishById("kheprian-axehead").note.length > 0, true);
 assert.equal(fishById("vexing-placoderm").note.includes("Ambition"), true);
@@ -674,13 +712,13 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   assert.deepEqual(reloaded.getData(), journal.getData());
   const summary = reloaded.summary();
   assert.equal(summary.speciesCaught, 1);
-  assert.equal(summary.speciesTotal, 32);
+  assert.equal(summary.speciesTotal, FISH.length);
   assert.equal(summary.totalCount, 4);
   assert.equal(summary.largeCount, 1);
   assert.equal(summary.perfectCount, 1);
-  assert.deepEqual(summary.ponds.edz, { found: 1, total: 17 });
-  assert.deepEqual(summary.rarities.uncommon, { found: 1, total: 4 });
-  assert.deepEqual(summary.rarities.exotic, { found: 0, total: 4 });
+  assert.deepEqual(summary.ponds.edz, { found: 1, total: 46 });
+  assert.deepEqual(summary.rarities.uncommon, { found: 1, total: 22 });
+  assert.deepEqual(summary.rarities.exotic, { found: 0, total: 25 });
   journal.clear();
   assert.equal(journal.summary().totalCount, 0);
   assert.equal(createJournal({ storage }).summary().totalCount, 0);
@@ -688,9 +726,9 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
 { // exotics do not count towards pond progress; badges and their steps
   const journal = createJournal({ storage: createFakeStorage() });
   journal.recordCatch(record("aeonian-alpha-betta", 3, false, 1));
-  assert.deepEqual(journal.summary().ponds.edz, { found: 0, total: 17 });
-  assert.deepEqual(journal.summary().rarities.exotic, { found: 1, total: 4 });
-  assert.equal(BADGES.length, 10);
+  assert.deepEqual(journal.summary().ponds.edz, { found: 0, total: 46 });
+  assert.deepEqual(journal.summary().rarities.exotic, { found: 1, total: 25 });
+  assert.equal(BADGES.length, 12);
   const states = journal.badges();
   const byId = {};
   for (const badge of states) {
@@ -711,7 +749,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   assert.equal(byId["bigger-tank"].stepIndex, 0);
   assert.equal(byId["bigger-tank"].goal, 1);
   // catch every EDZ rare and legendary: the pond badge unlocks on the last one
-  const wanted = fishForPond("edz").filter((fish) => { return fish.rarity !== "uncommon"; });
+  const wanted = fishForPond("edz").filter((fish) => { return fish.isFromGame && fish.rarity !== "uncommon"; });
   let lastResult = null;
   for (const fish of wanted) {
     lastResult = journal.recordCatch(record(fish.id, 2, false, 5));
@@ -731,6 +769,35 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
     assert.equal(badge.stepIndex, badge.stepCount);
   }
   assert.equal(journal.badges().find((badge) => { return badge.id === "hook-line-sinker"; }).goal, 100);
+}
+{ // our own fish: their own badges, and a copy that an older copy of the game can't drop
+  const storage = createFakeStorage();
+  const journal = createJournal({ storage });
+  journal.recordCatch(record("hadrian-koi", 5, false, 1));
+  journal.recordCatch(record("the-mantacore", 20, true, 2));
+  journal.recordCatch(record("the-mantacore", 21, true, 3));
+  const byId = {};
+  for (const badge of journal.badges()) {
+    byId[badge.id] = badge;
+  }
+  assert.equal(byId["world-drop"].goal, 5, "one is enough for the first step");
+  assert.equal(byId["world-drop"].progress, 1);
+  assert.equal(byId["world-drop"].stepIndex, 1);
+  assert.equal(byId["fish-out-of-lore"].goal, 61);
+  assert.equal(byId["exotic-angler"].progress, 0, "Destiny 2's badges only count Destiny 2's fish");
+  // An older copy of the game rewrites the journal without the fish it doesn't know.
+  const kept = JSON.parse(storage.getItem(JOURNAL_STORAGE_KEY));
+  const entry = kept.fish["the-mantacore"];
+  delete kept.fish["the-mantacore"];
+  storage.setItem(JOURNAL_STORAGE_KEY, JSON.stringify(kept));
+  assert.deepEqual(createJournal({ storage }).entryFor("the-mantacore"), entry, "it comes back from the copy");
+  // One it started over has no room for them.
+  storage.setItem(JOURNAL_STORAGE_KEY, JSON.stringify({ ...kept, fish: {}, totalCount: 0, largeCount: 0, perfectCount: 0 }));
+  assert.equal(createJournal({ storage }).entryFor("the-mantacore"), null);
+  storage.setItem(JOURNAL_STORAGE_KEY, JSON.stringify(kept));
+  const again = createJournal({ storage });
+  again.clear();
+  assert.equal(createJournal({ storage }).entryFor("the-mantacore"), null, "starting over clears the copy too");
 }
 { // step goals for the total and large badges
   const journal = createJournal({ storage: createFakeStorage() });
@@ -1405,12 +1472,38 @@ if (process.argv.includes("--with-site")) {
   assert.equal(weatherAnnouncement("rain", "storm"), "A storm is rolling in.");
   assert.equal(weatherAnnouncement("rain", "clearing"), "The rain has cleared.");
   assert.equal(weatherAnnouncement("clearing", "clear"), null);
-  // Under a roof: no rain and no storm rolling in from the sky.
-  assert.equal(weatherAnnouncement("clouding", "rain", true), "Vex milk's starting to drip from the roof.");
+  // Vex weather: dripping milk and electric storms, with a roof at the Well only.
+  assert.equal(weatherAnnouncement("clouding", "rain", true, true), "Vex milk's starting to drip from the roof.");
+  assert.equal(weatherAnnouncement("clouding", "rain", true, false), "Vex milk's starting to drip from above.");
+  assert.equal(arrivalAnnouncement("rain", true, true), "Vex milk's dripping from the roof right now.");
+  assert.equal(arrivalAnnouncement("rain", true, false), "Vex milk's dripping from above right now.");
+  assert.equal(arrivalAnnouncement("storm", true, false), "Sparks are flying here right now.");
+  assert.equal(arrivalAnnouncement("rain"), "It's raining here right now.");
   assert.equal(weatherAnnouncement("rain", "storm", true), "Sparks are starting to fly.");
   assert.equal(weatherAnnouncement("clear", "clouding", true), null);
   assert.equal(isUndergroundPond("well-of-infinitude"), true);
   assert.equal(isUndergroundPond("edz"), false);
+  assert.equal(isUndergroundPond("nessus"), false, "the Cistern has a sky");
+  for (const pond of PONDS) {
+    const isVex = pond.id === "nessus" || pond.id === "well-of-infinitude";
+    assert.equal(hasVexWeather(pond.id), isVex, pond.id);
+    // The catch card and the journal say the same.
+    if (isVex) {
+      assert.equal(catchWeatherText("rain", pond.id), "Caught in dripping Vex milk");
+      assert.equal(catchWeatherText("storm", pond.id), "Caught in an electric storm");
+      assert.equal(firstWeatherText("rain", pond.id), "In dripping Vex milk");
+      assert.equal(firstWeatherText("storm", pond.id), "In an electric storm");
+    } else {
+      assert.equal(catchWeatherText("rain", pond.id), "Caught in the rain");
+      assert.equal(catchWeatherText("storm", pond.id), "Caught in a thunderstorm");
+      assert.equal(firstWeatherText("rain", pond.id), "In the rain");
+      assert.equal(firstWeatherText("storm", pond.id), "In a thunderstorm");
+    }
+    assert.equal(catchWeatherText("clear", pond.id), "");
+  }
+  assert.equal(firstWeatherText("clear", "nessus"), "Clear skies");
+  assert.equal(firstWeatherText("clear", "well-of-infinitude"), "Clear and calm");
+  assert.equal(firstWeatherText(undefined, "nessus"), undefined, "an older journal doesn't know");
 }
 { // the catch odds: clear exactly as before, rain and storms lean rarer, every total still 100%
   for (const isPerfect of [false, true]) {
@@ -1785,7 +1878,7 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   // Anything else in a link is refused: another version, no pond, no fish, an
   // unknown fish, one listed twice, a weight or a count no fish can have,
   // more Perfect Catches than fish, and plain nonsense.
-  for (const bad of ["", "2-1-1-0-0.1.1o", "1-0-1-0-0.1.1o", "1-1-1-0", "1-1-1-0-w.1.1o", "1-1-1-0-0.1.1o-0.1.1o", "1-1-1-0-0.1.9", "1-1-1-0-0.1.6z", "1-1-1-0-0.0.1o", "1-1-1-2-0.1.1o", "1-1-1-0-0.1", "1-1-1-0-0.1.1o.1", "1-01-1-0-0.1.1o", "<b>", null, undefined, ["1"], "1".repeat(500)]) {
+  for (const bad of ["", "2-1-1-0-0.1.1o", "1-0-1-0-0.1.1o", "1-1-1-0", "1-1-1-0-zz.1.1o", "1-1-1-0-0.1.1o-0.1.1o", "1-1-1-0-0.1.9", "1-1-1-0-0.1.6z", "1-1-1-0-0.0.1o", "1-1-1-2-0.1.1o", "1-1-1-0-0.1", "1-1-1-0-0.1.1o.1", "1-01-1-0-0.1.1o", "<b>", null, undefined, ["1"], "1".repeat(1500)]) {
     assert.equal(readTrip(bad), null, String(bad));
   }
 }

@@ -16,7 +16,7 @@ import { FISH, PONDS, pondById } from "./fish-data.js";
 
 // The code's own version, its first character.
 const CODE_VERSION = "1";
-const LONGEST_CODE = 400;
+const LONGEST_CODE = 1200;
 const MOST_MINUTES = 1440;
 const MOST_OF_ONE_FISH = 999;
 const LIGHTEST_TENTHS = 10;

@@ -31,6 +31,7 @@ import {
   addGrass, addMist, addReeds, addRidges, addRocks, boxWithTiling, capFog, countFor, isInFishStrip, isInPlayLane, landmarkMaterial, pickSpots, roofGeometry, roundedBox,
   shadeColour,
 } from "./scene-parts.js";
+import { addCircuits, addSparks, makeGlowMaterial, makeGlowWriter, pointOnFace } from "./scene-sparks.js";
 import { PLACE_LOOKS } from "./ponds/looks.js";
 import { PLACE_BUILDERS } from "./ponds/builders.js";
 import {
@@ -78,7 +79,9 @@ const POND_SETTINGS = {
     glowColour: "#f0fff8", glowStrength: 0.55, sunDisc: 0.0,
     cloudLit: "#eafff6", cloudShade: "#6fc7a6", cumulus: 0.7, cirrus: 0.1, cloudCoverage: 0.45,
     fogColour: "#7fd8b6", fogDensity: 0.0125, landmarkHaze: 0.5,
-    rainCloudLit: "#6e8f86", rainCloudShade: "#34514a", rainFog: "#5f9c8a",
+    // Its storms are electric, not thunderclouds: the sky stays mint, and a
+    // strike lights it mint-white.
+    rainCloudLit: "#8fc4b0", rainCloudShade: "#3d7565", rainFog: "#5fa891", stormGreyness: 0.35, flashColour: [0.72, 1.0, 0.88],
     grassLow: "#3a0c12", grassHigh: "#9c2c30", grassDry: "#c8643a",
     dirtLow: "#5a4636", dirtHigh: "#8f7a62", mudLow: "#3a3228", mudHigh: "#5d5040",
     rockLow: "#8c9a90", rockHigh: "#d4dbd2", moss: "#a84a2c", litter: ["#d9703a", "#b8452c", "#e08a3a"],
@@ -485,8 +488,26 @@ function buildEdz(THREE, context) {
 /* Nessus (the Cistern)                                                 */
 /* ------------------------------------------------------------------ */
 
+// The ring gate: how far its ring and its core reach, in metres, and how
+// strong the ring's halo is in clear weather.
+const GATE_RADIUS = 17;
+const GATE_CORE_RADIUS = 7;
+const GATE_HALO_OPACITY = 0.22;
+// Where the player's eye is (scene.js), for arcs that must seem to touch
+// machines at very different distances.
+const PLAYER_EYE = [0, 1.7, 0.2];
+// How steeply the player can look up to where an arc starts, in metres up for
+// each metre away: any steeper is off the top of the screen.
+const ARC_HIGHEST_CLIMB = 0.2;
+// The storm's arcs: how thick a strike and a small crackle are, in metres for
+// each metre away.
+const STRIKE_WIDTH = 0.0125;
+const CRACKLE_WIDTH = 0.005;
+
 // The Vex slabs: stacked clusters round the shore and a few floating
 // overhead, pale panelled stone with red moss on top and hanging down.
+// Returns the standing slabs, for the storm's sparks to jump between:
+// { cluster (its number), centre, width, thickness, depth, angle }.
 function addVexSlabs(THREE, context) {
   const { group, random, quality, terrain, kit, wetness } = context;
   const panels = kit.facade("vex", 21);
@@ -494,11 +515,13 @@ function addVexSlabs(THREE, context) {
   const standing = [];
   const hangPoints = [];
   const eggs = [];
+  const slabs = [];
   const clusters = [[-21, -21], [24, -27], [-34, -40], [36, -46], [-10, -50], [12, -55], [-44, -28], [46, -34]];
   const matrix = new THREE.Matrix4();
   const turn = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  for (const cluster of clusters) {
+  for (let clusterIndex = 0; clusterIndex < clusters.length; clusterIndex += 1) {
+    const cluster = clusters[clusterIndex];
     let height = terrain.heightAt(cluster[0], cluster[1]) - 0.8;
     const levels = 2 + Math.floor(random() * 3);
     for (let level = 0; level < levels; level += 1) {
@@ -513,6 +536,7 @@ function addVexSlabs(THREE, context) {
       matrix.compose(new THREE.Vector3(centreX, height + thickness / 2, centreZ), turn, new THREE.Vector3(1, 1, 1));
       slab.applyMatrix4(matrix);
       standing.push(slab);
+      slabs.push({ cluster: clusterIndex, centre: new THREE.Vector3(centreX, height + thickness / 2, centreZ), width, thickness, depth, angle });
       // Moss strands along the top edges.
       const strands = countFor(quality, 9, 6, 3);
       for (let strand = 0; strand < strands; strand += 1) {
@@ -574,6 +598,7 @@ function addVexSlabs(THREE, context) {
   group.add(mossMesh);
   const eggMaterial = new THREE.MeshStandardMaterial({ color: "#eef2ec", roughness: 0.3 });
   placeMany(THREE, group, new THREE.SphereGeometry(1, 20, 14), eggMaterial, eggs);
+  return slabs;
 }
 
 // The big red-leaved Nessus trees round the edges, with moss hanging
@@ -688,21 +713,23 @@ function addWaterfall(THREE, context) {
 
 // The Vex ring gate far off (a glowing white ring round a dark core, on a
 // pale stone frame), the scrap tower on its spire, a crashed ship and a
-// sea of low cloud round the horizon.
+// sea of low cloud round the horizon. Returns the ring gate, for the storm to
+// light: { ring, ringMaterial, haloMaterial }.
 function addNessusLandmarks(THREE, context) {
   const { group, random, quality, kit, stone } = context;
   const ringMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff" });
   const ringHaze = { value: 0.35 };
   context.hazeUniforms.push({ uniform: ringHaze, base: 0.35 });
   capFog(ringMaterial, ringHaze);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(17, 1.1, 12, 64), ringMaterial);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(GATE_RADIUS, 1.1, 12, 64), ringMaterial);
   ring.position.set(30, 38, -140);
   ring.rotation.set(0.15, -0.5, 0);
   group.add(ring);
-  const core = new THREE.Mesh(new THREE.SphereGeometry(7, 24, 16), landmarkMaterial(THREE, context, { color: "#2d4a40", roughness: 0.4 }, 0.45));
+  const core = new THREE.Mesh(new THREE.SphereGeometry(GATE_CORE_RADIUS, 24, 16), landmarkMaterial(THREE, context, { color: "#2d4a40", roughness: 0.4 }, 0.45));
   core.position.copy(ring.position);
   group.add(core);
-  const halo = new THREE.Mesh(new THREE.TorusGeometry(17, 3.2, 8, 48), new THREE.MeshBasicMaterial({ color: "#e8fff6", transparent: true, opacity: 0.22, fog: false, depthWrite: false }));
+  const haloMaterial = new THREE.MeshBasicMaterial({ color: "#e8fff6", transparent: true, opacity: GATE_HALO_OPACITY, fog: false, depthWrite: false });
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(GATE_RADIUS, 3.2, 8, 48), haloMaterial);
   halo.position.copy(ring.position);
   halo.rotation.copy(ring.rotation);
   group.add(halo);
@@ -776,14 +803,184 @@ function addNessusLandmarks(THREE, context) {
     sprite.renderOrder = -7;
     group.add(sprite);
   }
+  return { ring, ringMaterial, haloMaterial };
+}
+
+// The front top corner of one slab: its left one for `side` -1 and its right
+// one for 1, as the player sees it.
+function slabCorner(THREE, slab, side) {
+  let best = null;
+  for (const corner of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+    const point = new THREE.Vector3(corner[0] * slab.width * 0.47, slab.thickness * 0.5, corner[1] * slab.depth * 0.47).applyAxisAngle(new THREE.Vector3(0, 1, 0), slab.angle).add(slab.centre);
+    // How far across the picture it is.
+    if (best === null || side * (point.x / -point.z - best.x / -best.z) > 0) {
+      best = point;
+    }
+  }
+  return best;
+}
+
+// The same corner of the highest slab in a cluster that the picture still
+// shows: a near stack can stand taller than the top of the screen.
+function clusterCorner(THREE, slabs, clusterIndex, side) {
+  let corner = null;
+  for (const slab of slabs) {
+    if (slab.cluster !== clusterIndex) {
+      continue;
+    }
+    const point = slabCorner(THREE, slab, side);
+    const climb = (point.y - PLAYER_EYE[1]) / (PLAYER_EYE[2] - point.z);
+    if (corner === null || climb < ARC_HIGHEST_CLIMB) {
+      corner = point;
+    }
+  }
+  return corner;
+}
+
+// A place on the ring gate, `degrees` round from its right side and `radius`
+// metres from its middle.
+function gatePoint(THREE, gate, degrees, radius) {
+  const angle = (degrees * Math.PI) / 180;
+  return new THREE.Vector3(Math.cos(angle) * radius, Math.sin(angle) * radius, 0).applyEuler(gate.ring.rotation).add(gate.ring.position);
+}
+
+// An arc for addSparks() between two places however far apart in depth:
+// drawn just in front of the nearer one, where it still seems to touch both
+// from where the player stands. `bow` is how far its middle rises and `width`
+// how thick it is, both in metres for each metre away from the player.
+function arcBetween(THREE, from, to, bow, width) {
+  const depth = Math.min(-from.z, -to.z) - 0.6;
+  // The same place in the picture, brought to that depth.
+  function bringNear(point) {
+    const share = (PLAYER_EYE[2] + depth) / (PLAYER_EYE[2] - point.z);
+    return new THREE.Vector3(PLAYER_EYE[0] + (point.x - PLAYER_EYE[0]) * share, PLAYER_EYE[1] + (point.y - PLAYER_EYE[1]) * share, -depth);
+  }
+  const start = bringNear(from);
+  const end = bringNear(to);
+  const middle = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+  middle.y = middle.y + bow * depth;
+  return { start, middle, end, width: width * depth };
+}
+
+// The sides of a standing slab that face the player, as pointOnFace() in
+// scene-sparks.js wants them.
+function slabFaces(THREE, slab) {
+  const up = new THREE.Vector3(0, 1, 0);
+  const faces = [];
+  for (let side = 0; side < 4; side += 1) {
+    const out = new THREE.Vector3(0, 0, 1).applyAxisAngle(up, slab.angle + (side * Math.PI) / 2);
+    // Out to the rounded edge, which stands 15 cm proud (roundedBox).
+    let reach = slab.depth / 2;
+    let width = slab.width;
+    if (side % 2 === 1) {
+      reach = slab.width / 2;
+      width = slab.depth;
+    }
+    const origin = slab.centre.clone().addScaledVector(out, reach + 0.15);
+    origin.y = slab.centre.y - slab.thickness / 2;
+    const isTowardPlayer = out.x * (PLAYER_EYE[0] - origin.x) + out.z * (PLAYER_EYE[2] - origin.z) > 0;
+    if (isTowardPlayer) {
+      faces.push({ origin, frame: { right: new THREE.Vector3().crossVectors(up, out), up, out }, width, height: slab.thickness, topShare: 1, lean: 0 });
+    }
+  }
+  return faces;
+}
+
+// The Cistern's electric storm: seams over the slabs that glow only when it
+// rains, arcs from block to block and to the ring gate on a strike, small
+// crackles over them in between, and the gate itself lit up. It has its own
+// random numbers, so the rest of the pond stays where it has always been.
+function addCisternStorm(THREE, context, slabs, gate) {
+  const { group, quality } = context;
+  const random = seededRandom(230);
+  const power = { time: { value: 0 }, charge: { value: 0 }, flash: { value: 0 } };
+  const seams = makeGlowWriter(THREE);
+  for (const slab of slabs) {
+    const distance = Math.hypot(slab.centre.x, slab.centre.z);
+    const lineWidth = distance * 0.0026;
+    for (const face of slabFaces(THREE, slab)) {
+      // The joint with the slab below, and circuits over the face.
+      seams.pushStrip(pointOnFace(THREE, face, 0.06, 0.12, 0.07), pointOnFace(THREE, face, 0.94, 0.12, 0.07), face.frame.up, lineWidth, 0.8, random() * 40, Math.floor(random() * 97));
+      const lines = countFor(quality, 5, 4, 3);
+      addCircuits(THREE, seams, random, face, { left: 0.1, right: 0.9, bottom: 0.2, top: 0.9, stride: 2.6 }, lines, 0.07, lineWidth);
+    }
+  }
+  const seamMaterial = makeGlowMaterial(THREE, power);
+  seamMaterial.transparent = true;
+  seamMaterial.blending = THREE.AdditiveBlending;
+  seamMaterial.depthWrite = false;
+  seamMaterial.fog = false;
+  const seamMesh = new THREE.Mesh(seams.finish(), seamMaterial);
+  seamMesh.visible = false;
+  group.add(seamMesh);
+
+  // Left and right top corners of the blocks in view: the near ones on
+  // either side, and the two across the lake, which a tall phone shows too.
+  const nearLeft = clusterCorner(THREE, slabs, 0, 1);
+  const nearRight = clusterCorner(THREE, slabs, 1, -1);
+  const farLeftStart = clusterCorner(THREE, slabs, 4, -1);
+  const farLeftEnd = clusterCorner(THREE, slabs, 4, 1);
+  const farRightStart = clusterCorner(THREE, slabs, 5, -1);
+  const farRightEnd = clusterCorner(THREE, slabs, 5, 1);
+  // Down the front of a block from one of its corners.
+  function below(corner, across, down) {
+    return new THREE.Vector3(corner.x + across, corner.y - down, corner.z + 0.5);
+  }
+  // Two strikes show at once, and every second one is where a phone sees it.
+  const arcs = [
+    arcBetween(THREE, farLeftEnd, farRightStart, 0.05, STRIKE_WIDTH),
+    arcBetween(THREE, nearLeft, farLeftStart, 0.05, STRIKE_WIDTH),
+    arcBetween(THREE, farLeftEnd, gatePoint(THREE, gate, 205, GATE_RADIUS), 0.03, STRIKE_WIDTH),
+    arcBetween(THREE, gatePoint(THREE, gate, -40, GATE_RADIUS), nearRight, 0.04, STRIKE_WIDTH),
+    arcBetween(THREE, farLeftStart, below(farLeftEnd, -1, 6), 0.01, CRACKLE_WIDTH),
+    arcBetween(THREE, farLeftEnd, below(farLeftStart, 3, 8), 0, CRACKLE_WIDTH),
+    arcBetween(THREE, farRightStart, below(farRightEnd, -1, 7), 0.01, CRACKLE_WIDTH),
+    arcBetween(THREE, farRightEnd, farRightStart, 0.015, CRACKLE_WIDTH),
+    arcBetween(THREE, nearLeft, below(nearLeft, -5, 4), 0.02, CRACKLE_WIDTH),
+    arcBetween(THREE, nearRight, below(nearRight, 4, 4.5), 0.02, CRACKLE_WIDTH),
+    arcBetween(THREE, gatePoint(THREE, gate, 235, GATE_CORE_RADIUS), gatePoint(THREE, gate, 215, GATE_RADIUS), 0.01, CRACKLE_WIDTH),
+    arcBetween(THREE, gatePoint(THREE, gate, -50, GATE_CORE_RADIUS), gatePoint(THREE, gate, -65, GATE_RADIUS), 0.01, CRACKLE_WIDTH),
+    arcBetween(THREE, gatePoint(THREE, gate, 270, GATE_RADIUS), farRightStart, 0, CRACKLE_WIDTH),
+  ];
+  // Without tone mapping at the end the halo is far too strong on this sky.
+  if (!context.isToneMappedLater) {
+    for (const arc of arcs) {
+      arc.halo = 0.16;
+    }
+  }
+  const sparks = addSparks(THREE, context, arcs, { random, strikeCount: 4, strikesAtOnce: 2 });
+  let clock = 0;
+
+  // Runs the pulses along the seams and picks this moment's crackles.
+  context.extras.animate = function animate(clockSeconds) {
+    clock = clockSeconds;
+    power.time.value = clockSeconds;
+    sparks.animate(clockSeconds);
+  };
+
+  // Charges the machines as a storm builds, and lights them on a strike.
+  context.extras.setWeather = function setWeather(look) {
+    sparks.setWeather(look);
+    const glow = Math.min(1.4, look.lightningGlow);
+    power.charge.value = 0.7 * look.storminess;
+    power.flash.value = 0.8 * glow;
+    seamMaterial.opacity = Math.min(1, 0.3 * look.wetness + 0.6 * look.storminess);
+    seamMesh.visible = seamMaterial.opacity > 0.01;
+    // The gate hums and flickers with the charge.
+    const flicker = 0.75 + 0.25 * Math.sin(clock * 23) * Math.sin(clock * 7.3);
+    const light = 1 + 0.5 * look.storminess * flicker + 1.2 * glow;
+    gate.ringMaterial.color.setRGB(light * 0.96, light, light * 0.98);
+    gate.haloMaterial.opacity = Math.min(0.7, GATE_HALO_OPACITY + 0.1 * look.storminess * flicker + 0.3 * glow);
+  };
 }
 
 // Nessus: Vex slabs, red trees, waterfall, ring gate.
 function buildNessus(THREE, context) {
-  addVexSlabs(THREE, context);
+  const slabs = addVexSlabs(THREE, context);
   addNessusTrees(THREE, context);
   addWaterfall(THREE, context);
-  addNessusLandmarks(THREE, context);
+  const gate = addNessusLandmarks(THREE, context);
+  addCisternStorm(THREE, context, slabs, gate);
   addReeds(THREE, context, [420, 220, 140], false);
   addRocks(THREE, context, { water: 5, shore: countFor(context.quality, 18, 12, 8), bank: 6, pebbles: countFor(context.quality, 44, 30, 16) });
   // Lily pads in the shallows, off the play lane.
@@ -1308,7 +1505,16 @@ export function buildPond(THREE, pondId, options) {
     fog: new THREE.Color(settings.fogColour),
     hemisphereColour: hemisphere.color.clone(),
   };
-  const flashColour = new THREE.Color(0.85, 0.88, 1.0);
+  let flashParts = [0.85, 0.88, 1.0];
+  if (settings.flashColour !== undefined) {
+    flashParts = settings.flashColour;
+  }
+  const flashColour = new THREE.Color(flashParts[0], flashParts[1], flashParts[2]);
+  // How grey the sky turns under rain clouds, as a share of the usual.
+  let greyness = 1;
+  if (settings.stormGreyness !== undefined) {
+    greyness = settings.stormGreyness;
+  }
   const greyScratch = new THREE.Color();
   const colourScratch = new THREE.Color();
   // Turns the fog colour from how the screen should show it into the one to
@@ -1411,8 +1617,8 @@ export function buildPond(THREE, pondId, options) {
     const deep = 1 - 0.3 * storminess;
     uniforms.cloudLit.value.copy(clear.cloudLit).lerp(colourScratch.copy(clear.rainCloudLit).multiplyScalar(deep), cloudiness);
     uniforms.cloudShade.value.copy(clear.cloudShade).lerp(colourScratch.copy(clear.rainCloudShade).multiplyScalar(deep), cloudiness);
-    overcastColour(uniforms.zenithColour.value.copy(clear.zenith), 0.7 * cloudiness, 0.3 * cloudiness + 0.15 * storminess, greyScratch);
-    overcastColour(uniforms.horizonColour.value.copy(clear.horizon), 0.65 * cloudiness, 0.32 * cloudiness + 0.12 * storminess, greyScratch);
+    overcastColour(uniforms.zenithColour.value.copy(clear.zenith), 0.7 * greyness * cloudiness, 0.3 * cloudiness + 0.15 * storminess, greyScratch);
+    overcastColour(uniforms.horizonColour.value.copy(clear.horizon), 0.65 * greyness * cloudiness, 0.32 * cloudiness + 0.12 * storminess, greyScratch);
     fogColour.copy(clear.fog).lerp(clear.rainFog, cloudiness).multiplyScalar(1 - 0.12 * storminess);
     finishFogColour();
     fog.density = fogDensity * (1 + 0.6 * cloudiness + 0.5 * storminess);
@@ -1465,8 +1671,6 @@ export function buildPond(THREE, pondId, options) {
       sunPosition: settings.sunPosition,
       sunIntensity: settings.sunIntensity,
     },
-    // Under a roof the lightning never comes down from the sky.
-    isIndoors: settings.isIndoors === true,
     waterLook: {
       zenith: settings.zenith,
       horizon: settings.horizon,

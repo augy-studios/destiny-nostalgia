@@ -6,7 +6,7 @@
 // (pointer, Space and Enter) and passes them to the FishingSession. It never
 // decides anything about the fishing itself: the session owns every rule.
 
-import { PONDS, fishById, isUndergroundPond, pondById, rarityById } from "./fish-data.js";
+import { PONDS, fishById, hasVexWeather, pondById, rarityById } from "./fish-data.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { releasePictures, showPictures } from "../image-blob.js";
@@ -67,10 +67,10 @@ export function withArticle(name) {
 
 // The words a catch card shows for the weather a fish was caught in:
 // "Caught in the rain", "Caught in a thunderstorm", or "" for clear skies.
-// Underground (the Well of Infinitude) the rain is dripping Vex milk and a
-// storm is electric.
+// At the Cistern and the Well of Infinitude the rain is dripping Vex milk and
+// a storm is electric.
 export function catchWeatherText(weather, pondId) {
-  if (isUndergroundPond(pondId)) {
+  if (hasVexWeather(pondId)) {
     if (weather === "storm") {
       return "Caught in an electric storm";
     }

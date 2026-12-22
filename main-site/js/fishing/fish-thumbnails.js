@@ -13,6 +13,8 @@ import { buildFishModel } from "./fish-models.js";
 export const THREE_URL = "/vendor/three/three.site.r187b.min.js";
 
 const FIELD_OF_VIEW_DEGREES = 28;
+// How much of the picture's height a fish may fill.
+const TALLEST_SHARE = 0.92;
 
 // Turns a data URL into a blob: URL holding the same bytes, or null when the
 // data URL cannot be read.
@@ -54,6 +56,40 @@ function canUseWebGl2() {
   } catch (error) {
     return false;
   }
+}
+
+// Slides the picture up or down until the fish has the same room above and
+// below it, and steps back if it is too tall to fit. The near side of a
+// starfish or a crab hangs lower in the picture than its middle suggests.
+function centreInPicture(THREE, camera, group) {
+  // Undo what the last fish needed.
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld(true);
+  const point = new THREE.Vector3();
+  let lowest = Infinity;
+  let highest = -Infinity;
+  group.traverse(function measure(part) {
+    if (part.isMesh !== true || part.visible === false) {
+      return;
+    }
+    const count = part.geometry.getAttribute("position").count;
+    for (let index = 0; index < count; index += 1) {
+      part.getVertexPosition(index, point);
+      point.applyMatrix4(part.matrixWorld).project(camera);
+      lowest = Math.min(lowest, point.y);
+      highest = Math.max(highest, point.y);
+    }
+  });
+  if (lowest > highest) {
+    return;
+  }
+  // From -1 at the bottom of the picture to 1 at the top.
+  const matrix = camera.projectionMatrix.elements;
+  const scale = Math.min(1, TALLEST_SHARE / ((highest - lowest) / 2));
+  matrix[0] = matrix[0] * scale;
+  matrix[5] = matrix[5] * scale;
+  matrix[9] = ((highest + lowest) / 2) * scale;
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 }
 
 // Creates the thumbnail renderer. Resolves with
@@ -116,9 +152,14 @@ export async function createThumbnailRenderer(options) {
       model = buildFishModel(THREE, fishId, { quality: "medium", isSilhouette, hasGlow: false });
       model.group.rotation.y = -0.55;
       model.group.rotation.x = 0.1;
+      if (model.isFlat) {
+        // Seen from above, or a ray would be a thin line.
+        model.group.rotation.order = "YXZ";
+        model.group.rotation.x = 0.85;
+      }
       scene.add(model.group);
       model.group.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(model.group);
+      const box = new THREE.Box3().setFromObject(model.group, true);
       const centreX = (box.min.x + box.max.x) * 0.5;
       const centreY = (box.min.y + box.max.y) * 0.5;
       const centreZ = (box.min.z + box.max.z) * 0.5;
@@ -129,9 +170,10 @@ export async function createThumbnailRenderer(options) {
       const aspect = width / height;
       const fitHeight = (sizeY * 1.18) / (2 * Math.tan(halfFieldRadians));
       const fitWidth = (Math.max(sizeX, sizeZ) * 1.12) / (2 * Math.tan(halfFieldRadians) * aspect);
-      const distance = Math.max(fitHeight, fitWidth) + sizeZ * 0.5;
+      const distance = Math.max(fitHeight, fitWidth) + sizeZ * 0.25;
       camera.position.set(centreX + distance * 0.18, centreY + distance * 0.2, centreZ + distance);
       camera.lookAt(centreX, centreY, centreZ);
+      centreInPicture(THREE, camera, model.group);
       renderer.render(scene, camera);
       return blobUrlOf(renderer.domElement.toDataURL("image/webp", 0.85));
     } catch (error) {

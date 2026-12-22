@@ -4,7 +4,7 @@
 export const wellOfInfinitudeLook = {
   scene: {
     seed: 80,
-    hasGrass: false, isIndoors: true, lake: [110, 78],
+    hasGrass: false, lake: [110, 78],
     toneMapping: "aces", exposure: 1.1,
     sunDirection: [-0.72, 0.5, 0.42], sunColour: "#ffd9ac", sunIntensity: 3.2,
     hemisphereSky: "#b8986c", hemisphereGround: "#9cc4a0", hemisphereIntensity: 1.1,

@@ -16,7 +16,7 @@
 // setFocusTier() (a shared Focused Fishing meter) already exist.
 
 import { TIMINGS } from "./rules.js";
-import { rarityById } from "./fish-data.js";
+import { hasVexWeather, rarityById } from "./fish-data.js";
 import { buildFishModel, disposeObjectTree } from "./fish-models.js";
 import { buildPond, WATER_LEVEL } from "./scene-ponds.js";
 import { createAnglers } from "./scene-anglers.js";
@@ -843,7 +843,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     weatherLight.hemisphereBase.intensity = hemisphere.intensity;
     weatherLight.sunBase.intensity = sun.intensity;
     weatherLayer.setShoreSeed(shoreSeedFor(pond, pondId));
-    weatherLayer.setIndoors(pond.isIndoors);
+    weatherLayer.setVexWeather(hasVexWeather(pondId));
     pond.setFocusTier(state.focusTier);
     pond.setReducedMotion(state.isReduced);
     removeFish();
@@ -916,7 +916,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
   function placeFishOnBank(spot) {
     const yaw = state.fish.group.rotation.y;
     const centreShift = state.fishCentreOffset * state.fishLength * Math.cos(yaw);
-    state.fishBase.set(spot.x - centreShift, 0.06 * state.fishLength + 0.03, spot.z);
+    state.fishBase.set(spot.x - centreShift, state.fish.restHeight * state.fishLength + 0.03, spot.z);
     state.fish.group.position.copy(state.fishBase);
   }
 
@@ -1483,7 +1483,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       if (Math.random() < 0.5) {
         heading = Math.PI;
       }
-      model.group.rotation.x = Math.PI / 2 + 0.4;
+      model.lieDown(heading !== 0);
       model.group.rotation.y = heading + (Math.random() - 0.5) * 0.5;
       gear.getBobberPosition(state.fishFrom);
       state.fishFrom.y = WATER_LEVEL + 0.1;

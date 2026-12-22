@@ -29,6 +29,11 @@
 // Every drop has its splash. Reduced motion: the rain holds still (a frozen
 // picture of rain, no splashes), the bolt and flash still show, as uwuStack.
 //
+// Vex weather (setVexWeather): at the ponds whose rain is dripping Vex milk
+// the same drops are fat, slow blobs of milk with a thread drawn out behind
+// them, fewer of them, and they land with a white splash and a white blot.
+// There is no bolt there: the pond's own machines spark (scene-sparks.js).
+//
 // The water's own waves: by default the drops land on a flat pond at the
 // water level, inside the bank's oval. Pass the water's surface (scene-
 // water.js getSurfaceShader(): { glsl, uniforms }) to land them on exactly
@@ -65,6 +70,20 @@ const BANK_HEIGHT = 0;
 // How fast the strongest wind pushes the rain across, in metres a second:
 // against the drops' own fall it leans them over by about 30 degrees.
 const WIND_SPEED = 5;
+
+// Vex milk against rain: how fast it drips (metres a second), how long and
+// wide a drop is with its glow (metres, before each drop's own size), how many
+// drops each quality has, how far the wind leans them (a share of the rain's),
+// how many times bigger its splashes are, and its colour. On the tiers that are
+// tone-mapped at the end, white has to be drawn brighter to come out white.
+const MILK_FALL_SPEED = 4.6;
+const MILK_LENGTH = 0.2;
+const MILK_WIDTH = 0.056;
+const MILK_DROP_COUNTS = { high: 2600, medium: 1800, low: 900 };
+const MILK_WIND_SHARE = 0.4;
+const MILK_SPLASH_SIZE = 1.5;
+const MILK_WHITE = [0.95, 1.0, 0.975];
+const MILK_BRIGHTNESS_TONE_MAPPED = 1.3;
 
 // The bolt: its height before scaling, how far out it comes down (closer
 // for a near strike) and how far to the side. It comes down past the hills
@@ -208,6 +227,7 @@ function streakVertexGlsl(common) {
   uniform float uLength;
   uniform float uWidth;
   uniform float uPixel;
+  uniform float uMilk;
   varying float vAcross;
   varying float vAlong;
   varying float vAlpha;
@@ -215,8 +235,15 @@ function streakVertexGlsl(common) {
     vec2 landing;
     float age, fallTime, ground, onWater;
     dropState(landing, age, fallTime, ground, onWater);
+    float streakLength = uLength;
+    float streakWidth = uWidth;
+    if (uMilk > 0.5) {
+      // Milk drips in all sizes, from beads to long strings.
+      streakLength *= 0.45 + 1.1 * fract(aSeed.w * 57.31);
+      streakWidth *= 0.65 + 0.7 * fract(aSeed.w * 23.17);
+    }
     // Not falling just now: nothing more to work out.
-    if (step(aSeed.w, uAmount) < 0.5 || (age - fallTime) * uSpeed > uLength) {
+    if (step(aSeed.w, uAmount) < 0.5 || (age - fallTime) * uSpeed > streakLength) {
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       return;
     }
@@ -226,7 +253,7 @@ function streakVertexGlsl(common) {
     vec3 direction = normalize(velocity);
     vec2 across = target.xz + uWind * (age - fallTime);
     vec3 head = vec3(across.x, uCentre.y - uSpeed * age, across.y);
-    vec3 tail = head - direction * uLength;
+    vec3 tail = head - direction * streakLength;
     // Cut off where it lands: the tail follows the head in and is gone.
     head.y = max(head.y, hit);
     tail.y = max(tail.y, hit);
@@ -236,13 +263,14 @@ function streakVertexGlsl(common) {
     vec3 side = normalize(cross(direction, toCamera));
     // Never thinner than a pixel and a bit; past that it fades instead,
     // as a far drop does.
-    float width = max(uWidth, distanceAway * uPixel * 1.7);
+    float width = max(streakWidth, distanceAway * uPixel * mix(1.7, 3.4, uMilk));
+    float thinness = streakWidth / width;
     float shown = step(aSeed.w, uAmount);
     // Faded at the box's sides, and right by the camera.
     vec2 offset = abs(across - uCentre.xz) / uRange;
     float edge = 1.0 - smoothstep(0.7, 1.0, max(offset.x, offset.y));
-    float near = smoothstep(0.4, 1.4, distanceAway);
-    vAlpha = shown * edge * near * (uWidth / width) * (0.7 + 0.6 * fract(aSeed.w * 31.7));
+    float near = smoothstep(0.4 + uMilk, 1.4 + uMilk, distanceAway);
+    vAlpha = shown * edge * near * thinness * mix(0.7 + 0.6 * fract(aSeed.w * 31.7), 1.0, uMilk);
     vAcross = position.x * 2.0;
     vAlong = position.y;
     vec3 at = middle + side * position.x * width;
@@ -255,10 +283,36 @@ const STREAK_FRAGMENT_GLSL = `
   uniform vec3 uColour;
   uniform float uOpacity;
   uniform float uFlash;
+  uniform float uMilk;
   varying float vAcross;
   varying float vAlong;
   varying float vAlpha;
+  // A drop of milk: a round, heavy head with a thread drawn out behind it,
+  // white all through, greener toward its rim, in a faint mint glow.
+  vec4 milkDrop() {
+    float across = abs(vAcross);
+    float body = 0.0;
+    if (vAlong < 0.12) {
+      float below = (0.12 - vAlong) / 0.12;
+      body = 0.52 * sqrt(max(0.0, 1.0 - below * below));
+    } else {
+      body = mix(0.52, 0.1, pow((vAlong - 0.12) / 0.88, 0.55));
+    }
+    float solid = 1.0 - smoothstep(body * 0.7, body + 0.04, across);
+    solid *= 1.0 - smoothstep(0.75, 1.0, vAlong);
+    float glow = (1.0 - across) * (1.0 - across) * (1.0 - vAlong) * smoothstep(0.0, 0.1, vAlong) * 0.3;
+    float rim = across / max(body, 0.001);
+    vec3 colour = mix(uColour, uColour * vec3(0.72, 0.93, 0.85), clamp(rim * rim, 0.0, 1.0) * 0.8);
+    colour = mix(vec3(0.6, 1.0, 0.84), colour, solid);
+    return vec4(colour * (1.0 + uFlash * 0.5), max(solid * uOpacity, glow) * vAlpha);
+  }
   void main() {
+    if (uMilk > 0.5) {
+      gl_FragColor = milkDrop();
+      if (gl_FragColor.a < 0.004) discard;
+      #include <colorspace_fragment>
+      return;
+    }
     float alpha = (1.0 - vAcross * vAcross) * (1.0 - 0.75 * vAlong) * vAlpha * uOpacity;
     if (alpha < 0.002) discard;
     gl_FragColor = vec4(uColour * (1.0 + uFlash * 0.5), alpha);
@@ -273,6 +327,9 @@ function splashVertexGlsl(common) {
   ${common}
   attribute float aPart;
   attribute vec2 aCorner;
+  uniform float uSplashSize;
+  uniform float uMilk;
+  varying float vOnBank;
   varying vec2 vUv;
   varying float vSplash;
   varying float vPart;
@@ -288,14 +345,22 @@ function splashVertexGlsl(common) {
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       return;
     }
-    float size = 0.7 + 0.6 * fract(aSeed.w * 13.7);
+    float size = (0.7 + 0.6 * fract(aSeed.w * 13.7)) * uSplashSize;
+    vOnBank = 0.0;
     vec3 place;
     if (aPart < 0.5) {
-      // The ring, on the water only.
-      shown *= onWater;
+      // The ring, on the water only. On the bank milk leaves a white blot.
+      if (uMilk > 0.5 && onWater < 0.5) {
+        vOnBank = 1.0;
+      } else {
+        shown *= onWater;
+      }
       float radius = (0.02 + 0.15 * sqrt(max(splash, 0.0))) * size;
       // Each corner rides the waves itself, so the ring lies on the surface.
       place = landedAt(landing + aCorner * radius, ground, onWater) + vec3(0.0, 0.005, 0.0);
+      if (vOnBank > 0.5) {
+        place = vec3(landing.x + aCorner.x * 0.022 * size, ground + 0.02, landing.y + aCorner.y * 0.022 * size);
+      }
     } else {
       // The crown, stood up to face the camera.
       shown *= step(splash * 2.6, 1.0);
@@ -324,6 +389,8 @@ const SPLASH_FRAGMENT_GLSL = `
   uniform vec3 uColour;
   uniform float uOpacity;
   uniform float uFlash;
+  uniform float uMilk;
+  varying float vOnBank;
   varying vec2 vUv;
   varying float vSplash;
   varying float vPart;
@@ -335,7 +402,12 @@ const SPLASH_FRAGMENT_GLSL = `
   void main() {
     float alpha = 0.0;
     float shade = 1.0;
-    if (vPart < 0.5) {
+    if (vPart < 0.5 && vOnBank > 0.5) {
+      // A blot of milk, splattered at its edge, soaking away.
+      float round = atan(vUv.y, vUv.x);
+      float edge = 0.74 + 0.12 * sin(round * 2.0 + vRandom * 61.0) + 0.07 * sin(round * 5.0 + vRandom * 97.0);
+      alpha = (1.0 - smoothstep(edge * 0.6, edge, length(vUv))) * (1.0 - vSplash) * 0.9;
+    } else if (vPart < 0.5) {
       // A ring: a bright crest with its dark trough just inside, and a
       // fainter crest within once it has spread, as a ripple catches the sky.
       float distanceOut = length(vUv);
@@ -345,7 +417,7 @@ const SPLASH_FRAGMENT_GLSL = `
       float inner = (distanceOut - 0.42) * 12.0;
       float bright = exp(-outer * outer) + exp(-inner * inner) * smoothstep(0.25, 0.6, vSplash) * 0.5;
       float dark = exp(-trough * trough) * 0.55;
-      shade = mix(0.3, 1.0, bright / (bright + dark + 0.0001));
+      shade = mix(mix(0.3, 0.75, uMilk), 1.0, bright / (bright + dark + 0.0001));
       alpha = (bright + dark) * (1.0 - vSplash) * (1.0 - vSplash) * 0.6;
     } else {
       // Droplets thrown up and out on arcs, falling back as they go, and
@@ -537,7 +609,8 @@ function boltGeometry(THREE, seed, height, widen) {
 //   surface          optional, the water's getSurfaceShader() { glsl,
 //                    uniforms }: the drops then land on its waves and shore
 //                    (its uniforms are shared, not copied)
-// Returns { update, setQuality, setReducedMotion, setShoreSeed, bolt, dispose }.
+// Returns { update, setQuality, setReducedMotion, setShoreSeed, setVexWeather,
+// bolt, dispose }.
 export function createSceneWeather(THREE, scene, options) {
   let given = options;
   if (given === undefined || given === null) {
@@ -577,6 +650,8 @@ export function createSceneWeather(THREE, scene, options) {
     uColour: { value: new THREE.Color(0xdfe8f2) },
     uOpacity: { value: 0.75 },
     uFlash: { value: 0 },
+    uMilk: { value: 0 },
+    uSplashSize: { value: 1 },
   };
   // The splashes share every drop uniform but have their own colour and opacity.
   const splashUniforms = { ...uniforms, uOpacity: { value: 0.6 }, uColour: { value: new THREE.Color(0xeef6ff) } };
@@ -647,10 +722,11 @@ export function createSceneWeather(THREE, scene, options) {
   bolt.visible = false;
   scene.add(bolt);
   let boltSeed = null;
-  let isIndoors = false;
+  let hasVexWeather = false;
 
   const rainGrey = new THREE.Color(RAIN_GREY[0], RAIN_GREY[1], RAIN_GREY[2]);
   const white = new THREE.Color(1, 1, 1);
+  const milkWhite = new THREE.Color(MILK_WHITE[0], MILK_WHITE[1], MILK_WHITE[2]);
   const flashColour = new THREE.Color(FLASH_COLOUR[0], FLASH_COLOUR[1], FLASH_COLOUR[2]);
   const windNow = new THREE.Vector2();
   const windWanted = new THREE.Vector2();
@@ -725,11 +801,19 @@ export function createSceneWeather(THREE, scene, options) {
       windNow.lerp(windWanted, windBlend);
     }
     uniforms.uWind.value.copy(windNow);
+    if (hasVexWeather) {
+      // Milk is heavier than rain, so the same wind leans it less.
+      uniforms.uWind.value.multiplyScalar(MILK_WIND_SHARE);
+    }
 
     const camera = frame.camera;
     if (isRaining) {
-      streakGeometry.instanceCount = DROP_COUNTS[quality];
-      splashGeometry.instanceCount = Math.min(SPLASH_COUNTS[quality], DROP_COUNTS[quality]);
+      let dropCount = DROP_COUNTS[quality];
+      if (hasVexWeather) {
+        dropCount = MILK_DROP_COUNTS[quality];
+      }
+      streakGeometry.instanceCount = dropCount;
+      splashGeometry.instanceCount = Math.min(SPLASH_COUNTS[quality], dropCount);
       uniforms.uTime.value = rainClock;
       uniforms.uAmount.value = wetness;
       uniforms.uLevel.value = waterLevel;
@@ -753,6 +837,9 @@ export function createSceneWeather(THREE, scene, options) {
       } else {
         uniforms.uOpacity.value = 1;
       }
+      if (hasVexWeather) {
+        paintMilk();
+      }
     }
 
     let lit = 0;
@@ -761,7 +848,7 @@ export function createSceneWeather(THREE, scene, options) {
     }
     lightTheScene(frame, clamp(snapshot.cloudiness, 0, 1), wetness, clamp(snapshot.storminess, 0, 1), lit);
 
-    bolt.visible = Boolean(strike) && flash > 0.001 && !isIndoors;
+    bolt.visible = Boolean(strike) && flash > 0.001 && !hasVexWeather;
     if (bolt.visible) {
       const placing = placeBolt(camera, strike);
       if (strike.seed !== boltSeed) {
@@ -778,6 +865,17 @@ export function createSceneWeather(THREE, scene, options) {
       lightningDirection.set(side, far * 0.3, -far).normalize();
     }
     return { flash, lightningGlow: lit, lightningDirection, isRaining };
+  }
+
+  // Vex milk is white and lets nothing through, whatever the sky's colour.
+  function paintMilk() {
+    let brightness = 1;
+    if (quality !== "low") {
+      brightness = MILK_BRIGHTNESS_TONE_MAPPED;
+    }
+    uniforms.uColour.value.copy(milkWhite).multiplyScalar(brightness);
+    splashUniforms.uColour.value.copy(uniforms.uColour.value);
+    uniforms.uOpacity.value = 0.96;
   }
 
   // Where the bolt goes for `strike`: far out past the pond, the way the
@@ -825,9 +923,24 @@ export function createSceneWeather(THREE, scene, options) {
         uniforms.uShoreSeed.value = seed;
       }
     },
-    // Under a roof there is no bolt from the sky (the pond shows its own).
-    setIndoors(flag) {
-      isIndoors = flag === true;
+    // At a pond with Vex weather the rain is dripping Vex milk, and no bolt
+    // comes down from the sky (the pond's own machines spark instead).
+    setVexWeather(flag) {
+      hasVexWeather = flag === true;
+      uniforms.uSpeed.value = FALL_SPEED;
+      uniforms.uLength.value = STREAK_LENGTH;
+      uniforms.uWidth.value = STREAK_WIDTH;
+      uniforms.uSplashSize.value = 1;
+      uniforms.uMilk.value = 0;
+      splashUniforms.uOpacity.value = 0.6;
+      if (hasVexWeather) {
+        uniforms.uSpeed.value = MILK_FALL_SPEED;
+        uniforms.uLength.value = MILK_LENGTH;
+        uniforms.uWidth.value = MILK_WIDTH;
+        uniforms.uSplashSize.value = MILK_SPLASH_SIZE;
+        uniforms.uMilk.value = 1;
+        splashUniforms.uOpacity.value = 0.95;
+      }
     },
     bolt,
     // Takes everything out of the scene and frees it. Safe twice.

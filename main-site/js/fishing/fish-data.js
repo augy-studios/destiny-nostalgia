@@ -1,19 +1,21 @@
-// Fishing data: the ponds, the four rarities and the 32 fish, plus the
-// small lookups the rest of the fishing code uses. Pure data, no browser needed.
+// Fishing data: the ponds, the four rarities and the fish (the 32 from Destiny
+// 2, then our own), plus the small lookups the rest of the fishing code uses.
+// Pure data, no browser needed.
 // Fish ids are the research slugs; recordHash is Bungie's triumph record.
 
 export const PONDS = [
   { id: "edz", name: "The Outskirts", sentenceName: "the Outskirts", place: "European Dead Zone", shortName: "EDZ", isFromGame: true },
-  { id: "nessus", name: "The Cistern", sentenceName: "the Cistern", place: "Nessus", shortName: "Nessus", isFromGame: true },
+  { id: "nessus", name: "The Cistern", sentenceName: "the Cistern", place: "Nessus", shortName: "Nessus", isFromGame: true, hasVexWeather: true },
   { id: "throne-world", name: "The Miasma", sentenceName: "the Miasma", place: "Savathûn's Throne World", shortName: "Throne World", isFromGame: true },
   // Not fishing spots in the game: real places there with water (or Vex milk)
   // that got a pond here. Only add to the end: shared trips count on the order.
   // sentenceName is for the middle of a sentence, when it isn't just the name.
-  // isUnderground: rain drips from the roof and storms are electric.
+  // hasVexWeather: the rain is dripping Vex milk and a storm is electric
+  // sparks between the Vex machines. isUnderground: there is a roof, not a sky.
   { id: "boundless-horizon", name: "Boundless Horizon", place: "Black Garden", shortName: "Black Garden" },
   { id: "drowned-wishes", name: "Bay of Drowned Wishes", sentenceName: "the Bay of Drowned Wishes", place: "Dreaming City", shortName: "Dreaming City" },
   { id: "sinking-docks", name: "Sinking Docks", sentenceName: "the Sinking Docks", place: "Titan", shortName: "Titan" },
-  { id: "well-of-infinitude", name: "Well of Infinitude", sentenceName: "the Well of Infinitude", place: "Europa", shortName: "Europa", isUnderground: true },
+  { id: "well-of-infinitude", name: "Well of Infinitude", sentenceName: "the Well of Infinitude", place: "Europa", shortName: "Europa", isUnderground: true, hasVexWeather: true },
   { id: "forgotten-shore", name: "Forgotten Shore", sentenceName: "the Forgotten Shore", place: "Cosmodrome", shortName: "Cosmodrome" },
   { id: "selina-morass", name: "Selina Morass", place: "Venus", shortName: "Venus" },
 ];
@@ -26,10 +28,10 @@ export const RARITIES = [
   { id: "exotic", name: "Exotic", colour: "#ceae33", glow: "#ffd84a" },
 ];
 
-// All 32 fish in research order. Kheprian Axehead turns up at every pond (the
-// later game state). namedAfter is the weapon the name puns on, only where
-// that is confirmed or matched in the manifest.
-export const FISH = [
+// The 32 fish from Destiny 2, in research order. Kheprian Axehead turns up at
+// every pond (the later game state). namedAfter is the weapon the name puns on,
+// only where that is confirmed or matched in the manifest.
+const GAME_FISH = [
   {
     id: "at-least-it-s-a-carp",
     name: "At Least It's a Carp",
@@ -317,7 +319,119 @@ export const FISH = [
     recordHash: 3821744120,
     namedAfter: null,
     note: "In the game, your first one unlocked a Broken Blade called Strife.",
-  },];
+  },
+];
+
+// Our own fish, which aren't in Destiny 2: a real fish crossed with a real
+// Destiny 2 weapon. The rarity is the weapon's own (ownFishRarity).
+//   realFish          the real fish it is
+//   catchDifficulty   1 easy, 2 takes some know-how, 3 hard, 4 once in a lifetime:
+//                     a harder one bites less often than others of its rarity
+//   weaponRarity      the weapon's tier in the manifest
+// Only add to the end: shared trips count on the order.
+const OWN_FISH = [
+  { id: "lost-and-flounder", name: "Lost and Flounder", ponds: ["throne-world", "drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "European flounder", catchDifficulty: 1, namedAfter: "Lost and Found", weaponRarity: "common" },
+  { id: "stubborn-croaker", name: "Stubborn Croaker", ponds: ["boundless-horizon", "drowned-wishes", "sinking-docks", "well-of-infinitude", "forgotten-shore"], realFish: "Atlantic croaker", catchDifficulty: 1, namedAfter: "Stubborn Oak", weaponRarity: "common" },
+  { id: "troutbadour", name: "Troutbadour", ponds: ["edz", "nessus", "boundless-horizon", "selina-morass"], realFish: "Brook trout", catchDifficulty: 1, namedAfter: "Troubadour", weaponRarity: "uncommon" },
+  { id: "wrasse-for-the-wicked", name: "Wrasse for the Wicked", ponds: ["edz", "nessus", "boundless-horizon", "drowned-wishes", "well-of-infinitude"], realFish: "Ballan wrasse", catchDifficulty: 1, namedAfter: "Rest for the Wicked", weaponRarity: "rare" },
+  { id: "future-imperchfect", name: "Future Imperchfect", ponds: ["edz", "throne-world", "boundless-horizon", "selina-morass"], realFish: "European perch", catchDifficulty: 1, namedAfter: "Future Imperfect", weaponRarity: "rare" },
+  { id: "fare-thee-eel", name: "Fare-Thee-Eel", ponds: ["edz", "nessus", "throne-world", "well-of-infinitude", "selina-morass"], realFish: "American eel", catchDifficulty: 1, namedAfter: "Fare-Thee-Well", weaponRarity: "uncommon" },
+  { id: "bullheadstrong", name: "Bullheadstrong", ponds: ["edz", "throne-world", "well-of-infinitude", "selina-morass"], realFish: "Brown bullhead", catchDifficulty: 1, namedAfter: "Headstrong", weaponRarity: "common" },
+  { id: "daystarfish", name: "Daystarfish", ponds: ["nessus", "boundless-horizon", "drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "Common starfish", catchDifficulty: 1, namedAfter: "Daystar SMG2", weaponRarity: "uncommon" },
+  { id: "weever-c", name: "Weever-C", ponds: ["nessus", "throne-world", "sinking-docks", "forgotten-shore", "selina-morass"], realFish: "Lesser weever", catchDifficulty: 1, namedAfter: "Weaver-C", weaponRarity: "rare" },
+  { id: "fussed-shark-mk-21", name: "Fussed Shark Mk.21", ponds: ["drowned-wishes", "sinking-docks", "well-of-infinitude", "forgotten-shore"], realFish: "Small-spotted catshark", catchDifficulty: 1, namedAfter: "Fussed Dark Mk.21", weaponRarity: "rare" },
+  { id: "herring-apparent", name: "Herring Apparent", ponds: ["edz", "drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "Atlantic herring", catchDifficulty: 1, namedAfter: "Heir Apparent", weaponRarity: "exotic" },
+  { id: "anarchovy", name: "Anarchovy", ponds: ["nessus", "sinking-docks", "well-of-infinitude", "forgotten-shore"], realFish: "European anchovy", catchDifficulty: 1, namedAfter: "Anarchy", weaponRarity: "exotic" },
+  { id: "troutbreak-perfected", name: "Troutbreak Perfected", ponds: ["edz", "nessus", "selina-morass"], realFish: "Rainbow trout", catchDifficulty: 1, namedAfter: "Outbreak Perfected", weaponRarity: "exotic" },
+  { id: "bass-attacks", name: "Bass Attacks", ponds: ["edz", "throne-world", "selina-morass"], realFish: "Largemouth bass", catchDifficulty: 1, namedAfter: "Brass Attacks", weaponRarity: "legendary" },
+  { id: "midnight-scup", name: "Midnight Scup", ponds: ["drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "Scup", catchDifficulty: 1, namedAfter: "Midnight Coup", weaponRarity: "legendary" },
+  { id: "the-long-goby", name: "The Long Goby", ponds: ["edz", "nessus", "throne-world", "boundless-horizon", "well-of-infinitude"], realFish: "Round goby", catchDifficulty: 1, namedAfter: "The Long Goodbye", weaponRarity: "legendary" },
+  { id: "falling-bluegillotine", name: "Falling Bluegillotine", ponds: ["edz", "throne-world", "boundless-horizon", "selina-morass"], realFish: "Bluegill", catchDifficulty: 1, namedAfter: "Falling Guillotine", weaponRarity: "legendary" },
+  { id: "spare-crustaceans", name: "Spare Crustaceans", ponds: ["edz", "boundless-horizon", "drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "Blue crab", catchDifficulty: 1, namedAfter: "Spare Rations", weaponRarity: "legendary" },
+  { id: "tractor-cannonball-jelly", name: "Tractor Cannonball Jelly", ponds: ["nessus", "throne-world", "drowned-wishes", "sinking-docks", "well-of-infinitude"], realFish: "Cannonball jellyfish", catchDifficulty: 1, namedAfter: "Tractor Cannon", weaponRarity: "exotic" },
+  { id: "pikelos-sg-v1-0-3", name: "PIKELOS_SG_v1.0.3", ponds: ["edz", "nessus", "throne-world", "selina-morass"], realFish: "Northern pike", catchDifficulty: 2, namedAfter: "IKELOS_SG_v1.0.3", weaponRarity: "legendary" },
+  { id: "skatebringer", name: "Skatebringer", ponds: ["boundless-horizon", "drowned-wishes", "sinking-docks", "well-of-infinitude"], realFish: "Winter skate", catchDifficulty: 2, namedAfter: "Fatebringer", weaponRarity: "legendary" },
+  { id: "austringray", name: "Austringray", ponds: ["throne-world", "forgotten-shore", "selina-morass"], realFish: "Southern stingray", catchDifficulty: 2, namedAfter: "Austringer", weaponRarity: "legendary" },
+  { id: "dover-sole-survivor", name: "Dover Sole Survivor", ponds: ["boundless-horizon", "drowned-wishes", "well-of-infinitude", "forgotten-shore"], realFish: "Dover sole", catchDifficulty: 2, namedAfter: "Sole Survivor", weaponRarity: "legendary" },
+  { id: "without-remora", name: "Without Remora", ponds: ["nessus", "boundless-horizon", "sinking-docks", "forgotten-shore"], realFish: "Common remora", catchDifficulty: 2, namedAfter: "Without Remorse", weaponRarity: "legendary" },
+  { id: "the-cuttle-and-run", name: "The Cuttle and Run", ponds: ["nessus", "drowned-wishes", "well-of-infinitude", "selina-morass"], realFish: "Common cuttlefish", catchDifficulty: 2, namedAfter: "The Cut and Run", weaponRarity: "legendary" },
+  { id: "loached-question", name: "Loached Question", ponds: ["edz", "nessus", "boundless-horizon", "well-of-infinitude", "selina-morass"], realFish: "Weather loach", catchDifficulty: 2, namedAfter: "Loaded Question", weaponRarity: "legendary" },
+  { id: "gjallarhorn-shark", name: "Gjallarhorn Shark", ponds: ["drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "Horn shark", catchDifficulty: 2, namedAfter: "Gjallarhorn", weaponRarity: "exotic" },
+  { id: "flounderlord", name: "Flounderlord", ponds: ["edz", "drowned-wishes", "forgotten-shore"], realFish: "Southern flounder", catchDifficulty: 2, namedAfter: "Thunderlord", weaponRarity: "exotic" },
+  { id: "ace-of-spadefish", name: "Ace of Spadefish", ponds: ["boundless-horizon", "drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "Atlantic spadefish", catchDifficulty: 2, namedAfter: "Ace of Spades", weaponRarity: "exotic" },
+  { id: "vexcaliburbot", name: "Vexcaliburbot", ponds: ["edz", "nessus", "throne-world", "boundless-horizon", "well-of-infinitude"], realFish: "Burbot", catchDifficulty: 2, namedAfter: "Vexcalibur", weaponRarity: "exotic" },
+  { id: "mida-mullet-tool", name: "MIDA Mullet-Tool", ponds: ["edz", "throne-world", "sinking-docks", "selina-morass"], realFish: "Striped mullet", catchDifficulty: 2, namedAfter: "MIDA Multi-Tool", weaponRarity: "exotic" },
+  { id: "walleyes-of-tomorrow", name: "Walleyes of Tomorrow", ponds: ["edz", "throne-world", "well-of-infinitude", "selina-morass"], realFish: "Walleye", catchDifficulty: 2, namedAfter: "Eyes of Tomorrow", weaponRarity: "exotic" },
+  { id: "piranha-s-vow", name: "Piranha's Vow", ponds: ["nessus", "throne-world", "boundless-horizon", "selina-morass"], realFish: "Red-bellied piranha", catchDifficulty: 2, namedAfter: "Eriana's Vow", weaponRarity: "exotic" },
+  { id: "centrifugu", name: "Centrifugu", ponds: ["nessus", "throne-world", "drowned-wishes", "sinking-docks"], realFish: "Tiger puffer", catchDifficulty: 2, namedAfter: "Centrifuse", weaponRarity: "exotic" },
+  { id: "tuna-s-howl", name: "Tuna's Howl", ponds: ["drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "Yellowfin tuna", catchDifficulty: 3, namedAfter: "Luna's Howl", weaponRarity: "legendary" },
+  { id: "the-last-swordfish", name: "The Last Swordfish", ponds: ["boundless-horizon", "sinking-docks", "forgotten-shore"], realFish: "Swordfish", catchDifficulty: 3, namedAfter: "The Last Word", weaponRarity: "exotic" },
+  { id: "fighting-lionfish", name: "Fighting Lionfish", ponds: ["nessus", "boundless-horizon", "drowned-wishes", "selina-morass"], realFish: "Red lionfish", catchDifficulty: 3, namedAfter: "Fighting Lion", weaponRarity: "exotic" },
+  { id: "unagi-s-burden", name: "Unagi's Burden", ponds: ["edz", "throne-world", "well-of-infinitude", "selina-morass"], realFish: "Japanese eel", catchDifficulty: 2, namedAfter: "Izanagi's Burden", weaponRarity: "exotic" },
+  { id: "sturmgeon", name: "Sturmgeon", ponds: ["throne-world", "well-of-infinitude", "forgotten-shore", "selina-morass"], realFish: "White sturgeon", catchDifficulty: 3, namedAfter: "Sturm", weaponRarity: "exotic" },
+  { id: "wicked-shrimplement", name: "Wicked Shrimplement", ponds: ["nessus", "boundless-horizon", "well-of-infinitude", "selina-morass"], realFish: "Peacock mantis shrimp", catchDifficulty: 3, namedAfter: "Wicked Implement", weaponRarity: "exotic" },
+  { id: "blob-justice", name: "Blob Justice", ponds: ["nessus", "sinking-docks", "well-of-infinitude"], realFish: "Blobfish", catchDifficulty: 4, namedAfter: "Mob Justice", weaponRarity: "legendary" },
+  { id: "the-mantacore", name: "The Mantacore", ponds: ["nessus", "boundless-horizon", "drowned-wishes", "forgotten-shore"], realFish: "Giant manta ray", catchDifficulty: 4, namedAfter: "The Manticore", weaponRarity: "exotic" },
+  { id: "the-fourth-seahorseman", name: "The Fourth Seahorseman", ponds: ["edz", "boundless-horizon", "drowned-wishes", "selina-morass"], realFish: "Lined seahorse", catchDifficulty: 4, namedAfter: "The Fourth Horseman", weaponRarity: "exotic" },
+  { id: "witheroarfish", name: "Witheroarfish", ponds: ["sinking-docks", "well-of-infinitude", "forgotten-shore"], realFish: "Giant oarfish", catchDifficulty: 4, namedAfter: "Witherhoard", weaponRarity: "exotic" },
+  { id: "seventh-seraph-sawfish", name: "Seventh Seraph Sawfish", ponds: ["edz", "throne-world", "selina-morass"], realFish: "Smalltooth sawfish", catchDifficulty: 4, namedAfter: "Seventh Seraph SAW", weaponRarity: "legendary" },
+  { id: "the-wardcliff-coelacanth", name: "The Wardcliff Coelacanth", ponds: ["edz", "throne-world", "boundless-horizon", "well-of-infinitude"], realFish: "West Indian Ocean coelacanth", catchDifficulty: 4, namedAfter: "The Wardcliff Coil", weaponRarity: "exotic" },
+  { id: "west-of-sunfish-7", name: "West of Sunfish 7", ponds: ["nessus", "drowned-wishes", "forgotten-shore"], realFish: "Ocean sunfish", catchDifficulty: 4, namedAfter: "West of Sunfall 7", weaponRarity: "legendary" },
+  { id: "rake-anglerfish", name: "Rake Anglerfish", ponds: ["throne-world", "sinking-docks", "well-of-infinitude"], realFish: "Humpback anglerfish", catchDifficulty: 4, namedAfter: "Rake Angle", weaponRarity: "legendary" },
+  { id: "one-urchin", name: "One Urchin", ponds: ["nessus", "boundless-horizon", "drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "Common sea urchin", catchDifficulty: 2, namedAfter: "One Earth", weaponRarity: "uncommon" },
+  { id: "resilient-pupfish", name: "Resilient Pupfish", ponds: ["edz", "nessus", "well-of-infinitude", "selina-morass"], realFish: "Desert pupfish", catchDifficulty: 4, namedAfter: "Resilient People", weaponRarity: "uncommon" },
+  { id: "sea-sculpin-1sr", name: "Sea Sculpin-1sr", ponds: ["nessus", "throne-world", "drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "Shorthorn sculpin", catchDifficulty: 1, namedAfter: "Sea Scorpion-1sr", weaponRarity: "uncommon" },
+  { id: "standing-tailor", name: "Standing Tailor", ponds: ["throne-world", "boundless-horizon", "drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "Tailor", catchDifficulty: 2, namedAfter: "Standing Tall", weaponRarity: "uncommon" },
+  { id: "triumpetfish-dx-pr", name: "Triumpetfish DX-PR", ponds: ["throne-world", "boundless-horizon", "drowned-wishes", "forgotten-shore", "selina-morass"], realFish: "Atlantic trumpetfish", catchDifficulty: 3, namedAfter: "Triumph DX-PR", weaponRarity: "uncommon" },
+  { id: "dead-zone-ruffe", name: "Dead Zone Ruffe", ponds: ["edz", "nessus", "throne-world", "well-of-infinitude", "selina-morass"], realFish: "Ruffe", catchDifficulty: 1, namedAfter: "Dead Zone Rifle", weaponRarity: "common" },
+  { id: "tusk-of-the-pit", name: "Tusk of the Pit", ponds: ["edz", "throne-world", "sinking-docks", "well-of-infinitude"], realFish: "Tusk", catchDifficulty: 2, namedAfter: "Husk of the Pit", weaponRarity: "common" },
+  { id: "penumbream-gsm", name: "Penumbream GSm", ponds: ["edz", "throne-world", "boundless-horizon", "selina-morass"], realFish: "Common bream", catchDifficulty: 1, namedAfter: "Penumbra GSm", weaponRarity: "uncommon" },
+  { id: "butlerfish-rs-2", name: "Butlerfish RS/2", ponds: ["edz", "sinking-docks", "well-of-infinitude", "forgotten-shore"], realFish: "Butterfish", catchDifficulty: 2, namedAfter: "Butler RS/2", weaponRarity: "uncommon" },
+  { id: "suros-throwbarb", name: "SUROS Throwbarb", ponds: ["nessus", "boundless-horizon", "well-of-infinitude", "selina-morass"], realFish: "Rosy barb", catchDifficulty: 2, namedAfter: "SUROS Throwback", weaponRarity: "uncommon" },
+  { id: "garfish-c", name: "Garfish-C", ponds: ["edz", "drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "Garfish", catchDifficulty: 2, namedAfter: "Gareth-C", weaponRarity: "uncommon" },
+  { id: "eelios-hc1", name: "Eelios HC1", ponds: ["nessus", "boundless-horizon", "drowned-wishes", "well-of-infinitude", "selina-morass"], realFish: "Splendid garden eel", catchDifficulty: 4, namedAfter: "Helios HC1", weaponRarity: "common" },
+  { id: "black-tiger-shrimp-2sr", name: "Black Tiger Shrimp-2sr", ponds: ["nessus", "throne-world", "well-of-infinitude", "selina-morass"], realFish: "Giant tiger prawn", catchDifficulty: 2, namedAfter: "Black Tiger-2sr", weaponRarity: "rare" },
+  { id: "king-cobia-4fr", name: "King Cobia-4fr", ponds: ["throne-world", "boundless-horizon", "drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "Cobia", catchDifficulty: 3, namedAfter: "King Cobra-4fr", weaponRarity: "rare" },
+  { id: "yellow-jack-3au", name: "Yellow Jack-3au", ponds: ["boundless-horizon", "drowned-wishes", "sinking-docks", "forgotten-shore"], realFish: "Yellow jack", catchDifficulty: 2, namedAfter: "Yellowjacket-3au", weaponRarity: "rare" },
+  { id: "spotted-vinegar-2si", name: "Spotted Vinegar-2si", ponds: ["edz", "nessus", "throne-world", "well-of-infinitude", "selina-morass"], realFish: "Spotted gar", catchDifficulty: 2, namedAfter: "Vinegaroon-2si", weaponRarity: "rare" },
+  { id: "discusonance-34", name: "Discusonance-34", ponds: ["edz", "nessus", "boundless-horizon", "well-of-infinitude", "selina-morass"], realFish: "Discus", catchDifficulty: 3, namedAfter: "Dissonance-34", weaponRarity: "rare" },
+  { id: "protostargazer-csu", name: "Protostargazer CSu", ponds: ["nessus", "throne-world", "drowned-wishes", "well-of-infinitude", "forgotten-shore"], realFish: "Atlantic stargazer", catchDifficulty: 3, namedAfter: "Protostar CSu", weaponRarity: "rare" },
+  { id: "codlands-mk-24", name: "Codlands Mk.24", ponds: ["edz", "throne-world", "sinking-docks", "well-of-infinitude", "forgotten-shore"], realFish: "Atlantic cod", catchDifficulty: 2, namedAfter: "Badlands Mk.24", weaponRarity: "rare" },
+  { id: "ballyhooked-mk-27", name: "Ballyhooked Mk.27", ponds: ["edz", "drowned-wishes", "sinking-docks", "forgotten-shore", "selina-morass"], realFish: "Ballyhoo", catchDifficulty: 1, namedAfter: "Ballyhoo Mk.27", weaponRarity: "rare" },
+  { id: "requiem-shark-si2", name: "Requiem Shark SI2", ponds: ["boundless-horizon", "drowned-wishes", "sinking-docks", "well-of-infinitude", "forgotten-shore"], realFish: "Blacktip reef shark", catchDifficulty: 2, namedAfter: "Requiem SI2", weaponRarity: "rare" },
+  { id: "regurnard-b", name: "Regurnard-B", ponds: ["edz", "throne-world", "sinking-docks", "forgotten-shore"], realFish: "Tub gurnard", catchDifficulty: 2, namedAfter: "Reginar-B", weaponRarity: "rare" },
+  { id: "parrotsec-tsu", name: "Parrotsec TSu", ponds: ["nessus", "boundless-horizon", "drowned-wishes", "selina-morass"], realFish: "Queen parrotfish", catchDifficulty: 3, namedAfter: "Parsec TSu", weaponRarity: "rare" },
+  { id: "rayesian-msu", name: "Rayesian MSu", ponds: ["nessus", "boundless-horizon", "drowned-wishes", "well-of-infinitude"], realFish: "Spotted eagle ray", catchDifficulty: 3, namedAfter: "Bayesian MSu", weaponRarity: "rare" },
+  { id: "sonatarpon-48", name: "Sonatarpon-48", ponds: ["edz", "throne-world", "sinking-docks", "selina-morass"], realFish: "Atlantic tarpon", catchDifficulty: 3, namedAfter: "Sonata-48", weaponRarity: "rare" },
+  { id: "damselietta-lr2", name: "Damselietta-LR2", ponds: ["edz", "nessus", "boundless-horizon", "selina-morass"], realFish: "Sergeant major", catchDifficulty: 1, namedAfter: "Damietta-LR2", weaponRarity: "rare" },
+  { id: "hammerhead-literally", name: "Hammerhead, Literally", ponds: ["drowned-wishes", "sinking-docks", "well-of-infinitude", "forgotten-shore"], realFish: "Scalloped hammerhead", catchDifficulty: 3, namedAfter: "Hammerhead", weaponRarity: "legendary" },
+  { id: "the-ringing-snail", name: "The Ringing Snail", ponds: ["nessus", "boundless-horizon", "drowned-wishes", "well-of-infinitude"], realFish: "Queen conch", catchDifficulty: 2, namedAfter: "The Ringing Nail", weaponRarity: "legendary" },
+  { id: "commemoraytion", name: "Commemoraytion", ponds: ["edz", "nessus", "throne-world", "drowned-wishes", "well-of-infinitude"], realFish: "Green moray", catchDifficulty: 2, namedAfter: "Commemoration", weaponRarity: "legendary" },
+  { id: "redrix-s-clamore", name: "Redrix's Clamore", ponds: ["nessus", "boundless-horizon", "sinking-docks", "well-of-infinitude"], realFish: "Giant clam", catchDifficulty: 4, namedAfter: "Redrix's Claymore", weaponRarity: "legendary" },
+  { id: "shayura-s-wrasse", name: "Shayura's Wrasse", ponds: ["nessus", "boundless-horizon", "drowned-wishes", "forgotten-shore", "selina-morass"], realFish: "Humphead wrasse", catchDifficulty: 4, namedAfter: "Shayura's Wrath", weaponRarity: "legendary" },
+  { id: "the-salmoner", name: "The Salmoner", ponds: ["edz", "throne-world", "boundless-horizon", "selina-morass"], realFish: "Sockeye salmon", catchDifficulty: 2, namedAfter: "The Summoner", weaponRarity: "legendary" },
+  { id: "forbearracuda", name: "Forbearracuda", ponds: ["edz", "throne-world", "sinking-docks", "forgotten-shore", "selina-morass"], realFish: "Great barracuda", catchDifficulty: 2, namedAfter: "Forbearance", weaponRarity: "legendary" },
+  { id: "plaice-of-mind", name: "Plaice of Mind", ponds: ["edz", "throne-world", "sinking-docks", "forgotten-shore", "selina-morass"], realFish: "European plaice", catchDifficulty: 1, namedAfter: "Piece of Mind", weaponRarity: "legendary" },
+];
+
+// The rarity of one of our own fish: its weapon's. No fish is Common, so a
+// Common weapon makes an Uncommon one.
+export function ownFishRarity(weaponRarity) {
+  if (weaponRarity === "common") {
+    return "uncommon";
+  }
+  return weaponRarity;
+}
+
+// Every fish, the game's own first.
+export const FISH = [
+  ...GAME_FISH.map((fish) => {
+    return { ...fish, isFromGame: true };
+  }),
+  ...OWN_FISH.map((fish) => {
+    return { ...fish, isFromGame: false, recordHash: null, rarity: ownFishRarity(fish.weaponRarity) };
+  }),
+];
 
 // The pond with this id, or null.
 export function pondById(pondId) {
@@ -371,7 +485,14 @@ export function fishForPondAndRarity(pondId, rarityId) {
   return found;
 }
 
-// True for a pond under a roof, where the weather has its own words.
+// True for a pond where Vex milk drips instead of rain, and storms are
+// electric sparks.
+export function hasVexWeather(pondId) {
+  const pond = pondById(pondId);
+  return pond !== null && pond.hasVexWeather === true;
+}
+
+// True for a pond under a roof instead of a sky.
 export function isUndergroundPond(pondId) {
   const pond = pondById(pondId);
   return pond !== null && pond.isUnderground === true;

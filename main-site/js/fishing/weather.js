@@ -37,7 +37,7 @@
 /* ------------------------------------------------------------------ */
 
 import { activePondId } from "./activity.js";
-import { isUndergroundPond } from "./fish-data.js";
+import { hasVexWeather, isUndergroundPond } from "./fish-data.js";
 
 // How the weather changes while you fish, in milliseconds.
 export const WEATHER_TIMING = {
@@ -869,9 +869,10 @@ export function clearWeather(time, windBase) {
 // What to tell screen readers when the weather changes from one phase to
 // another, or null for a change not worth a word (the clouds gathering or
 // parting). Friendly and short; never on every roll of thunder.
-// Underground there is no sky: milk drips from the roof and storms are electric.
-export function weatherAnnouncement(fromPhase, toPhase, isUnderground) {
-  if (isUnderground === true) {
+// At a pond with Vex weather (isVexWeather) milk drips instead of rain, from
+// the roof if it has one (isUnderground), and storms are electric.
+export function weatherAnnouncement(fromPhase, toPhase, isVexWeather, isUnderground) {
+  if (isVexWeather === true) {
     if (toPhase === "storm") {
       return "Sparks are starting to fly.";
     }
@@ -879,7 +880,10 @@ export function weatherAnnouncement(fromPhase, toPhase, isUnderground) {
       return "The sparks are dying down. Just dripping milk now.";
     }
     if (toPhase === "rain") {
-      return "Vex milk's starting to drip from the roof.";
+      if (isUnderground === true) {
+        return "Vex milk's starting to drip from the roof.";
+      }
+      return "Vex milk's starting to drip from above.";
     }
     if ((toPhase === "clearing" || toPhase === "clear") && (fromPhase === "rain" || fromPhase === "storm")) {
       return "The dripping has stopped.";
@@ -903,14 +907,17 @@ export function weatherAnnouncement(fromPhase, toPhase, isUnderground) {
 }
 
 // What to tell screen readers about the weather somebody walks into at a
-// pond, or null when it is dry.
-export function arrivalAnnouncement(phase, isUnderground) {
-  if (isUnderground === true) {
+// pond, or null when it is dry. The last two are as in weatherAnnouncement().
+export function arrivalAnnouncement(phase, isVexWeather, isUnderground) {
+  if (isVexWeather === true) {
     if (phase === "storm") {
       return "Sparks are flying here right now.";
     }
     if (phase === "rain") {
-      return "Vex milk's dripping from the roof right now.";
+      if (isUnderground === true) {
+        return "Vex milk's dripping from the roof right now.";
+      }
+      return "Vex milk's dripping from above right now.";
     }
     return null;
   }
@@ -993,6 +1000,7 @@ export function createWeather({ pondId, random, onChange, clock, debug, timing }
   if (!settings) {
     settings = weatherTimingFor(debug);
   }
+  const isVexWeather = hasVexWeather(pondId);
   const isUnderground = isUndergroundPond(pondId);
   const isShared = typeof pondId === "string" && !DEBUG_TIMING[debug];
   let plan = null;
@@ -1099,9 +1107,9 @@ export function createWeather({ pondId, random, onChange, clock, debug, timing }
     catchUp();
     const snapshot = weatherAt(plan, elapsed);
     if (snapshot.phase !== lastPhase) {
-      let announcement = weatherAnnouncement(lastPhase, snapshot.phase, isUnderground);
+      let announcement = weatherAnnouncement(lastPhase, snapshot.phase, isVexWeather, isUnderground);
       if (isArriving) {
-        announcement = arrivalAnnouncement(snapshot.phase, isUnderground);
+        announcement = arrivalAnnouncement(snapshot.phase, isVexWeather, isUnderground);
       }
       const change = { from: lastPhase, to: snapshot.phase, announcement, snapshot };
       lastPhase = snapshot.phase;

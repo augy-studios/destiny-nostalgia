@@ -38,6 +38,7 @@ const SKY_FRAGMENT = [
   "uniform float overcast;",
   "uniform float time;",
   "uniform float flash;",
+  "uniform vec3 flashColour;",
   "uniform vec3 flashDirection;",
   "varying vec3 skyDirection;",
   "",
@@ -132,7 +133,7 @@ const SKY_FRAGMENT = [
   "    float spread = 1.0 - max(dot(normalize(vec3(direction.x, 0.0, direction.z) + vec3(0.0001)), flashDirection), 0.0);",
   "    float near = exp(-spread * spread * 12.0);",
   "    float lit = flash * (0.25 + 0.75 * near) * (0.35 + 0.65 * smoothstep(0.0, 0.5, up)) * (0.6 + 0.9 * cloudy);",
-  "    colour += vec3(0.82, 0.86, 1.0) * lit;",
+  "    colour += flashColour * lit;",
   "  }",
   "  gl_FragColor = vec4(colour, 1.0);",
   "  #include <tonemapping_fragment>",
@@ -175,6 +176,10 @@ function skyDefinesFor(quality) {
 // change the sky).
 export function makeSky(THREE, settings, quality) {
   const sunDirection = new THREE.Vector3(settings.sunDirection[0], settings.sunDirection[1], settings.sunDirection[2]).normalize();
+  let flashColour = [0.82, 0.86, 1.0];
+  if (settings.flashColour !== undefined) {
+    flashColour = settings.flashColour;
+  }
   const uniforms = {
     zenithColour: { value: new THREE.Color(settings.zenith) },
     horizonColour: { value: new THREE.Color(settings.horizon) },
@@ -192,6 +197,7 @@ export function makeSky(THREE, settings, quality) {
     overcast: { value: 0 },
     time: { value: 0 },
     flash: { value: 0 },
+    flashColour: { value: new THREE.Color(flashColour[0], flashColour[1], flashColour[2]) },
     flashDirection: { value: new THREE.Vector3(0, 0, -1) },
   };
   const material = new THREE.ShaderMaterial({

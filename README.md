@@ -77,7 +77,8 @@ is not one of them: no score, no leaderboard, no ranking, and nothing kept on
 the server unless you share a trip. Pick a pond (the game's own
 three, or six more places from Destiny such as the Dreaming City), hold to cast,
 tap when the bobber dips (tap fast for a Perfect Catch) and fill your fish journal with
-32 fish. Everything runs in the browser and the journal is kept on your device.
+114 fish: the 32 from Destiny 2, and 82 of our own that cross a real fish with a
+Destiny 2 weapon. Everything runs in the browser and the journal is kept on your device.
 See `main-site/README.md`.
 
 ## Setting up

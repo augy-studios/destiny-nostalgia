@@ -101,15 +101,59 @@ export function rollRarity(random, { isPerfect, focusTier, weather, isActive }) 
   return RARITIES[RARITIES.length - 1].id;
 }
 
-// Picks one fish id, evenly, from the fish of that rarity found in that pond.
-// Returns null when there is no such fish.
+// How often one of our own fish bites beside the others of ours, by its
+// catchDifficulty (1 to 4).
+const OWN_FISH_WEIGHTS = [0, 5, 4, 3, 2];
+
+// How likely each of these fish is to bite, as weights in the same order. The
+// fish from Destiny 2 all bite equally often. Ours together never bite more
+// often than they do, however many there are, and the ones that are harder to
+// catch in real life bite less often than the rest of ours.
+export function biteWeights(choices) {
+  let gameCount = 0;
+  let ownCount = 0;
+  let ownTotal = 0;
+  for (const fish of choices) {
+    if (fish.isFromGame) {
+      gameCount += 1;
+    } else {
+      ownCount += 1;
+      ownTotal += OWN_FISH_WEIGHTS[fish.catchDifficulty];
+    }
+  }
+  let ownShare = ownCount;
+  if (gameCount > 0) {
+    ownShare = Math.min(gameCount, ownCount);
+  }
+  return choices.map((fish) => {
+    if (fish.isFromGame) {
+      return 1;
+    }
+    return (ownShare * OWN_FISH_WEIGHTS[fish.catchDifficulty]) / ownTotal;
+  });
+}
+
+// Picks one fish id from the fish of that rarity found in that pond, by
+// biteWeights(). Returns null when there is no such fish.
 export function rollFish(random, pondId, rarityId) {
   const choices = fishForPondAndRarity(pondId, rarityId);
   if (choices.length === 0) {
     return null;
   }
-  const index = Math.min(choices.length - 1, Math.floor(random() * choices.length));
-  return choices[index].id;
+  const weights = biteWeights(choices);
+  let total = 0;
+  for (const weight of weights) {
+    total += weight;
+  }
+  const draw = random() * total;
+  let running = 0;
+  for (let index = 0; index < choices.length; index += 1) {
+    running += weights[index];
+    if (draw < running) {
+      return choices[index].id;
+    }
+  }
+  return choices[choices.length - 1].id;
 }
 
 // A weight in kilograms with one decimal, 1.0 to 25.0. Perfect Catches lean

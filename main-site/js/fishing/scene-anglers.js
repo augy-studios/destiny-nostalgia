@@ -154,13 +154,13 @@ export function createAnglers(THREE, options) {
     angler.fishLength = Math.min(options.fishLengthFor(message.weightKilograms), FISH_LONGEST);
     model.group.scale.setScalar(angler.fishLength);
     model.group.rotation.order = "YXZ";
-    model.group.rotation.x = Math.PI / 2 + 0.4;
+    model.lieDown(false);
     model.group.rotation.y = 0.35;
     angler.gear.getBobberPosition(angler.fishFrom);
     angler.fishFrom.y = waterLevel + 0.1;
     const besideX = shownX(placeX(angler.place)) + 0.3;
     const besideZ = options.waterLineAt(besideX) + FISH_BACK;
-    angler.fishTo.set(besideX, options.groundAt(besideX, besideZ) + 0.06 * angler.fishLength + 0.03, besideZ);
+    angler.fishTo.set(besideX, options.groundAt(besideX, besideZ) + model.restHeight * angler.fishLength + 0.03, besideZ);
     angler.gear.bigSplash(angler.fishFrom, angler.fishLength);
     angler.gear.hideBobber();
     angler.fishSeconds = 0;

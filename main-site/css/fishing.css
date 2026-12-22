@@ -63,6 +63,9 @@
 .fishing-how { padding: 16px 18px; }
 .fishing-block-title { font-size: 1.1rem; font-weight: 800; margin: 0 0 8px; }
 .fishing-block-sub { font-size: 0.95rem; font-weight: 700; margin: 0 0 6px; }
+/* our own fish, under the ones from Destiny 2 */
+.fishing-own-title { margin-top: 26px; }
+.fishing-own-title + p { margin: 0 0 12px; }
 .fishing-how-list { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; line-height: 1.45; }
 
 /* ---------- a fishing trip (the picker's own and a shared one) ---------- */

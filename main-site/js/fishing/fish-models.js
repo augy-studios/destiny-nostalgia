@@ -1,4 +1,5 @@
-// Fishing: one procedural 3D model for each of the 32 fish.
+// Fishing: one procedural 3D model for each fish. The recipes of the 32 fish
+// from Destiny 2 are here; our own fish and their shapes are in species/.
 //
 // Nothing here is a picture. Every body is lofted from a small shape table
 // (a "family" such as carp or cod), coloured with vertex colours (bars,
@@ -10,11 +11,13 @@
 // Only names from the vendored Three.js build are used (see
 // main-site/vendor/three/README.md).
 
-import { rarityById } from "./fish-data.js";
+import { fishById, rarityById } from "./fish-data.js";
+import { SPECIES_FAMILIES, SPECIES_RECIPES } from "./species/index.js";
 
 export const FISH_FAMILIES = [
   "carp", "koi", "cichlid", "mackerel", "salmon", "jack", "angelfish", "cod", "catfish",
   "trevally", "gar", "haddock", "lobster", "toadfish", "betta", "placoderm", "mothcarp", "hatchetfish",
+  ...Object.keys(SPECIES_FAMILIES),
 ];
 
 const TRIANGLE_BUDGET = 3000;
@@ -579,6 +582,7 @@ export const FISH_RECIPES = {
     wingMarks: "#6fdc58",
     ghostly: true,
   },
+  ...SPECIES_RECIPES,
 };
 
 /* ------------------------------------------------------------------ */
@@ -905,6 +909,10 @@ function specFor(recipe) {
   const family = FAMILY_SPECS[recipe.family];
   if (family !== undefined) {
     Object.assign(spec, family);
+  }
+  const species = SPECIES_FAMILIES[recipe.family];
+  if (species !== undefined && species.spec !== undefined) {
+    Object.assign(spec, species.spec);
   }
   if (recipe.spec !== undefined) {
     Object.assign(spec, recipe.spec);
@@ -1699,7 +1707,25 @@ export function countTriangles(root) {
   return total;
 }
 
-// Builds one fish. Returns { group, glowColour, rarityId, flop(seconds),
+// The builders handed to the shapes in species/ (see species/index.js), so
+// those files need nothing from this one.
+const SPECIES_KIT = {
+  lerp, clamp, smoothStep, valueNoise, cellHash, sampleRows, seededRandom, hashText,
+  buildBodyGeometries, buildSkinTexture, bodyColour, surfaceHeight, makeFlatFin, finMesh, makeTube, smoothOutline,
+  tailOutline, pairedOutline, ridgeOutline, addFishParts, addHeadParts, addGillLine,
+};
+
+// How a fish lies on the bank, turned about its length: on its side, or belly
+// down for flat animals such as rays and crabs.
+const TILT_ON_SIDE = Math.PI / 2 + 0.4;
+const TILT_BELLY_DOWN = 0.5;
+// How high above the bank a fish's middle rests, in fish lengths.
+const REST_HEIGHT = 0.06;
+
+// Builds one fish. Returns { group, glowColour, rarityId, restTilt (its
+// rotation about its length when it lies on the bank), restHeight (how high
+// its middle then is, in fish lengths), isFlat, lieDown(isHeadLeft),
+// flop(seconds),
 // setGlow(strength), setSilhouette(flag), getTriangleCount(), dispose() }.
 // `group` is about 1 unit long along +x with the head at +x and the belly down.
 // With isSilhouette every surface is flat near-black. With hasGlow false there
@@ -1707,9 +1733,14 @@ export function countTriangles(root) {
 // for a frame scene-post.js finishes: light added there shows much stronger,
 // so the halo and pillar are drawn fainter to look the same.
 export function buildFishModel(THREE, fishId, options) {
-  const recipe = FISH_RECIPES[fishId];
-  if (recipe === undefined) {
+  const fish = fishById(fishId);
+  if (fish === null || FISH_RECIPES[fishId] === undefined) {
     throw new Error("Unknown fish: " + fishId);
+  }
+  const recipe = { ...FISH_RECIPES[fishId], rarity: fish.rarity };
+  let species = SPECIES_FAMILIES[recipe.family];
+  if (species === undefined) {
+    species = {};
   }
   const settings = valueOrDefault(options, {});
   const isSilhouette = settings.isSilhouette === true;
@@ -1725,9 +1756,18 @@ export function buildFishModel(THREE, fishId, options) {
   const rear = new THREE.Group();
   inner.add(front);
   inner.add(rear);
-  const groups = { front, rear };
+  const groups = { front, rear, isTippedBack: false };
   const glowable = [];
-  if (recipe.family === "lobster") {
+  if (species.build !== undefined) {
+    species.build(THREE, SPECIES_KIT, { recipe, spec, palette, groups, seed });
+    for (const part of [rear, front]) {
+      part.traverse((object) => {
+        if (object.isMesh === true && object.userData.hasRim === true) {
+          glowable.push(object);
+        }
+      });
+    }
+  } else if (recipe.family === "lobster") {
     buildLobsterParts(THREE, recipe, palette, groups);
     for (const part of [rear, front]) {
       part.traverse((object) => {
@@ -1760,6 +1800,9 @@ export function buildFishModel(THREE, fishId, options) {
     if (recipe.wingMarks !== undefined) {
       addWingMarks(THREE, recipe, spec, groups);
     }
+    if (species.addParts !== undefined) {
+      species.addParts(THREE, SPECIES_KIT, { recipe, spec, palette, groups, seed });
+    }
     for (const child of rear.children) {
       if (child !== rearBody) {
         child.position.x = child.position.x - bodies.splitX;
@@ -1779,11 +1822,32 @@ export function buildFishModel(THREE, fishId, options) {
   if (recipe.family === "lobster") {
     lobsterCurl = 1;
   }
+  const isFlat = species.isFlat === true;
+  let restTilt = TILT_ON_SIDE;
+  if (isFlat) {
+    restTilt = TILT_BELLY_DOWN;
+  }
+  if (species.restTilt !== undefined) {
+    restTilt = species.restTilt;
+  }
   const model = {
     group: root,
     glowColour,
+    restTilt,
+    restHeight: valueOrDefault(species.restHeight, REST_HEIGHT),
+    isFlat,
     rarityId: recipe.rarity,
     recipe,
+    // Tips the fish over for the bank. One with its head to the viewer's left
+    // tips the other way, so it never shows only its underside.
+    lieDown(isHeadLeft) {
+      root.rotation.x = restTilt;
+      groups.isTippedBack = false;
+      if (isHeadLeft) {
+        root.rotation.x = -restTilt;
+        groups.isTippedBack = true;
+      }
+    },
     // Moves the fish as if it were flopping on the bank, `seconds` after it landed.
     // Strong at first, calming down; pass a negative number to rest it.
     flop(seconds) {
@@ -1791,13 +1855,20 @@ export function buildFishModel(THREE, fishId, options) {
         inner.position.y = 0;
         inner.rotation.set(0, 0, 0);
         rear.rotation.set(0, 0, 0);
+        if (species.flop !== undefined) {
+          species.flop(groups, 0, 0);
+        }
         return;
       }
       const calm = Math.exp(-seconds * 0.55);
       const twitch = 0.12 * (1 - smoothStep(0, 3, seconds));
       const amount = Math.max(calm, twitch);
       const beat = Math.sin(seconds * 15);
-      rear.rotation.y = beat * 0.6 * amount;
+      if (species.flop !== undefined) {
+        species.flop(groups, seconds, amount);
+      } else {
+        rear.rotation.y = beat * 0.6 * amount;
+      }
       if (lobsterCurl === 1) {
         rear.rotation.z = -Math.abs(Math.sin(seconds * 6)) * 0.7 * amount;
       }
