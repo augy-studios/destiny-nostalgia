@@ -22,7 +22,7 @@
 //   (see assets-inbox/sourced/images/verity/reference/): red hooded statues on
 //   woven baskets, Hive knights and an ogre, pale lattice walls, gold shapes.
 //
-// Only classes exported by vendor/three/three.site.r187.min.js are used (see
+// Only classes exported by vendor/three/three.site.r187b.min.js are used (see
 // vendor/three/README.md). Anything that is not there (no Raycaster, no
 // TetrahedronGeometry, no geometry merge helper) is done another way: picking
 // projects each clickable point to the screen, the pyramid is a four-sided cone,
@@ -30,7 +30,7 @@
 
 // Where the vendored Three.js build lives: the one file every 3D scene on the
 // site shares (Destinillion, Oracles and Fishing load it too).
-export const THREE_URL = "/vendor/three/three.site.r187.min.js";
+export const THREE_URL = "/vendor/three/three.site.r187b.min.js";
 
 // How long a lost WebGL context may stay lost before the still view takes over.
 const CONTEXT_GIVE_UP_MILLISECONDS = 3000;

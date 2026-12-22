@@ -1521,7 +1521,9 @@ function overcastColour(colour, amount, dim, grey) {
 //   update(totalSeconds), setFocusTier(tier), setReducedMotion(flag),
 //   setRipples(rows), setQuality(quality), setWeatherLook(look), dispose()
 // `options`: { quality: "high" | "medium" | "low", isReducedMotion,
-// maximumAnisotropy }.
+// maximumAnisotropy, sceneColourFor }. sceneColourFor(shown, toneMapping,
+// exposure), scene-post.js's pondColourFor, is only given when the whole
+// frame is tone-mapped at the end; the fog and haze go through it.
 export function buildPond(THREE, pondId, options) {
   const settings = settingsFor(pondId);
   let quality = "medium";
@@ -1544,8 +1546,20 @@ export function buildPond(THREE, pondId, options) {
   const extras = {};
   const kit = createTextureKit(THREE, quality, maximumAnisotropy);
   const textures = kit.ground(settings, settings.seed);
+  let sceneColourFor = null;
+  if (options !== undefined && options !== null && typeof options.sceneColourFor === "function") {
+    sceneColourFor = options.sceneColourFor;
+  }
   const fogColour = new THREE.Color(settings.fogColour);
-  const fog = { isFogExp2: true, name: "", color: fogColour, density: settings.fogDensity, near: settings.fogNear, far: settings.fogFar };
+  // Mixed in before the tone mapping, the same share of fog hides more of a
+  // dark tree, so there the fog is thinner and the haze share smaller.
+  let fogDensity = settings.fogDensity;
+  let hazePower = 1;
+  if (sceneColourFor !== null) {
+    fogDensity = settings.fogDensity * 0.62;
+    hazePower = 1.7;
+  }
+  const fog = { isFogExp2: true, name: "", color: fogColour, density: fogDensity, near: settings.fogNear, far: settings.fogFar };
   // The old water reads a sun position; it is the sun direction, far out.
   settings.sunPosition = [settings.sunDirection[0] * 80, settings.sunDirection[1] * 80, settings.sunDirection[2] * 80];
 
@@ -1630,14 +1644,25 @@ export function buildPond(THREE, pondId, options) {
     rainCloudLit: new THREE.Color(settings.rainCloudLit),
     rainCloudShade: new THREE.Color(settings.rainCloudShade),
     rainFog: new THREE.Color(settings.rainFog),
-    fog: fogColour.clone(),
+    fog: new THREE.Color(settings.fogColour),
     hemisphereColour: hemisphere.color.clone(),
   };
   const flashColour = new THREE.Color(0.85, 0.88, 1.0);
   const greyScratch = new THREE.Color();
   const colourScratch = new THREE.Color();
-  // The sky's haze is matched to the fog colour as the screen shows it.
-  sky.uniforms.hazeColour.value.copy(fogColour);
+  // Turns the fog colour from how the screen should show it into the one to
+  // draw, and matches the sky's haze to it.
+  function finishFogColour() {
+    if (sceneColourFor !== null) {
+      const drawn = sceneColourFor([fogColour.r, fogColour.g, fogColour.b], settings.toneMapping, settings.exposure);
+      fogColour.setRGB(drawn[0], drawn[1], drawn[2]);
+      // Greyed a little: tone mapping shows a thin veil of it over dark trees
+      // as a stronger tint than the fog itself has.
+      overcastColour(fogColour, 0.22, 0, greyScratch);
+    }
+    sky.uniforms.hazeColour.value.copy(fogColour);
+  }
+  finishFogColour();
 
   // Moves the sky, plants, waterfall, mist and shadows to `totalSeconds`.
   function update(totalSeconds) {
@@ -1725,8 +1750,8 @@ export function buildPond(THREE, pondId, options) {
     overcastColour(uniforms.zenithColour.value.copy(clear.zenith), 0.7 * cloudiness, 0.3 * cloudiness + 0.15 * storminess, greyScratch);
     overcastColour(uniforms.horizonColour.value.copy(clear.horizon), 0.65 * cloudiness, 0.32 * cloudiness + 0.12 * storminess, greyScratch);
     fogColour.copy(clear.fog).lerp(clear.rainFog, cloudiness).multiplyScalar(1 - 0.12 * storminess);
-    uniforms.hazeColour.value.copy(fogColour);
-    fog.density = settings.fogDensity * (1 + 0.6 * cloudiness + 0.5 * storminess);
+    finishFogColour();
+    fog.density = fogDensity * (1 + 0.6 * cloudiness + 0.5 * storminess);
     // Under a full storm the sun is all but gone: little light, faint shadows.
     sun.intensity = settings.sunIntensity * Math.max(0.05, 1 - 0.65 * cloudiness - 0.15 * storminess);
     if (hasShadows) {
@@ -1743,7 +1768,7 @@ export function buildPond(THREE, pondId, options) {
     sway.swayRain.value = wetnessLevel;
     sway.swayGust.value = gust;
     for (const entry of context.hazeUniforms) {
-      entry.uniform.value = Math.min(0.95, entry.base + 0.25 * cloudiness);
+      entry.uniform.value = Math.pow(Math.min(0.95, entry.base + 0.25 * cloudiness), hazePower);
     }
     if (extras.mist !== undefined) {
       for (const layer of extras.mist) {

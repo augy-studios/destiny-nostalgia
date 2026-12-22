@@ -20,12 +20,13 @@ import { rarityById } from "./fish-data.js";
 import { buildFishModel, disposeObjectTree } from "./fish-models.js";
 import { buildPond, WATER_LEVEL } from "./scene-ponds.js";
 import { createGear } from "./scene-gear.js";
+import { createPostProcessing, pondColourFor, supportsPostProcessing } from "./scene-post.js";
 import { createWater } from "./scene-water.js";
 import { applyWeatherToPond, createSceneWeather } from "./scene-weather.js";
 import { createStillWeather } from "./still-weather.js";
 import { FLASH_MILLISECONDS } from "./weather.js";
 
-export const THREE_URL = "/vendor/three/three.site.r187.min.js";
+export const THREE_URL = "/vendor/three/three.site.r187b.min.js";
 
 const DEFAULT_IMAGE_BASE = "/images/fishing/";
 const CONTEXT_GIVE_UP_MILLISECONDS = 3000;
@@ -256,23 +257,26 @@ function roundScale(scale) {
   return Math.round(scale * 100) / 100;
 }
 
-// Whether this browser can open a WebGL 2 context at all (Three.js needs it).
-// The test context is handed back at once.
-function canUseWebGl2() {
+// What this browser's WebGL can do: { hasWebGl2 (Three.js needs it),
+// hasPostProcessing (scene-post.js) }. The test context is handed back at once.
+function testWebGl() {
+  const answer = { hasWebGl2: false, hasPostProcessing: false };
   try {
     const testCanvas = document.createElement("canvas");
     const context = testCanvas.getContext("webgl2");
     if (context === null) {
-      return false;
+      return answer;
     }
+    answer.hasWebGl2 = true;
+    answer.hasPostProcessing = supportsPostProcessing(context);
     const loseExtension = context.getExtension("WEBGL_lose_context");
     if (loseExtension !== null) {
       loseExtension.loseContext();
     }
-    return true;
   } catch (error) {
-    return false;
+    console.warn("[fishing] the WebGL test failed", error);
   }
+  return answer;
 }
 
 // Works out whether motion should be reduced, live: the caller's own flag,
@@ -380,11 +384,14 @@ export async function createPondScene(container, options) {
     }
   }
 
-  if (!canUseWebGl2()) {
+  const webGl = testWebGl();
+  if (!webGl.hasWebGl2) {
     active = createStillView(container, settings, currentPondId);
   } else {
     try {
       const THREE = await import(settings.threeUrl);
+      // A device that starts on the low tier skips the finishing touches.
+      settings.hasPostProcessing = webGl.hasPostProcessing && settings.quality !== "low";
       active = await createWebGlView(THREE, container, settings, motion.isReduced(), swapToStill);
     } catch (error) {
       console.warn("[fishing] the 3D scene could not start; showing the still view", error);
@@ -557,7 +564,9 @@ async function createWebGlView(THREE, container, settings, startReduced, onGiveU
   const startUpCleanups = [];
   let renderer = null;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({ antialias: !settings.hasPostProcessing, alpha: false, powerPreference: "high-performance" });
+    // A frame is several drawings with post-processing; draw() counts them.
+    renderer.info.autoReset = false;
     renderer.domElement.setAttribute("aria-hidden", "true");
     renderer.domElement.className = "fishing-canvas";
     wrapper.appendChild(renderer.domElement);
@@ -592,6 +601,15 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
   startUpCleanups.push(function freeScene() {
     disposeObjectTree(scene);
   });
+  // Post-processing (scene-post.js), or null: each material then finishes
+  // its own colours, straight to the screen.
+  let post = null;
+  if (settings.hasPostProcessing) {
+    post = createPostProcessing(THREE, renderer, { quality: settings.quality });
+    startUpCleanups.push(function freePost() {
+      post.dispose();
+    });
+  }
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 700);
   camera.position.set(0, CAMERA_HEIGHT, 0.2);
   camera.rotation.order = "YXZ";
@@ -696,6 +714,9 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     const ratio = pixelRatioFor(settings.quality, window.devicePixelRatio, width, height, state.adaptation.renderScale, state.adaptation.isBlockyAllowed);
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
+    if (post !== null) {
+      post.setSize(renderer.domElement.width, renderer.domElement.height);
+    }
     camera.aspect = width / height;
     let fieldOfView = 62;
     if (camera.aspect < 1) {
@@ -717,6 +738,14 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
 
   /* The pond. */
 
+  // The pond's fog and haze colours are picked as they look on the screen.
+  // Post-processing tone-maps the whole frame, fog and all, so they are
+  // turned into the colours that come out of it looking the same.
+  let sceneColourFor = null;
+  if (post !== null) {
+    sceneColourFor = pondColourFor;
+  }
+
   // Builds `pondId` and swaps it in for the old one.
   function loadPond(pondId) {
     state.isPondRebuildWanted = false;
@@ -727,7 +756,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     state.pondId = pondId;
     state.adaptation.settlingChecks = SETTLING_CHECKS;
     state.adaptation.hasJustRaised = false;
-    const pond = buildPond(THREE, pondId, { quality: settings.quality, imageBase: settings.imageBase, isReducedMotion: state.isReduced, maximumAnisotropy: renderer.capabilities.getMaxAnisotropy() });
+    const pond = buildPond(THREE, pondId, { quality: settings.quality, imageBase: settings.imageBase, isReducedMotion: state.isReduced, maximumAnisotropy: renderer.capabilities.getMaxAnisotropy(), sceneColourFor });
     state.pond = pond;
     scene.add(pond.group);
     scene.fog = pond.fog;
@@ -746,6 +775,9 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       renderer.shadowMap.needsUpdate = true;
       hemisphere.visible = pond.renderLook.hasOwnLights !== true;
       sun.visible = pond.renderLook.hasOwnLights !== true;
+    }
+    if (post !== null) {
+      post.setPond(pondId, { exposure: pond.renderLook.exposure, sunDirection: pond.waterLook.sunDirection });
     }
     // The water is scene-water.js's: the pond may hand over its own look
     // (pond.waterLook, any keys of WATER_LOOKS); an older pond's own water
@@ -916,6 +948,13 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       water,
     });
     applyWeatherToPond({ pond: state.pond, water, snapshot, layerResult });
+    if (post !== null) {
+      let cloudiness = 0;
+      if (snapshot !== null) {
+        cloudiness = snapshot.cloudiness;
+      }
+      post.setWeather({ cloudiness, flash: layerResult.flash });
+    }
   }
 
   // Weather: follows a live weather, or none. Under reduced motion the frame
@@ -1027,7 +1066,12 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     if (state.isContextLost) {
       return;
     }
-    renderer.render(scene, camera);
+    renderer.info.reset();
+    if (post !== null) {
+      post.render(scene, camera);
+    } else {
+      renderer.render(scene, camera);
+    }
     state.frameCount = state.frameCount + 1;
   }
 
@@ -1098,6 +1142,9 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     }
     settings.quality = nextQuality;
     water.setQuality(nextQuality);
+    if (post !== null) {
+      post.setQuality(nextQuality);
+    }
     if (typeof weatherLayer.setQuality === "function") {
       weatherLayer.setQuality(nextQuality);
     }
@@ -1202,7 +1249,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
   // real catch does not stall while its shaders compile.
   let warmUpFish = null;
   try {
-    warmUpFish = buildFishModel(THREE, "vexing-placoderm", { quality: settings.quality, hasGlow: true });
+    warmUpFish = buildFishModel(THREE, "vexing-placoderm", { quality: settings.quality, hasGlow: true, isToneMappedLater: post !== null });
     warmUpFish.group.scale.setScalar(0.01);
     warmUpFish.group.position.set(0, -80, 0);
     warmUpFish.setGlow(1);
@@ -1211,7 +1258,11 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     warmUpFish = null;
   }
   try {
-    await renderer.compileAsync(scene, camera);
+    if (post !== null) {
+      await post.warmUp(scene, camera);
+    } else {
+      await renderer.compileAsync(scene, camera);
+    }
   } catch (error) {
     console.warn("[fishing] shader warm-up failed", error);
   }
@@ -1223,6 +1274,14 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     advance(1 / 60);
     draw();
     scheduleFrame();
+  }
+
+  // What post-processing is doing, or null without it.
+  function postStats() {
+    if (post === null) {
+      return null;
+    }
+    return post.getStats();
   }
 
   /* The controller. */
@@ -1299,7 +1358,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       removeFish();
       let model = null;
       try {
-        model = buildFishModel(THREE, catchRecord.fishId, { quality: settings.quality, hasGlow: true });
+        model = buildFishModel(THREE, catchRecord.fishId, { quality: settings.quality, hasGlow: true, isToneMappedLater: post !== null });
       } catch (error) {
         console.warn("[fishing] no model for " + catchRecord.fishId, error);
         return timers.wait(TIMINGS.landingMilliseconds, undefined);
@@ -1426,6 +1485,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
         frames: state.frameCount,
         isReduced: state.isReduced,
         water: water.getStats(),
+        post: postStats(),
       };
     },
     // Frees the frame loop, timers, listeners, GPU memory and the canvas. Safe twice.
@@ -1450,6 +1510,9 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       water.dispose();
       followWeather(null);
       weatherLayer.dispose();
+      if (post !== null) {
+        post.dispose();
+      }
       disposeObjectTree(scene);
       renderer.renderLists.dispose();
       renderer.dispose();

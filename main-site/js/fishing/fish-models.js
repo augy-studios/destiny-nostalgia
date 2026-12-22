@@ -1699,7 +1699,9 @@ export function countTriangles(root) {
 // setGlow(strength), setSilhouette(flag), getTriangleCount(), dispose() }.
 // `group` is about 1 unit long along +x with the head at +x and the belly down.
 // With isSilhouette every surface is flat near-black. With hasGlow false there
-// is no rim, halo, light or pillar (journal thumbnails).
+// is no rim, halo, light or pillar (journal thumbnails). isToneMappedLater is
+// for a frame scene-post.js finishes: light added there shows much stronger,
+// so the halo and pillar are drawn fainter to look the same.
 export function buildFishModel(THREE, fishId, options) {
   const recipe = FISH_RECIPES[fishId];
   if (recipe === undefined) {
@@ -1760,7 +1762,7 @@ export function buildFishModel(THREE, fishId, options) {
       }
     }
   }
-  const glow = buildGlow(THREE, recipe, glowable, hasGlow);
+  const glow = buildGlow(THREE, recipe, glowable, hasGlow, settings.isToneMappedLater === true);
   inner.add(glow.group);
   const scale = valueOrDefault(recipe.scale, 1);
   root.scale.setScalar(scale);
@@ -1847,7 +1849,7 @@ function addWingMarks(THREE, recipe, spec, groups) {
 }
 
 // Builds the rim shells, halo sprite, point light and pillar for one fish.
-function buildGlow(THREE, recipe, glowable, hasGlow) {
+function buildGlow(THREE, recipe, glowable, hasGlow, isToneMappedLater) {
   const group = new THREE.Group();
   group.name = "glow";
   if (!hasGlow) {
@@ -1888,12 +1890,17 @@ function buildGlow(THREE, recipe, glowable, hasGlow) {
   if (recipe.rarity === "exotic") {
     pillarWeight = 1;
   }
+  let haloWeight = 0.5;
+  if (isToneMappedLater) {
+    haloWeight = 0.18;
+    pillarWeight = pillarWeight * 0.42;
+  }
   return {
     group,
     // Sets the glow from 0 (off) to 1 (full): rim, halo, light and pillar.
     setStrength(strength) {
       rimMaterial.uniforms.strength.value = strength;
-      haloMaterial.opacity = strength * 0.5;
+      haloMaterial.opacity = strength * haloWeight;
       light.intensity = strength * 1.4;
       if (pillarMaterial !== null) {
         pillarMaterial.uniforms.strength.value = strength * pillarWeight;

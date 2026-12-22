@@ -22,7 +22,7 @@ import { escapeHtml } from "../ui.js";
 import { releasePictures, showPictures } from "../image-blob.js";
 
 // The site's build of the vendored Three.js, shared with Destinillion (lazy-loaded; see vendor/three/README.md).
-const THREE_URL = "/vendor/three/three.site.r187.min.js";
+const THREE_URL = "/vendor/three/three.site.r187b.min.js";
 // Where the pond pictures live.
 const IMAGE_BASE = "/images/fishing/";
 // Where the options are saved.

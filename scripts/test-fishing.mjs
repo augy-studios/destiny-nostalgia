@@ -14,6 +14,7 @@ import { PARTY_MESSAGE_KINDS, catchMessage, focusMessage, pondMessage, readCatch
 import { ACTIVITY_BITE_SCALE, ACTIVITY_SHIFT, FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
 import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing/session.js";
 import { judgeFrames, newAdaptation, pixelRatioFor } from "../main-site/js/fishing/scene.js";
+import { POST_LOOKS, pondColourFor } from "../main-site/js/fishing/scene-post.js";
 import { BEACH_LENGTH, BEACH_RISE, SHELF_DROP, SHORE_GLSL, beachHeight, nearLineAt, shoreBeat, shoreInward, shoreWaveSize } from "../main-site/js/fishing/scene-shore.js";
 import { WATER_LEVEL, makeHeightField } from "../main-site/js/fishing/scene-terrain.js";
 import { WATER_EVENTS as SCENE_EVENTS, WATER_LOOKS, createWater, onWaterEvent } from "../main-site/js/fishing/scene-water.js";
@@ -825,7 +826,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   // Every 3D scene on the site (Destinillion, Oracles, Verity, Fishing)
   // shares the one Three.js build: each names that file, and every
   // THREE.<Name> it uses is both on the README's list and really exported.
-  const bundlePath = join(siteFolder, "vendor/three/three.site.r187.min.js");
+  const bundlePath = join(siteFolder, "vendor/three/three.site.r187b.min.js");
   assert.ok(existsSync(bundlePath), "the shared Three.js build exists");
   const bundle = await import(pathToFileURL(bundlePath).href);
   const bundleNames = new Set(Object.keys(bundle));
@@ -850,7 +851,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   }
   for (const urlFile of ["js/play/destinillion-journey.js", "js/play/oracles-scene.js", "js/play/verity-scene-common.js", "js/fishing/scene.js", "js/fishing/screen.js", "js/fishing/fish-thumbnails.js"]) {
     const source = readFileSync(join(siteFolder, urlFile), "utf8");
-    assert.ok(source.includes('"/vendor/three/three.site.r187.min.js"'), urlFile + " loads the shared build");
+    assert.ok(source.includes('"/vendor/three/three.site.r187b.min.js"'), urlFile + " loads the shared build");
   }
   if (files.includes("fish-models.js")) {
     const models = await import(pathToFileURL(join(fishingFolder, "fish-models.js")).href);
@@ -914,7 +915,7 @@ if (process.argv.includes("--with-site")) {
   // downloads; screen.js asks for them (soundFiles()).
   const journeyText = serviceWorker.split("const JOURNEY_FILES = new Set([")[1].split("]);")[0];
   const journeyListed = new Set(journeyText.match(/"[^"]+"/g).map((text) => { return text.slice(1, -1); }));
-  const longLived = ["/vendor/three/three.site.r187.min.js"];
+  const longLived = ["/vendor/three/three.site.r187b.min.js"];
   const soundFolder = join(siteFolder, "sounds/fishing");
   if (existsSync(soundFolder)) {
     for (const name of readdirSync(soundFolder)) {
@@ -1410,6 +1411,52 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
     assert.deepEqual(settle((check) => { return check < 4 ? 28 : 16.7; }, shortest, 200), sharp);
   }
   assert.equal(settle(() => { return 60; }, 40.1, 60).quality, "low", "a slow phone still gets the lighter pond");
+}
+
+/* 15. Post-processing: every pond has a look, and fog colours survive the tone mapping. */
+
+{
+  const keys = Object.keys(POST_LOOKS.edz).sort();
+  for (const pondId of ["edz", "nessus", "throne-world"]) {
+    assert.deepEqual(Object.keys(POST_LOOKS[pondId]).sort(), keys, pondId + " has the whole look");
+  }
+}
+{ // Three.js's own tone mapping, in JS, gives back the colour asked for
+  function acesOf(colour, exposure) {
+    const input = [[0.59719, 0.35458, 0.04823], [0.076, 0.90834, 0.01566], [0.0284, 0.13383, 0.83777]];
+    const output = [[1.60475, -0.53108, -0.07367], [-0.10208, 1.10813, -0.00605], [-0.00327, -0.07276, 1.07602]];
+    function times(matrix, vector) {
+      return matrix.map((row) => { return row[0] * vector[0] + row[1] * vector[1] + row[2] * vector[2]; });
+    }
+    const mixed = times(input, colour.map((value) => { return (value * exposure) / 0.6; }));
+    return times(output, mixed.map((value) => { return (value * (value + 0.0245786) - 0.000090537) / (value * (0.983729 * value + 0.432951) + 0.238081); }));
+  }
+  function neutralOf(colour, exposure) {
+    let shown = colour.map((value) => { return value * exposure; });
+    const lowest = Math.min(...shown);
+    let offset = 0.04;
+    if (lowest < 0.08) {
+      offset = lowest - 6.25 * lowest * lowest;
+    }
+    shown = shown.map((value) => { return value - offset; });
+    assert.ok(Math.max(...shown) < 0.76, "the fogs are below the part that pales");
+    return shown;
+  }
+  // the clear and rainy fogs of each pond, as linear colours
+  const fogs = [["aces", 1.1, "b3c4d0"], ["aces", 1.1, "8f9aa3"], ["neutral", 1, "7fd8b6"], ["neutral", 1, "5f9c8a"], ["aces", 1.15, "8fb07c"], ["aces", 1.15, "5f7556"]];
+  for (const [toneMapping, exposure, code] of fogs) {
+    const shown = [0, 2, 4].map((start) => { return Math.pow((parseInt(code.slice(start, start + 2), 16) / 255 + 0.055) / 1.055, 2.4); });
+    const drawn = pondColourFor(shown, toneMapping, exposure);
+    let back = null;
+    if (toneMapping === "aces") {
+      back = acesOf(drawn, exposure);
+    } else {
+      back = neutralOf(drawn, exposure);
+    }
+    for (let channel = 0; channel < 3; channel += 1) {
+      assert.ok(Math.abs(back[channel] - shown[channel]) < 0.002, code + " comes back as itself");
+    }
+  }
 }
 
 console.log("fishing: ok");

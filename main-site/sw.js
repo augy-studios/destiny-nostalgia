@@ -59,7 +59,7 @@
 //    ranges, and soundRange answers ranges from the shell cache only. Fishing
 //    fetches its recordings whole for Web Audio, so they can live here.
 
-const VERSION = "destinycorridors-v70";
+const VERSION = "destinycorridors-v71";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -197,6 +197,7 @@ const PRECACHE = [
   "/js/fishing/scene-plants.js",
   "/js/fishing/scene-ponds.js",
   "/js/fishing/scene-shore.js",
+  "/js/fishing/scene-post.js",
   "/js/fishing/scene-sky.js",
   "/js/fishing/scene-terrain.js",
   "/js/fishing/scene-water.js",
@@ -337,7 +338,7 @@ const PRECACHE = [
 const JOURNEY_FILES = new Set([
   // Three.js, one build for every 3D scene: Destinillion, Oracles, Verity and
   // the Fishing ponds.
-  "/vendor/three/three.site.r187.min.js",
+  "/vendor/three/three.site.r187b.min.js",
   // Fishing's recordings (about 0.5 MB), kept once Fishing has been opened
   // (screen.js names them). Like everything here, a changed file gets a new
   // name.
@@ -439,7 +440,7 @@ async function warmDestinillion(files) {
 
 // The Three.js build every 3D scene loads. When it is renamed (a new build),
 // the old one in the JOURNEY cache is no longer on JOURNEY_FILES.
-const THREE_FILE = "/vendor/three/three.site.r187.min.js";
+const THREE_FILE = "/vendor/three/three.site.r187b.min.js";
 
 // Keeps the 3D games playable offline across an update that renames the
 // Three.js build. If the JOURNEY cache holds a Three.js file this build no

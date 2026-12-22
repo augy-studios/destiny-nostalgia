@@ -8,7 +8,7 @@
 // action also has a button in the game's control panel. Clicking or tapping an
 // oracle here is only an extra way to shoot it.
 //
-// This build of Three.js (vendor/three/three.site.r187.min.js) holds only a
+// This build of Three.js (vendor/three/three.site.r187b.min.js) holds only a
 // list of classes (see vendor/three/README.md). It has no Raycaster, so
 // picking is done by projecting each oracle onto the screen and taking the
 // nearest one to the pointer.
@@ -29,7 +29,7 @@ import { SPOTS } from "../games/oracles.js";
 
 // The vendored Three.js build, the one every 3D scene on the site shares
 // (Destinillion, Verity and Fishing load the same file).
-const THREE_URL = "/vendor/three/three.site.r187.min.js";
+const THREE_URL = "/vendor/three/three.site.r187b.min.js";
 
 // Where each oracle stands, in world units, in SPOTS order (L1 L2 L3 M R1 R2 R3).
 const SPOT_POSITIONS = [
