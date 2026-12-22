@@ -15,18 +15,42 @@
 // track (match.js), then for each file ask our API for an upload address, PUT
 // the MP3 there, and tell our API what is in it. The session token only goes
 // to our own API, through call(), and never to the upload address.
+//
+// A file can also bring something the list doesn't have: another composer on
+// a song, or a song of its own. The person sees what the file says and adds
+// it with a press (nothing is added by itself, because tags are often wrong).
+// The server keeps the additions and match.js puts them in the list.
 
 import { call, errorText } from "../api.js";
 import { closeModal, copyText, escapeHtml, hydrateIcons, openModal, toast } from "../ui.js";
 import { QUESTIONS } from "../games/soundtrack.js";
-import { RELEASES } from "../games/soundtrack-catalogue.js";
-import { TRACKS } from "../games/soundtrack-tracks.js";
+import { FIRST_YEAR, LONGEST_COMPOSER_NAME, LONGEST_RELEASE_NAME, LONGEST_TITLE, NO_ADDITIONS } from "../games/soundtrack-additions.js";
 import { loudnessLevels, Mp3Error, readMp3 } from "./mp3.js";
-import { clockText, compareComposers, differencesReport, differenceText, foldText, matchFile, releaseBySlug, trackById } from "./match.js";
+import {
+  allReleases,
+  allTracks,
+  clockText,
+  compareComposers,
+  composerById,
+  composersInText,
+  differencesReport,
+  differenceText,
+  foldText,
+  matchFile,
+  newSongFrom,
+  releaseBySlug,
+  trackById,
+  useAdditions,
+} from "./match.js";
 
 const API_PATH = "/api/admin/soundtrack";
 const STYLE_PATH = "/css/soundtrack-admin.css";
 const PICKER_ID = "soundtrackPicker";
+const NEW_SONG_ID = "soundtrackNewSong";
+// What the picker answers when the track isn't in it.
+const NOT_LISTED = "not listed";
+// The value of "a new release" in the new song form.
+const NEW_RELEASE = "+";
 const LARGEST_FILE_BYTES = 40 * 1024 * 1024;
 // How many files travel at the same time.
 const UPLOADS_AT_ONCE = 2;
@@ -56,12 +80,18 @@ let handleSignedOut = null; // from js/account.js
 //   stage               "waiting", "uploading", "done" or "failed"
 //   progress            0 to 100 while uploading
 //   note                what is happening, or what went wrong
+//   ignoredNames        composers in its tags the person doesn't want to hear about
 let rows = [];
 let nextRowId = 1;
 let uploadedFiles = null; // track id -> what the server has, null while unknown
 // Every upload and removal so far, as { trackId, file } (file null when the
 // track was removed), so a list asked for before one of them still counts it.
 let uploadedChanges = [];
+// What was added to the list, as the server gives it, or null while we don't
+// know or the database has no place for it (then nothing can be added).
+let additions = null;
+let additionsChanges = 0; // counts the changes, so an older answer isn't used
+let isChangingList = false; // an addition is on its way to the server
 let loadError = "";
 let addedNote = ""; // about files that were not added
 let isReading = false;
@@ -114,14 +144,18 @@ function sizeText(bytes) {
 
 // "Forsaken, track 12", with the disc when the release has several.
 function trackPlaceText(track) {
-  const hasSeveralDiscs = TRACKS.some((other) => {
+  const releaseName = releaseBySlug(track.release).name;
+  if (track.number === null) {
+    return releaseName;
+  }
+  const hasSeveralDiscs = allTracks().some((other) => {
     return other.release === track.release && other.disc !== track.disc;
   });
   let discText = "";
   if (hasSeveralDiscs) {
     discText = `disc ${track.disc}, `;
   }
-  return `${releaseBySlug(track.release).name}, ${discText}track ${track.number}`;
+  return `${releaseName}, ${discText}track ${track.number}`;
 }
 
 // True when the server already has this track.
@@ -175,6 +209,8 @@ export function forgetSoundtrackUpload() {
   root = null;
   rows = [];
   uploadedFiles = null;
+  additions = null;
+  useAdditions(NO_ADDITIONS);
   loadError = "";
   addedNote = "";
   shouldReplace = false;
@@ -202,6 +238,7 @@ function applyUploadedChange(trackId, file) {
 // is on its way, so whatever changed since we asked is put in again.
 async function loadUploadedFiles() {
   const changesBefore = uploadedChanges.length;
+  const additionsBefore = additionsChanges;
   try {
     const answer = await call("GET", API_PATH, undefined, { auth: true, timeout: 30000 });
     uploadedFiles = new Map(
@@ -211,6 +248,9 @@ async function loadUploadedFiles() {
     );
     for (const change of uploadedChanges.slice(changesBefore)) {
       applyUploadedChange(change.trackId, change.file);
+    }
+    if (additionsChanges === additionsBefore) {
+      takeAdditions(answer.additions);
     }
     loadError = "";
   } catch (error) {
@@ -222,10 +262,41 @@ async function loadUploadedFiles() {
   refresh();
 }
 
+// Takes in what the server says was added, and looks again at the files that
+// had no track, or whose track has just gone.
+function takeAdditions(newAdditions) {
+  additions = newAdditions;
+  additionsChanges += 1;
+  if (additions === null) {
+    useAdditions(NO_ADDITIONS);
+  } else {
+    useAdditions(additions);
+  }
+  for (const row of rows) {
+    if (row.sound === null) {
+      continue;
+    }
+    if (row.trackId !== null && trackById(row.trackId) === null) {
+      row.trackId = null;
+      row.isPicked = false;
+      row.stage = "waiting";
+    }
+    if (row.trackId === null) {
+      matchRow(row);
+    }
+  }
+}
+
+// Works out which track a file that has been read is.
+function matchRow(row) {
+  row.match = matchFile({ path: row.path, tags: row.sound.tags, seconds: row.sound.durationMilliseconds / 1000 });
+  row.trackId = row.match.trackId;
+}
+
 // An empty list for every release, filled in by refreshReleases().
 // openAttribute is "open" for lists that start unfolded, else "".
 function releaseListsHtml(openAttribute) {
-  return RELEASES.map((release) => {
+  return allReleases().map((release) => {
     return `<details data-release="${release.slug}" ${openAttribute}><summary></summary><ul class="soundtrack-track-list"></ul></details>`;
   }).join("");
 }
@@ -267,12 +338,16 @@ function frameHtml() {
       <h3 class="panel-head">What's uploaded</h3>
       <div class="panel-body">
         <div data-part="uploaded-summary"></div>
-        <div class="soundtrack-releases" data-part="uploaded-releases">${releaseListsHtml("open")}</div>
+        <div class="soundtrack-releases" data-part="uploaded-releases"></div>
         <details class="soundtrack-others" data-part="others">
           <summary>See the songs that aren't uploaded</summary>
-          <div class="soundtrack-releases" data-part="other-releases">${releaseListsHtml("")}</div>
+          <div class="soundtrack-releases" data-part="other-releases"></div>
         </details>
       </div>
+    </section>
+    <section class="panel" data-part="additions-panel" hidden>
+      <h3 class="panel-head">What you've added to the list</h3>
+      <div class="panel-body" data-part="additions"></div>
     </section>`;
 }
 
@@ -345,6 +420,7 @@ function refresh() {
   setHtml(find('[data-part="added-note"]'), escapeHtml(addedNote));
   refreshFiles();
   refreshReleases();
+  refreshAdditions();
 }
 
 // The panel with the person's files.
@@ -437,15 +513,89 @@ function trackCellHtml(row, standing) {
     changeButtonHtml = `<button class="btn small ${look}" type="button" data-upload-action="pick" data-row="${row.id}">${label}<span class="visually-hidden"> for ${escapeHtml(row.path)}</span></button>`;
   }
   if (row.trackId === null) {
-    return changeButtonHtml;
+    let newSongButtonHtml = "";
+    if (canChange && additions !== null) {
+      newSongButtonHtml = `<button class="btn small" type="button" data-upload-action="new-song" data-row="${row.id}">Add as a new song<span class="visually-hidden">, ${escapeHtml(row.path)}</span></button>`;
+    }
+    return `${changeButtonHtml}${newSongButtonHtml}`;
   }
   const track = trackById(row.trackId);
-  let differenceHtml = "";
-  const difference = compareComposers(track, row.sound.tags);
-  if (difference !== null) {
-    differenceHtml = `<span class="soundtrack-small soundtrack-difference">${escapeHtml(differenceText(difference))}</span>`;
+  return `<span class="soundtrack-name">${escapeHtml(track.title)}</span><span class="soundtrack-small muted">${escapeHtml(trackPlaceText(track))}</span>${composerNoteHtml(row, track)}${changeButtonHtml}`;
+}
+
+// What a file's composer tags say that our list doesn't:
+// { difference, extra }, extra being the names nobody has decided on yet. Null
+// when there is nothing (left) to say.
+function openDifference(row) {
+  const difference = compareComposers(trackById(row.trackId), row.sound.tags);
+  if (difference === null) {
+    return null;
   }
-  return `<span class="soundtrack-name">${escapeHtml(track.title)}</span><span class="soundtrack-small muted">${escapeHtml(trackPlaceText(track))}</span>${differenceHtml}${changeButtonHtml}`;
+  const extra = difference.extra.filter((name) => {
+    return !row.ignoredNames.includes(name);
+  });
+  if (extra.length === 0 && row.ignoredNames.length > 0) {
+    return null; // the person had a look and moved on
+  }
+  return { difference, extra };
+}
+
+// A button that adds or ignores a name on a row's track.
+function nameButtonHtml(row, action, name, label, look) {
+  let disabledAttribute = "";
+  if (isUploading || isChangingList) {
+    disabledAttribute = "disabled";
+  }
+  return `<button class="btn small ${look}" type="button" data-upload-action="${action}" data-row="${row.id}" data-name="${escapeHtml(name)}" ${disabledAttribute}>${label}</button>`;
+}
+
+// The question about one name the file has and our list doesn't.
+function extraNameHtml(row, track, name) {
+  const [person] = composersInText(name);
+  const isLookalikeThere =
+    person.lookalike !== null &&
+    track.composers.some((composerId) => {
+      return composerNameOf(composerId) === person.lookalike;
+    });
+  let text = `The file also names <strong>${escapeHtml(name)}</strong>.`;
+  let buttons = nameButtonHtml(row, "add-composer", name, `Add ${escapeHtml(name)}`, "");
+  if (isLookalikeThere) {
+    text += ` That looks like a slip for ${escapeHtml(person.lookalike)}, who's on this song already.`;
+    buttons = nameButtonHtml(row, "add-composer", name, "Add anyway", "btn-quiet");
+  } else if (person.lookalike !== null) {
+    text += ` Is that ${escapeHtml(person.lookalike)}?`;
+    buttons = `${nameButtonHtml(row, "add-composer", person.lookalike, `Yes, add ${escapeHtml(person.lookalike)}`, "")}${nameButtonHtml(row, "add-composer", name, `No, add ${escapeHtml(name)}`, "btn-quiet")}`;
+  } else if (person.isNew) {
+    text += " They're new to the game.";
+  }
+  return `<div class="soundtrack-credit"><span class="soundtrack-small">${text}</span><div class="row">${buttons}${nameButtonHtml(row, "ignore-composer", name, `Ignore<span class="visually-hidden"> ${escapeHtml(name)}</span>`, "btn-quiet")}</div></div>`;
+}
+
+// The composer notes under a file's track.
+function composerNoteHtml(row, track) {
+  const open = openDifference(row);
+  if (open === null) {
+    return "";
+  }
+  if (additions === null) {
+    return `<span class="soundtrack-small soundtrack-difference">${escapeHtml(differenceText(open.difference))}</span>`;
+  }
+  let html = open.extra
+    .map((name) => {
+      return extraNameHtml(row, track, name);
+    })
+    .join("");
+  const remarks = [];
+  if (open.difference.missing.length > 0) {
+    remarks.push(`The file doesn't name ${open.difference.missing.join(", ")}, but our list does.`);
+  }
+  if (open.difference.source === "artist") {
+    remarks.push("This is from the artist tag, because there's no composer tag, so don't trust it too much.");
+  }
+  if (remarks.length > 0) {
+    html += `<span class="soundtrack-small muted">${escapeHtml(remarks.join(" "))}</span>`;
+  }
+  return html;
 }
 
 // How sure the match is, and why.
@@ -566,9 +716,9 @@ function composerDifferences() {
     if (row.sound === null || row.trackId === null || row.isLeftOut) {
       continue;
     }
-    const difference = compareComposers(trackById(row.trackId), row.sound.tags);
-    if (difference !== null) {
-      entries.push({ path: row.path, trackId: row.trackId, difference });
+    const open = openDifference(row);
+    if (open !== null) {
+      entries.push({ path: row.path, trackId: row.trackId, difference: open.difference });
     }
   }
   return entries;
@@ -584,9 +734,13 @@ function differencesHtml() {
   if (count === 1) {
     text = "1 file names different composers than our list does.";
   }
+  let advice = "You can add the names below, or ignore them. Tags are often wrong and the game goes by our list, so only add the ones you're sure of.";
+  if (additions === null) {
+    advice = "You can still upload them. The game goes by our list, so it's worth finding out who's right.";
+  }
   return `
     <div class="banner soundtrack-differences">
-      <span>${text} You can still upload them. The game goes by our list, so it's worth finding out who's right.</span>
+      <span>${text} ${advice}</span>
       <button class="btn small" type="button" data-upload-action="copy-differences">${icon("copy")} Copy the differences</button>
     </div>`;
 }
@@ -605,12 +759,15 @@ function refreshReleases() {
   setHtml(summaryElement, summary);
   const hasNoList = uploadedFiles === null;
   find('[data-part="uploaded-releases"]').hidden = hasNoList || uploadedFiles.size === 0;
-  find('[data-part="others"]').hidden = hasNoList || uploadedFiles.size >= TRACKS.length;
+  find('[data-part="others"]').hidden = hasNoList || uploadedFiles.size >= allTracks().length;
   if (hasNoList) {
     return;
   }
-  for (const release of RELEASES) {
-    const tracks = TRACKS.filter((track) => {
+  // These only draw again when a release was added or taken out.
+  setHtml(find('[data-part="uploaded-releases"]'), releaseListsHtml("open"));
+  setHtml(find('[data-part="other-releases"]'), releaseListsHtml(""));
+  for (const release of allReleases()) {
+    const tracks = allTracks().filter((track) => {
       return track.release === release.slug;
     });
     const uploadedTracks = tracks.filter((track) => {
@@ -654,11 +811,59 @@ function trackLineHtml(track) {
     stateHtml = `<span class="soundtrack-small muted">${clockText(file.duration_ms / 1000)}, ${sizeText(file.bytes)}</span>
       <button class="icon-btn small" type="button" data-upload-action="remove" data-track="${track.id}" aria-label="Remove ${escapeHtml(track.title)}">${icon("trash")}</button>`;
   }
-  let discText = "";
-  if (track.disc > 1) {
-    discText = `${track.disc}-`;
+  let numberText = "";
+  if (track.number !== null) {
+    numberText = String(track.number);
+    if (track.disc > 1) {
+      numberText = `${track.disc}-${track.number}`;
+    }
   }
-  return `<li><span class="soundtrack-number muted">${discText}${track.number}</span><span class="soundtrack-name">${escapeHtml(track.title)}</span>${stateHtml}</li>`;
+  return `<li><span class="soundtrack-number muted">${numberText}</span><span class="soundtrack-name">${escapeHtml(track.title)}</span>${stateHtml}</li>`;
+}
+
+// The songs and composers that were added, each with a button that takes it
+// back. Says what is missing when the database has no place for them.
+function refreshAdditions() {
+  const panel = find('[data-part="additions-panel"]');
+  if (uploadedFiles === null) {
+    panel.hidden = true;
+    return;
+  }
+  if (additions === null) {
+    panel.hidden = false;
+    setHtml(find('[data-part="additions"]'), `<p class="muted">You can't add new songs or composers yet. Run migration 017 on the database first.</p>`);
+    return;
+  }
+  let disabledAttribute = "";
+  if (isUploading || isChangingList) {
+    disabledAttribute = "disabled";
+  }
+  const songLines = additions.tracks
+    .map((addition) => {
+      return trackById(addition.id);
+    })
+    .filter((track) => {
+      return track !== null;
+    })
+    .map((track) => {
+      const release = releaseBySlug(track.release);
+      const composers = track.composers.map(composerNameOf).join(", ");
+      return `<li><span class="soundtrack-name">${escapeHtml(track.title)}<span class="soundtrack-small muted">New song, ${escapeHtml(release.name)} (${release.year}), by ${escapeHtml(composers)}</span></span>
+        <button class="icon-btn small" type="button" data-upload-action="remove-song" data-track="${track.id}" aria-label="Take ${escapeHtml(track.title)} off the list" ${disabledAttribute}>${icon("trash")}</button></li>`;
+    });
+  const creditLines = additions.credits
+    .filter((credit) => {
+      return trackById(credit.track_id) !== null;
+    })
+    .map((credit) => {
+      const track = trackById(credit.track_id);
+      const name = composerNameOf(credit.composer);
+      return `<li><span class="soundtrack-name">${escapeHtml(name)}<span class="soundtrack-small muted">Composer on ${escapeHtml(track.title)}, ${escapeHtml(releaseBySlug(track.release).name)}</span></span>
+        <button class="icon-btn small" type="button" data-upload-action="remove-credit" data-track="${track.id}" data-composer="${credit.composer}" aria-label="Take ${escapeHtml(name)} off ${escapeHtml(track.title)}" ${disabledAttribute}>${icon("trash")}</button></li>`;
+    });
+  const lines = [...songLines, ...creditLines];
+  panel.hidden = lines.length === 0;
+  setHtml(find('[data-part="additions"]'), `<ul class="soundtrack-track-list soundtrack-additions">${lines.join("")}</ul>`);
 }
 
 // ---------------------------------------------------------------- adding files
@@ -792,6 +997,7 @@ async function addFiles(candidates) {
       stage: "waiting",
       progress: 0,
       note: "",
+      ignoredNames: [],
     };
     nextRowId += 1;
     if (candidate.file.size > LARGEST_FILE_BYTES) {
@@ -834,10 +1040,8 @@ async function readRows() {
     }
     try {
       const bytes = new Uint8Array(await row.file.arrayBuffer());
-      const sound = readMp3(bytes);
-      row.match = matchFile({ path: row.path, tags: sound.tags, seconds: sound.durationMilliseconds / 1000 });
-      row.trackId = row.match.trackId;
-      row.sound = sound;
+      row.sound = readMp3(bytes);
+      matchRow(row);
     } catch (error) {
       row.problem = "We couldn't open this file. Has it moved?";
       if (error instanceof Mp3Error) {
@@ -909,19 +1113,22 @@ function ensurePicker() {
       </div>
       <p class="muted ib-pick-count" data-picker="count" role="status"></p>
       <ul class="ib-pick-list" data-picker="list"></ul>
+      <button class="btn soundtrack-not-listed" type="button" data-picker="not-listed">${icon("plus")} It's not here, add it as a new song</button>
     </div>`;
   document.body.appendChild(picker);
   hydrateIcons(picker);
   return picker;
 }
 
-// Opens the picker for a row. Resolves to a track id, or null when it is
-// closed without a choice.
+// Opens the picker for a row. Resolves to a track id, to NOT_LISTED, or to
+// null when it is closed without a choice.
 function pickTrack(row) {
   const picker = ensurePicker();
   const searchInput = picker.querySelector('[data-picker="search"]');
   const countLine = picker.querySelector('[data-picker="count"]');
   const list = picker.querySelector('[data-picker="list"]');
+  const notListedButton = picker.querySelector('[data-picker="not-listed"]');
+  notListedButton.hidden = additions === null;
   const seconds = row.sound.durationMilliseconds / 1000;
   picker.querySelector('[data-picker="file"]').textContent = `${row.path.split("/").pop()} (${clockText(seconds)})`;
   searchInput.value = "";
@@ -929,9 +1136,9 @@ function pickTrack(row) {
   // Redraws the list: our best guesses, or whatever the search finds.
   function draw() {
     const searchWords = foldText(searchInput.value).split(" ").filter(Boolean);
-    let tracks = TRACKS;
+    let tracks = allTracks();
     if (searchWords.length > 0) {
-      tracks = TRACKS.filter((track) => {
+      tracks = allTracks().filter((track) => {
         const searchable = `${foldText(track.title)} ${foldText(releaseBySlug(track.release).name)}`;
         return searchWords.every((word) => {
           return searchable.includes(word);
@@ -975,6 +1182,7 @@ function pickTrack(row) {
       observer.disconnect();
       searchInput.oninput = null;
       list.onclick = null;
+      notListedButton.onclick = null;
       if (!picker.classList.contains("hidden")) {
         closeModal(PICKER_ID);
       }
@@ -994,10 +1202,309 @@ function pickTrack(row) {
         finish(button.dataset.track);
       }
     };
+    notListedButton.onclick = () => {
+      finish(NOT_LISTED);
+    };
     draw();
     openModal(PICKER_ID);
     searchInput.focus();
   });
+}
+
+// ---------------------------------------------------------------- adding to the list
+
+// The name of a composer id on the list, or the id when it is gone.
+function composerNameOf(composerId) {
+  const composer = composerById(composerId);
+  if (composer === null) {
+    return composerId;
+  }
+  return composer.name;
+}
+
+// Asks the server to change what was added, and takes in the answer. Returns
+// the answer, or null when it didn't work (the person has been told). Only
+// one change at a time, and none while files are on their way.
+async function changeList(run) {
+  if (isUploading) {
+    toast("Hold on until this upload is done, then try again.", { kind: "info" });
+    return null;
+  }
+  if (isChangingList) {
+    return null;
+  }
+  isChangingList = true;
+  refresh();
+  let answer = null;
+  try {
+    answer = await run();
+  } catch (error) {
+    if (!handleSignedOut(error)) {
+      toast(errorText(error), { kind: "error" });
+    }
+  }
+  isChangingList = false;
+  if (answer !== null && root !== null) {
+    takeAdditions(answer.additions);
+  }
+  refresh();
+  return answer;
+}
+
+// Puts one more composer on a row's track.
+async function addComposer(row, name) {
+  const track = trackById(row.trackId);
+  const answer = await changeList(() => {
+    return call("POST", API_PATH, { action: "add-credit", track_id: track.id, name: name }, { auth: true });
+  });
+  if (answer !== null) {
+    toast(`${name} is on ${track.title} now.`, { kind: "ok" });
+    focusRowButton(row);
+  }
+}
+
+// Takes back a composer that was added to a track.
+async function takeBackComposer(trackId, composerId) {
+  const name = composerNameOf(composerId);
+  const answer = await changeList(() => {
+    const query = new URLSearchParams({ credit_track: trackId, composer: composerId });
+    return call("DELETE", `${API_PATH}?${query}`, undefined, { auth: true });
+  });
+  if (answer !== null) {
+    toast(`${name} is off ${trackById(trackId).title} again.`, { kind: "ok" });
+  }
+}
+
+// Takes a song that was added off the list, after asking.
+async function takeBackSong(trackId) {
+  const { title } = trackById(trackId);
+  const isCertain = await confirmDialog(`Take ${title} off the list?`, "If its MP3 is uploaded, that goes too. Games that were already played keep it.", "Take it off");
+  if (!isCertain) {
+    return;
+  }
+  const answer = await changeList(() => {
+    return call("DELETE", `${API_PATH}?added_track=${encodeURIComponent(trackId)}`, undefined, { auth: true });
+  });
+  if (answer !== null) {
+    changeUploadedFile(trackId, null);
+    refresh();
+    toast(`${title} is gone.`, { kind: "ok" });
+  }
+}
+
+// Builds the new song window the first time it is needed.
+function ensureNewSongForm() {
+  let backdrop = document.getElementById(NEW_SONG_ID);
+  if (backdrop) {
+    return backdrop;
+  }
+  const nextYear = new Date().getFullYear() + 1;
+  backdrop = document.createElement("div");
+  backdrop.className = "modal-backdrop hidden";
+  backdrop.id = NEW_SONG_ID;
+  backdrop.innerHTML = `
+    <div class="modal glass" role="dialog" aria-modal="true" aria-labelledby="soundtrackNewSongTitle">
+      <div class="modal-head">
+        <h2 id="soundtrackNewSongTitle">Add a new song</h2>
+        <button class="icon-btn small" type="button" data-close-modal="${NEW_SONG_ID}" aria-label="Close">${icon("close")}</button>
+      </div>
+      <form class="stack soundtrack-new-song" novalidate>
+        <p class="soundtrack-picker-file" data-song="file"></p>
+        <p class="muted">This is what the file says about itself. Check it and fill in what's missing before you add it, because these are the answers players get marked on.</p>
+        <label class="field-label" for="stSongTitle">Title</label>
+        <input class="field" id="stSongTitle" name="title" maxlength="${LONGEST_TITLE}" autocomplete="off">
+        <label class="field-label" for="stSongRelease">Which release is it from?</label>
+        <select class="field" id="stSongRelease" name="release"></select>
+        <fieldset class="stack soundtrack-new-release" data-song="new-release">
+          <legend class="field-label">The new release</legend>
+          <label class="field-label" for="stReleaseName">Name</label>
+          <input class="field" id="stReleaseName" name="release_name" maxlength="${LONGEST_RELEASE_NAME}" autocomplete="off">
+          <label class="field-label" for="stReleaseGame">Game</label>
+          <select class="field" id="stReleaseGame" name="release_game"><option value="d2">Destiny 2</option><option value="d1">Destiny 1</option></select>
+          <label class="field-label" for="stReleaseYear">Year its soundtrack came out</label>
+          <input class="field" id="stReleaseYear" name="release_year" type="number" inputmode="numeric" min="${FIRST_YEAR}" max="${nextYear}" step="1">
+        </fieldset>
+        <label class="field-label" for="stSongComposers">Composers, with commas between them</label>
+        <textarea class="field" id="stSongComposers" name="composers" rows="2" aria-describedby="stSongPeople"></textarea>
+        <p class="hint muted" id="stSongPeople" data-song="people" role="status"></p>
+        <p class="form-error" data-song="error" role="alert" hidden></p>
+        <button class="btn btn-primary" type="submit">${icon("plus")} Add this song</button>
+      </form>
+    </div>`;
+  document.body.appendChild(backdrop);
+  hydrateIcons(backdrop);
+  return backdrop;
+}
+
+// Says who of the typed composers we know, who is new, and who may be a slip.
+function peopleText(people) {
+  if (people.length === 0) {
+    return "Nobody yet. Every song needs at least one.";
+  }
+  const namesOf = (isNew) => {
+    return people
+      .filter((person) => {
+        return person.isNew === isNew;
+      })
+      .map((person) => {
+        return person.name;
+      })
+      .join(", ");
+  };
+  const sentences = [];
+  if (namesOf(false) !== "") {
+    sentences.push(`In the game already: ${namesOf(false)}.`);
+  }
+  if (namesOf(true) !== "") {
+    sentences.push(`New: ${namesOf(true)}.`);
+  }
+  for (const person of people) {
+    if (person.lookalike !== null) {
+      sentences.push(`${person.name} looks a lot like ${person.lookalike}. If that's who it is, change the name.`);
+    }
+  }
+  return sentences.join(" ");
+}
+
+// What is wrong with the filled in form, or "".
+function newSongProblem(fields, people) {
+  if (fields.title.value.trim() === "") {
+    return "Give the song a title.";
+  }
+  if (fields.release.value === "") {
+    return "Choose which release the song is from.";
+  }
+  if (fields.release.value === NEW_RELEASE) {
+    if (fields.release_name.value.trim() === "") {
+      return "Give the new release a name.";
+    }
+    const year = fields.release_year.valueAsNumber;
+    if (!Number.isInteger(year) || year < FIRST_YEAR || year > Number(fields.release_year.max)) {
+      return `The year has to be between ${FIRST_YEAR} and ${fields.release_year.max}.`;
+    }
+  }
+  if (people.length === 0) {
+    return "Add at least one composer.";
+  }
+  const longName = people.find((person) => {
+    return person.name.length > LONGEST_COMPOSER_NAME;
+  });
+  if (longName !== undefined) {
+    return `"${longName.name.slice(0, 30)}..." is too long for a name. Are there commas between the composers?`;
+  }
+  return "";
+}
+
+// Opens the new song window for a row, filled in with what the file says.
+// When the song is added the row becomes that song.
+function openNewSong(row) {
+  const backdrop = ensureNewSongForm();
+  const form = backdrop.querySelector("form");
+  const fields = form.elements;
+  const newReleaseFields = backdrop.querySelector('[data-song="new-release"]');
+  const peopleLine = backdrop.querySelector('[data-song="people"]');
+  const errorLine = backdrop.querySelector('[data-song="error"]');
+  const submitButton = form.querySelector('[type="submit"]');
+  const seconds = Math.max(1, Math.round(row.sound.durationMilliseconds / 1000));
+  const found = newSongFrom({ path: row.path, tags: row.sound.tags });
+
+  backdrop.querySelector('[data-song="file"]').textContent = `${row.path.split("/").pop()} (${clockText(seconds)})`;
+  const newestFirst = [...allReleases()].sort((first, second) => {
+    return second.year - first.year;
+  });
+  const releaseOptions = newestFirst.map((release) => {
+    return `<option value="${release.slug}">${escapeHtml(release.name)} (${release.year})</option>`;
+  });
+  fields.release.innerHTML = `<option value="">Choose one</option><option value="${NEW_RELEASE}">A new release</option>${releaseOptions.join("")}`;
+  fields.title.value = found.title.slice(0, LONGEST_TITLE);
+  fields.release.value = "";
+  if (found.release !== null) {
+    fields.release.value = found.release;
+  } else if (found.releaseName !== "") {
+    fields.release.value = NEW_RELEASE;
+  }
+  fields.release_name.value = found.releaseName.slice(0, LONGEST_RELEASE_NAME);
+  fields.release_game.value = found.game;
+  fields.release_year.value = "";
+  if (found.year !== null) {
+    fields.release_year.value = String(found.year);
+  }
+  fields.composers.value = found.composersText;
+
+  // Shows what goes with the choices so far.
+  const draw = () => {
+    newReleaseFields.hidden = fields.release.value !== NEW_RELEASE;
+    peopleLine.textContent = peopleText(composersInText(fields.composers.value));
+  };
+  // Shows an error, or takes it away for "".
+  const showError = (message) => {
+    errorLine.textContent = message;
+    errorLine.hidden = message === "";
+  };
+  form.oninput = () => {
+    draw();
+    showError("");
+  };
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const people = composersInText(fields.composers.value);
+    const problem = newSongProblem(fields, people);
+    showError(problem);
+    if (problem !== "" || isChangingList) {
+      return;
+    }
+    const song = {
+      action: "add-track",
+      title: fields.title.value,
+      seconds: seconds,
+      disc: found.disc,
+      number: found.number,
+      composers: people.map((person) => {
+        return person.name;
+      }),
+    };
+    if (fields.release.value === NEW_RELEASE) {
+      song.new_release = { name: fields.release_name.value, game: fields.release_game.value, year: fields.release_year.valueAsNumber };
+    } else {
+      song.release = fields.release.value;
+    }
+    submitButton.disabled = true;
+    const answer = await changeList(async () => {
+      try {
+        return await call("POST", API_PATH, song, { auth: true });
+      } catch (error) {
+        if (error.status === 401) {
+          closeModal(NEW_SONG_ID);
+          throw error;
+        }
+        showError(errorText(error));
+        return null;
+      }
+    });
+    submitButton.disabled = false;
+    if (answer === null) {
+      return;
+    }
+    closeModal(NEW_SONG_ID);
+    takeTrack(row, answer.track_id);
+    toast(`${trackById(answer.track_id).title} is on the list. Press Upload to put it in the game.`, { kind: "ok" });
+  };
+  showError("");
+  draw();
+  openModal(NEW_SONG_ID);
+  fields.title.focus();
+}
+
+// Makes a row the track the person chose for it.
+function takeTrack(row, trackId) {
+  row.trackId = trackId;
+  row.isPicked = true;
+  row.isLeftOut = false;
+  row.stage = "waiting";
+  row.note = "";
+  row.ignoredNames = [];
+  refreshFiles();
+  focusRowButton(row);
 }
 
 // ---------------------------------------------------------------- uploading
@@ -1286,17 +1793,30 @@ async function onClick(event) {
       return;
     case "pick": {
       const trackId = await pickTrack(row);
-      if (trackId !== null) {
-        row.trackId = trackId;
-        row.isPicked = true;
-        row.isLeftOut = false;
-        row.stage = "waiting";
-        row.note = "";
-        refreshFiles();
-        focusRowButton(row);
+      if (trackId === NOT_LISTED) {
+        openNewSong(row);
+      } else if (trackId !== null) {
+        takeTrack(row, trackId);
       }
       return;
     }
+    case "new-song":
+      openNewSong(row);
+      return;
+    case "add-composer":
+      await addComposer(row, button.dataset.name);
+      return;
+    case "ignore-composer":
+      row.ignoredNames.push(button.dataset.name);
+      refreshFiles();
+      focusRowButton(row);
+      return;
+    case "remove-credit":
+      await takeBackComposer(button.dataset.track, button.dataset.composer);
+      return;
+    case "remove-song":
+      await takeBackSong(button.dataset.track);
+      return;
     case "leave-out":
     case "put-back":
       row.isLeftOut = button.dataset.uploadAction === "leave-out";

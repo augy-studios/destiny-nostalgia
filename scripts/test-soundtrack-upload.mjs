@@ -9,12 +9,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NO_ADDITIONS } from "../main-site/js/games/soundtrack-additions.js";
 import { COMPOSERS, RELEASES } from "../main-site/js/games/soundtrack-catalogue.js";
 import { TRACKS } from "../main-site/js/games/soundtrack-tracks.js";
 import { loudnessLevels, Mp3Error, readMp3, readTags } from "../main-site/js/soundtrack/mp3.js";
-import { compareComposers, differencesReport, foldText, matchFile } from "../main-site/js/soundtrack/match.js";
+import { allTracks, compareComposers, composersInText, differencesReport, foldText, matchFile, newSongFrom, trackById, useAdditions } from "../main-site/js/soundtrack/match.js";
 
-const NO_TAGS = { title: "", album: "", artist: "", composer: "", track: null, disc: null };
+const NO_TAGS = { title: "", album: "", artist: "", composer: "", track: null, disc: null, year: null };
 
 // ---------------------------------------------------------------- mp3.js
 
@@ -121,6 +122,7 @@ function testMp3Files(folder) {
         "-metadata", `composer=${COMPOSER}`,
         "-metadata", "track=12/22",
         "-metadata", "disc=1/1",
+        "-metadata", "date=2019",
       ];
     }
     execFileSync("ffmpeg", [
@@ -135,7 +137,7 @@ function testMp3Files(folder) {
     } else {
       assert.deepEqual(
         file.tags,
-        { title: TITLE, album: "Destiny 2: Shadowkeep (Original Soundtrack)", artist: "Bungie", composer: COMPOSER, track: 12, disc: 1 },
+        { title: TITLE, album: "Destiny 2: Shadowkeep (Original Soundtrack)", artist: "Bungie", composer: COMPOSER, track: 12, disc: 1, year: 2019 },
         kind.name,
       );
     }
@@ -203,8 +205,10 @@ function testHandMadeTags() {
     return Buffer.concat([Buffer.from([0]), Buffer.from(text, "latin1")]);
   };
   const bigEndian = Buffer.concat([Buffer.from([1, 0xfe, 0xff]), Buffer.from("Hymn", "utf16le").swap16(), Buffer.from([0, 0])]);
-  const old = readTags(handMadeTag(2, [["TT2", latin("Hidden Truth")], ["TCM", latin("Skye Lewin, Josh Mosser")], ["TRK", latin("10/32")], ["TPA", latin("1/2")]])).tags;
-  assert.deepEqual([old.title, old.composer, old.track, old.disc], ["Hidden Truth", "Skye Lewin, Josh Mosser", 10, 1]);
+  const old = readTags(handMadeTag(2, [["TT2", latin("Hidden Truth")], ["TCM", latin("Skye Lewin, Josh Mosser")], ["TRK", latin("10/32")], ["TPA", latin("1/2")], ["TYE", latin("2024")]])).tags;
+  assert.deepEqual([old.title, old.composer, old.track, old.disc, old.year], ["Hidden Truth", "Skye Lewin, Josh Mosser", 10, 1, 2024]);
+  assert.equal(readTags(handMadeTag(4, [["TDRC", latin("2020-11-10"), "seven bits"]])).tags.year, 2020);
+  assert.equal(readTags(handMadeTag(3, [["TYER", latin("soon")]])).tags.year, null);
   assert.equal(readTags(handMadeTag(3, [["TIT2", bigEndian]])).tags.title, "Hymn");
 
   const longText = Buffer.concat([Buffer.from([3]), Buffer.from(`${"a".repeat(150)}\u0000Second`)]);
@@ -441,6 +445,63 @@ function testComposers() {
   console.log("ok  match.js: composer notes");
 }
 
+// Songs and composers the list doesn't have: what a file says about them, and
+// that they are known once they were added.
+function testAdditions() {
+  const tagged = (path, tags) => {
+    return { path, tags: { ...NO_TAGS, ...tags }, seconds: 100 };
+  };
+  const songOf = (path, tags) => {
+    const { title, release, releaseName, composersText } = newSongFrom(tagged(path, tags));
+    return [title, release, releaseName, composersText];
+  };
+  assert.deepEqual(songOf("Music/05 - Star_Song.mp3", {}), ["Star Song", null, "", ""]);
+  assert.deepEqual(songOf("1-05 Star Song.mp3", {}), ["Star Song", null, "", ""]);
+  assert.deepEqual(songOf("7th Dream.mp3", {}), ["7th Dream", null, "", ""]);
+  const file = tagged("a.mp3", { title: "Star Song", album: "Destiny 2: Renegades (Original Soundtrack)", composer: "M. Salvatori; Jane Doe" });
+  assert.deepEqual(songOf(file.path, file.tags), ["Star Song", null, "Renegades", "Michael Salvatori, Jane Doe"]);
+  assert.deepEqual(songOf("a.mp3", { title: "B", album: "Destiny 2 - Lightfall (Original Game Soundtrack)", artist: "Bungie" }), ["B", "lightfall", "Lightfall", ""]);
+  assert.deepEqual(songOf("a.mp3", { title: "B", album: "Destiny 2 (Original Game Soundtrack)", artist: "Some Orchestra" }).slice(0, 2), ["B", "destiny-2"]);
+
+  const yearOf = (year) => { return newSongFrom(tagged("a.mp3", { year })).year; };
+  assert.deepEqual([yearOf(2025), yearOf(1999), yearOf(9999), yearOf(null)], [2025, null, null, null]);
+
+  assert.deepEqual(composersInText("Micheal Salvatore, Skye Lewin & Jane Doe, jane doe, Bungie"), [
+    { name: "Micheal Salvatore", isNew: true, lookalike: "Michael Salvatori" },
+    { name: "Skye Lewin", isNew: false, lookalike: null },
+    { name: "Jane Doe", isNew: true, lookalike: null },
+  ]);
+  assert.deepEqual(composersInText(" , "), []);
+
+  assert.equal(matchFile(file).trackId, null);
+  useAdditions({
+    composers: [{ id: "jane-doe", name: "Jane Doe" }, { id: "n123", name: "植松伸夫" }],
+    releases: [{ slug: "renegades", name: "Renegades", game: "d2", year: 2025 }, { slug: "ash-and-iron", name: "Ash & Iron", game: "d2", year: 2025 }],
+    tracks: [
+      { id: "x-renegades-star-song", release: "renegades", disc: 1, number: null, title: "Star Song", composers: ["salvatori", "jane-doe"], seconds: 100 },
+      { id: "x-ash-and-iron-star-song", release: "ash-and-iron", disc: 1, number: 2, title: "Star Song", composers: ["n123"], seconds: 100 },
+    ],
+    credits: [],
+  });
+  const match = matchFile(file);
+  assert.deepEqual([match.trackId, match.sureness], ["x-renegades-star-song", "sure"]);
+  assert.equal(compareComposers(trackById(match.trackId), file.tags), null);
+  // Two releases without a cover are two albums.
+  assert.equal(matchFile(tagged("02 Star Song.mp3", { title: "Star Song", album: "Destiny 2: Ash & Iron" })).trackId, "x-ash-and-iron-star-song");
+  assert.equal(newSongFrom(tagged("a.mp3", { title: "Other", album: "Destiny 2: Renegades (Original Soundtrack)" })).release, "renegades");
+  // What ships with the site is still found as before.
+  for (const track of TRACKS.filter((candidate, index) => { return index % 12 === 0; })) {
+    const album = `${RELEASES.find((release) => { return release.slug === track.release; }).name} Original Soundtrack`;
+    const found = matchFile({ path: `${track.title}.mp3`, tags: { ...NO_TAGS, title: track.title, album: `Destiny 2 ${album}`, track: track.number, disc: track.disc }, seconds: track.seconds });
+    if (!["destiny", "the-taken-king", "rise-of-iron"].includes(track.release)) {
+      assert.equal(found.trackId, track.id, track.title);
+    }
+  }
+  useAdditions(NO_ADDITIONS);
+  assert.equal(allTracks().length, TRACKS.length);
+  console.log("ok  match.js: songs and composers that were added");
+}
+
 testHandMadeTags();
 if (spawnSync("ffmpeg", ["-version"]).status === 0) {
   const folder = mkdtempSync(join(tmpdir(), "soundtrack-upload-"));
@@ -452,6 +513,7 @@ if (spawnSync("ffmpeg", ["-version"]).status === 0) {
 } else {
   console.log("--  mp3.js: no ffmpeg here, so the files it makes were not checked");
 }
+testAdditions();
 testEveryTrack();
 testNeverGuesses();
 testComposers();

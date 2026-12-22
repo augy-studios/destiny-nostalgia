@@ -59,7 +59,7 @@
 //    ranges, and soundRange answers ranges from the shell cache only. Fishing
 //    fetches its recordings whole for Web Audio, so they can live here.
 
-const VERSION = "destinycorridors-v73";
+const VERSION = "destinycorridors-v74";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 

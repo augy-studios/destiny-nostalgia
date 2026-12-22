@@ -68,8 +68,9 @@ Destiny soundtrack play, as often as the player likes, and the player says
 which game and release it is from, which year it came out and who composed it.
 As in Flavour Text, wrong answers never cost points and more right ones earn
 more. It needs a connection, and at least 10 songs uploaded by an admin
-(migration `016`, then Account, Admin, Soundtrack). It also plays in the party
-lobby. See `main-site/README.md`.
+(migration `016`, then Account, Admin, Soundtrack). The same page adds songs and
+composers that aren't on the list yet (migration `017`). It also plays in the
+party lobby. See `main-site/README.md`.
 
 **Fishing** (`/games/fishing`) is a relaxed extra that sits next to the games but
 is not one of them: no score, no leaderboard, no ranking, nothing sent to the

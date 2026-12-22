@@ -7,10 +7,11 @@ import { newSeed, parseSeed } from "../main-site/js/engine/seed.js";
 import { GameSession } from "../main-site/js/engine/session.js";
 import { judge } from "../main-site/api/_lib/verify.js";
 import { getGame } from "../main-site/js/games/index.js";
+import { mergedCatalogue, NO_ADDITIONS } from "../main-site/js/games/soundtrack-additions.js";
 import { COMPOSERS, RELEASES } from "../main-site/js/games/soundtrack-catalogue.js";
 import { playableStarts, readClipReference } from "../main-site/js/games/soundtrack-clips.js";
 import { TRACKS } from "../main-site/js/games/soundtrack-tracks.js";
-import soundtrack, { boardHtml, buildContext, composerNamesText, marking, partsOf, worthOf } from "../main-site/js/games/soundtrack.js";
+import soundtrack, { boardHtml, buildContext, composerNamesText, marking, partsOf, pickableComposers, worthOf } from "../main-site/js/games/soundtrack.js";
 
 let checkCount = 0;
 
@@ -370,6 +371,109 @@ await check("replay captions and frames cover every action", () => {
   assert.ok(frame.includes("It was"));
   assert.equal(composerNamesText(["salvatori"]), "Michael Salvatori");
   assert.equal(composerNamesText(["salvatori", "lewin", "mosser"]), "Michael Salvatori, Skye Lewin and Josh Mosser");
+});
+
+// A made-up list of additions: a release with twelve songs by a new composer,
+// that composer on a song we have, a guest who gets a credit, somebody and
+// something no song uses, and a song that points at nothing.
+const ADDITIONS = {
+  composers: [{ id: "jane-doe", name: "Jane <b>Doe" }, { id: "unused", name: "Nobody Uses" }, { id: "lewin", name: "Not Skye" }],
+  releases: [{ slug: "renegades", name: "Renegades", game: "d2", year: 2027 }, { slug: "empty", name: "Empty", game: "d2", year: 2021 }],
+  tracks: [
+    ...Array.from({ length: 12 }, (unused, index) => {
+      return { id: `x-renegades-${index}`, release: "renegades", disc: 1, number: null, title: `Song ${index}`, composers: ["jane-doe", "lewin"], seconds: 100 };
+    }),
+    { id: "x-lost", release: "nowhere", disc: 1, number: 1, title: "Lost", composers: ["lewin"], seconds: 100 },
+  ],
+  credits: [{ track_id: "destiny-2-01", composer: "jane-doe" }, { track_id: "destiny-2-01", composer: "anna" }, { track_id: "gone", composer: "lewin" }],
+};
+
+await check("additions join the list, and what no song uses stays out", () => {
+  const catalogue = mergedCatalogue(ADDITIONS);
+  assert.equal(catalogue.tracks.length, TRACKS.length + 12);
+  assert.deepEqual(catalogue.added.composers.map((composer) => { return composer.id; }), ["jane-doe", "anna"]);
+  assert.deepEqual(catalogue.added.releases.map((release) => { return release.slug; }), ["renegades"]);
+  const credited = catalogue.tracks.find((track) => { return track.id === "destiny-2-01"; });
+  const shipped = TRACKS.find((track) => { return track.id === "destiny-2-01"; });
+  assert.deepEqual(credited.composers, [...shipped.composers, "jane-doe", "anna"]);
+  const plain = mergedCatalogue(NO_ADDITIONS);
+  assert.deepEqual(plain.tracks, TRACKS);
+  for (const seed of SEEDS) {
+    assert.deepEqual(buildContext(mixedFiles, plain.tracks, seed, plain.added), buildContext(mixedFiles, TRACKS, seed), "nothing added, nothing changed");
+  }
+});
+
+await check("a game with additions plays, carries their names, and gives nothing away", () => {
+  const catalogue = mergedCatalogue(ADDITIONS);
+  const addedFiles = catalogue.tracks.filter((track) => { return track.release === "renegades"; }).map(fileOf);
+  let sawAnswer = false;
+  for (const seed of SEEDS) {
+    const context = JSON.parse(JSON.stringify(buildContext([...addedFiles, ...destinyTwoFiles], catalogue.tracks, seed, catalogue.added)));
+    assert.deepEqual(context.x.m.map((entry) => { return entry[0]; }).sort(), ["anna", "jane-doe"], "always everybody, whoever is in the game");
+    const { session, clock } = sessionOn(context, seed);
+    const names = pickableComposers(session.state.questions[0].added).map((entry) => { return entry.name; });
+    assert.ok(names.includes("Jane <b>Doe") && names.includes("Amelie Anna"));
+    assert.equal(new Set(names).size, names.length);
+    while (!session.over) {
+      const question = session.state.questions[session.state.answers.length];
+      for (const action of rightActions(question)) {
+        clock.now += 900;
+        assert.ok(session.act(action), JSON.stringify(action));
+        assert.ok(!soundtrack.describeAction(action, session.state).includes("undefined"));
+      }
+      clock.now += 900;
+      session.act({ lock: true });
+      assert.equal(soundtrack.turnOutcome(session.state, session.state.answers.length - 1).base, 1000);
+      if (question.answerRelease.slug === "renegades") {
+        sawAnswer = true;
+        const board = boardHtml(session.state, { replay: true });
+        assert.ok(board.includes("Renegades") && board.includes("Jane &lt;b&gt;Doe") && !board.includes("Jane <b>Doe"));
+        assert.ok(board.includes("st-no-cover") && !board.includes("data-picture"));
+      }
+      if (!session.over) {
+        clock.now += 900;
+        assert.ok(session.act({ next: true }));
+      }
+    }
+    const { result } = judge(soundtrack, seed, context, session.log, clock.now + 500);
+    assert.equal(result.score, session.localResult().score);
+  }
+  assert.ok(sawAnswer);
+});
+
+await check("an added release of any year and game can be the answer", () => {
+  for (const gameId of ["d1", "d2"]) {
+    for (let year = 2014; year <= 2030; year += 1) {
+      const catalogue = mergedCatalogue({ ...ADDITIONS, releases: [{ slug: "renegades", name: "Renegades", game: gameId, year: year }] });
+      const addedFiles = catalogue.tracks.filter((track) => { return track.release === "renegades"; }).map(fileOf);
+      for (const files of [addedFiles, [...addedFiles, ...mixedFiles], [...addedFiles, ...destinyTwoFiles]]) {
+        const context = buildContext(files, catalogue.tracks, SEEDS[year % 50], catalogue.added);
+        assert.notEqual(context, null, `${gameId} ${year}`);
+        sessionOn(context, SEEDS[0]);
+      }
+    }
+  }
+});
+
+await check("damaged additions are refused, and many stay small", () => {
+  const composers = Array.from({ length: 200 }, (unused, index) => { return { id: `person-${index}`, name: `Person ${index} ${"x".repeat(45)}` }; });
+  const catalogue = mergedCatalogue({
+    ...NO_ADDITIONS,
+    composers: composers,
+    credits: composers.map((composer, index) => { return { track_id: TRACKS[index].id, composer: composer.id }; }),
+  });
+  for (const seed of SEEDS) {
+    const context = buildContext(mixedFiles, catalogue.tracks, seed, catalogue.added);
+    assert.equal(context.x.m.length, 60);
+    sessionOn(context, seed);
+    const withTokens = soundtrack.mapClips(context, () => { return `~${"A".repeat(120)}`; });
+    assert.ok(JSON.stringify(withTokens).length < 20000, "the most the server takes");
+  }
+  const good = buildContext(mixedFiles, catalogue.tracks, SEEDS[0], catalogue.added);
+  const damages = [null, [], {}, { m: [], r: null }, { m: [["a"]], r: [] }, { m: [["A B", "x"]], r: [] }, { m: [["a", "x".repeat(81)]], r: [] }, { m: [], r: [["a", "b", "d3"]] }, { m: [], r: [] }];
+  for (const damage of damages) {
+    assert.throws(() => { return sessionOn({ ...good, x: damage, q: good.q.map((question) => { return { ...question, m: ["person-1"] }; }) }, SEEDS[0]); }, Error, JSON.stringify(damage));
+  }
 });
 
 await check("a fresh seed has the game's code", () => {

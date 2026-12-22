@@ -453,6 +453,22 @@ length, and asks about any it isn't sure of. Run
 in a private Supabase bucket: **never put them in this repository**, which is
 public.
 
+**Adding to the list.** When a file's tags name a composer the list doesn't
+have on that song, the upload page asks: Add or Ignore. A file that is no
+song on the list can be added as a new one, in a form filled in from its tags
+(title, release, year, composers). Nothing is added without a press, because
+tags are often wrong. The additions are rows in
+`destinycorridors_soundtrack_additions` (run
+`../migrations/017_destinycorridors_soundtrack_additions.sql` once), and
+`js/games/soundtrack-additions.js` puts them together with the shipped list,
+which always wins. A release added this way has no cover art. The admin can
+take any addition back in "What you've added to the list".
+
+A game made while there are additions carries their names in its context
+(`x`), so it plays the same after they are changed or removed. To ship an
+addition with the site, put it in the catalogue files under the id it has in
+the table; its row is then ignored.
+
 **Clips.** An MP3 is a row of small frames, so the upload page notes where
 each second starts and how loud it is. The server picks a moment that isn't
 near silent (`playableStarts`), a different one from game to game. It keeps it
@@ -462,7 +478,7 @@ plain references, so nobody can ask for a whole track piece by piece.
 
 **The catalogue.** Track ids, release slugs and composer ids are stored in
 games and replays: never rename or remove one. Add new composers and releases
-at the end. Each game carries its own answers, so a
+at the end (or on the upload page, see above). Each game carries its own answers, so a
 later fix never changes a game already played. Where every fact came from is
 in `../assets-inbox/research/soundtrack/SOURCES.md`;
 `scripts/test-soundtrack-data.mjs` checks the lists.

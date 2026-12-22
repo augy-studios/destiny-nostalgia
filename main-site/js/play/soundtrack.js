@@ -13,7 +13,6 @@ import { getSettings, onSettingsChange, saveSettings } from "../settings.js";
 import { turnSpeed } from "../engine/rules.js";
 import { shownIndex, showBoardPictures } from "../games/flavour-core.js";
 import { answerKey, answerWords, suggest } from "../games/destinillion-names.js";
-import { COMPOSERS } from "../games/soundtrack-catalogue.js";
 import { CLIP_SECONDS } from "../games/soundtrack-clips.js";
 import {
   clipButtonHtml,
@@ -25,6 +24,7 @@ import {
   partStatusHtml,
   pickCountOf,
   pickPartsHtml,
+  pickableComposers,
   resultOf,
   revealHtml,
   WEIGHTS,
@@ -137,21 +137,18 @@ function comboEntry(composer) {
   return { name: composer.name, aliases: aliases, keys: keys };
 }
 
-// Everybody the box suggests, in name order.
-const COMBO_ENTRIES = COMPOSERS.filter((composer) => {
-  return composer.isGuest !== true;
-}).map(comboEntry).sort((first, second) => {
-  if (first.name < second.name) {
-    return -1;
-  }
-  return 1;
-});
-
-const composerIdsByName = new Map(
-  COMPOSERS.map((composer) => {
-    return [composer.name, composer.id];
-  }),
-);
+// What the box suggests from in a game: { entries, idsByName }, the entries in
+// name order. added is what the game brought along besides the catalogue
+// (question.added).
+function composerChoices(added) {
+  const composers = pickableComposers(added);
+  const idsByName = new Map(
+    composers.map((composer) => {
+      return [composer.name, composer.id];
+    }),
+  );
+  return { entries: composers.map(comboEntry), idsByName: idsByName };
+}
 
 // What Enter means for some typed text: { name, isStrong }. It is sure of
 // itself (isStrong) only for a whole name or surname, or when just one
@@ -560,6 +557,9 @@ export function play(element, run, { over, done }) {
     return session.state.answers[shownIndex(session.state)];
   }
 
+  // The composers that can be picked, the same for every track of the game.
+  const choices = composerChoices(session.state.questions[0].added);
+
   // Whether the track has as many composers picked as it really has.
   function isComposersFull() {
     return shownPicks().composers.length >= shownQuestion().composers.length;
@@ -571,8 +571,8 @@ export function play(element, run, { over, done }) {
       return [];
     }
     const picked = shownPicks().composers;
-    return COMBO_ENTRIES.filter((entry) => {
-      return !picked.includes(composerIdsByName.get(entry.name));
+    return choices.entries.filter((entry) => {
+      return !picked.includes(choices.idsByName.get(entry.name));
     });
   }
 
@@ -626,7 +626,7 @@ export function play(element, run, { over, done }) {
       combo.shake("unknown");
       return;
     }
-    const composerId = composerIdsByName.get(name);
+    const composerId = choices.idsByName.get(name);
     if (shownPicks().composers.includes(composerId)) {
       messageText.textContent = `You've already picked ${name}.`;
       combo.shake("unknown");
@@ -647,7 +647,7 @@ export function play(element, run, { over, done }) {
 
   const combo = mountNameCombo(comboElement, {
     loadEntries: () => {
-      return Promise.resolve(COMBO_ENTRIES);
+      return Promise.resolve(choices.entries);
     },
     suggest: suggestComposers,
     resolve: resolveTyped,

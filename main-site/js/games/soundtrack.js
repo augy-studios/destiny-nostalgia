@@ -22,7 +22,8 @@
 // The context ("stored data with short keys"). It is kept in saved games,
 // replays and share links, so its keys never change:
 //
-//   { v: 1, p: <points version>, g: <whether the game is asked>, q: [ question, ... ] }
+//   { v: 1, p: <points version>, g: <whether the game is asked>, q: [ question, ... ],
+//     x: { m: [[id, name], ...], r: [[slug, name, game], ...] } }
 //
 //   q   the questions, each one:
 //         i   the track's id
@@ -33,6 +34,11 @@
 //         r   the four release slugs, the right one first
 //         y   the four years, in the same order as r
 //         m   the ids of the track's composers
+//
+//   x   only there when an admin has added to the list
+//       (js/games/soundtrack-additions.js): the composers the player can pick
+//       besides the catalogue's, and the added releases on offer in this
+//       game. The browser has no other way to know their names
 //
 // Everything that is scored is in the context, so a later fix to the
 // catalogue never changes a game that was already played.
@@ -53,6 +59,10 @@ export const QUESTIONS = 10;
 export const OPTIONS = 4;
 const CONTEXT_VERSION = 1;
 const POINTS_VERSION = 1;
+// The most composers a context brings along, so it stays small.
+const MOST_ADDED_COMPOSERS = 60;
+// The shape of an added composer's id or release's slug.
+const ADDED_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // The most tracks one release may have in a game, while there are others.
 const MOST_PER_RELEASE = 3;
 
@@ -86,18 +96,66 @@ const composersById = new Map(
   }),
 );
 
-// A composer's name, for an id the rules have already checked.
-export function composerName(composerId) {
-  const composer = composersById.get(composerId);
+// What a game without a list of additions adds to the catalogue: nothing.
+const NOTHING_ADDED = { composers: [], releases: [] };
+
+// The composer with an id, from the catalogue or else from what the game
+// brought along (added), or undefined.
+function findComposer(composerId, added) {
+  if (composersById.has(composerId)) {
+    return composersById.get(composerId);
+  }
+  return added.composers.find((composer) => {
+    return composer.id === composerId;
+  });
+}
+
+// The release with a slug, looked up the same way.
+function findRelease(slug, added) {
+  if (releasesBySlug.has(slug)) {
+    return releasesBySlug.get(slug);
+  }
+  return added.releases.find((release) => {
+    return release.slug === slug;
+  });
+}
+
+// A composer's name, for an id the rules have already checked. added is the
+// question's own (question.added).
+export function composerName(composerId, added = NOTHING_ADDED) {
+  const composer = findComposer(composerId, added);
   if (composer === undefined) {
     return composerId;
   }
   return composer.name;
 }
 
+// Every composer a player can pick, in name order: the catalogue's, without
+// the guests, and the ones the game brought along.
+export function pickableComposers(added) {
+  const catalogueComposers = COMPOSERS.filter((composer) => {
+    return composer.isGuest !== true;
+  });
+  const catalogueIds = catalogueComposers.map((composer) => {
+    return composer.id;
+  });
+  const addedComposers = added.composers
+    .filter((composer) => {
+      return !catalogueIds.includes(composer.id);
+    })
+    .map((composer) => {
+      return { id: composer.id, name: composer.name, aliases: [] };
+    });
+  return [...catalogueComposers, ...addedComposers].sort((first, second) => {
+    return first.name.localeCompare(second.name, "en");
+  });
+}
+
 // Several composers as a sentence would say them: "A, B and C".
-export function composerNamesText(composerIds) {
-  const names = composerIds.map(composerName);
+export function composerNamesText(composerIds, added = NOTHING_ADDED) {
+  const names = composerIds.map((composerId) => {
+    return composerName(composerId, added);
+  });
   if (names.length < 2) {
     return names.join("");
   }
@@ -105,12 +163,12 @@ export function composerNamesText(composerIds) {
 }
 
 // The words for an option of a part, from its stored value.
-export function optionLabel(part, value) {
+export function optionLabel(part, value, added = NOTHING_ADDED) {
   if (part === "game") {
     return GAME_NAMES[value];
   }
   if (part === "release") {
-    return releasesBySlug.get(value).name;
+    return findRelease(value, added).name;
   }
   return String(value);
 }
@@ -133,7 +191,7 @@ function comparePlayable(first, second) {
 
 // The tracks a question can be made from: { track, release, starts } for
 // every uploaded file that is in the track list and has somewhere to start.
-function playableTracks(files, tracks) {
+function playableTracks(files, tracks, added) {
   const tracksById = new Map(
     tracks.map((track) => {
       return [track.id, track];
@@ -142,12 +200,16 @@ function playableTracks(files, tracks) {
   const playable = new Map();
   for (const file of files) {
     const track = tracksById.get(file.track_id);
-    if (track === undefined || !releasesBySlug.has(track.release) || track.composers.length === 0) {
+    if (track === undefined || track.composers.length === 0) {
+      continue;
+    }
+    const release = findRelease(track.release, added);
+    if (release === undefined) {
       continue;
     }
     const starts = playableStarts(file);
     if (starts.length > 0) {
-      playable.set(track.id, { track: track, release: releasesBySlug.get(track.release), starts: starts });
+      playable.set(track.id, { track: track, release: release, starts: starts });
     }
   }
   return [...playable.values()].sort(comparePlayable);
@@ -215,11 +277,12 @@ function setsToAdd(offered, candidates, count) {
 // counting gives nothing away. Otherwise as many as can be are from the
 // answer's game (Destiny 1 has too few releases to fill all four). Some
 // releases fit in only a few sets, so every set is worked out and one drawn.
-function decoysFor(answer, isGameAsked, randomNumbers) {
-  const sameGame = RELEASES.filter((release) => {
+// releases is every release there is.
+function decoysFor(answer, releases, isGameAsked, randomNumbers) {
+  const sameGame = releases.filter((release) => {
     return release.game === answer.game;
   });
-  const otherGame = RELEASES.filter((release) => {
+  const otherGame = releases.filter((release) => {
     return release.game !== answer.game;
   });
   let sameGameCount = OPTIONS - 1;
@@ -242,11 +305,14 @@ function decoysFor(answer, isGameAsked, randomNumbers) {
 }
 
 // The questions for one game. files are the uploaded music's rows
-// ({ track_id, duration_ms, levels }), tracks the whole track list.
+// ({ track_id, duration_ms, levels }), tracks the whole track list, and added
+// what an admin put on it besides the catalogue (see mergedCatalogue in
+// js/games/soundtrack-additions.js).
 // Deterministic for a seed and a set of rows. Null when there is not enough
 // music for a whole game yet.
-export function buildContext(files, tracks, seed) {
-  const playable = playableTracks(files, tracks);
+export function buildContext(files, tracks, seed, added = NOTHING_ADDED) {
+  const releases = [...RELEASES, ...added.releases];
+  const playable = playableTracks(files, tracks, added);
   if (playable.length < QUESTIONS) {
     return null;
   }
@@ -260,7 +326,7 @@ export function buildContext(files, tracks, seed) {
   const questions = shuffle(chosen, randomNumbers).map((candidate) => {
     const { track, release, starts } = candidate;
     const start = starts[randomInteger(randomNumbers, starts.length)];
-    const offered = [release, ...decoysFor(release, isGameAsked, randomNumbers)];
+    const offered = [release, ...decoysFor(release, releases, isGameAsked, randomNumbers)];
     const question = {};
     question.i = track.id;
     question.t = track.title;
@@ -280,7 +346,48 @@ export function buildContext(files, tracks, seed) {
   if (hasShortOptions) {
     return null;
   }
-  return { v: CONTEXT_VERSION, p: POINTS_VERSION, g: isGameAsked, q: questions };
+  const context = { v: CONTEXT_VERSION, p: POINTS_VERSION, g: isGameAsked, q: questions };
+  const extras = extrasOf(questions, added);
+  if (extras !== null) {
+    context.x = extras;
+  }
+  return context;
+}
+
+// The x of a context: every added composer, not only this game's, because the
+// ones in the suggestions would else be the answers. When there are too many,
+// this game's go first. Null when there is nothing to bring along.
+function extrasOf(questions, added) {
+  const isInGame = (composer) => {
+    return questions.some((question) => {
+      return question.m.includes(composer.id);
+    });
+  };
+  const inGame = added.composers.filter(isInGame);
+  const others = added.composers.filter((composer) => {
+    return !isInGame(composer);
+  });
+  const composers = [...inGame, ...others].slice(0, MOST_ADDED_COMPOSERS);
+  // In name order, so their place says nothing about who is in the game.
+  composers.sort((first, second) => {
+    return first.name.localeCompare(second.name, "en");
+  });
+  const releases = added.releases.filter((release) => {
+    return questions.some((question) => {
+      return question.r.includes(release.slug);
+    });
+  });
+  if (composers.length === 0 && releases.length === 0) {
+    return null;
+  }
+  return {
+    m: composers.map((composer) => {
+      return [composer.id, composer.name];
+    }),
+    r: releases.map((release) => {
+      return [release.slug, release.name, release.game];
+    }),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -297,9 +404,49 @@ function isListOfDifferent(value) {
   return Array.isArray(value) && new Set(value).size === value.length;
 }
 
+// Whether an entry of a context's x is a list of short texts, `count` long,
+// that starts with an id.
+function isAddedEntry(entry, count) {
+  const isTextList =
+    Array.isArray(entry) &&
+    entry.length === count &&
+    entry.every((text) => {
+      return isShortText(text, 80);
+    });
+  return isTextList && ADDED_ID.test(entry[0]);
+}
+
+// Reads a context's x: { composers: [{ id, name }], releases: [{ slug, name,
+// game, cover }] }, the cover always null. Null when it is damaged.
+function readExtras(extras) {
+  if (extras === undefined) {
+    return NOTHING_ADDED;
+  }
+  if (extras === null || typeof extras !== "object" || !Array.isArray(extras.m) || !Array.isArray(extras.r)) {
+    return null;
+  }
+  const hasGoodComposers = extras.m.every((entry) => {
+    return isAddedEntry(entry, 2);
+  });
+  const hasGoodReleases = extras.r.every((entry) => {
+    return isAddedEntry(entry, 3) && GAME_IDS.includes(entry[2]);
+  });
+  if (!hasGoodComposers || !hasGoodReleases || extras.m.length > MOST_ADDED_COMPOSERS || extras.r.length > 120) {
+    return null;
+  }
+  return {
+    composers: extras.m.map(([id, name]) => {
+      return { id: id, name: name };
+    }),
+    releases: extras.r.map(([slug, name, gameId]) => {
+      return { slug: slug, name: name, game: gameId, cover: null };
+    }),
+  };
+}
+
 // Whether a stored question can be trusted: every key there, the right shape,
-// and only releases and composers the catalogue knows.
-function isSoundQuestion(raw) {
+// and only releases and composers the catalogue or the context's x knows.
+function isSoundQuestion(raw, added) {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     return false;
   }
@@ -313,7 +460,7 @@ function isSoundQuestion(raw) {
     return false;
   }
   const hasKnownReleases = raw.r.every((slug) => {
-    return releasesBySlug.has(slug);
+    return findRelease(slug, added) !== undefined;
   });
   const hasGoodYears = raw.y.every((year) => {
     return Number.isInteger(year) && year >= 2014 && year <= 2100;
@@ -322,7 +469,7 @@ function isSoundQuestion(raw) {
     return false;
   }
   return raw.m.every((composerId) => {
-    return composersById.has(composerId);
+    return findComposer(composerId, added) !== undefined;
   });
 }
 
@@ -342,8 +489,9 @@ function yearOptions(years) {
 //   game, release, year    the options, { o: values, k: index of the right
 //                          one }; game is null when it is not asked
 //   composers              the ids of the track's composers
-function questionState(raw, isGameAsked, randomNumbers) {
-  const answerRelease = releasesBySlug.get(raw.r[0]);
+//   added                  what the game brought along besides the catalogue
+function questionState(raw, added, isGameAsked, randomNumbers) {
+  const answerRelease = findRelease(raw.r[0], added);
   let gameOptions = null;
   if (isGameAsked) {
     gameOptions = { o: GAME_IDS.slice(), k: GAME_IDS.indexOf(answerRelease.game) };
@@ -358,6 +506,7 @@ function questionState(raw, isGameAsked, randomNumbers) {
     release: optionsOf(raw.r, randomNumbers),
     year: yearOptions(raw.y),
     composers: raw.m.slice(),
+    added: added,
   };
 }
 
@@ -431,7 +580,7 @@ export function marking(question, picks) {
   return { parts: parts, base: Math.floor((earnedWeight * 1000) / available) };
 }
 
-// Whether a composer action is allowed: adding one the catalogue knows, not
+// Whether a composer action is allowed: adding one the game knows, not
 // picked yet and within the track's number of composers, or taking a picked
 // one off.
 function isComposerActionValid(question, picks, action) {
@@ -442,7 +591,7 @@ function isComposerActionValid(question, picks, action) {
   if (!action.on) {
     return isPicked;
   }
-  return composersById.has(action.composer) && !isPicked && picks.composers.length < question.composers.length;
+  return findComposer(action.composer, question.added) !== undefined && !isPicked && picks.composers.length < question.composers.length;
 }
 
 const game = {
@@ -466,11 +615,18 @@ const game = {
     if (context.p !== POINTS_VERSION) {
       throw new Error("This game is newer than the version of the site you have open. Reload the page to update.");
     }
-    if (typeof context.g !== "boolean" || !context.q.every(isSoundQuestion)) {
+    const added = readExtras(context.x);
+    const isSound =
+      added !== null &&
+      typeof context.g === "boolean" &&
+      context.q.every((raw) => {
+        return isSoundQuestion(raw, added);
+      });
+    if (!isSound) {
       throw new Error("Something's wrong with this game's questions. Try starting a new game.");
     }
     const questions = context.q.map((raw) => {
-      return questionState(raw, context.g, randomNumbers);
+      return questionState(raw, added, context.g, randomNumbers);
     });
     return { questions: questions, answers: [], picks: emptyPicks(), open: true };
   },
@@ -555,14 +711,14 @@ const game = {
     }
     if (typeof action.composer === "string") {
       if (action.on) {
-        return `added ${composerName(action.composer)}`;
+        return `added ${composerName(action.composer, question.added)}`;
       }
-      return `took off ${composerName(action.composer)}`;
+      return `took off ${composerName(action.composer, question.added)}`;
     }
     if (action.i === null) {
       return `cleared the ${action.pick} pick`;
     }
-    return `${action.pick}: ${optionLabel(action.pick, question[action.pick].o[action.i])}`;
+    return `${action.pick}: ${optionLabel(action.pick, question[action.pick].o[action.i], question.added)}`;
   },
 
   // A replay frame. The little play buttons are wired by the play screen's
@@ -602,8 +758,9 @@ const game = {
 
   async serverContext(seed) {
     const { soundtrackFiles } = await import("../../api/_lib/soundtrack.js");
-    const { TRACKS } = await import("./soundtrack-tracks.js");
-    const context = buildContext(await soundtrackFiles(), TRACKS, seed);
+    const { soundtrackCatalogue } = await import("../../api/_lib/soundtrack-additions.js");
+    const [files, catalogue] = await Promise.all([soundtrackFiles(), soundtrackCatalogue()]);
+    const context = buildContext(files, catalogue.tracks, seed, catalogue.added);
     if (context === null) {
       const { HttpError } = await import("../../api/_lib/http.js");
       throw new HttpError(503, NOT_ENOUGH_CODE, NOT_ENOUGH_MESSAGE);
@@ -718,7 +875,7 @@ function optionHtml(question, part, optionIndex, picks, isMarked, isLive) {
   const options = question[part];
   const isChosen = picks[part] === optionIndex;
   const pickState = pickStateOf(isMarked, optionIndex === options.k, isChosen);
-  const label = escapeText(optionLabel(part, options.o[optionIndex]));
+  const label = escapeText(optionLabel(part, options.o[optionIndex], question.added));
   let disabledAttribute = " disabled";
   if (isLive && !isMarked) {
     disabledAttribute = "";
@@ -764,7 +921,7 @@ export function composerChipsHtml(question, picks, isMarked, isLive) {
   }
   const items = shownIds
     .map((composerId) => {
-      const name = escapeText(composerName(composerId));
+      const name = escapeText(composerName(composerId, question.added));
       const pickState = pickStateOf(isMarked, question.composers.includes(composerId), picks.composers.includes(composerId));
       if (isLive && !isMarked) {
         return `<li><button type="button" class="st-chip is-chosen" data-remove-composer="${escapeText(composerId)}" aria-label="Take off ${name}"><span>${name}</span><span class="st-chip-icon" data-icon="x"></span></button></li>`;
@@ -786,14 +943,18 @@ export function composerChipsHtml(question, picks, isMarked, isLive) {
 // and the points for it.
 export function revealHtml(question, mark) {
   const release = question.answerRelease;
+  let cover = `<span class="ft-reveal-img st-cover st-no-cover" data-icon="volume" aria-hidden="true"></span>`;
+  if (release.cover !== null) {
+    cover = `<img class="ft-reveal-img st-cover" data-picture="${escapeText(release.cover)}" alt="" decoding="async">`;
+  }
   return `
       <section class="ft-reveal st-reveal panel">
-        <img class="ft-reveal-img st-cover" data-picture="${escapeText(release.cover)}" alt="" decoding="async">
+        ${cover}
         <div class="ft-reveal-body">
           <p class="section-label">It was</p>
           <h3 class="ft-reveal-name">${escapeText(question.title)}</h3>
           <p class="ft-reveal-meta">${escapeText(release.name)} · ${GAME_NAMES[release.game]} · ${question.answerYear}</p>
-          <p class="ft-reveal-meta">By ${escapeText(composerNamesText(question.composers))}</p>
+          <p class="ft-reveal-meta">By ${escapeText(composerNamesText(question.composers, question.added))}</p>
           <p class="ft-reveal-score"><strong>${mark.base}</strong> out of 1,000 for this track, before the speed bonus.</p>
         </div>
       </section>`;

@@ -34,6 +34,7 @@ const TEXT_FRAMES = {
   TCM: "composer", TCOM: "composer",
   TRK: "track", TRCK: "track",
   TPA: "disc", TPOS: "disc",
+  TYE: "year", TYER: "year", TDRC: "year", TDRL: "year",
 };
 
 // ---------------------------------------------------------------- tags
@@ -230,6 +231,9 @@ function readOldTag(bytes, tags) {
   readField("title", 3);
   readField("artist", 33);
   readField("album", 63);
+  if (!tags.year) {
+    tags.year = decoder.decode(bytes.subarray(start + 93, start + 97));
+  }
   if (!tags.track && bytes[start + 125] === 0 && bytes[start + 126] !== 0) {
     tags.track = String(bytes[start + 126]);
   }
@@ -245,10 +249,10 @@ function firstNumber(text) {
 }
 
 // Reads every tag of the file. Returns { tags, audioStart, audioEnd }: the
-// tags as { title, album, artist, composer, track, disc } (texts, "" when
-// missing; track and disc are numbers or null) and where the sound may be.
+// tags as { title, album, artist, composer, track, disc, year } (texts, ""
+// when missing; track, disc and year are numbers or null) and where the sound may be.
 export function readTags(bytes) {
-  const texts = { title: "", album: "", artist: "", composer: "", track: "", disc: "" };
+  const texts = { title: "", album: "", artist: "", composer: "", track: "", disc: "", year: "" };
   let position = 0;
   while (isTagHeader(bytes, position)) {
     const majorVersion = bytes[position + 3];
@@ -275,6 +279,7 @@ export function readTags(bytes) {
     composer: texts.composer,
     track: firstNumber(texts.track),
     disc: firstNumber(texts.disc),
+    year: firstNumber(texts.year), // "2020" or a whole date, "2020-11-10"
   };
   return { tags, audioStart: Math.min(position, bytes.length), audioEnd };
 }

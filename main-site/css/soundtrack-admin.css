@@ -48,6 +48,10 @@
 .soundtrack-small.muted { color: var(--muted-strong); }
 .soundtrack-difference { color: var(--warn); }
 
+/* A name in the file's tags that isn't on our list, and what to do about it. */
+.soundtrack-credit { padding: 8px 10px; border-left: 3px solid var(--warn); background: var(--surface-strong); }
+.soundtrack-credit .row { gap: 6px; margin-top: 6px; }
+
 /* On a phone each file is a small card: the cells go below each other. */
 @media (max-width: 700px) {
   .soundtrack-files, .soundtrack-files tbody, .soundtrack-files tr, .soundtrack-files td { display: block; }
@@ -93,3 +97,14 @@
 
 /* The "which track is this?" window. */
 .soundtrack-picker-file { margin: 6px 0 10px; overflow-wrap: anywhere; }
+.soundtrack-not-listed { flex: none; width: 100%; margin-top: 10px; }
+
+/* The new song window. */
+.soundtrack-new-song [hidden] { display: none; }
+.soundtrack-new-song p { margin: 0; }
+.soundtrack-new-release { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+
+/* What was added to the list. */
+.soundtrack-additions { padding: 0; }
+.soundtrack-additions li:first-child { border-top: 0; }
+.soundtrack-additions .soundtrack-name { padding: 6px 0; }

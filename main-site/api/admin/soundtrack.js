@@ -1,6 +1,9 @@
 // Admin only. The soundtrack uploads behind the Soundtrack game. The admin
 // flag is checked before anything is read.
-//   GET     -> { files: [{ track_id, bytes, duration_ms, uploaded_at }] }
+//   GET     -> { files: [{ track_id, bytes, duration_ms, uploaded_at }],
+//           additions }
+//           additions is what was added to the track list
+//           (js/games/soundtrack-additions.js), or null without migration 017
 //   POST    { action: "sign", track_id } -> { upload_url, path }
 //           An address the page then PUTs the MP3 to (Content-Type
 //           audio/mpeg). It goes straight to storage because a whole track is
@@ -10,12 +13,22 @@
 //           Called after the PUT, with what the page read from the MP3. The
 //           stored file is checked before the row is kept, and the file it
 //           replaces is deleted.
+//   POST    { action: "add-credit", track_id, name } -> { additions }
+//           One more composer on a track that is on the list.
+//   POST    { action: "add-track", title, composers, seconds, disc, number,
+//           release or new_release } -> { track_id, additions }
+//           A song that isn't on the list.
 //   DELETE  ?track_id= -> { deleted: true }
+//   DELETE  ?added_track= -> { additions }
+//           Takes a song an admin added off the list, and its file with it.
+//   DELETE  ?credit_track=&composer= -> { additions }
+//           Takes back a composer an admin added to a track.
 
 import { randomUUID } from "node:crypto";
 import { endpoint, HttpError } from "../_lib/http.js";
 import { objectSize, removeObjects, rest, restAll, signedUploadUrl } from "../_lib/supabase.js";
 import { requireUser } from "../_lib/auth.js";
+import { addCredit, addTrack, isAddedTrack, readAdditions, removeAddedTrack, removeCredit } from "../_lib/soundtrack-additions.js";
 import { isMissingTable, MAXIMUM_CLIP_BYTES, readSegment, SOUNDTRACK_BUCKET, SOUNDTRACK_TABLE } from "../_lib/soundtrack.js";
 import { CLIP_SECONDS } from "../../js/games/soundtrack-clips.js";
 import { TRACKS } from "../../js/games/soundtrack-tracks.js";
@@ -31,12 +44,16 @@ const TRACK_IDS = new Set(TRACKS.map((track) => {
   return track.id;
 }));
 
-// The track id from a request, or a 400 when no such track exists.
-function cleanTrackId(value) {
-  if (typeof value !== "string" || !TRACK_IDS.has(value)) {
-    throw new HttpError(400, "bad_track", "We don't know that track.");
+// The track id from a request, or a 400 when no such track exists. The
+// database is only asked about a track that doesn't ship with the site.
+async function cleanTrackId(value) {
+  if (typeof value === "string" && TRACK_IDS.has(value)) {
+    return value;
   }
-  return value;
+  if (await isAddedTrack(value)) {
+    return value;
+  }
+  throw new HttpError(400, "bad_track", "We don't know that track.");
 }
 
 // The storage path from a request: the track's own folder and a file name
@@ -152,14 +169,14 @@ async function checkStoredFile(file) {
 
 // Answers { action: "sign" }.
 async function signUpload(body) {
-  const trackId = cleanTrackId(body.track_id);
+  const trackId = await cleanTrackId(body.track_id);
   const path = `${trackId}/${randomUUID()}.mp3`;
   return { upload_url: await signedUploadUrl(path, SOUNDTRACK_BUCKET), path };
 }
 
 // Answers { action: "save" }.
 async function saveUpload(body, admin) {
-  const trackId = cleanTrackId(body.track_id);
+  const trackId = await cleanTrackId(body.track_id);
   const path = cleanPath(body.path, trackId);
   const bytes = cleanNumber(body.bytes, 1, MAXIMUM_FILE_BYTES, "bad_size", "Tracks can be up to 40 MB.");
   const duration = cleanNumber(body.duration_ms, 1, MAXIMUM_DURATION_MILLISECONDS, "bad_duration", "That track's length doesn't look right.");
@@ -194,14 +211,30 @@ async function saveUpload(body, admin) {
   return { file: rows[0] };
 }
 
+// Takes a track's file out of the game. Returns whether there was one.
+function removeUpload(trackId) {
+  return withTable(async () => {
+    const path = await storedPath(trackId);
+    if (path === null) {
+      return false;
+    }
+    await rest(`${SOUNDTRACK_TABLE}?track_id=eq.${trackId}`, { method: "DELETE" });
+    await removeFile(path);
+    return true;
+  });
+}
+
 export default endpoint({
   async GET({ request, response }) {
     await requireUser(request, { admin: true });
     response.setHeader("Cache-Control", "no-store");
-    const files = await withTable(() => {
-      return restAll(`${SOUNDTRACK_TABLE}?select=${FILE_FIELDS}&order=track_id.asc`);
-    });
-    return { files };
+    const [files, additions] = await Promise.all([
+      withTable(() => {
+        return restAll(`${SOUNDTRACK_TABLE}?select=${FILE_FIELDS}&order=track_id.asc`);
+      }),
+      readAdditions(),
+    ]);
+    return { files, additions };
   },
 
   async POST({ request, body }) {
@@ -214,22 +247,34 @@ export default endpoint({
         return saveUpload(body, admin);
       });
     }
+    if (body.action === "add-credit") {
+      return addCredit(body, admin);
+    }
+    if (body.action === "add-track") {
+      return addTrack(body, admin);
+    }
     throw new HttpError(400, "bad_action");
   },
 
-  // Takes a track out of the game. Games already played keep their answers,
-  // but their clip of it no longer loads (once the edge forgets it).
+  // Takes something out of the game. Games already played keep their answers,
+  // but their clip of a track whose file is gone no longer loads (once the
+  // edge forgets it).
   async DELETE({ request, query }) {
     await requireUser(request, { admin: true });
-    const trackId = cleanTrackId(query.track_id);
-    await withTable(async () => {
-      const path = await storedPath(trackId);
-      if (path === null) {
-        throw new HttpError(404, "not_found", "That track isn't uploaded.");
+    if (query.credit_track !== undefined) {
+      return removeCredit(query.credit_track, query.composer);
+    }
+    if (query.added_track !== undefined) {
+      if (!(await isAddedTrack(query.added_track))) {
+        throw new HttpError(404, "not_found", "That song isn't one you added.");
       }
-      await rest(`${SOUNDTRACK_TABLE}?track_id=eq.${trackId}`, { method: "DELETE" });
-      await removeFile(path);
-    });
+      await removeUpload(query.added_track);
+      return removeAddedTrack(query.added_track);
+    }
+    const wasUploaded = await removeUpload(await cleanTrackId(query.track_id));
+    if (!wasUploaded) {
+      throw new HttpError(404, "not_found", "That track isn't uploaded.");
+    }
     return { deleted: true };
   },
 });

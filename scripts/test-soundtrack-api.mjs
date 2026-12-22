@@ -24,6 +24,7 @@ const { TRACKS } = await import("../main-site/js/games/soundtrack-tracks.js");
 const { clipToken, readClipToken } = await import("../main-site/api/_lib/clip-token.js");
 const { contextForBrowser, contextFromBrowser, pictureToken, readPictureToken, readUploadHandle, uploadHandle } = await import("../main-site/api/_lib/picture-token.js");
 const { onlyFrames, soundtrackFiles } = await import("../main-site/api/_lib/soundtrack.js");
+const { soundtrackCatalogue } = await import("../main-site/api/_lib/soundtrack-additions.js");
 const { hashToken } = await import("../main-site/api/_lib/auth.js");
 const clipRoute = (await import("../main-site/api/clip.js")).default;
 const imageRoute = (await import("../main-site/api/image.js")).default;
@@ -31,6 +32,7 @@ const adminRoute = (await import("../main-site/api/admin/soundtrack.js")).defaul
 
 const BUCKET = "destinycorridors-soundtrack";
 const TABLE = "destinycorridors_soundtrack_files";
+const ADDITIONS_TABLE = "destinycorridors_soundtrack_additions";
 const TRACK = TRACKS[0].id;
 const OTHER_TRACK = TRACKS[1].id;
 const SECRET_TITLE = "Secret Track Title";
@@ -146,7 +148,16 @@ const users = {
 };
 const ADMIN = { authorization: "Bearer admin-session-token-0123456789" };
 
-const database = { rows: new Map(), storage: new Map(), calls: [], hasTable: true, storageMode: "range" };
+const database = {
+  additions: [], // the rows of what was added to the list
+  hasAdditionsTable: true,
+  failingKind: null, // a kind of addition that can't be written
+  rows: new Map(),
+  storage: new Map(),
+  calls: [],
+  hasTable: true,
+  storageMode: "range",
+};
 
 // A JSON reply from the fake.
 function jsonReply(status, value) {
@@ -180,6 +191,37 @@ function answerTable(url, method, options) {
   return jsonReply(200, rows.map((row) => {
     return Object.fromEntries(fields.map((field) => { return [field, row[field]]; }));
   }));
+}
+
+// The fake table of what was added to the list: filters on equal columns,
+// upserts and deletes.
+function answerAdditions(url, method, options) {
+  if (!database.hasAdditionsTable) {
+    return jsonReply(404, { code: "PGRST205", message: `Could not find the table 'public.${ADDITIONS_TABLE}' in the schema cache` });
+  }
+  const matches = (row) => {
+    return ["kind", "id", "track_id"].every((column) => {
+      const filter = url.searchParams.get(column);
+      return filter === null || filter === `eq.${row[column]}`;
+    });
+  };
+  if (method === "DELETE") {
+    assert.ok(url.searchParams.has("id") || url.searchParams.has("track_id"), "never without a filter");
+    database.additions = database.additions.filter((row) => { return !matches(row); });
+    return new Response(null, { status: 204 });
+  }
+  if (method === "POST") {
+    assert.equal(url.searchParams.get("on_conflict"), "kind,id");
+    const row = JSON.parse(options.body);
+    if (database.failingKind === row.kind) {
+      return jsonReply(500, { message: "broken" });
+    }
+    assert.equal(["track", "credit"].includes(row.kind), row.track_id !== null, "the table's own check");
+    database.additions = database.additions.filter((other) => { return other.kind !== row.kind || other.id !== row.id; });
+    database.additions.push(row);
+    return new Response(null, { status: 201 });
+  }
+  return jsonReply(200, database.additions.filter(matches));
 }
 
 // The fake storage: signing, file details, reading (whole or in part) and
@@ -246,6 +288,9 @@ globalThis.fetch = async (input, options = {}) => {
   }
   if (url.pathname === `/rest/v1/${TABLE}`) {
     return answerTable(url, method, options);
+  }
+  if (url.pathname === `/rest/v1/${ADDITIONS_TABLE}`) {
+    return answerAdditions(url, method, options);
   }
   if (url.pathname.startsWith("/storage/v1/")) {
     return answerStorage(url, method, options);
@@ -556,6 +601,7 @@ await check("admin: a save that doesn't add up is refused", async () => {
   const backwards = [...good.offsets].reverse();
   const cases = [
     [{ track_id: "no-such-track" }, "bad_track"],
+    [{ track_id: "x-renegades-star-song" }, "bad_track"],
     [{ track_id: "a&select=*" }, "bad_track"],
     [{ track_id: OTHER_TRACK }, "bad_path"],
     [{ path: `${TRACK}/../${OTHER_TRACK}/${randomUUID()}.mp3` }, "bad_path"],
@@ -602,6 +648,124 @@ await check("admin: without migration 016 it says so", async () => {
     assert.equal(reply.body.error, "not_ready");
   }
   database.hasTable = true;
+});
+
+const NEW_SONG = {
+  action: "add-track", title: " Star  Song ", composers: ["Skye Lewin", "Jane Doe"], seconds: 24, disc: null, number: 4,
+  new_release: { name: "Renegades", game: "d2", year: 2025 },
+};
+
+// Sends a POST as an admin and expects it to work.
+async function post(body) {
+  const reply = await callAdmin({ method: "POST", body });
+  assert.equal(reply.status, 200, JSON.stringify(reply.body));
+  return reply.body;
+}
+
+await check("additions: a composer goes on a song and comes off again", async () => {
+  database.additions = [];
+  const { additions } = await post({ action: "add-credit", track_id: TRACK, name: "Jane  Doe" });
+  assert.deepEqual(additions, { composers: [{ id: "jane-doe", name: "Jane Doe" }], releases: [], tracks: [], credits: [{ track_id: TRACK, composer: "jane-doe" }] });
+  assert.equal(database.additions[1].added_by, adminId);
+  const track = (await soundtrackCatalogue()).tracks.find((candidate) => { return candidate.id === TRACK; });
+  assert.deepEqual(track.composers, [...TRACKS[0].composers, "jane-doe"]);
+
+  // The same person in other words is not a second one, and somebody who is
+  // on the song already changes nothing.
+  await post({ action: "add-credit", track_id: OTHER_TRACK, name: "JANE DOE" });
+  await post({ action: "add-credit", track_id: TRACK, name: "Marty O'Donnell" });
+  assert.deepEqual(database.additions.map((row) => { return `${row.kind} ${row.id}`; }), ["composer jane-doe", `credit ${TRACK}/jane-doe`, `credit ${OTHER_TRACK}/jane-doe`]);
+  const list = await callAdmin({ method: "GET" });
+  assert.equal(list.body.additions.credits.length, 2);
+
+  const removed = await callAdmin({ method: "DELETE", query: { credit_track: TRACK, composer: "jane-doe" } });
+  assert.deepEqual(removed.body.additions.credits, [{ track_id: OTHER_TRACK, composer: "jane-doe" }]);
+  await callAdmin({ method: "DELETE", query: { credit_track: OTHER_TRACK, composer: "jane-doe" } });
+  assert.deepEqual((await soundtrackCatalogue()).added, { composers: [], releases: [] });
+});
+
+await check("additions: names nobody can spell in our letters, and ids that are taken", async () => {
+  database.additions = [];
+  await post({ action: "add-credit", track_id: TRACK, name: "植松伸夫" });
+  await post({ action: "add-credit", track_id: TRACK, name: "菅野よう子" });
+  await post({ action: "add-credit", track_id: TRACK, name: "Walsh" });
+  const ids = database.additions.filter((row) => { return row.kind === "composer"; }).map((row) => { return row.id; });
+  assert.equal(new Set(ids).size, 3);
+  assert.equal(ids[2], "walsh-2", "Jason Walsh has the plain one");
+  assert.match(ids[0], /^n[0-9a-f]{10}$/);
+});
+
+await check("additions: a new song with its release is uploaded, played and taken off", async () => {
+  database.additions = [];
+  database.rows.clear();
+  database.storage.clear();
+  const { track_id: trackId, additions } = await post(NEW_SONG);
+  assert.equal(trackId, "x-renegades-star-song");
+  assert.deepEqual(additions.tracks, [{ id: trackId, release: "renegades", title: "Star Song", composers: ["lewin", "jane-doe"], seconds: 24, disc: 1, number: 4 }]);
+  assert.deepEqual(additions.releases, [{ slug: "renegades", name: "Renegades", game: "d2", year: 2025 }]);
+  const save = await uploadFile(trackId, recordings["steady bit rate"]);
+  await post(save);
+  assert.equal((await fetchClip(trackId, 5)).status, 200);
+  await post({ action: "add-credit", track_id: trackId, name: "Rotem Moav" });
+
+  // A second song goes on the release that is there now.
+  const second = await post({ ...NEW_SONG, title: "Other Song", new_release: undefined, release: "renegades" });
+  assert.equal(second.track_id, "x-renegades-other-song");
+  const cases = [
+    [{ ...NEW_SONG, title: "New" }, 409, "release_exists"],
+    [{ ...NEW_SONG, new_release: undefined, release: "renegades", title: "STAR SONG" }, 409, "track_exists"],
+    [{ ...NEW_SONG, new_release: undefined, release: "nowhere" }, 400, "bad_release"],
+    [{ ...NEW_SONG, title: " " }, 400, "bad_text"],
+    [{ ...NEW_SONG, title: "x".repeat(121) }, 400, "bad_text"],
+    [{ ...NEW_SONG, composers: [] }, 400, "bad_composers"],
+    [{ ...NEW_SONG, composers: ["x".repeat(61)] }, 400, "bad_text"],
+    [{ ...NEW_SONG, seconds: 1.5 }, 400, "bad_number"],
+    [{ ...NEW_SONG, new_release: { name: "A", game: "d3", year: 2025 } }, 400, "bad_game"],
+    [{ ...NEW_SONG, new_release: { name: "A", game: "d2", year: 2013 } }, 400, "bad_number"],
+    [{ ...NEW_SONG, new_release: { name: "The Final Shape", game: "d2", year: 2024 } }, 409, "release_exists"],
+    [{ action: "add-credit", track_id: "no-such-track", name: "A" }, 400, "bad_track"],
+    [{ action: "add-credit", track_id: TRACK, name: { a: 1 } }, 400, "bad_text"],
+  ];
+  const before = JSON.stringify(database.additions);
+  for (const [body, status, code] of cases) {
+    const reply = await callAdmin({ method: "POST", body });
+    assert.deepEqual([reply.status, reply.body.error], [status, code]);
+  }
+  assert.equal(JSON.stringify(database.additions), before, "a refusal writes nothing");
+
+  const removed = await callAdmin({ method: "DELETE", query: { added_track: trackId } });
+  assert.deepEqual(removed.body.additions.tracks.map((track) => { return track.id; }), ["x-renegades-other-song"]);
+  assert.deepEqual(removed.body.additions.credits, []);
+  assert.equal(database.rows.size + database.storage.size, 0, "its file goes too");
+  assert.equal((await callAdmin({ method: "DELETE", query: { added_track: TRACK } })).status, 404, "ours can't be taken off");
+});
+
+await check("additions: a song that fails halfway shows nowhere, and works the second time", async () => {
+  database.additions = [];
+  database.failingKind = "track";
+  await quietly(async () => {
+    assert.ok((await callAdmin({ method: "POST", body: NEW_SONG })).status >= 500);
+  });
+  database.failingKind = null;
+  assert.equal(database.additions.length, 2);
+  const halfway = await soundtrackCatalogue();
+  assert.deepEqual(halfway.added, { composers: [], releases: [] });
+  assert.equal(halfway.tracks.length, TRACKS.length);
+  await post({ ...NEW_SONG, new_release: { ...NEW_SONG.new_release, year: 2026 } });
+  assert.deepEqual((await soundtrackCatalogue()).added.releases.map((release) => { return release.year; }), [2026]);
+});
+
+await check("additions: without migration 017 the rest works and adding says so", async () => {
+  database.additions = [];
+  database.hasAdditionsTable = false;
+  assert.equal((await callAdmin({ method: "GET" })).body.additions, null);
+  await post(await uploadFile(TRACK, recordings["steady bit rate"]));
+  assert.equal((await soundtrackCatalogue()).tracks.length, TRACKS.length);
+  for (const body of [NEW_SONG, { action: "add-credit", track_id: TRACK, name: "Jane Doe" }]) {
+    const reply = await callAdmin({ method: "POST", body });
+    assert.deepEqual([reply.status, reply.body.error], [503, "not_ready"]);
+  }
+  database.hasAdditionsTable = true;
 });
 
 console.log(`soundtrack api: ok (${checkCount} checks)`);

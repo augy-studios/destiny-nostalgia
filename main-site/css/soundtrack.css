@@ -107,6 +107,9 @@ button.st-chip:focus-visible { outline: 2px solid var(--brand-ink); outline-offs
 
 /* The answer: square cover art, beside the words even on a phone. */
 .st-reveal { flex-direction: row; border-color: var(--brand-ink); }
+/* A release that was added on the upload page has no cover art. */
+.st-reveal .st-no-cover { flex: none; display: grid; place-items: center; visibility: visible; background: var(--surface-strong); color: var(--brand-ink); }
+.st-no-cover svg { width: 40%; height: 40%; }
 .st-reveal .st-cover { width: clamp(96px, 28%, 190px); aspect-ratio: 1; object-position: center; align-self: flex-start; }
 .st-reveal .ft-reveal-body { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 420px) {
