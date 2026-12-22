@@ -17,7 +17,7 @@ import { judgeFrames, newAdaptation, pixelRatioFor } from "../main-site/js/fishi
 import { POST_LOOKS, pondColourFor } from "../main-site/js/fishing/scene-post.js";
 import { BEACH_LENGTH, BEACH_RISE, SHELF_DROP, SHORE_GLSL, beachHeight, nearLineAt, shoreBeat, shoreInward, shoreWaveSize } from "../main-site/js/fishing/scene-shore.js";
 import { WATER_LEVEL, makeHeightField } from "../main-site/js/fishing/scene-terrain.js";
-import { WATER_EVENTS as SCENE_EVENTS, WATER_LOOKS, createWater, onWaterEvent } from "../main-site/js/fishing/scene-water.js";
+import { WATER_EVENTS as SCENE_EVENTS, WATER_LOOKS, createWater, onWaterEvent, waterLookFor } from "../main-site/js/fishing/scene-water.js";
 import { FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, connectWeather, createWeather, flashOf, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
 
 const rootFolder = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -1457,6 +1457,14 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
       assert.ok(Math.abs(back[channel] - shown[channel]) < 0.002, code + " comes back as itself");
     }
   }
+}
+
+/* 16. Vex milk: only the Cistern's water sparks. */
+
+{
+  assert.ok(waterLookFor("nessus").arcAmount > 0);
+  assert.equal(waterLookFor("edz").arcAmount, 0);
+  assert.equal(waterLookFor("throne-world").arcAmount, 0);
 }
 
 console.log("fishing: ok");

@@ -143,6 +143,8 @@ export const RIPPLE_KINDS = {
 //                       run up the bank, how far out they rise (metres)]
 //   glowColour, glowAmount, sheenColour, sheenAmount   Nessus' glow, the swamp's sheen
 //   scumColour, scumAmount   floating algae (kept out of the play lane)
+//   arcColour, arcAmount   white electricity crawling over the surface (the
+//                       Cistern is radiolarian fluid, "Vex milk"; 0 for none)
 //   pondCentre, pondRadii, pondSeed   the basin's oval (the bank's hole)
 //   area                [centreX, centreZ, width, depth] of the water mesh
 export const WATER_LOOKS = {
@@ -154,18 +156,18 @@ export const WATER_LOOKS = {
     swell: [[1.0, 0.3, 4.0, 0.012], [0.5, -0.85, 2.6, 0.008], [-0.3, 1.0, 1.7, 0.005]],
     chop: 0.012, clarity: 0.9, maxDepth: 2.6, foamAmount: 0.95, shoreWave: [5.2, 0.042, 0.5, 3.2],
     glowColour: "#000000", glowAmount: 0, sheenColour: "#4d6b63", sheenAmount: 0,
-    scumColour: "#3a4020", scumAmount: 0,
+    scumColour: "#3a4020", scumAmount: 0, arcColour: "#ffffff", arcAmount: 0,
     pondCentre: [0, -24.4], pondRadii: [40, 22], pondSeed: 11, area: [0, -24.4, 96, 60],
   },
   nessus: {
-    deep: "#0d5e55", shallow: "#5cc8b0", bottom: "#9fb5a8", bottomAmount: 0.45, foam: "#effff8",
+    deep: "#38917f", shallow: "#8ad2c1", bottom: "#9fb5a8", bottomAmount: 0.45, foam: "#effff8",
     zenith: "#22d6a0", horizon: "#b9f5dd",
     sunDirection: [0.35, 0.6, -0.72], sunColour: "#e8fff4", glowStrength: 0.55, glint: 1.0,
     shoreColour: "#3f6e62", shoreHeight: 8, shoreAmount: 0.7,
     swell: [[1.0, 0.2, 3.4, 0.008], [0.4, -0.9, 2.2, 0.006], [-0.5, 0.85, 1.4, 0.004]],
     chop: 0.009, clarity: 0.45, maxDepth: 3.2, foamAmount: 0.9, shoreWave: [5.8, 0.036, 0.46, 3.0],
-    glowColour: "#7fe8c8", glowAmount: 0.2, sheenColour: "#e4fff6", sheenAmount: 0.12,
-    scumColour: "#3a4020", scumAmount: 0,
+    glowColour: "#7fe8c8", glowAmount: 0.2, sheenColour: "#ecfff9", sheenAmount: 0.3,
+    scumColour: "#3a4020", scumAmount: 0, arcColour: "#e6fffa", arcAmount: 1,
     pondCentre: [0, -24.4], pondRadii: [40, 22], pondSeed: 23, area: [0, -24.4, 96, 60],
   },
   "throne-world": {
@@ -176,7 +178,7 @@ export const WATER_LOOKS = {
     swell: [[1.0, 0.1, 5.0, 0.004], [0.3, -0.95, 3.0, 0.003], [-0.6, 0.8, 1.9, 0.002]],
     chop: 0.005, clarity: 1.4, maxDepth: 2.0, foamAmount: 0.7, shoreWave: [6.5, 0.028, 0.4, 2.6],
     glowColour: "#000000", glowAmount: 0, sheenColour: "#7c8a2e", sheenAmount: 0.45,
-    scumColour: "#5f6a24", scumAmount: 0.3,
+    scumColour: "#5f6a24", scumAmount: 0.3, arcColour: "#ffffff", arcAmount: 0,
     pondCentre: [0, -24.4], pondRadii: [40, 22], pondSeed: 37, area: [0, -24.4, 96, 60],
   },
 };
@@ -396,6 +398,8 @@ const WATER_FRAGMENT = [
   "uniform float uSheenAmount;",
   "uniform vec3 uScumColour;",
   "uniform float uScumAmount;",
+  "uniform vec3 uArcColour;",
+  "uniform float uArcAmount;",
   "uniform float uRain;",
   "uniform vec4 uRipples[" + RIPPLE_SLOTS + "];",
   "uniform vec4 uRippleShapes[" + RIPPLE_SLOTS + "];",
@@ -448,6 +452,24 @@ const WATER_FRAGMENT = [
   "    normal.xz += (offset / radius) * ring * 0.45 * fade;",
   "  }",
   "}",
+  // One web of electric arcs: the thin line where a slowly churning noise
+  // crosses its middle value, bent into jagged kinks. Answers the white-hot
+  // core in x and the glow round it in y.
+  "vec2 arcWeb(vec2 point, float churnTime) {",
+  "  vec2 kinked = point;",
+  "  kinked += (vec2(waterNoise(point * 3.1 + 7.3), waterNoise(point * 3.1 + 31.7)) - 0.5) * 0.55;",
+  "  kinked += (vec2(waterNoise(point * 9.7 + 3.1), waterNoise(point * 9.7 + 17.9)) - 0.5) * 0.2;",
+  "#ifndef LOW",
+  "  kinked += (vec2(waterNoise(point * 23.0 + 11.7), waterNoise(point * 23.0 + 5.3)) - 0.5) * 0.08;",
+  "#endif",
+  "  float field = waterNoise(kinked + vec2(churnTime, -churnTime * 0.7)) * 0.7 + waterNoise(kinked * 2.1 - vec2(churnTime * 0.8, churnTime)) * 0.3;",
+  "  float gap = abs(field - 0.5);",
+  // Never thinner than a pixel, and fainter where it would have been.
+  "  float pixel = clamp(fwidth(field), 0.0001, 0.2);",
+  "  float width = max(0.007, pixel);",
+  "  float core = (1.0 - smoothstep(width * 0.4, width * 1.5, gap)) * min(1.0, 0.012 / pixel);",
+  "  return vec2(core, exp(-gap * 22.0));",
+  "}",
   // How much fog lies over `distance` metres, as the scene's own fog.
   "float fogOver(float distance) {",
   "  if (uFogMode > 1.5) {",
@@ -494,6 +516,7 @@ const WATER_FRAGMENT = [
   "  vec2 point = vFlat;",
   "  float distanceToCamera = length(cameraPosition - vWorld);",
   "  float churn = 0.0;",
+  "  float charge = 0.0;",
   "  float crest = 0.0;",
   "  float grain = 0.5;",
   "  vec3 normal;",
@@ -543,6 +566,8 @@ const WATER_FRAGMENT = [
   "    float wave = sin((radius - front) * shape.z);",
   "    normal.xz += (offset / radius) * wave * envelope * 0.5;",
   "    crest += max(wave, 0.0) * envelope;",
+  // What touches Vex milk sets it sparking, behind the ring as it spreads.
+  "    charge += min(ring.w * 1.6, 1.0) * exp(-ring.z * 1.3) * (1.0 - smoothstep(front * 0.7, front * 1.5 + 0.35, radius));",
   "    churn += ring.w * exp(-ring.z * 3.0) * (1.0 - smoothstep(0.03, shape.x * 2.0 + 0.15 + ring.z * 0.3, radius));",
   "  }",
   "  normal = normalize(normal);",
@@ -600,6 +625,27 @@ const WATER_FRAGMENT = [
   // The sun: a hard glint off facets turned just right, a sheen round it.
   "  float sunFacing = max(dot(normal, normalize(uSunDirection + toCamera)), 0.0);",
   "  colour += uSunColour * uGlint * (pow(sunFacing, 900.0) * 2.2 + pow(sunFacing, 80.0) * 0.12) * (1.0 - scum);",
+  // Vex milk: arcs of white electricity in patches that wander and surge, a
+  // finer web between them close to, and a flare where something went in.
+  "  if (uArcAmount > 0.0) {",
+  "    float roam = waterNoise(point * 0.21 + vec2(uWaterTime * 0.09, uWaterTime * 0.05)) * 0.65 + waterNoise(point * 0.52 - vec2(uWaterTime * 0.13, uWaterTime * 0.04)) * 0.35;",
+  "    float alive = smoothstep(0.42, 0.6, roam);",
+  // Quieter where the lure lands, so the line, the bobber and the sparks of
+  // a bite are easy to see.
+  "    alive *= 1.0 - 0.6 * (1.0 - smoothstep(2.6, 4.2, abs(point.x))) * smoothstep(-13.5, -12.0, point.y) * (1.0 - smoothstep(-8.0, -6.5, point.y));",
+  "    float surge = 0.35 + 0.65 * smoothstep(0.35, 0.75, waterNoise(point * 0.8 - vec2(uWaterTime * 1.1, uWaterTime * 0.5)));",
+  "    charge = clamp(charge, 0.0, 1.0);",
+  "    float power = max(alive * surge, charge * 1.3);",
+  "    vec2 arcs = arcWeb(point * 0.62, uWaterTime * 0.11);",
+  "#ifndef LOW",
+  "    vec2 fine = arcWeb(point * 1.55 + 40.0, uWaterTime * 0.2);",
+  "    float nearBy = 1.0 - smoothstep(9.0, 20.0, distanceToCamera);",
+  "    arcs += fine * vec2(0.6, 0.35) * nearBy * max(smoothstep(0.35, 0.9, power), charge);",
+  "#endif",
+  "    float ashore = smoothstep(0.0, 0.5, shoreIn);",
+  "    float reachFade = 1.0 - smoothstep(26.0, 42.0, distanceToCamera);",
+  "    colour += uArcColour * (arcs.x * 2.8 + arcs.y * 0.34) * power * uArcAmount * ashore * reachFade;",
+  "  }",
   // Foam on the waves at the shore, broken into lace, and white water where
   // something went in.
   "  float foam = shore.y * uFoamAmount;",
@@ -748,6 +794,8 @@ export function createWater(THREE, scene, options) {
     uSheenAmount: { value: 0 },
     uScumColour: { value: new THREE.Color() },
     uScumAmount: { value: 0 },
+    uArcColour: { value: new THREE.Color() },
+    uArcAmount: { value: 0 },
     uRain: { value: 0 },
     uRipples: { value: rippleRows },
     uRippleShapes: { value: rippleShapes },
@@ -1175,6 +1223,7 @@ export function createWater(THREE, scene, options) {
     waterUniforms.uSheenAmount.value = chosen.sheenAmount;
     waterUniforms.uScumColour.value.set(chosen.scumColour);
     waterUniforms.uScumAmount.value = chosen.scumAmount;
+    waterUniforms.uArcColour.value.set(chosen.arcColour);
     const swellRows = [surfaceUniforms.uWaterSwellA.value, surfaceUniforms.uWaterSwellB.value, surfaceUniforms.uWaterSwellC.value];
     let crestHeight = 0;
     for (let index = 0; index < 3; index += 1) {
@@ -1216,6 +1265,8 @@ export function createWater(THREE, scene, options) {
     overcast(waterUniforms.uHorizon.value.copy(baseColours.horizon), 0.65 * rainy, 0.32 * rainy + 0.12 * storm);
     overcast(waterUniforms.uShoreColour.value.copy(baseColours.shoreColour), 0.3 * rainy, 0.2 * rainy);
     waterUniforms.uGlowStrength.value = chosen.glowStrength * (1 - rainy);
+    // A storm charges Vex milk.
+    waterUniforms.uArcAmount.value = chosen.arcAmount * (1 + 0.4 * storm);
     waterUniforms.uGlint.value = chosen.glint * Math.max(0, 1 - 0.85 * rainy - 0.15 * storm);
     surfaceUniforms.uWaterWaveScale.value = 1 + 0.6 * rainy + 0.8 * storm + 0.4 * gust;
     waterUniforms.uChop.value = chosen.chop * (1 + 0.5 * rainy + 0.5 * storm + 0.6 * gust);

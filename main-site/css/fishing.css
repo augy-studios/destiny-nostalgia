@@ -318,7 +318,8 @@
   place-items: center;
   min-width: 168px;
   min-height: 84px;
-  padding: 0 28px;
+  /* room for the ring on the left, so the label never runs over it */
+  padding: 0 28px 0 80px;
   border: 2px solid rgba(255, 255, 255, 0.85);
   border-radius: 999px;
   background: rgba(10, 18, 22, 0.78);
@@ -334,10 +335,15 @@
 .fishing-action[aria-disabled="true"] { opacity: 0.7; cursor: progress; }
 .fishing-stage[data-state="bite"] .fishing-action { background: #ffd84a; color: #1a1400; border-color: #fff; }
 .fishing-stage[data-state="landed"] .fishing-action { background: #fff; color: #08210f; }
+/* no ring to fill here, so the label goes back to the middle */
+.fishing-stage[data-state="bite"] .fishing-action,
+.fishing-stage[data-state="landed"] .fishing-action { padding: 0 28px; }
+.fishing-stage[data-state="bite"] .fishing-ring,
+.fishing-stage[data-state="landed"] .fishing-ring { display: none; }
 .fishing-ring { position: absolute; left: 6px; top: 50%; width: 64px; height: 64px; transform: translateY(-50%); }
 .fishing-ring-track { fill: none; stroke: rgba(255, 255, 255, 0.22); stroke-width: 4; }
 .fishing-ring-progress { fill: none; stroke: #ffd84a; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 163.4; stroke-dashoffset: 163.4; }
-.fishing-action-label { position: relative; padding-left: 24px; }
+.fishing-action-label { position: relative; }
 .fishing-hint { margin: 0; font-size: 0.8rem; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
 
 /* pick up button just above the fish, so it never hides the catch */
@@ -556,6 +562,7 @@
   .fishing-stage { min-height: max(520px, calc(45rem - 200px)); }
   .fishing-card { gap: 8px; padding: 8px; }
   .fishing-card-picture, .fishing-card-picture img { width: 52px; }
+  .fishing-action { padding: 0 20px 0 74px; font-size: 1rem; }
 }
 
 /* Phones held sideways are wide but short, so the main button moves to the
