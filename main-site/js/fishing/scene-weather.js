@@ -69,16 +69,25 @@ const GUST_SPEED = 2.3;
 
 // The bolt: its height before scaling, how far out it comes down (closer
 // for a near strike) and how far to the side. It comes down past the hills
-// round every pond, so its upper part shows in the sky above them and the
-// rest is hidden behind them, as a real far-off strike is.
+// round every pond, so its foot is hidden behind them, as a real far-off
+// strike is. Its top reaches this share of the sky the camera sees (a near
+// strike a little higher), so the whole upper bolt is always in view, and
+// its side offset stays inside this share of the view's half-width.
 const BOLT_HEIGHT = 13;
 const BOLT_NEAREST = 150;
 const BOLT_FURTHEST_EXTRA = 110;
 const BOLT_SIDE_SPREAD = 80;
 const BOLT_SIDE_GAP = 30;
-// The bolt keeps uwuStack's look on screen at this distance per unit of
-// scale; a near strike is drawn up to a third bigger.
+const BOLT_SKY_SHARE = 0.72;
+const BOLT_SKY_SHARE_NEAR = 0.12;
+const BOLT_SIDE_LIMIT = 0.75;
+// uwuStack's bolt is this many metres away per unit of scale; the ribbon is
+// widened to match when the bolt is drawn smaller, so it keeps that width
+// on screen.
 const BOLT_SCALE_DISTANCE = 21;
+// The ponds are ringed by trees, so only the bolt's upper part shows above
+// them: it is drawn this much wider again so that part reads at a glance.
+const BOLT_WIDEN = 1.4;
 
 // Some drops a second also ring the water itself (water.rainHit: a ring
 // that bends the mirrored sky, as a real drop does), near the bobber where
@@ -405,8 +414,9 @@ function clamp(value, low, high) {
 
 // A bolt from the clouds, `height` high, down to 0, in its own x and y:
 // midpoint displacement over eight generations, with now and then a fork.
-// uwuStack's boltGeometry(), built with plain BufferAttributes.
-function boltGeometry(THREE, seed, height) {
+// uwuStack's boltGeometry(), built with plain BufferAttributes. `widen`
+// makes the ribbon wider (1 is uwuStack's), for a bolt drawn smaller.
+function boltGeometry(THREE, seed, height, widen) {
   const random = seededSequence(seed);
   let segments = [{
     from: [(random() - 0.5) * height * 0.12, height],
@@ -452,7 +462,11 @@ function boltGeometry(THREE, seed, height) {
     offset = offset * 0.55;
   }
 
-  const core = 0.045;
+  let widthScale = 1;
+  if (Number.isFinite(widen) && widen > 0) {
+    widthScale = widen;
+  }
+  const core = 0.045 * widthScale;
   const positions = [];
   const across = [];
   const levels = [];
@@ -746,25 +760,50 @@ export function createSceneWeather(THREE, scene, options) {
 
     bolt.visible = Boolean(strike) && flash > 0.001;
     if (bolt.visible) {
+      const placing = placeBolt(camera, strike);
       if (strike.seed !== boltSeed) {
         boltSeed = strike.seed;
         bolt.geometry.dispose();
-        bolt.geometry = boltGeometry(THREE, strike.seed, BOLT_HEIGHT);
+        bolt.geometry = boltGeometry(THREE, strike.seed, BOLT_HEIGHT, placing.widen);
       }
-      // Far out past the pond, the way the camera looks, off to one side.
-      const far = BOLT_NEAREST + BOLT_FURTHEST_EXTRA * (1 - strike.near);
-      let sideSign = Math.sign(strike.side);
-      if (sideSign === 0) {
-        sideSign = 1;
-      }
-      const side = strike.side * BOLT_SIDE_SPREAD + sideSign * BOLT_SIDE_GAP;
-      bolt.position.set(camera.position.x + side, waterLevel - 1, camera.position.z - far);
-      bolt.scale.setScalar((far / BOLT_SCALE_DISTANCE) * (0.85 + 0.3 * strike.near));
+      const far = placing.far;
+      const side = placing.side;
+      bolt.position.set(camera.position.x + side, placing.baseY, camera.position.z - far);
+      bolt.scale.setScalar(placing.scale);
       bolt.lookAt(camera.position.x, bolt.position.y, camera.position.z);
       boltMaterial.uniforms.uBright.value = flash * (0.55 + 0.45 * strike.near);
       lightningDirection.set(side, far * 0.3, -far).normalize();
     }
     return { flash, lightningGlow: lit, lightningDirection, isRaining };
+  }
+
+  // Where the bolt goes for `strike`: far out past the pond, the way the
+  // camera looks, off to one side but inside the view, and tall enough to
+  // reach most of the way up the sky the camera sees, never past its top.
+  // Returns { far, side, baseY, scale, widen }.
+  function placeBolt(camera, strike) {
+    const far = BOLT_NEAREST + BOLT_FURTHEST_EXTRA * (1 - strike.near);
+    const halfVertical = (camera.fov * Math.PI) / 360;
+    const halfHorizontal = Math.atan(Math.tan(halfVertical) * camera.aspect);
+    // The view's top edge, as an angle above level.
+    const skyAngle = Math.max(0.05, camera.rotation.x + halfVertical);
+    const topAngle = skyAngle * (BOLT_SKY_SHARE + BOLT_SKY_SHARE_NEAR * strike.near);
+    const baseY = waterLevel - 1;
+    const topY = camera.position.y + far * Math.tan(topAngle);
+    const scale = Math.max(0.1, (topY - baseY) / BOLT_HEIGHT);
+    // A narrow (portrait) view has less room to the side.
+    let narrow = 1;
+    if (camera.aspect < 1) {
+      narrow = Math.max(0.5, camera.aspect);
+    }
+    let sideSign = Math.sign(strike.side);
+    if (sideSign === 0) {
+      sideSign = 1;
+    }
+    const limit = far * Math.tan(halfHorizontal) * BOLT_SIDE_LIMIT;
+    const side = clamp((strike.side * BOLT_SIDE_SPREAD + sideSign * BOLT_SIDE_GAP) * narrow, -limit, limit);
+    const widen = Math.max(1, far / BOLT_SCALE_DISTANCE / scale) * BOLT_WIDEN;
+    return { far, side, baseY, scale, widen };
   }
 
   return {

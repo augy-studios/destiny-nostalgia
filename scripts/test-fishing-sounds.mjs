@@ -17,7 +17,8 @@ import {
   WATER_EVENTS,
   SCENE_WATER_EVENTS,
   POND_AMBIENCE,
-  thunderDelayMilliseconds
+  thunderDelayMilliseconds,
+  far
 } from "../main-site/js/fishing/fishing-sounds.js";
 
 const soundFolder = fileURLToPath(new URL("../main-site/sounds/fishing/", import.meta.url));
@@ -220,6 +221,12 @@ for (const name of ["lure-lands", "bobber-bob", "bite", "hooked", "fish-leaves-w
   assert.ok(SCENE_WATER_EVENTS.includes(name), name + " comes from the scene");
 }
 assert.deepEqual(Object.keys(POND_AMBIENCE).sort(), ["edz", "nessus", "throne-world"]);
+// the bobber (7 to 11 m out) sounds close: a bite 8 m off is within 3 dB
+// of one with no distance, and only well past it do sounds fade and dull
+assert.equal(far(0).gain, 1);
+assert.ok(20 * Math.log10(far(8).gain) > -3, "a bite at 8 m is within 3 dB of a bite at no distance");
+assert.ok(far(11).cutoff > 8000, "the bobber's crown splash keeps its sparkle at 11 m");
+assert.ok(far(25).gain < 0.2 && far(25).cutoff < 8000, "something across the pond is quieter and duller");
 assert.equal(thunderDelayMilliseconds(1), 700);
 assert.equal(thunderDelayMilliseconds(0), 3500);
 
@@ -318,14 +325,21 @@ assert.equal(thunderDelayMilliseconds(0), 3500);
   assert.equal(status.ambiencePond, null);
   assert.equal(status.weatherSources, 0);
   assert.ok(status.fadingLoops >= 2, "the loops fade out first");
-  await wait(700);
+  await wait(800);
   assert.equal(made.sounds.getStatus().fadingLoops, 0);
   assert.equal(context.live.playing.size, 0, "nothing still playing");
+  assert.equal(context.state, "suspended", "away from the pond the audio rests");
+  made.sounds.unlock();
+  made.sounds.suspend(true);
+  await wait(260);
+  made.sounds.suspend(false);
+  assert.equal(context.state, "suspended", "showing the tab away from the pond doesn't wake it");
   // only the master, the limiter and the three buses stay connected
   assert.equal(context.live.connected.size, 5, "only the master chain stays connected");
 
   // coming back to the same pond brings the storm back; another pond starts dry
   made.sounds.startAmbience("edz");
+  assert.equal(context.state, "running", "back at the pond the audio wakes");
   assert.equal(made.sounds.getStatus().weatherSources, 2, "the storm carries on at the same pond");
   made.sounds.startAmbience("nessus");
   status = made.sounds.getStatus();
@@ -340,16 +354,18 @@ assert.equal(thunderDelayMilliseconds(0), 3500);
   made.sounds.setEnabled(true);
   assert.equal(made.sounds.getStatus().ambiencePond, "nessus");
 
-  // low quality: one layer, fewer sounds at once
+  // low quality: both water layers still (one alone repeats), fewer sounds at once
   made.sounds.setQuality("low");
-  assert.equal(made.sounds.getStatus().ambienceSources, 1);
+  assert.equal(made.sounds.getStatus().ambienceSources, 2);
   for (let index = 0; index < 20; index += 1) {
     made.sounds.handleWaterEvent("bobber-bob", {});
   }
   assert.ok(made.sounds.getStatus().voices <= 6, "quiet sounds are skipped past the limit");
 
-  // a hidden tab rests the context
+  // a hidden tab fades the sound out, then rests the context
   made.sounds.suspend(true);
+  assert.equal(context.state, "running", "it fades first");
+  await wait(260);
   assert.equal(context.state, "suspended");
   made.sounds.handleWaterEvent("bite", {});
   made.sounds.suspend(false);

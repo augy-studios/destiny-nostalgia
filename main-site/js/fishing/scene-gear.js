@@ -100,13 +100,16 @@ export function createGear(THREE, options) {
     viewHalfWidth: 0.2,
     viewAspect: 1,
     pixelHeight: 800,
+    pixelAtMetre: 0.0015,
     landedCallbackTime: -1,
     nextBobRing: BOB_RING_SECONDS,
     nextWakeRing: 0,
   };
   const cameraPosition = new THREE.Vector3();
   const cameraQuaternion = new THREE.Quaternion();
-  const cameraRight = new THREE.Vector3();
+  const lineTangent = new THREE.Vector3();
+  const lineToCamera = new THREE.Vector3();
+  const lineSide = new THREE.Vector3();
   const tipWorld = new THREE.Vector3();
   const scratch = new THREE.Vector3();
 
@@ -205,6 +208,8 @@ export function createGear(THREE, options) {
     const halfHeight = Math.tan((view.fovDegrees * Math.PI) / 360);
     state.viewHalfWidth = halfHeight * view.aspect;
     state.pixelHeight = view.pixelHeight;
+    // How tall one device pixel is a metre from the camera.
+    state.pixelAtMetre = (2 * halfHeight) / Math.max(1, view.pixelHeight);
     layoutRod();
   }
 
@@ -419,13 +424,15 @@ export function createGear(THREE, options) {
   }
 
   // Rebuilds the line ribbon from the rod tip to the bobber, with some sag.
+  // The ribbon is widened across the line as the camera sees it (square to
+  // both the line and the way to the camera), so it keeps its width however
+  // the line lies on screen.
   function updateLine(camera) {
     const isShown = state.lineVisible && state.bobberVisible;
     lineMesh.visible = isShown;
     if (!isShown) {
       return;
     }
-    cameraRight.set(1, 0, 0).applyQuaternion(cameraQuaternion);
     let sag = state.slackValue;
     if (state.bobberFlying) {
       sag = 0.08;
@@ -439,14 +446,26 @@ export function createGear(THREE, options) {
       const pointZ = lerp(tipWorld.z, endZ, fraction);
       const droop = 4 * fraction * (1 - fraction) * sag * 2.2;
       const pointY = lerp(tipWorld.y, endY, fraction) - droop;
-      const width = lerp(0.014, 0.01, fraction) * 0.5;
+      // Never thinner than about 1.5 device pixels, or (with no
+      // antialiasing on the low tier) the line breaks up into dots.
+      const distance = Math.hypot(pointX - cameraPosition.x, pointY - cameraPosition.y, pointZ - cameraPosition.z);
+      const width = Math.max(lerp(0.014, 0.01, fraction) * 0.5, distance * state.pixelAtMetre * 0.75);
+      // The line's direction here: the straight run plus the sag's slope.
+      const droopSlope = 4 * (1 - 2 * fraction) * sag * 2.2;
+      lineTangent.set(endX - tipWorld.x, endY - tipWorld.y - droopSlope, endZ - tipWorld.z);
+      lineToCamera.set(cameraPosition.x - pointX, cameraPosition.y - pointY, cameraPosition.z - pointZ);
+      lineSide.crossVectors(lineTangent, lineToCamera);
+      if (lineSide.lengthSq() < 1e-10) {
+        lineSide.set(1, 0, 0).applyQuaternion(cameraQuaternion);
+      }
+      lineSide.normalize().multiplyScalar(width);
       const base = index * 6;
-      linePositions[base] = pointX - cameraRight.x * width;
-      linePositions[base + 1] = pointY - cameraRight.y * width;
-      linePositions[base + 2] = pointZ - cameraRight.z * width;
-      linePositions[base + 3] = pointX + cameraRight.x * width;
-      linePositions[base + 4] = pointY + cameraRight.y * width;
-      linePositions[base + 5] = pointZ + cameraRight.z * width;
+      linePositions[base] = pointX - lineSide.x;
+      linePositions[base + 1] = pointY - lineSide.y;
+      linePositions[base + 2] = pointZ - lineSide.z;
+      linePositions[base + 3] = pointX + lineSide.x;
+      linePositions[base + 4] = pointY + lineSide.y;
+      linePositions[base + 5] = pointZ + lineSide.z;
     }
     lineGeometry.getAttribute("position").needsUpdate = true;
     lineMaterial.color.copy(lineBaseColour).lerp(lineFlashColour, state.lineFlash);
@@ -480,6 +499,12 @@ export function createGear(THREE, options) {
     // Draws the rod back: `progress` runs 0 to 1 while the player holds the button.
     setCharge(progress) {
       state.chargeTarget = clamp(progress, 0, 1);
+    },
+    // Lands the bobber now if it is still in the air (the cast's time is up).
+    finishCast() {
+      if (state.bobberFlying) {
+        landBobber();
+      }
     },
     // Whips the rod and sends the bobber to `target` over `milliseconds`.
     playCast(target, milliseconds) {

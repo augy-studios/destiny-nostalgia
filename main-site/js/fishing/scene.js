@@ -25,7 +25,7 @@ import { applyWeatherToPond, createSceneWeather } from "./scene-weather.js";
 import { createStillWeather } from "./still-weather.js";
 import { FLASH_MILLISECONDS } from "./weather.js";
 
-export const THREE_URL = "/vendor/three/three.fishing.r187.min.js";
+export const THREE_URL = "/vendor/three/three.site.r187.min.js";
 
 const DEFAULT_IMAGE_BASE = "/images/fishing/";
 const CONTEXT_GIVE_UP_MILLISECONDS = 3000;
@@ -34,6 +34,22 @@ const REEL_MILLISECONDS = 700;
 const CAMERA_HEIGHT = 1.7;
 const CAMERA_PITCH = -0.27;
 const RENDER_SCALE_FLOOR = 0.6;
+// Adaptive quality: how often the frame times are judged (in real time,
+// not frames, so a slow device is judged as quickly as a fast one), the
+// frame times that count as slow and fast, and how much longer than the
+// display's own shortest frame a frame must be to count as slow at all (a
+// screen held at 30 Hz, such as a phone in low-power mode, is not slow).
+const QUALITY_CHECK_MILLISECONDS = 1500;
+const QUALITY_CHECK_MINIMUM_FRAMES = 6;
+const SLOW_FRAME_MILLISECONDS = 26;
+const TIER_SLOW_FRAME_MILLISECONDS = 30;
+const VERY_SLOW_FRAME_MILLISECONDS = 50;
+const FAST_FRAME_MILLISECONDS = 14;
+const DISPLAY_FRAME_ALLOWANCE = 1.5;
+// The shortest gap seen only tells the display's rate when it is no longer
+// than this (a display at 25 Hz or more); when every frame is slower, the
+// device itself is slow and the plain limits apply.
+const DISPLAY_FRAME_LONGEST = 40;
 
 // The files a pond needs offline besides its own images (kept by the service worker).
 export function offlineFiles() {
@@ -83,6 +99,20 @@ function guessQuality() {
     return "medium";
   }
   return "high";
+}
+
+// Whether the renderer smooths its edges (multisampling). High always does.
+// Medium only on a screen of fewer than two device pixels per CSS pixel: on
+// a sharper (phone) screen the edges are already fine, and multisampling
+// was a fifth of the frame time there. Low never does.
+function wantsAntialiasing(quality) {
+  if (quality === "high") {
+    return true;
+  }
+  if (quality === "medium") {
+    return window.devicePixelRatio < 2;
+  }
+  return false;
 }
 
 // Whether this browser can open a WebGL 2 context at all (Three.js needs it).
@@ -386,7 +416,7 @@ async function createWebGlView(THREE, container, settings, startReduced, onGiveU
   const startUpCleanups = [];
   let renderer = null;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: settings.quality !== "low", alpha: false, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({ antialias: wantsAntialiasing(settings.quality), alpha: false, powerPreference: "high-performance" });
     renderer.domElement.setAttribute("aria-hidden", "true");
     renderer.domElement.className = "fishing-canvas";
     wrapper.appendChild(renderer.domElement);
@@ -472,11 +502,19 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     isContextLost: false,
     frameHandle: 0,
     lastTime: 0,
+    lastWorkMilliseconds: 0,
     totalSeconds: 0,
     awakeUntil: 0,
     renderScale: 1,
     averageFrameMilliseconds: 16,
     slowChecks: 0,
+    verySlowChecks: 0,
+    checkStartedAt: 0,
+    checkFrameSum: 0,
+    checkWorkSum: 0,
+    checkFrameCount: 0,
+    shortestFrameMilliseconds: Infinity,
+    isPondRebuildWanted: false,
     frameCount: 0,
     chargeStart: -1,
     fish: null,
@@ -552,6 +590,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
 
   // Builds `pondId` and swaps it in for the old one.
   function loadPond(pondId) {
+    state.isPondRebuildWanted = false;
     if (state.pond !== null) {
       scene.remove(state.pond.group);
       state.pond.dispose();
@@ -678,12 +717,19 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     if (state.lastTime === 0 || deltaSeconds > 0.25) {
       deltaSeconds = 1 / 60;
     }
+    let frameMilliseconds = -1;
+    if (state.lastTime !== 0) {
+      frameMilliseconds = now - state.lastTime;
+    }
     state.lastTime = now;
     // A change of render size clears the canvas, so it is made before this
     // frame is drawn, never after (a slow frame would show blank).
-    adaptResolution(deltaSeconds * 1000);
+    adaptResolution(frameMilliseconds);
+    rebuildPondWhenIdle();
+    const workStart = performance.now();
     advance(deltaSeconds);
     draw();
+    state.lastWorkMilliseconds = performance.now() - workStart;
     if (!state.isReduced || performance.now() < state.awakeUntil || state.fishPhase !== "none" || state.chargeStart >= 0) {
       scheduleFrame();
     } else {
@@ -854,21 +900,72 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     state.frameCount = state.frameCount + 1;
   }
 
-  // Lowers the render scale when frames are slow and raises it again when fast.
+  // Lowers the render scale when frames are slow and raises it again when
+  // fast; when even the lowest render scale is too slow, steps the quality
+  // down a tier. Frames are judged every QUALITY_CHECK_MILLISECONDS on their
+  // average gap. A gap only counts as slow when it is clearly longer than the
+  // display's own shortest frame, so a screen held at 30 Hz is left alone,
+  // unless the work in the frame itself (moving and drawing) is that slow.
+  // `frameMilliseconds` is the gap since the last frame, or -1 for the first.
   function adaptResolution(frameMilliseconds) {
-    if (state.isReduced) {
+    if (state.isReduced || frameMilliseconds <= 0) {
       return;
+    }
+    if (frameMilliseconds > 4 && frameMilliseconds < state.shortestFrameMilliseconds) {
+      state.shortestFrameMilliseconds = frameMilliseconds;
     }
     state.averageFrameMilliseconds = state.averageFrameMilliseconds * 0.92 + frameMilliseconds * 0.08;
-    if (state.frameCount % 45 !== 0) {
+    // A gap over a quarter of a second is a stall (a shader compiling, the
+    // tab coming back), not the frame rate.
+    if (frameMilliseconds < 250) {
+      state.checkFrameSum = state.checkFrameSum + frameMilliseconds;
+      state.checkWorkSum = state.checkWorkSum + state.lastWorkMilliseconds;
+      state.checkFrameCount = state.checkFrameCount + 1;
+    }
+    const now = performance.now();
+    if (state.checkStartedAt === 0) {
+      state.checkStartedAt = now;
       return;
     }
-    // Still slow at the lowest render scale for three checks in a row (about
-    // two seconds): step the quality down a tier instead. Never back up in
-    // the same visit, so it can't flip-flop.
-    if (state.renderScale <= RENDER_SCALE_FLOOR && state.averageFrameMilliseconds > 30) {
+    if (now - state.checkStartedAt < QUALITY_CHECK_MILLISECONDS || state.checkFrameCount < QUALITY_CHECK_MINIMUM_FRAMES) {
+      return;
+    }
+    const averageGap = state.checkFrameSum / state.checkFrameCount;
+    const averageWork = state.checkWorkSum / state.checkFrameCount;
+    state.checkStartedAt = now;
+    state.checkFrameSum = 0;
+    state.checkWorkSum = 0;
+    state.checkFrameCount = 0;
+    // How slow a frame must be to count, for this display.
+    let displayFloor = 0;
+    if (state.shortestFrameMilliseconds <= DISPLAY_FRAME_LONGEST) {
+      displayFloor = state.shortestFrameMilliseconds * DISPLAY_FRAME_ALLOWANCE;
+    }
+    // Judged on the gap, or on the work alone when that is slower.
+    function isSlowerThan(limit) {
+      if (averageWork > limit) {
+        return true;
+      }
+      return averageGap > Math.max(limit, displayFloor);
+    }
+    // Very slow: step the quality down at once, wherever the render scale is.
+    if (isSlowerThan(VERY_SLOW_FRAME_MILLISECONDS)) {
+      state.verySlowChecks = state.verySlowChecks + 1;
+      if (state.verySlowChecks >= 2) {
+        state.verySlowChecks = 0;
+        state.slowChecks = 0;
+        downgradeQuality();
+        return;
+      }
+    } else {
+      state.verySlowChecks = 0;
+    }
+    // Still slow at the lowest render scale for two checks in a row (three
+    // seconds): step the quality down a tier. Never back up in the same
+    // visit, so it can't flip-flop.
+    if (state.renderScale <= RENDER_SCALE_FLOOR && isSlowerThan(TIER_SLOW_FRAME_MILLISECONDS)) {
       state.slowChecks = state.slowChecks + 1;
-      if (state.slowChecks >= 3) {
+      if (state.slowChecks >= 2) {
         state.slowChecks = 0;
         downgradeQuality();
       }
@@ -876,9 +973,9 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     }
     state.slowChecks = 0;
     let nextScale = state.renderScale;
-    if (state.averageFrameMilliseconds > 26 && state.renderScale > RENDER_SCALE_FLOOR) {
+    if (isSlowerThan(SLOW_FRAME_MILLISECONDS) && state.renderScale > RENDER_SCALE_FLOOR) {
       nextScale = Math.max(RENDER_SCALE_FLOOR, state.renderScale - 0.1);
-    } else if (state.averageFrameMilliseconds < 14 && state.renderScale < 1) {
+    } else if (averageGap < FAST_FRAME_MILLISECONDS && state.renderScale < 1) {
       nextScale = Math.min(1, state.renderScale + 0.05);
     }
     if (nextScale !== state.renderScale) {
@@ -889,6 +986,11 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
 
   // Drops one quality tier (high to medium to low) for everything that has
   // tiers: the water, the weather and the pond, and the pixel ratio cap.
+  // The water and weather switch at once and the pond thins its grass and
+  // reeds at once; the pond itself is then rebuilt at the new tier (fewer
+  // trees, a coarser ground, no shadows on low) at the next quiet moment,
+  // when no line is out and no fish is on show. The render scale is kept,
+  // and climbs back by itself if frames are now fast.
   function downgradeQuality() {
     let nextQuality = settings.quality;
     if (settings.quality === "high") {
@@ -907,9 +1009,27 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     if (state.pond !== null && typeof state.pond.setQuality === "function") {
       state.pond.setQuality(nextQuality);
     }
-    state.renderScale = 1;
+    state.isPondRebuildWanted = true;
     state.averageFrameMilliseconds = 16;
     resize();
+  }
+
+  // Rebuilds the pond at the current quality, once one is wanted and the
+  // pond is quiet (see downgradeQuality).
+  function rebuildPondWhenIdle() {
+    if (!state.isPondRebuildWanted || state.pond === null) {
+      return;
+    }
+    if (state.fishPhase !== "none" || state.chargeStart >= 0 || gear.isBobberVisible()) {
+      return;
+    }
+    state.isPondRebuildWanted = false;
+    loadPond(state.pondId);
+    // The rebuild itself is a stall; the next check starts afresh.
+    state.checkStartedAt = 0;
+    state.checkFrameSum = 0;
+    state.checkWorkSum = 0;
+    state.checkFrameCount = 0;
   }
 
   /* Visibility and context loss. */
@@ -937,6 +1057,10 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       return;
     }
     state.lastTime = 0;
+    state.checkStartedAt = 0;
+    state.checkFrameSum = 0;
+    state.checkWorkSum = 0;
+    state.checkFrameCount = 0;
     wake(1);
   }
   document.addEventListener("visibilitychange", onVisibilityChange);
@@ -1038,7 +1162,16 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       removeFish();
       gear.playCast(target, TIMINGS.castSettleMilliseconds);
       wake(TIMINGS.castSettleMilliseconds / 1000 + 1);
-      return timers.wait(TIMINGS.castSettleMilliseconds, undefined);
+      // On a very slow device the flight can lag behind the clock (long
+      // frames are counted short): the bobber lands, with its crown and its
+      // sound, when the cast's time is up, wherever the flight has got to.
+      return timers.wait(TIMINGS.castSettleMilliseconds, undefined).then(function landIfStillFlying(value) {
+        if (!state.isDisposed) {
+          gear.finishCast();
+          wake(1);
+        }
+        return value;
+      });
     },
     // The bobber is pulled under and the line brightens once.
     bite() {

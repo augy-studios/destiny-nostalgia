@@ -309,7 +309,7 @@ function addGrass(THREE, context) {
   const geometry = makeTuftGeometry(THREE, random, { bladeCount: 9, height: 1, width: 0.026, spread: 0.07, lean: 0.55, baseColour: settings.tuftBase, tipColour: settings.tuftTip });
   const material = makeGrassMaterial(THREE, sway, 0.12, "grass");
   const items = [];
-  const nearCount = countFor(quality, 700, 420, 200);
+  const nearCount = countFor(quality, 700, 320, 200);
   const nearSpots = pickSpots(random, nearCount, { minimumX: -14, maximumX: 14, nearZ: -0.7, farZ: -4.5 }, function onBank(pointX, pointZ) {
     return terrain.heightAt(pointX, pointZ) > WATER_LEVEL + 0.06;
   });
@@ -320,7 +320,7 @@ function addGrass(THREE, context) {
     }
     items.push({ x: spot.x, y: terrain.heightAt(spot.x, spot.z) - 0.01, z: spot.z, sx: size * (0.8 + random() * 0.5), sy: size, sz: size * (0.8 + random() * 0.5), rotation: random() * 6.3, colour: shadeColour(THREE, 0.75 + random() * 0.35) });
   }
-  const farCount = countFor(quality, 1000, 450, 160);
+  const farCount = countFor(quality, 1000, 280, 160);
   const farSpots = pickSpots(random, farCount, { minimumX: -48, maximumX: 48, nearZ: -2, farZ: -62 }, function nearShore(pointX, pointZ) {
     const distance = terrain.shoreDistance(pointX, pointZ);
     if (distance < 0.15 || distance > 14) {
@@ -346,7 +346,13 @@ function shadeColour(THREE, value) {
 // out of the play lane and the view toward it.
 function addReeds(THREE, context, counts, hasHeads) {
   const { group, settings, random, quality, terrain, sway } = context;
-  const geometry = makeReedGeometry(THREE, random, { bladeCount: 11, height: 1.3, width: 0.03, baseColour: settings.reedBase, tipColour: settings.reedTip, headColour: settings.reedHead, hasHeads });
+  // Fewer blades a clump below high: the reeds were the biggest cost on
+  // phones (over a hundred triangles, hundreds of times).
+  let bladeCount = 11;
+  if (quality !== "high") {
+    bladeCount = 7;
+  }
+  const geometry = makeReedGeometry(THREE, random, { bladeCount, height: 1.3, width: 0.03, baseColour: settings.reedBase, tipColour: settings.reedTip, headColour: settings.reedHead, hasHeads });
   const material = makeGrassMaterial(THREE, sway, 0.07, "reeds");
   const spots = pickSpots(random, countFor(quality, counts[0], counts[1], counts[2]), { minimumX: -46, maximumX: 46, nearZ: -1.5, farZ: -50 }, function atEdge(pointX, pointZ) {
     const distance = terrain.shoreDistance(pointX, pointZ);
@@ -528,7 +534,7 @@ function addEdzForest(THREE, context) {
   const crownMaterial = makeCardMaterial(THREE, needleTexture, sway, 0.006, "spruce");
   const trunkMaterial = new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, roughness: 0.95 });
   const trees = [];
-  const nearSpots = pickSpots(random, countFor(quality, 80, 50, 28), { minimumX: -70, maximumX: 70, nearZ: -3, farZ: -58 }, function onLand(pointX, pointZ) {
+  const nearSpots = pickSpots(random, countFor(quality, 80, 42, 28), { minimumX: -70, maximumX: 70, nearZ: -3, farZ: -58 }, function onLand(pointX, pointZ) {
     const distance = terrain.shoreDistance(pointX, pointZ);
     return distance > 1.2 && !isInPlayLane(pointX, pointZ) && (Math.abs(pointX) > 8 || pointZ < -46);
   });
@@ -750,15 +756,17 @@ function addEdzRuins(THREE, context) {
 }
 
 // The Traveler, huge and pale in the sky to the upper left, shaded by the
-// sun, with a few broken shell strips arcing round it.
+// sun, with a few broken shell strips arcing round it. Little glow and
+// light haze, so the sun gives it a lit side and a shaded side; set right
+// of the radio pylon so the pylon does not cut through it.
 function addTraveler(THREE, context) {
   const { group } = context;
-  const material = landmarkMaterial(THREE, context, { color: "#e9eef0", roughness: 0.35, emissive: "#cfd8dc", emissiveIntensity: 0.3 }, 0.38);
+  const material = landmarkMaterial(THREE, context, { color: "#e9eef0", roughness: 0.6, emissive: "#cfd8dc", emissiveIntensity: 0.08 }, 0.25);
   const sphere = new THREE.Mesh(new THREE.SphereGeometry(46, 48, 32), material);
-  sphere.position.set(-135, 78, -300);
+  sphere.position.set(-100, 78, -300);
   sphere.renderOrder = -9;
   group.add(sphere);
-  const shellMaterial = landmarkMaterial(THREE, context, { color: "#dfe6ea", roughness: 0.4, emissive: "#c4ced4", emissiveIntensity: 0.3, side: THREE.DoubleSide }, 0.4);
+  const shellMaterial = landmarkMaterial(THREE, context, { color: "#9aa4aa", roughness: 0.55, emissive: "#6c767c", emissiveIntensity: 0.06, side: THREE.DoubleSide }, 0.3);
   const arcs = [[50, 1.2, 0.8, 0.3, -0.4], [53, 0.8, 0.6, 1.9, 0.5], [48.5, 1.4, 0.5, 3.6, 0.2], [55, 0.6, 0.9, 5.0, -0.7]];
   for (const arc of arcs) {
     const strip = new THREE.Mesh(new THREE.TorusGeometry(arc[0], arc[1], 6, 40, arc[2]), shellMaterial);
@@ -780,7 +788,7 @@ function buildEdz(THREE, context) {
     { x: 20, y: 0, z: -175, width: 480, baseHeight: 8, amplitude: 22, treeLine: 2.6, haze: 0.66 },
     { x: -30, y: 0, z: -230, width: 560, baseHeight: 14, amplitude: 30, treeLine: 3, haze: 0.8 },
   ]);
-  addReeds(THREE, context, [560, 380, 200], true);
+  addReeds(THREE, context, [560, 260, 170], true);
   addRocks(THREE, context, { water: 6, shore: countFor(context.quality, 22, 16, 10), bank: 6, pebbles: countFor(context.quality, 50, 35, 18) });
   context.extras.mist = addMist(THREE, context, [{ colour: "#d8e0e4", opacity: 0.12, height: 1.2, nearZ: -28, farZ: -64, width: 140, speed: 1 }]);
 }
@@ -998,7 +1006,7 @@ function addWaterfall(THREE, context) {
   far.position.set(38, 11, -64);
   far.rotation.y = -0.3;
   group.add(far);
-  const mistTexture = kit.mist(29);
+  const mistTexture = kit.puff(29);
   const mistMaterial = new THREE.SpriteMaterial({ map: mistTexture, color: "#f0fff8", transparent: true, opacity: 0.35, depthWrite: false });
   const puffs = [];
   for (let puff = 0; puff < 8; puff += 1) {
@@ -1110,7 +1118,7 @@ function buildNessus(THREE, context) {
   addNessusTrees(THREE, context);
   addWaterfall(THREE, context);
   addNessusLandmarks(THREE, context);
-  addReeds(THREE, context, [420, 300, 160], false);
+  addReeds(THREE, context, [420, 220, 140], false);
   addRocks(THREE, context, { water: 5, shore: countFor(context.quality, 18, 12, 8), bank: 6, pebbles: countFor(context.quality, 44, 30, 16) });
   // Lily pads in the shallows, off the play lane.
   const padGeometry = new THREE.CircleGeometry(1, 18, 0.25, Math.PI * 2 - 0.5);
@@ -1145,9 +1153,13 @@ function buildNessus(THREE, context) {
 // Returns spots on the cliff tops for trees.
 function addThroneCliffs(THREE, context) {
   const { group, random, quality, terrain, kit, wetness } = context;
-  const cliffStone = makeStoneMaterial(THREE, { map: context.textures.rock, mossMap: context.textures.moss, mossAmount: 1, mossStart: 0.72, scale: 0.12, strata: 0.22, wetBand: 1, colour: "#ffffff", roughness: 0.9, isLow: quality === "low" }, wetness);
-  let detail = 4;
-  if (quality !== "high") {
+  const cliffStone = makeStoneMaterial(THREE, { map: context.textures.rock, mossMap: context.textures.moss, mossAmount: 1, mossStart: 0.72, scale: 0.2, strata: 0.12, wetBand: 1, colour: "#ffffff", roughness: 0.9, isLow: quality === "low" }, wetness);
+  // An icosahedron at detail 5 is only 720 triangles, so the near stacks
+  // can afford a rounder outline on the higher tiers.
+  let detail = 5;
+  if (quality === "medium") {
+    detail = 4;
+  } else if (quality === "low") {
     detail = 3;
   }
   // Two mesa shapes: steep ledged sides, flat mossy tops (like the
@@ -1259,11 +1271,12 @@ function addThroneTrees(THREE, context) {
   group.add(new THREE.Mesh(makeHangingCards(THREE, mossPoints, 2.6, 0.9, random), mossMaterial));
 }
 
-// The dark jagged spires to the left against the gold, and the pale Hive
-// cathedral and coliseum glowing in the fog to the right.
+// The dark jagged spires to the left against the gold, sitting back in the
+// fog, and the pale Hive cathedral and coliseum glowing in it to the right:
+// buttress ribs up its wall, tall dark windows and a wide Hive banner.
 function addThroneLandmarks(THREE, context) {
   const { group, random, kit } = context;
-  const spireMaterial = landmarkMaterial(THREE, context, { color: "#2c2b22", roughness: 0.95 }, 0.42);
+  const spireMaterial = landmarkMaterial(THREE, context, { color: "#4a4a3c", roughness: 0.9 }, 0.55);
   const spireParts = [];
   for (let index = 0; index < 6; index += 1) {
     const height = 25 + random() * 38;
@@ -1312,6 +1325,23 @@ function addThroneLandmarks(THREE, context) {
     needle.deleteAttribute("uv");
     buttresses.push(needle);
   }
+  // Ribs up the coliseum wall, each a thin slab standing out from it and
+  // tapering toward the top.
+  for (let index = 0; index < 24; index += 1) {
+    const angle = (index / 24) * Math.PI * 2 + 0.13;
+    const rib = new THREE.BoxGeometry(1.4, 31, 2.6);
+    const ribPosition = rib.getAttribute("position");
+    for (let vertex = 0; vertex < ribPosition.count; vertex += 1) {
+      if (ribPosition.getY(vertex) > 0) {
+        ribPosition.setZ(vertex, ribPosition.getZ(vertex) * 0.35 - 0.8);
+      }
+    }
+    rib.computeVertexNormals();
+    rib.rotateY(-angle + Math.PI / 2);
+    rib.translate(Math.cos(angle) * 39, 15.5, Math.sin(angle) * 39);
+    rib.deleteAttribute("uv");
+    buttresses.push(rib);
+  }
   const towerRoof = new THREE.ConeGeometry(7.5, 14, 4);
   towerRoof.rotateY(Math.PI / 4);
   towerRoof.translate(-40, 43, 6);
@@ -1326,9 +1356,31 @@ function addThroneLandmarks(THREE, context) {
   const bannerHaze = { value: 0.55 };
   context.hazeUniforms.push({ uniform: bannerHaze, base: 0.55 });
   capFog(bannerMaterial, bannerHaze);
-  const windowStrip = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 12), bannerMaterial);
-  windowStrip.position.set(-40, 24, 11.05);
+  const windowStrip = new THREE.Mesh(new THREE.PlaneGeometry(3, 14), bannerMaterial);
+  windowStrip.position.set(-40, 23, 11.05);
   cathedral.add(windowStrip);
+  // Tall, narrow, pointed dark windows between the ribs.
+  const windowMaterial = new THREE.MeshBasicMaterial({ color: "#2a2c22", side: THREE.DoubleSide });
+  const windowHaze = { value: 0.55 };
+  context.hazeUniforms.push({ uniform: windowHaze, base: 0.55 });
+  capFog(windowMaterial, windowHaze);
+  const windowParts = [];
+  for (let index = 0; index < 24; index += 1) {
+    const angle = (index / 24) * Math.PI * 2;
+    const pane = new THREE.PlaneGeometry(1.6, 11);
+    const panePosition = pane.getAttribute("position");
+    for (let vertex = 0; vertex < panePosition.count; vertex += 1) {
+      if (panePosition.getY(vertex) > 0) {
+        panePosition.setX(vertex, panePosition.getX(vertex) * 0.2);
+      }
+    }
+    pane.rotateY(-angle + Math.PI / 2);
+    pane.translate(Math.cos(angle) * 38.15, 17, Math.sin(angle) * 38.15);
+    pane.deleteAttribute("uv");
+    pane.deleteAttribute("normal");
+    windowParts.push(pane);
+  }
+  cathedral.add(new THREE.Mesh(joinGeometries(THREE, windowParts), windowMaterial));
   cathedral.position.set(44, 0, -122);
   cathedral.rotation.y = -0.25;
   group.add(cathedral);
@@ -1400,7 +1452,7 @@ function buildThrone(THREE, context) {
     { x: 0, y: 0, z: -150, width: 460, baseHeight: 3, amplitude: 12, treeLine: 1.6, haze: 0.55 },
     { x: 30, y: 0, z: -200, width: 520, baseHeight: 8, amplitude: 18, treeLine: 2, haze: 0.72 },
   ]);
-  addReeds(THREE, context, [640, 420, 230], true);
+  addReeds(THREE, context, [640, 280, 190], true);
   addRocks(THREE, context, { water: 5, shore: countFor(context.quality, 18, 12, 8), bank: 5, pebbles: countFor(context.quality, 40, 28, 14) });
   addLightShafts(THREE, context);
   // Crimson shrubs on the far right shore.
@@ -1662,11 +1714,12 @@ export function buildPond(THREE, pondId, options) {
     fogColour.copy(clear.fog).lerp(clear.rainFog, cloudiness).multiplyScalar(1 - 0.12 * storminess);
     uniforms.hazeColour.value.copy(fogColour);
     fog.density = settings.fogDensity * (1 + 0.6 * cloudiness + 0.5 * storminess);
-    sun.intensity = settings.sunIntensity * (1 - 0.4 * cloudiness - 0.15 * storminess);
+    // Under a full storm the sun is all but gone: little light, faint shadows.
+    sun.intensity = settings.sunIntensity * Math.max(0.05, 1 - 0.65 * cloudiness - 0.15 * storminess);
     if (hasShadows) {
-      sun.shadow.intensity = 0.9 * (1 - 0.45 * wetnessLevel);
+      sun.shadow.intensity = 0.9 * (1 - 0.9 * cloudiness);
     }
-    hemisphere.intensity = settings.hemisphereIntensity * (1 - 0.1 * wetnessLevel) + 0.8 * lightningGlow;
+    hemisphere.intensity = settings.hemisphereIntensity * (1 - 0.2 * wetnessLevel - 0.1 * storminess) + 0.8 * lightningGlow;
     hemisphere.color.copy(clear.hemisphereColour).lerp(flashColour, Math.min(1, 0.6 * lightningGlow));
     uniforms.flash.value = lightningGlow * 0.7;
     if (look !== undefined && look !== null && look.lightningDirection !== undefined && look.lightningDirection !== null) {

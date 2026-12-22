@@ -314,7 +314,7 @@ const PLACE_GRADES = {
 
 // Where the files live unless the options say otherwise: the vendored
 // Three.js build (vendor/three/README.md) and the planet maps.
-const DEFAULT_THREE_URL = "/vendor/three/three.journey.r187.min.js";
+const DEFAULT_THREE_URL = "/vendor/three/three.site.r187.min.js";
 const DEFAULT_TEXTURE_BASE = "/images/destinillion/space/";
 
 // The site paths of the files a scene with the default options loads on
@@ -339,7 +339,7 @@ export function offlineFiles() {
 //                  the stand-in planets, then showOverview(legs, total)
 //   quality        "high", "medium" or "low"; guessed from the device if left out
 //   textureBase    URL folder of the planet maps (ending in "/")
-//   threeUrl       URL of the vendored Three.js build (three.journey.r187.min.js)
+//   threeUrl       URL of the vendored Three.js build (three.site.r187.min.js)
 //   accentColor    optional CSS colour for the canopy (default: the
 //                  container's --brand)
 //   startDistance  optional distance the ship starts at (a resumed run)

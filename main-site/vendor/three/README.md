@@ -1,78 +1,57 @@
 # Three.js for Destinillion's journey scene and the Fishing ponds
 
-`three.journey.r187.min.js` is three.js **r187 (npm three@0.187.0)**, cut down
-to the classes the journey scene uses (`js/play/destinillion-journey.js` and
-`js/play/destinillion-bodies.js`) and minified. MIT licence: see `LICENSE`;
-the `@license` banner is kept in the file.
+`three.site.r187.min.js` is three.js **r187 (npm three@0.187.0)**, cut down
+to the classes the site's two 3D scenes use (Destinillion's journey:
+`js/play/destinillion-journey.js` and `js/play/destinillion-bodies.js`; and
+Fishing: `js/fishing/*.js`) and minified. Both games load this one file, so
+a player who plays both downloads and keeps it once. MIT licence: see
+`LICENSE`; the `@license` banner is kept in the file.
 
 - npm tarball `three-0.187.0.tgz`, sha256
   `ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728`
-- `three.journey.r187.min.js` sha256
-  `c070cdb3b2af56a43c71f5ed9700e170dfbecb76b54a79cd3c950ed8147f95e7`
-  (598,050 bytes, about 150 KB gzip; the whole library minified is 748,850)
+- `three.site.r187.min.js` sha256
+  `7c0bf0f1e27d52ce3f1a501cb50ec58aadc35cfea000235667a54675352f02af`
+  (600,578 bytes, about 150 KB gzip; the whole library minified is 748,850)
 
 The file name carries the version, so it is served with a one-year
 `immutable` Cache-Control (`vercel.json`). A new build gets a new name; change
-`threeUrl` in destinillion-journey.js and the file list in `sw.js` with it.
+`DEFAULT_THREE_URL` in destinillion-journey.js, `THREE_URL` in
+js/fishing/scene.js, screen.js and fish-thumbnails.js, and the file list in
+`sw.js` with it.
 
 ## Rebuilding
 
-The scene may use only the names below. If it starts using another
-`THREE.*` class, rebuild, or the scene falls back to the still view.
+The scenes may use only the names below. If one starts using another
+`THREE.*` class, rebuild, or that scene falls back to its still view
+(`scripts/test-fishing.mjs` checks the fishing code against the list).
 
 ```sh
 npm pack three@0.187.0 --ignore-scripts
 mkdir pkg && tar -xzf three-0.187.0.tgz -C pkg
 # entry.js: export { <the names below, comma-separated> } from "./pkg/package/build/three.module.js";
-npx esbuild@0.25.12 entry.js --bundle --format=esm --minify --legal-comments=inline --outfile=three.journey.r187.min.js
+npx esbuild@0.25.12 entry.js --bundle --format=esm --minify --legal-comments=inline --outfile=three.site.r187.min.js
 ```
 
-To list the names the scene uses now:
-`grep -oh 'THREE\.[A-Za-z0-9_]*' js/play/destinillion-journey.js js/play/destinillion-bodies.js | sort -u`
+To list the names the scenes use now:
+`grep -oh 'THREE\.[A-Za-z0-9_]*' js/play/destinillion-journey.js js/play/destinillion-bodies.js js/fishing/*.js | sort -u`
 
-## The Fishing build
+The build is reproducible: the earlier journey-only build (its 57 names, the
+same steps) came out byte for byte as its recorded sha256
+(`c070cdb3b2af56a43c71f5ed9700e170dfbecb76b54a79cd3c950ed8147f95e7`).
+Fishing adds 6 names to the journey's: `ACESFilmicToneMapping`, `DirectionalLight`, `LinearFilter`, `MeshLambertMaterial`, `NeutralToneMapping`, `PCFShadowMap`
+(sun shadows, tone mapping and simpler lit materials). Most of WebGLRenderer
+(render targets, depth textures and so on) is in the file whatever is listed,
+since the renderer itself uses it.
 
-`three.fishing.r187.min.js` is the same three.js r187, built the same way, with
-the journey's 57 names plus 20 more the realistic ponds need (sun shadows,
-tone mapping, render targets for post effects, reflections and rain):
-`ACESFilmicToneMapping`, `AddEquation`, `DepthTexture`, `DirectionalLight`, `Float32BufferAttribute`, `HalfFloatType`, `LinearFilter`, `MeshLambertMaterial`, `NeutralToneMapping`, `NoToneMapping`, `Object3D`, `OrthographicCamera`, `PCFShadowMap`, `Plane`, `UniformsLib`, `UniformsUtils`, `UnsignedByteType`, `UnsignedIntType`, `Vector4`, `WebGLRenderTarget`.
+## Exports (63)
 
-- `three.fishing.r187.min.js` sha256
-  `f48ce8ec36d1d8560ff764b4d641eeb2ebba5b66388bebeba2d555b39341d7ef`
-  (600,857 bytes, about 150 KB gzip)
-
-The fishing scene (`js/fishing/scene.js` `THREE_URL`), its thumbnails and
-journal load this file; Destinillion keeps loading the journey build. To
-rebuild, use the steps above with the names below in entry.js and
-`--outfile=three.fishing.r187.min.js`. Check: rebuilding the journey's 57
-names the same way gives the journey sha256 above byte for byte.
-
-To list the names the fishing code uses now:
-`grep -oh 'THREE\.[A-Za-z0-9_]*' js/fishing/*.js | sort -u`
-
-## Exports (fishing build, 77; the journey build has the 57 listed after it)
-
-ACESFilmicToneMapping AddEquation AdditiveBlending BackSide Box3 BoxGeometry BufferAttribute 
-BufferGeometry CanvasTexture CatmullRomCurve3 CircleGeometry ClampToEdgeWrapping Color 
-ConeGeometry CustomBlending CustomToneMapping CylinderGeometry DepthTexture DirectionalLight 
-DoubleSide DynamicDrawUsage Euler ExtrudeGeometry Float32BufferAttribute FrontSide Group 
-HalfFloatType HemisphereLight IcosahedronGeometry InstancedBufferAttribute 
-InstancedBufferGeometry InstancedMesh Line LineBasicMaterial LineSegments LinearFilter 
-MathUtils Matrix4 Mesh MeshBasicMaterial MeshLambertMaterial MeshStandardMaterial 
-NeutralToneMapping NoToneMapping NormalBlending Object3D OneFactor OrthographicCamera 
-PCFShadowMap PerspectiveCamera Plane PlaneGeometry PointLight Points Quaternion RepeatWrapping 
-RingGeometry SRGBColorSpace Scene ShaderChunk ShaderMaterial Shape SphereGeometry Sprite 
-SpriteMaterial TextureLoader TorusGeometry TubeGeometry UniformsLib UniformsUtils 
-UnsignedByteType UnsignedIntType Vector2 Vector3 Vector4 WebGLRenderTarget WebGLRenderer 
-
-## Journey build names (57)
-
-AdditiveBlending BackSide Box3 BoxGeometry BufferAttribute BufferGeometry CanvasTexture 
-CatmullRomCurve3 CircleGeometry ClampToEdgeWrapping Color ConeGeometry CustomBlending 
-CustomToneMapping CylinderGeometry DoubleSide DynamicDrawUsage Euler ExtrudeGeometry FrontSide 
-Group HemisphereLight IcosahedronGeometry InstancedBufferAttribute InstancedBufferGeometry 
-InstancedMesh Line LineBasicMaterial LineSegments MathUtils Matrix4 Mesh MeshBasicMaterial 
-MeshStandardMaterial NormalBlending OneFactor PerspectiveCamera PlaneGeometry PointLight Points 
-Quaternion RepeatWrapping RingGeometry SRGBColorSpace Scene ShaderChunk ShaderMaterial Shape 
-SphereGeometry Sprite SpriteMaterial TextureLoader TorusGeometry TubeGeometry Vector2 Vector3 
-WebGLRenderer
+ACESFilmicToneMapping AdditiveBlending BackSide Box3 BoxGeometry BufferAttribute
+BufferGeometry CanvasTexture CatmullRomCurve3 CircleGeometry ClampToEdgeWrapping Color
+ConeGeometry CustomBlending CustomToneMapping CylinderGeometry DirectionalLight DoubleSide
+DynamicDrawUsage Euler ExtrudeGeometry FrontSide Group HemisphereLight IcosahedronGeometry
+InstancedBufferAttribute InstancedBufferGeometry InstancedMesh Line LineBasicMaterial
+LineSegments LinearFilter MathUtils Matrix4 Mesh MeshBasicMaterial MeshLambertMaterial
+MeshStandardMaterial NeutralToneMapping NormalBlending OneFactor PCFShadowMap
+PerspectiveCamera PlaneGeometry PointLight Points Quaternion RepeatWrapping RingGeometry
+SRGBColorSpace Scene ShaderChunk ShaderMaterial Shape SphereGeometry Sprite SpriteMaterial
+TextureLoader TorusGeometry TubeGeometry Vector2 Vector3 WebGLRenderer

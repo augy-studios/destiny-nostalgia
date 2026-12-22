@@ -1866,9 +1866,12 @@ function buildGlow(THREE, recipe, glowable, hasGlow) {
     shell.userData.isShell = true;
   }
   const haloTexture = makeHaloTexture(THREE);
-  const haloMaterial = new THREE.SpriteMaterial({ map: haloTexture, color: colour, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  // The halo stands upright through the fish, so with depth testing the
+  // bank in front of a landed fish cut its lower half off in a hard line.
+  // It is additive and soft, so it is simply drawn over everything.
+  const haloMaterial = new THREE.SpriteMaterial({ map: haloTexture, color: colour, transparent: true, opacity: 0, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
   const halo = new THREE.Sprite(haloMaterial);
-  halo.scale.set(1.9, 1.5, 1);
+  halo.scale.set(1.7, 1.3, 1);
   halo.renderOrder = 2;
   group.add(halo);
   const light = new THREE.PointLight(colour, 0, 4, 0);

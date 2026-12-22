@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomSource } from "../main-site/js/engine/seed.js";
 import { FISH, fishById, fishForPond, fishForPondAndRarity, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
 import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fishing/focus-meter.js";
-import { BADGES, JOURNAL_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
+import { BADGES, JOURNAL_STORAGE_KEY, JOURNAL_WEATHER_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
 import { PARTY_MESSAGE_KINDS, catchMessage, focusMessage, pondMessage, readCatchMessage, readFocusMessage, readPondMessage } from "../main-site/js/fishing/party-wire.js";
 import { FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
 import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing/session.js";
@@ -871,16 +871,32 @@ if (process.argv.includes("--with-site")) {
       wanted.push("/images/fishing/" + name);
     }
   }
+  for (const path of wanted) {
+    assert.ok(listed.has(path), "sw.js PRECACHE lists " + path);
+  }
+  // The recordings and Three.js are big, so they sit in the long-lived
+  // JOURNEY cache (kept once Fishing opens), not in the precache everyone
+  // downloads; screen.js asks for them (soundFiles()).
+  const journeyText = serviceWorker.split("const JOURNEY_FILES = new Set([")[1].split("]);")[0];
+  const journeyListed = new Set(journeyText.match(/"[^"]+"/g).map((text) => { return text.slice(1, -1); }));
+  const longLived = ["/vendor/three/three.site.r187.min.js"];
   const soundFolder = join(siteFolder, "sounds/fishing");
   if (existsSync(soundFolder)) {
     for (const name of readdirSync(soundFolder)) {
       if (name.endsWith(".mp3")) {
-        wanted.push("/sounds/fishing/" + name);
+        longLived.push("/sounds/fishing/" + name);
       }
     }
   }
-  for (const path of wanted) {
-    assert.ok(listed.has(path), "sw.js PRECACHE lists " + path);
+  const soundsModule = await import(pathToFileURL(join(siteFolder, "js/fishing/fishing-sounds.js")).href);
+  const warmed = new Set(soundsModule.soundFiles());
+  for (const path of longLived) {
+    assert.ok(journeyListed.has(path), "sw.js JOURNEY_FILES lists " + path);
+    assert.ok(!listed.has(path), "sw.js PRECACHE leaves out the big file " + path);
+    assert.ok(existsSync(join(siteFolder, path)), "long-lived file exists on disk: " + path);
+    if (path.startsWith("/sounds/")) {
+      assert.ok(warmed.has(path), "soundFiles() names " + path);
+    }
   }
   // and the other way: every fishing file PRECACHE lists is really there,
   // so a renamed or deleted file can't leave a failing precache entry
@@ -1188,6 +1204,18 @@ if (process.argv.includes("--with-site")) {
   assert.equal(journal.entryFor("hadrian-koi").firstWeather, "rain", "the first catch's weather is kept");
   assert.equal(journal.entryFor("galliard-trevally").firstWeather, null, "no weather given: not known");
   assert.equal(createJournal({ storage }).entryFor("hadrian-koi").firstWeather, "rain", "it is saved");
+  // a tab still on the game from before the weather rewrites the journal
+  // without firstWeather; the separate copy brings it back
+  const stripped = JSON.parse(storage.getItem(JOURNAL_STORAGE_KEY));
+  delete stripped.fish["hadrian-koi"].firstWeather;
+  storage.setItem(JOURNAL_STORAGE_KEY, JSON.stringify(stripped));
+  assert.equal(createJournal({ storage }).entryFor("hadrian-koi").firstWeather, "rain", "an older tab's save doesn't lose the weather");
+  // but not for a fish caught afresh after the journal was started over
+  stripped.fish["hadrian-koi"].firstCaughtAt = 999;
+  storage.setItem(JOURNAL_STORAGE_KEY, JSON.stringify(stripped));
+  assert.equal(createJournal({ storage }).entryFor("hadrian-koi").firstWeather, null, "a stale copy is ignored");
+  storage.setItem(JOURNAL_WEATHER_STORAGE_KEY, "not json");
+  assert.equal(createJournal({ storage }).entryFor("hadrian-koi").firstWeather, null, "an unreadable copy is ignored");
   // a journal saved before there was weather still loads, its fish with no first weather
   const older = createFakeStorage();
   older.setItem(JOURNAL_STORAGE_KEY, JSON.stringify({ version: 1, fish: { "hadrian-koi": { count: 2, heaviestKilograms: 9, firstCaughtAt: 1, lastCaughtAt: 2, largeCount: 0, perfectCount: 1, ponds: ["edz"] } }, totalCount: 2, largeCount: 0, perfectCount: 1 }));

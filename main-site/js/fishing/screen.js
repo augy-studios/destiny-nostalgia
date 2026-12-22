@@ -10,7 +10,7 @@ import { PONDS, FISH, fishById, pondById } from "./fish-data.js";
 import { FishingSession } from "./session.js";
 import { createJournal } from "./journal.js";
 import { WEIGHT } from "./rules.js";
-import { createFishingSounds } from "./fishing-sounds.js";
+import { createFishingSounds, soundFiles } from "./fishing-sounds.js";
 import { createPondView } from "./pond-view.js";
 import { createJournalView } from "./journal-view.js";
 import { connectWeather, createWeather, readWeatherDebug } from "./weather.js";
@@ -20,8 +20,8 @@ import { warmDestinillionAssets } from "../offline-warm.js";
 import { escapeHtml } from "../ui.js";
 import { releasePictures, showPictures } from "../image-blob.js";
 
-// The Fishing build of the vendored Three.js (lazy-loaded; see vendor/three/README.md).
-const THREE_URL = "/vendor/three/three.fishing.r187.min.js";
+// The site's build of the vendored Three.js, shared with Destinillion (lazy-loaded; see vendor/three/README.md).
+const THREE_URL = "/vendor/three/three.site.r187.min.js";
 // Where the pond pictures live.
 const IMAGE_BASE = "/images/fishing/";
 // Where the options are saved.
@@ -181,6 +181,9 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
   // the function that unhooks it from the scene, sounds and session.
   let weather = null;
   let disconnectWeather = null;
+  // The pond whose weather is held still while the player looks at the
+  // Journal (null when none is).
+  let parkedWeatherPondId = null;
   // Water: the function that stops hearing the 3D view's splash moments,
   // and how heavy the fish now leaving the water is (0 to 1, for its sound).
   let stopHearingWater = null;
@@ -257,7 +260,9 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     const host = pondView.getSceneHost();
     try {
       const sceneModule = await import("./scene.js");
-      warmDestinillionAssets(sceneModule.offlineFiles());
+      // Three.js and the recordings, kept for offline play once Fishing has
+      // been opened (they are not in the precache every visitor downloads).
+      warmDestinillionAssets(sceneModule.offlineFiles().concat(soundFiles()));
       const created = await sceneModule.createPondScene(host, {
         pondId: pondId,
         reducedMotion: false,
@@ -325,10 +330,11 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       isSceneDriving = true;
     }
     sounds.setWaterEventsFromScene(isSceneDriving);
+    // The still view draws next to nothing, so its sounds are high too.
     let soundQuality = "high";
     if (typeof scene.getStats === "function") {
       const stats = scene.getStats();
-      if (stats !== null && stats !== undefined && stats.quality !== "high") {
+      if (stats !== null && stats !== undefined && stats.quality !== "high" && stats.quality !== "still") {
         soundQuality = "low";
       }
     }
@@ -393,6 +399,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
   // Weather: ends this visit's weather. Every timer stops, the rain sound
   // fades out and the sky is clear.
   function stopWeather() {
+    parkedWeatherPondId = null;
     if (weather === null) {
       return;
     }
@@ -526,14 +533,37 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
   }
 
   // Stops fishing when the player leaves the pond: the line is wound in, the
-  // scene rests and the ambience stops.
-  function leavePond() {
+  // scene rests and the ambience stops. The weather ends too, unless
+  // `isQuickLook` (a look at the Journal from the pond): then it only holds
+  // still, the way it does in a hidden tab, and carries on if the player
+  // comes back to the same pond (resumeParkedWeather).
+  function leavePond(isQuickLook) {
     if (session !== null && session.getSnapshot().state !== "idle") {
       session.reelIn("leave");
     }
-    stopWeather();
+    if (isQuickLook === true && weather !== null && currentPondId !== null) {
+      weather.pause();
+      parkedWeatherPondId = currentPondId;
+    } else {
+      stopWeather();
+    }
     callScene("pause");
     sounds.stopAmbience();
+  }
+
+  // Weather: carries on the weather held still by a look at the Journal when
+  // the player is back at that same pond. Returns false when there is none
+  // to carry on (a new visit's weather starts instead).
+  function resumeParkedWeather(pondId) {
+    const parkedPondId = parkedWeatherPondId;
+    parkedWeatherPondId = null;
+    if (weather === null || parkedPondId !== pondId) {
+      return false;
+    }
+    if (!document.hidden) {
+      weather.resume();
+    }
+    return true;
   }
 
   // Moves keyboard focus to something sensible on the new screen so screen
@@ -612,7 +642,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
 
   // Shows the journal.
   function showJournal() {
-    leavePond();
+    leavePond(true);
     hideAll();
     currentPondId = null;
     journalView.show();
@@ -642,7 +672,9 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
         }
       }
     }
-    startWeather();
+    if (!resumeParkedWeather(pondId)) {
+      startWeather();
+    }
     preparePond(pondId, token);
     moveFocus(pondElement.querySelector(".fishing-action"));
   }

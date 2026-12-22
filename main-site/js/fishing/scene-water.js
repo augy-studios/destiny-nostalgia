@@ -71,11 +71,13 @@ const RAIN_HIT_SECONDS = 0.55;
 
 // Per quality: the water mesh, how much chop and rain stipple the shader
 // draws, how many drops a splash throws, whether crowns stand, and how many
-// rain hits can be alive at once.
+// rain hits can be alive at once. Low keeps only the crowns that matter to
+// play (the lure landing, the hook and the fish leaving the water): each is
+// one mesh from a small fixed pool, so they cost next to nothing.
 const QUALITY_TIERS = {
-  high: { segmentsX: 192, segmentsZ: 120, define: "", dropsPerSplash: 16, hasCrowns: true, rainHits: 640 },
-  medium: { segmentsX: 112, segmentsZ: 70, define: "MEDIUM", dropsPerSplash: 10, hasCrowns: true, rainHits: 320 },
-  low: { segmentsX: 36, segmentsZ: 24, define: "LOW", dropsPerSplash: 6, hasCrowns: false, rainHits: 120 },
+  high: { segmentsX: 192, segmentsZ: 120, define: "", dropsPerSplash: 16, hasCrowns: true, hasKeyCrowns: true, rainHits: 640 },
+  medium: { segmentsX: 112, segmentsZ: 70, define: "MEDIUM", dropsPerSplash: 10, hasCrowns: true, hasKeyCrowns: true, rainHits: 320 },
+  low: { segmentsX: 36, segmentsZ: 24, define: "LOW", dropsPerSplash: 6, hasCrowns: false, hasKeyCrowns: true, rainHits: 120 },
 };
 
 // The weather's tints, from uwuStack: the lightning's blue-white.
@@ -89,14 +91,15 @@ export const WATER_EVENTS = ["lure-lands", "bobber-bob", "bite", "hooked", "fish
 // high the drops); crownScale shrinks the crown, crownStart is the radius
 // it starts at (the bobber's own width, so it shows round it), crownSeconds
 // how long it stands. ringStrength and ringSize shape the ring (0 for none).
-// hasCrown turns the crown on or off; dropShare is how many drops (1 is the
+// hasCrown turns the crown on or off (isKeyCrown keeps it on the low tier
+// too); dropShare is how many drops (1 is the
 // quality's usual count, 0 none) and dropScale how big.
 export const SPLASH_KINDS = {
-  lure: { size: 0.06, strength: 0.35, crownScale: 0.75, crownStart: 0.15, crownSeconds: 0.45, ringStrength: 1.0, ringSize: 0.8, hasCrown: true, dropShare: 0.6, dropScale: 0.55 },
+  lure: { size: 0.06, strength: 0.35, crownScale: 0.75, crownStart: 0.15, crownSeconds: 0.45, ringStrength: 1.0, ringSize: 0.8, hasCrown: true, isKeyCrown: true, dropShare: 0.6, dropScale: 0.55 },
   bite: { size: 0.06, strength: 0.45, crownScale: 0.8, crownStart: 0.15, crownSeconds: 0.5, ringStrength: 0.7, ringSize: 0.9, hasCrown: true, dropShare: 0.6, dropScale: 0.6 },
-  hook: { size: 0.1, strength: 0.6, crownScale: 0.85, crownStart: 0.14, crownSeconds: 0.55, ringStrength: 1.0, ringSize: 1.0, hasCrown: true, dropShare: 1, dropScale: 0.75 },
-  "hook-perfect": { size: 0.12, strength: 0.8, crownScale: 0.9, crownStart: 0.14, crownSeconds: 0.6, ringStrength: 1.5, ringSize: 1.2, hasCrown: true, dropShare: 1, dropScale: 0.8, tint: "#ffe27a" },
-  fish: { size: 0.25, strength: 1.0, crownScale: 1.5, crownStart: 0.05, crownSeconds: 0.65, ringStrength: 1.6, ringSize: 1.5, hasCrown: true, dropShare: 1.5, dropScale: 1.6 },
+  hook: { size: 0.1, strength: 0.6, crownScale: 0.85, crownStart: 0.14, crownSeconds: 0.55, ringStrength: 1.0, ringSize: 1.0, hasCrown: true, isKeyCrown: true, dropShare: 1, dropScale: 0.75 },
+  "hook-perfect": { size: 0.12, strength: 0.8, crownScale: 0.9, crownStart: 0.14, crownSeconds: 0.6, ringStrength: 1.5, ringSize: 1.2, hasCrown: true, isKeyCrown: true, dropShare: 1, dropScale: 0.8, tint: "#ffe27a" },
+  fish: { size: 0.25, strength: 1.0, crownScale: 1.5, crownStart: 0.05, crownSeconds: 0.65, ringStrength: 1.6, ringSize: 1.5, hasCrown: true, isKeyCrown: true, dropShare: 1.5, dropScale: 1.6 },
   "fish-tail": { size: 0.1, strength: 0.5, crownScale: 0.8, crownStart: 0.06, crownSeconds: 0.45, ringStrength: 0.6, ringSize: 0.9, hasCrown: true, dropShare: 0.5, dropScale: 0.6 },
   "fish-bank": { size: 0.1, strength: 0.45, crownScale: 0, crownStart: 0, crownSeconds: 0, ringStrength: 0, ringSize: 0, hasCrown: false, dropShare: 0.5, dropScale: 0.6, isOnGround: true },
   distant: { size: 0.3, strength: 0.9, crownScale: 1.3, crownStart: 0, crownSeconds: 0.6, ringStrength: 1.2, ringSize: 1.4, hasCrown: true, dropShare: 1, dropScale: 1.4 },
@@ -1033,7 +1036,7 @@ export function createWater(THREE, scene, options) {
   for (let index = 0; index < SPLASH_SLOTS; index += 1) {
     splashes.push({
       isActive: false, x: 0, y: 0, z: 0, startedAt: -100, size: 0.1, strength: 0.5,
-      crownScale: 1, crownStart: 0, crownSeconds: 0.6, hasCrown: true, dropShare: 1, dropScale: 1,
+      crownScale: 1, crownStart: 0, crownSeconds: 0.6, hasCrown: true, isKeyCrown: false, dropShare: 1, dropScale: 1,
       isOnGround: false, hasTint: false, tint: new THREE.Color(), seed: 0,
     });
   }
@@ -1056,6 +1059,7 @@ export function createWater(THREE, scene, options) {
     }
     result.tint = null;
     result.isOnGround = false;
+    result.isKeyCrown = false;
     for (const key of Object.keys(base)) {
       result[key] = base[key];
     }
@@ -1094,6 +1098,7 @@ export function createWater(THREE, scene, options) {
     record.crownStart = chosen.crownStart;
     record.crownSeconds = chosen.crownSeconds;
     record.hasCrown = chosen.hasCrown;
+    record.isKeyCrown = chosen.isKeyCrown === true;
     record.dropShare = chosen.dropShare;
     record.dropScale = chosen.dropScale;
     record.isOnGround = chosen.isOnGround === true;
@@ -1128,7 +1133,11 @@ export function createWater(THREE, scene, options) {
       }
       const bigness = (0.5 + 0.5 * record.strength) * Math.min(1.4, 0.5 + record.size);
       crown.visible = false;
-      if (tier.hasCrowns && record.hasCrown && age < record.crownSeconds) {
+      let isCrownShown = tier.hasCrowns;
+      if (record.isKeyCrown && tier.hasKeyCrowns) {
+        isCrownShown = true;
+      }
+      if (isCrownShown && record.hasCrown && age < record.crownSeconds) {
         crown.visible = true;
       }
       if (crown.visible) {
@@ -1353,13 +1362,13 @@ export function createWater(THREE, scene, options) {
       storm = clamp(state.storm, 0, 1);
     }
     const gust = clamp(state.gust, 0, 1);
-    overcast(waterUniforms.uDeep.value.copy(baseColours.deep), 0.3 * wetness, 0.08 * wetness);
-    overcast(waterUniforms.uShallow.value.copy(baseColours.shallow), 0.3 * wetness, 0.08 * wetness);
+    overcast(waterUniforms.uDeep.value.copy(baseColours.deep), 0.3 * wetness, 0.2 * wetness + 0.1 * storm);
+    overcast(waterUniforms.uShallow.value.copy(baseColours.shallow), 0.3 * wetness, 0.2 * wetness + 0.1 * storm);
     overcast(waterUniforms.uZenith.value.copy(baseColours.zenith), 0.7 * rainy, 0.3 * rainy + 0.15 * storm);
     overcast(waterUniforms.uHorizon.value.copy(baseColours.horizon), 0.65 * rainy, 0.32 * rainy + 0.12 * storm);
     overcast(waterUniforms.uShoreColour.value.copy(baseColours.shoreColour), 0.3 * rainy, 0.2 * rainy);
-    waterUniforms.uGlowStrength.value = chosen.glowStrength * (1 - 0.85 * rainy);
-    waterUniforms.uGlint.value = chosen.glint * Math.max(0, 1 - 0.8 * rainy - 0.1 * storm);
+    waterUniforms.uGlowStrength.value = chosen.glowStrength * (1 - rainy);
+    waterUniforms.uGlint.value = chosen.glint * Math.max(0, 1 - 0.85 * rainy - 0.15 * storm);
     surfaceUniforms.uWaterWaveScale.value = 1 + 0.6 * rainy + 0.8 * storm + 0.4 * gust;
     waterUniforms.uChop.value = chosen.chop * (1 + 0.5 * rainy + 0.5 * storm + 0.6 * gust);
     const lit = state.flash * (0.5 + 0.5 * state.flashNear);

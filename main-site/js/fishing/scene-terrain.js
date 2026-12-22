@@ -138,7 +138,7 @@ function gridFor(quality) {
     return { columns: 220, rows: 190 };
   }
   if (quality === "medium") {
-    return { columns: 160, rows: 140 };
+    return { columns: 110, rows: 96 };
   }
   return { columns: 100, rows: 90 };
 }
@@ -221,7 +221,7 @@ const GROUND_ROUGHNESS = [
   "float roughnessFactor = roughness;",
   "roughnessFactor = mix(roughnessFactor, 0.28, wetWeight);",
   "roughnessFactor = mix(roughnessFactor, 0.72, shoreWeight * (1.0 - wetWeight));",
-  "roughnessFactor = max(0.3, roughnessFactor - 0.35 * wetness);",
+  "roughnessFactor = max(0.45, roughnessFactor - 0.25 * wetness);",
 ].join("\n");
 
 // Builds the ground for a pond. `textures` is the kit's ground set

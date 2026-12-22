@@ -43,15 +43,15 @@
 //    uploaded pictures live in their own cache that the page empties on sign
 //    out (forgetPrivatePictures in js/image-blob.js).
 //
-// 5. Destinillion's 3D scene (Three.js, about 600 KB, and the planet maps) is
-//    not precached for everybody. The first game asks the worker for the
-//    files its device uses (the 'warm-destinillion' message, with the list,
-//    from js/offline-warm.js; the worker fetches them itself, so this works
-//    on a first visit the worker does not control yet), and anything on
-//    JOURNEY_FILES the scene fetches is kept too. They go in the JOURNEY
-//    cache, which outlives versions (its files change name when they
-//    change), so Destinillion keeps working offline after an update. The
-//    small sound files are precached.
+// 5. The 3D games' big files (Three.js, about 600 KB, Destinillion's planet
+//    maps and Fishing's recordings) are not precached for everybody. The
+//    first game asks the worker for the files its device uses (the
+//    'warm-destinillion' message, with the list, from js/offline-warm.js; the
+//    worker fetches them itself, so this works on a first visit the worker
+//    does not control yet), and anything on JOURNEY_FILES a game fetches is
+//    kept too. They go in the JOURNEY cache, which outlives versions (its
+//    files change name when they change), so the games keep working offline
+//    after an update. Destinillion's small sound files are precached.
 
 const VERSION = "destinycorridors-v63";
 
@@ -75,7 +75,7 @@ const IMAGE_LIMIT = 400;
 const PRIVATE_IMAGES = "destinycorridors-uploads";
 const PRIVATE_IMAGE_LIMIT = 100;
 
-// Destinillion's 3D files (JOURNEY_FILES). Not versioned: they outlive
+// The 3D games' big files (JOURNEY_FILES). Not versioned: they outlive
 // updates, and activate drops any file no longer on the list.
 const JOURNEY = "destinycorridors-journey-v1";
 
@@ -203,12 +203,6 @@ const PRECACHE = [
   "/images/fishing/pond-throne-world.webp",
   "/images/games/fishing.webp",
 
-  "/sounds/fishing/bank-thud.mp3",
-  "/sounds/fishing/rain.mp3",
-  "/sounds/fishing/splash.mp3",
-  "/sounds/fishing/storm.mp3",
-  "/sounds/fishing/thunder-clap.mp3",
-  "/sounds/fishing/water-lap.mp3",
   "/sounds/destinillion/flight-short.mp3",
   "/sounds/destinillion/flight-medium.mp3",
   "/sounds/destinillion/flight-long.mp3",
@@ -221,15 +215,24 @@ const PRECACHE = [
   "/sounds/destinillion/tap.mp3",
 ];
 
-// Destinillion's 3D files, kept in the JOURNEY cache: the Three.js build and
+// The 3D games' files, kept in the JOURNEY cache: the Three.js build, Fishing's
+// recordings and
 // every planet map any quality loads (the 1024 px maps for low and medium,
 // the 2048 px ones that high uses instead for six bodies). The page's
 // 'warm-destinillion' message names the ones its device needs; only paths
 // on this list are fetched or kept.
 const JOURNEY_FILES = new Set([
-  "/vendor/three/three.journey.r187.min.js",
-  // The Fishing ponds' own build of the same library (more classes).
-  "/vendor/three/three.fishing.r187.min.js",
+  // Three.js, one build for both Destinillion and the Fishing ponds.
+  "/vendor/three/three.site.r187.min.js",
+  // Fishing's recordings (about 0.5 MB), kept once Fishing has been opened
+  // (screen.js names them). Like everything here, a changed file gets a new
+  // name.
+  "/sounds/fishing/bank-thud.mp3",
+  "/sounds/fishing/rain.mp3",
+  "/sounds/fishing/splash.mp3",
+  "/sounds/fishing/storm.mp3",
+  "/sounds/fishing/thunder-clap.mp3",
+  "/sounds/fishing/water-lap.mp3",
   "/images/destinillion/space/earth_1024.webp",
   "/images/destinillion/space/earth_2048.webp",
   "/images/destinillion/space/earth_clouds_1024.webp",
@@ -532,7 +535,7 @@ async function staticAsset(request, url) {
   }
 }
 
-// Answers one of Destinillion's 3D files (JOURNEY_FILES) cache first from
+// Answers one of the 3D games' files (JOURNEY_FILES) cache first from
 // the JOURNEY cache, fetching and keeping it the first time.
 async function journeyAsset(request, url) {
   const journey = await caches.open(JOURNEY);

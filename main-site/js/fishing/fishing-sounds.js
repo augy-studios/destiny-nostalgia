@@ -89,6 +89,17 @@ export const THUNDER_TAKES = [
   ["storm", 8.4, 13.3]
 ];
 
+// Every recording's site path, for the service worker to keep for offline
+// play (they live in its long-lived cache, not the per-version shell, so a
+// recording must get a new file name whenever it changes).
+export function soundFiles() {
+  const paths = [];
+  for (const key of Object.keys(FISHING_RECORDINGS)) {
+    paths.push(SOUND_FOLDER + FISHING_RECORDINGS[key].file);
+  }
+  return paths;
+}
+
 // The pieces of splash.mp3, as [from, to] in seconds (to null for the end).
 //   leadIn    a small plip before the splash proper
 //   crown     the slap and the crown thrown up
@@ -151,6 +162,11 @@ export const POND_AMBIENCE = {
   }
 };
 
+// The water's slow wander in speed: up to this share either way, eased over
+// easeSeconds (a time constant), a new speed every shortest to longest
+// milliseconds.
+const WATER_DRIFT = { amount: 0.03, easeSeconds: 8, shortestMilliseconds: 20000, longestMilliseconds: 40000 };
+
 // The weather's sound.
 //   rainGain, stormRainGain   the rain loop at full rain, light or storm
 //   stormBedGain              the storm's heavy rain bed at full storm
@@ -163,6 +179,9 @@ export const POND_AMBIENCE = {
 //                             constants; the weather itself fades slowly)
 //   ambienceDuck              how much the pond's water eases under full rain
 //   plinksPerSecond           drops hitting the water close by, at full rain
+//   plinkLevel, plinkMetres   how loud each of those drops is (before
+//                             DROP_BOOST) and how far off (far()), so they
+//                             stay well under the bite and the hook
 //   releaseMilliseconds       how long after the rain stops its loops let go
 export const WEATHER_SOUND = {
   rainGain: 0.45,
@@ -178,6 +197,8 @@ export const WEATHER_SOUND = {
   stormSeconds: 1.5,
   ambienceDuck: 0.2,
   plinksPerSecond: { high: { rain: 3, storm: 7 }, low: { rain: 1, storm: 3 } },
+  plinkLevel: [0.06, 0.16],
+  plinkMetres: [8, 15],
   releaseMilliseconds: 5000
 };
 
@@ -226,6 +247,34 @@ const FADE_OUT_RELEASE_MILLISECONDS = 600;
 // The single drops in splash.mp3 are 15 to 20 dB under its splash, so
 // they're lifted by this much before each moment's own level.
 const DROP_BOOST = 8;
+
+// How far out the bobber usually sits from the camera, in metres (the
+// scene's bobber area is 7 to 11 m out): far() counts from here.
+const NEAR_WATER_METRES = 7;
+
+// Stopping everything (leaving the pond, switching ponds, Sound off): the
+// one-shots fade over these time constants (seconds; thunder more slowly)
+// and are let go after this long, so nothing stops with a click.
+const VOICE_FADE_SECONDS = 0.03;
+const THUNDER_FADE_SECONDS = 0.1;
+const VOICE_RELEASE_MILLISECONDS = 450;
+
+// A hidden tab: the sound fades over this time constant (seconds) and the
+// audio rests this long after, once the fade is done.
+const HIDE_FADE_SECONDS = 0.04;
+const HIDE_SUSPEND_MILLISECONDS = 220;
+
+// The pond goes quiet (leaving it): the audio rests this long after, once
+// the loops have faded, so an idle context doesn't keep the phone's audio
+// running.
+const REST_MILLISECONDS = FADE_OUT_RELEASE_MILLISECONDS + 100;
+
+// The rain and storm ease under the moments that matter (the lure landing,
+// the bite, the hook) so they come through in a storm: down to this share,
+// back up over about half a second.
+const WEATHER_DUCK_LEVEL = 0.55;
+const WEATHER_DUCK_SECONDS = 0.35;
+const DUCKED_MOMENTS = ["lure-lands", "bite", "hooked"];
 
 // The fish's flops on the bank, in seconds after it lands (it bounces every
 // 0.52 s or so, a little lower each time).
@@ -288,12 +337,15 @@ function jitter(amount) {
   return 1 + (Math.random() - 0.5) * amount;
 }
 
-// A sound distance metres away: quieter by about the inverse square past
-// the first few metres, and duller, since distance takes the highs off a
-// sound first (uwuStack's far()).
-function far(distance) {
-  const metres = Math.max(0, distance);
-  return { gain: 1 / (1 + Math.pow(metres / 3, 2)), cutoff: 18000 / (1 + metres * 0.6) };
+// A sound distance metres from the camera: quieter by about the inverse
+// square, and duller, since distance takes the highs off a sound first
+// (uwuStack's far()). uwuStack counts layers, not metres, so here the
+// distance is counted from where the bobber usually sits
+// (NEAR_WATER_METRES): the bobber, the bite and the hook sound at full
+// level, and only things further out than that fade and dull.
+export function far(distance) {
+  const beyond = Math.max(0, distance - NEAR_WATER_METRES);
+  return { gain: 1 / (1 + (beyond * beyond) / 36), cutoff: 18000 / (1 + 0.08 * beyond) };
 }
 
 // True when the details are an object to read.
@@ -424,6 +476,9 @@ export function createFishingSounds(options) {
   // The pond whose sounds should be heard (null when away), the ambience
   // playing now, the weather wanted and the weather loops playing.
   let wantedPond = null;
+  let isStopping = false;
+  let restTimer = null;
+  let hideTimer = null;
   let lastWeatherPond = null;
   let ambience = null;
   let wantedWeather = { rainLevel: 0, storm: 0, gust: 0 };
@@ -589,15 +644,41 @@ export function createFishingSounds(options) {
   }
 
   // Asks a suspended context to run again (browsers start it suspended
-  // until a tap or a key). Not while the tab is hidden.
-  function resumeContext() {
+  // until a tap or a key). Not while the tab is hidden, and only while a
+  // pond's sounds are wanted (or `isAsked`, for an explicit unlock): away
+  // from the ponds the audio rests, so taps elsewhere on the site don't
+  // wake it.
+  function resumeContext(isAsked) {
     if (context === null || !isEnabled || context.state !== "suspended") {
+      return;
+    }
+    if (wantedPond === null && isAsked !== true) {
       return;
     }
     if (typeof document !== "undefined" && document.hidden === true) {
       return;
     }
     callQuietly(context, "resume");
+  }
+
+  // Lets the audio rest a moment from now, once the pond's loops have faded
+  // out, unless a pond is wanted again by then.
+  function restSoon() {
+    cancelRest();
+    restTimer = setTimeout(function restNow() {
+      restTimer = null;
+      if (wantedPond === null && context !== null && context.state === "running") {
+        callQuietly(context, "suspend");
+      }
+    }, REST_MILLISECONDS);
+  }
+
+  // Cancels a rest on its way.
+  function cancelRest() {
+    if (restTimer !== null) {
+      clearTimeout(restTimer);
+      restTimer = null;
+    }
   }
 
   // Any tap or key may unlock the sound.
@@ -1431,6 +1512,9 @@ export function createFishingSounds(options) {
     if (voice === null) {
       return;
     }
+    if (DUCKED_MOMENTS.includes(eventName)) {
+      duckWeather();
+    }
     try {
       recipe.play(voice, eventDetails);
     } catch (error) {
@@ -1438,6 +1522,17 @@ export function createFishingSounds(options) {
       return;
     }
     releaseIfSilent(voice);
+  }
+
+  // Eases the rain and storm down for a moment, under a sound that matters.
+  function duckWeather() {
+    if (weatherBus === null || isStopping) {
+      return;
+    }
+    const now = context.currentTime;
+    weatherBus.gain.cancelScheduledValues(now);
+    weatherBus.gain.setTargetAtTime(WEATHER_DUCK_LEVEL, now, 0.02);
+    weatherBus.gain.setTargetAtTime(1, now + WEATHER_DUCK_SECONDS, 0.15);
   }
 
   /* ---- the session's moments ---- */
@@ -1529,10 +1624,32 @@ export function createFishingSounds(options) {
     }
     output.connect(destination);
     source.start(context.currentTime, layer.offset * buffer.duration);
+    driftWaterLayer(state, source, layer.rate);
+  }
+
+  // Lets a water layer's speed wander a little, slowly and at random
+  // (WATER_DRIFT), so the 7-second loop never repeats sample for sample
+  // and the layers never line up the same way twice.
+  function driftWaterLayer(state, source, baseRate) {
+    // Picks the next speed and when to pick again.
+    function driftAgain() {
+      const handle = setTimeout(function driftNow() {
+        state.driftTimers.delete(handle);
+        if (ambience !== state || isDisposed || context === null) {
+          return;
+        }
+        const wanted = baseRate * randomBetween(1 - WATER_DRIFT.amount, 1 + WATER_DRIFT.amount);
+        source.playbackRate.setTargetAtTime(wanted, context.currentTime, WATER_DRIFT.easeSeconds);
+        driftAgain();
+      }, randomBetween(WATER_DRIFT.shortestMilliseconds, WATER_DRIFT.longestMilliseconds));
+      state.driftTimers.add(handle);
+    }
+    driftAgain();
   }
 
   // Starts the water's layers once the recording is in (the stand-in if it
-  // can't load). On low quality only the first layer plays.
+  // can't load). Both layers play on every quality (low only drops the
+  // Cistern's echo): one layer alone was heard repeating every 7 seconds.
   function startWaterLayers(state) {
     if (ambience !== state) {
       return;
@@ -1542,10 +1659,7 @@ export function createFishingSounds(options) {
       synthSlosh(state, state.input);
       return;
     }
-    let layerCount = state.recipe.layers.length;
-    if (quality === "low") {
-      layerCount = 1;
-    }
+    const layerCount = state.recipe.layers.length;
     for (let index = 0; index < layerCount; index += 1) {
       startWaterLayer(state, state.recipe.layers[index], buffer, state.input);
     }
@@ -1638,7 +1752,7 @@ export function createFishingSounds(options) {
     output.gain.setValueAtTime(0, context.currentTime);
     output.gain.setTargetAtTime(1, context.currentTime, AMBIENCE_FADE_IN_SECONDS);
     output.connect(ambienceBus);
-    const state = { pondId: pondId, recipe: recipe, output: output, input: output, sources: [], nodes: [output], oddTimer: null };
+    const state = { pondId: pondId, recipe: recipe, output: output, input: output, sources: [], nodes: [output], oddTimer: null, driftTimers: new Set() };
     if (recipe.echo !== null && quality === "high") {
       state.input = makeEcho(state, recipe.echo, output);
     }
@@ -1668,6 +1782,10 @@ export function createFishingSounds(options) {
     const state = ambience;
     ambience = null;
     cancelTimer(state.oddTimer);
+    for (const handle of state.driftTimers) {
+      clearTimeout(handle);
+    }
+    state.driftTimers.clear();
     state.output.gain.cancelScheduledValues(context.currentTime);
     state.output.gain.setTargetAtTime(0, context.currentTime, FADE_OUT_SECONDS);
     releaseAfterFade(state.sources, state.nodes);
@@ -1870,8 +1988,10 @@ export function createFishingSounds(options) {
       return;
     }
     const panned = makePanner(voice, randomBetween(-0.8, 0.8), state.output);
-    const destination = makeFilter(voice, "lowpass", randomBetween(3000, 8000), 0.7, panned);
-    playDrop(voice, delaySeconds, randomBetween(1.5, 2.4), randomBetween(0.3, 0.8), destination);
+    const distant = far(randomBetween(WEATHER_SOUND.plinkMetres[0], WEATHER_SOUND.plinkMetres[1]));
+    const level = makeGain(voice, distant.gain, panned);
+    const destination = makeFilter(voice, "lowpass", Math.min(distant.cutoff, randomBetween(3000, 8000)), 0.7, level);
+    playDrop(voice, delaySeconds, randomBetween(1.5, 2.4), randomBetween(WEATHER_SOUND.plinkLevel[0], WEATHER_SOUND.plinkLevel[1]), destination);
     releaseIfSilent(voice);
   }
 
@@ -1982,12 +2102,47 @@ export function createFishingSounds(options) {
     ambiencePlayer.setEnabled(isEnabled);
   }
 
-  // Lets go of every one-shot sounding and cancels every pending cue.
+  // Lets go of every one-shot sounding and cancels every pending cue. The
+  // one-shots fade out first (the effects and weather buses dip to
+  // silence, thunder more slowly) and are let go a moment later, when
+  // they're silent, so nothing stops with a click; then the buses come
+  // back up for whatever plays next.
   function stopAllVoices() {
-    for (const voice of Array.from(voices)) {
-      releaseVoice(voice);
-    }
     cancelAllTimers();
+    const fading = Array.from(voices);
+    voices.clear();
+    if (fading.length === 0) {
+      return;
+    }
+    if (context === null || context.state !== "running" || effectsBus === null) {
+      for (const voice of fading) {
+        releaseVoice(voice);
+      }
+      return;
+    }
+    const now = context.currentTime;
+    effectsBus.gain.cancelScheduledValues(now);
+    effectsBus.gain.setTargetAtTime(0, now, VOICE_FADE_SECONDS);
+    weatherBus.gain.cancelScheduledValues(now);
+    weatherBus.gain.setTargetAtTime(0, now, THUNDER_FADE_SECONDS);
+    isStopping = true;
+    // Lets go of the faded one-shots and brings the buses back.
+    function release() {
+      pendingReleases.delete(handle);
+      for (const voice of fading) {
+        releaseVoice(voice);
+      }
+      isStopping = false;
+      if (context !== null && context.state !== "closed") {
+        const later = context.currentTime;
+        effectsBus.gain.cancelScheduledValues(later);
+        effectsBus.gain.setTargetAtTime(1, later, 0.01);
+        weatherBus.gain.cancelScheduledValues(later);
+        weatherBus.gain.setTargetAtTime(1, later, 0.01);
+      }
+    }
+    const handle = setTimeout(release, VOICE_RELEASE_MILLISECONDS);
+    pendingReleases.set(handle, release);
   }
 
   // Fades out and lets go of everything the pond plays: its water, its
@@ -2011,6 +2166,8 @@ export function createFishingSounds(options) {
       stopAmbience();
     }
     wantedPond = pondId;
+    cancelRest();
+    resumeContext();
     if (lastWeatherPond !== pondId) {
       lastWeatherPond = pondId;
       wantedWeather = { rainLevel: 0, storm: false, gust: 0 };
@@ -2036,6 +2193,7 @@ export function createFishingSounds(options) {
     pauseDelivered();
     wantedDelivered = null;
     stopPondSounds();
+    restSoon();
   }
 
   // Turns every fishing sound on or off. Off fades the master out and lets
@@ -2080,7 +2238,7 @@ export function createFishingSounds(options) {
     }
   }
 
-  // "high" or "low". Low plays one water layer, no echo, half the drips and
+  // "high" or "low". Low plays no echo, half the drips and
   // bubbles, a third of the rain drops and fewer sounds at once. Restarts
   // the pond's water if it's playing, so the change is heard.
   function setQuality(qualityName) {
@@ -2114,20 +2272,40 @@ export function createFishingSounds(options) {
   // keys anywhere on the page already do this once sound is on.)
   function unlock() {
     ensureContext();
-    resumeContext();
+    resumeContext(true);
   }
 
   // Rests the audio while the tab is hidden (isHidden true) and wakes it
   // after.
+  // The sound fades out first and the audio rests once the fade is done
+  // (suspending at once would freeze it mid-sound); shown again, it fades
+  // back in.
   function suspend(isHidden) {
     if (context === null) {
       return;
     }
+    if (hideTimer !== null) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
     if (isHidden === true) {
       if (context.state === "running") {
-        callQuietly(context, "suspend");
+        if (masterGain !== null) {
+          masterGain.gain.cancelScheduledValues(context.currentTime);
+          masterGain.gain.setTargetAtTime(0, context.currentTime, HIDE_FADE_SECONDS);
+        }
+        hideTimer = setTimeout(function suspendWhenFaded() {
+          hideTimer = null;
+          if (context !== null && context.state === "running") {
+            callQuietly(context, "suspend");
+          }
+        }, HIDE_SUSPEND_MILLISECONDS);
       }
       return;
+    }
+    if (masterGain !== null && context.state !== "closed") {
+      masterGain.gain.cancelScheduledValues(context.currentTime);
+      masterGain.gain.setTargetAtTime(masterLevel(), context.currentTime, 0.05);
     }
     resumeContext();
   }
@@ -2172,6 +2350,11 @@ export function createFishingSounds(options) {
     }
     stopPondSounds();
     releaseAllNow();
+    cancelRest();
+    if (hideTimer !== null) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
     isDisposed = true;
     removeGestureListeners();
     effectsPlayer.dispose();

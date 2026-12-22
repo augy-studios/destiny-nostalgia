@@ -7,6 +7,13 @@ import { isLargeWeight } from "./rules.js";
 
 export const JOURNAL_STORAGE_KEY = "destinycorridors.fishing.journal";
 const BROKEN_STORAGE_KEY = "destinycorridors.fishing.journal.broken";
+// A copy of each fish's firstWeather, kept under its own key: a tab still
+// running the game from before the weather rewrites the journal without
+// the field it doesn't know, but never touches this key, so the weather
+// comes back on the next load. Each entry is { weather, firstCaughtAt }; it
+// only counts for a fish whose firstCaughtAt still matches (the journal
+// may have been started over since).
+export const JOURNAL_WEATHER_STORAGE_KEY = "destinycorridors.fishing.journalWeather";
 
 // How each badge is earned. kind "species" counts different fish from the
 // listed rarities and ponds, "total" counts every catch, "large" counts fish
@@ -201,6 +208,43 @@ export function createJournal({ storage } = {}) {
       return;
     }
     data = cleaned;
+    restoreWeather();
+  }
+
+  // Fills in any firstWeather the journal lost from the separate copy
+  // (JOURNAL_WEATHER_STORAGE_KEY). Anything unreadable there is ignored.
+  function restoreWeather() {
+    let saved = null;
+    try {
+      saved = JSON.parse(store.getItem(JOURNAL_WEATHER_STORAGE_KEY));
+    } catch (error) {
+      saved = null;
+    }
+    if (!isPlainObject(saved)) {
+      return;
+    }
+    for (const fishId of Object.keys(data.fish)) {
+      const entry = data.fish[fishId];
+      const copy = saved[fishId];
+      if (entry.firstWeather !== null || !isPlainObject(copy)) {
+        continue;
+      }
+      if (copy.firstCaughtAt === entry.firstCaughtAt) {
+        entry.firstWeather = weatherOrNull(copy.weather);
+      }
+    }
+  }
+
+  // Writes the separate copy of every known firstWeather.
+  function saveWeather() {
+    const copies = {};
+    for (const fishId of Object.keys(data.fish)) {
+      const entry = data.fish[fishId];
+      if (entry.firstWeather !== null) {
+        copies[fishId] = { weather: entry.firstWeather, firstCaughtAt: entry.firstCaughtAt };
+      }
+    }
+    store.setItem(JOURNAL_WEATHER_STORAGE_KEY, JSON.stringify(copies));
   }
 
   // Writes the journal. If that fails the journal stays in memory and canSave() turns false.
@@ -211,6 +255,7 @@ export function createJournal({ storage } = {}) {
     }
     try {
       store.setItem(JOURNAL_STORAGE_KEY, JSON.stringify(data));
+      saveWeather();
       isSaveWorking = true;
     } catch (error) {
       isSaveWorking = false;
@@ -226,7 +271,7 @@ export function createJournal({ storage } = {}) {
 
   // Another tab changed the journal: read it again and tell the listeners.
   function handleStorageEvent(event) {
-    if (event.key !== JOURNAL_STORAGE_KEY && event.key !== null) {
+    if (event.key !== JOURNAL_STORAGE_KEY && event.key !== JOURNAL_WEATHER_STORAGE_KEY && event.key !== null) {
       return;
     }
     load();
@@ -408,6 +453,7 @@ export function createJournal({ storage } = {}) {
       if (store !== null && !isReadOnly) {
         try {
           store.removeItem(JOURNAL_STORAGE_KEY);
+          store.removeItem(JOURNAL_WEATHER_STORAGE_KEY);
         } catch (error) {
           isSaveWorking = false;
         }

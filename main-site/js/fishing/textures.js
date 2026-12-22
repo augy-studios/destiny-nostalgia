@@ -708,6 +708,36 @@ function paintCloud(seed) {
   return canvas;
 }
 
+// A soft round puff of spray for sprites: a few overlapping blobs inside a
+// radial fade, so its edges are always clear (unlike the tiling mist).
+function paintPuff(seed) {
+  const canvas = newCanvas(128, 128);
+  const context = canvas.getContext("2d");
+  const random = painterRandom(seed);
+  for (let blob = 0; blob < 7; blob += 1) {
+    const centreX = 64 + (random() - 0.5) * 34;
+    const centreY = 64 + (random() - 0.5) * 26;
+    const radius = 26 + random() * 18;
+    const gradient = context.createRadialGradient(centreX, centreY, 0, centreX, centreY, radius);
+    gradient.addColorStop(0, "rgba(255,255,255,0.5)");
+    gradient.addColorStop(0.55, "rgba(255,255,255,0.22)");
+    gradient.addColorStop(1, "rgba(255,255,255,0)");
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.arc(centreX, centreY, radius, 0, Math.PI * 2);
+    context.fill();
+  }
+  // Fade the whole puff out well before the edge of the square.
+  context.globalCompositeOperation = "destination-in";
+  const edge = context.createRadialGradient(64, 64, 20, 64, 64, 62);
+  edge.addColorStop(0, "rgba(0,0,0,1)");
+  edge.addColorStop(1, "rgba(0,0,0,0)");
+  context.fillStyle = edge;
+  context.fillRect(0, 0, 128, 128);
+  context.globalCompositeOperation = "source-over";
+  return canvas;
+}
+
 // A light shaft: a soft vertical beam, bright in the middle, fading out at
 // the sides and toward the bottom.
 function paintLightShaft() {
@@ -818,6 +848,10 @@ export function createTextureKit(THREE, quality, maximumAnisotropy) {
       const texture = wrap(cachedCanvas("mist/" + seed, function paint() { return paintMist(seed); }), true);
       texture.colorSpace = "";
       return texture;
+    },
+    // A soft round puff of spray for sprites (white; fades out at its edges).
+    puff(seed) {
+      return wrap(cachedCanvas("puff/" + seed, function paint() { return paintPuff(seed); }), false);
     },
     // A cumulus sprite (white; tint with the material colour).
     cloud(seed) {
