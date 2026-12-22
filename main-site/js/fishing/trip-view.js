@@ -37,13 +37,15 @@ export function tripSentence(trip) {
   return `${tripText(trip)} at ${tripPlaceInSentence(trip)}.${perfectText}`;
 }
 
-// The list of fish caught, as HTML.
+// The list of fish caught, as HTML. Each has its picture (made by
+// scripts/draw-fish-pictures.mjs) once showPictures() has loaded it, and a plain
+// fish in its rarity's colour until then or without a connection.
 export function tripListHtml(trip) {
   const items = kindsOf(trip)
     .map((kind) => {
       return `
         <li class="fishing-trip-fish">
-          <span class="fishing-trip-picture">${fishGlyphMarkup(kind.rarity.glow)}</span>
+          <span class="fishing-trip-picture"><img data-picture="/images/fishing/fish/${escapeHtml(kind.id)}.png" alt="" width="192" height="120">${fishGlyphMarkup(kind.rarity.glow)}</span>
           <span class="fishing-trip-name">${escapeHtml(kind.name)}<span class="fishing-trip-rarity">${escapeHtml(kind.rarity.name)}, heaviest ${escapeHtml(formatWeight(kind.heaviestKilograms))}</span></span>
           <span class="fishing-trip-count">&times;${kind.count}</span>
         </li>`;

@@ -7,6 +7,7 @@
 // decides anything about the fishing itself: the session owns every rule.
 
 import { PONDS, fishById, hasVexWeather, pondById, rarityById } from "./fish-data.js";
+import { canVibrate, vibrate } from "./haptics.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { releasePictures, showPictures } from "../image-blob.js";
@@ -168,6 +169,10 @@ export function createPondView(element, { session, journal, getScene, options, g
   const menuLinks = element.querySelectorAll(".fishing-menu-pond");
   const relaxedSwitch = element.querySelector("[data-relaxed]");
   const companySwitch = element.querySelector("[data-company]");
+  const vibrationSwitch = element.querySelector("[data-vibration]");
+  // No switch for it on a device that can't.
+  vibrationSwitch.hidden = !canVibrate();
+  element.querySelector("[data-vibration-help]").hidden = !canVibrate();
   const toggleHolder = element.querySelector(".fishing-sound-holder");
   const feedElement = element.querySelector(".fishing-feed");
   const cardElement = element.querySelector(".fishing-card");
@@ -237,6 +242,11 @@ export function createPondView(element, { session, journal, getScene, options, g
                     <span>See everyone at the pond</span>
                   </button>
                   <p class="fishing-menu-help" id="${menuId}Company">Turn it off to only see your party.</p>
+                  <button class="fishing-relaxed" type="button" role="switch" aria-checked="false" aria-describedby="${menuId}Vibration" data-vibration>
+                    <span class="fishing-switch-track" aria-hidden="true"><span class="fishing-switch-thumb"></span></span>
+                    <span>Vibration</span>
+                  </button>
+                  <p class="fishing-menu-help" id="${menuId}Vibration" data-vibration-help>Your phone buzzes when a fish bites and when you catch one.</p>
                   <div class="fishing-music-holder"></div>
                 </div>
                 <div class="fishing-menu-links">
@@ -807,6 +817,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     const saved = options.get();
     relaxedSwitch.setAttribute("aria-checked", String(saved.relaxedHook === true));
     companySwitch.setAttribute("aria-checked", String(saved.company === "everyone"));
+    vibrationSwitch.setAttribute("aria-checked", String(saved.vibration === true));
   }
 
   // Lets go of a held press (pointer or keyboard), telling the session.
@@ -1007,6 +1018,14 @@ export function createPondView(element, { session, journal, getScene, options, g
     onCompanyChoice();
   }
 
+  // The "Vibration" switch was pressed. Turning it on gives a tick to feel.
+  function handleVibrationClick() {
+    const isOn = vibrationSwitch.getAttribute("aria-checked") !== "true";
+    options.set({ vibration: isOn });
+    drawSwitches();
+    vibrate("tap");
+  }
+
   // Party: a pond in the menu takes everybody there instead of following
   // the link.
   function handlePartyPondClick(event) {
@@ -1109,6 +1128,7 @@ export function createPondView(element, { session, journal, getScene, options, g
   pondButton.addEventListener("click", handlePondButtonClick);
   relaxedSwitch.addEventListener("click", handleRelaxedClick);
   companySwitch.addEventListener("click", handleCompanyClick);
+  vibrationSwitch.addEventListener("click", handleVibrationClick);
   if (party !== null) {
     menuElement.addEventListener("click", handlePartyPondClick);
     element.querySelector("[data-lobby]").addEventListener("click", party.onLobby);

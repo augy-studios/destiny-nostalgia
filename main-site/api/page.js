@@ -31,7 +31,7 @@ const SITE_NAME = "UwU Apps";
 // Every shared score and fishing trip gets a picture of its own
 // (api/score/picture.js). Raise the version when the pictures' look changes,
 // so chat apps and the edge ask for them afresh.
-const SCORE_PICTURE_VERSION = 2;
+const SCORE_PICTURE_VERSION = 3;
 const DEFAULT_IMAGE = `${SITE_ADDRESS}/DCT-main-v2.png`;
 const LONGEST_DESCRIPTION = 200;
 

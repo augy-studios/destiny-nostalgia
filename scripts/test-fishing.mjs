@@ -851,6 +851,9 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   for (const required of ["fish-data.js", "rules.js", "focus-meter.js", "session.js", "journal.js", "party-wire.js"]) {
     assert.ok(files.includes(required), required + " exists");
   }
+  for (const fish of FISH) {
+    assert.ok(existsSync(join(siteFolder, "images/fishing/fish", fish.id + ".png")), fish.id + " has a picture: run scripts/draw-fish-pictures.mjs");
+  }
   const readme = readFileSync(join(siteFolder, "vendor/three/README.md"), "utf8");
   const exportText = readme.split("## Exports")[1].split("\n").slice(1).join(" ");
   const exportNames = new Set(exportText.match(/[A-Za-z0-9_]+/g).filter((word) => { return /^[A-Z]/.test(word); }));

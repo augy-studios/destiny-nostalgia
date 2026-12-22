@@ -371,7 +371,7 @@ export function tripCard(trip) {
       return entry.id === caught.id;
     });
     const rank = rarityIds.indexOf(fish.rarity);
-    return { name: fish.name, colour: RARITIES[rank].glow, rank, count: caught.count, heaviestKilograms: caught.heaviestKilograms };
+    return { id: fish.id, name: fish.name, colour: RARITIES[rank].glow, rank, count: caught.count, heaviestKilograms: caught.heaviestKilograms };
   });
   // The rarest first, then the ones caught most.
   kinds.sort((first, second) => {

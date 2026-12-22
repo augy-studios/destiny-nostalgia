@@ -372,6 +372,21 @@ another pond from the pond menu. The messages are in `party-wire.js`.
 `pond-company.js` puts the party and strangers at the same pond together: the
 party's places come first, and somebody who is in both is shown once.
 
+### Pictures of the fish
+
+`images/fishing/fish/<id>.png` holds a small picture of every fish, for the trip
+summary, the page behind a shared trip and its share picture. After adding a fish
+or changing how one looks, run `node scripts/draw-fish-pictures.mjs` from the
+repository's root and raise `SCORE_PICTURE_VERSION` in `api/page.js`. The journal
+and the catch card draw theirs live from the 3D model.
+
+### Vibration
+
+`js/fishing/haptics.js` buzzes the phone for every press, a bite, a hook, a miss
+and a catch (longer the rarer it is), and ticks for every other button. It needs
+`navigator.vibrate`, which Android browsers have and Safari doesn't, so nothing
+happens on an iPhone. The switch is in the pond menu, shown only where it works.
+
 ### Asking for a name
 
 `js/name-prompt.js` asks for a leaderboard name before a game starts, before

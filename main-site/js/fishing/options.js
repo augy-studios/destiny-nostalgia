@@ -3,13 +3,14 @@
 //   relaxedHook   more time to hook a fish
 //   company       whose rods are seen at a pond: "everyone" there, or only the
 //                 player's "party"
+//   vibration     short vibrations, on phones that can (haptics.js)
 
 const STORAGE_KEY = "destinycorridors.fishing.options";
 export const COMPANY_CHOICES = ["everyone", "party"];
 
 // Reads the saved options. Anything unreadable gives the defaults.
 function readOptions() {
-  const options = { relaxedHook: false, company: "everyone" };
+  const options = { relaxedHook: false, company: "everyone", vibration: true };
   try {
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY));
     if (saved !== null && typeof saved === "object") {
@@ -18,6 +19,9 @@ function readOptions() {
       }
       if (COMPANY_CHOICES.includes(saved.company)) {
         options.company = saved.company;
+      }
+      if (saved.vibration === false) {
+        options.vibration = false;
       }
     }
   } catch (error) {
@@ -66,6 +70,9 @@ export const fishingOptions = {
     }
     if (COMPANY_CHOICES.includes(changes.company)) {
       next.company = changes.company;
+    }
+    if (typeof changes.vibration === "boolean") {
+      next.vibration = changes.vibration;
     }
     current = next;
     try {

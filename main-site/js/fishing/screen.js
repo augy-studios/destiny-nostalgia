@@ -17,6 +17,7 @@ import { createPondCompany } from "./pond-company.js";
 import { sharedClock } from "./shared-clock.js";
 import { createJournal } from "./journal.js";
 import { TIMINGS, WEIGHT } from "./rules.js";
+import { tickOnClicks, vibrate } from "./haptics.js";
 import { createFishingMusic } from "./fishing-music.js";
 import { createFishingSounds, soundFiles } from "./fishing-sounds.js";
 import { createPondView } from "./pond-view.js";
@@ -458,6 +459,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       }
     });
     listen("charge-start", function onChargeStart() {
+      vibrate("tap");
       callScene("startCharge");
       company.tell("charge");
     });
@@ -476,6 +478,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       }
       company.tell("cast", castTarget);
       sounds.play("cast");
+      vibrate("cast");
     });
     listen("line-out", function onLineOut() {
       sounds.play("plop");
@@ -484,6 +487,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       callScene("bite");
       company.tell("bite");
       sounds.play("bite");
+      vibrate("bite");
     });
     listen("hook", function onHook(details) {
       callScene("hook", details.quality);
@@ -491,14 +495,19 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       sounds.play("hook");
       if (details.quality === "perfect") {
         sounds.play("perfect");
+        vibrate("perfect");
+      } else {
+        vibrate("hook");
       }
     });
     listen("empty", function onEmpty(details) {
       callScene("emptyHook", details.reason);
       company.tell("empty");
       sounds.play("miss");
+      vibrate("miss");
     });
     listen("reel-in", function onReelIn() {
+      vibrate("tap");
       callScene("reelIn");
       company.tell("reel");
     });
@@ -519,6 +528,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       company.tell("land", { fishId: details.catchRecord.fishId, weightKilograms: details.catchRecord.weightKilograms, isPerfect: details.catchRecord.isPerfect === true });
       sounds.play("land");
       sounds.playCatch(details.catchRecord.rarity);
+      vibrate(`catch-${details.catchRecord.rarity}`);
       if (pendingCatch !== null) {
         pondView.announceCatch(pendingCatch);
       }
@@ -527,6 +537,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       callScene("pickUpFish");
       company.tell("pickup");
       sounds.play("pickup");
+      vibrate("pickup");
       if (pendingCatch !== null) {
         pondView.showResult(pendingCatch);
         pendingCatch = null;
@@ -771,7 +782,9 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     leavePond();
     hideAll();
     currentPondId = null;
+    releasePictures(tripElement);
     tripElement.innerHTML = sharedTripHtml(readTrip(code));
+    showPictures(tripElement);
     tripElement.hidden = false;
     moveFocus(tripElement.querySelector(".page-title"));
   }
@@ -1014,9 +1027,14 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       root.removeEventListener(eventName, music.unlock);
     }
     music.dispose();
+    stopTicking();
     releasePictures(root);
     root.innerHTML = "";
   }
+
+  // Every other button ticks too. The fishing button and Pick up have moments
+  // of their own above.
+  const stopTicking = tickOnClicks(root, ".fishing-action, .fishing-pickup");
 
   if (party === null) {
     showRoute(routeParts);

@@ -613,28 +613,103 @@ function makeShardBody(THREE, columns, rows) {
   return geometry;
 }
 
-// Thin pale cracks of lightning in the haze beside the Shard, which stand
-// still. `points` run from top to bottom.
-function makeLightningCracks(THREE, random) {
-  const cracks = [];
-  for (const bolt of [
-    { from: [0.115, 0.79], to: [0.03, 0.36], width: 0.011 },
-    { from: [0.16, 0.72], to: [0.115, 0.42], width: 0.008 },
-  ]) {
+// The lightning that never stops round the Shard's torn tip, whatever the
+// weather: places it jumps from, on the underside of the shell, and where it
+// comes down behind the town. All in the Shard's picture, [across, up].
+const BOLT_PLACES = [
+  { from: [0.115, 0.79], to: [0.03, 0.34], width: 0.012 },
+  { from: [0.16, 0.72], to: [0.115, 0.36], width: 0.01 },
+  { from: [0.07, 0.86], to: [-0.005, 0.38], width: 0.009 },
+  { from: [0.2, 0.74], to: [0.165, 0.34], width: 0.01 },
+  { from: [0.135, 0.76], to: [0.075, 0.33], width: 0.012 },
+  { from: [0.24, 0.76], to: [0.2, 0.36], width: 0.009 },
+];
+// How many strike at a time, and how long each lasts (seconds).
+const BOLTS_AT_ONCE = 2;
+const BOLT_SECONDS = [0.9, 1.3];
+
+// One jagged bolt with its forks, from top to bottom: a bright core in a wide
+// pale glow.
+function makeShardBolt(THREE, random, place) {
+  const ribbons = [];
+
+  // A bent line between two places, `sway` out of true.
+  function bentLine(from, to, steps, sway) {
     const points = [];
-    const steps = 9;
     for (let step = 0; step <= steps; step += 1) {
       const share = step / steps;
+      const loose = sway * Math.min(1, step);
       points.push([
-        bolt.from[0] + (bolt.to[0] - bolt.from[0]) * share + (random() - 0.5) * 0.016,
-        bolt.from[1] + (bolt.to[1] - bolt.from[1]) * share + (random() - 0.5) * 0.014,
+        from[0] + (to[0] - from[0]) * share + (random() - 0.5) * loose,
+        from[1] + (to[1] - from[1]) * share + (random() - 0.5) * loose * 0.9,
       ]);
     }
-    cracks.push(makeRibbon(THREE, points, bolt.width, 0, [1, 1, 1], steps * 2));
-    const fork = points[4];
-    cracks.push(makeRibbon(THREE, [fork, [fork[0] + 0.012, fork[1] - 0.05], [fork[0] + 0.008, fork[1] - 0.09], [fork[0] + 0.02, fork[1] - 0.14]], bolt.width * 0.6, 0, [1, 1, 1], 6));
+    return points;
   }
-  return joinGeometries(THREE, cracks);
+
+  // Adds a line's glow and its core.
+  function pushLine(points, width, nearer) {
+    const steps = (points.length - 1) * 2;
+    ribbons.push(makeRibbon(THREE, points, width * 3.6, nearer, [0.5, 0.66, 0.95], steps));
+    ribbons.push(makeRibbon(THREE, points, width, nearer + 2, [1, 1, 1], steps));
+  }
+
+  const main = bentLine(place.from, place.to, 11, 0.02);
+  pushLine(main, place.width, 0);
+  for (const root of [3, 5, 8]) {
+    const side = Math.sign(random() - 0.4);
+    const tip = [main[root][0] + side * (0.018 + random() * 0.024), main[root][1] - 0.09 - random() * 0.1];
+    pushLine(bentLine(main[root], tip, 4, 0.011), place.width * 0.55, 0);
+  }
+  return ribbons;
+}
+
+// Hangs the bolts, and returns animate(clockSeconds), which keeps two striking
+// at any time, each at its own pace. With the clock at 0 (reduced motion) two
+// of them stand still.
+function addShardLightning(THREE, group, random) {
+  const bolts = [];
+  for (const place of BOLT_PLACES) {
+    // The glow is drawn first and the core over it: a geometry keeps its order.
+    const lines = makeShardBolt(THREE, random, place);
+    const glows = lines.filter((line, index) => {
+      return index % 2 === 0;
+    });
+    const cores = lines.filter((line, index) => {
+      return index % 2 === 1;
+    });
+    const meshes = [];
+    for (const [parts, strength] of [[glows, 0.3], [cores, 0.95]]) {
+      const material = new THREE.MeshBasicMaterial({ color: "#ffffff", vertexColors: true, transparent: true, opacity: strength, depthWrite: false, fog: false, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(joinGeometries(THREE, parts), material);
+      mesh.renderOrder = -1;
+      mesh.visible = false;
+      group.add(mesh);
+      meshes.push({ mesh, material, strength });
+    }
+    bolts.push(meshes);
+  }
+
+  return function animate(clockSeconds) {
+    for (let index = 0; index < bolts.length; index += 1) {
+      // Every other bolt belongs to the same turn-taking group.
+      const lane = index % BOLTS_AT_ONCE;
+      const laneSize = bolts.length / BOLTS_AT_ONCE;
+      const turns = clockSeconds / BOLT_SECONDS[lane] + lane * 0.4;
+      const inTurn = turns - Math.floor(turns);
+      const isShown = Math.floor(turns) % laneSize === Math.floor(index / BOLTS_AT_ONCE);
+      let bright = 1;
+      if (clockSeconds > 0) {
+        // It flares up, trembles, and is nearly gone when the next one comes.
+        const tremble = 0.5 + 0.5 * Math.sin(clockSeconds * 23 + index * 2.1) * Math.sin(clockSeconds * 9.7 + index);
+        bright = smoothStep(0, 0.08, inTurn) * (1 - 0.7 * smoothStep(0.45, 1, inTurn)) * (0.7 + 0.3 * tremble);
+      }
+      for (const part of bolts[index]) {
+        part.mesh.visible = isShown;
+        part.material.opacity = part.strength * bright;
+      }
+    }
+  };
 }
 
 // Turns every normal of a geometry toward the player and out of the sun, so
@@ -689,10 +764,9 @@ function addShardOfTheTraveler(THREE, context) {
   keepCardNormals(material);
   group.add(new THREE.Mesh(geometry, material));
 
-  const glow = new THREE.MeshBasicMaterial({ color: "#f4f9ff", transparent: true, opacity: 0.6, depthWrite: false, fog: false, side: THREE.DoubleSide });
-  const lightning = new THREE.Mesh(makeLightningCracks(THREE, random), glow);
-  lightning.renderOrder = -1;
-  group.add(lightning);
+  const animate = addShardLightning(THREE, group, random);
+  animate(0);
+  context.extras.animate = animate;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1091,7 +1165,8 @@ function addPylons(THREE, context) {
 }
 
 // Adds everything far behind the Trostland (see the top of this file).
-// Nothing here moves, so reduced motion needs no special case.
+// Only the lightning moves, and it stands still when the clock does (reduced
+// motion).
 export function addEdzBackdrop(THREE, context) {
   addShardOfTheTraveler(THREE, context);
   addGreenHill(THREE, context);

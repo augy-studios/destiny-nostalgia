@@ -83,8 +83,11 @@
   gap: 8px 24px;
 }
 .fishing-trip-fish { display: flex; align-items: center; gap: 12px; }
-.fishing-trip-picture { flex: none; width: 44px; display: grid; place-items: center; padding: 6px; border-radius: 8px; background: #10191d; }
-.fishing-trip-picture .fishing-glyph { width: 100%; height: auto; }
+.fishing-trip-picture { flex: none; width: 72px; aspect-ratio: 8 / 5; display: grid; place-items: center; padding: 3px; border-radius: 8px; background: #10191d; }
+.fishing-trip-picture img { width: 100%; height: auto; }
+.fishing-trip-picture .fishing-glyph { width: 32px; height: auto; }
+.fishing-trip-picture img[data-picture-state="ready"] + .fishing-glyph,
+.fishing-trip-picture img:not([data-picture-state="ready"]) { display: none; }
 .fishing-trip-name { flex: 1; min-width: 0; font-weight: 800; overflow-wrap: anywhere; }
 .fishing-trip-rarity { display: block; font-weight: 400; font-size: 0.85rem; color: var(--muted-strong); }
 .fishing-trip-count { font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -232,6 +235,7 @@
   cursor: pointer;
   text-align: left;
 }
+.fishing-relaxed[hidden] { display: none; }
 .fishing-relaxed:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 6px; }
 .fishing-switch-track {
   position: relative;

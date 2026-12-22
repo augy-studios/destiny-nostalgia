@@ -55,6 +55,19 @@ async function logoAddress() {
   return keptLogo;
 }
 
+// The kinds of fish a card shows, each with its picture as a data: address
+// (made by scripts/draw-fish-pictures.mjs), or null when it has none.
+async function withFishPictures(kinds) {
+  return Promise.all(kinds.map(async (kind) => {
+    try {
+      const bytes = await readFile(new URL(`../../images/fishing/fish/${kind.id}.png`, import.meta.url));
+      return { ...kind, picture: `data:image/png;base64,${bytes.toString("base64")}` };
+    } catch {
+      return { ...kind, picture: null };
+    }
+  }));
+}
+
 // Makes text safe to put inside the SVG.
 function escapeText(text) {
   return String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -350,25 +363,33 @@ function roundsChart({ rounds, turnName }) {
   return svg;
 }
 
-// Fishing: a row for every kind of fish, in its rarity's colour, with how many
-// were caught and the heaviest.
+// Fishing: a row for every kind of fish, with its picture (or a plain fish) and
+// its name in its rarity's colour, how many were caught and the heaviest.
 function fishChart({ kinds, hiddenCount }) {
   let rowCount = kinds.length;
   if (hiddenCount > 0) {
     rowCount += 1;
   }
-  const rowHeight = Math.min(56, (CHART.bottom - CHART.top) / rowCount);
+  // Fewer kinds get bigger rows, and so bigger pictures.
+  const rowHeight = Math.min(88, (CHART.bottom - CHART.top) / rowCount);
+  const pictureHeight = rowHeight - 4;
+  const pictureWidth = pictureHeight * 1.6;
+  const nameLeft = CHART.left + pictureWidth + 14;
   let svg = "";
   kinds.forEach((kind, index) => {
     const y = CHART.top + rowHeight * (index + 0.5);
+    let picture = `<path transform="translate(${CHART.left + pictureWidth / 2 - 27} ${y - 17}) scale(0.85)" d="M4 20 C14 6 36 4 46 18 L60 6 L58 20 L60 34 L46 22 C36 36 14 34 4 20 Z" fill="${kind.colour}"/>`;
+    if (typeof kind.picture === "string") {
+      picture = `<image x="${CHART.left}" y="${y - pictureHeight / 2}" width="${pictureWidth}" height="${pictureHeight}" xlink:href="${kind.picture}"/>`;
+    }
     svg +=
-      `<path transform="translate(${CHART.left} ${y - 17}) scale(0.85)" d="M4 20 C14 6 36 4 46 18 L60 6 L58 20 L60 34 L46 22 C36 36 14 34 4 20 Z" fill="${kind.colour}"/>` +
-      textSvg(CHART.left + 70, y + 8, fittingSize(kind.name, 25, 320), 800, COLOURS.ink, kind.name) +
+      picture +
+      textSvg(nameLeft, y + 8, fittingSize(kind.name, 25, CHART.right - 160 - nameLeft), 800, kind.colour, kind.name) +
       textSvg(CHART.right - 108, y + 8, 25, 800, COLOURS.brand, `\u00d7${kind.count}`, "end") +
       textSvg(CHART.right, y + 8, 21, 500, COLOURS.muted, `${kind.heaviestKilograms.toFixed(1)} kg`, "end");
   });
   if (hiddenCount > 0) {
-    svg += textSvg(CHART.left + 70, CHART.top + rowHeight * (kinds.length + 0.5) + 8, 22, 500, COLOURS.muted, `and ${hiddenCount} more kinds`);
+    svg += textSvg(nameLeft, CHART.top + rowHeight * (kinds.length + 0.5) + 8, 22, 500, COLOURS.muted, `and ${hiddenCount} more kinds`);
   }
   return svg;
 }
@@ -425,6 +446,9 @@ export function pictureSvg(card, logo) {
 // that never draws one never waits for it.
 export async function pictureBytes(card) {
   const { Resvg } = await import("@resvg/resvg-js");
+  if (card.chart.kind === "fish") {
+    card.chart.kinds = await withFishPictures(card.chart.kinds);
+  }
   const drawing = new Resvg(pictureSvg(card, await logoAddress()), {
     font: { fontFiles: FONT_FILES, loadSystemFonts: false, defaultFontFamily: "Inter Share" },
   });
