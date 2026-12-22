@@ -1,7 +1,9 @@
 // The music that plays in the background of Destinillion and Fishing: whole
 // tracks from the uploaded soundtrack files (api/_lib/soundtrack.js), but only
 // the ones the Destiny games themselves play in orbit (Destinillion) or in a
-// place that has a pond (Fishing, js/games/soundtrack-places.js). Server side only.
+// place that has a pond (Fishing, js/games/soundtrack-places.js). While one of
+// Destiny's yearly events is on, both play that event's songs instead
+// (js/games/soundtrack-events.js). Server side only.
 //
 // The orbit list is the site owner's, from the video "10 Years of Destiny and
 // Destiny 2 Orbit Music". It holds every track in that video, uploaded or not:
@@ -15,6 +17,7 @@
 
 import { createHash } from "node:crypto";
 import { downloadObjectRange, rest } from "./supabase.js";
+import { eventAt, EVENTS } from "../../js/games/soundtrack-events.js";
 import { placesOfTrack, placeSlug, POND_PLACES, pondTrackIds, raidDestinationSlug } from "../../js/games/soundtrack-places.js";
 import { isMissingTable, SOUNDTRACK_BUCKET, SOUNDTRACK_TABLE } from "./soundtrack.js";
 
@@ -93,6 +96,21 @@ for (const place of POND_PLACES) {
   }
 }
 
+for (const event of EVENTS) {
+  for (const trackId of event.trackIds) {
+    WHOLE_TRACKS.add(trackId);
+  }
+}
+
+// The uploaded songs of the event that is on now. Empty when none is.
+async function eventTracks() {
+  const event = eventAt(Date.now());
+  if (event === null) {
+    return [];
+  }
+  return uploadedOf(event.trackIds);
+}
+
 // The rows of some tracks, or an empty list while migration 016 has not
 // been run.
 async function readRows(trackIds, columns) {
@@ -107,8 +125,13 @@ async function readRows(trackIds, columns) {
 }
 
 // Every orbit track that is uploaded, for the page to pick from:
-// [{ id, version, parts, gain, seconds }], in the order of ORBIT_TRACKS.
-export function orbitTracks() {
+// [{ id, version, parts, gain, seconds }], in the order of ORBIT_TRACKS. During
+// an event, that event's songs, if any of them is uploaded.
+export async function orbitTracks() {
+  const tracks = await eventTracks();
+  if (tracks.length > 0) {
+    return tracks;
+  }
   return uploadedOf(ORBIT_TRACKS);
 }
 
@@ -122,6 +145,10 @@ export async function pondTracks(slug) {
   });
   if (!isPond) {
     return null;
+  }
+  const songs = await eventTracks();
+  if (songs.length > 0) {
+    return songs;
   }
   const tracks = await surestOf(slug);
   const destination = raidDestinationSlug(slug);

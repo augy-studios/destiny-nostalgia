@@ -429,29 +429,29 @@ export const TRACK_PLACES = {
   "monument-of-triumph-20": { places: ["Duality"], isSure: true, kind: "combat" }, // Emperor's Cerebellum
   "monument-of-triumph-21": { places: ["Eliksni Quarter"], isSure: true, kind: "menu" }, // Velask, Kelekh
   "monument-of-triumph-22": { places: ["Seraph's Shield"], isSure: true, kind: "explore" }, // Evening Starset
-  "monument-of-triumph-2-01": { places: ["Tower"], isSure: false, kind: "menu" }, // Headless March
-  "monument-of-triumph-2-02": { places: ["Tower"], isSure: false, kind: "menu" }, // Sneaking Suspicion
-  "monument-of-triumph-2-03": { places: ["Tower"], isSure: false, kind: "menu" }, // Stygian Chorus
-  "monument-of-triumph-2-04": { places: ["Tower"], isSure: false, kind: "menu" }, // The Dawning Crystal
-  "monument-of-triumph-2-05": { places: ["Tower"], isSure: false, kind: "menu" }, // Fight Forever Together (Our Crimson Vow)
-  "monument-of-triumph-2-06": { places: ["Tower"], isSure: false, kind: "menu" }, // Eminence
-  "monument-of-triumph-2-07": { places: ["Tower"], isSure: false, kind: "menu" }, // Vernal Growth
-  "monument-of-triumph-2-08": { places: ["Tower"], isSure: false, kind: "menu" }, // Bombastique
-  "monument-of-triumph-2-09": { places: ["Tower"], isSure: false, kind: "menu" }, // New Day's Light
-  "monument-of-triumph-2-10": { places: ["Tower"], isSure: false, kind: "menu" }, // Will You Join My Fireteam
-  "monument-of-triumph-2-11": { places: ["Tower"], isSure: false, kind: "menu" }, // Light the Torch
-  "monument-of-triumph-2-12": { places: ["Tower"], isSure: false, kind: "menu" }, // The Halls Between
-  "monument-of-triumph-2-13": { places: ["Tower"], isSure: false, kind: "menu" }, // Making Merry
-  "monument-of-triumph-2-14": { places: ["Tower"], isSure: false, kind: "menu" }, // Champions' Anthem
-  "monument-of-triumph-2-15": { places: ["Tower"], isSure: false, kind: "menu" }, // Dance of the Departed
-  "monument-of-triumph-2-16": { places: ["Tower"], isSure: false, kind: "menu" }, // Gjallardoodles' Hymn
-  "monument-of-triumph-2-17": { places: ["Tower"], isSure: false, kind: "menu" }, // Victory In Our Grasp
-  "monument-of-triumph-2-18": { places: ["Tower"], isSure: false, kind: "menu" }, // Luminesce
-  "monument-of-triumph-2-19": { places: ["Tower"], isSure: false, kind: "menu" }, // Right Behind You
-  "monument-of-triumph-2-20": { places: ["Tower"], isSure: false, kind: "menu" }, // Eva's Cookbook
-  "monument-of-triumph-2-21": { places: ["Tower"], isSure: false, kind: "menu" }, // On the Podium
-  "monument-of-triumph-2-22": { places: ["Tower"], isSure: false, kind: "menu" }, // Bonfire Heart
-  "monument-of-triumph-2-23": { places: ["Tower"], isSure: false, kind: "menu" }, // Ancient Pumpkin Rituals
+  "monument-of-triumph-2-01": { places: ["Festival of the Lost"], isSure: true, kind: "menu" }, // Headless March
+  "monument-of-triumph-2-02": { places: ["Festival of the Lost"], isSure: true, kind: "menu" }, // Sneaking Suspicion
+  "monument-of-triumph-2-03": { places: ["Festival of the Lost"], isSure: true, kind: "menu" }, // Stygian Chorus
+  "monument-of-triumph-2-04": { places: ["The Dawning"], isSure: true, kind: "menu" }, // The Dawning Crystal
+  "monument-of-triumph-2-05": { places: ["Crimson Days"], isSure: true, kind: "menu" }, // Fight Forever Together (Our Crimson Vow)
+  "monument-of-triumph-2-06": { places: ["Solstice"], isSure: true, kind: "menu" }, // Eminence
+  "monument-of-triumph-2-07": { places: ["The Revelry"], isSure: true, kind: "menu" }, // Vernal Growth
+  "monument-of-triumph-2-08": { places: ["Festival of the Lost"], isSure: true, kind: "menu" }, // Bombastique
+  "monument-of-triumph-2-09": { places: ["The Dawning"], isSure: true, kind: "menu" }, // New Day's Light
+  "monument-of-triumph-2-10": { places: ["Crimson Days"], isSure: true, kind: "menu" }, // Will You Join My Fireteam
+  "monument-of-triumph-2-11": { places: ["Guardian Games"], isSure: true, kind: "menu" }, // Light the Torch
+  "monument-of-triumph-2-12": { places: ["Festival of the Lost"], isSure: true, kind: "menu" }, // The Halls Between
+  "monument-of-triumph-2-13": { places: ["The Dawning"], isSure: true, kind: "menu" }, // Making Merry
+  "monument-of-triumph-2-14": { places: ["Guardian Games"], isSure: true, kind: "menu" }, // Champions' Anthem
+  "monument-of-triumph-2-15": { places: ["Festival of the Lost"], isSure: true, kind: "menu" }, // Dance of the Departed
+  "monument-of-triumph-2-16": { places: ["The Dawning"], isSure: true, kind: "menu" }, // Gjallardoodles' Hymn
+  "monument-of-triumph-2-17": { places: ["Guardian Games"], isSure: true, kind: "menu" }, // Victory In Our Grasp
+  "monument-of-triumph-2-18": { places: ["Solstice"], isSure: true, kind: "menu" }, // Luminesce
+  "monument-of-triumph-2-19": { places: ["Festival of the Lost"], isSure: true, kind: "menu" }, // Right Behind You
+  "monument-of-triumph-2-20": { places: ["The Dawning"], isSure: true, kind: "menu" }, // Eva's Cookbook
+  "monument-of-triumph-2-21": { places: ["Guardian Games"], isSure: true, kind: "menu" }, // On the Podium
+  "monument-of-triumph-2-22": { places: ["Solstice"], isSure: true, kind: "menu" }, // Bonfire Heart
+  "monument-of-triumph-2-23": { places: ["Festival of the Lost"], isSure: true, kind: "menu" }, // Ancient Pumpkin Rituals
 };
 
 // The tags of a track: { places, isSure, kind }, or null when nobody knows.

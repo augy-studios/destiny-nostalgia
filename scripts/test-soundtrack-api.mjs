@@ -30,6 +30,7 @@ const clipRoute = (await import("../main-site/api/clip.js")).default;
 const orbitRoute = (await import("../main-site/api/orbit-music.js")).default;
 const { gainFor, ORBIT_TRACKS, PART_BYTES } = await import("../main-site/api/_lib/orbit-music.js");
 const { placeSlug, placesOfTrack, POND_PLACES, pondTrackIds, raidDestinationSlug, TRACK_PLACES } = await import("../main-site/js/games/soundtrack-places.js");
+const { eventAt, EVENTS } = await import("../main-site/js/games/soundtrack-events.js");
 const { PONDS } = await import("../main-site/js/fishing/fish-data.js");
 const imageRoute = (await import("../main-site/api/image.js")).default;
 const libraryRoute = (await import("../main-site/api/soundtrack.js")).default;
@@ -503,6 +504,61 @@ await check("track places: real tracks with sensible tags, and every pond's plac
     assert.ok(pondTrackIds(placeSlug(place)).length > 0, `${pond.id} has music to upload`);
   }
   assert.deepEqual(pondTrackIds("orbit"), [], "orbit has no pond");
+});
+
+await check("event music: the right songs on the right days, everywhere, and back again", async () => {
+  const known = new Set(TRACKS.map((track) => { return track.id; }));
+  for (const event of EVENTS) {
+    for (const id of event.trackIds) {
+      assert.ok(known.has(id), id);
+      assert.deepEqual(placesOfTrack(id).places, [event.name], id);
+    }
+  }
+  const nameAt = (day) => {
+    const event = eventAt(Date.parse(`${day}T12:00:00Z`));
+    return event === null ? null : event.name;
+  };
+  const days = {
+    "2026-06-19": null, "2026-06-20": "Solstice", "2026-07-20": "Solstice", "2026-07-21": null,
+    "2026-10-12": null, "2026-10-13": "Festival of the Lost", "2026-10-31": "Festival of the Lost", "2026-11-04": null,
+    "2026-11-30": null, "2026-12-01": "The Dawning", "2026-12-25": "The Dawning", "2027-01-05": "The Dawning", "2027-01-06": null,
+  };
+  for (const [day, name] of Object.entries(days)) {
+    assert.equal(nameAt(day), name, day);
+  }
+  const rowsBefore = new Map(database.rows);
+  const realNow = Date.now;
+  const slug = placeSlug("EDZ");
+  const songId = EVENTS[2].trackIds[0];
+  const pondId = pondTrackIds(slug).find((id) => { return placesOfTrack(id).isSure && !ORBIT_TRACKS.includes(id); });
+  const row = (id) => { return { offsets: [100, 400], duration_ms: 60000, levels: Array(60).fill(-24), track_id: id, storage_path: `event/${id}.mp3`, bytes: 4000 }; };
+  const idsOf = async (query) => { return (await callRoute(orbitRoute, { query })).body.tracks.map((track) => { return track.id; }); };
+  try {
+    database.rows.clear();
+    for (const id of [ORBIT_TRACKS[0], pondId]) {
+      database.rows.set(id, row(id));
+    }
+    Date.now = () => { return Date.parse("2026-12-25T12:00:00Z"); };
+    assert.deepEqual(await idsOf({}), [ORBIT_TRACKS[0]], "none of its songs is uploaded: the usual music");
+    assert.deepEqual(await idsOf({ place: slug }), [pondId]);
+    database.rows.set(songId, row(songId));
+    database.storage.set(`event/${songId}.mp3`, Buffer.alloc(4000, 7));
+    assert.deepEqual(await idsOf({}), [songId]);
+    assert.deepEqual(await idsOf({ place: slug }), [songId]);
+    assert.equal((await callRoute(orbitRoute, { query: { place: "nowhere" } })).status, 404);
+    const [song] = (await callRoute(orbitRoute, { query: {} })).body.tracks;
+    Date.now = () => { return Date.parse("2027-01-06T00:00:01Z"); };
+    assert.deepEqual(await idsOf({}), [ORBIT_TRACKS[0]]);
+    assert.deepEqual(await idsOf({ place: slug }), [pondId]);
+    assert.equal((await callRoute(orbitRoute, { query: { track: songId, version: song.version, part: "0" } })).status, 200, "a song that is still playing can finish");
+  } finally {
+    Date.now = realNow;
+    database.storage.delete(`event/${songId}.mp3`);
+    database.rows.clear();
+    for (const [id, kept] of rowsBefore) {
+      database.rows.set(id, kept);
+    }
+  }
 });
 
 await check("pond music: a place's own uploaded tracks, whole", async () => {

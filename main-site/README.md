@@ -943,6 +943,12 @@ site doesn't stop it (the hum and the effects do go quiet). A run left halfway
 leaves its music playing until another game starts (`js/play/game-start.js`) or
 it is switched off; a finished run fades it out.
 
+During one of Destiny's yearly events, Destinillion and every pond play that
+event's songs instead: Solstice (20 June to 20 July), Festival of the Lost (13
+October to 3 November) and The Dawning (1 December to 5 January). The dates and
+songs are in `js/games/soundtrack-events.js`; the server picks by its own clock,
+in UTC. With none of an event's songs uploaded, the usual music plays.
+
 Fishing plays the music of the place the pond is in with the same player
 (`js/fishing/fishing-music.js`), with 5 to 7 seconds between tracks and the same
 switch, which is in the pond menu. `TRACK_PLACES` in
