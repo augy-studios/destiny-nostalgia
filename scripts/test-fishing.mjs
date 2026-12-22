@@ -19,7 +19,9 @@ import { BEACH_LENGTH, BEACH_RISE, SHELF_DROP, SHORE_GLSL, beachHeight, nearLine
 import { NEW_TRIP_AFTER_MILLISECONDS, createTripLog, readTrip, tripCode, tripFishCount, tripPlaceText, tripText, tripTimeText } from "../main-site/js/fishing/trip.js";
 import { WATER_LEVEL, makeHeightField } from "../main-site/js/fishing/scene-terrain.js";
 import { WATER_EVENTS as SCENE_EVENTS, WATER_LOOKS, createWater, onWaterEvent, waterLookFor } from "../main-site/js/fishing/scene-water.js";
-import { FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, connectWeather, createWeather, flashOf, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
+import { createSharedClock } from "../main-site/js/fishing/shared-clock.js";
+import timeHandler from "../main-site/api/now.js";
+import { BLOCK_MILLISECONDS, FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, connectWeather, createWeather, flashOf, makePondWeatherPlan, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
 
 const rootFolder = join(dirname(fileURLToPath(import.meta.url)), "..");
 const siteFolder = join(rootFolder, "main-site");
@@ -1157,6 +1159,230 @@ if (process.argv.includes("--with-site")) {
   clock.advance(20000);
   disconnectBare();
   bare.stop();
+}
+{ // a pond's weather: the same for everybody, different at each pond, and no seam between its stretches
+  const start = Date.UTC(2026, 11, 22, 3, 20);
+  // Somebody who has been there since yesterday, and somebody who has just come.
+  const early = makePondWeatherPlan("edz");
+  weatherAt(early, start - 20 * 3600000);
+  for (let time = start; time < start + 13 * 3600000; time += 1234) {
+    const late = makePondWeatherPlan("edz");
+    assert.deepEqual(weatherAt(late, time), weatherAt(early, time));
+    time += 60000;
+  }
+  const phasesAt = function phasesAt(pondId) {
+    const plan = makePondWeatherPlan(pondId);
+    let text = "";
+    for (let time = start; time < start + 6 * 3600000; time += 60000) {
+      text += weatherAt(plan, time).phase[0];
+    }
+    return text;
+  };
+  assert.notEqual(phasesAt("edz"), phasesAt("nessus"));
+  assert.notEqual(phasesAt("edz"), phasesAt("throne-world"));
+  assert.notEqual(phasesAt("nessus"), phasesAt("throne-world"));
+  let rainy = 0;
+  let stormy = 0;
+  let looks = 0;
+  let hasTurned = false;
+  for (const pondId of ["edz", "nessus", "throne-world"]) {
+    const plan = makePondWeatherPlan(pondId);
+    const firstBlock = Math.floor(start / BLOCK_MILLISECONDS);
+    for (let block = firstBlock; block < firstBlock + 40; block += 1) {
+      const seam = block * BLOCK_MILLISECONDS;
+      let previous = weatherAt(plan, seam - 70000);
+      const windBefore = previous.wind.angle;
+      for (let time = seam - 69900; time <= seam + 70000; time += 100) {
+        const now = weatherAt(plan, time);
+        assert.equal(now.elapsedMilliseconds, time);
+        if (Math.abs(time - seam) < 60000) {
+          assert.equal(now.phase, "clear", "clear around a seam");
+        }
+        const turned = Math.hypot(Math.cos(now.wind.angle) * now.wind.strength - Math.cos(previous.wind.angle) * previous.wind.strength, Math.sin(now.wind.angle) * now.wind.strength - Math.sin(previous.wind.angle) * previous.wind.strength);
+        assert.ok(turned < 0.06, "the wind never snaps at a seam");
+        previous = now;
+      }
+      if (Math.abs(previous.wind.angle - windBefore) > 2) {
+        hasTurned = true;
+      }
+      for (let time = seam; time < seam + BLOCK_MILLISECONDS; time += 10000) {
+        const kind = weatherAt(plan, time).catchWeather;
+        looks += 1;
+        if (kind === "rain") {
+          rainy += 1;
+        }
+        if (kind === "storm") {
+          stormy += 1;
+        }
+      }
+    }
+    assert.ok(plan.blocks.size <= 3, "old stretches are let go");
+  }
+  assert.ok(hasTurned, "the wind doesn't always blow the same way");
+  assert.ok(rainy / looks > 0.15 && rainy / looks < 0.45, "it rains a fair share of the day: " + rainy / looks);
+  assert.ok(stormy / looks > 0.02 && stormy / looks < 0.15, "and storms now and then: " + stormy / looks);
+  // Thunder and lightning: found the same however the time is cut up, also across a seam.
+  const whole = [];
+  const cut = [];
+  const from = start - (start % BLOCK_MILLISECONDS) - 1800000;
+  thunderBetween(makePondWeatherPlan("nessus"), from, from + 8 * 3600000, function collect(event) { whole.push(event); });
+  const cutPlan = makePondWeatherPlan("nessus");
+  for (let time = from; time < from + 8 * 3600000; time += 700) {
+    thunderBetween(cutPlan, time, Math.min(time + 700, from + 8 * 3600000), function collect(event) { cut.push(event); });
+  }
+  assert.ok(whole.length > 5);
+  assert.deepEqual(cut, whole);
+  const strikes = [];
+  strikesBetween(cutPlan, from, from + 24 * 3600000, function collect(event) { strikes.push(event); });
+  assert.ok(strikes.length > 3);
+  for (const strike of strikes) {
+    assert.equal(weatherAt(cutPlan, strike.at).phase, "storm");
+    assert.equal(weatherAt(cutPlan, strike.at + 5).strike.seed, strike.seed);
+    assert.equal(weatherAt(cutPlan, strike.at + 5).strike.age, 5);
+  }
+}
+{ // two players at a pond: every strike and roll of thunder at the same moment, whenever they came
+  const plan = makePondWeatherPlan("throne-world");
+  let stormAt = Date.UTC(2026, 11, 22);
+  while (weatherAt(plan, stormAt).storminess < 1) {
+    stormAt += 1000;
+  }
+  const watch = function watch(arrivesAt) {
+    const clock = createFakeClock();
+    clock.advance(arrivesAt - clock.now());
+    const seen = { heard: [], announced: [], phases: [] };
+    const weather = createWeather({ pondId: "throne-world", clock });
+    for (const name of ["strike", "thunder"]) {
+      weather.on(name, function onEvent(event) {
+        seen.heard.push(name + " " + event.seed + " " + clock.now());
+      });
+    }
+    weather.on("phase", function onPhase(change) { seen.announced.push(change.announcement); seen.phases.push(change.to); });
+    weather.start();
+    return { clock, weather, seen };
+  };
+  const first = watch(stormAt - 120000);
+  const second = watch(stormAt);
+  assert.deepEqual(second.seen.announced, ["There's a storm here right now."]);
+  assert.equal(second.weather.currentState().phase, "storm", "straight into the storm");
+  first.clock.advance(120000);
+  first.seen.heard.length = 0;
+  first.clock.advance(10000);
+  second.clock.advance(10000);
+  first.seen.heard.length = 0;
+  second.seen.heard.length = 0;
+  first.clock.advance(600000);
+  second.clock.advance(600000);
+  assert.ok(first.seen.heard.length > 0);
+  assert.deepEqual(second.seen.heard, first.seen.heard);
+  assert.deepEqual(first.weather.currentState(), second.weather.currentState());
+  // A hidden tab misses what happened, and is back in step at once.
+  second.weather.pause();
+  assert.equal(second.clock.pendingCount(), 0);
+  second.seen.heard.length = 0;
+  first.clock.advance(5400000);
+  second.clock.advance(5400000);
+  second.weather.resume();
+  assert.ok(second.seen.heard.length <= 1, "no burst of thunder");
+  assert.deepEqual(second.weather.currentState(), first.weather.currentState());
+  first.seen.heard.length = 0;
+  first.clock.advance(4000);
+  second.clock.advance(4000);
+  first.seen.heard.length = 0;
+  second.seen.heard.length = 0;
+  first.clock.advance(3 * 3600000);
+  second.clock.advance(3 * 3600000);
+  assert.ok(first.seen.heard.length > 0);
+  assert.deepEqual(second.seen.heard, first.seen.heard);
+  first.weather.stop();
+  second.weather.stop();
+}
+{ // the shared time arrives late, and puts a clock that was ten minutes out right, either way
+  for (const wrongBy of [600000, -600000]) {
+    const clock = createFakeClock();
+    const plan = makePondWeatherPlan("edz");
+    let stormAt = Date.UTC(2026, 11, 22);
+    while (weatherAt(plan, stormAt).storminess < 1) {
+      stormAt += 1000;
+    }
+    clock.advance(stormAt - clock.now());
+    let offset = wrongBy;
+    const heard = [];
+    const weather = createWeather({ pondId: "edz", clock: { ...clock, now() { return clock.now() + offset; } } });
+    weather.on("strike", function onStrike(event) { heard.push(event.at); });
+    weather.start();
+    clock.advance(3000);
+    offset = 0;
+    clock.advance(1000);
+    heard.length = 0;
+    const from = clock.now();
+    clock.advance(100000);
+    const expected = [];
+    strikesBetween(plan, from, clock.now(), function collect(event) { expected.push(event.at); });
+    assert.deepEqual(heard, expected, "lightning on time again");
+    assert.deepEqual(weather.currentState(), weatherAt(plan, clock.now()));
+    weather.stop();
+  }
+}
+{ // the shared clock itself
+  let device = 5000000;
+  let steady = 0;
+  let asked = 0;
+  let wait = 100;
+  let isDown = false;
+  const siteAhead = 90000;
+  const pass = function pass(milliseconds) { device += milliseconds; steady += milliseconds; };
+  let siteOffset = siteAhead;
+  const clock = createSharedClock({
+    async askForTime() {
+      asked += 1;
+      if (isDown) {
+        throw new Error("offline");
+      }
+      pass(wait / 2);
+      const now = device + siteOffset;
+      pass(wait / 2);
+      wait = 100;
+      return now;
+    },
+    deviceNow() { return device; },
+    steadyNow() { return steady; },
+  });
+  assert.equal(clock.now(), device, "the device's own clock until the answer comes");
+  await Promise.all([clock.check(), clock.check()]);
+  assert.equal(asked, 1, "asked once for both");
+  assert.equal(clock.now(), device + siteAhead);
+  await clock.check();
+  assert.equal(asked, 1, "and not again for a while");
+  pass(31 * 60000);
+  wait = 2000;
+  await clock.check();
+  assert.equal(asked, 3, "a slow answer is asked for again");
+  assert.equal(clock.now(), device + siteAhead);
+  // The device puts its own clock right.
+  device += siteAhead;
+  siteOffset = 0;
+  await clock.check();
+  assert.equal(clock.now(), device);
+  // No connection: the last known time goes on, and it isn't asked for all the time.
+  isDown = true;
+  pass(31 * 60000);
+  asked = 0;
+  await clock.check();
+  await clock.check();
+  assert.equal(asked, 1);
+  assert.equal(clock.now(), device);
+  pass(31000);
+  await clock.check();
+  assert.equal(asked, 2);
+  // The server's side.
+  const reply = { headers: {}, setHeader(name, value) { this.headers[name] = value; }, status(code) { this.code = code; return this; }, json(body) { this.body = body; } };
+  timeHandler({ method: "GET" }, reply);
+  assert.equal(reply.code, 200);
+  assert.equal(reply.headers["Cache-Control"], "no-store");
+  assert.ok(Math.abs(reply.body.now - Date.now()) < 1000);
+  timeHandler({ method: "POST" }, reply);
+  assert.equal(reply.code, 405);
 }
 { // debug modes, sound levels and the words for screen readers
   const storage = createFakeStorage();

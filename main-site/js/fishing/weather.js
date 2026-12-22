@@ -2,39 +2,44 @@
 // themselves while you fish. Destiny never had weather at its ponds, so this
 // is our own addition.
 //
+// Everybody at a pond has the same weather at the same moment, down to each
+// strike of lightning. Nothing is sent for it: the weather is worked out from
+// the pond's id and the time alone (makePondWeatherPlan), so changing any
+// number here changes the weather of everybody who has the new version.
+//
 // Water, splashes and water sounds adapted from uwuStack by Augy Studios.
 // The lightning (how often it strikes, how far apart, how long the flash
 // lasts, how long after it the thunder rolls, the gusts of wind) is copied
 // from uwuStack's js/weather.js and js/rain.js. What is new here is the
-// timeline: uwuStack picks one weather for a whole game, while a visit to a
-// pond changes by itself, at random, from clear to rain (now and then a
-// storm) and back, as often as it likes.
+// timeline: uwuStack picks one weather for a whole game, while a pond
+// changes by itself, at random, from clear to rain (now and then a storm) and
+// back, all day long.
 //
 // The file has two parts:
-//   1. A pure timeline with no DOM and no timers: makeWeatherPlan(random)
+//   1. A pure timeline with no DOM and no timers: makePondWeatherPlan(pondId)
 //      and weatherAt(plan, milliseconds), thunderBetween(), strikeAt(),
 //      windAt() and flashOf(). The same plan always gives the same weather
 //      at the same time, so the tests can check it in Node.
-//   2. createWeather({ random, onChange }), the live driver the screen uses:
-//      a clock that only runs while the player is at the pond and the tab
-//      is showing, with start / stop / pause / resume, currentState(), and
+//   2. createWeather({ pondId, clock }), the live driver the screen uses: it
+//      follows the time while the player is at the pond and the tab is
+//      showing, with start / stop / pause / resume, currentState(), and
 //      events for phase changes, lightning strikes and thunder.
 //
 // Debugging: set localStorage "destinycorridors.fishingWeatherDebug" to
 //   "rain"   rain starts a few seconds into a visit (never a storm),
 //   "storm"  a thunderstorm starts a few seconds into a visit,
 //   "fast"   the normal weather, ten times faster,
-// and reload the pond. Remove the key to go back to the real weather.
+// and reload the pond. That weather is this browser's own, made up anew for
+// each visit. Remove the key to go back to the weather everybody has.
 
 /* ------------------------------------------------------------------ */
 /* The numbers                                                          */
 /* ------------------------------------------------------------------ */
 
-// How the weather changes while you fish. All times are milliseconds of
-// time spent at the pond (a hidden tab does not count).
+// How the weather changes while you fish, in milliseconds.
 export const WEATHER_TIMING = {
-  // A new visit always starts clear, for 1 to 3 minutes, so a new player
-  // sees the pond first.
+  // Every stretch of BLOCK_MILLISECONDS starts clear, for 1 to 3 minutes (and
+  // so does a debug visit).
   firstClearShortestMilliseconds: 60000,
   firstClearLongestMilliseconds: 180000,
   // After that a clear spell lasts 2 to 6 minutes.
@@ -62,6 +67,16 @@ export const WEATHER_TIMING = {
   rainLeavesMilliseconds: 25000,
   cloudsPartMilliseconds: 40000,
 };
+
+// A pond's weather is planned in stretches this long, so the weather of any
+// moment is found without going through all the weather before it. A stretch
+// starts and ends clear, and its last rain is over at least
+// BLOCK_CLEAR_END_MILLISECONDS before the end, so the seam never shows.
+export const BLOCK_MILLISECONDS = 6 * 60 * 60 * 1000;
+const BLOCK_CLEAR_END_MILLISECONDS = 60000;
+// The wind may blow the other way in the next stretch: it turns this slowly,
+// during the clear start.
+const WIND_TURN_MILLISECONDS = 60000;
 
 // How wet the picture is: 0 dry, RAIN_WETNESS in rain, STORM_WETNESS in a
 // storm (uwuStack's numbers: rain is 60% of the drops, a storm all of them).
@@ -97,7 +112,7 @@ const GUST_TURN_RADIANS = 0.35;
 // The wind that always blows, as shares of the strongest: on a clear day,
 // what a full sky of clouds adds, what a storm adds on top, and how much it
 // comes and goes by itself. A gust takes it GUST_SHARE of the rest of the way
-// to full. Its direction swings this far either way of the visit's own.
+// to full. Its direction swings this far either way of the plan's own.
 const BREEZE_STRENGTH = 0.2;
 const CLOUD_WIND = 0.2;
 const STORM_WIND = 0.35;
@@ -109,6 +124,10 @@ const BREEZE_TURN_RADIANS = 0.6;
 const RAIN_EVENT_SALT = 0x7468756e;
 const STORM_EVENT_SALT = 0x73746f72;
 const GUST_SALT = 0x77696e64;
+// And the draws that make a pond's plan.
+const BLOCK_SALT = 0x626c6f63;
+const WIND_SIDE_SALT = 0x73696465;
+const WIND_PHASE_SALT = 0x70686173;
 
 // Which weather a catch counts as: a storm once the storm has properly
 // arrived, rain once the rain has, otherwise clear.
@@ -119,8 +138,13 @@ const CATCH_RAIN_WETNESS = 0.3;
 // thunder and lightning land on time), less often while the sky is clear.
 const TICK_WET_MILLISECONDS = 100;
 const TICK_DRY_MILLISECONDS = 500;
-// A device that slept without hiding the tab must not jump minutes ahead.
+// A debug visit's clock never moves on more than this at once: a device that
+// slept without hiding the tab must not jump minutes ahead.
 const LONGEST_STEP_MILLISECONDS = 1000;
+// The time everybody shares does jump (a tab shown again, a device whose clock
+// was wrong). After a jump longer than this, the lightning and thunder in
+// between are skipped rather than played all at once.
+const JUMP_MILLISECONDS = 1500;
 
 export const WEATHER_DEBUG_STORAGE_KEY = "destinycorridors.fishingWeatherDebug";
 
@@ -273,10 +297,10 @@ export function readWeatherDebug(storage) {
 /* The plan: a list of clear and rain spells, made as time goes on       */
 /* ------------------------------------------------------------------ */
 
-// Makes the weather plan for one visit to a pond. random is a function
-// giving 0 <= x < 1 (Math.random in the game, a seeded one in tests);
-// timing defaults to WEATHER_TIMING. The plan grows by itself as later
-// times are asked for, so a visit can last as long as it likes.
+// Makes a weather plan that starts at time 0. random is a function giving
+// 0 <= x < 1; timing defaults to WEATHER_TIMING. The plan grows by itself as
+// later times are asked for, for as long as anybody likes, or up to endsAt
+// when that is given (makePondWeatherPlan's stretches).
 //
 // A clear spell is { kind: "clear", start, end }. A rain spell is
 //   { kind: "rain", start, rainStart, leaveStart, partStart, end, storm, seed }
@@ -288,10 +312,14 @@ export function readWeatherDebug(storage) {
 //   storm       null, or { start, end }: the stretch of the rain that is a
 //               thunderstorm (it builds up from start and eases off by end)
 //   seed        a 32-bit number the thunder, lightning and gusts come from
-export function makeWeatherPlan(random, timing) {
+export function makeWeatherPlan(random, timing, endsAt) {
   let settings = timing;
   if (settings === undefined || settings === null) {
     settings = WEATHER_TIMING;
+  }
+  let planEnd = Infinity;
+  if (endsAt !== undefined) {
+    planEnd = endsAt;
   }
   let windBase = 0;
   if (random() < 0.5) {
@@ -301,11 +329,84 @@ export function makeWeatherPlan(random, timing) {
   return {
     random,
     timing: settings,
+    endsAt: planEnd,
+    // The way the wind blows, and the way it blew before the plan's start.
     windBase,
-    // Where the breeze is in its slow wander when the visit starts.
+    windBefore: windBase,
+    // Where the breeze is in its slow wander, and how far into that wander
+    // the plan's start is (milliseconds).
     windPhase: random() * Math.PI * 2,
+    windOffset: 0,
     spells: [{ kind: "clear", start: 0, end: firstClear }],
   };
+}
+
+// Makes the weather plan of a pond, the same for everybody. Its times are
+// milliseconds since 1970. It is made of a plan for each BLOCK_MILLISECONDS
+// (blockOf), whose random numbers come from the pond's id and which stretch of
+// time it is.
+export function makePondWeatherPlan(pondId, timing) {
+  let settings = timing;
+  if (settings === undefined || settings === null) {
+    settings = WEATHER_TIMING;
+  }
+  let pondSeed = 0;
+  for (const letter of pondId) {
+    pondSeed = mix(pondSeed, letter.charCodeAt(0));
+  }
+  return { isPond: true, pondSeed, timing: settings, blocks: new Map() };
+}
+
+// Which way the wind blows in stretch `index` of a pond's weather, in radians.
+function windSideOf(pondSeed, index) {
+  if (mix(mix(pondSeed, WIND_SIDE_SALT), index) % 2 === 0) {
+    return 0;
+  }
+  return Math.PI;
+}
+
+// The stretch of a pond's weather that `time` falls in: { start, plan }, where
+// the plan's own times count from start. Kept while it is near what is asked.
+function blockOf(pondPlan, time) {
+  const index = Math.floor(time / BLOCK_MILLISECONDS);
+  const known = pondPlan.blocks.get(index);
+  if (known !== undefined) {
+    return known;
+  }
+  const seed = mix(mix(pondPlan.pondSeed, BLOCK_SALT), index);
+  let draws = 0;
+  const plan = makeWeatherPlan(function nextNumber() {
+    draws = draws + 1;
+    return mix(seed, draws) / 4294967296;
+  }, pondPlan.timing, BLOCK_MILLISECONDS);
+  const start = index * BLOCK_MILLISECONDS;
+  plan.windBase = windSideOf(pondPlan.pondSeed, index);
+  plan.windBefore = windSideOf(pondPlan.pondSeed, index - 1);
+  plan.windPhase = (mix(pondPlan.pondSeed, WIND_PHASE_SALT) / 4294967296) * Math.PI * 2;
+  plan.windOffset = start;
+  for (const otherIndex of pondPlan.blocks.keys()) {
+    if (Math.abs(otherIndex - index) > 1) {
+      pondPlan.blocks.delete(otherIndex);
+    }
+  }
+  const block = { start, plan };
+  pondPlan.blocks.set(index, block);
+  return block;
+}
+
+// Calls each(block) for the stretches of a pond's weather that thunder or a
+// strike between `from` and `to` could come from.
+function blocksBetween(pondPlan, from, to, each) {
+  const first = Math.floor((from - THUNDER_DELAY_MILLISECONDS - THUNDER_DELAY_SPREAD_MILLISECONDS) / BLOCK_MILLISECONDS);
+  const last = Math.floor(to / BLOCK_MILLISECONDS);
+  for (let index = first; index <= last; index += 1) {
+    each(blockOf(pondPlan, index * BLOCK_MILLISECONDS));
+  }
+}
+
+// One of a stretch's strikes or rolls of thunder, on the pond's own time.
+function eventFrom(block, event) {
+  return { ...event, at: event.at + block.start, thunder: event.thunder + block.start };
 }
 
 // Makes the rain spell that starts at `start`.
@@ -349,23 +450,28 @@ function makeRainSpell(plan, start) {
   return { kind: "rain", start, rainStart, leaveStart, partStart, end, storm, seed, events: null };
 }
 
-// Adds spells to the plan until it reaches `time`.
+// Adds spells to the plan until it reaches `time`, or the plan's end.
 function extendPlan(plan, time) {
   let last = plan.spells[plan.spells.length - 1];
-  while (last.end <= time) {
+  while (last.end <= time && last.end < plan.endsAt) {
     let next = null;
     if (last.kind === "clear") {
       next = makeRainSpell(plan, last.end);
+      if (next.end > plan.endsAt - BLOCK_CLEAR_END_MILLISECONDS) {
+        // No time left for another rain: it stays clear until the end.
+        last.end = plan.endsAt;
+        return;
+      }
     } else {
       const length = between(plan.random, plan.timing.clearShortestMilliseconds, plan.timing.clearLongestMilliseconds);
-      next = { kind: "clear", start: last.end, end: last.end + length };
+      next = { kind: "clear", start: last.end, end: Math.min(last.end + length, plan.endsAt) };
     }
     plan.spells.push(next);
     last = next;
   }
 }
 
-// The spell going on at `time` (0 or later).
+// The spell going on at `time` (0 or later), in a plan from makeWeatherPlan.
 export function spellAt(plan, time) {
   const moment = Math.max(0, time);
   extendPlan(plan, moment);
@@ -468,9 +574,17 @@ function rainSpellsBetween(plan, from, to) {
 }
 
 // Calls each(event) for every roll of thunder that starts after `from` and
-// up to `to` (milliseconds of the visit), in time order.
+// up to `to`, in time order.
 export function thunderBetween(plan, from, to, each) {
   if (!(to > from)) {
+    return;
+  }
+  if (plan.isPond === true) {
+    blocksBetween(plan, from, to, function eachBlock(block) {
+      thunderBetween(block.plan, from - block.start, to - block.start, function eachRoll(event) {
+        each(eventFrom(block, event));
+      });
+    });
     return;
   }
   const found = [];
@@ -495,6 +609,14 @@ export function strikesBetween(plan, from, to, each) {
   if (!(to > from)) {
     return;
   }
+  if (plan.isPond === true) {
+    blocksBetween(plan, from, to, function eachBlock(block) {
+      strikesBetween(block.plan, from - block.start, to - block.start, function eachStrike(event) {
+        each(eventFrom(block, event));
+      });
+    });
+    return;
+  }
   for (const spell of rainSpellsBetween(plan, from, to)) {
     for (const event of eventsOf(spell)) {
       if (event.isFlash && event.at > from && event.at <= to) {
@@ -506,6 +628,14 @@ export function strikesBetween(plan, from, to, each) {
 
 // The strike lighting the sky at `time`, with its age in milliseconds, or null.
 export function strikeAt(plan, time) {
+  if (plan.isPond === true) {
+    const block = blockOf(plan, time);
+    const strike = strikeAt(block.plan, time - block.start);
+    if (strike === null) {
+      return null;
+    }
+    return eventFrom(block, strike);
+  }
   const spell = spellAt(plan, time);
   if (spell.kind !== "rain" || spell.storm === null) {
     return null;
@@ -554,13 +684,14 @@ export function flashOf(strike) {
 // it blows to, in radians round from x (the player's right) towards z.
 export function windAt(plan, time, { cloudiness, wetness, storminess }) {
   const gust = gustAt(plan, time, wetness);
-  const seconds = time / 1000;
+  const seconds = (time + plan.windOffset) / 1000;
   const wander = Math.sin(seconds / 23 + plan.windPhase) * 0.6 + Math.sin(seconds / 9.7 + plan.windPhase * 2) * 0.4;
   const breeze = BREEZE_STRENGTH + CLOUD_WIND * cloudiness + STORM_WIND * storminess + BREEZE_WANDER * wander;
   const swing = Math.sin(seconds / 41 + plan.windPhase * 3) * BREEZE_TURN_RADIANS;
+  const side = plan.windBefore + (plan.windBase - plan.windBefore) * smoothStep(time, 0, WIND_TURN_MILLISECONDS);
   return {
     strength: clamp(breeze + (1 - breeze) * gust.strength * GUST_SHARE, 0, 1),
-    angle: plan.windBase + swing + gust.turn,
+    angle: side + swing + gust.turn,
     gust: gust.strength,
   };
 }
@@ -607,7 +738,8 @@ function gustAt(plan, time, wetness) {
 /* The weather at a moment                                              */
 /* ------------------------------------------------------------------ */
 
-// The weather at `time` milliseconds into the visit:
+// The weather at `time` (milliseconds into the plan; for a pond's, since 1970):
+//   elapsedMilliseconds   that time
 //   phase          "clear", "clouding", "rain", "storm" or "clearing"
 //   cloudiness     0 clear sky to 1 full rain clouds (it leads the rain, so
 //                  the sky darkens before the first drop)
@@ -620,6 +752,15 @@ function gustAt(plan, time, wetness) {
 //   wind           { strength, angle, gust }, the wind now (windAt)
 export function weatherAt(plan, time) {
   const moment = Math.max(0, time);
+  if (plan.isPond === true) {
+    const block = blockOf(plan, moment);
+    const weather = weatherAt(block.plan, moment - block.start);
+    let strike = null;
+    if (weather.strike !== null) {
+      strike = eventFrom(block, weather.strike);
+    }
+    return { ...weather, elapsedMilliseconds: moment, strike };
+  }
   const spell = spellAt(plan, moment);
   const timing = plan.timing;
   if (spell.kind === "clear") {
@@ -710,8 +851,21 @@ export function weatherAnnouncement(fromPhase, toPhase) {
   if (toPhase === "rain") {
     return "It's starting to rain.";
   }
-  if (toPhase === "clearing" && (fromPhase === "rain" || fromPhase === "storm")) {
+  // Straight to clear when the tab was hidden while the clouds parted.
+  if ((toPhase === "clearing" || toPhase === "clear") && (fromPhase === "rain" || fromPhase === "storm")) {
     return "The rain has cleared.";
+  }
+  return null;
+}
+
+// What to tell screen readers about the weather somebody walks into at a
+// pond, or null when it is dry.
+export function arrivalAnnouncement(phase) {
+  if (phase === "storm") {
+    return "There's a storm here right now.";
+  }
+  if (phase === "rain") {
+    return "It's raining here right now.";
   }
   return null;
 }
@@ -754,10 +908,16 @@ function createDefaultClock() {
 }
 
 // Makes the live weather for one visit to a pond.
-//   random    0 <= x < 1 (defaults to Math.random)
+//   pondId    whose weather to follow, the same for everybody there. Then
+//             clock.now() has to give the time since 1970 (shared-clock.js)
+//   random    without a pondId: 0 <= x < 1 (defaults to Math.random), for a
+//             weather of this visit's own, which starts clear and waits while
+//             paused
 //   onChange  optional, called with the snapshot on every tick while it runs
-//   clock     optional { now, setTimeout, clearTimeout } (tests pass a fake)
-//   debug     optional "rain", "storm" or "fast" (see the file comment)
+//   clock     optional { now, setTimeout, clearTimeout }; the timers are the
+//             browser's when they are left out
+//   debug     optional "rain", "storm" or "fast" (see the file comment); the
+//             weather is then this visit's own, pondId or not
 //   timing    optional, replaces WEATHER_TIMING
 // Returns { start, stop, pause, resume, currentState, on, isRunning, getPlan }.
 // Events (on(name, handler) returns a function that stops listening):
@@ -767,22 +927,26 @@ function createDefaultClock() {
 //   "thunder"  (event) its thunder (or plain rain's distant roll) starts now:
 //              { near 0 to 1, side -1 to 1, isFlash }
 //   "stop"     () the weather stopped: silence the rain and the thunder
-// Nothing runs until start(). stop() cancels every timer for good; pause()
-// and resume() hold the weather where it is (a hidden tab).
-export function createWeather({ random, onChange, clock, debug, timing } = {}) {
+// Nothing runs until start(). stop() cancels every timer for good. pause()
+// stops the timers and holds the weather (a hidden tab); resume() carries on,
+// with whatever a pond's weather is by then.
+export function createWeather({ pondId, random, onChange, clock, debug, timing } = {}) {
   let randomSource = random;
   if (typeof randomSource !== "function") {
     randomSource = Math.random;
   }
-  let timer = clock;
-  if (!timer) {
-    timer = createDefaultClock();
-  }
+  const timer = { ...createDefaultClock(), ...clock };
   let settings = timing;
   if (!settings) {
     settings = weatherTimingFor(debug);
   }
-  const plan = makeWeatherPlan(randomSource, settings);
+  const isShared = typeof pondId === "string" && !DEBUG_TIMING[debug];
+  let plan = null;
+  if (isShared) {
+    plan = makePondWeatherPlan(pondId, settings);
+  } else {
+    plan = makeWeatherPlan(randomSource, settings);
+  }
   const handlers = { change: [], phase: [], strike: [], thunder: [], stop: [] };
   if (typeof onChange === "function") {
     handlers.change.push(onChange);
@@ -790,6 +954,9 @@ export function createWeather({ random, onChange, clock, debug, timing } = {}) {
   let isStarted = false;
   let isStopped = false;
   let isPaused = false;
+  // The first look at the weather is still to come.
+  let isArriving = true;
+  // Where in the plan we are: for a pond's, simply the time.
   let elapsed = 0;
   let lastNow = 0;
   let tickTimer = null;
@@ -814,12 +981,23 @@ export function createWeather({ random, onChange, clock, debug, timing } = {}) {
     return isStarted && !isStopped && !isPaused;
   }
 
-  // Moves the visit's clock on to now (at most a second at a time).
+  // Where in the plan this moment is.
+  function planTimeNow() {
+    if (isShared) {
+      return timer.now();
+    }
+    return elapsed + clamp(timer.now() - lastNow, 0, LONGEST_STEP_MILLISECONDS);
+  }
+
+  // Moves on to now.
   function catchUp() {
-    const now = timer.now();
-    const step = clamp(now - lastNow, 0, LONGEST_STEP_MILLISECONDS);
-    lastNow = now;
-    elapsed = elapsed + step;
+    const before = elapsed;
+    elapsed = planTimeNow();
+    lastNow = timer.now();
+    if (isShared && (elapsed < before || elapsed - before > JUMP_MILLISECONDS)) {
+      clearEventTimers();
+      scheduledUntil = elapsed;
+    }
   }
 
   // Cancels the timers waiting to fire strikes and thunder.
@@ -867,10 +1045,15 @@ export function createWeather({ random, onChange, clock, debug, timing } = {}) {
     catchUp();
     const snapshot = weatherAt(plan, elapsed);
     if (snapshot.phase !== lastPhase) {
-      const change = { from: lastPhase, to: snapshot.phase, announcement: weatherAnnouncement(lastPhase, snapshot.phase), snapshot };
+      let announcement = weatherAnnouncement(lastPhase, snapshot.phase);
+      if (isArriving) {
+        announcement = arrivalAnnouncement(snapshot.phase);
+      }
+      const change = { from: lastPhase, to: snapshot.phase, announcement, snapshot };
       lastPhase = snapshot.phase;
       emit("phase", change);
     }
+    isArriving = false;
     emit("change", snapshot);
     if (!isTicking()) {
       return;
@@ -895,7 +1078,7 @@ export function createWeather({ random, onChange, clock, debug, timing } = {}) {
   }
 
   return {
-    // Starts the clock (the first minute is always clear). Safe twice.
+    // Starts following the weather. Safe twice.
     start() {
       if (isStarted || isStopped) {
         return;
@@ -919,7 +1102,7 @@ export function createWeather({ random, onChange, clock, debug, timing } = {}) {
         handlers[name].length = 0;
       }
     },
-    // Holds the weather where it is (a hidden tab, a paused scene).
+    // Rests: no timers, and the weather reads as it is now (a hidden tab).
     pause() {
       if (!isTicking()) {
         return;
@@ -928,7 +1111,8 @@ export function createWeather({ random, onChange, clock, debug, timing } = {}) {
       isPaused = true;
       halt();
     },
-    // Carries on from where pause() left it.
+    // Carries on: a pond's weather as it is by now, any other from where
+    // pause() left it.
     resume() {
       if (!isPaused || isStopped) {
         return;
@@ -947,7 +1131,7 @@ export function createWeather({ random, onChange, clock, debug, timing } = {}) {
       }
       let moment = elapsed;
       if (!isPaused) {
-        moment = elapsed + clamp(timer.now() - lastNow, 0, LONGEST_STEP_MILLISECONDS);
+        moment = planTimeNow();
       }
       return weatherAt(plan, moment);
     },

@@ -11,6 +11,7 @@ import { activePondId, nextActivityChange } from "./activity.js";
 import { PONDS, FISH, fishById, pondById } from "./fish-data.js";
 import { FishingSession } from "./session.js";
 import { createLivePond } from "./live-pond.js";
+import { createSharedClock } from "./shared-clock.js";
 import { createJournal } from "./journal.js";
 import { TIMINGS, WEIGHT } from "./rules.js";
 import { createFishingSounds, soundFiles } from "./fishing-sounds.js";
@@ -117,6 +118,9 @@ const tripLog = createTripLog(function wallClock() {
   return Date.now();
 });
 
+// The time all players agree on, which the weather follows.
+const sharedClock = createSharedClock();
+
 // Makes the small options store the pond view uses: get() and set(changes).
 function createOptionsStore() {
   let current = readOptions();
@@ -178,13 +182,10 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
   // for it to move on.
   let activeNow = activePondId(Date.now());
   let activityTimer = null;
-  // Weather: the rain and storms of this visit to a pond (weather.js), and
+  // Weather: the rain and storms at the pond being fished (weather.js), and
   // the function that unhooks it from the scene, sounds and session.
   let weather = null;
   let disconnectWeather = null;
-  // The pond whose weather is held still while the player looks at the
-  // Journal (null when none is).
-  let parkedWeatherPondId = null;
   // Water: the function that stops hearing the 3D view's splash moments,
   // and how heavy the fish now leaving the water is (0 to 1, for its sound).
   let stopHearingWater = null;
@@ -424,12 +425,12 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     live.leave();
   }
 
-  // Weather: a new visit to a pond gets new weather (always clear for the
-  // first minute), tied to the scene, the sounds, the session and the
-  // screen-reader news. It rests while the tab is hidden.
-  function startWeather() {
+  // Weather: follows the pond's weather, the same for everybody there, and
+  // ties it to the scene, the sounds, the session and the screen-reader news.
+  // It rests while the tab is hidden.
+  function startWeather(pondId) {
     stopWeather();
-    weather = createWeather({ debug: readWeatherDebug() });
+    weather = createWeather({ pondId: pondId, clock: { now: sharedClock.now }, onChange: sharedClock.check, debug: readWeatherDebug() });
     disconnectWeather = connectWeather(weather, {
       session: session,
       sounds: sounds,
@@ -444,10 +445,9 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     }
   }
 
-  // Weather: ends this visit's weather. Every timer stops, the rain sound
+  // Weather: stops following it. Every timer stops, the rain sound
   // fades out and the sky is clear.
   function stopWeather() {
-    parkedWeatherPondId = null;
     if (weather === null) {
       return;
     }
@@ -611,39 +611,16 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
   }
 
   // Stops fishing when the player leaves the pond: the line is wound in, the
-  // scene rests and the ambience stops. The weather ends too, unless
-  // `isQuickLook` (a look at the Journal from the pond): then it only holds
-  // still, the way it does in a hidden tab, and carries on if the player
-  // comes back to the same pond (resumeParkedWeather).
-  function leavePond(isQuickLook) {
+  // scene rests and the ambience and the weather stop.
+  function leavePond() {
     tripLog.rest();
     if (session !== null && session.getSnapshot().state !== "idle") {
       session.reelIn("leave");
     }
     leaveLive();
-    if (isQuickLook === true && weather !== null && currentPondId !== null) {
-      weather.pause();
-      parkedWeatherPondId = currentPondId;
-    } else {
-      stopWeather();
-    }
+    stopWeather();
     callScene("pause");
     sounds.stopAmbience();
-  }
-
-  // Weather: carries on the weather held still by a look at the Journal when
-  // the player is back at that same pond. Returns false when there is none
-  // to carry on (a new visit's weather starts instead).
-  function resumeParkedWeather(pondId) {
-    const parkedPondId = parkedWeatherPondId;
-    parkedWeatherPondId = null;
-    if (weather === null || parkedPondId !== pondId) {
-      return false;
-    }
-    if (!document.hidden) {
-      weather.resume();
-    }
-    return true;
   }
 
   // Moves keyboard focus to something sensible on the new screen so screen
@@ -801,7 +778,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
 
   // Shows the journal.
   function showJournal() {
-    leavePond(true);
+    leavePond();
     hideAll();
     currentPondId = null;
     journalView.show();
@@ -833,9 +810,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
         }
       }
     }
-    if (!resumeParkedWeather(pondId)) {
-      startWeather();
-    }
+    startWeather(pondId);
     preparePond(pondId, token);
     moveFocus(pondElement.querySelector(".fishing-action"));
   }
@@ -847,6 +822,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     }
     routeToken = routeToken + 1;
     followActivity();
+    sharedClock.check();
     let first = "";
     if (newRouteParts.length > 0) {
       first = newRouteParts[0];
@@ -877,13 +853,14 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
   function handleVisibility() {
     if (!document.hidden) {
       followActivity();
+      sharedClock.check();
     }
     if (currentPondId === null || root.hidden) {
       return;
     }
     if (document.hidden) {
       tripLog.rest();
-      // Weather: holds still while hidden (no thunder in a background tab).
+      // Weather: rests while hidden (no thunder in a background tab).
       if (weather !== null) {
         weather.pause();
       }
