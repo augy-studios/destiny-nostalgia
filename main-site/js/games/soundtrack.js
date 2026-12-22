@@ -1,10 +1,13 @@
 // Soundtrack: 5 seconds of an official Destiny soundtrack play, and the
-// player says which game it is from, which release, who composed it and which
-// year the soundtrack came out. The same spirit as Flavour Text
+// player says what it is called, which game and release it is from, who
+// composed it and which year the soundtrack came out. The same spirit as Flavour Text
 // (js/games/flavour-core.js), whose small helpers it borrows:
 //
 // - One answer is enough to lock in a track; every extra one that is right
 //   earns more. A wrong one costs nothing.
+// - The song's title is typed and picked from the titles of every song in the
+//   track list, uploaded or not, so the suggestions give nothing away. Songs
+//   that share a title all count as right.
 // - The composers are a list the player builds, never longer than the track's
 //   real number of composers, so ticking everyone is no use. Each right one
 //   earns an equal share of the part.
@@ -26,9 +29,11 @@
 // The context ("stored data with short keys"). It is kept in saved games,
 // replays and share links, so its keys never change:
 //
-//   { v: 1, p: <1 to NEWEST_POINTS_VERSION>, g: <whether the game is asked>, q: [ question, ... ],
-//     x: { m: [[id, name], ...], r: [[slug, name, game], ...] } }
+//   { v: 1, p: <1 to NEWEST_POINTS_VERSION>, g: <whether the game is asked>,
+//     s: true, q: [ question, ... ],
+//     x: { m: [[id, name], ...], r: [[slug, name, game], ...], t: [[id, title], ...] } }
 //
+//   s   the song's title is asked. Not there in games from before it was
 //   q   the questions, each one:
 //         i   the track's id
 //         t   the track's title
@@ -42,13 +47,15 @@
 //
 //   x   only there when an admin has added to the list
 //       (js/games/soundtrack-additions.js): the composers the player can pick
-//       besides the catalogue's, and the added releases on offer in this
-//       game. The browser has no other way to know their names
+//       besides the catalogue's, the added releases on offer in this game,
+//       and the added songs whose titles can be picked. The browser has no
+//       other way to know their names
 //
 // Everything that is scored is in the context, so a later fix to the
 // catalogue never changes a game that was already played.
 //
 // The actions (kept in replays too):
+//   { song: "<track id>" | null }
 //   { pick: "game" | "release" | "year", i: <option index or null> }
 //   { composer: "<composer id>", on: true | false }
 //   { lock: true }
@@ -57,7 +64,9 @@
 import { hashString, randomInteger, randomSource, shuffle } from "../engine/seed.js";
 import { escapeText, optionsOf, shownIndex, showBoardPictures, worthOf as worthOfParts } from "./flavour-core.js";
 import { clipReference, isClipReference, playableStarts } from "./soundtrack-clips.js";
+import { answerKey } from "./destinillion-names.js";
 import { COMPOSERS, RELEASES } from "./soundtrack-catalogue.js";
+import { TRACKS } from "./soundtrack-tracks.js";
 import { PICTURE_TOKEN } from "./weapons.js";
 
 export const QUESTIONS = 10;
@@ -70,23 +79,29 @@ const POINTS_VERSION = 1;
 // release or composer in the catalogue, and for a new kind of context:
 //   2   contexts can bring names along (x)
 //   3   Music of the Spheres, and questions without a year
-const NEWEST_POINTS_VERSION = 3;
+//   4   the song's title is asked (s)
+const NEWEST_POINTS_VERSION = 4;
 // One in how many questions offers a release without a year as a wrong answer,
 // when it could. Rare, because the year isn't asked then, but not never, or
 // seeing one would mean it is the answer.
 const UNDATED_DECOY_ONE_IN = 4;
 // The most composers a context brings along, so it stays small.
 const MOST_ADDED_COMPOSERS = 60;
+// The most characters the added songs' titles may take up in a context.
+const MOST_ADDED_TITLE_CHARACTERS = 4000;
 // The shape of an added composer's id or release's slug.
 const ADDED_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // The most tracks one release may have in a game, while there are others.
 const MOST_PER_RELEASE = 3;
 
 // The parts of a question, in the order the page shows them, their names and
-// what each is worth.
-export const PARTS = ["game", "release", "year", "composers"];
-export const PART_LABELS = { game: "Game", release: "Release", year: "Year it came out", composers: "Composers" };
-export const WEIGHTS = { game: 150, release: 350, composers: 300, year: 200 };
+// how much each counts. The song's title is the part "song", as a question's
+// title is the title itself. The weights are shares, not points (see worthOf):
+// with all five asked they come to 1250. The four besides the song come to
+// 1000, so games from before the title was asked score what they always did.
+export const PARTS = ["song", "game", "release", "year", "composers"];
+export const PART_LABELS = { song: "Song title", game: "Game", release: "Release", year: "Year it came out", composers: "Composers" };
+export const WEIGHTS = { song: 250, game: 150, release: 350, composers: 300, year: 200 };
 // The parts answered by picking one option.
 export const PICK_PARTS = ["game", "release", "year"];
 
@@ -112,8 +127,54 @@ const composersById = new Map(
   }),
 );
 
+const titlesById = new Map(
+  TRACKS.map((track) => {
+    return [track.id, track.title];
+  }),
+);
+
 // What a game without a list of additions adds to the catalogue: nothing.
-const NOTHING_ADDED = { composers: [], releases: [] };
+const NOTHING_ADDED = { composers: [], releases: [], tracks: [] };
+
+// The title of a song by its id, from the track list or else from what the
+// game brought along, or undefined.
+function findTitle(trackId, added) {
+  if (titlesById.has(trackId)) {
+    return titlesById.get(trackId);
+  }
+  const addedTrack = added.tracks.find((track) => {
+    return track.id === trackId;
+  });
+  if (addedTrack === undefined) {
+    return undefined;
+  }
+  return addedTrack.title;
+}
+
+// What two spellings of one title share. A title in another alphabet has no
+// letters for answerKey, so that one is compared as it is written.
+function titleKey(title) {
+  const key = answerKey(title);
+  if (key === "") {
+    return title.trim().toLowerCase();
+  }
+  return key;
+}
+
+// Every title that can be picked, as { id, title } in title order: one entry
+// for songs that share a title.
+export function pickableSongs(added) {
+  const songsByKey = new Map();
+  for (const song of [...TRACKS, ...added.tracks]) {
+    const key = titleKey(song.title);
+    if (!songsByKey.has(key)) {
+      songsByKey.set(key, { id: song.id, title: song.title });
+    }
+  }
+  return [...songsByKey.values()].sort((first, second) => {
+    return first.title.localeCompare(second.title, "en");
+  });
+}
 
 // The composer with an id, from the catalogue or else from what the game
 // brought along (added), or undefined.
@@ -386,12 +447,37 @@ export function buildContext(files, tracks, seed, added = NOTHING_ADDED) {
   if (hasShortOptions) {
     return null;
   }
-  const context = { v: CONTEXT_VERSION, p: NEWEST_POINTS_VERSION, g: isGameAsked, q: questions };
+  const context = { v: CONTEXT_VERSION, p: NEWEST_POINTS_VERSION, g: isGameAsked, s: true, q: questions };
   const extras = extrasOf(questions, added);
   if (extras !== null) {
     context.x = extras;
   }
   return context;
+}
+
+// The added songs' [id, title] for a context's x: all of them, or this game's
+// and as many others as fit. In id order, which says nothing about the game.
+function titlesToBring(questions, added) {
+  const isInGame = (track) => {
+    return questions.some((question) => {
+      return question.i === track.id;
+    });
+  };
+  const inGame = added.tracks.filter(isInGame);
+  const others = added.tracks.filter((track) => {
+    return !isInGame(track);
+  });
+  const titles = [];
+  let characters = 0;
+  for (const track of [...inGame, ...others]) {
+    characters += track.id.length + track.title.length;
+    if (characters <= MOST_ADDED_TITLE_CHARACTERS) {
+      titles.push([track.id, track.title]);
+    }
+  }
+  return titles.sort((first, second) => {
+    return comparePlayable({ track: { id: first[0] } }, { track: { id: second[0] } });
+  });
 }
 
 // The x of a context: every added composer, not only this game's, because the
@@ -417,7 +503,8 @@ function extrasOf(questions, added) {
       return question.r.includes(release.slug);
     });
   });
-  if (composers.length === 0 && releases.length === 0) {
+  const titles = titlesToBring(questions, added);
+  if (composers.length === 0 && releases.length === 0 && titles.length === 0) {
     return null;
   }
   return {
@@ -427,6 +514,7 @@ function extrasOf(questions, added) {
     r: releases.map((release) => {
       return [release.slug, release.name, release.game];
     }),
+    t: titles,
   };
 }
 
@@ -446,18 +534,19 @@ function isListOfDifferent(value) {
 
 // Whether an entry of a context's x is a list of short texts, `count` long,
 // that starts with an id.
-function isAddedEntry(entry, count) {
+function isAddedEntry(entry, count, longest = 80) {
   const isTextList =
     Array.isArray(entry) &&
     entry.length === count &&
     entry.every((text) => {
-      return isShortText(text, 80);
+      return isShortText(text, longest);
     });
   return isTextList && ADDED_ID.test(entry[0]);
 }
 
 // Reads a context's x: { composers: [{ id, name }], releases: [{ slug, name,
-// game, cover }] }, the cover always null. Null when it is damaged.
+// game, cover }], tracks: [{ id, title }] }, the cover always null. Null when
+// it is damaged.
 function readExtras(extras) {
   if (extras === undefined) {
     return NOTHING_ADDED;
@@ -471,7 +560,18 @@ function readExtras(extras) {
   const hasGoodReleases = extras.r.every((entry) => {
     return isAddedEntry(entry, 3) && GAME_IDS.includes(entry[2]);
   });
-  if (!hasGoodComposers || !hasGoodReleases || extras.m.length > MOST_ADDED_COMPOSERS || extras.r.length > 120) {
+  // Games from before the title was asked have no t.
+  let titles = [];
+  if (extras.t !== undefined) {
+    titles = extras.t;
+  }
+  const hasGoodTitles =
+    Array.isArray(titles) &&
+    titles.length <= MOST_ADDED_TITLE_CHARACTERS &&
+    titles.every((entry) => {
+      return isAddedEntry(entry, 2, 200);
+    });
+  if (!hasGoodComposers || !hasGoodReleases || !hasGoodTitles || extras.m.length > MOST_ADDED_COMPOSERS || extras.r.length > 120) {
     return null;
   }
   return {
@@ -480,6 +580,9 @@ function readExtras(extras) {
     }),
     releases: extras.r.map(([slug, name, gameId]) => {
       return { slug: slug, name: name, game: gameId, cover: null };
+    }),
+    tracks: titles.map(([id, title]) => {
+      return { id: id, title: title };
     }),
   };
 }
@@ -537,11 +640,12 @@ function yearOptions(years) {
 //   trackId, title, clip   as stored
 //   answerRelease, answerYear   the right release (from the catalogue) and
 //                          year (null when the year is not asked)
+//   song                   true, or null when the title is not asked
 //   game, release, year    the options, { o: values, k: index of the right
 //                          one }; game and year are null when not asked
 //   composers              the ids of the track's composers
 //   added                  what the game brought along besides the catalogue
-function questionState(raw, added, isGameAsked, randomNumbers) {
+function questionState(raw, added, { isSongAsked, isGameAsked }, randomNumbers) {
   const answerRelease = findRelease(raw.r[0], added);
   let gameOptions = null;
   if (isGameAsked) {
@@ -553,12 +657,17 @@ function questionState(raw, added, isGameAsked, randomNumbers) {
     answerYear = raw.y[0];
     years = yearOptions(raw.y);
   }
+  let song = null;
+  if (isSongAsked) {
+    song = true;
+  }
   return {
     trackId: raw.i,
     title: raw.t,
     clip: raw.c,
     answerRelease: answerRelease,
     answerYear: answerYear,
+    song: song,
     game: gameOptions,
     release: optionsOf(raw.r, randomNumbers),
     year: years,
@@ -569,7 +678,7 @@ function questionState(raw, added, isGameAsked, randomNumbers) {
 
 // The picks of a fresh track: nothing chosen in any part.
 function emptyPicks() {
-  return { game: null, release: null, year: null, composers: [] };
+  return { song: null, game: null, release: null, year: null, composers: [] };
 }
 
 // The parts a question asks, in the order the page shows them.
@@ -582,6 +691,15 @@ export function partsOf(question) {
 // What each part a question asks is worth out of 1000: { release: 350, ... }.
 export function worthOf(question) {
   return worthOfParts(question, POINTS_CONFIG);
+}
+
+// What each part is worth when all of them are asked, for the rules.
+export function fullWorth() {
+  const everyPart = {};
+  for (const part of PARTS) {
+    everyPart[part] = true;
+  }
+  return worthOf(everyPart);
 }
 
 // Whether a part has an answer.
@@ -599,11 +717,18 @@ export function pickCountOf(picks) {
   }).length;
 }
 
+// Whether a picked song has the track's title. Another song by the same title
+// is right too: nobody could tell which one a suggestion meant.
+function isRightSong(question, trackId) {
+  return trackId === question.trackId || titleKey(findTitle(trackId, question.added)) === titleKey(question.title);
+}
+
 // What a locked answer earned: { parts: [...], base }. A part is
 //   { part, pick, key, right, worth, earned }
 // where right is true or false, or null for a part left blank. For the
 // composers right is how many of the picked ones are right, and there is a
-// total, the track's number of composers; key is their list of ids.
+// total, the track's number of composers; key is their list of ids. For the
+// song pick and key are track ids.
 export function marking(question, picks) {
   const worth = worthOf(question);
   let available = 0;
@@ -623,16 +748,20 @@ export function marking(question, picks) {
       }
       return { part: part, pick: picks.composers, key: question.composers, right: right, total: total, worth: worth.composers, earned: earned };
     }
+    let key = question.trackId;
+    if (part !== "song") {
+      key = question[part].k;
+    }
     let right = null;
     let earned = 0;
     if (picks[part] !== null) {
-      right = picks[part] === question[part].k;
+      right = picks[part] === key || (part === "song" && isRightSong(question, picks.song));
     }
     if (right === true) {
       earnedWeight += WEIGHTS[part];
       earned = worth[part];
     }
-    return { part: part, pick: picks[part], key: question[part].k, right: right, worth: worth[part], earned: earned };
+    return { part: part, pick: picks[part], key: key, right: right, worth: worth[part], earned: earned };
   });
   return { parts: parts, base: Math.floor((earnedWeight * 1000) / available) };
 }
@@ -655,10 +784,11 @@ const game = {
   id: "soundtrack",
   code: "ST",
   title: "Soundtrack",
-  blurb: "Hear 5 seconds of music and work out where it's from.",
+  blurb: "Hear 5 seconds of music, name the song and work out where it's from.",
   art: "/images/games/soundtrack.webp",
-  rulesVersion: 1,
-  turnTargetMilliseconds: 30000,
+  // 2: the song's title is asked, and there is twice as long for a track.
+  rulesVersion: 2,
+  turnTargetMilliseconds: 60000,
   minTurnMilliseconds: 1000,
   turnName: "track",
 
@@ -676,6 +806,7 @@ const game = {
     const isSound =
       added !== null &&
       typeof context.g === "boolean" &&
+      (context.s === undefined || context.s === true) &&
       context.q.every((raw) => {
         return isSoundQuestion(raw, added);
       });
@@ -683,7 +814,7 @@ const game = {
       throw new Error("Something's wrong with this game's questions. Try starting a new game.");
     }
     const questions = context.q.map((raw) => {
-      return questionState(raw, added, context.g, randomNumbers);
+      return questionState(raw, added, { isSongAsked: context.s === true, isGameAsked: context.g }, randomNumbers);
     });
     return { questions: questions, answers: [], picks: emptyPicks(), open: true };
   },
@@ -720,6 +851,12 @@ const game = {
       return Object.keys(action).length === 1 && pickCountOf(state.picks) > 0;
     }
     const question = state.questions[state.answers.length];
+    if (Object.hasOwn(action, "song")) {
+      if (Object.keys(action).length !== 1 || question.song === null) {
+        return false;
+      }
+      return action.song === null || (typeof action.song === "string" && findTitle(action.song, question.added) !== undefined);
+    }
     if (typeof action.composer === "string") {
       return isComposerActionValid(question, state.picks, action);
     }
@@ -738,6 +875,9 @@ const game = {
     }
     if (action.lock) {
       return { ...state, open: false, answers: [...state.answers, { ...state.picks }] };
+    }
+    if (Object.hasOwn(action, "song")) {
+      return { ...state, picks: { ...state.picks, song: action.song } };
     }
     if (typeof action.composer === "string") {
       let composers = [...state.picks.composers, action.composer];
@@ -765,6 +905,12 @@ const game = {
     const question = state.questions[state.answers.length];
     if (action.lock) {
       return `locked in ${pickCountOf(state.picks)} of ${partsOf(question).length}`;
+    }
+    if (action.song === null) {
+      return "took the song title off";
+    }
+    if (typeof action.song === "string") {
+      return `song title: ${findTitle(action.song, question.added)}`;
     }
     if (typeof action.composer === "string") {
       if (action.on) {
@@ -945,7 +1091,7 @@ function optionHtml(question, part, optionIndex, picks, isMarked, isLive) {
 export function pickPartsHtml(question, turnIndex, picks, mark, isLive) {
   const worth = worthOf(question);
   const parts = partsOf(question).filter((part) => {
-    return part !== "composers";
+    return PICK_PARTS.includes(part);
   });
   const partsHtml = parts
     .map((part) => {
@@ -963,6 +1109,31 @@ export function pickPartsHtml(question, turnIndex, picks, mark, isLive) {
     })
     .join("");
   return `<div class="ft-parts">${partsHtml}</div>`;
+}
+
+// The picked title, as a chip like the composers': live, a press takes it off.
+// Once locked in it is marked, with the right title beside it when it was
+// missed. "" when there is nothing to show.
+export function songChipsHtml(question, picks, isMarked, isLive) {
+  const items = [];
+  let isRight = false;
+  if (picks.song !== null) {
+    const title = escapeText(findTitle(picks.song, question.added));
+    isRight = isRightSong(question, picks.song);
+    const pickState = pickStateOf(isMarked, isRight, true);
+    if (isLive && !isMarked) {
+      items.push(`<li><button type="button" class="st-chip is-chosen" data-remove-song aria-label="Take off ${title}"><span>${title}</span><span class="st-chip-icon" data-icon="x"></span></button></li>`);
+    } else {
+      items.push(`<li class="st-chip${stateClassOf(pickState)}"><span>${title}</span><span class="visually-hidden">${STATE_NOTES[pickState]}</span>${tickHtml(pickState)}</li>`);
+    }
+  }
+  if (isMarked && !isRight) {
+    items.push(`<li class="st-chip is-answer"><span>${escapeText(question.title)}</span><span class="visually-hidden">${STATE_NOTES.answer}</span>${tickHtml("answer")}</li>`);
+  }
+  if (items.length === 0) {
+    return "";
+  }
+  return `<ul class="st-chips" aria-label="Song title">${items.join("")}</ul>`;
 }
 
 // The picked composers as a list of chips. While the track is open each has a
@@ -1054,12 +1225,24 @@ export function boardHtml(state, { replay = false } = {}) {
   if (chips === "") {
     chips = `<p class="muted st-none">Nobody picked yet.</p>`;
   }
+  let songPart = "";
+  if (question.song !== null) {
+    let songChips = songChipsHtml(question, picks, isLocked, !replay);
+    if (songChips === "") {
+      songChips = `<p class="muted st-none">No title picked yet.</p>`;
+    }
+    songPart = `<section class="ft-part st-typed st-song">
+        <div class="ft-part-head"><span class="field-label">${PART_LABELS.song}</span>${partStatusHtml(resultOf(mark, "song"), worthOf(question).song)}</div>
+        ${songChips}
+      </section>`;
+  }
   return `
     <div class="ft-board st-board${lockedClass}">
       <p class="ft-count st-count"><span>Track ${turnIndex + 1} of ${state.questions.length}</span>${clipButtonHtml(question, turnIndex)}</p>
       ${reveal}
+      ${songPart}
       ${pickPartsHtml(question, turnIndex, picks, mark, !replay)}
-      <section class="ft-part st-composers">
+      <section class="ft-part st-typed st-composers">
         <div class="ft-part-head"><span class="field-label">${PART_LABELS.composers}</span>${partStatusHtml(resultOf(mark, "composers"), worthOf(question).composers)}</div>
         ${chips}
       </section>

@@ -1,6 +1,5 @@
 // The Soundtrack game's composers and releases (js/games/soundtrack.js). The
-// tracks themselves are in js/games/soundtrack-tracks.js, which only the
-// server and the admin upload page load. Pure data: no DOM, no fetch.
+// tracks themselves are in js/games/soundtrack-tracks.js. Pure data: no DOM, no fetch.
 //
 // Ids and slugs are stored in games, replays and share links, so never rename
 // one. A composer or a release may be added at the end: raise

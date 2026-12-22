@@ -81,10 +81,11 @@ function onlyNew(shipped, added, idName) {
 //   composers, releases, tracks   shaped like the lists that ship with the
 //                                 site. A release that was added has no cover
 //                                 (null) and no years to avoid
-//   added { composers, releases } the names a game has to carry with it: every
+//   added { composers, releases, tracks }
+//                                 the names a game has to carry with it: every
 //                                 composer that was added, or that the game
 //                                 would not suggest otherwise, and every
-//                                 release that was added
+//                                 release and song that was added
 // A composer or release that no track uses (any more) is left out, and so is
 // a track or credit that names something that isn't there.
 export function mergedCatalogue(additions) {
@@ -151,6 +152,6 @@ export function mergedCatalogue(additions) {
     composers: [...COMPOSERS, ...shownComposers],
     releases: [...RELEASES, ...shownReleases],
     tracks: tracks,
-    added: { composers: [...shownComposers, ...creditedGuests], releases: shownReleases },
+    added: { composers: [...shownComposers, ...creditedGuests], releases: shownReleases, tracks: newTracks },
   };
 }

@@ -17,18 +17,20 @@ import { CLIP_SECONDS } from "../games/soundtrack-clips.js";
 import {
   clipButtonHtml,
   composerChipsHtml,
+  fullWorth,
   marking,
+  originOf,
   PART_LABELS,
   PARTS,
-  originOf,
   partsOf,
   partStatusHtml,
   pickCountOf,
   pickPartsHtml,
   pickableComposers,
+  pickableSongs,
   resultOf,
   revealHtml,
-  WEIGHTS,
+  songChipsHtml,
   worthOf,
 } from "../games/soundtrack.js";
 import { mountNameCombo } from "./name-combo.js";
@@ -43,15 +45,17 @@ const LONGEST_FIRST_WAIT_MILLISECONDS = 8000;
 // The "How to play" text.
 export function rulesHtml(definition) {
   const targetSeconds = Math.round(definition.turnTargetMilliseconds / 1000);
+  const points = fullWorth();
   return `
-    <p>You'll hear ${CLIP_SECONDS} seconds of music from an official Destiny soundtrack. Your job is to work out where it's from. You can play it again as many times as you like.</p>
+    <p>You'll hear ${CLIP_SECONDS} seconds of music from an official Destiny soundtrack. Your job is to work out what it's called and where it's from. You can play it again as many times as you like.</p>
     <ul class="play-list">
-      <li><strong>${PART_LABELS.game}</strong>: is it from Destiny 1 or Destiny 2? (${WEIGHTS.game} points)</li>
-      <li><strong>${PART_LABELS.release}</strong>: which of these four is it from? It could be a base game, a DLC or a season. (${WEIGHTS.release})</li>
-      <li><strong>${PART_LABELS.year}</strong>: which year was the soundtrack released? That's sometimes a bit later than the DLC itself. (${WEIGHTS.year})</li>
-      <li><strong>${PART_LABELS.composers}</strong>: who wrote it? (${WEIGHTS.composers})</li>
+      <li><strong>${PART_LABELS.song}</strong>: what's this piece of music called? (${points.song} points)</li>
+      <li><strong>${PART_LABELS.game}</strong>: is it from Destiny 1 or Destiny 2? (${points.game})</li>
+      <li><strong>${PART_LABELS.release}</strong>: which of these four is it from? It could be a base game, a DLC or a season. (${points.release})</li>
+      <li><strong>${PART_LABELS.year}</strong>: which year was the soundtrack released? That's sometimes a bit later than the DLC itself. (${points.year})</li>
+      <li><strong>${PART_LABELS.composers}</strong>: who wrote it? (${points.composers})</li>
     </ul>
-    <p>For the composers, start typing a name and pick it from the list. Most tracks have a few, and we'll tell you how many you can pick. Each one you get right earns you an equal share of the points. If you change your mind, take a name off and pick someone else.</p>
+    <p>For the title and the composers, start typing and pick from the suggestions. You only get one title, but you can swap it as often as you like. Most tracks have a few composers, and we'll tell you how many you can pick. Each one you get right earns you an equal share of the points. If you change your mind, take a name off and pick someone else.</p>
     <p>Answer at least one of these to lock in a track. After that, have a go at as many as you like, because <strong>a wrong answer never loses you points</strong>. You just don't get anything for it. Sometimes we skip a question: the game when all our music is from the same one, and the year when one of the four releases doesn't have a clear one. Its points are shared out among the rest, so a perfect track is always worth 1,000.</p>
     <p>There's no time limit, but being quick pays off. Your speed bonus starts at ×1.5 and drops to ×1.0 by ${targetSeconds} seconds, then slowly sinks to ×0.5. The clock waits for the first track's music to load, and it pauses while you're reading each answer. Each track is worth a bit more than the one before, and there are ten in a game.</p>
     <p>Turn your sound up before you start.</p>`;
@@ -62,7 +66,7 @@ export function rulesHtml(definition) {
 // ---------------------------------------------------------------------------
 
 // The short headings of the look back's columns.
-const SUMMARY_HEADINGS = { game: "Game", release: "Release", year: "Year", composers: "Composers" };
+const SUMMARY_HEADINGS = { song: "Title", game: "Game", release: "Release", year: "Year", composers: "Composers" };
 
 // The cell of the look back for one part of one track: not asked, skipped,
 // right or wrong, or for the composers how many were right.
@@ -115,7 +119,7 @@ export function summaryHtml(run) {
 }
 
 // ---------------------------------------------------------------------------
-// The composers' names, for the name box
+// The composers' names and the songs' titles, for the name boxes
 // ---------------------------------------------------------------------------
 
 // A composer as the name box's matching reads one (js/games/destinillion-names.js):
@@ -151,10 +155,24 @@ function composerChoices(added) {
   return { entries: composers.map(comboEntry), idsByName: idsByName };
 }
 
+// The same for the songs' titles. "Lullaby" finds Deep Stone Lullaby.
+function songChoices(added) {
+  const songs = pickableSongs(added);
+  const idsByTitle = new Map(
+    songs.map((song) => {
+      return [song.title, song.id];
+    }),
+  );
+  const entries = songs.map((song) => {
+    return comboEntry({ name: song.title, aliases: [] });
+  });
+  return { entries: entries, idsByTitle: idsByTitle };
+}
+
 // The entries that fit some typed text, best first. The name box's own
 // matching only knows the letters a to z, so a name in another alphabet is
 // looked up here as it is written.
-function composersFitting(entries, typed, limit) {
+function entriesFitting(entries, typed, limit) {
   if (answerKey(typed) !== "" || typed.trim() === "") {
     return suggest(entries, typed, limit);
   }
@@ -176,11 +194,11 @@ function composersFitting(entries, typed, limit) {
 }
 
 // What Enter means for some typed text: { name, isStrong }. It is sure of
-// itself (isStrong) only for a composer's full name, for a surname that is one
-// composer's alone, or when just one composer fits: "Michael" fits two, and we
-// would rather ask.
-export function resolveComposer(entries, typed) {
-  const matches = composersFitting(entries, typed, entries.length);
+// itself (isStrong) only for a full name or title, for an ending that is one
+// entry's alone (a surname), or when just one entry fits: "Michael" fits two
+// composers, and we would rather ask.
+export function resolveName(entries, typed) {
+  const matches = entriesFitting(entries, typed, entries.length);
   if (matches.length === 0) {
     return { name: null, isStrong: false };
   }
@@ -542,8 +560,14 @@ export function play(element, run, { over, done }) {
         <p class="ft-count"><span class="st-count-track" tabindex="-1"></span><span class="ft-picked"></span></p>
         <section class="st-player" aria-label="The music"></section>
         <div class="st-answer"></div>
+        <section class="ft-part st-typed st-song" aria-labelledby="st-song-label">
+          <div class="ft-part-head"><h3 class="field-label" id="st-song-label" tabindex="-1">${PART_LABELS.song}</h3><span class="st-song-status"></span></div>
+          <div class="st-picked st-song-picked"></div>
+          <div class="st-combo st-song-combo"></div>
+          <p class="st-message st-song-message" role="status"></p>
+        </section>
         <div class="st-picks"></div>
-        <section class="ft-part st-composers" aria-labelledby="st-composers-label">
+        <section class="ft-part st-typed st-composers" aria-labelledby="st-composers-label">
           <div class="ft-part-head"><h3 class="field-label" id="st-composers-label" tabindex="-1">${PART_LABELS.composers}</h3><span class="st-composers-status"></span></div>
           <p class="st-limit"></p>
           <div class="st-picked"></div>
@@ -567,9 +591,15 @@ export function play(element, run, { over, done }) {
   const composersLabel = element.querySelector("#st-composers-label");
   const composersStatus = element.querySelector(".st-composers-status");
   const limitText = element.querySelector(".st-limit");
-  const chipsElement = element.querySelector(".st-picked");
-  const comboElement = element.querySelector(".st-combo");
-  const messageText = element.querySelector(".st-message");
+  const chipsElement = element.querySelector(".st-composers .st-picked");
+  const comboElement = element.querySelector(".st-composers .st-combo");
+  const messageText = element.querySelector(".st-composers .st-message");
+  const songSection = element.querySelector(".st-song");
+  const songLabel = element.querySelector("#st-song-label");
+  const songStatus = element.querySelector(".st-song-status");
+  const songChips = element.querySelector(".st-song-picked");
+  const songComboElement = element.querySelector(".st-song-combo");
+  const songMessage = element.querySelector(".st-song-message");
   const announceText = element.querySelector(".st-announce");
 
   const player = mountPlayer(element.querySelector(".st-player"));
@@ -619,18 +649,18 @@ export function play(element, run, { over, done }) {
         return { name: entry.name, alias: null };
       });
     }
-    return composersFitting(candidates, typed);
+    return entriesFitting(candidates, typed);
   }
 
   // What Enter means: looked up among the names still open first, then among
   // all of them, so a name that is already picked can be told apart from one
   // we don't know.
   function resolveTyped(entries, typed) {
-    const found = resolveComposer(openEntries(), typed);
+    const found = resolveName(openEntries(), typed);
     if (found.name !== null) {
       return found;
     }
-    return resolveComposer(entries, typed);
+    return resolveName(entries, typed);
   }
 
   // The words for a full list.
@@ -736,6 +766,76 @@ export function play(element, run, { over, done }) {
     }
   });
 
+  // ---- The song's title ----
+
+  // The titles that can be picked, the same for every track of the game.
+  const songs = songChoices(session.state.questions[0].added);
+
+  // Takes a title from the box, like onSendName. A new one takes the place of
+  // the one picked before.
+  function onSendTitle(title, typed, details) {
+    if (!session.state.open || session.over) {
+      return;
+    }
+    if (typed.trim() === "" && title === "") {
+      songMessage.textContent = "Type a title first.";
+      return;
+    }
+    if (title === "") {
+      songMessage.textContent = "We don't know a song by that title. Try another spelling.";
+      songCombo.shake("unknown");
+      return;
+    }
+    if (!details.isStrong && songCombo.highlight(title)) {
+      songMessage.textContent = `Did you mean ${title}? Press Enter again if so, or pick another one from the list.`;
+      return;
+    }
+    const trackId = songs.idsByTitle.get(title);
+    songCombo.clear();
+    if (shownPicks().song === trackId) {
+      songMessage.textContent = `You've already picked ${title}.`;
+      return;
+    }
+    session.act({ song: trackId });
+    songMessage.textContent = `${title} picked. Type another one if you want to swap it.`;
+  }
+
+  const songCombo = mountNameCombo(songComboElement, {
+    loadEntries: () => {
+      return Promise.resolve(songs.entries);
+    },
+    suggest: entriesFitting,
+    resolve: resolveName,
+    onSend: onSendTitle,
+    labelledBy: "st-song-label",
+    placeholder: "Type the song's title",
+    sendLabel: "Pick",
+    hint: "Suggestions pop up as you type. Use the up and down arrows to choose one, then press Enter to pick it. Clicking or tapping a suggestion picks it too.",
+    keepClear: () => {
+      return [bar];
+    },
+  });
+
+  // Draws the title's part around its name box, which is left alone.
+  function paintSong(question, picks, mark) {
+    songSection.hidden = question.song === null;
+    if (question.song === null) {
+      return;
+    }
+    songStatus.innerHTML = partStatusHtml(resultOf(mark, "song"), worthOf(question).song);
+    songChips.innerHTML = songChipsHtml(question, picks, mark !== null, true);
+    songComboElement.hidden = mark !== null;
+  }
+
+  // A press on the picked title takes it off again.
+  songChips.addEventListener("click", (event) => {
+    if (event.target.closest("[data-remove-song]") === null || !session.act({ song: null })) {
+      return;
+    }
+    songMessage.textContent = "Title taken off.";
+    songLabel.focus({ preventScroll: true });
+  });
+
   // ---- The rest of the board ----
 
   // Sets the big button to what pressing it would do now: lock in the
@@ -783,6 +883,7 @@ export function play(element, run, { over, done }) {
       answerElement.innerHTML = revealHtml(question, mark);
     }
     picksElement.innerHTML = pickPartsHtml(question, turnIndex, picks, mark, true);
+    paintSong(question, picks, mark);
     paintComposers(question, picks, mark);
     showBoardPictures(answerElement);
     hydrateIcons(board);
@@ -865,6 +966,8 @@ export function play(element, run, { over, done }) {
     const { base } = marking(question, shownPicks());
     combo.clear();
     messageText.textContent = "";
+    songCombo.clear();
+    songMessage.textContent = "";
     announceText.textContent = `It was ${question.title}, from ${question.answerRelease.name}. ${base} out of 1,000 for this track.`;
     const nextQuestion = state.questions[state.answers.length];
     if (nextQuestion !== undefined) {
@@ -879,6 +982,8 @@ export function play(element, run, { over, done }) {
   function showNextTrack() {
     combo.clear();
     messageText.textContent = "";
+    songCombo.clear();
+    songMessage.textContent = "";
     const composerCount = shownQuestion().composers.length;
     let composersWords = `It has ${composerCount} composers.`;
     if (composerCount === 1) {
@@ -958,6 +1063,7 @@ export function play(element, run, { over, done }) {
       }
       player.destroy();
       combo.destroy();
+      songCombo.destroy();
     },
   };
 }

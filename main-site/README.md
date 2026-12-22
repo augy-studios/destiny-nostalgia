@@ -421,10 +421,11 @@ the player answers any of:
 
 | Part | Choices | Points |
 | --- | --- | --- |
-| Game | Destiny 1 or Destiny 2 | 150 |
-| Release | 4 releases | 350 |
-| Year it came out | 4 years | 200 |
-| Composers | typed names, up to the track's real number | 300 |
+| Song title | a typed title, picked from the suggestions | 200 |
+| Game | Destiny 1 or Destiny 2 | 120 |
+| Release | 4 releases | 280 |
+| Year it came out | 4 years | 160 |
+| Composers | typed names, up to the track's real number | 240 |
 
 - **Wrong answers never lose points**, and one answer is enough to lock in, as
   in Flavour Text. The composers are capped at the track's real number (the
@@ -437,6 +438,11 @@ the player answers any of:
   the Spheres has none so far. It goes for every question such a release is
   offered in, not just its own tracks, or a missing year would give them away.
   As a wrong answer it comes up in about one question in four.
+- The suggestions for the title come from the whole track list, uploaded or
+  not, so they give nothing away. Songs that share a title all count as right.
+  Games from before the title was asked (site version 78) have no
+  title part and keep their scores: `WEIGHTS` are shares, and the other four
+  still come to 1000.
 - The four releases are from four different years, and the years on offer are
   exactly theirs. When the game is asked, two are from each game. The wrong
   ones come from the whole catalogue, uploaded or not. A release's
@@ -444,7 +450,7 @@ the player answers any of:
   beside it. That goes for all four, not just the right one: two wrong ones
   that clash would give themselves away.
 - At most three tracks from one release, unless there are too few others.
-- The speed meter reaches ×1.0 at 30 seconds. Undo is off, and the clock
+- The speed meter reaches ×1.0 at 60 seconds. Undo is off, and the clock
   stops while the answer is shown. It starts once the first clip has loaded,
   or after 8 seconds (`restartClock` in `js/engine/session.js`).
 - The game needs a connection, and at least 10 uploaded songs. Before that it

@@ -681,7 +681,7 @@ await check("additions: a composer goes on a song and comes off again", async ()
   const removed = await callAdmin({ method: "DELETE", query: { credit_track: TRACK, composer: "jane-doe" } });
   assert.deepEqual(removed.body.additions.credits, [{ track_id: OTHER_TRACK, composer: "jane-doe" }]);
   await callAdmin({ method: "DELETE", query: { credit_track: OTHER_TRACK, composer: "jane-doe" } });
-  assert.deepEqual((await soundtrackCatalogue()).added, { composers: [], releases: [] });
+  assert.deepEqual((await soundtrackCatalogue()).added, { composers: [], releases: [], tracks: [] });
 
   // A slip in a name is fixed by taking it off and adding it again.
   await post({ action: "add-credit", track_id: TRACK, name: "JOSE GARCIA" });
@@ -756,7 +756,7 @@ await check("additions: a song that fails halfway shows nowhere, and works the s
   database.failingKind = null;
   assert.equal(database.additions.length, 2);
   const halfway = await soundtrackCatalogue();
-  assert.deepEqual(halfway.added, { composers: [], releases: [] });
+  assert.deepEqual(halfway.added, { composers: [], releases: [], tracks: [] });
   assert.equal(halfway.tracks.length, TRACKS.length);
   await post({ ...NEW_SONG, new_release: { ...NEW_SONG.new_release, year: 2026 } });
   assert.deepEqual((await soundtrackCatalogue()).added.releases.map((release) => { return release.year; }), [2026]);

@@ -59,7 +59,7 @@
 //    ranges, and soundRange answers ranges from the shell cache only. Fishing
 //    fetches its recordings whole for Web Audio, so they can live here.
 
-const VERSION = "destinycorridors-v77";
+const VERSION = "destinycorridors-v78";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -154,6 +154,7 @@ const PRECACHE = [
   "/js/games/soundtrack.js",
   "/js/games/soundtrack-catalogue.js",
   "/js/games/soundtrack-clips.js",
+  "/js/games/soundtrack-tracks.js",
   "/js/games/close-up.js",
   "/js/games/close-up-aims.js",
   "/js/games/timeline.js",
@@ -240,6 +241,7 @@ const PRECACHE = [
   "/images/soundtrack/legacy-of-the-past.webp",
   "/images/soundtrack/lightfall.webp",
   "/images/soundtrack/monument-of-triumph.webp",
+  "/images/soundtrack/music-of-the-spheres.webp",
   "/images/soundtrack/prophecy-dungeon.webp",
   "/images/soundtrack/rise-of-iron.webp",
   "/images/soundtrack/season-of-plunder.webp",

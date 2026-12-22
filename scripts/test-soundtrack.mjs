@@ -6,12 +6,13 @@ import assert from "node:assert/strict";
 import { newSeed, parseSeed } from "../main-site/js/engine/seed.js";
 import { GameSession } from "../main-site/js/engine/session.js";
 import { judge } from "../main-site/api/_lib/verify.js";
+import { answerKey } from "../main-site/js/games/destinillion-names.js";
 import { getGame } from "../main-site/js/games/index.js";
 import { FIRST_YEARS, mergedCatalogue, NO_ADDITIONS } from "../main-site/js/games/soundtrack-additions.js";
 import { COMPOSERS, RELEASES } from "../main-site/js/games/soundtrack-catalogue.js";
 import { playableStarts, readClipReference } from "../main-site/js/games/soundtrack-clips.js";
 import { TRACKS } from "../main-site/js/games/soundtrack-tracks.js";
-import soundtrack, { boardHtml, buildContext, composerNamesText, marking, partsOf, pickableComposers, worthOf } from "../main-site/js/games/soundtrack.js";
+import soundtrack, { boardHtml, buildContext, composerNamesText, marking, partsOf, pickableComposers, pickableSongs, worthOf } from "../main-site/js/games/soundtrack.js";
 
 let checkCount = 0;
 
@@ -61,13 +62,16 @@ function sessionOn(context, seed) {
 function rightActions(question) {
   const actions = partsOf(question)
     .filter((part) => {
-      return part !== "composers";
+      return part !== "composers" && part !== "song";
     })
     .map((part) => {
       return { pick: part, i: question[part].k };
     });
   for (const composerId of question.composers) {
     actions.push({ composer: composerId, on: true });
+  }
+  if (question.song !== null) {
+    actions.push({ song: question.trackId });
   }
   return actions;
 }
@@ -220,10 +224,10 @@ await check("contexts stay under the size limits, with tokens too", () => {
 
 await check("the game's points are shared out when it isn't asked", () => {
   const mixed = sessionOn(buildContext(mixedFiles, TRACKS, SEEDS[0]), SEEDS[0]).session.state;
-  assert.deepEqual(worthOf(mixed.questions[0]), { game: 150, release: 350, year: 200, composers: 300 });
+  assert.deepEqual(worthOf(mixed.questions[0]), { song: 200, game: 120, release: 280, year: 160, composers: 240 });
   const single = sessionOn(buildContext(destinyTwoFiles, TRACKS, SEEDS[0]), SEEDS[0]).session.state;
-  assert.deepEqual(worthOf(single.questions[0]), { release: 411, year: 235, composers: 352 });
-  assert.deepEqual(partsOf(single.questions[0]), ["release", "year", "composers"]);
+  assert.deepEqual(worthOf(single.questions[0]), { song: 227, release: 318, year: 181, composers: 272 });
+  assert.deepEqual(partsOf(single.questions[0]), ["song", "release", "year", "composers"]);
 });
 
 await check("a perfect game earns 1000 a track and the server agrees on the score", () => {
@@ -256,22 +260,22 @@ await check("a perfect game earns 1000 a track and the server agrees on the scor
 await check("each right composer earns an equal share and wrong ones cost nothing", () => {
   const { session } = sessionOn(buildContext(mixedFiles, TRACKS, SEEDS[1]), SEEDS[1]);
   for (const question of session.state.questions) {
-    // Without a year its 200 points are shared out among the rest.
-    let available = 1000;
+    // Without a year its share goes to the rest.
+    let available = 1250;
     if (question.year === null) {
-      available = 800;
+      available = 1050;
     }
     const total = question.composers.length;
     for (let right = 0; right <= total; right += 1) {
       const composers = [...question.composers.slice(0, right), ...wrongComposers(question).slice(0, total - right)];
-      const mark = marking(question, { game: null, release: null, year: null, composers: composers });
+      const mark = marking(question, { song: null, game: null, release: null, year: null, composers: composers });
       const part = mark.parts.find((candidate) => { return candidate.part === "composers"; });
       assert.equal(part.right, right);
       assert.equal(part.total, total);
       assert.equal(part.earned, Math.floor((worthOf(question).composers * right) / total));
       assert.equal(mark.base, Math.floor((Math.floor((300 * right) / total) * 1000) / available));
     }
-    const wrongGame = marking(question, { game: 1 - question.game.k, release: question.release.k, year: null, composers: [] });
+    const wrongGame = marking(question, { song: null, game: 1 - question.game.k, release: question.release.k, year: null, composers: [] });
     assert.equal(wrongGame.base, Math.floor((350 * 1000) / available));
     assert.equal(wrongGame.parts.find((candidate) => { return candidate.part === "composers"; }).right, null);
     assert.equal(wrongGame.parts.find((candidate) => { return candidate.part === "game"; }).right, false);
@@ -300,7 +304,7 @@ await check("composers can't go over the track's number, twice, or be made up", 
   assert.ok(!session.act({ pick: "year", i: 0 }), "locked in");
   assert.ok(!session.undo());
   assert.ok(session.act({ next: true }));
-  assert.deepEqual(session.state.picks, { game: null, release: null, year: null, composers: [] });
+  assert.deepEqual(session.state.picks, { song: null, game: null, release: null, year: null, composers: [] });
 });
 
 await check("picks outside a part's options are refused", () => {
@@ -337,7 +341,7 @@ await check("a release without a year: the year isn't asked, and that gives noth
   for (let index = 0; index < 400; index += 1) {
     const seed = { text: `undated ${index}` };
     const context = buildContext(files, TRACKS, seed);
-    assert.equal(context.p, 3, "a page from before asks for a reload");
+    assert.equal(context.p, 4, "a page from before asks for a reload");
     for (const question of context.q) {
       if (question.r[0] === "music-of-the-spheres") {
         isAnswerCount += 1;
@@ -362,7 +366,7 @@ await check("a release without a year: the year isn't asked, and that gives noth
     const question = session.state.questions[session.state.answers.length];
     if (question.answerRelease.slug === "music-of-the-spheres") {
       sawUndated = true;
-      assert.deepEqual(partsOf(question), ["game", "release", "composers"]);
+      assert.deepEqual(partsOf(question), ["song", "game", "release", "composers"]);
       assert.ok(!session.act({ pick: "year", i: 0 }));
     }
     for (const action of rightActions(question)) {
@@ -381,9 +385,50 @@ await check("a release without a year: the year isn't asked, and that gives noth
   assert.ok(sawUndated);
 });
 
-await check("games made before still play", () => {
-  for (const pointsVersion of [1, 2]) {
-    sessionOn({ ...buildContext(destinyTwoFiles, TRACKS, SEEDS[0]), p: pointsVersion }, SEEDS[0]);
+await check("the title is picked from every song there is, and a shared title is right", () => {
+  const { session } = sessionOn(buildContext(destinyTwoFiles, TRACKS, SEEDS[4]), SEEDS[4]);
+  const question = session.state.questions[0];
+  const songs = pickableSongs(question.added);
+  assert.equal(new Set(songs.map((song) => { return song.title.toLowerCase(); })).size, songs.length, "every title once");
+  for (const track of TRACKS) {
+    assert.ok(songs.some((song) => { return song.title.toLowerCase() === track.title.toLowerCase() || answerKey(song.title) === answerKey(track.title); }), track.title);
+  }
+  const wrong = songs.find((song) => { return answerKey(song.title) !== answerKey(question.title); });
+  for (const action of [{ song: "no-such-song" }, { song: "toString" }, { song: 3 }, { song: undefined }, { song: wrong.id, i: 0 }, { pick: "song", i: 0 }]) {
+    assert.ok(!session.act(action), JSON.stringify(action));
+  }
+  assert.ok(session.act({ song: wrong.id }));
+  assert.ok(boardHtml(session.state, { replay: true }).includes("Song title"));
+  assert.ok(session.act({ song: null }));
+  assert.ok(!session.act({ lock: true }), "nothing answered");
+  assert.ok(session.act({ song: question.trackId }), "a new title takes the place of the old one");
+  assert.ok(session.act({ lock: true }));
+  assert.equal(marking(question, session.state.answers[0]).parts[0].right, true);
+  assert.equal(marking(question, { ...session.state.answers[0], song: wrong.id }).parts[0].right, false);
+  // Two songs by the same name: either one is right.
+  const twins = TRACKS.map((track) => {
+    return [track, TRACKS.find((other) => { return other.id !== track.id && answerKey(other.title) === answerKey(track.title); })];
+  }).find((pair) => { return pair[1] !== undefined; });
+  assert.ok(twins !== undefined);
+  const twinQuestion = { ...question, trackId: twins[0].id, title: twins[0].title };
+  assert.equal(marking(twinQuestion, { song: twins[1].id, game: null, release: null, year: null, composers: [] }).parts[0].right, true);
+});
+
+await check("games from before the title was asked still play, for the same points", () => {
+  for (const pointsVersion of [1, 2, 3]) {
+    const context = { ...buildContext(mixedFiles, TRACKS, SEEDS[0]), p: pointsVersion };
+    context.q = context.q.map((question) => {
+      return { ...question };
+    });
+    delete context.s;
+    const { session } = sessionOn(context, SEEDS[0]);
+    const question = session.state.questions.find((candidate) => { return candidate.year !== null; });
+    assert.deepEqual(partsOf(question), ["game", "release", "year", "composers"]);
+    assert.deepEqual(worthOf(question), { game: 150, release: 350, year: 200, composers: 300 });
+    // As it was stored then: no song among the picks at all.
+    assert.equal(marking(question, { song: null, game: question.game.k, release: question.release.k, year: null, composers: [] }).base, 500);
+    assert.ok(!session.act({ song: question.trackId }));
+    assert.ok(!boardHtml(session.state, { replay: true }).includes("Song title"));
   }
 });
 
@@ -398,7 +443,8 @@ await check("damaged contexts are refused", () => {
   sessionOn(good, SEEDS[0]);
   assert.throws(() => { return sessionOn({}, SEEDS[0]); });
   refuses("version", (context) => { context.v = 2; });
-  refuses("points version", (context) => { context.p = 4; });
+  refuses("points version", (context) => { context.p = 5; });
+  refuses("song flag", (context) => { context.s = "yes"; });
   refuses("no game flag", (context) => { delete context.g; });
   refuses("no questions", (context) => { context.q = []; });
   refuses("too many questions", (context) => { context.q = Array.from({ length: 31 }, () => { return context.q[0]; }); });
@@ -432,13 +478,15 @@ await check("replay captions and frames cover every action", () => {
   const { session } = sessionOn(buildContext(mixedFiles, TRACKS, seed), seed);
   const question = session.state.questions[0];
   assert.equal(soundtrack.describeAction({ pick: "year", i: 0 }, session.state), `year: ${question.year.o[0]}`);
+  assert.equal(soundtrack.describeAction({ song: question.trackId }, session.state), `song title: ${question.title}`);
+  assert.equal(soundtrack.describeAction({ song: null }, session.state), "took the song title off");
   assert.equal(soundtrack.describeAction({ pick: "game", i: 1 }, session.state), "game: Destiny 2");
   assert.equal(soundtrack.describeAction({ pick: "game", i: null }, session.state), "cleared the game pick");
   assert.equal(soundtrack.describeAction({ composer: "lewin", on: true }, session.state), "added Skye Lewin");
   assert.equal(soundtrack.describeAction({ composer: "lewin", on: false }, session.state), "took off Skye Lewin");
   assert.ok(boardHtml(session.state, { replay: true }).includes("Track 1 of 10"));
   session.act({ composer: question.composers[0], on: true });
-  assert.equal(soundtrack.describeAction({ lock: true }, session.state), "locked in 1 of 4");
+  assert.equal(soundtrack.describeAction({ lock: true }, session.state), "locked in 1 of 5");
   session.act({ lock: true });
   const frame = boardHtml(session.state, { replay: true });
   assert.ok(frame.includes(`1 of ${question.composers.length}, +`));
@@ -487,6 +535,8 @@ await check("a game with additions plays, carries their names, and gives nothing
     const { session, clock } = sessionOn(context, seed);
     const names = pickableComposers(session.state.questions[0].added).map((entry) => { return entry.name; });
     assert.ok(names.includes("Jane <b>Doe") && names.includes("Amelie Anna"));
+    assert.equal(context.x.t.length, 12, "always every added song");
+    assert.ok(pickableSongs(session.state.questions[0].added).some((song) => { return song.title === "Song 11"; }));
     assert.equal(new Set(names).size, names.length);
     while (!session.over) {
       const question = session.state.questions[session.state.answers.length];
@@ -562,9 +612,22 @@ await check("damaged additions are refused, and many stay small", () => {
     assert.ok(JSON.stringify(withTokens).length < 20000, "the most the server takes");
   }
   const good = buildContext(mixedFiles, catalogue.tracks, SEEDS[0], catalogue.added);
-  const damages = [null, [], {}, { m: [], r: null }, { m: [["a"]], r: [] }, { m: [["A B", "x"]], r: [] }, { m: [["a", "x".repeat(81)]], r: [] }, { m: [], r: [["a", "b", "d3"]] }, { m: [], r: [] }];
+  const damages = [{ m: [], r: [], t: [["a"]] }, { m: [], r: [], t: "x" }, null, [], {}, { m: [], r: null }, { m: [["a"]], r: [] }, { m: [["A B", "x"]], r: [] }, { m: [["a", "x".repeat(81)]], r: [] }, { m: [], r: [["a", "b", "d3"]] }, { m: [], r: [] }];
   for (const damage of damages) {
     assert.throws(() => { return sessionOn({ ...good, x: damage, q: good.q.map((question) => { return { ...question, m: ["person-1"] }; }) }, SEEDS[0]); }, Error, JSON.stringify(damage));
+  }
+});
+
+await check("many added songs stay small, and this game's are always there", () => {
+  const tracks = Array.from({ length: 300 }, (unused, index) => {
+    return { id: `x-long-${index}-${"y".repeat(50)}`, release: "forsaken", disc: 1, number: null, title: `Song ${index} ${"z".repeat(100)}`, composers: ["lewin"], seconds: 100 };
+  });
+  const catalogue = mergedCatalogue({ ...NO_ADDITIONS, tracks: tracks });
+  for (const seed of SEEDS) {
+    const context = buildContext(tracks.map(fileOf), catalogue.tracks, seed, catalogue.added);
+    const brought = context.x.t.map((entry) => { return entry[0]; });
+    assert.ok(context.q.every((question) => { return brought.includes(question.i); }));
+    assert.ok(JSON.stringify(soundtrack.mapClips(context, () => { return `~${"A".repeat(120)}`; })).length < 20000);
   }
 });
 
