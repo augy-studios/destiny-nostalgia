@@ -1215,6 +1215,14 @@ await check("the link preview says million km and never holds a prompt; a bad id
   }
 });
 
+await check("a shared Soundtrack score previews with a picture of its own", async () => {
+  database.scoreLinks.push({ id: "Sndtrck", game: "soundtrack", summary: { kind: "engine", score: 16651 }, hidden_parts: null, hidden_until: null });
+  const preview = await callEndpoint(pageHandler, { method: "GET", query: { score: "Sndtrck" }, address: newAddress() });
+  assert.match(preview.text, /<meta property="og:image" content="https:\/\/corridors\.uwuapps\.org\/api\/score\/picture\?id=Sndtrck&amp;v=\d+"/);
+  assert.ok(preview.text.includes("16,651 points in Soundtrack"));
+  database.scoreLinks.pop();
+});
+
 await check("scorePageReply and scoreCacheHeader around the reset", () => {
   const row = {
     game: "destinillion",

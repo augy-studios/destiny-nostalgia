@@ -26,6 +26,11 @@ import { ROUTE_END, STOPS, distanceText, stopIndexForDistance } from "../js/game
 const SITE_ADDRESS = "https://corridors.uwuapps.org";
 const SITE_TITLE = "Destiny Corridors Trivia";
 const SITE_NAME = "UwU Apps";
+// The game whose shared scores each get a picture of their own
+// (api/score/picture.js), and the picture's version: raise it when the
+// picture's look changes, so chat apps and the edge ask for it afresh.
+const PICTURED_GAME = "soundtrack";
+const SCORE_PICTURE_VERSION = 1;
 const DEFAULT_IMAGE = `${SITE_ADDRESS}/DCT-main-v2.png`;
 const LONGEST_DESCRIPTION = 200;
 
@@ -294,6 +299,9 @@ async function scorePreview(id) {
   let image = null;
   if (game.art) {
     image = `${SITE_ADDRESS}${game.art}`;
+  }
+  if (game.id === PICTURED_GAME) {
+    image = `${SITE_ADDRESS}/api/score/picture?id=${id}&v=${SCORE_PICTURE_VERSION}`;
   }
   if (row.kind === "flight") {
     let place = "Destinillion";
