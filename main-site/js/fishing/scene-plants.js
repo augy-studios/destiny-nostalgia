@@ -344,7 +344,7 @@ export function makeCardSpruce(THREE, random, options) {
   for (let whorl = 0; whorl < whorls; whorl += 1) {
     const along = whorl / (whorls - 1);
     const whorlY = crownBase + Math.pow(along, 0.92) * (height - crownBase - 0.4);
-    const reach = 2.3 * Math.pow(1 - along, 1.05) + 0.32;
+    const whorlReach = 2.3 * Math.pow(1 - along, 0.9) + 0.3;
     const branches = Math.max(3, Math.round(options.branchesPerWhorl * (1 - along * 0.4)));
     const shade = 0.6 + along * 0.55;
     for (let branch = 0; branch < branches; branch += 1) {
@@ -352,14 +352,17 @@ export function makeCardSpruce(THREE, random, options) {
       const directionX = Math.cos(heading);
       const directionZ = Math.sin(heading);
       const droop = 0.3 + random() * 0.2 + (1 - along) * 0.15;
-      const cardHeight = reach * 0.55;
+      // Ragged: some boughs are short, some reach out past the rest.
+      const reach = whorlReach * (0.62 + random() * 0.55);
+      const cardHeight = reach * 0.62 + 0.16;
+      const startY = whorlY + (random() - 0.5) * 0.45;
       // Three pieces along the branch, bending down more toward the tip.
       const pieces = 3;
       const points = [];
       for (let piece = 0; piece <= pieces; piece += 1) {
         const step = piece / pieces;
         const bend = droop * (0.4 + step * 0.9);
-        points.push({ out: reach * step, y: whorlY - Math.sin(bend) * reach * step * 0.9 });
+        points.push({ out: reach * step, y: startY - Math.sin(bend) * reach * step * 0.9 });
       }
       for (let piece = 0; piece < pieces; piece += 1) {
         const from = points[piece];
@@ -397,12 +400,12 @@ export function makeCardSpruce(THREE, random, options) {
     }
   }
   // A small top spike.
-  const top = new THREE.ConeGeometry(0.22, 1.3, 5, 1);
+  const top = new THREE.ConeGeometry(0.09, 1.2, 5, 1);
   top.translate(0, height - 0.4, 0);
   top.deleteAttribute("uv");
   shadeByHeight(THREE, top, "#8a9a7a", "#a8b898", height - 1, height);
   const crown = joinGeometries(THREE, cards);
-  const trunk = new THREE.CylinderGeometry(0.08, 0.22, height, 8, 4);
+  const trunk = new THREE.CylinderGeometry(0.03, 0.17, height, 6, 1);
   trunk.translate(0, height / 2, 0);
   trunk.deleteAttribute("uv");
   shadeByHeight(THREE, trunk, options.barkColour, options.barkColour, 0, 1);

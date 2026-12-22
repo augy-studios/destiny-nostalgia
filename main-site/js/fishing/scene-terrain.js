@@ -112,7 +112,12 @@ export function makeHeightField(settings) {
     const bumps = settings.bumpHeight * (fractalNoise(pointX * 0.35, pointZ * 0.35, seed + 7, 3) - 0.5) * smoothStep(1.2, 2.8, distance);
     height = height + hills + bumps;
     // Hold the bank level where the camera stands and the fish lands.
-    const lock = (1 - smoothStep(BANK_HALF_WIDTH, BANK_HALF_WIDTH + 2.5, Math.abs(pointX))) * smoothStep(BEACH_LENGTH - 0.3, BEACH_LENGTH, distance);
+    let lock = (1 - smoothStep(BANK_HALF_WIDTH, BANK_HALF_WIDTH + 2.5, Math.abs(pointX))) * smoothStep(BEACH_LENGTH - 0.3, BEACH_LENGTH, distance);
+    if (settings.hasHillyFarShore === true) {
+      // Only on this side of the lake: the far shore straight ahead rises
+      // like the rest of it, instead of lying in a trench.
+      lock = lock * smoothStep(-30, -20, pointZ);
+    }
     return height * (1 - lock);
   }
 

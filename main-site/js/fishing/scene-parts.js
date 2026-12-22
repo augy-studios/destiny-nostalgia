@@ -287,19 +287,6 @@ export function landmarkMaterial(THREE, context, options, haze) {
   return capFog(material, uniform);
 }
 
-// A pitched roof: a triangular prism `width` wide, `depth` long, `height`
-// tall, standing on y 0.
-export function roofGeometry(THREE, width, depth, height) {
-  const shape = new THREE.Shape();
-  shape.moveTo(-width / 2, 0);
-  shape.lineTo(width / 2, 0);
-  shape.lineTo(0, height);
-  shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 });
-  geometry.translate(0, 0, -depth / 2);
-  return geometry;
-}
-
 // Box uvs scaled to world metres / `metresPerTile`, so a facade texture
 // tiles at a fixed size on any box.
 export function boxWithTiling(THREE, width, height, depth, metresPerTileX, metresPerTileY) {

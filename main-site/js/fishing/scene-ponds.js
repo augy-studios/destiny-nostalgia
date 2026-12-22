@@ -6,9 +6,10 @@
 // coloured haze (exp² fog), one smooth textured ground with a wet, glossy
 // shoreline (scene-terrain.js), swaying grass, reeds and card-built trees
 // (scene-plants.js), smooth mossy rocks and each place's landmarks, from
-// the game's real places: the Outskirts' church, ruined blocks and the
-// Traveler; Nessus' Vex slabs, red trees, waterfall and ring gate; and the
-// Throne World's layered cliffs, swamp trees and Hive cathedral. Textures
+// the game's real places: the Outskirts' forest lake with the Trostland
+// church, its town and the Shard of the Traveler on the far shore; Nessus'
+// Vex slabs, red trees, waterfall and ring gate; and the Throne World's
+// layered cliffs, swamp trees and Hive cathedral. Textures
 // are painted in textures.js. All sizes are in metres. The camera stands at
 // about (0, 1.7, 0.2) looking toward -z; the bobber lands 8 to 12 m out.
 //
@@ -28,15 +29,18 @@ import { createTextureKit } from "./textures.js";
 import { makeSky } from "./scene-sky.js";
 import { WATER_LEVEL, fractalNoise, makeMesaGeometry, makeRockGeometry, makeStoneMaterial, makeTerrain, smoothStep } from "./scene-terrain.js";
 import {
-  addGrass, addMist, addReeds, addRidges, addRocks, boxWithTiling, capFog, countFor, isInFishStrip, isInPlayLane, landmarkMaterial, pickSpots, roofGeometry, roundedBox,
+  addGrass, addMist, addReeds, addRidges, addRocks, boxWithTiling, capFog, countFor, isInFishStrip, isInPlayLane, landmarkMaterial, pickSpots, roundedBox,
   shadeColour,
 } from "./scene-parts.js";
 import { addCircuits, addSparks, makeGlowMaterial, makeGlowWriter, pointOnFace } from "./scene-sparks.js";
+import { addEdzBackdrop, keepCardNormals, makeSkyLitQuads } from "./ponds/edz-backdrop.js";
+import { addTrostlandChurch } from "./ponds/edz-church.js";
+import { addTrostlandTown } from "./ponds/edz-town.js";
 import { PLACE_LOOKS } from "./ponds/looks.js";
 import { PLACE_BUILDERS } from "./ponds/builders.js";
 import {
   joinGeometries, makeSwayUniforms, placeMany,
-  makeCardSpruce, makeBroadleafTree, makeUmbrellaTree, makeGnarledTree, makeHangingCards, makeCrossedQuads, makeCardMaterial,
+  makeCardSpruce, makeBroadleafTree, makeUmbrellaTree, makeGnarledTree, makeHangingCards, makeCardMaterial,
 } from "./scene-plants.js";
 
 export { WATER_LEVEL };
@@ -52,21 +56,25 @@ const RIPPLE_SLOTS = 10;
 // the old water's linear fog. rain* colours are the overcast look.
 const POND_SETTINGS = {
   edz: {
-    seed: 11,
+    // Looks up a little more than elsewhere, so the church can stand tall. The
+    // fish land a little further out for it, clear of the button.
+    seed: 11, cameraPitch: -0.2, fishBankZ: -2.42,
     toneMapping: "aces", exposure: 1.1,
-    sunDirection: [-0.45, 0.55, -0.70], sunColour: "#ffe8c8", sunIntensity: 2.4,
+    // From the right, over the player's shoulder: it lights the church's front.
+    sunDirection: [0.66, 0.55, 0.42], sunColour: "#ffe8c8", sunIntensity: 2.4,
     hemisphereSky: "#c9d6df", hemisphereGround: "#4a5238", hemisphereIntensity: 1.25,
-    zenith: "#5f86ab", horizon: "#c2d3df", hazeColour: "#b7c9d6", hazeFalloff: 9.0,
+    zenith: "#5a80a6", horizon: "#a9c0d1", hazeColour: "#a6bccb", hazeFalloff: 9.0,
     glowColour: "#fff0d8", glowStrength: 0.45, sunDisc: 0.0,
-    cloudLit: "#f4f6f8", cloudShade: "#8e9eac", cumulus: 0.8, cirrus: 0.3, cloudCoverage: 0.5,
-    fogColour: "#b3c4d0", fogDensity: 0.0105, landmarkHaze: 0.5,
+    cloudLit: "#dbe4ea", cloudShade: "#8799a8", cumulus: 0.6, cirrus: 0.4, cloudCoverage: 0.36,
+    fogColour: "#a3b7c5", fogDensity: 0.0105, landmarkHaze: 0.5,
     rainCloudLit: "#8f949d", rainCloudShade: "#4d525e", rainFog: "#8f9aa3",
     grassLow: "#26331d", grassHigh: "#66733f", grassDry: "#9a8f62",
     dirtLow: "#3b3226", dirtHigh: "#6b5c48", mudLow: "#2a241c", mudHigh: "#4a4034",
-    rockLow: "#5f625b", rockHigh: "#a3a49a", moss: "#4f6a36", litter: ["#6b5434", "#7d6a3e", "#4f4229"],
-    dirtAmount: 0.25, pondDepth: 2.6, hillHeight: 9, bumpHeight: 0.18,
+    rockLow: "#5f625b", rockHigh: "#a3a49a", moss: "#43562f", litter: ["#6b5434", "#7d6a3e", "#4f4229"],
+    dirtAmount: 0.13, pondDepth: 2.6, hillHeight: 3, bumpHeight: 0.18, hasHillyFarShore: true,
     tuftBase: "#2a3820", tuftTip: "#8a9256", reedBase: "#3f4a26", reedTip: "#9a9a56", reedHead: "#5a3a22",
-    shoreColour: "#26332a",
+    // What the water mirrors of the far shore: trees and pale stone together.
+    shoreColour: "#3b443c",
     waterDeep: "#243d3b", waterShallow: "#3f5e56", waterSky: "#9fb3bd", waterGlow: "#000000", waterSheen: "#4d6b63",
     sheenAmount: 0.0, glowAmount: 0.0, fogNear: 20, fogFar: 140,
   },
@@ -243,245 +251,233 @@ function makeWater(THREE, settings, quality, fogSettings) {
 /* The Outskirts (EDZ)                                                  */
 /* ------------------------------------------------------------------ */
 
-// Card spruces near and mid distance, far ones as crossed-quad
-// silhouettes, and a few birches.
-function addEdzForest(THREE, context) {
+// The Outskirts' view is measured in "shares": metres to the right for each
+// metre away from the player, so a share is the same place in the picture at
+// any distance. An upright phone sees -0.27 to 0.27, a wide screen about -1.07
+// to 1.07. Only the spruces placed by hand stand in the open view, where the
+// Trostland is: the town, the hill and the Shard on the left, the church at
+// 0.17, and more of the town on the right.
+const EDZ_OPEN_VIEW = { left: -0.98, right: 0.98 };
+// The tall ragged spruces with bare trunks: [share, z, height in metres].
+// None crosses the church's tower or its transept.
+const EDZ_TALL_SPRUCES = [
+  [-0.94, -46, 14.5], [-0.84, -52, 9], [-0.505, -57, 12], [-0.335, -54, 13], [-0.125, -58, 6.6], [-0.004, -60, 6.2], [0.05, -57, 7.8],
+];
+// What turns the green leaf cards amber, as [red, green, blue] shares.
+const EDZ_AMBER_TINT = [1.55, 0.86, 0.5];
+// The amber young trees: [share, z, size], 1 being 9 m tall.
+const EDZ_AMBER_TREES = [[-0.475, -58, 0.62], [-0.365, -56, 0.52], [-0.62, -56, 0.5], [0.56, -56, 0.5], [-1.02, -40, 0.7]];
+// Full spruces down to the ground: [share, z, size], 1 being 10 m tall.
+const EDZ_FULL_SPRUCES = [[0.39, -52, 1.02], [0.47, -57, 0.74], [0.345, -60, 0.5], [-0.075, -66, 0.36], [-0.7, -58, 0.62], [0.72, -52, 0.66], [0.9, -50, 1.05], [0.285, -70, 0.42]];
+
+// True where something `reach` metres wide to each side would stand in the
+// Outskirts' open view.
+function isInEdzOpenView(pointX, pointZ, reach) {
+  const away = 0.2 - pointZ;
+  return pointX + reach > EDZ_OPEN_VIEW.left * away && pointX - reach < EDZ_OPEN_VIEW.right * away;
+}
+
+// Keeps the haze over the far bank and its plants no thicker than over the
+// buildings behind them, so nothing seems to float above the ground in a storm.
+function capEdzHaze(context, material) {
+  const haze = { value: 0.4 };
+  context.hazeUniforms.push({ uniform: haze, base: 0.4 });
+  return capFog(material, haze);
+}
+
+// What the ground's shader does differently on the far bank: the grass is
+// read again much broader and turned, so its tile (2.5 m) never shows as a
+// pattern there, and the average colour stands in for the tile itself.
+const EDZ_FAR_BANK = [
+  "float bankAway = smoothstep(18.0, 42.0, length(cameraPosition - groundWorld));",
+  "if (bankAway > 0.0) {",
+  "  vec2 broadPoint = vec2(groundWorld.x * 0.8 - groundWorld.z * 0.6, groundWorld.x * 0.6 + groundWorld.z * 0.8);",
+  "  float broad = dot(texture2D(grassMap, broadPoint * 0.13).rgb, vec3(0.3333)) / detailMean.x;",
+  "  vec3 meadow = mix(texture2D(grassMap, groundPoint, 5.0).rgb * grassTint, texture2D(dirtMap, groundPoint, 5.0).rgb, dirtWeight * 0.6);",
+  "  meadow *= mix(1.0, clamp(broad, 0.45, 1.8), 0.8) * mottle * (1.0 - 0.25 * wetness);",
+  "  landColour = mix(landColour, meadow, bankAway * (1.0 - shoreWeight) * (1.0 - rockWeight) * 0.9);",
+  "}",
+  "diffuseColor.rgb *= landColour;",
+].join("\n");
+// On high the light would lay a pale shine over grass seen this flat, and
+// bleach it to sand. Far grass has none.
+const EDZ_FAR_SHINE = [
+  "#include <lights_physical_fragment>",
+  "float farShine = 1.0 - smoothstep(14.0, 38.0, length(vViewPosition));",
+  "material.specularColorBlended *= farShine;",
+  "material.specularColor *= farShine;",
+  "material.specularF90 *= farShine;",
+].join("\n");
+
+// Finishes the ground for this pond (see EDZ_FAR_BANK and EDZ_FAR_SHINE).
+function finishEdzGround(context, material) {
+  const earlier = material.onBeforeCompile;
+  const earlierKey = material.customProgramCacheKey();
+  material.onBeforeCompile = function addFarBank(shader, renderer) {
+    earlier.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("diffuseColor.rgb *= landColour;", EDZ_FAR_BANK)
+      .replace("#include <lights_physical_fragment>", EDZ_FAR_SHINE);
+  };
+  material.customProgramCacheKey = function cacheKey() {
+    return "outskirts-" + earlierKey;
+  };
+  capEdzHaze(context, material);
+}
+
+// Colours a spruce's bare leading shoot like its needles, and draws it in, so
+// that no pale spike stands on top of the tree.
+function darkenSpruceTop(trunk) {
+  const position = trunk.getAttribute("position");
+  const colour = trunk.getAttribute("color");
+  for (let index = 0; index < position.count; index += 1) {
+    if (position.getY(index) > 8.7) {
+      colour.setXYZ(index, 0.035, 0.06, 0.03);
+      position.setY(index, 8.7 + (position.getY(index) - 8.7) * 0.8);
+    }
+  }
+}
+
+// The spruces on this side of the houses, as swaying cards on real trunks:
+// thick at the sides, and the few placed by hand in front of the Trostland.
+function addEdzNearSpruces(THREE, context) {
   const { group, random, quality, terrain, kit, sway } = context;
-  let whorls = 12;
-  let branches = 5;
-  if (quality === "low") {
-    whorls = 8;
-    branches = 4;
+  const crownMaterial = capEdzHaze(context, keepCardNormals(makeCardMaterial(THREE, kit.needleCard(["#1c2e1c", "#5d7a48"], 5), sway, 0.006, "spruce")));
+  const trunkMaterial = capEdzHaze(context, new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, roughness: 0.95 }));
+  // One spruce for placeMany, `size` 1 being 10 m tall and `girth` its spread.
+  function planted(pointX, pointZ, size, girth) {
+    const colour = new THREE.Color().setRGB(0.8 + random() * 0.35, 0.85 + random() * 0.3, 0.75 + random() * 0.25);
+    terrain.darkenAround(pointX, pointZ, 2.2 * girth, 0.5);
+    return { x: pointX, y: terrain.heightAt(pointX, pointZ) - 0.15, z: pointZ, sx: girth, sy: size, sz: girth, rotation: random() * 6.3, tiltX: (random() - 0.5) * 0.06, tiltZ: (random() - 0.5) * 0.06, colour };
   }
-  const spruce = makeCardSpruce(THREE, random, { whorls, branchesPerWhorl: branches, barkColour: "#3e3226" });
-  const needleTexture = kit.needleCard(["#17261a", "#4a6338"], 5);
-  const crownMaterial = makeCardMaterial(THREE, needleTexture, sway, 0.006, "spruce");
-  const trunkMaterial = new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, roughness: 0.95 });
-  const trees = [];
-  const nearSpots = pickSpots(random, countFor(quality, 80, 42, 28), { minimumX: -70, maximumX: 70, nearZ: -3, farZ: -58 }, function onLand(pointX, pointZ) {
-    const distance = terrain.shoreDistance(pointX, pointZ);
-    return distance > 1.2 && !isInPlayLane(pointX, pointZ) && (Math.abs(pointX) > 8 || pointZ < -46);
+  // Adds the trees of one shape.
+  function addStand(spruce, trees) {
+    const crowns = placeMany(THREE, group, spruce.crown, crownMaterial, trees);
+    crowns.castShadow = true;
+    crowns.receiveShadow = true;
+    placeMany(THREE, group, spruce.trunk, trunkMaterial, trees).castShadow = true;
+  }
+  const full = [];
+  for (const place of EDZ_FULL_SPRUCES) {
+    // Two in one place, turned differently, make one thick tree.
+    full.push(planted(place[0] * (0.2 - place[1]), place[1], place[2], place[2] * 1.15));
+    full.push(planted(place[0] * (0.2 - place[1]), place[1], place[2] * 0.93, place[2] * 1.05));
+  }
+  const spots = pickSpots(random, countFor(quality, 28, 20, 9), { minimumX: -70, maximumX: 70, nearZ: -3, farZ: -56 }, function onLand(pointX, pointZ) {
+    return terrain.shoreDistance(pointX, pointZ) > 1.2 && !isInPlayLane(pointX, pointZ) && Math.abs(pointX) > 8 && !isInEdzOpenView(pointX, pointZ, 0);
   });
-  for (const spot of nearSpots) {
-    const height = 0.6 + random() * 1.0;
-    trees.push({ x: spot.x, y: terrain.heightAt(spot.x, spot.z) - 0.1, z: spot.z, sx: height * (0.85 + random() * 0.3), sy: height, sz: height * (0.85 + random() * 0.3), rotation: random() * 6.3, colour: new THREE.Color().setRGB(0.8 + random() * 0.3, 0.85 + random() * 0.3, 0.8 + random() * 0.25) });
-    terrain.darkenAround(spot.x, spot.z, 2.2 * height, 0.5);
+  for (const spot of spots) {
+    const size = 0.6 + random() * 0.75;
+    full.push(planted(spot.x, spot.z, size, size * (0.72 + random() * 0.3)));
   }
-  const crowns = placeMany(THREE, group, spruce.crown, crownMaterial, trees);
-  crowns.castShadow = true;
-  crowns.receiveShadow = true;
-  const trunks = placeMany(THREE, group, spruce.trunk, trunkMaterial, trees);
-  trunks.castShadow = true;
-  // Far: silhouettes, always in the haze.
-  const silhouette = kit.spruceSilhouette(["#1a2a1e", "#3c5038"], 9);
-  const farMaterial = new THREE.MeshLambertMaterial({ map: silhouette, alphaTest: 0.5, side: THREE.DoubleSide });
-  const farTrees = [];
-  const farSpots = pickSpots(random, countFor(quality, 420, 260, 160), { minimumX: -150, maximumX: 150, nearZ: -40, farZ: -125 }, function farLand(pointX, pointZ) {
-    return terrain.shoreDistance(pointX, pointZ) > 2;
-  });
-  for (const spot of farSpots) {
-    const height = 9 + random() * 9;
-    farTrees.push({ x: spot.x, y: terrain.heightAt(spot.x, spot.z) - 0.3, z: spot.z, sx: height * 0.42, sy: height, sz: height * 0.42, rotation: random() * 6.3, colour: shadeColour(THREE, 0.8 + random() * 0.35) });
+  const fullSpruce = makeCardSpruce(THREE, random, { whorls: countFor(quality, 16, 12, 9), branchesPerWhorl: countFor(quality, 5, 5, 4), barkColour: "#4a3d30" });
+  darkenSpruceTop(fullSpruce.trunk);
+  addStand(fullSpruce, full);
+  // The tall ones are the same tree with its crown drawn up the trunk.
+  const ragged = makeCardSpruce(THREE, random, { whorls: countFor(quality, 17, 13, 10), branchesPerWhorl: countFor(quality, 4, 4, 3), barkColour: "#5a4636" });
+  ragged.crown.translate(0, -10, 0);
+  ragged.crown.scale(0.62, 0.74, 0.62);
+  ragged.crown.translate(0, 10, 0);
+  darkenSpruceTop(ragged.trunk);
+  const tall = [];
+  for (const place of EDZ_TALL_SPRUCES) {
+    const girth = 0.6 + place[2] * 0.045;
+    tall.push(planted(place[0] * (0.2 - place[1]), place[1], place[2] / 10, girth));
+    if (quality !== "low") {
+      // A second crown turned differently, or the thin top would be only a pole.
+      tall.push(planted(place[0] * (0.2 - place[1]), place[1], place[2] / 10.6, girth * 0.9));
+    }
   }
-  placeMany(THREE, group, makeCrossedQuads(THREE, 1, 1), farMaterial, farTrees);
-  // A few birches among the spruces.
-  const birch = makeBroadleafTree(THREE, random, { height: 9, trunkRadius: 0.2, branches: 4, spread: 2.2, rise: 0.5, cardsPerClump: 9, cardSize: 1.8, clumpWidth: 2.2, clumpHeight: 1.6, cardTilt: 1.2, barkColour: "#cfccc0", barkTopColour: "#e4e2d8" });
-  const birchCrownMaterial = makeCardMaterial(THREE, kit.foliageCard(["#5b6e3a", "#7b8a4a", "#4a5a30"], 13), sway, 0.012, "birch");
-  const birchTrunkMaterial = new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, roughness: 0.8 });
-  const birches = [];
-  const birchSpots = pickSpots(random, countFor(quality, 9, 6, 3), { minimumX: -55, maximumX: 55, nearZ: -5, farZ: -50 }, function onLand(pointX, pointZ) {
-    return terrain.shoreDistance(pointX, pointZ) > 2 && Math.abs(pointX) > 10;
-  });
-  for (const spot of birchSpots) {
-    const size = 0.8 + random() * 0.5;
-    birches.push({ x: spot.x, y: terrain.heightAt(spot.x, spot.z) - 0.1, z: spot.z, scale: size, rotation: random() * 6.3 });
-  }
-  const birchCrowns = placeMany(THREE, group, birch.crown, birchCrownMaterial, birches);
-  birchCrowns.castShadow = true;
-  placeMany(THREE, group, birch.trunk, birchTrunkMaterial, birches).castShadow = true;
+  addStand(ragged, tall);
 }
 
-// The church on the hill: stone nave and tower with arched windows, a slate
-// roof and spire, and the rusty antenna crown on top, as in the EDZ.
-function addEdzChurch(THREE, context) {
-  const { group, terrain, kit } = context;
-  const baseY = terrain.heightAt(32, -78) - 0.4;
-  const church = new THREE.Group();
-  const front = kit.facade("church", 3);
-  const stone = landmarkMaterial(THREE, context, { map: front, roughness: 0.92 }, context.settings.landmarkHaze);
-  const slate = landmarkMaterial(THREE, context, { color: "#4c5258", roughness: 0.75 }, context.settings.landmarkHaze);
-  const rust = landmarkMaterial(THREE, context, { color: "#8a3a26", roughness: 0.65, metalness: 0.35 }, context.settings.landmarkHaze);
-  const tower = new THREE.Mesh(boxWithTiling(THREE, 5, 20, 5, 5, 20), stone);
-  tower.position.y = 10;
-  const nave = new THREE.Mesh(boxWithTiling(THREE, 9, 9, 16, 9, 18), stone);
-  nave.position.set(-7.5, 4.5, -4);
-  const naveRoof = new THREE.Mesh(roofGeometry(THREE, 10, 16.6, 6), slate);
-  naveRoof.position.set(-7.5, 9, -4);
-  const spire = new THREE.Mesh(new THREE.ConeGeometry(3.4, 12, 8), slate);
-  spire.position.y = 26;
-  church.add(tower, nave, naveRoof, spire);
-  // The antenna crown: masts, crossbars and dishes.
-  const parts = [];
-  for (let mast = 0; mast < 7; mast += 1) {
-    const angle = (mast / 7) * Math.PI * 2;
-    const height = 6 + (mast % 3) * 2.5;
-    const pole = new THREE.CylinderGeometry(0.08, 0.12, height, 5);
-    pole.translate(Math.cos(angle) * 1.2, 32 + height / 2, Math.sin(angle) * 1.2);
-    parts.push(pole);
-  }
-  for (const level of [34, 36.5, 38.5]) {
-    const ring = new THREE.TorusGeometry(1.35, 0.07, 4, 14);
-    ring.rotateX(Math.PI / 2);
-    ring.translate(0, level, 0);
-    parts.push(ring);
-  }
-  const centre = new THREE.CylinderGeometry(0.15, 0.25, 14, 6);
-  centre.translate(0, 38, 0);
-  parts.push(centre);
-  for (const dish of [[1.5, 35, 0.5], [-1.2, 37, -0.9]]) {
-    const cup = new THREE.SphereGeometry(0.9, 10, 6, 0, Math.PI * 2, 0, Math.PI / 3);
-    cup.rotateZ(Math.PI / 2);
-    cup.translate(dish[0], dish[1], dish[2]);
-    parts.push(cup);
-  }
-  for (const part of parts) {
-    part.deleteAttribute("uv");
-  }
-  church.add(new THREE.Mesh(joinGeometries(THREE, parts), rust));
-  church.position.set(32, baseY, -78);
-  church.rotation.y = -0.35;
-  church.traverse(function castShadows(object) {
-    object.castShadow = true;
+// The forest behind the houses, as painted trees on crossed quads, always in
+// the haze. Two paintings, so no two neighbours
+// need look alike.
+function addEdzFarForest(THREE, context) {
+  const { group, random, quality, terrain, kit } = context;
+  const stands = [[], []];
+  const spots = pickSpots(random, countFor(quality, 330, 220, 130), { minimumX: -150, maximumX: 150, nearZ: -44, farZ: -150 }, function farLand(pointX, pointZ) {
+    if (terrain.shoreDistance(pointX, pointZ) < 2) {
+      return false;
+    }
+    // Clear of every building: beside the town or well behind it.
+    return Math.abs(pointX) > 100 || pointZ < -120;
   });
-  group.add(church);
-}
-
-// Ruined blocks and houses to the right, a rubble heap, and the red
-// lattice pylon to the left.
-function addEdzRuins(THREE, context) {
-  const { group, terrain, kit, random, stone } = context;
-  const haze = context.settings.landmarkHaze;
-  const front = kit.facade("apartment", 7);
-  const blocks = landmarkMaterial(THREE, context, { map: front, roughness: 0.9 }, haze);
-  const roofs = landmarkMaterial(THREE, context, { color: "#6a4638", roughness: 0.9 }, haze);
-  const spots = [[54, -66, 10, 14, 8, 0.2], [68, -74, 10, 12, 8, -0.15], [44, -92, 7, 5, 6, 0.4], [80, -86, 7, 5, 6, 0.6]];
   for (let index = 0; index < spots.length; index += 1) {
     const spot = spots[index];
-    const ground = terrain.heightAt(spot[0], spot[1]) - 0.5;
-    const building = new THREE.Group();
-    const body = new THREE.Mesh(boxWithTiling(THREE, spot[2], spot[3], spot[4], 10, 14), blocks);
-    body.position.y = spot[3] / 2;
-    building.add(body);
-    if (index < 2) {
-      // A block missing a corner: a jagged stump beside it.
-      const stump = new THREE.Mesh(boxWithTiling(THREE, 3.5, spot[3] * 0.55, spot[4] * 0.6, 10, 14), blocks);
-      stump.position.set(spot[2] / 2 + 1.75, spot[3] * 0.275, -spot[4] * 0.2);
-      building.add(stump);
-    } else {
-      const top = new THREE.Mesh(roofGeometry(THREE, spot[2] + 0.6, spot[4] + 0.6, 3), roofs);
-      top.position.y = spot[3];
-      top.rotation.y = Math.PI / 2;
-      building.add(top);
+    let height = 9 + random() * 9;
+    if (isInEdzOpenView(spot.x, spot.z, 1)) {
+      // Low enough to leave the hill and the Shard in sight.
+      height = 5 + random() * 4;
     }
-    building.position.set(spot[0], ground, spot[1]);
-    building.rotation.y = spot[5];
-    building.traverse(function castShadows(object) {
-      object.castShadow = true;
-    });
-    group.add(building);
+    const width = height * (0.36 + random() * 0.12);
+    stands[index % 2].push({ x: spot.x, y: terrain.heightAt(spot.x, spot.z) - 0.3, z: spot.z, sx: width, sy: height, sz: width, rotation: random() * 6.3, colour: shadeColour(THREE, 0.75 + random() * 0.4) });
   }
-  // Rubble at the foot of the first block.
-  const rubble = [];
-  for (let piece = 0; piece < 14; piece += 1) {
-    const pointX = 52 + (random() - 0.5) * 9;
-    const pointZ = -60 + (random() - 0.5) * 5;
-    const size = 0.5 + random() * 1.3;
-    rubble.push({ x: pointX, y: terrain.heightAt(pointX, pointZ) - size * 0.3, z: pointZ, sx: size * 1.4, sy: size * 0.8, sz: size, rotation: random() * 6.3 });
-  }
-  placeMany(THREE, group, makeRockGeometry(THREE, 77, 2, 0.6), stone.material, rubble);
-  // The pylon: four legs and X bracing on every side, eight levels.
-  const rust = landmarkMaterial(THREE, context, { color: "#8a4a2e", roughness: 0.7, metalness: 0.3 }, haze);
-  const parts = [];
-  const levels = 8;
-  const height = 34;
-  // Half the width at a height (the pylon narrows as it rises).
-  function halfWidthAt(pointY) {
-    return 3.2 - (pointY / height) * 2.4;
-  }
-  // A thin bar from one point to another.
-  function bar(fromX, fromY, fromZ, toX, toY, toZ, thickness) {
-    const length = Math.sqrt((toX - fromX) * (toX - fromX) + (toY - fromY) * (toY - fromY) + (toZ - fromZ) * (toZ - fromZ));
-    const piece = new THREE.BoxGeometry(thickness, length, thickness);
-    const direction = new THREE.Vector3(toX - fromX, toY - fromY, toZ - fromZ).normalize();
-    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
-    piece.applyQuaternion(turn);
-    piece.translate((fromX + toX) / 2, (fromY + toY) / 2, (fromZ + toZ) / 2);
-    piece.deleteAttribute("uv");
-    parts.push(piece);
-  }
-  for (const cornerX of [-1, 1]) {
-    for (const cornerZ of [-1, 1]) {
-      bar(cornerX * halfWidthAt(0), 0, cornerZ * halfWidthAt(0), cornerX * halfWidthAt(height), height, cornerZ * halfWidthAt(height), 0.35);
-    }
-  }
-  for (let level = 0; level < levels; level += 1) {
-    const lowY = (level / levels) * height;
-    const highY = ((level + 1) / levels) * height;
-    const low = halfWidthAt(lowY);
-    const high = halfWidthAt(highY);
-    for (const side of [-1, 1]) {
-      bar(-low, lowY, side * low, high, highY, side * high, 0.14);
-      bar(low, lowY, side * low, -high, highY, side * high, 0.14);
-      bar(side * low, lowY, -low, side * high, highY, high, 0.14);
-      bar(side * low, lowY, low, side * high, highY, -high, 0.14);
-      bar(-high, highY, side * high, high, highY, side * high, 0.18);
-      bar(side * high, highY, -high, side * high, highY, high, 0.18);
-    }
-  }
-  bar(-3.5, 24, 0, 3.5, 24, 0, 0.25);
-  bar(-2.6, 28, 0, 2.6, 28, 0, 0.22);
-  const pylon = new THREE.Mesh(joinGeometries(THREE, parts), rust);
-  pylon.position.set(-52, terrain.heightAt(-52, -92) - 0.3, -92);
-  pylon.castShadow = true;
-  group.add(pylon);
-}
-
-// The Traveler, huge and pale in the sky to the upper left, shaded by the
-// sun, with a few broken shell strips arcing round it. Little glow and
-// light haze, so the sun gives it a lit side and a shaded side; set right
-// of the radio pylon so the pylon does not cut through it.
-function addTraveler(THREE, context) {
-  const { group } = context;
-  const material = landmarkMaterial(THREE, context, { color: "#e9eef0", roughness: 0.6, emissive: "#cfd8dc", emissiveIntensity: 0.08 }, 0.25);
-  const sphere = new THREE.Mesh(new THREE.SphereGeometry(46, 48, 32), material);
-  sphere.position.set(-100, 78, -300);
-  sphere.renderOrder = -9;
-  group.add(sphere);
-  const shellMaterial = landmarkMaterial(THREE, context, { color: "#9aa4aa", roughness: 0.55, emissive: "#6c767c", emissiveIntensity: 0.06, side: THREE.DoubleSide }, 0.3);
-  const arcs = [[50, 1.2, 0.8, 0.3, -0.4], [53, 0.8, 0.6, 1.9, 0.5], [48.5, 1.4, 0.5, 3.6, 0.2], [55, 0.6, 0.9, 5.0, -0.7]];
-  for (const arc of arcs) {
-    const strip = new THREE.Mesh(new THREE.TorusGeometry(arc[0], arc[1], 6, 40, arc[2]), shellMaterial);
-    strip.position.copy(sphere.position);
-    strip.rotation.set(arc[4], arc[3] * 0.3, arc[3]);
-    strip.renderOrder = -9;
-    group.add(strip);
+  const geometry = makeSkyLitQuads(THREE);
+  for (let stand = 0; stand < stands.length; stand += 1) {
+    const map = kit.spruceSilhouette(["#1c2c1e", "#5b7648"], 9 + stand);
+    const material = capEdzHaze(context, keepCardNormals(new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide })));
+    placeMany(THREE, group, geometry, material, stands[stand]);
   }
 }
 
-// The Outskirts: forest lake, church, ruins, pylon, the Traveler.
+// Young trees turned amber among the spruces, and leafy bushes along the far
+// bank. The church's own foreground is left clear.
+function addEdzLeafyPlants(THREE, context) {
+  const { group, random, quality, terrain, kit, sway } = context;
+  const leafMaterial = capEdzHaze(context, keepCardNormals(makeCardMaterial(THREE, kit.foliageCard(["#5d6438", "#7f7f45", "#4c5630"], 13), sway, 0.012, "birch")));
+  const amber = makeBroadleafTree(THREE, random, { height: 9, trunkRadius: 0.2, branches: 4, spread: 2.2, rise: 0.5, cardsPerClump: 9, cardSize: 1.8, clumpWidth: 2.2, clumpHeight: 1.6, cardTilt: 1.2, barkColour: "#6b5f50", barkTopColour: "#7a6c5a" });
+  const ambers = [];
+  for (const place of EDZ_AMBER_TREES) {
+    const pointX = place[0] * (0.2 - place[1]);
+    ambers.push({ x: pointX, y: terrain.heightAt(pointX, place[1]) - 0.1, z: place[1], scale: place[2], rotation: random() * 6.3, colour: new THREE.Color().setRGB(EDZ_AMBER_TINT[0], EDZ_AMBER_TINT[1], EDZ_AMBER_TINT[2]) });
+  }
+  placeMany(THREE, group, amber.crown, leafMaterial, ambers).castShadow = true;
+  const amberTrunkMaterial = capEdzHaze(context, new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, roughness: 0.8 }));
+  placeMany(THREE, group, amber.trunk, amberTrunkMaterial, ambers).castShadow = true;
+  // The bushes are only the leaves of a tree about as high as a knee.
+  const bush = makeBroadleafTree(THREE, random, { height: 0.9, trunkRadius: 0.03, branches: 4, spread: 0.7, rise: 0.2, cardsPerClump: 4, cardSize: 1.0, clumpWidth: 0.9, clumpHeight: 0.6, cardTilt: 1.2, barkColour: "#4a3d30", barkTopColour: "#4a3d30" });
+  bush.trunk.dispose();
+  const bushes = [];
+  const bushSpots = pickSpots(random, countFor(quality, 90, 55, 26), { minimumX: -62, maximumX: 62, nearZ: -38, farZ: -66 }, function onFarBank(pointX, pointZ) {
+    // In drifts, as they seed themselves.
+    return terrain.shoreDistance(pointX, pointZ) > 1.2 && fractalNoise(pointX * 0.12, pointZ * 0.12, 71, 2) > 0.5 && (pointX < -4 || pointX > 19 || pointZ > -47);
+  });
+  for (const spot of bushSpots) {
+    const size = 0.5 + random() * 0.7;
+    bushes.push({ x: spot.x, y: terrain.heightAt(spot.x, spot.z) - 0.1, z: spot.z, sx: size * 1.25, sy: size, sz: size * 1.25, rotation: random() * 6.3, colour: shadeColour(THREE, 0.7 + random() * 0.4) });
+  }
+  // The amber trees bush out down to the ground.
+  for (const tree of ambers) {
+    for (const side of [-0.7, 0.5]) {
+      const size = tree.scale * 2.1;
+      bushes.push({ x: tree.x + side * tree.scale * 2, y: tree.y, z: tree.z + 0.4, sx: size * 0.9, sy: size * 1.15, sz: size * 0.9, rotation: random() * 6.3, colour: tree.colour });
+    }
+  }
+  placeMany(THREE, group, bush.crown, leafMaterial, bushes);
+}
+
+// The Outskirts: a forest lake with the Trostland on its far shore, the ruined
+// church and town of Destiny 2's European Dead Zone. Behind them are the green
+// hill with its pylons and the Shard of the Traveler (see ponds/edz-*.js).
 function buildEdz(THREE, context) {
-  addEdzForest(THREE, context);
-  addEdzChurch(THREE, context);
-  addEdzRuins(THREE, context);
-  addTraveler(THREE, context);
+  finishEdzGround(context, context.terrain.mesh.material[0]);
+  addEdzNearSpruces(THREE, context);
+  addEdzFarForest(THREE, context);
+  addEdzLeafyPlants(THREE, context);
+  addTrostlandChurch(THREE, context);
+  addTrostlandTown(THREE, context);
+  addEdzBackdrop(THREE, context);
+  // Both stand behind the hill, so nothing cuts across it.
   addRidges(THREE, context, "#3a5040", [
-    { x: 0, y: 0, z: -135, width: 420, baseHeight: 4, amplitude: 14, treeLine: 2.2, haze: 0.5 },
-    { x: 20, y: 0, z: -175, width: 480, baseHeight: 8, amplitude: 22, treeLine: 2.6, haze: 0.66 },
-    { x: -30, y: 0, z: -230, width: 560, baseHeight: 14, amplitude: 30, treeLine: 3, haze: 0.8 },
+    { x: 20, y: 0, z: -215, width: 560, baseHeight: 8, amplitude: 20, treeLine: 1.6, haze: 0.66 },
+    { x: -30, y: 0, z: -265, width: 660, baseHeight: 14, amplitude: 30, treeLine: 2, haze: 0.8 },
   ]);
-  addReeds(THREE, context, [560, 260, 170], true);
+  addReeds(THREE, context, [290, 220, 105], true);
   addRocks(THREE, context, { water: 6, shore: countFor(context.quality, 22, 16, 10), bank: 6, pebbles: countFor(context.quality, 50, 35, 18) });
-  context.extras.mist = addMist(THREE, context, [{ colour: "#d8e0e4", opacity: 0.12, height: 1.2, nearZ: -28, farZ: -64, width: 140, speed: 1 }]);
+  // It fades out over the water, before the rising bank would cut it off in a line.
+  context.extras.mist = addMist(THREE, context, [{ colour: "#d8e0e4", opacity: 0.12, height: 0.6, nearZ: -20, farZ: -48, width: 140, speed: 1 }]);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1658,11 +1654,16 @@ export function buildPond(THREE, pondId, options) {
     toneMapping = THREE.NeutralToneMapping;
   }
 
+  let fishBankZ = -2.12;
+  if (settings.fishBankZ !== undefined) {
+    fishBankZ = settings.fishBankZ;
+  }
   return {
     group,
     fog,
     renderLook: { toneMapping, exposure: settings.exposure, hasShadows, hasOwnLights: true },
     skyColour: settings.horizon,
+    cameraPitch: settings.cameraPitch,
     lighting: {
       skyColour: settings.hemisphereSky,
       groundColour: settings.hemisphereGround,
@@ -1681,7 +1682,7 @@ export function buildPond(THREE, pondId, options) {
     },
     shoreSeed: settings.seed,
     bobberArea: { centreX: 0, centreZ: -9.8, halfWidth: 2.6, halfDepth: 1.2, minimumDistance: 8.5, maximumDistance: 11.5 },
-    bankArea: { centreX: 0, centreZ: -2.12, halfWidth: 0.6, halfDepth: 0.14 },
+    bankArea: { centreX: 0, centreZ: fishBankZ, halfWidth: 0.6, halfDepth: 0.14 },
     heightAt: terrain.heightAt,
     shoreDistance: terrain.shoreDistance,
     depthMap: terrain.depthMap,

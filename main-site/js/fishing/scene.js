@@ -45,6 +45,7 @@ const COMPANY_CAST_SHARE = 0.4;
 // How fast the player walks along the shore to a new place.
 const STROLL_METRES_PER_SECOND = 1.3;
 const CAMERA_HEIGHT = 1.7;
+// How far the camera looks down (radians), unless the pond has its own.
 const CAMERA_PITCH = -0.27;
 // Sharpness. Each tier caps the device pixels drawn per CSS pixel, and the
 // whole canvas is held to about this many device pixels, so a huge desktop
@@ -986,12 +987,20 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     advanceAmbientRipples(deltaSeconds);
     if (!state.isReduced) {
       camera.rotation.y = Math.sin(state.totalSeconds * 0.21) * 0.004;
-      camera.rotation.x = CAMERA_PITCH + Math.sin(state.totalSeconds * 0.33) * 0.002;
+      camera.rotation.x = cameraPitchNow() + Math.sin(state.totalSeconds * 0.33) * 0.002;
     } else {
       camera.rotation.y = 0;
-      camera.rotation.x = CAMERA_PITCH;
+      camera.rotation.x = cameraPitchNow();
     }
     advanceWeather(deltaSeconds);
+  }
+
+  // How far the camera looks down at this pond (radians).
+  function cameraPitchNow() {
+    if (state.pond !== null && state.pond.cameraPitch !== undefined) {
+      return state.pond.cameraPitch;
+    }
+    return CAMERA_PITCH;
   }
 
   // Walks the player along the shore to their place, once their line is in and

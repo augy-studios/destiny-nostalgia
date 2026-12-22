@@ -373,15 +373,15 @@ function paintNeedleCard(colours, seed) {
     const reach = (1 - startX / width) * 52 + 14;
     const endX = startX + reach * 0.75;
     const endY = middle + side * reach * 0.55 + reach * 0.25;
-    for (let needle = 0; needle < 26; needle += 1) {
-      const along = needle / 26;
+    for (let needle = 0; needle < 34; needle += 1) {
+      const along = needle / 34;
       const baseX = startX + (endX - startX) * along;
       const baseY = middle + (endY - middle) * along;
       const length = 7 + random() * 7;
       const angle = Math.PI / 2 + (random() - 0.5) * 1.5;
       const shade = mixRgb(dark, light, 0.25 + along * 0.6 + random() * 0.2);
-      context.strokeStyle = rgbaText(shade, 0.95);
-      context.lineWidth = 1.6;
+      context.strokeStyle = rgbaText(shade, 1);
+      context.lineWidth = 2.8;
       context.beginPath();
       context.moveTo(baseX, baseY);
       context.lineTo(baseX + Math.cos(angle) * length * 0.6, baseY + Math.sin(angle) * length);
@@ -389,14 +389,14 @@ function paintNeedleCard(colours, seed) {
     }
   }
   // Needles straight off the main twig.
-  for (let needle = 0; needle < 120; needle += 1) {
+  for (let needle = 0; needle < 190; needle += 1) {
     const along = random();
     const baseX = 4 + along * (width - 12);
     const spread = (1 - along) * 26 + 10;
     const angle = Math.PI / 2 + (random() - 0.5) * 2.6;
     const shade = mixRgb(dark, light, 0.15 + along * 0.7 + random() * 0.2);
     context.strokeStyle = rgbaText(shade, 1);
-    context.lineWidth = 1.8;
+    context.lineWidth = 2.8;
     context.beginPath();
     context.moveTo(baseX, middle);
     context.lineTo(baseX + Math.cos(angle) * spread * 0.5, middle + Math.sin(angle) * spread * 0.8);
@@ -464,129 +464,57 @@ function paintHangingMoss(colourHex, seed) {
   return canvas;
 }
 
-// A far spruce seen side on: a narrow jagged cone, dark at the bottom and a
-// little lighter at the top, for the crossed-quad trees in the distance.
+// A whole spruce for the far forest: ragged, drooping boughs drawn needle by
+// needle, light at their tips and dark by the trunk, with gaps between them.
 function paintSpruceSilhouette(colours, seed) {
-  const width = 128;
-  const height = 256;
+  const width = 256;
+  const height = 512;
   const canvas = newCanvas(width, height);
   const context = canvas.getContext("2d");
   const random = painterRandom(seed);
-  const gradient = context.createLinearGradient(0, 0, 0, height);
-  gradient.addColorStop(0, colours[1]);
-  gradient.addColorStop(1, colours[0]);
-  context.fillStyle = gradient;
+  const dark = hexToRgb(colours[0]);
+  const light = hexToRgb(colours[1]);
+  const middle = width / 2;
+  const foot = height - 34;
+  context.lineCap = "round";
+  context.fillStyle = "rgba(58,46,36,1)";
   context.beginPath();
-  context.moveTo(width / 2, 2);
-  const tiers = 14;
-  for (let tier = 1; tier <= tiers; tier += 1) {
-    const along = tier / tiers;
-    const halfWidth = along * width * 0.46 * (0.85 + random() * 0.3);
-    const tierY = along * (height - 26);
-    context.lineTo(width / 2 + halfWidth, tierY + 6);
-    context.lineTo(width / 2 + halfWidth * 0.45, tierY);
-  }
-  for (let tier = tiers; tier >= 1; tier -= 1) {
-    const along = tier / tiers;
-    const halfWidth = along * width * 0.46 * (0.85 + random() * 0.3);
-    const tierY = along * (height - 26);
-    context.lineTo(width / 2 - halfWidth * 0.45, tierY);
-    context.lineTo(width / 2 - halfWidth, tierY + 6);
-  }
-  context.closePath();
+  context.moveTo(middle - 1, 6);
+  context.lineTo(middle + 1, 6);
+  context.lineTo(middle + 6, height);
+  context.lineTo(middle - 6, height);
   context.fill();
-  context.fillStyle = "rgba(48,36,28,1)";
-  context.fillRect(width / 2 - 3, height - 30, 6, 30);
+  const tiers = 40;
+  // From the foot up, so the upper boughs lie over the lower ones.
+  for (let tier = tiers; tier >= 0; tier -= 1) {
+    const along = tier / tiers;
+    const envelope = 5 + Math.pow(along, 0.8) * width * 0.4;
+    for (const side of [-1, 1]) {
+      const reach = envelope * (0.55 + random() * 0.6);
+      const startY = 8 + along * (foot - 40) + random() * 8;
+      const droop = reach * (0.2 + random() * 0.28);
+      const needles = 12 + Math.round(reach * 0.75);
+      for (let needle = 0; needle < needles; needle += 1) {
+        const out = needle / needles;
+        const baseX = middle + side * reach * out;
+        const baseY = startY + droop * out * out + (random() - 0.5) * 3;
+        const length = (6 + random() * 13) * (1.1 - out * 0.5) * (0.5 + along * 0.6);
+        const shade = mixRgb(dark, light, Math.min(1, 0.05 + out * 0.7 + (1 - along) * 0.2 + (random() - 0.5) * 0.35));
+        context.strokeStyle = rgbaText(shade, 1);
+        context.lineWidth = 3.2;
+        context.beginPath();
+        context.moveTo(baseX, baseY);
+        context.lineTo(baseX + side * length * 0.35, baseY + length);
+        context.stroke();
+      }
+    }
+  }
   return canvas;
 }
 
 /* ------------------------------------------------------------------ */
 /* Building fronts                                                      */
 /* ------------------------------------------------------------------ */
-
-// Pale stone wall with grey rain stains and dark pointed-arch windows
-// (the EDZ church), 256 x 512.
-function paintChurchFront(seed) {
-  const canvas = newCanvas(256, 512);
-  const context = canvas.getContext("2d");
-  const field = noiseField(256, 6, 4, seed, false);
-  const image = context.createImageData(256, 512);
-  const stone = hexToRgb("#a8a69a");
-  for (let row = 0; row < 512; row += 1) {
-    for (let column = 0; column < 256; column += 1) {
-      const noise = field[(row % 256) * 256 + column];
-      const stain = 0.78 + noise * 0.3 - (row / 512) * 0.12;
-      const index = (row * 256 + column) * 4;
-      image.data[index] = stone[0] * stain;
-      image.data[index + 1] = stone[1] * stain;
-      image.data[index + 2] = stone[2] * stain;
-      image.data[index + 3] = 255;
-    }
-  }
-  context.putImageData(image, 0, 0);
-  context.fillStyle = "rgba(20,22,24,0.92)";
-  for (const level of [90, 300]) {
-    for (const column of [54, 128, 202]) {
-      context.beginPath();
-      context.moveTo(column - 18, level + 120);
-      context.lineTo(column - 18, level + 30);
-      context.quadraticCurveTo(column - 18, level, column, level - 12);
-      context.quadraticCurveTo(column + 18, level, column + 18, level + 30);
-      context.lineTo(column + 18, level + 120);
-      context.closePath();
-      context.fill();
-    }
-  }
-  context.strokeStyle = "rgba(60,58,52,0.6)";
-  context.lineWidth = 3;
-  for (const line of [70, 270, 470]) {
-    context.beginPath();
-    context.moveTo(0, line);
-    context.lineTo(256, line);
-    context.stroke();
-  }
-  return canvas;
-}
-
-// A ruined apartment block's front: blue paint peeling to brick, four
-// floors of black window holes, 256 x 256.
-function paintApartmentFront(seed) {
-  const canvas = newCanvas(256, 256);
-  const context = canvas.getContext("2d");
-  const field = noiseField(256, 7, 4, seed, false);
-  const image = context.createImageData(256, 256);
-  const paint = hexToRgb("#6a8fb0");
-  const brick = hexToRgb("#7a4a3a");
-  for (let index = 0; index < 256 * 256; index += 1) {
-    const peel = field[index];
-    let colour = paint;
-    if (peel > 0.62) {
-      colour = brick;
-    }
-    const shade = 0.78 + field[(index * 7) % (256 * 256)] * 0.3;
-    image.data[index * 4] = colour[0] * shade;
-    image.data[index * 4 + 1] = colour[1] * shade;
-    image.data[index * 4 + 2] = colour[2] * shade;
-    image.data[index * 4 + 3] = 255;
-  }
-  context.putImageData(image, 0, 0);
-  const random = painterRandom(seed + 4);
-  for (let floor = 0; floor < 4; floor += 1) {
-    for (let column = 0; column < 5; column += 1) {
-      const left = 14 + column * 48;
-      const top = 18 + floor * 62;
-      context.fillStyle = "rgba(14,16,18,0.95)";
-      context.fillRect(left, top, 28, 36);
-      if (random() < 0.3) {
-        context.fillStyle = "rgba(170,190,200,0.5)";
-        context.fillRect(left + 2, top + 2, 12, 14);
-      }
-      context.fillStyle = "rgba(255,255,255,0.12)";
-      context.fillRect(left - 3, top + 36, 34, 3);
-    }
-  }
-  return canvas;
-}
 
 // Pale Vex stone with a faint circuit grid of panel lines and dark water
 // stains running down, 256 x 256.
@@ -850,14 +778,10 @@ export function createTextureKit(THREE, quality, maximumAnisotropy) {
     spruceSilhouette(colours, seed) {
       return wrap(cachedCanvas("spruce-far/" + colours.join() + "/" + seed, function paint() { return paintSpruceSilhouette(colours, seed); }), false);
     },
-    // A building front: "church", "apartment", "vex" or "hive".
+    // A building front: "vex" or "hive".
     facade(kind, seed) {
       let painter = paintHiveFront;
-      if (kind === "church") {
-        painter = paintChurchFront;
-      } else if (kind === "apartment") {
-        painter = paintApartmentFront;
-      } else if (kind === "vex") {
+      if (kind === "vex") {
         painter = paintVexPanels;
       }
       return wrap(cachedCanvas("facade/" + kind + "/" + seed, function paint() { return painter(seed); }), true);
