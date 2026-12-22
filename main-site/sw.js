@@ -45,7 +45,7 @@
 //
 // 5. The 3D games' big files (Three.js, about 600 KB, which Destinillion,
 //    Oracles, Verity and Fishing all share; Destinillion's planet maps; and
-//    Fishing's recordings) are not precached for everybody. The first game
+//    the recordings Fishing and Destinillion fetch whole) are not precached for everybody. The first game
 //    asks the worker for the files its device uses (the 'warm-destinillion'
 //    message, with the list, from js/offline-warm.js; the worker fetches them
 //    itself, so this works on a first visit the worker does not control
@@ -56,10 +56,11 @@
 //    one if the old one was kept (carryOverThree), so that still holds.
 //    Destinillion's, Oracles' and Verity's sound files are precached: those
 //    games play them through js/sound.js, whose <audio> elements ask for byte
-//    ranges, and soundRange answers ranges from the shell cache only. Fishing
-//    fetches its recordings whole for Web Audio, so they can live here.
+//    ranges, and soundRange answers ranges from the shell cache only. Fishing's
+//    recordings and Destinillion's music and flight hum are fetched whole for
+//    Web Audio, so they can live here.
 
-const VERSION = "destinycorridors-v78";
+const VERSION = "destinycorridors-v79";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -170,6 +171,7 @@ const PRECACHE = [
   "/js/play/close-up.js",
   "/js/play/timeline.js",
   "/js/play/destinillion.js",
+  "/js/play/destinillion-audio.js",
   "/js/play/destinillion-bodies.js",
   "/js/play/destinillion-journey.js",
   "/js/play/name-combo.js",
@@ -260,6 +262,7 @@ const PRECACHE = [
   "/images/verity/shapes/sphere.webp",
   "/images/verity/shapes/square.webp",
   "/images/verity/shapes/triangle.webp",
+  "/images/oracles/oracle.webp",
   "/images/oracles/templars-well-960.webp",
   "/images/verity/se-bg-640.webp",
   "/images/oracles/templars-well.webp",
@@ -320,9 +323,6 @@ const PRECACHE = [
   "/images/fishing/pond-throne-world.webp",
   "/images/games/fishing.webp",
 
-  "/sounds/destinillion/flight-short.mp3",
-  "/sounds/destinillion/flight-medium.mp3",
-  "/sounds/destinillion/flight-long.mp3",
   "/sounds/destinillion/arrive.mp3",
   "/sounds/destinillion/correct.mp3",
   "/sounds/destinillion/wrong.mp3",
@@ -375,6 +375,11 @@ const JOURNEY_FILES = new Set([
   "/sounds/fishing/storm.mp3",
   "/sounds/fishing/thunder-clap.mp3",
   "/sounds/fishing/water-lap.mp3",
+  // Destinillion's music and flight hum (about 2 MB), kept once it has been
+  // played with sound on (js/play/destinillion-audio.js names them).
+  "/sounds/destinillion/flight-hum.mp3",
+  "/sounds/destinillion/music-pad.mp3",
+  "/sounds/destinillion/music-view-from-orbit.mp3",
   "/images/destinillion/space/earth_1024.webp",
   "/images/destinillion/space/earth_2048.webp",
   "/images/destinillion/space/earth_clouds_1024.webp",

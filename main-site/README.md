@@ -857,8 +857,8 @@ NASA, NASA/JPL-Caltech, the Space Science Institute, USGS Astrogeology, NASA
 Earth Observatory and NASA's Scientific Visualization Studio (public domain or
 free for any use), colour-graded for the game; the game is not endorsed by
 NASA, and no NASA logo is used (`images/destinillion/space/CREDITS.md`). Its
-sound effects are CC0 recordings from Freesound by KVV_Audio, Nox_Sound, AudioPapkin, neopolitansixth, Zat_Dude, felix.blume, qubodup, Rob_Marion, xilith.com, Jace, xkeril, squidge316, stewdio2003, Jofae, Crinkem, InMotionAudio, SoundDesignForYou, cb9382, Sanderboah and Mihacappy, edited
-and mixed for the game (`sounds/destinillion/CREDITS.md`). The 3D scene is drawn with
+sounds and music are from Destiny 2, picked by the owner, with two CC0 effects from
+Freesound by squidge316, stewdio2003, Jofae, xkeril, InMotionAudio and SoundDesignForYou (`sounds/destinillion/CREDITS.md`). The 3D scene is drawn with
 [Three.js](https://threejs.org), MIT licence (`vendor/three/LICENSE`). Inter is
 under the SIL Open Font Licence (`fonts/OFL.txt`).
 
@@ -870,6 +870,13 @@ the same control with `createSoundToggle({ onChange })` from
 `js/sound-toggle.js`: a switch button ("Sound on" / "Sound off") and a volume
 slider that shows while sound is on. It reads and writes the same two
 settings, so the settings window and the play screen always agree.
+
+Destinillion also has music: two loops from Destiny's orbit, played together
+under the run, and a jumpship hum that lasts as long as each flight
+(`js/play/destinillion-audio.js`, Web Audio). The music has its own switch and
+volume, `game_music` (on by default) and `music_volume`, in the settings and
+on the play screen (`createSoundToggle({ isMusic: true })`), and plays only
+while "Game sounds" is on.
 
 Soundtrack is the exception: the music is the question, so it plays whether
 or not "Game sounds" is on. Its volume slider is the same `game_volume`. It
@@ -889,7 +896,8 @@ Daily set needs a connection and says so. Destinillion's, Oracles' and
 Verity's sound files are precached (they play through `<audio>` elements,
 whose byte range requests the worker answers from the precache). The 3D
 games' big files (the one Three.js build every scene shares, the planet maps
-of the device's quality and Fishing's recordings) are kept the first time a
+of the device's quality, Fishing's recordings, and Destinillion's music and
+flight hum once it is played with sound on) are kept the first time a
 game that needs them starts, even on a first visit (`js/offline-warm.js`
 sends the worker the `warm-destinillion` message with the list, and the
 worker fetches them itself; anything on its `JOURNEY_FILES` list a scene

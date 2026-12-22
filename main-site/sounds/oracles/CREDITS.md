@@ -21,3 +21,9 @@ Destiny 2 screenshot of the Templar's Well, the room where the oracles sing
 (Bungie, Destiny 2), cropped so the light sits in the middle. From Destinypedia,
 [File:D2Templars.jpg](https://www.destinypedia.com/File:D2Templars.jpg)
 (uploaded by SpeedWeed).
+
+oracle.webp is the real oracle of the Templar fight in Destiny 2 (Bungie), cut out
+of a screenshot: the light keeps its own shape and colours, the room around it is
+see-through and a gun flash beside it is turned down. From Destinypedia,
+[File:Oracles.D2.jpg](https://www.destinypedia.com/File:Oracles.D2.jpg)
+(uploaded by SpeedWeed, from NovArcan's Vault of Glass guide).

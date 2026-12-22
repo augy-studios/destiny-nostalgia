@@ -686,7 +686,7 @@
 .dn-distance-value { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 /* The unit after a distance (million km), smaller than the number. */
 .dn-distance-unit { font-size: 0.78rem; font-weight: 700; color: var(--muted); }
-.dn-sound { grid-area: sound; display: flex; justify-content: flex-end; }
+.dn-sound { grid-area: sound; display: flex; justify-content: flex-end; gap: 6px; }
 .dn-sound .sound-toggle { min-height: 40px; padding-inline: 10px; }
 /* The site's tray tab ("Hide menu", fixed at the top right) hangs over the
    page's right edge while the tray is open; the stuck bar keeps its switch
@@ -694,11 +694,13 @@
 @media (max-width: 1480px) {
   body.tray-open .dn-sound { margin-right: 28px; }
 }
-/* The smallest phones: the switch drops its "On" / "Off" tag (its icon, a
-   speaker with or without a cross, still shows the state, and aria-checked
-   tells screen readers), so "Prompt 3 of 7" keeps its room beside it. */
-@media (max-width: 360px) {
+/* Phones: the two switches are icons alone (with or without a cross, so they
+   still show the state; the name stays for screen readers), so "Prompt 3 of
+   7" keeps its room beside them. */
+@media (max-width: 640px) {
   .dn-sound .sound-toggle-state { display: none; }
+  .dn-sound .sound-toggle-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dn-sound .sound-toggle { padding-inline: 12px; }
 }
 /* Phones: count, distance and sound on one line, the timer under them. */
 /* Phones: the count and the sound switch on one line, the timer under them.

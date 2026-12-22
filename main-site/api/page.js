@@ -20,7 +20,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { configured, rest } from "./_lib/supabase.js";
 import { pictureToken } from "./_lib/picture-token.js";
-import { getGame } from "../js/games/index.js";
+import { getGame, pageTitleOf } from "../js/games/index.js";
 import { ROUTE_END, STOPS, distanceText, stopIndexForDistance } from "../js/games/destinillion-route.js";
 
 const SITE_ADDRESS = "https://corridors.uwuapps.org";
@@ -246,7 +246,7 @@ function gamePreview(gameId) {
   if (game.art) {
     image = `${SITE_ADDRESS}${game.art}`;
   }
-  return { title: game.title, description: game.blurb, image };
+  return { title: pageTitleOf(game), description: game.blurb, image };
 }
 
 // A stop's title as it reads inside a sentence: "the Moon", "Titan".

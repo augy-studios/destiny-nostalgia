@@ -40,3 +40,9 @@ Files are in /tmp/claude-0/s/883262768916/scratchpad/clips-out/page/audio/
 - `audio/marked-for-negation.mp3` = mark-applied-a (MJCaboose000, 25.03-26.60 s): plays when a player shoots the wrong oracle and is marked.
 - `audio/ritual-of-negation.mp3` = ritual-detonation-d (Omnishambles, 3.51-5.20 s): the Ritual of Negation boom that wipes the team, about 12 s after the mark.
 - `audio/wrong-oracle-moment.mp3` = wrong-oracle-moment-mj-a (MJCaboose000, 15 s from the mark to the boom): the whole moment in one file, for a replay or a demo; the game itself plays the two short sounds above at the right times.
+
+## Where they are now (22 Dec 2026)
+
+Every Destinillion pick is in the game: correct-b, wrong-c, tap-b, tick-d, ui-objective-complete-d (reaching a stop),
+flight-hum (under each flight) and both orbit music loops, layered. finish.mp3 is kept. timeout.mp3 has no pick yet,
+so it is still the CC0 one.

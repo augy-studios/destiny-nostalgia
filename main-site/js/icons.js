@@ -78,6 +78,8 @@ export const icons = {
   seed: svg(`<path d="M12 20.5v-8"/><path d="M12 12.5C12 8.5 9 6 5 6c0 4 2.5 6.5 7 6.5Z"/><path d="M12 15c0-3.2 2.3-5.5 6-5.5 0 3.3-2.3 5.5-6 5.5Z"/>`),
   timer: svg(`<circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.8l2.3 1.7"/><path d="M9.5 3.5h5M12 3.5v3"/>`),
   volume: svg(`<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5Z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.7 7.7 0 0 1 0 11"/>`),
+  music: svg(`<path d="M9 17.5V5.5l10-2v12"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>`),
+  musicOff: svg(`<path d="M9 17.5V9M9 5.5l10-2v9"/><circle cx="6.5" cy="17.5" r="2.5"/><path d="m4 4 16 16"/>`),
   volumeOff: svg(`<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>`),
   star: svg(`<path d="m12 3.8 2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 17.2l-5.3 2.8 1.1-5.9L3.5 10l5.9-.8L12 3.8Z"/>`),
   flag: svg(`<path d="M5 21V4"/><path d="M5 4.5h11l-2 4 2 4H5"/>`),

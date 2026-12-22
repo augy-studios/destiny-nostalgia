@@ -1,8 +1,9 @@
 // Player settings, kept in this browser. Storage key destinycorridors.settings
 // holds { name, auto_submit, auto_replay, show_timer, moving_background,
-// game_sound, game_volume } where moving_background is "moving", "still" or
+// game_sound, game_volume, game_music, music_volume } where moving_background is "moving", "still" or
 // "off", game_sound is false until a player turns game sounds on, and
-// game_volume is a number from 0 to 1. There is no difficulty
+// game_volume is a number from 0 to 1. game_music and music_volume are the
+// same for Destinillion's music, which plays only while game_sound is on. There is no difficulty
 // setting anywhere on this site. This file also wires up the settings modal
 // (the name form and the on/off switches) when its markup is on the page.
 
@@ -13,7 +14,7 @@ import { openModal, findElementById } from "./ui.js";
 const SETTINGS_STORAGE_KEY = "destinycorridors.settings";
 
 // What a player gets before they change anything.
-const DEFAULT_SETTINGS = { name: null, auto_submit: false, auto_replay: false, show_timer: true, moving_background: "moving", game_sound: false, game_volume: 0.7 };
+const DEFAULT_SETTINGS = { name: null, auto_submit: false, auto_replay: false, show_timer: true, moving_background: "moving", game_sound: false, game_volume: 0.7, game_music: true, music_volume: 0.6 };
 
 // The choices for the moving background setting.
 const MOVING_BACKGROUND_CHOICES = ["moving", "still", "off"];
@@ -24,10 +25,10 @@ let currentSettings = null;
 const settingsListeners = new Set();
 
 // Turns a saved volume into a number from 0 to 1. Anything that is not a
-// number gives the default volume.
-function cleanGameVolume(value) {
+// number gives that setting's default volume.
+function cleanVolume(value, settingName) {
   if (typeof value !== "number" || !Number.isFinite(value)) {
-    return DEFAULT_SETTINGS.game_volume;
+    return DEFAULT_SETTINGS[settingName];
   }
   if (value < 0) {
     return 0;
@@ -71,7 +72,9 @@ function loadSettings() {
   }
   // Sound is off unless it was switched on, and the volume is kept in range.
   loadedSettings.game_sound = savedSettings.game_sound === true;
-  loadedSettings.game_volume = cleanGameVolume(savedSettings.game_volume);
+  loadedSettings.game_volume = cleanVolume(savedSettings.game_volume, "game_volume");
+  loadedSettings.game_music = savedSettings.game_music !== false;
+  loadedSettings.music_volume = cleanVolume(savedSettings.music_volume, "music_volume");
   // Adding scores automatically needs a name to add them under.
   if (!loadedSettings.name) {
     loadedSettings.auto_submit = false;
@@ -103,7 +106,8 @@ export function saveSettings(changes) {
   if (!currentSettings.name) {
     currentSettings.auto_submit = false;
   }
-  currentSettings.game_volume = cleanGameVolume(currentSettings.game_volume);
+  currentSettings.game_volume = cleanVolume(currentSettings.game_volume, "game_volume");
+  currentSettings.music_volume = cleanVolume(currentSettings.music_volume, "music_volume");
   try {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(currentSettings));
   } catch {
@@ -180,6 +184,16 @@ function renderSettingsModal() {
     volumeSlider.value = String(Math.round(settings.game_volume * 100));
     volumeSlider.disabled = !settings.game_sound;
     volumeSlider.setAttribute("aria-valuetext", `${Math.round(settings.game_volume * 100)} percent`);
+  }
+  const musicSwitch = document.querySelector('#settingsModal [data-setting="game_music"]');
+  if (musicSwitch) {
+    musicSwitch.disabled = !settings.game_sound;
+  }
+  const musicSlider = findElementById("musicVolume");
+  if (musicSlider) {
+    musicSlider.value = String(Math.round(settings.music_volume * 100));
+    musicSlider.disabled = !settings.game_sound || !settings.game_music;
+    musicSlider.setAttribute("aria-valuetext", `${Math.round(settings.music_volume * 100)} percent`);
   }
   const autoSubmitSwitch = document.querySelector('#settingsModal [data-setting="auto_submit"]');
   if (autoSubmitSwitch) {
@@ -264,6 +278,12 @@ export function initSettings() {
   if (volumeSlider) {
     volumeSlider.addEventListener("input", () => {
       saveSettings({ game_volume: Number(volumeSlider.value) / 100 });
+    });
+  }
+  const musicSlider = findElementById("musicVolume");
+  if (musicSlider) {
+    musicSlider.addEventListener("input", () => {
+      saveSettings({ music_volume: Number(musicSlider.value) / 100 });
     });
   }
   document.querySelectorAll("#settingsModal [data-motion-choice]").forEach((choiceButton) => {

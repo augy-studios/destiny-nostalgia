@@ -36,6 +36,7 @@
 import { getSettings, openSettings } from "../settings.js";
 import { errorText } from "../api.js";
 import { escapeHtml, formatMilliseconds, hydrateIcons, toast } from "../ui.js";
+import { pageTitleOf } from "../games/index.js";
 import { finishGame, replayContext, submitScore } from "../engine/client.js";
 import { GameSession } from "../engine/session.js";
 import { parseSeed } from "../engine/seed.js";
@@ -544,7 +545,7 @@ export async function mountPlay(element, gameDefinition, { initialVariant = null
     }
     element.innerHTML = `
       <div class="play stack">
-        <header class="page-head"><div><p class="section-label"><a href="/games">Games</a></p><h1 class="page-title">${escapeHtml(gameDefinition.title)}</h1></div></header>
+        <header class="page-head"><div><p class="section-label"><a href="/games">Games</a></p><h1 class="page-title">${escapeHtml(pageTitleOf(gameDefinition))}</h1></div></header>
         ${blurbHtml}
         <div class="play-intro">
           <section class="panel play-rules"><h2 class="panel-head">How to play</h2><div class="panel-body">${playModule.rulesHtml(gameDefinition)}</div></section>

@@ -339,7 +339,7 @@ export function attach(element, party) {
     }
     // The game's name as the lobby lists it ("Verity: Dissect", "Oracles: Ranked").
     let gameName = definition.title;
-    if (definition.variants && definition.variantLabel) {
+    if (definition.variants && definition.variantLabel && !definition.pageTitle) {
       gameName = `${definition.title}: ${definition.variantLabel}`;
     }
     const top = `<div class="party-playbar"><span><span data-icon="users"></span> ${gameKindText}: <strong>${escapeHtml(gameName)}</strong></span><button class="btn btn-quiet small" type="button" data-lobby><span data-icon="chevronLeft"></span>Lobby</button></div>`;

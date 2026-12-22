@@ -2,6 +2,7 @@
    settings window, and the links in the footer's credits line. */
 
 .sound-control { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sound-control[hidden] { display: none; }
 .sound-toggle { gap: 6px; min-height: 44px; min-width: 44px; }
 .sound-toggle[aria-checked="true"] { border-color: var(--brand-ink); }
 .sound-toggle-icon { display: inline-flex; }

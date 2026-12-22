@@ -67,6 +67,7 @@ import { answerId, idIndex, resolve, suggest } from "../games/destinillion-names
 import { DISTANCE_UNIT, ROUTE_END, STOPS, distanceText, nextStopAfter, stopIndexForDistance } from "../games/destinillion-route.js";
 import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
+import { createJourneyAudio, layerFiles } from "./destinillion-audio.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { mountNameCombo } from "./name-combo.js";
 import { loadBlobImage, releasePictures } from "../image-blob.js";
@@ -100,8 +101,6 @@ const SERVER_WAIT_MILLISECONDS = 3000;
 // uses the same table). Used for the distance meter's count and when the 3D
 // scene is not there.
 const FLIGHT_MILLISECONDS = { common: 1100, uncommon: 1900, rare: 1900, legendary: 2600, exotic: 2600, destinillion: 2600, bonus: 1100 };
-// Which recorded flight sound goes with each tier.
-const FLIGHT_SOUNDS = { common: "flight-short", uncommon: "flight-medium", rare: "flight-medium", legendary: "flight-long", exotic: "flight-long", destinillion: "flight-long", bonus: "flight-short" };
 // With reduced motion every move is a short fade (the scene's own cut).
 const CUT_MILLISECONDS = 250;
 // After a flight the ship rests this long before the next prompt opens:
@@ -165,7 +164,7 @@ const TICKET_MILLISECONDS = 6 * 60 * 60 * 1000;
 // The turn endpoint's answers that end a run for good: the kept run is
 // forgotten, and the play screen offers a way on.
 const FINAL_TURN_ERRORS = ["not_found", "not_yours", "already_finished", "expired", "rules_changed", "bad_turn", "too_slow", "day_over", "played_today", "unknown_game"];
-// Where the recorded sound effects are (sound/destinillion/*.mp3, CC0).
+// Where the recorded sound effects are (see CREDITS.md there).
 const SOUND_FOLDER = "/sounds/destinillion/";
 
 // The game id the start page should start as soon as it is drawn, or null.
@@ -668,7 +667,7 @@ export function rulesHtml(gameDefinition) {
     <p>Sound starts off. You can turn it on from the game screen or in Settings, and anything a sound tells you also shows up on screen.</p>
     <details class="dn-credits">
       <summary>Pictures, sounds and 3D</summary>
-      <p>Planet imagery: NASA, NASA/JPL-Caltech, Space Science Institute, USGS Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio, colour-graded for this game; not endorsed by NASA. Sound effects: KVV_Audio, Nox_Sound, AudioPapkin, neopolitansixth, Zat_Dude, felix.blume, qubodup, Rob_Marion, xilith.com, Jace, xkeril, squidge316, stewdio2003, Jofae, Crinkem, InMotionAudio, SoundDesignForYou, cb9382, Sanderboah and Mihacappy (<a href="https://freesound.org" rel="noopener">Freesound</a>), CC0, edited and mixed for this game. 3D engine: three.js (MIT licence). The ship and the scene are our own; no Destiny art is used.</p>
+      <p>Planet imagery: NASA, NASA/JPL-Caltech, Space Science Institute, USGS Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio, colour-graded for this game; not endorsed by NASA. Sounds and music: Destiny 2 (Bungie), cut from videos by Aegis Mind and MajCorpsie and from the soundtrack. The finish and time-out sounds: squidge316, stewdio2003, Jofae, xkeril, InMotionAudio and SoundDesignForYou (<a href="https://freesound.org" rel="noopener">Freesound</a>), CC0. 3D engine: three.js (MIT licence). The ship and the scene are our own; no Destiny art is used.</p>
     </details>`;
 }
 
@@ -777,7 +776,8 @@ export function mountIntro(element, gameDefinition) {
   const continueButton = element.querySelector("[data-dn-continue]");
   const settingsButton = element.querySelector("[data-dn-settings]");
   const soundToggle = createSoundToggle({ hasVolume: true });
-  element.querySelector(".dn-intro-sound").append(soundToggle.element);
+  const musicToggle = createSoundToggle({ hasVolume: true, isMusic: true });
+  element.querySelector(".dn-intro-sound").append(soundToggle.element, musicToggle.element);
 
   // The start request carries Unlimited's chosen time (js/engine/client.js).
   if (unlimitedId !== null) {
@@ -920,6 +920,7 @@ export function mountIntro(element, gameDefinition) {
       clearInterval(resetTimer);
       errorWatcher.disconnect();
       soundToggle.destroy();
+      musicToggle.destroy();
       startArea.removeEventListener("change", onChange);
       element.innerHTML = "";
     },
@@ -1194,10 +1195,12 @@ export function play(element, run, callbacks) {
   // Whether motion is reduced now (system setting or background "off").
   let isReduced = isMotionReduced();
 
-  // ---- Sound (js/sound.js: recorded CC0 files only, off by default) ----
+  // ---- Sound (js/sound.js and destinillion-audio.js, off by default) ----
 
   const startSettings = getSettings();
   const player = createSoundPlayer({ baseUrl: SOUND_FOLDER, enabled: startSettings.game_sound === true, volume: startSettings.game_volume });
+  // The music under the run and the hum of each flight.
+  const journeyAudio = createJourneyAudio(startSettings);
   let isSoundUnlocked = false;
   // Loads the sounds inside a key press or tap, once sound is on, so the
   // browser lets them play (it needs a user gesture first).
@@ -1207,18 +1210,22 @@ export function play(element, run, callbacks) {
     }
     isSoundUnlocked = true;
     player.preload();
+    journeyAudio.unlock();
+    warmDestinillionAssets(layerFiles());
   }
   // Follows the sound switch here and in the settings window.
   function applySoundSettings(settings) {
     player.setEnabled(settings.game_sound === true);
     player.setVolume(settings.game_volume);
+    journeyAudio.update(settings);
     if (settings.game_sound === true) {
       isSoundUnlocked = false;
       unlockSound();
     }
   }
   const soundToggle = createSoundToggle({ hasVolume: false });
-  soundElement.append(soundToggle.element);
+  const musicToggle = createSoundToggle({ hasVolume: false, isMusic: true });
+  soundElement.append(soundToggle.element, musicToggle.element);
   const stopFollowingSettings = onSettingsChange(applySoundSettings);
   // The Play or Continue press that opened this screen counts as the gesture.
   unlockSound();
@@ -2454,13 +2461,8 @@ export function play(element, run, callbacks) {
     }
     spoken = `${spoken} You flew ${distanceText(gained)}. That's ${distanceText(toDistance)} in total. ${passedSentence(toDistance, passedStops)}`;
     announce(spoken.trim());
-    // With reduced motion the flight is a quick cut, so the short flight
-    // sound plays for every tier and is gone before the next prompt opens.
-    let flightSound = FLIGHT_SOUNDS[tierName];
-    if (isReduced) {
-      flightSound = "flight-short";
-    }
-    playSound(flightSound);
+    // The ship's hum lasts as long as the flight.
+    journeyAudio.startFlight();
     let duration = FLIGHT_MILLISECONDS[tierName];
     if (isReduced) {
       duration = CUT_MILLISECONDS;
@@ -2472,6 +2474,7 @@ export function play(element, run, callbacks) {
     } else {
       await wait(duration);
     }
+    journeyAudio.endFlight();
     if (phase === "gone") {
       return;
     }
@@ -2807,12 +2810,21 @@ export function play(element, run, callbacks) {
     tick();
   }
 
+  // The music and the hum go quiet while the game is out of sight: the
+  // browser tab is hidden, or another page of the site is showing.
+  function hushWhenAway() {
+    journeyAudio.setHidden(document.hidden || rootElement.getClientRects().length === 0);
+  }
+  const awayWatcher = new ResizeObserver(hushWhenAway);
+  awayWatcher.observe(rootElement);
+
   // A tab coming back into view checks the clock at once (a hidden tab's
   // timers run late), so a prompt that ran out while hidden is locked with
   // nothing, and nothing typed is sent; a server-timed run also asks the
   // server what happened meanwhile (checkWithServer). A flight that ended
   // while the tab was hidden carries on to the next prompt now.
   function onVisibilityChange() {
+    hushWhenAway();
     if (document.hidden) {
       return;
     }
@@ -2942,9 +2954,12 @@ export function play(element, run, callbacks) {
       motionQuery.removeEventListener("change", onMotionChange);
       motionWatcher.disconnect();
       sizeWatcher.disconnect();
+      awayWatcher.disconnect();
       stopFollowingSettings();
       soundToggle.destroy();
+      musicToggle.destroy();
       player.dispose();
+      journeyAudio.dispose();
       if (badgeTimer !== null) {
         clearTimeout(badgeTimer);
       }

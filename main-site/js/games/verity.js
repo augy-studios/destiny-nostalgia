@@ -2,7 +2,7 @@
 // of rules (see verity-ops.js for the rules, verity-rules.js for time and moves,
 // verity-bots.js for the bots and verity-view.js for what a player sees).
 //
-//   "Verity" (Dissect, code VD)             outside: dissect statues until each holds the
+//   "Verity: Dissect" (code VD)             outside: dissect statues until each holds the
 //                                           right 3D shape for the callout
 //   "Verity: Inside" (code VI)              one room: send shapes through the walls, collect
 //                                           the two you need, leave
@@ -231,9 +231,10 @@ function makeVerity({ id, code, title, variantLabel, mode, turnName, turnTargetM
 }
 
 const verityDissect = makeVerity({
-  id: "verity", code: "VD", title: "Verity", variantLabel: "Dissect", mode: MODE_DISSECT,
+  id: "verity", code: "VD", title: "Verity: Dissect", variantLabel: "Dissect", mode: MODE_DISSECT,
   turnName: "round", turnTargetMilliseconds: 60000,
 });
+verityDissect.pageTitle = "Verity";
 verityDissect.blurb = "Dissect statues, swap shapes between rooms and bring your team back.";
 verityDissect.art = "/images/games/verity.webp";
 verityDissect.variants = ["verity", "verity-inside", "verity-ghosts", "verity-full"];

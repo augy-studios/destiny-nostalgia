@@ -8,7 +8,7 @@
 import { escapeHtml, hydrateIcons } from "./ui.js";
 import { showPictures } from "./image-blob.js";
 import { navigate, onRoute, routeParts } from "./router.js";
-import { getGame, listGames } from "./games/index.js";
+import { getGame, listGames, pageTitleOf } from "./games/index.js";
 import { hasPlayPage, mountPlay } from "./play/host.js";
 
 // The section element this view draws into; set by mount().
@@ -62,7 +62,7 @@ function cardHtml(game) {
     <article class="card glass games-card">
       <div class="games-art${artClass}" aria-hidden="true">${artMarkup}<span class="games-code">${codeText}</span></div>
       <div class="games-body">
-        <h2 class="games-name">${escapeHtml(game.title)}</h2>
+        <h2 class="games-name">${escapeHtml(pageTitleOf(game))}</h2>
         ${blurbMarkup}
         <div class="games-actions">
           ${playButtonMarkup}
@@ -117,7 +117,7 @@ async function openPage(gameDefinition, variantId) {
   closePage();
   const thisPage = { id: gameDefinition.id, variantId, controller: null };
   page = thisPage;
-  root.innerHTML = `<div class="card glass"><p class="muted"><span class="spinner"></span> Loading ${escapeHtml(gameDefinition.title)}</p></div>`;
+  root.innerHTML = `<div class="card glass"><p class="muted"><span class="spinner"></span> Loading ${escapeHtml(pageTitleOf(gameDefinition))}</p></div>`;
   try {
     const controller = await mountPlay(root, gameDefinition, { initialVariant: variantId });
     if (page === thisPage) {

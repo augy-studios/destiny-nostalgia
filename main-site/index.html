@@ -218,7 +218,8 @@
             <p class="foot-note" id="footDestinillionCredits" hidden>
                 Destinillion credits: planet images from NASA, NASA/JPL-Caltech, the Space Science Institute, USGS
                 Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio, colour-graded for the
-                game and not endorsed by NASA; sound effects by KVV_Audio, Nox_Sound, AudioPapkin, neopolitansixth, Zat_Dude, felix.blume, qubodup, Rob_Marion, xilith.com, Jace, xkeril, squidge316, stewdio2003, Jofae, Crinkem, InMotionAudio, SoundDesignForYou, cb9382, Sanderboah and Mihacappy (Freesound), CC0;
+                game and not endorsed by NASA; sounds and music from Destiny 2
+                (Bungie), with two effects by squidge316, stewdio2003, Jofae, xkeril, InMotionAudio and SoundDesignForYou (Freesound), CC0;
                 3D drawing by <a href="https://threejs.org" rel="noopener">Three.js</a> (MIT licence).
             </p>
             <p class="foot-note">
@@ -271,7 +272,15 @@
                 <label for="gameVolume">Game sound volume</label>
                 <input id="gameVolume" class="volume-slider" type="range" min="0" max="100" step="5" value="70" disabled>
             </div>
-            <p class="mode-note">Sounds are off until you turn them on. Only Destinillion has them so far.</p>
+            <button class="setting-toggle" type="button" role="switch" aria-checked="true" data-setting="game_music" disabled>
+                <span>Music in Destinillion</span>
+                <span class="switch-state"></span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <div class="volume-row">
+                <label for="musicVolume">Music volume</label>
+                <input id="musicVolume" class="volume-slider" type="range" min="0" max="100" step="5" value="60" disabled>
+            </div>
+            <p class="mode-note">Sounds are off until you turn them on. The music plays only while game sounds are on.</p>
 
             <p class="modal-section-label">Moving background</p>
             <div class="mode-toggle motion-toggle" id="motionToggle" role="group" aria-label="Moving background">

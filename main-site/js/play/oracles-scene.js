@@ -1,8 +1,10 @@
 // The Oracles ring: the seven oracles of the Vault of Glass, drawn with
 // Three.js on a transparent canvas over a CSS backdrop (css/oracles.css).
-// When WebGL 2 or the Three.js file is not available, a plain CSS "still view"
-// with seven glowing orbs in the same layout takes its place and answers to
-// the same calls, so the game screen (js/play/oracles.js) never has to care.
+// Each oracle is the real one from the Templar fight in Destiny 2, cut out of
+// a screenshot (ORACLE_PICTURE_PATH; see sounds/oracles/CREDITS.md).
+// When WebGL 2 or the Three.js file is not available, a plain "still view"
+// with the same seven pictures in the same layout takes its place and answers
+// to the same calls, so the game screen (js/play/oracles.js) never has to care.
 //
 // Both views are decoration for the eyes: the canvas is aria-hidden, and every
 // action also has a button in the game's control panel. Clicking or tapping an
@@ -26,10 +28,19 @@
 // the order of SPOTS); the game screen decides whether the shot counts.
 
 import { SPOTS } from "../games/oracles.js";
+import { showPictures } from "../image-blob.js";
 
 // The vendored Three.js build, the one every 3D scene on the site shares
 // (Destinillion, Verity and Fishing load the same file).
 const THREE_URL = "/vendor/three/three.site.r187b.min.js";
+
+// The oracle itself: a cut-out of Destiny 2's Templar oracle, see-through
+// around the light. Its size in world units, and where the middle of its
+// block of light is in the picture (0 to 1, from the left and the bottom).
+const ORACLE_PICTURE_PATH = "/images/oracles/oracle.webp";
+const ORACLE_PICTURE_WIDTH = 2;
+const ORACLE_PICTURE_HEIGHT = 3.53;
+const ORACLE_PICTURE_CENTRE = [0.6, 0.24];
 
 // Where each oracle stands, in world units, in SPOTS order (L1 L2 L3 M R1 R2 R3).
 const SPOT_POSITIONS = [
@@ -64,8 +75,8 @@ const SHARD_COUNT = 10;
 const FAIL_MILLISECONDS = 700;
 const CLEAR_MILLISECONDS = 800;
 // How high above its floor marker an oracle floats, and how high a press is
-// matched to it: just under the ball of light, so a press on the ball or on
-// the flare under it both count.
+// matched to it: just under the middle of the light, so a press on the light or
+// on the lines under it both count.
 const ORACLE_HEIGHT = 1.15;
 const PICK_HEIGHT = 1.0;
 // How long a lost WebGL context may take to come back before the still view takes over.
@@ -274,6 +285,7 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
   let keepAnimatingUntil = 0;
   let lastFrameTime = 0;
   let contextTimer = 0;
+  let isPictureReady = false;
   const disposables = [];
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
@@ -316,29 +328,6 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
     return track(new THREE.CanvasTexture(glowCanvas));
   }
 
-  // A long thin streak of light, bright in the middle and fading to both
-  // ends and both sides. Used for the oracle's tall flare and its data lines.
-  function makeStreakTexture() {
-    const streakCanvas = document.createElement("canvas");
-    streakCanvas.width = 32;
-    streakCanvas.height = 256;
-    const drawing = streakCanvas.getContext("2d");
-    const across = drawing.createLinearGradient(0, 0, 32, 0);
-    across.addColorStop(0, "rgba(255,255,255,0)");
-    across.addColorStop(0.5, "rgba(255,255,255,1)");
-    across.addColorStop(1, "rgba(255,255,255,0)");
-    drawing.fillStyle = across;
-    drawing.fillRect(0, 0, 32, 256);
-    drawing.globalCompositeOperation = "destination-in";
-    const along = drawing.createLinearGradient(0, 0, 0, 256);
-    along.addColorStop(0, "rgba(255,255,255,0)");
-    along.addColorStop(0.5, "rgba(255,255,255,1)");
-    along.addColorStop(1, "rgba(255,255,255,0)");
-    drawing.fillStyle = along;
-    drawing.fillRect(0, 0, 32, 256);
-    return track(new THREE.CanvasTexture(streakCanvas));
-  }
-
   // A small dark label with the spot's code, for the edge of a floor marker.
   function makeLabelTexture(text) {
     const labelCanvas = document.createElement("canvas");
@@ -359,14 +348,34 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
   }
 
   const glowTexture = makeGlowTexture();
-  const streakTexture = makeStreakTexture();
-  // An oracle, as in the raid: a ball of white light inside a faint glassy
-  // shell, with a tall flare and thin lines of light flickering around it.
-  const coreGeometry = track(new THREE.SphereGeometry(0.34, 28, 18));
-  const shellGeometry = track(new THREE.IcosahedronGeometry(0.52, 1));
+
+  // The oracle's picture. Until it has loaded (or if it can't) an oracle is
+  // its soft glow alone, so a wave can always be played.
+  new THREE.TextureLoader().load(
+    ORACLE_PICTURE_PATH,
+    (texture) => {
+      if (isDisposed) {
+        texture.dispose();
+        return;
+      }
+      texture.colorSpace = THREE.SRGBColorSpace;
+      track(texture);
+      for (const oracle of oracles) {
+        oracle.pictureMaterial.map = texture;
+        oracle.ghostMaterial.map = texture;
+      }
+      isPictureReady = true;
+      wake(500);
+    },
+    undefined,
+    () => {
+      console.warn("[oracles] the oracle picture did not load; showing the glow alone");
+    },
+  );
   const markerGeometry = track(new THREE.CylinderGeometry(0.62, 0.7, 0.07, 28));
   const baseRingGeometry = track(new THREE.RingGeometry(0.5, 0.58, 40));
-  const shardGeometry = track(new THREE.IcosahedronGeometry(0.13, 0));
+  // Slivers of light, like the lines around an oracle.
+  const shardGeometry = track(new THREE.BoxGeometry(0.05, 0.42, 0.05));
   const markerMaterial = track(new THREE.MeshStandardMaterial({ color: 0x1b2328, roughness: 0.8, metalness: 0.2 }));
 
   // The floor: a faint glowing ring around the oracles.
@@ -383,17 +392,6 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
   const colorWhite = new THREE.Color(COLOR_WHITE);
   const workColor = new THREE.Color();
   const workVector = new THREE.Vector3();
-
-  // Where the thin lines of light stand around an oracle: x and y offsets
-  // from its centre, and their height.
-  const DATA_LINES = [
-    [-0.42, 0.25, 1.1],
-    [-0.22, -0.1, 1.5],
-    [0.05, 0.35, 0.9],
-    [0.24, 0.0, 1.4],
-    [0.44, 0.3, 1.0],
-    [-0.6, -0.2, 0.7],
-  ];
 
   // One entry per oracle. mode: "dim" (waiting), "lit" (live, can be shot),
   // "absent" (not in this wave), "off" (shot) or "fading" (reduced motion
@@ -415,16 +413,6 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
     baseRing.position.y = 0.075;
     group.add(baseRing);
 
-    const coreMaterial = track(new THREE.MeshStandardMaterial({ color: 0xeafcff, emissive: COLOR_DIM, emissiveIntensity: 0.9, roughness: 0.25, metalness: 0, transparent: true, opacity: 1 }));
-    const core = new THREE.Mesh(coreGeometry, coreMaterial);
-    core.position.y = ORACLE_HEIGHT;
-    group.add(core);
-
-    const shellMaterial = track(new THREE.MeshBasicMaterial({ color: COLOR_DIM, wireframe: true, transparent: true, opacity: 0.3, depthWrite: false }));
-    const shell = new THREE.Mesh(shellGeometry, shellMaterial);
-    shell.position.y = ORACLE_HEIGHT;
-    group.add(shell);
-
     const haloMaterial = track(
       new THREE.SpriteMaterial({
         map: glowTexture,
@@ -439,27 +427,17 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
     halo.position.y = ORACLE_HEIGHT;
     group.add(halo);
 
-    // The tall flare and a short level one across it.
-    const flareMaterial = track(new THREE.SpriteMaterial({ map: streakTexture, color: COLOR_DIM, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
-    const flare = new THREE.Sprite(flareMaterial);
-    flare.scale.set(0.42, 2.2, 1);
-    flare.position.y = ORACLE_HEIGHT;
-    group.add(flare);
-    const crossFlareMaterial = track(new THREE.SpriteMaterial({ map: streakTexture, color: COLOR_DIM, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, rotation: Math.PI / 2 }));
-    const crossFlare = new THREE.Sprite(crossFlareMaterial);
-    crossFlare.scale.set(0.16, 2.4, 1);
-    crossFlare.position.y = ORACLE_HEIGHT;
-    group.add(crossFlare);
-
-    // The flickering lines of light, which share one material per oracle.
-    const lineMaterial = track(new THREE.SpriteMaterial({ map: streakTexture, color: COLOR_DIM, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
-    const dataLines = [];
-    for (const line of DATA_LINES) {
-      const sprite = new THREE.Sprite(lineMaterial);
-      sprite.scale.set(0.05, line[2], 1);
-      sprite.position.set(line[0], ORACLE_HEIGHT + line[1], 0.08);
+    // The picture, and a fainter copy of it that jumps about like the
+    // flickering light in the game. Both hang from the middle of the light.
+    const pictureMaterial = track(new THREE.SpriteMaterial({ map: glowTexture, color: COLOR_BRIGHT, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const picture = new THREE.Sprite(pictureMaterial);
+    const ghostMaterial = track(new THREE.SpriteMaterial({ map: glowTexture, color: COLOR_BRIGHT, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const ghost = new THREE.Sprite(ghostMaterial);
+    for (const sprite of [picture, ghost]) {
+      sprite.center.set(ORACLE_PICTURE_CENTRE[0], ORACLE_PICTURE_CENTRE[1]);
+      sprite.scale.set(ORACLE_PICTURE_WIDTH, ORACLE_PICTURE_HEIGHT, 1);
+      sprite.position.y = ORACLE_HEIGHT;
       group.add(sprite);
-      dataLines.push({ sprite: sprite, baseHeight: line[2], baseY: ORACLE_HEIGHT + line[1] });
     }
 
     // The callout is drawn last and over everything, so a nearer oracle's
@@ -474,18 +452,12 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
     oracles.push({
       index: index,
       group: group,
-      core: core,
-      coreMaterial: coreMaterial,
-      shell: shell,
-      shellMaterial: shellMaterial,
       halo: halo,
       haloMaterial: haloMaterial,
-      flare: flare,
-      flareMaterial: flareMaterial,
-      crossFlare: crossFlare,
-      crossFlareMaterial: crossFlareMaterial,
-      dataLines: dataLines,
-      lineMaterial: lineMaterial,
+      picture: picture,
+      pictureMaterial: pictureMaterial,
+      ghost: ghost,
+      ghostMaterial: ghostMaterial,
       baseRingMaterial: baseRingMaterial,
       mode: "dim",
       wasInWave: false,
@@ -518,7 +490,7 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
   }
 
   // Works out one oracle's look for this moment and puts it on the meshes.
-  function paintOracle(oracle, now, seconds) {
+  function paintOracle(oracle, now) {
     const mode = oracle.mode;
     // A waiting oracle is only seen while it flashes (or in the pulses after
     // a wave): they all appear together when the shooting starts.
@@ -536,14 +508,9 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
         isVisible = true;
       }
     }
-    oracle.core.visible = isVisible;
-    oracle.shell.visible = isVisible;
     oracle.halo.visible = isVisible;
-    oracle.flare.visible = isVisible;
-    oracle.crossFlare.visible = isVisible;
-    for (const line of oracle.dataLines) {
-      line.sprite.visible = isVisible;
-    }
+    oracle.picture.visible = isVisible && isPictureReady;
+    oracle.ghost.visible = isVisible && isPictureReady;
     oracle.baseRingMaterial.opacity = 0.8;
     if (mode === "absent") {
       oracle.baseRingMaterial.opacity = 0.25;
@@ -586,52 +553,37 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
     if (failAmount > 0) {
       workColor.lerp(colorFail, failAmount);
     }
-    oracle.coreMaterial.emissive.copy(workColor);
-    oracle.coreMaterial.emissiveIntensity = 0.6 + 1.2 * brightness;
-    oracle.coreMaterial.opacity = fade;
-    oracle.shellMaterial.color.copy(workColor);
-    oracle.shellMaterial.opacity = (0.04 + 0.12 * brightness) * fade;
     oracle.haloMaterial.color.copy(workColor);
-    oracle.haloMaterial.opacity = (0.15 + 0.75 * brightness) * fade;
-    oracle.flareMaterial.color.copy(workColor);
-    oracle.flareMaterial.opacity = (0.2 + 0.8 * brightness) * fade;
-    oracle.crossFlareMaterial.color.copy(workColor);
-    oracle.crossFlareMaterial.opacity = (0.1 + 0.6 * brightness) * fade;
-    oracle.lineMaterial.color.copy(workColor);
-    oracle.lineMaterial.opacity = (0.15 + 0.6 * brightness) * fade;
+    oracle.haloMaterial.opacity = (0.08 + 0.3 * brightness) * fade;
     oracle.baseRingMaterial.color.copy(workColor);
-    let haloSize = 2.4;
-    let coreScale = 1;
+    // The picture has its own colours, so it takes less of the tint (all of
+    // it when it turns red).
+    workColor.lerp(colorWhite, 0.5 * brightness * (1 - failAmount));
+    oracle.pictureMaterial.color.copy(workColor);
+    oracle.pictureMaterial.opacity = (0.3 + 0.7 * brightness) * fade;
+    oracle.ghostMaterial.color.copy(workColor);
+    let haloSize = 2.6;
+    let pictureScale = 1;
     let bobHeight = 0;
-    let flareHeight = 2.2;
+    let ghostShift = 0;
+    let ghostOpacity = 0;
     if (!isReduced) {
-      haloSize = 1.9 + 1.8 * brightness;
-      coreScale = 1 + 0.12 * brightness;
-      bobHeight = 0.08 * Math.sin(now / 900 + oracle.index * 1.7);
-      flareHeight = 1.7 + 0.7 * brightness;
-      oracle.shell.rotation.y = seconds * 0.35 + oracle.index;
-      oracle.shell.rotation.x = seconds * 0.2;
-      // The lines of light drift up and down and flicker a little.
-      for (let lineIndex = 0; lineIndex < oracle.dataLines.length; lineIndex += 1) {
-        const line = oracle.dataLines[lineIndex];
-        const drift = Math.sin(seconds * (1.3 + 0.4 * lineIndex) + oracle.index * 2.1 + lineIndex);
-        line.sprite.position.y = line.baseY + bobHeight + 0.25 * drift;
-        line.sprite.scale.y = line.baseHeight * (0.8 + 0.25 * drift);
-      }
-    } else {
-      for (const line of oracle.dataLines) {
-        line.sprite.position.y = line.baseY;
-        line.sprite.scale.y = line.baseHeight;
-      }
+      haloSize = 2 + 1.6 * brightness;
+      pictureScale = 0.94 + 0.12 * brightness;
+      bobHeight = 0.05 * Math.sin(now / 900 + oracle.index * 1.7);
+      // The copy takes a new place about eight times a second, a little to
+      // one side, as the oracles in the game shiver.
+      const step = Math.floor(now / 125) + oracle.index * 7;
+      ghostShift = 0.07 * Math.sin(step * 12.9898);
+      ghostOpacity = (0.08 + 0.2 * brightness) * (0.6 + 0.4 * Math.sin(step * 78.233));
     }
     oracle.halo.scale.set(haloSize, haloSize, 1);
-    oracle.flare.scale.set(0.42, flareHeight, 1);
-    oracle.core.scale.set(coreScale, coreScale, coreScale);
-    oracle.core.position.y = ORACLE_HEIGHT + bobHeight;
-    oracle.shell.position.y = ORACLE_HEIGHT + bobHeight;
     oracle.halo.position.y = ORACLE_HEIGHT + bobHeight;
-    oracle.flare.position.y = ORACLE_HEIGHT + bobHeight;
-    oracle.crossFlare.position.y = ORACLE_HEIGHT + bobHeight;
+    oracle.picture.scale.set(ORACLE_PICTURE_WIDTH * pictureScale, ORACLE_PICTURE_HEIGHT * pictureScale, 1);
+    oracle.picture.position.y = ORACLE_HEIGHT + bobHeight;
+    oracle.ghostMaterial.opacity = ghostOpacity * fade;
+    oracle.ghost.scale.set(ORACLE_PICTURE_WIDTH * pictureScale, ORACLE_PICTURE_HEIGHT * pictureScale * (1 + ghostShift), 1);
+    oracle.ghost.position.set(ghostShift, ORACLE_HEIGHT + bobHeight, 0);
   }
 
   // Moves the flying shards and removes the ones that are done.
@@ -668,9 +620,8 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
     }
     const now = performance.now();
     lastFrameTime = now;
-    const seconds = now / 1000;
     for (const oracle of oracles) {
-      paintOracle(oracle, now, seconds);
+      paintOracle(oracle, now);
     }
     moveShards(now);
     renderer.render(scene, camera);
@@ -907,7 +858,7 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
 }
 
 // ---------------------------------------------------------------------------
-// The still view (no WebGL): seven CSS orbs in the same layout
+// The still view (no WebGL): seven plain pictures in the same layout
 // ---------------------------------------------------------------------------
 
 // Where an orb sits, as percentages of the stage: x from the ring's x, y from
@@ -919,7 +870,7 @@ function stillPosition(index) {
   return { left: left, top: top };
 }
 
-// Builds the still view. Same calls as the scene object. Orbs are plain
+// Builds the still view. Same calls as the scene object. Oracles are plain
 // elements: a press on one calls the pick handler, as a press on a 3D oracle does.
 function createStillView(container, startReduced, pickHandler) {
   let isReduced = startReduced;
@@ -939,8 +890,11 @@ function createStillView(container, startReduced, pickHandler) {
     const place = stillPosition(index);
     orb.style.left = place.left + "%";
     orb.style.top = place.top + "%";
-    const glow = document.createElement("span");
+    const glow = document.createElement("img");
     glow.className = "or-orb-glow";
+    glow.alt = "";
+    glow.draggable = false;
+    glow.dataset.picture = ORACLE_PICTURE_PATH;
     const label = document.createElement("span");
     label.className = "or-orb-label";
     label.textContent = SPOTS[index];
@@ -952,6 +906,7 @@ function createStillView(container, startReduced, pickHandler) {
     orbs.push(orb);
   }
   container.append(root);
+  showPictures(root);
 
   // Runs a function later and remembers the timer so dispose can stop it.
   function later(milliseconds, action) {

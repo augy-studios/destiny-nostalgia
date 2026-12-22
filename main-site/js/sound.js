@@ -8,16 +8,13 @@
 
 // Every sound name and the level (0 to 1) it plays at, before the master volume.
 export const SOUND_LEVELS = {
-  "flight-short": 0.7,
-  "flight-medium": 0.7,
-  "flight-long": 0.7,
-  arrive: 0.6,
-  correct: 0.8,
-  wrong: 0.8,
-  tick: 0.5,
+  arrive: 0.45,
+  correct: 0.7,
+  wrong: 0.7,
+  tick: 0.45,
   timeout: 0.7,
   finish: 0.8,
-  tap: 0.6
+  tap: 0.5
 };
 
 // Keeps a number between 0 and 1; anything that is not a number becomes 0.

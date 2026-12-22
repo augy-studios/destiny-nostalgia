@@ -25,6 +25,9 @@
 //                                   // The start panel shows them as radio buttons
 //     variantLegend: "Weapons",     // optional, on a base game: the heading over
 //                                   // those radio buttons (default "Choice")
+//     pageTitle: "Verity",          // optional, on a base game whose title names its
+//                                   // own choice ("Verity: Dissect"): what the game's
+//                                   // page and gallery card are called (pageTitleOf)
 //     variantOf: "close-up",        // optional, on a choice that is not the base
 //                                   // game: the base game's id. Such a game is
 //                                   // its own game (own code, seeds and leaderboard)
@@ -178,4 +181,13 @@ export function sharedContext(definition, context) {
 // A copy of the list of games, so callers cannot change the registry.
 export function listGames() {
   return GAMES.slice();
+}
+
+// What a game's page and gallery card are called. This is its title, unless
+// the title names only one of its choices.
+export function pageTitleOf(definition) {
+  if (definition.pageTitle) {
+    return definition.pageTitle;
+  }
+  return definition.title;
 }

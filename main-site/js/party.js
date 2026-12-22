@@ -307,7 +307,7 @@ function titleOf(gameId) {
 // is ("Close Up: All", "Verity: Dissect"); its other choices have their own
 // titles ("Verity: Inside").
 function gameLabel(game) {
-  if (game.variants && game.variantLabel) {
+  if (game.variants && game.variantLabel && !game.pageTitle) {
     return `${game.title}: ${game.variantLabel}`;
   }
   return game.title;
