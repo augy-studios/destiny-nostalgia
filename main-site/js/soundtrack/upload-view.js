@@ -24,7 +24,7 @@
 import { call, errorText } from "../api.js";
 import { closeModal, copyText, escapeHtml, hydrateIcons, openModal, toast } from "../ui.js";
 import { QUESTIONS } from "../games/soundtrack.js";
-import { FIRST_YEAR, LONGEST_COMPOSER_NAME, LONGEST_RELEASE_NAME, LONGEST_TITLE, NO_ADDITIONS } from "../games/soundtrack-additions.js";
+import { FIRST_YEARS, LONGEST_COMPOSER_NAME, LONGEST_RELEASE_NAME, LONGEST_TITLE, NO_ADDITIONS } from "../games/soundtrack-additions.js";
 import { loudnessLevels, Mp3Error, readMp3 } from "./mp3.js";
 import {
   allReleases,
@@ -51,6 +51,7 @@ const NEW_SONG_ID = "soundtrackNewSong";
 const NOT_LISTED = "not listed";
 // The value of "a new release" in the new song form.
 const NEW_RELEASE = "+";
+const BUSY_TEXT = "Hold on, we're still changing the list. Try again in a second.";
 const LARGEST_FILE_BYTES = 40 * 1024 * 1024;
 // How many files travel at the same time.
 const UPLOADS_AT_ONCE = 2;
@@ -335,7 +336,7 @@ function frameHtml() {
       </div>
     </section>
     <section class="panel">
-      <h3 class="panel-head">What's uploaded</h3>
+      <h3 class="panel-head" data-part="uploaded-heading" tabindex="-1">What's uploaded</h3>
       <div class="panel-body">
         <div data-part="uploaded-summary"></div>
         <div class="soundtrack-releases" data-part="uploaded-releases"></div>
@@ -697,7 +698,7 @@ function buttonsHtml(standings) {
   if (uploadCount > 0) {
     uploadText = `Upload ${countText(uploadCount, "file")}`;
   }
-  if (uploadCount === 0 || isReading) {
+  if (uploadCount === 0 || isReading || isChangingList) {
     uploadDisabled = "disabled";
   }
   let clearDisabled = "";
@@ -1133,6 +1134,11 @@ function pickTrack(row) {
   picker.querySelector('[data-picker="file"]').textContent = `${row.path.split("/").pop()} (${clockText(seconds)})`;
   searchInput.value = "";
 
+  // One of them may have been taken off the list since.
+  const guesses = row.match.suggestions.map(trackById).filter((track) => {
+    return track !== null;
+  });
+
   // Redraws the list: our best guesses, or whatever the search finds.
   function draw() {
     const searchWords = foldText(searchInput.value).split(" ").filter(Boolean);
@@ -1145,8 +1151,8 @@ function pickTrack(row) {
         });
       });
       countLine.textContent = countText(tracks.length, "track");
-    } else if (row.match.suggestions.length > 0) {
-      tracks = row.match.suggestions.map(trackById);
+    } else if (guesses.length > 0) {
+      tracks = guesses;
       countLine.textContent = "Our best guesses. Search to see every track.";
     } else {
       countLine.textContent = "Search by title, or scroll through all of them.";
@@ -1222,15 +1228,23 @@ function composerNameOf(composerId) {
   return composer.name;
 }
 
+// Tells the person what went wrong, in the corner of the page.
+function toastError(message) {
+  toast(message, { kind: "error" });
+}
+
 // Asks the server to change what was added, and takes in the answer. Returns
-// the answer, or null when it didn't work (the person has been told). Only
-// one change at a time, and none while files are on their way.
-async function changeList(run) {
+// the answer, or null when it didn't work (the person has been told, with
+// showProblem). Only one change at a time, and none while files are on their
+// way. After an error the list is asked for again: the change may have been
+// made and only its answer lost, or somebody else may have made it.
+async function changeList(run, showProblem = toastError) {
   if (isUploading) {
     toast("Hold on until this upload is done, then try again.", { kind: "info" });
     return null;
   }
   if (isChangingList) {
+    toast(BUSY_TEXT, { kind: "info" });
     return null;
   }
   isChangingList = true;
@@ -1240,7 +1254,8 @@ async function changeList(run) {
     answer = await run();
   } catch (error) {
     if (!handleSignedOut(error)) {
-      toast(errorText(error), { kind: "error" });
+      showProblem(errorText(error, "We lost the connection. Check the list before you try again, in case it went through."));
+      await loadUploadedFiles();
     }
   }
   isChangingList = false;
@@ -1259,8 +1274,8 @@ async function addComposer(row, name) {
   });
   if (answer !== null) {
     toast(`${name} is on ${track.title} now.`, { kind: "ok" });
-    focusRowButton(row);
   }
+  focusRowButton(row);
 }
 
 // Takes back a composer that was added to a track.
@@ -1273,6 +1288,7 @@ async function takeBackComposer(trackId, composerId) {
   if (answer !== null) {
     toast(`${name} is off ${trackById(trackId).title} again.`, { kind: "ok" });
   }
+  focusAdditions();
 }
 
 // Takes a song that was added off the list, after asking.
@@ -1289,6 +1305,21 @@ async function takeBackSong(trackId) {
     changeUploadedFile(trackId, null);
     refresh();
     toast(`${title} is gone.`, { kind: "ok" });
+  }
+  focusAdditions();
+}
+
+// Moves the focus to what is left of the list of additions, after its buttons
+// were drawn again.
+function focusAdditions() {
+  if (root === null || isWindowOpen()) {
+    return;
+  }
+  const button = find('[data-part="additions"] button:not([disabled])');
+  if (button !== null) {
+    button.focus();
+  } else {
+    find('[data-part="uploaded-heading"]').focus();
   }
 }
 
@@ -1322,7 +1353,7 @@ function ensureNewSongForm() {
           <label class="field-label" for="stReleaseGame">Game</label>
           <select class="field" id="stReleaseGame" name="release_game"><option value="d2">Destiny 2</option><option value="d1">Destiny 1</option></select>
           <label class="field-label" for="stReleaseYear">Year its soundtrack came out</label>
-          <input class="field" id="stReleaseYear" name="release_year" type="number" inputmode="numeric" min="${FIRST_YEAR}" max="${nextYear}" step="1">
+          <input class="field" id="stReleaseYear" name="release_year" type="number" inputmode="numeric" min="${FIRST_YEARS.d1}" max="${nextYear}" step="1">
         </fieldset>
         <label class="field-label" for="stSongComposers">Composers, with commas between them</label>
         <textarea class="field" id="stSongComposers" name="composers" rows="2" aria-describedby="stSongPeople"></textarea>
@@ -1379,8 +1410,9 @@ function newSongProblem(fields, people) {
       return "Give the new release a name.";
     }
     const year = fields.release_year.valueAsNumber;
-    if (!Number.isInteger(year) || year < FIRST_YEAR || year > Number(fields.release_year.max)) {
-      return `The year has to be between ${FIRST_YEAR} and ${fields.release_year.max}.`;
+    const firstYear = FIRST_YEARS[fields.release_game.value];
+    if (!Number.isInteger(year) || year < firstYear || year > Number(fields.release_year.max)) {
+      return `The year has to be between ${firstYear} and ${fields.release_year.max} for that game.`;
     }
   }
   if (people.length === 0) {
@@ -1396,8 +1428,13 @@ function newSongProblem(fields, people) {
 }
 
 // Opens the new song window for a row, filled in with what the file says.
-// When the song is added the row becomes that song.
+// When the song is added the row becomes that song. There is one window for
+// every row, so it waits for a song that is still being added.
 function openNewSong(row) {
+  if (isChangingList) {
+    toast(BUSY_TEXT, { kind: "info" });
+    return;
+  }
   const backdrop = ensureNewSongForm();
   const form = backdrop.querySelector("form");
   const fields = form.elements;
@@ -1409,13 +1446,22 @@ function openNewSong(row) {
   const found = newSongFrom({ path: row.path, tags: row.sound.tags });
 
   backdrop.querySelector('[data-song="file"]').textContent = `${row.path.split("/").pop()} (${clockText(seconds)})`;
-  const newestFirst = [...allReleases()].sort((first, second) => {
-    return second.year - first.year;
-  });
-  const releaseOptions = newestFirst.map((release) => {
-    return `<option value="${release.slug}">${escapeHtml(release.name)} (${release.year})</option>`;
-  });
-  fields.release.innerHTML = `<option value="">Choose one</option><option value="${NEW_RELEASE}">A new release</option>${releaseOptions.join("")}`;
+  // Fills in the releases, the newest first, and keeps the one that is chosen.
+  const drawReleases = () => {
+    const chosen = fields.release.value;
+    const newestFirst = [...allReleases()].sort((first, second) => {
+      return second.year - first.year;
+    });
+    const releaseOptions = newestFirst.map((release) => {
+      return `<option value="${release.slug}">${escapeHtml(release.name)} (${release.year})</option>`;
+    });
+    fields.release.innerHTML = `<option value="">Choose one</option><option value="${NEW_RELEASE}">A new release</option>${releaseOptions.join("")}`;
+    fields.release.value = chosen;
+    if (fields.release.selectedIndex === -1) {
+      fields.release.value = "";
+    }
+  };
+  drawReleases();
   fields.title.value = found.title.slice(0, LONGEST_TITLE);
   fields.release.value = "";
   if (found.release !== null) {
@@ -1441,6 +1487,14 @@ function openNewSong(row) {
     errorLine.textContent = message;
     errorLine.hidden = message === "";
   };
+  // Shows what the server said, wherever the person is looking.
+  const showProblem = (message) => {
+    if (backdrop.classList.contains("hidden")) {
+      toastError(message);
+    } else {
+      showError(message);
+    }
+  };
   form.oninput = () => {
     draw();
     showError("");
@@ -1450,7 +1504,11 @@ function openNewSong(row) {
     const people = composersInText(fields.composers.value);
     const problem = newSongProblem(fields, people);
     showError(problem);
-    if (problem !== "" || isChangingList) {
+    if (problem !== "") {
+      return;
+    }
+    if (isChangingList) {
+      showError(BUSY_TEXT);
       return;
     }
     const song = {
@@ -1475,14 +1533,14 @@ function openNewSong(row) {
       } catch (error) {
         if (error.status === 401) {
           closeModal(NEW_SONG_ID);
-          throw error;
         }
-        showError(errorText(error));
-        return null;
+        throw error;
       }
-    });
+    }, showProblem);
     submitButton.disabled = false;
     if (answer === null) {
+      drawReleases(); // the list was asked for again
+      draw();
       return;
     }
     closeModal(NEW_SONG_ID);
@@ -1518,6 +1576,10 @@ function warnBeforeLeaving(event) {
 // Uploads every file that is ready, a couple at a time.
 async function uploadAll() {
   if (isUploading || isReading) {
+    return;
+  }
+  if (isChangingList) {
+    toast(BUSY_TEXT, { kind: "info" }); // a file may be about to change track
     return;
   }
   const waiting = rowStandings()
@@ -1769,8 +1831,16 @@ function rowOfButton(button) {
   });
 }
 
+// Whether a window is open over the page. The focus belongs in it then.
+function isWindowOpen() {
+  return document.querySelector(".modal-backdrop:not(.hidden)") !== null;
+}
+
 // Moves the focus to a row's button after the row was drawn again.
 function focusRowButton(row) {
+  if (root === null || isWindowOpen()) {
+    return;
+  }
   const button = root.querySelector(`tr[data-row="${row.id}"] button`);
   if (button !== null) {
     button.focus();

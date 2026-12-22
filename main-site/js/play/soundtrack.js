@@ -150,16 +150,43 @@ function composerChoices(added) {
   return { entries: composers.map(comboEntry), idsByName: idsByName };
 }
 
+// The entries that fit some typed text, best first. The name box's own
+// matching only knows the letters a to z, so a name in another alphabet is
+// looked up here as it is written.
+function composersFitting(entries, typed, limit) {
+  if (answerKey(typed) !== "" || typed.trim() === "") {
+    return suggest(entries, typed, limit);
+  }
+  const plainText = (text) => {
+    return text.normalize("NFC").trim().toLowerCase();
+  };
+  const wanted = plainText(typed);
+  return entries
+    .filter((entry) => {
+      return plainText(entry.name).includes(wanted);
+    })
+    .map((entry) => {
+      let level = "prefix";
+      if (plainText(entry.name) === wanted) {
+        level = "exact";
+      }
+      return { name: entry.name, alias: null, level: level };
+    });
+}
+
 // What Enter means for some typed text: { name, isStrong }. It is sure of
-// itself (isStrong) only for a whole name or surname, or when just one
-// composer fits: "Michael" fits two, and we would rather ask.
+// itself (isStrong) only for a whole name or surname that is one composer's
+// alone, or when just one composer fits: "Michael" fits two, and we would
+// rather ask.
 export function resolveComposer(entries, typed) {
-  const matches = suggest(entries, typed, entries.length);
+  const matches = composersFitting(entries, typed, entries.length);
   if (matches.length === 0) {
     return { name: null, isStrong: false };
   }
-  const isWholeName = matches[0].level === "exact";
-  return { name: matches[0].name, isStrong: isWholeName || matches.length === 1 };
+  const exactCount = matches.filter((match) => {
+    return match.level === "exact";
+  }).length;
+  return { name: matches[0].name, isStrong: exactCount === 1 || matches.length === 1 };
 }
 
 // ---------------------------------------------------------------------------
@@ -584,7 +611,7 @@ export function play(element, run, { over, done }) {
         return { name: entry.name, alias: null };
       });
     }
-    return suggest(candidates, typed);
+    return composersFitting(candidates, typed);
   }
 
   // What Enter means: looked up among the names still open first, then among

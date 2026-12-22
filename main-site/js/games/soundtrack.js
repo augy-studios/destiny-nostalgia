@@ -59,6 +59,10 @@ export const QUESTIONS = 10;
 export const OPTIONS = 4;
 const CONTEXT_VERSION = 1;
 const POINTS_VERSION = 1;
+// The points version of a context that brings names along (x below). The
+// points are the same, but a page from before there was an x can't read it,
+// and this makes it say "reload" instead of "something's wrong".
+const POINTS_VERSION_WITH_ADDED = 2;
 // The most composers a context brings along, so it stays small.
 const MOST_ADDED_COMPOSERS = 60;
 // The shape of an added composer's id or release's slug.
@@ -350,6 +354,7 @@ export function buildContext(files, tracks, seed, added = NOTHING_ADDED) {
   const extras = extrasOf(questions, added);
   if (extras !== null) {
     context.x = extras;
+    context.p = POINTS_VERSION_WITH_ADDED;
   }
   return context;
 }
@@ -612,7 +617,7 @@ const game = {
     if (hasNoQuestions || context.q.length > 30) {
       throw new Error("This game's questions didn't load. Reload the page and try again.");
     }
-    if (context.p !== POINTS_VERSION) {
+    if (context.p !== POINTS_VERSION && context.p !== POINTS_VERSION_WITH_ADDED) {
       throw new Error("This game is newer than the version of the site you have open. Reload the page to update.");
     }
     const added = readExtras(context.x);

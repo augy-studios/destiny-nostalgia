@@ -15,7 +15,7 @@ import { rest, restAll } from "./supabase.js";
 import { isMissingTable } from "./soundtrack.js";
 import {
   composerNamed,
-  FIRST_YEAR,
+  FIRST_YEARS,
   foldText,
   isSameName,
   LONGEST_COMPOSER_NAME,
@@ -24,7 +24,6 @@ import {
   mergedCatalogue,
   NO_ADDITIONS,
 } from "../../js/games/soundtrack-additions.js";
-import { COMPOSERS } from "../../js/games/soundtrack-catalogue.js";
 import { isTrackId } from "../../js/games/soundtrack-clips.js";
 
 const ADDITIONS_TABLE = "destinycorridors_soundtrack_additions";
@@ -144,14 +143,10 @@ async function writeRow(admin, kind, id, trackId, data) {
 }
 
 // The ids of some composers by their names. Anybody we don't have yet is
-// added.
-async function composerIdsOf(names, additions, admin) {
-  const known = [
-    ...COMPOSERS,
-    ...additions.composers.map((composer) => {
-      return { ...composer, aliases: [] };
-    }),
-  ];
+// added. A composer no song uses any more isn't in the catalogue, so adding
+// them again writes their name anew: that is how a slip gets fixed.
+async function composerIdsOf(names, catalogue, admin) {
+  const known = [...catalogue.composers];
   const ids = [];
   for (const name of names) {
     let composer = composerNamed(known, name);
@@ -178,12 +173,13 @@ function cleanComposerName(value) {
 // { action: "add-credit", track_id, name }: one more composer on a track.
 export async function addCredit(body, admin) {
   const additions = await requireAdditions();
-  const track = knownTrack(mergedCatalogue(additions), body.track_id);
+  const catalogue = mergedCatalogue(additions);
+  const track = knownTrack(catalogue, body.track_id);
   const name = cleanComposerName(body.name);
   if (track.composers.length >= MOST_COMPOSERS) {
     throw new HttpError(400, "too_many", `A song can have up to ${MOST_COMPOSERS} composers.`);
   }
-  const [composerId] = await composerIdsOf([name], additions, admin);
+  const [composerId] = await composerIdsOf([name], catalogue, admin);
   if (!track.composers.includes(composerId)) {
     await writeRow(admin, "credit", `${track.id}/${composerId}`, track.id, { composer: composerId });
   }
@@ -203,11 +199,12 @@ async function releaseOf(body, catalogue, admin) {
     return release.slug;
   }
   const name = cleanText(body.new_release.name, LONGEST_RELEASE_NAME, `The release needs a name, up to ${LONGEST_RELEASE_NAME} characters.`);
-  const nextYear = new Date().getUTCFullYear() + 1;
-  const year = cleanNumber(body.new_release.year, FIRST_YEAR, nextYear, `The year has to be between ${FIRST_YEAR} and ${nextYear}.`);
-  if (!["d1", "d2"].includes(body.new_release.game)) {
+  const { game } = body.new_release;
+  if (!["d1", "d2"].includes(game)) {
     throw new HttpError(400, "bad_game", "Say whether it's from Destiny 1 or Destiny 2.");
   }
+  const nextYear = new Date().getUTCFullYear() + 1;
+  const year = cleanNumber(body.new_release.year, FIRST_YEARS[game], nextYear, `The year has to be between ${FIRST_YEARS[game]} and ${nextYear} for that game.`);
   const sameRelease = catalogue.releases.find((candidate) => {
     return isSameName(candidate.name, name);
   });
@@ -218,7 +215,7 @@ async function releaseOf(body, catalogue, admin) {
     return candidate.slug;
   });
   const slug = freeId(idFromName(name, LONGEST_SLUG), takenSlugs, LONGEST_SLUG);
-  await writeRow(admin, "release", slug, null, { name: name, game: body.new_release.game, year: year });
+  await writeRow(admin, "release", slug, null, { name: name, game: game, year: year });
   return slug;
 }
 
@@ -249,7 +246,7 @@ export async function addTrack(body, admin) {
   }
 
   const release = await releaseOf(body, catalogue, admin);
-  const composers = await composerIdsOf(names, additions, admin);
+  const composers = await composerIdsOf(names, catalogue, admin);
   const takenIds = catalogue.tracks.map((track) => {
     return track.id;
   });

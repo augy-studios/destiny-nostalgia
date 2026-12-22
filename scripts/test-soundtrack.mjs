@@ -7,7 +7,7 @@ import { newSeed, parseSeed } from "../main-site/js/engine/seed.js";
 import { GameSession } from "../main-site/js/engine/session.js";
 import { judge } from "../main-site/api/_lib/verify.js";
 import { getGame } from "../main-site/js/games/index.js";
-import { mergedCatalogue, NO_ADDITIONS } from "../main-site/js/games/soundtrack-additions.js";
+import { FIRST_YEARS, mergedCatalogue, NO_ADDITIONS } from "../main-site/js/games/soundtrack-additions.js";
 import { COMPOSERS, RELEASES } from "../main-site/js/games/soundtrack-catalogue.js";
 import { playableStarts, readClipReference } from "../main-site/js/games/soundtrack-clips.js";
 import { TRACKS } from "../main-site/js/games/soundtrack-tracks.js";
@@ -326,7 +326,7 @@ await check("damaged contexts are refused", () => {
   sessionOn(good, SEEDS[0]);
   assert.throws(() => { return sessionOn({}, SEEDS[0]); });
   refuses("version", (context) => { context.v = 2; });
-  refuses("points version", (context) => { context.p = 2; });
+  refuses("points version", (context) => { context.p = 3; });
   refuses("no game flag", (context) => { delete context.g; });
   refuses("no questions", (context) => { context.q = []; });
   refuses("too many questions", (context) => { context.q = Array.from({ length: 31 }, () => { return context.q[0]; }); });
@@ -410,6 +410,7 @@ await check("a game with additions plays, carries their names, and gives nothing
   for (const seed of SEEDS) {
     const context = JSON.parse(JSON.stringify(buildContext([...addedFiles, ...destinyTwoFiles], catalogue.tracks, seed, catalogue.added)));
     assert.deepEqual(context.x.m.map((entry) => { return entry[0]; }).sort(), ["anna", "jane-doe"], "always everybody, whoever is in the game");
+    assert.equal(context.p, 2, "an older page asks for a reload");
     const { session, clock } = sessionOn(context, seed);
     const names = pickableComposers(session.state.questions[0].added).map((entry) => { return entry.name; });
     assert.ok(names.includes("Jane <b>Doe") && names.includes("Amelie Anna"));
@@ -443,13 +444,15 @@ await check("a game with additions plays, carries their names, and gives nothing
 
 await check("an added release of any year and game can be the answer", () => {
   for (const gameId of ["d1", "d2"]) {
-    for (let year = 2014; year <= 2030; year += 1) {
+    for (let year = FIRST_YEARS[gameId]; year <= 2030; year += 1) {
       const catalogue = mergedCatalogue({ ...ADDITIONS, releases: [{ slug: "renegades", name: "Renegades", game: gameId, year: year }] });
       const addedFiles = catalogue.tracks.filter((track) => { return track.release === "renegades"; }).map(fileOf);
       for (const files of [addedFiles, [...addedFiles, ...mixedFiles], [...addedFiles, ...destinyTwoFiles]]) {
-        const context = buildContext(files, catalogue.tracks, SEEDS[year % 50], catalogue.added);
-        assert.notEqual(context, null, `${gameId} ${year}`);
-        sessionOn(context, SEEDS[0]);
+        for (const seed of SEEDS) {
+          const context = buildContext(files, catalogue.tracks, seed, catalogue.added);
+          assert.notEqual(context, null, `${gameId} ${year}`);
+          sessionOn(context, seed);
+        }
       }
     }
   }

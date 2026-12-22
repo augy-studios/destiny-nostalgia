@@ -466,6 +466,38 @@ function testAdditions() {
   const yearOf = (year) => { return newSongFrom(tagged("a.mp3", { year })).year; };
   assert.deepEqual([yearOf(2025), yearOf(1999), yearOf(9999), yearOf(null)], [2025, null, null, null]);
 
+  // Only the release an album is really named after is filled in.
+  const releaseOf = (album) => { return songOf("a.mp3", { title: "B", album }).slice(1, 3); };
+  assert.deepEqual(releaseOf("Destiny 2: Warmind (Original Soundtrack)"), ["warmind", "Warmind"]);
+  assert.deepEqual(releaseOf("Destiny 2: Curse of Osiris (Original Soundtrack)")[0], "curse-of-osiris");
+  assert.deepEqual(releaseOf("Destiny 2: Year of Prophecy (Original Soundtrack)"), [null, "Year of Prophecy"]);
+  assert.equal(songOf("Destiny 2 Warmind/B.mp3", { title: "B" })[1], "warmind");
+  for (const release of RELEASES) {
+    let name = `Destiny 2: ${release.name}`;
+    if (release.game === "d1") {
+      name = `Destiny: ${release.name}`;
+    }
+    if (!["destiny", "destiny-2"].includes(release.slug)) {
+      assert.equal(releaseOf(`${name} (Original Soundtrack)`)[0], release.slug, name);
+    }
+  }
+  const gameOf = (album, year) => { return newSongFrom(tagged("a.mp3", { title: "B", album, year })).game; };
+  assert.deepEqual([gameOf("Destiny: House of Wolves", null), gameOf("Destiny: House of Wolves", 2015), gameOf("House of Wolves", 2015)], ["d1", "d1", "d1"]);
+  assert.deepEqual([gameOf("Destiny 2: Renegades", null), gameOf("Destiny: Renegades", 2025), gameOf("Renegades", null)], ["d2", "d2", "d2"]);
+  assert.equal(songOf("a.mp3", { title: "A Mighty Feat of Arms" })[0], "A Mighty Feat of Arms");
+  const numbered = newSongFrom(tagged("a.mp3", { title: "B", track: 1001, disc: 100 }));
+  assert.deepEqual([numbered.number, numbered.disc], [null, null]);
+
+  // Somebody with the same surname is somebody else, unless it's an initial.
+  for (const name of ["Christopher Johnson", "Paula Johnson", "Michelle Salvatori", "Mark O'Donnell", "David Grey"]) {
+    const [person] = composersInText(name);
+    assert.deepEqual([person.name, person.isNew], [name, true]);
+  }
+  for (const name of ["M. Salvatori", "Marty O'Donnell"]) {
+    assert.equal(composersInText(name)[0].isNew, false, name);
+  }
+  assert.deepEqual(compareComposers({ ...TRACKS[0], composers: ["salvatori"] }, { ...NO_TAGS, composer: "Michelle Salvatori, M. Salvatori" }).extra, ["Michelle Salvatori"]);
+
   assert.deepEqual(composersInText("Micheal Salvatore, Skye Lewin & Jane Doe, jane doe, Bungie"), [
     { name: "Micheal Salvatore", isNew: true, lookalike: "Michael Salvatori" },
     { name: "Skye Lewin", isNew: false, lookalike: null },
@@ -489,6 +521,21 @@ function testAdditions() {
   // Two releases without a cover are two albums.
   assert.equal(matchFile(tagged("02 Star Song.mp3", { title: "Star Song", album: "Destiny 2: Ash & Iron" })).trackId, "x-ash-and-iron-star-song");
   assert.equal(newSongFrom(tagged("a.mp3", { title: "Other", album: "Destiny 2: Renegades (Original Soundtrack)" })).release, "renegades");
+  // A song added to an album doesn't move the numbers of the ones it had.
+  const lastTracks = TRACKS.filter((track) => { return track.release === "the-edge-of-fate" && track.disc === 2; });
+  const firstDisc = TRACKS.filter((track) => { return track.release === "the-edge-of-fate" && track.disc === 1; });
+  const straightThrough = () => {
+    return lastTracks.map((track) => {
+      const tags = { title: track.title, album: "Destiny 2: The Edge of Fate (Original Soundtrack)", track: firstDisc.length + track.number };
+      const { trackId, sureness } = matchFile({ path: "a.mp3", tags: { ...NO_TAGS, ...tags }, seconds: track.seconds });
+      return [trackId, sureness];
+    });
+  };
+  useAdditions(NO_ADDITIONS);
+  const before = straightThrough();
+  assert.ok(before.length > 0 && before.every(([trackId, sureness], index) => { return trackId === lastTracks[index].id && sureness === "sure"; }));
+  useAdditions({ ...NO_ADDITIONS, tracks: [{ id: "x-the-edge-of-fate-bonus", release: "the-edge-of-fate", disc: 1, number: null, title: "Bonus", composers: ["lewin"], seconds: 100 }] });
+  assert.deepEqual(straightThrough(), before);
   // What ships with the site is still found as before.
   for (const track of TRACKS.filter((candidate, index) => { return index % 12 === 0; })) {
     const album = `${RELEASES.find((release) => { return release.slug === track.release; }).name} Original Soundtrack`;

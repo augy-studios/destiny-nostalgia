@@ -16,7 +16,8 @@
 // file name has to be something we know, such as an album, a number or a
 // composer, and nothing the file says may speak against the track.
 
-import { composerNamed, FIRST_YEAR, foldText, mergedCatalogue, NO_ADDITIONS } from "../games/soundtrack-additions.js";
+import { composerNamed, FIRST_YEARS, foldText, mergedCatalogue, NO_ADDITIONS } from "../games/soundtrack-additions.js";
+import { TRACKS } from "../games/soundtrack-tracks.js";
 
 export { foldText };
 
@@ -25,6 +26,9 @@ export { foldText };
 const SAME_LENGTH_SECONDS = 3;
 const OTHER_LENGTH_SECONDS = 6;
 const MOST_SUGGESTIONS = 5;
+// The highest track and disc numbers a song can be added with.
+const HIGHEST_NUMBER = 999;
+const HIGHEST_DISC = 99;
 
 // Words that say nothing about which track a file is.
 const FILLER_WORDS = new Set([
@@ -41,6 +45,13 @@ const OTHER_ALBUM_NAMES = {
   "forsaken-annual-pass": ["annual pass", "forsaken the annual pass"],
   "prophecy-dungeon": ["prophecy dungeon"],
 };
+
+// The ids of the tracks that ship with the site.
+const shippedIds = new Set(
+  TRACKS.map((track) => {
+    return track.id;
+  }),
+);
 
 // The list: what ships with the site and what was added, as mergedCatalogue
 // gives it. Filled in by useAdditions, at the end of this file for the first
@@ -413,8 +424,11 @@ function numberAgrees(track, number, disc) {
   if (number === null || track.number === null) {
     return null;
   }
+  // A song that was added to an album must not move the numbers of the songs
+  // that ship with it.
   const albumTracks = tracks.filter((other) => {
-    return albumKey(other.release) === albumKey(track.release);
+    const counts = shippedIds.has(other.id) || !shippedIds.has(track.id);
+    return counts && albumKey(other.release) === albumKey(track.release);
   });
   const earlierDiscs = albumTracks.filter((other) => {
     return other.disc < track.disc;
@@ -790,7 +804,8 @@ function namesInTag(text) {
 }
 
 // The composer with this name, or null. Also knows short forms with the same
-// surname ("M. Salvatori", "Marty O'Donnell", "Wilbert Roget").
+// surname, when the file has the same given name or only its first letter ("M.
+// Salvatori"). Another given name is another person, or a slip to ask about.
 function composerByName(name) {
   const words = foldText(name).split(" ");
   const exact = composerNamed(composers, name);
@@ -812,7 +827,7 @@ function composerByName(name) {
     const givenNames = composerWords.slice(0, -1);
     return nameWords.slice(0, -1).some((given) => {
       return givenNames.some((other) => {
-        return other[0] === given[0] && (given.length === 1 || other.length === 1 || given.slice(0, 3) === other.slice(0, 3));
+        return given === other || (given.length === 1 && other[0] === given);
       });
     });
   });
@@ -982,24 +997,21 @@ function plainAlbumName(album) {
 // What a file says about a song that isn't on the list, to fill in the form
 // with: { title, release, releaseName, game, year, composersText, number, disc }.
 // release is the slug of a release we have, or null, and then releaseName is
-// what the album tag calls it ("" when it doesn't say). year is null when the
-// file has none a Destiny soundtrack could have.
+// what the album tag calls it ("" when it doesn't say). year, number and disc
+// are null when the file has none that could be right.
 export function newSongFrom(file) {
-  const { stem } = splitPath(file.path);
+  const { folders, stem } = splitPath(file.path);
   const { tags } = file;
-  let title = withoutGuest(tags.title).trim();
+  let title = tags.title.trim();
   if (title === "") {
     // "05 - Name" or "1-05 Name": the numbers in front are the track's.
     title = stem.replace(/_/g, " ").replace(/^\s*(\d{1,2}[-.]\d{1,3}|\d{1,3})\s*[-.)]*\s+(?=\S)/, "").trim();
   }
-  const { album } = gatherClues(file);
-  let release = null;
-  if (album.releases !== null) {
-    release = [...album.releases][0];
-  }
-  let gameId = "d2";
-  if (album.game === "d1") {
-    gameId = "d1";
+  const { release, releaseName } = releaseNamedBy(file, folders, stem);
+  const gameId = gameNamedBy(tags);
+  let { year } = tags;
+  if (year !== null && (year < FIRST_YEARS[gameId] || year > new Date().getFullYear() + 1)) {
+    year = null;
   }
   // The artist only counts when it names one of the composers: it often says
   // something else, such as who performed it.
@@ -1018,11 +1030,86 @@ export function newSongFrom(file) {
       return person.name;
     })
     .join(", ");
-  let { year } = tags;
-  if (year !== null && (year < FIRST_YEAR || year > new Date().getFullYear() + 1)) {
-    year = null;
+  return {
+    title,
+    release,
+    releaseName,
+    game: gameId,
+    year,
+    composersText,
+    number: numberUpTo(tags.track, HIGHEST_NUMBER),
+    disc: numberUpTo(tags.disc, HIGHEST_DISC),
+  };
+}
+
+// A number from a tag, or null when it is missing or too high to be true.
+function numberUpTo(number, highest) {
+  if (number === null || number > highest) {
+    return null;
   }
-  return { title, release, releaseName: plainAlbumName(tags.album), game: gameId, year, composersText, number: tags.track, disc: tags.disc };
+  return number;
+}
+
+// Which release a file says its song is from, for newSongFrom: { release,
+// releaseName }. Stricter than the matching, which takes any hint: an album
+// called "Year of Prophecy" is a new release, not the one called Prophecy.
+// When it names more than one release the person chooses.
+function releaseNamedBy(file, folders, stem) {
+  const { tags } = file;
+  if (tags.album.trim() !== "") {
+    const { releases: named, unknown } = explainWords(wordsOf(tags.album));
+    if (unknown.length > 0) {
+      return { release: null, releaseName: plainAlbumName(tags.album) };
+    }
+    if (named.length > 0) {
+      return onlyRelease(named);
+    }
+  } else {
+    // The nearest folder first, and the file's own name last.
+    for (const text of [...[...folders].reverse(), stem]) {
+      const { releases: named } = explainWords(wordsOf(text));
+      if (named.length > 0) {
+        return onlyRelease(named);
+      }
+    }
+  }
+  // Only the game's name: its own soundtrack.
+  const { album } = gatherClues(file);
+  if (album.releases !== null && album.releases.size === 1) {
+    return onlyRelease([...album.releases]);
+  }
+  return { release: null, releaseName: "" };
+}
+
+// The answer of releaseNamedBy for the slugs of the releases that were named.
+function onlyRelease(slugs) {
+  if (new Set(slugs).size > 1) {
+    return { release: null, releaseName: "" };
+  }
+  return { release: slugs[0], releaseName: releasesBySlug.get(slugs[0]).name };
+}
+
+// Which game a file's album tag or year says it is from. "Destiny: The Dark
+// Below" is Destiny 1, unless the year is too late for it. Destiny 2 when
+// nothing says so.
+function gameNamedBy(tags) {
+  const { games } = explainWords(wordsOf(tags.album));
+  if (games.includes("d2")) {
+    return "d2";
+  }
+  if (games.includes("d1")) {
+    return "d1";
+  }
+  if (tags.year !== null) {
+    if (tags.year < FIRST_YEARS.d2) {
+      return "d1";
+    }
+    return "d2";
+  }
+  if (games.length > 0) {
+    return "d1";
+  }
+  return "d2";
 }
 
 // Takes in what an admin added to the list (js/games/soundtrack-additions.js).

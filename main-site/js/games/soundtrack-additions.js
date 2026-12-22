@@ -24,8 +24,9 @@ export const NO_ADDITIONS = { composers: [], releases: [], tracks: [], credits: 
 export const LONGEST_COMPOSER_NAME = 60;
 export const LONGEST_RELEASE_NAME = 60;
 export const LONGEST_TITLE = 120;
-// The first Destiny soundtrack came out in 2014.
-export const FIRST_YEAR = 2014;
+// The year each game's first soundtrack came out. A release can't be older,
+// and an older one would leave no fair wrong answers beside it.
+export const FIRST_YEARS = { d1: 2014, d2: 2017 };
 
 // Makes two spellings of the same words equal: no accents, no capitals, no
 // apostrophes, "&" as "and", every other mark a space. "Hashladûn's Fall" ->

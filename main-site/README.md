@@ -468,6 +468,9 @@ A game made while there are additions carries their names in its context
 (`x`), so it plays the same after they are changed or removed. To ship an
 addition with the site, put it in the catalogue files under the id it has in
 the table; its row is then ignored.
+Such a context has points version 2 instead of 1, so a page from before there
+were additions asks for a reload. A new release can't be older than its game's
+first soundtrack (2014, or 2017 for Destiny 2).
 
 **Clips.** An MP3 is a row of small frames, so the upload page notes where
 each second starts and how loud it is. The server picks a moment that isn't

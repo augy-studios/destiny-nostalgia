@@ -682,6 +682,12 @@ await check("additions: a composer goes on a song and comes off again", async ()
   assert.deepEqual(removed.body.additions.credits, [{ track_id: OTHER_TRACK, composer: "jane-doe" }]);
   await callAdmin({ method: "DELETE", query: { credit_track: OTHER_TRACK, composer: "jane-doe" } });
   assert.deepEqual((await soundtrackCatalogue()).added, { composers: [], releases: [] });
+
+  // A slip in a name is fixed by taking it off and adding it again.
+  await post({ action: "add-credit", track_id: TRACK, name: "JOSE GARCIA" });
+  await callAdmin({ method: "DELETE", query: { credit_track: TRACK, composer: "jose-garcia" } });
+  await post({ action: "add-credit", track_id: TRACK, name: "José García" });
+  assert.deepEqual((await soundtrackCatalogue()).added.composers, [{ id: "jose-garcia", name: "José García", aliases: [] }]);
 });
 
 await check("additions: names nobody can spell in our letters, and ids that are taken", async () => {
@@ -721,7 +727,8 @@ await check("additions: a new song with its release is uploaded, played and take
     [{ ...NEW_SONG, composers: ["x".repeat(61)] }, 400, "bad_text"],
     [{ ...NEW_SONG, seconds: 1.5 }, 400, "bad_number"],
     [{ ...NEW_SONG, new_release: { name: "A", game: "d3", year: 2025 } }, 400, "bad_game"],
-    [{ ...NEW_SONG, new_release: { name: "A", game: "d2", year: 2013 } }, 400, "bad_number"],
+    [{ ...NEW_SONG, new_release: { name: "A", game: "d2", year: 2016 } }, 400, "bad_number"],
+    [{ ...NEW_SONG, new_release: { name: "A", game: "d1", year: 2013 } }, 400, "bad_number"],
     [{ ...NEW_SONG, new_release: { name: "The Final Shape", game: "d2", year: 2024 } }, 409, "release_exists"],
     [{ action: "add-credit", track_id: "no-such-track", name: "A" }, 400, "bad_track"],
     [{ action: "add-credit", track_id: TRACK, name: { a: 1 } }, 400, "bad_text"],
