@@ -652,6 +652,9 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     waterLineAt(pointX) {
       return nearLineAt(pointX, shoreSeedFor(state.pond));
     },
+    fishBankZ() {
+      return state.pond.bankArea.centreZ;
+    },
   });
   startUpCleanups.push(function freeAnglers() {
     anglers.dispose();
@@ -854,6 +857,15 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     return { x: Math.cos(wind.angle) * wind.strength, z: Math.sin(wind.angle) * wind.strength };
   }
 
+  // Keeps a cast's target ({ x, z }) in the open water between a pond's
+  // `castLimits`, where it has them.
+  function keepInOpenWater(target) {
+    const limits = state.pond.castLimits;
+    if (limits !== undefined) {
+      target.x = clamp(target.x, limits[0], limits[1]);
+    }
+  }
+
   // How far the wind carries a cast to `target` ({ x, z }, metres), and moves
   // the target there: never off the sides of the picture, nor too near or far.
   function blowCast(target) {
@@ -865,6 +877,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     const farthest = Math.max(area.halfWidth, Math.min(area.halfWidth + CAST_DRIFT, halfPicture));
     target.x = clamp(aimedX + wind.x * CAST_DRIFT, state.shoreX + area.centreX - farthest, state.shoreX + area.centreX + farthest);
     target.z = clamp(aimedZ + wind.z * CAST_DRIFT, -area.maximumDistance, -area.minimumDistance);
+    keepInOpenWater(target);
     return { x: target.x - aimedX, z: target.z - aimedZ };
   }
 
@@ -878,6 +891,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     const pointX = state.shoreX + area.centreX + (Math.random() * 2 - 1) * halfWidth;
     const pointZ = area.centreZ + (Math.random() * 2 - 1) * area.halfDepth;
     target.set(pointX, WATER_LEVEL, pointZ);
+    keepInOpenWater(target);
     return target;
   }
 

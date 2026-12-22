@@ -13,7 +13,7 @@ import { createGear } from "./scene-gear.js";
 import { placeX } from "./shore-places.js";
 
 // Where their rods are held: a little behind the camera (at z 0.2), at the height
-// the player's own is. The handles and reels are then outside the picture, as
+// the player's own is. The handles are then outside the picture, as
 // with nobody holding them they would seem to hang in the air.
 const HOLD_Z = 0.4;
 const HOLD_HEIGHT = 1.66;
@@ -41,6 +41,7 @@ const REEL_MILLISECONDS = 700;
 //   fishLengthFor(weightKilograms)   how long a fish is, in metres
 //   groundAt(x, z)   the beach's height there
 //   waterLineAt(x)   the z of the water's edge there
+//   fishBankZ()      the z the player's own fish lands at
 // Returns { group, setOthers, play, clear, update, setWind, setView,
 // setReducedMotion, settle, count, dispose }.
 export function createAnglers(THREE, options) {
@@ -159,7 +160,9 @@ export function createAnglers(THREE, options) {
     angler.gear.getBobberPosition(angler.fishFrom);
     angler.fishFrom.y = waterLevel + 0.1;
     const besideX = shownX(placeX(angler.place)) + 0.3;
-    const besideZ = options.waterLineAt(besideX) + FISH_BACK;
+    // Never nearer than the player's own fish: some ponds are looked at too
+    // level to show the ground at the player's feet.
+    const besideZ = Math.min(options.waterLineAt(besideX) + FISH_BACK, options.fishBankZ());
     angler.fishTo.set(besideX, options.groundAt(besideX, besideZ) + model.restHeight * angler.fishLength + 0.03, besideZ);
     angler.gear.bigSplash(angler.fishFrom, angler.fishLength);
     angler.gear.hideBobber();

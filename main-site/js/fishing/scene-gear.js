@@ -687,7 +687,7 @@ export function createGear(THREE, options) {
   };
 }
 
-// Builds the rod blank (four bending sections), grip, reel and guides under
+// Builds the rod blank (four bending sections), grip and guides under
 // `rodAxis`, which points along +y. isSimple leaves out what can't be seen
 // from a few metres off. Returns { joints, tipAnchor }.
 function buildRod(THREE, rodAxis, isSimple) {
@@ -698,27 +698,8 @@ function buildRod(THREE, rodAxis, isSimple) {
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.32, 10), gripMaterial);
   grip.position.y = -0.16;
   rodAxis.add(grip);
-  const reelBody = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.035, 14), metalMaterial);
-  reelBody.rotation.z = Math.PI / 2;
-  reelBody.position.set(0.04, 0.08, 0);
-  rodAxis.add(reelBody);
-  if (!isSimple) {
-    addSmallParts();
-  }
-
-  // The end of the grip and the reel's handle.
-  function addSmallParts() {
-    const butt = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), blankMaterial);
-    butt.position.y = -0.32;
-    rodAxis.add(butt);
-    const reelHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 6), metalMaterial);
-    reelHandle.position.set(0.075, 0.08, 0.03);
-    reelHandle.rotation.x = Math.PI / 2;
-    rodAxis.add(reelHandle);
-    const reelKnob = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), gripMaterial);
-    reelKnob.position.set(0.075, 0.08, 0.065);
-    rodAxis.add(reelKnob);
-  }
+  // No rod has a reel: only a corner of the player's own would ever show, cut off
+  // by the edge of a phone's screen, and the others' are outside the picture.
   const joints = [];
   const sectionLength = ROD_LENGTH / ROD_SECTIONS;
   let parent = rodAxis;

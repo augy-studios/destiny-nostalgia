@@ -474,6 +474,8 @@ function overcastColour(colour, amount, dim, grey) {
 //   waterLook              the sky, sun and shore colours for scene-water.js
 //   shoreSeed              the seed that wobbles the shore
 //   deck                   the deck the player stands on, or undefined
+//   castLimits             [left, right]: how far to each side there is open water
+//                          to cast into, or undefined
 //   bobberArea, bankArea   where the bobber lands and the fish lies
 //   heightAt(x, z)         the ground's height there (metres)
 //   shoreDistance(x, z)    metres from the water's edge, + on land
@@ -799,6 +801,7 @@ export function buildPond(THREE, pondId, options) {
     }, waterColoursFor(pondId)),
     shoreSeed: settings.seed,
     deck: settings.deck,
+    castLimits: settings.castLimits,
     bobberArea: { centreX: 0, centreZ: -9.8, halfWidth: 2.6, halfDepth: 1.2, minimumDistance: 8.5, maximumDistance: 11.5 },
     bankArea: { centreX: 0, centreZ: fishBankZ, halfWidth: 0.6, halfDepth: 0.14 },
     heightAt: terrain.heightAt,

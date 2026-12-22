@@ -78,7 +78,7 @@ const WIND_SPEED = 5;
 // tone-mapped at the end, white has to be drawn brighter to come out white.
 const MILK_FALL_SPEED = 4.6;
 const MILK_LENGTH = 0.2;
-const MILK_WIDTH = 0.056;
+const MILK_WIDTH = 0.036;
 const MILK_DROP_COUNTS = { high: 2600, medium: 1800, low: 900 };
 const MILK_WIND_SHARE = 0.4;
 const MILK_SPLASH_SIZE = 1.5;
@@ -171,6 +171,7 @@ function dropGlsl(waterGlsl) {
   uniform vec2 uWind;
   uniform float uLevel;
   uniform vec2 uDeck;
+  uniform vec3 uWings[2];
   uniform float uAmount;
   attribute vec4 aSeed;
   ${waterGlsl}
@@ -200,6 +201,12 @@ function dropGlsl(waterGlsl) {
     // On a deck (its far edge and half its width) drops land on the boards.
     if (abs(landing.x) < uDeck.y && landing.y > uDeck.x) {
       ground = 0.0;
+    }
+    // And on its wings (left, right and far edge), where it runs further out.
+    for (int wing = 0; wing < 2; wing++) {
+      if (landing.x > uWings[wing].x && landing.x < uWings[wing].y && landing.y > uWings[wing].z) {
+        ground = 0.0;
+      }
     }
     float level = uLevel;
     onWater = 1.0;
@@ -268,7 +275,7 @@ function streakVertexGlsl(common) {
     vec3 side = normalize(cross(direction, toCamera));
     // Never thinner than a pixel and a bit; past that it fades instead,
     // as a far drop does.
-    float width = max(streakWidth, distanceAway * uPixel * mix(1.7, 3.4, uMilk));
+    float width = max(streakWidth, distanceAway * uPixel * mix(1.7, 2.4, uMilk));
     float thinness = streakWidth / width;
     float shown = step(aSeed.w, uAmount);
     // Faded at the box's sides, and right by the camera.
@@ -650,6 +657,7 @@ export function createSceneWeather(THREE, scene, options) {
     uAmount: { value: 0 },
     uShoreSeed: { value: shoreSeed },
     uDeck: { value: new THREE.Vector2() },
+    uWings: { value: [new THREE.Vector3(), new THREE.Vector3()] },
     uLength: { value: STREAK_LENGTH },
     uWidth: { value: STREAK_WIDTH },
     uPixel: { value: 0.001 },
@@ -935,6 +943,13 @@ export function createSceneWeather(THREE, scene, options) {
         uniforms.uDeck.value.set(0, 0);
       } else {
         uniforms.uDeck.value.set(deck.farZ + 0.2, deck.halfWidth);
+      }
+      const wings = uniforms.uWings.value;
+      for (let index = 0; index < wings.length; index += 1) {
+        wings[index].set(0, 0, 0);
+        if (deck !== undefined && deck.wings !== undefined) {
+          wings[index].fromArray(deck.wings[index]);
+        }
       }
     },
     // At a pond with Vex weather the rain is dripping Vex milk, and no bolt
