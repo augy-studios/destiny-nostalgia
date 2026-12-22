@@ -12,7 +12,8 @@ export const PONDS = [
   // sentenceName is for the middle of a sentence, when it isn't just the name.
   // hasVexWeather: the rain is dripping Vex milk and a storm is electric
   // sparks between the Vex machines. isUnderground: there is a roof, not a sky.
-  { id: "boundless-horizon", name: "Boundless Horizon", place: "Black Garden", shortName: "Black Garden" },
+  // musicPlace: whose music plays there, when it isn't the shortName's (a raid).
+  { id: "boundless-horizon", name: "Boundless Horizon", place: "Black Garden", shortName: "Black Garden", musicPlace: "Garden of Salvation" },
   { id: "drowned-wishes", name: "Bay of Drowned Wishes", sentenceName: "the Bay of Drowned Wishes", place: "Dreaming City", shortName: "Dreaming City" },
   { id: "sinking-docks", name: "Sinking Docks", sentenceName: "the Sinking Docks", place: "Titan", shortName: "Titan" },
   { id: "well-of-infinitude", name: "Well of Infinitude", sentenceName: "the Well of Infinitude", place: "Europa", shortName: "Europa", isUnderground: true, hasVexWeather: true },

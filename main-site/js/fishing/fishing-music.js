@@ -1,7 +1,8 @@
 // The music at a pond: what Destiny plays in that place, whole tracks one at a
 // time (js/play/orbit-music.js), under the sounds of the water. It is the site
 // owner's uploaded soundtrack, so a place whose tracks aren't uploaded yet is
-// simply without music.
+// simply without music. A pond in a raid plays the raid's music, or while none of
+// that is uploaded, its destination's (api/_lib/orbit-music.js).
 //
 // It follows the same switches as Destinillion's music (game_music and
 // music_volume in js/settings.js), and plays only while game sounds are on.
@@ -19,6 +20,14 @@ const CHANGE_SECONDS = 0.4;
 
 // The quiet between two tracks: somewhere between these, a new one each time.
 export const GAP_MILLISECONDS = [5000, 7000];
+
+// The slug of the place whose music plays at a pond.
+function musicPlaceOf(pond) {
+  if (pond.musicPlace !== undefined) {
+    return placeSlug(pond.musicPlace);
+  }
+  return placeSlug(pond.shortName);
+}
 
 // Makes a new audio context, or returns null when the browser has none.
 function createBrowserContext() {
@@ -162,7 +171,7 @@ export function createFishingMusic(settings, testParts) {
       if (pond === null || isDisposed) {
         return;
       }
-      place = placeSlug(pond.shortName);
+      place = musicPlaceOf(pond);
       settle(FADE_IN_SECONDS);
       unlockIfPressed();
     },

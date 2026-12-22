@@ -29,7 +29,7 @@ const { hashToken } = await import("../main-site/api/_lib/auth.js");
 const clipRoute = (await import("../main-site/api/clip.js")).default;
 const orbitRoute = (await import("../main-site/api/orbit-music.js")).default;
 const { gainFor, ORBIT_TRACKS, PART_BYTES } = await import("../main-site/api/_lib/orbit-music.js");
-const { placeSlug, placesOfTrack, POND_PLACES, pondTrackIds, TRACK_PLACES } = await import("../main-site/js/games/soundtrack-places.js");
+const { placeSlug, placesOfTrack, POND_PLACES, pondTrackIds, raidDestinationSlug, TRACK_PLACES } = await import("../main-site/js/games/soundtrack-places.js");
 const { PONDS } = await import("../main-site/js/fishing/fish-data.js");
 const imageRoute = (await import("../main-site/api/image.js")).default;
 const adminRoute = (await import("../main-site/api/admin/soundtrack.js")).default;
@@ -472,7 +472,14 @@ await check("track places: real tracks with sensible tags, and every pond's plac
     assert.ok(placesOfTrack(id).places.includes("Orbit"), `${id} plays in orbit`);
   }
   assert.equal(placesOfTrack("toString"), null);
-  assert.deepEqual(PONDS.map((pond) => { return pond.shortName; }).sort(), [...POND_PLACES].sort());
+  for (const pond of PONDS) {
+    let place = pond.shortName;
+    if (pond.musicPlace !== undefined) {
+      place = pond.musicPlace;
+    }
+    assert.ok(POND_PLACES.includes(place), pond.id);
+    assert.ok(pondTrackIds(placeSlug(place)).length > 0, `${pond.id} has music to upload`);
+  }
   assert.deepEqual(pondTrackIds("orbit"), [], "orbit has no pond");
 });
 
@@ -495,6 +502,34 @@ await check("pond music: a place's own uploaded tracks, whole", async () => {
   for (const query of [{ place: "orbit" }, { place: "" }, { place: "constructor" }, { place: [slug, slug] }, { place: slug, extra: "1" }, { place: slug, track: pondId }]) {
     assert.equal((await callRoute(orbitRoute, { query })).status, 404, JSON.stringify(query));
   }
+  database.rows.clear();
+  for (const [id, kept] of rowsBefore) {
+    database.rows.set(id, kept);
+  }
+});
+
+await check("pond music: a raid's own, or its destination's while none of that is uploaded", async () => {
+  assert.equal(raidDestinationSlug("garden-of-salvation"), "black-garden");
+  assert.equal(raidDestinationSlug("black-garden"), null);
+  assert.equal(raidDestinationSlug("constructor"), null);
+  const raidIds = pondTrackIds("garden-of-salvation");
+  const [raidId] = raidIds;
+  const destinationId = pondTrackIds("black-garden").find((id) => { return !raidIds.includes(id); });
+  const rowsBefore = new Map(database.rows);
+  database.rows.clear();
+  const heard = async () => {
+    const reply = await callRoute(orbitRoute, { query: { place: "garden-of-salvation" } });
+    return reply.body.tracks.map((track) => { return track.id; });
+  };
+  const upload = (id) => {
+    database.storage.set(`${id}/file.mp3`, Buffer.alloc(4000, 7));
+    database.rows.set(id, { offsets: [100, 400], duration_ms: 60000, levels: Array(60).fill(-24), track_id: id, storage_path: `${id}/file.mp3`, bytes: 4000 });
+  };
+  assert.deepEqual(await heard(), []);
+  upload(destinationId);
+  assert.deepEqual(await heard(), [destinationId]);
+  upload(raidId);
+  assert.deepEqual(await heard(), [raidId], "only the raid's once there is any");
   database.rows.clear();
   for (const [id, kept] of rowsBefore) {
     database.rows.set(id, kept);

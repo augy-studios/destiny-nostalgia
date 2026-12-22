@@ -467,9 +467,25 @@ export function placeSlug(place) {
   return place.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 }
 
-// The places with a pond in Fishing, whose music can be had whole. Each is the
-// shortName of its pond in js/fishing/fish-data.js.
-export const POND_PLACES = ["EDZ", "Nessus", "Throne World", "Black Garden", "Dreaming City", "Titan", "Europa", "Cosmodrome", "Venus"];
+// The places whose music plays at a pond in Fishing, so it can be had whole:
+// the musicPlace of a pond in js/fishing/fish-data.js, or else its shortName.
+export const POND_PLACES = ["EDZ", "Nessus", "Throne World", "Black Garden", "Dreaming City", "Titan", "Europa", "Cosmodrome", "Venus",
+  "Garden of Salvation"];
+
+// The destination each of those raids is in. Its music plays at the raid's
+// pond while none of the raid's own is uploaded.
+const RAID_DESTINATIONS = { "Garden of Salvation": "Black Garden" };
+
+// The slug of the destination a raid is in, by the raid's slug. null for a
+// place that isn't a raid with a pond.
+export function raidDestinationSlug(slug) {
+  for (const [raid, destination] of Object.entries(RAID_DESTINATIONS)) {
+    if (placeSlug(raid) === slug) {
+      return placeSlug(destination);
+    }
+  }
+  return null;
+}
 
 // The tracks to play at the pond in a place, by its slug: everything heard
 // there but trailers. An empty list for a place without a pond.

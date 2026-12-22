@@ -482,7 +482,7 @@ for (const match of precacheBlock.matchAll(/"(\/sounds\/[^"]+)"/g)) {
   music.update(on);
   music.unlock();
   assert.equal(made.length, 1);
-  assert.equal(made[0].place, "black-garden");
+  assert.equal(made[0].place, "garden-of-salvation");
   assert.deepEqual(made[0].gap, pondGap);
   assert.equal(made[0].isPlaying, true);
   music.rest();
