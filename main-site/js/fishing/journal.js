@@ -1,6 +1,7 @@
 // The fish journal: which fish the player has caught, kept on this device in
 // localStorage (no account). Also works out the progress bars and the badges.
 // Nothing here is ranked or shared; it is only the player's own collection.
+// (What was caught on one outing can be shared: see trip.js.)
 
 import { FISH, fishById, PONDS, RARITIES } from "./fish-data.js";
 import { isLargeWeight } from "./rules.js";

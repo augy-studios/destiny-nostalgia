@@ -11,6 +11,7 @@
         { "source": "/infobase/:table/:slug", "destination": "/api/page?table=:table&slug=:slug" },
         { "source": "/infobase/:path*", "destination": "/" },
         { "source": "/games/:game", "destination": "/api/page?game=:game" },
+        { "source": "/games/fishing/trip/:trip", "destination": "/api/page?trip=:trip" },
         { "source": "/games/:path*", "destination": "/" }
     ],
     "functions": {
@@ -22,9 +23,9 @@
         "api/admin/soundtrack.js": { "includeFiles": "js/games/**", "maxDuration": 15 },
         "api/score/save.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
         "api/score/index.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
-        "api/score/picture.js": { "includeFiles": "{DCT-192-v2.png,fonts/share/**,js/{engine,games}/**}", "maxDuration": 15 },
+        "api/score/picture.js": { "includeFiles": "{DCT-192-v2.png,fonts/share/**,js/{engine,games}/**,js/fishing/{fish-data,trip}.js}", "maxDuration": 15 },
         "api/destinillion/*.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
-        "api/page.js": { "includeFiles": "{index.html,js/{engine,games}/**}", "maxDuration": 10 },
+        "api/page.js": { "includeFiles": "{index.html,js/{engine,games}/**,js/fishing/{fish-data,trip}.js}", "maxDuration": 10 },
         "api/weekly.js": { "maxDuration": 10 }
     },
     "headers": [

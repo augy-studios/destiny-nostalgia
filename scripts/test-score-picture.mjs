@@ -1,11 +1,14 @@
-// Checks the picture a shared Soundtrack score shows (api/_lib/score-picture.js
-// and api/score/picture.js) with a small made-up game and a stand-in for the
-// database. Run: node scripts/test-score-picture.mjs
+// Checks the pictures shared scores and fishing trips show (api/_lib/score-cards.js,
+// api/_lib/score-picture.js and api/score/picture.js) with small made-up games
+// and a stand-in for the database. Run: node scripts/test-score-picture.mjs
 // The drawing library is not needed: without it, the endpoint must send the
 // reader on to the game's usual picture, and that is checked here.
 
 import assert from "node:assert/strict";
-import { pictureFacts, pictureSvg } from "../main-site/api/_lib/score-picture.js";
+import { scoreCard, tripCard } from "../main-site/api/_lib/score-cards.js";
+import { pictureSvg } from "../main-site/api/_lib/score-picture.js";
+import { readTrip } from "../main-site/js/fishing/trip.js";
+import { getGame, listGames } from "../main-site/js/games/index.js";
 import soundtrack from "../main-site/js/games/soundtrack.js";
 import { newSeed } from "../main-site/js/engine/seed.js";
 import { setupState } from "../main-site/js/engine/rules.js";
@@ -52,25 +55,103 @@ const summary = {
   breakdown: { durationMs: 321262, turns: [{ base: 850 }, { base: 0 }] },
 };
 
-await check("the score, time and points are the kept ones, and the answers are counted", () => {
-  assert.deepEqual(pictureFacts(summary, endState()), {
-    score: 16651,
-    durationMilliseconds: 321262,
-    bases: [850, 0],
-    parts: [
-      { label: "Game", right: 1, total: 2 },
-      { label: "Release", right: 1, total: 2 },
-      { label: "Year", right: 1, total: 2 },
-      { label: "Composers", right: 2, total: 6 },
-    ],
-  });
+// Whether an SVG has a number or a word that was never worked out.
+function assertWholeSvg(svg) {
+  assert.doesNotMatch(svg, /NaN|undefined|null|Infinity/);
+  assert.doesNotMatch(svg, /(width|height|r)="-/, "nothing has a negative size");
+}
+
+await check("Soundtrack: the score, time and points are the kept ones, and the answers are counted", () => {
+  const card = scoreCard(soundtrack, summary, { state: endState() });
+  assert.equal(card.title, "Soundtrack");
+  assert.equal(card.big, "16,651");
+  assert.equal(card.line, "points, 2 tracks in 5:21");
+  assert.deepEqual(card.chart, { kind: "bars", bases: [850, 0] });
+  assert.deepEqual(card.boxes, [
+    { label: "Game", value: "1", of: 2 },
+    { label: "Release", value: "1", of: 2 },
+    { label: "Year", value: "1", of: 2 },
+    { label: "Composers", value: "2", of: 6 },
+  ]);
+  const svg = pictureSvg(card, "data:image/png;base64,");
+  assertWholeSvg(svg);
+  assert.doesNotMatch(svg, /What We Fight For|Beyond Light|Witch Queen|Salvatori|Lewin/i, "no answer is on it");
 });
 
-await check("the picture shows the score and never names a song, a release or a composer", () => {
-  const svg = pictureSvg(pictureFacts(summary, endState()), "data:image/png;base64,");
-  assert.ok(svg.includes(">16,651<"));
-  assert.ok(svg.includes("2 tracks in 5:21"));
-  assert.doesNotMatch(svg, /What We Fight For|Beyond Light|Witch Queen|Salvatori|Lewin|NaN|undefined/i);
+await check("Close Up: where each picture was found, without the weapon's name", () => {
+  const state = {
+    questions: [{ answer: "Gjallarhorn" }, { answer: "Thorn" }],
+    results: [{ solved: true, gaveUp: false, guesses: ["Gjallarhorn"] }, { solved: false, gaveUp: true, guesses: ["Hawkmoon", "Vex"] }],
+  };
+  const card = scoreCard(getGame("close-up-exotic"), summary, { state });
+  assert.equal(card.title, "Close Up: Exotic");
+  assert.deepEqual(card.chart.found, [0, null]);
+  assert.equal(card.boxes[0].value, "1");
+  assert.equal(card.boxes[2].value, "3");
+  const svg = pictureSvg(card, "");
+  assertWholeSvg(svg);
+  assert.doesNotMatch(svg, /Gjallarhorn|Thorn|Hawkmoon/);
+});
+
+await check("Timeline: early is left, late is right, and spot on is the middle", () => {
+  const question = { line: "release", answer: 18000, name: "Forsaken" };
+  const state = { questions: [question, question, question], results: [{ day: 18000 }, { day: 17800 }, { day: 20700 }] };
+  const card = scoreCard(getGame("timeline"), { ...summary, breakdown: { durationMs: 60000, turns: [{ base: 1000 }, { base: 700 }, { base: 0 }] } }, { state });
+  const [spotOn, early, late] = card.chart.guesses;
+  assert.equal(Math.abs(spotOn.offset), 0);
+  assert.ok(early.offset < 0 && early.offset > -1);
+  assert.equal(late.offset, 1);
+  assert.equal(card.boxes[1].value, "Exactly right");
+  const svg = pictureSvg(card, "");
+  assertWholeSvg(svg);
+  assert.doesNotMatch(svg, /Forsaken/);
+});
+
+await check("Oracles and Verity: a run that ended early shows how far it got", () => {
+  const oraclesState = { cleared: [true, true, false, false, false], wave: 2, hits: 3, mode: "ranked", marks: 1 };
+  const oraclesCard = scoreCard(getGame("oracles"), summary, { state: oraclesState, path: [], log: [] });
+  assert.deepEqual(oraclesCard.chart.waves.map((wave) => { return wave.shot; }), [3, 4, 3, 0, 0]);
+  assert.equal(oraclesCard.boxes[0].value, "2");
+  assertWholeSvg(pictureSvg(oraclesCard, ""));
+
+  const breakdown = { durationMs: 90000, turns: [{ base: 850, ms: 50000 }, { base: 0, ms: 40000 }, { base: 0, ms: 0 }] };
+  const verityCard = scoreCard(getGame("verity"), { score: 900, breakdown }, { state: { results: [{ o: "won", b: 850 }, { o: "wipe", b: 0 }, null] } });
+  assert.equal(verityCard.title, "Verity: Dissect");
+  assert.deepEqual(verityCard.chart.rounds.map((round) => { return round.outcome; }), ["Cleared", "Team wiped", "Not played"]);
+  assertWholeSvg(pictureSvg(verityCard, ""));
+});
+
+await check("Destinillion: a Daily's card reads only what its flight log shows everyone", () => {
+  const turn = { isBonus: false, isRight: true, tier: "exotic", tierLabel: "Exotic", distance: 812, prompt: "SECRET", answer: "SECRET" };
+  const missed = { isBonus: false, isRight: false, tier: null, tierLabel: null, distance: 0, prompt: "SECRET" };
+  const card = scoreCard(getGame("destinillion"), { kind: "flight", mode: "d", day: "2026-12-22", checked: true, score: 812, turns: [turn, missed] }, null);
+  assert.equal(card.line, "million km, Daily for 22 December 2026");
+  const svg = pictureSvg(card, "");
+  assertWholeSvg(svg);
+  assert.doesNotMatch(JSON.stringify(card) + svg, /SECRET/);
+});
+
+await check("Fishing: the rarest fish come first, and a long list is cut short", () => {
+  const card = tripCard(readTrip("1-1-8-2-0.3.2k-5.1.1o"));
+  assert.equal(card.big, "4");
+  assert.equal(card.line, "fish caught in 8 minutes");
+  assert.equal(card.chart.kinds[0].name, "Agronatlantic Salmon");
+  assert.deepEqual(card.boxes[3], { label: "Perfect Catches", value: "2", of: 4 });
+  assertWholeSvg(pictureSvg(card, ""));
+  const long = tripCard(readTrip(`1-7-1k-0-${[0, 1, 2, 3, 4, 5, 6, 7].map((index) => { return `${index}.1.1o`; }).join("-")}`));
+  assert.equal(long.chart.kinds.length, 5);
+  assert.equal(long.chart.hiddenCount, 3);
+});
+
+await check("every game that can be shared has a card of its own", () => {
+  for (const definition of listGames()) {
+    let family = definition.id;
+    if (definition.variantOf) {
+      family = definition.variantOf;
+    }
+    const known = ["flavour-text", "flavour-text-armour", "soundtrack", "close-up", "timeline", "destinillion", "destinillion-unlimited", "oracles", "verity"];
+    assert.ok(known.includes(family), `${definition.id} needs a card in score-cards.js`);
+  }
 });
 
 // The endpoint, over a stand-in for the database.
@@ -105,12 +186,13 @@ async function call(method, query) {
 await check("a bad id, a missing score and another method are refused", async () => {
   assert.equal((await call("GET", { id: "no" })).status, 400);
   assert.equal((await call("GET", {})).status, 400);
+  assert.equal((await call("GET", { trip: "1-9-1-1-0.1.1o" })).status, 400);
   assert.equal((await call("GET", { id: "Sndtrck" })).status, 404);
   assert.equal((await call("POST", { id: "Sndtrck" })).status, 405);
 });
 
 await check("a picture that can't be drawn sends the reader to the game's usual one", async () => {
-  rows = [{ summary: { ...summary, seed: "nonsense", context, packed: "nonsense" } }];
+  rows = [{ game: "soundtrack", summary: { ...summary, seed: "nonsense", context, packed: "nonsense" } }];
   const quietError = console.error;
   console.error = () => {};
   const reply = await call("GET", { id: "Sndtrck" });

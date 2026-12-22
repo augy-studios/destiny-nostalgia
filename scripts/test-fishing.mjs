@@ -16,6 +16,7 @@ import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing
 import { judgeFrames, newAdaptation, pixelRatioFor } from "../main-site/js/fishing/scene.js";
 import { POST_LOOKS, pondColourFor } from "../main-site/js/fishing/scene-post.js";
 import { BEACH_LENGTH, BEACH_RISE, SHELF_DROP, SHORE_GLSL, beachHeight, nearLineAt, shoreBeat, shoreInward, shoreWaveSize } from "../main-site/js/fishing/scene-shore.js";
+import { NEW_TRIP_AFTER_MILLISECONDS, createTripLog, readTrip, tripCode, tripFishCount, tripPlaceText, tripText, tripTimeText } from "../main-site/js/fishing/trip.js";
 import { WATER_LEVEL, makeHeightField } from "../main-site/js/fishing/scene-terrain.js";
 import { WATER_EVENTS as SCENE_EVENTS, WATER_LOOKS, createWater, onWaterEvent, waterLookFor } from "../main-site/js/fishing/scene-water.js";
 import { FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, connectWeather, createWeather, flashOf, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
@@ -1465,6 +1466,74 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   assert.ok(waterLookFor("nessus").arcAmount > 0);
   assert.equal(waterLookFor("edz").arcAmount, 0);
   assert.equal(waterLookFor("throne-world").arcAmount, 0);
+}
+
+/* 17. A fishing trip: its time, its count and the code in a shared link. */
+
+{
+  let now = 1000;
+  const log = createTripLog(() => { return now; });
+  const land = (fishId, weightKilograms, isPerfect, pondId = "edz") => {
+    log.recordCatch({ fishId, pondId, weightKilograms, isPerfect });
+  };
+  assert.equal(log.read(), null, "nothing to share before a cast");
+  log.fish();
+  assert.equal(log.read(), null, "nothing to share before a catch");
+  now += 60000;
+  land("cydonian-cichlid", 4.2, true);
+  now += 60000;
+  log.rest();
+  // Time away from the pond doesn't count.
+  now += 10 * 60000;
+  assert.equal(log.read().milliseconds, 120000);
+  log.fish();
+  now += 60000;
+  land("cydonian-cichlid", 12.4, false);
+  land("hadrian-koi", 25, false, "nessus");
+  const trip = log.read();
+  assert.deepEqual(trip, {
+    pondIds: ["edz", "nessus"],
+    milliseconds: 180000,
+    perfectCount: 1,
+    fish: [{ id: "cydonian-cichlid", count: 2, heaviestKilograms: 12.4 }, { id: "hadrian-koi", count: 1, heaviestKilograms: 25 }],
+  });
+  assert.equal(tripFishCount(trip), 3);
+  assert.equal(tripText(trip), "3 fish in 3 minutes");
+  assert.equal(tripPlaceText(trip), "2 ponds");
+  // The code holds the whole trip, and is made of characters a link keeps.
+  const code = tripCode(trip);
+  assert.match(code, /^[0-9a-z.-]+$/);
+  assert.deepEqual(readTrip(code), trip);
+  // A cast long after the last one starts afresh.
+  log.rest();
+  now += NEW_TRIP_AFTER_MILLISECONDS + 1;
+  log.fish();
+  assert.equal(log.read(), null);
+  land("hadrian-koi", 5, false);
+  assert.equal(tripFishCount(log.read()), 1);
+  log.clear();
+  assert.equal(log.read(), null);
+
+  // The longest trip there can be still fits, and comes back the same.
+  const everything = {
+    pondIds: PONDS.map((pond) => { return pond.id; }),
+    milliseconds: 1440 * 60000,
+    perfectCount: 999 * FISH.length,
+    fish: FISH.map((fish) => { return { id: fish.id, count: 999, heaviestKilograms: 25 }; }),
+  };
+  assert.deepEqual(readTrip(tripCode(everything)), everything);
+
+  assert.equal(tripTimeText(20000), "under a minute");
+  assert.equal(tripTimeText(60000), "1 minute");
+  assert.equal(tripTimeText(65 * 60000), "1 hr 5 min");
+  assert.equal(tripTimeText(120 * 60000), "2 hr");
+
+  // Anything else in a link is refused: another version, no pond, no fish, an
+  // unknown fish, one listed twice, a weight or a count no fish can have,
+  // more Perfect Catches than fish, and plain nonsense.
+  for (const bad of ["", "2-1-1-0-0.1.1o", "1-0-1-0-0.1.1o", "1-1-1-0", "1-1-1-0-w.1.1o", "1-1-1-0-0.1.1o-0.1.1o", "1-1-1-0-0.1.9", "1-1-1-0-0.1.6z", "1-1-1-0-0.0.1o", "1-1-1-2-0.1.1o", "1-1-1-0-0.1", "1-1-1-0-0.1.1o.1", "1-01-1-0-0.1.1o", "<b>", null, undefined, ["1"], "1".repeat(500)]) {
+    assert.equal(readTrip(bad), null, String(bad));
+  }
 }
 
 console.log("fishing: ok");

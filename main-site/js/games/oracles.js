@@ -428,6 +428,44 @@ export function describeAction(action) {
 }
 
 // ---------------------------------------------------------------------------
+// Works through the log of a finished game and gives, for each correct shot,
+// how long it took: from the oracles appearing (or the shot before it) to
+// the shot. log is the finished game's and path its states (path[0] is the
+// start and path[n] is after the nth entry). Returns the times in milliseconds.
+export function correctShotTimes(log, path) {
+  const times = [];
+  let lastMark = 0;
+  for (let index = 0; index < log.length; index += 1) {
+    const entry = log[index];
+    if (entry[1] !== "a") {
+      continue;
+    }
+    const action = entry[2];
+    if (action.k === "r") {
+      lastMark = action.t;
+      continue;
+    }
+    if (action.k !== "s") {
+      continue;
+    }
+    const before = path[index].state;
+    const after = path[index + 1].state;
+    const statusBefore = oracleStatus(before, action.t);
+    const statusAfter = oracleStatus(after, action.t);
+    let isCorrect = false;
+    if (statusBefore.phase === "active") {
+      if (statusAfter.hits > statusBefore.hits || statusAfter.wave > statusBefore.wave || statusAfter.endReason === "won") {
+        isCorrect = true;
+      }
+    }
+    if (isCorrect) {
+      times.push(action.t - lastMark);
+      lastMark = action.t;
+    }
+  }
+  return times;
+}
+
 // The server's extra check on a log's clock
 // ---------------------------------------------------------------------------
 

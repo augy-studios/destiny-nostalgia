@@ -1173,7 +1173,7 @@ await check("the link preview says million km and never holds a prompt; a bad id
   const saved = await saveScore(played);
   const preview = await callEndpoint(pageHandler, { method: "GET", query: { score: saved.body.id }, address: newAddress() });
   assert.equal(preview.status, 200);
-  assert.ok(preview.text.includes('<meta property="og:image" content="https://corridors.uwuapps.org/images/games/destinillion.webp"'));
+  assert.match(preview.text, /<meta property="og:image" content="https:\/\/corridors\.uwuapps\.org\/api\/score\/picture\?id=[A-Za-z0-9]{7}&amp;v=\d+"/);
   const score = played.finished.body.score;
   assert.ok(preview.text.includes(`Flew ${distanceText(score)} in the Destinillion Daily`), "the title has the distance and unit");
   assert.ok(preview.text.includes("million km"));
@@ -1203,24 +1203,29 @@ await check("the link preview says million km and never holds a prompt; a bad id
   const unlimitedSaved = await saveScore(unlimited);
   const unlimitedPreview = await callEndpoint(pageHandler, { method: "GET", query: { score: unlimitedSaved.body.id }, address: newAddress() });
   assert.ok(unlimitedPreview.text.includes(`Flew ${distanceText(unlimited.finished.body.score)} in Destinillion |`));
-  // The preview's picture is the game's own art on this site (or the site's
-  // own picture for a game with none), never a Bungie or wiki address.
+  // The preview's picture is the score's own one on this site, never a Bungie
+  // or wiki address.
   for (const page of [preview, unlimitedPreview]) {
     const imageTag = /<meta property="og:image" content="([^"]*)"/.exec(page.text);
     assert.ok(imageTag !== null, "the preview has an og:image");
-    assert.ok(/^https:\/\/corridors\.uwuapps\.org\/(images\/games\/[a-z-]+\.webp|DCT-main-v2\.png)$/.test(imageTag[1]), imageTag[1]);
+    assert.ok(/^https:\/\/corridors\.uwuapps\.org\/api\/score\/picture\?id=[A-Za-z0-9]{7}&amp;v=\d+$/.test(imageTag[1]), imageTag[1]);
     for (const part of PICTURE_ADDRESS_PARTS) {
       assert.ok(!page.text.includes(part), `the preview holds ${part}`);
     }
   }
 });
 
-await check("a shared Soundtrack score previews with a picture of its own", async () => {
+await check("a shared score and a shared fishing trip preview with a picture of their own", async () => {
   database.scoreLinks.push({ id: "Sndtrck", game: "soundtrack", summary: { kind: "engine", score: 16651 }, hidden_parts: null, hidden_until: null });
   const preview = await callEndpoint(pageHandler, { method: "GET", query: { score: "Sndtrck" }, address: newAddress() });
   assert.match(preview.text, /<meta property="og:image" content="https:\/\/corridors\.uwuapps\.org\/api\/score\/picture\?id=Sndtrck&amp;v=\d+"/);
   assert.ok(preview.text.includes("16,651 points in Soundtrack"));
   database.scoreLinks.pop();
+  const trip = await callEndpoint(pageHandler, { method: "GET", query: { trip: "1-1-8-2-0.3.2k-5.1.1o" }, address: newAddress() });
+  assert.match(trip.text, /<meta property="og:image" content="https:\/\/corridors\.uwuapps\.org\/api\/score\/picture\?trip=1-1-8-2-0\.3\.2k-5\.1\.1o&amp;v=\d+"/);
+  assert.ok(trip.text.includes("Caught 4 fish in 8 minutes"));
+  const badTrip = await callEndpoint(pageHandler, { method: "GET", query: { trip: "<script>" }, address: newAddress() });
+  assert.ok(!badTrip.text.includes("Caught"));
 });
 
 await check("scorePageReply and scoreCacheHeader around the reset", () => {

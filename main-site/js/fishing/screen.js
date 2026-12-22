@@ -1,6 +1,7 @@
 // The fishing screen: a standalone page inside the games view, at
 // /games/fishing (pond picker), /games/fishing/<pond> and
-// /games/fishing/journal. It owns one FishingSession, one journal, one set of
+// /games/fishing/journal, plus /games/fishing/trip/<code> for a trip somebody
+// shared (trip.js). It owns one FishingSession, one journal, one set of
 // sounds and (once a pond is first visited) one 3D scene, and wires them to
 // the pond view and the journal view. Fishing is just for fun: nothing here
 // sends a score anywhere. It also leaves a few "party" seams (see
@@ -14,11 +15,13 @@ import { WEIGHT } from "./rules.js";
 import { createFishingSounds, soundFiles } from "./fishing-sounds.js";
 import { createPondView } from "./pond-view.js";
 import { createJournalView } from "./journal-view.js";
+import { createTripLog, readTrip } from "./trip.js";
+import { shareTrip, tripListHtml, tripSentence } from "./trip-view.js";
 import { connectWeather, createWeather, readWeatherDebug } from "./weather.js";
 import { navigate } from "../router.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
-import { escapeHtml } from "../ui.js";
+import { escapeHtml, hydrateIcons } from "../ui.js";
 import { releasePictures, showPictures } from "../image-blob.js";
 
 // The site's build of the vendored Three.js, shared with Destinillion (lazy-loaded; see vendor/three/README.md).
@@ -126,6 +129,13 @@ function readOptions() {
   return options;
 }
 
+// The fishing trip going on now, for sharing (trip.js). It is kept here, not
+// in the mounted screen, so a look at another game doesn't lose it; it is
+// gone when the page is closed.
+const tripLog = createTripLog(function wallClock() {
+  return Date.now();
+});
+
 // Makes the small options store the pond view uses: get() and set(changes).
 function createOptionsStore() {
   let current = readOptions();
@@ -212,10 +222,12 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       <section class="fishing-picker" hidden></section>
       <section class="fishing-pond-screen" hidden></section>
       <section class="fishing-journal-screen" hidden></section>
+      <section class="fishing-trip-screen" hidden></section>
     </div>`;
   const pickerElement = root.querySelector(".fishing-picker");
   const pondElement = root.querySelector(".fishing-pond-screen");
   const journalElement = root.querySelector(".fishing-journal-screen");
+  const tripElement = root.querySelector(".fishing-trip-screen");
 
   // Gives the pond view and journal view the shared thumbnail renderer, made
   // on first need. Resolves null when 3D pictures are not possible.
@@ -443,6 +455,9 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       callScene("cancelCharge");
     });
     listen("cast", function onCast() {
+      tripLog.fish();
+      // A cast after a long break starts a new trip, with nothing to share yet.
+      pondView.setCanShare(tripLog.read() !== null);
       callScene("cast");
       sounds.play("cast");
     });
@@ -474,6 +489,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       // The journal is written right away, so closing the tab during the
       // flop loses nothing; the card shows later, at pickup.
       const journalResult = journal.recordCatch(details.catchRecord);
+      tripLog.recordCatch(details.catchRecord);
       pendingCatch = { catchRecord: details.catchRecord, journalResult: journalResult };
       // Water: a heavier fish makes a deeper, louder splash as it leaves.
       landingWeight = Math.max(0, Math.min(1, details.catchRecord.weightKilograms / WEIGHT.maximumKilograms));
@@ -499,6 +515,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       if (pendingCatch !== null) {
         pondView.showResult(pendingCatch);
         pendingCatch = null;
+        pondView.setCanShare(true);
       }
     });
     // A new pond drops any catch still waiting for its card. The party's
@@ -531,15 +548,26 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
         return scene;
       },
       options: options,
-      getThumbnails: getThumbnails
+      getThumbnails: getThumbnails,
+      onShare: shareCurrentTrip
     });
+    pondView.setCanShare(tripLog.read() !== null);
     pondView.setActivePond(activeNow);
     wireSession();
   }
 
-  // Hides all three screens.
+  // Shares the trip going on now, if anything was caught.
+  function shareCurrentTrip() {
+    const trip = tripLog.read();
+    if (trip !== null) {
+      shareTrip(trip);
+    }
+  }
+
+  // Hides every screen.
   function hideAll() {
     pickerElement.hidden = true;
+    tripElement.hidden = true;
     journalView.hide();
     if (pondView !== null) {
       pondView.hide();
@@ -552,6 +580,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
   // still, the way it does in a hidden tab, and carries on if the player
   // comes back to the same pond (resumeParkedWeather).
   function leavePond(isQuickLook) {
+    tripLog.rest();
     if (session !== null && session.getSnapshot().state !== "idle") {
       session.reelIn("leave");
     }
@@ -659,6 +688,21 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
           </a>
         </li>`;
     }
+    // What has been caught so far, for a player who has just come from a pond.
+    let tripMarkup = "";
+    const trip = tripLog.read();
+    if (trip !== null) {
+      tripMarkup = `
+        <section class="fishing-trip card glass" aria-labelledby="fishingTripTitle">
+          <h2 class="fishing-block-title" id="fishingTripTitle">Your fishing trip</h2>
+          <p class="fishing-trip-text">${escapeHtml(tripSentence(trip))}</p>
+          ${tripListHtml(trip)}
+          <div class="row">
+            <button class="btn btn-primary" type="button" data-share-trip><span data-icon="share"></span>Share my catch</button>
+            <button class="btn btn-outline" type="button" data-new-trip>Start a new trip</button>
+          </div>
+        </section>`;
+    }
     releasePictures(pickerElement);
     pickerElement.innerHTML = `
       <div class="fishing-picker-inner stack">
@@ -670,6 +714,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
           <a class="btn btn-outline small" href="/games">Back to games</a>
         </header>
         <p class="page-sub">Just for fun: no scores, no leaderboard. Cast a line and fill your journal.</p>
+        ${tripMarkup}
         <ul class="fishing-pond-cards">${cards}</ul>
         <p><a class="btn btn-primary" href="/games/fishing/journal">Open your journal (${summary.speciesCaught} of ${summary.speciesTotal} found)</a></p>
         <section class="fishing-how card glass" aria-labelledby="fishingHowTitle">
@@ -682,7 +727,41 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
           </ol>
         </section>
       </div>`;
+    hydrateIcons(pickerElement);
     showPictures(pickerElement);
+    if (trip !== null) {
+      pickerElement.querySelector("[data-share-trip]").addEventListener("click", shareCurrentTrip);
+      pickerElement.querySelector("[data-new-trip]").addEventListener("click", function startNewTrip() {
+        tripLog.clear();
+        if (pondView !== null) {
+          pondView.setCanShare(false);
+        }
+        renderPicker();
+        pickerElement.querySelector(".fishing-title").focus({ preventScroll: true });
+      });
+    }
+  }
+
+  // Shows a trip somebody shared, read from the code in its link.
+  function showSharedTrip(code) {
+    leavePond();
+    hideAll();
+    currentPondId = null;
+    const trip = readTrip(code);
+    let bodyMarkup = `<p class="page-sub">We can't read that link. It may have been cut short, so ask for it again.</p>`;
+    if (trip !== null) {
+      bodyMarkup = `
+        <p class="page-sub">${escapeHtml(tripSentence(trip))}</p>
+        <div class="fishing-trip card glass">${tripListHtml(trip)}</div>`;
+    }
+    tripElement.innerHTML = `
+      <div class="fishing-picker-inner stack">
+        <header class="page-head"><div><p class="section-label">Fishing</p><h1 class="page-title" tabindex="-1">A shared catch</h1></div></header>
+        ${bodyMarkup}
+        <p><a class="btn btn-primary" href="/games/fishing">Go fishing</a></p>
+      </div>`;
+    tripElement.hidden = false;
+    moveFocus(tripElement.querySelector(".page-title"));
   }
 
   // Shows the pond picker.
@@ -749,6 +828,8 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       showPicker();
     } else if (first === "journal") {
       showJournal();
+    } else if (first === "trip" && newRouteParts.length > 1) {
+      showSharedTrip(newRouteParts[1]);
     } else if (pondById(first) !== null) {
       showPond(first);
     } else {
@@ -774,6 +855,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       return;
     }
     if (document.hidden) {
+      tripLog.rest();
       // Weather: holds still while hidden (no thunder in a background tab).
       if (weather !== null) {
         weather.pause();

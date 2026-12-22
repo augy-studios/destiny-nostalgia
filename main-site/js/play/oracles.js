@@ -24,7 +24,7 @@ import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { showPictures } from "../image-blob.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
-import { SPOTS, SPOT_NAMES, SPOT_NUMBERS, WAVE_SIZES, WINDOW_MILLISECONDS, FLASH_MILLISECONDS, STEP_MILLISECONDS, MIN_SHOT_GAP_MILLISECONDS, autoAction, liveSpots, oracleStatus, previewSchedule } from "../games/oracles.js";
+import { correctShotTimes, SPOTS, SPOT_NAMES, SPOT_NUMBERS, WAVE_SIZES, WINDOW_MILLISECONDS, FLASH_MILLISECONDS, STEP_MILLISECONDS, MIN_SHOT_GAP_MILLISECONDS, autoAction, liveSpots, oracleStatus, previewSchedule } from "../games/oracles.js";
 
 // The folder with the oracle tones and effects.
 const SOUND_FOLDER = "/sounds/oracles";
@@ -136,44 +136,6 @@ function formatSeconds(milliseconds) {
   return `${(milliseconds / 1000).toFixed(2)} s`;
 }
 
-// Works through the log of a finished game and gives, for each correct shot,
-// how long it took: from the oracles appearing (or the shot before it) to
-// the shot. Returns the list of times in milliseconds.
-function shotTimes(run) {
-  const session = run.session;
-  const times = [];
-  let lastMark = 0;
-  for (let index = 0; index < session.log.length; index += 1) {
-    const entry = session.log[index];
-    if (entry[1] !== "a") {
-      continue;
-    }
-    const action = entry[2];
-    if (action.k === "r") {
-      lastMark = action.t;
-      continue;
-    }
-    if (action.k !== "s") {
-      continue;
-    }
-    const before = session.path[index].state;
-    const after = session.path[index + 1].state;
-    const statusBefore = oracleStatus(before, action.t);
-    const statusAfter = oracleStatus(after, action.t);
-    let isCorrect = false;
-    if (statusBefore.phase === "active") {
-      if (statusAfter.hits > statusBefore.hits || statusAfter.wave > statusBefore.wave || statusAfter.endReason === "won") {
-        isCorrect = true;
-      }
-    }
-    if (isCorrect) {
-      times.push(action.t - lastMark);
-      lastMark = action.t;
-    }
-  }
-  return times;
-}
-
 // The look back on the score page: how each wave went, the Marked for
 // Negation count in practice and the fastest shot. On the page behind a
 // shared score link (options.isShared) it speaks of the player who shared it:
@@ -211,7 +173,7 @@ export function summaryHtml(run, { isShared = false } = {}) {
     ownerWord = "Their";
     markedWord = "They were";
   }
-  const times = shotTimes(run);
+  const times = correctShotTimes(run.session.log, run.session.path);
   let fastestText = "No correct shots this time.";
   if (times.length > 0) {
     fastestText = `${ownerWord} fastest shot took ${formatSeconds(Math.min(...times))}.`;

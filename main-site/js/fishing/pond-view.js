@@ -97,10 +97,11 @@ function clampUnit(value) {
 // Needs: session (FishingSession), journal, sounds (unused here but kept for
 // the screen's wiring), getScene() (the current scene controller, never
 // null), options ({ get(), set(changes) } for { relaxedHook }) and
-// getThumbnails() (resolves with the thumbnail renderer or null).
+// getThumbnails() (resolves with the thumbnail renderer or null) and onShare()
+// (the player wants to share this trip's catch).
 // Returns { setPond, setActivePond, show, hide, setReady, setSceneLoaded, getSceneHost, getStage,
 // refreshFocus, showResult, announceCatch, showPartyCatch, destroy }.
-export function createPondView(element, { session, journal, getScene, options, getThumbnails }) {
+export function createPondView(element, { session, journal, getScene, options, getThumbnails, onShare }) {
   let pondId = PONDS[0].id;
   // The pond with increased activity now (activity.js), or null until the screen says.
   let activePond = null;
@@ -152,6 +153,7 @@ export function createPondView(element, { session, journal, getScene, options, g
   const toggleHolder = element.querySelector(".fishing-sound-holder");
   const feedElement = element.querySelector(".fishing-feed");
   const cardElement = element.querySelector(".fishing-card");
+  const shareButton = element.querySelector(".fishing-share");
   const pickupButton = element.querySelector(".fishing-pickup");
   hydrateIcons(element);
 
@@ -206,6 +208,7 @@ export function createPondView(element, { session, journal, getScene, options, g
               </div>
             </div>
             <div class="fishing-hud-right">
+              <button class="btn fishing-share" type="button" hidden><span data-icon="share"></span><span class="fishing-share-text">Share</span></button>
               <a class="btn fishing-journal-link" href="/games/fishing/journal">Journal</a>
               <div class="fishing-sound-holder"></div>
             </div>
@@ -1022,6 +1025,9 @@ export function createPondView(element, { session, journal, getScene, options, g
   pickupButton.addEventListener("click", handlePickupClick);
   pondButton.addEventListener("click", handlePondButtonClick);
   relaxedSwitch.addEventListener("click", handleRelaxedClick);
+  shareButton.addEventListener("click", function handleShareClick() {
+    onShare();
+  });
   listenToSession();
   drawRing(0);
   drawRelaxedSwitch();
@@ -1033,6 +1039,10 @@ export function createPondView(element, { session, journal, getScene, options, g
   return {
     setPond: setPond,
     setActivePond: setActivePond,
+    // Shows the Share button once something has been caught.
+    setCanShare: function setCanShare(canShare) {
+      shareButton.hidden = !canShare;
+    },
     // Says, on the status line and to screen readers, that the increased
     // activity has moved on (the daily reset passed during the visit).
     announceActivity: function announceActivity(text) {

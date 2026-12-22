@@ -8,6 +8,7 @@
 //   /infobase/<table>/<slug>                      one curated row, such as a weapon
 //   /infobase/bungie/<kind>/<game>-<kind>-<hash>  one entry of Bungie's data
 //   /games/<id>                                   one game
+//   /games/fishing/trip/<code>                    a shared fishing trip
 //   /s/<id>                                       a shared score page
 //
 // Anything else, or anything that cannot be found or read, gets the site's
@@ -21,16 +22,16 @@ import { fileURLToPath } from "node:url";
 import { configured, rest } from "./_lib/supabase.js";
 import { pictureToken } from "./_lib/picture-token.js";
 import { getGame, pageTitleOf } from "../js/games/index.js";
+import { readTrip, tripPlaceText, tripText } from "../js/fishing/trip.js";
 import { ROUTE_END, STOPS, distanceText, stopIndexForDistance } from "../js/games/destinillion-route.js";
 
 const SITE_ADDRESS = "https://corridors.uwuapps.org";
 const SITE_TITLE = "Destiny Corridors Trivia";
 const SITE_NAME = "UwU Apps";
-// The game whose shared scores each get a picture of their own
-// (api/score/picture.js), and the picture's version: raise it when the
-// picture's look changes, so chat apps and the edge ask for it afresh.
-const PICTURED_GAME = "soundtrack";
-const SCORE_PICTURE_VERSION = 1;
+// Every shared score and fishing trip gets a picture of its own
+// (api/score/picture.js). Raise the version when the pictures' look changes,
+// so chat apps and the edge ask for them afresh.
+const SCORE_PICTURE_VERSION = 2;
 const DEFAULT_IMAGE = `${SITE_ADDRESS}/DCT-main-v2.png`;
 const LONGEST_DESCRIPTION = 200;
 
@@ -296,13 +297,7 @@ async function scorePreview(id) {
   if (game === null || game === undefined || !Number.isFinite(score)) {
     return null;
   }
-  let image = null;
-  if (game.art) {
-    image = `${SITE_ADDRESS}${game.art}`;
-  }
-  if (game.id === PICTURED_GAME) {
-    image = `${SITE_ADDRESS}/api/score/picture?id=${id}&v=${SCORE_PICTURE_VERSION}`;
-  }
+  const image = `${SITE_ADDRESS}/api/score/picture?id=${id}&v=${SCORE_PICTURE_VERSION}`;
   if (row.kind === "flight") {
     let place = "Destinillion";
     if (row.mode === "d" && row.checked === true) {
@@ -322,11 +317,28 @@ async function scorePreview(id) {
   };
 }
 
+// The preview for a shared fishing trip, all read from its code, or null when
+// the code is not one.
+function tripPreview(code) {
+  const trip = readTrip(code);
+  if (trip === null) {
+    return null;
+  }
+  return {
+    title: `Caught ${tripText(trip)}`,
+    description: `See what this Guardian caught at ${tripPlaceText(trip)}, then cast a line yourself. Just for fun: no scores, no leaderboard.`,
+    image: `${SITE_ADDRESS}/api/score/picture?trip=${code}&v=${SCORE_PICTURE_VERSION}`,
+  };
+}
+
 // Works out the preview for a request from the query vercel.json built, or
 // null for the site's usual tags.
 async function previewFor(query) {
   if (typeof query.game === "string") {
     return gamePreview(query.game);
+  }
+  if (typeof query.trip === "string") {
+    return tripPreview(query.trip);
   }
   if (!configured()) {
     return null;
@@ -394,6 +406,9 @@ function pageWithPreview(page, preview, address) {
 function addressOf(query) {
   if (typeof query.score === "string") {
     return `${SITE_ADDRESS}/s/${encodeURIComponent(query.score)}`;
+  }
+  if (typeof query.trip === "string") {
+    return `${SITE_ADDRESS}/games/fishing/trip/${encodeURIComponent(query.trip)}`;
   }
   if (typeof query.game === "string") {
     return `${SITE_ADDRESS}/games/${encodeURIComponent(query.game)}`;
