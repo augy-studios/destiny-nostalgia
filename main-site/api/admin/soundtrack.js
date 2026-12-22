@@ -1,7 +1,8 @@
 // Admin only. The soundtrack uploads behind the Soundtrack game. The admin
 // flag is checked before anything is read.
-//   GET     -> { files: [{ track_id, bytes, duration_ms, uploaded_at }],
-//           additions }
+//   GET     -> { files: [{ track_id, bytes, duration_ms, uploaded_at,
+//           is_in_game }], additions }
+//           is_in_game is left out before migration 018.
 //           additions is what was added to the track list
 //           (js/games/soundtrack-additions.js), or null without migration 017
 //   POST    { action: "sign", track_id } -> { upload_url, path }
@@ -13,6 +14,8 @@
 //           Called after the PUT, with what the page read from the MP3. The
 //           stored file is checked before the row is kept, and the file it
 //           replaces is deleted.
+//   POST    { action: "set-in-game", track_id, is_in_game } -> { file }
+//           Whether new Soundtrack games may ask about an uploaded track.
 //   POST    { action: "add-credit", track_id, name } -> { additions }
 //           One more composer on a track that is on the list.
 //   POST    { action: "add-track", title, composers, seconds, disc, number,
@@ -29,11 +32,12 @@ import { endpoint, HttpError } from "../_lib/http.js";
 import { objectSize, removeObjects, rest, restAll, signedUploadUrl } from "../_lib/supabase.js";
 import { requireUser } from "../_lib/auth.js";
 import { addCredit, addTrack, isAddedTrack, readAdditions, removeAddedTrack, removeCredit } from "../_lib/soundtrack-additions.js";
-import { isMissingTable, MAXIMUM_CLIP_BYTES, readSegment, SOUNDTRACK_BUCKET, SOUNDTRACK_TABLE } from "../_lib/soundtrack.js";
+import { isMissingTable, isMissingTick, MAXIMUM_CLIP_BYTES, readSegment, SOUNDTRACK_BUCKET, SOUNDTRACK_TABLE } from "../_lib/soundtrack.js";
 import { CLIP_SECONDS } from "../../js/games/soundtrack-clips.js";
 import { TRACKS } from "../../js/games/soundtrack-tracks.js";
 
 const FILE_FIELDS = "track_id,bytes,duration_ms,uploaded_at";
+const FILE_FIELDS_WITH_TICK = `${FILE_FIELDS},is_in_game`;
 const MAXIMUM_FILE_BYTES = 40 * 1024 * 1024;
 const MAXIMUM_DURATION_MILLISECONDS = 2 * 60 * 60 * 1000;
 const LOWEST_LEVEL = -200;
@@ -150,6 +154,19 @@ async function withTable(run) {
   }
 }
 
+// Runs `run` with the columns to read: with the tick, or without it when
+// migration 018 has not been run yet.
+async function withFileFields(run) {
+  try {
+    return await run(FILE_FIELDS_WITH_TICK);
+  } catch (error) {
+    if (isMissingTick(error)) {
+      return run(FILE_FIELDS);
+    }
+    throw error;
+  }
+}
+
 // Checks that storage really holds the file the page described: there, the
 // right size, and with sound where the offsets say. Throws a 400 when not.
 async function checkStoredFile(file) {
@@ -200,13 +217,41 @@ async function saveUpload(body, admin) {
     }
     throw error;
   }
-  const rows = await rest(`${SOUNDTRACK_TABLE}?on_conflict=track_id&select=${FILE_FIELDS}`, {
-    method: "POST",
-    body: file,
-    prefer: "resolution=merge-duplicates,return=representation",
+  // The tick isn't sent, so a file that is replaced keeps the one it had.
+  const rows = await withFileFields((fields) => {
+    return rest(`${SOUNDTRACK_TABLE}?on_conflict=track_id&select=${fields}`, {
+      method: "POST",
+      body: file,
+      prefer: "resolution=merge-duplicates,return=representation",
+    });
   });
   if (oldPath !== null && oldPath !== path) {
     await removeFile(oldPath);
+  }
+  return { file: rows[0] };
+}
+
+// Answers { action: "set-in-game" }.
+async function setInGame(body) {
+  const trackId = await cleanTrackId(body.track_id);
+  if (typeof body.is_in_game !== "boolean") {
+    throw new HttpError(400, "bad_tick", "Tick it or untick it, and try again.");
+  }
+  let rows;
+  try {
+    rows = await rest(`${SOUNDTRACK_TABLE}?track_id=eq.${trackId}&select=${FILE_FIELDS_WITH_TICK}`, {
+      method: "PATCH",
+      body: { is_in_game: body.is_in_game },
+      prefer: "return=representation",
+    });
+  } catch (error) {
+    if (isMissingTick(error)) {
+      throw new HttpError(503, "not_ready", "The database isn't set up for this yet. Run migration 018 first.");
+    }
+    throw error;
+  }
+  if (!Array.isArray(rows) || rows.length === 0) {
+    throw new HttpError(404, "not_found", "That track isn't uploaded.");
   }
   return { file: rows[0] };
 }
@@ -230,7 +275,9 @@ export default endpoint({
     response.setHeader("Cache-Control", "no-store");
     const [files, additions] = await Promise.all([
       withTable(() => {
-        return restAll(`${SOUNDTRACK_TABLE}?select=${FILE_FIELDS}&order=track_id.asc`);
+        return withFileFields((fields) => {
+          return restAll(`${SOUNDTRACK_TABLE}?select=${fields}&order=track_id.asc`);
+        });
       }),
       readAdditions(),
     ]);
@@ -245,6 +292,11 @@ export default endpoint({
     if (body.action === "save") {
       return withTable(() => {
         return saveUpload(body, admin);
+      });
+    }
+    if (body.action === "set-in-game") {
+      return withTable(() => {
+        return setInGame(body);
       });
     }
     if (body.action === "add-credit") {

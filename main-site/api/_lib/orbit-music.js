@@ -15,7 +15,7 @@
 
 import { createHash } from "node:crypto";
 import { downloadObjectRange, rest } from "./supabase.js";
-import { POND_PLACES, placeSlug, pondTrackIds, raidDestinationSlug } from "../../js/games/soundtrack-places.js";
+import { placesOfTrack, placeSlug, POND_PLACES, pondTrackIds, raidDestinationSlug } from "../../js/games/soundtrack-places.js";
 import { isMissingTable, SOUNDTRACK_BUCKET, SOUNDTRACK_TABLE } from "./soundtrack.js";
 
 // Track ids from js/games/soundtrack-tracks.js, in the order of the video.
@@ -113,7 +113,9 @@ export function orbitTracks() {
 }
 
 // The same for the pond in a place, by its slug ("black-garden"). null for a
-// place without a pond. A raid with nothing uploaded gives its destination's.
+// place without a pond. Tracks we only think are heard there play while none
+// that surely is has been uploaded. A raid with nothing uploaded gives its
+// destination's.
 export async function pondTracks(slug) {
   const isPond = POND_PLACES.some((place) => {
     return placeSlug(place) === slug;
@@ -121,10 +123,23 @@ export async function pondTracks(slug) {
   if (!isPond) {
     return null;
   }
-  const tracks = await uploadedOf(pondTrackIds(slug));
+  const tracks = await surestOf(slug);
   const destination = raidDestinationSlug(slug);
   if (tracks.length === 0 && destination !== null) {
-    return uploadedOf(pondTrackIds(destination));
+    return surestOf(destination);
+  }
+  return tracks;
+}
+
+// A place's uploaded tracks that are surely heard there, or, when there are
+// none, the ones that probably are.
+async function surestOf(slug) {
+  const tracks = await uploadedOf(pondTrackIds(slug));
+  const sureTracks = tracks.filter((track) => {
+    return placesOfTrack(track.id).isSure;
+  });
+  if (sureTracks.length > 0) {
+    return sureTracks;
   }
   return tracks;
 }

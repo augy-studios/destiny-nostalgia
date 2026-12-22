@@ -160,6 +160,7 @@ const database = {
   storage: new Map(),
   calls: [],
   hasTable: true,
+  hasTick: true, // whether migration 018 has been run
   storageMode: "range",
 };
 
@@ -173,8 +174,15 @@ function answerTable(url, method, options) {
   if (!database.hasTable) {
     return jsonReply(404, { code: "PGRST205", message: `Could not find the table 'public.${TABLE}' in the schema cache` });
   }
+  const isAboutTick = url.search.includes("is_in_game") || (method === "PATCH" && String(options.body).includes("is_in_game"));
+  if (!database.hasTick && isAboutTick) {
+    return jsonReply(400, { code: "42703", message: `column ${TABLE}.is_in_game does not exist` });
+  }
   const filter = url.searchParams.get("track_id");
   let rows = [...database.rows.values()];
+  if (url.searchParams.get("is_in_game") === "is.true") {
+    rows = rows.filter((row) => { return row.is_in_game !== false; });
+  }
   if (filter !== null) {
     const wanted = filter.replace(/^eq\./, "").replace(/^in\.\((.*)\)$/, "$1").split(",");
     rows = rows.filter((row) => { return wanted.includes(row.track_id); });
@@ -188,9 +196,16 @@ function answerTable(url, method, options) {
   if (method === "POST") {
     assert.equal(url.searchParams.get("on_conflict"), "track_id");
     assert.match(options.headers.Prefer, /resolution=merge-duplicates/);
-    const row = JSON.parse(options.body);
+    const sent = JSON.parse(options.body);
+    // The column starts true, and an upsert leaves columns it doesn't name alone.
+    const row = { is_in_game: true, ...database.rows.get(sent.track_id), ...sent };
     database.rows.set(row.track_id, row);
     rows = [row];
+  }
+  if (method === "PATCH") {
+    for (const row of rows) {
+      Object.assign(row, JSON.parse(options.body));
+    }
   }
   const fields = url.searchParams.get("select").split(",");
   return jsonReply(200, rows.map((row) => {
@@ -536,6 +551,33 @@ await check("pond music: a raid's own, or its destination's while none of that i
   }
 });
 
+await check("pond music: probable tracks only while no sure one is uploaded", async () => {
+  const rowsBefore = new Map(database.rows);
+  let testedCount = 0;
+  for (const slug of POND_PLACES.map(placeSlug)) {
+    const ids = pondTrackIds(slug);
+    const sureIds = ids.filter((id) => { return TRACK_PLACES[id].isSure; });
+    const probableIds = ids.filter((id) => { return !TRACK_PLACES[id].isSure; });
+    const heard = async (uploadedIds) => {
+      database.rows.clear();
+      for (const id of uploadedIds) {
+        database.rows.set(id, { offsets: [100, 400], duration_ms: 60000, levels: Array(60).fill(-24), track_id: id, storage_path: `${id}/file.mp3`, bytes: 4000 });
+      }
+      return (await callRoute(orbitRoute, { query: { place: slug } })).body.tracks.map((track) => { return track.id; });
+    };
+    assert.deepEqual(await heard(ids), sureIds.length > 0 ? sureIds : probableIds, slug);
+    if (probableIds.length > 0) {
+      assert.deepEqual(await heard(probableIds), probableIds, slug);
+      testedCount += 1;
+    }
+  }
+  assert.ok(testedCount > 0);
+  database.rows.clear();
+  for (const [id, kept] of rowsBefore) {
+    database.rows.set(id, kept);
+  }
+});
+
 await check("orbit music: quiet tracks are turned up and loud ones down", () => {
   assert.equal(gainFor(Array(30).fill(-24)), 1);
   assert.ok(gainFor(Array(30).fill(-12)) < 0.3);
@@ -740,7 +782,7 @@ await check("admin: sign, save, replace, list and delete", async () => {
   const firstSave = await uploadFile(TRACK, recordings["steady bit rate"]);
   const saved = await callAdmin({ method: "POST", body: firstSave });
   assert.equal(saved.status, 200);
-  assert.deepEqual(Object.keys(saved.body.file).sort(), ["bytes", "duration_ms", "track_id", "uploaded_at"]);
+  assert.deepEqual(Object.keys(saved.body.file).sort(), ["bytes", "duration_ms", "is_in_game", "track_id", "uploaded_at"]);
   assert.equal(database.rows.get(TRACK).uploaded_by, adminId);
   assert.equal((await fetchClip(TRACK, 5)).status, 200);
 
@@ -754,11 +796,53 @@ await check("admin: sign, save, replace, list and delete", async () => {
   const list = await callAdmin({ method: "GET" });
   assert.equal(list.headers["cache-control"], "no-store");
   assert.equal(list.body.files.length, 1);
-  assert.deepEqual(Object.keys(list.body.files[0]).sort(), ["bytes", "duration_ms", "track_id", "uploaded_at"]);
+  assert.deepEqual(Object.keys(list.body.files[0]).sort(), ["bytes", "duration_ms", "is_in_game", "track_id", "uploaded_at"]);
 
   assert.deepEqual((await callAdmin({ method: "DELETE", query: { track_id: TRACK } })).body, { deleted: true });
   assert.equal(database.rows.size + database.storage.size, 0);
   assert.equal((await callAdmin({ method: "DELETE", query: { track_id: TRACK } })).status, 404);
+});
+
+await check("admin: an unticked song stays out of new games and nothing else", async () => {
+  database.rows.clear();
+  database.storage.clear();
+  const upload = await uploadFile(TRACK, recordings["steady bit rate"]);
+  assert.equal((await callAdmin({ method: "POST", body: upload })).body.file.is_in_game, true);
+  const tick = (isInGame, trackId = TRACK) => {
+    return callAdmin({ method: "POST", body: { action: "set-in-game", track_id: trackId, is_in_game: isInGame } });
+  };
+  assert.equal((await tick(false)).body.file.is_in_game, false);
+  assert.deepEqual(await soundtrackFiles(), []);
+  assert.equal((await callAdmin({ method: "GET" })).body.files[0].is_in_game, false);
+  // A game that already has it still plays it, and a new file keeps the tick.
+  assert.equal((await fetchClip(TRACK, 5)).status, 200);
+  assert.equal((await callAdmin({ method: "POST", body: await uploadFile(TRACK, recordings["variable bit rate"]) })).body.file.is_in_game, false);
+  assert.equal((await tick(true)).body.file.is_in_game, true);
+  assert.equal((await soundtrackFiles()).length, 1);
+  // Refusals.
+  assert.equal((await tick("yes")).status, 400);
+  assert.equal((await tick(undefined)).status, 400);
+  assert.equal((await tick(true, "no-such-track")).status, 400);
+  assert.equal((await tick(true, OTHER_TRACK)).status, 404);
+  for (const [headers, status] of [[{}, 401], [{ authorization: "Bearer writer-session-token-012345678" }, 403]]) {
+    assert.equal((await callRoute(adminRoute, { method: "POST", headers, body: { action: "set-in-game", track_id: TRACK, is_in_game: false } })).status, status);
+  }
+  assert.equal(database.rows.get(TRACK).is_in_game, true);
+});
+
+await check("admin: without migration 018 there are no ticks and every song is in", async () => {
+  database.hasTick = false;
+  assert.equal((await soundtrackFiles()).length, 1);
+  const list = await callAdmin({ method: "GET" });
+  assert.equal(list.status, 200);
+  assert.ok(!("is_in_game" in list.body.files[0]));
+  assert.equal((await callAdmin({ method: "POST", body: await uploadFile(TRACK, recordings["steady bit rate"]) })).status, 200);
+  const refused = await callAdmin({ method: "POST", body: { action: "set-in-game", track_id: TRACK, is_in_game: false } });
+  assert.equal(refused.status, 503);
+  assert.match(JSON.stringify(refused.body), /018/);
+  database.hasTick = true;
+  database.rows.clear();
+  database.storage.clear();
 });
 
 await check("admin: a save that doesn't add up is refused", async () => {

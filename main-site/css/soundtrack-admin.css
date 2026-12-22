@@ -91,6 +91,11 @@
 .soundtrack-length, .soundtrack-size { flex: none; font-size: 0.8125rem; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .soundtrack-length { min-width: 2.6em; }
 .soundtrack-size { min-width: 4.2em; }
+/* Whether the game asks about it. The label is the tap target. */
+.soundtrack-tick { flex: none; display: grid; place-items: center; width: 34px; height: 34px; cursor: pointer; }
+.soundtrack-tick input { width: 19px; height: 19px; margin: 0; accent-color: var(--brand-ink); cursor: pointer; }
+.soundtrack-tick input:disabled { opacity: 0.5; cursor: progress; }
+.soundtrack-track-list .is-left-out .soundtrack-name { color: var(--muted-strong); }
 /* Where a track plays in the games. */
 .soundtrack-places { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 45%; }
 .soundtrack-place {

@@ -822,10 +822,24 @@ function uploadedSummaryText() {
     return `No songs yet. The game opens once there are ${QUESTIONS}.`;
   }
   const uploadedText = `<strong>${countText(count, "song")} uploaded.</strong>`;
+  // Before migration 018 there are no ticks, and every song is in the game.
+  const files = [...uploadedFiles.values()];
+  const inGameCount = files.filter((file) => {
+    return file.is_in_game !== false;
+  }).length;
+  const hasTicks = files.some((file) => {
+    return typeof file.is_in_game === "boolean";
+  });
   if (count < QUESTIONS) {
     return `${uploadedText} The game opens once there are ${QUESTIONS}.`;
   }
-  return `${uploadedText} The game picks from these.`;
+  if (inGameCount < QUESTIONS) {
+    return `${uploadedText} Only ${inGameCount} ticked, and the game needs ${QUESTIONS}, so it's closed until you tick more.`;
+  }
+  if (!hasTicks) {
+    return `${uploadedText} The game picks from these.`;
+  }
+  return `${uploadedText} The game picks from the ${inGameCount} you've ticked. Unticked ones still play as background music.`;
 }
 
 // Fills one release's part of a list, and hides it when it has no songs.
@@ -837,13 +851,26 @@ function refreshRelease(listName, release, tracks) {
 }
 
 // One track in either list, with its tags. One that's uploaded has its length,
-// size and a button to take it out again after them, at the far right.
+// size, a tick for whether the game asks about it, and a button to take it out
+// again after them, at the far right. No tick before migration 018.
 function trackLineHtml(track) {
   const file = uploadedFiles.get(track.id);
   let stateHtml = "";
+  let lineClass = "";
   if (file !== undefined) {
+    let tickHtml = "";
+    if (typeof file.is_in_game === "boolean") {
+      let checkedAttribute = "";
+      if (file.is_in_game) {
+        checkedAttribute = "checked";
+      } else {
+        lineClass = "is-left-out";
+      }
+      tickHtml = `<label class="soundtrack-tick" title="Use it in the Soundtrack game"><input type="checkbox" data-in-game="${track.id}" ${checkedAttribute} aria-label="Use ${escapeHtml(track.title)} in the Soundtrack game"></label>`;
+    }
     stateHtml = `<span class="soundtrack-length muted">${clockText(file.duration_ms / 1000)}</span>
       <span class="soundtrack-size muted">${sizeText(file.bytes)}</span>
+      ${tickHtml}
       <button class="icon-btn small" type="button" data-upload-action="remove" data-track="${track.id}" aria-label="Remove ${escapeHtml(track.title)}">${icon("trash")}</button>`;
   }
   let numberText = "";
@@ -853,7 +880,7 @@ function trackLineHtml(track) {
       numberText = `${track.disc}-${track.number}`;
     }
   }
-  return `<li><span class="soundtrack-number muted">${numberText}</span><span class="soundtrack-name">${escapeHtml(track.title)}</span>${placeTagsHtml(track)}${stateHtml}</li>`;
+  return `<li class="${lineClass}"><span class="soundtrack-number muted">${numberText}</span><span class="soundtrack-name">${escapeHtml(track.title)}</span>${placeTagsHtml(track)}${stateHtml}</li>`;
 }
 
 // The tags at the end of a track's line that say where in the games it plays.
@@ -2039,8 +2066,12 @@ async function onClick(event) {
   }
 }
 
-// Files were chosen, or the "Replace" box was ticked.
+// Files were chosen, or a box was ticked.
 function onChange(event) {
+  if (event.target.dataset.inGame !== undefined) {
+    setInGame(event.target);
+    return;
+  }
   const part = event.target.dataset.part;
   if (part === "file-input" || part === "folder-input") {
     const chosen = chosenFiles(event.target);
@@ -2049,6 +2080,36 @@ function onChange(event) {
   } else if (part === "replace") {
     shouldReplace = event.target.checked;
     refreshFiles();
+  }
+}
+
+// Says whether the game may ask about a track, as its box was just ticked or
+// unticked. The box goes back when the server didn't take it.
+async function setInGame(box) {
+  const page = root;
+  const trackId = box.dataset.inGame;
+  const isWanted = box.checked;
+  box.disabled = true;
+  try {
+    const answer = await call("POST", API_PATH, { action: "set-in-game", track_id: trackId, is_in_game: isWanted }, { auth: true });
+    if (root !== page) {
+      return; // signed out in the meantime
+    }
+    changeUploadedFile(trackId, answer.file);
+  } catch (error) {
+    if (root !== page || handleSignedOut(error)) {
+      return;
+    }
+    toast(errorText(error), { kind: "error" });
+    box.checked = !isWanted;
+  }
+  box.disabled = false;
+  const hadFocus = document.activeElement === box || document.activeElement === document.body;
+  refresh();
+  // Drawing the list again makes a new box.
+  const newBox = find(`[data-in-game="${trackId}"]`);
+  if (hadFocus && newBox !== null) {
+    newBox.focus({ preventScroll: true });
   }
 }
 

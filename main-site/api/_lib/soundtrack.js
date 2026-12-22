@@ -24,11 +24,25 @@ export function isMissingTable(error) {
   return error instanceof UpstreamError && MISSING_TABLE_PATTERN.test(error.message);
 }
 
-// Every uploaded track, as [{ track_id, duration_ms, levels }] in track id
-// order. An empty list while the table does not exist.
+// Whether an error means migration 018 (is_in_game) has not been run yet.
+export function isMissingTick(error) {
+  return error instanceof UpstreamError && error.message.includes("is_in_game");
+}
+
+// Every uploaded track the game may ask about, as [{ track_id, duration_ms,
+// levels }] in track id order: the ones an admin left ticked (all of them
+// before migration 018). An empty list while the table does not exist.
 export async function soundtrackFiles() {
+  const everything = `${SOUNDTRACK_TABLE}?select=track_id,duration_ms,levels&order=track_id.asc`;
   try {
-    return await restAll(`${SOUNDTRACK_TABLE}?select=track_id,duration_ms,levels&order=track_id.asc`);
+    try {
+      return await restAll(`${everything}&is_in_game=is.true`);
+    } catch (error) {
+      if (isMissingTick(error)) {
+        return await restAll(everything);
+      }
+      throw error;
+    }
   } catch (error) {
     if (isMissingTable(error)) {
       return [];
