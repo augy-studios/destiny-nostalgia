@@ -1,7 +1,8 @@
 # Fishing images
 
-The pictures in this folder are Bungie's own Destiny 2 images, resized to
-webp. They come from bungie.net (see `assets-inbox/research/fishing/art.md`
+All but one of the pictures in this folder are Bungie's own Destiny 2 images,
+resized to webp; `pond-well-of-infinitude.webp` is a screenshot of our own 3D
+pond. Unless the table says otherwise they come from bungie.net (see `assets-inbox/research/fishing/art.md`
 for each file's source address). Destiny and all of these images are
 Bungie, Inc. All rights reserved; used here in a non-commercial fan project.
 
@@ -10,6 +11,12 @@ Bungie, Inc. All rights reserved; used here in a non-commercial fan project.
 | `pond-edz.webp` | 960x540 | European Dead Zone patrol screen (`pgcr/patrol_edz.jpg`) | pond card, pond backdrop, still view |
 | `pond-nessus.webp` | 960x540 | Nessus patrol screen (`pgcr/patrol_nessus.jpg`) | same |
 | `pond-throne-world.webp` | 960x540 | Throne World free roam screen (`pgcr/throneworld_freeroam.jpg`) | same |
+| `pond-boundless-horizon.webp` | 960x540 | Destiny 2 screenshot on Destinypedia (`Boundless_Horizon.jpg`) | same |
+| `pond-drowned-wishes.webp` | 960x540 | Destiny 2 screenshot on Destinypedia (`BoDW(Scenic).jpg`) | same |
+| `pond-sinking-docks.webp` | 960x540 | Destiny 2 screenshot on Destinypedia (`Tidal_Anchor.jpg`, the same Titan docks) | same |
+| `pond-forgotten-shore.webp` | 960x540 | Destiny 2 screenshot on Destinypedia (`ForgottenShoreD2.jpg`) | same |
+| `pond-selina-morass.webp` | 960x540 | Bungie's Renegades picture on Destinypedia (`Selina_Morass.webp`), cropped | same |
+| `pond-well-of-infinitude.webp` | 960x540 | none: a screenshot of our own 3D pond | same |
 | `emote-fishing.webp` | 96x96 | the "Fishing" emote icon | screen header |
 | `ghost-angler.webp` | 320x320 | the Angler Shell Ghost screenshot, cropped to the shell | journal header |
 

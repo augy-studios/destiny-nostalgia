@@ -30,7 +30,7 @@ const FISHING_CARD = {
   title: "Fishing",
   code: "CHILL",
   art: "/images/games/fishing.webp",
-  blurb: "Kick back at a pond in the EDZ, on Nessus or in the Throne World, cast a line and fill your fish journal."
+  blurb: "Kick back at a pond, from the EDZ to the Dreaming City, cast a line and fill your fish journal."
 };
 
 // Whether a game belongs in the gallery. A choice of another game (such as
@@ -67,7 +67,7 @@ function cardHtml(game) {
         <div class="games-actions">
           ${playButtonMarkup}
           <a class="btn btn-outline small" href="/boards"><span data-icon="trophy"></span><span>Leaderboard</span></a>
-          <a class="btn btn-outline small" href="/party"><span data-icon="users"></span><span>Play together</span></a>
+          <a class="btn btn-outline small" href="/party?game=${escapeHtml(game.id)}"><span data-icon="users"></span><span>Play together</span></a>
         </div>
       </div>
     </article>`;
@@ -85,7 +85,7 @@ function fishingCardHtml() {
         <div class="games-actions">
           <a class="btn btn-primary small" href="/games/fishing"><span data-icon="play"></span><span>Go fishing</span></a>
           <a class="btn btn-outline small" href="/games/fishing/journal"><span data-icon="book"></span><span>Journal</span></a>
-          <a class="btn btn-outline small" href="/party"><span data-icon="users"></span><span>Play together</span></a>
+          <a class="btn btn-outline small" href="/party?game=fishing"><span data-icon="users"></span><span>Play together</span></a>
         </div>
       </div>
     </article>`;

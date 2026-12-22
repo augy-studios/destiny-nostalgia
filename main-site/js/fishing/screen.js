@@ -652,7 +652,8 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
   function renderPicker() {
     const summary = journal.summary();
     const activeUntil = clockText(nextActivityChange(sharedClock.now()));
-    let cards = "";
+    let gameCards = "";
+    let moreCards = "";
     for (const pond of PONDS) {
       const progress = summary.ponds[pond.id];
       let stars = "";
@@ -675,7 +676,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
         activeTag = `<span class="fishing-active-tag">Increased activity</span>`;
         activeNote = `<span class="fishing-active-note">Quicker bites and more rare fish until ${escapeHtml(activeUntil)}</span>`;
       }
-      cards = cards + `
+      const card = `
         <li>
           <a class="fishing-pond-card glass${activeClass}" href="/games/fishing/${escapeHtml(pond.id)}">
             <span class="fishing-pond-art"><img data-picture="${IMAGE_BASE}pond-${escapeHtml(pond.id)}.webp" alt="" width="960" height="540" decoding="async">${activeTag}</span>
@@ -687,6 +688,11 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
             </span>
           </a>
         </li>`;
+      if (pond.isFromGame === true) {
+        gameCards = gameCards + card;
+      } else {
+        moreCards = moreCards + card;
+      }
     }
     // What has been caught so far, for a player who has just come from a pond.
     let tripMarkup = "";
@@ -715,7 +721,15 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
         </header>
         <p class="page-sub">Pick a pond, cast a line and fill your journal.</p>
         ${tripMarkup}
-        <ul class="fishing-pond-cards">${cards}</ul>
+        <section class="stack" aria-labelledby="fishingGamePonds">
+          <h2 class="fishing-block-title" id="fishingGamePonds">Ponds from Destiny 2</h2>
+          <ul class="fishing-pond-cards">${gameCards}</ul>
+        </section>
+        <section class="stack" aria-labelledby="fishingMorePonds">
+          <h2 class="fishing-block-title" id="fishingMorePonds">More places to fish</h2>
+          <p class="fishing-small muted">You can't fish here in Destiny 2, but we thought you should.</p>
+          <ul class="fishing-pond-cards">${moreCards}</ul>
+        </section>
         <fieldset class="fishing-company card glass">${companyChoiceHtml("fishingCompany")}</fieldset>
         <p><a class="btn btn-primary" href="/games/fishing/journal">Open your journal (${summary.speciesCaught} of ${summary.speciesTotal} found)</a></p>
         <section class="fishing-how card glass" aria-labelledby="fishingHowTitle">
@@ -725,7 +739,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
             <li><strong>Tap when the bobber dips.</strong> That's a bite!</li>
             <li><strong>Tap fast for a Perfect Catch.</strong> You'll find rarer fish.</li>
             <li><strong>Go where it's busy.</strong> One pond a day has faster bites, more rare fish and wilder weather.</li>
-            <li><strong>Bring friends.</strong> <a href="/party">Host a party</a> and fish together.</li>
+            <li><strong>Bring friends.</strong> <a href="/party?game=fishing">Host a party</a> and fish together.</li>
           </ol>
         </section>
       </div>`;

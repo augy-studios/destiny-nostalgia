@@ -30,6 +30,7 @@
 //   setQuality("high" or "low"), setWaterEventsFromScene(flag),
 //   setEnabled, setVolume, preload, unlock, suspend, getStatus, dispose
 
+import { PLACE_LOOKS } from "./ponds/looks.js";
 import { createSoundPlayer } from "../sound.js";
 import { TIMINGS } from "./rules.js";
 
@@ -98,6 +99,9 @@ export function soundFiles() {
   const paths = [];
   for (const key of Object.keys(FISHING_RECORDINGS)) {
     paths.push(SOUND_FOLDER + FISHING_RECORDINGS[key].file);
+  }
+  for (const slot of DELIVERED_SOUNDS) {
+    paths.push(SOUND_FOLDER + slot + ".mp3");
   }
   return paths;
 }
@@ -178,6 +182,10 @@ export const POND_AMBIENCE = {
     rainShelf: 0
   }
 };
+
+for (const pondId of Object.keys(PLACE_LOOKS)) {
+  POND_AMBIENCE[pondId] = PLACE_LOOKS[pondId].ambience;
+}
 
 // The water's slow wander in speed: up to this share either way, eased over
 // easeSeconds (a time constant), a new speed every shortest to longest

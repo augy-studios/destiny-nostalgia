@@ -7,15 +7,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomSource } from "../main-site/js/engine/seed.js";
 import { activePondId, nextActivityChange } from "../main-site/js/fishing/activity.js";
-import { FISH, fishById, fishForPond, fishForPondAndRarity, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
+import { FISH, fishById, fishForPond, fishForPondAndRarity, isUndergroundPond, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
 import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fishing/focus-meter.js";
 import { BADGES, JOURNAL_STORAGE_KEY, JOURNAL_WEATHER_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
 import { ACTIVITY_BITE_SCALE, ACTIVITY_SHIFT, FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
 import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing/session.js";
 import { judgeFrames, newAdaptation, pixelRatioFor } from "../main-site/js/fishing/scene.js";
+import { PLACE_LOOKS } from "../main-site/js/fishing/ponds/looks.js";
 import { POST_LOOKS, pondColourFor } from "../main-site/js/fishing/scene-post.js";
 import { BEACH_LENGTH, BEACH_RISE, SHELF_DROP, SHORE_GLSL, beachHeight, nearLineAt, shoreBeat, shoreCrestScale, shoreInward, shoreWaveSize, shoreWeatherScale } from "../main-site/js/fishing/scene-shore.js";
-import { NEW_TRIP_AFTER_MILLISECONDS, createTripLog, readTrip, tripCode, tripFishCount, tripPlaceText, tripText, tripTimeText } from "../main-site/js/fishing/trip.js";
+import { NEW_TRIP_AFTER_MILLISECONDS, createTripLog, readTrip, tripCode, tripFishCount, tripPlaceInSentence, tripPlaceText, tripText, tripTimeText } from "../main-site/js/fishing/trip.js";
 import { WATER_LEVEL, makeHeightField } from "../main-site/js/fishing/scene-terrain.js";
 import { WATER_EVENTS as SCENE_EVENTS, WATER_LOOKS, createWater, onWaterEvent, waterLookFor } from "../main-site/js/fishing/scene-water.js";
 import { createSharedClock } from "../main-site/js/fishing/shared-clock.js";
@@ -47,6 +48,7 @@ function scripted(numbers) {
 // ---------------------------------------------------------------- 1. data
 assert.equal(FISH.length, 32);
 assert.equal(fishJson.length, 32);
+const GAME_PONDS = ["edz", "nessus", "throne-world"];
 const idSet = new Set();
 for (let index = 0; index < FISH.length; index += 1) {
   const fish = FISH[index];
@@ -66,7 +68,9 @@ for (let index = 0; index < FISH.length; index += 1) {
       return names[part.trim()];
     });
   }
-  assert.deepEqual(fish.ponds, expectedPonds, "ponds of " + fish.id);
+  const gamePonds = fish.ponds.filter((pondId) => { return GAME_PONDS.includes(pondId); });
+  assert.deepEqual(gamePonds, expectedPonds, "ponds of " + fish.id);
+  assert.deepEqual(fish.ponds.slice(0, gamePonds.length), gamePonds, "the game's own ponds come first");
   let expectedNamed = null;
   if (source.weapon_in_manifest && !String(source.puns_on_weapon).includes("inferred")) {
     expectedNamed = source.puns_on_weapon;
@@ -80,7 +84,9 @@ assert.equal(fishById("drangelfish-baroque").namedAfter.startsWith("Drang"), tru
 assert.equal(fishById("nope"), null);
 assert.equal(pondById("nope"), null);
 assert.equal(rarityById("nope"), null);
-assert.equal(PONDS.length, 3);
+assert.deepEqual(PONDS.slice(0, 3).map((pond) => { return pond.id; }), GAME_PONDS, "the game's own three come first, and in this order (shared trips count on it)");
+assert.deepEqual(PONDS.slice(3).map((pond) => { return pond.id; }), Object.keys(PLACE_LOOKS).filter((pondId) => { return pondById(pondId) !== null; }));
+assert.equal(new Set(PONDS.map((pond) => { return pond.id; })).size, PONDS.length);
 assert.deepEqual(RARITIES.map((rarity) => { return rarity.id; }), ["uncommon", "rare", "legendary", "exotic"]);
 const expectedPondFish = {
   edz: {
@@ -105,6 +111,10 @@ for (const pond of PONDS) {
   assert.equal(fishForPondAndRarity(pond.id, "rare").length, 8);
   assert.equal(fishForPondAndRarity(pond.id, "legendary").length, 5);
   assert.equal(fishForPondAndRarity(pond.id, "exotic").length, 2);
+  assert.ok(fishForPond(pond.id).some((fish) => { return fish.id === "kheprian-axehead"; }));
+  if (!GAME_PONDS.includes(pond.id)) {
+    continue;
+  }
   for (const rarityId of ["rare", "legendary", "exotic"]) {
     const names = fishForPondAndRarity(pond.id, rarityId).map((fish) => { return fish.name; });
     assert.deepEqual(names.slice().sort(), expectedPondFish[pond.id][rarityId].slice().sort(), pond.id + " " + rarityId);
@@ -1395,6 +1405,12 @@ if (process.argv.includes("--with-site")) {
   assert.equal(weatherAnnouncement("rain", "storm"), "A storm is rolling in.");
   assert.equal(weatherAnnouncement("rain", "clearing"), "The rain has cleared.");
   assert.equal(weatherAnnouncement("clearing", "clear"), null);
+  // Under a roof: no rain and no storm rolling in from the sky.
+  assert.equal(weatherAnnouncement("clouding", "rain", true), "Vex milk's starting to drip from the roof.");
+  assert.equal(weatherAnnouncement("rain", "storm", true), "Sparks are starting to fly.");
+  assert.equal(weatherAnnouncement("clear", "clouding", true), null);
+  assert.equal(isUndergroundPond("well-of-infinitude"), true);
+  assert.equal(isUndergroundPond("edz"), false);
 }
 { // the catch odds: clear exactly as before, rain and storms lean rarer, every total still 100%
   for (const isPerfect of [false, true]) {
@@ -1496,7 +1512,8 @@ if (process.argv.includes("--with-site")) {
     const pond = activePondId(start);
     assert.ok(pondById(pond) !== null);
     assert.equal(activePondId(start + day - 1), pond, "the same pond all day");
-    assert.equal(new Set([pond, activePondId(start + day), activePondId(start + 2 * day)]).size, 3, "all three ponds every three days");
+    const ahead = new Set(PONDS.map((other, daysAhead) => { return activePondId(start + daysAhead * day); }));
+    assert.equal(ahead.size, PONDS.length, "every pond gets a day before one comes round again");
   }
   assert.ok(pondById(activePondId(5)) !== null && pondById(activePondId(-day * 7)) !== null);
 }
@@ -1561,7 +1578,11 @@ if (process.argv.includes("--with-site")) {
 for (const pond of PONDS) { // the ground and the water agree on the shore at every pond, and the fish still lies on level ground
   const look = WATER_LOOKS[pond.id];
   const outline = { centreX: look.pondCentre[0], centreZ: look.pondCentre[1], radiusX: look.pondRadii[0], radiusZ: look.pondRadii[1], seed: look.pondSeed };
-  const field = makeHeightField({ seed: look.pondSeed, pondDepth: 3, hillHeight: 4, bumpHeight: 0.4 });
+  let lake = {};
+  if (PLACE_LOOKS[pond.id] !== undefined && PLACE_LOOKS[pond.id].scene.lake !== undefined) {
+    lake = { lake: PLACE_LOOKS[pond.id].scene.lake };
+  }
+  const field = makeHeightField({ seed: look.pondSeed, pondDepth: 3, hillHeight: 4, bumpHeight: 0.4, ...lake });
   for (let pointX = -30; pointX <= 30; pointX += 1.5) {
     for (let pointZ = 0; pointZ >= -46; pointZ -= 0.5) {
       const inward = shoreInward(pointX, pointZ, outline);
@@ -1639,8 +1660,9 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
 
 {
   const keys = Object.keys(POST_LOOKS.edz).sort();
-  for (const pondId of ["edz", "nessus", "throne-world"]) {
+  for (const { id: pondId } of PONDS) {
     assert.deepEqual(Object.keys(POST_LOOKS[pondId]).sort(), keys, pondId + " has the whole look");
+    assert.deepEqual(Object.keys(WATER_LOOKS[pondId]).sort(), Object.keys(WATER_LOOKS.edz).sort(), pondId + " has the whole water look");
   }
 }
 { // Three.js's own tone mapping, in JS, gives back the colour asked for
@@ -1666,6 +1688,10 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   }
   // the clear and rainy fogs of each pond, as linear colours
   const fogs = [["aces", 1.1, "b3c4d0"], ["aces", 1.1, "8f9aa3"], ["neutral", 1, "7fd8b6"], ["neutral", 1, "5f9c8a"], ["aces", 1.15, "8fb07c"], ["aces", 1.15, "5f7556"]];
+  for (const pondId of Object.keys(PLACE_LOOKS)) {
+    const scene = PLACE_LOOKS[pondId].scene;
+    fogs.push([scene.toneMapping, scene.exposure, scene.fogColour.slice(1)], [scene.toneMapping, scene.exposure, scene.rainFog.slice(1)]);
+  }
   for (const [toneMapping, exposure, code] of fogs) {
     const shown = [0, 2, 4].map((start) => { return Math.pow((parseInt(code.slice(start, start + 2), 16) / 255 + 0.055) / 1.055, 2.4); });
     const drawn = pondColourFor(shown, toneMapping, exposure);
@@ -1681,12 +1707,15 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   }
 }
 
-/* 16. Vex milk: only the Cistern's water sparks. */
+/* 16. Vex milk: only the ponds of it spark. */
 
 {
   assert.ok(waterLookFor("nessus").arcAmount > 0);
   assert.equal(waterLookFor("edz").arcAmount, 0);
   assert.equal(waterLookFor("throne-world").arcAmount, 0);
+  for (const pondId of Object.keys(PLACE_LOOKS)) {
+    assert.equal(waterLookFor(pondId).arcAmount > 0, ["boundless-horizon", "well-of-infinitude"].includes(pondId), pondId);
+  }
 }
 
 /* 17. A fishing trip: its time, its count and the code in a shared link. */
@@ -1721,6 +1750,10 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   assert.equal(tripFishCount(trip), 3);
   assert.equal(tripText(trip), "3 fish in 3 minutes");
   assert.equal(tripPlaceText(trip), "2 ponds");
+  assert.equal(tripPlaceInSentence(trip), "2 ponds");
+  assert.equal(tripPlaceText({ pondIds: ["drowned-wishes"] }), "Bay of Drowned Wishes");
+  assert.equal(tripPlaceInSentence({ pondIds: ["drowned-wishes"] }), "the Bay of Drowned Wishes");
+  assert.equal(tripPlaceInSentence({ pondIds: ["selina-morass"] }), "Selina Morass");
   // The code holds the whole trip, and is made of characters a link keeps.
   const code = tripCode(trip);
   assert.match(code, /^[0-9a-z.-]+$/);

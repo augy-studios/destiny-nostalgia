@@ -37,6 +37,7 @@
 /* ------------------------------------------------------------------ */
 
 import { activePondId } from "./activity.js";
+import { isUndergroundPond } from "./fish-data.js";
 
 // How the weather changes while you fish, in milliseconds.
 export const WEATHER_TIMING = {
@@ -868,7 +869,23 @@ export function clearWeather(time, windBase) {
 // What to tell screen readers when the weather changes from one phase to
 // another, or null for a change not worth a word (the clouds gathering or
 // parting). Friendly and short; never on every roll of thunder.
-export function weatherAnnouncement(fromPhase, toPhase) {
+// Underground there is no sky: milk drips from the roof and storms are electric.
+export function weatherAnnouncement(fromPhase, toPhase, isUnderground) {
+  if (isUnderground === true) {
+    if (toPhase === "storm") {
+      return "Sparks are starting to fly.";
+    }
+    if (fromPhase === "storm" && toPhase === "rain") {
+      return "The sparks are dying down. Just dripping milk now.";
+    }
+    if (toPhase === "rain") {
+      return "Vex milk's starting to drip from the roof.";
+    }
+    if ((toPhase === "clearing" || toPhase === "clear") && (fromPhase === "rain" || fromPhase === "storm")) {
+      return "The dripping has stopped.";
+    }
+    return null;
+  }
   if (toPhase === "storm") {
     return "A storm is rolling in.";
   }
@@ -887,7 +904,16 @@ export function weatherAnnouncement(fromPhase, toPhase) {
 
 // What to tell screen readers about the weather somebody walks into at a
 // pond, or null when it is dry.
-export function arrivalAnnouncement(phase) {
+export function arrivalAnnouncement(phase, isUnderground) {
+  if (isUnderground === true) {
+    if (phase === "storm") {
+      return "Sparks are flying here right now.";
+    }
+    if (phase === "rain") {
+      return "Vex milk's dripping from the roof right now.";
+    }
+    return null;
+  }
   if (phase === "storm") {
     return "There's a storm here right now.";
   }
@@ -967,6 +993,7 @@ export function createWeather({ pondId, random, onChange, clock, debug, timing }
   if (!settings) {
     settings = weatherTimingFor(debug);
   }
+  const isUnderground = isUndergroundPond(pondId);
   const isShared = typeof pondId === "string" && !DEBUG_TIMING[debug];
   let plan = null;
   if (isShared) {
@@ -1072,9 +1099,9 @@ export function createWeather({ pondId, random, onChange, clock, debug, timing }
     catchUp();
     const snapshot = weatherAt(plan, elapsed);
     if (snapshot.phase !== lastPhase) {
-      let announcement = weatherAnnouncement(lastPhase, snapshot.phase);
+      let announcement = weatherAnnouncement(lastPhase, snapshot.phase, isUnderground);
       if (isArriving) {
-        announcement = arrivalAnnouncement(snapshot.phase);
+        announcement = arrivalAnnouncement(snapshot.phase, isUnderground);
       }
       const change = { from: lastPhase, to: snapshot.phase, announcement, snapshot };
       lastPhase = snapshot.phase;

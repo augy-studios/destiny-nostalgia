@@ -74,8 +74,9 @@ party lobby. See `main-site/README.md`.
 
 **Fishing** (`/games/fishing`) is a relaxed extra that sits next to the games but
 is not one of them: no score, no leaderboard, no ranking, and nothing kept on
-the server unless you share a trip. Pick a pond (the EDZ, Nessus or the Throne World), hold to cast, tap when
-the bobber dips (tap fast for a Perfect Catch) and fill your fish journal with
+the server unless you share a trip. Pick a pond (the game's own
+three, or six more places from Destiny such as the Dreaming City), hold to cast,
+tap when the bobber dips (tap fast for a Perfect Catch) and fill your fish journal with
 32 fish. Everything runs in the browser and the journal is kept on your device.
 See `main-site/README.md`.
 

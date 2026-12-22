@@ -65,6 +65,29 @@ function fittingSize(text, size, width) {
   return Math.min(size, Math.floor(width / (String(text).length * LETTER_WIDTH)));
 }
 
+// A box's value: on one line, or on two when it would be too small to read.
+function boxValueSvg(x, top, width, box) {
+  const words = String(box.value).split(" ");
+  const oneLine = fittingSize(box.value, 36, width);
+  if (oneLine >= 26 || words.length < 2 || box.of !== undefined) {
+    let ofText = "";
+    if (box.of !== undefined) {
+      ofText = `<tspan font-size="24" font-weight="500" fill="${COLOURS.muted}"> of ${escapeText(box.of)}</tspan>`;
+    }
+    return `<text xml:space="preserve" x="${x}" y="${top + 82}" font-size="${oneLine}" font-weight="800" fill="${COLOURS.ink}">${escapeText(box.value)}${ofText}</text>`;
+  }
+  // Split where the longer line is shortest.
+  let lines = [box.value, ""];
+  for (let count = 1; count < words.length; count += 1) {
+    const split = [words.slice(0, count).join(" "), words.slice(count).join(" ")];
+    if (Math.max(split[0].length, split[1].length) < Math.max(lines[0].length, lines[1].length)) {
+      lines = split;
+    }
+  }
+  const size = Math.min(fittingSize(lines[0], 26, width), fittingSize(lines[1], 26, width));
+  return textSvg(x, top + 64, size, 800, COLOURS.ink, lines[0]) + textSvg(x, top + 91, size, 800, COLOURS.ink, lines[1]);
+}
+
 // One line of text. weight is 500 or 800.
 function textSvg(x, y, size, weight, colour, text, anchor = "start") {
   return `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${colour}" text-anchor="${anchor}">${escapeText(text)}</text>`;
@@ -370,14 +393,10 @@ function boxesSvg(boxes) {
   return boxes
     .map((box, index) => {
       const x = MARGIN + (width + gap) * index;
-      let ofText = "";
-      if (box.of !== undefined) {
-        ofText = `<tspan font-size="24" font-weight="500" fill="${COLOURS.muted}"> of ${escapeText(box.of)}</tspan>`;
-      }
       return (
         boxSvg(x, top, width, height, 12, COLOURS.panel) +
         textSvg(x + 20, top + 38, 21, 500, COLOURS.muted, box.label) +
-        `<text xml:space="preserve" x="${x + 20}" y="${top + 82}" font-size="${fittingSize(box.value, 36, width - 36)}" font-weight="800" fill="${COLOURS.ink}">${escapeText(box.value)}${ofText}</text>`
+        boxValueSvg(x + 20, top, width - 36, box)
       );
     })
     .join("");

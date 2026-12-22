@@ -12,7 +12,7 @@
 //
 // Pure: no browser needed, and the clock is handed in.
 
-import { FISH, PONDS } from "./fish-data.js";
+import { FISH, PONDS, pondById } from "./fish-data.js";
 
 // The code's own version, its first character.
 const CODE_VERSION = "1";
@@ -142,14 +142,23 @@ export function tripTimeText(milliseconds) {
   return `${hours} hr ${minutes % 60} min`;
 }
 
-// Where a trip was: the pond's name, or how many ponds.
+// Where a trip was, by itself: the pond's name, or how many ponds.
 export function tripPlaceText(trip) {
   if (trip.pondIds.length !== 1) {
     return `${trip.pondIds.length} ponds`;
   }
-  return PONDS.find((pond) => {
-    return pond.id === trip.pondIds[0];
-  }).name;
+  return pondById(trip.pondIds[0]).name;
+}
+
+// The same for after "at" in a sentence: "the Bay of Drowned Wishes".
+export function tripPlaceInSentence(trip) {
+  if (trip.pondIds.length === 1) {
+    const { sentenceName } = pondById(trip.pondIds[0]);
+    if (sentenceName !== undefined) {
+      return sentenceName;
+    }
+  }
+  return tripPlaceText(trip);
 }
 
 // "12 fish in 8 minutes": a trip in a few words.

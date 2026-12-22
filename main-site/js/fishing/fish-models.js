@@ -697,6 +697,10 @@ function sampleRows(rows, along) {
 // geometries, materials and the textures they use.
 export function disposeObjectTree(root) {
   root.traverse((object) => {
+    if (object.isInstancedMesh === true) {
+      // Its places and colours are kept apart from the geometry.
+      object.dispose();
+    }
     if (object.geometry !== undefined && object.geometry !== null) {
       object.geometry.dispose();
     }

@@ -186,7 +186,7 @@ async function call(method, query) {
 await check("a bad id, a missing score and another method are refused", async () => {
   assert.equal((await call("GET", { id: "no" })).status, 400);
   assert.equal((await call("GET", {})).status, 400);
-  assert.equal((await call("GET", { trip: "1-9-1-1-0.1.1o" })).status, 400);
+  assert.equal((await call("GET", { trip: "1-zz-1-1-0.1.1o" })).status, 400);
   assert.equal((await call("GET", { id: "Sndtrck" })).status, 404);
   assert.equal((await call("POST", { id: "Sndtrck" })).status, 405);
 });

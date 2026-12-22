@@ -6,6 +6,7 @@
 // the stand-ins when a file can't load, and that every node is released.
 // Run: node scripts/test-fishing-sounds.mjs
 
+import { PONDS } from "../main-site/js/fishing/fish-data.js";
 import assert from "node:assert/strict";
 import { existsSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -229,7 +230,9 @@ for (const name of SCENE_WATER_EVENTS) {
 for (const name of ["lure-lands", "bobber-bob", "bite", "hooked", "fish-leaves-water", "fish-lands"]) {
   assert.ok(SCENE_WATER_EVENTS.includes(name), name + " comes from the scene");
 }
-assert.deepEqual(Object.keys(POND_AMBIENCE).sort(), ["edz", "nessus", "throne-world"]);
+for (const pond of PONDS) {
+  assert.deepEqual(Object.keys(POND_AMBIENCE[pond.id]).sort(), Object.keys(POND_AMBIENCE.edz).sort(), pond.id + " has its sound");
+}
 // the bobber (7 to 11 m out) sounds close: a bite 8 m off is within 3 dB
 // of one with no distance, and only well past it do sounds fade and dull
 assert.equal(far(0).gain, 1);

@@ -23,6 +23,23 @@ const NEAR_HALF_WIDTH = 7;
 // How softly the beach's line and the oval join (metres).
 const JOIN_WIDTH = 0.6;
 
+// The lake's outline: the same wobbly oval the old bank's hole had, and
+// the one scene-water.js and scene-weather.js use to tell water from bank
+// (centre, half widths in metres, and a wobble set by the pond's seed).
+// A pond's settings may give its own half widths, `lake: [x, z]` (an open
+// sea is just a very big one); its near side stays at LAKE_NEAR_Z.
+const LAKE_NEAR_Z = -2.4;
+const LAKE_RADII = [40, 22];
+
+// The lake's outline for a pond's settings, as scene-shore.js wants it.
+export function lakeOutline(settings) {
+  let radii = LAKE_RADII;
+  if (settings.lake !== undefined) {
+    radii = settings.lake;
+  }
+  return { centreX: 0, centreZ: LAKE_NEAR_Z - radii[1], radiusX: radii[0], radiusZ: radii[1], seed: settings.seed };
+}
+
 // The beach: it climbs BEACH_RISE metres over BEACH_LENGTH on the land side
 // and drops SHELF_DROP over SHELF_LENGTH under the water. BEACH_STRAIGHT is
 // the share of the slope that is a plain ramp, so the edge is never level.

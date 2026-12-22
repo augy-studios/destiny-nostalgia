@@ -369,6 +369,8 @@ export function createGear(THREE, options) {
   // leaves just the ring, with no splash and no sound.
   function landBobber(isQuiet) {
     state.bobberFlying = false;
+    // A very slow device can land it before a frame has shown it at all.
+    state.bobberVisible = true;
     state.bobberPosition.copy(state.castTo);
     state.bobberPosition.y = waterHeightAt(state.castTo.x, state.castTo.z);
     state.slackTarget = 0.3;

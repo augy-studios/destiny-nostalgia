@@ -6,7 +6,7 @@ import { call } from "../api.js";
 import { escapeHtml, shareOrCopy, toast } from "../ui.js";
 import { FISH, RARITIES } from "./fish-data.js";
 import { fishGlyphMarkup, formatWeight } from "./pond-view.js";
-import { tripCode, tripFishCount, tripPlaceText, tripText } from "./trip.js";
+import { tripCode, tripFishCount, tripPlaceInSentence, tripText } from "./trip.js";
 
 // The caught kinds with their names and rarities, the rarest first and then
 // the ones caught most.
@@ -34,7 +34,7 @@ export function tripSentence(trip) {
   } else if (trip.perfectCount > 1) {
     perfectText = ` ${trip.perfectCount} were Perfect Catches.`;
   }
-  return `${tripText(trip)} at ${tripPlaceText(trip)}.${perfectText}`;
+  return `${tripText(trip)} at ${tripPlaceInSentence(trip)}.${perfectText}`;
 }
 
 // The list of fish caught, as HTML.
@@ -89,7 +89,7 @@ async function tripAddress(code) {
 // Shares a trip with the share sheet, or copies the link, and says how it went.
 export async function shareTrip(trip) {
   const url = new URL(await tripAddress(tripCode(trip)), location.origin).toString();
-  const text = `I caught ${tripFishCount(trip)} fish at ${tripPlaceText(trip)}. See my catch:`;
+  const text = `I caught ${tripFishCount(trip)} fish at ${tripPlaceInSentence(trip)}. See my catch:`;
   const result = await shareOrCopy({ title: "Destiny Corridors Trivia: Fishing", text, url });
   if (result === "copied") {
     toast("Link to your catch copied.", { kind: "ok" });

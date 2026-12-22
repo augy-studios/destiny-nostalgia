@@ -13,16 +13,9 @@
 // material used for rocks, Vex slabs, cliffs and bark (moss on top, a wet
 // band at the waterline).
 
-import { BEACH_LENGTH, SHELF_DROP, SHELF_LENGTH, beachHeight, shoreInward } from "./scene-shore.js";
+import { BEACH_LENGTH, SHELF_DROP, SHELF_LENGTH, beachHeight, lakeOutline, shoreInward } from "./scene-shore.js";
 
 export const WATER_LEVEL = -0.2;
-
-// The lake's outline: the same wobbly oval the old bank's hole had, and
-// the one scene-water.js and scene-weather.js use to tell water from bank
-// (centre, half widths in metres, and a wobble set by the pond's seed).
-const LAKE_CENTRE_Z = -24.4;
-const LAKE_RADIUS_X = 40;
-const LAKE_RADIUS_Z = 22;
 
 // The bank where the camera, the rod and the landed fish are is kept level
 // (y 0) this far to each side, from the top of the beach back.
@@ -95,7 +88,7 @@ export function smoothStep(edgeLow, edgeHigh, value) {
 export function makeHeightField(settings) {
   const seed = settings.seed;
 
-  const outline = { centreX: 0, centreZ: LAKE_CENTRE_Z, radiusX: LAKE_RADIUS_X, radiusZ: LAKE_RADIUS_Z, seed };
+  const outline = lakeOutline(settings);
 
   // How far (metres) a point is from the water's edge, positive on land:
   // the shore the water and the rain use too (scene-shore.js), the other
@@ -106,6 +99,10 @@ export function makeHeightField(settings) {
 
   // The ground's height at a point.
   function heightAt(pointX, pointZ) {
+    // On a deck over the water it is the deck's own height.
+    if (settings.deck !== undefined && pointZ > settings.deck.farZ && Math.abs(pointX) < settings.deck.halfWidth) {
+      return 0;
+    }
     const distance = shoreDistance(pointX, pointZ);
     let height = WATER_LEVEL + beachHeight(-distance);
     if (distance < 0) {

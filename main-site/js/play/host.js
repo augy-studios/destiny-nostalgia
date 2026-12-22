@@ -554,12 +554,22 @@ export async function mountPlay(element, gameDefinition, { initialVariant = null
           <section class="panel play-rules"><h2 class="panel-head">How to play</h2><div class="panel-body">${playModule.rulesHtml(gameDefinition)}</div></section>
           <div class="play-start stack">
             <div></div>
-            <a class="btn btn-outline play-party-link" href="/party"><span data-icon="users"></span><span>Play it with friends in a party</span></a>
+            <a class="btn btn-outline play-party-link" href="/party?game=${escapeHtml(gameDefinition.id)}"><span data-icon="users"></span><span>Play it with friends in a party</span></a>
           </div>
         </div>
       </div>`;
     hydrateIcons(element);
     const panel = mountStartPanel(element.querySelector(".play-start > div"), { game: gameDefinition.id, variant: chosenVariant, onStart: start });
+    // The party opens with the same choice of the game picked.
+    const startElement = element.querySelector(".play-start");
+    const linkToParty = () => {
+      const pickedChoice = startElement.querySelector(".start-variant input:checked");
+      if (pickedChoice !== null) {
+        startElement.querySelector(".play-party-link").href = `/party?game=${encodeURIComponent(pickedChoice.value)}`;
+      }
+    };
+    linkToParty();
+    startElement.addEventListener("change", linkToParty);
     // The play module's extras under the start panel.
     let introExtras = null;
     if (typeof playModule.mountIntro === "function") {

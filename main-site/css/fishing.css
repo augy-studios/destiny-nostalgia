@@ -104,6 +104,8 @@
   -webkit-tap-highlight-color: transparent;
   touch-action: none;
   isolation: isolate;
+  /* the open pond menu fits inside the stage */
+  container-type: size;
 }
 /* The pond's picture, behind the scene: an <img data-picture> so the page
    only ever holds a blob: address for it (js/image-blob.js). */
@@ -114,6 +116,12 @@
 .fishing-stage[data-pond="edz"] .fishing-backdrop img { object-position: 70% 40%; }
 .fishing-stage[data-pond="nessus"] .fishing-backdrop img { object-position: 60% 35%; }
 .fishing-stage[data-pond="throne-world"] .fishing-backdrop img { object-position: 60% 35%; }
+.fishing-stage[data-pond="boundless-horizon"] .fishing-backdrop img { object-position: 34% 40%; }
+.fishing-stage[data-pond="drowned-wishes"] .fishing-backdrop img { object-position: 24% 35%; }
+.fishing-stage[data-pond="sinking-docks"] .fishing-backdrop img { object-position: 46% 35%; }
+.fishing-stage[data-pond="well-of-infinitude"] .fishing-backdrop img { object-position: 50% 40%; }
+.fishing-stage[data-pond="forgotten-shore"] .fishing-backdrop img { object-position: 88% 50%; }
+.fishing-stage[data-pond="selina-morass"] .fishing-backdrop img { object-position: 22% 35%; }
 
 .fishing-scene-host { position: absolute; inset: 0; z-index: 0; }
 .fishing-scene-host.fishing-scene-plain { background: transparent; }
@@ -171,6 +179,11 @@
   left: 0;
   z-index: 5;
   width: min(320px, 86vw);
+  /* Nine ponds and the options are taller than the stage, so it scrolls. */
+  max-height: calc(100cqh - 66px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 12px;
   border-radius: 12px;
   background: rgba(10, 18, 22, 0.94);
@@ -536,6 +549,11 @@
    takes the room it needs and pushes the others along instead of covering
    them, however tall the top row or the status line gets. The feed gets
    whatever height is left, and hides its oldest pop-ups first. */
+/* on a tablet the card would reach under the cast button, so it sits above it */
+@media (min-width: 701px) and (max-width: 1100px) {
+  .fishing-card { bottom: 132px; }
+}
+
 @media (max-width: 700px), (max-width: 950px) and (max-height: 500px) {
   .fishing-hud {
     display: grid;
@@ -552,14 +570,9 @@
   }
   .fishing-hud-top { grid-area: top; position: static; flex-wrap: wrap; justify-content: flex-end; }
   .fishing-pond-menu { margin-right: auto; }
-  /* the open pond menu fits inside the stage, and scrolls when it's taller */
-  .fishing-stage { container-type: size; }
   .fishing-menu {
     width: min(320px, 100cqw - 20px);
     max-height: calc(100cqh - 74px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    touch-action: pan-y;
   }
   /* Journal and Sound wrap one at a time, so only Sound drops to a second row */
   .fishing-hud-right { display: contents; }

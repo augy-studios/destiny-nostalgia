@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v90";
+const VERSION = "destinycorridors-v91";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -212,9 +212,24 @@ const PRECACHE = [
   "/js/fishing/party-wire.js",
   "/js/fishing/pond-company.js",
   "/js/fishing/pond-view.js",
+  "/js/fishing/ponds/builders.js",
+  "/js/fishing/ponds/looks.js",
+  "/js/fishing/ponds/boundless-horizon.js",
+  "/js/fishing/ponds/boundless-horizon-look.js",
+  "/js/fishing/ponds/drowned-wishes.js",
+  "/js/fishing/ponds/drowned-wishes-look.js",
+  "/js/fishing/ponds/forgotten-shore.js",
+  "/js/fishing/ponds/forgotten-shore-look.js",
+  "/js/fishing/ponds/selina-morass.js",
+  "/js/fishing/ponds/selina-morass-look.js",
+  "/js/fishing/ponds/sinking-docks.js",
+  "/js/fishing/ponds/sinking-docks-look.js",
+  "/js/fishing/ponds/well-of-infinitude.js",
+  "/js/fishing/ponds/well-of-infinitude-look.js",
   "/js/fishing/rules.js",
   "/js/fishing/scene-anglers.js",
   "/js/fishing/scene-gear.js",
+  "/js/fishing/scene-parts.js",
   "/js/fishing/scene-plants.js",
   "/js/fishing/scene-ponds.js",
   "/js/fishing/scene-shore.js",
@@ -338,6 +353,12 @@ const PRECACHE = [
   "/images/fishing/pond-edz.webp",
   "/images/fishing/pond-nessus.webp",
   "/images/fishing/pond-throne-world.webp",
+  "/images/fishing/pond-boundless-horizon.webp",
+  "/images/fishing/pond-drowned-wishes.webp",
+  "/images/fishing/pond-forgotten-shore.webp",
+  "/images/fishing/pond-selina-morass.webp",
+  "/images/fishing/pond-sinking-docks.webp",
+  "/images/fishing/pond-well-of-infinitude.webp",
   "/images/games/fishing.webp",
 
   "/sounds/destinillion/arrive.mp3",

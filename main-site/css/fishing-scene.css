@@ -48,6 +48,54 @@
   --still-water-near: #1f2a1c;
 }
 
+.fishing-scene.fishing-still[data-pond="boundless-horizon"] {
+  --still-mist: rgba(75, 138, 108, 0.65);
+  --still-shore: #cfe0d6;
+  --still-water-far: #dfeee7;
+  --still-water-mid: #c4dad0;
+  --still-water-near: #a3bfb4;
+}
+
+.fishing-scene.fishing-still[data-pond="drowned-wishes"] {
+  --still-mist: rgba(180, 179, 220, 0.75);
+  --still-shore: #8a7a90;
+  --still-water-far: #b0b0d6;
+  --still-water-mid: #8a8dba;
+  --still-water-near: #666a94;
+}
+
+.fishing-scene.fishing-still[data-pond="sinking-docks"] {
+  --still-mist: rgba(163, 183, 159, 0.7);
+  --still-shore: #5c7f70;
+  --still-water-far: #3f7263;
+  --still-water-mid: #235447;
+  --still-water-near: #123a32;
+}
+
+.fishing-scene.fishing-still[data-pond="well-of-infinitude"] {
+  --still-mist: rgba(160, 122, 72, 0.65);
+  --still-shore: #dff0e0;
+  --still-water-far: #cfe8d4;
+  --still-water-mid: #a8cdb6;
+  --still-water-near: #7ba68e;
+}
+
+.fishing-scene.fishing-still[data-pond="forgotten-shore"] {
+  --still-mist: rgba(205, 214, 218, 0.7);
+  --still-shore: #8a7a60;
+  --still-water-far: #7f9ca4;
+  --still-water-mid: #52737c;
+  --still-water-near: #34525c;
+}
+
+.fishing-scene.fishing-still[data-pond="selina-morass"] {
+  --still-mist: rgba(44, 122, 128, 0.6);
+  --still-shore: #1c4a4a;
+  --still-water-far: #1f5f62;
+  --still-water-mid: #144a4f;
+  --still-water-near: #0b3a40;
+}
+
 .fishing-still-bobber {
   position: absolute;
   left: calc(50% + var(--fishing-cast-across, 0) * 22%);

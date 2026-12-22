@@ -6,7 +6,7 @@
 // (pointer, Space and Enter) and passes them to the FishingSession. It never
 // decides anything about the fishing itself: the session owns every rule.
 
-import { PONDS, fishById, pondById, rarityById } from "./fish-data.js";
+import { PONDS, fishById, isUndergroundPond, pondById, rarityById } from "./fish-data.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { releasePictures, showPictures } from "../image-blob.js";
@@ -67,7 +67,17 @@ export function withArticle(name) {
 
 // The words a catch card shows for the weather a fish was caught in:
 // "Caught in the rain", "Caught in a thunderstorm", or "" for clear skies.
-export function catchWeatherText(weather) {
+// Underground (the Well of Infinitude) the rain is dripping Vex milk and a
+// storm is electric.
+export function catchWeatherText(weather, pondId) {
+  if (isUndergroundPond(pondId)) {
+    if (weather === "storm") {
+      return "Caught in an electric storm";
+    }
+    if (weather === "rain") {
+      return "Caught in dripping Vex milk";
+    }
+  }
   if (weather === "storm") {
     return "Caught in a thunderstorm";
   }
@@ -483,8 +493,8 @@ export function createPondView(element, { session, journal, getScene, options, g
     if (record.isLarge) {
       sentence = sentence + " A big one!";
     }
-    if (catchWeatherText(record.weather) !== "") {
-      sentence = sentence + " " + catchWeatherText(record.weather) + ".";
+    if (catchWeatherText(record.weather, record.pondId) !== "") {
+      sentence = sentence + " " + catchWeatherText(record.weather, record.pondId) + ".";
     }
     if (info.journalResult !== null && info.journalResult !== undefined && info.journalResult.isFirst) {
       sentence = sentence + " New in your journal!";
@@ -546,7 +556,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     }
     // Weather: a fish caught in the rain or a thunderstorm says so on its
     // card (clear weather says nothing). Storms bring rarer fish.
-    const weatherText = catchWeatherText(record.weather);
+    const weatherText = catchWeatherText(record.weather, record.pondId);
     if (weatherText !== "") {
       tagsMarkup = tagsMarkup + `<span class="fishing-tag fishing-tag-weather" data-weather="${escapeHtml(record.weather)}">${escapeHtml(weatherText)}</span>`;
     }

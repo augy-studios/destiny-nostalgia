@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { configured, rest } from "./_lib/supabase.js";
 import { pictureToken } from "./_lib/picture-token.js";
 import { getGame, pageTitleOf } from "../js/games/index.js";
-import { readTrip, tripPlaceText, tripText } from "../js/fishing/trip.js";
+import { readTrip, tripPlaceInSentence, tripText } from "../js/fishing/trip.js";
 import { ROUTE_END, STOPS, distanceText, stopIndexForDistance } from "../js/games/destinillion-route.js";
 
 const SITE_ADDRESS = "https://corridors.uwuapps.org";
@@ -240,7 +240,7 @@ function gamePreview(gameId) {
   if (gameId === "fishing") {
     return {
       title: "Fishing",
-      description: "Kick back at a pond in the EDZ, on Nessus or in the Throne World, cast a line and fill your fish journal.",
+      description: "Kick back at a pond, from the EDZ to the Dreaming City, cast a line and fill your fish journal.",
       image: `${SITE_ADDRESS}/images/games/fishing.webp`
     };
   }
@@ -329,7 +329,7 @@ function tripPreview(code) {
   }
   return {
     title: `Caught ${tripText(trip)}`,
-    description: `See what this Guardian caught at ${tripPlaceText(trip)}, then cast a line yourself.`,
+    description: `See what this Guardian caught at ${tripPlaceInSentence(trip)}, then cast a line yourself.`,
     image: `${SITE_ADDRESS}/api/score/picture?trip=${code}&v=${SCORE_PICTURE_VERSION}`,
   };
 }

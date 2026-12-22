@@ -540,7 +540,7 @@ function makeTimers() {
 }
 
 // Weather: the seeds of scene-ponds.js POND_SETTINGS, which wobble each
-// pond's shore.
+// pond's shore (the ponds in ponds/ always hand over their own).
 const POND_SHORE_SEEDS = { edz: 11, nessus: 23, "throne-world": 37 };
 
 // Weather: the seed that wobbles this pond's shore, so the rain knows where
@@ -843,6 +843,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     weatherLight.hemisphereBase.intensity = hemisphere.intensity;
     weatherLight.sunBase.intensity = sun.intensity;
     weatherLayer.setShoreSeed(shoreSeedFor(pond, pondId));
+    weatherLayer.setIndoors(pond.isIndoors);
     pond.setFocusTier(state.focusTier);
     pond.setReducedMotion(state.isReduced);
     removeFish();

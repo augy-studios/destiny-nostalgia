@@ -28,7 +28,7 @@ import { listGames } from "./games/index.js";
 import { getSettings, onSettingsChange } from "./settings.js";
 import { qrToSvg } from "./qr.js";
 import { escapeHtml, hydrateIcons, copyText, toast } from "./ui.js";
-import { navigate } from "./router.js";
+import { navigate, viewFromPath } from "./router.js";
 import { askForNameFirst } from "./name-prompt.js";
 import { PONDS, pondById } from "./fishing/fish-data.js";
 import { companyChoiceHtml, followCompanyChoice, showCompanyChoice } from "./fishing/options.js";
@@ -263,6 +263,37 @@ function partyGames() {
     return game.party !== false;
   });
   return [...games, FISHING_GAME];
+}
+
+// The game to pick when the page was opened from that game's own page
+// (/party?game=fishing), or "" to leave the list as it is.
+let wantedGameId = "";
+
+// Reads the wanted game off the address. A game that isn't in the list itself
+// (Destinillion's Daily set) stands for the first of its choices that is.
+function readWantedGame() {
+  const askedId = new URLSearchParams(location.search).get("game");
+  if (askedId === null) {
+    return;
+  }
+  const games = partyGames();
+  const wantedGame = games.find((game) => {
+    return game.id === askedId;
+  }) || games.find((game) => {
+    return game.variantOf === askedId;
+  });
+  if (wantedGame !== undefined) {
+    wantedGameId = wantedGame.id;
+  }
+}
+
+// The host picked a game by hand: that is the one now, so the address stops
+// asking for another (a reload or the back button would bring it back).
+function forgetWantedGame() {
+  wantedGameId = "";
+  if (viewFromPath() === "party" && location.search !== "") {
+    navigate("/party", { replace: true, silent: true });
+  }
 }
 
 // Whether the game picked in the host's game list is Fishing.
@@ -1303,6 +1334,10 @@ function renderRoom() {
       }
       gameSelect.innerHTML = optionsHtml;
     }
+    if (wantedGameId !== "") {
+      gameSelect.value = wantedGameId;
+      wantedGameId = "";
+    }
     // The "Play style" choice shows only for a game that has a co-op way to play.
     const pickedGame = selectedGame();
     let hasCoop = false;
@@ -1651,7 +1686,10 @@ export function mount(container) {
   if (local.get(PLAY_STYLE_KEY) === "coop") {
     findElement("partyStyleCoop").checked = true;
   }
-  findElement("partyGame").addEventListener("change", broadcastLobby);
+  findElement("partyGame").addEventListener("change", () => {
+    forgetWantedGame();
+    broadcastLobby();
+  });
   findElement("partyFishingBots").addEventListener("change", renderRoom);
   followCompanyChoice(findElement("partyCompany"));
   for (const styleRadio of [findElement("partyStyleRace"), findElement("partyStyleCoop")]) {
@@ -1702,6 +1740,12 @@ export function show() {
     return;
   }
   syncOffline();
+  readWantedGame();
+  if (role === "host" && wantedGameId !== "") {
+    // Already hosting: pick it, then tell the others what's next.
+    renderRoom();
+    broadcastLobby();
+  }
   const previousRole = session.get(ROLE_KEY);
   if (!role && previousRole === "host") {
     startHosting();

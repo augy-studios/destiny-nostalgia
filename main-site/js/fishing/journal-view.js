@@ -4,7 +4,7 @@
 // detail panel. The pictures are small 3D renders made on demand, loaded
 // lazily as the cards scroll into view, with a drawn fish as the fallback.
 
-import { FISH, PONDS, RARITIES, fishById, pondById, rarityById } from "./fish-data.js";
+import { FISH, PONDS, RARITIES, fishById, isUndergroundPond, pondById, rarityById } from "./fish-data.js";
 import { isLargeWeight } from "./rules.js";
 import { fishGlyphMarkup, formatWeight } from "./pond-view.js";
 import { escapeHtml } from "../ui.js";
@@ -15,6 +15,12 @@ const FIRST_WEATHER_WORDS = {
   clear: "Clear skies",
   rain: "In the rain",
   storm: "In a thunderstorm",
+};
+// The same for a fish first caught underground.
+const FIRST_WEATHER_WORDS_UNDERGROUND = {
+  clear: "Clear and calm",
+  rain: "In dripping Vex milk",
+  storm: "In an electric storm",
 };
 
 // The colour of the silhouette glyph for a fish not caught yet.
@@ -27,8 +33,11 @@ function formatDate(milliseconds) {
   return new Date(milliseconds).toLocaleDateString();
 }
 
-// Names the ponds a fish lives in, such as "EDZ, Nessus".
+// Names the ponds a fish lives in, such as "EDZ, Nessus", or "Every pond".
 function pondNames(fish) {
+  if (fish.ponds.length === PONDS.length) {
+    return "Every pond";
+  }
   const names = [];
   for (const pondId of fish.ponds) {
     const pond = pondById(pondId);
@@ -323,7 +332,11 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
       rows = rows + `<div><dt>First caught</dt><dd>${escapeHtml(formatDate(entry.firstCaughtAt))}</dd></div>`;
       // Weather: the sky the fish was first caught under (older journals
       // don't know it, and then the row is left out).
-      const firstWeather = FIRST_WEATHER_WORDS[entry.firstWeather];
+      let weatherWords = FIRST_WEATHER_WORDS;
+      if (isUndergroundPond(entry.ponds[0])) {
+        weatherWords = FIRST_WEATHER_WORDS_UNDERGROUND;
+      }
+      const firstWeather = weatherWords[entry.firstWeather];
       if (firstWeather !== undefined) {
         rows = rows + `<div><dt>Weather</dt><dd>${escapeHtml(firstWeather)}</dd></div>`;
       }

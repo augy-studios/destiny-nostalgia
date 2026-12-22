@@ -59,7 +59,8 @@
 // Only names from the vendored Three.js build are used (see
 // main-site/vendor/three/README.md).
 
-import { SHORE_GLSL, nearLineAt, shoreBeat, shoreCrestScale, shoreInward, shoreWaveSize } from "./scene-shore.js";
+import { PLACE_LOOKS } from "./ponds/looks.js";
+import { SHORE_GLSL, lakeOutline, nearLineAt, shoreBeat, shoreCrestScale, shoreInward, shoreWaveSize } from "./scene-shore.js";
 
 /* ------------------------------------------------------------------ */
 /* Numbers                                                              */
@@ -188,6 +189,23 @@ export const WATER_LOOKS = {
     pondCentre: [0, -24.4], pondRadii: [40, 22], pondSeed: 37, area: [0, -24.4, 96, 60],
   },
 };
+
+// The full row for a pond in ponds/: its own water, with the sky, the sun and
+// the basin taken from its scene so the two always agree.
+function placeWaterLook(place) {
+  const scene = place.scene;
+  const outline = lakeOutline(scene);
+  return Object.assign({
+    zenith: scene.zenith, horizon: scene.horizon, sunDirection: scene.sunDirection, sunColour: scene.sunColour, glowStrength: scene.glowStrength,
+    shoreColour: scene.shoreColour, maxDepth: scene.pondDepth,
+    pondCentre: [outline.centreX, outline.centreZ], pondRadii: [outline.radiusX, outline.radiusZ], pondSeed: scene.seed,
+    area: [0, outline.centreZ, outline.radiusX * 2 + 16, outline.radiusZ * 2 + 16],
+  }, place.water);
+}
+
+for (const pondId of Object.keys(PLACE_LOOKS)) {
+  WATER_LOOKS[pondId] = placeWaterLook(PLACE_LOOKS[pondId]);
+}
 
 // A copy of a pond's default water look (the Outskirts' for an unknown id),
 // with `overrides` laid on top.

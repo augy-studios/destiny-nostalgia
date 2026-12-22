@@ -647,6 +647,7 @@ export function createSceneWeather(THREE, scene, options) {
   bolt.visible = false;
   scene.add(bolt);
   let boltSeed = null;
+  let isIndoors = false;
 
   const rainGrey = new THREE.Color(RAIN_GREY[0], RAIN_GREY[1], RAIN_GREY[2]);
   const white = new THREE.Color(1, 1, 1);
@@ -760,7 +761,7 @@ export function createSceneWeather(THREE, scene, options) {
     }
     lightTheScene(frame, clamp(snapshot.cloudiness, 0, 1), wetness, clamp(snapshot.storminess, 0, 1), lit);
 
-    bolt.visible = Boolean(strike) && flash > 0.001;
+    bolt.visible = Boolean(strike) && flash > 0.001 && !isIndoors;
     if (bolt.visible) {
       const placing = placeBolt(camera, strike);
       if (strike.seed !== boltSeed) {
@@ -823,6 +824,10 @@ export function createSceneWeather(THREE, scene, options) {
       if (Number.isFinite(seed)) {
         uniforms.uShoreSeed.value = seed;
       }
+    },
+    // Under a roof there is no bolt from the sky (the pond shows its own).
+    setIndoors(flag) {
+      isIndoors = flag === true;
     },
     bolt,
     // Takes everything out of the scene and frees it. Safe twice.

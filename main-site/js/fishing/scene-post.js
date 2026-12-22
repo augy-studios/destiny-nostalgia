@@ -17,6 +17,8 @@
 // Fog, haze and rain colours are picked as they look on the screen, so
 // pondColourFor() turns one into the colour that tone mapping brings back.
 
+import { PLACE_LOOKS } from "./ponds/looks.js";
+
 /* ------------------------------------------------------------------ */
 /* Settings                                                             */
 /* ------------------------------------------------------------------ */
@@ -53,6 +55,10 @@ export const POST_LOOKS = {
     saturation: 1.08, contrast: 1.1, vignette: 0.32, sharpness: 0.35,
   },
 };
+
+for (const pondId of Object.keys(PLACE_LOOKS)) {
+  POST_LOOKS[pondId] = PLACE_LOOKS[pondId].post;
+}
 
 // The glow is made from smaller and smaller copies of the frame: at most
 // this many, stopping once a copy is this short.

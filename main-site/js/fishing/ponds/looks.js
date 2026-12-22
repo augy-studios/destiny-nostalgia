@@ -1,0 +1,20 @@
+// Fishing: how the ponds set in Destiny 2's other places look and sound, by
+// pond id. Each file gives { scene, water, post, ambience }: scene-ponds.js
+// settings, a WATER_LOOKS row, a POST_LOOKS row and a POND_AMBIENCE row.
+// Plain numbers only, so the water, the sounds and the tests can all read it.
+
+import { boundlessHorizonLook } from "./boundless-horizon-look.js";
+import { drownedWishesLook } from "./drowned-wishes-look.js";
+import { sinkingDocksLook } from "./sinking-docks-look.js";
+import { wellOfInfinitudeLook } from "./well-of-infinitude-look.js";
+import { forgottenShoreLook } from "./forgotten-shore-look.js";
+import { selinaMorassLook } from "./selina-morass-look.js";
+
+export const PLACE_LOOKS = {
+  "boundless-horizon": boundlessHorizonLook,
+  "drowned-wishes": drownedWishesLook,
+  "sinking-docks": sinkingDocksLook,
+  "well-of-infinitude": wellOfInfinitudeLook,
+  "forgotten-shore": forgottenShoreLook,
+  "selina-morass": selinaMorassLook,
+};
