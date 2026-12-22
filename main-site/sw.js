@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v101";
+const VERSION = "destinycorridors-v102";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -234,6 +234,12 @@ const PRECACHE = [
   "/js/fishing/ponds/edz-backdrop.js",
   "/js/fishing/ponds/edz-church.js",
   "/js/fishing/ponds/edz-town.js",
+  "/js/fishing/ponds/fishing-set.js",
+  "/js/fishing/ponds/nessus.js",
+  "/js/fishing/ponds/nessus-look.js",
+  "/js/fishing/ponds/throne-world.js",
+  "/js/fishing/ponds/throne-world-look.js",
+  "/js/fishing/ponds/throne-world-parts.js",
   "/js/fishing/ponds/boundless-horizon.js",
   "/js/fishing/ponds/boundless-horizon-look.js",
   "/js/fishing/ponds/drowned-wishes.js",

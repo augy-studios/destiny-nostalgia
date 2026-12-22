@@ -36,7 +36,7 @@
 /* The numbers                                                          */
 /* ------------------------------------------------------------------ */
 
-import { activePondId } from "./activity.js";
+import { isActivePond } from "./activity.js";
 import { hasVexWeather, isUndergroundPond } from "./fish-data.js";
 
 // How the weather changes while you fish, in milliseconds.
@@ -71,7 +71,7 @@ export const WEATHER_TIMING = {
   cloudsPartMilliseconds: 40000,
 };
 
-// The pond with increased activity (activity.js) has rougher weather: shorter
+// A pond with increased activity (activity.js) has rougher weather: shorter
 // dry spells, longer rain, and half of it turns into a storm.
 export const BUSY_WEATHER_CHANGES = {
   clearShortestMilliseconds: 60000,
@@ -400,7 +400,7 @@ function blockOf(pondPlan, time) {
   const seed = mix(mix(pondPlan.pondSeed, BLOCK_SALT), index);
   const start = blockStart(index);
   let timing = pondPlan.timing;
-  if (activePondId(start) === pondPlan.pondId) {
+  if (isActivePond(pondPlan.pondId, start)) {
     timing = { ...timing, ...BUSY_WEATHER_CHANGES };
   }
   let draws = 0;

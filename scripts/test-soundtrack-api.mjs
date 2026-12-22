@@ -543,10 +543,12 @@ await check("event music: the right songs on the right days, everywhere, and bac
     assert.deepEqual(await idsOf({ place: slug }), [pondId]);
     database.rows.set(songId, row(songId));
     database.storage.set(`event/${songId}.mp3`, Buffer.alloc(4000, 7));
-    assert.deepEqual(await idsOf({}), [songId]);
-    assert.deepEqual(await idsOf({ place: slug }), [songId]);
+    assert.deepEqual(await idsOf({}), [ORBIT_TRACKS[0], songId], "its songs come on top of the usual music");
+    assert.deepEqual(await idsOf({ place: slug }), [pondId, songId]);
     assert.equal((await callRoute(orbitRoute, { query: { place: "nowhere" } })).status, 404);
-    const [song] = (await callRoute(orbitRoute, { query: {} })).body.tracks;
+    const [usual, song] = (await callRoute(orbitRoute, { query: {} })).body.tracks;
+    assert.equal(usual.isEvent, undefined);
+    assert.equal(song.isEvent, true);
     Date.now = () => { return Date.parse("2027-01-06T00:00:01Z"); };
     assert.deepEqual(await idsOf({}), [ORBIT_TRACKS[0]]);
     assert.deepEqual(await idsOf({ place: slug }), [pondId]);

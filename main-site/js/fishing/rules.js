@@ -38,7 +38,7 @@ export const WEATHER_SHIFT = {
   storm: { uncommon: -650, rare: 350, legendary: 220, exotic: 80 },
 };
 
-// The pond with increased activity (activity.js) also brings rarer fish: this
+// A pond with increased activity (activity.js) also brings rarer fish: this
 // moves out of Uncommon the same way, on top of everything above. For a
 // normal catch in clear weather with no focus, Rare or better goes from 45%
 // to 50% and Exotic from 0.5% to 1.1%.
@@ -52,7 +52,7 @@ const ODDS_TOTAL = 10000;
 
 // The four rarity chances (out of 10000, adding up to 10000) for a catch that
 // is Perfect or normal at a Focused Fishing tier, in some weather ("clear",
-// "rain" or "storm"; anything else counts as clear). isActive is true at the
+// "rain" or "storm"; anything else counts as clear). isActive is true at a
 // pond with increased activity.
 export function rarityOdds({ isPerfect, focusTier, weather, isActive }) {
   let base = RARITY_ODDS.normal;
@@ -175,7 +175,7 @@ export function isLargeWeight(weightKilograms) {
 }
 
 // How long the bobber waits before a bite, a whole number of milliseconds.
-// Shorter at the pond with increased activity (isActive true).
+// Shorter at a pond with increased activity (isActive true).
 export function rollBiteDelay(random, isActive) {
   const minimum = TIMINGS.biteDelayMinimumMilliseconds;
   const maximum = TIMINGS.biteDelayMaximumMilliseconds;

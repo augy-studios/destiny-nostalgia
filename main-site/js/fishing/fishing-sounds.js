@@ -158,28 +158,6 @@ export const POND_AMBIENCE = {
     bubbles: null,
     wave: { rate: 1, cutoff: 5000, level: 1 },
     rainShelf: 2
-  },
-  nessus: {
-    layers: [
-      { rate: 0.88, cutoff: 1800, gain: 0.27, pan: 0, offset: 0 },
-      { rate: 0.8, cutoff: 600, gain: 0.12, pan: -0.2, offset: 0.5 }
-    ],
-    echo: { delaySeconds: 0.19, feedback: 0.28, cutoff: 1500, wet: 0.25 },
-    drips: { minimumMilliseconds: 3000, maximumMilliseconds: 8000 },
-    bubbles: null,
-    wave: { rate: 0.94, cutoff: 3600, level: 0.9 },
-    rainShelf: 0
-  },
-  "throne-world": {
-    layers: [
-      { rate: 0.8, cutoff: 1100, gain: 0.33, pan: 0, offset: 0 },
-      { rate: 0.72, cutoff: 450, gain: 0.13, pan: 0.15, offset: 0.5 }
-    ],
-    echo: null,
-    drips: null,
-    bubbles: { minimumMilliseconds: 4000, maximumMilliseconds: 9000 },
-    wave: { rate: 0.85, cutoff: 2200, level: 1.1 },
-    rainShelf: 0
   }
 };
 

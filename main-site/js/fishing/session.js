@@ -3,7 +3,7 @@
 // anything: the screen and the scene listen to its events. The clock and the
 // random source are handed in, so tests (and a later party layer) can drive it.
 
-import { activePondId } from "./activity.js";
+import { isActivePond } from "./activity.js";
 import { createFocusMeter } from "./focus-meter.js";
 import { pondById } from "./fish-data.js";
 import { cleanCatchWeather, judgeHook, rollBiteDelay, rollCatch, TIMINGS } from "./rules.js";
@@ -302,10 +302,10 @@ export class FishingSession {
     this.hookWindowScale = cleanScale(scale);
   }
 
-  // True while this pond is the one with increased activity (activity.js).
+  // True while this pond is one of those with increased activity (activity.js).
   // Asked afresh each time, so it is right when the daily reset passes mid-visit.
   isActivePond() {
-    return activePondId(this.wallClock()) === this.pondId;
+    return isActivePond(this.pondId, this.wallClock());
   }
 
   // A plain picture of where the session is right now.

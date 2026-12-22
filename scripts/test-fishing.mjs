@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomSource } from "../main-site/js/engine/seed.js";
-import { activePondId, nextActivityChange } from "../main-site/js/fishing/activity.js";
+import { activePondIds, isActivePond, nextActivityChange } from "../main-site/js/fishing/activity.js";
 import { FISH, ownFishRarity, fishById, fishForPond, fishForPondAndRarity, hasVexWeather, isUndergroundPond, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
 import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fishing/focus-meter.js";
 import { BADGES, JOURNAL_STORAGE_KEY, JOURNAL_WEATHER_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
@@ -90,7 +90,7 @@ assert.equal(fishById("nope"), null);
 assert.equal(pondById("nope"), null);
 assert.equal(rarityById("nope"), null);
 assert.deepEqual(PONDS.slice(0, 3).map((pond) => { return pond.id; }), GAME_PONDS, "the game's own three come first, and in this order (shared trips count on it)");
-assert.deepEqual(PONDS.slice(3).map((pond) => { return pond.id; }), Object.keys(PLACE_LOOKS).filter((pondId) => { return pondById(pondId) !== null; }));
+assert.deepEqual(PONDS.slice(3).map((pond) => { return pond.id; }), Object.keys(PLACE_LOOKS).filter((pondId) => { return pondById(pondId) !== null && !GAME_PONDS.includes(pondId); }));
 assert.equal(new Set(PONDS.map((pond) => { return pond.id; })).size, PONDS.length);
 assert.deepEqual(RARITIES.map((rarity) => { return rarity.id; }), ["uncommon", "rare", "legendary", "exotic"]);
 const expectedPondFish = {
@@ -1241,8 +1241,8 @@ if (process.argv.includes("--with-site")) {
     const firstBlock = Math.floor(start / BLOCK_MILLISECONDS);
     for (let block = firstBlock; block < firstBlock + 40; block += 1) {
       const seam = block * BLOCK_MILLISECONDS + BLOCK_START_MILLISECONDS;
-      const isBusy = activePondId(seam) === pondId;
-      assert.equal(activePondId(seam + BLOCK_MILLISECONDS - 1) === pondId, isBusy, "busy or not for a whole stretch");
+      const isBusy = isActivePond(pondId, seam);
+      assert.equal(isActivePond(pondId, seam + BLOCK_MILLISECONDS - 1), isBusy, "busy or not for a whole stretch");
       let previous = weatherAt(plan, seam - 70000);
       const windBefore = previous.wind.angle;
       for (let time = seam - 69900; time <= seam + 70000; time += 100) {
@@ -1605,13 +1605,21 @@ if (process.argv.includes("--with-site")) {
   assert.equal(nextActivityChange(reset), reset + day);
   for (let index = 0; index < 400; index += 1) {
     const start = reset + index * day;
-    const pond = activePondId(start);
-    assert.ok(pondById(pond) !== null);
-    assert.equal(activePondId(start + day - 1), pond, "the same pond all day");
-    const ahead = new Set(PONDS.map((other, daysAhead) => { return activePondId(start + daysAhead * day); }));
-    assert.equal(ahead.size, PONDS.length, "every pond gets a day before one comes round again");
+    const [first, second] = activePondIds(start);
+    assert.ok(pondById(first) !== null && pondById(second) !== null && first !== second, "two different ponds a day");
+    assert.ok(isActivePond(first, start) && isActivePond(second, start));
+    assert.deepEqual(activePondIds(start + day - 1), [first, second], "the same ponds all day");
+    for (const tomorrow of activePondIds(start + day)) {
+      assert.ok(tomorrow !== first && tomorrow !== second, "never busy two days running");
+    }
+    const ahead = new Set(PONDS.map((other, daysAhead) => { return activePondIds(start + daysAhead * day)[0]; }));
+    assert.equal(ahead.size, PONDS.length, "every pond gets a day before the list comes round again");
   }
-  assert.ok(pondById(activePondId(5)) !== null && pondById(activePondId(-day * 7)) !== null);
+  const pairs = new Set(Array.from({ length: PONDS.length * 4 }, (nothing, index) => { return activePondIds(reset + index * day).join(); }));
+  assert.equal(pairs.size, PONDS.length * 4, "a new pair every day for weeks");
+  for (const early of [5, -day * 7]) {
+    assert.ok(activePondIds(early).every((id) => { return pondById(id) !== null; }));
+  }
 }
 { // the odds lean rarer, still add up, and never run out of Uncommon even with everything stacked
   assert.equal(Object.values(ACTIVITY_SHIFT).reduce((sum, part) => { return sum + part; }, 0), 0);
@@ -1632,7 +1640,7 @@ if (process.argv.includes("--with-site")) {
 }
 { // the session follows it: a quicker bite at the busy pond, and the usual wait once the reset has passed
   let time = Date.UTC(2026, 11, 22, 16, 59);
-  const pondId = activePondId(time);
+  const pondId = activePondIds(time)[0];
   const clock = createFakeClock();
   const session = new FishingSession({ pondId, clock, wallClock() { return time; }, random: scripted([0]) });
   assert.equal(session.isActivePond(), true);
@@ -1650,7 +1658,7 @@ if (process.argv.includes("--with-site")) {
   session.destroy();
   // the odds follow it too: the same Perfect Catch draw is Uncommon at a quiet pond and Rare at the busy one
   const rarities = [];
-  for (const [pond, wait] of [[pondId, 4000], [activePondId(time), 2400]]) {
+  for (const [pond, wait] of [[pondId, 4000], [activePondIds(time)[0], 2400]]) {
     const otherClock = createFakeClock();
     const other = new FishingSession({ pondId: pond, clock: otherClock, wallClock() { return time; }, random: scripted([0, 0.32, 0.5, 0.5]) });
     other.on("catch", function onCatch(details) { rarities.push(details.catchRecord.rarity); });
@@ -1810,7 +1818,7 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   assert.equal(waterLookFor("edz").arcAmount, 0);
   assert.equal(waterLookFor("throne-world").arcAmount, 0);
   for (const pondId of Object.keys(PLACE_LOOKS)) {
-    assert.equal(waterLookFor(pondId).arcAmount > 0, ["boundless-horizon", "well-of-infinitude"].includes(pondId), pondId);
+    assert.equal(waterLookFor(pondId).arcAmount > 0, ["nessus", "boundless-horizon", "well-of-infinitude"].includes(pondId), pondId);
   }
 }
 

@@ -172,6 +172,8 @@
 .fishing-hud .btn:hover:not(:disabled) { background: rgba(10, 18, 22, 0.88); border-color: rgba(255, 255, 255, 0.5); }
 .fishing-hud .sound-control { background: rgba(10, 18, 22, 0.72); border-radius: 10px; padding-right: 8px; color: #fff; }
 .fishing-hud .sound-toggle { background: transparent; border-color: transparent; }
+.fishing-hud .sound-control:not(:has(.sound-volume:not([hidden]))) { padding-right: 0; }
+.fishing-sound-holder { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 /* pond menu */
 .fishing-pond-menu { position: relative; }
@@ -537,18 +539,39 @@
 .fishing-clear:hover { color: var(--ink); }
 .fishing-clear:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 
+/* The footer sits right under the pond. At the foot of the screen, as on other
+   pages, it would leave a gap. */
+.page:has(.fishing-pond-screen:not([hidden])) > .foot { margin-top: 0; }
+
+/* ---------- phones and tablets ---------- */
+
+@media (max-width: 1100px) {
+  /* short volume sliders, so Sound and Music take as little room as they can */
+  .fishing-hud .volume-slider { min-width: 56px; max-width: 84px; }
+  .fishing-hud .sound-control { flex-wrap: nowrap; gap: 2px; }
+  .fishing-hud .sound-toggle { padding-inline: 8px; }
+}
+
+/* the meter is too short for its name there */
+@media (max-width: 900px) {
+  .fishing-meter-label { display: none; }
+}
+
 /* ---------- phones ---------- */
 
 @media (max-width: 700px) {
   /* the rem part makes the stage much taller when the player's text is bigger */
-  .fishing-stage { aspect-ratio: auto; height: 70vh; min-height: max(460px, calc(40rem - 180px)); }
-  .fishing-meter-label { display: none; }
+  .fishing-stage { aspect-ratio: auto; height: auto; max-height: none; flex: 1 0 70vh; min-height: max(460px, calc(40rem - 180px)); }
+  /* everything around the pond passes on the height that is left, so it reaches down to the footer */
+  .page:has(.fishing-pond-screen:not([hidden])) > main,
+  .view:has(.fishing-pond-screen:not([hidden])),
+  [data-fishing]:has(.fishing-pond-screen:not([hidden])),
+  .fishing:has(> .fishing-pond-screen:not([hidden])),
+  .fishing-pond-screen:not([hidden]) { display: flex; flex-direction: column; flex: 1 0 auto; }
   /* the icon alone, so Share, Journal and Sound fit on one row */
   .fishing-share-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* room for the "Increased activity" line without pushing Journal and Sound down */
   .fishing-hud .fishing-pond-button { padding-top: 3px; padding-bottom: 3px; }
-  /* a short volume slider, so Journal and Sound stay on one row where they fit */
-  .fishing-hud .volume-slider { min-width: 60px; max-width: 84px; }
   .fishing-progress-row { grid-template-columns: 90px 1fr auto; }
 }
 
@@ -561,7 +584,7 @@
   .fishing-card { bottom: 132px; }
 }
 
-@media (max-width: 700px), (max-width: 950px) and (max-height: 500px) {
+@media (max-width: 900px), (max-width: 950px) and (max-height: 500px) {
   .fishing-hud {
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr);

@@ -166,28 +166,6 @@ export const WATER_LOOKS = {
     scumColour: "#3a4020", scumAmount: 0, arcColour: "#ffffff", arcAmount: 0,
     pondCentre: [0, -24.4], pondRadii: [40, 22], pondSeed: 11, area: [0, -24.4, 96, 60],
   },
-  nessus: {
-    deep: "#38917f", shallow: "#8ad2c1", bottom: "#9fb5a8", bottomAmount: 0.45, foam: "#effff8",
-    zenith: "#22d6a0", horizon: "#b9f5dd",
-    sunDirection: [0.35, 0.6, -0.72], sunColour: "#e8fff4", glowStrength: 0.55, glint: 1.0,
-    shoreColour: "#3f6e62", shoreHeight: 8, shoreAmount: 0.7,
-    swell: [[1.0, 0.2, 3.4, 0.008], [0.4, -0.9, 2.2, 0.006], [-0.5, 0.85, 1.4, 0.004]],
-    chop: 0.009, clarity: 0.45, maxDepth: 3.2, foamAmount: 0.9, shoreWave: [5.8, 0.036, 0.46, 3.0],
-    glowColour: "#7fe8c8", glowAmount: 0.2, sheenColour: "#ecfff9", sheenAmount: 0.3,
-    scumColour: "#3a4020", scumAmount: 0, arcColour: "#e6fffa", arcAmount: 1,
-    pondCentre: [0, -24.4], pondRadii: [40, 22], pondSeed: 23, area: [0, -24.4, 96, 60],
-  },
-  "throne-world": {
-    deep: "#081009", shallow: "#262f16", bottom: "#1a1a12", bottomAmount: 0.15, foam: "#b9c49a",
-    zenith: "#3c5236", horizon: "#a9c79a",
-    sunDirection: [-0.62, 0.14, -0.77], sunColour: "#f0b050", glowStrength: 1.1, glint: 1.8,
-    shoreColour: "#141a10", shoreHeight: 11, shoreAmount: 0.8,
-    swell: [[1.0, 0.1, 5.0, 0.004], [0.3, -0.95, 3.0, 0.003], [-0.6, 0.8, 1.9, 0.002]],
-    chop: 0.005, clarity: 1.4, maxDepth: 2.0, foamAmount: 0.7, shoreWave: [6.5, 0.028, 0.4, 2.6],
-    glowColour: "#000000", glowAmount: 0, sheenColour: "#7c8a2e", sheenAmount: 0.45,
-    scumColour: "#5f6a24", scumAmount: 0.3, arcColour: "#ffffff", arcAmount: 0,
-    pondCentre: [0, -24.4], pondRadii: [40, 22], pondSeed: 37, area: [0, -24.4, 96, 60],
-  },
 };
 
 // The full row for a pond in ponds/: its own water, with the sky, the sun and

@@ -9,7 +9,7 @@
 // It is also what a party sees when it goes fishing (js/play/party-play.js):
 // then it shows only the pond the host picked, with the party in it.
 
-import { activePondId, nextActivityChange } from "./activity.js";
+import { activePondIds, nextActivityChange } from "./activity.js";
 import { PONDS, FISH, fishById, pondById } from "./fish-data.js";
 import { FishingSession } from "./session.js";
 import { companyChoiceHtml, fishingOptions, followCompanyChoice } from "./options.js";
@@ -144,9 +144,9 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
   let pendingCatch = null;
   let hasUnlockedSound = false;
   let isFirstRoute = true;
-  // The pond with increased activity (activity.js), and the timer that waits
+  // The ponds with increased activity (activity.js), and the timer that waits
   // for it to move on.
-  let activeNow = activePondId(sharedClock.now());
+  let activeNow = activePondIds(sharedClock.now());
   let activityTimer = null;
   // Weather: the rain and storms at the pond being fished (weather.js), and
   // the function that unhooks it from the scene, sounds and session.
@@ -586,7 +586,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       onShare: shareCurrentTrip
     });
     pondView.setCanShare(tripLog.read() !== null);
-    pondView.setActivePond(activeNow);
+    pondView.setActivePonds(activeNow);
     wireSession();
   }
 
@@ -636,7 +636,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     sharedClock.check().then(followActivity);
   }
 
-  // Increased activity: checks which pond has it now, tells whatever is on
+  // Increased activity: checks which ponds have it now, tells whatever is on
   // screen if it has moved on, and waits for the next move. Also called when
   // the tab is shown again, since a sleeping device can hold the timer up.
   function followActivity() {
@@ -644,15 +644,15 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       return;
     }
     const now = sharedClock.now();
-    const newActive = activePondId(now);
-    if (newActive !== activeNow) {
+    const newActive = activePondIds(now);
+    if (newActive.join() !== activeNow.join()) {
       activeNow = newActive;
       if (pondView !== null) {
-        pondView.setActivePond(activeNow);
-        if (currentPondId === activeNow) {
+        pondView.setActivePonds(activeNow);
+        if (activeNow.includes(currentPondId)) {
           pondView.announceActivity("The fish have just moved in here. Enjoy!");
         } else if (currentPondId !== null) {
-          pondView.announceActivity("The busy spot has moved to " + pondById(activeNow).name + ".");
+          pondView.announceActivity("The busy spots have moved to " + pondById(activeNow[0]).name + " and " + pondById(activeNow[1]).name + ".");
         }
       }
       if (!pickerElement.hidden) {
@@ -689,7 +689,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       let activeTag = "";
       let activeNote = "";
       let activeClass = "";
-      if (pond.id === activeNow) {
+      if (activeNow.includes(pond.id)) {
         activeClass = " is-active-pond";
         activeTag = `<span class="fishing-active-tag">Increased activity</span>`;
         activeNote = `<span class="fishing-active-note">Quicker bites and more rare fish until ${escapeHtml(activeUntil)}</span>`;
@@ -756,7 +756,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
             <li><strong>Hold to cast.</strong> Hold the button (or Space) until the ring fills.</li>
             <li><strong>Tap when the bobber dips.</strong> That's a bite!</li>
             <li><strong>Tap fast for a Perfect Catch.</strong> You'll find rarer fish.</li>
-            <li><strong>Go where it's busy.</strong> One pond a day has faster bites, more rare fish and wilder weather.</li>
+            <li><strong>Go where it's busy.</strong> Two ponds a day have faster bites, more rare fish and wilder weather.</li>
             <li><strong>Bring friends.</strong> <a href="/party?game=fishing">Host a party</a> and fish together.</li>
           </ol>
         </section>

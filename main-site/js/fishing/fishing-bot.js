@@ -1,7 +1,7 @@
 // A bot that fishes along in a party, on the host's device. It goes by the same
 // rules and odds as a player (rules.js), and now and then misses a bite.
 
-import { activePondId } from "./activity.js";
+import { isActivePond } from "./activity.js";
 import { rollBiteDelay, rollCatch, TIMINGS } from "./rules.js";
 import { placeX } from "./shore-places.js";
 
@@ -34,7 +34,7 @@ export function startFishingBot({ place, pondId, onAction, getWeather, random = 
     timer = startTimer.call(globalThis, step, milliseconds);
   }
   function isActive() {
-    return activePondId(wallClock()) === pondId;
+    return isActivePond(pondId, wallClock());
   }
 
   function rest() {

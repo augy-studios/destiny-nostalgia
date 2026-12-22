@@ -22,6 +22,8 @@ export const WATER_LEVEL = -0.2;
 const BANK_HALF_WIDTH = 7;
 // Ground this far under the water level (metres) is pond bed (see makeTerrain).
 const BED_DEPTH = 0.3;
+// How far (metres) the bank is sunk under a deck that floats.
+const FLOATING_DECK_ROOM = 0.22;
 
 // The depth map covers this box (metres) at DEPTH_MAP_SIZE pixels a side;
 // a pixel's red channel is the water depth there, 0 to DEPTH_MAP_METRES.
@@ -82,9 +84,11 @@ export function smoothStep(edgeLow, edgeHigh, value) {
 }
 
 // Builds the height function for a pond's settings. Returns
-// { heightAt(x, z), shoreDistance(x, z) }: the ground's height in metres,
-// and roughly how far (metres) a point is from the water's edge, positive on
-// land and negative in the water.
+// { heightAt(x, z), groundAt(x, z), shoreDistance(x, z) }: the height in
+// metres of what you stand on, that of the ground itself (lower than the
+// planks of a deck that floats, `deck.isAfloat`), and roughly how far
+// (metres) a point is from the water's edge, positive on land and negative in
+// the water.
 export function makeHeightField(settings) {
   const seed = settings.seed;
 
@@ -97,12 +101,30 @@ export function makeHeightField(settings) {
     return -shoreInward(pointX, pointZ, outline);
   }
 
-  // The ground's height at a point.
+  // The height of what you stand on at a point.
   function heightAt(pointX, pointZ) {
     // On a deck over the water it is the deck's own height.
     if (settings.deck !== undefined && pointZ > settings.deck.farZ && Math.abs(pointX) < settings.deck.halfWidth) {
       return 0;
     }
+    return bareHeightAt(pointX, pointZ);
+  }
+
+  // The height of the ground mesh at a point.
+  function groundAt(pointX, pointZ) {
+    if (settings.deck === undefined || settings.deck.isAfloat !== true) {
+      return heightAt(pointX, pointZ);
+    }
+    // Sunk out of the way of the planks, except where the deck's ends meet the bank.
+    let sunk = 0;
+    if (pointZ > settings.deck.farZ) {
+      sunk = 1 - smoothStep(settings.deck.halfWidth - 0.7, settings.deck.halfWidth - 0.1, Math.abs(pointX));
+    }
+    return bareHeightAt(pointX, pointZ) - FLOATING_DECK_ROOM * sunk;
+  }
+
+  // The land and the pond's bed at a point, with no deck on them.
+  function bareHeightAt(pointX, pointZ) {
     const distance = shoreDistance(pointX, pointZ);
     let height = WATER_LEVEL + beachHeight(-distance);
     if (distance < 0) {
@@ -121,7 +143,7 @@ export function makeHeightField(settings) {
     return height * (1 - lock);
   }
 
-  return { heightAt, shoreDistance };
+  return { heightAt, groundAt, shoreDistance };
 }
 
 /* ------------------------------------------------------------------ */
@@ -290,7 +312,7 @@ export function makeTerrain(THREE, settings, quality, textures) {
     for (let column = 0; column < columnCount; column += 1) {
       const index = row * columnCount + column;
       positions[index * 3] = xs[column];
-      positions[index * 3 + 1] = field.heightAt(xs[column], zs[row]);
+      positions[index * 3 + 1] = field.groundAt(xs[column], zs[row]);
       positions[index * 3 + 2] = zs[row];
     }
   }
@@ -439,7 +461,7 @@ export function makeTerrain(THREE, settings, quality, textures) {
     const pointZ = DEPTH_MAP_BOX.nearZ + ((row + 0.5) / DEPTH_MAP_SIZE) * (DEPTH_MAP_BOX.farZ - DEPTH_MAP_BOX.nearZ);
     for (let column = 0; column < DEPTH_MAP_SIZE; column += 1) {
       const pointX = DEPTH_MAP_BOX.minimumX + ((column + 0.5) / DEPTH_MAP_SIZE) * (DEPTH_MAP_BOX.maximumX - DEPTH_MAP_BOX.minimumX);
-      const depth = WATER_LEVEL - field.heightAt(pointX, pointZ);
+      const depth = WATER_LEVEL - field.groundAt(pointX, pointZ);
       let level = depth / DEPTH_MAP_METRES;
       if (level < 0) {
         level = 0;

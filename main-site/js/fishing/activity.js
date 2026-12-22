@@ -1,8 +1,8 @@
-// Increased activity: at any moment exactly one pond is livelier than the
+// Increased activity: at any moment exactly two ponds are livelier than the
 // others, as it was in Destiny 2 (the Fishing Tackle said where). Fish bite
 // sooner there and rarer ones turn up more often (the numbers are in
-// rules.js). It moves on to the next pond at every daily reset. Everything here is
-// worked out from the time alone, so every player sees the same pond, with
+// rules.js). It moves on at every daily reset. Everything here is
+// worked out from the time alone, so every player sees the same ponds, with
 // no server and no saved state.
 
 import { PONDS } from "./fish-data.js";
@@ -16,12 +16,24 @@ function rotationDay(time) {
   return Math.floor((time - RESET_MILLISECONDS) / DAY_MILLISECONDS);
 }
 
-// The id of the pond with increased activity at `time` (milliseconds since 1970).
-export function activePondId(time) {
+// The ids of the two ponds with increased activity at `time` (milliseconds
+// since 1970). One goes down the list a pond a day. The other goes down it too,
+// some way further on: how far changes each time round, so the pairs do. Never
+// 1 or -1 apart, so no pond is busy two days running.
+export function activePondIds(time) {
   const count = PONDS.length;
-  // The extra "+ count" keeps the place in the list from going below 0 for times before 1970.
-  const place = ((rotationDay(time) % count) + count) % count;
-  return PONDS[place].id;
+  const day = rotationDay(time);
+  const round = Math.floor(day / count);
+  const choices = count - 3;
+  // The extra "+ count" and "+ choices" keep these from going below 0 for times before 1970.
+  const first = ((day % count) + count) % count;
+  const apart = 2 + ((round % choices) + choices) % choices;
+  return [PONDS[first].id, PONDS[(first + apart) % count].id];
+}
+
+// True when `pondId` has increased activity at `time`.
+export function isActivePond(pondId, time) {
+  return activePondIds(time).includes(pondId);
 }
 
 // When the increased activity next moves on (milliseconds since 1970).

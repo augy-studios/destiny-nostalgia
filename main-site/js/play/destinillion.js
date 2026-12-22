@@ -1270,8 +1270,8 @@ export function play(element, run, callbacks) {
       unlockSound();
     }
   }
-  const soundToggle = createSoundToggle({ hasVolume: false });
-  const musicToggle = createSoundToggle({ hasVolume: false, isMusic: true });
+  const soundToggle = createSoundToggle({ hasVolume: true });
+  const musicToggle = createSoundToggle({ hasVolume: true, isMusic: true });
   soundElement.append(soundToggle.element, musicToggle.element);
   const stopFollowingSettings = onSettingsChange(applySoundSettings);
   // The Play or Continue press that opened this screen counts as the gesture.

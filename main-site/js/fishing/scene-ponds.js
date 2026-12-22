@@ -1,17 +1,16 @@
-// Fishing: the ponds as realistic 3D places. The game's own three are built
-// here; the ones set in other real places each have two files in ponds/.
+// Fishing: the ponds as realistic 3D places. The Outskirts is put together
+// here; every other pond has its own files in ponds/ (what builds it, and how
+// it looks and sounds).
 //
 // Every pond is built from code (no pictures are downloaded): a sky with
 // drifting cloud (scene-sky.js), a low sun that casts soft shadows, thick
 // coloured haze (exp² fog), one smooth textured ground with a wet, glossy
 // shoreline (scene-terrain.js), swaying grass, reeds and card-built trees
-// (scene-plants.js), smooth mossy rocks and each place's landmarks, from
-// the game's real places: the Outskirts' forest lake with the Trostland
-// church, its town and the Shard of the Traveler on the far shore; Nessus'
-// Vex slabs, red trees, waterfall and ring gate; and the Throne World's
-// layered cliffs, swamp trees and Hive cathedral. Textures
-// are painted in textures.js. All sizes are in metres. The camera stands at
-// about (0, 1.7, 0.2) looking toward -z; the bobber lands 8 to 12 m out.
+// (scene-plants.js), smooth mossy rocks and each place's own landmarks (the
+// Outskirts' are the Trostland church, its town and the Shard of the Traveler
+// on the far shore). Textures are painted in textures.js. All sizes are in
+// metres. The camera stands at about (0, 1.7, 0.2) looking toward -z; the
+// bobber lands 8 to 12 m out.
 //
 // Water, splashes and water sounds adapted from uwuStack by Augy Studios
 // (the sky, the wet look and the plant sway here follow its scene.js).
@@ -27,21 +26,14 @@
 import { disposeObjectTree, seededRandom } from "./fish-models.js";
 import { createTextureKit } from "./textures.js";
 import { makeSky } from "./scene-sky.js";
-import { WATER_LEVEL, fractalNoise, makeMesaGeometry, makeRockGeometry, makeStoneMaterial, makeTerrain, smoothStep } from "./scene-terrain.js";
-import {
-  addGrass, addMist, addReeds, addRidges, addRocks, boxWithTiling, capFog, countFor, isInFishStrip, isInPlayLane, landmarkMaterial, pickSpots, roundedBox,
-  shadeColour,
-} from "./scene-parts.js";
-import { addCircuits, addSparks, makeGlowMaterial, makeGlowWriter, pointOnFace } from "./scene-sparks.js";
+import { WATER_LEVEL, fractalNoise, makeStoneMaterial, makeTerrain, smoothStep } from "./scene-terrain.js";
+import { addGrass, addMist, addReeds, addRidges, addRocks, capFog, countFor, isInPlayLane, pickSpots, shadeColour } from "./scene-parts.js";
 import { addEdzBackdrop, keepCardNormals, makeSkyLitQuads } from "./ponds/edz-backdrop.js";
 import { addTrostlandChurch } from "./ponds/edz-church.js";
 import { addTrostlandTown } from "./ponds/edz-town.js";
 import { PLACE_LOOKS } from "./ponds/looks.js";
 import { PLACE_BUILDERS } from "./ponds/builders.js";
-import {
-  joinGeometries, makeSwayUniforms, placeMany,
-  makeCardSpruce, makeBroadleafTree, makeUmbrellaTree, makeGnarledTree, makeHangingCards, makeCardMaterial,
-} from "./scene-plants.js";
+import { makeSwayUniforms, placeMany, makeCardSpruce, makeBroadleafTree, makeCardMaterial } from "./scene-plants.js";
 
 export { WATER_LEVEL };
 const RIPPLE_SLOTS = 10;
@@ -78,47 +70,6 @@ const POND_SETTINGS = {
     waterDeep: "#243d3b", waterShallow: "#3f5e56", waterSky: "#9fb3bd", waterGlow: "#000000", waterSheen: "#4d6b63",
     sheenAmount: 0.0, glowAmount: 0.0, fogNear: 20, fogFar: 140,
   },
-  nessus: {
-    seed: 23,
-    toneMapping: "neutral", exposure: 1.0,
-    sunDirection: [0.35, 0.6, -0.72], sunColour: "#e8fff4", sunIntensity: 2.0,
-    hemisphereSky: "#9ff0d4", hemisphereGround: "#5a3a2a", hemisphereIntensity: 1.35,
-    zenith: "#1fc794", horizon: "#b0f0d6", hazeColour: "#8fe3c4", hazeFalloff: 6.0,
-    glowColour: "#f0fff8", glowStrength: 0.55, sunDisc: 0.0,
-    cloudLit: "#eafff6", cloudShade: "#6fc7a6", cumulus: 0.7, cirrus: 0.1, cloudCoverage: 0.45,
-    fogColour: "#7fd8b6", fogDensity: 0.0125, landmarkHaze: 0.5,
-    // Its storms are electric, not thunderclouds: the sky stays mint, and a
-    // strike lights it mint-white.
-    rainCloudLit: "#8fc4b0", rainCloudShade: "#3d7565", rainFog: "#5fa891", stormGreyness: 0.35, flashColour: [0.72, 1.0, 0.88],
-    grassLow: "#3a0c12", grassHigh: "#9c2c30", grassDry: "#c8643a",
-    dirtLow: "#5a4636", dirtHigh: "#8f7a62", mudLow: "#3a3228", mudHigh: "#5d5040",
-    rockLow: "#8c9a90", rockHigh: "#d4dbd2", moss: "#a84a2c", litter: ["#d9703a", "#b8452c", "#e08a3a"],
-    dirtAmount: 0.15, pondDepth: 3.2, hillHeight: 4, bumpHeight: 0.12,
-    tuftBase: "#3a0c10", tuftTip: "#c8462c", reedBase: "#6f9a86", reedTip: "#c8462c", reedHead: "#c8462c",
-    foliage: ["#c8462c", "#e0703a", "#8a2a22", "#d9703a"],
-    shoreColour: "#3f6e62",
-    waterDeep: "#4f9c8a", waterShallow: "#8ccbbb", waterSky: "#bff0de", waterGlow: "#7fe8c8", waterSheen: "#e4fff6",
-    sheenAmount: 0.18, glowAmount: 0.35, fogNear: 15, fogFar: 110,
-  },
-  "throne-world": {
-    seed: 37,
-    toneMapping: "aces", exposure: 1.15,
-    sunDirection: [-0.62, 0.14, -0.77], sunColour: "#f0b050", sunIntensity: 3.0,
-    hemisphereSky: "#a6c99a", hemisphereGround: "#3a3a26", hemisphereIntensity: 1.3,
-    zenith: "#3c5236", horizon: "#a2c294", hazeColour: "#94b783", hazeFalloff: 5.0,
-    glowColour: "#e8a640", glowStrength: 1.1, sunDisc: 0.6,
-    cloudLit: "#c9d9a8", cloudShade: "#4c5e3e", cumulus: 0.55, cirrus: 0.5, cloudCoverage: 0.55,
-    fogColour: "#8fb07c", fogDensity: 0.0175, landmarkHaze: 0.5,
-    rainCloudLit: "#5e6a52", rainCloudShade: "#262e22", rainFog: "#5f7556",
-    grassLow: "#2f3a14", grassHigh: "#a8a23a", grassDry: "#6f6a2a",
-    dirtLow: "#3a3420", dirtHigh: "#6a5e3a", mudLow: "#22221a", mudHigh: "#40402a",
-    rockLow: "#2f2e24", rockHigh: "#6a6650", moss: "#8a9a2e",
-    dirtAmount: 0.15, pondDepth: 2.0, hillHeight: 6, bumpHeight: 0.22,
-    tuftBase: "#2a3012", tuftTip: "#b4ac44", reedBase: "#2f3618", reedTip: "#6f7a3a", reedHead: "#3a3020",
-    shoreColour: "#141a10",
-    waterDeep: "#1f2a1c", waterShallow: "#34411f", waterSky: "#9bd0a0", waterGlow: "#000000", waterSheen: "#7c8a2e",
-    sheenAmount: 0.45, glowAmount: 0.0, fogNear: 10, fogFar: 90,
-  },
 };
 
 // The hidden old water's colours for the ponds in ponds/, which never show it.
@@ -126,6 +77,22 @@ const OLD_WATER = {
   waterDeep: "#1f2a1c", waterShallow: "#34411f", waterSky: "#9bd0a0", waterGlow: "#000000", waterSheen: "#7c8a2e",
   sheenAmount: 0, glowAmount: 0, fogNear: 10, fogFar: 90,
 };
+
+// The sky and shore colours a place gives its water to mirror, where they
+// differ from the ones round it (Vex milk under a green sky stays grey).
+function waterColoursFor(pondId) {
+  const colours = {};
+  const place = PLACE_LOOKS[pondId];
+  if (place === undefined || place.water === undefined) {
+    return colours;
+  }
+  for (const key of ["zenith", "horizon", "sunColour", "glowStrength", "shoreColour"]) {
+    if (place.water[key] !== undefined) {
+      colours[key] = place.water[key];
+    }
+  }
+  return colours;
+}
 
 // A pond's settings, with the pond-id fallback to the first pond.
 function settingsFor(pondId) {
@@ -481,859 +448,6 @@ function buildEdz(THREE, context) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Nessus (the Cistern)                                                 */
-/* ------------------------------------------------------------------ */
-
-// The ring gate: how far its ring and its core reach, in metres, and how
-// strong the ring's halo is in clear weather.
-const GATE_RADIUS = 17;
-const GATE_CORE_RADIUS = 7;
-const GATE_HALO_OPACITY = 0.22;
-// Where the player's eye is (scene.js), for arcs that must seem to touch
-// machines at very different distances.
-const PLAYER_EYE = [0, 1.7, 0.2];
-// How steeply the player can look up to where an arc starts, in metres up for
-// each metre away: any steeper is off the top of the screen.
-const ARC_HIGHEST_CLIMB = 0.2;
-// The storm's arcs: how thick a strike and a small crackle are, in metres for
-// each metre away.
-const STRIKE_WIDTH = 0.0125;
-const CRACKLE_WIDTH = 0.005;
-
-// The Vex slabs: stacked clusters round the shore and a few floating
-// overhead, pale panelled stone with red moss on top and hanging down.
-// Returns the standing slabs, for the storm's sparks to jump between:
-// { cluster (its number), centre, width, thickness, depth, angle }.
-function addVexSlabs(THREE, context) {
-  const { group, random, quality, terrain, kit, wetness } = context;
-  const panels = kit.facade("vex", 21);
-  const slabStone = makeStoneMaterial(THREE, { map: panels, mossMap: context.textures.moss, mossAmount: 1, mossStart: 0.55, scale: 0.09, strata: 0, wetBand: 1, colour: "#6f7874", roughness: 0.6, isLow: quality === "low" }, wetness);
-  const standing = [];
-  const hangPoints = [];
-  const eggs = [];
-  const slabs = [];
-  const clusters = [[-21, -21], [24, -27], [-34, -40], [36, -46], [-10, -50], [12, -55], [-44, -28], [46, -34]];
-  const matrix = new THREE.Matrix4();
-  const turn = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  for (let clusterIndex = 0; clusterIndex < clusters.length; clusterIndex += 1) {
-    const cluster = clusters[clusterIndex];
-    let height = terrain.heightAt(cluster[0], cluster[1]) - 0.8;
-    const levels = 2 + Math.floor(random() * 3);
-    for (let level = 0; level < levels; level += 1) {
-      const width = 7 + random() * 8 - level * 1.4;
-      const depth = 6 + random() * 7 - level * 1.2;
-      const thickness = 2.5 + random() * 3.2;
-      const centreX = cluster[0] + (random() - 0.5) * 3;
-      const centreZ = cluster[1] + (random() - 0.5) * 3;
-      const angle = random() * 0.8;
-      const slab = roundedBox(THREE, width, thickness, depth, 0.6);
-      turn.setFromAxisAngle(up, angle);
-      matrix.compose(new THREE.Vector3(centreX, height + thickness / 2, centreZ), turn, new THREE.Vector3(1, 1, 1));
-      slab.applyMatrix4(matrix);
-      standing.push(slab);
-      slabs.push({ cluster: clusterIndex, centre: new THREE.Vector3(centreX, height + thickness / 2, centreZ), width, thickness, depth, angle });
-      // Moss strands along the top edges.
-      const strands = countFor(quality, 9, 6, 3);
-      for (let strand = 0; strand < strands; strand += 1) {
-        const along = (random() - 0.5) * width * 0.9;
-        const isOnEnd = random() < 0.5;
-        let localX = along;
-        let localZ = depth / 2 + 0.05;
-        if (isOnEnd) {
-          localX = width / 2 + 0.05;
-          localZ = (random() - 0.5) * depth * 0.9;
-        }
-        if (random() < 0.5) {
-          localX = -localX;
-          localZ = -localZ;
-        }
-        const point = new THREE.Vector3(localX, thickness / 2 + 0.1, localZ).applyAxisAngle(up, angle);
-        point.x = point.x + centreX;
-        point.y = point.y + height + thickness / 2;
-        point.z = point.z + centreZ;
-        hangPoints.push(point);
-      }
-      if (random() < 0.35) {
-        eggs.push({ x: centreX + Math.cos(angle) * width * 0.5, y: height + thickness * 0.45, z: centreZ - Math.sin(angle) * width * 0.5, scale: 0.6 + random() * 0.8, rotation: 0 });
-      }
-      terrain.darkenAround(centreX, centreZ, Math.max(width, depth) * 0.6, 0.35);
-      height = height + thickness * 0.92;
-    }
-  }
-  const standingMesh = new THREE.Mesh(joinGeometries(THREE, standing), slabStone.material);
-  standingMesh.castShadow = true;
-  standingMesh.receiveShadow = true;
-  group.add(standingMesh);
-  // Floating slabs, drifting very slowly as one group.
-  const floaters = [];
-  const floatCount = countFor(quality, 9, 7, 5);
-  for (let index = 0; index < floatCount; index += 1) {
-    const width = 5 + random() * 11;
-    const thickness = 2 + random() * 3;
-    const depth = 4 + random() * 8;
-    const slab = roundedBox(THREE, width, thickness, depth, 0.5);
-    turn.setFromAxisAngle(up, random() * 3);
-    let pointX = (random() - 0.5) * 140;
-    if (Math.abs(pointX) < 14) {
-      pointX = pointX + Math.sign(pointX + 0.01) * 14;
-    }
-    matrix.compose(new THREE.Vector3(pointX, 9 + random() * 24, -55 - random() * 45), turn, new THREE.Vector3(1, 1, 1));
-    slab.applyMatrix4(matrix);
-    floaters.push(slab);
-  }
-  const floating = new THREE.Mesh(joinGeometries(THREE, floaters), slabStone.material);
-  floating.castShadow = true;
-  group.add(floating);
-  context.extras.floating = floating;
-  // Hanging red moss and white Vex eggs.
-  const mossTexture = kit.hangingMoss("#b8502c", 31);
-  const mossMaterial = makeCardMaterial(THREE, mossTexture, context.sway, 0.02, "slab-moss");
-  mossMaterial.vertexColors = false;
-  const mossMesh = new THREE.Mesh(makeHangingCards(THREE, hangPoints, 1.6, 0.8, random), mossMaterial);
-  group.add(mossMesh);
-  const eggMaterial = new THREE.MeshStandardMaterial({ color: "#eef2ec", roughness: 0.3 });
-  placeMany(THREE, group, new THREE.SphereGeometry(1, 20, 14), eggMaterial, eggs);
-  return slabs;
-}
-
-// The big red-leaved Nessus trees round the edges, with moss hanging
-// from their branches, and small red shrubs along the shore.
-function addNessusTrees(THREE, context) {
-  const { group, random, quality, terrain, kit, sway, settings } = context;
-  const crownMaterial = makeCardMaterial(THREE, kit.foliageCard(settings.foliage, 17), sway, 0.008, "nessus-tree");
-  const trunkMaterial = new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, roughness: 0.9 });
-  const mossMaterial = makeCardMaterial(THREE, kit.hangingMoss("#9a3a24", 41), sway, 0.03, "tree-moss");
-  mossMaterial.vertexColors = false;
-  const variants = [];
-  for (let variant = 0; variant < 2; variant += 1) {
-    variants.push(makeBroadleafTree(THREE, random, { height: 15, trunkRadius: 0.75, branches: 5, spread: 6, rise: 0.35, cardsPerClump: countFor(quality, 22, 16, 10), cardSize: 3.4, clumpWidth: 5, clumpHeight: 2.6, cardTilt: 1.4, barkColour: "#2e221c", barkTopColour: "#4a3a30" }));
-  }
-  const spots = pickSpots(random, countFor(quality, 10, 8, 6), { minimumX: -62, maximumX: 62, nearZ: -4, farZ: -62 }, function onLand(pointX, pointZ) {
-    return terrain.shoreDistance(pointX, pointZ) > 3 && Math.abs(pointX) > 13;
-  });
-  for (let variant = 0; variant < variants.length; variant += 1) {
-    const items = [];
-    const mossPoints = [];
-    for (let index = variant; index < spots.length; index += 2) {
-      const spot = spots[index];
-      const size = 0.75 + random() * 0.45;
-      const rotation = random() * 6.3;
-      const ground = terrain.heightAt(spot.x, spot.z) - 0.2;
-      items.push({ x: spot.x, y: ground, z: spot.z, scale: size, rotation });
-      terrain.darkenAround(spot.x, spot.z, 5 * size, 0.45);
-      for (const point of variants[variant].hangPoints) {
-        const turned = point.clone().multiplyScalar(size).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotation);
-        mossPoints.push(new THREE.Vector3(spot.x + turned.x, ground + turned.y, spot.z + turned.z));
-      }
-    }
-    const crowns = placeMany(THREE, group, variants[variant].crown, crownMaterial, items);
-    crowns.castShadow = true;
-    placeMany(THREE, group, variants[variant].trunk, trunkMaterial, items).castShadow = true;
-    group.add(new THREE.Mesh(makeHangingCards(THREE, mossPoints, 3.2, 1.2, random), mossMaterial));
-  }
-  // Shrubs: small leaf-card clumps.
-  const shrub = makeBroadleafTree(THREE, random, { height: 1.2, trunkRadius: 0.05, branches: 3, spread: 0.6, rise: 0.4, cardsPerClump: 5, cardSize: 1.0, clumpWidth: 0.9, clumpHeight: 0.6, cardTilt: 1.5, barkColour: "#3a2a24", barkTopColour: "#3a2a24" });
-  const shrubMaterial = makeCardMaterial(THREE, kit.foliageCard(["#d9703a", "#b8452c", "#e08a3a", "#8a2a22"], 19), sway, 0.05, "shrub");
-  const shrubs = [];
-  const shrubSpots = pickSpots(random, countFor(quality, 34, 24, 12), { minimumX: -40, maximumX: 40, nearZ: -1.5, farZ: -50 }, function nearShore(pointX, pointZ) {
-    const distance = terrain.shoreDistance(pointX, pointZ);
-    return distance > 0.3 && distance < 8 && Math.abs(pointX) > 6 && !isInPlayLane(pointX, pointZ);
-  });
-  for (const spot of shrubSpots) {
-    shrubs.push({ x: spot.x, y: terrain.heightAt(spot.x, spot.z) - 0.05, z: spot.z, scale: 0.8 + random() * 1.0, rotation: random() * 6.3 });
-  }
-  placeMany(THREE, group, shrub.crown, shrubMaterial, shrubs).castShadow = true;
-  shrub.trunk.dispose();
-}
-
-// The waterfall pouring off the slabs on the left into the lake, with a
-// soft mist at its foot.
-function addWaterfall(THREE, context) {
-  const { group, kit } = context;
-  const material = new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 } },
-    vertexShader: "varying vec2 fallUv; void main() { fallUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: [
-      "uniform float time;",
-      "varying vec2 fallUv;",
-      "float hash(float value) { return fract(sin(value * 91.3458) * 47453.5453); }",
-      "float hashTwo(vec2 point) { return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453); }",
-      "float noise(vec2 point) { vec2 cell = floor(point); vec2 blend = fract(point); blend = blend * blend * (3.0 - 2.0 * blend); return mix(mix(hashTwo(cell), hashTwo(cell + vec2(1.0, 0.0)), blend.x), mix(hashTwo(cell + vec2(0.0, 1.0)), hashTwo(cell + vec2(1.0, 1.0)), blend.x), blend.y); }",
-      "void main() {",
-      "  float column = floor(fallUv.x * 18.0);",
-      "  float speed = 0.7 + hash(column) * 0.7;",
-      "  float streak = 0.5 + 0.5 * sin(fallUv.y * 26.0 + time * 3.2 * speed + hash(column + 3.0) * 6.0);",
-      "  float foam = noise(vec2(fallUv.x * 14.0, fallUv.y * 6.0 + time * 2.4)) * 0.6 + noise(vec2(fallUv.x * 30.0, fallUv.y * 12.0 + time * 3.6)) * 0.4;",
-      "  float edge = smoothstep(0.0, 0.22, fallUv.x) * smoothstep(1.0, 0.78, fallUv.x);",
-      "  float alpha = (0.35 + streak * 0.3 + foam * 0.35) * edge * smoothstep(0.0, 0.06, fallUv.y);",
-      "  vec3 colour = mix(vec3(0.78, 0.92, 0.88), vec3(1.0), foam);",
-      "  gl_FragColor = vec4(colour, alpha * 0.9);",
-      "  #include <tonemapping_fragment>",
-      "  #include <colorspace_fragment>",
-      "}",
-    ].join("\n"),
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const geometry = new THREE.PlaneGeometry(4.5, 17, 1, 24);
-  const position = geometry.getAttribute("position");
-  for (let index = 0; index < position.count; index += 1) {
-    const height = (position.getY(index) + 8.5) / 17;
-    // Bent forward at the top where it leaves the slab's lip.
-    position.setZ(index, Math.pow(height, 3) * -1.6);
-  }
-  geometry.computeVertexNormals();
-  const fall = new THREE.Mesh(geometry, material);
-  fall.position.set(-17, WATER_LEVEL + 8.5, -29.5);
-  fall.rotation.y = 0.15;
-  group.add(fall);
-  const far = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 22, 1, 12), material);
-  far.position.set(38, 11, -64);
-  far.rotation.y = -0.3;
-  group.add(far);
-  const mistTexture = kit.puff(29);
-  const mistMaterial = new THREE.SpriteMaterial({ map: mistTexture, color: "#f0fff8", transparent: true, opacity: 0.35, depthWrite: false });
-  const puffs = [];
-  for (let puff = 0; puff < 8; puff += 1) {
-    const sprite = new THREE.Sprite(mistMaterial);
-    sprite.position.set(-17 + (puff - 4) * 0.7, WATER_LEVEL + 0.6 + (puff % 3) * 0.5, -29 + (puff % 2) * 0.8);
-    sprite.scale.set(3.5, 2.4, 1);
-    group.add(sprite);
-    puffs.push(sprite);
-  }
-  context.extras.waterfall = material;
-  context.extras.fallMist = { material: mistMaterial, puffs };
-}
-
-// The Vex ring gate far off (a glowing white ring round a dark core, on a
-// pale stone frame), the scrap tower on its spire, a crashed ship and a
-// sea of low cloud round the horizon. Returns the ring gate, for the storm to
-// light: { ring, ringMaterial, haloMaterial }.
-function addNessusLandmarks(THREE, context) {
-  const { group, random, quality, kit, stone } = context;
-  const ringMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff" });
-  const ringHaze = { value: 0.35 };
-  context.hazeUniforms.push({ uniform: ringHaze, base: 0.35 });
-  capFog(ringMaterial, ringHaze);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(GATE_RADIUS, 1.1, 12, 64), ringMaterial);
-  ring.position.set(30, 38, -140);
-  ring.rotation.set(0.15, -0.5, 0);
-  group.add(ring);
-  const core = new THREE.Mesh(new THREE.SphereGeometry(GATE_CORE_RADIUS, 24, 16), landmarkMaterial(THREE, context, { color: "#2d4a40", roughness: 0.4 }, 0.45));
-  core.position.copy(ring.position);
-  group.add(core);
-  const haloMaterial = new THREE.MeshBasicMaterial({ color: "#e8fff6", transparent: true, opacity: GATE_HALO_OPACITY, fog: false, depthWrite: false });
-  const halo = new THREE.Mesh(new THREE.TorusGeometry(GATE_RADIUS, 3.2, 8, 48), haloMaterial);
-  halo.position.copy(ring.position);
-  halo.rotation.copy(ring.rotation);
-  group.add(halo);
-  const frameMaterial = landmarkMaterial(THREE, context, { map: kit.facade("vex", 22), color: "#e6ece3", roughness: 0.85 }, context.settings.landmarkHaze + 0.05);
-  const frame = new THREE.Group();
-  for (const side of [-1, 1]) {
-    const pillar = new THREE.Mesh(boxWithTiling(THREE, 6, 44, 6, 12, 12), frameMaterial);
-    pillar.position.set(side * 22, 18, 0);
-    frame.add(pillar);
-  }
-  const lintel = new THREE.Mesh(boxWithTiling(THREE, 52, 5, 7, 12, 12), frameMaterial);
-  lintel.position.y = 40;
-  frame.add(lintel);
-  frame.position.set(ring.position.x, 0, ring.position.z - 3);
-  frame.rotation.y = -0.5;
-  group.add(frame);
-  // The scrap tower on a tall rock spire.
-  const spire = new THREE.Mesh(makeRockGeometry(THREE, 91, 3, 1), stone.material);
-  spire.scale.set(10, 26, 9);
-  spire.position.set(-44, 10, -78);
-  group.add(spire);
-  const rust = landmarkMaterial(THREE, context, { color: "#8a4430", roughness: 0.6, metalness: 0.4 }, context.settings.landmarkHaze);
-  const scrapParts = [];
-  for (let piece = 0; piece < 16; piece += 1) {
-    const box = new THREE.BoxGeometry(1.5 + random() * 4, 1 + random() * 3, 1.5 + random() * 4);
-    box.rotateY(random() * 3);
-    box.translate((random() - 0.5) * 4, piece * 1.6, (random() - 0.5) * 4);
-    box.deleteAttribute("uv");
-    scrapParts.push(box);
-  }
-  for (let mast = 0; mast < 3; mast += 1) {
-    const pole = new THREE.CylinderGeometry(0.08, 0.12, 10 + mast * 3, 5);
-    pole.translate(mast * 1.4 - 1.4, 26 + mast * 1.5, 0);
-    pole.deleteAttribute("uv");
-    scrapParts.push(pole);
-  }
-  const scrap = new THREE.Mesh(joinGeometries(THREE, scrapParts), rust);
-  scrap.position.set(-44, 34, -78);
-  group.add(scrap);
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial({ color: "#ff9a40", fog: false }));
-  beacon.position.set(-44, 34 + 33, -78);
-  group.add(beacon);
-  context.extras.beacon = beacon;
-  // A crashed Exodus ship, far and hazy.
-  const shipMaterial = landmarkMaterial(THREE, context, { color: "#7d8a86", roughness: 0.6, metalness: 0.3 }, 0.7);
-  const ship = new THREE.Group();
-  for (const tube of [[0, 0, 30, 3.2], [4, 3, 22, 2.2], [-4, 2, 26, 2.6]]) {
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(tube[3], tube[3], tube[2], 16), shipMaterial);
-    body.position.set(tube[0], tube[1], 0);
-    ship.add(body);
-  }
-  for (const ball of [[0, 16, 0, 5], [3, -13, 2, 4]]) {
-    const sphere = new THREE.Mesh(new THREE.SphereGeometry(ball[3], 16, 12), shipMaterial);
-    sphere.position.set(ball[0], ball[1], ball[2]);
-    ship.add(sphere);
-  }
-  ship.position.set(-95, 10, -180);
-  ship.rotation.set(0.2, 0.6, 0.45);
-  group.add(ship);
-  // The cloud sea: flat cloud sprites low round the horizon.
-  const cloudTexture = kit.cloud(51);
-  const cloudMaterial = new THREE.SpriteMaterial({ map: cloudTexture, color: "#dff8ee", transparent: true, opacity: 0.85, depthWrite: false, fog: false });
-  const cloudCount = countFor(quality, 12, 8, 5);
-  for (let cloud = 0; cloud < cloudCount; cloud += 1) {
-    const angle = -Math.PI / 2 + (cloud / (cloudCount - 1) - 0.5) * 2.4 + (random() - 0.5) * 0.2;
-    const distance = 160 + random() * 90;
-    const sprite = new THREE.Sprite(cloudMaterial);
-    sprite.position.set(Math.cos(angle) * distance, -4 + random() * 8, Math.sin(angle) * distance);
-    const size = 60 + random() * 50;
-    sprite.scale.set(size, size * 0.35, 1);
-    sprite.renderOrder = -7;
-    group.add(sprite);
-  }
-  return { ring, ringMaterial, haloMaterial };
-}
-
-// The front top corner of one slab: its left one for `side` -1 and its right
-// one for 1, as the player sees it.
-function slabCorner(THREE, slab, side) {
-  let best = null;
-  for (const corner of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
-    const point = new THREE.Vector3(corner[0] * slab.width * 0.47, slab.thickness * 0.5, corner[1] * slab.depth * 0.47).applyAxisAngle(new THREE.Vector3(0, 1, 0), slab.angle).add(slab.centre);
-    // How far across the picture it is.
-    if (best === null || side * (point.x / -point.z - best.x / -best.z) > 0) {
-      best = point;
-    }
-  }
-  return best;
-}
-
-// The same corner of the highest slab in a cluster that the picture still
-// shows: a near stack can stand taller than the top of the screen.
-function clusterCorner(THREE, slabs, clusterIndex, side) {
-  let corner = null;
-  for (const slab of slabs) {
-    if (slab.cluster !== clusterIndex) {
-      continue;
-    }
-    const point = slabCorner(THREE, slab, side);
-    const climb = (point.y - PLAYER_EYE[1]) / (PLAYER_EYE[2] - point.z);
-    if (corner === null || climb < ARC_HIGHEST_CLIMB) {
-      corner = point;
-    }
-  }
-  return corner;
-}
-
-// A place on the ring gate, `degrees` round from its right side and `radius`
-// metres from its middle.
-function gatePoint(THREE, gate, degrees, radius) {
-  const angle = (degrees * Math.PI) / 180;
-  return new THREE.Vector3(Math.cos(angle) * radius, Math.sin(angle) * radius, 0).applyEuler(gate.ring.rotation).add(gate.ring.position);
-}
-
-// An arc for addSparks() between two places however far apart in depth:
-// drawn just in front of the nearer one, where it still seems to touch both
-// from where the player stands. `bow` is how far its middle rises and `width`
-// how thick it is, both in metres for each metre away from the player.
-function arcBetween(THREE, from, to, bow, width) {
-  const depth = Math.min(-from.z, -to.z) - 0.6;
-  // The same place in the picture, brought to that depth.
-  function bringNear(point) {
-    const share = (PLAYER_EYE[2] + depth) / (PLAYER_EYE[2] - point.z);
-    return new THREE.Vector3(PLAYER_EYE[0] + (point.x - PLAYER_EYE[0]) * share, PLAYER_EYE[1] + (point.y - PLAYER_EYE[1]) * share, -depth);
-  }
-  const start = bringNear(from);
-  const end = bringNear(to);
-  const middle = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
-  middle.y = middle.y + bow * depth;
-  return { start, middle, end, width: width * depth };
-}
-
-// The sides of a standing slab that face the player, as pointOnFace() in
-// scene-sparks.js wants them.
-function slabFaces(THREE, slab) {
-  const up = new THREE.Vector3(0, 1, 0);
-  const faces = [];
-  for (let side = 0; side < 4; side += 1) {
-    const out = new THREE.Vector3(0, 0, 1).applyAxisAngle(up, slab.angle + (side * Math.PI) / 2);
-    // Out to the rounded edge, which stands 15 cm proud (roundedBox).
-    let reach = slab.depth / 2;
-    let width = slab.width;
-    if (side % 2 === 1) {
-      reach = slab.width / 2;
-      width = slab.depth;
-    }
-    const origin = slab.centre.clone().addScaledVector(out, reach + 0.15);
-    origin.y = slab.centre.y - slab.thickness / 2;
-    const isTowardPlayer = out.x * (PLAYER_EYE[0] - origin.x) + out.z * (PLAYER_EYE[2] - origin.z) > 0;
-    if (isTowardPlayer) {
-      faces.push({ origin, frame: { right: new THREE.Vector3().crossVectors(up, out), up, out }, width, height: slab.thickness, topShare: 1, lean: 0 });
-    }
-  }
-  return faces;
-}
-
-// The Cistern's electric storm: seams over the slabs that glow only when it
-// rains, arcs from block to block and to the ring gate on a strike, small
-// crackles over them in between, and the gate itself lit up. It has its own
-// random numbers, so the rest of the pond stays where it has always been.
-function addCisternStorm(THREE, context, slabs, gate) {
-  const { group, quality } = context;
-  const random = seededRandom(230);
-  const power = { time: { value: 0 }, charge: { value: 0 }, flash: { value: 0 } };
-  const seams = makeGlowWriter(THREE);
-  for (const slab of slabs) {
-    const distance = Math.hypot(slab.centre.x, slab.centre.z);
-    const lineWidth = distance * 0.0026;
-    for (const face of slabFaces(THREE, slab)) {
-      // The joint with the slab below, and circuits over the face.
-      seams.pushStrip(pointOnFace(THREE, face, 0.06, 0.12, 0.07), pointOnFace(THREE, face, 0.94, 0.12, 0.07), face.frame.up, lineWidth, 0.8, random() * 40, Math.floor(random() * 97));
-      const lines = countFor(quality, 5, 4, 3);
-      addCircuits(THREE, seams, random, face, { left: 0.1, right: 0.9, bottom: 0.2, top: 0.9, stride: 2.6 }, lines, 0.07, lineWidth);
-    }
-  }
-  const seamMaterial = makeGlowMaterial(THREE, power);
-  seamMaterial.transparent = true;
-  seamMaterial.blending = THREE.AdditiveBlending;
-  seamMaterial.depthWrite = false;
-  seamMaterial.fog = false;
-  const seamMesh = new THREE.Mesh(seams.finish(), seamMaterial);
-  seamMesh.visible = false;
-  group.add(seamMesh);
-
-  // Left and right top corners of the blocks in view: the near ones on
-  // either side, and the two across the lake, which a tall phone shows too.
-  const nearLeft = clusterCorner(THREE, slabs, 0, 1);
-  const nearRight = clusterCorner(THREE, slabs, 1, -1);
-  const farLeftStart = clusterCorner(THREE, slabs, 4, -1);
-  const farLeftEnd = clusterCorner(THREE, slabs, 4, 1);
-  const farRightStart = clusterCorner(THREE, slabs, 5, -1);
-  const farRightEnd = clusterCorner(THREE, slabs, 5, 1);
-  // Down the front of a block from one of its corners.
-  function below(corner, across, down) {
-    return new THREE.Vector3(corner.x + across, corner.y - down, corner.z + 0.5);
-  }
-  // Two strikes show at once, and every second one is where a phone sees it.
-  const arcs = [
-    arcBetween(THREE, farLeftEnd, farRightStart, 0.05, STRIKE_WIDTH),
-    arcBetween(THREE, nearLeft, farLeftStart, 0.05, STRIKE_WIDTH),
-    arcBetween(THREE, farLeftEnd, gatePoint(THREE, gate, 205, GATE_RADIUS), 0.03, STRIKE_WIDTH),
-    arcBetween(THREE, gatePoint(THREE, gate, -40, GATE_RADIUS), nearRight, 0.04, STRIKE_WIDTH),
-    arcBetween(THREE, farLeftStart, below(farLeftEnd, -1, 6), 0.01, CRACKLE_WIDTH),
-    arcBetween(THREE, farLeftEnd, below(farLeftStart, 3, 8), 0, CRACKLE_WIDTH),
-    arcBetween(THREE, farRightStart, below(farRightEnd, -1, 7), 0.01, CRACKLE_WIDTH),
-    arcBetween(THREE, farRightEnd, farRightStart, 0.015, CRACKLE_WIDTH),
-    arcBetween(THREE, nearLeft, below(nearLeft, -5, 4), 0.02, CRACKLE_WIDTH),
-    arcBetween(THREE, nearRight, below(nearRight, 4, 4.5), 0.02, CRACKLE_WIDTH),
-    arcBetween(THREE, gatePoint(THREE, gate, 235, GATE_CORE_RADIUS), gatePoint(THREE, gate, 215, GATE_RADIUS), 0.01, CRACKLE_WIDTH),
-    arcBetween(THREE, gatePoint(THREE, gate, -50, GATE_CORE_RADIUS), gatePoint(THREE, gate, -65, GATE_RADIUS), 0.01, CRACKLE_WIDTH),
-    arcBetween(THREE, gatePoint(THREE, gate, 270, GATE_RADIUS), farRightStart, 0, CRACKLE_WIDTH),
-  ];
-  // Without tone mapping at the end the halo is far too strong on this sky.
-  if (!context.isToneMappedLater) {
-    for (const arc of arcs) {
-      arc.halo = 0.16;
-    }
-  }
-  const sparks = addSparks(THREE, context, arcs, { random, strikeCount: 4, strikesAtOnce: 2 });
-  let clock = 0;
-
-  // Runs the pulses along the seams and picks this moment's crackles.
-  context.extras.animate = function animate(clockSeconds) {
-    clock = clockSeconds;
-    power.time.value = clockSeconds;
-    sparks.animate(clockSeconds);
-  };
-
-  // Charges the machines as a storm builds, and lights them on a strike.
-  context.extras.setWeather = function setWeather(look) {
-    sparks.setWeather(look);
-    const glow = Math.min(1.4, look.lightningGlow);
-    power.charge.value = 0.7 * look.storminess;
-    power.flash.value = 0.8 * glow;
-    seamMaterial.opacity = Math.min(1, 0.3 * look.wetness + 0.6 * look.storminess);
-    seamMesh.visible = seamMaterial.opacity > 0.01;
-    // The gate hums and flickers with the charge.
-    const flicker = 0.75 + 0.25 * Math.sin(clock * 23) * Math.sin(clock * 7.3);
-    const light = 1 + 0.5 * look.storminess * flicker + 1.2 * glow;
-    gate.ringMaterial.color.setRGB(light * 0.96, light, light * 0.98);
-    gate.haloMaterial.opacity = Math.min(0.7, GATE_HALO_OPACITY + 0.1 * look.storminess * flicker + 0.3 * glow);
-  };
-}
-
-// Nessus: Vex slabs, red trees, waterfall, ring gate.
-function buildNessus(THREE, context) {
-  const slabs = addVexSlabs(THREE, context);
-  addNessusTrees(THREE, context);
-  addWaterfall(THREE, context);
-  const gate = addNessusLandmarks(THREE, context);
-  addCisternStorm(THREE, context, slabs, gate);
-  addReeds(THREE, context, [420, 220, 140], false);
-  addRocks(THREE, context, { water: 5, shore: countFor(context.quality, 18, 12, 8), bank: 6, pebbles: countFor(context.quality, 44, 30, 16) });
-  // Lily pads in the shallows, off the play lane.
-  const padGeometry = new THREE.CircleGeometry(1, 18, 0.25, Math.PI * 2 - 0.5);
-  padGeometry.rotateX(-Math.PI / 2);
-  const padMaterial = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.45 });
-  const pads = [];
-  const padSpots = pickSpots(context.random, countFor(context.quality, 20, 12, 0), { minimumX: -36, maximumX: 36, nearZ: -3, farZ: -40 }, function inShallows(pointX, pointZ) {
-    const distance = context.terrain.shoreDistance(pointX, pointZ);
-    return distance < -0.6 && distance > -4 && !isInPlayLane(pointX, pointZ) && Math.abs(pointX) > 6;
-  });
-  for (const spot of padSpots) {
-    let colour = "#7a3a2a";
-    if (context.random() < 0.5) {
-      colour = "#a84a2c";
-    }
-    pads.push({ x: spot.x, y: WATER_LEVEL + 0.035, z: spot.z, sx: 0.25 + context.random() * 0.35, sy: 1, sz: 0.25 + context.random() * 0.35, rotation: context.random() * 6.3, colour });
-  }
-  if (pads.length > 0) {
-    placeMany(THREE, context.group, padGeometry, padMaterial, pads).receiveShadow = true;
-  } else {
-    padGeometry.dispose();
-    padMaterial.dispose();
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* The Miasma (Throne World)                                            */
-/* ------------------------------------------------------------------ */
-
-// Layered, mossy cliffs on both sides of the lake: stacks of flattened
-// rock slabs, each a little inset, with rock strata and moss on every top.
-// Returns spots on the cliff tops for trees.
-function addThroneCliffs(THREE, context) {
-  const { group, random, quality, terrain, kit, wetness } = context;
-  const cliffStone = makeStoneMaterial(THREE, { map: context.textures.rock, mossMap: context.textures.moss, mossAmount: 1, mossStart: 0.72, scale: 0.2, strata: 0.12, wetBand: 1, colour: "#ffffff", roughness: 0.9, isLow: quality === "low" }, wetness);
-  // An icosahedron at detail 5 is only 720 triangles, so the near stacks
-  // can afford a rounder outline on the higher tiers.
-  let detail = 5;
-  if (quality === "medium") {
-    detail = 4;
-  } else if (quality === "low") {
-    detail = 3;
-  }
-  // Two mesa shapes: steep ledged sides, flat mossy tops (like the
-  // Throne World's swamp cliffs), each stack a big one with a lower
-  // shoulder beside it.
-  const shapes = [makeMesaGeometry(THREE, 101, detail), makeMesaGeometry(THREE, 107, detail)];
-  const layers = [[], []];
-  const tops = [];
-  const stacks = [[-22, -9, 1], [-30, -19, 1.2], [-38, -32, 1.4], [-24, -42, 1], [22, -14, 1.1], [32, -26, 1.3], [40, -40, 1.2], [18, -48, 0.9]];
-  for (const stack of stacks) {
-    let base = terrain.heightAt(stack[0], stack[1]) - 1.2;
-    if (base < WATER_LEVEL - 1.5) {
-      base = WATER_LEVEL - 1.5;
-    }
-    const width = (8 + random() * 5) * stack[2];
-    const height = (6 + random() * 5) * stack[2];
-    const shape = Math.floor(random() * 2);
-    layers[shape].push({ x: stack[0], y: base + height / 2, z: stack[1], sx: width / 2, sy: height / 2, sz: width / 2 * (0.7 + random() * 0.4), rotation: random() * 6.3 });
-    const side = random() * 6.3;
-    const shoulderHeight = height * (0.45 + random() * 0.2);
-    layers[1 - shape].push({ x: stack[0] + Math.cos(side) * width * 0.45, y: base + shoulderHeight / 2, z: stack[1] + Math.sin(side) * width * 0.3, sx: width * 0.3, sy: shoulderHeight / 2, sz: width * 0.25, rotation: random() * 6.3 });
-    tops.push({ x: stack[0], y: base + height, z: stack[1], width: width * 0.7 });
-    terrain.darkenAround(stack[0], stack[1], width * 0.7, 0.4);
-  }
-  for (let shape = 0; shape < 2; shape += 1) {
-    const mesh = placeMany(THREE, group, shapes[shape], cliffStone.material, layers[shape]);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-  }
-  // Umbrella trees and tufts on the tops.
-  const umbrella = makeUmbrellaTree(THREE, random, { height: 5, trunkRadius: 0.18, cardsPerLayer: 18, radius: 2.6, cardSize: 1.7, barkColour: "#1e1e16" });
-  const crownMaterial = makeCardMaterial(THREE, kit.foliageCard(["#1f2616", "#2c3a1c", "#3a4a22"], 23), context.sway, 0.006, "umbrella");
-  const trunkMaterial = new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, roughness: 0.95 });
-  const trees = [];
-  for (const top of tops) {
-    const count = 1 + Math.floor(random() * 3);
-    for (let tree = 0; tree < count; tree += 1) {
-      trees.push({ x: top.x + (random() - 0.5) * top.width * 0.5, y: top.y - 0.4, z: top.z + (random() - 0.5) * top.width * 0.4, scale: 0.8 + random() * 0.6, rotation: random() * 6.3 });
-    }
-  }
-  placeMany(THREE, group, umbrella.crown, crownMaterial, trees).castShadow = true;
-  placeMany(THREE, group, umbrella.trunk, trunkMaterial, trees).castShadow = true;
-}
-
-// Bare gnarled swamp trees with hanging moss, three standing in the
-// shallows on their roots.
-function addThroneTrees(THREE, context) {
-  const { group, random, quality, terrain, kit, sway } = context;
-  const bark = makeStoneMaterial(THREE, { map: context.textures.rock, mossMap: context.textures.moss, mossAmount: 0.6, mossStart: 0.7, scale: 0.4, strata: 0, wetBand: 1, colour: "#7a7466", roughness: 0.95, isLow: quality === "low" }, context.wetness);
-  let segments = 18;
-  let radialSegments = 8;
-  if (quality === "low") {
-    segments = 10;
-    radialSegments = 6;
-  }
-  const mossMaterial = makeCardMaterial(THREE, kit.hangingMoss("#6f7a3a", 43), sway, 0.03, "swamp-moss");
-  mossMaterial.vertexColors = false;
-  const treeCount = countFor(quality, 14, 10, 6);
-  const mossPoints = [];
-  const trunks = [];
-  const matrix = new THREE.Matrix4();
-  const turn = new THREE.Quaternion();
-  for (let index = 0; index < treeCount; index += 1) {
-    const isInWater = index < 3;
-    let spot = null;
-    for (let tries = 0; tries < 60 && spot === null; tries += 1) {
-      let sign = 1;
-      if (index % 2 === 0) {
-        sign = -1;
-      }
-      const pointX = sign * (8 + random() * 26);
-      const pointZ = -3 - random() * 42;
-      const distance = terrain.shoreDistance(pointX, pointZ);
-      if (isInPlayLane(pointX, pointZ) || Math.abs(pointX) < 7) {
-        continue;
-      }
-      if (isInWater && distance < -0.6 && distance > -3) {
-        spot = { x: pointX, z: pointZ };
-      } else if (!isInWater && distance > 1) {
-        spot = { x: pointX, z: pointZ };
-      }
-    }
-    if (spot === null) {
-      continue;
-    }
-    const tree = makeGnarledTree(THREE, random, { height: 6 + random() * 8, trunkRadius: 0.32, branches: 4 + Math.floor(random() * 3), segments, radialSegments, hasRoots: isInWater, barkColour: "#ffffff" });
-    let ground = terrain.heightAt(spot.x, spot.z);
-    if (isInWater) {
-      ground = WATER_LEVEL - 0.4;
-    }
-    const rotation = random() * 6.3;
-    turn.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotation);
-    matrix.compose(new THREE.Vector3(spot.x, ground, spot.z), turn, new THREE.Vector3(1, 1, 1));
-    tree.trunk.applyMatrix4(matrix);
-    trunks.push(tree.trunk);
-    for (const point of tree.hangPoints) {
-      if (random() < 0.45) {
-        mossPoints.push(point.applyMatrix4(matrix));
-      }
-    }
-    if (!isInWater) {
-      terrain.darkenAround(spot.x, spot.z, 2.5, 0.4);
-    }
-  }
-  const trunkMesh = new THREE.Mesh(joinGeometries(THREE, trunks), bark.material);
-  trunkMesh.castShadow = true;
-  trunkMesh.receiveShadow = true;
-  group.add(trunkMesh);
-  group.add(new THREE.Mesh(makeHangingCards(THREE, mossPoints, 2.6, 0.9, random), mossMaterial));
-}
-
-// The dark jagged spires to the left against the gold, sitting back in the
-// fog, and the pale Hive cathedral and coliseum glowing in it to the right:
-// buttress ribs up its wall, tall dark windows and a wide Hive banner.
-function addThroneLandmarks(THREE, context) {
-  const { group, random, kit } = context;
-  const spireMaterial = landmarkMaterial(THREE, context, { color: "#4a4a3c", roughness: 0.9 }, 0.55);
-  const spireParts = [];
-  for (let index = 0; index < 6; index += 1) {
-    const height = 25 + random() * 38;
-    const cone = new THREE.ConeGeometry(3 + random() * 4, height, 9, 8);
-    const position = cone.getAttribute("position");
-    for (let vertex = 0; vertex < position.count; vertex += 1) {
-      const pointY = position.getY(vertex);
-      const push = 1 + (fractalNoise(position.getX(vertex) * 0.4 + index * 7, pointY * 0.15, 61, 3) - 0.5) * 0.7;
-      position.setXYZ(vertex, position.getX(vertex) * push, pointY, position.getZ(vertex) * push);
-    }
-    cone.deleteAttribute("uv");
-    cone.computeVertexNormals();
-    cone.translate(-85 + index * 11 + (random() - 0.5) * 6, height / 2 - 2, -120 - random() * 40);
-    spireParts.push(cone);
-  }
-  group.add(new THREE.Mesh(joinGeometries(THREE, spireParts), spireMaterial));
-  // The cathedral.
-  const front = kit.facade("hive", 33);
-  const pale = landmarkMaterial(THREE, context, { map: front, color: "#dfe8d2", emissive: "#b8d0a8", emissiveIntensity: 0.18, roughness: 0.85, side: THREE.DoubleSide }, 0.55);
-  const plainPale = landmarkMaterial(THREE, context, { color: "#dfe8d2", emissive: "#b8d0a8", emissiveIntensity: 0.18, roughness: 0.85 }, 0.55);
-  const cathedral = new THREE.Group();
-  const wall = new THREE.CylinderGeometry(38, 38, 30, 48, 1, true);
-  const wallUv = wall.getAttribute("uv");
-  for (let index = 0; index < wallUv.count; index += 1) {
-    wallUv.setXY(index, wallUv.getX(index) * 24, wallUv.getY(index) * 3);
-  }
-  const coliseum = new THREE.Mesh(wall, pale);
-  coliseum.position.y = 15;
-  cathedral.add(coliseum);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(38, 0.8, 6, 64), plainPale);
-  rim.rotation.x = Math.PI / 2;
-  rim.position.y = 30;
-  cathedral.add(rim);
-  const buttresses = [];
-  for (let index = 0; index < 16; index += 1) {
-    const angle = (index / 16) * Math.PI * 2;
-    const spike = new THREE.ConeGeometry(0.8, 12, 6);
-    spike.translate(Math.cos(angle) * 38, 36, Math.sin(angle) * 38);
-    spike.deleteAttribute("uv");
-    buttresses.push(spike);
-  }
-  for (let index = 0; index < 5; index += 1) {
-    const height = 40 + random() * 22;
-    const needle = new THREE.ConeGeometry(1.2, height, 6);
-    needle.translate(-12 + index * 9, height / 2 + 10, -30 - random() * 10);
-    needle.deleteAttribute("uv");
-    buttresses.push(needle);
-  }
-  // Ribs up the coliseum wall, each a thin slab standing out from it and
-  // tapering toward the top.
-  for (let index = 0; index < 24; index += 1) {
-    const angle = (index / 24) * Math.PI * 2 + 0.13;
-    const rib = new THREE.BoxGeometry(1.4, 31, 2.6);
-    const ribPosition = rib.getAttribute("position");
-    for (let vertex = 0; vertex < ribPosition.count; vertex += 1) {
-      if (ribPosition.getY(vertex) > 0) {
-        ribPosition.setZ(vertex, ribPosition.getZ(vertex) * 0.35 - 0.8);
-      }
-    }
-    rib.computeVertexNormals();
-    rib.rotateY(-angle + Math.PI / 2);
-    rib.translate(Math.cos(angle) * 39, 15.5, Math.sin(angle) * 39);
-    rib.deleteAttribute("uv");
-    buttresses.push(rib);
-  }
-  const towerRoof = new THREE.ConeGeometry(7.5, 14, 4);
-  towerRoof.rotateY(Math.PI / 4);
-  towerRoof.translate(-40, 43, 6);
-  towerRoof.deleteAttribute("uv");
-  buttresses.push(towerRoof);
-  cathedral.add(new THREE.Mesh(joinGeometries(THREE, buttresses), plainPale));
-  const gatehouse = new THREE.Mesh(boxWithTiling(THREE, 10, 36, 10, 10, 12), pale);
-  gatehouse.position.set(-40, 18, 6);
-  cathedral.add(gatehouse);
-  // A long Hive banner down the gatehouse, softened by the haze.
-  const bannerMaterial = new THREE.MeshBasicMaterial({ color: "#8a3a2c" });
-  const bannerHaze = { value: 0.55 };
-  context.hazeUniforms.push({ uniform: bannerHaze, base: 0.55 });
-  capFog(bannerMaterial, bannerHaze);
-  const windowStrip = new THREE.Mesh(new THREE.PlaneGeometry(3, 14), bannerMaterial);
-  windowStrip.position.set(-40, 23, 11.05);
-  cathedral.add(windowStrip);
-  // Tall, narrow, pointed dark windows between the ribs.
-  const windowMaterial = new THREE.MeshBasicMaterial({ color: "#2a2c22", side: THREE.DoubleSide });
-  const windowHaze = { value: 0.55 };
-  context.hazeUniforms.push({ uniform: windowHaze, base: 0.55 });
-  capFog(windowMaterial, windowHaze);
-  const windowParts = [];
-  for (let index = 0; index < 24; index += 1) {
-    const angle = (index / 24) * Math.PI * 2;
-    const pane = new THREE.PlaneGeometry(1.6, 11);
-    const panePosition = pane.getAttribute("position");
-    for (let vertex = 0; vertex < panePosition.count; vertex += 1) {
-      if (panePosition.getY(vertex) > 0) {
-        panePosition.setX(vertex, panePosition.getX(vertex) * 0.2);
-      }
-    }
-    pane.rotateY(-angle + Math.PI / 2);
-    pane.translate(Math.cos(angle) * 38.15, 17, Math.sin(angle) * 38.15);
-    pane.deleteAttribute("uv");
-    pane.deleteAttribute("normal");
-    windowParts.push(pane);
-  }
-  cathedral.add(new THREE.Mesh(joinGeometries(THREE, windowParts), windowMaterial));
-  cathedral.position.set(44, 0, -122);
-  cathedral.rotation.y = -0.25;
-  group.add(cathedral);
-}
-
-// Glossy green bubble growths on the near shore and in the shallows.
-function addBubbles(THREE, context) {
-  const { group, random, quality, terrain } = context;
-  const material = new THREE.MeshStandardMaterial({ color: "#7fbf5a", roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.58, emissive: "#2e5a1c", emissiveIntensity: 0.45, depthWrite: false });
-  material.onBeforeCompile = function addRim(shader) {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <opaque_fragment>",
-      [
-        "float rimFacing = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));",
-        "outgoingLight += vec3(0.85, 1.0, 0.69) * pow(rimFacing, 3.0) * 0.8;",
-        "diffuseColor.a = mix(diffuseColor.a, 0.95, pow(rimFacing, 2.0));",
-        "#include <opaque_fragment>",
-      ].join("\n"),
-    );
-  };
-  material.customProgramCacheKey = function cacheKey() {
-    return "fishing-bubble";
-  };
-  const geometry = new THREE.SphereGeometry(1, 24, 16);
-  const bubbles = [];
-  const groups = [[-6, -1.9], [7.5, -2.2], [-11, -2.6], [11, -6], [-12, -8]];
-  const perGroup = countFor(quality, 5, 4, 3);
-  for (const centre of groups) {
-    for (let index = 0; index < perGroup; index += 1) {
-      const pointX = centre[0] + (random() - 0.5) * 2.4;
-      const pointZ = centre[1] + (random() - 0.5) * 1.6;
-      if (isInFishStrip(pointX, pointZ) || isInPlayLane(pointX, pointZ)) {
-        continue;
-      }
-      const size = 0.2 + random() * 0.55;
-      let ground = terrain.heightAt(pointX, pointZ);
-      if (ground < WATER_LEVEL) {
-        ground = WATER_LEVEL;
-      }
-      bubbles.push({ x: pointX, y: ground + size * 0.3, z: pointZ, sx: size, sy: size * 0.85, sz: size, rotation: 0 });
-    }
-  }
-  placeMany(THREE, group, geometry, material, bubbles);
-}
-
-// Soft light shafts leaning down from the upper left (the green god rays).
-function addLightShafts(THREE, context) {
-  const { group, kit } = context;
-  const material = new THREE.MeshBasicMaterial({ map: kit.lightShaft(), color: "#cfe8a0", transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
-  const shafts = [];
-  for (const shaft of [[-28, -60, 14], [-8, -75, 20], [-46, -80, 12]]) {
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(shaft[2], 90), material);
-    plane.position.set(shaft[0], 32, shaft[1]);
-    plane.rotation.set(0, 0.3, -0.5);
-    plane.renderOrder = 3;
-    group.add(plane);
-    shafts.push(plane);
-  }
-  context.extras.shafts = { material, opacity: 0.1 };
-}
-
-// The Throne World: cliffs, swamp trees, spires, cathedral, bubbles, mist.
-function buildThrone(THREE, context) {
-  addThroneCliffs(THREE, context);
-  addThroneTrees(THREE, context);
-  addThroneLandmarks(THREE, context);
-  addBubbles(THREE, context);
-  addRidges(THREE, context, "#2a3320", [
-    { x: 0, y: 0, z: -150, width: 460, baseHeight: 3, amplitude: 12, treeLine: 1.6, haze: 0.55 },
-    { x: 30, y: 0, z: -200, width: 520, baseHeight: 8, amplitude: 18, treeLine: 2, haze: 0.72 },
-  ]);
-  addReeds(THREE, context, [640, 280, 190], true);
-  addRocks(THREE, context, { water: 5, shore: countFor(context.quality, 18, 12, 8), bank: 5, pebbles: countFor(context.quality, 40, 28, 14) });
-  addLightShafts(THREE, context);
-  // Crimson shrubs on the far right shore.
-  const shrub = makeBroadleafTree(THREE, context.random, { height: 1.4, trunkRadius: 0.05, branches: 3, spread: 0.7, rise: 0.4, cardsPerClump: 5, cardSize: 1.1, clumpWidth: 1.0, clumpHeight: 0.7, cardTilt: 1.5, barkColour: "#2a1a1a", barkTopColour: "#2a1a1a" });
-  const shrubMaterial = makeCardMaterial(THREE, context.kit.foliageCard(["#7a1a2a", "#a8303a", "#5a1420"], 27), context.sway, 0.05, "crimson");
-  const shrubs = [];
-  const spots = pickSpots(context.random, countFor(context.quality, 12, 9, 6), { minimumX: 14, maximumX: 42, nearZ: -8, farZ: -46 }, function onShore(pointX, pointZ) {
-    const distance = context.terrain.shoreDistance(pointX, pointZ);
-    return distance > 0.4 && distance < 7;
-  });
-  for (const spot of spots) {
-    shrubs.push({ x: spot.x, y: context.terrain.heightAt(spot.x, spot.z) - 0.05, z: spot.z, scale: 0.9 + context.random() * 0.8, rotation: context.random() * 6.3 });
-  }
-  placeMany(THREE, context.group, shrub.crown, shrubMaterial, shrubs);
-  shrub.trunk.dispose();
-  context.extras.mist = addMist(THREE, context, [
-    { colour: "#c4e6b4", opacity: 0.22, height: 0.25, nearZ: -4, farZ: -50, width: 110, speed: 0.9 },
-    { colour: "#a9cf98", opacity: 0.3, height: 4, nearZ: -30, farZ: -140, width: 300, speed: 1.4 },
-  ]);
-}
-
-/* ------------------------------------------------------------------ */
 /* Weather look                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -1359,6 +473,7 @@ function overcastColour(colour, amount, dim, grey) {
 //   lighting               the old light settings (kept for older callers)
 //   waterLook              the sky, sun and shore colours for scene-water.js
 //   shoreSeed              the seed that wobbles the shore
+//   deck                   the deck the player stands on, or undefined
 //   bobberArea, bankArea   where the bobber lands and the fish lies
 //   heightAt(x, z)         the ground's height there (metres)
 //   shoreDistance(x, z)    metres from the water's edge, + on land
@@ -1446,11 +561,7 @@ export function buildPond(THREE, pondId, options) {
   const stone = makeStoneMaterial(THREE, { map: textures.rock, mossMap: textures.moss, mossAmount: 0.85, mossStart: 0.45, scale: 0.35, strata: 0, wetBand: 1, colour: "#ffffff", roughness: 0.88, isLow: quality === "low" }, wetness);
   const sway = makeSwayUniforms();
   const context = { group, settings, random, quality, terrain, kit, textures, stone, wetness, sway, sky, extras, hazeUniforms: [], isToneMappedLater: sceneColourFor !== null };
-  if (pondId === "nessus") {
-    buildNessus(THREE, context);
-  } else if (pondId === "throne-world") {
-    buildThrone(THREE, context);
-  } else if (PLACE_BUILDERS[pondId] !== undefined) {
+  if (PLACE_BUILDERS[pondId] !== undefined) {
     PLACE_BUILDERS[pondId](THREE, context);
   } else {
     buildEdz(THREE, context);
@@ -1458,7 +569,7 @@ export function buildPond(THREE, pondId, options) {
   if (settings.hasGrass !== false) {
     addGrass(THREE, context);
   }
-  if (settings.deck !== undefined) {
+  if (settings.deck !== undefined && settings.deck.isAfloat !== true) {
     // A deck to stand on in place of the bank: the builder draws it.
     terrain.mesh.visible = false;
   }
@@ -1556,6 +667,9 @@ export function buildPond(THREE, pondId, options) {
     if (extras.animate !== undefined) {
       extras.animate(clock);
     }
+    if (extras.fishingSet !== undefined) {
+      extras.fishingSet.animate(clock);
+    }
     if (extras.beacon !== undefined) {
       let isLit = true;
       if (!reduced) {
@@ -1636,6 +750,9 @@ export function buildPond(THREE, pondId, options) {
     if (extras.setWeather !== undefined) {
       extras.setWeather({ cloudiness, wetness: wetnessLevel, storminess, lightningGlow, gust });
     }
+    if (extras.fishingSet !== undefined) {
+      extras.fishingSet.setWeather({ storminess });
+    }
     for (const entry of context.hazeUniforms) {
       entry.uniform.value = Math.pow(Math.min(0.95, entry.base + 0.25 * cloudiness), hazePower);
     }
@@ -1672,15 +789,16 @@ export function buildPond(THREE, pondId, options) {
       sunPosition: settings.sunPosition,
       sunIntensity: settings.sunIntensity,
     },
-    waterLook: {
+    waterLook: Object.assign({
       zenith: settings.zenith,
       horizon: settings.horizon,
       sunDirection: settings.sunDirection,
       sunColour: settings.sunColour,
       glowStrength: settings.glowStrength,
       shoreColour: settings.shoreColour,
-    },
+    }, waterColoursFor(pondId)),
     shoreSeed: settings.seed,
+    deck: settings.deck,
     bobberArea: { centreX: 0, centreZ: -9.8, halfWidth: 2.6, halfDepth: 1.2, minimumDistance: 8.5, maximumDistance: 11.5 },
     bankArea: { centreX: 0, centreZ: fishBankZ, halfWidth: 0.6, halfDepth: 0.14 },
     heightAt: terrain.heightAt,

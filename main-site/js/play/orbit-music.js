@@ -2,7 +2,7 @@
 // place (a pond in Fishing, js/fishing/fishing-music.js), whole and one at a
 // time, picked at random with a few seconds of quiet after each.
 // Every game starts with another one, and none comes back before all of them
-// have had a turn.
+// have had a turn. While a yearly event is on, one of its songs plays now and then.
 // They are the MP3s uploaded for the Soundtrack game; GET /api/orbit-music
 // says which there are and sends them.
 //
@@ -19,6 +19,11 @@ const MUSIC_ADDRESS = "/api/orbit-music";
 // The quiet between two tracks, unless the player is made with another. It
 // lasts longer when the next one takes longer than this to arrive.
 export const GAP_MILLISECONDS = 3000;
+
+// How often the next track is a song of the yearly event that is on
+// (js/games/soundtrack-events.js), if the one before it wasn't. That comes to
+// about one track in five.
+export const EVENT_CHANCE = 0.25;
 
 // The next track is fetched when this much of the one that plays is left.
 export const FETCH_AHEAD_SECONDS = 20;
@@ -39,14 +44,15 @@ const PART_LIMIT_MILLISECONDS = 120000;
 const LAST_TRACK_STORAGE_KEY = "destinycorridors.orbitMusic";
 const turns = new Map();
 
-// The turns of one playlist: { storageKey, waiting, lastId }.
+// The turns of one playlist: { storageKey, waiting, waitingEvent, lastId }. The
+// event's songs take turns among themselves, in waitingEvent.
 function turnsOf(place) {
   if (!turns.has(place)) {
     let storageKey = LAST_TRACK_STORAGE_KEY;
     if (place !== "") {
       storageKey = `${LAST_TRACK_STORAGE_KEY}.${place}`;
     }
-    turns.set(place, { storageKey, waiting: [], lastId: null });
+    turns.set(place, { storageKey, waiting: [], waitingEvent: [], lastId: null });
   }
   return turns.get(place);
 }
@@ -73,20 +79,58 @@ function lastPlayed(turn) {
   return turn.lastId;
 }
 
-// Takes the next track to play out of the ones that haven't had a turn, or
-// returns null when there are none at all.
+// The queue of a playlist's turns that a track waits in.
+function queueFor(track) {
+  if (track.isEvent === true) {
+    return "waitingEvent";
+  }
+  return "waiting";
+}
+
+// Whether the next track is one of the event's songs: now and then, but never
+// twice in a row. Always where nothing else is uploaded.
+function isEventTurn(turn, usualTracks, eventTracks) {
+  if (eventTracks.length === 0) {
+    return false;
+  }
+  if (usualTracks.length === 0) {
+    return true;
+  }
+  const lastId = lastPlayed(turn);
+  const wasEvent = eventTracks.some((track) => {
+    return track.id === lastId;
+  });
+  return !wasEvent && Math.random() < EVENT_CHANCE;
+}
+
+// Picks the next track to play, or returns null when there are none at all.
 function pickTrack(turn, tracks) {
+  const usualTracks = tracks.filter((track) => {
+    return track.isEvent !== true;
+  });
+  const eventTracks = tracks.filter((track) => {
+    return track.isEvent === true;
+  });
+  if (isEventTurn(turn, usualTracks, eventTracks)) {
+    return takeTurn(turn, "waitingEvent", eventTracks);
+  }
+  return takeTurn(turn, "waiting", usualTracks);
+}
+
+// Takes the next track out of the ones in a queue that haven't had a turn, or
+// returns null when there are none at all.
+function takeTurn(turn, queue, tracks) {
   let track = undefined;
   while (track === undefined) {
-    if (turn.waiting.length === 0) {
-      turn.waiting = shuffled(tracks, lastPlayed(turn)).map((each) => {
+    if (turn[queue].length === 0) {
+      turn[queue] = shuffled(tracks, lastPlayed(turn)).map((each) => {
         return each.id;
       });
     }
-    if (turn.waiting.length === 0) {
+    if (turn[queue].length === 0) {
       return null;
     }
-    const id = turn.waiting.shift();
+    const id = turn[queue].shift();
     // One that has been deleted since is passed over.
     track = tracks.find((each) => {
       return each.id === id;
@@ -123,7 +167,8 @@ async function fetchWithin(address, signal, milliseconds, read) {
   }
 }
 
-// The list of tracks: [{ id, version, parts, gain, seconds }].
+// The list of tracks: [{ id, version, parts, gain, seconds, isEvent }]. isEvent is
+// only there, and true, on a song of the event that is on.
 async function fetchTracks(signal, place) {
   let address = MUSIC_ADDRESS;
   if (place !== "") {
@@ -304,7 +349,7 @@ export function createOrbitMusic(context, output, onFirstPlay, testParts, option
       if (signal.aborted) {
         // Music was switched off meanwhile. The track keeps its turn.
         if (track !== null) {
-          turn.waiting.unshift(track.id);
+          turn[queueFor(track)].unshift(track.id);
         }
         // It may be on again already.
         loadNext();

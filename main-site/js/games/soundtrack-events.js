@@ -1,6 +1,7 @@
 // Destiny 2's yearly events, and the songs written for them (all from the
-// Monument of Triumph album). While one is on, Destinillion and Fishing play its
-// songs in place of their usual music (api/_lib/orbit-music.js).
+// Monument of Triumph album). While one is on, Destinillion and Fishing play one
+// of its songs now and then among their usual music (EVENT_CHANCE in
+// js/play/orbit-music.js).
 //
 // Bungie retired the events themselves in June 2026, so these are the site's own
 // dates, the same every year, in UTC. `from` and `until` are [month, day], both

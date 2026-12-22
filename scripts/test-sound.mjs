@@ -454,6 +454,31 @@ assert.ok(musicCalls.includes("dispose"));
   silent.setPlaying(true);
   await settle();
   silent.dispose();
+
+  // During an event its songs play now and then, never two in a row, and each has
+  // its turn. Where nothing else is uploaded they are all there is.
+  const { EVENT_CHANCE } = await import("../main-site/js/play/orbit-music.js");
+  const songs = ["x", "y", "z"].map((id) => { return { id, version: "1", parts: 1, gain: 0.5, seconds: 200, isEvent: true }; });
+  const isSong = (id) => { return songs.some((song) => { return song.id === id; }); };
+  const playMany = async (tracks, count) => {
+    const heard = [];
+    for (let game = 0; game < count; game += 1) {
+      const each = createOrbitMusic(context, {}, () => {}, { ...parts, loadTracks: async () => { return tracks; } }, { place: "event-test" });
+      each.setPlaying(true);
+      await settle();
+      heard.push(asked.at(-1));
+      each.dispose();
+    }
+    return heard;
+  };
+  const mixed = await playMany([...list, ...songs], 1000);
+  const share = mixed.filter(isSong).length / mixed.length;
+  const expected = EVENT_CHANCE / (1 + EVENT_CHANCE);
+  assert.ok(Math.abs(share - expected) < 0.06, `about one in five is an event song (${share})`);
+  assert.ok(mixed.every((id, index) => { return index === 0 || !isSong(id) || !isSong(mixed[index - 1]); }), "never two in a row");
+  assert.equal(new Set(mixed.filter(isSong).slice(0, 3)).size, 3, "each event song has its turn");
+  assert.equal(new Set(mixed.filter((id) => { return !isSong(id); }).slice(0, 5)).size, 5, "and so has the usual music");
+  assert.ok((await playMany(songs, 6)).every(isSong));
 }
 
 const precacheBlock = serviceWorker.slice(serviceWorker.indexOf("const PRECACHE"), serviceWorker.indexOf("];", serviceWorker.indexOf("const PRECACHE")));

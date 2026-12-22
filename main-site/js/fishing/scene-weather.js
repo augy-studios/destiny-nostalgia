@@ -170,6 +170,7 @@ function dropGlsl(waterGlsl) {
   uniform float uSpeed;
   uniform vec2 uWind;
   uniform float uLevel;
+  uniform vec2 uDeck;
   uniform float uAmount;
   attribute vec4 aSeed;
   ${waterGlsl}
@@ -196,6 +197,10 @@ function dropGlsl(waterGlsl) {
 
     float top = uCentre.y;
     ground = rainGroundHeight(landing);
+    // On a deck (its far edge and half its width) drops land on the boards.
+    if (abs(landing.x) < uDeck.y && landing.y > uDeck.x) {
+      ground = 0.0;
+    }
     float level = uLevel;
     onWater = 1.0;
     if (ground > -999.0) {
@@ -609,8 +614,8 @@ function boltGeometry(THREE, seed, height, widen) {
 //   surface          optional, the water's getSurfaceShader() { glsl,
 //                    uniforms }: the drops then land on its waves and shore
 //                    (its uniforms are shared, not copied)
-// Returns { update, setQuality, setReducedMotion, setShoreSeed, setVexWeather,
-// bolt, dispose }.
+// Returns { update, setQuality, setReducedMotion, setShoreSeed, setDeck,
+// setVexWeather, bolt, dispose }.
 export function createSceneWeather(THREE, scene, options) {
   let given = options;
   if (given === undefined || given === null) {
@@ -644,6 +649,7 @@ export function createSceneWeather(THREE, scene, options) {
     uLevel: { value: waterLevel },
     uAmount: { value: 0 },
     uShoreSeed: { value: shoreSeed },
+    uDeck: { value: new THREE.Vector2() },
     uLength: { value: STREAK_LENGTH },
     uWidth: { value: STREAK_WIDTH },
     uPixel: { value: 0.001 },
@@ -921,6 +927,14 @@ export function createSceneWeather(THREE, scene, options) {
     setShoreSeed(seed) {
       if (Number.isFinite(seed)) {
         uniforms.uShoreSeed.value = seed;
+      }
+    },
+    // The deck the player stands on, a pond's `deck` setting: undefined for none.
+    setDeck(deck) {
+      if (deck === undefined) {
+        uniforms.uDeck.value.set(0, 0);
+      } else {
+        uniforms.uDeck.value.set(deck.farZ + 0.2, deck.halfWidth);
       }
     },
     // At a pond with Vex weather the rain is dripping Vex milk, and no bolt

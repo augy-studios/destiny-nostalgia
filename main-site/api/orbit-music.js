@@ -1,5 +1,6 @@
 // GET /api/orbit-music: the tracks Destinillion can play in the background, as
-// { tracks: [{ id, version, parts, gain, seconds }] }.
+// { tracks: [{ id, version, parts, gain, seconds }] }. While a yearly event is on,
+// its songs are there too, with isEvent: true.
 // GET /api/orbit-music?place=<slug>: the same for the Fishing pond in that place.
 // GET /api/orbit-music?track=<id>&version=<version>&part=<number from 0>: one
 // part of a track's MP3 as audio/mpeg. The parts in order are the whole file.

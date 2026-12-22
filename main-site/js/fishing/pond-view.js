@@ -68,8 +68,7 @@ export function withArticle(name) {
 
 // The words a catch card shows for the weather a fish was caught in:
 // "Caught in the rain", "Caught in a thunderstorm", or "" for clear skies.
-// At the Cistern and the Well of Infinitude the rain is dripping Vex milk and
-// a storm is electric.
+// At the Vex ponds (the Cistern and the Well of Infinitude) the rain is dripping Vex milk and a storm is electric.
 export function catchWeatherText(weather, pondId) {
   if (hasVexWeather(pondId)) {
     if (weather === "storm") {
@@ -114,12 +113,12 @@ let viewCounter = 0;
 // renderer or null), onShare() (the player wants to share this trip's catch),
 // onCompanyChoice() (whose rods to see was changed in the options) and party,
 // null unless a party fishes here: { isHost, onPond(pondId), onLobby() }.
-// Returns { setPond, setActivePond, show, hide, setReady, setSceneLoaded, getSceneHost, getStage,
+// Returns { setPond, setActivePonds, show, hide, setReady, setSceneLoaded, getSceneHost, getStage,
 // refreshFocus, showResult, announceCatch, showPartyCatch, showArrival, destroy }.
 export function createPondView(element, { session, journal, getScene, options, getThumbnails, onShare, onCompanyChoice, party }) {
   let pondId = PONDS[0].id;
-  // The pond with increased activity now (activity.js), or null until the screen says.
-  let activePond = null;
+  // The ponds with increased activity now (activity.js): none until the screen says.
+  let activePonds = [];
   let isReady = false;
   // False until the screen says the scene has loaded (see setSceneLoaded).
   let hasScene = false;
@@ -182,9 +181,8 @@ export function createPondView(element, { session, journal, getScene, options, g
 
   const soundToggle = createSoundToggle({ hasVolume: true });
   toggleHolder.append(soundToggle.element);
-  // The music's switch is in the pond menu: the top bar is full on a phone.
   const musicToggle = createSoundToggle({ hasVolume: true, isMusic: true });
-  element.querySelector(".fishing-music-holder").append(musicToggle.element);
+  toggleHolder.append(musicToggle.element);
 
   // The pond's own picture, layered behind the scene (the still view shows
   // it; the 3D view draws over it).
@@ -247,7 +245,6 @@ export function createPondView(element, { session, journal, getScene, options, g
                     <span>Vibration</span>
                   </button>
                   <p class="fishing-menu-help" id="${menuId}Vibration" data-vibration-help>Your phone buzzes when a fish bites and when you catch one.</p>
-                  <div class="fishing-music-holder"></div>
                 </div>
                 <div class="fishing-menu-links">
                   ${linksMarkup}
@@ -747,24 +744,24 @@ export function createPondView(element, { session, journal, getScene, options, g
     refreshBackdrop();
   }
 
-  // Marks the pond with increased activity, on the pond button (when it is
+  // Marks the ponds with increased activity, on the pond button (when it is
   // this pond) and in the pond menu.
   function refreshActivity() {
     const pond = pondById(pondId);
     let activeWords = "";
-    if (activePond === pondId) {
+    if (activePonds.includes(pondId)) {
       activeWords = " Increased activity.";
     }
-    pondActiveTag.hidden = activePond !== pondId;
+    pondActiveTag.hidden = !activePonds.includes(pondId);
     pondButton.setAttribute("aria-label", "Pond: " + pond.name + ", " + pond.place + "." + activeWords + " Change pond");
     for (const link of menuLinks) {
-      link.querySelector(".fishing-active-text").hidden = link.getAttribute("data-pond") !== activePond;
+      link.querySelector(".fishing-active-text").hidden = !activePonds.includes(link.getAttribute("data-pond"));
     }
   }
 
-  // The screen says which pond has increased activity now.
-  function setActivePond(newActivePondId) {
-    activePond = newActivePondId;
+  // The screen says which ponds have increased activity now.
+  function setActivePonds(newActivePondIds) {
+    activePonds = newActivePondIds;
     refreshActivity();
   }
 
@@ -1146,7 +1143,7 @@ export function createPondView(element, { session, journal, getScene, options, g
 
   return {
     setPond: setPond,
-    setActivePond: setActivePond,
+    setActivePonds: setActivePonds,
     // Shows the Share button once something has been caught.
     setCanShare: function setCanShare(canShare) {
       shareButton.hidden = !canShare;

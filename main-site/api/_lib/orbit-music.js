@@ -102,13 +102,18 @@ for (const event of EVENTS) {
   }
 }
 
-// The uploaded songs of the event that is on now. Empty when none is.
-async function eventTracks() {
+// Some tracks with the uploaded songs of the event that is on now after them,
+// marked `isEvent`: the page plays one of those only now and then. The same
+// tracks when no event is on.
+async function withEventTracks(tracks) {
   const event = eventAt(Date.now());
   if (event === null) {
-    return [];
+    return tracks;
   }
-  return uploadedOf(event.trackIds);
+  const songs = await uploadedOf(event.trackIds);
+  return tracks.concat(songs.map((song) => {
+    return { ...song, isEvent: true };
+  }));
 }
 
 // The rows of some tracks, or an empty list while migration 016 has not
@@ -126,13 +131,9 @@ async function readRows(trackIds, columns) {
 
 // Every orbit track that is uploaded, for the page to pick from:
 // [{ id, version, parts, gain, seconds }], in the order of ORBIT_TRACKS. During
-// an event, that event's songs, if any of them is uploaded.
+// an event, that event's songs come after them (see withEventTracks).
 export async function orbitTracks() {
-  const tracks = await eventTracks();
-  if (tracks.length > 0) {
-    return tracks;
-  }
-  return uploadedOf(ORBIT_TRACKS);
+  return withEventTracks(await uploadedOf(ORBIT_TRACKS));
 }
 
 // The same for the pond in a place, by its slug ("black-garden"). null for a
@@ -146,16 +147,12 @@ export async function pondTracks(slug) {
   if (!isPond) {
     return null;
   }
-  const songs = await eventTracks();
-  if (songs.length > 0) {
-    return songs;
-  }
-  const tracks = await surestOf(slug);
+  let tracks = await surestOf(slug);
   const destination = raidDestinationSlug(slug);
   if (tracks.length === 0 && destination !== null) {
-    return surestOf(destination);
+    tracks = await surestOf(destination);
   }
-  return tracks;
+  return withEventTracks(tracks);
 }
 
 // A place's uploaded tracks that are surely heard there, or, when there are

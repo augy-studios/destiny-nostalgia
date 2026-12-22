@@ -715,6 +715,22 @@
   .dn-distance { display: none; }
   .dn-sound .sound-toggle { min-height: 44px; }
 }
+/* The volume sliders show only while their switch is on. Where the bar has no
+   room for them, the sound gets a line of its own and the timer moves up. */
+.dn-sound .sound-control { flex-wrap: nowrap; }
+.dn-sound .volume-slider { min-width: 56px; max-width: 96px; }
+@media (max-width: 1100px) {
+  .dn-bar:has(.sound-control:not([hidden]) .sound-volume:not([hidden])) { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "count timer distance" "sound sound sound" "party party party"; }
+  body.tray-open .dn-bar:has(.sound-control:not([hidden]) .sound-volume:not([hidden])) .dn-sound { margin-right: 0; }
+  body.tray-open .dn-bar:has(.sound-control:not([hidden]) .sound-volume:not([hidden])) .dn-distance { margin-right: 28px; }
+}
+@media (max-width: 640px) {
+  .dn-bar:has(.sound-control:not([hidden]) .sound-volume:not([hidden])) { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "count timer" "sound sound" "party party"; }
+  body.tray-open .dn-bar:has(.sound-control:not([hidden]) .sound-volume:not([hidden])) .dn-timer { margin-right: 28px; }
+  .dn-bar:has(.sound-control:not([hidden]) .sound-volume:not([hidden])) .dn-sound { justify-content: flex-start; }
+  .dn-sound .sound-control:has(.sound-volume:not([hidden])) { flex: 1 1 0; min-width: 0; }
+  .dn-sound .volume-slider { max-width: none; }
+}
 
 .dn-main { display: flex; flex-direction: column; gap: 12px; }
 .dn-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }

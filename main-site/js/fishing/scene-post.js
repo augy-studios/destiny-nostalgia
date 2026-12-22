@@ -42,18 +42,6 @@ export const POST_LOOKS = {
     warmth: [1.04, 1.0, 0.95], shadowTint: [0.0, 0.002, 0.004],
     saturation: 1.1, contrast: 1.12, vignette: 0.26, sharpness: 0.35,
   },
-  nessus: {
-    bloomStrength: 1.2, bloomThreshold: 0.8,
-    shaftStrength: 0.2, shaftColour: "#d8fff0", skyFrom: 0.5, skyTo: 1.1,
-    warmth: [1.02, 1.0, 1.0], shadowTint: [0.0, 0.003, 0.004],
-    saturation: 1.05, contrast: 1.09, vignette: 0.24, sharpness: 0.35,
-  },
-  "throne-world": {
-    bloomStrength: 0.9, bloomThreshold: 0.75,
-    shaftStrength: 0.38, shaftColour: "#f3cf7c", skyFrom: 0.3, skyTo: 0.9,
-    warmth: [1.03, 1.0, 0.94], shadowTint: [0.001, 0.004, 0.003],
-    saturation: 1.08, contrast: 1.1, vignette: 0.32, sharpness: 0.35,
-  },
 };
 
 for (const pondId of Object.keys(PLACE_LOOKS)) {

@@ -3,6 +3,8 @@
 // settings, a WATER_LOOKS row, a POST_LOOKS row and a POND_AMBIENCE row.
 // Plain numbers only, so the water, the sounds and the tests can all read it.
 
+import { nessusLook } from "./nessus-look.js";
+import { throneWorldLook } from "./throne-world-look.js";
 import { boundlessHorizonLook } from "./boundless-horizon-look.js";
 import { drownedWishesLook } from "./drowned-wishes-look.js";
 import { sinkingDocksLook } from "./sinking-docks-look.js";
@@ -11,6 +13,8 @@ import { forgottenShoreLook } from "./forgotten-shore-look.js";
 import { selinaMorassLook } from "./selina-morass-look.js";
 
 export const PLACE_LOOKS = {
+  nessus: nessusLook,
+  "throne-world": throneWorldLook,
   "boundless-horizon": boundlessHorizonLook,
   "drowned-wishes": drownedWishesLook,
   "sinking-docks": sinkingDocksLook,

@@ -540,21 +540,13 @@ function makeTimers() {
   };
 }
 
-// Weather: the seeds of scene-ponds.js POND_SETTINGS, which wobble each
-// pond's shore (the ponds in ponds/ always hand over their own).
-const POND_SHORE_SEEDS = { edz: 11, nessus: 23, "throne-world": 37 };
-
 // Weather: the seed that wobbles this pond's shore, so the rain knows where
-// the water ends: the pond's own shoreSeed when it has one, else the table.
-function shoreSeedFor(pond, pondId) {
+// the water ends, or 0 before there is a pond.
+function shoreSeedFor(pond) {
   if (pond && Number.isFinite(pond.shoreSeed)) {
     return pond.shoreSeed;
   }
-  const seed = POND_SHORE_SEEDS[pondId];
-  if (seed === undefined) {
-    return 0;
-  }
-  return seed;
+  return 0;
 }
 
 // The size a fish lies at on the bank, from its weight, in metres.
@@ -658,7 +650,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       return state.pond.heightAt(pointX, pointZ);
     },
     waterLineAt(pointX) {
-      return nearLineAt(pointX, shoreSeedFor(state.pond, state.pondId));
+      return nearLineAt(pointX, shoreSeedFor(state.pond));
     },
   });
   startUpCleanups.push(function freeAnglers() {
@@ -843,7 +835,8 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     weatherLight.hemisphereBase.colour.copy(hemisphere.color);
     weatherLight.hemisphereBase.intensity = hemisphere.intensity;
     weatherLight.sunBase.intensity = sun.intensity;
-    weatherLayer.setShoreSeed(shoreSeedFor(pond, pondId));
+    weatherLayer.setShoreSeed(shoreSeedFor(pond));
+    weatherLayer.setDeck(pond.deck);
     weatherLayer.setVexWeather(hasVexWeather(pondId));
     pond.setFocusTier(state.focusTier);
     pond.setReducedMotion(state.isReduced);

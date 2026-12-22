@@ -50,6 +50,21 @@ export function isInLandingStrip(pointX, pointZ) {
   return Math.abs(pointX) < 5.7 && pointZ > -2.8 && pointZ < -1.4;
 }
 
+// True where a floating deck (ponds/fishing-set.js) lies on the water or the
+// bank, by the pond's `deck` settings, so nothing may grow or stand through
+// it. Never true at a pond without one.
+export function isUnderRaft(settings, pointX, pointZ) {
+  const deck = settings.deck;
+  if (deck === undefined || deck.isAfloat !== true) {
+    return false;
+  }
+  if (pointZ > deck.farZ - 0.5) {
+    return Math.abs(pointX) < deck.halfWidth + 0.2;
+  }
+  // The lookouts and floats beside the lane.
+  return pointZ > deck.clearFarZ && Math.abs(pointX) < deck.clearHalfWidth;
+}
+
 // Far landmarks fade into the haze but never vanish: the scene's exp² fog
 // is capped at `hazeUniform` (0 to 1) for this material, so they stay as
 // pale silhouettes, as in the game's own vistas. Wraps any onBeforeCompile
@@ -121,7 +136,7 @@ export function addReeds(THREE, context, counts, hasHeads) {
     if (distance < -1.1 || distance > 0.5) {
       return false;
     }
-    if (isInPlayLane(pointX, pointZ) || Math.abs(pointX) < 3.5) {
+    if (isInPlayLane(pointX, pointZ) || Math.abs(pointX) < 3.5 || isUnderRaft(settings, pointX, pointZ)) {
       return false;
     }
     // By the beach the water is clear enough to see their roots, so there
@@ -157,7 +172,7 @@ export function addRocks(THREE, context, counts) {
   const boulders = [];
   const waterSpots = pickSpots(random, counts.water, { minimumX: -34, maximumX: 34, nearZ: -4, farZ: -40 }, function inWater(pointX, pointZ) {
     const distance = terrain.shoreDistance(pointX, pointZ);
-    return distance < -0.5 && distance > -7 && Math.abs(pointX) > 7 && !isInPlayLane(pointX, pointZ);
+    return distance < -0.5 && distance > -7 && Math.abs(pointX) > 7 && !isInPlayLane(pointX, pointZ) && !isUnderRaft(settings, pointX, pointZ);
   });
   for (const spot of waterSpots) {
     const size = 0.5 + random() * 1.1;
@@ -165,7 +180,7 @@ export function addRocks(THREE, context, counts) {
   }
   const shoreSpots = pickSpots(random, counts.shore, { minimumX: -44, maximumX: 44, nearZ: -2.5, farZ: -55 }, function onShore(pointX, pointZ) {
     const distance = terrain.shoreDistance(pointX, pointZ);
-    return distance > -0.4 && distance < 9 && !isInPlayLane(pointX, pointZ) && Math.abs(pointX) > 4;
+    return distance > -0.4 && distance < 9 && !isInPlayLane(pointX, pointZ) && Math.abs(pointX) > 4 && !isUnderRaft(settings, pointX, pointZ);
   });
   for (const spot of shoreSpots) {
     const size = 0.35 + random() * random() * 1.6;
@@ -175,6 +190,9 @@ export function addRocks(THREE, context, counts) {
   }
   const bankSpots = pickSpots(random, counts.bank, { minimumX: -10, maximumX: 10, nearZ: -1.2, farZ: -3 }, function onBank(pointX, pointZ) {
     if (counts.isBankClear === true && isInLandingStrip(pointX, pointZ)) {
+      return false;
+    }
+    if (isUnderRaft(settings, pointX, pointZ)) {
       return false;
     }
     return Math.abs(pointX) > 2.8;
@@ -189,6 +207,9 @@ export function addRocks(THREE, context, counts) {
   boulderMesh.receiveShadow = true;
   const pebbles = [];
   const pebbleSpots = pickSpots(random, counts.pebbles, { minimumX: -9, maximumX: 9, nearZ: -1.4, farZ: -4.4 }, function nearWater(pointX, pointZ) {
+    if (isUnderRaft(settings, pointX, pointZ)) {
+      return false;
+    }
     return !isInFishStrip(pointX, pointZ) || random() < 0.3;
   });
   for (const spot of pebbleSpots) {
@@ -339,8 +360,8 @@ export function addGrass(THREE, context) {
   const items = [];
   const nearCount = countFor(quality, 1500, 900, 450);
   const nearSpots = pickSpots(random, nearCount, { minimumX: -14, maximumX: 14, nearZ: -0.7, farZ: -4.5 }, function onBank(pointX, pointZ) {
-    // Not on the beach, where the waves run up.
-    return terrain.heightAt(pointX, pointZ) > WATER_LEVEL + 0.13;
+    // Not on the beach, where the waves run up, nor through a deck.
+    return terrain.heightAt(pointX, pointZ) > WATER_LEVEL + 0.13 && !isUnderRaft(settings, pointX, pointZ);
   });
   for (const spot of nearSpots) {
     let size = 0.28 + random() * 0.3;
@@ -355,7 +376,7 @@ export function addGrass(THREE, context) {
   const farCount = countFor(quality, 1000, 280, 160);
   const farSpots = pickSpots(random, farCount, { minimumX: -48, maximumX: 48, nearZ: -2, farZ: -62 }, function nearShore(pointX, pointZ) {
     const distance = terrain.shoreDistance(pointX, pointZ);
-    if (distance < 0.7 || distance > 14) {
+    if (distance < 0.7 || distance > 14 || isUnderRaft(settings, pointX, pointZ)) {
       return false;
     }
     // The bank straight ahead has its own low tufts.

@@ -1,6 +1,8 @@
 // Fishing: what builds the scenery of each pond in this folder, by pond id.
 // Every builder is build(THREE, context), with scene-parts.js's context.
 
+import { build as nessus } from "./nessus.js";
+import { build as throneWorld } from "./throne-world.js";
 import { build as boundlessHorizon } from "./boundless-horizon.js";
 import { build as drownedWishes } from "./drowned-wishes.js";
 import { build as sinkingDocks } from "./sinking-docks.js";
@@ -9,6 +11,8 @@ import { build as forgottenShore } from "./forgotten-shore.js";
 import { build as selinaMorass } from "./selina-morass.js";
 
 export const PLACE_BUILDERS = {
+  nessus,
+  "throne-world": throneWorld,
   "boundless-horizon": boundlessHorizon,
   "drowned-wishes": drownedWishes,
   "sinking-docks": sinkingDocks,
