@@ -46,3 +46,6 @@ Files are in /tmp/claude-0/s/883262768916/scratchpad/clips-out/page/audio/
 Every Destinillion pick is in the game: correct-b, wrong-c, tap-b, tick-d, ui-objective-complete-d (reaching a stop),
 flight-hum (under each flight) and both orbit music loops, layered. finish.mp3 is kept. timeout.mp3 has no pick yet,
 so it is still the CC0 one.
+
+Later (22 December 2026): the owner replaced both orbit music loops with whole orbit tracks from the uploaded
+soundtracks, one at a time in a random order (main-site/api/_lib/orbit-music.js has the list).

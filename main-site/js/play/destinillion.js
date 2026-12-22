@@ -667,7 +667,7 @@ export function rulesHtml(gameDefinition) {
     <p>Sound starts off. You can turn it on from the game screen or in Settings, and anything a sound tells you also shows up on screen.</p>
     <details class="dn-credits">
       <summary>Pictures, sounds and 3D</summary>
-      <p>Planet imagery: NASA, NASA/JPL-Caltech, Space Science Institute, USGS Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio, colour-graded for this game; not endorsed by NASA. Sounds and music: Destiny 2 (Bungie), cut from videos by Aegis Mind and MajCorpsie and from the soundtrack. The finish and time-out sounds: squidge316, stewdio2003, Jofae, xkeril, InMotionAudio and SoundDesignForYou (<a href="https://freesound.org" rel="noopener">Freesound</a>), CC0. 3D engine: three.js (MIT licence). The ship and the scene are our own; no Destiny art is used.</p>
+      <p>Planet imagery: NASA, NASA/JPL-Caltech, Space Science Institute, USGS Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio, colour-graded for this game; not endorsed by NASA. Sounds: Destiny 2 (Bungie), cut from videos by Aegis Mind and MajCorpsie. Music: the official Destiny and Destiny 2 soundtracks (Bungie). The finish and time-out sounds: squidge316, stewdio2003, Jofae, xkeril, InMotionAudio and SoundDesignForYou (<a href="https://freesound.org" rel="noopener">Freesound</a>), CC0. 3D engine: three.js (MIT licence). The ship and the scene are our own; no Destiny art is used.</p>
     </details>`;
 }
 
@@ -1205,12 +1205,16 @@ export function play(element, run, callbacks) {
   // Loads the sounds inside a key press or tap, once sound is on, so the
   // browser lets them play (it needs a user gesture first).
   function unlockSound() {
-    if (isSoundUnlocked || getSettings().game_sound !== true) {
+    if (getSettings().game_sound !== true) {
+      return;
+    }
+    // Every press asks again, in case the browser didn't let the music start.
+    journeyAudio.unlock();
+    if (isSoundUnlocked) {
       return;
     }
     isSoundUnlocked = true;
     player.preload();
-    journeyAudio.unlock();
     warmDestinillionAssets(layerFiles());
   }
   // Follows the sound switch here and in the settings window.
@@ -3158,13 +3162,14 @@ function routeHtml(reveals, distance) {
     </figure>`;
 }
 
-// The flights of a run, in order, for the 3D map of the route: { fromDistance,
-// toDistance, tier, label }, tier being the tier id or "bonus". Answers that
-// flew nothing are left out.
+// The flights of a run, in order, for the 3D map of the route: { number,
+// fromDistance, toDistance, tier, label }, number being the prompt's in the
+// flight log and tier the tier id or "bonus". Answers that flew nothing are
+// left out, so a number can be missing.
 function legsOf(reveals) {
   const legs = [];
   let legStart = 0;
-  for (const reveal of reveals) {
+  for (const [index, reveal] of reveals.entries()) {
     const gained = revealDistance(reveal);
     if (gained > 0) {
       let tierId = reveal.tier;
@@ -3173,7 +3178,7 @@ function legsOf(reveals) {
         tierId = "bonus";
         label = "Bonus boost";
       }
-      legs.push({ fromDistance: legStart, toDistance: legStart + gained, tier: tierId, label });
+      legs.push({ number: index + 1, fromDistance: legStart, toDistance: legStart + gained, tier: tierId, label });
       legStart = legStart + gained;
     }
   }
@@ -3198,7 +3203,10 @@ function overviewDialogHtml(legs, distance) {
       if (tierText === "") {
         tierText = "Flight";
       }
-      return `<li>${escapeHtml(tierText)}: ${formatNumber(leg.fromDistance)} to ${distanceText(leg.toDistance)}</li>`;
+      if (leg.tier === "bonus") {
+        return `<li class="dn-leg-bonus">${escapeHtml(tierText)}: ${formatNumber(leg.fromDistance)} to ${distanceText(leg.toDistance)}</li>`;
+      }
+      return `<li value="${leg.number}">${escapeHtml(tierText)}: ${formatNumber(leg.fromDistance)} to ${distanceText(leg.toDistance)}</li>`;
     })
     .join("");
   return `

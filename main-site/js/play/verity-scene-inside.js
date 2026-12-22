@@ -8,7 +8,8 @@
 //   const scene = await createInsideScene(container, { reducedMotion, onPick });
 //   scene.update(view);  scene.notify({ kind: "send", n, shape });  scene.dispose();
 //
-// onPick({ act, n }) hears a click on a knight ("take", n = the holding), a
+// onPick({ act, n }) hears a click on a knight ("take", n = 0 left, 1 right), an
+// ogre ("ogre", n), a
 // statue ("send", n = the room) or the glass ("exit"). Every one of those also
 // has a button in the control panel, so the scene is only an extra way in.
 // The controls are described in verity-scene-common.js.
@@ -29,8 +30,14 @@ const STATUE_X = [-2.6, 0, 2.6];
 const STATUE_SCALE = 1.15;
 
 // Where the knights stand (in front of the statues) and how big they are drawn.
+const KNIGHT_X = [-3.3, 3.3];
 const KNIGHT_Z = 2.9;
 const KNIGHT_SCALE = 0.72;
+
+// The two ogres stand between the statues, so they never hide one.
+const OGRE_X = [-1.3, 1.3];
+const OGRE_Z = 1.7;
+const OGRE_SCALE = 0.55;
 
 // Builds the inside room for a container and returns the scene controls.
 // options: { reducedMotion, onPick({ act, n }), threeUrl }.
@@ -193,21 +200,24 @@ function buildInsideWorld(kit, host) {
       }
     }
 
-    // The knights: one for each shape the room holds (at least two stand there).
-    const knightCount = Math.max(2, held.length);
-    for (let index = 0; index < knightCount; index = index + 1) {
-      const knightX = -3.3 + index * (6.6 / (knightCount - 1));
-      const hasShape = index < held.length;
-      const knight = kit.knightFigure(!hasShape);
+    // The knights, one on each side. One that waits for a shape isn't there yet.
+    for (let index = 0; index < inside.knights.length; index = index + 1) {
+      const entry = inside.knights[index];
+      const hasShape = entry.shape !== null;
+      if (!hasShape && !entry.isDown) {
+        continue;
+      }
+      const knightX = KNIGHT_X[index];
+      const knight = kit.knightFigure(entry.isDown);
       knight.position.set(knightX, 0, KNIGHT_Z);
       knight.scale.setScalar(KNIGHT_SCALE);
       dynamic.add(knight);
       if (hasShape) {
         const spot = knight.userData.hold.clone().multiplyScalar(KNIGHT_SCALE).add(knight.position);
-        placeShape(dynamic, held[index], "solid", spot, 0.65, !isReduced);
+        placeShape(dynamic, entry.shape, "solid", spot, 0.65, !isReduced);
         labels.push({
           key: "knight" + index,
-          html: SHAPE_WORDS[held[index]],
+          html: SHAPE_WORDS[entry.shape],
           position: new THREE.Vector3(knightX, 0, KNIGHT_Z),
           className: "vy-label-quiet",
           isBelow: true,
@@ -218,13 +228,28 @@ function buildInsideWorld(kit, host) {
       }
     }
 
-    // The shape in your hand, floating at the bottom of the screen. With an odd
-    // number of knights one stands in the middle, so the hand moves aside, to
-    // the gap between two knights as seen from the camera.
-    handPosition.set(0, 0.7, 5.2);
-    if (knightCount % 2 === 1) {
-      handPosition.x = 1.15;
+    // The ogres that come once both knights are down.
+    for (let index = 0; index < inside.ogres.length; index = index + 1) {
+      if (!inside.ogres[index].isUp) {
+        continue;
+      }
+      const ogre = kit.ogreFigure();
+      ogre.position.set(OGRE_X[index], 0, OGRE_Z);
+      ogre.scale.setScalar(OGRE_SCALE);
+      dynamic.add(ogre);
+      labels.push({
+        key: "ogre" + index,
+        html: "<strong>Ogre</strong>",
+        position: new THREE.Vector3(OGRE_X[index], 0, OGRE_Z + 0.4),
+        className: "vy-label-name",
+        isBelow: true,
+      });
+      if (inside.canHitOgre[index]) {
+        picks.push({ position: new THREE.Vector3(OGRE_X[index], 1, OGRE_Z), radius: 60, act: "ogre", n: index });
+      }
     }
+
+    // The shape in your hand, floating at the bottom of the screen.
     if (inside.hand !== null) {
       placeShape(dynamic, inside.hand, "solid", handPosition, 0.8, !isReduced);
       labels.push({ key: "hand", html: "In your hand", position: new THREE.Vector3(handPosition.x, 1.35, handPosition.z), className: "vy-label-hand" });
@@ -467,12 +492,33 @@ function createInsideStill(wrapper, options) {
         statuesHtml = statuesHtml + `<div class="${className}" data-pick="send" data-pick-n="${index}">${shapePictureHtml(entry.shape)}<span>${name}</span></div>`;
       }
       let knightsHtml = "";
-      for (let index = 0; index < inside.holdings.length; index = index + 1) {
+      for (let index = 0; index < inside.knights.length; index = index + 1) {
+        const entry = inside.knights[index];
         let className = "vy-still-card";
+        let picture = "";
+        let caption = "Waiting for a shape";
         if (inside.canTake[index]) {
           className = className + " is-pickable";
         }
-        knightsHtml = knightsHtml + `<div class="${className}" data-pick="take" data-pick-n="${index}">${shapePictureHtml(inside.holdings[index])}<span>Knight</span></div>`;
+        if (entry.shape !== null) {
+          picture = shapePictureHtml(entry.shape);
+          caption = "Knight";
+        } else if (entry.isDown) {
+          className = className + " is-cleared";
+          caption = "Knight down";
+        }
+        knightsHtml = knightsHtml + `<div class="${className}" data-pick="take" data-pick-n="${index}">${picture}<span>${caption}</span></div>`;
+      }
+      for (let index = 0; index < inside.ogres.length; index = index + 1) {
+        if (inside.ogres[index].isUp) {
+          let className = "vy-still-card";
+          if (inside.canHitOgre[index]) {
+            className = className + " is-pickable";
+          }
+          knightsHtml = knightsHtml + `<div class="${className}" data-pick="ogre" data-pick-n="${index}"><span>Ogre</span></div>`;
+        } else if (inside.ogres[index].isDown) {
+          knightsHtml = knightsHtml + `<div class="vy-still-card is-cleared" data-pick="ogre" data-pick-n="${index}"><span>Ogre down</span></div>`;
+        }
       }
       let handHtml = "<span class='vy-still-note'>Empty hand</span>";
       if (inside.hand !== null) {

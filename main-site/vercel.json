@@ -19,6 +19,7 @@
         "api/replay/save.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
         "api/replay/index.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
         "api/image.js": { "maxDuration": 10 },
+        "api/orbit-music.js": { "maxDuration": 20 },
         "api/clip.js": { "includeFiles": "js/games/**", "maxDuration": 10 },
         "api/admin/soundtrack.js": { "includeFiles": "js/games/**", "maxDuration": 15 },
         "api/score/save.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },

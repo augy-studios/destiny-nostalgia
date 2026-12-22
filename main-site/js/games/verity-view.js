@@ -16,8 +16,8 @@
 
 import { GUARDIAN_COLOURS } from "./verity-looks.js";
 import {
-  exitBlockOf, hasReceivedBoth, holdingLetters, insidePlan, KNIGHTS_PER_WAVE, knowsGhostPedestal, latestKey, looksEmpty, MAX_CALLOUTS,
-  MODE_GHOSTS, roomOf, roundData, isHuman, isOutside,
+  currentWave, exitBlockOf, FIRST_RULES, hasInsideOgres, hasReceivedBoth, hasShapeToSend, holdingLetters, INSIDE_KNIGHTS, insideKnights, insidePlan, KNIGHTS_PER_WAVE, knowsGhostPedestal, latestKey, looksEmpty, MAX_CALLOUTS,
+  MODE_GHOSTS, roomLetters, roomOf, roundData, isHuman, isOutside, sendTargetOf, shouldPassOn,
 } from "./verity-ops.js";
 import { advanceTo } from "./verity-rules.js";
 import { needOf } from "./verity-shapes.js";
@@ -101,14 +101,45 @@ function insideView(state, room) {
     exitBlock = exitBlockOf(state, room);
   }
   const canTakeNow = isActive && (hand === null || hand.length === 1);
+  // By the first rules a room had a knight for each shape, and no ogres.
+  let knights = inside.holdings[room].map((holding, index) => {
+    return { shape: holding.s, isDown: false, index };
+  });
+  let ogres = [];
+  if (state.rules !== FIRST_RULES) {
+    const hasOgres = hasInsideOgres(state, room);
+    knights = insideKnights(state, room).map(({ index, isDown }) => {
+      let shape = null;
+      if (index >= 0) {
+        shape = inside.holdings[room][index].s;
+      }
+      return { shape, isDown, index };
+    });
+    ogres = inside.ogres[room].map((isStanding) => {
+      return { isUp: hasOgres && isStanding, isDown: hasOgres && !isStanding };
+    });
+  }
   const teammates = [];
   for (let other = 0; other < 3; other += 1) {
     if (other !== room) {
       teammates.push({ room: other, isExited: inside.exited[other] });
     }
   }
+  // Your own shape can come round again after both other rooms had one from you. Only the
+  // rules know who sent theirs on, so then the view says who needs it.
+  let sendTo = null;
+  const hasGivenBoth = teammates.every((mate) => {
+    return mate.isExited || inside.given[room][mate.room];
+  });
+  if (state.rules !== FIRST_RULES && hand === data.key[room] && hasGivenBoth) {
+    const target = sendTargetOf(state, room, hand);
+    if (target >= 0) {
+      sendTo = target;
+    }
+  }
   return {
     room,
+    sendTo,
     statues: data.key.map((shape, index) => {
       return { shape, isYou: index === room, isCleared: index === room || inside.received[room].includes(shape) || hasReceivedBoth(state, room) };
     }),
@@ -117,10 +148,23 @@ function insideView(state, room) {
     }),
     hand,
     received: inside.received[room].slice(),
-    canTake: inside.holdings[room].map(() => {
-      return canTakeNow;
+    knights,
+    ogres,
+    canTake: knights.map((knight) => {
+      return canTakeNow && knight.shape !== null;
+    }),
+    // Leaving a shape is only worth offering while others wait behind it.
+    canLeave: knights.map((knight) => {
+      return isActive && state.rules !== FIRST_RULES && knight.shape !== null && inside.holdings[room].length > 1;
+    }),
+    canHitOgre: ogres.map((ogre) => {
+      return isActive && ogre.isUp;
     }),
     canSend: [0, 1, 2].map((index) => {
+      if (isActive && state.rules !== FIRST_RULES && hand !== null && hand.length === 2) {
+        // Into any statue: it brings the knights back with both shapes.
+        return true;
+      }
       return isActive && hand !== null && hand.length === 1 && index !== room && !inside.exited[index];
     }),
     canExit: isActive && exitBlock === null,
@@ -132,12 +176,11 @@ function insideView(state, room) {
 
 // What an outside guardian sees: statues, knights, the ogres, shapes on the floor, their hand.
 function outsideView(state, guardian) {
-  const data = roundData(state);
   const outside = state.outside;
   const hand = outside.hands[guardian];
   const key = latestKey(state);
   const isActive = state.phase === "play" || state.phase === "eventA";
-  const wave = data.waves[outside.waveCount % data.waves.length];
+  const wave = currentWave(state);
   const hasOgres = !outside.knights.some(Boolean);
   const canUseHand = hand === null || hand.length === 1;
   return {
@@ -226,6 +269,70 @@ function ghostsView(state, guardian) {
   };
 }
 
+// The hint for a room with two knights at a time, by what they and the hand hold.
+function knightHint(state, room) {
+  const inside = state.inside;
+  const own = roundData(state).key[room];
+  const need = needOf(own);
+  const hand = inside.hand[room];
+  const wallShapes = inside.holdings[room].map((holding) => {
+    return holding.s;
+  });
+  if (hand !== null && hand.length === 2) {
+    const block = exitBlockOf(state, room);
+    if (block === null) {
+      return "leave";
+    }
+    if (["waitPairs", "waitEvent", "waitOutside"].includes(block)) {
+      return block;
+    }
+    return "sendBack";
+  }
+  if (hand === own) {
+    return "giveOwn";
+  }
+  if (hand !== null && shouldPassOn(state, room, hand)) {
+    return "gatherToOwner";
+  }
+  if (roomLetters(state, room) === need && hasReceivedBoth(state, room)) {
+    if (hasInsideOgres(state, room)) {
+      return "hitOgre";
+    }
+    return "collect";
+  }
+  if (hand !== null) {
+    // One of the two to keep. It has to go round again if something is waiting to be sent.
+    if (hasShapeToSend(state, room, wallShapes)) {
+      return "sendRound";
+    }
+    return "waitShapes";
+  }
+  if (hasInsideOgres(state, room)) {
+    return "hitOgre";
+  }
+  const upShapes = insideKnights(state, room).filter((knight) => {
+    return knight.index >= 0;
+  }).map((knight) => {
+    return wallShapes[knight.index];
+  });
+  const isOneToPassOn = upShapes.some((shape) => {
+    return shape !== own && shouldPassOn(state, room, shape);
+  });
+  if (isOneToPassOn) {
+    return "gatherToOwner";
+  }
+  if (hasShapeToSend(state, room, upShapes)) {
+    return "giveOwn";
+  }
+  if (hasShapeToSend(state, room, wallShapes.slice(0, INSIDE_KNIGHTS))) {
+    return "leaveShape";
+  }
+  if (hasShapeToSend(state, room, wallShapes)) {
+    return "sendRound";
+  }
+  return "waitShapes";
+}
+
 // A friendly hint code for what to do inside, from the room's wall and hand.
 function insideHint(state, room) {
   const data = roundData(state);
@@ -237,6 +344,9 @@ function insideHint(state, room) {
   }
   if (state.phase !== "play") {
     return "waitTeam";
+  }
+  if (state.rules !== FIRST_RULES) {
+    return knightHint(state, room);
   }
   if (hand === null) {
     const plan = insidePlan(state, room);

@@ -11,12 +11,13 @@ which the owner chose to keep, and `timeout.mp3`, which has no Destiny sound pic
 | correct.mp3, wrong.mp3, tick.mp3, tap.mp3 | an answer fits, an answer doesn't, each of the last seconds, a press | The game's menu sounds, from [Destiny 2 SFX, User Interface and Menu Sounds](https://youtu.be/llJ6Wezt6Kg) (Aegis Mind). |
 | arrive.mp3 | the ship reaches a stop | The "objective complete" ping, from the same video. |
 | flight-hum.mp3 | under each flight: fades in as the ship sets off and out as it arrives | The hum of a jumpship in orbit, from [1 minute straight of the sounds of a jumpship in Destiny 2](https://youtu.be/hcfXns7iJGE) (MajCorpsie). Hiss turned down, 30 s loop, mono. |
-| music-pad.mp3 | quietly under the whole run | An orbit pad from a ten-year Destiny music compilation (track 7, from 22:26), 86 s loop. |
-| music-view-from-orbit.mp3 | at the same time as the pad | "View from Orbit", [Destiny 2 Original Soundtrack, track 12](https://youtu.be/Rz9yfvrqNnA) (Bungie), 49 s loop. The end is blended into the start so the join can't be heard. |
 
-The three loops hold 0.25 s of their own end before the loop and of their own start after it
-(`LAYERS` in `js/play/destinillion-audio.js` has the times). They live in the service worker's long-lived cache,
-so a changed loop needs a new file name.
+The hum holds 0.25 s of its own end before the loop and of its own start after it
+(`LAYERS` in `js/play/destinillion-audio.js` has the times). It lives in the service worker's long-lived cache,
+so a changed hum needs a new file name.
+
+The music isn't in this folder. Destinillion plays the orbit tracks from the official Destiny and Destiny 2 soundtracks
+(Bungie) that the site owner uploaded for the Soundtrack game: see `api/_lib/orbit-music.js`.
 
 ## CC0 sounds from Freesound
 

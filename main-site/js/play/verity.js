@@ -36,7 +36,7 @@ import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { releasePictures, showPictures } from "../image-blob.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
-import { autoAction, viewFor } from "../games/verity.js";
+import { autoAction, CURRENT_RULES, viewFor } from "../games/verity.js";
 import { iconUrl } from "../games/verity-looks.js";
 import { createInsideScene } from "./verity-scene-inside.js";
 import { createHallScene, guardianChipHtml } from "./verity-scene-hall.js";
@@ -94,12 +94,17 @@ const FLAT_SHAPES = ["C", "S", "T"];
 const HINT_LINES = {
   readStatues: "Have a look at the statues, then start when you're ready.",
   gatherToOwner: "Got a shape that belongs to someone else? Send it to their room.",
-  giveOwn: "Send your own shape to a room that hasn't had one from you yet.",
+  giveOwn: "Send your own shape to a room that needs one from you.",
   collect: "You have both shapes you need. Pick them up from your wall.",
   leave: "You've got everything. Head for the glass.",
   dropHand: "That's not quite right. Put those shapes back on your wall for now.",
   waitReceive: "That's the right shape, but both halves have to come from your team. Put it back for now.",
   waitTeam: "You're done here. Wait for your team.",
+  waitPairs: "You've got your two shapes. Hang on until everyone else has theirs.",
+  sendRound: "The shape you need to pass on is stuck behind the others. Send one of them on for now. It'll come back to you.",
+  leaveShape: "The shape you need to pass on comes with the next knights. Take this one down, leave its shape, then beat the ogres.",
+  sendBack: "Two shapes can't be sent. Put them into any statue and your knights come back with them.",
+  waitShapes: "Nothing to send right now. Your team is passing you the shapes you need.",
   waitEvent: "Hang on. You can't leave until the first Ghost event has happened.",
   waitOutside: "Hang on while the outside team sorts out your statue.",
   waitKey: "Waiting for the inside team to call the key.",
@@ -118,7 +123,8 @@ const HINT_FALLBACK = "Keep going. You've got this.";
 
 // One friendly line for each reason an exit can be refused.
 const EXIT_LINES = {
-  needReceive: "You can't leave yet: you still need two shapes from your team.",
+  needReceive: "You can't leave yet: your team still has to send you a shape you need.",
+  waitPairs: "You can't leave yet: nobody can until everyone has their two shapes.",
   needCollect: "You can't leave yet: pick up both shapes you were sent.",
   needClear: "You can't leave yet: there's still a shape left on your wall.",
   waitEvent: "You can't leave yet: wait for the Ghost event first.",
@@ -147,12 +153,12 @@ export function rulesHtml(gameDefinition) {
   return `
     <p>Three small puzzle rooms, one big team job. There are three flat shapes (Circle, Square, Triangle) and six solids made from pairs of them: Sphere (two Circles), Cube (two Squares), Pyramid (two Triangles), Cylinder (Circle and Square), Cone (Circle and Triangle) and Prism (Square and Triangle). A game is three rounds. Each round gets ${minutes}:${rest}, except Ghosts, which gets one minute.</p>
     <ul class="play-list">
-      <li><strong>Dissect</strong> (outside): three statues each hold a solid. The inside team calls the key, like Circle Square Triangle. Each statue needs the solid made of the two shapes its key shape is not: key Circle needs a Prism, key Square a Cone, key Triangle a Cylinder. Take down the knights for flat shapes, then dissect: use a flat shape on a statue that holds it to start a swap, then another on a second statue to finish it. Out of knights? Two ogres turn up. Take them both down and three more knights come. Fewer swaps score more.</li>
-      <li><strong>Inside</strong>: you are in one room. Your wall shows the shapes your room holds. Take a shape from a knight, then send it through the glass to another room. Your own statue's shape is the one you must not end up with. You need the two other shapes.</li>
+      <li><strong>Dissect</strong> (outside): three statues each hold a solid. The inside team calls the key, like Circle Square Triangle. Each statue needs the solid made of the two shapes its key shape is not: key Circle needs a Prism, key Square a Cone, key Triangle a Cylinder. Take down the knights for flat shapes, then dissect: use a flat shape on a statue that holds it to start a swap, then another on a second statue to finish it. Out of knights? Two ogres turn up. Take them both down and three more knights come. Anyone outside can dissect, and two people can do half a swap each. Fewer swaps score more.</li>
+      <li><strong>Inside</strong>: you are in one room. Your wall shows the shapes your room holds. Two knights drop your shapes, in the order you got them. Take one shape at a time and put it into a statue to send it to that room. With both knights down, two ogres turn up: take them both down and the knights come back. Don't want a shape yet? Leave it, and it comes back with the next knights. Picked up two shapes by mistake? Put them into any statue. Nobody gets them, and your knights come back with both. Your own statue's shape is the one you must not end up with. You need the two other shapes.</li>
       <li><strong>Ghosts</strong>: most of the team has just "died". Each fallen guardian can see one statue and calls it out. The survivor carries Ghosts to pedestals. Put a Ghost on the wrong pedestal and the round is over straight away. Sometimes you're the survivor, sometimes you're one of the fallen.</li>
       <li><strong>Full encounter</strong>: all of it. Each cycle has the rooms, a Ghost event partway through, the dissecting, and then the big Ghost event. A wipe ends the run.</li>
     </ul>
-    <p><strong>Leaving a room:</strong> you can only leave once you have <em>received</em> both of the shapes that aren't your own, and you've <em>collected</em> them both in your hand as the solid. Nothing else should be left on your wall. If you try the door too early, it costs you a little.</p>
+    <p><strong>Leaving a room:</strong> you can only leave once you have <em>received</em> both of the shapes that aren't your own, and you've <em>collected</em> them both in your hand as the solid. Nothing else should be left on your wall. Nobody can leave until all three rooms have their two shapes, so keep passing them round. If you try the door too early, it costs you a little.</p>
     <p>Everything the 3D view shows is also in the buttons underneath it, so you can play with a keyboard or a screen reader. Sounds are optional and everything they tell you is also on screen.</p>
     <p class="muted">Shape pictures by ChiriVulpes (verity.deepsight.gg). The rooms and figures are drawn for this game. Based on the Salvation's Edge raid in Destiny 2.</p>`;
 }
@@ -502,6 +508,9 @@ export function play(element, run, { over, done, leave }) {
 
   // Builds the action object for a button or a scene click.
   function actionFor(act, index) {
+    if (act === "go") {
+      return { k: act, v: CURRENT_RULES };
+    }
     if (act === "take" || act === "kill" || act === "ogre" || act === "pick") {
       return { k: act, n: index };
     }
@@ -870,16 +879,41 @@ export function play(element, run, { over, done, leave }) {
     return `<button type="button" class="btn vy-btn" data-act="${act}"${indexAttribute}${extra}${disabledAttribute}>${label}</button>`;
   }
 
-  // The panel for an inside view: wall, hand, send, drop, exit and the key.
+  // The panel for an inside view: wall, knights and ogres, hand, send, exit and the key.
   function insidePanelHtml(inside) {
-    let html = `<section class="vy-group"><h3>Your wall</h3><div class="vy-row">`;
+    let html = `<section class="vy-group"><h3>Your wall</h3>`;
     if (inside.holdings.length === 0) {
-      html = html + "<span class='muted'>Nothing left on your wall.</span>";
+      html = html + `<p class="muted">Nothing left on your wall. New shapes show up here when your team sends them.</p>`;
+    } else {
+      html = html + `<p class="vy-wall" data-wall="${inside.holdings.join("")}">${safeText(inside.holdings.map(wordFor).join(", then "))}</p>`;
     }
-    for (let index = 0; index < inside.holdings.length; index = index + 1) {
-      const code = inside.holdings[index];
-      const label = `${decorativeShapeHtml(code)}<span>Take ${safeText(wordFor(code))}</span>`;
-      html = html + buttonHtml("take", index, label, inside.canTake[index], ` data-holding="${index}" data-shape="${code}"`);
+    html = html + `</section><section class="vy-group"><h3>Knights and ogres</h3><div class="vy-row">`;
+    for (let index = 0; index < inside.knights.length; index = index + 1) {
+      const code = inside.knights[index].shape;
+      let label = "Knight down";
+      let extra = "";
+      if (code !== null) {
+        label = `${decorativeShapeHtml(code)}<span>Take ${safeText(wordFor(code))}</span>`;
+        extra = ` data-holding="${index}" data-shape="${code}"`;
+      } else if (!inside.knights[index].isDown) {
+        label = "Knight waiting for a shape";
+      }
+      html = html + buttonHtml("take", index, label, inside.canTake[index], extra);
+    }
+    for (let index = 0; index < inside.knights.length; index = index + 1) {
+      if (inside.canLeave[index]) {
+        const shapeText = safeText(wordFor(inside.knights[index].shape));
+        html = html + buttonHtml("kill", index, `Leave ${shapeText} for later`, true, "");
+      }
+    }
+    for (let index = 0; index < inside.ogres.length; index = index + 1) {
+      if (inside.ogres[index].isUp || inside.ogres[index].isDown) {
+        let label = `Take down the ${OGRE_PLACES[index]} ogre`;
+        if (inside.ogres[index].isDown) {
+          label = "Ogre down";
+        }
+        html = html + buttonHtml("ogre", index, label, inside.canHitOgre[index], "");
+      }
     }
     html = html + `</div></section>`;
     let handText = "Empty";
@@ -894,11 +928,16 @@ export function play(element, run, { over, done, leave }) {
       let label = `Send to ${PLACE_NAMES[room]}`;
       if (inside.hand !== null && inside.hand.length === 1) {
         label = `Send ${wordFor(inside.hand)} to ${PLACE_NAMES[room]}`;
+      } else if (inside.hand !== null) {
+        label = `Put ${wordFor(inside.hand)} into ${PLACE_NAMES[room]}`;
       }
       html = html + buttonHtml("send", room, safeText(label), inside.canSend[room], "");
     }
-    html = html + buttonHtml("drop", null, "Put it back", inside.hand !== null, "");
-    html = html + `</div></section>`;
+    html = html + `</div>`;
+    if (inside.hand !== null && inside.hand.length === 2) {
+      html = html + `<p class="vy-why">Two shapes in a statue go to nobody. They come back with your knights.</p>`;
+    }
+    html = html + `</section>`;
     html = html + `<section class="vy-group"><h3>Leaving</h3>`;
     html = html + `<p class="vy-received">You've received: ${receivedText(inside)}</p>`;
     if (inside.isExited) {

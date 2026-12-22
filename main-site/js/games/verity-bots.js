@@ -6,15 +6,16 @@
 //
 //   Inside room bot    the "doubles" method: send any shape that is not yours back to
 //                      its owner; give your own shape to each other room once; when you
-//                      have been given both shapes you need, collect them and leave.
+//                      have been given both shapes you need, collect them and leave. Its
+//                      knights and ogres aren't played out: a step takes as long as they would.
 //   Outside dissector  follows the shortest dissection plan for the newest key callout,
 //                      one half per step (full encounter, when nobody is outside).
 //   Ghost bots         a fallen bot calls out the one statue it sees; a living bot carries
 //                      the oldest called Ghost and puts it on the pedestal that was called.
 
 import {
-  botExit, botInterval, dissectBotStep, ghostBotStep, insidePlan, isDissectorBot, isHuman, isLive,
-  moveHolding, roomOf, scheduleBot,
+  botExit, botInterval, dissectBotStep, FIRST_RULES, ghostBotStep, insidePlan, isDissectorBot, isHuman, isLive,
+  moveHolding, returnHand, roomOf, scheduleBot,
 } from "./verity-ops.js";
 
 // A bot that was holding something when a person left (the person's hand) puts it back on the wall.
@@ -22,6 +23,10 @@ function emptyHand(state, room) {
   const inside = state.inside;
   const hand = inside.hand[room];
   if (hand === null) {
+    return;
+  }
+  if (state.rules !== FIRST_RULES) {
+    returnHand(state, room);
     return;
   }
   for (const letter of hand) {

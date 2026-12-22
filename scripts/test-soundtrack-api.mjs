@@ -27,6 +27,8 @@ const { onlyFrames, soundtrackFiles } = await import("../main-site/api/_lib/soun
 const { soundtrackCatalogue } = await import("../main-site/api/_lib/soundtrack-additions.js");
 const { hashToken } = await import("../main-site/api/_lib/auth.js");
 const clipRoute = (await import("../main-site/api/clip.js")).default;
+const orbitRoute = (await import("../main-site/api/orbit-music.js")).default;
+const { gainFor, ORBIT_TRACKS, PART_BYTES } = await import("../main-site/api/_lib/orbit-music.js");
 const imageRoute = (await import("../main-site/api/image.js")).default;
 const adminRoute = (await import("../main-site/api/admin/soundtrack.js")).default;
 
@@ -172,7 +174,8 @@ function answerTable(url, method, options) {
   const filter = url.searchParams.get("track_id");
   let rows = [...database.rows.values()];
   if (filter !== null) {
-    rows = rows.filter((row) => { return `eq.${row.track_id}` === filter; });
+    const wanted = filter.replace(/^eq\./, "").replace(/^in\.\((.*)\)$/, "$1").split(",");
+    rows = rows.filter((row) => { return wanted.includes(row.track_id); });
   }
   if (method === "DELETE") {
     for (const row of rows) {
@@ -189,7 +192,14 @@ function answerTable(url, method, options) {
   }
   const fields = url.searchParams.get("select").split(",");
   return jsonReply(200, rows.map((row) => {
-    return Object.fromEntries(fields.map((field) => { return [field, row[field]]; }));
+    return Object.fromEntries(fields.map((field) => {
+      // "sound_start:offsets->0" is the first of the offsets under another name.
+      const first = /^(\w+):(\w+)->0$/.exec(field);
+      if (first !== null) {
+        return [first[1], row[first[2]][0]];
+      }
+      return [field, row[field]];
+    }));
   }));
 }
 
@@ -431,6 +441,80 @@ await check("tokens: a game may map pictures, clips or both", () => {
   assert.equal(contextForBrowser(null, context), context);
   for (const bad of [pictureToken(PICTURE), "~AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "nonsense", null, "destiny-2-12@47"]) {
     assert.throws(() => { contextFromBrowser(clipHook, { clips: [bad] }); }, (error) => { return error.status === 400 && error.code === "bad_replay"; });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/orbit-music
+// ---------------------------------------------------------------------------
+
+await check("orbit music: the list is real tracks, each once", () => {
+  const known = new Set(TRACKS.map((track) => { return track.id; }));
+  assert.equal(ORBIT_TRACKS.length, 32);
+  assert.equal(new Set(ORBIT_TRACKS).size, ORBIT_TRACKS.length);
+  for (const id of ORBIT_TRACKS) {
+    assert.ok(known.has(id), id);
+  }
+});
+
+await check("orbit music: quiet tracks are turned up and loud ones down", () => {
+  assert.equal(gainFor(Array(30).fill(-24)), 1);
+  assert.ok(gainFor(Array(30).fill(-12)) < 0.3);
+  assert.ok(gainFor(Array(30).fill(-26)) > 1.2);
+  assert.equal(gainFor(Array(30).fill(-90)), 1.5);
+  assert.equal(gainFor([]), 0.5);
+  assert.equal(gainFor(null), 0.5);
+});
+
+await check("orbit music: only orbit tracks, whole and in parts", async () => {
+  const [orbitId, otherOrbitId] = ORBIT_TRACKS;
+  const outsider = TRACKS.find((track) => { return !ORBIT_TRACKS.includes(track.id); }).id;
+  const file = Buffer.alloc(PART_BYTES * 2 + 1234);
+  for (let index = 0; index < file.length; index += 1) {
+    file[index] = (index * 7 + (index >> 12)) & 255;
+  }
+  const rowsBefore = new Map(database.rows);
+  database.rows.clear();
+  assert.deepEqual((await callRoute(orbitRoute, { query: {} })).body, { tracks: [] });
+  const coverBytes = 5000;
+  const row = { offsets: [coverBytes, coverBytes + 9000], duration_ms: 60000, levels: Array(60).fill(-24) };
+  database.storage.set("one/file.mp3", file);
+  database.rows.set(orbitId, { ...row, track_id: orbitId, storage_path: "one/file.mp3", bytes: file.length });
+  database.storage.set("two/file.mp3", file);
+  database.rows.set(outsider, { ...row, track_id: outsider, storage_path: "two/file.mp3", bytes: file.length });
+  const list = (await callRoute(orbitRoute, { query: {} })).body.tracks;
+  assert.equal(list.length, 1, "a track that isn't orbit music is left out");
+  const [track] = list;
+  assert.deepEqual({ id: track.id, parts: track.parts, gain: track.gain, seconds: track.seconds }, { id: orbitId, parts: 2, gain: 1, seconds: 60 });
+  assert.equal(JSON.stringify(list).includes("file.mp3"), false, "nor where the file is kept");
+  const pieces = [];
+  for (let part = 0; part < track.parts; part += 1) {
+    const reply = await callRoute(orbitRoute, { query: { track: track.id, version: track.version, part: String(part) } });
+    assert.equal(reply.status, 200);
+    assert.equal(reply.headers["content-type"], "audio/mpeg");
+    assert.match(reply.headers["cache-control"], /immutable/);
+    pieces.push(reply.body);
+  }
+  assert.ok(Buffer.concat(pieces).equals(file.subarray(coverBytes)), "the parts make the whole sound, without the tags in front");
+  for (const query of [
+    { track: outsider, version: track.version, part: "0" },
+    { track: otherOrbitId, version: track.version, part: "0" },
+    { track: orbitId, version: "nope", part: "0" },
+    { track: orbitId, version: track.version, part: "3" },
+    { track: orbitId, version: track.version, part: "-1" },
+    { track: orbitId, version: track.version, part: "00" },
+    { track: orbitId, version: track.version, part: "0", extra: "1" },
+    { extra: "1" },
+    { track: orbitId, version: track.version },
+    { track: [orbitId, outsider], version: track.version, part: "0" },
+    { track: `${orbitId},${outsider}`, version: track.version, part: "0" },
+  ]) {
+    assert.equal((await callRoute(orbitRoute, { query })).status, 404, JSON.stringify(query));
+  }
+  assert.equal((await callRoute(orbitRoute, { method: "POST", query: {} })).status, 405);
+  database.rows.clear();
+  for (const [id, kept] of rowsBefore) {
+    database.rows.set(id, kept);
   }
 });
 

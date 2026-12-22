@@ -1,17 +1,19 @@
-// Destinillion's layered sound: two music loops from Destiny's orbit, played
-// together quietly under the whole run, and the hum of a jumpship that fades
-// in for each flight and out as the ship arrives. The short effects (tick,
-// correct, arrive and so on) are js/sound.js's.
+// Destinillion's layered sound: Destiny's orbit music, one whole track at a
+// time under the run (js/play/orbit-music.js), and the hum of a jumpship that
+// fades in for each flight and out as the ship arrives. The short effects
+// (tick, correct, arrive and so on) are js/sound.js's.
 //
-// The loops are decoded whole with Web Audio, so they have no gap at the
-// join and fade smoothly on iPhone too (where an <audio> element's volume
-// does nothing). Each file has a little of its own end before the loop and of
+// The hum is a loop, decoded whole with Web Audio, so it has no gap at the
+// join and fades smoothly on iPhone too (where an <audio> element's volume
+// does nothing). Its file has a little of its own end before the loop and of
 // its own start after it, so the join holds even if a browser's MP3 decoder
-// adds a few milliseconds of silence. Without Web Audio they stay quiet.
+// adds a few milliseconds of silence. Without Web Audio both stay quiet.
 //
 // Nothing is fetched until the player turns sound on. Music has its own
 // switch and volume (game_music and music_volume in js/settings.js), and
 // plays only while game sounds are on.
+
+import { createOrbitMusic } from "./orbit-music.js";
 
 // The folder the loops live in.
 const FOLDER = "/sounds/destinillion/";
@@ -19,8 +21,6 @@ const FOLDER = "/sounds/destinillion/";
 // Each loop: its file, the group whose volume it follows, how loud it is (0
 // to 1) before that volume, and the part that repeats, in seconds.
 export const LAYERS = {
-  pad: { file: "music-pad.mp3", group: "music", level: 0.6, loop: [0.25, 86.234] },
-  orbit: { file: "music-view-from-orbit.mp3", group: "music", level: 0.7, loop: [0.25, 49] },
   hum: { file: "flight-hum.mp3", group: "hum", level: 0.9, loop: [0.25, 30.25] },
 };
 
@@ -72,8 +72,8 @@ function fadeTo(context, gain, level, seconds) {
 }
 
 // Makes the layered sound for one run. settings is the site's settings
-// (js/settings.js). testParts (tests only) can give createContext and
-// loadBytes. Returns:
+// (js/settings.js). testParts (tests only) can give createContext, loadBytes
+// and createMusic. Returns:
 //   unlock()            call inside a press, so the browser lets sound play
 //   update(settings)    the settings changed
 //   startFlight(), endFlight()   the hum
@@ -82,13 +82,16 @@ function fadeTo(context, gain, level, seconds) {
 export function createJourneyAudio(settings, testParts) {
   let createContext = createBrowserContext;
   let loadBytes = fetchBytes;
+  let createMusic = createOrbitMusic;
   if (testParts !== undefined && testParts !== null) {
     createContext = testParts.createContext;
     loadBytes = testParts.loadBytes;
+    createMusic = testParts.createMusic;
   }
   let current = settings;
   let context = null;
   let master = null;
+  let music = null;
   const groups = {};
   const started = new Set();
   let isFlying = false;
@@ -143,13 +146,7 @@ export function createJourneyAudio(settings, testParts) {
       level.gain.value = layer.level;
       source.connect(level);
       level.connect(groups[layer.group]);
-      if (layer.group === "music") {
-        groups.music.gain.value = 0;
-      }
       source.start(0, layer.loop[0]);
-      if (layer.group === "music") {
-        fadeTo(context, groups.music, groupLevel("music"), MUSIC_FADE_IN_SECONDS);
-      }
     } catch (error) {
       started.delete(name);
     }
@@ -161,6 +158,32 @@ export function createJourneyAudio(settings, testParts) {
       if (isWanted(LAYERS[name].group)) {
         startLayer(name);
       }
+    }
+  }
+
+  // The first track fades in; the ones after it start as they were made.
+  function fadeMusicIn() {
+    groups.music.gain.cancelScheduledValues(context.currentTime);
+    groups.music.gain.setValueAtTime(0, context.currentTime);
+    fadeTo(context, groups.music, groupLevel("music"), MUSIC_FADE_IN_SECONDS);
+  }
+
+  // Lets the music play while it is wanted and the page shows, and stops it
+  // where it is otherwise. Switched off, it fades before it stops.
+  function settleMusic() {
+    if (music === null || isDisposed) {
+      return;
+    }
+    if (isHidden) {
+      music.setPlaying(false);
+    } else if (isWanted("music")) {
+      music.setPlaying(true);
+    } else {
+      setTimeout(() => {
+        if (!isDisposed && !isWanted("music")) {
+          music.setPlaying(false);
+        }
+      }, MUSIC_CHANGE_SECONDS * 1000);
     }
   }
 
@@ -196,8 +219,10 @@ export function createJourneyAudio(settings, testParts) {
         groups[group].gain.value = groupLevel(group);
         groups[group].connect(master);
       }
+      music = createMusic(context, groups.music, fadeMusicIn);
     }
     settleClock();
+    settleMusic();
     startWanted();
   }
 
@@ -216,6 +241,7 @@ export function createJourneyAudio(settings, testParts) {
     fadeTo(context, groups.music, groupLevel("music"), MUSIC_CHANGE_SECONDS);
     fadeTo(context, groups.hum, groupLevel("hum"), HUM_FADE_IN_SECONDS);
     settleClock();
+    settleMusic();
   }
 
   // The ship sets off, or arrives.
@@ -247,6 +273,7 @@ export function createJourneyAudio(settings, testParts) {
         master.gain.setValueAtTime(0, context.currentTime);
       }
       settleClock();
+      settleMusic();
     },
     dispose() {
       if (isDisposed) {
@@ -256,9 +283,11 @@ export function createJourneyAudio(settings, testParts) {
       if (context === null) {
         return;
       }
+      music.finish();
       fadeTo(context, master, 0, GOODBYE_SECONDS);
       const leaving = context;
       setTimeout(() => {
+        music.dispose();
         leaving.close().catch(() => {});
       }, GOODBYE_SECONDS * 1000 + 100);
     },

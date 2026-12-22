@@ -1098,6 +1098,7 @@ div.dn-reveal p { margin: 0; }
 .dn-overview-note:empty { display: none; }
 .dn-overview-legs { margin: 0; padding-left: 1.6em; display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
 .dn-overview-legs li { font-variant-numeric: tabular-nums; }
+.dn-overview-legs .dn-leg-bonus { list-style: none; }
 @media (forced-colors: active) {
   .dn-route-track { border-color: CanvasText; }
   .dn-route-leg, .dn-route-ship, .dn-route-stop { forced-color-adjust: none; }

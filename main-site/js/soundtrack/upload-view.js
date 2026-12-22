@@ -330,7 +330,7 @@ function frameHtml() {
           <input type="file" data-part="file-input" accept=".mp3,audio/mpeg" multiple hidden>
           <input type="file" data-part="folder-input" webkitdirectory multiple hidden>
         </div>
-        <p class="hint muted">Only MP3s, up to 40 MB each. They're kept private, and players only ever get to hear a few seconds at a time.</p>
+        <p class="hint muted">Only MP3s, up to 40 MB each. Players only get to hear a few seconds at a time, except for Destiny's orbit music, which plays in full in the background of Destinillion.</p>
         <p class="hint" data-part="added-note" role="status"></p>
       </div>
     </section>
@@ -1383,7 +1383,7 @@ function ensureNewSongForm() {
           <label class="field-label" for="stReleaseGame">Game</label>
           <select class="field" id="stReleaseGame" name="release_game"><option value="d2">Destiny 2</option><option value="d1">Destiny 1</option></select>
           <label class="field-label" for="stReleaseYear">Year its soundtrack came out</label>
-          <input class="field" id="stReleaseYear" name="release_year" type="number" inputmode="numeric" min="${FIRST_YEARS.d1}" max="${nextYear}" step="1" aria-describedby="stReleaseYearHint">
+          <input class="field" id="stReleaseYear" name="release_year" type="text" inputmode="numeric" maxlength="8" data-latest="${nextYear}" autocomplete="off" aria-describedby="stReleaseYearHint">
           <p class="hint muted" id="stReleaseYearHint">Leave this empty if there isn't a clear year, and the game won't ask for it.</p>
         </fieldset>
         <label class="field-label" for="stSongComposers">Composers, with commas between them</label>
@@ -1447,8 +1447,8 @@ function newSongProblem(fields, people) {
     }
     const year = yearIn(fields);
     const firstYear = FIRST_YEARS[fields.release_game.value];
-    if (year !== null && (!Number.isInteger(year) || year < firstYear || year > Number(fields.release_year.max))) {
-      return `The year has to be between ${firstYear} and ${fields.release_year.max} for that game.`;
+    if (year !== null && (!Number.isInteger(year) || year < firstYear || year > Number(fields.release_year.dataset.latest))) {
+      return `The year has to be between ${firstYear} and ${fields.release_year.dataset.latest} for that game.`;
     }
   }
   if (people.length === 0) {
@@ -1464,13 +1464,17 @@ function newSongProblem(fields, people) {
 }
 
 // The year in the new song form: null when it was left empty, NaN when it is no
-// number.
+// number. (The box isn't type="number": such a box never says where its cursor
+// is, which js/smooth-caret.js needs.)
 function yearIn(fields) {
-  const field = fields.release_year;
-  if (field.value === "" && !field.validity.badInput) {
+  const text = fields.release_year.value.trim();
+  if (text === "") {
     return null;
   }
-  return field.valueAsNumber;
+  if (!/^\d+$/.test(text)) {
+    return Number.NaN;
+  }
+  return Number(text);
 }
 
 // Where a release goes in a list by year. One without a year goes last.

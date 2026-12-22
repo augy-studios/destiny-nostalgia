@@ -29,6 +29,11 @@ Domain or CC BY 3.0 licence, so it's credited above. `Thunder.mp3` looks like
 a converted web video's audio; the rest have no tags. The owner asked for
 uwuStack's water sounds to be used here, and both games are his.
 
+`catch-exotic.mp3` is not from uwuStack. It is the Exotic engram drop from
+Destiny 2 (Bungie), played when an Exotic fish is caught: 4.0 s, cut from
+https://www.myinstants.com/en/instant/exotic-engram-77857/ (see
+`assets-inbox/sourced/MAPPING.md`).
+
 The cast's whoosh and reel ticks, the bite's gulp and the swamp bubbles are
 synthesised in code (no file).
 
@@ -36,7 +41,7 @@ synthesised in code (no file).
 
 `js/fishing/fishing-sounds.js` also keeps 15 named slots (`SOUND_SLOTS`) for
 sounds that aren't water, such as the catch fanfares (`catch-uncommon.mp3`
-to `catch-exotic.mp3`) and `perfect.mp3`. A slot plays
+to `catch-legendary.mp3`) and `perfect.mp3`. A slot plays
 `main-site/sounds/fishing/<slot>.mp3` once that file exists and its name is
 added to `DELIVERED_SOUNDS` (and to the service worker's `JOURNEY_FILES`). Those
 clips will come from the owner's own kit (`assets-inbox/youtube-kit-fishing`).

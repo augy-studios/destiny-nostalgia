@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createSoundPlayer, SOUND_LEVELS } from "../main-site/js/sound.js";
 import { createJourneyAudio, LAYERS, layerFiles } from "../main-site/js/play/destinillion-audio.js";
+import { createOrbitMusic, RETRY_MILLISECONDS } from "../main-site/js/play/orbit-music.js";
 
 const created = [];
 // Fake audio element that records what is done to it.
@@ -159,8 +160,16 @@ function fakeLoopContext() {
   loopContexts.push(context);
   return context;
 }
+// What the music player was told, in order.
+const musicCalls = [];
+let startMusicFade = null;
 const loopParts = {
   createContext: fakeLoopContext,
+  createMusic: (context, output, onFirstPlay) => {
+    assert.equal(output, context.gains[1], "the music goes through its own volume");
+    startMusicFade = onFirstPlay;
+    return { setPlaying(flag) { musicCalls.push(flag); }, finish() { musicCalls.push("finish"); }, dispose() { musicCalls.push("dispose"); } };
+  },
   loadBytes: async (path) => {
     loopRequests.push(path);
     if (areLoopsMissing) {
@@ -187,8 +196,10 @@ journey.update(loud);
 await settle();
 const [loopContext] = loopContexts;
 const [masterGain, musicGain, humGain] = loopContext.gains;
-assert.equal(loopRequests.length, 3, "both music loops and the hum are fetched once");
-assert.equal(loopContext.sources.length, 3);
+assert.equal(loopRequests.length, 1, "the hum is fetched once");
+assert.equal(loopContext.sources.length, 1);
+assert.equal(musicCalls.at(-1), true, "the music plays");
+startMusicFade();
 for (const loopSource of loopContext.sources) {
   assert.ok(loopSource.loop && loopSource.starts === 1 && loopSource.loopEnd > loopSource.loopStart, "each loops");
 }
@@ -200,12 +211,16 @@ journey.endFlight();
 assert.equal(humGain.gain.value, 0, "and stops as the ship arrives");
 journey.update({ ...loud, game_music: false });
 assert.equal(musicGain.gain.value, 0, "the music has its own switch");
+assert.equal(musicCalls.at(-1), true, "it fades before it stops");
+await new Promise((resolve) => { setTimeout(resolve, 450); });
+assert.equal(musicCalls.at(-1), false, "and then stops where it is");
 journey.startFlight();
 assert.equal(humGain.gain.value, 0.8, "which leaves the hum alone");
 journey.endFlight();
 journey.setHidden(true);
 await settle();
 assert.equal(loopContext.state, "suspended", "a hidden tab is quiet");
+assert.equal(musicCalls.at(-1), false);
 journey.setHidden(false);
 await settle();
 assert.equal(loopContext.state, "running");
@@ -215,7 +230,8 @@ await settle();
 assert.equal(loopContext.state, "suspended", "sound off rests the audio");
 journey.update(loud);
 await settle();
-assert.equal(loopRequests.length, 3, "nothing is fetched twice");
+assert.equal(loopRequests.length, 1, "nothing is fetched twice");
+assert.equal(musicCalls.at(-1), true, "the music goes on after sound is back");
 journey.dispose();
 journey.update(loud);
 assert.equal(masterGain.gain.value, 0, "leaving fades everything out");
@@ -223,16 +239,176 @@ areLoopsMissing = true;
 const patient = createJourneyAudio({ ...loud, game_music: false }, loopParts);
 patient.unlock();
 await settle();
-assert.equal(loopRequests.length, 4, "the music isn't fetched while its switch is off");
+assert.equal(loopRequests.length, 2);
 areLoopsMissing = false;
 patient.unlock();
 await settle();
-assert.equal(loopRequests.length, 5, "a loop that failed is tried again");
+assert.equal(loopRequests.length, 3, "a loop that failed is tried again");
 patient.dispose();
 await new Promise((resolve) => {
   setTimeout(resolve, 1800);
 });
 assert.ok(loopContext.isClosed, "the audio is let go after the fade");
+assert.ok(musicCalls.includes("dispose"));
+
+// The orbit music player itself (js/play/orbit-music.js), with a fake element
+// and a clock that runs when it is told to.
+{
+  const list = ["a", "b", "c", "d", "e"].map((id) => { return { id, version: "1", parts: 1, gain: 0.5, seconds: 200 }; });
+  const waits = [];
+  const asked = [];
+  const broken = new Set();
+  let element = null;
+  const parts = {
+    createElement: () => {
+      element = new EventTarget();
+      element.paused = true;
+      element.plays = 0;
+      element.play = async () => { element.paused = false; element.plays += 1; };
+      element.pause = () => { element.paused = true; };
+      element.removeAttribute = () => {};
+      return element;
+    },
+    loadTracks: async () => { return list; },
+    loadTrack: async (track) => {
+      asked.push(track.id);
+      if (broken.has(track.id)) {
+        throw new Error("missing");
+      }
+      return new Blob(["x"]);
+    },
+    wait: (run, milliseconds) => { waits.push({ run, milliseconds }); },
+  };
+  const context = { createGain: () => { return { gain: { value: 1 }, connect() {} }; }, createMediaElementSource: () => { return { connect() {} }; } };
+  // The track in the element is over.
+  const endTrack = async () => {
+    element.paused = true;
+    element.dispatchEvent(new Event("ended"));
+    await settle();
+  };
+  let fades = 0;
+  const makePlayer = () => { return createOrbitMusic(context, {}, () => { fades += 1; }, parts); };
+
+  // Ten games, each with one track: another each time, and every track once
+  // before any comes back.
+  const opened = [];
+  for (let game = 0; game < 10; game += 1) {
+    const player = makePlayer();
+    player.setPlaying(true);
+    await settle();
+    opened.push(asked.at(-1));
+    player.dispose();
+  }
+  assert.equal(fades, 10, "each game's first track fades in");
+  assert.equal(new Set(opened.slice(0, 5)).size, 5, "every track has a turn");
+  assert.equal(new Set(opened.slice(5)).size, 5);
+  assert.notEqual(opened[4], opened[5], "none plays twice in a row");
+
+  // Within a game: whole tracks with a pause between them.
+  const player = makePlayer();
+  player.setPlaying(true);
+  await settle();
+  const before = asked.length;
+  const playsBefore = element.plays;
+  await endTrack();
+  assert.equal(waits.length, 1);
+  assert.equal(waits[0].milliseconds, 3000, "3 seconds of quiet");
+  assert.equal(asked.length, before + 1, "the next one is fetched if it wasn't yet");
+  assert.equal(element.plays, playsBefore, "but doesn't start yet");
+  waits.pop().run();
+  assert.equal(element.plays, playsBefore + 1, "it starts once the quiet is over");
+  // The next one is fetched before this one is over, once, and waits its turn.
+  const askedBefore = asked.length;
+  const playsNow = element.plays;
+  for (const [currentTime, more] of [[10, 0], [179, 0], [181, 1], [182, 1], [199, 1]]) {
+    element.currentTime = currentTime;
+    element.dispatchEvent(new Event("timeupdate"));
+    await settle();
+    assert.equal(asked.length, askedBefore + more, `at ${currentTime} seconds`);
+  }
+  assert.equal(element.plays, playsNow, "one track at a time");
+  await endTrack();
+  assert.equal(asked.length, askedBefore + 1);
+  waits.pop().run();
+  assert.equal(element.plays, playsNow + 1);
+  // Switched off in the quiet: nothing starts until it is on again.
+  await endTrack();
+  player.setPlaying(false);
+  const playsWhenOff = element.plays;
+  waits.pop().run();
+  assert.equal(element.plays, playsWhenOff);
+  player.setPlaying(true);
+  assert.equal(element.plays, playsWhenOff + 1);
+  // Stopped in the middle of a track, it goes on from there.
+  const fetched = asked.length;
+  player.setPlaying(false);
+  assert.ok(element.paused);
+  player.setPlaying(true);
+  assert.ok(!element.paused);
+  assert.equal(asked.length, fetched);
+  // Nothing loads: it tries again, longer apart each time, and the old track doesn't come back.
+  for (const track of list) {
+    broken.add(track.id);
+  }
+  await endTrack();
+  assert.ok(element.src.startsWith("data:"), "silence is in, not the track that is over");
+  assert.equal(asked.length, fetched + 1);
+  assert.deepEqual(waits.map((wait) => { return wait.milliseconds; }), [3000, RETRY_MILLISECONDS[0]]);
+  waits.shift().run();
+  waits.shift().run();
+  await settle();
+  assert.equal(asked.length, fetched + 2);
+  assert.deepEqual(waits.map((wait) => { return wait.milliseconds; }), [RETRY_MILLISECONDS[1]]);
+  player.setPlaying(false);
+  player.setPlaying(true);
+  await settle();
+  assert.equal(asked.length, fetched + 2, "a press doesn't ask before its time");
+  broken.clear();
+  waits.shift().run();
+  await settle();
+  assert.equal(asked.length, fetched + 3);
+  assert.ok(element.src.startsWith("blob:"), "and it plays again by itself");
+  assert.ok(!element.paused);
+  // Switched off while a track is on its way: the fetch stops, and the track keeps its turn.
+  element.dispatchEvent(new Event("playing"));
+  await endTrack();
+  waits.shift().run();
+  await endTrack();
+  const slow = [];
+  const usual = parts.loadTrack;
+  player.dispose();
+  parts.loadTrack = (track, signal) => {
+    slow.push(track.id);
+    return new Promise((resolve, reject) => { signal.addEventListener("abort", () => { reject(new Error("aborted")); }); });
+  };
+  waits.length = 0;
+  const stopped = makePlayer();
+  stopped.setPlaying(true);
+  await settle();
+  stopped.setPlaying(false);
+  await settle();
+  assert.equal(slow.length, 1);
+  assert.equal(waits.length, 0, "that is no failure");
+  stopped.setPlaying(true);
+  await settle();
+  assert.deepEqual(slow, [slow[0], slow[0]]);
+  // Leaving the game: what plays goes on for its fade, and nothing new starts.
+  stopped.finish();
+  await settle();
+  stopped.setPlaying(true);
+  await settle();
+  assert.equal(slow.length, 2);
+  stopped.dispose();
+  parts.loadTrack = usual;
+  player.dispose();
+  player.setPlaying(true);
+  assert.ok(element.paused, "a game that was left stays quiet");
+  // Nothing uploaded: no music and no error.
+  const silent = createOrbitMusic(context, {}, () => { assert.fail("nothing to play"); }, { ...parts, loadTracks: async () => { return []; } });
+  silent.setPlaying(true);
+  await settle();
+  silent.dispose();
+}
 
 const precacheBlock = serviceWorker.slice(serviceWorker.indexOf("const PRECACHE"), serviceWorker.indexOf("];", serviceWorker.indexOf("const PRECACHE")));
 for (const match of precacheBlock.matchAll(/"(\/sounds\/[^"]+)"/g)) {

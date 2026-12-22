@@ -29,7 +29,7 @@ export default endpoint("POST", async ({ request, body }) => {
     throw new HttpError(400, "bad_display_name", "Display names need 1 to 40 characters.");
   }
   const email = textField(body.email).trim().toLowerCase();
-  if (email.length > 200 || !/^[^\s@,()]+@[^\s@,()]+\.[^\s@,()]+$/.test(email)) {
+  if (email.length > 200 || !/^[^\s@,()]+@[^\s@,().]+(\.[^\s@,().]+)+$/.test(email)) {
     throw new HttpError(400, "bad_email", "That email address doesn't look right.");
   }
   checkPassword(body.password);

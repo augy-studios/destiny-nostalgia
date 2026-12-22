@@ -11,6 +11,7 @@ import { initSettings } from "./settings.js";
 import { initTray, setActiveTab, VIEWS } from "./tray.js";
 import { initRouter, navigate, onPathChange, onRoute, pathForView, routeParts, viewFromPath } from "./router.js";
 import { initSearchSuggest } from "./search-suggest.js";
+import { startSmoothCaret } from "./smooth-caret.js";
 import { preloadPicture, showPictures, startPictureSafetyNet } from "./image-blob.js";
 
 /* Theme modal, per uwuapps-theme.md section 6. */
@@ -423,6 +424,7 @@ function boot() {
   updateThemeButtonIcon();
   buildThemeModal();
   wireModals();
+  startSmoothCaret();
 
   initTray((name) => {
     return showView(name);

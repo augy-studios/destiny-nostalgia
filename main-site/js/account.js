@@ -336,7 +336,9 @@ function signInForm() {
     </form>`;
 }
 
-// The create account form.
+// The create account form. The email box is type="text" with a pattern, not
+// type="email", because an email box never says where its cursor is, which
+// js/smooth-caret.js needs. The pattern matches the check in api/auth/register.js.
 function registerForm() {
   return `
     <form class="stack" data-form="register" autocomplete="on">
@@ -346,7 +348,7 @@ function registerForm() {
       <label class="field-label" for="rgName">Display name</label>
       <input class="field" id="rgName" name="display_name" autocomplete="nickname" required maxlength="40">
       <label class="field-label" for="rgEmail">Email</label>
-      <input class="field" id="rgEmail" name="email" type="email" autocomplete="email" required maxlength="200">
+      <input class="field" id="rgEmail" name="email" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email" required maxlength="200" pattern="\\s*[^\\s@,\\(\\)]+@[^\\s@,\\(\\).]+(\\.[^\\s@,\\(\\).]+)+\\s*" title="An email address, like name@example.com">
       <label class="field-label" for="rgPass">Password</label>
       <input class="field" id="rgPass" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="72" aria-describedby="rgPassHint">
       <p class="hint muted" id="rgPassHint">Use at least 10 characters, mixing letters with numbers or symbols. Or just make it 16 characters or longer. <span id="rgStrength"></span></p>

@@ -1890,11 +1890,18 @@ await check("summaryHtml: See the whole route lists each flight in million km, o
   const own = play.summaryHtml(run);
   assert.ok(own.includes("data-dn-overview"));
   assert.ok(own.includes("dn-overview-dialog"));
-  const items = own.match(/<li>[^<]*<\/li>/g);
-  // The miss flew nothing, so it has no flight.
+  const items = own.match(/<li value="\d+">[^<]*<\/li>/g);
+  // The miss flew nothing, so it has no flight, and its number is left out:
+  // the numbers are the flight log's.
   assert.equal(items.length, 2);
+  assert.ok(items[0].startsWith('<li value="1">'));
+  assert.ok(items[1].startsWith('<li value="3">'));
   assert.ok(items[0].includes(": 0 to 120 million km"));
   assert.ok(items[1].includes(": 120 to 3,420 million km"));
+  // The bonus boost has no number anywhere, so it has none here either.
+  const bonus = { index: 3, total: 3, isBonus: true, isRight: true, tier: null, tierLabel: "", distance: 500, base: 500, answer: "Ace of Spades" };
+  const withBonus = play.summaryHtml({ ...run, destinillion: { ...run.destinillion, reveals: [...reveals, bonus], prompts: [...run.destinillion.prompts, { text: "D", kind: "curated" }] } });
+  assert.ok(withBonus.includes('<li class="dn-leg-bonus">Bonus boost: 3,420 to'));
   assert.equal(own.includes("dn-copy-status"), false);
   const shared = play.summaryHtml(run, { isShared: true });
   for (const part of ["data-dn-overview", "dn-overview-dialog", "data-dn-share"]) {

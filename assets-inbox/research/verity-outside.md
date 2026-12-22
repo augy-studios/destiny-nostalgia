@@ -445,3 +445,11 @@ Here is what the game actually checks:
 3. Token sources: 3 per wave (one each of ●, ■, ▲, in random order). A "heavy" Ogre target must be cleared before the next wave. Picking up a second token makes an unusable fused token, which can only be dumped.
 4. Normal target = mixed complement, labelled as the standard plan. Varied Geometry round 2 = the pure key. Accept any valid key, or show ATP's shape-based key.
 5. Optional Equal Distribution toggle: never dunk the same statue twice in a row.
+
+## Added 22 December 2026
+
+- Knight places: [vaexil.tv's Salvation's Edge guide](https://vaexil.tv/destiny2/guides/raids/salvations-edge)
+  (verified by its author on 30 July 2026) says the outside knights always give the same shape in the same
+  place: left Circle, middle Triangle, right Square. The site owner says the same from playing.
+- The outside statues standing in a half circle (45, 90 and 45 degrees) is on the owner's word: no guide
+  found describes their layout.

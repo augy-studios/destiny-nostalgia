@@ -56,7 +56,7 @@ export const SOUND_SLOTS = {
 // The slots whose own mp3 file (named after the slot) exists in
 // main-site/sounds/fishing/. The water sounds don't need one: they're made
 // from FISHING_RECORDINGS below.
-export const DELIVERED_SOUNDS = [];
+export const DELIVERED_SOUNDS = ["catch-exotic"];
 
 // The folder the sound files live in.
 export const SOUND_FOLDER = "/sounds/fishing/";

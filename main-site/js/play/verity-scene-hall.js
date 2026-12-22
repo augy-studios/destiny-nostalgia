@@ -19,11 +19,23 @@ import { createSceneHost, safeText, shapePictureHtml, SHAPE_WORDS } from "./veri
 // How long a carried Ghost takes to fly to its pedestal.
 const FLY_SECONDS = 0.6;
 
-// The x of statue, knight and pedestal places.
-const STATUE_X = [-3.9, 0, 3.9];
+// The three outside statues stand on a half circle around the knights: the left
+// one 45 degrees round from its left end, the middle one at the far point and
+// the right one 45 degrees from its right end. Each faces the middle.
+const STATUE_RADIUS = 7.4;
+const STATUE_CENTRE_Z = 3.6;
+const STATUE_ANGLES = [-Math.PI / 4, 0, Math.PI / 4];
+
+// Where statue number `index` (0 to 2) stands.
+function statuePosition(THREE, index) {
+  const angle = STATUE_ANGLES[index];
+  return new THREE.Vector3(Math.sin(angle) * STATUE_RADIUS, 0, STATUE_CENTRE_Z - Math.cos(angle) * STATUE_RADIUS);
+}
 
 // How big the three outside statues are drawn.
 const STATUE_SCALE = 1.6;
+
+// The x of the knights, left to right: circle, triangle, square.
 const KNIGHT_X = [-3, 0, 3];
 
 // The two ogres stand between the statues, so they never hide one.
@@ -126,9 +138,11 @@ function buildHallWorld(kit, host, options, container) {
       const entry = outside.statues[index];
       const statue = kit.statueFigure(null, true);
       statue.scale.setScalar(STATUE_SCALE);
-      statue.position.set(STATUE_X[index], 0, -2.4);
+      const place = statuePosition(THREE, index);
+      statue.position.copy(place);
+      statue.rotation.y = -STATUE_ANGLES[index];
       dynamic.add(statue);
-      const hold = statue.userData.hold.clone().multiplyScalar(STATUE_SCALE).add(statue.position);
+      const hold = statue.userData.hold.clone().multiplyScalar(STATUE_SCALE).applyEuler(statue.rotation).add(place);
       placeShape(entry.solid, "solid", hold, 1, !isReduced);
       if (entry.stagedShape !== null) {
         const halo = kit.shapeMesh(entry.stagedShape, "solid");
@@ -149,11 +163,11 @@ function buildHallWorld(kit, host, options, container) {
       labels.push({
         key: "statue" + index,
         html: `<strong>${safeText(SHAPE_WORDS[entry.solid])}</strong>${note}`,
-        position: new THREE.Vector3(STATUE_X[index], 4.75, -2.4),
+        position: new THREE.Vector3(place.x, 4.75, place.z),
         className: "vy-label-name",
       });
       if (outside.canDissect[index]) {
-        picks.push({ position: new THREE.Vector3(STATUE_X[index], 2.2, -2.4), radius: 62, act: "dis", n: index });
+        picks.push({ position: new THREE.Vector3(place.x, 2.2, place.z), radius: 62, act: "dis", n: index });
       }
     }
     for (let index = 0; index < outside.knights.length; index = index + 1) {

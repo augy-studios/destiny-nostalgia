@@ -307,7 +307,8 @@ main:has(#view-replay:not([hidden])) > .view:not(#view-replay) { display: none; 
   color: var(--bar-ink);
   font-size: 0.88rem;
   user-select: text;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  /* background-color, not background: js/smooth-caret.js moves a picture there */
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 .topsearch input::placeholder { color: var(--bar-muted); opacity: 1; }
 .topsearch input:hover { border-color: color-mix(in srgb, var(--bar-ink) 65%, var(--bar-line)); }

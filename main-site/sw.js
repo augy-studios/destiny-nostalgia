@@ -57,10 +57,10 @@
 //    Destinillion's, Oracles' and Verity's sound files are precached: those
 //    games play them through js/sound.js, whose <audio> elements ask for byte
 //    ranges, and soundRange answers ranges from the shell cache only. Fishing's
-//    recordings and Destinillion's music and flight hum are fetched whole for
-//    Web Audio, so they can live here.
+//    recordings and Destinillion's flight hum are fetched whole for Web Audio,
+//    so they can live here.
 
-const VERSION = "destinycorridors-v81";
+const VERSION = "destinycorridors-v82";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -115,6 +115,7 @@ const PRECACHE = [
   "/js/app.js",
   "/js/api.js",
   "/js/ui.js",
+  "/js/smooth-caret.js",
   "/js/icons.js",
   "/js/theme.js",
   "/js/settings.js",
@@ -172,6 +173,7 @@ const PRECACHE = [
   "/js/play/timeline.js",
   "/js/play/destinillion.js",
   "/js/play/destinillion-audio.js",
+  "/js/play/orbit-music.js",
   "/js/play/destinillion-bodies.js",
   "/js/play/destinillion-journey.js",
   "/js/play/name-combo.js",
@@ -372,16 +374,16 @@ const JOURNEY_FILES = new Set([
   // (screen.js names them). Like everything here, a changed file gets a new
   // name.
   "/sounds/fishing/bank-thud.mp3",
+  "/sounds/fishing/catch-exotic.mp3",
   "/sounds/fishing/rain.mp3",
   "/sounds/fishing/splash.mp3",
   "/sounds/fishing/storm.mp3",
   "/sounds/fishing/thunder-clap.mp3",
   "/sounds/fishing/water-lap.mp3",
-  // Destinillion's music and flight hum (about 2 MB), kept once it has been
-  // played with sound on (js/play/destinillion-audio.js names them).
+  // Destinillion's flight hum, kept once it has been played with sound on
+  // (js/play/destinillion-audio.js names it). Its music is streamed from
+  // /api/orbit-music and needs a connection.
   "/sounds/destinillion/flight-hum.mp3",
-  "/sounds/destinillion/music-pad.mp3",
-  "/sounds/destinillion/music-view-from-orbit.mp3",
   "/images/destinillion/space/earth_1024.webp",
   "/images/destinillion/space/earth_2048.webp",
   "/images/destinillion/space/earth_clouds_1024.webp",

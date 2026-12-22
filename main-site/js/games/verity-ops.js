@@ -44,6 +44,11 @@ export const ROUND_MILLISECONDS = 210000;
 export const REVIVE_MILLISECONDS = 60000;
 export const EVENT_A_SENDS = 6;
 export const KNIGHTS_PER_WAVE = 3;
+// How many knights an inside room has at a time.
+export const INSIDE_KNIGHTS = 2;
+// The shape each outside knight drops: left, middle, right. It is the same every wave.
+// Under the old rules they came in a random order, drawn as `waves`.
+export const KNIGHT_SHAPES = ["C", "T", "S"];
 // Once a wave's knights are down, this many ogres are up; with both of them down the
 // next knights come.
 export const OGRES_PER_WAVE = 2;
@@ -57,6 +62,13 @@ export const BOT_CARRY_STEP = 2500;
 export const BOT_KEY_DELAY = 3000;
 export const MIN_ACTION_GAP_MILLISECONDS = 60;
 export const ROUND_COUNT = 3;
+// Which rules a round plays by: the `v` of its "go" move. Logs from before 22 December 2026
+// have none and still replay by the first rules, where the outside knights came in a random
+// order, a room could leave before the others had their shapes, a bot gave each room its
+// shape only once (so a room that sent its shapes on could be stuck for good), and an inside
+// room had a knight for every shape, no ogres and a "drop" move to put shapes back.
+export const FIRST_RULES = 1;
+export const CURRENT_RULES = 2;
 export const WAVE_COUNT = 20;
 export const MAX_ACTION_TIME_MILLISECONDS = 7200000;
 export const MAX_CALLOUTS = 20;
@@ -71,11 +83,11 @@ export const MODE_FULL = "full";
 export const MAX_PLAYERS = { dissect: 3, inside: 3, ghosts: 6, full: 3 };
 
 // Every code that the view's exitBlock or hint can hold (the screen writes one friendly line each).
-export const EXIT_BLOCK_CODES = ["needReceive", "needCollect", "needClear", "waitEvent", "waitOutside"];
+export const EXIT_BLOCK_CODES = ["needReceive", "needCollect", "needClear", "waitPairs", "waitEvent", "waitOutside"];
 export const HINT_CODES = [
   "readStatues", "gatherToOwner", "giveOwn", "collect", "leave", "dropHand", "waitTeam", "waitEvent",
   "waitOutside", "waitKey", "findKnight", "hitOgre", "pickShape", "dissect", "dump", "carry",
-  "deposit", "callOut", "waitRevive", "waitCall", "waitReceive",
+  "deposit", "callOut", "waitRevive", "waitCall", "waitReceive", "waitPairs", "waitShapes", "sendRound", "sendBack", "leaveShape",
 ];
 
 // ---------------------------------------------------------------------------
@@ -408,11 +420,20 @@ export function scheduleOneBot(state, guardian, time) {
 function makeInside(data) {
   const holdings = [];
   for (let room = 0; room < 3; room += 1) {
-    holdings.push([{ s: data.key[room], o: -1 }, { s: data.deal[room], o: -1 }]);
+    // `s` the shape, `o` the room that sent it, `a` its place in the order they arrived.
+    holdings.push([{ s: data.key[room], o: -1, a: 0 }, { s: data.deal[room], o: -1, a: 1 }]);
   }
   return {
     holdings,
+    arrivals: 2,
     hand: filled(3, null),
+    // Where the shapes in each hand came from, to put back when two go into a statue.
+    handFrom: [[], [], []],
+    // Which of a room's two knights are down, and which of its two ogres still stand.
+    knightsDown: [filled(INSIDE_KNIGHTS, false), filled(INSIDE_KNIGHTS, false), filled(INSIDE_KNIGHTS, false)],
+    ogres: [filled(OGRES_PER_WAVE, true), filled(OGRES_PER_WAVE, true), filled(OGRES_PER_WAVE, true)],
+    // The shapes (by `a`) a room left on the floor. They come back with its next knights.
+    left: [[], [], []],
     received: [[], [], []],
     exited: filled(3, false),
     sends: filled(3, 0),
@@ -443,8 +464,9 @@ function makeOutside(data) {
   };
 }
 
-// Starts the round the state is in at `time` (the "go" move).
-export function startRound(state, time) {
+// Starts the round the state is in at `time` (the "go" move), by the given rules.
+export function startRound(state, time, rules = CURRENT_RULES) {
+  state.rules = rules;
   const data = roundData(state);
   const mode = state.fixed.mode;
   state.startedAt = time;
@@ -570,6 +592,55 @@ export function hasReceivedBoth(state, room) {
   return othersLeft;
 }
 
+// Every shape a room has, on its wall and in the hand, as a sorted string such as "CT".
+export function roomLetters(state, room) {
+  let letters = holdingLetters(state, room);
+  if (state.inside.hand[room] !== null) {
+    letters += state.inside.hand[room];
+  }
+  return letters.split("").sort().join("");
+}
+
+// True when a room has exactly its two shapes, both sent by the others, or has left.
+function isRoomReady(state, room) {
+  if (state.inside.exited[room]) {
+    return true;
+  }
+  return hasReceivedBoth(state, room) && roomLetters(state, room) === needOf(roundData(state).key[room]);
+}
+
+// Nobody leaves until every room is ready. The shapes come out even, so whoever is still
+// inside then always has their own two and can never be left without.
+function isEverybodyReady(state) {
+  return [0, 1, 2].every((room) => {
+    return isRoomReady(state, room);
+  });
+}
+
+// True when a room should pass a shape that isn't its own on: it was never sent one (its own
+// deal doesn't count), or it has one too many.
+export function shouldPassOn(state, room, shape) {
+  const count = roomLetters(state, room).split(shape).length - 1;
+  return count > 1 || !state.inside.received[room].includes(shape);
+}
+
+// The first other room still inside that has none of a shape, or -1.
+function roomWithout(state, room, shape) {
+  return [0, 1, 2].findIndex((other) => {
+    return other !== room && !state.inside.exited[other] && !roomLetters(state, other).includes(shape);
+  });
+}
+
+// The room a shape should be sent to: its owner's, or for your own shape (or one whose owner
+// has left) a room that has none. -1 when nobody needs it.
+export function sendTargetOf(state, room, shape) {
+  const owner = roundData(state).key.indexOf(shape);
+  if (owner !== room && !state.inside.exited[owner]) {
+    return owner;
+  }
+  return roomWithout(state, room, shape);
+}
+
 // The first reason (a code) a room may not leave yet, or null when it may.
 export function exitBlockOf(state, room) {
   const data = roundData(state);
@@ -577,6 +648,12 @@ export function exitBlockOf(state, room) {
   const need = needOf(data.key[room]);
   if (!hasReceivedBoth(state, room)) {
     return "needReceive";
+  }
+  if (state.rules !== FIRST_RULES) {
+    const letters = roomLetters(state, room);
+    if (!letters.includes(need[0]) || !letters.includes(need[1])) {
+      return "needReceive";
+    }
   }
   if (inside.hand[room] !== need) {
     return "needCollect";
@@ -591,6 +668,9 @@ export function exitBlockOf(state, room) {
     if (state.outside.statues[room] !== need) {
       return "waitOutside";
     }
+  }
+  if (state.rules !== FIRST_RULES && !isEverybodyReady(state)) {
+    return "waitPairs";
   }
   return null;
 }
@@ -620,9 +700,15 @@ export function insidePlan(state, room) {
         return { kind: "wait", code: "waitOutside" };
       }
     }
+    if (state.rules !== FIRST_RULES && !isEverybodyReady(state)) {
+      return { kind: "wait", code: "waitPairs" };
+    }
     return { kind: "exit" };
   }
   const holdings = inside.holdings[room];
+  if (state.rules !== FIRST_RULES) {
+    return sharingPlan(state, room);
+  }
   for (let index = 0; index < holdings.length; index += 1) {
     const shape = holdings[index].s;
     if (shape !== data.key[room]) {
@@ -644,12 +730,144 @@ export function insidePlan(state, room) {
   return { kind: "wait", code: "waitTeam" };
 }
 
+// The two knights of a room: { index, isDown }. Those still up hold the room's oldest shapes
+// in the order they came; index is the shape's place in the room's holdings, or -1 for a
+// knight that is down or waits for a shape to arrive.
+export function insideKnights(state, room) {
+  const inside = state.inside;
+  const ready = [];
+  inside.holdings[room].forEach((holding, index) => {
+    if (!inside.left[room].includes(holding.a)) {
+      ready.push(index);
+    }
+  });
+  return inside.knightsDown[room].map((isDown) => {
+    if (isDown || ready.length === 0) {
+      return { index: -1, isDown };
+    }
+    return { index: ready.shift(), isDown };
+  });
+}
+
+// True when both of a room's knights are down, which brings its ogres.
+export function hasInsideOgres(state, room) {
+  return state.inside.knightsDown[room].every(Boolean);
+}
+
+// The room's knights come again, with two fresh ogres to follow them.
+function startInsideWave(state, room) {
+  state.inside.knightsDown[room] = filled(INSIDE_KNIGHTS, false);
+  state.inside.ogres[room] = filled(OGRES_PER_WAVE, true);
+  state.inside.left[room] = [];
+}
+
+// Gives the shapes in a hand back to the room's knights, in the order they first came.
+export function returnHand(state, room) {
+  const inside = state.inside;
+  inside.holdings[room].push(...inside.handFrom[room]);
+  inside.holdings[room].sort((first, second) => {
+    return first.a - second.a;
+  });
+  inside.handFrom[room] = [];
+  inside.hand[room] = null;
+  startInsideWave(state, room);
+}
+
+// Takes down one of a room's knights and picks up its shape. A second shape makes a solid.
+function takeFromKnight(state, room, side) {
+  const inside = state.inside;
+  const hand = inside.hand[room];
+  if (!isIndex(side, INSIDE_KNIGHTS) || (hand !== null && hand.length > 1)) {
+    return false;
+  }
+  const { index } = insideKnights(state, room)[side];
+  if (index < 0) {
+    return false;
+  }
+  const taken = inside.holdings[room].splice(index, 1)[0];
+  inside.knightsDown[room][side] = true;
+  inside.handFrom[room].push(taken);
+  if (hand === null) {
+    inside.hand[room] = taken.s;
+  } else {
+    inside.hand[room] = solidOf(hand, taken.s);
+  }
+  return true;
+}
+
+// Takes down one of a room's knights and leaves its shape, which the next knights bring back.
+// Not the only shape there: the other knight would have nothing to be beaten for.
+function leaveShape(state, room, side) {
+  if (!isIndex(side, INSIDE_KNIGHTS) || state.inside.holdings[room].length < 2) {
+    return false;
+  }
+  const { index } = insideKnights(state, room)[side];
+  if (index < 0) {
+    return false;
+  }
+  state.inside.left[room].push(state.inside.holdings[room][index].a);
+  state.inside.knightsDown[room][side] = true;
+  return true;
+}
+
+// Takes down one of a room's ogres. With both down the knights come again.
+function beatInsideOgre(state, room, number) {
+  const ogres = state.inside.ogres[room];
+  if (!hasInsideOgres(state, room) || !isIndex(number, OGRES_PER_WAVE) || !ogres[number]) {
+    return false;
+  }
+  ogres[number] = false;
+  if (!ogres.some(Boolean)) {
+    startInsideWave(state, room);
+  }
+  return true;
+}
+
+// True when a room has a shape on its wall that it should send somewhere.
+export function hasShapeToSend(state, room, shapes) {
+  const own = roundData(state).key[room];
+  return shapes.some((shape) => {
+    if (shape !== own && !shouldPassOn(state, room, shape)) {
+      return false;
+    }
+    return sendTargetOf(state, room, shape) >= 0;
+  });
+}
+
+// The plan of a room that isn't ready yet: pass on shapes that belong to somebody else, then
+// give your own to whoever has none, as often as it takes.
+function sharingPlan(state, room) {
+  const data = roundData(state);
+  const inside = state.inside;
+  const holdings = inside.holdings[room];
+  for (let index = 0; index < holdings.length; index += 1) {
+    const shape = holdings[index].s;
+    if (shape !== data.key[room] && shouldPassOn(state, room, shape)) {
+      const target = sendTargetOf(state, room, shape);
+      if (target >= 0) {
+        return { kind: "gather", index, target };
+      }
+    }
+  }
+  const ownIndex = holdings.findIndex((holding) => {
+    return holding.s === data.key[room];
+  });
+  if (ownIndex >= 0) {
+    const target = roomWithout(state, room, data.key[room]);
+    if (target >= 0) {
+      return { kind: "give", index: ownIndex, target };
+    }
+  }
+  return { kind: "wait", code: "waitShapes" };
+}
+
 // Puts a shape on another room's wall. Counts it as received when it is not that room's own shape.
 // The sixth send of the full encounter starts the first Ghost event.
 function deliver(state, room, target, shape, time) {
   const inside = state.inside;
   const data = roundData(state);
-  inside.holdings[target].push({ s: shape, o: room });
+  inside.holdings[target].push({ s: shape, o: room, a: inside.arrivals });
+  inside.arrivals += 1;
   if (shape !== data.key[target] && !inside.received[target].includes(shape)) {
     inside.received[target].push(shape);
   }
@@ -697,7 +915,10 @@ export function botExit(state, room, time) {
 // ---------------------------------------------------------------------------
 
 // The shapes of the knight wave that is up now.
-function currentWave(state) {
+export function currentWave(state) {
+  if (state.rules !== FIRST_RULES) {
+    return KNIGHT_SHAPES;
+  }
   const data = roundData(state);
   return data.waves[state.outside.waveCount % WAVE_COUNT];
 }
@@ -974,14 +1195,21 @@ export function ghostBotStep(state, guardian, time) {
 // when the move was legal (the state has changed), false when it was not (the
 // state may be left half changed, so give this a copy). Every key an action may
 // hold:  k kind, t time, g guardian, n index, s statue/room, h guardian,
-// p pedestal, c callout text.
+// p pedestal, c callout text, v rules.
 export function performAction(state, action, time) {
   const kind = action.k;
   if (kind === "go") {
     if (state.phase !== "intro") {
       return false;
     }
-    startRound(state, time);
+    if (action.v === undefined) {
+      startRound(state, time, FIRST_RULES);
+      return true;
+    }
+    if (action.v !== CURRENT_RULES) {
+      return false;
+    }
+    startRound(state, time, CURRENT_RULES);
     return true;
   }
   if (kind === "w") {
@@ -995,6 +1223,9 @@ export function performAction(state, action, time) {
     return false;
   }
   if (kind === "take" || kind === "send" || kind === "drop" || kind === "exit" || kind === "key") {
+    return performInside(state, action, time);
+  }
+  if ((kind === "ogre" || kind === "kill") && state.rules !== FIRST_RULES && state.inside !== null && roomOf(state, action.g) >= 0) {
     return performInside(state, action, time);
   }
   if (kind === "kill" || kind === "ogre" || kind === "pick" || kind === "dis" || kind === "dump") {
@@ -1023,7 +1254,7 @@ function performLeave(state, action, time) {
   return true;
 }
 
-// Moves inside the rooms: take, send, drop, exit, key.
+// Moves inside the rooms: take, kill, ogre, send, drop (first rules only), exit, key.
 function performInside(state, action, time) {
   const room = roomOf(state, action.g);
   const inside = state.inside;
@@ -1042,6 +1273,29 @@ function performInside(state, action, time) {
     return false;
   }
   const hand = inside.hand[room];
+  if (state.rules !== FIRST_RULES) {
+    if (kind === "take") {
+      return takeFromKnight(state, room, action.n);
+    }
+    if (kind === "kill") {
+      return leaveShape(state, room, action.n);
+    }
+    if (kind === "ogre") {
+      return beatInsideOgre(state, room, action.n);
+    }
+    if (kind === "drop") {
+      return false;
+    }
+    if (kind === "send" && hand !== null && hand.length === 2) {
+      // Two shapes in a statue go to nobody: they come back with the knights.
+      if (!isIndex(action.s, 3)) {
+        return false;
+      }
+      returnHand(state, room);
+      inside.drops[room] += 1;
+      return true;
+    }
+  }
   if (kind === "take") {
     if (!isIndex(action.n, inside.holdings[room].length) || (hand !== null && hand.length > 1)) {
       return false;
@@ -1059,6 +1313,10 @@ function performInside(state, action, time) {
       return false;
     }
     inside.hand[room] = null;
+    inside.handFrom[room] = [];
+    if (state.rules !== FIRST_RULES && hand === roundData(state).key[room]) {
+      inside.given[room][action.s] = true;
+    }
     deliver(state, room, action.s, hand, time);
     return true;
   }
@@ -1076,7 +1334,10 @@ function performInside(state, action, time) {
   // exit
   const block = exitBlockOf(state, room);
   if (block !== null) {
-    inside.blocked[room] += 1;
+    // Waiting for the others isn't a mistake, so it costs nothing.
+    if (block !== "waitPairs") {
+      inside.blocked[room] += 1;
+    }
     return true;
   }
   leaveRoom(state, room, time);

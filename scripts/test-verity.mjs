@@ -15,11 +15,13 @@ import { HttpError } from "../main-site/api/_lib/http.js";
 import { GAMES, sharedContext } from "../main-site/js/games/index.js";
 import verityDissect, {
   advanceTo, autoAction, BOT_CALL_DELAY, BOT_KEY_DELAY, checkStampedLog, describeAction, EVENT_A_SENDS, EXIT_BLOCK_CODES,
-  HINT_CODES, MIN_ACTION_GAP_MILLISECONDS, OGRES_PER_WAVE, REVIVE_MILLISECONDS, ROUND_MILLISECONDS, soloRoleOf, verityFull, verityGhosts,
+  HINT_CODES, MIN_ACTION_GAP_MILLISECONDS, KNIGHT_SHAPES, OGRES_PER_WAVE, REVIVE_MILLISECONDS, ROUND_MILLISECONDS, soloRoleOf, verityFull, verityGhosts,
   verityInside, viewFor, SHAPES,
 } from "../main-site/js/games/verity.js";
 import { allKeys, dissectPlan, isSolved, minimumSwaps, needOf, solidOf, SOLID_NAMES } from "../main-site/js/games/verity-shapes.js";
-import { CALLOUT_READ_MILLISECONDS, cloneState, jitter, keyText, latestKey, startRound } from "../main-site/js/games/verity-ops.js";
+import {
+  CALLOUT_READ_MILLISECONDS, cloneState, hasInsideOgres, insideKnights, jitter, keyText, latestKey, sendTargetOf, shouldPassOn, startRound,
+} from "../main-site/js/games/verity-ops.js";
 import { BOT_NAMES, GUARDIAN_COLOURS, iconUrl, LOOKS } from "../main-site/js/games/verity-looks.js";
 
 let passed = 0;
@@ -111,6 +113,16 @@ function makeTable(definition, roundChanges, seedNumber) {
     must(guardian, action) {
       assert.equal(table.act(guardian, action), true, `${JSON.stringify(action)} by ${guardian} was refused`);
     },
+    // Takes the oldest shape in somebody's inside room, after its ogres if they are there.
+    takeOldest(guardian) {
+      const room = session.state.fixed.rounds[session.state.round].insideTeam.indexOf(guardian);
+      if (hasInsideOgres(session.state, room)) {
+        table.must(guardian, { k: "ogre", n: 0 });
+        table.must(guardian, { k: "ogre", n: 1 });
+      }
+      const side = insideKnights(session.state, room).findIndex((knight) => { return knight.index === 0; });
+      table.must(guardian, { k: "take", n: side });
+    },
     // Takes a move that must be refused.
     refuse(guardian, action) {
       const before = session.log.length;
@@ -120,6 +132,10 @@ function makeTable(definition, roundChanges, seedNumber) {
     get state() { return session.state; },
     // Starts round one.
     start() {
+      table.must(0, { k: "go", v: 2 });
+    },
+    // Starts round one as a log from before 22 December 2026 does.
+    startByFirstRules() {
       table.must(0, { k: "go" });
     },
     // Makes sure the key has been called (nobody outside may dissect before): waits for the
@@ -170,57 +186,83 @@ function insideMove(view, memory) {
     if (inside.canExit) {
       return { k: "exit" };
     }
+    if (inside.exitBlock.startsWith("need")) {
+      return { k: "send", s: room };
+    }
     return null;
   }
-  const holdingText = inside.holdings.slice().sort().join("");
-  let handText = "";
-  if (hand !== null) {
-    handText = hand;
-  }
+  const upShapes = inside.knights.map((knight) => { return knight.shape; });
+  const ogre = inside.canHitOgre.indexOf(true);
   const hasBoth = inside.received.includes(need[0]) && inside.received.includes(need[1]);
-  const together = (holdingText + handText).split("").sort().join("");
-  if (hasBoth && together === need) {
-    return { k: "take", n: 0 };
-  }
+  let together = inside.holdings.join("");
   if (hand !== null) {
+    together += hand;
+  }
+  if (hasBoth && together.split("").sort().join("") === need) {
+    if (ogre >= 0) {
+      return { k: "ogre", n: ogre };
+    }
+    return { k: "take", n: upShapes.findIndex((shape) => { return shape !== null; }) };
+  }
+  const nextFor = () => {
+    return [0, 1, 2].find((other) => {
+      const mate = inside.teammates.find((candidate) => { return candidate.room === other; });
+      return other !== room && !memory.given.has(other) && !mate.isExited;
+    });
+  };
+  if (hand !== null) {
+    let target = inside.statues.findIndex((statue) => { return statue.shape === hand; });
     if (hand === own) {
-      for (let other = 0; other < 3; other += 1) {
-        const isExited = inside.teammates.find((mate) => { return mate.room === other; });
-        if (other !== room && !memory.given.has(other) && !(isExited && isExited.isExited)) {
-          memory.given.add(other);
-          return { k: "send", s: other };
-        }
+      target = nextFor();
+      if (inside.sendTo !== null) {
+        target = inside.sendTo;
       }
+      if (target === undefined) {
+        return null;
+      }
+      memory.given.add(target);
+    }
+    if (!inside.canSend[target]) {
+      target = inside.canSend.indexOf(true);
+    }
+    if (target < 0) {
       return null;
     }
-    const owner = inside.statues.findIndex((statue) => { return statue.shape === hand; });
-    if (inside.canSend[owner]) {
-      return { k: "send", s: owner };
+    return { k: "send", s: target };
+  }
+  // What is on the wall and should go: everything but one of each shape that was sent here.
+  const kept = new Set();
+  const isToGo = inside.holdings.map((letter) => {
+    if (letter === own) {
+      // There are two of each shape, so somebody else is short of this one.
+      return true;
     }
+    if (inside.received.includes(letter) && !kept.has(letter)) {
+      kept.add(letter);
+      return false;
+    }
+    return true;
+  });
+  if (!isToGo.includes(true)) {
     return null;
   }
-  const kept = new Set();
-  for (let index = 0; index < inside.holdings.length; index += 1) {
-    const letter = inside.holdings[index];
-    if (letter !== own) {
-      if (inside.received.includes(letter) && !kept.has(letter)) {
-        kept.add(letter);
-      } else {
-        return { k: "take", n: index };
-      }
-    }
+  if (ogre >= 0) {
+    return { k: "ogre", n: ogre };
   }
-  for (let index = 0; index < inside.holdings.length; index += 1) {
-    if (inside.holdings[index] === own) {
-      for (let other = 0; other < 3; other += 1) {
-        const mate = inside.teammates.find((candidate) => { return candidate.room === other; });
-        if (other !== room && !memory.given.has(other) && !mate.isExited) {
-          return { k: "take", n: index };
-        }
-      }
-    }
+  // The knights hold the oldest shapes, left before right. A shape to keep that is in the way
+  // is left for the next knights, or sent on too when that isn't enough, and comes back later.
+  const upSides = [0, 1].filter((side) => { return upShapes[side] !== null; });
+  if (upSides.length === 0) {
+    return null;
   }
-  return null;
+  const ready = upSides.find((side) => { return isToGo[inside.knights[side].index]; });
+  if (ready !== undefined) {
+    return { k: "take", n: ready };
+  }
+  if (isToGo.slice(0, 2).includes(true)) {
+    return { k: "kill", n: upSides[0] };
+  }
+  return { k: "take", n: upSides[0] };
 }
 
 // The move in a Ghost event, or null.
@@ -326,7 +368,7 @@ function playOut(definition, seed, options) {
       break;
     }
     if (session.state.phase === "intro") {
-      assert.equal(session.act({ k: "go", t: box.now, g: session.state.humans[0] }), true);
+      assert.equal(session.act({ k: "go", v: 2, t: box.now, g: session.state.humans[0] }), true);
       continue;
     }
     for (const guardian of session.state.humans) {
@@ -567,9 +609,8 @@ function fetchShape(table, guardian, shape) {
       table.must(guardian, { k: "pick", n: floorItem.n });
       return floorItem.n;
     }
-    const wave = table.state.fixed.rounds[0].waves[outside.waveCount % 20];
-    const index = outside.knights.findIndex((isAlive, position) => { return isAlive && wave[position] === shape; });
-    if (index >= 0) {
+    const index = KNIGHT_SHAPES.indexOf(shape);
+    if (outside.knights[index]) {
       table.must(guardian, { k: "kill", n: index });
       continue;
     }
@@ -720,6 +761,35 @@ check("floor items keep their ids when another item is picked; two ogres bring t
   table.refuse(0, { k: "ogre" });
 });
 
+check("the outside knights are circle, triangle, square from left to right, in every wave", () => {
+  const table = makeTable(verityDissect, roundFor("CST", "CST", "TSC"));
+  table.start();
+  for (let wave = 0; wave < 4; wave += 1) {
+    assert.deepEqual(viewFor(table.state, 0, table.state.t).outside.knights.map((knight) => { return knight.shape; }), ["C", "T", "S"]);
+    for (const [index, shape] of KNIGHT_SHAPES.entries()) {
+      table.must(0, { k: "kill", n: index });
+      assert.deepEqual(table.state.outside.floor.at(-1), { n: wave * 3 + index, s: shape });
+    }
+    table.must(0, { k: "ogre", n: 0 });
+    table.must(0, { k: "ogre", n: 1 });
+  }
+});
+
+check("an older log's knights keep their random order, so old replays and score links hold", () => {
+  const table = makeTable(verityDissect, roundFor("CST", "CST", "TSC"));
+  table.startByFirstRules();
+  const waves = table.state.fixed.rounds[0].waves;
+  for (const wave of [0, 1]) {
+    for (const index of [0, 1, 2]) {
+      table.must(0, { k: "kill", n: index });
+      assert.equal(table.state.outside.floor.at(-1).s, waves[wave][index]);
+    }
+    table.must(0, { k: "ogre", n: 0 });
+    table.must(0, { k: "ogre", n: 1 });
+    assert.deepEqual(viewFor(table.state, 0, table.state.t).outside.knights.map((knight) => { return knight.shape; }), waves[wave + 1]);
+  }
+});
+
 check("an older log's one ogre (no n) still takes three hits, so old replays and score links hold", () => {
   const table = makeTable(verityDissect, roundFor("CST", "CST", "TSC"));
   table.start();
@@ -791,8 +861,8 @@ check("inside: nothing received yet, so leaving is refused with a reason and cos
 check("the greedy trap: a hand full of shapes that look right is refused when nothing was received", () => {
   const table = makeTable(verityInside, roundFor("CST", "CST", "CST"));
   table.start();
-  table.must(0, { k: "take", n: 0 });
-  table.must(0, { k: "take", n: 0 });
+  table.takeOldest(0);
+  table.takeOldest(0);
   assert.equal(table.state.inside.hand[0], "CC");
   const view = viewFor(table.state, 0, table.box.now);
   assert.equal(view.inside.exitBlock, "needReceive");
@@ -809,8 +879,8 @@ check("inside: the last room can leave holding its own dealt shape once the othe
   inside.holdings = [[], [], [{ s: "C", o: 0 }, { s: "S", o: 2 }]];
   inside.received = [["S", "T"], ["C", "T"], ["C"]];
   assert.equal(viewFor(table.state, 2, table.box.now).inside.exitBlock, "needCollect");
-  table.must(2, { k: "take", n: 0 });
-  table.must(2, { k: "take", n: 0 });
+  table.takeOldest(2);
+  table.takeOldest(2);
   assert.equal(viewFor(table.state, 2, table.box.now).inside.exitBlock, null);
   table.must(2, { k: "exit" });
   assert.ok(table.state.results.some((result) => { return result !== null && result.o === "won"; }));
@@ -825,39 +895,58 @@ check("inside: the received rule still applies while another room is inside", ()
   assert.equal(viewFor(table.state, 2, table.box.now).inside.exitBlock, "needReceive");
 });
 
-check("exit rule steps: needReceive, then needCollect, then needClear, then it lets you go", () => {
+check("exit rule steps: needReceive, then needCollect, then needClear, then waitPairs, then it lets you go", () => {
   const table = makeTable(verityInside, roundFor("CST", "CST", "CST"));
   table.start();
   const blockOf = () => { return viewFor(table.state, 0, table.box.now).inside.exitBlock; };
   // Room 1 holds [S, S]; room 2 holds [T, T]. Both send one to room 0 (where C is its own shape).
-  table.must(1, { k: "take", n: 0 });
+  table.takeOldest(1);
   table.must(1, { k: "send", s: 0 });
   assert.equal(blockOf(), "needReceive");
-  table.must(2, { k: "take", n: 0 });
+  table.takeOldest(2);
   table.must(2, { k: "send", s: 0 });
   assert.deepEqual(table.state.inside.received[0].slice().sort(), ["S", "T"]);
   assert.equal(blockOf(), "needCollect");
   table.must(0, { k: "exit" });
   assert.equal(table.state.inside.blocked[0], 1);
   // Collect S and T while two Cs are still on the wall: that is a third shape, so no.
-  table.must(0, { k: "take", n: 2 });
-  table.must(0, { k: "take", n: 2 });
+  const wall = table.state.inside.holdings[0];
+  wall.push(...wall.splice(0, 2));
+  assert.equal(wall.map((holding) => { return holding.s; }).join(""), "STCC");
+  table.takeOldest(0);
+  table.takeOldest(0);
   assert.equal(table.state.inside.hand[0], "ST");
   assert.equal(blockOf(), "needClear");
   table.must(0, { k: "exit" });
   assert.equal(table.state.inside.exited[0], false);
   assert.equal(table.state.inside.blocked[0], 2);
-  // Put it back, send the Cs away, collect again, and leave.
-  table.must(0, { k: "drop" });
+  // Two shapes in a statue reach nobody: they come back, in the order they first came.
+  const before = [1, 2].map((room) => { return table.state.inside.holdings[room].length; });
+  assert.equal(viewFor(table.state, 0, table.box.now).hint, "sendBack");
+  table.must(0, { k: "send", s: 1 });
+  assert.deepEqual([1, 2].map((room) => { return table.state.inside.holdings[room].length; }), before);
+  assert.equal(table.state.inside.holdings[0].map((holding) => { return holding.s; }).join(""), "CCST");
+  // Send the Cs away, collect again, and leave.
   assert.equal(table.state.inside.drops[0], 1);
   assert.equal(table.state.inside.hand[0], null);
-  table.must(0, { k: "take", n: 0 });
+  table.takeOldest(0);
   table.must(0, { k: "send", s: 1 });
-  table.must(0, { k: "take", n: 0 });
+  table.takeOldest(0);
   table.must(0, { k: "send", s: 2 });
-  table.must(0, { k: "take", n: 0 });
-  table.must(0, { k: "take", n: 0 });
+  table.takeOldest(0);
+  table.takeOldest(0);
   assert.equal(table.state.inside.hand[0], "ST");
+  // Rooms 1 and 2 still owe each other a shape: nobody leaves, and trying costs nothing.
+  assert.equal(blockOf(), "waitPairs");
+  assert.equal(viewFor(table.state, 0, table.box.now).hint, "waitPairs");
+  table.must(0, { k: "exit" });
+  assert.equal(table.state.inside.exited[0], false);
+  assert.equal(table.state.inside.blocked[0], 2);
+  table.takeOldest(1);
+  table.must(1, { k: "send", s: 2 });
+  assert.equal(blockOf(), "waitPairs");
+  table.takeOldest(2);
+  table.must(2, { k: "send", s: 1 });
   assert.equal(blockOf(), null);
   table.must(0, { k: "exit" });
   assert.equal(table.state.inside.exited[0], true);
@@ -869,15 +958,17 @@ check("a room cannot send a shape to itself or to a room that has left, nor take
   const table = makeTable(verityInside, roundFor("CST", "CST", "CST"));
   table.start();
   table.refuse(0, { k: "send", s: 1 });
-  table.must(0, { k: "take", n: 0 });
+  table.takeOldest(0);
   table.refuse(0, { k: "send", s: 0 });
   table.refuse(0, { k: "send", s: 3 });
   table.refuse(0, { k: "send", s: -1 });
-  table.must(0, { k: "take", n: 0 });
-  table.refuse(0, { k: "take", n: 0 });
-  table.refuse(0, { k: "send", s: 1 });
-  table.must(0, { k: "drop" });
+  table.takeOldest(0);
+  table.refuse(0, { k: "take", n: 1 });
   table.refuse(0, { k: "drop" });
+  table.refuse(0, { k: "send", s: 3 });
+  table.must(0, { k: "send", s: 0 });
+  assert.equal(table.state.inside.hand[0], null);
+  assert.equal(table.state.inside.sends[0], 0);
   table.refuse(0, { k: "take", n: 5 });
   table.refuse(0, { k: "take", n: 1.5 });
 });
@@ -886,10 +977,10 @@ check("a shape sent to the room it belongs to is not 'received', but any other s
   const table = makeTable(verityInside, roundFor("CST", "TCS", "CST"));
   table.start();
   // Room 0 (key C) holds [C, T]; room 1 (key S) holds [S, C]; room 2 (key T) holds [T, S].
-  table.must(0, { k: "take", n: 0 });
+  table.takeOldest(0);
   table.must(0, { k: "send", s: 1 });
   assert.deepEqual(table.state.inside.received[1], ["C"]);
-  table.must(0, { k: "take", n: 0 });
+  table.takeOldest(0);
   table.must(0, { k: "send", s: 2 });
   assert.deepEqual(table.state.inside.received[2], [], "T is room 2's own shape");
   assert.equal(table.state.inside.holdings[2].length, 3);
@@ -945,21 +1036,178 @@ check("a person playing the doubles method in any room finishes with two bots, f
   assert.equal(finished, 108);
 });
 
+// One step for a person in a room who does what the hint says.
+function followHint(session, box, guardian) {
+  const state = advanceTo(session.state, box.now);
+  if (state.phase !== "play") {
+    return;
+  }
+  const room = state.fixed.rounds[state.round].insideTeam.indexOf(guardian);
+  const own = state.fixed.rounds[state.round].key[room];
+  const { hint, inside } = viewFor(state, guardian, box.now);
+  const act = (move) => { assert.equal(session.act({ ...move, t: box.now, g: guardian }), true, `${hint} ${JSON.stringify(move)}`); };
+  const takeWhere = (isRight) => {
+    act({ k: "take", n: inside.knights.findIndex((knight) => { return knight.shape !== null && isRight(knight.shape); }) });
+  };
+  if (hint === "leave") {
+    act({ k: "exit" });
+  } else if (hint === "sendBack") {
+    act({ k: "send", s: room });
+  } else if (hint === "leaveShape") {
+    act({ k: "kill", n: inside.canLeave.indexOf(true) });
+  } else if (hint === "hitOgre") {
+    act({ k: "ogre", n: inside.canHitOgre.indexOf(true) });
+  } else if (hint === "collect") {
+    takeWhere(() => { return true; });
+  } else if (hint === "giveOwn") {
+    if (inside.hand === null) {
+      takeWhere((shape) => { return shape === own; });
+    } else {
+      act({ k: "send", s: sendTargetOf(state, room, own) });
+    }
+  } else if (hint === "gatherToOwner" || hint === "sendRound") {
+    if (inside.hand === null) {
+      takeWhere((shape) => { return shape !== own && (hint === "sendRound" || shouldPassOn(state, room, shape)); });
+    } else {
+      let target = sendTargetOf(state, room, inside.hand);
+      if (target < 0) {
+        // Nobody needs it, so it goes to anybody who is still in and comes back.
+        target = inside.canSend.indexOf(true);
+      }
+      act({ k: "send", s: target });
+    }
+  } else {
+    assert.ok(["waitShapes", "waitPairs", "waitTeam"].includes(hint), hint);
+  }
+}
+
+check("inside: two knights at a time with the oldest shapes, then two ogres, then the knights again", () => {
+  const table = makeTable(verityInside, roundFor("CST", "TCS", "CST"));
+  table.start();
+  const shapesUp = () => { return viewFor(table.state, 0, table.box.now).inside.knights.map((knight) => { return knight.shape; }); };
+  table.takeOldest(1);
+  table.must(1, { k: "send", s: 0 });
+  table.takeOldest(2);
+  table.must(2, { k: "send", s: 0 });
+  assert.equal(table.state.inside.holdings[0].map((holding) => { return holding.s; }).join(""), "CTST");
+  assert.deepEqual(shapesUp(), ["C", "T"], "only two of the four shapes");
+  table.refuse(0, { k: "ogre", n: 0 });
+  table.must(0, { k: "take", n: 0 });
+  table.refuse(0, { k: "take", n: 0 });
+  table.must(0, { k: "send", s: 1 });
+  assert.deepEqual(shapesUp(), [null, "T"], "a knight that is down stays down");
+  table.must(0, { k: "take", n: 1 });
+  table.must(0, { k: "send", s: 2 });
+  assert.deepEqual(viewFor(table.state, 0, table.box.now).inside.ogres.map((ogre) => { return ogre.isUp; }), [true, true]);
+  table.refuse(0, { k: "take", n: 0 });
+  table.must(0, { k: "ogre", n: 1 });
+  table.refuse(0, { k: "ogre", n: 1 });
+  table.refuse(0, { k: "take", n: 0 });
+  table.must(0, { k: "ogre", n: 0 });
+  assert.deepEqual(shapesUp(), ["S", "T"], "the next two, in the order they came");
+  // One that is left on the floor comes back with the next knights, in the same place.
+  table.must(0, { k: "kill", n: 0 });
+  assert.deepEqual(shapesUp(), [null, "T"]);
+  assert.equal(table.state.inside.hand[0], null);
+  table.must(0, { k: "kill", n: 1 });
+  table.must(0, { k: "ogre", n: 0 });
+  table.must(0, { k: "ogre", n: 1 });
+  assert.deepEqual(shapesUp(), ["S", "T"]);
+});
+
+check("outside: two people can do half a swap each, and a third can do the next one", () => {
+  const table = fullTable();
+  table.waitForKey();
+  const statues = table.state.outside.statues.slice();
+  const halfAt = (guardian, statue, shape) => {
+    table.state.outside.hands[guardian] = shape;
+    table.must(guardian, { k: "dis", s: statue });
+  };
+  halfAt(3, 0, statues[0][0]);
+  assert.deepEqual(table.state.outside.statues, statues);
+  const other = [1, 2].find((statue) => { return statues[statue].split("").some((shape) => { return shape !== statues[0][0]; }); });
+  const shape = statues[other].split("").find((letter) => { return letter !== statues[0][0]; });
+  halfAt(4, other, shape);
+  assert.notDeepEqual(table.state.outside.statues, statues);
+  assert.equal(table.state.outside.staged, null);
+  halfAt(5, 0, table.state.outside.statues[0][0]);
+  assert.notEqual(table.state.outside.staged, null);
+});
+
+check("no dead end: whatever a person sends away, the round can still be won, alone or with others", () => {
+  let wins = 0;
+  for (let number = 1; number <= 240; number += 1) {
+    const names = [[], ["A", "B"], ["A", "B", "C"]][number % 3];
+    const seed = seedFromNumber("VI", number * 101);
+    let context = {};
+    if (names.length > 0) {
+      context = verityInside.coop.contextFor(names);
+    }
+    const box = { now: 0 };
+    const session = new GameSession(verityInside, seed, context, { clock: () => { return box.now; } });
+    session.act({ k: "go", v: 2, t: 0, g: 0 });
+    let dice = number;
+    const roll = (sides) => { dice = (dice * 1103515245 + 12345) % 2147483648; return Math.floor(dice / 65536) % sides; };
+    // A minute and a half of nonsense, then playing by the hints.
+    while (session.state.phase === "play" && session.state.round === 0 && box.now < 200000) {
+      box.now += 100 + roll(400);
+      const auto = autoAction(session.state, box.now);
+      if (auto) {
+        session.act(auto);
+      }
+      for (const guardian of session.state.humans) {
+        if (session.state.phase !== "play" || session.state.round !== 0) {
+          break;
+        }
+        if (box.now < 90000) {
+          const move = [{ k: "take", n: roll(2) }, { k: "send", s: roll(3) }, { k: "send", s: roll(3) }, { k: "ogre", n: roll(2) }, { k: "ogre", n: roll(2) }, { k: "kill", n: roll(2) }, { k: "exit" }][roll(7)];
+          session.act({ ...move, t: box.now, g: guardian });
+        } else {
+          followHint(session, box, guardian);
+        }
+      }
+    }
+    assert.equal(session.state.results[0].o, "won", `game ${number}`);
+    wins += 1;
+  }
+  assert.equal(wins, 240);
+});
+
+check("a person who sends both of their shapes on is given them again, and nobody leaves without them", () => {
+  const { started } = botsOnly(verityInside, { ...roundFor("CST", "CST", "CST"), insideTeam: [0, 1, 2] });
+  const state = { ...started, humans: [1] };
+  const later = cloneState(state);
+  // Room 1 has had both of its shapes and sent them back to their owners.
+  later.inside.received = [["S", "T"], ["C", "T"], ["C", "S"]];
+  later.inside.given = [[true, true, true], [true, true, true], [true, true, true]];
+  later.inside.holdings = [[{ s: "S", o: 1, a: 6 }, { s: "T", o: 2, a: 7 }, { s: "C", o: 1, a: 8 }], [], [{ s: "C", o: 0, a: 9 }, { s: "S", o: 1, a: 10 }, { s: "T", o: 1, a: 11 }]];
+  const seen = viewFor(later, 1, later.t);
+  assert.equal(seen.inside.exitBlock, "needReceive");
+  assert.equal(seen.hint, "waitShapes");
+  const end = advanceTo(later, later.t + 20000);
+  assert.deepEqual(end.inside.exited, [true, false, true]);
+  assert.equal(end.inside.holdings[1].map((holding) => { return holding.s; }).sort().join(""), "CT");
+  assert.equal(viewFor(end, 1, end.t).hint, "collect");
+  // By the first rules that was the end of the run, and an old log still says so.
+  const old = advanceTo({ ...later, rules: 1 }, later.t + 20000);
+  assert.deepEqual(old.inside.holdings[1], []);
+});
+
 check("the 6-send rotation (every room gives its shape to both others) lets everybody leave", () => {
   const table = makeTable(verityInside, roundFor("CST", "CST", "CST"));
   table.start();
   for (let room = 0; room < 3; room += 1) {
     for (let other = 0; other < 3; other += 1) {
       if (other !== room) {
-        table.must(room, { k: "take", n: 0 });
+        table.takeOldest(room);
         table.must(room, { k: "send", s: other });
       }
     }
   }
   assert.equal(table.state.inside.sendsTotal, 6);
   for (let room = 0; room < 3; room += 1) {
-    table.must(room, { k: "take", n: 0 });
-    table.must(room, { k: "take", n: 0 });
+    table.takeOldest(room);
+    table.takeOldest(room);
     table.must(room, { k: "exit" });
   }
   assert.equal(table.state.results[0].o, "won");
@@ -973,18 +1221,18 @@ check("inside score: each refused exit and each drop costs 100, and sends over t
   for (let room = 0; room < 3; room += 1) {
     for (let other = 0; other < 3; other += 1) {
       if (other !== room) {
-        table.must(room, { k: "take", n: 0 });
+        table.takeOldest(room);
         table.must(room, { k: "send", s: other });
       }
     }
   }
   for (let room = 0; room < 3; room += 1) {
-    table.must(room, { k: "take", n: 0 });
-    table.must(room, { k: "take", n: 0 });
+    table.takeOldest(room);
+    table.takeOldest(room);
   }
-  table.must(0, { k: "drop" });
-  table.must(0, { k: "take", n: 0 });
-  table.must(0, { k: "take", n: 0 });
+  table.must(0, { k: "send", s: 2 });
+  table.takeOldest(0);
+  table.takeOldest(0);
   for (let room = 0; room < 3; room += 1) {
     table.must(room, { k: "exit" });
   }
@@ -1146,28 +1394,28 @@ check("full: exit is refused before the first Ghost event, and the 6th inside se
   const table = fullTable();
   assert.equal(table.state.phase, "play");
   // Room 0 gets S and T, gives both its Cs: after 4 sends it holds exactly S and T.
-  table.must(1, { k: "take", n: 0 });
+  table.takeOldest(1);
   table.must(1, { k: "send", s: 0 });
-  table.must(2, { k: "take", n: 0 });
+  table.takeOldest(2);
   table.must(2, { k: "send", s: 0 });
-  table.must(0, { k: "take", n: 0 });
+  table.takeOldest(0);
   table.must(0, { k: "send", s: 1 });
-  table.must(0, { k: "take", n: 0 });
+  table.takeOldest(0);
   table.must(0, { k: "send", s: 2 });
   assert.equal(table.state.inside.sendsTotal, 4);
-  table.must(0, { k: "take", n: 0 });
-  table.must(0, { k: "take", n: 0 });
+  table.takeOldest(0);
+  table.takeOldest(0);
   assert.equal(table.state.inside.hand[0], "ST");
   assert.equal(viewFor(table.state, 0, table.box.now).inside.exitBlock, "waitEvent");
   table.must(0, { k: "exit" });
   assert.equal(table.state.inside.exited[0], false);
   assert.equal(table.state.inside.blocked[0], 1);
   // Room 1 gives its other S to room 2 and room 2 gives its other T to room 1: 6 sends in all.
-  table.must(1, { k: "take", n: 0 });
+  table.takeOldest(1);
   assert.equal(table.state.phase, "play");
   table.must(1, { k: "send", s: 2 });
   assert.equal(table.state.phase, "play");
-  table.must(2, { k: "take", n: 0 });
+  table.takeOldest(2);
   table.must(2, { k: "send", s: 1 });
   assert.equal(table.state.inside.sendsTotal, EVENT_A_SENDS);
   assert.equal(table.state.phase, "eventA");
@@ -1179,7 +1427,7 @@ check("full: during the first Ghost event the inside team cannot move, the outsi
   for (let room = 0; room < 3; room += 1) {
     for (let other = 0; other < 3; other += 1) {
       if (other !== room) {
-        table.must(room, { k: "take", n: 0 });
+        table.takeOldest(room);
         table.must(room, { k: "send", s: other });
       }
     }
@@ -1216,7 +1464,7 @@ check("full: after the event a room leaves only once its own outside statue matc
   for (let room = 0; room < 3; room += 1) {
     for (let other = 0; other < 3; other += 1) {
       if (other !== room) {
-        table.must(room, { k: "take", n: 0 });
+        table.takeOldest(room);
         table.must(room, { k: "send", s: other });
       }
     }
@@ -1231,8 +1479,8 @@ check("full: after the event a room leaves only once its own outside statue matc
     table.must(3 + index, { k: "dep", p: ghost.pedestalOf[ghost.dead[index]] });
   }
   for (let room = 0; room < 3; room += 1) {
-    table.must(room, { k: "take", n: 0 });
-    table.must(room, { k: "take", n: 0 });
+    table.takeOldest(room);
+    table.takeOldest(room);
   }
   assert.equal(viewFor(table.state, 0, table.box.now).inside.exitBlock, "waitOutside");
   table.must(0, { k: "exit" });
@@ -1330,7 +1578,7 @@ check("full: a wrong key from the inside makes the bots build the wrong statues,
   const wrongKey = allKeys().find((candidate) => { return candidate !== key; });
   const box = { now: 0 };
   const session = new GameSession(verityFull, seed, context, { clock: () => { return box.now; } });
-  session.act({ k: "go", t: 0, g: 0 });
+  session.act({ k: "go", v: 2, t: 0, g: 0 });
   box.now = 500;
   assert.equal(session.act({ k: "key", c: wrongKey, t: 500, g: 0 }), true);
   box.now = 60000;
@@ -1431,7 +1679,7 @@ check("co-op: a person who leaves is replaced by a bot with the host's bot move,
   const seed = seedFromNumber("VI", 777);
   const session = new GameSession(verityInside, seed, context, { clock: () => { return box.now; } });
   const memories = {};
-  assert.equal(session.act({ k: "go", t: 0, g: 0 }), true);
+  assert.equal(session.act({ k: "go", v: 2, t: 0, g: 0 }), true);
   box.now = 300;
   assert.equal(session.act({ k: "bot", h: 0, t: 300, g: 0 }), false, "the host cannot leave");
   assert.equal(session.act({ k: "bot", h: 2, t: 300, g: 1 }), false, "only the host may hand over");
@@ -1506,7 +1754,7 @@ check("views: every hint and exit block code is one the screen is told about", (
       const box = { now: 0 };
       const session = new GameSession(game, seedFromNumber(game.code, number * 37), {}, { clock: () => { return box.now; } });
       const hintMemory = { given: new Set(), isLead: true, hasCalledKey: false };
-      session.act({ k: "go", t: 0, g: 0 });
+      session.act({ k: "go", v: 2, t: 0, g: 0 });
       for (let tick = 1; tick < 400; tick += 1) {
         box.now = tick * 200;
         const auto = autoAction(session.state, box.now);
@@ -1649,13 +1897,13 @@ check("the full encounter's views split by role: inside sees rooms, outside sees
 check("a move needs a whole-number stamp that does not go back, and only a person may make it", () => {
   const table = makeTable(verityInside, roundFor("CST", "CST", "CST"));
   const state = table.state;
-  const base = { k: "go", t: 0, g: 0 };
+  const base = { k: "go", v: 2, t: 0, g: 0 };
   assert.equal(verityInside.validAction(state, base), true);
   assert.equal(verityInside.validAction(state, { ...base, t: 1.5 }), false);
   assert.equal(verityInside.validAction(state, { ...base, t: -1 }), false);
   assert.equal(verityInside.validAction(state, { ...base, t: 7200001 }), false);
   assert.equal(verityInside.validAction(state, { ...base, t: "0" }), false);
-  assert.equal(verityInside.validAction(state, { k: "go", g: 0 }), false);
+  assert.equal(verityInside.validAction(state, { k: "go", v: 2, g: 0 }), false);
   assert.equal(verityInside.validAction(state, { ...base, g: 9 }), false);
   assert.equal(verityInside.validAction(state, { ...base, g: "0" }), false);
   assert.equal(verityInside.validAction(state, { ...base, k: "fly" }), false);
@@ -1663,14 +1911,14 @@ check("a move needs a whole-number stamp that does not go back, and only a perso
   assert.equal(verityInside.validAction(state, "go"), false);
   assert.equal(verityInside.validAction(state, [1]), false);
   table.start();
-  assert.equal(verityInside.validAction(table.state, { k: "go", t: 5000, g: 0 }), false);
+  assert.equal(verityInside.validAction(table.state, { k: "go", v: 2, t: 5000, g: 0 }), false);
   assert.equal(verityInside.validAction(table.state, { k: "take", n: 0, t: table.state.t - 1, g: 0 }), false);
 });
 
 check("a solo run: only guardian 0 is a person, the others are bots and cannot move", () => {
   const state = setupState(verityInside, seedFromNumber("VI", 17), {});
-  assert.equal(verityInside.validAction(state, { k: "go", t: 0, g: 1 }), false);
-  assert.equal(verityInside.validAction(state, { k: "go", t: 0, g: 0 }), true);
+  assert.equal(verityInside.validAction(state, { k: "go", v: 2, t: 0, g: 1 }), false);
+  assert.equal(verityInside.validAction(state, { k: "go", v: 2, t: 0, g: 0 }), true);
 });
 
 check("a move less than the minimum gap after the same guardian's last move is refused", () => {
@@ -1689,7 +1937,7 @@ check("autoAction writes a 'w' move exactly when a timer, bot or phase changes t
   const box = { now: 0 };
   const session = new GameSession(verityInside, seed, {}, { clock: () => { return box.now; } });
   assert.equal(autoAction(session.state, 100), null);
-  session.act({ k: "go", t: 0, g: 0 });
+  session.act({ k: "go", v: 2, t: 0, g: 0 });
   assert.equal(autoAction(session.state, 100), null);
   assert.deepEqual(autoAction(session.state, ROUND_MILLISECONDS + 5), { k: "w", t: ROUND_MILLISECONDS + 5, g: 0 });
   assert.equal(autoAction(session.state, 50), null, "never a time before the state's own");
@@ -1697,7 +1945,7 @@ check("autoAction writes a 'w' move exactly when a timer, bot or phase changes t
 
 check("describeAction has words for every kind of move", () => {
   const kinds = [
-    { k: "go" }, { k: "w" }, { k: "bot", h: 1 }, { k: "take", n: 0 }, { k: "send", s: 1 }, { k: "drop" }, { k: "exit" },
+    { k: "go", v: 2 }, { k: "w" }, { k: "bot", h: 1 }, { k: "take", n: 0 }, { k: "send", s: 1 }, { k: "drop" }, { k: "exit" },
     { k: "key", c: "CST" }, { k: "kill", n: 0 }, { k: "ogre" }, { k: "ogre", n: 1 }, { k: "pick", n: 3 }, { k: "dis", s: 2 }, { k: "dump" },
     { k: "carry", h: 2 }, { k: "dep", p: 4 }, { k: "call", h: 1, p: 2 },
   ];
@@ -1734,11 +1982,11 @@ function shortLog(setupContext, makeMoves) {
 
 check("checkVerityRun refuses a moved stamp (409 stamp) and accepts an honest log", () => {
   const { log, seed } = shortLog({}, (session, box) => {
-    session.act({ k: "go", t: 0, g: 0 });
+    session.act({ k: "go", v: 2, t: 0, g: 0 });
     box.now = 500;
     session.act({ k: "take", n: 0, t: 500, g: 0 });
     box.now = 900;
-    session.act({ k: "take", n: 0, t: 900, g: 0 });
+    session.act({ k: "take", n: 1, t: 900, g: 0 });
   });
   const honest = evaluate(verityInside, seed, {}, log, { isStrict: true });
   assert.equal(checkStampedLog(honest.traceResult), null);
@@ -1757,11 +2005,11 @@ check("checkVerityRun refuses a moved stamp (409 stamp) and accepts an honest lo
 
 check("checkVerityRun refuses stamps 60 ms apart whose log entries are 10 ms apart (409 too_fast)", () => {
   const { log, seed } = shortLog({}, (session, box) => {
-    session.act({ k: "go", t: 0, g: 0 });
+    session.act({ k: "go", v: 2, t: 0, g: 0 });
     box.now = 100;
     session.act({ k: "take", n: 0, t: 100, g: 0 });
     box.now = 160;
-    session.act({ k: "take", n: 0, t: 160, g: 0 });
+    session.act({ k: "take", n: 1, t: 160, g: 0 });
   });
   const squeezed = log.map((entry) => { return [entry[0], entry[1], { ...entry[2] }]; });
   squeezed[1][0] = 200;
@@ -1771,7 +2019,7 @@ check("checkVerityRun refuses stamps 60 ms apart whose log entries are 10 ms apa
   assert.throws(() => { return checkVerityRun(verityInside, trace.traceResult); }, (error) => { return error.status === 409 && error.code === "too_fast"; });
   // Time-only "w" moves close together are fine.
   const waits = shortLog({}, (session, box) => {
-    session.act({ k: "go", t: 0, g: 0 });
+    session.act({ k: "go", v: 2, t: 0, g: 0 });
     box.now = 100;
     session.act({ k: "w", t: 100, g: 0 });
     box.now = 105;
@@ -1783,14 +2031,14 @@ check("checkVerityRun refuses stamps 60 ms apart whose log entries are 10 ms apa
 check("checkVerityRun refuses a run with more than one person, or with a bot move (co-op is never ranked)", () => {
   const context = verityInside.coop.contextFor(["Ada", "Bo"]);
   const { log, seed } = shortLog(context, (session, box) => {
-    session.act({ k: "go", t: 0, g: 0 });
+    session.act({ k: "go", v: 2, t: 0, g: 0 });
     box.now = 300;
   });
   const trace = evaluate(verityInside, seed, context, log, { isStrict: true });
   assert.equal(checkStampedLog(trace.traceResult).code, "coop");
   assert.throws(() => { return checkVerityRun(verityInside, trace.traceResult); }, (error) => { return error.status === 409 && error.code === "coop"; });
   const withBot = shortLog(context, (session, box) => {
-    session.act({ k: "go", t: 0, g: 0 });
+    session.act({ k: "go", v: 2, t: 0, g: 0 });
     box.now = 300;
     session.act({ k: "bot", h: 1, t: 300, g: 0 });
   });
@@ -1798,7 +2046,7 @@ check("checkVerityRun refuses a run with more than one person, or with a bot mov
   assert.equal(checkStampedLog(botTrace.traceResult).code, "coop");
   assert.equal(setupState(verityInside, seedFromNumber("VI", 1), {}).humans.length, 1);
   const solo = shortLog({}, (session) => {
-    assert.equal(session.act({ k: "go", t: 0, g: 0 }), true);
+    assert.equal(session.act({ k: "go", v: 2, t: 0, g: 0 }), true);
     assert.equal(session.act({ k: "bot", h: 1, t: 300, g: 0 }), false, "a solo run has no one to hand over");
   });
   assert.equal(solo.log.length, 1);
@@ -1807,11 +2055,11 @@ check("checkVerityRun refuses a run with more than one person, or with a bot mov
 check("a log from a changed game does not judge: a forged move that breaks the exit rule is refused by the judge", () => {
   const seed = seedFromNumber("VI", 2468);
   const state = setupState(verityInside, seed, {});
-  const forged = [[0, "a", { k: "go", t: 0, g: 0 }], [500, "a", { k: "exit", t: 500, g: 0 }]];
+  const forged = [[0, "a", { k: "go", v: 2, t: 0, g: 0 }], [500, "a", { k: "exit", t: 500, g: 0 }]];
   const trace = evaluate(verityInside, seed, {}, forged, { isStrict: true });
   assert.equal(trace.traceResult.frames[2].state.inside.blocked[state.fixed.rounds[0].insideTeam.indexOf(0)], 1);
   assert.throws(() => { return judge(verityInside, seed, {}, forged, 1000); }, (error) => { return error.status === 400 && error.code === "unfinished"; });
-  const impossible = [[0, "a", { k: "go", t: 0, g: 0 }], [500, "a", { k: "dis", s: 0, t: 500, g: 0 }]];
+  const impossible = [[0, "a", { k: "go", v: 2, t: 0, g: 0 }], [500, "a", { k: "dis", s: 0, t: 500, g: 0 }]];
   assert.throws(() => { return judge(verityInside, seed, {}, impossible, 1000); }, (error) => { return error.status === 400 && error.code === "bad_action"; });
 });
 
@@ -1824,15 +2072,15 @@ check("seeds from the picker are not mixed up: each Verity game rejects another 
 check("a forged Ghosts log that puts a Ghost down before anyone called it is refused by the judge", () => {
   const seed = seedWithRole(verityGhosts, "survivor");
   const state = setupState(verityGhosts, seed, {});
-  const ghost = advanceTo(verityGhosts.apply(state, { k: "go", t: 0, g: 0 }), 10).ghost;
+  const ghost = advanceTo(verityGhosts.apply(state, { k: "go", v: 2, t: 0, g: 0 }), 10).ghost;
   const carried = ghost.lying[0];
   const pedestal = ghost.pedestalOf[carried];
-  const forged = [[0, "a", { k: "go", t: 0, g: 0 }], [60, "a", { k: "carry", h: carried, t: 60, g: 0 }], [120, "a", { k: "dep", p: pedestal, t: 120, g: 0 }]];
+  const forged = [[0, "a", { k: "go", v: 2, t: 0, g: 0 }], [60, "a", { k: "carry", h: carried, t: 60, g: 0 }], [120, "a", { k: "dep", p: pedestal, t: 120, g: 0 }]];
   assert.throws(() => { return judge(verityGhosts, seed, {}, forged, 1000); }, (error) => { return error.status === 400 && error.code === "bad_action"; });
   // The same Ghost may go down once its callout has been up long enough to read.
   const box = { now: 0 };
   const session = new GameSession(verityGhosts, seed, {}, { clock: () => { return box.now; } });
-  assert.equal(session.act({ k: "go", t: 0, g: 0 }), true);
+  assert.equal(session.act({ k: "go", v: 2, t: 0, g: 0 }), true);
   box.now = 60;
   assert.equal(session.act({ k: "carry", h: carried, t: 60, g: 0 }), true);
   box.now = 120;
@@ -1858,10 +2106,10 @@ check("a forged Dissect log that dissects before the key was called is refused b
   const seed = seedFromNumber("VD", 4242);
   const state = setupState(verityDissect, seed, {});
   const data = state.fixed.rounds[0];
-  const shape = data.waves[0][0];
+  const shape = KNIGHT_SHAPES[0];
   const statue = data.statues.findIndex((solid) => { return solid.includes(shape); });
   const forged = [
-    [0, "a", { k: "go", t: 0, g: 0 }], [60, "a", { k: "kill", n: 0, t: 60, g: 0 }], [120, "a", { k: "pick", n: 0, t: 120, g: 0 }],
+    [0, "a", { k: "go", v: 2, t: 0, g: 0 }], [60, "a", { k: "kill", n: 0, t: 60, g: 0 }], [120, "a", { k: "pick", n: 0, t: 120, g: 0 }],
     [180, "a", { k: "dis", s: statue, t: 180, g: 0 }],
   ];
   assert.throws(() => { return judge(verityDissect, seed, {}, forged, 1000); }, (error) => { return error.status === 400 && error.code === "bad_action"; });
@@ -1876,7 +2124,7 @@ check("a forged Dissect log that dissects before the key was called is refused b
 check("checkVerityRun refuses a round's go logged long after its stamp (409 stamp)", () => {
   const { log, seed } = shortLog({}, (session, box) => {
     box.now = 200;
-    session.act({ k: "go", t: 200, g: 0 });
+    session.act({ k: "go", v: 2, t: 200, g: 0 });
     box.now = 900;
     session.act({ k: "take", n: 0, t: 900, g: 0 });
   });
@@ -1889,18 +2137,20 @@ check("checkVerityRun refuses a round's go logged long after its stamp (409 stam
   assert.equal(checkStampedLog(trace.traceResult).code, "stamp");
 });
 
-check("inside: the right shape made from your own deal says to put it back and wait for the team", () => {
+check("inside: the right shape made from your own deal says to put it back into a statue", () => {
   const table = makeTable(verityInside, roundFor("CST", "TCS", "CST"));
   table.start();
-  table.must(1, { k: "take", n: 0 });
+  table.takeOldest(1);
   table.must(1, { k: "send", s: 0 });
   assert.deepEqual(table.state.inside.holdings[0].map((holding) => { return holding.s; }), ["C", "T", "S"]);
-  table.must(0, { k: "take", n: 1 });
-  table.must(0, { k: "take", n: 1 });
+  table.takeOldest(0);
+  table.must(0, { k: "send", s: 2 });
+  table.takeOldest(0);
+  table.takeOldest(0);
   assert.equal(table.state.inside.hand[0], "ST");
   const view = viewFor(table.state, 0, table.box.now);
   assert.equal(view.inside.exitBlock, "needReceive");
-  assert.equal(view.hint, "waitReceive");
+  assert.equal(view.hint, "sendBack");
   assert.ok(HINT_CODES.includes(view.hint));
 });
 

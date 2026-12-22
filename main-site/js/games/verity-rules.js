@@ -6,13 +6,15 @@
 // The stored action format (logs keep it forever). Every action holds:
 //   k  the kind:  "go" start the round, "w" just move time on (written by autoAction when
 //      a timer or a bot changes the round), "bot" (co-op host) a person left and a bot
-//      plays them, "take" "send" "drop" "exit" "key" inside the rooms, "kill" "ogre"
+//      plays them, "take" "kill" "ogre" "send" "exit" "key" inside the rooms ("drop" only in an older log), "kill" "ogre"
 //      "pick" "dis" "dump" outside, "carry" "dep" "call" in a Ghost event
 //   t  the game time of the move in whole milliseconds (read just before it is acted)
 //   g  the guardian (0 to 5) who made the move; always a person, never a bot
 // and, depending on the kind:
-//   n  an index: the holding taken, the knight or ogre killed, the floor item picked
+//   n  an index: the inside knight (0 left, 1 right; in an older log the holding) taken from, the knight or ogre killed, the floor item picked
 //      (an "ogre" with no n is from an older log: see OLD_OGRE_HITS in verity-ops.js)
+//   v  the rules a "go" starts the round by (none in an older log: see CURRENT_RULES in
+//      verity-ops.js)
 //   s  a room (send) or statue (dis)
 //   h  a guardian: the Ghost carried or called out; the person who left (bot)
 //   p  a pedestal, 0 to 5 (shown to players as 1 to 6)

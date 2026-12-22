@@ -18,6 +18,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/theme.js` | Brand swatch, light or dark, and time based mode (light 09:00 to 18:00). A copy of its pre-paint part sits inline in `index.html`. |
 | `js/tray.js`, `js/update-bar.js`, `js/settings.js` | Edge tray, update bar and settings, after the specs in `docs/`. |
 | `js/search-suggest.js` | The top bar search box's drop-down suggestions (see Search suggestions below). |
+| `js/smooth-caret.js` | Makes the text cursor slide along as somebody types, in every text box. It draws its own cursor as the focused box's background picture. Boxes must not be `type="email"` or `type="number"` (use `type="text"` with an `inputmode`), because those never say where their cursor is. Devices that ask for reduced motion keep the browser's own cursor. |
 | `js/infobase.js` | The info base view. Keeps the last copy in IndexedDB so it reads offline. Its Bungie data tab reads the synced manifest a page at a time from the server, so that tab needs a connection. |
 | `js/account.js` | Sign in, register, your questions, the admin queues and, for admins, the Soundtrack upload tab. |
 | `js/party.js`, `js/engine/p2p.js`, `js/qr.js` | Multiplayer lobby over PeerJS, with join codes, links and QR. Guests try a direct STUN route first and, when it cannot open, once more through a Cloudflare TURN relay (`docs/CFTURN-p2p-spec.md`). |
@@ -79,6 +80,7 @@ no policies, so only the service key can read or write them. The schema is in
 | `/api/infobase?table=weapons\|armor&page=<n>` | GET | Weapons and armour, 500 rows a page (`more` says if another follows). `&version=1` instead gives a version that changes with each sync; the browser refetches all pages when it does and keeps them in IndexedDB. `&names=1` gives every name and nothing else (Close Up's guess suggestions). |
 | `/api/image` | GET | A picture's bytes, never its address. `?id=<question id>` is an uploaded question picture (signed in with `Authorization: Bearer`: its owner and admins may fetch an unapproved one; anyone may fetch an approved one; otherwise 404; a bad session is 401). `?token=<picture token>` is a Bungie or wiki picture, fetched on the server and kept at the edge for a year. Any other method is 405. See "Hidden picture addresses". |
 | `/api/clip` | GET | `?token=<clip token>`: about 5 seconds of a soundtrack as `audio/mpeg`, kept at the edge and in the browser for a year. The token comes with a game and names one moment of one track, so a page can only play what a game handed it. 404 for any other token or a track that is gone, 502 (not cached) when storage fails. See "Soundtrack". |
+| `/api/orbit-music` | GET | Destinillion's background music. Without a query: `{ tracks: [{ id, version, parts, gain }] }`, the uploaded tracks on the orbit list (`ORBIT_TRACKS` in `api/_lib/orbit-music.js`). `?track=&version=&part=` is one part (3 MB at most) of that track's MP3, kept at the edge and in the browser for a year. 404 for any track that isn't on the list. These are the only tracks anyone can get whole. |
 | `/api/questions` | GET | Approved questions, `?category= ?game= ?limit= ?offset=`. A question with a picture has `has_image` and `image_version`; the picture itself comes from `/api/image?id=`. |
 | `/api/questions/mine` | GET POST PATCH DELETE | Your own questions. Admin questions go live at once; everyone else's wait for review. |
 | `/api/questions/upload` | POST | `{ content_type, data }`: uploads a screenshot (png, jpeg or webp, up to 3 MB, `data` is base64) through the server and answers `{ upload: "<handle>" }`. The question form sends the handle as `image` when it saves the question (`"keep"` keeps the current picture in an edit, `null` removes it). The browser never talks to storage. |
@@ -284,9 +286,20 @@ Verity is Salvation's Edge's statue puzzle: three rounds (Full encounter: three 
   the inside team as bots), **Inside** (`verity-inside`, `VI`: one room, bots in the others),
   **Ghosts** (`verity-ghosts`, `VG`: the fake death; a coin each round makes you the survivor or one
   of the dead) and **Full encounter** (`verity-full`, `VF`).
-- Outside, three knights each drop a flat shape. With all three down, two ogres come
+- Outside, three knights each drop a flat shape: circle on the left, triangle in the middle, square on
+  the right (`KNIGHT_SHAPES`), as in the raid. With all three down, two ogres come
   (`OGRES_PER_WAVE`), and beating both brings the next three knights. Logs from before 22 December 2026
   have one ogre that takes three hits (an `ogre` move with no `n`), and still replay that way.
+- Inside, two knights at a time hold the room's oldest shapes, in the order they came. With both down,
+  two ogres come, and beating both brings the knights back. One shape in the hand goes to the room of
+  the statue it is put into; two go to nobody and come back with the knights. That is the only way to
+  put shapes back. A knight's shape can also be left (`kill`) until the next pair. Anybody outside can dissect, half a swap each if they like.
+- Inside, nobody can leave until all three rooms have their two shapes, and the bots keep handing
+  shapes out, so no room can be left without.
+- A round's `go` move says which rules it plays by (`v`, `CURRENT_RULES` in `verity-ops.js`). Logs from
+  before 22 December 2026 have none and replay by the first rules: knights in a random order, rooms that
+  can leave early, bots that give each shape once, and inside a knight for every shape, no ogres and a
+  `drop` move.
 - A ranked run is always solo with five bots. The rules are `js/games/verity-*.js`
   (`verity-ops.js` is the rules core, `verity-bots.js` the bots, `verity-view.js` what one guardian may
   see, `verity-looks.js` the Ghost shells and helmets from Bungie's public manifest, with their icons
@@ -492,7 +505,8 @@ each second starts and how loud it is. The server picks a moment that isn't
 near silent (`playableStarts`), a different one from game to game. It keeps it
 as `<track id>@<second>`, and gives the page a sealed token instead (`mapClips`, `api/_lib/clip-token.js`). `/api/clip` reads only
 those bytes from storage. A replay sent by a page must hold tokens, never
-plain references, so nobody can ask for a whole track piece by piece.
+plain references, so nobody can ask for a whole track piece by piece. (Orbit
+music is the exception: Destinillion plays those tracks whole, see "Game sound".)
 
 **The catalogue.** Track ids, release slugs and composer ids are stored in
 games and replays: never rename or remove one. Add new composers and releases
@@ -872,9 +886,15 @@ the same control with `createSoundToggle({ onChange })` from
 slider that shows while sound is on. It reads and writes the same two
 settings, so the settings window and the play screen always agree.
 
-Destinillion also has music: two loops from Destiny's orbit, played together
-under the run, and a jumpship hum that lasts as long as each flight
-(`js/play/destinillion-audio.js`, Web Audio). The music has its own switch and
+Destinillion also has music and a jumpship hum that lasts as long as each
+flight (`js/play/destinillion-audio.js`, Web Audio). The music is Destiny's own
+orbit music, out of the MP3s uploaded for Soundtrack: whole tracks, one at a
+time, picked at random with 3 seconds of quiet between them
+(`js/play/orbit-music.js`). Each game starts with another one, and none comes
+back before all have had a turn. `ORBIT_TRACKS` in `api/_lib/orbit-music.js` says
+which tracks count as orbit music. One that isn't uploaded is left out, and
+joins in once it is. Each track is made about as loud as the others from the
+levels noted at upload. The music needs a connection. It has its own switch and
 volume, `game_music` (on by default) and `music_volume`, in the settings and
 on the play screen (`createSoundToggle({ isMusic: true })`), and plays only
 while "Game sounds" is on.
@@ -897,8 +917,8 @@ Daily set needs a connection and says so. Destinillion's, Oracles' and
 Verity's sound files are precached (they play through `<audio>` elements,
 whose byte range requests the worker answers from the precache). The 3D
 games' big files (the one Three.js build every scene shares, the planet maps
-of the device's quality, Fishing's recordings, and Destinillion's music and
-flight hum once it is played with sound on) are kept the first time a
+of the device's quality, Fishing's recordings, and Destinillion's flight
+hum once it is played with sound on) are kept the first time a
 game that needs them starts, even on a first visit (`js/offline-warm.js`
 sends the worker the `warm-destinillion` message with the list, and the
 worker fetches them itself; anything on its `JOURNEY_FILES` list a scene
@@ -918,7 +938,8 @@ visitors keep the old copy. The update bar then offers the new one.
 ## Local storage keys
 
 All start with `destinycorridors.`: `settings`, `trayOpen`, `session`,
-`clientKey`, `party`, `replaySpeed`, `variant.<game id>` (the last
+`clientKey`, `party`, `replaySpeed`, `orbitMusic` (the id of the last track
+Destinillion played, so the next visit starts with another), `variant.<game id>` (the last
 choice picked for a game with choices, such as Close Up's weapons),
 `destinillion.daily` (`{ day, score, tiers }`: the last Daily run this
 browser finished, for "You played today"), `destinillion.seconds`

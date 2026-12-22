@@ -1,0 +1,137 @@
+// The music Destinillion plays in the background: whole tracks from the
+// uploaded soundtrack files (api/_lib/soundtrack.js), but only the ones the
+// Destiny games themselves play while you are in orbit. Server side only.
+//
+// The list is the site owner's, from the video "10 Years of Destiny and
+// Destiny 2 Orbit Music". It holds every track in that video, uploaded or not:
+// one that isn't uploaded is left out, and joins in by itself once it is.
+//
+// The tags at the front of a file, where the cover picture is (up to 3 MB), are
+// left out: a track is sent from its first moment of sound.
+//
+// A track is sent in parts, because a Vercel function can't send more than
+// about 4.5 MB in one reply and a track can be 14 MB.
+
+import { createHash } from "node:crypto";
+import { downloadObjectRange, rest } from "./supabase.js";
+import { isMissingTable, SOUNDTRACK_BUCKET, SOUNDTRACK_TABLE } from "./soundtrack.js";
+
+// Track ids from js/games/soundtrack-tracks.js, in the order of the video.
+export const ORBIT_TRACKS = [
+  "destiny-14", // The Great Unknown
+  "the-taken-king-23", // All Part of the Plan
+  "the-taken-king-03", // Remembrance
+  "rise-of-iron-02", // Elegy
+  "destiny-2-02", // Last Rite
+  "destiny-2-12", // View from Orbit
+  "destiny-2-14", // New Dawn
+  "destiny-2-31", // Riptide
+  "destiny-2-37", // Voyage
+  "curse-of-osiris-warmind-02", // Convergence, Part 1
+  "curse-of-osiris-warmind-04", // The Wake
+  "curse-of-osiris-warmind-07", // Tree of Probabilities
+  "curse-of-osiris-warmind-12", // Warmind
+  "forsaken-03", // Thin Line
+  "forsaken-19", // The Man They Called Cayde
+  "forsaken-20", // Darkness Gathers
+  "forsaken-27", // Fall of the Eliksni
+  "shadowkeep-04", // Call to Arms
+  "shadowkeep-05", // Whispers in the Dark
+  "shadowkeep-07", // Dark Horizons
+  "shadowkeep-09", // Solitude
+  "beyond-light-05", // Reservations
+  "beyond-light-06", // Deep Stone Lullaby
+  "beyond-light-09", // Unveiled
+  "beyond-light-31", // Athanasia
+  "the-witch-queen-01", // The Witch Queen
+  "the-witch-queen-10", // Hidden Truth
+  "the-witch-queen-32", // The Witness
+  "lightfall-18", // Tenebrium
+  "lightfall-31", // Diffracted Truth
+  "the-final-shape-20", // Hope in Bloom
+  "the-final-shape-37", // Only Echoes Remain
+];
+
+// The most bytes in one part.
+export const PART_BYTES = 3 * 1024 * 1024;
+
+// How loud every track is made, in dB: quiet enough to sit under a game.
+const TARGET_LEVEL = -24;
+// A track is never turned down below, or up above, this.
+const LOWEST_GAIN = 0.15;
+const HIGHEST_GAIN = 1.5;
+
+// How much to turn a track up or down so they all sound about as loud, from
+// the loudness of each of its seconds in dB. The loud seconds count most, as
+// they do to an ear.
+export function gainFor(levels) {
+  if (!Array.isArray(levels) || levels.length === 0) {
+    return 0.5;
+  }
+  let sum = 0;
+  for (const level of levels) {
+    sum += Math.pow(10, level / 10);
+  }
+  const average = 10 * Math.log10(sum / levels.length);
+  const gain = Math.pow(10, (TARGET_LEVEL - average) / 20);
+  return Math.round(Math.max(LOWEST_GAIN, Math.min(HIGHEST_GAIN, gain)) * 1000) / 1000;
+}
+
+// A short name for one uploaded file. A track that is uploaded again gets
+// another, so a browser never mixes parts of the two.
+export function versionOf(storagePath) {
+  return createHash("sha256").update(storagePath).digest("hex").slice(0, 12);
+}
+
+// The rows of some orbit tracks, or an empty list while migration 016 has not
+// been run.
+async function readRows(trackIds, columns) {
+  try {
+    return await rest(`${SOUNDTRACK_TABLE}?track_id=in.(${trackIds.join(",")})&select=${columns}`);
+  } catch (error) {
+    if (isMissingTable(error)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+// Every orbit track that is uploaded, for the page to pick from:
+// [{ id, version, parts, gain, seconds }], in the order of ORBIT_TRACKS.
+export async function orbitTracks() {
+  const rows = await readRows(ORBIT_TRACKS, "track_id,storage_path,bytes,duration_ms,levels,sound_start:offsets->0");
+  const tracks = [];
+  for (const id of ORBIT_TRACKS) {
+    const row = rows.find((candidate) => {
+      return candidate.track_id === id;
+    });
+    if (row !== undefined) {
+      tracks.push({
+        id,
+        version: versionOf(row.storage_path),
+        parts: Math.ceil((row.bytes - row.sound_start) / PART_BYTES),
+        gain: gainFor(row.levels),
+        seconds: Math.round(row.duration_ms / 1000),
+      });
+    }
+  }
+  return tracks;
+}
+
+// The bytes of one part (from 0) of an orbit track, or null when the track is
+// not on the list, not uploaded, uploaded again since, or has no such part.
+export async function readOrbitPart(trackId, version, part) {
+  if (!ORBIT_TRACKS.includes(trackId) || !Number.isInteger(part) || part < 0) {
+    return null;
+  }
+  const rows = await readRows([trackId], "storage_path,bytes,sound_start:offsets->0");
+  if (rows.length === 0 || versionOf(rows[0].storage_path) !== version) {
+    return null;
+  }
+  const start = rows[0].sound_start + part * PART_BYTES;
+  if (start >= rows[0].bytes) {
+    return null;
+  }
+  const end = Math.min(start + PART_BYTES, rows[0].bytes);
+  return downloadObjectRange(rows[0].storage_path, start, end, SOUNDTRACK_BUCKET);
+}
