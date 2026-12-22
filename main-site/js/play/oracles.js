@@ -25,6 +25,7 @@ import { createSoundToggle } from "../sound-toggle.js";
 import { showPictures } from "../image-blob.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { correctShotTimes, SPOTS, SPOT_NAMES, SPOT_NUMBERS, WAVE_SIZES, WINDOW_MILLISECONDS, FLASH_MILLISECONDS, STEP_MILLISECONDS, MIN_SHOT_GAP_MILLISECONDS, autoAction, liveSpots, oracleStatus, previewSchedule } from "../games/oracles.js";
+import { rulesSectionsHtml } from "./rules-html.js";
 
 // The folder with the oracle tones and effects.
 const SOUND_FOLDER = "/sounds/oracles";
@@ -95,19 +96,30 @@ const SONG_MILLISECONDS = 10000;
 
 // The "How to play" text for the game's start page. It covers both choices,
 // since the start page is the base game's.
-export function rulesHtml(gameDefinition) {
+export function rulesHtml() {
   const windowSeconds = Math.round(WINDOW_MILLISECONDS / 1000);
-  const sizeText = WAVE_SIZES.join(", ");
-  return `
-    <p>Seven oracles stand in a ring. Each wave, some of them flash and sing in a certain order. You see and hear that order twice. Then the oracles appear and you shoot them in the same order.</p>
-    <ul class="play-list">
-      <li><strong>Five waves.</strong> They have ${escapeHtml(sizeText)} oracles.</li>
-      <li><strong>${windowSeconds} seconds.</strong> That's how long you get to shoot a whole wave once the oracles appear.</li>
-      <li><strong>Ranked.</strong> One mistake or running out of time ends the run. Your score is the waves you cleared, plus a bonus for speed.</li>
-      <li><strong>Practice.</strong> A mistake marks you for Negation and the same wave comes back, with the same order. Practice isn't ranked and has no board.</li>
-    </ul>
-    <p>Click or tap an oracle, use the seven buttons under the ring, or press the keys 1 to 7. They go from the front of the room to the back: ${escapeHtml(numbersText())}.</p>
-    <p>Sound helps a lot, so turn it on. Every flash also shows its name on screen, so you can play without it too. The sounds are from Destiny 2, by Bungie.</p>`;
+  const sections = rulesSectionsHtml([
+    {
+      points: [
+        "Watch the oracles flash and sing. You get to see the order twice.",
+        `Then shoot them in the same order. You've got ${windowSeconds} seconds.`,
+        `There are ${WAVE_SIZES.length} waves, and they go from ${WAVE_SIZES[0]} oracles up to ${WAVE_SIZES[WAVE_SIZES.length - 1]}.`,
+        "Turn your sound on. It really helps.",
+      ],
+    },
+    {
+      title: "Pick your mode",
+      points: [
+        "<strong>Ranked</strong>: one mistake and it's over. Clear more waves, faster, for a better score.",
+        "<strong>Practice</strong>: mess up and you just try that wave again. No leaderboard.",
+      ],
+    },
+    {
+      title: "Shooting",
+      points: ["Tap an oracle, or use the buttons under the ring.", `On a keyboard, press 1 to ${SPOTS.length}: ${escapeHtml(numbersText())}.`],
+    },
+  ]);
+  return `${sections}<p class="muted play-rules-credit">Sounds are from Destiny 2, by Bungie.</p>`;
 }
 
 // Which key shoots which spot, in number order: "1 Middle, 2 Left 1, 3 Right 1"

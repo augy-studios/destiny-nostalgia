@@ -35,6 +35,7 @@ import {
 } from "../games/soundtrack.js";
 import { mountNameCombo } from "./name-combo.js";
 import { canSetVolume, createClipStore } from "./soundtrack-audio.js";
+import { QUICK_POINT, rulesSectionsHtml } from "./rules-html.js";
 
 // The length of the player's progress ring (2 x pi x its radius of 46).
 const RING_LENGTH = 289;
@@ -43,22 +44,32 @@ const RING_LENGTH = 289;
 const LONGEST_FIRST_WAIT_MILLISECONDS = 8000;
 
 // The "How to play" text.
-export function rulesHtml(definition) {
-  const targetSeconds = Math.round(definition.turnTargetMilliseconds / 1000);
+export function rulesHtml() {
   const points = fullWorth();
-  return `
-    <p>You'll hear ${CLIP_SECONDS} seconds of music from an official Destiny soundtrack. Your job is to work out what it's called and where it's from. You can play it again as many times as you like.</p>
-    <ul class="play-list">
-      <li><strong>${PART_LABELS.song}</strong>: what's this piece of music called? (${points.song} points)</li>
-      <li><strong>${PART_LABELS.game}</strong>: is it from Destiny 1 or Destiny 2? (${points.game})</li>
-      <li><strong>${PART_LABELS.release}</strong>: which of these four is it from? It could be a base game, a DLC or a season. (${points.release})</li>
-      <li><strong>${PART_LABELS.year}</strong>: which year was the soundtrack released? That's sometimes a bit later than the DLC itself. (${points.year})</li>
-      <li><strong>${PART_LABELS.composers}</strong>: who wrote it? (${points.composers})</li>
-    </ul>
-    <p>For the title and the composers, start typing and pick from the suggestions. You only get one title, but you can swap it as often as you like. Most tracks have a few composers, and we'll tell you how many you can pick. Each one you get right earns you an equal share of the points. If you change your mind, take a name off and pick someone else.</p>
-    <p>Answer at least one of these to lock in a track. After that, have a go at as many as you like, because <strong>a wrong answer never loses you points</strong>. You just don't get anything for it. Sometimes we skip a question: the game when all our music is from the same one, and the year when one of the four releases doesn't have a clear one. Its points are shared out among the rest, so a perfect track is always worth 1,000.</p>
-    <p>There's no time limit, but being quick pays off. Your speed bonus starts at ×1.5 and drops to ×1.0 by ${targetSeconds} seconds, then slowly sinks to ×0.5. The clock waits for the first track's music to load, and it pauses while you're reading each answer. Each track is worth a bit more than the one before, and there are ten in a game.</p>
-    <p>Turn your sound up before you start.</p>`;
+  return rulesSectionsHtml([
+    {
+      points: [
+        `You hear ${CLIP_SECONDS} seconds of a Destiny soundtrack. What is it? Turn your sound up!`,
+        "Play it again as many times as you like.",
+        "Answer one part or all of them, then press <strong>Lock in</strong>.",
+        "<strong>Wrong answers never cost you points</strong>, so have a guess.",
+      ],
+    },
+    {
+      title: "What you're guessing",
+      points: [
+        `<strong>${PART_LABELS.song}</strong>: start typing and pick it from the list, ${points.song} points`,
+        `<strong>${PART_LABELS.game}</strong>: Destiny 1 or 2, ${points.game} points`,
+        `<strong>${PART_LABELS.release}</strong>: the game, DLC or season, ${points.release} points`,
+        `<strong>${PART_LABELS.year}</strong>: it can be a bit later than the DLC, ${points.year} points`,
+        `<strong>${PART_LABELS.composers}</strong>: we'll say how many you can pick, ${points.composers} points shared between them`,
+      ],
+    },
+    {
+      title: "Points",
+      points: [QUICK_POINT, "There are ten tracks, and the later ones are worth more."],
+    },
+  ]);
 }
 
 // ---------------------------------------------------------------------------

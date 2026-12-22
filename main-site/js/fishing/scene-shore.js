@@ -38,6 +38,11 @@ const DRAIN_ENDS = 0.82;
 const ROLL_STARTS = 0.48;
 // The wet edge never drains past this (metres up the land).
 const LOWEST_EDGE = 0.04;
+// How much taller each step of the weather's wave scale makes a wave: a
+// calm day's 4 cm becomes about 25 cm in a storm.
+const CREST_GROWTH = 1.9;
+// How much wider a taller wave is, and how much further out it turns white.
+const CREST_WIDENING = 0.22;
 // How thick the sheet of water on the bank is drawn (metres).
 const SHEET_THICKNESS = 0.012;
 
@@ -94,9 +99,16 @@ export function shoreWaveSize(index, seed) {
   return 0.8 + 0.2 * Math.sin(index * 2.4 + seed);
 }
 
-// How much the weather grows the waves, from the water's wave scale (1 calm).
+// How much further up the bank the weather sends the waves, from the water's
+// wave scale (1 calm, about 4 in a storm).
 export function shoreWeatherScale(waveScale) {
   return 1 + (waveScale - 1) * 0.35;
+}
+
+// How much taller the weather makes them: a storm's waves stand well up
+// before they crash.
+export function shoreCrestScale(waveScale) {
+  return 1 + (waveScale - 1) * CREST_GROWTH;
 }
 
 // The GLSL twins. It needs uPondCentre, uPondRadii, uPondSeed,
@@ -144,6 +156,8 @@ void waterShoreWave(vec2 point, float inward, float time, out float height, out 
   float index = floor(beat);
   float since = beat - index;
   float weather = 1.0 + (uWaterWaveScale - 1.0) * 0.35;
+  float tall = 1.0 + (uWaterWaveScale - 1.0) * ${glslNumber(CREST_GROWTH)};
+  float wide = 1.0 + (tall - 1.0) * ${glslNumber(CREST_WIDENING)};
   // The water already on the bank: up quickly, back slowly.
   float run = sin(min(since / ${glslNumber(RUN_UP_ENDS)}, 1.0) * 1.5707963);
   run *= 1.0 - smoothstep(${glslNumber(RUN_UP_ENDS)}, ${glslNumber(DRAIN_ENDS)}, since);
@@ -153,16 +167,18 @@ void waterShoreWave(vec2 point, float inward, float time, out float height, out 
   // The wave: the next one rolling in, or this one spending itself at the edge.
   float approach = clamp((since - ${glslNumber(ROLL_STARTS)}) / ${glslNumber(1 - ROLL_STARTS)}, 0.0, 1.0);
   float crestAt = uWaterShoreWave.w * (1.0 - approach);
-  float crest = uWaterShoreWave.y * weather * waterShoreSize(index + 1.0) * smoothstep(0.0, 0.55, approach);
+  float crest = uWaterShoreWave.y * tall * waterShoreSize(index + 1.0) * smoothstep(0.0, 0.55, approach);
   if (since < 0.12) {
     crestAt = 0.0;
-    crest = uWaterShoreWave.y * weather * waterShoreSize(index) * (1.0 - since / 0.12);
+    crest = uWaterShoreWave.y * tall * waterShoreSize(index) * (1.0 - since / 0.12);
   }
   // Steep toward the shore, long behind.
   float reach = 0.2;
   if (inward > crestAt) {
     reach = 0.42;
   }
+  // A taller wave is a wider one too.
+  reach *= wide;
   float across = (inward - crestAt) / reach;
   float rise = crest * exp(-across * across);
   slope = -2.0 * across / reach * rise;
@@ -172,9 +188,9 @@ void waterShoreWave(vec2 point, float inward, float time, out float height, out 
   height -= 0.1 * smoothstep(0.35, 0.8, -wet);
   // White water: the crest as it nears the edge, the front of the sheet, and
   // the froth left behind it, fading as it drains.
-  float breaking = exp(-across * across * 2.2) * (1.0 - smoothstep(0.25, 1.3, crestAt)) * smoothstep(0.0, 0.02, crest);
+  float breaking = exp(-across * across * 2.2) * (1.0 - smoothstep(0.25 * wide, 1.3 * wide, crestAt)) * smoothstep(0.0, 0.02, crest);
   float front = exp(-wet * wet / 0.014) * smoothstep(0.05, 0.55, run);
-  float froth = (1.0 - smoothstep(0.0, 0.75, since)) * (1.0 - smoothstep(0.2, 0.9, inward)) * 0.62;
+  float froth = (1.0 - smoothstep(0.0, 0.75, since)) * (1.0 - smoothstep(0.2 * wide, 0.9 * wide, inward)) * min(0.62 * sqrt(wide), 0.95);
   foam = clamp(max(max(breaking, front), froth), 0.0, 1.0) * step(0.0, wet + 0.1);
 }
 `;

@@ -235,7 +235,8 @@ export const WAVE_SOUND = {
   slapCutoff: 1600,
   hissLevel: 0.012,
   hissDelaySeconds: 0.9,
-  rainQuieten: 0.5
+  rainQuieten: 0.35,
+  tallBoost: 0.45
 };
 
 // Thunder, as uwuStack has it: the loudest a near roll gets, and how long
@@ -1516,12 +1517,14 @@ export function createFishingSounds(options) {
     const pond = ambience.recipe.wave;
     const strength = clampNumber(details.strength, 0, 1, 0.5);
     const rain = 1 - WAVE_SOUND.rainQuieten * wantedWeather.rainLevel;
-    const scale = (WAVE_SOUND.weakest + (1 - WAVE_SOUND.weakest) * strength) * pond.level * rain;
+    // A storm's tall waves are louder, and slower and deeper with it.
+    const extraSize = (clampNumber(details.size, 1, 6, 1) - 1) * 0.4;
+    const scale = (WAVE_SOUND.weakest + (1 - WAVE_SOUND.weakest) * strength) * pond.level * rain * (1 + WAVE_SOUND.tallBoost * extraSize);
     const placed = placedDestination(voice, details, ambience.input);
     const destination = makeFilter(voice, "lowpass", pond.cutoff, 0.7, placed);
     const cut = WAVE_CUTS[waveCutIndex % WAVE_CUTS.length];
     waveCutIndex = waveCutIndex + 1;
-    const rate = pond.rate * jitter(0.08);
+    const rate = pond.rate * jitter(0.08) * (1 - 0.1 * extraSize);
     const at = context.currentTime;
     if (!playCut(voice, "waterLap", cut, { rate: rate, level: WAVE_SOUND.level * cut[2] * scale, destination: destination, fadeSeconds: 0.5 })) {
       burst(voice, at, { level: 0.22 * scale, decay: 0.22, attack: 0.04, type: "lowpass", frequency: 800, q: 0.6, kind: "brown", offset: 0, destination: destination });

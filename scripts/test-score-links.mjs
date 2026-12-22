@@ -1228,6 +1228,28 @@ await check("a shared score and a shared fishing trip preview with a picture of 
   assert.ok(!badTrip.text.includes("Caught"));
 });
 
+await check("a fishing trip is kept behind a short link, and only a trip that reads", async () => {
+  freshStart("2026-12-21T12:00:00.000Z", false);
+  const code = "1-1-8-2-0.3.2k-5.1.1o";
+  const address = newAddress();
+  const saved = await callEndpoint(scoreSaveHandler, { body: { trip: code }, address });
+  assert.equal(saved.status, 200);
+  assert.match(saved.body.id, /^[A-Za-z0-9]{7}$/);
+  const again = await callEndpoint(scoreSaveHandler, { body: { trip: code }, address });
+  assert.equal(again.body.id, saved.body.id, "the same trip keeps its link");
+  const read = await callEndpoint(scoreReadHandler, { method: "GET", query: { id: saved.body.id }, address });
+  assert.deepEqual(read.body, { game: "fishing", kind: "trip", trip: code, isHidden: false, revealsAt: null });
+  const preview = await callEndpoint(pageHandler, { method: "GET", query: { score: saved.body.id }, address });
+  assert.ok(preview.text.includes("Caught 4 fish in 8 minutes"));
+  assert.ok(preview.text.includes(`https://corridors.uwuapps.org/s/${saved.body.id}`));
+  assert.ok(preview.text.includes(`/api/score/picture?trip=${code}&amp;v=`));
+  assert.ok(!/no leaderboard|just for fun/i.test(preview.text));
+  for (const badTrip of ["<script>", "", "1-1-8-9-0.3.2k", { a: 1 }, 5]) {
+    const refused = await callEndpoint(scoreSaveHandler, { body: { trip: badTrip }, address });
+    assert.equal(refused.status, 400, JSON.stringify(badTrip));
+  }
+});
+
 await check("scorePageReply and scoreCacheHeader around the reset", () => {
   const row = {
     game: "destinillion",

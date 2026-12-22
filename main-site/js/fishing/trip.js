@@ -2,10 +2,12 @@
 // how long, so it can be shared. A trip is
 //   { pondIds, milliseconds, perfectCount, fish: [{ id, count, heaviestKilograms }] }
 //
-// Fishing has no score and the server never sees it, so nothing is kept
-// anywhere: a shared trip travels whole in its link, as a short code
-// (/games/fishing/trip/<code>). The page behind the link, its preview and its
-// picture (api/_lib/score-cards.js) all read the code. Only known fish, ponds
+// Fishing has no score, so the server only sees a trip when it is shared: a
+// trip is one code, which is kept behind a short link (/s/<id>, POST
+// /api/score/save). The code works as a link by itself too
+// (/games/fishing/trip/<code>), for when there is no connection. The page
+// behind either link, its preview and its picture (api/_lib/score-cards.js)
+// all read the code. Only known fish, ponds
 // and numbers fit in one, so a link can't be made to say anything else.
 //
 // Pure: no browser needed, and the clock is handed in.

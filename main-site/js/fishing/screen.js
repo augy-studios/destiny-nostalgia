@@ -16,12 +16,12 @@ import { createFishingSounds, soundFiles } from "./fishing-sounds.js";
 import { createPondView } from "./pond-view.js";
 import { createJournalView } from "./journal-view.js";
 import { createTripLog, readTrip } from "./trip.js";
-import { shareTrip, tripListHtml, tripSentence } from "./trip-view.js";
+import { sharedTripHtml, shareTrip, tripListHtml, tripSentence } from "./trip-view.js";
 import { connectWeather, createWeather, readWeatherDebug } from "./weather.js";
 import { navigate } from "../router.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
-import { escapeHtml, hydrateIcons } from "../ui.js";
+import { ensureStylesheet, escapeHtml, hydrateIcons } from "../ui.js";
 import { releasePictures, showPictures } from "../image-blob.js";
 
 // The site's build of the vendored Three.js, shared with Destinillion (lazy-loaded; see vendor/three/README.md).
@@ -35,35 +35,6 @@ const STYLESHEET_URL = "/css/fishing.css";
 // The scene container, canvas and still view styles (builder 2).
 const SCENE_STYLESHEET_URL = "/css/fishing-scene.css";
 
-// The stylesheets already asked for, so each is added to the page once.
-const stylesheetPromises = new Map();
-
-// Adds a stylesheet link to the page once. Resolves when it has loaded or
-// failed (the game still works unstyled), never rejects.
-export function ensureStylesheet(href) {
-  if (stylesheetPromises.has(href)) {
-    return stylesheetPromises.get(href);
-  }
-  const promise = new Promise(function waitForStylesheet(resolve) {
-    const existing = document.querySelector(`link[rel="stylesheet"][href="${href}"]`);
-    if (existing !== null) {
-      resolve();
-      return;
-    }
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = href;
-    link.addEventListener("load", function onLoad() {
-      resolve();
-    });
-    link.addEventListener("error", function onError() {
-      resolve();
-    });
-    document.head.append(link);
-  });
-  stylesheetPromises.set(href, promise);
-  return promise;
-}
 
 // A time as the player's own clock shows it, like "17:00" or "5:00 PM".
 function clockText(time) {
@@ -720,10 +691,10 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
         <section class="fishing-how card glass" aria-labelledby="fishingHowTitle">
           <h2 class="fishing-block-title" id="fishingHowTitle">How it works</h2>
           <ol class="fishing-how-list">
-            <li><strong>Hold to cast.</strong> Press and hold the button (or Space) until the ring fills.</li>
-            <li><strong>Tap when the bobber dips.</strong> You will see and hear that something bit.</li>
-            <li><strong>Tap fast for a Perfect Catch.</strong> Quick hands find rarer fish.</li>
-            <li><strong>Look for increased activity.</strong> One pond is always busier than the rest. Fish bite sooner there, and you're more likely to land a rare one. It moves to another pond every day.</li>
+            <li><strong>Hold to cast.</strong> Hold the button (or Space) until the ring fills.</li>
+            <li><strong>Tap when the bobber dips.</strong> That's a bite!</li>
+            <li><strong>Tap fast for a Perfect Catch.</strong> You'll find rarer fish.</li>
+            <li><strong>Go where it's busy.</strong> One pond a day has faster bites and more rare fish.</li>
           </ol>
         </section>
       </div>`;
@@ -747,19 +718,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     leavePond();
     hideAll();
     currentPondId = null;
-    const trip = readTrip(code);
-    let bodyMarkup = `<p class="page-sub">We can't read that link. It may have been cut short, so ask for it again.</p>`;
-    if (trip !== null) {
-      bodyMarkup = `
-        <p class="page-sub">${escapeHtml(tripSentence(trip))}</p>
-        <div class="fishing-trip card glass">${tripListHtml(trip)}</div>`;
-    }
-    tripElement.innerHTML = `
-      <div class="fishing-picker-inner stack">
-        <header class="page-head"><div><p class="section-label">Fishing</p><h1 class="page-title" tabindex="-1">A shared catch</h1></div></header>
-        ${bodyMarkup}
-        <p><a class="btn btn-primary" href="/games/fishing">Go fishing</a></p>
-      </div>`;
+    tripElement.innerHTML = sharedTripHtml(readTrip(code));
     tripElement.hidden = false;
     moveFocus(tripElement.querySelector(".page-title"));
   }

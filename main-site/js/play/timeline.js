@@ -14,7 +14,6 @@ import { escapeHtml, hydrateIcons } from "../ui.js";
 import { getSettings } from "../settings.js";
 import { turnSpeed } from "../engine/rules.js";
 import {
-  BIG_NUDGE_SLOTS,
   FULL_POINTS,
   FULL_POINTS_DAYS,
   ZERO_POINTS_DAYS,
@@ -33,20 +32,33 @@ import {
   sliderNumbers,
   valueFromFraction,
 } from "../games/timeline.js";
+import { QUICK_POINT, rulesSectionsHtml } from "./rules-html.js";
 
 // The "How to play" text for the game's start page. It covers every choice,
 // since the start page is the base game's.
-export function rulesHtml(gameDefinition) {
-  const target = Math.round(gameDefinition.turnTargetMilliseconds / 1000);
-  return `
-    <p>Each question is about a moment in Destiny's history. Put a marker where you think it goes on the line and lock it in. You'll see the real answer straight away, and it stays on the line as a landmark for the rest of the game.</p>
-    <ul class="play-list">
-      <li><strong>Releases</strong> (Both, Destiny 1 or Destiny 2): when did a game, expansion, season or episode come out? Every so often it asks when one ended instead. Land within ${FULL_POINTS_DAYS} days of the real date for the full ${FULL_POINTS} points. The further off you are, the fewer you get, down to nothing at ${ZERO_POINTS_DAYS} days.</li>
-      <li><strong>Lore</strong>: where does an event sit in the story? This line has no dates, just one slot for each event in story order, with the eras marked. The right slot gets ${FULL_POINTS}, dropping to nothing at ${ZERO_POINTS_SLOTS} slots away.</li>
-      <li><strong>Mixed</strong>: five of each, shuffled together.</li>
-    </ul>
-    <p>Tap or drag on the line to place your marker, then fine-tune it with the buttons or the arrow keys. Each nudge moves it a week, or one slot on the lore line. Hold Shift to move a month (${BIG_NUDGE_SLOTS} slots) at a time. When you're happy, press <strong>Lock in</strong> or Enter.</p>
-    <p>There's no time limit, but being quick pays off. Your speed bonus starts at ×1.5 and drops to ×1.0 by ${target} seconds, then slowly sinks to ×0.5. The clock pauses while you're reading each answer. Each question is worth a bit more than the one before. There are ten in a game, or fewer if there aren't ten different ones to ask.</p>`;
+export function rulesHtml() {
+  return rulesSectionsHtml([
+    {
+      points: [
+        "You get a moment from Destiny's history. When did it happen?",
+        "Tap or drag on the line to put your marker there, then press <strong>Lock in</strong>.",
+        "Need to be exact? Nudge it with the buttons or your arrow keys.",
+        "The right answers stay on the line, so use them to help with the next ones.",
+      ],
+    },
+    {
+      title: "Pick your questions",
+      points: [
+        `<strong>Releases</strong>: real dates. Get within ${FULL_POINTS_DAYS} days for full points. ${ZERO_POINTS_DAYS} days out gets you nothing.`,
+        `<strong>Lore</strong>: story order, no dates. ${ZERO_POINTS_SLOTS} slots out gets you nothing.`,
+        "<strong>Mixed</strong>: five of each.",
+      ],
+    },
+    {
+      title: "Points",
+      points: [`Up to ${FULL_POINTS} for each one, and the later ones are worth more.`, QUICK_POINT],
+    },
+  ]);
 }
 
 // The look back on the score page: the final timeline with every answer and

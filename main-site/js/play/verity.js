@@ -41,6 +41,7 @@ import { iconUrl } from "../games/verity-looks.js";
 import { createInsideScene } from "./verity-scene-inside.js";
 import { createHallScene, guardianChipHtml } from "./verity-scene-hall.js";
 import { SHAPE_WORDS, THREE_URL, safeText, shapePictureHtml } from "./verity-scene-common.js";
+import { rulesSectionsHtml } from "./rules-html.js";
 
 // The folder with the sound files, and how loud each plays (0 to 1) before the master volume.
 const SOUND_FOLDER = "/sounds/verity";
@@ -146,21 +147,45 @@ const ROLE_WORDS = {
 
 // The "How to play" text for the game's start page. It covers all four choices,
 // since the start page is the base game's.
-export function rulesHtml(gameDefinition) {
-  const roundSeconds = 210;
-  const minutes = Math.floor(roundSeconds / 60);
-  const rest = String(roundSeconds % 60).padStart(2, "0");
-  return `
-    <p>Three small puzzle rooms, one big team job. There are three flat shapes (Circle, Square, Triangle) and six solids made from pairs of them: Sphere (two Circles), Cube (two Squares), Pyramid (two Triangles), Cylinder (Circle and Square), Cone (Circle and Triangle) and Prism (Square and Triangle). A game is three rounds. Each round gets ${minutes}:${rest}, except Ghosts, which gets one minute.</p>
-    <ul class="play-list">
-      <li><strong>Dissect</strong> (outside): three statues each hold a solid. The inside team calls the key, like Circle Square Triangle. Each statue needs the solid made of the two shapes its key shape is not: key Circle needs a Prism, key Square a Cone, key Triangle a Cylinder. Take down the knights for flat shapes, then dissect: use a flat shape on a statue that holds it to start a swap, then another on a second statue to finish it. Out of knights? Two ogres turn up. Take them both down and three more knights come. Anyone outside can dissect, and two people can do half a swap each. Fewer swaps score more.</li>
-      <li><strong>Inside</strong>: you are in one room. Your wall shows the shapes your room holds. Two knights drop your shapes, in the order you got them. Take one shape at a time and put it into a statue to send it to that room. With both knights down, two ogres turn up: take them both down and the knights come back. Don't want a shape yet? Leave it, and it comes back with the next knights. Picked up two shapes by mistake? Put them into any statue. Nobody gets them, and your knights come back with both. Your own statue's shape is the one you must not end up with. You need the two other shapes.</li>
-      <li><strong>Ghosts</strong>: most of the team has just "died". Each fallen guardian can see one statue and calls it out. The survivor carries Ghosts to pedestals. Put a Ghost on the wrong pedestal and the round is over straight away. Sometimes you're the survivor, sometimes you're one of the fallen.</li>
-      <li><strong>Full encounter</strong>: all of it. Each cycle has the rooms, a Ghost event partway through, the dissecting, and then the big Ghost event. A wipe ends the run.</li>
-    </ul>
-    <p><strong>Leaving a room:</strong> you can only leave once you have <em>received</em> both of the shapes that aren't your own, and you've <em>collected</em> them both in your hand as the solid. Nothing else should be left on your wall. Nobody can leave until all three rooms have their two shapes, so keep passing them round. If you try the door too early, it costs you a little.</p>
-    <p>Everything the 3D view shows is also in the buttons underneath it, so you can play with a keyboard or a screen reader. Sounds are optional and everything they tell you is also on screen.</p>
-    <p class="muted">Shape pictures by ChiriVulpes (verity.deepsight.gg). The rooms and figures are drawn for this game. Based on the Salvation's Edge raid in Destiny 2.</p>`;
+export function rulesHtml() {
+  const sections = rulesSectionsHtml([
+    {
+      title: "Dissect (outside)",
+      points: [
+        "Give each statue the solid made from the two shapes that <strong>aren't</strong> its callout. Circle needs a Prism, Square a Cone, Triangle a Cylinder.",
+        "Kill knights to get shapes, then use them on two statues to swap.",
+        "Out of knights? Kill the two ogres and more turn up.",
+        "Anyone outside can dissect. Fewer swaps, more points.",
+      ],
+    },
+    {
+      title: "Inside (your own room)",
+      points: [
+        "You need the two shapes that <strong>aren't</strong> your statue's. Your teammates send them to you.",
+        "Kill a knight, grab its shape and dunk it into the statue of whoever needs it.",
+        "One shape at a time. Dunk two and nobody gets them, so they come back with your knights.",
+        "Both knights down? Kill the two ogres to bring them back.",
+        "Nobody can leave until all three of you have your two shapes.",
+      ],
+    },
+    {
+      title: "Ghosts",
+      points: ["Most of your team just died. Whoever's down calls out the statue they can see.", "The survivor takes each Ghost to its statue. One wrong and it's a wipe."],
+    },
+    {
+      title: "Full encounter",
+      points: ["All of it, back to back. A wipe ends the run."],
+    },
+    {
+      title: "The solids",
+      points: ["Two the same: Sphere (Circles), Cube (Squares), Pyramid (Triangles).", "Mixed: Cylinder (Circle and Square), Cone (Circle and Triangle), Prism (Square and Triangle)."],
+    },
+    {
+      title: "Time",
+      points: ["Three rounds of 3:30 each. Ghosts gets a minute a round."],
+    },
+  ]);
+  return `${sections}<p class="muted play-rules-credit">Shape pictures by ChiriVulpes (verity.deepsight.gg). Based on the Salvation's Edge raid in Destiny 2.</p>`;
 }
 
 // Extras under the start panel: the sound control.

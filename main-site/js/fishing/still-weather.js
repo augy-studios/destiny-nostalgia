@@ -52,8 +52,11 @@ export function createStillWeather(wrapper) {
     }
     wrapper.style.setProperty("--fishing-cloudiness", (cloudiness * TINT_STRENGTH).toFixed(3));
     wrapper.style.setProperty("--fishing-wetness", wetness.toFixed(3));
-    // A gust leans the streaks the way it blows (across the picture).
-    const lean = Math.cos(windAngle) * windStrength * 12;
+    // The wind leans the streaks the way it blows (across the picture), and
+    // carries the bobber that way when the line is cast.
+    const across = Math.cos(windAngle) * windStrength;
+    const lean = across * 26;
+    wrapper.style.setProperty("--fishing-wind-across", across.toFixed(3));
     wrapper.style.setProperty("--fishing-rain-lean", lean.toFixed(1) + "deg");
     wrapper.classList.toggle("is-raining", wetness > 0.005);
   }

@@ -50,7 +50,7 @@
 
 .fishing-still-bobber {
   position: absolute;
-  left: 50%;
+  left: calc(50% + var(--fishing-cast-across, 0) * 22%);
   top: 62%;
   width: 18px;
   height: 18px;
@@ -75,7 +75,7 @@
 
 .fishing-still-ring {
   position: absolute;
-  left: 50%;
+  left: calc(50% + var(--fishing-cast-across, 0) * 22%);
   top: 62%;
   width: 56px;
   height: 56px;
@@ -148,7 +148,7 @@
    the clouds gather, thin slanted rain that fades in and out, and the
    lightning flash. The script sets --fishing-cloudiness (0 to 1),
    --fishing-wetness (0 to 1, 0.6 is rain, 1 a storm) and --fishing-rain-lean
-   (the gust's slant) on the still view, and the flash's opacity itself. */
+   (the wind's slant) on the still view, and the flash's opacity itself. */
 .fishing-still-weather-tint,
 .fishing-still-rain,
 .fishing-still-flash {

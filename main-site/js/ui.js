@@ -131,6 +131,38 @@ export function toast(text, { kind = "info" } = {}) {
   setTimeout(hideToast, visibleMilliseconds);
 }
 
+/* Stylesheets. */
+
+// The stylesheets already asked for, so each is added to the page once.
+const stylesheetPromises = new Map();
+
+// Adds a stylesheet link to the page once. Resolves when it has loaded or
+// failed (the game still works unstyled), never rejects.
+export function ensureStylesheet(href) {
+  if (stylesheetPromises.has(href)) {
+    return stylesheetPromises.get(href);
+  }
+  const promise = new Promise(function waitForStylesheet(resolve) {
+    const existing = document.querySelector(`link[rel="stylesheet"][href="${href}"]`);
+    if (existing !== null) {
+      resolve();
+      return;
+    }
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.addEventListener("load", function onLoad() {
+      resolve();
+    });
+    link.addEventListener("error", function onError() {
+      resolve();
+    });
+    document.head.append(link);
+  });
+  stylesheetPromises.set(href, promise);
+  return promise;
+}
+
 /* Clipboard and sharing. */
 
 // Copies text to the clipboard. Returns true when it worked, false when not.

@@ -9,7 +9,7 @@
 //   /infobase/bungie/<kind>/<game>-<kind>-<hash>  one entry of Bungie's data
 //   /games/<id>                                   one game
 //   /games/fishing/trip/<code>                    a shared fishing trip
-//   /s/<id>                                       a shared score page
+//   /s/<id>                                       a shared score page or fishing trip
 //
 // Anything else, or anything that cannot be found or read, gets the site's
 // usual tags, so the page itself always loads. Only public data is read, and
@@ -280,18 +280,21 @@ function thousands(number) {
 }
 
 // The preview for a shared score page, or null when there is no such page.
-// Only the game, kind, score, mode and day are read: never the prompts,
-// answers or the digest.
+// Only the game, kind, score, mode, day and fishing trip are read: never the
+// prompts, answers or the digest.
 async function scorePreview(id) {
   if (!/^[A-Za-z0-9]{7}$/.test(id)) {
     return null;
   }
-  const columns = "game,kind:summary->>kind,score:summary->score,mode:summary->>mode,day:summary->>day,checked:summary->checked";
+  const columns = "game,kind:summary->>kind,score:summary->score,mode:summary->>mode,day:summary->>day,checked:summary->checked,trip:summary->>trip";
   const rows = await rest(`destinycorridors_score_links?id=eq.${id}&select=${columns}&limit=1`);
   if (!Array.isArray(rows) || rows.length === 0) {
     return null;
   }
   const row = rows[0];
+  if (row.kind === "trip") {
+    return tripPreview(row.trip);
+  }
   const game = getGame(row.game);
   const score = Number(row.score);
   if (game === null || game === undefined || !Number.isFinite(score)) {

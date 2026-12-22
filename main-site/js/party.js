@@ -1366,15 +1366,15 @@ const TEMPLATE = `
   <aside class="panel party-how">
     <h2 class="panel-head">How it works</h2>
     <div class="panel-body">
-      <p>Play together with up to ${MAX_PLAYERS} people. One of you hosts and the others join with a code, a link or a QR code.</p>
+      <p>Play with up to ${MAX_PLAYERS} people, each on your own device.</p>
       <ol class="party-steps">
         <li>Pick a name and host a party.</li>
-        <li>Share the join code, link or QR code.</li>
-        <li>Choose a game and start it for everyone.</li>
-        <li>Everyone plays the same game on their own device, at their own pace, and you can watch the standings live.</li>
+        <li>Send your friends the code, link or QR code.</li>
+        <li>Choose a game and hit start.</li>
+        <li>You all play the same game, and see who's winning live.</li>
       </ol>
-      <p class="muted party-small">Party scores never count for the ranked boards.</p>
-      <p class="muted party-small">Devices connect to each other directly. If that doesn't work, the connection goes through Cloudflare's relay. The relay can see both devices' IP addresses but not what you send, because it's encrypted end to end.</p>
+      <p class="muted party-small">Party scores don't go on the leaderboards.</p>
+      <p class="muted party-small">Your devices connect directly. If they can't, they go through Cloudflare, which sees your IP addresses but not what you send.</p>
     </div>
   </aside>
   </div>

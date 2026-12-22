@@ -32,6 +32,10 @@ const DEFAULT_IMAGE_BASE = "/images/fishing/";
 const CONTEXT_GIVE_UP_MILLISECONDS = 3000;
 const PICKUP_MILLISECONDS = 300;
 const REEL_MILLISECONDS = 700;
+// How far the strongest wind carries a cast (metres), and the most of the
+// half picture's width it may land out at, so the bobber stays in view.
+const CAST_DRIFT = 2.6;
+const CAST_PICTURE_SHARE = 0.8;
 const CAMERA_HEIGHT = 1.7;
 const CAMERA_PITCH = -0.27;
 // Sharpness. Each tier caps the device pixels drawn per CSS pixel, and the
@@ -694,6 +698,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     height: 1,
   };
   const scratchVector = new THREE.Vector3();
+  const lineWind = { x: 0, z: 0 };
   startUpCleanups.push(function freeStartState() {
     state.isDisposed = true;
     cancelAnimationFrame(state.frameHandle);
@@ -809,6 +814,29 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     wake(2);
   }
 
+  // The wind now, as { x, z } from 0 (still) to 1 (the strongest).
+  function windNow() {
+    if (weatherLight.source === null) {
+      return { x: 0, z: 0 };
+    }
+    const wind = weatherLight.source.currentState().wind;
+    return { x: Math.cos(wind.angle) * wind.strength, z: Math.sin(wind.angle) * wind.strength };
+  }
+
+  // How far the wind carries a cast to `target` ({ x, z }, metres), and moves
+  // the target there: never off the sides of the picture, nor too near or far.
+  function blowCast(target) {
+    const wind = windNow();
+    const aimedX = target.x;
+    const aimedZ = target.z;
+    const area = state.pond.bobberArea;
+    const halfPicture = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * -area.centreZ * CAST_PICTURE_SHARE;
+    const farthest = Math.max(area.halfWidth, Math.min(area.halfWidth + CAST_DRIFT, halfPicture));
+    target.x = clamp(aimedX + wind.x * CAST_DRIFT, area.centreX - farthest, area.centreX + farthest);
+    target.z = clamp(aimedZ + wind.z * CAST_DRIFT, -area.maximumDistance, -area.minimumDistance);
+    return { x: target.x - aimedX, z: target.z - aimedZ };
+  }
+
   // A random spot in this pond's bobber area, 8 to 12 m out.
   function randomBobberTarget(target) {
     const area = state.pond.bobberArea;
@@ -908,6 +936,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       gear.setCharge(clamp(progress, 0, 1));
     }
     water.update(state.totalSeconds, deltaSeconds);
+    followWind(deltaSeconds);
     gear.update(deltaSeconds, camera);
     state.pond.update(state.totalSeconds);
     advanceFish(deltaSeconds);
@@ -920,6 +949,15 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       camera.rotation.x = CAMERA_PITCH;
     }
     advanceWeather(deltaSeconds);
+  }
+
+  // Weather: tells the gear the wind, eased so the line never jumps.
+  function followWind(deltaSeconds) {
+    const wind = windNow();
+    const share = 1 - Math.exp(-deltaSeconds * 2.5);
+    lineWind.x = lerp(lineWind.x, wind.x, share);
+    lineWind.z = lerp(lineWind.z, wind.z, share);
+    gear.setWind(lineWind);
   }
 
   // Weather: draws this moment's rain, wind and lightning, lights and dims
@@ -1315,8 +1353,9 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     cast() {
       state.chargeStart = -1;
       const target = randomBobberTarget(new THREE.Vector3());
+      const drift = blowCast(target);
       removeFish();
-      gear.playCast(target, TIMINGS.castSettleMilliseconds);
+      gear.playCast(target, TIMINGS.castSettleMilliseconds, drift);
       wake(TIMINGS.castSettleMilliseconds / 1000 + 1);
       // On a very slow device the flight can lag behind the clock (long
       // frames are counted short): the bobber lands, with its crown and its
@@ -1592,6 +1631,9 @@ function createStillView(container, settings, startPondId) {
     // The bobber appears on the water; resolves when the line settles.
     cast() {
       clearAll();
+      // The wind carries the cast across the picture (still-weather.js).
+      const across = parseFloat(wrapper.style.getPropertyValue("--fishing-wind-across")) || 0;
+      wrapper.style.setProperty("--fishing-cast-across", across.toFixed(3));
       bobber.classList.add("is-visible");
       return timers.wait(TIMINGS.castSettleMilliseconds, undefined);
     },

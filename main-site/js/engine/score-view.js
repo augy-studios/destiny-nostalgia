@@ -11,7 +11,7 @@
 // for its picture with data-picture, which js/image-blob.js shows as blob:.
 
 import { call } from "../api.js";
-import { escapeHtml, hydrateIcons } from "../ui.js";
+import { ensureStylesheet, escapeHtml, hydrateIcons } from "../ui.js";
 import { showPictures } from "../image-blob.js";
 import { getGame } from "../games/index.js";
 import { unpackLog } from "./record.js";
@@ -177,6 +177,10 @@ function scorePanelHtml(definition, page, hostModule) {
 // countdown. reload() fetches the page again (when the reset has passed);
 // isCurrent() says whether this page is still the one that was asked for.
 async function drawPage(scoreElement, page, reload, isCurrent) {
+  if (page.kind === "trip") {
+    await drawTrip(scoreElement, page.trip, isCurrent);
+    return;
+  }
   const definition = getGame(page.game);
   if (!definition) {
     showProblem(scoreElement, UNKNOWN_GAME);
@@ -223,6 +227,19 @@ async function drawPage(scoreElement, page, reload, isCurrent) {
     boundParts = flightModule.bindSharedSummary(scoreElement, page, { onReveal: reload });
   }
   scoreElement.querySelector(".play-score-heading").focus({ preventScroll: true });
+}
+
+// Draws a shared fishing trip, the same page its long link opens.
+async function drawTrip(scoreElement, code, isCurrent) {
+  const [{ readTrip }, { sharedTripHtml }] = await Promise.all([import("../fishing/trip.js"), import("../fishing/trip-view.js"), ensureStylesheet("/css/fishing.css")]);
+  if (!isCurrent()) {
+    return;
+  }
+  teardown();
+  takeOver(scoreElement);
+  scoreElement.innerHTML = `<div class="fishing">${sharedTripHtml(readTrip(code))}</div>`;
+  hydrateIcons(scoreElement);
+  scoreElement.querySelector(".page-title").focus({ preventScroll: true });
 }
 
 // Opens the score page for a link id: a loading card, then the page the

@@ -94,6 +94,17 @@ const GUST_SPREAD_MILLISECONDS = 4000;
 // across the screen. Each gust turns up to this much either way.
 const GUST_TURN_RADIANS = 0.35;
 
+// The wind that always blows, as shares of the strongest: on a clear day,
+// what a full sky of clouds adds, what a storm adds on top, and how much it
+// comes and goes by itself. A gust takes it GUST_SHARE of the rest of the way
+// to full. Its direction swings this far either way of the visit's own.
+const BREEZE_STRENGTH = 0.2;
+const CLOUD_WIND = 0.2;
+const STORM_WIND = 0.35;
+const BREEZE_WANDER = 0.1;
+const GUST_SHARE = 0.8;
+const BREEZE_TURN_RADIANS = 0.6;
+
 // Salts that keep the different random draws of one spell apart.
 const RAIN_EVENT_SALT = 0x7468756e;
 const STORM_EVENT_SALT = 0x73746f72;
@@ -291,6 +302,8 @@ export function makeWeatherPlan(random, timing) {
     random,
     timing: settings,
     windBase,
+    // Where the breeze is in its slow wander when the visit starts.
+    windPhase: random() * Math.PI * 2,
     spells: [{ kind: "clear", start: 0, end: firstClear }],
   };
 }
@@ -534,16 +547,36 @@ export function flashOf(strike) {
   return Math.min(1.4, brightness + 0.12 * fadeOut) * fadeOut;
 }
 
-// The gust blowing at `time`: { strength, angle }, strength 0 when still,
-// up to 1, angle in radians round from x towards z. Gusts only blow while
-// it rains, and fade with the rain. As uwuStack's windAt(), on the time
+// The wind at `time`: { strength, angle, gust }. There is always a breeze; it
+// freshens as the clouds gather (`cloudiness`) and blows hard in a storm
+// (`storminess`), and gusts come on top of it in the rain. strength is all of
+// it, 0 to 1; gust is only the gust's part, 0 when none blows. angle is where
+// it blows to, in radians round from x (the player's right) towards z.
+export function windAt(plan, time, { cloudiness, wetness, storminess }) {
+  const gust = gustAt(plan, time, wetness);
+  const seconds = time / 1000;
+  const wander = Math.sin(seconds / 23 + plan.windPhase) * 0.6 + Math.sin(seconds / 9.7 + plan.windPhase * 2) * 0.4;
+  const breeze = BREEZE_STRENGTH + CLOUD_WIND * cloudiness + STORM_WIND * storminess + BREEZE_WANDER * wander;
+  const swing = Math.sin(seconds / 41 + plan.windPhase * 3) * BREEZE_TURN_RADIANS;
+  return {
+    strength: clamp(breeze + (1 - breeze) * gust.strength * GUST_SHARE, 0, 1),
+    angle: plan.windBase + swing + gust.turn,
+    gust: gust.strength,
+  };
+}
+
+// The gust blowing at `time`: { strength, turn }, strength 0 when none is, up
+// to 1, and turn how far round from the breeze it pushes the wind. Two can
+// overlap, and add up smoothly. Gusts only blow
+// while it rains, and fade with the rain. As uwuStack's windAt(), on the time
 // since the rain began.
-export function windAt(plan, time, wetness) {
+function gustAt(plan, time, wetness) {
   const spell = spellAt(plan, time);
-  const still = { strength: 0, angle: plan.windBase };
+  const still = { strength: 0, turn: 0 };
   if (spell.kind !== "rain" || time < spell.rainStart || time >= spell.partStart) {
     return still;
   }
+  const blowing = { strength: 0, turn: 0 };
   const since = time - spell.rainStart;
   const slotIndex = Math.floor(since / GUST_SLOT_MILLISECONDS);
   for (const index of [slotIndex, slotIndex - 1]) {
@@ -563,10 +596,11 @@ export function windAt(plan, time, wetness) {
     const rise = Math.pow(Math.sin(Math.PI * share), 2);
     const rainShare = clamp(wetness / RAIN_WETNESS, 0, 1);
     const strength = (0.55 + (mix(hash, 3) % 450) / 1000) * rise * rainShare;
-    const angle = plan.windBase + ((mix(hash, 4) % 1001) / 1000 - 0.5) * 2 * GUST_TURN_RADIANS;
-    return { strength, angle };
+    const turn = ((mix(hash, 4) % 1001) / 1000 - 0.5) * 2 * GUST_TURN_RADIANS;
+    blowing.strength = Math.max(blowing.strength, strength);
+    blowing.turn = blowing.turn + turn * strength;
   }
-  return still;
+  return blowing;
 }
 
 /* ------------------------------------------------------------------ */
@@ -583,13 +617,13 @@ export function windAt(plan, time, wetness) {
 //   catchWeather   "clear", "rain" or "storm": what a catch now counts as
 //   strike         the lightning lighting the sky now, or null
 //   flash          how bright that strike is now, 0 to 1.4
-//   wind           { strength, angle }, the gust blowing now
+//   wind           { strength, angle, gust }, the wind now (windAt)
 export function weatherAt(plan, time) {
   const moment = Math.max(0, time);
   const spell = spellAt(plan, moment);
   const timing = plan.timing;
   if (spell.kind === "clear") {
-    return clearWeather(moment, plan.windBase);
+    return { ...clearWeather(moment, plan.windBase), wind: windAt(plan, moment, { cloudiness: 0, wetness: 0, storminess: 0 }) };
   }
   let cloudiness = 1;
   if (moment < spell.rainStart) {
@@ -635,7 +669,7 @@ export function weatherAt(plan, time) {
     catchWeather,
     strike,
     flash: flashOf(strike),
-    wind: windAt(plan, moment, wetness),
+    wind: windAt(plan, moment, { cloudiness, wetness, storminess }),
   };
 }
 
@@ -659,7 +693,7 @@ export function clearWeather(time, windBase) {
     catchWeather: "clear",
     strike: null,
     flash: 0,
-    wind: { strength: 0, angle },
+    wind: { strength: 0, angle, gust: 0 },
   };
 }
 
@@ -688,7 +722,7 @@ export function weatherAnnouncement(fromPhase, toPhase) {
 export function weatherSoundLevels(snapshot) {
   let gust = 0;
   if (snapshot.wind !== undefined && snapshot.wind !== null) {
-    gust = clamp(snapshot.wind.strength, 0, 1);
+    gust = clamp(snapshot.wind.gust, 0, 1);
   }
   return {
     rainLevel: clamp(snapshot.wetness / RAIN_WETNESS, 0, 1),

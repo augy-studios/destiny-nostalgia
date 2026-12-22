@@ -24,6 +24,8 @@ const BOB_RING_SPREAD = 0.8;
 const WAKE_RING_SECONDS = 0.15;
 const CAST_FLIGHT_FRACTION = 0.72;
 const ROD_LENGTH = 1.7;
+// How far the strongest wind bellies the line out sideways (metres).
+const LINE_BOW = 1.3;
 const ROD_SECTIONS = 4;
 
 // Straight-line mix of two numbers; `blend` 0 is `from`, 1 is `to`.
@@ -80,6 +82,10 @@ export function createGear(THREE, options) {
     chargeValue: 0,
     castTime: -1,
     castDuration: 1,
+    driftX: 0,
+    driftZ: 0,
+    windX: 0,
+    windZ: 0,
     castFrom: new THREE.Vector3(),
     castTo: new THREE.Vector3(),
     jerkTime: -1,
@@ -327,6 +333,9 @@ export function createGear(THREE, options) {
       const progress = clamp((state.castTime - 0.12) / (flightSeconds - 0.12), 0, 1);
       const eased = progress;
       state.bobberPosition.lerpVectors(state.castFrom, state.castTo, eased);
+      const blown = progress * progress - progress;
+      state.bobberPosition.x = state.bobberPosition.x + state.driftX * blown;
+      state.bobberPosition.z = state.bobberPosition.z + state.driftZ * blown;
       const arc = Math.sin(progress * Math.PI) * 2.4;
       state.bobberPosition.y = lerp(state.castFrom.y, state.castTo.y, eased) + arc;
       if (progress >= 1) {
@@ -434,16 +443,22 @@ export function createGear(THREE, options) {
       return;
     }
     let sag = state.slackValue;
+    // The wind blows the line out sideways, most while it is in the air.
+    let bow = LINE_BOW * (0.35 + sag);
     if (state.bobberFlying) {
       sag = 0.08;
+      bow = LINE_BOW;
     }
+    const bowX = state.windX * bow;
+    const bowZ = state.windZ * bow;
     const endX = bobber.position.x;
     const endY = bobber.position.y + 0.32 - state.dipValue * 0.12;
     const endZ = bobber.position.z;
     for (let index = 0; index < LINE_POINTS; index += 1) {
       const fraction = index / (LINE_POINTS - 1);
-      const pointX = lerp(tipWorld.x, endX, fraction);
-      const pointZ = lerp(tipWorld.z, endZ, fraction);
+      const belly = 4 * fraction * (1 - fraction);
+      const pointX = lerp(tipWorld.x, endX, fraction) + belly * bowX;
+      const pointZ = lerp(tipWorld.z, endZ, fraction) + belly * bowZ;
       const droop = 4 * fraction * (1 - fraction) * sag * 2.2;
       const pointY = lerp(tipWorld.y, endY, fraction) - droop;
       // Never thinner than about 1.5 device pixels, or (with no
@@ -451,8 +466,9 @@ export function createGear(THREE, options) {
       const distance = Math.hypot(pointX - cameraPosition.x, pointY - cameraPosition.y, pointZ - cameraPosition.z);
       const width = Math.max(lerp(0.014, 0.01, fraction) * 0.5, distance * state.pixelAtMetre * 0.75);
       // The line's direction here: the straight run plus the sag's slope.
-      const droopSlope = 4 * (1 - 2 * fraction) * sag * 2.2;
-      lineTangent.set(endX - tipWorld.x, endY - tipWorld.y - droopSlope, endZ - tipWorld.z);
+      const bellySlope = 4 * (1 - 2 * fraction);
+      const droopSlope = bellySlope * sag * 2.2;
+      lineTangent.set(endX - tipWorld.x + bellySlope * bowX, endY - tipWorld.y - droopSlope, endZ - tipWorld.z + bellySlope * bowZ);
       lineToCamera.set(cameraPosition.x - pointX, cameraPosition.y - pointY, cameraPosition.z - pointZ);
       lineSide.crossVectors(lineTangent, lineToCamera);
       if (lineSide.lengthSq() < 1e-10) {
@@ -507,7 +523,11 @@ export function createGear(THREE, options) {
       }
     },
     // Whips the rod and sends the bobber to `target` over `milliseconds`.
-    playCast(target, milliseconds) {
+    // `drift` ({ x, z }, metres) is the part of the way the wind carries it:
+    // it sets off for where it was aimed and is blown round to the target.
+    playCast(target, milliseconds, drift) {
+      state.driftX = drift.x;
+      state.driftZ = drift.z;
       state.chargeTarget = 0;
       state.castDuration = milliseconds / 1000;
       state.dipTarget = 0;
@@ -532,6 +552,12 @@ export function createGear(THREE, options) {
       tipAnchor.getWorldPosition(state.castFrom);
       state.bobberPosition.copy(state.castFrom);
       state.slackTarget = 0.1;
+    },
+    // The wind now, as { x, z } from 0 (still) to 1 (the strongest): the line
+    // bellies out the way it blows.
+    setWind(wind) {
+      state.windX = wind.x;
+      state.windZ = wind.z;
     },
     // Puts the bobber straight onto the water at `position` and shows the line.
     setBobber(position) {

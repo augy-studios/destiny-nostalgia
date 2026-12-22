@@ -12,8 +12,10 @@
 // fits is the answer: the prompt locks, the ship flies on by that answer's
 // distance, and the next prompt opens by itself with its full time. When the
 // time runs out the ship stalls and the next prompt opens. There is no Lock
-// in, Next or Skip button, and the name box is mounted once per run and never
+// in or Next button, and the name box is mounted once per run and never
 // disabled, so the focus (and a phone's on-screen keyboard) stays in it.
+// Unlimited has a Skip button, since its prompts can last over 4 minutes: it
+// locks the prompt with no answer, as running out of time does.
 //
 // Whether a name fits is known at once, in the browser: a run that holds the
 // whole context (party, offline, a pasted Unlimited seed) asks acceptsOf
@@ -34,7 +36,7 @@
 //
 // What the run keeps for the score page, on run.destinillion:
 //   { reveals: [RevealView], prompts: [PromptView], seconds, isServerTurns,
-//     endings: ["time" | "tries" | "late" | undefined] }
+//     endings: ["time" | "tries" | "late" | "skip" | undefined] }
 // endings says why a prompt that scored nothing ended: its time ran out,
 // its tries ran out, or its time ran out while the page was away.
 //
@@ -71,14 +73,14 @@ import { createJourneyAudio, layerFiles } from "./destinillion-audio.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { mountNameCombo } from "./name-combo.js";
 import { loadBlobImage, releasePictures } from "../image-blob.js";
+import { rulesSectionsHtml } from "./rules-html.js";
 
 // Where the last finished Daily run is remembered (see the top of the file).
 const DAILY_STORAGE_KEY = "destinycorridors.destinillion.daily";
 // Where Unlimited's time per prompt is remembered (see the top of the file).
 const SECONDS_STORAGE_KEY = "destinycorridors.destinillion.seconds";
 // The time choices Unlimited offers, in seconds (TURN_SECONDS_CHOICES: 25,
-// 60 and 250, ten times the default). There is no "no limit": with no Skip
-// button it would leave a player stuck on a prompt.
+// 60 and 250, ten times the default).
 const TIME_CHOICES = TURN_SECONDS_CHOICES.map((choiceSeconds) => {
   return { seconds: choiceSeconds, label: `${choiceSeconds} seconds` };
 });
@@ -113,6 +115,10 @@ const REDUCED_CRUISE_HOLD_MILLISECONDS = 600;
 // A stall (no answer fitted) holds this long after its animation.
 const STALL_HOLD_MILLISECONDS = 600;
 const REDUCED_STALL_HOLD_MILLISECONDS = 1000;
+// How long "Skipped" shows, and longer for the bonus prompt, whose answer it
+// tells.
+const SKIP_HOLD_MILLISECONDS = 800;
+const SKIP_BONUS_HOLD_MILLISECONDS = 2500;
 // How long the stall animation plays (the scene's own; a still view waits
 // this long too).
 const STALL_MILLISECONDS = 800;
@@ -413,19 +419,18 @@ function tierLabelOf(tierId) {
   return tier.label;
 }
 
-// A share's band as a sentence opening for "How to play": "Fewer than 0.25%
-// of players said it", "Between 1% and 3% of players said it" or "At least
-// 15% of players said it".
+// How many players gave an answer of a tier, for "How to play": "under 0.25%
+// of players said it", "1% to 3%" or "15% or more".
 function bandText(tier) {
   const fromPercent = tier.fromBasisPoints / 100;
   const toPercent = tier.toBasisPoints / 100;
   if (tier.fromBasisPoints === 0) {
-    return `Fewer than ${toPercent}% of players said it`;
+    return `under ${toPercent}% of players said it`;
   }
   if (tier.id === "common") {
-    return `At least ${fromPercent}% of players said it`;
+    return `${fromPercent}% or more`;
   }
-  return `Between ${fromPercent}% and ${toPercent}% of players said it`;
+  return `${fromPercent}% to ${toPercent}%`;
 }
 
 // ---------------------------------------------------------------------------
@@ -634,37 +639,47 @@ function placeholderFor(kind) {
 // How to play, and the start page's extras
 // ---------------------------------------------------------------------------
 
-// "How to play": the journey, 7 prompts (sometimes a bonus 8th), 25 seconds
-// each in the Daily set, name anything that fits and retry at once on a
-// miss, rarer answers fly further (the distance table), the bonus's one try,
-// Unlimited's time choice, and the credits for the pictures and sounds.
-export function rulesHtml(gameDefinition) {
-  const tiersRarestFirst = RARITY_TIERS.slice().reverse();
-  const tierItems = tiersRarestFirst
+// "How to play": the prompts, the distance table, the two modes, the bonus
+// question, and the credits for the pictures and sounds.
+export function rulesHtml() {
+  const tierItems = RARITY_TIERS.slice()
+    .reverse()
     .map((tier) => {
       let rangeText = `${formatNumber(tier.lowBase)} to ${distanceText(tier.highBase)}`;
       if (tier.lowBase === tier.highBase) {
         rangeText = distanceText(tier.highBase);
       }
-      return `<li>${tierChipHtml(tier.id, tier.label)} <span>${bandText(tier)}, so you fly ${rangeText}.</span></li>`;
+      return `<li>${tierChipHtml(tier.id, tier.label)} <span>${bandText(tier)}: ${rangeText}</span></li>`;
     })
     .join("");
-  let seconds = PROMPT_SECONDS;
-  if (gameDefinition && gameDefinition.maxTurnMilliseconds) {
-    seconds = Math.round(gameDefinition.maxTurnMilliseconds / 1000);
-  }
-  const otherChoices = TURN_SECONDS_CHOICES.filter((choiceSeconds) => {
-    return choiceSeconds !== PROMPT_SECONDS;
-  });
+  const longestSeconds = TURN_SECONDS_CHOICES[TURN_SECONDS_CHOICES.length - 1];
+  const howTo = rulesSectionsHtml([
+    {
+      points: [
+        `You get ${PROMPT_COUNT} prompts, like "Name an Exotic hand cannon". Type anything that fits.`,
+        "Every right answer flies your ship further from the Tower. <strong>The rarer your answer, the further you go.</strong>",
+        "Wrong? Just try again until the clock runs out. Typos and nicknames are fine.",
+        "Run out of time and your ship goes nowhere that turn.",
+      ],
+    },
+  ]);
+  const modes = rulesSectionsHtml([
+    {
+      title: "Pick your mode",
+      points: [
+        `<strong>Daily</strong>: one ranked go a day, same prompts for everyone, ${PROMPT_SECONDS} seconds each. New set at 17:00 UTC. The clock doesn't stop if you leave.`,
+        `<strong>Unlimited</strong>: random prompts, up to ${longestSeconds} seconds each, and you can skip the ones you don't know. Not ranked.`,
+      ],
+    },
+    {
+      title: "Bonus question",
+      points: [`Sometimes you get one at the end. One guess, and it's worth ${distanceText(BONUS_BASE)}.`],
+    },
+  ]);
   return `
-    <p>You're flying a ship from the Tower all the way out to Kepler, past the edge of the solar system. Every right answer pushes you further along.</p>
-    <p>Each run is ${PROMPT_COUNT} prompts, like "Name an Exotic hand cannon", and anything that fits counts. The catch is that the less obvious your answer, the further you go. If loads of other players said the same thing, you only nudge forward. If hardly anyone thought of it, you really fly.</p>
-    <ul class="play-list dn-rules-tiers">${tierItems}<li class="dn-rules-stall"><span>Run out of time without a right answer and the ship stalls and flies nowhere.</span></li></ul>
-    <p>Type a name and hit Enter. If it doesn't fit, the box shakes and you can go again straight away, as many times as the clock allows (up to ${MAX_SENDS}). Your first right answer is the one that counts, and the next prompt comes up on its own. The suggestions are there to help with spelling, and typos, old names and nicknames all work. If what you typed is only close to a name, you'll get a "Did you mean …?" first, so you don't waste a try.</p>
-    <p><strong>Daily</strong> is the same set for everyone, and it changes every day at 17:00 UTC. You get one ranked run a day, and everyone gets ${seconds} seconds a prompt so it stays fair. The clock keeps going if you leave the page or lose your connection. You can come back and carry on, but any prompt that ran out while you were gone counts as a stall. One in a Destinillion only turns up in the Daily, because it needs real player numbers behind it.</p>
-    <p><strong>Unlimited</strong> gives you random practice sets that never go on the leaderboard, and you can pick ${PROMPT_SECONDS}, ${otherChoices.join(" or ")} seconds a prompt. If you play online and answer each one within ${PROMPT_SECONDS} seconds, your answers help work out how popular each answer really is. Party games, offline games and pasted seeds don't count towards that.</p>
-    <p>Every so often a set ends with a bonus question from the community. You only get one go at it, and getting it right flies you ${distanceText(BONUS_BASE)} further.</p>
-    <p>Sound starts off. You can turn it on from the game screen or in Settings, and anything a sound tells you also shows up on screen.</p>
+    ${howTo}
+    <section class="play-rules-part"><h3 class="play-rules-title">How far you fly</h3><ul class="play-list dn-rules-tiers">${tierItems}</ul></section>
+    ${modes}
     <details class="dn-credits">
       <summary>Pictures, sounds and 3D</summary>
       <p>Planet imagery: NASA, NASA/JPL-Caltech, Space Science Institute, USGS Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio, colour-graded for this game; not endorsed by NASA. Sounds: Destiny 2 (Bungie), cut from videos by Aegis Mind and MajCorpsie. Music: the official Destiny and Destiny 2 soundtracks (Bungie). The finish and time-out sounds: squidge316, stewdio2003, Jofae, xkeril, InMotionAudio and SoundDesignForYou (<a href="https://freesound.org" rel="noopener">Freesound</a>), CC0. 3D engine: three.js (MIT licence). The ship and the scene are our own; no Destiny art is used.</p>
@@ -726,7 +741,6 @@ export function mountIntro(element, gameDefinition) {
   const timeChoicesHtml = TIME_CHOICES.map((choice) => {
     return `<label class="mode-btn dn-time-choice"><input class="visually-hidden" type="radio" name="dn-time" value="${choice.seconds}"><span>${escapeHtml(choice.label)}</span></label>`;
   }).join("");
-  const longestChoice = TURN_SECONDS_CHOICES[TURN_SECONDS_CHOICES.length - 1];
   element.innerHTML = `
     <section class="panel dn-intro">
       <div class="panel-body stack">
@@ -738,19 +752,19 @@ export function mountIntro(element, gameDefinition) {
             <button class="btn btn-primary" type="button" data-dn-continue><span data-icon="play" aria-hidden="true"></span>Continue today's run</button>
           </div>
           <div class="dn-intro-offer stack" hidden>
-            <p class="muted">Unlimited gives you random practice sets, with more time if you want it.</p>
+            <p class="muted">Want another go? Unlimited has random prompts and more time.</p>
             <button class="btn btn-outline" type="button" data-dn-unlimited><span data-icon="play" aria-hidden="true"></span>Play Unlimited</button>
           </div>
-          <p class="muted dn-intro-more">The Daily set is ranked, so everyone gets ${PROMPT_SECONDS} seconds a prompt. Need more time? Unlimited lets you take up to ${longestChoice} seconds a prompt.</p>
+          <p class="muted dn-intro-more">Ranked, so it's ${PROMPT_SECONDS} seconds a prompt. Need longer? Try Unlimited.</p>
         </div>
         <div class="dn-intro-unlimited stack" hidden>
           <p class="dn-intro-line"><span data-icon="refresh" aria-hidden="true"></span><span>Practice sets. These aren't ranked.</span></p>
-          <p class="muted dn-intro-counts">If you play online and answer every prompt within ${PROMPT_SECONDS} seconds, your run helps work out the answer percentages. Party games, offline games and pasted seeds don't count.</p>
+          <p class="muted dn-intro-counts">Answer everything within ${PROMPT_SECONDS} seconds and your answers help decide how rare each one is.</p>
           <fieldset class="dn-time" aria-describedby="${timeNoteId}">
             <legend class="field-label">Time per prompt</legend>
             <div class="segmented">${timeChoicesHtml}</div>
           </fieldset>
-          <p class="muted dn-time-note" id="${timeNoteId}">Unlimited isn't ranked, so pick whichever time suits you. Want to hide the countdown? Turn off Show timers in <button class="dn-text-button" type="button" data-dn-settings>Settings</button>. You'll still hear the spoken warnings.</p>
+          <p class="muted dn-time-note" id="${timeNoteId}">Don't like the countdown? Turn off Show timers in <button class="dn-text-button" type="button" data-dn-settings>Settings</button>.</p>
         </div>
         <div class="dn-intro-sound">
           <p class="muted">Sound is off until you turn it on.</p>
@@ -1098,6 +1112,7 @@ export function play(element, run, callbacks) {
                   <p class="dn-message" data-kind="info"></p>
                   <p class="dn-tries muted"></p>
                 </div>
+                <button class="btn btn-outline dn-pass" type="button" hidden>Skip this one</button>
               </div>
             </div>
           </section>
@@ -1142,6 +1157,10 @@ export function play(element, run, callbacks) {
   const badgeElement = element.querySelector(".dn-badge");
   const messageElement = element.querySelector(".dn-message");
   const triesElement = element.querySelector(".dn-tries");
+  // Unlimited's Skip button. The Daily set has none: everyone gets the same
+  // time for the same prompts.
+  const passElement = element.querySelector(".dn-pass");
+  passElement.hidden = Boolean(definition.daily);
   const stage = element.querySelector(".dn-stage");
   const liveElement = element.querySelector(".dn-live");
   const timerStatus = element.querySelector(".dn-timer-status");
@@ -1343,6 +1362,7 @@ export function play(element, run, callbacks) {
     phase = newPhase;
     rootElement.setAttribute("data-phase", newPhase);
     combo.setBusy(newPhase !== "open");
+    passElement.disabled = newPhase !== "open";
   }
 
   // Adds one message to the screen reader log (the last few are kept): one
@@ -2176,6 +2196,24 @@ export function play(element, run, callbacks) {
     lockWithNothing();
   }
 
+  // The Skip button (Unlimited only): the prompt ends with nothing, and the
+  // next one opens after a moment.
+  function skipPrompt() {
+    if (phase !== "open") {
+      return;
+    }
+    if (millisecondsLeft() <= 0) {
+      timeUp();
+      return;
+    }
+    currentEnding = "skip";
+    combo.clear();
+    combo.focus();
+    showMessage("", "info");
+    playSound("tap");
+    lockWithNothing();
+  }
+
   // The bonus prompt's one try: sent, then locked at once; the reveal says
   // whether it was right.
   function sendBonus(name) {
@@ -2274,17 +2312,29 @@ export function play(element, run, callbacks) {
   }
 
   // Locks the open prompt with nothing that fits (time out, tries used up,
-  // or the time ran out while the page was away) and gets its reveal.
+  // skipped, or the time ran out while the page was away) and gets its
+  // reveal. A prompt skipped at once waits until the rules allow the lock.
   async function lockWithNothing() {
     if (!canLockNow()) {
       return;
     }
     stopTimer();
-    showClockStopped("Time's up");
+    let clockWord = "Time's up";
+    if (currentEnding === "skip") {
+      clockWord = "Skipped";
+    }
+    showClockStopped(clockWord);
     setPhase("locking");
     triesElement.textContent = "";
     if (isTimingOut) {
       dropAnswers();
+    }
+    const waitMilliseconds = LOCK_AFTER_MILLISECONDS - session.turnElapsed();
+    if (currentEnding === "skip" && waitMilliseconds > 0) {
+      await wait(waitMilliseconds);
+      if (phase !== "locking") {
+        return;
+      }
     }
     if (!act({ lock: true })) {
       showError("We couldn't finish that prompt.", null);
@@ -2504,8 +2554,13 @@ export function play(element, run, callbacks) {
   }
 
   // Nothing fitted (time out, tries used up, or a wrong bonus try): the ship
-  // stalls, with the reason in a toast, then a short rest.
+  // stalls, with the reason in a toast, then a short rest. A skipped prompt
+  // goes straight to the rest.
   async function stallFor(reveal) {
+    if (currentEnding === "skip") {
+      await restAfterSkip(reveal);
+      return;
+    }
     let headline = "Time ran out";
     let spoken = "Time ran out. The ship stalls.";
     if (reveal.isBonus) {
@@ -2547,6 +2602,27 @@ export function play(element, run, callbacks) {
       hold = REDUCED_STALL_HOLD_MILLISECONDS;
     }
     await wait(hold);
+    hideToast();
+  }
+
+  // Says a prompt was skipped (and what a bonus prompt's answer was), and
+  // gives the player a moment to read it.
+  async function restAfterSkip(reveal) {
+    let headline = "On to the next one";
+    let hold = SKIP_HOLD_MILLISECONDS;
+    if (reveal.isBonus) {
+      headline = "No boost this time";
+      if (reveal.rightAnswer) {
+        headline = `It was ${reveal.rightAnswer}`;
+      }
+      hold = SKIP_BONUS_HOLD_MILLISECONDS;
+    }
+    showToast(`<p class="dn-toast-head">${tierChipHtml("none", "Skipped")}<strong class="dn-toast-gain">+0</strong></p><p class="dn-toast-name">${escapeHtml(headline)}</p>`, "none");
+    announce(`Skipped. ${headline}.`);
+    await wait(hold);
+    if (phase === "gone") {
+      return;
+    }
     hideToast();
   }
 
@@ -2845,6 +2921,15 @@ export function play(element, run, callbacks) {
     }
   }
 
+  // A press on Skip leaves the focus in the name box, so a phone's keyboard
+  // stays up for the next prompt.
+  passElement.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+  });
+  passElement.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+  });
+  passElement.addEventListener("click", skipPrompt);
   document.addEventListener("visibilitychange", onVisibilityChange);
   element.addEventListener("keydown", unlockSound, true);
   element.addEventListener("pointerdown", unlockSound, true);
@@ -3034,8 +3119,9 @@ function runPromptView(run, turnIndex) {
   return null;
 }
 
-// Why a prompt that flew nothing ended ("time", "tries", "late"), from the
-// play screen, or null.
+// Why a prompt that flew nothing ended ("time", "tries", "late", "skip"), from
+// the play screen, or null. A shared Unlimited flight says "none" for a prompt
+// that ran out of time or was skipped, as the server can't tell which.
 function runEnding(run, turnIndex) {
   if (run.destinillion && Array.isArray(run.destinillion.endings)) {
     const ending = run.destinillion.endings[turnIndex];
@@ -3088,6 +3174,12 @@ function missedAnswerText(reveal, ending, isShared = false) {
   }
   if (ending === "late") {
     return "Time ran out while you were away";
+  }
+  if (ending === "skip") {
+    return `Skipped${lastTry}`;
+  }
+  if (ending === "none") {
+    return `No answer${lastTry}`;
   }
   return `Time ran out${lastTry}`;
 }
@@ -3293,7 +3385,7 @@ function shownRowParts(run, reveal, turnIndex, isShared) {
       if (reveal.answer) {
         parts.answerHtml = escapeHtml(reveal.answer);
       } else {
-        parts.answerHtml = `<span class="muted">Time ran out</span>`;
+        parts.answerHtml = `<span class="muted">${escapeHtml(missedAnswerText(reveal, runEnding(run, turnIndex), isShared))}</span>`;
       }
       parts.tierHtml = tierChipHtml("none", "Missed");
     }

@@ -59,7 +59,7 @@
 // Only names from the vendored Three.js build are used (see
 // main-site/vendor/three/README.md).
 
-import { SHORE_GLSL, nearLineAt, shoreBeat, shoreInward, shoreWaveSize, shoreWeatherScale } from "./scene-shore.js";
+import { SHORE_GLSL, nearLineAt, shoreBeat, shoreCrestScale, shoreInward, shoreWaveSize } from "./scene-shore.js";
 
 /* ------------------------------------------------------------------ */
 /* Numbers                                                              */
@@ -68,7 +68,7 @@ import { SHORE_GLSL, nearLineAt, shoreBeat, shoreInward, shoreWaveSize, shoreWea
 // Ring slots in the water shader, and splash slots for crowns and drops.
 const RIPPLE_SLOTS = 16;
 const RIPPLE_SECONDS = 4;
-const SPLASH_SLOTS = 8;
+const SPLASH_SLOTS = 12;
 const SPLASH_SECONDS = 1.1;
 const FISH_SHADOW_SLOTS = 10;
 // The water mesh starts at this z, under the bank, and this share of its
@@ -110,8 +110,14 @@ export const SPLASH_KINDS = {
   fish: { size: 0.25, strength: 1.0, crownScale: 1.5, crownStart: 0.05, crownSeconds: 0.65, ringStrength: 1.6, ringSize: 1.5, hasCrown: true, isKeyCrown: true, dropShare: 1.5, dropScale: 1.6 },
   "fish-tail": { size: 0.1, strength: 0.5, crownScale: 0.8, crownStart: 0.06, crownSeconds: 0.45, ringStrength: 0.6, ringSize: 0.9, hasCrown: true, dropShare: 0.5, dropScale: 0.6 },
   "fish-bank": { size: 0.1, strength: 0.45, crownScale: 0, crownStart: 0, crownSeconds: 0, ringStrength: 0, ringSize: 0, hasCrown: false, dropShare: 0.5, dropScale: 0.6, isOnGround: true },
+  "wave-crash": { size: 0.16, strength: 0.5, crownScale: 0, crownStart: 0, crownSeconds: 0, ringStrength: 0, ringSize: 0, hasCrown: false, dropShare: 0.7, dropScale: 0.8 },
   distant: { size: 0.3, strength: 0.9, crownScale: 1.3, crownStart: 0, crownSeconds: 0.6, ringStrength: 1.2, ringSize: 1.4, hasCrown: true, dropShare: 1, dropScale: 1.4 },
 };
+
+// The spray along the beach when a storm's wave crashes: at most this many
+// splashes a wave, this far to each side of the player (metres).
+const SPRAY_MOST = 6;
+const SPRAY_HALF_WIDTH = 3.2;
 
 // The rings that come without a splash.
 export const RIPPLE_KINDS = {
@@ -737,6 +743,7 @@ export function createWater(THREE, scene, options) {
     look: waterLookFor(pondId, settings.look),
     elapsed: 0,
     waveTime: 0,
+    waveSpeed: 1,
     isReduced: false,
     isDisposed: false,
     wetness: 0,
@@ -1268,7 +1275,8 @@ export function createWater(THREE, scene, options) {
     // A storm charges Vex milk.
     waterUniforms.uArcAmount.value = chosen.arcAmount * (1 + 0.4 * storm);
     waterUniforms.uGlint.value = chosen.glint * Math.max(0, 1 - 0.85 * rainy - 0.15 * storm);
-    surfaceUniforms.uWaterWaveScale.value = 1 + 0.6 * rainy + 0.8 * storm + 0.4 * gust;
+    surfaceUniforms.uWaterWaveScale.value = 1 + 0.9 * rainy + 1.7 * storm + 0.5 * gust;
+    state.waveSpeed = 1 + 0.45 * rainy + 0.7 * storm + 0.15 * gust;
     waterUniforms.uChop.value = chosen.chop * (1 + 0.5 * rainy + 0.5 * storm + 0.6 * gust);
     const lit = state.flash * (0.5 + 0.5 * state.flashNear);
     if (lit > 0) {
@@ -1370,16 +1378,29 @@ export function createWater(THREE, scene, options) {
     if (!isNext || state.isReduced) {
       return;
     }
-    const weather = shoreWeatherScale(surfaceUniforms.uWaterWaveScale.value);
-    const strength = clamp(shoreWaveSize(index, chosen.pondSeed) * weather * (chosen.shoreWave[1] / 0.042) * 0.9, 0, 1);
-    emitEvent("wave-breaks", { x: 0, y: waterLevel, z: pointZ }, { strength, size: 1 });
+    // size is how much taller than a calm day's waves it is, 1 to about 6.
+    const size = shoreCrestScale(surfaceUniforms.uWaterWaveScale.value);
+    const strength = clamp(shoreWaveSize(index, chosen.pondSeed) * size * (chosen.shoreWave[1] / 0.042) * 0.9, 0, 1);
+    emitEvent("wave-breaks", { x: 0, y: waterLevel, z: pointZ }, { strength, size });
+    throwSpray(size);
+  }
+
+  // A tall wave throws spray up as it crashes, here and there along the
+  // beach. Calm water's little waves throw none.
+  function throwSpray(size) {
+    const sprayCount = Math.min(SPRAY_MOST, Math.round((size - 1) * 1.3));
+    for (let index = 0; index < sprayCount; index += 1) {
+      const sprayX = (Math.random() * 2 - 1) * SPRAY_HALF_WIDTH;
+      const sprayZ = nearLineAt(sprayX, state.look.pondSeed) - 0.15;
+      splash({ x: sprayX, y: waterLevel, z: sprayZ }, "wave-crash", { sizeScale: 0.7 + size * 0.25 });
+    }
   }
 
   /* Per frame. */
 
-  // Moves the water to `timeSeconds` (the scene's running clock; frozen
-  // waves under reduced motion) and ages rings and splashes by
-  // `deltaSeconds`.
+  // Moves the water on by `deltaSeconds` (frozen waves under reduced motion)
+  // and ages rings and splashes. The waves keep a clock of their own, which
+  // runs faster in bad weather, so they come more often without ever jumping.
   function update(timeSeconds, deltaSeconds) {
     if (state.isDisposed) {
       return;
@@ -1392,7 +1413,7 @@ export function createWater(THREE, scene, options) {
     if (state.isReduced) {
       state.waveTime = 0;
     } else {
-      state.waveTime = timeSeconds;
+      state.waveTime = state.waveTime + delta * state.waveSpeed;
     }
     surfaceUniforms.uWaterTime.value = state.waveTime;
     surfaceUniforms.uWaterLevel.value = waterLevel;

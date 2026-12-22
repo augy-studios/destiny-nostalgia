@@ -14,8 +14,8 @@
 // where it went in. Nothing is worked out on the CPU: each drop's whole
 // life is a function of the clock in the vertex shaders, so thousands cost
 // almost nothing. The drops wrap round the edges of their box in the
-// world, so they hold still as the camera sways. Now and then a gust of
-// wind slants them, easing in and dying away.
+// world, so they hold still as the camera sways. The wind slants them,
+// more in a gust, easing in and dying away.
 //
 // Lightning the way 3D games draw it: a jagged bolt made by halving its
 // line again and again and pushing each middle sideways, less each time,
@@ -62,10 +62,9 @@ const POND_HALF_WIDTH = 40;
 const POND_HALF_DEPTH = 22;
 const BANK_HEIGHT = 0;
 
-// The wind the rain falls in when no gust blows, and how fast a full gust
-// pushes it across, in metres a second (uwuStack's numbers).
-const CALM_WIND = [0.38, 0.14];
-const GUST_SPEED = 2.3;
+// How fast the strongest wind pushes the rain across, in metres a second:
+// against the drops' own fall it leans them over by about 30 degrees.
+const WIND_SPEED = 5;
 
 // The bolt: its height before scaling, how far out it comes down (closer
 // for a near strike) and how far to the side. It comes down past the hills
@@ -125,7 +124,8 @@ function surfaceChunks(surfaceGlsl) {
   ${surfaceGlsl}
   vec3 rainWaterShift(vec2 at, float time) {
     vec3 waveNormal;
-    return waterSwell(at, time, waveNormal);
+    // The waves keep their own clock, not the rain's.
+    return waterSwell(at, uWaterTime, waveNormal);
   }
   float rainGroundHeight(vec2 at) {
     float inward = waterShoreDistance(at);
@@ -567,7 +567,7 @@ export function createSceneWeather(THREE, scene, options) {
     uCentre: { value: new THREE.Vector3() },
     uRange: { value: RAIN_RANGE },
     uSpeed: { value: FALL_SPEED },
-    uWind: { value: new THREE.Vector2(CALM_WIND[0], CALM_WIND[1]) },
+    uWind: { value: new THREE.Vector2() },
     uLevel: { value: waterLevel },
     uAmount: { value: 0 },
     uShoreSeed: { value: shoreSeed },
@@ -651,7 +651,7 @@ export function createSceneWeather(THREE, scene, options) {
   const rainGrey = new THREE.Color(RAIN_GREY[0], RAIN_GREY[1], RAIN_GREY[2]);
   const white = new THREE.Color(1, 1, 1);
   const flashColour = new THREE.Color(FLASH_COLOUR[0], FLASH_COLOUR[1], FLASH_COLOUR[2]);
-  const windNow = new THREE.Vector2(CALM_WIND[0], CALM_WIND[1]);
+  const windNow = new THREE.Vector2();
   const windWanted = new THREE.Vector2();
   const lightningDirection = new THREE.Vector3(0, 0.3, -1).normalize();
   let rainClock = 0;
@@ -674,7 +674,7 @@ export function createSceneWeather(THREE, scene, options) {
 
   // Each frame. frame = {
   //   snapshot        the weather now (weather.js currentState()), or null
-  //   clock           the scene's running clock, seconds (the water's too)
+  //   clock           the scene's running clock, seconds
   //   deltaSeconds    seconds since the last frame, 0 to snap the wind
   //   camera          the camera, placed
   //   pixelHeight     the canvas height in device pixels (for thin drops)
@@ -689,7 +689,7 @@ export function createSceneWeather(THREE, scene, options) {
   function update(frame) {
     let snapshot = frame.snapshot;
     if (snapshot === null || snapshot === undefined) {
-      snapshot = { cloudiness: 0, wetness: 0, storminess: 0, strike: null, flash: 0, wind: { strength: 0, angle: 0 } };
+      snapshot = { cloudiness: 0, wetness: 0, storminess: 0, strike: null, flash: 0, wind: { strength: 0, angle: 0, gust: 0 } };
     }
     const wetness = clamp(snapshot.wetness, 0, 1);
     const strike = snapshot.strike;
@@ -710,12 +710,11 @@ export function createSceneWeather(THREE, scene, options) {
     // blot, so there are no splashes then.
     splashes.visible = isRaining && !isReduced;
 
-    // A gust, eased into and out of, so nothing swings at once.
-    windWanted.set(CALM_WIND[0], CALM_WIND[1]);
+    // The wind, eased into and out of, so nothing swings at once.
+    windWanted.set(0, 0);
     const wind = snapshot.wind;
-    if (wind && wind.strength > 0) {
-      windWanted.x = windWanted.x + Math.cos(wind.angle) * GUST_SPEED * wind.strength;
-      windWanted.y = windWanted.y + Math.sin(wind.angle) * GUST_SPEED * wind.strength;
+    if (wind) {
+      windWanted.set(Math.cos(wind.angle), Math.sin(wind.angle)).multiplyScalar(WIND_SPEED * wind.strength);
     }
     let windBlend = 1;
     if (deltaSeconds > 0) {
@@ -846,7 +845,8 @@ export function createSceneWeather(THREE, scene, options) {
 // part does not have it (yet):
 //   pond.setWeatherLook({ cloudiness, wetness, storminess, lightningGlow,
 //     lightningDirection, gust })
-//     greys and darkens the sky, fog, light and water; lights the sky in a flash
+//     greys and darkens the sky, fog, light and water; lights the sky in a
+//     flash. Its gust is the whole wind, which sways the plants
 //   water.setRainLevel(wetness)   how much rain falls on the water (0 to 1)
 //   water.setWeather({ wetness, storm, gust, flash, flashNear })
 //     the water's own weather look: rougher in a storm, lit by a strike
@@ -856,6 +856,7 @@ export function applyWeatherToPond({ pond, water, snapshot, layerResult }) {
   let wetness = 0;
   let storm = 0;
   let gust = 0;
+  let sway = 0;
   let flash = 0;
   let flashNear = 0;
   if (snapshot) {
@@ -863,7 +864,8 @@ export function applyWeatherToPond({ pond, water, snapshot, layerResult }) {
     wetness = snapshot.wetness;
     storm = snapshot.storminess;
     if (snapshot.wind) {
-      gust = snapshot.wind.strength;
+      gust = snapshot.wind.gust;
+      sway = snapshot.wind.strength;
     }
     if (snapshot.strike) {
       flash = snapshot.flash;
@@ -877,7 +879,7 @@ export function applyWeatherToPond({ pond, water, snapshot, layerResult }) {
     lightningDirection = layerResult.lightningDirection;
   }
   if (pond && typeof pond.setWeatherLook === "function") {
-    pond.setWeatherLook({ cloudiness, wetness, storminess: storm, lightningGlow, lightningDirection, gust });
+    pond.setWeatherLook({ cloudiness, wetness, storminess: storm, lightningGlow, lightningDirection, gust: sway });
   }
   if (water && typeof water.setRainLevel === "function") {
     water.setRainLevel(wetness);

@@ -8,7 +8,7 @@
 // only the database can't work a link back to its game. A new service key
 // only means a game shared again gets a new id; old links keep working.
 //
-// Two kinds of request:
+// Three kinds of request:
 //   A. A game the server finished (it had a ticket and /api/game/finish took
 //      it): { game_id, client_key }. Everything comes from the game's row; the
 //      browser sends nothing about the game itself. Only the browser that
@@ -17,6 +17,9 @@
 //      { game, seed, context, packed }, the same body and the same checks as
 //      POST /api/replay/save. It is kept as not checked. The context's picture
 //      tokens are turned back into stored paths first (contextFromBrowser).
+//   C. A fishing trip: { trip: <code> } (js/fishing/trip.js). Fishing has no
+//      score and nothing to check, so only the code is kept, once it reads as
+//      a trip: it can hold known fish, ponds and numbers and nothing else.
 //
 // A Destinillion Daily's set stays secret until its day is over:
 //   - for A, the row only exists after finish.js took every lock before the
@@ -35,6 +38,7 @@ import { sharedContext } from "../../js/games/index.js";
 import { contextWithSource, refuseTodaysSet } from "../_lib/replay-context.js";
 import { buildSummary, FLIGHT_GAMES } from "../_lib/score-summary.js";
 import { contextFromBrowser } from "../_lib/picture-token.js";
+import { readTrip } from "../../js/fishing/trip.js";
 
 const ID_ALPHABET = "ABCDEFGHIJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const ID_LENGTH = 7;
@@ -192,7 +196,36 @@ async function unseenGame(request, body) {
   };
 }
 
+// Keeps a page and returns its id: { id }. The same digest keeps its id.
+async function keepPage(gameId, digest, summary, hiddenParts, hiddenUntil) {
+  // A clash with another page's id is all but impossible at 57^7, and is
+  // simply tried again. Without migration 015 the call fails and the reply is
+  // a 502, which the browser tells the player as "couldn't make the link".
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const id = await callRemoteProcedure("destinycorridors_save_score_link", {
+      p_id: newId(),
+      p_game: gameId,
+      p_digest: digest,
+      p_summary: summary,
+      p_hidden_parts: hiddenParts,
+      p_hidden_until: hiddenUntil,
+    });
+    if (typeof id === "string") {
+      return { id };
+    }
+  }
+  throw new HttpError(500, "server");
+}
+
 export default endpoint("POST", async ({ request, body }) => {
+  if (body.trip !== undefined && body.trip !== null) {
+    if (readTrip(body.trip) === null) {
+      throw new HttpError(400, "bad_trip", "We can't make a link for that trip.");
+    }
+    await limit(request, "score-link", 600, 30);
+    return keepPage("fishing", digestOf(`trip|${body.trip}`), { kind: "trip", trip: body.trip }, null, null);
+  }
+
   let game;
   if (body.game_id !== undefined && body.game_id !== null) {
     game = await finishedGame(request, body);
@@ -215,21 +248,5 @@ export default endpoint("POST", async ({ request, body }) => {
     throw new HttpError(413, "too_big", "That game's score page is too big to share.");
   }
 
-  // A clash with another page's id is all but impossible at 57^7, and is
-  // simply tried again. Without migration 015 the call fails and the reply is
-  // a 502, which the browser tells the player as "couldn't make the link".
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const id = await callRemoteProcedure("destinycorridors_save_score_link", {
-      p_id: newId(),
-      p_game: game.definition.id,
-      p_digest: game.digest,
-      p_summary: built.summary,
-      p_hidden_parts: built.hiddenParts,
-      p_hidden_until: built.hiddenUntil,
-    });
-    if (typeof id === "string") {
-      return { id };
-    }
-  }
-  throw new HttpError(500, "server");
+  return keepPage(game.definition.id, game.digest, built.summary, built.hiddenParts, built.hiddenUntil);
 });

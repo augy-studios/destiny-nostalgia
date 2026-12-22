@@ -1076,6 +1076,34 @@ await check("only Unlimited takes more than 25 seconds a prompt, and only the ti
   assert.equal(finished.body.counting, "late");
   assert.ok(finished.body.score > 0);
 
+  // The Skip button: a lock a moment after the hand-out with no answer, or
+  // after a wrong one, is taken, scores 0 and never spoils the run.
+  const skipKey = newKey();
+  const skipAddress = newAddress();
+  const skipStart = await callEndpoint(startHandler, { body: { client_key: skipKey, game: "destinillion-unlimited", seconds: 250 }, address: skipAddress });
+  const skipRun = newRun(skipStart, skipKey, skipAddress);
+  const skipTotal = storedGame(skipStart.body.game_id).context.q.length;
+  for (let promptIndex = 0; promptIndex < skipTotal; promptIndex += 1) {
+    if (promptIndex > 0) {
+      clock.now += 1000;
+      skipRun.log.push([logTime(skipRun), "a", { next: true }]);
+    }
+    await sendTurn(skipRun);
+    clock.now += 700;
+    if (promptIndex === 1) {
+      skipRun.log.push([logTime(skipRun), "a", { a: "Nothing That Fits" }]);
+    }
+    skipRun.log.push([logTime(skipRun), "a", { lock: true }]);
+    const skipped = await sendTurn(skipRun);
+    assert.equal(skipped.status, 200, JSON.stringify(skipped.body));
+    assert.equal(skipped.body.isLate, false);
+    assert.equal(skipped.body.reveal.isRight, false);
+  }
+  clock.now += 500;
+  const skipFinished = await finishRun(skipRun);
+  assert.equal(skipFinished.status, 200, JSON.stringify(skipFinished.body));
+  assert.equal(skipFinished.body.score, 0);
+
   // 60 s chosen: a lock with an answer 66 s after the hand-out is late (60 +
   // 5 slack), and taken only alone, scoring 0.
   const lateKey = newKey();

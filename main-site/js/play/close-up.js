@@ -16,6 +16,7 @@ import { turnSpeed } from "../engine/rules.js";
 import { POINTS, ZOOMS, boardHtml, isRight, shownIndex, zoomLevel } from "../games/close-up.js";
 import { preloadPicture, showPictures } from "../image-blob.js";
 import { savedWeapons } from "../games/weapons.js";
+import { QUICK_POINT, rulesSectionsHtml } from "./rules-html.js";
 
 const MAX_SUGGESTIONS = 8;
 
@@ -180,23 +181,21 @@ function suggest(nameEntries, typedText, skippedKeys) {
 // ---------------------------------------------------------------------------
 
 // The "How to play" text for the game's start page.
-export function rulesHtml(gameDefinition) {
-  const target = Math.round(gameDefinition.turnTargetMilliseconds / 1000);
-  const worth = POINTS.map((points, zoomIndex) => {
-    let zoomNote = "";
-    if (zoomIndex === 0) {
-      zoomNote = " (the closest)";
-    } else if (zoomIndex === POINTS.length - 1) {
-      zoomNote = " (the whole picture)";
-    }
-    return `<li>Zoom ${zoomIndex + 1}${zoomNote}: ${points} points.</li>`;
-  }).join("");
-  return `
-    <p>You'll see a weapon's picture zoomed right in. Type its name. Each wrong guess zooms out a little, and the last zoom shows the whole picture.</p>
-    <ul class="play-list">${worth}</ul>
-    <p>Start typing and pick a name from the suggestions, or just press Enter to guess what you've typed. There are ${ZOOMS.length} zooms, so after ${ZOOMS.length} wrong guesses the picture's gone and you get no points for it. Variants count too, so "Bad News XF4354" is fine for "Bad News". If you're stuck, press <strong>Give up</strong> to see the answer and move on.</p>
-    <p>If a picture doesn't load, you'll get a different weapon instead. That can happen up to three times a game, as long as you haven't guessed on that picture yet.</p>
-    <p>There's no time limit, but being quick pays off. Your speed bonus starts at ×1.5 and drops to ×1.0 by ${target} seconds, then slowly sinks to ×0.5. The clock pauses while you're reading each answer. Each picture is worth a bit more than the one before, and there are ten in a game.</p>`;
+export function rulesHtml() {
+  const worth = `${POINTS.slice(0, -1).join(", ")} then ${POINTS[POINTS.length - 1]}`;
+  return rulesSectionsHtml([
+    {
+      points: [
+        "You get a weapon, zoomed right in. What is it?",
+        `Wrong guess? It zooms out a bit. You get ${ZOOMS.length} goes.`,
+        "Totally stuck? Press <strong>Give up</strong> and move on to the next one.",
+      ],
+    },
+    {
+      title: "Points",
+      points: [`The sooner you get it, the more it's worth: ${worth}.`, QUICK_POINT, "There are ten weapons, and the later ones are worth more."],
+    },
+  ]);
 }
 
 // The table of pictures shown on the score page: each weapon, how the player

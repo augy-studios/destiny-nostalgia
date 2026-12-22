@@ -10,7 +10,10 @@
 .play .section-label a:hover { text-decoration: underline; }
 .play-intro { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 760px) { .play-intro { grid-template-columns: 1fr; } }
-.play-rules p, .play-rules li { line-height: 1.55; }
+.play-rules p, .play-rules li { line-height: 1.5; }
+.play-rules-part + .play-rules-part { margin-top: 16px; }
+.play-rules-title { margin: 0 0 6px; font-size: 1rem; }
+.play-rules-credit { margin: 16px 0 0; font-size: 0.85rem; }
 .play-list { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 4px; }
 .play-live { display: flex; flex-direction: column; gap: 12px; }
 
@@ -888,6 +891,9 @@
 .dn-message[data-kind="warn"] { color: var(--warn); }
 .dn-tries { margin: 0; font-size: 0.82rem; }
 .dn-tries:empty { display: none; }
+/* Unlimited's Skip button, under the name box. */
+.dn-pass { align-self: flex-end; }
+.dn-pass[hidden] { display: none; }
 
 /* Name box feedback (js/play/name-combo.js): a red edge for a miss, a
    green one for a fit; the shake and the flash only with motion allowed. */
@@ -968,7 +974,7 @@
 /* In flight with the keyboard up, the card folds to the name box (which keeps
    focus, so the keyboard stays) and the journey takes the freed height. */
 .dn.is-keyboard:is([data-phase="locking"], [data-phase="flying"], [data-phase="finale"]) .dn-journey { height: max(160px, calc(var(--dn-visible-height, 60vh) - 150px)); }
-.dn.is-keyboard:is([data-phase="locking"], [data-phase="flying"], [data-phase="finale"]) :is(.dn-kind, .dn-prompt, .dn-picture, .dn-feedback) { display: none; }
+.dn.is-keyboard:is([data-phase="locking"], [data-phase="flying"], [data-phase="finale"]) :is(.dn-kind, .dn-prompt, .dn-picture, .dn-feedback, .dn-pass) { display: none; }
 
 @media (forced-colors: active) {
   .dn-journey { border-color: CanvasText; }

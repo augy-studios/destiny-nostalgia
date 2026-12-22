@@ -27,15 +27,19 @@ function promptTotalOf(context) {
 }
 
 // Why a prompt that flew nothing ended: "tries" when the player used every
-// send, otherwise "time". A right answer has no ending (null). "Time ran out
-// while you were away" cannot be told once the game is finished, so it reads
-// as plain "time".
-function endingOf(reveal) {
+// send, otherwise "time" in the Daily set and "none" in Unlimited, where the
+// player may have skipped it. A right answer has no ending (null). "Time ran
+// out while you were away" cannot be told once the game is finished, so it
+// reads as plain "time".
+function endingOf(definition, reveal) {
   if (reveal.isRight) {
     return null;
   }
   if (reveal.tries >= MAX_SENDS) {
     return "tries";
+  }
+  if (!definition.daily) {
+    return "none";
   }
   return "time";
 }
@@ -70,7 +74,7 @@ function flightSummary(definition, seed, context, replay, options) {
       prompt: view.text,
       kind: view.kind,
       answer: reveal.answer,
-      ending: endingOf(reveal),
+      ending: endingOf(definition, reveal),
       shareBasisPoints: reveal.shareBasisPoints,
       count: reveal.count,
       players: reveal.players,

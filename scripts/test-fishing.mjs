@@ -15,7 +15,7 @@ import { ACTIVITY_BITE_SCALE, ACTIVITY_SHIFT, FOCUS_TIER_SHIFT, RARITY_ODDS, TIM
 import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing/session.js";
 import { judgeFrames, newAdaptation, pixelRatioFor } from "../main-site/js/fishing/scene.js";
 import { POST_LOOKS, pondColourFor } from "../main-site/js/fishing/scene-post.js";
-import { BEACH_LENGTH, BEACH_RISE, SHELF_DROP, SHORE_GLSL, beachHeight, nearLineAt, shoreBeat, shoreInward, shoreWaveSize } from "../main-site/js/fishing/scene-shore.js";
+import { BEACH_LENGTH, BEACH_RISE, SHELF_DROP, SHORE_GLSL, beachHeight, nearLineAt, shoreBeat, shoreCrestScale, shoreInward, shoreWaveSize, shoreWeatherScale } from "../main-site/js/fishing/scene-shore.js";
 import { NEW_TRIP_AFTER_MILLISECONDS, createTripLog, readTrip, tripCode, tripFishCount, tripPlaceText, tripText, tripTimeText } from "../main-site/js/fishing/trip.js";
 import { WATER_LEVEL, makeHeightField } from "../main-site/js/fishing/scene-terrain.js";
 import { WATER_EVENTS as SCENE_EVENTS, WATER_LOOKS, createWater, onWaterEvent, waterLookFor } from "../main-site/js/fishing/scene-water.js";
@@ -978,9 +978,15 @@ if (process.argv.includes("--with-site")) {
         assert.equal(now.phase, "storm", "lightning only in a storm");
         assert.ok(now.flash >= 0 && now.flash <= 1.4);
       }
-      if (now.wind.strength > 0) {
+      if (now.wind.gust > 0) {
         assert.ok(now.wetness > 0, "gusts only in the rain");
-        assert.ok(now.wind.strength <= 1);
+      }
+      assert.ok(now.wind.strength > 0.05 && now.wind.strength <= 1, "there is always some wind");
+      assert.ok(now.wind.strength >= now.wind.gust * 0.7, "a gust is felt in the wind");
+      const turned = Math.hypot(Math.cos(now.wind.angle) * now.wind.strength - Math.cos(previous.wind.angle) * previous.wind.strength, Math.sin(now.wind.angle) * now.wind.strength - Math.sin(previous.wind.angle) * previous.wind.strength);
+      assert.ok(turned < 0.06, "the wind never snaps at " + time);
+      if (now.storminess === 1) {
+        assert.ok(now.wind.strength >= 0.6, "a storm blows hard");
       }
       if (now.catchWeather === "storm") {
         assert.equal(now.phase, "storm");
@@ -1171,7 +1177,7 @@ if (process.argv.includes("--with-site")) {
   assert.equal(weatherAt(stormy, 20000).phase, "storm", "debug storm starts within seconds");
   assert.equal(spellAt(stormy, 20000).kind, "rain");
   assert.deepEqual(weatherSoundLevels({ wetness: 0.3, storminess: 0 }), { rainLevel: 0.5, storm: 0, gust: 0 });
-  assert.deepEqual(weatherSoundLevels({ wetness: 1, storminess: 1, wind: { strength: 0.4, angle: 0 } }), { rainLevel: 1, storm: 1, gust: 0.4 });
+  assert.deepEqual(weatherSoundLevels({ wetness: 1, storminess: 1, wind: { strength: 0.9, angle: 0, gust: 0.4 } }), { rainLevel: 1, storm: 1, gust: 0.4 });
   assert.equal(weatherAnnouncement("clear", "clouding"), null);
   assert.equal(weatherAnnouncement("clouding", "rain"), "It's starting to rain.");
   assert.equal(weatherAnnouncement("rain", "storm"), "A storm is rolling in.");
@@ -1359,7 +1365,10 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
     assert.ok(shoreInward(pointX, nearLineAt(pointX, look.pondSeed) + 0.02, outline) < 0);
   }
   // the highest wave in the wildest storm still stops short of the level bank
-  assert.ok(look.shoreWave[2] * (1 + 1.8 * 0.35) + 0.04 < BEACH_LENGTH);
+  const wildest = 1 + 0.9 + 1.7 + 0.5;
+  assert.ok(look.shoreWave[2] * shoreWeatherScale(wildest) + 0.04 < BEACH_LENGTH);
+  assert.ok(shoreCrestScale(wildest) > 2.5, "a storm's waves are much taller");
+  assert.equal(shoreCrestScale(1), 1);
   for (let index = 0; index < 50; index += 1) {
     const size = shoreWaveSize(index, look.pondSeed);
     assert.ok(size >= 0.6 && size <= 1);

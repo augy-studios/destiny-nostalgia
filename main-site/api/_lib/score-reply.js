@@ -122,6 +122,10 @@ export function scorePageReply(row, nowMilliseconds) {
   if (row.summary.kind === "engine") {
     return engineReply(row);
   }
+  // A fishing trip is all in its code (js/fishing/trip.js).
+  if (row.summary.kind === "trip") {
+    return { game: row.game, kind: "trip", trip: row.summary.trip, isHidden: false, revealsAt: null };
+  }
   return null;
 }
 

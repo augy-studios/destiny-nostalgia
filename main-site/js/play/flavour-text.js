@@ -13,22 +13,34 @@ import { turnSpeed } from "../engine/rules.js";
 import { boardHtml, marking, partsOf, showBoardPictures } from "../games/flavour-core.js";
 import { preloadPicture } from "../image-blob.js";
 import { PART_LABELS, PARTS, WEIGHTS, weaponsConfig } from "../games/flavour-text.js";
+import { QUICK_POINT, rulesSectionsHtml } from "./rules-html.js";
 
 // The "How to play" text for the weapons game.
-export function rulesHtml(definition) {
-  const targetSeconds = Math.round(definition.turnTargetMilliseconds / 1000);
-  return `
-    <p>You'll get one line of flavour text, the bit of lore printed under a weapon's name. Your job is to work out which weapon it came from.</p>
-    <ul class="play-list">
-      <li><strong>${PART_LABELS.name}</strong>: which of four names is it? (${WEIGHTS.name} points)</li>
-      <li><strong>${PART_LABELS.look}</strong>: which of four pictures is it? (${WEIGHTS.look})</li>
-      <li><strong>${PART_LABELS.element}</strong>: is it Kinetic, Arc, Solar, Void, Stasis or Strand? (${WEIGHTS.element})</li>
-      <li><strong>${PART_LABELS.foundry}</strong>: which armoury made it? This only comes up when Bungie lists one. (${WEIGHTS.foundry})</li>
-      <li><strong>${PART_LABELS.rarity}</strong>: is it Legendary or Exotic? (${WEIGHTS.rarity})</li>
-    </ul>
-    <p>Answer at least one of these to lock in a line. After that, have a go at as many as you like, because <strong>a wrong pick never loses you points</strong>. You just don't get anything for it. If a weapon has no question for one part, those points are shared out among the rest, so a perfect line is always worth 1,000.</p>
-    <p>Be careful with the names. The wrong ones are picked to look alike, weapons whose names or lore sound like the line.</p>
-    <p>There's no time limit, but being quick pays off. Your speed bonus starts at ×1.5 and drops to ×1.0 by ${targetSeconds} seconds, then slowly sinks to ×0.5. The clock pauses while you're reading each answer. Each line is worth a bit more than the one before, and there are ten in a game.</p>`;
+export function rulesHtml() {
+  return rulesSectionsHtml([
+    {
+      points: [
+        "You get one line of lore. Which weapon is it from?",
+        "Answer one part or all of them, then press <strong>Lock in</strong>.",
+        "<strong>Wrong picks never cost you points</strong>, so have a guess.",
+        "Watch out for the names. The wrong ones are there to trick you.",
+      ],
+    },
+    {
+      title: "What you're guessing",
+      points: [
+        `<strong>${PART_LABELS.name}</strong>: ${WEIGHTS.name} points`,
+        `<strong>${PART_LABELS.look}</strong>: ${WEIGHTS.look} points`,
+        `<strong>${PART_LABELS.element}</strong>: ${WEIGHTS.element} points`,
+        `<strong>${PART_LABELS.foundry}</strong>: if it has one, ${WEIGHTS.foundry} points`,
+        `<strong>${PART_LABELS.rarity}</strong>: Legendary or Exotic, ${WEIGHTS.rarity} points`,
+      ],
+    },
+    {
+      title: "Points",
+      points: [QUICK_POINT, "There are ten lines, and the later ones are worth more."],
+    },
+  ]);
 }
 
 // The cell of the summary table for one part of one line: not asked,
