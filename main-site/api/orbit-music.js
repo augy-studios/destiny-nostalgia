@@ -1,9 +1,10 @@
 // GET /api/orbit-music: the tracks Destinillion can play in the background, as
 // { tracks: [{ id, version, parts, gain, seconds }] }.
+// GET /api/orbit-music?place=<slug>: the same for the Fishing pond in that place.
 // GET /api/orbit-music?track=<id>&version=<version>&part=<number from 0>: one
 // part of a track's MP3 as audio/mpeg. The parts in order are the whole file.
 //
-// Only tracks on the orbit list (api/_lib/orbit-music.js) can be had whole.
+// Only tracks on those lists (api/_lib/orbit-music.js) can be had whole.
 // Every other uploaded track is only ever heard 5 seconds at a time
 // (GET /api/clip).
 //
@@ -15,7 +16,7 @@
 // endpoint() because that always answers JSON.
 
 import { configured, UpstreamError } from "./_lib/supabase.js";
-import { orbitTracks, readOrbitPart } from "./_lib/orbit-music.js";
+import { orbitTracks, pondTracks, readOrbitPart } from "./_lib/orbit-music.js";
 
 const LIST_CACHE = "public, max-age=60, s-maxage=60";
 const MISSING_CACHE = "public, s-maxage=60";
@@ -31,12 +32,29 @@ function sendError(response, status, code, cacheRule) {
 // cache and be read from storage again each time.
 const PART_KEYS = ["track", "version", "part"];
 
+// Whether an address has these keys and no others.
+function hasOnlyKeys(query, keys) {
+  return Object.keys(query).every((key) => {
+    return keys.includes(key);
+  });
+}
+
 // Sends the list, or the part the address asks for.
 async function answer(response, query) {
-  const isPlain = Object.keys(query).every((key) => {
-    return PART_KEYS.includes(key);
-  });
-  if (!isPlain) {
+  if (query.place !== undefined) {
+    let tracks = null;
+    if (typeof query.place === "string" && hasOnlyKeys(query, ["place"])) {
+      tracks = await pondTracks(query.place);
+    }
+    if (tracks === null) {
+      sendError(response, 404, "not_found", MISSING_CACHE);
+      return;
+    }
+    response.setHeader("Cache-Control", LIST_CACHE);
+    response.status(200).json({ tracks });
+    return;
+  }
+  if (!hasOnlyKeys(query, PART_KEYS)) {
     sendError(response, 404, "not_found", MISSING_CACHE);
     return;
   }

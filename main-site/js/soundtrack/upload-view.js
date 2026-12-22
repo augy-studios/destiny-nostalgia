@@ -24,6 +24,7 @@
 import { call, errorText } from "../api.js";
 import { closeModal, copyText, escapeHtml, hydrateIcons, openModal, toast } from "../ui.js";
 import { QUESTIONS } from "../games/soundtrack.js";
+import { placesOfTrack } from "../games/soundtrack-places.js";
 import { FIRST_YEARS, LONGEST_COMPOSER_NAME, LONGEST_RELEASE_NAME, LONGEST_TITLE, NO_ADDITIONS } from "../games/soundtrack-additions.js";
 import { loudnessLevels, Mp3Error, readMp3 } from "./mp3.js";
 import {
@@ -330,7 +331,7 @@ function frameHtml() {
           <input type="file" data-part="file-input" accept=".mp3,audio/mpeg" multiple hidden>
           <input type="file" data-part="folder-input" webkitdirectory multiple hidden>
         </div>
-        <p class="hint muted">Only MP3s, up to 40 MB each. Players only get to hear a few seconds at a time, except for Destiny's orbit music, which plays in full in the background of Destinillion.</p>
+        <p class="hint muted">Only MP3s, up to 40 MB each. Players only get to hear a few seconds at a time, except for the background music, which plays in full: orbit music in Destinillion, and each place's own music at its pond in Fishing.</p>
         <p class="hint" data-part="added-note" role="status"></p>
       </div>
     </section>
@@ -831,7 +832,22 @@ function trackLineHtml(track) {
       numberText = `${track.disc}-${track.number}`;
     }
   }
-  return `<li><span class="soundtrack-number muted">${numberText}</span><span class="soundtrack-name">${escapeHtml(track.title)}</span>${stateHtml}</li>`;
+  return `<li><span class="soundtrack-number muted">${numberText}</span><span class="soundtrack-name">${escapeHtml(track.title)}</span>${stateHtml}${placeTagsHtml(track)}</li>`;
+}
+
+// The tags at the end of a track's line that say where in the games it plays.
+function placeTagsHtml(track) {
+  const found = placesOfTrack(track.id);
+  if (found === null) {
+    return `<span class="soundtrack-places"><span class="soundtrack-place is-unknown">Not sure where</span></span>`;
+  }
+  const tags = found.places.map((place) => {
+    if (found.isSure) {
+      return `<span class="soundtrack-place">${escapeHtml(place)}</span>`;
+    }
+    return `<span class="soundtrack-place is-guess" title="Probably, but we couldn't confirm it">Probably ${escapeHtml(place)}</span>`;
+  });
+  return `<span class="soundtrack-places"><span class="visually-hidden">Plays in: </span>${tags.join("")}</span>`;
 }
 
 // A release with its year, when it has one: "Lightfall (2023)".

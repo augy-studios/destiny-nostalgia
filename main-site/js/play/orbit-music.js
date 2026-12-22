@@ -1,5 +1,6 @@
-// Destinillion's background music: the tracks Destiny plays in orbit, whole
-// and one at a time, picked at random with a few seconds of quiet after each.
+// Background music: the tracks Destiny plays in orbit (Destinillion) or in one
+// place (a pond in Fishing, js/fishing/fishing-music.js), whole and one at a
+// time, picked at random with a few seconds of quiet after each.
 // Every game starts with another one, and none comes back before all of them
 // have had a turn.
 // They are the MP3s uploaded for the Soundtrack game; GET /api/orbit-music
@@ -15,8 +16,8 @@
 
 const MUSIC_ADDRESS = "/api/orbit-music";
 
-// The quiet between two tracks. It lasts longer when the next one takes longer
-// than this to arrive.
+// The quiet between two tracks, unless the player is made with another. It
+// lasts longer when the next one takes longer than this to arrive.
 export const GAP_MILLISECONDS = 3000;
 
 // The next track is fetched when this much of the one that plays is left.
@@ -33,47 +34,59 @@ const PART_LIMIT_MILLISECONDS = 120000;
 // The tracks still to come before all of them have had a turn, as ids, and the
 // one that played last. They are kept here, not in a player, so the next game
 // carries on from this one. The last one is also saved in the browser, so
-// opening the site again doesn't start with the same track.
+// opening the site again doesn't start with the same track. Each playlist (the
+// orbit music is "", a place's is its slug) has its own.
 const LAST_TRACK_STORAGE_KEY = "destinycorridors.orbitMusic";
-let waiting = [];
-let lastId = null;
+const turns = new Map();
+
+// The turns of one playlist: { storageKey, waiting, lastId }.
+function turnsOf(place) {
+  if (!turns.has(place)) {
+    let storageKey = LAST_TRACK_STORAGE_KEY;
+    if (place !== "") {
+      storageKey = `${LAST_TRACK_STORAGE_KEY}.${place}`;
+    }
+    turns.set(place, { storageKey, waiting: [], lastId: null });
+  }
+  return turns.get(place);
+}
 
 // Remembers the track that has just started.
-function rememberTrack(id) {
-  lastId = id;
+function rememberTrack(turn, id) {
+  turn.lastId = id;
   try {
-    localStorage.setItem(LAST_TRACK_STORAGE_KEY, id);
+    localStorage.setItem(turn.storageKey, id);
   } catch {
     // Storage is blocked: kept for this visit only.
   }
 }
 
 // The track that played last, now or on an earlier visit, or null.
-function lastPlayed() {
-  if (lastId === null) {
+function lastPlayed(turn) {
+  if (turn.lastId === null) {
     try {
-      lastId = localStorage.getItem(LAST_TRACK_STORAGE_KEY);
+      turn.lastId = localStorage.getItem(turn.storageKey);
     } catch {
       // Storage is blocked.
     }
   }
-  return lastId;
+  return turn.lastId;
 }
 
 // Takes the next track to play out of the ones that haven't had a turn, or
 // returns null when there are none at all.
-function pickTrack(tracks) {
+function pickTrack(turn, tracks) {
   let track = undefined;
   while (track === undefined) {
-    if (waiting.length === 0) {
-      waiting = shuffled(tracks, lastPlayed()).map((each) => {
+    if (turn.waiting.length === 0) {
+      turn.waiting = shuffled(tracks, lastPlayed(turn)).map((each) => {
         return each.id;
       });
     }
-    if (waiting.length === 0) {
+    if (turn.waiting.length === 0) {
       return null;
     }
-    const id = waiting.shift();
+    const id = turn.waiting.shift();
     // One that has been deleted since is passed over.
     track = tracks.find((each) => {
       return each.id === id;
@@ -111,8 +124,12 @@ async function fetchWithin(address, signal, milliseconds, read) {
 }
 
 // The list of tracks: [{ id, version, parts, gain, seconds }].
-async function fetchTracks(signal) {
-  const reply = await fetchWithin(MUSIC_ADDRESS, signal, LIST_LIMIT_MILLISECONDS, (response) => {
+async function fetchTracks(signal, place) {
+  let address = MUSIC_ADDRESS;
+  if (place !== "") {
+    address = `${MUSIC_ADDRESS}?place=${encodeURIComponent(place)}`;
+  }
+  const reply = await fetchWithin(address, signal, LIST_LIMIT_MILLISECONDS, (response) => {
     return response.json();
   });
   return reply.tracks;
@@ -149,13 +166,26 @@ export function shuffled(tracks, notFirst) {
 // Makes the player. context is a Web Audio context and output the node the
 // music goes to. onFirstPlay() runs as the very first track starts. testParts
 // (tests only) can replace createElement, loadTracks, loadTrack and wait.
+// options (may be left out) are { place, gapMilliseconds }: the slug of the
+// place whose music to play instead of orbit's, and the shortest and longest
+// quiet between two tracks as [from, to].
 // Returns:
 //   setPlaying(flag)   play, or stop where it is. The first time it is true
 //                      must be inside a press. Saying the same again is fine,
 //                      and tries again what the browser didn't allow before
 //   finish()           lets the track that plays go on, but starts no other
 //   dispose()          stops for good
-export function createOrbitMusic(context, output, onFirstPlay, testParts) {
+export function createOrbitMusic(context, output, onFirstPlay, testParts, options = {}) {
+  let place = "";
+  if (options.place !== undefined) {
+    place = options.place;
+  }
+  let shortestGap = GAP_MILLISECONDS;
+  let longestGap = GAP_MILLISECONDS;
+  if (options.gapMilliseconds !== undefined) {
+    [shortestGap, longestGap] = options.gapMilliseconds;
+  }
+  const turn = turnsOf(place);
   let parts = {
     createElement: () => {
       return new Audio();
@@ -224,7 +254,7 @@ export function createOrbitMusic(context, output, onFirstPlay, testParts) {
     nextTrack = null;
     stage = "track";
     isGapOver = false;
-    rememberTrack(track.id);
+    rememberTrack(turn, track.id);
     releaseTrack();
     objectUrl = URL.createObjectURL(blob);
     level.gain.value = track.gain;
@@ -250,9 +280,9 @@ export function createOrbitMusic(context, output, onFirstPlay, testParts) {
     let track = null;
     try {
       if (tracks === null) {
-        tracks = await parts.loadTracks(signal);
+        tracks = await parts.loadTracks(signal, place);
       }
-      track = pickTrack(tracks);
+      track = pickTrack(turn, tracks);
       if (track === null) {
         // Nothing is uploaded. Asked again when it is told to play.
         tracks = null;
@@ -274,7 +304,7 @@ export function createOrbitMusic(context, output, onFirstPlay, testParts) {
       if (signal.aborted) {
         // Music was switched off meanwhile. The track keeps its turn.
         if (track !== null) {
-          waiting.unshift(track.id);
+          turn.waiting.unshift(track.id);
         }
         // It may be on again already.
         loadNext();
@@ -313,7 +343,7 @@ export function createOrbitMusic(context, output, onFirstPlay, testParts) {
     parts.wait(() => {
       isGapOver = true;
       playNext();
-    }, GAP_MILLISECONDS);
+    }, shortestGap + Math.random() * (longestGap - shortestGap));
     // One that wouldn't play at all is a failure too: no hurry then.
     if (failures > 0) {
       retryLater();

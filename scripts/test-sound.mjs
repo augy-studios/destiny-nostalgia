@@ -461,4 +461,40 @@ for (const match of precacheBlock.matchAll(/"(\/sounds\/[^"]+)"/g)) {
   assert.ok(existsSync(new URL(`../main-site${match[1]}`, import.meta.url)), `${match[1]} exists`);
 }
 
+// The music at a pond (js/fishing/fishing-music.js): the place's own list, 5 to
+// 7 seconds of quiet, and it carries on when the player comes back.
+{
+  const { createFishingMusic, GAP_MILLISECONDS: pondGap } = await import("../main-site/js/fishing/fishing-music.js");
+  assert.deepEqual(pondGap, [5000, 7000]);
+  const made = [];
+  const ramp = { value: 0, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime(level) { this.value = level; } };
+  const context = { state: "running", currentTime: 0, destination: {}, createGain: () => { return { gain: { ...ramp }, connect() {}, disconnect() {} }; }, resume: async () => {}, suspend: async () => {}, close: async () => {} };
+  const createMusic = (_context, output, _onFirstPlay, _testParts, options) => {
+    const music = { place: options.place, gap: options.gapMilliseconds, output, isPlaying: false, isFinished: false, setPlaying(flag) { this.isPlaying = flag; }, finish() { this.isFinished = true; }, dispose() {} };
+    made.push(music);
+    return music;
+  };
+  const on = { game_sound: true, game_music: true, music_volume: 0.6 };
+  const music = createFishingMusic({ ...on, game_sound: false }, { createContext: () => { return context; }, createMusic });
+  music.playAt("boundless-horizon");
+  music.unlock();
+  assert.equal(made.length, 0, "nothing while game sounds are off");
+  music.update(on);
+  music.unlock();
+  assert.equal(made.length, 1);
+  assert.equal(made[0].place, "black-garden");
+  assert.deepEqual(made[0].gap, pondGap);
+  assert.equal(made[0].isPlaying, true);
+  music.rest();
+  assert.equal(made[0].output.gain.value, 0, "leaving the pond fades it out");
+  music.playAt("boundless-horizon");
+  assert.equal(made.length, 1, "the same place carries on");
+  music.playAt("edz");
+  assert.equal(made[0].isFinished, true);
+  assert.equal(made[1].place, "edz");
+  music.update({ ...on, game_music: false });
+  assert.equal(made[1].output.gain.value, 0);
+  music.dispose();
+}
+
 console.log("sound: ok");

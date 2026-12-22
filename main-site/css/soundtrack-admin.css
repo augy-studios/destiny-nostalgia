@@ -84,6 +84,14 @@
 .soundtrack-track-list { list-style: none; margin: 0; padding: 0 14px 10px; }
 .soundtrack-track-list li { display: flex; align-items: center; gap: 10px; min-height: 42px; border-top: 1px solid var(--line); }
 .soundtrack-track-list .soundtrack-name { flex: 1; font-weight: 400; }
+/* Where a track plays in the games, at the end of its line. */
+.soundtrack-places { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 45%; }
+.soundtrack-place {
+  padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface-strong); font-size: 0.75rem; font-weight: 700; white-space: nowrap;
+}
+.soundtrack-place.is-guess { border-style: dashed; font-weight: 400; }
+.soundtrack-place.is-unknown { border-color: transparent; background: none; color: var(--muted-strong); font-weight: 400; }
 .soundtrack-number { min-width: 2.2em; text-align: right; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 
 /* On a narrow phone the length and size go below the title. */

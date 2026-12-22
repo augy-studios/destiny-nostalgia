@@ -1,0 +1,197 @@
+// The music at a pond: what Destiny plays in that place, whole tracks one at a
+// time (js/play/orbit-music.js), under the sounds of the water. It is the site
+// owner's uploaded soundtrack, so a place whose tracks aren't uploaded yet is
+// simply without music.
+//
+// It follows the same switches as Destinillion's music (game_music and
+// music_volume in js/settings.js), and plays only while game sounds are on.
+// Looking at another browser tab doesn't stop it, leaving the pond does; coming
+// back to the same place carries on where it stopped.
+
+import { placeSlug } from "../games/soundtrack-places.js";
+import { createOrbitMusic } from "../play/orbit-music.js";
+import { pondById } from "./fish-data.js";
+
+// How long each fade takes, in seconds.
+const FADE_IN_SECONDS = 2.5;
+const FADE_OUT_SECONDS = 1.2;
+const CHANGE_SECONDS = 0.4;
+
+// The quiet between two tracks: somewhere between these, a new one each time.
+export const GAP_MILLISECONDS = [5000, 7000];
+
+// Makes a new audio context, or returns null when the browser has none.
+function createBrowserContext() {
+  try {
+    if (typeof AudioContext !== "undefined") {
+      return new AudioContext();
+    }
+  } catch (error) {
+    // No music then.
+  }
+  return null;
+}
+
+// Moves a gain to a level over some seconds, from wherever it is now.
+function fadeTo(context, gain, level, seconds) {
+  const now = context.currentTime;
+  const from = gain.gain.value;
+  gain.gain.cancelScheduledValues(now);
+  gain.gain.setValueAtTime(from, now);
+  gain.gain.linearRampToValueAtTime(level, now + seconds);
+}
+
+// Makes the pond music. settings is the site's settings (js/settings.js).
+// testParts (tests only) can give createContext and createMusic. Returns:
+//   playAt(pondId)     the player is at this pond now
+//   rest()             the player left the pond: fades out and waits
+//   unlock()           call inside a press, so the browser lets it play
+//   update(settings)   the settings changed
+//   dispose()          fades out and lets go of everything
+export function createFishingMusic(settings, testParts) {
+  let createContext = createBrowserContext;
+  let createMusic = createOrbitMusic;
+  if (testParts !== undefined && testParts !== null) {
+    createContext = testParts.createContext;
+    createMusic = testParts.createMusic;
+  }
+  let current = settings;
+  let context = null;
+  // The place the player is at (its slug), or null away from the ponds.
+  let place = null;
+  // The music of one place: { place, music, level }. It stays while the player
+  // is away from the ponds, so it can carry on.
+  let playing = null;
+  let isDisposed = false;
+
+  // Whether there should be music now.
+  function isWanted() {
+    return !isDisposed && place !== null && current.game_sound === true && current.game_music === true;
+  }
+
+  // Fades one place's music out, then lets go of it.
+  function letGo(old) {
+    old.music.finish();
+    fadeTo(context, old.level, 0, FADE_OUT_SECONDS);
+    setTimeout(() => {
+      old.music.dispose();
+      old.level.disconnect();
+    }, FADE_OUT_SECONDS * 1000 + 100);
+  }
+
+  // Makes the music of the place the player is at.
+  function startPlace() {
+    const level = context.createGain();
+    level.gain.value = 0;
+    level.connect(context.destination);
+    const made = { place, music: null, level };
+    made.music = createMusic(context, level, () => {
+      if (playing === made && isWanted()) {
+        fadeTo(context, level, current.music_volume, FADE_IN_SECONDS);
+      }
+    }, undefined, { place, gapMilliseconds: GAP_MILLISECONDS });
+    playing = made;
+  }
+
+  // Brings the music in line with where the player is and what they want.
+  function settle(seconds) {
+    if (context === null || isDisposed) {
+      return;
+    }
+    if (isWanted()) {
+      if (context.state !== "running" && context.state !== "closed") {
+        context.resume().catch(() => {});
+      }
+      if (playing !== null && playing.place !== place) {
+        letGo(playing);
+        playing = null;
+      }
+      if (playing === null) {
+        startPlace();
+      }
+      playing.music.setPlaying(true);
+      fadeTo(context, playing.level, current.music_volume, seconds);
+      return;
+    }
+    if (playing === null) {
+      return;
+    }
+    const resting = playing;
+    fadeTo(context, resting.level, 0, seconds);
+    setTimeout(() => {
+      if (isDisposed || playing !== resting || isWanted()) {
+        return;
+      }
+      resting.music.setPlaying(false);
+      context.suspend().catch(() => {});
+    }, seconds * 1000 + 50);
+  }
+
+  // Called inside a press: makes the audio on first need, and asks again for
+  // what the browser didn't allow before.
+  function unlock() {
+    if (!isWanted()) {
+      return;
+    }
+    if (context === null) {
+      context = createContext();
+      if (context === null) {
+        return;
+      }
+      settle(CHANGE_SECONDS);
+      return;
+    }
+    if (context.state !== "running" && context.state !== "closed") {
+      context.resume().catch(() => {});
+    }
+    if (playing !== null && playing.place === place) {
+      playing.music.setPlaying(true);
+    }
+  }
+
+  // A browser that was already pressed on this page lets sound start at once.
+  function unlockIfPressed() {
+    if (typeof navigator !== "undefined" && navigator.userActivation !== undefined && navigator.userActivation.hasBeenActive) {
+      unlock();
+    }
+  }
+
+  return {
+    playAt(pondId) {
+      const pond = pondById(pondId);
+      if (pond === null || isDisposed) {
+        return;
+      }
+      place = placeSlug(pond.shortName);
+      settle(FADE_IN_SECONDS);
+      unlockIfPressed();
+    },
+    rest() {
+      place = null;
+      settle(FADE_OUT_SECONDS);
+    },
+    unlock,
+    update(newSettings) {
+      current = newSettings;
+      settle(CHANGE_SECONDS);
+      unlockIfPressed();
+    },
+    dispose() {
+      if (isDisposed) {
+        return;
+      }
+      isDisposed = true;
+      if (context === null) {
+        return;
+      }
+      if (playing !== null) {
+        letGo(playing);
+        playing = null;
+      }
+      const leaving = context;
+      setTimeout(() => {
+        leaving.close().catch(() => {});
+      }, FADE_OUT_SECONDS * 1000 + 200);
+    },
+  };
+}

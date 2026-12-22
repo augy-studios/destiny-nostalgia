@@ -17,6 +17,7 @@ import { createPondCompany } from "./pond-company.js";
 import { sharedClock } from "./shared-clock.js";
 import { createJournal } from "./journal.js";
 import { TIMINGS, WEIGHT } from "./rules.js";
+import { createFishingMusic } from "./fishing-music.js";
 import { createFishingSounds, soundFiles } from "./fishing-sounds.js";
 import { createPondView } from "./pond-view.js";
 import { createJournalView } from "./journal-view.js";
@@ -190,6 +191,11 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
 
   const startSettings = getSettings();
   const sounds = createFishingSounds({ enabled: startSettings.game_sound === true, volume: startSettings.game_volume });
+  const music = createFishingMusic(startSettings);
+  // Browsers only let music start inside a press.
+  for (const eventName of ["pointerup", "keydown"]) {
+    root.addEventListener(eventName, music.unlock);
+  }
 
   root.innerHTML = `
     <div class="fishing">
@@ -602,6 +608,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     stopWeather();
     callScene("pause");
     sounds.stopAmbience();
+    music.rest();
   }
 
   // Moves keyboard focus to something sensible on the new screen so screen
@@ -803,6 +810,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     // Music left playing from another game stops now.
     announceGameStart();
     sounds.startAmbience(pondId);
+    music.playAt(pondId);
     startWeather(pondId);
     if (document.hidden) {
       // A party can be taken to a pond while this tab is in the background.
@@ -848,6 +856,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
   function applySoundSettings(settings) {
     sounds.setEnabled(settings.game_sound === true);
     sounds.setVolume(settings.game_volume);
+    music.update(settings);
   }
   const stopFollowingOptions = fishingOptions.onChangedElsewhere(function onOptions() {
     company.setCompany(fishingOptions.get().company);
@@ -1001,6 +1010,10 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       thumbnailRenderer = null;
     }
     sounds.dispose();
+    for (const eventName of ["pointerup", "keydown"]) {
+      root.removeEventListener(eventName, music.unlock);
+    }
+    music.dispose();
     releasePictures(root);
     root.innerHTML = "";
   }

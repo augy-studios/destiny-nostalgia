@@ -1,8 +1,9 @@
-// The music Destinillion plays in the background: whole tracks from the
-// uploaded soundtrack files (api/_lib/soundtrack.js), but only the ones the
-// Destiny games themselves play while you are in orbit. Server side only.
+// The music that plays in the background of Destinillion and Fishing: whole
+// tracks from the uploaded soundtrack files (api/_lib/soundtrack.js), but only
+// the ones the Destiny games themselves play in orbit (Destinillion) or in a
+// place that has a pond (Fishing, js/games/soundtrack-places.js). Server side only.
 //
-// The list is the site owner's, from the video "10 Years of Destiny and
+// The orbit list is the site owner's, from the video "10 Years of Destiny and
 // Destiny 2 Orbit Music". It holds every track in that video, uploaded or not:
 // one that isn't uploaded is left out, and joins in by itself once it is.
 //
@@ -14,6 +15,7 @@
 
 import { createHash } from "node:crypto";
 import { downloadObjectRange, rest } from "./supabase.js";
+import { POND_PLACES, placeSlug, pondTrackIds } from "../../js/games/soundtrack-places.js";
 import { isMissingTable, SOUNDTRACK_BUCKET, SOUNDTRACK_TABLE } from "./soundtrack.js";
 
 // Track ids from js/games/soundtrack-tracks.js, in the order of the video.
@@ -83,7 +85,15 @@ export function versionOf(storagePath) {
   return createHash("sha256").update(storagePath).digest("hex").slice(0, 12);
 }
 
-// The rows of some orbit tracks, or an empty list while migration 016 has not
+// Every track that can be had whole.
+const WHOLE_TRACKS = new Set(ORBIT_TRACKS);
+for (const place of POND_PLACES) {
+  for (const trackId of pondTrackIds(placeSlug(place))) {
+    WHOLE_TRACKS.add(trackId);
+  }
+}
+
+// The rows of some tracks, or an empty list while migration 016 has not
 // been run.
 async function readRows(trackIds, columns) {
   try {
@@ -98,10 +108,30 @@ async function readRows(trackIds, columns) {
 
 // Every orbit track that is uploaded, for the page to pick from:
 // [{ id, version, parts, gain, seconds }], in the order of ORBIT_TRACKS.
-export async function orbitTracks() {
-  const rows = await readRows(ORBIT_TRACKS, "track_id,storage_path,bytes,duration_ms,levels,sound_start:offsets->0");
+export function orbitTracks() {
+  return uploadedOf(ORBIT_TRACKS);
+}
+
+// The same for the pond in a place, by its slug ("black-garden"). null for a
+// place without a pond.
+export async function pondTracks(slug) {
+  const isPond = POND_PLACES.some((place) => {
+    return placeSlug(place) === slug;
+  });
+  if (!isPond) {
+    return null;
+  }
+  return uploadedOf(pondTrackIds(slug));
+}
+
+// The ones of some tracks that are uploaded, as the page needs them.
+async function uploadedOf(trackIds) {
+  if (trackIds.length === 0) {
+    return [];
+  }
+  const rows = await readRows(trackIds, "track_id,storage_path,bytes,duration_ms,levels,sound_start:offsets->0");
   const tracks = [];
-  for (const id of ORBIT_TRACKS) {
+  for (const id of trackIds) {
     const row = rows.find((candidate) => {
       return candidate.track_id === id;
     });
@@ -118,10 +148,10 @@ export async function orbitTracks() {
   return tracks;
 }
 
-// The bytes of one part (from 0) of an orbit track, or null when the track is
-// not on the list, not uploaded, uploaded again since, or has no such part.
+// The bytes of one part (from 0) of a track, or null when the track is
+// on none of the lists, not uploaded, uploaded again since, or has no such part.
 export async function readOrbitPart(trackId, version, part) {
-  if (!ORBIT_TRACKS.includes(trackId) || !Number.isInteger(part) || part < 0) {
+  if (!WHOLE_TRACKS.has(trackId) || !Number.isInteger(part) || part < 0) {
     return null;
   }
   const rows = await readRows([trackId], "storage_path,bytes,sound_start:offsets->0");

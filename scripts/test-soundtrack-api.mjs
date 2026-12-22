@@ -29,6 +29,8 @@ const { hashToken } = await import("../main-site/api/_lib/auth.js");
 const clipRoute = (await import("../main-site/api/clip.js")).default;
 const orbitRoute = (await import("../main-site/api/orbit-music.js")).default;
 const { gainFor, ORBIT_TRACKS, PART_BYTES } = await import("../main-site/api/_lib/orbit-music.js");
+const { placeSlug, placesOfTrack, POND_PLACES, pondTrackIds, TRACK_PLACES } = await import("../main-site/js/games/soundtrack-places.js");
+const { PONDS } = await import("../main-site/js/fishing/fish-data.js");
 const imageRoute = (await import("../main-site/api/image.js")).default;
 const adminRoute = (await import("../main-site/api/admin/soundtrack.js")).default;
 
@@ -457,6 +459,48 @@ await check("orbit music: the list is real tracks, each once", () => {
   }
 });
 
+await check("track places: real tracks with sensible tags, and every pond's place", () => {
+  const known = new Set(TRACKS.map((track) => { return track.id; }));
+  for (const [id, found] of Object.entries(TRACK_PLACES)) {
+    assert.ok(known.has(id), id);
+    assert.ok(found.places.length >= 1 && found.places.length <= 3, id);
+    assert.equal(new Set(found.places).size, found.places.length, id);
+    assert.equal(typeof found.isSure, "boolean");
+    assert.ok(["explore", "combat", "menu", "story", "trailer", "unknown"].includes(found.kind), id);
+  }
+  for (const id of ORBIT_TRACKS) {
+    assert.ok(placesOfTrack(id).places.includes("Orbit"), `${id} plays in orbit`);
+  }
+  assert.equal(placesOfTrack("toString"), null);
+  assert.deepEqual(PONDS.map((pond) => { return pond.shortName; }).sort(), [...POND_PLACES].sort());
+  assert.deepEqual(pondTrackIds("orbit"), [], "orbit has no pond");
+});
+
+await check("pond music: a place's own uploaded tracks, whole", async () => {
+  const slug = POND_PLACES.map(placeSlug).find((candidate) => {
+    return pondTrackIds(candidate).some((id) => { return !ORBIT_TRACKS.includes(id); });
+  });
+  const pondId = pondTrackIds(slug).find((id) => { return !ORBIT_TRACKS.includes(id); });
+  const rowsBefore = new Map(database.rows);
+  database.rows.clear();
+  assert.deepEqual((await callRoute(orbitRoute, { query: { place: slug } })).body, { tracks: [] });
+  database.storage.set("pond/file.mp3", Buffer.alloc(4000, 7));
+  database.rows.set(pondId, { offsets: [100, 400], duration_ms: 60000, levels: Array(60).fill(-24), track_id: pondId, storage_path: "pond/file.mp3", bytes: 4000 });
+  const [track] = (await callRoute(orbitRoute, { query: { place: slug } })).body.tracks;
+  assert.equal(track.id, pondId);
+  assert.deepEqual((await callRoute(orbitRoute, { query: {} })).body, { tracks: [] }, "not in orbit");
+  const reply = await callRoute(orbitRoute, { query: { track: pondId, version: track.version, part: "0" } });
+  assert.equal(reply.status, 200);
+  assert.equal(reply.body.length, 3900);
+  for (const query of [{ place: "orbit" }, { place: "" }, { place: "constructor" }, { place: [slug, slug] }, { place: slug, extra: "1" }, { place: slug, track: pondId }]) {
+    assert.equal((await callRoute(orbitRoute, { query })).status, 404, JSON.stringify(query));
+  }
+  database.rows.clear();
+  for (const [id, kept] of rowsBefore) {
+    database.rows.set(id, kept);
+  }
+});
+
 await check("orbit music: quiet tracks are turned up and loud ones down", () => {
   assert.equal(gainFor(Array(30).fill(-24)), 1);
   assert.ok(gainFor(Array(30).fill(-12)) < 0.3);
@@ -468,7 +512,9 @@ await check("orbit music: quiet tracks are turned up and loud ones down", () => 
 
 await check("orbit music: only orbit tracks, whole and in parts", async () => {
   const [orbitId, otherOrbitId] = ORBIT_TRACKS;
-  const outsider = TRACKS.find((track) => { return !ORBIT_TRACKS.includes(track.id); }).id;
+  const outsider = TRACKS.find((track) => {
+    return !ORBIT_TRACKS.includes(track.id) && !POND_PLACES.some((place) => { return pondTrackIds(placeSlug(place)).includes(track.id); });
+  }).id;
   const file = Buffer.alloc(PART_BYTES * 2 + 1234);
   for (let index = 0; index < file.length; index += 1) {
     file[index] = (index * 7 + (index >> 12)) & 255;

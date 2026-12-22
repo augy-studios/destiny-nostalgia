@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v93";
+const VERSION = "destinycorridors-v94";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -158,6 +158,7 @@ const PRECACHE = [
   "/js/games/soundtrack.js",
   "/js/games/soundtrack-catalogue.js",
   "/js/games/soundtrack-clips.js",
+  "/js/games/soundtrack-places.js",
   "/js/games/soundtrack-tracks.js",
   "/js/games/close-up.js",
   "/js/games/close-up-aims.js",
@@ -201,6 +202,7 @@ const PRECACHE = [
   "/js/fishing/fish-data.js",
   "/js/fishing/fish-models.js",
   "/js/fishing/fish-thumbnails.js",
+  "/js/fishing/fishing-music.js",
   "/js/fishing/fishing-sounds.js",
   "/js/fishing/focus-meter.js",
   "/js/fishing/journal-view.js",

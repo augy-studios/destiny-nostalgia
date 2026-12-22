@@ -177,6 +177,9 @@ export function createPondView(element, { session, journal, getScene, options, g
 
   const soundToggle = createSoundToggle({ hasVolume: true });
   toggleHolder.append(soundToggle.element);
+  // The music's switch is in the pond menu: the top bar is full on a phone.
+  const musicToggle = createSoundToggle({ hasVolume: true, isMusic: true });
+  element.querySelector(".fishing-music-holder").append(musicToggle.element);
 
   // The pond's own picture, layered behind the scene (the still view shows
   // it; the 3D view draws over it).
@@ -234,6 +237,7 @@ export function createPondView(element, { session, journal, getScene, options, g
                     <span>See everyone at the pond</span>
                   </button>
                   <p class="fishing-menu-help" id="${menuId}Company">Turn it off to only see your party.</p>
+                  <div class="fishing-music-holder"></div>
                 </div>
                 <div class="fishing-menu-links">
                   ${linksMarkup}
@@ -1088,6 +1092,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     }
     feedTimers.length = 0;
     soundToggle.destroy();
+    musicToggle.destroy();
     releasePictures(element);
     element.innerHTML = "";
   }
