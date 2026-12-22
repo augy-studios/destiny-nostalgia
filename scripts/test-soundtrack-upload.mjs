@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { NO_ADDITIONS } from "../main-site/js/games/soundtrack-additions.js";
 import { COMPOSERS, RELEASES } from "../main-site/js/games/soundtrack-catalogue.js";
 import { TRACKS } from "../main-site/js/games/soundtrack-tracks.js";
+import { ALBUM_LINKS } from "../main-site/js/soundtrack/album-links.js";
 import { loudnessLevels, Mp3Error, readMp3, readTags } from "../main-site/js/soundtrack/mp3.js";
 import { allTracks, compareComposers, composersInText, differencesReport, foldText, matchFile, newSongFrom, trackById, useAdditions } from "../main-site/js/soundtrack/match.js";
 
@@ -578,6 +579,20 @@ function testAdditions() {
 }
 
 testHandMadeTags();
+// Every release says where its album is online, or that it is nowhere.
+function testAlbumLinks() {
+  assert.deepEqual(Object.keys(ALBUM_LINKS).sort(), RELEASES.map((release) => { return release.slug; }).sort());
+  for (const [slug, links] of Object.entries(ALBUM_LINKS)) {
+    if (links === null) {
+      continue;
+    }
+    assert.match(links.spotify, /^https:\/\/open\.spotify\.com\/album\/[A-Za-z0-9]{22}$/, slug);
+    assert.match(links.youtubeMusic, /^https:\/\/music\.youtube\.com\/playlist\?list=OLAK5uy_[\w-]{33}$/, slug);
+    assert.match(links.amazon, /^https:\/\/www\.amazon\.com\/dp\/B0[A-Z0-9]{8}$/, slug);
+  }
+  console.log("ok  every album says where it is online");
+}
+
 if (spawnSync("ffmpeg", ["-version"]).status === 0) {
   const folder = mkdtempSync(join(tmpdir(), "soundtrack-upload-"));
   try {
@@ -588,6 +603,7 @@ if (spawnSync("ffmpeg", ["-version"]).status === 0) {
 } else {
   console.log("--  mp3.js: no ffmpeg here, so the files it makes were not checked");
 }
+testAlbumLinks();
 testAdditions();
 testEveryTrack();
 testNeverGuesses();

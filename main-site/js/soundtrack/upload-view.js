@@ -25,6 +25,7 @@ import { call, errorText } from "../api.js";
 import { closeModal, copyText, escapeHtml, hydrateIcons, openModal, toast } from "../ui.js";
 import { QUESTIONS } from "../games/soundtrack.js";
 import { placesOfTrack } from "../games/soundtrack-places.js";
+import { ALBUM_LINKS } from "./album-links.js";
 import { FIRST_YEARS, LONGEST_COMPOSER_NAME, LONGEST_RELEASE_NAME, LONGEST_TITLE, NO_ADDITIONS } from "../games/soundtrack-additions.js";
 import { loudnessLevels, Mp3Error, readMp3 } from "./mp3.js";
 import {
@@ -311,8 +312,24 @@ function matchRow(row) {
 // openAttribute is "open" for lists that start unfolded, else "".
 function releaseListsHtml(openAttribute) {
   return allReleases().map((release) => {
-    return `<details data-release="${release.slug}" ${openAttribute}><summary></summary><ul class="soundtrack-track-list"></ul></details>`;
+    return `<details data-release="${release.slug}" ${openAttribute}><summary></summary>${albumLinksHtml(release)}<ul class="soundtrack-track-list"></ul></details>`;
   }).join("");
+}
+
+// The line in a release's list that says where its album is online. Nothing
+// for a release the admin added.
+function albumLinksHtml(release) {
+  if (!Object.hasOwn(ALBUM_LINKS, release.slug)) {
+    return "";
+  }
+  const links = ALBUM_LINKS[release.slug];
+  if (links === null) {
+    return `<p class="soundtrack-album-links muted">This one isn't on Spotify or YouTube Music.</p>`;
+  }
+  const linkHtml = (address, name) => {
+    return `<a href="${address}" target="_blank" rel="noopener noreferrer">${name}<span class="visually-hidden">, ${escapeHtml(release.name)}, opens in a new tab</span></a>`;
+  };
+  return `<p class="soundtrack-album-links"><span class="muted">Album on</span> ${linkHtml(links.spotify, "Spotify")} ${linkHtml(links.youtubeMusic, "YouTube Music")} ${linkHtml(links.amazon, "Amazon")}</p>`;
 }
 
 // The parts of the page that stay put. The rest is filled in by refresh().
