@@ -713,7 +713,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
           </div>
           <a class="btn btn-outline small" href="/games">Back to games</a>
         </header>
-        <p class="page-sub">Just for fun: no scores, no leaderboard. Cast a line and fill your journal.</p>
+        <p class="page-sub">Pick a pond, cast a line and fill your journal.</p>
         ${tripMarkup}
         <ul class="fishing-pond-cards">${cards}</ul>
         <p><a class="btn btn-primary" href="/games/fishing/journal">Open your journal (${summary.speciesCaught} of ${summary.speciesTotal} found)</a></p>

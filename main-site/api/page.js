@@ -240,7 +240,7 @@ function gamePreview(gameId) {
   if (gameId === "fishing") {
     return {
       title: "Fishing",
-      description: "Kick back at a pond in the EDZ, on Nessus or in the Throne World, cast a line and fill your fish journal. Just for fun: no scores, no leaderboard.",
+      description: "Kick back at a pond in the EDZ, on Nessus or in the Throne World, cast a line and fill your fish journal.",
       image: `${SITE_ADDRESS}/images/games/fishing.webp`
     };
   }
@@ -326,7 +326,7 @@ function tripPreview(code) {
   }
   return {
     title: `Caught ${tripText(trip)}`,
-    description: `See what this Guardian caught at ${tripPlaceText(trip)}, then cast a line yourself. Just for fun: no scores, no leaderboard.`,
+    description: `See what this Guardian caught at ${tripPlaceText(trip)}, then cast a line yourself.`,
     image: `${SITE_ADDRESS}/api/score/picture?trip=${code}&v=${SCORE_PICTURE_VERSION}`,
   };
 }

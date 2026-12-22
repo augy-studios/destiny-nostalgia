@@ -30,7 +30,7 @@ const FISHING_CARD = {
   title: "Fishing",
   code: "CHILL",
   art: "/images/games/fishing.webp",
-  blurb: "Kick back at a pond in the EDZ, on Nessus or in the Throne World, cast a line and fill your fish journal. Just for fun: no scores, no leaderboard."
+  blurb: "Kick back at a pond in the EDZ, on Nessus or in the Throne World, cast a line and fill your fish journal."
 };
 
 // Whether a game belongs in the gallery. A choice of another game (such as
