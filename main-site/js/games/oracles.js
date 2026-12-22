@@ -36,9 +36,17 @@
 
 import { shuffle } from "../engine/seed.js";
 
-// The seven spots, in index order. Keys 1 to 7 on the keyboard map to these.
+// The seven spots, in index order. Saved logs hold these indexes, so the order
+// here never changes.
 export const SPOTS = ["L1", "L2", "L3", "M", "R1", "R2", "R3"];
 export const SPOT_NAMES = ["Left 1", "Left 2", "Left 3", "Middle", "Right 1", "Right 2", "Right 3"];
+// The number of each spot, in index order: the key that shoots it and the
+// number on its button. They count from the front of the room to the back, left
+// before right, which is also the oracles' tones from lowest to highest:
+//   6   7
+//   4   5
+//   2 1 3
+export const SPOT_NUMBERS = [2, 4, 6, 1, 3, 5, 7];
 // How many oracles each of the five waves has.
 export const WAVE_SIZES = [3, 4, 5, 6, 7];
 

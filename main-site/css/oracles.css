@@ -1,6 +1,6 @@
 /* The Oracles play screen (js/play/oracles.js and oracles-scene.js). All
-   classes start with .or-. The stage is always dark (it holds the Vault of
-   Glass picture); the bar and the control panel use the site's panel colours,
+   classes start with .or-. The stage is always dark (it holds the
+   Templar's Well picture); the bar and the control panel use the site's panel colours,
    so they follow light and dark mode. */
 
 .or {
@@ -69,7 +69,7 @@
   background-color: #04090c;
   isolation: isolate;
 }
-/* The Vault of Glass picture is an <img> (shown as a blob: picture), not a CSS
+/* The Templar's Well picture is an <img> (shown as a blob: picture), not a CSS
    background, with the dark wash laid over it. Both sit under the ring. */
 .or-stage-bg {
   position: absolute;
@@ -85,7 +85,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(rgba(2, 8, 12, 0.5), rgba(2, 8, 12, 0.72));
+  background: linear-gradient(rgba(2, 8, 12, 0.08), rgba(2, 8, 12, 0.34));
   z-index: -1;
   pointer-events: none;
 }

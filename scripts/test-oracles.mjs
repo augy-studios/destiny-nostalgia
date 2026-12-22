@@ -12,7 +12,7 @@ import { checkOraclesRun } from "../main-site/api/_lib/verify-oracles.js";
 import { HttpError } from "../main-site/api/_lib/http.js";
 import oracles, {
   APPEAR_GAP_MILLISECONDS, BREAK_MILLISECONDS, CLEANSE_MILLISECONDS, LEAD_IN_MILLISECONDS, MIN_SHOT_GAP_MILLISECONDS,
-  PASS_GAP_MILLISECONDS, SPOTS, STEP_MILLISECONDS, WAVE_SIZES, WINDOW_MILLISECONDS,
+  PASS_GAP_MILLISECONDS, SPOTS, SPOT_NUMBERS, STEP_MILLISECONDS, WAVE_SIZES, WINDOW_MILLISECONDS,
   autoAction, checkStampedLog, describeAction, liveSpots, oraclesPractice, oracleStatus, previewSchedule,
 } from "../main-site/js/games/oracles.js";
 
@@ -118,6 +118,15 @@ check("definitions are wired as the plan says", () => {
   assert.equal(oraclesPractice.unranked, true);
   assert.equal(oraclesPractice.turnTargetMilliseconds, 6000);
   assert.deepEqual(WAVE_SIZES, [3, 4, 5, 6, 7]);
+});
+
+check("the numbers run front to back, left before right, and the spot order never moves", () => {
+  // Saved logs hold indexes into SPOTS, so its order is fixed for good.
+  assert.deepEqual(SPOTS, ["L1", "L2", "L3", "M", "R1", "R2", "R3"]);
+  const spotsByNumber = [1, 2, 3, 4, 5, 6, 7].map((number) => {
+    return SPOTS[SPOT_NUMBERS.indexOf(number)];
+  });
+  assert.deepEqual(spotsByNumber, ["M", "L1", "R1", "L2", "R2", "L3", "R3"]);
 });
 
 check("setup is deterministic and waves have distinct spots", () => {

@@ -249,9 +249,10 @@ Then add the new files to the `PRECACHE` list in `sw.js` and bump `VERSION`.
 
 ## Oracles
 
-Oracles is Vault of Glass's oracle room. Seven oracles stand in a ring (`L1 L2 L3 M R1 R2 R3`,
-keys 1 to 7). Each of five waves (3, 4, 5, 6 and 7 oracles) flashes and sings a fresh order twice, then
-the oracles appear and the player has 12 seconds to shoot them in the same order.
+Oracles is Vault of Glass's oracle room. Seven oracles stand in a ring (`L1 L2 L3 M R1 R2 R3`).
+Keys 1 to 7 count from the front of the room to the back, left before right (`SPOT_NUMBERS`: M is 1,
+then L1, R1, L2, R2, L3, R3). Each of five waves (3, 4, 5, 6 and 7 oracles) flashes and sings a fresh
+order twice, then the oracles appear and the player has 12 seconds to shoot them in the same order.
 
 - Two choices, each its own game: **Ranked** (`oracles`, code `OR`, its own board; one mistake or a
   timeout ends the run) and **Practice** (`oracles-practice`, code `ORP`, unranked; a mistake "marks you
@@ -264,7 +265,8 @@ the oracles appear and the player has 12 seconds to shoot them in the same order
 - Sounds (`sounds/oracles/`, all from Destiny 2, see its `CREDITS.md`): the seven oracle tones,
   `shatter`, `complete` (a wave cleared), `marked-for-negation` (a wrong shot), and in Ranked
   `ritual-of-negation` when the wave's time would have run out, then `team-wipe`. Images:
-  `images/oracles/`, shown as an `<img data-picture>` layer behind the ring, not a CSS background.
+  `images/oracles/` (the Templar's Well, the room where the oracles sing), shown as an
+  `<img data-picture>` layer behind the ring, not a CSS background.
 
 ## Verity
 

@@ -16,5 +16,8 @@ They were trimmed, made mono and levelled to about -16 LUFS (peaks under
 | team-wipe.mp3 | Ranked only: the team wipes, just after the ritual | [Destiny 2 SFX - Your Light Fades Away Wipe Screen Stinger Sound Effects](https://www.youtube.com/watch?v=vhk_C7vvJa8) (Aegis Mind). |
 | song.mp3 | the "Listen" demo | The Vault of Glass oracle "song", the seven tones one after another (a fan rip, myinstants.com, uploader jesse668). |
 
-Pictures (images/oracles/): vog-bg.webp and vog-bg-640.webp are the Destiny 2
-Vault of Glass activity banner (Bungie, Destiny 2).
+Pictures (images/oracles/): templars-well.webp and templars-well-960.webp are a
+Destiny 2 screenshot of the Templar's Well, the room where the oracles sing
+(Bungie, Destiny 2), cropped so the light sits in the middle. From Destinypedia,
+[File:D2Templars.jpg](https://www.destinypedia.com/File:D2Templars.jpg)
+(uploaded by SpeedWeed).

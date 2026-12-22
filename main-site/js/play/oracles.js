@@ -6,7 +6,8 @@
 // feeds actions in.
 //
 // Everything the ring can do also has a button in the control panel below it
-// (keyboard reachable), and the keys 1 to 7 shoot too. Test hooks: buttons
+// (keyboard reachable), and the keys 1 to 7 shoot too (SPOT_NUMBERS says which
+// key is which spot). Test hooks: buttons
 // carry data-act="go" (Start), "s" (a spot: data-n="0" to "6" and
 // data-spot="L1" to "R3"), "q" (Give up, practice only) and "done" (See your
 // score); [data-status] is the live status line, [data-timer] the timer text,
@@ -23,7 +24,7 @@ import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { showPictures } from "../image-blob.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
-import { SPOTS, SPOT_NAMES, WAVE_SIZES, WINDOW_MILLISECONDS, FLASH_MILLISECONDS, STEP_MILLISECONDS, MIN_SHOT_GAP_MILLISECONDS, autoAction, liveSpots, oracleStatus, previewSchedule } from "../games/oracles.js";
+import { SPOTS, SPOT_NAMES, SPOT_NUMBERS, WAVE_SIZES, WINDOW_MILLISECONDS, FLASH_MILLISECONDS, STEP_MILLISECONDS, MIN_SHOT_GAP_MILLISECONDS, autoAction, liveSpots, oracleStatus, previewSchedule } from "../games/oracles.js";
 
 // The folder with the oracle tones and effects.
 const SOUND_FOLDER = "/sounds/oracles";
@@ -63,9 +64,10 @@ function gameLevels(isPractice) {
   return levels;
 }
 
-// The Vault of Glass picture behind the ring, and a smaller one for narrow screens.
-const BACKDROP_PATH = "/images/oracles/vog-bg.webp";
-const SMALL_BACKDROP_PATH = "/images/oracles/vog-bg-640.webp";
+// The picture behind the ring (the Templar's Well, the room where the oracles
+// sing), and a smaller one for narrow screens.
+const BACKDROP_PATH = "/images/oracles/templars-well.webp";
+const SMALL_BACKDROP_PATH = "/images/oracles/templars-well-960.webp";
 const WIDE_SCREEN_QUERY = "(min-width: 700px)";
 
 // The backdrop picture that suits this screen's width.
@@ -104,8 +106,18 @@ export function rulesHtml(gameDefinition) {
       <li><strong>Ranked.</strong> One mistake or running out of time ends the run. Your score is the waves you cleared, plus a bonus for speed.</li>
       <li><strong>Practice.</strong> A mistake marks you for Negation and the same wave comes back, with the same order. Practice isn't ranked and has no board.</li>
     </ul>
-    <p>Click or tap an oracle, use the seven buttons under the ring, or press the keys 1 to 7. They follow the ring: 1 Left 1, 2 Left 2, 3 Left 3, 4 Middle, 5 Right 1, 6 Right 2, 7 Right 3.</p>
+    <p>Click or tap an oracle, use the seven buttons under the ring, or press the keys 1 to 7. They go from the front of the room to the back: ${escapeHtml(numbersText())}.</p>
     <p>Sound helps a lot, so turn it on. Every flash also shows its name on screen, so you can play without it too. The sounds are from Destiny 2, by Bungie.</p>`;
+}
+
+// Which key shoots which spot, in number order: "1 Middle, 2 Left 1, 3 Right 1"
+// and so on.
+function numbersText() {
+  const parts = [];
+  for (let number = 1; number <= SPOTS.length; number += 1) {
+    parts.push(`${number} ${SPOT_NAMES[SPOT_NUMBERS.indexOf(number)]}`);
+  }
+  return parts.join(", ");
 }
 
 // The spots of a wave, from its preview flashes (the first pass lists each once).
@@ -314,8 +326,8 @@ function isMotionReduced() {
 // See your score buttons share the empty middle cells.
 function controlsHtml(isPractice) {
   const buttons = SPOTS.map((spot, index) => {
-    return `<button class="btn btn-outline or-spot" type="button" data-act="s" data-n="${index}" data-spot="${spot}" aria-keyshortcuts="${index + 1}" disabled>
-        <span class="or-key" aria-hidden="true">${index + 1}</span>
+    return `<button class="btn btn-outline or-spot" type="button" data-act="s" data-n="${index}" data-spot="${spot}" aria-keyshortcuts="${SPOT_NUMBERS[index]}" disabled>
+        <span class="or-key" aria-hidden="true">${SPOT_NUMBERS[index]}</span>
         <span class="or-spot-name">${escapeHtml(SPOT_NAMES[index])}</span>
         <span class="or-spot-code" aria-hidden="true">${spot}</span>
       </button>`;
@@ -893,7 +905,7 @@ export function play(element, run, { over, done }) {
     session.act({ k: "q", t: session.elapsed() });
   }
 
-  // The keys 1 to 7 shoot the matching oracle.
+  // The keys 1 to 7 shoot the oracle with that number.
   function onKeyDown(event) {
     if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) {
       return;
@@ -907,7 +919,7 @@ export function play(element, run, { over, done }) {
     }
     if (event.key.length === 1 && event.key >= "1" && event.key <= String(SPOTS.length)) {
       event.preventDefault();
-      shoot(Number(event.key) - 1);
+      shoot(SPOT_NUMBERS.indexOf(Number(event.key)));
     }
   }
 

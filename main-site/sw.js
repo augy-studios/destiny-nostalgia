@@ -59,7 +59,7 @@
 //    ranges, and soundRange answers ranges from the shell cache only. Fishing
 //    fetches its recordings whole for Web Audio, so they can live here.
 
-const VERSION = "destinycorridors-v65";
+const VERSION = "destinycorridors-v66";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -230,9 +230,9 @@ const PRECACHE = [
   "/images/verity/shapes/sphere.webp",
   "/images/verity/shapes/square.webp",
   "/images/verity/shapes/triangle.webp",
-  "/images/oracles/vog-bg-640.webp",
+  "/images/oracles/templars-well-960.webp",
   "/images/verity/se-bg-640.webp",
-  "/images/oracles/vog-bg.webp",
+  "/images/oracles/templars-well.webp",
   "/images/verity/se-bg.webp",
   "/images/verity/verity-statues-1280.webp",
   "/images/verity/looks/an-insurmountable-skullfort.webp",
