@@ -52,6 +52,8 @@
 //    yet), and anything on JOURNEY_FILES a game fetches is kept too. They go
 //    in the JOURNEY cache, which outlives versions (its files change name
 //    when they change), so the games keep working offline after an update.
+//    When the Three.js build is renamed, install (and activate) fetch the new
+//    one if the old one was kept (carryOverThree), so that still holds.
 //    Destinillion's, Oracles' and Verity's sound files are precached: those
 //    games play them through js/sound.js, whose <audio> elements ask for byte
 //    ranges, and soundRange answers ranges from the shell cache only. Fishing
@@ -363,7 +365,11 @@ const JOURNEY_FILES = new Set([
 ]);
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(fillShell());
+  event.waitUntil(
+    fillShell().then(() => {
+      return carryOverThree();
+    })
+  );
   // No skipWaiting. The new worker waits until somebody accepts the update.
 });
 
@@ -429,6 +435,50 @@ async function warmDestinillion(files) {
   }
 }
 
+// The Three.js build every 3D scene loads. When it is renamed (a new build),
+// the old one in the JOURNEY cache is no longer on JOURNEY_FILES.
+const THREE_FILE = "/vendor/three/three.site.r187.min.js";
+
+// Keeps the 3D games playable offline across an update that renames the
+// Three.js build. If the JOURNEY cache holds a Three.js file this build no
+// longer uses (so a 3D game was played on an older build), and not yet the
+// current one, fetches the current one into the JOURNEY cache. Activate
+// drops the old file, and without this nothing would fetch the new one until
+// a 3D game is opened online again. Runs at install (the browser is online
+// then, having just fetched this worker) and again at activate, in case
+// install could not. A failed fetch is skipped: a scene then fetches the
+// file itself next time, online.
+async function carryOverThree() {
+  try {
+    const keys = await caches.keys();
+    if (!keys.includes(JOURNEY)) {
+      return;
+    }
+    const journey = await caches.open(JOURNEY);
+    const requests = await journey.keys();
+    let hasOldThree = false;
+    for (const request of requests) {
+      const path = new URL(request.url).pathname;
+      if (path.startsWith("/vendor/three/") && !JOURNEY_FILES.has(path)) {
+        hasOldThree = true;
+      }
+    }
+    if (!hasOldThree) {
+      return;
+    }
+    const existing = await journey.match(THREE_FILE);
+    if (existing !== undefined && existing !== null) {
+      return;
+    }
+    const response = await fetch(new Request(THREE_FILE, { cache: "reload" }));
+    if (isCacheable(response)) {
+      await journey.put(THREE_FILE, response);
+    }
+  } catch {
+    // Offline or refused: the scene fetches it itself next time.
+  }
+}
+
 // When a new worker takes over, delete every cache that is not one of the
 // current ones, so old versions' files do not pile up.
 self.addEventListener("activate", (event) => {
@@ -443,6 +493,9 @@ self.addEventListener("activate", (event) => {
           return caches.delete(key);
         })
       );
+      // The current Three.js build, if an older one was kept and install
+      // could not fetch it. Before the old one is dropped below.
+      await carryOverThree();
       // 3D files an older build kept that this one no longer uses.
       if (keys.includes(JOURNEY)) {
         const journey = await caches.open(JOURNEY);

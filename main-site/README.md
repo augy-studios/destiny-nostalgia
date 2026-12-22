@@ -791,7 +791,9 @@ sends the worker the `warm-destinillion` message with the list, and the
 worker fetches them itself; anything on its `JOURNEY_FILES` list a scene
 loads is also kept). They live in a cache that outlives updates
 (`destinycorridors-journey-v1`), so the 3D games work offline after one
-game, and still do after the next update; Destinillion's Unlimited builds its
+game, and still do after the next update (when a new Three.js build gets a new
+name, the updated worker fetches it at install if the old one was kept);
+Destinillion's Unlimited builds its
 sets from the info base's saved copy (offline runs never count toward the
 answer percentages).
 

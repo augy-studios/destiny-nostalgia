@@ -275,6 +275,13 @@ await check("a replay has a frame per log entry, undos included", () => {
   assert.equal(replay.frames[2].state.guesses.length, 0);
   assert.equal(replay.frames[replay.steps].state.guesses.length, 4);
   assert.match(replay.caption(2), /took back the last move/);
+  // A move is named after the turn it was made in, not the turn it led to:
+  // the first right guess finishes line 1, the undo goes back into line 1,
+  // and the last guess (which ends the game) is line 4's.
+  assert.match(replay.caption(1), /^Line 1: /);
+  assert.match(replay.caption(2), /^Line 1: /);
+  assert.match(replay.caption(3), /^Line 1: /);
+  assert.match(replay.caption(replay.steps), /^Line 4: /);
   replay.destroy();
 });
 

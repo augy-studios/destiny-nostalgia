@@ -40,8 +40,13 @@ function saveSpeed(speed) {
 }
 
 // What a frame says in words, for the caption and the generic view:
-// "Picture 3: went to the next picture". Each turn goes by the game's own
-// word for it (definition.turnName, else "line", as on the score page).
+// "Picture 2: guessed Ace of Spades". Each turn goes by the game's own word
+// for it (definition.turnName, else "line", as on the score page).
+// A move is named after the turn it was made in, which is the turn of the
+// frame before it: a frame's own turn is the one after the move, so the move
+// that finishes a turn (or ends the game) would otherwise read as the next
+// turn's. An undo is named after the turn it sends the player back into, as
+// the scoring counts it.
 export function describeFrame(definition, frames, frameIndex) {
   const frame = frames[frameIndex];
   if (frameIndex === 0) {
@@ -51,7 +56,11 @@ export function describeFrame(definition, frames, frameIndex) {
   if (definition && typeof definition.turnName === "string" && definition.turnName !== "") {
     turnName = definition.turnName;
   }
-  const turnText = `${turnName.charAt(0).toUpperCase()}${turnName.slice(1)} ${frame.turn + 1}`;
+  let turnIndex = frames[frameIndex - 1].turn;
+  if (frame.kind === "u") {
+    turnIndex = frame.turn;
+  }
+  const turnText = `${turnName.charAt(0).toUpperCase()}${turnName.slice(1)} ${turnIndex + 1}`;
   if (frame.kind === "u") {
     return `${turnText}: took back the last move`;
   }
