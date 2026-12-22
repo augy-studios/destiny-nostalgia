@@ -59,7 +59,10 @@ function smoothTowards(current, target, rate, deltaSeconds) {
 // scene, plus the methods the scene calls (see the list at the return).
 // options: { quality, waterLevel, water } where water is the pond water from
 // scene-water.js (splashes, rings and the wave height); without it the gear
-// still works, with flat water and no splashes.
+// still works, with flat water and no splashes. For another player's gear
+// (scene-anglers.js): isSimple leaves the rod's small parts out, and
+// reelEndMetres is how far in front of the holder the line is wound in to
+// (3 without it).
 export function createGear(THREE, options) {
   let settings = options;
   if (settings === undefined || settings === null) {
@@ -72,6 +75,10 @@ export function createGear(THREE, options) {
   let water = null;
   if (settings.water !== undefined && settings.water !== null) {
     water = settings.water;
+  }
+  let reelEndMetres = 3;
+  if (settings.reelEndMetres !== undefined) {
+    reelEndMetres = settings.reelEndMetres;
   }
   const group = new THREE.Group();
   group.name = "fishing-gear";
@@ -111,6 +118,9 @@ export function createGear(THREE, options) {
     nextBobRing: BOB_RING_SECONDS,
     nextWakeRing: 0,
   };
+  // Whoever holds the rod: the camera, or another player.
+  const holderPosition = new THREE.Vector3();
+  const holderQuaternion = new THREE.Quaternion();
   const cameraPosition = new THREE.Vector3();
   const cameraQuaternion = new THREE.Quaternion();
   const lineTangent = new THREE.Vector3();
@@ -129,7 +139,7 @@ export function createGear(THREE, options) {
   rodPivot.add(rodAxis);
   rodMount.add(rodPivot);
   group.add(rodMount);
-  const sections = buildRod(THREE, rodAxis);
+  const sections = buildRod(THREE, rodAxis, settings.isSimple === true);
   const tipAnchor = sections.tipAnchor;
 
   /* The line: a flat ribbon that always faces the camera. */
@@ -278,8 +288,9 @@ export function createGear(THREE, options) {
   }
 
   // Moves the bobber, line and its rings forward by `deltaSeconds`
-  // and follows `camera` with the rod.
-  function update(deltaSeconds, camera) {
+  // and follows `holder` with the rod. The holder is the camera, unless the
+  // rod is another player's: then `camera` says who is looking.
+  function update(deltaSeconds, holder, camera) {
     state.elapsed = state.elapsed + deltaSeconds;
     state.chargeValue = smoothTowards(state.chargeValue, state.chargeTarget, 14, deltaSeconds);
     state.slackValue = smoothTowards(state.slackValue, state.slackTarget, 5, deltaSeconds);
@@ -307,11 +318,17 @@ export function createGear(THREE, options) {
       advanceReel(deltaSeconds);
     }
     advanceBobRings(deltaSeconds);
-    camera.updateMatrixWorld(true);
-    camera.getWorldPosition(cameraPosition);
-    camera.getWorldQuaternion(cameraQuaternion);
-    rodMount.position.copy(cameraPosition);
-    rodMount.quaternion.copy(cameraQuaternion);
+    holder.updateMatrixWorld(true);
+    holder.getWorldPosition(holderPosition);
+    holder.getWorldQuaternion(holderQuaternion);
+    let viewer = holder;
+    if (camera !== undefined) {
+      viewer = camera;
+    }
+    viewer.getWorldPosition(cameraPosition);
+    viewer.getWorldQuaternion(cameraQuaternion);
+    rodMount.position.copy(holderPosition);
+    rodMount.quaternion.copy(holderQuaternion);
     rodPivot.rotation.set(rodPitchNow(), rodPivot.userData.baseYaw, 0, "YXZ");
     const bend = rodBendNow();
     for (const section of sections.joints) {
@@ -320,7 +337,7 @@ export function createGear(THREE, options) {
     rodMount.updateMatrixWorld(true);
     tipAnchor.getWorldPosition(tipWorld);
     placeBobber();
-    updateLine(camera);
+    updateLine();
   }
 
   // Moves the bobber along its flight, then drops it onto the water.
@@ -400,8 +417,8 @@ export function createGear(THREE, options) {
     state.reelTime = state.reelTime + deltaSeconds;
     const progress = clamp(state.reelTime / state.reelDuration, 0, 1);
     const eased = easeOutCubic(progress);
-    const pointX = lerp(state.reelFrom.x, state.reelFrom.x * 0.1, eased);
-    const pointZ = lerp(state.reelFrom.z, -2.8, eased);
+    const pointX = lerp(state.reelFrom.x, lerp(holderPosition.x, state.reelFrom.x, 0.1), eased);
+    const pointZ = lerp(state.reelFrom.z, holderPosition.z - reelEndMetres, eased);
     state.bobberPosition.set(pointX, waterHeightAt(pointX, pointZ), pointZ);
     if (progress >= 1) {
       state.reelTime = -1;
@@ -436,7 +453,7 @@ export function createGear(THREE, options) {
   // The ribbon is widened across the line as the camera sees it (square to
   // both the line and the way to the camera), so it keeps its width however
   // the line lies on screen.
-  function updateLine(camera) {
+  function updateLine() {
     const isShown = state.lineVisible && state.bobberVisible;
     lineMesh.visible = isShown;
     if (!isShown) {
@@ -669,8 +686,9 @@ export function createGear(THREE, options) {
 }
 
 // Builds the rod blank (four bending sections), grip, reel and guides under
-// `rodAxis`, which points along +y. Returns { joints, tipAnchor }.
-function buildRod(THREE, rodAxis) {
+// `rodAxis`, which points along +y. isSimple leaves out what can't be seen
+// from a few metres off. Returns { joints, tipAnchor }.
+function buildRod(THREE, rodAxis, isSimple) {
   const blankMaterial = new THREE.MeshStandardMaterial({ color: "#2c3338", roughness: 0.45, metalness: 0.2 });
   const wrapMaterial = new THREE.MeshStandardMaterial({ color: "#b3261e", roughness: 0.5 });
   const gripMaterial = new THREE.MeshStandardMaterial({ color: "#b88a5a", roughness: 0.85 });
@@ -678,20 +696,27 @@ function buildRod(THREE, rodAxis) {
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.32, 10), gripMaterial);
   grip.position.y = -0.16;
   rodAxis.add(grip);
-  const butt = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), blankMaterial);
-  butt.position.y = -0.32;
-  rodAxis.add(butt);
   const reelBody = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.035, 14), metalMaterial);
   reelBody.rotation.z = Math.PI / 2;
   reelBody.position.set(0.04, 0.08, 0);
   rodAxis.add(reelBody);
-  const reelHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 6), metalMaterial);
-  reelHandle.position.set(0.075, 0.08, 0.03);
-  reelHandle.rotation.x = Math.PI / 2;
-  rodAxis.add(reelHandle);
-  const reelKnob = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), gripMaterial);
-  reelKnob.position.set(0.075, 0.08, 0.065);
-  rodAxis.add(reelKnob);
+  if (!isSimple) {
+    addSmallParts();
+  }
+
+  // The end of the grip and the reel's handle.
+  function addSmallParts() {
+    const butt = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), blankMaterial);
+    butt.position.y = -0.32;
+    rodAxis.add(butt);
+    const reelHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 6), metalMaterial);
+    reelHandle.position.set(0.075, 0.08, 0.03);
+    reelHandle.rotation.x = Math.PI / 2;
+    rodAxis.add(reelHandle);
+    const reelKnob = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), gripMaterial);
+    reelKnob.position.set(0.075, 0.08, 0.065);
+    rodAxis.add(reelKnob);
+  }
   const joints = [];
   const sectionLength = ROD_LENGTH / ROD_SECTIONS;
   let parent = rodAxis;
@@ -706,6 +731,11 @@ function buildRod(THREE, rodAxis) {
     const geometry = new THREE.CylinderGeometry(radii[index + 1], radii[index], sectionLength, 8);
     geometry.translate(0, sectionLength * 0.5, 0);
     joint.add(new THREE.Mesh(geometry, blankMaterial));
+    joints.push(joint);
+    parent = joint;
+    if (isSimple) {
+      continue;
+    }
     const wrap = new THREE.Mesh(new THREE.CylinderGeometry(radii[index] * 0.97, radii[index] * 1.12, 0.03, 8), wrapMaterial);
     wrap.position.y = 0.015;
     joint.add(wrap);
@@ -713,8 +743,6 @@ function buildRod(THREE, rodAxis) {
     guide.position.set(0, sectionLength * 0.7, 0.012 + radii[index + 1]);
     guide.rotation.y = Math.PI / 2;
     joint.add(guide);
-    joints.push(joint);
-    parent = joint;
   }
   const tipAnchor = new THREE.Group();
   tipAnchor.position.y = sectionLength;

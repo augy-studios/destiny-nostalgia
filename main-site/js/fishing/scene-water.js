@@ -1367,12 +1367,22 @@ export function createWater(THREE, scene, options) {
     emitWaterEvent(event);
   }
 
+  // Where along the shore the camera stands.
+  function viewerX() {
+    if (camera === null) {
+      return 0;
+    }
+    return camera.position.x;
+  }
+
   // Says so each time a wave reaches the beach straight in front of the
-  // camera, so its splash is heard as it is seen.
+  // camera (wherever along the shore it stands), so its splash is heard as it
+  // is seen.
   function listenForWaves() {
     const chosen = state.look;
-    const pointZ = nearLineAt(0, chosen.pondSeed);
-    const index = Math.floor(shoreBeat(0, pointZ, state.waveTime, chosen.shoreWave[0], chosen.pondSeed));
+    const pointX = viewerX();
+    const pointZ = nearLineAt(pointX, chosen.pondSeed);
+    const index = Math.floor(shoreBeat(pointX, pointZ, state.waveTime, chosen.shoreWave[0], chosen.pondSeed));
     const isNext = state.lastWaveIndex !== null && index === state.lastWaveIndex + 1;
     state.lastWaveIndex = index;
     if (!isNext || state.isReduced) {
@@ -1381,7 +1391,7 @@ export function createWater(THREE, scene, options) {
     // size is how much taller than a calm day's waves it is, 1 to about 6.
     const size = shoreCrestScale(surfaceUniforms.uWaterWaveScale.value);
     const strength = clamp(shoreWaveSize(index, chosen.pondSeed) * size * (chosen.shoreWave[1] / 0.042) * 0.9, 0, 1);
-    emitEvent("wave-breaks", { x: 0, y: waterLevel, z: pointZ }, { strength, size });
+    emitEvent("wave-breaks", { x: pointX, y: waterLevel, z: pointZ }, { strength, size });
     throwSpray(size);
   }
 
@@ -1390,7 +1400,7 @@ export function createWater(THREE, scene, options) {
   function throwSpray(size) {
     const sprayCount = Math.min(SPRAY_MOST, Math.round((size - 1) * 1.3));
     for (let index = 0; index < sprayCount; index += 1) {
-      const sprayX = (Math.random() * 2 - 1) * SPRAY_HALF_WIDTH;
+      const sprayX = viewerX() + (Math.random() * 2 - 1) * SPRAY_HALF_WIDTH;
       const sprayZ = nearLineAt(sprayX, state.look.pondSeed) - 0.15;
       splash({ x: sprayX, y: waterLevel, z: sprayZ }, "wave-crash", { sizeScale: 0.7 + size * 0.25 });
     }

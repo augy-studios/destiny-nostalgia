@@ -19,8 +19,10 @@ import { TIMINGS } from "./rules.js";
 import { rarityById } from "./fish-data.js";
 import { buildFishModel, disposeObjectTree } from "./fish-models.js";
 import { buildPond, WATER_LEVEL } from "./scene-ponds.js";
+import { createAnglers, placeX } from "./scene-anglers.js";
 import { createGear } from "./scene-gear.js";
 import { createPostProcessing, pondColourFor, supportsPostProcessing } from "./scene-post.js";
+import { nearLineAt } from "./scene-shore.js";
 import { createWater } from "./scene-water.js";
 import { applyWeatherToPond, createSceneWeather } from "./scene-weather.js";
 import { createStillWeather } from "./still-weather.js";
@@ -36,6 +38,11 @@ const REEL_MILLISECONDS = 700;
 // half picture's width it may land out at, so the bobber stays in view.
 const CAST_DRIFT = 2.6;
 const CAST_PICTURE_SHARE = 0.8;
+// With others at the pond, everybody aims this much closer to straight ahead,
+// so fewer lines cross.
+const COMPANY_CAST_SHARE = 0.4;
+// How fast the player walks along the shore to a new place.
+const STROLL_METRES_PER_SECOND = 1.3;
 const CAMERA_HEIGHT = 1.7;
 const CAMERA_PITCH = -0.27;
 // Sharpness. Each tier caps the device pixels drawn per CSS pixel, and the
@@ -431,6 +438,10 @@ export async function createPondScene(container, options) {
     fishScreenPoint: forward("fishScreenPoint"),
     setFocusTier: forward("setFocusTier"),
     showDistantSplash: forward("showDistantSplash"),
+    getCastTarget: forward("getCastTarget"),
+    setPlace: forward("setPlace"),
+    setOthers: forward("setOthers"),
+    playOther: forward("playOther"),
     resize: forward("resize"),
     pause: forward("pause"),
     resume: forward("resume"),
@@ -635,6 +646,24 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     gear.dispose();
   });
   scene.add(gear.group);
+  // The other players' rods and lines (scene-anglers.js).
+  const anglers = createAnglers(THREE, {
+    quality: settings.quality,
+    waterLevel: WATER_LEVEL,
+    water,
+    fishLengthFor,
+    groundAt(pointX, pointZ) {
+      return state.pond.heightAt(pointX, pointZ);
+    },
+    waterLineAt(pointX) {
+      return nearLineAt(pointX, shoreSeedFor(state.pond, state.pondId));
+    },
+  });
+  startUpCleanups.push(function freeAnglers() {
+    anglers.dispose();
+  });
+  anglers.setReducedMotion(startReduced);
+  scene.add(anglers.group);
   // Weather: rain, wind and lightning (scene-weather.js), following the
   // live weather handed in by setWeather. The pond's own light is kept here
   // so the weather can dim it and the lightning light it each frame.
@@ -679,6 +708,11 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     isPondRebuildWanted: false,
     frameCount: 0,
     chargeStart: -1,
+    // Where along the shore the player stands and should stand, in metres
+    // from the middle, and where the last cast went ({ x, z }).
+    shoreX: 0,
+    shoreTargetX: 0,
+    castTarget: null,
     fish: null,
     fishPhase: "none",
     fishTime: 0,
@@ -730,6 +764,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     camera.fov = fieldOfView;
     camera.updateProjectionMatrix();
     gear.setView({ fovDegrees: fieldOfView, aspect: camera.aspect, pixelHeight: height * ratio });
+    anglers.setView({ fovDegrees: fieldOfView, aspect: camera.aspect, pixelHeight: height * ratio });
     water.setView({ fovDegrees: fieldOfView, pixelHeight: height * ratio });
     wake(1);
   }
@@ -832,7 +867,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     const area = state.pond.bobberArea;
     const halfPicture = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * -area.centreZ * CAST_PICTURE_SHARE;
     const farthest = Math.max(area.halfWidth, Math.min(area.halfWidth + CAST_DRIFT, halfPicture));
-    target.x = clamp(aimedX + wind.x * CAST_DRIFT, area.centreX - farthest, area.centreX + farthest);
+    target.x = clamp(aimedX + wind.x * CAST_DRIFT, state.shoreX + area.centreX - farthest, state.shoreX + area.centreX + farthest);
     target.z = clamp(aimedZ + wind.z * CAST_DRIFT, -area.maximumDistance, -area.minimumDistance);
     return { x: target.x - aimedX, z: target.z - aimedZ };
   }
@@ -840,7 +875,11 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
   // A random spot in this pond's bobber area, 8 to 12 m out.
   function randomBobberTarget(target) {
     const area = state.pond.bobberArea;
-    const pointX = area.centreX + (Math.random() * 2 - 1) * area.halfWidth;
+    let halfWidth = area.halfWidth;
+    if (anglers.count() > 0) {
+      halfWidth = halfWidth * COMPANY_CAST_SHARE;
+    }
+    const pointX = state.shoreX + area.centreX + (Math.random() * 2 - 1) * halfWidth;
     const pointZ = area.centreZ + (Math.random() * 2 - 1) * area.halfDepth;
     target.set(pointX, WATER_LEVEL, pointZ);
     return target;
@@ -866,7 +905,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     if (spread > halfWidth * 0.2) {
       spread = halfWidth * 0.2;
     }
-    const pointX = area.centreX + (Math.random() * 2 - 1) * spread;
+    const pointX = state.shoreX + area.centreX + (Math.random() * 2 - 1) * spread;
     const pointZ = area.centreZ - area.halfDepth * 0.3 + Math.random() * area.halfDepth;
     return { x: pointX, z: pointZ };
   }
@@ -937,7 +976,9 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     }
     water.update(state.totalSeconds, deltaSeconds);
     followWind(deltaSeconds);
+    strollToPlace(deltaSeconds);
     gear.update(deltaSeconds, camera);
+    anglers.update(deltaSeconds, camera);
     state.pond.update(state.totalSeconds);
     advanceFish(deltaSeconds);
     advanceAmbientRipples(deltaSeconds);
@@ -951,6 +992,23 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     advanceWeather(deltaSeconds);
   }
 
+  // Walks the player along the shore to their place, once their line is in and
+  // no fish is on show.
+  function strollToPlace(deltaSeconds) {
+    if (state.shoreX === state.shoreTargetX || state.chargeStart >= 0 || state.fishPhase !== "none" || gear.isBobberVisible()) {
+      return;
+    }
+    const away = state.shoreTargetX - state.shoreX;
+    const step = STROLL_METRES_PER_SECOND * deltaSeconds;
+    if (state.isReduced || Math.abs(away) <= step) {
+      state.shoreX = state.shoreTargetX;
+    } else {
+      state.shoreX = state.shoreX + Math.sign(away) * step;
+    }
+    camera.position.x = state.shoreX;
+    wake(0.5);
+  }
+
   // Weather: tells the gear the wind, eased so the line never jumps.
   function followWind(deltaSeconds) {
     const wind = windNow();
@@ -958,6 +1016,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     lineWind.x = lerp(lineWind.x, wind.x, share);
     lineWind.z = lerp(lineWind.z, wind.z, share);
     gear.setWind(lineWind);
+    anglers.setWind(lineWind);
   }
 
   // Weather: draws this moment's rain, wind and lightning, lights and dims
@@ -1032,7 +1091,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     }
     state.nextAmbientRipple = 3.4 - state.focusTier * 0.5 + Math.random() * 2;
     const area = state.pond.bobberArea;
-    scratchVector.set(area.centreX + (Math.random() * 2 - 1) * area.halfWidth * 2.2, WATER_LEVEL, area.centreZ + (Math.random() * 2 - 1) * 3);
+    scratchVector.set(state.shoreX + area.centreX + (Math.random() * 2 - 1) * area.halfWidth * 2.2, WATER_LEVEL, area.centreZ + (Math.random() * 2 - 1) * 3);
     water.ripple(scratchVector, "rise");
   }
 
@@ -1061,7 +1120,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     } else if (state.fishPhase === "fade") {
       const progress = clamp(state.fishTime / state.fishDuration, 0, 1);
       fish.group.position.set(
-        lerp(state.fishBase.x, 0, progress),
+        lerp(state.fishBase.x, state.shoreX, progress),
         state.fishBase.y + progress * 0.7,
         lerp(state.fishBase.z, 0.6, progress),
       );
@@ -1219,6 +1278,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
   function settleNow() {
     timers.settleNow();
     gear.settle();
+    anglers.settle();
     water.settle();
     const fish = state.fish;
     if (fish !== null) {
@@ -1331,6 +1391,10 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     },
     // Swaps to another pond in this renderer and resolves when it is drawn.
     setPond(pondId) {
+      anglers.clear();
+      state.shoreX = 0;
+      state.shoreTargetX = 0;
+      camera.position.x = 0;
       loadPond(pondId);
       return new Promise((resolve) => {
         timers.start(resolve, 16);
@@ -1354,6 +1418,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       state.chargeStart = -1;
       const target = randomBobberTarget(new THREE.Vector3());
       const drift = blowCast(target);
+      state.castTarget = { x: target.x, z: target.z };
       removeFish();
       gear.playCast(target, TIMINGS.castSettleMilliseconds, drift);
       wake(TIMINGS.castSettleMilliseconds / 1000 + 1);
@@ -1478,10 +1543,30 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       state.nextAmbientRipple = 1;
       wake(1);
     },
+    // Where the last cast lands ({ x, z }, metres), or null before the first.
+    getCastTarget() {
+      return state.castTarget;
+    },
+    // The player's place on the shore (live-pond.js), 0 being the middle: they
+    // walk there as soon as their line is in.
+    setPlace(place) {
+      state.shoreTargetX = placeX(place);
+      wake(1);
+    },
+    // Who else is at the pond: [{ id, place, bobber, hasJustCome }].
+    setOthers(others) {
+      anglers.setOthers(others);
+      wake(4);
+    },
+    // Another player did something just now (a message of live-pond.js).
+    playOther(id, message) {
+      anglers.play(id, message);
+      wake(3);
+    },
     // Party hook: someone else's catch splashes somewhere far out on the pond.
     showDistantSplash() {
       const area = state.pond.bobberArea;
-      scratchVector.set(area.centreX + (Math.random() * 2 - 1) * 9, WATER_LEVEL, -14 - Math.random() * 8);
+      scratchVector.set(state.shoreX + area.centreX + (Math.random() * 2 - 1) * 9, WATER_LEVEL, -14 - Math.random() * 8);
       water.splash(scratchVector, "distant");
       wake(3);
     },
@@ -1489,6 +1574,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     setReducedMotion(flag) {
       state.isReduced = flag;
       gear.setReducedMotion(flag);
+      anglers.setReducedMotion(flag);
       water.setReducedMotion(flag);
       state.pond.setReducedMotion(flag);
       weatherLayer.setReducedMotion(flag);
@@ -1587,6 +1673,8 @@ function createStillView(container, settings, startPondId) {
   let isDisposed = false;
   let isReduced = settings.reducedMotion;
   let hasFish = false;
+  // Where along the shore the player stands, for the others to see.
+  let stillPlaceX = 0;
 
   // Marks which pond this is; the stylesheet paints a matching sky and water gradient.
   function showPond(pondId) {
@@ -1690,6 +1778,16 @@ function createStillView(container, settings, startPondId) {
     setFocusTier() {},
     // No far-off splashes in the still view.
     showDistantSplash() {},
+    // The still view shows nobody else, but the others can see this player:
+    // their bobber lands somewhere straight ahead.
+    getCastTarget() {
+      return { x: stillPlaceX + (Math.random() * 2 - 1), z: -10 };
+    },
+    setPlace(place) {
+      stillPlaceX = placeX(place);
+    },
+    setOthers() {},
+    playOther() {},
     // Turns reduced motion on or off: the bobber stops bobbing.
     setReducedMotion(flag) {
       isReduced = flag;

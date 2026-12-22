@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v85";
+const VERSION = "destinycorridors-v86";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -203,9 +203,11 @@ const PRECACHE = [
   "/js/fishing/focus-meter.js",
   "/js/fishing/journal-view.js",
   "/js/fishing/journal.js",
+  "/js/fishing/live-pond.js",
   "/js/fishing/party-wire.js",
   "/js/fishing/pond-view.js",
   "/js/fishing/rules.js",
+  "/js/fishing/scene-anglers.js",
   "/js/fishing/scene-gear.js",
   "/js/fishing/scene-plants.js",
   "/js/fishing/scene-ponds.js",

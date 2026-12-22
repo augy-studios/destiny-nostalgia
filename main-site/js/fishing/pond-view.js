@@ -218,7 +218,7 @@ export function createPondView(element, { session, journal, getScene, options, g
             <span class="fishing-meter-bar" aria-hidden="true">${meterSections}</span>
             <span class="fishing-meter-value" aria-hidden="true">0 / 5</span>
           </div>
-          <div class="fishing-feed" role="log" aria-label="Catches from friends" aria-live="polite"></div>
+          <div class="fishing-feed" role="log" aria-label="Catches from other players" aria-live="polite"></div>
           <p class="fishing-status" aria-hidden="true"></p>
           <button class="fishing-pickup" type="button" tabindex="-1" aria-hidden="true" hidden>Pick up</button>
           <div class="fishing-card" hidden></div>
@@ -602,7 +602,8 @@ export function createPondView(element, { session, journal, getScene, options, g
   }
 
   // Shows another player's catch as a pop-up in the feed and splashes the
-  // pond. info = { playerName, fishId, weightKilograms, isPerfect }. Never
+  // pond. info = { playerName, fishId, weightKilograms, isPerfect, isInView }:
+  // isInView when the scene already shows that player catching it. Never
   // touches this player's journal. Unknown fish are ignored.
   function showPartyCatch(info) {
     const fish = fishById(info.fishId);
@@ -637,6 +638,9 @@ export function createPondView(element, { session, journal, getScene, options, g
       }
     }, FEED_MILLISECONDS);
     feedTimers.push(timerId);
+    if (info.isInView === true) {
+      return;
+    }
     try {
       getScene().showDistantSplash();
     } catch (error) {

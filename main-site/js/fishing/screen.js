@@ -10,8 +10,9 @@
 import { activePondId, nextActivityChange } from "./activity.js";
 import { PONDS, FISH, fishById, pondById } from "./fish-data.js";
 import { FishingSession } from "./session.js";
+import { createLivePond } from "./live-pond.js";
 import { createJournal } from "./journal.js";
-import { WEIGHT } from "./rules.js";
+import { TIMINGS, WEIGHT } from "./rules.js";
 import { createFishingSounds, soundFiles } from "./fishing-sounds.js";
 import { createPondView } from "./pond-view.js";
 import { createJournalView } from "./journal-view.js";
@@ -35,6 +36,8 @@ const OPTIONS_STORAGE_KEY = "destinycorridors.fishing.options";
 const STYLESHEET_URL = "/css/fishing.css";
 // The scene container, canvas and still view styles (builder 2).
 const SCENE_STYLESHEET_URL = "/css/fishing-scene.css";
+// The others see a player's rod go once their tab has been hidden this long.
+const AWAY_MILLISECONDS = 5000;
 
 
 // A time as the player's own clock shows it, like "17:00" or "5:00 PM".
@@ -67,6 +70,12 @@ function createNoopScene() {
     },
     setFocusTier: doNothing,
     showDistantSplash: doNothing,
+    setPlace: doNothing,
+    setOthers: doNothing,
+    playOther: doNothing,
+    getCastTarget: function getCastTarget() {
+      return null;
+    },
     setReducedMotion: doNothing,
     resize: doNothing,
     pause: doNothing,
@@ -180,6 +189,24 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
   // and how heavy the fish now leaving the water is (0 to 1, for its sound).
   let stopHearingWater = null;
   let landingWeight = 0.5;
+  // The others at the pond (live-pond.js), from when it is ready to play until
+  // the player leaves it.
+  let awayTimer = null;
+  const catchNewsTimers = new Set();
+  const live = createLivePond({
+    onPlace: function onPlace(place) {
+      callScene("setPlace", place);
+    },
+    onOthers: function onOthers(others) {
+      callScene("setOthers", others);
+    },
+    onMoment: function onMoment(id, message) {
+      callScene("playOther", id, message);
+      if (message.kind === "land") {
+        tellCatchNews(message);
+      }
+    }
+  });
   const pondChangeHandlers = [];
   const localCatchHandlers = [];
   const sessionUnsubscribers = [];
@@ -231,13 +258,13 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
 
   // Calls a method of the current scene without ever letting it throw or
   // reject: a broken scene must not stop the game.
-  function callScene(methodName, argument) {
+  function callScene(methodName, argument, secondArgument) {
     const method = scene[methodName];
     if (typeof method !== "function") {
       return;
     }
     try {
-      const result = method.call(scene, argument);
+      const result = method.call(scene, argument, secondArgument);
       if (result !== undefined && result !== null && typeof result.catch === "function") {
         result.catch(function warnAboutScene(error) {
           console.warn("[fishing] scene " + methodName + " failed", error);
@@ -371,6 +398,30 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     callScene("resize");
     matchSoundsToView();
     pondView.setReady(true);
+    if (!document.hidden) {
+      live.join(pondId);
+    }
+  }
+
+  // Says what somebody else caught, once their fish is on the beach.
+  function tellCatchNews(message) {
+    const timer = window.setTimeout(function showNews() {
+      catchNewsTimers.delete(timer);
+      if (pondView !== null && currentPondId !== null) {
+        pondView.showPartyCatch({ playerName: "Another Guardian", fishId: message.fishId, weightKilograms: message.weightKilograms, isPerfect: message.isPerfect, isInView: scene.isWebGl() });
+      }
+    }, TIMINGS.landingMilliseconds);
+    catchNewsTimers.add(timer);
+  }
+
+  // Leaves the others at the pond.
+  function leaveLive() {
+    window.clearTimeout(awayTimer);
+    for (const timer of catchNewsTimers) {
+      window.clearTimeout(timer);
+    }
+    catchNewsTimers.clear();
+    live.leave();
   }
 
   // Weather: a new visit to a pond gets new weather (always clear for the
@@ -422,15 +473,22 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     });
     listen("charge-start", function onChargeStart() {
       callScene("startCharge");
+      live.tell("charge");
     });
     listen("charge-cancel", function onChargeCancel() {
       callScene("cancelCharge");
+      live.tell("uncharge");
     });
     listen("cast", function onCast() {
       tripLog.fish();
       // A cast after a long break starts a new trip, with nothing to share yet.
       pondView.setCanShare(tripLog.read() !== null);
       callScene("cast");
+      let castTarget = scene.getCastTarget();
+      if (castTarget === null) {
+        castTarget = { x: 0, z: -10 };
+      }
+      live.tell("cast", castTarget);
       sounds.play("cast");
     });
     listen("line-out", function onLineOut() {
@@ -438,10 +496,12 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     });
     listen("bite", function onBite() {
       callScene("bite");
+      live.tell("bite");
       sounds.play("bite");
     });
     listen("hook", function onHook(details) {
       callScene("hook", details.quality);
+      live.tell("hook", { isPerfect: details.quality === "perfect" });
       sounds.play("hook");
       if (details.quality === "perfect") {
         sounds.play("perfect");
@@ -449,10 +509,12 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     });
     listen("empty", function onEmpty(details) {
       callScene("emptyHook", details.reason);
+      live.tell("empty");
       sounds.play("miss");
     });
     listen("reel-in", function onReelIn() {
       callScene("reelIn");
+      live.tell("reel");
     });
     listen("focus", function onFocus(change) {
       callScene("setFocusTier", change.tier);
@@ -475,6 +537,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     });
     listen("land", function onLand(details) {
       callScene("landFish", details.catchRecord);
+      live.tell("land", { fishId: details.catchRecord.fishId, weightKilograms: details.catchRecord.weightKilograms, isPerfect: details.catchRecord.isPerfect === true });
       sounds.play("land");
       sounds.playCatch(details.catchRecord.rarity);
       if (pendingCatch !== null) {
@@ -483,6 +546,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     });
     listen("pickup", function onPickup() {
       callScene("pickUpFish");
+      live.tell("pickup");
       sounds.play("pickup");
       if (pendingCatch !== null) {
         pondView.showResult(pendingCatch);
@@ -556,6 +620,7 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
     if (session !== null && session.getSnapshot().state !== "idle") {
       session.reelIn("leave");
     }
+    leaveLive();
     if (isQuickLook === true && weather !== null && currentPondId !== null) {
       weather.pause();
       parkedWeatherPondId = currentPondId;
@@ -824,15 +889,23 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       }
       callScene("pause");
       sounds.stopAmbience();
+      window.clearTimeout(awayTimer);
+      awayTimer = window.setTimeout(leaveLive, AWAY_MILLISECONDS);
     } else {
       if (weather !== null) {
         weather.resume();
       }
       callScene("resume");
       sounds.startAmbience(currentPondId);
+      window.clearTimeout(awayTimer);
+      // Before the scene is ready, preparePond joins.
+      if (scenePondId === currentPondId) {
+        live.join(currentPondId);
+      }
     }
   }
   document.addEventListener("visibilitychange", handleVisibility);
+  window.addEventListener("pagehide", leaveLive);
 
   // The whole games view was hidden (the player went to another tab of the
   // site): wind the line in and rest everything. Showing the view again
@@ -867,6 +940,9 @@ export async function mountFishing(root, { routeParts, isCurrent }) {
       activityTimer = null;
     }
     document.removeEventListener("visibilitychange", handleVisibility);
+    window.removeEventListener("pagehide", leaveLive);
+    leaveLive();
+    live.dispose();
     hiddenObserver.disconnect();
     stopFollowingSettings();
     stopFollowingJournal();
