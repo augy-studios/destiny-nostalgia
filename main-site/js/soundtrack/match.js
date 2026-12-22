@@ -803,31 +803,35 @@ function namesInTag(text) {
     });
 }
 
-// The composer with this name, or null. Also knows short forms with the same
-// surname, when the file has the same given name or only its first letter ("M.
-// Salvatori"). Another given name is another person, or a slip to ask about.
+// A name's words without "II" and the like.
+function plainNameWords(name) {
+  return foldText(name).split(" ").filter((word) => {
+    return !["ii", "iii", "jr", "sir"].includes(word);
+  });
+}
+
+// The composer with this name, or null. Also knows other forms with the same
+// surname, when the file has a given name of theirs ("Joshua R. Mosser") or
+// only its first letter ("M. Salvatori"). Another given name is another
+// person, or a slip to ask about.
 function composerByName(name) {
-  const words = foldText(name).split(" ");
   const exact = composerNamed(composers, name);
   if (exact !== undefined) {
     return exact;
   }
-  // Compared without "II" and with "C Paul" as either "C" or "Paul".
-  const nameWords = words.filter((word) => {
-    return !["ii", "iii", "jr", "sir"].includes(word);
-  });
+  // "C Paul" counts as either "C" or "Paul".
+  const nameWords = plainNameWords(name);
   const surname = nameWords[nameWords.length - 1];
   const similar = composers.filter((composer) => {
-    const composerWords = foldText(composer.name).split(" ").filter((word) => {
-      return word !== "ii";
-    });
-    if (nameWords.length < 2 || composerWords[composerWords.length - 1] !== surname) {
-      return false;
-    }
-    const givenNames = composerWords.slice(0, -1);
-    return nameWords.slice(0, -1).some((given) => {
-      return givenNames.some((other) => {
-        return given === other || (given.length === 1 && other[0] === given);
+    return [composer.name, ...composer.aliases].some((known) => {
+      const knownWords = plainNameWords(known);
+      if (nameWords.length < 2 || knownWords[knownWords.length - 1] !== surname) {
+        return false;
+      }
+      return nameWords.slice(0, -1).some((given) => {
+        return knownWords.slice(0, -1).some((other) => {
+          return given === other || (given.length === 1 && other[0] === given);
+        });
       });
     });
   });
@@ -945,8 +949,14 @@ function lookalikeOf(name) {
   if (folded.length >= 12) {
     mostChanges = 3;
   }
+  // "Jane Doe" may well be the "J. Doe" we have.
+  const nameWords = plainNameWords(name);
+  const isInitialOf = (composer) => {
+    const knownWords = plainNameWords(composer.name);
+    return knownWords.length === 2 && nameWords.length >= 2 && knownWords[0].length === 1 && knownWords[0] === nameWords[0][0] && knownWords[1] === nameWords[nameWords.length - 1];
+  };
   const lookalike = composers.find((composer) => {
-    return editDistance(folded, foldText(composer.name)) <= mostChanges;
+    return editDistance(folded, foldText(composer.name)) <= mostChanges || isInitialOf(composer);
   });
   if (lookalike === undefined) {
     return null;
@@ -1008,7 +1018,7 @@ export function newSongFrom(file) {
     title = stem.replace(/_/g, " ").replace(/^\s*(\d{1,2}[-.]\d{1,3}|\d{1,3})\s*[-.)]*\s+(?=\S)/, "").trim();
   }
   const { release, releaseName } = releaseNamedBy(file, folders, stem);
-  const gameId = gameNamedBy(tags);
+  const gameId = gameNamedBy(tags, [stem, ...[...folders].reverse()]);
   let { year } = tags;
   if (year !== null && (year < FIRST_YEARS[gameId] || year > new Date().getFullYear() + 1)) {
     year = null;
@@ -1050,27 +1060,51 @@ function numberUpTo(number, highest) {
   return number;
 }
 
+// Words round an album's name that don't make it another album, besides
+// FILLER_WORDS.
+const PACKAGING_WORDS = /^(the|(cd|disc|disk)\d+|bonus|collectors?|complete|expansion|ep|single|songs?|downloads?)$/;
+
+// The releases a text is named after: { named (slugs), isMore }. isMore: it
+// has other words too, so it may well be something else.
+function releasesNamedIn(text) {
+  const { releases: named, unknown } = explainWords(wordsOf(text));
+  const isMore = unknown.some((word) => {
+    return !PACKAGING_WORDS.test(word);
+  });
+  return { named, isMore };
+}
+
 // Which release a file says its song is from, for newSongFrom: { release,
 // releaseName }. Stricter than the matching, which takes any hint: an album
 // called "Year of Prophecy" is a new release, not the one called Prophecy.
-// When it names more than one release the person chooses.
+// When it names more than one release, or a folder is only a bit like one,
+// the person chooses.
 function releaseNamedBy(file, folders, stem) {
   const { tags } = file;
+  const albumName = plainAlbumName(tags.album);
   if (tags.album.trim() !== "") {
-    const { releases: named, unknown } = explainWords(wordsOf(tags.album));
-    if (unknown.length > 0) {
-      return { release: null, releaseName: plainAlbumName(tags.album) };
+    const { named, isMore } = releasesNamedIn(tags.album);
+    if (isMore) {
+      return { release: null, releaseName: albumName };
     }
     if (named.length > 0) {
       return onlyRelease(named);
     }
   } else {
-    // The nearest folder first, and the file's own name last.
-    for (const text of [...[...folders].reverse(), stem]) {
-      const { releases: named } = explainWords(wordsOf(text));
+    // The nearest folder first.
+    for (const folder of [...folders].reverse()) {
+      const { named, isMore } = releasesNamedIn(folder);
+      if (named.length > 0 && isMore) {
+        return { release: null, releaseName: "" };
+      }
       if (named.length > 0) {
         return onlyRelease(named);
       }
+    }
+    // The file's own name has the title in it as well.
+    const { named } = releasesNamedIn(stem);
+    if (named.length > 0) {
+      return onlyRelease(named);
     }
   }
   // Only the game's name: its own soundtrack.
@@ -1078,7 +1112,7 @@ function releaseNamedBy(file, folders, stem) {
   if (album.releases !== null && album.releases.size === 1) {
     return onlyRelease([...album.releases]);
   }
-  return { release: null, releaseName: "" };
+  return { release: null, releaseName: albumName };
 }
 
 // The answer of releaseNamedBy for the slugs of the releases that were named.
@@ -1089,17 +1123,20 @@ function onlyRelease(slugs) {
   return { release: slugs[0], releaseName: releasesBySlug.get(slugs[0]).name };
 }
 
-// Which game a file's album tag or year says it is from. "Destiny: The Dark
-// Below" is Destiny 1, unless the year is too late for it. Destiny 2 when
-// nothing says so.
-function gameNamedBy(tags) {
+// Which game a file says it is from: its album tag, then its own name and its
+// folders (otherTexts), then its year. "Destiny: The Dark Below" is Destiny 1,
+// unless the year is too late for it. Destiny 2 when nothing says so.
+function gameNamedBy(tags, otherTexts) {
+  for (const text of [tags.album, ...otherTexts]) {
+    const { games: named } = explainWords(wordsOf(text));
+    if (named.includes("d2")) {
+      return "d2";
+    }
+    if (named.includes("d1")) {
+      return "d1";
+    }
+  }
   const { games } = explainWords(wordsOf(tags.album));
-  if (games.includes("d2")) {
-    return "d2";
-  }
-  if (games.includes("d1")) {
-    return "d1";
-  }
   if (tags.year !== null) {
     if (tags.year < FIRST_YEARS.d2) {
       return "d1";

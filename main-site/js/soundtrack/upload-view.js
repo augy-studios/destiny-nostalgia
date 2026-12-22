@@ -236,12 +236,22 @@ function applyUploadedChange(trackId, file) {
 }
 
 // Asks the server which tracks it has. An upload can finish while the answer
-// is on its way, so whatever changed since we asked is put in again.
-async function loadUploadedFiles() {
+// is on its way, so whatever changed since we asked is put in again. isRecheck:
+// only looks again after a problem the person was told about already, so it
+// doesn't keep them waiting long or say so when it fails.
+async function loadUploadedFiles({ isRecheck = false } = {}) {
+  const page = root;
+  let timeout = 30000;
+  if (isRecheck) {
+    timeout = 6000;
+  }
   const changesBefore = uploadedChanges.length;
   const additionsBefore = additionsChanges;
   try {
-    const answer = await call("GET", API_PATH, undefined, { auth: true, timeout: 30000 });
+    const answer = await call("GET", API_PATH, undefined, { auth: true, timeout: timeout });
+    if (root !== page) {
+      return; // signed out in the meantime
+    }
     uploadedFiles = new Map(
       answer.files.map((file) => {
         return [file.track_id, file];
@@ -255,10 +265,12 @@ async function loadUploadedFiles() {
     }
     loadError = "";
   } catch (error) {
-    if (handleSignedOut(error)) {
+    if (root !== page || handleSignedOut(error)) {
       return;
     }
-    loadError = errorText(error, "You need to be online to see what's uploaded.");
+    if (!isRecheck || uploadedFiles === null) {
+      loadError = errorText(error, "You need to be online to see what's uploaded.");
+    }
   }
   refresh();
 }
@@ -347,7 +359,7 @@ function frameHtml() {
       </div>
     </section>
     <section class="panel" data-part="additions-panel" hidden>
-      <h3 class="panel-head">What you've added to the list</h3>
+      <h3 class="panel-head" data-part="additions-heading" tabindex="-1">What you've added to the list</h3>
       <div class="panel-body" data-part="additions"></div>
     </section>`;
 }
@@ -1249,17 +1261,22 @@ async function changeList(run, showProblem = toastError) {
   }
   isChangingList = true;
   refresh();
+  const page = root;
   let answer = null;
   try {
     answer = await run();
   } catch (error) {
-    if (!handleSignedOut(error)) {
+    // Nothing to say or redraw when they signed out in the meantime.
+    if (root === page && !handleSignedOut(error)) {
       showProblem(errorText(error, "We lost the connection. Check the list before you try again, in case it went through."));
-      await loadUploadedFiles();
+      await loadUploadedFiles({ isRecheck: true });
     }
   }
   isChangingList = false;
-  if (answer !== null && root !== null) {
+  if (root !== page) {
+    return null;
+  }
+  if (answer !== null) {
     takeAdditions(answer.additions);
   }
   refresh();
@@ -1275,7 +1292,9 @@ async function addComposer(row, name) {
   if (answer !== null) {
     toast(`${name} is on ${track.title} now.`, { kind: "ok" });
   }
-  focusRowButton(row);
+  if (isFocusLost()) {
+    focusRowButton(row);
+  }
 }
 
 // Takes back a composer that was added to a track.
@@ -1309,19 +1328,22 @@ async function takeBackSong(trackId) {
   focusAdditions();
 }
 
-// Moves the focus to what is left of the list of additions, after its buttons
-// were drawn again.
+// Moves the focus back to the list of additions after its buttons were drawn
+// again. To the heading: on the next button, a second press of Enter would
+// take back something else.
 function focusAdditions() {
-  if (root === null || isWindowOpen()) {
+  if (root === null || !isFocusLost()) {
     return;
   }
-  const button = find('[data-part="additions"] button:not([disabled])');
-  if (button !== null) {
-    button.focus();
-  } else {
+  if (find('[data-part="additions-panel"]').hidden) {
     find('[data-part="uploaded-heading"]').focus();
+  } else {
+    find('[data-part="additions-heading"]').focus();
   }
 }
+
+// The row the new song window was opened for last.
+let newSongRow = null;
 
 // Builds the new song window the first time it is needed.
 function ensureNewSongForm() {
@@ -1362,6 +1384,11 @@ function ensureNewSongForm() {
         <button class="btn btn-primary" type="submit">${icon("plus")} Add this song</button>
       </form>
     </div>`;
+  backdrop.addEventListener("modalclosed", () => {
+    if (isFocusLost()) {
+      focusRowButton(newSongRow); // the button that opened it was redrawn
+    }
+  });
   document.body.appendChild(backdrop);
   hydrateIcons(backdrop);
   return backdrop;
@@ -1436,6 +1463,7 @@ function openNewSong(row) {
     return;
   }
   const backdrop = ensureNewSongForm();
+  newSongRow = row;
   const form = backdrop.querySelector("form");
   const fields = form.elements;
   const newReleaseFields = backdrop.querySelector('[data-song="new-release"]');
@@ -1541,6 +1569,9 @@ function openNewSong(row) {
     if (answer === null) {
       drawReleases(); // the list was asked for again
       draw();
+      if (isFocusLost()) {
+        focusRowButton(row); // they closed the window while it was on its way
+      }
       return;
     }
     closeModal(NEW_SONG_ID);
@@ -1836,12 +1867,26 @@ function isWindowOpen() {
   return document.querySelector(".modal-backdrop:not(.hidden)") !== null;
 }
 
-// Moves the focus to a row's button after the row was drawn again.
+// Whether the button that had the focus is gone, and nothing has it now.
+function isFocusLost() {
+  return !isWindowOpen() && (document.activeElement === null || document.activeElement === document.body);
+}
+
+// Moves the focus to a row's button after the row was drawn again. The one
+// that picks a track comes first: it only opens a window, so a second press
+// of Enter does no harm.
 function focusRowButton(row) {
   if (root === null || isWindowOpen()) {
     return;
   }
-  const button = root.querySelector(`tr[data-row="${row.id}"] button`);
+  const rowLine = root.querySelector(`tr[data-row="${row.id}"]`);
+  if (rowLine === null) {
+    return;
+  }
+  let button = rowLine.querySelector('[data-upload-action="pick"]');
+  if (button === null) {
+    button = rowLine.querySelector("button");
+  }
   if (button !== null) {
     button.focus();
   }

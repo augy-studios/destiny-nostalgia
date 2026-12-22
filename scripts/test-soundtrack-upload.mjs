@@ -481,6 +481,15 @@ function testAdditions() {
       assert.equal(releaseOf(`${name} (Original Soundtrack)`)[0], release.slug, name);
     }
   }
+  // Words that only say how the album came don't make it another one.
+  for (const [album, slug] of [["Destiny 2: Forsaken OST CD1", "forsaken"], ["Shadowkeep: The Original Soundtrack", "shadowkeep"], ["Destiny 2: The Witch Queen (Bonus Tracks)", "the-witch-queen"], ["Destiny 2: Shadowkeep (Collector's Edition)", "shadowkeep"]]) {
+    assert.equal(releaseOf(album)[0], slug, album);
+  }
+  assert.deepEqual(releaseOf("デスティニー"), [null, "デスティニー"]);
+  assert.deepEqual(songOf("Destiny 2 - Year of Prophecy OST/05 New Song.mp3", {}).slice(1, 3), [null, ""]);
+  assert.equal(songOf("Destiny 2 - Prophecy OST/05 New Song.mp3", {})[1], "prophecy-dungeon");
+  assert.equal(newSongFrom(tagged("Destiny 1 - Strange Song.mp3", {})).game, "d1");
+  assert.equal(newSongFrom(tagged("Destiny 1/Strange Song.mp3", {})).game, "d1");
   const gameOf = (album, year) => { return newSongFrom(tagged("a.mp3", { title: "B", album, year })).game; };
   assert.deepEqual([gameOf("Destiny: House of Wolves", null), gameOf("Destiny: House of Wolves", 2015), gameOf("House of Wolves", 2015)], ["d1", "d1", "d1"]);
   assert.deepEqual([gameOf("Destiny 2: Renegades", null), gameOf("Destiny: Renegades", 2025), gameOf("Renegades", null)], ["d2", "d2", "d2"]);
@@ -493,10 +502,14 @@ function testAdditions() {
     const [person] = composersInText(name);
     assert.deepEqual([person.name, person.isNew], [name, true]);
   }
-  for (const name of ["M. Salvatori", "Marty O'Donnell"]) {
+  for (const name of ["M. Salvatori", "Marty O'Donnell", "Will Roget II", "Joshua R. Mosser", "Sir Paul McCartney"]) {
     assert.equal(composersInText(name)[0].isNew, false, name);
   }
   assert.deepEqual(compareComposers({ ...TRACKS[0], composers: ["salvatori"] }, { ...NO_TAGS, composer: "Michelle Salvatori, M. Salvatori" }).extra, ["Michelle Salvatori"]);
+
+  useAdditions({ ...NO_ADDITIONS, composers: [{ id: "j-doe", name: "J. Doe" }], credits: [{ track_id: TRACKS[0].id, composer: "j-doe" }] });
+  assert.deepEqual(composersInText("Jane Doe"), [{ name: "Jane Doe", isNew: true, lookalike: "J. Doe" }]);
+  useAdditions(NO_ADDITIONS);
 
   assert.deepEqual(composersInText("Micheal Salvatore, Skye Lewin & Jane Doe, jane doe, Bungie"), [
     { name: "Micheal Salvatore", isNew: true, lookalike: "Michael Salvatori" },

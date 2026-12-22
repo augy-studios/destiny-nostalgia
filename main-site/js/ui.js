@@ -61,6 +61,7 @@ export function openModal(id) {
 }
 
 // Hides the modal with the given id and returns focus to whatever opened it.
+// The modal then gets a "modalclosed" event.
 export function closeModal(id) {
   const backdrop = document.getElementById(id);
   if (!backdrop) {
@@ -75,6 +76,8 @@ export function closeModal(id) {
     opener.focus();
   }
   modalOpeners.delete(id);
+  // For a page that redraws itself: the opener may be gone by now.
+  backdrop.dispatchEvent(new CustomEvent("modalclosed"));
 }
 
 // Closes the most recently opened modal. Returns false when none was open.

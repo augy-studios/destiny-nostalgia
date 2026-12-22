@@ -175,13 +175,20 @@ function composersFitting(entries, typed, limit) {
 }
 
 // What Enter means for some typed text: { name, isStrong }. It is sure of
-// itself (isStrong) only for a whole name or surname that is one composer's
-// alone, or when just one composer fits: "Michael" fits two, and we would
-// rather ask.
+// itself (isStrong) only for a composer's full name, for a surname that is one
+// composer's alone, or when just one composer fits: "Michael" fits two, and we
+// would rather ask.
 export function resolveComposer(entries, typed) {
   const matches = composersFitting(entries, typed, entries.length);
   if (matches.length === 0) {
     return { name: null, isStrong: false };
+  }
+  const typedKey = answerKey(typed);
+  const fullMatch = matches.find((match) => {
+    return typedKey !== "" && answerKey(match.name) === typedKey;
+  });
+  if (fullMatch !== undefined) {
+    return { name: fullMatch.name, isStrong: true };
   }
   const exactCount = matches.filter((match) => {
     return match.level === "exact";
