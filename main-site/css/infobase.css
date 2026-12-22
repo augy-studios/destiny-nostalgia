@@ -447,3 +447,42 @@
 @media (max-width: 420px) {
   .ib-step-count { display: none; }
 }
+
+/* ---- soundtracks: albums that fold, and their songs ---- */
+
+.ib-soundtracks .ib-cards { display: block; }
+.ib-soundtracks .ib-count-row, .ib-soundtracks .ib-pager { display: none; }
+.ib-albums { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.ib-album + .ib-album { border-top: 1px solid var(--line); }
+.ib-album summary { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; list-style: none; cursor: pointer; }
+.ib-album summary::-webkit-details-marker { display: none; }
+.ib-album summary::after {
+  content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px 4px auto;
+  border: solid var(--muted-strong); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.ib-album[open] summary::after { margin-bottom: -4px; transform: rotate(225deg); }
+.ib-album summary:hover { background: var(--surface-strong); }
+.ib-album summary:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -2px; }
+.ib-album-cover { flex: none; display: grid; place-items: center; width: 44px; height: 44px; object-fit: cover; background: var(--surface-strong); }
+.ib-album-name { display: flex; flex-direction: column; min-width: 0; font-weight: 700; }
+.ib-album-name .muted { font-size: 0.8125rem; font-weight: 400; }
+.ib-songs { list-style: none; margin: 0; padding: 0 14px 8px; }
+.ib-songs li { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--line); }
+.ib-song-number { flex: none; min-width: 2.2em; font-size: 0.85rem; text-align: right; font-variant-numeric: tabular-nums; }
+.ib-song-play { flex: none; width: 34px; }
+.ib-song-play.is-playing { background: var(--brand-fill-strong); color: var(--on-brand); }
+.ib-song-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ib-song-composers { display: block; font-size: 0.8125rem; }
+.ib-song-places { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 40%; }
+.ib-song-place { padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-strong); font-size: 0.75rem; font-weight: 700; }
+.ib-song-place.is-guess { border-style: dashed; font-weight: 400; }
+.ib-song-length { flex: none; min-width: 2.6em; font-size: 0.8125rem; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* On a phone the tags go under the name. */
+@media (max-width: 560px) {
+  .ib-songs { padding: 0 10px 8px; }
+  .ib-songs li { display: grid; grid-template-columns: 1.9em 34px 1fr auto; gap: 4px 8px; }
+  .ib-song-number { min-width: 0; }
+  .ib-song-places { grid-area: 2 / 3 / 3 / 5; justify-content: flex-start; max-width: none; }
+  .ib-song-length { grid-area: 1 / 4; min-width: 0; }
+}

@@ -86,6 +86,7 @@ const SITE_PAGES = [
 const TAB_ALIASES = {
   "weekly-reset": ["Weekly", "Reset", "This week"],
   bungie: ["Manifest"],
+  soundtracks: ["Music", "Songs", "OST", "Composers"],
 };
 
 // How well a name matches what was typed. Lower is better, so lists sort by

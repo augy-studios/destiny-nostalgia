@@ -265,6 +265,20 @@ export async function signedUploadUrl(path, bucket) {
   return `${process.env.SUPABASE_URL}/storage/v1${signed.url}`;
 }
 
+// An address anyone can read one private file from until it runs out, whole or
+// in parts. Give it only to someone allowed to have the file.
+export async function signedReadUrl(path, bucket, seconds) {
+  const signed = await send(`${process.env.SUPABASE_URL}/storage/v1/object/sign/${bucket}/${path}`, {
+    method: "POST",
+    body: { expiresIn: seconds },
+  });
+  // Storage answers { signedURL: "/object/sign/<bucket>/<path>?token=..." }.
+  if (signed === null || typeof signed.signedURL !== "string" || !signed.signedURL.startsWith("/object/sign/")) {
+    throw new UpstreamError("supabase storage gave no address to read from");
+  }
+  return `${process.env.SUPABASE_URL}/storage/v1${signed.signedURL}`;
+}
+
 // Deletes the given files from storage. Does nothing for an empty list.
 export function removeObjects(paths, bucket = QUESTION_BUCKET) {
   if (!paths.length) {

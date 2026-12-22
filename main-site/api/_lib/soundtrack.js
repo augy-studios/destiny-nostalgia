@@ -8,13 +8,17 @@
 // frame for every whole second starts.
 
 import { downloadObjectRange, rest, restAll, UpstreamError } from "./supabase.js";
-import { CLIP_SECONDS } from "../../js/games/soundtrack-clips.js";
+import { CLIP_SECONDS, isTrackId } from "../../js/games/soundtrack-clips.js";
 
 export const SOUNDTRACK_BUCKET = "destinycorridors-soundtrack";
 export const SOUNDTRACK_TABLE = "destinycorridors_soundtrack_files";
 
 // No real 5 seconds of MP3 comes near this (the highest bit rate is 200 KB).
 export const MAXIMUM_CLIP_BYTES = 1024 * 1024;
+// How long the info base's previews are, and the most bytes one may take: a
+// Vercel function can't send more than about 4.5 MB.
+export const PREVIEW_SECONDS = 30;
+const MAXIMUM_PREVIEW_BYTES = 4 * 1024 * 1024;
 
 // PostgREST's and Postgres's own codes for a table that does not exist.
 const MISSING_TABLE_PATTERN = /PGRST205|42P01/;
@@ -43,6 +47,19 @@ export async function soundtrackFiles() {
       }
       throw error;
     }
+  } catch (error) {
+    if (isMissingTable(error)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+// Every uploaded track, ticked or not, as [{ track_id, duration_ms,
+// storage_path }]. An empty list while the table does not exist.
+export async function uploadedFiles() {
+  try {
+    return await restAll(`${SOUNDTRACK_TABLE}?select=track_id,duration_ms,storage_path&order=track_id.asc`);
   } catch (error) {
     if (isMissingTable(error)) {
       return [];
@@ -111,20 +128,24 @@ export function onlyFrames(bytes) {
   return bytes.subarray(start, end);
 }
 
-// The bytes of the 5 seconds of an uploaded file that start at a whole
-// second, or null when the file does not hold them. `file` is { storage_path,
-// bytes, offsets }. The first few hundredths can be silent, because an MP3
+// The bytes of some seconds (5, a clip, unless told otherwise) of an uploaded
+// file from a whole second on, or null when the file does not hold them.
+// `file` is { storage_path, bytes, offsets }. The first few hundredths can be silent, because an MP3
 // frame may lean on the ones before it.
-export async function readSegment(file, start) {
+export async function readSegment(file, start, seconds = CLIP_SECONDS) {
+  let mostBytes = MAXIMUM_CLIP_BYTES;
+  if (seconds > CLIP_SECONDS) {
+    mostBytes = MAXIMUM_PREVIEW_BYTES;
+  }
   const firstByte = file.offsets[start];
   if (firstByte === undefined) {
     return null;
   }
-  let endByte = file.offsets[start + CLIP_SECONDS];
+  let endByte = file.offsets[start + seconds];
   if (endByte === undefined) {
     endByte = file.bytes;
   }
-  if (endByte <= firstByte || endByte - firstByte > MAXIMUM_CLIP_BYTES) {
+  if (endByte <= firstByte || endByte - firstByte > mostBytes) {
     return null;
   }
   const bytes = await downloadObjectRange(file.storage_path, firstByte, endByte, SOUNDTRACK_BUCKET);
@@ -150,4 +171,61 @@ export async function readClip({ trackId, start }) {
     return null;
   }
   return readSegment(rows[0], start);
+}
+
+// The second a preview starts at: where the loudest stretch of that length
+// is, which is where a song is at its liveliest. `levels` is the loudness of
+// each second in dB.
+export function previewStart(levels) {
+  let best = 0;
+  let bestSum = -Infinity;
+  for (let start = 0; start + PREVIEW_SECONDS <= levels.length; start += 1) {
+    let sum = 0;
+    for (const level of levels.slice(start, start + PREVIEW_SECONDS)) {
+      sum += Math.pow(10, level / 10);
+    }
+    if (sum > bestSum) {
+      best = start;
+      bestSum = sum;
+    }
+  }
+  return best;
+}
+
+// One uploaded track's row, or null.
+async function readFile(trackId, columns) {
+  if (!isTrackId(trackId)) {
+    return null;
+  }
+  try {
+    const rows = await rest(`${SOUNDTRACK_TABLE}?track_id=eq.${trackId}&select=${columns}&limit=1`);
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return null;
+    }
+    return rows[0];
+  } catch (error) {
+    if (isMissingTable(error)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+// The bytes of a track's 30 second preview, or null when it isn't uploaded.
+// isCurrent is asked whether the file is still the one the page meant.
+export async function readPreview(trackId, isCurrent) {
+  const file = await readFile(trackId, "storage_path,bytes,offsets,levels");
+  if (file === null || !isCurrent(file.storage_path)) {
+    return null;
+  }
+  return readSegment(file, previewStart(file.levels), PREVIEW_SECONDS);
+}
+
+// Where a track's file is in storage, or null when it isn't uploaded.
+export async function storagePathOf(trackId) {
+  const file = await readFile(trackId, "storage_path");
+  if (file === null) {
+    return null;
+  }
+  return file.storage_path;
 }

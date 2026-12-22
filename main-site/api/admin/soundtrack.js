@@ -14,6 +14,8 @@
 //           Called after the PUT, with what the page read from the MP3. The
 //           stored file is checked before the row is kept, and the file it
 //           replaces is deleted.
+//   GET     ?listen=<track_id> -> { url }: an address in storage that plays the
+//           whole track for an hour (the info base's play button)
 //   POST    { action: "set-in-game", track_id, is_in_game } -> { file }
 //           Whether new Soundtrack games may ask about an uploaded track.
 //   POST    { action: "add-credit", track_id, name } -> { additions }
@@ -29,14 +31,16 @@
 
 import { randomUUID } from "node:crypto";
 import { endpoint, HttpError } from "../_lib/http.js";
-import { objectSize, removeObjects, rest, restAll, signedUploadUrl } from "../_lib/supabase.js";
+import { objectSize, removeObjects, rest, restAll, signedReadUrl, signedUploadUrl } from "../_lib/supabase.js";
 import { requireUser } from "../_lib/auth.js";
 import { addCredit, addTrack, isAddedTrack, readAdditions, removeAddedTrack, removeCredit } from "../_lib/soundtrack-additions.js";
-import { isMissingTable, isMissingTick, MAXIMUM_CLIP_BYTES, readSegment, SOUNDTRACK_BUCKET, SOUNDTRACK_TABLE } from "../_lib/soundtrack.js";
+import { isMissingTable, isMissingTick, MAXIMUM_CLIP_BYTES, readSegment, SOUNDTRACK_BUCKET, SOUNDTRACK_TABLE, storagePathOf } from "../_lib/soundtrack.js";
 import { CLIP_SECONDS } from "../../js/games/soundtrack-clips.js";
 import { TRACKS } from "../../js/games/soundtrack-tracks.js";
 
 const FILE_FIELDS = "track_id,bytes,duration_ms,uploaded_at";
+// How long an address to listen to a whole track works.
+const LISTEN_SECONDS = 60 * 60;
 const FILE_FIELDS_WITH_TICK = `${FILE_FIELDS},is_in_game`;
 const MAXIMUM_FILE_BYTES = 40 * 1024 * 1024;
 const MAXIMUM_DURATION_MILLISECONDS = 2 * 60 * 60 * 1000;
@@ -217,11 +221,16 @@ async function saveUpload(body, admin) {
     }
     throw error;
   }
-  // The tick isn't sent, so a file that is replaced keeps the one it had.
+  // A new song starts unticked. For one that is replaced nothing is said
+  // about the tick, so it keeps the one it had.
   const rows = await withFileFields((fields) => {
+    const row = { ...file };
+    if (oldPath === null && fields === FILE_FIELDS_WITH_TICK) {
+      row.is_in_game = false;
+    }
     return rest(`${SOUNDTRACK_TABLE}?on_conflict=track_id&select=${fields}`, {
       method: "POST",
-      body: file,
+      body: row,
       prefer: "resolution=merge-duplicates,return=representation",
     });
   });
@@ -229,6 +238,15 @@ async function saveUpload(body, admin) {
     await removeFile(oldPath);
   }
   return { file: rows[0] };
+}
+
+// Answers ?listen=<track_id>.
+async function listenTo(trackId) {
+  const path = await storagePathOf(trackId);
+  if (path === null) {
+    throw new HttpError(404, "not_found", "That track isn't uploaded.");
+  }
+  return { url: await signedReadUrl(path, SOUNDTRACK_BUCKET, LISTEN_SECONDS) };
 }
 
 // Answers { action: "set-in-game" }.
@@ -270,9 +288,12 @@ function removeUpload(trackId) {
 }
 
 export default endpoint({
-  async GET({ request, response }) {
+  async GET({ request, response, query }) {
     await requireUser(request, { admin: true });
     response.setHeader("Cache-Control", "no-store");
+    if (query.listen !== undefined) {
+      return listenTo(query.listen);
+    }
     const [files, additions] = await Promise.all([
       withTable(() => {
         return withFileFields((fields) => {

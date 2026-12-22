@@ -27,6 +27,7 @@ import { navigate, onRoute, routeParts } from "./router.js";
 import { escapeHtml, hydrateIcons, openModal, closeModal, copyText, shareOrCopy, toast } from "./ui.js";
 import { mountWeeklyPage } from "./weekly.js";
 import { showPictures } from "./image-blob.js";
+import { showLibrary, stopLibrary } from "./soundtrack/library-view.js";
 
 // The category tabs: [table name, label shown on the tab].
 const CATEGORIES = [
@@ -46,6 +47,7 @@ const CATEGORIES = [
   ["armor", "Armour"],
   ["vendors", "Vendors"],
   ["facts", "Facts"],
+  ["soundtracks", "Soundtracks"],
   ["bungie", "Bungie data"],
   ["weekly-reset", "Weekly reset"],
 ];
@@ -73,6 +75,8 @@ function announceDataChange() {
 const BUNGIE_CATEGORY = "bungie";
 // The weekly reset page: not a table, it draws itself (js/weekly.js).
 const WEEKLY_CATEGORY = "weekly-reset";
+// The game soundtracks, which js/soundtrack/library-view.js loads and draws.
+const SOUNDTRACK_CATEGORY = "soundtracks";
 const BUNGIE_KINDS = [
   ["lore", "Lore"],
   ["items", "Items"],
@@ -975,7 +979,7 @@ function renderBanner() {
       gearState = null;
     }
   }
-  if (state.category === BUNGIE_CATEGORY || state.category === WEEKLY_CATEGORY) {
+  if (state.category === BUNGIE_CATEGORY || state.category === WEEKLY_CATEGORY || state.category === SOUNDTRACK_CATEGORY) {
     slot.innerHTML = "";
     return;
   }
@@ -1216,8 +1220,39 @@ function renderList() {
     return;
   }
   root.firstElementChild.classList.remove("ib-weekly");
+  root.firstElementChild.classList.toggle("ib-soundtracks", state.category === SOUNDTRACK_CATEGORY);
+  if (state.category === SOUNDTRACK_CATEGORY) {
+    renderSoundtracks();
+    return;
+  }
+  stopLibrary();
   renderListBody();
   updateHead();
+}
+
+// The soundtracks, which have the search and the game buttons but no pages.
+function renderSoundtracks() {
+  findPart("title").textContent = CATEGORY_LABELS[SOUNDTRACK_CATEGORY];
+  findPart("pager").innerHTML = "";
+  findPart("sizewrap").hidden = true;
+  const cards = findPart("cards");
+  cards.classList.remove("ib-busy");
+  cards.removeAttribute("aria-busy");
+  showLibrary(cards, {
+    query: state.query,
+    game: state.game,
+    onCount: (songCount) => {
+      let text = "";
+      if (songCount !== null) {
+        text = `${songCount.toLocaleString()} songs`;
+        if (songCount === 1) {
+          text = "1 song";
+        }
+      }
+      findPart("total").textContent = text;
+      findPart("count").textContent = "";
+    },
+  });
 }
 
 // "1 entry" or "5 entries".
@@ -1471,6 +1506,8 @@ function renderAll() {
   let placeholderText = "Search names and summaries";
   if (state.category === BUNGIE_CATEGORY) {
     placeholderText = "Search names and text";
+  } else if (state.category === SOUNDTRACK_CATEGORY) {
+    placeholderText = "Search songs, composers and places";
   }
   findPart("search").placeholder = placeholderText;
   renderBanner();

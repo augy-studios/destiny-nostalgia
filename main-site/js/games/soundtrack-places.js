@@ -244,7 +244,7 @@ export const TRACK_PLACES = {
   "beyond-light-30": { places: ["Europa"], isSure: true, kind: "combat" }, // Reboot
   "beyond-light-31": { places: ["Deep Stone Crypt", "Orbit"], isSure: true, kind: "explore" }, // Athanasia
   "beyond-light-32": { places: ["Deep Stone Crypt"], isSure: true, kind: "combat" }, // Security Breach
-  "beyond-light-33": { places: ["Europa"], isSure: false, kind: "combat" }, // Lament
+  "beyond-light-33": { places: ["Campaign mission"], isSure: true, kind: "story" }, // Lament
   "beyond-light-34": { places: ["Deep Stone Crypt"], isSure: true, kind: "combat" }, // Look Within
   "the-witch-queen-01": { places: ["Title screen", "Orbit", "Throne World"], isSure: true, kind: "menu" }, // The Witch Queen
   "the-witch-queen-02": { places: ["Throne World"], isSure: true, kind: "explore" }, // Lucent World

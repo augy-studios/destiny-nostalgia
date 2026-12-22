@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v98";
+const VERSION = "destinycorridors-v99";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -132,6 +132,7 @@ const PRECACHE = [
   "/js/infobase.js",
   "/js/infobase-picker.js",
   "/js/weekly.js",
+  "/js/soundtrack/library-view.js",
   "/js/leaderboard.js",
   "/js/name-prompt.js",
   "/js/display-names.js",

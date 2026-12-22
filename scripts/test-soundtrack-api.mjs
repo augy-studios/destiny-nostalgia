@@ -23,7 +23,7 @@ const { clipReference, isClipReference, playableStarts, readClipReference } = aw
 const { TRACKS } = await import("../main-site/js/games/soundtrack-tracks.js");
 const { clipToken, readClipToken } = await import("../main-site/api/_lib/clip-token.js");
 const { contextForBrowser, contextFromBrowser, pictureToken, readPictureToken, readUploadHandle, uploadHandle } = await import("../main-site/api/_lib/picture-token.js");
-const { onlyFrames, soundtrackFiles } = await import("../main-site/api/_lib/soundtrack.js");
+const { onlyFrames, previewStart, soundtrackFiles } = await import("../main-site/api/_lib/soundtrack.js");
 const { soundtrackCatalogue } = await import("../main-site/api/_lib/soundtrack-additions.js");
 const { hashToken } = await import("../main-site/api/_lib/auth.js");
 const clipRoute = (await import("../main-site/api/clip.js")).default;
@@ -32,6 +32,7 @@ const { gainFor, ORBIT_TRACKS, PART_BYTES } = await import("../main-site/api/_li
 const { placeSlug, placesOfTrack, POND_PLACES, pondTrackIds, raidDestinationSlug, TRACK_PLACES } = await import("../main-site/js/games/soundtrack-places.js");
 const { PONDS } = await import("../main-site/js/fishing/fish-data.js");
 const imageRoute = (await import("../main-site/api/image.js")).default;
+const libraryRoute = (await import("../main-site/api/soundtrack.js")).default;
 const adminRoute = (await import("../main-site/api/admin/soundtrack.js")).default;
 
 const BUCKET = "destinycorridors-soundtrack";
@@ -260,6 +261,12 @@ function answerStorage(url, method, options) {
     assert.equal(method, "POST");
     const path = url.pathname.slice(signPrefix.length);
     return jsonReply(200, { url: `/object/upload/sign/${BUCKET}/${path}?token=signed`, token: "signed" });
+  }
+  const readPrefix = `/storage/v1/object/sign/${BUCKET}/`;
+  if (url.pathname.startsWith(readPrefix)) {
+    assert.equal(method, "POST");
+    assert.deepEqual(JSON.parse(options.body), { expiresIn: 3600 });
+    return jsonReply(200, { signedURL: `/object/sign/${BUCKET}/${url.pathname.slice(readPrefix.length)}?token=read` });
   }
   const detailsPrefix = `/storage/v1/object/info/${BUCKET}/`;
   if (url.pathname.startsWith(detailsPrefix)) {
@@ -807,10 +814,13 @@ await check("admin: an unticked song stays out of new games and nothing else", a
   database.rows.clear();
   database.storage.clear();
   const upload = await uploadFile(TRACK, recordings["steady bit rate"]);
-  assert.equal((await callAdmin({ method: "POST", body: upload })).body.file.is_in_game, true);
+  assert.equal((await callAdmin({ method: "POST", body: upload })).body.file.is_in_game, false, "a new song starts unticked");
+  assert.equal((await callAdmin({ method: "POST", body: upload })).body.file.is_in_game, false);
   const tick = (isInGame, trackId = TRACK) => {
     return callAdmin({ method: "POST", body: { action: "set-in-game", track_id: trackId, is_in_game: isInGame } });
   };
+  assert.equal((await tick(true)).body.file.is_in_game, true);
+  assert.equal((await callAdmin({ method: "POST", body: await uploadFile(TRACK, recordings["variable bit rate"]) })).body.file.is_in_game, true, "a replaced file keeps its tick");
   assert.equal((await tick(false)).body.file.is_in_game, false);
   assert.deepEqual(await soundtrackFiles(), []);
   assert.equal((await callAdmin({ method: "GET" })).body.files[0].is_in_game, false);
@@ -840,6 +850,8 @@ await check("admin: without migration 018 there are no ticks and every song is i
   const refused = await callAdmin({ method: "POST", body: { action: "set-in-game", track_id: TRACK, is_in_game: false } });
   assert.equal(refused.status, 503);
   assert.match(JSON.stringify(refused.body), /018/);
+  database.rows.clear();
+  assert.equal((await callAdmin({ method: "POST", body: await uploadFile(TRACK, recordings["steady bit rate"]) })).status, 200, "a new song saves without the column");
   database.hasTick = true;
   database.rows.clear();
   database.storage.clear();
@@ -910,6 +922,62 @@ async function post(body) {
   assert.equal(reply.status, 200, JSON.stringify(reply.body));
   return reply.body;
 }
+
+await check("info base: the whole list, with previews of what is uploaded", async () => {
+  database.rows.clear();
+  database.storage.clear();
+  const upload = await uploadFile(TRACK, recordings["steady bit rate"]);
+  await callAdmin({ method: "POST", body: upload });
+  await callAdmin({ method: "POST", body: { action: "set-in-game", track_id: TRACK, is_in_game: false } });
+  const reply = await callRoute(libraryRoute, { method: "GET" });
+  assert.equal(reply.status, 200);
+  assert.match(reply.headers["cache-control"], /s-maxage=60/);
+  assert.equal(reply.body.tracks.length, TRACKS.length);
+  const shown = reply.body.tracks.find((track) => { return track.id === TRACK; });
+  assert.equal(shown.seconds, 20);
+  assert.ok(shown.composers.length > 0 && shown.composers.every((name) => { return typeof name === "string"; }));
+  assert.equal(reply.body.tracks.find((track) => { return track.id === OTHER_TRACK; }).version, null);
+  assert.ok(!JSON.stringify(reply.body).includes(upload.path), "says nothing about where files are");
+
+  // A 20 second song is all preview; a wrong version or name is a 404.
+  const ask = (query) => { return callRoute(clipRoute, { method: "GET", query }); };
+  const preview = await ask({ preview: TRACK, version: shown.version });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers["content-type"], "audio/mpeg");
+  assert.ok(!preview.body.toString("latin1").includes(SECRET_TITLE));
+  for (const query of [{ preview: TRACK, version: "0" }, { preview: OTHER_TRACK, version: shown.version }, { preview: "a,b)", version: "1" }]) {
+    assert.equal((await ask(query)).status, 404, JSON.stringify(query));
+  }
+  assert.equal((await ask({ preview: TRACK })).status, 400);
+  assert.equal((await ask({ preview: [TRACK, TRACK], version: "1" })).status, 400);
+});
+
+await check("info base: a preview is 30 seconds of the loudest part", () => {
+  const levels = Array(120).fill(-40);
+  levels.fill(-12, 70, 100);
+  assert.equal(previewStart(levels), 70);
+  assert.equal(previewStart(Array(12).fill(-20)), 0);
+  assert.equal(previewStart([]), 0);
+});
+
+await check("info base: only an admin gets a whole song", async () => {
+  const listen = (headers, trackId) => {
+    return callRoute(adminRoute, { method: "GET", headers, query: { listen: trackId } });
+  };
+  const allowed = await listen(ADMIN, TRACK);
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.headers["cache-control"], "no-store");
+  assert.equal(allowed.body.url, `http://supabase.test/storage/v1/object/sign/${BUCKET}/${database.rows.get(TRACK).storage_path}?token=read`);
+  assert.equal((await listen(ADMIN, OTHER_TRACK)).status, 404);
+  assert.equal((await listen(ADMIN, "a,b)")).status, 404);
+  for (const [headers, status] of [[{}, 401], [{ authorization: "Bearer writer-session-token-012345678" }, 403], [{ authorization: "Bearer waiting-session-token-01234567" }, 403]]) {
+    const refused = await listen(headers, TRACK);
+    assert.equal(refused.status, status);
+    assert.equal(refused.body.url, undefined);
+  }
+  database.rows.clear();
+  database.storage.clear();
+});
 
 await check("additions: a composer goes on a song and comes off again", async () => {
   database.additions = [];

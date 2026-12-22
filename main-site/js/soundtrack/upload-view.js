@@ -819,7 +819,7 @@ function refreshReleases() {
 function uploadedSummaryText() {
   const count = uploadedFiles.size;
   if (count === 0) {
-    return `No songs yet. The game opens once there are ${QUESTIONS}.`;
+    return `No songs yet. The game opens once you've ticked ${QUESTIONS}.`;
   }
   const uploadedText = `<strong>${countText(count, "song")} uploaded.</strong>`;
   // Before migration 018 there are no ticks, and every song is in the game.
@@ -831,7 +831,7 @@ function uploadedSummaryText() {
     return typeof file.is_in_game === "boolean";
   });
   if (count < QUESTIONS) {
-    return `${uploadedText} The game opens once there are ${QUESTIONS}.`;
+    return `${uploadedText} The game opens once you've ticked ${QUESTIONS}.`;
   }
   if (inGameCount < QUESTIONS) {
     return `${uploadedText} Only ${inGameCount} ticked, and the game needs ${QUESTIONS}, so it's closed until you tick more.`;
@@ -839,7 +839,7 @@ function uploadedSummaryText() {
   if (!hasTicks) {
     return `${uploadedText} The game picks from these.`;
   }
-  return `${uploadedText} The game picks from the ${inGameCount} you've ticked. Unticked ones still play as background music.`;
+  return `${uploadedText} The game picks from the ${inGameCount} you've ticked. New songs start unticked, and unticked ones still play as background music.`;
 }
 
 // Fills one release's part of a list, and hides it when it has no songs.
@@ -1671,7 +1671,7 @@ function openNewSong(row) {
     }
     closeModal(NEW_SONG_ID);
     takeTrack(row, answer.track_id);
-    toast(`${trackById(answer.track_id).title} is on the list. Press Upload to put it in the game.`, { kind: "ok" });
+    toast(`${trackById(answer.track_id).title} is on the list. Press Upload to add the song itself.`, { kind: "ok" });
   };
   showError("");
   draw();
@@ -1754,7 +1754,7 @@ async function uploadAll() {
   } else if (failedCount > 0) {
     toast(`${countText(failedCount, "file")} didn't upload. You can try again.`, { kind: "error" });
   } else {
-    toast(`All done, ${countText(batch.finished, "file")} uploaded.`, { kind: "ok" });
+    toast(`All done, ${countText(batch.finished, "file")} uploaded. New songs start unticked, so tick the ones you want in the game.`, { kind: "ok" });
   }
 }
 

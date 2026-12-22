@@ -1,3 +1,6 @@
+// GET /api/clip?preview=<track id>&version=<version>: 30 seconds of an uploaded
+// track, for the info base (api/soundtrack.js gives the versions).
+//
 // GET /api/clip?token=<clip token>: sends about 5 seconds of a soundtrack as
 // audio/mpeg. The token is made by this server when it hands out a game
 // (api/_lib/clip-token.js), so a page can only play the clips its game holds,
@@ -12,7 +15,8 @@
 
 import { configured, UpstreamError } from "./_lib/supabase.js";
 import { readClipToken } from "./_lib/clip-token.js";
-import { readClip } from "./_lib/soundtrack.js";
+import { versionOf } from "./_lib/orbit-music.js";
+import { readClip, readPreview } from "./_lib/soundtrack.js";
 
 const SHORT_CACHE = "public, s-maxage=300";
 const LONG_CACHE = "public, max-age=31536000, s-maxage=31536000, immutable";
@@ -35,6 +39,23 @@ async function sendClip(response, token) {
     sendError(response, 404, "not_found", SHORT_CACHE);
     return;
   }
+  sendSound(response, bytes);
+}
+
+// Finds a track's preview and sends it, or a 404.
+async function sendPreview(response, trackId, version) {
+  const bytes = await readPreview(trackId, (storagePath) => {
+    return versionOf(storagePath) === version;
+  });
+  if (bytes === null) {
+    sendError(response, 404, "not_found", SHORT_CACHE);
+    return;
+  }
+  sendSound(response, bytes);
+}
+
+// Sends MP3 bytes that never change for their address.
+function sendSound(response, bytes) {
   response.setHeader("Content-Type", "audio/mpeg");
   response.setHeader("Content-Length", String(bytes.length));
   response.setHeader("Cache-Control", LONG_CACHE);
@@ -58,12 +79,17 @@ export default async function handler(request, response) {
   if (query === null || query === undefined) {
     query = {};
   }
-  if (typeof query.token !== "string" || query.token === "") {
+  const isPreview = typeof query.preview === "string" && typeof query.version === "string";
+  if (!isPreview && (typeof query.token !== "string" || query.token === "")) {
     sendError(response, 400, "bad_request", "no-store");
     return;
   }
   try {
-    await sendClip(response, query.token);
+    if (isPreview) {
+      await sendPreview(response, query.preview, query.version);
+    } else {
+      await sendClip(response, query.token);
+    }
   } catch (error) {
     if (response.headersSent) {
       return;
