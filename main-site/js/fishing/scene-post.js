@@ -357,7 +357,9 @@ const FINISH_FRAGMENT_GLSL = `
 // Returns:
 //   render(scene, camera)       draws one finished frame to the screen
 //   warmUp(scene, camera)       readies every shader; resolves when done
-//   setSize(width, height)      the size to draw at, in device pixels
+//   setSize(width, height, extraCopies)   the size to draw at, in device pixels, and how
+//                               many more copies the glow gets (a picture bigger than
+//                               the screen needs them for the same glow)
 //   setQuality(quality)         "low" drops the glow and the shafts
 //   setPond(pondId, look)       `look` is { exposure, sunDirection }
 //   setWeather({ cloudiness, flash })   dims the shafts, calms a flash's glow
@@ -371,6 +373,7 @@ export function createPostProcessing(THREE, renderer, options) {
     flash: 0,
     width: 1,
     height: 1,
+    extraCopies: 0,
     isDisposed: false,
   };
   const sunDirection = new THREE.Vector3(0, 1, -1);
@@ -501,7 +504,7 @@ export function createPostProcessing(THREE, renderer, options) {
     const sizes = [];
     let width = state.width;
     let height = state.height;
-    while (sizes.length < GLOW_COPIES[state.quality]) {
+    while (sizes.length < GLOW_COPIES[state.quality] + state.extraCopies) {
       width = Math.max(Math.round(width / 2), 1);
       height = Math.max(Math.round(height / 2), 1);
       if (sizes.length >= 2 && height < SMALLEST_COPY_HEIGHT) {
@@ -607,9 +610,10 @@ export function createPostProcessing(THREE, renderer, options) {
       await Promise.all(waits);
     },
     // Fits every picture to the canvas.
-    setSize(width, height) {
+    setSize(width, height, extraCopies) {
       state.width = width;
       state.height = height;
+      state.extraCopies = extraCopies;
       frameTarget.setSize(width, height);
       fitCopies();
     },

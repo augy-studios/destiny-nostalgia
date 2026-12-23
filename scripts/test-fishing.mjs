@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomSource } from "../main-site/js/engine/seed.js";
+import { bandWords, dayText, layOutBand, pictureFileName } from "../main-site/js/fishing/screenshot.js";
 import { activePondIds, isActivePond, nextActivityChange } from "../main-site/js/fishing/activity.js";
 import { FISH, ownFishRarity, fishById, fishForPond, fishForPondAndRarity, hasVexWeather, isIndoorPond, isUndergroundPond, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
 import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fishing/focus-meter.js";
@@ -1644,26 +1645,56 @@ if (process.argv.includes("--with-site")) {
   assert.equal(createJournal({ storage: older }).entryFor("hadrian-koi").firstWeather, null);
 }
 
+// ---------------------------------------------------- 11b. screenshots
+{ // what the band says, and that it always fits
+  const date = new Date(2026, 11, 3, 9, 5, 7);
+  assert.equal(dayText(date), "3 Dec 2026");
+  assert.equal(pictureFileName("Valley, Eternity", date), "destiny-corridors-valley-eternity-2026-12-03-090507.png");
+  const details = { playerName: "Augy", pondName: "The Cistern", place: "Nessus", weather: "In the rain", fishCount: 4, date };
+  assert.deepEqual(bandWords(details), ["Augy", "The Cistern  ·  Nessus  ·  In the rain", "3 Dec 2026  ·  4 fish this trip"]);
+  // No name set, indoors, nothing caught.
+  assert.deepEqual(bandWords({ playerName: "", pondName: "Pouka Pond", place: "Neomuna", weather: undefined, fishCount: 0, date }), ["Pouka Pond", "Neomuna", "3 Dec 2026"]);
+  // A pen that takes every letter to be half as wide as it is tall.
+  const pen = { font: "", measureText(text) { return { width: text.length * 0.5 * Number(this.font.match(/(\d+)px/)[1]) }; } };
+  for (const [width, height] of [[3840, 2160], [2160, 3840], [1700, 3500], [3840, 1646], [900, 700]]) {
+    for (const playerName of ["", "Augy", "W".repeat(40)]) {
+      const plan = layOutBand(pen, width, height, bandWords({ ...details, playerName }), "corridors.uwuapps.org");
+      assert.equal(plan.top + plan.bandHeight, height);
+      assert.ok(plan.bandHeight > 0 && plan.bandHeight < height * 0.3, "the band leaves room for the pond");
+      let room = width - plan.padding * 2;
+      if (plan.isBeside) {
+        room -= plan.padding + plan.iconSize + plan.iconGap + plan.cornerTextWidth;
+      }
+      for (const row of plan.rows) {
+        assert.ok(row.text.length * 0.5 * row.size <= room, "every line fits");
+      }
+    }
+  }
+}
+
 // ---------------------------------------------------- 12. increased activity
-{ // one pond at a time, a new one at each 17:00 UTC reset, every pond in turn
+{ // three ponds at a time, others at each 17:00 UTC reset, every pond in turn
   const reset = Date.UTC(2026, 11, 22, 17);
   const day = 86400000;
   assert.equal(nextActivityChange(reset - 1), reset);
   assert.equal(nextActivityChange(reset), reset + day);
   for (let index = 0; index < 400; index += 1) {
     const start = reset + index * day;
-    const [first, second] = activePondIds(start);
-    assert.ok(pondById(first) !== null && pondById(second) !== null && first !== second, "two different ponds a day");
-    assert.ok(isActivePond(first, start) && isActivePond(second, start));
-    assert.deepEqual(activePondIds(start + day - 1), [first, second], "the same ponds all day");
+    const today = activePondIds(start);
+    assert.equal(today.length, 3);
+    assert.equal(new Set(today).size, 3, "three different ponds a day");
+    for (const pondId of today) {
+      assert.ok(pondById(pondId) !== null && isActivePond(pondId, start));
+    }
+    assert.deepEqual(activePondIds(start + day - 1), today, "the same ponds all day");
     for (const tomorrow of activePondIds(start + day)) {
-      assert.ok(tomorrow !== first && tomorrow !== second, "never busy two days running");
+      assert.ok(!today.includes(tomorrow), "never busy two days running");
     }
     const ahead = new Set(PONDS.map((other, daysAhead) => { return activePondIds(start + daysAhead * day)[0]; }));
     assert.equal(ahead.size, PONDS.length, "every pond gets a day before the list comes round again");
   }
-  const pairs = new Set(Array.from({ length: PONDS.length * 4 }, (nothing, index) => { return activePondIds(reset + index * day).join(); }));
-  assert.equal(pairs.size, PONDS.length * 4, "a new pair every day for weeks");
+  const threes = new Set(Array.from({ length: PONDS.length * 4 }, (nothing, index) => { return activePondIds(reset + index * day).join(); }));
+  assert.equal(threes.size, PONDS.length * 4, "a new three every day for weeks");
   for (const early of [5, -day * 7]) {
     assert.ok(activePondIds(early).every((id) => { return pondById(id) !== null; }));
   }

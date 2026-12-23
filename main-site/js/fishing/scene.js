@@ -448,6 +448,7 @@ export async function createPondScene(container, options) {
     setOthers: forward("setOthers"),
     playOther: forward("playOther"),
     resize: forward("resize"),
+    capture: forward("capture"),
     pause: forward("pause"),
     resume: forward("resume"),
     isWebGl: forward("isWebGl"),
@@ -733,6 +734,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     giveUpTimer: null,
     width: 1,
     height: 1,
+    pixelRatio: 1,
   };
   const scratchVector = new THREE.Vector3();
   const watchedSpot = new THREE.Vector3();
@@ -747,6 +749,17 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
 
   /* Sizing. */
 
+  // Sets how many pixels the scene is drawn with, `ratio` for each CSS pixel. A picture
+  // that is so many halvings bigger than the screen (`extraCopies`) gets that much more
+  // glow, so it spreads as far across it.
+  function setDrawingRatio(ratio, extraCopies) {
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(state.width, state.height, false);
+    if (post !== null) {
+      post.setSize(renderer.domElement.width, renderer.domElement.height, extraCopies);
+    }
+  }
+
   // Fits the canvas to the container and tells the camera and gear.
   function resize() {
     const box = container.getBoundingClientRect();
@@ -755,11 +768,8 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     state.width = width;
     state.height = height;
     const ratio = pixelRatioFor(settings.quality, window.devicePixelRatio, width, height, state.adaptation.renderScale, state.adaptation.isBlockyAllowed);
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(width, height, false);
-    if (post !== null) {
-      post.setSize(renderer.domElement.width, renderer.domElement.height);
-    }
+    state.pixelRatio = ratio;
+    setDrawingRatio(ratio, 0);
     camera.aspect = width / height;
     let fieldOfView = 62;
     if (camera.aspect < 1) {
@@ -1215,6 +1225,74 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     state.frameCount = state.frameCount + 1;
   }
 
+  // True when the graphics memory has run out since the last time this was asked.
+  function hasRunOutOfMemory(context) {
+    let hasRunOut = context.isContextLost();
+    let mistake = context.getError();
+    while (mistake !== context.NO_ERROR) {
+      if (mistake === context.OUT_OF_MEMORY) {
+        hasRunOut = true;
+      }
+      mistake = context.getError();
+    }
+    return hasRunOut;
+  }
+
+  // Draws this moment once with `ratio` pixels for each CSS pixel and returns it on a
+  // canvas of its own, or null when the graphics memory ran out. `bandHeightFor(width,
+  // height)` is how much of the picture's foot will be covered: all that is on screen is
+  // framed above that, with a little more of the scene round it.
+  function drawPicture(ratio, bandHeightFor) {
+    const context = renderer.getContext();
+    const source = renderer.domElement;
+    // Forgets anything older, so that only this drawing counts.
+    hasRunOutOfMemory(context);
+    setDrawingRatio(ratio, Math.max(0, Math.round(Math.log2(ratio / state.pixelRatio))));
+    const tall = state.height / (1 - bandHeightFor(source.width, source.height) / source.height);
+    const wide = (tall * state.width) / state.height;
+    camera.setViewOffset(state.width, state.height, (state.width - wide) / 2, 0, wide, tall);
+    draw();
+    if (hasRunOutOfMemory(context)) {
+      return null;
+    }
+    const picture = document.createElement("canvas");
+    picture.width = source.width;
+    picture.height = source.height;
+    picture.getContext("2d").drawImage(source, 0, 0);
+    return picture;
+  }
+
+  // Takes a picture of this moment for screenshot.js, bigger than the screen: `longestSide`
+  // pixels along its longer side, but never more than `mostPixels` in all. If that is too
+  // much for the device it tries half as many. All of it happens before the browser shows
+  // another frame, so the player never sees the big one. Returns a canvas, or null.
+  function capture({ longestSide, mostPixels }, bandHeightFor) {
+    if (state.isContextLost || state.isDisposed) {
+      return null;
+    }
+    const context = renderer.getContext();
+    const mostAcross = Math.min(context.getParameter(context.MAX_TEXTURE_SIZE), context.getParameter(context.MAX_RENDERBUFFER_SIZE), ...context.getParameter(context.MAX_VIEWPORT_DIMS));
+    const side = Math.max(state.width, state.height);
+    let picture = null;
+    try {
+      for (const share of [1, 0.5]) {
+        if (picture === null && !context.isContextLost()) {
+          // The hundredth of a pixel keeps rounding from losing a whole one.
+          const wanted = Math.min((Math.min(longestSide, mostAcross) + 0.01) / side, Math.sqrt((mostPixels * share) / (state.width * state.height)));
+          picture = drawPicture(Math.max(wanted, state.pixelRatio), bandHeightFor);
+        }
+      }
+    } finally {
+      camera.clearViewOffset();
+      setDrawingRatio(state.pixelRatio, 0);
+      draw();
+      // The time it took says nothing about how fast the device draws the pond.
+      state.lastTime = 0;
+      wake(1);
+    }
+    return picture;
+  }
+
   // Lowers the render scale when frames are slow and raises it again when
   // they keep up with the display; when lowering it isn't enough, steps the
   // quality down a tier (judgeFrames). Frames are judged every
@@ -1634,6 +1712,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       followWeather(weather);
     },
     resize,
+    capture,
     // Stops drawing (tab or view hidden); waiting Promises settle now.
     pause() {
       state.isPaused = true;
@@ -1848,6 +1927,10 @@ function createStillView(container, settings, startPondId) {
     },
     // The still view is plain CSS and fits itself.
     resize() {},
+    // It isn't a canvas, so there is no picture to take.
+    capture() {
+      return null;
+    },
     // Nothing animates in the still view; waiting Promises settle now.
     pause() {
       timers.settleNow();

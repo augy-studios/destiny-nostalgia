@@ -1272,12 +1272,13 @@ function addMotes(THREE, context) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("phase", new THREE.BufferAttribute(phases, 1));
-  const uniforms = { time: { value: 0 }, amount: { value: 0 } };
+  const uniforms = { time: { value: 0 }, amount: { value: 0 }, pixelsPerDot: { value: 1 } };
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: [
       "attribute float phase;",
       "uniform float time;",
+      "uniform float pixelsPerDot;",
       "varying float turn;",
       "varying float strength;",
       "void main() {",
@@ -1289,7 +1290,7 @@ function addMotes(THREE, context) {
       "  strength = smoothstep(0.0, 1.5, height) * (1.0 - smoothstep(12.0, 16.0, height));",
       "  vec4 viewPoint = modelViewMatrix * vec4(point, 1.0);",
       "  gl_Position = projectionMatrix * viewPoint;",
-      "  gl_PointSize = clamp((60.0 + 70.0 * phase) / -viewPoint.z, 2.0, 12.0);",
+      "  gl_PointSize = clamp((60.0 + 70.0 * phase) / -viewPoint.z, 2.0, 12.0) * pixelsPerDot;",
       "}",
     ].join("\n"),
     fragmentShader: [
@@ -1309,6 +1310,11 @@ function addMotes(THREE, context) {
   const motes = new THREE.Points(geometry, material);
   motes.renderOrder = 6;
   motes.frustumCulled = false;
+  // The specks are sized in pixels, so on a sharper screen, or in a saved picture, they
+  // need more of them to look as big.
+  motes.onBeforeRender = function matchPixels(renderer) {
+    uniforms.pixelsPerDot.value = Math.max(1, renderer.getPixelRatio());
+  };
   group.add(motes);
   return { uniforms, motes };
 }

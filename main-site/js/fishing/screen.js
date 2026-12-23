@@ -21,8 +21,9 @@ import { tickOnClicks, vibrate } from "./haptics.js";
 import { createFishingMusic } from "./fishing-music.js";
 import { createFishingSounds, soundFiles } from "./fishing-sounds.js";
 import { createPondView } from "./pond-view.js";
-import { createJournalView } from "./journal-view.js";
-import { createTripLog, readTrip } from "./trip.js";
+import { createJournalView, firstWeatherText } from "./journal-view.js";
+import { saveScreenshot } from "./screenshot.js";
+import { createTripLog, readTrip, tripFishCount } from "./trip.js";
 import { sharedTripHtml, shareTrip, tripListHtml, tripSentence } from "./trip-view.js";
 import { connectWeather, createWeather, readWeatherDebug } from "./weather.js";
 import { navigate } from "../router.js";
@@ -30,7 +31,7 @@ import { announceGameStart } from "../play/game-start.js";
 import { askForNameFirst } from "../name-prompt.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
-import { ensureStylesheet, escapeHtml, hydrateIcons } from "../ui.js";
+import { ensureStylesheet, escapeHtml, hydrateIcons, toast } from "../ui.js";
 import { releasePictures, showPictures } from "../image-blob.js";
 
 // The site's build of the vendored Three.js, shared with Destinillion (lazy-loaded; see vendor/three/README.md).
@@ -83,6 +84,10 @@ function createNoopScene() {
     pause: doNothing,
     resume: doNothing,
     dispose: doNothing,
+    // Nothing to take a picture of.
+    capture: function capture() {
+      return null;
+    },
     // Never a 3D view.
     isWebGl: function isWebGl() {
       return false;
@@ -584,7 +589,8 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
         company.setCompany(fishingOptions.get().company);
       },
       getThumbnails: getThumbnails,
-      onShare: shareCurrentTrip
+      onShare: shareCurrentTrip,
+      onScreenshot: takeScreenshot
     });
     pondView.setCanShare(tripLog.read() !== null);
     pondView.setActivePonds(activeNow);
@@ -596,6 +602,45 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     const trip = tripLog.read();
     if (trip !== null) {
       shareTrip(trip);
+    }
+  }
+
+  // What a screenshot says about this moment (screenshot.js).
+  function screenshotDetails() {
+    const pond = pondById(currentPondId);
+    const trip = tripLog.read();
+    // Only rain and storms: they last a little longer than the weather that brought them.
+    let weatherWords = undefined;
+    if (session.weather !== "clear") {
+      weatherWords = firstWeatherText(session.weather, pond.id);
+    }
+    let fishCount = 0;
+    if (trip !== null) {
+      fishCount = tripFishCount(trip);
+    }
+    return {
+      playerName: getSettings().name,
+      pondName: pond.name,
+      place: pond.place,
+      weather: weatherWords,
+      fishCount: fishCount,
+      date: new Date()
+    };
+  }
+
+  // Saves a big picture of the pond as it looks now, without the buttons.
+  async function takeScreenshot() {
+    const pondId = currentPondId;
+    try {
+      const { width, height } = await saveScreenshot(scene, screenshotDetails);
+      toast("Screenshot saved! It's " + width + " × " + height + ", in your downloads.");
+    } catch (error) {
+      if (isDestroyed || currentPondId !== pondId) {
+        // The player left before it was taken.
+        return;
+      }
+      console.warn("[fishing] the screenshot failed", error);
+      toast("That screenshot didn't work. Give it another go.");
     }
   }
 
@@ -653,7 +698,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
         if (activeNow.includes(currentPondId)) {
           pondView.announceActivity("The fish have just moved in here. Enjoy!");
         } else if (currentPondId !== null) {
-          pondView.announceActivity("The busy spots have moved to " + pondById(activeNow[0]).name + " and " + pondById(activeNow[1]).name + ".");
+          pondView.announceActivity("The busy spots have moved to " + pondById(activeNow[0]).name + ", " + pondById(activeNow[1]).name + " and " + pondById(activeNow[2]).name + ".");
         }
       }
       if (!pickerElement.hidden) {
@@ -758,7 +803,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
             <li><strong>Tap when the bobber dips.</strong> That's a bite!</li>
             <li><strong>Tap fast for a Perfect Catch.</strong> You'll find rarer fish.</li>
             <li><strong>Try every pond.</strong> Each one has fish you won't find anywhere else.</li>
-            <li><strong>Go where it's busy.</strong> Two ponds a day have faster bites and more rare fish, plus wilder weather outdoors.</li>
+            <li><strong>Go where it's busy.</strong> Three ponds a day have faster bites and more rare fish, plus wilder weather outdoors.</li>
             <li><strong>Bring friends.</strong> <a href="/party?game=fishing">Host a party</a> and fish together.</li>
           </ol>
         </section>

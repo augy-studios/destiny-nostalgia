@@ -406,8 +406,8 @@ function addMotes(THREE, context) {
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
   const material = new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 } },
-    vertexShader: "uniform float time; varying float moteLight; void main() { vec3 moved = position; float own = color.x * 60.0; moved.x += sin(time * 0.13 + own) * 1.2; moved.y += sin(time * 0.21 + own * 1.7) * 0.7; moteLight = color.y * (0.6 + 0.4 * sin(time * 0.8 + own * 2.3)); vec4 seen = modelViewMatrix * vec4(moved, 1.0); gl_PointSize = clamp(70.0 / -seen.z, 2.0, 7.0); gl_Position = projectionMatrix * seen; }",
+    uniforms: { time: { value: 0 }, pixelsPerDot: { value: 1 } },
+    vertexShader: "uniform float time; uniform float pixelsPerDot; varying float moteLight; void main() { vec3 moved = position; float own = color.x * 60.0; moved.x += sin(time * 0.13 + own) * 1.2; moved.y += sin(time * 0.21 + own * 1.7) * 0.7; moteLight = color.y * (0.6 + 0.4 * sin(time * 0.8 + own * 2.3)); vec4 seen = modelViewMatrix * vec4(moved, 1.0); gl_PointSize = clamp(70.0 / -seen.z, 2.0, 7.0) * pixelsPerDot; gl_Position = projectionMatrix * seen; }",
     fragmentShader: "varying float moteLight; void main() { float far = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vec3(0.62, 1.0, 0.82), pow(max(0.0, 1.0 - far), 1.6) * moteLight * 0.7); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}",
     vertexColors: true,
     transparent: true,
@@ -416,6 +416,11 @@ function addMotes(THREE, context) {
   });
   const motes = new THREE.Points(geometry, material);
   motes.renderOrder = 4;
+  // The specks are sized in pixels, so on a sharper screen, or in a saved picture, they
+  // need more of them to look as big.
+  motes.onBeforeRender = function matchPixels(renderer) {
+    material.uniforms.pixelsPerDot.value = Math.max(1, renderer.getPixelRatio());
+  };
   group.add(motes);
   return material.uniforms.time;
 }

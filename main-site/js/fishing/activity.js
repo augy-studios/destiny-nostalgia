@@ -1,4 +1,4 @@
-// Increased activity: at any moment exactly two ponds are livelier than the
+// Increased activity: at any moment exactly three ponds are livelier than the
 // others, as it was in Destiny 2 (the Fishing Tackle said where). Fish bite
 // sooner there and rarer ones turn up more often (the numbers are in
 // rules.js). It moves on at every daily reset. Everything here is
@@ -16,19 +16,23 @@ function rotationDay(time) {
   return Math.floor((time - RESET_MILLISECONDS) / DAY_MILLISECONDS);
 }
 
-// The ids of the two ponds with increased activity at `time` (milliseconds
-// since 1970). One goes down the list a pond a day. The other goes down it too,
-// some way further on: how far changes each time round, so the pairs do. Never
-// 1 or -1 apart, so no pond is busy two days running.
+// The ids of the three ponds with increased activity at `time` (milliseconds
+// since 1970). One goes down the list a pond a day. The other two go down it as
+// well, further on: a third of the list from each other, and as far from the first
+// as changes each time round, so the threes do. No two are ever next to each other
+// on the list, so no pond is busy two days running.
 export function activePondIds(time) {
   const count = PONDS.length;
   const day = rotationDay(time);
   const round = Math.floor(day / count);
-  const choices = count - 3;
+  const third = Math.floor(count / 3);
+  const choices = count - third - 3;
   // The extra "+ count" and "+ choices" keep these from going below 0 for times before 1970.
   const first = ((day % count) + count) % count;
   const apart = 2 + ((round % choices) + choices) % choices;
-  return [PONDS[first].id, PONDS[(first + apart) % count].id];
+  return [first, first + apart, first + apart + third].map((place) => {
+    return PONDS[place % count].id;
+  });
 }
 
 // True when `pondId` has increased activity at `time`.

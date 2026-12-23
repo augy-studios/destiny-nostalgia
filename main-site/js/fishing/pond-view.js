@@ -111,11 +111,12 @@ let viewCounter = 0;
 // the screen's wiring), getScene() (the current scene controller, never
 // null), options (options.js), getThumbnails() (resolves with the thumbnail
 // renderer or null), onShare() (the player wants to share this trip's catch),
+// onScreenshot() (they want a picture of the pond; resolves when it is done),
 // onCompanyChoice() (whose rods to see was changed in the options) and party,
 // null unless a party fishes here: { isHost, onPond(pondId), onLobby() }.
 // Returns { setPond, setActivePonds, show, hide, setReady, setSceneLoaded, getSceneHost, getStage,
 // refreshFocus, showResult, announceCatch, showPartyCatch, showArrival, destroy }.
-export function createPondView(element, { session, journal, getScene, options, getThumbnails, onShare, onCompanyChoice, party }) {
+export function createPondView(element, { session, journal, getScene, options, getThumbnails, onShare, onScreenshot, onCompanyChoice, party }) {
   let pondId = PONDS[0].id;
   // The ponds with increased activity now (activity.js): none until the screen says.
   let activePonds = [];
@@ -176,6 +177,7 @@ export function createPondView(element, { session, journal, getScene, options, g
   const feedElement = element.querySelector(".fishing-feed");
   const cardElement = element.querySelector(".fishing-card");
   const shareButton = element.querySelector(".fishing-share");
+  const cameraButton = element.querySelector(".fishing-camera");
   const pickupButton = element.querySelector(".fishing-pickup");
   hydrateIcons(element);
 
@@ -253,6 +255,7 @@ export function createPondView(element, { session, journal, getScene, options, g
             </div>
             <div class="fishing-hud-right">
               <button class="btn fishing-share" type="button" hidden><span data-icon="share"></span><span class="fishing-share-text">Share</span></button>
+              <button class="btn fishing-camera" type="button" aria-label="Save a screenshot" title="Save a screenshot (P)" aria-keyshortcuts="P" hidden><span data-icon="camera"></span></button>
               ${journalMarkup}
               <div class="fishing-sound-holder"></div>
             </div>
@@ -741,7 +744,20 @@ export function createPondView(element, { session, journal, getScene, options, g
   // backdrop can now be loaded if the scene needs it.
   function setSceneLoaded() {
     hasScene = true;
+    // Only the 3D view can have its picture taken.
+    cameraButton.hidden = !getScene().isWebGl();
     refreshBackdrop();
+  }
+
+  // Saves a picture of the pond, one at a time. The button stays where the keyboard is, so
+  // it is only marked as busy.
+  async function takeScreenshot() {
+    if (cameraButton.hidden || cameraButton.getAttribute("aria-disabled") === "true") {
+      return;
+    }
+    cameraButton.setAttribute("aria-disabled", "true");
+    await onScreenshot();
+    cameraButton.removeAttribute("aria-disabled");
   }
 
   // Marks the ponds with increased activity, on the pond button (when it is
@@ -905,11 +921,20 @@ export function createPondView(element, { session, journal, getScene, options, g
     return isOtherControl(target);
   }
 
-  // Space or Enter went down: start a press (not when the key repeats).
+  // True when a letter would be typed into something.
+  function isTyping(target) {
+    return target instanceof Element && target.closest("input, textarea, select, [contenteditable]") !== null;
+  }
+
+  // Space or Enter went down: start a press (not when the key repeats). P saves
+  // a screenshot.
   function handleKeyDown(event) {
     if (event.key !== " " && event.key !== "Enter") {
       if (event.key === "Escape" && !menuElement.hidden) {
         closeMenu(true);
+      }
+      if (event.key.toLowerCase() === "p" && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !isTyping(event.target)) {
+        takeScreenshot();
       }
       return;
     }
@@ -1130,6 +1155,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     menuElement.addEventListener("click", handlePartyPondClick);
     element.querySelector("[data-lobby]").addEventListener("click", party.onLobby);
   }
+  cameraButton.addEventListener("click", takeScreenshot);
   shareButton.addEventListener("click", function handleShareClick() {
     onShare();
   });

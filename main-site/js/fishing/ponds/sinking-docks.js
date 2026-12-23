@@ -452,19 +452,20 @@ function addBeacons(THREE, context) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
   geometry.setAttribute("lag", new THREE.BufferAttribute(new Float32Array(lags), 1));
-  const uniforms = { time: { value: 0 }, strength: { value: 0.6 } };
+  const uniforms = { time: { value: 0 }, strength: { value: 0.6 }, pixelsPerDot: { value: 1 } };
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: [
       "attribute float lag;",
       "uniform float time;",
+      "uniform float pixelsPerDot;",
       "varying float shine;",
       "void main() {",
       "  float beat = max(0.0, sin(time * 2.1 + lag));",
       "  shine = 0.2 + 0.8 * beat * beat;",
       "  vec4 viewPoint = modelViewMatrix * vec4(position, 1.0);",
       "  gl_Position = projectionMatrix * viewPoint;",
-      "  gl_PointSize = clamp(900.0 / -viewPoint.z, 7.0, 26.0);",
+      "  gl_PointSize = clamp(900.0 / -viewPoint.z, 7.0, 26.0) * pixelsPerDot;",
       "}",
     ].join("\n"),
     fragmentShader: [
@@ -484,6 +485,11 @@ function addBeacons(THREE, context) {
   });
   const beacons = new THREE.Points(geometry, material);
   beacons.frustumCulled = false;
+  // The specks are sized in pixels, so on a sharper screen, or in a saved picture, they
+  // need more of them to look as big.
+  beacons.onBeforeRender = function matchPixels(renderer) {
+    uniforms.pixelsPerDot.value = Math.max(1, renderer.getPixelRatio());
+  };
   beacons.renderOrder = 1.5;
   context.group.add(beacons);
   return uniforms;
