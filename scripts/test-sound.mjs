@@ -110,7 +110,7 @@ standard.dispose();
 // Oracles, Verity and the raid and dungeon games: every sound a play screen names has its file, every file
 // in the folder is used, and the service worker precaches each one.
 const serviceWorker = readFileSync(new URL("../main-site/sw.js", import.meta.url), "utf8");
-for (const game of ["oracles", "verity", "macrocosm", "the-vault", "crypt-security", "solve-the-riddle", "hexahedron"]) {
+for (const game of ["oracles", "verity", "macrocosm", "the-vault", "crypt-security", "solve-the-riddle", "hexahedron", "shuro-chi"]) {
   const screen = readFileSync(new URL(`../main-site/js/play/${game}.js`, import.meta.url), "utf8");
   const block = screen.slice(screen.indexOf("const SOUND_LEVELS = {"), screen.indexOf("};", screen.indexOf("const SOUND_LEVELS = {")));
   const names = Array.from(block.matchAll(/^\s+"?([a-zA-Z0-9-]+)"?:/gm), (match) => {

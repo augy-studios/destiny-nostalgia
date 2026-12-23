@@ -131,6 +131,10 @@ const PLAY_MODULES = {
   hexahedron: () => {
     return import("./hexahedron.js");
   },
+  // Shuro Chi, from Last Wish.
+  "shuro-chi": () => {
+    return import("./shuro-chi.js");
+  },
 };
 
 // Whether a game has a play screen of its own.

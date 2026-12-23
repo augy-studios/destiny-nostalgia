@@ -26,7 +26,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. `name-combo.js` is a reusable name box with suggestions (an ARIA combobox), used by Destinillion and Soundtrack. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`), Verity (`js/games/verity.js` and its helpers) and the raid and dungeon games, each with its helpers: Macrocosm (`js/games/macrocosm.js`), The Vault (`js/games/the-vault.js`), Crypt Security (`js/games/crypt-security.js`), Solve the Riddle (`js/games/solve-the-riddle.js`), Hexahedron (`js/games/hexahedron.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
+| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`), Verity (`js/games/verity.js` and its helpers) and the raid and dungeon games, each with its helpers: Macrocosm (`js/games/macrocosm.js`), The Vault (`js/games/the-vault.js`), Crypt Security (`js/games/crypt-security.js`), Solve the Riddle (`js/games/solve-the-riddle.js`), Hexahedron (`js/games/hexahedron.js`), Shuro Chi (`js/games/shuro-chi.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
 | `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`, `sounds/solve-the-riddle/`, `sounds/fishing/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
 | `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
@@ -436,11 +436,34 @@ Centurion Echoes, seven rounds without a break.
 - Server check: `api/_lib/verify-hexahedron.js`. The sounds are stand-ins from Verity until this encounter's
   own are picked (`sounds/hexahedron/CREDITS.md`).
 
+## Shuro Chi
+
+Id `shuro-chi`, seed code `SC`. The second encounter of Last Wish, in three floors, each with Shuro Chi's
+song as its timer.
+
+- Shoot the Taken, put three Guardians on the three crystal plates and shoot a beam round the triangle, then
+  hold fire on her before her attack lands. The Eye of Riven leaves a Taken Essence that interrupts it.
+- After floors one and two comes the puzzle room: nine plates and three wall pictures, left, middle, right. Each
+  picture has four pieces missing, and a Guardian has to stand on the plate of each one at the same time.
+  Nobody can use a plate twice in a room.
+- Alone you play all four Guardians. A party of up to 4 plays one each, with bots in empty seats.
+- What's from the raid and what's our own choice is at the top of `js/games/shuro-chi-ops.js`. The screen draws
+  only `viewFor`.
+- The screen is `js/play/shuro-chi.js` with `css/shuro-chi.css`. The sixteen symbols are drawn in
+  `js/play/last-wish-symbols.js`, and their names and order are in `js/games/the-vault-symbols.js` (saved logs hold the
+  numbers, so the order never changes).
+- The two 3D rooms are `js/play/shuro-chi-scene.js` (`createRoom(host, options)`) and its helpers, listed at its
+  top. Everything in them is modelled and painted in code; without WebGL the panel plays the whole game.
+- Test hooks: `data-act`, `data-n`, `data-prism`, `data-plate`, `data-guardian`, `data-status`, `data-hint`,
+  `data-timer`, `data-disc`, `data-phase`, `data-floor`.
+- Server check: `checkShuroChiRun` in `api/_lib/verify-shuro-chi.js`. The sounds are stand-ins until this encounter's own are
+  picked (`sounds/shuro-chi/CREDITS.md`).
+
 ## Co-op party games
 
 A game with a `coop` block (the Verity games and the raid and dungeon games) can be played in the party lobby as a team: pick "Co-op:
 one team, one puzzle" under Play style (it is saved in `destinycorridors.party.style`). Race stays the
-default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6, Macrocosm up to 4, The Vault up to 3, Crypt Security up to 3, Solve the Riddle up to 3, Hexahedron up to 3; the other seats are bots.
+default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6, Macrocosm up to 4, The Vault up to 3, Crypt Security up to 3, Solve the Riddle up to 3, Hexahedron up to 3, Shuro Chi up to 4; the other seats are bots.
 
 - Only the host runs the game. It keeps the real seed; guests get a decoy tag and receive only the view
   for their own guardian, over the same peer-to-peer link as a race. A guest sends its presses as
@@ -1138,8 +1161,8 @@ the reply is ok. Everything else under `/api/` is never cached by the service
 worker. The info base keeps its
 own copy in IndexedDB, except its Bungie data tab (some 56,000 entries),
 which is searched on the server and says so when offline. Destinillion's
-Daily set needs a connection and says so. Destinillion's, Oracles' and
-Verity's sound files are precached (they play through `<audio>` elements,
+Daily set needs a connection and says so. Destinillion's, Oracles',
+Verity's and Shuro Chi's sound files are precached (they play through `<audio>` elements,
 whose byte range requests the worker answers from the precache). The 3D
 games' big files (the one Three.js build every scene shares, the planet maps
 of the chosen graphics quality, Fishing's recordings, and Destinillion's flight

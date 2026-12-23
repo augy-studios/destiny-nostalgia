@@ -12,6 +12,7 @@
 //   The Vault      the same
 //   Solve the Riddle   how every beam went
 //   Hexahedron     how every side went, and the hits on the Centurions
+//   Shuro Chi      how every floor went
 //   Fishing        the fish of one trip
 //
 // A card is { title, big, line, chart, boxes }: the game's name, the large
@@ -425,6 +426,36 @@ function hexahedronCard(summary, state, turnName) {
   return { line: scoreLine(summary, bases.length, turnName), chart: { kind: "bars", bases }, boxes };
 }
 
+// Shuro Chi: how every floor ended, and her health bars, the wall pictures and the slips.
+function shuroChiCard(summary, state, turnName) {
+  let bars = 0;
+  let pictures = 0;
+  let slips = 0;
+  const rounds = summary.breakdown.turns.map((turn, round) => {
+    const result = state.results[round];
+    let outcome = "Not played";
+    if (result !== null && result !== undefined) {
+      bars += result.bars;
+      pictures += result.pictures;
+      slips += result.slips;
+      outcome = "Wiped";
+      if (result.outcome === "won") {
+        outcome = "Cleared";
+      }
+    }
+    return { outcome, isCleared: outcome === "Cleared", base: turn.base, milliseconds: turn.ms };
+  });
+  return {
+    line: scoreLine(summary, rounds.length, turnName),
+    chart: { kind: "rounds", rounds, turnName: capitalised(turnName) },
+    boxes: [
+      { label: "Health bars", value: String(bars), of: 6 },
+      { label: "Pictures", value: String(pictures), of: 6 },
+      { label: "Slips", value: String(slips) },
+    ],
+  };
+}
+
 // The card of a kept score. game is the finished game played through again,
 // as { state, path, log }, or null for a Destinillion flight, whose log is all
 // in its summary. Null for a game no card is made for.
@@ -459,6 +490,8 @@ export function scoreCard(definition, summary, game) {
     card = solveTheRiddleCard(summary, game.state, definition.turnName);
   } else if (baseId === "hexahedron") {
     card = hexahedronCard(summary, game.state, definition.turnName);
+  } else if (baseId === "shuro-chi") {
+    card = shuroChiCard(summary, game.state, definition.turnName);
   }
   if (card === null) {
     return null;

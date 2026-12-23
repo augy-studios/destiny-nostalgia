@@ -44,7 +44,7 @@
 //    out (forgetPrivatePictures in js/image-blob.js).
 //
 // 5. The 3D games' big files (Three.js, about 600 KB, which Destinillion,
-//    Oracles, Verity, Crypt Security and Fishing all share; Destinillion's planet maps; and
+//    Oracles, Verity, Crypt SecurityShuro Chi and Fishing all share; Destinillion's planet maps; and
 //    the recordings Fishing and Destinillion fetch whole) are not precached for everybody. The first game
 //    asks the worker for the files its device uses (the 'warm-destinillion'
 //    message, with the list, from js/offline-warm.js; the worker fetches them
@@ -54,13 +54,13 @@
 //    when they change), so the games keep working offline after an update.
 //    When the Three.js build is renamed, install (and activate) fetch the new
 //    one if the old one was kept (carryOverThree), so that still holds.
-//    Destinillion's, Oracles' and Verity's sound files are precached: those
+//    Destinillion's, Oracles', Verity's and Shuro Chi's sound files are precached: those
 //    games play them through js/sound.js, whose <audio> elements ask for byte
 //    ranges, and soundRange answers ranges from the shell cache only. Fishing's
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v140";
+const VERSION = "destinycorridors-v141";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -115,6 +115,7 @@ const PRECACHE = [
   "/css/crypt-security.css",
   "/css/solve-the-riddle.css",
   "/css/hexahedron.css",
+  "/css/shuro-chi.css",
   "/css/fishing.css",
   "/css/fishing-scene.css",
 
@@ -284,6 +285,24 @@ const PRECACHE = [
   "/js/play/hexahedron-scene-room.js",
   "/js/play/hexahedron-scene.js",
   "/js/play/hexahedron.js",
+  "/js/games/shuro-chi-bots.js",
+  "/js/games/shuro-chi-ops.js",
+  "/js/games/shuro-chi-rules.js",
+  "/js/games/shuro-chi-view.js",
+  "/js/games/shuro-chi.js",
+  "/js/games/the-vault-symbols.js",
+  "/js/play/last-wish-symbols.js",
+  "/js/play/shuro-chi-scene-effects.js",
+  "/js/play/shuro-chi-scene-figures.js",
+  "/js/play/shuro-chi-scene-hall.js",
+  "/js/play/shuro-chi-scene-kit.js",
+  "/js/play/shuro-chi-scene-paint.js",
+  "/js/play/shuro-chi-scene-pergola.js",
+  "/js/play/shuro-chi-scene-plates.js",
+  "/js/play/shuro-chi-scene-shapes.js",
+  "/js/play/shuro-chi-scene-taken.js",
+  "/js/play/shuro-chi-scene.js",
+  "/js/play/shuro-chi.js",
   "/js/play/coop-core.js",
   "/js/fishing/activity.js",
   "/js/fishing/fish-data.js",
@@ -478,6 +497,7 @@ const PRECACHE = [
   "/images/games/crypt-security.webp",
   "/images/games/solve-the-riddle.webp",
   "/images/games/hexahedron.webp",
+  "/images/games/shuro-chi.webp",
   "/images/soundtrack/beyond-light.webp",
   "/images/soundtrack/curse-of-osiris-warmind.webp",
   "/images/soundtrack/destiny-2.webp",
@@ -690,6 +710,18 @@ const PRECACHE = [
   "/sounds/hexahedron/warning.mp3",
   "/sounds/hexahedron/won.mp3",
   "/sounds/hexahedron/wrong.mp3",
+  "/sounds/shuro-chi/activity-complete.mp3",
+  "/sounds/shuro-chi/beam.mp3",
+  "/sounds/shuro-chi/complete.mp3",
+  "/sounds/shuro-chi/crystal.mp3",
+  "/sounds/shuro-chi/picture.mp3",
+  "/sounds/shuro-chi/piece.mp3",
+  "/sounds/shuro-chi/shield.mp3",
+  "/sounds/shuro-chi/shot.mp3",
+  "/sounds/shuro-chi/stand.mp3",
+  "/sounds/shuro-chi/tick.mp3",
+  "/sounds/shuro-chi/wipe.mp3",
+  "/sounds/shuro-chi/wrong.mp3",
 ];
 
 // The 3D games' files, kept in the JOURNEY cache: the Three.js build,
@@ -698,8 +730,8 @@ const PRECACHE = [
 // bodies). The page's 'warm-destinillion' message names the ones its device
 // needs; only paths on this list are fetched or kept.
 const JOURNEY_FILES = new Set([
-  // Three.js, one build for every 3D scene: Destinillion, Oracles, Verity and
-  // the Fishing ponds.
+  // Three.js, one build for every 3D scene: Destinillion, Oracles, Verity,
+  // Shuro Chi and the Fishing ponds.
   "/vendor/three/three.site.r187b.min.js",
   // Fishing's recordings (about 0.5 MB), kept once Fishing has been opened
   // (screen.js names them). Like everything here, a changed file gets a new

@@ -95,6 +95,11 @@ game: the player gathers Light or Dark Motes for the wall the orb is on, cleanse
 steps on the middle plate, and the whole room turns. Six sides, then two Centurion Echoes.
 It plays alone, and as co-op for up to 3 with bots in empty seats. See `main-site/README.md`.
 
+**Shuro Chi** (`/games/shuro-chi`) is the second encounter of the raid Last Wish as
+a game: break her shield with a triangle of crystal beams, stop her attack, and
+fill in the wall pictures by standing on the right plates. It plays alone, and as co-op for up
+to 4 with bots in empty seats. See `main-site/README.md`.
+
 **Fishing** (`/games/fishing`) is a relaxed extra that sits next to the games but
 is not one of them: no score, no leaderboard, no ranking, and nothing kept on
 the server unless you share a trip. Pick a pond (the game's own

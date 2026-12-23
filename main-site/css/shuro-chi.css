@@ -1,0 +1,200 @@
+/* Shuro Chi's play screen (js/play/shuro-chi.js). Everything is prefixed .sc-. Theme
+   tokens are used for the page parts; the stage and the wall picture are always dark. */
+
+.sc { display: flex; flex-direction: column; gap: 12px; --sc-glow: #7ff0e2; --sc-deep: #0b2f38; --sc-song: #ff8a5c; }
+.sc [hidden] { display: none !important; }
+
+/* ---- The bar over the stage ---- */
+.sc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 6px 12px; border-radius: 12px; background: var(--surface-strong); border: 1px solid var(--surface-border); }
+.sc-floor { font-weight: 800; white-space: nowrap; }
+.sc-boss { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--muted-strong); white-space: nowrap; }
+.sc-bars { display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.sc-bars li { width: 20px; height: 10px; border-radius: 2px; background: #e8852f; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); transition: transform 0.3s; }
+.sc-bars li.is-gone { background: transparent; box-shadow: inset 0 0 0 1px var(--muted-strong); transform: scaleY(0.5); }
+.sc-clock { margin: 0 0 0 auto; color: var(--muted-strong); font-size: 0.82rem; white-space: nowrap; }
+.sc-clock b { display: inline-block; min-width: 2.4em; text-align: right; font-size: 1.3rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.sc-clock b.is-low { color: var(--error); }
+.sc-clock b.is-ending { text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---- Two columns on a wide screen ---- */
+.sc-main, .sc-left, .sc-right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@media (min-width: 1000px) {
+  .play:has(.sc) { max-width: 1280px; }
+  .sc-main { display: grid; grid-template-columns: minmax(0, 1fr) 396px; align-items: start; gap: 16px; }
+}
+
+/* ---- The stage ---- */
+.sc-stage { position: relative; width: 100%; aspect-ratio: 3 / 2; max-height: 50vh; border-radius: 14px; overflow: hidden; background: #0c0a14 url("/images/games/shuro-chi.webp") center / cover; border: 1px solid var(--surface-border); isolation: isolate; }
+@media (min-width: 640px) { .sc-stage { aspect-ratio: 16 / 9; max-height: 66vh; } }
+.sc-room { position: absolute; inset: 0; }
+.sc-room canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
+.sc-still { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 8px 12px; background: rgba(8, 6, 14, 0.72); color: #f2eefc; font-size: 0.88rem; }
+.sc-still:empty, .has-room .sc-still { display: none; }
+/* The little signs over things in the room. */
+.sc-tag { position: absolute; left: 0; top: 0; padding: 2px 7px; border-radius: 6px; background: rgba(8, 6, 14, 0.76); color: #fff; font-size: 0.76rem; font-weight: 700; white-space: nowrap; pointer-events: none; will-change: transform; }
+.sc-tag.is-mark { background: rgba(127, 240, 226, 0.92); color: #06262c; }
+
+/* ---- What's going on, in words ---- */
+.sc-lines { padding: 10px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--surface-border); min-height: 84px; }
+.sc-lines p { margin: 0; line-height: 1.35; }
+.sc-status { font-weight: 700; min-height: 1.35em; }
+.sc-hint { color: var(--muted-strong); font-size: 0.92rem; min-height: 1.35em; }
+
+/* ---- The panel. Its height stays put, so nothing jumps under a thumb. ---- */
+.sc-panel { padding: 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--surface-border); min-height: 430px; }
+.sc-panel-title { margin: 0 0 8px; font-size: 1.05rem; }
+/* The heading only takes the focus so that a screen reader reads it. A ring made it look like a text field. */
+.sc-panel-title:focus { outline: none; }
+.sc-panel-body { display: flex; flex-direction: column; gap: 10px; }
+.sc-panel-body p { margin: 0; }
+.sc-small { font-size: 0.84rem; color: var(--muted-strong); line-height: 1.3; }
+.sc-brief { margin: 0 0 6px; padding-left: 1.4em; font-size: 0.95rem; line-height: 1.6; }
+.sc-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sc-row-two { grid-template-columns: 1.5fr 1fr; }
+.sc-btn { min-height: 48px; min-width: 0; padding: 6px 8px; touch-action: manipulation; -webkit-touch-callout: none; line-height: 1.2; white-space: normal; }
+.sc-btn[aria-disabled="true"] { cursor: default; background: transparent; border-style: dashed; border-color: var(--surface-border); color: var(--muted-strong); font-weight: 500; }
+.sc-btn:focus-visible, .sc-plate:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.sc-btn:active:not([aria-disabled="true"]) { transform: translateY(1px); }
+.sc-wide { width: 100%; }
+.sc-key { display: none; padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; font: inherit; font-size: 0.7rem; font-weight: 600; opacity: 0.75; }
+.sc-key:empty { display: none !important; }
+@media (hover: hover) and (pointer: fine) { .sc-key { display: inline-block; } }
+
+/* The Taken. */
+.sc-foe { min-height: 74px; flex-direction: column; }
+.sc-foe.is-down .sc-btn-text { text-decoration: line-through; }
+.sc-foe.is-down .sc-key { visibility: hidden; }
+
+/* The crystals: a column each. */
+.sc-prism { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sc-prism [data-beam] { min-height: 1.3em; text-align: center; font-weight: 700; color: var(--ink); }
+.sc-crystal { position: relative; min-height: 78px; flex-direction: column; overflow: hidden; }
+.sc-prism.is-held .sc-crystal { border-style: solid; color: var(--ink); font-weight: 700; }
+.sc-prism.is-held .sc-crystal::after { content: ""; position: absolute; left: 0; bottom: 0; height: 6px; width: calc(var(--sc-burn, 1) * 100%); background: var(--sc-song); }
+
+/* Shooting her. */
+.sc-meter-line { display: flex; justify-content: space-between; font-size: 0.86rem; color: var(--muted-strong); }
+.sc-meter-line b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.sc-meter { height: 14px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; margin-top: -4px; }
+.sc-meter i { display: block; height: 100%; background: #e8852f; transition: width 0.16s linear; }
+.sc-meter.is-attack i { background: repeating-linear-gradient(-45deg, #2fa392 0 6px, #7ff0e2 6px 12px); }
+.sc-meter.is-attack.is-near { outline: 2px solid var(--error); }
+/* It's held down, so a thumb that drifts must not scroll the page and end the shooting. */
+.sc-shoot { min-height: 74px; font-size: 1.05rem; margin-top: 4px; touch-action: none; }
+.sc.is-shooting .sc-shoot { background: var(--sc-glow); color: #06262c; box-shadow: inset 0 0 0 3px rgba(6, 38, 44, 0.45); }
+.sc-essence.is-ready, .sc-phalanx.is-ready { background: var(--sc-glow); border-color: transparent; color: #06262c; font-weight: 800; }
+.sc-essence { min-height: 56px; }
+
+/* ---- The puzzle room ---- */
+.sc-puzzle { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; background: #15121f; color: #f2eefc; }
+.sc-disc { margin: 0; text-align: center; font-size: 0.82rem; min-width: 0; }
+.sc-disc canvas { display: block; width: 100%; max-width: 170px; height: auto; margin: 0 auto 6px; }
+.sc-disc b { display: block; font-size: 0.95rem; }
+.sc-grid { position: relative; display: grid; grid-template-columns: repeat(3, 56px); grid-auto-rows: 56px; gap: 6px; padding: 12px; }
+/* The wall the picture is on: a glowing bar along that edge of the plates. */
+.sc-grid::before { content: ""; position: absolute; border-radius: 4px; background: var(--sc-glow); box-shadow: 0 0 12px var(--sc-glow); }
+.sc-grid[data-wall-side="left"]::before { left: 0; top: 14px; bottom: 14px; width: 6px; }
+.sc-grid[data-wall-side="middle"]::before { top: 0; left: 14px; right: 14px; height: 6px; }
+.sc-grid[data-wall-side="right"]::before { right: 0; top: 14px; bottom: 14px; width: 6px; }
+.sc-plate { position: relative; display: grid; place-items: center; padding: 0; border: 2px solid #3d7f7a; border-radius: 50%; background: radial-gradient(circle, #1c4d50 0 22%, #10262f 23% 46%, #1b4147 47% 52%, #0e1c26 53%); color: #f2eefc; font: inherit; cursor: pointer; touch-action: manipulation; }
+.sc-plate:hover { border-color: var(--sc-glow); }
+.sc-plate .sc-key { border: 0; padding: 0; font-size: 0.78rem; opacity: 0.8; }
+.sc-plate-who { font-weight: 800; font-size: 1.15rem; }
+.sc-plate.is-held { background: var(--sc-coat); color: #111729; border-color: #fff; }
+.sc-plate.is-held .sc-key { display: none; }
+.sc-plate.is-right { box-shadow: 0 0 0 3px var(--sc-glow); }
+.sc-plate.is-wrong { border-style: dashed; border-color: #ff9d8a; }
+.sc-plate.is-wrong::after { content: "\00d7"; position: absolute; right: -2px; top: -6px; width: 20px; height: 20px; border-radius: 50%; background: #ffd9d1; color: #6d1407; font-weight: 800; line-height: 19px; font-size: 1rem; }
+.sc-plate.is-used { border-style: dotted; border-color: #8a8399; background: #1b1826; color: #b8b1c9; }
+.sc-plate.is-used::after { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: #b8b1c9; transform: rotate(-45deg); }
+.is-coat-0 { --sc-coat: #f0b24a; }
+.is-coat-1 { --sc-coat: #7ccf6e; }
+.is-coat-2 { --sc-coat: #b9a2ff; }
+.is-coat-3 { --sc-coat: #ff9fa8; }
+.sc-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.sc-chip { position: relative; flex-direction: column; gap: 2px; padding: 6px 2px 9px; overflow: hidden; font-size: 0.8rem; min-height: 84px; }
+.sc-chip.sc-btn[aria-disabled="true"] { border-style: solid; color: var(--ink); }
+.sc-chip-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-chip small { font-size: 0.78rem; color: var(--muted-strong); font-variant-numeric: tabular-nums; }
+.sc-chip .sc-key { position: absolute; right: 4px; top: 4px; }
+.sc-chip.is-next { border-color: var(--ink); }
+.sc-chip.is-picked { box-shadow: inset 0 0 0 3px var(--ink); font-weight: 800; }
+.sc-chip.is-standing::after { content: ""; position: absolute; left: 0; bottom: 0; height: 6px; width: calc(var(--sc-burn, 1) * 100%); background: var(--sc-song); }
+.sc-chip.is-dazed { opacity: 0.6; }
+.sc-coat { display: grid; place-items: center; width: 26px; height: 28px; border-radius: 13px 13px 5px 5px; background: var(--sc-coat); color: #111729; font-weight: 800; font-size: 0.82rem; }
+
+/* ---- Between floors, and the team ---- */
+.sc-floors { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.sc-floors li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--surface-border); }
+.sc-floors span { color: var(--muted-strong); font-size: 0.9rem; }
+.sc-card { padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--surface-border); }
+.sc-card h3 { margin: 0 0 6px; font-size: 0.86rem; }
+.sc-team { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin: 0; padding: 0; list-style: none; font-size: 0.88rem; }
+.sc-team li { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.sc-team .sc-coat { flex: none; }
+.sc-intro { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---- Small and short screens ---- */
+/* The open menu's arrow hangs over the end of the bar once the page has scrolled. */
+body.tray-open .sc-sound { margin-right: 14px; }
+@media (max-width: 639px) {
+  .sc { gap: 8px; }
+  /* Always two rows of the same height, so the panel under it stays where it is whatever the clock says. */
+  .sc-bar { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 44px 24px; gap: 4px 10px; padding: 6px 10px; }
+  .sc-boss { grid-area: 2 / 1; }
+  .sc-boss span { display: none; }
+  .sc-clock { grid-area: 2 / 2; font-size: 0.76rem; }
+  .sc-sound { grid-area: 1 / 2; margin-left: auto; }
+  .sc-sound .sound-toggle-label { display: none; }
+  /* Room for the arrow of the site's side tray, which lies over this corner. */
+  body.tray-open .sc-sound { margin-right: 28px; }
+  .sc-sound .btn { min-width: 44px; padding: 4px 8px; }
+  .sc-stage { aspect-ratio: 8 / 5; max-height: 34vh; }
+  .sc-left, .sc-main, .sc-right { gap: 8px; }
+  /* Room for the longest two lines there are, for the same reason. */
+  .sc-lines { min-height: 114px; padding: 8px 12px; font-size: 0.94rem; }
+  .sc-panel { padding: 8px 10px; min-height: 420px; }
+  .sc-panel-title { margin-bottom: 4px; }
+  .sc-panel-body { gap: 8px; }
+  /* Slightly smaller plates here, so that the wall picture gets the room. */
+  .sc-puzzle { padding: 8px 4px 8px 8px; gap: 4px; }
+  .sc-grid { grid-template-columns: repeat(3, 50px); grid-auto-rows: 56px; gap: 5px; padding: 12px 11px; }
+  .sc-plate { width: 50px; height: 50px; align-self: center; }
+  .sc-chip { min-height: 76px; }
+}
+@media (max-width: 379px) { .sc-bars li { width: 16px; } .sc-lines { min-height: 134px; } .sc-chip-name { font-size: 0.68rem; } .sc-grid { grid-template-columns: repeat(3, 48px); } .sc-plate { width: 48px; height: 48px; } }
+@media (max-height: 480px) and (min-width: 640px) {
+  .sc { gap: 8px; }
+  .sc-bar { padding: 2px 12px; }
+  body.tray-open .sc-sound { margin-right: 28px; }
+  .sc-main { display: grid; grid-template-columns: minmax(0, 1fr) 372px; align-items: start; }
+  .sc-stage { max-height: none; }
+  /* The whole puzzle room fits on the screen, down to the Phalanx button: there's no time to scroll. */
+  .sc-panel { padding: 8px 12px; min-height: 0; }
+  .sc-puzzle { padding: 4px 8px; }
+  .sc-disc canvas { max-width: 130px; }
+  .sc-grid { grid-template-columns: repeat(3, 52px); grid-auto-rows: 48px; padding: 8px 12px; }
+  .sc-plate { width: 48px; height: 48px; justify-self: center; }
+  .sc-chip { flex-flow: row wrap; justify-content: center; gap: 0 5px; min-height: 58px; padding: 4px 2px 8px; }
+  .sc-chip .sc-coat { width: 22px; height: 22px; }
+  .sc-chip-name { max-width: 100%; font-size: 0.7rem; order: 3; }
+  .sc[data-phase="puzzle"] .sc-panel-body { gap: 6px; }
+  .sc[data-phase="puzzle"] .sc-panel-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* Low phones held upright: a lower stage and closer plates, for the same reason. */
+@media (max-width: 639px) and (max-height: 800px) {
+  .sc-stage { max-height: 19vh; }
+  .sc-lines { min-height: 116px; font-size: 0.84rem; padding: 6px 12px; }
+  .sc-lines .sc-hint { font-size: 0.8rem; }
+  .sc-grid { grid-auto-rows: 50px; }
+  .sc-disc b { font-size: 0.8rem; white-space: nowrap; }
+}
+
+/* ---- Reduced motion ---- */
+.sc.is-reduced * { animation: none !important; transition: none !important; }
+
+@media (forced-colors: active) {
+  .sc-bars li, .sc-meter i, .sc-grid::before { background: Highlight; forced-color-adjust: none; }
+  .sc-bars li.is-gone { background: Canvas; }
+  .sc-btn[aria-disabled="true"] { color: GrayText; }
+}

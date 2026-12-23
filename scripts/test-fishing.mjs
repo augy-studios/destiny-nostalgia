@@ -902,7 +902,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   assert.deepEqual([...bundleNames].sort(), [...exportNames].sort(), "the README lists exactly the build's exports");
   const sceneFiles = ["js/play/destinillion-journey.js", "js/play/destinillion-bodies.js", "js/play/oracles-scene.js"];
   for (const name of readdirSync(join(siteFolder, "js/play"))) {
-    if ((name.startsWith("verity-scene-") || name.startsWith("macrocosm-scene") || name.startsWith("the-vault-scene") || name.startsWith("crypt-security-scene") || name.startsWith("solve-the-riddle-scene") || name.startsWith("hexahedron-scene")) && name.endsWith(".js")) {
+    if ((name.startsWith("verity-scene-") || name.startsWith("macrocosm-scene") || name.startsWith("the-vault-scene") || name.startsWith("crypt-security-scene") || name.startsWith("solve-the-riddle-scene") || name.startsWith("hexahedron-scene") || name.startsWith("shuro-chi-scene")) && name.endsWith(".js")) {
       sceneFiles.push("js/play/" + name);
     }
   }

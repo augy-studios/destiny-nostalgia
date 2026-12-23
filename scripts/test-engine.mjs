@@ -2660,6 +2660,13 @@ await check("registry: Hexahedron is listed with its own code and as a co-op gam
   assert.equal(game.coop.maxPlayers, 3);
 });
 
+await check("registry: Shuro Chi is listed with its own code and as a co-op game", () => {
+  const game = GAMES.find((candidate) => { return candidate.id === "shuro-chi"; });
+  assert.equal(game.code, "SC");
+  assert.equal(game.title, "Shuro Chi");
+  assert.equal(game.coop.maxPlayers, 4);
+});
+
 await check("registry: Oracles and Verity are listed, with unique ids and codes, choices tied to their base game", async () => {
   const wanted = ["oracles", "oracles-practice", "verity", "verity-inside", "verity-ghosts", "verity-full"];
   for (const id of wanted) {

@@ -20,6 +20,7 @@ import { checkSolveTheRiddleRun } from "./verify-solve-the-riddle.js";
 import { checkHexahedronRun } from "./verify-hexahedron.js";
 import { checkVerityRun } from "./verify-verity.js";
 import { checkTheVaultRun } from "./verify-the-vault.js";
+import { checkShuroChiRun } from "./verify-shuro-chi.js";
 
 // The log may claim this much more time than the server saw pass: the start
 // ticket's round trip and a little drift.
@@ -214,5 +215,6 @@ export function judge(gameDefinition, seed, context, log, elapsedMilliseconds) {
   checkCryptSecurityRun(gameDefinition, traceResult);
   checkSolveTheRiddleRun(gameDefinition, traceResult);
   checkHexahedronRun(gameDefinition, traceResult);
+  checkShuroChiRun(gameDefinition, traceResult);
   return { summary, result, state, traceResult };
 }
