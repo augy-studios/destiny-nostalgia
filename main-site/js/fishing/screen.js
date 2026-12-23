@@ -756,6 +756,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
             <li><strong>Hold to cast.</strong> Hold the button (or Space) until the ring fills.</li>
             <li><strong>Tap when the bobber dips.</strong> That's a bite!</li>
             <li><strong>Tap fast for a Perfect Catch.</strong> You'll find rarer fish.</li>
+            <li><strong>Try every pond.</strong> Each one has fish you won't find anywhere else.</li>
             <li><strong>Go where it's busy.</strong> Two ponds a day have faster bites, more rare fish and wilder weather.</li>
             <li><strong>Bring friends.</strong> <a href="/party?game=fishing">Host a party</a> and fish together.</li>
           </ol>

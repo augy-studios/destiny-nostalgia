@@ -29,7 +29,7 @@ const { hashToken } = await import("../main-site/api/_lib/auth.js");
 const clipRoute = (await import("../main-site/api/clip.js")).default;
 const orbitRoute = (await import("../main-site/api/orbit-music.js")).default;
 const { gainFor, ORBIT_TRACKS, PART_BYTES } = await import("../main-site/api/_lib/orbit-music.js");
-const { placeSlug, placesOfTrack, POND_PLACES, pondTrackIds, raidDestinationSlug, TRACK_PLACES } = await import("../main-site/js/games/soundtrack-places.js");
+const { placeSlug, placesOfTrack, POND_PLACES, pondTrackIds, raidDestinationSlugs, TRACK_PLACES } = await import("../main-site/js/games/soundtrack-places.js");
 const { eventAt, EVENTS } = await import("../main-site/js/games/soundtrack-events.js");
 const { PONDS } = await import("../main-site/js/fishing/fish-data.js");
 const imageRoute = (await import("../main-site/api/image.js")).default;
@@ -589,9 +589,10 @@ await check("pond music: a place's own uploaded tracks, whole", async () => {
 });
 
 await check("pond music: a raid's own, or its destination's while none of that is uploaded", async () => {
-  assert.equal(raidDestinationSlug("garden-of-salvation"), "black-garden");
-  assert.equal(raidDestinationSlug("black-garden"), null);
-  assert.equal(raidDestinationSlug("constructor"), null);
+  assert.deepEqual(raidDestinationSlugs("garden-of-salvation"), ["black-garden"]);
+  assert.deepEqual(raidDestinationSlugs("prophecy"), ["eternity", "kepler"]);
+  assert.deepEqual(raidDestinationSlugs("black-garden"), []);
+  assert.deepEqual(raidDestinationSlugs("constructor"), []);
   const raidIds = pondTrackIds("garden-of-salvation");
   const [raidId] = raidIds;
   const destinationId = pondTrackIds("black-garden").find((id) => { return !raidIds.includes(id); });
@@ -610,6 +611,12 @@ await check("pond music: a raid's own, or its destination's while none of that i
   assert.deepEqual(await heard(), [destinationId]);
   upload(raidId);
   assert.deepEqual(await heard(), [raidId], "only the raid's once there is any");
+  const [eternityId] = pondTrackIds("eternity");
+  const keplerId = pondTrackIds("kepler").find((id) => { return TRACK_PLACES[id].isSure; });
+  upload(eternityId);
+  upload(keplerId);
+  const eternity = await callRoute(orbitRoute, { query: { place: "prophecy" } });
+  assert.deepEqual(eternity.body.tracks.map((track) => { return track.id; }), [eternityId, keplerId], "the music of both places");
   database.rows.clear();
   for (const [id, kept] of rowsBefore) {
     database.rows.set(id, kept);

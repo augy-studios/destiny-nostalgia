@@ -111,12 +111,19 @@ const expectedPondFish = {
   },
 };
 for (const pond of PONDS) {
-  // [from Destiny 2, our own] at every pond.
-  const expectedCounts = { uncommon: [4, 9], rare: [8, 9], legendary: [5, 11], exotic: [2, 9] };
-  for (const rarityId of Object.keys(expectedCounts)) {
-    const here = fishForPondAndRarity(pond.id, rarityId);
-    const fromGame = here.filter((fish) => { return fish.isFromGame; }).length;
-    assert.deepEqual([fromGame, here.length - fromGame], expectedCounts[rarityId], pond.id + " " + rarityId);
+  for (const rarity of RARITIES) {
+    const here = fishForPondAndRarity(pond.id, rarity.id);
+    assert.ok(here.length >= 6 && here.length <= 11, pond.id + " " + rarity.id + " " + here.length);
+    assert.ok(here.some((fish) => { return fish.isFromGame; }), pond.id + " " + rarity.id + " from Destiny 2");
+    assert.ok(here.some((fish) => { return fish.ponds.length === 1; }), pond.id + " has a " + rarity.id + " fish of its own");
+  }
+  // Some fish are shared with every other pond, but never most of them.
+  const fishHere = fishForPond(pond.id);
+  for (const other of PONDS) {
+    if (other.id !== pond.id) {
+      const shared = fishHere.filter((fish) => { return fish.ponds.includes(other.id); }).length;
+      assert.ok(shared >= 5 && shared <= fishHere.length * 0.7, pond.id + " and " + other.id + " share " + shared);
+    }
   }
   assert.ok(fishForPond(pond.id).some((fish) => { return fish.id === "kheprian-axehead"; }));
   if (!GAME_PONDS.includes(pond.id)) {
@@ -156,7 +163,7 @@ assert.equal(fishById("blob-justice").rarity, "legendary");
   assert.equal(sumOf(true), 2);
   assert.ok(Math.abs(sumOf(false) - 2) < 1e-9);
   const weightOf = (fishId) => { return weights[exotics.findIndex((fish) => { return fish.id === fishId; })]; };
-  assert.ok(weightOf("troutbreak-perfected") > weightOf("the-wardcliff-coelacanth"));
+  assert.ok(weightOf("troutbreak-perfected") > weightOf("sturmgeon"));
 }
 assert.equal(fishById("kheprian-axehead").note.length > 0, true);
 assert.equal(fishById("vexing-placoderm").note.includes("Ambition"), true);
@@ -716,7 +723,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   assert.equal(summary.totalCount, 4);
   assert.equal(summary.largeCount, 1);
   assert.equal(summary.perfectCount, 1);
-  assert.deepEqual(summary.ponds.edz, { found: 1, total: 46 });
+  assert.deepEqual(summary.ponds.edz, { found: 1, total: 26 });
   assert.deepEqual(summary.rarities.uncommon, { found: 1, total: 22 });
   assert.deepEqual(summary.rarities.exotic, { found: 0, total: 25 });
   journal.clear();
@@ -726,7 +733,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
 { // exotics do not count towards pond progress; badges and their steps
   const journal = createJournal({ storage: createFakeStorage() });
   journal.recordCatch(record("aeonian-alpha-betta", 3, false, 1));
-  assert.deepEqual(journal.summary().ponds.edz, { found: 0, total: 46 });
+  assert.deepEqual(journal.summary().ponds.edz, { found: 0, total: 26 });
   assert.deepEqual(journal.summary().rarities.exotic, { found: 1, total: 25 });
   assert.equal(BADGES.length, 12);
   const states = journal.badges();

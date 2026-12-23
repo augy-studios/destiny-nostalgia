@@ -18,7 +18,7 @@
 import { createHash } from "node:crypto";
 import { downloadObjectRange, rest } from "./supabase.js";
 import { eventAt, EVENTS } from "../../js/games/soundtrack-events.js";
-import { placesOfTrack, placeSlug, POND_PLACES, pondTrackIds, raidDestinationSlug } from "../../js/games/soundtrack-places.js";
+import { placesOfTrack, placeSlug, POND_PLACES, pondTrackIds, raidDestinationSlugs } from "../../js/games/soundtrack-places.js";
 import { isMissingTable, SOUNDTRACK_BUCKET, SOUNDTRACK_TABLE } from "./soundtrack.js";
 
 // Track ids from js/games/soundtrack-tracks.js, in the order of the video.
@@ -138,8 +138,8 @@ export async function orbitTracks() {
 
 // The same for the pond in a place, by its slug ("black-garden"). null for a
 // place without a pond. Tracks we only think are heard there play while none
-// that surely is has been uploaded. A raid with nothing uploaded gives its
-// destination's.
+// that surely is has been uploaded. A raid with nothing uploaded gives the
+// music of its destinations.
 export async function pondTracks(slug) {
   const isPond = POND_PLACES.some((place) => {
     return placeSlug(place) === slug;
@@ -148,9 +148,10 @@ export async function pondTracks(slug) {
     return null;
   }
   let tracks = await surestOf(slug);
-  const destination = raidDestinationSlug(slug);
-  if (tracks.length === 0 && destination !== null) {
-    tracks = await surestOf(destination);
+  if (tracks.length === 0) {
+    for (const destination of raidDestinationSlugs(slug)) {
+      tracks = tracks.concat(await surestOf(destination));
+    }
   }
   return withEventTracks(tracks);
 }

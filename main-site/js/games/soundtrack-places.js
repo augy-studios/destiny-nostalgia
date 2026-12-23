@@ -242,7 +242,7 @@ export const TRACK_PLACES = {
   "beyond-light-27": { places: ["Europa"], isSure: true, kind: "explore" }, // Whiteout
   "beyond-light-29": { places: ["Deep Stone Crypt"], isSure: true, kind: "explore" }, // Desolation
   "beyond-light-30": { places: ["Europa"], isSure: true, kind: "combat" }, // Reboot
-  "beyond-light-31": { places: ["Deep Stone Crypt", "Orbit"], isSure: true, kind: "explore" }, // Athanasia
+  "beyond-light-31": { places: ["Deep Stone Crypt", "Orbit", "Eternity"], isSure: true, kind: "explore" }, // Athanasia
   "beyond-light-32": { places: ["Deep Stone Crypt"], isSure: true, kind: "combat" }, // Security Breach
   "beyond-light-33": { places: ["Campaign mission"], isSure: true, kind: "story" }, // Lament
   "beyond-light-34": { places: ["Deep Stone Crypt"], isSure: true, kind: "combat" }, // Look Within
@@ -470,21 +470,23 @@ export function placeSlug(place) {
 // The places whose music plays at a pond in Fishing, so it can be had whole:
 // the musicPlace of a pond in js/fishing/fish-data.js, or else its shortName.
 export const POND_PLACES = ["EDZ", "Nessus", "Throne World", "Black Garden", "Dreaming City", "Titan", "Europa", "Cosmodrome", "Venus",
-  "Garden of Salvation", "Prophecy", "Last City"];
+  "Garden of Salvation", "Prophecy", "Eternity", "Kepler", "Last City"];
 
-// The destination each of those raids is in. Its music plays at the raid's
-// pond while none of the raid's own is uploaded.
-const RAID_DESTINATIONS = { "Garden of Salvation": "Black Garden" };
+// Where else to find music for the pond of a raid or a dungeon while none of its
+// own is uploaded: the destination a raid is in. Prophecy's soundtrack isn't sold
+// anywhere, so its pond has what is heard in Eternity, and on Kepler, whose story is
+// about the Nine as well.
+const RAID_DESTINATIONS = { "Garden of Salvation": ["Black Garden"], Prophecy: ["Eternity", "Kepler"] };
 
-// The slug of the destination a raid is in, by the raid's slug. null for a
-// place that isn't a raid with a pond.
-export function raidDestinationSlug(slug) {
-  for (const [raid, destination] of Object.entries(RAID_DESTINATIONS)) {
+// The slugs of those places, by the raid's slug. An empty list for a place that
+// isn't a raid with a pond.
+export function raidDestinationSlugs(slug) {
+  for (const [raid, destinations] of Object.entries(RAID_DESTINATIONS)) {
     if (placeSlug(raid) === slug) {
-      return placeSlug(destination);
+      return destinations.map(placeSlug);
     }
   }
-  return null;
+  return [];
 }
 
 // The tracks to play at the pond in a place, by its slug: everything heard

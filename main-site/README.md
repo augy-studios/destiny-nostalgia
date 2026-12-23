@@ -956,7 +956,8 @@ switch, which is in the pond menu. `TRACK_PLACES` in
 Destiny games, from the research in `assets-inbox/research/soundtrack/PLACES.md`.
 The admin's Soundtrack page shows it as a tag at the end of each track's line.
 A pond in a raid (`musicPlace` in `js/fishing/fish-data.js`) plays the raid's own
-music, or its destination's while none of the raid's is uploaded. A pond in a
+music, or its destination's while none of the raid's is uploaded
+(`RAID_DESTINATIONS` in the same file). A pond in a
 place with nothing uploaded has no music, only the water. Leaving
 the pond fades the music out; looking at another browser tab doesn't.
 
