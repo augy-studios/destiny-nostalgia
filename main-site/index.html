@@ -95,6 +95,7 @@
     <meta property="og:description" content="Fan-made Destiny 1 and 2 trivia games and info base. Play solo or with friends." />
 
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/liquid-glass.css">
     <link rel="stylesheet" href="/css/theme.css">
     <link rel="stylesheet" href="/css/style.css">
     <link rel="stylesheet" href="/css/engine.css">
@@ -289,7 +290,7 @@
                 <button class="mode-btn" type="button" data-quality-choice="medium" aria-pressed="false">Medium</button>
                 <button class="mode-btn" type="button" data-quality-choice="low" aria-pressed="false">Low</button>
             </div>
-            <p class="mode-note" id="qualityNote">For the 3D games. If they feel slow or drain your battery, pick a lower one. Fishing changes straight away, and the others the next time you open them.</p>
+            <p class="mode-note" id="qualityNote">For the 3D games and the liquid glass. If they feel slow or drain your battery, pick a lower one. Low turns the glass off. The glass and Fishing change straight away, and the other games the next time you open them.</p>
 
             <p class="modal-section-label">Moving background</p>
             <div class="mode-toggle motion-toggle" id="motionToggle" role="group" aria-label="Moving background">
@@ -333,6 +334,7 @@
     <div id="toastRegion" class="toast-region" role="status" aria-live="polite"></div>
 
     <script type="module" src="/js/app.js"></script>
+    <script type="module" src="/js/glass.js"></script>
 </body>
 
 </html>

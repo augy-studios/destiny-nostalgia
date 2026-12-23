@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v130";
+const VERSION = "destinycorridors-v131";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -97,6 +97,7 @@ const KEEP = new Set([SHELL, FONTS, IMAGES, PRIVATE_IMAGES, JOURNEY]);
 const PRECACHE = [
   "/",
   "/css/theme.css",
+  "/css/liquid-glass.css",
   "/css/style.css",
   "/css/engine.css",
   "/css/party.css",
@@ -119,6 +120,8 @@ const PRECACHE = [
   "/js/icons.js",
   "/js/theme.js",
   "/js/graphics-quality.js",
+  "/js/glass.js",
+  "/js/glass-page.js",
   "/js/settings.js",
   "/js/sound.js",
   "/js/sound-toggle.js",

@@ -1244,3 +1244,70 @@ html[data-motion="still"] .watermark-row { animation: none; will-change: auto; }
 @media (max-width: 379px) {
   .quality-toggle { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ---- liquid glass, per docs/liquid-glass-spec.md ----
+   js/glass.js says what is glass. Graphics quality Low turns it off. Each
+   piece keeps its own colour, thinned enough to bend what is behind it. */
+
+:is(.topbar, .tray-tab, .tray .glass-btn, .toast) { --lens-tint: color-mix(in srgb, var(--bar) 80%, transparent); --lens-tint-large: var(--lens-tint); }
+.tray .glass-btn[aria-selected="true"] { --lens-tint: var(--brand); }
+:is(.update-notice, .ft-bar, .cu-bar, .tl-bar, .dn-bar, .replay-bar, .topsuggest, .name-combo-list, .modal) {
+  --lens-tint: color-mix(in srgb, var(--surface) 80%, transparent);
+  --lens-tint-large: color-mix(in srgb, var(--surface) 86%, transparent);
+}
+/* Dark glass, in both modes, so the lit edges stay soft. */
+:is(.topbar, .tray-tab, .tray .glass-btn, .toast, .dn-journey, .fishing-hud) {
+  --lens-light: rgba(255, 255, 255, 0.42);
+  --lens-light-low: rgba(255, 255, 255, 0.2);
+  --lens-edge: rgba(0, 0, 0, 0.5);
+}
+:is(.dn-place, .dn-meter, .dn-toast, .dn-skip) { --lens-tint: rgba(8, 12, 24, 0.74); --lens-tint-large: var(--lens-tint); }
+.fishing-hud :is(.btn, .sound-control, .fishing-meter, .fishing-status, .fishing-action) { --lens-tint: rgba(10, 18, 22, 0.66); --lens-tint-large: var(--lens-tint); }
+.fishing-hud :is(.fishing-menu, .fishing-meter-note, .fishing-chat, .fishing-feed-item, .fishing-pickup, .fishing-card) { --lens-tint: rgba(10, 18, 22, 0.82); --lens-tint-large: var(--lens-tint); }
+.fishing-hud .btn:hover:not(:disabled), .fishing-hud .fishing-action:hover { --lens-tint: rgba(10, 18, 22, 0.84); }
+.fishing-stage[data-state="bite"] .fishing-action { --lens-tint: #ffd84a; }
+.fishing-stage[data-state="landed"] .fishing-action { --lens-tint: #fff; }
+.fishing-hud .fishing-status.is-bite { --lens-tint: #ffd84a; --lens-tint-large: #ffd84a; }
+.fishing-hud .fishing-status.is-perfect { --lens-tint: #fff; --lens-tint-large: #fff; }
+
+/* Borders that carry meaning stay. */
+.liquid-glass .toast[data-lens] { border-color: var(--brand) !important; }
+.liquid-glass .toast.error[data-lens] { border-color: #f87171 !important; }
+.liquid-glass .dn-toast[data-lens] { border-left-color: var(--tier) !important; }
+.liquid-glass .dn-place.is-arrived[data-lens] { border-color: color-mix(in srgb, var(--brand) 70%, transparent) !important; }
+.liquid-glass .dn-skip[data-lens] { border-color: rgba(255, 255, 255, 0.4) !important; }
+.liquid-glass .fishing-action[data-lens] { border-color: rgba(255, 255, 255, 0.85) !important; }
+.liquid-glass .fishing-pickup[data-lens] { border-color: #fff !important; }
+.liquid-glass .fishing-card[data-lens] { border-color: var(--rarity-colour, #fff) !important; }
+.liquid-glass .fishing-feed-item[data-lens] { border-left-color: var(--rarity-glow, #fff) !important; }
+
+.liquid-glass .tray-tab[data-lens] {
+  transition: border-radius var(--tray-time) var(--tray-ease), scale 0.35s cubic-bezier(0.3, 1.9, 0.5, 1), background-color 0.2s ease;
+}
+
+/* The tray still unrolls button by button. */
+.liquid-glass .tray-buttons > button[data-lens] {
+  transition:
+    opacity calc(var(--tray-time) * 0.8) ease,
+    translate var(--tray-time) var(--tray-ease),
+    scale var(--tray-time) var(--tray-ease),
+    transform 0.15s ease,
+    background-color 0.2s ease,
+    color 0.15s ease;
+  transition-delay: calc(var(--i, 0) * 18ms), calc(var(--i, 0) * 18ms), calc(var(--i, 0) * 18ms), 0s, 0s, 0s;
+}
+.liquid-glass .tray.collapsed .tray-buttons > button[data-lens] { transition-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .liquid-glass .tray-buttons > button[data-lens] { transition-duration: 0.001ms; transition-delay: 0s; }
+}
+
+/* Dimming only. A fade here would leave the dialog's own glass with nothing
+   but the dimming to bend. */
+.liquid-glass .modal-backdrop {
+  transition: background-color 0.2s ease, visibility 0s linear 0s;
+}
+.liquid-glass .modal-backdrop.hidden {
+  opacity: 1;
+  background-color: transparent;
+  transition: background-color 0.18s ease, visibility 0s linear 0.18s;
+}

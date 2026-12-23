@@ -936,6 +936,17 @@ picked. It changes level straight away, and the other games when they next open.
 Ultra's ponds hold the same things as High's: its extras are a sharper picture, finer
 shadows (not on phones, for their memory), clouds, water, rain and light shafts.
 
+## Liquid glass
+
+The top bar, the edge tray, the update bar, the sticky game bars, menus,
+dialogs, toasts and the controls over Destinillion's journey and Fishing's
+ponds are liquid glass, to `docs/liquid-glass-spec.md` at the repo root: they
+bend the page behind them in Chromium, and are frosted with lit edges
+elsewhere. Panels and cards stay flat. `js/glass-page.js` and
+`css/liquid-glass.css` are copied from the spec unchanged; `js/glass.js` says
+what is glass here, and `css/style.css` gives each piece its colour. Settings'
+Graphics quality runs it: Low turns it off, the other levels turn it on.
+
 ## Credits
 
 Shown in the page footer and kept here: Destinillion's planet images are from
