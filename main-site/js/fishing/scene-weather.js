@@ -171,6 +171,7 @@ function dropGlsl(waterGlsl) {
   uniform vec2 uWind;
   uniform float uLevel;
   uniform vec2 uDeck;
+  uniform vec3 uDeckRise;
   uniform vec3 uWings[2];
   uniform float uAmount;
   attribute vec4 aSeed;
@@ -199,13 +200,18 @@ function dropGlsl(waterGlsl) {
     float top = uCentre.y;
     ground = rainGroundHeight(landing);
     // On a deck (its far edge and half its width) drops land on the boards.
+    // uDeckRise is where a raised walk along its edge starts, how high that is,
+    // and how high the wings are.
     if (abs(landing.x) < uDeck.y && landing.y > uDeck.x) {
       ground = 0.0;
+      if (landing.y < uDeckRise.x) {
+        ground = uDeckRise.y;
+      }
     }
     // And on its wings (left, right and far edge), where it runs further out.
     for (int wing = 0; wing < 2; wing++) {
       if (landing.x > uWings[wing].x && landing.x < uWings[wing].y && landing.y > uWings[wing].z) {
-        ground = 0.0;
+        ground = uDeckRise.z;
       }
     }
     float level = uLevel;
@@ -657,6 +663,7 @@ export function createSceneWeather(THREE, scene, options) {
     uAmount: { value: 0 },
     uShoreSeed: { value: shoreSeed },
     uDeck: { value: new THREE.Vector2() },
+    uDeckRise: { value: new THREE.Vector3(-1000, 0, 0) },
     uWings: { value: [new THREE.Vector3(), new THREE.Vector3()] },
     uLength: { value: STREAK_LENGTH },
     uWidth: { value: STREAK_WIDTH },
@@ -943,6 +950,10 @@ export function createSceneWeather(THREE, scene, options) {
         uniforms.uDeck.value.set(0, 0);
       } else {
         uniforms.uDeck.value.set(deck.farZ + 0.2, deck.halfWidth);
+      }
+      uniforms.uDeckRise.value.set(-1000, 0, 0);
+      if (deck !== undefined && deck.rise !== undefined) {
+        uniforms.uDeckRise.value.fromArray(deck.rise);
       }
       const wings = uniforms.uWings.value;
       for (let index = 0; index < wings.length; index += 1) {

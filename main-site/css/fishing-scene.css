@@ -65,11 +65,11 @@
 }
 
 .fishing-scene.fishing-still[data-pond="sinking-docks"] {
-  --still-mist: rgba(163, 183, 159, 0.7);
-  --still-shore: #5c7f70;
-  --still-water-far: #3f7263;
-  --still-water-mid: #235447;
-  --still-water-near: #123a32;
+  --still-mist: rgba(98, 146, 128, 0.55);
+  --still-shore: #4a4a30;
+  --still-water-far: #4b633c;
+  --still-water-mid: #22351d;
+  --still-water-near: #11200f;
 }
 
 .fishing-scene.fishing-still[data-pond="well-of-infinitude"] {
