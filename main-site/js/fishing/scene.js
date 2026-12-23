@@ -647,6 +647,9 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     water,
     fishLengthFor,
     groundAt(pointX, pointZ) {
+      if (state.pond.bankHeightAt !== undefined) {
+        return state.pond.bankHeightAt(pointX, pointZ);
+      }
       return state.pond.heightAt(pointX, pointZ);
     },
     waterLineAt(pointX) {
@@ -924,7 +927,11 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
   function placeFishOnBank(spot) {
     const yaw = state.fish.group.rotation.y;
     const centreShift = state.fishCentreOffset * state.fishLength * Math.cos(yaw);
-    state.fishBase.set(spot.x - centreShift, state.fish.restHeight * state.fishLength + 0.03, spot.z);
+    let bankHeight = 0;
+    if (state.pond.bankHeightAt !== undefined) {
+      bankHeight = state.pond.bankHeightAt(spot.x, spot.z);
+    }
+    state.fishBase.set(spot.x - centreShift, bankHeight + state.fish.restHeight * state.fishLength + 0.03, spot.z);
     state.fish.group.position.copy(state.fishBase);
   }
 
@@ -1584,7 +1591,13 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     // Party hook: someone else's catch splashes somewhere far out on the pond.
     showDistantSplash() {
       const area = state.pond.bobberArea;
-      scratchVector.set(state.shoreX + area.centreX + (Math.random() * 2 - 1) * 9, WATER_LEVEL, -14 - Math.random() * 8);
+      // A few tries, so it doesn't go up on dry land.
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        scratchVector.set(state.shoreX + area.centreX + (Math.random() * 2 - 1) * 9, WATER_LEVEL, -14 - Math.random() * 8);
+        if (state.pond.isDryAt === undefined || !state.pond.isDryAt(scratchVector.x, scratchVector.z)) {
+          break;
+        }
+      }
       water.splash(scratchVector, "distant");
       wake(3);
     },

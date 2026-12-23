@@ -953,6 +953,9 @@ if (process.argv.includes("--with-site")) {
       wanted.push("/js/fishing/" + name);
     }
   }
+  for (const name of readdirSync(join(siteFolder, "js/fishing/ponds"))) {
+    wanted.push("/js/fishing/ponds/" + name);
+  }
   for (const name of readdirSync(join(siteFolder, "images/fishing"))) {
     if (name.endsWith(".webp")) {
       wanted.push("/images/fishing/" + name);

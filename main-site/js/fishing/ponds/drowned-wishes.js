@@ -1,64 +1,180 @@
-// Fishing: the Bay of Drowned Wishes, in the Dreaming City. A wide lake lost
-// in glowing lavender mist; great leaning boulders rise out of it, each
-// gripped by a twisted, wind-bent tree with flat pads of rust-pink leaves. A
-// tall Awoken spire stands pale in the distance, low mud bars break the
-// water, and the beach is cracked mud with puddles in it. Small dark motes
-// drift upward.
+// Fishing: the Bay of Drowned Wishes, in the Dreaming City. A still, dark pool
+// on a wide mudflat; three great boulders, each gripped by a wind-bent tree,
+// stand far apart in glowing blue-white mist: a huge one cut off by the left
+// edge of the view, one right of the middle with a bare pyramid rock beside
+// it, and a dark one leaning in from the right. Torn crusts of mud run along
+// the pool, one strip of sun crosses the flat, and an indigo sky with faint
+// star trails turns to teal and rose.
 //
-// Everything stands in world metres, with the wind blowing toward -x.
+// Everything stands in world metres. The stones and trees are drawn in
+// drowned-wishes-parts.js.
 
 import { WATER_LEVEL, fractalNoise, makeStoneMaterial, smoothStep } from "../scene-terrain.js";
-import { addSway, joinGeometries, makeCardMaterial, makeGrassMaterial, makeTuftGeometry, placeMany, shadeByHeight, taperedTube } from "../scene-plants.js";
-import { addRidges, addRocks, capFog, countFor, isInPlayLane, landmarkMaterial, shadeColour } from "../scene-parts.js";
+import { joinGeometries, makeCardMaterial, makeGrassMaterial, makeTuftGeometry, placeMany } from "../scene-plants.js";
+import { capFog, countFor } from "../scene-parts.js";
+import { pondColourFor } from "../scene-post.js";
+import { seededRandom } from "../fish-models.js";
+import {
+  DRAWN_STONES, FAR_TREE, LEFT_BOULDER, LEFT_TREE, MIDDLE_BOULDER, MIDDLE_TREE, MIRROR_HEIGHT, MIRROR_WIDTH, PALE_ROCK, PYRAMID_ROCK, RIGHT_BOULDER, RIGHT_TREE,
+  makeDrawnStone, makeDrawnTree, makeMudShard, paintBarkTexture, paintLeafSpray, paintMirror, paintMudTexture, paintRockTexture, paintSlabTexture, paintStoneSheet, placeInFrame,
+} from "./drowned-wishes-parts.js";
 
-// Where the near boulders stand: place, half width, height, turn, which
-// boulder shape, and which tree (and how big) grows on it. They all lean
-// into the wind, so none is turned far.
-const BOULDERS = [
-  { x: 4.6, z: -43, width: 5.2, height: 7.2, rotation: 0.15, shape: 0, tree: 0, treeSize: 1.02 },
-  { x: -22, z: -40, width: 7.4, height: 7.8, rotation: -0.25, shape: 1, tree: 1, treeSize: 0.86 },
-  { x: 26, z: -40, width: 5.6, height: 7.6, rotation: 0.4, shape: 1, tree: 2, treeSize: 1.15 },
-  { x: -48, z: -52, width: 8, height: 10.5, rotation: 0.3, shape: 0, tree: 0, treeSize: 1.3 },
-  { x: 54, z: -57, width: 8, height: 11, rotation: -0.3, shape: 0, tree: 1, treeSize: 1.2 },
-  { x: 21, z: -80, width: 7, height: 10, rotation: -0.1, shape: 1, tree: 2, treeSize: 1.25 },
-  { x: -39, z: -88, width: 8.5, height: 13, rotation: 0.5, shape: 0, tree: 1, treeSize: 1.35 },
+// Where each drawing stands (see placeInFrame in drowned-wishes-parts.js).
+const LEFT_FRAME = { x: -20.4, y: -0.3, z: -26, across: 350, down: 1180, size: 0.0148 };
+const MIDDLE_FRAME = { x: 5.0, y: -0.3, z: -38, across: 1590, down: 1108, size: 0.0272 };
+const RIGHT_FRAME = { x: 22.2, y: -0.3, z: -24, across: 2420, down: 1090, size: 0.0166 };
+const PYRAMID_FRAME = { x: 14.2, y: -0.3, z: -42, across: 1857, down: 1108, size: 0.0295 };
+const PALE_FRAME = { x: -11.2, y: -0.3, z: -29.4, across: 830, down: 1112, size: 0.0168 };
+
+// How far out (metres) the mist starts to lie on the ground, from the place
+// across: nearest on the left. For the shader.
+const GROUND_MIST_CODE = "17.5 + 14.5 * smoothstep(-13.0, -2.0, mistPoint.x) + 6.0 * smoothstep(9.0, 20.0, mistPoint.x)";
+
+// The leaves: golden orange to olive.
+const LEAF_COLOURS = ["#b98038", "#cf9f50", "#8e8c3e", "#6e682c", "#d6b06a"];
+
+// The sky's colours as they look on the screen: six rows from the top of the
+// view down to the horizon, six columns from left to right.
+const SKY_COLOURS = [
+  "#2f3359", "#222443", "#221f31", "#4a3a46", "#866a75", "#c9a6a8",
+  "#434c70", "#2e3558", "#2c2f50", "#74607a", "#a5889a", "#d3b1b4",
+  "#6f86a4", "#587ea0", "#5c7f9c", "#9a90ac", "#bda9bd", "#d6b8bc",
+  "#7c92b4", "#8096b6", "#8ba1bf", "#a19fbe", "#b9a9c2", "#d0b7c0",
+  "#8492bc", "#8895be", "#8f9cc4", "#9aa0c8", "#b0b0d4", "#cbc2dc",
+  "#a9b7de", "#adbae0", "#b2bee4", "#b9c3e8", "#c6cdee", "#d2d2ec",
 ];
+// How plainly the edge of the spire shows in the haze.
+const SHELL_OPACITY = 0.42;
 
-// Low bare rocks at the feet of the boulders and out in the mist: x, z, half
-// width, height, turn, shape.
-const FOOT_ROCKS = [
-  [-4.5, -47, 2.6, 2.6, 0.4, 1], [12.4, -44, 2.6, 3.6, -0.3, 0], [-13.5, -33, 3.6, 2.8, 0.5, 0], [-31, -31, 4.0, 3.8, 3.3, 1],
-  [19.5, -35, 2.8, 2.2, 5.0, 1], [36, -35, 4.0, 4.0, 0.9, 0], [-12, -64, 4.4, 4.2, 2.8, 1], [41, -58, 4.2, 4.5, 0.4, 0],
-];
-
-// The flat faces each boulder shape is cut by, as [x, y, z, distance]: which
-// way a face looks and how far out from the middle of the foot it lies. A
-// steep side into the wind (-x), a long slope behind, and broken corners.
-const BOULDER_FACES = [
-  [[-1, 0.05, 0.15, 0.66], [0.7, 0.62, 0.12, 0.68], [-0.12, 1, 0.05, 0.8], [0.3, 0.32, 0.9, 0.7], [-0.6, 0.35, 0.8, 0.68], [0.2, 0.4, -0.9, 0.7], [-0.6, 0.3, -0.7, 0.7], [0.95, 0.2, 0.4, 0.86], [0.05, 0.85, 0.6, 0.86]],
-  [[-0.95, 0.22, 0.1, 0.72], [0.55, 0.8, 0.2, 0.72], [-0.06, 1, -0.1, 0.8], [-0.15, 0.25, 0.95, 0.66], [0.65, 0.3, 0.75, 0.76], [0.1, 0.5, -0.9, 0.72], [-0.7, 0.6, 0.4, 0.79], [1, 0.3, -0.1, 0.92], [-0.45, 0.8, 0.5, 0.84]],
-];
-
-// The trees' trunks, [x, y, z] from the root up, and how many boughs each has.
-const TREE_SHAPES = [
-  // Rises, then lies down along the wind.
-  { limbs: 9, rows: [[0.6, -0.6, 0], [0.5, 1.0, 0.1], [0.9, 2.4, 0.2], [0.1, 3.6, 0], [-1.8, 4.3, -0.2], [-3.8, 4.9, 0.1]] },
-  // A tall S.
-  { limbs: 10, rows: [[0, -0.6, 0], [-0.9, 1.0, 0], [-0.5, 2.5, 0.3], [0.7, 3.8, 0.2], [0.2, 5.3, -0.2], [-1.9, 6.3, 0]] },
-  // Low and long, dipping before it lifts.
-  { limbs: 8, rows: [[1.0, -0.6, 0], [1.3, 0.9, 0], [0.4, 2.2, 0.2], [-1.5, 2.3, 0.3], [-3.2, 2.7, 0], [-4.8, 3.9, -0.2]] },
-];
-
-// The leaves: rust and dusty pink, paler where the light catches them.
-const LEAF_COLOURS = ["#a3643c", "#cc8f62", "#ecc097", "#b9754f"];
+const SKY_COLUMNS = 6;
+const SKY_ROWS = 6;
 
 /* ------------------------------------------------------------------ */
-/* Stone                                                                */
+/* Sky                                                                  */
+/* ------------------------------------------------------------------ */
+
+// The bay's own clear sky, added to the shared sky's shader: the colour table
+// above blended smoothly, mauve cloud torn across the upper right, pale bands
+// low on the left, and star trails turning round a point above the view. The
+// storm clouds below take over as the rain comes in.
+const BAY_SKY_HEAD = [
+  "uniform vec3 bayColours[" + SKY_COLUMNS * SKY_ROWS + "];",
+  "vec3 bayColourAt(int column, int row) {",
+  "  return bayColours[clamp(row, 0, " + (SKY_ROWS - 1) + ") * " + SKY_COLUMNS + " + clamp(column, 0, " + (SKY_COLUMNS - 1) + ")];",
+  "}",
+  "",
+].join("\n");
+const BAY_SKY_FUNCTION = [
+  "vec3 baySky(vec3 direction) {",
+  "  vec2 view = direction.xy / max(-direction.z, 0.2);",
+  "  vec2 place = vec2(clamp(view.x / 2.14 + 0.5, 0.0, 1.0), clamp(view.y / 0.473, 0.0, 1.3));",
+  "  // The table, bent a little so that no row or column shows.",
+  "  vec2 bend = vec2(noise(view * 3.1 + 4.0), noise(view * 2.7 + 9.0)) - 0.5;",
+  "  vec2 cell = vec2(place.x + bend.x * 0.12, 1.0 - min(place.y + bend.y * 0.12, 1.0)) * vec2(" + (SKY_COLUMNS - 1) + ".0, " + (SKY_ROWS - 1) + ".0);",
+  "  cell = max(cell, 0.0);",
+  "  ivec2 corner = ivec2(floor(cell));",
+  "  vec2 blend = smoothstep(0.0, 1.0, fract(cell));",
+  "  vec3 above = mix(bayColourAt(corner.x, corner.y), bayColourAt(corner.x + 1, corner.y), blend.x);",
+  "  vec3 below = mix(bayColourAt(corner.x, corner.y + 1), bayColourAt(corner.x + 1, corner.y + 1), blend.x);",
+  "  vec3 colour = mix(above, below, blend.y);",
+  "  // Torn cloud, streaming up to the right.",
+  "  vec2 drift = vec2(view.x - time * 0.0012, view.y - view.x * 0.16);",
+  "  float torn = fractalNoise(vec2(drift.x * 5.0, drift.y * 17.0) + fractalNoise(drift * 9.0) * 0.9) + (fractalNoise(vec2(drift.x * 17.0, drift.y * 54.0)) - 0.5) * 0.2;",
+  "  float upper = smoothstep(0.42, 0.7, place.y + bend.y * 0.3) * smoothstep(0.3, 0.52, place.x + place.y * 0.08);",
+  "  float cloud = smoothstep(0.47, 0.8, torn) * upper * (1.0 - 0.45 * smoothstep(0.62, 0.95, place.x));",
+  "  colour = mix(colour, colour * 1.1 + vec3(0.12, 0.072, 0.08), cloud * 0.85);",
+  "  // The sun's own glow, peach and soft, comes in from the upper right.",
+  "  float glow = smoothstep(0.62, 1.05, place.x + (place.y - 0.6) * 0.16) * smoothstep(0.12, 0.5, place.y);",
+  "  colour = mix(colour, colour * vec3(1.08, 0.94, 0.86) + vec3(0.05, 0.022, 0.008), glow);",
+  "  colour *= 1.0 - 0.1 * upper * (1.0 - smoothstep(0.3, 0.5, torn)) * (1.0 - place.x * 0.7);",
+  "  // Long soft bands lower down.",
+  "  float band = fractalNoise(vec2(drift.x * 1.5 + 7.0, (view.y + 0.02 * sin(view.x * 5.0)) * 15.0) + bend);",
+  "  float lower = smoothstep(0.08, 0.2, place.y) * (1.0 - smoothstep(0.52, 0.72, place.y));",
+  "  colour = mix(colour, colour * 1.1 + vec3(0.09, 0.11, 0.12), smoothstep(0.42, 0.72, band) * lower);",
+  "  colour *= 1.0 - 0.18 * lower * (1.0 - smoothstep(0.25, 0.48, band));",
+  "  // Thin bright wisps along the bands' upper edges.",
+  "  float wisp = fractalNoise(vec2(drift.x * 3.4 + band * 3.0, (view.y + 0.03 * sin(view.x * 3.3 + 1.0)) * 46.0));",
+  "  colour += vec3(0.11, 0.12, 0.13) * smoothstep(0.5, 0.8, wisp) * smoothstep(0.35, 0.6, band) * lower;",
+  "  // Star trails: faint arcs of all lengths round a point above the view.",
+  "  vec2 fromPole = view - vec2(-0.42, 0.86);",
+  "  float cluster = smoothstep(0.46, 0.74, noise(view * vec2(5.0, 9.0) + 3.0)) * smoothstep(0.6, 0.86, place.y) * (1.0 - 0.9 * smoothstep(1.0, 1.25, view.y / 0.473)) * smoothstep(0.12, 0.4, place.x) * (1.0 - smoothstep(0.58, 0.82, place.x));",
+  "  float trails = 0.0;",
+  "  for (int layer = 0; layer < 2; layer += 1) {",
+  "    float ring = length(fromPole) * (430.0 + 210.0 * float(layer));",
+  "    float ringNumber = floor(ring);",
+  "    float chance = hash(vec2(ringNumber, 3.0 + float(layer)));",
+  "    float turn = atan(fromPole.y, fromPole.x) * mix(5.0, 34.0, chance * chance) + chance * 80.0;",
+  "    float pick = hash(vec2(ringNumber, floor(turn)) + 0.37);",
+  "    float inside = fract(turn);",
+  "    trails += smoothstep(0.965, 1.0, pick) * smoothstep(0.0, 0.7, inside) * (1.0 - smoothstep(0.8, 1.0, inside)) * (1.0 - smoothstep(0.06, 0.3, abs(fract(ring) - 0.5)));",
+  "  }",
+  "  vec3 trailColour = mix(vec3(0.3, 0.75, 0.75), vec3(0.75, 0.65, 0.8), noise(view * 60.0));",
+  "  colour += trailColour * trails * cluster * 0.22 * (1.0 - cloud * 0.6);",
+  "  return colour;",
+  "}",
+  "",
+].join("\n");
+
+// The bay under rain: broad dark banks of cloud with softer light between,
+// heaviest overhead, streaming the same way as the clear sky's.
+const BAY_STORM_FUNCTION = [
+  "vec3 bayStorm(vec3 direction, out float thick) {",
+  "  vec2 view = direction.xy / max(-direction.z, 0.2);",
+  "  vec2 drift = vec2(view.x - time * 0.006, view.y - view.x * 0.12);",
+  "  float bend = noise(drift * 2.3 + 6.0);",
+  "  float broad = fractalNoise(vec2(drift.x * 1.5, drift.y * 4.6) + bend * 0.9 + 2.0);",
+  "  float torn = fractalNoise(vec2(drift.x * 4.2, drift.y * 12.0) + broad * 2.0 + time * 0.004);",
+  "  float body = broad * 1.25 + (torn - 0.47) * 0.42 + 0.1 * smoothstep(0.05, 0.5, view.y);",
+  "  thick = smoothstep(0.34, 0.82, body);",
+  "  vec3 colour = mix(mix(cloudLit, cloudShade, 0.34), cloudShade * 0.62, thick);",
+  "  return colour * (1.0 + 0.16 * smoothstep(0.5, 0.72, torn) * (1.0 - thick));",
+  "}",
+  "",
+].join("\n");
+const BAY_SKY_MAIN = [
+  "  if (up > -0.01) {",
+  "    float stormShare = smoothstep(0.0, 0.8, overcast);",
+  "    vec3 clearColour = vec3(0.0);",
+  "    vec3 stormColour = vec3(0.0);",
+  "    if (stormShare < 0.999) {",
+  "      clearColour = baySky(direction);",
+  "    }",
+  "    if (stormShare > 0.001) {",
+  "      stormColour = bayStorm(direction, cloudy);",
+  "    }",
+  "    colour = mix(clearColour, stormColour, stormShare);",
+  "  }",
+  "",
+].join("\n");
+
+// Gives the shared sky dome the bay's own sky.
+function paintSky(THREE, context) {
+  const { sky, settings } = context;
+  const colours = [];
+  for (const hex of SKY_COLOURS) {
+    const shown = new THREE.Color(hex);
+    const drawn = pondColourFor([shown.r, shown.g, shown.b], settings.toneMapping, settings.exposure);
+    colours.push(new THREE.Vector3(drawn[0], drawn[1], drawn[2]));
+  }
+  const material = sky.mesh.material;
+  material.uniforms.bayColours = { value: colours };
+  material.fragmentShader = BAY_SKY_HEAD + material.fragmentShader
+    .replace("void main() {", BAY_SKY_FUNCTION + BAY_STORM_FUNCTION + "void main() {")
+    // The bay's own clouds stand in for the shared ones in all weather.
+    .replace("  if (up > 0.0) {", "  if (up > 2.0) {")
+    .replace("  // Lightning:", BAY_SKY_MAIN + "  // Lightning:");
+}
+
+/* ------------------------------------------------------------------ */
+/* Stones and trees                                                     */
 /* ------------------------------------------------------------------ */
 
 // Hides the foot of things in the mist: below about `top` metres a material
-// fades to the fog's colour, more the further out it is. Costs one line a
-// pixel, unlike real volumetric mist. Wraps any onBeforeCompile already there.
+// fades to the mist's colour, violet at first and then white. The mist is
+// deepest on the left and far away, low round the middle boulder and gone on
+// the right-hand bank, and it thins out softly over the mud in front. Costs a
+// few lines a pixel, unlike real volumetric mist. Wraps any onBeforeCompile
+// already there.
 function sinkInMist(material, mist) {
   const earlier = material.onBeforeCompile;
   const earlierKey = material.customProgramCacheKey();
@@ -81,10 +197,26 @@ function sinkInMist(material, mist) {
       "#include <opaque_fragment>",
       [
         "#include <opaque_fragment>",
-        "float mistRipple = sin(mistPoint.x * 0.31) * 0.5 + sin(mistPoint.x * 0.13 + mistPoint.z * 0.2) * 0.7;",
-        "float mistDepth = 1.0 - smoothstep(0.0, mistTop, mistPoint.y + mistRipple);",
-        "float mistFar = smoothstep(16.0, 46.0, -mistPoint.z);",
-        "gl_FragColor.rgb = mix(gl_FragColor.rgb, mistColour, mistDepth * mistDepth * mistFar * 0.94);",
+        "float mistRipple = sin(mistPoint.x * 0.31) * 0.5 + sin(mistPoint.x * 0.13 + mistPoint.z * 0.2) * 0.7 + sin(mistPoint.x * 1.7 + mistPoint.y) * 0.12;",
+        "float mistHere = 0.95 - 0.35 * smoothstep(30.0, 40.0, mistPoint.x);",
+        "mistHere = mix(mistHere, min(mistHere + 0.13, 1.08) + 0.36 * smoothstep(-11.0, -16.0, mistPoint.x) * smoothstep(40.0, 34.0, -mistPoint.z), max(1.0 - smoothstep(-17.0, -9.0, mistPoint.x), smoothstep(43.0, 48.5, -mistPoint.z)));",
+        "float mistDepth = 1.0 - smoothstep(0.0, mistTop * mistHere, mistPoint.y + mistRipple * 0.35 * mistHere);",
+        "mistDepth *= smoothstep(15.0, 19.5, -mistPoint.z);",
+        "// Along the ground it only closes in further out, sooner on the left.",
+        "float mistStart = " + GROUND_MIST_CODE + ";",
+        "float mistFlat = smoothstep(mistStart, mistStart + 9.0, -mistPoint.z);",
+        "// The low crusts in front stay under it; the boulders' feet do not.",
+        "float mistClimb = mistPoint.y - 0.8 * (1.0 - smoothstep(32.0, 35.0, -mistPoint.z));",
+        "mistDepth = min(mistDepth, mix(mistFlat, 1.0, max(smoothstep(0.0, 0.7, mistClimb), smoothstep(33.0, 34.3, -mistPoint.z))));",
+        "// The big boulder on the left goes down into it for good.",
+        "mistDepth = max(mistDepth, smoothstep(-11.0, -13.5, mistPoint.x) * smoothstep(3.5, 0.6, mistPoint.y) * smoothstep(20.2, 21.4, -mistPoint.z));",
+        "mistDepth *= 1.0 - smoothstep(5.0, 9.2, mistPoint.x + mistPoint.y * 0.2) * (1.0 - smoothstep(43.0, 48.0, -mistPoint.z));",
+        "// The pale boulder at the big one's foot stays plain to see.",
+        "mistDepth *= 1.0 - 0.34 * smoothstep(4.4, 2.6, abs(mistPoint.x + 11.0)) * smoothstep(26.5, 27.6, -mistPoint.z) * (1.0 - smoothstep(33.0, 36.0, -mistPoint.z));",
+        "vec3 mistTint = mix(mistColour * vec3(0.78, 0.78, 0.9), mistColour, smoothstep(0.1, 0.75, mistDepth));",
+        "// Bluer and dimmer where it thins out over the ground.",
+        "mistTint *= mix(vec3(0.72, 0.73, 0.86), vec3(1.0), smoothstep(-0.2, 2.6, mistPoint.y + mistRipple * 0.5));",
+        "gl_FragColor.rgb = mix(gl_FragColor.rgb, mistTint, smoothstep(0.0, 0.8, mistDepth) * 0.9);",
       ].join("\n"),
     );
   };
@@ -94,268 +226,97 @@ function sinkInMist(material, mist) {
   return material;
 }
 
-// Joins a grid of rings (`rowCount` rings of `columnCount` points, the last
-// point next to the first) into a smooth indexed geometry.
-function ringGeometry(THREE, positions, columnCount, rowCount) {
-  const indices = [];
-  for (let row = 0; row < rowCount - 1; row += 1) {
-    for (let column = 0; column < columnCount; column += 1) {
-      const next = (column + 1) % columnCount;
-      const lower = row * columnCount + column;
-      const lowerNext = row * columnCount + next;
-      const upper = lower + columnCount;
-      const upperNext = lowerNext + columnCount;
-      indices.push(lower, upper, lowerNext, lowerNext, upper, upperNext);
-    }
+// Multiplies a geometry's vertex colours by `tint` ([red, green, blue]).
+function tintGeometry(geometry, tint) {
+  const colours = geometry.getAttribute("color");
+  for (let index = 0; index < colours.count; index += 1) {
+    colours.setXYZ(index, colours.getX(index) * tint[0], colours.getY(index) * tint[1], colours.getZ(index) * tint[2]);
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
   return geometry;
 }
 
-// A boulder about 1 tall and 1 in half width, standing on y 0 and going a
-// little below it: a lump cut by the flat `faces` (see BOULDER_FACES), worn
-// round where they meet, creased and leaning toward -x. `seed` makes each
-// one its own.
-function makeBoulderGeometry(THREE, faces, seed, columnCount, rowCount) {
-  const cuts = [];
-  for (const face of faces) {
-    const length = Math.hypot(face[0], face[1], face[2]);
-    cuts.push([face[0] / length, face[1] / length, face[2] / length, face[3]]);
-  }
-  const positions = [];
-  for (let row = 0; row < rowCount; row += 1) {
-    const climb = -0.4 + (row / (rowCount - 1)) * (Math.PI / 2 + 0.4);
-    for (let column = 0; column < columnCount; column += 1) {
-      const angle = (column / columnCount) * Math.PI * 2;
-      const across = Math.cos(angle) * Math.cos(climb);
-      const up = Math.sin(climb);
-      const deep = Math.sin(angle) * Math.cos(climb);
-      // The nearest face along this direction. Summing high powers instead of
-      // picking the smallest is what rounds the edges off.
-      let sum = 0;
-      for (const cut of cuts) {
-        const facing = across * cut[0] + up * cut[1] + deep * cut[2];
-        if (facing > 0.05) {
-          sum = sum + Math.pow(facing / cut[3], 24);
-        }
-      }
-      let reach = Math.min(1.25, Math.pow(Math.max(sum, 0.0001), -1 / 24));
-      const broad = fractalNoise(across * 1.5 + 20, deep * 1.5 + up * 1.3 + 20, seed, 3) - 0.5;
-      const grain = fractalNoise(across * 6 + 70, deep * 6 + up * 5 + 70, seed + 8, 3) - 0.5;
-      // Creases: long cracks where a noise ridge passes the middle.
-      const ridge = Math.abs(fractalNoise(across * 1.9 + up * 0.9 + 50, deep * 1.9 - up * 0.5 + 50, seed + 3, 2) - 0.5);
-      const crease = 1 - smoothStep(0, 0.055, ridge);
-      reach = reach * (1 + broad * 0.34 + grain * 0.16 - crease * 0.17);
-      positions.push(across * reach - 0.26 * Math.max(0, up * reach), up * reach, deep * reach);
-    }
-  }
-  return ringGeometry(THREE, positions, columnCount, rowCount);
+// The boulders and the bare rocks as one list of geometries. `detail` is how
+// finely their faces are cut.
+function makeStones(THREE, detail) {
+  const right = makeDrawnStone(THREE, RIGHT_BOULDER, RIGHT_FRAME, detail, 0.07, 431);
+  const pale = makeDrawnStone(THREE, PALE_ROCK, PALE_FRAME, Math.ceil(detail / 2), 0.22, 451);
+  return [
+    makeDrawnStone(THREE, LEFT_BOULDER, LEFT_FRAME, detail, 0.3, 401),
+    makeDrawnStone(THREE, MIDDLE_BOULDER, MIDDLE_FRAME, detail, 0.42, 411),
+    // The cliff behind it keeps the sun off the right-hand one.
+    tintGeometry(right, [0.3, 0.17, 0.12]),
+    makeDrawnStone(THREE, PYRAMID_ROCK, PYRAMID_FRAME, Math.ceil(detail / 2), 0.07, 441),
+    tintGeometry(pale, [1, 0.86, 0.9]),
+  ];
 }
 
-// Where a boulder's tree takes root: part of the way in from the highest
-// point of its geometry, so the roots have rock on every side.
-function rootSpot(geometry) {
-  const position = geometry.getAttribute("position");
-  let highest = 0;
-  for (let index = 0; index < position.count; index += 1) {
-    if (position.getY(index) > position.getY(highest)) {
-      highest = index;
-    }
-  }
-  // The last ring is the single point over the middle of the boulder.
-  const last = position.count - 1;
-  const spot = {
-    x: (position.getX(highest) + position.getX(last)) / 2,
-    y: 0,
-    z: (position.getZ(highest) + position.getZ(last)) / 2,
+// Adds the light painted on the sheet to a stone material, and lets the
+// painted grain catch the sun as if it stood out.
+function addPaintedLight(material, sheet) {
+  const earlier = material.onBeforeCompile;
+  const earlierKey = material.customProgramCacheKey();
+  material.onBeforeCompile = function addSheet(shader, renderer) {
+    earlier.call(material, shader, renderer);
+    shader.uniforms.lightSheet = { value: sheet };
+    shader.vertexShader = "varying vec2 sheetPlace;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nsheetPlace = uv;");
+    shader.fragmentShader = "uniform sampler2D lightSheet;\nvarying vec2 sheetPlace;\n" + shader.fragmentShader
+      .replace("diffuseColor.rgb *= stoneColour;", [
+        "vec3 painted = texture2D(lightSheet, sheetPlace).rgb * 2.0;",
+        "diffuseColor.rgb *= stoneColour * mix(painted, painted * painted, 0.5);",
+      ].join("\n"))
+      .replace("#include <normal_fragment_maps>", [
+        "#include <normal_fragment_maps>",
+        "#ifndef LOW",
+        "  // The slope of the painted grain, from its brightness beside this point.",
+        "  float grainStep = max(0.02, fwidth(stoneWorld.x) + fwidth(stoneWorld.y));",
+        "  vec2 grainPlace = stoneWorld.xy + stoneWorld.zz * 0.5;",
+        "  float grainHere = texture2D(stoneMap, grainPlace * stoneScale).g;",
+        "  float grainRight = texture2D(stoneMap, (grainPlace + vec2(grainStep, 0.0)) * stoneScale).g;",
+        "  float grainAbove = texture2D(stoneMap, (grainPlace + vec2(0.0, grainStep)) * stoneScale).g;",
+        "  normal = normalize(normal + mat3(viewMatrix) * vec3(grainHere - grainRight, grainHere - grainAbove, 0.0) * 0.6);",
+        "#endif",
+      ].join("\n"))
+      .replace("#include <lights_fragment_end>", [
+        "#include <lights_fragment_end>",
+        "// The painted shade takes the sun's shine off the stone as well.",
+        "reflectedLight.directSpecular *= smoothstep(0.0, 0.25, diffuseColor.g);",
+      ].join("\n"));
   };
-  // The surface there is about as high as the closest point of the geometry.
-  let closest = Infinity;
-  for (let index = 0; index < position.count; index += 1) {
-    const distance = Math.hypot(position.getX(index) - spot.x, position.getZ(index) - spot.z);
-    if (position.getY(index) > 0.3 && distance < closest) {
-      closest = distance;
-      spot.y = position.getY(index);
-    }
-  }
-  return spot;
+  material.customProgramCacheKey = function cacheKey() {
+    return "drowned-sheet-" + earlierKey;
+  };
 }
 
-// The near boulders and the low rocks at their feet. Returns where each
-// boulder's tree stands (a list in the order of BOULDERS), a little sunk in.
-function addBoulders(THREE, context, mist) {
-  const { group, quality, textures, wetness } = context;
-  const stone = makeStoneMaterial(THREE, { map: textures.rock, mossMap: textures.moss, mossAmount: 0.4, mossStart: 0.82, scale: 0.3, strata: 0, wetBand: 1, colour: "#fff2ea", roughness: 0.92, isLow: quality === "low" }, wetness);
-  sinkInMist(stone.material, mist);
-  const columnCount = countFor(quality, 46, 32, 20);
-  const rowCount = countFor(quality, 24, 17, 11);
-  const seats = new Array(BOULDERS.length);
-  for (let shape = 0; shape < 2; shape += 1) {
-    const geometry = makeBoulderGeometry(THREE, BOULDER_FACES[shape], 211 + shape * 17, columnCount, rowCount);
-    const top = rootSpot(geometry);
-    const boulders = [];
-    for (let index = 0; index < BOULDERS.length; index += 1) {
-      const boulder = BOULDERS[index];
-      if (boulder.shape !== shape) {
-        continue;
-      }
-      boulders.push({ x: boulder.x, y: WATER_LEVEL - 0.4, z: boulder.z, sx: boulder.width, sy: boulder.height, sz: boulder.width, rotation: boulder.rotation });
-      const cosine = Math.cos(boulder.rotation);
-      const sine = Math.sin(boulder.rotation);
-      seats[index] = {
-        x: boulder.x + (top.x * cosine + top.z * sine) * boulder.width,
-        y: WATER_LEVEL - 0.4 + top.y * boulder.height - 0.3 * boulder.treeSize,
-        z: boulder.z + (top.z * cosine - top.x * sine) * boulder.width,
-      };
-    }
-    const mesh = placeMany(THREE, group, geometry, stone.material, boulders);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    const rocks = [];
-    for (const rock of FOOT_ROCKS) {
-      if (rock[5] === shape) {
-        rocks.push({ x: rock[0], y: WATER_LEVEL - 0.3, z: rock[1], sx: rock[2], sy: rock[3], sz: rock[2], rotation: rock[4] });
-      }
-    }
-    // The low rocks are smaller on screen, so half the detail does.
-    const foot = placeMany(THREE, group, makeBoulderGeometry(THREE, BOULDER_FACES[shape], 311 + shape * 13, Math.round(columnCount * 0.6), Math.round(rowCount * 0.6)), stone.material, rocks);
-    foot.castShadow = true;
-    foot.receiveShadow = true;
-  }
-  return seats;
+// How finely to draw the trees on the boulders.
+function treeCounts(quality) {
+  return {
+    along: countFor(quality, 1.8, 1.6, 1.3),
+    around: countFor(quality, 8, 7, 5),
+    twigAlong: countFor(quality, 3, 3, 2),
+    twigs: countFor(quality, 3, 2, 1),
+    forks: countFor(quality, 2, 1, 0),
+    cards: countFor(quality, 72, 32, 15),
+  };
 }
 
-/* ------------------------------------------------------------------ */
-/* Trees                                                                */
-/* ------------------------------------------------------------------ */
-
-// Adds a flat pad of leaf cards round `centre` to `cards`: a low dome, lit
-// on top and dark beneath, thinner at its rim.
-function addLeafPad(THREE, random, cards, centre, radius, cardCount) {
-  for (let card = 0; card < cardCount; card += 1) {
-    const heading = random() * Math.PI * 2;
-    const reach = Math.sqrt(random()) * radius;
-    const rise = (1 - (reach / radius) * (reach / radius)) * radius * 0.3 * random();
-    const size = (0.75 + random() * 0.5) * radius * 0.95;
-    const quad = new THREE.PlaneGeometry(size, size * 0.8);
-    quad.rotateZ(random() * 6.3);
-    // Most lie nearly flat; every third stands up to give the pad a side.
-    let tilt = -Math.PI / 2 + (random() - 0.5) * 0.9;
-    if (card % 3 === 0) {
-      tilt = -0.35 - random() * 0.5;
-      quad.scale(1, 0.62, 1);
+// Frees `textures` with the material that uses them. The scene's own clean-up
+// only finds a material's `map`, not what a shader was given.
+function freeWith(material, textures) {
+  material.addEventListener("dispose", () => {
+    for (const texture of textures) {
+      texture.dispose();
     }
-    quad.rotateX(tilt);
-    quad.rotateY(random() * 6.3);
-    quad.translate(centre.x + Math.cos(heading) * reach, centre.y + rise, centre.z + Math.sin(heading) * reach);
-    const normals = quad.getAttribute("normal");
-    const colours = new Float32Array(12);
-    const shade = 0.8 + 0.5 * (rise / (radius * 0.3)) + random() * 0.16;
-    for (let corner = 0; corner < 4; corner += 1) {
-      // Normals lean out and up, so the pad is lit as one soft dome.
-      normals.setXYZ(corner, Math.cos(heading) * 0.5 * (reach / radius), 0.86, Math.sin(heading) * 0.5 * (reach / radius));
-      colours[corner * 3] = shade;
-      colours[corner * 3 + 1] = shade;
-      colours[corner * 3 + 2] = shade;
-    }
-    quad.setAttribute("color", new THREE.BufferAttribute(colours, 3));
-    cards.push(quad);
-  }
-}
-
-// A curve through points given as [x, y, z] rows.
-function curveThrough(THREE, rows) {
-  const points = [];
-  for (const row of rows) {
-    points.push(new THREE.Vector3(row[0], row[1], row[2]));
-  }
-  return new THREE.CatmullRomCurve3(points);
-}
-
-// One wind-swept tree about 7 m tall, rooted at the origin and streaming
-// toward -x. The trunk is three strands wound round `trunkRows`; `limbs` is
-// how many boughs leave it. Returns { crown, wood }.
-function makeWindTree(THREE, random, quality, trunkRows, limbs) {
-  const wood = [];
-  const cards = [];
-  const spine = curveThrough(THREE, trunkRows);
-  const strandSteps = countFor(quality, 20, 14, 9);
-  const roundSteps = countFor(quality, 7, 6, 5);
-  const strandCount = countFor(quality, 3, 3, 2);
-  const centre = new THREE.Vector3();
-  for (let strand = 0; strand < strandCount; strand += 1) {
-    const rows = [];
-    for (let step = 0; step <= 10; step += 1) {
-      const along = step / 10;
-      spine.getPointAt(along, centre);
-      const turn = along * 6.5 + (strand / strandCount) * Math.PI * 2;
-      // Wide apart at the root and again near the crown, tight between.
-      const spread = 0.3 + 0.5 * Math.pow(1 - along, 4) + 0.12 * Math.sin(along * 9 + strand * 2);
-      rows.push([centre.x + Math.cos(turn) * spread, centre.y + Math.sin(turn) * spread * 0.35, centre.z + Math.sin(turn) * spread]);
-    }
-    wood.push(taperedTube(THREE, curveThrough(THREE, rows), strandSteps, roundSteps, 0.44 - strand * 0.05, 0.13));
-  }
-  // Roots, gripping the rock and hanging down its face.
-  for (let root = 0; root < 7; root += 1) {
-    const heading = root * 0.9 + random() * 0.4;
-    const reach = 0.9 + random() * 1.0;
-    wood.push(taperedTube(THREE, curveThrough(THREE, [
-      [Math.cos(heading) * 0.3, 0.8, Math.sin(heading) * 0.3],
-      [Math.cos(heading) * reach * 0.6, 0.3, Math.sin(heading) * reach * 0.6],
-      [Math.cos(heading + 0.25) * reach, -0.3, Math.sin(heading + 0.25) * reach],
-      [Math.cos(heading + 0.1) * reach * 1.12, -2.2, Math.sin(heading + 0.1) * reach * 1.12],
-    ]), countFor(quality, 7, 6, 4), countFor(quality, 5, 5, 4), 0.24, 0.05));
-  }
-  const padCards = countFor(quality, 15, 12, 9);
-  for (let limb = 0; limb < limbs; limb += 1) {
-    const along = 0.36 + 0.62 * (limb / (limbs - 1));
-    const start = spine.getPointAt(along);
-    // Boughs fan to both sides and are all combed back by the wind.
-    let side = 1;
-    if (limb % 2 === 1) {
-      side = -1;
-    }
-    const reach = 2.3 + random() * 1.9;
-    const sideways = side * (0.35 + random() * 0.75) * reach * 0.62;
-    const rise = 0.3 + random() * 1.5;
-    const downwind = -reach * (0.55 + random() * 0.4);
-    const end = [start.x + downwind, start.y + rise, start.z + sideways];
-    const bough = curveThrough(THREE, [
-      [start.x, start.y, start.z],
-      [start.x + downwind * 0.18 + 0.25, start.y + rise * 0.75, start.z + sideways * 0.3],
-      [start.x + downwind * 0.55, start.y + rise * 0.45, start.z + sideways * 0.75],
-      end,
-    ]);
-    wood.push(taperedTube(THREE, bough, countFor(quality, 9, 7, 5), countFor(quality, 6, 5, 4), 0.2, 0.045));
-    addLeafPad(THREE, random, cards, new THREE.Vector3(end[0], end[1] + 0.18, end[2]), 1.0 + random() * 0.5, padCards);
-    // Twigs off each bough, most with a smaller pad, some bare.
-    for (let twig = 0; twig < countFor(quality, 4, 4, 3); twig += 1) {
-      const from = bough.getPointAt(0.4 + twig * 0.16);
-      const lean = (random() - 0.5) * 2.0;
-      const length = 0.9 + random() * 1.0;
-      const tip = [from.x - length * (0.5 + random() * 0.6), from.y + 0.1 + random() * 0.8, from.z + lean];
-      wood.push(taperedTube(THREE, curveThrough(THREE, [
-        [from.x, from.y, from.z],
-        [from.x - length * 0.25, from.y + 0.3, from.z + lean * 0.6],
-        tip,
-      ]), countFor(quality, 4, 4, 2), 3, 0.06, 0.012));
-      if (twig < 3) {
-        addLeafPad(THREE, random, cards, new THREE.Vector3(tip[0], tip[1] + 0.1, tip[2]), 0.6 + random() * 0.4, Math.round(padCards * 0.6));
-      }
-    }
-  }
-  const joinedWood = joinGeometries(THREE, wood);
-  shadeByHeight(THREE, joinedWood, "#a08474", "#ecd2bc", -1, 4.5);
-  return { crown: joinGeometries(THREE, cards), wood: joinedWood };
+  });
 }
 
 // The leaf cards' material: lit by the pad's own dome normals whichever side
 // of a card is seen (a card turned away would otherwise go black).
 function makeLeafMaterial(THREE, texture, sway, cacheName) {
-  const material = makeCardMaterial(THREE, texture, sway, 0.012, cacheName);
+  const material = makeCardMaterial(THREE, texture, sway, 0.006, cacheName);
+  // Soft edges to the leaves where the picture has several samples a pixel.
+  material.alphaToCoverage = true;
+  // Low, so crowns stay full when the picture is drawn small.
+  material.alphaTest = 0.2;
   const earlier = material.onBeforeCompile;
   material.onBeforeCompile = function keepNormals(shader, renderer) {
     earlier.call(material, shader, renderer);
@@ -364,445 +325,887 @@ function makeLeafMaterial(THREE, texture, sway, cacheName) {
   return material;
 }
 
-// The trees on the boulders, in three shapes, each at its place in `seats`,
-// with dry grass round its foot.
-function addTrees(THREE, context, mist, seats) {
-  const { group, random, quality, kit, sway } = context;
-  const leaves = kit.foliageCard(LEAF_COLOURS, 71);
-  const crownMaterial = sinkInMist(makeLeafMaterial(THREE, leaves, sway, "bay-crown"), mist);
-  const woodMaterial = sinkInMist(addSway(new THREE.MeshLambertMaterial({ color: "#ffffff", vertexColors: true }), sway, 0.004, "bay-wood"), mist);
-  for (let shape = 0; shape < TREE_SHAPES.length; shape += 1) {
-    const tree = makeWindTree(THREE, random, quality, TREE_SHAPES[shape].rows, TREE_SHAPES[shape].limbs);
-    const items = [];
-    for (let index = 0; index < BOULDERS.length; index += 1) {
-      if (BOULDERS[index].tree === shape) {
-        items.push({ x: seats[index].x, y: seats[index].y, z: seats[index].z, scale: BOULDERS[index].treeSize, rotation: (random() - 0.5) * 0.5, colour: shadeColour(THREE, 0.9 + random() * 0.2) });
-      }
-    }
-    const crown = placeMany(THREE, group, tree.crown, crownMaterial, items);
-    const wood = placeMany(THREE, group, tree.wood, woodMaterial, items);
-    crown.castShadow = true;
-    wood.castShadow = true;
-    wood.receiveShadow = true;
+// The three boulders with their trees, the pyramid rock and the pale boulder,
+// and the grass at the trees' feet. Returns the grass's material, which glows
+// with the sun.
+function addHeroes(THREE, context, mist, leafMap) {
+  const { group, quality, textures, wetness, sway, random } = context;
+  const rockMap = paintRockTexture(THREE, countFor(quality, 1024, 512, 256));
+  const lightSheet = paintStoneSheet(THREE, DRAWN_STONES, countFor(quality, 2048, 1024, 512));
+  const stone = makeStoneMaterial(THREE, { map: rockMap, mossMap: textures.moss, mossAmount: 0.05, mossStart: 0.85, scale: 0.3, strata: 0, wetBand: 0.6, colour: "#ffffff", roughness: 0.95, isLow: quality === "low" }, wetness);
+  stone.material.vertexColors = true;
+  stone.material.color.setRGB(0.87, 0.78, 0.64);
+  // The shaded faces are warm violet, not blue.
+  stone.material.emissive.setRGB(0.006, 0.004, 0.008);
+  addPaintedLight(stone.material, lightSheet);
+  freeWith(stone.material, [rockMap, lightSheet]);
+  sinkInMist(stone.material, mist);
+  const rocks = new THREE.Mesh(joinGeometries(THREE, makeStones(THREE, countFor(quality, 8, 7, 5))), stone.material);
+  rocks.castShadow = true;
+  rocks.receiveShadow = true;
+  group.add(rocks);
+
+  const counts = treeCounts(quality);
+  const wood = [];
+  const crowns = [];
+  const trees = [[LEFT_TREE, LEFT_FRAME, [1.12, 1.1, 1.05]], [MIDDLE_TREE, MIDDLE_FRAME, [0.92, 0.94, 0.86]], [RIGHT_TREE, RIGHT_FRAME, [0.55, 0.47, 0.34]]];
+  for (const row of trees) {
+    const tree = makeDrawnTree(THREE, row[0], row[1], counts, random);
+    wood.push(tintGeometry(tree.wood, row[2]));
+    crowns.push(tintGeometry(tree.crown, row[2]));
   }
-  const tuft = makeTuftGeometry(THREE, random, { bladeCount: 9, height: 1, width: 0.08, spread: 0.2, lean: 0.95, baseColour: "#a07c50", tipColour: "#ecd09a" });
+  const woodMaterial = sinkInMist(new THREE.MeshLambertMaterial({ map: paintBarkTexture(THREE, countFor(quality, 512, 256, 128)), vertexColors: true }), mist);
+  woodMaterial.color.setRGB(1.7, 1.55, 1.4);
+  const crownMaterial = sinkInMist(makeLeafMaterial(THREE, leafMap, null, "bay-crown"), mist);
+  const woodMesh = new THREE.Mesh(joinGeometries(THREE, wood), woodMaterial);
+  const crownMesh = new THREE.Mesh(joinGeometries(THREE, crowns), crownMaterial);
+  for (const mesh of [woodMesh, crownMesh]) {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  // Yellow-green grass: on the big boulder's ledge, and round the root of the
+  // middle tree. Each row is [frame, across, down, out, size, how many].
+  const tuft = makeTuftGeometry(THREE, random, { bladeCount: 11, height: 1, width: 0.05, spread: 0.18, lean: 0.95, baseColour: "#6e6428", tipColour: "#ead774" });
   const tufts = [];
-  for (const seat of seats) {
-    for (let index = 0; index < countFor(quality, 9, 6, 3); index += 1) {
-      const heading = random() * Math.PI * 2;
-      const reach = 0.5 + random() * 0.7;
-      tufts.push({ x: seat.x + Math.cos(heading) * reach, y: seat.y + 0.12, z: seat.z + Math.sin(heading) * reach, scale: 0.7 + random() * 0.5, rotation: random() * 6.3 });
+  const patches = [
+    [LEFT_FRAME, 285, 762, 95, 0.7, 13], [LEFT_FRAME, 145, 792, 160, 0.75, 9], [LEFT_FRAME, 330, 750, 40, 0.55, 6],
+    [MIDDLE_FRAME, 1612, 893, 40, 1.2, 9], [MIDDLE_FRAME, 1552, 884, 60, 0.75, 7], [RIGHT_FRAME, 2455, 1082, 120, 0.6, 6],
+  ];
+  for (const patch of patches) {
+    for (let blade = 0; blade < countFor(quality, patch[5], patch[5], 4); blade += 1) {
+      const spot = placeInFrame(THREE, patch[0], [patch[1] + (random() - 0.5) * patch[5] * 9, patch[2] + 4, patch[3] + (random() - 0.5) * 50]);
+      tufts.push({ x: spot.x, y: spot.y, z: spot.z, scale: patch[4] * (0.6 + random() * 0.6), rotation: random() * 6.3 });
     }
   }
-  placeMany(THREE, group, tuft, makeGrassMaterial(THREE, sway, 0.06, "grass"), tufts);
+  const grass = makeGrassMaterial(THREE, sway, 0.06, "grass");
+  // The low sun shines through the blades.
+  grass.emissive.set("#75601a");
+  placeMany(THREE, group, tuft, grass, tufts);
+  return grass;
 }
 
 /* ------------------------------------------------------------------ */
 /* Far away                                                             */
 /* ------------------------------------------------------------------ */
 
-// The outline of a pointed arch as [x, y] pairs, from its left foot up to
-// the tip and down to its right foot. `halfWidth` is at the widest, a little
-// above the foot; `tipX` pushes the tip to one side.
-function pointedOutline(halfWidth, height, footY, tipX) {
-  const left = [];
-  const right = [];
-  const steps = 16;
-  for (let step = 0; step <= steps; step += 1) {
-    const along = step / steps;
-    const across = halfWidth * (1 - Math.pow(along, 2.3)) * (0.86 + 0.14 * smoothStep(0, 0.3, along));
-    const middle = tipX * along * along;
-    const pointY = footY + (height - footY) * along;
-    left.push([middle - across, pointY]);
-    if (step < steps) {
-      right.unshift([middle + across, pointY]);
-    }
-  }
-  return left.concat(right);
+// Small pointed rocks fading in the mist: x, z and size.
+const FAR_POINTS = [[-6.4, -50, 1.25], [-0.4, -47, 0.85], [36, -52, 1], [-10.4, -52, 0.6], [3.4, -54, 0.5]];
+
+// How high the crest of the far hill on the left is, `across` it from 0 to 1.
+function leftHillCrest(across) {
+  return 12 * Math.pow(Math.max(0, 1 - across), 0.95) * smoothStep(-0.12, 0.4, across);
 }
 
-// A flat piece of the spire: the `outline` cut out `depth` metres thick with
-// soft edges, less the `holes` (more outlines), all of it one grey `shade`.
-function spirePiece(THREE, outline, holes, depth, shade) {
-  const shape = shapeThrough(THREE, outline);
-  for (const hole of holes) {
-    shape.holes.push(shapeThrough(THREE, hole));
+// The far hill on the left: highest behind the big boulder, then a long
+// uneven slope falling to the right.
+function makeLeftHill(THREE, detail) {
+  const geometry = new THREE.PlaneGeometry(1, 1, detail * 4, detail);
+  const position = geometry.getAttribute("position");
+  const colours = new Float32Array(position.count * 3);
+  for (let index = 0; index < position.count; index += 1) {
+    const across = position.getX(index) + 0.5;
+    const up = position.getY(index) + 0.5;
+    const lump = fractalNoise(across * 9 + 4, up * 3 + 4, 31, 4) - 0.5;
+    const crest = leftHillCrest(across) + lump * 2.6;
+    position.setXYZ(index, -47 + across * 27 + lump, crest * up - 0.6, -92 - up * 7 + lump * 5);
+    const light = 0.6 + 0.5 * up + lump * 1.5;
+    colours[index * 3] = light * 0.42;
+    colours[index * 3 + 1] = light * 0.42;
+    colours[index * 3 + 2] = light * 0.24;
   }
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.3, bevelSegments: 1, curveSegments: 1 });
-  geometry.translate(0, 0, -depth / 2);
-  const colours = new Float32Array(geometry.getAttribute("position").count * 3).fill(shade);
   geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+  geometry.computeVertexNormals();
   return geometry;
 }
 
-// A closed shape through [x, y] pairs.
-function shapeThrough(THREE, outline) {
-  const shape = new THREE.Shape();
-  shape.moveTo(outline[0][0], outline[0][1]);
-  for (const point of outline.slice(1)) {
-    shape.lineTo(point[0], point[1]);
+// The far cliff on the right: a block with a steep left side and a flat top.
+function makeRightCliff(THREE, detail) {
+  const geometry = new THREE.PlaneGeometry(1, 1, detail * 3, detail);
+  const position = geometry.getAttribute("position");
+  const colours = new Float32Array(position.count * 3);
+  for (let index = 0; index < position.count; index += 1) {
+    const across = position.getX(index) + 0.5;
+    const up = position.getY(index) + 0.5;
+    const lump = fractalNoise(across * 8 + 2, up * 2 + 2, 37, 4) - 0.5;
+    const crest = 9 * smoothStep(-0.02, 0.05, across) + lump * 3.4;
+    position.setXYZ(index, 63 + across * 30 + lump * 2, crest * up - 0.6, -86 - up * 4 + lump * 4);
+    const light = 0.7 + lump * 1.3;
+    colours[index * 3] = light * 0.66;
+    colours[index * 3 + 1] = light * 0.4;
+    colours[index * 3 + 2] = light * 0.32;
   }
-  shape.closePath();
-  return shape;
+  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
-// The points of a circle as [x, y] pairs.
-function circleOutline(centreX, centreY, radius, count) {
-  const points = [];
-  for (let index = 0; index < count; index += 1) {
-    const angle = (index / count) * Math.PI * 2;
-    points.push([centreX + Math.cos(angle) * radius, centreY + Math.sin(angle) * radius]);
-  }
-  return points;
-}
-
-// The Awoken spire far across the bay: tall pointed shells one inside
-// another round a great ring window, and a low arcade running off to the
-// left. Pale with distance, its foot lost in the mist.
-function addSpire(THREE, context, mist) {
-  const { group } = context;
-  const parts = [];
-  parts.push(spirePiece(THREE, pointedOutline(10, 38, -4, 1.6), [pointedOutline(7.4, 33, -3.4, 1.3)], 5, 1));
-  const behind = spirePiece(THREE, pointedOutline(9, 34.5, -4, 1), [pointedOutline(7.2, 30.5, -3.4, 0.8)], 5, 0.8);
-  behind.translate(-4.2, 0, -6.2);
-  parts.push(behind);
-  const inner = spirePiece(THREE, pointedOutline(6.4, 28, -4, 1), [circleOutline(0.3, 15.5, 3.5, 24), pointedOutline(1.3, 8.5, -3.4, 0)], 2.4, 0.66);
-  inner.translate(0.3, 0, -0.8);
-  parts.push(inner);
-  for (const ring of [[3.9, 0.42, 0.95], [2.5, 0.2, 0.8]]) {
-    const band = new THREE.TorusGeometry(ring[0], ring[1], 6, 32);
-    band.translate(0.6, 15.5, 0.2);
-    band.setAttribute("color", new THREE.BufferAttribute(new Float32Array(band.getAttribute("position").count * 3).fill(ring[2]), 3));
-    parts.push(band);
-  }
-  const arcade = spirePiece(THREE, pointedOutline(11, 18, -4, 7), [pointedOutline(1.5, 8.6, -3.4, 0.3).map(shiftBy(-4.6)), pointedOutline(1.8, 12, -3.4, 0.4).map(shiftBy(0)), pointedOutline(1.8, 14, -3.4, 0.4).map(shiftBy(4.8))], 3, 0.9);
-  arcade.translate(-17, 0, -2);
-  parts.push(arcade);
-  const metal = landmarkMaterial(THREE, context, { color: "#c0bfd4", roughness: 0.55, metalness: 0.1, vertexColors: true }, 0.6);
-  sinkInMist(metal, { top: { value: 15 }, colour: mist.colour });
-  const spire = new THREE.Mesh(joinGeometries(THREE, parts), metal);
-  spire.position.set(-19, WATER_LEVEL, -145);
-  spire.rotation.y = 0.3;
-  group.add(spire);
-  // The small teal lights round the window and down the seam.
-  const lights = [];
-  for (const point of circleOutline(0.6, 15.5, 3.2, 14).concat([[0.7, 10.6], [0.7, 21.2], [0.8, 23], [0.9, 24.8]])) {
-    const light = new THREE.CircleGeometry(0.24, 6);
-    light.translate(point[0], point[1], 0.75);
-    lights.push(light);
-  }
-  const lit = new THREE.Mesh(joinGeometries(THREE, lights), new THREE.MeshBasicMaterial({ color: "#8fd8dc", fog: false }));
-  lit.position.copy(spire.position);
-  lit.rotation.copy(spire.rotation);
-  group.add(lit);
-}
-
-// Returns a function that moves an [x, y] pair sideways, for Array.map.
-function shiftBy(distance) {
-  return function shift(point) {
-    return [point[0] + distance, point[1]];
-  };
-}
-
-// Far boulders with small trees on them, and the ridges fading out behind.
-function addFarShore(THREE, context, mist) {
-  const { group, settings, random, quality, textures, wetness, kit, hazeUniforms } = context;
+// Everything lost in the mist behind the boulders: a hill with trees on the
+// left, a cliff with trees on the right, and small pointed rocks.
+function addFarThings(THREE, context, mist, leafMap) {
+  const { group, settings, random, quality, hazeUniforms } = context;
   const haze = { value: settings.landmarkHaze };
   hazeUniforms.push({ uniform: haze, base: settings.landmarkHaze });
-  const farStone = makeStoneMaterial(THREE, { map: textures.rock, mossMap: textures.moss, mossAmount: 0.3, mossStart: 0.7, scale: 0.05, strata: 0, wetBand: 0, colour: "#e6dcec", roughness: 0.95, isLow: true }, wetness);
-  capFog(sinkInMist(farStone.material, { top: { value: 13 }, colour: mist.colour }), haze);
-  const geometry = makeBoulderGeometry(THREE, BOULDER_FACES[1], 263, countFor(quality, 32, 26, 18), countFor(quality, 18, 14, 10));
-  const top = rootSpot(geometry);
-  // x, z, half width, height, turn, tree size (0 for none).
-  const places = [[9, -128, 9, 11, 0.2, 1.3], [64, -120, 17, 23, -0.2, 1.8], [90, -132, 15, 17, 0.6, 1.6], [-70, -110, 15, 20, 0.3, 1.8], [-100, -128, 19, 27, -0.4, 2], [36, -140, 10, 8, 2.8, 0]];
-  const boulders = [];
-  const farTrees = [];
-  for (const place of places) {
-    boulders.push({ x: place[0], y: WATER_LEVEL - 0.5, z: place[1], sx: place[2], sy: place[3], sz: place[2] * 0.8, rotation: place[4] });
-    if (place[5] > 0) {
-      const cosine = Math.cos(place[4]);
-      const sine = Math.sin(place[4]);
-      const across = top.x * place[2];
-      const deep = top.z * place[2] * 0.8;
-      farTrees.push({ x: place[0] + across * cosine + deep * sine, y: WATER_LEVEL - 0.5 + top.y * place[3] - 0.35 * place[5], z: place[1] + deep * cosine - across * sine, scale: place[5], rotation: (random() - 0.5) * 0.6 });
-    }
+  const land = [makeLeftHill(THREE, countFor(quality, 12, 9, 6)), makeRightCliff(THREE, countFor(quality, 10, 8, 5))];
+  for (const row of FAR_POINTS) {
+    const point = makeDrawnStone(THREE, PYRAMID_ROCK, { x: row[0], y: -0.3, z: row[1], across: 1880, down: 1110, size: 0.0231 * row[2] }, countFor(quality, 5, 4, 3), 0.25, 461);
+    // Rosy ghosts, paler than the stone near by.
+    land.push(tintGeometry(point, [0.62, 0.5, 0.6]));
   }
-  placeMany(THREE, group, geometry, farStone.material, boulders);
-  const tree = makeWindTree(THREE, random, "low", TREE_SHAPES[0].rows, 7);
-  const farLeaves = capFog(makeLeafMaterial(THREE, kit.foliageCard(LEAF_COLOURS, 72), context.sway, "bay-far-crown"), haze);
-  const farWood = capFog(new THREE.MeshLambertMaterial({ color: "#8f7f88", vertexColors: true }), haze);
-  placeMany(THREE, group, tree.crown, farLeaves, farTrees);
-  placeMany(THREE, group, tree.wood, farWood, farTrees);
-  addRidges(THREE, context, "#7d7fa0", [
-    { x: 40, y: -4, z: -170, width: 520, baseHeight: 4, amplitude: 44, treeLine: 0.7, haze: 0.8 },
-    { x: -30, y: -4, z: -230, width: 680, baseHeight: 12, amplitude: 76, treeLine: 0.5, haze: 0.9 },
-  ]);
+  const landMaterial = capFog(sinkInMist(new THREE.MeshLambertMaterial({ color: "#c8a496", vertexColors: true }), mist), haze);
+  group.add(new THREE.Mesh(joinGeometries(THREE, land), landMaterial));
+
+  // The trees on the hill and the cliff: x, y, z and size.
+  const places = [
+    [-45.6, leftHillCrest(0.052) - 0.6, -101, 0.05], [-43, leftHillCrest(0.148) - 0.6, -101, 0.056], [-41, leftHillCrest(0.222) - 0.6, -101, 0.046], [-38.4, leftHillCrest(0.319) - 0.6, -101, 0.066], [-40, leftHillCrest(0.259) - 0.6, -101, 0.044], [-36.6, leftHillCrest(0.385) - 0.6, -101, 0.04],
+    [68, 7.2, -92, 0.047], [72, 7.8, -92, 0.058], [76, 7.6, -92, 0.045], [70, 6.4, -92, 0.04],
+  ];
+  const counts = { along: 2, around: 4, twigAlong: 2, twigs: countFor(quality, 2, 1, 0), forks: 0, cards: countFor(quality, 20, 12, 8) };
+  const wood = [];
+  const crowns = [];
+  for (const place of places) {
+    const tree = makeDrawnTree(THREE, FAR_TREE, { x: place[0], y: place[1], z: place[2], across: 0, down: 0, size: place[3] }, counts, random);
+    wood.push(tree.wood);
+    // Grey-green on the left, warmer in the sun on the right.
+    let tint = [0.52, 0.58, 0.36];
+    if (place[0] > 0) {
+      tint = [0.86, 0.62, 0.36];
+    }
+    crowns.push(tintGeometry(tree.crown, tint));
+  }
+  const farWood = capFog(new THREE.MeshLambertMaterial({ color: "#8a5a40", vertexColors: true }), haze);
+  const farLeaves = capFog(makeLeafMaterial(THREE, leafMap, null, "bay-far-crown"), haze);
+  group.add(new THREE.Mesh(joinGeometries(THREE, wood), farWood));
+  group.add(new THREE.Mesh(joinGeometries(THREE, crowns), farLeaves));
+}
+
+// What shows of the Awoken spire: one curved edge of its shell in the pink haze
+// at the right edge of the view, clear at its foot and further in. Returns its
+// material, which goes with the sun.
+function addShellFragment(THREE, context) {
+  const geometry = new THREE.PlaneGeometry(1, 1, 14, 22);
+  const position = geometry.getAttribute("position");
+  const colours = new Float32Array(position.count * 4).fill(1);
+  for (let index = 0; index < position.count; index += 1) {
+    const inward = position.getX(index) + 0.5;
+    const up = position.getY(index) + 0.5;
+    // The outer edge bows out to the left and closes in toward the tip.
+    const edge = 118 + 30 * Math.pow(up, 2.4) - 6 * Math.sin(up * 3.1);
+    position.setXYZ(index, edge + inward * 46, 8 + up * 62, -120);
+    colours[index * 4 + 3] = smoothStep(0, 0.09, inward) * (1 - 0.75 * smoothStep(0.1, 0.8, inward)) * smoothStep(0, 0.3, up);
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 4));
+  const { settings } = context;
+  const shown = new THREE.Color("#b594a4");
+  const drawn = pondColourFor([shown.r, shown.g, shown.b], settings.toneMapping, settings.exposure);
+  const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, vertexColors: true, opacity: SHELL_OPACITY });
+  material.color.setRGB(drawn[0], drawn[1], drawn[2]);
+  const shell = new THREE.Mesh(geometry, material);
+  shell.renderOrder = 0.5;
+  context.group.add(shell);
+  return material;
 }
 
 /* ------------------------------------------------------------------ */
 /* Mist                                                                 */
 /* ------------------------------------------------------------------ */
 
-// Banks of mist: upright sheets one behind another across the lake, thick
-// at the water and frayed on top, drifting at their own pace. Returns the
+// Banks of mist: upright sheets one behind another across the flat, thick
+// at the ground and frayed on top, drifting at their own pace. Returns the
 // list the animation moves.
 function addMistBanks(THREE, context, mist) {
   const { group, kit, settings, quality } = context;
   const rows = [
-    { z: -26, height: 2.2, opacity: 0.5, speed: 0.5 },
-    { z: -37.5, height: 4.4, opacity: 0.95, speed: -0.35 },
-    { z: -50, height: 7, opacity: 1.5, speed: 0.4 },
-    { z: -82, height: 12, opacity: 1.6, speed: -0.25 },
-    { z: -106, height: 17, opacity: 1.7, speed: 0.2 },
+    { z: -47, height: 6.5, opacity: 1.15, speed: -0.35 },
+    { z: -66, height: 6.5, opacity: 1.1, speed: 0.4 },
+    { z: -80, height: 9.5, opacity: 1.2, speed: -0.25 },
   ];
   const texture = kit.mist(settings.seed + 2);
   const banks = [];
   for (let index = 0; index < rows.length; index += 1) {
-    // Low quality does without the nearest and the farthest: they cover
-    // much of the screen, and the ones between do most of the hiding.
-    if (quality === "low" && (index === 0 || index === rows.length - 1)) {
+    // Low quality does without the middle one: they cover much of the
+    // screen, and the others do most of the hiding.
+    if (quality === "low" && index === 1) {
       continue;
     }
     const row = rows[index];
-    const width = -row.z * 3.4 + 40;
-    const geometry = new THREE.PlaneGeometry(width, row.height, 32, 6);
+    const width = -row.z * 2.6 + 40;
+    const geometry = new THREE.PlaneGeometry(width, row.height, 40, 6);
     const position = geometry.getAttribute("position");
     const uv = geometry.getAttribute("uv");
     const colours = new Float32Array(position.count * 4);
     for (let corner = 0; corner < position.count; corner += 1) {
       const up = position.getY(corner) / row.height + 0.5;
       const across = position.getX(corner);
-      const crest = 0.62 + 0.38 * fractalNoise(across * 0.07 + 30, index * 5 + 3, settings.seed + 31, 2) * 1.6;
-      const fade = Math.max(0, 1 - up / crest);
+      const crest = 0.55 + 0.7 * fractalNoise(across * 0.06 + 30, index * 5 + 3, settings.seed + 31, 2);
+      // Thin in front of the far cliff on the right, whose top stands clear.
+      const clear = 1 - 0.75 * smoothStep(-row.z * 0.45, -row.z * 0.68, across) * smoothStep(0.05, 0.4, up);
+      const fade = smoothStep(0, 0.95, Math.max(0, 1 - up / crest)) * clear;
       colours[corner * 4] = 1;
       colours[corner * 4 + 1] = 1;
       colours[corner * 4 + 2] = 1;
-      colours[corner * 4 + 3] = smoothStep(0, 0.95, fade);
+      colours[corner * 4 + 3] = fade;
       uv.setXY(corner, across / (row.height * 6) + index * 0.37, up * 0.5);
     }
     geometry.setAttribute("color", new THREE.BufferAttribute(colours, 4));
     const map = texture.clone();
-    const material = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: row.opacity, depthWrite: false, fog: false, vertexColors: true, side: THREE.DoubleSide });
+    const material = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: row.opacity, depthWrite: false, fog: false, vertexColors: true });
     material.color = mist.colour.value;
     const bank = new THREE.Mesh(geometry, material);
-    bank.position.set(0, WATER_LEVEL + row.height / 2 - 0.1, row.z);
+    bank.position.set(0, WATER_LEVEL + row.height / 2, row.z);
     // Far ones first, so the near ones lie over them.
     bank.renderOrder = 3 + (rows.length - index) * 0.1;
     group.add(bank);
     banks.push({ map, speed: row.speed });
   }
-  // A thin floor of mist lying on the far water, so the banks have no foot.
-  const depth = 120;
-  const floor = new THREE.PlaneGeometry(420, depth, 1, 6);
-  const along = floor.getAttribute("position");
-  const floorColours = new Float32Array(along.count * 4).fill(1);
-  for (let corner = 0; corner < along.count; corner += 1) {
-    floorColours[corner * 4 + 3] = smoothStep(0, 0.35, along.getY(corner) / depth + 0.5);
-  }
-  floor.setAttribute("color", new THREE.BufferAttribute(floorColours, 4));
-  floor.rotateX(-Math.PI / 2);
-  const floorMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, fog: false, vertexColors: true });
-  floorMaterial.color = mist.colour.value;
-  const floorMesh = new THREE.Mesh(floor, floorMaterial);
-  floorMesh.position.set(0, WATER_LEVEL + 0.12, -24 - depth / 2);
-  floorMesh.renderOrder = 2.5;
-  group.add(floorMesh);
   return banks;
 }
 
 /* ------------------------------------------------------------------ */
-/* The bank                                                             */
+/* Mud                                                                  */
 /* ------------------------------------------------------------------ */
 
-// Mud bars: long low backs of wet clay and broken stone lying in the water
-// beyond the play lane and to the sides.
-function addMudBars(THREE, context) {
-  const { group, random, quality, settings, textures, wetness } = context;
-  const clay = makeStoneMaterial(THREE, { map: textures.rock, mossMap: textures.moss, mossAmount: 0, mossStart: 0.9, scale: 0.5, strata: 0, wetBand: 1, colour: "#ffffff", roughness: 0.62, isLow: quality === "low" }, wetness);
-  const lump = makeBoulderGeometry(THREE, BOULDER_FACES[1], settings.seed + 21, countFor(quality, 12, 10, 7), countFor(quality, 7, 6, 5));
-  const items = [];
-  const bars = [[-9, -19.5, 7, 1.1], [9.5, -21, 8, 1.2], [-1, -26, 9, 1.3], [-19, -15, 6, 1.4], [20, -16, 7, 1.4], [-30, -24, 9, 1.6], [31, -26, 9, 1.6], [14, -31, 8, 1.2], [-13, -10, 3, 0.8], [14, -10, 3.4, 0.8]];
-  for (const bar of bars) {
-    const pieces = countFor(quality, 26, 18, 9);
-    for (let piece = 0; piece < pieces; piece += 1) {
-      const along = (random() * 2 - 1) * bar[2];
-      const taper = 1 - Math.abs(along) / bar[2];
-      const pointX = bar[0] + along;
-      const pointZ = bar[1] + (random() - 0.5) * bar[3] * 2 + along * 0.06;
-      if (isInPlayLane(pointX, pointZ)) {
-        continue;
-      }
-      const size = 0.22 + random() * random() * 1.1 * (0.3 + taper);
-      items.push({ x: pointX, y: WATER_LEVEL - size * 0.3, z: pointZ, sx: size * (1.3 + random() * 1.2), sy: size * (0.6 + random() * 0.7), sz: size * (0.8 + random() * 0.6), rotation: random() * 6.3, tiltX: (random() - 0.5) * 0.5, tiltZ: (random() - 0.5) * 0.5 });
-    }
-  }
-  const mesh = placeMany(THREE, group, lump, clay.material, items);
-  mesh.receiveShadow = true;
+// Where the sun reaches the ground, 0 to 1. Most of the flat lies in the
+// cliff's shadow; one torn strip of sun crosses it behind the pool, and one
+// with a hard edge lies on the spit at the left.
+function sunOnGround(x, z) {
+  const wander = (fractalNoise(x * 0.09 + 5, z * 0.12 + 5, 91, 3) - 0.5) * 5;
+  let sun = smoothStep(-26.9, -27.4, z + wander * 0.3) * (1 - smoothStep(33, 36, -z + wander));
+  sun = Math.max(sun, smoothStep(38.5, 39.5, -z + wander) * 0.7);
+  // The right-hand bank is always in the shade but for a few scraps.
+  sun = sun * (1 - smoothStep(13, 19, x + wander));
+  const spit = smoothStep(-12.5, -12.75, z + wander * 0.1) * (1 - smoothStep(15.2, 15.6, -z + wander * 0.2)) * (1 - smoothStep(-4.4, -3, x));
+  sun = Math.max(sun, spit);
+  const fine = fractalNoise(x * 0.8 + 3, z * 1.6 + 3, 92, 3);
+  // Scraps of sun catch the tops of the torn crusts on the right.
+  const top = crustHeight(x * 1.7, z * 1.7, 521);
+  const scraps = smoothStep(0.5, 0.56, fine) * smoothStep(0.62, 0.72, top) * smoothStep(8, 10, x) * smoothStep(-8, -11, z);
+  return Math.max(sun, scraps * 0.62);
 }
 
-// Paints the cracks of drying clay: a wrapped scatter of points, and dark
-// lines where two of them are equally near. Returns a canvas texture with
-// clear plates and dark cracks.
-function paintCracks(THREE, random, size) {
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const pen = canvas.getContext("2d");
-  const image = pen.createImageData(size, size);
-  const cells = 9;
-  const points = [];
-  for (let cell = 0; cell < cells * cells; cell += 1) {
-    points.push([(cell % cells) + 0.12 + random() * 0.76, Math.floor(cell / cells) + 0.12 + random() * 0.76]);
+// What to multiply the shared ground's colour by at a point: violet and dark
+// in the shade, warm in the sun.
+function groundLight(x, z) {
+  const sun = sunOnGround(x, z);
+  const mottle = 0.75 + 0.5 * fractalNoise(x * 0.7 + 3, z * 1.3 + 3, 93, 3);
+  const shade = [0.24, 0.22, 0.38];
+  const lit = [1.05, 0.93, 0.92];
+  const colour = [];
+  for (let part = 0; part < 3; part += 1) {
+    colour.push((shade[part] + (lit[part] - shade[part]) * sun) * mottle);
   }
-  for (let row = 0; row < size; row += 1) {
-    for (let column = 0; column < size; column += 1) {
-      // Bent a little, so the plates have crooked sides.
-      const bendX = 0.1 * Math.sin((row / size) * Math.PI * 14) + 0.05 * Math.sin((column / size) * Math.PI * 34);
-      const bendY = 0.1 * Math.sin((column / size) * Math.PI * 12) + 0.05 * Math.sin((row / size) * Math.PI * 30);
-      const across = (column / size) * cells + bendX;
-      const down = (row / size) * cells + bendY;
-      const homeX = Math.floor(across);
-      const homeY = Math.floor(down);
-      let nearest = 9;
-      let second = 9;
-      for (let stepY = -1; stepY <= 1; stepY += 1) {
-        for (let stepX = -1; stepX <= 1; stepX += 1) {
-          const cellX = homeX + stepX;
-          const cellY = homeY + stepY;
-          const wrappedX = (cellX + cells) % cells;
-          const wrappedY = (cellY + cells) % cells;
-          const point = points[wrappedY * cells + wrappedX];
-          const distance = Math.hypot(point[0] - wrappedX + cellX - across, point[1] - wrappedY + cellY - down);
-          if (distance < nearest) {
-            second = nearest;
-            nearest = distance;
-          } else if (distance < second) {
-            second = distance;
-          }
-        }
-      }
-      const gap = second - nearest;
-      const crack = 1 - smoothStep(0.025, 0.085, gap);
-      const lip = (1 - smoothStep(0.08, 0.2, gap)) * (1 - crack);
-      const index = (row * size + column) * 4;
-      // Dark in the crack, pale and faint on the curled lip beside it.
-      image.data[index] = 44 + 170 * lip;
-      image.data[index + 1] = 34 + 140 * lip;
-      image.data[index + 2] = 36 + 132 * lip;
-      image.data[index + 3] = Math.round(255 * Math.max(crack * 0.86, lip * 0.34));
-    }
-  }
-  pen.putImageData(image, 0, 0);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 4;
-  return texture;
+  return colour;
 }
 
-// The cracked clay: a skin laid just over the bank, clear but for the
-// cracks, fading out toward the wet sand and in patches.
-function addCrackedClay(THREE, context) {
-  const { group, random, quality, settings, terrain } = context;
-  const columns = countFor(quality, 90, 60, 40);
-  const rows = countFor(quality, 26, 18, 12);
+// The sheet of wet mud in front reaches past the edge of the picture from
+// every player's place along the shore (x -3.6 to 4.8), in a wide window too.
+const BANK_CENTRE_X = 0.6;
+
+// How far (metres) that sheet reaches to each side of its middle at a depth.
+function bankHalfWidth(z) {
+  return 5.4 - z * 1.42;
+}
+
+// Paints the light on the shared ground, and leaves out the parts of it that
+// no player's place shows: the pool's bed under the opaque water, the bank
+// under its sheet of wet mud, and land outside the view or behind the mist.
+function finishGround(context) {
+  const geometry = context.terrain.mesh.geometry;
+  const position = geometry.getAttribute("position");
+  const colours = geometry.getAttribute("color");
+  for (let index = 0; index < position.count; index += 1) {
+    const light = groundLight(position.getX(index), position.getZ(index));
+    colours.setXYZ(index, colours.getX(index) * light[0], colours.getY(index) * light[1], colours.getZ(index) * light[2]);
+  }
+  const groups = geometry.groups.slice();
+  const kept = [];
+  const counts = [];
+  for (const part of groups) {
+    const before = kept.length;
+    for (let corner = part.start; corner < part.start + part.count; corner += 3) {
+      const first = geometry.index.getX(corner);
+      const x = position.getX(first);
+      const z = position.getZ(first);
+      const isInView = Math.abs(x) < 12 - z * 1.4 && z > -78 && z < -1.2;
+      // The sheet of wet mud on the bank in front covers what lies under it.
+      const lowest = Math.min(position.getY(first), position.getY(geometry.index.getX(corner + 1)), position.getY(geometry.index.getX(corner + 2)));
+      let isUnderBank = lowest > -0.17;
+      for (let step = 0; step < 3; step += 1) {
+        const number = geometry.index.getX(corner + step);
+        const depth = position.getZ(number);
+        isUnderBank = isUnderBank && depth > -6 && Math.abs(position.getX(number) - BANK_CENTRE_X) < bankHalfWidth(depth) - 0.3;
+      }
+      const isBedHidden = part.materialIndex === 1 && z < -10.5;
+      if (isInView && !isBedHidden && !isUnderBank && !isUnderMud(geometry, corner)) {
+        kept.push(first, geometry.index.getX(corner + 1), geometry.index.getX(corner + 2));
+      }
+    }
+    counts.push([before, kept.length - before, part.materialIndex]);
+  }
+  geometry.setIndex(kept);
+  geometry.clearGroups();
+  for (const count of counts) {
+    geometry.addGroup(count[0], count[1], count[2]);
+  }
+}
+
+// The height of a torn crust of mud at a point, 0 to 1: thin plates lying
+// one over another, each with a sharp broken front and a gently sloping back.
+function crustHeight(x, z, seed) {
+  const bend = fractalNoise(x * 0.8 + 60, z * 0.8 + 60, seed + 3, 2) * 1.4;
+  const layers = fractalNoise(x * 0.34 + bend + 30, z * 0.75 - bend * 0.5 + 30, seed, 4) * 7;
+  const step = Math.floor(layers);
+  const along = layers - step;
+  const rough = fractalNoise(x * 3.1 + 80, z * 3.1 + 80, seed + 6, 3) - 0.5;
+  return (step + smoothStep(0, 0.22, along) - 0.35 * along) / 7 + rough * 0.12;
+}
+
+// The patches of torn mud: the box each covers (metres), its grid on high
+// quality, and `rise(x, z)`, how far its ground stands over the water there
+// (below 0 it is under water). `tall` is how thick its crusts are, `violet`
+// how blue its shade is (0 brown, 1 blue-violet), `grain` how small its torn
+// plates are, and `shards` how many loose torn slabs lie on it, from `small` to
+// `large` metres across. `crusted(x)`, if it has one, is 0 where the mud is
+// smooth sand and 1 where it is torn.
+const MUD_PATCHES = [
+  // The spit reaching in from the left: smooth pale sand, breaking into a
+  // heap of torn crusts that sinks into the water toward the right.
+  {
+    left: -18.5, right: -2.6, near: -10.6, far: -18, columns: 176, rows: 56, tall: 0.62, grain: 2.1, violet: 0.7, seed: 511, shards: 70, small: 0.12, large: 0.5,
+    rise(x, z) {
+      const middle = -14.1 + (fractalNoise(x * 0.5, 9, 513, 3) - 0.5) * 1.6;
+      const half = 0.75 + 1.5 * smoothStep(-6.5, -13, x) + (fractalNoise(x * 0.9, 4, 512, 4) - 0.5) * 2.4;
+      const reach = 0.36 - 0.3 * smoothStep(-8.4, -4.2, x);
+      return reach * smoothStep(0, 0.55, 1 - Math.abs(z - middle) / Math.max(0.3, half)) - 0.12;
+    },
+    crusted(x) {
+      return smoothStep(-11.6, -9.2, x + (fractalNoise(x * 0.6, 2, 514, 2) - 0.5) * 2);
+    },
+  },
+  // The bank on the right.
+  {
+    left: 6.6, right: 27, near: -2.2, far: -23.5, columns: 100, rows: 88, tall: 1, grain: 1.7, violet: 0.1, seed: 521, shards: 70, small: 0.12, large: 0.55,
+    rise(x, z) {
+      const edge = 8.4 + (fractalNoise(3, z * 0.35 + 9, 522, 4) - 0.5) * 6 + smoothStep(-12, -22, z) * 3;
+      return 0.6 * smoothStep(-1.2, 7, x - edge) - 0.16;
+    },
+  },
+  // The flat along the far side of the pool, all the way across; a dark
+  // tongue of it comes nearer on the left.
+  {
+    left: -31, right: 33, near: -17.4, far: -37, columns: 190, rows: 44, tall: 0.46, grain: 1.5, violet: 0.6, seed: 531, shards: 520, small: 0.16, large: 0.85,
+    rise(x, z) {
+      const edge = -26.8 + 4.6 * smoothStep(3, -11, x) + 3.4 * smoothStep(-8, -13, x) + (fractalNoise(x * 0.22 + 9, 2, 532, 4) - 0.5) * 3.4;
+      return 0.24 * smoothStep(-0.4, 1.6, edge - z) * (1 - smoothStep(33, 36.5, -z)) - 0.1;
+    },
+  },
+];
+
+// The shared ground takes the same mist as everything standing on it.
+function sinkGround(context, mist) {
+  const { material } = context.terrain.mesh;
+  let list = [material];
+  if (Array.isArray(material)) {
+    list = material;
+  }
+  for (const part of list) {
+    sinkInMist(part, mist);
+  }
+}
+
+// How torn the mud of a patch is at a point, 0 (smooth sand) to 1.
+function crustShare(patch, x) {
+  if (patch.crusted === undefined) {
+    return 1;
+  }
+  return patch.crusted(x);
+}
+
+// How high the mud's own surface is at a point of a patch (metres).
+function mudHeight(patch, x, z) {
+  const rise = patch.rise(x, z);
+  const crust = (crustHeight(x * patch.grain, z * patch.grain, patch.seed) - 0.42) * patch.tall;
+  return WATER_LEVEL + rise + crust * smoothStep(-0.14, 0.12, rise) * crustShare(patch, x);
+}
+
+// Whether the torn mud lies over all of a triangle of the shared ground, which
+// starts at `corner` in its index.
+function isUnderMud(geometry, corner) {
+  const position = geometry.getAttribute("position");
+  for (const patch of MUD_PATCHES) {
+    let count = 0;
+    for (let step = 0; step < 3; step += 1) {
+      const number = geometry.index.getX(corner + step);
+      const x = position.getX(number);
+      const z = position.getZ(number);
+      const isInside = x > patch.left && x < patch.right && z < patch.near && z > patch.far;
+      let height = -10;
+      if (isInside) {
+        height = mudHeight(patch, x, z);
+      }
+      if (height > WATER_LEVEL && height > position.getY(number) + 0.05) {
+        count += 1;
+      }
+    }
+    if (count === 3) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// One patch of torn mud as a grid of points. The colours are not colours but
+// what the mud's shader needs: how light the point is, how much sun it gets
+// and how violet its shade is.
+function makeMudPatch(THREE, patch, share) {
+  const geometry = new THREE.PlaneGeometry(1, 1, Math.round(patch.columns * share), Math.round(patch.rows * share));
+  const position = geometry.getAttribute("position");
+  const colours = new Float32Array(position.count * 3);
+  for (let index = 0; index < position.count; index += 1) {
+    const x = patch.left + (position.getX(index) + 0.5) * (patch.right - patch.left);
+    const z = patch.near + (position.getY(index) + 0.5) * (patch.far - patch.near);
+    const height = mudHeight(patch, x, z);
+    position.setXYZ(index, x, height, z);
+    const damp = 0.55 + 0.45 * smoothStep(0.02, 0.16, height - WATER_LEVEL);
+    const torn = crustShare(patch, x);
+    const light = damp * (1.15 + (0.6 * crustHeight(x * patch.grain, z * patch.grain, patch.seed) - 0.45) * torn);
+    colours[index * 3] = light;
+    colours[index * 3 + 1] = light * sunOnGround(x, z);
+    colours[index * 3 + 2] = light * patch.violet;
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+  // What lies wholly under the water is never seen.
+  const kept = [];
+  for (let corner = 0; corner < geometry.index.count; corner += 3) {
+    const numbers = [geometry.index.getX(corner), geometry.index.getX(corner + 1), geometry.index.getX(corner + 2)];
+    if (Math.max(position.getY(numbers[0]), position.getY(numbers[1]), position.getY(numbers[2])) > WATER_LEVEL - 0.04) {
+      kept.push(numbers[0], numbers[1], numbers[2]);
+    }
+  }
+  geometry.setIndex(kept);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// Turns a colour as it should look on the screen into the one to draw.
+function drawnColour(THREE, settings, hex) {
+  const shown = new THREE.Color(hex);
+  const drawn = pondColourFor([shown.r, shown.g, shown.b], settings.toneMapping, settings.exposure);
+  return new THREE.Color(drawn[0], drawn[1], drawn[2]);
+}
+
+// The torn mud's material: its light is painted, not worked out, so each
+// ragged edge is sharp. `day` is { sun, light }: how much of the sun and of
+// the daylight the weather leaves.
+function makeMudMaterial(THREE, settings, map, mist, day) {
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const colours = {
+    brownShade: { value: drawnColour(THREE, settings, "#2e1d27") },
+    violetShade: { value: drawnColour(THREE, settings, "#2e2f48") },
+    sunlit: { value: drawnColour(THREE, settings, "#c79a83") },
+  };
+  material.onBeforeCompile = function addMud(shader) {
+    Object.assign(shader.uniforms, colours, { mudMap: { value: map }, daySun: day.sun, dayLight: day.light });
+    shader.vertexShader = "varying vec3 mudPoint;\nvarying float mudUp;\n" + shader.vertexShader.replace(
+      "#include <project_vertex>",
+      [
+        "#include <project_vertex>",
+        "vec4 mudWorld = vec4(transformed, 1.0);",
+        "vec3 mudNormal = normal;",
+        "#ifdef USE_INSTANCING",
+        "  mudWorld = instanceMatrix * mudWorld;",
+        "  mudNormal = mat3(instanceMatrix) * mudNormal;",
+        "#endif",
+        "mudPoint = mudWorld.xyz;",
+        "mudNormal = normalize(mudNormal);",
+        "mudUp = 0.62 + 0.55 * dot(mudNormal, vec3(0.62, 0.62, 0.2));",
+      ].join("\n"),
+    );
+    shader.fragmentShader = [
+      "uniform vec3 brownShade;",
+      "uniform vec3 violetShade;",
+      "uniform vec3 sunlit;",
+      "uniform sampler2D mudMap;",
+      "uniform float daySun;",
+      "uniform float dayLight;",
+      "varying vec3 mudPoint;",
+      "varying float mudUp;",
+      "",
+    ].join("\n") + shader.fragmentShader.replace(
+      "#include <color_fragment>",
+      [
+        "float mudLight = vColor.r;",
+        "float mudSun = clamp(vColor.g / max(mudLight, 0.01), 0.0, 1.0) * daySun;",
+        "float mudViolet = clamp(vColor.b / max(mudLight, 0.01), 0.0, 1.0);",
+        "// Torn plates at two sizes, the small ones on steep sides too.",
+        "vec3 broadMud = texture2D(mudMap, mudPoint.xz * 0.17).rgb;",
+        "vec3 fineMud = texture2D(mudMap, mudPoint.xz * vec2(0.6, 0.72) + mudPoint.y * 0.35).rgb;",
+        "float torn = broadMud.r * 1.15 + fineMud.r * 1.15 - 0.06;",
+        "vec3 shade = mix(brownShade, violetShade, mudViolet * (0.7 + 0.6 * broadMud.b)) * dayLight;",
+        "vec3 lit = mix(shade, sunlit * dayLight, mudSun);",
+        "// Bare wet mud is rougher than the sand in the sun.",
+        "torn *= mix(clamp(torn, 0.35, 1.6), 1.0, mudSun * 0.6);",
+        "diffuseColor.rgb = lit * mudLight * torn * mudUp;",
+        "// Wet mud just over the water shows a little sky.",
+        "float wet = (1.0 - smoothstep(0.0, 0.07, mudPoint.y + " + (-WATER_LEVEL).toFixed(2) + ")) * smoothstep(0.35, 0.6, fineMud.g);",
+        "diffuseColor.rgb = mix(diffuseColor.rgb, violetShade * dayLight * 1.5, wet * 0.6);",
+      ].join("\n"),
+    );
+  };
+  material.customProgramCacheKey = function cacheKey() {
+    return "drowned-mud";
+  };
+  freeWith(material, [map]);
+  return sinkInMist(material, mist);
+}
+
+// All the torn mud: the ground of the patches as one mesh, and loose slabs
+// of a few shapes lying on it and on the low flat far out.
+function addMud(THREE, context, mist, day, map) {
+  const { group, quality, settings } = context;
+  const random = seededRandom(settings.seed + 77);
+  const material = makeMudMaterial(THREE, settings, map, mist, day);
+  const parts = [];
+  const share = countFor(quality, 0.57, 0.35, 0.3);
+  for (const patch of MUD_PATCHES) {
+    parts.push(makeMudPatch(THREE, patch, share));
+  }
+  group.add(new THREE.Mesh(joinGeometries(THREE, parts), material));
+
+  const lots = [[], [], []];
+  // Lays one slab `size` metres across at a point.
+  function laySlab(x, y, z, size, flatness, violet) {
+    const light = 0.75 + random() * 0.5;
+    const colour = new THREE.Color(light, light * sunOnGround(x, z), light * violet);
+    lots[Math.floor(random() * 3)].push({ x, y, z, sx: size * (0.8 + random() * 0.7), sy: size * flatness * (0.6 + random() * 0.8), sz: size * (0.7 + random() * 0.5), rotation: random() * 6.3, tiltX: (random() - 0.5) * 0.8, tiltZ: (random() - 0.5) * 0.8, colour });
+  }
+  const amount = countFor(quality, 0.41, 0.26, 0.18);
+  for (const patch of MUD_PATCHES) {
+    let left = Math.round(patch.shards * amount);
+    for (let attempt = 0; attempt < patch.shards * 8 && left > 0; attempt += 1) {
+      const x = patch.left + random() * (patch.right - patch.left);
+      const z = patch.near + random() * (patch.far - patch.near);
+      // They lie in drifts, most of them along the water.
+      const drift = fractalNoise(x * 0.3 + 7, z * 0.5 + 7, patch.seed + 9, 3);
+      const rise = patch.rise(x, z);
+      const isInView = Math.abs(x) < 2 - z * 1.12;
+      if (rise > -0.06 && isInView && drift > 0.4 + random() * 0.22) {
+        laySlab(x, mudHeight(patch, x, z), z, patch.small + (patch.large - patch.small) * random() * random(), 0.34, patch.violet);
+        left -= 1;
+      }
+    }
+  }
+  // Rubble at the feet of the middle boulder and the pyramid rock.
+  for (let rock = 0; rock < countFor(quality, 46, 30, 14); rock += 1) {
+    const x = 4 + random() * 10.6;
+    const z = -36.4 - random() * 4 - (x - 4) * 0.12;
+    laySlab(x, WATER_LEVEL + 0.12, z, 0.3 + random() * random() * 1.1, 0.5, 0.4);
+  }
+  // Broken crusts along the far waterline, and faint ones in the mist behind.
+  for (let rock = 0; rock < countFor(quality, 130, 80, 36); rock += 1) {
+    const x = -7 + random() * 27;
+    laySlab(x, WATER_LEVEL + 0.08, -27 - random() * 1.6 - Math.max(0, x - 12) * 0.1, 0.3 + random() * random() * 1.3, 0.3, 0.5);
+  }
+  // A low broken line along the horizon.
+  for (let rock = 0; rock < countFor(quality, 84, 60, 30); rock += 1) {
+    const z = -49 - random() * 8;
+    laySlab((random() * 2 - 1) * 58, WATER_LEVEL + 0.1, z, 0.6 + random() * random() * 1.9, 0.8, 1);
+  }
+  for (const lot of lots) {
+    placeMany(THREE, group, makeMudShard(THREE, random), material, lot);
+  }
+}
+
+// The mud of the bank in front at a point: how far (metres) its bed stands
+// over the puddles, below 0 where one lies, and how thick the torn slabs on it
+// are. They lie in drifts, longer across than deep.
+function bankMud(x, z, ground) {
+  const bend = (fractalNoise(x * 0.9 + 21, z * 1.3 + 21, 583, 2) - 0.5) * 1.1;
+  const drift = fractalNoise(x * 0.62 + 14 + bend * 0.4, z * 1.5 + 14 + bend * 0.5, 571, 3);
+  const solid = smoothStep(0.4, 0.58, drift + 0.12 * smoothStep(1.4, 5, Math.abs(x)) + 0.06 * smoothStep(-3.1, -2.4, z));
+  let bed = -0.075 + 0.1 * solid;
+  let thickness = 0.06 + 0.1 * solid;
+  // Further out it sinks into the pool.
+  const sunk = smoothStep(-0.05, -0.34, ground);
+  bed -= sunk * 0.2;
+  // A fairly flat place where the fish is laid.
+  const flat = 1 - smoothStep(0.8, 1.5, Math.hypot(x / 1.3, (z + 3.6) * 1.8) + (fractalNoise(x * 1.7 + 8, z * 2.6 + 8, 591, 3) - 0.5) * 1.1);
+  bed += (0.008 - bed) * flat;
+  thickness += (0.02 - thickness) * flat;
+  // All along the shore the fish are laid on low solid slabs, never a puddle.
+  const shelf = 1 - smoothStep(0.34, 0.75, Math.abs(z + 3.55) + (fractalNoise(x * 1.3 + 5, z * 1.9 + 5, 593, 3) - 0.5) * 0.45);
+  bed += (Math.max(bed, 0.01) - bed) * shelf;
+  thickness += (Math.min(thickness, 0.05) - thickness) * shelf;
+  return { bed, thickness };
+}
+
+// The height of the sheet over the bank in front at a point: the tops of its
+// slabs, or the puddles between them.
+function bankTop(ground, mud) {
+  return Math.max(ground, WATER_LEVEL) + 0.014 + Math.max(mud.bed + mud.thickness, 0);
+}
+
+// The bank in front: dark torn slabs of wet mud with still puddles lying
+// between them, sinking into the pool. One sheet lies over the slabs' tops,
+// and its shader looks down along the player's line of sight, step by step,
+// for the slab picture below it: so every lip is sharp and hides what lies
+// behind it, for a handful of triangles. Returns its uniforms.
+function addNearBank(THREE, context, day) {
+  const { group, quality, settings, terrain } = context;
+  const columns = countFor(quality, 96, 50, 42);
+  const rows = countFor(quality, 40, 26, 22);
   const geometry = new THREE.PlaneGeometry(1, 1, columns, rows);
   const position = geometry.getAttribute("position");
-  const uv = geometry.getAttribute("uv");
-  const normal = geometry.getAttribute("normal");
-  const colours = new Float32Array(position.count * 4);
+  // The bed's height over the puddles, the slabs' thickness on it, and how
+  // solid the sheet is.
+  const levels = new Float32Array(position.count * 3);
   for (let index = 0; index < position.count; index += 1) {
-    const pointX = position.getX(index) * 34;
-    const pointZ = -3.2 + position.getY(index) * -7;
-    const distance = terrain.shoreDistance(pointX, pointZ);
-    position.setXYZ(index, pointX, terrain.heightAt(pointX, pointZ) + 0.012, pointZ);
-    normal.setXYZ(index, 0, 1, 0);
-    uv.setXY(index, pointX * 0.42, pointZ * 0.42);
-    const patches = smoothStep(0.34, 0.56, fractalNoise(pointX * 0.5 + 9, pointZ * 0.5 + 9, settings.seed + 14, 2));
-    colours[index * 4] = 1;
-    colours[index * 4 + 1] = 1;
-    colours[index * 4 + 2] = 1;
-    colours[index * 4 + 3] = smoothStep(0.25, 0.9, distance) * (0.35 + 0.65 * patches);
+    const along = position.getY(index) + 0.5;
+    const z = -1.0 - 7.3 * Math.pow(along, 1.15);
+    const x = BANK_CENTRE_X + position.getX(index) * 2 * bankHalfWidth(z);
+    const ground = terrain.heightAt(x, z);
+    const mud = bankMud(x, z, ground);
+    // A little higher at the pool's edge, where the shared ground and the
+    // waves would show through it.
+    const edge = 0.02 * (1 - smoothStep(0, 0.09, Math.abs(ground - WATER_LEVEL)));
+    position.setXYZ(index, x, bankTop(ground, mud) + edge, z);
+    levels[index * 3] = mud.bed;
+    levels[index * 3 + 1] = mud.thickness;
+    levels[index * 3 + 2] = 1 - smoothStep(-0.2, -0.42, ground);
   }
-  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 4));
-  const material = new THREE.MeshLambertMaterial({ map: paintCracks(THREE, random, countFor(quality, 512, 384, 256)), transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide });
-  const skin = new THREE.Mesh(geometry, material);
-  skin.receiveShadow = true;
-  skin.renderOrder = 1;
-  group.add(skin);
-}
-
-// Puddles on the bank: flat pools with wandering edges, showing the sky
-// more the flatter they are seen. All in one mesh. `mist` lends its colour,
-// so they dull with the weather.
-function addPuddles(THREE, context, mist) {
-  const { group, random, terrain, kit, settings } = context;
-  const spots = [[-2.3, -2.1, 0.5], [2.6, -2.35, 0.55], [0.85, -2.85, 0.24], [4.6, -2.2, 0.55], [-4.6, -2.5, 0.6], [-0.9, -2.95, 0.2], [-7, -2.4, 0.9], [7.2, -2.3, 0.9]];
-  const parts = [];
-  const pointCount = 26;
-  for (const spot of spots) {
-    const positions = [0, 0, 0];
-    const colours = [1, 1, 1];
-    const indices = [];
-    const phase = random() * 6.3;
-    for (let ring = 1; ring <= 2; ring += 1) {
-      for (let point = 0; point < pointCount; point += 1) {
-        const angle = (point / pointCount) * Math.PI * 2;
-        const wobble = 1 + 0.2 * Math.sin(angle * 2 + phase) + 0.14 * Math.sin(angle * 3 - phase * 2) + 0.07 * Math.sin(angle * 7 + phase);
-        const reach = spot[2] * wobble * (0.72 + 0.4 * (ring - 1));
-        const rim = 2 - ring;
-        positions.push(Math.cos(angle) * reach * 1.5, 0, Math.sin(angle) * reach * 0.62);
-        colours.push(rim, rim, rim);
-        const next = (point + 1) % pointCount;
-        const inner = 1 + (ring - 1) * pointCount;
-        if (ring === 1) {
-          indices.push(0, 1 + next, 1 + point);
-        } else {
-          indices.push(inner - pointCount + point, inner - pointCount + next, inner + point, inner - pointCount + next, inner + next, inner + point);
-        }
-      }
+  geometry.setAttribute("level", new THREE.BufferAttribute(levels, 3));
+  // Nothing of it shows where the pool is open.
+  const kept = [];
+  for (let corner = 0; corner < geometry.index.count; corner += 3) {
+    let isShown = false;
+    for (let step = 0; step < 3; step += 1) {
+      const number = geometry.index.getX(corner + step);
+      isShown = isShown || levels[number * 3] + levels[number * 3 + 1] > 0 || levels[number * 3 + 2] > 0.004;
     }
-    const pool = new THREE.BufferGeometry();
-    pool.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-    pool.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colours), 3));
-    pool.setIndex(indices);
-    pool.computeVertexNormals();
-    pool.translate(spot[0], terrain.heightAt(spot[0], spot[1]) + 0.02, spot[1]);
-    parts.push(pool);
-    terrain.darkenAround(spot[0], spot[1], spot[2] * 1.7, 0.45);
+    if (isShown) {
+      kept.push(geometry.index.getX(corner), geometry.index.getX(corner + 1), geometry.index.getX(corner + 2));
+    }
   }
+  geometry.setIndex(kept);
+  const uniforms = {
+    slabMap: { value: paintSlabTexture(THREE, countFor(quality, 640, 512, 256)) },
+    time: { value: 0 },
+    wetness: { value: 0 },
+    dayLight: day.light,
+    cloudiness: day.cloudiness,
+    mudColour: { value: drawnColour(THREE, settings, "#312827") },
+    lowColour: { value: drawnColour(THREE, settings, "#120d0d") },
+    shineColour: { value: drawnColour(THREE, settings, "#6f7086") },
+    filmLow: { value: drawnColour(THREE, settings, "#2c3049") },
+    filmHigh: { value: drawnColour(THREE, settings, "#50546f") },
+  };
   const material = new THREE.ShaderMaterial({
-    uniforms: { skyColour: mist.colour, mudColour: { value: new THREE.Color("#33272b") }, cloudMap: { value: kit.mist(settings.seed + 2) } },
+    uniforms,
+    defines: { STEPS: countFor(quality, 14, 9, 6) },
     vertexShader: [
-      "attribute vec3 color;",
-      "varying float rim;",
-      "varying vec3 poolPoint;",
+      "attribute vec3 level;",
+      "varying vec3 bankLevel;",
+      "varying vec3 bankPoint;",
       "void main() {",
-      "  rim = color.r;",
-      "  poolPoint = (modelMatrix * vec4(position, 1.0)).xyz;",
-      "  gl_Position = projectionMatrix * viewMatrix * vec4(poolPoint, 1.0);",
+      "  bankLevel = level;",
+      "  bankPoint = (modelMatrix * vec4(position, 1.0)).xyz;",
+      "  gl_Position = projectionMatrix * viewMatrix * vec4(bankPoint, 1.0);",
       "}",
     ].join("\n"),
     fragmentShader: [
-      "uniform vec3 skyColour;",
+      "uniform sampler2D slabMap;",
+      "uniform float time;",
+      "uniform float wetness;",
+      "uniform float dayLight;",
+      "uniform float cloudiness;",
       "uniform vec3 mudColour;",
-      "uniform sampler2D cloudMap;",
-      "varying float rim;",
-      "varying vec3 poolPoint;",
+      "uniform vec3 lowColour;",
+      "uniform vec3 shineColour;",
+      "uniform vec3 filmLow;",
+      "uniform vec3 filmHigh;",
+      "varying vec3 bankLevel;",
+      "varying vec3 bankPoint;",
+      "// Metres to places on the slab picture.",
+      "const vec2 SLAB_SCALE = vec2(0.19, 0.25);",
+      "float bankHash(vec2 point) {",
+      "  return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);",
+      "}",
+      "// Rings of rain on the still water: one drop in a share of the squares.",
+      "float rainRings(vec2 point) {",
+      "  float rings = 0.0;",
+      "  for (int layer = 0; layer < 2; layer += 1) {",
+      "    vec2 place = point * 2.1 + float(layer) * vec2(0.43, 0.61);",
+      "    vec2 cell = floor(place);",
+      "    float clock = time * 1.3 + bankHash(cell + float(layer) * 7.7) * 9.0;",
+      "    float turn = floor(clock);",
+      "    float life = fract(clock);",
+      "    vec2 middle = vec2(bankHash(cell + turn * 1.3), bankHash(cell + turn * 2.1 + 5.0)) * 0.4 + 0.3;",
+      "    float away = length(fract(place) - middle) - life * 0.3;",
+      "    rings += step(bankHash(cell + turn * 3.7 + 2.0), wetness * 0.7) * exp(-away * away * 5200.0) * (1.0 - life);",
+      "  }",
+      "  return rings;",
+      "}",
       "void main() {",
-      "  // How deep it is here: the rim is bitten into by noise, as mud would be.",
-      "  float ragged = texture2D(cloudMap, poolPoint.xz * vec2(0.9, 1.6)).a - 0.5;",
-      "  float depth = rim + ragged * 0.55 * (1.0 - rim);",
-      "  vec3 view = normalize(cameraPosition - poolPoint);",
-      "  // Where the mirrored view meets the clouds, so they slide as you move.",
-      "  vec2 cloudPoint = poolPoint.xz * vec2(0.16, 0.4) - view.xz / max(view.y, 0.1) * 0.16;",
-      "  float cloud = smoothstep(0.35, 0.8, texture2D(cloudMap, cloudPoint, -1.0).a);",
-      "  float mirror = 0.1 + 0.9 * pow(1.0 - view.y, 1.7);",
-      "  vec3 colour = mix(mudColour, skyColour * (0.38 + 0.8 * cloud), mirror);",
-      "  // Shallow, muddy water toward the rim, and wet clay just past it.",
-      "  colour = mix(mudColour * 0.8, colour, smoothstep(0.24, 0.42, depth));",
-      "  gl_FragColor = vec4(colour, smoothstep(0.14, 0.26, depth) * 0.92);",
+      "  vec3 view = normalize(cameraPosition - bankPoint);",
+      "  // How far the line of sight moves over the ground for each metre down.",
+      "  vec2 slide = -view.xz / max(view.y, 0.14);",
+      "  vec2 stepRight = dFdx(bankPoint.xz) * SLAB_SCALE;",
+      "  vec2 stepUp = dFdy(bankPoint.xz) * SLAB_SCALE;",
+      "  float top = max(bankLevel.x + bankLevel.y, 0.0);",
+      "  float lowest = max(bankLevel.x, 0.0);",
+      "  float stride = (top - lowest) / float(STEPS);",
+      "  float height = top;",
+      "  float gap = 0.0;",
+      "  for (int count = 0; count <= STEPS; count += 1) {",
+      "    vec2 spot = bankPoint.xz + slide * (top - height);",
+      "    gap = height - bankLevel.x - bankLevel.y * textureGrad(slabMap, spot * SLAB_SCALE, stepRight, stepUp).g;",
+      "    if (gap <= 0.0 || count == STEPS) {",
+      "      break;",
+      "    }",
+      "    height -= stride;",
+      "  }",
+      "  // Between the last step above the mud and the first one under it.",
+      "  if (gap <= 0.0) {",
+      "    float over = height + stride;",
+      "    for (int count = 0; count < 4; count += 1) {",
+      "      float middle = (over + height) * 0.5;",
+      "      vec2 place = bankPoint.xz + slide * (top - middle);",
+      "      if (middle > bankLevel.x + bankLevel.y * textureGrad(slabMap, place * SLAB_SCALE, stepRight, stepUp).g) {",
+      "        over = middle;",
+      "      } else {",
+      "        height = middle;",
+      "      }",
+      "    }",
+      "  }",
+      "  vec2 spot = bankPoint.xz + slide * (top - height);",
+      "  float isWater = 1.0 - smoothstep(0.0005, 0.005, height);",
+      "  vec3 slab = textureGrad(slabMap, spot * SLAB_SCALE, stepRight, stepUp).rgb;",
+      "  vec3 around = textureGrad(slabMap, spot * SLAB_SCALE, stepRight * 40.0, stepUp * 40.0).rgb;",
+      "  vec3 fine = texture2D(slabMap, spot * SLAB_SCALE * 3.7 + 0.31).rgb;",
+      "  float thick = clamp(bankLevel.y * 9.0, 0.25, 1.3);",
+      "  vec2 slope = (slab.rb - 0.5) * 3.4 * thick + (fine.rb - 0.5) * 1.05;",
+      "  vec3 normal = normalize(vec3(slope.x, 1.0, slope.y));",
+      "  // The light comes from the bright mist behind and the sky: the torn",
+      "  // front of every slab, turned to the player, stays nearly black.",
+      "  float light = clamp(dot(normal, normalize(vec3(0.42, 0.62, -0.62))), 0.0, 1.0);",
+      "  float open = mix(1.0, smoothstep(-0.3, 0.12, slab.g - around.g), smoothstep(0.02, 0.07, bankLevel.y));",
+      "  float raised = min(1.0, smoothstep(0.0, 0.05, height) + 0.8 * (1.0 - smoothstep(0.02, 0.05, bankLevel.y)));",
+      "  vec3 mud = mix(lowColour, mudColour, clamp(light * light * 2.3 * (0.35 + 0.75 * raised) * mix(0.3, 1.0, open) + (fine.g - 0.5) * 0.35, 0.0, 1.5));",
+      "  // The lips that face the mist catch a thin light.",
+      "  mud += mudColour * smoothstep(0.35, 1.2, -slope.y) * 0.55 * raised;",
+      "  // The broken edges are the darkest of all.",
+      "  mud = mix(mud, lowColour * (0.7 + 0.7 * fine.g), smoothstep(0.5, 1.5, slope.y) * 0.85);",
+      "  // Thin wet lights where a slab mirrors the mist.",
+      "  float shine = smoothstep(0.9, 1.0, dot(reflect(-view, normal), normalize(vec3(0.2, 0.3, -1.0)))) * smoothstep(0.02, 0.07, bankLevel.y) * smoothstep(0.35, 0.8, fine.g);",
+      "  mud += shineColour * shine * 0.08;",
+      "  // The puddles mirror the sky, more of it the flatter they are seen.",
+      "  float sky = texture2D(slabMap, bankPoint.xz * vec2(0.02, 0.05) + 0.2, 4.0).g;",
+      "  float grazing = pow(1.0 - view.y, 1.5);",
+      "  vec3 film = mix(filmLow, filmHigh, clamp((sky - 0.36) * 0.7 + grazing * 0.42, 0.0, 1.0));",
+      "  if (wetness > 0.01) {",
+      "    film += shineColour * rainRings(spot) * 1.1;",
+      "  }",
+      "  vec3 colour = mix(mud, film, isWater) * dayLight;",
+      "  // Under cloud the puddles are as grey as the pool.",
+      "  float grey = dot(colour, vec3(0.3, 0.5, 0.2));",
+      "  colour = mix(colour, grey * vec3(0.98, 0.98, 1.16), cloudiness * 0.8 * isWater) * (1.0 - 0.5 * cloudiness * isWater);",
+      "  gl_FragColor = vec4(colour, mix(1.0, bankLevel.z, isWater));",
+      "  #include <tonemapping_fragment>",
+      "  #include <colorspace_fragment>",
+      "}",
+    ].join("\n"),
+    transparent: true,
+  });
+  freeWith(material, [uniforms.slabMap.value]);
+  const sheet = new THREE.Mesh(geometry, material);
+  sheet.renderOrder = 1.6;
+  group.add(sheet);
+  return uniforms;
+}
+
+/* ------------------------------------------------------------------ */
+/* Mirrored in the water                                                */
+/* ------------------------------------------------------------------ */
+
+// The boulders and trees mirrored in the pool. The shared water mirrors only
+// the sky, so a sheet lies on it that looks up, for each point, what a mirror
+// there would show of the painted picture (see paintMirror), bent and broken
+// by ripples. Returns its uniforms.
+function addMirror(THREE, context) {
+  const { group, quality } = context;
+  const picture = paintMirror(THREE, [
+    { stone: PYRAMID_ROCK, tree: null, frame: PYRAMID_FRAME, dark: 1.15 },
+    { stone: MIDDLE_BOULDER, tree: MIDDLE_TREE, frame: MIDDLE_FRAME, dark: 1.05 },
+    { stone: LEFT_BOULDER, tree: LEFT_TREE, frame: LEFT_FRAME, dark: 1 },
+    { stone: RIGHT_BOULDER, tree: RIGHT_TREE, frame: RIGHT_FRAME, dark: 0.72 },
+  ], WATER_LEVEL, countFor(quality, 1024, 1024, 512));
+  const geometry = new THREE.PlaneGeometry(1, 1, 12, 16);
+  const position = geometry.getAttribute("position");
+  for (let index = 0; index < position.count; index += 1) {
+    const along = position.getY(index) + 0.5;
+    const away = 3.4 + 23.4 * along * along;
+    // Past the edge of the picture from every place along the shore.
+    position.setXYZ(index, position.getX(index) * 2 * (away * 1.5 + 4.8), WATER_LEVEL + 0.022, -away);
+  }
+  const uniforms = { picture: { value: picture }, time: { value: 0 }, amount: { value: 1 }, cloudiness: { value: 0 } };
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: [
+      "varying vec3 surfacePoint;",
+      "void main() {",
+      "  surfacePoint = (modelMatrix * vec4(position, 1.0)).xyz;",
+      "  gl_Position = projectionMatrix * viewMatrix * vec4(surfacePoint, 1.0);",
+      "}",
+    ].join("\n"),
+    fragmentShader: [
+      "uniform sampler2D picture;",
+      "uniform float time;",
+      "uniform float amount;",
+      "uniform float cloudiness;",
+      "varying vec3 surfacePoint;",
+      "float mirrorHash(vec2 point) {",
+      "  return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);",
+      "}",
+      "float mirrorNoise(vec2 point) {",
+      "  vec2 cell = floor(point);",
+      "  vec2 blend = fract(point);",
+      "  blend = blend * blend * (3.0 - 2.0 * blend);",
+      "  return mix(mix(mirrorHash(cell), mirrorHash(cell + vec2(1.0, 0.0)), blend.x), mix(mirrorHash(cell + vec2(0.0, 1.0)), mirrorHash(cell + vec2(1.0, 1.0)), blend.x), blend.y);",
+      "}",
+      "void main() {",
+      "  float away = max(cameraPosition.z - surfacePoint.z, 0.5);",
+      "  float across = (surfacePoint.x - cameraPosition.x) / away;",
+      "  float up = (cameraPosition.y - surfacePoint.y) / away;",
+      "  // Long flat ripples, closer together on the screen the further off.",
+      "  vec2 swell = vec2(across * 7.0, log(away) * 17.0 + time * 0.22);",
+      "  float slow = mirrorNoise(swell) - 0.5;",
+      "  float quick = mirrorNoise(swell * vec2(3.1, 2.7) + vec2(9.0, -time * 0.5)) - 0.5;",
+      "  float tiny = mirrorNoise(swell * vec2(9.0, 6.1) + vec2(3.0, time * 0.9)) - 0.5;",
+      "  float reach = 0.25 + up * 3.2;",
+      "  across += (slow * 0.022 + quick * 0.03 + tiny * 0.026) * reach;",
+      "  float shownUp = up + (slow * 0.03 + quick * 0.03 + tiny * 0.02) * reach;",
+      "  // The picture was painted from x 0. From another place along the shore",
+      "  // the near boulders at both sides move further across than the middle.",
+      "  float depth = mix(39.0, 25.5, smoothstep(0.42, 0.62, abs(across + cameraPosition.x / 30.0)));",
+      "  float painted = across + cameraPosition.x / depth;",
+      "  vec4 seen = texture2D(picture, vec2(painted / " + (MIRROR_WIDTH * 2).toFixed(2) + " + 0.5, shownUp / " + MIRROR_HEIGHT.toFixed(2) + "), 1.0 + up * 5.0);",
+      "  // Glints of sky break it up, more of them close to.",
+      "  float glint = smoothstep(0.14, 0.46, quick * 0.75 + tiny * 0.45 + slow * 0.4);",
+      "  float cover = smoothstep(0.06, 0.7, seen.a) * smoothstep(" + MIRROR_WIDTH.toFixed(2) + ", " + (MIRROR_WIDTH - 0.08).toFixed(2) + ", abs(painted)) * (1.0 - glint * (0.08 + up * 1.1));",
+      "  cover *= mix(0.97, 0.76, smoothstep(0.12, 0.36, up)) * smoothstep(0.5, 0.4, up) * amount;",
+      "  // Everywhere else the still water shows broken bits of sky: short pale",
+      "  // and dark dashes in drifting patches, with calm water between.",
+      "  float patches = smoothstep(0.42, 0.7, mirrorNoise(surfacePoint.xz * vec2(0.21, 0.36) + vec2(time * 0.012, 3.0)));",
+      "  float dash = mirrorNoise(vec2(across * 34.0 + slow * 5.0, log(away) * 58.0 + slow * 7.0 - time * 0.3)) * 0.6 + mirrorNoise(vec2(across * 90.0, log(away) * 120.0 + time * 0.5)) * 0.4;",
+      "  float pale = smoothstep(0.6, 0.8, dash) * patches;",
+      "  float dark = smoothstep(0.42, 0.24, dash) * patches;",
+      "  vec3 broken = mix(vec3(0.02, 0.021, 0.045), vec3(0.3, 0.27, 0.37), step(dark, pale));",
+      "  float brokenCover = max(pale * 0.4, dark * 0.4) * smoothstep(0.5, 0.36, up) * amount;",
+      "  vec3 colour = mix(broken, seen.rgb / max(seen.a, 0.2) * 0.85, cover / max(cover + brokenCover * (1.0 - cover), 0.001));",
+      "  // Under cloud it is all dimmer and greyer.",
+      "  colour = mix(colour, vec3(dot(colour, vec3(0.3, 0.5, 0.2))) * vec3(0.55, 0.5, 0.56), cloudiness * 0.85);",
+      "  gl_FragColor = vec4(colour, cover + brokenCover * (1.0 - cover));",
       "  #include <tonemapping_fragment>",
       "  #include <colorspace_fragment>",
       "}",
@@ -810,17 +1213,50 @@ function addPuddles(THREE, context, mist) {
     transparent: true,
     depthWrite: false,
   });
-  const pools = new THREE.Mesh(joinGeometries(THREE, parts), material);
-  pools.renderOrder = 1.5;
-  group.add(pools);
+  freeWith(material, [picture]);
+  const mirror = new THREE.Mesh(geometry, material);
+  mirror.renderOrder = 1;
+  group.add(mirror);
+  return uniforms;
 }
 
-/* ------------------------------------------------------------------ */
-/* Motes on the air                                                     */
-/* ------------------------------------------------------------------ */
+// How strongly the band of sunlight shows under a clear sky.
+const STRIP_OPACITY = 0.75;
+
+// The band of rosy sunlight lying across the pool, from the end of the sunlit
+// spit to the right-hand bank: soft at its edges, worn thin here and there.
+function addSunStrip(THREE, context) {
+  const geometry = new THREE.PlaneGeometry(1, 1, 64, 6);
+  const position = geometry.getAttribute("position");
+  const colours = new Float32Array(position.count * 4);
+  for (let index = 0; index < position.count; index += 1) {
+    const along = position.getX(index) + 0.5;
+    const across = position.getY(index) * 2;
+    const x = -9 + along * 26;
+    const middle = -14.6 - 3.4 * along + (fractalNoise(x * 0.3 + 4, 3, 613, 3) - 0.5) * 1.1;
+    position.setXYZ(index, x, across * (1.15 + along * 0.4), middle);
+    const worn = fractalNoise(x * 0.7 + 20, across * 2 + 20, 611, 3);
+    colours[index * 4] = 1;
+    colours[index * 4 + 1] = 1;
+    colours[index * 4 + 2] = 1;
+    colours[index * 4 + 3] = Math.pow(Math.max(0, 1 - across * across), 1.4) * (0.55 + 0.45 * smoothStep(0.36, 0.6, worn)) * smoothStep(0, 0.12, along) * smoothStep(1, 0.8, along);
+  }
+  // Laid down flat: what was up is now away from the player.
+  for (let index = 0; index < position.count; index += 1) {
+    position.setXYZ(index, position.getX(index), 0, position.getZ(index) - position.getY(index));
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 4));
+  const material = new THREE.MeshBasicMaterial({ color: "#a47972", transparent: true, opacity: STRIP_OPACITY, depthWrite: false, vertexColors: true });
+  const strip = new THREE.Mesh(geometry, material);
+  strip.position.set(0, WATER_LEVEL + 0.03, 0);
+  strip.renderOrder = 1.2;
+  context.group.add(strip);
+  return material;
+}
 
 // Small dark motes drifting up out of the bay, turning as they go: one set
-// of points moved in the vertex shader. Returns the time uniform.
+// of points moved in the vertex shader. They only come with the storms. Returns
+// its uniforms, `time` and `amount` (0 to 1).
 function addMotes(THREE, context) {
   const { group, random, quality } = context;
   const count = countFor(quality, 80, 54, 34);
@@ -836,9 +1272,9 @@ function addMotes(THREE, context) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("phase", new THREE.BufferAttribute(phases, 1));
-  const time = { value: 0 };
+  const uniforms = { time: { value: 0 }, amount: { value: 0 } };
   const material = new THREE.ShaderMaterial({
-    uniforms: { time },
+    uniforms,
     vertexShader: [
       "attribute float phase;",
       "uniform float time;",
@@ -857,13 +1293,14 @@ function addMotes(THREE, context) {
       "}",
     ].join("\n"),
     fragmentShader: [
+      "uniform float amount;",
       "varying float turn;",
       "varying float strength;",
       "void main() {",
       "  vec2 spot = gl_PointCoord - 0.5;",
       "  spot = vec2(spot.x * cos(turn) - spot.y * sin(turn), spot.x * sin(turn) + spot.y * cos(turn));",
       "  float shape = length(spot * vec2(3.4, 1.0));",
-      "  gl_FragColor = vec4(0.07, 0.03, 0.05, (1.0 - smoothstep(0.32, 0.5, shape)) * strength * 0.85);",
+      "  gl_FragColor = vec4(0.07, 0.03, 0.05, (1.0 - smoothstep(0.32, 0.5, shape)) * strength * 0.85 * amount);",
       "}",
     ].join("\n"),
     transparent: true,
@@ -873,7 +1310,7 @@ function addMotes(THREE, context) {
   motes.renderOrder = 6;
   motes.frustumCulled = false;
   group.add(motes);
-  return time;
+  return { uniforms, motes };
 }
 
 /* ------------------------------------------------------------------ */
@@ -882,37 +1319,70 @@ function addMotes(THREE, context) {
 
 // Builds the whole bay (see scene-parts.js for `context`).
 export function build(THREE, context) {
-  const { quality, extras, sky } = context;
+  const { extras, sky, quality } = context;
   // The mist's height, and its colour: the haze the sky works out for the
   // weather, a little brighter, so it seems to glow and dulls with the sky.
-  const mist = { top: { value: 6 }, colour: { value: new THREE.Color() } };
-  const white = new THREE.Color("#ffffff");
+  const mist = { top: { value: 3.5 }, colour: { value: new THREE.Color() } };
+  const day = { sun: { value: 1 }, light: { value: 1 }, cloudiness: { value: 0 } };
+  const white = new THREE.Color("#e6eaff");
   // Takes the mist's colour from the sky's haze.
   function tintMist(cloudiness) {
-    mist.colour.value.copy(sky.uniforms.hazeColour.value).lerp(white, 0.3 * (1 - 0.7 * cloudiness));
+    mist.colour.value.copy(sky.uniforms.hazeColour.value).lerp(white, 0.45 * (1 - 0.8 * cloudiness));
   }
   tintMist(0);
-  const seats = addBoulders(THREE, context, mist);
-  addTrees(THREE, context, mist, seats);
-  addFarShore(THREE, context, mist);
-  addSpire(THREE, context, mist);
+  paintSky(THREE, context);
+  finishGround(context);
+  sinkGround(context, mist);
+  const leafMap = paintLeafSpray(THREE, LEAF_COLOURS, 71, countFor(quality, 256, 256, 128));
+  const mudMap = paintMudTexture(THREE, countFor(quality, 1024, 512, 256));
+  const grass = addHeroes(THREE, context, mist, leafMap);
+  addFarThings(THREE, context, mist, leafMap);
+  const shell = addShellFragment(THREE, context);
   const banks = addMistBanks(THREE, context, mist);
-  addMudBars(THREE, context);
-  addRocks(THREE, context, { water: 5, shore: countFor(quality, 16, 10, 7), bank: 4, isBankClear: true, pebbles: countFor(quality, 30, 22, 12) });
-  addCrackedClay(THREE, context);
-  addPuddles(THREE, context, mist);
-  const moteTime = addMotes(THREE, context);
+  addMud(THREE, context, mist, day, mudMap);
+  const bank = addNearBank(THREE, context, day);
+  const mirror = addMirror(THREE, context);
+  const strip = addSunStrip(THREE, context);
+  const air = addMotes(THREE, context);
 
-  // Drifts the mist banks and lifts the motes.
+  // A landed fish lies on the mud, not on the shared ground under it.
+  extras.bankHeightAt = function bankHeightAt(x, z) {
+    const ground = context.terrain.heightAt(x, z);
+    return bankTop(ground, bankMud(x, z, ground));
+  };
+  // Whether torn mud stands out of the water at a point.
+  extras.isDryAt = function isDryAt(x, z) {
+    for (const patch of MUD_PATCHES) {
+      if (x > patch.left && x < patch.right && z < patch.near && z > patch.far && mudHeight(patch, x, z) > WATER_LEVEL - 0.02) {
+        return true;
+      }
+    }
+    return false;
+  };
+  // Drifts the mist banks, ripples the mirrored boulders and lifts the motes.
   extras.animate = function animate(clock) {
-    moteTime.value = clock;
-    for (const bank of banks) {
-      bank.map.offset.x = clock * 0.006 * bank.speed;
+    air.uniforms.time.value = clock;
+    mirror.time.value = clock;
+    bank.time.value = clock;
+    for (const layer of banks) {
+      layer.map.offset.x = clock * 0.006 * layer.speed;
     }
   };
-  // Wet weather lets the mist climb the boulders.
+  // Wet weather lets the mist climb the boulders, breaks up what the water
+  // mirrors and takes the sun off it; a storm brings the dark motes.
   extras.setWeather = function setWeather(weather) {
-    mist.top.value = 6 + 2.5 * weather.cloudiness;
+    mist.top.value = 3.5 + 1.6 * weather.cloudiness;
     tintMist(weather.cloudiness);
+    day.sun.value = 1 - 0.92 * weather.cloudiness;
+    day.light.value = 1 - 0.18 * weather.cloudiness;
+    day.cloudiness.value = weather.cloudiness;
+    grass.emissiveIntensity = 1 - 0.85 * weather.cloudiness;
+    mirror.amount.value = 1 - 0.6 * weather.wetness;
+    mirror.cloudiness.value = weather.cloudiness;
+    bank.wetness.value = weather.wetness;
+    shell.opacity = SHELL_OPACITY * (1 - weather.cloudiness);
+    strip.opacity = STRIP_OPACITY * (1 - weather.cloudiness);
+    air.uniforms.amount.value = weather.storminess;
+    air.motes.visible = weather.storminess > 0.01;
   };
 }

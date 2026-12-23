@@ -59,9 +59,9 @@
 .fishing-scene.fishing-still[data-pond="drowned-wishes"] {
   --still-mist: rgba(180, 179, 220, 0.75);
   --still-shore: #8a7a90;
-  --still-water-far: #b0b0d6;
-  --still-water-mid: #8a8dba;
-  --still-water-near: #666a94;
+  --still-water-far: #7d7ca0;
+  --still-water-mid: #615e83;
+  --still-water-near: #373a56;
 }
 
 .fishing-scene.fishing-still[data-pond="sinking-docks"] {

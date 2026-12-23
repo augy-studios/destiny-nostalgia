@@ -478,6 +478,10 @@ function overcastColour(colour, amount, dim, grey) {
 //                          to cast into, or undefined
 //   bobberArea, bankArea   where the bobber lands and the fish lies
 //   heightAt(x, z)         the ground's height there (metres)
+//   bankHeightAt(x, z)     the height a landed fish lies at, where the bank has
+//                          its own surface over the ground, or undefined
+//   isDryAt(x, z)          whether land of the pond's own stands out of the
+//                          water there, or undefined
 //   shoreDistance(x, z)    metres from the water's edge, + on land
 //   depthMap               { texture, box, metres } (see scene-terrain.js)
 //   water                  the old water mesh (hidden once scene-water.js runs)
@@ -805,6 +809,8 @@ export function buildPond(THREE, pondId, options) {
     bobberArea: { centreX: 0, centreZ: -9.8, halfWidth: 2.6, halfDepth: 1.2, minimumDistance: 8.5, maximumDistance: 11.5 },
     bankArea: { centreX: 0, centreZ: fishBankZ, halfWidth: 0.6, halfDepth: 0.14 },
     heightAt: terrain.heightAt,
+    bankHeightAt: extras.bankHeightAt,
+    isDryAt: extras.isDryAt,
     shoreDistance: terrain.shoreDistance,
     depthMap: terrain.depthMap,
     sky,
