@@ -1,12 +1,12 @@
 // The Soundtrack game's play screen (see js/play/host.js). The rules and the
 // HTML of the options, the chips and the answer are in js/games/soundtrack.js;
-// this adds the music player, the name box for the composers, the speed meter
+// this adds the music player, the name boxes, the speed meter
 // and the Lock in and Next buttons. The bar over the board and most of the
 // styles are Flavour Text's (ft-).
 //
-// The screen is made of pieces that are redrawn after every pick, and two that
+// The screen is made of pieces that are redrawn after every pick, and ones that
 // are put on the page once and stay: the player (so the music carries on) and
-// the composers' name box (so it keeps its focus, and a phone its keyboard).
+// the name boxes (so they keep their focus, and a phone its keyboard).
 
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { getSettings, onSettingsChange, saveSettings } from "../settings.js";
@@ -14,11 +14,14 @@ import { turnSpeed } from "../engine/rules.js";
 import { shownIndex, showBoardPictures } from "../games/flavour-core.js";
 import { answerKey, answerWords, suggest } from "../games/destinillion-names.js";
 import { CLIP_SECONDS } from "../games/soundtrack-clips.js";
+import { PLACES } from "../games/soundtrack-places.js";
 import {
   albumName,
   clipButtonHtml,
-  composerChipsHtml,
   fullWorth,
+  LIST_ACTIONS,
+  LIST_PARTS,
+  listChipsHtml,
   marking,
   originOf,
   PART_LABELS,
@@ -63,6 +66,7 @@ export function rulesHtml() {
         `<strong>${PART_LABELS.game}</strong>: Destiny 1 or 2, ${points.game} points`,
         `<strong>${PART_LABELS.release}</strong>: the soundtrack album it's on, ${points.release} points`,
         `<strong>${PART_LABELS.year}</strong>: it can be a bit later than the DLC, ${points.year} points`,
+        `<strong>${PART_LABELS.places}</strong>: a planet, a raid, Orbit and so on, ${points.places} points shared between them. We skip this one when nobody's sure`,
         `<strong>${PART_LABELS.composers}</strong>: we'll say how many you can pick, ${points.composers} points shared between them`,
       ],
     },
@@ -78,10 +82,10 @@ export function rulesHtml() {
 // ---------------------------------------------------------------------------
 
 // The short headings of the look back's columns.
-const SUMMARY_HEADINGS = { song: "Title", game: "Game", release: "Album", year: "Year", composers: "Composers" };
+const SUMMARY_HEADINGS = { song: "Title", game: "Game", release: "Album", year: "Year", places: "Where", composers: "Composers" };
 
 // The cell of the look back for one part of one track: not asked, skipped,
-// right or wrong, or for the composers how many were right.
+// right or wrong, or for the composers and places how many were right.
 function summaryCellHtml(partResult) {
   if (partResult === undefined) {
     return `<td class="ft-cell is-none" title="Not asked">·</td>`;
@@ -89,7 +93,7 @@ function summaryCellHtml(partResult) {
   if (partResult.right === null) {
     return `<td class="ft-cell is-skip" title="Skipped">–</td>`;
   }
-  if (partResult.part === "composers") {
+  if (LIST_PARTS.includes(partResult.part)) {
     let cellClass = "is-right";
     if (partResult.right === 0) {
       cellClass = "is-wrong";
@@ -131,7 +135,7 @@ export function summaryHtml(run) {
 }
 
 // ---------------------------------------------------------------------------
-// The composers' names and the songs' titles, for the name boxes
+// The composers, the places and the songs' titles, for the name boxes
 // ---------------------------------------------------------------------------
 
 // A composer as the name box's matching reads one (js/games/destinillion-names.js):
@@ -165,6 +169,16 @@ function composerChoices(added) {
     }),
   );
   return { entries: composers.map(comboEntry), idsByName: idsByName };
+}
+
+// The same for the places a track can play in.
+function placeChoices() {
+  const idsByName = new Map(
+    PLACES.map((place) => {
+      return [place.name, place.name];
+    }),
+  );
+  return { entries: PLACES.map(comboEntry), idsByName: idsByName };
 }
 
 // The same for the songs' titles. "Lullaby" finds Deep Stone Lullaby.
@@ -545,6 +559,219 @@ function mountPlayer(element) {
 }
 
 // ---------------------------------------------------------------------------
+// A list the player builds: the composers, or the places
+// ---------------------------------------------------------------------------
+
+// The words of each list part, which are all that tells them apart:
+//   placeholder     in the empty box
+//   empty, unknown  for a press on Add with nothing or nonsense in the box
+//   onlyOne         over the box when the track has just one answer
+//   onlyOneFull     once that one is picked
+const LIST_WORDS = {
+  composers: {
+    placeholder: "Type a composer's name",
+    empty: "Type a name first, or pick one from the list.",
+    unknown: "We don't know a composer by that name. Try another spelling.",
+    onlyOne: "This one has just one composer.",
+    onlyOneFull: "This track only has one composer. Take your pick off if you want to swap it.",
+  },
+  places: {
+    placeholder: "Type a place, like Orbit or Europa",
+    empty: "Type a place first, or pick one from the list.",
+    unknown: "We don't know that place. Try another spelling.",
+    onlyOne: "We're after just one place for this one.",
+    onlyOneFull: "This track only has one place. Take your pick off if you want to swap it.",
+  },
+};
+
+// The HTML of a list part, for mountListPart to wire up.
+function listPartHtml(part) {
+  return `<section class="ft-part st-typed st-${part}" aria-labelledby="st-${part}-label">
+          <div class="ft-part-head"><h3 class="field-label" id="st-${part}-label" tabindex="-1">${PART_LABELS[part]}</h3><span class="st-status-badge"></span></div>
+          <p class="st-limit"></p>
+          <div class="st-picked"></div>
+          <div class="st-combo"></div>
+          <p class="st-message" role="status"></p>
+        </section>`;
+}
+
+// Wires a list part's section up and returns { paint(question, picks, mark),
+// reset(), destroy() }. choices is { entries, idsByName }: what can be picked,
+// the same for every track of the game. keepClear is what its suggestions
+// should never cover.
+function mountListPart(section, { part, choices, session, shownQuestion, shownPicks, keepClear }) {
+  const words = LIST_WORDS[part];
+  const actionKey = LIST_ACTIONS[part];
+  const labelElement = section.querySelector("h3");
+  const statusElement = section.querySelector(".st-status-badge");
+  const limitText = section.querySelector(".st-limit");
+  const chipsElement = section.querySelector(".st-picked");
+  const comboElement = section.querySelector(".st-combo");
+  const messageText = section.querySelector(".st-message");
+
+  // How many the track really has, which is how many can be picked.
+  function limitOf() {
+    const answers = shownQuestion()[part];
+    if (answers === null) {
+      return 0;
+    }
+    return answers.length;
+  }
+  function isFull() {
+    return shownPicks()[part].length >= limitOf();
+  }
+
+  // The entries that can still be picked: none once the list is full.
+  function openEntries() {
+    if (isFull()) {
+      return [];
+    }
+    const picked = shownPicks()[part];
+    return choices.entries.filter((entry) => {
+      return !picked.includes(choices.idsByName.get(entry.name));
+    });
+  }
+
+  // The suggestions for some typed text, or everything left for an empty box.
+  function suggestOpen(entries, typed) {
+    const candidates = openEntries();
+    if (typed.trim() === "") {
+      return candidates.map((entry) => {
+        return { name: entry.name, alias: null };
+      });
+    }
+    return entriesFitting(candidates, typed);
+  }
+
+  // What Enter means: looked up among the names still open first, then among
+  // all of them, so a name that is already picked can be told apart from one
+  // we don't know.
+  function resolveTyped(entries, typed) {
+    const found = resolveName(openEntries(), typed);
+    if (found.name !== null) {
+      return found;
+    }
+    return resolveName(entries, typed);
+  }
+
+  // The words for a full list.
+  function fullMessage() {
+    if (limitOf() === 1) {
+      return words.onlyOneFull;
+    }
+    return `That's all ${limitOf()} picked. Take one off if you want to swap it.`;
+  }
+
+  // Takes a name from the box: a tapped suggestion, Enter or the Add button.
+  function onSendName(name, typed, details) {
+    if (!session.state.open || session.over) {
+      return;
+    }
+    if (isFull()) {
+      messageText.textContent = fullMessage();
+      combo.shake("unknown");
+      return;
+    }
+    if (typed.trim() === "" && name === "") {
+      messageText.textContent = words.empty;
+      return;
+    }
+    if (name === "") {
+      messageText.textContent = words.unknown;
+      combo.shake("unknown");
+      return;
+    }
+    const value = choices.idsByName.get(name);
+    if (shownPicks()[part].includes(value)) {
+      messageText.textContent = `You've already picked ${name}.`;
+      combo.shake("unknown");
+      return;
+    }
+    if (!details.isStrong && combo.highlight(name)) {
+      messageText.textContent = `Did you mean ${name}? Press Enter again if so, or pick another one from the list.`;
+      return;
+    }
+    combo.clear();
+    session.act({ [actionKey]: value, on: true });
+    if (isFull()) {
+      messageText.textContent = `${name} added. ${fullMessage()}`;
+    } else {
+      messageText.textContent = `${name} added.`;
+    }
+  }
+
+  const combo = mountNameCombo(comboElement, {
+    loadEntries: () => {
+      return Promise.resolve(choices.entries);
+    },
+    suggest: suggestOpen,
+    resolve: resolveTyped,
+    onSend: onSendName,
+    labelledBy: labelElement.id,
+    placeholder: words.placeholder,
+    sendLabel: "Add",
+    hint: "Suggestions pop up as you type. Use the up and down arrows to pick one, then press Enter to add it. Clicking or tapping a suggestion adds it too.",
+    suggestWhenEmpty: true,
+    keepClear: () => {
+      return keepClear;
+    },
+  });
+
+  // A press on a chip takes that entry off again. The focus goes to the next
+  // chip, or to the heading when none is left, and not to the box: that would
+  // open a phone's keyboard.
+  chipsElement.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-remove]");
+    if (chip === null) {
+      return;
+    }
+    const chipIndex = [...chipsElement.querySelectorAll("[data-remove]")].indexOf(chip);
+    const name = chip.textContent.trim();
+    if (!session.act({ [actionKey]: chip.dataset.remove, on: false })) {
+      return;
+    }
+    messageText.textContent = `${name} taken off.`;
+    const chipsLeft = chipsElement.querySelectorAll("[data-remove]");
+    if (chipsLeft.length > 0) {
+      chipsLeft[Math.min(chipIndex, chipsLeft.length - 1)].focus({ preventScroll: true });
+    } else {
+      labelElement.focus({ preventScroll: true });
+    }
+  });
+
+  return {
+    // Draws the part around its name box, which is left alone.
+    paint(question, picks, mark) {
+      section.hidden = question[part] === null;
+      if (question[part] === null) {
+        return;
+      }
+      const limit = limitOf();
+      statusElement.innerHTML = partStatusHtml(resultOf(mark, part), worthOf(question)[part]);
+      let limitWords = `Pick up to ${limit}. You've picked ${picks[part].length} of ${limit}.`;
+      if (limit === 1) {
+        limitWords = words.onlyOne;
+      }
+      if (mark !== null) {
+        limitWords = "";
+      }
+      limitText.textContent = limitWords;
+      limitText.hidden = limitWords === "";
+      chipsElement.innerHTML = listChipsHtml(part, question, picks, mark !== null, true);
+      comboElement.hidden = mark !== null;
+    },
+    // Empties the box and the message under it, between tracks.
+    reset() {
+      combo.clear();
+      messageText.textContent = "";
+    },
+    destroy() {
+      combo.destroy();
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // The screen
 // ---------------------------------------------------------------------------
 
@@ -579,13 +806,8 @@ export function play(element, run, { over, done }) {
           <p class="st-message st-song-message" role="status"></p>
         </section>
         <div class="st-picks"></div>
-        <section class="ft-part st-typed st-composers" aria-labelledby="st-composers-label">
-          <div class="ft-part-head"><h3 class="field-label" id="st-composers-label" tabindex="-1">${PART_LABELS.composers}</h3><span class="st-composers-status"></span></div>
-          <p class="st-limit"></p>
-          <div class="st-picked"></div>
-          <div class="st-combo"></div>
-          <p class="st-message" role="status"></p>
-        </section>
+        ${listPartHtml("places")}
+        ${listPartHtml("composers")}
       </div>
       <p class="visually-hidden st-announce" role="status"></p>
     </div>`;
@@ -600,12 +822,6 @@ export function play(element, run, { over, done }) {
   const pickedCount = element.querySelector(".ft-picked");
   const answerElement = element.querySelector(".st-answer");
   const picksElement = element.querySelector(".st-picks");
-  const composersLabel = element.querySelector("#st-composers-label");
-  const composersStatus = element.querySelector(".st-composers-status");
-  const limitText = element.querySelector(".st-limit");
-  const chipsElement = element.querySelector(".st-composers .st-picked");
-  const comboElement = element.querySelector(".st-composers .st-combo");
-  const messageText = element.querySelector(".st-composers .st-message");
   const songSection = element.querySelector(".st-song");
   const songLabel = element.querySelector("#st-song-label");
   const songStatus = element.querySelector(".st-song-status");
@@ -621,7 +837,7 @@ export function play(element, run, { over, done }) {
   // cost anybody points.
   let isWaiting = true;
 
-  // ---- The composers ----
+  // ---- The composers and the places ----
 
   // The question on show, and the picks that go with it.
   function shownQuestion() {
@@ -634,148 +850,21 @@ export function play(element, run, { over, done }) {
     return session.state.answers[shownIndex(session.state)];
   }
 
-  // The composers that can be picked, the same for every track of the game.
-  const choices = composerChoices(session.state.questions[0].added);
-
-  // Whether the track has as many composers picked as it really has.
-  function isComposersFull() {
-    return shownPicks().composers.length >= shownQuestion().composers.length;
-  }
-
-  // The names that can still be picked: none once the list is full.
-  function openEntries() {
-    if (isComposersFull()) {
-      return [];
-    }
-    const picked = shownPicks().composers;
-    return choices.entries.filter((entry) => {
-      return !picked.includes(choices.idsByName.get(entry.name));
-    });
-  }
-
-  // The suggestions for some typed text, or every name left for an empty box.
-  function suggestComposers(entries, typed) {
-    const candidates = openEntries();
-    if (typed.trim() === "") {
-      return candidates.map((entry) => {
-        return { name: entry.name, alias: null };
-      });
-    }
-    return entriesFitting(candidates, typed);
-  }
-
-  // What Enter means: looked up among the names still open first, then among
-  // all of them, so a name that is already picked can be told apart from one
-  // we don't know.
-  function resolveTyped(entries, typed) {
-    const found = resolveName(openEntries(), typed);
-    if (found.name !== null) {
-      return found;
-    }
-    return resolveName(entries, typed);
-  }
-
-  // The words for a full list.
-  function fullMessage(limit) {
-    if (limit === 1) {
-      return "This track only has one composer. Take your pick off if you want to swap it.";
-    }
-    return `That's all ${limit} picked. Take one off if you want to swap it.`;
-  }
-
-  // Takes a name from the box: a tapped suggestion, Enter or the Add button.
-  function onSendName(name, typed, details) {
-    if (!session.state.open || session.over) {
-      return;
-    }
-    const limit = shownQuestion().composers.length;
-    if (isComposersFull()) {
-      messageText.textContent = fullMessage(limit);
-      combo.shake("unknown");
-      return;
-    }
-    if (typed.trim() === "" && name === "") {
-      messageText.textContent = "Type a name first, or pick one from the list.";
-      return;
-    }
-    if (name === "") {
-      messageText.textContent = "We don't know a composer by that name. Try another spelling.";
-      combo.shake("unknown");
-      return;
-    }
-    const composerId = choices.idsByName.get(name);
-    if (shownPicks().composers.includes(composerId)) {
-      messageText.textContent = `You've already picked ${name}.`;
-      combo.shake("unknown");
-      return;
-    }
-    if (!details.isStrong && combo.highlight(name)) {
-      messageText.textContent = `Did you mean ${name}? Press Enter again if so, or pick someone else from the list.`;
-      return;
-    }
-    combo.clear();
-    session.act({ composer: composerId, on: true });
-    if (isComposersFull()) {
-      messageText.textContent = `${name} added. ${fullMessage(limit)}`;
-    } else {
-      messageText.textContent = `${name} added.`;
-    }
-  }
-
-  const combo = mountNameCombo(comboElement, {
-    loadEntries: () => {
-      return Promise.resolve(choices.entries);
-    },
-    suggest: suggestComposers,
-    resolve: resolveTyped,
-    onSend: onSendName,
-    labelledBy: "st-composers-label",
-    placeholder: "Type a composer's name",
-    sendLabel: "Add",
-    hint: "Suggestions pop up as you type. Use the up and down arrows to pick one, then press Enter to add it. Clicking or tapping a suggestion adds it too.",
-    suggestWhenEmpty: true,
-    keepClear: () => {
-      return [bar];
-    },
+  const composersPart = mountListPart(element.querySelector(".st-composers"), {
+    part: "composers",
+    choices: composerChoices(session.state.questions[0].added),
+    session: session,
+    shownQuestion: shownQuestion,
+    shownPicks: shownPicks,
+    keepClear: [bar],
   });
-
-  // Draws the composers' part around the name box, which is left alone.
-  function paintComposers(question, picks, mark) {
-    const limit = question.composers.length;
-    composersStatus.innerHTML = partStatusHtml(resultOf(mark, "composers"), worthOf(question).composers);
-    let limitWords = `Pick up to ${limit}. You've picked ${picks.composers.length} of ${limit}.`;
-    if (limit === 1) {
-      limitWords = "This one has just one composer.";
-    }
-    if (mark !== null) {
-      limitWords = "";
-    }
-    limitText.textContent = limitWords;
-    limitText.hidden = limitWords === "";
-    chipsElement.innerHTML = composerChipsHtml(question, picks, mark !== null, true);
-    comboElement.hidden = mark !== null;
-  }
-
-  // A press on a chip takes that composer off again. The focus goes to the
-  // next chip, or to the heading when none is left, and not to the box: that
-  // would open a phone's keyboard.
-  chipsElement.addEventListener("click", (event) => {
-    const chip = event.target.closest("[data-remove-composer]");
-    if (chip === null) {
-      return;
-    }
-    const chipIndex = [...chipsElement.querySelectorAll("[data-remove-composer]")].indexOf(chip);
-    const name = chip.textContent.trim();
-    if (!session.act({ composer: chip.dataset.removeComposer, on: false })) {
-      return;
-    }
-    messageText.textContent = `${name} taken off.`;
-    const chipsLeft = chipsElement.querySelectorAll("[data-remove-composer]");
-    if (chipsLeft.length > 0) {
-      chipsLeft[Math.min(chipIndex, chipsLeft.length - 1)].focus({ preventScroll: true });
-    } else {
-      composersLabel.focus({ preventScroll: true });
-    }
+  const placesPart = mountListPart(element.querySelector(".st-places"), {
+    part: "places",
+    choices: placeChoices(),
+    session: session,
+    shownQuestion: shownQuestion,
+    shownPicks: shownPicks,
+    keepClear: [bar],
   });
 
   // ---- The song's title ----
@@ -783,7 +872,7 @@ export function play(element, run, { over, done }) {
   // The titles that can be picked, the same for every track of the game.
   const songs = songChoices(session.state.questions[0].added);
 
-  // Takes a title from the box, like onSendName. A new one takes the place of
+  // Takes a title from the box, as a list part takes a name. A new one takes the place of
   // the one picked before.
   function onSendTitle(title, typed, details) {
     if (!session.state.open || session.over) {
@@ -874,7 +963,7 @@ export function play(element, run, { over, done }) {
     hydrateIcons(goButton);
   }
 
-  // Draws everything that changes with a pick. The player and the name box
+  // Draws everything that changes with a pick. The player and the name boxes
   // stay as they are.
   function paint() {
     const state = session.state;
@@ -896,7 +985,8 @@ export function play(element, run, { over, done }) {
     }
     picksElement.innerHTML = pickPartsHtml(question, turnIndex, picks, mark, true);
     paintSong(question, picks, mark);
-    paintComposers(question, picks, mark);
+    placesPart.paint(question, picks, mark);
+    composersPart.paint(question, picks, mark);
     showBoardPictures(answerElement);
     hydrateIcons(board);
     paintGoButton();
@@ -976,8 +1066,8 @@ export function play(element, run, { over, done }) {
     const state = session.state;
     const question = shownQuestion();
     const { base } = marking(question, shownPicks());
-    combo.clear();
-    messageText.textContent = "";
+    placesPart.reset();
+    composersPart.reset();
     songCombo.clear();
     songMessage.textContent = "";
     announceText.textContent = `It was ${question.title}, from ${albumName(question.answerRelease)}. ${base} out of 1,000 for this track.`;
@@ -992,16 +1082,23 @@ export function play(element, run, { over, done }) {
   // A new track has just opened. This runs inside the press on Next, so the
   // browser lets its music start.
   function showNextTrack() {
-    combo.clear();
-    messageText.textContent = "";
+    placesPart.reset();
+    composersPart.reset();
     songCombo.clear();
     songMessage.textContent = "";
     const composerCount = shownQuestion().composers.length;
-    let composersWords = `It has ${composerCount} composers.`;
+    let detailWords = `It has ${composerCount} composers.`;
     if (composerCount === 1) {
-      composersWords = "It has one composer.";
+      detailWords = "It has one composer.";
     }
-    announceText.textContent = `Here's the next track. ${composersWords}`;
+    if (shownQuestion().places !== null) {
+      if (shownQuestion().places.length === 1) {
+        detailWords += " It plays in one place.";
+      } else {
+        detailWords += ` It plays in ${shownQuestion().places.length} places.`;
+      }
+    }
+    announceText.textContent = `Here's the next track. ${detailWords}`;
     player.show(shownQuestion().clip, true);
     // The Next button can't be pressed any more, which would lose the keyboard
     // its place. "Track 2 of 10" takes the focus, and not the play button, so
@@ -1074,7 +1171,8 @@ export function play(element, run, { over, done }) {
         unsubscribe();
       }
       player.destroy();
-      combo.destroy();
+      composersPart.destroy();
+      placesPart.destroy();
       songCombo.destroy();
     },
   };

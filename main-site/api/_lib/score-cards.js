@@ -127,11 +127,13 @@ const TRACK_PARTS = [
   ["game", "Game"],
   ["release", "Album"],
   ["year", "Year"],
+  ["places", "Where"],
   ["composers", "Composers"],
 ];
 
 // Soundtrack: a bar for every track, like an equaliser, and a box for every
-// kind of answer. The composers are counted one by one, as a track has several.
+// kind of answer. The composers and places are counted one by one, as a track
+// can have several.
 function soundtrackCard(summary, state) {
   const counts = {};
   state.questions.forEach((question, turnIndex) => {
@@ -140,7 +142,7 @@ function soundtrackCard(summary, state) {
         counts[part.part] = { right: 0, total: 0 };
       }
       const count = counts[part.part];
-      if (part.part === "composers") {
+      if (part.total !== undefined) {
         count.right += Number(part.right);
         count.total += part.total;
       } else {

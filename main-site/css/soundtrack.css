@@ -63,13 +63,13 @@
 .st-answer:empty { display: none; }
 /* Before the first track's music is here, the questions keep their place but
    can't be seen or reached. */
-.st-board.is-waiting :is(.st-song, .st-picks, .st-composers, .ft-picked) { visibility: hidden; }
+.st-board.is-waiting :is(.st-song, .st-picks, .st-places, .st-composers, .ft-picked) { visibility: hidden; }
 /* Only focused by the page itself, when a new track starts. */
 .st-count-track:focus { outline: none; }
 /* The release sits beside the year, or takes the row when there is no year. */
 .st-part-game, .st-part-release:last-child { grid-column: 1 / -1; }
 
-/* The title and the composers. The list of suggestions hangs out of these
+/* The title, the places and the composers. The list of suggestions hangs out of these
    boxes, so it must sit over what follows and never be clipped. */
 .st-typed { position: relative; display: flex; flex-direction: column; gap: 10px; }
 .st-typed .ft-part-head { float: none; margin-bottom: 0; }
@@ -78,7 +78,7 @@
 .st-limit, .st-message, .st-none { margin: 0; font-size: 0.9rem; }
 .st-limit { color: var(--muted); }
 .st-message { min-height: 1.4em; font-weight: 600; }
-.st-board.is-locked .st-message, .st-song[hidden], .st-limit[hidden], .st-combo[hidden], .st-picked:empty { display: none; }
+.st-board.is-locked .st-message, .st-typed[hidden], .st-limit[hidden], .st-combo[hidden], .st-picked:empty { display: none; }
 
 .st-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .st-chip {

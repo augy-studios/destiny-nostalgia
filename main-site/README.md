@@ -516,16 +516,22 @@ the player answers any of:
 
 | Part | Choices | Points |
 | --- | --- | --- |
-| Song title | a typed title, picked from the suggestions | 200 |
-| Game | Destiny 1 or Destiny 2 | 120 |
-| Album | 4 soundtrack albums | 280 |
-| Year it came out | 4 years | 160 |
-| Composers | typed names, up to the track's real number | 240 |
+| Song title | a typed title, picked from the suggestions | 166 |
+| Game | Destiny 1 or Destiny 2 | 100 |
+| Album | 4 soundtrack albums | 233 |
+| Year it came out | 4 years | 133 |
+| Where it plays | typed places, up to the track's real number | 166 |
+| Composers | typed names, up to the track's real number | 200 |
 
 - **Wrong answers never lose points**, and one answer is enough to lock in, as
-  in Flavour Text. The composers are capped at the track's real number (the
-  page says how many), so picking everybody is no use; each right one earns an
-  equal share.
+  in Flavour Text. The composers and places are capped at the track's real
+  number (the page says how many), so picking everybody is no use; each right
+  one earns an equal share.
+- Where it plays is asked only when a source says so (`isSure` in
+  `js/games/soundtrack-places.js`), never for a guess of ours or a song an
+  admin added. The places that can be picked, with their other names, are
+  `PLACES` in the same file: never rename or remove one, as replays keep the
+  names.
 - The game part is asked only when songs of both games are uploaded. Until
   then its points go to the other parts, so a perfect track is always 1000.
 - The year is left out when one of the four releases has no clear year (`year:
@@ -536,8 +542,8 @@ the player answers any of:
 - The suggestions for the title come from the whole track list, uploaded or
   not, so they give nothing away. Songs that share a title all count as right.
   Games from before the title was asked (site version 78) have no
-  title part and keep their scores: `WEIGHTS` are shares, and the other four
-  still come to 1000.
+  title part and keep their scores: `WEIGHTS` are shares, and the four oldest
+  still come to 1000. The same goes for games from before the places were asked.
 - The four releases are from four different years, and the years on offer are
   exactly theirs. When the game is asked, two are from each game. The wrong
   ones come from the whole catalogue, uploaded or not. A release's
