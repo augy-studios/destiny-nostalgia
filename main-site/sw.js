@@ -44,7 +44,7 @@
 //    out (forgetPrivatePictures in js/image-blob.js).
 //
 // 5. The 3D games' big files (Three.js, about 600 KB, which Destinillion,
-//    Oracles, Verity and Fishing all share; Destinillion's planet maps; and
+//    Oracles, Verity, Crypt Security and Fishing all share; Destinillion's planet maps; and
 //    the recordings Fishing and Destinillion fetch whole) are not precached for everybody. The first game
 //    asks the worker for the files its device uses (the 'warm-destinillion'
 //    message, with the list, from js/offline-warm.js; the worker fetches them
@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v137";
+const VERSION = "destinycorridors-v138";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -112,6 +112,7 @@ const PRECACHE = [
   "/css/verity.css",
   "/css/macrocosm.css",
   "/css/the-vault.css",
+  "/css/crypt-security.css",
   "/css/fishing.css",
   "/css/fishing-scene.css",
 
@@ -236,6 +237,22 @@ const PRECACHE = [
   "/js/play/the-vault-scene-shapes.js",
   "/js/play/the-vault-scene.js",
   "/js/play/the-vault.js",
+  "/js/games/crypt-security.js",
+  "/js/games/crypt-security-bots.js",
+  "/js/games/crypt-security-ops.js",
+  "/js/games/crypt-security-rules.js",
+  "/js/games/crypt-security-view.js",
+  "/js/play/crypt-security-map.js",
+  "/js/play/crypt-security-scene-basement.js",
+  "/js/play/crypt-security-scene-figures.js",
+  "/js/play/crypt-security-scene-kit.js",
+  "/js/play/crypt-security-scene-light.js",
+  "/js/play/crypt-security-scene-paint.js",
+  "/js/play/crypt-security-scene-plan.js",
+  "/js/play/crypt-security-scene-things.js",
+  "/js/play/crypt-security-scene-upstairs.js",
+  "/js/play/crypt-security-scene.js",
+  "/js/play/crypt-security.js",
   "/js/play/coop-core.js",
   "/js/fishing/activity.js",
   "/js/fishing/fish-data.js",
@@ -427,6 +444,7 @@ const PRECACHE = [
   "/images/games/verity.webp",
   "/images/games/macrocosm.webp",
   "/images/games/the-vault.webp",
+  "/images/games/crypt-security.webp",
   "/images/soundtrack/beyond-light.webp",
   "/images/soundtrack/curse-of-osiris-warmind.webp",
   "/images/soundtrack/destiny-2.webp",
@@ -592,6 +610,23 @@ const PRECACHE = [
   "/sounds/the-vault/taken-death.mp3",
   "/sounds/the-vault/vault-open.mp3",
   "/sounds/the-vault/wipe.mp3",
+  "/sounds/crypt-security/activity-complete.mp3",
+  "/sounds/crypt-security/augment-pickup.mp3",
+  "/sounds/crypt-security/complete.mp3",
+  "/sounds/crypt-security/door.mp3",
+  "/sounds/crypt-security/fire-loop.mp3",
+  "/sounds/crypt-security/fuse-shut.mp3",
+  "/sounds/crypt-security/fuse-wrong.mp3",
+  "/sounds/crypt-security/keypad-right.mp3",
+  "/sounds/crypt-security/keypad-wrong.mp3",
+  "/sounds/crypt-security/servitor-dead.mp3",
+  "/sounds/crypt-security/servitor-in.mp3",
+  "/sounds/crypt-security/shields-down.mp3",
+  "/sounds/crypt-security/shot.mp3",
+  "/sounds/crypt-security/terminal-put.mp3",
+  "/sounds/crypt-security/tick.mp3",
+  "/sounds/crypt-security/vandal-dead.mp3",
+  "/sounds/crypt-security/wipe.mp3",
 ];
 
 // The 3D games' files, kept in the JOURNEY cache: the Three.js build,

@@ -156,13 +156,22 @@ await check("Macrocosm: a wipe, a cleared round and one never played", () => {
   assertWholeSvg(pictureSvg(card, ""));
 });
 
+await check("Crypt Security: a cleared cycle, one the shields came back on, and a wipe", () => {
+  const results = [{ o: "won", b: 1000, r: null, l: 8, w: 0 }, { o: "short", b: 500, r: null, l: 8, w: 0 }, { o: "wipe", b: 0, r: "cores", l: 8, w: 1 }];
+  const turns = [{ base: 1000, ms: 70000 }, { base: 500, ms: 120000 }, { base: 0, ms: 130000 }];
+  const card = scoreCard(getGame("crypt-security"), { score: 2000, breakdown: { turns, durationMs: 320000 } }, { state: { results } });
+  assert.equal(card.title, "Crypt Security");
+  assert.deepEqual(card.chart.rounds.map((round) => { return round.outcome; }), ["Cleared", "Shields came back", "Team wiped"]);
+  assertWholeSvg(pictureSvg(card, ""));
+});
+
 await check("every game that can be shared has a card of its own", () => {
   for (const definition of listGames()) {
     let family = definition.id;
     if (definition.variantOf) {
       family = definition.variantOf;
     }
-    const known = ["flavour-text", "flavour-text-armour", "soundtrack", "close-up", "timeline", "destinillion", "destinillion-unlimited", "oracles", "verity", "macrocosm", "the-vault"];
+    const known = ["flavour-text", "flavour-text-armour", "soundtrack", "close-up", "timeline", "destinillion", "destinillion-unlimited", "oracles", "verity", "macrocosm", "the-vault", "crypt-security"];
     assert.ok(known.includes(family), `${definition.id} needs a card in score-cards.js`);
   }
 });

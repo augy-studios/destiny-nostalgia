@@ -2639,6 +2639,13 @@ await check("registry: Macrocosm is listed with its own code and as a co-op game
   assert.equal(game.coop.maxPlayers, 4);
 });
 
+await check("registry: Crypt Security is listed with its own code and as a co-op game", () => {
+  const game = GAMES.find((candidate) => { return candidate.id === "crypt-security"; });
+  assert.equal(game.code, "CS");
+  assert.equal(game.title, "Crypt Security");
+  assert.equal(game.coop.maxPlayers, 3);
+});
+
 await check("registry: Oracles and Verity are listed, with unique ids and codes, choices tied to their base game", async () => {
   const wanted = ["oracles", "oracles-practice", "verity", "verity-inside", "verity-ghosts", "verity-full"];
   for (const id of wanted) {

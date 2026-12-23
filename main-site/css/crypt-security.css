@@ -1,0 +1,212 @@
+/* Crypt Security's play screen (js/play/crypt-security.js) and its still map
+   (js/play/crypt-security-map.js). Everything is prefixed .cs-. Theme tokens are used for the
+   page parts; the stage is always a dark hall, so what lies over it is light. */
+
+.cs { display: flex; flex-direction: column; gap: 12px; --cs-bar: #e09a2e; --cs-operator: #cf1b2d; --cs-scanner: #d9ac45; --cs-night: #0c0a10; }
+.cs [hidden] { display: none !important; }
+
+/* ---- The bar over the stage ---- */
+.cs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 12px; border-radius: 12px; background: var(--surface-strong); border: 1px solid var(--surface-border); }
+.cs-round { font-weight: 800; white-space: nowrap; font-size: 0.92rem; }
+.cs-boss { flex: 1 1 200px; min-width: 0; padding: 5px 10px 6px; border-radius: 6px; background: var(--cs-night); color: #f4efe6; }
+.cs-boss-name { display: block; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; text-align: center; }
+.cs-boss-track { position: relative; display: block; height: 7px; margin-top: 3px; background: #3a3026; }
+.cs-boss-track i { display: block; height: 100%; background: var(--cs-bar); transition: width 0.18s linear; }
+/* Six parts, one for each fuse. */
+.cs-boss-track::after { content: ""; position: absolute; inset: -1px 0; background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 6 - 2px), var(--cs-night) calc(100% / 6 - 2px) calc(100% / 6)); }
+.cs-clock { margin: 0 0 0 auto; color: var(--muted-strong); font-size: 0.82rem; white-space: nowrap; }
+.cs-clock b { display: inline-block; min-width: 2.4em; text-align: right; font-size: 1.35rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.cs-clock b.is-burn, .cs-clock b.is-low { color: var(--error); }
+.cs-clock b.is-low { text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---- Two columns on a wide screen ---- */
+.cs-main, .cs-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@media (min-width: 1000px) {
+  .play:has(.cs) { max-width: 1320px; }
+  .cs-main { display: grid; grid-template-columns: minmax(0, 1fr) 384px; align-items: start; gap: 16px; }
+}
+
+/* ---- The stage ---- */
+.cs-stage { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: var(--cs-night); border: 1px solid var(--surface-border); isolation: isolate; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.cs-stage:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+@media (min-width: 640px) { .cs-stage { aspect-ratio: 16 / 9; } }
+.cs-room, .cs-map-holder, .cs-map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cs-turn { position: absolute; right: 10px; top: 10px; z-index: 3; min-height: 44px; background: rgba(12, 10, 16, 0.78); color: #f4efe6; border-color: rgba(244, 239, 230, 0.35); }
+/* The hologram on your back, peeping over the foot of the picture. */
+.cs-carry { position: absolute; left: 12px; bottom: 6px; z-index: 2; width: clamp(38px, 9%, 72px); aspect-ratio: 1; pointer-events: none; opacity: 0.92; }
+.cs-carry svg { width: 100%; height: 100%; }
+.cs-carry[data-carry="o"] { color: #ff4a4f; filter: drop-shadow(0 0 7px rgba(255, 50, 50, 0.8)); }
+.cs-carry[data-carry="s"] { color: #ffcf62; filter: drop-shadow(0 0 7px rgba(255, 190, 70, 0.8)); }
+.cs svg path, .cs svg circle { fill: currentColor; }
+.cs-fire { position: absolute; inset: 0; z-index: 1; pointer-events: none; box-shadow: inset 0 0 90px 24px rgba(255, 96, 20, 0.72); transition: opacity 0.4s; }
+
+/* ---- The augment you carry and the three places ---- */
+.cs-top { display: flex; flex-direction: column; gap: 8px; }
+.cs-hand { display: flex; align-items: center; gap: 8px; margin: 0; padding: 4px 12px; min-height: 40px; border-radius: 10px; border: 1px solid var(--surface-border); background: var(--surface); font-weight: 700; }
+.cs-hand svg { display: block; width: 26px; height: 26px; }
+.cs-hand[data-hand="o"] { background: #3b0d14; border-color: var(--cs-operator); color: #ffd9d6; }
+.cs-hand[data-hand="s"] { background: #35280a; border-color: var(--cs-scanner); color: #ffeab8; }
+.cs-hand[data-hand="null"] { color: var(--muted-strong); font-weight: 500; }
+.cs-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cs-tab { flex-direction: column; gap: 0; min-height: 52px; min-width: 0; padding: 5px 6px; line-height: 1.2; touch-action: manipulation; }
+.cs-tab-name { font-weight: 700; white-space: nowrap; }
+.cs-tab-note { min-height: 1.2em; max-width: 100%; font-size: 0.72rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-tab[aria-current] { border: 2px solid var(--ink); background: var(--surface-strong); }
+.cs-tab[aria-disabled="true"] { cursor: default; }
+
+/* ---- The panel. Its height stays put, so nothing jumps under a thumb. ---- */
+.cs-panel { display: flex; flex-direction: column; padding: 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--surface-border); min-height: 330px; }
+/* In co-op there's a row for calls too. */
+.is-team .cs-panel { min-height: 396px; }
+.cs-panel-title { margin: 0 0 6px; font-size: 1.05rem; }
+.cs-panel-title:focus { outline: none; }
+.cs-panel-title:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
+/* Whoever there is to shoot. The line is there even when nobody is, so nothing under it moves,
+   and the Vandal and the Servitor each keep to their own half of it. */
+.cs-fight { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-height: 56px; margin-bottom: 8px; }
+.cs-fight[data-fight="off"] { display: none; }
+.cs-fight .cs-foe { height: 56px; padding: 4px 8px; line-height: 1.15; }
+.cs-fight [data-act="vandal"] { grid-column: 1; }
+.cs-fight [data-act="serv"] { grid-column: 2; }
+.cs-quiet { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; margin: 0; border: 1px dashed var(--surface-border); border-radius: 12px; color: var(--muted-strong); font-size: 0.88rem; }
+.cs-panel-body { display: flex; flex-direction: column; gap: 8px; }
+.cs-panel-body p { margin: 0; }
+.cs-lead { line-height: 1.45; }
+.cs-brief { margin: 0 0 4px; padding-left: 1.4em; font-size: 0.94rem; line-height: 1.6; }
+.cs-sees { min-height: 2.7em; line-height: 1.35; font-size: 0.92rem; }
+.cs-row-name { font-size: 0.82rem; color: var(--muted-strong); }
+.cs-row { display: grid; gap: 8px; }
+.cs-row-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cs-row-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cs-row-five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cs-btn { min-height: 50px; min-width: 0; padding: 6px 8px; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; line-height: 1.2; }
+.cs-btn small { display: block; font-size: 0.72rem; font-weight: 500; opacity: 0.85; }
+.cs-btn[aria-disabled="true"], .cs-btn[aria-disabled="true"]:hover:not(:disabled) { cursor: default; background: transparent; border-style: dashed; border-color: var(--surface-border); color: var(--muted-strong); font-weight: 500; }
+.cs-btn:focus-visible, .cs-tab:focus-visible, .cs-turn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.cs-btn:active:not([aria-disabled="true"]) { transform: translateY(1px); }
+.cs-wide { width: 100%; }
+.cs-key { display: none; padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; font: inherit; font-size: 0.68rem; font-weight: 600; opacity: 0.75; }
+@media (hover: hover) and (pointer: fine) { .cs-key { display: inline-block; } }
+.cs-row-four .cs-btn, .cs-row-five .cs-btn { flex-direction: column; gap: 2px; }
+
+.cs-btn[data-act="look"].is-here { border-style: solid; border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }
+.cs-btn[data-act="look"].is-seen .cs-btn-text b::after { content: " ✓"; }
+.cs-btn.is-called { border-style: solid; border-color: var(--cs-scanner); box-shadow: inset 0 0 0 1px var(--cs-scanner); }
+.cs-pad.is-done { border-style: solid; }
+.cs-pad.is-wrong { border-style: solid; border-color: var(--error); color: var(--error); }
+.cs-fuse { min-height: 72px; }
+.cs-fuse.is-hurt { border-color: var(--cs-bar); box-shadow: inset 0 0 0 1px var(--cs-bar); font-weight: 800; }
+.cs-fuse.is-struck { border-color: var(--error); }
+.cs-fuse.is-shut .cs-btn-text { text-decoration: line-through; }
+.cs-foe { min-height: 56px; width: 100%; font-weight: 800; border: 2px solid var(--cs-bar); }
+.cs.is-shooting .cs-btn:active { box-shadow: inset 0 0 0 3px var(--cs-bar); }
+
+/* The terminal keeps to the foot of the panel. */
+.cs-terminal { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 8px; margin-top: auto; padding-top: 10px; min-height: 64px; }
+.cs-terminal .cs-btn { grid-column: 1 / -1; min-height: 54px; }
+/* Operator waits on the left and Scanner on the right, whether the other one is in there or not. */
+.cs-terminal .cs-btn[data-a="o"] { grid-column: 1; }
+.cs-terminal .cs-btn[data-a="s"] { grid-column: 2; }
+.cs-terminal .is-o:not([aria-disabled="true"]) { background: #7d1220; border-color: #ff8a86; color: #fff; }
+.cs-terminal .is-s:not([aria-disabled="true"]) { background: #6b4d0c; border-color: #ffd978; color: #fff; }
+
+/* The six lights in the basement: dark tubes, and a gold one with a ring when it's on. */
+.cs-lamp-halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.cs-lamps { display: flex; flex-direction: column; gap: 6px; }
+.cs-lamps .cs-row { gap: 6px; }
+.cs-lamp { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; min-height: 104px; padding: 8px 2px; border-radius: 10px; border: 1px solid var(--surface-border); background: var(--cs-night); color: #e8e4dc; font-size: 0.78rem; line-height: 1.2; }
+.cs-lamp .cs-btn-text { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.cs-lamp i { width: 14px; height: 46px; border-radius: 7px 7px 7px 7px; background: #3f4c58; border: 1px solid #75828e; }
+.cs-lamp.is-lit { border: 1px solid #ffcf5a; box-shadow: inset 0 0 0 2px #ffcf5a; font-weight: 800; }
+.cs-lamp.is-lit i { background: #ffcf5a; border-color: #fff1c4; box-shadow: 0 0 14px 4px rgba(255, 200, 80, 0.75); }
+
+/* ---- What's going on, in words ---- */
+.cs-lines { padding: 10px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--surface-border); min-height: 5.6em; }
+.cs-lines p { margin: 0; line-height: 1.35; }
+.cs-status { font-weight: 700; min-height: 1.35em; }
+.cs-hint { color: var(--muted-strong); font-size: 0.92rem; min-height: 1.35em; }
+.cs-calls-card { padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--surface-border); }
+.cs-calls-card h3 { margin: 0 0 6px; font-size: 0.86rem; }
+.cs-calls { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.86rem; min-height: 2.8em; }
+.cs-calls li { overflow-wrap: anywhere; }
+.cs-intro { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---- The still map ---- */
+.cs-map text { font: 700 2px "Inter", "Segoe UI", sans-serif; fill: #f4f7fb; text-anchor: middle; pointer-events: none; }
+.cs-map [data-press] { cursor: pointer; }
+.cs-map[data-shows="up"] [data-floor="down"], .cs-map[data-shows="down"] [data-floor="up"], .cs-map .is-hidden { display: none; }
+.cs-map-light { fill: #8fc6d6; }
+.cs-map-dark { fill: #241a26; }
+.cs-map-deck { fill: #45303a; stroke: #cdd8ea; stroke-width: 0.25; }
+.cs-map-sunken { fill: #518b9e; }
+.cs-map-wall { fill: none; stroke: #0f2a30; stroke-width: 0.9; }
+.cs-map-block { fill: #11151b; stroke: #6d7d8c; stroke-width: 0.2; }
+.cs-map-below { fill: #2c2733; stroke: #5d5470; stroke-width: 0.3; }
+.cs-map-window { fill: #17222c; stroke: #cfe6f2; stroke-width: 0.3; }
+.is-on > .cs-map-window { stroke: #ffffff; stroke-width: 0.8; }
+.is-glowing > .cs-map-window { fill: #b8892c; stroke-dasharray: 0.9 0.4; }
+.cs svg circle.cs-map-terminal { fill: #b47634; stroke: #ffe3a6; stroke-width: 0.25; }
+.cs svg .is-blocked > circle.cs-map-terminal { fill: #5a1a1a; }
+.cs svg circle.cs-map-fuse { fill: #51636f; stroke: #dbe9f3; stroke-width: 0.25; }
+.cs svg .is-open > circle.cs-map-fuse { fill: #4d8fc4; }
+.cs svg .is-hurt > circle.cs-map-fuse { fill: #c98a1c; stroke: #fff; stroke-width: 0.6; }
+.cs svg .is-shut > circle.cs-map-fuse { fill: #14181d; }
+.cs-map-red { fill: #cf1b2d; }
+.cs svg circle.cs-map-vandal { fill: #8a6a1c; stroke: #ffd978; stroke-width: 0.4; }
+.cs svg circle.cs-map-servitor { fill: #5b2a9c; stroke: #d6b3ff; stroke-width: 0.4; }
+.cs svg circle.cs-map-lamp { fill: #a5dbf4; }
+.cs-map-pad { fill: #7d1220; stroke: #ff9d9a; stroke-width: 0.25; }
+.is-done > .cs-map-pad { fill: #20362a; stroke-dasharray: 0.6 0.4; }
+.is-wrong > .cs-map-pad { fill: #000; stroke-width: 0.7; }
+.cs-map-niche { fill: #3f4c58; stroke: #93a2b0; stroke-width: 0.12; }
+.is-lit > .cs-map-niche { fill: #ffcf5a; stroke: #fff; stroke-width: 0.45; }
+.cs-map[data-place="1"] [data-side="2"], .cs-map[data-place="2"] [data-side="1"] { opacity: 0.45; }
+
+/* ---- Small and short screens ---- */
+@media (max-width: 639px) {
+  .cs { gap: 8px; scroll-margin-top: 4px; }
+  .cs-bar { gap: 4px 10px; padding: 6px 10px; }
+  .cs-boss { order: 4; flex: 1 0 100%; padding: 3px 8px 5px; }
+  .cs-sound .sound-toggle-label { display: none; }
+  /* Room for the arrow of the site's side tray, which lies over this corner. */
+  body.tray-open .cs-sound { margin-right: 28px; }
+  .cs-sound .btn { min-width: 44px; padding: 4px 8px; }
+  .cs-main, .cs-side { gap: 8px; }
+  .cs-stage { aspect-ratio: 4 / 3; max-height: 46vh; }
+  .cs-top { gap: 6px; }
+  .cs-hand { min-height: 34px; padding: 2px 10px; font-size: 0.92rem; }
+  .cs-panel { padding: 8px 10px; min-height: 316px; }
+  .is-team .cs-panel { min-height: 388px; }
+  .cs-lines { min-height: 96px; padding: 8px 12px; font-size: 0.94rem; }
+}
+/* In co-op the lights are buttons, so on a phone each side gets a row of its own. */
+@media (max-width: 479px) {
+  .cs-lamp-halves.is-calls { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .is-calls .cs-lamp { min-height: 64px; }
+  .is-calls .cs-lamp i { height: 24px; }
+}
+@media (max-width: 479px) and (max-height: 780px) {
+  .cs-stage { aspect-ratio: 16 / 10; }
+  .cs-panel { min-height: 300px; }
+  .is-team .cs-panel { min-height: 388px; }
+  .cs-fuse { min-height: 56px; }
+  .cs-lines { min-height: 84px; }
+}
+/* The clock's name goes over the time, so the bar stays on one line. */
+@media (max-width: 479px) {
+  .cs-clock { display: flex; flex-direction: column; align-items: flex-end; font-size: 0.7rem; line-height: 1.1; }
+}
+/* A phone on its side: the picture stays put on the left and the panel scrolls. */
+@media (max-height: 480px) and (min-width: 640px) {
+  .cs-main { display: grid; grid-template-columns: minmax(0, 1.63fr) minmax(280px, 1fr); align-items: start; gap: 10px; }
+  .cs-stage { position: sticky; top: calc(var(--banner-h, 0px) + 6px); max-height: calc(100vh - 20px); }
+}
+
+/* ---- Reduced motion: things change at once, and nothing flashes ---- */
+.cs.is-reduced * { animation: none !important; transition: none !important; }
+
+@media (forced-colors: active) {
+  .cs-boss-track i { background: Highlight; }
+  .cs-lamp.is-lit { outline: 3px solid Highlight; }
+  .cs-btn[aria-disabled="true"] { color: GrayText; }
+}

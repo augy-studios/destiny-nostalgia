@@ -15,6 +15,7 @@ import { parseSeed } from "../../js/engine/seed.js";
 import { HttpError } from "./http.js";
 import { checkOraclesRun } from "./verify-oracles.js";
 import { checkMacrocosmRun } from "./verify-macrocosm.js";
+import { checkCryptSecurityRun } from "./verify-crypt-security.js";
 import { checkVerityRun } from "./verify-verity.js";
 import { checkTheVaultRun } from "./verify-the-vault.js";
 
@@ -208,5 +209,6 @@ export function judge(gameDefinition, seed, context, log, elapsedMilliseconds) {
   checkVerityRun(gameDefinition, traceResult);
   checkMacrocosmRun(gameDefinition, traceResult);
   checkTheVaultRun(gameDefinition, traceResult);
+  checkCryptSecurityRun(gameDefinition, traceResult);
   return { summary, result, state, traceResult };
 }

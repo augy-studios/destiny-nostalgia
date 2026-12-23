@@ -309,6 +309,9 @@ function verityCard(summary, state, turnName) {
       outcome = "Team wiped";
       if (result.o === "won") {
         outcome = "Cleared";
+      } else if (result.o === "short") {
+        // Crypt Security: the time ran out, but the run went on.
+        outcome = "Shields came back";
       }
     }
     return { outcome, isCleared: outcome === "Cleared", base: turn.base, milliseconds: turn.ms };
@@ -392,6 +395,8 @@ export function scoreCard(definition, summary, game) {
     card = verityCard(summary, game.state, definition.turnName);
   } else if (baseId === "macrocosm") {
     card = macrocosmCard(summary, game.state, definition.turnName);
+  } else if (baseId === "crypt-security") {
+    card = verityCard(summary, game.state, definition.turnName);
   }
   if (card === null) {
     return null;

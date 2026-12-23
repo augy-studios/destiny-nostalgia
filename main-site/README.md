@@ -13,7 +13,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `index.html` | The one page. `js/app.js` shows the view the path names: `/`, `/infobase`, `/infobase/<table>/<slug>`, `/boards`, `/party`, `/account`. |
 | `js/router.js` | Paths without a `#`: history, back and forward, in-site links, and old `#view` links moved to paths. |
 | `css/theme.css` | The UwU Apps theme, copied from `docs/uwuapps-theme.md` section 1. Edit the spec, then copy it again; do not edit this by hand. |
-| `css/style.css` | The Destiny-style layer over the theme: retuned surface tokens (flat graphite panels, square corners), the Inter font, rarity colours (`[data-tier]` sets `--tier`), the top bar, the edge tray and the shared components. `home.css`, `engine.css`, `party.css`, `account.css`, `infobase.css`, `games.css` and `play.css` style their own views, and `oracles.css`, `verity.css` and `soundtrack.css` style those games' play screens (`soundtrack-admin.css` is loaded only by the upload page). |
+| `css/style.css` | The Destiny-style layer over the theme: retuned surface tokens (flat graphite panels, square corners), the Inter font, rarity colours (`[data-tier]` sets `--tier`), the top bar, the edge tray and the shared components. `home.css`, `engine.css`, `party.css`, `account.css`, `infobase.css`, `games.css` and `play.css` style their own views, and `oracles.css`, `verity.css`, `crypt-security.css` and `soundtrack.css` style those games' play screens (`soundtrack-admin.css` is loaded only by the upload page). |
 | `fonts/` | Inter (variable, Latin and Latin Extended), self-hosted under the SIL Open Font Licence in `fonts/OFL.txt`. |
 | `js/theme.js` | Brand swatch, light or dark, and time based mode (light 09:00 to 18:00). A copy of its pre-paint part sits inline in `index.html`. |
 | `js/tray.js`, `js/update-bar.js`, `js/settings.js` | Edge tray, update bar and settings, after the specs in `docs/`. |
@@ -26,7 +26,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. `name-combo.js` is a reusable name box with suggestions (an ARIA combobox), used by Destinillion and Soundtrack. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`), Verity (`js/games/verity.js` and its helpers) and the raid and dungeon games, each with its helpers: Macrocosm (`js/games/macrocosm.js`), The Vault (`js/games/the-vault.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
+| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`), Verity (`js/games/verity.js` and its helpers) and the raid and dungeon games, each with its helpers: Macrocosm (`js/games/macrocosm.js`), The Vault (`js/games/the-vault.js`), Crypt Security (`js/games/crypt-security.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
 | `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`, `sounds/fishing/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
 | `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
@@ -370,11 +370,38 @@ Id `the-vault`, seed code `TV`. The fourth encounter of the raid Last Wish, in t
 - Server check: `api/_lib/verify-the-vault.js`. The sounds are stand-ins until this encounter's own are picked
   (`sounds/the-vault/CREDITS.md`).
 
+## Crypt Security
+
+The first encounter of the raid Deep Stone Crypt. The rooms, the figures and the words follow the raid;
+everything is modelled, painted and written here.
+
+- Three places: the dark room, the light room and the basement under both. Three cycles that shut one, two and
+  then three of the six fuses.
+- **Scan:** a Hacker Vandal carries Scanner. With it you see two of the five keypads on each side glow through the
+  windows in the floor. **Shoot:** Operator opens the basement door, and only its holder can shoot the four
+  keypads. A wrong one starts a fire that leaves 20 seconds, less for each more.
+- **Fuses:** in the basement, Scanner shows a gold light under one fuse. Whoever is upstairs holds fire on
+  that one. Three hits on wrong fuses, or holding on to a wrong one, end the run.
+- **Out:** with the cycle's fuses shut the basement locks, and somebody upstairs opens it with Operator.
+- Augments pass between people through the three terminals. A Sentinel Servitor shuts all of them until it's shot.
+- A ranked run is always solo, without bots: you walk between the three places yourself. In co-op the jobs change
+  each cycle and bots fill empty seats. A person who leaves something undone (25 s, or 10 s once the shields are
+  down) counts as away, and a bot stands in until they make a move, so nobody can hold up an augment. The rules are `js/games/crypt-security-*.js`, and the screen draws only
+  `viewFor(state, guardian, time)`.
+- Our own choices, not raid facts: teams of three, three cycles, bots for people who are away, and all the times and numbers of hits.
+- The screen: `js/play/crypt-security.js` (panel, keys, holding fire), the 3D rooms in
+  `js/play/crypt-security-scene*.js` (every measurement is in `-scene-plan.js`), `js/play/crypt-security-map.js`
+  (a still map, shown while the 3D loads or without WebGL) and `css/crypt-security.css`. Test hooks: `data-act`,
+  `data-n`, `data-a`, `data-phase`, `data-place`, `data-status`, `data-hint`, `data-timer`, `data-sees`,
+  `data-hand`, `data-lamp`.
+- Its sounds are stand-ins made from sounds the site already has (`sounds/crypt-security/CREDITS.md`).
+- Server checks: `api/_lib/verify-crypt-security.js` (stamps, quick-fire moves, no co-op log, no `bot` action).
+
 ## Co-op party games
 
 A game with a `coop` block (the Verity games and the raid and dungeon games) can be played in the party lobby as a team: pick "Co-op:
 one team, one puzzle" under Play style (it is saved in `destinycorridors.party.style`). Race stays the
-default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6, Macrocosm up to 4, The Vault up to 3; the other seats are bots.
+default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6, Macrocosm up to 4, The Vault up to 3, Crypt Security up to 3; the other seats are bots.
 
 - Only the host runs the game. It keeps the real seed; guests get a decoy tag and receive only the view
   for their own guardian, over the same peer-to-peer link as a race. A guest sends its presses as

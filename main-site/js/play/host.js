@@ -119,6 +119,10 @@ const PLAY_MODULES = {
   "the-vault": () => {
     return import("./the-vault.js");
   },
+  // Crypt Security (Deep Stone Crypt).
+  "crypt-security": () => {
+    return import("./crypt-security.js");
+  },
 };
 
 // Whether a game has a play screen of its own.

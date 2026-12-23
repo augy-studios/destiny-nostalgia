@@ -63,6 +63,10 @@ puzzle. Choose Dissect, Inside, Ghosts or Full encounter. It plays in the
 party lobby, and also as co-op, where a team plays one run on the host's
 device. See `main-site/README.md`.
 
+**Crypt Security** (`/games/crypt-security`): Deep Stone Crypt's first encounter. Spot the
+glowing keypads, shoot them from below and shut the fuses, alone or as a co-op team. See
+`main-site/README.md`.
+
 The seventh is **Soundtrack** (`/games/soundtrack`): 5 seconds of an official
 Destiny soundtrack play, as often as the player likes, and the player says
 which game and release it is from, which year it came out and who composed it.
