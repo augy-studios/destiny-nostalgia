@@ -8,6 +8,7 @@
 //   Destinillion   the ship's way along the route, and every flight
 //   Oracles        the oracles shot in each wave
 //   Verity         how every round went
+//   Macrocosm      how every round went, and how many triangles were put right
 //   Fishing        the fish of one trip
 //
 // A card is { title, big, line, chart, boxes }: the game's name, the large
@@ -326,6 +327,40 @@ function verityCard(summary, state, turnName) {
   return { line: scoreLine(summary, rounds.length, turnName), chart: { kind: "rounds", rounds, turnName: capitalised(turnName) }, boxes };
 }
 
+// Macrocosm: how every round ended, its points and its time, how many triangles were put
+// right and how quick the quickest round was in which the planets lined up.
+function macrocosmCard(summary, state, turnName) {
+  let orderedCount = 0;
+  const rounds = summary.breakdown.turns.map((turn, round) => {
+    const result = state.results[round];
+    let outcome = "Not played";
+    let isCleared = false;
+    if (result !== null && result !== undefined) {
+      orderedCount += result.pairs * 2;
+      outcome = "Wiped";
+      if (result.outcome === "won") {
+        outcome = "Cleared";
+        isCleared = true;
+      }
+    }
+    return { outcome, isCleared, base: turn.base, milliseconds: turn.ms };
+  });
+  const cleared = rounds.filter((round) => {
+    return round.isCleared;
+  });
+  const boxes = [
+    { label: "Triangles put right", value: String(orderedCount), of: rounds.length * 4 },
+    { label: "Planets lined up", value: String(cleared.length), of: rounds.length },
+  ];
+  if (cleared.length > 0) {
+    const quickest = Math.min(...cleared.map((round) => {
+      return round.milliseconds;
+    }));
+    boxes.push({ label: `Quickest ${turnName}`, value: clockText(quickest) });
+  }
+  return { line: scoreLine(summary, rounds.length, turnName), chart: { kind: "rounds", rounds, turnName: capitalised(turnName) }, boxes };
+}
+
 // The card of a kept score. game is the finished game played through again,
 // as { state, path, log }, or null for a Destinillion flight, whose log is all
 // in its summary. Null for a game no card is made for.
@@ -351,6 +386,8 @@ export function scoreCard(definition, summary, game) {
     card = oraclesCard(summary, game);
   } else if (baseId === "verity") {
     card = verityCard(summary, game.state, definition.turnName);
+  } else if (baseId === "macrocosm") {
+    card = macrocosmCard(summary, game.state, definition.turnName);
   }
   if (card === null) {
     return null;

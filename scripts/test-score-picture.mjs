@@ -144,13 +144,25 @@ await check("Fishing: the rarest fish come first, and a long list is cut short",
   assert.equal(long.chart.hiddenCount, 3);
 });
 
+await check("Macrocosm: a wipe, a cleared round and one never played", () => {
+  const results = [
+    { outcome: "won", pairs: 2 }, { outcome: "wipe", pairs: 1 }, null,
+  ];
+  const turns = [{ base: 950, ms: 60000 }, { base: 300, ms: 130000 }, { base: 0, ms: 0 }];
+  const card = scoreCard(getGame("macrocosm"), { score: 1250, breakdown: { turns, durationMs: 190000 } }, { state: { results } });
+  assert.equal(card.title, "Macrocosm");
+  assert.deepEqual(card.chart.rounds.map((round) => { return round.outcome; }), ["Cleared", "Wiped", "Not played"]);
+  assert.deepEqual(card.boxes.map((box) => { return `${box.label}: ${box.value}`; }), ["Triangles put right: 6", "Planets lined up: 1", "Quickest round: 1:00"]);
+  assertWholeSvg(pictureSvg(card, ""));
+});
+
 await check("every game that can be shared has a card of its own", () => {
   for (const definition of listGames()) {
     let family = definition.id;
     if (definition.variantOf) {
       family = definition.variantOf;
     }
-    const known = ["flavour-text", "flavour-text-armour", "soundtrack", "close-up", "timeline", "destinillion", "destinillion-unlimited", "oracles", "verity"];
+    const known = ["flavour-text", "flavour-text-armour", "soundtrack", "close-up", "timeline", "destinillion", "destinillion-unlimited", "oracles", "verity", "macrocosm"];
     assert.ok(known.includes(family), `${definition.id} needs a card in score-cards.js`);
   }
 });

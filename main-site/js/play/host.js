@@ -111,6 +111,10 @@ const PLAY_MODULES = {
   "verity-full": () => {
     return import("./verity.js");
   },
+  // Macrocosm, from Root of Nightmares.
+  macrocosm: () => {
+    return import("./macrocosm.js");
+  },
 };
 
 // Whether a game has a play screen of its own.

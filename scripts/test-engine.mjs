@@ -2632,6 +2632,13 @@ await check("client: ranked and day from the server, daily never plays offline, 
   }
 });
 
+await check("registry: Macrocosm is listed with its own code and as a co-op game", () => {
+  const game = GAMES.find((candidate) => { return candidate.id === "macrocosm"; });
+  assert.equal(game.code, "MC");
+  assert.equal(game.title, "Macrocosm");
+  assert.equal(game.coop.maxPlayers, 4);
+});
+
 await check("registry: Oracles and Verity are listed, with unique ids and codes, choices tied to their base game", async () => {
   const wanted = ["oracles", "oracles-practice", "verity", "verity-inside", "verity-ghosts", "verity-full"];
   for (const id of wanted) {

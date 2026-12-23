@@ -14,6 +14,7 @@ import { cleanLog, MAX_PACKED, packLog, unpackLog } from "../../js/engine/record
 import { parseSeed } from "../../js/engine/seed.js";
 import { HttpError } from "./http.js";
 import { checkOraclesRun } from "./verify-oracles.js";
+import { checkMacrocosmRun } from "./verify-macrocosm.js";
 import { checkVerityRun } from "./verify-verity.js";
 
 // The log may claim this much more time than the server saw pass: the start
@@ -204,5 +205,6 @@ export function judge(gameDefinition, seed, context, log, elapsedMilliseconds) {
   checkTurnDeadlines(gameDefinition, traceResult);
   checkOraclesRun(gameDefinition, traceResult);
   checkVerityRun(gameDefinition, traceResult);
+  checkMacrocosmRun(gameDefinition, traceResult);
   return { summary, result, state, traceResult };
 }

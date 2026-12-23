@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v132";
+const VERSION = "destinycorridors-v133";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -110,6 +110,7 @@ const PRECACHE = [
   "/css/soundtrack.css",
   "/css/oracles.css",
   "/css/verity.css",
+  "/css/macrocosm.css",
   "/css/fishing.css",
   "/css/fishing-scene.css",
 
@@ -203,7 +204,22 @@ const PRECACHE = [
   "/js/play/verity-scene-hall.js",
   "/js/play/verity-scene-inside.js",
   "/js/play/verity.js",
+  "/js/games/macrocosm.js",
+  "/js/games/macrocosm-bots.js",
+  "/js/games/macrocosm-ops.js",
+  "/js/games/macrocosm-rules.js",
+  "/js/games/macrocosm-view.js",
+  "/js/play/macrocosm-art.js",
+  "/js/play/macrocosm-scene-figures.js",
+  "/js/play/macrocosm-scene-growths.js",
+  "/js/play/macrocosm-scene-planets.js",
+  "/js/play/macrocosm-scene-paint.js",
+  "/js/play/macrocosm-scene-room.js",
+  "/js/play/macrocosm-scene-shapes.js",
+  "/js/play/macrocosm-scene.js",
+  "/js/play/macrocosm.js",
   "/js/play/coop-core.js",
+  "/js/play/room-detail.js",
   "/js/fishing/activity.js",
   "/js/fishing/fish-data.js",
   "/js/fishing/fish-models.js",
@@ -392,6 +408,7 @@ const PRECACHE = [
   "/images/games/destinillion.webp",
   "/images/games/oracles.webp",
   "/images/games/verity.webp",
+  "/images/games/macrocosm.webp",
   "/images/soundtrack/beyond-light.webp",
   "/images/soundtrack/curse-of-osiris-warmind.webp",
   "/images/soundtrack/destiny-2.webp",
@@ -530,6 +547,16 @@ const PRECACHE = [
   "/sounds/verity/tick.mp3",
   "/sounds/verity/wipe.mp3",
   "/sounds/verity/wrong.mp3",
+  "/sounds/macrocosm/activity-complete.mp3",
+  "/sounds/macrocosm/deposit.mp3",
+  "/sounds/macrocosm/complete.mp3",
+  "/sounds/macrocosm/wipe.mp3",
+  "/sounds/macrocosm/reveal.mp3",
+  "/sounds/macrocosm/shift.mp3",
+  "/sounds/macrocosm/shot.mp3",
+  "/sounds/macrocosm/pickup.mp3",
+  "/sounds/macrocosm/tick.mp3",
+  "/sounds/macrocosm/wrong.mp3",
 ];
 
 // The 3D games' files, kept in the JOURNEY cache: the Three.js build,

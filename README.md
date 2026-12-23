@@ -72,6 +72,11 @@ more. It needs a connection, and at least 10 songs uploaded by an admin
 composers that aren't on the list yet (migration `017`). It also plays in the
 party lobby. See `main-site/README.md`.
 
+**Macrocosm** (`/games/macrocosm`) is the third encounter of the raid Root of Nightmares as
+a game: Lieutenants show for a moment which planets are Light and which are Dark, the
+player puts the mixed-up ones right, then lines up the three in the middle. It plays alone,
+and as co-op for up to 4 with bots in empty seats. See `main-site/README.md`.
+
 **Fishing** (`/games/fishing`) is a relaxed extra that sits next to the games but
 is not one of them: no score, no leaderboard, no ranking, and nothing kept on
 the server unless you share a trip. Pick a pond (the game's own

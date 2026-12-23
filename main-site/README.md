@@ -26,7 +26,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. `name-combo.js` is a reusable name box with suggestions (an ARIA combobox), used by Destinillion and Soundtrack. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`) and Verity (`js/games/verity.js` and its helpers). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
+| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`), Verity (`js/games/verity.js` and its helpers) and Macrocosm (`js/games/macrocosm.js` and its helpers). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
 | `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`, `sounds/fishing/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
 | `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
@@ -323,11 +323,34 @@ Verity is Salvation's Edge's statue puzzle: three rounds (Full encounter: three 
   ChiriVulpes' fan icons (`images/verity/CREDITS.md`). Every picture on the screen is an
   `<img data-picture>` that `showPictures` turns into a `blob:` picture.
 
+## Macrocosm
+
+Id `macrocosm`, seed code `MC`. The third encounter of Root of Nightmares, in three rounds. Twelve planets
+hang over four triangles; Light belongs on the left, Dark on the right, and each triangle has one that's wrong.
+
+- Shoot both Centurions, then a Lieutenant twice, and only you see what its triangle's planets are, for 5, 3.5
+  then 2.5 seconds. Swap the odd ones straight across. They move when the shift comes, or when the shard is shot.
+- Pressing the planet you hold puts it back. In a party a planet also slips out of your hands after 15 seconds,
+  so somebody who picks one up and walks off can't lose the round for everyone.
+- Then the three middle planets are read the same way, and each plate needs a side planet of the same kind. A
+  wrong one is a wipe, which ends that round but keeps its points.
+- With all three right the planets align, a show of about four seconds, and the round is won. The fight that
+  follows in the raid is left out on purpose, and so is its boss.
+- A round is worth 1000: 300 for each matching pair of triangles, 400 for the middle, 50 off for each shift gone wrong.
+- Every planet turns, in the room and on the panel, as in the raid. In the room its clouds drift too. With reduced motion they stand still.
+- What's from the raid and what's our own choice is at the top of `js/games/macrocosm-ops.js`. The screen draws
+  only `viewFor`.
+- The screen is `js/play/macrocosm.js`, its pictures are inline SVG from `js/play/macrocosm-art.js`, and its
+  styles are `css/macrocosm.css`. The 3D room is `js/play/macrocosm-scene.js`
+  (`createRoom(host, options)`) and its helpers; without WebGL the panel plays the whole game.
+- Test hooks: `data-act`, `data-n`, `data-place`, `data-holding`, `data-status`, `data-timer`, `data-role`.
+- Server check: `api/_lib/verify-macrocosm.js`. The sounds are stand-ins from Verity until this encounter's own are picked (`sounds/macrocosm/CREDITS.md`).
+
 ## Co-op party games
 
-A game with a `coop` block (the Verity games) can be played in the party lobby as a team: pick "Co-op:
+A game with a `coop` block (the Verity games and Macrocosm) can be played in the party lobby as a team: pick "Co-op:
 one team, one puzzle" under Play style (it is saved in `destinycorridors.party.style`). Race stays the
-default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6; the other guardians are bots.
+default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6, Macrocosm up to 4; the other seats are bots.
 
 - Only the host runs the game. It keeps the real seed; guests get a decoy tag and receive only the view
   for their own guardian, over the same peer-to-peer link as a race. A guest sends its presses as
@@ -929,7 +952,8 @@ Settings has a "Graphics quality" choice (Ultra, High, Medium, Low), saved as
 `graphics_quality`. Everybody starts on Ultra. `js/graphics-quality.js` hands it
 to the 3D views. Fishing (`js/fishing/scene.js`) and Destinillion's flight have
 their own table of details for each level, and Verity and Oracles only draw more or
-less sharply. Nothing is guessed from the device any more, but Fishing and Destinillion
+less sharply. The raid rooms (Macrocosm) go through `js/play/room-detail.js`: Ultra is High with a
+sharper picture, phones and tablets get the medium room at most, and a slow device draws less sharply. Nothing is guessed from the device any more, but Fishing and Destinillion
 measure their frames and lower their own detail when they run slowly. Fishing
 remembers the level it came down to until the page is closed or another one is
 picked. It changes level straight away, and the other games when they next open.

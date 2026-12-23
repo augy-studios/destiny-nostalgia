@@ -107,10 +107,10 @@ standard.play("tap");
 assert.ok(Math.abs(created[created.length - 1].volume - SOUND_LEVELS.tap) < 1e-9, "without levels the standard table is kept");
 standard.dispose();
 
-// Oracles and Verity: every sound a play screen names has its file, every file
+// Oracles, Verity and Macrocosm: every sound a play screen names has its file, every file
 // in the folder is used, and the service worker precaches each one.
 const serviceWorker = readFileSync(new URL("../main-site/sw.js", import.meta.url), "utf8");
-for (const game of ["oracles", "verity"]) {
+for (const game of ["oracles", "verity", "macrocosm"]) {
   const screen = readFileSync(new URL(`../main-site/js/play/${game}.js`, import.meta.url), "utf8");
   const block = screen.slice(screen.indexOf("const SOUND_LEVELS = {"), screen.indexOf("};", screen.indexOf("const SOUND_LEVELS = {")));
   const names = Array.from(block.matchAll(/^\s+"?([a-zA-Z0-9-]+)"?:/gm), (match) => {

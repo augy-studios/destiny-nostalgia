@@ -892,8 +892,8 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
       assert.ok(exportNames.has(match[1]), name + ": THREE." + match[1] + " is not in the vendored build");
     }
   }
-  // Every 3D scene on the site (Destinillion, Oracles, Verity, Fishing)
-  // shares the one Three.js build: each names that file, and every
+  // Every 3D scene on the site (Destinillion, Oracles, Verity, Macrocosm,
+  // Fishing) shares the one Three.js build: each names that file, and every
   // THREE.<Name> it uses is both on the README's list and really exported.
   const bundlePath = join(siteFolder, "vendor/three/three.site.r187b.min.js");
   assert.ok(existsSync(bundlePath), "the shared Three.js build exists");
@@ -902,7 +902,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   assert.deepEqual([...bundleNames].sort(), [...exportNames].sort(), "the README lists exactly the build's exports");
   const sceneFiles = ["js/play/destinillion-journey.js", "js/play/destinillion-bodies.js", "js/play/oracles-scene.js"];
   for (const name of readdirSync(join(siteFolder, "js/play"))) {
-    if (name.startsWith("verity-scene-") && name.endsWith(".js")) {
+    if ((name.startsWith("verity-scene-") || name.startsWith("macrocosm-scene")) && name.endsWith(".js")) {
       sceneFiles.push("js/play/" + name);
     }
   }

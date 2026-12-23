@@ -1,0 +1,285 @@
+/* Macrocosm's play screen (js/play/macrocosm.js). Every class starts with .mc-.
+   The bar and the cards round the table use the site's panel colours. The table itself is
+   always a dark teal floor like the raid's, so its text is always light. */
+
+.mc {
+  --mc-night: #0f2a33;
+  --mc-deep: #071920;
+  --mc-line: #4f97a6;
+  --mc-accent: #ffd089;
+  --mc-text: #eef8fa;
+  --mc-soft: #b4d3da;
+  --mc-day: #f3f8fc;
+  --mc-moon: #ff9a45;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mc [hidden] { display: none !important; }
+.mc-sprite { position: absolute; width: 0; height: 0; }
+.mc-picture { display: block; width: 100%; height: 100%; }
+.mc-intro { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---- The bar ---- */
+.mc-bar { display: flex; flex-flow: row wrap; align-items: center; gap: 6px 18px; padding: 8px 12px; }
+.mc-bar-round { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+.mc-role { font-size: 0.8rem; color: var(--muted-strong); }
+.mc-clocks { display: flex; flex-wrap: wrap; gap: 2px 18px; min-height: 1.9rem; align-items: center; }
+.mc-clock { display: inline-flex; align-items: baseline; gap: 6px; }
+.mc-clock-label { font-size: 0.8rem; color: var(--muted-strong); }
+.mc-clock b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.mc-clock.is-low b { color: var(--error); text-decoration: underline; text-underline-offset: 4px; }
+.mc-bar-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mc-bar-tools .btn { min-height: 44px; }
+
+/* ---- What just happened, and what to do next ---- */
+.mc-play, .mc-side, .mc-extras { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.mc-says { min-height: 3.5rem; padding: 6px 12px; border-left: 3px solid var(--mc-line); background: var(--surface); border-radius: var(--radius); }
+.mc-says p { margin: 0; line-height: 1.35; }
+.mc-status { font-weight: 700; }
+.mc-hint { color: var(--muted-strong); font-size: 0.9rem; }
+
+/* ---- The table ---- */
+.mc-table {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--mc-line);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(150, 226, 240, 0.16), transparent 46%),
+    radial-gradient(circle at 14% 12%, rgba(120, 110, 230, 0.16), transparent 40%),
+    var(--mc-night);
+  color: var(--mc-text);
+  overflow: hidden;
+}
+.mc-part { flex: 1 0 auto; }
+.mc-board {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-areas: "far-left far-right" "middle middle" "near-left near-right";
+  gap: 6px 8px;
+  padding: 8px;
+}
+.mc-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.mc-lines path { fill: none; stroke: var(--mc-accent); stroke-width: 2.5; stroke-dasharray: 7 6; opacity: 0.85; }
+
+.mc-ring { position: relative; min-width: 0; }
+.mc-ring-0 { grid-area: near-left; }
+.mc-ring-1 { grid-area: near-right; }
+.mc-ring-2 { grid-area: far-left; }
+.mc-ring-3 { grid-area: far-right; }
+.mc-ring-name { position: absolute; z-index: 1; width: min-content; top: 0; left: 0; margin: 0; display: flex; flex-direction: column; font-size: 0.75rem; line-height: 1.2; color: var(--mc-soft); pointer-events: none; }
+.mc-ring-1 .mc-ring-name, .mc-ring-3 .mc-ring-name { left: auto; right: 0; text-align: right; }
+.mc-ring-yours { color: var(--mc-accent); font-weight: 700; }
+.mc-ring-face { position: relative; width: 100%; max-width: 250px; aspect-ratio: 1 / 1.02; margin: 0 auto; }
+/* The triangle the three planets hang over. */
+.mc-ring-face::before { content: ""; position: absolute; inset: 14% 12% 20%; background: color-mix(in srgb, var(--mc-line) 60%, transparent); clip-path: polygon(50% 0, 100% 100%, 0 100%, 50% 0, 50% 6%, 4% 97.5%, 96% 97.5%, 50% 6%); }
+
+.mc-spot { position: absolute; width: max(50px, 32%); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; color: var(--mc-text); touch-action: manipulation; -webkit-touch-callout: none; }
+/* As in the room: 1 nearest the middle, 2 on the outside, 3 at the back. */
+.mc-corner-0 { left: 82%; top: 75%; }
+.mc-corner-1 { left: 18%; top: 75%; }
+.mc-corner-2 { left: 50%; top: 18%; }
+.mc-ring-1 .mc-corner-0, .mc-ring-3 .mc-corner-0 { left: 18%; }
+.mc-ring-1 .mc-corner-1, .mc-ring-3 .mc-corner-1 { left: 82%; }
+.mc-lieutenant { left: 50%; top: 56%; width: max(46px, 30%); }
+.mc-art { display: block; width: 100%; height: 100%; }
+.mc-planet { z-index: 1; }
+.mc-planet .mc-art { transform: scale(1.18); }
+.mc-tag, .mc-note { position: absolute; left: 50%; transform: translateX(-50%); padding: 0 6px; border-radius: 3px; background: var(--mc-deep); font-size: 0.75rem; font-weight: 700; line-height: 1.35; white-space: nowrap; }
+.mc-tag { bottom: -7px; }
+.mc-note { top: -6px; background: var(--mc-accent); color: #1b1405; z-index: 3; }
+.mc-planet.is-light .mc-tag { background: var(--mc-day); color: #14233a; }
+.mc-planet.is-dark .mc-tag { background: #1b0d06; color: #ffc79a; outline: 1px solid var(--mc-moon); }
+.mc-planet.is-held { box-shadow: 0 0 0 3px var(--mc-accent), 0 0 22px rgba(240, 194, 94, 0.65); }
+.mc-planet.is-away .mc-art { opacity: 0.6; }
+.mc-planet.is-target, .mc-plate.is-target { outline: 2px dashed var(--mc-text); outline-offset: 2px; }
+.mc-planet.is-flying { z-index: 6; }
+.is-calling .mc-planet { outline: 2px dotted var(--mc-moon); outline-offset: 2px; }
+.mc-lieutenant.is-out { opacity: 0.75; }
+
+/* ---- The middle: three plates, the Centurions and the Planetary Shard ---- */
+.mc-middle { grid-area: middle; display: flex; flex-direction: column; justify-content: center; gap: 6px; min-width: 0; position: relative; }
+.mc-plates, .mc-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mc-plate, .mc-tool {
+  position: relative;
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, var(--mc-line) 75%, transparent);
+  border-radius: var(--radius);
+  background: var(--mc-deep);
+  color: var(--mc-text);
+  font-size: 0.78rem;
+  line-height: 1.2;
+  touch-action: manipulation;
+}
+.mc-plate { display: grid; grid-template-columns: 36px 1fr; grid-template-rows: 1fr 1fr; column-gap: 6px; text-align: left; align-items: center; }
+.mc-plate .mc-art { grid-row: 1 / 3; width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--mc-line); background: #04100f; }
+.mc-plate-name { align-self: end; font-weight: 700; }
+.mc-plate-state { align-self: start; color: var(--mc-soft); }
+.mc-tool { display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 700; }
+.mc-tool .mc-art { flex: none; width: 36px; height: 36px; }
+.mc .mc-plate.is-locked, .mc-tool.is-gone, .mc-shard[aria-disabled="true"] { border-style: dashed; border-color: rgba(180, 211, 218, 0.4); color: var(--mc-soft); }
+.mc-tool.is-gone .mc-art, .mc-shard[aria-disabled="true"] .mc-art { opacity: 0.35; }
+.mc-shard:not([aria-disabled]) { background: #125a73; border-color: #a6ecff; }
+.mc-plate.is-light { border-color: var(--mc-day); }
+.mc-plate.is-dark { border-color: var(--mc-moon); }
+
+/* The gentle glow on what the hint is about. */
+.mc .is-hinted { box-shadow: 0 0 0 3px var(--mc-accent), 0 0 18px rgba(240, 194, 94, 0.55); animation: mc-glow 1.6s ease-in-out infinite alternate; }
+/* The planets on the panel turn: their markings slide past by one whole picture. */
+.mc-turning { animation: mc-turn 15s linear infinite; }
+@keyframes mc-turn { to { transform: translateX(-64px); } }
+@keyframes mc-glow { to { box-shadow: 0 0 0 3px var(--mc-accent), 0 0 6px rgba(240, 194, 94, 0.2); } }
+
+.mc button:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+.mc-bar button:focus-visible, .mc-hand button:focus-visible, .mc-call-plates button:focus-visible { outline-color: var(--brand-ink); }
+.mc button[aria-disabled="true"] { cursor: default; }
+
+/* ---- The start and rest cards ---- */
+.mc-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 320px; padding: 20px 16px; text-align: center; }
+.mc-card p, .mc-card h3 { margin: 0; }
+/* The result waits until the room has shown it. */
+.mc-card > * { transition: opacity 0.45s ease; }
+.mc-card.is-waiting > :not(.mc-card-title) { visibility: hidden; opacity: 0; }
+.mc-card-title { font-size: 1.5rem; outline: none; }
+.mc-card-text { color: var(--mc-soft); max-width: 32em; }
+.mc-main-button { min-height: 48px; min-width: 11em; justify-content: center; }
+.mc-start-art { position: relative; width: min(100%, 420px); aspect-ratio: 2 / 1; }
+.mc-start-art::before { content: ""; position: absolute; inset: 12% 2%; border: 2px solid var(--mc-line); border-radius: 50%; }
+.mc-big { position: absolute; width: 19%; }
+.mc-big-1 { left: 6%; top: 8%; }
+.mc-big-2 { left: 2%; top: 56%; }
+.mc-big-3 { left: 36%; top: 22%; width: 28%; }
+.mc-big-4 { right: 5%; top: 4%; }
+.mc-big-5 { right: 2%; top: 56%; }
+/* The three middle planets, side by side, once they are in line. */
+.mc-lineup { display: flex; justify-content: center; gap: 22px; }
+.mc-lined { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 0.85rem; }
+.mc-lined .mc-picture { width: 56px; height: 56px; }
+.mc-tally { list-style: none; margin: 0; padding: 0; width: min(100%, 320px); }
+.mc-tally li { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--mc-line) 45%, transparent); }
+.mc-points { font-size: 1.7rem; font-weight: 800; color: var(--mc-accent); }
+.mc-next { font-variant-numeric: tabular-nums; }
+
+/* ---- Your hands, calling out, the team ---- */
+.mc-hand { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+.mc-hand-chip { padding: 6px 12px; border: 1px solid var(--surface-border); border-radius: var(--radius); background: var(--surface-strong); font-weight: 600; }
+.mc-hand-chip:not([data-holding=""]) { border-color: var(--mc-line); border-width: 2px; }
+.mc-call-toggle { min-height: 44px; }
+.mc-call-toggle[aria-pressed="true"] { background: var(--brand-fill); color: var(--on-brand); }
+.mc-call-plates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mc-call-plate { display: flex; flex-direction: column; gap: 6px; text-align: center; }
+.mc-call-plate .btn { min-height: 44px; justify-content: center; padding: 6px; }
+.mc-call-plate .mc-picture { width: 24px; height: 24px; }
+.mc-lower { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.mc-lower-card { padding: 10px 12px; }
+.mc-lower-card h3 { margin: 0 0 6px; font-size: 0.95rem; }
+.mc-lower-card p { margin: 0; }
+.mc-team { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.mc-team li { display: flex; flex-direction: column; padding: 5px 8px; border: 1px solid var(--surface-border); border-radius: var(--radius); font-size: 0.85rem; min-width: 0; }
+.mc-team li.is-you { border-color: var(--brand-ink); }
+.mc-team b { overflow: hidden; text-overflow: ellipsis; }
+.mc-team span { color: var(--muted-strong); }
+.mc-calls { margin: 0; padding-left: 1.3em; max-height: 8.5em; overflow-y: auto; font-size: 0.9rem; }
+
+/* ---- The 3D room, when there is one ---- */
+.mc-room { position: relative; aspect-ratio: 4 / 3; max-height: 32vh; width: 100%; overflow: hidden; border: 1px solid var(--mc-line); border-radius: var(--radius-lg); background: var(--mc-deep); }
+@media (min-width: 900px) {
+  .mc.has-room .mc-play { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "room side" "extras side"; align-items: start; }
+  .mc.has-room .mc-room { grid-area: room; aspect-ratio: 16 / 11; max-height: 66vh; }
+  .mc.has-room .mc-side { grid-area: side; }
+  .mc.has-room .mc-extras { grid-area: extras; }
+  /* At the very end the planets in line fill the whole width, behind the last card. */
+  .mc.has-room.is-ended .mc-room { grid-area: 1 / 1 / 2 / -1; aspect-ratio: auto; height: 100%; max-height: none; }
+  .mc.has-room.is-ended .mc-side { z-index: 1; padding: 12px 12px 12px 0; }
+  .mc.has-room.is-ended .mc-table { background: rgba(7, 25, 32, 0.8); }
+}
+
+/* ---- A wide table: the middle stands between the rings ---- */
+@container (min-width: 620px) {
+  .mc-board { grid-template-columns: minmax(0, 1fr) minmax(210px, 270px) minmax(0, 1fr); grid-template-areas: "far-left middle far-right" "near-left middle near-right"; padding: 14px 16px; gap: 10px 16px; }
+  .mc-middle { gap: 16px; }
+  .mc-middle .mc-plates { grid-template-columns: 1fr; }
+  .mc-middle .mc-plate { grid-template-columns: 52px 1fr; min-height: 66px; padding: 6px 10px; font-size: 0.95rem; }
+  .mc-middle .mc-plate .mc-art { width: 52px; height: 52px; }
+  .mc-tool { flex-direction: column; min-height: 86px; font-size: 0.85rem; }
+  .mc-tool .mc-art { width: 44px; height: 44px; }
+  .mc-ring-name { font-size: 0.85rem; }
+  .mc-tag, .mc-note { font-size: 0.85rem; }
+  .mc-card { min-height: 420px; }
+}
+
+/* ---- A phone on its side: everything in one row ---- */
+@media (max-height: 500px) and (min-width: 700px) {
+  .mc { gap: 6px; }
+  .mc-bar { padding: 2px 10px; }
+  .mc-bar-round { flex-direction: row; gap: 10px; align-items: baseline; }
+  .mc-says { min-height: 0; display: flex; flex-wrap: wrap; gap: 0 14px; padding: 4px 10px; }
+  .mc-side { gap: 6px; }
+  .mc-board { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(180px, 1.15fr) repeat(2, minmax(0, 1fr)); grid-template-areas: "near-left far-left middle far-right near-right"; padding: 8px; gap: 8px; }
+  .mc-middle { gap: 6px; }
+  .mc-middle .mc-plate { grid-template-columns: 30px 1fr; min-height: 44px; padding: 2px 8px; font-size: 0.8rem; }
+  .mc-middle .mc-plate .mc-art { width: 30px; height: 30px; }
+  .mc-tool { min-height: 50px; font-size: 0.75rem; gap: 0; padding: 2px; }
+  .mc-tool .mc-art { width: 28px; height: 28px; }
+  .mc-tag, .mc-note, .mc-ring-name { font-size: 0.75rem; }
+  .mc-card { min-height: 200px; padding: 10px; gap: 5px; }
+  .mc-start-art { width: 220px; }
+}
+
+/* With the room beside it the table is narrow: the rings go two by two round the middle. */
+@media (max-height: 500px) and (min-width: 700px) {
+  .mc.has-room { scroll-margin-top: 2px; }
+  .mc.has-room .mc-play { display: grid; grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "room side" "extras side"; gap: 6px; align-items: start; }
+  .mc.has-room .mc-room { grid-area: room; aspect-ratio: auto; height: min(56vh, 230px); max-height: none; }
+  .mc.has-room .mc-side { grid-area: side; }
+  .mc.has-room .mc-extras { grid-area: extras; gap: 6px; }
+  .mc.has-room .mc-says { min-height: 2.9rem; align-content: center; font-size: 0.85rem; }
+  .mc.has-room .mc-hint { font-size: 0.8rem; }
+  .mc.has-room .mc-board { grid-template-columns: minmax(0, 1fr) minmax(140px, 0.95fr) minmax(0, 1fr); grid-template-areas: "far-left middle far-right" "near-left middle near-right"; padding: 4px 6px 8px; gap: 2px 6px; }
+  .mc.has-room .mc-ring-face { max-width: 134px; aspect-ratio: 1 / 0.98; }
+  .mc.has-room .mc-middle .mc-plates { grid-template-columns: 1fr; }
+  .mc.has-room .mc-tools { gap: 4px; }
+  .mc.has-room .mc-tool { flex-direction: column; justify-content: center; min-height: 58px; padding: 2px 0; font-size: 0.68rem; line-height: 1.05; }
+  .mc.has-room .mc-card { min-height: 270px; }
+}
+
+/* ---- Phones: the whole table fits on one screen under a low, wide room ---- */
+@media (max-width: 699px) and (min-height: 501px) {
+  .mc { gap: 6px; scroll-margin-top: 4px; }
+  .mc-play, .mc-side { gap: 6px; }
+  .mc-bar { flex-wrap: nowrap; padding: 4px 34px 4px 10px; justify-content: space-between; gap: 0 8px; }
+  .mc-clocks { flex-wrap: nowrap; gap: 0 8px; }
+  .mc-clock { gap: 3px; }
+  .mc-clock b { font-size: 1rem; }
+  .mc-clock-label { font-size: 0.7rem; }
+  .mc-wide { display: none; }
+  .mc-bar-round { flex: none; font-size: 0.82rem; white-space: nowrap; }
+  .mc-room { aspect-ratio: auto; height: 21vh; max-height: none; }
+  /* At the very end the planets in line get more room, and the last card still fits under them. */
+  .mc.is-ended .mc-room { height: 38vh; }
+  .mc.is-ended .mc-table { min-height: 0 !important; }
+  .mc-says { min-height: 4.4rem; padding: 5px 10px; }
+  .mc-ring-face { aspect-ratio: 1 / 0.96; }
+}
+@container (max-width: 340px) {
+  .mc-board { padding: 6px; }
+  .mc-board .mc-plate { grid-template-columns: 26px 1fr; column-gap: 4px; min-height: 46px; padding: 2px 3px; }
+  .mc-board .mc-plate .mc-art { width: 26px; height: 26px; }
+  .mc-board .mc-tool { min-height: 48px; padding: 2px; gap: 2px; }
+  .mc-tool .mc-art { width: 30px; height: 30px; }
+  .mc-lieutenant.is-hinted { box-shadow: 0 0 0 2px var(--mc-accent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc * { animation: none !important; transition: none !important; }
+}
+:root[data-motion="off"] .mc * { animation: none !important; transition: none !important; }
+
+@media (forced-colors: active) {
+  .mc-spot, .mc-plate, .mc-tool, .mc-table { border: 1px solid ButtonText; }
+}
