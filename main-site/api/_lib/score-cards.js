@@ -9,6 +9,7 @@
 //   Oracles        the oracles shot in each wave
 //   Verity         how every round went
 //   Macrocosm      how every round went, and how many triangles were put right
+//   The Vault      the same
 //   Fishing        the fish of one trip
 //
 // A card is { title, big, line, chart, boxes }: the game's name, the large
@@ -386,7 +387,8 @@ export function scoreCard(definition, summary, game) {
     card = timelineCard(summary, game.state);
   } else if (baseId === "oracles") {
     card = oraclesCard(summary, game);
-  } else if (baseId === "verity") {
+  } else if (baseId === "verity" || baseId === "the-vault") {
+    // The Vault's results have the same outcome and base points as Verity's.
     card = verityCard(summary, game.state, definition.turnName);
   } else if (baseId === "macrocosm") {
     card = macrocosmCard(summary, game.state, definition.turnName);

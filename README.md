@@ -77,6 +77,10 @@ a game: Lieutenants show for a moment which planets are Light and which are Dark
 player puts the mixed-up ones right, then lines up the three in the middle. It plays alone,
 and as co-op for up to 4 with bots in empty seats. See `main-site/README.md`.
 
+**The Vault** (`/games/the-vault`) is the fourth encounter of the raid Last Wish as a game: read the symbols on
+three plates, work out which Taken Essence each one needs, and run it there while Mights of Riven close in. It
+plays alone, and as co-op for up to 3 with bots in empty seats. See `main-site/README.md`.
+
 **Fishing** (`/games/fishing`) is a relaxed extra that sits next to the games but
 is not one of them: no score, no leaderboard, no ranking, and nothing kept on
 the server unless you share a trip. Pick a pond (the game's own

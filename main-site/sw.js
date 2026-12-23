@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v136";
+const VERSION = "destinycorridors-v137";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -111,6 +111,7 @@ const PRECACHE = [
   "/css/oracles.css",
   "/css/verity.css",
   "/css/macrocosm.css",
+  "/css/the-vault.css",
   "/css/fishing.css",
   "/css/fishing-scene.css",
 
@@ -198,6 +199,12 @@ const PRECACHE = [
   "/js/games/verity-shapes.js",
   "/js/games/verity-view.js",
   "/js/games/verity.js",
+  "/js/games/the-vault.js",
+  "/js/games/the-vault-bots.js",
+  "/js/games/the-vault-ops.js",
+  "/js/games/the-vault-rules.js",
+  "/js/games/the-vault-symbols.js",
+  "/js/games/the-vault-view.js",
   "/js/play/oracles-scene.js",
   "/js/play/oracles.js",
   "/js/play/verity-scene-common.js",
@@ -218,8 +225,18 @@ const PRECACHE = [
   "/js/play/macrocosm-scene-shapes.js",
   "/js/play/macrocosm-scene.js",
   "/js/play/macrocosm.js",
-  "/js/play/coop-core.js",
   "/js/play/room-detail.js",
+  "/js/play/the-vault-art.js",
+  "/js/play/the-vault-scene-figures.js",
+  "/js/play/the-vault-scene-glow.js",
+  "/js/play/the-vault-scene-light.js",
+  "/js/play/the-vault-scene-machine.js",
+  "/js/play/the-vault-scene-paint.js",
+  "/js/play/the-vault-scene-room.js",
+  "/js/play/the-vault-scene-shapes.js",
+  "/js/play/the-vault-scene.js",
+  "/js/play/the-vault.js",
+  "/js/play/coop-core.js",
   "/js/fishing/activity.js",
   "/js/fishing/fish-data.js",
   "/js/fishing/fish-models.js",
@@ -409,6 +426,7 @@ const PRECACHE = [
   "/images/games/oracles.webp",
   "/images/games/verity.webp",
   "/images/games/macrocosm.webp",
+  "/images/games/the-vault.webp",
   "/images/soundtrack/beyond-light.webp",
   "/images/soundtrack/curse-of-osiris-warmind.webp",
   "/images/soundtrack/destiny-2.webp",
@@ -557,6 +575,23 @@ const PRECACHE = [
   "/sounds/macrocosm/pickup.mp3",
   "/sounds/macrocosm/tick.mp3",
   "/sounds/macrocosm/wrong.mp3",
+  "/sounds/the-vault/barrier.mp3",
+  "/sounds/the-vault/beam.mp3",
+  "/sounds/the-vault/cleanse.mp3",
+  "/sounds/the-vault/essence-explosion.mp3",
+  "/sounds/the-vault/essence-pickup.mp3",
+  "/sounds/the-vault/essence-stack.mp3",
+  "/sounds/the-vault/eye-spawn.mp3",
+  "/sounds/the-vault/hit.mp3",
+  "/sounds/the-vault/knight-roar.mp3",
+  "/sounds/the-vault/light-fades.mp3",
+  "/sounds/the-vault/lock-start.mp3",
+  "/sounds/the-vault/shot.mp3",
+  "/sounds/the-vault/sword-hold.mp3",
+  "/sounds/the-vault/sword-in.mp3",
+  "/sounds/the-vault/taken-death.mp3",
+  "/sounds/the-vault/vault-open.mp3",
+  "/sounds/the-vault/wipe.mp3",
 ];
 
 // The 3D games' files, kept in the JOURNEY cache: the Three.js build,

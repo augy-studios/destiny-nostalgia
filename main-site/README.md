@@ -26,12 +26,12 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. `name-combo.js` is a reusable name box with suggestions (an ARIA combobox), used by Destinillion and Soundtrack. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`), Verity (`js/games/verity.js` and its helpers) and Macrocosm (`js/games/macrocosm.js` and its helpers). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
+| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`), Verity (`js/games/verity.js` and its helpers) and the raid and dungeon games, each with its helpers: Macrocosm (`js/games/macrocosm.js`), The Vault (`js/games/the-vault.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
 | `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`, `sounds/fishing/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
 | `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
 | `js/play/destinillion-bodies.js`, `js/play/destinillion-journey.js` | Destinillion's 3D journey scene (Three.js): the planets, moons and made-up places, and the ship's flights between stops. Falls back to a still view with no WebGL. |
-| `vendor/three/` | Three.js (MIT licence, `vendor/three/LICENSE`), vendored; loaded only when a game with a 3D scene starts (Destinillion, Oracles, Verity or Fishing). |
+| `vendor/three/` | Three.js (MIT licence, `vendor/three/LICENSE`), vendored; loaded only when a game with a 3D scene starts (Destinillion, Oracles, Verity, The Vault or Fishing). |
 | `images/destinillion/space/`, `sounds/destinillion/` | Destinillion's scene textures and sound effects. Each folder has a `CREDITS.md` with every source and licence. |
 | `images/oracles/`, `sounds/oracles/`, `images/verity/`, `sounds/verity/` | The Oracles and Verity backdrops, shapes, Ghost shell and helmet icons, and sounds. `sounds/oracles/`, `images/verity/` and `sounds/verity/` each have a `CREDITS.md` saying where every file came from. |
 | `js/games/soundtrack-catalogue.js`, `js/games/soundtrack-tracks.js`, `js/games/soundtrack-clips.js` | Soundtrack's data: the composers and releases (every page), the full track list (the server and the upload page only), and how a 5 second clip is named and which moments are worth playing. |
@@ -346,11 +346,35 @@ hang over four triangles; Light belongs on the left, Dark on the right, and each
 - Test hooks: `data-act`, `data-n`, `data-place`, `data-holding`, `data-status`, `data-timer`, `data-role`.
 - Server check: `api/_lib/verify-macrocosm.js`. The sounds are stand-ins from Verity until this encounter's own are picked (`sounds/macrocosm/CREDITS.md`).
 
+## The Vault
+
+Id `the-vault`, seed code `TV`. The fourth encounter of the raid Last Wish, in three rounds of 3:00.
+
+- Three plates (Stairs, Trees, Rocks) show three symbols each. The middle one is the plate's own, and one of
+  the two beside it is another plate's middle: on the left the plate needs Penumbra, on the right Antumbra.
+- Eyes of Riven come to one doorway after another. Beaten, they drop Taken Essence, and only whoever picks it up
+  learns which kind it is. Every pick-up sends one more Might of Riven to a plate.
+- In a team, a runner who makes no move for 20 seconds drops the essence, so a friend who has walked off can't
+  keep it from the others. It keeps its kind and brings no new knights when somebody else takes it.
+- Three plates cleansed is a beam, three beams open the vault. The clock, or a sword held in a plate, ends the run.
+- What's from the raid and what's our own choice is at the top of `js/games/the-vault-ops.js`. The screen draws
+  only `viewFor`.
+- The screen is `js/play/the-vault.js`, the sixteen symbols are drawn by `js/play/the-vault-art.js` (for the
+  panel as SVG and for the room on its glasses), and the styles are `css/the-vault.css`. The 3D room is
+  `js/play/the-vault-scene.js` (`createRoom(host, options)`) and its helpers: `-light.js` (the globe's
+  light, its baked shadows and the haze), `-shapes.js` (modelling tools), `-machine.js`, `-room.js`,
+  `-figures.js`, `-paint.js` and `-glow.js`. Without WebGL the panel plays the whole game.
+- Test hooks: `data-act`, `data-status`, `data-timer`, `data-essence`, `data-stacks`, `data-place-now`,
+  `data-lock`, `data-radar`, `data-tile`.
+- How finely the room is drawn follows the graphics quality in Settings, through `js/play/room-detail.js`.
+- Server check: `api/_lib/verify-the-vault.js`. The sounds are stand-ins until this encounter's own are picked
+  (`sounds/the-vault/CREDITS.md`).
+
 ## Co-op party games
 
-A game with a `coop` block (the Verity games and Macrocosm) can be played in the party lobby as a team: pick "Co-op:
+A game with a `coop` block (the Verity games and the raid and dungeon games) can be played in the party lobby as a team: pick "Co-op:
 one team, one puzzle" under Play style (it is saved in `destinycorridors.party.style`). Race stays the
-default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6, Macrocosm up to 4; the other seats are bots.
+default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6, Macrocosm up to 4, The Vault up to 3; the other seats are bots.
 
 - Only the host runs the game. It keeps the real seed; guests get a decoy tag and receive only the view
   for their own guardian, over the same peer-to-peer link as a race. A guest sends its presses as

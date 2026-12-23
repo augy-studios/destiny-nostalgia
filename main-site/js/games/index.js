@@ -148,9 +148,10 @@ import destinillion, { destinillionUnlimited } from "./destinillion.js";
 import oracles, { oraclesPractice } from "./oracles.js";
 import macrocosm from "./macrocosm.js";
 import verityDissect, { verityInside, verityGhosts, verityFull } from "./verity.js";
+import theVault from "./the-vault.js";
 
 // Every game, in the order the gallery shows them.
-export const GAMES = [flavourText, flavourTextArmour, soundtrack, closeUp, closeUpLegendary, closeUpExotic, timeline, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed, destinillion, destinillionUnlimited, oracles, oraclesPractice, verityDissect, verityInside, verityGhosts, verityFull, macrocosm];
+export const GAMES = [flavourText, flavourTextArmour, soundtrack, closeUp, closeUpLegendary, closeUpExotic, timeline, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed, destinillion, destinillionUnlimited, oracles, oraclesPractice, verityDissect, verityInside, verityGhosts, verityFull, macrocosm, theVault];
 
 // Finds a game by its id, or returns null when there is no such game.
 export function getGame(id) {

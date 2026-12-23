@@ -1,0 +1,295 @@
+/* The Vault's play screen (js/play/the-vault.js). Every class starts with .tv-.
+   The stage is always the raid's dark room, so its text is always light. The bar, the panel
+   and the cards use the site's panel colours. */
+
+.tv {
+  --tv-night: #14140f;
+  --tv-line: #8c8467;
+  --tv-gold: #f0c96b;
+  --tv-pale: #f7f3e6;
+  --tv-soft: #cfcab8;
+  --tv-teal: #7fe3cd;
+  --tv-red: #ff6a5a;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tv [hidden] { display: none !important; }
+.tv p { margin: 0; }
+.tv-intro { display: flex; flex-direction: column; gap: 8px; }
+.tv-small { font-size: 0.85rem; color: var(--muted-strong); }
+
+/* ---- The symbols ---- */
+.tv-symbol { display: block; flex: none; width: 44px; height: 44px; }
+.tv-symbol .tv-glass { fill: #eaf3f5; }
+.tv-symbol .tv-ink { fill: #15171a; }
+.tv-symbol.is-middle .tv-glass, .is-middle .tv-symbol .tv-glass { fill: #f8ddcb; }
+
+/* ---- The bar ---- */
+.tv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 48px; }
+@media (max-width: 1240px) {
+  /* The handle of the site's tray sits over the end of the bar on narrower windows. */
+  .tv-bar { padding-right: 34px; }
+}
+.tv-beams { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tv-beams li { width: 14px; height: 26px; border: 2px solid var(--muted-strong); border-radius: 7px; }
+.tv-beams li.is-up { background: var(--tv-gold); border-color: var(--tv-gold); box-shadow: 0 0 10px rgba(240, 201, 107, 0.8); }
+.tv-place { color: var(--muted-strong); font-size: 0.9rem; }
+.tv-place b { color: var(--ink); }
+.tv-sound { margin-left: auto; }
+
+/* ---- The stage ---- */
+.tv-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; }
+.tv-left, .tv-right { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tv-stage {
+  position: relative;
+  container-type: inline-size;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  max-height: 66vh;
+  overflow: hidden;
+  border: 1px solid var(--tv-line);
+  border-radius: var(--radius-lg);
+  background: var(--tv-night);
+  color: var(--tv-pale);
+  text-shadow: 0 1px 3px #000000, 0 0 8px rgba(0, 0, 0, 0.7);
+}
+.tv-backdrop, .tv-room, .tv-taken, .tv-faded { position: absolute; inset: 0; }
+.tv-backdrop { background: linear-gradient(rgba(10, 10, 6, 0.15), rgba(10, 10, 6, 0.55)), url("/images/games/the-vault.webp") center / cover; }
+/* The still picture stays until the room has drawn its first frame. */
+.tv-room.is-drawn ~ .tv-backdrop { display: none; }
+
+/* Taken Essence in your hands: the edges of the picture turn black and white, a little more
+   at each stack. */
+.tv-taken {
+  --tv-level: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+  background:
+    radial-gradient(ellipse at 50% 46%, transparent calc(74% - var(--tv-level) * 26%), rgba(240, 246, 250, 0.5) calc(80% - var(--tv-level) * 26%), rgba(6, 8, 12, 0.9) calc(88% - var(--tv-level) * 24%));
+}
+.tv.is-carrying .tv-taken { opacity: 1; }
+.tv.is-burning .tv-taken { animation: tv-pulse 1.3s ease-in-out infinite alternate; }
+@keyframes tv-pulse { to { opacity: 0.68; } }
+.tv-faded { opacity: 0; pointer-events: none; background: rgba(16, 17, 20, 0.62); backdrop-filter: grayscale(1); transition: opacity 0.6s ease; }
+.tv.is-down .tv-faded { opacity: 1; }
+
+/* The radar, top left. */
+.tv-radar { position: absolute; left: 10px; top: 10px; width: clamp(64px, 14cqw, 116px); aspect-ratio: 1; pointer-events: none; }
+.tv-radar svg { display: block; width: 100%; height: 100%; }
+.tv-radar circle { fill: rgba(10, 14, 16, 0.42); stroke: rgba(230, 236, 230, 0.45); stroke-width: 1; }
+.tv-wedge path { fill: rgba(220, 230, 225, 0.13); }
+.tv-wedge.is-red path { fill: #cf2f24; }
+.tv-wedge text { fill: #eef2ea; font: 700 13px/1 system-ui, sans-serif; text-anchor: middle; }
+.tv-radar-you { fill: #63a7ff; }
+.tv-radar .tv-dot { fill: var(--tv-teal); stroke: #06221c; }
+
+/* The enemy in front of you. */
+.tv-foe { position: absolute; left: 50%; top: 14px; width: min(44%, 300px); transform: translateX(-50%); display: flex; flex-direction: column; gap: 4px; font-size: 0.95rem; pointer-events: none; }
+.tv-foe i { display: block; height: 8px; background: rgba(0, 0, 0, 0.55); outline: 1px solid rgba(255, 255, 255, 0.35); }
+.tv-foe span { display: block; height: 100%; background: #f5a11b; transition: width 0.12s linear; }
+.tv-warning { position: absolute; left: 50%; top: 30%; width: 92%; transform: translateX(-50%); text-align: center; font-size: clamp(1.05rem, 4cqw, 1.7rem); font-weight: 800; color: #ff8375; font-variant-numeric: tabular-nums; pointer-events: none; }
+.tv-warning:empty { display: none; }
+
+/* The two lines on the left, as in the raid. */
+.tv-timers { position: absolute; left: 12px; bottom: 25%; display: flex; flex-direction: column; gap: 4px; font-size: clamp(0.8rem, 1.9cqw, 1.05rem); font-variant-numeric: tabular-nums; pointer-events: none; }
+.tv-timers p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.tv-timers b { font-weight: 700; }
+.tv-timers b.is-low { color: #ff9384; text-decoration: underline; text-underline-offset: 3px; }
+.tv-mark { flex: none; width: 15px; height: 14px; background: #d3263b; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+
+/* What's in front of you, without the 3D room. */
+.tv-chips { position: absolute; left: 0; right: 0; top: 38%; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 0 12px; }
+.tv-chips span { padding: 6px 12px; border: 1px solid var(--tv-line); border-radius: 999px; background: rgba(8, 9, 10, 0.86); font-weight: 700; }
+
+/* The lock's three glasses, flat, over the foot of the picture. */
+.tv-lock { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; justify-content: center; gap: clamp(6px, 1.6cqw, 18px); width: max-content; max-width: calc(100% - 12px); padding: 7px clamp(8px, 2cqw, 18px); border-radius: 14px; background: rgba(9, 11, 11, 0.78); outline: 1px solid rgba(190, 188, 160, 0.4); pointer-events: none; }
+.tv-glasses { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; width: clamp(92px, 15cqw, 128px); text-align: center; line-height: 1.15; }
+.tv-glasses .tv-symbol { width: clamp(48px, 8cqw, 68px); height: clamp(48px, 8cqw, 68px); border-radius: 50%; box-shadow: 0 0 12px rgba(230, 244, 255, 0.35); }
+.tv-glasses.is-middle .tv-symbol { outline: 2px dashed rgba(255, 233, 210, 0.75); outline-offset: 3px; }
+.tv-glasses span { display: flex; flex-direction: column; }
+.tv-glasses small { color: var(--tv-soft); font-size: 0.75rem; }
+.tv-glasses b { font-size: 0.82rem; }
+
+/* With your back to it, the lock is only a small reminder in the corner, clear of the plate and
+   of whoever comes through the doorway. Its words stay for screen readers. */
+.tv[data-facing="door"] .tv-lock { left: auto; right: 6px; bottom: 6px; transform: none; gap: 6px; padding: 4px; }
+.tv[data-facing="door"] .tv-glasses { width: auto; }
+.tv[data-facing="door"] .tv-glasses .tv-symbol { width: 34px; height: 34px; }
+.tv[data-facing="door"] .tv-glasses.is-middle .tv-symbol { outline-width: 1px; outline-offset: 1px; }
+.tv[data-facing="door"] .tv-glasses span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tv[data-facing="door"] .tv-timers { bottom: 60px; }
+
+/* How far you've run. */
+.tv-walk { position: absolute; left: 50%; bottom: 14px; width: min(60%, 300px); height: 8px; transform: translateX(-50%); border-radius: 4px; background: rgba(0, 0, 0, 0.6); outline: 1px solid rgba(255, 255, 255, 0.4); overflow: hidden; }
+.tv-walk span { display: block; height: 100%; width: 0; background: var(--tv-pale); }
+
+/* ---- What just happened, and what to do next ---- */
+/* Tall enough for the longest words, so nothing under it moves while you aim for a button. */
+.tv-lines { min-height: 5.2rem; padding: 6px 12px; border-left: 3px solid var(--tv-line); border-radius: var(--radius); background: var(--surface); }
+.tv-lines p { line-height: 1.35; }
+.tv-status { font-weight: 700; }
+.tv-hint { color: var(--muted-strong); font-size: 0.9rem; }
+
+/* ---- The panel ---- */
+.tv-panel, .tv-card { padding: 10px; border: 1px solid var(--surface-border); border-radius: var(--radius-lg); background: var(--surface); }
+.tv-gate { display: flex; flex-direction: column; gap: 10px; }
+.tv-gate h2 { margin: 0; font-size: 1.2rem; }
+.tv-brief { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 6px; }
+.tv-controls { display: flex; flex-direction: column; gap: 10px; }
+.tv-hands { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 62px 66px; gap: 8px; }
+.tv .tv-hands .tv-btn:not(.tv-shoot) { font-size: 0.86rem; }
+.tv-hands .tv-shoot { grid-column: 1 / -1; grid-row: 1; min-height: 62px; font-size: 1.05rem; }
+.tv .tv-btn { position: relative; min-height: 48px; min-width: 0; padding: 6px 8px; justify-content: center; text-align: center; line-height: 1.15; white-space: normal; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tv .tv-wide { width: 100%; }
+.tv .tv-shoot { touch-action: none; }
+.tv .tv-btn[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+.tv .tv-shoot[aria-disabled="true"] { background: var(--surface-strong); border-color: var(--surface-border); color: var(--ink); }
+.tv .tv-use.is-ready { background: #ffffff; border-color: #15171a; color: #15171a; box-shadow: inset 0 0 0 2px #15171a; font-weight: 800; }
+.tv .tv-btn:focus-visible { outline: 3px solid var(--brand-ink); outline-offset: 2px; }
+.tv-key { padding: 1px 6px; border: 1px solid currentcolor; border-radius: 4px; font: 600 0.7rem/1.4 system-ui, sans-serif; opacity: 0.75; }
+@media (hover: none), (max-width: 699px) {
+  .tv-key { display: none; }
+}
+
+/* A tile for each plate: run there, what's known, and your note. */
+.tv-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tv-tile { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 6px; border: 2px solid var(--surface-border); border-radius: var(--radius); background: var(--surface-strong); }
+.tv-tile.is-here { border-color: var(--brand-ink); }
+.tv-tile.is-red { border-color: var(--error); border-style: dashed; }
+.tv-tile[data-cleansed="1"] { border-style: double; border-width: 4px; padding: 4px; }
+.tv-tile .tv-run { font-weight: 700; }
+.tv-tile-state { min-height: 1.3em; text-align: center; font-size: 0.8rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+@media (min-width: 700px) {
+  .tv-tile-state { height: 2.6em; overflow: hidden; }
+}
+.tv-tile.is-red .tv-tile-state { color: var(--error); }
+.tv-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.tv .tv-note { padding: 4px 2px; min-height: 44px; font-size: 0.85rem; }
+.tv .tv-note[aria-pressed="true"] { background: var(--brand-fill); border-color: var(--brand-fill); color: var(--on-brand); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- The team ---- */
+.tv-card h3 { margin: 0 0 6px; font-size: 0.95rem; }
+.tv-board summary { display: flex; align-items: center; min-height: 44px; font-weight: 700; cursor: pointer; }
+.tv-board summary::after { content: "▾"; margin-left: auto; }
+.tv-board[open] summary::after { content: "▴"; }
+.tv-board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.tv .tv-call { flex-direction: column; gap: 3px; padding: 5px 2px; font-size: 0.75rem; }
+.tv .tv-call[aria-pressed="true"] { outline: 3px solid var(--brand-ink); }
+.tv-team { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 0.9rem; }
+.tv-team small { display: flex; align-items: center; gap: 5px; color: var(--muted-strong); }
+.tv-team .tv-symbol { width: 24px; height: 24px; }
+
+/* ---- After a wipe: what the plates needed ---- */
+.tv-answers { display: flex; flex-direction: column; gap: 6px; }
+.tv-answers ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.tv-answers li { display: flex; flex-direction: column; gap: 4px; }
+.tv-answer-lock { display: flex; gap: 6px; }
+.tv-answer-lock .tv-symbol { width: 38px; height: 38px; }
+.tv-answers small { color: var(--muted-strong); }
+
+/* ---- A computer: the panel stands beside the stage ---- */
+@media (min-width: 900px) {
+  .tv-main { grid-template-columns: minmax(0, 1fr) 300px; }
+  .tv-stage { aspect-ratio: 16 / 12.4; }
+  /* The glasses in the room are big enough to read here, so the flat ones stay small. */
+  .tv-lock { gap: 14px; padding: 6px 12px; }
+  .tv-glasses { width: auto; gap: 7px; }
+  .tv-glasses .tv-symbol { width: 40px; height: 40px; }
+  .tv-glasses span { flex-direction: row; gap: 4px; align-items: baseline; white-space: nowrap; }
+  .tv-glasses small { font-size: 0.7rem; }
+  .tv-glasses b { font-size: 0.78rem; }
+  .tv-tiles { grid-template-columns: minmax(0, 1fr); }
+  .tv-tile { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; }
+  .tv-tile-state { grid-column: 1; }
+  .tv-notes { grid-column: 2; grid-row: 1 / 3; }
+}
+
+/* ---- A phone held upright: stage, words and panel on one screen ---- */
+@media (max-width: 699px) and (min-height: 501px) {
+  .tv { gap: 6px; scroll-margin-top: 4px; }
+  .tv-main, .tv-left, .tv-right { gap: 6px; }
+  .tv-bar { min-height: 44px; flex-wrap: nowrap; gap: 0 10px; font-size: 0.9rem; }
+  .tv-round { white-space: nowrap; }
+  .tv-place { font-size: 0.8rem; line-height: 1.15; }
+  .tv-place-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tv-beams { gap: 4px; }
+  .tv-beams li { width: 11px; height: 22px; }
+  /* The speaker and ON or OFF stay; the word is only there for screen readers. */
+  .tv-sound .sound-toggle-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tv-sound .sound-toggle { padding-inline: 9px; }
+  .tv-stage { aspect-ratio: auto; height: clamp(250px, 43vh, 480px); height: clamp(250px, calc(100svh - 470px), 480px); max-height: none; }
+  /* Always the same height, for the longest words there are, so no button moves under a thumb. */
+  .tv-lines { box-sizing: border-box; height: 6.9rem; min-height: 0; overflow: hidden; padding: 4px 10px; font-size: 0.92rem; }
+  .tv-hint { font-size: 0.85rem; }
+  /* As tall between the rounds as during them, so the page doesn't jump. */
+  .tv-panel { box-sizing: border-box; min-height: 284px; padding: 7px 4px; }
+  .tv-controls { gap: 6px; }
+  .tv-hands { gap: 6px; grid-template-rows: 54px 60px; }
+  .tv-hands .tv-shoot { min-height: 54px; }
+  .tv .tv-hands .tv-btn:not(.tv-shoot) { font-size: 0.88rem; line-height: 1.1; }
+  .tv-tile-state { height: 2.6em; overflow: hidden; }
+  .tv-tiles { gap: 4px; }
+  .tv-tile { padding: 4px; gap: 3px; }
+  .tv-tile[data-cleansed="1"] { padding: 2px; }
+  /* Pen and Ant share the tile's whole width, so they're as big as they can be on a small phone. */
+  .tv-tile .tv-notes { gap: 0; margin: 0 -4px; }
+  .tv-tile[data-cleansed="1"] .tv-notes { margin: 0 -2px; }
+  .tv[data-facing="lock"] .tv-lock { gap: 4px; padding: 6px; bottom: 6px; }
+  .tv[data-facing="lock"] .tv-glasses { width: max(108px, 27cqw); }
+  .tv[data-facing="lock"] .tv-glasses .tv-symbol { width: 66px; height: 66px; }
+  .tv[data-facing="lock"] .tv-timers { bottom: 128px; }
+  .tv-warning { top: 26%; }
+  .tv-foe { left: auto; right: 10px; transform: none; width: 56%; }
+}
+
+/* The smallest phones: the last pixels that make Pen and Ant 44 wide. */
+@media (max-width: 379px) and (min-height: 501px) {
+  .tv-panel { padding-inline: 2px; }
+  .tv-tiles { gap: 3px; }
+}
+
+/* ---- A phone on its side ---- */
+@media (max-height: 500px) and (min-width: 700px) {
+  .tv { gap: 4px; scroll-margin-top: 2px; }
+  .tv-bar { min-height: 44px; }
+  .tv-main { grid-template-columns: minmax(0, 1fr) 300px; gap: 8px; }
+  .tv-stage { aspect-ratio: auto; height: min(62vh, 260px); }
+  .tv-lines { min-height: 3.6rem; padding: 3px 10px; font-size: 0.85rem; }
+  .tv-hint { font-size: 0.8rem; }
+  .tv-panel { padding: 6px; }
+  .tv-controls { gap: 5px; }
+  .tv-hands { gap: 5px; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 62px; }
+  .tv-hands .tv-shoot { grid-column: auto; min-height: 50px; font-size: 0.85rem; }
+  .tv .tv-hands .tv-shoot, .tv .tv-hands .tv-btn:not(.tv-shoot) { font-size: 0.74rem; line-height: 1.1; padding: 2px 4px; }
+  .tv-tile-state { height: 2.6em; overflow: hidden; font-size: 0.74rem; }
+  .tv-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .tv-tile { display: flex; padding: 4px; gap: 3px; }
+  .tv-tile[data-cleansed="1"] { padding: 2px; }
+  .tv-tile .tv-notes { gap: 0; margin: 0 -4px; }
+  .tv-tile[data-cleansed="1"] .tv-notes { margin: 0 -2px; }
+  .tv-hands .tv-key { display: none; }
+  /* Clear of the big warning, which is close above it on a stage this low. */
+  .tv-chips { top: 46%; }
+  .tv[data-facing="lock"] .tv-lock { bottom: 5px; padding: 4px 8px; }
+  .tv[data-facing="lock"] .tv-glasses { flex-direction: row; width: auto; max-width: 132px; text-align: left; gap: 9px; }
+  .tv[data-facing="lock"] .tv-glasses .tv-symbol { width: 40px; height: 40px; }
+  .tv-glasses span { flex-direction: column; gap: 0; white-space: normal; }
+  .tv-glasses b { font-size: 0.75rem; }
+  .tv[data-facing="lock"] .tv-timers { bottom: 70px; }
+  .tv[data-facing="door"] .tv-timers { bottom: 52px; }
+  .tv-radar { width: 64px; left: 6px; top: 6px; }
+  .tv-gate { gap: 5px; }
+  .tv-gate h2 { font-size: 1rem; }
+  .tv-brief { gap: 1px; font-size: 0.85rem; }
+}
+
+.tv.is-reduced *, :root[data-motion="off"] .tv * { animation: none !important; transition-duration: 0.15s !important; }
+@media (prefers-reduced-motion: reduce) {
+  .tv * { animation: none !important; transition-duration: 0.15s !important; }
+}
+@media (forced-colors: active) {
+  .tv-stage, .tv-tile, .tv-btn { border: 1px solid ButtonText; }
+  .tv-wedge.is-red path { fill: Highlight; }
+}

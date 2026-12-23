@@ -115,6 +115,10 @@ const PLAY_MODULES = {
   macrocosm: () => {
     return import("./macrocosm.js");
   },
+  // The Vault (Last Wish).
+  "the-vault": () => {
+    return import("./the-vault.js");
+  },
 };
 
 // Whether a game has a play screen of its own.

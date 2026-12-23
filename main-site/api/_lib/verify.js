@@ -16,6 +16,7 @@ import { HttpError } from "./http.js";
 import { checkOraclesRun } from "./verify-oracles.js";
 import { checkMacrocosmRun } from "./verify-macrocosm.js";
 import { checkVerityRun } from "./verify-verity.js";
+import { checkTheVaultRun } from "./verify-the-vault.js";
 
 // The log may claim this much more time than the server saw pass: the start
 // ticket's round trip and a little drift.
@@ -206,5 +207,6 @@ export function judge(gameDefinition, seed, context, log, elapsedMilliseconds) {
   checkOraclesRun(gameDefinition, traceResult);
   checkVerityRun(gameDefinition, traceResult);
   checkMacrocosmRun(gameDefinition, traceResult);
+  checkTheVaultRun(gameDefinition, traceResult);
   return { summary, result, state, traceResult };
 }
