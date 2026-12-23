@@ -12,6 +12,7 @@ import { build as selinaMorass } from "./selina-morass.js";
 import { build as sanctifiedMind } from "./sanctified-mind.js";
 import { build as valleyEternity } from "./valley-eternity.js";
 import { build as midtown } from "./midtown.js";
+import { build as simulantPast } from "./simulant-past.js";
 
 export const PLACE_BUILDERS = {
   nessus,
@@ -25,4 +26,5 @@ export const PLACE_BUILDERS = {
   "sanctified-mind": sanctifiedMind,
   "valley-eternity": valleyEternity,
   midtown,
+  "simulant-past": simulantPast,
 };

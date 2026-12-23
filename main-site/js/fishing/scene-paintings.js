@@ -1,7 +1,7 @@
 // Fishing: far scenery painted on standing sheets, for ponds that copy a real
 // view (ponds/sinking-docks.js, ponds/boundless-horizon.js, ponds/selina-morass.js,
 // ponds/forgotten-shore.js, ponds/sanctified-mind.js, ponds/valley-eternity.js,
-// ponds/midtown.js).
+// ponds/midtown.js, ponds/simulant-past.js).
 //
 // A pond's painters work in the places of a drawing of the real view. makeShot()
 // gives the function that turns a place in that drawing into a place in the
@@ -220,9 +220,10 @@ export function makeShownMaterial(THREE, settings, day, hazeShare, options) {
 // Stands a painted picture in the scene. `depthAt(down, across)` is how far out
 // (metres) each place in the drawing is, so a deck can lie back into the scene and a
 // sky can bend round it.
-// `placeInShot` is what makeShot() gave.
-export function addPicture(THREE, context, placeInShot, picture, depthAt, order, material) {
-  const geometry = new THREE.PlaneGeometry(1, 1, 24, 24);
+// `placeInShot` is what makeShot() gave. `rows` is how many strips the sheet is made of:
+// ground that lies back needs more of them, or upright things painted on it bend.
+export function addPicture(THREE, context, placeInShot, picture, depthAt, order, material, rows = 24) {
+  const geometry = new THREE.PlaneGeometry(1, 1, 24, rows);
   const position = geometry.getAttribute("position");
   for (let index = 0; index < position.count; index += 1) {
     const across = picture.left + (position.getX(index) + 0.5) * (picture.right - picture.left);

@@ -1,5 +1,6 @@
 // Fishing: what still water mirrors, for ponds whose far scenery is painted
-// (ponds/valley-eternity.js, ponds/midtown.js; see scene-paintings.js).
+// (ponds/valley-eternity.js, ponds/midtown.js, ponds/simulant-past.js; see
+// scene-paintings.js).
 //
 // The shared water (scene-water.js) mirrors only a plain sky and a band of shore.
 // Here the same pictures are painted once more upside down, and a sheet laid over

@@ -120,6 +120,14 @@
   --still-water-near: #34374d;
 }
 
+.fishing-scene.fishing-still[data-pond="simulant-past"] {
+  --still-mist: rgba(240, 208, 190, 0.45);
+  --still-shore: #a86c48;
+  --still-water-far: #b8d0c4;
+  --still-water-mid: #84b8b4;
+  --still-water-near: #5c9ca0;
+}
+
 .fishing-still-bobber {
   position: absolute;
   left: calc(50% + var(--fishing-cast-across, 0) * 22%);

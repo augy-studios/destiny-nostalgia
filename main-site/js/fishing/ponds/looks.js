@@ -14,6 +14,7 @@ import { selinaMorassLook } from "./selina-morass-look.js";
 import { sanctifiedMindLook } from "./sanctified-mind-look.js";
 import { valleyEternityLook } from "./valley-eternity-look.js";
 import { midtownLook } from "./midtown-look.js";
+import { simulantPastLook } from "./simulant-past-look.js";
 
 export const PLACE_LOOKS = {
   nessus: nessusLook,
@@ -27,4 +28,5 @@ export const PLACE_LOOKS = {
   "sanctified-mind": sanctifiedMindLook,
   "valley-eternity": valleyEternityLook,
   midtown: midtownLook,
+  "simulant-past": simulantPastLook,
 };

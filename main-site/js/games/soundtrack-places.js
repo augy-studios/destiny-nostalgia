@@ -470,7 +470,7 @@ export function placeSlug(place) {
 // The places whose music plays at a pond in Fishing, so it can be had whole:
 // the musicPlace of a pond in js/fishing/fish-data.js, or else its shortName.
 export const POND_PLACES = ["EDZ", "Nessus", "Throne World", "Black Garden", "Dreaming City", "Titan", "Europa", "Cosmodrome", "Venus",
-  "Garden of Salvation", "Prophecy", "Eternity", "Kepler", "Last City"];
+  "Garden of Salvation", "Prophecy", "Eternity", "Kepler", "Last City", "Mercury"];
 
 // Where else to find music for the pond of a raid or a dungeon while none of its
 // own is uploaded: the destination a raid is in. Prophecy's soundtrack isn't sold
