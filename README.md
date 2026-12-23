@@ -75,9 +75,9 @@ party lobby. See `main-site/README.md`.
 **Fishing** (`/games/fishing`) is a relaxed extra that sits next to the games but
 is not one of them: no score, no leaderboard, no ranking, and nothing kept on
 the server unless you share a trip. Pick a pond (the game's own
-three, or fourteen more places from Destiny such as the Dreaming City), hold to cast,
+three, or fifteen more places from Destiny such as the Dreaming City), hold to cast,
 tap when the bobber dips (tap fast for a Perfect Catch) and fill your fish journal with
-127 fish: the 32 from Destiny 2, and 95 of our own that cross a real fish with a
+129 fish: the 32 from Destiny 2, and 97 of our own that cross a real fish with a
 Destiny 2 weapon. Everything runs in the browser and the journal is kept on your device.
 See `main-site/README.md`.
 

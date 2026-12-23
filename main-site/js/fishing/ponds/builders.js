@@ -17,6 +17,7 @@ import { build as sunkenLair } from "./sunken-lair.js";
 import { build as theFarm } from "./the-farm.js";
 import { build as mothyards } from "./mothyards.js";
 import { build as neomunaPoukaPond } from "./neomuna-pouka-pond.js";
+import { build as gardensOfEsila } from "./gardens-of-esila.js";
 
 export const PLACE_BUILDERS = {
   nessus,
@@ -35,4 +36,5 @@ export const PLACE_BUILDERS = {
   "the-farm": theFarm,
   mothyards,
   "neomuna-pouka-pond": neomunaPoukaPond,
+  "gardens-of-esila": gardensOfEsila,
 };

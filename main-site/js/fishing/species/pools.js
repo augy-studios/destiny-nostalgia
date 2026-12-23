@@ -1,4 +1,4 @@
-// Fishing: more of our own animals: a clownfish and an Arctic char, each
+// Fishing: more of our own animals: a tench, a three spot gourami, a clownfish and an Arctic char, each
 // wearing something of the Destiny 2 weapon it is named after.
 //
 // They are built with the tools of slim.js: every body is a loft along a spine
@@ -10,8 +10,8 @@
 // the back.
 
 import {
-  addEyes, addPairedFins, addRidgeFin, addTailFin, assembleFish, drawGill, flopLongFish, insideAmount, LEAF_LENGTHS, makeBody,
-  makeFinColour, ringOutline, scaleRows,
+  addEyes, addPairedFins, addRidgeFin, addTailFin, addTube, assembleFish, drawGill, flopLongFish, insideAmount, LEAF_LENGTHS,
+  makeBody, makeFinColour, ringOutline, scaleRows, skinPoint, vectorToArray,
 } from "./slim.js";
 import { scaleEdge } from "./garden.js";
 
@@ -19,8 +19,210 @@ import { scaleEdge } from "./garden.js";
 /* Shared parts                                                         */
 /* ------------------------------------------------------------------ */
 
+const FULL_CIRCLE = Math.PI * 2;
 const PLAIN_ROWS = [0, 0.55, 1];
 const EDGED_ROWS = [0, 0.5, 0.84, 0.86, 1];
+
+/* ------------------------------------------------------------------ */
+/* Tench                                                                */
+/* ------------------------------------------------------------------ */
+
+// Tencheun Force: a tench, thick and olive gold with tiny scales, round fins and
+// a small red eye. The fins and the plates over its back are the fusion rifle's
+// deep purple, and the rifle's orange sun with its W glows on the flank.
+function buildTench(THREE, kit, parts) {
+  const body = makeBody(THREE, kit, {
+    points: [[-0.33, 0.004], [-0.15, 0.002], [0.05, 0.0], [0.25, -0.002], [0.45, -0.004]],
+    profile: [
+      [0, 0.062, 0.062, 0.018], [0.12, 0.07, 0.072, 0.033], [0.35, 0.108, 0.112, 0.06], [0.58, 0.136, 0.136, 0.078], [0.75, 0.119, 0.121, 0.077],
+      [0.87, 0.083, 0.089, 0.064], [0.95, 0.052, 0.058, 0.047], [1, 0.034, 0.038, 0.034],
+    ],
+    noseRound: 0.05, tailRound: 0.01,
+  });
+  const bronze = new THREE.Color("#4d4a16");
+  const gold = new THREE.Color("#e2c255");
+  const purple = new THREE.Color("#4c1a5e");
+  const purpleLight = new THREE.Color("#83409c");
+  assembleFish(THREE, kit, parts, {
+    body, stations: 30, rings: 18, headFrom: 0.72, roughness: 0.24, metalness: 0.16,
+    bend: { from: 0.1, swing: 0.14, wriggle: 0.015, isOnSide: true },
+    detailAt(place, output) {
+      const onScales = 1 - kit.smoothStep(0.75, 0.77, place.along);
+      output.lerp(gold, insideAmount(kit, -34, 16, 18, place.degrees) * 0.4);
+      output.lerp(bronze, scaleEdge(kit, place, 74, 30) * onScales * 0.42);
+      // The rifle's purple plates over the back, with a light upper edge.
+      const lowerEdge = 38 + 8 * Math.sin(place.along * 5);
+      const onPlates = insideAmount(kit, 0.16, 0.74, 0.004, place.along) * kit.smoothStep(lowerEdge - 1.5, lowerEdge + 1.5, place.degrees);
+      output.lerp(purple, onPlates);
+      output.lerp(purpleLight, onPlates * insideAmount(kit, lowerEdge + 2, lowerEdge + 7, 1.5, place.degrees) * 0.9);
+      return 0;
+    },
+    drawDetails(pen) {
+      // The seams between the plates, and the rifle's little orange lights.
+      for (let seam = 0; seam < 6; seam += 1) {
+        const along = 0.235 + seam * 0.088;
+        pen.line([[along, 45], [along + 0.012, 88]], 1.8, "#1d0826");
+      }
+      for (const along of [0.265, 0.62]) {
+        pen.line([[along, 56], [along + 0.03, 56]], 2.6, "#ffb347", "#ff9a26");
+      }
+      // The orange sun, with the W of the raid in its middle.
+      const middle = 0.5;
+      for (let ray = 0; ray < 12; ray += 1) {
+        const angle = (ray / 12) * FULL_CIRCLE;
+        const near = [middle + Math.cos(angle) * 0.052, -2 + Math.sin(angle) * 17];
+        const far = [middle + Math.cos(angle) * 0.068, -2 + Math.sin(angle) * 22];
+        pen.line([near, far], 3, "#ff9d23", "#d9760c");
+      }
+      pen.shape(ringOutline(middle, -2, 0.055, 18, 28), "#ff9d23", "#d9760c");
+      pen.shape(ringOutline(middle, -2, 0.042, 13.8, 28), "#35103f");
+      pen.line([[middle - 0.026, 5], [middle - 0.013, -9], [middle, 3], [middle + 0.013, -9], [middle + 0.026, 5]], 3, "#ffd27a", "#f39a2c");
+      drawGill(pen, 0.79, 0.026, -66, 40, "#3a380f", "#f0d880");
+      pen.line([[0.999, -6], [0.982, -14], [0.966, -24]], 2.4, "#3a3410");
+    },
+    addPieces(buckets) {
+      const finColour = makeFinColour(THREE, { base: "#3f1650", tip: "#7a3a92", edge: "#a765bd", shade: 0.7 });
+      const round = [[0, 0.5], [0.15, 0.78], [0.45, 1], [0.75, 0.98], [0.93, 0.76], [1, 0.4]];
+      addRidgeFin(body, buckets.fin, { side: "top", from: 0.4, to: 0.6, height: 0.145, shape: round, lean: 0.45, wave: 0, waves: 0, columns: 16, rows: EDGED_ROWS, colourAt: finColour });
+      addRidgeFin(body, buckets.fin, { side: "bottom", from: 0.2, to: 0.34, height: 0.11, shape: round, lean: 0.5, wave: 0, waves: 0, columns: 12, rows: EDGED_ROWS, colourAt: finColour });
+      addTailFin(body, buckets.fin, {
+        start: 0.03, lengths: [[0, 0.14], [0.12, 0.185], [0.3, 0.188], [0.5, 0.17], [0.7, 0.188], [0.88, 0.185], [1, 0.14]], spread: 0.6, cup: 0, columns: 20, rows: EDGED_ROWS, colourAt: finColour,
+      });
+      addPairedFins(body, buckets.fin, {
+        along: 0.74, degrees: -46, outward: [0.8, -0.35, 0.45], across: [0.25, 1, 0.1], lengths: scaleRows([[0, 0.7], [0.25, 0.95], [0.5, 1], [0.75, 0.95], [1, 0.7]], 0.115), spread: 0.55, root: 0.014, cup: 0.006, columns: 10, rows: EDGED_ROWS, colourAt: finColour,
+      });
+      addPairedFins(body, buckets.fin, {
+        along: 0.53, degrees: -74, outward: [0.65, -0.7, 0.3], across: [0.7, 0.55, 0.1], lengths: scaleRows([[0, 0.7], [0.25, 0.95], [0.5, 1], [0.75, 0.95], [1, 0.7]], 0.115), spread: 0.55, root: 0.014, cup: 0.005, columns: 10, rows: EDGED_ROWS, colourAt: finColour,
+      });
+      addEyes(body, buckets, { along: 0.895, degrees: 26, radius: 0.019, sunk: 0.35, iris: "#ff4a1c", rim: "#2f2a0c" });
+      // The one tiny whisker at each corner of the mouth.
+      for (const sign of [1, -1]) {
+        const corner = skinPoint(body, 0.965, -26, sign, 0.95);
+        addTube(THREE, kit, buckets.solid, {
+          points: [vectorToArray(corner), [corner.x + 0.002, corner.y - 0.02, corner.z + sign * 0.012], [corner.x - 0.01, corner.y - 0.036, corner.z + sign * 0.018]],
+          thick: 0.0052, thin: 0.002, segments: 4, rings: 5, base: "#8f7f2c", tip: "#d9c264",
+        });
+      }
+    },
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Three spot gourami                                                   */
+/* ------------------------------------------------------------------ */
+
+// Trinity Ghoulrami: a blue three spot gourami. Its spots are the one in the
+// middle of the flank, the one at the tail and the eye, and the bow's lightning
+// jumps from one to the next. The bow's white ribbed limb is the long lower fin,
+// and its string and gold arrow are the two long feelers.
+function buildGourami(THREE, kit, parts) {
+  const body = makeBody(THREE, kit, {
+    points: [[-0.31, 0.012], [-0.15, 0.008], [0.03, 0.0], [0.22, 0.002], [0.4, 0.024]],
+    profile: [
+      [0, 0.052, 0.05, 0.012], [0.1, 0.066, 0.068, 0.02], [0.3, 0.112, 0.128, 0.035], [0.52, 0.14, 0.162, 0.048], [0.7, 0.124, 0.142, 0.052],
+      [0.84, 0.084, 0.098, 0.047], [0.94, 0.044, 0.053, 0.034], [1, 0.02, 0.026, 0.02],
+    ],
+    noseRound: 0.03, tailRound: 0.01,
+  });
+  const deep = new THREE.Color("#1f6fa0");
+  const shine = new THREE.Color("#d8fbff");
+  const teal = new THREE.Color("#2f9c9c");
+  const ink = new THREE.Color("#0b1c30");
+  // How dark a round spot is at a place.
+  const spotAt = (place, along, degrees, alongRadius, degreesRadius) => {
+    return 1 - kit.smoothStep(0.72, 1, Math.hypot((place.along - along) / alongRadius, (place.degrees - degrees) / degreesRadius));
+  };
+  assembleFish(THREE, kit, parts, {
+    body, stations: 30, rings: 18, headFrom: 0.74, roughness: 0.18, metalness: 0.22,
+    bend: { from: 0.1, swing: 0.14, wriggle: 0.01, isOnSide: true },
+    detailAt(place, output) {
+      const onBody = 1 - kit.smoothStep(0.78, 0.8, place.along);
+      output.lerp(shine, insideAmount(kit, -40, 20, 20, place.degrees) * 0.35);
+      // Faint slanting bars that waver, darker toward the back.
+      const waver = kit.valueNoise(place.along * 6, place.degrees * 0.05, parts.seed) * 1.6;
+      const bars = Math.sin(place.along * 78 - place.degrees * 0.03 + waver);
+      output.lerp(deep, kit.smoothStep(0.25, 0.85, bars) * onBody * kit.smoothStep(-70, -10, place.degrees) * 0.62);
+      output.lerp(teal, kit.smoothStep(46, 80, place.degrees) * 0.7);
+      output.lerp(deep, scaleEdge(kit, place, 40, 18) * onBody * 0.4);
+      output.lerp(ink, spotAt(place, 0.5, 4, 0.044, 16));
+      output.lerp(ink, spotAt(place, 0.055, 0, 0.036, 28));
+      return 0;
+    },
+    drawDetails(pen) {
+      // One bolt splits in three behind the gills, as the bow's arrow does.
+      const bolts = [
+        [[0.86, 14], [0.8, 4], [0.76, 15], [0.69, 2], [0.65, 14], [0.59, -1], [0.545, 6]],
+        [[0.69, 2], [0.64, 27], [0.58, 24], [0.53, 40], [0.45, 33], [0.39, 46], [0.31, 38]],
+        [[0.65, 14], [0.61, -26], [0.55, -22], [0.49, -44], [0.41, -35], [0.35, -49], [0.27, -40]],
+        [[0.455, 2], [0.41, 12], [0.36, -6], [0.29, 9], [0.23, -7], [0.17, 7], [0.095, 0]],
+      ];
+      for (const bolt of bolts) {
+        pen.line(bolt, 5.5, "#4fc3ff", "#0a4a8c");
+      }
+      for (const bolt of bolts) {
+        pen.line(bolt, 2, "#f2feff", "#9fe6ff");
+      }
+      // The hot heart of each spot.
+      pen.shape(ringOutline(0.5, 4, 0.016, 6, 12), "#8fe4ff", "#4fbfff");
+      pen.shape(ringOutline(0.055, 0, 0.013, 10, 12), "#8fe4ff", "#4fbfff");
+      drawGill(pen, 0.795, 0.024, -64, 40, "#1d4f74", "#e8fdff");
+      pen.line([[0.999, 26], [0.985, 8], [0.972, -4]], 2.2, "#16405f");
+    },
+    addPieces(buckets) {
+      addGouramiFins(THREE, kit, body, buckets);
+      addEyes(body, buckets, { along: 0.885, degrees: 18, radius: 0.0275, sunk: 0.4, iris: "#ff9a2e", rim: "#0b1c30" });
+    },
+  });
+}
+
+// The gourami's fins: a long ribbed one under the body with gold dots at its
+// edge, a short pointed one on the back, the tail, and two long thin feelers.
+function addGouramiFins(THREE, kit, body, buckets) {
+  const rows = [0, 0.2, 0.4, 0.6, 0.8, 0.9, 1];
+  const near = new THREE.Color("#3f8fb4");
+  const far = new THREE.Color("#9fe0ee");
+  const white = new THREE.Color("#f2fafa");
+  const gold = new THREE.Color("#ffb62e");
+  const dotted = (unit, out, column, output) => {
+    output.copy(near).lerp(far, out);
+    const row = rows.indexOf(out);
+    if (row % 2 === 1 && column % 2 === 1) {
+      output.copy(gold);
+    }
+  };
+  const ribbed = (unit, out, column, output) => {
+    output.copy(near).lerp(far, out);
+    if (column % 2 === 0) {
+      output.lerp(white, 0.9);
+    }
+    if (out > 0.85) {
+      output.copy(gold);
+    }
+  };
+  addRidgeFin(body, buckets.fin, {
+    side: "bottom", from: 0.05, to: 0.64, height: 0.115, shape: [[0, 1], [0.2, 1], [0.5, 0.78], [0.8, 0.5], [1, 0.12]], lean: 0.42, wave: 0.004, waves: 2, columns: 36, rows, colourAt: ribbed,
+  });
+  addRidgeFin(body, buckets.fin, {
+    side: "top", from: 0.36, to: 0.52, height: 0.155, shape: [[0, 0.72], [0.35, 1], [0.7, 0.82], [1, 0.35]], lean: 0.75, wave: 0, waves: 0, columns: 14, rows, colourAt: dotted,
+  });
+  addTailFin(body, buckets.fin, {
+    start: 0.025, lengths: [[0, 0.175], [0.15, 0.195], [0.35, 0.165], [0.5, 0.14], [0.65, 0.165], [0.85, 0.195], [1, 0.175]], spread: 0.58, cup: 0, columns: 18, rows, colourAt: dotted,
+  });
+  const clear = makeFinColour(THREE, { base: "#8fd3e2", tip: "#eafcff", shade: 0.84 });
+  addPairedFins(body, buckets.fin, {
+    along: 0.745, degrees: -20, outward: [0.85, -0.05, 0.5], across: [0.1, 1, 0.1], lengths: scaleRows(LEAF_LENGTHS, 0.125), spread: 0.36, root: 0.01, cup: 0.005, columns: 8, rows: PLAIN_ROWS, colourAt: clear,
+  });
+  for (const sign of [1, -1]) {
+    const root = skinPoint(body, 0.72, -74, sign, 0.9);
+    addTube(THREE, kit, buckets.solid, {
+      points: [
+        vectorToArray(root), [root.x - 0.03, root.y - 0.06, root.z + sign * 0.022], [root.x - 0.13, root.y - 0.112, root.z + sign * 0.04],
+        [root.x - 0.27, root.y - 0.135, root.z + sign * 0.048], [root.x - 0.4, root.y - 0.112, root.z + sign * 0.044],
+      ],
+      thick: 0.0056, thin: 0.0026, segments: 14, rings: 5, base: "#e9f8fb", tip: "#ffb62e",
+    });
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Ocellaris clownfish                                                  */
@@ -238,11 +440,25 @@ function addCharFins(THREE, body, buckets) {
 // into the bank.
 
 export const families = {
+  "pools-tench": { build: buildTench, flop: flopLongFish, restHeight: 0.08 },
+  "pools-gourami": { build: buildGourami, flop: flopLongFish },
   "pools-clownfish": { build: buildClownfish, flop: flopLongFish, restHeight: 0.085 },
   "pools-char": { build: buildChar, flop: flopLongFish },
 };
 
 export const recipes = {
+  "tencheun-force": {
+    family: "pools-tench",
+    colours: { back: "#4f5a1c", flank: "#98913a", belly: "#e6c968", fin: "#4c1a5e", pattern: "#ff9d23", eye: "#ff4a1c" },
+    patterns: [],
+    glow: "#ff9d23",
+  },
+  "trinity-ghoulrami": {
+    family: "pools-gourami",
+    colours: { back: "#2f86a8", flank: "#74bfdc", belly: "#d3eef4", fin: "#7fc9dc", pattern: "#8fe4ff", eye: "#ff9a2e" },
+    patterns: [],
+    glow: "#4fbfff",
+  },
   "clown-splitter": {
     family: "pools-clownfish",
     colours: { back: "#f05a0a", flank: "#ff7414", belly: "#ff9030", fin: "#ff6a10", pattern: "#f3f6f7", eye: "#ff8a2a" },

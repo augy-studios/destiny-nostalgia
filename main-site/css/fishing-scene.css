@@ -152,6 +152,14 @@
   --still-water-near: #3f8076;
 }
 
+.fishing-scene.fishing-still[data-pond="gardens-of-esila"] {
+  --still-mist: rgba(151, 165, 202, 0.4);
+  --still-shore: #4a3a34;
+  --still-water-far: #5c5a4c;
+  --still-water-mid: #3a3a2c;
+  --still-water-near: #22241a;
+}
+
 .fishing-scene.fishing-still[data-pond="the-farm"] {
   --still-mist: rgba(182, 156, 144, 0.45);
   --still-shore: #8d7573;
