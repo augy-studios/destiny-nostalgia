@@ -360,8 +360,11 @@ export function makeWeatherPlan(random, timing, endsAt) {
 // Makes the weather plan of a pond, the same for everybody. Its times are
 // milliseconds since 1970. It is made of a plan for each BLOCK_MILLISECONDS
 // (blockOf), whose random numbers come from the pond's id and which stretch of
-// time it is.
+// time it is. Indoors it is one calm spell that never ends.
 export function makePondWeatherPlan(pondId, timing) {
+  if (isIndoorPond(pondId)) {
+    return { isCalm: true, spells: [{ kind: "clear", start: 0, end: Infinity }] };
+  }
   let settings = timing;
   if (settings === undefined || settings === null) {
     settings = WEATHER_TIMING;
@@ -780,6 +783,9 @@ function gustAt(plan, time, wetness) {
 //   wind           { strength, angle, gust }, the wind now (windAt)
 export function weatherAt(plan, time) {
   const moment = Math.max(0, time);
+  if (plan.isCalm === true) {
+    return clearWeather(moment);
+  }
   if (plan.isPond === true) {
     const block = blockOf(plan, moment);
     const weather = weatherAt(block.plan, moment - block.start);
@@ -871,8 +877,8 @@ export function clearWeather(time, windBase) {
 // parting). Friendly and short; never on every roll of thunder.
 // At a pond with Vex weather (isVexWeather) milk drips instead of rain, from
 // the roof if it has one (isUnderground), and storms are electric. In any other cave
-// the rain and the storm are outside, and indoors (isIndoors) none of the rain gets in.
-export function weatherAnnouncement(fromPhase, toPhase, isVexWeather, isUnderground, isIndoors) {
+// the rain and the storm are outside.
+export function weatherAnnouncement(fromPhase, toPhase, isVexWeather, isUnderground) {
   if (isVexWeather === true) {
     if (toPhase === "storm") {
       return "Sparks are starting to fly.";
@@ -890,9 +896,6 @@ export function weatherAnnouncement(fromPhase, toPhase, isVexWeather, isUndergro
       return "The dripping has stopped.";
     }
     return null;
-  }
-  if (isIndoors === true) {
-    return indoorWeatherAnnouncement(fromPhase, toPhase);
   }
   if (isUnderground === true) {
     return caveWeatherAnnouncement(fromPhase, toPhase);
@@ -930,26 +933,9 @@ function caveWeatherAnnouncement(fromPhase, toPhase) {
   return null;
 }
 
-// weatherAnnouncement() for a room that keeps the weather out.
-function indoorWeatherAnnouncement(fromPhase, toPhase) {
-  if (toPhase === "storm") {
-    return "A storm is rolling in outside.";
-  }
-  if (fromPhase === "storm" && toPhase === "rain") {
-    return "The storm outside is passing. Just rain out there now.";
-  }
-  if (toPhase === "rain") {
-    return "It's starting to rain outside.";
-  }
-  if ((toPhase === "clearing" || toPhase === "clear") && (fromPhase === "rain" || fromPhase === "storm")) {
-    return "The rain outside has stopped.";
-  }
-  return null;
-}
-
 // What to tell screen readers about the weather somebody walks into at a
-// pond, or null when it is dry. The last three are as in weatherAnnouncement().
-export function arrivalAnnouncement(phase, isVexWeather, isUnderground, isIndoors) {
+// pond, or null when it is dry. The last two are as in weatherAnnouncement().
+export function arrivalAnnouncement(phase, isVexWeather, isUnderground) {
   if (isVexWeather === true) {
     if (phase === "storm") {
       return "Sparks are flying here right now.";
@@ -959,15 +945,6 @@ export function arrivalAnnouncement(phase, isVexWeather, isUnderground, isIndoor
         return "Vex milk's dripping from the roof right now.";
       }
       return "Vex milk's dripping from above right now.";
-    }
-    return null;
-  }
-  if (isIndoors === true) {
-    if (phase === "storm") {
-      return "There's a storm outside right now.";
-    }
-    if (phase === "rain") {
-      return "It's raining outside right now.";
     }
     return null;
   }
@@ -1061,8 +1038,7 @@ export function createWeather({ pondId, random, onChange, clock, debug, timing }
   }
   const isVexWeather = hasVexWeather(pondId);
   const isUnderground = isUndergroundPond(pondId);
-  const isIndoors = isIndoorPond(pondId);
-  const isShared = typeof pondId === "string" && !DEBUG_TIMING[debug];
+  const isShared = isIndoorPond(pondId) || (typeof pondId === "string" && !DEBUG_TIMING[debug]);
   let plan = null;
   if (isShared) {
     plan = makePondWeatherPlan(pondId, settings);
@@ -1167,9 +1143,9 @@ export function createWeather({ pondId, random, onChange, clock, debug, timing }
     catchUp();
     const snapshot = weatherAt(plan, elapsed);
     if (snapshot.phase !== lastPhase) {
-      let announcement = weatherAnnouncement(lastPhase, snapshot.phase, isVexWeather, isUnderground, isIndoors);
+      let announcement = weatherAnnouncement(lastPhase, snapshot.phase, isVexWeather, isUnderground);
       if (isArriving) {
-        announcement = arrivalAnnouncement(snapshot.phase, isVexWeather, isUnderground, isIndoors);
+        announcement = arrivalAnnouncement(snapshot.phase, isVexWeather, isUnderground);
       }
       const change = { from: lastPhase, to: snapshot.phase, announcement, snapshot };
       lastPhase = snapshot.phase;

@@ -27,7 +27,6 @@ export const neomunaPoukaPondLook = {
     glint: 0.1, shoreHeight: 12, shoreAmount: 0.7,
     swell: [[0.8, 0.6, 4.6, 0.003], [0.35, 0.95, 2.4, 0.002], [-0.5, 0.85, 1.3, 0.0015]],
     chop: 0.008, clarity: 0.4, foamAmount: 0.02, shoreWave: [5.2, 0.006, 0.2, 1.6],
-    wall: { line: [[-5.1, -7.2], [-4.4, -6.7], [-3.2, -6.5], [5.2, -6.5], [6.6, -6.3], [7.6, -5.4], [8.6, -4.4], [10.2, -4.1], [12, -4.3]], top: 0.13, strength: 0.42 },
     glowColour: "#000000", glowAmount: 0, sheenColour: "#c8e4e0", sheenAmount: 0.03,
     scumColour: "#4a5a30", scumAmount: 0, arcColour: "#ffffff", arcAmount: 0,
   },

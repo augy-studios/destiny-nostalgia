@@ -22,24 +22,19 @@ const FIRST_WEATHER_WORDS_VEX = {
   rain: "In dripping Vex milk",
   storm: "In an electric storm",
 };
-// The same indoors, where the weather is outside.
-const FIRST_WEATHER_WORDS_INDOORS = {
-  clear: "Clear and calm",
-  rain: "While it rained outside",
-  storm: "During a thunderstorm",
-};
 
 // The journal's words for the weather ("clear", "rain" or "storm") a fish was
-// first caught in at a pond, or undefined for a weather it doesn't know.
+// first caught in at a pond, or undefined for a weather it doesn't know
+// and indoors, where there is none.
 export function firstWeatherText(weather, pondId) {
+  if (isIndoorPond(pondId)) {
+    return undefined;
+  }
   if (weather === "clear" && isUndergroundPond(pondId)) {
     return "Clear and calm";
   }
   if (hasVexWeather(pondId)) {
     return FIRST_WEATHER_WORDS_VEX[weather];
-  }
-  if (isIndoorPond(pondId)) {
-    return FIRST_WEATHER_WORDS_INDOORS[weather];
   }
   return FIRST_WEATHER_WORDS[weather];
 }

@@ -281,11 +281,6 @@
   overflow: hidden;
 }
 
-/* Indoors none of it comes in. */
-.fishing-still[data-pond="neomuna-pouka-pond"] > .fishing-still-rain {
-  display: none;
-}
-
 .fishing-still-rain::before,
 .fishing-still-rain::after {
   content: "";

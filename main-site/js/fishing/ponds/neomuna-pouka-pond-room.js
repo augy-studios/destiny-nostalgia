@@ -355,8 +355,7 @@ function paintBackWall(random, tile, scale) {
   return picture;
 }
 
-// What frames the back wall, on a see-through sheet of its own as it does not turn teal
-// with the alcoves in a storm: the dark lintel over them and the lilac base under the panel.
+// What frames the back wall, on a see-through sheet of its own just in front of it: the dark lintel over them and the lilac base under the panel.
 function paintFrame(random, tile, scale) {
   const { sideX, top } = ROOM;
   const picture = openPicture(-sideX, 0, sideX, top + 0.4, scale);
@@ -930,23 +929,22 @@ function hangPicture(THREE, context, picture, corner, right, below, day, haze, o
   group.add(sheet);
 }
 
-// Hangs all the painted parts of the room. `days` holds the weather of the room (`room`)
-// and of the alcoves (`alcove`), which turn teal in a storm. Returns the pictures of the
-// wall, its frame and the panel, for the water to mirror.
-export function addPaintedRoom(THREE, context, days, tile) {
+// Hangs all the painted parts of the room. Returns the pictures of the wall, its frame and
+// the panel, for the water to mirror.
+export function addPaintedRoom(THREE, context, day, tile) {
   const { random, quality } = context;
   const { sideX, top, backZ, ceilingX } = ROOM;
   const share = countFor(quality, 1, 0.68, 0.42);
   const wall = paintBackWall(random, tile, 72 * share);
   const panel = paintPanel(random, tile, 1.25 * share);
-  hangPicture(THREE, context, wall, [-sideX, top, backZ], [sideX * 2, 0, 0], [0, -top - 0.4, 0], days.alcove, 0.3);
+  hangPicture(THREE, context, wall, [-sideX, top, backZ], [sideX * 2, 0, 0], [0, -top - 0.4, 0], day, 0.3);
   const frame = paintFrame(random, tile, 48 * share);
-  hangPicture(THREE, context, frame, [-sideX, top, backZ + 0.04], [sideX * 2, 0, 0], [0, -top - 0.4, 0], days.room, 0.2, 0.6);
-  hangPicture(THREE, context, panel, [-PANEL.halfWide, PANEL.top, PANEL.z], [PANEL.halfWide * 2, 0, 0], [0, PANEL.foot - PANEL.top, 0], days.room, 0.2);
-  hangPicture(THREE, context, paintHills(random, tile, 80 * share), [-sideX, top - 5.4, PANEL.z + 0.08], [sideX * 2, 0, 0], [0, 5.4 - top, 0], days.room, 0.2, 0.7);
-  hangPicture(THREE, context, paintSideWall(random, tile, 50 * share, true), [-sideX, 8.3, backZ], [0, 0, 24], [0, -8.3, 0], days.alcove, 0.3);
-  hangPicture(THREE, context, paintSideWall(random, tile, 50 * share, false), [sideX, 8.3, backZ], [0, 0, 24], [0, -8.3, 0], days.alcove, 0.3);
-  hangPicture(THREE, context, paintCeiling(random, tile, 104 * share), [-ceilingX, top, backZ], [ceilingX * 2, 0, 0], [0, 0, 21], days.room, 0.25);
+  hangPicture(THREE, context, frame, [-sideX, top, backZ + 0.04], [sideX * 2, 0, 0], [0, -top - 0.4, 0], day, 0.2, 0.6);
+  hangPicture(THREE, context, panel, [-PANEL.halfWide, PANEL.top, PANEL.z], [PANEL.halfWide * 2, 0, 0], [0, PANEL.foot - PANEL.top, 0], day, 0.2);
+  hangPicture(THREE, context, paintHills(random, tile, 80 * share), [-sideX, top - 5.4, PANEL.z + 0.08], [sideX * 2, 0, 0], [0, 5.4 - top, 0], day, 0.2, 0.7);
+  hangPicture(THREE, context, paintSideWall(random, tile, 50 * share, true), [-sideX, 8.3, backZ], [0, 0, 24], [0, -8.3, 0], day, 0.3);
+  hangPicture(THREE, context, paintSideWall(random, tile, 50 * share, false), [sideX, 8.3, backZ], [0, 0, 24], [0, -8.3, 0], day, 0.3);
+  hangPicture(THREE, context, paintCeiling(random, tile, 104 * share), [-ceilingX, top, backZ], [ceilingX * 2, 0, 0], [0, 0, 21], day, 0.25);
   return { wall, frame, panel };
 }
 

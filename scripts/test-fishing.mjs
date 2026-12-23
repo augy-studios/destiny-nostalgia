@@ -25,7 +25,7 @@ import { WALL_PERIOD, WALL_POINTS, wallBeat, wallDistance, wallRoughness, wallWa
 import { placesAlong } from "../main-site/js/fishing/scene-wall-splash.js";
 import { createSharedClock } from "../main-site/js/fishing/shared-clock.js";
 import timeHandler from "../main-site/api/now.js";
-import { BLOCK_MILLISECONDS, BLOCK_START_MILLISECONDS, FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, arrivalAnnouncement, connectWeather, createWeather, flashOf, makePondWeatherPlan, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
+import { BLOCK_MILLISECONDS, BLOCK_START_MILLISECONDS, FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, arrivalAnnouncement, clearWeather, connectWeather, createWeather, flashOf, makePondWeatherPlan, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
 
 const rootFolder = join(dirname(fileURLToPath(import.meta.url)), "..");
 const siteFolder = join(rootFolder, "main-site");
@@ -1511,15 +1511,6 @@ if (process.argv.includes("--with-site")) {
   assert.equal(arrivalAnnouncement("rain", false, true), "It's raining outside right now, and some of it's coming through the roof.");
   assert.equal(arrivalAnnouncement("storm", false, true), "There's a storm outside the cave right now.");
   assert.equal(arrivalAnnouncement("clear", false, true), null);
-  // Indoors none of it comes in.
-  assert.equal(weatherAnnouncement("clouding", "rain", false, true, true), "It's starting to rain outside.");
-  assert.equal(weatherAnnouncement("rain", "storm", false, true, true), "A storm is rolling in outside.");
-  assert.equal(weatherAnnouncement("storm", "rain", false, true, true), "The storm outside is passing. Just rain out there now.");
-  assert.equal(weatherAnnouncement("rain", "clearing", false, true, true), "The rain outside has stopped.");
-  assert.equal(weatherAnnouncement("clear", "clouding", false, true, true), null);
-  assert.equal(arrivalAnnouncement("rain", false, true, true), "It's raining outside right now.");
-  assert.equal(arrivalAnnouncement("storm", false, true, true), "There's a storm outside right now.");
-  assert.equal(arrivalAnnouncement("clear", false, true, true), null);
   assert.equal(weatherAnnouncement("clear", "clouding", true), null);
   assert.equal(isUndergroundPond("well-of-infinitude"), true);
   assert.equal(isUndergroundPond("sunken-lair"), true);
@@ -1537,10 +1528,9 @@ if (process.argv.includes("--with-site")) {
       assert.equal(firstWeatherText("rain", pond.id), "In dripping Vex milk");
       assert.equal(firstWeatherText("storm", pond.id), "In an electric storm");
     } else if (isIndoorPond(pond.id)) {
-      assert.equal(catchWeatherText("rain", pond.id), "Caught while it rained outside");
-      assert.equal(catchWeatherText("storm", pond.id), "Caught during a thunderstorm");
-      assert.equal(firstWeatherText("rain", pond.id), "While it rained outside");
-      assert.equal(firstWeatherText("storm", pond.id), "During a thunderstorm");
+      for (const weather of ["clear", "rain", "storm"]) {
+        assert.equal(firstWeatherText(weather, pond.id), undefined, "the journal says nothing about weather indoors");
+      }
     } else {
       assert.equal(catchWeatherText("rain", pond.id), "Caught in the rain");
       assert.equal(catchWeatherText("storm", pond.id), "Caught in a thunderstorm");
@@ -1549,6 +1539,17 @@ if (process.argv.includes("--with-site")) {
     }
     assert.equal(catchWeatherText("clear", pond.id), "");
   }
+  // Indoors there is no weather at all: no cloud, rain, storm, thunder or wind, on any day.
+  const indoorPlan = makePondWeatherPlan("neomuna-pouka-pond");
+  const firstDay = Date.UTC(2026, 11, 23);
+  const threeDays = 3 * 24 * 60 * 60000;
+  for (let since = 0; since < threeDays; since += 7 * 60000) {
+    assert.deepEqual(weatherAt(indoorPlan, firstDay + since), clearWeather(firstDay + since));
+  }
+  const heardIndoors = [];
+  thunderBetween(indoorPlan, firstDay, firstDay + threeDays, (event) => { heardIndoors.push(event); });
+  strikesBetween(indoorPlan, firstDay, firstDay + threeDays, (event) => { heardIndoors.push(event); });
+  assert.deepEqual(heardIndoors, []);
   assert.equal(firstWeatherText("clear", "nessus"), "Clear skies");
   assert.equal(firstWeatherText("clear", "well-of-infinitude"), "Clear and calm");
   assert.equal(firstWeatherText("clear", "sunken-lair"), "Clear and calm");

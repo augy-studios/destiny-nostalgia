@@ -30,7 +30,6 @@
 //   setQuality("high" or "low"), setWaterEventsFromScene(flag),
 //   setEnabled, setVolume, preload, unlock, suspend, getStatus, dispose
 
-import { isIndoorPond } from "./fish-data.js";
 import { PLACE_LOOKS } from "./ponds/looks.js";
 import { createSoundPlayer } from "../sound.js";
 import { TIMINGS } from "./rules.js";
@@ -2096,11 +2095,8 @@ export function createFishingSounds(options) {
   }
 
   // One raindrop hitting the water nearby: a drop, high and short,
-  // somewhere left or right, nearer or further. None falls indoors.
+  // somewhere left or right, nearer or further.
   function playRainPlink(state, delaySeconds) {
-    if (isIndoorPond(wantedPond)) {
-      return;
-    }
     const voice = startVoice(true);
     if (voice === null) {
       return;

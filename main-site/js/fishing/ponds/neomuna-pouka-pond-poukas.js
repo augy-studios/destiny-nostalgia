@@ -80,8 +80,7 @@ function finGeometry(THREE, side) {
   return geometryOf(THREE, pile);
 }
 
-// Adds the poukas. Returns move(clock, haste): where they are at `clock` seconds, `haste`
-// being 0 on a quiet day and 1 when a storm makes them dart about.
+// Adds the poukas. Returns move(clock), which puts them where they are at `clock` seconds.
 export function addPoukas(THREE, context, day) {
   const { group, settings } = context;
   const inAir = makeShownMaterial(THREE, settings, day, 0.1, { vertexColors: true, side: THREE.DoubleSide });
@@ -113,21 +112,17 @@ export function addPoukas(THREE, context, day) {
     group.add(root);
     swimmers.push({ pouka, root, parts });
   }
-  let swum = 0;
-  let lastClock = 0;
-  return function move(clock, haste) {
-    swum += Math.max(0, Math.min(0.5, clock - lastClock)) * (1 + 2.4 * haste);
-    lastClock = clock;
+  return function move(clock) {
     for (const swimmer of swimmers) {
       const { pouka, root, parts } = swimmer;
-      const turn = pouka.phase + swum * pouka.speed * 2;
+      const turn = pouka.phase + clock * pouka.speed * 2;
       const { middle, reach } = pouka;
       root.position.set(middle[0] + Math.cos(turn) * reach[0], middle[1] + Math.sin(turn * 1.7) * reach[1], middle[2] + Math.sin(turn) * reach[2]);
       root.rotation.y = Math.atan2(-Math.cos(turn) * reach[2], -Math.sin(turn) * reach[0]);
       if (parts.length < 3) {
         continue;
       }
-      const flap = Math.sin(swum * 3.1 + pouka.phase * 3) * 0.55 + 0.12;
+      const flap = Math.sin(clock * 3.1 + pouka.phase * 3) * 0.55 + 0.12;
       parts[1].rotation.x = -flap;
       parts[2].rotation.x = flap;
     }

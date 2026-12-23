@@ -12,7 +12,7 @@ export const PONDS = [
   // sentenceName is for the middle of a sentence, when it isn't just the name.
   // hasVexWeather: the rain is dripping Vex milk and a storm is electric
   // sparks between the Vex machines. isUnderground: there is a roof, not a sky.
-  // isIndoors: that roof keeps the rain out.
+  // isIndoors: a room, with no weather at all: no rain, no storm, no wind.
   // musicPlace: whose music plays there, when it isn't the shortName's (a raid,
   // a dungeon or a social space, or the place a dungeon is in).
   { id: "boundless-horizon", name: "Boundless Horizon", place: "Black Garden", shortName: "Black Garden", musicPlace: "Garden of Salvation" },
@@ -524,7 +524,7 @@ export function isUndergroundPond(pondId) {
   return pond !== null && pond.isUnderground === true;
 }
 
-// True for a pond indoors, where no rain comes through the roof.
+// True for a pond indoors, where there is no weather.
 export function isIndoorPond(pondId) {
   const pond = pondById(pondId);
   return pond !== null && pond.isIndoors === true;
