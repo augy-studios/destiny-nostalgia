@@ -205,7 +205,7 @@ await check("every game that can be shared has a card of its own", () => {
     if (definition.variantOf) {
       family = definition.variantOf;
     }
-    const known = ["flavour-text", "flavour-text-armour", "soundtrack", "close-up", "timeline", "destinillion", "destinillion-unlimited", "oracles", "verity", "macrocosm", "the-vault", "crypt-security", "solve-the-riddle", "hexahedron", "shuro-chi"];
+    const known = ["flavour-text", "flavour-text-armour", "soundtrack", "close-up", "timeline", "destinillion", "destinillion-unlimited", "oracles", "verity", "macrocosm", "the-vault", "crypt-security", "solve-the-riddle", "hexahedron", "shuro-chi", "warpriest"];
     assert.ok(known.includes(family), `${definition.id} needs a card in score-cards.js`);
   }
 });

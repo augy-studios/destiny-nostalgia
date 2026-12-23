@@ -135,6 +135,10 @@ const PLAY_MODULES = {
   "shuro-chi": () => {
     return import("./shuro-chi.js");
   },
+  // Warpriest.
+  warpriest: () => {
+    return import("./warpriest.js");
+  },
 };
 
 // Whether a game has a play screen of its own.

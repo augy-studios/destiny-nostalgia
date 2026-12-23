@@ -1,0 +1,196 @@
+/* The Warpriest's play screen (js/play/warpriest.js) and its drawn picture
+   (js/play/warpriest-picture.js). Everything is prefixed .wp-. Theme tokens are
+   used for the page parts; the stage is always a dark hall, so its text is light. */
+
+.wp { display: flex; flex-direction: column; gap: 12px; --wp-lamp: #dcec62; --wp-night: #04211d; }
+.wp [hidden] { display: none !important; }
+
+/* ---- The bar over the stage ---- */
+.wp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 12px; border-radius: 12px; background: var(--surface-strong); border: 1px solid var(--surface-border); }
+.wp-round { font-weight: 800; white-space: nowrap; }
+.wp-steps { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 0.78rem; color: var(--muted-strong); }
+.wp-steps li { padding: 3px 9px; border-radius: 999px; border: 1px solid transparent; }
+.wp-steps li[aria-current] { color: var(--ink); font-weight: 700; border-color: currentColor; }
+.wp-clock { margin: 0 0 0 auto; color: var(--muted-strong); font-size: 0.82rem; white-space: nowrap; }
+.wp-clock b { display: inline-block; min-width: 2.3em; text-align: right; font-size: 1.3rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.wp-clock b.is-low { color: var(--error); text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---- Two columns on a wide screen ---- */
+.wp-main, .wp-left, .wp-right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@media (min-width: 1000px) {
+  .play:has(.wp) { max-width: 1240px; }
+  .wp-main { display: grid; grid-template-columns: minmax(0, 1fr) 372px; align-items: start; gap: 16px; }
+}
+
+/* ---- The stage ---- */
+.wp-stage { position: relative; width: 100%; aspect-ratio: 4 / 3; min-height: 270px; max-height: 62vh; border-radius: 14px; overflow: hidden; background: var(--wp-night); border: 1px solid var(--surface-border); isolation: isolate; }
+@media (min-width: 640px) { .wp-stage { aspect-ratio: 16 / 9; } }
+.wp-room, .wp-picture-holder, .wp-picture { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* The Warpriest's health in one slim row, so it doesn't stand on anybody's feet. */
+.wp-boss { position: absolute; left: 50%; bottom: 6px; z-index: 2; display: flex; align-items: center; gap: 10px; width: min(560px, calc(100% - 16px)); transform: translateX(-50%); padding: 4px 12px; border-radius: 10px; background: rgba(3, 26, 23, 0.84); color: #f3f1e6; pointer-events: none; }
+.wp-boss-line { display: contents; }
+.wp-boss-line b { font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.wp-stones { order: 3; display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wp-stones li { width: 10px; height: 14px; border-radius: 6px 5px 2px 2px; background: #bfe0d0; }
+.wp-stones li.is-spent { height: 5px; margin-top: 9px; border-radius: 2px; background: #6d8b80; }
+.wp-health { position: relative; flex: 1; height: 8px; border-radius: 5px; background: #1f4a43; }
+.wp-health i { display: block; height: 100%; border-radius: 5px; background: #ff9a3c; transition: width 0.18s linear; }
+.wp-health span { position: absolute; top: -3px; width: 3px; height: 14px; margin-left: -1px; border-radius: 2px; background: #fff; }
+
+/* The holder's own countdown, over the picture. */
+.wp-ring { position: absolute; right: 12px; top: 12px; z-index: 2; width: 78px; height: 78px; display: grid; place-items: center; border-radius: 50%; background: rgba(3, 26, 23, 0.8); color: #fff; pointer-events: none; }
+.wp-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.wp-ring circle { fill: none; stroke: #24544c; stroke-width: 9; }
+.wp-ring [data-ring-line] { stroke: var(--wp-lamp); stroke-dasharray: 100; }
+.wp-ring b { position: relative; font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.wp-ring.is-low { outline: 3px solid #ff9d8a; outline-offset: 2px; }
+.wp-ring.is-low [data-ring-line] { stroke: #ff9d8a; }
+
+/* ---- What's going on, in words ---- */
+.wp-lines { padding: 10px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--surface-border); min-height: 4.6em; }
+.wp-lines p { margin: 0; line-height: 1.35; }
+.wp-status { font-weight: 700; min-height: 1.35em; }
+.wp-hint { color: var(--muted-strong); font-size: 0.92rem; min-height: 1.35em; }
+
+/* The four steps on the first panel. */
+.wp-brief { margin: 0 0 4px; padding-left: 1.4em; font-size: 0.94rem; line-height: 1.6; }
+
+/* ---- The panel. Its height stays put, so nothing jumps under a thumb. ---- */
+.wp-panel { padding: 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--surface-border); min-height: 354px; }
+.wp-panel-title { margin: 0 0 8px; font-size: 1.05rem; }
+/* The focus only rests here between two panels, for screen readers. There's nothing to press. */
+.wp-panel-title:focus { outline: none; }
+.wp-panel-body { display: flex; flex-direction: column; gap: 8px; }
+.wp-panel-body p { margin: 0; }
+.wp-lead { line-height: 1.45; margin-bottom: 6px !important; }
+.wp-sees { min-height: 2.7em; line-height: 1.35; font-size: 0.92rem; }
+.wp-tries { font-size: 0.86rem; color: var(--muted-strong); }
+.wp-row-name { font-size: 0.82rem; color: var(--muted-strong); }
+.wp-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.wp-row-two, .wp-row-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wp-btn { min-height: 48px; min-width: 0; padding: 6px 10px; touch-action: manipulation; -webkit-touch-callout: none; line-height: 1.2; }
+.wp-btn[aria-disabled="true"] { cursor: default; background: transparent; border-style: dashed; border-color: var(--surface-border); color: var(--muted-strong); font-weight: 500; }
+.wp-btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.wp-btn:active:not([aria-disabled="true"]) { transform: translateY(1px); }
+.wp-wide { width: 100%; }
+.wp-shoot { min-height: 60px; font-size: 1rem; }
+.wp.is-shooting .wp-shoot:not([aria-disabled="true"]) { background: var(--wp-lamp); color: #1c1503; box-shadow: inset 0 0 0 3px rgba(28, 21, 3, 0.45); }
+.wp-hands.is-ready { background: var(--wp-lamp); border-color: transparent; color: #1c1503; font-weight: 800; }
+.wp-key { display: none; padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; font: inherit; font-size: 0.7rem; font-weight: 600; opacity: 0.75; }
+@media (hover: hover) and (pointer: fine) { .wp-key { display: inline-block; } }
+
+/* Clearing: three sides next to each other, as in the picture. */
+.wp-sides { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.wp-side { display: flex; flex-direction: column; gap: 8px; padding: 6px; border-radius: 12px; border: 1px solid transparent; }
+.wp-side.is-yours { border-color: color-mix(in srgb, var(--ink) 45%, transparent); background: var(--surface); }
+.wp-side-name { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 6px; font-size: 0.8rem; color: var(--muted-strong); }
+.wp-side-name b { color: var(--ink); }
+.wp-foe-btn { padding: 6px; }
+.wp-foe-btn.is-big { min-height: 64px; }
+.wp-foe-btn.is-down .wp-btn-text { text-decoration: line-through; }
+.wp-foe-btn.is-down .wp-key { visibility: hidden; }
+
+/* Hiding: three tall buttons, shaped a little like the monoliths. */
+.wp-hide { flex-direction: column; min-height: 128px; border-radius: 30px 26px 10px 10px; text-align: center; }
+.wp-hide.is-spent .wp-btn-text { text-decoration: line-through; }
+.wp-hide.is-mine { border: 2px solid var(--ink); color: var(--ink); font-weight: 700; }
+
+/* ---- Calls and team ---- */
+.wp-lower { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 12px; }
+.wp-card { padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--surface-border); min-width: 0; }
+.wp-card h3 { margin: 0 0 6px; font-size: 0.86rem; }
+.wp-calls, .wp-team { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; }
+.wp-calls { min-height: 6.4em; }
+.wp-calls li { overflow-wrap: anywhere; line-height: 1.25; }
+.wp-calls li + li { color: var(--muted-strong); }
+.wp-mate-row { display: flex; align-items: center; gap: 8px; line-height: 1.2; min-width: 0; }
+.wp-mate-row b { overflow-wrap: anywhere; }
+.wp-mate-row small { display: block; color: var(--muted-strong); font-size: 0.78rem; }
+.wp-mate-row.is-down { text-decoration: line-through; }
+.wp-coat { flex: none; display: grid; place-items: center; width: 26px; height: 30px; border-radius: 13px 13px 5px 5px; color: #111729; font-weight: 800; font-size: 0.8rem; }
+.is-coat-0 .wp-coat { background: #f08a5d; }
+.is-coat-1 .wp-coat { background: #7ed6c0; }
+.is-coat-2 .wp-coat { background: #b9a2ff; }
+.wp-intro { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---- The drawn picture ---- */
+.wp-picture text { font: 700 15px "Inter", "Segoe UI", sans-serif; fill: #f7f3e2; pointer-events: none; }
+.wp-picture [data-press] { cursor: pointer; }
+.wp-slab-glow, .wp-slab-tag, .wp-portal { opacity: 0; transition: opacity 0.35s; }
+.wp-slab.is-lit .wp-slab-glow { opacity: 1; animation: wp-breathe 3s ease-in-out infinite; }
+.wp-slab.is-lit.is-spent .wp-slab-glow path { stroke: #ff5a3c; }
+.wp-slab.is-seen .wp-slab-tag { opacity: 1; }
+.wp-slab-whole { transition: opacity 0.6s, transform 0.9s cubic-bezier(0.5, 0, 0.9, 0.5); transform-origin: 50% 100%; transform-box: fill-box; }
+.wp-slab.is-spent .wp-slab-whole { opacity: 0; transform: translateY(70px); pointer-events: none; }
+.wp-plate-ring { transition: stroke 0.2s; }
+.wp-plate.is-on .wp-plate-ring { stroke: #fff3a8; stroke-width: 6; stroke-dasharray: none; }
+
+.wp-foe { transition: opacity 0.4s; }
+.wp-foe.is-down, .wp-guard, .wp-claimer { opacity: 0; pointer-events: none; }
+.wp-foe-body { animation: wp-bob 2.4s ease-in-out infinite; }
+.wp-foe:nth-of-type(odd) .wp-foe-body { animation-delay: -1.1s; }
+.wp-foe.is-hit { animation: wp-knock 0.16s; }
+.wp-guard, .wp-claimer { transition: opacity 0.3s; }
+.wp-guard.is-up, .wp-claimer.is-up { opacity: 1; pointer-events: auto; }
+
+.wp-mate { transition: transform var(--wp-travel, 260ms) linear, opacity 0.4s; pointer-events: none; }
+.wp-mate-aura, .wp-mate-claimer { opacity: 0; transition: opacity 0.3s; }
+.wp-mate.has-brand .wp-mate-aura { opacity: 1; animation: wp-breathe 1.6s ease-in-out infinite; }
+.wp-mate.has-claimer .wp-mate-claimer { opacity: 1; }
+.wp-mate.is-down { opacity: 0.3; }
+.wp-picture .wp-mate-letter { fill: #111729; font-size: 13px; }
+.wp-mate-plate { fill: #04211d; fill-opacity: 0.8; }
+.wp-picture .wp-mate-name { font-size: 11px; }
+.wp-mate.is-you .wp-mate-plate { fill: #fff6cf; fill-opacity: 1; }
+.wp-picture .wp-mate.is-you .wp-mate-name { fill: #111729; }
+
+.wp-warpriest { transition: transform 1.4s ease-in, opacity 1.4s; pointer-events: none; }
+.wp-warpriest-sway { animation: wp-sway 7s ease-in-out infinite; }
+.wp-sphere-light { opacity: 0; transition: opacity 0.8s; }
+.wp-beam, .wp-flash { opacity: 0; transition: opacity 0.6s; pointer-events: none; }
+.wp-picture[data-phase="oculus"] .wp-sphere-light { opacity: 0.95; }
+.wp-picture[data-phase="oculus"] .wp-beam { opacity: 0.6; }
+.wp-picture[data-phase="break"] .wp-flash { animation: wp-fade 1.1s ease-out; }
+.wp-picture.is-lost .wp-flash { opacity: 0.35; }
+.wp-picture.is-beaten .wp-warpriest { transform: translate(690px, 262px) rotate(86deg); }
+.wp-picture.is-beaten .wp-portal { opacity: 1; }
+
+@keyframes wp-breathe { 50% { opacity: 0.82; } }
+@keyframes wp-bob { 50% { transform: translateY(-7px); } }
+@keyframes wp-sway { 50% { transform: rotate(1deg) translateY(-3px); } }
+@keyframes wp-knock { 40% { opacity: 0.35; } }
+@keyframes wp-fade { from { opacity: 0.85; } to { opacity: 0; } }
+
+/* ---- Small and short screens ---- */
+/* Room for the arrow of the site's side tray, which lies over this corner. */
+@media (max-width: 999px) { body.tray-open .wp-sound { margin-right: 28px; } }
+@media (max-width: 639px) {
+  .wp-bar { gap: 4px 10px; padding: 6px 10px; }
+  .wp-steps { order: 4; flex: 1 0 100%; justify-content: space-between; }
+  .wp-sound .sound-toggle-label { display: none; }
+  .wp-sound .btn { min-width: 44px; padding: 4px 8px; }
+  .wp-stage { aspect-ratio: 16 / 10; min-height: 0; }
+  .wp-left, .wp-main, .wp-right { gap: 8px; }
+  .wp-lines { min-height: 84px; padding: 8px 12px; font-size: 0.94rem; }
+  .wp-steps li { padding: 2px 7px; }
+  .wp-ring { width: 64px; height: 64px; right: 8px; top: 8px; }
+  .wp-ring b { font-size: 1.3rem; }
+  .wp-panel { padding: 8px 10px; min-height: 338px; }
+  .wp-panel-title { margin-bottom: 4px; }
+  .wp-shoot { min-height: 54px; }
+}
+@media (max-width: 399px) { .wp-clock [data-timer-label] { display: none; } }
+@media (max-height: 480px) and (min-width: 640px) {
+  .wp-main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+  .wp-stage { min-height: 200px; }
+}
+
+/* ---- Reduced motion: things change place at once, and nothing flashes ---- */
+.wp.is-reduced *, .wp-picture-holder.is-still * { animation: none !important; transition: none !important; }
+.wp.is-reduced .wp-beam { transition: opacity 0.6s !important; }
+
+@media (forced-colors: active) {
+  .wp-health i { background: Highlight; }
+  .wp-stones li, .wp-health { border: 1px solid CanvasText; }
+  .wp-btn[aria-disabled="true"] { color: GrayText; }
+}

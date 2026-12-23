@@ -26,7 +26,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. `name-combo.js` is a reusable name box with suggestions (an ARIA combobox), used by Destinillion and Soundtrack. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`), Verity (`js/games/verity.js` and its helpers) and the raid and dungeon games, each with its helpers: Macrocosm (`js/games/macrocosm.js`), The Vault (`js/games/the-vault.js`), Crypt Security (`js/games/crypt-security.js`), Solve the Riddle (`js/games/solve-the-riddle.js`), Hexahedron (`js/games/hexahedron.js`), Shuro Chi (`js/games/shuro-chi.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
+| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`), Verity (`js/games/verity.js` and its helpers) and the raid and dungeon games, each with its helpers: Macrocosm (`js/games/macrocosm.js`), The Vault (`js/games/the-vault.js`), Crypt Security (`js/games/crypt-security.js`), Solve the Riddle (`js/games/solve-the-riddle.js`), Hexahedron (`js/games/hexahedron.js`), Shuro Chi (`js/games/shuro-chi.js`), Warpriest (`js/games/warpriest.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
 | `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`, `sounds/solve-the-riddle/`, `sounds/fishing/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
 | `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
@@ -459,11 +459,35 @@ song as its timer.
 - Server check: `checkShuroChiRun` in `api/_lib/verify-shuro-chi.js`. The sounds are stand-ins until this encounter's own are
   picked (`sounds/shuro-chi/CREDITS.md`).
 
+## Warpriest
+
+The encounter from the raid King's Fall. The room, the figures and the words follow the raid; everything
+is modelled, painted and written here.
+
+- Four rounds. Each goes clear (two Wizards and a Knight a side), read, damage, hide, then a 4 second break.
+- **Read:** a monolith glows on its back. The middle plate sees left and right, the left one only right and the
+  right one only left. The middle looks first and steps off; then the plates are held in the order the monoliths
+  glow. A third wrong plate ends the run.
+- **Brand:** whoever steps on last gets it, for 20 seconds. The Warpriest can only be hurt next to it.
+  A Blightguard drops a Brand Claimer, which lets somebody else take the Brand, twice a round. Alone, a bot
+  fetches it and waits for Pass the Brand. Only the holder's view has the time left.
+- In a party, a bot stands in for somebody who hasn't made a move for 15 seconds, until they make one. The last
+  person who is there always keeps their own guardian.
+- **Hide:** each monolith works once, so the fourth round has nothing to hide behind.
+- A ranked run is always solo with two bots. The rules are `js/games/warpriest-*.js`, and the screen draws only
+  `viewFor(state, guardian, time)`.
+- The screen: `js/play/warpriest.js` (panel, keys, holding Shoot), the 3D room in `js/play/warpriest-scene*.js`,
+  `js/play/warpriest-picture.js` (the room as one SVG, shown while the 3D one loads or without WebGL) and
+  `css/warpriest.css`. Test hooks: `data-act`, `data-n`, `data-phase`, `data-status`, `data-hint`, `data-timer`,
+  `data-sees`, `data-side`, `data-spent`.
+- Its sounds are files Verity and Fishing already have (`SOUND_LEVELS`), standing in for the raid's own.
+- Server checks: `api/_lib/verify-warpriest.js` (stamps, quick-fire moves, no co-op log, no `bot` action).
+
 ## Co-op party games
 
 A game with a `coop` block (the Verity games and the raid and dungeon games) can be played in the party lobby as a team: pick "Co-op:
 one team, one puzzle" under Play style (it is saved in `destinycorridors.party.style`). Race stays the
-default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6, Macrocosm up to 4, The Vault up to 3, Crypt Security up to 3, Solve the Riddle up to 3, Hexahedron up to 3, Shuro Chi up to 4; the other seats are bots.
+default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6, Macrocosm up to 4, The Vault up to 3, Crypt Security up to 3, Solve the Riddle up to 3, Hexahedron up to 3, Shuro Chi up to 4, Warpriest up to 3; the other seats are bots.
 
 - Only the host runs the game. It keeps the real seed; guests get a decoy tag and receive only the view
   for their own guardian, over the same peer-to-peer link as a race. A guest sends its presses as

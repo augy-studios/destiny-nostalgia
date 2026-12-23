@@ -153,9 +153,10 @@ import hexahedron from "./hexahedron.js";
 import verityDissect, { verityInside, verityGhosts, verityFull } from "./verity.js";
 import theVault from "./the-vault.js";
 import shuroChi from "./shuro-chi.js";
+import warpriest from "./warpriest.js";
 
 // Every game, in the order the gallery shows them.
-export const GAMES = [flavourText, flavourTextArmour, soundtrack, closeUp, closeUpLegendary, closeUpExotic, timeline, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed, destinillion, destinillionUnlimited, oracles, oraclesPractice, verityDissect, verityInside, verityGhosts, verityFull, macrocosm, theVault, cryptSecurity, solveTheRiddle, hexahedron, shuroChi];
+export const GAMES = [flavourText, flavourTextArmour, soundtrack, closeUp, closeUpLegendary, closeUpExotic, timeline, timelineDestiny1, timelineDestiny2, timelineLore, timelineMixed, destinillion, destinillionUnlimited, oracles, oraclesPractice, verityDissect, verityInside, verityGhosts, verityFull, macrocosm, theVault, cryptSecurity, solveTheRiddle, hexahedron, shuroChi, warpriest];
 
 // Finds a game by its id, or returns null when there is no such game.
 export function getGame(id) {

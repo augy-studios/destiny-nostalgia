@@ -129,6 +129,18 @@ for (const game of ["oracles", "verity", "macrocosm", "the-vault", "crypt-securi
   }
 }
 
+// Warpriest borrows its sounds from other games until it has its own.
+const warpriestScreen = readFileSync(new URL("../main-site/js/play/warpriest.js", import.meta.url), "utf8");
+const warpriestStart = warpriestScreen.indexOf("const SOUND_LEVELS = {");
+const borrowedSounds = Array.from(warpriestScreen.slice(warpriestStart, warpriestScreen.indexOf("};", warpriestStart)).matchAll(/^\s+"([a-z0-9/-]+)":/gm), (match) => {
+  return match[1];
+});
+assert.ok(borrowedSounds.length > 5, "warpriest names its sounds");
+for (const name of borrowedSounds) {
+  assert.ok(existsSync(new URL(`../main-site/sounds/${name}.mp3`, import.meta.url)), `warpriest: ${name}.mp3 delivered`);
+  assert.ok(serviceWorker.includes(`"/sounds/${name}.mp3"`), `warpriest: ${name}.mp3 is precached`);
+}
+
 // Destinillion's music and flight hum, with a fake Web Audio.
 for (const path of layerFiles()) {
   assert.ok(existsSync(new URL(`../main-site${path}`, import.meta.url)), `${path} delivered`);

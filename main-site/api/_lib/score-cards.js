@@ -13,6 +13,7 @@
 //   Solve the Riddle   how every beam went
 //   Hexahedron     how every side went, and the hits on the Centurions
 //   Shuro Chi      how every floor went
+//   Warpriest      the same
 //   Fishing        the fish of one trip
 //
 // A card is { title, big, line, chart, boxes }: the game's name, the large
@@ -492,6 +493,9 @@ export function scoreCard(definition, summary, game) {
     card = hexahedronCard(summary, game.state, definition.turnName);
   } else if (baseId === "shuro-chi") {
     card = shuroChiCard(summary, game.state, definition.turnName);
+  } else if (baseId === "warpriest") {
+    // Its results have the same outcome and base points as Verity's.
+    card = verityCard(summary, game.state, definition.turnName);
   }
   if (card === null) {
     return null;

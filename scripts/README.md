@@ -218,6 +218,23 @@ has in the module. If more than 5% fail, or the weapons table gives no
 screenshots, the run writes nothing and ends with an error, so a bad run
 never empties the module.
 
+## bake-warpriest.mjs
+
+Models the Warpriest's bones and the broken rocks of his hall, and writes them
+into `main-site/images/warpriest/clay-1-high.bin`, `-medium.bin` and
+`-low.bin`. Working them out takes seconds, so the game's 3D room loads them
+instead. The models are in `scripts/warpriest-clay/`: `bones.mjs`, `rocks.mjs`
+and the tools they share, `clay.mjs`. Node 20 or newer, no packages:
+
+```sh
+node scripts/bake-warpriest.mjs
+```
+
+Run it after every change there. Browsers keep these files for a long time, so
+once a set has been published, a new one needs the next number: raise
+`CLAY_VERSION` in `main-site/js/play/warpriest-scene-clay.js` and change the
+three lines in `sw.js`.
+
 ## Tests
 
 Node 20 or newer, no packages. Run from the repository root:
@@ -245,6 +262,7 @@ Node 20 or newer, no packages. Run from the repository root:
 | `node scripts/test-solve-the-riddle.mjs` | Solve the Riddle: the floor and every way of the light, the draws, runs from views, lore and hints for every way somebody may build, every move, hidden data, bots that only know what was seen (150 seeds), button mashing, replays and the judge. |
 | `node scripts/test-hexahedron.mjs` | Hexahedron: the turning room, a perfect run from views alone, slow players, every slip and lost side, replays, hidden data, bots, button mashing and the clock check. |
 | `node scripts/test-shuro-chi.mjs` | Shuro Chi: the plates for each wall, the crystals and beams, her attack and the Essence, the song, used plates, the Phalanx, slips and points, bots and who's told what in the puzzle room, what `viewFor` keeps back, and the server's stamp checks. |
+| `node scripts/test-warpriest.mjs` | Warpriest: the reading, the Brand, the Oculus, bots, whole runs from views alone, that a view never holds a hidden thing, the stamp checks, and that the 3D room's baked shapes can be read. |
 | `node scripts/test-coop.mjs` | Co-op party play (`js/play/coop-core.js`): guardian order, intent cleaning, views per guardian with no seed, a leaver becoming a bot, over a fake game and the real Verity games. |
 | `node scripts/test-sound.mjs` | The sound player (`js/sound.js`) with a fake audio element: silent until switched on, every sound name and level, the volume (also through a gain node), nothing while the tab is hidden, a missing file or no audio support staying silent, and that no oscillator or synthesis is used. Also Destinillion's orbit music player: one whole track at a time, the pause, and trying again after a bad connection. |
 | `node scripts/test-fishing.mjs` | Fishing's rules and data: the 32 fish from Destiny 2 against `assets-inbox/research/fishing/fish.json`, our own 101 with their weapons' rarities, odds and weights, hook judging, the state machine on a fake clock, the Focused Fishing meter, the journal on a fake storage, the party message wire, and static checks (Three.js names, code style, sound slots, no registry game). Add `--with-site` to also check `sw.js` precaches every fishing file. |

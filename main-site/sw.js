@@ -44,7 +44,7 @@
 //    out (forgetPrivatePictures in js/image-blob.js).
 //
 // 5. The 3D games' big files (Three.js, about 600 KB, which Destinillion,
-//    Oracles, Verity, Crypt SecurityShuro Chi and Fishing all share; Destinillion's planet maps; and
+//    Oracles, Verity, the raid and dungeon games and Fishing all share; Destinillion's planet maps; and
 //    the recordings Fishing and Destinillion fetch whole) are not precached for everybody. The first game
 //    asks the worker for the files its device uses (the 'warm-destinillion'
 //    message, with the list, from js/offline-warm.js; the worker fetches them
@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v142";
+const VERSION = "destinycorridors-v143";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -116,6 +116,7 @@ const PRECACHE = [
   "/css/solve-the-riddle.css",
   "/css/hexahedron.css",
   "/css/shuro-chi.css",
+  "/css/warpriest.css",
   "/css/fishing.css",
   "/css/fishing-scene.css",
 
@@ -209,6 +210,11 @@ const PRECACHE = [
   "/js/games/the-vault-rules.js",
   "/js/games/the-vault-symbols.js",
   "/js/games/the-vault-view.js",
+  "/js/games/warpriest-bots.js",
+  "/js/games/warpriest-ops.js",
+  "/js/games/warpriest-rules.js",
+  "/js/games/warpriest-view.js",
+  "/js/games/warpriest.js",
   "/js/play/oracles-scene.js",
   "/js/play/oracles.js",
   "/js/play/verity-scene-common.js",
@@ -302,6 +308,23 @@ const PRECACHE = [
   "/js/play/shuro-chi-scene-taken.js",
   "/js/play/shuro-chi-scene.js",
   "/js/play/shuro-chi.js",
+  "/js/play/warpriest-picture.js",
+  "/js/play/warpriest-scene-armour.js",
+  "/js/play/warpriest-scene-boss.js",
+  "/js/play/warpriest-scene-clay.js",
+  "/js/play/warpriest-scene-effects.js",
+  "/js/play/warpriest-scene-figures.js",
+  "/js/play/warpriest-scene-guardians.js",
+  "/js/play/warpriest-scene-gun.js",
+  "/js/play/warpriest-scene-kit.js",
+  "/js/play/warpriest-scene-hall.js",
+  "/js/play/warpriest-scene-light.js",
+  "/js/play/warpriest-scene-paint.js",
+  "/js/play/warpriest-scene-sculpt.js",
+  "/js/play/warpriest-scene-shapes.js",
+  "/js/play/warpriest-scene-surfaces.js",
+  "/js/play/warpriest-scene.js",
+  "/js/play/warpriest.js",
   "/js/play/coop-core.js",
   "/js/fishing/activity.js",
   "/js/fishing/fish-data.js",
@@ -497,6 +520,7 @@ const PRECACHE = [
   "/images/games/solve-the-riddle.webp",
   "/images/games/hexahedron.webp",
   "/images/games/shuro-chi.webp",
+  "/images/games/warpriest.webp",
   "/images/soundtrack/beyond-light.webp",
   "/images/soundtrack/curse-of-osiris-warmind.webp",
   "/images/soundtrack/destiny-2.webp",
@@ -732,6 +756,10 @@ const JOURNEY_FILES = new Set([
   // Three.js, one build for every 3D scene: Destinillion, Oracles, Verity,
   // Shuro Chi and the Fishing ponds.
   "/vendor/three/three.site.r187b.min.js",
+  // Warpriest's rocks and bones. A device keeps the one for its own graphics quality.
+  "/images/warpriest/clay-1-high.bin",
+  "/images/warpriest/clay-1-medium.bin",
+  "/images/warpriest/clay-1-low.bin",
   // Fishing's recordings (about 0.5 MB), kept once Fishing has been opened
   // (screen.js names them). Like everything here, a changed file gets a new
   // name.
