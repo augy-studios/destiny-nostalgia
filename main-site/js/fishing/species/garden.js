@@ -1130,4 +1130,4 @@ export const recipes = {
 };
 
 // The tools above that pools.js builds its fish with as well.
-export { scaleEdge };
+export { levelPath, scaleEdge };

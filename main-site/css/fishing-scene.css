@@ -168,6 +168,14 @@
   --still-water-near: #12383a;
 }
 
+.fishing-scene.fishing-still[data-pond="dark-forest"] {
+  --still-mist: rgba(111, 139, 162, 0.4);
+  --still-shore: #14242c;
+  --still-water-far: #1c4a68;
+  --still-water-mid: #123a58;
+  --still-water-near: #0c2c48;
+}
+
 .fishing-scene.fishing-still[data-pond="the-farm"] {
   --still-mist: rgba(182, 156, 144, 0.45);
   --still-shore: #8d7573;

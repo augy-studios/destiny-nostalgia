@@ -21,6 +21,7 @@ import { mothyardsLook } from "./mothyards-look.js";
 import { neomunaPoukaPondLook } from "./neomuna-pouka-pond-look.js";
 import { gardensOfEsilaLook } from "./gardens-of-esila-look.js";
 import { theLandingLook } from "./the-landing-look.js";
+import { darkForestLook } from "./dark-forest-look.js";
 
 export const PLACE_LOOKS = {
   nessus: nessusLook,
@@ -41,4 +42,5 @@ export const PLACE_LOOKS = {
   "neomuna-pouka-pond": neomunaPoukaPondLook,
   "gardens-of-esila": gardensOfEsilaLook,
   "the-landing": theLandingLook,
+  "dark-forest": darkForestLook,
 };

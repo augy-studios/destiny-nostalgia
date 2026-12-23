@@ -1,5 +1,7 @@
-// Fishing: more of our own animals: a tench, a three spot gourami, a fantail goldfish, a common minnow, a clownfish and an Arctic char, each
-// wearing something of the Destiny 2 weapon it is named after.
+// Fishing: our own animals of four quiet pools. A tench, a three spot gourami, a
+// fantail goldfish, a common minnow, a marsh frog, a wels catfish, a clownfish
+// and an Arctic char, each wearing something of the Destiny 2 weapon it is named
+// after.
 //
 // They are built with the tools of slim.js: every body is a loft along a spine
 // with a painted skin, fins are thin sheets with rays, and small solid things
@@ -10,10 +12,11 @@
 // the back.
 
 import {
-  addEyes, addPairedFins, addRidgeFin, addTailFin, addTooth, addTube, assembleFish, drawGill, flopLongFish, frameAt, insideAmount,
-  LEAF_LENGTHS, makeBody, makeFinColour, ringOutline, scaleRows, skinPoint, vectorToArray,
+  addDome, addEyes, addLoft, addPairedFins, addRidgeFin, addSheet, addSkinTubes, addTailFin, addTooth, addTube, assembleFish,
+  chipAmount, drawGill, flopLongFish, frameAt, insideAmount, LEAF_LENGTHS, makeBody, makeFinColour, ringOutline, scaleRows,
+  skinPoint, vectorToArray,
 } from "./slim.js";
-import { scaleEdge } from "./garden.js";
+import { levelPath, scaleEdge } from "./garden.js";
 
 /* ------------------------------------------------------------------ */
 /* Shared parts                                                         */
@@ -431,6 +434,317 @@ function addMinnowFins(THREE, kit, body, buckets) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Marsh frog                                                           */
+/* ------------------------------------------------------------------ */
+
+// How low the frog's feet stand.
+const FROG_GROUND = -0.125;
+
+// A leg part as a loft of its own through `points`, `thick` at its start and
+// `thin` at its end, green with `bands` dark bands across it and none at its joints.
+function addFrogLimb(THREE, kit, bucket, options) {
+  const middle = (options.thick + options.thin) * 0.54;
+  const limb = makeBody(THREE, kit, {
+    points: options.points,
+    profile: [[0, options.thick * 0.7, options.thick * 0.7, options.thick * 0.7], [0.25, options.thick, options.thick, options.thick], [0.6, middle, middle, middle], [1, options.thin, options.thin, options.thin]],
+    noseRound: 0.12, tailRound: 0.09, upward: [0.12, 0.97, 0.21],
+  });
+  const green = new THREE.Color("#6f9c3a");
+  const dark = new THREE.Color("#22331a");
+  const pale = new THREE.Color("#dbe3c4");
+  addLoft(limb, bucket, options.stations, 10, (along, degrees, output) => {
+    output.copy(green);
+    if (Math.cos(along * options.bands * FULL_CIRCLE) < -0.3) {
+      output.copy(dark);
+    }
+    output.lerp(pale, 1 - kit.smoothStep(-60, -20, degrees));
+  });
+}
+
+// A webbed foot: thin skin between long toes, spread flat round `heel` toward
+// `turn` (radians from straight ahead, outward).
+function addFrogFoot(THREE, kit, buckets, options) {
+  const skin = new THREE.Color("#55752f");
+  const toe = new THREE.Color("#8fb052");
+  const directionAt = (unit) => {
+    const angle = options.turn + (unit * 2 - 1) * options.spread;
+    return new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle) * options.sign);
+  };
+  const columns = (options.toes - 1) * 2;
+  addSheet(THREE, buckets.fin, columns, [0, 0.55, 1], (unit, out, column) => {
+    let length = options.length * (0.72 + 0.28 * Math.sin(unit * Math.PI));
+    if (column % 2 === 1) {
+      length = length * (1 - 0.34 * options.gap);
+    }
+    const point = options.heel.clone().addScaledVector(directionAt(unit), length * out);
+    point.y = kit.lerp(options.heel.y, FROG_GROUND, kit.smoothStep(0, 0.5, out));
+    return point;
+  }, (unit, out, column, output) => {
+    output.copy(skin);
+    if (column % 2 === 0) {
+      output.copy(toe);
+    }
+  });
+  for (let index = 0; index < options.toes; index += 1) {
+    const unit = index / (options.toes - 1);
+    const length = options.length * (0.74 + 0.28 * Math.sin(unit * Math.PI));
+    const start = options.heel.clone().addScaledVector(directionAt(unit), 0.006);
+    const direction = directionAt(unit).multiplyScalar(length);
+    direction.y = FROG_GROUND - start.y;
+    addTooth(THREE, buckets.solid, start, direction, 0.0095, direction.length(), "#8fb052");
+  }
+}
+
+// Froggy Notion: a marsh frog sitting up, green with dark spots and a pale line
+// down its back. The submachine gun's pale shell is over its back, with the red
+// letters on the side and the red sweep behind, on a black frame.
+function buildFrog(THREE, kit, parts) {
+  const body = makeBody(THREE, kit, {
+    points: [[-0.27, -0.055], [-0.16, -0.012], [0, 0.03], [0.15, 0.062], [0.33, 0.07]],
+    profile: [
+      [0, 0.02, 0.024, 0.03], [0.12, 0.06, 0.055, 0.085], [0.34, 0.1, 0.095, 0.138], [0.55, 0.106, 0.108, 0.148], [0.7, 0.092, 0.1, 0.136],
+      [0.82, 0.078, 0.076, 0.126], [0.92, 0.055, 0.054, 0.098], [1, 0.026, 0.032, 0.05],
+    ],
+    noseRound: 0.09, tailRound: 0.04,
+  });
+  const dark = new THREE.Color("#1f3014");
+  const lime = new THREE.Color("#c4e06a");
+  const shell = new THREE.Color("#c9d8d0");
+  const red = new THREE.Color("#c22a2c");
+  const frame = new THREE.Color("#23262a");
+  const chipped = new THREE.Color("#7d8c88");
+  assembleFish(THREE, kit, parts, {
+    body, stations: 24, rings: 18, headFrom: 0.68, roughness: 0.24, metalness: 0.06,
+    bend: { from: 0, swing: 0, wriggle: 0, isOnSide: false },
+    detailAt(place, output) {
+      // Round dark spots of all sizes on the green.
+      const spots = kit.valueNoise(place.along * 19, place.degrees * 0.075 + place.sign * 9, parts.seed);
+      const onGreen = kit.smoothStep(-26, -16, place.degrees);
+      output.lerp(dark, kit.smoothStep(0.61, 0.66, spots) * onGreen);
+      // The gun's shell, from the shoulders to the hips. Its lower edge falls
+      // toward the head, and the red sweeps up behind it.
+      const lowerEdge = kit.lerp(36, 12, kit.smoothStep(0.2, 0.62, place.along));
+      const onShell = insideAmount(kit, 0.2, 0.655, 0.004, place.along) * kit.smoothStep(lowerEdge - 1.5, lowerEdge + 1.5, place.degrees);
+      output.lerp(frame, insideAmount(kit, 0.18, 0.675, 0.004, place.along) * kit.smoothStep(lowerEdge - 8, lowerEdge - 6, place.degrees));
+      output.lerp(shell, onShell);
+      const sweep = 0.34 - (place.degrees - 36) * 0.0022;
+      output.lerp(red, onShell * (1 - kit.smoothStep(sweep - 0.004, sweep + 0.004, place.along)));
+      output.lerp(chipped, onShell * chipAmount(kit, place, parts.seed, 0.18) * 0.7);
+      // The pale line down the middle of the back.
+      output.lerp(lime, kit.smoothStep(83, 86, place.degrees) * kit.smoothStep(0.05, 0.1, place.along));
+      return 0;
+    },
+    drawDetails(pen) {
+      // The red letters, as blocks on the side of the shell.
+      for (let block = 0; block < 4; block += 1) {
+        const along = 0.41 + block * 0.053;
+        const low = kit.lerp(30, 21, block / 3);
+        pen.shape([[along, low], [along, low + 17], [along + 0.041, low + 17], [along + 0.041, low]], "#c22a2c");
+        // A cut from the front or from behind, in turns, makes each block a letter.
+        let cutFrom = along + 0.014;
+        if (block % 2 === 1) {
+          cutFrom = along + 0.001;
+        }
+        pen.line([[cutFrom, low + 8.5], [cutFrom + 0.026, low + 8.5]], 2, "#dfe9e3");
+      }
+      pen.line([[0.52, 58], [0.63, 58]], 3.4, "#23262a");
+      // The round ear drum behind the eye, and the wide mouth.
+      pen.shape(ringOutline(0.752, 24, 0.027, 11, 18), "#2b3d1a");
+      pen.shape(ringOutline(0.752, 24, 0.02, 8, 18), "#a5843f");
+      pen.line([[0.999, -6], [0.95, -9], [0.88, -9], [0.8, -7], [0.745, -2]], 3, "#1a2411");
+      pen.line([[0.95, -14], [0.88, -14], [0.8, -13]], 1.8, "#e8efc9");
+      pen.line([[0.985, 22], [0.93, 20]], 4, "#23331a");
+      pen.shape(ringOutline(0.982, 38, 0.005, 6, 10), "#141c0d");
+    },
+    addPieces(buckets) {
+      addFrogLegs(THREE, kit, body, buckets);
+      // The two raised folds of skin along the back of a water frog.
+      addSkinTubes(THREE, kit, body, buckets.solid, { path: levelPath(kit, 0.16, 0.74, 52, 6), lift: 0, radius: 0.008, segments: 12, base: "#b98f45", tip: "#cdb25e" });
+      addFrogEyes(THREE, body, buckets);
+    },
+  });
+}
+
+// The frog's eyes: green bumps high on its head, each with a big gold eye that
+// looks out to the side.
+function addFrogEyes(THREE, body, buckets) {
+  for (const sign of [1, -1]) {
+    const centre = skinPoint(body, 0.84, 58, sign, 0.84);
+    addDome(THREE, buckets.solid, centre, new THREE.Vector3(0.05, 1, sign * 0.15), 0.046, [[0, "#6f9c3a"], [0.55, "#6f9c3a"], [1.0, "#86ad48"], [1.6, "#4a6b26"]], 14);
+    const facing = new THREE.Vector3(0.38, 0.16, sign).normalize();
+    const ball = centre.clone().addScaledVector(facing, 0.014);
+    addDome(THREE, buckets.solid, ball, facing, 0.0375, [[0, "#08090a"], [0.46, "#08090a"], [0.54, "#f7c23a"], [0.9, "#d99a1e"], [1.0, "#2c3f18"], [1.5, "#3c561f"]], 14);
+    const glint = ball.clone().addScaledVector(new THREE.Vector3(0.48, 0.42, sign * 0.77).normalize(), 0.0335);
+    addDome(THREE, buckets.glow, glint, facing, 0.0075, [[0, "#ffffff"], [0.9, "#ffffff"], [1.57, "#dfe8ee"]], 7);
+  }
+}
+
+// The frog's legs: short arms that prop it up, turned in a little, and long
+// hind legs folded at its sides with big webbed feet.
+function addFrogLegs(THREE, kit, body, buckets) {
+  for (const sign of [1, -1]) {
+    const shoulder = skinPoint(body, 0.66, -30, sign, 0.72);
+    const wrist = new THREE.Vector3(0.155, FROG_GROUND + 0.016, sign * 0.165);
+    addFrogLimb(THREE, kit, buckets.solid, { points: [vectorToArray(shoulder), [0.085, -0.045, sign * 0.176], vectorToArray(wrist)], thick: 0.034, thin: 0.018, bands: 2, stations: 5 });
+    addFrogFoot(THREE, kit, buckets, { heel: wrist, turn: 0.35, spread: 0.95, sign, toes: 4, length: 0.085, gap: 1 });
+    const knee = [-0.015, 0.012, sign * 0.225];
+    const heel = [-0.245, -0.088, sign * 0.185];
+    addFrogLimb(THREE, kit, buckets.solid, { points: [[-0.19, -0.032, sign * 0.05], [-0.115, 0.0, sign * 0.15], knee], thick: 0.06, thin: 0.037, bands: 2, stations: 6 });
+    addFrogLimb(THREE, kit, buckets.solid, { points: [knee, [-0.13, -0.026, sign * 0.232], heel], thick: 0.04, thin: 0.024, bands: 2, stations: 5 });
+    const ankle = new THREE.Vector3(-0.115, FROG_GROUND + 0.014, sign * 0.255);
+    addFrogLimb(THREE, kit, buckets.solid, { points: [heel, [-0.18, -0.108, sign * 0.225], vectorToArray(ankle)], thick: 0.023, thin: 0.015, bands: 1, stations: 2 });
+    addFrogFoot(THREE, kit, buckets, { heel: ankle, turn: 0.42, spread: 0.72, sign, toes: 5, length: 0.165, gap: 0.5 });
+  }
+}
+
+// The frog's own way to flop: it hops on the spot, its nose up on the way up,
+// and its hind legs kick out behind it.
+function flopFrog(groups, seconds, amount) {
+  const front = groups.front;
+  const bend = front.userData.bend;
+  if (bend === undefined) {
+    return;
+  }
+  const hop = Math.max(Math.sin(seconds * 9), 0) * amount;
+  front.position.y = hop * 0.12;
+  front.rotation.z = hop * 0.28;
+  for (const part of bend.bendable) {
+    const positions = part.geometry.getAttribute("position");
+    for (let index = 0; index < positions.count; index += 1) {
+      const base = index * 3;
+      const restX = part.restPositions[base];
+      const restY = part.restPositions[base + 1];
+      const restZ = part.restPositions[base + 2];
+      // Only what is well outside the body and behind the arms belongs to a
+      // hind leg; the thigh moves less the nearer it is to the hip.
+      const outside = Math.min(Math.max((Math.abs(restZ) - 0.15) / 0.07, 0), 1);
+      const behind = Math.min(Math.max((0.07 - restX) / 0.08, 0), 1);
+      const kick = outside * behind * hop;
+      positions.setXYZ(index, restX - kick * 0.17, restY - kick * 0.05, restZ);
+    }
+    positions.needsUpdate = true;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Wels catfish                                                         */
+/* ------------------------------------------------------------------ */
+
+// Lord of Wels: a wels catfish, the giant of dark water: a broad flat head, two
+// very long whiskers and one fin under nearly all of its tail. It wears the
+// shotgun's rusty gold shell with the wolf's claw mark, the spikes of the barrel
+// stand along its back, and the gun's fire burns in its mouth.
+function buildWels(THREE, kit, parts) {
+  const body = makeBody(THREE, kit, {
+    points: [[-0.5, 0.045], [-0.36, 0.03], [-0.18, 0.004], [0.02, 0.0], [0.22, 0.004], [0.44, 0.0]],
+    profile: [
+      [0, 0.02, 0.018, 0.01], [0.12, 0.032, 0.03, 0.018], [0.35, 0.055, 0.052, 0.035], [0.55, 0.075, 0.074, 0.057], [0.68, 0.088, 0.102, 0.086],
+      [0.8, 0.078, 0.086, 0.11], [0.9, 0.056, 0.062, 0.12], [0.96, 0.04, 0.048, 0.106], [1, 0.024, 0.034, 0.074],
+    ],
+    noseRound: 0.05, tailRound: 0.01,
+  });
+  const black = new THREE.Color("#1a2024");
+  const moss = new THREE.Color("#a3a672");
+  const shell = new THREE.Color("#a9782c");
+  const shellLight = new THREE.Color("#dcab4c");
+  const rust = new THREE.Color("#5a2c12");
+  const ember = new THREE.Color("#ff7a1e");
+  assembleFish(THREE, kit, parts, {
+    body, stations: 36, rings: 18, headFrom: 0.7, roughness: 0.28, metalness: 0.12,
+    bend: { from: 0.12, swing: 0.2, wriggle: 0.01, isOnSide: false },
+    detailAt(place, output) {
+      // The marbled skin: black clouds with mossy light between them.
+      const cloud = kit.valueNoise(place.along * 32, place.degrees * 0.08 + place.sign * 8, parts.seed);
+      const fine = kit.valueNoise(place.along * 60, place.degrees * 0.13 + place.sign * 5, parts.seed + 4);
+      const mixed = cloud * 0.7 + fine * 0.3;
+      const onSide = kit.smoothStep(-62, -34, place.degrees);
+      output.lerp(black, kit.smoothStep(0.44, 0.56, mixed) * kit.lerp(0.35, 0.92, onSide));
+      output.lerp(moss, (1 - kit.smoothStep(0.36, 0.45, mixed)) * onSide * 0.75);
+      // Embers in the cracks of the skin behind the shell, dying out to the tail.
+      const crack = veinAmount(kit, place, 13, parts.seed + 11);
+      const heat = crack * insideAmount(kit, 0.16, 0.64, 0.08, place.along) * insideAmount(kit, -46, 40, 10, place.degrees) * kit.smoothStep(0, 0.5, place.along);
+      output.lerp(ember, heat);
+      // The gun's shell over the shoulders, worn and rusty.
+      const lowerEdge = 8 + 20 * kit.smoothStep(0.74, 0.86, place.along) + 10 * (1 - kit.smoothStep(0.6, 0.66, place.along));
+      const onShell = insideAmount(kit, 0.6, 0.86, 0.004, place.along) * kit.smoothStep(lowerEdge - 1.5, lowerEdge + 1.5, place.degrees);
+      output.lerp(shell, onShell);
+      output.lerp(shellLight, onShell * insideAmount(kit, 40, 66, 9, place.degrees) * 0.75);
+      output.lerp(rust, onShell * chipAmount(kit, place, parts.seed + 2, 0.34) * 0.8);
+      output.lerp(rust, onShell * (1 - kit.smoothStep(lowerEdge + 1, lowerEdge + 5, place.degrees)));
+      return heat * (1 - onShell) * 0.9;
+    },
+    drawDetails(pen) {
+      // The claw mark, three cuts, on the shell.
+      for (let cut = 0; cut < 3; cut += 1) {
+        const along = 0.668 + cut * 0.026;
+        pen.line([[along, 66 - cut * 4], [along + 0.014, 48], [along + 0.01, 27 + cut * 3]], 3.4, "#1a0d06");
+      }
+      for (const place of [[0.625, 26], [0.625, 62], [0.835, 48]]) {
+        pen.shape(ringOutline(place[0], place[1], 0.0065, 4.4, 10), "#2f3438");
+      }
+      // The fire in the wide mouth.
+      const lip = [[1, 2], [0.985, -2], [0.955, -7], [0.92, -9], [0.885, -8], [0.862, -3]];
+      pen.line(lip, 8.5, "#170b06");
+      pen.line(lip, 5, "#ff6a14", "#ff5a0a");
+      pen.line(lip, 2, "#ffe08a", "#ffc65a");
+    },
+    addPieces(buckets) {
+      addWelsFins(THREE, body, buckets);
+      addWelsWhiskers(THREE, kit, body, buckets);
+      for (let spike = 0; spike < 6; spike += 1) {
+        const along = 0.4 + spike * 0.033;
+        const root = skinPoint(body, along, 90, 1, 0.94);
+        addTooth(THREE, buckets.solid, root, new THREE.Vector3(-0.55, 1, 0), 0.009, 0.052 - Math.abs(spike - 3) * 0.004, "#c9a36a");
+      }
+      addEyes(body, buckets, { along: 0.905, degrees: 44, radius: 0.0135, sunk: 0.15, iris: "#ffb53a", rim: "#15110c" });
+    },
+  });
+}
+
+// The wels's fins: a tiny one far forward on its back, one under the tail for
+// more than half of its length that meets the small round tail, and the side fins.
+function addWelsFins(THREE, body, buckets) {
+  const finColour = makeFinColour(THREE, { base: "#3a403a", tip: "#7c795a", edge: "#c4632c", shade: 0.7 });
+  addRidgeFin(body, buckets.fin, {
+    side: "top", from: 0.635, to: 0.672, height: 0.085, shape: [[0, 0.5], [0.5, 0.9], [0.85, 1], [1, 0.6]], lean: 0.6, wave: 0, waves: 0, columns: 5, rows: EDGED_ROWS, colourAt: finColour,
+  });
+  addRidgeFin(body, buckets.fin, {
+    side: "bottom", from: 0.02, to: 0.56, height: 0.062, shape: [[0, 0.6], [0.12, 0.85], [0.5, 1], [0.85, 0.95], [1, 0.3]], lean: 0.5, wave: 0.008, waves: 3, columns: 38, rows: EDGED_ROWS, colourAt: finColour,
+  });
+  addTailFin(body, buckets.fin, {
+    start: 0.02, lengths: [[0, 0.07], [0.2, 0.094], [0.5, 0.102], [0.8, 0.094], [1, 0.07]], spread: 0.78, cup: 0, columns: 14, rows: EDGED_ROWS, colourAt: finColour,
+  });
+  addPairedFins(body, buckets.fin, {
+    along: 0.775, degrees: -34, outward: [0.6, -0.15, 0.8], across: [-0.8, 0.12, 0.6], lengths: [[0, 0.08], [0.3, 0.115], [0.7, 0.14], [1, 0.12]], spread: 0.55, root: 0.016, cup: 0.01, columns: 10, rows: EDGED_ROWS, colourAt: finColour,
+  });
+  addPairedFins(body, buckets.fin, {
+    along: 0.575, degrees: -62, outward: [0.7, -0.35, 0.55], across: [-0.7, 0.2, 0.6], lengths: scaleRows(LEAF_LENGTHS, 0.075), spread: 0.45, root: 0.01, cup: 0.005, columns: 6, rows: PLAIN_ROWS, colourAt: finColour,
+  });
+}
+
+// The two long whiskers of the upper jaw, wrapped like the gun's grip and
+// glowing at the tip, and the four short ones under the chin.
+function addWelsWhiskers(THREE, kit, body, buckets) {
+  for (const sign of [1, -1]) {
+    const root = skinPoint(body, 0.955, 14, sign, 0.9);
+    const bend = new THREE.Vector3(root.x - 0.11, root.y + 0.022, root.z + sign * 0.165);
+    const tip = new THREE.Vector3(root.x - 0.25, root.y + 0.03, root.z + sign * 0.155);
+    addTube(THREE, kit, buckets.solid, {
+      points: [vectorToArray(root), [root.x + 0.055, root.y + 0.006, root.z + sign * 0.05], [root.x + 0.02, root.y + 0.018, root.z + sign * 0.125], vectorToArray(bend)],
+      thick: 0.01, thin: 0.0056, segments: 12, rings: 6, base: "#d3c4a4", tip: "#8a7852",
+    });
+    addTube(THREE, kit, buckets.glow, { points: [vectorToArray(bend), [(bend.x + tip.x) / 2, bend.y + 0.002, bend.z + sign * 0.003], vectorToArray(tip)], thick: 0.0056, thin: 0.0025, segments: 5, rings: 5, base: "#ff5a0c", tip: "#ffe28a" });
+    for (const chin of [[0.945, -58, 0.032], [0.915, -48, 0.058]]) {
+      const start = skinPoint(body, chin[0], chin[1], sign, 0.95);
+      addTube(THREE, kit, buckets.solid, {
+        points: [vectorToArray(start), [start.x + 0.012, start.y - 0.034, start.z + sign * chin[2] * 0.5], [start.x - 0.012, start.y - 0.062, start.z + sign * chin[2]]],
+        thick: 0.0062, thin: 0.0025, segments: 5, rings: 5, base: "#a89a78", tip: "#5d5440",
+      });
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Ocellaris clownfish                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -642,14 +956,19 @@ function addCharFins(THREE, body, buckets) {
 }
 
 
-// The thick fish lie a little higher than the usual pose has them, so they don't sink
-// into the bank.
+// How the wels lies: belly down, leaning back a little. The frog sits nearly
+// upright. The thick fish lie a little higher than the usual pose has them, so
+// they don't sink into the bank.
+const BELLY_DOWN = 0.5;
+const SITS_UP = 0.15;
 
 export const families = {
   "pools-tench": { build: buildTench, flop: flopLongFish, restHeight: 0.08 },
   "pools-gourami": { build: buildGourami, flop: flopLongFish },
   "pools-goldfish": { build: buildGoldfish, flop: flopLongFish, restHeight: 0.13 },
   "pools-minnow": { build: buildMinnow, flop: flopLongFish },
+  "pools-frog": { build: buildFrog, flop: flopFrog, restTilt: SITS_UP, restHeight: 0.15 },
+  "pools-wels": { build: buildWels, flop: flopLongFish, restTilt: BELLY_DOWN, restHeight: 0.105 },
   "pools-clownfish": { build: buildClownfish, flop: flopLongFish, restHeight: 0.085 },
   "pools-char": { build: buildChar, flop: flopLongFish },
 };
@@ -677,6 +996,17 @@ export const recipes = {
     colours: { back: "#e2e0e2", flank: "#fffdf8", belly: "#ffffff", fin: "#f4f2f3", pattern: "#ffc53a", eye: "#ffd766" },
     patterns: [],
     glow: "#e8a21c",
+  },
+  "froggy-notion": {
+    family: "pools-frog",
+    colours: { back: "#6f9c3a", flank: "#83ac46", belly: "#eef0d8", fin: "#55752f", pattern: "#c22a2c", eye: "#f2b92e" },
+    patterns: [],
+  },
+  "lord-of-wels": {
+    family: "pools-wels",
+    colours: { back: "#2a3130", flank: "#5c624a", belly: "#e2d9b8", fin: "#2b2f2c", pattern: "#a9782c", eye: "#ffb53a" },
+    patterns: [],
+    glow: "#ff5a0a",
   },
   "clown-splitter": {
     family: "pools-clownfish",

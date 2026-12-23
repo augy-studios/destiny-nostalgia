@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v126";
+const VERSION = "destinycorridors-v127";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -320,6 +320,13 @@ const PRECACHE = [
   "/js/fishing/ponds/the-landing-statue.js",
   "/js/fishing/ponds/the-landing-terraces.js",
   "/js/fishing/ponds/the-landing.js",
+  "/js/fishing/ponds/dark-forest-bank.js",
+  "/js/fishing/ponds/dark-forest-islet.js",
+  "/js/fishing/ponds/dark-forest-look.js",
+  "/js/fishing/ponds/dark-forest-sky.js",
+  "/js/fishing/ponds/dark-forest-trees.js",
+  "/js/fishing/ponds/dark-forest-wood.js",
+  "/js/fishing/ponds/dark-forest.js",
   "/js/fishing/ponds/selina-morass-parts.js",
   "/js/fishing/ponds/sinking-docks.js",
   "/js/fishing/ponds/sinking-docks-look.js",
@@ -477,6 +484,7 @@ const PRECACHE = [
   "/images/fishing/pond-neomuna-pouka-pond.webp",
   "/images/fishing/pond-gardens-of-esila.webp",
   "/images/fishing/pond-the-landing.webp",
+  "/images/fishing/pond-dark-forest.webp",
   "/images/fishing/pond-sinking-docks.webp",
   "/images/fishing/pond-well-of-infinitude.webp",
   "/images/games/fishing.webp",

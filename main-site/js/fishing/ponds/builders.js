@@ -19,6 +19,7 @@ import { build as mothyards } from "./mothyards.js";
 import { build as neomunaPoukaPond } from "./neomuna-pouka-pond.js";
 import { build as gardensOfEsila } from "./gardens-of-esila.js";
 import { build as theLanding } from "./the-landing.js";
+import { build as darkForest } from "./dark-forest.js";
 
 export const PLACE_BUILDERS = {
   nessus,
@@ -39,4 +40,5 @@ export const PLACE_BUILDERS = {
   "neomuna-pouka-pond": neomunaPoukaPond,
   "gardens-of-esila": gardensOfEsila,
   "the-landing": theLanding,
+  "dark-forest": darkForest,
 };

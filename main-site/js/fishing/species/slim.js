@@ -2088,6 +2088,6 @@ export const recipes = {
 
 // The tools above that garden.js and pools.js build their fish with as well.
 export {
-  addDome, addEelFin, addEyes, addPairedFins, addRidgeFin, addSheet, addSkinTubes, addTailFin, addTooth, addTube, assembleFish, chipAmount,
-  drawGill, flopLongFish, frameAt, insideAmount, LEAF_LENGTHS, makeBody, makeFinColour, ringOutline, scaleRows, skinPoint, vectorToArray,
+  addDome, addEelFin, addEyes, addLoft, addPairedFins, addRidgeFin, addSheet, addSkinTubes, addTailFin, addTooth, addTube, assembleFish,
+  chipAmount, drawGill, flopLongFish, frameAt, insideAmount, LEAF_LENGTHS, makeBody, makeFinColour, ringOutline, scaleRows, skinPoint, vectorToArray,
 };

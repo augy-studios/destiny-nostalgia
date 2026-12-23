@@ -1,8 +1,8 @@
 # Fishing images
 
-All but six of the pictures in this folder are Bungie's own Destiny 2 images,
+All but seven of the pictures in this folder are Bungie's own Destiny 2 images,
 resized to webp; `pond-well-of-infinitude.webp`, `pond-the-farm.webp`,
-`pond-gardens-of-esila.webp`, `pond-the-landing.webp`, `pond-mothyards.webp` and `pond-neomuna-pouka-pond.webp` are screenshots of our own 3D ponds. Unless the table says otherwise they come from bungie.net (see `assets-inbox/research/fishing/art.md`
+`pond-gardens-of-esila.webp`, `pond-the-landing.webp`, `pond-dark-forest.webp`, `pond-mothyards.webp` and `pond-neomuna-pouka-pond.webp` are screenshots of our own 3D ponds. Unless the table says otherwise they come from bungie.net (see `assets-inbox/research/fishing/art.md`
 for each file's source address). Destiny and all of these images are
 Bungie, Inc. All rights reserved; used here in a non-commercial fan project.
 
@@ -26,6 +26,7 @@ Bungie, Inc. All rights reserved; used here in a non-commercial fan project.
 | `pond-neomuna-pouka-pond.webp` | 960x540 | none: a screenshot of our own 3D pond | same |
 | `pond-gardens-of-esila.webp` | 960x540 | none: a screenshot of our own 3D pond | same |
 | `pond-the-landing.webp` | 960x540 | none: a screenshot of our own 3D pond | same |
+| `pond-dark-forest.webp` | 960x540 | none: a screenshot of our own 3D pond | same |
 | `pond-well-of-infinitude.webp` | 960x540 | none: a screenshot of our own 3D pond | same |
 | `emote-fishing.webp` | 96x96 | the "Fishing" emote icon | screen header |
 | `ghost-angler.webp` | 320x320 | the Angler Shell Ghost screenshot, cropped to the shell | journal header |
