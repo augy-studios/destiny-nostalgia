@@ -939,10 +939,11 @@ shadows (not on phones, for their memory), clouds, water, rain and light shafts.
 ## Liquid glass
 
 The top bar, the edge tray, the update bar, the sticky game bars, menus,
-dialogs, toasts and the controls over Destinillion's journey and Fishing's
-ponds are liquid glass, to `docs/liquid-glass-spec.md` at the repo root: they
-bend the page behind them in Chromium, and are frosted with lit edges
-elsewhere. Panels and cards stay flat. `js/glass-page.js` and
+dialogs and toasts are liquid glass, to `docs/liquid-glass-spec.md` at the repo
+root: they bend the page behind them in Chromium, and are frosted with lit
+edges elsewhere. Panels and cards stay flat, and so do the controls over
+Destinillion's journey and Fishing's ponds: the browser would have to draw that
+glass again with every frame of the moving scene, which slows the game. `js/glass-page.js` and
 `css/liquid-glass.css` are copied from the spec unchanged; `js/glass.js` says
 what is glass here, and `css/style.css` gives each piece its colour. Settings'
 Graphics quality runs it: Low turns it off, the other levels turn it on.

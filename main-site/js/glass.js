@@ -1,5 +1,7 @@
-// What is liquid glass here: the bars, the edge tray, menus, dialogs, toasts
-// and the controls over the 3D scenes. Panels and cards stay as they are.
+// What is liquid glass here: the bars, the edge tray, menus, dialogs and
+// toasts. Panels and cards stay as they are, and so do the controls over
+// Fishing's ponds and Destinillion's flight: glass there is drawn again with
+// every frame of the moving scene behind it, which slows the game down.
 // Settings' Graphics quality runs it: Low turns it off.
 
 import { startGlass } from "./glass-page.js";
@@ -12,12 +14,6 @@ startGlass({
     ".topsuggest", ".name-combo-list",
     // tray, dialogs, toasts
     ".tray-tab", ".tray .glass-btn", ".modal", ".toast",
-    // Destinillion's journey
-    ".dn-place", ".dn-meter", ".dn-toast", ".dn-skip",
-    // Fishing
-    ".fishing-pond-button", ".fishing-hud-right > .btn", ".fishing-hud-right .fishing-fold-button",
-    ".fishing-hud .sound-control", ".fishing-menu", ".fishing-meter", ".fishing-meter-note",
-    ".fishing-chat", ".fishing-feed-item", ".fishing-status", ".fishing-pickup", ".fishing-card", ".fishing-action",
   ],
   shapes: false, // the page has its own watermark
   chosen: {
