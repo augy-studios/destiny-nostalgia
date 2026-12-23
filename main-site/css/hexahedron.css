@@ -1,0 +1,398 @@
+/* Hexahedron's play screen (js/play/hexahedron.js). Every class starts with .hx-.
+   The bar and the cards round the table use the site's panel colours. The table itself is
+   always the dungeon's dark room, blue on the left and rose on the right, so its text is
+   always light. */
+
+.hx {
+  --hx-night: #17111f;
+  --hx-deep: #0c0812;
+  --hx-blue: #2c5570;
+  --hx-ice: #a8dcf0;
+  --hx-rose: #8a4a66;
+  --hx-pink: #ffd8dc;
+  --hx-line: #8d84a8;
+  --hx-accent: #ffe08a;
+  --hx-text: #fbf7ff;
+  --hx-soft: #d5cde4;
+  --hx-warn: #ff8d6b;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hx [hidden] { display: none !important; }
+.hx-sprite { position: absolute; width: 0; height: 0; }
+.hx-picture { display: block; width: 100%; height: 100%; }
+.hx-intro { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---- The bar ---- */
+.hx .hx-bar { display: flex; flex-direction: row; flex-wrap: nowrap; justify-content: space-between; align-items: center; gap: 6px 18px; padding: 8px 12px; }
+/* The handle of the site's tray sits over the end of the bar on every narrower window. */
+@media (max-width: 1240px) {
+  .hx .hx-bar { padding-right: 40px; }
+}
+.hx-bar-round { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.hx-faces { display: inline-flex; gap: 5px; }
+.hx-face { width: 24px; height: 24px; }
+.hx-face.is-now { outline: 2px solid var(--brand-ink); outline-offset: 1px; }
+.hx-clock { display: inline-flex; align-items: baseline; gap: 6px; margin-left: auto; }
+.hx-clock-label { font-size: 0.8rem; color: var(--muted-strong); }
+.hx-clock b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.hx-clock.is-low b { color: var(--error); text-decoration: underline; text-underline-offset: 4px; }
+.hx-bar-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hx-bar-tools .btn { min-height: 44px; }
+
+/* ---- What just happened, and what to do next ---- */
+.hx-play, .hx-side, .hx-extras { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+/* Always the same height, so that the buttons under it stay where they are when the words
+   change. Words that need more room get smaller letters (is-long, set by the screen). */
+.hx-says { height: 5.7rem; overflow: hidden; padding: 6px 12px; border-left: 3px solid var(--hx-line); background: var(--surface); border-radius: var(--radius); }
+.hx-says p { margin: 0; line-height: 1.3; }
+.hx-status { font-weight: 700; }
+/* The same answer again. (Moved with "left", because the line is inline on a phone on its side.) */
+.hx-status.is-nudged { position: relative; animation: hx-nudge 0.32s ease-in-out; }
+@keyframes hx-nudge { 25% { left: -5px; } 50% { left: 5px; } 75% { left: -3px; } }
+.hx-hint { color: var(--muted-strong); font-size: 0.9rem; }
+.hx .hx-says.is-long, .hx .hx-says.is-long .hx-hint { font-size: 0.78rem; }
+.hx .hx-says.is-long p { line-height: 1.18; }
+
+/* ---- The table ---- */
+.hx-table {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--hx-line);
+  border-radius: var(--radius-lg);
+  background: var(--hx-night);
+  color: var(--hx-text);
+  overflow: hidden;
+}
+.hx-part { flex: 1 0 auto; }
+.hx-board { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+
+/* Your motes. The time they have left runs round the edge. */
+.hx-motes {
+  --hx-share: 0;
+  padding: 3px;
+  border-radius: 24px;
+  background: conic-gradient(var(--hx-accent) calc(var(--hx-share) * 360deg), #4a4160 0);
+}
+.hx-motes.is-low[data-motes]:not([data-motes=""]) { background: conic-gradient(var(--hx-warn) calc(var(--hx-share) * 360deg), #4a4160 0); }
+/* The shapes over the words, always, so that the row keeps its height whatever it says. */
+.hx-motes-inner { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 50px; padding: 2px 12px; border-radius: 21px; background: var(--hx-deep); }
+.hx-motes-row { display: inline-flex; gap: 3px; color: var(--hx-line); }
+.hx-motes-row .hx-picture { width: 26px; height: 26px; }
+.hx-motes-text { white-space: nowrap; font-size: 0.9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* The room seen from above: four walls round the floor. */
+.hx-map {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(62px, 0.34fr) minmax(0, 1fr) minmax(62px, 0.34fr);
+  grid-template-rows: auto auto auto;
+  grid-template-areas: "corner front ceiling" "left floor right" ". back .";
+  gap: 6px;
+  align-items: stretch;
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, #1d4358, #241a3a 42%, #2f1c3a 58%, #6b3450);
+}
+.hx-corners { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.hx-corners path { fill: none; stroke: rgba(255, 255, 255, 0.22); stroke-width: 1; }
+/* Three lines of it have to fit in the lowest front wall (44 px), so that it never pushes the map down. */
+.hx-light-clock { grid-area: corner; margin: 0; padding: 0 2px; align-self: center; text-align: center; font-size: 0.75rem; line-height: 1.2; font-variant-numeric: tabular-nums; z-index: 1; }
+
+.hx-wall {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 50px;
+  padding: 4px;
+  border: 1px solid var(--hx-line);
+  border-radius: var(--radius);
+  background: var(--hx-deep);
+  color: var(--hx-text);
+  font-size: 0.8rem;
+  line-height: 1.15;
+  touch-action: manipulation;
+}
+.hx-wall-front { grid-area: front; }
+.hx-wall-right { grid-area: right; }
+.hx-wall-back { grid-area: back; }
+.hx-wall-left { grid-area: left; }
+.hx-ceiling { grid-area: ceiling; flex-direction: column; gap: 2px; padding: 2px; border-style: dashed; font-size: 0.75rem; }
+.hx-wall-left, .hx-wall-right { flex-direction: column; }
+.hx-wall-art { flex: none; width: 34px; height: 38px; }
+.hx-wall-words { display: flex; flex-direction: column; text-align: left; }
+.hx-wall-left .hx-wall-art, .hx-wall-right .hx-wall-art { width: 40px; height: 48px; }
+.hx-wall-left .hx-wall-words, .hx-wall-right .hx-wall-words { text-align: center; }
+.hx-wall-state { color: var(--hx-soft); }
+.hx-orb-tag { display: inline-flex; align-items: center; gap: 2px; padding: 1px 7px 1px 2px; border-radius: 12px; background: #e6f8ff; color: #10202a; font-size: 0.8rem; font-weight: 800; }
+.hx-orb-tag .hx-picture { width: 20px; height: 20px; border-radius: 50%; background: #2c6a8a; }
+.hx-ceiling .hx-orb-tag { font-size: 0.75rem; padding-right: 5px; }
+/* The second pixel of the edge is a shadow, so that the wall keeps its size. */
+.hx-wall.has-orb { border-color: #e6f8ff; border-style: solid; box-shadow: inset 0 0 0 1px #e6f8ff, 0 0 14px rgba(168, 220, 240, 0.7); }
+.hx-wall.is-ready { background: var(--hx-accent); color: #1b1405; border-color: var(--hx-accent); }
+.hx-wall.is-ready .hx-wall-state { color: inherit; font-weight: 800; }
+.hx-wall.is-ready .hx-wall-art { background: #2a2038; border-radius: 6px; }
+.hx-wall.is-primed { background: #205a4a; }
+
+/* The floor: six places round the plate in the middle. */
+.hx-floor { grid-area: floor; position: relative; width: 100%; max-width: min(330px, 42vh); aspect-ratio: 1 / 0.94; margin: 0 auto; }
+.hx-spot, .hx-middle {
+  position: absolute;
+  width: max(50px, 30%);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 14px;
+  color: var(--hx-text);
+  font-size: 0.75rem;
+  line-height: 1;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.hx-spot { border: 2px solid #776c92; background: repeating-linear-gradient(135deg, #15101f 0 6px, #2c2340 6px 9px); }
+.hx-spot.is-lit { border-color: #ffffff; background: linear-gradient(120deg, #dff4ff, #ffe9ea); color: #1c1526; }
+.hx-spot-0 { left: 31%; top: 18%; }
+.hx-spot-1 { left: 69%; top: 18%; }
+.hx-spot-2 { left: 85%; top: 50%; }
+.hx-spot-3 { left: 69%; top: 82%; }
+.hx-spot-4 { left: 31%; top: 82%; }
+.hx-spot-5 { left: 15%; top: 50%; }
+.hx-spot-art { position: absolute; inset: 10% 4% 34%; display: flex; align-items: center; justify-content: center; }
+.hx-spot-art .hx-picture { min-width: 0; flex: 0 1 34px; height: 100%; }
+.hx-spot.is-lit .hx-spot-art .hx-picture { filter: drop-shadow(0 0 1px #1c1526) drop-shadow(0 0 1px #1c1526); }
+.hx-spot-word { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); font-weight: 700; padding: 1px 4px; border-radius: 4px; }
+.hx-spot:not(.is-lit) .hx-spot-word { background: #15101f; }
+.hx-spot-word:empty { display: none; }
+.hx-note { position: absolute; z-index: 2; left: 50%; top: -8px; transform: translateX(-50%); max-width: 92px; overflow: hidden; text-overflow: ellipsis; padding: 2px 7px; border-radius: 8px; background: #3a3050; border: 1px solid var(--hx-line); color: var(--hx-text); font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+.hx-spot.is-yours, .hx-middle.is-yours { outline: 3px solid var(--hx-accent); outline-offset: 1px; }
+.hx-spot.is-yours .hx-note, .hx-middle.is-yours .hx-note { background: var(--hx-accent); border-color: var(--hx-accent); color: #1b1405; }
+.hx-middle { left: 50%; top: 50%; border-radius: 50%; border: 2px solid #b98a5a; background: radial-gradient(circle, #3b3147 0 30%, #1a1424 31% 48%, #3b3147 49% 52%, #1a1424 53%); }
+.hx-middle-word { position: relative; font-weight: 700; padding: 2px 3px; border-radius: 4px; background: #1a1424; }
+.hx-middle.is-ready { background: var(--hx-accent); color: #1b1405; border-color: #ffffff; }
+.hx-middle.is-ready .hx-middle-word { background: none; }
+
+/* A blast on its way: the ring closes until it lands. */
+.hx .is-aimed { border-color: var(--hx-warn); border-style: dashed; }
+.hx .is-aimed .hx-note { background: var(--hx-warn); border-color: var(--hx-warn); color: #230800; }
+.hx .is-aimed::after { content: ""; position: absolute; inset: -4px; border: 4px solid var(--hx-warn); border-radius: 50%; animation: hx-blast 1.7s linear both; pointer-events: none; }
+@keyframes hx-blast { from { transform: scale(1.7); opacity: 0.3; } to { transform: scale(0.5); opacity: 1; } }
+
+.hx-key { position: absolute; top: 3px; left: 4px; display: none; font-size: 0.7rem; padding: 0 4px; min-width: 0; line-height: 1.3; border: 1px solid currentColor; border-radius: 4px; background: none; color: inherit; box-shadow: none; opacity: 0.8; }
+.hx-middle .hx-key { left: 50%; top: auto; bottom: 4px; transform: translateX(-50%); }
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  .hx-key { display: block; }
+}
+
+/* The turn: the whole map tips over the way the room does. */
+.hx-map.is-turning > :not(.hx-turning):not(.hx-corners) { opacity: 0.18; pointer-events: none; }
+.hx-turning { position: absolute; inset: 0; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 1.2rem; z-index: 3; }
+.hx-turning .hx-picture { width: 110px; height: 110px; animation: hx-tip-front 2.4s ease-in-out both; }
+.hx-map[data-turn="back"] .hx-turning .hx-picture { animation-name: hx-tip-back; }
+.hx-map[data-turn="left"] .hx-turning .hx-picture { animation-name: hx-tip-left; }
+.hx-map[data-turn="right"] .hx-turning .hx-picture { animation-name: hx-tip-right; }
+@keyframes hx-tip-front { from { transform: perspective(400px) rotateX(-90deg) scale(0.7); } to { transform: perspective(400px) rotateX(0deg) scale(1); } }
+@keyframes hx-tip-back { from { transform: perspective(400px) rotateX(90deg) scale(0.7); } to { transform: perspective(400px) rotateX(0deg) scale(1); } }
+@keyframes hx-tip-left { from { transform: rotate(-90deg) scale(0.7); } to { transform: rotate(0deg) scale(1); } }
+@keyframes hx-tip-right { from { transform: rotate(90deg) scale(0.7); } to { transform: rotate(0deg) scale(1); } }
+
+/* ---- The Taken ---- */
+.hx-foes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hx-foe {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 62px;
+  padding: 5px 8px;
+  border: 1px solid #b9c9ff;
+  border-radius: var(--radius);
+  background: linear-gradient(100deg, #26365c, #1b1730);
+  color: var(--hx-text);
+  font-size: 0.8rem;
+  line-height: 1.2;
+  text-align: left;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.hx-foe:not([aria-disabled]):active { filter: brightness(1.3); }
+.hx-foe-art { flex: none; width: 44px; height: 48px; }
+.hx-foe-art:empty { width: 0; }
+.hx-foe-words { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.hx-foe-name { font-size: 0.92rem; }
+.hx-foe-where { color: var(--hx-soft); font-variant-numeric: tabular-nums; }
+.hx-foe .hx-key { left: auto; right: 5px; top: auto; bottom: 5px; }
+.hx-foe.is-gone { border-style: dashed; border-color: var(--hx-line); background: none; color: var(--hx-soft); }
+.hx-foe-hits { display: flex; gap: 3px; margin-top: 3px; }
+.hx-foe-hits:empty { display: none; }
+.hx-hit { width: 14px; height: 6px; border: 1px solid var(--hx-soft); border-radius: 2px; }
+.hx-hit.is-left { background: var(--hx-soft); }
+.hx-health { flex: 1; height: 8px; border: 1px solid var(--hx-soft); border-radius: 3px; overflow: hidden; background: var(--hx-deep); }
+.hx-health span { display: block; height: 100%; background: #8fdcff; }
+
+/* At the Centurions everything burns electric blue, and there is nothing left to cleanse. */
+.hx.is-echoes .hx-map { background: linear-gradient(90deg, #0d2c78, #2a55d8 50%, #0d2c78); }
+.hx.is-echoes .hx-spot { background: #0e1a44; border-color: #8fb4ff; }
+.hx.is-echoes .hx-spot-art { inset: 14% 6%; }
+.hx.is-echoes .hx-foe .hx-key { top: 5px; bottom: auto; }
+.hx.is-echoes .hx-foe { min-height: 84px; }
+.hx.is-echoes .hx-foe-art { width: 58px; height: 64px; }
+
+/* The gentle glow on what the hint is about. */
+.hx .is-hinted { box-shadow: 0 0 0 3px var(--hx-accent), 0 0 18px rgba(255, 224, 138, 0.6); animation: hx-glow 1.6s ease-in-out infinite alternate; }
+@keyframes hx-glow { to { box-shadow: 0 0 0 3px var(--hx-accent), 0 0 5px rgba(255, 224, 138, 0.2); } }
+
+.hx button:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+.hx-bar-tools button:focus-visible { outline-color: var(--brand-ink); }
+.hx button[aria-disabled="true"] { cursor: default; }
+/* A bot has your seat: everything is there just to look at. */
+.hx.is-watching button[aria-disabled="true"] { filter: saturate(0.4) brightness(0.72); }
+
+/* ---- The start and end cards ---- */
+.hx-card { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 12px; min-height: 320px; padding: 0 0 20px; text-align: center; }
+.hx-card p, .hx-card h3 { margin: 0; padding: 0 16px; }
+.hx-card[data-part="rest"] { justify-content: center; padding: 20px 16px; background: linear-gradient(90deg, #1d4358, #241a3a 42%, #2f1c3a 58%, #6b3450); }
+.hx-start-art { width: 100%; max-height: 300px; object-fit: cover; }
+.hx-card-title { font-size: 1.5rem; outline: none; }
+.hx-card-text { color: var(--hx-soft); max-width: 32em; }
+.hx-main-button { min-height: 48px; min-width: 11em; justify-content: center; }
+.hx-tally { list-style: none; margin: 0; padding: 0; width: min(100%, 340px); }
+.hx-tally li { text-align: left; display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.25); }
+
+/* ---- The team ---- */
+.hx-team-card { padding: 10px 12px; }
+.hx-team-card h3 { margin: 0 0 6px; font-size: 0.95rem; }
+.hx-team { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.hx-team li { display: flex; flex-direction: column; padding: 5px 8px; border: 1px solid var(--surface-border); border-radius: var(--radius); font-size: 0.85rem; min-width: 0; }
+.hx-team li.is-you { border-color: var(--brand-ink); }
+.hx-team b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-team span { color: var(--muted-strong); }
+.hx-team-motes { display: flex; align-items: center; gap: 4px; }
+.hx-team-motes .hx-picture { width: 18px; height: 18px; padding: 2px; border-radius: 4px; background: var(--hx-night); }
+
+/* ---- The 3D room, when there is one ---- */
+.hx-room { position: relative; aspect-ratio: 4 / 3; max-height: 50vh; width: 100%; overflow: hidden; border: 1px solid var(--hx-line); border-radius: var(--radius-lg); background: var(--hx-deep); }
+.hx-room-view { position: absolute; inset: 0; touch-action: pan-y; cursor: grab; }
+/* The room draws a plain arrow to the orb of its own. The button below does more. */
+.hx-room-view canvas + div { display: none !important; }
+.hx-arrow { white-space: nowrap; position: absolute; z-index: 2; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 4px 12px; border-radius: 22px; background: rgba(12, 8, 18, 0.82); border: 2px solid #e6f8ff; color: #ffffff; font-size: 0.9rem; font-weight: 800; }
+.hx-arrow-point { width: 0; height: 0; border: 8px solid transparent; }
+.hx-arrow[data-direction="left"] { left: 8px; top: 50%; transform: translateY(-50%); }
+.hx-arrow[data-direction="left"] .hx-arrow-point { border-right-color: #ffffff; border-left-width: 0; }
+.hx-arrow[data-direction="right"] { right: 8px; top: 50%; transform: translateY(-50%); flex-direction: row-reverse; }
+.hx-arrow[data-direction="right"] .hx-arrow-point { border-left-color: #ffffff; border-right-width: 0; }
+.hx-arrow[data-direction="up"] { left: 50%; top: 8px; transform: translateX(-50%); }
+.hx-arrow[data-direction="up"] .hx-arrow-point { border-bottom-color: #ffffff; border-top-width: 0; }
+.hx-arrow[data-direction="down"] { left: 50%; bottom: 8px; transform: translateX(-50%); }
+.hx-arrow[data-direction="down"] .hx-arrow-point { border-top-color: #ffffff; border-bottom-width: 0; }
+
+@media (min-width: 900px) {
+  .hx.has-room .hx-play { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(360px, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "room side" "extras side"; align-items: start; }
+  .hx.has-room .hx-room { grid-area: room; aspect-ratio: 16 / 9; max-height: 68vh; }
+  .hx.has-room .hx-side { grid-area: side; }
+  .hx.has-room .hx-extras { grid-area: extras; }
+}
+
+/* ---- A wide table: the map on the left, your motes and the Taken on the right ---- */
+@container (min-width: 560px) {
+  .hx-board { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(200px, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "map motes" "map foes"; gap: 12px; padding: 12px; }
+  .hx-map { grid-area: map; }
+  .hx-motes { grid-area: motes; }
+  .hx-foes { grid-area: foes; grid-template-columns: 1fr; align-content: start; gap: 12px; }
+  .hx-foe { min-height: 84px; font-size: 0.95rem; }
+  .hx-foe-name { font-size: 1.1rem; }
+  .hx-motes-inner { min-height: 74px; gap: 4px; padding: 8px 6px; }
+  .hx-motes-text { font-size: 0.8rem; }
+}
+
+/* ---- A phone on its side ---- */
+@media (max-height: 500px) and (min-width: 600px) {
+  .hx { gap: 6px; scroll-margin-top: 2px; }
+  .hx .hx-bar { padding: 2px 34px 2px 10px; }
+  .hx-play, .hx-side, .hx-extras { gap: 6px; }
+  .hx-says { height: 3.2rem; padding: 2px 10px; font-size: 0.9rem; }
+  .hx-floor { max-width: 200px; aspect-ratio: 1 / 0.9; }
+  .hx-spot, .hx-middle { width: 50px; }
+  .hx-spot-word { font-size: 0.7rem; }
+  .hx-board { padding: 6px 8px; }
+  .hx-says p { display: inline; margin-right: 10px; }
+  .hx-wall { min-height: 44px; padding: 2px; }
+  .hx-wall-art { width: 28px; height: 32px; }
+  .hx-map { gap: 4px; }
+  .hx-foe { min-height: 60px; font-size: 0.8rem; }
+  .hx-foe-name { font-size: 0.9rem; }
+  .hx-card { min-height: 200px; padding-bottom: 10px; gap: 8px; }
+  .hx-start-art { max-height: 110px; }
+  .hx-card-text { max-width: none; font-size: 0.9rem; }
+  .hx-tally { font-size: 0.9rem; }
+  .hx-tally li { padding: 2px 0; }
+  .hx.has-room .hx-play { display: grid; grid-template-columns: minmax(0, 0.6fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; grid-template-areas: "room side" "extras side"; align-items: start; }
+  .hx.has-room .hx-room { grid-area: room; aspect-ratio: auto; height: min(56vh, 230px); max-height: none; }
+  .hx.has-room .hx-side { grid-area: side; }
+  .hx.has-room .hx-extras { grid-area: extras; }
+  .hx.has-room .hx-board { display: grid; grid-template-columns: minmax(0, 1fr) 128px; grid-template-rows: auto 1fr; grid-template-areas: "map motes" "map foes"; gap: 6px; padding: 6px; }
+  .hx.has-room .hx-map { grid-area: map; grid-template-columns: 50px minmax(0, 1fr) 50px; }
+  .hx.has-room .hx-wall-left, .hx.has-room .hx-wall-right, .hx.has-room .hx-ceiling { font-size: 0.7rem; padding: 2px 0; }
+  /* No room to spare, so that the orb's tag doesn't push the whole map down. */
+  .hx.has-room .hx-ceiling { gap: 0; padding: 0; }
+  .hx.has-room .hx-wall-left .hx-orb-tag, .hx.has-room .hx-wall-right .hx-orb-tag, .hx.has-room .hx-ceiling .hx-orb-tag { font-size: 0.7rem; padding: 1px 4px 1px 1px; }
+  .hx.has-room .hx-wall-left .hx-orb-tag .hx-picture, .hx.has-room .hx-wall-right .hx-orb-tag .hx-picture, .hx.has-room .hx-ceiling .hx-orb-tag .hx-picture { width: 15px; height: 15px; }
+  .hx.has-room .hx-foe { min-height: 72px; padding: 4px 5px; gap: 5px; }
+  .hx.has-room .hx-foe-name { font-size: 0.82rem; }
+  .hx.has-room .hx-motes { grid-area: motes; }
+  .hx.has-room .hx-foes { grid-area: foes; grid-template-columns: 1fr; align-content: start; gap: 6px; }
+  .hx.has-room .hx-motes-inner { min-height: 62px; padding: 4px 6px; gap: 2px; }
+  .hx.has-room .hx-motes-row .hx-picture { width: 17px; height: 17px; }
+  .hx.has-room .hx-motes-text { font-size: 0.75rem; text-align: center; white-space: normal; }
+  .hx.has-room .hx-foe-art { width: 30px; height: 38px; }
+  .hx.has-room .hx-foe-art:empty { width: 0; }
+}
+
+/* ---- Phones: everything you press fits on one screen under the room ---- */
+@media (max-width: 599px) {
+  .hx { gap: 6px; scroll-margin-top: 4px; }
+  .hx-play, .hx-side { gap: 6px; }
+  .hx .hx-bar { padding: 6px 34px 6px 10px; gap: 8px; }
+  .hx-bar-round { flex-wrap: nowrap; gap: 8px; font-size: 0.85rem; white-space: nowrap; }
+  .hx-faces { gap: 3px; }
+
+  .hx-face { width: 18px; height: 18px; }
+  .hx-clock b { font-size: 1.05rem; }
+  .hx-clock-label { display: none; }
+  .hx-room { max-height: clamp(150px, calc(100vh - 560px), 50vh); }
+  .hx-says { height: 5.3rem; padding: 4px 10px; font-size: 0.92rem; }
+  .hx-hint { font-size: 0.85rem; }
+  .hx-board { gap: 6px; padding: 6px; }
+  .hx-map { gap: 4px; grid-template-columns: 62px minmax(0, 1fr) 62px; }
+  .hx-floor { aspect-ratio: 1 / 0.92; }
+  .hx-wall { min-height: 46px; }
+  .hx-foe { min-height: 58px; }
+  .hx.is-echoes .hx-foe { min-height: 58px; }
+  .hx.is-echoes .hx-foe-art { width: 44px; height: 48px; }
+}
+@container (max-width: 345px) {
+  .hx-foe { gap: 5px; padding: 4px 5px; }
+  .hx-foe-art { width: 34px; }
+  .hx-foe-name { font-size: 0.82rem; }
+  .hx.is-echoes .hx-foe-art { width: 36px; }
+  /* Narrower side walls, so that the floor keeps its size. */
+  .hx .hx-map { grid-template-columns: 52px minmax(0, 1fr) 52px; }
+  .hx-floor { aspect-ratio: 1 / 1.06; }
+  .hx .hx-spot, .hx .hx-middle { width: max(48px, 28%); font-size: 0.7rem; }
+  .hx-wall-left, .hx-wall-right, .hx-ceiling { font-size: 0.7rem; padding: 2px 0; }
+  .hx-wall-left .hx-orb-tag, .hx-wall-right .hx-orb-tag, .hx-ceiling .hx-orb-tag { font-size: 0.7rem; padding: 1px 4px 1px 1px; }
+  .hx-wall-left .hx-orb-tag .hx-picture, .hx-wall-right .hx-orb-tag .hx-picture, .hx-ceiling .hx-orb-tag .hx-picture { width: 15px; height: 15px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hx * { animation: none !important; transition: none !important; }
+}
+:root[data-motion="off"] .hx * { animation: none !important; transition: none !important; }
+
+@media (forced-colors: active) {
+  .hx-spot, .hx-middle, .hx-wall, .hx-foe, .hx-table { border: 1px solid ButtonText; }
+  .hx-spot.is-yours, .hx-middle.is-yours { outline-color: Highlight; }
+}

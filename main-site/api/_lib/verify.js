@@ -17,6 +17,7 @@ import { checkOraclesRun } from "./verify-oracles.js";
 import { checkMacrocosmRun } from "./verify-macrocosm.js";
 import { checkCryptSecurityRun } from "./verify-crypt-security.js";
 import { checkSolveTheRiddleRun } from "./verify-solve-the-riddle.js";
+import { checkHexahedronRun } from "./verify-hexahedron.js";
 import { checkVerityRun } from "./verify-verity.js";
 import { checkTheVaultRun } from "./verify-the-vault.js";
 
@@ -212,5 +213,6 @@ export function judge(gameDefinition, seed, context, log, elapsedMilliseconds) {
   checkTheVaultRun(gameDefinition, traceResult);
   checkCryptSecurityRun(gameDefinition, traceResult);
   checkSolveTheRiddleRun(gameDefinition, traceResult);
+  checkHexahedronRun(gameDefinition, traceResult);
   return { summary, result, state, traceResult };
 }

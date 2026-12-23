@@ -11,6 +11,7 @@
 //   Macrocosm      how every round went, and how many triangles were put right
 //   The Vault      the same
 //   Solve the Riddle   how every beam went
+//   Hexahedron     how every side went, and the hits on the Centurions
 //   Fishing        the fish of one trip
 //
 // A card is { title, big, line, chart, boxes }: the game's name, the large
@@ -397,6 +398,33 @@ function solveTheRiddleCard(summary, state, turnName) {
   };
 }
 
+// Hexahedron: a bar for every side's points, with the Centurions last. Seven rows
+// of words would run into each other, so how the sides went is in the boxes.
+function hexahedronCard(summary, state, turnName) {
+  const lastRound = state.results.length - 1;
+  const bases = summary.breakdown.turns.map((turn) => {
+    return turn.base;
+  });
+  let slips = 0;
+  let litCount = 0;
+  state.results.forEach((result, round) => {
+    if (result === null) {
+      return;
+    }
+    slips += result.slips;
+    if (round < lastRound && result.outcome === "won") {
+      litCount += 1;
+    }
+  });
+  const boxes = [{ label: "Sides lit", value: String(litCount), of: lastRound }];
+  const last = state.results[lastRound];
+  if (last !== null) {
+    boxes.push({ label: "Hits on the Centurions", value: String(last.hits), of: last.mostHits });
+  }
+  boxes.push({ label: "Slip-ups", value: String(slips) });
+  return { line: scoreLine(summary, bases.length, turnName), chart: { kind: "bars", bases }, boxes };
+}
+
 // The card of a kept score. game is the finished game played through again,
 // as { state, path, log }, or null for a Destinillion flight, whose log is all
 // in its summary. Null for a game no card is made for.
@@ -429,6 +457,8 @@ export function scoreCard(definition, summary, game) {
     card = verityCard(summary, game.state, definition.turnName);
   } else if (baseId === "solve-the-riddle") {
     card = solveTheRiddleCard(summary, game.state, definition.turnName);
+  } else if (baseId === "hexahedron") {
+    card = hexahedronCard(summary, game.state, definition.turnName);
   }
   if (card === null) {
     return null;

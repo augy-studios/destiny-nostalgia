@@ -127,6 +127,10 @@ const PLAY_MODULES = {
   "solve-the-riddle": () => {
     return import("./solve-the-riddle.js");
   },
+  // Hexahedron, from the Prophecy dungeon.
+  hexahedron: () => {
+    return import("./hexahedron.js");
+  },
 };
 
 // Whether a game has a play screen of its own.

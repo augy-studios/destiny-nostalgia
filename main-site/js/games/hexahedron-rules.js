@@ -1,0 +1,170 @@
+// Hexahedron's rules over time: bringing a state up to a moment (bots step, timers run
+// out), deciding whether a move is legal, and applying it. The engine calls validAction
+// and apply for every move in the log, in the browser and on the server, so everything
+// here is pure.
+//
+// The stored action format (logs keep it forever). Every action holds:
+//   k  the kind:
+//        "go"       start the game
+//        "w"        time moved on (written by autoAction)
+//        "bot"      a person, h, left and a bot has their seat (a party's host)
+//        "shoot"    shoot the Taken in place n (0 or 1), or Centurion n at the end
+//        "walk"     walk to spot p and pick up the motes there
+//        "cleanse"  cleanse the plate at wall w (0 front, 1 right, 2 back, 3 left)
+//        "middle"   step on the plate in the middle; it turns the room once a wall is cleansed
+//   t  the game time of the move in whole milliseconds
+//   g  the seat that made it (0 to 2); always 0 for "w"
+// Spots, walls and sides are explained in hexahedron-ops.js.
+
+import { runBotStep } from "./hexahedron-bots.js";
+import {
+  aimBlasts, clearDrops, cloneState, endTime, isLive, landBlasts, loseMotes, MAX_ACTION_TIME_MILLISECONDS, performAction, sendFoe,
+} from "./hexahedron-ops.js";
+
+// The keys each kind of move has besides k, t and g.
+const ACTION_KEYS = { go: [], w: [], bot: ["h"], shoot: ["n"], walk: ["p"], cleanse: ["w"], middle: [] };
+
+// Everything that is still to come in a live game, as { time, kind, index }. At the same
+// moment the first in the list goes first.
+// A side never ends while the room is still turning: the screen shows one turn at a time.
+function dueItems(state) {
+  const items = [{ time: Math.max(state.endsAt, state.openAt), kind: "end", index: 0 }];
+  state.blasts.forEach((blast) => {
+    items.push({ time: blast.at, kind: "land", index: 0 });
+  });
+  if (state.blastAt !== null) {
+    items.push({ time: state.blastAt, kind: "aim", index: 0 });
+  }
+  state.drops.forEach((drop) => {
+    items.push({ time: drop.until, kind: "drop", index: 0 });
+  });
+  state.carried.forEach((carried, index) => {
+    if (carried !== null) {
+      items.push({ time: carried.until, kind: "motes", index });
+    }
+  });
+  state.foeAt.forEach((time, index) => {
+    if (time !== null) {
+      items.push({ time, kind: "foe", index });
+    }
+  });
+  state.botAt.forEach((time, index) => {
+    if (time !== null) {
+      items.push({ time, kind: "bot", index });
+    }
+  });
+  return items;
+}
+
+// The next thing due in a live game.
+function nextDue(state) {
+  return dueItems(state).reduce((best, item) => {
+    if (item.time < best.time) {
+      return item;
+    }
+    return best;
+  });
+}
+
+// Does one thing that has come due.
+function doDue(state, due) {
+  if (due.kind === "end") {
+    endTime(state, due.time);
+  } else if (due.kind === "land") {
+    landBlasts(state, due.time);
+  } else if (due.kind === "aim") {
+    aimBlasts(state, due.time);
+  } else if (due.kind === "drop") {
+    clearDrops(state, due.time);
+  } else if (due.kind === "motes") {
+    loseMotes(state, due.index, due.time);
+  } else if (due.kind === "foe") {
+    sendFoe(state, due.index);
+  } else {
+    runBotStep(state, due.index, due.time);
+  }
+}
+
+let lastAdvance = { state: null, time: -1, result: null };
+
+// The state as it is at `time`, with everything due by then done in order. Returns a
+// new state. The last answer is remembered, because validAction, apply and the views
+// all ask.
+export function advanceTo(state, time) {
+  const target = Math.max(time, state.t);
+  if (lastAdvance.state === state && lastAdvance.time === target) {
+    return lastAdvance.result;
+  }
+  const copy = cloneState(state);
+  while (isLive(copy)) {
+    const due = nextDue(copy);
+    if (due.time > target) {
+      break;
+    }
+    doDue(copy, due);
+  }
+  copy.t = target;
+  lastAdvance = { state, time: target, result: copy };
+  return copy;
+}
+
+// The state after a move, or null when the move is not legal at its time.
+function tryAction(state, action) {
+  const copy = cloneState(advanceTo(state, action.t));
+  if (!performAction(copy, action, action.t)) {
+    return null;
+  }
+  return copy;
+}
+
+// Whether the action has exactly the keys its kind needs.
+function hasRightKeys(action) {
+  const wanted = ["k", "t", "g", ...ACTION_KEYS[action.k]];
+  return Object.keys(action).length === wanted.length && wanted.every((key) => {
+    return Object.hasOwn(action, key);
+  });
+}
+
+// Whether a move is legal now.
+export function validAction(state, action) {
+  if (action === null || typeof action !== "object" || Array.isArray(action)) {
+    return false;
+  }
+  if (typeof action.k !== "string" || !Object.hasOwn(ACTION_KEYS, action.k) || !hasRightKeys(action)) {
+    return false;
+  }
+  if (!Number.isInteger(action.t) || action.t < state.t || action.t > MAX_ACTION_TIME_MILLISECONDS) {
+    return false;
+  }
+  // Starting, time and a leaver are the host's to write, whoever is still there.
+  if (action.g !== 0 && (action.k === "w" || action.k === "bot")) {
+    return false;
+  }
+  const isHostMove = action.g === 0 && ["w", "go", "bot"].includes(action.k);
+  if (!isHostMove && !state.humans.includes(action.g)) {
+    return false;
+  }
+  return state.phase !== "done" && tryAction(state, action) !== null;
+}
+
+// The state after a legal move. Never changes the state it is given.
+export function apply(state, action) {
+  const result = tryAction(state, action);
+  if (result === null) {
+    return advanceTo(state, action.t);
+  }
+  return result;
+}
+
+// The move the play page should make by itself at `time` (it asks about every
+// 200 ms), or null: "w" when time alone has ended a side. It never starts the game.
+export function autoAction(state, time) {
+  if (time < state.t || !isLive(state)) {
+    return null;
+  }
+  const advanced = advanceTo(state, time);
+  if (advanced.round !== state.round || advanced.flips !== state.flips) {
+    return { k: "w", t: time, g: 0 };
+  }
+  return null;
+}

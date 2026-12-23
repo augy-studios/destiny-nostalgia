@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v139";
+const VERSION = "destinycorridors-v140";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -114,6 +114,7 @@ const PRECACHE = [
   "/css/the-vault.css",
   "/css/crypt-security.css",
   "/css/solve-the-riddle.css",
+  "/css/hexahedron.css",
   "/css/fishing.css",
   "/css/fishing-scene.css",
 
@@ -271,6 +272,18 @@ const PRECACHE = [
   "/js/play/solve-the-riddle-scene-things.js",
   "/js/play/solve-the-riddle-scene.js",
   "/js/play/solve-the-riddle.js",
+  "/js/games/hexahedron.js",
+  "/js/games/hexahedron-bots.js",
+  "/js/games/hexahedron-ops.js",
+  "/js/games/hexahedron-rules.js",
+  "/js/games/hexahedron-view.js",
+  "/js/play/hexahedron-art.js",
+  "/js/play/hexahedron-scene-figures.js",
+  "/js/play/hexahedron-scene-glow.js",
+  "/js/play/hexahedron-scene-paint.js",
+  "/js/play/hexahedron-scene-room.js",
+  "/js/play/hexahedron-scene.js",
+  "/js/play/hexahedron.js",
   "/js/play/coop-core.js",
   "/js/fishing/activity.js",
   "/js/fishing/fish-data.js",
@@ -464,6 +477,7 @@ const PRECACHE = [
   "/images/games/the-vault.webp",
   "/images/games/crypt-security.webp",
   "/images/games/solve-the-riddle.webp",
+  "/images/games/hexahedron.webp",
   "/images/soundtrack/beyond-light.webp",
   "/images/soundtrack/curse-of-osiris-warmind.webp",
   "/images/soundtrack/destiny-2.webp",
@@ -663,6 +677,19 @@ const PRECACHE = [
   "/sounds/solve-the-riddle/warning.mp3",
   "/sounds/solve-the-riddle/won.mp3",
   "/sounds/solve-the-riddle/wrong.mp3",
+  "/sounds/hexahedron/blast.mp3",
+  "/sounds/hexahedron/cleanse.mp3",
+  "/sounds/hexahedron/knight.mp3",
+  "/sounds/hexahedron/late.mp3",
+  "/sounds/hexahedron/lit.mp3",
+  "/sounds/hexahedron/mixed.mp3",
+  "/sounds/hexahedron/motes.mp3",
+  "/sounds/hexahedron/shot.mp3",
+  "/sounds/hexahedron/tick.mp3",
+  "/sounds/hexahedron/turn.mp3",
+  "/sounds/hexahedron/warning.mp3",
+  "/sounds/hexahedron/won.mp3",
+  "/sounds/hexahedron/wrong.mp3",
 ];
 
 // The 3D games' files, kept in the JOURNEY cache: the Three.js build,

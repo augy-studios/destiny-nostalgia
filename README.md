@@ -90,6 +90,11 @@ Doctrine as a game: the great wheel shows a truth with symbols missing, and the 
 room with the right one, sets lenses and sends the light there from the centre. Six beams. It plays
 alone, and as co-op for up to 3 with bots in empty seats. See `main-site/README.md`.
 
+**Hexahedron** (`/games/hexahedron`) is the tumbling cube room of the Prophecy dungeon as a
+game: the player gathers Light or Dark Motes for the wall the orb is on, cleanses it and
+steps on the middle plate, and the whole room turns. Six sides, then two Centurion Echoes.
+It plays alone, and as co-op for up to 3 with bots in empty seats. See `main-site/README.md`.
+
 **Fishing** (`/games/fishing`) is a relaxed extra that sits next to the games but
 is not one of them: no score, no leaderboard, no ranking, and nothing kept on
 the server unless you share a trip. Pick a pond (the game's own
