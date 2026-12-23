@@ -1493,8 +1493,18 @@ if (process.argv.includes("--with-site")) {
   assert.equal(arrivalAnnouncement("storm", true, false), "Sparks are flying here right now.");
   assert.equal(arrivalAnnouncement("rain"), "It's raining here right now.");
   assert.equal(weatherAnnouncement("rain", "storm", true), "Sparks are starting to fly.");
+  // In any other cave the weather is outside.
+  assert.equal(weatherAnnouncement("clouding", "rain", false, true), "It's starting to rain outside, and some of it's coming through the roof.");
+  assert.equal(weatherAnnouncement("rain", "storm", false, true), "A storm is rolling in outside the cave.");
+  assert.equal(weatherAnnouncement("storm", "rain", false, true), "The storm outside is passing. Just rain coming through the roof now.");
+  assert.equal(weatherAnnouncement("rain", "clearing", false, true), "The rain outside has stopped.");
+  assert.equal(weatherAnnouncement("clear", "clouding", false, true), null);
+  assert.equal(arrivalAnnouncement("rain", false, true), "It's raining outside right now, and some of it's coming through the roof.");
+  assert.equal(arrivalAnnouncement("storm", false, true), "There's a storm outside the cave right now.");
+  assert.equal(arrivalAnnouncement("clear", false, true), null);
   assert.equal(weatherAnnouncement("clear", "clouding", true), null);
   assert.equal(isUndergroundPond("well-of-infinitude"), true);
+  assert.equal(isUndergroundPond("sunken-lair"), true);
   assert.equal(isUndergroundPond("edz"), false);
   assert.equal(isUndergroundPond("nessus"), false, "the Cistern has a sky");
   for (const pond of PONDS) {
@@ -1516,6 +1526,7 @@ if (process.argv.includes("--with-site")) {
   }
   assert.equal(firstWeatherText("clear", "nessus"), "Clear skies");
   assert.equal(firstWeatherText("clear", "well-of-infinitude"), "Clear and calm");
+  assert.equal(firstWeatherText("clear", "sunken-lair"), "Clear and calm");
   assert.equal(firstWeatherText(undefined, "nessus"), undefined, "an older journal doesn't know");
 }
 { // the catch odds: clear exactly as before, rain and storms lean rarer, every total still 100%

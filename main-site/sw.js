@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v114";
+const VERSION = "destinycorridors-v115";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -268,6 +268,11 @@ const PRECACHE = [
   "/js/fishing/ponds/simulant-past-sky.js",
   "/js/fishing/ponds/simulant-past-trees.js",
   "/js/fishing/ponds/simulant-past-vex.js",
+  "/js/fishing/ponds/sunken-lair.js",
+  "/js/fishing/ponds/sunken-lair-camp.js",
+  "/js/fishing/ponds/sunken-lair-cave.js",
+  "/js/fishing/ponds/sunken-lair-look.js",
+  "/js/fishing/ponds/sunken-lair-sphere.js",
   "/js/fishing/ponds/selina-morass-parts.js",
   "/js/fishing/ponds/sinking-docks.js",
   "/js/fishing/ponds/sinking-docks-look.js",
@@ -279,6 +284,7 @@ const PRECACHE = [
   "/js/fishing/scene-gear.js",
   "/js/fishing/scene-parts.js",
   "/js/fishing/scene-banks.js",
+  "/js/fishing/scene-meadow.js",
   "/js/fishing/scene-mirror.js",
   "/js/fishing/scene-paintings.js",
   "/js/fishing/scene-rock-paint.js",
@@ -414,6 +420,7 @@ const PRECACHE = [
   "/images/fishing/pond-valley-eternity.webp",
   "/images/fishing/pond-midtown.webp",
   "/images/fishing/pond-simulant-past.webp",
+  "/images/fishing/pond-sunken-lair.webp",
   "/images/fishing/pond-sinking-docks.webp",
   "/images/fishing/pond-well-of-infinitude.webp",
   "/images/games/fishing.webp",

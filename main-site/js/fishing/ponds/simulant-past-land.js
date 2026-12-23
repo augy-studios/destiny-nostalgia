@@ -303,48 +303,6 @@ export function paintShore(random, tile, left, right, scale, step, fade) {
 /* Underfoot                                                            */
 /* ------------------------------------------------------------------ */
 
-// A square of dry ground in light grey: grains, crumbs and short straws lying every way,
-// to be coloured sand, straw or earth. It tiles.
-export function paintDryGround(random, tile, size) {
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const pen = canvas.getContext("2d");
-  const image = pen.createImageData(size, size);
-  const share = 256 / size;
-  for (let row = 0; row < size; row += 1) {
-    for (let column = 0; column < size; column += 1) {
-      const lumps = noiseAt(tile, column * share * 3 + 40, row * share * 3 + 90);
-      const grain = noiseAt(tile, column * share * 8 + 9, row * share * 8);
-      const level = 255 * Math.min(1, Math.max(0, 0.6 + 0.4 * (lumps - 0.5) + 0.36 * (grain - 0.5)));
-      const spot = (row * size + column) * 4;
-      image.data[spot] = level;
-      image.data[spot + 1] = level;
-      image.data[spot + 2] = level;
-      image.data[spot + 3] = 255;
-    }
-  }
-  pen.putImageData(image, 0, 0);
-  const scale = size / 100;
-  pen.lineCap = "round";
-  for (let straw = 0; straw < 1500; straw += 1) {
-    const across = random() * 100;
-    const along = random() * 100;
-    const turn = random() * 6.283;
-    const long = 1 + random() * 3.4;
-    let ink = "rgba(255, 255, 255, " + (0.2 + random() * 0.5).toFixed(2) + ")";
-    if (random() < 0.45) {
-      ink = "rgba(60, 60, 60, " + (0.2 + random() * 0.4).toFixed(2) + ")";
-    }
-    // Drawn again a tile away, so that it goes on over the edge.
-    for (const aside of [-100, 0, 100]) {
-      pen.setTransform(scale, 0, 0, scale, aside * scale, 0);
-      drawLine(pen, [[across, along], [across + Math.cos(turn) * long, Math.min(99.5, Math.max(0.5, along + Math.sin(turn) * long))]], 0.26 + random() * 0.3, ink);
-    }
-  }
-  return canvas;
-}
-
 // The bare earth you stand on: dark ground with roots over it and fallen pink petals,
 // which fades away toward its edges.
 export function paintRoots(random, tile, size) {

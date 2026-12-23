@@ -16,12 +16,13 @@
 // that beach curves away).
 
 import { cardGeometry } from "../scene-banks.js";
+import { addBankGround, addBladeGrass, bankTopAt } from "../scene-meadow.js";
 import { addMirror, paintMirror } from "../scene-mirror.js";
 import { addPicture, addShorePicture, makeDay, makeLevelShot, makeShownMaterial, textureFrom, waterDepthAt } from "../scene-paintings.js";
 import { countFor } from "../scene-parts.js";
 import { makeNoiseTile, noiseAt } from "../scene-rock-paint.js";
 import { smoothStep } from "../scene-terrain.js";
-import { PLANT_KINDS, paintDunes, paintDryGround, paintPlants, paintRoots, paintShore, paintWideDunes, shoreDepthAt, shoreFootAt } from "./simulant-past-land.js";
+import { PLANT_KINDS, paintDunes, paintPlants, paintRoots, paintShore, paintWideDunes, shoreDepthAt, shoreFootAt } from "./simulant-past-land.js";
 import { SHOT, addStars, paintPlain, paintSky } from "./simulant-past-sky.js";
 import { paintMiddleVex, paintVex } from "./simulant-past-vex.js";
 
@@ -29,19 +30,10 @@ import { paintMiddleVex, paintVex } from "./simulant-past-vex.js";
 /* Numbers                                                              */
 /* ------------------------------------------------------------------ */
 
-// The rim: how high it is, where it starts to rise and where it falls to the water, how
-// high the dunes at both ends are, and where those start and stop (metres).
-const RIM_TOP = 0.16;
-const RIM_INNER_Z = -2.75;
-const RIM_OUTER_Z = -4.72;
-const DUNE_TOP = 0.62;
-const DUNE_START_X = 7.3;
-const GROUND_END_X = 19;
-// Metres one copy of the ground's picture covers.
-const EARTH_TILE = 2.4;
+// The bank you stand on (see scene-meadow.js): a low rim that rises to dunes at both ends.
+const BANK = { top: 0.16, innerZ: -2.75, outerZ: -4.72, sideTop: 0.62, sideStartX: 7.3, endX: 19 };
 // The ground's colours, as shares: under the grass, and where the sand is bare.
-const STRAW = [0.98, 0.62, 0.17];
-const SAND = [0.92, 0.56, 0.33];
+const GROUND_LOOK = { grassy: [0.98, 0.62, 0.17], bare: [0.92, 0.56, 0.33], lumpScale: 3, lumpStrength: 0.4 };
 
 // How far out (metres) the sky is: past the lightning, but no further than the camera
 // can see.
@@ -123,61 +115,9 @@ function addPictures(THREE, context, day) {
 /* Underfoot                                                            */
 /* ------------------------------------------------------------------ */
 
-// How high the ground is at a place.
-function groundHeightAt(x, z) {
-  const rise = smoothStep(RIM_INNER_Z, RIM_INNER_Z - 0.55, z);
-  const aside = smoothStep(DUNE_START_X, DUNE_START_X + 2.4, Math.abs(x));
-  const top = RIM_TOP + (DUNE_TOP - RIM_TOP) * aside;
-  const inner = DUNE_TOP * 0.8 * aside;
-  const height = inner + (top - inner) * rise;
-  return height - 1.1 * smoothStep(RIM_OUTER_Z, RIM_OUTER_Z - 0.3, z);
-}
-
-// The ground: earth and sand, lumpy, with the low sun ahead on its far slopes and shade
-// on the side that faces the player.
-function addGround(THREE, context, day, tile) {
+// The bare earth with roots, lying on the ground.
+function addRoots(THREE, context, day, tile) {
   const { group, settings, random, quality } = context;
-  const columns = countFor(quality, 190, 130, 80);
-  const lines = [];
-  for (let line = 0; line <= 44; line += 1) {
-    lines.push(1.4 - (6.42 * line) / 44);
-  }
-  const positions = [];
-  const places = [];
-  const colours = [];
-  const indices = [];
-  for (let row = 0; row < lines.length; row += 1) {
-    const z = lines[row];
-    for (let column = 0; column <= columns; column += 1) {
-      const x = -GROUND_END_X + (2 * GROUND_END_X * column) / columns;
-      const lumps = (noiseAt(tile, x * 26 + 300, z * 26 + 300) - 0.5) * 0.045;
-      positions.push(x, groundHeightAt(x, z) + lumps * smoothStep(1.4, -1, z), z);
-      places.push(x / EARTH_TILE, z / EARTH_TILE);
-      // Sand is laid bare along the rim, and grass keeps the ground behind it darker.
-      const slope = groundHeightAt(x, z - 0.1) - groundHeightAt(x, z + 0.1);
-      const patch = noiseAt(tile, x * 9 + 40, z * 13 + 80);
-      const light = (1.02 + 0.5 * (patch - 0.5) + 0.12 * smoothStep(-3.2, -4.4, z)) * (1 - Math.max(0, Math.min(0.55, slope * 2.6)));
-      const bare = Math.max(smoothStep(-3.1, -3.9, z), smoothStep(0.44, 0.26, patch)) * (1 - 0.6 * smoothStep(6, 9, Math.abs(x)));
-      for (let channel = 0; channel < 3; channel += 1) {
-        colours.push(light * (STRAW[channel] + (SAND[channel] - STRAW[channel]) * bare));
-      }
-      if (row > 0 && column > 0) {
-        const corner = row * (columns + 1) + column;
-        const above = corner - columns - 1;
-        indices.push(above - 1, above, corner, above - 1, corner, corner - 1);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(places), 2));
-  geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colours), 3));
-  geometry.setIndex(indices);
-  const map = textureFrom(THREE, paintDryGround(random, tile, countFor(quality, 1024, 768, 512)), true, countFor(quality, 8, 4, 2));
-  const ground = new THREE.Mesh(geometry, makeShownMaterial(THREE, settings, day, 0, { map, vertexColors: true, side: THREE.DoubleSide }));
-  ground.name = "ground";
-  group.add(ground);
-  // The bare earth with roots, lying on it.
   const roots = new THREE.PlaneGeometry(5.6, 2.9);
   roots.rotateX(-Math.PI / 2);
   roots.translate(-0.4, 0.035, -1.55);
@@ -188,18 +128,6 @@ function addGround(THREE, context, day, tile) {
   group.add(earth);
 }
 
-// One leaning blade of golden grass from a root: three corners, dark at the foot.
-function pushBlade(random, root, tall, positions, colours) {
-  const turn = random() * 6.283;
-  const lean = (random() - 0.5) * tall * 1.1;
-  const wide = 0.004 + random() * 0.005 + tall * 0.012;
-  positions.push(root[0] - Math.cos(turn) * wide, root[1], root[2] - Math.sin(turn) * wide);
-  positions.push(root[0] + Math.cos(turn) * wide, root[1], root[2] + Math.sin(turn) * wide);
-  positions.push(root[0] + lean, root[1] + tall, root[2] + (random() - 0.5) * tall * 0.7);
-  const light = 0.62 + random() * 0.5;
-  colours.push(0.3, 0.15, 0.03, 0.3, 0.15, 0.03, 1.05 * light, 0.72 * light, 0.2 * light);
-}
-
 // How much grass grows at a place, 0 to 1: none on the bare earth, little on the rim.
 function grassShareAt(tile, x, z) {
   const patch = noiseAt(tile, x * 9 + 40, z * 13 + 80);
@@ -208,36 +136,6 @@ function grassShareAt(tile, x, z) {
   let share = smoothStep(0.1, 0.34, patch + 0.3 * aside) * smoothStep(0.75, 1.15, fromEarth);
   share *= 1 - 0.5 * smoothStep(-3.0, -3.7, z) * (1 - aside);
   return share;
-}
-
-// The grass itself: blade by blade, long at the sides and short where fish land.
-function addGrass(THREE, context, day, tile) {
-  const { group, settings, random, quality } = context;
-  const positions = [];
-  const colours = [];
-  const tufts = countFor(quality, 9000, 5000, 2000);
-  for (let tuft = 0; tuft < tufts; tuft += 1) {
-    const x = (random() * 2 - 1) * 12;
-    const z = -0.6 - random() * 4.1;
-    if (random() > grassShareAt(tile, x, z)) {
-      continue;
-    }
-    const aside = smoothStep(4.6, 8, Math.abs(x));
-    let tall = 0.07 + random() * 0.11 + aside * (0.08 + random() * 0.2);
-    if (z < -3 && aside < 0.4) {
-      tall *= 0.6;
-    }
-    const height = groundHeightAt(x, z) - 0.01;
-    for (let blade = 0; blade < 9; blade += 1) {
-      pushBlade(random, [x + (random() - 0.5) * 0.13, height, z + (random() - 0.5) * 0.1], tall * (0.6 + random() * 0.7), positions, colours);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colours), 3));
-  const grass = new THREE.Mesh(geometry, makeShownMaterial(THREE, settings, day, 0, { vertexColors: true, side: THREE.DoubleSide }));
-  grass.name = "grass";
-  group.add(grass);
 }
 
 // Pink flower spikes and dry stalks in the grass, in clumps: many to the sides, a few along the
@@ -262,7 +160,7 @@ function addPlants(THREE, context, day, tile) {
     if (z < -4.3) {
       tall *= 0.75;
     }
-    clumps.push({ x, y: groundHeightAt(x, z) - 0.02, z, half: tall * 0.55, tall, kind, tone: 0.66 + random() * 0.4 });
+    clumps.push({ x, y: bankTopAt(BANK, x, z) - 0.02, z, half: tall * 0.55, tall, kind, tone: 0.66 + random() * 0.4 });
   }
   clumps.sort((one, other) => {
     return one.z - other.z;
@@ -283,15 +181,21 @@ export function build(THREE, context) {
   const day = makeDay(THREE, HAZE_COLOUR);
   const mirror = addPictures(THREE, context, day);
   const tile = makeNoiseTile(random);
-  addGround(THREE, context, day, tile);
-  addGrass(THREE, context, day, tile);
+  addBankGround(THREE, context, day, tile, BANK, GROUND_LOOK);
+  addRoots(THREE, context, day, tile);
+  addBladeGrass(THREE, context, day, BANK, {
+    foot: [0.3, 0.15, 0.03], tip: [1.05, 0.72, 0.2], tufts: [9000, 5000, 2000],
+    shareAt(x, z) {
+      return grassShareAt(tile, x, z);
+    },
+  });
   addPlants(THREE, context, day, tile);
   const rainHaze = new THREE.Color(HAZE_COLOUR);
   const stormHaze = new THREE.Color(STORM_COLOUR);
 
   // A landed fish lies on the rim.
   extras.bankHeightAt = function bankHeightAt(x, z) {
-    return Math.max(0, groundHeightAt(x, z));
+    return Math.max(0, bankTopAt(BANK, x, z));
   };
   // Dry past the shore.
   extras.isDryAt = function isDryAt(x, z) {

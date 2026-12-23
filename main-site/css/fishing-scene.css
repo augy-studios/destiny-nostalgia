@@ -128,6 +128,14 @@
   --still-water-near: #5c9ca0;
 }
 
+.fishing-scene.fishing-still[data-pond="sunken-lair"] {
+  --still-mist: rgba(94, 108, 145, 0.45);
+  --still-shore: #4a2a1e;
+  --still-water-far: #5e6c91;
+  --still-water-mid: #3f5074;
+  --still-water-near: #23314e;
+}
+
 .fishing-still-bobber {
   position: absolute;
   left: calc(50% + var(--fishing-cast-across, 0) * 22%);

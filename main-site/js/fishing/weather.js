@@ -870,7 +870,8 @@ export function clearWeather(time, windBase) {
 // another, or null for a change not worth a word (the clouds gathering or
 // parting). Friendly and short; never on every roll of thunder.
 // At a pond with Vex weather (isVexWeather) milk drips instead of rain, from
-// the roof if it has one (isUnderground), and storms are electric.
+// the roof if it has one (isUnderground), and storms are electric. In any other cave
+// the rain and the storm are outside.
 export function weatherAnnouncement(fromPhase, toPhase, isVexWeather, isUnderground) {
   if (isVexWeather === true) {
     if (toPhase === "storm") {
@@ -890,6 +891,9 @@ export function weatherAnnouncement(fromPhase, toPhase, isVexWeather, isUndergro
     }
     return null;
   }
+  if (isUnderground === true) {
+    return caveWeatherAnnouncement(fromPhase, toPhase);
+  }
   if (toPhase === "storm") {
     return "A storm is rolling in.";
   }
@@ -906,6 +910,23 @@ export function weatherAnnouncement(fromPhase, toPhase, isVexWeather, isUndergro
   return null;
 }
 
+// weatherAnnouncement() for a cave with ordinary weather.
+function caveWeatherAnnouncement(fromPhase, toPhase) {
+  if (toPhase === "storm") {
+    return "A storm is rolling in outside the cave.";
+  }
+  if (fromPhase === "storm" && toPhase === "rain") {
+    return "The storm outside is passing. Just rain coming through the roof now.";
+  }
+  if (toPhase === "rain") {
+    return "It's starting to rain outside, and some of it's coming through the roof.";
+  }
+  if ((toPhase === "clearing" || toPhase === "clear") && (fromPhase === "rain" || fromPhase === "storm")) {
+    return "The rain outside has stopped.";
+  }
+  return null;
+}
+
 // What to tell screen readers about the weather somebody walks into at a
 // pond, or null when it is dry. The last two are as in weatherAnnouncement().
 export function arrivalAnnouncement(phase, isVexWeather, isUnderground) {
@@ -918,6 +939,15 @@ export function arrivalAnnouncement(phase, isVexWeather, isUnderground) {
         return "Vex milk's dripping from the roof right now.";
       }
       return "Vex milk's dripping from above right now.";
+    }
+    return null;
+  }
+  if (isUnderground === true) {
+    if (phase === "storm") {
+      return "There's a storm outside the cave right now.";
+    }
+    if (phase === "rain") {
+      return "It's raining outside right now, and some of it's coming through the roof.";
     }
     return null;
   }

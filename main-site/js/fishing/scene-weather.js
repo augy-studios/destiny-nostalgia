@@ -34,6 +34,10 @@
 // them, fewer of them, and they land with a white splash and a white blot.
 // There is no bolt there: the pond's own machines spark (scene-sparks.js).
 //
+// A roof (setRoof): in a cave with ordinary weather only a few drops drip on
+// you, and no bolt comes down. The pond shows the rain and the flash outside
+// itself. (Vex milk drips from the roof itself, so all of it still falls.)
+//
 // The water's own waves: by default the drops land on a flat pond at the
 // water level, inside the bank's oval. Pass the water's surface (scene-
 // water.js getSurfaceShader(): { glsl, uniforms }) to land them on exactly
@@ -84,6 +88,9 @@ const MILK_WIND_SHARE = 0.4;
 const MILK_SPLASH_SIZE = 1.5;
 const MILK_WHITE = [0.95, 1.0, 0.975];
 const MILK_BRIGHTNESS_TONE_MAPPED = 1.3;
+
+// How many of the drops come through a roof.
+const ROOF_DROP_SHARE = 0.05;
 
 // The bolt: its height before scaling, how far out it comes down (closer
 // for a near strike) and how far to the side. It comes down past the hills
@@ -744,6 +751,7 @@ export function createSceneWeather(THREE, scene, options) {
   scene.add(bolt);
   let boltSeed = null;
   let hasVexWeather = false;
+  let hasRoof = false;
 
   const rainGrey = new THREE.Color(RAIN_GREY[0], RAIN_GREY[1], RAIN_GREY[2]);
   const white = new THREE.Color(1, 1, 1);
@@ -832,6 +840,8 @@ export function createSceneWeather(THREE, scene, options) {
       let dropCount = DROP_COUNTS[quality];
       if (hasVexWeather) {
         dropCount = MILK_DROP_COUNTS[quality];
+      } else if (hasRoof) {
+        dropCount = Math.round(dropCount * ROOF_DROP_SHARE);
       }
       streakGeometry.instanceCount = dropCount;
       splashGeometry.instanceCount = Math.min(SPLASH_COUNTS[quality], dropCount);
@@ -869,7 +879,7 @@ export function createSceneWeather(THREE, scene, options) {
     }
     lightTheScene(frame, clamp(snapshot.cloudiness, 0, 1), wetness, clamp(snapshot.storminess, 0, 1), lit);
 
-    bolt.visible = Boolean(strike) && flash > 0.001 && !hasVexWeather;
+    bolt.visible = Boolean(strike) && flash > 0.001 && !hasVexWeather && !hasRoof;
     if (bolt.visible) {
       const placing = placeBolt(camera, strike);
       if (strike.seed !== boltSeed) {
@@ -962,6 +972,10 @@ export function createSceneWeather(THREE, scene, options) {
           wings[index].fromArray(deck.wings[index]);
         }
       }
+    },
+    // In a cave only a few raindrops come through the roof, and no bolt does.
+    setRoof(isUnderRoof) {
+      hasRoof = isUnderRoof === true;
     },
     // At a pond with Vex weather the rain is dripping Vex milk, and no bolt
     // comes down from the sky (the pond's own machines spark instead).

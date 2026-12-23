@@ -16,7 +16,7 @@
 // setFocusTier() (a shared Focused Fishing meter) already exist.
 
 import { TIMINGS } from "./rules.js";
-import { hasVexWeather, rarityById } from "./fish-data.js";
+import { hasVexWeather, isUndergroundPond, rarityById } from "./fish-data.js";
 import { buildFishModel, disposeObjectTree } from "./fish-models.js";
 import { buildPond, WATER_LEVEL } from "./scene-ponds.js";
 import { createAnglers } from "./scene-anglers.js";
@@ -844,6 +844,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     weatherLayer.setShoreSeed(shoreSeedFor(pond));
     weatherLayer.setDeck(pond.deck);
     weatherLayer.setVexWeather(hasVexWeather(pondId));
+    weatherLayer.setRoof(isUndergroundPond(pondId));
     pond.setFocusTier(state.focusTier);
     pond.setReducedMotion(state.isReduced);
     removeFish();

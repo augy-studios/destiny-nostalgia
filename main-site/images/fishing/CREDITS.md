@@ -20,6 +20,7 @@ Bungie, Inc. All rights reserved; used here in a non-commercial fan project.
 | `pond-valley-eternity.webp` | 960x540 | Destiny 2 screenshot on Destinypedia (`Dares_Valley.png`) | same |
 | `pond-midtown.webp` | 960x540 | Destiny 2 screenshot on Destinypedia (`Sevethscorpio_Midtown3.jpg`) | same |
 | `pond-simulant-past.webp` | 960x540 | Destiny 2 screenshot on Destinypedia (`Simulant_Past.jpg`) | same |
+| `pond-sunken-lair.webp` | 960x540 | Destiny 2 screenshot by gdnphotographer on Destinypedia (`Sunken_Lair,_Cosmodrome_0.png`), their mark kept | same |
 | `pond-well-of-infinitude.webp` | 960x540 | none: a screenshot of our own 3D pond | same |
 | `emote-fishing.webp` | 96x96 | the "Fishing" emote icon | screen header |
 | `ghost-angler.webp` | 320x320 | the Angler Shell Ghost screenshot, cropped to the shell | journal header |
