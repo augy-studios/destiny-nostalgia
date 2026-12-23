@@ -104,6 +104,14 @@
   --still-water-near: #5f7896;
 }
 
+.fishing-scene.fishing-still[data-pond="valley-eternity"] {
+  --still-mist: rgba(110, 158, 205, 0.55);
+  --still-shore: #cfe3f0;
+  --still-water-far: #4f86b6;
+  --still-water-mid: #2f78ac;
+  --still-water-near: #58a8d0;
+}
+
 .fishing-still-bobber {
   position: absolute;
   left: calc(50% + var(--fishing-cast-across, 0) * 22%);

@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v109";
+const VERSION = "destinycorridors-v110";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -255,6 +255,9 @@ const PRECACHE = [
   "/js/fishing/ponds/sanctified-mind-cliffs.js",
   "/js/fishing/ponds/sanctified-mind-look.js",
   "/js/fishing/ponds/sanctified-mind-machines.js",
+  "/js/fishing/ponds/valley-eternity.js",
+  "/js/fishing/ponds/valley-eternity-look.js",
+  "/js/fishing/ponds/valley-eternity-parts.js",
   "/js/fishing/ponds/selina-morass-parts.js",
   "/js/fishing/ponds/sinking-docks.js",
   "/js/fishing/ponds/sinking-docks-look.js",
@@ -397,6 +400,7 @@ const PRECACHE = [
   "/images/fishing/pond-forgotten-shore.webp",
   "/images/fishing/pond-selina-morass.webp",
   "/images/fishing/pond-sanctified-mind.webp",
+  "/images/fishing/pond-valley-eternity.webp",
   "/images/fishing/pond-sinking-docks.webp",
   "/images/fishing/pond-well-of-infinitude.webp",
   "/images/games/fishing.webp",

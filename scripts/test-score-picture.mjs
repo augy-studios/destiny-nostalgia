@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { scoreCard, tripCard } from "../main-site/api/_lib/score-cards.js";
 import { pictureSvg } from "../main-site/api/_lib/score-picture.js";
 import { readTrip } from "../main-site/js/fishing/trip.js";
+import { PONDS } from "../main-site/js/fishing/fish-data.js";
 import { getGame, listGames } from "../main-site/js/games/index.js";
 import soundtrack from "../main-site/js/games/soundtrack.js";
 import { newSeed } from "../main-site/js/engine/seed.js";
@@ -186,7 +187,9 @@ async function call(method, query) {
 await check("a bad id, a missing score and another method are refused", async () => {
   assert.equal((await call("GET", { id: "no" })).status, 400);
   assert.equal((await call("GET", {})).status, 400);
-  assert.equal((await call("GET", { trip: "1-zz-1-1-0.1.1o" })).status, 400);
+  // A trip code that names one pond more than there are.
+  const tooManyPonds = (2 ** PONDS.length).toString(36);
+  assert.equal((await call("GET", { trip: `1-${tooManyPonds}-1-1-0.1.1o` })).status, 400);
   assert.equal((await call("GET", { id: "Sndtrck" })).status, 404);
   assert.equal((await call("POST", { id: "Sndtrck" })).status, 405);
 });
