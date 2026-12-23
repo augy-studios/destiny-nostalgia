@@ -44,6 +44,10 @@ export const WEATHER_SHIFT = {
 // to 50% and Exotic from 0.5% to 1.1%.
 export const ACTIVITY_SHIFT = { uncommon: -500, rare: 250, legendary: 190, exotic: 60 };
 
+// While a pouka is close to the players at the Pouka Pond (pouka-visits.js), rarer fish
+// turn up a little more often, as much as they do in rain, which that pond never gets.
+export const POUKA_SHIFT = { uncommon: -300, rare: 200, legendary: 80, exotic: 20 };
+
 // At that pond the wait for a bite is this share of the usual one (2.4 to
 // 8.4 seconds instead of 4 to 14), so more fish come out in the same time.
 export const ACTIVITY_BITE_SCALE = 0.6;
@@ -53,8 +57,8 @@ const ODDS_TOTAL = 10000;
 // The four rarity chances (out of 10000, adding up to 10000) for a catch that
 // is Perfect or normal at a Focused Fishing tier, in some weather ("clear",
 // "rain" or "storm"; anything else counts as clear). isActive is true at a
-// pond with increased activity.
-export function rarityOdds({ isPerfect, focusTier, weather, isActive }) {
+// pond with increased activity, and isPoukaClose while a pouka is visiting.
+export function rarityOdds({ isPerfect, focusTier, weather, isActive, isPoukaClose }) {
   let base = RARITY_ODDS.normal;
   if (isPerfect) {
     base = RARITY_ODDS.perfect;
@@ -71,11 +75,15 @@ export function rarityOdds({ isPerfect, focusTier, weather, isActive }) {
   if (isActive === true) {
     activity = ACTIVITY_SHIFT;
   }
+  let pouka = { uncommon: 0, rare: 0, legendary: 0, exotic: 0 };
+  if (isPoukaClose === true) {
+    pouka = POUKA_SHIFT;
+  }
   return {
-    uncommon: base.uncommon + FOCUS_TIER_SHIFT.uncommon * tier + shift.uncommon + activity.uncommon,
-    rare: base.rare + shift.rare + activity.rare,
-    legendary: base.legendary + FOCUS_TIER_SHIFT.legendary * tier + shift.legendary + activity.legendary,
-    exotic: base.exotic + FOCUS_TIER_SHIFT.exotic * tier + shift.exotic + activity.exotic,
+    uncommon: base.uncommon + FOCUS_TIER_SHIFT.uncommon * tier + shift.uncommon + activity.uncommon + pouka.uncommon,
+    rare: base.rare + shift.rare + activity.rare + pouka.rare,
+    legendary: base.legendary + FOCUS_TIER_SHIFT.legendary * tier + shift.legendary + activity.legendary + pouka.legendary,
+    exotic: base.exotic + FOCUS_TIER_SHIFT.exotic * tier + shift.exotic + activity.exotic + pouka.exotic,
   };
 }
 
@@ -88,8 +96,8 @@ export function cleanCatchWeather(weather) {
 }
 
 // Picks a rarity id with one integer draw over 10000.
-export function rollRarity(random, { isPerfect, focusTier, weather, isActive }) {
-  const odds = rarityOdds({ isPerfect, focusTier, weather, isActive });
+export function rollRarity(random, { isPerfect, focusTier, weather, isActive, isPoukaClose }) {
+  const odds = rarityOdds({ isPerfect, focusTier, weather, isActive, isPoukaClose });
   const draw = Math.floor(random() * ODDS_TOTAL);
   let running = 0;
   for (const rarity of RARITIES) {
@@ -204,10 +212,11 @@ export function judgeHook(elapsedMilliseconds, hookWindowScale) {
 
 // Rolls a whole catch: rarity, then fish, then weight. weather ("clear",
 // "rain" or "storm", clear when left out) is what the sky was doing when
-// the fish was hooked, and isActive whether the pond had increased activity.
-export function rollCatch(random, { pondId, isPerfect, focusTier, weather, isActive }) {
+// the fish was hooked, isActive whether the pond had increased activity, and
+// isPoukaClose whether a pouka was visiting.
+export function rollCatch(random, { pondId, isPerfect, focusTier, weather, isActive, isPoukaClose }) {
   const catchWeather = cleanCatchWeather(weather);
-  const rarity = rollRarity(random, { isPerfect, focusTier, weather: catchWeather, isActive });
+  const rarity = rollRarity(random, { isPerfect, focusTier, weather: catchWeather, isActive, isPoukaClose });
   const fishId = rollFish(random, pondId, rarity);
   const weightKilograms = rollWeight(random, isPerfect);
   return {

@@ -21,6 +21,7 @@ import { tickOnClicks, vibrate } from "./haptics.js";
 import { createFishingMusic } from "./fishing-music.js";
 import { createFishingSounds, soundFiles } from "./fishing-sounds.js";
 import { createPondView } from "./pond-view.js";
+import { poukaVisitAt } from "./pouka-visits.js";
 import { createJournalView, firstWeatherText } from "./journal-view.js";
 import { saveScreenshot } from "./screenshot.js";
 import { createTripLog, readTrip, tripFishCount } from "./trip.js";
@@ -156,6 +157,10 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
   // Weather: the rain and storms at the pond being fished (weather.js), and
   // the function that unhooks it from the scene, sounds and session.
   let weather = null;
+  // Whether a pouka was visiting when that was last looked at.
+  let isPoukaClose = false;
+  // When the last visit the player was told of began.
+  let lastPoukaVisit = -Infinity;
   let disconnectWeather = null;
   // Water: the function that stops hearing the 3D view's splash moments,
   // and how heavy the fish now leaving the water is (0 to 1, for its sound).
@@ -418,12 +423,32 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     company.arrive(currentPondId);
   }
 
+  // Says so when a pouka comes close at the Pouka Pond, once a visit.
+  function followPouka() {
+    const now = sharedClock.now();
+    const since = poukaVisitAt(currentPondId, now);
+    if ((since !== null) !== isPoukaClose) {
+      isPoukaClose = since !== null;
+      callScene("refresh");
+    }
+    if (since === null || pondView === null) {
+      return;
+    }
+    // Two looks at one visit find the same start, give or take the clock being put right.
+    const start = now - since;
+    if (Math.abs(start - lastPoukaVisit) > 5000) {
+      lastPoukaVisit = start;
+      pondView.showPoukaVisit();
+    }
+  }
+
   // Weather: follows the pond's weather, the same for everybody there, and
   // ties it to the scene, the sounds, the session and the screen-reader news.
   // It rests while the tab is hidden.
   function startWeather(pondId) {
     stopWeather();
-    weather = createWeather({ pondId: pondId, clock: { now: sharedClock.now }, onChange: checkClock, debug: readWeatherDebug() });
+    isPoukaClose = false;
+    weather = createWeather({ pondId: pondId, clock: { now: sharedClock.now }, onChange: onWeatherTick, debug: readWeatherDebug() });
     disconnectWeather = connectWeather(weather, {
       session: session,
       sounds: sounds,
@@ -680,6 +705,12 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
   // Checks the time with the site, and then which pond is busy by it.
   function checkClock() {
     sharedClock.check().then(followActivity);
+  }
+
+  // What is looked at again every time the weather is.
+  function onWeatherTick() {
+    checkClock();
+    followPouka();
   }
 
   // Increased activity: checks which ponds have it now, tells whatever is on

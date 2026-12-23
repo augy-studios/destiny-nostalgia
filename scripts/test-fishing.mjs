@@ -11,7 +11,8 @@ import { activePondIds, isActivePond, nextActivityChange } from "../main-site/js
 import { FISH, ownFishRarity, fishById, fishForPond, fishForPondAndRarity, hasVexWeather, isIndoorPond, isUndergroundPond, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
 import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fishing/focus-meter.js";
 import { BADGES, JOURNAL_STORAGE_KEY, JOURNAL_WEATHER_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
-import { biteWeights, ACTIVITY_BITE_SCALE, ACTIVITY_SHIFT, FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
+import { VISIT_MILLISECONDS, poukaVisitAt } from "../main-site/js/fishing/pouka-visits.js";
+import { biteWeights, ACTIVITY_BITE_SCALE, ACTIVITY_SHIFT, FOCUS_TIER_SHIFT, POUKA_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
 import { catchWeatherText } from "../main-site/js/fishing/pond-view.js";
 import { firstWeatherText } from "../main-site/js/fishing/journal-view.js";
 import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing/session.js";
@@ -2027,6 +2028,56 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   for (const pondId of ["edz", "drowned-wishes", "forgotten-shore", "selina-morass", "simulant-past", "sunken-lair", "mothyards", "sanctified-mind"]) {
     assert.equal(waterLookFor(pondId).wall, null, pondId + " slopes into its water");
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* 13. The poukas' visits                                              */
+
+{
+  const start = Date.UTC(2026, 11, 1);
+  const day = 24 * 60 * 60 * 1000;
+  let visits = 0;
+  let close = 0;
+  let before = null;
+  for (let time = start; time < start + day; time += 1000) {
+    const since = poukaVisitAt("neomuna-pouka-pond", time);
+    if (since !== null) {
+      assert.ok(since >= 0 && since < VISIT_MILLISECONDS);
+      close += 1;
+      if (before === null) {
+        visits += 1;
+        assert.ok(since < 1000, "a visit starts at its start");
+      } else {
+        assert.ok(Math.abs(since - before - 1000) < 1e-6, "and runs through");
+      }
+    } else if (before !== null) {
+      assert.ok(before >= VISIT_MILLISECONDS - 1000, "to its end");
+    }
+    before = since;
+    assert.equal(poukaVisitAt("edz", time), null, "only where the poukas live");
+  }
+  assert.ok(visits > 340 && visits < 520, "a visit every few minutes, by chance: " + visits);
+  assert.ok(close / 86400 > 0.11 && close / 86400 < 0.19, "for a small part of the time");
+  assert.equal(poukaVisitAt("neomuna-pouka-pond", start + 5000), poukaVisitAt("neomuna-pouka-pond", start + 5000), "the same for everybody");
+
+  // Rarer fish bite a little more often, and the odds still add up.
+  assert.equal(Object.values(POUKA_SHIFT).reduce((sum, part) => { return sum + part; }, 0), 0);
+  for (const isPerfect of [false, true]) {
+    for (const focusTier of [0, 5]) {
+      for (const isActive of [false, true]) {
+        const usual = rarityOdds({ isPerfect, focusTier, isActive });
+        const visited = rarityOdds({ isPerfect, focusTier, isActive, isPoukaClose: true });
+        assert.deepEqual(rarityOdds({ isPerfect, focusTier, isActive, isPoukaClose: false }), usual);
+        assert.ok(visited.uncommon < usual.uncommon && visited.uncommon > 0);
+        assert.ok(visited.rare > usual.rare && visited.legendary > usual.legendary && visited.exotic > usual.exotic);
+        assert.equal(Object.values(visited).reduce((sum, part) => { return sum + part; }, 0), 10000);
+      }
+    }
+  }
+  // The same dice give a rarer fish with a pouka there than without.
+  const pastUncommon = () => { return 0.54; };
+  assert.equal(rollCatch(pastUncommon, { pondId: "neomuna-pouka-pond", isPerfect: false, focusTier: 0 }).rarity, "uncommon");
+  assert.equal(rollCatch(pastUncommon, { pondId: "neomuna-pouka-pond", isPerfect: false, focusTier: 0, isPoukaClose: true }).rarity, "rare");
 }
 
 console.log("fishing: ok");

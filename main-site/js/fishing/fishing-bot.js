@@ -2,6 +2,7 @@
 // rules and odds as a player (rules.js), and now and then misses a bite.
 
 import { isActivePond } from "./activity.js";
+import { poukaVisitAt } from "./pouka-visits.js";
 import { rollBiteDelay, rollCatch, TIMINGS } from "./rules.js";
 import { placeX } from "./shore-places.js";
 
@@ -65,7 +66,8 @@ export function startFishingBot({ place, pondId, onAction, getWeather, random = 
   }
   function hook(isPerfect) {
     onAction({ kind: "hook", isPerfect });
-    const caught = rollCatch(random, { pondId, isPerfect, focusTier: 0, weather: getWeather(), isActive: isActive() });
+    const isPoukaClose = poukaVisitAt(pondId, wallClock()) !== null;
+    const caught = rollCatch(random, { pondId, isPerfect, focusTier: 0, weather: getWeather(), isActive: isActive(), isPoukaClose });
     after(TIMINGS.landingMilliseconds, () => {
       onAction({ kind: "land", fishId: caught.fishId, weightKilograms: caught.weightKilograms, isPerfect });
       after(between(PICKUP_MILLISECONDS), pickUp);

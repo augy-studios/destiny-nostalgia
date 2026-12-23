@@ -9,6 +9,8 @@ import { readDisplayName } from "../main-site/js/display-names.js";
 import { cleanName } from "../main-site/api/_lib/names.js";
 import { fishById } from "../main-site/js/fishing/fish-data.js";
 import { startFishingBot } from "../main-site/js/fishing/fishing-bot.js";
+import { poukaVisitAt } from "../main-site/js/fishing/pouka-visits.js";
+import { isActivePond } from "../main-site/js/fishing/activity.js";
 import { readLiveMessage, writeLiveMessage } from "../main-site/js/fishing/live-pond.js";
 import { createPartyShore, HOST_LOST_MILLISECONDS, RETURN_MILLISECONDS } from "../main-site/js/fishing/party-shore.js";
 import { readAction, readMe, readWho, writeAction, writeMe, writeWho } from "../main-site/js/fishing/party-wire.js";
@@ -90,6 +92,29 @@ assert.equal(readLiveMessage(writeLiveMessage({ ...land, name: null })).name, nu
   actions.length = 0;
   pass(60000);
   assert.equal(actions.length, 0);
+}
+
+// A bot at the Pouka Pond gets the players' odds while a pouka is there.
+{
+  let visitTime = Date.UTC(2026, 11, 1);
+  while (poukaVisitAt("neomuna-pouka-pond", visitTime) === null) {
+    visitTime += 1000;
+  }
+  let quietTime = visitTime;
+  while (poukaVisitAt("neomuna-pouka-pond", quietTime) !== null) {
+    quietTime += 1000;
+  }
+  const rarities = [quietTime, visitTime].map((time) => {
+    const caught = [];
+    const bot = startFishingBot({ place: 1, pondId: "neomuna-pouka-pond", random: () => { return 0.54; }, wallClock: () => { return time; }, getWeather: () => { return "clear"; }, onAction: (action) => { caught.push(action); } });
+    pass(60000);
+    bot.stop();
+    return fishById(caught.find((action) => { return action.kind === "land"; }).fishId).rarity;
+  });
+  assert.equal(rarities[1], "rare", "with a pouka there the same dice give a rarer fish");
+  if (!isActivePond("neomuna-pouka-pond", quietTime)) {
+    assert.equal(rarities[0], "uncommon");
+  }
 }
 
 /* A party ------------------------------------------------------------- */

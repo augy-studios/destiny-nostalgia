@@ -574,6 +574,9 @@ export function createPondView(element, { session, journal, getScene, options, g
     if (weatherText !== "") {
       tagsMarkup = tagsMarkup + `<span class="fishing-tag fishing-tag-weather" data-weather="${escapeHtml(record.weather)}">${escapeHtml(weatherText)}</span>`;
     }
+    if (record.isPoukaClose) {
+      tagsMarkup = tagsMarkup + `<span class="fishing-tag">A Pouka was watching</span>`;
+    }
     if (result.isFirst) {
       tagsMarkup = tagsMarkup + `<span class="fishing-tag fishing-tag-new">New!</span>`;
     } else if (result.isNewHeaviest) {
@@ -685,6 +688,11 @@ export function createPondView(element, { session, journal, getScene, options, g
   // Says that somebody else has come to the pond.
   function showArrival(playerName) {
     addToFeed(playerName + " is nearby.", null);
+  }
+
+  // Says that a pouka has come close (pouka-visits.js).
+  function showPoukaVisit() {
+    addToFeed("A Pouka's come to say hello! Rarer fish bite a little more often while it's close.", null);
   }
 
   // Adds a line to the feed for a while. glow colours its edge (null for the
@@ -1203,6 +1211,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     },
     showPartyCatch: showPartyCatch,
     showArrival: showArrival,
+    showPoukaVisit: showPoukaVisit,
     destroy: destroy
   };
 }

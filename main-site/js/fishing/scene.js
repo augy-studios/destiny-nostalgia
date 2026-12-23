@@ -443,6 +443,7 @@ export async function createPondScene(container, options) {
     fishScreenPoint: forward("fishScreenPoint"),
     setFocusTier: forward("setFocusTier"),
     showDistantSplash: forward("showDistantSplash"),
+    refresh: forward("refresh"),
     getCastTarget: forward("getCastTarget"),
     setPlace: forward("setPlace"),
     setOthers: forward("setOthers"),
@@ -1684,6 +1685,10 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       anglers.play(id, message);
       wake(3);
     },
+    // Something in the pond has changed: with reduced motion it is only drawn when told so.
+    refresh() {
+      wake(0.2);
+    },
     // Party hook: someone else's catch splashes somewhere far out on the pond.
     showDistantSplash() {
       const area = state.pond.bobberArea;
@@ -1904,6 +1909,8 @@ function createStillView(container, settings, startPondId) {
     },
     // No fish shadows in the still view.
     setFocusTier() {},
+    // Nothing in the still view changes by itself.
+    refresh() {},
     // No far-off splashes in the still view.
     showDistantSplash() {},
     // The still view shows nobody else, but the others can see this player:

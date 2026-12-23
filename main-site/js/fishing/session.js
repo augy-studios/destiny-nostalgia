@@ -4,6 +4,7 @@
 // random source are handed in, so tests (and a later party layer) can drive it.
 
 import { isActivePond } from "./activity.js";
+import { poukaVisitAt } from "./pouka-visits.js";
 import { createFocusMeter } from "./focus-meter.js";
 import { pondById } from "./fish-data.js";
 import { cleanCatchWeather, judgeHook, rollBiteDelay, rollCatch, TIMINGS } from "./rules.js";
@@ -398,12 +399,14 @@ export class FishingSession {
     const isPerfect = verdict === "perfect";
     this.changeState("hooked");
     this.emit("hook", { quality: verdict, reactionMilliseconds: Math.max(0, elapsed) });
+    const isPoukaClose = poukaVisitAt(this.pondId, this.wallClock()) !== null;
     const rolled = rollCatch(this.random, {
       pondId: this.pondId,
       isPerfect,
       focusTier: this.focusMeter.getTier(),
       weather: this.weather,
       isActive: this.isActivePond(),
+      isPoukaClose,
     });
     const catchRecord = {
       fishId: rolled.fishId,
@@ -413,6 +416,7 @@ export class FishingSession {
       isLarge: rolled.isLarge,
       isPerfect: rolled.isPerfect,
       weather: rolled.weather,
+      isPoukaClose,
       caughtAt: this.wallClock(),
     };
     this.landedCatch = catchRecord;
