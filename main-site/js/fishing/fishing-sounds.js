@@ -225,6 +225,23 @@ export const WAVE_SOUND = {
   tallBoost: 0.45
 };
 
+// A wave hitting a wall: the thump, the water going up, and what comes down
+// after it. The levels are at full power.
+//   thumpLevel, thumpCutoff   a low, dull blow
+//   splashLevel, splashRate   the big splash from splash.mp3, slowed down
+//   fallLevel, fallDelaySeconds   the water pattering down, and when it starts
+//   dropPower, dropLevel      from this power on, single drops land close by
+const WALL_SOUND = {
+  thumpLevel: 0.26,
+  thumpCutoff: 190,
+  splashLevel: 0.3,
+  splashRate: 0.72,
+  fallLevel: 0.03,
+  fallDelaySeconds: 0.75,
+  dropPower: 0.5,
+  dropLevel: 0.24
+};
+
 // Thunder, as uwuStack has it: the loudest a near roll gets, and how long
 // after a lightning flash it arrives (more the further off the strike).
 export const THUNDER_GAIN = 0.5;
@@ -238,6 +255,7 @@ export const THUNDER_DELAY_SPREAD_MILLISECONDS = 2800;
 //   perfect   true for a Perfect Catch (hooked)
 //   reducedMotion  true when the fish doesn't flop (fish-lands)
 //   strength  0 to 1, how big the wave is (wave-breaks)
+//   wallPower 0 to 1, how hard it hits a wall, if there is one (wave-breaks)
 export const WATER_EVENTS = [
   "lure-lands",
   "bobber-bob",
@@ -1500,6 +1518,11 @@ export function createFishingSounds(options) {
   // drains back. It plays through the pond's own water, so it gets the
   // Cistern's echo and the rain's easing, and stops with the pond.
   function soundWaveBreaks(voice, details) {
+    const wallPower = clampNumber(details.wallPower, 0, 1, 0);
+    if (wallPower > 0) {
+      soundWallWave(voice, details, wallPower);
+      return;
+    }
     const pond = ambience.recipe.wave;
     const strength = clampNumber(details.strength, 0, 1, 0.5);
     const rain = 1 - WAVE_SOUND.rainQuieten * wantedWeather.rainLevel;
@@ -1520,6 +1543,30 @@ export function createFishingSounds(options) {
       playCut(voice, "splash", SPLASH_CUTS.crown, { rate: rate, level: WAVE_SOUND.slapLevel * strength * scale, destination: dull, fadeSeconds: 0.12 });
     }
     burst(voice, at + WAVE_SOUND.hissDelaySeconds, { level: WAVE_SOUND.hissLevel * scale, decay: 0.22, attack: 0.6, type: "bandpass", frequency: 2600 * pond.rate, q: 0.6, offset: 0, destination: destination });
+  }
+
+  // A wave hitting a wall in rough weather: a dull thump, the water thrown up,
+  // then the patter of it coming down, and near the end a few drops by the
+  // player. Like the beach's waves, it plays through the pond's own water.
+  function soundWallWave(voice, details, power) {
+    const pond = ambience.recipe.wave;
+    const at = context.currentTime;
+    const loud = pond.level * (0.25 + 0.75 * power);
+    const placed = placedDestination(voice, details, ambience.input);
+    const destination = makeFilter(voice, "lowpass", Math.min(12000, pond.cutoff * (0.9 + power)), 0.7, placed);
+    burst(voice, at, { level: WALL_SOUND.thumpLevel * loud * power, decay: 0.3, attack: 0.02, type: "lowpass", frequency: WALL_SOUND.thumpCutoff, q: 0.8, kind: "brown", offset: 0, destination: destination });
+    const rate = (WALL_SOUND.splashRate + 0.25 * (1 - power)) * pond.rate * jitter(0.08);
+    if (!playCut(voice, "splash", SPLASH_CUTS.whole, { rate: rate, level: WALL_SOUND.splashLevel * loud, destination: destination, fadeSeconds: 0.3 })) {
+      synthSplash(voice, 0.4 + 0.5 * power, destination);
+    }
+    burst(voice, at + WALL_SOUND.fallDelaySeconds * (0.5 + 0.5 * power), { level: WALL_SOUND.fallLevel * loud * power, decay: 0.5, attack: 0.25, type: "bandpass", frequency: 3200 * pond.rate, q: 0.5, offset: 0, destination: destination });
+    if (power < WALL_SOUND.dropPower) {
+      return;
+    }
+    const drops = 2 + Math.round((power - WALL_SOUND.dropPower) * 6);
+    for (let index = 0; index < drops; index += 1) {
+      playDrop(voice, 0.7 + index * 0.13 + Math.random() * 0.1, randomBetween(0.9, 1.4), WALL_SOUND.dropLevel * power, destination);
+    }
   }
 
   // Each water moment's sound, and whether it's quiet (skipped when too

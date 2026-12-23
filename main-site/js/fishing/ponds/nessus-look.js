@@ -1,5 +1,8 @@
 // Fishing: how the Cistern looks and sounds (see ponds/looks.js). Nessus: a
 // lake of lilac-grey Vex milk under a colossal pale tower and an emerald sky.
+
+import { RAFT_WALL } from "./raft-edge.js";
+
 export const nessusLook = {
   scene: {
     // Looks up a little more than elsewhere, for the tower.
@@ -32,6 +35,8 @@ export const nessusLook = {
     shoreColour: "#8fa89c", shoreHeight: 5, shoreAmount: 0.22,
     swell: [[1.0, 0.2, 3.4, 0.008], [0.4, -0.9, 2.2, 0.006], [-0.5, 0.85, 1.4, 0.004]],
     chop: 0.009, clarity: 0.45, foamAmount: 0.9, shoreWave: [5.8, 0.036, 0.46, 3.0],
+    // The edge you stand on is a straight drop (scene-wall.js).
+    wall: RAFT_WALL,
     glowColour: "#c8cfdc", glowAmount: 0.16, sheenColour: "#eef2f6", sheenAmount: 0.18,
     scumColour: "#3a4020", scumAmount: 0, arcColour: "#e6fffa", arcAmount: 0.42,
   },

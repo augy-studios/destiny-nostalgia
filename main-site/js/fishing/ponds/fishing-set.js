@@ -11,10 +11,9 @@ import { WATER_LEVEL, smoothStep } from "../scene-terrain.js";
 import { countFor } from "../scene-parts.js";
 import { joinGeometries, taperedTube } from "../scene-plants.js";
 import { seededRandom } from "../fish-models.js";
+import { RAFT_EDGE } from "./raft-edge.js";
 
 const FULL_TURN = Math.PI * 2;
-// The raft's inner edge, left half (x, z); the right half mirrors it.
-const RAFT_EDGE = [[-6.9, -11.4], [-6.3, -9.8], [-6.1, -8.0], [-6.1, -6.6], [-5.7, -5.5], [-4.8, -4.85], [-2.7, -4.5], [0, -4.45]];
 // The planks fan out from here.
 const FAN_CENTRE = [0, -15];
 // The ring of floats: its middle and its radius.

@@ -28,6 +28,8 @@ export const boundlessHorizonLook = {
     glint: 0.9, shoreHeight: 70, shoreAmount: 0.75,
     swell: [[1.0, 0.2, 3.4, 0.008], [0.4, -0.9, 2.2, 0.006], [-0.5, 0.85, 1.4, 0.004]],
     chop: 0.009, clarity: 0.6, foamAmount: 0.9, shoreWave: [5.8, 0.036, 0.46, 3.0],
+    // The edge you stand on is a straight drop (scene-wall.js).
+    wall: { line: [[-13, -4.93], [13, -4.93]], top: 0.16 },
     glowColour: "#d8fff0", glowAmount: 0.1, sheenColour: "#ffffff", sheenAmount: 0.25,
     scumColour: "#3a4020", scumAmount: 0, arcColour: "#e6fffa", arcAmount: 0,
   },

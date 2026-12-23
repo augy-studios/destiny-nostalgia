@@ -27,6 +27,8 @@ export const theFarmLook = {
     glint: 0.25, shoreHeight: 24, shoreAmount: 0.5,
     swell: [[0.8, 0.6, 4.6, 0.004], [0.35, 0.95, 2.6, 0.003], [-0.5, 0.85, 1.4, 0.002]],
     chop: 0.01, clarity: 0.45, foamAmount: 0.03, shoreWave: [5.4, 0.008, 0.3, 2.2],
+    // The edge you stand on is a straight drop (scene-wall.js).
+    wall: { line: [[-10.6, -9.28], [-5.86, -9.28], [-5.86, -4.6], [6.28, -4.6]], top: 0.16 },
     glowColour: "#000000", glowAmount: 0, sheenColour: "#ffd8a8", sheenAmount: 0.06,
     scumColour: "#4c4a24", scumAmount: 0, arcColour: "#ffffff", arcAmount: 0,
   },

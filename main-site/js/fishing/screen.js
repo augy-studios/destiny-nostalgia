@@ -323,6 +323,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     }
     if (event.name === "wave-breaks") {
       details.strength = event.strength;
+      details.wallPower = event.wallPower;
     }
     sounds.handleWaterEvent(event.name, details);
   }

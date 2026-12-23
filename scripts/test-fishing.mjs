@@ -21,6 +21,8 @@ import { BEACH_LENGTH, BEACH_RISE, SHELF_DROP, SHORE_GLSL, beachHeight, nearLine
 import { NEW_TRIP_AFTER_MILLISECONDS, createTripLog, readTrip, tripCode, tripFishCount, tripPlaceInSentence, tripPlaceText, tripText, tripTimeText } from "../main-site/js/fishing/trip.js";
 import { WATER_LEVEL, makeHeightField } from "../main-site/js/fishing/scene-terrain.js";
 import { WATER_EVENTS as SCENE_EVENTS, WATER_LOOKS, createWater, onWaterEvent, waterLookFor } from "../main-site/js/fishing/scene-water.js";
+import { WALL_PERIOD, WALL_POINTS, wallBeat, wallDistance, wallRoughness, wallWaveHeight, wallWaves, wallWaveSize } from "../main-site/js/fishing/scene-wall.js";
+import { placesAlong } from "../main-site/js/fishing/scene-wall-splash.js";
 import { createSharedClock } from "../main-site/js/fishing/shared-clock.js";
 import timeHandler from "../main-site/api/now.js";
 import { BLOCK_MILLISECONDS, BLOCK_START_MILLISECONDS, FLASH_MILLISECONDS, RAIN_WETNESS, WEATHER_DEBUG_STORAGE_KEY, WEATHER_TIMING, arrivalAnnouncement, connectWeather, createWeather, flashOf, makePondWeatherPlan, makeWeatherPlan, readWeatherDebug, spellAt, strikesBetween, thunderBetween, weatherAnnouncement, weatherAt, weatherSoundLevels, weatherTimingFor } from "../main-site/js/fishing/weather.js";
@@ -1919,6 +1921,61 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   // more Perfect Catches than fish, and plain nonsense.
   for (const bad of ["", "2-1-1-0-0.1.1o", "1-0-1-0-0.1.1o", "1-1-1-0", "1-1-1-0-zz.1.1o", "1-1-1-0-0.1.1o-0.1.1o", "1-1-1-0-0.1.9", "1-1-1-0-0.1.6z", "1-1-1-0-0.0.1o", "1-1-1-2-0.1.1o", "1-1-1-0-0.1", "1-1-1-0-0.1.1o.1", "1-01-1-0-0.1.1o", "<b>", null, undefined, ["1"], "1".repeat(1500)]) {
     assert.equal(readTrip(bad), null, String(bad));
+  }
+}
+
+// ------------------------- rough water against a wall (scene-wall.js)
+{
+  assert.equal(wallRoughness(1), 0, "calm water has no waves at a wall");
+  assert.ok(wallRoughness(1.5) > 0, "rain has some");
+  assert.equal(wallRoughness(9), 1);
+  for (let index = 0; index < 200; index += 1) {
+    const size = wallWaveSize(index, 3);
+    assert.ok(size >= 0.35 && size <= 1);
+  }
+  // A wave comes in to the wall, hits it as the next beat starts, and goes back out smaller.
+  const seed = 2;
+  let lastDistance = Infinity;
+  for (const since of [0.5, 0.7, 0.9, 0.99]) {
+    const wave = wallWaves(wallBeat((4 + since) * WALL_PERIOD), 1, seed);
+    assert.ok(wave[0] < lastDistance, "it comes closer");
+    lastDistance = wave[0];
+  }
+  const landing = wallWaves(wallBeat(5 * WALL_PERIOD - 0.01), 1, seed);
+  const leaving = wallWaves(wallBeat(5 * WALL_PERIOD + 0.01), 1, seed);
+  assert.ok(landing[0] < 0.05 && leaving[2] < 0.05, "both at the wall when it hits");
+  const later = wallWaves(wallBeat(5.13 * WALL_PERIOD), 1, seed);
+  assert.ok(later[3] > 0 && later[3] < landing[1] * 0.6, "only part of it goes back");
+  // Nothing jumps: not as it hits, nor past an open end of the wall.
+  const sample = [[-5, -4], [5, -4]];
+  assert.ok(Math.abs(wallWaveHeight(1, -4.5, sample, landing) - wallWaveHeight(1, -4.5, sample, leaving)) < 0.02, "the water doesn't drop as it hits");
+  for (const x of [5.2, 5.8, 6.4, 7]) {
+    assert.ok(Math.abs(wallWaveHeight(x, -4.01, sample, landing) - wallWaveHeight(x, -3.99, sample, landing)) < 0.01, "nor past the end");
+  }
+  assert.equal(wallWaveHeight(6.6, -4.2, sample, landing), 0, "where it dies down");
+  assert.ok(wallWaves(wallBeat(5.4 * WALL_PERIOD), 1, seed)[2] > leaving[2], "which moves out");
+
+  const walled = PONDS.filter((pond) => { return PLACE_LOOKS[pond.id] !== undefined && waterLookFor(pond.id).wall !== null; });
+  assert.ok(walled.length >= 8, "the docks, quays, kerbs and rafts have a wall");
+  for (const pond of walled) {
+    const { line, top } = waterLookFor(pond.id).wall;
+    assert.ok(line.length >= 2 && line.length <= WALL_POINTS, pond.id + "'s wall fits the shader");
+    assert.ok(top > WATER_LEVEL && top < 0.6, pond.id + "'s wall is over the water and under the player's eyes");
+    assert.ok(wallDistance(0, -20, line) > 0, pond.id + "'s water is in front of its wall");
+    // Everybody stands behind it.
+    for (const x of [0, 1.2, -1.2, 2.4, -2.4, 3.6, -3.6, 4.8]) {
+      assert.ok(wallDistance(x, 0.2, line) < 0, pond.id + " has the player at " + x + " behind its wall");
+      assert.equal(wallWaveHeight(x, 0.2, line, [0, 0.3, 0, 0.2]), 0, "no wave where they stand");
+    }
+    const places = placesAlong(line, 0.1);
+    assert.ok(places[0].height === 0 && places[places.length - 1].height === 0, "a splash dies down at the ends");
+    for (const place of places) {
+      assert.ok(Math.abs(Math.hypot(place.outX, place.outZ) - 1) < 0.01 && Number.isFinite(place.height), "each part knows which way is out");
+      assert.ok(wallDistance(place.x + place.outX * 0.3, place.z + place.outZ * 0.3, line) > 0, pond.id + " throws outward to the water");
+    }
+  }
+  for (const pondId of ["edz", "drowned-wishes", "forgotten-shore", "selina-morass", "simulant-past", "sunken-lair", "mothyards", "sanctified-mind"]) {
+    assert.equal(waterLookFor(pondId).wall, null, pondId + " slopes into its water");
   }
 }
 

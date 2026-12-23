@@ -25,6 +25,8 @@ export const midtownLook = {
     glint: 0.25, shoreHeight: 24, shoreAmount: 0.7,
     swell: [[0.8, 0.6, 5.0, 0.006], [0.35, 0.95, 2.9, 0.004], [-0.5, 0.85, 1.6, 0.002]],
     chop: 0.01, clarity: 0.3, foamAmount: 0.05, shoreWave: [4.6, 0.014, 0.35, 2.6],
+    // The edge you stand on is a straight drop (scene-wall.js).
+    wall: { line: [[-13, -4.93], [13, -4.93]], top: 0.16 },
     glowColour: "#000000", glowAmount: 0, sheenColour: "#8c6a70", sheenAmount: 0.06,
     scumColour: "#4c5a3c", scumAmount: 0, arcColour: "#ffffff", arcAmount: 0,
   },

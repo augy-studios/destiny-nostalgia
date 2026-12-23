@@ -1,5 +1,8 @@
 // Fishing: how the Miasma looks and sounds (see ponds/looks.js). Savathûn's
 // Throne World: a dim swamp lake in brown-green mist, under a white-green glow.
+
+import { RAFT_WALL } from "./raft-edge.js";
+
 export const throneWorldLook = {
   scene: {
     seed: 37, cameraPitch: -0.12, fishBankZ: -3.6, hasGrass: false,
@@ -29,6 +32,8 @@ export const throneWorldLook = {
     shoreColour: "#2c3119", shoreHeight: 6, shoreAmount: 0.5,
     swell: [[1.0, 0.1, 5.0, 0.003], [0.3, -0.95, 3.0, 0.002], [-0.6, 0.8, 1.9, 0.0015]],
     chop: 0.003, clarity: 1.8, foamAmount: 0.12, shoreWave: [6.5, 0.016, 0.3, 2.0],
+    // The edge you stand on is a straight drop (scene-wall.js).
+    wall: RAFT_WALL,
     glowColour: "#000000", glowAmount: 0, sheenColour: "#5c5a36", sheenAmount: 0.4,
     scumColour: "#5d4f22", scumAmount: 0, arcColour: "#ffffff", arcAmount: 0,
   },

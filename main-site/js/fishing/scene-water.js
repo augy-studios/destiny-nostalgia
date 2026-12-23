@@ -18,6 +18,10 @@
 // with foam on them (scene-shore.js). In front of the camera the water is
 // drawn as a thin sheet lying on the beach, cut off at its ragged wet edge.
 //
+// A wall: at a dock or a quay there's no beach to run up, so rough water rolls
+// against the wall, bounces off it (scene-wall.js) and is thrown up
+// (scene-wall-splash.js).
+//
 // Rain: every drop draws its own ring where it lands (scene-weather.js).
 // Past the drops, setRainLevel(0 to 1) stipples the far water in the shader.
 //
@@ -29,6 +33,9 @@
 //   ripple(position, options)     a ring only ({ strength, size } or a number)
 //   setRainLevel(level)           0 dry to 1 a downpour
 //   setWeather({ wetness, storm, gust, flash, flashNear })
+//   setWind(x, z)                 metres a second, for the water off a wall
+//   lendWallWaves(scenery)        for scenery that rides the waves at a wall
+//   setWatched(spot)              { x, z } to keep in sight past that water
 //   setPondLook(look)             colours, waves, clarity... (WATER_LOOKS)
 //   setFishShadows(list)          up to FISH_SHADOW_SLOTS { x, z, size, angle }
 //   setQuality("high" | "medium" | "low")
@@ -44,7 +51,7 @@
 // Water events, for the sound layer: onWaterEvent(listener) calls
 // listener(event) for every splash moment and returns a function that stops
 // listening. event = { name, x, y, z, strength, size, distance, pan,
-// isPerfect, isReduced }, where distance is metres from the camera and pan
+// isPerfect, isReduced, wallPower }, where distance is metres from the camera and pan
 // runs -1 (left of the view) to 1 (right). Names (WATER_EVENTS):
 //   "lure-lands"         the bobber or lure drops onto the water after a cast
 //   "bobber-bob"         the resting bobber bobs and sends out a faint ring
@@ -53,7 +60,8 @@
 //   "fish-leaves-water"  the caught fish jumps out of the water
 //   "fish-lands"         the fish drops onto the bank, shaking off drops
 //   "wave-breaks"        a small wave reaches the beach in front of the camera
-//                        and runs up it (strength is how big it is)
+//                        and runs up it (strength is how big it is), or hits
+//                        the wall (wallPower is how hard, 0 to 1)
 // Rain and someone else's far-off splash send no event.
 //
 // Only names from the vendored Three.js build are used (see
@@ -61,6 +69,8 @@
 
 import { PLACE_LOOKS } from "./ponds/looks.js";
 import { SHORE_GLSL, lakeOutline, nearLineAt, shoreBeat, shoreCrestScale, shoreInward, shoreWaveSize } from "./scene-shore.js";
+import { WALL_GLSL, wallBeat, wallRoughness, wallUniforms, wallWaveHeight, wallWaveSize, wallWaves } from "./scene-wall.js";
+import { createWallSplash } from "./scene-wall-splash.js";
 
 /* ------------------------------------------------------------------ */
 /* Numbers                                                              */
@@ -154,6 +164,8 @@ export const RIPPLE_KINDS = {
 //                       Cistern is radiolarian fluid, "Vex milk"; 0 for none)
 //   pondCentre, pondRadii, pondSeed   the basin's oval (the bank's hole)
 //   area                [centreX, centreZ, width, depth] of the water mesh
+//   wall                the wall the water meets, if there's no beach in front
+//                       of the player (scene-wall.js), or null
 export const WATER_LOOKS = {
   edz: {
     deep: "#16231f", shallow: "#3d4c3b", bottom: "#4a4034", bottomAmount: 0.25, foam: "#dfe6e4",
@@ -164,7 +176,7 @@ export const WATER_LOOKS = {
     chop: 0.012, clarity: 0.9, maxDepth: 2.6, foamAmount: 0.95, shoreWave: [5.2, 0.042, 0.5, 3.2],
     glowColour: "#000000", glowAmount: 0, sheenColour: "#4d6b63", sheenAmount: 0,
     scumColour: "#3a4020", scumAmount: 0, arcColour: "#ffffff", arcAmount: 0,
-    pondCentre: [0, -24.4], pondRadii: [40, 22], pondSeed: 11, area: [0, -24.4, 96, 60],
+    pondCentre: [0, -24.4], pondRadii: [40, 22], pondSeed: 11, area: [0, -24.4, 96, 60], wall: null,
   },
 };
 
@@ -177,7 +189,7 @@ function placeWaterLook(place) {
     zenith: scene.zenith, horizon: scene.horizon, sunDirection: scene.sunDirection, sunColour: scene.sunColour, glowStrength: scene.glowStrength,
     shoreColour: scene.shoreColour, maxDepth: scene.pondDepth,
     pondCentre: [outline.centreX, outline.centreZ], pondRadii: [outline.radiusX, outline.radiusZ], pondSeed: scene.seed,
-    area: [0, outline.centreZ, outline.radiusX * 2 + 16, outline.radiusZ * 2 + 16],
+    area: [0, outline.centreZ, outline.radiusX * 2 + 16, outline.radiusZ * 2 + 16], wall: null,
   }, place.water);
 }
 
@@ -292,6 +304,7 @@ const SURFACE_GLSL = [
   "uniform vec2 uPondRadii;",
   "uniform float uPondSeed;",
   SHORE_GLSL,
+  WALL_GLSL,
   // One Gerstner wave: moves the surface round in a circle, so crests come
   // out sharp and troughs broad. Deep water's dispersion sets its speed.
   "void waterGerstner(vec2 point, vec4 wave, float time, inout vec3 displacement, inout vec3 waveNormal) {",
@@ -334,6 +347,12 @@ const SURFACE_GLSL = [
   "    vec2 towardsWater = normalize(mix(-normalize(outOval + 0.00001), vec2(0.0, -1.0), shore.w));",
   "    waveNormal.xz -= towardsWater * slope;",
   "  }",
+  "  float wallHeight;",
+  "  vec2 wallSlope;",
+  "  float wallFoam;",
+  "  waterWallWave(point, wallHeight, wallSlope, wallFoam);",
+  "  displacement.y += wallHeight;",
+  "  waveNormal.xz -= wallSlope;",
   "  return displacement;",
   "}",
   "vec3 waterSwell(vec2 point, float time, out vec3 waveNormal) {",
@@ -526,7 +545,11 @@ const WATER_FRAGMENT = [
   "  waterSurface(point, uWaterTime, normal, shore);",
   "  float shoreIn = shore.x;",
   "  float lace = 0.5;",
-  "  if (shoreIn < 2.0) {",
+  "  float lifted;",
+  "  vec2 wallSlope;",
+  "  float wallFoam;",
+  "  waterWallWave(point, lifted, wallSlope, wallFoam);",
+  "  if (shoreIn < 2.0 || wallFoam > 0.0) {",
   // Foam is a web of thin bubbles: noise folded so its middle values are ridges.
   "    float wide = 1.0 - abs(waterNoise(point * 6.0 + vec2(uWaterTime * 0.12, 0.0)) * 2.0 - 1.0);",
   "    float fine = 1.0 - abs(waterNoise(point * 15.0 - vec2(0.0, uWaterTime * 0.16)) * 2.0 - 1.0);",
@@ -651,6 +674,7 @@ const WATER_FRAGMENT = [
   // Foam on the waves at the shore, broken into lace, and white water where
   // something went in.
   "  float foam = shore.y * uFoamAmount;",
+  "  foam = max(foam, wallFoam);",
   "  foam *= smoothstep(1.0 - foam * 0.62, 1.16 - foam * 0.62, lace);",
   "  foam = max(foam, clamp(churn, 0.0, 1.0) * smoothstep(0.2, 0.5, grain));",
   "  foam = clamp(foam, 0.0, 1.0);",
@@ -751,6 +775,7 @@ export function createWater(THREE, scene, options) {
     pixelAngle: 0.0015,
     seedCounter: 1,
     lastWaveIndex: null,
+    lastWallIndex: null,
   };
 
   /* Uniforms. The surface ones are also lent to the weather's rain,
@@ -768,6 +793,8 @@ export function createWater(THREE, scene, options) {
     uPondSeed: { value: 11 },
     uWaterShoreWave: { value: new Float32Array(4) },
   };
+  const wallWaveUniforms = wallUniforms();
+  Object.assign(surfaceUniforms, wallWaveUniforms);
   const rippleRows = new Float32Array(RIPPLE_SLOTS * 4);
   const rippleShapes = new Float32Array(RIPPLE_SLOTS * 4);
   const fishShadowRows = new Float32Array(FISH_SHADOW_SLOTS * 4);
@@ -826,6 +853,9 @@ export function createWater(THREE, scene, options) {
   };
   const flashColour = new THREE.Color(FLASH_RGB[0], FLASH_RGB[1], FLASH_RGB[2]);
   const whiteColour = new THREE.Color(1, 1, 1);
+  const litFoam = new THREE.Color();
+  const foamTint = new THREE.Color();
+  const wallSplash = createWallSplash(THREE, group, { quality, waterLevel, camera });
 
   /* The water mesh. */
 
@@ -1242,7 +1272,15 @@ export function createWater(THREE, scene, options) {
     surfaceUniforms.uPondRadii.value.set(chosen.pondRadii[0], chosen.pondRadii[1]);
     surfaceUniforms.uPondSeed.value = chosen.pondSeed;
     surfaceUniforms.uWaterShoreWave.value.set(chosen.shoreWave);
+    surfaceUniforms.uWaterWallCount.value = 0;
+    surfaceUniforms.uWaterWallWaves.value.fill(0);
+    if (chosen.wall !== null) {
+      surfaceUniforms.uWaterWallLine.value.set(chosen.wall.line.flat());
+      surfaceUniforms.uWaterWallCount.value = chosen.wall.line.length;
+    }
+    wallSplash.setWall(chosen.wall);
     state.lastWaveIndex = null;
+    state.lastWallIndex = null;
     const oldGeometry = waterMesh.geometry;
     waterMesh.geometry = makeWaterGeometry(quality);
     oldGeometry.dispose();
@@ -1313,7 +1351,8 @@ export function createWater(THREE, scene, options) {
   }
 
   // The water's height at (pointX, pointZ) right now: the waves' vertical part (their
-  // small sideways shift and the shore's own waves are left out), calmed at the shore as in the shader.
+  // small sideways shift and the shore's own waves are left out), calmed at the shore as in the shader,
+  // and those at a wall.
   function heightAt(pointX, pointZ) {
     const time = surfaceUniforms.uWaterTime.value;
     const scale = surfaceUniforms.uWaterWaveScale.value;
@@ -1328,18 +1367,22 @@ export function createWater(THREE, scene, options) {
     const shoreIn = shoreInward(pointX, pointZ, outlineNow());
     const calm = clamp(shoreIn / 2.5, 0, 1);
     const smoothCalm = calm * calm * (3 - 2 * calm);
-    return waterLevel + height * smoothCalm;
+    height = height * smoothCalm;
+    if (state.look.wall !== null) {
+      height = height + wallWaveHeight(pointX, pointZ, state.look.wall.line, surfaceUniforms.uWaterWallWaves.value);
+    }
+    return waterLevel + height;
   }
 
   /* Events. */
 
   // Tells the sound layer about a splash moment at `position` (see the
-  // file comment). extra: { strength, size, isPerfect }.
+  // file comment). extra: { strength, size, isPerfect, wallPower }.
   function emitEvent(name, position, extra) {
     if (state.isDisposed) {
       return;
     }
-    const event = { name, x: position.x, y: position.y, z: position.z, strength: 0.5, size: 0.1, distance: 10, pan: 0, isPerfect: false, isReduced: state.isReduced };
+    const event = { name, x: position.x, y: position.y, z: position.z, strength: 0.5, size: 0.1, distance: 10, pan: 0, isPerfect: false, isReduced: state.isReduced, wallPower: 0 };
     if (extra !== undefined && extra !== null) {
       if (typeof extra.strength === "number") {
         event.strength = extra.strength;
@@ -1349,6 +1392,9 @@ export function createWater(THREE, scene, options) {
       }
       if (extra.isPerfect === true) {
         event.isPerfect = true;
+      }
+      if (typeof extra.wallPower === "number") {
+        event.wallPower = extra.wallPower;
       }
     }
     if (camera !== null) {
@@ -1381,7 +1427,9 @@ export function createWater(THREE, scene, options) {
     const index = Math.floor(shoreBeat(pointX, pointZ, state.waveTime, chosen.shoreWave[0], chosen.pondSeed));
     const isNext = state.lastWaveIndex !== null && index === state.lastWaveIndex + 1;
     state.lastWaveIndex = index;
-    if (!isNext || state.isReduced) {
+    // Rough water at a wall has waves of its own (moveWallWaves()).
+    const isRoughAtWall = chosen.wall !== null && wallRoughness(surfaceUniforms.uWaterWaveScale.value) > 0;
+    if (!isNext || state.isReduced || isRoughAtWall) {
       return;
     }
     // size is how much taller than a calm day's waves it is, 1 to about 6.
@@ -1389,6 +1437,40 @@ export function createWater(THREE, scene, options) {
     const strength = clamp(shoreWaveSize(index, chosen.pondSeed) * size * (chosen.shoreWave[1] / 0.042) * 0.9, 0, 1);
     emitEvent("wave-breaks", { x: pointX, y: waterLevel, z: pointZ }, { strength, size });
     throwSpray(size);
+  }
+
+  // Moves the waves in front of the pond's wall. Each one that hits it is
+  // thrown up and heard, as hard as the weather is rough. Calm days have none:
+  // there the little laps of listenForWaves() are all you hear.
+  function moveWallWaves(deltaSeconds) {
+    const chosen = state.look;
+    if (chosen.wall === null) {
+      return;
+    }
+    const waves = surfaceUniforms.uWaterWallWaves.value;
+    const roughness = wallRoughness(surfaceUniforms.uWaterWaveScale.value);
+    const beat = wallBeat(state.waveTime);
+    const hasHit = state.lastWallIndex !== null && beat.index === state.lastWallIndex + 1;
+    state.lastWallIndex = beat.index;
+    if (state.isReduced) {
+      waves.fill(0);
+    } else {
+      waves.set(wallWaves(beat, roughness, chosen.pondSeed));
+      if (hasHit && roughness > 0) {
+        const power = clamp(roughness * wallWaveSize(beat.index, chosen.pondSeed), 0, 1);
+        const pointX = viewerX();
+        emitEvent("wave-breaks", { x: pointX, y: waterLevel, z: nearLineAt(pointX, chosen.pondSeed) }, { strength: power, size: 1 + 4 * power, wallPower: power });
+        wallSplash.launch(power, beat.index + 1);
+      }
+    }
+    // White water is only as bright as the sky over it.
+    const sky = waterUniforms.uHorizon.value;
+    const light = clamp(0.36 + 0.95 * (sky.r * 0.3 + sky.g * 0.55 + sky.b * 0.15) + 0.25 * state.flash, 0.36, 1);
+    // And it has a little of the water's own colour.
+    const water = waterUniforms.uShallow.value;
+    foamTint.copy(water).multiplyScalar(1 / Math.max(water.r, water.g, water.b, 0.001));
+    litFoam.copy(whiteColour).lerp(foamTint, 0.3).multiply(waterUniforms.uFoam.value).multiplyScalar(light);
+    wallSplash.update({ deltaSeconds, colour: litFoam, waterColour: water, pixelAngle: state.pixelAngle });
   }
 
   // A tall wave throws spray up as it crashes, here and there along the
@@ -1426,6 +1508,7 @@ export function createWater(THREE, scene, options) {
     readFog();
     applyWeather();
     listenForWaves();
+    moveWallWaves(delta);
     writeRipples();
     drawSplashes();
   }
@@ -1439,6 +1522,7 @@ export function createWater(THREE, scene, options) {
       crown.visible = false;
     }
     drops.count = 0;
+    wallSplash.settle();
   }
 
   // Swaps the mesh and shader for another quality.
@@ -1454,6 +1538,7 @@ export function createWater(THREE, scene, options) {
       material.defines = definesFor(quality);
       material.needsUpdate = true;
     }
+    wallSplash.setQuality(quality);
   }
 
   setPondLook({ pondId });
@@ -1499,6 +1584,24 @@ export function createWater(THREE, scene, options) {
       applyWeather();
     },
     setPondLook,
+    // Lets everything in `scenery` that rides the waves at a wall (the mirrors of
+    // scene-mirror.js) ride the very ones drawn here.
+    lendWallWaves(scenery) {
+      scenery.traverse(function lend(object) {
+        if (object.material === undefined || object.material.uniforms === undefined || object.material.uniforms.uWaterWallWaves === undefined) {
+          return;
+        }
+        Object.assign(object.material.uniforms, wallWaveUniforms);
+      });
+    },
+    // The wind in metres a second, for the water thrown up by a wall.
+    setWind(windX, windZ) {
+      wallSplash.setWind(windX, windZ);
+    },
+    // A place on the water, { x, z }, that a wall's splash mustn't hide, or null.
+    setWatched(spot) {
+      wallSplash.setWatched(spot);
+    },
     // Dark shapes of fish under the surface: up to FISH_SHADOW_SLOTS
     // { x, z, size (half width in metres), angle (radians round y) }, and
     // how dark they are (0 to 1).
@@ -1560,7 +1663,7 @@ export function createWater(THREE, scene, options) {
           splashesAlive = splashesAlive + 1;
         }
       }
-      return { quality, ripplesAlive, splashesAlive, drops: drops.count, rainLevel: state.rainLevel, wetness: state.wetness };
+      return { quality, ripplesAlive, splashesAlive, drops: drops.count, rainLevel: state.rainLevel, wetness: state.wetness, wall: wallSplash.getStats() };
     },
     // Frees the water's geometries and materials and takes it out of the scene. Safe twice.
     dispose() {
@@ -1579,6 +1682,7 @@ export function createWater(THREE, scene, options) {
       drops.geometry.dispose();
       dropMaterial.dispose();
       drops.dispose();
+      wallSplash.dispose();
     },
   };
 }

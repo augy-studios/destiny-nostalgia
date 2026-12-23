@@ -29,6 +29,8 @@ export const wellOfInfinitudeLook = {
     glint: 0.5, shoreHeight: 14, shoreAmount: 0.55,
     swell: [[1.0, 0.2, 6.8, 0.022], [0.4, -0.9, 3.6, 0.012], [-0.5, 0.85, 1.1, 0.005]],
     chop: 0.05, clarity: 0.5, foamAmount: 0.25, shoreWave: [6.0, 0.012, 0.2, 1.6],
+    // The edge you stand on is a straight drop (scene-wall.js).
+    wall: { line: [[-9, -9.72], [-4.88, -9.72], [-4.88, -5.32], [5.58, -5.32], [5.58, -10.32], [9.5, -10.32]], top: 0 },
     glowColour: "#b8f0d0", glowAmount: 0.24, sheenColour: "#fbfff6", sheenAmount: 0.12,
     scumColour: "#3a4020", scumAmount: 0, arcColour: "#eafff6", arcAmount: 0.02,
   },

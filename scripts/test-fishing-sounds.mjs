@@ -439,6 +439,12 @@ for (const pondId of Object.keys(POND_AMBIENCE)) {
     assert.ok(playAndMeasure(made, name, {}).loudest > big.loudest, "a wave is quieter than " + name);
   }
 
+  // one that hits a wall thumps and falls back, and stays under the lure landing
+  const wall = playAndMeasure(made, "wave-breaks", { strength: 1, wallPower: 1 });
+  assert.ok(wall.sources.length > big.sources.length, "a wall wave has more to it");
+  assert.ok(playAndMeasure(made, "lure-lands", {}).loudest > wall.loudest, "a wall wave is quieter than the lure landing");
+  assert.ok(playAndMeasure(made, "wave-breaks", { strength: 0.2, wallPower: 0.2 }).loudest < wall.loudest, "a smaller one is quieter");
+
   // quieter under heavy rain
   playAndMeasure(made, "wave-breaks", {});
   playAndMeasure(made, "wave-breaks", {});

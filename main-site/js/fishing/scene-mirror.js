@@ -8,6 +8,7 @@
 
 import { WATER_LEVEL } from "./scene-terrain.js";
 import { countFor } from "./scene-parts.js";
+import { WALL_GLSL, wallUniforms } from "./scene-wall.js";
 import { shownCode, textureFrom, waterLineAt } from "./scene-paintings.js";
 
 // How wide (in the drawing's points) the strips are that a shore is hung in.
@@ -64,11 +65,12 @@ export function paintMirror(shot, area, layers, width, colour) {
 //   dim                    how bright it is close to, against far out; 1 if left out
 //   cover                  [far away, near, from, to]: how much it covers the water,
 //                          and the slopes down (metres per metre) it goes between
+// It rides the waves that roll up to a wall (scene-wall.js); the water lends it those.
 // Returns its uniforms: `time` in seconds, and `rough`, 0 (calm) to 1 (a storm).
 export function addMirror(THREE, context, day, shot, area, canvas, look) {
   const { group, settings, quality } = context;
   const { middleDepth, reach = 74.4, tint, lift, glint, dim = 1, cover } = look;
-  const geometry = new THREE.PlaneGeometry(1, 1, 16, 24);
+  const geometry = new THREE.PlaneGeometry(1, 1, countFor(quality, 60, 40, 24), countFor(quality, 60, 44, 30));
   const position = geometry.getAttribute("position");
   for (let index = 0; index < position.count; index += 1) {
     const along = position.getY(index) + 0.5;
@@ -77,13 +79,23 @@ export function addMirror(THREE, context, day, shot, area, canvas, look) {
   }
   geometry.computeBoundingSphere();
   const picture = textureFrom(THREE, canvas, false, countFor(quality, 4, 2, 1));
-  const uniforms = Object.assign({ picture: { value: picture }, time: { value: 0 }, rough: { value: 0 } }, day);
+  const uniforms = Object.assign({ picture: { value: picture }, time: { value: 0 }, rough: { value: 0 } }, wallUniforms(), day);
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: [
+      "uniform float rough;",
       "varying vec3 surfacePoint;",
+      WALL_GLSL,
       "void main() {",
       "  surfacePoint = (modelMatrix * vec4(position, 1.0)).xyz;",
+      "  float height;",
+      "  vec2 slope;",
+      "  float foam;",
+      "  waterWallWave(surfacePoint.xz, height, slope, foam);",
+      "  // A little higher in rough weather, or the water's own waves poke through it.",
+      "  if (uWaterWallCount > 1.5) {",
+      "    surfacePoint.y += height * 1.12 + 0.05 * rough;",
+      "  }",
       "  gl_Position = projectionMatrix * viewMatrix * vec4(surfacePoint, 1.0);",
       "}",
     ].join("\n"),
@@ -92,6 +104,7 @@ export function addMirror(THREE, context, day, shot, area, canvas, look) {
       "uniform float time;",
       "uniform float rough;",
       "varying vec3 surfacePoint;",
+      WALL_GLSL,
       "float mirrorHash(vec2 point) {",
       "  return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);",
       "}",
@@ -123,6 +136,12 @@ export function addMirror(THREE, context, day, shot, area, canvas, look) {
       "  seen += " + shaderColour(glint) + " * smoothstep(0.1, 0.4, tight) * smoothstep(0.06, 0.2, under);",
       "  float cover = mix(" + cover[0].toFixed(3) + ", " + cover[1].toFixed(3) + ", smoothstep(" + cover[2].toFixed(3) + ", " + cover[3].toFixed(3) + ", under)) * (1.0 - 0.45 * rough);",
       "  cover *= 1.0 - 0.45 * smoothstep(0.1, 0.42, tight + broad * 0.4) * smoothstep(0.06, 0.2, under);",
+      "  // White water and the slope of a wave don't mirror much.",
+      "  float height;",
+      "  vec2 slope;",
+      "  float foam;",
+      "  waterWallWave(surfacePoint.xz, height, slope, foam);",
+      "  cover *= (1.0 - foam) * (1.0 - 0.5 * min(length(slope) * 2.0, 1.0));",
       "  gl_FragColor = vec4(showInWeather(seen, 0.3), cover * smoothstep(4.5, 5.6, away));",
       "  #include <tonemapping_fragment>",
       "  #include <colorspace_fragment>",

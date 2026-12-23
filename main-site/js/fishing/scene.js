@@ -44,6 +44,9 @@ const CAST_PICTURE_SHARE = 0.8;
 const COMPANY_CAST_SHARE = 0.4;
 // How fast the player walks along the shore to a new place.
 const STROLL_METRES_PER_SECOND = 1.3;
+// The speed (metres a second) of the strongest wind, for the water a wave
+// throws up at a wall.
+const SPRAY_WIND = 5;
 const CAMERA_HEIGHT = 1.7;
 // How far the camera looks down (radians), unless the pond has its own.
 const CAMERA_PITCH = -0.27;
@@ -732,6 +735,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     height: 1,
   };
   const scratchVector = new THREE.Vector3();
+  const watchedSpot = new THREE.Vector3();
   const lineWind = { x: 0, z: 0 };
   startUpCleanups.push(function freeStartState() {
     state.isDisposed = true;
@@ -830,6 +834,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       pondWaterLook = pond.waterLook;
     }
     water.setPondLook(Object.assign({}, pondWaterLook, { pondId }));
+    water.lendWallWaves(pond.group);
     water.settle();
     scene.background = new THREE.Color(pond.skyColour);
     hemisphere.color.set(pond.lighting.skyColour);
@@ -992,6 +997,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       const progress = (performance.now() - state.chargeStart) / TIMINGS.chargeMilliseconds;
       gear.setCharge(clamp(progress, 0, 1));
     }
+    keepBobberInSight();
     water.update(state.totalSeconds, deltaSeconds);
     followWind(deltaSeconds);
     strollToPlace(deltaSeconds);
@@ -1008,6 +1014,16 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       camera.rotation.x = cameraPitchNow();
     }
     advanceWeather(deltaSeconds);
+  }
+
+  // While the bobber is out, the water a wave throws up at a wall stays low in
+  // front of it, so a bite is never hidden.
+  function keepBobberInSight() {
+    if (gear.isBobberVisible()) {
+      water.setWatched(gear.getBobberPosition(watchedSpot));
+    } else {
+      water.setWatched(null);
+    }
   }
 
   // How far the camera looks down at this pond (radians).
@@ -1042,6 +1058,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     lineWind.x = lerp(lineWind.x, wind.x, share);
     lineWind.z = lerp(lineWind.z, wind.z, share);
     gear.setWind(lineWind);
+    water.setWind(lineWind.x * SPRAY_WIND, lineWind.z * SPRAY_WIND);
     anglers.setWind(lineWind);
   }
 

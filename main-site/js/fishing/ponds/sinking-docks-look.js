@@ -28,6 +28,8 @@ export const sinkingDocksLook = {
     shoreHeight: 9, shoreAmount: 0.16,
     swell: [[0.8, 0.6, 13.0, 0.075], [0.35, 0.95, 6.4, 0.028], [-0.5, 0.85, 3.1, 0.011]],
     chop: 0.022, clarity: 1.2, foamAmount: 1, shoreWave: [4.4, 0.046, 0.5, 3.6],
+    // The edge you stand on is a straight drop (scene-wall.js).
+    wall: { line: [[-13, -4.93], [13, -4.93]], top: 0.16 },
     glowColour: "#000000", glowAmount: 0, sheenColour: "#4a8a76", sheenAmount: 0.02,
     scumColour: "#5d9080", scumAmount: 0, arcColour: "#ffffff", arcAmount: 0,
   },
