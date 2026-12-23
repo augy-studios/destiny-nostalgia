@@ -1807,6 +1807,9 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   assert.equal(pixelRatioFor("medium", 3, 360, 560, 1, false), 2.5);
   assert.equal(pixelRatioFor("low", 3, 360, 560, 1, false), 2);
   assert.equal(pixelRatioFor("high", 1, 1280, 700, 1, false), 1);
+  assert.equal(pixelRatioFor("ultra", 1, 1280, 700, 1, false), 1.5, "ultra is finer than an ordinary screen");
+  assert.equal(pixelRatioFor("ultra", 3, 360, 560, 1, false), 3);
+  assert.ok(3840 * 2160 * pixelRatioFor("ultra", 1, 3840, 2160, 1, false) ** 2 < 8300001, "but a 4K window stays at 4K");
   assert.ok(pixelRatioFor("low", 3, 360, 560, 0.5, false) >= 1.25);
   const ratio = pixelRatioFor("high", 3, 2200, 1200, 1, false);
   assert.ok(2200 * 1200 * ratio * ratio < 5000001);

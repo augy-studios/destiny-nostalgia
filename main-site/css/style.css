@@ -1239,3 +1239,8 @@ html[data-motion="still"] .watermark-row { animation: none; will-change: auto; }
 
 /* The Moving background choice in Settings: three equal buttons. */
 .motion-toggle { grid-template-columns: repeat(3, 1fr); }
+/* The Graphics quality choice: four buttons, two rows of two on a narrow screen. */
+.quality-toggle { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 379px) {
+  .quality-toggle { grid-template-columns: repeat(2, 1fr); }
+}

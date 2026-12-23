@@ -73,6 +73,7 @@ const BACKDROPS = {
 // Per-quality settings: sphere detail, noise octaves, rock counts and
 // whether the 2048 maps are allowed.
 const QUALITY_SETTINGS = {
+  ultra: { segments: 192, octaves: 6, rocks: 360, kuiperRocks: 90, isLargeMapAllowed: true, plumeParticles: 120 },
   high: { segments: 128, octaves: 5, rocks: 280, kuiperRocks: 70, isLargeMapAllowed: true, plumeParticles: 90 },
   medium: { segments: 96, octaves: 4, rocks: 170, kuiperRocks: 45, isLargeMapAllowed: false, plumeParticles: 60 },
   low: { segments: 56, octaves: 3, rocks: 90, kuiperRocks: 26, isLargeMapAllowed: false, plumeParticles: 36 },

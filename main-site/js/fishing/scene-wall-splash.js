@@ -50,6 +50,7 @@ const VIEW_SECONDS = 3.4;
 // For each quality: metres between the sheet's columns, its rows and how many
 // drops each splash throws per metre of wall.
 const QUALITY_TIERS = {
+  ultra: { spacing: 0.075, rows: 18, dropsPerMetre: 86 },
   high: { spacing: 0.1, rows: 14, dropsPerMetre: 62 },
   medium: { spacing: 0.16, rows: 10, dropsPerMetre: 34 },
   low: { spacing: 0.28, rows: 6, dropsPerMetre: 14 },

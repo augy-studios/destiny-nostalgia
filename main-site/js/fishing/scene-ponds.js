@@ -464,6 +464,15 @@ function overcastColour(colour, amount, dim, grey) {
 /* The public builder                                                   */
 /* ------------------------------------------------------------------ */
 
+// The side of the sun's shadow picture. Ultra's is twice as fine, but not on phones and
+// tablets, where one that big can use up the memory a page may have.
+function shadowSizeFor(quality) {
+  if (quality === "ultra" && !window.matchMedia("(pointer: coarse)").matches) {
+    return 4096;
+  }
+  return 2048;
+}
+
 // Builds one pond. Returns:
 //   group                  add to the scene (it holds the pond's own lights)
 //   fog                    a plain exp² fog object for scene.fog
@@ -487,7 +496,7 @@ function overcastColour(colour, amount, dim, grey) {
 //   water                  the old water mesh (hidden once scene-water.js runs)
 //   update(totalSeconds), setFocusTier(tier), setReducedMotion(flag),
 //   setRipples(rows), setQuality(quality), setWeatherLook(look), dispose()
-// `options`: { quality: "high" | "medium" | "low", isReducedMotion,
+// `options`: { quality: "ultra" | "high" | "medium" | "low", isReducedMotion,
 // maximumAnisotropy, sceneColourFor }. sceneColourFor(shown, toneMapping,
 // exposure), scene-post.js's pondColourFor, is only given when the whole
 // frame is tone-mapped at the end; the fog and haze go through it.
@@ -511,6 +520,12 @@ export function buildPond(THREE, pondId, options) {
   const group = new THREE.Group();
   group.name = "pond-" + pondId;
   const extras = {};
+  // Ultra has the same trees, stones and pictures as high; its extras are finer shadows,
+  // clouds and ground, on top of the scene's own (scene.js).
+  let contentQuality = quality;
+  if (quality === "ultra") {
+    contentQuality = "high";
+  }
   const kit = createTextureKit(THREE, quality, maximumAnisotropy);
   const textures = kit.ground(settings, settings.seed);
   let sceneColourFor = null;
@@ -536,10 +551,11 @@ export function buildPond(THREE, pondId, options) {
   const sun = new THREE.DirectionalLight(settings.sunColour, settings.sunIntensity);
   sun.target.position.set(0, 0, -20);
   sun.position.copy(sun.target.position).addScaledVector(sunDirection, 80);
-  const hasShadows = quality === "high";
+  const hasShadows = quality === "high" || quality === "ultra";
   if (hasShadows) {
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    const shadowSize = shadowSizeFor(quality);
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.camera.left = -42;
     sun.shadow.camera.right = 42;
     sun.shadow.camera.top = 42;
@@ -559,14 +575,14 @@ export function buildPond(THREE, pondId, options) {
 
   const sky = makeSky(THREE, settings, quality);
   group.add(sky.mesh);
-  const water = makeWater(THREE, settings, quality, fog);
+  const water = makeWater(THREE, settings, contentQuality, fog);
   group.add(water.mesh);
-  const terrain = makeTerrain(THREE, settings, quality, textures);
+  const terrain = makeTerrain(THREE, settings, contentQuality, textures);
   group.add(terrain.mesh);
   const wetness = { value: 0 };
   const stone = makeStoneMaterial(THREE, { map: textures.rock, mossMap: textures.moss, mossAmount: 0.85, mossStart: 0.45, scale: 0.35, strata: 0, wetBand: 1, colour: "#ffffff", roughness: 0.88, isLow: quality === "low" }, wetness);
   const sway = makeSwayUniforms();
-  const context = { group, settings, random, quality, terrain, kit, textures, stone, wetness, sway, sky, extras, hazeUniforms: [], isToneMappedLater: sceneColourFor !== null };
+  const context = { group, settings, random, quality: contentQuality, terrain, kit, textures, stone, wetness, sway, sky, extras, hazeUniforms: [], isToneMappedLater: sceneColourFor !== null };
   if (PLACE_BUILDERS[pondId] !== undefined) {
     PLACE_BUILDERS[pondId](THREE, context);
   } else {
@@ -832,6 +848,9 @@ export function buildPond(THREE, pondId, options) {
     // too low): below high, shadows go; on low, grass and reeds also thin to 30%.
     setQuality(nextQuality) {
       quality = nextQuality;
+      if (nextQuality === "ultra" || nextQuality === "high") {
+        return;
+      }
       sun.castShadow = false;
       if (nextQuality !== "low") {
         return;

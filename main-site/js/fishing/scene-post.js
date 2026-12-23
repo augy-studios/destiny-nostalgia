@@ -50,9 +50,9 @@ for (const pondId of Object.keys(PLACE_LOOKS)) {
 
 // The glow is made from smaller and smaller copies of the frame: at most
 // this many, stopping once a copy is this short.
-const GLOW_COPIES = { high: 6, medium: 5 };
+const GLOW_COPIES = { ultra: 7, high: 6, medium: 5 };
 const SMALLEST_COPY_HEIGHT = 12;
-const SHAFT_STEPS = { high: 28, medium: 18 };
+const SHAFT_STEPS = { ultra: 44, high: 28, medium: 18 };
 // How far down the picture a shaft reaches, as a share of its height.
 const SHAFT_REACH = 0.42;
 // Nothing brighter than this goes into the glow, so one stray pixel can't

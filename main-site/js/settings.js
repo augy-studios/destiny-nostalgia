@@ -1,7 +1,8 @@
 // Player settings, kept in this browser. Storage key destinycorridors.settings
 // holds { name, auto_submit, auto_replay, show_timer, moving_background,
-// game_sound, game_volume, game_music, music_volume } where moving_background is "moving", "still" or
-// "off", game_sound is false until a player turns game sounds on, and
+// game_sound, game_volume, game_music, music_volume, graphics_quality } where moving_background
+// is "moving", "still" or "off", graphics_quality is "ultra", "high", "medium" or "low"
+// (js/graphics-quality.js), game_sound is false until a player turns game sounds on, and
 // game_volume is a number from 0 to 1. game_music and music_volume are the
 // same for Destinillion's music, which plays only while game_sound is on. There is no difficulty
 // setting anywhere on this site. This file also wires up the settings modal
@@ -14,10 +15,13 @@ import { openModal, findElementById } from "./ui.js";
 const SETTINGS_STORAGE_KEY = "destinycorridors.settings";
 
 // What a player gets before they change anything.
-const DEFAULT_SETTINGS = { name: null, auto_submit: false, auto_replay: false, show_timer: true, moving_background: "moving", game_sound: false, game_volume: 0.7, game_music: true, music_volume: 0.6 };
+const DEFAULT_SETTINGS = { name: null, auto_submit: false, auto_replay: false, show_timer: true, moving_background: "moving", game_sound: false, game_volume: 0.7, game_music: true, music_volume: 0.6, graphics_quality: "ultra" };
 
 // The choices for the moving background setting.
 const MOVING_BACKGROUND_CHOICES = ["moving", "still", "off"];
+
+// The choices for the graphics quality setting, best first.
+const GRAPHICS_QUALITY_CHOICES = ["ultra", "high", "medium", "low"];
 
 // The settings held in memory after the first read; null until then.
 let currentSettings = null;
@@ -69,6 +73,9 @@ function loadSettings() {
   }
   if (MOVING_BACKGROUND_CHOICES.includes(savedSettings.moving_background)) {
     loadedSettings.moving_background = savedSettings.moving_background;
+  }
+  if (GRAPHICS_QUALITY_CHOICES.includes(savedSettings.graphics_quality)) {
+    loadedSettings.graphics_quality = savedSettings.graphics_quality;
   }
   // Sound is off unless it was switched on, and the volume is kept in range.
   loadedSettings.game_sound = savedSettings.game_sound === true;
@@ -176,6 +183,11 @@ function renderSettingsModal() {
   });
   document.querySelectorAll("#settingsModal [data-motion-choice]").forEach((choiceButton) => {
     const isChosen = choiceButton.dataset.motionChoice === settings.moving_background;
+    choiceButton.setAttribute("aria-pressed", String(isChosen));
+    choiceButton.classList.toggle("active", isChosen);
+  });
+  document.querySelectorAll("#settingsModal [data-quality-choice]").forEach((choiceButton) => {
+    const isChosen = choiceButton.dataset.qualityChoice === settings.graphics_quality;
     choiceButton.setAttribute("aria-pressed", String(isChosen));
     choiceButton.classList.toggle("active", isChosen);
   });
@@ -296,6 +308,11 @@ export function initSettings() {
   document.querySelectorAll("#settingsModal [data-motion-choice]").forEach((choiceButton) => {
     choiceButton.addEventListener("click", () => {
       saveSettings({ moving_background: choiceButton.dataset.motionChoice });
+    });
+  });
+  document.querySelectorAll("#settingsModal [data-quality-choice]").forEach((choiceButton) => {
+    choiceButton.addEventListener("click", () => {
+      saveSettings({ graphics_quality: choiceButton.dataset.qualityChoice });
     });
   });
   applyMovingBackground();

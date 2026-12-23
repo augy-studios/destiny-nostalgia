@@ -906,6 +906,19 @@ has a "Moving background" choice (Moving, Still, Off), saved as
 (the pre-paint script in `index.html` sets it first, so nothing flashes).
 `prefers-reduced-motion: reduce` keeps it still; print and forced colours hide it.
 
+## Graphics quality
+
+Settings has a "Graphics quality" choice (Ultra, High, Medium, Low), saved as
+`graphics_quality`. Everybody starts on Ultra. `js/graphics-quality.js` hands it
+to the 3D views. Fishing (`js/fishing/scene.js`) and Destinillion's flight have
+their own table of details for each level, and Verity and Oracles only draw more or
+less sharply. Nothing is guessed from the device any more, but Fishing and Destinillion
+measure their frames and lower their own detail when they run slowly. Fishing
+remembers the level it came down to until the page is closed or another one is
+picked. It changes level straight away, and the other games when they next open.
+Ultra's ponds hold the same things as High's: its extras are a sharper picture, finer
+shadows (not on phones, for their memory), clouds, water, rain and light shafts.
+
 ## Credits
 
 Shown in the page footer and kept here: Destinillion's planet images are from
@@ -980,7 +993,7 @@ Daily set needs a connection and says so. Destinillion's, Oracles' and
 Verity's sound files are precached (they play through `<audio>` elements,
 whose byte range requests the worker answers from the precache). The 3D
 games' big files (the one Three.js build every scene shares, the planet maps
-of the device's quality, Fishing's recordings, and Destinillion's flight
+of the chosen graphics quality, Fishing's recordings, and Destinillion's flight
 hum once it is played with sound on) are kept the first time a
 game that needs them starts, even on a first visit (`js/offline-warm.js`
 sends the worker the `warm-destinillion` message with the list, and the

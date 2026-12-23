@@ -185,6 +185,9 @@ const SKY_FRAGMENT = [
 
 // How many noise octaves the clouds use for a quality level.
 function octavesFor(quality) {
+  if (quality === "ultra") {
+    return 5;
+  }
   if (quality === "high") {
     return 4;
   }
@@ -195,11 +198,11 @@ function octavesFor(quality) {
 }
 
 // The sky shader's switches for a quality level: the cloud octaves, and on
-// high only the cirrus streaks and the cumulus self-shading (each costs as
+// high and ultra only the cirrus streaks and the cumulus self-shading (each costs as
 // much as the heaps themselves).
 function skyDefinesFor(quality) {
   const defines = { OCTAVES: octavesFor(quality) };
-  if (quality === "high") {
+  if (quality === "high" || quality === "ultra") {
     defines.HAS_CIRRUS = 1;
   }
   return defines;

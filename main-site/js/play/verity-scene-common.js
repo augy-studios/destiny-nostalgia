@@ -28,6 +28,8 @@
 // projects each clickable point to the screen, the pyramid is a four-sided cone,
 // and a figure's parts are joined by mergeParts below.
 
+import { roomPixelRatio } from "../graphics-quality.js";
+
 // Where the vendored Three.js build lives: the one file every 3D scene on the
 // site shares (Destinillion, Oracles and Fishing load it too).
 export const THREE_URL = "/vendor/three/three.site.r187b.min.js";
@@ -1273,7 +1275,7 @@ function createWebGlControls(THREE, wrapper, options, config, motion, swapToStil
     }
     state.width = width;
     state.height = height;
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    renderer.setPixelRatio(roomPixelRatio());
     renderer.setSize(width, height, false);
     fitCamera();
     requestDraw();

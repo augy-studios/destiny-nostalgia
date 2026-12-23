@@ -351,7 +351,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     let soundQuality = "high";
     if (typeof scene.getStats === "function") {
       const stats = scene.getStats();
-      if (stats !== null && stats !== undefined && stats.quality !== "high" && stats.quality !== "still") {
+      if (stats !== null && stats !== undefined && !["ultra", "high", "still"].includes(stats.quality)) {
         soundQuality = "low";
       }
     }
@@ -955,7 +955,14 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       renderPicker();
     }
   });
-  const stopFollowingSettings = onSettingsChange(applySoundSettings);
+  // Follows the site's settings: the sounds, and the scene when another quality is picked.
+  const stopFollowingSettings = onSettingsChange(function onSettings(settings, previous) {
+    applySoundSettings(settings);
+    if (settings.graphics_quality !== previous.graphics_quality) {
+      callScene("setQuality", settings.graphics_quality);
+      matchSoundsToView();
+    }
+  });
 
   // The tab was hidden or shown: the scene and the ambience rest while hidden.
   function handleVisibility() {

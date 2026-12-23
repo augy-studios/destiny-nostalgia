@@ -15,7 +15,7 @@
 
 const CACHE_LIMIT = 28;
 // The most anisotropy each tier asks for (the renderer may allow less).
-const GROUND_ANISOTROPY = { high: 8, medium: 4, low: 2 };
+const GROUND_ANISOTROPY = { ultra: 16, high: 8, medium: 4, low: 2 };
 const canvasCache = new Map();
 const fieldCache = new Map();
 

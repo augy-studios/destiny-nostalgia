@@ -15,6 +15,7 @@
 // Party hooks for later: showDistantSplash() (someone else's catch) and
 // setFocusTier() (a shared Focused Fishing meter) already exist.
 
+import { graphicsQuality } from "../graphics-quality.js";
 import { TIMINGS } from "./rules.js";
 import { hasVexWeather, isUndergroundPond, rarityById } from "./fish-data.js";
 import { buildFishModel, disposeObjectTree } from "./fish-models.js";
@@ -53,8 +54,12 @@ const CAMERA_PITCH = -0.27;
 // Sharpness. Each tier caps the device pixels drawn per CSS pixel, and the
 // whole canvas is held to about this many device pixels, so a huge desktop
 // window isn't drawn at a silly size.
-const PIXEL_RATIO_CAPS = { high: 3, medium: 2.5, low: 2 };
-const PIXEL_BUDGETS = { high: 5000000, medium: 3200000, low: 1800000 };
+const PIXEL_RATIO_CAPS = { ultra: 3, high: 3, medium: 2.5, low: 2 };
+const PIXEL_BUDGETS = { ultra: 8300000, high: 5000000, medium: 3200000, low: 1800000 };
+// Ultra draws an ordinary screen this much finer than it is, which smooths thin things.
+const ULTRA_LEAST_RATIO = 1.5;
+// The next tier down from each.
+const LOWER_TIERS = { ultra: "high", high: "medium", medium: "low", low: "low" };
 // On a sharp screen (two or more device pixels per CSS pixel) the picture is
 // never drawn under this ratio, unless the low tier is still very slow.
 const SHARP_SCREEN_RATIO = 2;
@@ -123,21 +128,17 @@ function lerp(from, to, blend) {
   return from + (to - from) * blend;
 }
 
-// Picks a starting quality from what the browser says about the device: low
-// only for a really weak one, medium for other phones and modest computers,
-// high for the rest. Adaptive resolution adjusts from there.
-function guessQuality() {
-  const memory = navigator.deviceMemory;
-  const cores = navigator.hardwareConcurrency;
-  if ((memory !== undefined && memory <= 2) || (cores !== undefined && cores <= 2)) {
-    return "low";
+// The level a slow device came down to while this page is open, so the next visit
+// starts there: { chosen, reached }, or null. A new choice in Settings forgets it.
+let slowDevice = null;
+
+// The quality to start at: the player's choice, or what this device came down from it.
+function startingQuality() {
+  const chosen = graphicsQuality();
+  if (slowDevice !== null && slowDevice.chosen === chosen) {
+    return slowDevice.reached;
   }
-  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
-  // Browsers that don't report memory or cores count as having 4.
-  if (isCoarsePointer || valueOrDefault(memory, 4) <= 4 || valueOrDefault(cores, 4) <= 4) {
-    return "medium";
-  }
-  return "high";
+  return chosen;
 }
 
 // The pixel ratio to draw a `width` by `height` (CSS pixels) canvas at: the
@@ -146,6 +147,9 @@ function guessQuality() {
 // keeps at least SHARP_SCREEN_LOWEST_RATIO unless `isBlockyAllowed`.
 export function pixelRatioFor(quality, devicePixelRatio, width, height, renderScale, isBlockyAllowed) {
   let ratio = Math.min(devicePixelRatio, PIXEL_RATIO_CAPS[quality]);
+  if (quality === "ultra") {
+    ratio = Math.max(ratio, ULTRA_LEAST_RATIO);
+  }
   const budget = PIXEL_BUDGETS[quality];
   if (width * height * ratio * ratio > budget) {
     ratio = Math.max(Math.min(ratio, 1), Math.sqrt(budget / (width * height)));
@@ -362,7 +366,7 @@ function readOptions(options) {
   settings.reducedMotion = given.reducedMotion === true;
   settings.quality = valueOrDefault(given.quality, null);
   if (settings.quality === null) {
-    settings.quality = guessQuality();
+    settings.quality = startingQuality();
   }
   settings.threeUrl = valueOrDefault(given.threeUrl, THREE_URL);
   settings.imageBase = valueOrDefault(given.imageBase, DEFAULT_IMAGE_BASE);
@@ -452,6 +456,7 @@ export async function createPondScene(container, options) {
     capture: forward("capture"),
     pause: forward("pause"),
     resume: forward("resume"),
+    setQuality: forward("setQuality"),
     isWebGl: forward("isWebGl"),
     getStats: forward("getStats"),
     // Swaps to another pond in the same renderer; resolves when it is drawn.
@@ -1336,26 +1341,23 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     state.checkFrameCount = 0;
     const action = judgeFrames(state.adaptation, { quality: settings.quality, averageGap, averageWork, shortestFrame: state.shortestFrameMilliseconds });
     if (action === "downgrade") {
-      downgradeQuality();
+      const nextQuality = LOWER_TIERS[settings.quality];
+      slowDevice = { chosen: graphicsQuality(), reached: nextQuality };
+      changeQuality(nextQuality);
     } else if (action === "resize") {
       resize();
     }
   }
 
-  // Drops one quality tier (high to medium to low) for everything that has
-  // tiers: the water, the weather and the pond, and the pixel ratio cap.
+  // Changes the quality tier of everything that has tiers: the water, the
+  // weather and the pond, and the pixel ratio cap. The frame checks take it
+  // down a tier at a time (LOWER_TIERS), and the player can pick any in Settings.
   // The water and weather switch at once and the pond thins its grass and
   // reeds at once; the pond itself is then rebuilt at the new tier (fewer
   // trees, a coarser ground, no shadows on low) at the next quiet moment,
   // when no line is out and no fish is on show. The render scale is kept,
   // and climbs back by itself if frames now keep up.
-  function downgradeQuality() {
-    let nextQuality = settings.quality;
-    if (settings.quality === "high") {
-      nextQuality = "medium";
-    } else if (settings.quality === "medium") {
-      nextQuality = "low";
-    }
+  function changeQuality(nextQuality) {
     if (nextQuality === settings.quality) {
       return;
     }
@@ -1376,7 +1378,7 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
   }
 
   // Rebuilds the pond at the current quality, once one is wanted and the
-  // pond is quiet (see downgradeQuality).
+  // pond is quiet (see changeQuality).
   function rebuildPondWhenIdle() {
     if (!state.isPondRebuildWanted || state.pond === null) {
       return;
@@ -1729,6 +1731,13 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
       state.lastTime = 0;
       wake(1);
     },
+    // Takes on the quality the player has just picked, and judges the frames afresh.
+    setQuality(quality) {
+      slowDevice = null;
+      state.adaptation = newAdaptation();
+      changeQuality(quality);
+      resize();
+    },
     // Counts for tests and a stats readout.
     getStats() {
       const information = renderer.info;
@@ -1835,6 +1844,8 @@ function createStillView(container, settings, startPondId) {
   }
 
   return {
+    // The still view looks the same at every quality.
+    setQuality() {},
     // The still view is never 3D.
     isWebGl() {
       return false;

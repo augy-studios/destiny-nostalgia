@@ -28,6 +28,7 @@
 // the order of SPOTS); the game screen decides whether the shot counts.
 
 import { SPOTS } from "../games/oracles.js";
+import { roomPixelRatio } from "../graphics-quality.js";
 import { showPictures } from "../image-blob.js";
 
 // The vendored Three.js build, the one every 3D scene on the site shares
@@ -290,7 +291,7 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
   renderer.setClearColor(0x000000, 0);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(roomPixelRatio());
   const canvas = renderer.domElement;
   canvas.className = "or-canvas";
   canvas.setAttribute("aria-hidden", "true");

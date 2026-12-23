@@ -61,8 +61,8 @@ const RAIN_RANGE = 9;
 const RAIN_CENTRE_UP = 5;
 const RAIN_CENTRE_FORWARD = 8;
 // How many drops for each quality, and how many of them splash.
-const DROP_COUNTS = { high: 8000, medium: 4000, low: 1500 };
-const SPLASH_COUNTS = { high: 8000, medium: 4000, low: 1500 };
+const DROP_COUNTS = { ultra: 12000, high: 8000, medium: 4000, low: 1500 };
+const SPLASH_COUNTS = { ultra: 12000, high: 8000, medium: 4000, low: 1500 };
 
 // The pond's oval (scene-ponds.js makeGround): the water is inside it, the
 // bank (its top at y = 0) outside.
@@ -83,7 +83,7 @@ const WIND_SPEED = 5;
 const MILK_FALL_SPEED = 4.6;
 const MILK_LENGTH = 0.2;
 const MILK_WIDTH = 0.036;
-const MILK_DROP_COUNTS = { high: 2600, medium: 1800, low: 900 };
+const MILK_DROP_COUNTS = { ultra: 3600, high: 2600, medium: 1800, low: 900 };
 const MILK_WIND_SHARE = 0.4;
 const MILK_SPLASH_SIZE = 1.5;
 const MILK_WHITE = [0.95, 1.0, 0.975];
@@ -513,9 +513,9 @@ function seededSequence(seed) {
   };
 }
 
-// The quality name to use: "high", "medium" or "low".
+// The quality name to use: "ultra", "high", "medium" or "low".
 function cleanQuality(quality) {
-  if (quality === "high" || quality === "medium") {
+  if (quality === "ultra" || quality === "high" || quality === "medium") {
     return quality;
   }
   return "low";
@@ -628,7 +628,7 @@ function boltGeometry(THREE, seed, height, widen) {
 /* ------------------------------------------------------------------ */
 
 // Adds the rain, splashes and lightning bolt to `scene`. Options:
-//   quality          "high", "medium" or "low"
+//   quality          "ultra", "high", "medium" or "low"
 //   waterLevel       the water's height (scene-ponds.js WATER_LEVEL)
 //   shoreSeed        the pond's seed, which wobbles its oval shore
 //   surface          optional, the water's getSurfaceShader() { glsl,
@@ -684,7 +684,7 @@ export function createSceneWeather(THREE, scene, options) {
   // The splashes share every drop uniform but have their own colour and opacity.
   const splashUniforms = { ...uniforms, uOpacity: { value: 0.6 }, uColour: { value: new THREE.Color(0xeef6ff) } };
 
-  const seeds = new Float32Array(DROP_COUNTS.high * 4);
+  const seeds = new Float32Array(DROP_COUNTS.ultra * 4);
   const seedRandom = seededSequence(20261103);
   for (let index = 0; index < seeds.length; index += 1) {
     seeds[index] = seedRandom();

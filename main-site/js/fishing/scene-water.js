@@ -38,7 +38,7 @@
 //   setWatched(spot)              { x, z } to keep in sight past that water
 //   setPondLook(look)             colours, waves, clarity... (WATER_LOOKS)
 //   setFishShadows(list)          up to FISH_SHADOW_SLOTS { x, z, size, angle }
-//   setQuality("high" | "medium" | "low")
+//   setQuality("ultra" | "high" | "medium" | "low")
 //   setView({ fovDegrees, pixelHeight })
 //   setReducedMotion(flag)        frozen waves, still rings, no crowns or drops
 //   heightAt(x, z)                the surface height there, right now
@@ -94,6 +94,7 @@ const NEAR_ROW_METRES = 6.5;
 // fish leaving the water): each is one mesh from a small fixed pool, so they
 // cost next to nothing.
 const QUALITY_TIERS = {
+  ultra: { segmentsX: 280, segmentsZ: 240, define: "", dropsPerSplash: 24, hasCrowns: true, hasKeyCrowns: true },
   high: { segmentsX: 200, segmentsZ: 170, define: "", dropsPerSplash: 16, hasCrowns: true, hasKeyCrowns: true },
   medium: { segmentsX: 140, segmentsZ: 110, define: "MEDIUM", dropsPerSplash: 10, hasCrowns: true, hasKeyCrowns: true },
   low: { segmentsX: 100, segmentsZ: 80, define: "LOW", dropsPerSplash: 6, hasCrowns: false, hasKeyCrowns: true },
@@ -731,7 +732,7 @@ function makeCrownGeometry(THREE) {
 /* ------------------------------------------------------------------ */
 
 // Creates the water for `scene` (it reads scene.fog every frame).
-// options: { pondId, quality ("high" | "medium" | "low"), camera, waterLevel,
+// options: { pondId, quality ("ultra" | "high" | "medium" | "low"), camera, waterLevel,
 // look (overrides for the pond's WATER_LOOKS entry) }. See the file comment
 // for what it returns.
 export function createWater(THREE, scene, options) {
@@ -1039,7 +1040,7 @@ export function createWater(THREE, scene, options) {
     group.add(crown);
     crowns.push(crown);
   }
-  const maximumDrops = SPLASH_SLOTS * QUALITY_TIERS.high.dropsPerSplash * 2;
+  const maximumDrops = SPLASH_SLOTS * QUALITY_TIERS.ultra.dropsPerSplash * 2;
   const dropMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.9, fog: false, depthWrite: false });
   const drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), dropMaterial, maximumDrops);
   drops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

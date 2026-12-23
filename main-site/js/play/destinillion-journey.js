@@ -26,6 +26,7 @@
 // Bungie ship or structure are NOT modelled: those stops are open space with
 // natural scenery, and the play module's name card carries the place.
 
+import { graphicsQuality } from "../graphics-quality.js";
 import { STOPS, ROUTE_END, distanceText, stopIndexForDistance } from "../games/destinillion-route.js";
 import { createBody, BODY_IDS, backdropFor, mapFilesFor } from "./destinillion-bodies.js";
 
@@ -119,10 +120,14 @@ const IDLE_FRAME_MILLISECONDS = 1000 / 30;
 // Quality presets (SPEC-3D section 8). Fixed at creation except the pixel
 // ratio, which adaptive resolution scales.
 const QUALITY_PRESETS = {
+  ultra: { pixelRatioCap: 3, starCount: 4600, nebulaOctaves: 5, isAntialiased: true, anisotropy: 16, dustCount: 120 },
   high: { pixelRatioCap: 2, starCount: 3200, nebulaOctaves: 4, isAntialiased: true, anisotropy: 8, dustCount: 90 },
   medium: { pixelRatioCap: 1.5, starCount: 2200, nebulaOctaves: 3, isAntialiased: true, anisotropy: 4, dustCount: 70 },
   low: { pixelRatioCap: 1, starCount: 1300, nebulaOctaves: 2, isAntialiased: false, anisotropy: 2, dustCount: 45 },
 };
+
+// Ultra draws an ordinary screen this much finer than it is, which smooths thin things.
+const ULTRA_LEAST_PIXEL_RATIO = 1.5;
 
 // Adaptive resolution: busy frames are timed in windows of FRAME_WINDOW. A
 // window slower than SLOW_FRAME_MILLISECONDS drops the render scale one
@@ -319,11 +324,11 @@ const DEFAULT_TEXTURE_BASE = "/images/destinillion/space/";
 
 // The site paths of the files a scene with the default options loads on
 // this device: the Three.js build, and the planet maps of the quality it
-// would start at (guessQuality). js/offline-warm.js asks the service worker
+// would start at (graphicsQuality). js/offline-warm.js asks the service worker
 // to keep exactly these for offline play.
 export function offlineFiles() {
   const files = [DEFAULT_THREE_URL];
-  for (const fileName of mapFilesFor(guessQuality())) {
+  for (const fileName of mapFilesFor(graphicsQuality())) {
     files.push(DEFAULT_TEXTURE_BASE + fileName);
   }
   return files;
@@ -337,7 +342,7 @@ export function offlineFiles() {
 //                  by itself, live.
 //   overviewOnly   true for the score page's map: no flights, only the Sun and
 //                  the stand-in planets, then showOverview(legs, total)
-//   quality        "high", "medium" or "low"; guessed from the device if left out
+//   quality        "ultra", "high", "medium" or "low"; the player's choice if left out
 //   textureBase    URL folder of the planet maps (ending in "/")
 //   threeUrl       URL of the vendored Three.js build (three.site.r187b.min.js)
 //   accentColor    optional CSS colour for the canopy (default: the
@@ -507,7 +512,7 @@ function readOptions(container, options) {
   }
   let quality = given.quality;
   if (QUALITY_PRESETS[quality] === undefined) {
-    quality = guessQuality();
+    quality = graphicsQuality();
   }
   let startDistance = Number(given.startDistance);
   if (!Number.isFinite(startDistance) || startDistance < 0) {
@@ -540,27 +545,6 @@ function readOptions(container, options) {
     onArrive,
     onStall,
   };
-}
-
-// Picks a starting quality from what the browser says about the device.
-// Adaptive resolution adjusts from there.
-function guessQuality() {
-  let memory = navigator.deviceMemory;
-  if (memory === undefined) {
-    memory = 4;
-  }
-  let cores = navigator.hardwareConcurrency;
-  if (cores === undefined) {
-    cores = 4;
-  }
-  const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
-  if (memory <= 2 || cores <= 4) {
-    return "low";
-  }
-  if (isCoarsePointer || memory <= 4) {
-    return "medium";
-  }
-  return "high";
 }
 
 // Whether this browser can open a WebGL 2 context at all (Three.js needs it).
@@ -990,7 +974,10 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
   // The drawing buffer's pixel ratio: the device's, capped by the quality
   // preset, times the adaptive render scale.
   function applyPixelRatio() {
-    const deviceRatio = Math.min(window.devicePixelRatio, quality.pixelRatioCap);
+    let deviceRatio = Math.min(window.devicePixelRatio, quality.pixelRatioCap);
+    if (settings.quality === "ultra") {
+      deviceRatio = Math.max(deviceRatio, ULTRA_LEAST_PIXEL_RATIO);
+    }
     renderer.setPixelRatio(Math.max(0.5, deviceRatio * state.renderScale));
   }
 
