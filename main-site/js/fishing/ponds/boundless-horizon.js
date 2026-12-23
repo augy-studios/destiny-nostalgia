@@ -18,8 +18,10 @@
 import { smoothStep } from "../scene-terrain.js";
 import { joinGeometries } from "../scene-plants.js";
 import { countFor } from "../scene-parts.js";
+import { boxBetween, cardGeometry, dressStone, groundGeometry, isInside, slabGeometry } from "../scene-banks.js";
 import { addPicture, makeDay, makeShownMaterial, shownCode, textureFrom } from "../scene-paintings.js";
-import { FALL_STRANDS, makeNoiseTile, paintBanks, paintCarvedStone, paintCliffs, paintFlowers, paintMossGround, placeInShot } from "./boundless-horizon-parts.js";
+import { makeNoiseTile } from "../scene-rock-paint.js";
+import { FALL_STRANDS, paintBanks, paintCarvedStone, paintCliffs, paintFlowers, paintMossGround, placeInShot } from "./boundless-horizon-parts.js";
 
 /* ------------------------------------------------------------------ */
 /* Numbers                                                              */
@@ -153,82 +155,6 @@ function addFalls(THREE, context, day) {
 /* Stone                                                                */
 /* ------------------------------------------------------------------ */
 
-// Colours a shape by how it faces the sun: `stone` where it is bare, `moss` over
-// `mossy` of what faces up, all `bright` times. Lays its texture by place, `tile`
-// metres to a side.
-function dressStone(THREE, geometry, look) {
-  const { stone, moss, mossy, bright, tile } = look;
-  const stoneColour = new THREE.Color(stone);
-  const mossColour = new THREE.Color(moss);
-  const position = geometry.getAttribute("position");
-  const normal = geometry.getAttribute("normal");
-  const colours = new Float32Array(position.count * 3);
-  const places = new Float32Array(position.count * 2);
-  for (let index = 0; index < position.count; index += 1) {
-    const x = position.getX(index);
-    const y = position.getY(index);
-    const z = position.getZ(index);
-    const up = normal.getY(index);
-    const facing = normal.getX(index) * SUN_WAY[0] + up * SUN_WAY[1] + normal.getZ(index) * SUN_WAY[2];
-    const light = bright * (0.3 + 0.74 * Math.max(0, facing));
-    const patch = 0.5 + 0.5 * Math.sin(x * 2.3 + Math.sin(z * 1.7) * 2) * Math.sin(z * 2.9 + y * 3.1 + 1);
-    const green = smoothStep(1.05 - mossy, 1.35 - mossy, up * 0.6 + patch * 0.55);
-    colours[index * 3] = (stoneColour.r + (mossColour.r - stoneColour.r) * green) * light;
-    colours[index * 3 + 1] = (stoneColour.g + (mossColour.g - stoneColour.g) * green) * light;
-    colours[index * 3 + 2] = (stoneColour.b + (mossColour.b - stoneColour.b) * green) * light;
-    if (Math.abs(up) > 0.6) {
-      places[index * 2] = x / tile;
-      places[index * 2 + 1] = -z / tile;
-    } else if (Math.abs(normal.getX(index)) > Math.abs(normal.getZ(index))) {
-      places[index * 2] = -z / tile;
-      places[index * 2 + 1] = y / tile;
-    } else {
-      places[index * 2] = x / tile;
-      places[index * 2 + 1] = y / tile;
-    }
-  }
-  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
-  geometry.setAttribute("uv", new THREE.BufferAttribute(places, 2));
-  return geometry;
-}
-
-// A box between two corners.
-function boxBetween(THREE, from, to) {
-  const geometry = new THREE.BoxGeometry(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
-  geometry.translate((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2);
-  return geometry;
-}
-
-// A flat-topped stone with worn edges: `points` are [x, z] places round it, `top`
-// how high it is and `thick` how deep it goes.
-function slabGeometry(THREE, points, top, thick) {
-  const positions = [];
-  let middleX = 0;
-  let middleZ = 0;
-  for (const point of points) {
-    middleX += point[0] / points.length;
-    middleZ += point[1] / points.length;
-  }
-  // Rings from the flat top, over the worn edge, down into the water.
-  const rings = [[0.8, top], [0.97, top - Math.min(0.1, thick * 0.3)], [1.05, top - thick]];
-  // The place of a point on one ring.
-  function placeOn(ring, index) {
-    const point = points[index % points.length];
-    return [middleX + (point[0] - middleX) * rings[ring][0], rings[ring][1], middleZ + (point[1] - middleZ) * rings[ring][0]];
-  }
-  for (let index = 0; index < points.length; index += 1) {
-    positions.push(middleX, top + 0.02, middleZ, ...placeOn(0, index), ...placeOn(0, index + 1));
-    for (let ring = 0; ring < 2; ring += 1) {
-      positions.push(...placeOn(ring, index), ...placeOn(ring + 1, index + 1), ...placeOn(ring, index + 1));
-      positions.push(...placeOn(ring, index), ...placeOn(ring + 1, index), ...placeOn(ring + 1, index + 1));
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
 // A flat curved band of stone: round [x, z] `middle` from `inner` to `outer`,
 // between two turns, `top` high.
 function bandGeometry(THREE, middle, inner, outer, from, to, top) {
@@ -258,8 +184,8 @@ function bandGeometry(THREE, middle, inner, outer, from, to, top) {
 // The rim under the player's feet: a paved floor, a low kerb with a groove cut
 // along it, and at the ends two higher carved blocks, the left one broken.
 function addRim(THREE, stones) {
-  const pale = { stone: "#ffffff", moss: "#66803a", mossy: 0.06, bright: 1.12, tile: 5.3 };
-  const shaded = { stone: "#a8c4a6", moss: "#5c7c42", mossy: 0.12, bright: 0.86, tile: 5.3 };
+  const pale = { stone: "#ffffff", moss: "#66803a", mossy: 0.06, bright: 1.12, tile: 5.3, sunWay: SUN_WAY };
+  const shaded = { stone: "#a8c4a6", moss: "#5c7c42", mossy: 0.12, bright: 0.86, tile: 5.3, sunWay: SUN_WAY };
   const floor = new THREE.PlaneGeometry(BLOCK_START_X * 2, 1.4 - KERB_INNER_Z, 40, 14);
   floor.rotateX(-Math.PI / 2);
   floor.translate(0, 0, (1.4 + KERB_INNER_Z) / 2);
@@ -270,7 +196,7 @@ function addRim(THREE, stones) {
   const inner = new THREE.BoxGeometry(BLOCK_START_X * 2, KERB_TOP + 0.02, 0.62, 40, 1, 2);
   inner.translate(0, KERB_TOP / 2 - 0.01, KERB_INNER_Z - 0.31);
   stones.push(dressStone(THREE, inner, pale));
-  stones.push(dressStone(THREE, boxBetween(THREE, [-BLOCK_START_X, -0.02, KERB_INNER_Z - 0.78], [BLOCK_START_X, KERB_TOP - 0.07, KERB_INNER_Z - 0.6]), { stone: "#59664e", moss: "#59664e", mossy: 0, bright: 0.7, tile: 3.2 }));
+  stones.push(dressStone(THREE, boxBetween(THREE, [-BLOCK_START_X, -0.02, KERB_INNER_Z - 0.78], [BLOCK_START_X, KERB_TOP - 0.07, KERB_INNER_Z - 0.6]), { stone: "#59664e", moss: "#59664e", mossy: 0, bright: 0.7, tile: 3.2, sunWay: SUN_WAY }));
   // The kerb's outer part is laid in blocks with thin joints.
   const blocks = 7;
   const wide = (BLOCK_START_X * 2) / blocks;
@@ -310,7 +236,7 @@ const STATUE_PARTS = [
 // steps. Stone gone green, with moss on whatever faces up.
 function addStatue(THREE, context, stones) {
   const { quality } = context;
-  const mossy = { stone: "#74836a", moss: "#66802f", mossy: 0.5, bright: 0.74, tile: 2.4 };
+  const mossy = { stone: "#74836a", moss: "#66802f", mossy: 0.5, bright: 0.74, tile: 2.4, sunWay: SUN_WAY };
   const parts = [];
   for (const part of STATUE_PARTS) {
     const ball = new THREE.SphereGeometry(1, countFor(quality, 18, 14, 10), countFor(quality, 12, 10, 7));
@@ -362,19 +288,6 @@ const NEAR_BANK = [[1034, 874], [1068, 862], [1104, 850], [1190, 846], [1262, 83
 const FAR_BANK = [[944, 820], [990, 806], [1080, 799], [1280, 793], [1500, 790], [1700, 800], [1520, 812], [1400, 816], [1260, 822], [1180, 827], [1010, 828]];
 const LEFT_BANK = [[-1800, 800], [300, 796], [520, 800], [664, 806], [676, 818], [610, 826], [480, 832], [200, 838], [-1800, 846]];
 
-// Whether a place is inside an outline.
-function isInside(outline, across, down) {
-  let isWithin = false;
-  for (let index = 0; index < outline.length; index += 1) {
-    const from = outline[index];
-    const to = outline[(index + 1) % outline.length];
-    if ((from[1] > down) !== (to[1] > down) && across < ((to[0] - from[0]) * (down - from[1])) / (to[1] - from[1]) + from[0]) {
-      isWithin = !isWithin;
-    }
-  }
-  return isWithin;
-}
-
 // How red the flowers are at a place in the drawing (0 to 1).
 function redness(across, down) {
   const main = smoothStep(1740, 1880, across) * smoothStep(804, 814, down) * smoothStep(858 + (across - 1900) * 0.05, 842 + (across - 1900) * 0.05, down);
@@ -386,34 +299,12 @@ function redness(across, down) {
 // The mossy banks, thick with flowers, with broken grey slabs along the edge.
 function addBanks(THREE, context, day, tile, stones) {
   const { group, settings, random, quality } = context;
-  const grounds = [];
-  for (const outline of [NEAR_BANK, FAR_BANK, LEFT_BANK]) {
-    const shape = new THREE.Shape();
-    for (let index = 0; index < outline.length; index += 1) {
-      const place = groundAt(outline[index][0], outline[index][1], BANK_TOP);
-      if (index === 0) {
-        shape.moveTo(place[0], -place[1]);
-      } else {
-        shape.lineTo(place[0], -place[1]);
-      }
-    }
-    const ground = new THREE.ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: false });
-    ground.rotateX(-Math.PI / 2);
-    ground.translate(0, BANK_TOP - 0.3, 0);
-    const position = ground.getAttribute("position");
-    const places = new Float32Array(position.count * 2);
-    for (let index = 0; index < position.count; index += 1) {
-      places[index * 2] = position.getX(index) / 3.5;
-      places[index * 2 + 1] = position.getZ(index) / 3.5;
-    }
-    ground.setAttribute("uv", new THREE.BufferAttribute(places, 2));
-    grounds.push(ground);
-  }
+  const ground = groundGeometry(THREE, [NEAR_BANK, FAR_BANK, LEFT_BANK], groundAt, BANK_TOP);
   const mossMap = textureFrom(THREE, paintMossGround(random, tile, countFor(quality, 512, 512, 256)), true, countFor(quality, 8, 4, 2));
-  group.add(new THREE.Mesh(joinGeometries(THREE, grounds), makeShownMaterial(THREE, settings, day, 0.2, { map: mossMap, side: THREE.DoubleSide })));
+  group.add(new THREE.Mesh(ground, makeShownMaterial(THREE, settings, day, 0.2, { map: mossMap, side: THREE.DoubleSide })));
 
   // Slabs of broken rock along the milk, in two rows near the player.
-  const grey = { stone: "#c9ccb2", moss: "#718c3a", mossy: 0.3, bright: 0.98, tile: 2.6 };
+  const grey = { stone: "#c9ccb2", moss: "#718c3a", mossy: 0.3, bright: 0.98, tile: 2.6, sunWay: SUN_WAY };
   // Lays one flat rock at a place, `size` across.
   function layRock(x, z, size, top) {
     const points = [];
@@ -448,7 +339,7 @@ function addBanks(THREE, context, day, tile, stones) {
   }
   boulder.computeVertexNormals();
   boulder.translate(boulderPlace[0], BANK_TOP, boulderPlace[1]);
-  stones.push(dressStone(THREE, boulder, { stone: "#8c8e6c", moss: "#6c8a30", mossy: 0.62, bright: 0.85, tile: 2.6 }));
+  stones.push(dressStone(THREE, boulder, { stone: "#8c8e6c", moss: "#6c8a30", mossy: 0.62, bright: 0.85, tile: 2.6, sunWay: SUN_WAY }));
 
   // The flowers: clumps on upright cards, as many to each part of the view.
   const wanted = countFor(quality, 7600, 4200, 2000);
@@ -474,40 +365,14 @@ function addBanks(THREE, context, day, tile, stones) {
     if (Math.hypot(place[0] - STATUE.x, place[1] - STATUE.z) < 2.6 || Math.hypot(place[0] - boulderPlace[0], (place[1] - boulderPlace[1]) * 1.4) < 1.6) {
       continue;
     }
-    clumps.push({ x: place[0], z: place[1], isRed: random() < redness(across, down) });
-  }
-  const positions = new Float32Array(clumps.length * 12);
-  const places = new Float32Array(clumps.length * 8);
-  const colours = new Float32Array(clumps.length * 12);
-  const indices = [];
-  for (let index = 0; index < clumps.length; index += 1) {
-    const clump = clumps[index];
-    const depth = 0.2 - clump.z;
-    const half = 0.2 + 0.006 * depth + random() * 0.1;
-    const tall = 0.24 + 0.004 * depth + random() * 0.12;
-    const turn = (random() - 0.5) * 1.1;
-    let left = 0;
-    if (clump.isRed) {
-      left = 0.5;
+    const depth = 0.2 - place[1];
+    const clump = { x: place[0], y: BANK_TOP - 0.03, z: place[1], kind: 0, half: 0.2 + 0.006 * depth + random() * 0.1, tall: 0.24 + 0.004 * depth + random() * 0.12, tone: 0.74 + random() * 0.36 };
+    if (random() < redness(across, down)) {
+      clump.kind = 1;
     }
-    const tone = 0.74 + random() * 0.36;
-    for (let corner = 0; corner < 4; corner += 1) {
-      const side = (corner % 2) * 2 - 1;
-      const up = Math.floor(corner / 2);
-      positions[index * 12 + corner * 3] = clump.x + Math.cos(turn) * half * side;
-      positions[index * 12 + corner * 3 + 1] = BANK_TOP - 0.03 + tall * up;
-      positions[index * 12 + corner * 3 + 2] = clump.z + Math.sin(turn) * half * side;
-      places[index * 8 + corner * 2] = left + 0.01 + (side * 0.5 + 0.5) * 0.48;
-      places[index * 8 + corner * 2 + 1] = up;
-      colours.fill(tone, index * 12 + corner * 3, index * 12 + corner * 3 + 3);
-    }
-    indices.push(index * 4, index * 4 + 1, index * 4 + 3, index * 4, index * 4 + 3, index * 4 + 2);
+    clumps.push(clump);
   }
-  const flowers = new THREE.BufferGeometry();
-  flowers.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  flowers.setAttribute("uv", new THREE.BufferAttribute(places, 2));
-  flowers.setAttribute("color", new THREE.BufferAttribute(colours, 3));
-  flowers.setIndex(indices);
+  const flowers = cardGeometry(THREE, random, clumps, 2);
   const flowerMap = textureFrom(THREE, paintFlowers(random, countFor(quality, 256, 256, 128)), false, 2);
   group.add(new THREE.Mesh(flowers, makeShownMaterial(THREE, settings, day, 0.2, { map: flowerMap, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide })));
 }

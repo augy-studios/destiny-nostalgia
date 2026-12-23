@@ -295,6 +295,11 @@ function averageBrightness(texture) {
 export function makeTerrain(THREE, settings, quality, textures) {
   const field = makeHeightField(settings);
   const grid = gridFor(quality);
+  if (settings.groundDetail !== undefined) {
+    // Less where little of the ground can be seen.
+    grid.columns = Math.round(grid.columns * settings.groundDetail);
+    grid.rows = Math.round(grid.rows * settings.groundDetail);
+  }
   const columnCount = grid.columns + 1;
   const rowCount = grid.rows + 1;
   const xs = new Float32Array(columnCount);

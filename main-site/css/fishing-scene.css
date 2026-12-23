@@ -89,11 +89,11 @@
 }
 
 .fishing-scene.fishing-still[data-pond="selina-morass"] {
-  --still-mist: rgba(44, 122, 128, 0.6);
-  --still-shore: #1c4a4a;
-  --still-water-far: #1f5f62;
-  --still-water-mid: #144a4f;
-  --still-water-near: #0b3a40;
+  --still-mist: rgba(62, 124, 134, 0.6);
+  --still-shore: #16403a;
+  --still-water-far: #2a6570;
+  --still-water-mid: #0f3337;
+  --still-water-near: #0a2628;
 }
 
 .fishing-still-bobber {
