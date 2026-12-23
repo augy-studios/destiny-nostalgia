@@ -1,0 +1,348 @@
+/* Solve the Riddle's play screen (js/play/solve-the-riddle.js). Every class starts with .rd-.
+   The bar and the cards round the table use the site's panel colours. The table itself is
+   always the dungeon's dark violet stone with amber light, so its text is always light. */
+
+.rd {
+  --rd-night: #14121f;
+  --rd-deep: #0b0a13;
+  --rd-stone: #2b2942;
+  --rd-line: #857fae;
+  --rd-violet: #a99bea;
+  --rd-blue: #7cb8ee;
+  --rd-gold: #ffd98a;
+  --rd-amber: #dd9a3c;
+  --rd-text: #faf6ff;
+  --rd-soft: #d3cce4;
+  --rd-warn: #ff8d6b;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rd [hidden] { display: none !important; }
+.rd-sprite { position: absolute; width: 0; height: 0; }
+.rd-symbol, .rd-dial { display: block; width: 100%; height: 100%; }
+.rd-intro { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---- The bar: which beam, the truth on the great wheel, the time ---- */
+.rd .rd-bar { display: flex; flex-direction: row; flex-wrap: nowrap; justify-content: space-between; align-items: center; gap: 6px 18px; padding: 8px 12px; }
+/* The handle of the site's tray sits over the end of the bar on every narrower window. */
+@media (max-width: 1240px) {
+  .rd .rd-bar { padding-right: 40px; }
+}
+.rd-bar-round { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; white-space: nowrap; }
+.rd-beams { display: inline-flex; gap: 4px; }
+.rd-beam-mark { width: 14px; height: 14px; border: 2px solid var(--muted-strong); border-radius: 50%; }
+.rd-beam-mark.is-now { border-color: var(--brand-ink); box-shadow: 0 0 0 2px var(--brand-ink); }
+.rd-beam-mark.is-right { background: #e0a13c; border-color: #a8690f; }
+.rd-beam-mark.is-late { background: linear-gradient(45deg, transparent 42%, var(--muted-strong) 42% 58%, transparent 58%); }
+.rd-truth { display: flex; gap: 6px; padding: 4px 8px; border-radius: var(--radius); background: var(--rd-night); color: var(--rd-text); }
+.rd-slot { display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 4px; border: 2px solid transparent; border-radius: var(--radius); }
+.rd-slot .rd-symbol { width: 40px; height: 40px; color: var(--rd-soft); }
+.rd-slot-name { font-size: 0.85rem; font-weight: 700; }
+.rd-slot:not(.is-known) .rd-slot-name { color: var(--rd-soft); }
+.rd-slot.is-wanted { border-color: var(--rd-gold); }
+.rd-clock { display: inline-flex; align-items: baseline; gap: 6px; }
+.rd-clock-label { font-size: 0.8rem; color: var(--muted-strong); }
+.rd-clock b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.rd-clock.is-low b { color: var(--error); text-decoration: underline; text-underline-offset: 4px; }
+.rd-bar-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rd-bar-tools .btn { min-height: 44px; }
+
+/* ---- What just happened, and what to do next ---- */
+.rd-play, .rd-side, .rd-extras { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rd-says { min-height: 5.9rem; padding: 6px 12px; border-left: 3px solid var(--rd-amber); background: var(--surface); border-radius: var(--radius); }
+.rd-says p { margin: 0; line-height: 1.3; }
+.rd-status { font-weight: 700; }
+.rd-status.is-nudged { position: relative; animation: rd-nudge 0.32s ease-in-out; }
+@keyframes rd-nudge { 25% { left: -5px; } 50% { left: 5px; } 75% { left: -3px; } }
+.rd-hint { color: var(--muted-strong); font-size: 0.9rem; }
+
+/* ---- The table ---- */
+.rd-table { display: flex; flex-direction: column; border: 1px solid var(--rd-line); border-radius: var(--radius-lg); background: var(--rd-night); color: var(--rd-text); overflow: hidden; }
+.rd-part { flex: 1 0 auto; }
+.rd-board { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+
+/* The map. Its areas are the buttons; what is drawn on it is only there to look at. */
+.rd-map { position: relative; border-radius: var(--radius); background: radial-gradient(ellipse at 50% 45%, #3a2a34, #1a1830 55%, var(--rd-deep)); }
+.rd-map-art { display: block; width: 100%; height: auto; }
+.rd-map-art text { font: 700 29px Inter, system-ui, sans-serif; text-anchor: middle; fill: var(--rd-text); }
+.rd-map-wall { fill: none; stroke: var(--rd-violet); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+.rd-node circle { fill: var(--rd-deep); stroke: var(--rd-amber); stroke-width: 4; stroke-dasharray: 9 7; }
+.rd-node.has-lens circle { fill: #a85f0c; stroke: #ffd9a0; stroke-dasharray: none; }
+.rd-node-fixed circle { opacity: 0.85; }
+.rd-node-main circle, .rd-node-main.has-lens circle { fill: #24639c; stroke: #cfe8ff; }
+.rd-node.is-in-beam circle { stroke: #ffffff; stroke-width: 7; }
+.rd-tick { stroke: var(--rd-gold); stroke-width: 7; stroke-linecap: round; }
+.rd-way { fill: none; stroke: #a8e0b4; stroke-width: 4; stroke-dasharray: 12 9; }
+.rd-way-wall { stroke: #f0a3a3; stroke-dasharray: 4 9; }
+.rd-beam-edge { fill: none; stroke: #7d4310; stroke-width: 22; stroke-linecap: round; stroke-linejoin: round; }
+.rd-beam { fill: none; stroke: var(--rd-gold); stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
+.rd-map-wheel circle, .rd-map-wheel rect { fill: var(--rd-stone); stroke: #e8e2f4; stroke-width: 4; }
+.rd-map-art .rd-mark text { fill: #14121f; font-size: 27px; }
+.rd-mark-you path { fill: var(--rd-gold); stroke: #ffffff; stroke-width: 3; }
+.rd-mark-friend rect { fill: #a8e0b4; }
+.rd-mark-bearer path { fill: #cfc4f2; }
+.rd-mark-speaker path { fill: #ffb45e; }
+.rd-map-art .rd-mark .rd-mark-face { fill: #14121f; }
+.rd-mark-lens circle { fill: #ffd9a0; stroke: #a85f0c; stroke-width: 5; }
+.rd-mark-tormentor path { fill: var(--rd-warn); stroke: #ffffff; stroke-width: 3; }
+.rd-area {
+  position: absolute;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--rd-text);
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.rd-area-name { z-index: 1; position: absolute; left: 50%; transform: translateX(-50%); bottom: -13px; display: inline-flex; align-items: center; gap: 3px; padding: 1px 4px; border-radius: 6px; background: rgba(11, 10, 19, 0.88); font-size: 0.68rem; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+/* The names stand on the edges of the areas, clear of the sockets. */
+.rd-area[data-area="0"] .rd-area-name { bottom: 1px; }
+.rd-area[data-area="3"] .rd-area-name { bottom: auto; top: -21px; }
+.rd-area.is-here { border-color: var(--rd-gold); background: rgba(255, 217, 138, 0.1); }
+.rd-area.is-here .rd-area-name { background: var(--rd-gold); color: #1b1405; }
+.rd-area.is-goal { border-color: var(--rd-gold); border-style: dashed; }
+.rd-area.is-danger { border-color: var(--rd-warn); }
+@media (hover: hover) {
+  .rd-area:hover { background: rgba(169, 155, 234, 0.18); }
+}
+
+/* The wheels you've seen. With the room above, they come after the buttons, so that everything
+   you press fits on the screen. */
+.rd.has-room .rd-strip { order: 2; }
+.rd-strip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.rd-seen { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 6px; border: 1px solid #56517a; border-radius: var(--radius); background: var(--rd-deep); font-size: 0.72rem; line-height: 1.2; }
+.rd-seen-art { flex: none; width: 34px; height: 34px; color: var(--rd-soft); }
+.rd-seen-words { display: flex; flex-direction: column; min-width: 0; color: var(--rd-soft); }
+.rd-seen-name { color: var(--rd-text); font-size: 0.8rem; }
+.rd-seen.is-wanted { border: 2px solid var(--rd-gold); }
+
+/* What's where you stand. */
+.rd-here { display: flex; flex-direction: column; gap: 6px; }
+.rd-here-title { margin: 0; font-size: 0.9rem; }
+/* A side room has three places: the Lens Bearer or his lens, the Truthspeaker, the Tormentor. */
+.rd-foes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.rd-foes.is-side-room { grid-template-columns: repeat(3, minmax(0, 1fr)); min-height: 66px; }
+.rd-foes.is-side-room > * { grid-row: 1; }
+.is-side-room .rd-foe-1, .is-side-room .rd-take { grid-column: 1; }
+.is-side-room .rd-foe-0 { grid-column: 2; }
+.is-side-room .rd-foe-2 { grid-column: 3; }
+.is-side-room .rd-foe-name { display: block; }
+.rd-foe {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 54px;
+  padding: 5px 10px;
+  border: 1px solid #c8bdf0;
+  border-radius: var(--radius);
+  background: linear-gradient(100deg, #453a72, #221d3a);
+  color: var(--rd-text);
+  font-size: 0.8rem;
+  line-height: 1.2;
+  text-align: left;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.rd-foe b { font-size: 0.9rem; }
+.rd-foe-words { display: flex; flex-direction: column; }
+.rd-foe-0 { background: linear-gradient(100deg, #7a4a12, #2b1c17); border-color: #ffb45e; }
+.rd-foe-2 { background: linear-gradient(100deg, #8a2a1c, #2b1116); border-color: var(--rd-warn); }
+.rd-take { background: linear-gradient(100deg, #8a5a14, #33240f); border-color: var(--rd-gold); }
+.rd-foe:not([aria-disabled]):active, .rd-button:not([aria-disabled]):active { transform: scale(0.98); }
+.rd-health { display: block; height: 7px; border: 1px solid var(--rd-soft); border-radius: 3px; overflow: hidden; background: var(--rd-deep); }
+.rd-health span { display: block; height: 100%; background: #ffb45e; }
+
+.rd-lenses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.rd-lens { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 3px 6px; align-items: center; align-content: space-between; padding: 4px 6px; border: 1px solid #56517a; border-radius: var(--radius); background: var(--rd-stone); }
+.rd-lens.is-in-beam { border: 2px solid var(--rd-gold); background: #4a3520; }
+.rd-lens-dial { width: 40px; height: 40px; color: var(--rd-soft); }
+.rd-lens-words { grid-column: 1 / -1; min-width: 0; font-size: 0.78rem; line-height: 1.25; }
+.rd-lens-aim { display: block; }
+.rd-lens-name { font-size: 0.88rem; }
+.rd-lens-note { color: var(--rd-soft); }
+.rd-lens-buttons { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.rd-button { position: relative; min-height: 44px; padding: 2px 4px; border: 1px solid var(--rd-line); border-radius: var(--radius); background: var(--rd-night); color: var(--rd-text); font-size: 0.85rem; font-weight: 700; touch-action: manipulation; }
+.rd-second { background: #6d4710; border-color: var(--rd-gold); }
+.rd-key { display: none; font-size: 0.68rem; padding: 0 4px; min-width: 0; line-height: 1.3; border: 1px solid currentColor; border-radius: 4px; background: none; color: inherit; box-shadow: none; opacity: 0.85; }
+.rd-button .rd-key { position: absolute; left: 3px; top: 3px; }
+.rd-foe .rd-key { position: absolute; right: 6px; top: 6px; }
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  .rd-key { display: inline-block; }
+  /* Room for the key beside the words. */
+  .rd-button { padding-left: 17px; padding-right: 1px; font-size: 0.76rem; }
+  .rd-button .rd-key { left: 2px; top: 2px; padding: 0 3px; font-size: 0.6rem; }
+}
+
+/* The gentle glow on what the hint is about. */
+.rd .is-hinted { box-shadow: 0 0 0 3px var(--rd-gold), 0 0 18px rgba(255, 217, 138, 0.6); animation: rd-glow 1.6s ease-in-out infinite alternate; }
+@keyframes rd-glow { to { box-shadow: 0 0 0 3px var(--rd-gold), 0 0 5px rgba(255, 217, 138, 0.2); } }
+.rd-map, .rd-strip, .rd-here { transition: opacity 0.3s; }
+.rd.is-settling .rd-strip, .rd.is-settling .rd-here { opacity: 0.55; }
+
+.rd button:focus-visible { outline: 3px solid #ffffff; outline-offset: 1px; }
+.rd-bar-tools button:focus-visible { outline-color: var(--brand-ink); }
+.rd button[aria-disabled="true"] { cursor: default; }
+.rd-button[aria-disabled="true"], .rd-foe[aria-disabled="true"] { filter: saturate(0.4) brightness(0.75); }
+
+/* ---- The start and end cards ---- */
+.rd-card { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 12px; padding: 0 0 20px; text-align: center; }
+.rd-card p, .rd-card h3 { margin: 0; padding: 0 16px; }
+.rd-card[data-part="rest"] { justify-content: center; padding: 20px 16px; background: radial-gradient(ellipse at 50% 30%, #6b4320, #241c33 60%, var(--rd-deep)); }
+.rd-start-art { display: block; width: 100%; height: auto; max-height: 300px; object-fit: cover; }
+/* With the 3D room above it, the same picture twice would be too much. */
+.rd.has-room .rd-start-art { display: none; }
+.rd.has-room .rd-card[data-part="start"] { padding-top: 24px; }
+.rd-card-title { font-size: 1.5rem; outline: none; }
+.rd-card-text { color: var(--rd-soft); max-width: 32em; }
+.rd-main-button { min-height: 48px; min-width: 11em; justify-content: center; }
+.rd-tally { list-style: none; margin: 0; padding: 0; width: min(100%, 340px); }
+.rd-tally li { text-align: left; display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.25); }
+
+/* ---- The team ---- */
+.rd-team-card { padding: 10px 12px; }
+.rd-team-card h3 { margin: 0 0 6px; font-size: 0.95rem; }
+.rd-team { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.rd-team li { display: flex; flex-direction: column; padding: 5px 8px; border: 1px solid var(--surface-border); border-radius: var(--radius); font-size: 0.85rem; min-width: 0; }
+.rd-team li.is-you { border-color: var(--brand-ink); }
+.rd-team b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-team span { color: var(--muted-strong); }
+
+/* ---- The 3D room, when there is one ---- */
+.rd-room { position: relative; aspect-ratio: 4 / 3; max-height: 50vh; width: 100%; overflow: hidden; border: 1px solid var(--rd-line); border-radius: var(--radius-lg); background: var(--rd-deep); }
+.rd-room-view { position: absolute; inset: 0; touch-action: pan-y; }
+/* The words that float over things in the room: names, hits and the numbers of the lenses. */
+.rd-tag { position: absolute; left: 0; top: 0; padding: 1px 7px; border-radius: 7px; background: rgba(11, 10, 19, 0.72); color: var(--rd-text); font-size: 0.75rem; font-weight: 700; line-height: 1.35; white-space: nowrap; pointer-events: none; text-align: center; }
+.rd-tag.is-action { background: var(--rd-gold); color: #1b1405; }
+.rd-tag.is-door { background: rgba(43, 41, 66, 0.72); font-weight: 600; }
+.rd-tag.is-foe { background: none; text-shadow: 0 0 4px #000000, 0 0 4px #000000; min-width: 84px; }
+.rd-tag-health { display: block; height: 6px; margin-top: 2px; border: 1px solid #ffffff; background: rgba(0, 0, 0, 0.6); }
+.rd-tag-health span { display: block; height: 100%; background: #f0953c; }
+
+@media (min-width: 900px) {
+  .rd.has-room .rd-play { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(400px, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "room side" "extras side"; align-items: start; }
+  .rd.has-room .rd-room { grid-area: room; aspect-ratio: 16 / 9; max-height: 68vh; }
+  .rd.has-room .rd-board { gap: 6px; padding: 6px; }
+  .rd.has-room .rd-side { grid-area: side; }
+  .rd.has-room .rd-extras { grid-area: extras; }
+}
+@media (min-width: 900px) {
+  .rd-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .rd-seen { flex-direction: column; text-align: center; padding: 3px 2px; gap: 1px; }
+  .rd-seen-art { width: 26px; height: 26px; }
+  .rd.has-room .rd-room { aspect-ratio: 6 / 5; }
+}
+/* Without the room the map and what's here stand side by side on a wide screen. */
+@media (min-width: 900px) {
+  .rd:not(.has-room) .rd-board { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+  .rd:not(.has-room) .rd-here { grid-column: 2; grid-row: 1 / 3; }
+}
+
+/* ---- A phone on its side ---- */
+@media (max-height: 500px) and (min-width: 600px) {
+  .rd { gap: 6px; scroll-margin-top: 2px; }
+  .rd .rd-bar { padding: 2px 34px 2px 10px; }
+  .rd-slot .rd-symbol { width: 28px; height: 28px; }
+  .rd-play, .rd-side, .rd-extras { gap: 6px; }
+  .rd-says { min-height: 4rem; padding: 4px 10px; font-size: 0.85rem; }
+  .rd-says p { display: inline; margin-right: 10px; }
+  .rd-seen { flex-direction: column; text-align: center; padding: 2px 1px; gap: 0; font-size: 0.66rem; }
+  .rd-seen-art { width: 24px; height: 24px; }
+  .rd-seen-name { font-size: 0.7rem; }
+  .rd-card-text { font-size: 0.9rem; }
+  .rd-start-art { max-height: 110px; }
+  .rd.has-room .rd-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); grid-template-rows: auto 1fr; grid-template-areas: "room side" "extras side"; align-items: start; }
+  .rd.has-room .rd-room { grid-area: room; aspect-ratio: auto; height: min(60vh, 230px); max-height: none; }
+  .rd.has-room .rd-side { grid-area: side; }
+  .rd.has-room .rd-extras { grid-area: extras; }
+}
+/* With the room, three columns: the room, the map, and what's here. Everything you press fits on
+   the screen that way. The boxes round them step aside, so that they all share one grid. */
+@media (max-height: 500px) and (min-width: 700px) {
+  .rd.has-room .rd-play {
+    grid-template-columns: minmax(0, 1fr) clamp(240px, 32vw, 340px) clamp(236px, 30vw, 330px);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas: "room map here" "room strip here" "says extras here";
+  }
+  .rd.has-room .rd-side, .rd.has-room .rd-table, .rd.has-room .rd-board { display: contents; }
+  .rd.has-room .rd-room { height: 100%; min-height: 200px; }
+  .rd.has-room .rd-says { grid-area: says; min-height: 5.6rem; font-size: 0.78rem; line-height: 1.25; }
+  .rd.has-room .rd-hint { font-size: 0.75rem; }
+  .rd.has-room .rd-map { grid-area: map; color: var(--rd-text); }
+  .rd.has-room .rd-strip { grid-area: strip; color: var(--rd-text); }
+  .rd.has-room .rd-here { grid-area: here; gap: 4px; padding: 4px; border: 1px solid var(--rd-line); border-radius: var(--radius); background: var(--rd-night); color: var(--rd-text); }
+  .rd.has-room .rd-card { grid-area: 1 / 2 / 3 / 4; padding: 20px 16px; border: 1px solid var(--rd-line); border-radius: var(--radius); background-color: var(--rd-night); color: var(--rd-text); }
+  .rd.has-room .rd-area-name { padding: 0 3px; font-size: 0.62rem; }
+  .rd.has-room .rd-lens { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 3px 4px; }
+  .rd.has-room .rd-lens-dial { display: none; }
+  /* Three lines are kept for the words, so that a longer note moves nothing. */
+  .rd.has-room .rd-lens-words { min-height: 2.75rem; font-size: 0.66rem; }
+  .rd.has-room .rd-lens-name { font-size: 0.76rem; }
+  .rd.has-room .rd-lens-buttons { gap: 4px; }
+  .rd.has-room .rd-button { font-size: 0.76rem; line-height: 1.15; }
+  .rd.has-room .rd-foes { gap: 4px; }
+  .rd.has-room .rd-foe { padding: 3px; font-size: 0.68rem; }
+  .rd.has-room .rd-foe b { font-size: 0.66rem; }
+  .rd.has-room .rd-bar-tools { gap: 6px; }
+  /* Without the dark table behind them, only what's in these boxes fades while the wheels turn. */
+  .rd.has-room.is-settling .rd-strip, .rd.has-room.is-settling .rd-here { opacity: 1; }
+  .rd.has-room.is-settling .rd-seen > *, .rd.has-room.is-settling .rd-here > * { opacity: 0.55; }
+}
+
+/* ---- Phones: everything you press fits on one screen under the room ---- */
+@media (max-width: 599px) {
+  .rd { gap: 6px; scroll-margin-top: 4px; }
+  .rd-play, .rd-side { gap: 6px; }
+  .rd .rd-bar { flex-wrap: wrap; padding: 5px 34px 5px 8px; gap: 4px 8px; font-size: 0.85rem; }
+  .rd-truth { order: 3; flex: 1 0 100%; min-width: 0; margin-right: -26px; padding: 3px; gap: 3px; }
+  .rd-slot { flex: 1 1 0; min-width: 0; padding: 1px 4px 1px 2px; gap: 4px; }
+  .rd-slot .rd-symbol { flex: none; width: 30px; height: 30px; }
+  .rd-slot-name { font-size: 0.75rem; line-height: 1.1; }
+  .rd-clock b { font-size: 1.05rem; }
+  .rd-clock-label { display: none; }
+  .rd-room { aspect-ratio: auto; height: clamp(116px, calc(100vh - 660px), 50vh); max-height: none; }
+  .rd-says { min-height: 4.8rem; padding: 4px 10px; font-size: 0.9rem; }
+  .rd-hint { font-size: 0.83rem; }
+  .rd-board { gap: 6px; padding: 6px; }
+  .rd-area-name { padding: 1px 4px; font-size: 0.66rem; }
+  .rd-strip { gap: 4px; }
+  .rd-seen { flex-direction: column; text-align: center; padding: 2px 1px; gap: 0; font-size: 0.64rem; }
+  .rd-seen-art { width: 24px; height: 24px; }
+  .rd-seen-name { font-size: 0.68rem; white-space: nowrap; }
+  .rd-foe { padding: 4px 8px; }
+  .rd-foe b { font-size: 0.82rem; }
+  .rd-lens { padding: 3px 4px; grid-template-columns: 30px minmax(0, 1fr); gap: 2px 4px; }
+  .rd-lens-dial { width: 30px; height: 30px; }
+  .rd-lens-buttons { gap: 4px; }
+  .rd-button { font-size: 0.78rem; line-height: 1.15; }
+  .rd-lens-words { font-size: 0.72rem; }
+  .rd-lens-name { font-size: 0.8rem; }
+}
+/* On the narrowest ones the buttons need the room of the small drawing. The map shows the same. */
+@media (max-width: 379px) {
+  .rd-lens { grid-template-columns: minmax(0, 1fr); }
+  .rd-lens-dial { display: none; }
+  .rd-foe { padding: 4px 5px; }
+  .rd-foe b { font-size: 0.74rem; }
+  .rd-lens-words { font-size: 0.68rem; }
+  .rd-lens-name { font-size: 0.76rem; }
+  .rd-says { min-height: 5.9rem; }
+  .rd-slot { gap: 3px; padding-right: 1px; }
+  .rd-slot .rd-symbol { width: 24px; height: 24px; }
+  .rd-slot-name { font-size: 0.68rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rd * { animation: none !important; transition: none !important; }
+}
+:root[data-motion="off"] .rd * { animation: none !important; transition: none !important; }
+
+@media (forced-colors: active) {
+  .rd-area, .rd-foe, .rd-button, .rd-table { border: 1px solid ButtonText; }
+  .rd-area.is-here { outline: 2px solid Highlight; }
+}

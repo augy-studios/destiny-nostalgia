@@ -85,6 +85,11 @@ and as co-op for up to 4 with bots in empty seats. See `main-site/README.md`.
 three plates, work out which Taken Essence each one needs, and run it there while Mights of Riven close in. It
 plays alone, and as co-op for up to 3 with bots in empty seats. See `main-site/README.md`.
 
+**Solve the Riddle** (`/games/solve-the-riddle`) is the first encounter of the dungeon Sundered
+Doctrine as a game: the great wheel shows a truth with symbols missing, and the player finds the side
+room with the right one, sets lenses and sends the light there from the centre. Six beams. It plays
+alone, and as co-op for up to 3 with bots in empty seats. See `main-site/README.md`.
+
 **Fishing** (`/games/fishing`) is a relaxed extra that sits next to the games but
 is not one of them: no score, no leaderboard, no ranking, and nothing kept on
 the server unless you share a trip. Pick a pond (the game's own

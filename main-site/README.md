@@ -26,9 +26,9 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. `name-combo.js` is a reusable name box with suggestions (an ARIA combobox), used by Destinillion and Soundtrack. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`), Verity (`js/games/verity.js` and its helpers) and the raid and dungeon games, each with its helpers: Macrocosm (`js/games/macrocosm.js`), The Vault (`js/games/the-vault.js`), Crypt Security (`js/games/crypt-security.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
+| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`), Verity (`js/games/verity.js` and its helpers) and the raid and dungeon games, each with its helpers: Macrocosm (`js/games/macrocosm.js`), The Vault (`js/games/the-vault.js`), Crypt Security (`js/games/crypt-security.js`), Solve the Riddle (`js/games/solve-the-riddle.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
-| `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`, `sounds/fishing/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
+| `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`, `sounds/solve-the-riddle/`, `sounds/fishing/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
 | `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
 | `js/play/destinillion-bodies.js`, `js/play/destinillion-journey.js` | Destinillion's 3D journey scene (Three.js): the planets, moons and made-up places, and the ship's flights between stops. Falls back to a still view with no WebGL. |
 | `vendor/three/` | Three.js (MIT licence, `vendor/three/LICENSE`), vendored; loaded only when a game with a 3D scene starts (Destinillion, Oracles, Verity, The Vault or Fishing). |
@@ -397,11 +397,32 @@ everything is modelled, painted and written here.
 - Its sounds are stand-ins made from sounds the site already has (`sounds/crypt-security/CREDITS.md`).
 - Server checks: `api/_lib/verify-crypt-security.js` (stamps, quick-fire moves, no co-op log, no `bot` action).
 
+## Solve the Riddle
+
+Id `solve-the-riddle`, seed code `SR`. The first encounter of Sundered Doctrine: six beams, two of them for
+the second truth and three for the third.
+
+- The great wheel shows a truth with symbols missing. The Truthspeaker in one of the four side rooms gives the
+  next one away, and the light has to reach the side room whose wheel shows it.
+- Lens Bearers drop spare lenses for the empty sockets. Three main lenses in the centre start the light. A wrong
+  wheel breaks the lenses and brings a Tormentor.
+- What's from the dungeon and what's our own choice is at the top of `js/games/solve-the-riddle-ops.js`. The
+  floor, after a plan players drew, is `js/games/solve-the-riddle-map.js`. The screen draws only `viewFor`.
+- The screen is `js/play/solve-the-riddle.js` with `css/solve-the-riddle.css`. The fifteen symbols and the map are
+  drawn in `js/play/solve-the-riddle-art.js`, and `js/play/solve-the-riddle-plan.js` knows the walls and which way
+  the light looks.
+- The 3D rooms are `js/play/solve-the-riddle-scene.js` (`createRoom(host, options)`) and its helpers, listed at its
+  top. Everything in them is modelled and painted in code; without WebGL the panel plays the whole game.
+- Test hooks: `data-act`, `data-n`, `data-area`, `data-node`, `data-room`, `data-symbol`, `data-status`, `data-hint`,
+  `data-timer`.
+- Server check: `api/_lib/verify-solve-the-riddle.js`. The sounds are stand-ins until this encounter's own are picked
+  (`sounds/solve-the-riddle/CREDITS.md`).
+
 ## Co-op party games
 
 A game with a `coop` block (the Verity games and the raid and dungeon games) can be played in the party lobby as a team: pick "Co-op:
 one team, one puzzle" under Play style (it is saved in `destinycorridors.party.style`). Race stays the
-default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6, Macrocosm up to 4, The Vault up to 3, Crypt Security up to 3; the other seats are bots.
+default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6, Macrocosm up to 4, The Vault up to 3, Crypt Security up to 3, Solve the Riddle up to 3; the other seats are bots.
 
 - Only the host runs the game. It keeps the real seed; guests get a decoy tag and receive only the view
   for their own guardian, over the same peer-to-peer link as a race. A guest sends its presses as

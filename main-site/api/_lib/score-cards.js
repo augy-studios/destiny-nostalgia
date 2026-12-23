@@ -10,6 +10,7 @@
 //   Verity         how every round went
 //   Macrocosm      how every round went, and how many triangles were put right
 //   The Vault      the same
+//   Solve the Riddle   how every beam went
 //   Fishing        the fish of one trip
 //
 // A card is { title, big, line, chart, boxes }: the game's name, the large
@@ -367,6 +368,35 @@ function macrocosmCard(summary, state, turnName) {
   return { line: scoreLine(summary, rounds.length, turnName), chart: { kind: "rounds", rounds, turnName: capitalised(turnName) }, boxes };
 }
 
+// Solve the Riddle: a bar for every beam's points. Six rows of words would run into each
+// other, so how the beams went is in the boxes.
+function solveTheRiddleCard(summary, state, turnName) {
+  const bases = summary.breakdown.turns.map((turn) => {
+    return turn.base;
+  });
+  let rightCount = 0;
+  let wrongs = 0;
+  let slips = 0;
+  for (const result of state.results) {
+    if (result !== null) {
+      wrongs += result.wrongs;
+      slips += result.slips;
+      if (result.outcome === "won") {
+        rightCount += 1;
+      }
+    }
+  }
+  return {
+    line: scoreLine(summary, bases.length, turnName),
+    chart: { kind: "bars", bases },
+    boxes: [
+      { label: "Right wheels", value: String(rightCount), of: state.results.length },
+      { label: "Wrong wheels", value: String(wrongs) },
+      { label: "Slip-ups", value: String(slips) },
+    ],
+  };
+}
+
 // The card of a kept score. game is the finished game played through again,
 // as { state, path, log }, or null for a Destinillion flight, whose log is all
 // in its summary. Null for a game no card is made for.
@@ -397,6 +427,8 @@ export function scoreCard(definition, summary, game) {
     card = macrocosmCard(summary, game.state, definition.turnName);
   } else if (baseId === "crypt-security") {
     card = verityCard(summary, game.state, definition.turnName);
+  } else if (baseId === "solve-the-riddle") {
+    card = solveTheRiddleCard(summary, game.state, definition.turnName);
   }
   if (card === null) {
     return null;

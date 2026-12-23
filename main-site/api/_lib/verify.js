@@ -16,6 +16,7 @@ import { HttpError } from "./http.js";
 import { checkOraclesRun } from "./verify-oracles.js";
 import { checkMacrocosmRun } from "./verify-macrocosm.js";
 import { checkCryptSecurityRun } from "./verify-crypt-security.js";
+import { checkSolveTheRiddleRun } from "./verify-solve-the-riddle.js";
 import { checkVerityRun } from "./verify-verity.js";
 import { checkTheVaultRun } from "./verify-the-vault.js";
 
@@ -210,5 +211,6 @@ export function judge(gameDefinition, seed, context, log, elapsedMilliseconds) {
   checkMacrocosmRun(gameDefinition, traceResult);
   checkTheVaultRun(gameDefinition, traceResult);
   checkCryptSecurityRun(gameDefinition, traceResult);
+  checkSolveTheRiddleRun(gameDefinition, traceResult);
   return { summary, result, state, traceResult };
 }

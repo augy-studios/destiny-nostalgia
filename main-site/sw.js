@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v138";
+const VERSION = "destinycorridors-v139";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -113,6 +113,7 @@ const PRECACHE = [
   "/css/macrocosm.css",
   "/css/the-vault.css",
   "/css/crypt-security.css",
+  "/css/solve-the-riddle.css",
   "/css/fishing.css",
   "/css/fishing-scene.css",
 
@@ -253,6 +254,23 @@ const PRECACHE = [
   "/js/play/crypt-security-scene-upstairs.js",
   "/js/play/crypt-security-scene.js",
   "/js/play/crypt-security.js",
+  "/js/games/solve-the-riddle-bots.js",
+  "/js/games/solve-the-riddle-map.js",
+  "/js/games/solve-the-riddle-ops.js",
+  "/js/games/solve-the-riddle-rules.js",
+  "/js/games/solve-the-riddle-view.js",
+  "/js/games/solve-the-riddle.js",
+  "/js/play/solve-the-riddle-art.js",
+  "/js/play/solve-the-riddle-plan.js",
+  "/js/play/solve-the-riddle-scene-figures.js",
+  "/js/play/solve-the-riddle-scene-glow.js",
+  "/js/play/solve-the-riddle-scene-halls.js",
+  "/js/play/solve-the-riddle-scene-paint.js",
+  "/js/play/solve-the-riddle-scene-places.js",
+  "/js/play/solve-the-riddle-scene-stone.js",
+  "/js/play/solve-the-riddle-scene-things.js",
+  "/js/play/solve-the-riddle-scene.js",
+  "/js/play/solve-the-riddle.js",
   "/js/play/coop-core.js",
   "/js/fishing/activity.js",
   "/js/fishing/fish-data.js",
@@ -445,6 +463,7 @@ const PRECACHE = [
   "/images/games/macrocosm.webp",
   "/images/games/the-vault.webp",
   "/images/games/crypt-security.webp",
+  "/images/games/solve-the-riddle.webp",
   "/images/soundtrack/beyond-light.webp",
   "/images/soundtrack/curse-of-osiris-warmind.webp",
   "/images/soundtrack/destiny-2.webp",
@@ -627,6 +646,23 @@ const PRECACHE = [
   "/sounds/crypt-security/tick.mp3",
   "/sounds/crypt-security/vandal-dead.mp3",
   "/sounds/crypt-security/wipe.mp3",
+  "/sounds/solve-the-riddle/banished.mp3",
+  "/sounds/solve-the-riddle/broke.mp3",
+  "/sounds/solve-the-riddle/late.mp3",
+  "/sounds/solve-the-riddle/light.mp3",
+  "/sounds/solve-the-riddle/place.mp3",
+  "/sounds/solve-the-riddle/refused.mp3",
+  "/sounds/solve-the-riddle/revealed.mp3",
+  "/sounds/solve-the-riddle/right.mp3",
+  "/sounds/solve-the-riddle/shot.mp3",
+  "/sounds/solve-the-riddle/struck.mp3",
+  "/sounds/solve-the-riddle/take.mp3",
+  "/sounds/solve-the-riddle/tick.mp3",
+  "/sounds/solve-the-riddle/truth.mp3",
+  "/sounds/solve-the-riddle/turn.mp3",
+  "/sounds/solve-the-riddle/warning.mp3",
+  "/sounds/solve-the-riddle/won.mp3",
+  "/sounds/solve-the-riddle/wrong.mp3",
 ];
 
 // The 3D games' files, kept in the JOURNEY cache: the Three.js build,

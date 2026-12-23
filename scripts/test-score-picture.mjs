@@ -165,13 +165,24 @@ await check("Crypt Security: a cleared cycle, one the shields came back on, and 
   assertWholeSvg(pictureSvg(card, ""));
 });
 
+await check("Solve the Riddle: right wheels, one beam out of time, and the slips", () => {
+  const right = { outcome: "won", base: 1000, wrongs: 0, slips: 0 };
+  const results = [right, { ...right, base: 725, wrongs: 1, slips: 1 }, { ...right, outcome: "lost", base: 0 }, right, right, right];
+  const turns = results.map((result) => { return { base: result.base, ms: 40000 }; });
+  const card = scoreCard(getGame("solve-the-riddle"), { score: 4725, breakdown: { turns, durationMs: 240000 } }, { state: { results } });
+  assert.equal(card.title, "Solve the Riddle");
+  assert.deepEqual(card.chart, { kind: "bars", bases: [1000, 725, 0, 1000, 1000, 1000] });
+  assert.deepEqual(card.boxes.map((box) => { return box.value; }), ["5", "1", "1"]);
+  assertWholeSvg(pictureSvg(card, ""));
+});
+
 await check("every game that can be shared has a card of its own", () => {
   for (const definition of listGames()) {
     let family = definition.id;
     if (definition.variantOf) {
       family = definition.variantOf;
     }
-    const known = ["flavour-text", "flavour-text-armour", "soundtrack", "close-up", "timeline", "destinillion", "destinillion-unlimited", "oracles", "verity", "macrocosm", "the-vault", "crypt-security"];
+    const known = ["flavour-text", "flavour-text-armour", "soundtrack", "close-up", "timeline", "destinillion", "destinillion-unlimited", "oracles", "verity", "macrocosm", "the-vault", "crypt-security", "solve-the-riddle"];
     assert.ok(known.includes(family), `${definition.id} needs a card in score-cards.js`);
   }
 });

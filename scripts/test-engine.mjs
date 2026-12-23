@@ -2646,6 +2646,13 @@ await check("registry: Crypt Security is listed with its own code and as a co-op
   assert.equal(game.coop.maxPlayers, 3);
 });
 
+await check("registry: Solve the Riddle is listed with its own code and as a co-op game", () => {
+  const game = GAMES.find((candidate) => { return candidate.id === "solve-the-riddle"; });
+  assert.equal(game.code, "SR");
+  assert.equal(game.title, "Solve the Riddle");
+  assert.equal(game.coop.maxPlayers, 3);
+});
+
 await check("registry: Oracles and Verity are listed, with unique ids and codes, choices tied to their base game", async () => {
   const wanted = ["oracles", "oracles-practice", "verity", "verity-inside", "verity-ghosts", "verity-full"];
   for (const id of wanted) {

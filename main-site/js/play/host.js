@@ -123,6 +123,10 @@ const PLAY_MODULES = {
   "crypt-security": () => {
     return import("./crypt-security.js");
   },
+  // Solve the Riddle, from the Sundered Doctrine dungeon.
+  "solve-the-riddle": () => {
+    return import("./solve-the-riddle.js");
+  },
 };
 
 // Whether a game has a play screen of its own.
