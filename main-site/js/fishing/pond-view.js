@@ -68,7 +68,7 @@ export function withArticle(name) {
 
 // The words a catch card shows for the weather a fish was caught in:
 // "Caught in the rain", "Caught in a thunderstorm", or "" for clear skies.
-// At the Vex ponds (the Cistern and the Well of Infinitude) the rain is dripping Vex milk and a storm is electric.
+// At the Vex ponds (the Cistern, the Well of Infinitude and the Sanctified Mind) the rain is dripping Vex milk and a storm is electric.
 export function catchWeatherText(weather, pondId) {
   if (hasVexWeather(pondId)) {
     if (weather === "storm") {

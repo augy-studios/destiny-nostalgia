@@ -1,7 +1,8 @@
 // Fishing: Vex electricity, for the ponds whose storms are sparks and not
 // lightning (hasVexWeather in fish-data.js): jagged arcs that jump between the
 // machines on a strike, small crackles in between, and the glowing seams that
-// flare up with them. The Cistern and the Well of Infinitude use it.
+// flare up with them. The Cistern, the Well of Infinitude and the
+// Sanctified Mind use it.
 //
 // Everything is built once and hidden, and only shown and hidden after that,
 // in time with the flash the weather hands over (weather.js flashOf), so an

@@ -1491,7 +1491,7 @@ if (process.argv.includes("--with-site")) {
   assert.equal(isUndergroundPond("edz"), false);
   assert.equal(isUndergroundPond("nessus"), false, "the Cistern has a sky");
   for (const pond of PONDS) {
-    const isVex = pond.id === "nessus" || pond.id === "well-of-infinitude";
+    const isVex = ["nessus", "well-of-infinitude", "sanctified-mind"].includes(pond.id);
     assert.equal(hasVexWeather(pond.id), isVex, pond.id);
     // The catch card and the journal say the same.
     if (isVex) {
@@ -1821,7 +1821,7 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   assert.equal(waterLookFor("edz").arcAmount, 0);
   assert.equal(waterLookFor("throne-world").arcAmount, 0);
   for (const pondId of Object.keys(PLACE_LOOKS)) {
-    assert.equal(waterLookFor(pondId).arcAmount > 0, ["nessus", "well-of-infinitude"].includes(pondId), pondId);
+    assert.equal(waterLookFor(pondId).arcAmount > 0, ["nessus", "well-of-infinitude", "sanctified-mind"].includes(pondId), pondId);
   }
 }
 

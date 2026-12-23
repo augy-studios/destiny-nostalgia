@@ -1,6 +1,6 @@
 // Fishing: far scenery painted on standing sheets, for ponds that copy a real
 // view (ponds/sinking-docks.js, ponds/boundless-horizon.js, ponds/selina-morass.js,
-// ponds/forgotten-shore.js).
+// ponds/forgotten-shore.js, ponds/sanctified-mind.js).
 //
 // A pond's painters work in the places of a drawing of the real view. makeShot()
 // gives the function that turns a place in that drawing into a place in the

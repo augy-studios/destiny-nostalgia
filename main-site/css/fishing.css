@@ -128,6 +128,7 @@
 .fishing-stage[data-pond="well-of-infinitude"] .fishing-backdrop img { object-position: 50% 40%; }
 .fishing-stage[data-pond="forgotten-shore"] .fishing-backdrop img { object-position: 88% 50%; }
 .fishing-stage[data-pond="selina-morass"] .fishing-backdrop img { object-position: 22% 35%; }
+.fishing-stage[data-pond="sanctified-mind"] .fishing-backdrop img { object-position: 50% 45%; }
 
 .fishing-scene-host { position: absolute; inset: 0; z-index: 0; }
 .fishing-scene-host.fishing-scene-plain { background: transparent; }
@@ -187,7 +188,7 @@
   left: 0;
   z-index: 5;
   width: min(320px, 86vw);
-  /* Nine ponds and the options are taller than the stage, so it scrolls. */
+  /* Ten ponds and the options are taller than the stage, so it scrolls. */
   max-height: calc(100cqh - 66px);
   overflow-y: auto;
   overscroll-behavior: contain;
