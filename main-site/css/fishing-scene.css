@@ -160,6 +160,14 @@
   --still-water-near: #22241a;
 }
 
+.fishing-scene.fishing-still[data-pond="the-landing"] {
+  --still-mist: rgba(164, 184, 203, 0.4);
+  --still-shore: #3a4526;
+  --still-water-far: #3c5a56;
+  --still-water-mid: #244f48;
+  --still-water-near: #12383a;
+}
+
 .fishing-scene.fishing-still[data-pond="the-farm"] {
   --still-mist: rgba(182, 156, 144, 0.45);
   --still-shore: #8d7573;

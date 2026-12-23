@@ -1,4 +1,4 @@
-// Fishing: more of our own animals: a tench, a three spot gourami, a clownfish and an Arctic char, each
+// Fishing: more of our own animals: a tench, a three spot gourami, a fantail goldfish, a common minnow, a clownfish and an Arctic char, each
 // wearing something of the Destiny 2 weapon it is named after.
 //
 // They are built with the tools of slim.js: every body is a loft along a spine
@@ -10,8 +10,8 @@
 // the back.
 
 import {
-  addEyes, addPairedFins, addRidgeFin, addTailFin, addTube, assembleFish, drawGill, flopLongFish, insideAmount, LEAF_LENGTHS,
-  makeBody, makeFinColour, ringOutline, scaleRows, skinPoint, vectorToArray,
+  addEyes, addPairedFins, addRidgeFin, addTailFin, addTooth, addTube, assembleFish, drawGill, flopLongFish, frameAt, insideAmount,
+  LEAF_LENGTHS, makeBody, makeFinColour, ringOutline, scaleRows, skinPoint, vectorToArray,
 } from "./slim.js";
 import { scaleEdge } from "./garden.js";
 
@@ -22,6 +22,26 @@ import { scaleEdge } from "./garden.js";
 const FULL_CIRCLE = Math.PI * 2;
 const PLAIN_ROWS = [0, 0.55, 1];
 const EDGED_ROWS = [0, 0.5, 0.84, 0.86, 1];
+
+// Thin veins (0 to 1), as in marble: they run where a soft noise crosses its
+// middle value. `size` is how many veins fit along the body.
+function veinAmount(kit, place, size, seed) {
+  const cloud = kit.valueNoise(place.along * size, place.degrees * size * 0.006 + place.sign * 13, seed);
+  return 1 - kit.smoothStep(0.012, 0.05, Math.abs(cloud - 0.5));
+}
+
+// A small row of thorns that stand up from the skin of both flanks at `degrees`.
+// `places` are where along the body they are, and `lean` pulls them to the tail.
+function addThorns(THREE, body, bucket, options) {
+  for (const along of options.places) {
+    for (const sign of [1, -1]) {
+      const root = skinPoint(body, along, options.degrees, sign, 0.94);
+      const frame = frameAt(body, along);
+      const direction = root.clone().sub(frame.centre).normalize().addScaledVector(frame.forward, -options.lean);
+      addTooth(THREE, bucket, root, direction, options.radius, options.length, options.colour);
+    }
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Tench                                                                */
@@ -222,6 +242,192 @@ function addGouramiFins(THREE, kit, body, buckets) {
       thick: 0.0056, thin: 0.0026, segments: 14, rings: 5, base: "#e9f8fb", tip: "#ffb62e",
     });
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Fantail goldfish                                                     */
+/* ------------------------------------------------------------------ */
+
+// The Goldfishioned: a fantail goldfish, round as an egg, with a high fin on its
+// back and a double tail. The hand cannon's silver cylinder turns round its
+// middle, and the gun's sandy grip, chequered and screwed down, is on its back.
+function buildGoldfish(THREE, kit, parts) {
+  const body = makeBody(THREE, kit, {
+    points: [[-0.2, 0.024], [-0.08, 0.014], [0.08, 0.0], [0.24, -0.004], [0.42, 0.006]],
+    profile: [
+      [0, 0.05, 0.048, 0.024], [0.12, 0.07, 0.078, 0.05], [0.32, 0.146, 0.158, 0.104], [0.52, 0.178, 0.186, 0.128], [0.7, 0.158, 0.164, 0.122],
+      [0.84, 0.112, 0.12, 0.098], [0.94, 0.064, 0.072, 0.066], [1, 0.034, 0.04, 0.04],
+    ],
+    noseRound: 0.05, tailRound: 0.01,
+  });
+  const amber = new THREE.Color("#c24a06");
+  const shine = new THREE.Color("#ffe08a");
+  const sand = new THREE.Color("#a69a72");
+  const sandDark = new THREE.Color("#5f573a");
+  const silver = new THREE.Color("#dcdad2");
+  const steel = new THREE.Color("#8d8a82");
+  assembleFish(THREE, kit, parts, {
+    body, stations: 30, rings: 20, headFrom: 0.7, roughness: 0.22, metalness: 0.2,
+    bend: { from: 0.12, swing: 0.16, wriggle: 0.01, isOnSide: true },
+    detailAt(place, output) {
+      const onScales = 1 - kit.smoothStep(0.74, 0.76, place.along);
+      output.lerp(shine, insideAmount(kit, -36, 16, 22, place.degrees) * 0.5);
+      output.lerp(amber, scaleEdge(kit, place, 21, 13) * onScales * 0.62);
+      // The grip over the back, cut in small diamonds.
+      const lowerEdge = 40 + kit.smoothStep(0.5, 0.74, place.along) * 16;
+      const onGrip = insideAmount(kit, 0.12, 0.72, 0.004, place.along) * kit.smoothStep(lowerEdge - 1.5, lowerEdge + 1.5, place.degrees);
+      const cutOne = Math.abs(Math.sin(place.along * 105 + place.degrees * 0.3));
+      const cutTwo = Math.abs(Math.sin(place.along * 105 - place.degrees * 0.3));
+      const cut = 1 - kit.smoothStep(0.12, 0.42, Math.min(cutOne, cutTwo));
+      output.lerp(sand, onGrip);
+      output.lerp(sandDark, onGrip * cut * kit.smoothStep(lowerEdge + 5, lowerEdge + 6, place.degrees) * 0.85);
+      // The silver cylinder, bright on top of each curve.
+      const onCylinder = insideAmount(kit, 0.44, 0.61, 0.002, place.along);
+      output.lerp(steel, onCylinder);
+      output.lerp(silver, onCylinder * (0.45 + 0.55 * Math.abs(Math.sin(place.degrees * 0.1))));
+      return 0;
+    },
+    drawDetails(pen) {
+      // The cylinder's flutes and its notches, with a dark line at both ends.
+      for (let flute = 0; flute < 6; flute += 1) {
+        const degrees = -75 + flute * 30;
+        pen.shape([[0.475, degrees - 6], [0.468, degrees], [0.475, degrees + 6], [0.61, degrees + 7], [0.61, degrees - 7]], "#5c5a55");
+        pen.line([[0.476, degrees - 5], [0.604, degrees - 6]], 1.4, "#ffffff");
+        pen.shape(ringOutline(0.455, degrees + 15, 0.006, 3.4, 8), "#3a3834");
+      }
+      pen.line([[0.44, -90], [0.44, 90]], 2.2, "#3d3a33");
+      pen.line([[0.61, -90], [0.61, 90]], 2.2, "#3d3a33");
+      // The grip's screw in its plain diamond.
+      pen.shape([[0.255, 62], [0.3, 78], [0.345, 62], [0.3, 46]], "#a69a72");
+      pen.shape(ringOutline(0.3, 62, 0.014, 6, 12), "#efece2");
+      pen.line([[0.291, 60], [0.309, 64]], 1.8, "#4a4638");
+      drawGill(pen, 0.775, 0.028, -60, 36, "#a63c04", "#ffe9ae");
+      pen.line([[0.999, 0], [0.985, -10], [0.97, -18]], 2.6, "#9a3503");
+    },
+    addPieces(buckets) {
+      addGoldfishFins(THREE, body, buckets);
+      addEyes(body, buckets, { along: 0.875, degrees: 18, radius: 0.0315, sunk: 0.35, iris: "#ffd45e", rim: "#7a2c04" });
+    },
+  });
+}
+
+// The goldfish's fins, orange fading to pale gold like thin silk. The tail is
+// two forked fans side by side, and the fin under it is double as well.
+function addGoldfishFins(THREE, body, buckets) {
+  const rows = [0, 0.3, 0.6, 0.86, 1];
+  const near = new THREE.Color("#ff7412");
+  const far = new THREE.Color("#ffd789");
+  const silk = (unit, out, column, output) => {
+    output.copy(near).lerp(far, out * out);
+    if (column % 2 === 1) {
+      output.multiplyScalar(0.84);
+    }
+  };
+  addRidgeFin(body, buckets.fin, {
+    side: "top", from: 0.2, to: 0.6, height: 0.2, shape: [[0, 0.3], [0.3, 0.5], [0.65, 0.82], [0.88, 1], [1, 0.55]], lean: 0.6, wave: 0.006, waves: 1, columns: 20, rows, colourAt: silk,
+  });
+  addPairedFins(body, buckets.fin, {
+    along: 0.045, degrees: 4, outward: [0.95, -0.22, 0.42], across: [0.2, 1, 0.12], lengths: [[0, 0.3], [0.12, 0.36], [0.3, 0.31], [0.5, 0.2], [0.7, 0.29], [0.88, 0.33], [1, 0.27]],
+    spread: 0.92, root: 0.026, cup: 0.035, columns: 22, rows, colourAt: silk,
+  });
+  addPairedFins(body, buckets.fin, {
+    along: 0.17, degrees: -72, outward: [0.8, -0.75, 0.3], across: [0.7, 0.6, 0.1], lengths: [[0, 0.09], [0.4, 0.13], [0.8, 0.12], [1, 0.08]], spread: 0.4, root: 0.012, cup: 0.005, columns: 7, rows: PLAIN_ROWS, colourAt: silk,
+  });
+  addPairedFins(body, buckets.fin, {
+    along: 0.72, degrees: -40, outward: [0.65, -0.4, 0.6], across: [0.25, 1, 0.1], lengths: scaleRows(LEAF_LENGTHS, 0.135), spread: 0.45, root: 0.014, cup: 0.008, columns: 8, rows: PLAIN_ROWS, colourAt: silk,
+  });
+  addPairedFins(body, buckets.fin, {
+    along: 0.5, degrees: -72, outward: [0.6, -0.8, 0.35], across: [0.75, 0.5, 0.1], lengths: scaleRows(LEAF_LENGTHS, 0.15), spread: 0.42, root: 0.014, cup: 0.008, columns: 8, rows: PLAIN_ROWS, colourAt: silk,
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Common minnow                                                        */
+/* ------------------------------------------------------------------ */
+
+// Luminnow: a common minnow with its row of dark blotches, its gold stripe and
+// the red belly of spring. It is made of the hand cannon's white marble petals,
+// with gold thorns along its back, and the stripe shines with the gun's light.
+function buildMinnow(THREE, kit, parts) {
+  const body = makeBody(THREE, kit, {
+    points: [[-0.37, 0.004], [-0.2, 0.002], [0, 0.0], [0.2, 0.0], [0.47, -0.004]],
+    profile: [
+      [0, 0.03, 0.03, 0.013], [0.12, 0.036, 0.037, 0.024], [0.35, 0.062, 0.068, 0.047], [0.58, 0.08, 0.09, 0.061], [0.75, 0.077, 0.083, 0.062],
+      [0.88, 0.061, 0.063, 0.053], [0.95, 0.044, 0.046, 0.042], [1, 0.028, 0.03, 0.03],
+    ],
+    noseRound: 0.055, tailRound: 0.01,
+  });
+  const vein = new THREE.Color("#8d8a92");
+  const black = new THREE.Color("#25242b");
+  const gold = new THREE.Color("#ffc53a");
+  const pale = new THREE.Color("#fff6cf");
+  const rose = new THREE.Color("#e0304a");
+  assembleFish(THREE, kit, parts, {
+    body, stations: 34, rings: 18, headFrom: 0.74, roughness: 0.2, metalness: 0.1,
+    bend: { from: 0.12, swing: 0.16, wriggle: 0.015, isOnSide: true },
+    detailAt(place, output) {
+      output.lerp(vein, veinAmount(kit, place, 9, parts.seed) * 0.8);
+      // The rose red belly, strongest at the throat.
+      const ragged = kit.valueNoise(place.along * 22, place.sign * 7, parts.seed + 2) * 12;
+      const onRose = (1 - kit.smoothStep(-46 + ragged, -24 + ragged, place.degrees)) * insideAmount(kit, 0.16, 0.93, 0.05, place.along);
+      output.lerp(rose, onRose);
+      // Blotches along the side, no two alike, that nearly join.
+      const wobble = (kit.valueNoise(place.along * 40, place.degrees * 0.16 + place.sign * 3, parts.seed + 5) - 0.5) * 0.5;
+      const step = (place.along - 0.05) / 0.068;
+      const nearest = Math.round(step);
+      if (nearest >= 0 && nearest <= 10) {
+        const size = kit.cellHash(nearest, 3, parts.seed);
+        const across = (step - nearest) / (0.36 + size * 0.14);
+        const upward = (place.degrees + 3 + size * 5) / (13 + size * 8);
+        output.lerp(black, (1 - kit.smoothStep(0.86, 1.02, Math.hypot(across, upward) + wobble)) * 0.95);
+        // Smaller ones across the back.
+        const acrossBack = (step - nearest + size * 0.3) / 0.27;
+        output.lerp(black, (1 - kit.smoothStep(0.8, 1, Math.hypot(acrossBack, (place.degrees - 72) / 16) + wobble)) * 0.75);
+      }
+      // The shining stripe above them.
+      const middle = kit.lerp(24, 20, place.along);
+      const distance = Math.abs(place.degrees - middle);
+      const onStripe = insideAmount(kit, 0.03, 0.83, 0.02, place.along) * (1 - kit.smoothStep(7.5, 9.5, distance));
+      output.lerp(gold, onStripe);
+      output.lerp(pale, onStripe * (1 - kit.smoothStep(0, 5, distance)) * 0.8);
+      return onStripe * 0.95;
+    },
+    drawDetails(pen) {
+      // Long petals folded over the back and the cheek, as on the gun.
+      for (const start of [0.2, 0.36, 0.52]) {
+        pen.line([[start, 34], [start + 0.06, 46], [start + 0.14, 52], [start + 0.2, 47]], 2, "#5b5964");
+        pen.line([[start, 36], [start + 0.06, 49], [start + 0.14, 55], [start + 0.2, 50]], 1.4, "#ffffff");
+      }
+      drawGill(pen, 0.79, 0.026, -64, 40, "#4b4954", "#ffffff");
+      pen.line([[0.88, -8], [0.85, -2], [0.835, 12]], 2.4, "#ffc53a", "#c98a10");
+      pen.line([[0.999, -8], [0.98, -14], [0.96, -22]], 2.6, "#c22740");
+    },
+    addPieces(buckets) {
+      addMinnowFins(THREE, kit, body, buckets);
+      addEyes(body, buckets, { along: 0.905, degrees: 20, radius: 0.0265, sunk: 0.38, iris: "#ffd766", rim: "#33313a" });
+    },
+  });
+}
+
+// The minnow's fins are white petals with grey veins and gold edges, blushing
+// red at the root below; the thorns are the hand cannon's.
+function addMinnowFins(THREE, kit, body, buckets) {
+  const petal = makeFinColour(THREE, { base: "#c9c6cc", tip: "#ffffff", edge: "#ffc53a", shade: 0.8 });
+  const blush = makeFinColour(THREE, { base: "#e0304a", tip: "#ffffff", edge: "#ffc53a", shade: 0.84 });
+  const petalShape = [[0, 0.42], [0.35, 0.72], [0.75, 1], [0.92, 0.88], [1, 0.45]];
+  addRidgeFin(body, buckets.fin, { side: "top", from: 0.35, to: 0.48, height: 0.105, shape: petalShape, lean: 0.6, wave: 0, waves: 0, columns: 12, rows: EDGED_ROWS, colourAt: petal });
+  addRidgeFin(body, buckets.fin, { side: "bottom", from: 0.2, to: 0.33, height: 0.092, shape: petalShape, lean: 0.6, wave: 0, waves: 0, columns: 12, rows: EDGED_ROWS, colourAt: blush });
+  addTailFin(body, buckets.fin, {
+    start: 0.02, lengths: [[0, 0.14], [0.12, 0.175], [0.3, 0.14], [0.5, 0.092], [0.7, 0.14], [0.88, 0.175], [1, 0.14]], spread: 0.66, cup: 0, columns: 20, rows: EDGED_ROWS, colourAt: petal,
+  });
+  addPairedFins(body, buckets.fin, {
+    along: 0.755, degrees: -40, outward: [0.8, -0.3, 0.5], across: [0.2, 1, 0.1], lengths: scaleRows(LEAF_LENGTHS, 0.105), spread: 0.42, root: 0.012, cup: 0.008, columns: 8, rows: EDGED_ROWS, colourAt: blush,
+  });
+  addPairedFins(body, buckets.fin, {
+    along: 0.52, degrees: -74, outward: [0.75, -0.65, 0.25], across: [0.6, 0.6, 0.1], lengths: scaleRows(LEAF_LENGTHS, 0.085), spread: 0.4, root: 0.01, cup: 0.005, columns: 7, rows: EDGED_ROWS, colourAt: blush,
+  });
+  addThorns(THREE, body, buckets.solid, { places: [0.54, 0.63], degrees: 80, lean: 1.3, radius: 0.0075, length: 0.036, colour: "#ffb92a" });
+  addThorns(THREE, body, buckets.solid, { places: [0.25], degrees: 80, lean: 1.3, radius: 0.0055, length: 0.026, colour: "#ffb92a" });
 }
 
 /* ------------------------------------------------------------------ */
@@ -442,6 +648,8 @@ function addCharFins(THREE, body, buckets) {
 export const families = {
   "pools-tench": { build: buildTench, flop: flopLongFish, restHeight: 0.08 },
   "pools-gourami": { build: buildGourami, flop: flopLongFish },
+  "pools-goldfish": { build: buildGoldfish, flop: flopLongFish, restHeight: 0.13 },
+  "pools-minnow": { build: buildMinnow, flop: flopLongFish },
   "pools-clownfish": { build: buildClownfish, flop: flopLongFish, restHeight: 0.085 },
   "pools-char": { build: buildChar, flop: flopLongFish },
 };
@@ -458,6 +666,17 @@ export const recipes = {
     colours: { back: "#2f86a8", flank: "#74bfdc", belly: "#d3eef4", fin: "#7fc9dc", pattern: "#8fe4ff", eye: "#ff9a2e" },
     patterns: [],
     glow: "#4fbfff",
+  },
+  "the-goldfishioned": {
+    family: "pools-goldfish",
+    colours: { back: "#ff7a10", flank: "#ff9a1e", belly: "#ffd98a", fin: "#ff8a24", pattern: "#dcdad2", eye: "#ffd45e" },
+    patterns: [],
+  },
+  "luminnow": {
+    family: "pools-minnow",
+    colours: { back: "#e2e0e2", flank: "#fffdf8", belly: "#ffffff", fin: "#f4f2f3", pattern: "#ffc53a", eye: "#ffd766" },
+    patterns: [],
+    glow: "#e8a21c",
   },
   "clown-splitter": {
     family: "pools-clownfish",

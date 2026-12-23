@@ -137,6 +137,7 @@
 .fishing-stage[data-pond="mothyards"] .fishing-backdrop img { object-position: 40% 40%; }
 .fishing-stage[data-pond="neomuna-pouka-pond"] .fishing-backdrop img { object-position: 50% 40%; }
 .fishing-stage[data-pond="gardens-of-esila"] .fishing-backdrop img { object-position: 46% 35%; }
+.fishing-stage[data-pond="the-landing"] .fishing-backdrop img { object-position: 54% 40%; }
 
 .fishing-scene-host { position: absolute; inset: 0; z-index: 0; }
 .fishing-scene-host.fishing-scene-plain { background: transparent; }

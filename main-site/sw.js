@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v125";
+const VERSION = "destinycorridors-v126";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -308,6 +308,18 @@ const PRECACHE = [
   "/js/fishing/ponds/gardens-of-esila-shore.js",
   "/js/fishing/ponds/gardens-of-esila-sky.js",
   "/js/fishing/ponds/gardens-of-esila.js",
+  "/js/fishing/ponds/the-landing-bank.js",
+  "/js/fishing/ponds/the-landing-brush.js",
+  "/js/fishing/ponds/the-landing-garden.js",
+  "/js/fishing/ponds/the-landing-house.js",
+  "/js/fishing/ponds/the-landing-leaves.js",
+  "/js/fishing/ponds/the-landing-look.js",
+  "/js/fishing/ponds/the-landing-pillars.js",
+  "/js/fishing/ponds/the-landing-shapes.js",
+  "/js/fishing/ponds/the-landing-sky.js",
+  "/js/fishing/ponds/the-landing-statue.js",
+  "/js/fishing/ponds/the-landing-terraces.js",
+  "/js/fishing/ponds/the-landing.js",
   "/js/fishing/ponds/selina-morass-parts.js",
   "/js/fishing/ponds/sinking-docks.js",
   "/js/fishing/ponds/sinking-docks-look.js",
@@ -464,6 +476,7 @@ const PRECACHE = [
   "/images/fishing/pond-mothyards.webp",
   "/images/fishing/pond-neomuna-pouka-pond.webp",
   "/images/fishing/pond-gardens-of-esila.webp",
+  "/images/fishing/pond-the-landing.webp",
   "/images/fishing/pond-sinking-docks.webp",
   "/images/fishing/pond-well-of-infinitude.webp",
   "/images/games/fishing.webp",
