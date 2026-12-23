@@ -14,6 +14,7 @@ import { PONDS, FISH, fishById, pondById } from "./fish-data.js";
 import { FishingSession } from "./session.js";
 import { companyChoiceHtml, fishingOptions, followCompanyChoice } from "./options.js";
 import { createPondCompany } from "./pond-company.js";
+import { createHeadcount, headcountText } from "./pond-headcount.js";
 import { sharedClock } from "./shared-clock.js";
 import { createJournal } from "./journal.js";
 import { TIMINGS, WEIGHT } from "./rules.js";
@@ -198,6 +199,8 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       return getSettings().name;
     }
   });
+  // How many people fish at each pond now, for the picker and for rarer fish.
+  const headcount = createHeadcount({ onCounts: showHeadcount });
   const sessionUnsubscribers = [];
 
   const startSettings = getSettings();
@@ -409,6 +412,11 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
 
   // Leaves the others at the pond.
   function leaveCompany() {
+    headcount.leavePond();
+    if (session !== null) {
+      session.setGuardianCount(1);
+      pondView.setGuardianCount(1);
+    }
     for (const timer of catchNewsTimers) {
       window.clearTimeout(timer);
     }
@@ -421,6 +429,30 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     // What the player starts with, in case it was changed elsewhere.
     company.setCompany(fishingOptions.get().company);
     company.arrive(currentPondId);
+    headcount.fishAt(currentPondId);
+  }
+
+  // Shows how many people are fishing: on every card of the picker, and at the pond
+  // being fished. countAt gives the number for a pond's id, or is null while nobody
+  // can tell; hasFailed then says that it was tried without luck.
+  function showHeadcount(countAt, hasFailed) {
+    for (const element of pickerElement.querySelectorAll("[data-headcount]")) {
+      let text = "Checking who's fishing here...";
+      if (countAt !== null) {
+        text = headcountText(countAt(element.getAttribute("data-headcount")));
+      } else if (hasFailed) {
+        text = "Can't see who's fishing here right now";
+      }
+      element.textContent = text;
+    }
+    if (session !== null && currentPondId !== null) {
+      let count = 1;
+      if (countAt !== null) {
+        count = Math.max(1, countAt(currentPondId));
+      }
+      session.setGuardianCount(count);
+      pondView.setGuardianCount(count);
+    }
   }
 
   // Says so when a pouka comes close at the Pouka Pond, once a visit.
@@ -677,6 +709,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     if (pondView !== null) {
       pondView.hide();
     }
+    headcount.unwatch();
   }
 
   // Stops fishing when the player leaves the pond: the line is wound in, the
@@ -778,6 +811,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
             <span class="fishing-pond-info">
               <span class="fishing-pond-title">${escapeHtml(pond.name)}</span>
               <span class="fishing-pond-place">${escapeHtml(pond.place)}</span>
+              <span class="fishing-pond-headcount" data-headcount="${escapeHtml(pond.id)}"></span>
               ${activeNote}
               <span class="fishing-pond-found">${progress.found} of ${progress.total} found <span class="fishing-stars">${stars}</span>${starsText}</span>
             </span>
@@ -835,6 +869,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
             <li><strong>Tap fast for a Perfect Catch.</strong> You'll find rarer fish.</li>
             <li><strong>Try every pond.</strong> Each one has fish you won't find anywhere else.</li>
             <li><strong>Go where it's busy.</strong> Three ponds a day have faster bites and more rare fish, plus wilder weather outdoors.</li>
+            <li><strong>Fish where the people are.</strong> The more Guardians at a pond, the rarer the fish. In a thunderstorm it's even better!</li>
             <li><strong>Bring friends.</strong> <a href="/party?game=fishing">Host a party</a> and fish together.</li>
           </ol>
         </section>
@@ -842,6 +877,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     hydrateIcons(pickerElement);
     showPictures(pickerElement);
     followCompanyChoice(pickerElement.querySelector(".fishing-company"));
+    headcount.watch();
     if (trip !== null) {
       pickerElement.querySelector("[data-share-trip]").addEventListener("click", shareCurrentTrip);
       pickerElement.querySelector("[data-new-trip]").addEventListener("click", function startNewTrip() {
@@ -969,6 +1005,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     if (!document.hidden) {
       followActivity();
       checkClock();
+      headcount.wake();
     }
     if (currentPondId === null || root.hidden) {
       return;
@@ -1001,8 +1038,16 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     if (event.persisted && currentPondId !== null && scenePondId === currentPondId) {
       joinCompany();
     }
+    if (event.persisted && !pickerElement.hidden) {
+      headcount.watch();
+    }
   }
-  window.addEventListener("pagehide", leaveCompany);
+  // The page goes away: says goodbye to the others, and stops counting.
+  function handlePageHide() {
+    leaveCompany();
+    headcount.close();
+  }
+  window.addEventListener("pagehide", handlePageHide);
   window.addEventListener("pageshow", handlePageShow);
 
   // The whole games view was hidden (the player went to another tab of the
@@ -1078,10 +1123,11 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       activityTimer = null;
     }
     document.removeEventListener("visibilitychange", handleVisibility);
-    window.removeEventListener("pagehide", leaveCompany);
+    window.removeEventListener("pagehide", handlePageHide);
     window.removeEventListener("pageshow", handlePageShow);
     leaveCompany();
     company.dispose();
+    headcount.close();
     hiddenObserver.disconnect();
     stopFollowingSettings();
     stopFollowingOptions();

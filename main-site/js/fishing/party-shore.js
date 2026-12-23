@@ -175,12 +175,20 @@ export function createPartyShore(options, testParts) {
     return weatherAt(weatherPlan, sharedClock.now()).catchWeather;
   }
 
+  // How many people of the party are at the pond, for what the bots catch.
+  function guardianCount() {
+    return [...members.values()].filter((member) => {
+      return !member.isBot && member.isHere;
+    }).length;
+  }
+
   function startBot(member) {
     member.bot = parts.startBot({
       place: member.place,
       pondId,
       wallClock: sharedClock.now,
       getWeather: catchWeather,
+      getGuardianCount: guardianCount,
       onAction(action) {
         pass(member, action);
       },

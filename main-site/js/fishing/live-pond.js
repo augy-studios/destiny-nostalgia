@@ -4,10 +4,7 @@
 // It goes through Supabase Realtime's broadcast channels, which only pass
 // messages on: nothing is stored anywhere, and there is no account or address in
 // them, just a random id made up for this visit and the player's leaderboard
-// name if they have set one. The key below is
-// the project's public one, meant to be in a page (row level security guards
-// the tables). It is spoken to straight over a WebSocket (the Phoenix
-// protocol), so no library is needed.
+// name if they have set one. Where the service is stands in realtime-address.js.
 //
 // Up to PLACES people share a stretch of shore, a "room". Whoever arrives
 // listens for a moment, takes the lowest free place, or looks in the next room
@@ -36,13 +33,11 @@
 
 import { readDisplayName } from "../display-names.js";
 import { fishById } from "./fish-data.js";
+import { HEARTBEAT_MILLISECONDS, newVisitId, REALTIME_ADDRESS, RETRY_MILLISECONDS } from "./realtime-address.js";
 import { WEIGHT } from "./rules.js";
 import { lowestFreePlace } from "./shore-places.js";
 import { repeatSteadily } from "./steady-timer.js";
 
-const PROJECT_HOST = "tkyyklkrnaxgosmjpvbi.supabase.co";
-const PUBLIC_KEY =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRreXlrbGtybmF4Z29zbWpwdmJpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTg1NjA2NTQsImV4cCI6MjA3NDEzNjY1NH0.ZSPbSIMdgCeq7ZoQCSLifC_ajyy5uNvfI1tpnBvO-qQ";
 const TOPIC_START = "realtime:destinycorridors-pond-";
 const EVENT_NAME = "fishing";
 const VERSION = 1;
@@ -54,8 +49,6 @@ const MOST_ROOMS = 30;
 
 // How long a newcomer listens before taking a place.
 export const LISTEN_MILLISECONDS = 900;
-// The connection's own heartbeat, which Realtime asks for.
-const HEARTBEAT_MILLISECONDS = 25000;
 // How often each player says they are still here, and how long after the last
 // word from somebody they count as gone. That is long enough for a look at
 // another app on a phone, which stops the page.
@@ -67,8 +60,6 @@ const QUIET_MILLISECONDS = 30000;
 const SIGN_OF_LIFE_MILLISECONDS = 4000;
 // Somebody who has had their place for less than this has only just come.
 const JUST_COME_SECONDS = 3;
-// Waits before trying again after the connection broke; the last one repeats.
-const RETRY_MILLISECONDS = [2000, 5000, 15000, 30000, 60000];
 // More messages than this from one player within the time are dropped.
 const FLOOD_COUNT = 24;
 const FLOOD_MILLISECONDS = 5000;
@@ -201,16 +192,6 @@ export function isFlooding(recent, now) {
   return false;
 }
 
-// A random id for one visit.
-function newId() {
-  const letters = "abcdefghijklmnopqrstuvwxyz0123456789";
-  let id = "";
-  for (const number of crypto.getRandomValues(new Uint8Array(12))) {
-    id = id + letters[number % letters.length];
-  }
-  return id;
-}
-
 /* ------------------------------------------------------------------ */
 /* The pond's company                                                   */
 /* ------------------------------------------------------------------ */
@@ -234,7 +215,7 @@ export function createLivePond(callbacks, testParts) {
     now() {
       return performance.now();
     },
-    makeId: newId,
+    makeId: newVisitId,
     repeat: repeatSteadily,
   };
   if (testParts !== undefined) {
@@ -470,7 +451,7 @@ export function createLivePond(callbacks, testParts) {
   function open() {
     let opened = null;
     try {
-      opened = parts.createSocket(`wss://${PROJECT_HOST}/realtime/v1/websocket?apikey=${PUBLIC_KEY}&vsn=1.0.0`);
+      opened = parts.createSocket(REALTIME_ADDRESS);
     } catch (error) {
       tryLater();
       return;

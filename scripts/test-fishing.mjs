@@ -12,7 +12,7 @@ import { FISH, ownFishRarity, fishById, fishForPond, fishForPondAndRarity, hasVe
 import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fishing/focus-meter.js";
 import { BADGES, JOURNAL_STORAGE_KEY, JOURNAL_WEATHER_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
 import { VISIT_MILLISECONDS, poukaVisitAt } from "../main-site/js/fishing/pouka-visits.js";
-import { biteWeights, ACTIVITY_BITE_SCALE, ACTIVITY_SHIFT, FOCUS_TIER_SHIFT, POUKA_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
+import { biteWeights, ACTIVITY_BITE_SCALE, ACTIVITY_SHIFT, CROWD_MOST, CROWD_SHIFT, FOCUS_TIER_SHIFT, POUKA_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
 import { catchWeatherText } from "../main-site/js/fishing/pond-view.js";
 import { firstWeatherText } from "../main-site/js/fishing/journal-view.js";
 import { FishingSession, LATE_GRACE_MILLISECONDS } from "../main-site/js/fishing/session.js";
@@ -1716,6 +1716,33 @@ if (process.argv.includes("--with-site")) {
   assert.deepEqual(rarityOdds({ isPerfect: false, focusTier: 0, isActive: true }), { uncommon: 5000, rare: 3950, legendary: 940, exotic: 110 });
   assert.equal(rollBiteDelay(() => { return 0; }, true), 4000 * ACTIVITY_BITE_SCALE);
   assert.equal(rollBiteDelay(() => { return 0.9999999999; }, true), 14000 * ACTIVITY_BITE_SCALE);
+}
+{ // more people at a pond bring rarer fish, a storm on top of that doubles it, and Uncommon never runs out
+  assert.equal(Object.values(CROWD_SHIFT).reduce((sum, part) => { return sum + part; }, 0), 0);
+  for (const isPerfect of [false, true]) {
+    for (const weather of ["clear", "storm"]) {
+      for (const focusTier of [0, 5]) {
+        for (const isActive of [false, true]) {
+          let before = rarityOdds({ isPerfect, focusTier, weather, isActive });
+          assert.deepEqual(rarityOdds({ isPerfect, focusTier, weather, isActive, guardianCount: 1 }), before, "alone nothing changes");
+          for (let guardianCount = 2; guardianCount <= CROWD_MOST; guardianCount += 1) {
+            const odds = rarityOdds({ isPerfect, focusTier, weather, isActive, guardianCount });
+            assert.ok(odds.uncommon > 0 && odds.uncommon < before.uncommon && odds.rare > before.rare && odds.legendary > before.legendary && odds.exotic > before.exotic);
+            assert.equal(Object.values(odds).reduce((sum, part) => { return sum + part; }, 0), 10000);
+            before = odds;
+          }
+          assert.deepEqual(rarityOdds({ isPerfect, focusTier, weather, isActive, guardianCount: 500 }), before, "a crowd is a crowd");
+        }
+      }
+    }
+  }
+  for (const guardianCount of [undefined, null, NaN, -3, "6"]) {
+    assert.deepEqual(rarityOdds({ isPerfect: false, focusTier: 0, guardianCount }), rarityOdds({ isPerfect: false, focusTier: 0 }));
+  }
+  const alone = rarityOdds({ isPerfect: false, focusTier: 0 }).uncommon;
+  const inStorm = alone - rarityOdds({ isPerfect: false, focusTier: 0, weather: "storm" }).uncommon;
+  const inStormTogether = alone - rarityOdds({ isPerfect: false, focusTier: 0, weather: "storm", guardianCount: 5 }).uncommon;
+  assert.ok(inStormTogether >= inStorm * 2, "a storm with a crowd is worth two storms");
 }
 { // the session follows it: a quicker bite at the busy pond, and the usual wait once the reset has passed
   let time = Date.UTC(2026, 11, 22, 16, 59);

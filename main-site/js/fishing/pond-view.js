@@ -66,6 +66,19 @@ export function withArticle(name) {
   return "a " + name;
 }
 
+// What the pond button says when others fish here too. More people bring rarer fish.
+function crowdText(count) {
+  return `${count} Guardians here, so rarer fish`;
+}
+
+// What a catch card says about them.
+function companionsText(count) {
+  if (count === 2) {
+    return "Fishing with 1 other Guardian";
+  }
+  return `Fishing with ${count - 1} other Guardians`;
+}
+
 // The words a catch card shows for the weather a fish was caught in:
 // "Caught in the rain", "Caught in a thunderstorm", or "" for clear skies.
 // At the Vex ponds (the Cistern, the Well of Infinitude and the Sanctified Mind) the rain is dripping Vex milk and a storm is electric.
@@ -114,12 +127,14 @@ let viewCounter = 0;
 // onScreenshot() (they want a picture of the pond; resolves when it is done),
 // onCompanyChoice() (whose rods to see was changed in the options) and party,
 // null unless a party fishes here: { isHost, onPond(pondId), onLobby() }.
-// Returns { setPond, setActivePonds, show, hide, setReady, setSceneLoaded, getSceneHost, getStage,
+// Returns { setPond, setActivePonds, setGuardianCount, show, hide, setReady, setSceneLoaded, getSceneHost, getStage,
 // refreshFocus, showResult, announceCatch, showPartyCatch, showArrival, destroy }.
 export function createPondView(element, { session, journal, getScene, options, getThumbnails, onShare, onScreenshot, onCompanyChoice, party }) {
   let pondId = PONDS[0].id;
   // The ponds with increased activity now (activity.js): none until the screen says.
   let activePonds = [];
+  // How many people fish at this pond, this player included.
+  let guardianCount = 1;
   let isReady = false;
   // False until the screen says the scene has loaded (see setSceneLoaded).
   let hasScene = false;
@@ -164,6 +179,7 @@ export function createPondView(element, { session, journal, getScene, options, g
   const meterValueText = element.querySelector(".fishing-meter-value");
   const pondButton = element.querySelector(".fishing-pond-button");
   const pondActiveTag = element.querySelector(".fishing-pond-active");
+  const crowdElement = element.querySelector(".fishing-pond-crowd");
   const pondNameElement = element.querySelector(".fishing-pond-name");
   const menuElement = element.querySelector(".fishing-menu");
   const menuLinks = element.querySelectorAll(".fishing-menu-pond");
@@ -226,6 +242,7 @@ export function createPondView(element, { session, journal, getScene, options, g
                 <span class="fishing-pond-label">
                   <span class="fishing-pond-name"></span>
                   <span class="fishing-active-text fishing-pond-active" hidden>Increased activity</span>
+                  <span class="fishing-active-text fishing-pond-crowd" hidden></span>
                 </span>
                 <span class="fishing-menu-caret" data-icon="chevronDown"></span>
               </button>
@@ -574,6 +591,9 @@ export function createPondView(element, { session, journal, getScene, options, g
     if (weatherText !== "") {
       tagsMarkup = tagsMarkup + `<span class="fishing-tag fishing-tag-weather" data-weather="${escapeHtml(record.weather)}">${escapeHtml(weatherText)}</span>`;
     }
+    if (record.guardianCount > 1) {
+      tagsMarkup = tagsMarkup + `<span class="fishing-tag">${escapeHtml(companionsText(record.guardianCount))}</span>`;
+    }
     if (record.isPoukaClose) {
       tagsMarkup = tagsMarkup + `<span class="fishing-tag">A Pouka was watching</span>`;
     }
@@ -776,11 +796,25 @@ export function createPondView(element, { session, journal, getScene, options, g
     if (activePonds.includes(pondId)) {
       activeWords = " Increased activity.";
     }
+    if (guardianCount > 1) {
+      activeWords = activeWords + " " + crowdText(guardianCount) + ".";
+    }
     pondActiveTag.hidden = !activePonds.includes(pondId);
     pondButton.setAttribute("aria-label", "Pond: " + pond.name + ", " + pond.place + "." + activeWords + " Change pond");
     for (const link of menuLinks) {
       link.querySelector(".fishing-active-text").hidden = !activePonds.includes(link.getAttribute("data-pond"));
     }
+  }
+
+  // The screen says how many people fish at this pond now, this player included.
+  function setGuardianCount(count) {
+    if (count === guardianCount) {
+      return;
+    }
+    guardianCount = count;
+    crowdElement.hidden = count < 2;
+    crowdElement.textContent = crowdText(count);
+    refreshActivity();
   }
 
   // The screen says which ponds have increased activity now.
@@ -1178,6 +1212,7 @@ export function createPondView(element, { session, journal, getScene, options, g
   return {
     setPond: setPond,
     setActivePonds: setActivePonds,
+    setGuardianCount: setGuardianCount,
     // Shows the Share button once something has been caught.
     setCanShare: function setCanShare(canShare) {
       shareButton.hidden = !canShare;

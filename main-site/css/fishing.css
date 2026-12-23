@@ -55,6 +55,7 @@
   font-size: 0.82rem;
   font-weight: 800;
 }
+.fishing-pond-headcount { margin-top: 6px; min-height: 1.4em; font-size: 0.9rem; }
 .fishing-active-note { margin-top: 6px; font-size: 0.9rem; }
 .fishing-pond-found { margin-top: 6px; font-size: 0.9rem; font-weight: 700; }
 .fishing-stars { color: #8a6a00; letter-spacing: 2px; }

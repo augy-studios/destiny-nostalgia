@@ -79,6 +79,9 @@ export class FishingSession {
     // What the sky is doing ("clear", "rain" or "storm"); the screen keeps
     // it up to date from the weather. Storms bring rarer fish (rules.js).
     this.weather = "clear";
+    // How many people fish at this pond, this player included. The screen keeps it up
+    // to date; more of them bring rarer fish (rules.js).
+    this.guardianCount = 1;
     this.focusMeter = null;
     this.unsubscribeFocus = null;
     let meter = focusMeter;
@@ -387,6 +390,11 @@ export class FishingSession {
     this.weather = cleanCatchWeather(weather);
   }
 
+  // Tells the session how many people fish at the pond, this player included.
+  setGuardianCount(count) {
+    this.guardianCount = count;
+  }
+
   // Judges a hook press made at this time during a bite.
   tryHook(pressTime) {
     const elapsed = pressTime - this.biteStartedAt;
@@ -407,6 +415,7 @@ export class FishingSession {
       weather: this.weather,
       isActive: this.isActivePond(),
       isPoukaClose,
+      guardianCount: this.guardianCount,
     });
     const catchRecord = {
       fishId: rolled.fishId,
@@ -417,6 +426,7 @@ export class FishingSession {
       isPerfect: rolled.isPerfect,
       weather: rolled.weather,
       isPoukaClose,
+      guardianCount: this.guardianCount,
       caughtAt: this.wallClock(),
     };
     this.landedCatch = catchRecord;

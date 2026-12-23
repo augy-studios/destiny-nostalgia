@@ -73,7 +73,7 @@ assert.equal(readLiveMessage(writeLiveMessage({ ...land, name: null })).name, nu
 
 {
   const actions = [];
-  const bot = startFishingBot({ place: 5, pondId: "edz", getWeather: () => { return "storm"; }, onAction: (action) => { actions.push({ ...action, at: now }); } });
+  const bot = startFishingBot({ place: 5, pondId: "edz", getWeather: () => { return "storm"; }, getGuardianCount: () => { return 1; }, onAction: (action) => { actions.push({ ...action, at: now }); } });
   pass(600000);
   const kinds = actions.map((action) => { return action.kind; });
   assert.match(kinds.join(" ") + " ", /^(charge cast bite (hook land pickup|empty) )+(charge ?)?(cast ?)?(bite ?)?(hook ?)?(land ?)?$/);
@@ -106,7 +106,7 @@ assert.equal(readLiveMessage(writeLiveMessage({ ...land, name: null })).name, nu
   }
   const rarities = [quietTime, visitTime].map((time) => {
     const caught = [];
-    const bot = startFishingBot({ place: 1, pondId: "neomuna-pouka-pond", random: () => { return 0.54; }, wallClock: () => { return time; }, getWeather: () => { return "clear"; }, onAction: (action) => { caught.push(action); } });
+    const bot = startFishingBot({ place: 1, pondId: "neomuna-pouka-pond", random: () => { return 0.54; }, wallClock: () => { return time; }, getWeather: () => { return "clear"; }, getGuardianCount: () => { return 1; }, onAction: (action) => { caught.push(action); } });
     pass(60000);
     bot.stop();
     return fishById(caught.find((action) => { return action.kind === "land"; }).fishId).rarity;

@@ -23,9 +23,10 @@ const CAST_FAR = -10.9;
 //   pondId         where it fishes
 //   onAction(action)   it did something ({ kind, ...details }, as live-pond.js)
 //   getWeather()   the pond's weather: "clear", "rain" or "storm"
+//   getGuardianCount()   how many people (not bots) fish there
 //   random, wallClock, setTimeout, clearTimeout   for tests
 // Returns { stop }.
-export function startFishingBot({ place, pondId, onAction, getWeather, random = Math.random, wallClock = Date.now, setTimeout: startTimer = globalThis.setTimeout, clearTimeout: stopTimer = globalThis.clearTimeout }) {
+export function startFishingBot({ place, pondId, onAction, getWeather, getGuardianCount, random = Math.random, wallClock = Date.now, setTimeout: startTimer = globalThis.setTimeout, clearTimeout: stopTimer = globalThis.clearTimeout }) {
   let timer = null;
 
   function between({ shortest, longest }) {
@@ -67,7 +68,7 @@ export function startFishingBot({ place, pondId, onAction, getWeather, random = 
   function hook(isPerfect) {
     onAction({ kind: "hook", isPerfect });
     const isPoukaClose = poukaVisitAt(pondId, wallClock()) !== null;
-    const caught = rollCatch(random, { pondId, isPerfect, focusTier: 0, weather: getWeather(), isActive: isActive(), isPoukaClose });
+    const caught = rollCatch(random, { pondId, isPerfect, focusTier: 0, weather: getWeather(), isActive: isActive(), isPoukaClose, guardianCount: getGuardianCount() });
     after(TIMINGS.landingMilliseconds, () => {
       onAction({ kind: "land", fishId: caught.fishId, weightKilograms: caught.weightKilograms, isPerfect });
       after(between(PICKUP_MILLISECONDS), pickUp);
