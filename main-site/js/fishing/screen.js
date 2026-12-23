@@ -186,6 +186,16 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
         pondView.showArrival(nameOrGuardian(name));
       }
     },
+    onSay: function onSay(channel, id, name, text) {
+      if (pondView !== null) {
+        pondView.addChat(channel, id, nameOrGuardian(name), text);
+      }
+    },
+    onChannels: function onChannels(channels) {
+      if (pondView !== null) {
+        pondView.setChatChannels(channels);
+      }
+    },
     onMoment: function onMoment(id, message, name) {
       callScene("playOther", id, message);
       if (message.kind === "land") {
@@ -645,6 +655,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       onCompanyChoice: function onCompanyChoice() {
         company.setCompany(fishingOptions.get().company);
       },
+      onChat: company.say,
       getThumbnails: getThumbnails,
       onShare: shareCurrentTrip,
       onScreenshot: takeScreenshot
@@ -870,6 +881,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
             <li><strong>Try every pond.</strong> Each one has fish you won't find anywhere else.</li>
             <li><strong>Go where it's busy.</strong> Three ponds a day have faster bites and more rare fish, plus wilder weather outdoors.</li>
             <li><strong>Fish where the people are.</strong> The more Guardians at a pond, the rarer the fish. In a thunderstorm it's even better!</li>
+            <li><strong>Say hi.</strong> Chat with everyone nearby, or just your party. Tab switches between the two.</li>
             <li><strong>Bring friends.</strong> <a href="/party?game=fishing">Host a party</a> and fish together.</li>
           </ol>
         </section>

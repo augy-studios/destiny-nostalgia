@@ -340,7 +340,7 @@ export function attach(element, party) {
       pondId: pond.id,
       botCount,
       send: (data) => {
-        party.sendToParty({ ...data, seed });
+        return party.sendToParty({ ...data, seed });
       },
       getParty: () => {
         const state = party.partyState();

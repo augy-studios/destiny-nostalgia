@@ -27,6 +27,7 @@ import { RIGHT_REACH, paintHouse, paintLeftCliff, paintRightCliff } from "./the-
 import { addDriftingLeaves } from "./the-landing-leaves.js";
 import { paintBridge, paintGarden, paintPillars } from "./the-landing-pillars.js";
 import { paintSky, paintStormSky, paintTower } from "./the-landing-sky.js";
+import { theLandingLook } from "./the-landing-look.js";
 import { addCopper } from "./the-landing-statue.js";
 import { paintTerraces } from "./the-landing-terraces.js";
 
@@ -34,8 +35,9 @@ import { paintTerraces } from "./the-landing-terraces.js";
 /* Numbers                                                              */
 /* ------------------------------------------------------------------ */
 
-// The bank you stand on (see scene-meadow.js): a low rim that rises a little at both ends.
-const BANK = { top: 0.16, innerZ: -2.75, outerZ: -4.72, sideTop: 0.4, sideStartX: 7.3, endX: 19 };
+// The bank you stand on (see scene-meadow.js): grass down to the water, a little higher at
+// both ends. The seed is the look's, whose water line it follows.
+const BANK = { shoreSeed: theLandingLook.scene.seed, top: 0.02, outerZ: -4.72, sideTop: 0.4, sideStartX: 7.3, endX: 19 };
 // The ground's colours, as shares: under the grass and moss, and bare damp earth.
 const GROUND_LOOK = { grassy: [0.17, 0.2, 0.07], bare: [0.34, 0.23, 0.13], lumpScale: 1, lumpStrength: 0.3 };
 
@@ -44,7 +46,7 @@ const SKY_REACH = 480;
 
 // How much of the view the pond mirrors, and how that looks: green and rather dark.
 const MIRROR_AREA = { left: -2600, right: 6400, tall: 1500 };
-const MIRROR_LOOK = { middleDepth: 34, tint: [0.44, 0.54, 0.52], lift: [0.01, 0.024, 0.024], glint: [0.08, 0.1, 0.1], cover: [0.96, 0.74, 0.12, 0.42] };
+const MIRROR_LOOK = { middleDepth: 34, tint: [0.44, 0.54, 0.52], lift: [0.01, 0.024, 0.024], glint: [0.08, 0.1, 0.1], cover: [0.96, 0.74, 0.12, 0.42], nearest: 2.9 };
 
 // The colour of the haze that a shower brings, and a storm's.
 const HAZE_COLOUR = "#8c9db4";
@@ -164,7 +166,7 @@ function addPaving(THREE, context, day, tile, time) {
   const geometry = new THREE.PlaneGeometry(1, 1, 1, 1);
   const position = geometry.getAttribute("position");
   for (let index = 0; index < position.count; index += 1) {
-    position.setXYZ(index, position.getX(index) * 64, WATER_LEVEL + 0.036, -16.4 + position.getY(index) * 25);
+    position.setXYZ(index, position.getX(index) * 64, WATER_LEVEL + 0.036, -16.2 + position.getY(index) * 26);
   }
   geometry.computeBoundingSphere();
   const picture = textureFrom(THREE, paintPaving(random, tile, countFor(quality, 1024, 768, 512)), true, countFor(quality, 8, 4, 2));
@@ -200,7 +202,7 @@ function addPaving(THREE, context, day, tile, time) {
       "  bed += vec2(sin(bed.y * 5.0 + time * 1.1) + sin(bed.x * 3.1 - time * 0.8), sin(bed.x * 4.3 + time * 0.9)) * 0.022 * (1.0 + 2.0 * rough);",
       "  vec4 stone = texture2D(picture, bed * vec2(0.27, 0.27) * mat2(0.88, 0.47, -0.47, 0.88));",
       "  vec3 shown = stone.rgb * vec3(0.3, 0.58, 0.5) + vec3(0.0, 0.03, 0.03);",
-      "  float cover = stone.a * 0.4 * smoothstep(5.0, 6.2, away) * (1.0 - smoothstep(7.0, 12.5, away)) * (1.0 - 0.7 * rough);",
+      "  float cover = stone.a * 0.4 * smoothstep(4.0, 5.2, away) * (1.0 - smoothstep(7.0, 12.5, away)) * (1.0 - 0.7 * rough);",
       "  // Short level ripples: dark fronts and pale backs, closer together far out.",
       "  float line = log(away) * 44.0;",
       "  float wide = 9.0 / away;",
@@ -209,7 +211,7 @@ function addPaving(THREE, context, day, tile, time) {
       "  float patches = smoothstep(0.3, 0.7, rippleNoise(vec2(surfacePoint.x * 0.35, surfacePoint.z * 0.5) + time * 0.05));",
       "  float pale = smoothstep(0.62, 0.8, ripple) * (0.04 + 0.1 * patches + 0.12 * rough);",
       "  float dark = (1.0 - smoothstep(0.22, 0.4, ripple)) * (0.22 + 0.16 * patches);",
-      "  float isSeen = smoothstep(5.0, 6.0, away) * (1.0 - smoothstep(16.0, 28.0, away));",
+      "  float isSeen = smoothstep(3.8, 4.8, away) * (1.0 - smoothstep(16.0, 28.0, away));",
       "  float over = (pale + dark) * isSeen;",
       "  vec3 rippled = mix(vec3(0.07, 0.13, 0.14), vec3(0.56, 0.68, 0.7), pale / max(pale + dark, 0.001));",
       "  float whole = cover + over * (1.0 - cover);",
@@ -257,7 +259,7 @@ export function build(THREE, context) {
     foot: [0.02, 0.035, 0.008], tip: [0.24, 0.32, 0.08], tufts: [2600, 850, 240],
     shareAt(x, z) {
       const patch = noiseAt(tile, x * 9 + 40, z * 13 + 80);
-      return smoothStep(0.4, 0.62, patch + 0.2 * smoothStep(4.2, 7.2, Math.abs(x))) * (1 - 0.6 * smoothStep(-3.6, -4.4, z));
+      return smoothStep(0.34, 0.56, patch + 0.2 * smoothStep(4.2, 7.2, Math.abs(x)));
     },
   });
   const rainHaze = new THREE.Color(HAZE_COLOUR);

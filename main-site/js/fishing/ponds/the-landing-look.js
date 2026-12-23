@@ -5,8 +5,8 @@ export const theLandingLook = {
   scene: {
     // Looks a little down, so that a landed fish is clear of the buttons. Casts stay
     // between the grassy bank and the round planter.
-    seed: 47, cameraPitch: -0.075, fishBankZ: -3.55,
-    hasGrass: false, lake: [190, 60], deck: { farZ: -4.95, halfWidth: 19, wings: [[-19, -7.9, -4.8], [7.9, 19, -4.8]], rise: [-3.0, 0.16, 0.4] },
+    seed: 47, cameraPitch: -0.1, fishBankZ: -3.0,
+    hasGrass: false, lake: [190, 60], deck: { farZ: -3.7, halfWidth: 19, wings: [[-19, -8.8, -4.8], [8.8, 19, -4.8]], rise: [1000, 0.02, 0.4] },
     toneMapping: "aces", exposure: 1.05, castLimits: [-4.9, 4.0],
     sunDirection: [-0.5, 0.72, 0.48], sunColour: "#fff3e0", sunIntensity: 2.3,
     hemisphereSky: "#b4c8dc", hemisphereGround: "#6c7050", hemisphereIntensity: 1.7,
@@ -26,7 +26,7 @@ export const theLandingLook = {
     deep: "#12383a", shallow: "#244f48", bottom: "#34523f", bottomAmount: 0.45, foam: "#e4f0ec",
     glint: 0.3, shoreHeight: 24, shoreAmount: 0.5,
     swell: [[0.8, 0.6, 4.2, 0.005], [0.35, 0.95, 2.2, 0.004], [-0.5, 0.85, 1.2, 0.003]],
-    chop: 0.012, clarity: 0.55, foamAmount: 0.04, shoreWave: [5.2, 0.01, 0.3, 2.2],
+    chop: 0.012, clarity: 0.55, foamAmount: 0.04, shoreWave: [5.2, 0.028, 0.42, 2.2],
     glowColour: "#000000", glowAmount: 0, sheenColour: "#c4dcec", sheenAmount: 0.06,
     scumColour: "#5a8b21", scumAmount: 0, arcColour: "#ffffff", arcAmount: 0,
   },

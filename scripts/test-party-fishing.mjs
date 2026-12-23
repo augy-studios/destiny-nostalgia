@@ -13,7 +13,7 @@ import { poukaVisitAt } from "../main-site/js/fishing/pouka-visits.js";
 import { isActivePond } from "../main-site/js/fishing/activity.js";
 import { readLiveMessage, writeLiveMessage } from "../main-site/js/fishing/live-pond.js";
 import { createPartyShore, HOST_LOST_MILLISECONDS, RETURN_MILLISECONDS } from "../main-site/js/fishing/party-shore.js";
-import { readAction, readMe, readWho, writeAction, writeMe, writeWho } from "../main-site/js/fishing/party-wire.js";
+import { readAction, readChat, readMe, readWho, writeAction, writeChat, writeMe, writeWho } from "../main-site/js/fishing/party-wire.js";
 import { createPondCompany } from "../main-site/js/fishing/pond-company.js";
 import { placeX, SHORE_PLACES } from "../main-site/js/fishing/shore-places.js";
 
@@ -36,8 +36,15 @@ assert.deepEqual(readAction(writeAction({ kind: "cast", x: 1.234, z: -9 }, "host
 for (const bad of [null, {}, { kind: "fishing-do" }, writeAction({ kind: "bye" }), writeAction({ kind: "want" }), writeAction({ kind: "cast", x: 99, z: -9 })]) {
   assert.equal(readAction(bad), null);
 }
+assert.deepEqual(readChat(writeChat("hello", { pid: "host", name: "Augy" })), { pid: "host", name: "Augy", text: "hello" });
+assert.deepEqual(readChat(writeChat("hi", { pid: "p", name: "Shit\u200bhead" })), { pid: "p", name: "S*******", text: "hi" });
+assert.equal(readWho({ kind: "fishing-who", p: "edz", w: [] }).hasChat, false, "an older host");
+assert.deepEqual(readChat(writeChat("sh1t!")), { pid: "", name: "Player", text: "s***!" });
+for (const bad of [null, {}, writeChat(""), writeChat(" \u200b "), writeChat(7), writeMe({ isHere: true, liveId: "" })]) {
+  assert.equal(readChat(bad), null);
+}
 const person = { pid: "host", name: "Augy", isBot: false, place: 7, bobber: { x: 1, z: -9 }, liveId: LIVE_ID };
-assert.deepEqual(readWho(writeWho("edz", [person])), { pondId: "edz", people: [person] });
+assert.deepEqual(readWho(writeWho("edz", [person])), { pondId: "edz", hasChat: true, people: [person] });
 assert.equal(readWho(writeWho("moon", [person])), null);
 assert.equal(readWho(writeWho("edz", [person, { ...person, pid: "x" }])).people.length, 1, "one to a place");
 assert.equal(readWho(writeWho("edz", [person, { ...person, place: 2 }])).people.length, 1, "and one place each");
@@ -125,7 +132,7 @@ let host = null;
 const startedBots = [];
 let isLinkUp = true;
 function newShore(options) {
-  const player = { state: null, actions: [], people: [], pondChanges: 0 };
+  const player = { state: null, actions: [], said: [], people: [], pondChanges: 0 };
   player.shore = createPartyShore({ pondId: "edz", botCount: 0, getParty: () => { return party; }, onPeople: (people) => { player.people = people; }, ...options }, {
     now: () => { return now; },
     startBot: (botOptions) => {
@@ -134,7 +141,7 @@ function newShore(options) {
       return bot;
     },
   });
-  player.shore.listen({ onChange: (state) => { player.state = state; }, onAction: (pid, action) => { player.actions.push(`${pid} ${action.kind}`); } });
+  player.shore.listen({ onChange: (state) => { player.state = state; }, onAction: (pid, action) => { player.actions.push(`${pid} ${action.kind}`); }, onSay: (pid, name, text) => { player.said.push(`${pid} ${name}: ${text}`); } });
   player.shore.onPondChange(() => { player.pondChanges += 1; });
   return player;
 }
@@ -166,6 +173,20 @@ assert.equal(ana.state.others.find((other) => { return other.pid === "guest-bb";
 ana.shore.tell("cast", { x: 1, z: -9 });
 startedBots[0].onAction({ kind: "charge" });
 host.shore.tell("bite");
+// Party chat goes to everybody but whoever said it, with the name the host knows.
+{
+  const guest = guests.values().next().value;
+  const guestPid = guests.keys().next().value;
+  assert.equal(guest.shore.say("nice shit"), "sent");
+  assert.match(host.said.at(-1), new RegExp(`^${guestPid} .+: nice s\\*\\*\\*$`));
+  assert.equal(guest.said.length, 0);
+  assert.equal(host.shore.say("hello"), "sent");
+  assert.match(guest.said.at(-1), /^host .+: hello$/);
+  for (let count = 0; count < 9; count += 1) {
+    guest.shore.say(`again ${count}`);
+  }
+  assert.equal(host.said.length, 5, "five in ten seconds");
+}
 assert.deepEqual(host.actions, ["guest-aa cast", "bot-1 charge"]);
 assert.deepEqual(ben.actions, ["guest-aa cast", "bot-1 charge", "host bite"]);
 assert.deepEqual(ana.actions, ["bot-1 charge", "host bite"]);
@@ -274,21 +295,25 @@ assert.ok(startedBots.every((bot) => { return bot.isStopped; }));
   const strangerId = "strangerstra";
   let partyListener = null;
   const told = [];
-  const fakeParty = { listen(listener) { partyListener = listener; }, arrive(liveId) { told.push(`arrive ${liveId}`); }, leave() { told.push("leave"); }, tell(kind, details) { told.push([kind, details]); } };
+  const fakeParty = { listen(listener) { partyListener = listener; }, arrive(liveId) { told.push(`arrive ${liveId}`); }, leave() { told.push("leave"); }, tell(kind, details) { told.push([kind, details]); }, say() { return "sent"; }, hasChat() { return true; } };
   const seen = { place: null, others: [], moments: [], arrivals: [] };
   const liveTold = [];
+  const said = [];
+  let channels = [];
   const company = createPondCompany({
     onPlace: (place) => { seen.place = place; },
     onOthers: (others) => { seen.others = others; },
     onArrival: (name) => { seen.arrivals.push(name); },
     onMoment: (id, message, name) => { seen.moments.push([id, message.kind, name, message.x]); },
+    onSay: (...parts) => { said.push(parts); },
+    onChannels: (newChannels) => { channels = newChannels; },
   }, {
     party: fakeParty,
     company: "everyone",
     getName: () => { return "Augy"; },
     now: () => { return now; },
     makeLive: (callbacks) => {
-      live = { callbacks, pondId: null, join(pondId) { live.pondId = pondId; }, leave() { live.pondId = null; }, wake() {}, getId() { return LIVE_ID; }, tell(kind, details) { liveTold.push([kind, details]); }, dispose() {} };
+      live = { callbacks, pondId: null, join(pondId) { live.pondId = pondId; }, leave() { live.pondId = null; }, wake() {}, getId() { return LIVE_ID; }, tell(kind, details) { liveTold.push([kind, details]); }, say() { return 0; }, dispose() {} };
       return live;
     },
   });
@@ -341,8 +366,16 @@ assert.ok(startedBots.every((bot) => { return bot.isStopped; }));
   }
   partyListener.onChange({ pondId: "edz", place: 0, people: [], others: many });
   assert.equal(seen.others.some((other) => { return other.id === strangerId; }), false);
+  // Both channels, and what each one gives.
+  assert.deepEqual(channels, ["party", "local"]);
+  assert.equal(company.say("party", "hi"), "sent");
+  assert.equal(company.say("local", "hi"), "alone", "nobody outside the party");
+  live.callbacks.onSay(strangerId, null, "hello");
+  partyListener.onSay("guest-aa", "Ana", "hey");
+  assert.deepEqual(said, [["local", strangerId, null, "hello"], ["party", "party:guest-aa", "Ana", "hey"]]);
   // Only the party.
   company.setCompany("party");
+  assert.deepEqual(channels, ["party"]);
   assert.equal(live.pondId, null);
   assert.equal(told.at(-1), "arrive ");
   liveTold.length = 0;

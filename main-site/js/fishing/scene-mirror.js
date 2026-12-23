@@ -63,18 +63,19 @@ export function paintMirror(shot, area, layers, width, colour) {
 //   tint, lift             what its colours are multiplied by, and what is added
 //   glint                  the light on the backs of the near ripples
 //   dim                    how bright it is close to, against far out; 1 if left out
+//   nearest                how near (metres) the sheet comes; 4.4 if left out
 //   cover                  [far away, near, from, to]: how much it covers the water,
 //                          and the slopes down (metres per metre) it goes between
 // It rides the waves that roll up to a wall (scene-wall.js); the water lends it those.
 // Returns its uniforms: `time` in seconds, and `rough`, 0 (calm) to 1 (a storm).
 export function addMirror(THREE, context, day, shot, area, canvas, look) {
   const { group, settings, quality } = context;
-  const { middleDepth, reach = 74.4, tint, lift, glint, dim = 1, cover } = look;
+  const { middleDepth, reach = 74.4, tint, lift, glint, dim = 1, cover, nearest = 4.4 } = look;
   const geometry = new THREE.PlaneGeometry(1, 1, countFor(quality, 60, 40, 24), countFor(quality, 60, 44, 30));
   const position = geometry.getAttribute("position");
   for (let index = 0; index < position.count; index += 1) {
     const along = position.getY(index) + 0.5;
-    const away = 4.4 + (reach - 4.4) * along * along * along;
+    const away = nearest + (reach - nearest) * along * along * along;
     position.setXYZ(index, position.getX(index) * 2 * (away * 2.6 + 9), WATER_LEVEL + 0.03, 0.2 - away);
   }
   geometry.computeBoundingSphere();
@@ -142,7 +143,7 @@ export function addMirror(THREE, context, day, shot, area, canvas, look) {
       "  float foam;",
       "  waterWallWave(surfacePoint.xz, height, slope, foam);",
       "  cover *= (1.0 - foam) * (1.0 - 0.5 * min(length(slope) * 2.0, 1.0));",
-      "  gl_FragColor = vec4(showInWeather(seen, 0.3), cover * smoothstep(4.5, 5.6, away));",
+      "  gl_FragColor = vec4(showInWeather(seen, 0.3), cover * smoothstep(" + (nearest + 0.1).toFixed(2) + ", " + (nearest + 1.2).toFixed(2) + ", away));",
       "  #include <tonemapping_fragment>",
       "  #include <colorspace_fragment>",
       "}",

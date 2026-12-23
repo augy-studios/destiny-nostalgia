@@ -4,10 +4,11 @@
 // is there whenever that changes (and every few seconds, for a message that got
 // lost). The messages are in party-wire.js.
 
+import { createChatLimiter } from "./chat.js";
 import { pondById } from "./fish-data.js";
 import { BOT_NAMES, startFishingBot } from "./fishing-bot.js";
 import { isFlooding } from "./live-pond.js";
-import { readAction, readMe, readWho, writeAction, writeMe, writeWho } from "./party-wire.js";
+import { readAction, readChat, readMe, readWho, writeAction, writeChat, writeMe, writeWho } from "./party-wire.js";
 import { lowestFreePlace, SHORE_PLACES } from "./shore-places.js";
 import { sharedClock } from "./shared-clock.js";
 import { makePondWeatherPlan, weatherAt } from "./weather.js";
@@ -24,7 +25,8 @@ export const HOST_LOST_MILLISECONDS = 20000;
 //   isHost, me       whether this device hosts, and this player's party id
 //   pondId           where they start
 //   botCount         host: how many bots the host asked for
-//   send(data)       host: to every guest; guest: to the host
+//   send(data)       host: to every guest; guest: to the host. Returns false
+//                    when it could not be sent
 //   getParty()       host: { players: [{ pid, name }], left: [pid] }. left is
 //                    null once the party is over
 //   onPeople(people, pondId)   (optional) who is at the pond, or the pond, changed
@@ -33,14 +35,17 @@ export const HOST_LOST_MILLISECONDS = 20000;
 // Returns an object with:
 //   isHost, getPondId()
 //   onPondChange(handler)     handler() is called when the party moves on
-//   listen({ onChange(state), onAction(pid, action) })   both are called from
-//        now on, onChange at once as well. state is { pondId, place, people,
+//   listen({ onChange(state), onAction(pid, action), onSay(pid, name, text) })
+//        all are called from now on, onChange at once as well. state is { pondId, place, people,
 //        others }: this player's place (null when not there yet), everybody at
 //        the pond as { pid, name, isBot, place, bobber, liveId, isMe }, and
 //        those without this player, with hasJustCome
 //   arrive(liveId), leave()   this player opened or closed the pond. liveId is
 //        their id among everybody at the pond, or ""
 //   tell(kind, details)       this player did something
+//   hasChat()                 whether party chat works now
+//   say(text)                 party chat. Returns "sent", "alone" (nobody else
+//        is in the party) or "offline"
 //   changePond(pondId)        host: takes everybody to another pond
 //   hear(from, data)          a message came in
 //   sayAll()                  host: tells everybody again (somebody came back)
@@ -72,6 +77,8 @@ export function createPartyShore(options, testParts) {
   // This player.
   let isHere = false;
   let liveId = "";
+  // Whether the host passes on party chat.
+  let hasChat = isHost;
   // Everybody at the pond, as listen's `people`. A guest has it from the host.
   let people = [];
   // Who was there the last time the listener was told, to know who is new.
@@ -79,6 +86,7 @@ export function createPartyShore(options, testParts) {
   // Host: { pid, name, isBot, isHere, place, bobber, liveId, missingSince,
   // recent, bot } by pid. A guest's place stays theirs while they look away.
   const members = new Map();
+  const chatLimiter = createChatLimiter();
   let saidAt = -Infinity;
   let heardHostAt = parts.now();
   let weatherPlan = null;
@@ -155,6 +163,14 @@ export function createPartyShore(options, testParts) {
     options.send(writeAction(action, member.pid));
     if (member.pid !== me && listener !== null) {
       listener.onAction(member.pid, action);
+    }
+  }
+
+  // Passes on what somebody said.
+  function passChat(pid, name, text) {
+    options.send(writeChat(text, { pid, name }));
+    if (pid !== me && listener !== null) {
+      listener.onSay(pid, name, text);
     }
   }
 
@@ -293,6 +309,13 @@ export function createPartyShore(options, testParts) {
     if (name === null) {
       return;
     }
+    const chat = readChat(data);
+    if (chat !== null) {
+      if (chatLimiter.allow(from, parts.now())) {
+        passChat(from, name, chat.text);
+      }
+      return;
+    }
     const about = readMe(data);
     if (about !== null) {
       const member = memberFor(from, name);
@@ -330,8 +353,10 @@ export function createPartyShore(options, testParts) {
     const who = readWho(data);
     if (who !== null) {
       heardHostAt = parts.now();
-      const before = JSON.stringify([pondId, people]);
+      const before = JSON.stringify([pondId, hasChat, people]);
       pondId = who.pondId;
+      // An older version of the site on the host's side has no party chat.
+      hasChat = who.hasChat;
       people = who.people.map((person) => {
         return { ...person, isMe: person.pid === me };
       });
@@ -346,8 +371,15 @@ export function createPartyShore(options, testParts) {
       if ((mine !== undefined) !== isHere || (isHere && toldId !== liveId)) {
         sayMe();
       }
-      if (JSON.stringify([pondId, people]) !== before) {
+      if (JSON.stringify([pondId, hasChat, people]) !== before) {
         report();
+      }
+      return;
+    }
+    const chat = readChat(data);
+    if (chat !== null) {
+      if (chat.pid !== "" && chat.pid !== me && listener !== null) {
+        listener.onSay(chat.pid, chat.name, chat.text);
       }
       return;
     }
@@ -450,6 +482,22 @@ export function createPartyShore(options, testParts) {
         options.send(writeAction(action));
       }
     },
+    hasChat() {
+      return hasChat && !isStopped;
+    },
+    say(text) {
+      if (!isHost) {
+        if (options.send(writeChat(text)) === false) {
+          return "offline";
+        }
+        return "sent";
+      }
+      if (options.getParty().players.length < 2) {
+        return "alone";
+      }
+      passChat(me, nameOf(me), text);
+      return "sent";
+    },
     changePond(newPondId) {
       if (!isHost || isStopped || newPondId === pondId || pondById(newPondId) === null) {
         return;
@@ -487,6 +535,7 @@ export function createPartyShore(options, testParts) {
         return;
       }
       people = [];
+      hasChat = false;
       report();
     },
     stop() {

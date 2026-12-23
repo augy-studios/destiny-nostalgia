@@ -7,8 +7,11 @@
 // decides anything about the fishing itself: the session owns every rule.
 
 import { PONDS, fishById, hasVexWeather, pondById, rarityById } from "./fish-data.js";
+import { chatBoxMarkup, createChatBox } from "./chat-box.js";
 import { canVibrate, vibrate } from "./haptics.js";
+import { getSettings, onSettingsChange } from "../settings.js";
 import { createSoundToggle } from "../sound-toggle.js";
+import { icons } from "../icons.js";
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { releasePictures, showPictures } from "../image-blob.js";
 
@@ -16,6 +19,8 @@ import { releasePictures, showPictures } from "../image-blob.js";
 const MESSAGE_MILLISECONDS = 3500;
 // How long "PERFECT CATCH" stays on screen.
 const PERFECT_MILLISECONDS = 1000;
+// Screens this narrow have small round buttons over the pond (css/fishing.css).
+const NARROW_SCREEN = "(max-width: 1000px)";
 // How long a party pop-up stays, and how many show at once.
 const FEED_MILLISECONDS = 6000;
 const FEED_LIMIT = 4;
@@ -23,6 +28,8 @@ const FEED_LIMIT = 4;
 const RING_LENGTH = 163.4;
 // How many sections the Focused Fishing meter has.
 const METER_SECTIONS = 5;
+// Party chat, as in css/fishing.css.
+const PARTY_COLOUR = "#7fd4ff";
 // The size of one meter section, as a share of the full meter (100).
 const SECTION_SIZE = 20;
 
@@ -129,7 +136,7 @@ let viewCounter = 0;
 // null unless a party fishes here: { isHost, onPond(pondId), onLobby() }.
 // Returns { setPond, setActivePonds, setGuardianCount, show, hide, setReady, setSceneLoaded, getSceneHost, getStage,
 // refreshFocus, showResult, announceCatch, showPartyCatch, showArrival, destroy }.
-export function createPondView(element, { session, journal, getScene, options, getThumbnails, onShare, onScreenshot, onCompanyChoice, party }) {
+export function createPondView(element, { session, journal, getScene, options, getThumbnails, onShare, onScreenshot, onCompanyChoice, onChat, party }) {
   let pondId = PONDS[0].id;
   // The ponds with increased activity now (activity.js): none until the screen says.
   let activePonds = [];
@@ -202,6 +209,53 @@ export function createPondView(element, { session, journal, getScene, options, g
   const musicToggle = createSoundToggle({ hasVolume: true, isMusic: true });
   toggleHolder.append(musicToggle.element);
 
+  // On a narrow screen the sound controls and the meter's words are folded into
+  // a round button each, and only one of them is open at a time.
+  const folds = [...element.querySelectorAll("[data-fold]")].map((fold) => {
+    return { fold, button: fold.querySelector(".fishing-fold-button") };
+  });
+  const meterButton = element.querySelector(".fishing-meter-button");
+  const soundIcon = element.querySelector(".fishing-sound-icon");
+
+  // Opens the fold given and closes the rest; null closes them all.
+  function openFold(wanted) {
+    for (const { fold, button } of folds) {
+      fold.classList.toggle("is-open", fold === wanted);
+      button.setAttribute("aria-expanded", String(fold === wanted));
+    }
+  }
+  for (const { fold, button } of folds) {
+    button.addEventListener("click", function onFoldButton() {
+      if (fold.classList.contains("is-open")) {
+        openFold(null);
+      } else {
+        closeMenu(false);
+        openFold(fold);
+      }
+    });
+  }
+
+  // The round sound button shows whether sound is on.
+  function showSoundIcon() {
+    let name = "volumeOff";
+    if (getSettings().game_sound) {
+      name = "volume";
+    }
+    soundIcon.innerHTML = icons[name];
+  }
+  showSoundIcon();
+  unsubscribers.push(onSettingsChange(showSoundIcon));
+
+  const chatBox = createChatBox({
+    box: element.querySelector(".fishing-chat"),
+    button: element.querySelector(".fishing-chat-button"),
+    onSend: onChat,
+    onNews: showChatNews,
+    onLeave: function onLeave() {
+      actionButton.focus();
+    }
+  });
+
   // The pond's own picture, layered behind the scene (the still view shows
   // it; the 3D view draws over it).
   function backdropMarkup(forPondId) {
@@ -220,7 +274,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     }
     let pondMenuMarkup = `<p class="fishing-menu-title">Change pond</p><ul class="fishing-menu-list">${pondLinks}</ul>`;
     let linksMarkup = `<a href="/games/fishing">All ponds</a><a href="/games">Back to games</a>`;
-    let journalMarkup = `<a class="btn fishing-journal-link" href="/games/fishing/journal">Journal</a>`;
+    let journalMarkup = `<a class="btn fishing-round fishing-journal-link" href="/games/fishing/journal" title="Journal"><span class="fishing-narrow" data-icon="bookOpen"></span><span class="fishing-round-text">Journal</span></a>`;
     if (party !== null) {
       linksMarkup = `<button class="fishing-menu-button" type="button" data-lobby>Back to the lobby</button>`;
       journalMarkup = "";
@@ -238,7 +292,8 @@ export function createPondView(element, { session, journal, getScene, options, g
         <div class="fishing-hud">
           <div class="fishing-hud-top">
             <div class="fishing-pond-menu">
-              <button class="btn fishing-pond-button" type="button" aria-expanded="false" aria-controls="${menuId}">
+              <button class="btn fishing-round fishing-pond-button" type="button" aria-expanded="false" aria-controls="${menuId}">
+                <span class="fishing-narrow" data-icon="pin"></span>
                 <span class="fishing-pond-label">
                   <span class="fishing-pond-name"></span>
                   <span class="fishing-active-text fishing-pond-active" hidden>Increased activity</span>
@@ -247,6 +302,12 @@ export function createPondView(element, { session, journal, getScene, options, g
                 <span class="fishing-menu-caret" data-icon="chevronDown"></span>
               </button>
               <div class="fishing-menu glass" id="${menuId}" hidden>
+                <div class="fishing-menu-here fishing-narrow">
+                  <p class="fishing-menu-title" data-here-name></p>
+                  <p class="fishing-menu-help" data-here-place></p>
+                  <p class="fishing-active-text" data-here-active hidden>Increased activity</p>
+                  <p class="fishing-active-text" data-here-crowd hidden></p>
+                </div>
                 ${pondMenuMarkup}
                 <div class="fishing-menu-options">
                   <button class="fishing-relaxed" type="button" role="switch" aria-checked="false" aria-describedby="${menuId}Relaxed" data-relaxed>
@@ -258,7 +319,7 @@ export function createPondView(element, { session, journal, getScene, options, g
                     <span class="fishing-switch-track" aria-hidden="true"><span class="fishing-switch-thumb"></span></span>
                     <span>See everyone at the pond</span>
                   </button>
-                  <p class="fishing-menu-help" id="${menuId}Company">Turn it off to only see your party.</p>
+                  <p class="fishing-menu-help" id="${menuId}Company">Turn it off to only see and chat with your party.</p>
                   <button class="fishing-relaxed" type="button" role="switch" aria-checked="false" aria-describedby="${menuId}Vibration" data-vibration>
                     <span class="fishing-switch-track" aria-hidden="true"><span class="fishing-switch-thumb"></span></span>
                     <span>Vibration</span>
@@ -271,18 +332,27 @@ export function createPondView(element, { session, journal, getScene, options, g
               </div>
             </div>
             <div class="fishing-hud-right">
-              <button class="btn fishing-share" type="button" hidden><span data-icon="share"></span><span class="fishing-share-text">Share</span></button>
-              <button class="btn fishing-camera" type="button" aria-label="Save a screenshot" title="Save a screenshot (P)" aria-keyshortcuts="P" hidden><span data-icon="camera"></span></button>
+              <button class="btn fishing-round fishing-share" type="button" title="Share your catch" hidden><span data-icon="share"></span><span class="fishing-round-text">Share</span></button>
+              <button class="btn fishing-round fishing-camera" type="button" aria-label="Save a screenshot" title="Save a screenshot (P)" aria-keyshortcuts="P" hidden><span data-icon="camera"></span></button>
               ${journalMarkup}
-              <div class="fishing-sound-holder"></div>
+              <button class="btn fishing-round fishing-chat-button" type="button" aria-label="Chat" title="Chat (T)" aria-keyshortcuts="T" aria-expanded="false" aria-controls="${menuId}Chat" hidden><span data-icon="chat"></span><span class="fishing-chat-dot" hidden></span></button>
+              <div class="fishing-fold" data-fold>
+                <button class="btn fishing-round fishing-fold-button" type="button" aria-label="Sound and music" title="Sound and music" aria-expanded="false" aria-controls="${menuId}Sound"><span class="fishing-sound-icon"></span></button>
+                <div class="fishing-sound-holder fishing-fold-body" id="${menuId}Sound"></div>
+              </div>
             </div>
+          </div>
+          <div class="fishing-fold fishing-meter-fold" data-fold>
+            <button class="fishing-meter-button fishing-fold-button" type="button" aria-expanded="false" aria-controls="${menuId}Meter"><span class="fishing-meter-button-value" aria-hidden="true">0/5</span></button>
+            <p class="fishing-meter-note fishing-fold-body" id="${menuId}Meter"><strong>Focused Fishing</strong> Legendary and Exotic fish fill this up. The fuller it is, the better your odds of a rare one.</p>
           </div>
           <div class="fishing-meter" role="meter" aria-label="Focused Fishing" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" aria-valuetext="Level 0 of 5">
             <span class="fishing-meter-label" aria-hidden="true">Focused Fishing</span>
             <span class="fishing-meter-bar" aria-hidden="true">${meterSections}</span>
             <span class="fishing-meter-value" aria-hidden="true">0 / 5</span>
           </div>
-          <div class="fishing-feed" role="log" aria-label="Catches from other players" aria-live="polite"></div>
+          <div class="fishing-feed" role="log" aria-label="News from other players" aria-live="polite"></div>
+          ${chatBoxMarkup(menuId + "Chat")}
           <p class="fishing-status" aria-hidden="true"></p>
           <button class="fishing-pickup" type="button" tabindex="-1" aria-hidden="true" hidden>Pick up</button>
           <div class="fishing-card" hidden></div>
@@ -341,6 +411,8 @@ export function createPondView(element, { session, journal, getScene, options, g
       text = "PERFECT CATCH";
     }
     statusLine.textContent = text;
+    // The main button says the same, so a narrow screen leaves these out.
+    statusLine.classList.toggle("is-plain", text === STATUS_TEXTS[sessionState] && sessionState !== "bite");
     statusLine.classList.toggle("is-bite", text === "BITE!");
     statusLine.classList.toggle("is-perfect", isPerfectShowing);
   }
@@ -447,6 +519,10 @@ export function createPondView(element, { session, journal, getScene, options, g
     meterElement.setAttribute("aria-valuetext", "Level " + String(tier) + " of 5");
     meterElement.setAttribute("data-tier", String(tier));
     meterValueText.textContent = String(tier) + " / 5";
+    meterButton.setAttribute("aria-label", "Focused Fishing, level " + String(tier) + " of 5");
+    meterButton.setAttribute("data-tier", String(tier));
+    meterButton.style.setProperty("--meter-share", String(Math.round(value)) + "%");
+    meterButton.firstElementChild.textContent = String(tier) + "/5";
   }
 
   // Reads the meter's value from the session and draws it. Called when the
@@ -706,6 +782,17 @@ export function createPondView(element, { session, journal, getScene, options, g
   }
 
   // Says that somebody else has come to the pond.
+  // Chat while the box is closed.
+  function showChatNews(name, channel, text) {
+    let glow = null;
+    let place = "";
+    if (channel === "party") {
+      glow = PARTY_COLOUR;
+      place = " (party)";
+    }
+    addToFeed(name + place + ": " + text, glow);
+  }
+
   function showArrival(playerName) {
     addToFeed(playerName + " is nearby.", null);
   }
@@ -740,8 +827,13 @@ export function createPondView(element, { session, journal, getScene, options, g
 
   // Marks the pond view ready (the scene has loaded) or not.
   function setReady(flag) {
+    const wasReady = isReady;
     isReady = flag === true;
     refreshButton();
+    if (isReady && !wasReady && window.matchMedia(NARROW_SCREEN).matches) {
+      // The round button for the pond only has a pin on it.
+      addToFeed("You're at " + pondById(pondId).sentenceName + ".", null);
+    }
   }
 
   // Loads the pond picture behind the scene only when it can be seen: in the
@@ -800,6 +892,12 @@ export function createPondView(element, { session, journal, getScene, options, g
       activeWords = activeWords + " " + crowdText(guardianCount) + ".";
     }
     pondActiveTag.hidden = !activePonds.includes(pondId);
+    element.querySelector("[data-here-active]").hidden = pondActiveTag.hidden;
+    const hereCrowd = element.querySelector("[data-here-crowd]");
+    hereCrowd.hidden = guardianCount < 2;
+    hereCrowd.textContent = crowdText(guardianCount);
+    // The round button has a gold edge when either is so.
+    pondButton.classList.toggle("is-lucky", !pondActiveTag.hidden || guardianCount > 1);
     pondButton.setAttribute("aria-label", "Pond: " + pond.name + ", " + pond.place + "." + activeWords + " Change pond");
     for (const link of menuLinks) {
       link.querySelector(".fishing-active-text").hidden = !activePonds.includes(link.getAttribute("data-pond"));
@@ -831,6 +929,8 @@ export function createPondView(element, { session, journal, getScene, options, g
     }
     pondId = newPondId;
     pondNameElement.textContent = pond.name;
+    element.querySelector("[data-here-name]").textContent = pond.name;
+    element.querySelector("[data-here-place]").textContent = pond.place;
     refreshActivity();
     if (stage.getAttribute("data-pond") !== newPondId) {
       releasePictures(backdrop);
@@ -864,6 +964,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     // They may have been changed in the lobby or on the pond picker.
     drawSwitches();
     menuElement.hidden = false;
+    openFold(null);
     pondButton.setAttribute("aria-expanded", "true");
   }
 
@@ -901,7 +1002,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     if (target === null || target === undefined || typeof target.closest !== "function") {
       return false;
     }
-    if (target.closest(".fishing-hud-top") !== null) {
+    if (target.closest(".fishing-hud-top, .fishing-chat, .fishing-fold") !== null) {
       return true;
     }
     const control = target.closest("button, a, input, select, textarea, label, summary, [contenteditable]");
@@ -922,6 +1023,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     if (!menuElement.hidden) {
       closeMenu(false);
     }
+    openFold(null);
     heldSource = "pointer";
     activePointerId = event.pointerId;
     try {
@@ -969,11 +1071,29 @@ export function createPondView(element, { session, journal, getScene, options, g
   }
 
   // Space or Enter went down: start a press (not when the key repeats). P saves
-  // a screenshot.
+  // a screenshot and T opens the chat.
   function handleKeyDown(event) {
     if (event.key !== " " && event.key !== "Enter") {
-      if (event.key === "Escape" && !menuElement.hidden) {
-        closeMenu(true);
+      if (event.key === "Escape") {
+        const open = folds.find((candidate) => {
+          return candidate.fold.classList.contains("is-open");
+        });
+        if (!menuElement.hidden) {
+          closeMenu(true);
+        } else if (open !== undefined) {
+          openFold(null);
+          open.button.focus();
+        } else if (chatBox.isOpen()) {
+          chatBox.close();
+        }
+      }
+      // A dialog over the pond gets its own letters.
+      if (document.body.classList.contains("modal-open")) {
+        return;
+      }
+      if (event.key.toLowerCase() === "t" && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !isTyping(event.target)) {
+        event.preventDefault();
+        chatBox.openToType();
       }
       if (event.key.toLowerCase() === "p" && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !isTyping(event.target)) {
         takeScreenshot();
@@ -1016,8 +1136,15 @@ export function createPondView(element, { session, journal, getScene, options, g
     }
   }
 
-  // A click outside the menu closes it.
+  // A click outside the menu, or outside an open fold, closes it.
   function handleDocumentClick(event) {
+    // The path from when the click began: a sound switch draws its icon anew.
+    const isInFold = event.composedPath().some((node) => {
+      return node instanceof Element && node.matches("[data-fold]");
+    });
+    if (!isInFold) {
+      openFold(null);
+    }
     if (menuElement.hidden) {
       return;
     }
@@ -1124,6 +1251,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     }
     isShown = true;
     element.hidden = false;
+    chatBox.startVisit();
     document.addEventListener("keydown", handleKeyDown);
     document.addEventListener("keyup", handleKeyUp);
     document.addEventListener("click", handleDocumentClick);
@@ -1185,7 +1313,10 @@ export function createPondView(element, { session, journal, getScene, options, g
   stage.addEventListener("pointercancel", handlePointerUp);
   stage.addEventListener("lostpointercapture", handlePointerUp);
   stage.addEventListener("contextmenu", function preventMenu(event) {
-    event.preventDefault();
+    // Chat can be copied and pasted.
+    if (event.target.closest(".fishing-chat") === null) {
+      event.preventDefault();
+    }
   });
   actionButton.addEventListener("click", handleActionClick);
   pickupButton.addEventListener("click", handlePickupClick);
@@ -1246,6 +1377,9 @@ export function createPondView(element, { session, journal, getScene, options, g
     },
     showPartyCatch: showPartyCatch,
     showArrival: showArrival,
+    // The chat channels the player has now, and something somebody said.
+    setChatChannels: chatBox.setChannels,
+    addChat: chatBox.add,
     showPoukaVisit: showPoukaVisit,
     destroy: destroy
   };

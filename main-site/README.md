@@ -359,6 +359,22 @@ server); Destinillion: Unlimited is listed, and each device uses its own
 Time per prompt choice. Party runs hold the whole set on each device, so
 they never count toward Destinillion's answer percentages.
 
+### Chat at a pond
+
+There are two channels. Local chat goes with "See everyone at the pond": it
+travels over the same connection as the casts (`live-pond.js`), so it reaches
+the people whose rods the player sees. Party chat goes through the party's host
+(`party-shore.js`). `js/fishing/chat-box.js` is the box, with a menu for the
+channel, and Tab switches it. Messages are kept nowhere, not even on the device.
+
+Whatever arrives is cleaned, cut to 160 characters and censored on the device
+that shows it (`js/fishing/chat.js`), so a changed page can't get round it. A
+rude word keeps its first letter and the rest become stars. The words are in
+`js/word-filter.js`, which `js/display-names.js` also uses for names, and are the
+ones the GFTV sites share, so keep them in step. Each player gets five messages
+in ten seconds, strangers twelve together, and tapping a name mutes it. Nobody
+is signed in at a pond, so a name in chat proves nothing.
+
 ### Fishing in a party
 
 The host picks a pond and 0 to 7 bots, and can start alone with at least one
@@ -368,7 +384,8 @@ where each one stands: the host decides, passes on what each guest does, and run
 the bots (`fishing-bot.js`), which fish by the players' own rules and odds. People
 go before bots, up to 8 in all. Friends can join halfway, and somebody whose
 connection drops keeps their place for a while. The host can take everybody to
-another pond from the pond menu. The messages are in `party-wire.js`.
+another pond from the pond menu. The messages are in `party-wire.js`; an older
+version of the site may be on the other end, so only add to them.
 `pond-company.js` puts the party and strangers at the same pond together: the
 party's places come first, and somebody who is in both is shown once.
 

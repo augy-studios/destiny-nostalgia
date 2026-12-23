@@ -146,12 +146,13 @@ function readProperty(object, propertyName) {
 /* ---- validation (everything from the wire goes through these) ---- */
 
 // A player's display name: text only, control characters turned into spaces,
+// characters nobody sees taken out (two names must never just look the same),
 // whitespace collapsed, cut to the maximum length. Anything else gives "".
 function cleanName(value) {
   if (typeof value !== "string") {
     return "";
   }
-  const text = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+  const text = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, "").replace(/\s+/g, " ").trim();
   return Array.from(text).slice(0, MAX_NAME_LENGTH).join("").trim();
 }
 

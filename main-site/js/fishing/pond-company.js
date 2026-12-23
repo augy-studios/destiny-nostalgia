@@ -18,13 +18,18 @@ const SHORT_AWAY_MILLISECONDS = 60000;
 //                           have none
 //   onMoment(id, message, name)   somebody did something (live-pond.js); name
 //                           is who, or null when they have none
+//   onSay(channel, id, name, text)   somebody said something on the "local" or
+//                           "party" channel (chat.js)
+//   onChannels(channels)    the chat channels this player has now: "party",
+//                           then "local", which goes with seeing people from
+//                           outside the party
 // options:
 //   party         the party's shore, or null
 //   company       "everyone" or "party" to start with
 //   getName()     this player's name for strangers, or null
 //   makeLive(callbacks), now()   for tests
 // Returns { arrive(pondId), leave(), setCompany(company), tell(kind, details),
-// wake(), dispose() }.
+// say(channel, text), wake(), dispose() }.
 export function createPondCompany(callbacks, { party, company, getName, makeLive = createLivePond, now = () => { return performance.now(); } }) {
   let choice = company;
   let pondId = null;
@@ -34,11 +39,28 @@ export function createPondCompany(callbacks, { party, company, getName, makeLive
   // The party's state (party-shore.js), or null without one.
   let partyState = null;
   let toldPlace = null;
+  // The channels the screen was last told about, joined.
+  let toldChannels = "";
   // Where strangers are shown while there is a party, by id.
   const shownPlaces = new Map();
   // Everybody on the screen now, by id, and when each one was last seen here.
   let shownIds = [];
   const lastSeen = new Map();
+
+  // Tells the screen when the chat channels change.
+  function reportChannels() {
+    const channels = [];
+    if (party !== null && party.hasChat()) {
+      channels.push("party");
+    }
+    if (choice === "everyone") {
+      channels.push("local");
+    }
+    if (channels.join() !== toldChannels) {
+      toldChannels = channels.join();
+      callbacks.onChannels(channels);
+    }
+  }
 
   function isWithParty() {
     return party !== null && partyState !== null && partyState.place !== null;
@@ -132,6 +154,9 @@ export function createPondCompany(callbacks, { party, company, getName, makeLive
 
   const live = makeLive({
     getName,
+    onSay(id, name, text) {
+      callbacks.onSay("local", id, name, text);
+    },
     onPlace(place) {
       livePlace = place;
       report();
@@ -183,6 +208,7 @@ export function createPondCompany(callbacks, { party, company, getName, makeLive
       onChange(state) {
         partyState = state;
         report();
+        reportChannels();
       },
       onAction(pid, action) {
         if (pondId === null || !isWithParty()) {
@@ -194,6 +220,10 @@ export function createPondCompany(callbacks, { party, company, getName, makeLive
         if (person !== undefined) {
           callbacks.onMoment(`party:${pid}`, action, person.name);
         }
+      },
+      onSay(pid, name, text) {
+        // Also on the way to another pond.
+        callbacks.onSay("party", `party:${pid}`, name, text);
       },
     });
   }
@@ -222,6 +252,9 @@ export function createPondCompany(callbacks, { party, company, getName, makeLive
       pondId = newPondId;
       applyChoice();
       report();
+      // Every time: the screen may be a new one.
+      toldChannels = "";
+      reportChannels();
     },
     leave,
     // Whose rods to see from now on.
@@ -230,6 +263,7 @@ export function createPondCompany(callbacks, { party, company, getName, makeLive
         choice = newChoice;
         applyChoice();
         report();
+        reportChannels();
       }
     },
     // This player did something (live-pond.js's tell).
@@ -251,6 +285,24 @@ export function createPondCompany(callbacks, { party, company, getName, makeLive
         forStrangers.name = getName();
       }
       live.tell(kind, forStrangers);
+    },
+    // Says something. Returns "sent", "alone" (nobody is there to read it) or
+    // "offline".
+    say(channel, text) {
+      if (channel === "party" && party !== null) {
+        return party.say(text);
+      }
+      let readers = null;
+      if (pondId !== null) {
+        readers = live.say(text);
+      }
+      if (readers === null) {
+        return "offline";
+      }
+      if (readers === 0) {
+        return "alone";
+      }
+      return "sent";
     },
     // The player looks at the page again.
     wake() {

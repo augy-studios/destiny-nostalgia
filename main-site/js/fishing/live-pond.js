@@ -32,6 +32,7 @@
 //   pickup                    I picked it up
 
 import { readDisplayName } from "../display-names.js";
+import { readChatText } from "./chat.js";
 import { fishById } from "./fish-data.js";
 import { HEARTBEAT_MILLISECONDS, newVisitId, REALTIME_ADDRESS, RETRY_MILLISECONDS } from "./realtime-address.js";
 import { WEIGHT } from "./rules.js";
@@ -100,7 +101,8 @@ function readName(value) {
 // Reads a message from the channel. Returns null for anything that isn't one,
 // otherwise a new object with only the parts it knows, under full names:
 // { kind, id } and, by kind, place, ageSeconds, bobber ({ x, z } or null) and
-// name, x and z, isPerfect, or fishId, weightKilograms, isPerfect and name. A
+// name, x and z, isPerfect, fishId, weightKilograms, isPerfect and name, or
+// text (censored). A
 // name is null when there is none, or none fit to show.
 export function readLiveMessage(value) {
   if (value === null || typeof value !== "object" || value.v !== VERSION) {
@@ -124,6 +126,13 @@ export function readLiveMessage(value) {
       message.bobber = { x: value.o[0], z: value.o[1] };
     }
     message.name = readName(value.n);
+    return message;
+  }
+  if (value.t === "say") {
+    message.text = readChatText(value.m);
+    if (message.text === null) {
+      return null;
+    }
     return message;
   }
   if (value.t === "cast") {
@@ -161,6 +170,9 @@ export function writeLiveMessage(message) {
     if (message.bobber !== null) {
       value.o = [round(message.bobber.x), round(message.bobber.z)];
     }
+  }
+  if (message.kind === "say") {
+    value.m = message.text;
   }
   if (message.kind === "cast") {
     value.x = round(message.x);
@@ -343,16 +355,23 @@ export function createLivePond(callbacks, testParts) {
 
   // Reads one of the others' messages.
   function hear(value) {
+    if (value === null || typeof value !== "object") {
+      return;
+    }
+    // Chat takes some work to read, so strangers and floods go first.
+    const other = others.get(value.id);
+    if (other === undefined && value.t === "say") {
+      return;
+    }
+    if (other !== undefined && isFlooding(other.recent, parts.now())) {
+      return;
+    }
     const message = readLiveMessage(value);
     if (message === null || message.id === myId) {
       return;
     }
     if (message.kind === "want") {
       sayHere();
-      return;
-    }
-    const other = others.get(message.id);
-    if (other !== undefined && isFlooding(other.recent, parts.now())) {
       return;
     }
     if (message.kind === "here") {
@@ -366,6 +385,10 @@ export function createLivePond(callbacks, testParts) {
     if (message.kind === "bye") {
       others.delete(message.id);
       sayOthers();
+      return;
+    }
+    if (message.kind === "say") {
+      callbacks.onSay(message.id, other.name, message.text);
       return;
     }
     if (message.kind === "cast") {
@@ -626,6 +649,17 @@ export function createLivePond(callbacks, testParts) {
     // This player's id at the pond being visited.
     getId() {
       return myId;
+    },
+    // Says something to the others. Returns how many are there to read it, or
+    // null while there is no connection.
+    say(text) {
+      if (!isJoined || myPlace === null) {
+        return null;
+      }
+      if (others.size > 0) {
+        broadcast({ kind: "say", text });
+      }
+      return others.size;
     },
     // Tells the others what this player just did: a kind from the list at the
     // top, and its details under their full names (see readLiveMessage).

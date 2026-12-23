@@ -90,7 +90,7 @@ export function companyChoiceHtml(name) {
     <legend class="field-label">Whose rods do you want to see?</legend>
     <label class="party-style-option"><input type="radio" name="${name}" value="everyone" /><span>Everyone at the pond</span></label>
     <label class="party-style-option"><input type="radio" name="${name}" value="party" /><span>Only my party</span></label>
-    <p class="muted party-small">Pick only your party and nobody outside it sees your rod either.</p>`;
+    <p class="muted party-small">Pick only your party and nobody outside it sees your rod or chat either.</p>`;
 }
 
 // Ticks the saved choice in `element` (which holds companyChoiceHtml) and

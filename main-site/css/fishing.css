@@ -315,6 +315,66 @@
 .fishing-meter[data-tier="5"] .fishing-meter-fill { background: #ffd84a; }
 .fishing-meter-value { font-size: 0.75rem; font-weight: 800; color: #fff; }
 
+/* What only a narrow screen shows, and what is folded into a round button there. */
+.fishing-narrow, .fishing-fold-button { display: none; }
+.fishing-meter-note { display: none; }
+
+/* chat */
+.fishing-hud .fishing-chat-button { position: relative; padding-inline: 14px; }
+.fishing-chat-button svg, .fishing-camera svg, .fishing-share svg { display: block; }
+.fishing-chat-dot { position: absolute; top: 5px; right: 5px; width: 11px; height: 11px; border-radius: 50%; background: #ffd84a; border: 2px solid #0a1216; }
+.fishing-chat-dot[hidden] { display: none; }
+.fishing-chat {
+  --chat-colour: #fff;
+  position: absolute;
+  top: 58px;
+  right: 10px;
+  width: min(340px, 34%);
+  max-height: min(420px, calc(100% - 72px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(10, 18, 22, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 0.9rem;
+}
+.fishing-chat[hidden] { display: none; }
+.fishing-chat[data-channel="party"], .fishing-chat-line[data-channel="party"] { --chat-colour: #7fd4ff; }
+.fishing-chat-line[data-channel="local"] { --chat-colour: #fff; }
+/* the pop-ups share the chat's corner, so they start under it on the left */
+.fishing-stage:has(.fishing-chat:not([hidden])) .fishing-feed { right: calc(min(340px, 34%) + 20px); }
+.fishing-chat-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 5px; user-select: text; -webkit-user-select: text; }
+.fishing-chat-log:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 4px; }
+.fishing-chat-line, .fishing-chat-note { margin: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.fishing-chat-note.is-error { color: #ff7a7a; font-weight: 700; }
+.fishing-chat-note { color: rgba(255, 255, 255, 0.78); font-size: 0.84rem; }
+.fishing-chat-tag { font-size: 0.72rem; font-weight: 800; padding: 1px 6px; border-radius: 999px; border: 1px solid currentColor; color: var(--chat-colour); }
+.fishing-chat-name { padding: 0; border: 0; background: none; color: var(--chat-colour, #fff); font: inherit; font-weight: 800; }
+button.fishing-chat-name { cursor: pointer; }
+button.fishing-chat-name:hover { text-decoration: underline; }
+button.fishing-chat-name:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 3px; }
+.fishing-chat-note .fishing-chat-name { text-decoration: underline; }
+.fishing-chat-form { display: flex; gap: 6px; }
+.fishing-chat-channel, .fishing-chat-input {
+  min-height: 40px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: #0a1216;
+  color: #fff;
+  font: inherit;
+  /* smaller, and an iPhone zooms in on it */
+  font-size: 1rem;
+}
+.fishing-chat-channel { flex: none; padding: 0 4px; font-weight: 700; color: var(--chat-colour); }
+.fishing-chat-input { flex: 1; min-width: 0; padding: 0 10px; user-select: text; -webkit-user-select: text; }
+.fishing-chat-input::placeholder { color: rgba(255, 255, 255, 0.65); }
+.fishing-chat-channel:focus-visible, .fishing-chat-input:focus-visible { outline: 2px solid var(--chat-colour); outline-offset: 1px; }
+.fishing-hud .fishing-chat-send { flex: none; min-height: 40px; padding-inline: 11px; }
+.fishing-chat-hint { margin: 0; font-size: 0.78rem; color: rgba(255, 255, 255, 0.75); }
+
 /* feed of other players' catches, under the top buttons */
 .fishing-feed {
   position: absolute;
@@ -334,6 +394,7 @@
   border-left: 4px solid var(--rarity-glow, #fff);
   font-size: 0.85rem;
   line-height: 1.35;
+  overflow-wrap: anywhere;
   animation: fishing-fade-in 0.3s ease-out 1 both;
 }
 
@@ -564,11 +625,6 @@
   .fishing-hud .sound-toggle { padding-inline: 8px; }
 }
 
-/* the meter is too short for its name there */
-@media (max-width: 900px) {
-  .fishing-meter-label { display: none; }
-}
-
 /* ---------- phones ---------- */
 
 @media (max-width: 700px) {
@@ -580,10 +636,6 @@
   [data-fishing]:has(.fishing-pond-screen:not([hidden])),
   .fishing:has(> .fishing-pond-screen:not([hidden])),
   .fishing-pond-screen:not([hidden]) { display: flex; flex-direction: column; flex: 1 0 auto; }
-  /* the icon alone, so Share, Journal and Sound fit on one row */
-  .fishing-share-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  /* room for the "Increased activity" line without pushing Journal and Sound down */
-  .fishing-hud .fishing-pond-button { padding-top: 3px; padding-bottom: 3px; }
   .fishing-progress-row { grid-template-columns: 90px 1fr auto; }
 }
 
@@ -596,7 +648,7 @@
   .fishing-card { bottom: 132px; }
 }
 
-@media (max-width: 900px), (max-width: 950px) and (max-height: 500px) {
+@media (max-width: 1000px) {
   .fishing-hud {
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr);
@@ -604,22 +656,66 @@
     grid-template-areas:
       "top top"
       "meter status"
-      "meter feed"
+      "feed feed"
       "card card"
       "action action";
     gap: 8px;
     padding: 10px 10px 14px;
   }
-  .fishing-hud-top { grid-area: top; position: static; flex-wrap: wrap; justify-content: flex-end; }
+  /* small round buttons that open into the full thing when tapped */
+  .fishing-hud-top { grid-area: top; position: relative; inset: auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
   .fishing-pond-menu { margin-right: auto; }
+  .fishing-narrow { display: block; }
+  .fishing-hud .fishing-round, .fishing-meter-button {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+  }
+  .fishing-hud .fishing-round[hidden] { display: none; }
+  .fishing-hud .fishing-round svg { display: block; width: 19px; height: 19px; }
+  .fishing-round-text, .fishing-pond-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .fishing-menu-caret { display: none; }
+  .fishing-hud .fishing-pond-button.is-lucky { border: 2px solid #ffd84a; }
+  .fishing-chat-dot { top: -1px; right: -1px; }
+  .fishing-fold { position: relative; }
+  .fishing-fold:not(.is-open) .fishing-fold-body { display: none; }
+  .fishing-fold-body {
+    position: absolute;
+    z-index: 4;
+    top: calc(100% + 6px);
+    right: 0;
+    border-radius: 12px;
+    background: rgba(10, 18, 22, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    padding: 8px;
+  }
+  .fishing-sound-holder { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .fishing-hud .fishing-sound-holder .sound-control { background: transparent; }
+  .fishing-hud .fishing-sound-holder .volume-slider { min-width: 90px; max-width: 110px; }
+  .fishing-meter-fold { grid-area: meter; align-self: start; }
+  .fishing-meter-button { border: 0; background: radial-gradient(closest-side, #0a1216 78%, transparent 80%), conic-gradient(#6aa8ff var(--meter-share, 0%), rgba(255, 255, 255, 0.35) 0); color: #fff; font: inherit; font-size: 0.72rem; font-weight: 800; cursor: pointer; }
+  .fishing-meter-button[data-tier="3"], .fishing-meter-button[data-tier="4"] { background: radial-gradient(closest-side, #0a1216 78%, transparent 80%), conic-gradient(#b57cff var(--meter-share, 0%), rgba(255, 255, 255, 0.35) 0); }
+  .fishing-meter-button[data-tier="5"] { background: radial-gradient(closest-side, #0a1216 78%, transparent 80%), conic-gradient(#ffd84a var(--meter-share, 0%), rgba(255, 255, 255, 0.35) 0); }
+  .fishing-meter-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .fishing-meter-note { display: block; left: 0; right: auto; width: 220px; margin: 0; padding: 10px 12px; font-size: 0.85rem; line-height: 1.4; color: #fff; }
+  .fishing-meter-note strong { display: block; }
+  .fishing-chat { grid-area: feed; position: static; width: auto; max-width: 480px; max-height: 100%; min-height: 0; align-self: end; }
+  .fishing-stage:has(.fishing-chat:not([hidden])) .fishing-feed { visibility: hidden; }
   .fishing-menu {
     width: min(320px, 100cqw - 20px);
     max-height: calc(100cqh - 74px);
   }
-  /* Journal and Sound wrap one at a time, so only Sound drops to a second row */
+  /* the buttons wrap one at a time */
   .fishing-hud-right { display: contents; }
-  .fishing-meter { grid-area: meter; position: static; width: 40px; min-height: 0; overflow: hidden; padding: 6px 4px; }
-  .fishing-status { grid-area: status; position: static; transform: none; max-width: none; border-radius: 14px; font-size: 0.95rem; }
+  .fishing-meter { display: none; }
+  .fishing-status { grid-area: status; position: static; align-self: start; justify-self: center; transform: none; max-width: 100%; border-radius: 14px; font-size: 0.95rem; }
+  /* the main button says it already */
+  .fishing-status.is-plain { display: none; }
   .fishing-feed {
     grid-area: feed;
     position: static;
@@ -645,6 +741,25 @@
   .fishing-action { padding: 0 20px 0 74px; font-size: 1rem; }
 }
 
+/* A touch screen has no Space to hold. */
+@media (hover: none) and (pointer: coarse) {
+  .fishing-hint { display: none; }
+}
+
+/* A tablet's pond is wide and not very tall: the catch card goes beside the
+   feed and the chat, not under them. */
+@media (min-width: 701px) and (max-width: 1000px) {
+  .fishing-hud {
+    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "top top top"
+      "meter status feed"
+      "card card feed"
+      "action action action";
+  }
+}
+
 /* Phones held sideways are wide but short, so the main button moves to the
    right, beside the catch card. */
 @media (max-width: 950px) and (max-height: 500px) and (orientation: landscape) {
@@ -654,8 +769,8 @@
     grid-template-areas:
       "top top top"
       "meter status feed"
-      "meter card feed"
-      "meter card action";
+      "card card feed"
+      "card card action";
   }
   .fishing-status { align-self: start; }
   .fishing-action-wrap { align-self: end; }

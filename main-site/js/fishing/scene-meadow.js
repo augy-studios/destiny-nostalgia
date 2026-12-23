@@ -4,18 +4,41 @@
 // A `bank` is a low rim of ground along the water: `top` is how high it is, `innerZ`
 // where it starts to rise and `outerZ` where it falls to the water, `sideTop` how high
 // the ground is at both ends, `sideStartX` where that starts and `endX` where it stops
-// (all in metres).
+// (all in metres). With a `shoreSeed` (the pond's seed) there is no rim: the grass runs
+// down to the water's own edge, where the waves come in (scene-shore.js), and `outerZ` is
+// for the ends only.
 
 import { drawLine, makeShownMaterial, textureFrom } from "./scene-paintings.js";
 import { countFor } from "./scene-parts.js";
 import { noiseAt } from "./scene-rock-paint.js";
-import { smoothStep } from "./scene-terrain.js";
+import { nearLineAt } from "./scene-shore.js";
+import { WATER_LEVEL, smoothStep } from "./scene-terrain.js";
 
 // Metres one copy of the ground's picture covers.
 const GROUND_TILE = 2.4;
 
+// How high the ground of a bank with a `shoreSeed` is at a place: level, then down a short
+// slope that meets the water where the waves turn.
+function gentleTopAt(bank, x, z) {
+  const aside = smoothStep(bank.sideStartX, bank.sideStartX + 2.4, Math.abs(x));
+  const edge = edgeOf(bank, x);
+  const top = bank.top + (bank.sideTop - bank.top) * aside;
+  const bed = WATER_LEVEL - 0.35;
+  return top + (bed - top) * smoothStep(edge + 0.5, edge - 0.55, z) - 0.7 * smoothStep(edge - 0.5, edge - 1.1, z);
+}
+
+// The z where the water meets a bank with a `shoreSeed`.
+function edgeOf(bank, x) {
+  const aside = smoothStep(bank.sideStartX, bank.sideStartX + 2.4, Math.abs(x));
+  const line = nearLineAt(x, bank.shoreSeed);
+  return line + (bank.outerZ - line) * aside;
+}
+
 // How high the ground of `bank` is at a place.
 export function bankTopAt(bank, x, z) {
+  if (bank.shoreSeed !== undefined) {
+    return gentleTopAt(bank, x, z);
+  }
   const rise = smoothStep(bank.innerZ, bank.innerZ - 0.55, z);
   const aside = smoothStep(bank.sideStartX, bank.sideStartX + 2.4, Math.abs(x));
   const top = bank.top + (bank.sideTop - bank.top) * aside;
@@ -95,7 +118,12 @@ export function addBankGround(THREE, context, day, tile, bank, look) {
       const slope = bankTopAt(bank, x, z - 0.1) - bankTopAt(bank, x, z + 0.1);
       const patch = noiseAt(tile, x * 9 + 40, z * 13 + 80);
       const light = (1.02 + 0.5 * (patch - 0.5) + 0.12 * smoothStep(-3.2, -4.4, z)) * (1 - Math.max(0, Math.min(0.55, slope * 2.6)));
-      const share = Math.max(smoothStep(-3.1, -3.9, z), smoothStep(0.44, 0.26, patch)) * (1 - 0.6 * smoothStep(6, 9, Math.abs(x)));
+      let rim = smoothStep(-3.1, -3.9, z);
+      if (bank.shoreSeed !== undefined) {
+        const edge = edgeOf(bank, x);
+        rim = smoothStep(edge + 0.34, edge + 0.06, z + 0.2 * (patch - 0.5));
+      }
+      const share = Math.max(rim, smoothStep(0.44, 0.26, patch)) * (1 - 0.6 * smoothStep(6, 9, Math.abs(x)));
       for (let channel = 0; channel < 3; channel += 1) {
         colours.push(light * (grassy[channel] + (bare[channel] - grassy[channel]) * share));
       }
@@ -150,6 +178,10 @@ export function addBladeGrass(THREE, context, day, bank, look) {
       tall *= 0.6;
     }
     const height = bankTopAt(bank, x, z) - 0.01;
+    // Not out in the water.
+    if (bank.shoreSeed !== undefined && height < WATER_LEVEL + 0.03) {
+      continue;
+    }
     for (let blade = 0; blade < 9; blade += 1) {
       pushBlade(random, [x + (random() - 0.5) * 0.13, height, z + (random() - 0.5) * 0.1], tall * (0.6 + random() * 0.7), look, positions, colours);
     }

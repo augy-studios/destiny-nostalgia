@@ -66,12 +66,13 @@ class FakeSocket {
 let idCount = 0;
 // One player at a pond, and all that player is told.
 function newPlayer() {
-  const player = { place: null, others: [], moments: [], id: null };
+  const player = { place: null, others: [], moments: [], said: [], id: null };
   player.live = createLivePond(
     {
       onPlace: (place) => { player.place = place; },
       onOthers: (others) => { player.others = others; },
       onMoment: (id, message) => { player.moments.push(message); },
+      onSay: (id, name, text) => { player.said.push([id, name, text]); },
     },
     {
       createSocket: (address) => { const socket = new FakeSocket(address); socket.owner = player; return socket; },
@@ -115,6 +116,11 @@ assert.equal(first.moments[1].x, 1.23);
 assert.equal(first.moments[3].isPerfect, true);
 assert.equal(first.moments[4].fishId, "hadrian-koi");
 assert.equal(second.moments.length, 0, "nobody hears themselves");
+
+// Chat: censored, and with the name they gave when they came.
+assert.equal(second.live.say("nice shit"), 1, "one person there to read it");
+assert.deepEqual(first.said, [[second.id, null, "nice s***"]]);
+assert.equal(second.said.length, 0, "nobody hears themselves");
 
 // Two at the very same moment never keep one place.
 const twins = [newPlayer(), newPlayer()];
