@@ -134,6 +134,7 @@
 .fishing-stage[data-pond="simulant-past"] .fishing-backdrop img { object-position: 52% 60%; }
 .fishing-stage[data-pond="sunken-lair"] .fishing-backdrop img { object-position: 40% 60%; }
 .fishing-stage[data-pond="the-farm"] .fishing-backdrop img { object-position: 47% 40%; }
+.fishing-stage[data-pond="mothyards"] .fishing-backdrop img { object-position: 40% 40%; }
 
 .fishing-scene-host { position: absolute; inset: 0; z-index: 0; }
 .fishing-scene-host.fishing-scene-plain { background: transparent; }

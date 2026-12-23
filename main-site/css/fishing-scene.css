@@ -136,6 +136,14 @@
   --still-water-near: #23314e;
 }
 
+.fishing-scene.fishing-still[data-pond="mothyards"] {
+  --still-mist: rgba(192, 201, 200, 0.4);
+  --still-shore: #a26f4b;
+  --still-water-far: #204363;
+  --still-water-mid: #16304e;
+  --still-water-near: #0c2036;
+}
+
 .fishing-scene.fishing-still[data-pond="the-farm"] {
   --still-mist: rgba(182, 156, 144, 0.45);
   --still-shore: #8d7573;

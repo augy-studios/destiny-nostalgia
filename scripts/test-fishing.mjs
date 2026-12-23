@@ -136,10 +136,10 @@ for (const pond of PONDS) {
 }
 // Our own fish: after the game's, each a different real fish and weapon, with
 // the weapon's rarity.
-assert.equal(OWN_FISH.length, 82);
+assert.equal(OWN_FISH.length, 93);
 assert.deepEqual(FISH.slice(32), OWN_FISH);
 for (const key of ["id", "name", "realFish", "namedAfter"]) {
-  assert.equal(new Set(OWN_FISH.map((fish) => { return fish[key]; })).size, 82, "no " + key + " twice");
+  assert.equal(new Set(OWN_FISH.map((fish) => { return fish[key]; })).size, 93, "no " + key + " twice");
 }
 for (const fish of OWN_FISH) {
   assert.match(fish.id, /^[a-z0-9-]+$/);
@@ -730,8 +730,8 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   assert.equal(summary.totalCount, 4);
   assert.equal(summary.largeCount, 1);
   assert.equal(summary.perfectCount, 1);
-  assert.deepEqual(summary.ponds.edz, { found: 1, total: 22 });
-  assert.deepEqual(summary.rarities.uncommon, { found: 1, total: 22 });
+  assert.deepEqual(summary.ponds.edz, { found: 1, total: 24 });
+  assert.deepEqual(summary.rarities.uncommon, { found: 1, total: 27 });
   assert.deepEqual(summary.rarities.exotic, { found: 0, total: 25 });
   journal.clear();
   assert.equal(journal.summary().totalCount, 0);
@@ -740,7 +740,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
 { // exotics do not count towards pond progress; badges and their steps
   const journal = createJournal({ storage: createFakeStorage() });
   journal.recordCatch(record("aeonian-alpha-betta", 3, false, 1));
-  assert.deepEqual(journal.summary().ponds.edz, { found: 0, total: 22 });
+  assert.deepEqual(journal.summary().ponds.edz, { found: 0, total: 24 });
   assert.deepEqual(journal.summary().rarities.exotic, { found: 1, total: 25 });
   assert.equal(BADGES.length, 12);
   const states = journal.badges();
@@ -797,7 +797,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   assert.equal(byId["world-drop"].goal, 5, "one is enough for the first step");
   assert.equal(byId["world-drop"].progress, 1);
   assert.equal(byId["world-drop"].stepIndex, 1);
-  assert.equal(byId["fish-out-of-lore"].goal, 61);
+  assert.equal(byId["fish-out-of-lore"].goal, 72);
   assert.equal(byId["exotic-angler"].progress, 0, "Destiny 2's badges only count Destiny 2's fish");
   // An older copy of the game rewrites the journal without the fish it doesn't know.
   const kept = JSON.parse(storage.getItem(JOURNAL_STORAGE_KEY));

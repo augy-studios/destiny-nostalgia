@@ -17,6 +17,7 @@ import { midtownLook } from "./midtown-look.js";
 import { simulantPastLook } from "./simulant-past-look.js";
 import { sunkenLairLook } from "./sunken-lair-look.js";
 import { theFarmLook } from "./the-farm-look.js";
+import { mothyardsLook } from "./mothyards-look.js";
 
 export const PLACE_LOOKS = {
   nessus: nessusLook,
@@ -33,4 +34,5 @@ export const PLACE_LOOKS = {
   "simulant-past": simulantPastLook,
   "sunken-lair": sunkenLairLook,
   "the-farm": theFarmLook,
+  mothyards: mothyardsLook,
 };

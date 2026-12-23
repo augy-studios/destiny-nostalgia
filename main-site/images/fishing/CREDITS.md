@@ -1,8 +1,8 @@
 # Fishing images
 
-All but two of the pictures in this folder are Bungie's own Destiny 2 images,
-resized to webp; `pond-well-of-infinitude.webp` and `pond-the-farm.webp` are
-screenshots of our own 3D ponds. Unless the table says otherwise they come from bungie.net (see `assets-inbox/research/fishing/art.md`
+All but three of the pictures in this folder are Bungie's own Destiny 2 images,
+resized to webp; `pond-well-of-infinitude.webp`, `pond-the-farm.webp` and
+`pond-mothyards.webp` are screenshots of our own 3D ponds. Unless the table says otherwise they come from bungie.net (see `assets-inbox/research/fishing/art.md`
 for each file's source address). Destiny and all of these images are
 Bungie, Inc. All rights reserved; used here in a non-commercial fan project.
 
@@ -22,6 +22,7 @@ Bungie, Inc. All rights reserved; used here in a non-commercial fan project.
 | `pond-simulant-past.webp` | 960x540 | Destiny 2 screenshot on Destinypedia (`Simulant_Past.jpg`) | same |
 | `pond-sunken-lair.webp` | 960x540 | Destiny 2 screenshot by gdnphotographer on Destinypedia (`Sunken_Lair,_Cosmodrome_0.png`), their mark kept | same |
 | `pond-the-farm.webp` | 960x540 | none: a screenshot of our own 3D pond | same |
+| `pond-mothyards.webp` | 960x540 | none: a screenshot of our own 3D pond | same |
 | `pond-well-of-infinitude.webp` | 960x540 | none: a screenshot of our own 3D pond | same |
 | `emote-fishing.webp` | 96x96 | the "Fishing" emote icon | screen header |
 | `ghost-angler.webp` | 320x320 | the Angler Shell Ghost screenshot, cropped to the shell | journal header |

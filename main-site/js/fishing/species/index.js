@@ -38,8 +38,9 @@ import * as oceanGroup from "./ocean.js";
 import * as slimGroup from "./slim.js";
 import * as seabedGroup from "./seabed.js";
 import * as shellsGroup from "./shells.js";
+import * as gardenGroup from "./garden.js";
 
-const GROUPS = [flatGroup, longGroup, classicGroup, swiftGroup, armouredGroup, shellGroup, deepGroup, riverGroup, oceanGroup, slimGroup, seabedGroup, shellsGroup];
+const GROUPS = [flatGroup, longGroup, classicGroup, swiftGroup, armouredGroup, shellGroup, deepGroup, riverGroup, oceanGroup, slimGroup, seabedGroup, shellsGroup, gardenGroup];
 
 // Every family and every recipe of the groups, each in one table.
 export const SPECIES_FAMILIES = {};

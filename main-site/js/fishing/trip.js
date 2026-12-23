@@ -25,9 +25,10 @@ const HEAVIEST_TENTHS = 250;
 // After this long without a cast or a catch, the next cast starts a new trip.
 export const NEW_TRIP_AFTER_MILLISECONDS = 30 * 60 * 1000;
 
-// Reads a small whole number written in base 36, or null.
+// Reads a small whole number written in base 36, or null. The longest one is
+// the ponds, a bit each: five characters hold up to 25 of them.
 function readNumber(text, smallest, largest) {
-  if (!/^[0-9a-z]{1,4}$/.test(text)) {
+  if (!/^[0-9a-z]{1,5}$/.test(text)) {
     return null;
   }
   const number = parseInt(text, 36);

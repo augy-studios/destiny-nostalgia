@@ -2085,3 +2085,9 @@ export const recipes = {
     glow: "#ff3c12",
   },
 };
+
+// The tools above that garden.js builds its fish with as well.
+export {
+  addDome, addEelFin, addEyes, addPairedFins, addRidgeFin, addSheet, addSkinTubes, addTailFin, addTooth, addTube, assembleFish, chipAmount,
+  drawGill, flopLongFish, frameAt, insideAmount, LEAF_LENGTHS, makeBody, makeFinColour, ringOutline, scaleRows, skinPoint, vectorToArray,
+};

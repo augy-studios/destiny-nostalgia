@@ -15,6 +15,7 @@ import { build as midtown } from "./midtown.js";
 import { build as simulantPast } from "./simulant-past.js";
 import { build as sunkenLair } from "./sunken-lair.js";
 import { build as theFarm } from "./the-farm.js";
+import { build as mothyards } from "./mothyards.js";
 
 export const PLACE_BUILDERS = {
   nessus,
@@ -31,4 +32,5 @@ export const PLACE_BUILDERS = {
   "simulant-past": simulantPast,
   "sunken-lair": sunkenLair,
   "the-farm": theFarm,
+  mothyards,
 };
