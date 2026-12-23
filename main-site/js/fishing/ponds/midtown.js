@@ -45,6 +45,10 @@ const LAWN_TILE = 2.6;
 // How far out (metres) the wall and the bridge stand.
 const BRIDGE_DEPTH = 33;
 
+// How far out (metres) the sky is: past the lightning, but no further than the camera
+// can see.
+const SKY_REACH = 500;
+
 // How much of the view the canal mirrors, and how that looks: dark and glassy, with
 // warm glints on the ripples close to.
 const MIRROR_AREA = { left: -700, right: 2620, tall: 430 };
@@ -57,11 +61,18 @@ const HAZE_COLOUR = "#7d8aa6";
 /* Across the canal                                                     */
 /* ------------------------------------------------------------------ */
 
+// How far out the sky is at a place in the drawing. It bends round the player, so that
+// its ends stay in sight in a wide window.
+function skyDepthAt(down, across) {
+  const aside = (across - SHOT.middle) * SHOT.pointShare;
+  const up = (SHOT.seaLine - down) * SHOT.pointShare;
+  return SKY_REACH / Math.sqrt(1 + aside * aside + up * up);
+}
+
 // The sky, the city, the walls and the houses, furthest first, and what the canal
 // mirrors of them. Lightning (scene-weather.js, drawn at 1) strikes in front of the sky
-// and behind the rest, though further out than the sheets, so none of them writes its
-// depth; the line, the drops and the rain (3 and over) are in front of it all. Returns
-// the mirror's uniforms.
+// and behind the rest; the line, the drops and the rain (3 and over) are in front of it
+// all. Returns the mirror's uniforms.
 function addPictures(THREE, context, day) {
   const { settings, random, quality } = context;
   const placeInShot = makeLevelShot(SHOT);
@@ -69,7 +80,7 @@ function addPictures(THREE, context, day) {
   const grime = makeGrime(tile);
   const share = countFor(quality, 1, 0.72, 0.45);
   const rows = [
-    { picture: paintSky(tile, countFor(quality, 5, 6, 9)), depth: 150, haze: 0.8, order: -19, isSolid: true, wash: "rgba(40, 45, 74, 0.72)" },
+    { picture: paintSky(tile, countFor(quality, 5, 6, 9)), depth: SKY_REACH, depthAt: skyDepthAt, haze: 0.8, order: -19, isSolid: true, wash: "rgba(40, 45, 74, 0.72)" },
     { picture: paintCity(random, grime, 0.95 * share), depth: 140, haze: 0.75, order: 1.05, wash: "rgba(40, 45, 74, 0.2)" },
     { picture: paintTowers(random, grime, 1.9 * share), depth: 120, haze: 0.55, order: 1.1, wash: "rgba(44, 50, 80, 0.28)" },
     { picture: paintBoard(random, grime, 1.6 * share), depth: 60, haze: 0.3, order: 1.15 },
@@ -82,14 +93,18 @@ function addPictures(THREE, context, day) {
   ];
   for (const row of rows) {
     const map = textureFrom(THREE, row.picture.canvas, false, countFor(quality, 4, 2, 1));
-    const material = makeShownMaterial(THREE, settings, day, row.haze, { map, transparent: row.isSolid !== true, depthWrite: false });
-    if (row.depthAt !== undefined) {
+    const material = makeShownMaterial(THREE, settings, day, row.haze, { map, transparent: row.isSolid !== true, depthWrite: row.isSolid === true });
+    if (row.footAt !== undefined) {
       addShorePicture(THREE, context, placeInShot, row.picture, row.depthAt, row.order, material);
       continue;
     }
-    addPicture(THREE, context, placeInShot, row.picture, () => {
-      return row.depth;
-    }, row.order, material);
+    let depthAt = row.depthAt;
+    if (depthAt === undefined) {
+      depthAt = function flatDepthAt() {
+        return row.depth;
+      };
+    }
+    addPicture(THREE, context, placeInShot, row.picture, depthAt, row.order, material);
   }
   const mirrored = paintMirror(SHOT, MIRROR_AREA, rows, countFor(quality, 2048, 1536, 1024), "#3f4a6c");
   return addMirror(THREE, context, day, SHOT, MIRROR_AREA, mirrored, MIRROR_LOOK);

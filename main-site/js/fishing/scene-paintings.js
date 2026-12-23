@@ -217,8 +217,9 @@ export function makeShownMaterial(THREE, settings, day, hazeShare, options) {
   return material;
 }
 
-// Stands a painted picture in the scene. `depthAt(down)` is how far out
-// (metres) each line of the drawing is, so a deck can lie back into the scene.
+// Stands a painted picture in the scene. `depthAt(down, across)` is how far out
+// (metres) each place in the drawing is, so a deck can lie back into the scene and a
+// sky can bend round it.
 // `placeInShot` is what makeShot() gave.
 export function addPicture(THREE, context, placeInShot, picture, depthAt, order, material) {
   const geometry = new THREE.PlaneGeometry(1, 1, 24, 24);
@@ -226,7 +227,7 @@ export function addPicture(THREE, context, placeInShot, picture, depthAt, order,
   for (let index = 0; index < position.count; index += 1) {
     const across = picture.left + (position.getX(index) + 0.5) * (picture.right - picture.left);
     const down = picture.top + (0.5 - position.getY(index)) * (picture.bottom - picture.top);
-    const place = placeInShot(across, down, depthAt(down));
+    const place = placeInShot(across, down, depthAt(down, across));
     position.setXYZ(index, place[0], place[1], place[2]);
   }
   geometry.computeBoundingSphere();
