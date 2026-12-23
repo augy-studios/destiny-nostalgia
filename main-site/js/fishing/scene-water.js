@@ -1448,7 +1448,7 @@ export function createWater(THREE, scene, options) {
       return;
     }
     const waves = surfaceUniforms.uWaterWallWaves.value;
-    const roughness = wallRoughness(surfaceUniforms.uWaterWaveScale.value);
+    const roughness = wallRoughness(surfaceUniforms.uWaterWaveScale.value, chosen.wall.strength);
     const beat = wallBeat(state.waveTime);
     const hasHit = state.lastWallIndex !== null && beat.index === state.lastWallIndex + 1;
     state.lastWallIndex = beat.index;

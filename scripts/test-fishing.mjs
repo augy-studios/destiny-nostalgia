@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomSource } from "../main-site/js/engine/seed.js";
 import { activePondIds, isActivePond, nextActivityChange } from "../main-site/js/fishing/activity.js";
-import { FISH, ownFishRarity, fishById, fishForPond, fishForPondAndRarity, hasVexWeather, isUndergroundPond, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
+import { FISH, ownFishRarity, fishById, fishForPond, fishForPondAndRarity, hasVexWeather, isIndoorPond, isUndergroundPond, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
 import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fishing/focus-meter.js";
 import { BADGES, JOURNAL_STORAGE_KEY, JOURNAL_WEATHER_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
 import { biteWeights, ACTIVITY_BITE_SCALE, ACTIVITY_SHIFT, FOCUS_TIER_SHIFT, RARITY_ODDS, TIMINGS, WEATHER_SHIFT, cleanCatchWeather, isLargeWeight, judgeHook, rarityOdds, rollBiteDelay, rollCatch, rollFish, rollRarity, rollWeight } from "../main-site/js/fishing/rules.js";
@@ -138,10 +138,10 @@ for (const pond of PONDS) {
 }
 // Our own fish: after the game's, each a different real fish and weapon, with
 // the weapon's rarity.
-assert.equal(OWN_FISH.length, 93);
+assert.equal(OWN_FISH.length, 95);
 assert.deepEqual(FISH.slice(32), OWN_FISH);
 for (const key of ["id", "name", "realFish", "namedAfter"]) {
-  assert.equal(new Set(OWN_FISH.map((fish) => { return fish[key]; })).size, 93, "no " + key + " twice");
+  assert.equal(new Set(OWN_FISH.map((fish) => { return fish[key]; })).size, 95, "no " + key + " twice");
 }
 for (const fish of OWN_FISH) {
   assert.match(fish.id, /^[a-z0-9-]+$/);
@@ -734,7 +734,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   assert.equal(summary.perfectCount, 1);
   assert.deepEqual(summary.ponds.edz, { found: 1, total: 24 });
   assert.deepEqual(summary.rarities.uncommon, { found: 1, total: 27 });
-  assert.deepEqual(summary.rarities.exotic, { found: 0, total: 25 });
+  assert.deepEqual(summary.rarities.exotic, { found: 0, total: 26 });
   journal.clear();
   assert.equal(journal.summary().totalCount, 0);
   assert.equal(createJournal({ storage }).summary().totalCount, 0);
@@ -743,7 +743,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   const journal = createJournal({ storage: createFakeStorage() });
   journal.recordCatch(record("aeonian-alpha-betta", 3, false, 1));
   assert.deepEqual(journal.summary().ponds.edz, { found: 0, total: 24 });
-  assert.deepEqual(journal.summary().rarities.exotic, { found: 1, total: 25 });
+  assert.deepEqual(journal.summary().rarities.exotic, { found: 1, total: 26 });
   assert.equal(BADGES.length, 12);
   const states = journal.badges();
   const byId = {};
@@ -799,7 +799,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   assert.equal(byId["world-drop"].goal, 5, "one is enough for the first step");
   assert.equal(byId["world-drop"].progress, 1);
   assert.equal(byId["world-drop"].stepIndex, 1);
-  assert.equal(byId["fish-out-of-lore"].goal, 72);
+  assert.equal(byId["fish-out-of-lore"].goal, 73);
   assert.equal(byId["exotic-angler"].progress, 0, "Destiny 2's badges only count Destiny 2's fish");
   // An older copy of the game rewrites the journal without the fish it doesn't know.
   const kept = JSON.parse(storage.getItem(JOURNAL_STORAGE_KEY));
@@ -1511,10 +1511,21 @@ if (process.argv.includes("--with-site")) {
   assert.equal(arrivalAnnouncement("rain", false, true), "It's raining outside right now, and some of it's coming through the roof.");
   assert.equal(arrivalAnnouncement("storm", false, true), "There's a storm outside the cave right now.");
   assert.equal(arrivalAnnouncement("clear", false, true), null);
+  // Indoors none of it comes in.
+  assert.equal(weatherAnnouncement("clouding", "rain", false, true, true), "It's starting to rain outside.");
+  assert.equal(weatherAnnouncement("rain", "storm", false, true, true), "A storm is rolling in outside.");
+  assert.equal(weatherAnnouncement("storm", "rain", false, true, true), "The storm outside is passing. Just rain out there now.");
+  assert.equal(weatherAnnouncement("rain", "clearing", false, true, true), "The rain outside has stopped.");
+  assert.equal(weatherAnnouncement("clear", "clouding", false, true, true), null);
+  assert.equal(arrivalAnnouncement("rain", false, true, true), "It's raining outside right now.");
+  assert.equal(arrivalAnnouncement("storm", false, true, true), "There's a storm outside right now.");
+  assert.equal(arrivalAnnouncement("clear", false, true, true), null);
   assert.equal(weatherAnnouncement("clear", "clouding", true), null);
   assert.equal(isUndergroundPond("well-of-infinitude"), true);
   assert.equal(isUndergroundPond("sunken-lair"), true);
   assert.equal(isUndergroundPond("edz"), false);
+  assert.deepEqual(PONDS.filter((pond) => { return isIndoorPond(pond.id); }).map((pond) => { return pond.id; }), ["neomuna-pouka-pond"]);
+  assert.equal(isUndergroundPond("neomuna-pouka-pond"), true, "indoors there is a roof as well");
   assert.equal(isUndergroundPond("nessus"), false, "the Cistern has a sky");
   for (const pond of PONDS) {
     const isVex = ["nessus", "well-of-infinitude", "sanctified-mind"].includes(pond.id);
@@ -1525,6 +1536,11 @@ if (process.argv.includes("--with-site")) {
       assert.equal(catchWeatherText("storm", pond.id), "Caught in an electric storm");
       assert.equal(firstWeatherText("rain", pond.id), "In dripping Vex milk");
       assert.equal(firstWeatherText("storm", pond.id), "In an electric storm");
+    } else if (isIndoorPond(pond.id)) {
+      assert.equal(catchWeatherText("rain", pond.id), "Caught while it rained outside");
+      assert.equal(catchWeatherText("storm", pond.id), "Caught during a thunderstorm");
+      assert.equal(firstWeatherText("rain", pond.id), "While it rained outside");
+      assert.equal(firstWeatherText("storm", pond.id), "During a thunderstorm");
     } else {
       assert.equal(catchWeatherText("rain", pond.id), "Caught in the rain");
       assert.equal(catchWeatherText("storm", pond.id), "Caught in a thunderstorm");
@@ -1958,7 +1974,9 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   const walled = PONDS.filter((pond) => { return PLACE_LOOKS[pond.id] !== undefined && waterLookFor(pond.id).wall !== null; });
   assert.ok(walled.length >= 8, "the docks, quays, kerbs and rafts have a wall");
   for (const pond of walled) {
-    const { line, top } = waterLookFor(pond.id).wall;
+    const { line, top, strength = 1 } = waterLookFor(pond.id).wall;
+    assert.ok(strength > 0 && strength <= 1, pond.id);
+    assert.ok(Math.abs(wallRoughness(9, strength) - strength) < 1e-9, "a sheltered pool has smaller waves");
     assert.ok(line.length >= 2 && line.length <= WALL_POINTS, pond.id + "'s wall fits the shader");
     assert.ok(top > WATER_LEVEL && top < 0.6, pond.id + "'s wall is over the water and under the player's eyes");
     assert.ok(wallDistance(0, -20, line) > 0, pond.id + "'s water is in front of its wall");

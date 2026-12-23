@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v119";
+const VERSION = "destinycorridors-v120";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -226,6 +226,7 @@ const PRECACHE = [
   "/js/fishing/species/shells.js",
   "/js/fishing/species/slim.js",
   "/js/fishing/species/garden.js",
+  "/js/fishing/species/pools.js",
   "/js/fishing/party-shore.js",
   "/js/fishing/party-wire.js",
   "/js/fishing/pond-company.js",
@@ -286,6 +287,15 @@ const PRECACHE = [
   "/js/fishing/ponds/mothyards-look.js",
   "/js/fishing/ponds/mothyards-planes.js",
   "/js/fishing/ponds/mothyards-shore.js",
+  "/js/fishing/ponds/neomuna-pouka-pond-leaves.js",
+  "/js/fishing/ponds/neomuna-pouka-pond-look.js",
+  "/js/fishing/ponds/neomuna-pouka-pond-plants.js",
+  "/js/fishing/ponds/neomuna-pouka-pond-poukas.js",
+  "/js/fishing/ponds/neomuna-pouka-pond-rim.js",
+  "/js/fishing/ponds/neomuna-pouka-pond-room.js",
+  "/js/fishing/ponds/neomuna-pouka-pond-shapes.js",
+  "/js/fishing/ponds/neomuna-pouka-pond-water.js",
+  "/js/fishing/ponds/neomuna-pouka-pond.js",
   "/js/fishing/ponds/selina-morass-parts.js",
   "/js/fishing/ponds/sinking-docks.js",
   "/js/fishing/ponds/sinking-docks-look.js",
@@ -439,6 +449,7 @@ const PRECACHE = [
   "/images/fishing/pond-sunken-lair.webp",
   "/images/fishing/pond-the-farm.webp",
   "/images/fishing/pond-mothyards.webp",
+  "/images/fishing/pond-neomuna-pouka-pond.webp",
   "/images/fishing/pond-sinking-docks.webp",
   "/images/fishing/pond-well-of-infinitude.webp",
   "/images/games/fishing.webp",

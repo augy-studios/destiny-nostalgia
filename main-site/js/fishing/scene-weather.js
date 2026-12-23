@@ -37,6 +37,7 @@
 // A roof (setRoof): in a cave with ordinary weather only a few drops drip on
 // you, and no bolt comes down. The pond shows the rain and the flash outside
 // itself. (Vex milk drips from the roof itself, so all of it still falls.)
+// Indoors, under a sealed roof, no drop falls at all.
 //
 // The water's own waves: by default the drops land on a flat pond at the
 // water level, inside the bank's oval. Pass the water's surface (scene-
@@ -752,6 +753,7 @@ export function createSceneWeather(THREE, scene, options) {
   let boltSeed = null;
   let hasVexWeather = false;
   let hasRoof = false;
+  let isRoofSealed = false;
 
   const rainGrey = new THREE.Color(RAIN_GREY[0], RAIN_GREY[1], RAIN_GREY[2]);
   const white = new THREE.Color(1, 1, 1);
@@ -840,6 +842,8 @@ export function createSceneWeather(THREE, scene, options) {
       let dropCount = DROP_COUNTS[quality];
       if (hasVexWeather) {
         dropCount = MILK_DROP_COUNTS[quality];
+      } else if (isRoofSealed) {
+        dropCount = 0;
       } else if (hasRoof) {
         dropCount = Math.round(dropCount * ROOF_DROP_SHARE);
       }
@@ -974,8 +978,10 @@ export function createSceneWeather(THREE, scene, options) {
       }
     },
     // In a cave only a few raindrops come through the roof, and no bolt does.
-    setRoof(isUnderRoof) {
+    // Under a sealed roof (`isSealed`) none does.
+    setRoof(isUnderRoof, isSealed) {
       hasRoof = isUnderRoof === true;
+      isRoofSealed = isSealed === true;
     },
     // At a pond with Vex weather the rain is dripping Vex milk, and no bolt
     // comes down from the sky (the pond's own machines spark instead).

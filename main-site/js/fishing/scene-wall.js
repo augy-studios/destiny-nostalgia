@@ -6,10 +6,12 @@
 // scene-wall-splash.js draws what flies up. Calm water has no such waves.
 //
 // A pond names its wall in its water look:
-//   wall: { line: [[x, z], ...], top }
+//   wall: { line: [[x, z], ...], top, strength }
 //     line  the wall's edge from left to right, seen from the player, with the
 //           water on its far side (no more than WALL_POINTS corners)
 //     top   how high the ground is behind it, in metres
+//     strength  how much of the usual waves gets there, 0 to 1 (1 if left out): less
+//           in a small sheltered pool
 //
 // The wave is written twice, once in JS and once in GLSL (WALL_GLSL). Change
 // both together. "Out" is metres from the wall into the water.
@@ -54,8 +56,9 @@ function smoothStep(edgeLow, edgeHigh, value) {
 }
 
 // How rough the water is at the wall, 0 (no waves) to 1, from its wave scale.
-export function wallRoughness(waveScale) {
-  return Math.min(1, Math.max(0, (waveScale - CALM_SCALE) / ROUGHEST));
+// `strength` is the wall's own, if it has one.
+export function wallRoughness(waveScale, strength = 1) {
+  return strength * Math.min(1, Math.max(0, (waveScale - CALM_SCALE) / ROUGHEST));
 }
 
 // How big wave number `index` is, 0.35 to 1: mostly middling ones, with a big

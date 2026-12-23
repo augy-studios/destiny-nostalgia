@@ -37,7 +37,7 @@
 /* ------------------------------------------------------------------ */
 
 import { isActivePond } from "./activity.js";
-import { hasVexWeather, isUndergroundPond } from "./fish-data.js";
+import { hasVexWeather, isIndoorPond, isUndergroundPond } from "./fish-data.js";
 
 // How the weather changes while you fish, in milliseconds.
 export const WEATHER_TIMING = {
@@ -871,8 +871,8 @@ export function clearWeather(time, windBase) {
 // parting). Friendly and short; never on every roll of thunder.
 // At a pond with Vex weather (isVexWeather) milk drips instead of rain, from
 // the roof if it has one (isUnderground), and storms are electric. In any other cave
-// the rain and the storm are outside.
-export function weatherAnnouncement(fromPhase, toPhase, isVexWeather, isUnderground) {
+// the rain and the storm are outside, and indoors (isIndoors) none of the rain gets in.
+export function weatherAnnouncement(fromPhase, toPhase, isVexWeather, isUnderground, isIndoors) {
   if (isVexWeather === true) {
     if (toPhase === "storm") {
       return "Sparks are starting to fly.";
@@ -890,6 +890,9 @@ export function weatherAnnouncement(fromPhase, toPhase, isVexWeather, isUndergro
       return "The dripping has stopped.";
     }
     return null;
+  }
+  if (isIndoors === true) {
+    return indoorWeatherAnnouncement(fromPhase, toPhase);
   }
   if (isUnderground === true) {
     return caveWeatherAnnouncement(fromPhase, toPhase);
@@ -927,9 +930,26 @@ function caveWeatherAnnouncement(fromPhase, toPhase) {
   return null;
 }
 
+// weatherAnnouncement() for a room that keeps the weather out.
+function indoorWeatherAnnouncement(fromPhase, toPhase) {
+  if (toPhase === "storm") {
+    return "A storm is rolling in outside.";
+  }
+  if (fromPhase === "storm" && toPhase === "rain") {
+    return "The storm outside is passing. Just rain out there now.";
+  }
+  if (toPhase === "rain") {
+    return "It's starting to rain outside.";
+  }
+  if ((toPhase === "clearing" || toPhase === "clear") && (fromPhase === "rain" || fromPhase === "storm")) {
+    return "The rain outside has stopped.";
+  }
+  return null;
+}
+
 // What to tell screen readers about the weather somebody walks into at a
-// pond, or null when it is dry. The last two are as in weatherAnnouncement().
-export function arrivalAnnouncement(phase, isVexWeather, isUnderground) {
+// pond, or null when it is dry. The last three are as in weatherAnnouncement().
+export function arrivalAnnouncement(phase, isVexWeather, isUnderground, isIndoors) {
   if (isVexWeather === true) {
     if (phase === "storm") {
       return "Sparks are flying here right now.";
@@ -939,6 +959,15 @@ export function arrivalAnnouncement(phase, isVexWeather, isUnderground) {
         return "Vex milk's dripping from the roof right now.";
       }
       return "Vex milk's dripping from above right now.";
+    }
+    return null;
+  }
+  if (isIndoors === true) {
+    if (phase === "storm") {
+      return "There's a storm outside right now.";
+    }
+    if (phase === "rain") {
+      return "It's raining outside right now.";
     }
     return null;
   }
@@ -1032,6 +1061,7 @@ export function createWeather({ pondId, random, onChange, clock, debug, timing }
   }
   const isVexWeather = hasVexWeather(pondId);
   const isUnderground = isUndergroundPond(pondId);
+  const isIndoors = isIndoorPond(pondId);
   const isShared = typeof pondId === "string" && !DEBUG_TIMING[debug];
   let plan = null;
   if (isShared) {
@@ -1137,9 +1167,9 @@ export function createWeather({ pondId, random, onChange, clock, debug, timing }
     catchUp();
     const snapshot = weatherAt(plan, elapsed);
     if (snapshot.phase !== lastPhase) {
-      let announcement = weatherAnnouncement(lastPhase, snapshot.phase, isVexWeather, isUnderground);
+      let announcement = weatherAnnouncement(lastPhase, snapshot.phase, isVexWeather, isUnderground, isIndoors);
       if (isArriving) {
-        announcement = arrivalAnnouncement(snapshot.phase, isVexWeather, isUnderground);
+        announcement = arrivalAnnouncement(snapshot.phase, isVexWeather, isUnderground, isIndoors);
       }
       const change = { from: lastPhase, to: snapshot.phase, announcement, snapshot };
       lastPhase = snapshot.phase;

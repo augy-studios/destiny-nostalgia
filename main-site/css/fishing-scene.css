@@ -144,6 +144,14 @@
   --still-water-near: #0c2036;
 }
 
+.fishing-scene.fishing-still[data-pond="neomuna-pouka-pond"] {
+  --still-mist: rgba(150, 139, 160, 0.4);
+  --still-shore: #8c8291;
+  --still-water-far: #7fb0a6;
+  --still-water-mid: #5c988c;
+  --still-water-near: #3f8076;
+}
+
 .fishing-scene.fishing-still[data-pond="the-farm"] {
   --still-mist: rgba(182, 156, 144, 0.45);
   --still-shore: #8d7573;
@@ -271,6 +279,11 @@
   opacity: calc(var(--fishing-wetness, 0) * 0.9);
   transition: opacity 4s linear;
   overflow: hidden;
+}
+
+/* Indoors none of it comes in. */
+.fishing-still[data-pond="neomuna-pouka-pond"] > .fishing-still-rain {
+  display: none;
 }
 
 .fishing-still-rain::before,

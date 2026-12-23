@@ -1128,3 +1128,6 @@ export const recipes = {
     patterns: [],
   },
 };
+
+// The tools above that pools.js builds its fish with as well.
+export { scaleEdge };

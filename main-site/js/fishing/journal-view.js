@@ -4,7 +4,7 @@
 // detail panel. The pictures are small 3D renders made on demand, loaded
 // lazily as the cards scroll into view, with a drawn fish as the fallback.
 
-import { FISH, PONDS, RARITIES, fishById, hasVexWeather, isUndergroundPond, pondById, rarityById } from "./fish-data.js";
+import { FISH, PONDS, RARITIES, fishById, hasVexWeather, isIndoorPond, isUndergroundPond, pondById, rarityById } from "./fish-data.js";
 import { isLargeWeight } from "./rules.js";
 import { fishGlyphMarkup, formatWeight } from "./pond-view.js";
 import { escapeHtml } from "../ui.js";
@@ -22,6 +22,12 @@ const FIRST_WEATHER_WORDS_VEX = {
   rain: "In dripping Vex milk",
   storm: "In an electric storm",
 };
+// The same indoors, where the weather is outside.
+const FIRST_WEATHER_WORDS_INDOORS = {
+  clear: "Clear and calm",
+  rain: "While it rained outside",
+  storm: "During a thunderstorm",
+};
 
 // The journal's words for the weather ("clear", "rain" or "storm") a fish was
 // first caught in at a pond, or undefined for a weather it doesn't know.
@@ -31,6 +37,9 @@ export function firstWeatherText(weather, pondId) {
   }
   if (hasVexWeather(pondId)) {
     return FIRST_WEATHER_WORDS_VEX[weather];
+  }
+  if (isIndoorPond(pondId)) {
+    return FIRST_WEATHER_WORDS_INDOORS[weather];
   }
   return FIRST_WEATHER_WORDS[weather];
 }
