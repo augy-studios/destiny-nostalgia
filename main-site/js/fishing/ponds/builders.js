@@ -11,6 +11,7 @@ import { build as forgottenShore } from "./forgotten-shore.js";
 import { build as selinaMorass } from "./selina-morass.js";
 import { build as sanctifiedMind } from "./sanctified-mind.js";
 import { build as valleyEternity } from "./valley-eternity.js";
+import { build as midtown } from "./midtown.js";
 
 export const PLACE_BUILDERS = {
   nessus,
@@ -23,4 +24,5 @@ export const PLACE_BUILDERS = {
   "selina-morass": selinaMorass,
   "sanctified-mind": sanctifiedMind,
   "valley-eternity": valleyEternity,
+  midtown,
 };

@@ -6,30 +6,17 @@
 // of two closer drawings (IN_WRECK and IN_TOWER turn those into the big one).
 // Colours are written as they should look on the screen (see scene-paintings.js).
 
-import { drawLine, fillShape, finishPicture, openPicture, paintSoftly } from "../scene-paintings.js";
+import { drawLine, fillShape, finishPicture, openPicture, paintSoftly, waterDepthAt } from "../scene-paintings.js";
 import { lineOf, noiseAt, stepBetween } from "../scene-rock-paint.js";
-import { WATER_LEVEL, smoothStep } from "../scene-terrain.js";
+import { smoothStep } from "../scene-terrain.js";
 
 /* ------------------------------------------------------------------ */
 /* The drawing                                                          */
 /* ------------------------------------------------------------------ */
 
 // The middle of the drawing across, its horizon, and how much of a metre one of
-// its points is, one metre out.
-export const DRAWING_MIDDLE = 960;
-const SEA_LINE = 440;
-export const POINT_SHARE = 0.001113;
-const EYE_HEIGHT = 1.7;
-
-// Turns a place in the drawing, and how far out it is, into one in the world.
-export function placeInShot(across, down, depth) {
-  return [(across - DRAWING_MIDDLE) * POINT_SHARE * depth, EYE_HEIGHT - (down - SEA_LINE) * POINT_SHARE * depth, 0.2 - depth];
-}
-
-// How far down the drawing the lake's surface is, `depth` metres out.
-function waterLineAt(depth) {
-  return SEA_LINE + (EYE_HEIGHT - WATER_LEVEL) / (POINT_SHARE * depth);
-}
+// its points is, one metre out (see makeLevelShot() in scene-paintings.js).
+export const SHOT = { middle: 960, seaLine: 440, pointShare: 0.001113 };
 
 // The two closer drawings: [across, down, scale] of each in the big one.
 const IN_WRECK = [780, 203.6, 0.26];
@@ -616,9 +603,14 @@ export function paintRuins(random, scale) {
 // How far down the drawing the water meets the far shore, at a place across it.
 const SHORE_FOOT = [[790, 462], [870, 468], [959, 473], [1102, 486], [1228, 501], [1354, 514], [1500, 528], [1760, 544], [2200, 556], [3500, 575]];
 
+// The same line, for one place across it.
+export function shoreFootAt(across) {
+  return stepBetween(SHORE_FOOT, across);
+}
+
 // How far out (metres) the far shore is at a place across the drawing.
 export function shoreDepthAt(across) {
-  return (EYE_HEIGHT - WATER_LEVEL) / (POINT_SHARE * (stepBetween(SHORE_FOOT, across) - SEA_LINE));
+  return waterDepthAt(SHOT, shoreFootAt(across));
 }
 
 // The far edge of the lake: broken white rocks under the wreck that come nearer
@@ -752,46 +744,6 @@ export function paintMarble(random, tile, size) {
       colour = "rgba(255, 255, 255, ";
     }
     drawLine(pen, [[across, down], [across + Math.cos(heading) * long, down + Math.sin(heading) * long]], (0.7 + random() * 1.8) * unit, colour + (0.06 + random() * 0.2) + ")");
-  }
-  return canvas;
-}
-
-/* ------------------------------------------------------------------ */
-/* Mirrored in the lake                                                 */
-/* ------------------------------------------------------------------ */
-
-// How much of the view the mirror picture holds: from MIRROR_LEFT to MIRROR_RIGHT
-// across the drawing, and MIRROR_TALL of its points under the horizon.
-export const MIRROR_LEFT = -700;
-export const MIRROR_RIGHT = 2620;
-export const MIRROR_TALL = 400;
-const MIRROR_STRIP = 10;
-
-// Paints what the still lake mirrors: every picture upside down, hung from the
-// line where it meets the water. `layers` are those pictures, furthest first,
-// each with how far out it stands (`depth`). The far shore (`isShore`) meets the water
-// further down the drawing the nearer it comes, so it is hung in narrow strips.
-export function paintMirror(layers, width) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = Math.round((width * MIRROR_TALL) / (MIRROR_RIGHT - MIRROR_LEFT));
-  const pen = canvas.getContext("2d");
-  const scale = width / (MIRROR_RIGHT - MIRROR_LEFT);
-  pen.fillStyle = "#1b3c6c";
-  pen.fillRect(0, 0, canvas.width, canvas.height);
-  for (const layer of layers) {
-    const { picture, depth } = layer;
-    if (layer.isShore === true) {
-      const share = picture.canvas.width / (picture.right - picture.left);
-      for (let across = picture.left; across < picture.right; across += MIRROR_STRIP) {
-        pen.setTransform(scale, 0, 0, -scale, -MIRROR_LEFT * scale, (2 * stepBetween(SHORE_FOOT, across + MIRROR_STRIP / 2) - SEA_LINE) * scale);
-        pen.drawImage(picture.canvas, (across - picture.left) * share, 0, MIRROR_STRIP * share, picture.canvas.height, across, picture.top, MIRROR_STRIP, picture.bottom - picture.top);
-      }
-      continue;
-    }
-    const line = waterLineAt(depth);
-    pen.setTransform(scale, 0, 0, -scale, -MIRROR_LEFT * scale, (2 * line - SEA_LINE) * scale);
-    pen.drawImage(picture.canvas, picture.left, picture.top, picture.right - picture.left, picture.bottom - picture.top);
   }
   return canvas;
 }

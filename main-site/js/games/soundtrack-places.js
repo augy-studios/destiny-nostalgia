@@ -470,7 +470,7 @@ export function placeSlug(place) {
 // The places whose music plays at a pond in Fishing, so it can be had whole:
 // the musicPlace of a pond in js/fishing/fish-data.js, or else its shortName.
 export const POND_PLACES = ["EDZ", "Nessus", "Throne World", "Black Garden", "Dreaming City", "Titan", "Europa", "Cosmodrome", "Venus",
-  "Garden of Salvation", "Prophecy"];
+  "Garden of Salvation", "Prophecy", "Last City"];
 
 // The destination each of those raids is in. Its music plays at the raid's
 // pond while none of the raid's own is uploaded.

@@ -130,6 +130,7 @@
 .fishing-stage[data-pond="selina-morass"] .fishing-backdrop img { object-position: 22% 35%; }
 .fishing-stage[data-pond="sanctified-mind"] .fishing-backdrop img { object-position: 50% 45%; }
 .fishing-stage[data-pond="valley-eternity"] .fishing-backdrop img { object-position: 38% 35%; }
+.fishing-stage[data-pond="midtown"] .fishing-backdrop img { object-position: 46% 45%; }
 
 .fishing-scene-host { position: absolute; inset: 0; z-index: 0; }
 .fishing-scene-host.fishing-scene-plain { background: transparent; }

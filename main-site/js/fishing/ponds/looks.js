@@ -13,6 +13,7 @@ import { forgottenShoreLook } from "./forgotten-shore-look.js";
 import { selinaMorassLook } from "./selina-morass-look.js";
 import { sanctifiedMindLook } from "./sanctified-mind-look.js";
 import { valleyEternityLook } from "./valley-eternity-look.js";
+import { midtownLook } from "./midtown-look.js";
 
 export const PLACE_LOOKS = {
   nessus: nessusLook,
@@ -25,4 +26,5 @@ export const PLACE_LOOKS = {
   "selina-morass": selinaMorassLook,
   "sanctified-mind": sanctifiedMindLook,
   "valley-eternity": valleyEternityLook,
+  midtown: midtownLook,
 };

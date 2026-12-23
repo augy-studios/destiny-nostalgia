@@ -1,12 +1,15 @@
 // Fishing: far scenery painted on standing sheets, for ponds that copy a real
 // view (ponds/sinking-docks.js, ponds/boundless-horizon.js, ponds/selina-morass.js,
-// ponds/forgotten-shore.js, ponds/sanctified-mind.js, ponds/valley-eternity.js).
+// ponds/forgotten-shore.js, ponds/sanctified-mind.js, ponds/valley-eternity.js,
+// ponds/midtown.js).
 //
 // A pond's painters work in the places of a drawing of the real view. makeShot()
 // gives the function that turns a place in that drawing into a place in the
 // world, so each picture stands where it belongs at its own depth. Colours are
 // written as they should look on the screen: makeShownMaterial() works out what
 // to draw so the tone mapping (aces) gives them back.
+
+import { WATER_LEVEL } from "./scene-terrain.js";
 
 /* ------------------------------------------------------------------ */
 /* The drawing's place in the world                                     */
@@ -35,6 +38,25 @@ export function makeShot(options) {
     const forward = level - up * lean;
     return [(right / forward) * depth, EYE_HEIGHT + (rise / forward) * depth, EYE_Z - depth];
   };
+}
+
+// The simpler way for a drawing with a level horizon: `shot` holds the `middle` of
+// the view across it, the `seaLine` at eye height, and `pointShare`, how far one of
+// its points is at one metre out. Returns placeInShot(across, down, depth).
+export function makeLevelShot(shot) {
+  return function placeInShot(across, down, depth) {
+    return [(across - shot.middle) * shot.pointShare * depth, EYE_HEIGHT - (down - shot.seaLine) * shot.pointShare * depth, EYE_Z - depth];
+  };
+}
+
+// How far down such a drawing the water is, `depth` metres out.
+export function waterLineAt(shot, depth) {
+  return shot.seaLine + (EYE_HEIGHT - WATER_LEVEL) / (shot.pointShare * depth);
+}
+
+// How far out (metres) the water is at `down` in such a drawing.
+export function waterDepthAt(shot, down) {
+  return (EYE_HEIGHT - WATER_LEVEL) / (shot.pointShare * (down - shot.seaLine));
 }
 
 /* ------------------------------------------------------------------ */
@@ -205,6 +227,24 @@ export function addPicture(THREE, context, placeInShot, picture, depthAt, order,
     const across = picture.left + (position.getX(index) + 0.5) * (picture.right - picture.left);
     const down = picture.top + (0.5 - position.getY(index)) * (picture.bottom - picture.top);
     const place = placeInShot(across, down, depthAt(down));
+    position.setXYZ(index, place[0], place[1], place[2]);
+  }
+  geometry.computeBoundingSphere();
+  const sheet = new THREE.Mesh(geometry, material);
+  sheet.renderOrder = order;
+  context.group.add(sheet);
+}
+
+// Stands up a picture of something that runs along the water's edge, coming nearer
+// or further across the drawing: `depthAt(across)` is how far out (metres) each
+// column of it is, so it turns as it should from every place you fish at.
+export function addShorePicture(THREE, context, placeInShot, picture, depthAt, order, material) {
+  const geometry = new THREE.PlaneGeometry(1, 1, 120, 10);
+  const position = geometry.getAttribute("position");
+  for (let index = 0; index < position.count; index += 1) {
+    const across = picture.left + (position.getX(index) + 0.5) * (picture.right - picture.left);
+    const down = picture.top + (0.5 - position.getY(index)) * (picture.bottom - picture.top);
+    const place = placeInShot(across, down, depthAt(across));
     position.setXYZ(index, place[0], place[1], place[2]);
   }
   geometry.computeBoundingSphere();

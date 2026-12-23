@@ -195,3 +195,25 @@ export function cardGeometry(THREE, random, clumps, kinds) {
   geometry.setIndex(indices);
   return geometry;
 }
+
+// A flat piece of stone through four corners given anticlockwise from the near left,
+// with `lights` ([red, green, blue]) at its near and its far edge. Its texture covers
+// `tile` metres to a side.
+export function stonePiece(THREE, corners, lights, tile) {
+  const positions = [];
+  const places = [];
+  const colours = [];
+  for (let index = 0; index < 4; index += 1) {
+    const corner = corners[index];
+    positions.push(corner[0], corner[1], corner[2]);
+    places.push((corner[0] + corner[1] * 0.3) / tile, (corner[1] - corner[2]) / tile);
+    colours.push(...lights[Math.floor(index / 2)]);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(places), 2));
+  geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colours), 3));
+  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  geometry.computeVertexNormals();
+  return geometry;
+}
