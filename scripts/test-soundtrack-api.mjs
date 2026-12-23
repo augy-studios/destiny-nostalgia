@@ -29,7 +29,7 @@ const { hashToken } = await import("../main-site/api/_lib/auth.js");
 const clipRoute = (await import("../main-site/api/clip.js")).default;
 const orbitRoute = (await import("../main-site/api/orbit-music.js")).default;
 const { gainFor, ORBIT_TRACKS, PART_BYTES } = await import("../main-site/api/_lib/orbit-music.js");
-const { placeSlug, placesOfTrack, POND_PLACES, pondTrackIds, raidDestinationSlugs, TRACK_PLACES } = await import("../main-site/js/games/soundtrack-places.js");
+const { placeSlug, placesOfTrack, POND_PLACES, pondTrackIds, nearbyPlaceSlugs, TRACK_PLACES } = await import("../main-site/js/games/soundtrack-places.js");
 const { eventAt, EVENTS } = await import("../main-site/js/games/soundtrack-events.js");
 const { PONDS } = await import("../main-site/js/fishing/fish-data.js");
 const imageRoute = (await import("../main-site/api/image.js")).default;
@@ -589,10 +589,11 @@ await check("pond music: a place's own uploaded tracks, whole", async () => {
 });
 
 await check("pond music: a raid's own, or its destination's while none of that is uploaded", async () => {
-  assert.deepEqual(raidDestinationSlugs("garden-of-salvation"), ["black-garden"]);
-  assert.deepEqual(raidDestinationSlugs("prophecy"), ["eternity", "kepler"]);
-  assert.deepEqual(raidDestinationSlugs("black-garden"), []);
-  assert.deepEqual(raidDestinationSlugs("constructor"), []);
+  assert.deepEqual(nearbyPlaceSlugs("garden-of-salvation"), ["black-garden"]);
+  assert.deepEqual(nearbyPlaceSlugs("prophecy"), ["eternity", "kepler"]);
+  assert.deepEqual(nearbyPlaceSlugs("farm"), ["edz"]);
+  assert.deepEqual(nearbyPlaceSlugs("black-garden"), []);
+  assert.deepEqual(nearbyPlaceSlugs("constructor"), []);
   const raidIds = pondTrackIds("garden-of-salvation");
   const [raidId] = raidIds;
   const destinationId = pondTrackIds("black-garden").find((id) => { return !raidIds.includes(id); });

@@ -48,6 +48,9 @@ const RAIN_SPEED = 0.9;
 const SWAY = 0.007;
 const HANG_HEIGHT = 48;
 
+// Three.js's MirroredRepeatWrapping, which the trimmed copy in vendor/ has no name for.
+const MIRRORED_WRAPPING = 1002;
+
 // How much of the view the lake mirrors, and how that looks: slate blue and dark.
 const MIRROR_AREA = { left: -1500, right: 3000, tall: 800 };
 const MIRROR_LOOK = { middleDepth: 50, tint: [0.6, 0.64, 0.72], lift: [0.03, 0.045, 0.075], glint: [0.05, 0.055, 0.075], cover: [0.96, 0.84, 0.08, 0.36] };
@@ -225,8 +228,8 @@ function addStones(THREE, context, day, tile) {
   }
   const map = textureFrom(THREE, paintStone(tile, countFor(quality, 512, 384, 256)), true, countFor(quality, 8, 4, 2));
   // The rock doesn't repeat, so each copy is turned round to meet the last.
-  map.wrapS = THREE.MirroredRepeatWrapping;
-  map.wrapT = THREE.MirroredRepeatWrapping;
+  map.wrapS = MIRRORED_WRAPPING;
+  map.wrapT = MIRRORED_WRAPPING;
   const stones = new THREE.Mesh(joinGeometries(THREE, pieces), makeShownMaterial(THREE, settings, day, 0, { map, vertexColors: true }));
   stones.name = "stones";
   group.add(stones);

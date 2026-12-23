@@ -1,5 +1,5 @@
 // Fishing: a grassy bank underfoot, for ponds whose far scenery is painted
-// (ponds/simulant-past.js, ponds/sunken-lair.js).
+// (ponds/simulant-past.js, ponds/sunken-lair.js, ponds/the-farm.js).
 //
 // A `bank` is a low rim of ground along the water: `top` is how high it is, `innerZ`
 // where it starts to rise and `outerZ` where it falls to the water, `sideTop` how high

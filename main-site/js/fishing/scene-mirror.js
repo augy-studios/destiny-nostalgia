@@ -1,6 +1,6 @@
 // Fishing: what still water mirrors, for ponds whose far scenery is painted
 // (ponds/valley-eternity.js, ponds/midtown.js, ponds/simulant-past.js,
-// ponds/sunken-lair.js; see scene-paintings.js).
+// ponds/sunken-lair.js, ponds/the-farm.js; see scene-paintings.js).
 //
 // The shared water (scene-water.js) mirrors only a plain sky and a band of shore.
 // Here the same pictures are painted once more upside down, and a sheet laid over
@@ -58,19 +58,21 @@ export function paintMirror(shot, area, layers, width, colour) {
 // mirror there would show of `canvas` (what paintMirror() gave), bent by small slanted
 // ripples. More of the water itself shows through it the nearer it is. `look` holds:
 //   middleDepth            how far out (metres) most of what it mirrors stands
+//   reach                  how far out (metres) the sheet goes; 74.4 if left out
 //   tint, lift             what its colours are multiplied by, and what is added
 //   glint                  the light on the backs of the near ripples
+//   dim                    how bright it is close to, against far out; 1 if left out
 //   cover                  [far away, near, from, to]: how much it covers the water,
 //                          and the slopes down (metres per metre) it goes between
 // Returns its uniforms: `time` in seconds, and `rough`, 0 (calm) to 1 (a storm).
 export function addMirror(THREE, context, day, shot, area, canvas, look) {
   const { group, settings, quality } = context;
-  const { middleDepth, tint, lift, glint, cover } = look;
+  const { middleDepth, reach = 74.4, tint, lift, glint, dim = 1, cover } = look;
   const geometry = new THREE.PlaneGeometry(1, 1, 16, 24);
   const position = geometry.getAttribute("position");
   for (let index = 0; index < position.count; index += 1) {
     const along = position.getY(index) + 0.5;
-    const away = 4.4 + 70 * along * along * along;
+    const away = 4.4 + (reach - 4.4) * along * along * along;
     position.setXYZ(index, position.getX(index) * 2 * (away * 2.6 + 9), WATER_LEVEL + 0.03, 0.2 - away);
   }
   geometry.computeBoundingSphere();
@@ -116,6 +118,7 @@ export function addMirror(THREE, context, day, shot, area, canvas, look) {
       "  vec3 seen = texture2D(picture, spot, 0.4 + under * 3.0 + rough).rgb;",
       "  // It comes out deeper, and in the water's own colour.",
       "  seen = seen * " + shaderColour(tint) + " + " + shaderColour(lift) + ";",
+      "  seen *= mix(1.0, " + dim.toFixed(3) + ", smoothstep(0.04, 0.34, under));",
       "  // Close to, the backs of the ripples catch a little light.",
       "  seen += " + shaderColour(glint) + " * smoothstep(0.1, 0.4, tight) * smoothstep(0.06, 0.2, under);",
       "  float cover = mix(" + cover[0].toFixed(3) + ", " + cover[1].toFixed(3) + ", smoothstep(" + cover[2].toFixed(3) + ", " + cover[3].toFixed(3) + ", under)) * (1.0 - 0.45 * rough);",
@@ -136,4 +139,50 @@ export function addMirror(THREE, context, day, shot, area, canvas, look) {
   mirror.renderOrder = 0.9;
   group.add(mirror);
   return uniforms;
+}
+
+// Shows `geometry` (its corners coloured) upside down in the water under it, darker, and
+// fainter the further it is from its foot: for things that stand near enough to need more
+// than the painted mirror. `tint` ([red, green, blue]) is what its colours are
+// multiplied by. `time` is the uniform that addMirror() returned.
+export function addReflected(THREE, context, day, geometry, tint, time) {
+  const uniforms = Object.assign({ time }, day);
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: [
+      "attribute vec3 color;",
+      "uniform float time;",
+      "varying vec3 seen;",
+      "varying float below;",
+      "void main() {",
+      "  vec3 place = (modelMatrix * vec4(position, 1.0)).xyz;",
+      "  float surface = " + (WATER_LEVEL + 0.034).toFixed(3) + ";",
+      "  vec3 under = vec3(place.x, min(2.0 * surface - place.y, surface), place.z);",
+      "  below = surface - under.y;",
+      "  // Laid on the water, where the way from the eye to its mirrored place meets it.",
+      "  vec3 spot = cameraPosition + (under - cameraPosition) * (cameraPosition.y - surface) / (cameraPosition.y - under.y);",
+      "  spot.x += (sin(spot.z * 5.0 + time * 1.7) + sin(spot.z * 11.0 - time * 2.3) * 0.6) * 0.022 * min(below * 2.0, 1.0);",
+      "  seen = color;",
+      "  gl_Position = projectionMatrix * viewMatrix * vec4(spot, 1.0);",
+      "}",
+    ].join("\n"),
+    fragmentShader: shownCode(context.settings) + [
+      "varying vec3 seen;",
+      "varying float below;",
+      "void main() {",
+      "  gl_FragColor = vec4(showInWeather(seen * " + shaderColour(tint) + ", 0.2), 0.78 - 0.3 * min(below, 1.4));",
+      "  #include <tonemapping_fragment>",
+      "  #include <colorspace_fragment>",
+      "}",
+    ].join("\n"),
+    transparent: true,
+    depthWrite: false,
+    // Turned over, a shape's outer side is its back.
+    side: THREE.BackSide,
+  });
+  const reflected = new THREE.Mesh(geometry, material);
+  // It is laid elsewhere than its corners say.
+  reflected.frustumCulled = false;
+  reflected.renderOrder = 0.95;
+  context.group.add(reflected);
 }

@@ -1,8 +1,9 @@
 // The music at a pond: what Destiny plays in that place, whole tracks one at a
 // time (js/play/orbit-music.js), under the sounds of the water. It is the site
 // owner's uploaded soundtrack, so a place whose tracks aren't uploaded yet is
-// simply without music. A pond in a raid plays the raid's music, or while none of
-// that is uploaded, its destination's (api/_lib/orbit-music.js).
+// simply without music. A pond in a raid or a social space plays that
+// place's own music, or while none of that is uploaded, its destination's
+// (api/_lib/orbit-music.js).
 //
 // It follows the same switches as Destinillion's music (game_music and
 // music_volume in js/settings.js), and plays only while game sounds are on.

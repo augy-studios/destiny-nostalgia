@@ -322,10 +322,17 @@ function createFakeClock() {
   };
 }
 
+// A day on which the Outskirts has no increased activity, which would hurry the bites.
+// The ponds that have it change whenever one is added.
+let quietTime = 1700000000000;
+while (isActivePond("edz", quietTime)) {
+  quietTime += 86400000;
+}
+
 // Makes a session on a fake clock and records every event it fires.
 function makeSession(options) {
   const clock = createFakeClock();
-  const settings = { pondId: "edz", clock, wallClock: () => { return 1700000000000; }, random: seeded(8), ...options };
+  const settings = { pondId: "edz", clock, wallClock: () => { return quietTime; }, random: seeded(8), ...options };
   const session = new FishingSession(settings);
   const events = [];
   for (const name of ["state", "charge-start", "charge-cancel", "cast", "line-out", "bite", "hook", "catch", "empty", "land", "pickup", "reel-in", "pond", "focus"]) {
@@ -393,7 +400,7 @@ function castToBite(session, clock) {
   const caught = events.find((event) => { return event.name === "catch"; }).payload.catchRecord;
   assert.equal(caught.isPerfect, true);
   assert.equal(caught.pondId, "edz");
-  assert.equal(caught.caughtAt, 1700000000000);
+  assert.equal(caught.caughtAt, quietTime);
   assert.ok(fishForPond("edz").some((fish) => { return fish.id === caught.fishId; }));
   assert.equal(caught.isLarge, isLargeWeight(caught.weightKilograms));
   clock.advance(799);
@@ -723,7 +730,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
   assert.equal(summary.totalCount, 4);
   assert.equal(summary.largeCount, 1);
   assert.equal(summary.perfectCount, 1);
-  assert.deepEqual(summary.ponds.edz, { found: 1, total: 25 });
+  assert.deepEqual(summary.ponds.edz, { found: 1, total: 22 });
   assert.deepEqual(summary.rarities.uncommon, { found: 1, total: 22 });
   assert.deepEqual(summary.rarities.exotic, { found: 0, total: 25 });
   journal.clear();
@@ -733,7 +740,7 @@ function record(fishId, weightKilograms, isPerfect, caughtAt) {
 { // exotics do not count towards pond progress; badges and their steps
   const journal = createJournal({ storage: createFakeStorage() });
   journal.recordCatch(record("aeonian-alpha-betta", 3, false, 1));
-  assert.deepEqual(journal.summary().ponds.edz, { found: 0, total: 25 });
+  assert.deepEqual(journal.summary().ponds.edz, { found: 0, total: 22 });
   assert.deepEqual(journal.summary().rarities.exotic, { found: 1, total: 25 });
   assert.equal(BADGES.length, 12);
   const states = journal.badges();

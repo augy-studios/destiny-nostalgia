@@ -136,6 +136,14 @@
   --still-water-near: #23314e;
 }
 
+.fishing-scene.fishing-still[data-pond="the-farm"] {
+  --still-mist: rgba(182, 156, 144, 0.45);
+  --still-shore: #8d7573;
+  --still-water-far: #6a4e44;
+  --still-water-mid: #4d3a35;
+  --still-water-near: #2c1e18;
+}
+
 .fishing-still-bobber {
   position: absolute;
   left: calc(50% + var(--fishing-cast-across, 0) * 22%);

@@ -470,19 +470,19 @@ export function placeSlug(place) {
 // The places whose music plays at a pond in Fishing, so it can be had whole:
 // the musicPlace of a pond in js/fishing/fish-data.js, or else its shortName.
 export const POND_PLACES = ["EDZ", "Nessus", "Throne World", "Black Garden", "Dreaming City", "Titan", "Europa", "Cosmodrome", "Venus",
-  "Garden of Salvation", "Prophecy", "Eternity", "Kepler", "Last City", "Mercury"];
+  "Garden of Salvation", "Prophecy", "Eternity", "Kepler", "Last City", "Mercury", "Farm"];
 
-// Where else to find music for the pond of a raid or a dungeon while none of its
-// own is uploaded: the destination a raid is in. Prophecy's soundtrack isn't sold
+// Where else to find music for the pond of a raid, a dungeon or a social space while
+// none of its own is uploaded: the destination it is in. Prophecy's soundtrack isn't sold
 // anywhere, so its pond has what is heard in Eternity, and on Kepler, whose story is
 // about the Nine as well.
-const RAID_DESTINATIONS = { "Garden of Salvation": ["Black Garden"], Prophecy: ["Eternity", "Kepler"] };
+const NEARBY_PLACES = { "Garden of Salvation": ["Black Garden"], Prophecy: ["Eternity", "Kepler"], Farm: ["EDZ"] };
 
-// The slugs of those places, by the raid's slug. An empty list for a place that
-// isn't a raid with a pond.
-export function raidDestinationSlugs(slug) {
-  for (const [raid, destinations] of Object.entries(RAID_DESTINATIONS)) {
-    if (placeSlug(raid) === slug) {
+// The slugs of those places, by the first place's slug. An empty list for a place that
+// has none.
+export function nearbyPlaceSlugs(slug) {
+  for (const [place, destinations] of Object.entries(NEARBY_PLACES)) {
+    if (placeSlug(place) === slug) {
       return destinations.map(placeSlug);
     }
   }
