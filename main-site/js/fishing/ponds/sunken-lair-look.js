@@ -22,7 +22,7 @@ export const sunkenLairLook = {
     shoreColour: "#46527a",
   },
   water: {
-    deep: "#1c2840", shallow: "#34425e", bottom: "#4a4038", bottomAmount: 0.3, foam: "#c8cede",
+    deep: "#18233a", shallow: "#2b3853", bottom: "#4a4038", bottomAmount: 0.3, foam: "#c8cede",
     glint: 0.2, shoreHeight: 24, shoreAmount: 0.6,
     swell: [[0.8, 0.6, 4.6, 0.004], [0.35, 0.95, 2.4, 0.003], [-0.5, 0.85, 1.3, 0.002]],
     chop: 0.01, clarity: 0.4, foamAmount: 0.05, shoreWave: [5.2, 0.01, 0.3, 2.2],

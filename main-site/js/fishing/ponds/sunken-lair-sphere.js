@@ -1,13 +1,13 @@
 // Fishing: the great cloth sphere that hangs over the lake in the Sunken Lair, with the
-// steel collar and the glowing shield under it and the cables that hold it (see
-// ponds/sunken-lair.js).
+// steel collar under it and the cables that hold it (see ponds/sunken-lair.js).
 //
 // Everything is in the places of the drawing described in sunken-lair-cave.js.
 
+import { blend, inkOf } from "../scene-cave.js";
 import { drawLine, fillShape, finishPicture, openPicture, paintSoftly } from "../scene-paintings.js";
 import { noiseAt } from "../scene-rock-paint.js";
 import { smoothStep } from "../scene-terrain.js";
-import { VEIL_COLOUR, blend, inkOf } from "./sunken-lair-cave.js";
+import { VEIL_COLOUR } from "./sunken-lair-cave.js";
 
 // The sphere: its middle, and how far it reaches across and down.
 const BALL = { across: 683, down: 332, wide: 266, tall: 252 };
@@ -59,27 +59,48 @@ function ballAt(tile, across, down) {
   }
   let sun = way[0] * 0.95 + way[1] * 0.2 + bulge * (way[0] + 0.45);
   sun += (noiseAt(tile, across * 0.9, down * 0.9) - 0.5) * 0.12;
-  const isCream = likeness(way, TOP_WAY) + (noiseAt(tile, across * 0.5 + 60, 12) - 0.5) * 0.05 > 0.36;
+  // The body behind the second fold shows on the right, where the cream comes further down.
+  const back = smoothStep(0.96, 1.12, turn) * smoothStep(0.05, 0.4, aside);
+  const isCream = likeness(way, TOP_WAY) + (noiseAt(tile, across * 0.5 + 60, 12) - 0.5) * 0.05 > 0.36 - 0.17 * back;
   let colour = clothColour(RED_CLOTH, sun);
   if (isCream) {
     colour = clothColour(CREAM_CLOTH, sun);
   }
-  colour = blend(colour, [50, 26, 38], 0.42 * fold);
+  colour = blend(colour, [50, 26, 38], (0.42 + 0.3 * smoothStep(0.1, 0.5, aside)) * fold);
+  colour = blend(colour, [255, 203, 144], 0.5 * smoothStep(0.9, 0.95, turn) * smoothStep(0.975, 0.955, turn) * smoothStep(0.15, 0.5, aside));
   // The weave, and dirt that runs down it.
   const weave = noiseAt(tile, across * 6, down * 6);
   const dirt = noiseAt(tile, across * 1.6 + 30, down * 0.4 + 90);
   const tone = (0.88 + 0.24 * weave) * (0.84 + 0.26 * dirt);
   colour = [colour[0] * tone, colour[1] * tone, colour[2] * tone];
+  // In patches the cloth shows how it is sewn, like small bricks.
+  const patch = smoothStep(0.56, 0.68, noiseAt(tile, across * 0.8 + 140, down * 0.8 + 30)) * Math.max(smoothStep(0.36, 0.3, turn), smoothStep(-0.42, -0.6, up), smoothStep(0.66, 0.7, turn) * smoothStep(0.8, 0.76, turn));
+  if (patch > 0 && !isCream) {
+    const row = Math.floor(down / 2.6);
+    const isJoint = (down / 2.6) % 1 < 0.28 || (across / 5.2 + (row % 2) * 0.5) % 1 < 0.16;
+    if (isJoint) {
+      colour = blend(colour, [196, 92, 84], 0.42 * patch);
+    }
+  }
+  // A thin seam round the middle of the panel, and short ones from it to the ring.
+  const around = Math.atan2(way[1] - PANEL_WAY[1], way[0] - PANEL_WAY[0]);
+  if (turn < 0.4) {
+    const spoke = Math.abs(((around / Math.PI) * 5 + 20) % 1 - 0.5) * turn * 1.2;
+    const seam = Math.max(smoothStep(0.006, 0.002, Math.abs(turn - 0.2)), smoothStep(0.2, 0.21, turn) * smoothStep(0.006, 0.002, spoke));
+    colour = blend(colour, [44, 24, 36], 0.5 * seam);
+  }
   // Low down a red glow comes up off the lamps; the left side fades into blue mist.
   colour = blend(colour, [150, 40, 44], 0.3 * smoothStep(-0.15, -0.6, up) * smoothStep(0.7, 0.1, Math.abs(aside)));
   colour = blend(colour, [58, 62, 92], 0.42 * smoothStep(-0.55, -1, aside));
   // The dark ring of girders round the panel.
-  const girder = smoothStep(0.345, 0.355, turn) * smoothStep(0.445, 0.435, turn);
+  const girder = smoothStep(0.39, 0.4, turn) * smoothStep(0.49, 0.48, turn);
   if (girder > 0) {
-    const around = Math.atan2(way[1] - PANEL_WAY[1], way[0] - PANEL_WAY[0]);
-    let steel = [30, 33, 52];
-    if (Math.abs(turn - 0.36) < 0.007 || Math.abs(turn - 0.43) < 0.006 || Math.abs(Math.sin(around * 15)) < 0.12) {
-      steel = [98, 88, 100];
+    // Two thin rims, with struts that go to and fro between them.
+    const reach = (turn - 0.4) / 0.08;
+    const strut = Math.abs((((around / Math.PI) * 15 + 30) % 1) * 2 - 1);
+    let steel = [20, 28, 47];
+    if (Math.abs(reach) < 0.09 || Math.abs(reach - 1) < 0.09 || Math.abs(strut - reach) < 0.12) {
+      steel = [80, 74, 90];
     }
     colour = blend(colour, blend(steel, [250, 220, 180], 0.5 * smoothStep(0.55, 0.9, sun)), girder);
   }
@@ -93,6 +114,19 @@ function latticeEdges(split) {
   const corners = [[-1, golden, 0], [1, golden, 0], [-1, -golden, 0], [1, -golden, 0], [0, -1, golden], [0, 1, golden], [0, -1, -golden], [0, 1, -golden], [golden, 0, -1], [golden, 0, 1], [-golden, 0, -1], [-golden, 0, 1]];
   const faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
   const edges = [];
+  // Two faces share each line between them, so remember which are in already.
+  const known = new Set();
+  const addEdge = (from, to) => {
+    const name = [from, to].map((place) => {
+      return place.map((part) => {
+        return Math.round(part * 1000) + 0;
+      }).join(",");
+    }).sort().join(" ");
+    if (!known.has(name)) {
+      known.add(name);
+      edges.push([from, to]);
+    }
+  };
   for (const face of faces) {
     const [first, second, third] = face.map((corner) => {
       return corners[corner];
@@ -109,7 +143,9 @@ function latticeEdges(split) {
     };
     for (let up = 0; up < split; up += 1) {
       for (let along = 0; along < split - up; along += 1) {
-        edges.push([placeAt(along, up), placeAt(along + 1, up)], [placeAt(along, up), placeAt(along, up + 1)], [placeAt(along + 1, up), placeAt(along, up + 1)]);
+        addEdge(placeAt(along, up), placeAt(along + 1, up));
+        addEdge(placeAt(along, up), placeAt(along, up + 1));
+        addEdge(placeAt(along + 1, up), placeAt(along, up + 1));
       }
     }
   }
@@ -120,7 +156,7 @@ function latticeEdges(split) {
 function addLattice(pen, random) {
   // Where a way out from the sphere's middle is in the drawing.
   const placeOf = (way) => {
-    return [BALL.across + way[0] * BALL.wide, BALL.down - way[1] * BALL.tall];
+    return [BALL.across + way[0] * BALL.wide * 1.012, BALL.down - way[1] * BALL.tall * 1.012];
   };
   for (const edge of latticeEdges(3)) {
     if (edge[0][2] < 0.04 || edge[1][2] < 0.04) {
@@ -162,85 +198,234 @@ function between(from, to, share) {
   });
 }
 
-// The steel collar under the sphere, seen from below: a broad worn band, a lip, a row of
-// lit window panes, and the blue-violet shield in its mouth.
+// Worn steel plates between two ellipses, streaked with dirt and lit from the right.
+function addPlates(pen, random, outer, inner) {
+  const count = 22;
+  for (let plate = 0; plate < count; plate += 1) {
+    const start = (plate / count) * Math.PI * 2;
+    const end = start + (Math.PI * 2) / count;
+    const lit = 0.2 + 0.2 * Math.cos(start) + 0.1 * Math.sin(start) + (random() - 0.5) * 0.06;
+    fillShape(pen, arcOf(outer, start, end).concat(arcOf(inner, end, start)), inkOf(blend([25, 27, 43], [122, 98, 102], Math.max(0, lit)), 1));
+    for (let streak = 0; streak < 5; streak += 1) {
+      const turn = start + random() * (end - start);
+      const from = random() * 0.6;
+      drawLine(pen, [arcOf(between(outer, inner, from), turn, turn)[0], arcOf(between(outer, inner, from + 0.4), turn, turn)[0]], 1.5 + random() * 4, "rgba(16, 12, 18, " + (0.05 + random() * 0.12).toFixed(2) + ")");
+    }
+    drawLine(pen, [arcOf(outer, start, start)[0], arcOf(inner, start, start)[0]], 0.8, "rgba(12, 10, 16, 0.75)");
+  }
+}
+
+// The bare steel high up inside the collar: a dish of dark panels in rings, with thin ribs
+// that run in to a round hub and one tiny lamp. `dish` is its outer edge, an ellipse as
+// arcOf() takes them.
+function addDish(pen, random, dish) {
+  const full = Math.PI * 2;
+  // The part of the dish `share` of the way out from its middle, which lies further in.
+  function ringOf(share) {
+    return [dish[0], dish[1] - 8 * (1 - share), dish[2] * share, dish[3] * share];
+  }
+  // Its rings: [outer edge, inner edge, how many panels, how pale].
+  for (const ring of [[1, 0.9, 40, 0.2], [0.9, 0.62, 16, 0.5], [0.62, 0.54, 32, 0.24], [0.54, 0.34, 16, 0.42], [0.34, 0.27, 24, 0.7]]) {
+    const [from, to, panels, pale] = ring;
+    for (let panel = 0; panel < panels; panel += 1) {
+      const start = (panel / panels) * full + from;
+      const end = start + full / panels;
+      // Light comes up off the lake, onto the far side of the dish.
+      const lit = pale + 0.16 * Math.sin(start) + (random() - 0.5) * 0.12;
+      fillShape(pen, arcOf(ringOf(from), start, end).concat(arcOf(ringOf(to), end, start)), inkOf(blend([22, 25, 40], [82, 82, 104], Math.max(0, lit)), 1));
+      drawLine(pen, [arcOf(ringOf(from), start, start)[0], arcOf(ringOf(to), start, start)[0]], 0.7, "rgba(12, 13, 22, 0.85)");
+    }
+    drawLine(pen, arcOf(ringOf(from), 0, full), 1.4, "rgba(12, 13, 22, 0.95)");
+    drawLine(pen, arcOf(ringOf(from - 0.02), 0, full), 0.6, "rgba(112, 108, 126, 0.5)");
+  }
+  for (let rib = 0; rib < 16; rib += 1) {
+    const turn = rib * (full / 16) + 0.9;
+    drawLine(pen, [arcOf(ringOf(0.88), turn, turn)[0], arcOf(ringOf(0.34), turn, turn)[0]], 0.9, "rgba(116, 110, 126, 0.6)");
+  }
+  fillShape(pen, arcOf(ringOf(0.27), 0, full), "rgb(30, 38, 58)");
+  drawLine(pen, arcOf(ringOf(0.27), 0, full), 1, "rgba(150, 128, 128, 0.7)");
+  pen.fillStyle = "rgba(196, 206, 220, 0.9)";
+  pen.beginPath();
+  pen.ellipse(dish[0], dish[1] - 8, 1.3, 0.9, 0, 0, full);
+  pen.fill();
+}
+
+// The collar's shapes, each an ellipse as arcOf() takes them: the top of its skirt, its
+// lower rim, and the hole in the ring of plates under it.
+const SKIRT = [668, 516, 186, 72];
+const RIM = [660, 574, 160, 88];
+const HOLE = [661, 571, 131, 69];
+// How tall the wall inside the hole is, on its far side.
+const WALL_TALL = 33;
+
+// What shows through the hole: the far wall with its lit window panes, and the ceiling
+// over it with the dish of steel, part hidden by the near edge.
+function addInside(pen, random) {
+  const full = Math.PI * 2;
+  const top = [HOLE[0], HOLE[1] - WALL_TALL, HOLE[2] * 0.97, HOLE[3] * 0.95];
+  pen.save();
+  pen.beginPath();
+  for (const point of arcOf(HOLE, 0, full)) {
+    pen.lineTo(point[0], point[1]);
+  }
+  pen.clip();
+  fillShape(pen, arcOf(HOLE, 0, full), "rgb(20, 23, 37)");
+  // Panes in groups of three and four, with a bracket after every second group.
+  let turn = 0.26;
+  for (let group = 0; group < 9; group += 1) {
+    const count = 3 + (group % 2);
+    for (let pane = 0; pane < count; pane += 1) {
+      const from = turn + pane * 0.062;
+      const outline = arcOf(between(HOLE, top, 0.92), from, from + 0.05).concat(arcOf(between(HOLE, top, 0.16), from + 0.05, from));
+      // They catch the light in the middle and on the right, and are dull at the ends.
+      const lit = smoothStep(0.3, 0.8, from) * smoothStep(2.75, 1.9, from) * (0.55 + 0.45 * random());
+      fillShape(pen, outline, inkOf(blend([70, 62, 82], [206, 160, 134], lit), 1));
+      // Each is quilted in diamonds.
+      for (const share of [0.16, 0.41, 0.66]) {
+        for (const slant of [[0, 0.05], [0.05, 0]]) {
+          drawLine(pen, [arcOf(between(HOLE, top, share), from + slant[0], from + slant[0])[0], arcOf(between(HOLE, top, share + 0.25), from + slant[1], from + slant[1])[0]], 0.6, "rgba(66, 44, 54, 0.6)");
+        }
+      }
+      drawLine(pen, [arcOf(between(HOLE, top, 0.92), from, from)[0], arcOf(between(HOLE, top, 0.16), from, from)[0]], 0.6, inkOf([226, 190, 164], 0.5 * lit));
+    }
+    turn += count * 0.062 + 0.03;
+    if (group % 2 === 1) {
+      const spar = turn + 0.012;
+      drawLine(pen, [arcOf(HOLE, spar, spar)[0], arcOf(top, spar, spar)[0]], 6, "rgba(18, 20, 33, 1)");
+      drawLine(pen, [arcOf(HOLE, spar, spar)[0], arcOf(top, spar, spar)[0]], 2.6, "rgba(78, 72, 92, 1)");
+      turn += 0.056;
+    }
+  }
+  // The strip of girders over the panes, then the ceiling, in steps that go up and in.
+  drawLine(pen, arcOf(between(HOLE, top, 0.08), 0, Math.PI), 2.4, "rgba(58, 56, 76, 1)");
+  for (const step of [[0, 1, [30, 33, 50]], [4, 0.9, [42, 46, 66]], [7, 0.85, [27, 31, 48]], [11, 0.74, [36, 40, 60]]]) {
+    const edge = [top[0], top[1] - step[0], top[2] * step[1], top[3] * step[1]];
+    fillShape(pen, arcOf(edge, 0, full), inkOf(step[2], 1));
+    drawLine(pen, arcOf(edge, 0, Math.PI), 1.2, "rgba(110, 100, 118, 0.75)");
+    for (let bar = 0; bar < 34; bar += 1) {
+      const place = (bar / 34) * full;
+      drawLine(pen, [arcOf(edge, place, place)[0], arcOf([edge[0], edge[1] - 3, edge[2] * 0.93, edge[3] * 0.93], place, place)[0]], 0.7, "rgba(13, 15, 25, 0.7)");
+    }
+  }
+  addDish(pen, random, [662, 524, 78, 33]);
+  // Dark under the near edge.
+  const shade = pen.createLinearGradient(0, HOLE[1] - HOLE[3], 0, HOLE[1] - HOLE[3] + 34);
+  shade.addColorStop(0, "rgba(12, 14, 25, 0.9)");
+  shade.addColorStop(1, "rgba(12, 14, 25, 0)");
+  pen.fillStyle = shade;
+  pen.fillRect(HOLE[0] - HOLE[2], HOLE[1] - HOLE[3], HOLE[2] * 2, 34);
+  pen.restore();
+}
+
+// A ribbed red hose through `places`: where it starts, two places that pull it aside, and
+// where it ends.
+function addHose(pen, places) {
+  const points = [];
+  for (let step = 0; step <= 26; step += 1) {
+    const share = step / 26;
+    const rest = 1 - share;
+    points.push([0, 1].map((axis) => {
+      return rest ** 3 * places[0][axis] + 3 * rest * rest * share * places[1][axis] + 3 * rest * share * share * places[2][axis] + share ** 3 * places[3][axis];
+    }));
+  }
+  drawLine(pen, points, 4, "rgb(46, 22, 34)");
+  drawLine(pen, points, 2.9, "rgb(122, 50, 50)");
+  drawLine(pen, points, 0.9, "rgb(178, 92, 86)");
+  for (const point of points) {
+    pen.fillStyle = "rgba(52, 22, 32, 0.5)";
+    pen.beginPath();
+    pen.arc(point[0], point[1], 0.8, 0, Math.PI * 2);
+    pen.fill();
+  }
+}
+
+// The steel collar under the sphere, seen from below: a flared skirt of worn plates, an
+// upright wall with two ports, a ring of plates under them, and what shows through its hole.
 function addCollar(pen, random) {
   const full = Math.PI * 2;
-  const band = [668, 516, 186, 72];
-  const lip = [660, 574, 160, 88];
-  const inner = [661, 566, 128, 62];
-  const mouth = [662, 558, 104, 44];
-  // The band's upper edge is worn plates.
-  fillShape(pen, arcOf(band, Math.PI, full).concat(arcOf(lip, 0, Math.PI)), "rgb(38, 37, 56)");
-  const shade = pen.createLinearGradient(480, 0, 860, 0);
-  shade.addColorStop(0, "rgba(40, 44, 70, 0.9)");
-  shade.addColorStop(0.4, "rgba(52, 48, 66, 0.5)");
-  shade.addColorStop(0.8, "rgba(104, 74, 76, 0.55)");
-  shade.addColorStop(1, "rgba(222, 164, 126, 0.85)");
-  fillShape(pen, arcOf(band, Math.PI, full).concat(arcOf(between(band, lip, 0.34), full, Math.PI)), shade);
-  for (let plate = 0; plate < 30; plate += 1) {
-    const turn = Math.PI + (plate / 30) * Math.PI;
-    const low = between(band, lip, 0.32);
-    const tone = random();
-    const outline = arcOf(band, turn, turn + 0.09).concat(arcOf(low, turn + 0.09, turn));
-    fillShape(pen, outline, inkOf(blend([26, 26, 40], [150, 122, 116], tone), 0.24));
+  // The skirt's peeling plates, sunlit on the right.
+  fillShape(pen, arcOf(SKIRT, Math.PI, full).concat(arcOf(RIM, 0, Math.PI)), "rgb(33, 33, 49)");
+  const low = between(SKIRT, RIM, 0.36);
+  for (let plate = 0; plate < 26; plate += 1) {
+    const start = Math.PI + (plate / 26) * Math.PI;
+    const end = start + Math.PI / 26;
+    const lit = 0.24 + 0.16 * random() + 0.5 * smoothStep(1.7 * Math.PI, 2 * Math.PI, start);
+    // Its upper edge is broken: no two plates reach equally high.
+    const high = between(SKIRT, RIM, -0.05 * random());
+    fillShape(pen, arcOf(high, start, end).concat(arcOf(low, end, start)), inkOf(blend([38, 34, 48], [196, 146, 128], lit), 1));
+    for (let flake = 0; flake < 3; flake += 1) {
+      const turn = start + random() * (end - start);
+      const from = 0.05 + random() * 0.25;
+      drawLine(pen, [arcOf(between(SKIRT, RIM, from), turn, turn)[0], arcOf(between(SKIRT, RIM, from + 0.08), turn + 0.02, turn + 0.02)[0]], 1 + random() * 3, inkOf(blend([34, 30, 44], [150, 112, 110], random()), 0.4));
+    }
+    drawLine(pen, [arcOf(high, start, start)[0], arcOf(low, start, start)[0]], 0.8, "rgba(16, 16, 27, 0.8)");
+    drawLine(pen, arcOf(high, start + 0.01, end - 0.01), 1.4, inkOf(blend([84, 68, 80], [214, 162, 140], lit), 0.9));
   }
-  drawLine(pen, arcOf(band, Math.PI, full), 3, "rgba(120, 100, 104, 0.95)");
-  drawLine(pen, arcOf(between(band, lip, 0.34), Math.PI, full), 2.6, "rgba(16, 17, 28, 0.95)");
-  drawLine(pen, arcOf(between(band, lip, 0.42), Math.PI, full), 1.4, "rgba(96, 88, 106, 0.8)");
-  // Two round vents with spokes on the lower half of the band.
-  for (const vent of [[-1.98, 9], [-0.98, 9]]) {
-    const place = arcOf(between(band, lip, 0.7), vent[0], vent[0])[0];
-    pen.fillStyle = "rgba(14, 15, 26, 1)";
-    pen.beginPath();
-    pen.ellipse(place[0], place[1], vent[1], vent[1] * 0.92, 0, 0, full);
-    pen.fill();
-    for (let spoke = 0; spoke < 6; spoke += 1) {
-      drawLine(pen, [place, [place[0] + Math.cos(spoke * 1.05) * vent[1], place[1] + Math.sin(spoke * 1.05) * vent[1]]], 1.2, "rgba(88, 80, 96, 0.9)");
+  drawLine(pen, arcOf(low, Math.PI, full), 3, "rgba(13, 15, 26, 0.95)");
+  // The upright wall, in tall plates.
+  const wall = between(SKIRT, RIM, 0.42);
+  const slot = between(SKIRT, RIM, 0.87);
+  for (let plate = 0; plate < 11; plate += 1) {
+    const start = Math.PI + (plate / 11) * Math.PI;
+    const end = start + Math.PI / 11;
+    const lit = 0.2 + 0.4 * smoothStep(1.6 * Math.PI, 2 * Math.PI, start) + (random() - 0.5) * 0.1;
+    fillShape(pen, arcOf(wall, start, end).concat(arcOf(slot, end, start)), inkOf(blend([26, 28, 44], [122, 98, 100], lit), 1));
+    drawLine(pen, [arcOf(wall, start, start)[0], arcOf(slot, start, start)[0]], 0.9, "rgba(13, 15, 26, 0.9)");
+    drawLine(pen, [arcOf(wall, start + 0.012, start + 0.012)[0], arcOf(slot, start + 0.012, start + 0.012)[0]], 0.6, "rgba(104, 92, 106, 0.5)");
+  }
+  drawLine(pen, arcOf(wall, Math.PI, full), 1.3, "rgba(108, 94, 106, 0.8)");
+  // Two ports in it, each with a clover of dark holes.
+  const ports = [-1.98, -0.98].map((turn) => {
+    return arcOf(between(SKIRT, RIM, 0.64), turn, turn)[0];
+  });
+  for (const port of ports) {
+    for (const ring of [[9, "rgb(17, 19, 31)"], [8, "rgb(84, 78, 94)"], [6.6, "rgb(40, 42, 60)"]]) {
+      pen.fillStyle = ring[1];
+      pen.beginPath();
+      pen.ellipse(port[0], port[1], ring[0], ring[0] * 0.92, 0, 0, full);
+      pen.fill();
+    }
+    for (let leaf = 0; leaf < 4; leaf += 1) {
+      pen.fillStyle = "rgb(12, 14, 25)";
+      pen.beginPath();
+      pen.arc(port[0] + Math.cos(leaf * 1.571 + 0.5) * 3.4, port[1] + Math.sin(leaf * 1.571 + 0.5) * 3.2, 2, 0, full);
+      pen.fill();
     }
   }
-  // Underneath: the lip and the slope up to the mouth.
-  fillShape(pen, arcOf(lip, 0, full), "rgb(33, 33, 52)");
-  drawLine(pen, arcOf(lip, 0, Math.PI), 4, "rgba(84, 80, 106, 1)");
-  drawLine(pen, arcOf(lip, Math.PI, full), 2, "rgba(66, 62, 84, 0.9)");
-  fillShape(pen, arcOf(inner, 0, full), "rgb(24, 25, 42)");
-  drawLine(pen, arcOf(inner, 0, full), 2.2, "rgba(76, 74, 104, 0.95)");
-  // Panes in groups of four round the near side, and spars between the groups.
-  const pane = between(lip, inner, 0.24);
-  const paneTop = between(lip, inner, 0.9);
-  for (let group = 0; group < 9; group += 1) {
-    const start = 0.22 + group * 0.305;
-    drawLine(pen, [arcOf(lip, start - 0.045, start - 0.045)[0], arcOf(inner, start - 0.045, start - 0.045)[0]], 3, "rgba(70, 66, 90, 1)");
-    for (let glass = 0; glass < 4; glass += 1) {
-      const from = start + glass * 0.055;
-      const outline = arcOf(paneTop, from, from + 0.043).concat(arcOf(pane, from + 0.043, from));
-      fillShape(pen, outline, inkOf(blend([74, 62, 78], [150, 118, 112], random()), 0.95));
-    }
+  // Hoses along the wall, and a pair that drops down its middle.
+  addHose(pen, [ports[0], [622, 470], [648, 469], [668, 472]]);
+  addHose(pen, [ports[1], [728, 472], [700, 469], [672, 472]]);
+  addHose(pen, [ports[0], [560, 480], [532, 520], [520, 566]]);
+  addHose(pen, [[667, 472], [662, 480], [664, 492], [665, 505]]);
+  addHose(pen, [[673, 472], [676, 482], [672, 492], [672, 505]]);
+  // The dark slot under the wall, with a thin worn lip.
+  drawLine(pen, arcOf(between(SKIRT, RIM, 0.91), Math.PI, full), 4, "rgba(11, 13, 23, 1)");
+  for (let chip = 0; chip < 60; chip += 1) {
+    const turn = Math.PI + random() * Math.PI;
+    drawLine(pen, arcOf(between(SKIRT, RIM, 0.96), turn, turn + 0.02 + random() * 0.04), 0.9, "rgba(150, 116, 112, " + (0.3 + random() * 0.5).toFixed(2) + ")");
   }
-  // The shield: rings and spokes of pale light on blue-violet.
-  fillShape(pen, arcOf(mouth, 0, full), "rgb(38, 41, 84)");
-  const glow = pen.createRadialGradient(662, 558, 4, 662, 558, 104);
-  glow.addColorStop(0, "rgba(104, 112, 196, 0.9)");
-  glow.addColorStop(0.35, "rgba(70, 76, 152, 0.6)");
-  glow.addColorStop(1, "rgba(58, 60, 140, 0.1)");
-  fillShape(pen, arcOf(mouth, 0, full), glow);
-  for (const share of [0.2, 0.42, 0.7, 0.9]) {
-    drawLine(pen, arcOf([mouth[0], mouth[1], mouth[2] * share, mouth[3] * share], 0, full), 1, "rgba(128, 136, 206, 0.4)");
+  // Underneath: a ring of plates, with heavy brackets that stick out past it.
+  fillShape(pen, arcOf(RIM, 0, full), "rgb(27, 29, 45)");
+  addPlates(pen, random, RIM, HOLE);
+  for (let bracket = 0; bracket < 9; bracket += 1) {
+    const turn = 0.16 + bracket * 0.354;
+    const out = arcOf(between(RIM, HOLE, -0.13), turn, turn)[0];
+    const back = arcOf(between(RIM, HOLE, 0.8), turn, turn)[0];
+    drawLine(pen, [out, back], 9, "rgb(17, 18, 30)");
+    drawLine(pen, [out, back], 6, "rgb(52, 50, 68)");
+    drawLine(pen, [[out[0] + 1.4, out[1]], [back[0] + 1.4, back[1]]], 1.2, "rgba(134, 114, 118, 0.8)");
   }
-  for (let spoke = 0; spoke < 14; spoke += 1) {
-    const turn = spoke * 0.4488;
-    drawLine(pen, [arcOf([mouth[0], mouth[1], mouth[2] * 0.42, mouth[3] * 0.42], turn, turn)[0], arcOf(mouth, turn, turn)[0]], 0.9, "rgba(118, 126, 196, 0.3)");
-  }
-  drawLine(pen, arcOf(mouth, 0, full), 4, "rgba(19, 20, 34, 1)");
-  // Red hoses: along the band, and hanging over the lip in long loops. Each is where it
-  // starts, two places that pull it aside, and where it ends.
-  for (const hose of [[[590, 506], [640, 498], [690, 502], [738, 512]], [[556, 524], [540, 566], [552, 604], [562, 632]], [[660, 504], [650, 520], [652, 550], [660, 566]], [[838, 556], [836, 590], [826, 612], [806, 630]], [[704, 640], [698, 650], [700, 656], [706, 660]]]) {
-    pen.beginPath();
-    pen.moveTo(hose[0][0], hose[0][1]);
-    pen.bezierCurveTo(hose[1][0], hose[1][1], hose[2][0], hose[2][1], hose[3][0], hose[3][1]);
-    pen.lineWidth = 3;
-    pen.strokeStyle = "rgba(150, 62, 50, 0.95)";
-    pen.stroke();
+  drawLine(pen, arcOf(RIM, 0, Math.PI), 2.6, "rgba(92, 84, 100, 1)");
+  drawLine(pen, arcOf(RIM, Math.PI, full), 1.4, "rgba(66, 60, 78, 0.9)");
+  addInside(pen, random);
+  drawLine(pen, arcOf(HOLE, 0, full), 3, "rgba(16, 18, 30, 1)");
+  drawLine(pen, arcOf(HOLE, 0.1, Math.PI - 0.1), 1, "rgba(128, 110, 116, 0.8)");
+  // Hoses that hang out over the rim and go back up inside.
+  for (const turn of [2.62, 2.05, 1.3, 0.52]) {
+    const from = arcOf(HOLE, turn + 0.05, turn + 0.05)[0];
+    const to = arcOf(HOLE, turn - 0.05, turn - 0.05)[0];
+    const hang = arcOf(between(RIM, HOLE, -0.24), turn, turn)[0];
+    addHose(pen, [[from[0], from[1] - 24], [hang[0] - 6, hang[1] + 3], [hang[0] + 6, hang[1] + 3], [to[0], to[1] - 20]]);
   }
 }
 
@@ -271,9 +456,14 @@ export function addLamp(pen, across, down, size) {
   pen.fill();
 }
 
-// The cables: [from, to, how far it hangs].
+// Where the ropes in front of the sphere meet in a dark knot.
+const KNOTS = [[560, 400], [655, 330], [735, 345], [792, 362], [848, 420]];
+
+// The cables: [from, to, how far it hangs]. The first come down from the roof to the knots,
+// and go on from there to the collar.
 const CABLES = [
-  [[442, 150], [560, 470], 6], [[486, 148], [536, 372], 4], [[576, 110], [620, 392], 6], [[590, 108], [652, 470], 8], [[655, 94], [640, 180], 0], [[712, 90], [708, 480], 10], [[752, 74], [730, 210], 4], [[852, 128], [752, 440], 6], [[866, 140], [786, 372], 6], [[884, 148], [806, 306], 4], [[900, 180], [820, 470], 10],
+  [[442, 150], KNOTS[0], 6], [[486, 148], KNOTS[0], 4], [[576, 110], KNOTS[1], 6], [[590, 108], KNOTS[1], 3], [[712, 90], KNOTS[2], 5], [[852, 128], KNOTS[2], 6], [[866, 140], KNOTS[3], 6], [[884, 148], KNOTS[4], 4], [[900, 180], KNOTS[4], 8],
+  [KNOTS[0], [508, 482], 2], [KNOTS[0], [594, 456], 2], [KNOTS[1], [606, 452], 2], [KNOTS[1], [700, 446], 2], [KNOTS[2], [688, 446], 2], [KNOTS[2], [772, 456], 2], [KNOTS[3], [760, 452], 2], [KNOTS[3], [820, 476], 2], [KNOTS[4], [802, 466], 2], [KNOTS[4], [842, 492], 2],
   [[386, 206], [470, 300], 14], [[368, 222], [450, 330], 18], [[318, 330], [520, 480], 20], [[316, 352], [500, 540], 26], [[322, 424], [500, 556], 14], [[318, 440], [540, 500], 22], [[330, 300], [474, 440], 16], [[322, 486], [490, 520], 12],
   [[1080, 250], [900, 420], 6], [[1076, 270], [880, 470], 8], [[1100, 256], [850, 530], 10], [[1030, 300], [920, 396], 4], [[1090, 400], [840, 556], 14], [[1096, 420], [830, 574], 10], [[1064, 380], [900, 470], 8],
 ];
@@ -288,7 +478,7 @@ function addCables(pen, random) {
     }
     addCable(pen, cable[0], cable[1], cable[2], 1.2 + random() * 1.5, colour);
   }
-  for (const tangle of [[[372, 214], [440, 250]], [[330, 330], [500, 470]], [[320, 440], [480, 510]], [[600, 150], [630, 390]], [[860, 140], [760, 420]], [[400, 430], [506, 552]]]) {
+  for (const tangle of [[[372, 214], [440, 250]], [[330, 330], [500, 470]], [[320, 440], [480, 510]], [[590, 160], [652, 322]], [[850, 140], [740, 338]], [[400, 430], [506, 552]]]) {
     for (let wire = 0; wire < 9; wire += 1) {
       const start = random() * 0.8;
       const end = start + 0.1 + random() * 0.24;
@@ -296,6 +486,12 @@ function addCables(pen, random) {
       const to = [tangle[0][0] + (tangle[1][0] - tangle[0][0]) * end, tangle[0][1] + (tangle[1][1] - tangle[0][1]) * end];
       addCable(pen, [from[0] + (random() - 0.5) * 10, from[1]], [to[0] + (random() - 0.5) * 10, to[1]], 8 + random() * 26, 0.9, "rgba(18, 17, 26, 0.9)");
     }
+  }
+  for (const knot of KNOTS) {
+    pen.fillStyle = "rgb(20, 20, 32)";
+    pen.beginPath();
+    pen.ellipse(knot[0], knot[1], 2.4, 3.6, 0.3, 0, Math.PI * 2);
+    pen.fill();
   }
   for (const lamp of [[510, 341], [647, 443], [756, 437], [782, 354], [620, 389], [820, 470], [540, 500], [533, 359], [958, 510], [1003, 483]]) {
     addLamp(pen, lamp[0], lamp[1], 1.3);
@@ -338,25 +534,22 @@ export function paintSphere(random, tile, scale, step) {
       }
     }
   }
-  // Weeds that have grown on its sunny side, and dark ones under them.
-  for (let weed = 0; weed < 260; weed += 1) {
-    const share = random();
-    const across = 868 + share * 78;
-    const top = 372 + Math.abs(share - 0.4) * 60 + random() * 90;
-    const long = 20 + random() * 70;
-    const light = 0.35 + 0.6 * share * random();
-    for (let along = 0; along < long; along += 3.4) {
-      pen.fillStyle = inkOf(blend([38, 48, 38], [150, 160, 84], light), 0.9);
-      pen.beginPath();
-      pen.ellipse(across + (random() - 0.5) * 5, top + along, 1 + random() * 1.8, 1.2 + random() * 1.6, random() * 3, 0, Math.PI * 2);
-      pen.fill();
-    }
-  }
-  for (const strand of [[876, 500, 588], [888, 500, 640], [892, 520, 668], [912, 500, 626], [918, 520, 610]]) {
-    for (let along = strand[1]; along < strand[2]; along += 2.4) {
-      const wide = 3.4 * (1 - (along - strand[1]) / (strand[2] - strand[1])) + 0.8;
-      pen.fillStyle = "rgba(24, 28, 38, 0.92)";
-      pen.fillRect(strand[0] - wide / 2 + (random() - 0.5) * 1.6, along, wide, 3);
+  // Ragged curtains of weeds on its sunny side, green at the top and nearly black at their
+  // tips: [across, the top, how wide, how long].
+  for (const curtain of [[874, 494, 6, 120], [892, 436, 9, 214], [911, 408, 7, 150], [926, 376, 9, 190], [942, 402, 5, 110]]) {
+    for (let strand = 0; strand < 26; strand += 1) {
+      const aside = random() + random() - 1;
+      const top = curtain[1] + Math.abs(aside) * 20 + random() * 22;
+      const long = curtain[3] * (0.35 + 0.65 * random()) * (1 - Math.abs(aside) * 0.4);
+      const sunny = 0.3 + 0.7 * random();
+      for (let along = 0; along < long; along += 3) {
+        const share = along / long;
+        const wide = 1.6 * (1.2 - share * 0.8);
+        pen.fillStyle = inkOf(blend(blend([44, 56, 38], [146, 156, 82], sunny), [28, 38, 54], smoothStep(0.15, 0.8, share)), 0.88);
+        pen.beginPath();
+        pen.ellipse(curtain[0] + aside * curtain[2] * (1 - share * 0.4) + (random() - 0.5) * 3, top + along, wide * (0.5 + random() * 0.7), wide * (0.6 + random() * 0.6), random() * 3, 0, Math.PI * 2);
+        pen.fill();
+      }
     }
   }
   return finishPicture(picture, 0, VEIL_COLOUR);

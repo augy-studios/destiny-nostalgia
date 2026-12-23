@@ -6,9 +6,11 @@
 // goes on past its edges for wide and tall windows. Colours are written as they should
 // look on the screen (see scene-paintings.js).
 
-import { drawLine, fillShape, finishPicture, openPicture, paintSoftly, waterDepthAt } from "../scene-paintings.js";
+import { blend, inkOf, layeredLight, rockColour, spotShare } from "../scene-cave.js";
+import { fillShape, finishPicture, openPicture, paintSoftly, waterDepthAt } from "../scene-paintings.js";
 import { noiseAt, stepBetween } from "../scene-rock-paint.js";
 import { smoothStep } from "../scene-terrain.js";
+import { addHut, addPole, addRail, addSacks, addSail, paintArea } from "./sunken-lair-things.js";
 
 // The middle of the view across the drawing, its horizon, and how much of a metre one
 // of its points is, one metre out.
@@ -19,65 +21,6 @@ export const SHOT = { middle: 760, seaLine: 790, pointShare: 0.00065 };
 export const VEIL_COLOUR = "70, 82, 116";
 // The mist over the lake.
 const MIST = [80, 92, 128];
-
-// The colour `share` of the way from one to another ([red, green, blue] each).
-export function blend(from, to, share) {
-  return [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share, from[2] + (to[2] - from[2]) * share];
-}
-
-// A colour as the pen takes it, `cover` 0 to 1.
-export function inkOf(colour, cover) {
-  return "rgba(" + Math.round(colour[0]) + ", " + Math.round(colour[1]) + ", " + Math.round(colour[2]) + ", " + cover.toFixed(3) + ")";
-}
-
-/* ------------------------------------------------------------------ */
-/* Rock                                                                 */
-/* ------------------------------------------------------------------ */
-
-// How far out the rock stands at a place: broad rounded bulges with smaller ones on them.
-function bulgeAt(tile, across, down) {
-  const bend = noiseAt(tile, across * 0.16 + 30, down * 0.14 + 70) * 40;
-  const large = Math.abs(noiseAt(tile, across * 0.3 + bend, down * 0.3 - bend * 0.4) - 0.5);
-  const middling = Math.abs(noiseAt(tile, across * 0.8 + 90 + bend * 0.6, down * 0.95) - 0.5);
-  return large * 1.5 + middling * 0.7;
-}
-
-// The broken edges of the rock's layers at a place: under 0 in the dark gap beneath one,
-// over 0 on its lit lip. `gap` is how far apart the layers are.
-function layerEdgeAt(tile, across, down, gap) {
-  const bend = noiseAt(tile, across * 0.24 + 11, down * 0.24 + 140);
-  const layer = (down + across * 0.42 + bend * 90) / gap;
-  const share = layer - Math.floor(layer);
-  const start = Math.floor(layer) * 37;
-  // Each edge runs for a while and stops.
-  const run = smoothStep(0.47, 0.62, noiseAt(tile, across * 0.7 + start, 20 + start));
-  return run * (0.9 * smoothStep(0.34, 0.06, share) - 1.5 * smoothStep(0.76, 0.98, share));
-}
-
-// How lit the rock is at a place, about 0 to 1, by light from the upper right. `size` is
-// how large its bulges are.
-export function rockLight(tile, across, down, size) {
-  const right = across / size;
-  const under = down / size;
-  const here = bulgeAt(tile, right, under);
-  const toward = bulgeAt(tile, right + 4, under - 4);
-  const grain = noiseAt(tile, across * 2.6 + down * 1.1, down * 3.7 - across * 0.9) - 0.5;
-  const edges = layerEdgeAt(tile, right, under, 15) + 0.7 * layerEdgeAt(tile, right * 1.9 + 60, under * 1.9, 13);
-  return Math.min(1, Math.max(0, 0.42 + (here - toward) * 2.3 + (here - 0.32) * 0.5 + edges * 0.2 + grain * 0.32));
-}
-
-// The colour of rock that is `lit`, from its shade to its light.
-function rockColour(shade, light, lit) {
-  return blend(shade, light, lit * lit * (3 - 2 * lit));
-}
-
-// How much of a soft round spot there is at a place: 1 in its middle, 0 at its edge.
-// `spot` is [across, down, how far it reaches across, how far down].
-export function spotShare(spot, across, down) {
-  const aside = (across - spot[0]) / spot[2];
-  const under = (down - spot[1]) / spot[3];
-  return smoothStep(1, 0, Math.sqrt(aside * aside + under * under));
-}
 
 /* ------------------------------------------------------------------ */
 /* Daylight                                                             */
@@ -105,13 +48,24 @@ const FAR_TOP = [[-3000, 100], [200, 190], [318, 236], [352, 262], [398, 288], [
 // The left edge of the lit rock column on its right, by how far down.
 const COLUMN_LEFT = [[200, 1046], [330, 1050], [380, 1092], [450, 1108], [520, 1072], [600, 1068], [660, 1046], [720, 1022], [800, 1000], [860, 985]];
 
+// How far across it is painted: a little past the hole in the dark rock before it on both
+// sides, since nothing further shows from anywhere you can stand.
+const FAR_WALL = { left: 130, right: 1680 };
+
 // Broad ledges of rock that stick out of it, with the crew's tents on them: [the top by
 // how far across, how thick the rock is, how dark it is under it].
 const TERRACES = [
-  [[[770, 660], [784, 638], [820, 632], [880, 634], [930, 640], [962, 652], [976, 676]], 26, 0.75],
-  [[[838, 716], [852, 690], [880, 684], [940, 686], [1000, 684], [1060, 688], [1100, 694]], 30, 0.95],
-  [[[440, 640], [462, 616], [500, 610], [548, 612], [566, 634]], 18, 0.6],
+  [[[768, 640], [790, 632], [820, 630], [880, 634], [930, 638], [962, 644], [984, 650]], 44, 0.8],
+  [[[832, 694], [852, 688], [880, 684], [940, 686], [1000, 684], [1060, 686], [1120, 688]], 50, 0.95],
+  [[[432, 612], [462, 610], [500, 608], [548, 610], [572, 614]], 30, 0.65],
 ];
+
+// How thick the rock of a terrace is at a place: thin at its ends.
+function terraceThickAt(tile, terrace, across) {
+  const top = terrace[0];
+  const inside = Math.min(across - top[0][0], top[top.length - 1][0] - across) + (noiseAt(tile, across * 2.6, 330) - 0.5) * 16;
+  return terrace[1] * (0.12 + 0.88 * smoothStep(0, 46, inside));
+}
 
 // How far under the top of a terrace a place is, in the drawing's points. Under 0 above it
 // and to either side.
@@ -120,7 +74,9 @@ function underTerrace(tile, terrace, across, down) {
   if (across < top[0][0] || across > top[top.length - 1][0]) {
     return -1;
   }
-  return down - stepBetween(top, across) - (noiseAt(tile, across * 2.4, 150) - 0.5) * 18;
+  // Its top edge is read a little to one side in each layer, so that the layers don't line up.
+  const slab = Math.min(top[top.length - 1][0], Math.max(top[0][0], across + (noiseAt(tile, 40, Math.floor(down / 9) * 41) - 0.5) * 30));
+  return down - stepBetween(top, slab) - (noiseAt(tile, across * 2.4, 150) - 0.5) * 14 - (noiseAt(tile, across * 9, 60) - 0.5) * 7;
 }
 
 // The colour of the terraces at a place: a lit lip, their front, and the hollow under it.
@@ -129,8 +85,13 @@ function terraceAt(tile, across, down, lit) {
   for (const terrace of TERRACES) {
     const under = underTerrace(tile, terrace, across, down);
     if (under >= 0) {
-      const front = blend([50, 48, 72], [140, 112, 112], lit);
-      colour = blend(blend([172, 144, 138], front, smoothStep(0, 6, under)), [40, 46, 74], smoothStep(terrace[1] * 0.7, terrace[1] * 1.2, under));
+      const thick = terraceThickAt(tile, terrace, across);
+      // Broken layers, each with a lit edge and shade under it.
+      const layer = (under + (noiseAt(tile, across * 1.4, 210) - 0.5) * 14) / 12;
+      const share = layer - Math.floor(layer);
+      const front = blend([42, 38, 58], [152, 114, 108], Math.min(1, Math.max(0, lit * 0.95 + 0.3 * (0.6 - share))));
+      const rough = under + (noiseAt(tile, across * 3, 20) - 0.5) * thick;
+      colour = blend(blend([176, 146, 134], front, smoothStep(0, 3, under)), blend([32, 38, 62], [54, 66, 100], smoothStep(thick * 1.2, thick * 2.4, under)), smoothStep(thick * 0.7, thick * 1.1, rough));
     }
   }
   return colour;
@@ -142,21 +103,22 @@ function terraceCoverAt(tile, across, down) {
   for (const terrace of TERRACES) {
     const under = underTerrace(tile, terrace, across, down);
     if (under >= 0) {
+      const thick = terraceThickAt(tile, terrace, across);
       const top = terrace[0];
       const ends = smoothStep(top[0][0], top[0][0] + 14, across) * smoothStep(top[top.length - 1][0], top[top.length - 1][0] - 14, across);
-      cover = Math.max(cover, 0.88 * smoothStep(0, 2, under) * Math.max(smoothStep(terrace[1] * 1.3, terrace[1], under), ends * terrace[2] * smoothStep(terrace[1] * 4, terrace[1], under)));
+      cover = Math.max(cover, 0.88 * smoothStep(0, 2, under) * Math.max(smoothStep(thick * 1.3, thick, under), ends * terrace[2] * smoothStep(thick * 4, thick, under)));
     }
   }
   return cover;
 }
 
 // The colour of the far wall at a place, with how much of it there is.
-function farWallAt(tile, across, down) {
+function farWallAt(tile, crags, across, down) {
   const top = stepBetween(FAR_TOP, across) + (noiseAt(tile, across * 1.1, 40) - 0.5) * 26;
   if (down < top) {
     return [206, 196, 196, 0];
   }
-  const lit = rockLight(tile, across, down, 1.15);
+  const lit = layeredLight(tile, crags, across, down, 0.7, [0.1, 1.2], 0.42);
   // How much mist lies before it: thin high up, thick over the water.
   let mist = 0.4 + 0.3 * smoothStep(420, 700, down);
   let colour = rockColour([34, 36, 56], [148, 118, 116], lit);
@@ -182,50 +144,78 @@ function farWallAt(tile, across, down) {
   return [colour[0], colour[1], colour[2], 255 * smoothStep(top, top + 3, down)];
 }
 
-// A tent of purple cloth on a far ledge: the middle of its foot, how far it reaches to
-// each side, and how tall it is.
-function addFarTent(pen, across, down, wide, tall, cover) {
-  fillShape(pen, [[across - wide, down], [across - wide * 0.3, down - tall * 0.8], [across - wide * 0.1, down - tall], [across + wide * 0.2, down - tall * 0.5], [across + wide, down - tall * 0.12], [across + wide * 0.3, down + tall * 0.12]], inkOf([124, 96, 172], cover));
-  drawLine(pen, [[across - wide * 0.1, down - tall], [across + wide * 0.2, down - tall * 0.5], [across + wide, down - tall * 0.12]], 1.4, inkOf([206, 178, 224], cover));
+// One slim waterfall: threads of water that fall at their own speeds, ragged at the edges,
+// and spread a little lower down. `fall` holds its middle `across`, its `top` and `foot`, how
+// far it reaches to each side at its top (`from`) and at its foot (`to`), and its `colour`.
+function addFall(picture, tile, step, fall) {
+  const { across: middle, top, foot, from, to, colour } = fall;
+  const area = { left: middle - to * 2.2, top, right: middle + to * 2.2, bottom: foot };
+  paintArea(picture, area, step, (across, down) => {
+    const share = (down - top) / (foot - top);
+    const wide = from + (to - from) * share + (noiseAt(tile, 12, down * 0.9) - 0.5) * 2.4;
+    const aside = (across - middle - (noiseAt(tile, 90, down * 0.4) - 0.5) * 3) / wide;
+    const thread = noiseAt(tile, across * 11 + 40, down * 0.36 + middle);
+    const clot = noiseAt(tile, across * 4, down * 1.1 + 70);
+    const edge = smoothStep(1, 0.35, Math.abs(aside) + (thread - 0.5) * 0.9);
+    const shown = blend(blend(colour, [92, 88, 112], 0.6), [246, 230, 226], Math.min(1, Math.max(0, 0.2 + (thread - 0.3) * 1.2 + (clot - 0.5) * 0.5)));
+    return [shown[0], shown[1], shown[2], 255 * edge * (0.68 + 0.3 * thread) * smoothStep(0, 0.05, share)];
+  });
 }
 
-// One slim waterfall down to `foot`, from `from` to `to` points wide.
-function addFall(pen, random, across, top, foot, from, to, colour) {
-  for (let thread = 0; thread < 46; thread += 1) {
-    const share = random() * 2 - 1;
-    const start = top + random() * random() * (foot - top) * 0.5;
-    drawLine(pen, [[across + share * from, start], [across + share * (from + to) * 0.5, (start + foot) / 2], [across + share * to, foot - random() * 5]], 0.8 + random() * 1.4, inkOf(blend(colour, [250, 238, 238], random() * 0.6), 0.2 + random() * 0.4));
-  }
+// A broken boulder, wet and lit from above: its middle, its foot, and its size.
+function addBoulder(picture, tile, crags, step, across, foot, half, tall) {
+  const area = { left: across - half - 2, top: foot - tall - 4, right: across + half + 2, bottom: foot + 8 };
+  paintArea(picture, area, step, (right, down) => {
+    const aside = (right - across) / half;
+    const edge = foot - tall * Math.sqrt(Math.max(0, 1 - aside * aside)) * (0.72 + 0.5 * noiseAt(tile, right * 2.6, across));
+    const lit = layeredLight(tile, crags, right * 2, down * 2, 0.6, [0.1, 0.6], 0.5);
+    const up = smoothStep(foot, foot - tall, down);
+    const colour = blend(blend([46, 46, 70], [178, 150, 146], lit * (0.4 + 0.6 * up)), MIST, 0.34 + 0.3 * (1 - up));
+    return [colour[0], colour[1], colour[2], 255 * smoothStep(edge, edge + 1.2, down) * smoothStep(1, 0.95, Math.abs(aside))];
+  });
 }
 
 // The wall across the lake, with its falls, ledges and tents. `step` is how coarse its
 // soft colours are.
-export function paintFarWall(random, tile, scale, step) {
-  const picture = openPicture(-1000, 60, 2600, 824, scale);
+export function paintFarWall(random, tile, crags, scale, step) {
+  const picture = openPicture(FAR_WALL.left, 60, FAR_WALL.right, 824, scale);
   const { pen } = picture;
   const soft = paintSoftly(picture, step, (across, down) => {
-    return farWallAt(tile, across, down);
+    return farWallAt(tile, crags, across, down);
   });
   pen.imageSmoothingEnabled = true;
   pen.drawImage(soft, picture.left, picture.top, picture.right - picture.left, picture.bottom - picture.top);
-  // The tents and a hut on its terraces.
-  addFarTent(pen, 842, 626, 34, 17, 0.7);
-  addFarTent(pen, 990, 662, 52, 22, 0.75);
-  addFarTent(pen, 500, 598, 24, 12, 0.4);
-  fillShape(pen, [[1006, 682], [1008, 662], [1018, 652], [1034, 652], [1044, 662], [1046, 684]], "rgba(142, 130, 142, 0.85)");
+  // The tents, huts and stores on its terraces, pale in the mist.
+  const fine = step * 0.4;
+  const cloth = { dark: [84, 70, 118], light: [168, 140, 196], under: [196, 160, 206], through: 0.4, sag: 0.24 };
+  const steel = { dark: [82, 78, 100], light: [186, 164, 160], seams: 0.3, panels: 3, bands: [0.02], sun: [0.5, 0.56, 0.36], wall: 0.4 };
+  pen.lineCap = "round";
+  for (const hut of [[1024, 686, 24, 34], [1046, 688, 14, 20], [812, 634, 20, 26], [508, 612, 18, 24]]) {
+    addHut(picture, tile, fine, Object.assign({ across: hut[0], foot: hut[1], wide: hut[2], tall: hut[3] }, steel));
+  }
+  for (const pole of [[850, 636, 612], [886, 636, 618], [960, 686, 650], [1010, 686, 664], [478, 612, 590], [530, 612, 594]]) {
+    addPole(pen, [pole[0], pole[1]], [pole[0], pole[2]], 1.4, [70, 62, 84], [164, 140, 146]);
+  }
+  addSail(pen, tile, random, [858, 608], [[820, 624], [856, 626], [902, 630]], cloth);
+  addSail(pen, tile, random, [972, 646], [[934, 668], [972, 666], [1022, 670]], cloth);
+  addSail(pen, tile, random, [502, 584], [[470, 602], [504, 600], [540, 604]], cloth);
+  for (const heap of [[876, 637, 22, 7], [916, 640, 18, 6], [948, 688, 24, 8], [986, 686, 20, 7], [556, 614, 14, 5]]) {
+    addSacks(pen, random, heap[0], heap[1], heap[2], heap[3], [62, 56, 78], [158, 134, 138]);
+  }
+  addRail(pen, [784, 806, 828, 850, 872, 894, 916, 938].map((across) => {
+    return [across, stepBetween(TERRACES[0][0], across) + 4];
+  }), 6, [66, 60, 82], [160, 138, 144]);
   // The high fall comes out of a shadow in the rock.
   const cleft = pen.createRadialGradient(1012, 516, 3, 1012, 516, 40);
   cleft.addColorStop(0, "rgba(46, 42, 58, 0.75)");
   cleft.addColorStop(1, "rgba(46, 42, 58, 0)");
   pen.fillStyle = cleft;
   pen.fillRect(972, 476, 80, 80);
-  addFall(pen, random, 1012, 516, 684, 4, 8, [176, 160, 172]);
-  addFall(pen, random, 889, 690, 798, 8, 11, [186, 156, 164]);
+  addFall(picture, tile, fine, { across: 1012, top: 512, foot: 684, from: 6, to: 8, colour: [186, 166, 172] });
+  addFall(picture, tile, fine, { across: 889, top: 684, foot: 800, from: 9, to: 12, colour: [196, 164, 164] });
   // Boulders where the low one lands, in its spray.
-  for (const rock of [[858, 806, 34, 22], [908, 808, 40, 30], [932, 812, 28, 18], [884, 812, 26, 14], [836, 814, 22, 10]]) {
-    const [across, foot, half, tall] = rock;
-    fillShape(pen, [[across - half, foot + 10], [across - half * 0.8, foot - tall * 0.5], [across - half * 0.2, foot - tall], [across + half * 0.5, foot - tall * 0.8], [across + half, foot - tall * 0.1], [across + half, foot + 10]], "rgba(92, 90, 118, 0.9)");
-    fillShape(pen, [[across - half * 0.5, foot - tall * 0.6], [across - half * 0.2, foot - tall], [across + half * 0.5, foot - tall * 0.8], [across + half * 0.3, foot - tall * 0.3]], "rgba(156, 138, 148, 0.75)");
+  for (const rock of [[836, 814, 24, 12], [862, 808, 30, 24], [914, 808, 34, 30], [944, 813, 26, 18], [888, 816, 24, 14], [974, 816, 20, 9]]) {
+    addBoulder(picture, tile, crags, fine, rock[0], rock[1], rock[2], rock[3]);
   }
   const spray = pen.createRadialGradient(890, 798, 2, 890, 798, 44);
   spray.addColorStop(0, "rgba(206, 194, 212, 0.75)");
@@ -252,13 +242,14 @@ const WALL_LIGHTS = [
   [[150, 660, 420, 240], [86, 54, 74], 0.8], [[-560, 700, 460, 230], [104, 62, 74], 0.7], [[2300, 720, 520, 300], [110, 84, 78], 0.7], [[-1700, 760, 700, 300], [70, 66, 92], 0.6], [[3300, 760, 700, 320], [74, 70, 94], 0.6],
 ];
 
-// The colour of the dark rock at a place.
-function darkRockAt(tile, across, down) {
-  const lit = rockLight(tile, across, down, 1.7);
+// The colour of the dark rock at a place. `bend` is how far aside its bulges are pushed, so
+// that none of them stands in a straight line.
+function darkRockAt(tile, crags, across, down, bend) {
+  const lit = layeredLight(tile, crags, across + bend, down, 2.2, [1.25, 0.4], 0.24);
   // The roof is nearly black, and the walls a little blue with mist lower down.
   const low = smoothStep(120, 760, down);
   let shade = blend([10, 9, 13], [22, 20, 32], low);
-  let light = blend([46, 37, 38], [76, 60, 68], low);
+  let light = blend([44, 32, 31], [78, 54, 55], low);
   for (const spot of WALL_LIGHTS) {
     const share = spotShare(spot[0], across, down) * spot[2];
     if (share > 0) {
@@ -298,11 +289,16 @@ function cutHole(pen, tile) {
 
 // The dark rock from `left` to `right` across the drawing. `fade` lets its ends melt into
 // a wider, coarser picture of the same rock behind it.
-export function paintDarkRock(tile, left, right, scale, step, fade) {
+export function paintDarkRock(tile, crags, left, right, scale, step, fade) {
   const picture = openPicture(left, -620, right, 853, scale);
   const { pen } = picture;
   const soft = paintSoftly(picture, step, (across, down) => {
-    const colour = darkRockAt(tile, across, down);
+    // Nothing shows in the middle of the hole.
+    if (across > 400 && across < 1040 && down > 270) {
+      return [24, 24, 38, 255];
+    }
+    const bend = (noiseAt(tile, 20, down * 0.26) - 0.5) * 90;
+    const colour = darkRockAt(tile, crags, across, down, bend);
     return [colour[0], colour[1], colour[2], 255];
   });
   pen.imageSmoothingEnabled = true;
@@ -317,7 +313,7 @@ export function paintDarkRock(tile, left, right, scale, step, fade) {
 
 // The upper edge of the curtain of vines, and how far down its tips reach.
 const VINE_TOP = [[958, 66], [990, 120], [1016, 172], [1060, 196], [1096, 212], [1128, 256], [1180, 312], [1226, 384], [1290, 402], [1350, 420], [1420, 470], [1456, 512], [1464, 552]];
-const VINE_FOOT = [[958, 96], [990, 176], [1020, 226], [1048, 330], [1064, 372], [1078, 250], [1100, 262], [1128, 312], [1170, 372], [1196, 440], [1210, 530], [1244, 534], [1270, 590], [1296, 618], [1330, 628], [1366, 660], [1398, 696], [1424, 716], [1450, 610], [1464, 570]];
+const VINE_FOOT = [[958, 96], [990, 176], [1020, 226], [1048, 330], [1064, 372], [1078, 250], [1100, 262], [1128, 312], [1170, 372], [1196, 440], [1210, 530], [1244, 534], [1270, 590], [1296, 618], [1330, 628], [1366, 664], [1396, 712], [1422, 786], [1438, 826], [1454, 650], [1464, 566]];
 
 // One hanging strand of leaves from a place, `long` points long, brightest in the sun.
 function addStrand(pen, random, across, top, long, sun, size) {
@@ -327,7 +323,7 @@ function addStrand(pen, random, across, top, long, sun, size) {
     sway += (random() - 0.5) * size * 0.34;
     const wide = size * (1.15 - share * 0.75);
     const light = Math.min(1, Math.max(0, sun * (0.55 + random() * 0.75)));
-    pen.fillStyle = inkOf(blend(blend([30, 40, 32], [104, 122, 50], Math.min(1, light * 1.7)), [186, 200, 112], Math.max(0, light - 0.55) * 2), 0.95);
+    pen.fillStyle = inkOf(blend(blend([30, 40, 32], [104, 122, 50], Math.min(1, light * 1.7)), [180, 190, 104], Math.max(0, light - 0.55) * 2), 0.95);
     pen.beginPath();
     pen.ellipse(across + sway + (random() - 0.5) * wide * 1.6, top + along, wide * (0.4 + random() * 0.4), wide * (0.3 + random() * 0.4), random() * 3.1, 0, Math.PI * 2);
     pen.fill();
@@ -345,14 +341,14 @@ export function paintVines(random, tile, scale) {
     const from = top + random() * random() * (foot - top) * 0.9 - 6;
     // Broad slanting shadows lie across them.
     const slant = across + (from - 300) * 0.5;
-    const shadow = smoothStep(0.36, 0.6, noiseAt(tile, slant * 0.95, 60 + from * 0.12));
+    const shadow = smoothStep(0.28, 0.46, noiseAt(tile, slant * 0.95, 60 + from * 0.12));
     const sun = (0.24 + 0.76 * shadow) * (0.7 + 0.3 * smoothStep(200, 420, from));
     addStrand(pen, random, across, from, Math.min(foot - from, 26 + random() * 76), sun, 4.4);
   }
   // Long thin ones.
-  for (const vine of [[1062, 330, 500, 0.35], [1066, 360, 466, 0.2], [1310, 600, 660, 0.7], [1390, 640, 712, 0.75], [1432, 640, 834, 0.8], [1436, 640, 800, 0.7], [1426, 640, 760, 0.6]]) {
+  for (const vine of [[1062, 330, 500, 0.35], [1066, 360, 466, 0.2], [1310, 600, 660, 0.7], [1390, 640, 712, 0.75], [1431, 580, 834, 0.7], [1437, 610, 800, 0.6], [1425, 560, 772, 0.6]]) {
     for (let copy = 0; copy < 4; copy += 1) {
-      addStrand(pen, random, vine[0] + copy * 1.4 + ((vine[2] - vine[1]) * 0.06 * copy) / 4, vine[1], (vine[2] - vine[1]) * (0.7 + 0.3 * random()), vine[3], 3.4);
+      addStrand(pen, random, vine[0] + copy * 1.4 + ((vine[2] - vine[1]) * 0.06 * copy) / 4, vine[1] + random() * 40, (vine[2] - vine[1]) * (0.6 + 0.3 * random()), vine[3], 2.6);
     }
   }
   return finishPicture(picture, 0, "60, 66, 50");
@@ -363,18 +359,43 @@ export function paintVines(random, tile, scale) {
 /* ------------------------------------------------------------------ */
 
 // The outline of the boulder, by places in the drawing.
-const BOULDER = [[1384, 918], [1364, 880], [1336, 850], [1310, 806], [1292, 752], [1296, 706], [1318, 664], [1336, 632], [1378, 620], [1440, 632], [1468, 604], [1504, 578], [1548, 574], [1604, 596], [1660, 640], [1730, 690], [1800, 744], [1856, 820], [1890, 918]];
+const BOULDER = [[1384, 918], [1364, 880], [1336, 850], [1310, 806], [1292, 752], [1296, 706], [1318, 664], [1336, 632], [1378, 620], [1440, 632], [1468, 604], [1504, 578], [1548, 574], [1604, 596], [1660, 634], [1700, 672], [1714, 716], [1752, 724], [1798, 758], [1816, 812], [1858, 838], [1890, 918]];
+
+// The deep creases between its bulges, by how far down: [down, across] all along each.
+const CREASES = [
+  [[600, 1372], [660, 1352], [740, 1336], [820, 1356], [912, 1398]],
+  [[590, 1476], [650, 1452], [720, 1440], [800, 1462], [912, 1512]],
+  [[570, 1590], [660, 1566], [740, 1572], [820, 1610], [912, 1668]],
+];
+
+// How a crease changes the light at a place: up to 0.7 brighter on the bulge to its left,
+// down to -1 in the crease itself.
+function creaseAt(tile, across, down) {
+  let change = 0;
+  for (const crease of CREASES) {
+    const aside = across - stepBetween(crease, down) - (noiseAt(tile, 30 + crease[0][1], down * 1.4) - 0.5) * 34;
+    change += 0.7 * smoothStep(-62, -8, aside) * smoothStep(0, -8, aside) - smoothStep(-5, 1, aside) * smoothStep(26, 3, aside);
+  }
+  return change;
+}
+
+// How much sun falls on it at a place: most on its upper left. The rest is in shade, wet
+// at its foot.
+function boulderSun(across, down) {
+  return Math.min(1, smoothStep(330, 40, Math.hypot((across - 1390) * 0.9, down - 660)) * smoothStep(880, 760, down + (across - 1330) * 0.1) + 0.5 * spotShare([1540, 600, 110, 70], across, down));
+}
 
 // The big sunlit boulder at the water on the right. `step` is how coarse its soft
 // colours are.
-export function paintBoulder(tile, scale, step) {
+export function paintBoulder(tile, crags, scale, step) {
   const picture = openPicture(1280, 560, 1900, 912, scale);
   const { pen } = picture;
   const soft = paintSoftly(picture, step, (across, down) => {
-    const lit = rockLight(tile, across, down, 1.5);
-    // The sun falls on its upper left; the rest is in shade, wet at its foot.
-    const sun = smoothStep(330, 40, Math.hypot((across - 1390) * 0.9, down - 660)) * smoothStep(880, 760, down + (across - 1330) * 0.1) + 0.5 * spotShare([1540, 600, 110, 70], across, down);
-    let colour = rockColour(blend([34, 26, 34], [128, 82, 68], Math.min(1, sun)), blend([112, 78, 66], [255, 222, 186], Math.min(1, sun)), lit);
+    const crease = creaseAt(tile, across, down);
+    const hard = 0.5 - 0.2 * smoothStep(1500, 1620, across);
+    const lit = Math.min(1, Math.max(0, layeredLight(tile, crags, across, down, 0.8, [0.2, 0.55], hard) + 0.25 * crease));
+    const sun = boulderSun(across, down);
+    let colour = rockColour(blend([34, 26, 34], [128, 82, 68], sun), blend([112, 78, 66], [255, 222, 186], sun), lit);
     colour = blend(colour, [48, 54, 82], 0.55 * smoothStep(820, 912, down));
     return [colour[0], colour[1], colour[2], 255];
   });
@@ -386,9 +407,9 @@ export function paintBoulder(tile, scale, step) {
   for (let index = 0; index < BOULDER.length; index += 1) {
     const from = BOULDER[index];
     const to = BOULDER[(index + 1) % BOULDER.length];
-    for (let step = 0; step < 9; step += 1) {
-      const across = from[0] + ((to[0] - from[0]) * step) / 9;
-      const down = from[1] + ((to[1] - from[1]) * step) / 9;
+    for (let part = 0; part < 9; part += 1) {
+      const across = from[0] + ((to[0] - from[0]) * part) / 9;
+      const down = from[1] + ((to[1] - from[1]) * part) / 9;
       outline.push([across + (noiseAt(tile, across * 2, down * 2) - 0.5) * 13, down + (noiseAt(tile, across * 2 + 80, down * 2) - 0.5) * 13]);
     }
   }
@@ -458,7 +479,7 @@ function shoreRidgeAt(tile, across) {
 }
 
 // The wet rocks along the shore on both sides, one side at a time.
-export function paintShoreRocks(tile, left, right, scale, step) {
+export function paintShoreRocks(tile, crags, left, right, scale, step) {
   let bottom = 0;
   let top = 860;
   for (let across = left; across <= right; across += 20) {
@@ -472,14 +493,14 @@ export function paintShoreRocks(tile, left, right, scale, step) {
     if (down < ridge || down > foot + 1) {
       return [40, 38, 54, 0];
     }
-    const lit = rockLight(tile, shoreLengthAt(across), (down - foot) / shoreSizeAt(across) + 300, 1.1);
+    const lit = layeredLight(tile, crags, shoreLengthAt(across), (down - foot) / shoreSizeAt(across) + 300, 1.1, [-0.05, 0.3], 0.5);
     const share = (down - ridge) / Math.max(1, foot - ridge);
     // Warm on the left near the camp's lamps, daylit on the right.
     const warm = spotShare([-300, 960, 620, 260], across, down);
     const day = spotShare([2050, 980, 720, 420], across, down);
-    let light = blend(blend([66, 56, 64], [132, 82, 74], warm), [150, 114, 94], day);
+    const light = blend(blend([66, 56, 64], [132, 82, 74], warm), [150, 114, 94], day);
     let colour = rockColour([20, 18, 28], light, lit * (1 - 0.3 * share));
-    // Wet and dark at the water, with a thin bright line where it laps.
+    // Wet and dark at the water, and paler with mist further out.
     colour = blend(colour, [18, 22, 36], 0.7 * smoothStep(0.8, 0.98, share));
     colour = blend(colour, [58, 66, 98], 0.45 * smoothStep(9, 26, shoreDepthAt(across)));
     return [colour[0], colour[1], colour[2], 255 * smoothStep(ridge, ridge + 2.5, down)];

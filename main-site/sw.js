@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v116";
+const VERSION = "destinycorridors-v117";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -273,6 +273,7 @@ const PRECACHE = [
   "/js/fishing/ponds/sunken-lair-cave.js",
   "/js/fishing/ponds/sunken-lair-look.js",
   "/js/fishing/ponds/sunken-lair-sphere.js",
+  "/js/fishing/ponds/sunken-lair-things.js",
   "/js/fishing/ponds/the-farm.js",
   "/js/fishing/ponds/the-farm-jetty.js",
   "/js/fishing/ponds/the-farm-look.js",
@@ -289,6 +290,7 @@ const PRECACHE = [
   "/js/fishing/scene-gear.js",
   "/js/fishing/scene-parts.js",
   "/js/fishing/scene-banks.js",
+  "/js/fishing/scene-cave.js",
   "/js/fishing/scene-meadow.js",
   "/js/fishing/scene-mirror.js",
   "/js/fishing/scene-paintings.js",

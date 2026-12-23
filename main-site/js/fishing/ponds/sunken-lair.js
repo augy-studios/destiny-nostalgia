@@ -7,7 +7,7 @@
 // and a big sunlit boulder are on the right, under a curtain of green vines.
 //
 // The ground underfoot is solid. Everything over the water is painted
-// (sunken-lair-cave.js, -sphere.js, -camp.js) on sheets that stand at their own depths,
+// (sunken-lair-cave.js, -sphere.js, -camp.js, -things.js) on sheets at their own depths,
 // and the same pictures, upside down, are what the lake mirrors. Colours are written as
 // they should look on the screen (scene-paintings.js).
 //
@@ -16,6 +16,7 @@
 // the sphere dark in front of it.
 
 import { cardGeometry, dressStone } from "../scene-banks.js";
+import { addRainSheet, makeCragTile, paintStone, rockGeometry } from "../scene-cave.js";
 import { addBankGround, addBladeGrass, bankTopAt } from "../scene-meadow.js";
 import { addMirror, paintMirror } from "../scene-mirror.js";
 import { addPicture, addShorePicture, drawLine, makeDay, makeLevelShot, makeShownMaterial, textureFrom } from "../scene-paintings.js";
@@ -24,7 +25,7 @@ import { joinGeometries } from "../scene-plants.js";
 import { makeNoiseTile, noiseAt } from "../scene-rock-paint.js";
 import { smoothStep } from "../scene-terrain.js";
 import { paintCamp, paintDock, paintHut } from "./sunken-lair-camp.js";
-import { SHOT, paintBoulder, paintDarkRock, paintDaylight, paintFarWall, paintShoreRocks, paintVines, rockLight, shoreDepthAt, shoreFootAt } from "./sunken-lair-cave.js";
+import { SHOT, paintBoulder, paintDarkRock, paintDaylight, paintFarWall, paintShoreRocks, paintVines, shoreDepthAt, shoreFootAt } from "./sunken-lair-cave.js";
 import { paintSphere } from "./sunken-lair-sphere.js";
 
 /* ------------------------------------------------------------------ */
@@ -79,21 +80,22 @@ function addPictures(THREE, context, day, outside, shade, swing) {
   const { settings, random, quality } = context;
   const placeInShot = makeLevelShot(SHOT);
   const tile = makeNoiseTile(random);
+  const crags = makeCragTile(random);
   const share = countFor(quality, 1, 0.74, 0.46);
   const step = countFor(quality, 1.5, 2.1, 3.4);
   const rows = [
     { picture: paintDaylight(tile, 24), depth: SKY_REACH, depthAt: skyDepthAt, haze: 0.5, order: -19, isSolid: true, day: outside },
-    { picture: paintFarWall(random, tile, share, step), depth: 86, haze: 0.4, order: 1.05, day: outside },
-    { picture: paintDarkRock(tile, -3600, 5200, 0.42 * share, step * 3.6, 0), depth: 60, haze: 0.16, order: 1.1 },
-    { picture: paintDarkRock(tile, -1000, 2560, share, step * 1.6, 160), depth: 59.5, haze: 0.16, order: 1.12 },
+    { picture: paintFarWall(random, tile, crags, share, step), depth: 86, haze: 0.4, order: 1.05, day: outside },
+    { picture: paintDarkRock(tile, crags, -3600, 5200, 0.42 * share, step * 3.6, 0), depth: 60, haze: 0.16, order: 1.1 },
+    { picture: paintDarkRock(tile, crags, -1000, 2560, share, step * 1.4, 160), depth: 59.5, haze: 0.16, order: 1.12 },
     { picture: paintSphere(random, tile, 1.7 * share, step * 0.7), depth: SPHERE_DEPTH, haze: 0.14, order: 1.2, day: shade, holder: swing },
-    { picture: paintHut(tile, 1.6 * share, step * 0.7), depth: 46, haze: 0.14, order: 1.22 },
-    { picture: paintCamp(random, tile, 1.5 * share, step * 0.8), depth: 33, haze: 0.1, order: 1.26 },
-    { picture: paintDock(random, 1.5 * share), depth: 26.5, haze: 0.08, order: 1.28 },
-    { picture: paintBoulder(tile, 1.3 * share, step * 0.8), depth: 24.5, haze: 0.08, order: 1.3 },
+    { picture: paintHut(random, tile, crags, 2.2 * share, step * 0.36), depth: 46, haze: 0.14, order: 1.22 },
+    { picture: paintCamp(random, tile, crags, 2 * share, step * 0.42), depth: 33, haze: 0.1, order: 1.26 },
+    { picture: paintDock(random, tile, 2 * share, step * 0.42), depth: 26.5, haze: 0.08, order: 1.28 },
+    { picture: paintBoulder(tile, crags, 1.6 * share, step * 0.5), depth: 24.5, haze: 0.08, order: 1.3 },
     { picture: paintVines(random, tile, 1.4 * share), depth: 52, haze: 0.1, order: 1.31 },
-    { picture: paintShoreRocks(tile, -5000, 150, 0.76 * share, step * 1.3), haze: 0.06, order: 1.32, depthAt: shoreDepthAt, footAt: shoreFootAt },
-    { picture: paintShoreRocks(tile, 1660, 6600, 0.76 * share, step * 1.3), haze: 0.06, order: 1.34, depthAt: shoreDepthAt, footAt: shoreFootAt },
+    { picture: paintShoreRocks(tile, crags, -5000, 150, 0.76 * share, step * 1.9), haze: 0.06, order: 1.32, depthAt: shoreDepthAt, footAt: shoreFootAt },
+    { picture: paintShoreRocks(tile, crags, 1660, 6600, 0.76 * share, step * 1.9), haze: 0.06, order: 1.34, depthAt: shoreDepthAt, footAt: shoreFootAt },
   ];
   for (const row of rows) {
     const map = textureFrom(THREE, row.picture.canvas, false, countFor(quality, 4, 2, 1));
@@ -122,37 +124,6 @@ function addPictures(THREE, context, day, outside, shade, swing) {
   return addMirror(THREE, context, day, SHOT, MIRROR_AREA, mirrored, MIRROR_LOOK);
 }
 
-// The rain that falls through the hole in the roof: a sheet of bright streaks that slides
-// down behind the sphere. Returns its material.
-function addRainSheet(THREE, context, day) {
-  const { settings, random, quality } = context;
-  const canvas = document.createElement("canvas");
-  canvas.width = countFor(quality, 1024, 768, 512);
-  canvas.height = 512;
-  const pen = canvas.getContext("2d");
-  const drops = canvas.width * 0.5;
-  for (let drop = 0; drop < drops; drop += 1) {
-    const across = random() * canvas.width;
-    // Thicker in the middle of the hole, thin at its edges.
-    const cover = smoothStep(0, 0.2, across / canvas.width) * smoothStep(1, 0.8, across / canvas.width);
-    const top = random() * canvas.height;
-    const long = 30 + random() * 70;
-    for (const start of [top, top - canvas.height]) {
-      drawLine(pen, [[across, start], [across, start + long]], 0.7 + random() * 0.8, "rgba(234, 232, 244, " + (cover * (0.25 + 0.5 * random())).toFixed(3) + ")");
-    }
-  }
-  // Their own colour under them, too thin to show, so that they keep it at their edges.
-  pen.globalCompositeOperation = "destination-over";
-  pen.fillStyle = "rgba(234, 232, 244, 0.08)";
-  pen.fillRect(0, 0, canvas.width, canvas.height);
-  const map = textureFrom(THREE, canvas, true, 1);
-  const material = makeShownMaterial(THREE, settings, day, 0, { map, transparent: true, depthWrite: false });
-  addPicture(THREE, context, makeLevelShot(SHOT), RAIN_AREA, () => {
-    return RAIN_DEPTH;
-  }, 1.07, material);
-  return material;
-}
-
 /* ------------------------------------------------------------------ */
 /* Underfoot                                                            */
 /* ------------------------------------------------------------------ */
@@ -162,46 +133,6 @@ function grassShareAt(tile, x, z) {
   const patch = noiseAt(tile, x * 9 + 40, z * 13 + 80);
   const aside = smoothStep(4.2, 7.2, Math.abs(x));
   return smoothStep(0.45, 0.7, patch + 0.26 * aside) * (1 - 0.4 * smoothStep(-3.0, -3.7, z) * (1 - aside));
-}
-
-// A square of creased rock in light grey, to lie on the stones.
-function paintStone(tile, size) {
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const pen = canvas.getContext("2d");
-  const image = pen.createImageData(size, size);
-  for (let row = 0; row < size; row += 1) {
-    for (let column = 0; column < size; column += 1) {
-      const spot = (row * size + column) * 4;
-      const lit = rockLight(tile, (column / size) * 256, (row / size) * 256, 0.9);
-      const tone = 40 + 215 * lit;
-      image.data[spot] = tone;
-      image.data[spot + 1] = tone * 0.97;
-      image.data[spot + 2] = tone * 0.95;
-      image.data[spot + 3] = 255;
-    }
-  }
-  pen.putImageData(image, 0, 0);
-  return canvas;
-}
-
-// One worn rock: a ball pushed in and out by folds, `size` metres across.
-function rockGeometry(THREE, random, tile, detail, place, size) {
-  const geometry = new THREE.IcosahedronGeometry(0.5, detail);
-  const position = geometry.getAttribute("position");
-  const start = random() * 200;
-  for (let index = 0; index < position.count; index += 1) {
-    const way = [position.getX(index), position.getY(index), position.getZ(index)];
-    const fold = noiseAt(tile, way[0] * 90 + start, way[1] * 90 + way[2] * 60 + start);
-    const fine = noiseAt(tile, way[0] * 260 + start, way[2] * 260 + way[1] * 170);
-    // Flattened on some sides, as if split.
-    const split = Math.min(1, 0.62 / Math.max(0.2, Math.abs(way[0] * 0.8 + way[1] * 1.3 + way[2] * 0.5) + 0.3));
-    const reach = (0.62 + 0.62 * fold + 0.26 * fine) * (0.5 + 0.5 * split);
-    position.setXYZ(index, place[0] + way[0] * reach * size[0], place[1] + way[1] * reach * size[1], place[2] + way[2] * reach * size[2]);
-  }
-  geometry.computeVertexNormals();
-  return geometry;
 }
 
 // Rocks at both ends of the ledge, and pebbles all over it.
@@ -306,7 +237,7 @@ export function build(THREE, context) {
   swing.add(hung);
   group.add(swing);
   const mirror = addPictures(THREE, context, day, outside, shade, hung);
-  const rain = addRainSheet(THREE, context, day);
+  const rain = addRainSheet(THREE, context, makeLevelShot(SHOT), day, RAIN_AREA, RAIN_DEPTH, 1.07);
   const tile = makeNoiseTile(random);
   addBankGround(THREE, context, day, tile, BANK, GROUND_LOOK);
   addBladeGrass(THREE, context, day, BANK, {
