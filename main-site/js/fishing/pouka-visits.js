@@ -1,5 +1,5 @@
 // Fishing: when a pouka comes close to the players at the Pouka Pond. It happens by
-// chance, now and then, and while it lasts rarer fish turn up a little more often (the
+// chance, now and then, and while it lasts rarer fish turn up more often (the
 // numbers are in rules.js). Everything here is worked out from the time alone, like the
 // weather and the increased activity, so it happens to everybody at the pond at once.
 

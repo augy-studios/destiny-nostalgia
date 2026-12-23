@@ -692,7 +692,7 @@ export function createPondView(element, { session, journal, getScene, options, g
 
   // Says that a pouka has come close (pouka-visits.js).
   function showPoukaVisit() {
-    addToFeed("A Pouka's come to say hello! Rarer fish bite a little more often while it's close.", null);
+    addToFeed("A Pouka's come to say hello! Rarer fish bite more often while it's close.", null);
   }
 
   // Adds a line to the feed for a while. glow colours its edge (null for the

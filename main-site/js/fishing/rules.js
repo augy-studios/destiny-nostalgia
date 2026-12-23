@@ -45,8 +45,8 @@ export const WEATHER_SHIFT = {
 export const ACTIVITY_SHIFT = { uncommon: -500, rare: 250, legendary: 190, exotic: 60 };
 
 // While a pouka is close to the players at the Pouka Pond (pouka-visits.js), rarer fish
-// turn up a little more often, as much as they do in rain, which that pond never gets.
-export const POUKA_SHIFT = { uncommon: -300, rare: 200, legendary: 80, exotic: 20 };
+// turn up more often, as much as they do in a thunderstorm, which that pond never gets.
+export const POUKA_SHIFT = WEATHER_SHIFT.storm;
 
 // At that pond the wait for a bite is this share of the usual one (2.4 to
 // 8.4 seconds instead of 4 to 14), so more fish come out in the same time.

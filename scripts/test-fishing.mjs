@@ -2060,7 +2060,8 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   assert.ok(close / 86400 > 0.11 && close / 86400 < 0.19, "for a small part of the time");
   assert.equal(poukaVisitAt("neomuna-pouka-pond", start + 5000), poukaVisitAt("neomuna-pouka-pond", start + 5000), "the same for everybody");
 
-  // Rarer fish bite a little more often, and the odds still add up.
+  // Rarer fish bite as often as in a thunderstorm, and the odds still add up.
+  assert.deepEqual(rarityOdds({ isPerfect: false, focusTier: 0, isPoukaClose: true }), rarityOdds({ isPerfect: false, focusTier: 0, weather: "storm" }));
   assert.equal(Object.values(POUKA_SHIFT).reduce((sum, part) => { return sum + part; }, 0), 0);
   for (const isPerfect of [false, true]) {
     for (const focusTier of [0, 5]) {
