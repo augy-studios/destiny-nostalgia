@@ -15,7 +15,7 @@ import { WATER_LEVEL, smoothStep } from "../scene-terrain.js";
 import { joinGeometries } from "../scene-plants.js";
 import { addMist, countFor } from "../scene-parts.js";
 import { seededRandom } from "../fish-models.js";
-import { cardGeometry, dressStone, slabGeometry } from "../scene-banks.js";
+import { bankGeometry, cardGeometry, dressStone, slabGeometry } from "../scene-banks.js";
 import { addPicture, makeDay, makeShownMaterial, textureFrom } from "../scene-paintings.js";
 import { makeNoiseTile, stepBetween } from "../scene-rock-paint.js";
 import { PLANT_KINDS, paintBankGround, paintFarMist, paintHut, paintLedge, paintMistBank, paintPlants, paintRootTree, paintShadowBank, placeInShot } from "./selina-morass-parts.js";
@@ -148,46 +148,14 @@ function bankHeight(x, z, away, edge, down) {
   return height + (WATER_LEVEL - 0.5 - height) * sunk;
 }
 
-// One bank, from the water's edge `edge` outward to `far` (across the drawing).
-function bankGeometry(THREE, edge, far) {
-  const rows = 26;
-  const columns = 34;
-  const positions = [];
-  const places = [];
-  const colours = [];
-  const indices = [];
-  const first = edge[0][0];
-  const last = edge[edge.length - 1][0];
-  for (let row = 0; row <= rows; row += 1) {
-    const down = first + (last - first) * Math.pow(row / rows, 1.3);
-    const start = stepBetween(edge, down) + 6 * Math.sin(down * 0.31) + 4 * Math.sin(down * 0.13);
-    for (let column = 0; column <= columns; column += 1) {
-      const across = start + (far - start) * Math.pow(column / columns, 2.2);
-      const place = groundAt(across, down, 0);
-      positions.push(place[0], bankHeight(place[0], place[1], Math.abs(across - start), edge, down), place[1]);
-      places.push(place[0] / 2.8, place[1] / 2.8);
-      const light = bankLight(across, down);
-      colours.push(light, light, light);
-      if (row > 0 && column > 0) {
-        const corner = row * (columns + 1) + column;
-        const above = corner - columns - 1;
-        indices.push(above - 1, corner - 1, corner, above - 1, corner, above);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(places), 2));
-  geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colours), 3));
-  geometry.setIndex(indices);
-  return geometry;
-}
-
 // Both banks, wet blue-grey stones along the right one, and leaves that float on
 // the water.
 function addBanks(THREE, context, day, tile) {
   const { group, settings, random, quality } = context;
-  const parts = [bankGeometry(THREE, RIGHT_EDGE, 3150), bankGeometry(THREE, LEFT_EDGE, -1350)];
+  const parts = [];
+  for (const side of [[RIGHT_EDGE, 3150], [LEFT_EDGE, -1350]]) {
+    parts.push(bankGeometry(THREE, { edge: side[0], far: side[1], tile: 2.8, groundAt, lightAt: bankLight, heightAt: bankHeight }));
+  }
   for (let leaf = 0; leaf < countFor(quality, 90, 60, 30); leaf += 1) {
     const down = 626 + Math.pow(random(), 1.4) * 150;
     const left = stepBetween(LEFT_EDGE, down);

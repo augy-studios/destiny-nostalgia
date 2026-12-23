@@ -2,6 +2,7 @@
 // is painted (see scene-paintings.js, whose makeShownMaterial() they are for).
 
 import { joinGeometries } from "./scene-plants.js";
+import { stepBetween } from "./scene-rock-paint.js";
 import { smoothStep } from "./scene-terrain.js";
 
 // Colours a shape by how it faces the sun: `stone` where it is bare, `moss` over
@@ -120,6 +121,46 @@ export function groundGeometry(THREE, outlines, groundAt, top) {
     grounds.push(ground);
   }
   return joinGeometries(THREE, grounds);
+}
+
+// One bank drawn in a pond's drawing, from the water's edge `edge` (rows of [down,
+// across]) outward to `far` (across). groundAt(across, down, height) turns a place
+// in the drawing into [x, z]; heightAt(x, z, away, edge, down) gives how high the
+// bank stands there, `away` from its edge; lightAt(across, down) how brightly it is
+// lit; and its texture is `tile` metres to a side.
+export function bankGeometry(THREE, look) {
+  const { edge, far, groundAt, heightAt, lightAt, tile } = look;
+  const rows = 26;
+  const columns = 34;
+  const positions = [];
+  const places = [];
+  const colours = [];
+  const indices = [];
+  const first = edge[0][0];
+  const last = edge[edge.length - 1][0];
+  for (let row = 0; row <= rows; row += 1) {
+    const down = first + (last - first) * Math.pow(row / rows, 1.3);
+    const start = stepBetween(edge, down) + 6 * Math.sin(down * 0.31) + 4 * Math.sin(down * 0.13);
+    for (let column = 0; column <= columns; column += 1) {
+      const across = start + (far - start) * Math.pow(column / columns, 2.2);
+      const place = groundAt(across, down, 0);
+      positions.push(place[0], heightAt(place[0], place[1], Math.abs(across - start), edge, down), place[1]);
+      places.push(place[0] / tile, place[1] / tile);
+      const light = lightAt(across, down);
+      colours.push(light, light, light);
+      if (row > 0 && column > 0) {
+        const corner = row * (columns + 1) + column;
+        const above = corner - columns - 1;
+        indices.push(above - 1, corner - 1, corner, above - 1, corner, above);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(places), 2));
+  geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colours), 3));
+  geometry.setIndex(indices);
+  return geometry;
 }
 
 // Upright cards for clumps of plants, joined into one shape. Each clump has its

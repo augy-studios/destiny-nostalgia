@@ -81,11 +81,11 @@
 }
 
 .fishing-scene.fishing-still[data-pond="forgotten-shore"] {
-  --still-mist: rgba(205, 214, 218, 0.7);
-  --still-shore: #8a7a60;
-  --still-water-far: #7f9ca4;
-  --still-water-mid: #52737c;
-  --still-water-near: #34525c;
+  --still-mist: rgba(172, 187, 192, 0.7);
+  --still-shore: #6b5138;
+  --still-water-far: #7d959d;
+  --still-water-mid: #3f525e;
+  --still-water-near: #26323c;
 }
 
 .fishing-scene.fishing-still[data-pond="selina-morass"] {

@@ -1,41 +1,41 @@
 // Fishing: how the Forgotten Shore looks and sounds (see ponds/looks.js).
-// The Cosmodrome: a sandy beach with dry grass, mooring posts and rusted
-// ships beside an open grey-blue sea. Its builder lays its own sand over the
-// ground's grass and places its own dry tufts (hasGrass is false), and the
-// moss is sand too: it lies on top of the rocks.
+// The Cosmodrome: a dark creek between shaded sand banks, with rusted ships in the
+// late sunlight beyond and a misty sea.
 export const forgottenShoreLook = {
   scene: {
-    seed: 99,
+    // Looks a little below the horizon, so that a landed fish is clear of the
+    // buttons.
+    seed: 99, cameraPitch: -0.1, fishBankZ: -3.55, groundDetail: 0.75,
+    castLimits: [-5, 4.4],
     lake: [220, 150],
-    toneMapping: "aces", exposure: 1.16,
-    sunDirection: [-0.64, 0.5, 0.5], sunColour: "#ffe8c6", sunIntensity: 2.5,
-    hemisphereSky: "#cfdbe4", hemisphereGround: "#8c7a66", hemisphereIntensity: 1.7,
-    zenith: "#3f78b0", horizon: "#a4c2d4", hazeColour: "#cdd6da", hazeFalloff: 17.0,
+    toneMapping: "aces", exposure: 1.1,
+    sunDirection: [-0.75, 0.3, 0.45], sunColour: "#ffdcb4", sunIntensity: 1.1,
+    hemisphereSky: "#aab8c8", hemisphereGround: "#857a6c", hemisphereIntensity: 1.1,
+    zenith: "#6a7f9c", horizon: "#a9b6bb", hazeColour: "#c6c4c0", hazeFalloff: 17.0,
     glowColour: "#fff2dc", glowStrength: 0.5, sunDisc: 0,
-    cloudLit: "#fbf8f2", cloudShade: "#9aa6b0", cumulus: 0.95, cirrus: 0.25, cloudCoverage: 0.46,
-    fogColour: "#c4ced2", fogDensity: 0.0085, landmarkHaze: 0.5,
+    cloudLit: "#efe2d0", cloudShade: "#858f9d", cumulus: 0.4, cirrus: 0.3, cloudCoverage: 0.6,
+    fogColour: "#b3b9bb", fogDensity: 0.003, landmarkHaze: 0.5,
     rainCloudLit: "#93989e", rainCloudShade: "#50555e", rainFog: "#949da2",
-    grassLow: "#8c755f", grassHigh: "#ccb295", grassDry: "#c0a684",
-    dirtLow: "#85705a", dirtHigh: "#ab9478", mudLow: "#6a5948", mudHigh: "#8e7a62",
-    rockLow: "#5e534b", rockHigh: "#a89a8c", moss: "#ab9a84", hasGrass: false,
-    dirtAmount: 0.35, pondDepth: 3.4, hillHeight: 4, bumpHeight: 0.24,
-    tuftBase: "#6e6038", tuftTip: "#ccb878", reedBase: "#6a6238", reedTip: "#c0ac70", reedHead: "#7a5a38",
-    shoreColour: "#5a5a50",
+    grassLow: "#5a4a38", grassHigh: "#8c7356", grassDry: "#7c654a",
+    dirtLow: "#5a4a38", dirtHigh: "#80694e", mudLow: "#54473a", mudHigh: "#6c5c4a",
+    rockLow: "#6a5a4c", rockHigh: "#b8a48e", moss: "#6a5a40", hasGrass: false,
+    dirtAmount: 0.55, pondDepth: 3.4, hillHeight: 4, bumpHeight: 0.4,
+    tuftBase: "#4a4426", tuftTip: "#a89a5c", reedBase: "#6a6238", reedTip: "#c0ac70", reedHead: "#7a5a38",
+    shoreColour: "#1d2731",
   },
   water: {
-    // Greyer than the sky overhead (build() hands zenith and horizon on).
-    deep: "#1d3d4c", shallow: "#567f8a", zenith: "#466a84", horizon: "#a3b6be", bottom: "#a88a64", bottomAmount: 0.4, foam: "#f4f8f8",
-    glint: 0.9, shoreHeight: 4, shoreAmount: 0.25,
+    deep: "#141d25", shallow: "#2a3436", bottom: "#6e543c", bottomAmount: 0.55, foam: "#c8ccc8",
+    glint: 0.5, shoreHeight: 70, shoreAmount: 0.95,
     swell: [[0.9, 0.5, 9.0, 0.03], [0.4, 0.9, 5.2, 0.016], [-0.5, 0.85, 2.6, 0.008]],
-    chop: 0.016, clarity: 0.7, foamAmount: 1, shoreWave: [5.0, 0.055, 0.6, 3.6],
-    glowColour: "#000000", glowAmount: 0, sheenColour: "#6d8f94", sheenAmount: 0.05,
+    chop: 0.022, clarity: 0.7, foamAmount: 0.06, shoreWave: [5.0, 0.055, 0.6, 3.6],
+    glowColour: "#000000", glowAmount: 0, sheenColour: "#6d8f94", sheenAmount: 0.02,
     scumColour: "#3a4020", scumAmount: 0, arcColour: "#ffffff", arcAmount: 0,
   },
   post: {
-    bloomStrength: 1.0, bloomThreshold: 0.82,
+    bloomStrength: 0.7, bloomThreshold: 0.88,
     shaftStrength: 0.14, shaftColour: "#fff0d2", skyFrom: 0.55, skyTo: 1.05,
-    warmth: [1.03, 1.0, 0.97], shadowTint: [0.002, 0.001, 0.003],
-    saturation: 1.0, contrast: 1.06, vignette: 0.26, sharpness: 0.35,
+    warmth: [1.04, 1.0, 0.95], shadowTint: [0.002, 0.001, 0.003],
+    saturation: 1.0, contrast: 1.12, vignette: 0.3, sharpness: 0.35,
   },
   ambience: {
     layers: [

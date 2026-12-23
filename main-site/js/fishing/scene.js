@@ -1591,15 +1591,15 @@ async function startWebGlView(THREE, container, settings, startReduced, onGiveUp
     // Party hook: someone else's catch splashes somewhere far out on the pond.
     showDistantSplash() {
       const area = state.pond.bobberArea;
-      // A few tries, so it doesn't go up on dry land.
+      // A few tries at a place that isn't dry land; with none, there is no splash.
       for (let attempt = 0; attempt < 8; attempt += 1) {
         scratchVector.set(state.shoreX + area.centreX + (Math.random() * 2 - 1) * 9, WATER_LEVEL, -14 - Math.random() * 8);
         if (state.pond.isDryAt === undefined || !state.pond.isDryAt(scratchVector.x, scratchVector.z)) {
-          break;
+          water.splash(scratchVector, "distant");
+          wake(3);
+          return;
         }
       }
-      water.splash(scratchVector, "distant");
-      wake(3);
     },
     // Turns reduced motion on or off for the gear, the pond and the camera.
     setReducedMotion(flag) {

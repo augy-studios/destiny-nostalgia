@@ -308,26 +308,6 @@ export function landmarkMaterial(THREE, context, options, haze) {
   return capFog(material, uniform);
 }
 
-// Box uvs scaled to world metres / `metresPerTile`, so a facade texture
-// tiles at a fixed size on any box.
-export function boxWithTiling(THREE, width, height, depth, metresPerTileX, metresPerTileY) {
-  const geometry = new THREE.BoxGeometry(width, height, depth);
-  const uv = geometry.getAttribute("uv");
-  const normal = geometry.getAttribute("normal");
-  for (let index = 0; index < uv.count; index += 1) {
-    let across = width;
-    if (Math.abs(normal.getX(index)) > 0.5) {
-      across = depth;
-    }
-    let tall = height;
-    if (Math.abs(normal.getY(index)) > 0.5) {
-      tall = depth;
-    }
-    uv.setXY(index, (uv.getX(index) * across) / metresPerTileX, (uv.getY(index) * tall) / metresPerTileY);
-  }
-  return geometry;
-}
-
 // A box with rounded edges (a bevelled extrusion of a rounded rectangle),
 // `width` x `height` x `depth`, centred on the origin.
 export function roundedBox(THREE, width, height, depth, radius) {
