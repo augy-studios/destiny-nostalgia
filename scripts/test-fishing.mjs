@@ -1814,14 +1814,14 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   }
 }
 
-/* 16. Vex milk: only the ponds of it spark. */
+/* 16. Vex milk: it sparks where Vex machines stand in it. */
 
 {
   assert.ok(waterLookFor("nessus").arcAmount > 0);
   assert.equal(waterLookFor("edz").arcAmount, 0);
   assert.equal(waterLookFor("throne-world").arcAmount, 0);
   for (const pondId of Object.keys(PLACE_LOOKS)) {
-    assert.equal(waterLookFor(pondId).arcAmount > 0, ["nessus", "boundless-horizon", "well-of-infinitude"].includes(pondId), pondId);
+    assert.equal(waterLookFor(pondId).arcAmount > 0, ["nessus", "well-of-infinitude"].includes(pondId), pondId);
   }
 }
 

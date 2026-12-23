@@ -3,7 +3,7 @@
 // Arcology, in teal and olive mist.
 export const sinkingDocksLook = {
   scene: {
-    // Looks nearly level (CAMERA_PITCH in sinking-docks-parts.js).
+    // Looks nearly level (the pitch in sinking-docks-parts.js).
     seed: 61, cameraPitch: -0.05, fishBankZ: -3.9,
     hasGrass: false, lake: [190, 60], deck: { farZ: -5.05, halfWidth: 19, wings: [[-19, -7.6, -4.9], [7.6, 19, -4.9]], rise: [-3.05, 0.16, 0.5] },
     toneMapping: "aces", exposure: 1.08,

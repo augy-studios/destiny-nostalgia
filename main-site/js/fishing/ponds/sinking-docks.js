@@ -7,8 +7,7 @@
 //
 // The deck, the tower and the sea are solid shapes. What is further off is
 // painted (sinking-docks-parts.js) on sheets that stand at their own depths.
-// Colours are written as they should look on the screen: undoTone() works out
-// what to draw so the tone mapping gives them back.
+// Colours are written as they should look on the screen (scene-paintings.js).
 //
 // The sea runs up a beach that is hidden under the deck (scene-shore.js), so
 // the deck ends in a raised walk the breaking waves stay behind, and its two
@@ -17,6 +16,7 @@
 import { WATER_LEVEL } from "../scene-terrain.js";
 import { joinGeometries } from "../scene-plants.js";
 import { countFor } from "../scene-parts.js";
+import { addPicture, brighten, makeBar, makeBox, makeDay, makeShownMaterial, shadeByLight, shownCode, textureFrom } from "../scene-paintings.js";
 import {
   paintArcology, paintCargo, paintHullWall, paintKemphaan, paintNetting, paintOrangeRig, paintPoelruiter, paintSteel, paintTowerWall, paintUpperWorks, placeInShot,
 } from "./sinking-docks-parts.js";
@@ -47,96 +47,12 @@ const TOWER_SIDE = 5;
 const TOWER_LEAN = 0.54;
 const TOWER_FRONT = 11.5;
 
-/* ------------------------------------------------------------------ */
-/* Colours that come out as painted                                     */
-/* ------------------------------------------------------------------ */
-
-// Undoes the tone mapping (as pondColourFor does in scene-post.js), lays the
-// weather's haze over a colour, and dims it with the day.
-const SHOWN_CODE = [
-  "uniform float dayLight;",
-  "uniform float dayHaze;",
-  "uniform float dayFlash;",
-  "uniform vec3 hazeColour;",
-  "vec3 undoTone(vec3 shown) {",
-  "  vec3 level = clamp(mat3(0.64304, 0.05927, 0.00596, 0.31119, 0.93144, 0.06393, 0.04578, 0.00929, 0.93012) * shown, 0.0, 0.97);",
-  "  vec3 square = 1.0 - 0.983729 * level;",
-  "  vec3 single = 0.0245786 - 0.432951 * level;",
-  "  vec3 rest = 0.000090537 + 0.238081 * level;",
-  "  vec3 fitted = (sqrt(single * single + 4.0 * square * rest) - single) / (2.0 * square);",
-  "  return max(mat3(1.76474, -0.14703, -0.03634, -0.67578, 1.16025, -0.16244, -0.08896, -0.01322, 1.19877) * fitted, 0.0) * EXPOSURE_SHARE;",
-  "}",
-  "vec3 showInWeather(vec3 shown, float share) {",
-  "  return undoTone(mix(shown * dayLight, hazeColour, clamp(dayHaze * share, 0.0, 1.0)) * (1.0 + dayFlash * 0.7) + dayFlash * 0.03);",
-  "}",
-  "",
-].join("\n");
-
 // The colour of the haze that rain brings.
 const HAZE_COLOUR = "#55695c";
-
-// The weather as the shaders here see it.
-function makeDay(THREE) {
-  return { dayLight: { value: 1 }, dayHaze: { value: 0 }, dayFlash: { value: 0 }, hazeColour: { value: new THREE.Color(HAZE_COLOUR) } };
-}
-
-// Turns a canvas into a colour texture; tiling ones repeat.
-function textureFrom(THREE, canvas, isTiling, anisotropy) {
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = anisotropy;
-  if (isTiling) {
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-  }
-  return texture;
-}
-
-// How much of a far picture's cover is only the veil under it (finishPicture in
-// sinking-docks-parts.js lays it), to be taken away again.
-const VEIL = "0.09";
-
-// A material that shows its painted colours just as they are, under the
-// weather. `hazeShare` is how much of the weather's haze lies in front of it.
-// See-through ones are far pictures, which have a veil under them.
-function makeShownMaterial(THREE, settings, day, hazeShare, options) {
-  const material = new THREE.MeshBasicMaterial(Object.assign({ fog: false }, options));
-  material.onBeforeCompile = function showAsPainted(shader) {
-    Object.assign(shader.uniforms, day);
-    shader.fragmentShader = SHOWN_CODE.replace("EXPOSURE_SHARE", (0.6 / settings.exposure).toFixed(5)) + shader.fragmentShader.replace(
-      "#include <opaque_fragment>",
-      "#include <opaque_fragment>\ngl_FragColor.rgb = showInWeather(gl_FragColor.rgb, " + hazeShare.toFixed(3) + ");",
-    );
-    if (material.transparent) {
-      shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.a = clamp((diffuseColor.a - " + VEIL + ") / (1.0 - " + VEIL + "), 0.0, 1.0);");
-    }
-  };
-  material.customProgramCacheKey = function cacheKey() {
-    return "shown-as-painted-" + hazeShare.toFixed(3) + "-" + settings.exposure + "-" + material.transparent;
-  };
-  return material;
-}
 
 /* ------------------------------------------------------------------ */
 /* The far pictures                                                     */
 /* ------------------------------------------------------------------ */
-
-// Stands a painted picture in the scene. `depthAt(down)` is how far out
-// (metres) each line of the drawing is, so a deck can lie back into the scene.
-function addPicture(THREE, context, picture, depthAt, order, material) {
-  const geometry = new THREE.PlaneGeometry(1, 1, 24, 24);
-  const position = geometry.getAttribute("position");
-  for (let index = 0; index < position.count; index += 1) {
-    const across = picture.left + (position.getX(index) + 0.5) * (picture.right - picture.left);
-    const down = picture.top + (0.5 - position.getY(index)) * (picture.bottom - picture.top);
-    const place = placeInShot(across, down, depthAt(down));
-    position.setXYZ(index, place[0], place[1], place[2]);
-  }
-  geometry.computeBoundingSphere();
-  const sheet = new THREE.Mesh(geometry, material);
-  sheet.renderOrder = order;
-  context.group.add(sheet);
-}
 
 // The dome, the rigs and the works behind the tower, furthest first. Lightning
 // (scene-weather.js, drawn at 1) strikes behind all but the dome; the line, the
@@ -165,56 +81,13 @@ function addFarPictures(THREE, context, day) {
     if (index === 0) {
       order = -20;
     }
-    addPicture(THREE, context, row.picture, row.depthAt, order, material);
+    addPicture(THREE, context, placeInShot, row.picture, row.depthAt, order, material);
   }
 }
 
 /* ------------------------------------------------------------------ */
 /* Solid steel                                                          */
 /* ------------------------------------------------------------------ */
-
-// Gives a geometry one colour, lighter where it faces the light from high
-// behind the player's left.
-function shadeByLight(THREE, geometry, hex) {
-  const colour = new THREE.Color(hex);
-  const normal = geometry.getAttribute("normal");
-  const colours = new Float32Array(normal.count * 3);
-  for (let index = 0; index < normal.count; index += 1) {
-    const facing = normal.getX(index) * -0.35 + normal.getY(index) * 0.78 + normal.getZ(index) * 0.52;
-    const light = 0.16 + 0.5 * Math.max(0, facing) + 0.62 * Math.pow(Math.max(0, facing), 7);
-    colours[index * 3] = colour.r * light;
-    colours[index * 3 + 1] = colour.g * light;
-    colours[index * 3 + 2] = colour.b * light;
-  }
-  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
-  return geometry;
-}
-
-// A box between two corners, in one colour.
-function makeBox(THREE, from, to, hex) {
-  const geometry = new THREE.BoxGeometry(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
-  geometry.translate((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2);
-  return shadeByLight(THREE, geometry, hex);
-}
-
-// Makes a shaded part `times` as bright, for steel out in the open light.
-function brighten(geometry, times) {
-  const colours = geometry.getAttribute("color");
-  for (let index = 0; index < colours.array.length; index += 1) {
-    colours.array[index] *= times;
-  }
-  return geometry;
-}
-
-// A round bar through `points`.
-function makeBar(THREE, points, radius, segments, sides, hex) {
-  const places = [];
-  for (const point of points) {
-    places.push(new THREE.Vector3(point[0], point[1], point[2]));
-  }
-  const geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(places), segments, radius, sides, false);
-  return shadeByLight(THREE, geometry, hex);
-}
 
 // Lays a texture over joined steel by where each point stands, a metre and a
 // half to a tile, so nothing is stretched along the long pipes.
@@ -508,7 +381,7 @@ function addSwells(THREE, context, day) {
       "  gl_Position = projectionMatrix * viewMatrix * vec4(point, 1.0);",
       "}",
     ].join("\n"),
-    fragmentShader: SHOWN_CODE.replace("EXPOSURE_SHARE", (0.6 / settings.exposure).toFixed(5)) + [
+    fragmentShader: shownCode(settings) + [
       "uniform float time;",
       "uniform float rough;",
       "uniform float wetness;",
@@ -628,7 +501,7 @@ export function build(THREE, context) {
   // this steel, with the glint straight ahead.
   const seaLook = sinkingDocksLook.water;
   Object.assign(settings, { zenith: seaLook.zenith, horizon: seaLook.horizon, sunDirection: seaLook.sunDirection });
-  const day = makeDay(THREE);
+  const day = makeDay(THREE, HAZE_COLOUR);
   addFarPictures(THREE, context, day);
   const steel = addDeck(THREE, context, day);
   addTower(THREE, context, day, steel);

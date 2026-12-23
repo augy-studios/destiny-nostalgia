@@ -2,101 +2,22 @@
 //
 // The far rigs and the Arcology's dome are painted here on canvases, in the
 // places of a drawing 1920 wide and 1080 high: the view over the sea from the
-// edge of the Stormvogel. placeInShot() turns a place in that drawing into a
-// place in the world, so each picture stands where it belongs at its own depth.
-// Colours are written as they should look on the screen.
+// edge of the Stormvogel (see scene-paintings.js). Colours are written as they
+// should look on the screen.
 
+import { drawLine, fillShape, finishPicture, makeShot, openPicture, paintSoftly } from "../scene-paintings.js";
 import { fractalNoise, smoothStep } from "../scene-terrain.js";
 
-/* ------------------------------------------------------------------ */
-/* The drawing's place in the world                                     */
-/* ------------------------------------------------------------------ */
+// Turns a place in the drawing, and how far out it is, into one in the world.
+// The pitch is the same as `cameraPitch` in the look file.
+export const placeInShot = makeShot({ pitch: -0.05, width: 1920, height: 1080, scale: 0.62, middle: 930, seaLine: 800, seaShare: 0.44 });
 
-// Where the player's eye is over x 0, how far the camera tips down (the same
-// as `cameraPitch` in the look file), and how wide and high it sees.
-const EYE_HEIGHT = 1.7;
-const EYE_Z = 0.2;
-const CAMERA_PITCH = -0.05;
-const HALF_HEIGHT = Math.tan((31 * Math.PI) / 180);
-const HALF_WIDTH = (HALF_HEIGHT * 16) / 9;
-
-// How large the drawing is shown, its middle, and the line in it that comes to
-// SEA_SHARE of the way down the picture.
-const SHOT_SCALE = 0.62;
-const SHOT_MIDDLE = 930;
-const SHOT_SEA = 800;
-const SEA_SHARE = 0.44;
-
-// The world place [x, y, z] of a place in the drawing, `depth` metres out.
-export function placeInShot(across, down, depth) {
-  const right = (((across - SHOT_MIDDLE) / 1920) * SHOT_SCALE) * 2 * HALF_WIDTH;
-  const up = (1 - 2 * (SEA_SHARE + ((down - SHOT_SEA) / 1080) * SHOT_SCALE)) * HALF_HEIGHT;
-  const rise = up * Math.cos(CAMERA_PITCH) + Math.sin(CAMERA_PITCH);
-  const forward = Math.cos(CAMERA_PITCH) - up * Math.sin(CAMERA_PITCH);
-  return [(right / forward) * depth, EYE_HEIGHT + (rise / forward) * depth, EYE_Z - depth];
-}
+// The colour of the haze between the rigs, under the edges of every picture.
+const VEIL_COLOUR = "92, 146, 134";
 
 /* ------------------------------------------------------------------ */
-/* Pictures                                                             */
+/* Walls                                                                */
 /* ------------------------------------------------------------------ */
-
-// A blank picture of the part of the drawing from (left, top) to (right,
-// bottom), with `scale` canvas points to each of the drawing's. Its pen works in
-// the drawing's own places.
-function openPicture(left, top, right, bottom, scale) {
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round((right - left) * scale);
-  canvas.height = Math.round((bottom - top) * scale);
-  const pen = canvas.getContext("2d");
-  pen.setTransform(scale, 0, 0, scale, -left * scale, -top * scale);
-  return { canvas, pen, left, top, right, bottom };
-}
-
-// Finishes a picture: lets its left and right ends fade out when `fade` (in the
-// drawing's points) is over 0, then lays a thin veil of the haze's colour under
-// everything, so the edges of what is painted blend into haze and not into
-// black. The material takes the veil away again (VEIL in sinking-docks.js).
-function finishPicture(picture, fade) {
-  const { pen, left, top, right, bottom } = picture;
-  pen.save();
-  if (fade > 0) {
-    pen.globalCompositeOperation = "destination-out";
-    for (const side of [[left, left + fade], [right, right - fade]]) {
-      const shade = pen.createLinearGradient(side[0], 0, side[1], 0);
-      shade.addColorStop(0, "rgba(0, 0, 0, 1)");
-      shade.addColorStop(1, "rgba(0, 0, 0, 0)");
-      pen.fillStyle = shade;
-      pen.fillRect(Math.min(side[0], side[1]), top, fade, bottom - top);
-    }
-  }
-  pen.globalCompositeOperation = "destination-over";
-  pen.fillStyle = "rgba(92, 146, 134, 0.08)";
-  pen.fillRect(left, top, right - left, bottom - top);
-  pen.restore();
-  return picture;
-}
-
-// Fills the outline through `points` ([across, down] each).
-function fillShape(pen, points, colour) {
-  pen.fillStyle = colour;
-  pen.beginPath();
-  for (const point of points) {
-    pen.lineTo(point[0], point[1]);
-  }
-  pen.closePath();
-  pen.fill();
-}
-
-// Draws a line through `points`.
-function drawLine(pen, points, width, colour) {
-  pen.strokeStyle = colour;
-  pen.lineWidth = width;
-  pen.beginPath();
-  for (const point of points) {
-    pen.lineTo(point[0], point[1]);
-  }
-  pen.stroke();
-}
 
 // The place `along` (0 left to 1 right) and `down` (0 top to 1 bottom) on a
 // wall given as [top left, top right, bottom right, bottom left].
@@ -318,28 +239,6 @@ function domeColour(across, down, rise) {
   return colour;
 }
 
-// A small picture (one point to `step` of the drawing's) of the colours that
-// colourAt(across, down) gives, to be drawn large and soft.
-function paintSoftly(picture, step, colourAt) {
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil((picture.right - picture.left) / step);
-  canvas.height = Math.ceil((picture.bottom - picture.top) / step);
-  const pen = canvas.getContext("2d");
-  const image = pen.createImageData(canvas.width, canvas.height);
-  for (let row = 0; row < canvas.height; row += 1) {
-    for (let column = 0; column < canvas.width; column += 1) {
-      const colour = colourAt(picture.left + (column + 0.5) * step, picture.top + (row + 0.5) * step);
-      const spot = (row * canvas.width + column) * 4;
-      image.data[spot] = colour[0];
-      image.data[spot + 1] = colour[1];
-      image.data[spot + 2] = colour[2];
-      image.data[spot + 3] = colour[3];
-    }
-  }
-  pen.putImageData(image, 0, 0);
-  return canvas;
-}
-
 // The panes of glass over the foot of the dome, lit from inside: whole near the
 // foot, then fewer and fewer single bright triangles further up.
 function paintGlass(pen, random) {
@@ -527,7 +426,7 @@ export function paintArcology(random, scale, softStep) {
   paintGrowth(pen, random, [
     [1052, 196, 17, "#567a6a", "#3f6e62"], [1078, 200, 20, "#5c7c6c", "#41695e"], [1118, 212, 30, "#7d9180", "#4c7568"], [1150, 236, 27, "#74897a", "#476f63"], [1172, 194, 19, "#879a88", "#527a6d"], [1188, 226, 26, "#73897b", "#48716a"], [1150, 262, 16, "#7b8c7c", "#4d7468"],
   ]);
-  return finishPicture(picture, 120);
+  return finishPicture(picture, 120, VEIL_COLOUR);
 }
 
 /* ------------------------------------------------------------------ */
@@ -722,7 +621,7 @@ export function paintOrangeRig(random, scale) {
   }
   paintBall(pen, 471, 285, 6, "#4a5a46", "#26362b");
   layHaze(picture, "rgba(92, 146, 134, 0.2)");
-  return finishPicture(picture, 0);
+  return finishPicture(picture, 0, VEIL_COLOUR);
 }
 
 // The Poelruiter behind: a big pale house with a red letter, a row of tanks,
@@ -784,7 +683,7 @@ export function paintPoelruiter(random, scale) {
   paintRailing(pen, [1130, 356], [1330, 344], 12, "#33493b");
   fillShape(pen, [[1330, 344], [1346, 342], [1346, 430], [1330, 430]], "#9caa88");
   layHaze(picture, "rgba(100, 156, 140, 0.14)");
-  return finishPicture(picture, 0);
+  return finishPicture(picture, 0, VEIL_COLOUR);
 }
 
 /* ------------------------------------------------------------------ */
@@ -932,7 +831,7 @@ export function paintKemphaan(random, scale) {
     }
   }
   drawLine(pen, [[1312, 632], [1322, 628], [1334, 634], [1346, 631]], 1.6, "#a8a57a");
-  return finishPicture(picture, 0);
+  return finishPicture(picture, 0, VEIL_COLOUR);
 }
 
 /* ------------------------------------------------------------------ */
@@ -968,7 +867,7 @@ export function paintUpperWorks(random, scale) {
     drawLine(pen, [[1392, down + 5], [1960, down - 65]], 2, "#b3aa7c");
   }
   paintRailing(pen, [1394, 6], [1960, -64], 34, "#4f4c38");
-  return finishPicture(picture, 0);
+  return finishPicture(picture, 0, VEIL_COLOUR);
 }
 
 /* ------------------------------------------------------------------ */
