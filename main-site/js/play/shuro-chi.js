@@ -24,7 +24,7 @@ import { getSettings, onSettingsChange } from "../settings.js";
 import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
-import { escapeHtml, hydrateIcons } from "../ui.js";
+import { escapeHtml, hydrateIcons, isInSight } from "../ui.js";
 import { autoAction, plateName, prismOnTheRight, viewFor } from "../games/shuro-chi.js";
 import { ATTACK_MILLISECONDS, INTERRUPT_MILLISECONDS, LEVELS } from "../games/shuro-chi-ops.js";
 import { SYMBOL_NAMES } from "../games/the-vault-symbols.js";
@@ -448,7 +448,7 @@ export function play(element, run, { over, done }) {
   // Whether the game can be seen. When you go to another page of the site in the middle of
   // a run, the game stays in the page out of sight, and mustn't be heard or take any keys.
   function isOnScreen() {
-    return root.getClientRects().length > 0;
+    return isInSight(root);
   }
 
   function playSound(name) {

@@ -18,7 +18,7 @@
 // on time and, every 200 ms, asks autoAction() whether a timeout, an
 // "oracles appear" or a next wave is due, and acts what it returns.
 
-import { escapeHtml, hydrateIcons } from "../ui.js";
+import { escapeHtml, hydrateIcons, isInSight } from "../ui.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
@@ -881,7 +881,7 @@ export function play(element, run, { over, done }) {
 
   // The keys 1 to 7 shoot the oracle with that number.
   function onKeyDown(event) {
-    if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.repeat || !isInSight(rootElement)) {
       return;
     }
     const target = event.target;

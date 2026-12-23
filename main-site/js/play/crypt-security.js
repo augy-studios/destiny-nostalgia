@@ -23,7 +23,7 @@ import { getSettings, onSettingsChange } from "../settings.js";
 import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
-import { escapeHtml, hydrateIcons } from "../ui.js";
+import { escapeHtml, hydrateIcons, isInSight } from "../ui.js";
 import {
   autoAction, BASEMENT, DARK, FUSE_GOALS, FUSE_HITS, FUSE_NAMES, LIGHT, MOVE_MILLISECONDS, PANEL_NAMES, viewFor, WINDOW_PANELS, WRONG_FUSE_LIMIT,
 } from "../games/crypt-security.js";
@@ -1707,7 +1707,7 @@ export function play(element, run, { over, done }) {
 
   // Whether the keyboard belongs to something else now: a text field, a shortcut or an open window.
   function isKeyForSomethingElse(event) {
-    if (event.ctrlKey || event.altKey || event.metaKey) {
+    if (!isInSight(root) || event.ctrlKey || event.altKey || event.metaKey) {
       return true;
     }
     if (document.querySelector(".modal-backdrop:not(.hidden)") !== null) {

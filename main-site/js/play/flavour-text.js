@@ -7,7 +7,7 @@
 // this file then exports the weapons game's own (rulesHtml, summaryHtml and
 // play), and js/play/flavour-text-armour.js builds the armour game's.
 
-import { escapeHtml, hydrateIcons } from "../ui.js";
+import { escapeHtml, hydrateIcons, isInSight } from "../ui.js";
 import { getSettings } from "../settings.js";
 import { turnSpeed } from "../engine/rules.js";
 import { boardHtml, marking, partsOf, showBoardPictures } from "../games/flavour-core.js";
@@ -235,7 +235,7 @@ export function makePlayScreen(config) {
     // Enter presses the big button, unless the player is typing somewhere,
     // a replay is on, or a dialog is open.
     function onKeyDown(event) {
-      if (event.key !== "Enter" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+      if (event.key !== "Enter" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !isInSight(element)) {
         return;
       }
       if (document.body.classList.contains("replaying") || document.querySelector(".modal-backdrop:not(.hidden)")) {

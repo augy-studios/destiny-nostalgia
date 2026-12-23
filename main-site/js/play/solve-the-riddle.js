@@ -15,7 +15,7 @@
 // Test hooks: data-act (go, walk, turn, place, light, take, shoot, done), data-n (who is shot),
 // data-area, data-node, data-room, data-symbol, data-status, data-hint, data-timer.
 
-import { hydrateIcons } from "../ui.js";
+import { hydrateIcons, isInSight } from "../ui.js";
 import { releasePictures, showPictures } from "../image-blob.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { createSoundPlayer } from "../sound.js";
@@ -1969,7 +1969,7 @@ export function play(element, run, { over, done }) {
 
   // Whether the keys belong to the game: the focus is in it, or nowhere, and no window is open.
   function isKeyForGame(event) {
-    if (view === null || event.ctrlKey || event.metaKey || event.altKey || document.body.classList.contains("modal-open")) {
+    if (view === null || !isInSight(root) || event.ctrlKey || event.metaKey || event.altKey || document.body.classList.contains("modal-open")) {
       return false;
     }
     const focused = document.activeElement;

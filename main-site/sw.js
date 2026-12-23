@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v141";
+const VERSION = "destinycorridors-v142";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -87,7 +87,7 @@ const PRIVATE_IMAGE_LIMIT = 100;
 const JOURNEY = "destinycorridors-journey-v1";
 
 // Everything else is deleted on activate, including the template's old
-// bare "destinycorridors-v1" cache (the shell cache is named differently).
+// bare "destinycorridors-v142" cache (the shell cache is named differently).
 const KEEP = new Set([SHELL, FONTS, IMAGES, PRIVATE_IMAGES, JOURNEY]);
 
 // Addresses the browser asks for. "/index.html" is absent because cleanUrls
@@ -290,7 +290,6 @@ const PRECACHE = [
   "/js/games/shuro-chi-rules.js",
   "/js/games/shuro-chi-view.js",
   "/js/games/shuro-chi.js",
-  "/js/games/the-vault-symbols.js",
   "/js/play/last-wish-symbols.js",
   "/js/play/shuro-chi-scene-effects.js",
   "/js/play/shuro-chi-scene-figures.js",

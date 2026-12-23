@@ -10,7 +10,7 @@
 // Enter locks the placement in, as in Flavour Text. The marker is drawn into
 // the board's own elements without redrawing the board, so a drag is smooth.
 
-import { escapeHtml, hydrateIcons } from "../ui.js";
+import { escapeHtml, hydrateIcons, isInSight } from "../ui.js";
 import { getSettings } from "../settings.js";
 import { turnSpeed } from "../engine/rules.js";
 import {
@@ -385,7 +385,7 @@ export function play(element, run, { over, done }) {
   // button, unless the player is on a button or link, a replay or a dialog is
   // open.
   function onKey(event) {
-    if (event.key !== "Enter" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+    if (event.key !== "Enter" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !isInSight(element)) {
       return;
     }
     if (document.body.classList.contains("replaying") || document.querySelector(".modal-backdrop:not(.hidden)")) {

@@ -9,7 +9,7 @@
 // then the API's list is merged in when it arrives (the saved copy can be
 // stale). If neither works the box takes any text.
 
-import { escapeHtml, hydrateIcons } from "../ui.js";
+import { escapeHtml, hydrateIcons, isInSight } from "../ui.js";
 import { call } from "../api.js";
 import { getSettings } from "../settings.js";
 import { turnSpeed } from "../engine/rules.js";
@@ -638,7 +638,7 @@ export function play(element, run, { over, done }) {
   // Enter anywhere on the page presses the Next picture button, unless the
   // player is typing, a replay or a dialog is open, or the button is hidden.
   function onKey(event) {
-    if (event.key !== "Enter" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+    if (event.key !== "Enter" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !isInSight(element)) {
       return;
     }
     if (document.body.classList.contains("replaying") || document.querySelector(".modal-backdrop:not(.hidden)")) {

@@ -136,6 +136,12 @@ export function toast(text, { kind = "info" } = {}) {
 // The stylesheets already asked for, so each is added to the page once.
 const stylesheetPromises = new Map();
 
+// Whether an element can be seen on the page now. A game you leave for another page of the
+// site stays in the document out of sight, and mustn't take any keys there.
+export function isInSight(element) {
+  return element.getClientRects().length > 0;
+}
+
 // Adds a stylesheet link to the page once. Resolves when it has loaded or
 // failed (the game still works unstyled), never rejects.
 export function ensureStylesheet(href) {

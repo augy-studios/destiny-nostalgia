@@ -8,7 +8,7 @@
 // are put on the page once and stay: the player (so the music carries on) and
 // the name boxes (so they keep their focus, and a phone its keyboard).
 
-import { escapeHtml, hydrateIcons } from "../ui.js";
+import { escapeHtml, hydrateIcons, isInSight } from "../ui.js";
 import { getSettings, onSettingsChange, saveSettings } from "../settings.js";
 import { turnSpeed } from "../engine/rules.js";
 import { shownIndex, showBoardPictures } from "../games/flavour-core.js";
@@ -1041,7 +1041,7 @@ export function play(element, run, { over, done }) {
   // Enter presses the big button and Space plays the music, unless the player
   // is typing or on a control of its own, a replay is on, or a dialog is open.
   function onKeyDown(event) {
-    if ((event.key !== "Enter" && event.key !== " ") || event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+    if ((event.key !== "Enter" && event.key !== " ") || event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !isInSight(element)) {
       return;
     }
     if (document.body.classList.contains("replaying") || document.querySelector(".modal-backdrop:not(.hidden)")) {

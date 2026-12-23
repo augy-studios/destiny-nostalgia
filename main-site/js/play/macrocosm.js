@@ -16,7 +16,7 @@
 //
 // Test hooks: data-act (go, centurion, lieutenant, take, send, shard, call, done; a press on the planet you hold puts it back), data-n, data-place, data-holding, data-status, data-timer, data-role.
 
-import { hydrateIcons } from "../ui.js";
+import { hydrateIcons, isInSight } from "../ui.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
@@ -1758,7 +1758,7 @@ export function play(element, run, { over, done }) {
 
   // Whether the keys belong to the game: the focus is in it, or nowhere, and no window is open.
   function isKeyForGame(event) {
-    if (view === null || event.ctrlKey || event.metaKey || event.altKey || document.body.classList.contains("modal-open")) {
+    if (view === null || !isInSight(root) || event.ctrlKey || event.metaKey || event.altKey || document.body.classList.contains("modal-open")) {
       return false;
     }
     const focused = document.activeElement;
