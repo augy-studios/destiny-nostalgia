@@ -879,8 +879,9 @@ const game = {
   blurb: "Hear 5 seconds of music, name the song and work out where it's from.",
   art: "/images/games/soundtrack.webp",
   // 2: the song's title is asked, and there is twice as long for a track.
-  rulesVersion: 2,
-  turnTargetMilliseconds: 60000,
+  // 3: where it plays is asked, and there is twice as long again.
+  rulesVersion: 3,
+  turnTargetMilliseconds: 120000,
   minTurnMilliseconds: 1000,
   turnName: "track",
 

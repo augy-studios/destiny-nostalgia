@@ -551,7 +551,7 @@ the player answers any of:
   beside it. That goes for all four, not just the right one: two wrong ones
   that clash would give themselves away.
 - At most three tracks from one release, unless there are too few others.
-- The speed meter reaches ×1.0 at 60 seconds. Undo is off, and the clock
+- The speed meter reaches ×1.0 at 2 minutes. Undo is off, and the clock
   stops while the answer is shown. It starts once the first clip has loaded,
   or after 8 seconds (`restartClock` in `js/engine/session.js`).
 - The game needs a connection, and at least 10 uploaded songs. Before that it
