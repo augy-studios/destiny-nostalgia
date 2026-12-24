@@ -29,20 +29,20 @@ import { roomDetail } from "./room-detail.js";
 import { rulesSectionsHtml } from "./rules-html.js";
 import { createPicture } from "./warpriest-picture.js";
 
-// The sounds and how loud each one plays (0 to 1) before the master volume. They are
-// files other games on the site already have, standing in for the raid's own.
-const SOUND_FOLDER = "/sounds";
+// The sounds and how loud each one plays (0 to 1) before the master volume. The files are
+// in sounds/warpriest, with where each came from in CREDITS.md there.
+const SOUND_FOLDER = "/sounds/warpriest";
 const SOUND_LEVELS = {
-  "verity/deposit": 0.5,
-  "verity/wrong": 0.6,
-  "verity/fuse": 0.6,
-  "verity/pickup": 0.6,
-  "verity/leave": 0.6,
-  "verity/tick": 0.5,
-  "verity/complete": 0.6,
-  "verity/activity-complete": 0.7,
-  "verity/wipe": 0.7,
-  "fishing/thunder-clap": 0.55,
+  deposit: 0.5,
+  wrong: 0.6,
+  fuse: 0.6,
+  pickup: 0.6,
+  leave: 0.6,
+  tick: 0.5,
+  complete: 0.6,
+  "activity-complete": 0.7,
+  wipe: 0.7,
+  blast: 0.55,
 };
 
 // How often the screen asks autoAction and refreshes the view.
@@ -651,7 +651,7 @@ export function play(element, run, { over, done }) {
         lastShotAt = performance.now();
       }
       if (action.k === "on" || action.k === "off" || action.k === "grab") {
-        player.play("verity/deposit");
+        player.play("deposit");
       }
     }
   }
@@ -835,16 +835,16 @@ export function play(element, run, { over, done }) {
   }
 
   const NEWS_SOUNDS = {
-    plateHeld: "verity/deposit",
-    readingFailed: "verity/wrong",
-    worthy: "verity/fuse",
-    claimerDropped: "verity/leave",
-    claimerTaken: "verity/pickup",
-    brandTaken: "verity/fuse",
-    oculus: "fishing/thunder-clap",
-    survived: "verity/complete",
-    defeated: "verity/activity-complete",
-    wiped: "verity/wipe",
+    plateHeld: "deposit",
+    readingFailed: "wrong",
+    worthy: "fuse",
+    claimerDropped: "leave",
+    claimerTaken: "pickup",
+    brandTaken: "fuse",
+    oculus: "blast",
+    survived: "complete",
+    defeated: "activity-complete",
+    wiped: "wipe",
   };
 
   // Says everything that is new since the last view.
@@ -902,7 +902,7 @@ export function play(element, run, { over, done }) {
     const second = Math.ceil(left / 1000);
     if (second >= 1 && second <= LOW_SECONDS && !saidSeconds.has(`tick ${second}`)) {
       saidSeconds.add(`tick ${second}`);
-      player.play("verity/tick");
+      player.play("tick");
     }
   }
 

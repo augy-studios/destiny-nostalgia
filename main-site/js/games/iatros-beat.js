@@ -6,10 +6,11 @@
 // four", and then it goes round again. On every "four" whoever stands on the ground is thrown
 // into the air.
 //
-// GUESSES (no guide gives these): how long a beat lasts. Players only write that the four squares
-// "fill rapidly". 760 ms is a slow heartbeat (79 beats a minute), slow enough to tap to on a phone.
+// A beat lasts one second, as timed from a recording of the fight (within 0.02 s). There the count
+// also rests for about four seconds after each "four". We leave that rest out, so that nobody
+// stands about waiting for the next "one".
 
-export const BEAT_MILLISECONDS = 760;
+export const BEAT_MILLISECONDS = 1000;
 export const BEATS_IN_COUNT = 4;
 export const COUNT_MILLISECONDS = BEAT_MILLISECONDS * BEATS_IN_COUNT;
 

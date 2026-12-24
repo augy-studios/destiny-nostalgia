@@ -1,27 +1,26 @@
 # The Vault sounds
 
-These are all stand-ins, at their final paths: copies of sounds the site already has, until
-clips from the Last Wish encounter are picked. Where each one comes from is written in the
-CREDITS.md of the folder it was copied from.
+These are Destiny 2 sounds (Bungie), and the site owner picked them by ear. They were cut from the
+recordings and sound packs below, trimmed, made mono and levelled to about -16 LUFS (peaks under
+-1.5 dBTP). Recordings with several plays of the same sound were laid over each other, so that
+the music under it drops away.
 
-| File | Plays when | Stand-in now |
+| File | Plays when | Where it was cut from |
 |---|---|---|
-| lock-start.mp3 | a round starts and the symbols light up | verity/fuse |
-| eye-spawn.mp3 | an Eye of Riven comes to a doorway | verity/ghost |
-| shot.mp3 | you shoot | the first 0.35 s of verity/pickup |
-| hit.mp3 | your shot lands | destinillion/tap |
-| taken-death.mp3 | an Eye or a knight you can see is beaten | oracles/shatter |
-| essence-pickup.mp3 | you pick up the Taken Essence | verity/pickup |
-| essence-stack.mp3 | each stack from x7 | verity/tick |
-| barrier.mp3 | one doorway seals and the next one opens | verity/leave |
-| knight-roar.mp3 | a Might of Riven sets off | verity/statue-change |
-| sword-in.mp3 | a sword goes into a plate | fishing/bank-thud |
-| sword-hold.mp3 | the last three seconds of a held sword | fishing/thunder-clap |
-| cleanse.mp3 | a plate is cleansed | verity/deposit |
-| essence-explosion.mp3 | the wrong essence blows up | oracles/marked-for-negation |
-| light-fades.mp3 | you go down | verity/respawn-restricted |
-| beam.mp3 | a round is won | verity/complete |
-| vault-open.mp3 | the third beam opens the vault | verity/activity-complete |
-| wipe.mp3 | the team is wiped | verity/wipe |
-
-The plan also has a quiet loop for the room (`ambience.mp3`). There's no stand-in for that one.
+| lock-start.mp3 | a round starts and the symbols light up | [Last Wish: The Vault](https://www.youtube.com/watch?v=3U_232zFOis) (Rudex The Invincible) |
+| eye-spawn.mp3 | an Eye of Riven comes to a doorway | [Taken sounds](https://www.youtube.com/watch?v=C6en9My3bwc) (Aegis Mind) |
+| shot.mp3 | you shoot | [Deep Stone Crypt: Crypt Security](https://www.youtube.com/watch?v=P82EtxkFnDk) (Rudex The Invincible) |
+| hit.mp3 | your shot lands | kept from before: see ../verity/CREDITS.md |
+| taken-death.mp3 | an Eye or a knight you can see is beaten | [Taken sounds](https://www.youtube.com/watch?v=C6en9My3bwc) (Aegis Mind) |
+| essence-pickup.mp3 | you pick up the Taken Essence | [Taken sounds](https://www.youtube.com/watch?v=C6en9My3bwc) (Aegis Mind) |
+| essence-stack.mp3 | each stack from x7 | kept from before: see ../verity/CREDITS.md |
+| barrier.mp3 | one doorway seals and the next one opens | [Taken sounds](https://www.youtube.com/watch?v=C6en9My3bwc) (Aegis Mind) |
+| knight-roar.mp3 | a Might of Riven sets off | [Taken sounds](https://www.youtube.com/watch?v=C6en9My3bwc) (Aegis Mind) |
+| sword-in.mp3 | a sword goes into a plate | a stand-in for now: see ../verity/CREDITS.md |
+| sword-hold.mp3 | the last three seconds of a held sword | [Taken sounds](https://www.youtube.com/watch?v=C6en9My3bwc) (Aegis Mind) |
+| cleanse.mp3 | a plate is cleansed | [Last Wish: The Vault](https://www.youtube.com/watch?v=3U_232zFOis) (Rudex The Invincible) |
+| essence-explosion.mp3 | the wrong essence blows up | [Taken sounds](https://www.youtube.com/watch?v=C6en9My3bwc) (Aegis Mind) |
+| light-fades.mp3 | you go down | [darkness-zone-respawn](https://www.zedge.net/notification-sounds/c55d90b1-def8-409a-a27d-2a83d1da7175) |
+| beam.mp3 | a round is won | "Watchtower" from the Destiny 2: Forsaken soundtrack, its last chord |
+| vault-open.mp3 | the third beam opens the vault | "Watchtower" from the Destiny 2: Forsaken soundtrack, from 3:42, which is what plays there in the raid |
+| wipe.mp3 | the team is wiped | [darkness-zone-respawn](https://www.zedge.net/notification-sounds/c55d90b1-def8-409a-a27d-2a83d1da7175) |

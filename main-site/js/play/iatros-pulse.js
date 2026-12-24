@@ -12,6 +12,8 @@
 //   sets the beat: the picture is moved to where the clicks really are heard.
 // - The squares, the bar and the flash are animations with a fixed start on the page's own
 //   timeline. The browser runs them by itself, even while the 3D room is busy.
+// The count is heard as the chimes of the real fight. Until they have loaded, or where a browser
+// can't open them, short tones made here take their place.
 // Without sound the page's frame clock (performance.now) sets the beat alone.
 
 import { isInSight } from "../ui.js";
@@ -36,6 +38,16 @@ const LONG_BUZZ_MILLISECONDS = 60;
 // The next four buzzes are handed over this long after the last of the four before them.
 const BUZZ_REST_MILLISECONDS = 120;
 const FLASH_MILLISECONDS = 220;
+// The chimes for one, two, three and FOUR, and how loud each is.
+const CHIMES = [
+  { file: "/sounds/iatros/count-one.mp3", level: 0.6 },
+  { file: "/sounds/iatros/count-two.mp3", level: 0.6 },
+  { file: "/sounds/iatros/count-three.mp3", level: 0.6 },
+  { file: "/sounds/iatros/count-four.mp3", level: 0.9 },
+];
+// A chime begins where it first gets this loud, as a share of its loudest moment. Browsers leave
+// more or less silence in front of an MP3, and the chime has to land on its beat.
+const ONSET_SHARE = 0.12;
 
 // The HTML of Diastole: four squares, the numeral and the bar that runs into its mark.
 export function countHtml() {
@@ -71,8 +83,12 @@ export function createPulse() {
   let readings = [];
   let nextClick = 0;
   let nextBuzz = 0;
-  // The tones that are planned and may still be to come.
+  // The tones and chimes that are planned and may still be to come.
   let planned = [];
+  // The opened chimes, each { buffer, onset } with the onset in seconds, or null.
+  let chimes = CHIMES.map(() => {
+    return null;
+  });
   let parts = null;
   // The element with the count, and whether it was out of sight at the last look.
   let host = null;
@@ -155,19 +171,65 @@ export function createPulse() {
     gain.connect(output);
     oscillator.start(at);
     oscillator.stop(at + seconds + 0.01);
-    planned.push({ oscillator, at });
-    oscillator.addEventListener("ended", () => {
+    remember(oscillator, at);
+  }
+
+  // Keeps a sound that is planned in the list until it has been heard.
+  function remember(source, at) {
+    planned.push({ source, at });
+    source.addEventListener("ended", () => {
       planned = planned.filter((other) => {
-        return other.oscillator !== oscillator;
+        return other.source !== source;
       });
     });
   }
 
+  // How far into a sound it first gets properly loud, in seconds.
+  function onsetOf(buffer) {
+    const samples = buffer.getChannelData(0);
+    let peak = 0;
+    for (const sample of samples) {
+      peak = Math.max(peak, Math.abs(sample));
+    }
+    const first = samples.findIndex((sample) => {
+      return Math.abs(sample) >= peak * ONSET_SHARE;
+    });
+    return Math.max(0, first) / buffer.sampleRate;
+  }
+
+  // Loads and opens the chimes. One that fails stays null, and its tone is heard instead.
+  function loadChimes() {
+    CHIMES.forEach(async ({ file }, index) => {
+      try {
+        const response = await fetch(file);
+        if (!response.ok) {
+          return;
+        }
+        const buffer = await context.decodeAudioData(await response.arrayBuffer());
+        chimes[index] = { buffer, onset: onsetOf(buffer) };
+      } catch {
+        chimes[index] = null;
+      }
+    });
+  }
+
+  // One chime whose front lands exactly at `at`, on the audio clock.
+  function chime({ buffer, onset }, level, at) {
+    const source = context.createBufferSource();
+    const gain = context.createGain();
+    source.buffer = buffer;
+    gain.gain.value = level;
+    source.connect(gain);
+    gain.connect(output);
+    source.start(at, onset);
+    remember(source, at);
+  }
+
   // Takes back the clicks that aren't heard yet.
   function dropPlannedClicks() {
-    for (const { oscillator, at } of planned) {
+    for (const { source, at } of planned) {
       if (at > context.currentTime) {
-        oscillator.stop();
+        source.stop();
       }
     }
     planned = [];
@@ -181,8 +243,13 @@ export function createPulse() {
     }
   }
 
-  // Three soft ticks, and a deep thud with a hard front on the four.
+  // The chime of the beat. Without it: three soft ticks, and a deep thud with a hard front on the four.
   function planClick(number, at) {
+    const place = number % beat.count;
+    if (chimes[place]) {
+      chime(chimes[place], CHIMES[place].level, at);
+      return;
+    }
     if (number % beat.count === beat.count - 1) {
       tone(at, { from: 170, to: 52, seconds: 0.26, level: 0.95, type: "sine" });
       tone(at, { from: 1250, to: 700, seconds: 0.03, level: 0.4, type: "triangle" });
@@ -391,6 +458,7 @@ export function createPulse() {
         output = context.createGain();
         output.gain.value = volume;
         output.connect(context.destination);
+        loadChimes();
       }
       if (context.state === "suspended") {
         context.resume().catch(() => {});

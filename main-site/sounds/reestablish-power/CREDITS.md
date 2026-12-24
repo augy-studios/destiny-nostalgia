@@ -1,24 +1,21 @@
 # Reestablish Power sounds
 
-These are all stand-ins, at their final paths: copies of the Verity sounds, until clips
-from the Spire of the Watcher dungeon are picked. Verity's are credited in ../verity/CREDITS.md
-(Destiny 2, Bungie, except `wrong` and `tick`, which come from Destinillion, and `leave`).
+These are Destiny 2 sounds (Bungie), and the site owner picked them by ear. They were cut from the
+recordings and sound packs below, trimmed, made mono and levelled to about -16 LUFS (peaks under
+-1.5 dBTP). Recordings with several plays of the same sound were laid over each other, so that
+the music under it drops away.
 
-| File | Plays when | Stand-in now (Verity's) |
+| File | Plays when | Where it was cut from |
 |---|---|---|
-| shot.mp3 | you shoot | the first 0.35 s of pickup |
-| pool.mp3 | a Minotaur falls where you stand and leaves its light | fuse |
-| charged.mp3 | you step into the light and become an Arctrician | pickup |
-| powered.mp3 | a node gets power | deposit |
-| opened.mp3 | a node you shot too early opens | statue-change |
-| shut.mp3 | it shuts again | wrong |
-| expired.mp3 | your Arctrician runs out | wrong |
-| tick.mp3 | the last five seconds of Arctrician | tick |
-| complete.mp3 | a circuit is complete | complete |
-| supplicants.mp3 | Supplicants are on their way | wrong, higher and three times |
-| blast.mp3 | they blow up on you | respawn-restricted |
-| hatch.mp3 | the last circuit is complete and the hatch opens | activity-complete |
-| late.mp3 | the time for the town is over | wipe |
-| refused.mp3 | a move is refused | wrong |
+| shot.mp3 | you shoot | [Deep Stone Crypt: Crypt Security](https://www.youtube.com/watch?v=P82EtxkFnDk) (Rudex The Invincible) |
+| pool.mp3 | a Minotaur falls where you stand and leaves its light | [Vex sounds](https://www.youtube.com/watch?v=bHK3Xe-zN-g) (Aegis Mind) |
+| charged.mp3 | you step into the light and become an Arctrician | [Spire of the Watcher: entrance](https://www.youtube.com/watch?v=qjecO8D1u7I) (Esoterickk), without the boom at its start |
+| powered.mp3 | a node gets power | [Spire of the Watcher: entrance](https://www.youtube.com/watch?v=qjecO8D1u7I) (Esoterickk), only the hum of the node |
+| tick.mp3 | the last five seconds of Arctrician | kept from before: see ../verity/CREDITS.md |
+| complete.mp3 | a circuit is complete | [Vex sounds](https://www.youtube.com/watch?v=bHK3Xe-zN-g) (Aegis Mind) |
+| supplicants.mp3 | Supplicants are on their way | [Vex sounds](https://www.youtube.com/watch?v=bHK3Xe-zN-g) (Aegis Mind) |
+| blast.mp3 | they blow up on you | [Vex sounds](https://www.youtube.com/watch?v=bHK3Xe-zN-g) (Aegis Mind) |
+| hatch.mp3 | the last circuit is complete and the hatch opens | [Vex sounds](https://www.youtube.com/watch?v=bHK3Xe-zN-g) (Aegis Mind) |
+| refused.mp3 | a move is refused | kept from before: see ../verity/CREDITS.md |
 
-Still to find: the hum of a lit cable, the wind on Mars and the dungeon's music.
+The owner wants no sound for: opened, shut, expired, late.

@@ -38,7 +38,6 @@ const THREE_URL = "/vendor/three/three.site.r187b.min.js";
 const SOUND_FOLDER = "/sounds/shuro-chi";
 const SOUND_LEVELS = {
   shot: 0.35,
-  crystal: 0.6,
   beam: 0.55,
   shield: 0.65,
   stand: 0.5,
@@ -662,8 +661,6 @@ export function play(element, run, { over, done }) {
     }
     if (action.k === "shoot" || action.k === "phalanx") {
       playSound("shot");
-    } else if (action.k === "prism") {
-      playSound("crystal");
     } else if (action.k === "beam") {
       playSound("beam");
     } else if (action.k === "step") {

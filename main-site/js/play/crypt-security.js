@@ -36,9 +36,6 @@ const THREE_URL = "/vendor/three/three.site.r187b.min.js";
 // The sounds and how loud each one plays (0 to 1) before the master volume.
 const SOUND_FOLDER = "/sounds/crypt-security";
 const SOUND_LEVELS = {
-  "augment-pickup": 0.6,
-  "terminal-put": 0.55,
-  "keypad-right": 0.6,
   "keypad-wrong": 0.65,
   "fire-loop": 0.4,
   "shields-down": 0.6,
@@ -885,7 +882,6 @@ export function play(element, run, { over, done }) {
     }
     if (before.place === view.place && before.phase !== "break" && before.hand !== view.hand) {
       if (view.hand !== null) {
-        player.play("augment-pickup");
         if (before.room !== null && before.room.hasVandal) {
           player.play("vandal-dead");
           say("He's down, and you've got Scanner.");
@@ -893,7 +889,6 @@ export function play(element, run, { over, done }) {
           say(`You've got ${AUGMENT_NAMES[view.hand]}.`);
         }
       } else if (view.phase !== "break" && view.phase !== "done") {
-        player.play("terminal-put");
         say(`${AUGMENT_NAMES[before.hand]}'s in the terminal.`);
       }
     }
@@ -968,7 +963,6 @@ export function play(element, run, { over, done }) {
       view.basement.panels.forEach((panel, index) => {
         const earlier = before.basement.panels[index];
         if (panel.isDone && !earlier.isDone) {
-          player.play("keypad-right");
           if (view.phase === "scan") {
             say(`${PANEL_NAMES[index]} was right.`);
           }

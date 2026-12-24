@@ -38,7 +38,6 @@ const SOUND_FOLDER = "/sounds/iatros";
 const SOUND_LEVELS = {
   shot: 0.25,
   take: 0.55,
-  poured: 0.6,
   crystal: 0.6,
   buff: 0.6,
   formed: 0.6,
@@ -55,7 +54,6 @@ const SOUND_LEVELS = {
 };
 // The sound of each event. Those left out make none of their own.
 const EVENT_SOUNDS = {
-  poured: "poured",
   started: "crystal",
   buff: "buff",
   formed: "formed",

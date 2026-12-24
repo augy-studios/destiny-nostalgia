@@ -110,13 +110,22 @@ standard.dispose();
 // Oracles, Verity and the raid and dungeon games: every sound a play screen names has its file, every file
 // in the folder is used, and the service worker precaches each one.
 const serviceWorker = readFileSync(new URL("../main-site/sw.js", import.meta.url), "utf8");
-for (const game of ["oracles", "verity", "macrocosm", "the-vault", "crypt-security", "solve-the-riddle", "hexahedron", "shuro-chi", "iatros", "reestablish-power"]) {
+for (const game of ["oracles", "verity", "macrocosm", "the-vault", "crypt-security", "solve-the-riddle", "hexahedron", "shuro-chi", "warpriest", "iatros", "reestablish-power"]) {
   const screen = readFileSync(new URL(`../main-site/js/play/${game}.js`, import.meta.url), "utf8");
   const block = screen.slice(screen.indexOf("const SOUND_LEVELS = {"), screen.indexOf("};", screen.indexOf("const SOUND_LEVELS = {")));
   const names = Array.from(block.matchAll(/^\s+"?([a-zA-Z0-9-]+)"?:/gm), (match) => {
     return match[1];
   });
   assert.ok(names.length > 5, `${game} names its sounds`);
+  if (game === "iatros") {
+    // The chimes of the count are named in the count's own file.
+    const pulse = readFileSync(new URL("../main-site/js/play/iatros-pulse.js", import.meta.url), "utf8");
+    const chimes = Array.from(pulse.matchAll(/"\/sounds\/iatros\/([a-z-]+)\.mp3"/g), (match) => {
+      return match[1];
+    });
+    assert.equal(chimes.length, 4, "the count of four has four chimes");
+    names.push(...chimes);
+  }
   const delivered = readdirSync(new URL(`../main-site/sounds/${game}/`, import.meta.url)).filter((file) => {
     return file.endsWith(".mp3");
   });
@@ -127,18 +136,6 @@ for (const game of ["oracles", "verity", "macrocosm", "the-vault", "crypt-securi
     assert.ok(names.includes(file.replace(/\.mp3$/, "")), `${game}/${file} is used`);
     assert.ok(serviceWorker.includes(`"/sounds/${game}/${file}"`), `${game}/${file} is precached`);
   }
-}
-
-// Warpriest borrows its sounds from other games until it has its own.
-const warpriestScreen = readFileSync(new URL("../main-site/js/play/warpriest.js", import.meta.url), "utf8");
-const warpriestStart = warpriestScreen.indexOf("const SOUND_LEVELS = {");
-const borrowedSounds = Array.from(warpriestScreen.slice(warpriestStart, warpriestScreen.indexOf("};", warpriestStart)).matchAll(/^\s+"([a-z0-9/-]+)":/gm), (match) => {
-  return match[1];
-});
-assert.ok(borrowedSounds.length > 5, "warpriest names its sounds");
-for (const name of borrowedSounds) {
-  assert.ok(existsSync(new URL(`../main-site/sounds/${name}.mp3`, import.meta.url)), `warpriest: ${name}.mp3 delivered`);
-  assert.ok(serviceWorker.includes(`"/sounds/${name}.mp3"`), `warpriest: ${name}.mp3 is precached`);
 }
 
 // Destinillion's music and flight hum, with a fake Web Audio.

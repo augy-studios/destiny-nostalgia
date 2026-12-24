@@ -345,7 +345,8 @@ hang over four triangles; Light belongs on the left, Dark on the right, and each
   styles are `css/macrocosm.css`. The 3D room is `js/play/macrocosm-scene.js`
   (`createRoom(host, options)`) and its helpers; without WebGL the panel plays the whole game.
 - Test hooks: `data-act`, `data-n`, `data-place`, `data-holding`, `data-status`, `data-timer`, `data-role`.
-- Server check: `api/_lib/verify-macrocosm.js`. The sounds are stand-ins from Verity until this encounter's own are picked (`sounds/macrocosm/CREDITS.md`).
+- Server check: `api/_lib/verify-macrocosm.js`. Where its
+  sounds come from is in `sounds/macrocosm/CREDITS.md`.
 
 ## The Vault
 
@@ -368,8 +369,8 @@ Id `the-vault`, seed code `TV`. The fourth encounter of the raid Last Wish, in t
 - Test hooks: `data-act`, `data-status`, `data-timer`, `data-essence`, `data-stacks`, `data-place-now`,
   `data-lock`, `data-radar`, `data-tile`.
 - How finely the room is drawn follows the graphics quality in Settings, through `js/play/room-detail.js`.
-- Server check: `api/_lib/verify-the-vault.js`. The sounds are stand-ins until this encounter's own are picked
-  (`sounds/the-vault/CREDITS.md`).
+- Server check: `api/_lib/verify-the-vault.js`. Where its
+  sounds come from is in `sounds/the-vault/CREDITS.md`.
 
 ## Crypt Security
 
@@ -395,7 +396,7 @@ everything is modelled, painted and written here.
   (a still map, shown while the 3D loads or without WebGL) and `css/crypt-security.css`. Test hooks: `data-act`,
   `data-n`, `data-a`, `data-phase`, `data-place`, `data-status`, `data-hint`, `data-timer`, `data-sees`,
   `data-hand`, `data-lamp`.
-- Its sounds are stand-ins made from sounds the site already has (`sounds/crypt-security/CREDITS.md`).
+- Where its sounds come from is in `sounds/crypt-security/CREDITS.md`.
 - Server checks: `api/_lib/verify-crypt-security.js` (stamps, quick-fire moves, no co-op log, no `bot` action).
 
 ## Solve the Riddle
@@ -416,8 +417,8 @@ the second truth and three for the third.
   top. Everything in them is modelled and painted in code; without WebGL the panel plays the whole game.
 - Test hooks: `data-act`, `data-n`, `data-area`, `data-node`, `data-room`, `data-symbol`, `data-status`, `data-hint`,
   `data-timer`.
-- Server check: `api/_lib/verify-solve-the-riddle.js`. The sounds are stand-ins until this encounter's own are picked
-  (`sounds/solve-the-riddle/CREDITS.md`).
+- Server check: `api/_lib/verify-solve-the-riddle.js`. Where its
+  sounds come from is in `sounds/solve-the-riddle/CREDITS.md`.
 
 ## Hexahedron
 
@@ -434,8 +435,8 @@ Centurion Echoes, seven rounds without a break.
   styles are `css/hexahedron.css`. The 3D room is `js/play/hexahedron-scene.js` (`createRoom(host, options)`)
   and its helpers; without WebGL the panel plays the whole game.
 - Test hooks: `data-act`, `data-n`, `data-place`, `data-wall`, `data-motes`, `data-status`, `data-timer`.
-- Server check: `api/_lib/verify-hexahedron.js`. The sounds are stand-ins from Verity until this encounter's
-  own are picked (`sounds/hexahedron/CREDITS.md`).
+- Server check: `api/_lib/verify-hexahedron.js`. Where its
+  sounds come from is in `sounds/hexahedron/CREDITS.md`.
 
 ## Shuro Chi
 
@@ -457,8 +458,8 @@ song as its timer.
   top. Everything in them is modelled and painted in code; without WebGL the panel plays the whole game.
 - Test hooks: `data-act`, `data-n`, `data-prism`, `data-plate`, `data-guardian`, `data-status`, `data-hint`,
   `data-timer`, `data-disc`, `data-phase`, `data-floor`.
-- Server check: `checkShuroChiRun` in `api/_lib/verify-shuro-chi.js`. The sounds are stand-ins until this encounter's own are
-  picked (`sounds/shuro-chi/CREDITS.md`).
+- Server check: `checkShuroChiRun` in `api/_lib/verify-shuro-chi.js`. Where its
+  sounds come from is in `sounds/shuro-chi/CREDITS.md`.
 
 ## Warpriest
 
@@ -483,6 +484,7 @@ is modelled, painted and written here.
   `data-sees`, `data-side`, `data-spent`.
 - Its sounds are files Verity and Fishing already have (`SOUND_LEVELS`), standing in for the raid's own.
 - Server checks: `api/_lib/verify-warpriest.js` (stamps, quick-fire moves, no co-op log, no `bot` action).
+- Where its sounds come from is in `sounds/warpriest/CREDITS.md`.
 
 ## Iatros
 
@@ -492,17 +494,17 @@ Id `iatros`, seed code `IT`. The last fight of The Desert Perpetual, in three ro
   gives Absolute Temporality, three cubes shot on the four make platforms, jumps on the beat lead to a white cube,
   and three held cubes open Iatros up.
 - What's from the raid and what's our own choice is at the top of `js/games/iatros-ops.js`. The length of a beat
-  is `BEAT_MILLISECONDS` in `js/games/iatros-beat.js`. It's a guess until somebody times it from footage.
+  is `BEAT_MILLISECONDS` in `js/games/iatros-beat.js`, timed from a recording of the fight.
 - The screen is `js/play/iatros.js` with `css/iatros.css`. It draws only `viewFor`. `js/play/iatros-pulse.js` runs the
-  count (audio clock with clicks on, the page's clock without), `js/play/iatros-lag.js` is the lag test,
+  count with its four chimes (audio clock with sound on, the page's clock without), `js/play/iatros-lag.js` is the lag test,
   `js/play/iatros-jobs.js` picks the big buttons and `js/play/iatros-words.js` has the texts.
 - Presses on the beat are stamped with the time the browser gave them, not the time the code ran.
 - The 3D room is `js/play/iatros-scene.js` (`createRoom(host, options)`) and its helpers, listed at its top.
   Everything in it is modelled and painted in code; without WebGL the panel plays the whole game.
 - Test hooks: `data-act`, `data-n`, `data-area`, `data-lane`, `data-room`, `data-status`, `data-hint`, `data-timer`,
   `data-beat`.
-- Server check: `api/_lib/verify-iatros.js`. The sounds are stand-ins until this encounter's own are picked
-  (`sounds/iatros/CREDITS.md`).
+- Server check: `api/_lib/verify-iatros.js`. Where its
+  sounds come from is in `sounds/iatros/CREDITS.md`.
 
 ## Reestablish Power
 
@@ -518,8 +520,8 @@ six Arc nodes, in any order. Co-op for up to 4, with bots in empty seats.
 - The 3D town is `js/play/reestablish-power-scene.js` (`createRoom(host, options)`) and its helpers, listed at its
   top. Everything in it is modelled and painted in code; without WebGL the panel plays the whole game.
 - Test hooks: `data-act`, `data-n`, `data-spot`, `data-node`, `data-circuit`, `data-status`, `data-hint`, `data-timer`.
-- Server check: `api/_lib/verify-reestablish-power.js`. The sounds are stand-ins until this encounter's own are picked
-  (`sounds/reestablish-power/CREDITS.md`).
+- Server check: `api/_lib/verify-reestablish-power.js`. Where its
+  sounds come from is in `sounds/reestablish-power/CREDITS.md`.
 
 ## Co-op party games
 

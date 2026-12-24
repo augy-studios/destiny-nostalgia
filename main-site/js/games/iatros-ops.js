@@ -11,16 +11,16 @@
 // Six Time's Burden Minotaurs drop Chronons, all  | Hits, which area each comes up in, 75 s to
 // of one colour. You carry one at a time.         | get it done. Alone you play for six, so you
 //                                                 | can carry three.
-// Jump through the ring to pour them in. Six fill | 60 s of sand, 10 s a Chronon.
+// Jump through the ring to pour them in. Six fill | 78 s of sand, 13 s a Chronon.
 // the hourglass and a crystal shows below it.     |
 // Shooting it starts Diastole for everybody.      |
 // The ring's colour says which plate lights up:   | Each of the three plates once a game.
 // white upper, blue middle, red lower.            |
-// The climber takes Absolute Temporality from it, | It lasts 2:30, and there is a minute to
+// The climber takes Absolute Temporality from it, | It lasts 3:20, and there is a minute to
 // which counts down (1:17 is the most we've seen).| get to the plate.
-// A count of four. On four everybody on the ground| The length of a beat (iatros-beat.js) and
-// is thrown into the air.                         | how long you stay up. You can jump on from the
-//                                                 | air, but not take hold of the cube.
+// A count of four, a second a beat. On four       | No rest between two counts, and how long you
+// everybody on the ground is thrown into the air. | stay up. You can jump on from the air, but not
+//                                                 | take hold of the cube.
 // The builders shoot the bottom cubes together on | The windows. "Early" and "late" still break
 // four, then the middle, then the top ones. Bad   | the cube but cost 4 s of sand; a miss costs
 // timing drains the hourglass.                    | 10 s and breaks nothing. In a party a pillar

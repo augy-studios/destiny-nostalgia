@@ -1,18 +1,19 @@
 # Macrocosm sounds
 
-These are all stand-ins, at their final paths: copies of the Verity sounds, until clips
-from the Macrocosm encounter are picked. Verity's are credited in ../verity/CREDITS.md
-(Destiny 2, Bungie, except `wrong` and `tick`, which come from Destinillion).
+These are Destiny 2 sounds (Bungie), and the site owner picked them by ear. They were cut from the
+recordings and sound packs below, trimmed, made mono and levelled to about -16 LUFS (peaks under
+-1.5 dBTP). Recordings with several plays of the same sound were laid over each other, so that
+the music under it drops away.
 
-| File | Plays when | Stand-in now (Verity's) |
+| File | Plays when | Where it was cut from |
 |---|---|---|
-| shot.mp3 | you shoot a Centurion or a Lieutenant | the first 0.35 s of pickup |
-| reveal.mp3 | Planetary Insight shows a triangle's planets | fuse |
-| pickup.mp3 | you pick up a planet or call out | pickup |
-| deposit.mp3 | you send a planet or put it back | deposit |
-| shift.mp3 | the planets move | statue-change |
-| wipe.mp3 | the planets collide | wipe |
-| complete.mp3 | the planets line up at the end of a round | complete |
-| activity-complete.mp3 | they line up in the last round | activity-complete |
-| wrong.mp3 | a move is refused | wrong |
-| tick.mp3 | the last ten seconds | tick |
+| shot.mp3 | you shoot a Centurion or a Lieutenant | [Root of Nightmares: Macrocosm](https://www.youtube.com/watch?v=qz7zD4Ayac8) (Rudex The Invincible) |
+| reveal.mp3 | Planetary Insight shows a triangle's planets | [Root of Nightmares: Macrocosm](https://www.youtube.com/watch?v=qz7zD4Ayac8) (Rudex The Invincible) |
+| pickup.mp3 | you pick up a planet or call out | [Root of Nightmares: Macrocosm](https://www.youtube.com/watch?v=qz7zD4Ayac8) (Rudex The Invincible) |
+| deposit.mp3 | you send a planet or put it back | [Root of Nightmares: Macrocosm](https://www.youtube.com/watch?v=qz7zD4Ayac8) (Rudex The Invincible) |
+| shift.mp3 | the planets move | [Root of Nightmares: Macrocosm](https://www.youtube.com/watch?v=qz7zD4Ayac8) (Rudex The Invincible) |
+| wipe.mp3 | the planets collide | the Vault of Glass wipe in ../oracles (team-wipe.mp3), slowed until it rings on a B3 |
+| complete.mp3 | the planets line up at the end of a round | [Root of Nightmares: Macrocosm](https://www.youtube.com/watch?v=qz7zD4Ayac8) (Rudex The Invincible) |
+| activity-complete.mp3 | they line up in the last round | [Root of Nightmares: Macrocosm](https://www.youtube.com/watch?v=qz7zD4Ayac8) (Rudex The Invincible) |
+| wrong.mp3 | a move is refused | kept from before: see ../verity/CREDITS.md |
+| tick.mp3 | the last ten seconds | kept from before: see ../verity/CREDITS.md |

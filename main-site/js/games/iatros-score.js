@@ -9,9 +9,9 @@ const BEAT_POINTS = 400;
 const CLIMB_POINTS = 250;
 const SAND_POINTS = 150;
 const DAMAGE_POINTS = 200;
-const FAST_CLIMB_MILLISECONDS = 6000;
-const SLOW_CLIMB_MILLISECONDS = 24000;
-const FULL_SAND_MILLISECONDS = 26000;
+const FAST_CLIMB_MILLISECONDS = 8000;
+const SLOW_CLIMB_MILLISECONDS = 32000;
+const FULL_SAND_MILLISECONDS = 34000;
 // A shot counts as much as this many jumps, and each missed volley takes a quarter off it.
 const SHOT_WEIGHT = 3;
 const MISS_COST = 250;

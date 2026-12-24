@@ -172,7 +172,7 @@ const iatros = {
   title: "Iatros",
   blurb: "Count to four, shoot on the beat and climb to the cube before the hourglass runs dry.",
   art: "/images/games/iatros.webp",
-  rulesVersion: 1,
+  rulesVersion: 2,
   turnTargetMilliseconds: 75000,
   minTurnMilliseconds: 0,
   turnName: "round",

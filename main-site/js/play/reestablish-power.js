@@ -32,15 +32,11 @@ const SOUND_LEVELS = {
   shot: 0.3,
   charged: 0.7,
   powered: 0.65,
-  opened: 0.5,
-  shut: 0.55,
-  expired: 0.5,
   complete: 0.75,
   supplicants: 0.6,
   blast: 0.6,
   pool: 0.55,
   tick: 0.4,
-  late: 0.7,
   hatch: 0.8,
   refused: 0.45,
 };
@@ -57,6 +53,8 @@ const LOW_SECONDS = 8;
 const TICKING_SECONDS = 5;
 // A screen reader hears how much Arctrician is left only at these moments.
 const SPOKEN_SECONDS = [15, 8, 3];
+// A node you shot is heard this long after the shot.
+const POWERED_AFTER_SHOT_MILLISECONDS = 60;
 // The clock of the whole run counts up, and turns into a warning for its last minutes.
 const LATE_MILLISECONDS = 120000;
 // How much a message matters. A smaller one never takes the place of a bigger one.
@@ -944,7 +942,14 @@ export function play(element, run, { over, done }) {
         continue;
       }
       if (told.sound !== undefined) {
-        playSound(told.sound);
+        if (told.sound === "powered" && event.seat === view.you && !isWatching()) {
+          // Your own shot is heard first, and the node lights up right behind it.
+          window.setTimeout(() => {
+            playSound("powered");
+          }, POWERED_AFTER_SHOT_MILLISECONDS);
+        } else {
+          playSound(told.sound);
+        }
       }
       if (told.text !== "") {
         // What matters less gives way, so that the line stays short.
@@ -984,7 +989,7 @@ export function play(element, run, { over, done }) {
     }
     if (event.kind === "expired") {
       if (isMine) {
-        return { text: "Your Arctrician's run out. What you've lit stays lit.", sound: "expired", rank: news };
+        return { text: "Your Arctrician's run out. What you've lit stays lit.", rank: news };
       }
       return null;
     }
@@ -993,10 +998,10 @@ export function play(element, run, { over, done }) {
       return { text: `Power! ${name} has ${powered} of ${count}.`, sound: "powered", rank: news };
     }
     if (event.kind === "opened" && isMine) {
-      return { text: "Too early. The one before it has no power yet.", sound: "opened", rank: news };
+      return { text: "Too early. The one before it has no power yet.", rank: news };
     }
     if (event.kind === "shut" && isMine) {
-      return { text: "It's shut again. That's 100 points off this circuit.", sound: "shut", rank: news };
+      return { text: "It's shut again. That's 100 points off this circuit.", rank: news };
     }
     return tellBigEvent(event, isMine, who);
   }
@@ -1028,7 +1033,7 @@ export function play(element, run, { over, done }) {
       return { text: "All Arc node circuits completed! The hatch is opening.", sound: "hatch", rank: RANKS.danger };
     }
     if (event.kind === "late") {
-      return { text: "Time's up! You keep everything you scored.", sound: "late", rank: RANKS.danger };
+      return { text: "Time's up! You keep everything you scored.", rank: RANKS.danger };
     }
     return null;
   }

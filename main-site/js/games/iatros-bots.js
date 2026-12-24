@@ -18,8 +18,8 @@ export const PATIENCE_MILLISECONDS = 18000;
 export const CRYSTAL_WAIT_MILLISECONDS = 12000;
 // A bot runner keeps its Chronon until the sand is down to this, or Iatros is open. One that
 // runs along with a person only helps out when it gets tight.
-const POUR_BELOW_MILLISECONDS = 40000;
-const HELP_BELOW_MILLISECONDS = 25000;
+const POUR_BELOW_MILLISECONDS = 52000;
+const HELP_BELOW_MILLISECONDS = 32000;
 // Between two shots at a Minotaur or at Iatros.
 const BOT_SHOT_MILLISECONDS = 540;
 const LAZY_ONE_IN = 3;

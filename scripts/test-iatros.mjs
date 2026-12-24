@@ -1229,8 +1229,9 @@ check("a view is the same whatever the things are that you can't know", () => {
     }
   }
   assert.ok(compared > 1500);
+  // "grab" shows only for a blink in these few games, and is checked by itself further up.
   for (const hint of HINT_CODES) {
-    assert.ok(hints.has(hint) || ["waitMinotaur", "waitTeam", "holding", "waitPlate", "waitBuilders", "waitClimb", "waitLand", "back"].includes(hint), `never saw "${hint}"`);
+    assert.ok(hints.has(hint) || ["grab", "waitMinotaur", "waitTeam", "holding", "waitPlate", "waitBuilders", "waitClimb", "waitLand", "back"].includes(hint), `never saw "${hint}"`);
   }
   const text = JSON.stringify(climbUntil(started(4), "buff").view());
   for (const secret of ["fixed", "botSeed", "lanes", "later", "marks"]) {
