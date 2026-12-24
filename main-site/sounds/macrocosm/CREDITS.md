@@ -12,7 +12,7 @@ the music under it drops away.
 | pickup.mp3 | you pick up a planet or call out | [Root of Nightmares: Macrocosm](https://www.youtube.com/watch?v=qz7zD4Ayac8) (Rudex The Invincible) |
 | deposit.mp3 | you send a planet or put it back | [Root of Nightmares: Macrocosm](https://www.youtube.com/watch?v=qz7zD4Ayac8) (Rudex The Invincible) |
 | shift.mp3 | the planets move | [Root of Nightmares: Macrocosm](https://www.youtube.com/watch?v=qz7zD4Ayac8) (Rudex The Invincible) |
-| wipe.mp3 | the planets collide | the Vault of Glass wipe in ../oracles (team-wipe.mp3), slowed until it rings on a B3 |
+| wipe.mp3 | the planets collide | a copy of the Vault of Glass wipe, ../oracles/team-wipe.mp3 (see the CREDITS.md there) |
 | complete.mp3 | the planets line up at the end of a round | [Root of Nightmares: Macrocosm](https://www.youtube.com/watch?v=qz7zD4Ayac8) (Rudex The Invincible) |
 | activity-complete.mp3 | they line up in the last round | [Root of Nightmares: Macrocosm](https://www.youtube.com/watch?v=qz7zD4Ayac8) (Rudex The Invincible) |
 | wrong.mp3 | a move is refused | kept from before: see ../verity/CREDITS.md |

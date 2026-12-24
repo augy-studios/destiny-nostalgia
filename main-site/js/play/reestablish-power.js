@@ -30,7 +30,6 @@ import { rulesSectionsHtml } from "./rules-html.js";
 const SOUND_FOLDER = "/sounds/reestablish-power";
 const SOUND_LEVELS = {
   shot: 0.3,
-  charged: 0.7,
   powered: 0.65,
   complete: 0.75,
   supplicants: 0.6,
@@ -983,7 +982,7 @@ export function play(element, run, { over, done }) {
     }
     if (event.kind === "charged") {
       if (isMine) {
-        return { text: "You're an Arctrician! Go, go, go!", sound: "charged", rank: news };
+        return { text: "You're an Arctrician! Go, go, go!", rank: news };
       }
       return { text: `${who} got Arctrician.`, rank: RANKS.small };
     }

@@ -21,6 +21,6 @@ the music under it drops away.
 | cleanse.mp3 | a plate is cleansed | [Last Wish: The Vault](https://www.youtube.com/watch?v=3U_232zFOis) (Rudex The Invincible) |
 | essence-explosion.mp3 | the wrong essence blows up | [Taken sounds](https://www.youtube.com/watch?v=C6en9My3bwc) (Aegis Mind) |
 | light-fades.mp3 | you go down | [darkness-zone-respawn](https://www.zedge.net/notification-sounds/c55d90b1-def8-409a-a27d-2a83d1da7175) |
-| beam.mp3 | a round is won | "Watchtower" from the Destiny 2: Forsaken soundtrack, its last chord |
-| vault-open.mp3 | the third beam opens the vault | "Watchtower" from the Destiny 2: Forsaken soundtrack, from 3:42, which is what plays there in the raid |
+| beam.mp3 | a round is won | "Watchtower" from the Destiny 2: Forsaken soundtrack, the chord before the last one |
+| vault-open.mp3 | the third beam opens the vault | "Watchtower" from the Destiny 2: Forsaken soundtrack, 3:44 to 3:54, fading to nothing |
 | wipe.mp3 | the team is wiped | [darkness-zone-respawn](https://www.zedge.net/notification-sounds/c55d90b1-def8-409a-a27d-2a83d1da7175) |

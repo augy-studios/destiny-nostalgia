@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v150";
+const VERSION = "destinycorridors-v151";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -853,7 +853,6 @@ const PRECACHE = [
   "/sounds/iatros/won.mp3",
   "/sounds/iatros/wrong.mp3",
   "/sounds/reestablish-power/blast.mp3",
-  "/sounds/reestablish-power/charged.mp3",
   "/sounds/reestablish-power/complete.mp3",
   "/sounds/reestablish-power/hatch.mp3",
   "/sounds/reestablish-power/pool.mp3",
