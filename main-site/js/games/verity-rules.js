@@ -141,7 +141,8 @@ export function validAction(state, action) {
   if (!Number.isInteger(action.g) || !state.humans.includes(action.g)) {
     return false;
   }
-  if (action.k !== "w") {
+  // The host's own quick move must never keep somebody who left in their place.
+  if (action.k !== "w" && action.k !== "bot") {
     const lastTime = state.lastMoveAt[action.g];
     if (lastTime !== null && action.t - lastTime < MIN_ACTION_GAP_MILLISECONDS) {
       return false;

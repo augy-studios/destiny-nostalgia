@@ -833,6 +833,30 @@ if (existsSync(verityPath)) {
       core.destroy();
     });
   }
+  // Every game played together: a guest who leaves in the same moment as the host's own move.
+  const { GAMES } = await import("../main-site/js/games/index.js");
+  for (const definition of GAMES) {
+    if (!definition.coop || typeof definition.coop.leaveAction !== "function") {
+      continue;
+    }
+    await check(`${definition.id}: a leaver becomes a bot right after a move of the host`, () => {
+      let time = 0;
+      const clock = () => {
+        return time;
+      };
+      const session = new GameSession(definition, newSeed(definition.code), definition.coop.contextFor(["Host", "Guest"]), { clock });
+      const players = [{ pid: "host", name: "Host", host: true }, { pid: "guest", name: "Guest", host: false }];
+      const core = createCoopHost({
+        definition, session, players, me: "host", tag: "tag", now: clock, autoAction: definition.autoAction, sendToPlayer() {}, broadcast() {},
+      });
+      core.localIntent({ k: "go" });
+      assert.equal(session.state.humans.includes(1), true);
+      time += 5;
+      assert.equal(core.playerLeft("guest"), 1);
+      assert.equal(session.state.humans.includes(1), false);
+      core.destroy();
+    });
+  }
 } else {
   console.log("note Verity is not built yet: the real-game co-op checks were skipped");
 }

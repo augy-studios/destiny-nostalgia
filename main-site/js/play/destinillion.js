@@ -1186,7 +1186,10 @@ export function play(element, run, callbacks) {
         </div>
         ${partyTimeHtml}
         <p class="dn-distance"><span class="dn-distance-label">Distance</span> <strong class="dn-distance-value">0</strong> <span class="dn-distance-unit">${DISTANCE_UNIT}</span></p>
-        <div class="dn-sound"></div>
+        <div class="dn-sound">
+          <button class="btn dn-sound-button" type="button" aria-label="Sound and music" title="Sound and music" aria-expanded="false" aria-controls="${headingId}Sound"><span class="dn-sound-icon"></span></button>
+          <div class="dn-sound-panel" id="${headingId}Sound"></div>
+        </div>
       </div>
       <div class="dn-main">
         <div class="dn-journey">
@@ -1365,7 +1368,49 @@ export function play(element, run, callbacks) {
   }
   const soundToggle = createSoundToggle({ hasVolume: true });
   const musicToggle = createSoundToggle({ hasVolume: true, isMusic: true });
-  soundElement.append(soundToggle.element, musicToggle.element);
+  soundElement.querySelector(".dn-sound-panel").append(soundToggle.element, musicToggle.element);
+
+  // On a narrow screen both are folded into one round button, which shows
+  // whether sound is on (css/play.css shows it only there).
+  const soundButton = soundElement.querySelector(".dn-sound-button");
+  const soundIcon = soundElement.querySelector(".dn-sound-icon");
+  function showSoundIcon() {
+    let name = "volumeOff";
+    if (getSettings().game_sound === true) {
+      name = "volume";
+    }
+    soundIcon.innerHTML = icons[name];
+  }
+  showSoundIcon();
+  const stopFollowingSoundIcon = onSettingsChange(showSoundIcon);
+
+  function openSoundPanel(isOpen) {
+    soundElement.classList.toggle("is-open", isOpen);
+    soundButton.setAttribute("aria-expanded", String(isOpen));
+  }
+  soundButton.addEventListener("click", () => {
+    openSoundPanel(!soundElement.classList.contains("is-open"));
+  });
+  soundElement.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && soundElement.classList.contains("is-open")) {
+      event.stopPropagation();
+      openSoundPanel(false);
+      soundButton.focus();
+    }
+  });
+  // A press anywhere else closes it. The path is from when the press began: a
+  // switch draws its icon anew.
+  function closeSoundPanelOutside(event) {
+    if (!event.composedPath().includes(soundElement)) {
+      openSoundPanel(false);
+    }
+  }
+  document.addEventListener("pointerdown", closeSoundPanelOutside, true);
+  soundElement.addEventListener("focusout", (event) => {
+    if (event.relatedTarget !== null && !soundElement.contains(event.relatedTarget)) {
+      openSoundPanel(false);
+    }
+  });
   const stopFollowingSettings = onSettingsChange(applySoundSettings);
   // The Play or Continue press that opened this screen counts as the gesture.
   unlockSound();
@@ -3174,6 +3219,8 @@ export function play(element, run, callbacks) {
       stopSkipping();
       element.removeEventListener("keydown", unlockSound, true);
       element.removeEventListener("pointerdown", unlockSound, true);
+      document.removeEventListener("pointerdown", closeSoundPanelOutside, true);
+      stopFollowingSoundIcon();
       if (window.visualViewport) {
         window.visualViewport.removeEventListener("resize", onViewportResize);
       }

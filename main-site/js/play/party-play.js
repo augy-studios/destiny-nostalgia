@@ -122,13 +122,7 @@ export function attach(element, party) {
     const rows = rowsSorted()
       .map((row, rowIndex) => {
         const isYou = row.pid === current.me;
-        let totalTurns = "?";
-        let turnsForPlayer = 1;
-        if (row.of) {
-          totalTurns = row.of;
-          turnsForPlayer = row.of;
-        }
-        let where = `${turnWord(getGame(current.game), true)} ${Math.min(row.done + 1, turnsForPlayer)} of ${totalTurns}`;
+        let where = progressText(row);
         let rankText = "";
         let scoreText = "–";
         if (hasScore(row)) {
@@ -161,13 +155,7 @@ export function attach(element, party) {
     let where = "Waiting to start";
     let scoreText = "–";
     if (teamRow) {
-      let totalTurns = "?";
-      let turnsForTeam = 1;
-      if (teamRow.of) {
-        totalTurns = teamRow.of;
-        turnsForTeam = teamRow.of;
-      }
-      where = `${turnWord(getGame(current.game), true)} ${Math.min(teamRow.done + 1, turnsForTeam)} of ${totalTurns}`;
+      where = progressText(teamRow);
       if (hasScore(teamRow)) {
         where = `<span class="badge ok">Finished</span>`;
         scoreText = teamRow.score.toLocaleString();
@@ -188,6 +176,15 @@ export function attach(element, party) {
     if (current && current.controller) {
       current.controller.refreshStandings();
     }
+  }
+
+  // Where a row is in its game, such as "Floor 1 of 3". Without the total while that isn't known yet.
+  function progressText(row) {
+    const word = turnWord(getGame(current.game), true);
+    if (!row.of) {
+      return `${word} ${row.done + 1}`;
+    }
+    return `${word} ${Math.min(row.done + 1, row.of)} of ${row.of}`;
   }
 
   // The host sends the top eight standings to every guest, and redraws its own.
@@ -494,6 +491,8 @@ export function attach(element, party) {
         return controller.destroy({ isSameGameNext: current !== null && current.game === game });
       }
       current.controller = controller;
+      // The standings on the page are from before the game had told how long it is.
+      refresh();
       // Hand over what arrived while the game was loading.
       const waitingMessages = current.waiting;
       current.waiting = [];
