@@ -370,7 +370,8 @@ Id `the-vault`, seed code `TV`. The fourth encounter of the raid Last Wish, in t
   `data-lock`, `data-radar`, `data-tile`.
 - How finely the room is drawn follows the graphics quality in Settings, through `js/play/room-detail.js`.
 - Server check: `api/_lib/verify-the-vault.js`. Where its
-  sounds come from is in `sounds/the-vault/CREDITS.md`.
+  sounds come from is in `sounds/the-vault/CREDITS.md`. The clock that ticks all through it repeats without a
+  gap with `js/play/sound-loop.js`.
 
 ## Crypt Security
 

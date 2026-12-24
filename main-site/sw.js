@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v151";
+const VERSION = "destinycorridors-v152";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -193,6 +193,7 @@ const PRECACHE = [
   "/js/play/destinillion.js",
   "/js/play/destinillion-audio.js",
   "/js/play/orbit-music.js",
+  "/js/play/sound-loop.js",
   "/js/play/destinillion-bodies.js",
   "/js/play/destinillion-hangar.js",
   "/js/play/destinillion-journey.js",
@@ -754,6 +755,7 @@ const PRECACHE = [
   "/sounds/the-vault/barrier.mp3",
   "/sounds/the-vault/beam.mp3",
   "/sounds/the-vault/cleanse.mp3",
+  "/sounds/the-vault/clock.mp3",
   "/sounds/the-vault/essence-explosion.mp3",
   "/sounds/the-vault/essence-pickup.mp3",
   "/sounds/the-vault/essence-stack.mp3",

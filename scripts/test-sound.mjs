@@ -1,6 +1,7 @@
 // Unit test for js/sound.js with a fake Audio. Run: node scripts/test-sound.mjs
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { createSoundLoop } from "../main-site/js/play/sound-loop.js";
 import { createSoundPlayer, SOUND_LEVELS } from "../main-site/js/sound.js";
 import { createJourneyAudio, LAYERS, layerFiles } from "../main-site/js/play/destinillion-audio.js";
 import { createOrbitMusic, RETRY_MILLISECONDS } from "../main-site/js/play/orbit-music.js";
@@ -117,6 +118,11 @@ for (const game of ["oracles", "verity", "macrocosm", "the-vault", "crypt-securi
     return match[1];
   });
   assert.ok(names.length > 5, `${game} names its sounds`);
+  if (game === "the-vault") {
+    // The clock is a loop of its own (js/play/sound-loop.js).
+    assert.ok(screen.includes('file: "/sounds/the-vault/clock.mp3"'), "the clock names its file");
+    names.push("clock");
+  }
   if (game === "iatros") {
     // The chimes of the count are named in the count's own file.
     const pulse = readFileSync(new URL("../main-site/js/play/iatros-pulse.js", import.meta.url), "utf8");
@@ -136,6 +142,78 @@ for (const game of ["oracles", "verity", "macrocosm", "the-vault", "crypt-securi
     assert.ok(names.includes(file.replace(/\.mp3$/, "")), `${game}/${file} is used`);
     assert.ok(serviceWorker.includes(`"/sounds/${game}/${file}"`), `${game}/${file} is precached`);
   }
+}
+
+// A sound that repeats without a gap, with a fake Web Audio.
+{
+  const log = [];
+  const contexts = [];
+  const gainNode = () => {
+    return { gain: { value: 0, setValueAtTime() {}, cancelScheduledValues() {}, linearRampToValueAtTime() {} }, connect() {} };
+  };
+  const createAudioContext = () => {
+    const context = {
+      state: "suspended", currentTime: 5, destination: {}, gains: [], isClosed: false,
+      resume() { context.state = "running"; return Promise.resolve(); },
+      close() { context.isClosed = true; return Promise.resolve(); },
+      createGain() { const node = gainNode(); context.gains.push(node); return node; },
+      decodeAudioData(bytes) { return Promise.resolve({ bytes }); },
+      createBufferSource() {
+        const node = { connect() {}, start(at, offset) { log.push(["start", at, offset]); }, stop(at) { log.push(["stop", at]); } };
+        context.last = node;
+        return node;
+      },
+    };
+    contexts.push(context);
+    return context;
+  };
+  let loads = 0;
+  let fails = false;
+  const loadFile = async () => {
+    loads += 1;
+    if (fails) { throw new Error("gone"); }
+    return "bytes";
+  };
+  const settle = () => { return new Promise((resolve) => { setTimeout(resolve, 5); }); };
+  const make = () => { return createSoundLoop({ file: "/clock.mp3", level: 0.5, from: 0.25, to: 8.25, volume: 0.8, createAudioContext, loadFile }); };
+  const loop = make();
+  loop.setPlaying(false);
+  assert.equal(contexts.length, 0, "nothing is made before it is wanted");
+  loop.setPlaying(true);
+  loop.setPlaying(true);
+  await settle();
+  assert.equal(loads, 1, "the file is loaded once");
+  assert.deepEqual(log, [["start", 5, 0]], "and started once, from in front of the loop");
+  const { last } = contexts[0];
+  assert.deepEqual([last.loop, last.loopStart, last.loopEnd], [true, 0.25, 8.25]);
+  assert.equal(contexts[0].state, "running");
+  assert.ok(Math.abs(contexts[0].gains[0].gain.value - 0.4) < 1e-9, "level times volume");
+  loop.setVolume(0.2);
+  assert.ok(Math.abs(contexts[0].gains[0].gain.value - 0.1) < 1e-9);
+  loop.setPlaying(false);
+  assert.equal(log.at(-1)[0], "stop");
+  loop.setPlaying(true);
+  assert.equal(log.at(-1)[0], "start", "it goes on without loading again");
+  loop.dispose();
+  loop.dispose();
+  assert.equal(contexts[0].isClosed, true);
+  loop.setPlaying(true);
+  assert.equal(log.filter(([kind]) => { return kind === "start"; }).length, 2, "nothing after dispose");
+  // Switched off while it loads: it doesn't start. A file that is gone is silent and asked for once.
+  const early = make();
+  early.setPlaying(true);
+  early.setPlaying(false);
+  await settle();
+  assert.equal(log.filter(([kind]) => { return kind === "start"; }).length, 2);
+  early.dispose();
+  fails = true;
+  const gone = make();
+  gone.setPlaying(true);
+  await settle();
+  gone.setPlaying(true);
+  await settle();
+  assert.equal(loads, 3);
+  gone.dispose();
 }
 
 // Destinillion's music and flight hum, with a fake Web Audio.

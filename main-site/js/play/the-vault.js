@@ -26,6 +26,7 @@
 
 import { getSettings, onSettingsChange } from "../settings.js";
 import { createSoundPlayer } from "../sound.js";
+import { createSoundLoop } from "./sound-loop.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { escapeHtml, hydrateIcons, isInSight } from "../ui.js";
@@ -57,6 +58,9 @@ const SOUND_LEVELS = {
   "vault-open": 0.7,
   wipe: 0.7,
 };
+
+// The low knocking clock that runs through the whole encounter: which part of the file repeats, in seconds.
+const CLOCK_SOUND = { file: "/sounds/the-vault/clock.mp3", level: 0.8, from: 0.25, to: 8.4706 };
 
 // How often the screen asks autoAction and refreshes the view.
 const TICK_MILLISECONDS = 200;
@@ -435,6 +439,7 @@ export function play(element, run, { over, done }) {
 
   const startSettings = getSettings();
   const player = createSoundPlayer({ baseUrl: "/sounds/the-vault", levels: SOUND_LEVELS, enabled: startSettings.game_sound === true, volume: startSettings.game_volume });
+  const clockSound = createSoundLoop({ ...CLOCK_SOUND, volume: startSettings.game_volume });
   let isSoundUnlocked = false;
   // Loads the sounds inside a press, once sound is on, so the browser lets them play.
   function unlockSound() {
@@ -449,9 +454,17 @@ export function play(element, run, { over, done }) {
   const stopFollowingSettings = onSettingsChange((settings) => {
     player.setEnabled(settings.game_sound === true);
     player.setVolume(settings.game_volume);
+    clockSound.setVolume(settings.game_volume);
+    drawClockSound();
     unlockSound();
   });
   unlockSound();
+
+  // The clock ticks from the first round until the vault opens, also between two rounds.
+  function drawClockSound() {
+    const hasBegun = view !== null && (view.phase === "play" || (view.phase === "intro" && view.round > 0));
+    clockSound.setPlaying(hasBegun && getSettings().game_sound === true && !document.hidden && isInSight(root));
+  }
 
   /* State of the screen. */
 
@@ -1119,6 +1132,7 @@ export function play(element, run, { over, done }) {
 
   // Draws the whole screen from `view`.
   function draw() {
+    drawClockSound();
     if (view === null) {
       return;
     }
@@ -1869,6 +1883,7 @@ export function play(element, run, { over, done }) {
       stopFollowingSettings();
       soundToggle.destroy();
       player.dispose();
+      clockSound.dispose();
       if (room !== null) {
         room.destroy();
       }
