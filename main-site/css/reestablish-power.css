@@ -1,0 +1,286 @@
+/* Reestablish Power's play screen (js/play/reestablish-power.js). Every class starts with .rp-.
+   The bar uses the site's panel colours. The panel itself is always the town's dark steel with
+   sand and cable light, so its text is always light. */
+
+.rp {
+  --rp-night: #171310;
+  --rp-deep: #0d0b0a;
+  --rp-steel: #2c2824;
+  --rp-line: #8a7660;
+  --rp-sand: #f0b27a;
+  --rp-yellow: #ffe08a;
+  --rp-blue: #8fe3f5;
+  --rp-green: #57d98a;
+  --rp-text: #fdf6ec;
+  --rp-soft: #dccbb6;
+  --rp-warn: #ff9070;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rp [hidden] { display: none !important; }
+.rp-intro { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---- The bar: Arctrician, circuits done, time ---- */
+.rp .rp-bar { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 6px 18px; padding: 6px 12px; }
+/* The handle of the site's tray sits over the end of the bar on every narrower window. */
+@media (max-width: 1240px) {
+  .rp .rp-bar { padding-right: 40px; }
+}
+.rp-charge { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 3px 12px 3px 6px; border: 2px solid var(--rp-line); border-radius: var(--radius); background: var(--rp-night); color: var(--rp-soft); }
+.rp-badge { flex: none; width: 34px; height: 34px; }
+.rp-badge-edge { fill: none; stroke: #9a8a76; stroke-width: 2; }
+.rp-badge-bolt { fill: #9a8a76; }
+.rp-charge-words { display: flex; align-items: baseline; gap: 8px; }
+.rp-charge b { font-size: 1.55rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.rp-charge-note { font-size: 0.8rem; font-weight: 700; }
+.rp-charge.is-charged { border-color: var(--rp-green); color: var(--rp-text); }
+.rp-charge.is-charged .rp-badge-edge { stroke: var(--rp-green); fill: #12402a; }
+.rp-charge.is-charged .rp-badge-bolt { fill: #d9ffe8; }
+.rp-charge.is-low { border-color: var(--rp-warn); border-style: dashed; }
+.rp-charge.is-low b { color: #ffc2ae; }
+.rp-count, .rp-clock { white-space: nowrap; }
+.rp-count b, .rp-clock b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.rp-bar-label { font-size: 0.8rem; color: var(--muted-strong); }
+.rp-clock.is-low b { color: var(--error); text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---- The four circuits ---- */
+.rp-circuits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.rp-circuit { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 5px 10px; border: 1px solid #5d5145; border-radius: var(--radius); background: var(--rp-night); color: var(--rp-text); font-size: 0.85rem; line-height: 1.2; }
+.rp-dots { display: inline-flex; gap: 4px; }
+.rp-dots i { width: 10px; height: 10px; border: 2px solid var(--rp-yellow); transform: rotate(45deg); }
+.rp-dots i.is-lit { background: var(--rp-blue); border-color: #e6fbff; }
+.rp-circuit-words { margin-left: auto; color: var(--rp-soft); font-size: 0.8rem; }
+.rp-circuit.is-done { border-color: var(--rp-blue); }
+.rp-circuit.is-done .rp-circuit-words { color: var(--rp-blue); font-weight: 700; }
+.rp-circuit.is-called { border: 2px solid var(--rp-yellow); }
+.rp-circuit.is-called .rp-circuit-words { color: var(--rp-yellow); font-weight: 700; }
+
+/* ---- What just happened, and what to do next ---- */
+.rp-play { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rp-says { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, auto); gap: 6px 12px; align-items: center; min-height: 4.4rem; padding: 6px 8px 6px 12px; border-left: 3px solid var(--rp-sand); border-radius: var(--radius); background: var(--surface); }
+.rp-says p { margin: 0; line-height: 1.3; }
+.rp-status { font-weight: 700; }
+.rp-status.is-nudged { position: relative; animation: rp-nudge 0.32s ease-in-out; }
+@keyframes rp-nudge { 25% { left: -5px; } 50% { left: 5px; } 75% { left: -3px; } }
+.rp-hint { color: var(--muted-strong); font-size: 0.92rem; }
+.rp-go { position: relative; min-height: 48px; max-width: 17rem; padding: 4px 14px; border: 2px solid #fff2dc; border-radius: var(--radius); background: #a9500f; color: #ffffff; font-weight: 700; font-size: 0.92rem; line-height: 1.2; touch-action: manipulation; }
+
+/* ---- The panel ---- */
+.rp-panel { border: 1px solid var(--rp-line); border-radius: var(--radius-lg); background: var(--rp-night); color: var(--rp-text); overflow: hidden; }
+.rp-board { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.rp-title { margin: 0 0 5px; font-size: 0.9rem; }
+.rp-tabs { display: none; }
+.rp-tab { min-height: 44px; border: 1px solid var(--rp-line); border-radius: var(--radius); background: none; color: var(--rp-text); font-weight: 700; }
+.rp-tab[aria-pressed="true"] { background: var(--rp-sand); color: #1f1206; border-color: #fff2dc; text-decoration: underline; text-underline-offset: 3px; }
+
+/* What's here: the light, foes and nodes. */
+.rp-foes { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; }
+.rp-foes:not(:has(button:not([hidden]))) { display: none; }
+.rp-foe { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 58px; margin-bottom: 6px; padding: 6px 12px; border: 2px solid var(--rp-warn); border-radius: var(--radius); background: linear-gradient(100deg, #7c3420, #2c1712); color: var(--rp-text); font-size: 0.82rem; line-height: 1.2; text-align: left; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.rp-foe b { font-size: 1rem; }
+.rp-foe-words { display: flex; flex-direction: column; }
+.rp-foe-0 { background: linear-gradient(100deg, #44561f, #1d2414); border-color: #cfe08a; }
+.rp-pool { background: linear-gradient(100deg, #4d3f86, #1e1a36); border-color: #ffffff; }
+.rp-health { display: block; height: 7px; border: 1px solid var(--rp-soft); border-radius: 3px; overflow: hidden; background: var(--rp-deep); }
+.rp-health span { display: block; height: 100%; background: #ffd9a0; }
+.rp-foe:not([aria-disabled]):active, .rp-node:not([aria-disabled]):active, .rp-button:active, .rp-go:active { transform: scale(0.98); }
+
+.rp-nodes { display: flex; flex-direction: column; gap: 6px; }
+.rp-nodes:empty { display: none; }
+.rp-hatch { display: grid; grid-template-rows: repeat(2, auto); grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 6px; padding: 6px; border: 1px dashed var(--rp-line); border-radius: var(--radius); }
+.rp-node { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; min-height: 52px; padding: 5px 12px 5px 10px; border: 2px solid #ffb27a; border-radius: var(--radius); background: linear-gradient(100deg, #653912, #2a1d14); color: var(--rp-text); font-size: 0.82rem; line-height: 1.25; text-align: left; touch-action: manipulation; }
+.rp-diamond { width: 17px; height: 17px; margin-left: 4px; border: 2px solid #ffb27a; background: #3b3a44; transform: rotate(45deg); }
+.rp-node-words { min-width: 0; }
+.rp-node b { font-size: 0.92rem; margin-right: 6px; }
+.rp-node-state { color: var(--rp-yellow); font-weight: 700; }
+.rp-node-place { display: block; color: var(--rp-soft); }
+.rp-node-do { max-width: 6em; padding: 4px 10px; border-radius: 8px; background: #ffd9a8; color: #2a1405; font-weight: 700; text-align: center; line-height: 1.15; }
+.rp-node.is-lit { border-color: var(--rp-blue); background: #12323a; }
+.rp-node.is-lit .rp-diamond { border-color: #e6fbff; background: var(--rp-blue); }
+.rp-node.is-lit .rp-node-state { color: var(--rp-blue); }
+.rp-node.is-open .rp-diamond { background: #ffffff; box-shadow: 0 0 10px 3px var(--rp-blue); }
+.rp-node[aria-disabled="true"] .rp-node-do { background: none; color: var(--rp-soft); border: 1px solid #6d6052; }
+.rp-node[aria-disabled="true"]:not(.is-lit) { background: var(--rp-steel); border-color: #8a7660; }
+.rp-hatch .rp-node { grid-template-columns: 22px minmax(0, 1fr); padding: 5px 8px; }
+.rp-hatch .rp-node-do { grid-column: 1 / -1; max-width: none; padding: 3px 6px; }
+
+/* The cables here. Dark ones are dashed and yellow, lit ones solid and blue, and both say so. */
+.rp-cable-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rp-cable { padding: 6px 8px; border-radius: var(--radius); background: var(--rp-steel); }
+.rp-cable p { margin: 0 0 5px; font-size: 0.82rem; line-height: 1.3; }
+.rp-cable b { font-size: 0.92rem; }
+.rp-stroke { display: inline-block; width: 40px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 5px dashed var(--rp-yellow); }
+.rp-cable-state { padding: 0 7px; border-radius: 9px; background: var(--rp-yellow); color: #251a04; font-weight: 700; }
+.rp-cable.is-lit .rp-stroke { border-top: 5px solid var(--rp-blue); }
+.rp-cable.is-lit .rp-cable-state { background: var(--rp-blue); color: #05252c; }
+.rp-cable-about { color: var(--rp-soft); }
+.rp-cable-ways { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.rp-none { color: var(--rp-soft); font-size: 0.85rem; }
+
+.rp-button { position: relative; min-height: 44px; padding: 4px 10px; border: 1px solid var(--rp-line); border-radius: var(--radius); background: #3c332b; color: var(--rp-text); font-size: 0.85rem; font-weight: 700; line-height: 1.15; touch-action: manipulation; }
+.rp-way-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.rp-way { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.rp-way-note { margin-top: 2px; padding: 0 8px; border-radius: 9px; background: #ffd9a8; color: #2a1405; font-size: 0.74rem; }
+.rp-key { display: none; min-width: 0; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; background: none; color: inherit; box-shadow: none; font-size: 0.68rem; line-height: 1.3; opacity: 0.85; }
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  .rp-key { display: inline-block; position: absolute; left: 4px; top: 4px; }
+  .rp-foe .rp-key { left: auto; right: 8px; top: 8px; }
+  .rp-go { padding-left: 26px; }
+  .rp-way { padding-left: 26px; padding-right: 26px; }
+  .rp-node .rp-diamond { margin-top: 8px; }
+  .rp-button:hover, .rp-node:not([aria-disabled]):hover { filter: brightness(1.2); }
+}
+
+/* ---- The map. Its places are the buttons; what's drawn on it is only there to look at. ---- */
+.rp-map { position: relative; border-radius: var(--radius); background: radial-gradient(ellipse at 50% 40%, #a35f36, #6d3b25 70%, #4a281b); }
+.rp-map-art { display: block; width: 100%; height: auto; }
+.rp-spire { fill: #f0d6a6; }
+.rp-block { fill: #2a2420; stroke: #d9a93e; stroke-width: 3; }
+.rp-block-under { stroke-dasharray: 5 5; fill: #101820; }
+.rp-block-hatch { fill: #4a443e; stroke: #cbbba6; }
+.rp-bridge { stroke: #cbbba6; stroke-width: 9; stroke-dasharray: 3 2; }
+.rp-line { fill: none; stroke: var(--rp-yellow); stroke-width: 3.4; stroke-dasharray: 7 4; }
+.rp-line.is-lit { stroke: var(--rp-blue); stroke-dasharray: none; stroke-width: 4.2; }
+.rp-line.is-unknown { stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.rp-walk { stroke: #ffffff; stroke-width: 3; stroke-dasharray: 2 6; stroke-linecap: round; }
+.rp-map-node { fill: #2a2420; stroke: #ffb27a; stroke-width: 2; }
+.rp-map-node.is-lit { fill: var(--rp-blue); stroke: #ffffff; }
+.rp-place { position: absolute; width: 50px; height: 46px; margin: -23px 0 0 -25px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--rp-text); touch-action: manipulation; }
+.rp-place-name { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); padding: 0 4px; border-radius: 5px; background: rgba(13, 11, 10, 0.86); font-size: 0.66rem; font-weight: 700; line-height: 1.35; white-space: nowrap; }
+.rp-place-roof .rp-place-name { background: #ffe3a6; color: #231705; }
+.rp-place-dot { position: absolute; left: 0; right: 0; top: 2px; display: flex; justify-content: center; gap: 2px; }
+.rp-mark { min-width: 17px; padding: 0 3px; border: 1px solid #ffffff; border-radius: 9px; background: #44561f; font-size: 0.68rem; font-style: normal; font-weight: 700; line-height: 15px; }
+.rp-mark-light { background: #ffffff; color: #33205e; border-color: #7f66d6; }
+.rp-mark-supplicants { background: #a02814; }
+.rp-mark-friend { background: #1f6b43; }
+.rp-place.is-here { box-shadow: 0 0 0 3px #ffffff; background: rgba(255, 255, 255, 0.22); }
+.rp-place.is-goal { box-shadow: 0 0 0 2px #ffffff; }
+.rp-place:not(.is-seen) .rp-place-name { font-weight: 500; }
+@media (hover: hover) {
+  .rp-place:hover { background: rgba(255, 255, 255, 0.2); }
+}
+
+/* The gentle glow on what the hint is about. */
+.rp .is-hinted { box-shadow: 0 0 0 3px var(--rp-yellow), 0 0 16px rgba(255, 224, 138, 0.6); animation: rp-glow 1.6s ease-in-out infinite alternate; }
+@keyframes rp-glow { to { box-shadow: 0 0 0 3px var(--rp-yellow), 0 0 4px rgba(255, 224, 138, 0.2); } }
+
+.rp button:focus-visible { outline: 3px solid #ffffff; outline-offset: 1px; }
+.rp-tools button:focus-visible, .rp-go:focus-visible { outline-color: var(--brand-ink); }
+.rp button[aria-disabled="true"] { cursor: default; }
+
+/* ---- The start and end cards ---- */
+.rp-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 18px 16px 22px; text-align: center; }
+.rp-card p, .rp-card h3 { margin: 0; }
+.rp-start-art { display: block; width: calc(100% + 32px); height: auto; max-height: 300px; margin: -18px -16px 0; object-fit: cover; }
+/* With the 3D town above it, the same picture twice would be too much. */
+.rp.has-room .rp-start-art { display: none; }
+.rp-card[data-part="rest"] { background: radial-gradient(ellipse at 50% 20%, #24505a, #1c2526 60%, var(--rp-deep)); }
+.rp-card-title { font-size: 1.5rem; outline: none; }
+.rp-card-text { max-width: 32em; color: var(--rp-soft); }
+.rp-main-button { min-height: 48px; min-width: 11em; justify-content: center; }
+.rp-tally { list-style: none; margin: 0; padding: 0; width: min(100%, 340px); }
+.rp-tally li { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.25); text-align: left; }
+
+/* ---- The team and the switches ---- */
+.rp-extras { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rp-team-card { padding: 8px 12px; }
+.rp-team-card h3 { margin: 0 0 6px; font-size: 0.95rem; }
+.rp-team { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+.rp-team li { display: flex; flex-direction: column; min-width: 0; padding: 5px 8px; border: 1px solid var(--surface-border); border-radius: var(--radius); font-size: 0.82rem; line-height: 1.3; }
+.rp-team li.is-you { border-color: var(--brand-ink); }
+.rp-team b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-team span { color: var(--muted-strong); }
+.rp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rp-tools .btn { min-height: 44px; }
+
+/* ---- The 3D town, when there is one ---- */
+.rp-room { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 46vh; overflow: hidden; border: 1px solid var(--rp-line); border-radius: var(--radius-lg); background: #6d4630; }
+.rp-room-view { position: absolute; inset: 0; touch-action: pan-y; }
+/* The words that float over things in the town. */
+.rp-tag { position: absolute; left: 0; top: 0; padding: 1px 7px; border-radius: 7px; background: rgba(13, 11, 10, 0.74); color: #fdf6ec; font-size: 0.74rem; font-weight: 700; line-height: 1.35; white-space: nowrap; text-align: center; pointer-events: none; }
+.rp-tag.is-way { background: rgba(60, 40, 24, 0.7); font-weight: 600; }
+.rp-tag.is-action { background: var(--rp-yellow); color: #1f1504; }
+.rp-tag.is-lit { background: #12424d; }
+.rp-tag.is-foe { min-width: 84px; background: none; text-shadow: 0 0 4px #000000, 0 0 4px #000000; }
+.rp-tag.is-friend { background: rgba(18, 74, 46, 0.85); }
+.rp-tag-health { display: block; height: 6px; margin-top: 2px; border: 1px solid #ffffff; background: rgba(0, 0, 0, 0.6); }
+.rp-tag-health span { display: block; height: 100%; background: #f0953c; }
+
+/* ---- Computers: the town on the left, everything to press on the right and under it ---- */
+@media (min-width: 900px) {
+  .rp-play { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(360px, 1fr); grid-template-rows: auto auto auto 1fr; grid-template-areas: "room side" "says side" "extras side" "rest side"; align-items: start; }
+  .rp-room { grid-area: room; aspect-ratio: 16 / 9; max-height: 62vh; }
+  .rp-says { grid-area: says; }
+  .rp-panel { grid-area: side; }
+  .rp-extras { grid-area: extras; }
+  .rp:not(.has-room) .rp-play { grid-template-areas: "says side" "extras side" "rest side" ". side"; }
+}
+/* With room enough the parts of the panel stand round the town: the map beside it, the ways
+   under the map, and what's here and the cables under the town. */
+@media (min-width: 1100px) {
+  .rp.has-room[data-shown="board"] .rp-play { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(330px, 0.95fr); grid-template-rows: auto auto auto auto 1fr; grid-template-areas: "room room map" "says says ways" "here cables ways" "extras extras ways" "rest rest ways"; }
+  .rp.has-room[data-shown="board"] :is(.rp-panel, .rp-board) { display: contents; }
+  .rp.has-room[data-shown="board"] :is(.rp-here, .rp-cables, .rp-ways) { padding: 8px; border: 1px solid var(--rp-line); border-radius: var(--radius-lg); background: var(--rp-night); color: var(--rp-text); }
+  .rp.has-room .rp-here { grid-area: here; }
+  .rp.has-room .rp-cables { grid-area: cables; }
+  .rp.has-room .rp-ways { grid-area: ways; }
+  .rp.has-room .rp-map { grid-area: map; border: 1px solid var(--rp-line); }
+}
+
+/* ---- A phone on its side ---- */
+@media (max-height: 500px) and (min-width: 600px) {
+  .rp { gap: 5px; scroll-margin-top: 2px; }
+  .rp .rp-bar { padding: 2px 34px 2px 8px; }
+  .rp-badge { width: 24px; height: 24px; }
+  .rp-charge b { font-size: 1.2rem; }
+  .rp-circuit { padding: 2px 8px; }
+  .rp-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); grid-template-rows: auto auto auto 1fr; grid-template-areas: "room side" "says side" "extras side" "rest side"; align-items: start; gap: 6px; }
+  .rp-room { grid-area: room; aspect-ratio: auto; height: min(52vh, 210px); max-height: none; }
+  .rp-says { grid-area: says; min-height: 3.6rem; padding: 4px 8px; font-size: 0.85rem; }
+  .rp-panel { grid-area: side; }
+  .rp-extras { grid-area: extras; }
+}
+
+/* ---- Narrow windows and phones: either what's here or the map ---- */
+@media (max-width: 899px) {
+  .rp-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .rp[data-shown-tab="here"] .rp-map { display: none; }
+  .rp[data-shown-tab="map"] :is(.rp-cables, .rp-ways) { display: none; }
+}
+@media (max-width: 599px) {
+  .rp { gap: 6px; scroll-margin-top: 4px; }
+  .rp-play { gap: 6px; }
+  .rp .rp-bar { gap: 8px; padding: 4px 34px 4px 6px; }
+  .rp-charge { padding: 2px 8px 2px 4px; gap: 6px; }
+  .rp-charge-words { flex-direction: column; gap: 0; }
+  .rp-charge-name { font-size: 0.7rem; }
+  .rp-charge b { font-size: 1.35rem; }
+  .rp-badge { width: 30px; height: 30px; }
+  .rp-count, .rp-clock { display: flex; flex-direction: column; }
+  .rp-bar-label { font-size: 0.7rem; }
+  .rp-circuits { gap: 4px; }
+  .rp-circuit { flex-direction: column; align-items: flex-start; gap: 3px; padding: 4px 6px; font-size: 0.72rem; }
+  .rp-dots { gap: 3px; }
+  .rp-dots i { width: 7px; height: 7px; border-width: 1.5px; }
+  .rp-circuit-words { display: none; }
+  .rp-circuit.is-done .rp-circuit-words, .rp-circuit.is-called .rp-circuit-words { display: block; margin: 0; font-size: 0.68rem; line-height: 1; }
+  .rp-circuit.is-done .rp-dots, .rp-circuit.is-called .rp-dots { display: none; }
+  /* One height for every text, so that the buttons under it stay put while you tap. */
+  .rp-says { grid-template-columns: minmax(0, 1fr) minmax(0, 7rem); gap: 6px 8px; height: 9.2rem; padding: 6px 6px 6px 8px; font-size: 0.86rem; overflow: hidden; }
+  .rp-says p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+  .rp-hint { font-size: 0.8rem; }
+  .rp-go { padding: 4px 6px; font-size: 0.82rem; }
+  .rp-board { padding: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp * { animation: none !important; transition: none !important; }
+}
+:root[data-motion="off"] .rp * { animation: none !important; transition: none !important; }
+
+@media (forced-colors: active) {
+  .rp-place, .rp-foe, .rp-button, .rp-node, .rp-panel { border: 1px solid ButtonText; }
+  .rp-place.is-here { outline: 2px solid Highlight; }
+  .rp-circuit.is-done, .rp-node.is-lit { border-color: Highlight; }
+}

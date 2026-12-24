@@ -15,6 +15,7 @@
 //   Shuro Chi      how every floor went
 //   Warpriest      the same
 //   Iatros         how every round went, the white cubes held and the fours missed
+//   Reestablish Power   how every circuit went
 //   Fishing        the fish of one trip
 //
 // A card is { title, big, line, chart, boxes }: the game's name, the large
@@ -490,6 +491,36 @@ function iatrosCard(summary, state, turnName) {
   };
 }
 
+// Reestablish Power: a bar for every circuit's points, in the order they were done.
+function reestablishPowerCard(summary, state, turnName) {
+  const bases = summary.breakdown.turns.map((turn) => {
+    return turn.base;
+  });
+  let litCount = 0;
+  let oneChargeCount = 0;
+  let wrongs = 0;
+  for (const result of state.results) {
+    if (result !== null) {
+      wrongs += result.wrongs;
+      if (result.outcome === "won") {
+        litCount += 1;
+      }
+      if (result.isInOneGo) {
+        oneChargeCount += 1;
+      }
+    }
+  }
+  return {
+    line: scoreLine(summary, bases.length, turnName),
+    chart: { kind: "bars", bases },
+    boxes: [
+      { label: "Circuits lit", value: String(litCount), of: state.results.length },
+      { label: "On one charge", value: String(oneChargeCount) },
+      { label: "Shot too early", value: String(wrongs) },
+    ],
+  };
+}
+
 // The card of a kept score. game is the finished game played through again,
 // as { state, path, log }, or null for a Destinillion flight, whose log is all
 // in its summary. Null for a game no card is made for.
@@ -531,6 +562,8 @@ export function scoreCard(definition, summary, game) {
     card = verityCard(summary, game.state, definition.turnName);
   } else if (baseId === "iatros") {
     card = iatrosCard(summary, game.state, definition.turnName);
+  } else if (baseId === "reestablish-power") {
+    card = reestablishPowerCard(summary, game.state, definition.turnName);
   }
   if (card === null) {
     return null;

@@ -2674,6 +2674,13 @@ await check("registry: Iatros is listed with its own code and as a co-op game", 
   assert.equal(game.coop.maxPlayers, 4);
 });
 
+await check("registry: Reestablish Power is listed with its own code and as a co-op game", () => {
+  const game = GAMES.find((candidate) => { return candidate.id === "reestablish-power"; });
+  assert.equal(game.code, "RP");
+  assert.equal(game.title, "Reestablish Power");
+  assert.equal(game.coop.maxPlayers, 4);
+});
+
 await check("registry: Oracles and Verity are listed, with unique ids and codes, choices tied to their base game", async () => {
   const wanted = ["oracles", "oracles-practice", "verity", "verity-inside", "verity-ghosts", "verity-full"];
   for (const id of wanted) {

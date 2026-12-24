@@ -109,6 +109,11 @@ Perpetual as a rhythm game: the player fills the hourglass with Chronons, shoots
 count of four, holds three white cubes and then hurts Iatros. Three rounds. It plays alone, and as
 co-op for up to 4 with bots in empty seats. See `main-site/README.md`.
 
+**Reestablish Power** (`/games/reestablish-power`) is the first encounter of the dungeon Spire of the
+Watcher as a game: the player follows four cables through a dusty town on Mars, beats a Minotaur for
+Arctrician and shoots every node along a cable in order, till the hatch opens. It plays alone, and as
+co-op for up to 4 with bots in empty seats. See `main-site/README.md`.
+
 **Fishing** (`/games/fishing`) is a relaxed extra that sits next to the games but
 is not one of them: no score, no leaderboard, no ranking, and nothing kept on
 the server unless you share a trip. Pick a pond (the game's own

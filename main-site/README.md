@@ -26,7 +26,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. `name-combo.js` is a reusable name box with suggestions (an ARIA combobox), used by Destinillion and Soundtrack. |
 | `js/leaderboard.js` | The leaderboards view. |
 | `js/engine/` | The game engine: seeds, sessions, scoring rules, logs, replays, share links, the start panel. |
-| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`), Verity (`js/games/verity.js` and its helpers) and the raid and dungeon games, each with its helpers: Macrocosm (`js/games/macrocosm.js`), The Vault (`js/games/the-vault.js`), Crypt Security (`js/games/crypt-security.js`), Solve the Riddle (`js/games/solve-the-riddle.js`), Hexahedron (`js/games/hexahedron.js`), Shuro Chi (`js/games/shuro-chi.js`), Warpriest (`js/games/warpriest.js`), Iatros (`js/games/iatros.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
+| `js/games/index.js` | The game registry: Flavour Text [Weapons] (`js/games/flavour-text.js`), Flavour Text [Armour] (`js/games/flavour-text-armour.js`), Soundtrack (`js/games/soundtrack.js`), Close Up (`js/games/close-up.js`), Timeline (`js/games/timeline.js`) and Destinillion (`js/games/destinillion.js`, with its prompt catalogue in `destinillion-prompts.js` and name matching in `destinillion-names.js`), Oracles (`js/games/oracles.js`), Verity (`js/games/verity.js` and its helpers) and the raid and dungeon games, each with its helpers: Macrocosm (`js/games/macrocosm.js`), The Vault (`js/games/the-vault.js`), Crypt Security (`js/games/crypt-security.js`), Solve the Riddle (`js/games/solve-the-riddle.js`), Hexahedron (`js/games/hexahedron.js`), Shuro Chi (`js/games/shuro-chi.js`), Warpriest (`js/games/warpriest.js`), Iatros (`js/games/iatros.js`), Reestablish Power (`js/games/reestablish-power.js`). `js/games/flavour-core.js` holds what both Flavour Text games share, and `js/games/weapons.js` what the games read from the weapons and armour tables. |
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
 | `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`, `sounds/solve-the-riddle/`, `sounds/fishing/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
 | `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
@@ -504,11 +504,28 @@ Id `iatros`, seed code `IT`. The last fight of The Desert Perpetual, in three ro
 - Server check: `api/_lib/verify-iatros.js`. The sounds are stand-ins until this encounter's own are picked
   (`sounds/iatros/CREDITS.md`).
 
+## Reestablish Power
+
+Id `reestablish-power`, seed code `RP`. The first encounter of Spire of the Watcher: four circuits of four to
+six Arc nodes, in any order. Co-op for up to 4, with bots in empty seats.
+
+- A Minotaur leaves a pool of light, which gives Arctrician for 30 seconds. Every node powered in order adds five.
+  A node shot too early shuts again. What has power keeps it.
+- What's from the dungeon and what's our own choice is at the top of `js/games/reestablish-power-ops.js`. The places,
+  the nodes and the ways of the cables are in `js/games/reestablish-power-map.js`. The screen draws only `viewFor`.
+- The screen is `js/play/reestablish-power.js` with `css/reestablish-power.css`, and its map is drawn in
+  `js/play/reestablish-power-art.js`.
+- The 3D town is `js/play/reestablish-power-scene.js` (`createRoom(host, options)`) and its helpers, listed at its
+  top. Everything in it is modelled and painted in code; without WebGL the panel plays the whole game.
+- Test hooks: `data-act`, `data-n`, `data-spot`, `data-node`, `data-circuit`, `data-status`, `data-hint`, `data-timer`.
+- Server check: `api/_lib/verify-reestablish-power.js`. The sounds are stand-ins until this encounter's own are picked
+  (`sounds/reestablish-power/CREDITS.md`).
+
 ## Co-op party games
 
 A game with a `coop` block (the Verity games and the raid and dungeon games) can be played in the party lobby as a team: pick "Co-op:
 one team, one puzzle" under Play style (it is saved in `destinycorridors.party.style`). Race stays the
-default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6, Macrocosm up to 4, The Vault up to 3, Crypt Security up to 3, Solve the Riddle up to 3, Hexahedron up to 3, Shuro Chi up to 4, Warpriest up to 3, Iatros up to 4; the other seats are bots.
+default. Verity Dissect, Inside and Full take up to 3 players, Ghosts up to 6, Macrocosm up to 4, The Vault up to 3, Crypt Security up to 3, Solve the Riddle up to 3, Hexahedron up to 3, Shuro Chi up to 4, Warpriest up to 3, Iatros up to 4, Reestablish Power up to 4; the other seats are bots.
 
 - Only the host runs the game. It keeps the real seed; guests get a decoy tag and receive only the view
   for their own guardian, over the same peer-to-peer link as a race. A guest sends its presses as

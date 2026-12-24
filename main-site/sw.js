@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v145";
+const VERSION = "destinycorridors-v146";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -118,6 +118,7 @@ const PRECACHE = [
   "/css/shuro-chi.css",
   "/css/warpriest.css",
   "/css/iatros.css",
+  "/css/reestablish-power.css",
   "/css/fishing.css",
   "/css/fishing-scene.css",
 
@@ -382,6 +383,25 @@ const PRECACHE = [
   "/js/play/iatros-scene.js",
   "/js/play/iatros-words.js",
   "/js/play/iatros.js",
+  "/js/games/reestablish-power-bots.js",
+  "/js/games/reestablish-power-map.js",
+  "/js/games/reestablish-power-ops.js",
+  "/js/games/reestablish-power-rules.js",
+  "/js/games/reestablish-power-view.js",
+  "/js/games/reestablish-power.js",
+  "/js/play/reestablish-power-art.js",
+  "/js/play/reestablish-power-scene-cables.js",
+  "/js/play/reestablish-power-scene-cameras.js",
+  "/js/play/reestablish-power-scene-figures.js",
+  "/js/play/reestablish-power-scene-glow.js",
+  "/js/play/reestablish-power-scene-paint.js",
+  "/js/play/reestablish-power-scene-parts.js",
+  "/js/play/reestablish-power-scene-rooms.js",
+  "/js/play/reestablish-power-scene-shapes.js",
+  "/js/play/reestablish-power-scene-surface.js",
+  "/js/play/reestablish-power-scene-town.js",
+  "/js/play/reestablish-power-scene.js",
+  "/js/play/reestablish-power.js",
   "/js/play/coop-core.js",
   "/js/fishing/activity.js",
   "/js/fishing/fish-data.js",
@@ -579,6 +599,7 @@ const PRECACHE = [
   "/images/games/shuro-chi.webp",
   "/images/games/warpriest.webp",
   "/images/games/iatros.webp",
+  "/images/games/reestablish-power.webp",
   "/images/soundtrack/beyond-light.webp",
   "/images/soundtrack/curse-of-osiris-warmind.webp",
   "/images/soundtrack/destiny-2.webp",
@@ -819,6 +840,20 @@ const PRECACHE = [
   "/sounds/iatros/tick.mp3",
   "/sounds/iatros/won.mp3",
   "/sounds/iatros/wrong.mp3",
+  "/sounds/reestablish-power/blast.mp3",
+  "/sounds/reestablish-power/charged.mp3",
+  "/sounds/reestablish-power/complete.mp3",
+  "/sounds/reestablish-power/expired.mp3",
+  "/sounds/reestablish-power/hatch.mp3",
+  "/sounds/reestablish-power/late.mp3",
+  "/sounds/reestablish-power/opened.mp3",
+  "/sounds/reestablish-power/pool.mp3",
+  "/sounds/reestablish-power/powered.mp3",
+  "/sounds/reestablish-power/refused.mp3",
+  "/sounds/reestablish-power/shot.mp3",
+  "/sounds/reestablish-power/shut.mp3",
+  "/sounds/reestablish-power/supplicants.mp3",
+  "/sounds/reestablish-power/tick.mp3",
 ];
 
 // The 3D games' files, kept in the JOURNEY cache: the Three.js build,

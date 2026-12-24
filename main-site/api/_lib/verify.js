@@ -19,6 +19,7 @@ import { checkCryptSecurityRun } from "./verify-crypt-security.js";
 import { checkSolveTheRiddleRun } from "./verify-solve-the-riddle.js";
 import { checkHexahedronRun } from "./verify-hexahedron.js";
 import { checkIatrosRun } from "./verify-iatros.js";
+import { checkReestablishPowerRun } from "./verify-reestablish-power.js";
 import { checkVerityRun } from "./verify-verity.js";
 import { checkTheVaultRun } from "./verify-the-vault.js";
 import { checkShuroChiRun } from "./verify-shuro-chi.js";
@@ -220,5 +221,6 @@ export function judge(gameDefinition, seed, context, log, elapsedMilliseconds) {
   checkShuroChiRun(gameDefinition, traceResult);
   checkWarpriestRun(gameDefinition, traceResult);
   checkIatrosRun(gameDefinition, traceResult);
+  checkReestablishPowerRun(gameDefinition, traceResult);
   return { summary, result, state, traceResult };
 }

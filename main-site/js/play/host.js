@@ -152,6 +152,10 @@ const PLAY_MODULES = {
   iatros: () => {
     return import("./iatros.js");
   },
+  // Reestablish Power, from the Spire of the Watcher dungeon.
+  "reestablish-power": () => {
+    return import("./reestablish-power.js");
+  },
 };
 
 // Whether a game has a play screen of its own.
