@@ -13,22 +13,44 @@
 //   move is a short fade to black, a cut and a fade back (WCAG 2.3.3).
 // - Nothing flashes: the Sun pass changes brightness once, smoothly, and the
 //   "One in a Destinillion" ring grows and fades once (WCAG 2.3.1).
-// - Only quality scales down on slow devices ("3D always"). The plain still
-//   view is used only when WebGL 2 is missing, Three.js cannot be loaded, or a
-//   lost WebGL context does not come back within 3 seconds.
+// - The plain still view is used only when WebGL 2 is missing, Three.js cannot be
+//   loaded, or the graphics card took the view away. In the last case one new view is
+//   built quietly and takes over; after a second loss the still view stays.
 // - The canvas is aria-hidden. Everything a player must read (name cards, the
 //   distance meter, toasts) is HTML drawn by the play module.
 //
-// Art and IP: the planets come from destinillion-bodies.js (public-domain
-// NASA maps graded per stop, or our own shaders). The ship is our own design
-// built from simple shapes. Destiny screenshots were only a guide to colour,
-// light and haze. The Traveler, the Dreadnaught, the Leviathan and every other
+// Loading: how much is drawn depends on the device's class (space/device.js), and
+// the maps are chosen so that the whole route fits into its memory
+// (space/map-plan.js). prepareAll() builds every world once, before the game; after
+// that nothing is loaded, built or freed until the view closes, so no flight has to
+// wait for anything. Worlds are only put into the scene and taken out of it.
+//
+// The look is that of a camera in space: one white Sun on the worlds, black
+// shadows, the real stars, and an exposure set for sunlit planets. The sky is
+// nearly black, with a trace of each place's Destiny colour (PLACE_GRADES), and
+// the worlds carry a Destiny tint of their own (space/destiny-grades.js).
+//
+// Art and IP: the planets come from destinillion-bodies.js (NASA and USGS maps
+// that are free to use). Nessus and Kepler have no real photographs: they are rebuilt from
+// pictures of Destiny 2, copyright Bungie, Inc. (images/destinillion/space/CREDITS.md).
+// The Reef's slabs and light and the ship (space/ship.js) are our own design. The Traveler, the Dreadnaught, the Leviathan and every other
 // Bungie ship or structure are NOT modelled: those stops are open space with
 // natural scenery, and the play module's name card carries the place.
 
 import { graphicsQuality } from "../graphics-quality.js";
 import { STOPS, ROUTE_END, distanceText, stopIndexForDistance } from "../games/destinillion-route.js";
-import { createBody, BODY_IDS, backdropFor, mapFilesFor } from "./destinillion-bodies.js";
+import { createBody, BODY_IDS, backdropFor, mapFilesFor, mapFilesOf } from "./destinillion-bodies.js";
+import { currentTrouble } from "./destinillion-trouble.js";
+import { classFor, isDeviceClass, lighterClass, pixelRatioFor, profileFor, readDeviceFacts } from "./space/device.js";
+import { levelFor, sizedMap } from "./space/levels.js";
+import { bufferBytes, planForDevice } from "./space/map-plan.js";
+import { createMapLoader } from "./space/maps.js";
+import { createLedger, textureBytes } from "./space/memory.js";
+import { giveTurn, waitForGraphics } from "./space/waiting.js";
+import { buildShip } from "./space/ship.js";
+import { buildSky } from "./space/sky.js";
+import { standInTint } from "./space/destiny-grades.js";
+import { canDrawGlare, createGlare } from "./space/glare.js";
 
 /* Settings that never change. */
 
@@ -85,14 +107,17 @@ const ARRIVE_WINDOW = 60;
 // Past Kepler the ship carries straight on, this many world units per unit
 // of distance.
 const BEYOND_UNITS_PER_DISTANCE = 0.05;
+// How far past Kepler the camera takes to turn from it to the dark ahead, so
+// that the planet slides out of the view behind the ship.
+const BEYOND_TURN_DISTANCE = 160;
 
 // The resident window: bodies whose stops lie in [distance - behind,
-// distance + ahead] are built and kept on the GPU; others are freed. The
+// distance + ahead] are in the scene; the others wait outside it. The
 // longest single flight is 1,000 (plus a 300 bonus), so the target of any
-// flight is always built before the ship gets there.
+// flight is always there before the ship is.
 const RESIDENT_BEHIND = 400;
 const RESIDENT_AHEAD = 1200;
-// While a flight runs, only places up to this far past its end are built.
+// While a flight runs, only places up to this far past its end join the scene.
 const FLIGHT_LOOK_AHEAD = 300;
 
 // Bodies further than this from the camera are not drawn (giants further).
@@ -102,9 +127,10 @@ const GIANT_DRAW_DISTANCE = 1000;
 // The game never waits for planet maps longer than this at start.
 const READY_TIMEOUT_MILLISECONDS = 4000;
 
-// A lost WebGL context that is not back after this long is replaced by the
-// still view (some mobile browsers never restore it).
-const CONTEXT_GIVE_UP_MILLISECONDS = 3000;
+// The device's page counts as hidden when its graphics were lost if it came back into
+// view no longer ago than this: phones take the graphics from hidden pages, and the
+// page often hears of it only when it shows again.
+const BACK_IN_VIEW_MILLISECONDS = 3000;
 
 // Contrails: points live this long, the ribbon never grows longer than this
 // many world units, and it is this wide at the nozzle.
@@ -117,35 +143,49 @@ const TRAIL_PEAK_ALPHA = 0.55;
 // While nothing moves the scene draws at most this often, to save battery.
 const IDLE_FRAME_MILLISECONDS = 1000 / 30;
 
-// Quality presets (SPEC-3D section 8). Fixed at creation except the pixel
-// ratio, which adaptive resolution scales.
-const QUALITY_PRESETS = {
-  ultra: { pixelRatioCap: 3, starCount: 4600, nebulaOctaves: 5, isAntialiased: true, anisotropy: 16, dustCount: 120 },
-  high: { pixelRatioCap: 2, starCount: 3200, nebulaOctaves: 4, isAntialiased: true, anisotropy: 8, dustCount: 90 },
-  medium: { pixelRatioCap: 1.5, starCount: 2200, nebulaOctaves: 3, isAntialiased: true, anisotropy: 4, dustCount: 70 },
-  low: { pixelRatioCap: 1, starCount: 1300, nebulaOctaves: 2, isAntialiased: false, anisotropy: 2, dustCount: 45 },
-};
-
-// Ultra draws an ordinary screen this much finer than it is, which smooths thin things.
-const ULTRA_LEAST_PIXEL_RATIO = 1.5;
-
 // Adaptive resolution: busy frames are timed in windows of FRAME_WINDOW. A
 // window slower than SLOW_FRAME_MILLISECONDS drops the render scale one
 // step; four quick windows in a row raise it again.
 const SLOW_FRAME_MILLISECONDS = 22.2;
 const FAST_FRAME_MILLISECONDS = 17.2;
 const FRAME_WINDOW = 40;
+// A device too slow to fill a window in a whole flight is judged by the middle frame of
+// that flight, if it drew at least this many.
+const LEAST_FLIGHT_FRAMES = 10;
 const MINIMUM_RENDER_SCALE = 0.5;
 const RENDER_SCALE_STEP = 0.15;
 
+// A device that needs longer than this for one frame, even at half sharpness, is
+// too weak for its class (measured once, on the loading screen).
+const TOO_SLOW_MILLISECONDS = 33;
+
+// The shaders of a world are paid for by drawing it into a corner of the picture
+// this many pixels wide and high.
+const CORNER_PIXELS = 32;
+
+// How often to look whether the ship is resting, for work that waits for that.
+const REST_LOOK_MILLISECONDS = 120;
+
+// How long nobody must have typed before loading goes on behind a prompt.
+const TYPING_PAUSE_MILLISECONDS = 1500;
+
+// The share of the loading bar for the downloads, and for the worlds. The rest is for the
+// engines and the look round.
+const DOWNLOAD_SHARE = 0.4;
+const WORLD_SHARE = 0.5;
+
 // The Sun is a real body in the scene (SPEC-3D 1.1). World units are not to
-// scale. Its light is a point light at its centre, so every planet is lit
-// from the true direction of the Sun, including through the sun-dive.
+// scale. Every planet is lit from the true direction of the Sun, including
+// through the sun-dive; a point light at its centre lights the ship.
 const SUN_CENTRE = [-360, 0, -20];
 const SUN_RADIUS = 36;
-// LOOK.md's sun ladder runs 1.0 (Earth) down to 0.15 (the edge); the engine
-// multiplies it by this to get the light's intensity.
-const SUN_INTENSITY_SCALE = 3.2;
+// The light intensity at which a white surface facing the Sun comes out as
+// exactly white (Three.js divides by pi).
+const SUN_INTENSITY_SCALE = Math.PI;
+
+// The ship's flames, contrails and sparks are drawn after the worlds, whose
+// soft edges make them see-through things too (orders 0 to 2).
+const SHIP_GLOW_ORDER = 4;
 
 // The sky dome follows the camera so it always looks infinitely far away.
 const SKY_RADIUS = 2000;
@@ -184,54 +224,98 @@ const WORLD_BODIES = [
   { key: "edge", ids: ["edge"], centre: [1386, -3, -98], radius: 60, isField: true, isGiant: true },
 ];
 
+// What each world is called while it is being made ready, and where along the route the
+// ship is when it has the best view of it, for those that have no stop of their own.
+const WORLD_TITLES = {
+  earth: "Earth",
+  moon: "the Moon",
+  venus: "Venus",
+  mercury: "Mercury",
+  sun: "the Sun",
+  mars: "Mars",
+  reef: "the Reef",
+  jupiter: "Jupiter",
+  io: "Io",
+  europa: "Europa",
+  saturn: "Saturn",
+  titan: "Titan",
+  leviathan: "the Leviathan's rocks",
+  nessus: "Nessus",
+  neptune: "Neptune",
+  kuiper: "the Kuiper belt",
+  heliopause: "the heliopause",
+  kepler: "Kepler",
+  edge: "the edge of the map",
+};
+const VIEW_DISTANCES = { jupiter: 2500, edge: 7000 };
+
+// Which neighbour's reflected sunlight faintly lights a moon's night side.
+const FILL_SOURCES = { moon: "earth", io: "jupiter", europa: "jupiter", titan: "saturn" };
+
 // The stand-in planets of the finish shot: a plain lit sphere per world body
 // (a small copy of its map where it has one), so the overview shows every
-// planet of the route even though the real bodies are freed once the ship is
+// planet of the route even though the real bodies leave the scene once the ship is
 // far past them. `colour` is the sphere's colour (and the fallback when a map
 // does not load); `map` is the name of the planet's map ("" for none; the file
-// is the one this quality already loads, see standInFileFor); `size` scales the
+// is the one its body loads); `size` scales the
 // radius (rock fields are shown smaller, as a hint rather than a ball). The
 // Sun is always a real body and the edge is too far to matter.
 const STAND_INS = {
-  earth: { colour: "#3d6fb0", map: "earth", size: 1 },
-  moon: { colour: "#b5b2ac", map: "moon", size: 1 },
-  venus: { colour: "#d9c89a", map: "", size: 1 },
-  mercury: { colour: "#9a8f86", map: "", size: 1 },
-  mars: { colour: "#b5603f", map: "mars", size: 1 },
-  reef: { colour: "#7a5aa8", map: "", size: 0.5 },
-  jupiter: { colour: "#c9a37a", map: "jupiter", size: 1 },
-  io: { colour: "#d9c26a", map: "io", size: 1 },
-  europa: { colour: "#cdbfa8", map: "europa", size: 1 },
-  saturn: { colour: "#d8c690", map: "saturn", size: 1 },
-  titan: { colour: "#c99a54", map: "titan", size: 1 },
-  leviathan: { colour: "#a88a4a", map: "", size: 0.5 },
-  nessus: { colour: "#c46a4a", map: "", size: 1 },
-  neptune: { colour: "#4a72d0", map: "neptune", size: 1 },
-  kuiper: { colour: "#8a96a8", map: "", size: 0.5 },
-  heliopause: { colour: "#4a7ab0", map: "", size: 0.5 },
-  kepler: { colour: "#8fb0d8", map: "", size: 1 },
+  earth: { colour: "#46617e", map: "earth", size: 1 },
+  moon: { colour: "#a5a3a0", map: "moon", size: 1 },
+  venus: { colour: "#e2d6b4", map: "venus", size: 1 },
+  mercury: { colour: "#8f8982", map: "mercury", size: 1 },
+  mars: { colour: "#a97a58", map: "mars", size: 1 },
+  reef: { colour: "#6c6266", map: "", size: 0.5 },
+  jupiter: { colour: "#c4ab8e", map: "jupiter", size: 1 },
+  io: { colour: "#d6cb94", map: "io", size: 1 },
+  europa: { colour: "#cbc4b6", map: "europa", size: 1 },
+  saturn: { colour: "#d6c49c", map: "saturn", size: 1 },
+  titan: { colour: "#c49a58", map: "", size: 1 },
+  leviathan: { colour: "#8f8468", map: "", size: 0.5 },
+  nessus: { colour: "#93b5a5", map: "", size: 1 },
+  neptune: { colour: "#9cc0cc", map: "neptune", size: 1 },
+  kuiper: { colour: "#8c8480", map: "", size: 0.5 },
+  heliopause: { colour: "#6c84a0", map: "", size: 0.5 },
+  kepler: { colour: "#5c7a6c", map: "kepler", size: 1 },
 };
+// How much light of their own the stand-ins have, so that their night sides can
+// still be found on what is really a map.
+const STAND_IN_GLOW = 0.3;
 // A stand-in's map is drawn this size, however big the file is.
 const STAND_IN_MAP_WIDTH = 256;
 const STAND_IN_MAP_HEIGHT = 128;
-// Stand-ins are built a little after the scene starts, one at a time, and
-// only while the ship is resting.
-const STAND_IN_DELAY_MILLISECONDS = 2500;
+// The edges of its rings in Saturn radii: where the ring strips begin and end
+// (see space/saturn.js).
+const STAND_IN_RING_INNER = 1.2278;
+const STAND_IN_RING_OUTER = 2.3396;
+// Stand-ins are built one at a time. Quietly, during play, each waits this long for
+// the ship to rest.
 const STAND_IN_STEP_MILLISECONDS = 400;
 
 // Bodies whose sky layers, haze or motes belong to one stretch of the route
 // (the bodies module fades them with setPresence): [first, last] distance
 // where they are fully present. They fade in over the 250 before and out
-// over the 250 after. Any body not listed stays fully present.
+// over the 250 after. Any body not listed stays fully present, save the Reef,
+// which goes by REEF_SIGHT.
 const PRESENCE_WINDOWS = {
-  reef: [1750, 2300],
-  saturn: [3050, 3400],
-  leviathan: [3850, 4350],
-  nessus: [4250, 4600],
-  kuiper: [5550, 6100],
   heliopause: [6150, 6700],
   edge: [6750, Infinity],
 };
+
+// A world that joins or leaves the scene while the ship rests fades in or out
+// over this long.
+const ARRIVAL_MILLISECONDS = 600;
+
+// The Reef's rocks and its light can be seen only from this near its stop (first
+// number: fully, second: not at all). From further off the belt is as empty as the
+// real one looks: drawn small, its large rocks would be a heap beside Jupiter.
+const REEF_SIGHT = [130, 240];
+
+// The worlds that stand behind the Reef. They are lit from the front, which looks
+// wrong before a light that shines from behind, so they show only once most of
+// the Reef's light has gone.
+const WORLDS_BEHIND_REEF = new Set(["jupiter", "io", "europa", "saturn", "titan"]);
 
 // The route: one node per stop and waypoint (distance from the route
 // module), plus two "via" nodes that bend the path round the Sun without a
@@ -286,33 +370,43 @@ const EXTRA_BACKDROPS = {
   kepler: ["edge"],
 };
 
-// Each place's light and colour grade (SPEC-3D section 2, from LOOK.md).
-// sun: LOOK.md's sun ladder (times SUN_INTENSITY_SCALE). fillSky / fillGround
-// / fill: the hemisphere light that keeps night sides from pure black. rim
-// (and rimSecond): the coloured edge light on the ship, from roughly
-// opposite the Sun, where Destiny's look lives. nebula: the two colours and
-// strength of the sky haze. Each grade blends in over the second half of the
-// leg toward it.
+// Each place's light. The planets set their own brightness (see
+// space/surface.js), so the exposure stays near 1 and these mostly light the
+// ship and choose the sky.
+// sun: how strongly the Sun lights the ship, 1 being full daylight.
+// bounce / bounceStrength: sunlight thrown back at the ship by the world
+//   beside it, in that world's Destiny colour. Close to a large
+//   world it is about a quarter of full daylight; far from any there is
+//   next to none, and the side away from the Sun is black.
+// rim / rimStrength: a thin light along the ship's edges, so it never sinks
+//   into the black.
+// haze / hazeStrength: the two colours of the faintest light in the far sky.
+//   They follow the skies of Destiny's own orbit views. Space stays nearly
+//   black: the glow is never brighter than 0.02.
+// hazeSpread: 1 where those colours lie over the whole sky as one even glow, 0 or
+//   left out where they stand in soft patches.
+// stars: how well the stars show. A camera set for a sunlit planet sees few.
+// Each grade blends in over the leg toward it.
 const PLACE_GRADES = {
-  tower: { sun: 1.0, sunColour: "#fff0d8", exposure: 1.05, fillSky: "#4f7fb0", fillGround: "#10203a", fill: 0.3, rim: "#8ec5ff", rimStrength: 0.4, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#123a6e", "#3a1d5e"], nebulaStrength: 0.9 },
-  cosmodrome: { sun: 1.0, sunColour: "#ffe8c8", exposure: 1.05, fillSky: "#4f7fb0", fillGround: "#1e140c", fill: 0.3, rim: "#8ec5ff", rimStrength: 0.4, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#123a6e", "#3a1d5e"], nebulaStrength: 0.9 },
-  moon: { sun: 1.0, sunColour: "#f4f6ff", exposure: 0.95, fillSky: "#1c2232", fillGround: "#05060a", fill: 0.06, rim: "#7fa8d8", rimStrength: 0.25, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#0e1d36", "#1d1a33"], nebulaStrength: 0.5 },
-  venus: { sun: 0.95, sunColour: "#fff3d0", exposure: 1.0, fillSky: "#7a8246", fillGround: "#2a2a18", fill: 0.3, rim: "#d9e08a", rimStrength: 0.35, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#3a3212", "#173a33"], nebulaStrength: 0.7 },
-  mercury: { sun: 1.3, sunColour: "#fff1c8", exposure: 0.85, fillSky: "#80704f", fillGround: "#1a140c", fill: 0.25, rim: "#ffe0a0", rimStrength: 0.6, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#3a2a12", "#1a1208"], nebulaStrength: 0.5 },
-  sun: { sun: 0.3, sunColour: "#fff1c8", exposure: 0.8, fillSky: "#80704f", fillGround: "#1a140c", fill: 0.05, rim: "#ffd08a", rimStrength: 1.0, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#3a2a12", "#1a1208"], nebulaStrength: 0.45 },
-  mars: { sun: 0.85, sunColour: "#ffd2a8", exposure: 1.1, fillSky: "#a8705a", fillGround: "#3b1e18", fill: 0.3, rim: "#e09a7a", rimStrength: 0.35, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#3a1a10", "#2a1a3a"], nebulaStrength: 0.8 },
-  reef: { sun: 0.7, sunColour: "#f2e8ff", exposure: 1.15, fillSky: "#6a4aa8", fillGround: "#1a1030", fill: 0.5, rim: "#46e0e0", rimStrength: 0.6, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#4b2a7a", "#b04fa8"], nebulaStrength: 1.0 },
-  io: { sun: 0.6, sunColour: "#fff0d0", exposure: 1.15, fillSky: "#b8906a", fillGround: "#3a2a1e", fill: 0.4, rim: "#ffd27a", rimStrength: 0.5, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#2a1a30", "#3a2a12"], nebulaStrength: 0.7 },
-  europa: { sun: 0.6, sunColour: "#eef4ff", exposure: 1.1, fillSky: "#7f9fb6", fillGround: "#1f3550", fill: 0.35, rim: "#bdebff", rimStrength: 0.5, rimSecond: "#e8c49a", rimSecondStrength: 0.2, nebula: ["#0f2240", "#1f3550"], nebulaStrength: 0.6 },
-  dreadnaught: { sun: 0.4, sunColour: "#f6f2dc", exposure: 0.85, fillSky: "#6f9a58", fillGround: "#2c3a2a", fill: 0.3, rim: "#9fe07a", rimStrength: 0.35, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#16200f", "#2a2a14"], nebulaStrength: 0.6 },
-  titan: { sun: 0.5, sunColour: "#fff0dc", exposure: 0.95, fillSky: "#7d958e", fillGround: "#1a2a2e", fill: 0.45, rim: "#bfe3da", rimStrength: 0.3, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#1a2a2e", "#2e4a4c"], nebulaStrength: 0.6 },
-  leviathan: { sun: 0.5, sunColour: "#fff2d6", exposure: 1.0, fillSky: "#8a6b2a", fillGround: "#1e160a", fill: 0.3, rim: "#e2c46a", rimStrength: 0.4, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#2a2210", "#120e06"], nebulaStrength: 0.4 },
-  nessus: { sun: 0.6, sunColour: "#ffd2a0", exposure: 1.05, fillSky: "#3e7c74", fillGround: "#141c1a", fill: 0.4, rim: "#ff8a7a", rimStrength: 0.45, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#2f6e6a", "#e89a4a"], nebulaStrength: 0.8 },
-  neomuna: { sun: 0.35, sunColour: "#e8f0ff", exposure: 1.25, fillSky: "#2f5fd0", fillGround: "#0a0f2a", fill: 0.45, rim: "#5fe0ff", rimStrength: 0.7, rimSecond: "#b46cff", rimSecondStrength: 0.4, nebula: ["#0d1b4c", "#3a1060"], nebulaStrength: 0.9 },
-  kuiper: { sun: 0.25, sunColour: "#fff6e0", exposure: 1.15, fillSky: "#2a3550", fillGround: "#05070f", fill: 0.3, rim: "#9fb3c8", rimStrength: 0.35, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#0b1430", "#1a2a48"], nebulaStrength: 0.5 },
-  heliopause: { sun: 0.2, sunColour: "#fff6e0", exposure: 1.15, fillSky: "#1d3a5e", fillGround: "#04060c", fill: 0.3, rim: "#7ac6ff", rimStrength: 0.4, rimSecond: "#000000", rimSecondStrength: 0, nebula: ["#0b1430", "#1d3a5e"], nebulaStrength: 0.5 },
-  kepler: { sun: 0.15, sunColour: "#fff6e0", exposure: 1.2, fillSky: "#2a2458", fillGround: "#0a0918", fill: 0.35, rim: "#7fffd4", rimStrength: 0.3, rimSecond: "#9b7bff", rimSecondStrength: 0.2, nebula: ["#0b1430", "#2a1d5e"], nebulaStrength: 0.5 },
-  beyond: { sun: 0.15, sunColour: "#fff6e0", exposure: 1.1, fillSky: "#1a1f3a", fillGround: "#020308", fill: 0.3, rim: "#7fffd4", rimStrength: 0.3, rimSecond: "#9b7bff", rimSecondStrength: 0.25, nebula: ["#0b1430", "#20164a"], nebulaStrength: 0.4 },
+  tower: { sun: 0.95, sunColour: "#eef3ff", exposure: 1.0, bounce: "#86aee6", bounceStrength: 0.3, rim: "#ced8e3", rimStrength: 0.12, haze: ["#1d4a94", "#3a2f7a"], hazeStrength: 0.013, hazeSpread: 1, stars: 0.45 },
+  cosmodrome: { sun: 0.95, sunColour: "#eef3ff", exposure: 1.0, bounce: "#86aee6", bounceStrength: 0.32, rim: "#ced8e3", rimStrength: 0.12, haze: ["#1d4a94", "#3a2f7a"], hazeStrength: 0.013, hazeSpread: 1, stars: 0.45 },
+  moon: { sun: 0.95, sunColour: "#f6f4fa", exposure: 1.0, bounce: "#a3a9bd", bounceStrength: 0.28, rim: "#d4d8de", rimStrength: 0.1, haze: ["#2c3f66", "#4a3040"], hazeStrength: 0.019, hazeSpread: 1, stars: 0.5 },
+  venus: { sun: 0.95, sunColour: "#fff7e6", exposure: 1.0, bounce: "#cdbf98", bounceStrength: 0.24, rim: "#e7e3d6", rimStrength: 0.12, haze: ["#6e5a1e", "#35401f"], hazeStrength: 0.015, hazeSpread: 1, stars: 0.45 },
+  mercury: { sun: 1.0, sunColour: "#ffe6bf", exposure: 1.0, bounce: "#cf9a60", bounceStrength: 0.24, rim: "#e9e3d9", rimStrength: 0.12, haze: ["#8a5a22", "#5a2414"], hazeStrength: 0.01, hazeSpread: 1, stars: 0.45 },
+  sun: { sun: 1.0, sunColour: "#ffdcae", exposure: 0.95, bounce: "#ff9a4a", bounceStrength: 0.05, rim: "#eee0cb", rimStrength: 0.3, haze: ["#a03c10", "#5a1408"], hazeStrength: 0.034, hazeSpread: 1, stars: 0.3 },
+  mars: { sun: 0.95, sunColour: "#ffe8d2", exposure: 1.0, bounce: "#c99572", bounceStrength: 0.28, rim: "#d4c5b9", rimStrength: 0.12, haze: ["#6a2c1c", "#1a2c50"], hazeStrength: 0.015, hazeSpread: 1, stars: 0.5 },
+  reef: { sun: 0.95, sunColour: "#ece6ff", exposure: 1.0, bounce: "#9076dc", bounceStrength: 0.12, rim: "#b9a2ff", rimStrength: 0.4, haze: ["#2a1c96", "#2a1c96"], hazeStrength: 0.002, stars: 0.5 },
+  io: { sun: 0.95, sunColour: "#f6f4d2", exposure: 1.0, bounce: "#aeb07a", bounceStrength: 0.26, rim: "#ddd5c3", rimStrength: 0.12, haze: ["#1c5a50", "#38481c"], hazeStrength: 0.026, hazeSpread: 1, stars: 0.55 },
+  europa: { sun: 0.95, sunColour: "#e6eeff", exposure: 1.0, bounce: "#7f9fd8", bounceStrength: 0.26, rim: "#dae1e6", rimStrength: 0.12, haze: ["#1a3f94", "#2a2a70"], hazeStrength: 0.012, hazeSpread: 1, stars: 0.55 },
+  dreadnaught: { sun: 0.9, sunColour: "#fff0d2", exposure: 1.0, bounce: "#d2ac70", bounceStrength: 0.32, rim: "#d3d5c3", rimStrength: 0.12, haze: ["#5c4e1c", "#2a3a4a"], hazeStrength: 0.026, hazeSpread: 1, stars: 0.55 },
+  titan: { sun: 0.9, sunColour: "#ecf6ea", exposure: 1.0, bounce: "#84c0b4", bounceStrength: 0.26, rim: "#d4caba", rimStrength: 0.12, haze: ["#14606a", "#2a3a2a"], hazeStrength: 0.026, hazeSpread: 1, stars: 0.6 },
+  leviathan: { sun: 0.95, sunColour: "#ffeccb", exposure: 1.0, bounce: "#c69a58", bounceStrength: 0.04, rim: "#d1c7ad", rimStrength: 0.2, haze: ["#6a5424", "#3a2010"], hazeStrength: 0.028, hazeSpread: 1, stars: 1.0 },
+  nessus: { sun: 0.95, sunColour: "#fff8ec", exposure: 1.0, bounce: "#8fb5a4", bounceStrength: 0.28, rim: "#b9dccb", rimStrength: 0.14, haze: ["#1a7a40", "#1a7044"], hazeStrength: 0.036, hazeSpread: 1, stars: 0.6 },
+  neomuna: { sun: 0.9, sunColour: "#e6f2ff", exposure: 1.0, bounce: "#6ab0e6", bounceStrength: 0.3, rim: "#bfd3d9", rimStrength: 0.16, haze: ["#125a94", "#1c2c84"], hazeStrength: 0.014, hazeSpread: 1, stars: 0.65 },
+  kuiper: { sun: 0.9, sunColour: "#eef2fa", exposure: 1.0, bounce: "#7a90b4", bounceStrength: 0.03, rim: "#bec4ca", rimStrength: 0.18, haze: ["#1a3a6a", "#1c4a54"], hazeStrength: 0.022, hazeSpread: 1, stars: 1.0 },
+  heliopause: { sun: 0.85, sunColour: "#e6f0ff", exposure: 1.0, bounce: "#6a94c4", bounceStrength: 0.03, rim: "#b3bfc9", rimStrength: 0.2, haze: ["#164a8a", "#1a5a6a"], hazeStrength: 0.034, hazeSpread: 1, stars: 1.0 },
+  kepler: { sun: 0.85, sunColour: "#fffaf4", exposure: 1.0, bounce: "#8fb3a4", bounceStrength: 0.24, rim: "#b4c8c4", rimStrength: 0.18, haze: ["#0e6a64", "#4a2c6a"], hazeStrength: 0.005, stars: 1.0 },
+  beyond: { sun: 0.85, sunColour: "#fffaf4", exposure: 1.0, bounce: "#7c948c", bounceStrength: 0.03, rim: "#b4c8c4", rimStrength: 0.2, haze: ["#0e6a64", "#4a2c6a"], hazeStrength: 0.005, stars: 1.0 },
 };
 
 /* The public entry point. */
@@ -323,12 +417,21 @@ const DEFAULT_THREE_URL = "/vendor/three/three.site.r187b.min.js";
 const DEFAULT_TEXTURE_BASE = "/images/destinillion/space/";
 
 // The site paths of the files a scene with the default options loads on
-// this device: the Three.js build, and the planet maps of the quality it
-// would start at (graphicsQuality). js/offline-warm.js asks the service worker
-// to keep exactly these for offline play.
-export function offlineFiles() {
+// this device: the Three.js build, and the planet maps in the sizes that a view of class
+// `className` uses (space/device.js; left out, the class this device would get now).
+// js/offline-warm.js asks the service worker to keep exactly these for offline play.
+export function offlineFiles(className) {
+  let chosenClass = className;
+  if (chosenClass === undefined) {
+    chosenClass = classFor({ trouble: currentTrouble() });
+  }
+  const profile = profileFor(chosenClass, graphicsQuality());
+  if (profile === null) {
+    return [];
+  }
   const files = [DEFAULT_THREE_URL];
-  for (const fileName of mapFilesFor(graphicsQuality())) {
+  const level = levelFor(profile.quality, planForDevice(profile, window.devicePixelRatio));
+  for (const fileName of mapFilesFor(level)) {
     files.push(DEFAULT_TEXTURE_BASE + fileName);
   }
   return files;
@@ -342,7 +445,15 @@ export function offlineFiles() {
 //                  by itself, live.
 //   overviewOnly   true for the score page's map: no flights, only the Sun and
 //                  the stand-in planets, then showOverview(legs, total)
-//   quality        "ultra", "high", "medium" or "low"; the player's choice if left out
+//   quality        "ultra", "high", "medium" or "low"; the player's choice if left out.
+//                  The device's class may draw less than that, never more
+//   deviceClass    the class of device to draw for, a name from space/device.js.
+//                  Left out, the device's own, lighter after crashes
+//   waitsForWorlds false to be ready as soon as the engine is up, for a caller that
+//                  runs prepareAll() next. Left out, the worlds round the ship
+//                  are waited for (at most 4 seconds)
+//   measuresSpeed  false to leave out the look at how fast the device draws, for tests
+//                  on software graphics
 //   textureBase    URL folder of the planet maps (ending in "/")
 //   threeUrl       URL of the vendored Three.js build (three.site.r187b.min.js)
 //   accentColor    optional CSS colour for the canopy (default: the
@@ -351,52 +462,292 @@ export function offlineFiles() {
 //   onArrive(stop) called for each stop or waypoint the ship reaches, in
 //                  order, with the STOPS entry from destinillion-route.js
 //   onStall()      called when the stall animation has played
+//   onViewChange(isWebGl)  called when the 3D view had to give way to the still view
+//                  (false) and when a new one has taken over (true)
 // The controls: flyTo(distance, tierName), showWrong(), showStall(),
 // showFinish(totalDistance), skipFinish(), finishLimitMilliseconds(),
 // showOverview(legs, totalDistance), setReducedMotion(flag), resize(), pause(),
 // resume(), dispose(), getStats(), and the extras ignite(), jumpTo(distance),
 // setAccentColor(colour), projectWorldPoint(point), projectStops() and isWebGl().
+// For the loading screen and for keeping a view between games: element (the
+// container), prepareAll(wishes), isPrepared(), isLost(), hasMissingMaps(), resetRun(),
+// noteTyping() and countedMemory().
 export async function createJourneyScene(container, options) {
   const settings = readOptions(container, options);
   const motion = watchMotionPreference(settings.reducedMotion);
+  // The view that is showing, and the class it is drawn for.
   let active = null;
+  let className = settings.deviceClass;
   let isDisposed = false;
+  let isPaused = false;
+  // After a lost context one new view is tried, and after a look at the speed one
+  // lighter one. Then it stays as it is.
+  let canTryAgain = true;
+  let canGoLighter = settings.measuresSpeed;
+  let isLost = false;
+  // The Promise of a new view being made behind the still view, or null.
+  let replacing = null;
+  // The running prepareAll(), { wishes, promise }, or null.
+  let preparation = null;
+  // Ends a view that is still being made when this scene is disposed of.
+  const closing = new AbortController();
 
-  // Swaps the 3D view for the still view, at the distance the ship had
-  // reached. Used when a lost WebGL context never comes back.
-  function swapToStill(distance) {
-    if (isDisposed) {
-      return;
-    }
+  // Shows the still view at `distance` in place of what is there. `hasFinished` says
+  // whether the run is over.
+  function showStillView(distance, hasFinished) {
     if (active !== null) {
       active.dispose();
     }
     settings.startDistance = distance;
-    active = createStillView(container, settings);
+    active = createStillView(container, settings, hasFinished);
   }
 
-  if (!canUseWebGl2()) {
-    active = createStillView(container, settings);
-  } else {
+  // Resolves when the page can be seen, or when this scene is disposed of. A phone that
+  // is short of memory takes the graphics from hidden pages first, so nothing new is
+  // made on one.
+  async function untilPageVisible() {
+    while (document.visibilityState === "hidden" && !isDisposed) {
+      await new Promise((resolve) => {
+        document.addEventListener("visibilitychange", resolve, { once: true, signal: closing.signal });
+        closing.signal.addEventListener("abort", resolve, { once: true });
+      });
+    }
+  }
+
+  // Uses up the one new try after the graphics card took a view away. Returns whether
+  // there was one. A touch device goes one class down with it, unless the page was
+  // hidden: phones take the graphics from hidden pages, which says nothing about how
+  // strong they are.
+  function takeNewTry(wasHidden) {
+    if (!canTryAgain) {
+      return false;
+    }
+    canTryAgain = false;
+    if (readDeviceFacts(null).isTouch && !wasHidden) {
+      className = lighterClass(className);
+    }
+    return true;
+  }
+
+  // Makes a 3D view for the class of the moment. Resolves with it, or with null when
+  // there cannot be one. `waitsForWorlds` as in the options.
+  async function open3dView(waitsForWorlds) {
+    const profile = profileFor(className, settings.quality);
+    if (profile === null || isDisposed) {
+      return null;
+    }
+    const startsReduced = motion.isReduced();
     try {
       const THREE = await import(settings.threeUrl);
-      active = await createWebGlView(THREE, container, settings, motion.isReduced(), swapToStill);
+      const view = await createWebGlView(THREE, container, settings, {
+        profile,
+        startsReduced,
+        waitsForWorlds,
+        closingSignal: closing.signal,
+        onLost,
+      });
+      if (motion.isReduced() !== startsReduced) {
+        view.setReducedMotion(motion.isReduced());
+      }
+      return view;
     } catch (error) {
+      if (isDisposed) {
+        return null;
+      }
+      if (error.isContextLost === true && canTryAgain) {
+        await untilPageVisible();
+        if (isDisposed || !takeNewTry(error.wasHidden)) {
+          return null;
+        }
+        return open3dView(waitsForWorlds);
+      }
       console.warn("[journey] the 3D scene could not start; showing the still view", error);
       for (const leftover of container.querySelectorAll(".dn-journey-scene")) {
         leftover.remove();
       }
-      active = createStillView(container, settings);
+      return null;
     }
   }
 
-  motion.onChange((isReduced) => {
-    if (active !== null) {
-      active.setReducedMotion(isReduced);
+  // Whether nobody needs a new 3D view any more: the run is over, or the view waits for
+  // a next game that may never come.
+  function isNotNeeded() {
+    return isDisposed || isPaused || active.hasFinished();
+  }
+
+  // Makes a new 3D view behind the still view and lets it take over at the place the
+  // ship has reached by then. On a loading screen it does not wait for worlds:
+  // prepareAll() goes on with it. `mayStart()` resolves with whether to do it at all, and
+  // when it does the work begins.
+  async function replaceView(mayStart) {
+    const isAllowed = await mayStart();
+    if (!isAllowed) {
+      isLost = true;
+      return;
     }
+    const isLoading = preparation !== null && !preparation.wishes.isQuiet;
+    const view = await open3dView(!isLoading);
+    if (view === null) {
+      isLost = true;
+      return;
+    }
+    const still = active;
+    let placed = -1;
+    while (!isDisposed && placed !== still.distance() && !view.isGone()) {
+      placed = still.distance();
+      // Somebody may have started to play meanwhile.
+      if (placed !== view.distance()) {
+        await view.jumpTo(placed);
+      }
+    }
+    if (isNotNeeded() || view.isGone()) {
+      view.dispose();
+      isLost = true;
+      return;
+    }
+    still.dispose();
+    active = view;
+  }
+
+  // Runs replaceView(mayStart) and tells the page when the 3D view is back.
+  function startReplacing(mayStart) {
+    replacing = replaceView(mayStart).then(() => {
+      replacing = null;
+      if (isDisposed || !active.isWebGl) {
+        return;
+      }
+      settings.onViewChange(true);
+      if (preparation === null) {
+        prepareAll({ isQuiet: true });
+      }
+    });
+  }
+
+  // The graphics card took the running view away. A new one is made only for a run
+  // that still goes on: nobody may ever look at one for the score page or for a next
+  // game, and the device has just run out of memory.
+  function onLost(view, distance, wasHidden) {
+    if (isDisposed || view !== active) {
+      return;
+    }
+    showStillView(distance, view.hasFinished());
+    if (isNotNeeded() || !canTryAgain) {
+      isLost = true;
+    } else {
+      startReplacing(async () => {
+        await untilPageVisible();
+        return !isNotNeeded() && takeNewTry(wasHidden);
+      });
+    }
+    settings.onViewChange(false);
+  }
+
+  // Gets everything ready, over again with a new view when the first one was lost or
+  // too much for the device. Resolves with whether it all is ready.
+  async function runPreparation(wishes) {
+    while (!isDisposed && !wishes.signal.aborted) {
+      if (replacing !== null) {
+        await replacing;
+      } else if (active.isPrepared()) {
+        return true;
+      } else {
+        const view = active;
+        const outcome = await view.prepareAll(wishes, canGoLighter);
+        if (outcome === "too slow") {
+          canGoLighter = false;
+          className = lighterClass(className);
+          showStillView(view.distance(), false);
+          startReplacing(async () => {
+            return !isNotNeeded();
+          });
+        } else if (outcome === "stopped" && view === active) {
+          return false;
+        }
+      }
+    }
+    return false;
+  }
+
+  // Builds every world and everything else the flight will need, so that nothing has to
+  // be loaded later. `wishes` (all optional):
+  //   order     keys of WORLD_BODIES in the order to build them; nearest to the ship
+  //             first if left out
+  //   onStep    called with { share, label, done, total }: how much is ready, 0 to 1,
+  //             a line to show, and how many of the worlds are done
+  //   signal    an AbortSignal that ends it
+  //   isQuiet   true while somebody plays: works only while the ship rests, with
+  //             nothing to see of it. False hides the view until all is ready
+  // Resolves with true when everything is ready, false when it was ended, and never
+  // rejects. Called again while it runs, it takes over onStep and isQuiet and returns the
+  // same Promise.
+  function prepareAll(wishes) {
+    const given = { order: [], onStep() {}, signal: closing.signal, isQuiet: false };
+    if (wishes !== undefined) {
+      for (const name of Object.keys(given)) {
+        if (wishes[name] !== undefined) {
+          given[name] = wishes[name];
+        }
+      }
+    }
+    if (preparation !== null) {
+      preparation.wishes.onStep = given.onStep;
+      preparation.wishes.isQuiet = given.isQuiet;
+      active.setQuiet(given.isQuiet);
+      return preparation.promise;
+    }
+    // The most reported so far: a second view starts over, but the bar never goes back.
+    given.highestShare = 0;
+    preparation = { wishes: given, promise: null };
+    const promise = runPreparation(given).then((isReady) => {
+      preparation = null;
+      return isReady;
+    });
+    preparation.promise = promise;
+    return promise;
+  }
+
+  active = await open3dView(settings.waitsForWorlds);
+  if (active === null) {
+    isLost = profileFor(settings.deviceClass, settings.quality) !== null;
+    active = createStillView(container, settings, false);
+  }
+
+  motion.onChange((isReduced) => {
+    active.setReducedMotion(isReduced);
   });
 
   return {
+    // The element it draws in. It may be moved to another place in the page; call
+    // resize() afterwards.
+    element: container,
+    prepareAll,
+    // Whether nothing is left to load or build (always so for the still view).
+    isPrepared() {
+      return replacing === null && active.isPrepared();
+    },
+    // Whether the 3D view is gone for good, so that a next game needs a new one.
+    isLost() {
+      return isLost;
+    },
+    // Whether a map could not be loaded, so that a world looks plain.
+    hasMissingMaps() {
+      return active.hasMissingMaps();
+    },
+    // The player is typing: what still loads behind the game waits for a pause.
+    noteTyping() {
+      active.noteTyping();
+    },
+    // Back to the start for a new game: distance 0, no flights flown, no overview, the
+    // engines idling.
+    resetRun() {
+      settings.runLog.length = 0;
+      active.resetRun();
+    },
+    // The memory it holds as far as the page can count it, in bytes: { total, peak,
+    // ceiling, textures, buffers, geometry }. All 0 without a 3D view.
+    countedMemory() {
+      return active.countedMemory();
+    },
     // Flies to `distance` (the run's new total) with the look of
     // `tierName` ("common" ... "destinillion", or "bonus"). Resolves with
     // { distance, passedStops, reachedStop } when the flight ends.
@@ -431,8 +782,8 @@ export async function createJourneyScene(container, options) {
     },
     // The score page's map: the overview of a finished run from its flights,
     // { fromDistance, toDistance, tier } each, with the distance it ended
-    // at. Meant for a scene made with overviewOnly: true. Resolves when the
-    // view is up.
+    // at. The game's own view draws it, or, when that is gone, a small one made
+    // with overviewOnly: true. Resolves when the view is up.
     showOverview(legs, totalDistance) {
       return active.showOverview(legs, totalDistance);
     },
@@ -446,9 +797,11 @@ export async function createJourneyScene(container, options) {
     // Stops drawing and settles any running flight (the play screen is
     // covered). resume() starts drawing again.
     pause() {
+      isPaused = true;
       active.pause();
     },
     resume() {
+      isPaused = false;
       active.resume();
     },
     // Frees everything: loop, timers, listeners, GPU memory, the canvas.
@@ -458,6 +811,7 @@ export async function createJourneyScene(container, options) {
         return;
       }
       isDisposed = true;
+      closing.abort();
       motion.dispose();
       active.dispose();
     },
@@ -511,8 +865,12 @@ function readOptions(container, options) {
     accentColor = "#8ab4ff";
   }
   let quality = given.quality;
-  if (QUALITY_PRESETS[quality] === undefined) {
+  if (typeof quality !== "string") {
     quality = graphicsQuality();
+  }
+  let deviceClass = given.deviceClass;
+  if (!isDeviceClass(deviceClass)) {
+    deviceClass = classFor({ trouble: currentTrouble() });
   }
   let startDistance = Number(given.startDistance);
   if (!Number.isFinite(startDistance) || startDistance < 0) {
@@ -534,9 +892,20 @@ function readOptions(container, options) {
   if (typeof given.onStall === "function") {
     onStall = given.onStall;
   }
+  let onViewChange = given.onViewChange;
+  if (typeof onViewChange !== "function") {
+    onViewChange = () => {};
+  }
   return {
     reducedMotion: given.reducedMotion === true,
     isOverviewOnly: given.overviewOnly === true,
+    waitsForWorlds: given.waitsForWorlds !== false,
+    measuresSpeed: given.measuresSpeed !== false,
+    deviceClass,
+    onViewChange,
+    // The flights flown so far, { fromDistance, toDistance, tier } each, for the finish
+    // shot. Kept here so that a new view after a lost one still knows them.
+    runLog: [],
     quality,
     textureBase,
     threeUrl,
@@ -545,25 +914,6 @@ function readOptions(container, options) {
     onArrive,
     onStall,
   };
-}
-
-// Whether this browser can open a WebGL 2 context at all (Three.js needs it).
-// The test context is handed back at once.
-function canUseWebGl2() {
-  try {
-    const testCanvas = document.createElement("canvas");
-    const context = testCanvas.getContext("webgl2");
-    if (context === null) {
-      return false;
-    }
-    const loseExtension = context.getExtension("WEBGL_lose_context");
-    if (loseExtension !== null) {
-      loseExtension.loseContext();
-    }
-    return true;
-  } catch (error) {
-    return false;
-  }
 }
 
 // Works out whether motion should be reduced, live: the game's own flag,
@@ -666,8 +1016,8 @@ function tierFlightOf(tierName) {
 
 // A plain picture of space with the current place's name, offering the same
 // controls as the 3D scene so the game plays the same. Every method settles
-// at once.
-function createStillView(container, settings) {
+// at once. `isRunOver` says whether the run it stands in for has finished.
+function createStillView(container, settings, isRunOver) {
   const panel = document.createElement("div");
   panel.className = "dn-journey-still";
   panel.setAttribute("aria-hidden", "true");
@@ -692,6 +1042,7 @@ function createStillView(container, settings) {
   panel.appendChild(line);
   container.appendChild(panel);
   let distance = settings.startDistance;
+  let hasFinished = isRunOver;
 
   // Shows the last place reached.
   function showPlace() {
@@ -708,9 +1059,38 @@ function createStillView(container, settings) {
 
   return {
     isWebGl: false,
-    flyTo(targetDistance) {
+    // How far the ship has got, and whether the run is over: a new 3D view asks this
+    // before it takes over.
+    distance() {
+      return distance;
+    },
+    hasFinished() {
+      return hasFinished;
+    },
+    // Nothing is loaded here, so there is nothing to get ready.
+    prepareAll() {
+      return Promise.resolve("done");
+    },
+    setQuiet() {},
+    noteTyping() {},
+    isPrepared() {
+      return true;
+    },
+    hasMissingMaps() {
+      return false;
+    },
+    countedMemory() {
+      return { total: 0, peak: 0, ceiling: 0, textures: 0, buffers: 0, geometry: 0 };
+    },
+    resetRun() {
+      distance = 0;
+      hasFinished = false;
+      showPlace();
+    },
+    flyTo(targetDistance, tierName) {
       const fromDistance = distance;
       distance = Math.max(0, Number(targetDistance));
+      settings.runLog.push({ fromDistance, toDistance: distance, tier: tierName });
       const passedStops = stopsBetween(fromDistance, distance);
       reportStops(settings.onArrive, passedStops);
       showPlace();
@@ -726,6 +1106,7 @@ function createStillView(container, settings) {
       return Promise.resolve();
     },
     showFinish() {
+      hasFinished = true;
       return Promise.resolve();
     },
     skipFinish() {},
@@ -768,12 +1149,19 @@ function createStillView(container, settings) {
 
 /* The 3D view. */
 
-// Builds the renderer, the world and the controls (see createJourneyScene).
-// `onGiveUp(distance)` is called if a lost context never comes back.
-async function createWebGlView(THREE, container, settings, startsReduced, onGiveUp) {
+// Builds the renderer, the world and the controls (see createJourneyScene). `making`:
+//   profile         how much this device may draw (profileFor in space/device.js)
+//   startsReduced   whether motion is reduced
+//   waitsForWorlds  whether to resolve only when the worlds round the ship are built
+//   closingSignal   an AbortSignal that ends the making
+//   onLost(view, distance, wasHidden)  called when the graphics card took a view away
+//                   that was already in use
+// Rejects when it cannot be made; if the graphics context was lost meanwhile, the error
+// has isContextLost and wasHidden.
+async function createWebGlView(THREE, container, settings, making) {
   patchToneMapping(THREE);
-  const quality = QUALITY_PRESETS[settings.quality];
-  let isReducedMotion = startsReduced;
+  const profile = making.profile;
+  let isReducedMotion = making.startsReduced;
 
   // The canvas, plus a dark layer used for the reduced-motion fade and to
   // hide the first frames while the world is built.
@@ -785,19 +1173,13 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
   const fadeLayer = document.createElement("div");
   fadeLayer.style.position = "absolute";
   fadeLayer.style.inset = "0";
-  fadeLayer.style.background = "#03050a";
+  fadeLayer.style.background = "#000000";
   fadeLayer.style.opacity = "1";
   fadeLayer.style.pointerEvents = "none";
   fadeLayer.style.transition = `opacity ${CUT_FADE_MILLISECONDS / 2}ms linear`;
-  // A soft vignette: the cheap half of Destiny's lens look.
-  const vignette = document.createElement("div");
-  vignette.style.position = "absolute";
-  vignette.style.inset = "0";
-  vignette.style.pointerEvents = "none";
-  vignette.style.background = "radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 58%, rgba(0,0,0,0.38) 100%)";
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: quality.isAntialiased,
+    antialias: profile.isAntialiased,
     powerPreference: "default",
     alpha: false,
     stencil: false,
@@ -807,39 +1189,70 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.CustomToneMapping;
   renderer.toneMappingExposure = 1.0;
-  renderer.setClearColor(0x03050a, 1);
+  renderer.setClearColor(0x000000, 1);
   renderer.domElement.style.display = "block";
   renderer.domElement.style.width = "100%";
   renderer.domElement.style.height = "100%";
   renderer.domElement.setAttribute("aria-hidden", "true");
   wrapper.appendChild(renderer.domElement);
-  wrapper.appendChild(vignette);
   wrapper.appendChild(fadeLayer);
-  container.appendChild(wrapper);
+  // Behind the still view, if that is up while this one is being made.
+  container.insertBefore(wrapper, container.querySelector(".dn-journey-still"));
+
+  // What it holds, the maps it will load, and the loader that fetches them.
+  const ledger = createLedger(profile.ceiling);
+  const level = levelFor(profile.quality, planForDevice(profile, window.devicePixelRatio));
+  const mapLoader = createMapLoader(THREE, {
+    renderer,
+    textureBase: settings.textureBase,
+    anisotropy: Math.min(profile.anisotropy, renderer.capabilities.getMaxAnisotropy()),
+    plan: level.plan,
+    ledger,
+    onOpen(fileName, picture) {
+      bodies.keepSmallPicture(fileName, picture);
+    },
+    onBytes() {
+      reportProgress();
+    },
+    untilResting: untilRestingOrHolding,
+  });
+
+  // The glare pass, on the levels that have it (null draws straight to the screen).
+  let glare = null;
+  if (profile.glareSamples > 0 && canDrawGlare(renderer)) {
+    glare = createGlare(THREE, renderer, profile.glareSamples);
+  }
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(48, 1, 0.15, SKY_RADIUS * 1.3);
   let baseFov = 48;
 
-  // Lights: the Sun as a point light at its real centre (no fall-off, so
-  // the ladder in PLACE_GRADES sets how bright it is), and a hemisphere fill
-  // so night sides are deep but not pure black, as in Destiny's orbit shots.
+  // The light on the stand-in planets (the worlds and the ship light
+  // themselves): the Sun as a point light at its real centre, with no fall-off so
+  // that PLACE_GRADES sets how bright it is.
   const sunCentre = new THREE.Vector3().fromArray(SUN_CENTRE);
-  const sunLight = new THREE.PointLight(0xfff0d8, SUN_INTENSITY_SCALE, 0, 0);
+  const sunLight = new THREE.PointLight(0xffffff, SUN_INTENSITY_SCALE, 0, 0);
   sunLight.position.copy(sunCentre);
   scene.add(sunLight);
-  const fillLight = new THREE.HemisphereLight(0x4f7fb0, 0x10203a, 0.3);
-  scene.add(fillLight);
 
-  // Canvas-drawn textures this view made, for dispose() and context restore.
+  // Canvas-drawn textures this view made, for dispose().
   const ownedTextures = [];
 
-  const sky = buildSky(THREE, quality, ownedTextures);
+  const skyOptions = {
+    quality: profile.quality,
+    level,
+    mapLoader,
+    skyRadius: SKY_RADIUS,
+    sunRadius: SUN_RADIUS,
+    isDithered: glare === null,
+    onReady: redrawIfStill,
+  };
+  const sky = buildSky(THREE, skyOptions);
   scene.add(sky.group);
 
   const route = buildRoute(THREE);
 
-  const ship = buildShip(THREE, settings.accentColor, ownedTextures);
+  const ship = buildShip(THREE, settings.accentColor, SHIP_GLOW_ORDER, ownedTextures);
   scene.add(ship.group);
 
   const trails = [buildTrail(THREE), buildTrail(THREE)];
@@ -847,26 +1260,81 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     scene.add(trail.mesh);
   }
 
-  const speedField = buildSpeedField(THREE, quality.dustCount);
+  const speedField = buildSpeedField(THREE, profile.dustCount);
   scene.add(speedField.mesh);
-  const sparkles = buildSparkles(THREE, ownedTextures);
+  const sparkles = buildSparkles(THREE);
   scene.add(sparkles.points);
   const breakthroughRing = buildBreakthroughRing(THREE);
   scene.add(breakthroughRing.mesh);
-  const finishOverlay = buildFinishOverlay(THREE, ownedTextures);
+  const finishOverlay = buildFinishOverlay(THREE, glare !== null);
   scene.add(finishOverlay.group);
+  for (const layer of [trails[0].mesh, trails[1].mesh, speedField.mesh, sparkles.points, breakthroughRing.mesh]) {
+    layer.renderOrder = SHIP_GLOW_ORDER;
+  }
 
-  // When a body finishes building, draw it in (reduced motion has no
-  // frame loop to pick it up).
-  const bodies = createBodyKeeper(THREE, scene, route, settings, quality, renderer, isReducedMotion, () => {
-    state.needsDraw = true;
-    if (isReducedMotion || state.animationFrame === 0) {
-      if (state.flight === null && state.finish === null && !state.isFinished) {
-        bodies.update(state.distance, camera, state.elapsedSeconds, false);
+  // The worlds. `onReady` runs when one that is wanted has joined the scene: it is drawn
+  // in where no frame loop would pick it up (reduced motion).
+  const bodies = createBodyKeeper(THREE, scene, route, settings, {
+    profile,
+    level,
+    renderer,
+    mapLoader,
+    ledger,
+    startsReduced: isReducedMotion,
+    compile: compileForDrawing,
+    warm: warmWorld,
+    untilResting,
+    untilRestingOrHolding,
+    finishPrograms,
+    onReady() {
+      state.needsDraw = true;
+      if (!state.isVeiled && (isReducedMotion || state.animationFrame === 0)) {
+        if (state.flight === null && state.finish === null && !state.isFinished) {
+          bodies.update(state.distance, camera, state.elapsedSeconds, false);
+        } else if (state.isFinished && state.overview !== null) {
+          // The map of the route is up: what has just loaded belongs on it.
+          placeOverview(state.overview, 1);
+        }
+        draw();
       }
+    },
+  });
+
+  // Draws again after something loaded, when no frame loop would.
+  function redrawIfStill() {
+    state.needsDraw = true;
+    if (!state.isVeiled && (isReducedMotion || state.animationFrame === 0)) {
       draw();
     }
+  }
+
+  // Compiles the shaders of `object` ahead of time, for the picture they will
+  // really be drawn into (Three.js builds other shaders for the glare pass's
+  // picture than for the screen).
+  function compileForDrawing(object, compileCamera, targetScene) {
+    if (glare !== null) {
+      renderer.setRenderTarget(glare.target);
+    }
+    try {
+      return orStopped(renderer.compileAsync(object, compileCamera, targetScene));
+    } finally {
+      renderer.setRenderTarget(null);
+    }
+  }
+
+  // Resolves when this view is over: disposed of, or taken away by the graphics card.
+  let endWaits = null;
+  const stopped = new Promise((resolve) => {
+    endWaits = resolve;
   });
+
+  // Waits for `promise`, but no longer than this view lives: it rejects when that ends.
+  function orStopped(promise) {
+    const ending = stopped.then(() => {
+      throw new Error("the view is over");
+    });
+    return Promise.race([promise, ending]);
+  }
 
   // State that changes as the game plays.
   const state = {
@@ -884,6 +1352,18 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     isDisposed: false,
     isStalled: false,
     isFinished: false,
+    // While it is veiled nothing of it shows (black) and it draws no frames: it is
+    // being made ready.
+    isVeiled: true,
+    // Whether the page has been given this view, and whether all of it is ready.
+    isInUse: false,
+    isPrepared: false,
+    // The wishes of the running prepareAll(), or null, and how much of it is done.
+    wishes: null,
+    progress: { label: "", readyWorlds: 0, engineShare: 0 },
+    // When the page last came back into view, and when the player last typed.
+    shownAt: -Infinity,
+    typedAt: -Infinity,
     overview: null,
     animationFrame: 0,
     lastFrameTime: 0,
@@ -893,7 +1373,10 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     framesDrawn: 0,
     lastWindowAverage: 0,
     renderScale: 1,
-    isDetailLowered: false,
+    // The sharpness to go to when the running flight is over.
+    nextRenderScale: 1,
+    // Whether the running flight has drawn enough frames for a window.
+    hasFilledWindow: false,
     slowWindowsAtFloor: 0,
     slowWindows: 0,
     fastWindows: 0,
@@ -907,9 +1390,9 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     elapsedSeconds: 0,
     needsDraw: true,
     pendingTimers: new Set(),
-    giveUpTimer: 0,
-    flightLog: [],
   };
+
+  ledger.set("geometry", "sky and ship", shapeBytes(scene) * 2);
 
   /* Sizing. */
 
@@ -931,11 +1414,11 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     }
     baseFov = verticalFov;
     applyFov();
-    applyPixelRatio();
     renderer.setSize(width, height, false);
+    applyPixelRatio();
     state.needsDraw = true;
     refitOverview();
-    if (isReducedMotion || state.animationFrame === 0) {
+    if (!state.isVeiled && (isReducedMotion || state.animationFrame === 0)) {
       snapIfIdle();
       if (state.isFinished && state.overview !== null) {
         placeOverview(state.overview, 1);
@@ -971,14 +1454,27 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     camera.updateProjectionMatrix();
   }
 
-  // The drawing buffer's pixel ratio: the device's, capped by the quality
-  // preset, times the adaptive render scale.
+  // The drawing buffer's pixel ratio: the device's, within the limits of its class,
+  // times the adaptive render scale.
   function applyPixelRatio() {
-    let deviceRatio = Math.min(window.devicePixelRatio, quality.pixelRatioCap);
-    if (settings.quality === "ultra") {
-      deviceRatio = Math.max(deviceRatio, ULTRA_LEAST_PIXEL_RATIO);
+    const width = Math.max(1, container.clientWidth);
+    const height = Math.max(1, container.clientHeight);
+    const pixelRatio = pixelRatioFor(profile, width, height, window.devicePixelRatio);
+    renderer.setPixelRatio(Math.max(0.5, pixelRatio * state.renderScale));
+    sky.setPixelRatio(renderer.getPixelRatio());
+    matchGlareToBuffer();
+    ledger.set("buffers", "drawing", bufferBytes(profile, bufferSize.x * bufferSize.y));
+  }
+
+  const bufferSize = new THREE.Vector2();
+
+  // Keeps the glare pass's pictures the size of the drawing buffer (at least one
+  // pixel: a view out of the page rounds down to none, which cannot be drawn into).
+  function matchGlareToBuffer() {
+    renderer.getDrawingBufferSize(bufferSize);
+    if (glare !== null) {
+      glare.setSize(Math.max(1, bufferSize.x), Math.max(1, bufferSize.y));
     }
-    renderer.setPixelRatio(Math.max(0.5, deviceRatio * state.renderScale));
   }
 
   const resizeObserver = new ResizeObserver(() => {
@@ -1014,7 +1510,7 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     ship.setThrottle(state.throttle, 0, true);
     ship.group.updateMatrixWorld(true);
     clearTrails();
-    sky.follow(camera, sunCentre, 0);
+    sky.follow(camera, sunCentre, false);
     bodies.update(state.distance, camera, state.elapsedSeconds, false);
   }
 
@@ -1053,9 +1549,32 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     orientShip(pose.tangent, 0.21 * amount, 0.05 * amount);
   }
 
-  const sunToShip = new THREE.Vector3();
+  const shipToSun = new THREE.Vector3();
+  const shipToWorld = new THREE.Vector3();
+  const shipToRim = new THREE.Vector3();
+  const towardBody = new THREE.Vector3();
 
-  // Sets the light, exposure and sky haze for the place the ship is at.
+  // Points `shipToWorld` from the ship toward the planets and moons round it,
+  // each counting for as much as it fills of the ship's sky, and returns how
+  // large the largest one looks: its radius divided by its distance.
+  function findBounceSource() {
+    let largest = 0;
+    shipToWorld.set(0, 0, 0);
+    for (const worldBody of WORLD_BODIES) {
+      if (worldBody.isField || worldBody.key === "sun") {
+        continue;
+      }
+      towardBody.fromArray(worldBody.centre).sub(ship.group.position);
+      const away = Math.max(towardBody.length(), worldBody.radius);
+      const size = worldBody.radius / away;
+      shipToWorld.addScaledVector(towardBody, (size * size * size) / away);
+      largest = Math.max(largest, size);
+    }
+    shipToWorld.normalize();
+    return largest;
+  }
+
+  // Sets the light, exposure and sky for the place the ship is at.
   function applyGrade(grade) {
     let exposure = grade.exposure;
     // Keep the screen's brightness steady as the Sun grows in view: one
@@ -1065,16 +1584,15 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     renderer.toneMappingExposure = exposure;
     sunLight.color.copy(grade.sunColour);
     sunLight.intensity = grade.sun * SUN_INTENSITY_SCALE;
-    fillLight.color.copy(grade.fillSky);
-    fillLight.groundColor.copy(grade.fillGround);
-    fillLight.intensity = grade.fill;
-    sky.setNebula(grade.nebulaFirst, grade.nebulaSecond, grade.nebulaStrength);
+    sky.setMood(grade.stars, grade.hazeFirst, grade.hazeSecond, grade.hazeStrength, grade.hazeSpread);
+    shipToSun.subVectors(sunCentre, ship.group.position).normalize();
     // The ship's rim light comes from roughly opposite the Sun, a little
-    // from above, so its edges glow against the planet.
-    sunToShip.subVectors(ship.group.position, sunCentre).normalize();
-    sunToShip.y = sunToShip.y + 0.35;
-    sunToShip.normalize();
-    ship.setRim(grade.rim, grade.rimStrength, grade.rimSecond, grade.rimSecondStrength, sunToShip, camera);
+    // from above, so its dark side keeps an edge against the black.
+    shipToRim.copy(shipToSun).negate();
+    shipToRim.y = shipToRim.y + 0.35;
+    shipToRim.normalize();
+    const worldSize = findBounceSource();
+    ship.setLight(grade, shipToSun, shipToWorld, worldSize, shipToRim);
   }
 
   /* The contrails. */
@@ -1100,12 +1618,12 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
   /* The frame loop. */
 
   // Asks for the next animation frame, unless one is already asked for or
-  // nothing may animate (reduced motion, hidden, paused, lost, disposed).
+  // nothing may animate (reduced motion, hidden, paused, veiled, lost, disposed).
   function scheduleFrame() {
     if (state.animationFrame !== 0) {
       return;
     }
-    if (isReducedMotion || !state.isVisible || state.isPaused || state.isContextLost || state.isDisposed) {
+    if (isReducedMotion || !state.isVisible || state.isPaused || state.isVeiled || state.isContextLost || state.isDisposed) {
       return;
     }
     state.animationFrame = requestAnimationFrame(onFrame);
@@ -1136,7 +1654,7 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
   // changed); busy frames at the display's rate.
   function onFrame(frameTime) {
     state.animationFrame = 0;
-    if (state.isDisposed || state.isContextLost || !state.isVisible || state.isPaused || isReducedMotion) {
+    if (state.isDisposed || state.isContextLost || state.isVeiled || !state.isVisible || state.isPaused || isReducedMotion) {
       return;
     }
     let deltaMilliseconds = 16.7;
@@ -1330,12 +1848,7 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
       trail.update(nowSeconds, camera.position, state.trailColour, state.trailWidth);
     }
     applyGrade(route.gradeAt(state.distance));
-    sky.follow(camera, sunCentre, state.elapsedSeconds);
-    if (isStill || isReducedMotion) {
-      sky.setTwinkle(0);
-    } else {
-      sky.setTwinkle(1);
-    }
+    sky.follow(camera, sunCentre, false);
     let speedFraction = 0;
     if (state.flight !== null) {
       speedFraction = Math.min(1, speed / 60);
@@ -1372,12 +1885,22 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     if (state.isDisposed || state.isContextLost) {
       return;
     }
-    renderer.render(scene, camera);
+    renderScene();
     state.framesDrawn = state.framesDrawn + 1;
   }
 
-  // Records a busy frame's time and, once a window is full, makes the
-  // drawing buffer smaller (slow) or larger again (quick for a while).
+  // Draws the scene to the screen, through the glare pass where there is one.
+  function renderScene() {
+    if (glare === null) {
+      renderer.render(scene, camera);
+      return;
+    }
+    glare.render(scene, camera);
+  }
+
+  // Records a busy frame's time and, once a window is full, settles whether the
+  // drawing buffer should be smaller (slow) or larger again (quick for a while).
+  // finishFlight() makes the change: a new buffer in the middle of a flight would stutter.
   function trackFrameTime(deltaMilliseconds) {
     state.frameTimes.push(deltaMilliseconds);
     state.allFrameTimes.push(deltaMilliseconds);
@@ -1390,6 +1913,7 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     const average = averageOf(state.frameTimes);
     state.lastWindowAverage = average;
     state.frameTimes = [];
+    state.hasFilledWindow = true;
     if (average > SLOW_FRAME_MILLISECONDS) {
       state.slowWindows = state.slowWindows + 1;
       state.fastWindows = 0;
@@ -1400,27 +1924,45 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
       state.slowWindows = 0;
       state.fastWindows = 0;
     }
-    if (state.slowWindows >= 1 && state.renderScale > MINIMUM_RENDER_SCALE) {
-      state.renderScale = Math.max(MINIMUM_RENDER_SCALE, state.renderScale - RENDER_SCALE_STEP);
+    if (state.slowWindows >= 1) {
       state.slowWindows = 0;
-      applyPixelRatio();
-    }
-    // Already at the smallest drawing buffer and still slow: from now on the
-    // bodies not yet built are made at low detail (fewer noise octaves and
-    // rocks), so a weak phone is not stuck at its slowest on the heavy stops.
-    if (state.slowWindows >= 1 && state.renderScale <= MINIMUM_RENDER_SCALE && !state.isDetailLowered) {
-      state.slowWindowsAtFloor = state.slowWindowsAtFloor + 1;
-      state.slowWindows = 0;
-      if (state.slowWindowsAtFloor >= 2) {
-        state.isDetailLowered = true;
-        bodies.lowerDetail();
-      }
+      wantLessSharpness();
     }
     if (state.fastWindows >= 4 && state.renderScale < 1) {
-      state.renderScale = Math.min(1, state.renderScale + RENDER_SCALE_STEP);
+      state.nextRenderScale = Math.min(1, state.renderScale + RENDER_SCALE_STEP);
       state.fastWindows = 0;
-      applyPixelRatio();
     }
+  }
+
+  // Settles on one step less sharpness, and counts it when there is none left.
+  function wantLessSharpness() {
+    if (state.renderScale <= MINIMUM_RENDER_SCALE) {
+      state.slowWindowsAtFloor = state.slowWindowsAtFloor + 1;
+    }
+    state.nextRenderScale = Math.max(MINIMUM_RENDER_SCALE, state.renderScale - RENDER_SCALE_STEP);
+  }
+
+  // Judges a flight that was too slow to fill even one window.
+  function judgeSlowFlight() {
+    if (state.hasFilledWindow || state.frameTimes.length < LEAST_FLIGHT_FRAMES) {
+      return;
+    }
+    const middle = medianOf(state.frameTimes);
+    state.frameTimes = [];
+    if (middle > SLOW_FRAME_MILLISECONDS) {
+      state.lastWindowAverage = middle;
+      wantLessSharpness();
+    }
+  }
+
+  // Changes the sharpness to what trackFrameTime() or judgeSlowFlight() settled on.
+  function applyNextRenderScale() {
+    if (state.nextRenderScale === state.renderScale) {
+      return;
+    }
+    state.renderScale = state.nextRenderScale;
+    applyPixelRatio();
+    state.needsDraw = true;
   }
 
   /* Flights and effects. */
@@ -1449,6 +1991,8 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     state.throttleTarget = 0.35;
     clearTimer(flight.fallbackTimer);
     state.needsDraw = true;
+    judgeSlowFlight();
+    applyNextRenderScale();
     bodies.request(state.distance);
     flight.resolve(flightResult(flight));
   }
@@ -1512,25 +2056,21 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     if (state.isDisposed) {
       return Promise.resolve({ distance: toDistance, passedStops: [], reachedStop: STOPS[stopIndexForDistance(toDistance)] });
     }
+    liftVeil();
     finishFlight();
     finishEffect();
     leaveFinish();
     state.isStalled = false;
     const flightSettings = tierFlightOf(tierName);
-    let colour = flightSettings.colour;
-    if (colour === "brand") {
-      colour = settings.accentColor;
-    }
-    // The contrail is a hot white core tinted toward the tier's colour.
-    state.trailColour.set(colour).lerp(new THREE.Color(0xffffff), 0.35);
+    state.trailColour.copy(legColourOf(tierName));
     state.trailWidth = TRAIL_WIDTH * flightSettings.trailScale;
     ship.setGlow(flightSettings.hasGlow, state.trailColour);
 
     const fromDistance = state.distance;
     const crossed = stopsBetween(fromDistance, toDistance);
-    state.flightLog.push({ fromDistance, toDistance, colour: state.trailColour.clone() });
-    // Only what this flight will show: the rest of the look-ahead is built
-    // once the ship lands (finishFlight), so building never stalls a flight.
+    settings.runLog.push({ fromDistance, toDistance, tier: tierName });
+    // Only what this flight will show: the rest joins once the ship lands
+    // (finishFlight).
     bodies.prefetch(toDistance, FLIGHT_LOOK_AHEAD);
 
     if (isReducedMotion || !state.isVisible || state.isPaused || state.isContextLost) {
@@ -1561,6 +2101,7 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
       }, flight.duration + 250);
       state.flight = flight;
       state.frameTimes = [];
+      state.hasFilledWindow = false;
       if (flightSettings.hasRing) {
         breakthroughRing.start(performance.now());
       }
@@ -1571,7 +2112,6 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
   // Reduced motion (or a hidden tab): fades to dark, moves the ship and the
   // camera in one step, reports the stops passed in order, and fades back.
   function cutToDistance(toDistance, crossed) {
-    // Start loading the new place's bodies now, so most are ready by the cut.
     bodies.prefetch(toDistance);
     return fadeCut(() => {
       state.distance = toDistance;
@@ -1656,7 +2196,7 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     }
     finishFlight();
     finishEffect();
-    const overview = finishOverlay.build(route, state.flightLog, finalDistance, camera.aspect, container.clientHeight);
+    const overview = finishOverlay.build(route, colouredLegs(settings.runLog), finalDistance, camera.aspect, container.clientHeight);
     // Anything not built yet is built now, without waiting for idle time.
     bodies.prepareStandIns(isShotQuiet, true);
     if (isReducedMotion || !state.isVisible || state.isPaused || state.isContextLost) {
@@ -1739,7 +2279,7 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
   function warmOverviewDraw(finish) {
     bodies.setOverview(true);
     placeOverview(finish.overview, 1);
-    renderer.render(scene, camera);
+    renderScene();
     bodies.setOverview(false);
     finishOverlay.setVisible(false);
     camera.position.copy(finish.fromPosition);
@@ -1750,7 +2290,7 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     camera.updateMatrixWorld();
     bodies.clampToPixels(camera, container.clientHeight, 0);
     bodies.update(state.distance, camera, state.elapsedSeconds, false);
-    sky.follow(camera, sunCentre, state.elapsedSeconds);
+    sky.follow(camera, sunCentre, false);
   }
 
   // Starts the crane: the shot's own clock begins at zero from this frame.
@@ -1817,8 +2357,8 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     camera.far = overview.far;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    finishOverlay.show(progress, camera, container.clientHeight);
-    sky.follow(camera, sunCentre, state.elapsedSeconds);
+    finishOverlay.show(progress, renderer.domElement.height);
+    sky.follow(camera, sunCentre, true);
     bodies.update(state.distance, camera, state.elapsedSeconds, false);
     bodies.clampToPixels(camera, container.clientHeight, 6 * progress);
     const grade = route.gradeAt(state.distance);
@@ -1869,8 +2409,8 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     snapToDistance();
   }
 
-  // The colour of a flight's line for a tier, as the contrail had it: the
-  // tier's colour mixed toward white.
+  // The colour of the contrail for a tier, and of its line in the finish shot: a hot
+  // white core tinted toward the tier's colour.
   function legColourOf(tierName) {
     const flightSettings = tierFlightOf(tierName);
     let colour = flightSettings.colour;
@@ -1880,15 +2420,23 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     return new THREE.Color(colour).lerp(new THREE.Color(0xffffff), 0.35);
   }
 
+  // The flights of a run, { fromDistance, toDistance, tier } each, with the colours of
+  // their lines.
+  function colouredLegs(legs) {
+    return legs.map((leg) => {
+      return { fromDistance: leg.fromDistance, toDistance: leg.toDistance, colour: legColourOf(leg.tier) };
+    });
+  }
+
   // Shows the overview of a run that is over, from its flights alone (the
   // score page's map of the route): `legs` is a list of { fromDistance,
   // toDistance, tier } with tier "common" ... "destinillion" or "bonus", and
   // `totalDistance` is how far the run got. Then it is the same shot as at
   // the end of a run.
   function showOverview(legs, totalDistance) {
-    state.flightLog = [];
+    settings.runLog.length = 0;
     for (const leg of legs) {
-      state.flightLog.push({ fromDistance: Number(leg.fromDistance), toDistance: Number(leg.toDistance), colour: legColourOf(leg.tier) });
+      settings.runLog.push({ fromDistance: Number(leg.fromDistance), toDistance: Number(leg.toDistance), tier: leg.tier });
     }
     let finalDistance = Number(totalDistance);
     if (!Number.isFinite(finalDistance) || finalDistance < 0) {
@@ -1914,12 +2462,14 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     }
   }
 
-  // Starts drawing again after a pause, a hidden tab or a restored context.
+  // Starts drawing again after a pause or a hidden tab.
   function wakeUp() {
     state.lastFrameTime = 0;
     state.lastDrawTime = 0;
     state.needsDraw = true;
-    draw();
+    if (!state.isVeiled) {
+      draw();
+    }
     scheduleFrame();
   }
 
@@ -1930,6 +2480,7 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
       settleNow();
       return;
     }
+    state.shownAt = performance.now();
     if (!state.isPaused) {
       wakeUp();
     }
@@ -1937,116 +2488,465 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
   document.addEventListener("visibilitychange", onVisibilityChange);
 
   // The GPU took the context away (too many tabs, a driver reset, a phone
-  // under memory pressure). preventDefault asks the browser to give it back;
-  // until then nothing is drawn and flights finish without animation. If it
-  // is not back in 3 seconds, the still view takes over.
-  function onContextLost(event) {
-    event.preventDefault();
+  // under memory pressure). It is not asked for again: the pictures of the maps are
+  // closed, so they could not be filled in again. Whatever is running is settled, and
+  // createJourneyScene() shows the still view and tries a new one.
+  function onContextLost() {
     state.isContextLost = true;
     settleNow();
-    fadeLayer.style.opacity = "1";
-    state.giveUpTimer = startTimer(() => {
-      if (state.isContextLost && !state.isDisposed) {
-        onGiveUp(state.distance);
-      }
-    }, CONTEXT_GIVE_UP_MILLISECONDS);
-  }
-
-  // The context is back. Three.js uploads geometry and image textures again
-  // by itself; canvas-drawn textures are flagged to upload again.
-  function onContextRestored() {
-    state.isContextLost = false;
-    clearTimer(state.giveUpTimer);
-    for (const texture of ownedTextures) {
-      texture.needsUpdate = true;
+    endWaits();
+    if (state.isInUse) {
+      making.onLost(view, state.distance, wasPageHidden());
     }
-    bodies.markTexturesForUpload();
-    snapToDistance();
-    fadeLayer.style.opacity = "0";
-    wakeUp();
   }
   renderer.domElement.addEventListener("webglcontextlost", onContextLost);
-  renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
+
+  // Whether the page is hidden, or was until a moment ago.
+  function wasPageHidden() {
+    return !state.isVisible || performance.now() - state.shownAt < BACK_IN_VIEW_MILLISECONDS;
+  }
 
   /* Starting up. */
 
-  resize();
-  state.distance = settings.startDistance;
-  const firstBodies = bodies.request(state.distance);
-  // Planet maps are waited for (at most READY_TIMEOUT_MILLISECONDS) and
-  // shaders compiled before the first frame shows, so planets never pop
-  // from plain to mapped on screen and the first flight does not stutter.
-  await Promise.race([
-    firstBodies,
-    new Promise((resolve) => {
-      startTimer(resolve, READY_TIMEOUT_MILLISECONDS);
-    }),
-  ]);
-  if (!state.isDisposed) {
-    snapToDistance();
-    keepAdditiveLayersUnlifted(THREE, scene);
-    try {
-      await renderer.compileAsync(scene, camera);
-    } catch (error) {
-      console.warn("[journey] shader warm-up failed", error);
+  // Shows the view, which has been black until now, at the ship's place.
+  function liftVeil() {
+    if (!state.isVeiled || state.isDisposed || state.isContextLost) {
+      return;
     }
-  }
-  if (!state.isDisposed) {
+    state.isVeiled = false;
+    bodies.request(state.distance);
     snapToDistance();
     draw();
     fadeLayer.style.opacity = "0";
+    state.needsDraw = true;
     scheduleFrame();
+  }
+
+  // Makes the first picture ready: the sky and the ship and, with `waitsForWorlds`, the
+  // worlds round the ship (at most READY_TIMEOUT_MILLISECONDS), so that they never pop
+  // from plain to mapped on screen.
+  async function startUp() {
+    resize();
+    // The sky and the ship first: the first world would otherwise be drawn together with
+    // them and wait for all their shaders in one go.
+    snapToDistance();
+    await compileForDrawing(scene, camera, scene).catch((error) => {
+      console.warn("[journey] shader warm-up failed", error);
+    });
+    await orStopped(finishPrograms(scene));
+    if (making.waitsForWorlds) {
+      const timeout = new Promise((resolve) => {
+        startTimer(resolve, READY_TIMEOUT_MILLISECONDS);
+      });
+      await orStopped(Promise.race([bodies.request(state.distance), timeout]));
+      snapToDistance();
+    }
+    if (state.isDisposed || state.isContextLost) {
+      throw new Error("the view is over");
+    }
+    if (making.waitsForWorlds) {
+      liftVeil();
+    }
     if (settings.isOverviewOnly) {
       warmOverlay();
       bodies.prepareStandIns(isShotQuiet, true);
-    } else {
-      prefetchRouteMaps();
-      // A little later, when the first prompt is being read, the finish
-      // shot's shaders are compiled and its stand-in planets start to be
-      // built, one at a time while the ship rests.
-      startTimer(() => {
-        warmOverlay();
-        bodies.prepareStandIns(isShotQuiet, false);
-      }, STAND_IN_DELAY_MILLISECONDS);
     }
   }
 
   // Compiles the finish overlay's shaders ahead of the finish shot.
   function warmOverlay() {
     if (state.isDisposed || state.isContextLost) {
-      return;
+      return Promise.resolve();
     }
-    finishOverlay.warm(renderer, camera, scene).catch((error) => {
+    return finishOverlay.warm(compileForDrawing, camera, scene).catch((error) => {
       console.warn("[journey] the finish overlay warm-up failed", error);
     });
   }
 
-  /* The controls. */
+  /* Getting everything ready before the game. */
 
-  // Once the first stop is up, quietly fetches the rest of the route's map
-  // files one at a time while the browser is idle, so they are in the
-  // browser's cache (and the service worker's) for the later stops, and a
-  // second game works offline. A failed fetch is ignored.
-  function prefetchRouteMaps() {
-    const files = mapFilesFor(settings.quality);
-    let nextIndex = 0;
-    function fetchNext() {
-      if (state.isDisposed || nextIndex >= files.length || typeof fetch !== "function") {
+  // Whether the running prepareAll() works behind a game that is on.
+  function isWorkingQuietly() {
+    return state.wishes !== null && state.wishes.isQuiet;
+  }
+
+  // Whether the game leaves room for heavy work. Not while something moves, and not
+  // while the player types, unless it is for a world that should be in sight already. On
+  // a phone or tablet not in a hidden page either: those are closed first for the memory
+  // they take, and the loading goes on when the player is back.
+  function isRoomForWork() {
+    if (!state.isVisible && readDeviceFacts(null).isTouch) {
+      return false;
+    }
+    return bodies.isBuildingWanted() || performance.now() - state.typedAt >= TYPING_PAUSE_MILLISECONDS;
+  }
+
+  // Whether heavy work costs nobody a frame: while the view is veiled, or else when the
+  // ship rests and the game leaves room for it.
+  function isResting() {
+    return state.isVeiled || (isShotQuiet() && isRoomForWork());
+  }
+
+  // Resolves when isResting() says so. Rejects when the view is over.
+  function untilResting() {
+    return untilTrue(isResting);
+  }
+
+  // The same for the maps and the stand-in planets, which may also be made while the
+  // finish shot holds on the last view: that is what it waits for.
+  function untilRestingOrHolding() {
+    return untilTrue(() => {
+      return isResting() || (state.finish !== null && state.finish.phase === "waiting");
+    });
+  }
+
+  // Resolves when `isTrue()` says so, looking again every REST_LOOK_MILLISECONDS.
+  // Rejects when the view is over.
+  async function untilTrue(isTrue) {
+    while (!isTrue()) {
+      await orStopped(
+        new Promise((resolve) => {
+          setTimeout(resolve, REST_LOOK_MILLISECONDS);
+        })
+      );
+    }
+  }
+
+  // The files prepareAll() is fetching, in the order they are needed.
+  let wantedFiles = [];
+
+  // Tells the loading screen how far it is: downloads, worlds, then the rest.
+  function reportProgress() {
+    if (state.wishes === null) {
+      return;
+    }
+    const total = WORLD_BODIES.length;
+    const done = state.progress.readyWorlds;
+    const rest = 1 - DOWNLOAD_SHARE - WORLD_SHARE;
+    const share = DOWNLOAD_SHARE * mapLoader.progress(wantedFiles) + WORLD_SHARE * (done / total) + rest * state.progress.engineShare;
+    state.wishes.highestShare = Math.min(1, Math.max(share, state.wishes.highestShare));
+    try {
+      state.wishes.onStep({ share: state.wishes.highestShare, label: state.progress.label, done, total });
+    } catch (error) {
+      console.error("[journey] onStep failed", error);
+    }
+  }
+
+  // Moves on to the next line of the loading screen.
+  function reportStep(label) {
+    state.progress.label = label;
+    reportProgress();
+  }
+
+  // Where the ship rests with the best view of a world: its stop on the route.
+  function viewDistanceOf(worldBody) {
+    if (VIEW_DISTANCES[worldBody.key] !== undefined) {
+      return VIEW_DISTANCES[worldBody.key];
+    }
+    const stop = route.nodes.find((node) => {
+      return node.body !== null && node.body.key === worldBody.key && node.framing !== "via";
+    });
+    return stop.distance;
+  }
+
+  // Draws what `arrange()` sets up into one small corner of the picture that the
+  // scene is really drawn into, puts everything back and waits until the graphics card has
+  // done it. The first draw of a shader or a shape is slow, however few pixels it fills, so
+  // it is paid for here. `arrange()` may move the camera and change the scene; `restore()`
+  // undoes the latter.
+  async function drawInCorner(arrange, restore) {
+    const position = camera.position.clone();
+    const quaternion = camera.quaternion.clone();
+    arrange();
+    camera.updateMatrixWorld();
+    if (glare === null) {
+      renderer.setScissor(0, 0, CORNER_PIXELS, CORNER_PIXELS);
+      renderer.setScissorTest(true);
+      renderer.render(scene, camera);
+      renderer.setScissorTest(false);
+    } else {
+      glare.target.scissor.set(0, 0, CORNER_PIXELS, CORNER_PIXELS);
+      glare.target.scissorTest = true;
+      renderer.setRenderTarget(glare.target);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      glare.target.scissorTest = false;
+    }
+    restore();
+    camera.position.copy(position);
+    camera.quaternion.copy(quaternion);
+    camera.updateMatrixWorld();
+    // Without the glare pass the corner is on the screen itself, and the browser would
+    // show it on black, so the real view is drawn over it before it gets the chance.
+    if (glare === null && !state.isVeiled) {
+      draw();
+    }
+    await orStopped(waitForGraphics(renderer.getContext()));
+  }
+
+  // Has Three.js look over the shaders below `root`, one material at a time, with a turn
+  // for the browser between them. It does so at a shader's first use and waits for the
+  // graphics card each time, which in one go would hold the page up for a whole world.
+  async function finishPrograms(root) {
+    const materials = new Set();
+    root.traverse((object) => {
+      forEachMaterial(object, (material) => {
+        materials.add(material);
+      });
+    });
+    for (const material of materials) {
+      await giveTurn();
+      await untilResting();
+      const program = renderer.properties.get(material).currentProgram;
+      if (program !== undefined) {
+        program.getUniforms();
+      }
+    }
+  }
+
+  // Draws a world that is not in the scene yet into the corner, once whole and once half
+  // faded, as seen from its stop.
+  async function warmWorld(entry) {
+    const centre = new THREE.Vector3().fromArray(entry.worldBody.centre);
+    const distance = viewDistanceOf(entry.worldBody);
+    const pose = route.poseAt(distance);
+    const framing = route.framingAt(distance, pose, camera.fov, container.clientHeight);
+    for (const amount of [1, 0.5]) {
+      await untilResting();
+      await drawInCorner(
+        () => {
+          scene.add(entry.holder);
+          entry.holder.visible = true;
+          entry.holder.updateMatrixWorld(true);
+          callBody(entry.body, "setPresence", 1);
+          callBody(entry.body, "setSight", 1);
+          setFade(entry, amount);
+          camera.position.copy(framing.camera);
+          camera.lookAt(centre);
+        },
+        () => {
+          setFade(entry, 1);
+          scene.remove(entry.holder);
+        }
+      );
+    }
+  }
+
+  // Draws the effects of rare flights into the corner. They stay hidden until such a
+  // flight comes, so nothing else would have drawn them before.
+  async function warmEffects() {
+    await untilResting();
+    const effects = [trails[0].mesh, trails[1].mesh, speedField.mesh, sparkles.points, breakthroughRing.mesh];
+    const wasVisible = effects.map((effect) => {
+      return effect.visible;
+    });
+    await drawInCorner(
+      () => {
+        for (const effect of effects) {
+          effect.visible = true;
+        }
+      },
+      () => {
+        effects.forEach((effect, index) => {
+          effect.visible = wasVisible[index];
+        });
+      }
+    );
+  }
+
+  // Draws one whole frame and returns how long the graphics card needed, in milliseconds.
+  async function timeOneFrame() {
+    await orStopped(waitForGraphics(renderer.getContext()));
+    const startedAt = performance.now();
+    renderScene();
+    await orStopped(waitForGraphics(renderer.getContext()));
+    return performance.now() - startedAt;
+  }
+
+  // Whether the device cannot even keep up at half sharpness, judged by the first world. The
+  // first draw at each size does not count: it pays for shaders and buffers.
+  async function isTooSlowForClass() {
+    if (container.clientWidth === 0 || container.clientHeight === 0) {
+      return false;
+    }
+    bodies.request(state.distance);
+    snapToDistance();
+    renderScene();
+    if ((await timeOneFrame()) <= TOO_SLOW_MILLISECONDS) {
+      return false;
+    }
+    state.renderScale = MINIMUM_RENDER_SCALE;
+    applyPixelRatio();
+    renderScene();
+    const time = await timeOneFrame();
+    state.renderScale = 1;
+    applyPixelRatio();
+    return time > TOO_SLOW_MILLISECONDS;
+  }
+
+  // Resolves when the element has a size to draw at, or when somebody plays or the
+  // wishes are withdrawn.
+  async function untilSized() {
+    while (!isWorkingQuietly() && !state.wishes.signal.aborted && (container.clientWidth === 0 || container.clientHeight === 0)) {
+      await orStopped(
+        new Promise((resolve) => {
+          setTimeout(resolve, REST_LOOK_MILLISECONDS);
+        })
+      );
+    }
+  }
+
+  // Draws one whole hidden frame at every stop, so the first real one at each is quick,
+  // and then picks the sharpness the device can keep up with.
+  async function lookRound() {
+    await untilSized();
+    const times = [];
+    const stops = route.nodes.filter((node) => {
+      return node.framing !== "via";
+    });
+    for (const stop of stops) {
+      if (isWorkingQuietly() || state.wishes.signal.aborted) {
         return;
       }
-      const url = settings.textureBase + files[nextIndex];
-      nextIndex = nextIndex + 1;
-      fetch(url).then(waitForNext, waitForNext);
+      const distance = state.distance;
+      const startedAt = performance.now();
+      state.distance = stop.distance;
+      bodies.request(stop.distance);
+      snapToDistance();
+      renderScene();
+      state.distance = distance;
+      bodies.request(distance);
+      snapToDistance();
+      await orStopped(waitForGraphics(renderer.getContext()));
+      times.push(performance.now() - startedAt);
+      state.progress.engineShare = 0.5 + (0.4 * times.length) / stops.length;
+      reportProgress();
     }
-    function waitForNext() {
-      if (typeof requestIdleCallback === "function") {
-        requestIdleCallback(fetchNext, { timeout: 4000 });
-      } else {
-        startTimer(fetchNext, 1500);
+    if (settings.measuresSpeed) {
+      chooseSharpness(times);
+    }
+  }
+
+  // Sets the sharpness for a device whose middle frame of the look round took longer
+  // than a smooth flight allows: the time goes with the number of pixels.
+  function chooseSharpness(times) {
+    if (times.length === 0) {
+      return;
+    }
+    const middle = medianOf(times);
+    if (middle <= SLOW_FRAME_MILLISECONDS) {
+      return;
+    }
+    const wanted = Math.sqrt(SLOW_FRAME_MILLISECONDS / middle);
+    let scale = 1;
+    while (scale > wanted && scale > MINIMUM_RENDER_SCALE) {
+      scale = Math.max(MINIMUM_RENDER_SCALE, scale - RENDER_SCALE_STEP);
+    }
+    state.nextRenderScale = scale;
+    applyNextRenderScale();
+  }
+
+  // Draws the finish shot of a made-up run once, hidden, and puts the view back.
+  async function warmFinishShot() {
+    if (isWorkingQuietly() || state.wishes.signal.aborted) {
+      return;
+    }
+    const legs = colouredLegs([{ fromDistance: 0, toDistance: ROUTE_END, tier: "common" }]);
+    const overview = finishOverlay.build(route, legs, ROUTE_END + 200, camera.aspect, container.clientHeight);
+    bodies.setOverview(true);
+    placeOverview(overview, 1);
+    renderScene();
+    bodies.setOverview(false);
+    finishOverlay.hide();
+    bodies.clampToPixels(camera, container.clientHeight, 0);
+    camera.far = SKY_RADIUS * 1.3;
+    snapToDistance();
+    await orStopped(waitForGraphics(renderer.getContext()));
+  }
+
+  // Takes over whether somebody plays. The view shows as soon as somebody does.
+  function setQuiet(flag) {
+    mapLoader.setQuiet(flag);
+    if (state.wishes !== null) {
+      state.wishes.isQuiet = flag;
+    }
+    if (flag) {
+      bodies.calmStandIns(isResting);
+      liftVeil();
+    }
+  }
+
+  // The work of prepareAll(): the worlds one by one, then everything else.
+  async function prepareEverything(wishes, canGoLighter) {
+    const order = bodies.buildOrder(wishes.order, state.distance);
+    wantedFiles = Array.from(new Set(order.flatMap(bodies.filesOf)));
+    reportStep("Fetching the planets");
+    mapLoader.fetchAhead(wantedFiles);
+    for (const key of order) {
+      if (wishes.signal.aborted) {
+        return "stopped";
+      }
+      reportStep(`Getting ${WORLD_TITLES[key]} ready`);
+      await orStopped(bodies.prepare(key));
+      state.progress.readyWorlds = state.progress.readyWorlds + 1;
+      reportProgress();
+      const isFirst = state.progress.readyWorlds === 1;
+      if (isFirst && canGoLighter && !wishes.isQuiet && lighterClass(profile.className) !== "still" && (await isTooSlowForClass())) {
+        return "too slow";
+      }
+      await giveTurn();
+    }
+    reportStep("Warming up the engines");
+    await warmEffects();
+    await warmOverlay();
+    bodies.prepareStandIns(isResting, !wishes.isQuiet);
+    await orStopped(bodies.standInsReady());
+    state.progress.engineShare = 0.5;
+    if (!wishes.isQuiet) {
+      reportStep("One last look round");
+      await lookRound();
+      await warmFinishShot();
+    }
+    if (wishes.signal.aborted) {
+      return "stopped";
+    }
+    return "done";
+  }
+
+  // Builds and draws everything once (see prepareAll in createJourneyScene). Resolves
+  // with "done", "stopped" (ended, or the view is over) or "too slow" for its class.
+  async function prepareAll(wishes, canGoLighter) {
+    state.wishes = wishes;
+    state.progress = { label: "", readyWorlds: 0, engineShare: 0 };
+    mapLoader.setQuiet(wishes.isQuiet);
+    if (wishes.isQuiet) {
+      liftVeil();
+    } else {
+      settleNow();
+      state.isVeiled = true;
+      fadeLayer.style.opacity = "1";
+    }
+    let outcome = "stopped";
+    try {
+      outcome = await prepareEverything(wishes, canGoLighter);
+    } catch (error) {
+      if (!state.isDisposed && !state.isContextLost) {
+        // Nothing here may stop the game: what is missing is made when it is needed.
+        console.warn("[journey] getting ready broke off", error);
+        outcome = "done";
       }
     }
-    waitForNext();
+    if (outcome === "done") {
+      state.isPrepared = true;
+      state.progress.engineShare = 1;
+      liftVeil();
+      reportStep("All set");
+    }
+    state.wishes = null;
+    return outcome;
   }
+
+  /* The controls. */
 
   // Frees everything: the frame loop, timers, listeners, GPU memory and
   // the canvas. Safe to call twice. Unsettled Promises are resolved first.
@@ -2056,6 +2956,8 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     }
     settleNow();
     state.isDisposed = true;
+    endWaits();
+    making.closingSignal.removeEventListener("abort", dispose);
     for (const timer of state.pendingTimers) {
       clearTimeout(timer);
     }
@@ -2063,20 +2965,39 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     resizeObserver.disconnect();
     document.removeEventListener("visibilitychange", onVisibilityChange);
     renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
-    renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
     bodies.dispose();
+    mapLoader.dispose();
     finishOverlay.dispose();
     disposeObjectTree(scene);
     for (const texture of ownedTextures) {
       texture.dispose();
+    }
+    if (glare !== null) {
+      glare.dispose();
     }
     renderer.renderLists.dispose();
     renderer.dispose();
     // Hand the context back now rather than at garbage collection: browsers
     // allow only a few live WebGL contexts, and players open and close the
     // game screen many times.
-    renderer.forceContextLoss();
+    if (!state.isContextLost) {
+      renderer.forceContextLoss();
+    }
     wrapper.remove();
+    ledger.clear();
+  }
+
+  // The memory held as far as the page can count it, in bytes. Shapes count twice
+  // until Three.js has let go of its own copy.
+  function countedMemory() {
+    return {
+      total: ledger.total(),
+      peak: ledger.peak(),
+      ceiling: ledger.ceiling(),
+      textures: ledger.sumOf("textures"),
+      buffers: ledger.sumOf("buffers"),
+      geometry: ledger.sumOf("geometry"),
+    };
   }
 
   // Numbers for tests and a debug overlay.
@@ -2094,8 +3015,10 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     }
     return {
       isWebGl: true,
-      quality: settings.quality,
-      isDetailLowered: state.isDetailLowered,
+      quality: profile.quality,
+      deviceClass: profile.className,
+      // Whether it stayed slow even at the least sharpness.
+      isTooSlow: state.slowWindowsAtFloor >= 2,
       renderScale: state.renderScale,
       pixelRatio: renderer.getPixelRatio(),
       drawingBufferWidth: drawingBuffer.x,
@@ -2120,8 +3043,47 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     };
   }
 
-  return {
+  const view = {
     isWebGl: true,
+    distance() {
+      return state.distance;
+    },
+    // Whether this view is over.
+    isGone() {
+      return state.isDisposed || state.isContextLost;
+    },
+    prepareAll,
+    setQuiet,
+    // The score page's map never needs more than it loads by itself.
+    isPrepared() {
+      return state.isPrepared || settings.isOverviewOnly;
+    },
+    hasMissingMaps() {
+      return mapLoader.hasMissingMaps();
+    },
+    // Whether the run is over: the finish shot is running or holding.
+    hasFinished() {
+      return state.isFinished || state.finish !== null;
+    },
+    noteTyping() {
+      state.typedAt = performance.now();
+    },
+    countedMemory,
+    resetRun() {
+      finishFlight();
+      finishEffect();
+      leaveFinish();
+      state.isStalled = false;
+      state.throttle = 0.35;
+      state.throttleTarget = 0.35;
+      state.slowWindowsAtFloor = 0;
+      state.distance = 0;
+      bodies.request(0);
+      if (!state.isVeiled) {
+        snapToDistance();
+      }
+      state.needsDraw = true;
+    },
     flyTo,
     showWrong() {
       return startEffect("wobble", WOBBLE_MILLISECONDS);
@@ -2151,7 +3113,10 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
       state.distance = toDistance;
       return bodies.request(toDistance).then(() => {
         const placed = { distance: toDistance, passedStops: [], reachedStop: STOPS[stopIndexForDistance(toDistance)] };
-        if (state.isDisposed) {
+        // The view may have moved on while the worlds were loading: to a flight, the
+        // finish shot, the map of the route or another place.
+        const hasMovedOn = state.flight !== null || state.finish !== null || state.isFinished || state.distance !== toDistance;
+        if (state.isDisposed || state.isVeiled || hasMovedOn) {
           return placed;
         }
         snapToDistance();
@@ -2176,6 +3141,10 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     pause() {
       state.isPaused = true;
       settleNow();
+      if (!container.isConnected) {
+        // Out of the page its size is 0, which makes the drawing buffers tiny.
+        resize();
+      }
     },
     resume() {
       if (!state.isPaused) {
@@ -2208,6 +3177,21 @@ async function createWebGlView(THREE, container, settings, startsReduced, onGive
     },
     dispose,
   };
+
+  making.closingSignal.addEventListener("abort", dispose);
+  try {
+    await startUp();
+    if (making.closingSignal.aborted) {
+      throw new Error("the view is over");
+    }
+  } catch (error) {
+    error.isContextLost = state.isContextLost;
+    error.wasHidden = wasPageHidden();
+    dispose();
+    throw error;
+  }
+  state.isInUse = true;
+  return view;
 }
 
 // How rare a tier is, 0 (common) to 5 (One in a Destinillion); the bonus
@@ -2221,260 +3205,38 @@ function tierRankOf(tierName) {
   return rank;
 }
 
-/* The shared colour grade. */
+/* Tone mapping. */
 
-// Gives every material the same filmic "Destiny" grade with no extra render
-// pass (SPEC-3D 2.3): ACES filmic, then lifted blacks (+0.02) and a split
-// tone (shadows toward teal, highlights toward warm gold, crossing at
-// luminance 0.35). Patched into Three.js's CustomToneMapping once, before any
-// material compiles.
+// Squeezes the light of the scene into what a screen can show, the same way
+// for every material: colours stay exactly as lit up to 0.7, and anything
+// brighter rolls off softly toward white (after the Khronos "neutral" curve,
+// without its dark toe). Patched into Three.js's CustomToneMapping once,
+// before any material compiles. No colour grade happens here: the worlds are
+// tinted in space/destiny-grades.js, the sky and the ship by PLACE_GRADES.
 function patchToneMapping(THREE) {
   const chunkName = "tonemapping_pars_fragment";
   const original = THREE.ShaderChunk[chunkName];
-  if (original.indexOf("destinillionGrade") >= 0) {
+  if (original.indexOf("destinillionTone") >= 0) {
     return;
   }
   const stub = "vec3 CustomToneMapping( vec3 color ) { return color; }";
-  const graded = `
-// destinillionGrade: ACES, lifted blacks, teal shadows and warm highlights.
+  const curve = `
+// destinillionTone: straight up to 0.7, then a soft shoulder.
 vec3 CustomToneMapping( vec3 color ) {
-  vec3 mapped = ACESFilmicToneMapping( color );
-  float luminance = dot( mapped, vec3( 0.2126, 0.7152, 0.0722 ) );
-  float highlight = smoothstep( 0.2, 0.5, luminance );
-  vec3 shadowTone = mix( mapped, mapped * vec3( 0.55, 1.12, 1.18 ), 0.12 );
-  vec3 highlightTone = mix( mapped, mapped * vec3( 1.08, 1.0, 0.86 ), 0.10 );
-  mapped = mix( shadowTone, highlightTone, highlight );
-  // Additive layers (glows, haze, atmosphere shells) skip the lift, or each
-  // one would add a flat grey wherever it covers the screen.
-  #ifndef DESTINILLION_NO_LIFT
-  mapped = mapped * ( 1.0 - 0.02 ) + vec3( 0.02, 0.0215, 0.022 );
-  #endif
-  return saturate( mapped );
+  color = max( color * toneMappingExposure, vec3( 0.0 ) );
+  float peak = max( color.r, max( color.g, color.b ) );
+  if ( peak <= 0.7 ) {
+    return color;
+  }
+  float newPeak = 1.0 - 0.09 / ( peak - 0.4 );
+  color *= newPeak / peak;
+  float paleness = 1.0 - 1.0 / ( 0.15 * ( peak - newPeak ) + 1.0 );
+  return mix( color, vec3( newPeak ), paleness );
 }`;
   if (original.indexOf(stub) < 0) {
     return;
   }
-  THREE.ShaderChunk[chunkName] = original.replace(stub, graded);
-}
-
-/* The sky: stars, nebula haze and the far Sun's glow. */
-
-// Builds the sky dome that travels with the camera: a shell of stars, a
-// faint coloured haze like Destiny's space backdrops (two colours per place),
-// a faint Milky Way band, and a glow toward the Sun that is drawn when the
-// Sun body is far (out there it is a bright star).
-function buildSky(THREE, quality, ownedTextures) {
-  const group = new THREE.Group();
-
-  // Stars: random points on a sphere, mostly white, some blue, a few warm.
-  const starCount = quality.starCount;
-  const positions = new Float32Array(starCount * 3);
-  const colours = new Float32Array(starCount * 3);
-  const sizes = new Float32Array(starCount);
-  const phases = new Float32Array(starCount);
-  const random = seededRandom(7);
-  const starColour = new THREE.Color();
-  for (let index = 0; index < starCount; index += 1) {
-    const height = random() * 2 - 1;
-    const angle = random() * Math.PI * 2;
-    const ring = Math.sqrt(1 - height * height);
-    positions[index * 3] = Math.cos(angle) * ring * SKY_RADIUS * 0.9;
-    positions[index * 3 + 1] = height * SKY_RADIUS * 0.9;
-    positions[index * 3 + 2] = Math.sin(angle) * ring * SKY_RADIUS * 0.9;
-    const pick = random();
-    if (pick < 0.62) {
-      starColour.setHSL(0.6, 0.1, 0.92);
-    } else if (pick < 0.9) {
-      starColour.setHSL(0.6, 0.6, 0.82);
-    } else {
-      starColour.setHSL(0.09, 0.7, 0.8);
-    }
-    colours[index * 3] = starColour.r;
-    colours[index * 3 + 1] = starColour.g;
-    colours[index * 3 + 2] = starColour.b;
-    sizes[index] = 0.6 + Math.pow(random(), 6) * 3.4;
-    phases[index] = random() * 100;
-  }
-  const starGeometry = new THREE.BufferGeometry();
-  starGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  starGeometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
-  starGeometry.setAttribute("size", new THREE.BufferAttribute(sizes, 1));
-  starGeometry.setAttribute("phase", new THREE.BufferAttribute(phases, 1));
-  const starMaterial = new THREE.ShaderMaterial({
-    uniforms: {
-      time: { value: 0 },
-      twinkle: { value: 1 },
-    },
-    vertexShader: `
-      attribute float size;
-      attribute float phase;
-      uniform float time;
-      uniform float twinkle;
-      varying vec3 starColor;
-      varying float brightness;
-      void main() {
-        starColor = color;
-        brightness = 1.0 - twinkle * 0.3 * (0.5 + 0.5 * sin(time * 1.3 + phase));
-        vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_Position = projectionMatrix * viewPosition;
-        gl_PointSize = size * 2.0;
-      }`,
-    fragmentShader: `
-      varying vec3 starColor;
-      varying float brightness;
-      void main() {
-        vec2 offset = gl_PointCoord - vec2(0.5);
-        float glow = smoothstep(0.5, 0.0, length(offset));
-        gl_FragColor = vec4(starColor * brightness * glow * 1.5, 1.0);
-      }`,
-    vertexColors: true,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    toneMapped: false,
-  });
-  const stars = new THREE.Points(starGeometry, starMaterial);
-  stars.frustumCulled = false;
-  stars.renderOrder = -9;
-
-  // The haze: a sphere seen from inside, shaded with a few layers of noise
-  // in the two colours each place chooses, plus a faint Milky Way band.
-  const nebulaMaterial = new THREE.ShaderMaterial({
-    uniforms: {
-      firstTint: { value: new THREE.Color("#123a6e") },
-      secondTint: { value: new THREE.Color("#3a1d5e") },
-      strength: { value: 0.8 },
-    },
-    defines: { OCTAVES: quality.nebulaOctaves },
-    vertexShader: `
-      varying vec3 skyDirection;
-      void main() {
-        skyDirection = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: `
-      uniform vec3 firstTint;
-      uniform vec3 secondTint;
-      uniform float strength;
-      varying vec3 skyDirection;
-      float hash(vec3 point) {
-        point = fract(point * 0.3183099 + 0.1);
-        point *= 17.0;
-        return fract(point.x * point.y * point.z * (point.x + point.y + point.z));
-      }
-      float noise(vec3 point) {
-        vec3 cell = floor(point);
-        vec3 inside = fract(point);
-        inside = inside * inside * (3.0 - 2.0 * inside);
-        return mix(
-          mix(mix(hash(cell), hash(cell + vec3(1, 0, 0)), inside.x),
-              mix(hash(cell + vec3(0, 1, 0)), hash(cell + vec3(1, 1, 0)), inside.x), inside.y),
-          mix(mix(hash(cell + vec3(0, 0, 1)), hash(cell + vec3(1, 0, 1)), inside.x),
-              mix(hash(cell + vec3(0, 1, 1)), hash(cell + vec3(1, 1, 1)), inside.x), inside.y),
-          inside.z);
-      }
-      float layered(vec3 point) {
-        float total = 0.0;
-        float amplitude = 0.5;
-        for (int octave = 0; octave < OCTAVES; octave += 1) {
-          total += amplitude * noise(point);
-          point *= 2.03;
-          amplitude *= 0.5;
-        }
-        return total;
-      }
-      void main() {
-        vec3 direction = normalize(skyDirection);
-        float band = exp(-pow(direction.y * 2.2 + 0.35 * direction.x, 2.0));
-        float clouds = layered(direction * 2.6 + vec3(3.1, 0.0, 1.7));
-        float detail = layered(direction * 6.0 + vec3(clouds * 1.5));
-        float density = smoothstep(0.35, 0.85, clouds * 0.7 + detail * 0.5) * (0.35 + 0.65 * band);
-        vec3 colour = mix(firstTint, secondTint, smoothstep(0.3, 0.7, detail));
-        float milkyWay = exp(-pow(direction.y * 5.5 - 0.6 * direction.z, 2.0)) * (0.5 + 0.5 * detail);
-        vec3 milkyColour = vec3(0.10, 0.11, 0.14) * milkyWay;
-        gl_FragColor = vec4(colour * density * strength + milkyColour * 0.6, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-    side: THREE.BackSide,
-    depthWrite: false,
-  });
-  const nebula = new THREE.Mesh(new THREE.SphereGeometry(SKY_RADIUS, 32, 16), nebulaMaterial);
-  nebula.renderOrder = -10;
-  nebula.frustumCulled = false;
-
-  // The far Sun's glow: an additive sprite on the sky in the Sun's
-  // direction. Near the Sun the body itself (and its corona) takes over.
-  const sunTexture = makeGlowTexture(THREE, [
-    [0, "rgba(255,250,236,1)"],
-    [0.06, "rgba(255,236,190,0.9)"],
-    [0.2, "rgba(255,196,120,0.3)"],
-    [0.55, "rgba(255,150,80,0.06)"],
-    [1, "rgba(255,140,70,0)"],
-  ]);
-  ownedTextures.push(sunTexture);
-  const sunGlowMaterial = new THREE.SpriteMaterial({ map: sunTexture, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false });
-  const sunGlow = new THREE.Sprite(sunGlowMaterial);
-  sunGlow.renderOrder = -8;
-  sunGlow.frustumCulled = false;
-
-  group.add(nebula);
-  group.add(stars);
-  group.add(sunGlow);
-
-  const toSun = new THREE.Vector3();
-  const projected = new THREE.Vector3();
-  const cameraForward = new THREE.Vector3();
-
-  return {
-    group,
-    // Keeps the dome centred on the camera and the Sun's glow in the right
-    // direction and size: about 12 times the Sun's apparent size, fading in
-    // only once the Sun is far enough to look like a star.
-    follow(camera, sunCentre, elapsedSeconds) {
-      group.position.copy(camera.position);
-      toSun.subVectors(sunCentre, camera.position);
-      const sunDistance = toSun.length();
-      toSun.normalize();
-      sunGlow.position.copy(toSun).multiplyScalar(SKY_RADIUS * 0.8);
-      const apparent = SUN_RADIUS / Math.max(sunDistance, 1);
-      const glowSize = SKY_RADIUS * 0.8 * Math.min(0.5, Math.max(0.02, apparent * 10));
-      sunGlow.scale.setScalar(glowSize);
-      sunGlowMaterial.opacity = smoothStep(260, 520, sunDistance) * 0.9;
-      starMaterial.uniforms.time.value = elapsedSeconds;
-      group.updateMatrixWorld(true);
-    },
-    setNebula(first, second, strength) {
-      nebulaMaterial.uniforms.firstTint.value.copy(first);
-      nebulaMaterial.uniforms.secondTint.value.copy(second);
-      nebulaMaterial.uniforms.strength.value = strength;
-    },
-    setTwinkle(amount) {
-      starMaterial.uniforms.twinkle.value = amount;
-    },
-    // How much of the view the Sun's disc and inner corona cover, 0 to
-    // about 1. Drives the exposure dip through the sun-dive.
-    sunScreenFraction(camera, sunCentre, sunRadius) {
-      toSun.subVectors(sunCentre, camera.position);
-      const sunDistance = Math.max(toSun.length(), sunRadius * 1.01);
-      camera.getWorldDirection(cameraForward);
-      const facing = toSun.normalize().dot(cameraForward);
-      if (facing < -0.2) {
-        return 0;
-      }
-      const angularRadius = Math.asin(Math.min(1, (sunRadius * 1.8) / sunDistance));
-      const viewHalf = THREE.MathUtils.degToRad(camera.fov / 2);
-      let fraction = Math.min(1, (angularRadius / viewHalf) * (angularRadius / viewHalf));
-      // Fade the effect as the Sun leaves the frame.
-      projected.copy(sunCentre).project(camera);
-      const edge = Math.max(Math.abs(projected.x), Math.abs(projected.y));
-      fraction = fraction * (1 - smoothStep(1 + angularRadius / viewHalf * 0.5, 1.6 + angularRadius / viewHalf, edge));
-      if (facing < 0) {
-        fraction = fraction * (1 + facing * 5);
-      }
-      return Math.max(0, fraction);
-    },
-  };
+  THREE.ShaderChunk[chunkName] = original.replace(stub, curve);
 }
 
 /* The route: where the ship rests and flies, and how each place looks. */
@@ -2631,7 +3393,17 @@ function buildRoute(THREE) {
     const leg = legOf(distance, places);
     const fromPlace = places[leg.index];
     if (leg.beyond > 0) {
-      return beyondFraming(THREE, pose, leg.beyond);
+      const ahead = beyondFraming(THREE, pose, leg.beyond);
+      const turned = smoothStep(0, BEYOND_TURN_DISTANCE, leg.beyond);
+      if (turned === 1) {
+        return ahead;
+      }
+      const beside = restFraming(THREE, fromPlace, pose, fov, viewHeight);
+      const besideOffset = beside.camera.clone().sub(pose.position);
+      const aheadOffset = ahead.camera.clone().sub(pose.position);
+      const turningCamera = mixOffsets(THREE, [{ offset: besideOffset, weight: 1 - turned }, { offset: aheadOffset, weight: turned }], pose.tangent).add(pose.position);
+      const turningLook = beside.look.clone().lerp(ahead.look, turned);
+      return { camera: turningCamera, look: keepShipInView(THREE, turningCamera, turningLook, pose.position, 0.3) };
     }
     const toPlace = places[Math.min(places.length - 1, leg.index + 1)];
     const span = toPlace.distance - fromPlace.distance;
@@ -2913,20 +3685,23 @@ function upVectorFor(THREE, direction) {
 
 // Turns a place's grade settings into colours ready to use.
 function makeGrade(THREE, gradeSettings) {
+  let hazeSpread = 0;
+  if (gradeSettings.hazeSpread !== undefined) {
+    hazeSpread = gradeSettings.hazeSpread;
+  }
   return {
     sun: gradeSettings.sun,
     sunColour: new THREE.Color(gradeSettings.sunColour),
     exposure: gradeSettings.exposure,
-    fillSky: new THREE.Color(gradeSettings.fillSky),
-    fillGround: new THREE.Color(gradeSettings.fillGround),
-    fill: gradeSettings.fill,
+    bounce: new THREE.Color(gradeSettings.bounce),
+    bounceStrength: gradeSettings.bounceStrength,
     rim: new THREE.Color(gradeSettings.rim),
     rimStrength: gradeSettings.rimStrength,
-    rimSecond: new THREE.Color(gradeSettings.rimSecond),
-    rimSecondStrength: gradeSettings.rimSecondStrength,
-    nebulaFirst: new THREE.Color(gradeSettings.nebula[0]),
-    nebulaSecond: new THREE.Color(gradeSettings.nebula[1]),
-    nebulaStrength: gradeSettings.nebulaStrength,
+    hazeFirst: new THREE.Color(gradeSettings.haze[0]),
+    hazeSecond: new THREE.Color(gradeSettings.haze[1]),
+    hazeStrength: gradeSettings.hazeStrength,
+    hazeSpread,
+    stars: gradeSettings.stars,
   };
 }
 
@@ -2936,38 +3711,56 @@ function blendGrades(THREE, first, second, blend) {
     sun: lerp(first.sun, second.sun, blend),
     sunColour: first.sunColour.clone().lerp(second.sunColour, blend),
     exposure: lerp(first.exposure, second.exposure, blend),
-    fillSky: first.fillSky.clone().lerp(second.fillSky, blend),
-    fillGround: first.fillGround.clone().lerp(second.fillGround, blend),
-    fill: lerp(first.fill, second.fill, blend),
+    bounce: first.bounce.clone().lerp(second.bounce, blend),
+    bounceStrength: lerp(first.bounceStrength, second.bounceStrength, blend),
     rim: first.rim.clone().lerp(second.rim, blend),
     rimStrength: lerp(first.rimStrength, second.rimStrength, blend),
-    rimSecond: first.rimSecond.clone().lerp(second.rimSecond, blend),
-    rimSecondStrength: lerp(first.rimSecondStrength, second.rimSecondStrength, blend),
-    nebulaFirst: first.nebulaFirst.clone().lerp(second.nebulaFirst, blend),
-    nebulaSecond: first.nebulaSecond.clone().lerp(second.nebulaSecond, blend),
-    nebulaStrength: lerp(first.nebulaStrength, second.nebulaStrength, blend),
+    hazeFirst: first.hazeFirst.clone().lerp(second.hazeFirst, blend),
+    hazeSecond: first.hazeSecond.clone().lerp(second.hazeSecond, blend),
+    hazeStrength: lerp(first.hazeStrength, second.hazeStrength, blend),
+    hazeSpread: lerp(first.hazeSpread, second.hazeSpread, blend),
+    stars: lerp(first.stars, second.stars, blend),
   };
 }
 
-/* The bodies: built near the ship, freed far behind or far ahead. */
+/* The bodies: each built once, and in the scene only near the ship. */
 
-// Keeps the planets, moons and fields from destinillion-bodies.js in the
-// scene, but only those near the ship (SPEC-3D 8, texture residency): bodies
-// whose places lie within [distance - RESIDENT_BEHIND, distance +
-// RESIDENT_AHEAD], plus their backdrops, plus the Sun. Each is placed at its
-// world centre and scaled to its world radius. Bodies far from the camera
-// are hidden (draw distance).
-function createBodyKeeper(THREE, scene, route, settings, quality, renderer, startsReduced, onReady) {
+// Keeps the planets, moons and fields from destinillion-bodies.js. Two things are
+// kept apart:
+//   built     every body made so far, placed at its world centre and scaled to its
+//             world radius. One is made at a time, never twice, and it stays until the
+//             view closes, so nothing has to be loaded during a flight
+//   entries   those in the scene now: the ones whose places lie within [distance -
+//             RESIDENT_BEHIND, distance + RESIDENT_AHEAD], plus their backdrops, plus the
+//             Sun (SPEC-3D 8)
+// Bodies far from the camera are hidden (draw distance). `tools`: the view's profile,
+// level, renderer, mapLoader and ledger, startsReduced, and
+//   compile(object, camera, scene)  builds shaders ahead of time
+//   warm(entry)      draws a new body once, out of sight
+//   finishPrograms(root)  makes the shaders that compile() has built ready for use
+//   untilResting()   resolves when heavy work costs nobody a frame
+//   untilRestingOrHolding()  the same, or while the finish shot waits for the stand-ins
+//   onReady()        called when a body that was waited for has joined the scene
+function createBodyKeeper(THREE, scene, route, settings, tools) {
+  const { profile, level, renderer, mapLoader, ledger, compile } = tools;
   const knownIds = new Set(BODY_IDS);
   const entries = {};
+  const built = {};
+  // The bodies asked for but not built yet: key to { worldBody, promise, finish }, and
+  // the order they are built in.
+  const jobs = new Map();
+  let queue = [];
+  let isBuilding = false;
+  // The body that is being built, or null.
+  let buildingKey = null;
+  // The keys of the bodies that should be in the scene as soon as they are built.
+  let wantedNow = new Set();
   let isDisposed = false;
   let isOverview = false;
-  let isReducedMotion = startsReduced;
-  const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
-  let anisotropy = quality.anisotropy;
-  if (anisotropy > maxAnisotropy) {
-    anisotropy = maxAnisotropy;
-  }
+  let isReducedMotion = tools.startsReduced;
+  const reefDistance = route.nodes.find((node) => {
+    return node.id === "reef";
+  }).distance;
 
   // The id the bodies module knows a world body by, or null.
   function bodyIdOf(worldBody) {
@@ -2990,7 +3783,7 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
     return null;
   }
 
-  // The world body keys that should be built for a ship at `distance`,
+  // The world body keys that should be in the scene for a ship at `distance`,
   // looking `ahead` along the route (RESIDENT_AHEAD unless given).
   function wantedKeys(distance, ahead) {
     const wanted = new Set();
@@ -3044,32 +3837,26 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
     return wanted;
   }
 
-  // Set when the frame rate stays low at the smallest drawing buffer: bodies
-  // built from then on use low detail.
-  let isDetailLowered = false;
-
-  // compileAsync needs a camera; any will do for compiling.
+  // Compiling needs a camera; any will do.
   const warmUpCamera = new THREE.PerspectiveCamera();
 
-  // Builds one body and places it. Resolves when it is in the scene (or
-  // failed: the game never depends on a body).
+  // Whether nothing can be built any more: the view is closed or its graphics are lost.
+  function isOver() {
+    return isDisposed || renderer.getContext().isContextLost();
+  }
+
+  // Builds one body, places it and draws it once out of sight. Resolves when it is ready
+  // to join the scene, or failed: the game never depends on a body.
   async function build(worldBody) {
     const id = bodyIdOf(worldBody);
-    const entry = { worldBody, id, holder: null, body: null, isReady: false, isFailed: false, promise: null, baseScale: 1, extentScale: 1 };
-    entries[worldBody.key] = entry;
-    if (id === null) {
-      entry.isFailed = true;
-      return entry;
-    }
+    const entry = { worldBody, id, holder: null, body: null, isReady: false, baseScale: 1, extentScale: 1, fade: { value: 1 }, solids: [], arrivedAt: 0 };
+    built[worldBody.key] = entry;
     try {
-      let bodyQuality = settings.quality;
-      if (isDetailLowered) {
-        bodyQuality = "low";
-      }
-      const body = await createBody(THREE, id, { quality: bodyQuality, textureBase: settings.textureBase, anisotropy, reducedMotion: isReducedMotion });
-      if (isDisposed || entries[worldBody.key] !== entry) {
+      const body = await createBody(THREE, id, { level, mapLoader, reducedMotion: isReducedMotion });
+      entry.body = body;
+      if (isDisposed) {
         disposeBody(body);
-        return entry;
+        return;
       }
       const holder = new THREE.Group();
       holder.name = `body-${worldBody.key}`;
@@ -3079,63 +3866,221 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
         bodyRadius = 1;
       }
       entry.baseScale = worldBody.radius / bodyRadius;
-      entry.extentScale = 1;
       if (Number.isFinite(Number(body.extent)) && Number(body.extent) > bodyRadius) {
         entry.extentScale = Number(body.extent) / bodyRadius;
       }
       holder.scale.setScalar(entry.baseScale);
       holder.add(body.group);
-      keepAdditiveLayersUnlifted(THREE, body.group);
+      entry.holder = holder;
+      entry.solids = addFade(THREE, holder, entry.fade);
       faceTheRoute(THREE, holder, body, worldBody, route);
-      // Compile its shaders off the frame (in parallel where the browser
-      // can), so a body joining the scene mid-flight never stalls a frame.
-      try {
-        await renderer.compileAsync(holder, warmUpCamera, scene);
-      } catch (error) {
-        console.warn(`[journey] shader warm-up for "${worldBody.key}" failed`, error);
-      }
-      if (isDisposed || entries[worldBody.key] !== entry) {
-        disposeBody(body);
-        return entry;
-      }
-      // Upload its maps now too, rather than on the frame it comes into view.
-      holder.traverse((object) => {
-        forEachTexture(object, (texture) => {
-          renderer.initTexture(texture);
-        });
-      });
-      scene.add(holder);
       holder.updateMatrixWorld(true);
       pointTheLights(THREE, body, holder, worldBody);
-      callBody(body, "setReducedMotion", isReducedMotion);
       if (worldBody.isField) {
         clearPathThroughField(THREE, holder, route, worldBody.radius);
       }
-      entry.holder = holder;
-      entry.body = body;
+      // Shapes count twice until Three.js's own copies are dropped (dropUploadedShapes).
+      const bytes = shapeBytes(holder);
+      ledger.set("geometry", worldBody.key, bytes * 2);
+      dropUploadedShapes(holder);
+      await tools.untilResting();
+      // Its shaders are built off the frame (in parallel where the browser can).
+      try {
+        await compile(holder, warmUpCamera, scene);
+      } catch (error) {
+        if (isOver()) {
+          return;
+        }
+        console.warn(`[journey] shader warm-up for "${worldBody.key}" failed`, error);
+      }
+      await tools.finishPrograms(holder);
+      await tools.warm(entry);
+      if (isOver()) {
+        return;
+      }
+      ledger.set("geometry", worldBody.key, bytes + shapeBytes(holder));
+      // The setting may have changed meanwhile.
+      callBody(body, "setReducedMotion", isReducedMotion);
       entry.isReady = true;
-      onReady();
     } catch (error) {
-      console.warn(`[journey] body "${worldBody.key}" could not be built`, error);
-      entry.isFailed = true;
+      if (!isOver()) {
+        console.warn(`[journey] body "${worldBody.key}" could not be built`, error);
+      }
     }
-    return entry;
   }
 
-  // Frees a body's GPU memory and removes it.
-  function release(entry) {
+  // Builds the bodies in the queue, one at a time.
+  async function runQueue() {
+    if (isBuilding) {
+      return;
+    }
+    isBuilding = true;
+    while (queue.length > 0 && !isDisposed) {
+      try {
+        await tools.untilResting();
+      } catch (error) {
+        // Only the end of the view breaks the wait for a rest.
+        break;
+      }
+      // Chosen after the wait: a nearer one may have been asked for meanwhile.
+      const key = queue.shift();
+      const job = jobs.get(key);
+      buildingKey = key;
+      await build(job.worldBody);
+      buildingKey = null;
+      jobs.delete(key);
+      dropFinishedTables();
+      if (!isDisposed && built[key].isReady && wantedNow.has(key)) {
+        enterScene(built[key]);
+        tools.onReady();
+      }
+      job.finish();
+    }
+    isBuilding = false;
+  }
+
+  // Asks for a body to be built. Returns a Promise that resolves when it is (or when
+  // it failed). `isNext` puts it before the others that are waiting.
+  function askFor(worldBody, isNext) {
+    const key = worldBody.key;
+    let job = jobs.get(key);
+    if (job === undefined) {
+      if (built[key] !== undefined) {
+        return Promise.resolve();
+      }
+      job = { worldBody, promise: null, finish: null };
+      job.promise = new Promise((resolve) => {
+        job.finish = resolve;
+      });
+      jobs.set(key, job);
+      queue.push(key);
+    }
+    if (isNext && queue.indexOf(key) > 0) {
+      queue = queue.filter((waiting) => {
+        return waiting !== key;
+      });
+      queue.unshift(key);
+    }
+    runQueue();
+    return job.promise;
+  }
+
+  // Asks for all bodies in `keys` that are not built yet, before any others, nearest to
+  // `distance` first. Resolves when they are there.
+  function askForAll(keys, distance) {
+    const missing = nearestFirst(distance).filter((worldBody) => {
+      return keys.has(worldBody.key) && (built[worldBody.key] === undefined || jobs.has(worldBody.key));
+    });
+    const waits = missing.reverse().map((worldBody) => {
+      return askFor(worldBody, true);
+    });
+    return Promise.all(waits).then(() => {
+      return undefined;
+    });
+  }
+
+  // The world bodies in the order a ship at `distance` comes to them, the nearest first.
+  function nearestFirst(distance) {
+    // How far along the route a body's nearest place is.
+    function away(worldBody) {
+      let nearest = Infinity;
+      for (const node of route.nodes) {
+        const extras = EXTRA_BACKDROPS[node.id];
+        const isBackdrop = extras !== undefined && extras.indexOf(worldBody.key) >= 0;
+        if (isBackdrop || (node.body !== null && node.body.key === worldBody.key)) {
+          nearest = Math.min(nearest, Math.abs(node.distance - distance));
+        }
+      }
+      return nearest;
+    }
+    return WORLD_BODIES.slice().sort((first, second) => {
+      return away(first) - away(second);
+    });
+  }
+
+  // The map files a world body loads.
+  function filesOf(worldBody) {
+    return mapFilesOf(bodyIdOf(worldBody), level);
+  }
+
+  // Drops the shapes of rocks that no body still to be built needs.
+  function dropFinishedTables() {
+    const needed = new Set();
+    for (const worldBody of WORLD_BODIES) {
+      if (built[worldBody.key] === undefined) {
+        for (const fileName of filesOf(worldBody)) {
+          needed.add(fileName);
+        }
+      }
+    }
+    mapLoader.dropTables(needed);
+  }
+
+  // The bodies on their way out: no longer in `entries`, still drawn until
+  // they have faded.
+  let leaving = [];
+
+  // Puts a built body into the scene, where it fades in. One that was just fading out
+  // goes on from as much as still shows of it.
+  function enterScene(entry) {
+    const key = entry.worldBody.key;
+    if (entries[key] === entry) {
+      return;
+    }
+    let shown = 0;
+    if (leaving.indexOf(entry) >= 0) {
+      shown = entry.fade.value;
+      leaving = leaving.filter((other) => {
+        return other !== entry;
+      });
+    }
+    entry.arrivedAt = performance.now() - shown * ARRIVAL_MILLISECONDS;
+    entries[key] = entry;
+    scene.add(entry.holder);
+    entry.holder.updateMatrixWorld(true);
+  }
+
+  // Takes a body out of the scene, fading it out first if it can be seen.
+  function letGo(entry) {
     delete entries[entry.worldBody.key];
-    if (entry.holder !== null) {
+    if (isReducedMotion || !entry.holder.visible || entry.fade.value <= 0) {
       scene.remove(entry.holder);
+      return;
     }
-    if (entry.body !== null) {
-      disposeBody(entry.body);
-    }
+    entry.leftAt = performance.now();
+    entry.shownWhenLeft = entry.fade.value;
+    leaving.push(entry);
   }
 
-  // Calls the body's own dispose (it frees its geometry, materials and its
-  // share of the cached maps; other bodies may still use the same maps, so
-  // nothing more is freed here).
+  // Moves on the fades of the bodies on their way out and takes those that are
+  // done out of the scene. With `isMoving` false nothing is drawn often enough to fade.
+  function updateLeaving(isMoving) {
+    if (leaving.length === 0) {
+      return;
+    }
+    const now = performance.now();
+    const staying = [];
+    for (const entry of leaving) {
+      const share = (now - entry.leftAt) / ARRIVAL_MILLISECONDS;
+      if (!isMoving || share >= 1) {
+        scene.remove(entry.holder);
+      } else {
+        setFade(entry, entry.shownWhenLeft * (1 - share));
+        staying.push(entry);
+      }
+    }
+    leaving = staying;
+  }
+
+  // Every body that is built and ready, in the scene or not.
+  function readyBodies() {
+    return Object.values(built).filter((entry) => {
+      return entry.isReady;
+    });
+  }
+
+  // Calls the body's own dispose, which frees its geometry and materials. The maps
+  // belong to the map loader.
   function disposeBody(body) {
     try {
       body.dispose();
@@ -3164,6 +4109,10 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
   // everything waiting for them.
   function finishStandIns() {
     standIns.isDone = true;
+    for (const canvas of smallPictures.values()) {
+      freeCanvas(canvas);
+    }
+    smallPictures.clear();
     const waiters = standIns.waiters;
     standIns.waiters = [];
     for (const wake of waiters) {
@@ -3171,45 +4120,102 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
     }
   }
 
-  // The file name of a planet's map at this quality (the same file the real
-  // body loads, so it is already in the browser's cache), or "" if none.
-  function standInFileFor(name) {
-    for (const fileName of mapFilesFor(settings.quality)) {
-      if (fileName.startsWith(`${name}_`) && /^[0-9]/.test(fileName.slice(name.length + 1))) {
-        return fileName;
-      }
+  // The small pictures of the maps the stand-ins use, by file name: canvases of the
+  // stand-ins' size, the right way up.
+  const smallPictures = new Map();
+
+  // The files of the stand-ins: the colour map of each planet that has one, and the two
+  // strips of Saturn's rings.
+  const ringFiles = [sizedMap("saturn-rings-lit", level), sizedMap("saturn-rings-opacity", level)];
+  const standInFiles = new Set(ringFiles);
+  for (const look of Object.values(STAND_INS)) {
+    if (look.map !== "") {
+      standInFiles.add(sizedMap(`${look.map}-colour`, level));
     }
-    return "";
   }
 
-  // Loads a map file and draws it small on a canvas. Resolves with the canvas,
-  // or with null when the picture does not load (the sphere keeps its colour).
-  function loadStandInCanvas(fileName) {
-    return new Promise((resolve) => {
-      const image = new Image();
-      const giveUpTimer = setTimeout(() => {
-        image.onload = null;
-        image.onerror = null;
-        resolve(null);
-      }, READY_TIMEOUT_MILLISECONDS);
-      image.onload = () => {
-        clearTimeout(giveUpTimer);
-        try {
-          const canvas = document.createElement("canvas");
-          canvas.width = STAND_IN_MAP_WIDTH;
-          canvas.height = STAND_IN_MAP_HEIGHT;
-          canvas.getContext("2d").drawImage(image, 0, 0, STAND_IN_MAP_WIDTH, STAND_IN_MAP_HEIGHT);
-          resolve(canvas);
-        } catch (error) {
-          resolve(null);
+  // Keeps a small copy of a map for the stand-ins while its picture is open, upside
+  // down. That saves opening the large file a second time.
+  function keepSmallPicture(fileName, picture) {
+    if (!standInFiles.has(fileName) || standIns.isDone) {
+      return;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = STAND_IN_MAP_WIDTH;
+    canvas.height = STAND_IN_MAP_HEIGHT;
+    const canvasContext = canvas.getContext("2d");
+    canvasContext.imageSmoothingQuality = "medium";
+    canvasContext.translate(0, STAND_IN_MAP_HEIGHT);
+    canvasContext.scale(1, -1);
+    canvasContext.drawImage(picture, 0, 0, STAND_IN_MAP_WIDTH, STAND_IN_MAP_HEIGHT);
+    smallPictures.set(fileName, canvas);
+  }
+
+  // The small copy of a map, from the file itself where the planet has not been built.
+  // Resolves with the canvas, or with null when the file cannot be had (the sphere keeps
+  // its colour). Whoever takes it frees it.
+  async function takeSmallPicture(fileName) {
+    if (!smallPictures.has(fileName)) {
+      await mapLoader.readSmall(fileName, STAND_IN_MAP_WIDTH, STAND_IN_MAP_HEIGHT, (picture) => {
+        keepSmallPicture(fileName, picture);
+      });
+    }
+    const canvas = smallPictures.get(fileName);
+    if (canvas === undefined) {
+      return null;
+    }
+    smallPictures.delete(fileName);
+    return canvas;
+  }
+
+  // Hands a texture drawn on a canvas to the graphics card and frees the canvas.
+  function uploadCanvas(texture, name) {
+    renderer.initTexture(texture);
+    ledger.set("textures", name, textureBytes(texture.image.width, texture.image.height, 4));
+    freeCanvas(texture.image);
+  }
+
+  // Frees a canvas now rather than when the browser gets round to it.
+  function freeCanvas(canvas) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+
+  // Draws Saturn's rings from above on a small canvas, from the same strips of
+  // brightness and thickness the real ones use (space/saturn.js). Resolves with
+  // the texture, or with null when a strip does not load.
+  async function drawRingTexture() {
+    const strips = [];
+    for (const fileName of ringFiles) {
+      const strip = await takeSmallPicture(fileName);
+      if (strip === null) {
+        return null;
+      }
+      strips.push(strip.getContext("2d").getImageData(0, 0, STAND_IN_MAP_WIDTH, 1).data);
+      freeCanvas(strip);
+    }
+    const size = STAND_IN_MAP_WIDTH * 2;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const canvasContext = canvas.getContext("2d");
+    const picture = canvasContext.createImageData(size, size);
+    for (let row = 0; row < size; row += 1) {
+      for (let column = 0; column < size; column += 1) {
+        const away = Math.hypot(column + 0.5 - size / 2, row + 0.5 - size / 2) / (size / 2);
+        const across = THREE.MathUtils.clamp((away * STAND_IN_RING_OUTER - STAND_IN_RING_INNER) / (STAND_IN_RING_OUTER - STAND_IN_RING_INNER), 0, 1);
+        const source = Math.round(across * (STAND_IN_MAP_WIDTH - 1)) * 4;
+        const target = (row * size + column) * 4;
+        for (let channel = 0; channel < 3; channel += 1) {
+          picture.data[target + channel] = strips[0][source + channel];
         }
-      };
-      image.onerror = () => {
-        clearTimeout(giveUpTimer);
-        resolve(null);
-      };
-      image.src = settings.textureBase + fileName;
-    });
+        picture.data[target + 3] = strips[1][source];
+      }
+    }
+    canvasContext.putImageData(picture, 0, 0);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
   }
 
   // Builds one stand-in sphere (with Saturn's rings where they belong),
@@ -3219,11 +4225,12 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
     if (standIns.geometry === null) {
       standIns.geometry = new THREE.SphereGeometry(1, 24, 16);
     }
-    const material = new THREE.MeshStandardMaterial({ color: look.colour, roughness: 1, metalness: 0, emissive: look.colour, emissiveIntensity: 0.3 });
+    const material = new THREE.MeshStandardMaterial({ color: look.colour, roughness: 1, metalness: 0, emissive: look.colour, emissiveIntensity: STAND_IN_GLOW });
+    // The world's Destiny tint, which the real body has in its shader.
+    const tint = standInTint(THREE, worldBody.ids[0]);
     let texture = null;
-    const mapFile = standInFileFor(look.map);
-    if (mapFile !== "") {
-      const canvas = await loadStandInCanvas(mapFile);
+    if (look.map !== "") {
+      const canvas = await takeSmallPicture(sizedMap(`${look.map}-colour`, level));
       if (canvas !== null) {
         texture = new THREE.CanvasTexture(canvas);
         texture.colorSpace = THREE.SRGBColorSpace;
@@ -3233,10 +4240,19 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
         material.emissive.set("#ffffff");
       }
     }
+    material.color.multiply(tint);
+    material.emissive.multiply(tint);
+    let ringTexture = null;
+    if (worldBody.hasRings) {
+      ringTexture = await drawRingTexture();
+    }
+    // The player may have left while the pictures loaded.
     if (isDisposed) {
       material.dispose();
-      if (texture !== null) {
-        texture.dispose();
+      for (const loaded of [texture, ringTexture]) {
+        if (loaded !== null) {
+          loaded.dispose();
+        }
       }
       return;
     }
@@ -3248,21 +4264,42 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
     mesh.userData.texture = texture;
     mesh.scale.setScalar(mesh.userData.baseScale);
     if (worldBody.hasRings) {
-      const ringMaterial = new THREE.MeshStandardMaterial({ color: "#cbb98a", roughness: 1, metalness: 0, emissive: "#cbb98a", emissiveIntensity: 0.3, side: THREE.DoubleSide });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(1.25, 2.2, 48), ringMaterial);
+      const ringMaterial = new THREE.MeshStandardMaterial({ color: "#a89c88", roughness: 1, metalness: 0, emissive: "#a89c88", emissiveIntensity: STAND_IN_GLOW, side: THREE.DoubleSide });
+      if (ringTexture !== null) {
+        ringMaterial.map = ringTexture;
+        ringMaterial.emissiveMap = ringTexture;
+        ringMaterial.color.set("#ffffff");
+        ringMaterial.emissive.set("#ffffff");
+        ringMaterial.transparent = true;
+        ringMaterial.depthWrite = false;
+        mesh.userData.ringTexture = ringTexture;
+      }
+      ringMaterial.color.multiply(tint);
+      ringMaterial.emissive.multiply(tint);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(STAND_IN_RING_INNER, STAND_IN_RING_OUTER, 64), ringMaterial);
       ring.rotation.x = -Math.PI / 2 + THREE.MathUtils.degToRad(SATURN_TILT_DEGREES);
       mesh.add(ring);
     }
-    standIns.group.add(mesh);
     standIns.meshes.push(mesh);
     try {
-      await renderer.compileAsync(mesh, warmUpCamera, scene);
+      await tools.untilRestingOrHolding();
+      await compile(mesh, warmUpCamera, scene);
     } catch (error) {
-      console.warn(`[journey] shader warm-up for the "${worldBody.key}" stand-in failed`, error);
+      if (!isDisposed) {
+        console.warn(`[journey] shader warm-up for the "${worldBody.key}" stand-in failed`, error);
+      }
     }
-    if (!isDisposed && texture !== null) {
-      renderer.initTexture(texture);
+    if (isDisposed) {
+      return;
     }
+    if (texture !== null) {
+      uploadCanvas(texture, mesh.name);
+    }
+    if (ringTexture !== null) {
+      uploadCanvas(ringTexture, mesh.name + " rings");
+    }
+    // Only now, so that a finish shot that stopped waiting never draws it half made.
+    standIns.group.add(mesh);
   }
 
   // Builds the stand-ins one at a time. Each step waits for the ship to rest
@@ -3292,6 +4329,10 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
     standIns.tried.add(nextBody.key);
     buildStandIn(nextBody, STAND_INS[nextBody.key]).then(
       () => {
+        if (isOverview && !isDisposed) {
+          // The overview is up already: this one joins it.
+          tools.onReady();
+        }
         scheduleStandInStep();
       },
       (error) => {
@@ -3337,15 +4378,20 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
   }
 
   // Shows or hides the stand-ins in the scene. A stand-in is hidden where the
-  // real body is built.
+  // real body is.
   function placeStandIns() {
     for (const mesh of standIns.meshes) {
-      const entry = entries[mesh.userData.worldBody.key];
-      let hasRealBody = false;
-      if (entry !== undefined && entry.isReady) {
-        hasRealBody = true;
+      mesh.visible = entries[mesh.userData.worldBody.key] === undefined;
+    }
+  }
+
+  // Puts every wanted body that is built into the scene.
+  function showWanted() {
+    for (const worldBody of WORLD_BODIES) {
+      const entry = built[worldBody.key];
+      if (wantedNow.has(worldBody.key) && entry !== undefined && entry.isReady) {
+        enterScene(entry);
       }
-      mesh.visible = !hasRealBody;
     }
   }
 
@@ -3366,77 +4412,88 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
   }
 
   return {
-    // Makes every body built from now on use low detail.
-    lowerDetail() {
-      isDetailLowered = true;
+    keepSmallPicture,
+    // Whether the body being built, or else the next one, should be in the scene already.
+    isBuildingWanted() {
+      if (buildingKey !== null) {
+        return wantedNow.has(buildingKey);
+      }
+      return queue.length > 0 && wantedNow.has(queue[0]);
     },
-    // Builds the bodies wanted at `distance` and frees the ones no longer
-    // wanted. Resolves when the wanted ones are ready (or failed).
-    // Starts building the bodies wanted at `distance` (looking `ahead`,
-    // optional) without letting go of any: the current place stays drawn
-    // until the next request.
+    // The keys of all bodies in the order to build them: those in `wishes` first, then
+    // the nearest to a ship at `distance`.
+    buildOrder(wishes, distance) {
+      const keys = nearestFirst(distance).map((worldBody) => {
+        return worldBody.key;
+      });
+      const known = wishes.filter((key) => {
+        return keys.indexOf(key) >= 0;
+      });
+      return Array.from(new Set(known.concat(keys)));
+    },
+    // The map files of the body with this key.
+    filesOf(key) {
+      return filesOf(worldBodyForId(key));
+    },
+    // Builds the body with this key, if it is not there yet. Resolves when it is.
+    prepare(key) {
+      return askFor(worldBodyForId(key), false);
+    },
+    // Puts the bodies wanted at `distance` (looking `ahead`, optional) into the scene
+    // without taking any out: the current place stays drawn until the next
+    // request. Those not built yet are built next.
     prefetch(distance, ahead) {
       if (isDisposed) {
         return;
       }
       const wanted = wantedKeys(distance, ahead);
-      for (const worldBody of WORLD_BODIES) {
-        if (wanted.has(worldBody.key) && entries[worldBody.key] === undefined) {
-          const promise = build(worldBody);
-          entries[worldBody.key].promise = promise;
-        }
+      for (const key of wanted) {
+        wantedNow.add(key);
       }
+      showWanted();
+      askForAll(wanted, distance);
     },
+    // Puts the bodies wanted at `distance` into the scene and takes the others out.
+    // Resolves when the wanted ones are there (or failed).
     request(distance) {
       if (isDisposed) {
         return Promise.resolve();
       }
       const wanted = wantedKeys(distance);
       if (isOverview) {
-        for (const worldBody of WORLD_BODIES) {
-          if (entries[worldBody.key] !== undefined) {
-            wanted.add(worldBody.key);
-          }
+        for (const key of Object.keys(entries)) {
+          wanted.add(key);
         }
       }
-      const waits = [];
-      for (const worldBody of WORLD_BODIES) {
-        const entry = entries[worldBody.key];
-        if (wanted.has(worldBody.key)) {
-          if (entry === undefined) {
-            const promise = build(worldBody);
-            entries[worldBody.key].promise = promise;
-            waits.push(promise);
-          } else if (entry.promise !== null) {
-            waits.push(entry.promise);
-          }
-        } else if (entry !== undefined && (entry.isReady || entry.isFailed)) {
-          release(entry);
+      wantedNow = wanted;
+      showWanted();
+      for (const entry of Object.values(entries)) {
+        if (!wanted.has(entry.worldBody.key)) {
+          letGo(entry);
         }
       }
-      return Promise.all(waits).then(() => {
-        return undefined;
-      });
+      return askForAll(wanted, distance);
     },
-    // Moves the bodies on (spin, drifting clouds), fades the sky layers
-    // and haze that belong to one stretch of the route, and hides bodies
-    // too far from the camera to matter.
+    // Moves the bodies on (spin, drifting clouds), fades in the ones that
+    // have just joined, fades the sky layers and haze that belong to one
+    // stretch of the route, and hides bodies too far from the camera to
+    // matter.
     update(distance, camera, elapsedSeconds, isMoving) {
-      for (const key of Object.keys(entries)) {
-        const entry = entries[key];
-        if (!entry.isReady) {
-          continue;
-        }
+      updateLeaving(isMoving);
+      for (const entry of Object.values(entries)) {
+        const reefSight = 1 - smoothStep(REEF_SIGHT[0], REEF_SIGHT[1], Math.abs(distance - reefDistance));
         let presence = presenceAt(entry.worldBody.key, distance);
+        let sight = 1;
+        if (entry.worldBody.key === "reef") {
+          presence = reefSight;
+          sight = reefSight;
+        }
         if (isOverview) {
+          sight = 1;
           presence = 0;
         }
         callBody(entry.body, "setPresence", presence);
-        if (entry.worldBody.key === "titan") {
-          // Titan's haze turns from the real amber to Destiny's teal-grey
-          // overcast as the ship arrives.
-          callBody(entry.body, "setApproach", 1 - smoothStep(120, 420, Math.abs(distance - 3500)));
-        }
+        callBody(entry.body, "setSight", sight);
         const away = camera.position.distanceTo(entry.holder.position) - entry.worldBody.radius * entry.extentScale;
         let limit = DRAW_DISTANCE;
         if (entry.worldBody.isGiant) {
@@ -3445,7 +4502,15 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
         if (entry.worldBody.key === "sun" || isOverview) {
           limit = Infinity;
         }
-        entry.holder.visible = away < limit;
+        let shown = 1;
+        if (isMoving) {
+          shown = Math.min(1, (performance.now() - entry.arrivedAt) / ARRIVAL_MILLISECONDS);
+        }
+        if (WORLDS_BEHIND_REEF.has(entry.worldBody.key) && !isOverview) {
+          shown = shown * (1 - smoothStep(0, 0.25, reefSight));
+        }
+        setFade(entry, shown);
+        entry.holder.visible = away < limit && shown > 0 && sight > 0;
         if (isMoving && entry.holder.visible && typeof entry.body.update === "function") {
           entry.body.update(elapsedSeconds);
         }
@@ -3454,8 +4519,8 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
         placeStandIns();
       }
     },
-    // The finish shot keeps every built body and draws them at any range,
-    // and adds a stand-in sphere for each planet that is no longer built.
+    // The finish shot keeps every body in the scene and draws them at any range,
+    // and adds a stand-in sphere for each planet that is not there.
     setOverview(flag) {
       isOverview = flag;
       if (flag && standIns.group.parent === null) {
@@ -3478,6 +4543,12 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
       }
       scheduleStandInStep();
     },
+    // Somebody has begun to play: stand-ins that were being built without waiting go on
+    // one per idle moment, while `isQuiet()` says so.
+    calmStandIns(isQuiet) {
+      standIns.isQuiet = isQuiet;
+      standIns.isHurried = false;
+    },
     // Whether every stand-in is built (or given up on).
     areStandInsReady() {
       return standIns.isDone;
@@ -3494,20 +4565,14 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
     // Freezes (true) or releases every body's own animation.
     setReducedMotion(flag) {
       isReducedMotion = flag;
-      for (const key of Object.keys(entries)) {
-        if (entries[key].isReady) {
-          callBody(entries[key].body, "setReducedMotion", flag);
-        }
+      for (const entry of readyBodies()) {
+        callBody(entry.body, "setReducedMotion", flag);
       }
     },
     // Scales bodies up so each is at least `minimumPixels` tall on screen
     // (the finish shot: far planets stay visible). 0 restores them.
     clampToPixels(camera, viewHeight, minimumPixels) {
-      for (const key of Object.keys(entries)) {
-        const entry = entries[key];
-        if (!entry.isReady) {
-          continue;
-        }
+      for (const entry of readyBodies()) {
         let scale = entry.baseScale;
         if (!entry.worldBody.isField && entry.worldBody.key !== "edge") {
           scale = scaleForPixels(entry.holder.position, entry.worldBody.radius, entry.baseScale, camera, viewHeight, minimumPixels);
@@ -3523,32 +4588,8 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
         mesh.scale.setScalar(scale);
       }
     },
-    // After a context restore: images upload again by themselves, but
-    // canvas or data textures inside bodies need a nudge.
-    markTexturesForUpload() {
-      for (const mesh of standIns.meshes) {
-        if (mesh.userData.texture !== null) {
-          mesh.userData.texture.needsUpdate = true;
-        }
-      }
-      for (const key of Object.keys(entries)) {
-        const entry = entries[key];
-        if (entry.holder === null) {
-          continue;
-        }
-        entry.holder.traverse((object) => {
-          forEachTexture(object, (texture) => {
-            if (texture.isCanvasTexture || texture.isDataTexture) {
-              texture.needsUpdate = true;
-            }
-          });
-        });
-      }
-    },
     residentKeys() {
-      return Object.keys(entries).filter((key) => {
-        return entries[key].isReady;
-      });
+      return Object.keys(entries);
     },
     dispose() {
       isDisposed = true;
@@ -3566,17 +4607,64 @@ function createBodyKeeper(THREE, scene, route, settings, quality, renderer, star
         if (mesh.userData.texture !== null) {
           mesh.userData.texture.dispose();
         }
+        if (mesh.userData.ringTexture !== undefined) {
+          mesh.userData.ringTexture.dispose();
+        }
       }
       standIns.meshes = [];
       if (standIns.geometry !== null) {
         standIns.geometry.dispose();
       }
       finishStandIns();
-      for (const key of Object.keys(entries)) {
-        release(entries[key]);
+      updateLeaving(false);
+      for (const entry of Object.values(built)) {
+        if (entry.holder !== null) {
+          scene.remove(entry.holder);
+        }
+        if (entry.body !== null) {
+          disposeBody(entry.body);
+        }
+      }
+      // Whoever still waits for a body waits no longer.
+      for (const job of jobs.values()) {
+        job.finish();
       }
     },
   };
+}
+
+// Lets a whole body fade: hooks `fade` (a shader input, 0 to 1) onto the end
+// of every shader below `root`. Returns the materials of its solid things, which
+// setFade makes see-through while they fade, so that they never stand as black
+// shapes before another world.
+function addFade(THREE, root, fade) {
+  const seen = new Set();
+  root.traverse((object) => {
+    forEachMaterial(object, (material) => {
+      const ending = "#include <colorspace_fragment>";
+      if (seen.has(material) || material.isShaderMaterial !== true || material.fragmentShader.indexOf(ending) < 0) {
+        return;
+      }
+      seen.add(material);
+      material.uniforms.arrival = fade;
+      let line = "gl_FragColor.a *= arrival;";
+      if (material.premultipliedAlpha || material.blending !== THREE.NormalBlending) {
+        line = "gl_FragColor *= arrival;";
+      }
+      material.fragmentShader = "uniform float arrival;\n" + material.fragmentShader.replace(ending, `${ending}\n${line}`);
+    });
+  });
+  return Array.from(seen).filter((material) => {
+    return !material.transparent;
+  });
+}
+
+// Sets how much of a body shows, 0 to 1. `entry` is its entry in the body keeper.
+function setFade(entry, amount) {
+  entry.fade.value = amount;
+  for (const material of entry.solids) {
+    material.transparent = amount < 1;
+  }
 }
 
 // How present a body's sky layers and haze are at `distance`, 0 to 1
@@ -3654,18 +4742,21 @@ function faceTheRoute(THREE, holder, body, worldBody, route) {
 }
 
 // Points a body's light at the real Sun (a world direction from its
-// centre) and, at Io and Europa, its warm bounce light at Jupiter.
+// centre) and its faint bounce light at the bright neighbour that gives it
+// (FILL_SOURCES), if it has one.
 function pointTheLights(THREE, body, holder, worldBody) {
   const centre = new THREE.Vector3().fromArray(worldBody.centre);
   const toSun = new THREE.Vector3().fromArray(SUN_CENTRE).sub(centre).normalize();
   callBody(body, "setSunDirection", toSun);
-  if (worldBody.key === "io" || worldBody.key === "europa") {
-    const jupiter = WORLD_BODIES.find((entry) => {
-      return entry.key === "jupiter";
-    });
-    const toJupiter = new THREE.Vector3().fromArray(jupiter.centre).sub(centre).normalize();
-    callBody(body, "setFillDirection", toJupiter);
+  const sourceKey = FILL_SOURCES[worldBody.key];
+  if (sourceKey === undefined) {
+    return;
   }
+  const source = WORLD_BODIES.find((entry) => {
+    return entry.key === sourceKey;
+  });
+  const toSource = new THREE.Vector3().fromArray(source.centre).sub(centre).normalize();
+  callBody(body, "setFillDirection", toSource);
 }
 
 // Clears a 3.5-unit corridor along the path through a rock field (the Reef,
@@ -3742,268 +4833,6 @@ function clearPathThroughField(THREE, holder, route, fieldRadius) {
       }
     }
   });
-}
-
-/* The ship: our own small courier, built from simple shapes. */
-
-// Builds the player's ship, about 1.6 units long, nose along +z. It is an
-// original design (a blunt arrowhead hull pressed into a low wedge, a raised
-// canopy, short swept-back delta wings and two engine pods), not a copy of
-// any ship in Destiny: no forward-swept split wings, no outrigger booms, no
-// ring hull. Returns the group, the two nozzle points for the contrails and
-// controls for the flame, glow, accent colour and rim light.
-function buildShip(THREE, accentColor, ownedTextures) {
-  const group = new THREE.Group();
-  group.name = "ship";
-
-  // The coloured rim light lives in the ship's materials (not a scene
-  // light), so it lights the ship's edges without lighting planets' night
-  // sides. Shared by every lit part of the ship.
-  const rimUniforms = {
-    rimColour: { value: new THREE.Color("#8ec5ff") },
-    rimStrength: { value: 0.4 },
-    rimDirection: { value: new THREE.Vector3(0, 1, 0) },
-    rimSecondColour: { value: new THREE.Color("#000000") },
-    rimSecondStrength: { value: 0 },
-  };
-  // Adds the rim term to a standard material's emissive light: brightest
-  // where the surface turns away from the camera and faces the rim
-  // direction (in view space).
-  function addRim(material) {
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.rimColour = rimUniforms.rimColour;
-      shader.uniforms.rimStrength = rimUniforms.rimStrength;
-      shader.uniforms.rimDirection = rimUniforms.rimDirection;
-      shader.uniforms.rimSecondColour = rimUniforms.rimSecondColour;
-      shader.uniforms.rimSecondStrength = rimUniforms.rimSecondStrength;
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          "#include <common>",
-          "#include <common>\nuniform vec3 rimColour;\nuniform float rimStrength;\nuniform vec3 rimDirection;\nuniform vec3 rimSecondColour;\nuniform float rimSecondStrength;"
-        )
-        .replace(
-          "#include <emissivemap_fragment>",
-          `#include <emissivemap_fragment>
-          float rimEdge = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2);
-          float rimFacing = 0.3 + 0.7 * saturate(dot(normal, rimDirection));
-          float rimTop = 0.4 + 0.6 * saturate(normal.y);
-          totalEmissiveRadiance += rimColour * rimStrength * rimEdge * rimFacing * 1.6;
-          totalEmissiveRadiance += rimSecondColour * rimSecondStrength * rimEdge * rimTop * 1.4;`
-        );
-    };
-    material.customProgramCacheKey = () => {
-      return "destinillion-ship-rim";
-    };
-    return material;
-  }
-
-  const hullMaterial = addRim(new THREE.MeshStandardMaterial({ color: 0xd5dcea, metalness: 0.3, roughness: 0.42 }));
-  const darkMaterial = addRim(new THREE.MeshStandardMaterial({ color: 0x4a5468, metalness: 0.35, roughness: 0.55 }));
-  const rimEdgeMaterial = new THREE.MeshStandardMaterial({ color: 0x1a2030, metalness: 0.2, roughness: 0.6 });
-  const accentMaterial = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(accentColor),
-    emissive: new THREE.Color(accentColor),
-    emissiveIntensity: 0.55,
-    metalness: 0.2,
-    roughness: 0.25,
-  });
-
-  // The hull: a four-sided cone turned so its sides are flat, laid nose
-  // forward (+z) and pressed into a low wedge.
-  const hullGeometry = new THREE.ConeGeometry(0.34, 1.6, 4, 1);
-  hullGeometry.rotateY(Math.PI / 4);
-  hullGeometry.rotateX(Math.PI / 2);
-  hullGeometry.scale(1, 0.42, 1);
-  hullGeometry.computeVertexNormals();
-  group.add(new THREE.Mesh(hullGeometry, hullMaterial));
-
-  // A raised spine behind the canopy, in the dark trim.
-  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.6), darkMaterial);
-  spine.position.set(0, 0.08, -0.4);
-  group.add(spine);
-
-  // The canopy: a squashed half-sphere in the accent colour, set forward,
-  // with a dark rim so even a white accent reads against the hull and stars.
-  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), accentMaterial);
-  canopy.scale.set(0.75, 0.65, 1.8);
-  canopy.position.set(0, 0.035, 0.02);
-  group.add(canopy);
-  const canopyRimGeometry = new THREE.TorusGeometry(0.16, 0.014, 6, 28);
-  canopyRimGeometry.rotateX(Math.PI / 2);
-  const canopyRim = new THREE.Mesh(canopyRimGeometry, rimEdgeMaterial);
-  canopyRim.scale.set(0.75, 1, 1.8);
-  canopyRim.position.set(0, 0.038, 0.02);
-  group.add(canopyRim);
-
-  // The wings: thin swept-back deltas whose roots sit inside the hull, so
-  // they never float free of it, with an accent stripe near each tip and a
-  // fairing at the root.
-  const wingShape = new THREE.Shape();
-  wingShape.moveTo(0.1, 0.12);
-  wingShape.lineTo(0.82, -0.5);
-  wingShape.lineTo(0.82, -0.68);
-  wingShape.lineTo(0.1, -0.62);
-  wingShape.lineTo(0.1, 0.12);
-  const wingGeometry = new THREE.ExtrudeGeometry(wingShape, { depth: 0.035, bevelEnabled: false });
-  // The shape is drawn in (x, forward); turn it so forward is +z and the
-  // thickness is vertical, centred on y = -0.04.
-  wingGeometry.rotateX(Math.PI / 2);
-  wingGeometry.translate(0, -0.04 + 0.0175, 0);
-  wingGeometry.computeVertexNormals();
-  for (const sideSign of [-1, 1]) {
-    const wing = new THREE.Mesh(wingGeometry, hullMaterial);
-    wing.scale.set(sideSign, 1, 1);
-    group.add(wing);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.045, 0.2), accentMaterial);
-    stripe.position.set(sideSign * 0.74, -0.04, -0.56);
-    group.add(stripe);
-    const fairing = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.5), hullMaterial);
-    fairing.position.set(sideSign * 0.14, -0.03, -0.3);
-    group.add(fairing);
-  }
-
-  // The engine pods: short cylinders at the wing roots, with a glowing
-  // nozzle disc, a round flame glow and an open-cone plume behind each.
-  const flameTexture = makeGlowTexture(THREE, [
-    [0, "rgba(255,255,255,1)"],
-    [0.15, "rgba(255,230,170,0.95)"],
-    [0.4, "rgba(255,140,70,0.45)"],
-    [1, "rgba(255,90,40,0)"],
-  ]);
-  ownedTextures.push(flameTexture);
-  const nozzleMaterial = new THREE.MeshBasicMaterial({ color: 0xffd8a0, toneMapped: false });
-  // The plume: an open cone pointing back from each nozzle, hot at the
-  // nozzle and fading along its length. Its length follows the throttle.
-  const plumeGeometry = new THREE.CylinderGeometry(0.075, 0.01, 1, 12, 1, true);
-  plumeGeometry.translate(0, -0.5, 0);
-  plumeGeometry.rotateX(Math.PI / 2);
-  const plumeMaterial = new THREE.ShaderMaterial({
-    uniforms: { heat: { value: 1 } },
-    vertexShader: `
-      varying float along;
-      varying vec3 viewNormal;
-      varying vec3 viewPosition;
-      void main() {
-        along = clamp(-position.z, 0.0, 1.0);
-        viewNormal = normalize(normalMatrix * normal);
-        vec4 placed = modelViewMatrix * vec4(position, 1.0);
-        viewPosition = placed.xyz;
-        gl_Position = projectionMatrix * placed;
-      }`,
-    fragmentShader: `
-      uniform float heat;
-      varying float along;
-      varying vec3 viewNormal;
-      varying vec3 viewPosition;
-      void main() {
-        float facing = abs(dot(normalize(viewNormal), normalize(-viewPosition)));
-        float core = pow(facing, 1.5);
-        float fade = pow(1.0 - along, 1.6);
-        vec3 hot = mix(vec3(1.0, 0.55, 0.25), vec3(1.0, 0.95, 0.85), core * (1.0 - along));
-        gl_FragColor = vec4(hot * fade * core * heat * 1.2, 1.0);
-      }`,
-    blending: THREE.AdditiveBlending,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    toneMapped: false,
-  });
-  const flameMaterial = new THREE.SpriteMaterial({ map: flameTexture, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false });
-  // The tier glow: a soft coloured halo at the nozzles for uncommon and up.
-  const glowMaterial = new THREE.SpriteMaterial({ map: flameTexture, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, toneMapped: false });
-  const plumes = [];
-  const flames = [];
-  const nozzles = [];
-  const glows = [];
-  for (const sideSign of [-1, 1]) {
-    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.62, 12), darkMaterial);
-    pod.rotation.x = Math.PI / 2;
-    pod.position.set(sideSign * 0.25, -0.01, -0.5);
-    group.add(pod);
-    const nozzle = new THREE.Mesh(new THREE.CircleGeometry(0.085, 12), nozzleMaterial);
-    nozzle.position.set(sideSign * 0.25, -0.01, -0.815);
-    nozzle.rotation.y = Math.PI;
-    group.add(nozzle);
-    nozzles.push(nozzle);
-    const flame = new THREE.Sprite(flameMaterial);
-    flame.position.set(sideSign * 0.25, -0.01, -0.86);
-    group.add(flame);
-    flames.push(flame);
-    const plume = new THREE.Mesh(plumeGeometry, plumeMaterial);
-    plume.position.set(sideSign * 0.25, -0.01, -0.82);
-    group.add(plume);
-    plumes.push(plume);
-    const glow = new THREE.Sprite(glowMaterial);
-    glow.position.set(sideSign * 0.25, -0.01, -0.95);
-    glow.scale.setScalar(0.7);
-    group.add(glow);
-    glows.push(glow);
-  }
-
-  // A small tail fin on top, in the dark trim.
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.32), darkMaterial);
-  fin.position.set(0, 0.13, -0.5);
-  fin.rotation.x = -0.35;
-  group.add(fin);
-
-  let glowTarget = 0;
-  const viewDirection = new THREE.Vector3();
-
-  return {
-    group,
-    leftNozzle: nozzles[0],
-    rightNozzle: nozzles[1],
-    // Sizes the flames for `throttle` (0 off, 0.35 idle, 1 and up full
-    // burn). The flicker is a smooth wobble, never a flash, and is off when
-    // `isSteady`.
-    setThrottle(throttle, elapsedSeconds, isSteady) {
-      let flicker = 1;
-      if (!isSteady) {
-        flicker = 1 + 0.07 * Math.sin(elapsedSeconds * 31) + 0.04 * Math.sin(elapsedSeconds * 47);
-      }
-      const burn = Math.min(1.6, throttle);
-      const size = (0.1 + 0.28 * burn) * flicker;
-      for (const flame of flames) {
-        flame.scale.setScalar(size);
-        flame.visible = throttle > 0.01;
-      }
-      flameMaterial.opacity = Math.min(1, throttle * 1.6);
-      for (const plume of plumes) {
-        plume.scale.set(1, 1, Math.max(0.01, (0.15 + 0.75 * burn) * flicker));
-        plume.visible = throttle > 0.01;
-      }
-      plumeMaterial.uniforms.heat.value = Math.min(1, 0.3 + throttle);
-      const heat = Math.min(1, throttle);
-      nozzleMaterial.color.setRGB(0.3 + 0.7 * heat, 0.26 + 0.6 * heat, 0.22 + 0.42 * heat);
-      glowMaterial.opacity = glowTarget * Math.min(1, Math.max(0, throttle - 0.4)) * 0.6;
-      for (const glow of glows) {
-        glow.visible = glowMaterial.opacity > 0.01;
-      }
-    },
-    // The tier glow at the nozzles (uncommon and up), in `colour`.
-    setGlow(isOn, colour) {
-      if (isOn) {
-        glowTarget = 1;
-      } else {
-        glowTarget = 0;
-      }
-      glowMaterial.color.copy(colour);
-    },
-    setAccentColor(colour) {
-      accentMaterial.color.set(colour);
-      accentMaterial.emissive.set(colour);
-    },
-    // The coloured rim light, from `worldDirection`, turned into the
-    // camera's view space for the shader.
-    setRim(colour, strength, secondColour, secondStrength, worldDirection, camera) {
-      rimUniforms.rimColour.value.copy(colour);
-      rimUniforms.rimStrength.value = strength;
-      rimUniforms.rimSecondColour.value.copy(secondColour);
-      rimUniforms.rimSecondStrength.value = secondStrength;
-      viewDirection.copy(worldDirection).transformDirection(camera.matrixWorldInverse);
-      rimUniforms.rimDirection.value.copy(viewDirection);
-    },
-  };
 }
 
 /* The contrail: a glowing ribbon that always faces the camera. */
@@ -4263,7 +5092,7 @@ function buildSpeedField(THREE, dustCount) {
 
 // Exotic and One in a Destinillion: small gold sparks shed from the
 // nozzles, each living 0.8 s. At most 60 at once.
-function buildSparkles(THREE, ownedTextures) {
+function buildSparkles(THREE) {
   const limit = 60;
   const positions = new Float32Array(limit * 3);
   const sizes = new Float32Array(limit);
@@ -4413,21 +5242,21 @@ function buildBreakthroughRing(THREE) {
 const OVERVIEW_WIDTH_MARGIN = 0.78;
 // The faint line for the whole route is this opaque once the crane is done.
 const FAINT_ROUTE_OPACITY = 0.18;
+// How wide the ship's marker and the dot of an open place are, as shares of the view's height.
+const SHIP_MARKER_SIZE = 0.05;
+const PLACE_DOT_SIZE = 0.022;
 
 // Builds the overlay drawn over the overview at the end of a run: each
 // flight's leg as a tube in its tier's colour, a faint line for the rest of
-// the route, a glowing dot at every place (so far worlds stay findable),
-// and a brand-colour marker on the ship. Labels and the numbered markers
+// the route, a small glowing dot at every place with no world of its own to
+// see, and a larger one on the ship. Labels and the numbered markers
 // are HTML, placed by the play module with projectStops().
-function buildFinishOverlay(THREE, ownedTextures) {
+// `isLinear` says that the scene is drawn as linear light and turned into screen
+// colours afterwards (the glare pass): half-clear things then come out
+// much brighter, so they are drawn clearer to look the same.
+function buildFinishOverlay(THREE, isLinear) {
   const group = new THREE.Group();
   group.visible = false;
-  const dotTexture = makeGlowTexture(THREE, [
-    [0, "rgba(255,255,255,1)"],
-    [0.3, "rgba(255,255,255,0.7)"],
-    [1, "rgba(255,255,255,0)"],
-  ]);
-  ownedTextures.push(dotTexture);
   let overviewPlaces = [];
   const projected = new THREE.Vector3();
   // What the last build() fitted the overview camera to, so refit() can fit
@@ -4442,9 +5271,60 @@ function buildFinishOverlay(THREE, ownedTextures) {
     return new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false, toneMapped: false });
   }
 
-  // The material of a glowing dot.
-  function makeDotMaterial() {
-    return new THREE.SpriteMaterial({ map: dotTexture, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, depthTest: false, sizeAttenuation: false, toneMapped: false });
+  // How opaque to draw something that should look `opacity` opaque on the screen.
+  function drawnOpacity(opacity) {
+    if (isLinear) {
+      return Math.pow(opacity, 2.2);
+    }
+    return opacity;
+  }
+
+  // Glowing dots, all in one draw call: `dots` lists { point, size, opacity }.
+  // The glow is worked out for every pixel, so it fades to nothing smoothly.
+  function makeDots(dots) {
+    const positions = new Float32Array(dots.length * 3);
+    const looks = new Float32Array(dots.length * 2);
+    for (let index = 0; index < dots.length; index += 1) {
+      dots[index].point.toArray(positions, index * 3);
+      looks[index * 2] = dots[index].size;
+      looks[index * 2 + 1] = dots[index].opacity;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute("look", new THREE.BufferAttribute(looks, 2));
+    let curve = 1;
+    if (isLinear) {
+      curve = 2.2;
+    }
+    const material = new THREE.ShaderMaterial({
+      uniforms: { shown: { value: 0 }, viewHeight: { value: 1 }, curve: { value: curve } },
+      vertexShader: `
+        attribute vec2 look;
+        uniform float viewHeight;
+        varying float vOpacity;
+        void main() {
+          vOpacity = look.y;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = look.x * viewHeight;
+        }`,
+      fragmentShader: `
+        uniform float shown;
+        uniform float curve;
+        varying float vOpacity;
+        void main() {
+          float away = min(length(gl_PointCoord - vec2(0.5)) * 2.0, 1.0);
+          float glow = (1.0 - smoothstep(0.16, 0.26, away)) + 0.4 * (1.0 - away) * (1.0 - away);
+          gl_FragColor = vec4(vec3(1.0), pow(min(glow, 1.0) * vOpacity * shown, curve));
+        }`,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const cloud = new THREE.Points(geometry, material);
+    cloud.frustumCulled = false;
+    cloud.renderOrder = SHIP_GLOW_ORDER;
+    cloud.userData.isDots = true;
+    return cloud;
   }
 
   // Frees the overlay's current tubes and dots.
@@ -4524,21 +5404,21 @@ function buildFinishOverlay(THREE, ownedTextures) {
         group.add(tube);
       }
       overviewPlaces = [];
+      const dots = [];
       for (const node of route.places) {
         let where = node.point;
         if (node.body !== null && node.framing === "body") {
           where = node.body.centre;
         }
-        const dot = new THREE.Sprite(makeDotMaterial());
-        dot.position.copy(where);
-        // About 7 px across in the phone band; places not reached yet dimmer.
-        dot.scale.setScalar(0.05);
-        dot.userData.isDot = true;
-        dot.userData.peakOpacity = 0.9;
-        if (node.distance > finalDistance) {
-          dot.userData.peakOpacity = 0.35;
+        // A place whose world has a stand-in shows by itself; the others (beside the
+        // Sun, over Saturn's rings) need a dot. Places not reached yet are dimmer.
+        if (node.framing === "rings" || STAND_INS[node.body.key] === undefined) {
+          let opacity = 0.8;
+          if (node.distance > finalDistance) {
+            opacity = 0.4;
+          }
+          dots.push({ point: where, size: PLACE_DOT_SIZE, opacity });
         }
-        group.add(dot);
         const stop = STOPS.find((entry) => {
           return entry.id === node.id;
         });
@@ -4546,12 +5426,8 @@ function buildFinishOverlay(THREE, ownedTextures) {
           overviewPlaces.push({ id: stop.id, title: stop.title, point: where.clone() });
         }
       }
-      const shipMarker = new THREE.Sprite(makeDotMaterial());
-      shipMarker.position.copy(route.poseAt(finalDistance).position);
-      shipMarker.scale.setScalar(0.09);
-      shipMarker.userData.isDot = true;
-      shipMarker.userData.peakOpacity = 1;
-      group.add(shipMarker);
+      dots.push({ point: route.poseAt(finalDistance).position, size: SHIP_MARKER_SIZE, opacity: 1 });
+      group.add(makeDots(dots));
       return { position: fit.position, quaternion: fit.quaternion, fov: fit.fov, far: fit.far };
     },
     // Fits the overview camera again for a view of another shape (the
@@ -4560,31 +5436,32 @@ function buildFinishOverlay(THREE, ownedTextures) {
       const fit = fitCamera(fitPoints, aspect);
       return { position: fit.position, quaternion: fit.quaternion, fov: fit.fov, far: fit.far };
     },
-    // Compiles the overlay's two shaders and uploads the dot picture ahead
-    // of time, with a tiny tube and dot that are kept until dispose().
-    async warm(renderer, camera, targetScene) {
+    // Compiles the overlay's two shaders ahead of time, with a tiny tube and
+    // dot that are kept until dispose().
+    async warm(compile, camera, targetScene) {
       if (warmGroup !== null) {
         return;
       }
       warmGroup = new THREE.Group();
       const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 1)]);
       warmGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 2, 0.1, 3, false), makeTubeMaterial(0xffffff, 0)));
-      warmGroup.add(new THREE.Sprite(makeDotMaterial()));
-      await renderer.compileAsync(warmGroup, camera, targetScene);
-      renderer.initTexture(dotTexture);
+      warmGroup.add(makeDots([{ point: new THREE.Vector3(), size: PLACE_DOT_SIZE, opacity: 0 }]));
+      await compile(warmGroup, camera, targetScene);
     },
-    // Fades the overlay in with the crane (`progress` 0 to 1). The faint
+    // Fades the overlay in with the crane (`progress` 0 to 1), its dots sized for a
+    // picture `viewHeight` pixels high. The faint
     // line for the rest of the route fades in with it too, so it never
     // shows as a wide grey band at the start.
-    show(progress) {
+    show(progress, viewHeight) {
       group.visible = true;
       for (const child of group.children) {
         if (child.userData.isLeg === true) {
-          child.material.opacity = progress;
+          child.material.opacity = drawnOpacity(progress);
         } else if (child.userData.isFaint === true) {
-          child.material.opacity = FAINT_ROUTE_OPACITY * progress;
-        } else if (child.userData.isDot === true) {
-          child.material.opacity = child.userData.peakOpacity * progress;
+          child.material.opacity = drawnOpacity(FAINT_ROUTE_OPACITY * progress);
+        } else if (child.userData.isDots === true) {
+          child.material.uniforms.shown.value = progress;
+          child.material.uniforms.viewHeight.value = viewHeight;
         }
       }
     },
@@ -4627,49 +5504,6 @@ function buildFinishOverlay(THREE, ownedTextures) {
 
 /* Small helpers. */
 
-// A soft round glow drawn on a small canvas, for the Sun, flames and dots.
-// `stops` is a list of [position 0-1, CSS colour] from the centre out.
-function makeGlowTexture(THREE, stops) {
-  const size = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext("2d");
-  const gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  for (const stop of stops) {
-    gradient.addColorStop(stop[0], stop[1]);
-  }
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, size, size);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-// Marks every additive material under `root` so the grade's black lift
-// skips it (see patchToneMapping): an additive layer that is nearly black
-// must add nearly nothing, not a flat grey.
-function keepAdditiveLayersUnlifted(THREE, root) {
-  root.traverse((object) => {
-    forEachMaterial(object, (material) => {
-      let isAdditive = material.blending === THREE.AdditiveBlending;
-      if (material.blending === THREE.CustomBlending && material.blendDst === THREE.OneFactor) {
-        isAdditive = true;
-      }
-      if (!isAdditive) {
-        return;
-      }
-      if (material.defines === undefined || material.defines === null) {
-        material.defines = {};
-      }
-      if (material.defines.DESTINILLION_NO_LIFT === undefined) {
-        material.defines.DESTINILLION_NO_LIFT = "";
-        material.needsUpdate = true;
-      }
-    });
-  });
-}
-
 // Calls `visit(material)` for each material of `object`.
 function forEachMaterial(object, visit) {
   if (object.material === undefined || object.material === null) {
@@ -4702,6 +5536,69 @@ function forEachTexture(object, visit) {
         }
       }
     }
+  });
+}
+
+// The bytes of all shapes below `root`: their points, their triangles and the places of
+// copies drawn together. A shape used twice counts once, and lists that
+// dropUploadedShapes() has let go of do not count.
+function shapeBytes(root) {
+  const seen = new Set();
+  let total = 0;
+
+  // Counts one list of numbers.
+  function count(attribute) {
+    if (attribute !== null && attribute !== undefined && attribute.array !== null && !seen.has(attribute)) {
+      seen.add(attribute);
+      total = total + attribute.array.byteLength;
+    }
+  }
+
+  root.traverse((object) => {
+    if (object.geometry !== undefined) {
+      count(object.geometry.index);
+      for (const attribute of Object.values(object.geometry.attributes)) {
+        count(attribute);
+      }
+    }
+    count(object.instanceMatrix);
+  });
+  return total;
+}
+
+// Has Three.js let go of its own copy of every shape below `root` once the graphics card
+// has it: nothing reads the numbers after that, and a view whose graphics are lost is
+// made anew. What Three.js works out from the numbers later is worked out now. Sprites are
+// left alone, because all of them share one shape.
+function dropUploadedShapes(root) {
+  // Lets go of one list of numbers when it has been handed over. Three.js calls this
+  // with the list as `this`.
+  function letGoOfNumbers() {
+    this.array = null;
+  }
+
+  // Asks for that, for one list.
+  function dropAfterUpload(attribute) {
+    if (attribute !== null && attribute !== undefined && typeof attribute.onUpload === "function") {
+      attribute.onUpload(letGoOfNumbers);
+    }
+  }
+
+  root.traverse((object) => {
+    if (object.geometry === undefined || object.isSprite === true) {
+      return;
+    }
+    if (object.geometry.boundingSphere === null) {
+      object.geometry.computeBoundingSphere();
+    }
+    if (object.isInstancedMesh === true) {
+      object.computeBoundingSphere();
+    }
+    dropAfterUpload(object.geometry.index);
+    for (const attribute of Object.values(object.geometry.attributes)) {
+      dropAfterUpload(attribute);
+    }
+    dropAfterUpload(object.instanceMatrix);
   });
 }
 
@@ -4762,6 +5659,14 @@ function easeInOutCubic(progress) {
     return 4 * progress * progress * progress;
   }
   return 1 - Math.pow(-2 * progress + 2, 3) / 2;
+}
+
+// The middle one of `values` by size.
+function medianOf(values) {
+  const sorted = values.slice().sort((first, second) => {
+    return first - second;
+  });
+  return sorted[Math.floor(sorted.length / 2)];
 }
 
 // The mean of a list of numbers.

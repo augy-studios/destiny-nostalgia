@@ -9,6 +9,13 @@
 // onStart gets the run from startGame (see client.js): its session is ready
 // and its clock is running.
 //
+// A game may have something to get ready first (Destinillion's loading screen):
+// prepare(gameId, { isCustomSeed, signal }) is called after the name question and
+// before a ticket is asked for, so it costs the player no time. It resolves to
+// "cancelled" (nothing starts) or to { close }, called once the game has started or
+// was refused. When it rejects, nothing starts and the error's text is shown. signal is
+// aborted when the panel goes away meanwhile.
+//
 // A game that comes in several choices (its definition lists `variants`, as
 // Close Up does) also gets a "Weapons" radio group. Each choice is a game of
 // its own, so Play starts the chosen choice's game. The last choice is kept in
@@ -76,9 +83,9 @@ function variantGroupHtml(groupName, choiceDefinitions, selectedId, legendText) 
 // Draws the start panel into `element` and wires it up. `game` is the game's
 // id, `onStart(run)` is called once a game has been started, and `label` is
 // the text of the Play button. `variant` is an optional choice to start with
-// (a variant's id) for a game that has choices. Returns { destroy() }, which
-// empties the panel.
-export function mountStartPanel(element, { game, onStart, label = "Play", variant = null }) {
+// (a variant's id) for a game that has choices. `prepare` is optional (see the
+// top of the file). Returns { destroy() }, which empties the panel.
+export function mountStartPanel(element, { game, onStart, label = "Play", variant = null, prepare = null }) {
   const baseDefinition = getGame(game);
   counter += 1;
   const id = `startSeed${counter}`;
@@ -236,10 +243,18 @@ export function mountStartPanel(element, { game, onStart, label = "Play", varian
     showError("");
   });
 
+  // Whether a game is being started. The Play button alone can't tell: Enter in
+  // the seed box starts one too, even while the button is switched off.
+  let isStarting = false;
+  // Aborted when the panel goes away, which stops a game's prepare().
+  const leaving = new AbortController();
+
   // Starts a game when Play is pressed (or Enter in the seed box). A pasted
-  // seed is checked first; the Play button is switched off while starting so
-  // the game cannot be started twice.
+  // seed is checked first. A second press while it starts does nothing.
   async function startFromPanel() {
+    if (isStarting) {
+      return;
+    }
     showError("");
     followPastedSeed();
     const chosenDefinition = selectedDefinition();
@@ -252,17 +267,36 @@ export function mountStartPanel(element, { game, onStart, label = "Play", varian
       }
       seedText = seedReading.seed.text;
     }
+    isStarting = true;
     playButton.disabled = true;
+    const gameId = selectedId;
+    let isPreparing = false;
+    let preparation = null;
     try {
-      if (!(await askForNameFirst())) {
+      if (!(await askForNameFirst()) || leaving.signal.aborted) {
         return;
       }
-      const run = await startGame(selectedId, seedText);
+      if (prepare !== null) {
+        isPreparing = true;
+        preparation = await prepare(gameId, { isCustomSeed: seedText !== undefined, signal: leaving.signal });
+        if (preparation === "cancelled" || leaving.signal.aborted) {
+          return;
+        }
+      }
+      const run = await startGame(gameId, seedText);
       await onStart(run);
     } catch (error) {
       showError(errorText(error));
     } finally {
+      isStarting = false;
       playButton.disabled = false;
+      if (preparation !== null && preparation !== "cancelled") {
+        preparation.close();
+      }
+      // Back on the start page: the keyboard goes on from the Play button.
+      if (isPreparing && !leaving.signal.aborted) {
+        playButton.focus({ preventScroll: true });
+      }
     }
   }
 
@@ -276,6 +310,7 @@ export function mountStartPanel(element, { game, onStart, label = "Play", varian
 
   return {
     destroy() {
+      leaving.abort();
       element.innerHTML = "";
     },
   };

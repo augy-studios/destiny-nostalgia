@@ -30,7 +30,8 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `api/` | Vercel functions. `api/_lib/` holds the shared helpers: among them `daily.js` (the 17:00 UTC day, shared by the weekly reset and the daily games), `turn-checkpoint.js` (server-timed turns) and `destinillion.js` (Destinillion's rows, daily sets and counts). |
 | `js/sound.js`, `js/sound-toggle.js`, `js/offline-warm.js` | Game sound: `sound.js` plays recorded files from the folder and with the levels a game gives it (`sounds/destinillion/`, `sounds/oracles/`, `sounds/verity/`, `sounds/solve-the-riddle/`, `sounds/fishing/`; nothing is synthesised; off until switched on); `sound-toggle.js` is the switch and volume control a play screen adds with `createSoundToggle()`; `offline-warm.js` asks the service worker to keep the 3D scene's files. |
 | `js/games/destinillion-route.js` | The Destinillion route (the stops, their distances) shared by the server and the browser. |
-| `js/play/destinillion-bodies.js`, `js/play/destinillion-journey.js` | Destinillion's 3D journey scene (Three.js): the planets, moons and made-up places, and the ship's flights between stops. Falls back to a still view with no WebGL. |
+| `js/play/destinillion-loading.js`, `js/play/destinillion-hangar.js`, `js/play/destinillion-trouble.js` | Destinillion's loading screen, the keeping of one 3D view from game to game, and the notes about crashes and slow runs that make the next game lighter. |
+| `js/play/destinillion-journey.js`, `js/play/destinillion-bodies.js`, `js/play/space/` | Destinillion's 3D journey scene (Three.js): the ship's flights between stops, the list of worlds, and in `space/` each world, the sky, the ship and the shaders they share. The colour mood of Destiny that lies over the real worlds is set in `space/destiny-grades.js`; its `DESTINY_TINT` turns it down everywhere at once. Falls back to a still view with no WebGL. |
 | `vendor/three/` | Three.js (MIT licence, `vendor/three/LICENSE`), vendored; loaded only when a game with a 3D scene starts (Destinillion, Oracles, Verity, The Vault or Fishing). |
 | `images/destinillion/space/`, `sounds/destinillion/` | Destinillion's scene textures and sound effects. Each folder has a `CREDITS.md` with every source and licence. |
 | `images/oracles/`, `sounds/oracles/`, `images/verity/`, `sounds/verity/` | The Oracles and Verity backdrops, shapes, Ghost shell and helmet icons, and sounds. `sounds/oracles/`, `images/verity/` and `sounds/verity/` each have a `CREDITS.md` saying where every file came from. |
@@ -999,6 +1000,27 @@ questions), `api/destinillion/turn.js` and `api/destinillion/stats.js`.
   the day's seed on each server instance, rarity is the data guess alone,
   nothing is counted (the score page shows the guess), and the API checks one
   board entry per name per day itself.
+- **The loading screen** (`js/play/destinillion-loading.js`) comes after Play and
+  the name question, and before the ticket is asked for, so no clock runs and
+  no daily go is used while it shows. It builds every planet, so nothing loads in
+  flight. It is skipped when the planets are ready already, when there is
+  no 3D view, when the Daily can't start (offline, or played today), and when
+  a kept Daily run's clock is running or the reset is under 10 minutes away:
+  then the planets load quietly during play, while the ship rests and nobody
+  types. A quick load starts the game by itself; after 4 seconds, or when the
+  player looked away or has a dialog open, there is a Start button. After 12
+  seconds, or 6 with no progress, it offers "Start anyway". In a party every
+  device loads for itself and its clock starts afterwards.
+  `js/play/destinillion-hangar.js` keeps the finished view for the next
+  game and the score page's route map, for 5 minutes (2 on touch, and only
+  while the page is in sight there), or until the player leaves the game's page.
+  A view that lost its picture or misses some maps is not kept.
+- **Weak devices.** `js/play/space/device.js` puts each device in a class, which
+  sets the map sizes and a memory ceiling. `js/play/destinillion-trouble.js`
+  notices when the last visit crashed in the middle of a game (a marker in
+  `localStorage`) or a run stayed slow, and the next game uses a lighter
+  class. One class up is tried again after 30 days, and picking another
+  graphics quality forgets it all.
 - **Tests:** `node ../scripts/test-destinillion.mjs` (names, catalogue
   against `scripts/fixtures/destinillion/`, rarity, set choice, rules,
   judge and the server hooks against a fake database) and
@@ -1008,9 +1030,13 @@ questions), `api/destinillion/turn.js` and `api/destinillion/stats.js`.
   `node ../scripts/test-destinillion-security.mjs` (the stats endpoint's
   limits and the daily set's secret random stream),
   `node ../scripts/test-destinillion-practice.mjs` (which Unlimited runs
-  count toward the percentages) and
+  count toward the percentages),
   `node ../scripts/test-destinillion-fame.mjs` (wiki fame in the data guess,
-  and a day's set staying frozen).
+  and a day's set staying frozen),
+  `node ../scripts/test-destinillion-loading.mjs` (device classes, map sizes and
+  memory ceilings) and
+  `node ../scripts/test-destinillion-start.mjs` (when the loading screen is
+  skipped, crashes and slow runs, a party's clock).
 
 ## Weekly reset
 
@@ -1096,8 +1122,9 @@ Settings has a "Graphics quality" choice (Ultra, High, Medium, Low), saved as
 to the 3D views. Fishing (`js/fishing/scene.js`) and Destinillion's flight have
 their own table of details for each level, and Verity and Oracles only draw more or
 less sharply. The raid rooms (Macrocosm) go through `js/play/room-detail.js`: Ultra is High with a
-sharper picture, phones and tablets get the medium room at most, and a slow device draws less sharply. Nothing is guessed from the device any more, but Fishing and Destinillion
-measure their frames and lower their own detail when they run slowly. Fishing
+sharper picture, phones and tablets get the medium room at most, and a slow device draws less sharply. Destinillion puts the device in a class (see
+"Weak devices" above), and the player's choice is the upper limit. Fishing and Destinillion
+also measure their frames and lower their own detail when they run slowly. Fishing
 remembers the level it came down to until the page is closed or another one is
 picked. It changes level straight away, and the other games when they next open.
 Ultra's ponds hold the same things as High's: its extras are a sharper picture, finer
@@ -1119,9 +1146,17 @@ Graphics quality runs it: Low turns it off, the other levels turn it on.
 
 Shown in the page footer and kept here: Destinillion's planet images are from
 NASA, NASA/JPL-Caltech, the Space Science Institute, USGS Astrogeology, NASA
-Earth Observatory and NASA's Scientific Visualization Studio (public domain or
-free for any use), colour-graded for the game; the game is not endorsed by
-NASA, and no NASA logo is used (`images/destinillion/space/CREDITS.md`). Its
+Earth Observatory, NASA's Scientific Visualization Studio, Malin Space Science
+Systems (Mars's clouds), Johns Hopkins University Applied Physics Laboratory
+and the Carnegie Institution of Washington (Mercury), NASA/SDO and the AIA,
+EVE, and HMI science teams (the Sun) and NASA/Aubrey Gemignani (its corona).
+For Earth's clouds: "We acknowledge the use of imagery provided by services from
+NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Observing
+System Data and Information System (EOSDIS)." All are public domain or free to
+use with credit, and adapted and colour-graded for the game (`js/play/space/destiny-grades.js`); the game is not endorsed by NASA,
+and no NASA logo is used (`images/destinillion/space/CREDITS.md`). Nessus and
+Kepler have no real photographs, so they are rebuilt from pictures of Destiny 2, and the
+Reef is modelled after pictures of Destiny and Destiny 2, all © Bungie, Inc. The game's
 sounds and music are from Destiny 2, picked by the owner, with two CC0 effects from
 Freesound by squidge316, stewdio2003, Jofae, xkeril, InMotionAudio and SoundDesignForYou (`sounds/destinillion/CREDITS.md`). The 3D scene is drawn with
 [Three.js](https://threejs.org), MIT licence (`vendor/three/LICENSE`). Inter is
@@ -1189,9 +1224,9 @@ Daily set needs a connection and says so. Destinillion's, Oracles',
 Verity's and Shuro Chi's sound files are precached (they play through `<audio>` elements,
 whose byte range requests the worker answers from the precache). The 3D
 games' big files (the one Three.js build every scene shares, the planet maps
-of the chosen graphics quality, Fishing's recordings, and Destinillion's flight
+this device uses (its class and the chosen quality, see `js/play/space/map-plan.js`), Fishing's recordings, and Destinillion's flight
 hum once it is played with sound on) are kept the first time a
-game that needs them starts, even on a first visit (`js/offline-warm.js`
+game that needs them starts (Destinillion's when its loading screen is done), even on a first visit (`js/offline-warm.js`
 sends the worker the `warm-destinillion` message with the list, and the
 worker fetches them itself; anything on its `JOURNEY_FILES` list a scene
 loads is also kept). They live in a cache that outlives updates
@@ -1215,7 +1250,10 @@ Destinillion played, so the next visit starts with another), `variant.<game id>`
 choice picked for a game with choices, such as Close Up's weapons),
 `destinillion.daily` (`{ day, score, tiers }`: the last Daily run this
 browser finished, for "You played today"), `destinillion.seconds`
-(Unlimited's time per prompt) and `dailyRun` (an
+(Unlimited's time per prompt), `destinillion.flying` (a mark for each tab, there while its 3D
+game is open and in sight, so a crash shows at the next visit),
+`destinillion.lighter` (`{ steps, crashes, until, quality }`: how many classes
+lighter this device plays) and `dailyRun` (an
 unfinished ranked Daily run, kept by `js/engine/client.js` so a reload can
 carry it on: game, ticket, seed, the redacted context, the log so far and
 the prompts and reveals already shown; forgotten once the run is finished).

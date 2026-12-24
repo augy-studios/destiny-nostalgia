@@ -1,7 +1,8 @@
 // Asks the service worker to keep Destinillion's 3D scene files (Three.js and
-// the planet maps of this device's quality) for offline play. Call it once
-// when a Destinillion game starts; it does nothing without a service worker,
-// and repeats cost nothing because the worker skips files it already holds.
+// the planet maps this device uses) for offline play. Destinillion calls it when
+// its loading is done, so no file is asked for twice at once; the other 3D games
+// call it when a game starts. It does nothing without a service worker, and
+// repeats cost nothing because the worker skips files it already holds.
 // The worker fetches the files itself, so this works on the very first visit
 // too, while the page is not yet controlled by the worker.
 

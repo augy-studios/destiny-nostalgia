@@ -402,8 +402,9 @@ export function attach(element, party) {
     }
   }
 
-  // Takes the party game down and empties the element.
-  function stop() {
+  // Takes the party game down and empties the element. nextGame is the id of the
+  // game that starts next, or null.
+  function stop(nextGame = null) {
     if (fishing !== null) {
       if (fishing.screen !== null) {
         fishing.screen.destroy();
@@ -412,7 +413,7 @@ export function attach(element, party) {
       fishing = null;
     }
     if (current && current.controller) {
-      current.controller.destroy();
+      current.controller.destroy({ isSameGameNext: current.game === nextGame });
     }
     current = null;
     element.innerHTML = "";
@@ -423,6 +424,15 @@ export function attach(element, party) {
     party.setPlaying(false);
   }
 
+  // Any "Lobby" button of a party game. Heard here rather than on the buttons,
+  // because the page is drawn again as the game loads, begins and ends. Fishing
+  // listens to its own.
+  element.addEventListener("click", (event) => {
+    if (fishing === null && event.target instanceof Element && event.target.closest("[data-lobby]") !== null) {
+      lobby();
+    }
+  });
+
   // The host has started a game: set up the standings and mount the game.
   party.onPartyStart(async ({ game, seed, context, players, isHost, me, coop = false, realSeed = null }) => {
     if (game === "fishing") {
@@ -431,14 +441,13 @@ export function attach(element, party) {
     }
     epoch += 1;
     const thisEpoch = epoch;
-    stop();
+    stop(game);
     party.setPlaying(true);
     const definition = getGame(game);
     if (!definition || !hasPlayPage(game)) {
       element.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>This device doesn't have that game yet. Reload the page to update the site, then rejoin.</span></div>
         <div class="row"><button class="btn" type="button" data-lobby><span data-icon="users"></span>Back to the lobby</button></div>`;
       hydrateIcons(element);
-      element.querySelector("[data-lobby]").addEventListener("click", lobby);
       return;
     }
     // A co-op game is only possible when the game has a co-op side.
@@ -481,7 +490,8 @@ export function attach(element, party) {
       }
       const controller = await mountPartyGame(element, definition, { seed, context, top, onProgress, standingsHtml, onLobby: lobby, coop: coopOptions });
       if (thisEpoch !== epoch) {
-        return controller.destroy();
+        // Another game has started meanwhile, or none.
+        return controller.destroy({ isSameGameNext: current !== null && current.game === game });
       }
       current.controller = controller;
       // Hand over what arrived while the game was loading.
@@ -489,10 +499,6 @@ export function attach(element, party) {
       current.waiting = [];
       for (const waitingMessage of waitingMessages) {
         controller.onCoopMessage(waitingMessage.from, waitingMessage.data);
-      }
-      const lobbyButton = element.querySelector("[data-lobby]");
-      if (lobbyButton) {
-        lobbyButton.addEventListener("click", lobby);
       }
     } catch (error) {
       console.warn("party game failed:", error);

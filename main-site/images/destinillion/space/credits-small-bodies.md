@@ -1,0 +1,18 @@
+# Credits: the asteroids and the Kuiper belt
+
+The shapes come from NASA and USGS data. NASA's media guidelines (https://www.nasa.gov/nasa-brand-center/images-and-media/) ask to be named as the source and allow no suggestion that NASA endorses the game. No NASA logo is used, and no photograph is shown as it is, except that Bennu's brightness comes from the USGS mosaic below.
+
+Every `-shape` file is a stack of grey panels, equirectangular, 0 degrees longitude in the middle, east to the right, north at the top: slope to the east, slope to the north, distance from the middle and brightness. Each was turned from a shape model into these panels at 2048 x 1024 and made smaller.
+
+| Files | What it is | Source page | Exact file | Licence basis | What was changed |
+|---|---|---|---|---|---|
+| `bennu-shape_1024.webp`, `_512` | Asteroid Bennu, measured by OSIRIS-REx's laser altimeter | NASA NAIF, OSIRIS-REx SPICE kernels: https://naif.jpl.nasa.gov/pub/naif/ORX/kernels/dsk/ | bennu_g_00880mm_alt_obj_0000n00000_v021.bds | NASA/JPL NAIF, cleared for public release (CL#05-2438) | Slopes, distances and hollows worked out from the model; the finest ground stands out a fifth more than measured |
+| the same files, brightness panel | Bennu's light and dark ground | USGS Astrogeology, Bennu OSIRIS-REx OCAMS Global PAN Mosaic 5cm (Bennett and others, 2020, doi 10.1016/j.icarus.2020.113690; NASA/Goddard/University of Arizona): https://astrogeology.usgs.gov/search/map/bennu_osiris_rex_ocams_global_pan_mosaic_5cm | https://planetarymaps.usgs.gov/mosaic/Bennu/Bennu_global_FB34_FB56_ShapeV28_GndControl_MinnaertPhase30_PAN_8bit.tif | Marked public domain on its page, "please cite authors" | Made smaller, evened out, left out near the poles, darkened in hollows |
+| `eros-shape_1024.webp`, `_512` | Asteroid Eros, from NEAR Shoemaker's pictures (Gaskell, 2008, NEAR-A-MSI-5-EROSSHAPE-V1.0, NASA Planetary Data System) | https://naif.jpl.nasa.gov/pub/naif/generic_kernels/dsk/asteroids/eros/ | near-a-msi-5-erosshape-v1_0_512q.bds | As Bennu's model | As Bennu's model; craters stand out up to 1.8 times more than measured and the brightness is made up |
+| `itokawa-shape_1024.webp`, `_512` | Asteroid Itokawa, from Hayabusa's pictures (Gaskell and others, 2008, HAY-A-AMICA-5-ITOKAWASHAPE-V1.0, NASA Planetary Data System). Hayabusa was a JAXA mission; none of its pictures are used | https://naif.jpl.nasa.gov/pub/naif/generic_kernels/dsk/asteroids/itokawa/ | hay_a_amica_5_itokawashape_v1_0_512q.bds | As Bennu's model | As Bennu's model, measured from a middle nearer its head, and smoothed where its neck folds over; the brightness is made up |
+| `vesta-shape_1024.webp`, `_512` | Asteroid Vesta, from Dawn's pictures, which also stands in for the round bodies of the Kuiper belt, which nobody has mapped | https://naif.jpl.nasa.gov/pub/naif/DAWN/kernels/dsk/ | dawn_vesta_grv_icq0512_v1.bds | As Bennu's model | As Bennu's model; the brightness is made up |
+| `arrokoth-large-shape_1024.webp`, `_512`, `arrokoth-small-shape_1024.webp`, `_512` | The two lobes of Arrokoth | none: modelled for this game | none | Our own work | Modelled by numbers after looking at New Horizons' photographs. It is a likeness, not a measured map |
+
+The look was compared by eye with photographs from OSIRIS-REx, NEAR Shoemaker, Hayabusa, Hayabusa2, Dawn, Cassini (Phoebe and Hyperion) and New Horizons.
+
+The loose stones and the smallest craters that show on these rocks from near are drawn by the game itself, not taken from pictures. The Milky Way at the heliopause is the same NASA map as in the sky (see credits-earth.md), made brighter and turned so that it crosses the view.

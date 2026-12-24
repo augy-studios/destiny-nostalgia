@@ -782,6 +782,69 @@
     radial-gradient(1px 1px at 8% 74%, rgba(255, 255, 255, 0.7), transparent);
 }
 
+/* ---- the loading screen (js/play/destinillion-loading.js) ----
+   The journey box in its normal size with a dark layer over it, so the ship is
+   already in place when the layer lifts, and a panel with tips and buttons where
+   the prompt card will be. */
+.play.dn-loading-page { max-width: 1180px; }
+/* For its first moment, and for good if there is little to load: laid out at its
+   real width, so the 3D view has its size, but neither seen nor in the way. */
+.dn-loading-page.is-waiting { height: 0; margin-block: 0; overflow: hidden; visibility: hidden; }
+.dn-loading .dn-journey { position: relative; top: auto; }
+.dn-loading-cover {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+  background:
+    radial-gradient(1.5px 1.5px at 12% 22%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1px 1px at 28% 70%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 47% 12%, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(1px 1px at 63% 84%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(2px 2px at 78% 18%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1px 1px at 90% 56%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 36% 90%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1px 1px at 7% 78%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(circle at 50% 135%, color-mix(in srgb, var(--brand) 34%, transparent), transparent 58%),
+    var(--dn-space);
+}
+.dn-loading-cover p { margin: 0; }
+.dn-loading-heading { margin: 0; font-size: clamp(1.15rem, 1rem + 1vw, 1.7rem); font-weight: 800; letter-spacing: -0.015em; line-height: 1.2; color: var(--dn-glass-ink); }
+.dn-loading-heading:focus { outline: none; }
+.dn-loading-label { margin-top: 6px !important; min-height: 1.4em; font-size: 0.95rem; line-height: 1.4; color: var(--dn-glass-muted); }
+/* The bar is a small route: the fill is the way flown, the diamond the ship (as
+   on the game's own distance gauge). */
+.dn-loading-route { position: relative; width: min(100%, 24rem); margin-top: 18px; }
+.dn-loading-bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
+.dn-loading-fill { display: block; height: 100%; border-radius: 4px; background: linear-gradient(to right, var(--brand), color-mix(in srgb, var(--brand) 55%, #ffffff)); transform-origin: left center; transform: scaleX(0); transition: transform 0.4s ease-out; }
+.dn-loading-marker { position: absolute; top: 50%; left: 0; width: 16px; height: 16px; margin: -8px 0 0 -8px; background: #ffffff; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: left 0.4s ease-out; }
+.dn-loading-percent { margin-top: 12px !important; min-height: 1.4em; font-size: 0.85rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--dn-glass-muted); }
+.dn-loading.is-ready .dn-loading-cover { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.5s ease, visibility 0s linear 0.5s; }
+.dn-loading-tips { margin: 0; line-height: 1.5; }
+.dn-loading-note { margin: 0; line-height: 1.5; }
+.dn-loading-actions .btn { min-height: 44px; padding-inline: 18px; }
+/* Low windows (a phone held sideways, a small phone): the buttons come before the
+   tips, and beside the box where there is the width for it, so Start is on the
+   screen without scrolling. */
+@media (max-height: 640px) {
+  .dn-loading-side .panel-body { display: flex; flex-direction: column; gap: 12px; }
+  .dn-loading-tips { order: 1; }
+}
+@media (max-height: 500px) and (min-width: 560px) {
+  .dn-loading-page .page-title { font-size: 1.3rem; margin: 0; }
+  .dn-loading .dn-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .dn-loading .dn-journey { height: clamp(140px, calc(100vh - 190px), 260px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dn-loading.is-ready .dn-loading-cover, .dn-loading-fill, .dn-loading-marker { transition: none; }
+}
+html[data-motion="off"] :is(.dn-loading.is-ready .dn-loading-cover, .dn-loading-fill, .dn-loading-marker) { transition: none; }
+
 .dn-place {
   position: absolute;
   z-index: 2;
@@ -1118,7 +1181,6 @@ div.dn-reveal p { margin: 0; }
   background: #05070f;
   border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
 }
-.dn-overview-scene canvas { display: block; width: 100%; height: 100%; }
 .dn-overview-note:empty { display: none; }
 .dn-overview-legs { margin: 0; padding-left: 1.6em; display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
 .dn-overview-legs li { font-variant-numeric: tabular-nums; }

@@ -7,10 +7,10 @@ once (in the service worker's long-lived JOURNEY cache):
 
 | Scene | Files | Names it uses |
 | --- | --- | --- |
-| Destinillion's journey | `js/play/destinillion-journey.js`, `js/play/destinillion-bodies.js` | 57 |
-| The Oracles ring | `js/play/oracles-scene.js` | 20 |
+| Destinillion's journey | `js/play/destinillion-journey.js`, `js/play/destinillion-bodies.js`, `js/play/space/*.js` | 47 |
+| The Oracles ring | `js/play/oracles-scene.js` | 21 |
 | Verity's hall and the rooms inside | `js/play/verity-scene-common.js`, `js/play/verity-scene-hall.js`, `js/play/verity-scene-inside.js` | 36 |
-| The Fishing ponds and the journal's fish | `js/fishing/*.js` | 53 |
+| The Fishing ponds and the journal's fish | `js/fishing/*.js` | 55 |
 
 MIT licence: see `LICENSE`; the `@license` banner is kept in the file.
 
@@ -46,10 +46,10 @@ npx esbuild@0.25.12 entry.js --bundle --format=esm --minify --legal-comments=inl
 ```
 
 To list the names the scenes use now (run in `main-site/`):
-`grep -oh 'THREE\.[A-Za-z0-9_]*' js/play/destinillion-journey.js js/play/destinillion-bodies.js js/play/oracles-scene.js js/play/verity-scene-*.js js/fishing/*.js | sort -u`
+`grep -oh 'THREE\.[A-Za-z0-9_]*' js/play/destinillion-journey.js js/play/destinillion-bodies.js js/play/space/*.js js/play/oracles-scene.js js/play/verity-scene-*.js js/fishing/*.js | sort -u`
 
-Today that is exactly the 65 names below: every export is used by at least
-one scene.
+Today that is 63 of the 65 names below. Two exports, `FrontSide` and `Line`,
+are no longer used by any scene; the next rebuild can leave them out.
 
 The build is reproducible: the earlier journey-only build
 (`three.journey.r187.min.js`, its 57 names, the same steps) came out byte for

@@ -6,6 +6,11 @@
 // meter and toasts over it), the prompt, the timer, the name box
 // (js/play/name-combo.js) and the score page's extras.
 //
+// Before the game the loading screen (destinillion-loading.js) gets every planet
+// ready, and the finished 3D view then goes from screen to screen through the
+// hangar (destinillion-hangar.js): the game, the score page's route map, and
+// the next game.
+//
 // One fluid run: the player types a name and presses Enter. A name that does
 // not fit shakes the box and buzzes, and the player tries again at once (up
 // to MAX_SENDS sends a prompt, the fitting one included). The first name that
@@ -62,7 +67,7 @@ import { icons } from "../icons.js";
 import { forgetUnfinishedRun, readUnfinishedRun, rewindSession, saveUnfinishedRun, setStartOptions } from "../engine/client.js";
 import { packLog } from "../engine/record.js";
 import { shareScoreLink } from "../engine/share.js";
-import { getGame } from "../games/index.js";
+import { getGame, pageTitleOf } from "../games/index.js";
 import { parseSeed } from "../engine/seed.js";
 import { BONUS_BASE, MAX_SENDS, NO_LIMIT_SECONDS, PROMPT_COUNT, PROMPT_SECONDS, RARITY_TIERS, TURN_SECONDS_CHOICES, acceptsOf, dayOf, dayWindow, loadKindEntries, promptView, revealView } from "../games/destinillion.js";
 import { answerId, idIndex, resolve, suggest } from "../games/destinillion-names.js";
@@ -70,6 +75,9 @@ import { DISTANCE_UNIT, ROUTE_END, STOPS, distanceText, nextStopAfter, stopIndex
 import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { createJourneyAudio, layerFiles } from "./destinillion-audio.js";
+import { connectShip, emptyHangar, holdReadyShip, openShip, parkShip, prepareShip, releaseShip, takeShip, wakeShip } from "./destinillion-hangar.js";
+import { shouldGoStraightOn, showLoading } from "./destinillion-loading.js";
+import { checkLastVisit, noteTrouble, startWatching, stopWatching, wantedClass } from "./destinillion-trouble.js";
 import { GAME_START_EVENT } from "./game-start.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { mountNameCombo } from "./name-combo.js";
@@ -689,7 +697,7 @@ export function rulesHtml() {
     ${modes}
     <details class="dn-credits">
       <summary>Pictures, sounds and 3D</summary>
-      <p>Planet imagery: NASA, NASA/JPL-Caltech, Space Science Institute, USGS Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio, colour-graded for this game; not endorsed by NASA. Sounds: Destiny 2 (Bungie), cut from videos by Aegis Mind and MajCorpsie. Music: the official Destiny and Destiny 2 soundtracks (Bungie). The finish and time-out sounds: squidge316, stewdio2003, Jofae, xkeril, InMotionAudio and SoundDesignForYou (<a href="https://freesound.org" rel="noopener">Freesound</a>), CC0. 3D engine: three.js (MIT licence). The ship and the scene are our own; no Destiny art is used.</p>
+      <p>Planet imagery: NASA, NASA/JPL-Caltech, Space Science Institute, USGS Astrogeology, NASA Earth Observatory and NASA's Scientific Visualization Studio; Mars's clouds courtesy NASA/JPL/Malin Space Science Systems; Mercury NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie Institution of Washington; the Sun courtesy of NASA/SDO and the AIA, EVE, and HMI science teams; its corona NASA/Aubrey Gemignani. All adapted and colour-graded for this game; not endorsed by NASA. Earth's clouds: we acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Observing System Data and Information System (EOSDIS). Sounds: Destiny 2 (Bungie), cut from videos by Aegis Mind and MajCorpsie. Music: the official Destiny and Destiny 2 soundtracks (Bungie). The finish and time-out sounds: squidge316, stewdio2003, Jofae, xkeril, InMotionAudio and SoundDesignForYou (<a href="https://freesound.org" rel="noopener">Freesound</a>), CC0. 3D engine: three.js (MIT licence). Nessus and Kepler are rebuilt from pictures of Destiny 2, and the Reef is modelled after pictures of Destiny and Destiny 2, all © Bungie, Inc. The ship is our own design.</p>
     </details>`;
 }
 
@@ -806,6 +814,8 @@ export function mountIntro(element, gameDefinition) {
       return { seconds: chosenSeconds() };
     });
   }
+  // A crash on the last visit has the journey start lighter this time.
+  checkLastVisit();
   // The journey's code starts loading now, so the game screen opens quickly.
   import("./destinillion-journey.js").catch(() => {
     // The game screen tries again, and falls back to the still view.
@@ -946,6 +956,75 @@ export function mountIntro(element, gameDefinition) {
       element.innerHTML = "";
     },
   };
+}
+
+// Optional host.js hook: called when Play is pressed, before the game's ticket
+// is asked for. Shows the loading screen, unless there is nothing to wait for or
+// the run can't wait (shouldGoStraightOn). options:
+//   isCustomSeed   the player pasted a seed
+//   container      the element to draw in
+//   coveredPage    the start page to put away meanwhile, or null in a party
+//   signal         an AbortSignal: the page is being left
+// Resolves to "cancelled" (don't start), or to { close }: start now, and call
+// close() once the game has started or was refused. Rejects, with a text for the
+// player, when the kept run it was to carry on has ended meanwhile.
+export async function prepareStart(gameId, { isCustomSeed, container, coveredPage, signal }) {
+  await checkLastVisit();
+  if (signal.aborted) {
+    return "cancelled";
+  }
+  const definition = getGame(gameId);
+  const className = wantedClass();
+  const readyShip = holdReadyShip(className);
+  const isParty = coveredPage === null;
+  // The kept run this start will carry on, as startGame decides it.
+  let keptRun = null;
+  let promptTotal = 0;
+  let startDistance = 0;
+  if (definition.daily && !isCustomSeed && !isParty) {
+    keptRun = readUnfinishedRun(gameId);
+  }
+  if (keptRun !== null) {
+    promptTotal = contextParts(keptRun.context).promptTotal;
+    if (keptRun.extra !== null && typeof keptRun.extra === "object" && Array.isArray(keptRun.extra.reveals)) {
+      startDistance = totalDistanceOf(keptRun.extra.reveals);
+    }
+  }
+  const record = readStored(DAILY_STORAGE_KEY);
+  const isPlayedToday = keptRun === null && !isCustomSeed && record !== null && typeof record === "object" && record.day === dayOf(Date.now());
+  const isDaily = Boolean(definition.daily) && !isParty;
+  if (shouldGoStraightOn({ isShipReady: readyShip !== null, className, isDaily, isOnline: navigator.onLine !== false, isPlayedToday, keptRun, promptTotal })) {
+    return {
+      close() {
+        if (readyShip !== null) {
+          releaseShip(readyShip);
+        }
+      },
+    };
+  }
+  let title = "";
+  if (!isParty) {
+    let pageDefinition = definition;
+    if (definition.variantOf) {
+      pageDefinition = getGame(definition.variantOf);
+    }
+    title = pageTitleOf(pageDefinition);
+  }
+  const preparation = await showLoading({ container, coveredPage, title, className, startDistance, isReduced: isMotionReduced(), signal });
+  // The Start button may have waited past the reset. Going on would ask for a ticket
+  // for the next day's set, which is not what the player pressed.
+  if (preparation !== "cancelled" && keptRun !== null && readUnfinishedRun(gameId) === null) {
+    preparation.close();
+    throw new Error("That run ended with the daily reset. There's a new set waiting whenever you're ready.");
+  }
+  return preparation;
+}
+
+// Optional host.js hook: the player left the game's page, so the 3D view kept
+// for the next game is freed.
+export function letGo() {
+  emptyHangar();
+  stopWatching();
 }
 
 // ---------------------------------------------------------------------------
@@ -1157,7 +1236,21 @@ export function play(element, run, callbacks) {
   const soundElement = element.querySelector(".dn-sound");
   const journeyElement = element.querySelector(".dn-journey");
   const skipElement = element.querySelector(".dn-skip");
-  const sceneElement = element.querySelector(".dn-scene");
+  // The 3D view the loading screen or the last game left, or a new one. A new
+  // one, or one that is still loading, goes on loading while the ship rests.
+  const className = wantedClass();
+  const sceneSlot = element.querySelector(".dn-scene");
+  let ship = takeShip(className);
+  const isShipFromHangar = ship !== null;
+  if (isShipFromHangar) {
+    sceneSlot.replaceWith(ship.element);
+    ship.element.removeAttribute("aria-hidden");
+    ship.element.setAttribute("role", "img");
+  } else {
+    ship = openShip(sceneSlot, { className, startDistance: shownDistance, isReduced: isMotionReduced() });
+  }
+  const sceneElement = ship.element;
+  startWatching(ship.className);
   const placeElement = element.querySelector(".dn-place");
   const placeOverElement = element.querySelector(".dn-place-over");
   const placeTitleElement = element.querySelector(".dn-place-title");
@@ -1301,36 +1394,46 @@ export function play(element, run, callbacks) {
 
   // The scene once it is up, else null (the overlays work without it).
   let scene = null;
-  // The distance the scene was asked to start at.
-  let sceneStartDistance = shownDistance;
-  const scenePromise = import("./destinillion-journey.js")
-    .then((journeyModule) => {
-      warmDestinillionAssets(journeyModule.offlineFiles());
-      sceneStartDistance = shownDistance;
-      return journeyModule.createJourneyScene(sceneElement, {
-        reducedMotion: isReduced,
-        startDistance: shownDistance,
-        onArrive: onStopPassed,
-      });
-    })
-    .then((createdScene) => {
+
+  // Shows the quiet starfield while there is no 3D view (css/play.css).
+  function onViewChange(isWebGl) {
+    rootElement.classList.toggle("is-still-view", !isWebGl);
+  }
+
+  // The 3D view is there: at once when it was loaded before the game.
+  function useScene(view) {
+    scene = view;
+    onViewChange(scene.isWebGl());
+  }
+
+  connectShip(ship, { onArrive: onStopPassed, onViewChange });
+  if (isShipFromHangar) {
+    wakeShip(ship, { distance: shownDistance, isReduced });
+  }
+  if (ship.view !== null) {
+    useScene(ship.view);
+  } else {
+    ship.viewPromise.then((view) => {
       if (phase === "gone") {
-        createdScene.dispose();
-        return null;
+        return;
       }
-      scene = createdScene;
-      rootElement.classList.toggle("is-still-view", !scene.isWebGl());
-      // A flight that ran while the scene was loading moved the ship on.
-      if (shownDistance !== sceneStartDistance) {
-        scene.jumpTo(shownDistance);
+      if (view === null) {
+        onViewChange(false);
+        return;
       }
-      return scene;
-    })
-    .catch((error) => {
-      console.warn("[destinillion] the journey view could not start", error);
-      rootElement.classList.add("is-still-view");
-      return null;
+      // A flight that ran while the view was loading moved the ship on.
+      view.jumpTo(shownDistance);
+      useScene(view);
     });
+  }
+  prepareShip(ship, { isQuiet: true });
+
+  // What still loads waits for a pause in the typing, so the letters never stick.
+  comboElement.addEventListener("input", () => {
+    if (scene !== null) {
+      scene.noteTyping();
+    }
+  });
   // The scene follows its box's size (the layout changes with the width and
   // the phone keyboard).
   const sizeWatcher = new ResizeObserver(() => {
@@ -3100,15 +3203,14 @@ export function play(element, run, callbacks) {
         cancelAnimationFrame(meterFrame);
       }
       visibilityWaiters = [];
-      if (scene !== null) {
-        scene.dispose();
-        scene = null;
+      // A run that stayed slow has the next game start lighter.
+      if (scene !== null && scene.getStats().isTooSlow) {
+        noteTrouble("slow");
       }
-      scenePromise.then((lateScene) => {
-        if (lateScene !== null) {
-          lateScene.dispose();
-        }
-      });
+      // The 3D view waits for the score page's map and the next game.
+      scene = null;
+      stopWatching();
+      parkShip(ship);
       combo.destroy();
     },
   };
@@ -3833,19 +3935,43 @@ export function bindSummary(element, run, result) {
   }
 
   // See the whole route: a dialog with the 3D overview of every planet and
-  // each flight, made when it opens and freed (WebGL included) when it closes.
+  // each flight. The game's own 3D view draws it, back from the hangar; only
+  // when that is gone (a while ago, a phone that hid the page) is a small one
+  // made, for the map alone.
   const overviewButton = element.querySelector("[data-dn-overview]");
   const overviewDialog = element.querySelector(".dn-overview-dialog");
-  let overviewScene = null;
+  let overviewShip = null;
   // Counts the openings, so a map that loads after the dialog closed is
-  // thrown away instead of shown.
+  // put away instead of shown.
   let overviewOpening = 0;
   if (overviewButton && overviewDialog) {
     const overviewBox = overviewDialog.querySelector(".dn-overview-scene");
     const overviewNote = overviewDialog.querySelector(".dn-overview-note");
     const overviewLegs = legsOf(reveals);
 
-    // Opens the dialog, then makes the map in it.
+    // Puts a 3D view in the dialog's box: the one that waits, or a new one.
+    function placeOverviewShip() {
+      overviewShip = takeShip();
+      if (overviewShip !== null) {
+        overviewShip.element.setAttribute("aria-hidden", "true");
+        overviewBox.append(overviewShip.element);
+        wakeShip(overviewShip, { distance, isReduced: true });
+        return;
+      }
+      const sceneElement = document.createElement("div");
+      sceneElement.className = "dn-scene";
+      sceneElement.setAttribute("aria-hidden", "true");
+      overviewBox.append(sceneElement);
+      overviewShip = openShip(sceneElement, { className: wantedClass(), startDistance: distance, isReduced: true, isOverviewOnly: true });
+    }
+
+    // Puts the map away and says why there is none.
+    function giveUpOverview() {
+      closeOverviewShip();
+      overviewNote.textContent = "Your browser can't draw the 3D map, but the route bar above shows every flight.";
+    }
+
+    // Opens the dialog, then draws the map in it.
     overviewButton.addEventListener("click", async () => {
       if (overviewDialog.open) {
         return;
@@ -3855,20 +3981,24 @@ export function bindSummary(element, run, result) {
       const thisOpening = overviewOpening;
       overviewNote.textContent = "Loading the map…";
       try {
-        const journeyModule = await import("./destinillion-journey.js");
-        const createdScene = await journeyModule.createJourneyScene(overviewBox, { reducedMotion: true, overviewOnly: true, startDistance: distance });
-        if (!isAlive || !overviewDialog.open || thisOpening !== overviewOpening) {
-          createdScene.dispose();
+        placeOverviewShip();
+        connectShip(overviewShip, {
+          onViewChange: (isWebGl) => {
+            if (!isWebGl) {
+              giveUpOverview();
+            }
+          },
+        });
+        const view = await overviewShip.viewPromise;
+        if (thisOpening !== overviewOpening) {
           return;
         }
-        if (!createdScene.isWebGl()) {
-          createdScene.dispose();
-          overviewNote.textContent = "Your browser can't draw the 3D map, but the route bar above shows every flight.";
+        if (view === null || !view.isWebGl()) {
+          giveUpOverview();
           return;
         }
-        overviewScene = createdScene;
-        await createdScene.showOverview(overviewLegs, distance);
-        if (overviewScene === createdScene) {
+        await view.showOverview(overviewLegs, distance);
+        if (thisOpening === overviewOpening) {
           overviewNote.textContent = "";
         }
       } catch (error) {
@@ -3877,10 +4007,10 @@ export function bindSummary(element, run, result) {
       }
     });
 
-    // Frees the map when the dialog closes (Close, Escape or the backdrop)
+    // Puts the map away when the dialog closes (Close, Escape or the backdrop)
     // and hands focus back to the button.
     overviewDialog.addEventListener("close", () => {
-      closeOverviewScene();
+      closeOverviewShip();
       overviewNote.textContent = "";
       overviewButton.focus();
     });
@@ -3895,12 +4025,12 @@ export function bindSummary(element, run, result) {
     });
   }
 
-  // Disposes the map's scene (its WebGL context goes with it).
-  function closeOverviewScene() {
+  // Sends the map's 3D view back to the hangar (which frees a map-only one).
+  function closeOverviewShip() {
     overviewOpening = overviewOpening + 1;
-    if (overviewScene !== null) {
-      overviewScene.dispose();
-      overviewScene = null;
+    if (overviewShip !== null) {
+      parkShip(overviewShip);
+      overviewShip = null;
     }
   }
 
@@ -3992,7 +4122,7 @@ export function bindSummary(element, run, result) {
   return {
     destroy() {
       isAlive = false;
-      closeOverviewScene();
+      closeOverviewShip();
       if (nextSetTimer !== null) {
         clearInterval(nextSetTimer);
       }

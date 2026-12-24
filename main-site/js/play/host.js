@@ -27,6 +27,15 @@
 // js/engine/share.js and js/engine/score-view.js), which draws summaryHtml
 // again for whoever opens it.
 //
+//   export async function prepareStart(gameId, { isCustomSeed, container,
+//           coveredPage, signal }) -> "cancelled" or { close }, optional:
+//       gets the game ready before its clock starts (Destinillion's loading
+//       screen). On the start page it is called after Play and before a ticket is
+//       asked for; coveredPage is the start page. In a party coveredPage is null
+//       and the game begins when it resolves. close() is called afterwards.
+//   export function letGo(), optional: the player left the game's page, so
+//       whatever the module kept for the next game is freed.
+//
 // play() also gets leave() among its callbacks: it takes the player back to
 // the start page (or, in a party, to the lobby) after a run that cannot go on.
 //
@@ -328,9 +337,10 @@ export function scoreTotalHtml(gameDefinition, score, { isShared = false } = {})
   return `You flew <strong>${scoreText}</strong>${unitText}`;
 }
 
-// The score page. party: { standingsHtml, onLobby } in place of the
-// leaderboard and Play again. Returns { destroy } for the play module's own
-// parts of the page (bindSummary). withoutReplay hides the replay and seed
+// The score page. party: { standingsHtml } in place of the leaderboard and
+// Play again, with a Back to the lobby button that party-play.js listens to.
+// Returns { destroy } for the play module's own parts of the page
+// (bindSummary). withoutReplay hides the replay and seed
 // buttons and Share my score (a co-op guest has neither the seed nor the log,
 // and a score link needs both), and leaves out the play module's own look
 // back, which needs a session.
@@ -472,12 +482,6 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
   if (againButton) {
     againButton.addEventListener("click", onAgain);
   }
-  const lobbyButton = element.querySelector("[data-lobby]");
-  if (lobbyButton) {
-    lobbyButton.addEventListener("click", () => {
-      party.onLobby();
-    });
-  }
   // The replay's parts, fetched once: a game played from a redacted context
   // needs its full one first (replayContext). Returns null, with the reason
   // shown under the buttons, when it cannot be had.
@@ -544,6 +548,13 @@ function showResults(element, gameDefinition, playModule, run, result, { onAgain
   return { destroy() {} };
 }
 
+// Tells a play module that its game's page is gone (its optional letGo).
+function letModuleGo(playModule) {
+  if (typeof playModule.letGo === "function") {
+    playModule.letGo();
+  }
+}
+
 // Opens a game's page in an element: the intro (rules and start panel), then
 // the game, then the score. gameDefinition is the page's game (for a game with
 // choices, the base game). initialVariant is the id of the choice to have
@@ -587,7 +598,14 @@ export async function mountPlay(element, gameDefinition, { initialVariant = null
         </div>
       </div>`;
     hydrateIcons(element);
-    const panel = mountStartPanel(element.querySelector(".play-start > div"), { game: gameDefinition.id, variant: chosenVariant, onStart: start });
+    let prepare = null;
+    if (typeof playModule.prepareStart === "function") {
+      const coveredPage = element.querySelector(".play");
+      prepare = (gameId, options) => {
+        return playModule.prepareStart(gameId, { ...options, container: element, coveredPage });
+      };
+    }
+    const panel = mountStartPanel(element.querySelector(".play-start > div"), { game: gameDefinition.id, variant: chosenVariant, onStart: start, prepare });
     // The party opens with the same choice of the game picked.
     const startElement = element.querySelector(".play-start");
     const linkToParty = () => {
@@ -652,6 +670,7 @@ export async function mountPlay(element, gameDefinition, { initialVariant = null
       isAlive = false;
       clear();
       element.innerHTML = "";
+      letModuleGo(playModule);
     },
   };
 }
@@ -661,9 +680,15 @@ export async function mountPlay(element, gameDefinition, { initialVariant = null
 //   onProgress({ done, of, score })   after each finished turn; score is set
 //                                     once the game is over
 //   standingsHtml()                   the party's table, redrawn on demand
-//   onLobby()                         the player wants the lobby back
+//   onLobby()                         the run can't go on: back to the lobby
 //   coop (optional)                   a co-op game, see mountCoopPartyGame below
-// Returns { destroy, refreshStandings, onCoopMessage }.
+// A press on any [data-lobby] button is the caller's to hear (party-play.js).
+// The game may have something to load first (the module's prepareStart). That
+// happens on the page this returns at once, so leaving works meanwhile, and the
+// player's clock starts only after it.
+// Returns { destroy, refreshStandings, onCoopMessage }. destroy({ isSameGameNext })
+// says whether the party plays this game again next: what the module keeps for
+// its next game then stays.
 export async function mountPartyGame(element, gameDefinition, { seed, context, top = "", onProgress, standingsHtml, onLobby, coop = null }) {
   const playModule = await PLAY_MODULES[gameDefinition.id]();
   if (coop !== null) {
@@ -694,24 +719,63 @@ export async function mountPartyGame(element, gameDefinition, { seed, context, t
       onProgress({ done: turnsDone(gameDefinition, run.session.state), of: totalTurns, score: null });
     }
   });
-  const game = playRun(element, playModule, run, {
-    top,
-    bottom: `<div class="play-standings play-standings-live">${standingsHtml()}</div>`,
-    onOver: (result) => {
-      onProgress({ done: totalTurns, of: totalTurns, score: result.score });
-    },
-    onResults: (result) => {
-      if (!isAlive) {
-        return;
-      }
-      game.destroy();
-      isShowingScore = true;
-      scoreParts = showResults(element, gameDefinition, playModule, run, result, { party: { standingsHtml, onLobby } });
-    },
-    onLeave: () => {
-      onLobby();
-    },
-  });
+  // The game on show, or null while it still loads.
+  let game = null;
+  const leaving = new AbortController();
+
+  // The standings under the game.
+  function liveStandingsHtml() {
+    return `<div class="play-standings play-standings-live">${standingsHtml()}</div>`;
+  }
+
+  // Starts the run.
+  function begin() {
+    game = playRun(element, playModule, run, {
+      top,
+      bottom: liveStandingsHtml(),
+      onOver: (result) => {
+        onProgress({ done: totalTurns, of: totalTurns, score: result.score });
+      },
+      onResults: (result) => {
+        if (!isAlive) {
+          return;
+        }
+        game.destroy();
+        isShowingScore = true;
+        scoreParts = showResults(element, gameDefinition, playModule, run, result, { party: { standingsHtml } });
+      },
+      onLeave: () => {
+        onLobby();
+      },
+    });
+  }
+
+  // Lets the game load, then starts the run with a fresh clock. Only a party
+  // run may do that: it has no ticket, so no server is counting along.
+  async function prepareAndBegin() {
+    element.innerHTML = `<div class="play play-live">${top}<div class="play-stage"></div>${liveStandingsHtml()}</div>`;
+    hydrateIcons(element);
+    let preparation = null;
+    try {
+      preparation = await playModule.prepareStart(gameDefinition.id, { isCustomSeed: true, container: element.querySelector(".play-stage"), coveredPage: null, signal: leaving.signal });
+    } catch (error) {
+      console.warn("the game could not load ahead:", error);
+    }
+    if (!isAlive || preparation === "cancelled") {
+      return;
+    }
+    run.session.restartClock();
+    begin();
+    if (preparation !== null) {
+      preparation.close();
+    }
+  }
+
+  if (typeof playModule.prepareStart === "function") {
+    prepareAndBegin();
+  } else {
+    begin();
+  }
   onProgress({ done: 0, of: totalTurns, score: null });
 
   return {
@@ -724,16 +788,20 @@ export async function mountPartyGame(element, gameDefinition, { seed, context, t
       slot.innerHTML = standingsHtml();
       hydrateIcons(slot);
     },
-    destroy() {
+    destroy({ isSameGameNext = false } = {}) {
       isAlive = false;
+      leaving.abort();
       stopListeningToTurns();
-      if (!isShowingScore) {
+      if (game !== null && !isShowingScore) {
         game.destroy();
       }
       if (scoreParts !== null && scoreParts !== undefined) {
         scoreParts.destroy();
       }
       element.innerHTML = "";
+      if (!isSameGameNext) {
+        letModuleGo(playModule);
+      }
     },
   };
 }
@@ -931,7 +999,7 @@ async function mountCoopPartyGame(element, gameDefinition, playModule, { seed, t
       }
       game.destroy();
       isShowingScore = true;
-      scoreParts = showResults(element, gameDefinition, playModule, playedRun, result, { party: { standingsHtml, onLobby }, withoutReplay: !coop.isHost });
+      scoreParts = showResults(element, gameDefinition, playModule, playedRun, result, { party: { standingsHtml }, withoutReplay: !coop.isHost });
     },
     onLeave: () => {
       onLobby();
