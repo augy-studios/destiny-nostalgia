@@ -10,7 +10,7 @@ the music under it drops away.
 | shot.mp3 | you shoot | [Deep Stone Crypt: Crypt Security](https://www.youtube.com/watch?v=P82EtxkFnDk) (Rudex The Invincible) |
 | pool.mp3 | a Minotaur falls where you stand and leaves its light | [Vex sounds](https://www.youtube.com/watch?v=bHK3Xe-zN-g) (Aegis Mind) |
 | charged.mp3 | you step into the light and become an Arctrician | [Spire of the Watcher: entrance](https://www.youtube.com/watch?v=qjecO8D1u7I) (Esoterickk), without the boom at its start |
-| powered.mp3 | a node gets power | [Spire of the Watcher: entrance](https://www.youtube.com/watch?v=qjecO8D1u7I) (Esoterickk), only the hum of the node |
+| powered.mp3 | a node gets power | [Spire of the Watcher: entrance](https://www.youtube.com/watch?v=qjecO8D1u7I) (Esoterickk): the hum of the node, with a spark from another Destiny 2 clip in front |
 | tick.mp3 | the last five seconds of Arctrician | kept from before: see ../verity/CREDITS.md |
 | complete.mp3 | a circuit is complete | [Vex sounds](https://www.youtube.com/watch?v=bHK3Xe-zN-g) (Aegis Mind) |
 | supplicants.mp3 | Supplicants are on their way | [Vex sounds](https://www.youtube.com/watch?v=bHK3Xe-zN-g) (Aegis Mind) |

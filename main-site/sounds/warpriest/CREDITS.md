@@ -8,7 +8,7 @@ the music under it drops away.
 | File | Plays when | Where it was cut from |
 |---|---|---|
 | deposit.mp3 | you press a button, or a plate is held | [Hive sounds](https://www.youtube.com/watch?v=825zu7BhW2M) (Aegis Mind) |
-| wrong.mp3 | a move is refused or goes wrong | a stand-in for now: see ../verity/CREDITS.md |
+| wrong.mp3 | a move is refused or goes wrong | [Hive sounds](https://www.youtube.com/watch?v=825zu7BhW2M) (Aegis Mind) |
 | fuse.mp3 | the Brand arrives and damage starts | [Hive sounds](https://www.youtube.com/watch?v=825zu7BhW2M) (Aegis Mind) |
 | pickup.mp3 | you pick something up or steal the Brand | [Hive sounds](https://www.youtube.com/watch?v=825zu7BhW2M) (Aegis Mind) |
 | leave.mp3 | the Brand runs out or somebody goes down | [Hive sounds](https://www.youtube.com/watch?v=825zu7BhW2M) (Aegis Mind) |
