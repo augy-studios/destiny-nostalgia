@@ -1,16 +1,16 @@
-// Saturn with its rings, its moon Titan, and the open-space scenery of the two
-// stops nearby. The rings are drawn from what the Cassini spacecraft measured:
-// the brightness of their lit and unlit faces and how much starlight comes
-// through them at every distance from the planet. No ship and no structure is
-// drawn at either stop: one looks at Saturn itself, the other crosses a loose
-// swarm of icy rocks.
+// Saturn with its rings, and its moon Titan. The rings are drawn from what the
+// Cassini spacecraft measured: the brightness of their lit and unlit faces and how
+// much starlight comes through them at every distance from the planet. The Saturn of
+// the flight is the "dreadnaught" world: the ship of dreadnaught-ship.js has torn a
+// round hole in its rings. The Leviathan stop is in leviathan-ship.js.
 
 import { addSurface, createSurfaceMaterial } from "./surface.js";
 import { loadMap, mapInputs } from "./maps.js";
 import { sizedMap } from "./levels.js";
 import { NOISE_GLSL } from "./noise.js";
 import { GRADE_GLSL, addGrade, edgeInputs } from "./destiny-grades.js";
-import { createShapedRocks, scatterRocks, shapeFile } from "./shaped-rocks.js";
+import { LEVIATHAN_WORLD } from "./leviathan-ship.js";
+import { TEAR, addDreadnaught, dreadnaughtFiles } from "./dreadnaught-ship.js";
 
 // The rings' inner and outer edge in Saturn radii: where the ring strips' left
 // and right ends lie (74,000 and 141,000 km from Saturn's middle).
@@ -37,17 +37,6 @@ const TITAN_LOOK = {
   faceLongitude: 0,
   roll: 0,
   inclination: 8,
-  spin: 0,
-};
-
-// The swarm as a whole stays still, so that no rock drifts into the ship's way;
-// each rock turns by itself.
-const LEVIATHAN_LOOK = {
-  sun: [0, 0, 1],
-  light: {},
-  faceLongitude: 0,
-  roll: 0,
-  inclination: 0,
   spin: 0,
 };
 
@@ -96,7 +85,17 @@ void main() {
 //   - Looking toward the Sun, thin rings brighten, as fine dust does.
 //   - The globe's shadow is the shadow of a squashed ball.
 //   - Close up, ringlets finer than the strip appear.
+// With HAS_TEAR the Dreadnaught's hole is cut out (see TEAR in dreadnaught-ship.js):
+//   - its edge is uneven, and round it lies a wide collar of churned dust, which
+//     closes the hole where it reaches past the rings' outer edge
+//   - the dust stands in long waves that wind round the hole; the crest nearest to
+//     the hole catches the light, and the trough behind it is dark
+//   - clumps of dark ice are strewn over the ground near it
 const RING_FRAGMENT_GLSL = `
+#ifdef HAS_TEAR
+uniform vec2 tearCentre;
+uniform float tearRadius;
+#endif
 uniform sampler2D litMap;
 uniform float hasLitMap;
 uniform sampler2D darkMap;
@@ -111,6 +110,13 @@ varying vec3 vCamera;
 varying vec3 vSun;
 void main() {
   float across = (length(vLocal.xz) - ringEdges.x) / (ringEdges.y - ringEdges.x);
+  #ifdef HAS_TEAR
+  vec2 fromTear = (vLocal.xz - tearCentre) / tearRadius;
+  float tearAway = length(fromTear);
+  if (tearAway < 0.88 || (across > 1.0 && tearAway > 1.9)) {
+    discard;
+  }
+  #endif
   vec2 place = vec2(clamp(across, 0.0, 1.0), 0.5);
   vec3 lit = vec3(0.42, 0.36, 0.3);
   vec3 unlit = vec3(0.12, 0.1, 0.08);
@@ -138,6 +144,58 @@ void main() {
   }
   lit *= 1.0 + grain * 0.35 * stopped;
   unlit *= 1.0 - grain * 0.5 * stopped;
+  #endif
+  #ifdef HAS_TEAR
+  // Where the dust has buried the rings' outer edge, they thin out before it.
+  stopped *= 1.0 - smoothstep(0.86, 1.0, across) * (1.0 - smoothstep(1.7, 2.6, tearAway));
+  if (across > 1.0) {
+    stopped = 0.0;
+    lit = vec3(0.0);
+    unlit = vec3(0.0);
+  }
+  if (tearAway < 3.0) {
+    float tearAngle = atan(fromTear.y, fromTear.x);
+    // Winding the angle with the distance draws the noise out into long, curling waves.
+    float wound = tearAngle + 1.1 * log(tearAway);
+    vec3 swirl = vec3(cos(wound) * 2.6, sin(wound) * 2.6, tearAway * 7.0);
+    float billow = fbm(swirl + 0.9 * vec3(valueNoise(swirl * 1.7 + 4.0)));
+    float strand = fbm(vec3(swirl.xy * 1.6, tearAway * 26.0 + billow * 5.0));
+    float edge = 1.0 + 0.13 * (billow - 0.5);
+    float collar = (1.0 - smoothstep(1.12 + 0.3 * billow, TEAR_REACH + 0.25 * (billow - 0.5), tearAway));
+    float fromCrest = (tearAway - edge - 0.035) / 0.035;
+    float crest = exp(-fromCrest * fromCrest);
+    float fromTrough = (tearAway - edge - 0.17) / 0.1;
+    float trough = exp(-fromTrough * fromTrough);
+    float shade = 0.34 + 1.15 * smoothstep(0.25, 0.8, mix(billow, strand, 0.6));
+    vec3 dustColour = vec3(0.41, 0.35, 0.28) * shade * (1.0 - 0.6 * trough) + vec3(0.42, 0.36, 0.28) * crest * strand * 1.6;
+    float dustCover = collar * mix(0.97, 0.66 + 0.33 * strand, smoothstep(1.15, 1.55, tearAway));
+    // As in the strips, the brightness counts the gaps between the grains.
+    dustColour *= 0.35 + 0.65 * dustCover;
+    lit = mix(lit, dustColour, collar * 0.92);
+    unlit = mix(unlit, dustColour * 0.4, collar * 0.92);
+    stopped = mix(stopped, max(stopped, dustCover), collar);
+    #if FINE_OCTAVES > 0
+    // Clumps of dark ice in two sizes, each a rounded speck in a cell of its own. The grids are
+    // turned against each other, so that no rows show.
+    float speck = 0.0;
+    vec2 ground = mat2(0.81, 0.59, -0.59, 0.81) * vLocal.xz * 44.0;
+    for (int layer = 0; layer < 2; layer++) {
+      vec3 clump = hash33(vec3(floor(ground), 2.0 + float(layer)));
+      float clumpSize = (0.07 + 0.2 * clump.z * clump.z) * step(0.24, clump.x * 0.8 + 0.4 * strand);
+      vec2 clumpAway = fract(ground) - 0.5 - 0.56 * (clump.xy - 0.5);
+      clumpAway *= vec2(1.0, 1.0 + 0.6 * clump.x);
+      float clumpFade = 1.0 - smoothstep(0.3, 0.9, fwidth(ground.x) + fwidth(ground.y));
+      speck = max(speck, (1.0 - smoothstep(clumpSize * 0.7, clumpSize + 0.02, length(clumpAway))) * clumpFade);
+      ground = mat2(0.45, 0.89, -0.89, 0.45) * ground * 1.9;
+    }
+    lit *= 1.0 - 0.82 * speck * (1.0 - smoothstep(1.8, 3.0, tearAway));
+    #endif
+    float soft = max(0.025, 1.5 * fwidth(tearAway));
+    float kept = smoothstep(edge - soft, edge + soft, tearAway);
+    stopped *= kept;
+    lit *= kept;
+    unlit *= kept;
+  }
   #endif
   vec3 toSun = normalize(vSun);
   vec3 toEye = normalize(vCamera - vLocal);
@@ -169,10 +227,15 @@ void main() {
 
 // The rings as one flat disc. Its colour is laid over the scene already dimmed
 // (premultiplied), because the measured brightness includes the gaps between
-// the ice.
-function createRings(context, maps) {
+// the ice. `hasTear` cuts the Dreadnaught's hole; the disc is wider then, for the dust
+// round the hole.
+function createRings(context, maps, hasTear) {
   const THREE = context.THREE;
-  const geometry = new THREE.RingGeometry(RING_INNER, RING_OUTER, 256, 1);
+  let reach = RING_OUTER;
+  if (hasTear) {
+    reach = Math.hypot(TEAR.centre[0], TEAR.centre[1]) + TEAR.radius * (TEAR.dustReach + 0.13);
+  }
+  const geometry = new THREE.RingGeometry(RING_INNER, reach, 256, 1);
   geometry.rotateX(-Math.PI / 2);
   // The flat edges of the disc cut inside the true circle, so it reaches a
   // little past the strip, whose ends are empty.
@@ -190,6 +253,12 @@ function createRings(context, maps) {
     mapInputs("opacityMap", maps.opacity)
   );
   const defines = { OCTAVES: context.quality.octaves, FINE_OCTAVES: context.quality.fineOctaves };
+  if (hasTear) {
+    defines.HAS_TEAR = 1;
+    defines.TEAR_REACH = TEAR.dustReach.toFixed(2);
+    uniforms.tearCentre = { value: new THREE.Vector2(TEAR.centre[0], TEAR.centre[1]) };
+    uniforms.tearRadius = { value: TEAR.radius };
+  }
   addGrade(context, uniforms, defines);
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -210,8 +279,10 @@ function createRings(context, maps) {
 // the rings to a point of the globe: the fine curved lines of shadow. Night is
 // not quite black on the side the rings are lit from, as they shine down on it.
 // The surface takes a little green out of the northern bands, where the map
-// leans that way.
+// leans that way. Sunlight falls through the Dreadnaught's hole: tearOnBall holds its middle
+// (x and z, turned with the planet's spin) and its radius, 0 for none.
 const SATURN_DECLARATIONS = `
+uniform vec3 tearOnBall;
 uniform sampler2D colourMap;
 uniform float hasColourMap;
 uniform sampler2D opacityMap;
@@ -227,6 +298,7 @@ float ringLight(vec3 point) {
   if (along <= 0.0 || hasOpacityMap < 0.5) {
     return 1.0;
   }
+  stopped *= smoothstep(0.88, 1.08, length((point + gSun * along).xz - tearOnBall.xy) / max(tearOnBall.z, 0.0001));
   return pow(max(1.0 - stopped, 0.0), 1.0 / abs(height));
 }
 `;
@@ -247,8 +319,18 @@ void surface(inout vec3 albedo, inout vec3 emissive, inout float shine) {
 }
 `;
 
-// Builds Saturn, its rings and the shadows they cast on each other.
-async function buildSaturn(context) {
+// Keeps the hole's place on the turning globe in `tearOnBall`: the hole stays where it is while
+// the ground below it moves on.
+function followTear(context, tearOnBall) {
+  const turn = context.orient.rotation.y + context.spinner.rotation.y;
+  const cosine = Math.cos(turn);
+  const sine = Math.sin(turn);
+  tearOnBall.set(TEAR.centre[0] * cosine - TEAR.centre[1] * sine, TEAR.centre[0] * sine + TEAR.centre[1] * cosine, TEAR.radius);
+}
+
+// Builds Saturn, its rings and the shadows they cast on each other. `hasTear` for the
+// Saturn whose rings the Dreadnaught has torn.
+async function buildSaturn(context, hasTear) {
   const files = saturnFiles(context.quality);
   const loaded = await Promise.all([
     loadMap(context, files.colour, true),
@@ -257,15 +339,33 @@ async function buildSaturn(context) {
     loadMap(context, files.opacity, false, { isStrip: true }),
   ]);
   const maps = { lit: loaded[1], dark: loaded[2], opacity: loaded[3] };
+  const tearOnBall = new context.THREE.Vector3(0, 0, 0);
   const material = createSurfaceMaterial(context, {
     flatten: SATURN_FLATTEN,
-    uniforms: Object.assign({}, mapInputs("colourMap", loaded[0]), mapInputs("opacityMap", maps.opacity)),
+    uniforms: Object.assign({ tearOnBall: { value: tearOnBall } }, mapInputs("colourMap", loaded[0]), mapInputs("opacityMap", maps.opacity)),
     declarations: SATURN_DECLARATIONS,
     surface: SATURN_SURFACE,
   });
   addSurface(context, material);
-  context.tilt.add(createRings(context, maps));
+  context.tilt.add(createRings(context, maps, hasTear));
   context.extent = RING_OUTER;
+  if (hasTear) {
+    followTear(context, tearOnBall);
+    context.updaters.push(function moveTear() {
+      followTear(context, tearOnBall);
+    });
+  }
+}
+
+// Saturn with its rings whole. The flight shows the torn one below.
+async function buildWholeSaturn(context) {
+  await buildSaturn(context, false);
+}
+
+// Saturn with the hole in its rings and the Dreadnaught resting in it.
+async function buildTornSaturn(context) {
+  await buildSaturn(context, true);
+  await addDreadnaught(context);
 }
 
 // These are Titan's true colours, before the Destiny tint of destiny-grades.js
@@ -375,90 +475,14 @@ async function buildTitan(context) {
   context.spinner.add(mesh);
 }
 
-// The icy rocks of the Leviathan stop, in measured shapes: Vesta's, round and
-// cratered like Saturn's outer moon Phoebe, and Eros's, long like its little
-// moons Prometheus and Pandora. Dark ice under dust: each rock runs from warm
-// dusty ground to barer grey.
-const ICE_KINDS = {
-  round: { shapes: ["vesta"], colour: 0x716450, secondColour: 0x5a554c, sunStrength: 1.45 },
-  long: { shapes: ["eros"], colour: 0x7a694f, secondColour: 0x625b50, sunStrength: 1.45 },
-};
-
-// How many rocks drift about the Leviathan stop at each quality, and how finely
-// they are cut (12 x the number squared triangles): those set by hand, the
-// larger ones and the small ones.
-const ICE_LEVELS = {
-  ultra: { rocks: 150, hero: 52, large: 14, small: 5 },
-  high: { rocks: 110, hero: 44, large: 12, small: 4 },
-  medium: { rocks: 70, hero: 28, large: 9, small: 4 },
-  low: { rocks: 40, hero: 18, large: 7, small: 3 },
-};
-
-// Where the camera rests at the Leviathan stop and which way it looks, in the
-// field's own units (measured in the journey). The Sun stands behind it and to
-// its right, so rocks on the right show the most shadow.
-const ICE_VIEW = { camera: [-0.0866, 0.0528, 0.2159], right: [0.9758, 0, 0.2187], up: [0.0081, 0.9993, -0.036], ahead: [0.2186, -0.0369, -0.9751] };
-
-// A rock set by hand before the resting camera. `place` is how far it lies to
-// the right, up and ahead; `angles` turns it, in radians about x, y and z.
-function setIceRock(THREE, kind, size, place, angles, cuts) {
-  const position = new THREE.Vector3()
-    .fromArray(ICE_VIEW.camera)
-    .addScaledVector(new THREE.Vector3().fromArray(ICE_VIEW.right), place[0])
-    .addScaledVector(new THREE.Vector3().fromArray(ICE_VIEW.up), place[1])
-    .addScaledVector(new THREE.Vector3().fromArray(ICE_VIEW.ahead), place[2]);
-  const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(angles[0], angles[1], angles[2]));
-  return { kind, size, position, turn, tumble: [0, 1, 0, 0.004], cuts };
-}
-
-// A place anywhere in a wide, flattened cloud round the stop.
-function placeInSwarm(random) {
-  const angle = random() * Math.PI * 2;
-  const away = 0.3 + 1.9 * Math.pow(random(), 0.7);
-  const height = (random() + random() + random() - 1.5) * 0.75;
-  return [Math.cos(angle) * away, height, Math.sin(angle) * away];
-}
-
-// Builds the Leviathan stop: a few large icy rocks near the ship and a loose
-// swarm of small ones, like the broken-up outer moons of Saturn.
-async function buildLeviathan(context) {
-  const THREE = context.THREE;
-  const detail = ICE_LEVELS[context.quality.quality];
-  const placed = [
-    setIceRock(THREE, "round", 0.088, [0.22, 0.105, 0.58], [0.15, 4, 0.2], detail.hero),
-    setIceRock(THREE, "long", 0.042, [0.32, -0.12, 0.63], [0.1, 2.4, 0.25], detail.hero),
-    setIceRock(THREE, "long", 0.034, [-0.36, -0.17, 0.85], [0.2, 5.6, 0.3], detail.hero),
-    setIceRock(THREE, "round", 0.03, [-0.36, 0.3, 1.2], [0.3, 0.8, 0.4], detail.large),
-  ];
-  const rocks = scatterRocks(THREE, {
-    seed: 41,
-    count: detail.rocks,
-    kinds: ["round", "long"],
-    placed,
-    smallest: 0.0022,
-    largest: 0.03,
-    place: placeInSwarm,
-    // The larger the rock, the finer its mesh.
-    cutsFor(size) {
-      if (size >= 0.009) {
-        return detail.large;
-      }
-      return detail.small;
-    },
-  });
-  context.spinner.add(await createShapedRocks(context, { kinds: ICE_KINDS, rocks }));
-  context.radius = 1;
-  context.extent = 1;
-}
-
-// The shape maps of the Leviathan stop, which other stops use too.
-function leviathanFiles(level) {
-  return [shapeFile("vesta", level), shapeFile("eros", level)];
-}
-
 // The map files of a level as a list, for the loader and for offline play.
 function saturnFileList(level) {
   return Object.values(saturnFiles(level));
+}
+
+// The same for the torn Saturn, with what the Dreadnaught and its rocks need.
+function tornSaturnFileList(level) {
+  return saturnFileList(level).concat(dreadnaughtFiles(level));
 }
 
 // For Titan, which loads no maps.
@@ -467,8 +491,8 @@ function noFiles() {
 }
 
 export const WORLDS = {
-  saturn: { look: SATURN_LOOK, maps: saturnFileList, build: buildSaturn },
-  dreadnaught: { look: DREADNAUGHT_LOOK, maps: saturnFileList, build: buildSaturn },
+  saturn: { look: SATURN_LOOK, maps: saturnFileList, build: buildWholeSaturn },
+  dreadnaught: { look: DREADNAUGHT_LOOK, maps: tornSaturnFileList, build: buildTornSaturn },
   titan: { look: TITAN_LOOK, maps: noFiles, build: buildTitan },
-  leviathan: { look: LEVIATHAN_LOOK, maps: leviathanFiles, build: buildLeviathan },
+  leviathan: LEVIATHAN_WORLD,
 };

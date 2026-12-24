@@ -205,6 +205,9 @@ attribute vec3 stretch;
 #endif
 uniform float time;
 uniform vec3 sunDirection;
+#ifdef HAS_FADE
+uniform vec2 fadeReach;
+#endif
 varying vec3 vPlace;
 varying vec3 vNormalLocal;
 varying vec3 vSunLocal;
@@ -235,6 +238,10 @@ void main() {
   #ifdef HAS_BACK_LIGHT
   // As the light goes the rocks shrink away, some sooner than others.
   point *= smoothstep(0.0, 1.0, sight * (3.4 - 1.6 * fract(sin(dot(placed[3].xyz, vec3(39.35, 11.14, 83.16))) * 43758.5)));
+  #endif
+  #ifdef HAS_FADE
+  // Seen from far off the whole group is gone: its rocks shrink away together.
+  point *= 1.0 - smoothstep(fadeReach.x, fadeReach.y, distance(cameraPosition, modelMatrix[3].xyz));
   #endif
   vec4 world = placed * vec4(point, 1.0);
   mat3 back = transpose(mat3(placed));
@@ -517,6 +524,9 @@ void main() {
 //                         { inputs, glsl }, the shader inputs HAS_BACK_LIGHT reads
 //                         above and the function reefGlow(direction) that far
 //                         rocks fade into
+//   fadeReach             for rocks that belong to one stop alone: [from, to], the
+//                         distances from the camera to the middle of the group, in
+//                         the scene's units, between which they shrink away to nothing
 function createShapeMaterial(context, shape, texture, config) {
   const THREE = context.THREE;
   const uniforms = {
@@ -562,6 +572,10 @@ function createShapeMaterial(context, shape, texture, config) {
   if (shape.pits > 0) {
     defines.HAS_PITS = 1;
   }
+  if (config.fadeReach !== undefined) {
+    defines.HAS_FADE = 1;
+    uniforms.fadeReach = { value: new THREE.Vector2().fromArray(config.fadeReach) };
+  }
   if (config.backLight !== undefined) {
     defines.HAS_BACK_LIGHT = 1;
     Object.assign(uniforms, config.backLight.inputs);
@@ -600,7 +614,7 @@ async function loadShape(context, name, config) {
 //           place in the group's own units, average radius, a Quaternion, [x, y,
 //           z, radians a second] and how finely it is cut. `stretch`, if given,
 //           is how much longer it is along its own x, y and z than measured
-//   backLight  as in createShapeMaterial, for all of them, or left out
+//   backLight, fadeReach  as in createShapeMaterial, for all of them, or left out
 // Rocks of one kind and one fineness share a draw call for each shape.
 export async function createShapedRocks(context, config) {
   const THREE = context.THREE;
@@ -612,7 +626,7 @@ export async function createShapedRocks(context, config) {
     const kind = config.kinds[kindName];
     for (const shapeName of kind.shapes) {
       loading.push(
-        loadShape(context, shapeName, Object.assign({ backLight: config.backLight }, kind)).then((loaded) => {
+        loadShape(context, shapeName, Object.assign({ backLight: config.backLight, fadeReach: config.fadeReach }, kind)).then((loaded) => {
           return { kindName, loaded };
         })
       );

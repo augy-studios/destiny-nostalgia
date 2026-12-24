@@ -13,6 +13,10 @@ Titan has no map: in visible light its haze hides the ground. Its shape and colo
 
 The shader of the same file also warms the rings' lit face a little (blue down 6%, green down 1.5%) and takes some green out of the globe's northern bands.
 
-The icy rocks of the Leviathan stop use the measured shapes of Vesta and Eros (`vesta-shape_*.webp`, `eros-shape_*.webp`), whose sources are in the credits of the small bodies. They stand in for Saturn's small outer moons: their colours are not from a photograph.
+The Dreadnaught, the round hole it has torn in Saturn's rings and the small Hive ships round it are drawn in code (`js/play/space/dreadnaught-ship.js` and `saturn.js`), modelled by eye after pictures of Destiny, © Bungie, Inc. The real rings have no such hole. The long pale rocks beside it use `reef-slab-rock-shape_*.webp`, made for this game (see `credits-reef.md`).
 
-The look was compared by eye with these Cassini photographs, all NASA/JPL/Space Science Institute, of which no part is used: PIA06193, PIA05389, PIA11613, PIA11667, PIA08361 and PIA17172 (Saturn), and PIA14602, PIA14913, PIA21625, PIA21890 and PIA06160 (Titan) and PIA06064 (Phoebe, for the icy rocks).
+The Leviathan, the broken world in its mouth, and the dust and the bright stars round it are drawn in code as well (`js/play/space/leviathan-shape.js` and `leviathan-ship.js`), modelled by eye after Bungie's plan and paintings of the ship for Destiny 2, © Bungie, Inc. The small rocks it swallows use the measured shapes of Vesta and Eros (`vesta-shape_*.webp`, `eros-shape_*.webp`), whose sources are in the credits of the small bodies; their colours are not from a photograph.
+
+No picture, model or other file of the games is used for either ship. This is a fan project, not endorsed by Bungie.
+
+The look was compared by eye with these Cassini photographs, all NASA/JPL/Space Science Institute, of which no part is used: PIA06193, PIA05389, PIA11613, PIA11667, PIA08361 and PIA17172 (Saturn), and PIA14602, PIA14913, PIA21625, PIA21890 and PIA06160 (Titan) and PIA06064 (Phoebe, for the small rocks at the Leviathan).

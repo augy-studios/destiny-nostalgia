@@ -33,9 +33,10 @@
 // Art and IP: the planets come from destinillion-bodies.js (NASA and USGS maps
 // that are free to use). Nessus and Kepler have no real photographs: they are rebuilt from
 // pictures of Destiny 2, copyright Bungie, Inc. (images/destinillion/space/CREDITS.md).
-// The Reef's slabs and light and the ship (space/ship.js) are our own design. The Traveler, the Dreadnaught, the Leviathan and every other
-// Bungie ship or structure are NOT modelled: those stops are open space with
-// natural scenery, and the play module's name card carries the place.
+// The Reef's slabs and light and the ship (space/ship.js) are our own design. The
+// Dreadnaught (space/dreadnaught-ship.js) and the Leviathan (space/leviathan-ship.js) are modelled
+// from scratch after Destiny's pictures; no game file is used. The Traveler and other Bungie
+// structures are not modelled.
 
 import { graphicsQuality } from "../graphics-quality.js";
 import { STOPS, ROUTE_END, distanceText, stopIndexForDistance } from "../games/destinillion-route.js";
@@ -239,7 +240,7 @@ const WORLD_TITLES = {
   europa: "Europa",
   saturn: "Saturn",
   titan: "Titan",
-  leviathan: "the Leviathan's rocks",
+  leviathan: "the Leviathan",
   nessus: "Nessus",
   neptune: "Neptune",
   kuiper: "the Kuiper belt",
@@ -326,8 +327,10 @@ const WORLDS_BEHIND_REEF = new Set(["jupiter", "io", "europa", "saturn", "titan"
 //   body   the body fills about 60% of the view, the ship lower right
 //   sun    the Sun off to one side, the ship heading on
 //   field  inside a rock field, looking along the path
-//   rings  skimming Saturn's ring plane toward its lit limb
+//   rings  beside Saturn, looking down into the hole in its rings at the Dreadnaught
 //   open   open space, looking at the body named by lookKey
+//   giant  as body, but the camera looks toward lookPoint: something vast that lies far
+//          from the middle of its body (the Leviathan, among its rocks)
 //   via    not a rest place (no card, the camera never frames it)
 // bodyKey: the body this place is about (used for residency and framing).
 // Io, Europa and Titan rest on the side of their moon away from their giant,
@@ -348,7 +351,7 @@ const ROUTE_LAYOUT = [
   { id: "europa", point: [179.5, -5.2, -231.8], framing: "body", bodyKey: "europa" },
   { id: "dreadnaught", point: "dreadnaught", framing: "rings", bodyKey: "saturn" },
   { id: "titan", point: [481.5, -8.2, -251.2], framing: "body", bodyKey: "titan" },
-  { id: "leviathan", point: [600, 14, -225], framing: "open", bodyKey: "leviathan" },
+  { id: "leviathan", point: [600, 14, -225], framing: "giant", bodyKey: "leviathan", lookPoint: [656, 10, -322] },
   { id: "nessus", point: [682.9, 6.6, -218.6], framing: "body", bodyKey: "nessus" },
   { id: "neomuna", point: [892.6, 5.8, -212.6], framing: "body", bodyKey: "neptune" },
   { id: "kuiper", point: [1010, 6, -120], framing: "field", bodyKey: "kuiper", lookKey: "kepler" },
@@ -400,7 +403,7 @@ const PLACE_GRADES = {
   europa: { sun: 0.95, sunColour: "#e6eeff", exposure: 1.0, bounce: "#7f9fd8", bounceStrength: 0.26, rim: "#dae1e6", rimStrength: 0.12, haze: ["#1a3f94", "#2a2a70"], hazeStrength: 0.012, hazeSpread: 1, stars: 0.55 },
   dreadnaught: { sun: 0.9, sunColour: "#fff0d2", exposure: 1.0, bounce: "#d2ac70", bounceStrength: 0.32, rim: "#d3d5c3", rimStrength: 0.12, haze: ["#5c4e1c", "#2a3a4a"], hazeStrength: 0.026, hazeSpread: 1, stars: 0.55 },
   titan: { sun: 0.9, sunColour: "#ecf6ea", exposure: 1.0, bounce: "#84c0b4", bounceStrength: 0.26, rim: "#d4caba", rimStrength: 0.12, haze: ["#14606a", "#2a3a2a"], hazeStrength: 0.026, hazeSpread: 1, stars: 0.6 },
-  leviathan: { sun: 0.95, sunColour: "#ffeccb", exposure: 1.0, bounce: "#c69a58", bounceStrength: 0.04, rim: "#d1c7ad", rimStrength: 0.2, haze: ["#6a5424", "#3a2010"], hazeStrength: 0.028, hazeSpread: 1, stars: 1.0 },
+  leviathan: { sun: 0.95, sunColour: "#ffeccb", exposure: 1.0, bounce: "#c69a58", bounceStrength: 0.04, rim: "#bccbe0", rimStrength: 0.55, haze: ["#6a5424", "#3a2010"], hazeStrength: 0.028, hazeSpread: 1, stars: 1.0 },
   nessus: { sun: 0.95, sunColour: "#fff8ec", exposure: 1.0, bounce: "#8fb5a4", bounceStrength: 0.28, rim: "#b9dccb", rimStrength: 0.14, haze: ["#1a7a40", "#1a7044"], hazeStrength: 0.036, hazeSpread: 1, stars: 0.6 },
   neomuna: { sun: 0.9, sunColour: "#e6f2ff", exposure: 1.0, bounce: "#6ab0e6", bounceStrength: 0.3, rim: "#bfd3d9", rimStrength: 0.16, haze: ["#125a94", "#1c2c84"], hazeStrength: 0.014, hazeSpread: 1, stars: 0.65 },
   kuiper: { sun: 0.9, sunColour: "#eef2fa", exposure: 1.0, bounce: "#7a90b4", bounceStrength: 0.03, rim: "#bec4ca", rimStrength: 0.18, haze: ["#1a3a6a", "#1c4a54"], hazeStrength: 0.022, hazeSpread: 1, stars: 1.0 },
@@ -3280,6 +3283,9 @@ function buildRoute(THREE) {
     if (layout.lookKey !== undefined && bodyByKey[layout.lookKey].isAvailable) {
       lookBody = bodyByKey[layout.lookKey];
     }
+    if (layout.lookPoint !== undefined) {
+      lookBody = { key: layout.bodyKey, centre: new THREE.Vector3().fromArray(layout.lookPoint), radius: body.radius, isAvailable: body.isAvailable };
+    }
     // A place whose body the bodies module cannot draw is framed as open
     // space (looking along the path) rather than at an empty point.
     let framing = layout.framing;
@@ -3477,10 +3483,9 @@ function buildRoute(THREE) {
   };
 }
 
-// The Dreadnaught stop's point: in Saturn's ring plane frame, at ring
-// radius 2.05 Saturn radii (over the A ring) on the side facing Europa, 2.5
-// units above the ring's lit face (SPEC-3D 1.3). No hull or structure is
-// drawn there: only the rings, Saturn and a haze.
+// The Dreadnaught stop's point: in Saturn's ring plane frame, 3.4 Saturn radii out
+// (past the rings' outer edge) on the side facing Europa, 2.5 units above
+// the ring's lit face. The Dreadnaught lies between this point and Saturn.
 function dreadnaughtPoint(THREE, saturn, europa) {
   const ringNormal = saturnRingNormal(THREE);
   const toward = new THREE.Vector3().subVectors(europa.centre, saturn.centre).normalize();
@@ -3501,10 +3506,13 @@ function saturnRingNormal(THREE) {
 //         enough that the body fills about 60% of the view's height (75% on
 //         a short view), and looks 70% of the way from the ship to the
 //         body's centre, so the ship sits in the lower right.
-//   sun / field / open / rings: see ROUTE_LAYOUT.
+//   sun / field / open / rings / giant: see ROUTE_LAYOUT.
 function restFraming(THREE, place, pose, fov, viewHeight) {
   if (place.framing === "body") {
     return bodyFraming(THREE, place.body, pose, fov, viewHeight, 0.7);
+  }
+  if (place.framing === "giant") {
+    return bodyFraming(THREE, place.lookBody, pose, fov, viewHeight, 0.7);
   }
   if (place.framing === "sun") {
     return sunFraming(THREE, place.body, pose);
@@ -3555,24 +3563,20 @@ function sunFraming(THREE, sun, pose) {
   return { camera, look };
 }
 
-// The Dreadnaught stop: the ship waits just outside the rings' outer edge
-// (3.4 radii out) and the camera hangs about 5 units over the ring plane on
-// its lit side, looking toward Saturn's lit limb and a little down at the
-// ship, so the globe takes about two thirds of the view with the rings
-// sweeping across it.
+// The Dreadnaught stop: the ship waits outside the rings' outer edge (3.4 radii
+// out). Between it and Saturn the Dreadnaught lies in the hole it has torn in the rings (see
+// TEAR in space/dreadnaught-ship.js), 2.1 radii out. The camera hangs behind the ship and
+// well above the rings, so that it looks down into the hole, with the dark slab before the lit
+// globe in the middle of the view and the ship below it, a little to the right.
 function ringFraming(THREE, saturn, pose) {
   const ringNormal = saturnRingNormal(THREE);
   const sunSide = Math.sign(new THREE.Vector3().fromArray(SUN_CENTRE).sub(saturn.centre).dot(ringNormal));
   ringNormal.multiplyScalar(sunSide);
-  const sunDirection = new THREE.Vector3().fromArray(SUN_CENTRE).sub(saturn.centre).normalize();
-  const limb = saturn.centre.clone().addScaledVector(sunDirection, saturn.radius * 0.55);
-  const forward = limb.clone().sub(pose.position).normalize();
-  const right = forward.clone().cross(ringNormal).normalize();
-  const camera = pose.position.clone().addScaledVector(forward, -9).addScaledVector(right, -2.2);
-  // Hold the camera about 5 units above the ring plane.
-  const cameraHeight = camera.clone().sub(saturn.centre).dot(ringNormal);
-  camera.addScaledVector(ringNormal, 5 - cameraHeight);
-  const look = lookBetween(THREE, camera, saturn.centre.clone().lerp(limb, 0.5), pose.position, 0.3);
+  const outward = pose.position.clone().sub(saturn.centre);
+  outward.addScaledVector(ringNormal, -outward.dot(ringNormal)).normalize();
+  const right = new THREE.Vector3().crossVectors(ringNormal, outward);
+  const camera = pose.position.clone().addScaledVector(outward, 9).addScaledVector(right, -1.9).addScaledVector(ringNormal, 4.2);
+  const look = saturn.centre.clone().addScaledVector(outward, saturn.radius * 2.1).addScaledVector(ringNormal, -2);
   return { camera, look };
 }
 

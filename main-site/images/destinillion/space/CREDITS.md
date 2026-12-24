@@ -1,6 +1,6 @@
 # Credits for the planet maps
 
-Every map in this folder comes from pictures or measurements by NASA, JPL or the USGS that are in the public domain or free to use with credit, or was made for this game. Nessus and Kepler, worlds of Destiny that have no real photograph, are the exception: they are rebuilt from Bungie's own pictures, as their rows say. Each world's own file below gives, for every map, the source page, the exact file, the licence and what was changed.
+Every map in this folder comes from pictures or measurements by NASA, JPL or the USGS that are in the public domain or free to use with credit, or was made for this game. Nessus and Kepler, worlds of Destiny that have no real photograph, are the exception: they are rebuilt from Bungie's own pictures, as their rows say. The Dreadnaught and the Leviathan have no maps, but are modelled after Bungie's pictures too. Each world's own file below gives, for every map, the source page, the exact file, the licence and what was changed.
 
 NASA's media guidelines (https://www.nasa.gov/nasa-brand-center/images-and-media/) and JPL's image use policy (https://www.jpl.nasa.gov/jpl-image-use-policy/) ask to be named as the source. The game is not endorsed by NASA, JPL, the USGS or anyone else named here, and none of their logos is used.
 
@@ -19,6 +19,7 @@ NASA's media guidelines (https://www.nasa.gov/nasa-brand-center/images-and-media
 | The Reef's round asteroids and the Kuiper belt | the other `-shape` files | NASA/JPL NAIF; NASA/Goddard/University of Arizona and USGS Astrogeology (Bennu); R. Gaskell (Eros and Itokawa) | `credits-small-bodies.md` |
 | The Reef's broken slabs and violet light | `reef-slab-rock-shape`, `reef-block-rock-shape` | Made for this game. The Reef is a place in Destiny, © Bungie, Inc. This is a fan project, not endorsed by Bungie | `credits-reef.md` |
 | Nessus | `nessus-cloud`, `nessus-ground`, `nessus-relief` | Rebuilt from pictures of Destiny 2, © Bungie, Inc., by way of Destinypedia. This is a fan project, not endorsed by Bungie | `credits-nessus.md` |
+| The Dreadnaught and the Leviathan | none: both ships, the hole in Saturn's rings and the stars at the Leviathan are drawn in code (`js/play/space/dreadnaught-ship.js`, `leviathan-shape.js`, `leviathan-ship.js`) | Modelled by eye after pictures of Destiny and Destiny 2, © Bungie, Inc. No picture, model or other file of the games is used. This is a fan project, not endorsed by Bungie | `credits-saturn.md` |
 | Kepler | `kepler-colour`, `kepler-normal` | Rebuilt from pictures of Destiny 2, © Bungie, Inc., by way of Destinypedia. This is a fan project, not endorsed by Bungie | `credits-kepler.md` |
 
 In the game every real world is also colour-graded toward the mood Destiny gives it (`js/play/space/destiny-grades.js`), so the colours on screen are not NASA's. The map files themselves are not tinted: the notes on colour in the files named above are about the maps.

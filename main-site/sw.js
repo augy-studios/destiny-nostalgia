@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v146";
+const VERSION = "destinycorridors-v147";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -205,10 +205,13 @@ const PRECACHE = [
   "/js/play/space/context.js",
   "/js/play/space/destiny-grades.js",
   "/js/play/space/device.js",
+  "/js/play/space/dreadnaught-ship.js",
   "/js/play/space/earth.js",
   "/js/play/space/glare.js",
   "/js/play/space/jupiter.js",
   "/js/play/space/kepler.js",
+  "/js/play/space/leviathan-shape.js",
+  "/js/play/space/leviathan-ship.js",
   "/js/play/space/levels.js",
   "/js/play/space/map-plan.js",
   "/js/play/space/maps.js",

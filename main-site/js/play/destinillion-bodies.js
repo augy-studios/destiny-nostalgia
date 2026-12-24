@@ -7,8 +7,8 @@
 // images/destinillion/space/CREDITS.md and the credits files beside it). Nessus and
 // Kepler, which nobody has photographed, are rebuilt from Destiny's own pictures,
 // with Bungie named in the credits. The Reef's rocks and light are our own work,
-// beside asteroids measured by NASA. Nothing models a Bungie ship or
-// structure: the Dreadnaught and Leviathan stops are natural scenery.
+// beside asteroids measured by NASA. The Dreadnaught and the
+// Leviathan are built from scratch in code after Destiny's pictures, with no game file.
 //
 // Every world is built about one unit in radius, centred at the origin. The
 // journey scene scales and places the returned group. Directions follow the
