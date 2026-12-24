@@ -14,6 +14,7 @@
 //   Hexahedron     how every side went, and the hits on the Centurions
 //   Shuro Chi      how every floor went
 //   Warpriest      the same
+//   Iatros         how every round went, the white cubes held and the fours missed
 //   Fishing        the fish of one trip
 //
 // A card is { title, big, line, chart, boxes }: the game's name, the large
@@ -457,6 +458,38 @@ function shuroChiCard(summary, state, turnName) {
   };
 }
 
+// Iatros: how every round went, the white cubes held, the fours missed and whether he fell.
+function iatrosCard(summary, state, turnName) {
+  let cubes = 0;
+  let misses = 0;
+  const rounds = summary.breakdown.turns.map((turn, round) => {
+    const result = state.results[round];
+    let outcome = "Not played";
+    if (result !== null && result !== undefined) {
+      cubes += result.cubes;
+      misses += result.misses;
+      outcome = "Out of time";
+      if (result.outcome === "won") {
+        outcome = "Opened up";
+      }
+    }
+    return { outcome, isCleared: outcome === "Opened up", base: turn.base, milliseconds: turn.ms };
+  });
+  let ending = "Got away";
+  if (state.health === 0) {
+    ending = "Down";
+  }
+  return {
+    line: scoreLine(summary, rounds.length, turnName),
+    chart: { kind: "rounds", rounds, turnName: capitalised(turnName) },
+    boxes: [
+      { label: "Iatros", value: ending },
+      { label: "White cubes", value: String(cubes), of: rounds.length * 3 },
+      { label: "Missed fours", value: String(misses) },
+    ],
+  };
+}
+
 // The card of a kept score. game is the finished game played through again,
 // as { state, path, log }, or null for a Destinillion flight, whose log is all
 // in its summary. Null for a game no card is made for.
@@ -496,6 +529,8 @@ export function scoreCard(definition, summary, game) {
   } else if (baseId === "warpriest") {
     // Its results have the same outcome and base points as Verity's.
     card = verityCard(summary, game.state, definition.turnName);
+  } else if (baseId === "iatros") {
+    card = iatrosCard(summary, game.state, definition.turnName);
   }
   if (card === null) {
     return null;

@@ -199,13 +199,24 @@ await check("Shuro Chi: a cleared floor, a wipe and one never played", () => {
   assertWholeSvg(pictureSvg(card, ""));
 });
 
+await check("Iatros: how every round went, the cubes, the missed fours and whether he fell", () => {
+  const won = { outcome: "won", reason: null, base: 1500, cubes: 3, misses: 1 };
+  const results = [won, { ...won, outcome: "lost", reason: "sand", base: 300, cubes: 1, misses: 4 }, won];
+  const turns = results.map((result) => { return { base: result.base, ms: 90000 }; });
+  const card = scoreCard(getGame("iatros"), { score: 3300, breakdown: { turns, durationMs: 270000 } }, { state: { results, health: 0 } });
+  assert.equal(card.title, "Iatros");
+  assert.deepEqual(card.chart.rounds.map((round) => { return round.outcome; }), ["Opened up", "Out of time", "Opened up"]);
+  assert.deepEqual(card.boxes.map((box) => { return box.value; }), ["Down", "7", "6"]);
+  assertWholeSvg(pictureSvg(card, ""));
+});
+
 await check("every game that can be shared has a card of its own", () => {
   for (const definition of listGames()) {
     let family = definition.id;
     if (definition.variantOf) {
       family = definition.variantOf;
     }
-    const known = ["flavour-text", "flavour-text-armour", "soundtrack", "close-up", "timeline", "destinillion", "destinillion-unlimited", "oracles", "verity", "macrocosm", "the-vault", "crypt-security", "solve-the-riddle", "hexahedron", "shuro-chi", "warpriest"];
+    const known = ["flavour-text", "flavour-text-armour", "soundtrack", "close-up", "timeline", "destinillion", "destinillion-unlimited", "oracles", "verity", "macrocosm", "the-vault", "crypt-security", "solve-the-riddle", "hexahedron", "shuro-chi", "warpriest", "iatros"];
     assert.ok(known.includes(family), `${definition.id} needs a card in score-cards.js`);
   }
 });

@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v144";
+const VERSION = "destinycorridors-v145";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -117,6 +117,7 @@ const PRECACHE = [
   "/css/hexahedron.css",
   "/css/shuro-chi.css",
   "/css/warpriest.css",
+  "/css/iatros.css",
   "/css/fishing.css",
   "/css/fishing-scene.css",
 
@@ -358,6 +359,29 @@ const PRECACHE = [
   "/js/play/warpriest-scene-surfaces.js",
   "/js/play/warpriest-scene.js",
   "/js/play/warpriest.js",
+  "/js/games/iatros-beat.js",
+  "/js/games/iatros-bots.js",
+  "/js/games/iatros-ops.js",
+  "/js/games/iatros-rules.js",
+  "/js/games/iatros-score.js",
+  "/js/games/iatros-state.js",
+  "/js/games/iatros-view.js",
+  "/js/games/iatros.js",
+  "/js/play/iatros-jobs.js",
+  "/js/play/iatros-lag.js",
+  "/js/play/iatros-pulse.js",
+  "/js/play/iatros-scene-build.js",
+  "/js/play/iatros-scene-cave.js",
+  "/js/play/iatros-scene-figures.js",
+  "/js/play/iatros-scene-glow.js",
+  "/js/play/iatros-scene-light.js",
+  "/js/play/iatros-scene-machine.js",
+  "/js/play/iatros-scene-paint.js",
+  "/js/play/iatros-scene-shade.js",
+  "/js/play/iatros-scene-solids.js",
+  "/js/play/iatros-scene.js",
+  "/js/play/iatros-words.js",
+  "/js/play/iatros.js",
   "/js/play/coop-core.js",
   "/js/fishing/activity.js",
   "/js/fishing/fish-data.js",
@@ -554,6 +578,7 @@ const PRECACHE = [
   "/images/games/hexahedron.webp",
   "/images/games/shuro-chi.webp",
   "/images/games/warpriest.webp",
+  "/images/games/iatros.webp",
   "/images/soundtrack/beyond-light.webp",
   "/images/soundtrack/curse-of-osiris-warmind.webp",
   "/images/soundtrack/destiny-2.webp",
@@ -778,6 +803,22 @@ const PRECACHE = [
   "/sounds/shuro-chi/tick.mp3",
   "/sounds/shuro-chi/wipe.mp3",
   "/sounds/shuro-chi/wrong.mp3",
+  "/sounds/iatros/alarm.mp3",
+  "/sounds/iatros/buff.mp3",
+  "/sounds/iatros/closed.mp3",
+  "/sounds/iatros/crystal.mp3",
+  "/sounds/iatros/cube.mp3",
+  "/sounds/iatros/formed.mp3",
+  "/sounds/iatros/jump.mp3",
+  "/sounds/iatros/lost.mp3",
+  "/sounds/iatros/poured.mp3",
+  "/sounds/iatros/refused.mp3",
+  "/sounds/iatros/shot.mp3",
+  "/sounds/iatros/slam.mp3",
+  "/sounds/iatros/take.mp3",
+  "/sounds/iatros/tick.mp3",
+  "/sounds/iatros/won.mp3",
+  "/sounds/iatros/wrong.mp3",
 ];
 
 // The 3D games' files, kept in the JOURNEY cache: the Three.js build,

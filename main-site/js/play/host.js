@@ -148,6 +148,10 @@ const PLAY_MODULES = {
   warpriest: () => {
     return import("./warpriest.js");
   },
+  // Iatros, from The Desert Perpetual.
+  iatros: () => {
+    return import("./iatros.js");
+  },
 };
 
 // Whether a game has a play screen of its own.
