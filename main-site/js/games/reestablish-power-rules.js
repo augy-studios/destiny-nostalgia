@@ -19,7 +19,7 @@
 
 import { runBotStep, settleOnCircuit } from "./reestablish-power-bots.js";
 import {
-  arrive, blowUp, bringMinotaur, cloneState, dryPool, endTime, isLive, MAX_ACTION_TIME_MILLISECONDS, moveSwarm, performAction, runOut,
+  arrive, blowUp, bringMinotaur, cloneState, dryPool, isLive, MAX_ACTION_TIME_MILLISECONDS, moveSwarm, performAction, runOut,
   shutNode,
 } from "./reestablish-power-ops.js";
 
@@ -29,7 +29,7 @@ const ACTION_KEYS = { go: [], w: [], bot: ["h"], walk: ["a"], shoot: ["n"], pool
 // Everything that is still to come in a live game, as { time, kind, index }. At the same
 // moment the first in the list goes first.
 function dueItems(state) {
-  const items = [{ time: state.endsAt, kind: "end", index: 0 }];
+  const items = [];
   state.walks.forEach((walk, index) => {
     if (walk !== null) {
       items.push({ time: walk.at, kind: "arrive", index });
@@ -66,19 +66,18 @@ function dueItems(state) {
   return items;
 }
 
-// The next thing due in a live game.
+// The next thing due in a live game, or null: nothing has to happen while somebody alone stands still.
 function nextDue(state) {
   return dueItems(state).reduce((best, item) => {
-    if (item.time < best.time) {
+    if (best === null || item.time < best.time) {
       return item;
     }
     return best;
-  });
+  }, null);
 }
 
 // What to do with each kind of due thing: a function of (state, index, time).
 const DUE_WORK = {
-  end: (state, index, time) => { endTime(state, time); },
   arrive,
   expired: runOut,
   shut: shutNode,
@@ -102,7 +101,7 @@ export function advanceTo(state, time) {
   const copy = cloneState(state);
   while (isLive(copy)) {
     const due = nextDue(copy);
-    if (due.time > target) {
+    if (due === null || due.time > target) {
       break;
     }
     DUE_WORK[due.kind](copy, due.index, due.time);
@@ -164,8 +163,7 @@ export function apply(state, action) {
 }
 
 // The move the play page should make by itself at `time` (it asks about every
-// 200 ms), or null: "w" when a bot has finished a circuit or the time is up. It never starts
-// the game.
+// 200 ms), or null: "w" when a bot has finished a circuit. It never starts the game.
 export function autoAction(state, time) {
   if (time < state.t || !isLive(state)) {
     return null;

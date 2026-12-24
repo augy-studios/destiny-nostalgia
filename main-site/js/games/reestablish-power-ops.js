@@ -27,8 +27,8 @@
 // A finished circuit brings Supplicants that    | How many, how fast, where from, and that their
 // chase you and blow up                         | blast only knocks you down for a moment. Whoever
 //                                               | set off half a second before it gets away
-// With all four done every foe is gone and the  | 30 minutes for the whole town. The dungeon
-// hatch opens                                   | has no time limit here
+// With all four done every foe is gone and the  |
+// hatch opens. There is no time limit           |
 // Goblins, Harpies and Cyclopes all over town   | Left out of the rules; the room may show them
 // Up to three players                           | Up to four seats, one for each circuit
 //
@@ -39,9 +39,9 @@
 //   humans     seats played by people; the other seats of a party are bots
 //   t          the last time the state was brought up to
 //   phase      "intro" | "town" | "done"
-//   endsAt     when the time for the town is over
+//   startedAt  when the town woke up, or null before that
 //   round      how many circuits have been finished in this game
-//   results    per round null | { outcome "won"|"lost", circuit, base, secondsLeft, isInOneGo,
+//   results    per round null | { outcome (always "won"), circuit, base, secondsLeft, isInOneGo,
 //              wrongs, slips, timePoints };
 //              in the order they were finished. base gets its timePoints when the last circuit is
 //              done, and they're the same for each circuit
@@ -94,8 +94,8 @@ export const DAZED_MILLISECONDS = 1800;
 export const SHOT_MILLISECONDS = 250;
 export const NODE_SHOT_MILLISECONDS = 450;
 export const POOL_STEP_MILLISECONDS = 400;
-export const TOWN_MILLISECONDS = 1800000;
-export const MAX_ACTION_TIME_MILLISECONDS = 7200000;
+// Only there to turn away a nonsense stamp: a day. The game itself has no time limit.
+export const MAX_ACTION_TIME_MILLISECONDS = 86400000;
 
 // How many circuits a short game has to do; the seed picks which of the others are lit already.
 const SHORT_CIRCUITS = 2;
@@ -334,7 +334,7 @@ export function setup(seed, context, random) {
     }).slice(0, humanCount),
     t: 0,
     phase: "intro",
-    endsAt: null,
+    startedAt: null,
     round: 0,
     results: filled(CIRCUIT_COUNT - litCircuits.length, null),
     circuits,
@@ -379,7 +379,7 @@ function drawMinotaurSpot(state, lastSpot) {
 // The start: the first Minotaur stands somewhere ahead of you. A party gets a second one.
 function wakeTown(state, time) {
   state.phase = "town";
-  state.endsAt = time + TOWN_MILLISECONDS;
+  state.startedAt = time;
   let count = 1;
   if (state.fixed.isParty) {
     count = 2;
@@ -398,7 +398,6 @@ function wakeTown(state, time) {
 function quietTown(state) {
   const { seatCount } = state.fixed;
   state.phase = "done";
-  state.endsAt = null;
   state.open = [];
   state.minotaurs = [];
   state.pools = [];
@@ -408,16 +407,6 @@ function quietTown(state) {
   state.botAt = filled(seatCount, null);
 }
 
-// Time is up: the circuits that aren't done are lost.
-export function endTime(state, time) {
-  noteEvent(state, "late", 0, time);
-  for (let round = state.round; round < state.results.length; round += 1) {
-    state.results[round] = { outcome: "lost", circuit: null, base: 0, secondsLeft: 0, isInOneGo: false, wrongs: 0, slips: 0, timePoints: 0 };
-  }
-  state.round = state.results.length;
-  quietTown(state);
-}
-
 // ---------------------------------------------------------------------------
 // Nodes
 // ---------------------------------------------------------------------------
@@ -425,7 +414,7 @@ export function endTime(state, time) {
 // The hatch is open: every circuit gets the points for the time of the whole run.
 function addTimePoints(state, time) {
   const count = state.results.length;
-  const taken = time - (state.endsAt - TOWN_MILLISECONDS);
+  const taken = time - state.startedAt;
   const over = Math.max(0, taken - count * QUICK_CIRCUIT_MILLISECONDS);
   const longest = count * (SLOW_CIRCUIT_MILLISECONDS - QUICK_CIRCUIT_MILLISECONDS);
   const timePoints = Math.floor((TIME_POINTS * Math.max(0, longest - over)) / longest);

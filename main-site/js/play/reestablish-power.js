@@ -22,7 +22,7 @@ import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { autoAction, CIRCUITS, SPOTS, viewFor } from "../games/reestablish-power.js";
 import { nextSpot } from "../games/reestablish-power-map.js";
-import { NODE_SHOT_MILLISECONDS, POOL_STEP_MILLISECONDS, SHOT_MILLISECONDS, TOWN_MILLISECONDS } from "../games/reestablish-power-ops.js";
+import { NODE_SHOT_MILLISECONDS, POOL_STEP_MILLISECONDS, SHOT_MILLISECONDS } from "../games/reestablish-power-ops.js";
 import { badgeHtml, MAP_HEIGHT, MAP_PLACES, mapHtml, MAP_WIDTH } from "./reestablish-power-art.js";
 import { roomDetail } from "./room-detail.js";
 import { rulesSectionsHtml } from "./rules-html.js";
@@ -54,8 +54,6 @@ const TICKING_SECONDS = 5;
 const SPOKEN_SECONDS = [15, 8, 3];
 // A node you shot is heard this long after the shot.
 const POWERED_AFTER_SHOT_MILLISECONDS = 60;
-// The clock of the whole run counts up, and turns into a warning for its last minutes.
-const LATE_MILLISECONDS = 120000;
 // How much a message matters. A smaller one never takes the place of a bigger one.
 const RANKS = { small: 0, news: 1, danger: 2 };
 // Quick taps at the end of the game must not land on the button that takes their place.
@@ -274,7 +272,7 @@ function screenHtml() {
     <div class="rp-bar panel">
       <div class="rp-charge" data-charge-box>${badgeHtml()}<span class="rp-charge-words"><span class="rp-charge-name">Arctrician</span><b data-charge></b></span><span class="rp-charge-note" data-charge-note></span></div>
       <div class="rp-count"><span class="rp-bar-label">Circuits</span> <b data-count></b></div>
-      <div class="rp-clock" data-timer-box><span class="rp-bar-label" data-timer-label>Time</span> <b data-timer></b></div>
+      <div class="rp-clock" data-timer-box><span class="rp-bar-label">Time</span> <b data-timer></b></div>
     </div>
     <ul class="rp-circuits" data-circuits aria-label="The four circuits"></ul>
     <div class="rp-play">
@@ -1031,9 +1029,6 @@ export function play(element, run, { over, done }) {
     if (event.kind === "hatch") {
       return { text: "All Arc node circuits completed! The hatch is opening.", sound: "hatch", rank: RANKS.danger };
     }
-    if (event.kind === "late") {
-      return { text: "Time's up! You keep everything you scored.", rank: RANKS.danger };
-    }
     return null;
   }
 
@@ -1161,21 +1156,13 @@ export function play(element, run, { over, done }) {
     }).length;
     setText(find("[data-count]"), `${doneCount} of ${view.circuits.length}`);
     const timerBox = find("[data-timer-box]");
-    timerBox.hidden = !isPlaying();
-    if (!isPlaying()) {
+    // A party's host on an older page doesn't send when the town woke up.
+    timerBox.hidden = !isPlaying() || !Number.isFinite(view.startedAt);
+    if (timerBox.hidden) {
       return;
     }
-    const townLeft = view.endsAt - nowTime();
-    const isLate = townLeft < LATE_MILLISECONDS;
-    let label = "Time";
-    let shownSeconds = Math.floor((TOWN_MILLISECONDS - townLeft) / 1000);
-    if (isLate) {
-      label = "Time left";
-      shownSeconds = Math.ceil(townLeft / 1000);
-    }
-    setText(find("[data-timer-label]"), label);
-    setText(find("[data-timer]"), clockText(shownSeconds));
-    timerBox.classList.toggle("is-low", isLate);
+    // It only counts up: there is no time limit.
+    setText(find("[data-timer]"), clockText(Math.floor((nowTime() - view.startedAt) / 1000)));
   }
 
   // The four circuits: a dot for every node, filled once it has power.
@@ -1568,14 +1555,8 @@ export function play(element, run, { over, done }) {
         oneChargeCount += 1;
       }
     }
-    let title = "That's time";
-    let text = "The town stays dark for now. You keep everything you scored.";
-    if (view.isWon) {
-      title = "The hatch is open!";
-      text = "All four circuits have their power back. Lovely work, Guardian!";
-    }
-    setText(find("[data-rest-title]"), title);
-    setText(find("[data-rest-text]"), text);
+    setText(find("[data-rest-title]"), "The hatch is open!");
+    setText(find("[data-rest-text]"), "All four circuits have their power back. Lovely work, Guardian!");
     setHtml(find("[data-rest-tally]"), `<li><span>Circuits lit</span><b>${litCount} of ${view.rounds}</b></li><li><span>Done on one charge</span><b>${oneChargeCount}</b></li><li><span>Shot too early</span><b>${wrongs}</b></li><li><span>Blasts</span><b>${slips}</b></li><li><span>Points</span><b>${points.toLocaleString("en-GB")}</b></li>`);
   }
 

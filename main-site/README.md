@@ -513,7 +513,8 @@ Id `reestablish-power`, seed code `RP`. The first encounter of Spire of the Watc
 six Arc nodes, in any order. Co-op for up to 4, with bots in empty seats.
 
 - A Minotaur leaves a pool of light, which gives Arctrician for 30 seconds. Every node powered in order adds five.
-  A node shot too early shuts again. What has power keeps it.
+  A node shot too early shuts again. What has power keeps it. There's no time limit: the clock only counts up, and
+  a quick run scores more.
 - What's from the dungeon and what's our own choice is at the top of `js/games/reestablish-power-ops.js`. The places,
   the nodes and the ways of the cables are in `js/games/reestablish-power-map.js`. The screen draws only `viewFor`.
 - The screen is `js/play/reestablish-power.js` with `css/reestablish-power.css`, and its map is drawn in

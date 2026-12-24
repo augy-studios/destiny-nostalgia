@@ -115,7 +115,7 @@ const reestablishPower = {
   title: "Reestablish Power",
   blurb: "Follow the cables through a Mars town and shoot the nodes before your charge runs out.",
   art: "/images/games/reestablish-power.webp",
-  rulesVersion: 1,
+  rulesVersion: 2,
   turnTargetMilliseconds: 0,
   flatScoring: true,
   minTurnMilliseconds: 0,

@@ -4,7 +4,7 @@
 // player has seen the whole party knows, as if they talked to each other.
 //
 // Shape of a view (a screen should ignore fields it does not know):
-//   v, you, t, isParty, isShort, phase "intro"|"town"|"done", endsAt,
+//   v, you, t, isParty, isShort, phase "intro"|"town"|"done", startedAt (null before the start),
 //   round (circuits finished in this game), rounds (how many it takes),
 //   spot (the place you stand; on a walk the one you have left), about (what you see there),
 //   ways [{ spot, name, milliseconds }]: where you can go in one step (from `spot`, or from the next
@@ -38,7 +38,7 @@
 //          they're 0 until the hatch opens, and then part of base,
 //   isWon (at the end)
 // Kinds of event: "pool" (a Minotaur fell), "minotaur", "charged", "expired", "powered", "opened",
-// "shut", "complete", "hatch", "supplicants", "cleared", "blast", "ready" (a bot's call), "late".
+// "shut", "complete", "hatch", "supplicants", "cleared", "blast", "ready" (a bot's call).
 
 import { adviceFor } from "./reestablish-power-bots.js";
 import { CIRCUITS, neighboursOf, NODES, SPOTS, travelTime } from "./reestablish-power-map.js";
@@ -245,7 +245,7 @@ export function viewFor(state, seat, time) {
     isParty: now.fixed.isParty,
     isShort: now.fixed.isShort,
     phase: now.phase,
-    endsAt: now.endsAt,
+    startedAt: now.startedAt,
     round: now.round,
     rounds: now.results.length,
     spot: now.spots[seat],
@@ -282,8 +282,6 @@ export function viewFor(state, seat, time) {
     readyAt: Math.max(now.freeAt[seat], now.dazedUntil[seat]),
     hint: hintFor(now, seat),
     results: now.results,
-    isWon: now.phase === "done" && now.results.every((result) => {
-      return result.outcome === "won";
-    }),
+    isWon: now.phase === "done",
   };
 }

@@ -17,7 +17,7 @@ import {
 } from "../main-site/js/games/reestablish-power-map.js";
 import {
   CHARGE_MILLISECONDS, cloneState, DAZED_MILLISECONDS, ESCAPE_MILLISECONDS, MINOTAUR_BACK_MILLISECONDS, MINOTAUR_SPOTS, MOST_CHARGE_MILLISECONDS, NODE_CHARGE_MILLISECONDS, OPEN_MILLISECONDS,
-  POOL_MILLISECONDS, SOLO_MINOTAUR_HITS, SWARM_FUSE_MILLISECONDS, SWARM_SPOTS, TEAM_MINOTAUR_HITS, TOWN_MILLISECONDS,
+  POOL_MILLISECONDS, SOLO_MINOTAUR_HITS, SWARM_FUSE_MILLISECONDS, SWARM_SPOTS, TEAM_MINOTAUR_HITS,
 } from "../main-site/js/games/reestablish-power-ops.js";
 import reestablishPower, {
   advanceTo, autoAction, checkStampedLog, CIRCUITS, describeAction, HINT_CODES, neighboursOf, NODES, SPOTS, travelTime, viewFor,
@@ -54,6 +54,8 @@ function copyOf(value) {
 // ---------------------------------------------------------------------------
 // A game on a fake clock, and players
 // ---------------------------------------------------------------------------
+
+const HOUR_MILLISECONDS = 3600000;
 
 // A game on a fake clock. `context` is {} alone, or a party's context.
 function makeTable(seedNumber, context) {
@@ -216,7 +218,11 @@ function hintPlayer(view, isStraight = false) {
 
 // Plays a whole run with a player, thinking `pause` ms before each move (less between shots).
 function playWith(player, seedNumber, pause = 0, context = {}) {
-  const table = started(seedNumber, context);
+  return playOut(started(seedNumber, context), player, pause);
+}
+
+// Plays a started run on to its end.
+function playOut(table, player, pause = 0) {
   let freeSince = 0;
   while (!table.session.over) {
     const view = table.view();
@@ -528,18 +534,27 @@ check("moves and views never change the state they are given", () => {
   assert.equal(JSON.stringify(state), before);
 });
 
-check("doing nothing ends at the time limit with 0 points, and is cheap to work out", () => {
+check("there is no time limit: doing nothing goes on, and the circuits still count hours later", () => {
   const table = started(3);
   const begun = Date.now();
-  table.wait(TOWN_MILLISECONDS - 1);
+  table.wait(3 * HOUR_MILLISECONDS, 60000);
   assert.equal(table.session.over, false);
-  table.wait(1);
-  assert.equal(table.session.over, true);
-  assert.deepEqual(outcomes(table), ["lost", "lost", "lost", "lost"]);
-  assert.equal(table.session.localResult().score, 0);
-  assert.equal(table.view().isWon, false);
-  assert.equal(table.view().hint, null);
+  assert.equal(table.view().phase, "town");
+  assert.equal(table.view().startedAt, 0);
+  assert.equal(table.session.log.length, 1, "standing still writes nothing down");
   assert.ok(Date.now() - begun < 2000);
+  playOut(table, (view) => { return viewPlayer(view, [TOP_LEFT, BOTTOM_LEFT, TOP_RIGHT, BOTTOM_RIGHT]); });
+  assert.equal(table.session.over, true);
+  assert.deepEqual(outcomes(table), ALL_WON);
+  assert.equal(table.view().isWon, true);
+  assert.equal(table.view().hint, null);
+  for (const result of table.session.state.results) {
+    assert.equal(result.timePoints, 0, "a slow run only misses the points for its time");
+    assert.ok(result.base > 0);
+  }
+  const judged = judge(reestablishPower, table.seed, {}, table.session.log, table.box.now);
+  assert.equal(judged.result.score, table.session.localResult().score, "the server takes it");
+  checkReestablishPowerRun(reestablishPower, judged.traceResult);
   const { state } = started(3, party("Ana")).session;
   const start = Date.now();
   advanceTo(state, 600000);
@@ -954,7 +969,7 @@ check("bots finish the town around one, two or three people who do nothing, on e
   for (const names of [["Ana"], ["Ana", "Ben"], ["Ana", "Ben", "Cal"]]) {
     for (let number = 0; number < 40; number += 1) {
       const table = started(number, party(...names));
-      table.wait(TOWN_MILLISECONDS, 1000);
+      table.wait(HOUR_MILLISECONDS / 2, 1000);
       assert.deepEqual(outcomes(table), ALL_WON, `${names.length} people, seed ${number}`);
       assert.ok(table.box.now > 60000);
     }
@@ -1085,7 +1100,7 @@ check("a person who leaves gets a bot, the last one can't, and the log replays t
   assert.equal(table.act({ k: "bot", h: 0 }), false);
   assert.equal(table.view().seats[1].isHuman, false);
   assert.equal(table.act({ k: "walk", a: STREET }, 1), false);
-  table.wait(TOWN_MILLISECONDS, 1000);
+  table.wait(HOUR_MILLISECONDS / 2, 1000);
   assert.deepEqual(outcomes(table), ALL_WON);
   const replayed = evaluate(reestablishPower, table.seed, context, table.session.log, { isStrict: true });
   assert.deepEqual(lastOf(replayed.traceResult.path).state, table.session.state);
