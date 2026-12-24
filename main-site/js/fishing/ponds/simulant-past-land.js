@@ -1,13 +1,15 @@
-// Fishing: the dunes, the Vex ruins and the shore painted for the Simulant Past, and
+// Fishing: the dunes and the shore painted for the Simulant Past, and
 // what the ground underfoot is made of (see ponds/simulant-past.js).
 //
 // Everything over the water is in the places of the drawing described in
 // simulant-past-sky.js.
 
-import { drawLine, fillShape, finishPicture, openPicture, paintSoftly, waterDepthAt } from "../scene-paintings.js";
+import { drawLine, finishPicture, openPicture, paintSoftly, waterDepthAt } from "../scene-paintings.js";
 import { noiseAt, stepBetween } from "../scene-rock-paint.js";
 import { smoothStep } from "../scene-terrain.js";
 import { SHOT, VEIL_COLOUR, blend, inkOf, warmBySun } from "./simulant-past-sky.js";
+import { addRuins, addTemple } from "./simulant-past-ruins.js";
+import { addRock } from "./simulant-past-stone.js";
 import { addReeds, addSpike, addStalk, addTrees, addTuft } from "./simulant-past-trees.js";
 
 /* ------------------------------------------------------------------ */
@@ -21,10 +23,26 @@ const DUNES = [
   [[-1900, 712], [-600, 706], [0, 728], [420, 724], [640, 742], [800, 716], [960, 700], [1100, 692], [1300, 700], [1520, 716], [1700, 712], [3500, 716]],
 ];
 
-// The colour of the dunes at a place, with how much of it there is.
-function duneAt(tile, across, down) {
+// Lays the smaller crests that run across a dune over its `colour`: each is sharp along its
+// top, with its near side in the shade, and they come and go. They lie closer together
+// further out.
+function rippleOver(tile, across, down, front, colour) {
+  const far = Math.max(8, down - 598);
+  const warp = 3.6 * noiseAt(tile, across * 0.2 + front * 60, down * 0.3 + 15) + 0.12 * noiseAt(tile, across * 1.1, down + 40);
+  const place = 1.5 * Math.log(far / 8) + warp + across * 0.0011;
+  const under = place - Math.floor(place);
+  // The crest is about as wide as three of the drawing's points, or it would show as steps.
+  const crest = Math.min(0.3, 5.5 / far);
+  const strength = smoothStep(0.42, 0.68, noiseAt(tile, across * 0.3 + front * 33 + 9, down * 0.45 + 120));
+  const shaded = blend(colour, [122, 84, 88], 0.62 * strength * Math.exp(-under * 3) * smoothStep(0, crest, under) * smoothStep(1, 0.7, under));
+  return blend(shaded, [255, 216, 164], 0.45 * strength * smoothStep(0.66, 1 - crest * 0.5, under) * smoothStep(1, 1 - crest * 0.5, under));
+}
+
+// The colour of the dunes at a place, with how much of it there is. `foot` is how far
+// down they go there.
+function duneAt(tile, across, down, foot) {
   // Nothing below the shore: the lake is there.
-  if (down > shoreFootAt(across) - 3) {
+  if (down > foot) {
     return [150, 106, 80, 0];
   }
   let front = -1;
@@ -42,11 +60,12 @@ function duneAt(tile, across, down) {
   }
   // Sand on the slopes, golden grass where it lies flatter.
   const slope = noiseAt(tile, across * 0.34 + down * 0.5 + front * 40, down * 1.1);
-  const light = Math.min(1, Math.max(0, 0.55 + (slope - noiseAt(tile, across * 0.34 + 5 + down * 0.5 + front * 40, down * 1.1 + 5)) * 5));
+  const light = Math.min(1, Math.max(0, 0.62 + (slope - noiseAt(tile, across * 0.34 + 5 + down * 0.5 + front * 40, down * 1.1 + 5)) * 2.4));
   let colour = blend([146, 104, 92], [228, 170, 124], light);
   const grass = noiseAt(tile, across * 0.5 + 12 + front * 90, down * 2.3 + 50);
   const gold = blend([198, 146, 72], [240, 196, 112], noiseAt(tile, across * 2.6, down * 5));
   colour = blend(colour, gold, (0.25 + 0.3 * front) * smoothStep(0.34, 0.62, grass));
+  colour = rippleOver(tile, across, down, front, colour);
   // The sun catches every crest; hollows are plum.
   colour = blend(colour, [255, 222, 176], 0.8 * Math.exp(-depth / 3.2));
   colour = blend(colour, [112, 90, 112], 0.42 * smoothStep(0.44, 0.24, slope) * smoothStep(4, 18, depth));
@@ -55,139 +74,75 @@ function duneAt(tile, across, down) {
   return [colour[0], colour[1], colour[2], 255 * smoothStep(0, 2, depth)];
 }
 
-/* ------------------------------------------------------------------ */
-/* Ruins                                                                */
-/* ------------------------------------------------------------------ */
-
-// A long low block of Vex stone: its front, the light on its top edge, joints, and specks
-// of light.
-function addBlock(pen, random, left, top, right, foot, colour) {
-  const shade = pen.createLinearGradient(0, top, 0, foot);
-  shade.addColorStop(0, inkOf(blend(colour, [236, 220, 226], 0.16), 1));
-  shade.addColorStop(1, inkOf(blend(colour, [78, 74, 104], 0.34), 1));
-  pen.fillStyle = shade;
-  pen.fillRect(left, top, right - left, foot - top);
-  pen.fillStyle = inkOf(blend(colour, [255, 236, 224], 0.55), 0.9);
-  pen.fillRect(left, top, right - left, 1.8);
-  let across = left + 8 + random() * 26;
-  while (across < right - 4) {
-    pen.fillStyle = "rgba(60, 54, 80, " + (0.2 + random() * 0.3).toFixed(2) + ")";
-    pen.fillRect(across, top + 2, 0.9, foot - top - 2);
-    across += 14 + random() * 44;
-  }
-  for (let worn = 0; worn < ((right - left) * (foot - top)) / 70; worn += 1) {
-    let ink = "rgba(66, 58, 86, " + (random() * 0.2).toFixed(3) + ")";
-    if (random() < 0.4) {
-      ink = "rgba(246, 236, 244, " + (random() * 0.18).toFixed(3) + ")";
-    }
-    pen.fillStyle = ink;
-    pen.fillRect(left + random() * (right - left - 6), top + 2 + random() * (foot - top - 4), 3 + random() * 9, 1.5 + random() * 4);
-  }
-  for (let speck = 0; speck < (right - left) / 16; speck += 1) {
-    pen.fillStyle = "rgba(236, 246, 255, " + (0.3 + random() * 0.5).toFixed(2) + ")";
-    pen.fillRect(left + random() * (right - left), top + 4 + random() * (foot - top - 5), 1.2, 1.2);
-  }
-}
-
-// The low stepped building under the great cylinder.
-function addTemple(pen, random) {
-  const far = [160, 158, 186];
-  const near = [134, 136, 166];
-  for (const block of [[64, 570, 102, 585], [118, 566, 171, 585], [266, 573, 306, 585], [314, 565, 381, 585], [-130, 572, -60, 585], [-300, 568, -190, 585]]) {
-    addBlock(pen, random, block[0], block[1], block[2], block[3], far);
-  }
-  addBlock(pen, random, -390, 584, 427, 613, [166, 164, 190]);
-  // The dark hall under its roof, with a teal glow inside.
-  addBlock(pen, random, -300, 613, 366, 664, [104, 108, 146]);
-  const glow = pen.createRadialGradient(152, 644, 4, 152, 644, 46);
-  glow.addColorStop(0, "rgba(150, 226, 232, 0.9)");
-  glow.addColorStop(1, "rgba(90, 170, 190, 0)");
-  pen.fillStyle = glow;
-  pen.fillRect(100, 616, 104, 52);
-  addBlock(pen, random, -420, 650, 160, 674, [150, 150, 178]);
-  addBlock(pen, random, 300, 642, 458, 676, near);
-  addBlock(pen, random, 366, 668, 516, 700, near);
-  // The steps up to it.
-  for (let step = 0; step < 9; step += 1) {
-    pen.fillStyle = inkOf(blend([160, 160, 188], [112, 114, 148], step / 9), 1);
-    pen.fillRect(232 - step * 3, 668 + step * 4, 142 + step * 7, 2.4);
-    pen.fillStyle = "rgba(92, 92, 128, 1)";
-    pen.fillRect(232 - step * 3, 670.4 + step * 4, 142 + step * 7, 1.7);
-  }
-  addBlock(pen, random, -460, 682, 292, 716, [142, 142, 172]);
-}
-
-// The stone steps and blocks among the dunes on the right, and the pits' dark walls.
-function addRuins(pen, random) {
-  const stone = [156, 146, 156];
-  addBlock(pen, random, 676, 620, 786, 640, [190, 160, 160]);
-  addBlock(pen, random, 706, 608, 754, 622, [196, 158, 152]);
-  addBlock(pen, random, 798, 616, 846, 636, [176, 146, 146]);
-  addBlock(pen, random, 806, 608, 838, 618, [184, 142, 134]);
-  addBlock(pen, random, 756, 638, 847, 680, stone);
-  addBlock(pen, random, 847, 638, 945, 672, [138, 128, 140]);
-  // A pit in the sand under the middle cylinder, and one on the right.
-  fillShape(pen, [[432, 722], [560, 702], [676, 716], [736, 706], [806, 698], [824, 704], [784, 728], [700, 742], [560, 748], [450, 744]], "rgb(112, 108, 128)");
-  drawLine(pen, [[432, 722], [560, 702], [676, 716], [736, 706], [806, 698], [824, 704]], 2.2, "rgba(236, 182, 130, 1)");
-  fillShape(pen, [[1286, 684], [1340, 672], [1410, 668], [1520, 676], [1604, 690], [1560, 700], [1500, 702], [1380, 706], [1320, 694]], "rgb(102, 102, 122)");
-  drawLine(pen, [[1286, 684], [1340, 672], [1410, 668], [1520, 676], [1604, 690]], 2, "rgba(214, 170, 132, 1)");
-  for (let crack = 0; crack < 120; crack += 1) {
-    let across = 440 + random() * 360;
-    let down = 712;
-    if (crack % 2 === 0) {
-      across = 1310 + random() * 260;
-      down = 686;
-    }
-    pen.fillStyle = "rgba(70, 68, 92, " + (random() * 0.4).toFixed(2) + ")";
-    pen.fillRect(across, down + random() * 18, 1 + random() * 6, 2 + random() * 7);
-  }
-  // White lines of light on a block in the pit.
-  addBlock(pen, random, 440, 722, 540, 748, [146, 142, 160]);
-  drawLine(pen, [[460, 746], [460, 730], [482, 730], [482, 746]], 1.6, "rgba(242, 250, 255, 0.95)");
-  // Dark smooth rocks in the sand.
-  for (const rock of [[1194, 688, 44, 28], [1152, 657, 20, 13], [1246, 690, 14, 13], [1054, 682, 13, 9], [76, 748, 62, 34], [430, 750, 30, 14], [1204, 702, 34, 8], [1760, 680, 40, 20], [-160, 720, 60, 24]]) {
-    const [across, foot, half, tall] = rock;
-    fillShape(pen, [[across - half, foot], [across - half * 0.8, foot - tall * 0.5], [across - half * 0.3, foot - tall * 0.92], [across + half * 0.1, foot - tall], [across + half * 0.6, foot - tall * 0.6], [across + half, foot]], "rgb(74, 68, 88)");
-    fillShape(pen, [[across - half * 0.8, foot - tall * 0.5], [across - half * 0.3, foot - tall * 0.92], [across + half * 0.1, foot - tall], [across - half * 0.2, foot - tall * 0.66]], "rgba(166, 138, 142, 0.8)");
-  }
+// How far down the land with the ruins and trees on it goes at a place. It stands further
+// out than the shore, which passes before it as the player moves along the bank, so it
+// ends above the shore's foot some way to both sides too.
+function landFootAt(across) {
+  return Math.min(shoreFootAt(across - 230), shoreFootAt(across), shoreFootAt(across + 230)) - 7;
 }
 
 // The dunes alone, coarse and wide: they go on past both ends of the picture under this
 // one, for a wide window.
 export function paintWideDunes(tile, scale, step) {
-  const picture = openPicture(-1900, 600, 3500, 960, scale);
+  const picture = openPicture(-2700, 600, 4500, 960, scale);
   const soft = paintSoftly(picture, step, (across, down) => {
-    return duneAt(tile, across, down);
+    return duneAt(tile, across, down, shoreFootAt(across) - 7);
   });
   picture.pen.imageSmoothingEnabled = true;
-  picture.pen.drawImage(soft, -1900, 600, 5400, 360);
+  picture.pen.drawImage(soft, -2700, 600, 7200, 360);
   warmBySun(picture, 0.72, 480);
   return finishPicture(picture, 0, VEIL_COLOUR);
 }
 
 // The land behind the lake, with its ruins and trees, from the horizon down to behind the
 // shore. `step` is how coarse its soft colours are.
-export function paintDunes(random, tile, scale, step) {
+export function paintDunes(random, grime, scale, step) {
+  const { tile } = grime;
   const picture = openPicture(-1300, 420, 2760, 880, scale);
   const { pen } = picture;
   const soft = paintSoftly({ left: -1300, top: 600, right: 2760, bottom: 880 }, step, (across, down) => {
-    return duneAt(tile, across, down);
+    return duneAt(tile, across, down, landFootAt(across));
   });
   pen.imageSmoothingEnabled = true;
   pen.drawImage(soft, -1300, 600, 4060, 280);
-  addTemple(pen, random);
-  addRuins(pen, random);
-  addTrees(pen, random);
+  // Nothing on the land may hang over the far edge of the lake.
+  pen.save();
+  pen.beginPath();
+  pen.moveTo(-1300, 420);
+  pen.lineTo(2760, 420);
+  for (let across = 2760; across >= -1300; across -= 20) {
+    pen.lineTo(across, landFootAt(across));
+  }
+  pen.closePath();
+  pen.clip();
+  addTrees(pen, random, tile, scale, true);
+  addTemple(pen, random, grime);
+  addRuins(pen, random, grime);
+  addTrees(pen, random, tile, scale, false);
+  pen.restore();
   // Drifts of pink among the grass, and tufts of it.
   for (let drift = 0; drift < 11; drift += 1) {
     const middle = -1200 + random() * 3900;
     const level = 690 + random() * 36;
     for (let spike = 0; spike < 16; spike += 1) {
-      addSpike(pen, random, middle + (random() - 0.5) * 120, level + random() * 8, 6 + random() * 7, 0.2);
+      const across = middle + (random() - 0.5) * 120;
+      const down = level + random() * 8;
+      // None on the walls of the building.
+      if (across > -480 && across < 520 && down < 720) {
+        continue;
+      }
+      addSpike(pen, random, across, down, 6 + random() * 7, 0.2);
     }
   }
   for (let tuft = 0; tuft < 260; tuft += 1) {
-    addTuft(pen, random, -1300 + random() * 4060, 676 + random() * 80, 3 + random() * 5);
+    const across = -1300 + random() * 4060;
+    const down = 676 + random() * 80;
+    const tall = 3 + random() * 5;
+    // None on the walls, in the pit or out on the lake.
+    if ((across > -480 && across < 520 && down < 720) || (across > 1284 && across < 1606 && down < 708) || down > landFootAt(across)) {
+      continue;
+    }
+    addTuft(pen, random, across, down, tall);
   }
   warmBySun(picture, 0.72, 480);
   return finishPicture(picture, 60, VEIL_COLOUR);
@@ -230,7 +185,8 @@ function shoreAt(tile, across, down) {
   const share = (down - ridge) / Math.max(4, foot - ridge);
   // Rills run down its face.
   const rill = noiseAt(tile, across * 1.9 + down * 0.8, share * 16 + 30) * 0.55 + noiseAt(tile, across * 0.6 + down * 0.4 + 90, share * 9) * 0.45;
-  const lit = Math.min(1, Math.max(0, 0.5 + (rill - 0.5) * 2.2));
+  const lumps = noiseAt(tile, across * 1.4 + 60, down * 2.2) * 0.6 + noiseAt(tile, across * 4.6, down * 6 + 30) * 0.4;
+  const lit = Math.min(1, Math.max(0, 0.5 + (rill - 0.5) * 0.9 + (lumps - 0.5) * 1.7));
   let colour = blend([94, 64, 58], [176, 122, 88], lit);
   colour = blend(colour, [232, 180, 126], 0.85 * Math.exp(-share * 7) * (0.5 + lit * 0.5));
   // Patches of grass and grey mud on it.
@@ -244,7 +200,8 @@ function shoreAt(tile, across, down) {
 
 // The shore from `left` to `right` across the drawing, with what grows on it. `fade` lets
 // its ends melt into a wider, coarser picture of the same shore behind it.
-export function paintShore(random, tile, left, right, scale, step, fade) {
+export function paintShore(random, grime, left, right, scale, step, fade) {
+  const { tile } = grime;
   const top = 530;
   let bottom = 0;
   for (const across of [left, right, 840]) {
@@ -291,9 +248,7 @@ export function paintShore(random, tile, left, right, scale, step, fade) {
     }
   }
   if (left < 1500 && right > 1700) {
-    const foot = shoreFootAt(1620);
-    fillShape(pen, [[1520, foot], [1552, foot - 13], [1584, foot - 17], [1600, foot - 26], [1618, foot - 24], [1660, foot - 13], [1712, foot - 5], [1730, foot]], "rgb(40, 34, 42)");
-    fillShape(pen, [[1584, foot - 17], [1600, foot - 26], [1618, foot - 24], [1640, foot - 17], [1610, foot - 14]], "rgba(128, 104, 104, 0.8)");
+    addRock(pen, random, tile, [1625, shoreFootAt(1625), 104, 27], [[34, 28, 38], [62, 52, 62], [150, 122, 124]], [[92, 66, 60], [130, 92, 76]]);
   }
   warmBySun(picture, 0.34, 420);
   return finishPicture(picture, fade, "150, 106, 80");

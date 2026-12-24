@@ -7,7 +7,7 @@
 // left bank under a wall of leaning concrete slabs.
 //
 // The banks, the posts, the near rocks and the plants are solid shapes. The rest
-// is painted (forgotten-shore-parts.js) on sheets that stand at their own depths.
+// is painted (forgotten-shore-parts.js and its fellows) on sheets that stand at their own depths.
 // Colours are written as they should look on the screen (scene-paintings.js).
 
 import { seededRandom } from "../fish-models.js";
@@ -17,7 +17,10 @@ import { countFor } from "../scene-parts.js";
 import { joinGeometries } from "../scene-plants.js";
 import { makeNoiseTile, stepBetween } from "../scene-rock-paint.js";
 import { WATER_LEVEL, smoothStep } from "../scene-terrain.js";
-import { PLANT_KINDS, paintBeachedShip, paintFarWrecks, paintPlants, paintSand, paintSandstone, paintSeaHaze, paintSky, paintWall, placeInShot } from "./forgotten-shore-parts.js";
+import { PLANT_KINDS, paintPlants, paintSand, paintSandstone, paintSeaHaze, paintSky, placeInShot } from "./forgotten-shore-parts.js";
+import { paintWall } from "./forgotten-shore-quay.js";
+import { paintBeachedShip } from "./forgotten-shore-ship.js";
+import { paintFarWrecks } from "./forgotten-shore-wrecks.js";
 
 /* ------------------------------------------------------------------ */
 /* Numbers                                                              */
@@ -69,13 +72,12 @@ function addFarPictures(THREE, context, day, tile) {
   if (painted.quality !== quality) {
     // They have their own chances, so that everything else lands in the same place
     // whether or not they are painted on this visit.
-    const chance = seededRandom(settings.seed + 5);
     painted.pictures = [
       paintSky(tile, countFor(quality, 0.45, 0.35, 0.22)),
       paintSeaHaze(countFor(quality, 0.25, 0.25, 0.2)),
-      paintFarWrecks(chance, countFor(quality, 1.2, 0.85, 0.5), tile),
-      paintBeachedShip(chance, countFor(quality, 1.4, 1, 0.55), tile),
-      paintWall(chance, countFor(quality, 1.1, 0.8, 0.45), tile),
+      paintFarWrecks(seededRandom(settings.seed + 5), countFor(quality, 1.7, 1, 0.55), tile),
+      paintBeachedShip(seededRandom(settings.seed + 6), countFor(quality, 1.4, 1, 0.55), tile),
+      paintWall(seededRandom(settings.seed + 7), countFor(quality, 1.1, 0.8, 0.45), tile),
     ];
     painted.quality = quality;
   }

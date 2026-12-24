@@ -10,7 +10,7 @@ export const boundlessHorizonLook = {
     toneMapping: "aces", exposure: 1.15,
     sunDirection: [0.46, 0.62, 0.5], sunColour: "#fff0cc", sunIntensity: 2.9,
     hemisphereSky: "#b4c8b8", hemisphereGround: "#4a4c30", hemisphereIntensity: 1.35,
-    zenith: "#0a2426", horizon: "#235448", hazeColour: "#2f7460", hazeFalloff: 7.0,
+    zenith: "#16282a", horizon: "#2b5449", hazeColour: "#2f7460", hazeFalloff: 7.0,
     glowColour: "#cfe8b0", glowStrength: 0.35, sunDisc: 0,
     cloudLit: "#2f5a50", cloudShade: "#123430", cumulus: 0.3, cirrus: 0.2, cloudCoverage: 0.4,
     fogColour: "#2f6e5c", fogDensity: 0.006, landmarkHaze: 0.5,

@@ -5,7 +5,7 @@
 // golden dunes into the low sun, with the horizon 606 down it. Colours are written as
 // they should look on the screen (see scene-paintings.js).
 
-import { drawLine, fillShape, finishPicture, openPicture, paintSoftly } from "../scene-paintings.js";
+import { drawLine, finishPicture, openPicture, paintSoftly } from "../scene-paintings.js";
 import { noiseAt, stepBetween } from "../scene-rock-paint.js";
 import { smoothStep } from "../scene-terrain.js";
 
@@ -206,21 +206,31 @@ export function addStars(pen, random, count) {
   }
 }
 
-// One tiny flat-topped tree far out on the plain.
-function addFarTree(pen, random, across, foot, tall, colour) {
-  drawLine(pen, [[across, foot], [across + tall * 0.08, foot - tall * 0.8]], tall * 0.13, colour);
-  drawLine(pen, [[across, foot - tall * 0.4], [across - tall * 0.5, foot - tall * 0.82]], tall * 0.06, colour);
+// One tiny flat-topped tree far out on the plain: a bent stem that forks, and three
+// ragged shelves.
+function addFarTree(pen, random, chance, across, foot, tall, colour) {
+  drawLine(pen, [[across, foot], [across + tall * 0.05, foot - tall * 0.4], [across + tall * 0.12, foot - tall * 0.8]], tall * 0.11, colour);
+  drawLine(pen, [[across, foot - tall * 0.3], [across - tall * 0.22, foot - tall * 0.62], [across - tall * 0.5, foot - tall * 0.82]], tall * 0.06, colour);
   for (let plate = 0; plate < 3; plate += 1) {
     const middle = across + (random() - 0.5) * tall * 0.9;
     const half = tall * (0.5 + random() * 0.6);
     const high = foot - tall * (0.8 + plate * 0.12);
-    fillShape(pen, [[middle - half, high], [middle - half * 0.6, high - tall * 0.07], [middle + half * 0.7, high - tall * 0.08], [middle + half, high], [middle + half * 0.3, high + tall * 0.07], [middle - half * 0.4, high + tall * 0.06]], colour);
+    for (let bit = 0; bit < 16; bit += 1) {
+      const share = chance() + chance() - 1;
+      const long = half * (0.1 + chance() * 0.24);
+      const level = high + (chance() - 0.6) * tall * 0.13 * (1 - Math.abs(share));
+      pen.fillStyle = colour;
+      pen.beginPath();
+      pen.ellipse(middle + share * half, level, long, tall * (0.02 + chance() * 0.045), (chance() - 0.5) * 0.16, 0, Math.PI * 2);
+      pen.fill();
+    }
   }
 }
 
 // The far plain: lavender hills, mist, and dunes going off to the horizon with tiny
-// trees on them. `scale` is how many canvas points one of the drawing's is.
-export function paintPlain(random, tile, scale) {
+// trees on them. `scale` is how many canvas points one of the drawing's is; `chance` gives
+// the random numbers for the trees' ragged leaves.
+export function paintPlain(random, chance, tile, scale) {
   const picture = openPicture(-1900, 520, 3500, 740, scale);
   const { pen } = picture;
   const step = 2.4 / Math.max(0.6, scale);
@@ -229,14 +239,14 @@ export function paintPlain(random, tile, scale) {
     // Two rows of hills behind the plain; taller ones far to the sides.
     const aside = smoothStep(700, 1700, Math.abs(across - 800));
     const far = 598 - (noiseAt(tile, across * 0.16 + 40, 10) - 0.36) * (26 + 78 * aside);
-    const closer = 606 - (noiseAt(tile, across * 0.3 + 150, 60) - 0.42) * (18 + 40 * aside);
+    const closer = 606 - (noiseAt(tile, across * 0.3 + 150, 60) - 0.42) * (24 + 40 * aside) - (noiseAt(tile, across * 1.3 + 20, 140) - 0.4) * 7;
     if (down < far) {
       return [236, 204, 190, 0];
     }
     let colour = blend([176, 178, 212], [252, 226, 204], near);
-    if (down > closer) {
-      colour = blend(blend([150, 148, 184], [246, 208, 178], near), [198, 176, 190], smoothStep(closer, closer + 16, down));
-    }
+    // Its top is soft, or its long level parts would show as steps.
+    const hill = blend(blend([158, 156, 190], [246, 208, 178], near), [198, 176, 190], smoothStep(closer, closer + 13, down));
+    colour = blend(colour, hill, smoothStep(closer - 2, closer + 4, down));
     if (down > 607) {
       // The plain: long flat streaks, gold and pink, warmer as it comes nearer.
       const streak = noiseAt(tile, across * 0.12 + 8, down * 2.6) * 0.6 + noiseAt(tile, across * 0.5, down * 5 + 90) * 0.4;
@@ -254,9 +264,10 @@ export function paintPlain(random, tile, scale) {
   pen.drawImage(soft, picture.left, picture.top, picture.right - picture.left, picture.bottom - picture.top);
   for (let tree = 0; tree < 60; tree += 1) {
     const across = -1850 + random() * 5300;
-    const foot = 611 + random() * random() * 26;
-    const near = Math.exp(-Math.pow((across - 780) / 420, 2));
-    addFarTree(pen, random, across, foot, 8 + (foot - 606) * 0.9, inkOf(blend([172, 124, 152], [248, 206, 176], near), 0.75));
+    const near = random() * random();
+    const foot = 611 + near * 13;
+    const glare = Math.exp(-Math.pow((across - 780) / 420, 2));
+    addFarTree(pen, random, chance, across, foot, 12.5 + near * 23, inkOf(blend([172, 124, 152], [248, 206, 176], glare), 0.75));
   }
   return finishPicture(picture, 0, VEIL_COLOUR);
 }

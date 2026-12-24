@@ -6,9 +6,9 @@
 // star on its rim, sinks behind bleached white cliffs.
 //
 // The marble underfoot is solid. Everything over the water is painted
-// (valley-eternity-parts.js) on sheets that stand at their own depths, and the same
-// pictures, upside down, are what the lake mirrors. Colours are written as they
-// should look on the screen (scene-paintings.js).
+// (valley-eternity-parts.js, valley-eternity-ruins.js) on sheets that stand at their
+// own depths, and the same pictures, upside down, are what the lake mirrors. Colours
+// are written as they should look on the screen (scene-paintings.js).
 //
 // The lake runs up a beach that is hidden under the marble (scene-shore.js), so the
 // marble ends in a raised step the waves stay behind, and its two ends (where that
@@ -20,7 +20,8 @@ import { stonePiece } from "../scene-banks.js";
 import { addPicture, addShorePicture, makeDay, makeLevelShot, makeShownMaterial, textureFrom } from "../scene-paintings.js";
 import { addMirror, paintMirror } from "../scene-mirror.js";
 import { makeNoiseTile } from "../scene-rock-paint.js";
-import { SHOT, makeStones, paintBeam, paintBoulder, paintFarShore, paintFarWalls, paintMarble, paintPlanet, paintRuins, paintSky, shoreDepthAt, shoreFootAt } from "./valley-eternity-parts.js";
+import { SHOT, makeStones, paintBoulder, paintFarShore, paintFarWalls, paintMarble, paintPlanet, paintSky, shoreDepthAt, shoreFootAt } from "./valley-eternity-parts.js";
+import { paintBeam, paintDisc, paintRuins } from "./valley-eternity-ruins.js";
 
 /* ------------------------------------------------------------------ */
 /* Numbers                                                              */
@@ -63,12 +64,13 @@ function addFarPictures(THREE, context, day) {
     { picture: paintSky(random, countFor(quality, 4, 5, 8)), depth: 330, haze: 0.9, isSolid: true },
     { picture: paintPlanet(countFor(quality, 1.6, 1.2, 0.8)), depth: 320, haze: 0.75 },
     { picture: paintFarWalls(tile, stones, share), depth: 120, haze: 0.5 },
-    { picture: paintRuins(random, countFor(quality, 2, 1.5, 0.9)), depth: 58, haze: 0.26 },
+    { picture: paintRuins(random, tile, stones, countFor(quality, 2.2, 1.5, 0.9)), depth: 58, haze: 0.26 },
     { picture: paintBoulder(random, tile, stones, share), depth: 34, haze: 0.16 },
     { picture: paintFarShore(random, tile, stones, share), depth: 48, haze: 0.18, footAt: shoreFootAt },
-    { picture: paintBeam(random, countFor(quality, 2, 1.5, 1)), depth: 40, haze: 0.1 },
+    { picture: paintDisc(tile, countFor(quality, 2.2, 1.6, 1)), depth: 58, haze: 0.2 },
+    { picture: paintBeam(random, tile, stones, countFor(quality, 2.2, 1.6, 1)), depth: 40, haze: 0.1 },
   ];
-  const orders = [-19, -18, 1.1, 1.15, 1.2, 1.25, 1.3];
+  const orders = [-19, -18, 1.1, 1.15, 1.2, 1.25, 1.27, 1.3];
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index];
     const map = textureFrom(THREE, row.picture.canvas, false, countFor(quality, 4, 2, 1));

@@ -2,8 +2,8 @@
 //
 // Everything past the lake is painted here on canvases, in the places of a
 // drawing 1920 wide and 1080 high: the view across the lake, with the horizon
-// 440 down it. The wreck, the tower and the blocks are written down in the places
-// of two closer drawings (IN_WRECK and IN_TOWER turn those into the big one).
+// 440 down it. The wreck, the tower, the beam and their blocks are in
+// valley-eternity-ruins.js.
 // Colours are written as they should look on the screen (see scene-paintings.js).
 
 import { drawLine, fillShape, finishPicture, openPicture, paintSoftly, waterDepthAt } from "../scene-paintings.js";
@@ -18,20 +18,16 @@ import { smoothStep } from "../scene-terrain.js";
 // its points is, one metre out (see makeLevelShot() in scene-paintings.js).
 export const SHOT = { middle: 960, seaLine: 440, pointShare: 0.001113 };
 
-// The two closer drawings: [across, down, scale] of each in the big one.
-const IN_WRECK = [780, 203.6, 0.26];
-const IN_TOWER = [598.2, 203.4, 0.21];
-
 // The planet: its middle and its radius.
 const PLANET = { across: 930, down: 290, radius: 162 };
 // The star, on the planet's rim.
 const STAR = { across: 818, down: 173 };
 
 // The colour of the blue haze, under the edges of every picture.
-const VEIL_COLOUR = "110, 158, 205";
+export const VEIL_COLOUR = "110, 158, 205";
 
 // Goes from one colour ([red, green, blue]) to another.
-function blend(from, to, share) {
+export function blend(from, to, share) {
   return [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share, from[2] + (to[2] - from[2]) * share];
 }
 
@@ -152,7 +148,7 @@ export function paintPlanet(scale) {
 const STONE = [[46, 92, 146], [96, 146, 194], [150, 190, 220], [198, 222, 237], [236, 246, 251]];
 
 // The stone's colour, `light` lit (0 to 1).
-function stoneColour(light) {
+export function stoneColour(light) {
   const place = Math.min(0.9999, Math.max(0, light)) * (STONE.length - 1);
   const index = Math.floor(place);
   return blend(STONE[index], STONE[index + 1], place - index);
@@ -171,7 +167,7 @@ export function makeStones(random) {
 // Works out which stone a point (in stones) lies on, into `found`: how far it is
 // from the crack round it (`edge`), where on the stone it is (`aside`, `below`,
 // from the middle), and the stone's own two random numbers (`tone`, `lean`).
-function findStone(stones, across, down, found) {
+export function findStone(stones, across, down, found) {
   const column = Math.floor(across);
   const row = Math.floor(down);
   let nearest = 9;
@@ -205,7 +201,7 @@ const small = { edge: 0, aside: 0, below: 0, tone: 0, lean: 0 };
 // How light the bleached rock is at a point (0 to 1): great rounded stones, each
 // made of smaller ones, lit from the upper left, with cracks between them. `wide`
 // and `tall` are the size of the great ones.
-function rockLight(tile, stones, across, down, wide, tall) {
+export function rockLight(tile, stones, across, down, wide, tall) {
   // Every edge wanders, by the same number of points whatever the stones' size.
   const bend = noiseAt(tile, across * 0.62, down * 0.45 + 31) - 0.5;
   const curl = noiseAt(tile, across * 0.55 + 97, down * 0.6 + 11) - 0.5;
@@ -357,12 +353,20 @@ export function paintFarWalls(tile, stones, scale) {
   return finishPicture(picture, 0, VEIL_COLOUR);
 }
 
+// The top of the white beach on the left.
+const BEACH_TOP = [[-1150, 440], [-600, 428], [-200, 424], [120, 420], [280, 404], [390, 392], [440, 398], [500, 424], [560, 452], [612, 478], [640, 560]];
+
+// The same, with the wander that paintWalls() gives a wall that is half `rough`.
+function beachTopAt(tile, across) {
+  return stepBetween(BEACH_TOP, across) + 0.5 * ((noiseAt(tile, across * 1.3, 60) - 0.5) * 16 + (noiseAt(tile, across * 4.7, 90) - 0.5) * 7);
+}
+
 // The cliff-sized boulder on the left, with rubble and a white beach at its foot.
 export function paintBoulder(random, tile, stones, scale) {
   const picture = openPicture(-1150, -170, 640, 560, scale);
   const edge = [[-170, 446], [-110, 470], [-70, 486], [-20, 494], [40, 506], [90, 514], [132, 513], [200, 494], [262, 479], [330, 462], [380, 432], [420, 400], [560, 300]];
   paintWalls(picture, scale, tile, stones, [
-    { top: [[-1150, 440], [-600, 428], [-200, 424], [120, 420], [280, 404], [390, 392], [440, 398], [500, 424], [560, 452], [612, 478], [640, 560]], wide: 80, tall: 26, calm: 0, rough: 0.5, dust: 1, describe: (across, below, place) => {
+    { top: BEACH_TOP, wide: 80, tall: 26, calm: 0, rough: 0.5, dust: 1, describe: (across, below, place) => {
       place.light = 0.02 - 0.24 * smoothStep(24, 90, below);
       place.snow = 0.86;
       place.haze = 0;
@@ -382,7 +386,11 @@ export function paintBoulder(random, tile, stones, scale) {
   for (let down = -170; down <= 392; down += 3) {
     cut.push([stepBetween(edge, down) + (noiseAt(tile, 40, down * 1.6) - 0.5) * 16 + (noiseAt(tile, 90, down * 5) - 0.5) * 6, down]);
   }
-  cut.push([700, 392]);
+  // Lower down the beach stands before it, so there the cut runs along the beach's top.
+  for (let across = 425; across < 640; across += 2) {
+    cut.push([across, beachTopAt(tile, across) - 0.4]);
+  }
+  cut.push([700, 560]);
   fillShape(pen, cut, "#000000");
   pen.restore();
   // Rubble where it meets the beach.
@@ -390,189 +398,35 @@ export function paintBoulder(random, tile, stones, scale) {
     const across = -700 + 1190 * Math.pow(random(), 0.45);
     const away = random() * random();
     const base = stepBetween([[-1150, 440], [120, 424], [390, 396], [500, 428]], across) - 3 + away * 46;
-    paintPebble(pen, random, across, base, (1.5 + random() * random() * 12) * (1 - 0.6 * away));
+    paintPebble(pen, random, across, base, (1.2 + random() * random() * random() * 11) * (1 - 0.6 * away));
   }
   return finishPicture(picture, 0, VEIL_COLOUR);
 }
 
-// A broken stone standing on `foot`: a shaded shape with a lit top.
-function paintPebble(pen, random, across, foot, size) {
-  const lean = (random() - 0.5) * size * 0.7;
-  const shade = stoneColour(0.2 + random() * 0.3);
-  const lit = stoneColour(0.68 + random() * 0.28);
-  fillShape(pen, [[across - size, foot], [across - size * 0.8, foot - size * 0.6], [across + lean, foot - size * 1.1], [across + size * 0.85, foot - size * 0.5], [across + size, foot]], "rgb(" + shade.map(Math.round).join(",") + ")");
-  fillShape(pen, [[across - size * 0.8, foot - size * 0.6], [across + lean, foot - size * 1.1], [across + size * 0.85, foot - size * 0.5], [across + size * 0.1, foot - size * 0.42]], "rgb(" + lit.map(Math.round).join(",") + ")");
-}
-
-/* ------------------------------------------------------------------ */
-/* What was built here                                                  */
-/* ------------------------------------------------------------------ */
-
-// Fills one flat face of worn marble or metal: from `colours[0]` at `from` to
-// `colours[1]` at `to`, scuffed and blotched, with the points `corners`.
-function paintFace(pen, random, corners, from, to, colours) {
-  const shade = pen.createLinearGradient(from[0], from[1], to[0], to[1]);
-  shade.addColorStop(0, colours[0]);
-  shade.addColorStop(1, colours[1]);
-  fillShape(pen, corners, shade);
-  let left = 9999;
-  let right = -9999;
-  let top = 9999;
-  let bottom = -9999;
-  for (const corner of corners) {
-    left = Math.min(left, corner[0]);
-    right = Math.max(right, corner[0]);
-    top = Math.min(top, corner[1]);
-    bottom = Math.max(bottom, corner[1]);
+// A broken stone sunk in the dust at `foot`: a lopsided shape in shade, no two alike,
+// with a lit top and a little shade beside it.
+export function paintPebble(pen, random, across, foot, size) {
+  const tall = 0.45 + random() * 0.5;
+  const turn = random() * 0.9;
+  const upper = [];
+  for (let step = 0; step <= 5; step += 1) {
+    const angle = Math.PI * (step + (random() - 0.5) * 0.7) / 5;
+    const away = 0.78 + random() * 0.34;
+    upper.push([across - Math.cos(angle) * size * away, foot - Math.max(0, Math.sin(angle)) * size * away * tall]);
   }
-  pen.save();
-  pen.clip();
-  const marks = Math.min(260, Math.round(((right - left) * (bottom - top)) / 260));
-  for (let mark = 0; mark < marks; mark += 1) {
-    const across = left + random() * (right - left);
-    const down = top + random() * (bottom - top);
-    const long = 5 + random() * 26;
-    const lean = (random() - 0.5) * 1.6;
-    let colour = "rgba(20, 52, 104, ";
-    if (random() < 0.4) {
-      colour = "rgba(236, 247, 255, ";
-    }
-    drawLine(pen, [[across, down], [across + long * 0.6, down + long * lean], [across + long, down + long * lean * 1.5 + (random() - 0.5) * 9]], 0.9 + random() * 2.8, colour + (0.04 + random() * 0.16) + ")");
-  }
-  pen.restore();
-}
-
-// Moves the pen into one of the closer drawings.
-function enter(pen, drawing) {
-  pen.save();
-  pen.translate(drawing[0], drawing[1]);
-  pen.scale(drawing[2], drawing[2]);
-}
-
-// A small gold ball.
-function paintBall(pen, across, down, radius) {
-  const shade = pen.createRadialGradient(across - radius * 0.35, down - radius * 0.45, radius * 0.1, across, down, radius);
-  shade.addColorStop(0, "#c9bd92");
-  shade.addColorStop(0.45, "#857c5c");
-  shade.addColorStop(1, "#2f3f56");
-  pen.fillStyle = shade;
-  pen.beginPath();
-  pen.arc(across, down, radius, 0, Math.PI * 2);
-  pen.fill();
-}
-
-// The leaning grey tower with its hood and slots, and the tilted block beside it.
-function paintTower(pen, random) {
-  enter(pen, IN_TOWER);
-  const mist = "#6d9fd0";
-  paintFace(pen, random, [[75, 92], [235, 32], [268, 52], [205, 420], [190, 560], [250, 1090], [-40, 1090], [0, 600]], [0, 60], [0, 1060], ["#6ea3c6", mist]);
-  paintFace(pen, random, [[268, 52], [497, 135], [440, 600], [345, 1090], [250, 1090], [175, 620], [200, 430], [262, 100]], [0, 100], [0, 1060], ["#78a9cc", "#78a9d6"]);
-  paintFace(pen, random, [[430, 160], [497, 135], [445, 560], [350, 1050], [418, 560]], [0, 130], [0, 1000], ["#5080b6", "#6a9ccf"]);
-  const hood = pen.createLinearGradient(0, 60, 0, 230);
-  hood.addColorStop(0, "#28508e");
-  hood.addColorStop(0.55, "#3f6dab");
-  hood.addColorStop(1, "rgba(90, 140, 190, 0)");
-  fillShape(pen, [[268, 52], [497, 135], [430, 165], [425, 215], [250, 190], [258, 118]], hood);
-  drawLine(pen, [[75, 92], [235, 32], [268, 52], [497, 135]], 4, "rgba(206, 228, 242, 0.8)");
-  fillShape(pen, [[327, 172], [335, 172], [327, 415], [318, 412]], "#2f5fa2");
-  fillShape(pen, [[305, 415], [340, 418], [328, 1040], [286, 1010]], "#3b6db0");
-  fillShape(pen, [[150, 438], [162, 438], [184, 800], [158, 860]], "#3e70b0");
-  for (let streak = 0; streak < 60; streak += 1) {
-    const across = 70 + random() * 390;
-    const from = 150 + random() * 500;
-    drawLine(pen, [[across, from], [across - from * 0.06 - 8, from + 60 + random() * 240]], 1.5 + random() * 7, "rgba(40, 84, 146, " + (0.03 + random() * 0.09) + ")");
-  }
-  // The tilted block, sunk in the rocks.
-  paintFace(pen, random, [[750, 648], [1045, 537], [1030, 715], [930, 735], [755, 725]], [0, 560], [0, 740], ["#6d9cc8", "#7eaed6"]);
-  paintFace(pen, random, [[625, 625], [750, 648], [752, 705], [690, 655], [650, 655]], [0, 620], [0, 700], ["#4a7cb6", "#5e90c4"]);
-  paintFace(pen, random, [[625, 625], [895, 505], [1045, 537], [750, 648]], [640, 620], [1000, 520], ["#9fc2dc", "#c2dbea"]);
-  pen.restore();
-}
-
-// The wreck: two white marble prows leaning up out of a heap of faceted blocks,
-// with orange-gold cables on them, gold posts behind and small gold balls hanging in the air.
-function paintWreck(pen, random) {
-  enter(pen, IN_WRECK);
-  // The four thin posts, fading into the haze at their feet, and the broken disc.
-  for (const post of [[902, 92, 13, 22], [1131, 33, 13, 28], [1468, 25, 13, 27], [1630, 78, 12, 28]]) {
-    const shade = pen.createLinearGradient(0, post[1], 0, 740);
-    shade.addColorStop(0, "#7d8c80");
-    shade.addColorStop(0.5, "#6a8796");
-    shade.addColorStop(1, "rgba(110, 156, 206, 0.35)");
-    fillShape(pen, [[post[0] - post[2], post[1] + 5], [post[0], post[1]], [post[0] + post[2], post[1] + 5], [post[0] + post[3], 740], [post[0] - post[3], 740]], shade);
-    fillShape(pen, [[post[0] + 1, post[1]], [post[0] + post[2], post[1] + 5], [post[0] + post[3], 740], [post[0] + 5, 740]], "rgba(38, 70, 120, 0.3)");
-  }
-  for (const blade of [[[1270, 455], [1310, 415], [1360, 412], [1362, 462]], [[1310, 474], [1400, 492], [1440, 540], [1330, 530]], [[1405, 430], [1436, 470], [1440, 520], [1408, 486]], [[1250, 497], [1272, 530], [1290, 580], [1258, 548]]]) {
-    fillShape(pen, blade, "rgba(56, 104, 168, 0.6)");
-  }
-  // The far bar on the left and the long slab.
-  paintFace(pen, random, [[32, 718], [300, 726], [292, 770], [30, 764]], [30, 0], [300, 0], ["#7ba4cc", "#5c86b4"]);
-  drawLine(pen, [[34, 718], [298, 726]], 5, "#a99f80");
-  // Behind: the middle tower and the rose light round it.
-  paintFace(pen, random, [[940, 664], [1030, 668], [1042, 780], [1010, 856], [884, 850], [930, 760]], [0, 664], [0, 856], ["#8fb0d8", "#9c9cd0"]);
-  paintFace(pen, random, [[1034, 668], [1100, 672], [1101, 720], [1038, 722]], [0, 668], [0, 722], ["#b3cde2", "#8eb0d4"]);
-  // The big prow: its white back, its rose side and its dark-edged tip.
-  paintFace(pen, random, [[700, 570], [1096, 376], [1118, 402], [1085, 424], [828, 606]], [700, 600], [1100, 380], ["#b7d2e6", "#e2eef6"]);
-  paintFace(pen, random, [[828, 604], [1118, 408], [1086, 462], [832, 688], [820, 664]], [1080, 420], [830, 690], ["#7e92c6", "#a99fd0"]);
-  fillShape(pen, [[738, 556], [1096, 374], [1112, 382], [750, 562]], "#c4a87e");
-  fillShape(pen, [[1108, 380], [1168, 376], [1263, 304], [1258, 320], [1176, 394], [1124, 398]], "#2c4c84");
-  paintFace(pen, random, [[1098, 374], [1250, 290], [1268, 291], [1264, 305], [1166, 377], [1110, 381]], [1100, 380], [1260, 290], ["#a9c4dc", "#dbe9f3"]);
-  fillShape(pen, [[1094, 402], [1122, 396], [1118, 424], [1100, 434]], "#213d6c");
-  // The faceted lump it rises from, and the long slab under that.
-  paintFace(pen, random, [[722, 572], [830, 586], [826, 690], [756, 708], [746, 754], [655, 752], [645, 688]], [830, 580], [660, 750], ["#5f8abf", "#86abd4"]);
-  paintFace(pen, random, [[478, 680], [690, 567], [724, 572], [648, 686]], [480, 680], [720, 570], ["#a4c3dd", "#d3e5f0"]);
-  paintFace(pen, random, [[305, 681], [650, 684], [656, 753], [480, 760], [290, 736]], [0, 680], [0, 760], ["#a3c2de", "#84a3cf"]);
-  drawLine(pen, [[305, 681], [480, 681], [650, 684]], 6, "#e6f1f8");
-  paintFace(pen, random, [[480, 758], [656, 752], [746, 753], [600, 852], [520, 842]], [0, 752], [0, 850], ["#9a93c6", "#a69ed0"]);
-  // The fin on its right.
-  paintFace(pen, random, [[758, 706], [880, 710], [992, 717], [990, 734], [880, 744], [744, 758]], [750, 0], [990, 0], ["#6f97c4", "#4a72a8"]);
-  drawLine(pen, [[762, 707], [880, 711], [990, 718]], 5, "#a7b6b0");
-  // The blocks in front.
-  paintFace(pen, random, [[402, 738], [460, 742], [482, 790], [405, 790]], [0, 738], [0, 790], ["#6f9ac2", "#5c88b6"]);
-  paintFace(pen, random, [[260, 784], [505, 790], [530, 852], [300, 846]], [0, 784], [0, 852], ["#bfd7e8", "#8fb3d4"]);
-  paintFace(pen, random, [[550, 757], [650, 768], [706, 852], [590, 854]], [0, 757], [0, 852], ["#a898c8", "#a89cce"]);
-  paintFace(pen, random, [[648, 760], [740, 757], [796, 852], [706, 852]], [0, 757], [0, 852], ["#cbdfec", "#8fb2d4"]);
-  paintFace(pen, random, [[1036, 723], [1155, 720], [1182, 746], [1176, 808], [1062, 808]], [0, 720], [0, 808], ["#bfd7e8", "#8cb0d3"]);
-  paintFace(pen, random, [[1180, 752], [1250, 752], [1338, 820], [1178, 810]], [0, 750], [0, 820], ["#3b6697", "#527fae"]);
-  drawLine(pen, [[1182, 752], [1250, 752]], 6, "#8f835a");
-  // The right prow, pointing back at the first, on its rose foot.
-  paintFace(pen, random, [[1480, 690], [1620, 688], [1640, 724], [1662, 731], [1746, 838], [1580, 838], [1518, 744]], [0, 690], [0, 838], ["#a6c5e0", "#7da3cf"]);
-  drawLine(pen, [[1500, 715], [1638, 721]], 7, "#7d7c6a");
-  paintFace(pen, random, [[1578, 836], [1746, 836], [1748, 862], [1598, 862]], [0, 836], [0, 862], ["#9c93c6", "#a498cc"]);
-  paintFace(pen, random, [[1370, 705], [1480, 692], [1508, 740], [1358, 734]], [0, 692], [0, 740], ["#8fa0cc", "#8a84bc"]);
-  paintFace(pen, random, [[1354, 734], [1508, 739], [1604, 884], [1430, 880], [1394, 792]], [0, 734], [0, 884], ["#6e66a6", "#9a8cc8"]);
-  drawLine(pen, [[1356, 734], [1508, 739]], 6, "#c4cbe2");
-  paintFace(pen, random, [[1272, 538], [1456, 704], [1436, 730], [1300, 600], [1280, 574]], [0, 540], [0, 730], ["#3f69a2", "#6583b6"]);
-  paintFace(pen, random, [[1272, 536], [1302, 529], [1482, 650], [1524, 744], [1456, 706]], [1280, 530], [1500, 730], ["#e0edf5", "#b2cee4"]);
-  // The long block along the front, and the rose corner behind it.
-  paintFace(pen, random, [[972, 834], [1022, 808], [1070, 916], [955, 908]], [0, 808], [0, 916], ["#a8a2d0", "#a08cc8"]);
-  paintFace(pen, random, [[1020, 808], [1400, 823], [1472, 930], [1068, 920]], [0, 808], [0, 930], ["#b4d0e5", "#8db0d4"]);
-  paintFace(pen, random, [[1252, 838], [1400, 826], [1472, 930], [1212, 932]], [1210, 930], [1400, 830], ["#7ca3cc", "#a2c2dd"]);
-  drawLine(pen, [[1022, 808], [1400, 823]], 6, "#e2eef6");
-  paintFace(pen, random, [[1440, 880], [1610, 882], [1616, 918], [1470, 912]], [0, 880], [0, 918], ["#8fb2d2", "#5f8ab8"]);
-  paintFace(pen, random, [[798, 838], [862, 834], [890, 896], [794, 894]], [0, 834], [0, 896], ["#a8c5dc", "#7098c2"]);
-  // The cables.
-  pen.lineCap = "round";
-  pen.lineJoin = "round";
-  const orange = "#cf9254";
-  drawLine(pen, [[906, 458], [950, 462], [984, 480], [1006, 508], [1028, 496], [1042, 450], [1036, 420], [1010, 408]], 7, orange);
-  drawLine(pen, [[1004, 374], [1040, 392], [1090, 388], [1130, 374]], 6, orange);
-  drawLine(pen, [[1336, 592], [1348, 578], [1366, 572]], 6, orange);
-  drawLine(pen, [[1336, 592], [1340, 634], [1380, 668], [1412, 640], [1452, 632]], 6, orange);
-  drawLine(pen, [[1086, 412], [1062, 480], [1052, 540], [1030, 588], [1004, 594], [966, 573]], 6, "#7a5470");
-  drawLine(pen, [[1108, 434], [1150, 456], [1180, 494], [1160, 520], [1110, 510], [1072, 480]], 5, "#5b5f82");
-  drawLine(pen, [[1120, 430], [1146, 470], [1140, 530], [1124, 564]], 6, "#39547f");
-  drawLine(pen, [[1582, 406], [1550, 452], [1470, 520], [1416, 588]], 4, "#5b7396");
-  drawLine(pen, [[1600, 544], [1480, 556], [1330, 556]], 3, "#7f98b4");
-  drawLine(pen, [[1284, 570], [1282, 604], [1300, 590], [1330, 640]], 6, "#31507e");
-  for (const ball of [[360, 642], [413, 642], [471, 645], [1495, 665], [1555, 666], [1615, 667], [1676, 669]]) {
-    paintBall(pen, ball[0], ball[1], 18);
-  }
-  pen.restore();
+  const shade = stoneColour(0.36 + random() * 0.24);
+  const lit = stoneColour(0.7 + random() * 0.24);
+  paintGlow(pen, across + size * 0.4, foot, size * 1.7, size * 0.32, "92, 142, 194", 0.5);
+  fillShape(pen, upper.concat([[across + size * 0.3, foot + size * 0.14], [across - size * 0.5, foot + size * 0.1]]), "rgb(" + shade.map(Math.round).join(",") + ")");
+  // The light falls on its top and its left side.
+  const crease = upper.slice(1, 5).reverse().map((point, index) => {
+    return [point[0] - size * 0.1, point[1] + size * tall * (0.24 + 0.3 * turn + 0.13 * (index % 2))];
+  });
+  fillShape(pen, upper.slice(0, 5).concat(crease), "rgb(" + lit.map(Math.round).join(",") + ")");
 }
 
 // A long soft patch of light or mist.
-function paintGlow(pen, across, down, wide, tall, colour, strength) {
+export function paintGlow(pen, across, down, wide, tall, colour, strength) {
   pen.save();
   pen.translate(across, down);
   pen.scale(wide, tall);
@@ -583,21 +437,6 @@ function paintGlow(pen, across, down, wide, tall, colour, strength) {
   pen.fillStyle = glow;
   pen.fillRect(-1, -1, 2, 2);
   pen.restore();
-}
-
-// Everything that was built here, with the mist it stands in.
-export function paintRuins(random, scale) {
-  const picture = openPicture(560, 190, 1290, 476, scale);
-  const { pen } = picture;
-  paintTower(pen, random);
-  paintGlow(pen, 700, 440, 190, 74, "118, 166, 214", 0.75);
-  paintGlow(pen, 1040, 420, 230, 60, "128, 170, 218", 0.55);
-  paintWreck(pen, random);
-  paintGlow(pen, 930, 422, 86, 30, "170, 152, 214", 0.26);
-  paintGlow(pen, 1050, 426, 74, 28, "176, 150, 212", 0.3);
-  paintGlow(pen, 1170, 420, 86, 36, "170, 150, 214", 0.26);
-  paintGlow(pen, 1000, 452, 330, 20, "168, 204, 234", 0.5);
-  return finishPicture(picture, 40, VEIL_COLOUR);
 }
 
 // How far down the drawing the water meets the far shore, at a place across it.
@@ -658,22 +497,6 @@ export function paintFarShore(random, tile, stones, scale) {
     }
   }
   return finishPicture(picture, 0, VEIL_COLOUR);
-}
-
-// The long square beam out over the water: dark gold along the side you see, with
-// a white marble back edge showing at its end.
-export function paintBeam(random, scale) {
-  const picture = openPicture(620, 380, 1000, 456, scale);
-  const { pen } = picture;
-  enter(pen, IN_WRECK);
-  paintFace(pen, random, [[-552, 717], [-486, 718], [-495, 834], [-564, 832]], [0, 717], [0, 834], ["#6fa3d6", "#3f77b6"]);
-  paintFace(pen, random, [[-486, 718], [-388, 721], [-397, 837], [-495, 834]], [0, 718], [0, 837], ["#5a5238", "#302d22"]);
-  paintFace(pen, random, [[-388, 721], [760, 893], [682, 934], [-397, 837]], [0, 721], [40, 920], ["#17191c", "#29281f"]);
-  drawLine(pen, [[-552, 717], [-388, 721], [760, 893]], 5, "#756c44");
-  drawLine(pen, [[-388, 721], [-397, 837]], 4, "#8d8250");
-  drawLine(pen, [[-495, 834], [-397, 837], [682, 934]], 5, "#4e5a3c");
-  pen.restore();
-  return finishPicture(picture, 0, "40, 60, 80");
 }
 
 /* ------------------------------------------------------------------ */

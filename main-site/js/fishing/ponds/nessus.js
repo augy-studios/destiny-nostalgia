@@ -11,12 +11,13 @@
 // In the rain Vex milk drips from the sky, and in a storm sparks jump between
 // the star, the tower and the slab: the owner's own weather for this pond.
 
-import { WATER_LEVEL, fractalNoise, makeStoneMaterial } from "../scene-terrain.js";
+import { WATER_LEVEL, makeStoneMaterial } from "../scene-terrain.js";
 import { addMist, capFog, countFor, landmarkMaterial } from "../scene-parts.js";
-import { joinGeometries, makeCardMaterial, placeMany, taperedTube } from "../scene-plants.js";
+import { joinGeometries } from "../scene-plants.js";
 import { addSparks } from "../scene-sparks.js";
 import { seededRandom } from "../fish-models.js";
 import { addFishingSet } from "./fishing-set.js";
+import { addFarShore, setShoreWeather } from "./nessus-shore.js";
 import { metalSheets, paintGreyPlanks, paintSheetMetal, paintedTexture as paintedRaftTexture, raftBoards, raftFittings } from "./throne-world-parts.js";
 
 const FULL_TURN = Math.PI * 2;
@@ -247,94 +248,6 @@ function tornSlab(THREE, random, slab) {
   shape.lineTo(points[0][0], points[0][1]);
   const geometry = new THREE.ExtrudeGeometry(shape, { depth: slab.depth, bevelEnabled: true, bevelThickness: slab.bevel, bevelSize: slab.bevel * 0.7, bevelSegments: 1, curveSegments: 1 });
   geometry.translate(0, WATER_LEVEL, slab.front - slab.depth);
-  if (slab.turn !== undefined) {
-    // Turned and leant about its own foot.
-    const matrix = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(slab.turn[0], slab.turn[1], slab.turn[2]));
-    geometry.translate(-slab.pivot[0], -WATER_LEVEL, -slab.front);
-    geometry.applyMatrix4(matrix);
-    geometry.translate(slab.pivot[0], WATER_LEVEL, slab.front);
-  }
-  return geometry;
-}
-
-// A rock with flat broken faces: a ball cut by planes, a little uneven.
-function brokenRock(THREE, random, detail) {
-  const cuts = [];
-  for (let cut = 0; cut < 15; cut += 1) {
-    const facing = new THREE.Vector3(random() * 2 - 1, random() * 1.5 - 0.5, random() * 2 - 1).normalize();
-    cuts.push({ facing, distance: 0.6 + random() * 0.26 });
-  }
-  const seed = Math.floor(random() * 500);
-  const geometry = new THREE.IcosahedronGeometry(1, detail);
-  const position = geometry.getAttribute("position");
-  const point = new THREE.Vector3();
-  for (let index = 0; index < position.count; index += 1) {
-    point.set(position.getX(index), position.getY(index), position.getZ(index)).normalize();
-    let reach = 1;
-    for (const cut of cuts) {
-      const towards = point.dot(cut.facing);
-      if (towards > 0.05) {
-        reach = Math.min(reach, cut.distance / towards);
-      }
-    }
-    reach += (fractalNoise(point.x * 5 + point.y * 3 + 20, point.z * 5 - point.y * 2 + 20, seed, 2) - 0.5) * 0.05;
-    position.setXYZ(index, point.x * reach, point.y * reach, point.z * reach);
-  }
-  geometry.computeVertexNormals();
-  return markStone(THREE, geometry, [1, 1, 1], [60, 0], 0);
-}
-
-// A worn block: { x, y (its foot over the milk), z, width, height, depth, turn }.
-function wornBlock(THREE, random, block) {
-  const half = block.width / 2;
-  const knock = Math.min(block.width, block.height) * 0.09;
-  function wear() {
-    return (random() - 0.5) * knock;
-  }
-  return tornSlab(THREE, random, {
-    outline: [
-      [block.x - half + wear(), block.y, 0], [block.x + half + wear(), block.y, 0], [block.x + half + wear(), block.y + block.height + wear(), 0],
-      [block.x + half * 0.2, block.y + block.height + wear() * 0.5, 0], [block.x - half + wear(), block.y + block.height + wear(), 0],
-    ],
-    depth: block.depth, front: block.z, bevel: Math.min(0.35, block.height * 0.12), turn: [0, block.turn, 0], pivot: [block.x, 0],
-  });
-}
-
-// The round column at the left: two drums, broken away at the top and at the
-// foot on the side we see.
-function columnGeometry(THREE) {
-  const segments = 40;
-  const rows = 34;
-  const positions = [];
-  const indices = [];
-  for (let row = 0; row <= rows; row += 1) {
-    const height = (row / rows) * 40;
-    for (let step = 0; step <= segments; step += 1) {
-      const angle = (step / segments) * FULL_TURN;
-      let radius = 9.4 - height * 0.03;
-      const noise = fractalNoise(Math.cos(angle) * 2.4 + 8, height * 0.22 + Math.sin(angle) * 2.4 + 8, 5, 3);
-      radius += (noise - 0.5) * 0.1;
-      // The joint between the drums.
-      if (Math.abs(height - 23) < 0.9) {
-        radius -= 0.8;
-      }
-      // Broken away below: a ragged edge, higher on the right.
-      const breakHeight = 9.5 + noise * 7 + Math.cos(angle) * 2.2;
-      if (height < breakHeight) {
-        radius *= 0.72;
-      }
-      positions.push(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
-      if (row < rows && step < segments) {
-        const first = row * (segments + 1) + step;
-        const above = first + segments + 1;
-        indices.push(first, above, first + 1, first + 1, above, above + 1);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -403,7 +316,7 @@ function markStone(THREE, geometry, shade, top, moss) {
 /* The far shore                                                        */
 /* ------------------------------------------------------------------ */
 
-// The tower, the block it rests on, the column, the slab and the boulders.
+// The tower and the block it rests on. Returns the canvas of the painted stone.
 function addStonework(THREE, context, random) {
   const { group, quality, wetness, textures } = context;
   let size = 1024;
@@ -422,10 +335,6 @@ function addStonework(THREE, context, random) {
   capFog(pale.material, haze);
   // Brighter than white paint: the stone here all but glows under the green sky.
   pale.material.color.setRGB(1.85, 1.62, 1.74);
-  const rough = makeStoneMaterial(THREE, { map, mossMap: textures.moss, mossAmount: 0.25, mossStart: 0.9, scale: 0.09, strata: 0, wetBand: 0.6, colour: "#ffffff", roughness: 0.9, isLow: quality === "low" }, wetness);
-  addGrime(rough.material);
-  capFog(rough.material, haze);
-  rough.material.color.setRGB(1.12, 1.06, 1.04);
 
   const shapes = [
     // The tower. Its near left corner is torn off along a long ragged edge.
@@ -435,57 +344,23 @@ function addStonework(THREE, context, random) {
     }), [1, 1, 1], [60, 0], 0.4),
     // The narrower block it rests on, set back.
     markStone(THREE, tornSlab(THREE, random, { outline: [[-3, -3, 0], [21, -3, 0], [20.6, 13.4, 0], [-3.4, 13.4, 0.3]], depth: 22, front: -75, bevel: 0.3 }), [0.6, 0.66, 0.62], [13, 0], 0.9),
-    // The leaning slab at the right, with its long crease.
-    markStone(THREE, tornSlab(THREE, random, { outline: [[17.6, -3, 0], [40, -3, 0], [38, 11.6, 0.25], [25.4, 16.4, 0.15], [19.4, 17.6, 0]], depth: 9, front: -50, bevel: 0.5, turn: [-0.1, -0.16, 0.02], pivot: [20, 0] }), [0.4, 0.5, 0.41], [26.2, -0.36], 1),
-    markStone(THREE, tornSlab(THREE, random, { outline: [[35, -3, 0], [66, -3, 0], [63, 11.4, 0.4], [50, 13.6, 0.3], [40.5, 12, 0.2]], depth: 12, front: -47, bevel: 0.5, turn: [-0.05, -0.34, -0.03], pivot: [38, 0] }), [0.44, 0.52, 0.44], [22, -0.17], 1),
-    // A sheet that has slipped down its front: the slanting crease.
-    markStone(THREE, tornSlab(THREE, random, { outline: [[25, -3, 0], [38.4, -3, 0], [37.4, 9.6, 0.2], [28.4, 12, 0.1]], depth: 3, front: -49.3, bevel: 0.35, turn: [-0.12, -0.16, 0.0], pivot: [26, 0] }), [0.68, 0.78, 0.74], [18, -0.22], 0.5),
-    // The rough hump in the gap.
-    markStone(THREE, tornSlab(THREE, random, { outline: [[12.6, -3, 0], [22, -3, 0], [21, 9, 0.9], [17.6, 12.2, 0.8], [14.4, 9.4, 0.9]], depth: 8, front: -60, bevel: 0.7 }), [0.6, 0.66, 0.6], [12, 0], 1),
   ];
-  const column = columnGeometry(THREE);
-  column.rotateY(0.6);
-  column.translate(-47, WATER_LEVEL - 0.5, -52);
-  shapes.push(markStone(THREE, column, [0.44, 0.43, 0.43], [60, 0], 0));
-  // Stepped blocks round the column's foot, and fallen ones by the tower.
-  const blocks = [
-    [-46, -1, -41.6, 9, 4.2, 6, 0.1], [-37.6, -1, -43, 7.4, 3.2, 6, -0.12], [-32, -1, -44.4, 4.6, 2.4, 4, 0.2], [-42, 3, -43.4, 6, 3.2, 5, 0.06], [-36, 2, -45.4, 4, 2.6, 4, -0.2], [-40, 5.8, -45.4, 3.6, 2.4, 3.6, 0.25],
-    [5.6, -1, -51.5, 4.6, 4.6, 5, -0.2], [9.2, -1, -53, 3.6, 5.8, 4, 0.14], [2.2, -1, -53, 4.4, 5.8, 5, 0.1], [12.6, -1, -52, 3.4, 2.6, 4, 0.3], [-20.5, -1, -53, 5, 2.4, 4, 0.12],
-    [-25.4, -1, -56, 6, 3.6, 5, -0.1], [15.4, -1, -49, 2.6, 1.8, 3, -0.4],
-  ];
-  for (const block of blocks) {
-    const shade = 0.58 + random() * 0.3;
-    const geometry = wornBlock(THREE, random, { x: block[0], y: block[1], z: block[2], width: block[3], height: block[4], depth: block[5], turn: block[6] });
-    shapes.push(markStone(THREE, geometry, [shade, shade * 1.03, shade * 0.98], [block[1] + block[4] + WATER_LEVEL, 0], 0.35 + random() * 0.4));
-  }
   const stonework = new THREE.Mesh(joinGeometries(THREE, shapes), pale.material);
   stonework.receiveShadow = true;
   group.add(stonework);
-
-  // Boulders touching the milk: long, low and smooth.
-  const rocks = [brokenRock(THREE, random, countFor(quality, 8, 6, 3)), brokenRock(THREE, random, countFor(quality, 8, 6, 3))];
-  const boulders = [
-    { x: -11.5, y: 0.2, z: -49, sx: 7.4, sy: 3.7, sz: 5, rotation: 0.25, tiltZ: -0.12 }, { x: -4.6, y: 0, z: -47.4, sx: 4.6, sy: 3, sz: 3.6, rotation: 1.2, tiltZ: 0.16 },
-    { x: 1.2, y: -0.2, z: -46.8, sx: 4.6, sy: 2.8, sz: 3.4, rotation: 2.5 }, { x: 6, y: -0.3, z: -46.6, sx: 3.8, sy: 1.5, sz: 2.6, rotation: 0.5 }, { x: -17.6, y: -0.2, z: -47.6, sx: 3.6, sy: 1.9, sz: 3, rotation: 2.1 },
-    { x: 11, y: -0.3, z: -48, sx: 2.6, sy: 1.1, sz: 2, rotation: 1.4 }, { x: -7.2, y: 1.8, z: -52.5, sx: 5.4, sy: 4.4, sz: 4, rotation: 0.8 }, { x: 24.4, y: -0.4, z: -46, sx: 4.4, sy: 1.5, sz: 2.6, rotation: 0.2 },
-    { x: -24, y: -0.3, z: -47.5, sx: 2.4, sy: 1.1, sz: 2, rotation: 0.9 }, { x: 33, y: -0.4, z: -42, sx: 3, sy: 1.1, sz: 2, rotation: 2.8 },
-  ];
-  for (let shape = 0; shape < 2; shape += 1) {
-    const some = boulders.filter(function isThisShape(boulder, index) {
-      return index % 2 === shape;
-    });
-    placeMany(THREE, group, rocks[shape], rough.material, some).receiveShadow = true;
-  }
+  return map.image;
 }
 
-// The Vex panels in the tower's torn corner, under its base and in the column.
+// The Vex panels in the tower's torn corner and under its base. Returns the canvas of
+// the painted panels.
 function addInnards(THREE, context, random) {
   const { group, quality } = context;
   let size = 1024;
   if (quality === "low") {
     size = 512;
   }
-  const material = landmarkMaterial(THREE, context, { map: paintedTexture(THREE, size, paintPanels), roughness: 0.7, vertexColors: true }, 0.5);
+  const map = paintedTexture(THREE, size, paintPanels);
+  const material = landmarkMaterial(THREE, context, { map, roughness: 0.7, vertexColors: true }, 0.5);
   const boxes = [];
   // One box of panels: middle, size and shade.
   function panelBox(x, y, z, width, height, depth, shade) {
@@ -544,144 +419,9 @@ function addInnards(THREE, context, random) {
   for (let index = 0; index < countFor(quality, 26, 18, 10); index += 1) {
     panelBox(-10 + random() * 14, 12.8 - random() * 0.9, -70 - random() * 6, 0.8 + random() * 2.6, 0.4 + random() * 1.4, 1.5 + random() * 3, 0.5 + random() * 0.5);
   }
-  // The dark core in the column's broken foot.
-  panelBox(-46.5, 8, -51, 11, 15, 10, 0.42);
-  for (let index = 0; index < countFor(quality, 30, 20, 10); index += 1) {
-    panelBox(-51 + random() * 10, 5 + random() * 9, -46 + random() * 0.8, 0.4 + random() * 1.8, 0.3 + random() * 2.4, 1, 0.5 + random() * 0.6);
-  }
-  // Rusty works let into the top of the leaning slab.
-  panelBox(34, 12.4, -50.4, 8.4, 1.5, 3, 0.34);
   const mesh = new THREE.Mesh(joinGeometries(THREE, boxes), material);
   group.add(mesh);
-}
-
-// A ball of leaf cards facing every way, 1 m in radius.
-function leafBall(THREE, random, count) {
-  const cards = [];
-  const matrix = new THREE.Matrix4();
-  for (let index = 0; index < count; index += 1) {
-    const around = random() * FULL_TURN;
-    const y = random() * 2 - 1;
-    const out = Math.sqrt(1 - y * y) * (0.55 + random() * 0.4);
-    const card = new THREE.PlaneGeometry(0.62, 0.62);
-    matrix.makeRotationFromEuler(new THREE.Euler((random() - 0.5) * 1.6, (random() - 0.5) * 1.6, random() * FULL_TURN));
-    card.applyMatrix4(matrix);
-    card.translate(Math.cos(around) * out, y * 0.8, Math.sin(around) * out);
-    // Lit from above like a round bush, not card by card.
-    const normals = card.getAttribute("normal");
-    for (let corner = 0; corner < 4; corner += 1) {
-      normals.setXYZ(corner, Math.cos(around) * 0.4, 0.8, Math.sin(around) * 0.4 + 0.3);
-    }
-    card.setAttribute("color", new THREE.BufferAttribute(new Float32Array(12).fill(0.72 + (y + 1) * 0.24), 3));
-    cards.push(card);
-  }
-  return joinGeometries(THREE, cards);
-}
-
-// A crooked old tree, 7 m tall and about 15 m across: two trunks that lean
-// apart, each forking again and again at uneven angles and lengths, bending
-// over flat as they reach the light. Returns { wood, tips } (tips: where the
-// leaves go).
-function crookedTree(THREE, random, forks) {
-  const pieces = [];
-  const tips = [];
-  // One bough from `from` in the direction `heading`, then what grows from it.
-  function grow(from, heading, length, radius, fork) {
-    const bend = new THREE.Vector3((random() - 0.5) * 0.7, (random() - 0.3) * 0.5, (random() - 0.5) * 0.6);
-    const middle = from.clone().addScaledVector(heading, length * 0.5).addScaledVector(bend, length * 0.3);
-    const end = from.clone().addScaledVector(heading, length);
-    // They spread out under a ceiling instead of growing on up.
-    end.y = Math.min(end.y, 5.6 + random() * 1.5 - Math.abs(end.x) * 0.09);
-    pieces.push(taperedTube(THREE, new THREE.CatmullRomCurve3([from, middle, end]), 4, 5, radius, radius * 0.62));
-    if (fork === 0) {
-      tips.push(end);
-      return;
-    }
-    if (fork < 2 && random() < 0.6) {
-      tips.push(middle.clone().add(new THREE.Vector3(0, 0.3, 0)));
-    }
-    let count = 2;
-    if (random() < 0.35) {
-      count = 3;
-    }
-    for (let branch = 0; branch < count; branch += 1) {
-      const next = heading.clone();
-      const side = (branch / (count - 1)) * 2 - 1;
-      next.x += side * (0.45 + random() * 0.7) + (random() - 0.5) * 0.3;
-      next.y += (random() - 0.62) * 0.6;
-      next.z += (random() - 0.5) * 1.1;
-      // Now and then a bough stops short, which leaves a gap in the crown.
-      if (fork < 3 && random() < 0.12) {
-        continue;
-      }
-      grow(end, next.normalize(), length * (0.6 + random() * 0.32), radius * (0.5 + random() * 0.16), fork - 1);
-    }
-  }
-  grow(new THREE.Vector3(0.3, 0, 0), new THREE.Vector3(-0.5, 0.84, 0.1).normalize(), 3.3, 0.44, forks);
-  grow(new THREE.Vector3(0.7, 0, -0.2), new THREE.Vector3(0.34, 0.92, -0.1).normalize(), 2.5, 0.3, forks - 1);
-  for (const piece of pieces) {
-    const count = piece.getAttribute("position").count;
-    const colours = new Float32Array(count * 3);
-    for (let index = 0; index < count; index += 1) {
-      const shade = 0.75 + random() * 0.5;
-      colours.set([0.085 * shade, 0.07 * shade, 0.052 * shade], index * 3);
-    }
-    piece.setAttribute("color", new THREE.BufferAttribute(colours, 3));
-  }
-  return { wood: joinGeometries(THREE, pieces), tips };
-}
-
-// The flat-topped tree on the boulders, bushes round it, and moss hanging from
-// the tops of the slab and the hump.
-function addPlants(THREE, context, random) {
-  const { group, quality, kit, sway } = context;
-  const crownMaterial = makeCardMaterial(THREE, kit.foliageCard(["#3f5143", "#4f5f4a", "#7a4a3c", "#a04840"], 23), sway, 0.004, "cistern-tree");
-  const barkMaterial = new THREE.MeshStandardMaterial({ color: "#ffffff", vertexColors: true, roughness: 0.95 });
-  const tree = crookedTree(THREE, random, countFor(quality, 4, 4, 3));
-  const wood = new THREE.Mesh(tree.wood, barkMaterial);
-  wood.position.set(-0.6, 3.4, -53.5);
-  group.add(wood);
-  // Leaves in the round, for the bushes and to fill out the tree's flat top.
-  const bush = leafBall(THREE, random, countFor(quality, 80, 44, 18));
-  // The tree's own leaves: a ragged clump at the end of every twig, dark
-  // below and dusky red where the light falls.
-  const redMaterial = makeCardMaterial(THREE, kit.foliageCard(["#a8392f", "#8c3a30", "#5c4a3a", "#c0503c"], 29), sway, 0.004, "cistern-tree-red");
-  const dark = [];
-  const red = [];
-  for (const tip of tree.tips) {
-    const size = 0.8 + random() * 1.1;
-    const clump = { x: tip.x - 0.6, y: tip.y + 3.4 + size * 0.1, z: tip.z - 53.5, sx: size * (1 + random() * 0.6), sy: size * (0.42 + random() * 0.3), sz: size, rotation: random() * FULL_TURN };
-    if (tip.y > 5.3 + random() * 1.1) {
-      red.push(clump);
-    } else {
-      dark.push(clump);
-    }
-  }
-  placeMany(THREE, group, bush, crownMaterial, dark);
-  placeMany(THREE, group, bush, redMaterial, red);
-  placeMany(THREE, group, bush, crownMaterial, [
-    { x: 22.5, y: 1.2, z: -48, sx: 2, sy: 1.3, sz: 1.2, rotation: 0.8 }, { x: 16.4, y: 1.6, z: -49, sx: 1.8, sy: 1.6, sz: 1.2, rotation: 1.9 }, { x: -14.6, y: 3.4, z: -51, sx: 1.6, sy: 1, sz: 1.2, rotation: 0.5 },
-    { x: -28.5, y: 5, z: -57, sx: 3.4, sy: 3, sz: 2.4, rotation: 0.4 }, { x: -24.6, y: 3.8, z: -57, sx: 2.8, sy: 2.2, sz: 2.2, rotation: 1.9 }, { x: -32, y: 3.6, z: -56, sx: 2.6, sy: 2, sz: 2, rotation: 2.9 },
-    { x: 13.2, y: 4.6, z: -55.6, sx: 1.7, sy: 3, sz: 1.6, rotation: 1.1 }, { x: 17, y: 11.4, z: -60, sx: 2.2, sy: 1, sz: 1.6, rotation: 2.1 }, { x: 10.4, y: 5.6, z: -55, sx: 1.8, sy: 1.6, sz: 1.4, rotation: 0.3 },
-    { x: 29, y: 15.6, z: -54, sx: 2.6, sy: 0.9, sz: 1.6, rotation: 0.2 }, { x: 36, y: 12.6, z: -53, sx: 2.6, sy: 0.9, sz: 1.6, rotation: 0.9 },
-  ]);
-
-  const mossMaterial = makeCardMaterial(THREE, kit.hangingMoss("#6a6a4c", 43), sway, 0.01, "cistern-moss");
-  mossMaterial.vertexColors = false;
-  const hanging = [];
-  // Hangs moss along a line from one point to another.
-  function hang(from, to, count, long) {
-    for (let index = 0; index < count; index += 1) {
-      const share = (index + random()) / count;
-      const height = long * (0.4 + random() * 0.8);
-      const strip = new THREE.PlaneGeometry(1.5, height);
-      strip.translate(from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share - height / 2 + 0.25, from[2] + (to[2] - from[2]) * share);
-      hanging.push(strip);
-    }
-  }
-  hang([19.6, 17.1, -50.6], [25.6, 16.1, -50], countFor(quality, 16, 10, 6), 3);
-  hang([25.6, 16.1, -50], [38, 11.4, -47.6], countFor(quality, 26, 16, 8), 3.4);
-  group.add(new THREE.Mesh(joinGeometries(THREE, hanging), mossMaterial));
+  return map.image;
 }
 
 // The star, its beams and the milk that pours from it, and the low falls in
@@ -742,10 +482,10 @@ function addStar(THREE, context) {
   fall(STAR.x - 0.2, STAR.y + 1, STAR.z - 0.4, 6.6, 20, 0.55, 0.95, 1);
   fall(STAR.x + 0.6, STAR.y - 2, STAR.z - 0.9, 5, 14, 0.4, 0.8, 1);
   fall(STAR.x - 4, STAR.y - 6, STAR.z - 0.6, 1.6, 15, 0.12, 0.9, 1);
-  fall(13.6, 5.2, -57, 4.2, 5.4, 0.7, 1.4, 0.1);
-  fall(17.6, 6.4, -55.5, 3, 6.6, 0.5, 1.4, 0.1);
+  // The low falls run over the white rock on the painted sheet behind them.
+  fall(18.6, 4.1, -43, 1.9, 4.2, 0.32, 0.7, 0.1);
   const fallMaterial = new THREE.MeshBasicMaterial({ map: strands, vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
-  // Joined by hand of the material, one mesh each: they share it and stay five.
+  // One mesh each, all of the same material.
   for (const sheet of falls) {
     const mesh = new THREE.Mesh(sheet, fallMaterial);
     mesh.renderOrder = 3;
@@ -775,14 +515,14 @@ function arcBetween(THREE, from, to, bow, width) {
 }
 
 // Sparks jump from the star to the stones round it, and the star flares.
-function addCisternStorm(THREE, context, star) {
+function addCisternStorm(THREE, context, star, shoreWeather) {
   function place(x, y, z) {
     return new THREE.Vector3(x, y, z);
   }
   const heart = place(STAR.x, STAR.y, STAR.z);
   const towerBase = place(3.6, 12.6, -67.4);
   const towerRight = place(23, 13, -67.4);
-  const slabTop = place(20, 14.6, -50);
+  const slabTop = place(29.4, 16.4, -47.6);
   const treeTop = place(-2, 9.6, -52);
   const columnFoot = place(-39, 10, -46);
   const boulder = place(-10, 4, -47);
@@ -797,7 +537,7 @@ function addCisternStorm(THREE, context, star) {
     arcBetween(THREE, heart, place(-8, 24, -67), 0.01, CRACKLE_WIDTH),
     arcBetween(THREE, place(-10, 15, -67), towerBase, 0.012, CRACKLE_WIDTH),
     arcBetween(THREE, towerBase, towerRight, 0.01, CRACKLE_WIDTH),
-    arcBetween(THREE, slabTop, place(30, 12.6, -48), 0.015, CRACKLE_WIDTH),
+    arcBetween(THREE, slabTop, place(38, 15.2, -47.6), 0.015, CRACKLE_WIDTH),
     arcBetween(THREE, columnFoot, place(-44, 4, -43), 0.015, CRACKLE_WIDTH),
   ];
   // Without tone mapping at the end the halo is far too strong on this sky.
@@ -819,6 +559,7 @@ function addCisternStorm(THREE, context, star) {
   // The star flares as a storm builds, and on every strike.
   context.extras.setWeather = function setWeather(look) {
     sparks.setWeather(look);
+    setShoreWeather(shoreWeather, look);
     const flare = Math.min(1.4, look.lightningGlow);
     const flicker = 0.75 + 0.25 * Math.sin(clock * 23) * Math.sin(clock * 7.3);
     const light = 1 + 0.35 * look.storminess * flicker + 0.8 * flare;
@@ -883,14 +624,15 @@ function keepOuterTriangles(geometry) {
 // Builds the Cistern into `context.group`.
 export function build(THREE, context) {
   const random = seededRandom(231);
-  addStonework(THREE, context, random);
-  addInnards(THREE, context, random);
-  addPlants(THREE, context, random);
+  const marble = addStonework(THREE, context, random);
+  const panels = addInnards(THREE, context, random);
+  const shoreWeather = addFarShore(THREE, context, marble, panels);
   const star = addStar(THREE, context);
-  addCisternStorm(THREE, context, star);
+  addCisternStorm(THREE, context, star, shoreWeather);
+  // The mist ends short of the painted sheets, which would cut it off in a line.
   context.extras.mist = addMist(THREE, context, [
-    { width: 150, nearZ: -34, farZ: -66, height: 0.5, colour: "#b4e6cf", opacity: 0.3, speed: 1 },
-    { width: 150, nearZ: -40, farZ: -70, height: 1.6, colour: "#a6dfc4", opacity: 0.22, speed: 0.6 },
+    { width: 150, nearZ: -18, farZ: -41, height: 0.4, colour: "#b4e6cf", opacity: 0.3, speed: 1 },
+    { width: 150, nearZ: -24, farZ: -41.2, height: 1.1, colour: "#a6dfc4", opacity: 0.13, speed: 0.6 },
   ]);
   addWeatheredRaft(THREE, context, [
     { x: -5.6, z: -18.6, height: 4.6, lean: -0.1, carps: [{ y: 3.5, length: 1.5, body: "#5a3f96", back: "#33245c", belly: "#8a78b4" }], ribbons: [[4.1, 1.1, "#d9643c", 1], [3.0, 0.9, "#4f7a48", 0.4]] },

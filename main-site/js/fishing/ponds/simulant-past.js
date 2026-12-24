@@ -7,14 +7,15 @@
 // the right with the Traveler behind them in a great heap of cloud.
 //
 // The ground underfoot is solid. Everything over the water is painted
-// (simulant-past-sky.js, -vex.js, -trees.js, -land.js) on sheets that stand at their own
-// depths, and the same pictures, upside down, are what the lake mirrors. Colours are
-// written as they should look on the screen (scene-paintings.js).
+// (simulant-past-sky.js, -vex.js, -stone.js, -ruins.js, -trees.js, -land.js) on sheets
+// that stand at their own depths, and the same pictures, upside down, are what the lake
+// mirrors. Colours are written as they should look on the screen (scene-paintings.js).
 //
 // The water runs up a beach that is hidden under the ground (scene-shore.js), so the
 // ground ends in a rim the waves stay behind, which rises to dunes at both ends (where
 // that beach curves away).
 
+import { seededRandom } from "../fish-models.js";
 import { cardGeometry } from "../scene-banks.js";
 import { addBankGround, addBladeGrass, bankTopAt } from "../scene-meadow.js";
 import { addMirror, paintMirror } from "../scene-mirror.js";
@@ -24,6 +25,7 @@ import { makeNoiseTile, noiseAt } from "../scene-rock-paint.js";
 import { smoothStep } from "../scene-terrain.js";
 import { PLANT_KINDS, paintDunes, paintPlants, paintRoots, paintShore, paintWideDunes, shoreDepthAt, shoreFootAt } from "./simulant-past-land.js";
 import { SHOT, addStars, paintPlain, paintSky } from "./simulant-past-sky.js";
+import { makeGrime } from "./simulant-past-stone.js";
 import { paintMiddleVex, paintVex } from "./simulant-past-vex.js";
 
 /* ------------------------------------------------------------------ */
@@ -35,9 +37,18 @@ const BANK = { top: 0.16, innerZ: -2.75, outerZ: -4.72, sideTop: 0.62, sideStart
 // The ground's colours, as shares: under the grass, and where the sand is bare.
 const GROUND_LOOK = { grassy: [0.98, 0.62, 0.17], bare: [0.92, 0.56, 0.33], lumpScale: 3, lumpStrength: 0.4 };
 
+// How many random numbers go by before the ground is made, so that its grass, roots and
+// flowers keep the places they have always had.
+const GROUND_CHANCES = 341515;
+
 // How far out (metres) the sky is: past the lightning, but no further than the camera
 // can see.
 const SKY_REACH = 500;
+// How far out the dunes and what stands on them are.
+const DUNES_REACH = 42;
+// How far out the water stops hiding the foot of what stands on the dunes: a little past the
+// shore.
+const UNHIDDEN_FROM = 17;
 
 // How much of the view the lake mirrors, and how that looks: milky turquoise, with the
 // sun on its ripples.
@@ -63,12 +74,59 @@ function skyDepthAt(down, across) {
 // How far out the dunes are at a place in the drawing: they stand up in the distance, and
 // their nearer ground lies back over the water that goes on under it.
 function duneDepthAt(down) {
-  return Math.min(55, waterDepthAt(SHOT, Math.max(SHOT.seaLine + 1, down)) * 0.94);
+  return Math.min(DUNES_REACH, waterDepthAt(SHOT, Math.max(SHOT.seaLine + 1, down)) * 0.94);
 }
 
 // The same for the plain behind them.
 function plainDepthAt(down) {
   return Math.min(140, waterDepthAt(SHOT, Math.max(SHOT.seaLine + 1, down)) * 0.97);
+}
+
+// Lets a picture that stands upright behind the shore be seen whole. Its foot goes down
+// below the lake, which goes on out there, so to the water it is as if it stood nearer.
+// Laying its foot back over the water instead would make walls and rocks lean over when
+// seen from the ends of the bank.
+function showOverWater(material) {
+  const showAsPainted = material.onBeforeCompile;
+  const paintedKey = material.customProgramCacheKey();
+  material.onBeforeCompile = function showWhole(shader) {
+    showAsPainted(shader);
+    shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", [
+      "#include <project_vertex>",
+      "vec4 nearer = projectionMatrix * vec4(0.0, 0.0, " + (-UNHIDDEN_FROM).toFixed(1) + ", 1.0);",
+      "gl_Position.z = nearer.z / nearer.w * gl_Position.w;",
+    ].join("\n"));
+  };
+  material.customProgramCacheKey = function wholeKey() {
+    return paintedKey + "-over-water";
+  };
+}
+
+// Stands up a picture of land with upright things on it. Where the ground lies back, its
+// strips are the finer the faster it does so, or the things on it would have edges like a
+// saw; above `standing` (how far down the drawing) it stands up and one strip is enough.
+// `land` holds that, its `depthAt`, and how many `columns` and `strips` it is made of.
+function addLand(THREE, context, placeInShot, picture, land, order, material) {
+  const { depthAt, standing, columns, strips } = land;
+  const nearest = picture.bottom - SHOT.seaLine;
+  const geometry = new THREE.PlaneGeometry(1, 1, columns, strips);
+  const position = geometry.getAttribute("position");
+  const spread = geometry.getAttribute("uv");
+  for (let index = 0; index < position.count; index += 1) {
+    const strip = Math.round((0.5 - position.getY(index)) * strips);
+    let down = picture.top;
+    if (strip > 0) {
+      down = SHOT.seaLine + (standing - SHOT.seaLine) * Math.pow(nearest / (standing - SHOT.seaLine), (strip - 1) / (strips - 1));
+    }
+    const across = picture.left + (position.getX(index) + 0.5) * (picture.right - picture.left);
+    const place = placeInShot(across, down, depthAt(down));
+    position.setXYZ(index, place[0], place[1], place[2]);
+    spread.setY(index, 1 - (down - picture.top) / (picture.bottom - picture.top));
+  }
+  geometry.computeBoundingSphere();
+  const sheet = new THREE.Mesh(geometry, material);
+  sheet.renderOrder = order;
+  context.group.add(sheet);
 }
 
 // The sky, the plain, the Vex stone, the dunes and the shore, furthest first, and what
@@ -80,17 +138,21 @@ function addPictures(THREE, context, day) {
   const placeInShot = makeLevelShot(SHOT);
   const tile = makeNoiseTile(random);
   const share = countFor(quality, 1, 0.74, 0.46);
+  // What stands on the land has chances of its own, so that painting it another way leaves
+  // the sky and the ground underfoot as they are.
+  const chance = seededRandom(settings.seed + 7);
+  const grime = makeGrime(chance, tile);
   const sky = paintSky(random, tile, countFor(quality, 4, 5.5, 8));
   addStars(sky.pen, random, 420);
   const rows = [
     { picture: sky, depth: SKY_REACH, depthAt: skyDepthAt, haze: 0.62, order: -19, isSolid: true },
-    { picture: paintPlain(random, tile, 0.75 * share), depth: 140, depthAt: plainDepthAt, haze: 0.6, order: 1.05, strips: 90 },
-    { picture: paintVex(random, 1.7 * share), depth: 110, haze: 0.42, order: 1.1 },
-    { picture: paintWideDunes(tile, 0.5 * share, countFor(quality, 4, 5, 7)), depth: 55, depthAt: duneDepthAt, haze: 0.3, order: 1.14, strips: 90 },
-    { picture: paintDunes(random, tile, share, countFor(quality, 2, 2.6, 4)), depth: 55, depthAt: duneDepthAt, haze: 0.3, order: 1.15, strips: 240 },
-    { picture: paintMiddleVex(random, 3 * share), depth: 19, haze: 0.24, order: 1.2 },
-    { picture: paintShore(random, tile, -2700, 4500, 0.54 * share, countFor(quality, 3, 4, 6), 0), haze: 0.14, order: 1.25, depthAt: shoreDepthAt, footAt: shoreFootAt },
-    { picture: paintShore(random, tile, -420, 2100, 1.6 * share, countFor(quality, 1.4, 2, 3), 50), haze: 0.14, order: 1.3, depthAt: shoreDepthAt, footAt: shoreFootAt },
+    { picture: paintPlain(random, chance, tile, 0.75 * share), depth: 140, haze: 0.6, order: 1.05, land: { depthAt: plainDepthAt, standing: 621, columns: 60, strips: 36 } },
+    { picture: paintVex(chance, grime, 1.7 * share), depth: 110, haze: 0.42, order: 1.1 },
+    { picture: paintWideDunes(tile, 0.5 * share, countFor(quality, 4, 5, 7)), depth: DUNES_REACH, depthAt: duneDepthAt, haze: 0.3, order: 1.14, strips: 90 },
+    { picture: paintDunes(chance, grime, share, countFor(quality, 2, 2.6, 4)), depth: DUNES_REACH, haze: 0.3, order: 1.15, isUpright: true },
+    { picture: paintMiddleVex(chance, grime, 3 * share), depth: 19, haze: 0.24, order: 1.2 },
+    { picture: paintShore(chance, grime, -2700, 4500, 0.54 * share, countFor(quality, 3, 4, 6), 0), haze: 0.14, order: 1.25, depthAt: shoreDepthAt, footAt: shoreFootAt },
+    { picture: paintShore(chance, grime, -420, 2100, 1.6 * share, countFor(quality, 1.4, 2, 3), 50), haze: 0.14, order: 1.3, depthAt: shoreDepthAt, footAt: shoreFootAt },
   ];
   for (const row of rows) {
     const map = textureFrom(THREE, row.picture.canvas, false, countFor(quality, 4, 2, 1));
@@ -98,6 +160,13 @@ function addPictures(THREE, context, day) {
     if (row.footAt !== undefined) {
       addShorePicture(THREE, context, placeInShot, row.picture, row.depthAt, row.order, material);
       continue;
+    }
+    if (row.land !== undefined) {
+      addLand(THREE, context, placeInShot, row.picture, row.land, row.order, material);
+      continue;
+    }
+    if (row.isUpright === true) {
+      showOverWater(material);
     }
     let depthAt = row.depthAt;
     if (depthAt === undefined) {
@@ -180,6 +249,10 @@ export function build(THREE, context) {
   const { extras, random } = context;
   const day = makeDay(THREE, HAZE_COLOUR);
   const mirror = addPictures(THREE, context, day);
+  // The ground was drawn up with this many chances already spent (GROUND_CHANCES).
+  for (let spent = 0; spent < GROUND_CHANCES; spent += 1) {
+    random();
+  }
   const tile = makeNoiseTile(random);
   addBankGround(THREE, context, day, tile, BANK, GROUND_LOOK);
   addRoots(THREE, context, day, tile);

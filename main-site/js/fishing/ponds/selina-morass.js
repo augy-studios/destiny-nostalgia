@@ -7,18 +7,21 @@
 // over a small mossy shell, above a shelf of moss in a pool of moonlight.
 //
 // The banks, their stones and their small plants are solid shapes. The hut, the
-// trees and the mist beyond are painted (selina-morass-parts.js) on sheets that
-// stand at their own depths. Colours are written as they should look on the
-// screen (scene-paintings.js).
+// trees and the mist beyond are painted (selina-morass-hut.js, selina-morass-tree.js,
+// selina-morass-far.js and selina-morass-parts.js) on sheets that stand at their own
+// depths. Colours are written as they should look on the screen (scene-paintings.js).
 
 import { WATER_LEVEL, smoothStep } from "../scene-terrain.js";
 import { joinGeometries } from "../scene-plants.js";
 import { addMist, countFor } from "../scene-parts.js";
 import { seededRandom } from "../fish-models.js";
-import { bankGeometry, cardGeometry, dressStone, slabGeometry } from "../scene-banks.js";
+import { bankGeometry, cardGeometry, dressStone } from "../scene-banks.js";
 import { addPicture, makeDay, makeShownMaterial, textureFrom } from "../scene-paintings.js";
 import { makeNoiseTile, stepBetween } from "../scene-rock-paint.js";
-import { PLANT_KINDS, paintBankGround, paintFarMist, paintHut, paintLedge, paintMistBank, paintPlants, paintRootTree, paintShadowBank, placeInShot } from "./selina-morass-parts.js";
+import { paintFarMist, paintLedge } from "./selina-morass-far.js";
+import { paintHut } from "./selina-morass-hut.js";
+import { PLANT_KINDS, paintBankGround, paintMistBank, paintPlants, paintShadowBank, placeInShot } from "./selina-morass-parts.js";
+import { paintRootTree } from "./selina-morass-tree.js";
 
 /* ------------------------------------------------------------------ */
 /* Numbers                                                              */
@@ -72,8 +75,8 @@ function addFarPictures(THREE, context, day, tile) {
     // whether or not they are painted on this visit.
     const chance = seededRandom(settings.seed + 5);
     painted.pictures = [
-      paintFarMist(chance, countFor(quality, 0.5, 0.4, 0.25)),
-      paintLedge(chance, countFor(quality, 1, 0.75, 0.42), tile),
+      paintFarMist(chance, countFor(quality, 0.75, 0.6, 0.35), tile),
+      paintLedge(chance, countFor(quality, 1.15, 0.9, 0.5), tile),
       paintHut(chance, countFor(quality, 1.2, 0.85, 0.44), tile),
       paintRootTree(chance, countFor(quality, 1.2, 0.8, 0.44), tile),
       paintShadowBank(chance, countFor(quality, 1, 0.75, 0.42)),
@@ -101,12 +104,12 @@ function addFarPictures(THREE, context, day, tile) {
 // Low banks of mist on the water. Each lies on it at its near end and rises toward
 // its far one, so that it has no hard edge anywhere, and drifts a little from side
 // to side. Returns them.
-function addMistBanks(THREE, context) {
+function addMistBanks(THREE, context, tile) {
   const { group, random, quality } = context;
-  const map = textureFrom(THREE, paintMistBank(random, countFor(quality, 128, 128, 64)), false, 1);
+  const map = textureFrom(THREE, paintMistBank(random, countFor(quality, 128, 128, 64), tile), false, 1);
   const banks = [];
   // [x, near end, far end (metres out), height of the far end, width, opacity]
-  for (const row of [[1.8, 12, 21.6, 2, 15, 0.55], [0.6, 12, 21, 0.7, 19, 0.8], [2.6, 14, 21.8, 0.7, 10, 0.6]]) {
+  for (const row of [[1.8, 12, 21.6, 2, 15, 0.55], [0.6, 12, 21, 0.7, 19, 0.8], [3.6, 14, 21.8, 2.3, 14, 0.85]]) {
     const material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false, opacity: row[5] });
     const long = Math.hypot(row[2] - row[1], row[3]);
     const bank = new THREE.Mesh(new THREE.PlaneGeometry(row[4], long), material);
@@ -144,8 +147,73 @@ function bankHeight(x, z, away, edge, down) {
   const height = WATER_LEVEL - 0.12 + 0.36 * smoothStep(0, 34, away) + 0.24 * swell * smoothStep(20, 160, away);
   const first = edge[0][0];
   const last = edge[edge.length - 1][0];
-  const sunk = smoothStep(first + 0.76 * (last - first), last, down);
+  // It goes under in bays and tongues, never along a straight line.
+  const bay = (0.12 + 0.08 * Math.sin(x * 1.15 + 1.3) + 0.07 * Math.sin(x * 0.47 + z * 0.3)) * (0.35 + 0.65 * smoothStep(0, 160, away));
+  const sunk = smoothStep(first + (0.76 - bay) * (last - first), first + (1 - bay) * (last - first), down);
   return height + (WATER_LEVEL - 0.5 - height) * sunk;
+}
+
+// A worn boulder round `place` ([x, z]), `reach` metres to each side: a low uneven top
+// at `top`, round shoulders, and sides that go down under the water. No edge of it is
+// straight.
+function boulderGeometry(THREE, random, place, reach, top) {
+  // [how far out, how far below the top] from the middle to the foot.
+  const rings = [[0.02, 0], [0.4, 0.01], [0.68, 0.04], [0.86, 0.11], [0.98, 0.22], [1.05, 0.42], [1.08, 0.8]];
+  const sides = 16;
+  const starts = [random() * 6, random() * 6, random() * 6, random() * 6];
+  const positions = [];
+  const indices = [];
+  for (let ring = 0; ring < rings.length; ring += 1) {
+    for (let side = 0; side <= sides; side += 1) {
+      const turn = -((side % sides) / sides) * Math.PI * 2;
+      const uneven = 1 + 0.15 * Math.sin(turn * 2 + starts[0]) + 0.1 * Math.sin(turn * 3 + starts[1]) + 0.06 * Math.sin(turn * 5 + starts[2] + ring * 0.9);
+      const out = reach * rings[ring][0] * uneven;
+      const x = place[0] + Math.cos(turn) * out * 1.3;
+      const z = place[1] + Math.sin(turn) * out;
+      const hump = 0.035 * Math.sin(x * 5.1 + starts[3]) * Math.sin(z * 6.3 + starts[0]) + 0.02 * Math.sin(x * 11 + z * 9 + starts[1]);
+      positions.push(x, top - rings[ring][1] + hump, z);
+      if (ring > 0 && side > 0) {
+        const corner = ring * (sides + 1) + side;
+        const inner = corner - sides - 1;
+        indices.push(inner - 1, corner - 1, corner, inner - 1, corner, inner);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry.toNonIndexed();
+}
+
+// Colours a boulder (see dressStone in scene-banks.js), then lays its texture again face
+// by face: from above, or from the side for its walls, so that it is not smeared where
+// one face turns into the next.
+function dressBoulder(THREE, geometry, look) {
+  dressStone(THREE, geometry, look);
+  const position = geometry.getAttribute("position");
+  const normal = geometry.getAttribute("normal");
+  const places = geometry.getAttribute("uv");
+  for (let face = 0; face < position.count; face += 3) {
+    let up = 0;
+    let right = 0;
+    let toward = 0;
+    for (let corner = face; corner < face + 3; corner += 1) {
+      up += normal.getY(corner);
+      right += normal.getX(corner);
+      toward += normal.getZ(corner);
+    }
+    for (let corner = face; corner < face + 3; corner += 1) {
+      if (up > 1.6) {
+        places.setXY(corner, position.getX(corner) / look.tile, -position.getZ(corner) / look.tile);
+      } else if (Math.abs(right) > Math.abs(toward)) {
+        places.setXY(corner, -position.getZ(corner) / look.tile, position.getY(corner) / look.tile);
+      } else {
+        places.setXY(corner, position.getX(corner) / look.tile, position.getY(corner) / look.tile);
+      }
+    }
+  }
+  return geometry;
 }
 
 // Both banks, wet blue-grey stones along the right one, and leaves that float on
@@ -182,17 +250,15 @@ function addBanks(THREE, context, day, tile) {
     const across = stepBetween(RIGHT_EDGE, down) + 8 + random() * random() * 160;
     const place = groundAt(across, down, 0);
     const size = 0.5 + random() * 0.9;
-    const points = [];
-    for (let side = 0; side < 9; side += 1) {
-      const turn = -(side / 9) * Math.PI * 2 + random() * 0.4;
-      const reach = size * (0.42 + random() * 0.22);
-      points.push([place[0] + Math.cos(turn) * reach * 1.3, place[1] + Math.sin(turn) * reach]);
-    }
     const light = bankLight(across, down);
-    stones.push(dressStone(THREE, slabGeometry(THREE, points, 0.06 + random() * 0.26, 0.7), { stone: "#a9c4f0", moss: "#5c9a6c", mossy: 0.26, bright: 1.7 + 0.9 * light, tile: 1.7, sunWay: MOON_WAY }));
+    stones.push(dressBoulder(THREE, boulderGeometry(THREE, random, place, size * 0.56, 0.06 + random() * 0.26), { stone: "#a9c4f0", moss: "#5c9a6c", mossy: 0.26, bright: 1.7 + 0.9 * light, tile: 1.7, sunWay: MOON_WAY }));
   }
   group.add(new THREE.Mesh(joinGeometries(THREE, stones), makeShownMaterial(THREE, settings, day, 0.2, { map: ground, vertexColors: true })));
 }
+
+// Which picture a clump of grass shows (see paintPlants), and how wide and tall it is
+// beside the rest: mostly low, with a few long ones that stand out.
+const GRASSES = [[0, 1, 1], [4, 1.1, 0.8], [5, 1.35, 1], [6, 0.9, 1.7], [7, 1.3, 0.62], [5, 1, 0.8], [7, 1, 0.55]];
 
 // Grass, ferns and blue-green sprigs on the banks, and reeds standing in the
 // water on the right.
@@ -210,10 +276,14 @@ function addPlants(THREE, context, day) {
     if (foot < WATER_LEVEL) {
       return;
     }
-    const size = 0.8 + random() * 0.5;
+    const size = 0.6 + random() * random() * 1.1;
     let light = 0.07 + bankLight(across, down);
     if (kind === 1) {
       light *= 0.6;
+    }
+    if (kind === 2) {
+      // Broad ferns catch less of the moon than the fine grass does.
+      light = 0.05 + light * 0.45;
     }
     clumps.push({ x: place[0], y: foot - 0.03, z: place[1], kind, half: half * size, tall: tall * size, tone: light * (0.8 + random() * 0.4) });
   }
@@ -222,14 +292,26 @@ function addPlants(THREE, context, day) {
     plant(stepBetween(RIGHT_EDGE, down) + 14 + Math.pow(random(), 1.7) * 1900, down, 0, 0.2, 0.24);
   }
   for (let clump = 0; clump < countFor(quality, 420, 260, 120); clump += 1) {
-    const down = 612 + random() * 160;
+    const down = 642 + random() * 130;
     plant(stepBetween(LEFT_EDGE, down) - 12 - Math.pow(random(), 1.7) * 900, down, 0, 0.22, 0.26);
   }
   for (let clump = 0; clump < countFor(quality, 34, 24, 14); clump += 1) {
     const down = 618 + random() * 150;
     plant(1150 + Math.pow(random(), 1.4) * 1500, down, 1, 0.2, 0.5);
-    plant(stepBetween(LEFT_EDGE, down) - 20 - random() * 110, down, 1, 0.16, 0.36);
+    // None stand on the far tip of the left bank, which is under the mist.
+    if (down > 652) {
+      plant(stepBetween(LEFT_EDGE, down) - 20 - random() * 110, down, 1, 0.16, 0.36);
+    }
     plant(1080 + random() * 1700, down, 2, 0.42, 0.44);
+  }
+  // Every clump of grass takes a picture and a size of its own.
+  for (const clump of clumps) {
+    if (clump.kind === 0) {
+      const grass = GRASSES[Math.floor(random() * GRASSES.length)];
+      clump.kind = grass[0];
+      clump.half *= grass[1];
+      clump.tall *= grass[2];
+    }
   }
   // Dark grass on the player's own bank, lower in front of them.
   for (let clump = 0; clump < countFor(quality, 900, 520, 240); clump += 1) {
@@ -238,11 +320,11 @@ function addPlants(THREE, context, day) {
     const foot = terrain.heightAt(x, z);
     if (foot > WATER_LEVEL + 0.1) {
       const size = 0.45 + 0.55 * smoothStep(1.2, 3.4, Math.abs(x)) * random();
-      let kind = 0;
+      let grass = GRASSES[Math.floor(random() * GRASSES.length)];
       if (Math.abs(x) > 2.6 && random() < 0.16) {
-        kind = 2;
+        grass = [2, 1, 1];
       }
-      clumps.push({ x, y: foot - 0.02, z, kind, half: 0.2 * size, tall: 0.24 * size, tone: 0.1 + random() * random() * 0.3 });
+      clumps.push({ x, y: foot - 0.02, z, kind: grass[0], half: 0.2 * size * grass[1], tall: 0.24 * size * grass[2], tone: 0.1 + random() * random() * 0.3 });
     }
   }
   // Reeds, in the shallows past where a cast can land.
@@ -266,7 +348,7 @@ export function build(THREE, context) {
   addFarPictures(THREE, context, day, tile);
   addBanks(THREE, context, day, tile);
   addPlants(THREE, context, day);
-  const banks = addMistBanks(THREE, context);
+  const banks = addMistBanks(THREE, context, tile);
   extras.mist = addMist(THREE, context, [{ colour: "#5a98a4", opacity: 0.2, height: 0.06, nearZ: -12.5, farZ: -23, width: 26, speed: 0.6 }]);
 
   // Where the banks stand in the water.
@@ -292,6 +374,8 @@ export function build(THREE, context) {
     day.hazeColour.value.set(HAZE_COLOUR).multiplyScalar(1 - 0.35 * weather.storminess);
     for (const bank of banks) {
       bank.mesh.material.opacity = bank.opacity * (1 - 0.35 * weather.cloudiness);
+      // The mist has no light of its own, so it goes grey with the sky.
+      bank.mesh.material.color.setScalar(1 - 0.25 * weather.cloudiness - 0.25 * weather.storminess);
     }
   };
 }

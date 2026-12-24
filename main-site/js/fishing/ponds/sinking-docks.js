@@ -6,7 +6,9 @@
 // red legs behind it, and the glass dome of the Arcology crosses the sky.
 //
 // The deck, the tower and the sea are solid shapes. What is further off is
-// painted (sinking-docks-parts.js) on sheets that stand at their own depths.
+// painted on sheets that stand at their own depths: sinking-docks-arcology.js,
+// sinking-docks-rigs.js and sinking-docks-kemphaan.js, in the worn steel of
+// sinking-docks-steel.js. sinking-docks-parts.js paints what is close.
 // Colours are written as they should look on the screen (scene-paintings.js).
 //
 // The sea runs up a beach that is hidden under the deck (scene-shore.js), so
@@ -17,10 +19,12 @@ import { WATER_LEVEL } from "../scene-terrain.js";
 import { joinGeometries } from "../scene-plants.js";
 import { countFor } from "../scene-parts.js";
 import { addPicture, brighten, makeBar, makeBox, makeDay, makeShownMaterial, shadeByLight, shownCode, textureFrom } from "../scene-paintings.js";
-import {
-  paintArcology, paintCargo, paintHullWall, paintKemphaan, paintNetting, paintOrangeRig, paintPoelruiter, paintSteel, paintTowerWall, paintUpperWorks, placeInShot,
-} from "./sinking-docks-parts.js";
+import { paintArcology } from "./sinking-docks-arcology.js";
+import { paintKemphaan, paintUpperWorks } from "./sinking-docks-kemphaan.js";
 import { sinkingDocksLook } from "./sinking-docks-look.js";
+import { paintCargo, paintHullWall, paintNetting, paintSteel, paintTowerWall, placeInShot } from "./sinking-docks-parts.js";
+import { paintOrangeRig, paintPoelruiter } from "./sinking-docks-rigs.js";
+import { makeWear } from "./sinking-docks-steel.js";
 
 /* ------------------------------------------------------------------ */
 /* Numbers                                                              */
@@ -56,22 +60,22 @@ const HAZE_COLOUR = "#55695c";
 
 // The dome, the rigs and the works behind the tower, furthest first. Lightning
 // (scene-weather.js, drawn at 1) strikes behind all but the dome; the line, the
-// drops and the rain (3 and over) are in front.
-function addFarPictures(THREE, context, day) {
+// drops and the rain (3 and over) are in front. `wear` is the dirt they share.
+function addFarPictures(THREE, context, day, wear) {
   const { settings, random, quality } = context;
   const share = countFor(quality, 1.25, 1, 0.62);
   const rows = [
-    { picture: paintArcology(random, countFor(quality, 0.62, 0.5, 0.34), countFor(quality, 3, 4, 6)), haze: 1, depthAt() { return 340; } },
-    { picture: paintOrangeRig(random, share), haze: 0.85, depthAt() { return 135; } },
-    { picture: paintPoelruiter(random, share), haze: 0.7, depthAt() { return 105; } },
+    { picture: paintArcology(random, wear, countFor(quality, 0.8, 0.56, 0.36), countFor(quality, 1.7, 2.6, 4.5)), haze: 1, depthAt() { return 340; } },
+    { picture: paintOrangeRig(random, wear, share), haze: 0.85, depthAt() { return 135; } },
+    { picture: paintPoelruiter(random, wear, share), haze: 0.7, depthAt() { return 105; } },
     {
-      picture: paintKemphaan(random, share),
+      picture: paintKemphaan(random, wear, share),
       haze: 0.42,
       depthAt(down) {
         return 74 - 22 * Math.min(1, Math.max(0, (down - 600) / 160));
       },
     },
-    { picture: paintUpperWorks(random, share * 0.8), haze: 0.2, depthAt() { return 25; } },
+    { picture: paintUpperWorks(random, wear, share * 0.8), haze: 0.2, depthAt() { return 25; } },
   ];
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index];
@@ -125,7 +129,7 @@ function makeNet(THREE, corners, light) {
 // The deck under the player: netting on steel frames, a raised walk along the
 // edge between two thick pipes, and folding frames that hold three slack black
 // cables out over the water. Its ends are higher platforms with cargo on them.
-function addDeck(THREE, context, day) {
+function addDeck(THREE, context, day, wear) {
   const { group, settings, random, quality } = context;
   const nets = [
     makeNet(THREE, [[-PLATFORM_START_X, 0, 1.4], [PLATFORM_START_X, 0, 1.4], [PLATFORM_START_X, 0, WALK_INNER_Z], [-PLATFORM_START_X, 0, WALK_INNER_Z]], 0.72),
@@ -201,15 +205,139 @@ function addDeck(THREE, context, day) {
     shadeByLight(THREE, geometry, "#ffffff");
     geometry.rotateY(box[4]);
     geometry.translate(box[0], PLATFORM_TOP + box[2] / 2, box[1]);
-    const map = textureFrom(THREE, paintCargo(random, countFor(quality, 512, 256, 128), box[3]), false, 2);
+    const map = textureFrom(THREE, paintCargo(random, wear, countFor(quality, 512, 256, 128), box[3]), false, 2);
     group.add(new THREE.Mesh(geometry, makeShownMaterial(THREE, settings, day, 0, { map, vertexColors: true })));
   }
   return steel;
 }
 
+// The part of the tower's outline (rows of [x, z, metres along, light]) up to `limit`
+// metres along it, each with the way it faces: [x, z, light, faceX, faceZ].
+function outlineUpTo(outline, limit) {
+  const places = [];
+  for (let index = 0; index < outline.length; index += 1) {
+    const before = outline[Math.max(0, index - 1)];
+    const after = outline[Math.min(outline.length - 1, index + 1)];
+    const long = Math.hypot(after[0] - before[0], after[1] - before[1]);
+    const face = [-(after[1] - before[1]) / long, (after[0] - before[0]) / long];
+    const point = outline[index];
+    if (index > 0 && point[2] > limit) {
+      const share = (limit - before[2]) / (point[2] - before[2]);
+      places.push([before[0] + (point[0] - before[0]) * share, before[1] + (point[1] - before[1]) * share, before[3], face[0], face[1]]);
+      break;
+    }
+    places.push([point[0], point[1], point[3], face[0], face[1]]);
+  }
+  return places;
+}
+
+// A ledge that runs round the tower's wall at a height, `out` metres proud of it: its
+// face, its top in the light and its underside in the dark. `places` is what
+// outlineUpTo() gave.
+function makeLedge(THREE, places, low, high, out, hex) {
+  const colour = new THREE.Color(hex);
+  const positions = [];
+  const normals = [];
+  const colours = [];
+  const indices = [];
+  // Each strip runs between two edges, [how far out, how high] each.
+  const strips = [[[out, low], [out, high], 1, 0], [[out, high], [-0.02, high], 1.12, 1], [[-0.02, low], [out, low], 0.26, -1]];
+  for (const strip of strips) {
+    const first = positions.length / 3;
+    for (const place of places) {
+      for (const edge of [strip[0], strip[1]]) {
+        positions.push(place[0] + place[3] * edge[0], edge[1], place[1] + place[4] * edge[0]);
+        normals.push(place[3] * (1 - Math.abs(strip[3])), strip[3], place[4] * (1 - Math.abs(strip[3])));
+        const light = place[2] * strip[2];
+        colours.push(colour.r * light, colour.g * light, colour.b * light);
+      }
+    }
+    for (let index = 1; index < places.length; index += 1) {
+      const last = first + index * 2;
+      indices.push(last - 2, last, last + 1, last - 2, last + 1, last - 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals), 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array((positions.length / 3) * 2), 2));
+  geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colours), 3));
+  geometry.setIndex(indices);
+  // The steel laid over it is darker than the wall.
+  return brighten(geometry, 1.7);
+}
+
+// What stands proud of the tower's wall: hoods and sills round its window bands, a rim
+// at its foot, and a trim of small braces under the roof (every `every`th of them).
+function addTrim(THREE, steel, outline, foot, tall, heights, every) {
+  const corner = TOWER_SIDE + TOWER_CORNER * (Math.PI / 2 - TOWER_LEAN);
+  const along = outlineUpTo(outline, corner + 3.78);
+  for (const band of heights.bands) {
+    steel.push(makeLedge(THREE, along, foot + band[1] - 0.01, foot + band[1] + 0.026, 0.055, "#d8ead6"));
+    steel.push(makeLedge(THREE, along, foot + band[0] - 0.022, foot + band[0] + 0.005, 0.045, "#d8ead6"));
+  }
+  const round = outlineUpTo(outline, corner + TOWER_FRONT);
+  steel.push(makeLedge(THREE, round, foot - 0.02, foot + 0.05, 0.12, "#8f8a5c"));
+  const top = foot + tall;
+  steel.push(makeLedge(THREE, round, top - 0.05, top - 0.01, 0.11, "#b6c2a4"));
+  steel.push(makeLedge(THREE, round, top + 0.2, top + 0.25, 0.13, "#c0ccae"));
+  // The braces go to and fro between those two rims, round the corner and along.
+  let isUp = true;
+  let last = null;
+  let count = 0;
+  for (let at = TOWER_SIDE * 0.4; at < corner + 7; at += 0.2) {
+    const end = outlineUpTo(outline, at).pop();
+    const place = [end[0] + end[3] * 0.09, end[1] + end[4] * 0.09];
+    let height = top - 0.02;
+    if (isUp) {
+      height = top + 0.21;
+    }
+    if (last !== null && count % every === 0) {
+      steel.push(makeBar(THREE, [last, [place[0], height, place[1]]], 0.017, 1, 4, "#e4e2b8"));
+    }
+    last = [place[0], height, place[1]];
+    isUp = !isUp;
+    count += 1;
+  }
+}
+
+// A walkway hung on the tower's front from one corner to another: a grating seen from
+// below, on brackets with braces between them, and a thin railing.
+function addWalkway(THREE, steel, from, to) {
+  const [left, up, back] = from;
+  const [right, , front] = to;
+  // The rust-red slats of its floor, with gaps to the dark between them.
+  steel.push(makeBox(THREE, [left, up + 0.05, back], [right, up + 0.07, front], "#1a140b"));
+  for (let slat = 0; slat < 13; slat += 1) {
+    const out = back + 0.05 + slat * ((front - back - 0.08) / 13);
+    steel.push(brighten(makeBox(THREE, [left, up + 0.015, out], [right, up + 0.045, out + 0.038], "#8a5236"), 2.2));
+  }
+  // The beams it lies on, lit along their front.
+  steel.push(makeBox(THREE, [left - 0.04, up - 0.02, front - 0.04], [right, up + 0.14, front + 0.03], "#d0cfa6"));
+  steel.push(makeBox(THREE, [left - 0.04, up - 0.02, back], [left + 0.03, up + 0.14, front], "#d8d6ae"));
+  const bay = (right - left) / Math.round((right - left) / 1.9);
+  for (let across = left; across < right - 0.1; across += bay) {
+    steel.push(makeBox(THREE, [across, up - 0.07, back], [across + 0.07, up + 0.02, front], "#6b5a3a"));
+    steel.push(makeBar(THREE, [[across + 0.07, up - 0.03, back + 0.04], [across + bay / 2, up - 0.03, front - 0.08]], 0.028, 1, 5, "#574a2f"));
+    steel.push(makeBar(THREE, [[across + bay / 2, up - 0.03, front - 0.08], [across + bay, up - 0.03, back + 0.04]], 0.028, 1, 5, "#574a2f"));
+  }
+  // The railing, whose posts stand at uneven distances.
+  for (const rise of [0.3, 0.5, 0.72, 0.9]) {
+    steel.push(brighten(makeBar(THREE, [[left, up + rise, front], [(left + right) / 2, up + rise - 0.012, front], [right, up + rise, front]], 0.013, 6, 4, "#b9ab86"), 1.4));
+    steel.push(brighten(makeBar(THREE, [[left, up + rise, back], [left, up + rise, front]], 0.013, 1, 4, "#b9ab86"), 1.4));
+  }
+  let post = left;
+  let step = 0;
+  while (post < right) {
+    steel.push(brighten(makeBar(THREE, [[post, up + 0.1, front], [post, up + 0.92, front]], 0.017, 1, 5, "#c6bc94"), 1.4));
+    step += 1;
+    post += 1.15 + 0.4 * Math.sin(step * 2.3);
+  }
+}
+
 // The white tower: one wall bent round its corner, with the truss roof over it
 // and a ledge and red hull under it.
-function addTower(THREE, context, day, steel) {
+function addTower(THREE, context, day, wear, steel) {
   const { group, settings, random, quality } = context;
   // How high a line of the drawing is on the tower's front.
   function heightOf(down) {
@@ -257,13 +385,15 @@ function addTower(THREE, context, day, steel) {
   wall.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colours), 3));
   wall.setIndex(indices);
   wall.computeVertexNormals();
+  const walkUp = heightOf(196);
   const heights = {
+    walk: [walkUp - foot, TOWER_SIDE + roundLength + 0.3, TOWER_SIDE + roundLength + TOWER_FRONT - 1.2],
     bands: [[heightOf(280) - foot, heightOf(248) - foot], [heightOf(383) - foot, heightOf(344) - foot]],
     seams: [heightOf(298) - foot, heightOf(490) - foot, heightOf(668) - foot],
     olive: heightOf(813) - foot,
     red: heightOf(866) - foot,
   };
-  const map = textureFrom(THREE, paintTowerWall(random, wide, tall, TOWER_SIDE + roundLength, heights, countFor(quality, 2048, 1536, 1024)), false, countFor(quality, 8, 4, 2));
+  const map = textureFrom(THREE, paintTowerWall(random, wear, wide, tall, TOWER_SIDE + roundLength, heights, countFor(quality, 2048, 1536, 1024)), false, countFor(quality, 8, 4, 2));
   group.add(new THREE.Mesh(wall, makeShownMaterial(THREE, settings, day, 0.08, { map, vertexColors: true })));
 
   // The ledge of mesh and frames round its foot, and the truss roof above.
@@ -273,15 +403,10 @@ function addTower(THREE, context, day, steel) {
   steel.push(makeBar(THREE, [[TOWER_LEFT - 1.2, foot + 0.04, TOWER_FRONT_Z - 9], [TOWER_LEFT - 1.2, foot + 0.04, ledgeZ]], 0.07, 1, 8, "#8a8052"));
   steel.push(makeBar(THREE, [[TOWER_LEFT - 0.05, foot + 0.05, TOWER_FRONT_Z + 0.12], [frontEnd, foot + 0.05, TOWER_FRONT_Z + 0.12]], 0.06, 1, 8, "#6f6945"));
   const top = foot + tall;
-  steel.push(makeBox(THREE, [cornerX - 0.9, top, TOWER_FRONT_Z - 5], [frontEnd + 1, top + 0.16, TOWER_FRONT_Z + 0.05], "#b9b68e"));
-  steel.push(makeBox(THREE, [cornerX - 0.6, top + 1.1, TOWER_FRONT_Z - 6], [frontEnd + 3, top + 1.5, TOWER_FRONT_Z + 0.6], "#3a3825"));
-  // A ribbed housing on brackets under the roof, with a grating below it.
-  const awning = [cornerX + 0.3, heightOf(196), TOWER_FRONT_Z];
-  steel.push(brighten(makeBox(THREE, [awning[0], awning[1] + 0.2, awning[2]], [awning[0] + 2.6, awning[1] + 0.95, awning[2] + 0.85], "#b9bd98"), 2));
-  steel.push(makeBox(THREE, [awning[0] - 0.05, awning[1], awning[2]], [awning[0] + 2.7, awning[1] + 0.1, awning[2] + 1.1], "#3b2d1a"));
-  for (let rib = 0; rib < 5; rib += 1) {
-    steel.push(brighten(makeBox(THREE, [awning[0] - 0.02, awning[1] + 0.26 + rib * 0.14, awning[2]], [awning[0] + 2.62, awning[1] + 0.31 + rib * 0.14, awning[2] + 0.89], "#dfe1bd"), 2.4));
-  }
+  steel.push(makeBox(THREE, [cornerX - 0.6, top, TOWER_FRONT_Z - 1.6], [frontEnd + 1, top + 0.16, TOWER_FRONT_Z + 0.05], "#b9b68e"));
+  steel.push(makeBox(THREE, [cornerX - 0.6, top + 1.1, TOWER_FRONT_Z - 2], [frontEnd + 3, top + 1.5, TOWER_FRONT_Z + 0.6], "#3a3825"));
+  addWalkway(THREE, steel, [cornerX + 0.3, walkUp, TOWER_FRONT_Z], [frontEnd - 1.2, walkUp, TOWER_FRONT_Z + 0.95]);
+  addTrim(THREE, steel, outline, foot, tall, heights, countFor(quality, 1, 1, 2));
   for (let bay = 0; bay < 9; bay += 1) {
     const across = cornerX - 0.6 + bay * 1.3;
     steel.push(makeBar(THREE, [[across, top + 1.15, TOWER_FRONT_Z + 0.5], [across + 0.65, top + 0.1, TOWER_FRONT_Z + 0.2]], 0.045, 1, 5, "#8d855c"));
@@ -291,7 +416,7 @@ function addTower(THREE, context, day, steel) {
   // The hull down to the sea, and a red wing of it beyond the tower.
   const hullWide = 24;
   const hullTall = foot + 0.2 + 1.6;
-  const hullMap = textureFrom(THREE, paintHullWall(random, hullWide, hullTall, "STORMVOGEL", countFor(quality, 1536, 1024, 512)), true, 2);
+  const hullMap = textureFrom(THREE, paintHullWall(random, wear, hullWide, hullTall, "STORMVOGEL", countFor(quality, 1536, 1024, 512)), true, 2);
   const front = new THREE.PlaneGeometry(hullWide * 1.5, hullTall);
   front.setAttribute("uv", stretchPlaces(THREE, front, 1.5));
   front.translate(TOWER_LEFT - 1.0 + hullWide * 0.75, foot - 0.12 - hullTall / 2, ledgeZ - 0.2);
@@ -418,9 +543,9 @@ function addSwells(THREE, context, day) {
       "  // The side toward the player is nearly black; the backs and tops pale.",
       "  float light = clamp(0.38 - normal.z * 1.9 + (seaRise - 1.0) * 0.16 + ripple * 0.5 + small * 0.35, 0.0, 1.0);",
       "  vec3 colour = mix(deepColour, crestColour, light);",
-      "  float patches = smoothstep(0.38, 0.68, seaNoise(seaPoint.xz * vec2(0.055, 0.09) + vec2(3.0, time * 0.015)));",
+      "  float patches = smoothstep(0.42, 0.78, 0.6 * seaNoise(seaPoint.xz * vec2(0.17, 0.3) + 40.0) + 0.5 * seaNoise(seaPoint.xz * vec2(0.055, 0.09) + vec2(3.0, time * 0.015)));",
       "  float torn = smoothstep(0.32, 0.75, seaNoise(drift * vec2(5.0, 9.0) + 31.0));",
-      "  float lace = seaLace(drift * 1.9) * torn * patches * (0.45 + 0.55 * light) * (1.0 + 0.7 * rough);",
+      "  float lace = seaLace(drift * vec2(2.3, 3.4)) * torn * patches * (0.45 + 0.55 * light) * (1.0 + 0.7 * rough);",
       "  colour = mix(colour, foamColour, clamp(lace * 0.62, 0.0, 0.6) * (1.0 - smoothstep(30.0, 105.0, away)));",
       "  float spark = smoothstep(0.8, 0.97, seaNoise(drift * vec2(9.0, 17.0) - time * 0.35)) * patches;",
       "  colour += glintColour * spark * 0.35 * light;",
@@ -508,9 +633,10 @@ export function build(THREE, context) {
   const seaLook = sinkingDocksLook.water;
   Object.assign(settings, { zenith: seaLook.zenith, horizon: seaLook.horizon, sunDirection: seaLook.sunDirection });
   const day = makeDay(THREE, HAZE_COLOUR);
-  addFarPictures(THREE, context, day);
-  const steel = addDeck(THREE, context, day);
-  addTower(THREE, context, day, steel);
+  const wear = makeWear(random);
+  addFarPictures(THREE, context, day, wear);
+  const steel = addDeck(THREE, context, day, wear);
+  addTower(THREE, context, day, wear, steel);
   const steelMap = textureFrom(THREE, paintSteel(random, countFor(quality, 256, 256, 128)), true, 2);
   group.add(new THREE.Mesh(layByPlace(THREE, joinGeometries(THREE, steel)), makeShownMaterial(THREE, settings, day, 0.03, { map: steelMap, vertexColors: true })));
   const swells = addSwells(THREE, context, day);

@@ -1,11 +1,13 @@
 // Fishing: the Vex stonework painted for the Simulant Past (see
 // ponds/simulant-past.js): the great cylinder that hangs over the dunes with its white
-// rings, the smaller one straight ahead, and the slabs and cubes floating between them.
+// rings, the smaller one straight ahead, and the slabs and cubes floating between them
+// (simulant-past-stone.js paints those).
 //
 // Everything is in the places of the drawing described in simulant-past-sky.js.
 
 import { drawLine, fillShape, finishPicture, openPicture } from "../scene-paintings.js";
-import { VEIL_COLOUR, blend, inkOf, warmBySun } from "./simulant-past-sky.js";
+import { VEIL_COLOUR, inkOf, warmBySun } from "./simulant-past-sky.js";
+import { addFloating, layGrime } from "./simulant-past-stone.js";
 
 /* ------------------------------------------------------------------ */
 /* The skin                                                             */
@@ -75,9 +77,10 @@ function paintSkin(random, wide, tall, scale, colour) {
 
 // Wraps a flat skin round a standing cylinder. `shape` holds its middle across the
 // drawing, its radius, its top and foot at the middle, and sagAt(down): how much further
-// down its sides are than its middle there, since it is seen from below.
+// down its sides are than its middle there, since it is seen from below. `skinTop` and
+// `skinTall` are the rows of the skin (its canvas's points) that go on it.
 function wrapSkin(pen, skin, shape) {
-  const { middle, radius, top, foot, sagAt } = shape;
+  const { middle, radius, top, foot, sagAt, skinTop, skinTall } = shape;
   const wide = skin.width;
   const sagTop = sagAt(top);
   const sagFoot = sagAt(foot);
@@ -88,7 +91,7 @@ function wrapSkin(pen, skin, shape) {
     const start = Math.min(wide - 2, Math.max(0, (turn / Math.PI + 0.5) * wide));
     const taken = Math.max(1, (1.5 / radius / Math.max(0.12, Math.cos(turn)) / Math.PI) * wide);
     const high = top + sagTop * sag;
-    pen.drawImage(skin, start, 0, Math.min(taken, wide - start), skin.height, middle + across, high, 1.9, foot + sagFoot * sag - high);
+    pen.drawImage(skin, start, skinTop, Math.min(taken, wide - start), skinTall, middle + across, high, 1.9, foot + sagFoot * sag - high);
   }
 }
 
@@ -109,7 +112,7 @@ function outlineOf(shape) {
 
 // The great cylinder: its rings and lines on brown stone, brightest round its foot, whose
 // ring lights the air under it pale blue.
-function addGreatCylinder(pen, random) {
+function addGreatCylinder(pen, random, grime) {
   const shape = {
     middle: 216, radius: 219, top: -330, foot: 508,
     sagAt(down) {
@@ -119,14 +122,24 @@ function addGreatCylinder(pen, random) {
   const tall = shape.foot - shape.top;
   const wide = 690;
   const skin = paintSkin(random, wide, tall, 1.5, [150, 128, 122]);
+  shape.skinTop = 0;
+  shape.skinTall = skin.canvas.height;
   const inner = skin.pen;
+  layGrime(inner, random, grime.blotches, [0, 0], [wide, 0], [0, tall], 1.8, 0.4);
   // Heavier blocks and sunken lines in a band round it.
-  for (let block = 0; block < 60; block += 1) {
-    const across = random() * wide;
-    const down = 500 + random() * 56;
-    inner.strokeStyle = "rgba(70, 50, 52, 0.55)";
-    inner.lineWidth = 2.4;
-    inner.strokeRect(across, down, 10 + random() * 26, 8 + random() * 18);
+  for (let block = 0; block < 150; block += 1) {
+    const across = Math.floor((random() * wide) / 7) * 7;
+    const down = 494 + Math.floor(random() * 9) * 8;
+    const long = 7 * (1 + Math.floor(random() * 4));
+    const high = 8 * (1 + Math.floor(random() * 2.4)) - 1;
+    inner.fillStyle = "rgba(64, 44, 48, " + (0.1 + random() * 0.3).toFixed(3) + ")";
+    if (random() < 0.4) {
+      inner.fillStyle = "rgba(214, 188, 178, " + (0.08 + random() * 0.16).toFixed(3) + ")";
+    }
+    inner.fillRect(across, down, long, high);
+    inner.fillStyle = "rgba(52, 34, 40, 0.5)";
+    inner.fillRect(across, down + high, long * (0.6 + random() * 0.4), 1.4);
+    inner.fillRect(across + long, down, 1.2, high * (0.5 + random() * 0.5));
   }
   // [across, down, columns, rows] of the patches of circuit.
   for (const patch of [[40, 390, 5, 6], [150, 420, 4, 4], [230, 380, 7, 11], [262, 440, 5, 8], [388, 360, 7, 10], [420, 430, 6, 7], [560, 380, 6, 8], [96, 470, 4, 4], [330, 480, 5, 3],
@@ -191,49 +204,152 @@ function addGreatCylinder(pen, random) {
   pen.restore();
 }
 
-// The cylinder straight ahead: a small one, half sunk in the glare, over its own pit.
-function addMiddleCylinder(pen, random) {
-  const shape = {
-    middle: 617, radius: 56, top: 456, foot: 706,
-    sagAt(down) {
-      return (down - 590) * 0.05;
-    },
+// The bands of the cylinder straight ahead, from its stepped top to its foot: [top, foot,
+// radius, how much its stone is lit].
+const MIDDLE_BANDS = [
+  [456, 462, 53, 0.95], [461.5, 474, 55, 1.06], [473.5, 487, 54.2, 0.94], [486.5, 503, 56.2, 1.04], [502.5, 517, 55.2, 1],
+  [516.5, 664, 56, 1], [663.5, 682, 54.8, 0.96], [681.5, 706, 56.4, 1.03], [705.5, 711, 50, 0.74],
+];
+
+// The old stone of that cylinder laid out flat, `wide` and `tall`: its courses, its larger
+// plates, what the rain has run down it, its rings, its thin lines and its foot of old
+// glass.
+function paintMiddleSkin(random, grime, wide, tall, scale) {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(wide * scale);
+  canvas.height = Math.round(tall * scale);
+  const pen = canvas.getContext("2d");
+  pen.scale(scale, scale);
+  const top = MIDDLE_BANDS[0][0];
+  for (const band of MIDDLE_BANDS) {
+    pen.fillStyle = inkOf([148 * band[3], 119 * band[3], 113 * band[3]], 1);
+    pen.fillRect(0, band[0] - top, wide, band[1] - band[0] + 1);
+  }
+  layGrime(pen, random, grime.courses, [0, 0], [wide, 0], [0, tall], 0.62, 0.95);
+  layGrime(pen, random, grime.blotches, [0, 0], [wide, 0], [0, tall], 0.7, 0.75);
+  layGrime(pen, random, grime.blotches, [0, 0], [wide, 0], [0, tall], 2, 0.62);
+  // Plates that stand out or lie deeper, lit along their tops.
+  for (let plate = 0; plate < 46; plate += 1) {
+    const across = Math.floor((random() * wide) / 6) * 6;
+    const down = 62 + Math.floor((random() * 142) / 5) * 5;
+    const long = 4 + random() * 13;
+    const high = 4 + random() * 9;
+    pen.fillStyle = "rgba(66, 42, 46, " + (0.06 + random() * 0.2).toFixed(3) + ")";
+    if (random() < 0.42) {
+      pen.fillStyle = "rgba(255, 226, 206, " + (0.06 + random() * 0.14).toFixed(3) + ")";
+    }
+    pen.fillRect(across, down, long, high);
+    pen.fillStyle = "rgba(56, 36, 42, 0.42)";
+    pen.fillRect(across, down + high, long * (0.5 + random() * 0.5), 0.6);
+    pen.fillRect(across + long, down + random() * 2, 0.6, high * 0.8);
+  }
+  // Seams between the bands, with dirt run down from each.
+  for (const band of MIDDLE_BANDS) {
+    const down = band[0] - top;
+    pen.fillStyle = "rgba(48, 30, 38, 0.62)";
+    pen.fillRect(0, down - 0.2, wide, 1);
+    let across = 0;
+    while (across < wide) {
+      const long = 3 + random() * 16;
+      pen.fillStyle = "rgba(255, 234, 216, " + (random() * 0.5).toFixed(3) + ")";
+      pen.fillRect(across, down + 0.9, long, 0.7);
+      across += long;
+    }
+    const reach = Math.min(60, (band[1] - band[0]) * 0.8);
+    for (let drip = 0; drip < 60; drip += 1) {
+      const from = random() * wide;
+      const long = reach * (0.15 + random() * random());
+      const shade = pen.createLinearGradient(0, down, 0, down + long);
+      shade.addColorStop(0, "rgba(56, 34, 42, " + (0.1 + random() * 0.32).toFixed(3) + ")");
+      shade.addColorStop(1, "rgba(56, 34, 42, 0)");
+      pen.fillStyle = shade;
+      pen.fillRect(from, down, 0.5 + random() * 2.4, long);
+    }
+  }
+  // Fine grooves round its cap.
+  for (const groove of [9, 13, 22, 26, 35, 40]) {
+    pen.fillStyle = "rgba(56, 36, 42, 0.38)";
+    pen.fillRect(0, groove, wide, 0.7);
+  }
+  // Old glass and vents round its foot, no two alike.
+  let across = -4;
+  while (across < wide) {
+    const long = 5 + random() * 18;
+    const pale = 0.2 + random() * 0.55;
+    pen.fillStyle = "rgba(58, 42, 50, 0.7)";
+    pen.fillRect(across, 211, long, 12);
+    pen.fillStyle = "rgba(232, 222, 224, " + pale.toFixed(2) + ")";
+    pen.fillRect(across + 0.8, 212, long - 1.8, 9.6);
+    pen.fillStyle = "rgba(70, 52, 60, 0.6)";
+    if (random() < 0.5) {
+      pen.fillRect(across + long * 0.25, 215 + random() * 3, long * 0.4, 1.6);
+    }
+    for (let stain = 0; stain < 3; stain += 1) {
+      pen.fillStyle = "rgba(76, 54, 60, " + (random() * 0.4).toFixed(2) + ")";
+      pen.fillRect(across + random() * long, 212, 0.8 + random() * 3, 3 + random() * 7);
+    }
+    across += long + 0.6;
+  }
+  for (const patch of [[42, 63, 5, 3], [94, 62, 6, 5], [104, 122, 4, 6], [76, 156, 6, 5], [20, 118, 3, 5], [132, 72, 4, 4]]) {
+    addCircuit(pen, random, patch[0], patch[1], patch[2], patch[3], 4.6);
+  }
+  // [down, thick] of its rings, and the glow each throws on the stone.
+  for (const ring of [[53, 6.4], [152.6, 2.8], [247, 2.2]]) {
+    const glow = pen.createLinearGradient(0, ring[0] - 9, 0, ring[0] + ring[1] + 9);
+    glow.addColorStop(0, "rgba(214, 226, 255, 0)");
+    glow.addColorStop(0.5, "rgba(222, 232, 255, 0.62)");
+    glow.addColorStop(1, "rgba(214, 226, 255, 0)");
+    pen.fillStyle = glow;
+    pen.fillRect(0, ring[0] - 9, wide, ring[1] + 18);
+    pen.fillStyle = LINE_COLOUR + "1)";
+    pen.fillRect(0, ring[0], wide, ring[1]);
+  }
+  // Standing bars of light: [across, from, to].
+  for (const bar of [[52, 104, 150], [160, 134, 184], [36, 60, 78], [120, 22, 34]]) {
+    pen.fillStyle = "rgba(222, 232, 255, 0.3)";
+    pen.fillRect(bar[0] - 1.2, bar[1], 4.2, bar[2] - bar[1]);
+    pen.fillStyle = LINE_COLOUR + "0.96)";
+    pen.fillRect(bar[0], bar[1], 1.8, bar[2] - bar[1]);
+  }
+  return canvas;
+}
+
+// The cylinder straight ahead: a small one, half sunk in the glare, over its own pit. It
+// is put together of bands, each a little wider or narrower than the next.
+function addMiddleCylinder(pen, random, grime, scale) {
+  const middle = 617;
+  const top = MIDDLE_BANDS[0][0];
+  const tall = MIDDLE_BANDS[MIDDLE_BANDS.length - 1][1] - top;
+  const skin = paintMiddleSkin(random, grime, 176, tall, scale);
+  const share = skin.height / tall;
+  const sagAt = (down) => {
+    return (606 - down) * 0.042;
   };
-  const skin = paintSkin(random, 176, 250, 3, [140, 112, 106]);
-  const inner = skin.pen;
-  for (const patch of [[30, 72, 6, 4], [90, 66, 6, 5], [70, 158, 6, 4], [120, 100, 4, 7], [16, 120, 4, 6]]) {
-    addCircuit(inner, random, patch[0], patch[1], patch[2], patch[3], 5);
-  }
-  for (const seam of [14, 21, 28, 42]) {
-    inner.fillStyle = "rgba(66, 46, 46, 0.6)";
-    inner.fillRect(0, seam, 176, 1.8);
-  }
-  for (const ring of [[52, 7], [150, 3.4], [240, 3]]) {
-    inner.fillStyle = "rgba(210, 226, 255, 0.4)";
-    inner.fillRect(0, ring[0] - 2.5, 176, ring[1] + 5);
-    inner.fillStyle = LINE_COLOUR + "1)";
-    inner.fillRect(0, ring[0], 176, ring[1]);
-  }
-  inner.fillStyle = LINE_COLOUR + "0.95)";
-  inner.fillRect(46, 104, 2.4, 50);
-  inner.fillRect(168, 60, 2.4, 130);
-  // Glassy panels near its foot.
-  for (let panel = 0; panel < 11; panel += 1) {
-    inner.fillStyle = "rgba(226, 214, 214, " + (0.35 + random() * 0.4).toFixed(2) + ")";
-    inner.fillRect(4 + panel * 16, 213, 13, 9);
-  }
-  pen.fillStyle = "rgb(96, 74, 74)";
+  pen.fillStyle = "rgb(84, 64, 70)";
   pen.beginPath();
-  pen.ellipse(shape.middle, shape.foot, shape.radius - 6, 8, 0, 0, Math.PI * 2);
+  pen.ellipse(middle, 709, 48, 4.4, 0, 0, Math.PI * 2);
   pen.fill();
-  wrapSkin(pen, skin.canvas, shape);
-  const shade = pen.createLinearGradient(shape.middle - shape.radius, 0, shape.middle + shape.radius, 0);
-  shade.addColorStop(0, "rgba(255, 238, 218, 0.7)");
-  shade.addColorStop(0.1, "rgba(200, 160, 146, 0.18)");
-  shade.addColorStop(0.55, "rgba(80, 56, 60, 0.12)");
-  shade.addColorStop(0.92, "rgba(210, 164, 146, 0.24)");
-  shade.addColorStop(1, "rgba(255, 246, 230, 0.95)");
-  fillShape(pen, outlineOf(shape), shade);
+  // The narrow bands first, so that the wide ones stand out over them.
+  const bands = MIDDLE_BANDS.slice().sort((one, other) => {
+    return one[2] - other[2];
+  });
+  for (const band of bands) {
+    wrapSkin(pen, skin, { middle, radius: band[2], top: band[0], foot: band[1] + 0.6, sagAt, skinTop: (band[0] - top) * share, skinTall: Math.min((band[1] - band[0] + 0.6) * share, skin.height - (band[0] - top) * share) });
+  }
+  // Round: the glare of the sun creeps round both its edges.
+  pen.save();
+  pen.globalCompositeOperation = "source-atop";
+  const shade = pen.createLinearGradient(middle - 57, 0, middle + 57, 0);
+  shade.addColorStop(0, "rgba(255, 238, 218, 0.72)");
+  shade.addColorStop(0.05, "rgba(226, 190, 178, 0.32)");
+  shade.addColorStop(0.2, "rgba(150, 116, 118, 0.12)");
+  shade.addColorStop(0.5, "rgba(72, 50, 62, 0.2)");
+  shade.addColorStop(0.82, "rgba(140, 104, 104, 0.08)");
+  shade.addColorStop(0.96, "rgba(236, 194, 172, 0.34)");
+  shade.addColorStop(1, "rgba(255, 246, 230, 0.9)");
+  pen.fillStyle = shade;
+  pen.fillRect(middle - 60, 440, 120, 286);
+  pen.restore();
 }
 
 /* ------------------------------------------------------------------ */
@@ -255,77 +371,15 @@ const FLOATING = [
   { left: [[-420, 430], [-360, 418], [-360, 450], [-420, 456]], right: [[-360, 418], [-280, 430], [-280, 452], [-360, 450]], under: [[-420, 456], [-360, 450], [-280, 452], [-340, 462]], roots: 8, colour: [150, 134, 154] },
 ];
 
-// Fills one face with worn stone: its colour, darker or lighter, then small blocks and
-// specks of light, all inside its outline.
-function addFace(pen, random, points, colour, light) {
-  pen.save();
-  fillShape(pen, points, inkOf([colour[0] * light, colour[1] * light, colour[2] * light], 1));
-  pen.clip();
-  let left = Infinity;
-  let right = -Infinity;
-  let top = Infinity;
-  let foot = -Infinity;
-  for (const point of points) {
-    left = Math.min(left, point[0]);
-    right = Math.max(right, point[0]);
-    top = Math.min(top, point[1]);
-    foot = Math.max(foot, point[1]);
-  }
-  for (let block = 0; block < ((right - left) * (foot - top)) / 34; block += 1) {
-    const tone = random();
-    let ink = "rgba(70, 46, 46, " + (tone * 0.14).toFixed(3) + ")";
-    if (tone > 0.6) {
-      ink = "rgba(255, 232, 214, " + ((tone - 0.6) * 0.24).toFixed(3) + ")";
-    }
-    pen.fillStyle = ink;
-    pen.fillRect(left + random() * (right - left), top + random() * (foot - top), 4 + random() * 9, 3 + random() * 5);
-  }
-  for (let speck = 0; speck < ((right - left) * (foot - top)) / 130; speck += 1) {
-    pen.fillStyle = LINE_COLOUR + (0.3 + random() * 0.6).toFixed(2) + ")";
-    pen.fillRect(left + Math.floor((random() * (right - left)) / 5) * 5, top + Math.floor((random() * (foot - top)) / 5) * 5, 1.1, 1.1);
-  }
-  pen.restore();
-}
-
-// One floating stone with its roots and a bent white line on two of its corners.
-function addFloating(pen, random, stone) {
-  const { left, right, under, roots, colour } = stone;
-  addFace(pen, random, under, colour, 0.86);
-  addFace(pen, random, left, colour, 0.94);
-  addFace(pen, random, right, colour, 1.1);
-  // Dry growth along its top edge.
-  drawLine(pen, [left[0], left[1], right[1]], 2.2, "rgba(150, 84, 66, 0.75)");
-  if (roots >= 10) {
-    const reach = (right[1][0] - left[0][0]) * 0.17;
-    drawLine(pen, [[right[1][0] - reach, right[1][1] + 6], [right[1][0] - 1, right[1][1] + 13]], 2, LINE_COLOUR + "0.95)");
-    drawLine(pen, [[left[0][0] + 1.5, left[0][1] + 5], [left[0][0] + 1.5, left[3][1] - 3]], 1.8, LINE_COLOUR + "0.85)");
-    drawLine(pen, [[left[0][0] + 1.5, left[3][1] - 4], [left[0][0] + reach, left[3][1] - 9]], 1.8, LINE_COLOUR + "0.85)");
-  }
-  for (let root = 0; root < roots; root += 1) {
-    const from = random();
-    const side = random();
-    const high = blend([under[0][0], under[0][1], 0], [under[2][0], under[2][1], 0], from);
-    const low = under[3];
-    let across = high[0] + (low[0] - high[0]) * side;
-    let down = high[1] + (low[1] - high[1]) * side - 3;
-    const long = 5 + random() * random() * 26;
-    for (let bead = 0; bead < long; bead += 2.2) {
-      pen.fillStyle = "rgba(78, 52, 62, " + (0.85 - (bead / long) * 0.5).toFixed(2) + ")";
-      pen.fillRect(across - 0.7, down + bead, 1.2 + random() * 1.6, 2);
-      across += (random() - 0.5) * 1.1;
-    }
-  }
-}
-
 /* ------------------------------------------------------------------ */
 /* The pictures                                                         */
 /* ------------------------------------------------------------------ */
 
 // The great cylinder and the stones floating round it.
-export function paintVex(random, scale) {
+export function paintVex(random, grime, scale) {
   const picture = openPicture(-440, -330, 820, 560, scale);
   const { pen } = picture;
-  addGreatCylinder(pen, random);
+  addGreatCylinder(pen, random, grime);
   // The cold light that spills from its lowest ring.
   pen.save();
   pen.globalCompositeOperation = "destination-over";
@@ -340,16 +394,16 @@ export function paintVex(random, scale) {
   pen.fillRect(-140, -320, 760, 640);
   pen.restore();
   for (const stone of FLOATING) {
-    addFloating(pen, random, stone);
+    addFloating(pen, random, grime, stone);
   }
   warmBySun(picture, 0.6, 620);
   return finishPicture(picture, 0, VEIL_COLOUR);
 }
 
 // The cylinder straight ahead, in a picture of its own: it stands nearer.
-export function paintMiddleVex(random, scale) {
+export function paintMiddleVex(random, grime, scale) {
   const picture = openPicture(540, 440, 700, 726, scale);
-  addMiddleCylinder(picture.pen, random);
+  addMiddleCylinder(picture.pen, random, grime, scale);
   warmBySun(picture, 0.62, 420);
   return finishPicture(picture, 0, VEIL_COLOUR);
 }

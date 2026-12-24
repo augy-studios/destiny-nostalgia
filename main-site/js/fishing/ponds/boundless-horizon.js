@@ -7,8 +7,8 @@
 // beside the pool.
 //
 // The rim, the flowers, the stones and the statue are solid shapes. The cliffs,
-// roots and trees are painted (boundless-horizon-parts.js) on sheets that stand
-// at their own depths. Colours are written as they should look on the screen
+// roots and trees are painted (boundless-horizon-cliffs.js and -banks.js) on sheets
+// that stand at their own depths. Colours are written as they should look on the screen
 // (scene-paintings.js).
 //
 // The milk runs up a beach that is hidden under the rim (scene-shore.js), so the
@@ -19,9 +19,13 @@ import { smoothStep } from "../scene-terrain.js";
 import { joinGeometries } from "../scene-plants.js";
 import { countFor } from "../scene-parts.js";
 import { boxBetween, cardGeometry, dressStone, groundGeometry, isInside, slabGeometry } from "../scene-banks.js";
-import { addPicture, makeDay, makeShownMaterial, shownCode, textureFrom } from "../scene-paintings.js";
-import { makeNoiseTile } from "../scene-rock-paint.js";
-import { FALL_STRANDS, paintBanks, paintCarvedStone, paintCliffs, paintFlowers, paintMossGround, placeInShot } from "./boundless-horizon-parts.js";
+import { addPicture, makeDay, makeShownMaterial, textureFrom } from "../scene-paintings.js";
+import { makeNoiseTile, noiseAt } from "../scene-rock-paint.js";
+import { paintBanks } from "./boundless-horizon-banks.js";
+import { paintCliffs } from "./boundless-horizon-cliffs.js";
+import { addFalls } from "./boundless-horizon-falls.js";
+import { paintCarvedStone, paintFlowers, paintMossGround, placeInShot } from "./boundless-horizon-parts.js";
+import { STATUE, addStatue, weatherStone } from "./boundless-horizon-statue.js";
 
 /* ------------------------------------------------------------------ */
 /* Numbers                                                              */
@@ -38,9 +42,6 @@ const BLOCK_END_X = 19;
 
 // How high the flower banks lie over the milk's edge.
 const BANK_TOP = 0.04;
-
-// Where the statue kneels, and how high its round plinth is.
-const STATUE = { x: 8.3, z: -10.9, plinthTop: 0.95 };
 
 // The colour of the haze that rain brings.
 const HAZE_COLOUR = "#4d6a58";
@@ -61,7 +62,7 @@ const painted = { quality: "", pictures: [] };
 function addFarPictures(THREE, context, day, tile) {
   const { settings, random, quality } = context;
   if (painted.quality !== quality) {
-    painted.pictures = [paintCliffs(random, countFor(quality, 0.62, 0.48, 0.3), tile), paintBanks(random, countFor(quality, 0.69, 0.52, 0.34), tile)];
+    painted.pictures = [paintCliffs(random, countFor(quality, 0.62, 0.46, 0.3), tile), paintBanks(random, countFor(quality, 0.69, 0.52, 0.34), tile)];
     painted.quality = quality;
   }
   const rows = [
@@ -73,82 +74,6 @@ function addFarPictures(THREE, context, day, tile) {
     const material = makeShownMaterial(THREE, settings, day, row.haze, { map, transparent: true, depthWrite: false });
     addPicture(THREE, context, placeInShot, row.picture, () => { return row.depth; }, row.order, material);
   }
-}
-
-// The falls: sheets of thin white threads running down, thicker in the middle
-// and torn at the edges, over the painted cliff. Returns their clock.
-function addFalls(THREE, context, day) {
-  const { group, settings } = context;
-  const positions = [];
-  const places = [];
-  const lags = [];
-  const indices = [];
-  for (const strand of FALL_STRANDS) {
-    const rows = 7;
-    for (let row = 0; row <= rows; row += 1) {
-      const share = row / rows;
-      // The water shoots out at the lip, then falls straight.
-      const ease = 1 - Math.pow(1 - share, 2);
-      const down = strand.top[2] + (strand.foot[2] - strand.top[2]) * share;
-      for (let side = 0; side < 2; side += 1) {
-        const across = strand.top[side] + (strand.foot[side] - strand.top[side]) * ease;
-        positions.push(...placeInShot(across, down, 63.5));
-        places.push(side, (down - strand.top[2]) / 100);
-        lags.push(strand.lag, share);
-      }
-      if (row > 0) {
-        const last = positions.length / 3 - 2;
-        indices.push(last - 2, last, last + 1, last - 2, last + 1, last - 1);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-  geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(places), 2));
-  geometry.setAttribute("lag", new THREE.BufferAttribute(new Float32Array(lags), 2));
-  geometry.setIndex(indices);
-  const uniforms = Object.assign({ time: { value: 0 } }, day);
-  const material = new THREE.ShaderMaterial({
-    uniforms,
-    vertexShader: "attribute vec2 lag; varying vec2 fallPlace; varying vec2 fallLag; void main() { fallPlace = uv; fallLag = lag; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: shownCode(settings) + [
-      "uniform float time;",
-      "varying vec2 fallPlace;",
-      "varying vec2 fallLag;",
-      "float fallHash(vec2 point) {",
-      "  return fract(sin(dot(point, vec2(41.3, 289.1))) * 43758.5453);",
-      "}",
-      "float fallNoise(vec2 point) {",
-      "  vec2 cell = floor(point);",
-      "  vec2 blend = fract(point);",
-      "  blend = blend * blend * (3.0 - 2.0 * blend);",
-      "  return mix(mix(fallHash(cell), fallHash(cell + vec2(1.0, 0.0)), blend.x), mix(fallHash(cell + vec2(0.0, 1.0)), fallHash(cell + vec2(1.0, 1.0)), blend.x), blend.y);",
-      "}",
-      "void main() {",
-      "  float own = fallLag.x * 37.0;",
-      "  float drop = fallPlace.y * 1.6 - time * 0.85;",
-      "  float broad = fallNoise(vec2(fallPlace.x * 4.0 + own, drop * 0.7));",
-      "  float thread = fallNoise(vec2(fallPlace.x * 13.0 + own * 2.0, drop * 1.5 + broad));",
-      "  float fine = fallNoise(vec2(fallPlace.x * 30.0 + own, drop * 4.0));",
-      "  float water = broad * 0.35 + thread * 0.45 + fine * 0.2;",
-      "  float edge = 1.0 - abs(fallPlace.x * 2.0 - 1.0);",
-      "  float body = smoothstep(0.06, 0.75, edge + (thread - 0.5) * 0.6);",
-      "  float cover = body * (0.68 + 0.4 * smoothstep(0.25, 0.65, water)) * smoothstep(0.0, 0.03, fallLag.y);",
-      "  cover *= 1.0 - 0.45 * smoothstep(0.75, 1.0, fallLag.y);",
-      "  vec3 shown = mix(vec3(0.7, 0.79, 0.76), vec3(0.89, 0.93, 0.93), smoothstep(0.2, 0.75, water + 0.12 * edge));",
-      "  gl_FragColor = vec4(showInWeather(shown, 0.8), clamp(cover, 0.0, 1.0));",
-      "  #include <tonemapping_fragment>",
-      "  #include <colorspace_fragment>",
-      "}",
-    ].join("\n"),
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const falls = new THREE.Mesh(geometry, material);
-  falls.renderOrder = 1.2;
-  group.add(falls);
-  return uniforms.time;
 }
 
 /* ------------------------------------------------------------------ */
@@ -213,63 +138,6 @@ function addRim(THREE, stones) {
 }
 
 /* ------------------------------------------------------------------ */
-/* The statue                                                           */
-/* ------------------------------------------------------------------ */
-
-// The statue's limbs as stretched balls: [x, y, z, half lengths along x, y and z,
-// turn about z, turn about x].
-const STATUE_PARTS = [
-  [0.42, 0.62, 0.4, 0.86, 0.36, 0.36, 0.22, 0], [0.42, 0.62, -0.4, 0.86, 0.36, 0.36, 0.22, 0],
-  [0.2, 0.22, 0.5, 0.98, 0.22, 0.26, -0.04, 0], [0.2, 0.22, -0.5, 0.98, 0.22, 0.26, -0.04, 0],
-  [1.12, 0.62, 0.4, 0.3, 0.34, 0.32, 0, 0], [1.12, 0.62, -0.4, 0.3, 0.34, 0.32, 0, 0],
-  [-0.88, 0.18, 0.5, 0.34, 0.15, 0.2, 0.1, 0], [-0.88, 0.18, -0.5, 0.34, 0.15, 0.2, 0.1, 0],
-  [-0.38, 0.84, 0, 0.5, 0.44, 0.6, 0, 0], [-0.3, 1.3, 0, 0.36, 0.44, 0.42, 0, 0], [-0.16, 1.62, 0, 0.42, 0.34, 0.5, -0.1, 0],
-  [-0.12, 2.0, 0.26, 0.5, 0.42, 0.42, -0.12, 0], [-0.12, 2.0, -0.26, 0.5, 0.42, 0.42, -0.12, 0], [-0.4, 2.02, 0, 0.36, 0.5, 0.62, 0, 0],
-  [-0.12, 2.24, 0.76, 0.38, 0.36, 0.34, 0, 0], [-0.12, 2.24, -0.76, 0.38, 0.36, 0.34, 0, 0],
-  [0.1, 2.6, 0.84, 0.25, 0.5, 0.26, -0.3, -0.12], [0.1, 2.6, -0.84, 0.25, 0.5, 0.26, -0.3, 0.12],
-  [0.3, 2.86, 0.5, 0.2, 0.56, 0.21, 0.1, -1.0], [0.3, 2.86, -0.5, 0.2, 0.56, 0.21, 0.1, 1.0],
-  [0.2, 3.2, 0.16, 0.17, 0.32, 0.14, 0.1, -0.2], [0.2, 3.2, -0.16, 0.17, 0.32, 0.14, 0.1, 0.2],
-  [0.2, 2.5, 0, 0.34, 0.42, 0.3, -0.5, 0],
-];
-
-// The kneeling statue with its hands held up over its bowed head, on three round
-// steps. Stone gone green, with moss on whatever faces up.
-function addStatue(THREE, context, stones) {
-  const { quality } = context;
-  const mossy = { stone: "#74836a", moss: "#66802f", mossy: 0.5, bright: 0.74, tile: 2.4, sunWay: SUN_WAY };
-  const parts = [];
-  for (const part of STATUE_PARTS) {
-    const ball = new THREE.SphereGeometry(1, countFor(quality, 18, 14, 10), countFor(quality, 12, 10, 7));
-    ball.scale(part[3], part[4], part[5]);
-    ball.rotateZ(part[6]);
-    ball.rotateX(part[7]);
-    ball.translate(part[0], part[1], part[2]);
-    parts.push(ball);
-  }
-  // Long pointed fingers.
-  for (const hand of [-1, 1]) {
-    for (let finger = 0; finger < 4; finger += 1) {
-      const cone = new THREE.ConeGeometry(0.06, 0.62, 6);
-      cone.rotateZ((finger - 1.5) * -0.16);
-      cone.translate(0.2 + (finger - 1.5) * 0.1, 3.66 - Math.abs(finger - 1.5) * 0.06, hand * (0.14 + finger * 0.03));
-      parts.push(cone);
-    }
-  }
-  for (const part of parts) {
-    // Turned to face the pool and the player.
-    part.rotateY(-2.5);
-    part.translate(STATUE.x, STATUE.plinthTop, STATUE.z);
-    stones.push(dressStone(THREE, part, mossy));
-  }
-  const steps = [[2.35, -0.9, 0.3], [1.95, 0.3, 0.62], [1.58, 0.62, STATUE.plinthTop]];
-  for (const step of steps) {
-    const round = new THREE.CylinderGeometry(step[0], step[0] * 1.04, step[2] - step[1], countFor(quality, 40, 28, 18), 1);
-    round.translate(STATUE.x, (step[1] + step[2]) / 2, STATUE.z);
-    stones.push(dressStone(THREE, round, mossy));
-  }
-}
-
-/* ------------------------------------------------------------------ */
 /* The flower banks                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -286,7 +154,7 @@ function groundAt(across, down, height) {
 // behind it, and the strip under the roots on the left.
 const NEAR_BANK = [[1034, 874], [1068, 862], [1104, 850], [1190, 846], [1262, 836], [1290, 824], [1400, 818], [1520, 812], [1700, 806], [2300, 806], [4200, 808], [4200, 1040], [1600, 1030], [1540, 1004], [1420, 984], [1396, 950], [1300, 936], [1190, 926], [1130, 910], [1124, 892]];
 const FAR_BANK = [[944, 820], [990, 806], [1080, 799], [1280, 793], [1500, 790], [1700, 800], [1520, 812], [1400, 816], [1260, 822], [1180, 827], [1010, 828]];
-const LEFT_BANK = [[-1800, 800], [300, 796], [520, 800], [664, 806], [676, 818], [610, 826], [480, 832], [200, 838], [-1800, 846]];
+const LEFT_BANK = [[-1800, 800], [300, 796], [520, 800], [664, 806], [676, 818], [610, 826], [480, 832], [200, 838], [-500, 841], [-1800, 846]];
 
 // How red the flowers are at a place in the drawing (0 to 1).
 function redness(across, down) {
@@ -294,6 +162,28 @@ function redness(across, down) {
   const far = smoothStep(1180, 1240, across) * smoothStep(1500, 1480, across) * smoothStep(799, 795, down);
   const left = smoothStep(420, 200, across) * smoothStep(822, 816, down);
   return Math.max(main, far, left);
+}
+
+// The faces the boulder broke along: which way each looks and how far out it lies.
+const BOULDER_FACES = [[-0.52, 0.82, 0.24, 0.74], [0.2, 0.95, 0.24, 0.7], [0.9, 0.2, 0.39, 0.84], [-0.3, 0.3, 0.9, 0.78], [0.42, 0.34, 0.84, 0.72], [-0.93, 0.1, 0.35, 0.86]];
+
+// Where the boulder's surface is along `way` from its middle: a lump of rock with
+// worn-down broken faces.
+function boulderAt(tile, way) {
+  const long = Math.hypot(...way);
+  const [x, y, z] = way.map((part) => { return part / long; });
+  let reach = 1;
+  for (const face of BOULDER_FACES) {
+    const toward = x * face[0] + y * face[1] + z * face[2];
+    if (toward > 0.2) {
+      const flat = face[3] / toward;
+      // The edges between the faces are worn round.
+      const near = Math.max(0, 0.12 - Math.abs(flat - reach)) / 0.12;
+      reach = Math.min(reach, flat) - near * near * 0.03;
+    }
+  }
+  reach *= 0.72 + 0.52 * noiseAt(tile, x * 58 + z * 41 + 60, y * 66 + z * 17) + 0.2 * noiseAt(tile, x * 118 + 20, y * 124 + z * 91);
+  return [x * reach * 1.85, y * reach * 1.25, z * reach * 1.2];
 }
 
 // The mossy banks, thick with flowers, with broken grey slabs along the edge.
@@ -316,7 +206,7 @@ function addBanks(THREE, context, day, tile, stones) {
     }
     stones.push(dressStone(THREE, slabGeometry(THREE, points, top, 0.5), grey));
   }
-  for (const edge of [[NEAR_BANK, 11, 19, 1], [NEAR_BANK, 0, 3, 0.8], [FAR_BANK, 7, 10, 0.9], [FAR_BANK, 0, 1, 0.9], [LEFT_BANK, 4, 7, 1]]) {
+  for (const edge of [[NEAR_BANK, 11, 19, 1], [NEAR_BANK, 0, 3, 0.8], [FAR_BANK, 7, 10, 0.9], [FAR_BANK, 0, 1, 0.9], [LEFT_BANK, 4, 8, 1]]) {
     const outline = edge[0].concat([edge[0][0]]);
     for (let index = edge[1]; index < edge[2]; index += 1) {
       const from = groundAt(outline[index][0], outline[index][1], BANK_TOP);
@@ -331,15 +221,32 @@ function addBanks(THREE, context, day, tile, stones) {
   }
   // The mossy boulder among the flowers.
   const boulderPlace = groundAt(1380, 862, BANK_TOP);
-  const boulder = new THREE.IcosahedronGeometry(1, 3);
+  const boulder = new THREE.IcosahedronGeometry(1, 9);
   const bumps = boulder.getAttribute("position");
+  const ways = boulder.getAttribute("normal");
   for (let index = 0; index < bumps.count; index += 1) {
-    const reach = 1 + 0.13 * Math.sin(bumps.getX(index) * 4.1 + 1) * Math.sin(bumps.getY(index) * 5.3) + 0.09 * Math.sin(bumps.getZ(index) * 7.7 + bumps.getX(index) * 3);
-    bumps.setXYZ(index, bumps.getX(index) * reach * 1.75, bumps.getY(index) * reach * 0.95 + 0.1, bumps.getZ(index) * reach * 1.1);
+    const way = [bumps.getX(index), bumps.getY(index), bumps.getZ(index)];
+    const place = boulderAt(tile, way);
+    // Two steps along its surface give the way it faces there.
+    const aside = [way[2] + 0.001, 0, -way[0]];
+    const over = [way[1] * aside[2], way[2] * aside[0] - way[0] * aside[2], -way[1] * aside[0]];
+    const right = boulderAt(tile, way.map((part, axis) => { return part + aside[axis] * 0.05; }));
+    const back = boulderAt(tile, way.map((part, axis) => { return part + over[axis] * 0.05; }));
+    const first = right.map((part, axis) => { return part - place[axis]; });
+    const second = back.map((part, axis) => { return part - place[axis]; });
+    const facing = [first[1] * second[2] - first[2] * second[1], first[2] * second[0] - first[0] * second[2], first[0] * second[1] - first[1] * second[0]];
+    // Turned outward.
+    let long = Math.max(1e-12, Math.hypot(...facing));
+    if (facing[0] * way[0] + facing[1] * way[1] + facing[2] * way[2] < 0) {
+      long = -long;
+    }
+    bumps.setXYZ(index, ...place);
+    ways.setXYZ(index, facing[0] / long, facing[1] / long, facing[2] / long);
   }
-  boulder.computeVertexNormals();
+  // Its foot sinks into the shade of the flowers.
+  weatherStone(THREE, boulder, tile, SUN_WAY, (x, y) => { return 0.45 + 0.55 * smoothStep(0.1, 0.55, y); });
   boulder.translate(boulderPlace[0], BANK_TOP, boulderPlace[1]);
-  stones.push(dressStone(THREE, boulder, { stone: "#8c8e6c", moss: "#6c8a30", mossy: 0.62, bright: 0.85, tile: 2.6, sunWay: SUN_WAY }));
+  stones.push(boulder);
 
   // The flowers: clumps on upright cards, as many to each part of the view.
   const wanted = countFor(quality, 7600, 4200, 2000);
@@ -455,7 +362,7 @@ export function build(THREE, context) {
   const fallsClock = addFalls(THREE, context, day);
   const stones = [];
   addRim(THREE, stones);
-  addStatue(THREE, context, stones);
+  addStatue(THREE, context, tile, SUN_WAY, stones);
   addBanks(THREE, context, day, tile, stones);
   const stoneMap = textureFrom(THREE, paintCarvedStone(random, tile, countFor(quality, 1024, 768, 512)), true, countFor(quality, 8, 4, 2));
   group.add(new THREE.Mesh(joinGeometries(THREE, stones), makeShownMaterial(THREE, settings, day, 0.05, { map: stoneMap, vertexColors: true })));
