@@ -21,19 +21,18 @@ import { createShapedRocks, shapeFile } from "./shaped-rocks.js";
 // journey, which turns the rings into that plane).
 const OUTWARD = [-0.866746, 0.49875];
 const RIGHT = [0.49875, 0.866746];
-const SHIP_DISTANCE = 2.1;
+const SHIP_DISTANCE = 2.08;
 
-// The hole in the rings: its middle and its radius in Saturn radii, and how many times its
-// radius the churned dust round it reaches.
+// The hole in the rings: its middle and its radius in Saturn radii. It must stay well inside the
+// rings, or their edge would curl round the ship like rings of its own.
 export const TEAR = {
   centre: [OUTWARD[0] * SHIP_DISTANCE, OUTWARD[1] * SHIP_DISTANCE],
-  radius: 0.62,
-  dustReach: 1.6,
+  radius: 0.5,
 };
 
 // Half the ship's length in Saturn radii. Below this point every size is counted in half
 // lengths: the ship runs from -1 to 1 along x, y is up and z is toward the player.
-const HALF_LENGTH = 0.41;
+const HALF_LENGTH = 0.31;
 
 // How the ship lies: rolled so that its ribbed face shows, and with its left end nearer.
 const SHIP_ROLL = 0.3;

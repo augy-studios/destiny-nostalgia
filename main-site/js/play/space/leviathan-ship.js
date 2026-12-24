@@ -165,6 +165,12 @@ float brokenGround(vec3 ball, out float block, out float gap) {
 }
 
 void main() {
+  // From afar the ship thins out grain by grain, so that the stars behind it show through. Only
+  // darkening it would leave a black outline of it in the sky.
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  if (vNearness < 1.0 && grain >= vNearness) {
+    discard;
+  }
   int kind = int(vMake.x + 0.5);
   float tone = vMake.y;
   vec3 sun = normalize(vSun);
@@ -411,7 +417,7 @@ void main() {
   float veil = 0.05 + 0.16 * far + 0.72 * smoothstep(0.6, 2.2, far) + low * smoothstep(0.0, 1.0, far) * 0.55;
   veil *= 0.72 + 0.95 * smoothstep(0.3, 0.7, drift);
   color = mix(color, vec3(0.078, 0.054, 0.029), clamp(veil, 0.0, 0.9));
-  gl_FragColor = vec4(color * vNearness, 1.0);
+  gl_FragColor = vec4(color, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

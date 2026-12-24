@@ -17,6 +17,10 @@ import { TEAR, addDreadnaught, dreadnaughtFiles } from "./dreadnaught-ship.js";
 const RING_INNER = 1.2278;
 const RING_OUTER = 2.3396;
 
+// The torn rings reach further out than the real ones, as in Destiny's pictures: only
+// so do they close round the Dreadnaught's hole on every side.
+const TORN_RING_OUTER = 2.9;
+
 // How much shorter Saturn is from pole to pole.
 const SATURN_FLATTEN = 0.098;
 
@@ -86,11 +90,10 @@ void main() {
 //   - The globe's shadow is the shadow of a squashed ball.
 //   - Close up, ringlets finer than the strip appear.
 // With HAS_TEAR the Dreadnaught's hole is cut out (see TEAR in dreadnaught-ship.js):
-//   - its edge is uneven, and round it lies a wide collar of churned dust, which
-//     closes the hole where it reaches past the rings' outer edge
-//   - the dust stands in long waves that wind round the hole; the crest nearest to
-//     the hole catches the light, and the trough behind it is dark
-//   - clumps of dark ice are strewn over the ground near it
+//   - the hole lies wholly inside the rings, which run on past it on every side
+//   - its edge is uneven, and only its broken lip catches the light
+//   - dark waves of dust lie on the rings next to it, and fade out into them
+//   - clumps of dark ice are strewn over the rings near it
 const RING_FRAGMENT_GLSL = `
 #ifdef HAS_TEAR
 uniform vec2 tearCentre;
@@ -113,7 +116,7 @@ void main() {
   #ifdef HAS_TEAR
   vec2 fromTear = (vLocal.xz - tearCentre) / tearRadius;
   float tearAway = length(fromTear);
-  if (tearAway < 0.88 || (across > 1.0 && tearAway > 1.9)) {
+  if (tearAway < 0.9) {
     discard;
   }
   #endif
@@ -146,34 +149,25 @@ void main() {
   unlit *= 1.0 - grain * 0.5 * stopped;
   #endif
   #ifdef HAS_TEAR
-  // Where the dust has buried the rings' outer edge, they thin out before it.
-  stopped *= 1.0 - smoothstep(0.86, 1.0, across) * (1.0 - smoothstep(1.7, 2.6, tearAway));
-  if (across > 1.0) {
-    stopped = 0.0;
-    lit = vec3(0.0);
-    unlit = vec3(0.0);
-  }
   if (tearAway < 3.0) {
     float tearAngle = atan(fromTear.y, fromTear.x);
     // Winding the angle with the distance draws the noise out into long, curling waves.
-    float wound = tearAngle + 1.1 * log(tearAway);
-    vec3 swirl = vec3(cos(wound) * 2.6, sin(wound) * 2.6, tearAway * 7.0);
+    float wound = tearAngle + 0.9 * log(tearAway);
+    vec3 swirl = vec3(cos(wound) * 2.6, sin(wound) * 2.6, tearAway * 4.0);
     float billow = fbm(swirl + 0.9 * vec3(valueNoise(swirl * 1.7 + 4.0)));
-    float strand = fbm(vec3(swirl.xy * 1.6, tearAway * 26.0 + billow * 5.0));
-    float edge = 1.0 + 0.13 * (billow - 0.5);
-    float collar = (1.0 - smoothstep(1.12 + 0.3 * billow, TEAR_REACH + 0.25 * (billow - 0.5), tearAway));
-    float fromCrest = (tearAway - edge - 0.035) / 0.035;
-    float crest = exp(-fromCrest * fromCrest);
-    float fromTrough = (tearAway - edge - 0.17) / 0.1;
-    float trough = exp(-fromTrough * fromTrough);
-    float shade = 0.34 + 1.15 * smoothstep(0.25, 0.8, mix(billow, strand, 0.6));
-    vec3 dustColour = vec3(0.41, 0.35, 0.28) * shade * (1.0 - 0.6 * trough) + vec3(0.42, 0.36, 0.28) * crest * strand * 1.6;
-    float dustCover = collar * mix(0.97, 0.66 + 0.33 * strand, smoothstep(1.15, 1.55, tearAway));
-    // As in the strips, the brightness counts the gaps between the grains.
-    dustColour *= 0.35 + 0.65 * dustCover;
-    lit = mix(lit, dustColour, collar * 0.92);
-    unlit = mix(unlit, dustColour * 0.4, collar * 0.92);
-    stopped = mix(stopped, max(stopped, dustCover), collar);
+    float edge = 1.0 + 0.17 * (billow - 0.5);
+    // Everything done to the rings fades out well before their own edges.
+    float inRings = smoothstep(0.0, 0.08, across) * (1.0 - smoothstep(0.9, 1.0, across));
+    float churned = (1.0 - smoothstep(1.02, 1.32 + 0.5 * billow, tearAway)) * inRings;
+    float shade = mix(1.0, 0.22 + 0.8 * smoothstep(0.3, 0.7, billow), churned);
+    lit *= shade;
+    unlit *= shade;
+    // Loose dust drifts into the gaps between the ringlets next to the hole.
+    stopped = mix(stopped, max(stopped, 0.86), churned * 0.85);
+    lit = mix(lit, max(lit, vec3(0.2, 0.17, 0.135) * (0.4 + billow)), churned * 0.85);
+    // The broken lip catches the light.
+    float fromLip = (tearAway - edge - 0.03) / 0.03;
+    lit += vec3(0.3, 0.255, 0.2) * exp(-fromLip * fromLip) * smoothstep(0.3, 0.7, billow) * inRings;
     #if FINE_OCTAVES > 0
     // Clumps of dark ice in two sizes, each a rounded speck in a cell of its own. The grids are
     // turned against each other, so that no rows show.
@@ -181,16 +175,16 @@ void main() {
     vec2 ground = mat2(0.81, 0.59, -0.59, 0.81) * vLocal.xz * 44.0;
     for (int layer = 0; layer < 2; layer++) {
       vec3 clump = hash33(vec3(floor(ground), 2.0 + float(layer)));
-      float clumpSize = (0.07 + 0.2 * clump.z * clump.z) * step(0.24, clump.x * 0.8 + 0.4 * strand);
+      float clumpSize = (0.07 + 0.2 * clump.z * clump.z) * step(0.24, clump.x * 0.8 + 0.4 * billow);
       vec2 clumpAway = fract(ground) - 0.5 - 0.56 * (clump.xy - 0.5);
       clumpAway *= vec2(1.0, 1.0 + 0.6 * clump.x);
       float clumpFade = 1.0 - smoothstep(0.3, 0.9, fwidth(ground.x) + fwidth(ground.y));
       speck = max(speck, (1.0 - smoothstep(clumpSize * 0.7, clumpSize + 0.02, length(clumpAway))) * clumpFade);
       ground = mat2(0.45, 0.89, -0.89, 0.45) * ground * 1.9;
     }
-    lit *= 1.0 - 0.82 * speck * (1.0 - smoothstep(1.8, 3.0, tearAway));
+    lit *= 1.0 - 0.82 * speck * (1.0 - smoothstep(1.6, 3.0, tearAway));
     #endif
-    float soft = max(0.025, 1.5 * fwidth(tearAway));
+    float soft = max(0.02, 1.5 * fwidth(tearAway));
     float kept = smoothstep(edge - soft, edge + soft, tearAway);
     stopped *= kept;
     lit *= kept;
@@ -225,17 +219,21 @@ void main() {
 }
 `;
 
+// The rings' outer edge, in Saturn radii.
+function ringOuter(hasTear) {
+  if (hasTear) {
+    return TORN_RING_OUTER;
+  }
+  return RING_OUTER;
+}
+
 // The rings as one flat disc. Its colour is laid over the scene already dimmed
 // (premultiplied), because the measured brightness includes the gaps between
-// the ice. `hasTear` cuts the Dreadnaught's hole; the disc is wider then, for the dust
-// round the hole.
+// the ice. `hasTear` cuts the Dreadnaught's hole into them.
 function createRings(context, maps, hasTear) {
   const THREE = context.THREE;
-  let reach = RING_OUTER;
-  if (hasTear) {
-    reach = Math.hypot(TEAR.centre[0], TEAR.centre[1]) + TEAR.radius * (TEAR.dustReach + 0.13);
-  }
-  const geometry = new THREE.RingGeometry(RING_INNER, reach, 256, 1);
+  const outer = ringOuter(hasTear);
+  const geometry = new THREE.RingGeometry(RING_INNER, outer, 256, 1);
   geometry.rotateX(-Math.PI / 2);
   // The flat edges of the disc cut inside the true circle, so it reaches a
   // little past the strip, whose ends are empty.
@@ -245,7 +243,7 @@ function createRings(context, maps, hasTear) {
       sunDirection: context.shared.sunDirection,
       fillDirection: context.shared.fillDirection,
       sunStrength: { value: context.look.light.sunStrength },
-      ringEdges: { value: new THREE.Vector2(RING_INNER, RING_OUTER) },
+      ringEdges: { value: new THREE.Vector2(RING_INNER, outer) },
       polarStretch: { value: 1 / (1 - SATURN_FLATTEN) },
     },
     mapInputs("litMap", maps.lit),
@@ -255,7 +253,6 @@ function createRings(context, maps, hasTear) {
   const defines = { OCTAVES: context.quality.octaves, FINE_OCTAVES: context.quality.fineOctaves };
   if (hasTear) {
     defines.HAS_TEAR = 1;
-    defines.TEAR_REACH = TEAR.dustReach.toFixed(2);
     uniforms.tearCentre = { value: new THREE.Vector2(TEAR.centre[0], TEAR.centre[1]) };
     uniforms.tearRadius = { value: TEAR.radius };
   }
@@ -283,6 +280,7 @@ function createRings(context, maps, hasTear) {
 // (x and z, turned with the planet's spin) and its radius, 0 for none.
 const SATURN_DECLARATIONS = `
 uniform vec3 tearOnBall;
+uniform float ringWidth;
 uniform sampler2D colourMap;
 uniform float hasColourMap;
 uniform sampler2D opacityMap;
@@ -293,7 +291,7 @@ float ringLight(vec3 point) {
     height = 0.002;
   }
   float along = -point.y / height;
-  float across = (length((point + gSun * along).xz) - ${RING_INNER.toFixed(4)}) / ${(RING_OUTER - RING_INNER).toFixed(4)};
+  float across = (length((point + gSun * along).xz) - ${RING_INNER.toFixed(4)}) / ringWidth;
   float stopped = texture2D(opacityMap, vec2(clamp(across, 0.0, 1.0), 0.5)).r;
   if (along <= 0.0 || hasOpacityMap < 0.5) {
     return 1.0;
@@ -342,13 +340,13 @@ async function buildSaturn(context, hasTear) {
   const tearOnBall = new context.THREE.Vector3(0, 0, 0);
   const material = createSurfaceMaterial(context, {
     flatten: SATURN_FLATTEN,
-    uniforms: Object.assign({ tearOnBall: { value: tearOnBall } }, mapInputs("colourMap", loaded[0]), mapInputs("opacityMap", maps.opacity)),
+    uniforms: Object.assign({ tearOnBall: { value: tearOnBall }, ringWidth: { value: ringOuter(hasTear) - RING_INNER } }, mapInputs("colourMap", loaded[0]), mapInputs("opacityMap", maps.opacity)),
     declarations: SATURN_DECLARATIONS,
     surface: SATURN_SURFACE,
   });
   addSurface(context, material);
   context.tilt.add(createRings(context, maps, hasTear));
-  context.extent = RING_OUTER;
+  context.extent = ringOuter(hasTear);
   if (hasTear) {
     followTear(context, tearOnBall);
     context.updaters.push(function moveTear() {

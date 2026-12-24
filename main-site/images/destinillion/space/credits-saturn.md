@@ -13,7 +13,7 @@ Titan has no map: in visible light its haze hides the ground. Its shape and colo
 
 The shader of the same file also warms the rings' lit face a little (blue down 6%, green down 1.5%) and takes some green out of the globe's northern bands.
 
-The Dreadnaught, the round hole it has torn in Saturn's rings and the small Hive ships round it are drawn in code (`js/play/space/dreadnaught-ship.js` and `saturn.js`), modelled by eye after pictures of Destiny, © Bungie, Inc. The real rings have no such hole. The long pale rocks beside it use `reef-slab-rock-shape_*.webp`, made for this game (see `credits-reef.md`).
+The Dreadnaught, the round hole it has torn in Saturn's rings and the small Hive ships round it are drawn in code (`js/play/space/dreadnaught-ship.js` and `saturn.js`), modelled by eye after pictures of Destiny, © Bungie, Inc. The real rings have no such hole, and end at 2.34 Saturn radii; here they are drawn out to 2.9, as in those pictures, so that they close round the hole on every side. The long pale rocks beside it use `reef-slab-rock-shape_*.webp`, made for this game (see `credits-reef.md`).
 
 The Leviathan, the broken world in its mouth, and the dust and the bright stars round it are drawn in code as well (`js/play/space/leviathan-shape.js` and `leviathan-ship.js`), modelled by eye after Bungie's plan and paintings of the ship for Destiny 2, © Bungie, Inc. The small rocks it swallows use the measured shapes of Vesta and Eros (`vesta-shape_*.webp`, `eros-shape_*.webp`), whose sources are in the credits of the small bodies; their colours are not from a photograph.
 

@@ -287,9 +287,9 @@ const STAND_IN_GLOW = 0.3;
 const STAND_IN_MAP_WIDTH = 256;
 const STAND_IN_MAP_HEIGHT = 128;
 // The edges of its rings in Saturn radii: where the ring strips begin and end
-// (see space/saturn.js).
+// (RING_INNER and TORN_RING_OUTER in space/saturn.js).
 const STAND_IN_RING_INNER = 1.2278;
-const STAND_IN_RING_OUTER = 2.3396;
+const STAND_IN_RING_OUTER = 2.9;
 // Stand-ins are built one at a time. Quietly, during play, each waits this long for
 // the ship to rest.
 const STAND_IN_STEP_MILLISECONDS = 400;
@@ -3484,15 +3484,15 @@ function buildRoute(THREE) {
 }
 
 // The Dreadnaught stop's point: in Saturn's ring plane frame, 3.4 Saturn radii out
-// (past the rings' outer edge) on the side facing Europa, 2.5 units above
-// the ring's lit face. The Dreadnaught lies between this point and Saturn.
+// (past the rings' outer edge) on the side facing Europa, 8 units above
+// the ring's lit face, high enough to look down into the hole in the rings. The Dreadnaught lies between this point and Saturn.
 function dreadnaughtPoint(THREE, saturn, europa) {
   const ringNormal = saturnRingNormal(THREE);
   const toward = new THREE.Vector3().subVectors(europa.centre, saturn.centre).normalize();
   toward.addScaledVector(ringNormal, -toward.dot(ringNormal)).normalize();
   // The lit face is the side the Sun is on.
   const sunSide = Math.sign(new THREE.Vector3().fromArray(SUN_CENTRE).sub(saturn.centre).dot(ringNormal));
-  return saturn.centre.clone().addScaledVector(toward, saturn.radius * 3.4).addScaledVector(ringNormal, 2.5 * sunSide);
+  return saturn.centre.clone().addScaledVector(toward, saturn.radius * 3.4).addScaledVector(ringNormal, 8 * sunSide);
 }
 
 // The normal of Saturn's ring plane in the world (see SATURN_TILT_DEGREES).
@@ -3565,7 +3565,7 @@ function sunFraming(THREE, sun, pose) {
 
 // The Dreadnaught stop: the ship waits outside the rings' outer edge (3.4 radii
 // out). Between it and Saturn the Dreadnaught lies in the hole it has torn in the rings (see
-// TEAR in space/dreadnaught-ship.js), 2.1 radii out. The camera hangs behind the ship and
+// TEAR in space/dreadnaught-ship.js), 2.08 radii out. The camera hangs behind the ship and
 // well above the rings, so that it looks down into the hole, with the dark slab before the lit
 // globe in the middle of the view and the ship below it, a little to the right.
 function ringFraming(THREE, saturn, pose) {
@@ -3575,8 +3575,8 @@ function ringFraming(THREE, saturn, pose) {
   const outward = pose.position.clone().sub(saturn.centre);
   outward.addScaledVector(ringNormal, -outward.dot(ringNormal)).normalize();
   const right = new THREE.Vector3().crossVectors(ringNormal, outward);
-  const camera = pose.position.clone().addScaledVector(outward, 9).addScaledVector(right, -1.9).addScaledVector(ringNormal, 4.2);
-  const look = saturn.centre.clone().addScaledVector(outward, saturn.radius * 2.1).addScaledVector(ringNormal, -2);
+  const camera = pose.position.clone().addScaledVector(outward, 9).addScaledVector(right, -1.9).addScaledVector(ringNormal, 5.2);
+  const look = saturn.centre.clone().addScaledVector(outward, saturn.radius * 2.08).addScaledVector(ringNormal, 0.5);
   return { camera, look };
 }
 
