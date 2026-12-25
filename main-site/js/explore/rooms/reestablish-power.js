@@ -6,7 +6,8 @@ import { CRAWLSPACE, LEFT_HALL, RAVINE as RAVINE_SPOT, RIGHT_HALL, STREET as STR
 import { SEEN_ZONES, VIEWS } from "../../play/reestablish-power-scene-cameras.js";
 import { BUILDINGS, ROOF, ROOF_ROOMS } from "../../play/reestablish-power-scene-town.js";
 import { LIP_START, lipGroundAt, outerGroundAt, streetGroundAt } from "./reestablish-power-around.js";
-import { buildScenery } from "./reestablish-power-build.js";
+import { DETAIL, buildScenery } from "./reestablish-power-build.js";
+import { SHAFT_LIGHT, createShaft } from "./reestablish-power-shaft.js";
 
 // The game's first view, but every node has power, so the cables glow.
 const VIEW = {
@@ -188,8 +189,27 @@ function highZones({ x, y, z }) {
 const SPOTS = { CRAWLSPACE, RIGHT_HALL, LEFT_HALL, TUNNEL, RAVINE: RAVINE_SPOT, STREET: STREET_SPOT };
 let light = 1;
 
+// Opens the eye for `wanted` times the light, bit by bit.
+function openEye(tools, wanted, delta) {
+  light += (wanted - light) * (1 - Math.exp(-delta / LIGHT_SECONDS));
+  tools.setLight(light);
+}
+
+// The door in the street and what is under it, for this visit.
+let shaft = createShaft();
+
 // Draws what can be seen from here, and opens the eye in the dark halls.
 function follow(eye, view, tools, delta) {
+  shaft.step(eye, delta);
+  if (shaft.isInside) {
+    const zones = [];
+    if (shaft.isTownSeen(eye)) {
+      zones.push("outside", "far");
+    }
+    tools.setZones(zones);
+    openEye(tools, SHAFT_LIGHT, delta);
+    return;
+  }
   const spot = SPOTS[placeAt(eye)];
   const isIndoors = spot !== STREET_SPOT;
   if (isIndoors && !view.isOutside) {
@@ -212,8 +232,7 @@ function follow(eye, view, tools, delta) {
   } else if ([topRoom, lab, hut].some((box) => { return eye.y > ROOF && eye.y < ROOF + 4 && isWithin(box, eye.x, eye.z); })) {
     wanted = 1.35;
   }
-  light += (wanted - light) * (1 - Math.exp(-delta / LIGHT_SECONDS));
-  tools.setLight(light);
+  openEye(tools, wanted, delta);
 }
 
 export const room = {
@@ -230,7 +249,10 @@ export const room = {
   createGround() {
     const ground = { height: 0, kind: "land" };
     return function groundAt(x, z, nearY) {
-      const height = heightAt(x, z, nearY);
+      let height = shaft.floorAt(x, z, nearY);
+      if (height === undefined) {
+        height = heightAt(x, z, nearY);
+      }
       ground.kind = "none";
       ground.height = 0;
       if (height !== null) {
@@ -242,14 +264,23 @@ export const room = {
   },
   doorAt: null,
   async build(parts) {
+    shaft = createShaft();
+    // First, while the scene's surfaces are still as the game made them.
+    shaft.prepare({ ...parts, detail: DETAIL[parts.quality] });
     const scenery = await buildScenery(parts);
+    shaft.settle(parts.scene, scenery.hatch);
     return {
       // Under the ground nothing of the land can be seen.
       update({ eye, view }) {
         const place = placeAt(eye);
-        scenery.update(!view.isOutside && place === "CRAWLSPACE");
+        const isDeep = shaft.isInside && !shaft.isTownSeen(eye);
+        scenery.update(isDeep || (!view.isOutside && !shaft.isInside && place === "CRAWLSPACE"));
       },
-      dispose: scenery.dispose,
+      setMotionReduced: shaft.setMotionReduced,
+      dispose() {
+        shaft.dispose();
+        scenery.dispose();
+      },
     };
   },
   follow,

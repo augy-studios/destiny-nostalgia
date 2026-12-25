@@ -7,6 +7,7 @@ import { BASEMENT_CEILING, BASEMENT_FLOOR, COLUMNS, groundAt as deckAt, isInside
 import { landAt } from "./crypt-security-land.js";
 import { buildOutside } from "./crypt-security-outside.js";
 import { EAVE, PORCH, roofHeightAt, shellGapAt } from "./crypt-security-plan.js";
+import { stairCeilingAt, stairGroundAt } from "./crypt-security-stairs-plan.js";
 
 const VIEW = {
   v: 1,
@@ -79,10 +80,14 @@ function isOverShaft(x, z) {
   });
 }
 
-// The floor under a place, or null where there is none: the basement, the hall,
+// The floor under a place, or null where there is none: the stairs, the basement, the hall,
 // the space round it, the roof, the decks, or the snow.
 function floorAt(x, z, nearY) {
   if (isInside(OUTLINE, x, z)) {
+    const stair = stairGroundAt(x, z, nearY);
+    if (stair !== null) {
+      return stair;
+    }
     const isBelow = nearY < BASEMENT_CEILING || (nearY < DOME && isOverShaft(x, z));
     if (isBelow && isInside(OUTLINE_BELOW, x, z)) {
       return BASEMENT_FLOOR;
@@ -118,9 +123,10 @@ export const room = {
     return CUT;
   },
   createGround() {
-    const ground = { height: 0, kind: "land" };
+    const ground = { height: 0, kind: "land", ceiling: null };
     return function groundAt(x, z, nearY) {
       ground.kind = "none";
+      ground.ceiling = stairCeilingAt(x, z, nearY);
       const height = floorAt(x, z, nearY);
       if (height !== null) {
         ground.kind = "land";

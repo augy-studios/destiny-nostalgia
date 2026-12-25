@@ -172,7 +172,7 @@ export const EXPLORE_MAPS = [
       spot("canyon", "Out over the flower plains", [0, 15, 48], 2.7, -0.08),
       spot("above", "High above it all", [30, 62, 92], 0.34, -0.5),
     ],
-    isOpen: false,
+    isOpen: true,
   },
   {
     id: "the-farm",
@@ -223,7 +223,7 @@ export const EXPLORE_MAPS = [
       spot("deck", "Out on the landing deck", [-57, 2.4, 14], -1.1, 0.1),
       spot("above", "High above the city", [-34, 36, 54], -0.72, -0.24),
     ],
-    isOpen: false,
+    isOpen: true,
   },
   {
     id: "mothyards",
@@ -252,7 +252,7 @@ export const EXPLORE_MAPS = [
       spot("station", "Up at the big dish", [110, 64, 268], 3.4, -0.05),
       spot("above", "High above it all", [40, 96, 130], 0.35, -0.42),
     ],
-    isOpen: false,
+    isOpen: true,
   },
   {
     id: "ishtar-chronoscopic-analysis",
@@ -304,8 +304,8 @@ export const EXPLORE_MAPS = [
       spot("start", "The bright side", [19, 4.6, 13], 0.95, -0.12),
       spot("deck", "The dark side", [-19, 4.8, 13], -0.95, -0.12),
       spot("dome", "Up under the dome", [0, 11, 14], 0, -0.4),
-      spot("stairs", "The stairs down", [2.07, 1, 20.6], 0, -0.42),
-      spot("basement", "Down in the basement", [-3, -4, 9], 0.7, 0),
+      spot("stairs", "The stairs down", [0.9, 1.3, 19.8], 0.29, 0.02),
+      spot("basement", "Down in the basement", [1.3, -4.1, 5.3], 0.22, 0.02),
       spot("above", "Look into the lab", [0, 37, 27], 0, -0.95),
       spot("court", "The court out front", [-10.5, 2.4, -52], 3.42, 0.08),
       spot("outside", "Out in the snow", [-10, 1.8, -74], 3.1416, 0.09),

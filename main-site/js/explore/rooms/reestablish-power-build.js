@@ -5,12 +5,13 @@
 // changed; the game never sees any of it.
 import { createShaper, joinPaints } from "../../play/reestablish-power-scene-shapes.js";
 import { SUN } from "../../play/reestablish-power-scene-surface.js";
+import { HATCH_HALF, HATCH_MIDDLE } from "../../play/reestablish-power-scene-town.js";
 import { LIP_START, buildLand, groundUnderHouses, streetGroundAt } from "./reestablish-power-around.js";
 import { createOwnSurfaces, createSunMap, dressScene, redrawTownMaps } from "./reestablish-power-light.js";
 import { SPIRE_AT, buildSpire } from "./reestablish-power-spire.js";
 import { buildTownside } from "./reestablish-power-townside.js";
 
-const DETAIL = { high: 1, medium: 0.5, low: 0.23 };
+export const DETAIL = { high: 1, medium: 0.5, low: 0.23 };
 const SUN_SIZES = { high: 3072, medium: 2048, low: 1024 };
 // What the two maps of shadows cover: the rock, and the Spire with the basin.
 const LAND_SHADOWS = { middle: [40, 0, 40], half: 300, depth: 1200 };
@@ -134,8 +135,8 @@ function plainCopy(THREE, geometry) {
   return copy;
 }
 
-// Draws several meshes that never move here in one go: the hatch's leaves, or
-// the plates of all nodes of one part of the town.
+// Draws several meshes that belong together in one go: two of the hatch's
+// leaves, or the plates of all nodes of one part of the town.
 function joinMeshes(THREE, group, meshes, material) {
   const [[, geometry]] = joinPaints(THREE, meshes.map((mesh) => { return ["one", plainCopy(THREE, mesh.geometry)]; }));
   const joined = new THREE.Mesh(geometry, material);
@@ -162,7 +163,8 @@ function createNodeJoiner(THREE, scene, own) {
   };
 }
 
-// Builds it all into the scene. Returns { update({ zones }), dispose() }.
+// Builds it all into the scene. Returns { hatch, update(isUnderground),
+// dispose() }: `hatch` is the left and the right half of the door in the street.
 export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
   const detail = DETAIL[quality];
   const own = [];
@@ -220,8 +222,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
   for (const mesh of meshesOf(scene, tools, "ravine", ["rock"], false).values()) {
     mesh.material = surfaces.ravine;
   }
+  const hatch = [];
   for (const [parent, leaves] of meshesByGroup(scene, (material) => { return material === tools.materialFor("outside", "hatch"); })) {
-    own.push(joinMeshes(THREE, parent, leaves, leaves[0].material).geometry);
+    // Its four leaves slide in pairs (reestablish-power-shaft.js).
+    for (const pair of [leaves.slice(0, 2), leaves.slice(2)]) {
+      const half = joinMeshes(THREE, parent, pair, pair[0].material);
+      own.push(half.geometry);
+      hatch.push(half);
+    }
   }
   const joinNodes = createNodeJoiner(THREE, scene, own);
   const group = new THREE.Group();
@@ -250,8 +258,15 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
   underTown.dispose();
   spireSun.draw(renderer, [...shades, land.sand]);
   await rest();
-  own.push(...redrawTownMaps(THREE, renderer, nearby, tools.materialFor("outside", "plants")));
+  // Under the door in the street lies nothing that the sun's map knows, and what
+  // isn't in it counts as shade. This keeps the closed door in the sun.
+  const underDoor = new THREE.PlaneGeometry(HATCH_HALF * 2 + 0.8, HATCH_HALF * 2 + 0.8);
+  underDoor.rotateX(-Math.PI / 2);
+  underDoor.translate(0, -0.9, HATCH_MIDDLE);
+  own.push(...redrawTownMaps(THREE, renderer, new Map([...nearby, ["door", { geometry: underDoor }]]), tools.materialFor("outside", "plants")));
+  underDoor.dispose();
   return {
+    hatch,
     // Under the ground nothing of the land can be seen.
     update(isUnderground) {
       group.visible = !isUnderground;

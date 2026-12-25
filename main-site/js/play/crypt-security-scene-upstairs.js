@@ -8,7 +8,7 @@ import { shadowBlock, shadowPost } from "./crypt-security-scene-light.js";
 import { makeRandom } from "./crypt-security-scene-paint.js";
 import {
   BEAM_BOTTOM, BEAM_TOP, COLUMNS, DARK_DECK, DARK_DECKS, DOME_BOTTOM, DOME_RING, DOME_TOP, DOOR_BLOCK, DOORWAYS, FUSES, groundAt,
-  isInside, LEDGE_BOTTOM, outlinePoints, RED_PANELS, SUNKEN_EDGE, SUNKEN_FLOOR, shareAtGround, TERMINALS, WALL_LINE, WALL_WHITE, wellCorners, windowCorners, WINDOW_REACH,
+  isInside, LEDGE_BOTTOM, openingCorners, outlinePoints, RED_PANELS, SUNKEN_EDGE, SUNKEN_FLOOR, shareAtGround, TERMINALS, WALL_LINE, WALL_WHITE, wellCorners, windowCorners, WINDOW_REACH,
 } from "./crypt-security-scene-plan.js";
 import { addBooth, addDashColumn, addFlange, addGlowColumn, addHose, addShaft, addTube, SLOTS } from "./crypt-security-scene-things.js";
 
@@ -118,7 +118,15 @@ function halves() {
   };
 }
 
-function addGround(model, outline) {
+// `wayDown` is WAY_DOWN in Explore, where stairs go through the floor, and null in the game.
+function addGround(model, outline, wayDown) {
+  let { east, west } = outline;
+  if (wayDown !== null) {
+    // The opening for the stairs lies on the line where the two floors meet.
+    const [first, second, ...others] = east.slice(-4);
+    east = [...east.slice(0, -4), first, ...openingCorners(1, wayDown.hallOpening), second, ...others];
+    west = [...west, ...openingCorners(-1, wayDown.hallOpening).reverse()];
+  }
   function holesOf(place, wanted) {
     const holes = [];
     COLUMNS[place].forEach((column, index) => {
@@ -133,11 +141,11 @@ function addGround(model, outline) {
     return wellCorners(1, index, shareAtGround(column[2]));
   });
   model.use({ map: "floor", mode: "ground", colour: "#dcf0f5", metres: 8 });
-  model.plate(outline.east, 0, { holes: [SUNKEN_EDGE, ...holesOf(2, (column) => { return column[2] === 0; })] });
+  model.plate(east, 0, { holes: [SUNKEN_EDGE, ...holesOf(2, (column) => { return column[2] === 0; })] });
   model.use({ map: "floor", mode: "ground", colour: "#3f6672", metres: 8 });
   model.plate(SUNKEN_EDGE, SUNKEN_FLOOR, { holes: holesOf(2, (column) => { return column[2] < 0; }) });
   model.use({ map: "floor", mode: "ground", colour: "#7d6666", metres: 8 });
-  model.plate(outline.west, 0, { holes: darkHoles });
+  model.plate(west, 0, { holes: darkHoles });
   model.use({ map: "floor", mode: "ground", colour: "#957d82", metres: 8 });
   for (const deck of DARK_DECKS) {
     model.plate(deck, DARK_DECK, { holes: holesOf(1, (column) => { return column[2] > 0 && isInside(deck, column[0], column[1]); }) });
@@ -467,7 +475,8 @@ function addWindowGlass(model, corners, isEast) {
   model.quad(corners[0], corners[1], corners[2], corners[3]);
 }
 
-function addWall(model) {
+// `wayDown` is WAY_DOWN in Explore, where the stairs pass under the wall's south end.
+function addWall(model, wayDown) {
   for (const side of [1, -1]) {
     const isEast = side > 0;
     let colour = "#a9bbc0";
@@ -495,6 +504,16 @@ function addWall(model) {
         ...run.doors.map((z) => { return [along(z), 0, 3.6, 2.7]; }),
         ...run.small.map((z) => { return [along(z), 1, 1.5, 1.6]; }),
       ];
+      let skirtingFrom = -run.half;
+      let skirtingTo = run.half;
+      if (wayDown !== null && run.x === 0) {
+        lower.push(...wayDown.wallCuts.map(([z, foot, width, height]) => { return [along(z), foot, width, height, true]; }));
+        if (isEast) {
+          skirtingFrom = along(wayDown.skirtingEnd);
+        } else {
+          skirtingTo = along(wayDown.skirtingEnd);
+        }
+      }
       const upper = run.long.map(([z, width]) => { return [along(z), WALL_WHITE + 0.45, width, 1.95]; });
       model.use({ map: "metal", colour });
       addWallFace(model, run.half, 0, WALL_WHITE, lower, flat);
@@ -504,13 +523,16 @@ function addWall(model) {
       model.use({ map: "metal", colour });
       model.bar([-run.half, WALL_WHITE, 0.46], [run.half, WALL_WHITE, 0.46], 0.2, 0.16);
       model.use({ map: "metal", colour: "#4b5154" });
-      model.bar([-run.half, 0.09, 0.42], [run.half, 0.09, 0.42], 0.1, 0.18);
+      model.bar([skirtingFrom, 0.09, 0.42], [skirtingTo, 0.09, 0.42], 0.1, 0.18);
       for (const opening of upper) {
         addFrame(model, opening, slanted, 0, BROWN, 0.16);
         const [middle, low, width, height] = opening;
         addWindowGlass(model, [[middle - width / 2, low, 0.2], [middle + width / 2, low, 0.2], [middle + width / 2, low + height, 0.4], [middle - width / 2, low + height, 0.4]], isEast);
       }
       for (const opening of lower) {
+        if (opening[4] === true) {
+          continue;
+        }
         if (opening[1] > 0) {
           addFrame(model, opening, flat, 0, "#33302f", 0.12);
           const [middle, low, width, height] = opening;
@@ -601,7 +623,18 @@ function addDoor(model, middle, isEast) {
 
 /* ---- The block over the way down ---- */
 
-function addDoorBlock(model) {
+// The dark end of the way that shows for a moment behind an open round door in the game.
+function addShortWay(model, door) {
+  model.use({ map: "metal", colour: "#3a3437" });
+  model.loft([roundRing(door, 1.62, -0.36, 2.9, 2.9, 0.3, 4), roundRing(door, 1.62, -2.2, 2.6, 2.7, 0.3, 4)]);
+  model.use({ map: "plain", colour: "#0b090b" });
+  model.quad([door - 1.5, 0.1, -2.2], [door + 1.5, 0.1, -2.2], [door + 1.5, 3.1, -2.2], [door - 1.5, 3.1, -2.2]);
+  model.use({ map: "plain", colour: "#ffd9d0", glow: 1.4 });
+  model.block(door, 2.62, -2.1, 1.5, 0.07, 0.06);
+  model.halo(door, 2.5, -1.8, 2.4, "#ff8f7a", 0.3);
+}
+
+function addDoorBlock(model, wayDown) {
   const { left, right, top, bottom } = DOOR_BLOCK;
   const middleZ = (top + bottom) / 2;
   for (const side of [-1, 1]) {
@@ -621,13 +654,10 @@ function addDoorBlock(model) {
     addWallFace(model, (bottom - top) / 2, 0, 6.4, [[door, 0, 3.2, 3.1]], () => { return 0; });
     // The way down behind the round door: a thick frame, dark walls and a strip of light at the end.
     model.loft([roundRing(door, 1.62, -0.02, 3.52, 3.26, 0.2, 4), roundRing(door, 1.62, 0.12, 3.5, 3.24, 0.2, 4), roundRing(door, 1.62, 0.17, 3.4, 3.14, 0.2, 4), roundRing(door, 1.62, 0.17, 2.74, 2.78, 0.3, 4), roundRing(door, 1.62, 0, 2.68, 2.72, 0.3, 4)]);
-    model.use({ map: "metal", colour: "#3a3437" });
-    model.loft([roundRing(door, 1.62, -0.36, 2.9, 2.9, 0.3, 4), roundRing(door, 1.62, -2.2, 2.6, 2.7, 0.3, 4)]);
-    model.use({ map: "plain", colour: "#0b090b" });
-    model.quad([door - 1.5, 0.1, -2.2], [door + 1.5, 0.1, -2.2], [door + 1.5, 3.1, -2.2], [door - 1.5, 3.1, -2.2]);
-    model.use({ map: "plain", colour: "#ffd9d0", glow: 1.4 });
-    model.block(door, 2.62, -2.1, 1.5, 0.07, 0.06);
-    model.halo(door, 2.5, -1.8, 2.4, "#ff8f7a", 0.3);
+    // Explore has a real passage here.
+    if (wayDown === null) {
+      addShortWay(model, door);
+    }
     model.use({ map: "plain", colour: "#2a2a2d" });
     model.block(door, 3.42, 0.06, 3.3, 0.26, 0.16, { corner: 0.04 });
     model.use({ map: "plain", colour: "#efe6ff", glow: 2.6 });
@@ -930,8 +960,8 @@ function addClutter(model, place) {
 
 // In two parts, so that what a camera looking down through a window can't see needn't be drawn.
 export const UPSTAIRS_PARTS = {
-  near(model) {
-    addGround(model, halves());
+  near(model, wayDown = null) {
+    addGround(model, halves(), wayDown);
     addSunkenEdge(model);
     addDecks(model);
     addFloorWindows(model);
@@ -940,12 +970,12 @@ export const UPSTAIRS_PARTS = {
     }
     COLUMNS[2].forEach(([x, z, floor], index) => { addGlowColumn(model, x, floor, z, 3.2, [2.7, 2.2, 2.5, 2.4][index]); });
   },
-  far(model) {
+  far(model, wayDown = null) {
     addOuterWall(model, halves());
     addAlcoves(model);
     addDome(model);
-    addWall(model);
-    addDoorBlock(model);
+    addWall(model, wayDown);
+    addDoorBlock(model, wayDown);
     FUSES.forEach(([x, z], index) => { addTube(model, x, z, index); });
     addFigureMural(model);
   },

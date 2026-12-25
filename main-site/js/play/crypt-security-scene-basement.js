@@ -7,7 +7,7 @@ import { pick, roundRing } from "./crypt-security-scene-kit.js";
 import { shadowBlock, shadowPost } from "./crypt-security-scene-light.js";
 import { makeRandom, SHEET } from "./crypt-security-scene-paint.js";
 import {
-  BASEMENT_CEILING, BASEMENT_FLOOR, COLUMNS, outlinePoints, PANEL_HEIGHT, PANELS, PILLAR, SERVERS_BELOW, TERMINALS, wellCorners, wellMouth,
+  BASEMENT_CEILING, BASEMENT_FLOOR, COLUMNS, openingCorners, outlinePoints, PANEL_HEIGHT, PANELS, PILLAR, SERVERS_BELOW, TERMINALS, wellCorners, wellMouth,
 } from "./crypt-security-scene-plan.js";
 import { addBooth, addDashColumn, addFlange, addHose, addKeypad, addShaft, SLOTS } from "./crypt-security-scene-things.js";
 
@@ -16,6 +16,8 @@ const FLOOR = BASEMENT_FLOOR;
 const TOP = BASEMENT_CEILING;
 const HEIGHT = TOP - FLOOR;
 
+// The round room of dashes near the middle.
+const ROUND_ROOM = [-5.4, 1.4];
 // Glass boards: x, z, turn, how big.
 const BOARDS = [[-15.4, -9.4, 0.9, 1], [-5.4, 10.6, -0.3, 1.05], [-16.4, 12.2, 0.5, 1], [-6, -6.4, 1.2, 0.95]];
 // The vents on the ceiling.
@@ -42,7 +44,8 @@ const PIPES = [
 
 /* ---- Light ---- */
 
-export function basementLight() {
+// `wayDown` is WAY_DOWN in Explore, whose middle room is another, and null in the game.
+export function basementLight(wayDown = null) {
   const lamps = [
     // White violet pools under the dark room's windows, and the dash walls.
     { at: [-21, TOP - 0.3, 13], colour: [0.72, 0.6, 0.92], reach: 6 },
@@ -70,15 +73,15 @@ export function basementLight() {
     lamps.push({ at: [x, -3.4, z], colour: [0.72, 1.2, 1.36], reach: 4.4 });
   }
   const shadows = [
-    shadowPost(PILLAR[0], PILLAR[1], 1.2, FLOOR, TOP),
+    ...middleShadows(wayDown),
     shadowBlock(-20.9, -5.5, 1.9, 10, FLOOR, TOP, 0),
     shadowBlock(-5.6, -14.4, 3.7, 6, FLOOR, TOP, 0),
-    shadowPost(-5.4, 1.4, 1.5, FLOOR, TOP),
     shadowBlock(-20.6, 8.6, 3, 3.4, FLOOR, TOP, 0.2),
     shadowBlock(18.6, -14.5, 3.6, 0.9, FLOOR, TOP, 0),
-    shadowBlock(0, -12, 1.2, 11, FLOOR, TOP, 0),
-    shadowBlock(0, 14.6, 1.2, 7, FLOOR, TOP, 0),
   ];
+  if (wayDown !== null) {
+    lamps.push(...wayDown.lamps);
+  }
   for (const [x, z] of SERVERS_BELOW) {
     shadows.push(shadowBlock(x, z, 1.5, 1.5, FLOOR, TOP, 0));
   }
@@ -101,9 +104,41 @@ export function basementLight() {
   return { lamps, shadows, skyAt };
 }
 
+// What throws shadow in the middle of the basement, and the round room beside it.
+function middleShadows(wayDown) {
+  if (wayDown === null) {
+    return [
+      shadowPost(PILLAR[0], PILLAR[1], 1.2, FLOOR, TOP),
+      shadowPost(ROUND_ROOM[0], ROUND_ROOM[1], 1.5, FLOOR, TOP),
+      shadowBlock(0, -12, 1.2, 11, FLOOR, TOP, 0),
+      shadowBlock(0, 14.6, 1.2, 7, FLOOR, TOP, 0),
+    ];
+  }
+  const blocks = wayDown.blocks.map(([x, z, width, depth]) => { return shadowBlock(x, z, width, depth, FLOOR, TOP, 0); });
+  return [
+    shadowPost(wayDown.pillar[0], wayDown.pillar[1], 1.2, FLOOR, TOP),
+    shadowPost(wayDown.roundRoom[0], wayDown.roundRoom[1], 1.5, FLOOR, TOP),
+    ...blocks,
+  ];
+}
+
 /* ---- The shell ---- */
 
-function addShell(model, place) {
+// The corners of the ceiling: those of the floor, and in Explore the stairs' opening in its edge
+// along the middle. The west half's corners close with that edge; in the east it's the last but one.
+function ceilingCorners(corners, side, wayDown) {
+  if (wayDown === null) {
+    return corners;
+  }
+  const opening = openingCorners(side, wayDown.ceilingOpening);
+  if (side < 0) {
+    return [...corners, ...opening.reverse()];
+  }
+  return [...corners.slice(0, -1), ...opening, ...corners.slice(-1)];
+}
+
+// `wayDown` is WAY_DOWN in Explore, where stairs come through the ceiling, and null in the game.
+function addShell(model, place, wayDown) {
   const isEast = place === 2;
   const side = pick(isEast, 1, -1);
   const outline = outlinePoints(3, 12).filter((point) => { return point[0] * side > 0; });
@@ -117,7 +152,7 @@ function addShell(model, place) {
   model.use({ map: "floor", mode: "ground", colour: pick(isEast, "#7d8389", "#a693b4"), metres: 8 });
   model.plate(corners, FLOOR);
   model.use({ map: "metal", colour: pick(isEast, "#6f7a7a", "#665a6d"), metres: 6 });
-  model.plate(corners, TOP, { holes, isDown: true });
+  model.plate(ceilingCorners(corners, side, wayDown), TOP, { holes, isDown: true });
   // The outer wall with its ribbed moulding on top.
   model.use({ map: "metal", colour: pick(isEast, "#7f8f8e", "#8b749a") });
   model.sweep(path, [[0.12, FLOOR], [0.1, FLOOR + 0.3], [0, FLOOR + 0.34], [0, TOP]], { largest: 1.4 });
@@ -125,7 +160,7 @@ function addShell(model, place) {
 }
 
 // A moulding under the ceiling: two steps and a row of ribs.
-function addCornice(model, path, colour, isClosed) {
+export function addCornice(model, path, colour, isClosed) {
   model.use({ map: "metal", colour });
   model.sweep(path, [[0, TOP - 0.95], [0.16, TOP - 0.92], [0.16, TOP - 0.76], [0.3, TOP - 0.7], [0.36, TOP - 0.2], [0.5, TOP - 0.14], [0.5, TOP]], { isClosed, largest: 1.6 });
   const places = pick(isClosed, [...path, path[0]], path);
@@ -147,7 +182,7 @@ function addCornice(model, path, colour, isClosed) {
 }
 
 // A block of rooms: rounded purple walls all round, dashes on the sides asked for, and a moulding.
-function addRoomBlock(model, x, z, width, depth, turn, dashSides, colour) {
+export function addRoomBlock(model, x, z, width, depth, turn, dashSides, colour) {
   model.at(x, FLOOR, z, turn);
   model.use({ map: "metal", colour });
   model.block(0, 0, 0, width, HEIGHT, depth, { corner: 0.55, bevel: 0, steps: 5, largest: 0.9 });
@@ -215,13 +250,17 @@ function addBoard(model, x, z, turn, size) {
   model.at(0, 0, 0);
 }
 
-function addDarkHalf(model) {
+function addDarkHalf(model, wayDown) {
   // The rooms: the wall D3 hangs on, the one D5 hangs on, and one in the south west.
   addRoomBlock(model, -20.95, -5.5, 2, 10, 0, [[1, 2.5]], "#6b557a");
   addRoomBlock(model, -5.55, -14.4, 3.8, 6, 0, [[-1, 2.5], [0, 2.5]], "#6b557a");
   addRoomBlock(model, -20.6, 8.6, 3, 3.6, 0.2, [[1, 2.5], [2, 2.5]], "#6b557a");
   // A round room of dashes near the middle.
-  model.at(-5.4, FLOOR, 1.4);
+  let roundRoom = ROUND_ROOM;
+  if (wayDown !== null) {
+    ({ roundRoom } = wayDown);
+  }
+  model.at(roundRoom[0], FLOOR, roundRoom[1]);
   model.use({ map: "metal", colour: "#2a222e" });
   model.lathe(0, 0, 0, [[1.6, 0], [1.6, 0.16], [1.5, 0.18]], { segments: 26 });
   model.use({ map: "dashWall", colour: "#ffffff", glow: 0.95, metres: 2.62 });
@@ -333,7 +372,7 @@ function addMachine(model, x, z, turn) {
   model.at(0, 0, 0);
 }
 
-function addLightHalf(model) {
+function addLightHalf(model, wayDown) {
   for (const [x, z] of COLUMNS[2]) {
     // The glowing columns, right under the ones upstairs.
     model.at(x, FLOOR, z);
@@ -346,7 +385,11 @@ function addLightHalf(model) {
     model.at(0, 0, 0);
     model.halo(x, FLOOR + 1.8, z, 6, "#8ad4ea", 0.14, { wide: 0.9 });
   }
-  PIPES.forEach((pipe, index) => { addPipe(model, pipe, index); });
+  PIPES.forEach((pipe, index) => {
+    if (!isInMiddleRoom(wayDown, pipe.points[0][0], pipe.points[0][2])) {
+      addPipe(model, pipe, index);
+    }
+  });
   addFrame(model, 9.4, 13.6, 1.9, 2.2, 2.3);
   addFrame(model, 18.6, 4.1, 0.8, 2.2, 2.3);
   addFrame(model, 5.8, -7.4, 1.4, 2, 2.3);
@@ -364,6 +407,9 @@ function addLightHalf(model) {
   addRoomBlock(model, 18.6, -14.55, 3.6, 0.95, 0, [], "#75898a");
   // Grates in the floor with a rail, and ribbed hoses.
   for (const [x, z, width, depth] of [[13.4, 10.6, 6, 4], [14.4, -4, 5, 3], [11.4, 3.1, 7, 4], [3.2, 0.6, 2, 5]]) {
+    if (isInMiddleRoom(wayDown, x, z)) {
+      continue;
+    }
     model.use({ map: "metal", colour: "#5b625f" });
     model.at(x, FLOOR, z);
     model.block(0, 0, 0, width + 0.24, 0.035, depth + 0.24, { corner: 0.05 });
@@ -396,11 +442,13 @@ function addLightHalf(model) {
   addRibbedHose(model, [[5.8, low, 4.2], [7.4, low, 5], [8.8, low, 4], [10.2, low, 4.8], [11, low, 3.6], [13.2, low, 3.8]]);
   addRibbedHose(model, [[6, low, 4.8], [7.2, low, 6], [9, low, 5.2], [10.4, low, 6.2], [12.6, low, 8.6]]);
   addRibbedHose(model, [[15.8, low, -9.4], [14.8, low, -7.4], [12.6, low, -7.8], [11.4, low, -6.2], [8.4, low, -6.6]]);
-  addRibbedHose(model, [[1.8, low, 1], [3.2, low, 2.4], [2.6, low, 4.4], [4.4, low, 6.4], [3.6, low, 9.4]]);
+  if (wayDown === null) {
+    addRibbedHose(model, [[1.8, low, 1], [3.2, low, 2.4], [2.6, low, 4.4], [4.4, low, 6.4], [3.6, low, 9.4]]);
+  }
 }
 
-function addRibbedHose(model, points) {
-  model.use({ map: "metal", colour: "#8a877c", metres: 2 });
+export function addRibbedHose(model, points, colour = "#8a877c") {
+  model.use({ map: "metal", colour, metres: 2 });
   model.tube(points, (share) => {
     return 0.075 + pick(Math.floor(share * 90) % 2 === 0, 0.016, 0);
   }, { sides: 7, pieces: 90 });
@@ -434,8 +482,8 @@ export const LAMP_HEIGHT = -3.55;
 const PILLAR_LEAN = 0.42;
 const PILLAR_REACH = 1.62;
 
-function addPillar(model) {
-  model.at(PILLAR[0], FLOOR, PILLAR[1]);
+function addPillar(model, [pillarX, pillarZ]) {
+  model.at(pillarX, FLOOR, pillarZ);
   model.use({ map: "metal", colour: "#3a3034" });
   model.lathe(0, 0, 0, [[1.34, 0], [1.3, 0.2], [1.22, 0.24], [1.2, 1.2], [1.3, 1.45], [1.86, 2.7], [2.3, 3.2], [3, 3.5], [3.1, 3.6]], { segments: 40 });
   model.use({ map: "plain", colour: "#1b171b" });
@@ -448,7 +496,7 @@ function addPillar(model) {
     });
   }
   LAMP_ANGLES.forEach((angle, index) => {
-    model.at(PILLAR[0] + Math.sin(angle) * PILLAR_REACH, LAMP_HEIGHT, PILLAR[1] + Math.cos(angle) * PILLAR_REACH, angle, PILLAR_LEAN);
+    model.at(pillarX + Math.sin(angle) * PILLAR_REACH, LAMP_HEIGHT, pillarZ + Math.cos(angle) * PILLAR_REACH, angle, PILLAR_LEAN);
     // A thin steel rim, grey sides that slope in, and the dark at the back.
     model.use({ map: "metal", colour: "#4b5058" });
     model.loft([outline(1.06, 0.012), outline(1, 0.018)]);
@@ -485,30 +533,45 @@ function addPillar(model) {
 
 // The basement in parts, so only the half under a window has to be drawn when you look down.
 export const BASEMENT_PARTS = {
-  middle(model) {
+  middle(model, wayDown = null) {
+    if (wayDown !== null) {
+      // Explore builds the walls round these itself.
+      addPillar(model, wayDown.pillar);
+      addBooth(model, wayDown.terminal, SLOTS.terminal);
+      return;
+    }
     // The wall between the halves, open in the middle.
     addRoomBlock(model, 0, -12, 1.2, 11, 0, [], "#5f5562");
     addRoomBlock(model, 0, 14.6, 1.2, 7, 0, [], "#5f5562");
-    addPillar(model);
+    addPillar(model, PILLAR);
     addBooth(model, TERMINALS[0], SLOTS.terminal);
   },
-  dark(model) {
-    addShell(model, 1);
-    addDarkHalf(model);
-    addHalfOf(model, 1);
+  dark(model, wayDown = null) {
+    addShell(model, 1, wayDown);
+    addDarkHalf(model, wayDown);
+    addHalfOf(model, 1, wayDown);
   },
-  light(model) {
-    addShell(model, 2);
-    addLightHalf(model);
-    addHalfOf(model, 2);
+  light(model, wayDown = null) {
+    addShell(model, 2, wayDown);
+    addLightHalf(model, wayDown);
+    addHalfOf(model, 2, wayDown);
   },
 };
 
+// Whether something of the game's stands where Explore has its own middle room.
+function isInMiddleRoom(wayDown, x, z) {
+  if (wayDown === null) {
+    return false;
+  }
+  const { half, north, south } = wayDown.middleRoom;
+  return Math.abs(x) < half && z > north && z < south;
+}
+
 // What both halves have: ceiling vents, keypads, windows seen from below and flames.
-function addHalfOf(model, place) {
+function addHalfOf(model, place, wayDown) {
   const side = pick(place === 1, -1, 1);
   for (const [x, z] of VENTS) {
-    if (x * side > 0) {
+    if (x * side > 0 && !isInMiddleRoom(wayDown, x, z)) {
       addVent(model, x, z);
     }
   }

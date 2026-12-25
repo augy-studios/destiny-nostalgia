@@ -10,8 +10,9 @@
 
 import { COLOURS, readColour } from "./colours.js";
 import { BUBBLE_SECONDS, CLOSE_ORB_DISTANCE, CLOSE_ORB_SHARE, NAMES_SHOWN_MOST, ORB_SEEN_DISTANCE } from "./limits.js";
+import { ARC, calmCharge, createCharge, moveCharge } from "./orbs-matterspark.js";
 import { CORE_FRAGMENT, CORE_VERTEX, HALO_FRAGMENT, HALO_VERTEX, POOL_FRAGMENT, POOL_VERTEX } from "./orbs-shaders.js";
-import { TRAILS_MOST, createChain, createTrails, moveChain, restartChain } from "./orbs-trails.js";
+import { TRAILS_MOST, createChain, createTrails, moveChain, restartChain, steadyTexture, trailReachOf } from "./orbs-trails.js";
 
 // The id to place() your own orb with. It only lights the water or ground.
 export const OWN_ID = "own";
@@ -82,6 +83,7 @@ function createPerson(id, layer) {
     slopeX: 0,
     slopeZ: 0,
     chain: createChain(),
+    charge: createCharge(numberFor(id)),
     label: createLabel(layer),
     // When the bubble goes, by performance.now(); 0 without one.
     bubbleEndsAt: 0,
@@ -108,7 +110,7 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
   const drawn = [];
   const own = {
     colour: 6, isInWater: false, isPlaced: false, isHidden: false, x: 0, y: 0, z: 0, speed: 0,
-    surface: 0, surfaceKind: 0, slopeX: 0, slopeZ: 0, chain: createChain(),
+    surface: 0, surfaceKind: 0, slopeX: 0, slopeZ: 0, chain: createChain(), charge: createCharge(OWN_SEED),
   };
   let areNamesShown = true;
   let isStill = isMotionReduced;
@@ -121,12 +123,14 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
 
   const inView = new THREE.Vector3();
   const turnBack = new THREE.Quaternion();
+  const steady = steadyTexture(THREE);
   const uniforms = {
     uSeconds: { value: 0 },
     uMotion: { value: 1 },
     uOrigin: { value: new THREE.Vector3() },
     uSize: { value: 1 },
     uStrength: { value: 1 },
+    uSteady: { value: steady },
   };
 
   /* ---- Meshes ---------------------------------------------------------- */
@@ -137,8 +141,13 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
   const look = new THREE.InstancedBufferAttribute(new Float32Array((SLOTS + 1) * 4), 4);
   const ground = new THREE.InstancedBufferAttribute(new Float32Array((SLOTS + 1) * 4), 4);
   placeShare.setUsage(THREE.DynamicDrawUsage);
+  // Only Arc orbs use these two.
+  const charge = new THREE.InstancedBufferAttribute(new Float32Array((SLOTS + 1) * 3), 3);
+  const heading = new THREE.InstancedBufferAttribute(new Float32Array((SLOTS + 1) * 3), 3);
   look.setUsage(THREE.DynamicDrawUsage);
   ground.setUsage(THREE.DynamicDrawUsage);
+  charge.setUsage(THREE.DynamicDrawUsage);
+  heading.setUsage(THREE.DynamicDrawUsage);
 
   /** Turns a plain shape into an instanced one that reads the shared numbers. */
   function instanced(shape) {
@@ -149,6 +158,8 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     geometry.setAttribute("placeShare", placeShare);
     geometry.setAttribute("look", look);
     geometry.setAttribute("ground", ground);
+    geometry.setAttribute("charge", charge);
+    geometry.setAttribute("heading", heading);
     geometry.instanceCount = 0;
     return geometry;
   }
@@ -401,10 +412,27 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     ground.array[start + 1] = target.surfaceKind;
     ground.array[start + 2] = target.slopeX;
     ground.array[start + 3] = target.slopeZ;
+    const third = index * 3;
+    charge.array[third] = target.charge.energy;
+    charge.array[third + 1] = target.charge.burst;
+    charge.array[third + 2] = target.charge.discharge;
+    heading.array[third] = target.charge.headingX;
+    heading.array[third + 1] = target.charge.headingY;
+    heading.array[third + 2] = target.charge.headingZ;
+  }
+
+  /** Moves the lightning of an Arc orb on; everybody else has none. */
+  function chargeUp(target, delta) {
+    if (target.colour === ARC && target.isPlaced) {
+      moveCharge(target.charge, target, delta, isStill);
+    } else {
+      calmCharge(target.charge, target);
+    }
   }
 
   /** Moves the trail of somebody on. Whoever can't be seen begins a new one. */
   function moveTrail(target, isSeen, delta) {
+    target.chain.reach = trailReachOf(target.colour);
     if (isSeen) {
       moveChain(target.chain, target.x, target.y, target.z, target.speed, delta);
     } else {
@@ -532,6 +560,7 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     for (let index = 0; index < drawn.length; index += 1) {
       const person = drawn[index];
       findSurface(person);
+      chargeUp(person, delta);
       let party = 0;
       if (person.isParty) {
         party = 1;
@@ -546,6 +575,7 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     const count = drawn.length;
     let poolCount = count;
     findSurface(own);
+    chargeUp(own, delta);
     moveTrail(own, own.isPlaced, delta);
     if (own.chain.isAlive) {
       isFading = true;
@@ -562,6 +592,8 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     placeShare.needsUpdate = true;
     look.needsUpdate = true;
     ground.needsUpdate = true;
+    charge.needsUpdate = true;
+    heading.needsUpdate = true;
     return isFading;
   }
 
@@ -643,6 +675,7 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
       mesh.material.dispose();
     }
     trails.dispose();
+    steady.dispose();
   }
 
   paintOwnGlow();

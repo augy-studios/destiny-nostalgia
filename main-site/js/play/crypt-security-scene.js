@@ -17,7 +17,7 @@ import { addServitor, addVandal } from "./crypt-security-scene-figures.js";
 import { lightOf, makeModeller, pick } from "./crypt-security-scene-kit.js";
 import { clamp, makeNoise, makeSheet, paintDashes, paintFloor, paintMetal, paintMountains, paintPane, paintSheet } from "./crypt-security-scene-paint.js";
 import {
-  BASEMENT_CEILING, BASEMENT_FLOOR, COLUMNS, DOOR_BLOCK, FUSES, groundAt, PANEL_HEIGHT, PANELS, RED_PANELS, SERVITOR_SPOTS, TERMINALS, VANDAL_SPOTS,
+  BASEMENT_CEILING, BASEMENT_FLOOR, COLUMNS, DOOR_BLOCK, FUSES, groundAt, PANEL_HEIGHT, PANELS, RED_PANELS, SERVITOR_SPOTS, TERMINALS, VANDAL_SPOTS, WAY_DOWN,
 } from "./crypt-security-scene-plan.js";
 import { addHologram, addKeypad, addShutter, addVault, SLOTS } from "./crypt-security-scene-things.js";
 import { UPSTAIRS_PARTS, upstairsLight } from "./crypt-security-scene-upstairs.js";
@@ -292,6 +292,12 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     return zone.materials.get(name);
   }
 
+  // Only Explore has a way down behind the round doors, and openings for its stairs in both floors.
+  let wayDown = null;
+  if (explorer !== null) {
+    wayDown = WAY_DOWN;
+  }
+
   // Builds one floor: its light, its ground picture and its models, each part a group of its own.
   async function buildZone(settings, parts, heightAt, glints) {
     const lightAt = makeLighting(settings);
@@ -302,7 +308,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       await rest();
       const model = makeModeller(THREE);
       model.setDetail(level.detail);
-      build(model);
+      build(model, wayDown);
       await rest();
       zone.parts[name] = groupOf(model.gather(lightAt), zone);
     }
@@ -312,7 +318,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   const up = await buildZone(upstairsLight(), {
     ...UPSTAIRS_PARTS,
     far(model) {
-      UPSTAIRS_PARTS.far(model);
+      UPSTAIRS_PARTS.far(model, wayDown);
       // The red panels beside the round doors.
       for (const [x, y, z] of RED_PANELS) {
         addKeypad(model, x + Math.sign(x) * 0.12, y, z, (Math.sign(x) * Math.PI) / 2, 0, { lean: 0, size: 1.4, glowSlot: 0, gridSlot: SLOTS.fire });
@@ -320,7 +326,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     },
   }, groundAt, GLINTS.up);
   await rest();
-  const down = await buildZone(basementLight(), BASEMENT_PARTS, () => { return BASEMENT_FLOOR; }, GLINTS.down);
+  const down = await buildZone(basementLight(wayDown), BASEMENT_PARTS, () => { return BASEMENT_FLOOR; }, GLINTS.down);
   await rest();
 
   /* -- Things that move -- */
@@ -792,7 +798,8 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       shutter.group.visible = share > 0.01;
       shutter.group.position.y = (1 - share * share) * 2.76;
     });
-    for (const vault of vaults) {
+    // In Explore the doors have a way of their own (rooms/crypt-security-stairs.js).
+    for (const vault of pick(explorer === null, vaults, [])) {
       const share = follow(vault, passed / pick(vault.goal === 1, 800, 1100));
       // It draws back behind its frame, then rolls away to the south.
       const back = clamp(share * 4, 0, 1);
@@ -1317,6 +1324,11 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     setAirShare(share) {
       explorerAirShare = share;
     },
+    // For the stairs: the two floors, more pieces for them, and the round doors, west and east.
+    zones: { up, down },
+    buildZone,
+    pieceOf,
+    vaults,
   };
 
   const room = {

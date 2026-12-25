@@ -59,6 +59,10 @@ function easeBothEnds(share) {
   return share * share * share * (share * (share * 6 - 15) + 10);
 }
 
+// How fast an orb gives way to a low ceiling: by the way it flies, and by itself.
+const CEILING_SLOPE = 1.2;
+const CEILING_SPEED = 3;
+
 // An orb standing at `start` ({ at, yaw, pitch }) of `map` (places.js).
 // `groundAt(x, z, nearY)` tells what is under a place: { height, kind } with
 // kind "land", "water" or "none", and for water maybe `still`, its height
@@ -77,7 +81,7 @@ export function createFlight({ start, map, groundAt }) {
   const glide = { isOn: false, seconds: 0, length: 1, fromX: 0, fromY: 0, fromZ: 0, toX: 0, toY: 0, toZ: 0, fromYaw: 0, turn: 0, fromPitch: 0, tilt: 0, isLookFree: false };
   // The surface under the orb after the last step. `rest` is where its middle
   // comes to rest over it.
-  const floor = { has: false, isWater: false, height: 0, rest: 0 };
+  const floor = { has: false, isWater: false, height: 0, rest: 0, ceiling: null };
   let breathSeconds = 0;
   let breathShare = 0;
 
@@ -86,6 +90,11 @@ export function createFlight({ start, map, groundAt }) {
   // Reads the surface under (x, z) into `floor`.
   function readFloor(x, z, nearY, isReduced) {
     const ground = groundAt(x, z, nearY);
+    floor.ceiling = null;
+    // Only a few low places have one: how high an orb's middle may be there.
+    if (typeof ground.ceiling === "number") {
+      floor.ceiling = ground.ceiling;
+    }
     floor.has = ground.kind !== "none" && Number.isFinite(ground.height);
     if (!floor.has) {
       return;
@@ -207,6 +216,19 @@ export function createFlight({ start, map, groundAt }) {
     readFloor(place.x, place.z, beforeY, isReduced);
     if (floor.has) {
       holdUp({ seconds, beforeY, gapBefore, wasHeld, wasAfloat, isAsked, levelMove: Math.hypot(moveX, moveZ) });
+    }
+    if (floor.ceiling !== null && input.rise <= 0) {
+      holdDown(seconds, Math.hypot(moveX, moveZ));
+    }
+  }
+
+  // Lets an orb slide along under a low ceiling. Whoever asks to rise still flies
+  // straight through it.
+  function holdDown(seconds, levelMove) {
+    const above = place.y - floor.ceiling;
+    if (above > 0) {
+      place.y -= Math.min(above, levelMove * CEILING_SLOPE + CEILING_SPEED * seconds);
+      velocity.y = Math.min(velocity.y, 0);
     }
   }
 

@@ -13,7 +13,10 @@
 // The pattern of a trail belongs to the places, not to the orb: flames and
 // crystals hang in the air where they began, and the orb flies away from them.
 // At high speed the pattern is stretched, or it would be too fine to see.
+//
+// The trail of Arc is made after Matterspark: see orbs-matterspark.js.
 
+import { ARC, ARC_REACH, MATTERSPARK_TRAIL, STEADY, STEADY_NUMBERS, STEADY_SIZE, writeCharge } from "./orbs-matterspark.js";
 import { SHARED, TONE } from "./orbs-shaders.js";
 
 // A trail is never longer than this, in metres.
@@ -35,10 +38,12 @@ const PATTERN_LENGTH = 5;
 // Rows of the texture for each trail: places, ages, facts about the whole.
 const ROWS = 3;
 
-// Three.js's own numbers for FloatType and NearestFilter, which the
+// Three.js's own numbers for FloatType, the filters and the wrapping, which the
 // site's trimmed copy doesn't hand out by name.
 const FLOAT_TYPE = 1015;
 const NEAREST_FILTER = 1003;
+const LINEAR_FILTER = 1006;
+const REPEAT_WRAPPING = 1000;
 
 // How finely the trails are drawn, by quality.
 const DETAIL = {
@@ -64,6 +69,14 @@ export function trailLengthAt(speed) {
   return Math.min(TRAIL_LENGTH_MOST, 0.5 * speed + 0.008 * speed * speed);
 }
 
+/** How much longer than that the trail of a colour is. */
+export function trailReachOf(colour) {
+  if (colour === ARC) {
+    return ARC_REACH;
+  }
+  return 1;
+}
+
 /** How strong a trail is that begins at this speed, from 0 to 1. */
 export function trailStrengthAt(speed) {
   const share = Math.min(1, Math.max(0, (speed - SPEED_LEAST) / (SPEED_FULL - SPEED_LEAST)));
@@ -81,6 +94,8 @@ export function createChain() {
     strengths: new Float64Array(CHAIN_POINTS),
     count: 0,
     length: 0,
+    // How much longer it is than trailLengthAt() says; set by trailReachOf().
+    reach: 1,
     // Whether anything of it can be seen.
     isAlive: false,
   };
@@ -130,7 +145,7 @@ export function moveChain(chain, x, y, z, speed, delta) {
   places[1] = y;
   places[2] = z;
   // It grows quickly and shrinks slowly, so it lingers when the orb stops.
-  const wanted = trailLengthAt(speed);
+  const wanted = Math.min(TRAIL_LENGTH_MOST, trailLengthAt(speed) * chain.reach);
   let easeSeconds = 0.25;
   if (wanted < chain.length) {
     easeSeconds = 1.4;
@@ -258,11 +273,12 @@ const CHAIN_READING = `
 const STRIP_VERTEX = `
   ${SHARED}
   ${CHAIN_READING}
+  const float ARC = ${ARC}.0;
   // position: how far along the trail (0 to 1), side (-1 or 1), lane.
   attribute float trail;
   varying vec4 vWeave;   // pattern, side, how far gone, metres from the orb
   varying vec4 vLook;    // colour index, lane, its own random number, how shown
-  varying vec4 vShape;   // how much "side" is up, half width, stretch, growth
+  varying vec4 vShape;   // how much "side" is up (Arc: how wild it is), half width, stretch, growth
 
   // Where a lane runs beside the path: x sideways, y up from the path, z straight up.
   vec3 besidePath(float kind, float lane, float pattern, float gone, float age, float moment, float seed) {
@@ -274,8 +290,13 @@ const STRIP_VERTEX = `
       return vec3(sideways, curl, 0.04 + 0.3 * age + 0.12 * gone + 0.03 * lane);
     }
     if (kind < 1.5) {
-      // Arc: the bolts are painted on the strips, which only lie a bit apart.
-      return vec3((lane - 0.5) * 0.05, (0.5 - lane) * 0.04, 0.0) * early;
+      // Arc: the smoke follows the path and lifts a little; the two nets of
+      // lightning wind round it on opposite sides.
+      if (lane < 0.5) {
+        return vec3(0.0, 0.0, 0.05 * gone);
+      }
+      float turn = pattern * 1.3 + lane * 1.571;
+      return vec3(cos(turn), sin(turn), 0.0) * 0.075 * early;
     }
     if (kind < 2.5) {
       if (lane < 0.5) {
@@ -318,7 +339,10 @@ const STRIP_VERTEX = `
   // Half the width of a lane, in metres; 0 for a lane this colour doesn't use.
   float widthOf(float kind, float lane, float gone) {
     if (kind < 0.5) { return (0.27 - 0.05 * lane) * (1.0 - 0.15 * gone) * step(lane, 2.5); }
-    if (kind < 1.5) { return (0.3 - 0.08 * step(1.5, lane)) * step(lane, 2.5); }
+    if (kind < 1.5) {
+      if (lane < 0.5) { return 0.33 + 0.13 * gone; }
+      return 0.29;
+    }
     if (kind < 2.5) {
       if (lane < 0.5) { return 0.19 * (1.0 - 0.45 * gone); }
       return 0.15 * (1.0 - 0.4 * gone);
@@ -368,6 +392,13 @@ const STRIP_VERTEX = `
     float width;
     vec3 across;
     float upness = 0.0;
+    bool isArc = isColour(look.x, ARC);
+    float energy = 0.0;
+    if (isArc) {
+      // How wild it is right now; a burst makes it wilder for a moment.
+      vec4 charge = texelFetch(uChain, ivec2(4, row * ${ROWS} + 2), 0);
+      energy = clamp(charge.x + 0.6 * charge.y * smoothstep(0.0, 0.3, 1.0 - charge.y), 0.0, 1.0);
+    }
     float shown = facts.y * look.w * (1.0 - smoothstep(0.5, 1.0, facts.z / max(look.z, 0.05)))
       * (1.0 - smoothstep(0.35, 1.0, facts.x / LIFE));
     if (isWater > 0.5) {
@@ -384,6 +415,21 @@ const STRIP_VERTEX = `
       shown *= step(1.5, more.z) * (1.0 - smoothstep(0.8, 4.0, height)) * (1.0 - smoothstep(50.0, 90.0, away));
       // The pool lights the first part. Seen flat, a short fade would look cut off.
       shown *= smoothstep(0.0, clamp(look.z * 0.6, 0.3, 3.0), facts.z) * (1.0 - 0.45 * more.w);
+    } else if (isArc && abs(lane - 2.0) < 0.5) {
+      // Arc: this strip doesn't follow the path. It is the bolt to the ground.
+      vec4 goal = texelFetch(uChain, ivec2(2, row * ${ROWS} + 2), 0);
+      vec4 start = texelFetch(uChain, ivec2(3, row * ${ROWS} + 2), 0);
+      vec3 line = goal.xyz - start.xyz;
+      place = start.xyz + line * position.x;
+      across = wayOf(cross(line, place), 0.0001, vec3(1.0, 0.0, 0.0));
+      width = 0.2;
+      away = length(place);
+      // How many corners it has. The half keeps it clear of the next number.
+      grown = texelFetch(uChain, ivec2(4, row * ${ROWS} + 2), 0).z + 0.5;
+      pattern = position.x;
+      facts.z = length(line);
+      look.y = start.w;
+      shown = goal.w * look.w * clearNearEye(away, more.w) * (1.0 - smoothstep(40.0, 70.0, away));
     } else {
       vec3 sideways = normalize(cross(way, normalize(vec3(0.013, 1.0, 0.021))));
       vec3 upwards = cross(sideways, way);
@@ -399,6 +445,8 @@ const STRIP_VERTEX = `
         follows = 0.25;
       } else if (abs(look.x - 2.0) < 0.5) {
         follows = 0.6;
+      } else if (isArc) {
+        follows = 0.3;
       }
       way = normalize(way * 0.05 * stretch + (shiftOn - shift) * follows);
       // Across the strip: at right angles to its way and to your look at it.
@@ -407,12 +455,21 @@ const STRIP_VERTEX = `
       across = cross(way, sight);
       float slant = length(across);
       vec3 level = normalize(cross(sight, normalize(vec3(0.017, 1.0, 0.011))));
+      if (isArc && lane > 2.5) {
+        // Seen from behind, the two nets of Arc stand crosswise.
+        level = cross(sight, level);
+      }
       if (dot(across, level) < 0.0) {
         level = -level;
       }
       across = normalize(mix(level, across / max(slant, 0.0001), smoothstep(0.02, 0.25, slant)));
       width = widthOf(look.x, lane, gone) * grown;
-      width *= mix(0.45, 1.0, smoothstep(0.0, 0.35, facts.z));
+      // The trail of Arc comes out of a wide veil, the others out of a point.
+      float narrow = 0.45;
+      if (isArc) {
+        narrow = 0.85;
+      }
+      width *= mix(narrow, 1.0, smoothstep(0.0, 0.35, facts.z));
       // A thread that turns towards the eye grows thin, or it would show a kink.
       if (look.x > 3.5 && look.x < 5.5) {
         width *= mix(0.08, 1.0, smoothstep(0.0, 0.55, slant));
@@ -423,6 +480,16 @@ const STRIP_VERTEX = `
       width *= mix(1.0, 0.35 + 0.65 * turned, close) * (1.0 - 0.45 * more.w);
       shown *= mix(1.0, 0.3 + 0.7 * turned, close);
       upness = across.y;
+      if (isArc) {
+        width *= 0.85 + 0.3 * energy;
+        upness = energy;
+        // Where the path points at the eye the strip turns over, and all that
+        // is painted on it would show as a prickly tangle.
+        shown *= mix(0.05 + 0.95 * turned * turned, turned * turned, step(0.5, lane));
+        // Just after the start the path is still short: it must not end in a line.
+        float covered = factsAt(row, LAST).z;
+        shown *= 1.0 - smoothstep(0.6, 1.0, facts.z / max(covered, 0.01));
+      }
       if (width <= 0.0) {
         shown = 0.0;
       }
@@ -458,36 +525,7 @@ const STRIP_FRAGMENT = `
     return width * width / (away * away + width * width);
   }
 
-  // How far up a bolt's corner lies, from -0.5 to 0.5. Every second corner is
-  // a small one between its neighbours.
-  float cornerOf(float number, float strike) {
-    float whole = floor(number * 0.5);
-    float height = chance(whole * 1.7 + strike);
-    if (number - whole * 2.0 > 0.5) {
-      height = mix(height, chance((whole + 1.0) * 1.7 + strike), 0.5);
-      height += (chance(number * 2.9 + strike) - 0.5) * 0.38;
-    }
-    return height - 0.5;
-  }
-
-  // Metres from a place to the straight line between two corners.
-  float toLine(vec2 place, vec2 one, vec2 two) {
-    vec2 line = two - one;
-    float share = clamp(dot(place - one, line) / dot(line, line), 0.0, 1.0);
-    return length(place - one - line * share);
-  }
-
-  // Metres to a bolt, looking at the nearest three of its lines.
-  float toBolt(vec2 place, float link, float strike, float height) {
-    float number = floor(place.x / link);
-    float nearest = 10000.0;
-    for (float ahead = -1.0; ahead < 1.5; ahead += 1.0) {
-      vec2 one = vec2((number + ahead) * link, cornerOf(number + ahead, strike) * height);
-      vec2 two = vec2((number + ahead + 1.0) * link, cornerOf(number + ahead + 1.0, strike) * height);
-      nearest = min(nearest, toLine(place, one, two));
-    }
-    return nearest;
-  }
+  ${MATTERSPARK_TRAIL}
 
   // One row of ice splinters, each with its own length, lean and lit side.
   // Returns their colour, and how much of the place they cover.
@@ -550,40 +588,17 @@ const STRIP_FRAGMENT = `
       colour *= flame;
       cover = flame * flame * 0.6;
     } else if (kind < 1.5) {
-      if (lane > 1.5) {
-        // Arc: the air round the bolts glows a little.
-        float charge = grain(vec2(pattern * 3.4, side * 1.8 + moment * 0.8));
-        colour = vec3(0.05, 0.3, 1.0) * body * body * body * 0.13 * smoothstep(0.25, 0.9, charge);
+      // Arc: smoke and ribbons, two nets of lightning, one bolt to the ground.
+      vec4 painted;
+      if (lane < 0.5) {
+        painted = smokeAndRibbons(vWeave, vShape.x, vShape.z, seed, moment);
+      } else if (lane > 1.5 && lane < 2.5) {
+        painted = groundBolt(vWeave, vShape, seed);
       } else {
-        // Each bolt strikes anew a little more than once a second. One dies
-        // while the other grows, so the whole never blinks.
-        float clock = moment * 1.15 + lane * 0.5 + seed * 7.0;
-        float strike = floor(clock) * 13.0 + lane * 31.0;
-        float life = fract(clock);
-        float shine = mix(0.8, smoothstep(0.0, 0.2, life) * (1.0 - smoothstep(0.5, 1.0, life)), uMotion);
-        // In metres: along the path, and beside it.
-        float link = 0.115 * vShape.z;
-        float height = 1.25 * vShape.y * smoothstep(0.0, 0.5, vWeave.w + 0.06);
-        vec2 place = vec2(mod(pattern, 512.0) * vShape.z, side * vShape.y);
-        float fine = 0.0085 * vShape.w * (1.0 - 0.45 * gone);
-        float metres = toBolt(place, link, strike, height);
-        float line = thread(metres, fine) + 0.16 * thread(metres, fine * 5.0);
-        #ifdef HAS_DETAIL
-        // Forks leave the bolt at every sixth corner, run outwards and end.
-        float sixth = floor(place.x / (link * 6.0)) * 6.0;
-        float way = 2.0 * step(0.5, chance(sixth + strike)) - 1.0;
-        vec2 one = vec2(sixth * link, cornerOf(sixth, strike) * height);
-        vec2 two = one + vec2(link * 1.5, way * height * 0.2);
-        vec2 three = two + vec2(link * 1.1, way * height * (0.05 + 0.25 * chance(sixth + 5.0)));
-        vec2 four = three + vec2(link * 1.6, way * height * 0.16);
-        float fork = thread(toLine(place, one, two), fine * 0.6);
-        fork = max(fork, 0.75 * thread(toLine(place, two, three), fine * 0.5));
-        fork = max(fork, 0.5 * thread(toLine(place, three, four), fine * 0.4));
-        line = max(line, fork * (1.0 - smoothstep(5.0, 5.8, place.x / link - sixth)) * smoothstep(0.0, 0.3, place.x / link - sixth));
-        #endif
-        line *= smoothstep(0.0, 0.16, 1.0 - abs(side)) * shine;
-        colour = vec3(0.1, 0.45, 1.0) * line * 1.5 + vec3(0.7, 0.9, 1.0) * line * line * 1.4;
+        painted = lightningNet(vWeave, vShape, lane, seed, moment, vLook.w);
       }
+      colour = painted.rgb;
+      cover = painted.a;
     } else if (kind < 2.5) {
       float smoke = grain(vec2(pattern * 3.4 - moment * 0.35, side * 1.6 + moment * 0.55 + lane * 13.0));
       #ifdef HAS_DETAIL
@@ -672,8 +687,14 @@ const STRIP_FRAGMENT = `
     }
 
     float shown = vLook.w;
-    gl_FragColor = vec4(colour * uStrength, 1.0);
+    // Arc lies over what is behind it: toned first, thinned afterwards.
+    float thinned = 1.0;
+    if (kind > 0.5 && kind < 1.5 && lane < 8.0) {
+      thinned = clamp(cover, 0.02, 1.0);
+    }
+    gl_FragColor = vec4(colour * uStrength / thinned, 1.0);
     ${TONE}
+    gl_FragColor.rgb *= thinned;
     cover = max(cover, coverOf(gl_FragColor.rgb) * 0.9);
     if (lane > 8.0) {
       cover *= 0.7;
@@ -685,6 +706,7 @@ const STRIP_FRAGMENT = `
 const BIT_VERTEX = `
   ${SHARED}
   ${CHAIN_READING}
+  ${STEADY}
   uniform float uBitGap;
   // position: a corner of the square. bit: which trail, and its number there.
   attribute vec2 bit;
@@ -702,6 +724,12 @@ const BIT_VERTEX = `
     float luck = chance(piece * 0.731 + look.y * 11.0);
     float second = chance(piece * 1.379 + 3.0 + look.y * 7.0);
     float third = chance(piece * 2.113 + 8.0);
+    if (isColour(kind, ${ARC}.0)) {
+      vec4 steady = steadyAt(piece, floor(look.y * 61.0) + floor(piece / 64.0));
+      luck = steady.x;
+      second = steady.y;
+      third = steady.z;
+    }
     float wanted = (piece + luck) * uBitGap;
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vSpot = position.xy;
@@ -751,12 +779,20 @@ const BIT_VERTEX = `
       size = vec2(0.03 + 0.045 * luck * luck) * (1.0 - 0.4 * gone);
       shine *= smoothstep(0.0, 0.12, gone) * (1.0 - smoothstep(0.65, 1.0, gone));
     } else if (kind < 1.5) {
-      // Sparks shoot out and are gone at once. Only every third one.
-      float reach = 1.0 - exp(-age * 5.0);
-      shift = outwards * (0.05 + 0.42 * reach) - vec3(0.0, 0.5 * age * age, 0.0);
-      axis = normalize(outwards - way * 0.4);
-      size = vec2(0.011, 0.07) * (0.7 + 0.6 * luck);
-      shine *= step(second, 0.45) * (1.0 - smoothstep(0.25, 0.8, gone));
+      // Arc: round white dots that drift out of the smoke and sink. Most hang
+      // in the last part, and they stay a little longer than the smoke.
+      float wild = texelFetch(uChain, ivec2(4, row * ${ROWS} + 2), 0).x;
+      float reach = 1.0 - exp(-age * 2.2);
+      shift = outwards * (0.04 + (0.1 + 0.26 * luck) * reach) - vec3(0.0, 0.16 * age * age, 0.0);
+      // One square holds a small swarm of them.
+      size = min(vec2(0.13 + 0.15 * second), length(place) * 0.045);
+      if (third > 0.88) {
+        // When it is fast, some are drawn out along the way like wind.
+        axis = way;
+        size = mix(size, vec2(0.03, 0.16 * bitStretch), smoothstep(0.55, 0.95, wild));
+      }
+      shine *= step(third, mix(0.3, 1.0, smoothstep(0.1, 0.55, gone)) * (0.6 + 0.4 * wild));
+      shine *= smoothstep(0.02, 0.3, gone) * (1.0 - smoothstep(0.8, 1.0, gone));
     } else if (kind < 2.5) {
       // Motes are sucked in, and forward to the orb.
       float pull = smoothstep(0.0, 0.8, gone);
@@ -843,10 +879,22 @@ const BIT_FRAGMENT = `
       colour = warm * (heart * 1.4 + rounded * rounded * 0.3);
       cover = heart * 0.8;
     } else if (kind < 1.5) {
-      // Thin, pointed behind, brightest in front.
-      float run = vSpot.y * 0.5 + 0.5;
-      float streak = smoothstep(1.0, 0.0, abs(vSpot.x) / max(run, 0.05)) * run * smoothstep(1.0, 0.85, run);
-      colour = vec3(0.25, 0.65, 1.0) * streak * 1.8 + vec3(1.1) * streak * streak;
+      // Arc: round white dots of all sizes, each in a little blue air.
+      float heart = 0.0;
+      float glow = 0.0;
+      // On its way here a number may lose its last digit.
+      float own = floor(luck * 255.0 + 0.5) / 255.0 + 0.0007;
+      for (float number = 0.0; number < 5.0; number += 1.0) {
+        float aim = number * 2.4 + own * 6.2832;
+        float large = fract(number * 0.37 + own * 3.0);
+        float size = 0.03 + 0.07 * large * large * large;
+        float beside = length(vSpot - vec2(cos(aim), sin(aim)) * (0.1 + 0.7 * fract(number * 0.618 + own * 5.0)));
+        heart = max(heart, 1.0 - smoothstep(size * 0.6, size, beside));
+        glow = max(glow, exp(-beside * beside / (size * size * 3.5)));
+      }
+      cover = max(heart * 0.95, glow * 0.22) * smoothstep(1.0, 0.85, radius);
+      // As it fades it turns blue: half-clear white would look grey.
+      colour = mix(vec3(0.12, 0.33, 0.5), mix(vec3(0.15, 0.5, 0.8), vec3(1.5, 1.9, 2.3), smoothstep(0.1, 0.7, vLook.w)), heart) * cover;
     } else if (kind < 2.5) {
       // A spark of violet with a thin tail, sucked towards the orb.
       float run = vSpot.y * 0.5 + 0.5;
@@ -984,6 +1032,19 @@ function numberTexture(THREE, numbers, width, height) {
   return texture;
 }
 
+/** The steady random numbers of orbs-matterspark.js as a small texture that repeats. */
+export function steadyTexture(THREE) {
+  const texture = new THREE.CanvasTexture({ data: STEADY_NUMBERS, width: STEADY_SIZE, height: STEADY_SIZE });
+  texture.isDataTexture = true;
+  texture.minFilter = LINEAR_FILTER;
+  texture.magFilter = LINEAR_FILTER;
+  texture.wrapS = REPEAT_WRAPPING;
+  texture.wrapT = REPEAT_WRAPPING;
+  texture.generateMipmaps = false;
+  texture.flipY = false;
+  return texture;
+}
+
 /**
  * Makes the trails in `scene`. `uniforms` are the orbs' own (the clock, motion,
  * the eye, strength). Each frame: begin(), add() for each orb with a living
@@ -1065,8 +1126,8 @@ export function createTrails(THREE, { scene, uniforms, quality }) {
   }
 
   /**
-   * Adds the trail of one orb: `target` has chain, colour, surface and
-   * surfaceKind; `share` is how far it has faded in; `isOwn` is 1 for yours.
+   * Adds the trail of one orb: `target` has chain, charge, colour, surface
+   * and surfaceKind; `share` is how far it has faded in; `isOwn` is 1 for yours.
    */
   function add(target, seed, share, isOwn, eye) {
     if (count >= TRAILS_MOST) {
@@ -1083,6 +1144,7 @@ export function createTrails(THREE, { scene, uniforms, quality }) {
     numbers[facts + 5] = target.surface - eye.y;
     numbers[facts + 6] = target.surfaceKind;
     numbers[facts + 7] = isOwn;
+    writeCharge(target.charge, eye, numbers, facts + 8);
     count += 1;
   }
 

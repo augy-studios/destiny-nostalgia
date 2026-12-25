@@ -56,6 +56,42 @@ export const PILLAR = [0, 4.4];
 export const DOOR_BLOCK = { left: -3.7, right: 3.7, top: 15.7, bottom: 22.3 };
 export const RED_PANELS = [[-3.78, 1.5, 16.5], [3.78, 1.5, 16.5]];
 
+// What Explore alone changes, because there one can really go down: the raid's own order of things in
+// the basement's middle, and room for the stairs. The game never uses any of it.
+export const WAY_DOWN = {
+  // The openings in the hall's floor and the basement's ceiling: half the width, z from and to.
+  hallOpening: { half: 1.36, north: 14.15, south: 16.95 },
+  ceilingOpening: { half: 1.36, north: 11.82, south: 14.75 },
+  // Pieces of the middle wall that would hang into the stairs, out of sight behind the slanting
+  // slab: the z of the middle, the foot, the width and the height of each.
+  wallCuts: [[14.23, 0, 0.16, 0.53], [14.39, 0, 0.16, 1.1], [14.55, 0, 0.16, 1.67], [14.705, 0, 0.15, 2.24], [14.85, 0, 0.14, 2.77], [15.31, 0, 0.78, 3.2]],
+  skirtingEnd: 14.15,
+  // The terminal stands before the pillar, facing the door from the stairs.
+  pillar: [0, -2.5],
+  terminal: { x: 0, y: BASEMENT_FLOOR, z: 0.2, turn: 0 },
+  roundRoom: [-9.7, -0.6],
+  // The middle room that Explore builds (js/explore/rooms/crypt-security-middle.js): half its
+  // width, z from and to. What the game has there is left out.
+  middleRoom: { half: 7.1, north: -4.4, south: 6.6 },
+  // More that throws shadow there: x, z, width and depth.
+  blocks: [[-6.4, 1.1, 1.4, 11], [6.4, 1.1, 0.5, 11], [0, 13, 5.9, 12.8], [0, -9.4, 6.8, 1.7], [-4.3, 6.4, 5.6, 0.4], [4.3, 6.4, 5.6, 0.4]],
+  lamps: [
+    { at: [0, -2.75, 5.3], colour: [2, 1.6, 1.75], reach: 2.6 },
+    { at: [-2.6, -2.5, 2.6], colour: [1.5, 0.52, 0.46], reach: 4 },
+    { at: [2.9, -2.5, 1.6], colour: [0.95, 0.62, 0.56], reach: 4 },
+    { at: [4.9, -3.4, -2.6], colour: [0.3, 0.75, 0.72], reach: 3.4 },
+    { at: [-5.2, -3.8, 1], colour: [0.6, 0.66, 1.15], reach: 2.6 },
+    { at: [0.2, -3.6, 1.2], colour: [1.1, 0.85, 0.45], reach: 1.8 },
+    { at: [0, -2.4, -6.6], colour: [0.5, 0.55, 0.75], reach: 4 },
+  ],
+};
+
+// The corners that an opening adds to a floor's straight edge along x 0, for the plate on one side
+// (-1 west, 1 east), from its south end to its north end.
+export function openingCorners(side, { half, north, south }) {
+  return [[0, south], [side * half, south], [side * half, north], [0, north]];
+}
+
 // The middle wall as a line of [x, z] places, and the two doorways in it.
 export const WALL_LINE = [[-1.6, -22.4], [-1.6, -7.4], [0, -3.1], [0, 15.7]];
 export const DOORWAYS = [[-1.6, -12.1], [0, 12]];

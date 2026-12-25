@@ -1,17 +1,20 @@
 // Explore, Restricted: everything the game's scene never shows. Outside, the
 // building on Europa as it stood before the crash, in snow and ice under
 // Jupiter. Below, the game's own basement, which is only drawn while you are
-// down there, or look at it from above through the floor windows.
+// down there, on the stairs, or look at it from above through the floor windows.
 import { BASEMENT_PARTS } from "../../play/crypt-security-scene-basement.js";
 import { UPSTAIRS_PARTS } from "../../play/crypt-security-scene-upstairs.js";
 import { BASEMENT_CEILING, isInside, outlinePoints } from "../../play/crypt-security-scene-plan.js";
+import { BELOW_PARTS } from "./crypt-security-below.js";
 import { buildBuilding } from "./crypt-security-building.js";
 import { buildCourt } from "./crypt-security-court.js";
 import { createGrain } from "./crypt-security-grain.js";
 import { buildLand, landAt, rootAt } from "./crypt-security-land.js";
 import { ROOF, shellGapAt } from "./crypt-security-plan.js";
+import { depthShareAt } from "./crypt-security-stairs-plan.js";
 import { createShades, LAMP, RED_LAMP } from "./crypt-security-shades.js";
 import { createShaper, makeRandom } from "./crypt-security-shaper.js";
+import { createStairs } from "./crypt-security-stairs.js";
 
 const HALL = outlinePoints(0.3, 24);
 const HALL_LOW = -5.75;
@@ -29,6 +32,8 @@ const OPEN_SECONDS = 0.5;
 const FLAKES = { low: 260, medium: 800, high: 1500 };
 // The haze downstairs, as the game has it: light half, dark half, thickness.
 const LOW_HAZE = { light: [0.052, 0.082, 0.088], dark: [0.085, 0.062, 0.115], amount: [0.044, 0.036] };
+// The air on the stairs and in the tunnel: dark, with some red in it.
+const STAIR_HAZE = [0.03, 0.014, 0.011];
 
 // Lets the page breathe between two pieces of building.
 function rest() {
@@ -118,9 +123,20 @@ function makeFlakes(THREE, material, count) {
 }
 
 // Builds it all into the room's scene. See `build` in ../room-world.js.
-export async function buildOutside({ THREE, scene, camera, renderer, quality }) {
+export async function buildOutside({ THREE, scene, camera, renderer, quality, tools, dress, isMotionReduced }) {
   const lab = labOf(scene);
   const shared = sharedOf(lab.upstairs[0]);
+  // More things for each half of the basement, lit and shown like the game's own.
+  for (const build of Object.values(BELOW_PARTS)) {
+    await rest();
+    const group = tools.pieceOf(build, tools.zones.down, [0, 0, 0]);
+    dress(group);
+    lab.basement.push(group);
+    lab.all.push(group);
+  }
+  const stairs = await createStairs({ tools, dress, isMotionReduced });
+  lab.all.push(...stairs.things);
+  await rest();
   const grain = await createGrain(THREE, quality, rest);
   // The picture is finished afterwards at every quality (../finish.js).
   const shades = createShades(THREE, true, grain);
@@ -156,6 +172,8 @@ export async function buildOutside({ THREE, scene, camera, renderer, quality }) 
 
   const kept = [];
   const usual = { light: new THREE.Vector3(), dark: new THREE.Vector3(), amount: new THREE.Vector2() };
+  const lowHaze = { light: new THREE.Vector3(...LOW_HAZE.light), dark: new THREE.Vector3(...LOW_HAZE.dark), amount: new THREE.Vector2() };
+  const stairHaze = new THREE.Vector3(...STAIR_HAZE);
   let open = 0;
   let lastSeconds = null;
   let airShare = 1;
@@ -181,6 +199,30 @@ export async function buildOutside({ THREE, scene, camera, renderer, quality }) 
     }
   }
 
+  // In the passage, on the stairs or in the tunnel: only the places one can see
+  // through open doors, and the air of the floor above turning into that below.
+  function chooseOnTheWay({ x, y, z }, part) {
+    const seen = stairs.seenFrom(part);
+    if (!seen.has("hall")) {
+      for (const thing of [...lab.upstairs, ...lab.moving]) {
+        show(thing, false);
+      }
+    }
+    if (seen.has("basement")) {
+      showBasement(true);
+    }
+    stairs.choose(seen, show);
+    const share = depthShareAt(y);
+    shared.isBelow.value = share;
+    shared.fogLight.value.lerp(lowHaze.light, share);
+    shared.fogDark.value.lerp(lowHaze.dark, share);
+    lowHaze.amount.set(LOW_HAZE.amount[0] * airShare, LOW_HAZE.amount[1] * airShare);
+    shared.fogAmount.value.lerp(lowHaze.amount, share);
+    const own = stairs.ownAirAt({ x, y, z });
+    shared.fogLight.value.lerp(stairHaze, own);
+    shared.fogDark.value.lerp(stairHaze, own);
+  }
+
   // The scene decides what is seen just before each picture; this comes after it.
   scene.onBeforeRender = function choose() {
     const { x, y, z } = camera.position;
@@ -200,6 +242,16 @@ export async function buildOutside({ THREE, scene, camera, renderer, quality }) 
       // Looked into from outside, its haze would lie over it like a lid.
       shared.fogAmount.value.multiplyScalar(OUTSIDE_HAZE);
     }
+    const part = stairs.partAt(camera.position);
+    if (isInLabNow && part !== null) {
+      chooseOnTheWay(camera.position, part);
+      return;
+    }
+    let where = "hall";
+    if (y < BASEMENT_CEILING) {
+      where = "basement";
+    }
+    stairs.choose(stairs.seenFrom(where), show);
     if (y < BASEMENT_CEILING) {
       for (const thing of [...lab.upstairs, ...lab.moving]) {
         show(thing, false);
@@ -226,7 +278,8 @@ export async function buildOutside({ THREE, scene, camera, renderer, quality }) 
   };
 
   // Follows the eye: the sky, the air, and the side of the shell that opens.
-  function update({ eye, view, seconds }) {
+  function update({ eye, view, seconds, delta }) {
+    stairs.update(eye, delta);
     airShare = view.airShare;
     uniforms.uAir.value = view.airShare;
     uniforms.uSeconds.value = seconds;
@@ -254,6 +307,7 @@ export async function buildOutside({ THREE, scene, camera, renderer, quality }) 
 
   return {
     update,
+    setMotionReduced: stairs.setMotionReduced,
     dispose() {
       if (isDisposed) {
         return;
