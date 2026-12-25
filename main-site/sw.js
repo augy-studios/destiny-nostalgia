@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v166";
+const VERSION = "destinycorridors-v167";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -679,6 +679,19 @@ const PRECACHE = [
   "/js/explore/ponds/edz-around-square.js",
   "/js/explore/ponds/edz-around-town.js",
   "/js/explore/ponds/edz-around.js",
+  "/js/explore/ponds/forgotten-shore-around-hill.js",
+  "/js/explore/ponds/forgotten-shore-around-hull.js",
+  "/js/explore/ponds/forgotten-shore-around-land.js",
+  "/js/explore/ponds/forgotten-shore-around-look.js",
+  "/js/explore/ponds/forgotten-shore-around-paint.js",
+  "/js/explore/ponds/forgotten-shore-around-plan.js",
+  "/js/explore/ponds/forgotten-shore-around-plants.js",
+  "/js/explore/ponds/forgotten-shore-around-ruin.js",
+  "/js/explore/ponds/forgotten-shore-around-shade.js",
+  "/js/explore/ponds/forgotten-shore-around-ship.js",
+  "/js/explore/ponds/forgotten-shore-around-wall.js",
+  "/js/explore/ponds/forgotten-shore-around-water.js",
+  "/js/explore/ponds/forgotten-shore-around.js",
   "/js/explore/ponds/gardens-of-esila-around-dome.js",
   "/js/explore/ponds/gardens-of-esila-around-far.js",
   "/js/explore/ponds/gardens-of-esila-around-grove.js",
@@ -1029,6 +1042,7 @@ const PRECACHE = [
   "/images/explore/drowned-wishes.webp",
   "/images/explore/edz.webp",
   "/images/explore/flooded-inspection.webp",
+  "/images/explore/forgotten-shore.webp",
   "/images/explore/galaxy-pools.webp",
   "/images/explore/gardens-of-esila.webp",
   "/images/explore/hall-of-two-souls.webp",

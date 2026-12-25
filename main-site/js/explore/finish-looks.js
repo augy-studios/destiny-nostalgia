@@ -131,6 +131,12 @@ export const FINISH_LOOKS = {
     shadowTint: [0.004, 0.002, 0.007], saturation: 0.94, contrast: 1.12, vignette: 0.4, sharpness: 0.4,
     darkTone: [0.99, 0.98, 1.04], lightTone: [1.02, 1, 0.99], depth: 0.12,
   },
+  // Low warm sun through heaped cloud: dark, blue-brown shade, rust and pale sand.
+  "forgotten-shore": {
+    glowStrength: 0.4, glowFrom: 0.93, shaftStrength: 0.08, shaftColour: "#fff0dc", shaftFrom: 0.7, shaftTo: 1.05,
+    shadowTint: [0.002, 0.003, 0.007], saturation: 1.04, contrast: 1.08, vignette: 0.34, sharpness: 0.4,
+    darkTone: [0.96, 1, 1.06], lightTone: [1.02, 1, 0.97], depth: 0.2,
+  },
   // Low sun on yellow metal, blue-green shadows, a rust-coloured sky.
   "ishtar-chronoscopic-analysis": {
     glowStrength: 0.55, glowFrom: 1, sun: [-0.6, 0.6, 0.45], shaftStrength: 0.12, shaftColour: "#ffcf96",
