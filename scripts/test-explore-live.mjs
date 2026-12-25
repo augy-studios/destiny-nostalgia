@@ -182,7 +182,7 @@ function circle(radius) {
 }
 
 function newPlayer(name, { party = null, company = "everyone", options } = {}) {
-  const player = { name, others: [], moves: [], said: [], news: [], states: [], maps: [], fly: hover, isDrawing: true, isInside: false, id: "", live: null, seat: null };
+  const player = { name, colour: 2, others: [], moves: [], said: [], news: [], states: [], maps: [], fly: hover, isDrawing: true, isInside: false, id: "", live: null, seat: null };
   const testParts = {
     createSocket(address) {
       return new FakeSocket(address, player);
@@ -215,7 +215,7 @@ function newPlayer(name, { party = null, company = "everyone", options } = {}) {
   }, {
     party, options: choices, now: testParts.now, repeat,
     getName() { return player.name; },
-    getColour() { return 2; },
+    getColour() { return player.colour; },
     makeLive(callbacks) { player.live = createLiveMap(callbacks, testParts); return player.live; },
   });
   players.push(player);
@@ -260,6 +260,46 @@ function lastOf(list) {
 }
 
 /* Strangers ----------------------------------------------------------- */
+
+// The start screen makes the company before a colour is picked on it: what is
+// picked there has to reach strangers and party alike, on every way in.
+async function testPickedColour() {
+  const ana = newPlayer("Ana");
+  const bo = newPlayer("Bo");
+  ana.colour = 5;
+  bo.colour = 4;
+  await enter(ana);
+  await enter(bo);
+  await pass(2500);
+  assert.equal(ana.others[0].colour, 4);
+  assert.equal(bo.others[0].colour, 5);
+  // Back to the start screen, another colour, and in again.
+  leave(ana);
+  ana.colour = 0;
+  await enter(ana);
+  await pass(2500);
+  assert.equal(bo.others[0].colour, 0);
+  closeAll();
+
+  const party = newParty(["Augy", "Bea", "Cy"]);
+  const members = [newPlayer("Augy", { party: party.walks.get("host") }), newPlayer("Bea", { party: party.walks.get("p1") }), newPlayer("Cy", { party: party.walks.get("p2"), company: "party" })];
+  await pass(500);
+  for (let index = 0; index < members.length; index += 1) {
+    members[index].colour = 3 + index;
+    await enter(members[index]);
+  }
+  await pass(3000);
+  for (const player of members) {
+    const seen = new Map(player.others.map((other) => { return [other.name, other.colour]; }));
+    for (const other of members) {
+      if (other !== player) {
+        assert.equal(seen.get(other.name), other.colour, `${player.name} sees ${other.name}'s colour`);
+      }
+    }
+  }
+  closeAll();
+  stopParty(party);
+}
 
 // Alone nothing is sent; with company, a path of what was flown.
 async function testMoving() {
@@ -1138,7 +1178,7 @@ async function testBigParty() {
   stopParty(party);
 }
 
-for (const test of [testMoving, testSeenSmoothly, testFullCopy, testHostile, testAway, testDeadSeat, testCopiedId, testNewId, testKeptSeats, testParty, testPartyDetails, testBigParty]) {
+for (const test of [testPickedColour, testMoving, testSeenSmoothly, testFullCopy, testHostile, testAway, testDeadSeat, testCopiedId, testNewId, testKeptSeats, testParty, testPartyDetails, testBigParty]) {
   await test();
   console.log(`ok  ${test.name}`);
 }

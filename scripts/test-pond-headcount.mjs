@@ -137,6 +137,8 @@ pass(LINGER_MILLISECONDS - 100);
 assert.equal(sockets.size, 3);
 pass(200);
 assert.equal(sockets.size, 2);
+// Whoever kept the function from before may still ask, and gets no error.
+assert.equal(players[1].countAt("nessus"), 0);
 
 // Nonsense in the channel is left out, and one person counts once.
 const lookerSocket = [...sockets][0];

@@ -19,6 +19,7 @@ import { createLoading, loadingMarkup } from "./loading.js";
 import { LOOK_SPEED_LEAST, LOOK_SPEED_MOST, exploreOptions } from "./options.js";
 import { flyingPointsHtml, followOrbChoice, orbChoiceHtml, secretTagHtml, showOrbChoice } from "./picker.js";
 import { mapById, mapsToShow, openMaps } from "./places.js";
+import { hasSecretButton } from "./secret-way.js";
 
 // How long a message stays on the status line.
 const MESSAGE_MILLISECONDS = 4000;
@@ -776,14 +777,14 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
 
   /* ---------- what the screen calls ---------- */
 
-  // The button to the secret place, beside the one for the start. It is only made
-  // for somebody who has found the place, and isn't there in the place itself.
+  // The button to the secret place, beside the one for the start. Only the map with
+  // the way there has it, for somebody who has found the place.
   function drawSecretButton() {
     const old = element.querySelector(".explore-secret-button");
     if (old !== null) {
       old.remove();
     }
-    if (map.isSecret === true || !exploreOptions.get().hasFoundSecret) {
+    if (!hasSecretButton(map.id, exploreOptions.get().hasFoundSecret)) {
       return;
     }
     const button = document.createElement("button");

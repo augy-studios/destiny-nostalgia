@@ -88,6 +88,12 @@ const WAYS = {
   [SECRET_MAP_ID]: { to: HOME_MAP_ID, measure: toWayHome, close: 0, clear: 1.5, stop: Infinity },
 };
 
+// Whether a map has the button to the secret place: only the Outskirts, where the
+// way there is, and only for somebody who has found it.
+export function hasSecretButton(mapId, hasFoundSecret) {
+  return mapId === HOME_MAP_ID && hasFoundSecret;
+}
+
 // The hidden way of a map, or null when it has none. feel(place, seconds,
 // isReduced) is called once a frame with where the orb is; it returns { share,
 // moveX, moveY, moveZ, isThrough }: how much the light has gathered (0 to 1), how far

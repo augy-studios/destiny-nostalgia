@@ -97,9 +97,13 @@ export function createHeadcount(callbacks, testParts, otherCount) {
   let lingerTimer = null;
   let stopHeartbeat = null;
 
-  // How many people are at a pond.
+  // How many people are at a pond. Somebody may still ask after the connection
+  // was let go: then there is nobody to count.
   function countAt(wantedPondId) {
     let count = 0;
+    if (people === null) {
+      return count;
+    }
     for (const ponds of people.values()) {
       // Somebody who has just moved on can stand in the list twice for a moment.
       if ([...ponds.values()].pop() === wantedPondId) {

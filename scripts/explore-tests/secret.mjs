@@ -8,7 +8,7 @@ import { EXPLORE_MAPS, mapById, mapPicture, mapsToShow, openMaps } from "../../m
 import { ARM_END, BEAM, BLADE, DAIS_HEIGHT, POOL_REACH, WATER_HEIGHT, isInPool, stoneHeightAt } from "../../main-site/js/explore/rooms/galaxy-pools-plan.js";
 import { makeQuarter } from "../../main-site/js/explore/rooms/galaxy-pools-stone.js";
 import { room } from "../../main-site/js/explore/rooms/galaxy-pools.js";
-import { GATHER_SECONDS, SECRET_MAP_ID, SHARD_DISTANCE, SHARD_PLACES, createSecretWay } from "../../main-site/js/explore/secret-way.js";
+import { GATHER_SECONDS, SECRET_MAP_ID, SHARD_DISTANCE, SHARD_PLACES, createSecretWay, hasSecretButton } from "../../main-site/js/explore/secret-way.js";
 import * as THREE from "../../main-site/vendor/three/three.site.r187b.min.js";
 
 const FRAME = 1 / 60;
@@ -86,6 +86,14 @@ export function testNoAccident() {
     }
   }
   assert.equal(createSecretWay("__proto__"), null);
+}
+
+// The button to it is only on the map with the way there, once that was found.
+export function testSecretButton() {
+  for (const map of EXPLORE_MAPS) {
+    assert.equal(hasSecretButton(map.id, true), map === HOME, map.id);
+    assert.equal(hasSecretButton(map.id, false), false, map.id);
+  }
 }
 
 // All over the Shard it takes you, gently, and with reduced motion without a pull.

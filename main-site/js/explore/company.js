@@ -38,7 +38,8 @@ const NEWS_MOST = 4;
 //   party         party-walk.js's, or null
 //   options       { company }, or an object whose get() gives that
 //   getName()     this player's name for strangers, or null
-//   getColour()   this player's colour, 0 to 6
+//   getColour()   this player's colour, 0 to 6. Asked again at every enter(): it is
+//                 mostly picked before that, on the start screen
 //   makeLive(callbacks), now(), repeat(callback, milliseconds), random()   for
 //                 tests
 // Returns { enter(mapId), leave(), move(spot), say(channel, text), setName(),
@@ -400,6 +401,18 @@ export function createCompany(callbacks, {
     });
   }
 
+  // Takes the colour this player has picked by now, and tells the others.
+  function wearColour(index) {
+    if (index === colour) {
+      return;
+    }
+    colour = index;
+    live.refresh();
+    if (party !== null) {
+      party.setColour(index);
+    }
+  }
+
   /* Resting ------------------------------------------------------------ */
 
   // Leaves the strangers until the player is back: every orb in a copy costs
@@ -471,6 +484,9 @@ export function createCompany(callbacks, {
         return Promise.resolve({ seat: 0 });
       }
       map = newMap;
+      if (typeof getColour === "function") {
+        wearColour(getColour());
+      }
       activeAt = now();
       frameAt = now();
       newsLimiter = createChatLimiter(NEWS_MOST);
@@ -539,16 +555,7 @@ export function createCompany(callbacks, {
     setName() {
       live.refresh();
     },
-    setColour(index) {
-      if (index === colour) {
-        return;
-      }
-      colour = index;
-      live.refresh();
-      if (party !== null) {
-        party.setColour(index);
-      }
-    },
+    setColour: wearColour,
     // Who to see from now on: "everyone" or "party".
     setCompany(newChoice) {
       if (newChoice === choice) {

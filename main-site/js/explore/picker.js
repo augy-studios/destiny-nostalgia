@@ -163,8 +163,11 @@ export function createPicker(element) {
     element.hidden = false;
   }
 
+  // Hides it, and forgets the numbers: by the next time they may be long gone.
   function hide() {
     element.hidden = true;
+    lastCountAt = null;
+    hasLastFailed = false;
   }
 
   return {

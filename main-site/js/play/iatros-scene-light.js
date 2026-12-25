@@ -97,7 +97,7 @@ const VEIL_FRAGMENT = `
     } else {
       // What rises over it, tall and thin.
       float edge = smoothstep(0.02, 0.7, vSide);
-      shape = edge * pow(1.0 - vUv.y, 1.6) * 0.5 * smoothstep(0.0, 0.1, vUv.y) * uAbove;
+      shape = edge * pow(max(1.0 - vUv.y, 0.0), 1.6) * 0.5 * smoothstep(0.0, 0.1, vUv.y) * uAbove;
     }
     float thick = clamp(cloud * shape * uStrength, 0.0, 1.0) * through(vPlace);
     gl_FragColor = vec4(uColour * thick, thick * uCover);
@@ -127,11 +127,13 @@ const SHAFT_FRAGMENT = `
   varying vec3 vPlace;
   ${AIR_CODE}
   void main() {
-    float across = 1.0 - abs(vUv.x * 2.0 - 1.0);
+    // At the very edge a graphics card may land a little outside the veil, and pow()
+    // of less than 0 is undefined: black dashes all along the light.
+    float across = clamp(1.0 - abs(vUv.x * 2.0 - 1.0), 0.0, 1.0);
     float smoke = texture2D(uSmoke, vec2(vUv.x * 0.18 + vLook.z, vUv.y * 0.12 - uSeconds * 0.003 + vLook.z * 3.0)).b;
     float fine = texture2D(uSmoke, vec2(vUv.x * 0.6 + vLook.z * 5.0, vUv.y * 0.05 + uSeconds * 0.004)).b;
     float strength = pow(across, 1.4) * smoothstep(0.25, 0.75, smoke) * (0.4 + fine * 1.1);
-    strength *= smoothstep(0.0, 0.05, vUv.y) * pow(1.0 - vUv.y, 0.75);
+    strength *= smoothstep(0.0, 0.05, vUv.y) * pow(max(1.0 - vUv.y, 0.0), 0.75);
     strength *= 0.86 + 0.14 * sin(uSeconds * vLook.w + vLook.z * 40.0);
     float near = smoothstep(4.0, 16.0, length(cameraPosition - vPlace));
     gl_FragColor = vec4(vec3(0.3, 0.62, 0.9) * strength * vLook.y * near * (1.0 + uPulse * 0.16), 1.0);
