@@ -204,7 +204,7 @@ await check("Iatros: how every round went, the cubes, the missed fours and wheth
   const results = [won, { ...won, outcome: "lost", reason: "sand", base: 300, cubes: 1, misses: 4 }, won];
   const turns = results.map((result) => { return { base: result.base, ms: 90000 }; });
   const card = scoreCard(getGame("iatros"), { score: 3300, breakdown: { turns, durationMs: 270000 } }, { state: { results, health: 0 } });
-  assert.equal(card.title, "Iatros");
+  assert.equal(card.title, "Iatros [Epic]");
   assert.deepEqual(card.chart.rounds.map((round) => { return round.outcome; }), ["Opened up", "Out of time", "Opened up"]);
   assert.deepEqual(card.boxes.map((box) => { return box.value; }), ["Down", "7", "6"]);
   assertWholeSvg(pictureSvg(card, ""));

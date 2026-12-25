@@ -2670,7 +2670,7 @@ await check("registry: Shuro Chi is listed with its own code and as a co-op game
 await check("registry: Iatros is listed with its own code and as a co-op game", () => {
   const game = GAMES.find((candidate) => { return candidate.id === "iatros"; });
   assert.equal(game.code, "IT");
-  assert.equal(game.title, "Iatros");
+  assert.equal(game.title, "Iatros [Epic]");
   assert.equal(game.coop.maxPlayers, 4);
 });
 

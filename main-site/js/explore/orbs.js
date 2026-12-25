@@ -22,9 +22,12 @@ const SLOTS = 20;
 const FADE_SECONDS = 0.4;
 // The random number of your own light and trail.
 const OWN_SEED = 0.37;
-// Names fade out over this distance; party members' names stay.
-const NAME_FADE_START = 45;
-const NAME_FADE_END = 70;
+// Names are written over the picture, so walls never cover them, and they stay
+// however far away somebody is. A stranger's only turns a little fainter over
+// this distance, so the near ones stand out.
+const NAME_FAINT_START = 45;
+const NAME_FAINT_END = 120;
+const NAME_FAINT_SHARE = 0.75;
 // The clock of the shaders starts again after this, so its numbers stay exact.
 const CLOCK_SECONDS = 3600;
 
@@ -456,7 +459,7 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     }
     let opacity = Math.min(1, person.share * 1.4);
     if (!person.isParty) {
-      opacity *= 1 - smoothBetween(NAME_FADE_START, NAME_FADE_END, person.distance);
+      opacity *= 1 - (1 - NAME_FAINT_SHARE) * smoothBetween(NAME_FAINT_START, NAME_FAINT_END, person.distance);
     }
     const hasWords = areNamesShown || person.bubbleEndsAt > 0;
     if (!person.isOnScreen || rank >= NAMES_SHOWN_MOST || opacity < 0.02 || !hasWords) {

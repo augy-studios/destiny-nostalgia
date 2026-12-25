@@ -90,6 +90,13 @@ export function testOrbWordsAndFades() {
     orbs.say("a", "Hi again!");
     orbs.say("a", "");
     assert.equal(bubble.hidden, true, "no words, no bubble");
+    // However far away, and whatever stands between: the name stays readable.
+    for (const far of [-60, -90, -900]) {
+      orbs.place("a", { x: 0, y: 0, z: far, share: 1, speed: 0, isInWater: false });
+      orbs.update(0.1, camera);
+      assert.notEqual(label.style.display, "none", `a name shows at ${-far} metres`);
+      assert.ok(Number(label.style.opacity) >= 0.7, `and can be read at ${-far} metres`);
+    }
     orbs.dispose();
     assert.equal(scene.children.length, 0);
   });

@@ -191,6 +191,11 @@ export const FINISH_LOOKS = {
   "galaxy-pools": {
     glowStrength: 1.1, glowFrom: 0.62, shadowTint: [0.001, 0, 0.003], saturation: 1.08, contrast: 1.03, vignette: 0.34, burn: 0.5, sharpness: 0.3,
   },
+  // Hard light and black shade in space, teal lamps, and a flare beside Jupiter.
+  "morning-star": {
+    glowStrength: 0.95, glowFrom: 0.8, sun: [0.68, 0.47, -0.56], shaftStrength: 0.12, shaftColour: "#bcd4ff", shaftFrom: 0.95, shaftTo: 1.6,
+    shadowTint: [0, 0.002, 0.007], saturation: 1.05, contrast: 1.06, vignette: 0.36, sharpness: 0.4,
+  },
   // Near black trees before blue-green mist, and a glare behind the broken Shard.
   "dark-forest": {
     glowStrength: 0.7, glowFrom: 0.84, sun: [0.34, 0.2, -0.92], shaftStrength: 0.26, shaftColour: "#d8ecf4", shaftFrom: 0.78, shaftTo: 1.2,

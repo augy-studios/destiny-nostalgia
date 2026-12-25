@@ -104,8 +104,8 @@ a game: break her shield with a triangle of crystal beams, stop her attack, and
 fill in the wall pictures by standing on the right plates. It plays alone, and as co-op for up
 to 4 with bots in empty seats. See `main-site/README.md`.
 
-**Iatros** (`/games/iatros`) is the fight with Iatros, Inward-Turned, from the raid The Desert
-Perpetual as a rhythm game: the player fills the hourglass with Chronons, shoots cubes and jumps to a
+**Iatros [Epic]** (`/games/iatros`) is the fight with Iatros, Inward-Turned, from the Epic version of
+the raid The Desert Perpetual as a rhythm game: the player fills the hourglass with Chronons, shoots cubes and jumps to a
 count of four, holds three white cubes and then hurts Iatros. Three rounds. It plays alone, and as
 co-op for up to 4 with bots in empty seats. See `main-site/README.md`.
 

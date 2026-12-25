@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v172";
+const VERSION = "destinycorridors-v173";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -119,6 +119,7 @@ const PRECACHE = [
   "/css/warpriest.css",
   "/css/iatros.css",
   "/css/reestablish-power.css",
+  "/css/wide-games.css",
   "/css/fishing.css",
   "/css/fishing-scene.css",
   "/css/explore.css",
@@ -931,6 +932,16 @@ const PRECACHE = [
   "/js/explore/rooms/solve-the-riddle-shapes.js",
   "/js/explore/rooms/solve-the-riddle-water.js",
   "/js/explore/rooms/solve-the-riddle.js",
+  "/js/explore/rooms/spacewalk-hangar.js",
+  "/js/explore/rooms/spacewalk-hull.js",
+  "/js/explore/rooms/spacewalk-paint.js",
+  "/js/explore/rooms/spacewalk-plan.js",
+  "/js/explore/rooms/spacewalk-ring.js",
+  "/js/explore/rooms/spacewalk-route.js",
+  "/js/explore/rooms/spacewalk-shades.js",
+  "/js/explore/rooms/spacewalk-sky.js",
+  "/js/explore/rooms/spacewalk-welder.js",
+  "/js/explore/rooms/spacewalk.js",
   "/js/explore/rooms/the-vault-city.js",
   "/js/explore/rooms/the-vault-ground.js",
   "/js/explore/rooms/the-vault-hall.js",
@@ -1094,6 +1105,7 @@ const PRECACHE = [
   "/images/explore/ishtar-chronoscopic-analysis.webp",
   "/images/explore/macrocosm.webp",
   "/images/explore/midtown.webp",
+  "/images/explore/morning-star.webp",
   "/images/explore/mothyards.webp",
   "/images/explore/neomuna-pouka-pond.webp",
   "/images/explore/nessus.webp",

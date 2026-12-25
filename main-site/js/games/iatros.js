@@ -169,7 +169,7 @@ function turnOutcome(state, round) {
 const iatros = {
   id: IATROS_ID,
   code: "IT",
-  title: "Iatros",
+  title: "Iatros [Epic]",
   blurb: "Count to four, shoot on the beat and climb to the cube before the hourglass runs dry.",
   art: "/images/games/iatros.webp",
   rulesVersion: 2,
