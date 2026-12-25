@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v163";
+const VERSION = "destinycorridors-v164";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -710,6 +710,18 @@ const PRECACHE = [
   "/js/explore/ponds/sanctified-mind-around-noise.js",
   "/js/explore/ponds/sanctified-mind-around-shapes.js",
   "/js/explore/ponds/sanctified-mind-around.js",
+  "/js/explore/ponds/selina-morass-around-hut.js",
+  "/js/explore/ponds/selina-morass-around-leaves.js",
+  "/js/explore/ponds/selina-morass-around-look.js",
+  "/js/explore/ponds/selina-morass-around-paint.js",
+  "/js/explore/ponds/selina-morass-around-plan.js",
+  "/js/explore/ponds/selina-morass-around-plants.js",
+  "/js/explore/ponds/selina-morass-around-rock.js",
+  "/js/explore/ponds/selina-morass-around-shade.js",
+  "/js/explore/ponds/selina-morass-around-solid.js",
+  "/js/explore/ponds/selina-morass-around-water.js",
+  "/js/explore/ponds/selina-morass-around-wood.js",
+  "/js/explore/ponds/selina-morass-around.js",
   "/js/explore/ponds/simulant-past-around-land.js",
   "/js/explore/ponds/simulant-past-around-look.js",
   "/js/explore/ponds/simulant-past-around-paint.js",
@@ -720,6 +732,18 @@ const PRECACHE = [
   "/js/explore/ponds/simulant-past-around-vex.js",
   "/js/explore/ponds/simulant-past-around-yard.js",
   "/js/explore/ponds/simulant-past-around.js",
+  "/js/explore/ponds/sinking-docks-around-arcology.js",
+  "/js/explore/ponds/sinking-docks-around-far.js",
+  "/js/explore/ponds/sinking-docks-around-kit.js",
+  "/js/explore/ponds/sinking-docks-around-look.js",
+  "/js/explore/ponds/sinking-docks-around-north.js",
+  "/js/explore/ponds/sinking-docks-around-paint.js",
+  "/js/explore/ponds/sinking-docks-around-plan.js",
+  "/js/explore/ponds/sinking-docks-around-sea.js",
+  "/js/explore/ponds/sinking-docks-around-south.js",
+  "/js/explore/ponds/sinking-docks-around-stormvogel.js",
+  "/js/explore/ponds/sinking-docks-around-west.js",
+  "/js/explore/ponds/sinking-docks-around.js",
   "/js/explore/ponds/solid-tops.js",
   "/js/explore/ponds/sunken-lair-around-camps.js",
   "/js/explore/ponds/sunken-lair-around-cave.js",
@@ -979,7 +1003,9 @@ const PRECACHE = [
   "/images/explore/nessus.webp",
   "/images/explore/restricted.webp",
   "/images/explore/sanctified-mind.webp",
+  "/images/explore/selina-morass.webp",
   "/images/explore/simulant-past.webp",
+  "/images/explore/sinking-docks.webp",
   "/images/explore/sunken-lair.webp",
   "/images/explore/the-chambers.webp",
   "/images/explore/the-farm.webp",

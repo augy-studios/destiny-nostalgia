@@ -162,7 +162,8 @@ function addSunkenEdge(model) {
   model.sweep(SUNKEN_EDGE, [[0.2, SUNKEN_FLOOR + 0.02], [0.36, SUNKEN_FLOOR + 0.02], [0.36, SUNKEN_FLOOR + 0.1]], { isClosed: true, largest: 3 });
   addRamp(model, 4.7, 0, -12.1, QUARTER, 4.2, 2.9, -SUNKEN_FLOOR, "#9fb4ba");
   addRamp(model, 17.9, 0, -3.5, Math.PI, 5.4, 2.9, -SUNKEN_FLOOR, "#9fb4ba");
-  addRamp(model, 14.2, 0, 6.6, -QUARTER, 3.6, 2.6, -SUNKEN_FLOOR, "#9fb4ba");
+  // From the fuses' side, as on both maps of the raid. On the far side it would cut through a column.
+  addRamp(model, 6.3, 0, 5.8, QUARTER, 3.4, 2.6, -SUNKEN_FLOOR, "#9fb4ba");
 }
 
 // Slats going down to the front (+z of its turn), between two cheeks. x, y, z is the top edge.
