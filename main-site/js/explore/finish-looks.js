@@ -160,6 +160,11 @@ export const FINISH_LOOKS = {
     lamps: [{ at: [1, 30, -29], reach: 80 }], lampStrength: 0.2, lampColour: "#a9e2ee",
     saturation: 1.04, contrast: 1, vignette: 0.42, darkTone: [0.97, 1, 1.02], lightTone: [1, 1.01, 1], depth: 0.16,
   },
+  // Red and blue light in one dusty room, and rings of light over a dim desert.
+  hexahedron: {
+    glowStrength: 1, glowFrom: 0.85, sun: [0.744, 0.5, -0.443], shaftStrength: 0.06, shaftColour: "#cfe8ff", shaftFrom: 0.6, shaftTo: 1.1,
+    saturation: 1.12, contrast: 1.12, vignette: 0.5, darkTone: [0.98, 0.99, 1.03], lightTone: [1.01, 1, 1], depth: 0.14,
+  },
   // One golden globe that burns out to white, and olive shadows round it.
   "hall-of-two-souls": {
     glowStrength: 1.3, glowFrom: 0.85, sun: [-0.865, 0.45, 0.222], shaftStrength: 0.08, shaftColour: "#fff2cc",
@@ -176,6 +181,11 @@ export const FINISH_LOOKS = {
   "the-first-spire": {
     glowStrength: 0.8, glowFrom: 0.9, sun: [-0.887, 0.433, 0.165], shaftStrength: 0.2, shaftColour: "#fff0c4", shaftFrom: 0.85, shaftTo: 1.4,
     shadowTint: [0, 0.002, 0.004], saturation: 1, contrast: 1.16, vignette: 0.42, lightTone: [1.04, 1, 0.92], sharpness: 0.35, depth: 0.16,
+  },
+  // Dark stone in teal, green, yellow and blue mist, with one orange lamp.
+  basilica: {
+    glowStrength: 0.9, glowFrom: 0.82, lamps: [{ at: [4.5, 38, -31.5], reach: 60 }], lampStrength: 0.12, lampColour: "#ffd9a8",
+    shadowTint: [0.002, 0.006, 0.006], saturation: 0.86, contrast: 1.04, vignette: 0.42, darkTone: [0.98, 1, 1.01], lightTone: [1.02, 1.01, 0.96], depth: 0.1,
   },
   // Lamps, water and a galaxy that shine softly into deep violet darkness.
   "galaxy-pools": {

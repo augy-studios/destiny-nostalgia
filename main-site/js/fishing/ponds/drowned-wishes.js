@@ -1101,7 +1101,7 @@ function addNearBank(THREE, context, day) {
       "  mud += shineColour * shine * 0.08;",
       "  // The puddles mirror the sky, more of it the flatter they are seen.",
       "  float sky = texture2D(slabMap, bankPoint.xz * vec2(0.02, 0.05) + 0.2, 4.0).g;",
-      "  float grazing = pow(1.0 - view.y, 1.5);",
+      "  float grazing = pow(max(1.0 - view.y, 0.0), 1.5);",
       "  vec3 film = mix(filmLow, filmHigh, clamp((sky - 0.36) * 0.7 + grazing * 0.42, 0.0, 1.0));",
       "  if (wetness > 0.01) {",
       "    film += shineColour * rainRings(spot) * 1.1;",

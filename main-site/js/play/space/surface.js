@@ -204,7 +204,7 @@ float waterGlint(vec3 normal) {
   float lean = max(dot(normal, halfway), 0.05);
   float leanSquared = lean * lean;
   float facets = exp(-(1.0 - leanSquared) / (leanSquared * glintRoughness)) / (3.14159 * glintRoughness);
-  float mirror = 0.02 + 0.98 * pow(1.0 - max(dot(gView, halfway), 0.0), 5.0);
+  float mirror = 0.02 + 0.98 * pow(1.0 - clamp(dot(gView, halfway), 0.0, 1.0), 5.0);
   float toEye = max(dot(normal, gView), 0.1);
   return 3.14159 * mirror * facets / (4.0 * toEye * leanSquared * leanSquared) * smoothstep(0.0, 0.05, dot(normal, gSun));
 }
@@ -298,7 +298,7 @@ void main() {
   #endif
   result *= gAlpha;
   #ifdef HAS_EDGE
-  result.rgb += edgeColour * edgeShare(miss, 1.0, dot(normalize(lowest), gSun)) * cover;
+  result.rgb += edgeColour * edgeShare(miss, 1.0, dot(lowest / max(miss, 0.000001), gSun)) * cover;
   #endif
   // Light may be left where the world itself has faded out: its edge line.
   if (max(result.a, max(result.r, max(result.g, result.b))) < 0.002) {

@@ -321,7 +321,7 @@ export function createFigures(THREE, { scene, textures, uniforms, quality }) {
         vec3 coldWay = normalize(mat3(viewMatrix) * vec3(0.5, 0.5, -0.75));
         float warmLight = pow(max(0.0, dot(normal, warmWay) * 0.7 + 0.3), 2.6);
         float coldLight = pow(max(0.0, dot(normal, coldWay) * 0.6 + 0.4), 2.0);
-        coldLight *= 0.25 + 2.2 * pow(1.0 - max(0.0, dot(normal, normalize(vViewPosition))), 2.0);
+        coldLight *= 0.25 + 2.2 * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.0);
         float gleam = pow(max(0.0, dot(normal, normalize(warmWay + normalize(vViewPosition)))), 26.0) * vColor.a;
         totalEmissiveRadiance += diffuseColor.rgb * (vec3(0.13, 0.14, 0.15) * warmLight + vec3(0.42, 0.66, 0.76) * coldLight) * (1.0 - vColor.a * 0.35) + diffuseColor.rgb * gleam * 1.6;`);
   }, "figure");

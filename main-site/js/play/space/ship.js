@@ -512,7 +512,7 @@ void main() {
     }
     lit *= mix(1.0, open, 0.5);
   }
-  float eyeLean = max(dot(normal, toEye), 0.02);
+  float eyeLean = clamp(dot(normal, toEye), 0.02, 1.0);
   vec3 halfway = normalize(sun + toEye);
   float halfLean = max(dot(normal, halfway), 0.0);
   float gloss = roughness * roughness;
@@ -523,7 +523,7 @@ void main() {
   float spread = halfLean * halfLean * (glossSquared - 1.0) + 1.0;
   float facets = glossSquared / (spread * spread);
   float hidden = 0.5 / mix(max(toSun, 0.0) * eyeLean * 2.0 + 0.02, max(toSun, 0.0) + eyeLean, gloss);
-  vec3 shine = mirrorColour + (1.0 - mirrorColour) * pow(1.0 - max(dot(halfway, toEye), 0.0), 5.0);
+  vec3 shine = mirrorColour + (1.0 - mirrorColour) * pow(max(1.0 - max(dot(halfway, toEye), 0.0), 0.0), 5.0);
   vec3 color = (albedo + shine * min(facets * hidden, 160.0)) * lit * sunColour;
 
   // Sunlight thrown back by the world beside the ship: over the whole of the
@@ -609,7 +609,7 @@ export function buildShip(THREE, accentColour, glowOrder, ownedTextures) {
       void main() {
         float facing = abs(dot(normalize(viewNormal), normalize(-viewPosition)));
         float core = facing * facing;
-        float fade = pow(1.0 - along, 2.2);
+        float fade = pow(max(1.0 - along, 0.0), 2.2);
         vec3 hot = mix(vec3(1.0, 0.45, 0.18), vec3(1.0, 0.9, 0.78), core * (1.0 - along));
         gl_FragColor = vec4(hot * fade * core * heat, 1.0);
         #include <tonemapping_fragment>

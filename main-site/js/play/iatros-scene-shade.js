@@ -170,7 +170,7 @@ const FRAGMENT = `
     vec3 crossX = cross(normal, alongX);
     float size = dot(alongX, crossY);
     slope /= 1.0 + far * 0.01;
-    normal = normalize(abs(size) * normal - sign(size) * (slope.x * crossY + slope.y * crossX));
+    normal = normalize(max(abs(size), 0.000000000001) * normal - sign(size) * (slope.x * crossY + slope.y * crossX));
 
     vec3 colour = mix(uShade, uPale, sampled.r * sampled.r * 1.35) * vTint.rgb;
     colour *= 0.68 + blotch.g * 0.62;
@@ -201,13 +201,13 @@ const FRAGMENT = `
     // Light that the bright floor of the middle area throws back.
     vec3 toFloor = vec3(${POOL[0].toFixed(1)}, ${POOL[1].toFixed(1)}, ${POOL[2].toFixed(1)}) - vPlace;
     float gapToFloor = dot(toFloor, toFloor);
-    light += vec3(0.1, 0.32, 0.46) * max(dot(normal, toFloor * inversesqrt(gapToFloor)) * 0.8 + 0.2, 0.0) * 1.9 * mix(0.6, 1.0, uSunShare) / (1.0 + gapToFloor * 0.0016);
+    light += vec3(0.1, 0.32, 0.46) * max(dot(normal, toFloor * inversesqrt(max(gapToFloor, 0.0001))) * 0.8 + 0.2, 0.0) * 1.9 * mix(0.6, 1.0, uSunShare) / (1.0 + gapToFloor * 0.0016);
 
     vec3 mirrored = reflect(-toEye, normal);
     float sharp = mix(8.0, 70.0, clamp(shine, 0.0, 1.0));
     vec3 gleam = sunlight * pow(max(dot(mirrored, uSun), 0.0), sharp) * shine * 1.6;
     // The blue air shines on everything seen from the side.
-    gleam += up * pow(1.0 - max(dot(normal, toEye), 0.0), 3.0) * (0.25 + shine) * 0.8 * open.y;
+    gleam += up * pow(1.0 - clamp(dot(normal, toEye), 0.0, 1.0), 3.0) * (0.25 + shine) * 0.8 * open.y;
     for (int index = 0; index < LAMPS; index++) {
       vec3 way = uLampPlace[index] - vPlace;
       float gap = dot(way, way);

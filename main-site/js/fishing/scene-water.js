@@ -600,7 +600,7 @@ const WATER_FRAGMENT = [
   // Fresnel: looking down, the water's own colour; toward the horizon, more
   // and more the sky and shore it mirrors.
   "  vec3 toCamera = normalize(cameraPosition - vWorld);",
-  "  float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(normal, toCamera), 0.0), 5.0);",
+  "  float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(normal, toCamera), 0.0, 1.0), 5.0);",
   "  vec3 mirrored = reflect(-toCamera, normal);",
   "  mirrored.y = abs(mirrored.y);",
   "  vec3 skyColour = mirroredSky(normalize(mirrored), vWorld);",

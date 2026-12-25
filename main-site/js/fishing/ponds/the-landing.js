@@ -198,7 +198,7 @@ function addPaving(THREE, context, day, tile, time) {
       "  // Where the way from the eye goes on to the bed, half a metre down.",
       "  vec3 way = surfacePoint - cameraPosition;",
       "  vec2 bed = surfacePoint.xz + way.xz / -way.y * 0.42;",
-      "  float away = -way.z;",
+      "  float away = max(-way.z, 0.01);",
       "  bed += vec2(sin(bed.y * 5.0 + time * 1.1) + sin(bed.x * 3.1 - time * 0.8), sin(bed.x * 4.3 + time * 0.9)) * 0.022 * (1.0 + 2.0 * rough);",
       "  vec4 stone = texture2D(picture, bed * vec2(0.27, 0.27) * mat2(0.88, 0.47, -0.47, 0.88));",
       "  vec3 shown = stone.rgb * vec3(0.3, 0.58, 0.5) + vec3(0.0, 0.03, 0.03);",

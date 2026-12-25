@@ -84,7 +84,8 @@ function skyCode(THREE) {
     "    vec3 haze = mix(" + shown(THREE, "#8598ae") + ", " + shown(THREE, "#33506e") + ", smoothstep(0.0, 0.30, above));",
     "    colour = mix(haze, heavy, smoothstep(0.10, 0.42, above + (broad - 0.5) * 0.24));",
     "    float heap = fractalNoise(vec2(storm.x * 5.0, up * 6.5 - time * 0.004) + warp * 0.5);",
-    "    float heaps = smoothstep(0.42, 0.62, heap + 0.24 * exp(-pow((storm.x - 0.12) / 0.26, 2.0)) - 0.10) * smoothstep(0.62, 0.30, above) * smoothstep(0.02, 0.12, above);",
+    "    float fromHeap = (storm.x - 0.12) / 0.26;",
+    "    float heaps = smoothstep(0.42, 0.62, heap + 0.24 * exp(-fromHeap * fromHeap) - 0.10) * smoothstep(0.62, 0.30, above) * smoothstep(0.02, 0.12, above);",
     "    colour = mix(colour, mix(" + shown(THREE, "#56708c") + ", " + shown(THREE, "#c3cfd8") + ", smoothstep(0.4, 0.8, heap)), heaps * 0.72 * smoothstep(0.75, 0.2, side));",
     // The bright gap: the sun behind thin cloud.
     "    vec2 gap = storm - vec2(0.52, 0.27);",
@@ -92,8 +93,8 @@ function skyCode(THREE) {
     "    colour = mix(colour, " + shown(THREE, "#cfd9e0") + ", clamp(glare * 1.0, 0.0, 0.86) * (0.82 + 0.3 * bags) * (1.0 - 0.75 * overcast));",
     // A faint pair of beams.
     "    for (int beam = 0; beam < 2; beam++) {",
-    "      float off = storm.x - 0.72 - float(beam) * 0.055;",
-    "      colour += vec3(0.10, 0.17, 0.24) * exp(-pow(off / 0.016, 2.0)) * smoothstep(0.05, 0.3, up) * smoothstep(1.0, 0.6, up);",
+    "      float off = (storm.x - 0.72 - float(beam) * 0.055) / 0.016;",
+    "      colour += vec3(0.10, 0.17, 0.24) * exp(-off * off) * smoothstep(0.05, 0.3, up) * smoothstep(1.0, 0.6, up);",
     "    }",
     "    cloudy = 1.0;",
     "    colour = mix(clear, colour, share);",

@@ -112,7 +112,7 @@ export const LIGHT_CODE = `
     vec3 between = normalize(toGlobe + toEye);
     float sharp = exp2(2.0 + gloss * 8.0);
     float glint = pow(max(dot(normal, between), 0.0), sharp) * (sharp + 8.0) / 34.0;
-    float grazing = pow(1.0 - max(dot(normal, toEye), 0.0), 5.0);
+    float grazing = pow(1.0 - clamp(dot(normal, toEye), 0.0, 1.0), 5.0);
     vec3 mirror = mix(vec3(0.045), colour * 1.6, metal);
     mirror += (1.0 - mirror) * grazing * gloss;
     result += mirror * warm * key * glint * facing;
@@ -240,7 +240,7 @@ const SURFACE_FRAGMENT = `
     float area = dot(acrossX, sideX);
     vec3 slope = sign(area) * (dFdx(height) * sideX + dFdy(height) * sideY);
     float calm = 1.0 / (1.0 + length(vPlace - cameraPosition) * 0.035);
-    front = normalize(abs(area) * front - slope * strength * calm);
+    front = normalize(max(abs(area), 0.000000000001) * front - slope * strength * calm);
     vec3 result = lit(colour, vPlace, front, gloss, metal, shade);
     gl_FragColor = vec4(hazed(result, vPlace), 1.0);
   }

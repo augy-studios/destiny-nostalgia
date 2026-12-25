@@ -691,7 +691,7 @@ const SURFACE_CODE = `
 
   // The distance from the edge of a line, as 1 on it and 0 beside it, never thinner than a pixel.
   float lineAt(float distance, float halfWidth) {
-    float soft = fwidth(distance);
+    float soft = max(fwidth(distance), 0.00001);
     return (1.0 - smoothstep(halfWidth, halfWidth + soft * 1.5, abs(distance))) * min(1.0, halfWidth * 2.0 / max(soft, 0.00001));
   }
 
@@ -743,7 +743,7 @@ const DIFFUSE_CODE = `
       }
     }
     float wave = abs(fract(radius * 13.0) - 0.5) * 2.0;
-    float soft = fwidth(radius * 13.0) * 1.2;
+    float soft = max(fwidth(radius * 13.0) * 1.2, 0.00001);
     float ring = smoothstep(0.62 - soft, 0.62 + soft, wave) * smoothstep(1.02, 0.94, radius);
     ring = mix(ring, 0.38, smoothstep(0.45, 1.1, soft));
     vec3 light = mix(lightTint(vPlace), vec3(1.0, 1.05, 1.1), 0.72);

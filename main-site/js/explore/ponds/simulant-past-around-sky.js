@@ -382,7 +382,7 @@ const SKY_FRAGMENT = `
     colour += skyLowSun * halo * 0.6 * dim * rays;
     colour = mix(colour, vec3(5.2, 4.5, 3.5) * dim, smoothstep(0.7, -0.7, fromSun) * (1.0 - heapCover * 0.12));
 
-    colour = mix(colour, mix(cloudLit, cloudShade, 0.42 + 0.3 * layers(way.xz * 2.0 / (up + 0.3))), overcast * 0.62);
+    colour = mix(colour, mix(cloudLit, cloudShade, 0.42 + 0.3 * layers(way.xz * 2.0 / max(up + 0.3, 0.01))), overcast * 0.62);
     if (flash > 0.0) {
       float spread = 1.0 - max(dot(vec3(level.x, 0.0, level.y), flashDirection), 0.0);
       colour += flashColour * flash * (0.25 + 0.75 * exp(-spread * spread * 12.0)) * 0.7;

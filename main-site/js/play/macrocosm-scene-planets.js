@@ -43,8 +43,10 @@ const SIGN_CODE = `
     float flicker = texture2D(noiseMap, vec2(around * 0.32 + seconds * 0.05, outward * 0.6 - seconds * 0.11)).r;
     float fine = texture2D(noiseMap, spot * 0.55 + vec2(seconds * 0.03, 0.0)).g;
     float reach = 0.5 + (flicker - 0.5) * 0.24;
-    float ring = exp(-pow((outward - reach) / 0.1, 2.0)) * (0.65 + fine * 0.9);
-    float heart = exp(-pow((outward - 0.2) / 0.07, 2.0)) * 0.55;
+    float fromRing = (outward - reach) / 0.1;
+    float ring = exp(-fromRing * fromRing) * (0.65 + fine * 0.9);
+    float fromHeart = (outward - 0.2) / 0.07;
+    float heart = exp(-fromHeart * fromHeart) * 0.55;
     float sparks = smoothstep(0.66, 0.76, fine) * smoothstep(0.95, 0.6, outward);
     vec3 colour = vec3(0.035, 0.02, 0.016) + vec3(1.05, 0.33, 0.06) * (ring + heart) + vec3(0.9, 0.42, 0.14) * ring * ring * 0.4 + vec3(1.0, 0.5, 0.2) * sparks * 0.5;
     return colour + smoothstep(0.9, 1.0, outward) * vec3(0.75, 0.6, 0.5);
@@ -126,7 +128,7 @@ function makePlanetMesh(THREE, textures, uniforms, segments) {
         float gloss = pow(max(dot(facingNormal, normalize(toEye + vec3(-0.2, 0.9, 0.1))), 0.0), 30.0);
         colour += vec3(0.5, 0.62, 0.66) * gloss * (0.16 + wisps.g * 0.3);
         // Air: a soft veil towards the edge and one thin bright line on it.
-        float edge = 1.0 - max(dot(facingNormal, toEye), 0.0);
+        float edge = 1.0 - clamp(dot(facingNormal, toEye), 0.0, 1.0);
         colour = mix(colour, rimTint * 0.62, pow(edge, 2.4) * 0.4);
         colour += rimTint * smoothstep(0.66, 0.8, edge) * (0.5 + 0.35 * lit);
         // Look straight at the planet: this spot is the same wherever it stands on screen.
@@ -269,8 +271,10 @@ function makePlates(THREE, textures, uniforms) {
         white += vec3(0.4, 0.55, 0.68) * (lip * 0.8 + smoothstep(0.03, 0.005, abs(outward - 0.93)) * 0.5);
         // Dark: near black, with one burning ring.
         float flicker = texture2D(foilMap, vec2(around * 0.32, outward * 0.6 - seconds * 0.04)).b;
-        float ring = exp(-pow((outward - 0.62 - (flicker - 0.5) * 0.06) / 0.085, 2.0));
-        float ember = exp(-pow((outward - 0.62) / 0.24, 2.0)) * flicker;
+        float fromRing = (outward - 0.62 - (flicker - 0.5) * 0.06) / 0.085;
+        float ring = exp(-fromRing * fromRing);
+        float fromEmber = (outward - 0.62) / 0.24;
+        float ember = exp(-fromEmber * fromEmber) * flicker;
         vec3 black = vec3(0.012, 0.007, 0.006) + vec3(0.12, 0.045, 0.014) * dots + (vec3(1.7, 0.58, 0.1) * ring * (0.6 + flicker) + vec3(0.8, 0.18, 0.03) * ember * 0.6) * mix(0.25, 1.0, dots);
         black += vec3(0.9, 0.34, 0.08) * lip * (0.25 + ember);
         vec3 lit = mix(white, black, look.y) * (0.94 + 0.08 * sin(seconds * 2.4 - outward * 5.0));
@@ -311,7 +315,7 @@ function makePlates(THREE, textures, uniforms) {
         // The Dark one is only a few sparks and strands of fire, so that it stays dark.
         float body = mix(0.2 + smoothstep(0.42, 0.75, streak) * 0.6, smoothstep(0.52, 0.8, streak) * 0.75, look.y);
         // The Light one is gone before it reaches the planet, so that its map stays clear.
-        float strength = pow(1.0 - sheet.y, 2.0) * body * look.z * mix(smoothstep(0.62, 0.2, sheet.y), 1.0, look.y);
+        float strength = pow(max(1.0 - sheet.y, 0.0), 2.0) * body * look.z * mix(smoothstep(0.62, 0.2, sheet.y), 1.0, look.y);
         gl_FragColor = vec4(colour * strength * mix(0.065, 0.24, look.y), 1.0);
         #include <colorspace_fragment>
       }`,

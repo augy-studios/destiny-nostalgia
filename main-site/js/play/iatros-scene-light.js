@@ -209,7 +209,7 @@ const RIBBON_FRAGMENT = `
     float across = abs(vLook.y);
     float seen = through(vPlace);
     if (vLook.w < 0.0) {
-      float soft = pow(1.0 - across, 2.0) * smoothstep(0.0, 0.2, along) * smoothstep(1.0, 0.3, along);
+      float soft = pow(max(1.0 - across, 0.0), 2.0) * smoothstep(0.0, 0.2, along) * smoothstep(1.0, 0.3, along);
       gl_FragColor = vec4(vec3(0.62, 0.72, 0.2) * soft * uFlare * seen, 0.0);
       return;
     }

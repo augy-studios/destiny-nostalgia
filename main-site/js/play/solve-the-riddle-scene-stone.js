@@ -209,7 +209,7 @@ const WASH_FRAGMENT = `
     // The cone opens towards its top.
     float spread = mix(vTint.a, 1.0, vUv.y);
     float across = 1.0 - smoothstep(0.1, 1.0, side / spread);
-    float up = pow(1.0 - vUv.y, 1.7) * smoothstep(0.0, 0.03, vUv.y);
+    float up = pow(max(1.0 - vUv.y, 0.0), 1.7) * smoothstep(0.0, 0.03, vUv.y);
     float grain = 0.75 + texture2D(uSmoke, vPlace.xy * 0.3 + vPlace.z * 0.21).g * 0.5;
     float far = length(vPlace - cameraPosition);
     gl_FragColor = vec4(vTint.rgb * across * up * grain * exp(-far * uFogDensity) * uDark, 1.0);

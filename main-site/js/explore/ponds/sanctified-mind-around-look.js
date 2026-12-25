@@ -340,7 +340,7 @@ export function makeGardenMaterial(THREE, { surfaces, quality, wetness, isBroken
         "gardenBase *= 0.72 + 1.3 * gardenBroad.g;",
         "// The relief comes from a softer copy of the picture, or its grain would",
         "// sparkle.",
-        "float gardenSoft = max(log2(max(length(gardenX), length(gardenY)) * float(textureSize(gardenRock, 0).x)) + 1.4, 2.0);",
+        "float gardenSoft = max(log2(max(1.0, max(length(gardenX), length(gardenY)) * float(textureSize(gardenRock, 0).x))) + 1.4, 2.0);",
         "float gardenRelief = textureLod(gardenPale, gardenSkin, gardenSoft).g * 0.05;",
         "if (gardenIsRock) {",
         "  gardenRelief = textureLod(gardenRock, gardenPlace.xy, gardenSoft).g * 0.09;",

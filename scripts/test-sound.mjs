@@ -49,7 +49,8 @@ globalThis.document = { hidden: true };
 player.setEnabled(true);
 player.play("correct");
 assert.equal(created[0].plays, before, "silent while hidden");
-globalThis.document = { hidden: false };
+globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
+globalThis.window = { addEventListener() {}, removeEventListener() {} };
 
 const refusing = createSoundPlayer({ enabled: true, createAudio: function create() { return { play: function play() { return Promise.reject(new Error("blocked")); }, pause: function pause() {} }; } });
 refusing.play("wrong");
@@ -616,6 +617,96 @@ for (const match of precacheBlock.matchAll(/"(\/sounds\/[^"]+)"/g)) {
   music.dispose();
   music.playPlace("edz");
   assert.equal(made.length, 3, "nothing after it has gone");
+}
+
+// The browser or the device stops the music by itself: it plays again as soon as
+// the player is back.
+{
+  const { createFishingMusic } = await import("../main-site/js/fishing/fishing-music.js");
+  const kept = { document: globalThis.document, window: globalThis.window };
+  const page = new EventTarget();
+  page.hidden = false;
+  globalThis.document = page;
+  globalThis.window = new EventTarget();
+  let resumes = 0;
+  let told = 0;
+  const context = new EventTarget();
+  Object.assign(context, {
+    state: "running",
+    currentTime: 0,
+    destination: {},
+    createGain: () => { return { gain: { value: 0, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} }, connect() {}, disconnect() {} }; },
+    resume: async () => { resumes += 1; context.state = "running"; },
+    suspend: async () => {},
+    close: async () => {},
+  });
+  const createMusic = () => { return { setPlaying(flag) { told += Number(flag); }, finish() {}, dispose() {} }; };
+  const music = createFishingMusic({ game_sound: true, game_music: true, music_volume: 0.6 }, { createContext: () => { return context; }, createMusic });
+  music.playAt("edz");
+  music.unlock();
+  // Suspended while nobody looks: it waits for the player.
+  page.hidden = true;
+  context.state = "interrupted";
+  context.dispatchEvent(new Event("statechange"));
+  assert.equal(resumes, 0);
+  page.hidden = false;
+  const toldBefore = told;
+  page.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(resumes, 1, "back on the tab, it runs again");
+  assert.equal(told, toldBefore + 1, "and a stopped track goes on");
+  for (const name of ["focus", "pageshow"]) {
+    context.state = "suspended";
+    globalThis.window.dispatchEvent(new Event(name));
+  }
+  assert.equal(resumes, 3);
+  context.state = "suspended";
+  context.dispatchEvent(new Event("statechange"));
+  assert.equal(resumes, 4, "a pause that lands late is undone");
+  music.dispose();
+  context.state = "suspended";
+  globalThis.window.dispatchEvent(new Event("focus"));
+  assert.equal(resumes, 4, "nothing after it has gone");
+  globalThis.document = kept.document;
+  globalThis.window = kept.window;
+}
+
+// The stand-in for Web Audio in Firefox (js/play/plain-audio.js).
+{
+  const { createPlainContext, mixesPageAudio } = await import("../main-site/js/play/plain-audio.js");
+  assert.equal(mixesPageAudio(), false, "only in Firefox");
+  let time = 10;
+  const steps = new Set();
+  const context = createPlainContext({ now: () => { return time; }, every: (run) => { steps.add(run); return () => { steps.delete(run); }; } });
+  const goTo = (seconds) => {
+    time = seconds;
+    for (const run of [...steps]) {
+      run();
+    }
+  };
+  const element = { volume: 1 };
+  const track = context.createGain();
+  const place = context.createGain();
+  context.createMediaElementSource(element).connect(track);
+  assert.equal(element.volume, 0, "silent until it is connected all the way");
+  track.gain.value = 1.5;
+  place.gain.value = 0;
+  track.connect(place);
+  place.connect(context.destination);
+  assert.equal(element.volume, 0);
+  place.gain.linearRampToValueAtTime(0.4, 12);
+  goTo(11);
+  assert.ok(Math.abs(element.volume - 0.3) < 1e-9, "halfway up");
+  // Turned round in the middle of a fade: it goes on from where it is.
+  place.gain.cancelScheduledValues();
+  assert.ok(Math.abs(place.gain.value - 0.2) < 1e-9);
+  place.gain.linearRampToValueAtTime(1, 13);
+  goTo(13);
+  assert.equal(element.volume, 1, "never above the loudest there is");
+  assert.equal(steps.size, 0, "nothing runs once the fade is done");
+  place.disconnect();
+  assert.equal(element.volume, 0);
+  await context.close();
+  assert.equal(context.state, "closed");
 }
 
 console.log("sound: ok");

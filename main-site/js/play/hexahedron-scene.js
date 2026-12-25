@@ -86,7 +86,9 @@ function ease(value, target, delta, speed) {
   return value + (target - value) * (1 - Math.exp(-delta * speed));
 }
 
-export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = null }) {
+// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw, createFinish }.
+// The room then has nobody in it, no camera, arrow, taps or frame loop of its own, and gives `explorerTools` as well.
+export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = null, explorer = null }) {
   if (!canUseWebGl2()) {
     return emptyRoom();
   }
@@ -119,10 +121,28 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   renderer.info.autoReset = false;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(LEAST_ANGLE, 1, 0.2, 160);
+
+  // Lets Explore's loading screen breathe between two pieces of work.
+  async function restForExplorer() {
+    if (explorer !== null) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    }
+  }
+
+  await restForExplorer();
   const pictures = createPictures(THREE, { detail: PAINT_DETAILS[quality] });
+  await restForExplorer();
   const shell = createRoomShell(THREE, { scene, pictures, quality });
+  await restForExplorer();
   const { uniforms } = shell;
-  const glow = createGlow(THREE, renderer, { quality, exposure: 1 });
+  let glow = null;
+  if (explorer === null) {
+    glow = createGlow(THREE, renderer, { quality, exposure: 1 });
+  } else {
+    glow = explorer.createFinish(THREE, renderer, { exposure: 1 });
+  }
 
   /* Everybody who stands on the floor, upright for the side that is the floor now. */
 
@@ -207,6 +227,13 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   });
   const ownSmoke = makeOwnSmoke(THREE, uniforms);
   scene.add(ownSmoke);
+  if (explorer !== null) {
+    // Nobody is here: of all this only the plates and their smoke stay.
+    const kept = new Set(pillars.flatMap(({ plate, smoke }) => { return [plate, smoke.L, smoke.D]; }));
+    for (const thing of [...stage.children, ownSmoke]) {
+      thing.visible = kept.has(thing);
+    }
+  }
 
   /* What is being shown right now. */
 
@@ -713,14 +740,23 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     }
     uniforms.uSeconds.value = seconds;
     const now = gameNow();
-    updateCamera(delta, now);
+    if (explorer === null) {
+      updateCamera(delta, now);
+    }
     updateLights(view, delta);
     updatePillars(view, delta);
-    updateFoes(view, delta);
-    updateGuardians(view, delta);
-    updateMotes(view, seconds);
-    updateBlasts(view, delta, now);
-    updateArrow(view);
+    if (explorer === null) {
+      updateFoes(view, delta);
+      updateGuardians(view, delta);
+      updateMotes(view, seconds);
+      updateBlasts(view, delta, now);
+      updateArrow(view);
+    } else {
+      orb.visible = false;
+      explorer.beforeDraw({ seconds, delta });
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+    }
     renderer.info.reset();
     glow.render(scene, camera);
   }
@@ -740,7 +776,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
 
   // Keeps the loop going, but not while the page is hidden or motion is reduced.
   function askForFrame() {
-    if (frameRequest === null && !isDestroyed && !isReduced && !document.hidden) {
+    if (explorer === null && frameRequest === null && !isDestroyed && !isReduced && !document.hidden) {
       frameRequest = requestAnimationFrame(frame);
     }
   }
@@ -751,7 +787,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   function drawStill() {
     clearTimeout(stillTimer);
     stillTimer = setTimeout(() => {
-      if (isReduced) {
+      if (isReduced && explorer === null) {
         shown.turn = null;
         draw(10);
       }
@@ -929,10 +965,15 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     }
   }
 
-  canvas.addEventListener("pointerdown", onPointerDown);
-  canvas.addEventListener("pointermove", onPointerMove);
-  canvas.addEventListener("pointerup", onPointerUp);
-  canvas.addEventListener("pointercancel", onPointerUp);
+  if (explorer !== null) {
+    explorer.onReady({ THREE, scene, camera, renderer });
+  }
+  if (explorer === null) {
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerUp);
+  }
   canvas.addEventListener("webglcontextlost", onContextLost);
   canvas.addEventListener("webglcontextrestored", onContextRestored);
   document.addEventListener("visibilitychange", onVisibilityChange);
@@ -977,7 +1018,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     }
   }
 
-  return {
+  const room = {
     update(view, time) {
       const previous = shown.view;
       shown.gameTime = time;
@@ -1025,4 +1066,19 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
     },
   };
+  if (explorer !== null) {
+    room.explorerTools = {
+      drawNow(delta) {
+        draw(delta);
+      },
+      setPixelRatio(ratio) {
+        renderer.setPixelRatio(ratio);
+        resize();
+      },
+      isBlockedAt() {
+        return false;
+      },
+    };
+  }
+  return room;
 }

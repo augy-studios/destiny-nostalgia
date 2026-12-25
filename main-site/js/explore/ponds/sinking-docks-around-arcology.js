@@ -282,7 +282,7 @@ const FAR_CODE = [
   "  float rib = abs(fract(spot.x / 571.0 + 0.37) - 0.5) * 571.0;",
   "  colour = mix(colour, mix(vec3(0.07, 0.1, 0.08), vec3(0.2, 0.25, 0.2), mottled), smoothstep(9.0, 7.6, rib));",
   // The sky in the glass.
-  "  float shine = pow(1.0 - max(0.0, dot(normal, -way)), 3.0);",
+  "  float shine = pow(1.0 - clamp(dot(normal, -way), 0.0, 1.0), 3.0);",
   "  return colour * (0.72 + 0.4 * max(0.0, normal.y)) + vec3(0.32, 0.5, 0.46) * shine * 0.55 * (1.0 - 0.6 * mossy);",
   "}",
   "vec3 concreteAt(vec2 spot, vec3 normal) {",

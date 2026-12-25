@@ -585,7 +585,7 @@ void main() {
   // Saturn lies behind the ship and fills half its sky with amber light.
   float backLean = max(dot(normal, normalize(vec3(0.0, -0.35, -1.0))) * 0.6 + 0.4, 0.0);
   color += (albedo + 0.006) * vec3(0.95, 0.68, 0.36) * backLean * 0.28 * open;
-  float rim = pow(1.0 - max(dot(normal, toEye), 0.0), 4.0);
+  float rim = pow(1.0 - clamp(dot(normal, toEye), 0.0, 1.0), 4.0);
   color += vec3(0.95, 0.68, 0.36) * rim * 0.05 * open;
   color += vec3(0.0068, 0.0054, 0.0038);
   color += light;

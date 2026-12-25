@@ -47,6 +47,8 @@ const ENTRANCE = { eye: [1.5, 9.6, 24.3], aim: [0.7, 9.8, -10], wide: 90 };
 const PRESS_SLACK = 9;
 // How much of the picture's foot the Warpriest's health covers, in pixels.
 const HEALTH_BAR_PIXELS = 34;
+// How much light the picture lets in.
+const EXPOSURE = 1.2;
 
 // The big files the room of this quality needs, for the service worker to keep.
 export function roomFiles(quality) {
@@ -174,6 +176,153 @@ async function waitForCard(renderer) {
   card.deleteSync(mark);
 }
 
+// Makes the hall with nobody in it, for Explore. Returns { hall, effects }.
+async function fillEmptyRoom({ kit, renderer, scene, clock, rest }) {
+  // Gives the page a turn, and lets the graphics card catch up.
+  async function restCard() {
+    await waitForCard(renderer);
+    await rest();
+  }
+  const painted = kit.painter.paintAll(restCard);
+  // Whatever goes wrong with it is dealt with below, where it is waited for.
+  painted.catch(() => {
+    return null;
+  });
+  const hall = await buildHall(kit, scene, clock, rest, true);
+  const effects = await createEffects(kit, scene, hall, clock, rest);
+  await painted;
+  await rest();
+  return { hall, effects };
+}
+
+// The glows of the kit are made for the screen itself. Explore draws off screen first and squeezes the light at the end, so
+// there they are turned back into light.
+function giveGlowsLight(kit) {
+  const { glowMaterial } = kit;
+  kit.glowMaterial = (uniforms, names, fragment, options) => {
+    const material = glowMaterial(uniforms, names, fragment, options);
+    let light = "result.rgb = result.rgb * 0.2 + pow(max(result.rgb, 0.0), vec3(2.2)) * 0.9;";
+    if (options.transparent === false) {
+      light = "result.rgb = pow(max(result.rgb, 0.0), vec3(2.2)) * (0.75 + 2.4 * result.rgb * result.rgb);";
+    }
+    material.fragmentShader = material.fragmentShader.replace("gl_FragColor = result;", light + " gl_FragColor = result;");
+    return material;
+  };
+}
+
+// The empty hall as Explore needs it (js/explore/room-world.js): no camera, labels, taps or frame loop of its own.
+function createEmptyRoom({ THREE, kit, scene, camera, renderer, wrapper, clock, parts, explorer }) {
+  const { hall, effects } = parts;
+  const canvas = renderer.domElement;
+  const finish = explorer.createFinish(THREE, renderer, { exposure: EXPOSURE });
+  let isDestroyed = false;
+  let isLost = false;
+  let isReduced = false;
+  let seconds = 0;
+
+  // Lets every lamp look at the hall again: at the start, and once more scenery stands in it.
+  function drawLamps() {
+    for (let lamp = 0; lamp < kit.lamps.count; lamp += 1) {
+      kit.lamps.drawStill(renderer, lamp);
+    }
+  }
+
+  function draw(delta) {
+    if (isDestroyed || isLost) {
+      return;
+    }
+    if (!isReduced) {
+      seconds += delta;
+    }
+    explorer.beforeDraw({ seconds, delta });
+    camera.updateMatrixWorld();
+    effects.pointScale.value = canvas.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    effects.animate(seconds, delta);
+    effects.faceCamera(camera);
+    renderer.info.reset();
+    finish.render(scene, camera);
+  }
+
+  function resize() {
+    const width = Math.round(wrapper.clientWidth);
+    const height = Math.round(wrapper.clientHeight);
+    if (!isDestroyed && width > 0 && height > 0) {
+      renderer.setSize(width, height, false);
+      finish.setSize(canvas.width, canvas.height);
+    }
+  }
+
+  function onContextLost(event) {
+    event.preventDefault();
+    isLost = true;
+  }
+
+  // Everything the graphics card had painted is gone with it.
+  function onContextRestored() {
+    kit.painter.paintAll(() => { return waitForCard(renderer); }).then(() => {
+      if (!isDestroyed) {
+        drawLamps();
+        isLost = false;
+        draw(0);
+      }
+    }).catch((error) => {
+      console.warn("[warpriest] the room could not be painted again", error);
+    });
+  }
+
+  canvas.addEventListener("webglcontextlost", onContextLost);
+  canvas.addEventListener("webglcontextrestored", onContextRestored);
+  PLATES.forEach((plate, side) => {
+    effects.setRing(side, 0.6);
+  });
+  effects.setCannon(new THREE.Vector3(0, -60, 0), 0, 0, camera);
+  effects.setShadows([]);
+  // The way out stands open.
+  effects.setWon(true);
+  effects.animate(0, 100);
+  drawLamps();
+  explorer.onReady({ THREE, scene, camera, renderer });
+  resize();
+
+  return {
+    update() {},
+    setMotionReduced(flag) {
+      isReduced = Boolean(flag);
+    },
+    resize,
+    isWebGl() {
+      return true;
+    },
+    // Frees the GPU memory and the elements. Safe to call twice.
+    destroy() {
+      if (isDestroyed) {
+        return;
+      }
+      isDestroyed = true;
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      canvas.removeEventListener("webglcontextrestored", onContextRestored);
+      finish.dispose();
+      kit.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      wrapper.remove();
+    },
+    // `kit`, `hall`, `effects` and `clock` are for the scenery that Explore adds, which calls drawLamps() when it is done.
+    explorerTools: {
+      kit,
+      hall,
+      effects,
+      clock,
+      drawLamps,
+      drawNow: draw,
+      setPixelRatio(ratio) {
+        renderer.setPixelRatio(ratio);
+        resize();
+      },
+    },
+  };
+}
+
 // Makes everything that is in the room and puts it there, a piece at a time. Returns { effects, boss, foes, guard, bodies }.
 async function fillRoom({ kit, renderer, scene, camera, clock, rest }) {
   const { THREE } = kit;
@@ -247,14 +396,16 @@ async function fillRoom({ kit, renderer, scene, camera, clock, rest }) {
 // Builds the room inside `host`. options: { quality ("high", "medium" or "low"), isMotionReduced,
 // onPress(target) }. A target looks like the move it stands for in warpriest-rules.js, without its
 // time and guardian: { k: "foe", n: 3 }.
-export async function createRoom(host, { quality, isMotionReduced, onPress }) {
+// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw, createFinish }.
+// The hall then has nobody in it and gives `explorerTools` as well.
+export async function createRoom(host, { quality, isMotionReduced, onPress, explorer = null }) {
   let THREE = null;
   let renderer = null;
   let clay = null;
   try {
     THREE = await import(THREE_URL);
     clay = await loadClay(THREE, quality);
-    renderer = new THREE.WebGLRenderer({ antialias: quality !== "low", powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({ antialias: quality !== "low" && explorer === null, powerPreference: "high-performance" });
   } catch (error) {
     console.warn("[warpriest] the room could not start; the panel still works", error);
     return { update() {}, setMotionReduced() {}, resize() {}, destroy() {}, isWebGl() { return false; } };
@@ -278,7 +429,7 @@ export async function createRoom(host, { quality, isMotionReduced, onPress }) {
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.2;
+  renderer.toneMappingExposure = EXPOSURE;
   // Counted over all the drawings of one frame, not only the last.
   renderer.info.autoReset = false;
   const scene = new THREE.Scene();
@@ -292,13 +443,23 @@ export async function createRoom(host, { quality, isMotionReduced, onPress }) {
   const clock = { value: 0 };
   let parts = null;
   try {
-    parts = await fillRoom({ kit, renderer, scene, camera, clock, rest });
+    if (explorer === null) {
+      parts = await fillRoom({ kit, renderer, scene, camera, clock, rest });
+    } else {
+      giveGlowsLight(kit);
+      parts = await fillEmptyRoom({ kit, renderer, scene, clock, rest });
+    }
   } catch (error) {
     kit.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
     wrapper.remove();
     throw error;
+  }
+  if (explorer !== null) {
+    glare.remove();
+    labelLayer.remove();
+    return createEmptyRoom({ THREE, kit, scene, camera, renderer, wrapper, clock, parts, explorer });
   }
   const { effects, boss, foes, guard, bodies } = parts;
 

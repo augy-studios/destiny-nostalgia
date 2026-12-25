@@ -95,7 +95,7 @@ const GLASS_FRAGMENT = `
     // Lamps and windows mirrored in the glass.
     vec3 mirrored = reflect(-toEye, normal);
     colour += vec3(0.5, 0.5, 0.62) * pow(max(mirrored.y, 0.0), 14.0) * 0.6;
-    colour += vec3(0.16, 0.15, 0.24) * pow(1.0 - facing, 3.0);
+    colour += vec3(0.16, 0.15, 0.24) * pow(max(1.0 - facing, 0.0), 3.0);
     gl_FragColor = vec4(hazeOver(colour, vPlace, cameraPosition), 1.0);
   }
 `;

@@ -307,7 +307,7 @@ void surface(inout vec3 albedo, inout vec3 emissive, inout float shine) {
   albedo.g -= 0.8 * max(albedo.g - albedo.r * 0.85, 0.0);
   float toEye = max(dot(gLevel, gView), 0.0);
   float toward = max(dot(gLevel, gSun), 0.0);
-  float haze = pow(1.0 - toEye, 4.0);
+  float haze = pow(max(1.0 - toEye, 0.0), 4.0);
   albedo = mix(albedo, luminanceOf(albedo) * vec3(0.9, 1.0, 1.12), 0.4 * haze + 0.45 * (1.0 - smoothstep(0.0, 0.45, toward)));
   albedo *= mix(0.45, 1.0, smoothstep(0.0, 0.85, toward)) * (0.62 + 0.38 * pow(toEye, 0.6));
   gShadow = ringLight(gGround);

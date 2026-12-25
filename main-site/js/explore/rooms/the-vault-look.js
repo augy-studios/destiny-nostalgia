@@ -419,7 +419,7 @@ const SURFACE_FRAGMENT = `
     slope *= strength / (1.0 + eyeFar * 0.03);
     // No bump is steeper than this, or the edge of a crack would turn to black dots.
     slope *= min(1.0, abs(area) * 0.9 / max(length(slope), 0.0000001));
-    front = normalize(abs(area) * front - slope);
+    front = normalize(max(abs(area), 0.000000000001) * front - slope);
     float sun = 0.0;
     float facing = dot(front, SUN);
     if (facing > 0.0) {
@@ -433,7 +433,7 @@ const SURFACE_FRAGMENT = `
     sun = max(sun, cream * (0.62 + 0.2 * front.y));
     vec3 result = colour * (fromSky * 0.92 * shade + vec3(1.42, 1.44, 1.12) * sun);
     if (gloss > 0.0) {
-      float grazing = pow(1.0 - max(dot(front, toEye), 0.0), 4.0);
+      float grazing = pow(1.0 - clamp(dot(front, toEye), 0.0, 1.0), 4.0);
       vec3 mirrored = reflect(-toEye, front);
       vec3 sky = straight(airColour(mirrored)) * smoothstep(-0.25, 0.35, mirrored.y) * mix(1.0, 0.35, smoothstep(0.3, 0.9, mirrored.y));
       result += sky * gloss * (0.05 + 0.45 * grazing);

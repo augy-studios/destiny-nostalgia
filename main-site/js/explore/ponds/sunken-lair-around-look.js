@@ -796,7 +796,7 @@ void main() {
     vec3 two = texture2D(groundMap, vPlace.yx / 5.3 - vec2(slow * 0.7, slow)).rgb;
     way = normalize(vec3(0.0, 1.0, 0.0) + vec3(one.r + two.r - 1.0, 0.0, one.g + two.g - 1.0) * 0.28);
     vec3 toEye = normalize(cameraPosition - vWorld);
-    float mirror = 0.04 + 0.7 * pow(1.0 - max(0.0, dot(way, toEye)), 4.0);
+    float mirror = 0.04 + 0.7 * pow(1.0 - clamp(dot(way, toEye), 0.0, 1.0), 4.0);
     colour = ink(26.0, 32.0, 34.0);
     glow = mix(ink(12.0, 17.0, 23.0), ink(74.0, 76.0, 92.0), mirror) * (0.7 + 0.5 * noise(vPlace * vec2(1.6, 0.5)));
     // White where the fall comes in and where it runs out: a.
@@ -815,7 +815,7 @@ void main() {
   } else if (kind < 14.5) {
     // Pale crystal, lit from within.
     float inner = noise(vWorld.xy * 1.3 + vWorld.z);
-    float rim = pow(1.0 - abs(dot(facing, normalize(cameraPosition - vWorld))), 2.0);
+    float rim = pow(max(0.0, 1.0 - abs(dot(facing, normalize(cameraPosition - vWorld)))), 2.0);
     float veins = smoothstep(0.62, 0.8, noise(vPlace * vec2(9.0, 1.2) + vWorld.x)) * 0.5 + noise(vWorld.xy * 7.0) * 0.3;
     colour = ink(136.0, 166.0, 188.0) * (0.35 + 0.6 * inner + veins);
     glow = ink(120.0, 176.0, 214.0) * (0.03 + 0.4 * rim + 0.2 * inner * inner + 0.2 * veins) * vMark.y * 2.0;
@@ -878,7 +878,7 @@ void main() {
   if (shine > 0.0) {
     vec3 toEye = normalize(cameraPosition - vWorld);
     float gleam = pow(max(0.0, dot(way, normalize(toEye + vSun.xyz))), 28.0);
-    shown += sunColour * gleam * shine * 0.35 * sunShare + shade * pow(1.0 - max(0.0, dot(way, toEye)), 4.0) * shine;
+    shown += sunColour * gleam * shine * 0.35 * sunShare + shade * pow(1.0 - clamp(dot(way, toEye), 0.0, 1.0), 4.0) * shine;
   }
   shown = throughAir(shown, vWorld, outside, vCamp);
   #ifndef LOW

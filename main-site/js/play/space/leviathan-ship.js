@@ -380,7 +380,7 @@ void main() {
   // Light thrown back by the dust round the ship: brown from below, cold from above.
   float skyward = dot(normal, normalize(sun * 0.6 + vec3(0.0, 0.5, 0.2))) * 0.5 + 0.5;
   color += albedo * mix(vec3(0.06, 0.04, 0.027), vec3(0.07, 0.07, 0.075), skyward) * open;
-  float grazing = pow(1.0 - max(dot(normal, toEye), 0.0), 3.0);
+  float grazing = pow(1.0 - clamp(dot(normal, toEye), 0.0, 1.0), 3.0);
 
   if (isInside) {
     // The fire in the throat lights the walls, and the smoke in front of them glows.

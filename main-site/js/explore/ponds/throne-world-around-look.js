@@ -569,7 +569,7 @@ function addSwamp(shader, hasRelief) {
       "float reliefSize = dot(reliefX, reliefOne) * faceDirection;",
       "float reliefFade = 0.05 * exp(-length(vViewPosition) * 0.03);",
       "vec3 reliefSlope = sign(reliefSize) * (dFdx(relief) * reliefOne + dFdy(relief) * reliefTwo) * reliefFade;",
-      "normal = normalize(abs(reliefSize) * normal - reliefSlope);",
+      "normal = normalize(max(abs(reliefSize), 0.000000000001) * normal - reliefSlope);",
     ].join("\n"));
   }
 }

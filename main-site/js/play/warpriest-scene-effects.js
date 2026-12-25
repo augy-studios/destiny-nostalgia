@@ -88,7 +88,7 @@ export async function createEffects(kit, scene, hall, clock, rest) {
       streak *= 0.45 + 0.75 * pow(abs(dot(normalize(facing), normalize(towards))), 0.8);
       float breath = 0.92 + 0.08 * sin(moment * 1.9);
       vec3 light = vec3(1.0, 0.95, 0.96) * body * streak * 1.35 * breath + vec3(0.42, 0.62, 0.8) * smoothstep(0.0, 0.5, body) * 0.4;
-      float rim = 1.0 - abs(dot(normalize(facing), normalize(towards)));
+      float rim = max(0.0, 1.0 - abs(dot(normalize(facing), normalize(towards))));
       vec3 outline = vec3(1.0, 0.1, 0.05) * (pow(rim, 1.8) * 0.9 + body * 0.9) * (0.8 + 0.2 * sin(own.y * 9.0 - moment * 2.0));
       result = vec4(mix(light, outline, ghost) * amount, 1.0);`, {}), 4);
     back.position.copy(mesh.position);
@@ -207,7 +207,7 @@ export async function createEffects(kit, scene, hall, clock, rest) {
 
   const domeUniforms = { moment: clock, amount: { value: 0 }, beat: { value: 0 } };
   const dome = addGlow(new THREE.SphereGeometry(2.7, 40, 20), kit.glowMaterial(domeUniforms, "uniform float moment; uniform float amount; uniform float beat;", `
-    float rim = 1.0 - abs(dot(normalize(facing), normalize(towards)));
+    float rim = max(0.0, 1.0 - abs(dot(normalize(facing), normalize(towards))));
     float smoke = 0.5 + 0.5 * sin(place.y * 26.0 - moment * 1.6 + sin(place.x * 25.13 + moment * 0.7) * 2.2) * sin(place.x * 37.7 + place.y * 9.0 + moment * 0.5);
     float light = pow(rim, 5.0) * 0.17 * (0.6 + smoke * 0.4) + 0.006;
     // It fades towards its top, so that it seems to rise off the floor.
@@ -216,7 +216,8 @@ export async function createEffects(kit, scene, hall, clock, rest) {
   dome.visible = false;
   const pool = addGlow(new THREE.PlaneGeometry(13, 13), kit.glowMaterial(domeUniforms, "uniform float moment; uniform float amount; uniform float beat;", `
     vec2 middle = (place - 0.5) * 13.0; float away = length(middle); float angle = atan(middle.y, middle.x);
-    float ring = exp(-pow((away - 2.66) / 0.035, 2.0)) * 1.3 + exp(-pow((away - 2.66) / 0.2, 2.0)) * 0.45;
+    float off = away - 2.66;
+    float ring = exp(-off * off / (0.035 * 0.035)) * 1.3 + exp(-off * off / (0.2 * 0.2)) * 0.45;
     float bands = pow(0.5 + 0.5 * sin(away * 8.5 - moment * 1.4 + sin(angle * 3.0) * 0.4), 6.0) * smoothstep(2.7, 1.0, away) * 0.36;
     float rays = pow(0.5 + 0.5 * sin(angle * 23.0 + sin(angle * 7.0 + moment * 0.4) * 3.0), 3.0) * smoothstep(2.4, 3.2, away) * smoothstep(6.0, 2.8, away) * 0.14;
     float wash = smoothstep(6.4, 0.6, away) * 0.3 + smoothstep(3.0, 1.0, away) * 0.12;
@@ -256,7 +257,7 @@ export async function createEffects(kit, scene, hall, clock, rest) {
   function makeDarkBall(radius) {
     const uniforms = { moment: clock, amount: { value: 1 } };
     const mesh = addGlow(new THREE.SphereGeometry(radius, 26, 16), kit.glowMaterial(uniforms, "uniform float moment; uniform float amount;", `
-      float rim = 1.0 - abs(dot(normalize(facing), normalize(towards)));
+      float rim = max(0.0, 1.0 - abs(dot(normalize(facing), normalize(towards))));
       float swirl = sin(place.y * 22.0 + sin(place.x * 25.13 + moment * 2.0) * 2.0 - moment * 3.0);
       result = vec4(vec3(0.004, 0.005, 0.012) + vec3(0.72, 0.86, 1.0) * (pow(rim, 3.0) + smoothstep(0.92, 1.0, swirl) * 0.4), amount * (0.97 - rim * 0.15));`, { blending: THREE.NormalBlending }), 5);
     mesh.visible = false;

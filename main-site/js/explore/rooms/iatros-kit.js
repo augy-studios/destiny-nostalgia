@@ -213,7 +213,7 @@ const STREAM_FRAGMENT = `
     float flow = uSeconds * vLook.w;
     float wide = texture2D(uSmoke, vec2(vUv.x * 0.3 + vLook.z, vUv.y * 0.35 - flow * 0.6 + vLook.z * 3.0)).b;
     float fine = texture2D(uSmoke, vec2(vUv.x * 0.9 + vLook.z * 5.0, vUv.y * 0.5 - flow)).b;
-    float strength = pow(across, 0.8) * smoothstep(0.22, 0.72, wide) * (0.35 + fine * 1.2);
+    float strength = pow(max(across, 0.0), 0.8) * smoothstep(0.22, 0.72, wide) * (0.35 + fine * 1.2);
     strength *= smoothstep(0.0, 0.04, vUv.y) * smoothstep(1.0, 0.7, vUv.y) * smoothstep(1.0, 6.0, vFar);
     gl_FragColor = vec4(vColour * strength * exp(-vFar * uAirShare * ${LIGHT_FADE}), 1.0);
   }

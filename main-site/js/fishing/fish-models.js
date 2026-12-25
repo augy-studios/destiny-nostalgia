@@ -1671,7 +1671,7 @@ function makePillar(THREE, colour) {
   const material = new THREE.ShaderMaterial({
     uniforms: { glowColour: { value: new THREE.Color(colour) }, strength: { value: 0 } },
     vertexShader: "varying vec2 vUv; varying vec3 vNormalView; void main() { vUv = uv; vNormalView = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: "uniform vec3 glowColour; uniform float strength; varying vec2 vUv; varying vec3 vNormalView; void main() { float edge = pow(abs(vNormalView.z), 1.4); float height = pow(1.0 - vUv.y, 1.3); float alpha = edge * height * strength * 0.55; gl_FragColor = vec4(glowColour * alpha * 1.4, alpha); }",
+    fragmentShader: "uniform vec3 glowColour; uniform float strength; varying vec2 vUv; varying vec3 vNormalView; void main() { float edge = pow(abs(vNormalView.z), 1.4); float height = pow(max(0.0, 1.0 - vUv.y), 1.3); float alpha = edge * height * strength * 0.55; gl_FragColor = vec4(glowColour * alpha * 1.4, alpha); }",
     side: THREE.DoubleSide,
     transparent: true,
     depthWrite: false,

@@ -645,7 +645,7 @@ void main() {
     way = normalize(mix(way, rippled, bare));
     float spark = pow(max(0.0, dot(way, normalize(toEye - SHAFT_WAY))), 220.0) * (0.3 + shaftAt(vWorld)) + 0.25 * pow(max(0.0, dot(way, normalize(toEye + vec3(-0.2, 0.55, 0.9)))), 160.0);
     // Light goes a little way into it.
-    glow = ink(96.0, 146.0, 200.0) * cover * vMark.z * step(0.5, kind) * step(kind, 1.5) * (0.05 + 0.25 * pow(1.0 - abs(dot(facing, toEye)), 2.0)) * mix(0.35, 1.0, max(iceAt(vWorld) * (1.0 - 0.55 * outside), 0.4 * outside));
+    glow = ink(96.0, 146.0, 200.0) * cover * vMark.z * step(0.5, kind) * step(kind, 1.5) * (0.05 + 0.25 * pow(max(1.0 - abs(dot(facing, toEye)), 0.0), 2.0)) * mix(0.35, 1.0, max(iceAt(vWorld) * (1.0 - 0.55 * outside), 0.4 * outside));
     glow *= 1.0 - 0.85 * bare;
     glow += vec3(0.62, 0.92, 0.98) * bare * spark * 2.2;
     shine = cover * mix(0.55, 0.16, within) + bare * 0.55;
@@ -761,7 +761,7 @@ void main() {
     // The milk's glow lies on worn metal, the more so the flatter one looks at it.
     vec3 bounced = reflect(-toEye, way);
     vec3 mirrored = mix(hazeAt(vWorld + bounced * 26.0), vec3(0.20, 0.27, 0.36), outside) * open;
-    float grazing = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(way, toEye)), 4.0);
+    float grazing = 0.05 + 0.95 * pow(max(1.0 - max(0.0, dot(way, toEye)), 0.0), 4.0);
     shown += mirrored * grazing * shine * mix(vec3(1.0), colour * 5.0 + 0.25, 0.6);
     vec3 lampWay = normalize(mix(vec3(-0.25, 0.75, 0.60), vec3(-0.34, 0.80, 0.30), hallAt(vWorld)));
     float gleam = pow(max(0.0, dot(way, normalize(toEye + lampWay))), 24.0);

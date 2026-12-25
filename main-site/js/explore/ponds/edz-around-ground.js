@@ -741,7 +741,7 @@ export function makePools(THREE, pools, time, rain) {
       "float farShare = smoothstep(150.0, 25.0, length(cameraPosition - poolPlace));",
       "vec2 slope = vec2(poolWave(poolPlace.xz + vec2(0.3, 0.0)) - poolWave(poolPlace.xz), poolWave(poolPlace.xz + vec2(0.0, 0.3)) - poolWave(poolPlace.xz)) * 0.3 * farShare;",
       "vec3 rippled = normalize(vec3(-slope.x, 1.0, -slope.y));",
-      "float flatness = pow(1.0 - abs(dot(toEye, rippled)), 4.0);",
+      "float flatness = pow(max(1.0 - abs(dot(toEye, rippled)), 0.0), 4.0);",
       "// White water where the falls run in, drifting off and thinning out.",
       "float fromFalls = max(0.0, 184.0 - poolPlace.x) + 1.4 * max(0.0, abs(poolPlace.z + 24.0) - 23.0);",
       "float froth = poolNoise(poolPlace.xz * 0.55 + vec2(poolTime * 0.7, 0.0)) * 0.6 + poolNoise(poolPlace.xz * 1.9 + vec2(poolTime * 1.3, poolTime * 0.4)) * 0.4;",

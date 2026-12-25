@@ -34,6 +34,7 @@
 //   getMixer()                        lets other sounds play along
 
 import { PLACE_LOOKS } from "./ponds/looks.js";
+import { mixesPageAudio } from "../play/plain-audio.js";
 import { createSoundPlayer } from "../sound.js";
 import { TIMINGS } from "./rules.js";
 
@@ -446,6 +447,8 @@ export function thunderDelayMilliseconds(near) {
 //                     can soften the water and the rain with the distance.
 //                     Without it nothing here differs from before
 //   createAudio, deliveredNames   test hooks for the named slots
+//   isRenewed           whether a hidden tab lets go of the whole mixer (default:
+//                       only in Firefox)
 //   createAudioContext  test hook: returns an AudioContext-like object
 //   fetchBytes        test hook: url to a promise of an ArrayBuffer
 //   playWhileSuspended  test hook: play into a context that isn't running
@@ -503,6 +506,11 @@ export function createFishingSounds(options) {
     createAudio: createLoopingAudio
   });
 
+  // Whether the mixer is made anew after every time the tab was hidden.
+  let isRenewed = mixesPageAudio();
+  if (given.isRenewed !== undefined) {
+    isRenewed = given.isRenewed;
+  }
   let isDisposed = false;
   let context = null;
   let hasTriedContext = false;
@@ -664,6 +672,10 @@ export function createFishingSounds(options) {
     if (hasTriedContext) {
       return context;
     }
+    if (isRenewed && typeof document !== "undefined" && document.hidden === true) {
+      // Nobody would hear it: the way back makes it.
+      return null;
+    }
     hasTriedContext = true;
     try {
       context = createContext();
@@ -696,6 +708,9 @@ export function createFishingSounds(options) {
     effectsBus = context.createGain();
     effectsBus.connect(masterGain);
     noiseBuffers = makeNoise();
+    if (typeof context.addEventListener === "function" && typeof document !== "undefined") {
+      context.addEventListener("statechange", handleReturn);
+    }
     addGestureListeners();
     startLoading();
     return context;
@@ -857,13 +872,47 @@ export function createFishingSounds(options) {
     return canPlayWhileSuspended;
   }
 
+  // Lets go of the whole mixer, with whatever may have gone wrong in it. The next
+  // sound makes a new one; the recordings stay. Returns false, and keeps it, while
+  // a recording is still being unpacked in it.
+  function letGoOfContext() {
+    if (Object.keys(loading).length > 0) {
+      return false;
+    }
+    stopPondSounds();
+    releaseAllNow();
+    if (typeof context.removeEventListener === "function") {
+      context.removeEventListener("statechange", handleReturn);
+    }
+    callQuietly(context, "close");
+    context = null;
+    hasTriedContext = false;
+    masterGain = null;
+    ambienceBus = null;
+    weatherBus = null;
+    effectsBus = null;
+    hearingNodes = null;
+    noiseBuffers = null;
+    waterSilentSince = null;
+    return true;
+  }
+
+  // The player looks at the page again, or the audio changed its state by itself
+  // (it was still on its way to rest, or a call came in): what should be heard is
+  // heard again.
+  function handleReturn() {
+    if (document.hidden !== true) {
+      resumeContext();
+    }
+  }
+
   // Asks a suspended context to run again (browsers start it suspended
   // until a tap or a key). Not while the tab is hidden, and only while a
   // pond's sounds are wanted (or `isAsked`, for an explicit unlock): away
   // from the ponds the audio rests, so taps elsewhere on the site don't
   // wake it.
   function resumeContext(isAsked) {
-    if (context === null || !isEnabled || context.state !== "suspended") {
+    if (context === null || !isEnabled || (context.state !== "suspended" && context.state !== "interrupted")) {
       return;
     }
     if (wantedPond === null && isAsked !== true) {
@@ -917,6 +966,10 @@ export function createFishingSounds(options) {
     document.addEventListener("keydown", handleGesture, { capture: true, passive: true });
     document.addEventListener("touchend", handleGesture, { capture: true, passive: true });
     document.addEventListener("visibilitychange", handleVisibility);
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("focus", handleReturn);
+      window.addEventListener("pageshow", handleReturn);
+    }
   }
 
   // Stops listening for taps, keys and the tab's visibility.
@@ -929,6 +982,10 @@ export function createFishingSounds(options) {
     document.removeEventListener("keydown", handleGesture, { capture: true });
     document.removeEventListener("touchend", handleGesture, { capture: true });
     document.removeEventListener("visibilitychange", handleVisibility);
+    if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+      window.removeEventListener("focus", handleReturn);
+      window.removeEventListener("pageshow", handleReturn);
+    }
   }
 
   // Two seconds of white noise and two of brown, made once, for the
@@ -2576,9 +2633,16 @@ export function createFishingSounds(options) {
   // after.
   // The sound fades out first and the audio rests once the fade is done
   // (suspending at once would freeze it mid-sound); shown again, it fades
-  // back in.
+  // back in. In Firefox the whole mixer goes instead and a new one is made for the
+  // return: it plays into the same stream as everything else on the page, so one
+  // that broke would silence it all.
   function suspend(isHidden) {
     if (context === null) {
+      if (isHidden !== true && wantedPond !== null && ensureContext() !== null) {
+        startPondAmbience(wantedPond);
+        applyWeather();
+        resumeContext();
+      }
       return;
     }
     if (hideTimer !== null) {
@@ -2591,9 +2655,15 @@ export function createFishingSounds(options) {
           masterGain.gain.cancelScheduledValues(context.currentTime);
           masterGain.gain.setTargetAtTime(0, context.currentTime, HIDE_FADE_SECONDS);
         }
+      }
+      // One that is stuck goes too, where it is made anew.
+      if (context.state === "running" || isRenewed) {
         hideTimer = setTimeout(function suspendWhenFaded() {
           hideTimer = null;
-          if (context !== null && context.state === "running") {
+          if (context === null || (isRenewed && letGoOfContext())) {
+            return;
+          }
+          if (context.state === "running") {
             callQuietly(context, "suspend");
           }
         }, HIDE_SUSPEND_MILLISECONDS);

@@ -86,7 +86,9 @@ const ADAPTED_CODE = `
     vec2 toLight = light - cameraPosition.xz;
     float miss = toLight.x * level.y - toLight.y * level.x;
     float ahead = dot(toLight, level);
-    return vec2(exp(-pow(miss / slim, 2.0)) * smoothstep(-6.0, 16.0, ahead), exp(-pow(miss / 30.0, 2.0)) * smoothstep(-24.0, 40.0, ahead));
+    float near = miss / slim;
+    float wide = miss / 30.0;
+    return vec2(exp(-near * near) * smoothstep(-6.0, 16.0, ahead), exp(-wide * wide) * smoothstep(-24.0, 40.0, ahead));
   }
   vec3 hazeTint(vec3 way) {
     float flatness = max(length(way.xz), 0.001);
@@ -103,7 +105,7 @@ const ADAPTED_CODE = `
     }
     // Outside a pale light hangs high in the mist, and far below it goes teal.
     float facing = dot(way, vec3(-0.27, 0.36, -0.893)) * 0.5 + 0.5;
-    vec3 mist = mix(vec3(0.034, 0.052, 0.062), vec3(0.3, 0.36, 0.385), pow(facing, 6.0));
+    vec3 mist = mix(vec3(0.034, 0.052, 0.062), vec3(0.3, 0.36, 0.385), pow(max(facing, 0.0), 6.0));
     mist = mix(mist, vec3(0.022, 0.066, 0.074) * (0.7 + facing), smoothstep(0.02, -0.75, way.y));
     return mix(inside, mist, uOutside);
   }

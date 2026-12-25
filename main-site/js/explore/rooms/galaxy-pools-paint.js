@@ -110,7 +110,8 @@ const GALAXY_FRAGMENT = `
     dust = dust * (0.72 + 0.4 * smoothstep(0.1, -0.7, disc.y)) + fineDust * 0.3;
 
     float body = exp(-far * 2.5) * 0.86 + 0.23 * exp(-pow(far / 0.92, 3.4));
-    float rim = exp(-pow((far - 0.93) / 0.3, 2.0));
+    float fromRim = (far - 0.93) / 0.3;
+    float rim = exp(-fromRim * fromRim);
     float haze = exp(-far * 1.75);
     float side = max(smoothstep(-0.5, 0.75, disc.x + fray * 0.8), 0.55 * smoothstep(-0.35, -0.75, disc.x + fray * 0.8));
 

@@ -28,7 +28,7 @@ const AIR_CODE = [
   "vec3 airAt(vec3 way) {",
   "  float sunny = 0.5 + 0.5 * dot(normalize(way.xz + vec2(0.00001)), normalize(sunWay.xz));",
   "  vec3 air = mix(vec3(0.42, 0.5, 0.69), vec3(0.56, 0.6, 0.73), sunny);",
-  "  return mix(air, vec3(0.76, 0.76, 0.78), 0.3 * pow(sunny, 8.0));",
+  "  return mix(air, vec3(0.76, 0.76, 0.78), 0.3 * pow(max(sunny, 0.0), 8.0));",
   "}",
   // Past the streets that are built, the ground sinks into a low mist and only the
   // towers stand out of it, so that no edge of the land is ever seen.
@@ -401,7 +401,7 @@ export function makeCanal(THREE, { quality, air, cells }) {
         "    inWater = vec3(0.3, 0.36, 0.5);",
         "  }",
         "  skyColour = inWater * mix(vec3(0.62, 0.62, 0.7), vec3(0.88, 0.88, 0.92), smoothstep(6.0, 60.0, distanceToCamera));",
-        "  fresnel = clamp(0.3 + 1.2 * pow(1.0 - max(dot(normal, toCamera), 0.0), 3.4), 0.0, 0.9);",
+        "  fresnel = clamp(0.3 + 1.2 * pow(1.0 - clamp(dot(normal, toCamera), 0.0, 1.0), 3.4), 0.0, 0.9);",
       ].join("\n"))
       .replace("  #include <tonemapping_fragment>", "  gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vWorld);\n  #include <tonemapping_fragment>")
       .replace("float fogAmount = fogOver(distanceToCamera);", "float fogAmount = 0.0;");

@@ -363,7 +363,7 @@ void main() {
     }
     light = (light * 1.3 + halo * 0.4 / float(STRANDS)) * (1.0 + 1.2 * vMeeting);
   } else {
-    light = streaks(vRibbon.x, across, pixel) * smoothstep(0.0, 0.05, vRibbon.x) * pow(1.0 - vRibbon.x, 0.9);
+    light = streaks(vRibbon.x, across, pixel) * smoothstep(0.0, 0.05, vRibbon.x) * pow(max(1.0 - vRibbon.x, 0.0), 0.9);
   }
   light *= 1.0 - 0.8 * smoothstep(0.12, 0.6, pixel);
   light *= (1.0 - smoothstep(0.75, 1.0, abs(across))) * vLight.x * smoothstep(0.02, 0.3, vTurned);

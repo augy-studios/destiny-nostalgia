@@ -1289,6 +1289,13 @@ the pond fades the music out; looking at another browser tab doesn't. Explore's 
 play their place's music the same way (`musicPlace` in `js/explore/places.js`, which
 has to be on `POND_PLACES`, or the server says 404 and the map is silent).
 
+In Firefox that music plays through a plain `<audio>` element
+(`js/play/plain-audio.js`) and not through Web Audio, and the mixer of the pond
+sounds is thrown away while the tab is hidden and made anew on the way back.
+Firefox mixes all of a page's audio contexts into one stream, so one that breaks
+would silence everything. In every browser, sound and music are asked to run again
+when the page is shown, gets the focus, or finds its audio stopped.
+
 Soundtrack is the exception: the music is the question, so it plays whether
 or not "Game sounds" is on. Its volume slider is the same `game_volume`. It
 plays through a plain `<audio>` element, which an iPhone's silent switch

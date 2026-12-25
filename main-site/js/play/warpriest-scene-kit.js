@@ -71,7 +71,7 @@ if (ink > 0.0) {
   float swirl = bumpsOf(ownPlace * 2.6 + vec3(0.0, moment * 0.5, moment * 0.2));
   float vein = 1.0 - smoothstep(0.0, 0.06, abs(swirl - 0.5));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006, 0.008, 0.016), ink * 0.92);
-  float edge = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.6);
+  float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normal)), 0.0), 2.6);
   totalEmissiveRadiance += (vec3(0.5, 0.66, 0.9) * edge * 1.1 + vec3(0.7, 0.85, 1.0) * vein * 0.3) * ink;
 }
 totalEmissiveRadiance += vColor.rgb * max(0.0, shareShine) * shineAmount;

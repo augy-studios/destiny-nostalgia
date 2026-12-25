@@ -89,7 +89,9 @@ function atWreck(pointX, pointZ) {
 }
 
 // The beam: how wide and deep it is, and from where to where it runs.
-export const BEAM = { halfWide: 1.8, bottom: 0.2, top: 2.5, from: -57, to: -9 };
+// Its end lies on the round floor: a hand higher, or the two would flicker through
+// each other.
+export const BEAM = { halfWide: 1.8, bottom: 0.2, top: 2.6, from: -57, to: -9 };
 // The low round disc in the water with the gold ball over it.
 export const DISC = { x: -24, z: -71, radius: 1.9, top: 0.12 };
 

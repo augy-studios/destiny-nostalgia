@@ -231,7 +231,7 @@ export function buildPergola(kit, clock) {
     float along = slant.x - start; float off = abs(fract(slant.y * 0.9) - 0.5);
     colour += vec3(0.6, 0.3, 1.0) * step(0.55, hashAt(vec2(lane, 9.0))) * smoothstep(0.05, 0.0, off) * smoothstep(0.0, 0.2, along) * smoothstep(3.4, 0.0, along) * 1.4;
     // The ring of warm light, in broken arcs.
-    float angle = atan(p.y, p.x); float ring = exp(-pow((away - 9.55) / 0.07, 2.0));
+    float angle = atan(p.y, p.x); float fromRing = (away - 9.55) / 0.07; float ring = exp(-fromRing * fromRing);
     float gap = smoothstep(0.0, 0.03, abs(fract(angle * 0.9549 + 0.2) - 0.5) - 0.02);
     colour += (vec3(1.0, 0.9, 0.78) * ring * 2.2 + vec3(1.0, 0.5, 0.24) * exp(-abs(away - 9.55) * 2.2) * 0.3) * gap;
     colour = mix(colour, colour * vec3(1.0, 0.62, 0.45) + vec3(0.1, 0.03, 0.008), mood * 0.8);

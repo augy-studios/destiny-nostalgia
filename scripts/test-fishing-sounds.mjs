@@ -513,4 +513,60 @@ for (const pondId of Object.keys(POND_AMBIENCE)) {
   sounds.dispose();
 }
 
+// ------------------------------------------------------------ away and back
+// In Firefox a hidden tab lets go of the mixer, and coming back makes a new one
+// that plays the same pond.
+{
+  const made = makeSounds({ enabled: true, volume: 1, isRenewed: true });
+  made.sounds.startAmbience("nessus");
+  await wait(50);
+  made.sounds.setWeatherSound({ rainLevel: 1, storm: 0, gust: 0 });
+  const fetchedBefore = made.fetched.length;
+  for (let round = 1; round <= 3; round += 1) {
+    made.sounds.suspend(true);
+    await wait(260);
+    assert.equal(made.contexts[round - 1].state, "closed");
+    assert.equal(made.sounds.getStatus().contextState, "none");
+    made.sounds.suspend(false);
+    assert.equal(made.contexts.length, round + 1);
+    const status = made.sounds.getStatus();
+    assert.equal(status.contextState, "running");
+    assert.equal(status.ambiencePond, "nessus");
+    assert.ok(status.weatherSources > 0, "the rain is back too");
+  }
+  assert.equal(made.fetched.length, fetchedBefore, "nothing is downloaded again");
+  // Back before it was gone: the same one plays on.
+  made.sounds.suspend(true);
+  made.sounds.suspend(false);
+  await wait(260);
+  assert.equal(made.contexts.length, 4);
+  // Hidden after the pond was left, as Explore and Fishing do it, and back.
+  made.sounds.stopAmbience();
+  made.sounds.suspend(true);
+  await wait(260);
+  made.sounds.suspend(false);
+  assert.equal(made.contexts.length, 4, "no mixer while no pond is wanted");
+  made.sounds.startAmbience("nessus");
+  assert.equal(made.contexts.length, 5);
+  assert.equal(made.sounds.getStatus().ambiencePond, "nessus");
+  // One that is stuck is replaced as well.
+  made.contexts[4].state = "suspended";
+  made.contexts[4].resume = function resume() { return Promise.resolve(); };
+  made.sounds.suspend(true);
+  await wait(260);
+  assert.equal(made.contexts[4].state, "closed");
+  // Nothing makes a new one while nobody looks: a bite, say.
+  const page = globalThis.document;
+  globalThis.document = { hidden: true };
+  made.sounds.play("bite");
+  made.sounds.play("miss");
+  assert.equal(made.contexts.length, 5);
+  globalThis.document = page;
+  made.sounds.startAmbience("nessus");
+  assert.equal(made.contexts.length, 6);
+  assert.equal(made.sounds.getStatus().contextState, "running");
+  made.sounds.dispose();
+  assert.equal(made.contexts[5].state, "closed");
+}
+
 console.log("fishing sounds: ok");

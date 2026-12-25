@@ -370,7 +370,7 @@ function makeGlobe(THREE, light) {
       varying vec3 vSeen;
       void main() {
         float rim = 1.0 - abs(dot(normalize(vFront), normalize(vSeen)));
-        gl_FragColor = vec4(vec3(1.0, 0.80, 0.46) * (0.16 + 1.5 * pow(rim, 5.0)), 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.80, 0.46) * (0.16 + 1.5 * pow(max(rim, 0.0), 5.0)), 1.0);
       }
     `,
   }));

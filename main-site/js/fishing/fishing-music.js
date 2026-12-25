@@ -8,10 +8,12 @@
 // It follows the same switches as Destinillion's music (game_music and
 // music_volume in js/settings.js), and plays only while game sounds are on.
 // Looking at another browser tab doesn't stop it, leaving the pond does; coming
-// back to the same place carries on where it stopped.
+// back to the same place carries on where it stopped. Should the browser or the
+// device stop it by itself (a call, another app), it starts again when it can.
 
 import { placeSlug } from "../games/soundtrack-places.js";
 import { createOrbitMusic } from "../play/orbit-music.js";
+import { createPlainContext, mixesPageAudio } from "../play/plain-audio.js";
 import { pondById } from "./fish-data.js";
 
 // How long each fade takes, in seconds.
@@ -30,8 +32,12 @@ function musicPlaceOf(pond) {
   return placeSlug(pond.shortName);
 }
 
-// Makes a new audio context, or returns null when the browser has none.
+// Makes a new audio context, or returns null when the browser has none. In Firefox
+// the music keeps out of Web Audio, where the pond's sounds could silence it.
 function createBrowserContext() {
+  if (mixesPageAudio()) {
+    return createPlainContext();
+  }
   try {
     if (typeof AudioContext !== "undefined") {
       return new AudioContext();
@@ -104,15 +110,51 @@ export function createFishingMusic(settings, testParts) {
     playing = made;
   }
 
+  // Asks the audio to run, when it doesn't.
+  function resumeContext() {
+    if (context.state !== "running" && context.state !== "closed") {
+      context.resume().catch(() => {});
+    }
+  }
+
+  // The player looks at the page again, or the audio changed its state by itself:
+  // what should be playing plays again.
+  function wake() {
+    if (context === null || !isWanted() || document.hidden) {
+      return;
+    }
+    resumeContext();
+    if (playing !== null && playing.place === place) {
+      playing.music.setPlaying(true);
+    }
+  }
+
+  // Listens for everything that may have stopped the music, or lets it go on.
+  function followPage() {
+    if (typeof context.addEventListener === "function") {
+      context.addEventListener("statechange", wake);
+    }
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("focus", wake);
+    window.addEventListener("pageshow", wake);
+  }
+
+  function stopFollowingPage() {
+    if (typeof context.removeEventListener === "function") {
+      context.removeEventListener("statechange", wake);
+    }
+    document.removeEventListener("visibilitychange", wake);
+    window.removeEventListener("focus", wake);
+    window.removeEventListener("pageshow", wake);
+  }
+
   // Brings the music in line with where the player is and what they want.
   function settle(seconds) {
     if (context === null || isDisposed) {
       return;
     }
     if (isWanted()) {
-      if (context.state !== "running" && context.state !== "closed") {
-        context.resume().catch(() => {});
-      }
+      resumeContext();
       if (playing !== null && playing.place !== place) {
         letGo(playing);
         playing = null;
@@ -149,12 +191,11 @@ export function createFishingMusic(settings, testParts) {
       if (context === null) {
         return;
       }
+      followPage();
       settle(CHANGE_SECONDS);
       return;
     }
-    if (context.state !== "running" && context.state !== "closed") {
-      context.resume().catch(() => {});
-    }
+    resumeContext();
     if (playing !== null && playing.place === place) {
       playing.music.setPlaying(true);
     }
@@ -203,6 +244,7 @@ export function createFishingMusic(settings, testParts) {
       if (context === null) {
         return;
       }
+      stopFollowingPage();
       if (playing !== null) {
         letGo(playing);
         playing = null;

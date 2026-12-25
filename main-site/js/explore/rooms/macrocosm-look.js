@@ -37,7 +37,7 @@ const PLANET_MATT = `
           lit = 0.1 + 0.95 * smoothstep(-0.03, 0.16, dot(normal, normalize(vec3(0.85, 0.16, 0.2))));
         }
         // The dark patches of the pictures are lighter here, and the colours calmer.
-        paint = pow(paint, vec3(mix(0.76, 1.0, step(number, 0.5))));
+        paint = pow(max(paint, 0.0), vec3(mix(0.76, 1.0, step(number, 0.5))));
         float grey = dot(paint, vec3(0.3, 0.59, 0.11));
         paint = mix(vec3(grey), paint, 0.96);
         if (number == 1.0) {
@@ -81,7 +81,7 @@ export const WORD_CHANGES = [
         float cobbleTone = fract(sin(dot(floor(cobble), vec2(12.9898, 78.233))) * 43758.5453);
         float isNear = smoothstep(1.1, 0.3, fwidth(cobble.y));
         float gaps = smoothstep(0.0, 0.07, inCobble.x) * smoothstep(1.0, 0.93, inCobble.x) * smoothstep(0.0, 0.16, inCobble.y) * smoothstep(1.0, 0.84, inCobble.y);
-        float vein = pow(1.0 - abs(sin(world.z * 1.1 + bend.x * 1.3 + world.x * 0.35 + bend.y * 2.4)), 5.0);` },
+        float vein = pow(max(1.0 - abs(sin(world.z * 1.1 + bend.x * 1.3 + world.x * 0.35 + bend.y * 2.4)), 0.0), 5.0);` },
   { from: "float shine = mix(0.12, 0.98, glance) * mix(0.3, 1.0, puddle);", to: "float shine = mix(0.07, 0.6, glance) * mix(0.42 + 0.5 * vein + (cobbleTone - 0.5) * 0.4 * isNear, 1.0, puddle);" },
   { from: "stone * vec3(0.045, 0.07, 0.08) * mix(1.7, 0.5, puddle)", to: "stone * vec3(0.165, 0.2, 0.19) * mix(1.6, 0.8, puddle) * mix(1.0, (0.8 + cobbleTone * 0.4) * (0.66 + 0.34 * gaps), isNear)" },
   { from: "colour += fogColour * 0.34 * smoothstep(0.46, 0.66, ridges) * (1.0 - puddle) * glance * 2.0;", to: "colour += fogColour * (0.24 * smoothstep(0.46, 0.66, ridges) + 0.34 * vein * gaps + 0.62 * smoothstep(0.6, 1.0, cobbleTone) * gaps * isNear * (0.25 + vein)) * (1.0 - puddle) * glance;" },

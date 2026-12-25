@@ -433,7 +433,7 @@ const SKY_FRAGMENT = `
     float sky = smoothstep(-0.02, 0.05, up);
     float stars = 0.8 * starsIn(way, 34.0, 0.13) + 0.45 * starsIn(way.yzx, 71.0, 0.1);
     // A thin river of dust and stars far off, on the side without the planet.
-    float river = exp(-pow(dot(way, normalize(vec3(0.62, 0.45, -0.55))) * 4.2, 2.0));
+    float river = exp(-pow(abs(dot(way, normalize(vec3(0.62, 0.45, -0.55)))) * 4.2, 2.0));
     stars += starsIn(way.zxy, 120.0, 0.2) * 0.5 * river;
     colour += vec3(0.022, 0.034, 0.075) * river * noise(way.xz * 7.0 + way.y * 5.0) * sky;
 
@@ -559,7 +559,7 @@ export function makeDiscGlow(THREE, shared) {
       varying float vUp;
       varying float vFront;
       void main() {
-        float strength = pow(1.0 - vUp, 1.4) * vFront * vFront * (0.85 + 0.15 * sin(seconds * 1.3 + vUp * 5.0));
+        float strength = pow(max(1.0 - vUp, 0.0), 1.4) * vFront * vFront * (0.85 + 0.15 * sin(seconds * 1.3 + vUp * 5.0));
         gl_FragColor = vec4(vec3(1.0, 0.24, 0.72) * strength * 0.55, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

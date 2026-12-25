@@ -114,7 +114,7 @@ const LIGHTING = [
   "vec3 seen = stone * (baked + warmAt(seenPoint, face, max(soft, 0.12))) + glow;",
   // Wet things give back the pale sky at a low angle.
   "vec3 toEye = normalize(cameraPosition - seenPoint);",
-  "float grazing = pow(1.0 - max(0.0, dot(face, toEye)), 4.0);",
+  "float grazing = pow(1.0 - clamp(dot(face, toEye), 0.0, 1.0), 4.0);",
   "seen += skyLight * (shine + 0.25 * morassWind.z * outside * max(0.0, face.y)) * grazing * 0.30 * (0.2 + 0.8 * shade);",
 ].join("\n");
 
@@ -328,7 +328,7 @@ const LEAF_COLOUR = [
   "float soft = 0.42;",
   "float shine = 0.0;",
   "vec3 glow = vec3(0.0);",
-  "vec3 stone = leaf.rgb * leaf.rgb * (0.7 + 1.9 * leaf.rgb) * pow(seenMark.rgb * 1.992, vec3(1.5));",
+  "vec3 stone = leaf.rgb * leaf.rgb * (0.7 + 1.9 * leaf.rgb) * pow(max(seenMark.rgb, 0.0) * 1.992, vec3(1.5));",
   // Little green gets through the mist: all leaves are a cool grey green.
   "stone = mix(vec3(0.80, 1.06, 0.92) * dot(stone, vec3(0.22, 0.70, 0.08)), stone, 0.48) * 1.5;",
 ].join("\n");

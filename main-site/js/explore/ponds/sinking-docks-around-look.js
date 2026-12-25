@@ -112,7 +112,7 @@ const SKY_CODE = [
   "  vec3 colour = mix(vec3(0.31, 0.62, 0.59), vec3(0.46, 0.73, 0.67), sunny);",
   "  colour = mix(colour, vec3(0.11, 0.41, 0.42), smoothstep(12.0, 56.0, above));",
   // Peach and yellow where the light comes low through the air.
-  "  colour = mix(colour, vec3(0.78, 0.75, 0.5), 0.62 * pow(sunny, 3.0) * smoothstep(26.0, 5.0, above) * smoothstep(0.3, 0.7, texture2D(noiseMap, vec2(atan(way.x, -way.z) * 0.4774, 0.32)).r));",
+  "  colour = mix(colour, vec3(0.78, 0.75, 0.5), 0.62 * pow(max(sunny, 0.0), 3.0) * smoothstep(26.0, 5.0, above) * smoothstep(0.3, 0.7, texture2D(noiseMap, vec2(atan(way.x, -way.z) * 0.4774, 0.32)).r));",
   "  vec2 ceiling = way.xz / (max(way.y, 0.0) + 0.17);",
   "  vec2 wind = airTime * vec2(0.0016, 0.0007);",
   "  float broad = texture2D(noiseMap, ceiling * 0.052 + 0.31 + wind).r;",
@@ -129,7 +129,7 @@ const SKY_CODE = [
   "  float cloud = smoothstep(0.5, 0.66, sheet + 0.06 * hole * (1.0 - hole) * 4.0) * smoothstep(3.0, 13.0, up) * (1.0 - 0.75 * hole);",
   "  float light = clamp(0.55 + (sheet - beside) * 3.4, 0.0, 1.0);",
   "  vec3 cloudColour = mix(vec3(0.33, 0.54, 0.52), vec3(0.7, 0.84, 0.78), light);",
-  "  cloudColour = mix(cloudColour, vec3(0.82, 0.76, 0.62), 0.5 * pow(sunny, 3.0) * light);",
+  "  cloudColour = mix(cloudColour, vec3(0.82, 0.76, 0.62), 0.5 * pow(max(sunny, 0.0), 3.0) * light);",
   "  colour = saturnOver(way, colour, max(cloud, dayHaze));",
   "  colour = mix(colour, cloudColour, cloud * 0.74);",
   // Heaps that stand on the horizon.
@@ -240,7 +240,7 @@ export function makeSolidMaterial(THREE, { sheets, shadeMap, quality, wetness, a
       cutLines.push(
         // Far away a mesh keeps its thickness.
         "vec2 cutSpot = sheetPlace.xy * 512.0;",
-        "diffuseColor.a = sheetRead.a * (1.0 + 0.5 * clamp(log2(max(length(dFdx(cutSpot)), length(dFdy(cutSpot)))), 0.0, 3.0));",
+        "diffuseColor.a = sheetRead.a * (1.0 + 0.5 * clamp(log2(max(1.0, max(length(dFdx(cutSpot)), length(dFdy(cutSpot))))), 0.0, 3.0));",
       );
     }
     shader.fragmentShader = "precision highp sampler2DArray;\nvarying vec4 sheetPlace;\nvarying vec3 rigPlace;\nvarying vec3 rigFacing;\nuniform sampler2DArray sheetStack;\nuniform float wetness;\n" + air.code + SHADE_CODE + shader.fragmentShader
@@ -305,7 +305,7 @@ export function makeSolidMaterial(THREE, { sheets, shadeMap, quality, wetness, a
       .replace("#include <opaque_fragment>", [
         "outgoingLight += sheetColour * vColor.rgb * sheetPlace.w;",
         // Wet steel mirrors the sky.
-        "float lean = pow(1.0 - max(dot(normalize(seenFrom), facing), 0.0), 3.0);",
+        "float lean = pow(1.0 - clamp(dot(normalize(seenFrom), facing), 0.0, 1.0), 3.0);",
         "outgoingLight += vec3(0.2, 0.42, 0.4) * dayLight * (gleam * (0.18 + 0.82 * lean) + 0.1 * lean * isWall) * openShare;",
         "#include <opaque_fragment>",
         "gl_FragColor.rgb = throughAir(gl_FragColor.rgb, rigPlace);",

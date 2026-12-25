@@ -55,7 +55,7 @@ const SPIRE_HAZE = "thick = mix(thick, mix(0.32, 0.86, smoothstep(58.0, 0.0, vPl
 const SPIRE_AIR = "thick *= mix(0.72, 1.0, smoothstep(10.0, -70.0, vPlace.y));";
 const SPIRE_PALE = "colour *= vec3(1.12, 1.3, 1.6);";
 const SPIRE_CLOSE = `
-      float isPale = smoothstep(0.55, 0.75, vTint.r) * smoothstep(1.6, 1.4, vTint.r / vTint.b);
+      float isPale = smoothstep(0.55, 0.75, vTint.r) * smoothstep(1.6, 1.4, vTint.r / max(vTint.b, 0.001));
       vec2 onWall = vec2(vPlace.x + vPlace.z, vPlace.y);
       vec3 grit = texture2D(uNoise, onWall * 0.21).rgb;
       vec3 finer = texture2D(uNoise, onWall * 1.3 + 0.3).rgb;

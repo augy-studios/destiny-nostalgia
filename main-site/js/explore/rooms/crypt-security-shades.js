@@ -482,7 +482,7 @@ const SURFACE_FRAGMENT = `
     vec3 middleWay = normalize(SUN + eye);
     colour += gloss * vec3(0.42, 0.48, 0.60) * pow(max(dot(normal, middleWay), 0.0), 26.0) * vLight.x * 0.7;
     colour += gloss * lampColour * pow(max(dot(normal, normalize(toLamp / lampAway + eye)), 0.0), 22.0) * vLight.y * 1.1 / (1.0 + lampAway * lampAway / 50.0);
-    colour += gloss * airTowards(reflect(-eye, normal)) * (0.10 + 0.6 * pow(1.0 - max(dot(normal, eye), 0.0), 4.0)) * vLight.z;
+    colour += gloss * airTowards(reflect(-eye, normal)) * (0.10 + 0.6 * pow(1.0 - clamp(dot(normal, eye), 0.0, 1.0), 4.0)) * vLight.z;
 
     // Mist: thin up here, thick down in the valley, and it hides the land's rim.
     float low = max(-vPlace.y - 9.0, 0.0);

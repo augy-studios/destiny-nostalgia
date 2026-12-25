@@ -74,6 +74,9 @@ export function testTheGamesKeepTheirOwn() {
   for (const { from } of WORD_CHANGES) {
     assert.ok(shaders.includes(from), from);
   }
+  // Warpriest has neither; only the empty hall is finished, after its own lamps.
+  assert.match(read(PLAY, "warpriest-scene.js"), /function createEmptyRoom\([^)]+\) \{\s+const \{ hall, effects \} = parts;[^}]+const finish = explorer\.createFinish\(/);
+  assert.equal(read(PLAY, "warpriest-scene.js").match(/createFinish\(/g).length, 1);
   assert.match(read(PLAY, "crypt-security-scene.js"), /if \(explorer !== null\) \{\s+post = finishForExplorer\(\);\s+\} else if \(level\.hasPost\) \{\s+post = makePost\(\);/);
 }
 

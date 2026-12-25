@@ -269,7 +269,7 @@ const WATER_FRAGMENT = `
     vec3 bounced = reflect(way, facing);
     bounced.y = abs(bounced.y);
     float grazing = 1.0 - max(dot(-way, facing), 0.0);
-    float mirror = 0.10 + 0.84 * pow(grazing, 3.2);
+    float mirror = 0.10 + 0.84 * pow(max(grazing, 0.0), 3.2);
 
     float edge = max(fromEdge(vPlace.xz), 0.0);
     float shallow = exp(-edge * 1.5);
@@ -412,7 +412,7 @@ const BEAM_FRAGMENT = `
   void main() {
     float aside = abs(vCorner.x);
     float light = exp(-aside * aside * 260.0) * 2.6 + exp(-aside * 7.0) * 0.16 * (1.0 - aside);
-    light *= smoothstep(0.0, 0.02, vHeight) * pow(1.0 - vHeight, 1.6);
+    light *= smoothstep(0.0, 0.02, vHeight) * pow(max(1.0 - vHeight, 0.0), 1.6);
     gl_FragColor = vec4(vec3(0.92, 0.97, 1.0) * light, 1.0);
   }
 `;

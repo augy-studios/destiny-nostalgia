@@ -91,7 +91,7 @@ const FRAGMENT_HEAD = [
   "  return 0.54 * noise(spot) + 0.30 * noise(spot.yx * 2.3 + 17.0) + 0.16 * noise(spot * 5.3 + 5.0);",
   "}",
   "vec3 plain(vec3 shown) {",
-  "  return pow(shown, vec3(2.2));",
+  "  return pow(max(shown, 0.0), vec3(2.2));",
   "}",
   // Leans a face by the slope of a height that was worked out for every dot.
   "vec3 roughFace(vec3 face, float height, float strength) {",
@@ -101,7 +101,7 @@ const FRAGMENT_HEAD = [
   "  vec3 second = cross(face, across);",
   "  float span = dot(across, first);",
   "  vec3 slope = sign(span) * (clamp(dFdx(height), -0.3, 0.3) * first + clamp(dFdy(height), -0.3, 0.3) * second);",
-  "  return normalize(abs(span) * face - slope * strength);",
+  "  return normalize(max(abs(span), 0.000000000001) * face - slope * strength);",
   "}",
   // The sun at a place (x) and how open to the sky it is (y).
   "vec2 lightAt(vec3 point, vec3 face) {",
@@ -377,7 +377,7 @@ const LIGHTING = [
   "vec3 seen = stone * (sunLight * facing * lit.x + dome * lit.y) + glow;",
   "if (shine > 0.0) {",
   "  vec3 mirrored = reflect(-toEye, face);",
-  "  float edge = pow(1.0 - max(0.0, dot(face, toEye)), 4.0);",
+  "  float edge = pow(1.0 - clamp(dot(face, toEye), 0.0, 1.0), 4.0);",
   "  vec3 around = mix(earthLight * 0.35, skyLight * 1.15, smoothstep(-0.25, 0.5, mirrored.y));",
   "  seen += shine * (mix(stone * 1.8, vec3(1.0), edge * 0.6) * around * (0.35 + 0.65 * edge) * lit.y + mix(stone * 2.0, vec3(1.0), 0.3) * sunLight * lit.x * pow(max(0.0, dot(mirrored, SUN_WAY)), 26.0) * 0.8);",
   "}",

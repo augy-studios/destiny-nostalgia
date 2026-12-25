@@ -215,7 +215,7 @@ function makeTakenMaterial(THREE, uniforms, { fire, colour, shards = 0, heavy = 
         float facing = abs(dot(normalize(vNormalSeen), normalize(-vSeen)));
         float crawl = smokeAt(vOwn * 3.1 + vec3(0.0, -uSeconds * 1.1, uSeconds * 0.2));
         float veins = pow(1.0 - abs(crawl - 0.5) * 2.0, 9.0);
-        float rim = pow(1.0 - facing, 2.2);
+        float rim = pow(max(1.0 - facing, 0.0), 2.2);
         float light = pow(rim, 1.6) * (0.3 + 2.0 * crawl) + veins * (0.012 + 0.8 * rim * rim) + uFire * pow(crawl, 1.5) * 1.6 + uFlash * 1.5;
         // Splinters: cells of light with hard edges that come and go.
         if (uShards > 0.0) {
@@ -516,7 +516,7 @@ export function createMotes(THREE, uniforms) {
           varying vec3 vSeen;
           void main() {
             vec3 facet = normalize(cross(dFdx(vSeen), dFdy(vSeen)));
-            float rim = pow(1.0 - abs(dot(facet, normalize(-vSeen))), 3.0);
+            float rim = pow(max(1.0 - abs(dot(facet, normalize(-vSeen))), 0.0), 3.0);
             gl_FragColor = vec4(uColour * (0.55 + 0.45 * facet.y) + vec3(0.6, 0.7, 0.85) * rim * uDarkness, 1.0);
           }
         `,
@@ -545,7 +545,7 @@ export function createMotes(THREE, uniforms) {
           void main() {
             float across = abs(vSpot.x);
             float light = exp(-across * across * 14.0) + 0.35 * exp(-across * across * 3.0);
-            light *= smoothstep(1.0, 0.8, across) * pow(1.0 - vSpot.y, 1.4);
+            light *= smoothstep(1.0, 0.8, across) * pow(max(1.0 - vSpot.y, 0.0), 1.4);
             gl_FragColor = vec4(uColour * mix(light, 1.0, uDarkness), light * mix(1.0, 0.85, uDarkness));
           }
         `,

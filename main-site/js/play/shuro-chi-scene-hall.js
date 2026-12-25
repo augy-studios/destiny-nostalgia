@@ -349,7 +349,7 @@ export function buildHall(kit, clock) {
   // Mist that hangs low over the sand: a few tall sheets, one behind the other, each drifting its own way.
   const mist = kit.glowMaterial({ moment: clock }, "uniform float moment;" + NOISE, `
     float cloud = cloudAt(vec2(spot.x * 0.16 + moment * 0.03 + spot.z, spot.y * 0.42 - moment * 0.012));
-    float edges = smoothstep(0.0, 0.22, place.x) * smoothstep(1.0, 0.78, place.x) * smoothstep(0.0, 0.12, place.y) * pow(1.0 - place.y, 1.7);
+    float edges = smoothstep(0.0, 0.22, place.x) * smoothstep(1.0, 0.78, place.x) * smoothstep(0.0, 0.12, place.y) * pow(max(1.0 - place.y, 0.0), 1.7);
     result = vec4(vec3(0.3, 0.32, 0.38) * smoothstep(0.24, 0.8, cloud) * edges * 0.85, 1.0);`, {});
   for (const [z, high] of [[-12.4, 9], [-8.2, 6.5], [-2.6, 4], [2.3, 3]]) {
     const sheet = new THREE.Mesh(kit.own(new THREE.PlaneGeometry(29, high)), mist);

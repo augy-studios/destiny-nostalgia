@@ -841,7 +841,7 @@ const GROUND_DETAIL = [
 const FLOODED_EDGE = [
   "#ifdef USE_FOG",
   "float film = (1.0 - smoothstep(-0.02, 0.05, layerPlace.y - 0.3 * layerNoise(layerPlace.xz * 1.1 + 5.0) + 0.16 * layerNoise(layerPlace.zx * 3.7))) * smoothstep(3.0, 8.0, layerPlace.z);",
-  "float filmShine = pow(1.0 - abs(normalize(cameraPosition - layerPlace).y), 4.0) * 0.62;",
+  "float filmShine = pow(max(1.0 - abs(normalize(cameraPosition - layerPlace).y), 0.0), 4.0) * 0.62;",
   "gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(0.045, 0.05, 0.022), fogColor * vec3(1.35, 1.6, 1.5), filmShine), film * 0.9);",
   "#endif",
   "#include <fog_fragment>",
@@ -877,7 +877,7 @@ function mirrorMist(material) {
       "#ifdef USE_FOG",
       "float overhead = abs(normalize(cameraPosition - layerPlace).y);",
       "float streaky = layerNoise(vec2(layerPlace.x * 0.5 + layerPlace.z * 0.2, layerPlace.z * 2.1)) * 0.6 + layerNoise(layerPlace.xz * vec2(1.7, 6.3)) * 0.4;",
-      "float shine = pow(1.0 - overhead, 4.0) * (0.35 + 0.75 * streaky);",
+      "float shine = pow(max(1.0 - overhead, 0.0), 4.0) * (0.35 + 0.75 * streaky);",
       "gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * vec3(1.35, 1.6, 1.5), min(0.85, shine));",
       "#endif",
       "#include <fog_fragment>",

@@ -498,7 +498,7 @@ export function makeFalls(THREE, time, rain, quality) {
       "  return mix(mix(fallHash(cell), fallHash(cell + vec2(1.0, 0.0)), blend.x), mix(fallHash(cell + vec2(0.0, 1.0)), fallHash(cell + vec2(1.0, 1.0)), blend.x), blend.y);",
       "}",
     ].join("\n") + "\n" + shader.fragmentShader.replace("#include <map_fragment>", [
-      "float run = pow(vUv.y, 0.7) * 9.0 - fallTime * 1.5;",
+      "float run = pow(max(vUv.y, 0.0), 0.7) * 9.0 - fallTime * 1.5;",
       "float broad = fallNoise(vec2(vUv.x * 9.0, run * 0.8));",
       "float fine = fallNoise(vec2(vUv.x * 46.0 + broad * 3.0, run * 3.4)) * 0.6 + fallNoise(vec2(vUv.x * 110.0, run * 7.0)) * 0.4;",
       "float foam = smoothstep(0.26, 0.8, broad * 0.42 + fine * 0.62 + vUv.y * 0.16);",

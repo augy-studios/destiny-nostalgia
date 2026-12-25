@@ -122,7 +122,7 @@ function changeFragment(settings, fragment) {
   clearBlue *= 0.97 + 0.05 * (waterNoise(point * 0.23 + 5.0) - 0.5);
   body = undoTone(mix(toLight(clearBlue) * dayLight, mirrorHazeColour, dayHaze * 0.7) * (1.0 + dayFlash * 0.5));
   body *= 1.0 - shadow * uFishShadowOpacity;
-  float seen = 0.03 + 0.97 * pow(1.0 - max(dot(normal, toCamera), 0.0), 4.0);
+  float seen = 0.03 + 0.97 * pow(max(1.0 - max(dot(normal, toCamera), 0.0), 0.0), 4.0);
   fresnel = min(seen, 0.86);
   vec3 colour = mix(body, skyColour, fresnel);
   // A thin bright line where it touches stone and sand.

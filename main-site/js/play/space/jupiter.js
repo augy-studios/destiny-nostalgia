@@ -181,7 +181,8 @@ function addPlume(context) {
         float canopy = smoothstep(0.3, 0.75, reach / edge) * dome;
         float veil = (dome * 0.4 + canopy * 0.9) * (0.35 + 1.3 * filaments * uneven * 2.0);
         float width = 0.07 + 0.16 * max(vPlace.y, 0.0);
-        float column = exp(-pow(vPlace.x / width, 2.0)) * (1.0 - smoothstep(0.1, 0.8, vPlace.y));
+        float aside = vPlace.x / width;
+        float column = exp(-aside * aside) * (1.0 - smoothstep(0.1, 0.8, vPlace.y));
         float glow = exp(-dot(vPlace, vPlace) * 9.0);
         float light = (veil * 0.5 + column * 0.5 + glow * 0.9) * smoothstep(-0.1, 0.04, vPlace.y) * vLight;
         gl_FragColor = vec4(vec3(0.075, 0.115, 0.23) * light, 1.0);

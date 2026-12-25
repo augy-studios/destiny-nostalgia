@@ -137,7 +137,7 @@ vec3 roomLight(vec3 own, vec3 side, vec3 face) {
   // A light of its own that some figures bring along, from the front and above.
   light += own * fillColour * max(0.0, 0.25 + 0.75 * dot(side, vec3(-0.2, 0.46, 0.86)));
   // Wet stone and armour give back the haze behind them where you look along their skin.
-  float graze = pow(1.0 - max(0.0, dot(side, towardsEye)), 4.0);
+  float graze = pow(1.0 - clamp(dot(side, towardsEye), 0.0, 1.0), 4.0);
   light += (vec3(0.06, 0.16, 0.14) * wet * (0.35 + 0.65 * max(0.0, side.y * 0.5 + 0.5)) + rimColour) * graze * sheenOf(own);
   return light;
 }

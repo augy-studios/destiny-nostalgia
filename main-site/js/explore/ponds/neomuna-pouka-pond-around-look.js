@@ -306,7 +306,7 @@ const SOLID_FRAGMENT = `
     light += vec3(0.60, 0.56, 0.62) * smoothstep(-6.0, -24.0, vPlace.z) * smoothstep(15.5, 5.0, abs(vPlace.x));
     // Painted metal shines a little where one looks along it.
     vec3 toEye = normalize(cameraPosition - vPlace);
-    light += vec3(0.10, 0.15, 0.17) * pow(1.0 - abs(dot(toEye, normal)), 3.0);
+    light += vec3(0.10, 0.15, 0.17) * pow(max(1.0 - abs(dot(toEye, normal)), 0.0), 3.0);
     if (normal.y < -0.5) {
       light *= 0.62;
     }
@@ -577,7 +577,7 @@ const VEIL_FRAGMENT = `
       vec2 rim = min(share, 1.0 - share);
       float edge = smoothstep(0.035, 0.0, min(rim.x, rim.y * 0.5));
       float lines = smoothstep(0.03, 0.0, abs(fract(share.x * 2.0 + share.y * 0.7) - 0.5)) * 0.4;
-      float slant = pow(1.0 - abs(dot(toEye, normalize(vNormal))), 3.0);
+      float slant = pow(max(1.0 - abs(dot(toEye, normalize(vNormal))), 0.0), 3.0);
       shown = mix(vec3(0.46, 0.64, 0.60), vec3(0.74, 0.90, 0.84), max(edge, slant));
       // Here and there a field of it is stained a dusty orange, and sparks sit in it.
       float field = step(0.62, veilHash(floor(vec2(share.x * 2.0 + vPlace.x, share.y * 5.0 + share.x * 1.5))));
@@ -595,7 +595,7 @@ const VEIL_FRAGMENT = `
       // Blue light with lines that climb through it.
       float lines = 0.7 + 0.3 * sin(vPlace.y * 60.0 - time * 3.0);
       shown = vec3(0.36, 0.86, 1.0);
-      cover = (0.24 + 0.5 * pow(1.0 - abs(dot(toEye, normalize(vNormal))), 1.5)) * lines;
+      cover = (0.24 + 0.5 * pow(max(1.0 - abs(dot(toEye, normalize(vNormal))), 0.0), 1.5)) * lines;
     }
     gl_FragColor = vec4(undoTone(shown), clamp(cover, 0.0, 1.0));
     #include <tonemapping_fragment>

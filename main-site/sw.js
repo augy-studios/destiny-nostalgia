@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v170";
+const VERSION = "destinycorridors-v171";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -194,6 +194,7 @@ const PRECACHE = [
   "/js/play/destinillion.js",
   "/js/play/destinillion-audio.js",
   "/js/play/orbit-music.js",
+  "/js/play/plain-audio.js",
   "/js/play/sound-loop.js",
   "/js/play/destinillion-bodies.js",
   "/js/play/destinillion-hangar.js",
@@ -864,6 +865,16 @@ const PRECACHE = [
   "/js/explore/rooms/galaxy-pools-stone.js",
   "/js/explore/rooms/galaxy-pools-water.js",
   "/js/explore/rooms/galaxy-pools.js",
+  "/js/explore/rooms/hexahedron-ground.js",
+  "/js/explore/rooms/hexahedron-outside.js",
+  "/js/explore/rooms/hexahedron-places.js",
+  "/js/explore/rooms/hexahedron-room-plan.js",
+  "/js/explore/rooms/hexahedron-room-shade.js",
+  "/js/explore/rooms/hexahedron-room.js",
+  "/js/explore/rooms/hexahedron-shade.js",
+  "/js/explore/rooms/hexahedron-shapes.js",
+  "/js/explore/rooms/hexahedron-tunnel.js",
+  "/js/explore/rooms/hexahedron.js",
   "/js/explore/rooms/iatros-east.js",
   "/js/explore/rooms/iatros-ground.js",
   "/js/explore/rooms/iatros-inside.js",
@@ -926,6 +937,15 @@ const PRECACHE = [
   "/js/explore/rooms/the-vault-rooms.js",
   "/js/explore/rooms/the-vault-walls.js",
   "/js/explore/rooms/the-vault.js",
+  "/js/explore/rooms/warpriest-back.js",
+  "/js/explore/rooms/warpriest-builder.js",
+  "/js/explore/rooms/warpriest-chamber.js",
+  "/js/explore/rooms/warpriest-green.js",
+  "/js/explore/rooms/warpriest-outside.js",
+  "/js/explore/rooms/warpriest-plan.js",
+  "/js/explore/rooms/warpriest-stone.js",
+  "/js/explore/rooms/warpriest-swords.js",
+  "/js/explore/rooms/warpriest.js",
 
   "/fonts/inter-latin.woff2",
   "/fonts/inter-latin-ext.woff2",
@@ -1057,6 +1077,7 @@ const PRECACHE = [
   "/images/fishing/pond-sinking-docks.webp",
   "/images/fishing/pond-well-of-infinitude.webp",
   "/images/games/fishing.webp",
+  "/images/explore/basilica.webp",
   "/images/explore/boundless-horizon.webp",
   "/images/explore/dark-forest.webp",
   "/images/explore/drowned-wishes.webp",
@@ -1066,6 +1087,7 @@ const PRECACHE = [
   "/images/explore/galaxy-pools.webp",
   "/images/explore/gardens-of-esila.webp",
   "/images/explore/hall-of-two-souls.webp",
+  "/images/explore/hexahedron.webp",
   "/images/explore/ishtar-chronoscopic-analysis.webp",
   "/images/explore/macrocosm.webp",
   "/images/explore/midtown.webp",

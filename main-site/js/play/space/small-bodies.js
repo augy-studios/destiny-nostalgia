@@ -232,7 +232,7 @@ async function buildHeliopause(context) {
       varying vec2 vUv;
       void main() {
         vec3 toCamera = normalize(cameraPosition - vWorld);
-        float edge = pow(1.0 - abs(dot(normalize(vNormalWorld), toCamera)), 2.2);
+        float edge = pow(max(1.0 - abs(dot(normalize(vNormalWorld), toCamera)), 0.0), 2.2);
         float across = smoothstep(0.0, 0.3, vUv.x) * smoothstep(0.0, 0.3, 1.0 - vUv.x);
         float along = smoothstep(0.0, 0.3, vUv.y) * smoothstep(0.0, 0.3, 1.0 - vUv.y);
         float alpha = min(0.012, 0.0008 + edge * 0.0112) * presence * across * along;

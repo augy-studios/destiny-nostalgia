@@ -254,7 +254,7 @@ export function makeGrowths(THREE, uniforms, detail, hazeCode) {
         // Only here and there does the edge glow.
         float patches = smoothstep(0.52, 0.66, texture2D(noiseMap, vec2(petal.x * 0.6 + seed * 2.0, petal.y * 1.1 + seed * 7.0)).r);
         float middle = abs(petal.x * 2.0 - 1.0);
-        float facing = max(dot(normal, toEye), 0.0);
+        float facing = clamp(dot(normal, toEye), 0.0, 1.0);
         // The light comes from the shaft at the back; petals let some of it through.
         vec3 lightWay = normalize(vec3(2.0, 24.0, -24.0) - world);
         float straight = max(dot(normal, lightWay), 0.0);

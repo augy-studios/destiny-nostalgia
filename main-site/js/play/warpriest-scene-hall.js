@@ -317,7 +317,7 @@ function addPebbles(kit, scene) {
 // A shape turned round an upright axis. `profile` is [radius, height, strip] from its first edge to its last;
 // `strip` names the piece of trim on the band that starts there, and without one the painted surface runs over
 // it, `tile` metres to a picture.
-function addTurned(kit, batch, centre, profile, sides, tile, options) {
+export function addTurned(kit, batch, centre, profile, sides, tile, options) {
   const { THREE } = kit;
   let count = sides;
   if (kit.quality === "low" && sides > 20) {
@@ -367,7 +367,7 @@ function addTurned(kit, batch, centre, profile, sides, tile, options) {
 }
 
 // A flat round floor.
-function addFloor(kit, batch, centre, radius, options) {
+export function addFloor(kit, batch, centre, radius, options) {
   batch.add(new kit.THREE.CircleGeometry(radius, 56), Object.assign({ at: centre, turn: [-Math.PI / 2, 0, 0], colour: FLOOR, worn: 0.25 }, options));
 }
 
@@ -719,11 +719,13 @@ function addPylon(kit, parts, random, place, height, wide, lean) {
 
 // The far walls: leaning pylons, jagged rock between them, ribs that climb into the dark, and the two pale
 // doorways.
-function addWalls(kit, parts) {
+function addWalls(kit, parts, isOpenBehind) {
   const { flagstone, trim, plaster, rock, dark } = parts;
   const random = makeRandom(31);
   plaster.box(110, 60, 1, { at: [0, 26, -47], colour: WALL });
-  plaster.box(110, 60, 1, { at: [0, 26, 40], colour: 0x32504a });
+  if (!isOpenBehind) {
+    plaster.box(110, 60, 1, { at: [0, 26, 40], colour: 0x32504a });
+  }
   for (const side of [-1, 1]) {
     plaster.box(1, 60, 100, { at: [side * 39, 26, -5], colour: 0x3b625c });
   }
@@ -906,7 +908,7 @@ function addSphere(kit, scene, clock) {
     float fine = bumps(own * vec3(13.0, 21.0, 13.0) + bend * 13.0);
     float finest = bumps(own * vec3(34.0, 46.0, 34.0) + bend * 22.0);
     float strand = pow(1.0 - abs(fine - 0.5) * 2.0, 9.0) * smoothstep(0.35, 0.75, broad) + pow(1.0 - abs(finest - 0.5) * 2.0, 7.0) * smoothstep(0.4, 0.8, broad) * 0.7;
-    float rim = 1.0 - max(0.0, dot(normalize(facing), normalize(towards)));
+    float rim = max(0.0, 1.0 - max(0.0, dot(normalize(facing), normalize(towards))));
     vec3 colour = vec3(0.001, 0.006, 0.008) + vec3(0.06, 0.2, 0.22) * strand * (0.08 + rim * 1.5) + vec3(0.02, 0.085, 0.095) * pow(rim, 1.6) * (0.5 + broad) + vec3(0.42, 0.86, 0.92) * pow(rim, 7.0) * 1.5;
     colour += vec3(1.0, 0.98, 0.9) * charge * (0.12 + pow(rim, 1.6) * 1.6 + strand * 0.9);
     result = vec4(pow(colour, vec3(0.62)), 1.0);`, { transparent: false, depthWrite: true, blending: THREE.NormalBlending, side: THREE.FrontSide }));
@@ -931,8 +933,9 @@ function addSphere(kit, scene, clock) {
 }
 
 // Builds the whole hall into the scene, awaiting rest() between its parts. `clock` is the uniform that holds the seconds. Returns
-// { sphere, blastLight } for the effects to turn up and down.
-export async function buildHall(kit, scene, clock, rest) {
+// { sphere, blastLight } for the effects to turn up and down. Only Explore leaves the wall behind the entrance open: it builds one with
+// a way in (js/explore/rooms/warpriest.js).
+export async function buildHall(kit, scene, clock, rest, isOpenBehind = false) {
   const { THREE } = kit;
   const parts = {
     rock: kit.makeBatch(5), slate: kit.makeBatch(5), flagstone: kit.makeBatch(7), plaster: kit.makeBatch(7), trim: kit.makeBatch(3.4), bone: kit.makeBatch(4), dark: kit.makeBatch(1), lights: kit.makeBatch(1),
@@ -946,7 +949,7 @@ export async function buildHall(kit, scene, clock, rest) {
     () => { addColumns(kit, parts); },
     () => { addTower(kit, parts); },
     () => { addOverhead(kit, parts); },
-    () => { addWalls(kit, parts); },
+    () => { addWalls(kit, parts, isOpenBehind); },
     () => {
       for (const plate of PLATES) {
         addPlate(kit, parts, plate);

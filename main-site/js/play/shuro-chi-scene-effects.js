@@ -64,8 +64,8 @@ export function createEffects(kit, scene, pergola, clock) {
     // Black strands like torn bark, bunched to the left and right: thick where they start, frayed at their ends.
     vec2 torn = p + (vec2(cloudAt(p * 3.1 + 2.0), cloudAt(p * 3.1 + 30.0)) - 0.5) * 0.42;
     float bunch = smoothstep(0.5, 0.74, cloudAt(vec2(sign(p.x) * 4.0 + p.x * 1.5, p.y * 2.3 + 6.0)) + 0.3 * smoothstep(0.24, 0.5, abs(p.x)) - 0.16) * smoothstep(0.2, 0.42, abs(p.x)) * smoothstep(0.86, 0.66, away);
-    float strand = 1.0 - smoothstep(0.0, 0.2 * bunch, abs(cloudAt(vec2(torn.x * 5.2, torn.y * 2.2 + moment * 0.015)) - 0.5));
-    float hair = 1.0 - smoothstep(0.0, 0.07 * bunch, abs(cloudAt(vec2(torn.x * 9.0 + 7.0, torn.y * 6.0)) - 0.5));
+    float strand = 1.0 - smoothstep(0.0, max(0.2 * bunch, 0.00001), abs(cloudAt(vec2(torn.x * 5.2, torn.y * 2.2 + moment * 0.015)) - 0.5));
+    float hair = 1.0 - smoothstep(0.0, max(0.07 * bunch, 0.00001), abs(cloudAt(vec2(torn.x * 9.0 + 7.0, torn.y * 6.0)) - 0.5));
     float black = clamp((strand + hair * 0.8) * step(0.001, bunch), 0.0, 1.0);
     light *= 1.0 - black; shade = mix(shade, 1.0, black);
     result = vec4(light * smoothstep(1.0, 0.8, length(p)), shade) * amount;`, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor }), 1);
@@ -147,7 +147,7 @@ export function createEffects(kit, scene, pergola, clock) {
   const shield = addGlow(pergola, new THREE.SphereGeometry(1, shieldSides, shieldSides / 2), kit.glowMaterial(shieldUniforms, "uniform float moment; uniform float amount; uniform float hit;" + NOISE, `
     float facingYou = abs(dot(normalize(facing), normalize(towards)));
     // Fades out again at its very edge, so that it never draws a circle round her.
-    float edge = pow(1.0 - facingYou, 1.6) * smoothstep(0.0, 0.45, facingYou);
+    float edge = pow(max(1.0 - facingYou, 0.0), 1.6) * smoothstep(0.0, 0.45, facingYou);
     float run = cloudAt(vec2(sin(place.x * 6.2832) * 3.0, place.y * 7.0 - moment * 0.25) + cos(place.x * 6.2832) * 2.0);
     float vein = (1.0 - smoothstep(0.0, 0.03, abs(run - 0.5))) * smoothstep(0.4, 0.75, cloudAt(vec2(place.x * 9.0, place.y * 4.0 + moment * 0.2)));
     vec3 tint = mix(vec3(0.5, 0.9, 0.8), vec3(1.0, 0.72, 0.5), smoothstep(0.55, 0.8, run));
@@ -160,11 +160,12 @@ export function createEffects(kit, scene, pergola, clock) {
     vec2 p = (place - 0.5) * 2.0; float away = length(p); float angle = atan(p.y, p.x);
     float rays = pow(bumpAt(vec2(angle * 5.0, moment * 0.7)), 3.0) + pow(bumpAt(vec2(angle * 11.0 + 4.0, -moment)), 4.0);
     float heart = exp(-away * (16.0 - amount * 9.0)) * 1.8;
-    float ring = exp(-pow((away - 0.6 + fract(moment * 0.9) * 0.5) / 0.03, 2.0)) * smoothstep(0.0, 0.5, fract(moment * 0.9));
+    float fromRing = (away - 0.6 + fract(moment * 0.9) * 0.5) / 0.03;
+    float ring = exp(-fromRing * fromRing) * smoothstep(0.0, 0.5, fract(moment * 0.9));
     result = vec4((vec3(0.85, 1.0, 0.98) * heart + vec3(0.4, 0.85, 0.85) * rays * exp(-away * 3.4) * 1.3 + vec3(1.0, 0.5, 0.25) * ring * 0.4) * amount * smoothstep(1.0, 0.7, away), 1.0);`, { depthTest: false }), 8);
   const marker = addGlow(pergola, new THREE.PlaneGeometry(1.7, 1.7), kit.glowMaterial(riftUniforms, "uniform float moment; uniform float amount;", `
     vec2 p = abs((place - 0.5) * 2.0); float along = (p.x + p.y) * 0.7071; float off = abs(p.x - p.y) * 0.7071;
-    float spike = smoothstep(0.09 * smoothstep(0.92, 0.2, along), 0.0, off) * smoothstep(0.1, 0.2, along) * smoothstep(0.95, 0.85, along);
+    float spike = smoothstep(max(0.09 * smoothstep(0.92, 0.2, along), 0.00001), 0.0, off) * smoothstep(0.1, 0.2, along) * smoothstep(0.95, 0.85, along);
     result = vec4((vec3(1.0, 0.3, 0.12) * spike * 1.5 + vec3(0.8, 0.2, 0.06) * exp(-length(p) * 4.0) * 0.3) * amount * (0.8 + 0.2 * sin(moment * 3.0)), 1.0);`, {}), 7);
 
   /* The three crystals on their pillars of light, and the beams between Guardians. */
@@ -371,7 +372,8 @@ export function createEffects(kit, scene, pergola, clock) {
   const slamUniforms = { moment: clock, amount: { value: 0 } };
   const slam = addGlow(scene, new THREE.PlaneGeometry(1, 1), kit.glowMaterial(slamUniforms, "uniform float moment; uniform float amount;", `
     float away = length(place - 0.5) * 2.0;
-    float ring = exp(-pow((away - 0.86) / 0.035, 2.0)) + exp(-pow((away - amount * 0.86) / 0.05, 2.0)) * 0.8;
+    float fromRim = (away - 0.86) / 0.035; float fromWave = (away - amount * 0.86) / 0.05;
+    float ring = exp(-fromRim * fromRim) + exp(-fromWave * fromWave) * 0.8;
     result = vec4((vec3(1.0, 0.45, 0.25) * ring + vec3(0.6, 0.16, 0.08) * smoothstep(0.9, 0.2, away) * 0.35) * step(0.001, amount), 1.0);`, {}), 4);
   slam.rotation.x = -Math.PI / 2;
   slam.scale.setScalar(6.5);

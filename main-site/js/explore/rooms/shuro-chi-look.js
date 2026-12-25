@@ -341,7 +341,7 @@ ${LIGHT}
     } else if (kind > 15.5) {
       // A ball of darkness: only its rim shines, pale green.
       colour = vec3(0.0);
-      glow = vec3(0.004, 0.006, 0.007) + vec3(0.30, 0.52, 0.40) * pow(1.0 - abs(dot(face, toEye)), 3.0);
+      glow = vec3(0.004, 0.006, 0.007) + vec3(0.30, 0.52, 0.40) * pow(1.0 - min(abs(dot(face, toEye)), 1.0), 3.0);
       open = 0.0;
     } else if (kind > 14.5) {
       vec3 grain = stoneAt(vPoint * 0.4, share);
@@ -392,7 +392,7 @@ ${LIGHT}
     vec3 shown = colour * (warm * toward * lit + above * open) + glow;
     if (shine > 0.0) {
       vec3 mirrored = reflect(-toEye, face);
-      float edge = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(face, toEye)), 5.0);
+      float edge = 0.05 + 0.95 * pow(1.0 - clamp(dot(face, toEye), 0.0, 1.0), 5.0);
       shown += shine * edge * open * skyAt(normalize(vec3(mirrored.x, abs(mirrored.y), mirrored.z)));
       shown += shine * lit * vec3(1.0, 0.80, 0.50) * 3.4 * pow(max(0.0, dot(mirrored, SUN_WAY)), 48.0);
     }

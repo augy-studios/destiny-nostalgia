@@ -283,7 +283,7 @@ export const AIR_GLSL = [
   "  float down = max(0.0, cameraPosition.y - spot.y) / max(1.0, depth);",
   "  float high = max(0.0, cameraPosition.y - 8.0);",
   "  float thick = 2.1 * (1.0 - 0.55 * smoothstep(0.0, 60.0, high)) * mix(1.0, 0.42, smoothstep(20.0, 80.0, spot.y));",
-  "  float air = 1.0 - exp(-thick * pow(depth * min(density, 0.0042), 1.15));",
+  "  float air = 1.0 - exp(-thick * pow(max(depth, 0.0) * min(density, 0.0042), 1.15));",
   "  return air * (1.0 - 0.3 * smoothstep(0.2, 0.7, down));",
   "}",
   // Teal over the bay, paler far out.
@@ -327,7 +327,7 @@ const BUMP = [
   "  vec3 otherSide = cross(normal, alongX);",
   "  float area = dot(alongX, oneSide);",
   "  vec3 slope = sign(area) * (clamp(dFdx(raised), -0.12, 0.12) * oneSide + clamp(dFdy(raised), -0.12, 0.12) * otherSide);",
-  "  normal = normalize(abs(area) * normal - relief * slope);",
+  "  normal = normalize(max(abs(area), 0.000000000001) * normal - relief * slope);",
   "}",
 ].join("\n");
 

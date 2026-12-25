@@ -63,7 +63,7 @@ if (crumble > 0.0) {
   if (grit < crumble) { discard; }
   crumbleEdge = 1.0 - smoothstep(0.0, 0.09, grit - crumble);
 }
-float edge = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.2);
+float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normal)), 0.0), 2.2);
 if (ink > 0.0) {
   // The Taken: a hole in the shape of a body, with pale light that boils along its edges and limbs.
   // It gathers in the hands and feet; the rest stays nearly black and takes no shine.

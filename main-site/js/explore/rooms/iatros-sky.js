@@ -34,7 +34,8 @@ const SKY_CODE = `
       float cloud = textureLod(uSmoke, spot * vec2(1.0, 1.3) + bend * 0.3, 1.0).r;
       float wisps = textureLod(uSmoke, spot * vec2(2.0, 5.0) + bend * 0.5, 1.0).g;
       sky *= mix(1.0, 0.45 + cloud * 1.15, cloudShare);
-      float low = exp(-pow((up - 0.05) * 7.0, 2.0));
+      float fromLow = (up - 0.05) * 7.0;
+      float low = exp(-fromLow * fromLow);
       sky += vec3(0.05, 0.042, 0.03) * smoothstep(0.4, 0.9, wisps) * low * cloudShare * (1.0 - away * 0.85);
     }
     return sky;
@@ -192,7 +193,7 @@ const LAND_FRAGMENT = `
     vec3 crossX = cross(normal, alongX);
     float size = dot(alongX, crossY);
     slope *= 1.0 / (1.0 + far * 0.01);
-    normal = normalize(abs(size) * normal - sign(size) * (slope.x * crossY + slope.y * crossX));
+    normal = normalize(max(abs(size), 0.000000000001) * normal - sign(size) * (slope.x * crossY + slope.y * crossX));
 
     vec4 cloud = lay(uSmoke, spot / 160.0, share);
     #ifdef BY_UV
@@ -223,7 +224,7 @@ const LAND_FRAGMENT = `
     light += vec3(0.1, 0.1, 0.095) * max(0.35 - normal.y, 0.0);
     vec3 lit = colour * light * (1.0 - metal * 0.55);
     vec3 mirrored = reflect(-toEye, normal);
-    float edge = pow(1.0 - max(dot(normal, toEye), 0.0), 4.0);
+    float edge = pow(1.0 - clamp(dot(normal, toEye), 0.0, 1.0), 4.0);
     vec3 tone = mix(vec3(0.04), vTint.rgb * 1.5 + 0.03, metal);
     lit += (tone + edge * 0.35 * metal) * (skyAt(mirrored, 0.0) * 1.6 * (0.25 + metal) + vec3(3.4, 3.2, 2.7) * pow(max(dot(mirrored, SUN_WAY), 0.0), mix(9.0, 34.0, metal)) * sunlit * (0.12 + metal * 0.5));
     if (vTint.a < 0.0) {

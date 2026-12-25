@@ -559,8 +559,8 @@ export const HAZE_CODE = `
   vec3 hazeTint(vec3 way) {
     float ahead = max(-way.z, 0.03);
     float across = cameraPosition.x + way.x / ahead * (cameraPosition.z + 29.0) - 1.5;
-    float shaft = exp(-pow(across / 8.5, 2.0)) * smoothstep(0.03, 0.4, -way.z);
-    float wide = exp(-pow(across / 30.0, 2.0)) * smoothstep(-0.1, 0.5, -way.z);
+    float shaft = exp(-across * across / (8.5 * 8.5)) * smoothstep(0.03, 0.4, -way.z);
+    float wide = exp(-across * across / (30.0 * 30.0)) * smoothstep(-0.1, 0.5, -way.z);
     float height = mix(0.3, 1.0, smoothstep(-0.42, 0.1, way.y)) * mix(1.0, 1.25, smoothstep(0.1, 0.6, way.y) * shaft);
     return fogColour * (0.19 + 0.35 * wide + 0.7 * shaft) * height * (1.0 + swell * (0.35 + shaft * 0.7));
   }
@@ -610,7 +610,7 @@ const WATER_CODE = `
     float glint = smoothstep(0.08, 0.62, facing) * (0.25 + second.b * 1.1);
     glint += pow(second.b, 4.0) * smoothstep(-0.1, 0.4, facing) * 0.5;
     float patches = 0.35 + broad.b * 1.1;
-    float middle = exp(-pow(spot.x / 6.4, 2.0)) * smoothstep(-6.0, 13.0, spot.y) * smoothstep(48.0, 22.0, spot.y);
+    float middle = exp(-spot.x * spot.x / (6.4 * 6.4)) * smoothstep(-6.0, 13.0, spot.y) * smoothstep(48.0, 22.0, spot.y);
     vec3 deep = vec3(0.012, 0.045, 0.055) + vec3(0.05, 0.115, 0.13) * middle;
     vec3 silver = vec3(0.36, 0.48, 0.52) * (0.22 + 1.5 * middle * middle);
     return deep + silver * glint * patches;
@@ -741,7 +741,7 @@ function makeWetFloor(THREE, uniforms, slabMap) {
           float near = (${TERRACE_FRONT.toFixed(1)} - world.z) / bounce.z;
           vec3 wall = world + bounce * near;
           float isWall = step(0.0, near) * smoothstep(4.5, 4.2, abs(wall.x)) * smoothstep(${TERRACE_HEIGHT.toFixed(1)}, ${TERRACE_HEIGHT.toFixed(1)} - 0.3, wall.y);
-          mirrored = mix(mirrored, vec3(0.62, 0.82, 0.88) * (0.3 + 0.5 * exp(-pow(wall.x / 2.6, 2.0))), isWall);
+          mirrored = mix(mirrored, vec3(0.62, 0.82, 0.88) * (0.3 + 0.5 * exp(-wall.x * wall.x / (2.6 * 2.6))), isWall);
         }
         for (int index = 0; index < 15; index += 1) {
           vec3 offset = planetSpots[index].xyz - world;
@@ -751,7 +751,7 @@ function makeWetFloor(THREE, uniforms, slabMap) {
           float cover = smoothstep(radius * 1.05, radius * 0.8, miss) * step(0.0, along);
           mirrored = mix(mirrored, planetTints[index] * 0.42 + mirrored * 0.2, cover);
         }
-        float glance = pow(1.0 - max(dot(-inward, normal), 0.0), 3.2);
+        float glance = pow(1.0 - clamp(dot(-inward, normal), 0.0, 1.0), 3.2);
         float shine = mix(0.12, 0.98, glance) * mix(0.3, 1.0, puddle);
         vec3 colour = stone * vec3(0.045, 0.07, 0.08) * mix(1.7, 0.5, puddle) * mix(1.0, 0.6 + ownTone * 0.8, isWalkway) + mirrored * shine;
         // The dry ridges catch thin broken lines of light.

@@ -288,7 +288,7 @@ export const SURFACE_FRAGMENT = `
       float hit = max(dot(normal, normalize(way + eye)), 0.0);
       sheen += glintColour[index] * (pow(hit, 90.0) * 0.8 + pow(hit, 18.0) * 0.14);
     }
-    float edge = pow(1.0 - max(dot(normal, eye), 0.0), 4.0);
+    float edge = pow(max(1.0 - max(dot(normal, eye), 0.0), 0.0), 4.0);
     sheen = sheen * rough * clamp(body * 2.2, 0.0, 1.0) + light * edge * 0.3 * rough;
     vec3 colour = base * light + painted.rgb * vGlow + sheen;
     vec4 haze = hazeTo(vPlace);
@@ -338,7 +338,7 @@ export const SPARK_FRAGMENT = `
     float facing = dot(normal, eye);
     // Only the near side of the glass is drawn.
     if (facing < 0.0) { discard; }
-    float rim = pow(1.0 - facing, 2.4);
+    float rim = pow(max(1.0 - facing, 0.0), 2.4);
     float soft = noise(vec2(vUv.x * 3.0 + vUv.y * 1.6, vUv.y * 0.7 - time * 0.05));
     vec3 colour;
     float cover;

@@ -572,7 +572,7 @@ function addMindStrands(THREE, context, lights) {
     "    float reach = 0.25 + 0.75 * lightHash(vec2(line, 5.0));",
     "    float down = strandSpot.y * 0.5 + 0.5;",
     "    float comb = step(0.35, lightHash(vec2(line, 1.0))) * (1.0 - smoothstep(reach * 0.5, reach, down));",
-    "    colour = vec3(0.6, 0.74, 1.0) * comb * (0.05 + 0.9 * pow(strandLook.z, 5.0));",
+    "    colour = vec3(0.6, 0.74, 1.0) * comb * (0.05 + 0.9 * pow(max(0.0, strandLook.z), 5.0));",
     "  } else {",
     "    float core = 1.0 - smoothstep(0.07, 0.24, away);",
     "    float halo = pow(max(0.0, 1.0 - away), 2.6);",

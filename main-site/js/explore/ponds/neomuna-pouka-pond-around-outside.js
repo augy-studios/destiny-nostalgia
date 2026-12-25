@@ -508,7 +508,8 @@ const SKY_FRAGMENT = `
     // Pale lavender at the horizon, with a thin bright line over the sea of haze.
     float low = exp(-up * 6.5);
     colour = mix(colour, vec3(0.38, 0.41, 0.58), low * 0.9);
-    colour += vec3(0.20, 0.17, 0.18) * exp(-pow((up - 0.09) * 26.0, 2.0)) * (0.4 + 0.6 * bend.x);
+    float fromBand = (up - 0.09) * 26.0;
+    colour += vec3(0.20, 0.17, 0.18) * exp(-fromBand * fromBand) * (0.4 + 0.6 * bend.x);
     if (way.y < 0.0) {
       colour = mix(vec3(0.32, 0.345, 0.515), vec3(0.22, 0.25, 0.44), smoothstep(0.0, -0.4, way.y));
     }
