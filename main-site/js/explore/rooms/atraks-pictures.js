@@ -1,0 +1,827 @@
+// Explore: the sheet with everything that is drawn or written on the walls,
+// floors and screens of Clarity Control and the Morning Star, painted here with
+// our own pens: line murals, emblems, circuit diagrams and bright screens. Also a
+// small cloth of grain that gives every surface its dirt and scratches.
+//
+// Marks have a clear ground and take the colour they are drawn in.
+
+const SHEET = 2048;
+const FULL_TURN = Math.PI * 2;
+
+// Where each picture is on the sheet: [left, top, width, height] in pixels.
+const PLACES = {
+  bodies: [0, 0, 1024, 192],
+  tables: [1024, 0, 512, 192],
+  circuits: [1536, 0, 512, 384],
+  consoleOne: [0, 192, 256, 192],
+  consoleTwo: [256, 192, 256, 192],
+  consoleThree: [512, 192, 256, 192],
+  podPanel: [768, 192, 128, 192],
+  orangeScreen: [896, 192, 256, 192],
+  cabinet: [1152, 192, 384, 192],
+  hallMural: [0, 384, 640, 640],
+  dialMural: [640, 384, 768, 512],
+  yellowMural: [1408, 384, 640, 512],
+  planetMural: [0, 1024, 640, 448],
+  skullMural: [640, 896, 448, 576],
+  floorEmblem: [1088, 896, 512, 512],
+  yellowEmblem: [1600, 896, 448, 512],
+  logo: [1088, 1408, 256, 192],
+  arrowSign: [1344, 1408, 512, 128],
+  barrier: [0, 1472, 1024, 256],
+  seated: [1024, 1600, 384, 256],
+  letters: [1344, 1536, 512, 64],
+  doorMural: [1408, 1600, 448, 256],
+  floorSweep: [0, 1728, 640, 320],
+  stripes: [640, 1728, 256, 320],
+  dial: [896, 1856, 192, 192],
+  tank: [1088, 1856, 192, 192],
+  hatch: [1280, 1856, 192, 192],
+  star: [1472, 1856, 192, 192],
+  warning: [1664, 1856, 384, 96],
+};
+
+// The same places as shares of the sheet, a hair inside their edges.
+export const REGIONS = {};
+for (const [name, [left, top, width, height]] of Object.entries(PLACES)) {
+  REGIONS[name] = { left: (left + 1) / SHEET, right: (left + width - 1) / SHEET, top: 1 - (top + 1) / SHEET, bottom: 1 - (top + height - 1) / SHEET };
+}
+
+// Numbers that look random but come out the same every time.
+function createChance(seed) {
+  let state = seed;
+  return function next() {
+    state = (state * 1664525 + 1013904223) % 4294967296;
+    return state / 4294967296;
+  };
+}
+
+// Strokes one line through `points`.
+function line(pen, points) {
+  pen.beginPath();
+  points.forEach(([x, y], index) => {
+    if (index === 0) {
+      pen.moveTo(x, y);
+    } else {
+      pen.lineTo(x, y);
+    }
+  });
+  pen.stroke();
+}
+
+function ring(pen, x, y, radius, from = 0, to = FULL_TURN) {
+  pen.beginPath();
+  pen.arc(x, y, radius, from, to);
+  pen.stroke();
+}
+
+function disc(pen, x, y, radius) {
+  pen.beginPath();
+  pen.arc(x, y, radius, 0, FULL_TURN);
+  pen.fill();
+}
+
+// A star with four long points.
+function star(pen, x, y, size) {
+  pen.beginPath();
+  pen.moveTo(x, y - size);
+  pen.quadraticCurveTo(x, y, x + size, y);
+  pen.quadraticCurveTo(x, y, x, y + size);
+  pen.quadraticCurveTo(x, y, x - size, y);
+  pen.quadraticCurveTo(x, y, x, y - size);
+  pen.fill();
+}
+
+// Small blocks in a row that look like writing nobody can read.
+function writing(pen, x, y, width, height, chance) {
+  let at = x;
+  while (at < x + width) {
+    const wide = height * (0.3 + chance() * 0.7);
+    if (chance() > 0.14) {
+      const part = chance();
+      pen.fillRect(at, y, wide * 0.24, height);
+      if (part > 0.3) {
+        pen.fillRect(at, y, wide * 0.8, height * 0.24);
+      }
+      if (part < 0.7) {
+        pen.fillRect(at, y + height * 0.76, wide * 0.8, height * 0.24);
+      }
+      if (part > 0.5) {
+        pen.fillRect(at + wide * 0.56, y + height * 0.4, wide * 0.24, height * 0.6);
+      }
+    }
+    at += wide;
+  }
+}
+
+// Bands that run side by side round corners, as on every mural here. `turns` is a
+// path; `count` bands lie `gap` apart.
+function bands(pen, turns, count, gap) {
+  pen.lineJoin = "round";
+  for (let index = 0; index < count; index += 1) {
+    const aside = (index - (count - 1) / 2) * gap;
+    const points = turns.map(([x, y], place) => {
+      const before = turns[Math.max(place - 1, 0)];
+      const after = turns[Math.min(place + 1, turns.length - 1)];
+      const inWay = [x - before[0], y - before[1]];
+      const outWay = [after[0] - x, after[1] - y];
+      const inLong = Math.max(Math.hypot(inWay[0], inWay[1]), 0.001);
+      const outLong = Math.max(Math.hypot(outWay[0], outWay[1]), 0.001);
+      let across = [-(inWay[1] / inLong + outWay[1] / outLong), inWay[0] / inLong + outWay[0] / outLong];
+      const long = Math.max(Math.hypot(across[0], across[1]), 0.5);
+      across = across.map((value) => { return (value / long) * Math.min(2 / long, 1.42); });
+      return [x + across[0] * aside, y + across[1] * aside];
+    });
+    line(pen, points);
+  }
+}
+
+// Two linked rings with a bar: the company's sign.
+function company(pen, x, y, size) {
+  pen.lineWidth = size * 0.2;
+  ring(pen, x - size * 0.4, y, size * 0.34, 0.7, FULL_TURN - 0.7);
+  ring(pen, x + size * 0.4, y, size * 0.34);
+  line(pen, [[x - size * 0.16, y], [x + size * 0.1, y]]);
+  line(pen, [[x + size * 0.06, y - size * 0.62], [x + size * 0.06, y + size * 0.34]]);
+}
+
+// A person seen from the front, about `tall` high, in soft light.
+function body(pen, x, y, tall, isAside) {
+  const unit = tall / 8;
+  let wide = 1;
+  if (isAside) {
+    wide = 0.62;
+  }
+  pen.lineCap = "round";
+  function limb(points, thick) {
+    pen.lineWidth = unit * thick;
+    line(pen, points.map(([across, down]) => { return [x + across * unit * wide, y + down * unit]; }));
+  }
+  disc(pen, x, y + unit * 0.5, unit * 0.46);
+  limb([[0, 0.8], [0, 1.5]], 0.42);
+  limb([[-0.75, 1.7], [0.75, 1.7]], 0.56);
+  limb([[0, 1.9], [0, 2.5]], 1.4);
+  limb([[0, 2.6], [0, 3.6]], 0.95);
+  for (const side of [-1, 1]) {
+    limb([[side * 1, 1.75], [side * 1.3, 2.9]], 0.46);
+    limb([[side * 1.32, 3], [side * 1.55, 4.1]], 0.32);
+    limb([[side * 0.42, 3.8], [side * 0.55, 5.4]], 0.62);
+    limb([[side * 0.56, 5.8], [side * 0.6, 7.3]], 0.42);
+    limb([[side * 0.62, 7.5], [side * 0.8, 7.6]], 0.26);
+  }
+  // Thin dark lines where the muscles meet.
+  pen.save();
+  pen.strokeStyle = "#39433f";
+  limb([[0, 1.5], [0, 3.8]], 0.08);
+  for (const down of [2.35, 2.75, 3.15]) {
+    limb([[-0.5, down], [0, down + 0.1], [0.5, down]], 0.07);
+  }
+  for (const side of [-1, 1]) {
+    limb([[side * 0.42, 4], [side * 0.56, 7]], 0.07);
+    limb([[side * 0.2, 5.6], [side * 0.9, 5.6]], 0.1);
+  }
+  pen.restore();
+}
+
+// Lines and small marks like a wiring plan.
+function wiring(pen, x, y, width, height, chance, columns = 4) {
+  pen.lineWidth = 1.6;
+  pen.strokeRect(x, y, width, height);
+  const step = width / columns;
+  for (let column = 0; column < columns; column += 1) {
+    const left = x + column * step + step * 0.16;
+    pen.strokeRect(left, y + 8, step * 0.68, height - 16);
+    let down = y + 16;
+    while (down < y + height - 18) {
+      const long = step * (0.2 + chance() * 0.42);
+      if (chance() > 0.45) {
+        line(pen, [[left + 4, down], [left + long, down], [left + long, down + 7]]);
+      } else {
+        pen.fillRect(left + 4 + chance() * step * 0.3, down, 5, 4);
+      }
+      down += 7 + chance() * 6;
+    }
+  }
+}
+
+// Rows of small letters in a frame.
+function table(pen, x, y, width, height, chance) {
+  pen.lineWidth = 1.6;
+  pen.strokeRect(x, y, width, height);
+  for (let down = y + 8; down < y + height - 8; down += 9) {
+    let along = x + 7;
+    while (along < x + width - 16) {
+      const long = 4 + chance() * 12;
+      if (chance() > 0.25) {
+        pen.fillRect(along, down, long, 4);
+      }
+      along += long + 4;
+    }
+  }
+}
+
+// A shape with round corners, filled.
+function slab(pen, x, y, width, height, corner) {
+  pen.beginPath();
+  pen.roundRect(x, y, width, height, corner);
+  pen.fill();
+}
+
+// Runs `draw` so that it takes colour away instead of adding it.
+function cutOut(pen, draw) {
+  pen.save();
+  pen.globalCompositeOperation = "destination-out";
+  pen.lineCap = "round";
+  pen.lineJoin = "round";
+  draw();
+  pen.restore();
+}
+
+// What each place on the sheet shows. Each draws from 0, 0 to width, height.
+const PAINTERS = {
+  bodies(pen, width, height, chance) {
+    pen.fillStyle = "#1f2524";
+    pen.fillRect(0, 0, width, height);
+    pen.strokeStyle = "#7f9591";
+    pen.fillStyle = "#7f9591";
+    wiring(pen, 24, 18, 130, 156, chance);
+    wiring(pen, 700, 18, 140, 156, chance);
+    wiring(pen, 862, 18, 140, 156, chance);
+    pen.fillStyle = "#b4c4c0";
+    pen.strokeStyle = "#b4c4c0";
+    for (const [x, isAside] of [[222, true], [282, false], [372, true], [432, false]]) {
+      body(pen, x, 26, 138, isAside);
+    }
+    pen.globalAlpha = 0.6;
+    writing(pen, 196, 172, 110, 8, chance);
+    writing(pen, 350, 172, 110, 8, chance);
+    pen.globalAlpha = 1;
+    pen.fillStyle = "#8fa09a";
+    pen.fillRect(506, 22, 176, 76);
+    pen.fillStyle = "#28302e";
+    pen.strokeStyle = "#28302e";
+    table(pen, 512, 28, 164, 64, chance);
+    pen.fillStyle = "#cfdcd6";
+    pen.strokeStyle = "#cfdcd6";
+    table(pen, 506, 108, 82, 64, chance);
+    table(pen, 598, 108, 84, 64, chance);
+  },
+  tables(pen, width, height, chance) {
+    pen.fillStyle = "#1c2221";
+    pen.fillRect(0, 0, width, height);
+    pen.fillStyle = "#c8d8d2";
+    pen.strokeStyle = "#c8d8d2";
+    table(pen, 16, 14, 230, 80, chance);
+    table(pen, 16, 104, 110, 74, chance);
+    table(pen, 136, 104, 110, 74, chance);
+    wiring(pen, 266, 14, 230, 164, chance, 5);
+  },
+  circuits(pen, width, height, chance) {
+    pen.fillStyle = "#101314";
+    pen.fillRect(0, 0, width, height);
+    pen.strokeStyle = "#8b9591";
+    pen.fillStyle = "#a9b3ae";
+    wiring(pen, 14, 14, width - 28, height * 0.56, chance, 7);
+    wiring(pen, 14, height * 0.62, width * 0.44, height * 0.34, chance, 3);
+    wiring(pen, width * 0.52, height * 0.62, width * 0.44, height * 0.34, chance, 3);
+  },
+  consoleOne(pen, width, height, chance) {
+    pen.fillStyle = "#4b4f4a";
+    pen.fillRect(0, 0, width, height);
+    pen.fillStyle = "#1a1c1b";
+    pen.fillRect(14, 14, 146, 164);
+    pen.fillRect(172, 14, 70, 78);
+    pen.fillStyle = "#d9d6c8";
+    pen.strokeStyle = "#d9d6c8";
+    table(pen, 20, 20, 134, 152, chance);
+    pen.fillStyle = "#c9c3ac";
+    pen.fillRect(172, 104, 70, 74);
+    pen.fillStyle = "#2a2926";
+    writing(pen, 178, 112, 56, 10, chance);
+    writing(pen, 178, 130, 56, 10, chance);
+    writing(pen, 178, 148, 56, 10, chance);
+  },
+  consoleTwo(pen, width, height, chance) {
+    pen.fillStyle = "#3c423f";
+    pen.fillRect(0, 0, width, height);
+    pen.fillStyle = "#101312";
+    pen.fillRect(12, 12, 232, 118);
+    pen.strokeStyle = "#cfd6cb";
+    pen.fillStyle = "#cfd6cb";
+    wiring(pen, 20, 20, 216, 102, chance, 6);
+    for (let column = 0; column < 7; column += 1) {
+      pen.fillRect(16 + column * 33, 144, 24, 32);
+    }
+  },
+  consoleThree(pen, width, height, chance) {
+    pen.fillStyle = "#191c1c";
+    pen.fillRect(0, 0, width, height);
+    pen.strokeStyle = "#dfe3d6";
+    pen.fillStyle = "#dfe3d6";
+    pen.lineWidth = 3;
+    ring(pen, 78, 92, 52);
+    ring(pen, 78, 92, 30);
+    line(pen, [[78, 30], [78, 154]]);
+    line(pen, [[16, 92], [140, 92]]);
+    table(pen, 156, 20, 84, 152, chance);
+  },
+  podPanel(pen, width, height) {
+    pen.fillStyle = "#11141c";
+    pen.fillRect(0, 0, width, height);
+    pen.fillStyle = "#c9d8ff";
+    pen.fillRect(16, 12, 96, 10);
+    pen.fillStyle = "#5d7ff0";
+    disc(pen, 64, 96, 40);
+    pen.fillStyle = "#11141c";
+    disc(pen, 64, 96, 30);
+    pen.fillStyle = "#e4ebff";
+    for (const x of [48, 58, 68, 78]) {
+      pen.fillRect(x, 80, 5, 32);
+    }
+    pen.fillStyle = "#5d7ff0";
+    pen.fillRect(20, 154, 88, 8);
+    pen.fillRect(20, 168, 60, 8);
+  },
+  orangeScreen(pen, width, height, chance) {
+    pen.fillStyle = "#6a3410";
+    pen.fillRect(0, 0, width, height);
+    pen.fillStyle = "#ffd58a";
+    pen.strokeStyle = "#ffd58a";
+    table(pen, 10, 10, 150, 172, chance);
+    pen.fillRect(172, 10, 72, 90);
+    table(pen, 172, 110, 72, 72, chance);
+  },
+  cabinet(pen, width, height, chance) {
+    pen.fillStyle = "#15181a";
+    pen.fillRect(0, 0, width, height);
+    for (let row = 0; row < 8; row += 1) {
+      for (let column = 0; column < 12; column += 1) {
+        const level = 60 + chance() * 150;
+        if (chance() > 0.25) {
+          pen.fillStyle = `rgb(${level}, ${level * 0.95}, ${level * 0.8})`;
+          pen.fillRect(10 + column * 31, 10 + row * 22, 6 + chance() * 20, 3 + chance() * 9);
+        }
+      }
+    }
+  },
+  hallMural(pen, width, height, chance) {
+    // Broad brown fields with clear channels between them, as on a plan.
+    slab(pen, 0, 330, 470, 330, 40);
+    slab(pen, 150, 120, 330, 330, 40);
+    slab(pen, 60, -40, 360, 230, 36);
+    star(pen, 566, 120, 118);
+    pen.lineWidth = 17;
+    line(pen, [[400, 160], [500, 134]]);
+    for (const y of [270, 294, 318]) {
+      pen.lineWidth = 11;
+      line(pen, [[0, y], [80, y], [120, y - 34]]);
+    }
+    cutOut(pen, () => {
+      pen.lineWidth = 15;
+      const vessel = [[250, 90], [300, 90], [332, 140], [332, 300], [290, 350], [260, 350], [218, 300], [218, 140], [250, 90]];
+      line(pen, vessel);
+      line(pen, [[275, 90], [275, -10]]);
+      line(pen, [[275, 350], [275, 560], [248, 600], [302, 600], [275, 560]]);
+      line(pen, [[332, 190], [490, 190]]);
+      line(pen, [[218, 200], [60, 200]]);
+      line(pen, [[218, 340], [130, 340], [90, 390], [90, 640]]);
+      line(pen, [[332, 330], [480, 330]]);
+      line(pen, [[360, 330], [360, 480], [480, 480]]);
+      for (const x of [30, 58]) {
+        line(pen, [[x, 480], [x, 640]]);
+      }
+      for (let row = 0; row < 7; row += 1) {
+        pen.fillRect(404, 226 + row * 13, 18 + chance() * 20, 8);
+        pen.fillRect(404, 366 + row * 13, 18 + chance() * 20, 8);
+        pen.fillRect(306, 420 + row * 13, 14 + chance() * 18, 8);
+      }
+    });
+  },
+  dialMural(pen, width, height, chance) {
+    // A great dial, and beside it thick bands that fold like the ways of a maze.
+    slab(pen, 250, 34, 510, 420, 90);
+    slab(pen, 120, 460, 330, 60, 20);
+    slab(pen, 470, 460, 290, 60, 20);
+    cutOut(pen, () => {
+      disc(pen, 190, 230, 206);
+    });
+    pen.lineWidth = 7;
+    for (let tick = 0; tick < 70; tick += 1) {
+      const angle = -1.1 + (tick / 70) * 3.6;
+      line(pen, [[190 + Math.cos(angle) * 164, 230 + Math.sin(angle) * 164], [190 + Math.cos(angle) * 194, 230 + Math.sin(angle) * 194]]);
+    }
+    pen.lineWidth = 9;
+    ring(pen, 190, 230, 138);
+    disc(pen, 190, 230, 104);
+    cutOut(pen, () => {
+      pen.lineWidth = 6;
+      ring(pen, 190, 230, 84);
+      ring(pen, 190, 230, 58, 0.4, 2.6);
+      ring(pen, 190, 230, 58, 3.4, 5.6);
+      pen.lineWidth = 11;
+      line(pen, [[390, 34], [390, 150], [470, 150], [470, 454]]);
+      line(pen, [[470, 100], [470, 150]]);
+      line(pen, [[470, 260], [640, 260]]);
+      for (const x of [512, 554, 596]) {
+        line(pen, [[x, 130], [x, 222]]);
+        line(pen, [[x, 300], [x, 392]]);
+      }
+      line(pen, [[470, 100], [640, 100], [640, 420], [470, 420]]);
+      line(pen, [[640, 160], [700, 160], [724, 190], [724, 300], [700, 330], [640, 330]]);
+      line(pen, [[640, 214], [684, 214], [684, 276], [640, 276]]);
+      line(pen, [[400, 210], [430, 210], [430, 320], [370, 320]]);
+      line(pen, [[380, 390], [470, 390]]);
+      for (const x of [388, 412, 436]) {
+        disc(pen, x, 420, 8);
+      }
+      for (let index = 0; index < 9; index += 1) {
+        pen.lineWidth = 4;
+        line(pen, [[400 + index * 17, 34], [430 + index * 17, 92]]);
+      }
+      writing(pen, 150, 482, 130, 13, chance);
+      writing(pen, 500, 482, 90, 13, chance);
+    });
+  },
+  yellowMural(pen, width, height, chance) {
+    // Rounded fields in the corner, and from them arms that branch to a dial.
+    slab(pen, 0, 60, 26, 300, 8);
+    slab(pen, 38, 40, 26, 300, 8);
+    slab(pen, 76, 20, 26, 320, 8);
+    disc(pen, 92, 410, 84);
+    slab(pen, 190, 400, 74, 104, 12);
+    slab(pen, 276, 320, 116, 72, 14);
+    slab(pen, 190, 250, 200, 58, 20);
+    slab(pen, 190, 320, 74, 68, 14);
+    slab(pen, 276, 404, 116, 100, 12);
+    slab(pen, 120, 200, 96, 92, 40);
+    pen.lineCap = "round";
+    pen.lineWidth = 20;
+    line(pen, [[240, 214], [470, 214]]);
+    line(pen, [[250, 190], [370, 94], [430, 40]]);
+    line(pen, [[290, 190], [400, 108], [470, 108]]);
+    line(pen, [[420, 190], [520, 96], [520, 50]]);
+    line(pen, [[520, 96], [556, 60]]);
+    line(pen, [[424, 262], [500, 262]]);
+    line(pen, [[424, 300], [470, 300]]);
+    line(pen, [[424, 420], [500, 420], [560, 372]]);
+    line(pen, [[424, 460], [470, 460]]);
+    pen.lineWidth = 7;
+    ring(pen, 590, 250, 74);
+    ring(pen, 590, 250, 48);
+    for (let tick = 0; tick < 24; tick += 1) {
+      const angle = 1.9 + (tick / 24) * 2.6;
+      line(pen, [[590 + Math.cos(angle) * 86, 250 + Math.sin(angle) * 86], [590 + Math.cos(angle) * 108, 250 + Math.sin(angle) * 108]]);
+    }
+    cutOut(pen, () => {
+      pen.lineWidth = 9;
+      ring(pen, 92, 410, 68);
+      company(pen, 92, 416, 58);
+    });
+    writing(pen, 210, 14, 120, 11, chance);
+  },
+  planetMural(pen, width, height, chance) {
+    pen.beginPath();
+    pen.ellipse(300, 210, 176, 150, -0.18, 0, FULL_TURN);
+    pen.fill();
+    pen.globalCompositeOperation = "destination-out";
+    pen.lineWidth = 9;
+    pen.beginPath();
+    pen.ellipse(262, 196, 168, 140, -0.18, -0.9, 1.6);
+    pen.stroke();
+    line(pen, [[300, 60], [318, 200], [470, 236]]);
+    disc(pen, 318, 200, 17);
+    pen.globalCompositeOperation = "source-over";
+    pen.lineWidth = 7;
+    line(pen, [[20, 110], [130, 150]]);
+    line(pen, [[470, 270], [560, 300]]);
+    star(pen, 74, 170, 56);
+    pen.lineWidth = 5;
+    line(pen, [[540, 250], [620, 280], [600, 350], [530, 330], [540, 250]]);
+    line(pen, [[540, 250], [600, 350]]);
+    line(pen, [[620, 280], [530, 330]]);
+    writing(pen, 200, 390, 200, 13, chance);
+    writing(pen, 200, 412, 130, 9, chance);
+  },
+  skullMural(pen, width, height, chance) {
+    // A head in profile made of fields, a round helmet over folded bands.
+    pen.beginPath();
+    pen.moveTo(70, 190);
+    pen.quadraticCurveTo(80, 40, 220, 30);
+    pen.quadraticCurveTo(350, 30, 400, 150);
+    pen.lineTo(424, 250);
+    pen.lineTo(408, 420);
+    pen.quadraticCurveTo(330, 500, 250, 440);
+    pen.lineTo(110, 380);
+    pen.closePath();
+    pen.fill();
+    slab(pen, 190, 440, 130, 70, 10);
+    cutOut(pen, () => {
+      pen.lineWidth = 9;
+      line(pen, [[130, 120], [190, 150], [200, 230], [270, 250], [280, 330]]);
+      line(pen, [[190, 150], [260, 110], [270, 36]]);
+      line(pen, [[260, 110], [340, 160], [344, 250], [420, 262]]);
+      line(pen, [[340, 160], [398, 140]]);
+      line(pen, [[200, 230], [160, 300], [70, 270]]);
+      ring(pen, 262, 180, 34, 0, Math.PI);
+      ring(pen, 262, 180, 16);
+      line(pen, [[212, 180], [312, 180]]);
+      for (const drop of [0, 22, 44, 66]) {
+        pen.lineWidth = 6;
+        line(pen, [[280, 300 + drop * 0.4], [330 - drop * 0.4, 300 + drop * 0.4], [380 - drop, 330], [380 - drop, 380], [330 - drop * 0.4, 430 - drop * 0.5], [270, 430 - drop * 0.5]]);
+      }
+      for (const x of [120, 144, 168, 192]) {
+        line(pen, [[x, 300], [x + 24, 400]]);
+      }
+      for (let row = 0; row < 7; row += 1) {
+        pen.fillRect(196, 446 + row * 9, 120, 3);
+      }
+    });
+    star(pen, 46, 440, 34);
+    pen.lineWidth = 3;
+    line(pen, [[84, 440], [170, 424]]);
+    line(pen, [[84, 440], [170, 456]]);
+    writing(pen, 120, 536, 160, 10, chance);
+  },
+  floorEmblem(pen, width, height, chance) {
+    pen.lineWidth = 13;
+    pen.strokeRect(120, 90, 272, 330);
+    ring(pen, 256, 230, 90);
+    ring(pen, 256, 230, 56);
+    disc(pen, 256, 230, 20);
+    bands(pen, [[20, 40], [70, 90], [70, 420], [20, 470]], 2, 24);
+    bands(pen, [[492, 40], [442, 90], [442, 420], [492, 470]], 2, 24);
+    line(pen, [[256, 320], [256, 500]]);
+    line(pen, [[256, 140], [256, 10]]);
+    writing(pen, 150, 360, 210, 18, chance);
+    writing(pen, 150, 388, 130, 12, chance);
+  },
+  yellowEmblem(pen, width) {
+    const middle = width / 2;
+    pen.lineWidth = 12;
+    for (const side of [-1, 1]) {
+      bands(pen, [[middle, 480], [middle, 380], [middle + side * 80, 300], [middle + side * 80, 200], [middle + side * 170, 120]], 2, 24);
+      line(pen, [[middle + side * 40, 330], [middle + side * 180, 330], [middle + side * 210, 300]]);
+      line(pen, [[middle + side * 30, 220], [middle + side * 30, 70], [middle + side * 80, 20]]);
+    }
+    ring(pen, middle, 250, 44);
+    disc(pen, middle, 250, 24);
+  },
+  logo(pen, width, height) {
+    company(pen, width / 2, height / 2 + 12, 116);
+  },
+  arrowSign(pen, width, height) {
+    pen.beginPath();
+    pen.moveTo(0, 14);
+    pen.lineTo(300, 14);
+    pen.lineTo(360, 64);
+    pen.lineTo(300, 114);
+    pen.lineTo(0, 114);
+    pen.closePath();
+    pen.fill();
+    for (const x of [340, 400, 460]) {
+      pen.lineWidth = 16;
+      line(pen, [[x, 16], [x + 44, 64], [x, 112]]);
+    }
+    pen.globalCompositeOperation = "destination-out";
+    company(pen, 150, height / 2 + 8, 70);
+    pen.globalCompositeOperation = "source-over";
+  },
+  barrier(pen, width, height, chance) {
+    // Black slanted stripes and signs on white.
+    for (let index = 0; index < 5; index += 1) {
+      const x = 690 + index * 62;
+      pen.beginPath();
+      pen.moveTo(x, height);
+      pen.lineTo(x + 120, 0);
+      pen.lineTo(x + 156, 0);
+      pen.lineTo(x + 36, height);
+      pen.fill();
+    }
+    pen.fillRect(720, 0, 304, 34);
+    pen.lineWidth = 15;
+    pen.lineWidth = 26;
+    bands(pen, [[0, 46], [170, 46], [250, 126], [250, 256]], 3, 46);
+    ring(pen, 370, 120, 60);
+    ring(pen, 370, 120, 32);
+    line(pen, [[430, 120], [560, 120], [600, 160], [690, 160]]);
+    writing(pen, 480, 40, 190, 30, chance);
+    writing(pen, 480, 200, 150, 18, chance);
+    pen.fillRect(0, 238, width, 8);
+  },
+  seated(pen) {
+    // Someone seated with a halo of points, and a round seal.
+    disc(pen, 104, 82, 30);
+    for (let index = 0; index < 11; index += 1) {
+      const angle = Math.PI * (0.9 + index * 0.12);
+      disc(pen, 104 + Math.cos(angle) * 48, 82 + Math.sin(angle) * 48, 9);
+    }
+    pen.beginPath();
+    pen.moveTo(74, 118);
+    pen.quadraticCurveTo(110, 104, 134, 128);
+    pen.lineTo(178, 158);
+    pen.lineTo(200, 136);
+    pen.lineTo(208, 150);
+    pen.lineTo(184, 184);
+    pen.lineTo(150, 176);
+    pen.lineTo(186, 206);
+    pen.lineTo(180, 226);
+    pen.lineTo(48, 226);
+    pen.closePath();
+    pen.fill();
+    pen.lineWidth = 8;
+    ring(pen, 306, 130, 54);
+    ring(pen, 306, 130, 36);
+    for (const y of [112, 130, 148]) {
+      line(pen, [[276, y], [336, y]]);
+    }
+    pen.fillRect(80, 238, 90, 7);
+  },
+  letters(pen, width, height, chance) {
+    writing(pen, 6, 10, width - 20, 44, chance);
+  },
+  doorMural(pen, width, height, chance) {
+    pen.fillRect(0, 0, width, height);
+    pen.globalCompositeOperation = "destination-out";
+    pen.lineWidth = 9;
+    for (const side of [-1, 1]) {
+      const middle = width / 2;
+      bands(pen, [[middle + side * 20, 0], [middle + side * 20, 90], [middle + side * 90, 160], [middle + side * 90, 256]], 3, 20);
+      bands(pen, [[middle + side * 210, 30], [middle + side * 150, 90], [middle + side * 150, 256]], 2, 22);
+    }
+    writing(pen, 24, 214, 60, 10, chance);
+    pen.globalCompositeOperation = "source-over";
+  },
+  floorSweep(pen, width, height, chance) {
+    // Big flat shapes as painted on the red floors.
+    pen.beginPath();
+    pen.moveTo(40, 280);
+    pen.quadraticCurveTo(120, 60, 330, 60);
+    pen.lineTo(600, 60);
+    pen.lineTo(560, 120);
+    pen.lineTo(360, 120);
+    pen.quadraticCurveTo(220, 130, 190, 280);
+    pen.closePath();
+    pen.fill();
+    pen.beginPath();
+    pen.moveTo(260, 280);
+    pen.quadraticCurveTo(280, 180, 380, 170);
+    pen.lineTo(560, 170);
+    pen.lineTo(520, 280);
+    pen.closePath();
+    pen.fill();
+    pen.globalCompositeOperation = "destination-out";
+    pen.lineWidth = 9;
+    line(pen, [[330, 60], [330, 118]]);
+    line(pen, [[420, 170], [420, 280]]);
+    ring(pen, 480, 226, 26);
+    pen.globalCompositeOperation = "source-over";
+    writing(pen, 60, 296, 260, 14, chance);
+  },
+  stripes(pen, width, height) {
+    for (let index = 0; index < 9; index += 1) {
+      pen.fillRect(18 + index * 26, 10, 10, height - 20);
+    }
+  },
+  dial(pen, width) {
+    const middle = width / 2;
+    pen.lineWidth = 13;
+    ring(pen, middle, middle, 80);
+    ring(pen, middle, middle, 50);
+    disc(pen, middle, middle, 28);
+    line(pen, [[middle, 4], [middle, 46]]);
+    line(pen, [[middle, 146], [middle, 188]]);
+  },
+  tank(pen, width, height, chance) {
+    pen.lineWidth = 16;
+    ring(pen, 52, 70, 32, 0.7, FULL_TURN - 0.7);
+    line(pen, [[104, 36], [104, 104], [146, 104]]);
+    line(pen, [[92, 70], [124, 70]]);
+    writing(pen, 20, 128, 150, 16, chance);
+    writing(pen, 20, 152, 100, 12, chance);
+  },
+  hatch(pen, width) {
+    const middle = width / 2;
+    pen.lineWidth = 10;
+    ring(pen, middle, middle, 84);
+    for (const angle of [0.2, 1.77, 3.34, 4.91]) {
+      pen.beginPath();
+      pen.arc(middle, middle, 70, angle, angle + 1.2);
+      pen.lineTo(middle, middle);
+      pen.fill();
+    }
+  },
+  star(pen, width) {
+    star(pen, width / 2, width / 2, width * 0.47);
+  },
+  warning(pen, width, height) {
+    for (let index = -1; index < 9; index += 1) {
+      const x = index * 46;
+      pen.beginPath();
+      pen.moveTo(x, height);
+      pen.lineTo(x + 40, 0);
+      pen.lineTo(x + 63, 0);
+      pen.lineTo(x + 23, height);
+      pen.fill();
+    }
+  },
+};
+
+// Values from 0 to 1 that flow into each other and fit together at the edges.
+function flowingNoise(size, cells, chance) {
+  const grid = Array.from({ length: cells * cells }, () => { return chance(); });
+  const field = new Float32Array(size * size);
+  for (let row = 0; row < size; row += 1) {
+    const down = (row / size) * cells;
+    const top = Math.floor(down);
+    let shareDown = down - top;
+    shareDown = shareDown * shareDown * (3 - 2 * shareDown);
+    for (let column = 0; column < size; column += 1) {
+      const across = (column / size) * cells;
+      const left = Math.floor(across);
+      let share = across - left;
+      share = share * share * (3 - 2 * share);
+      const right = (left + 1) % cells;
+      const below = ((top + 1) % cells) * cells;
+      const above = grid[top * cells + left] * (1 - share) + grid[top * cells + right] * share;
+      const under = grid[below + left] * (1 - share) + grid[below + right] * share;
+      field[row * size + column] = above * (1 - shareDown) + under * shareDown;
+    }
+  }
+  return field;
+}
+
+// The cloth: red is fine grain, green large stains, blue scratches, alpha is full.
+function paintGrain(size) {
+  const chance = createChance(77);
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const pen = canvas.getContext("2d");
+  pen.fillStyle = "#000000";
+  pen.fillRect(0, 0, size, size);
+  pen.strokeStyle = "#0000ff";
+  for (let count = 0; count < 170; count += 1) {
+    pen.globalAlpha = 0.15 + chance() * 0.6;
+    pen.lineWidth = 0.5 + chance() * 1.1;
+    const x = chance() * size;
+    const y = chance() * size;
+    const angle = chance() * FULL_TURN;
+    const long = 5 + chance() * chance() * 120;
+    line(pen, [[x, y], [x + Math.cos(angle) * long, y + Math.sin(angle) * long]]);
+  }
+  const picture = pen.getImageData(0, 0, size, size);
+  const stains = [flowingNoise(size, 4, chance), flowingNoise(size, 9, chance), flowingNoise(size, 23, chance), flowingNoise(size, 61, chance)];
+  for (let index = 0; index < size * size; index += 1) {
+    const large = stains[0][index] * 0.42 + stains[1][index] * 0.3 + stains[2][index] * 0.18 + stains[3][index] * 0.1;
+    picture.data[index * 4] = Math.round((stains[3][index] * 0.45 + chance() * 0.55) * 255);
+    picture.data[index * 4 + 1] = Math.round(Math.min(Math.max((large - 0.5) * 1.9 + 0.5, 0), 1) * 255);
+    picture.data[index * 4 + 3] = 255;
+  }
+  pen.putImageData(picture, 0, 0);
+  return canvas;
+}
+
+function paintSheet(size) {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const pen = canvas.getContext("2d");
+  const chance = createChance(2061);
+  for (const [name, [left, top, width, height]] of Object.entries(PLACES)) {
+    pen.save();
+    pen.scale(size / SHEET, size / SHEET);
+    pen.beginPath();
+    pen.rect(left, top, width, height);
+    pen.clip();
+    pen.translate(left, top);
+    pen.fillStyle = "#ffffff";
+    pen.strokeStyle = "#ffffff";
+    PAINTERS[name](pen, width, height, chance);
+    pen.restore();
+  }
+  return canvas;
+}
+
+// Both as textures: { sheet, grain, dispose() }.
+export function paintPictures(THREE, quality) {
+  let size = SHEET;
+  if (quality === "low") {
+    size = SHEET / 2;
+  }
+  const sheet = new THREE.CanvasTexture(paintSheet(size));
+  sheet.premultiplyAlpha = true;
+  sheet.anisotropy = 8;
+  sheet.colorSpace = THREE.SRGBColorSpace;
+  const grain = new THREE.CanvasTexture(paintGrain(512));
+  grain.wrapS = THREE.RepeatWrapping;
+  grain.wrapT = THREE.RepeatWrapping;
+  grain.anisotropy = 4;
+  return {
+    sheet,
+    grain,
+    dispose() {
+      sheet.dispose();
+      grain.dispose();
+    },
+  };
+}

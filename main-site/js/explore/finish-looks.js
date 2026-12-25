@@ -187,6 +187,14 @@ export const FINISH_LOOKS = {
     glowStrength: 0.9, glowFrom: 0.82, lamps: [{ at: [4.5, 38, -31.5], reach: 60 }], lampStrength: 0.12, lampColour: "#ffd9a8",
     shadowTint: [0.002, 0.006, 0.006], saturation: 0.86, contrast: 1.04, vignette: 0.42, darkTone: [0.98, 1, 1.01], lightTone: [1.02, 1.01, 0.96], depth: 0.1,
   },
+  // Pale stone in the dark, a red shaft of light and fire far below.
+  dominion: {
+    glowStrength: 0.8, glowFrom: 0.74, shadowTint: [0.002, 0.001, 0.003], saturation: 1.04, contrast: 1.04, vignette: 0.42, burn: 0.3, sharpness: 0.45,
+  },
+  // White rooms in cold teal light, one red and one yellow, over a black cave.
+  "clarity-control": {
+    glowStrength: 0.9, glowFrom: 0.86, shadowTint: [0, 0.002, 0.003], saturation: 1.02, contrast: 1.08, vignette: 0.42, sharpness: 0.4, burn: 0.3, depth: 0.1,
+  },
   // Lamps, water and a galaxy that shine softly into deep violet darkness.
   "galaxy-pools": {
     glowStrength: 1.1, glowFrom: 0.62, shadowTint: [0.001, 0, 0.003], saturation: 1.08, contrast: 1.03, vignette: 0.34, burn: 0.5, sharpness: 0.3,
