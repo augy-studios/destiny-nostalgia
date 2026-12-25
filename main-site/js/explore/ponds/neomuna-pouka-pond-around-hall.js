@@ -307,11 +307,12 @@ function addDoorway(works, plane) {
   frameRound(works, plane, outline, [
     [0.75, 0, TEAL_DARK], [0.72, 0.16, TEAL], [0.58, 0.24, TEAL], [0.36, 0.26, TEAL], [0.24, 0.2, GROOVE], [0.2, 0.14, GROOVE], [0.16, 0.14, TEAL], [0.05, 0.12, TEAL], [0, 0.04, TEAL], [0, -0.55, GROOVE], [0.08, -0.6, GROOVE], [0.08, -0.74, undefined],
   ]);
-  // The way through: lined in pale green metal, ribbed at both ends.
+  // The way through: lined in pale green metal, ribbed at both ends. Its last piece lies
+  // just behind the memorial room's own lining, so that the two don't flicker.
   const lining = lookLike(HALL_PAINT, { colour: [150, 190, 182], zone: ZONE.hall });
   const long = MEMORIAL.fromX - HALL.sideX;
   const rib = lookLike(lining, { colour: [96, 140, 134] });
-  frameRound(works, plane, outline, [[0.02, -0.7, rib], [0.02, -1.05, GROOVE], [0.08, -1.07, GROOVE], [0.08, -1.12, lining], [0.02, -1.14, lining], [0.02, -(long - 0.4), rib], [0, -(long - 0.38), rib], [0, -long, undefined]]);
+  frameRound(works, plane, outline, [[0.02, -0.7, rib], [0.02, -1.05, GROOVE], [0.08, -1.07, GROOVE], [0.08, -1.12, lining], [0.02, -1.14, lining], [0.02, -(long - 0.4), rib], [0.012, -(long - 0.38), rib], [0.012, -long, undefined]]);
   // A floor of its own, and lamps let into its roof.
   works.box([HALL.sideX - 0.1, 0, DOORWAY.z - 3.25], [MEMORIAL.fromX + 0.1, 0.24, DOORWAY.z + 3.25], lookLike(HALL_PAINT, { colour: [110, 128, 128] }), 0.02);
   for (const side of [-1, 1]) {
@@ -466,8 +467,9 @@ function addCeiling(works) {
       works.bar([[side * 10.7, 9.16, z], [side * 13.3, 8.6, z], [side * 15.9, 8.0, z]], 0.13, 0.13, works.pick(2, 1, 1), works.pick(4, 4, 3), TEAL_DARK);
     }
   }
-  // Beams across the hall, and two along it beside the skylight.
-  for (const z of [SKYLIGHT.fromZ - 0.35, SKYLIGHT.toZ + 0.35, 22.4, 27.2]) {
+  // Beams across the hall, and two along it beside the skylight. Those at the skylight's ends
+  // stand a finger behind the walls of its shaft.
+  for (const z of [SKYLIGHT.fromZ - 0.37, SKYLIGHT.toZ + 0.37, 22.4, 27.2]) {
     works.box([-ceilingX, 9.35, z - 0.35], [ceilingX, 10.05, z + 0.35], BEAM, 0.07);
     works.box([-ceilingX, 9.3, z - 0.16], [ceilingX, 9.36, z + 0.16], TEAL_DARK, 0.02);
   }

@@ -23,6 +23,9 @@ import reestablishPower, {
   advanceTo, autoAction, checkStampedLog, CIRCUITS, describeAction, HINT_CODES, neighboursOf, NODES, SPOTS, travelTime, viewFor,
 } from "../main-site/js/games/reestablish-power.js";
 
+import { anglesOf, createEye, createWay } from "../main-site/js/play/reestablish-power-scene-walk.js";
+import { VIEWS } from "../main-site/js/play/reestablish-power-scene-cameras.js";
+
 const MINOTAUR = 0;
 const SUPPLICANTS = 1;
 const TOP_LEFT = 0;
@@ -1267,6 +1270,65 @@ check("a party's moves can be sent, a shared link leaves the names out, and ever
     assert.notEqual(describeAction(action), "A move");
   }
   assert.equal(describeAction({ k: "node", n: 19 }), "Shot node 6 of the bottom right circuit");
+});
+
+// Follows the view on the whole walk between two places, 60 times a second, and tells how it moved.
+function followWalk(from, goal) {
+  const { eye, jumpTo, step } = createEye();
+  const way = createWay();
+  const still = { from: VIEWS[goal].from, ...anglesOf(VIEWS[goal].from, VIEWS[goal].to), light: 1, isWalk: false };
+  jumpTo({ from: VIEWS[from].from, ...anglesOf(VIEWS[from].from, VIEWS[from].to), light: 1 });
+  let spot = from;
+  let walk = { to: goal, next: nextSpot(from, goal), from: 0, at: travelTime(from, nextSpot(from, goal)) };
+  const seen = { tiltSpeed: 0, turnSpeed: 0, nods: 0, tilted: 0, jerk: 0, away: 0, turnAway: 0 };
+  let direction = 0;
+  let left = 3000;
+  for (let time = 0; left > 0; time += 1000 / 60) {
+    if (walk !== null && time >= walk.at) {
+      spot = walk.next;
+      if (spot === goal) {
+        walk = null;
+      } else {
+        const next = nextSpot(spot, goal);
+        walk = { to: goal, next, from: walk.at, at: walk.at + travelTime(spot, next) };
+      }
+    }
+    let wanted = still;
+    if (walk === null) {
+      left -= 1000 / 60;
+    } else {
+      wanted = { ...way.at(spot, walk, time, VIEWS[goal]), isWalk: true };
+    }
+    const before = { pitch: eye.pitch, tiltSpeed: eye.tiltSpeed };
+    step(wanted, 1 / 60);
+    seen.tiltSpeed = Math.max(seen.tiltSpeed, Math.abs(eye.tiltSpeed));
+    seen.turnSpeed = Math.max(seen.turnSpeed, Math.abs(eye.turnSpeed));
+    seen.jerk = Math.max(seen.jerk, Math.abs(eye.tiltSpeed - before.tiltSpeed) * 60);
+    seen.tilted += Math.abs(eye.pitch - before.pitch);
+    if (Math.abs(eye.tiltSpeed) > 0.03) {
+      if (direction !== 0 && Math.sign(eye.tiltSpeed) !== direction) {
+        seen.nods += 1;
+      }
+      direction = Math.sign(eye.tiltSpeed);
+    }
+  }
+  seen.away = Math.hypot(...eye.from.map((value, axis) => { return value - still.from[axis]; }));
+  seen.turnAway = Math.abs(Math.sin((eye.yaw - still.yaw) / 2));
+  return seen;
+}
+
+check("the view walks softly between all places: it hardly tilts, never jerks, and gets there", () => {
+  for (let from = 0; from < SPOTS.length; from += 1) {
+    for (let to = 0; to < SPOTS.length; to += 1) {
+      if (from !== to) {
+        const seen = followWalk(from, to);
+        const name = `${from} to ${to}: ${JSON.stringify(seen)}`;
+        assert.ok(seen.tiltSpeed < 0.3 && seen.turnSpeed < 2.1 && seen.jerk < 2, name);
+        assert.ok(seen.nods <= 4 && seen.tilted < 0.7, name);
+        assert.ok(seen.away < 0.05 && seen.turnAway < 0.02, name);
+      }
+    }
+  }
 });
 
 console.log(`${passed} checks passed`);

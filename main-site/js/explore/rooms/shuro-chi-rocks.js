@@ -1,8 +1,8 @@
 // Explore: the rock the First Spire stands on (see shuro-chi.js), the cliffs
 // round it, the great door at its foot, and what stands far away in the haze.
 
-import { GATE } from "./shuro-chi-plan.js";
-import { KIND, addCrag, addPanel, addPost, addRoundWall, addTube, addTurned, joinRows } from "./shuro-chi-shapes.js";
+import { FORECOURT, GATE, beforeGate } from "./shuro-chi-plan.js";
+import { KIND, addBox, addCrag, addPanel, addPost, addRoundWall, addTube, addTurned, joinRows } from "./shuro-chi-shapes.js";
 import { RECTS, addBall } from "./shuro-chi-tower.js";
 
 // The rocks: [x, z, reach at the top, height of the top, how much wider at the
@@ -52,6 +52,21 @@ function clearCleft(heap) {
   }
 }
 
+// Lowers the ground of the gorge to the foot of the great door, so that nothing blocks the way in. It
+// rises again softly on both sides and further out.
+function levelWay(heap) {
+  for (let index = 0; index < heap.positions.length; index += 3) {
+    const { out, aside } = beforeGate(heap.positions[index], heap.positions[index + 2]);
+    const up = heap.positions[index + 1] - (GATE.foot - 0.9);
+    if (up < 0 || up > 7 || out < -4) {
+      continue;
+    }
+    const beyond = Math.max(0, Math.abs(aside) - FORECOURT.half - 8, out - FORECOURT.far - 8);
+    const kept = Math.min(1, beyond / 7);
+    heap.positions[index + 1] -= up * (1 - kept * kept * (3 - 2 * kept));
+  }
+}
+
 // Builds the rocks near the tower. `isKept(rock)` can leave the small ones out.
 export function addRocks(heap, detail) {
   ROCKS.forEach(([x, z, reach, top, wider, moss, peak, squash, turn], index) => {
@@ -63,6 +78,41 @@ export function addRocks(heap, detail) {
     });
   });
   clearCleft(heap);
+  levelWay(heap);
+}
+
+// Whether a place lies on the paved way to the great door, or up to `room` metres beside it.
+export function isOnWay(x, z, room) {
+  const { out, aside } = beforeGate(x, z);
+  return out > -2 && out < FORECOURT.far + room && Math.abs(aside) < FORECOURT.half + room;
+}
+
+// The paved way in: two low steps of pale stone with a rim of the door's blue marble.
+export function addForecourt(heap) {
+  const wayX = Math.cos(GATE.angle);
+  const wayZ = -Math.sin(GATE.angle);
+  // One flat step: from `near` to `far` out from the rock, `half` wide on each side, its top at `top`.
+  function layStep(near, far, half, top, kind, tone) {
+    const middle = (near + far) / 2;
+    addBox(heap, { x: GATE.x + wayX * middle, y: GATE.foot - 1.4, z: GATE.z + wayZ * middle, wide: half * 2, tall: top + 1.4, deep: far - near, turn: Math.atan2(wayX, wayZ), kind, tone, open: 0.9 });
+  }
+  const { near, far, half } = FORECOURT;
+  layStep(near, far + 1.1, half + 1.1, -0.22, KIND.teal, 1.15);
+  layStep(near, far, half, -0.06, KIND.cream, 0.82);
+  // Slabs with thin gaps between them, laid in rows like bricks.
+  const long = 2.55;
+  for (let row = 0; near + 2 + row * long < far - 0.6; row += 1) {
+    const from = near + 2 + row * long;
+    const edges = [[-half + 0.25, -half / 3, half / 3, half - 0.25], [-half + 0.25, 0, half - 0.25]][row % 2];
+    for (let slab = 1; slab < edges.length; slab += 1) {
+      const middle = (edges[slab - 1] + edges[slab]) / 2;
+      const out = from + long / 2;
+      addBox(heap, {
+        x: GATE.x + wayX * out - wayZ * middle, y: GATE.foot - 0.3, z: GATE.z + wayZ * out + wayX * middle,
+        wide: edges[slab] - edges[slab - 1] - 0.09, tall: 0.3, deep: Math.min(long, far - 0.25 - from) - 0.09, turn: Math.atan2(wayX, wayZ), kind: KIND.plaster, tone: 0.86 + 0.12 * ((row * 3 + slab * 5) % 4) / 3, open: 0.95,
+      });
+    }
+  }
 }
 
 // Boulders on the ground before the door, and on the cliffs.
@@ -76,7 +126,7 @@ export function addBoulders(heap, random, heightAt, detail) {
     const x = middleX + Math.cos(angle) * reach;
     const z = middleZ + Math.sin(angle) * reach;
     const ground = heightAt(x, z);
-    if (ground === null || ground < -20 || Math.hypot(x - GATE.x + 5, z - GATE.z + 5) < 8 || Math.hypot(x + 29, z + 58) < 8) {
+    if (ground === null || ground < -20 || Math.hypot(x - GATE.x + 5, z - GATE.z + 5) < 8 || Math.hypot(x + 29, z + 58) < 8 || isOnWay(x, z, 3)) {
       continue;
     }
     const size = 0.6 + random() * random() * 3;

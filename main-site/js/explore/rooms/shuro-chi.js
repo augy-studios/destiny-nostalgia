@@ -21,7 +21,7 @@ import { canUseWebGl2, loadThree } from "../../play/verity-scene-common.js";
 import { MIST_HEIGHT, createSpireGround, skyShareAt } from "./shuro-chi-plan.js";
 import { createLook } from "./shuro-chi-look.js";
 import { paintPictures } from "./shuro-chi-paint.js";
-import { addBoulders, addFarThings, addGate, addRocks, makeHeightMap } from "./shuro-chi-rocks.js";
+import { addBoulders, addFarThings, addForecourt, addGate, addRocks, makeHeightMap } from "./shuro-chi-rocks.js";
 import { createRandom, makeHeap } from "./shuro-chi-shapes.js";
 import { addThings } from "./shuro-chi-things.js";
 import { addFloors, addInside, addTower } from "./shuro-chi-tower.js";
@@ -105,6 +105,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
   const loose = makeHeap();
   addBoulders(loose, createRandom(77), rockAt, detail);
   addGate(loose);
+  addForecourt(loose);
   const tower = makeHeap(skyShareAt);
   addTower(tower, detail);
   await rest();

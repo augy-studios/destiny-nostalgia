@@ -272,7 +272,8 @@ function buildFacade(shaper, from, to, doors, paint = "dark") {
       shaper.face([[start, -0.5, 0], [end, -0.5, 0], [end, top, 0], [start, top, 0]]);
       shaper.use("steel", [0.3, 0.27, 0.25], 0.12);
       shaper.box([(start + end) / 2, 0.12, 0.12], [end - start, 0.3, 0.26]);
-      shaper.box([(start + end) / 2, 4.2, 0.1], [end - start, 0.22, 0.24]);
+      // A finger behind the front of the posts.
+      shaper.box([(start + end) / 2, 4.2, 0.08], [end - start, 0.22, 0.24]);
       // Posts at uneven steps, some of them ochre.
       let place = start + 0.15;
       let count = index;

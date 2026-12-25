@@ -40,6 +40,17 @@ export const DOOR_HEIGHT = 8.4;
 export const DRUM_TOP = 72;
 // The great door at the foot of the rock: its middle, and the way it faces.
 export const GATE = { x: -21, z: -40.5, foot: -14, angle: 2.356 };
+// The paved way in: how far it comes out from the rock, and how wide it is on each side.
+export const FORECOURT = { near: 1, far: 17, half: 4.6 };
+
+// Where a place lies before the great door: { out (metres away from it), aside }.
+export function beforeGate(x, z) {
+  const wayX = Math.cos(GATE.angle);
+  const wayZ = -Math.sin(GATE.angle);
+  const besideX = x - GATE.x;
+  const besideZ = z - GATE.z;
+  return { out: besideX * wayX + besideZ * wayZ, aside: besideZ * wayX - besideX * wayZ };
+}
 // Where the light comes from.
 export const SUN = [-0.887, 0.433, 0.165];
 // Where the sea of mist lies.

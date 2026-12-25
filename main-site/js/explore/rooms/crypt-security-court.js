@@ -135,7 +135,8 @@ function addPodium(shaper) {
   shaper.use("panel", GREY);
   shaper.block([PORCH.x - 0.2, foot, -35.2], [7.4, tall + 0.05, 5.4], 0, [0.96, 1], 1);
   shaper.solidBox([PORCH.x - 0.2, foot, -35.2], [7.2, tall, 5.3]);
-  shaper.block([PORCH.x, foot, -31.6], [15.6, tall, 3.4], 0, [1, 1], 1);
+  // A little lower than the porch's own floor and the blocks beside it.
+  shaper.block([PORCH.x, foot, -31.6], [15.6, tall - 0.03, 3.4], 0, [1, 1], 1);
   for (const side of [-1, 1]) {
     const x = PORCH.x + side * 6.1;
     shaper.use("panel", [0.20, 0.18, 0.175]);

@@ -559,7 +559,8 @@ function addLedge(kit, parts, random) {
   plaster.box(width + 30, 8, 0.6, { at: [middle, 3, LEDGE.front - 3.4], colour: 0x86b8ab, worn: 0.2 });
   // Its ends curve forward and round, as thick lips on round drums.
   for (const [x, z, radius] of [[LEDGE.left - 4.4, LEDGE.front - 4, 5.2], [LEDGE.right + 5.6, LEDGE.front - 4.6, 6.4]]) {
-    addFloor(kit, flagstone, [x, LEDGE.top, z], radius, { colour: 0x8c9a8a });
+    // A little higher than the long ledge, which reaches under it: at one height the two would flicker.
+    addFloor(kit, flagstone, [x, LEDGE.top + 0.03, z], radius, { colour: 0x8c9a8a });
     addTurned(kit, trim, [x, 0, z], [[radius - 0.1, 7.52, "lips"], [radius + 0.15, 7.5, "frieze"], [radius + 0.15, 6.8, "lips"], [radius - 0.2, 6.5], [radius - 1.4, 5.7]], 60, 3.4, { colour: 0x8b9a8a });
     addTurned(kit, plaster, [x, 0, z], [[radius - 1.4, 5.8], [radius - 1.5, -0.4]], 50, 6, { colour: 0x6d978c });
   }

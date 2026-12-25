@@ -983,8 +983,12 @@ function addTowerStages(build) {
     const lower = makeFrame(THREE, Math.sin(turn) * LOWER_HALF, 0, Math.cos(turn) * LOWER_HALF, turn);
     const upper = makeFrame(THREE, Math.sin(turn) * BELFRY_HALF, 0, Math.cos(turn) * BELFRY_HALF, turn);
     const isSeen = side < 2;
-    const lowerWall = [[-LOWER_HALF, -0.4], [LOWER_HALF, -0.4], [LOWER_HALF, BELFRY_FLOOR], [-LOWER_HALF, BELFRY_FLOOR]];
-    const upperWall = [[-BELFRY_HALF, BELFRY_FLOOR - 0.5], [BELFRY_HALF, BELFRY_FLOOR - 0.5], [BELFRY_HALF, CORNICE_FOOT + 0.3], [-BELFRY_HALF, CORNICE_FOOT + 0.3]];
+    // Each wall ends a finger behind the face of the next one, or its end would share that
+    // face where no buttress covers the corner.
+    const lowerWide = LOWER_HALF - 0.04;
+    const upperWide = BELFRY_HALF - 0.04;
+    const lowerWall = [[-lowerWide, -0.4], [lowerWide, -0.4], [lowerWide, BELFRY_FLOOR], [-lowerWide, BELFRY_FLOOR]];
+    const upperWall = [[-upperWide, BELFRY_FLOOR - 0.5], [upperWide, BELFRY_FLOOR - 0.5], [upperWide, CORNICE_FOOT + 0.3], [-upperWide, CORNICE_FOOT + 0.3]];
     const lowerHoles = [];
     const belfry = [];
     const sideWindow = { middle: 0, half: 0.8, sill: 3.0, spring: 6.4, point: 1.1 };
@@ -1478,7 +1482,10 @@ function addTransept(build) {
     // The side wall and roof slope behind the gable.
     const depth = (TRANSEPT_FRONT - NAVE_HALF) / 2 + 0.2;
     const flank = makeFrame(THREE, TRANSEPT_MIDDLE + side * (half - 0.03), 0, TRANSEPT_FRONT - depth, (side * Math.PI) / 2);
-    addWall(build, "plaster", slabWithHoles(THREE, [[-depth, 0], [depth, 0], [depth, TRANSEPT_EAVES], [-depth, TRANSEPT_EAVES]], [], 0, 0.5), flank, PLASTER_TINT);
+    // Its front end stays a finger behind the face of the gable.
+    const flankStart = -depth + 0.04 * Math.max(0, side);
+    const flankEnd = depth - 0.04 * Math.max(0, -side);
+    addWall(build, "plaster", slabWithHoles(THREE, [[flankStart, 0], [flankEnd, 0], [flankEnd, TRANSEPT_EAVES], [flankStart, TRANSEPT_EAVES]], [], 0, 0.5), flank, PLASTER_TINT);
     addStoneBox(build, flank, [depth * 2, NAVE_PLINTH, 0.5], [0, 0, 0.05], PLINTH_TINT);
     addStoneBox(build, flank, [depth * 2, 0.3, 0.5], [0, TRANSEPT_EAVES - 0.4, 0.1], TRIM_TINT);
     addStoneBox(build, flank, [depth * 2 + 1.2, FOUNDATION_DEPTH, 0.6], [0, -FOUNDATION_DEPTH, 0.2], PLINTH_TINT);

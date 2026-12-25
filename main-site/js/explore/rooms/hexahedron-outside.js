@@ -2,7 +2,7 @@
 // lines of light, the desert between them and its sky. The room inside the
 // first cube is in hexahedron-room.js, and its way out in hexahedron-tunnel.js.
 import { seededRandom } from "../../play/hexahedron-scene-paint.js";
-import { ACROSS_CRESTS, ALONG_CRESTS, CUBE_FOOT, CUBE_TOP, CUBES, DOOR, FIELD, FLOOR, HALF_CUBE, HALF_ROOM, ROAD, roadAt, SAND, sandAt } from "./hexahedron-ground.js";
+import { ACROSS_CRESTS, ALONG_CRESTS, CUBE_FOOT, CUBE_TOP, CUBES, DOOR, FIELD, FLOOR, HALF_CUBE, HALF_ROOM, LIT_PLACES, ROAD, roadAt, SAND, sandAt } from "./hexahedron-ground.js";
 import { buildPlaces, rings } from "./hexahedron-places.js";
 import { createSurfaces, paintGround } from "./hexahedron-shade.js";
 import { CONCRETE, createShapes, LIGHT } from "./hexahedron-shapes.js";
@@ -161,6 +161,16 @@ function gridPlace(share) {
   return Math.sign(share) * (EVEN_REACH + past * past * (FIELD.end - EVEN_REACH));
 }
 
+// How far the sand sinks away under the Lighthouse's sundial, so that none of it comes up
+// through the thin dark floor. Only the drawn sand does: what stands there keeps its height.
+function underSundial(x, z) {
+  const { at } = LIT_PLACES.find((place) => { return place.id === "lighthouse"; });
+  if (Math.hypot(x - at[0], z - at[1]) < 9.6) {
+    return 0.3;
+  }
+  return 0;
+}
+
 // The sand, in a grid that lies along the crests of the dunes, so that they stay sharp.
 function makeSand(THREE, [acrossCount, alongCount]) {
   const positions = new Float32Array((acrossCount + 1) * (alongCount + 1) * 3);
@@ -175,7 +185,7 @@ function makeSand(THREE, [acrossCount, alongCount]) {
       const x = FIELD.at[0] + across * ACROSS_CRESTS[0] + along * ALONG_CRESTS[0];
       const z = FIELD.at[1] + across * ACROSS_CRESTS[1] + along * ALONG_CRESTS[1];
       positions[index * 3] = x;
-      positions[index * 3 + 1] = Math.max(-150, sandAt(x, z));
+      positions[index * 3 + 1] = Math.max(-150, sandAt(x, z) - underSundial(x, z));
       positions[index * 3 + 2] = z;
       const slopeX = (sandAt(x + step, z) - sandAt(x - step, z)) / (step * 2);
       const slopeZ = (sandAt(x, z + step) - sandAt(x, z - step)) / (step * 2);

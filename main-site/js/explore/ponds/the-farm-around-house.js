@@ -106,7 +106,8 @@ function addMansard(farm, random, level) {
     // The gable's own wall, standing out a little.
     farm.wall([middle - half, 5.5], [middle + half, 5.5], -0.3, [[0, 3.4], [half * 2, 3.4], [half * 2, 6.7], [half, peak - 0.3], [0, 6.7]], [openingCorners(half, 4.2, 1.05, 1.5), openingCorners(half, 6.6, 0.95, 1.2)], WALL);
     farm.box(half * 1.7, 3.5, 0.8, middle, 4, 4.7, DARK);
-    farm.box(half * 2 - 0.1, 0.3, 1, middle, 3.3, 5, WOOD);
+    // A finger in front of the wall, so the two never share one face.
+    farm.box(half * 2 - 0.1, 0.3, 1.04, middle, 3.3, 5, WOOD);
     addWindow(farm, random, { along: middle, bottom: 4.2, face: 5.5, wide: 1.05, tall: 1.5, isSide: false, out: 1, hasShutters: true });
     addWindow(farm, random, { along: middle, bottom: 6.6, face: 5.5, wide: 0.95, tall: 1.2, isSide: false, out: 1, hasShutters: true });
     for (const side of [-1, 1]) {

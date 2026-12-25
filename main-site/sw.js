@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v175";
+const VERSION = "destinycorridors-v176";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -407,6 +407,7 @@ const PRECACHE = [
   "/js/play/reestablish-power-scene-shapes.js",
   "/js/play/reestablish-power-scene-surface.js",
   "/js/play/reestablish-power-scene-town.js",
+  "/js/play/reestablish-power-scene-walk.js",
   "/js/play/reestablish-power-scene.js",
   "/js/play/reestablish-power.js",
   "/js/play/coop-core.js",

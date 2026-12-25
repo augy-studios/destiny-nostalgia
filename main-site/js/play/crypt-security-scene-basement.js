@@ -563,10 +563,11 @@ export function addLongWalls(model, north, south) {
 
 // The lattice in the east: dark beams on both sides of two fat pipes.
 function addPipeSide(model, x, north, south) {
-  // The dark between them, to be seen from both sides.
+  // The dark between them, to be seen from both sides, with a finger between the two.
   model.use({ map: "metal", colour: "#4a3b38" });
-  model.quad([x, FLOOR, south], [x, FLOOR, north], [x, TOP, north], [x, TOP, south], { largest: 0.9 });
-  model.quad([x, FLOOR, north], [x, FLOOR, south], [x, TOP, south], [x, TOP, north], { largest: 0.9 });
+  const [east, west] = [x + 0.02, x - 0.02];
+  model.quad([east, FLOOR, south], [east, FLOOR, north], [east, TOP, north], [east, TOP, south], { largest: 0.9 });
+  model.quad([west, FLOOR, north], [west, FLOOR, south], [west, TOP, south], [west, TOP, north], { largest: 0.9 });
   const windows = [[-2.1, -0.9], [2, 3.2]];
   [FLOOR + 0.98, FLOOR + 2.14].forEach((y, index) => {
     model.use({ map: "metal", colour: "#a56a52", metres: 2.6 });

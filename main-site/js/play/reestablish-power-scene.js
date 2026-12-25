@@ -3,7 +3,7 @@
 //   -paint     the paints          -shapes   the modelling tools   -surface  sun, shade, lamps, dust
 //   -parts     crates, tanks, ...  -town     everything outside    -rooms    the insides, the ravine
 //   -cables    cables and nodes    -figures  foes and lights       -cameras  views and ways
-//   -glow      the finish of every frame
+//   -glow      the finish of every frame        -walk     how the view moves
 //
 // createRoom(host, { quality, isMotionReduced, onPress }) gives { update(view, time), showCable(circuit),
 // lookBy(key), setMotionReduced(flag), resize(), destroy(), isWebGl() }. It draws only what viewFor()
@@ -11,15 +11,17 @@
 // readers, because the panel says it all in words. With reduced motion it draws one still after a change.
 
 import { CIRCUITS, SPOTS } from "../games/reestablish-power.js";
+import { nextSpot } from "../games/reestablish-power-map.js";
 import { buildCables, createPower, hatchLeaves, NODE_PLACES } from "./reestablish-power-scene-cables.js";
-import { HATCH_VIEW, NODE_VIEWS, ONE_WAY_SIGNS, SEEN_ZONES, VIA, VIEWS, WAY_SIGNS } from "./reestablish-power-scene-cameras.js";
+import { HATCH_VIEW, NODE_VIEWS, ONE_WAY_SIGNS, SEEN_ZONES, VIEWS, WAY_SIGNS } from "./reestablish-power-scene-cameras.js";
 import { buildFigure, createLights } from "./reestablish-power-scene-figures.js";
 import { createGlow } from "./reestablish-power-scene-glow.js";
 import { paintTown } from "./reestablish-power-scene-paint.js";
 import { buildRoom, buildShaft, ROOM_NAMES } from "./reestablish-power-scene-rooms.js";
-import { add, createShaper, distance, joinPaints, smoothLine } from "./reestablish-power-scene-shapes.js";
+import { add, createShaper, distance, joinPaints } from "./reestablish-power-scene-shapes.js";
 import { createSurfaces, SUN } from "./reestablish-power-scene-surface.js";
 import { buildTown, groundAt, ROOF } from "./reestablish-power-scene-town.js";
+import { anglesOf, createEye, createWay, smooth } from "./reestablish-power-scene-walk.js";
 import { createSharpness } from "./room-detail.js";
 import { canUseWebGl2, loadThree } from "./verity-scene-common.js";
 
@@ -98,10 +100,6 @@ function mix(from, to, share) {
   return from.map((value, index) => {
     return value + (to[index] - value) * share;
   });
-}
-function smooth(share) {
-  const kept = Math.min(1, Math.max(0, share));
-  return kept * kept * (3 - 2 * kept);
 }
 function capital(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -328,7 +326,7 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
   /* Where the eye is. */
 
   const shown = {
-    view: null, time: 0, timeAt: 0, turn: 0, tilt: 0, from: null, look: null, light: 1, openedAt: null, shotAt: -Infinity, shotAtPlace: null, focus: "", testCamera: null,
+    view: null, time: 0, timeAt: 0, turn: 0, tilt: 0, openedAt: null, shotAt: -Infinity, shotAtPlace: null, focus: "", testCamera: null,
   };
 
   function gameNow() {
@@ -385,105 +383,70 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
     return { ...base, key: "place" };
   }
 
-  // The line that the eye follows between two places, made once for every way.
-  const lines = new Map();
-  function wayLine(from, to) {
-    const key = `${from} ${to}`;
-    if (!lines.has(key)) {
-      let middle = between(VIA, from, to);
-      if (middle === undefined) {
-        middle = [];
-      }
-      if (from > to) {
-        middle = middle.slice().reverse();
-      }
-      const line = smoothLine([VIEWS[from].from, ...middle, VIEWS[to].from], 0.6);
-      lines.set(key, line);
+  // What you'll look at first in the place you're walking to: the node of the hint, when it's there.
+  function aheadView(view, spot) {
+    const { hint } = view;
+    const base = VIEWS[spot];
+    if (hint === null || hint.node === null || hint.spot !== spot) {
+      return base;
     }
-    return lines.get(key);
+    if (NODE_VIEWS[spot] !== undefined && NODE_VIEWS[spot][hint.node] !== undefined) {
+      return { ...base, ...NODE_VIEWS[spot][hint.node] };
+    }
+    return { ...base, to: add(NODE_PLACES[hint.node].at, [0, -0.3, 0]) };
   }
 
-  // Where you should be and look now: { from, to, light, isWalk }.
+  const way = createWay();
+  const { eye, ...mover } = createEye();
+
+  // Where you should be and which way you should look now: { from, yaw, pitch, light, isWalk }.
   function wantedView(view, now) {
     const seat = view.seats[view.you];
+    let wanted = null;
     if (view.phase === "done" && view.isWon) {
-      return { ...HATCH_VIEW, key: "hatch" };
+      wanted = { ...HATCH_VIEW, key: "hatch" };
+    } else if (view.phase === "intro") {
+      wanted = { ...VIEWS[0], key: "start" };
+    } else if (seat.walk === null || isReduced) {
+      wanted = viewOf(view, view.spot);
+    } else {
+      return { ...way.at(view.spot, seat.walk, now, aheadView(view, seat.walk.to)), key: "walk", isWalk: true };
     }
-    if (view.phase === "intro") {
-      return { ...VIEWS[0], key: "start" };
-    }
-    if (seat.walk === null || isReduced) {
-      return viewOf(view, view.spot);
-    }
-    const { from, at, next } = seat.walk;
-    const share = Math.min(1, Math.max(0, (now - from) / Math.max(1, at - from)));
-    const line = wayLine(view.spot, next);
-    const far = share * (line.length - 1);
-    const index = Math.min(line.length - 2, Math.floor(far));
-    const eye = mix(line[index], line[index + 1], far - index);
-    // Look where you're going, and at the end at what's there.
-    const ahead = line[Math.min(line.length - 1, index + 9)];
-    const goal = VIEWS[next];
-    let to = add(eye, add(ahead, eye, -1), 3);
-    if (distance(ahead, eye) < 0.8) {
-      ({ to } = goal);
-    }
-    to = mix(to, goal.to, smooth((share - 0.55) / 0.45));
-    const light = VIEWS[view.spot].light + (goal.light - VIEWS[view.spot].light) * smooth((share - 0.35) / 0.4);
-    // A little bob, as on foot.
-    eye[1] += Math.sin(now * 0.011) * 0.025;
-    return { from: eye, to, light, key: "walk", isWalk: true };
+    return { ...wanted, ...anglesOf(wanted.from, wanted.to), isWalk: false };
   }
 
-  function ease(delta, speed) {
-    return 1 - Math.exp(-delta * speed);
-  }
-
+  // How the view gets there: softly, see reestablish-power-scene-walk.js.
   function updateCamera(view, now, delta) {
     const wanted = wantedView(view, now);
-    let direction = add(wanted.to, wanted.from, -1);
-    const far = Math.hypot(...direction);
-    direction = direction.map((value) => { return value / far; });
     if (wanted.key !== shown.focus) {
       shown.focus = wanted.key;
       shown.turnBack = true;
     }
-    if (shown.from === null || isReduced || distance(shown.from, wanted.from) > 14) {
-      shown.from = wanted.from;
-      shown.look = direction;
-      shown.light = wanted.light;
+    if (isReduced || mover.isFar(wanted)) {
+      mover.jumpTo(wanted);
       if (shown.turnBack) {
         shown.turn = 0;
         shown.tilt = 0;
       }
       shown.turnBack = false;
     } else {
-      let speed = 3.2;
-      if (wanted.isWalk) {
-        speed = 9;
-      }
-      shown.from = mix(shown.from, wanted.from, ease(delta, speed));
-      shown.look = mix(shown.look, direction, ease(delta, 3.4));
-      const length = Math.max(0.05, Math.hypot(...shown.look));
-      shown.look = shown.look.map((value) => { return value / length; });
-      shown.light += (wanted.light - shown.light) * ease(delta, 3);
       // Looking round ends when something new comes up or you walk on.
       if (shown.turnBack && drag === null) {
-        shown.turn *= 1 - ease(delta, 4);
-        shown.tilt *= 1 - ease(delta, 4);
-        if (Math.abs(shown.turn) + Math.abs(shown.tilt) < 0.01) {
-          shown.turnBack = false;
-        }
+        mover.takeOver(shown.turn, shown.tilt);
+        shown.turn = 0;
+        shown.tilt = 0;
+        shown.turnBack = false;
       }
+      mover.step(wanted, delta);
     }
-    let { from, look } = shown;
+    let { from, yaw, pitch } = eye;
     if (shown.testCamera !== null) {
-      from = shown.testCamera.from;
-      look = add(shown.testCamera.to, from, -1);
+      ({ from } = shown.testCamera);
+      ({ yaw, pitch } = anglesOf(from, shown.testCamera.to));
     }
     camera.position.set(...from);
-    const yaw = Math.atan2(look[0], look[2]) + shown.turn;
-    const pitch = Math.min(1.45, Math.max(-1.45, Math.atan2(look[1], Math.hypot(look[0], look[2])) + shown.tilt));
+    yaw += shown.turn;
+    pitch = Math.min(1.45, Math.max(-1.45, pitch + shown.tilt));
     camera.lookAt(from[0] + Math.sin(yaw) * Math.cos(pitch), from[1] + Math.sin(pitch), from[2] + Math.cos(yaw) * Math.cos(pitch));
     const shape = width / height;
     let fov = 56;
@@ -499,9 +462,9 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
       camera.updateProjectionMatrix();
     }
     camera.updateMatrixWorld();
-    glow.setExposure(shown.light * 0.92);
+    glow.setExposure(eye.light * 0.92);
     // What glows stays as bright when the eye opens up in the dark.
-    cableUniforms.uDim.value = 1 / shown.light;
+    cableUniforms.uDim.value = 1 / eye.light;
     dust.uniforms.uEye.value.copy(camera.position);
   }
 
@@ -513,6 +476,10 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
     const { walk } = view.seats[view.you];
     if (walk !== null) {
       for (const zone of SEEN_ZONES[walk.next]) {
+        seen.add(zone);
+      }
+      // The view looks on ahead, to where the walk goes after that.
+      for (const zone of SEEN_ZONES[nextSpot(walk.next, walk.to)]) {
         seen.add(zone);
       }
     }

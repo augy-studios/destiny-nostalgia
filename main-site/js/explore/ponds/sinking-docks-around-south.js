@@ -148,7 +148,8 @@ function buildHoseBridge(rig) {
     }
     if (index % 5 === 3) {
       yard.face(places, LOOKS.floor);
-      yard.face(places.slice().reverse(), LOOKS.iron);
+      // The underside is a hand lower: both are drawn from both sides.
+      yard.face(places.map(([x, y, z]) => { return [x, y - 0.06, z]; }).reverse(), LOOKS.iron);
     } else {
       cut.face(places, LOOKS.grip);
     }
@@ -264,7 +265,7 @@ function buildPumpTower(rig, x, z, size, number) {
       };
       const reach = wide + random() * 1.2;
       const plate = [at(half - 0.4, part + 0.48, 0), at(half - 0.4, part - 0.48, 0), at(reach, part - 0.48, droop), at(reach, part + 0.48, droop * 0.8)];
-      yard.face(plate.slice().reverse(), LOOKS.dark);
+      yard.face(plate.map(([cornerX, y, cornerZ]) => { return [cornerX, y - 0.06, cornerZ]; }).reverse(), LOOKS.dark);
       yard.face(plate, LOOKS.iron);
       yard.bar(plate[1], plate[2], 0.24, 0.4, LOOKS.iron, 0.04);
       yard.bar(plate[2], plate[3], 0.2, 0.34, LOOKS.iron, 0.04);

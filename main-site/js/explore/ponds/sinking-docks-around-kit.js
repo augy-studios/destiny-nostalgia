@@ -163,13 +163,60 @@ export function skin(rig, foot, head, bottom, top, look, options = {}) {
   });
 }
 
+// The head of a house whose foot is `low` and that leans in by `lean` metres. Where that is
+// more than the bend of a corner the corner would turn inside out, so there it shrinks to a
+// tiny bend where the two walls beside it meet.
+function leanedIn(low, lean) {
+  const head = widened(low, -lean);
+  const count = low.length;
+  const sides = sidesOf(low);
+  const isTurned = sides.map((side, index) => {
+    const next = (index + 1) % count;
+    const [x, z] = [head[next][0] - head[index][0], head[next][1] - head[index][1]];
+    return x * side.along[0] + z * side.along[1] <= 0;
+  });
+  if (!isTurned.includes(true) || !isTurned.includes(false)) {
+    return head;
+  }
+  for (let start = 0; start < count; start += 1) {
+    const before = (start + count - 1) % count;
+    if (!isTurned[start] || isTurned[before]) {
+      continue;
+    }
+    let long = 1;
+    while (isTurned[(start + long) % count]) {
+      long += 1;
+    }
+    const first = sides[before];
+    const second = sides[(start + long) % count];
+    const cross = first.along[0] * second.along[1] - first.along[1] * second.along[0];
+    if (Math.abs(cross) < 0.05) {
+      continue;
+    }
+    // Where the walls before and after the bend meet.
+    const from = head[start];
+    const to = head[(start + long) % count];
+    const share = ((to[0] - from[0]) * second.along[1] - (to[1] - from[1]) * second.along[0]) / cross;
+    const corner = [from[0] + first.along[0] * share, from[1] + first.along[1] * share];
+    const feet = [];
+    for (let step = 0; step <= long; step += 1) {
+      feet.push(low[(start + step) % count]);
+    }
+    const middle = [0, 1].map((axis) => { return feet.reduce((sum, foot) => { return sum + foot[axis]; }, 0) / feet.length; });
+    feet.forEach((foot, step) => {
+      head[(start + step) % count] = [corner[0] + (foot[0] - middle[0]) * 0.04, corner[1] + (foot[1] - middle[1]) * 0.04];
+    });
+  }
+  return head;
+}
+
 // A house that leans in by `lean` metres toward its top. Options: `holes`, `thick`,
 // `innerLook`, `roof` (its look, null for none), `floor` (the look of an inner floor),
 // `hasCeiling`, `rim` (the look of a lip round the roof). Returns the head's outline.
 export function house(rig, outline, bottom, top, lean, look, options = {}) {
   const { yard } = rig;
   const low = ordered(outline);
-  const head = widened(low, -lean);
+  const head = leanedIn(low, lean);
   skin(rig, low, head, bottom, top, look, options);
   let roof = LOOKS.dull;
   if (options.roof !== undefined) {
@@ -197,8 +244,8 @@ export function house(rig, outline, bottom, top, lean, look, options = {}) {
 // A painted band round a house between two heights, a hand in front of its wall.
 export function band(rig, outline, bottom, top, houseFrom, houseTo, lean, look, out = 0.05) {
   const low = ordered(outline);
-  const from = widened(low, out - lean * (bottom - houseFrom) / (houseTo - houseFrom));
-  const to = widened(low, out - lean * (top - houseFrom) / (houseTo - houseFrom));
+  const from = leanedIn(low, lean * (bottom - houseFrom) / (houseTo - houseFrom) - out);
+  const to = leanedIn(low, lean * (top - houseFrom) / (houseTo - houseFrom) - out);
   skin(rig, from, to, bottom, top, look);
 }
 

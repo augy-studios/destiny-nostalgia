@@ -172,7 +172,9 @@ function addRoofThings(works) {
 function addSkylightRoof(works, veils) {
   const { fromX, toX, fromZ, toZ } = SKYLIGHT;
   const up = ROOF.skylight;
-  for (const [from, to] of [[[fromX - 0.6, fromZ - 0.6], [fromX, toZ + 0.6]], [[toX, fromZ - 0.6], [toX + 0.6, toZ + 0.6]], [[fromX - 0.6, fromZ - 0.6], [toX + 0.6, fromZ]], [[fromX - 0.6, toZ], [toX + 0.6, toZ + 0.6]]]) {
+  // The curb round it stands a finger behind the walls of the shaft in the hall.
+  const gap = 0.03;
+  for (const [from, to] of [[[fromX - 0.6, fromZ - 0.6], [fromX - gap, toZ + 0.6]], [[toX + gap, fromZ - 0.6], [toX + 0.6, toZ + 0.6]], [[fromX - 0.6, fromZ - 0.6], [toX + 0.6, fromZ - gap]], [[fromX - 0.6, toZ + gap], [toX + 0.6, toZ + 0.6]]]) {
     works.box([from[0], ROOF.hall - 0.3, from[1]], [to[0], up, to[1]], PLATE, 0.1);
   }
   for (const side of [-1, 1]) {

@@ -476,7 +476,8 @@ function buildStairsDoor(shaper) {
     shaper.box(place(across, 0, DOOR_RADIUS + 0.4), [1.7, 0.6, 1.7], PALE_STONE);
     shaper.box(place(across, 0.6, DOOR_RADIUS + 0.4), [1.3, 6.6, 1.3], WALL_STONE);
     shaper.box(place(across, 7.2, DOOR_RADIUS + 0.4), [1.8, 0.5, 1.8], PALE_STONE);
-    shaper.box(place(side * (half + 1.1), 0, 20.8), [2.4, 9.4, 7], WALL_STONE);
+    // The wall stays a finger behind the pillar's foot.
+    shaper.box(place(side * (half + 1.13), 0, 20.8), [2.4, 9.4, 7], WALL_STONE);
     for (const beside of [-0.42, 0, 0.42]) {
       shaper.tube([place(across + beside, 0.7, DOOR_RADIUS - 0.28), place(across + beside, 7.1, DOOR_RADIUS - 0.28)], 0.09, WALL_STONE, { sides: 6 });
     }

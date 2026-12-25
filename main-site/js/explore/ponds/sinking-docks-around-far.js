@@ -146,7 +146,7 @@ function buildWhiteRig(rig) {
       for (const side of [-1, 1]) {
         const wing = [craft(2, 0.8, side), craft(-9, 1, side * 8.4), craft(-11, 1, side * 8.2), craft(-7, 0.9, side)];
         yard.face(wing, LOOKS.cream);
-        yard.face(wing.slice().reverse(), LOOKS.dull);
+        yard.face(wing.map(([x, y, z]) => { return [x, y - 0.1, z]; }).reverse(), LOOKS.dull);
       }
     }
   });

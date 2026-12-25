@@ -504,7 +504,8 @@ function addInside(shaper, step) {
   shaper.use("deck", [0.07, 0.07, 0.075]);
   addRing(shaper, -0.36, 0.3);
   shaper.use("section", [0.1, 0.1, 0.1]);
-  addRing(shaper, CUT_HIGH - 0.02, 0);
+  // A hand under the top of the lab's own door block, which reaches into it.
+  addRing(shaper, CUT_HIGH - 0.06, 0);
   // The west end, which stands in the ice.
   shaper.use("wall", RUST);
   shaper.quad([SHELL.west, WALL_FOOT, PORCH.front], [SHELL.west, WALL_FOOT, 27], [SHELL.west, EAVE, 27], [SHELL.west, EAVE, PORCH.front], [0, WALL_FOOT], [-1, 0, 0], step * 3);

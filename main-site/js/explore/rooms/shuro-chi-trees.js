@@ -1,6 +1,7 @@
 // Explore: what grows in and round the First Spire (see shuro-chi.js): old trees
 // with flat crowns, bare dead ones, curtains of ivy, shrubs and golden grass.
 
+import { isOnWay } from "./shuro-chi-rocks.js";
 import { FLOORS, rimAt } from "./shuro-chi-plan.js";
 import { KIND, addTube } from "./shuro-chi-shapes.js";
 import { TUBS } from "./shuro-chi-things.js";
@@ -133,7 +134,7 @@ function addGrass(leaves, random, heightAt, detail) {
       const ground = heightAt(x, z);
       const beside = heightAt(x + 1, z);
       const before = heightAt(x, z + 1);
-      if (ground === null || beside === null || before === null || Math.abs(ground - beside) + Math.abs(ground - before) > 1.1) {
+      if (isOnWay(x, z, 1.4) || ground === null || beside === null || before === null || Math.abs(ground - beside) + Math.abs(ground - before) > 1.1) {
         continue;
       }
       const [kind, wide, tall, tint] = kinds[Math.floor(random() * kinds.length)];

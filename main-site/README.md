@@ -520,6 +520,8 @@ six Arc nodes, in any order. Co-op for up to 4, with bots in empty seats.
   a quick run scores more.
 - What's from the dungeon and what's our own choice is at the top of `js/games/reestablish-power-ops.js`. The places,
   the nodes and the ways of the cables are in `js/games/reestablish-power-map.js`. The screen draws only `viewFor`.
+- Walking is soft (`js/play/reestablish-power-scene-walk.js`): the view looks on along the way, level, and only
+  turns to the new place at the end. A test follows all 272 walks, so nothing may nod or jerk.
 - The screen is `js/play/reestablish-power.js` with `css/reestablish-power.css`, and its map is drawn in
   `js/play/reestablish-power-art.js`.
 - The 3D town is `js/play/reestablish-power-scene.js` (`createRoom(host, options)`) and its helpers, listed at its

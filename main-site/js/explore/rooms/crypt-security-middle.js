@@ -45,19 +45,14 @@ function addDoorWall(model) {
       model.lathe(pipe, y, 0.36, [[0.075, 0], [0.11, 0.01], [0.11, 0.09], [0.075, 0.1]], { segments: 14 });
     }
   }
-  // White sheets of light on the floor before the door.
-  model.at(0, 0, 0);
-  model.use({ map: "plain", mode: "blend", colour: "#ffeef4", alpha: 0.3, glow: 0.4 });
-  for (const side of [-1, 1]) {
-    model.quad([side * 2.4 - 0.75, FLOOR + 0.02, 5.7], [side * 2.4 + 0.75, FLOOR + 0.02, 5.7], [side * 2.2 + 0.7, FLOOR + 0.02, 5.1], [side * 2.2 - 0.7, FLOOR + 0.02, 5.1]);
-  }
 }
 
 // The ceiling's ribbed edge all round the room, over a darker field.
 function addTop(model) {
   model.use({ map: "metal", colour: "#5b4444", metres: 6 });
   face(model, [[-INNER, TOP - 0.015, NORTH], [INNER, TOP - 0.015, NORTH], [INNER, TOP - 0.015, MIDDLE_WALL], [-INNER, TOP - 0.015, MIDDLE_WALL]], [0, -1, 0]);
-  addCornice(model, [[INNER, NORTH], [INNER, MIDDLE_WALL], [-INNER, MIDDLE_WALL], [-INNER, NORTH]], "#8d7a78", false);
+  // The long wall in the west has its own edge, so this one stays behind that.
+  addCornice(model, [[INNER, NORTH], [INNER, MIDDLE_WALL], [-INNER - 0.08, MIDDLE_WALL], [-INNER - 0.08, NORTH]], "#8d7a78", false);
   // Red ducts under the ceiling in the west, as in the pictures.
   model.use({ map: "metal", colour: "#a32a26", metres: 2 });
   for (const [x, radius] of [[-4.75, 0.13], [-4.4, 0.13], [-4.05, 0.13]]) {
