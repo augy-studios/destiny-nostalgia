@@ -630,8 +630,12 @@ raid or dungeon game has the name of the place, never the name of the game.
   people, and then the next one fills up. Messages to strangers are bundled, because
   the plan's monthly number of them is shared by every UwU app; `limits.js` has the
   dials.
-- Only the ponds have changing weather. The rooms keep one look: calm snow outside
-  Restricted, and the same dusty sky at Ishtar Chronoscopic Analysis.
+- One room has changing weather outside: the snow at Restricted, which now and then
+  turns into a snowstorm like those on Europa. `room-weather.js` runs Fishing's
+  `weather.js` with its own seed, pace and words, `rooms/crypt-security-storm.js` draws
+  it, and `wind-sounds.js` plays the wind, dull and low indoors. No snow gets into the
+  building. With `localStorage` `destinycorridors.fishingWeatherDebug` set to `storm` a
+  storm comes at once. The other rooms keep one look.
 - At a pond the sounds follow the orb. `hearing.js` works out how far the nearest water
   is, sideways and up: waves and rain on the water get softer and duller with it, and on
   land the rain stays as a dull patter. `water-places.js` lists the waterfalls, read

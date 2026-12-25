@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v171";
+const VERSION = "destinycorridors-v172";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -632,6 +632,7 @@ const PRECACHE = [
   "/js/explore/places.js",
   "/js/explore/pond-wake.js",
   "/js/explore/pond-world.js",
+  "/js/explore/room-weather.js",
   "/js/explore/room-world.js",
   "/js/explore/screen.js",
   "/js/explore/secret-way.js",
@@ -640,6 +641,7 @@ const PRECACHE = [
   "/js/explore/still-world.js",
   "/js/explore/view-far.js",
   "/js/explore/water-places.js",
+  "/js/explore/wind-sounds.js",
   "/js/explore/world.js",
   "/js/explore/ponds/around-kit.js",
   "/js/explore/ponds/boundless-horizon-around-cliffs.js",
@@ -856,6 +858,7 @@ const PRECACHE = [
   "/js/explore/rooms/crypt-security-stairs-plan.js",
   "/js/explore/rooms/crypt-security-stairs-tunnel.js",
   "/js/explore/rooms/crypt-security-stairs.js",
+  "/js/explore/rooms/crypt-security-storm.js",
   "/js/explore/rooms/crypt-security.js",
   "/js/explore/rooms/galaxy-pools-paint.js",
   "/js/explore/rooms/galaxy-pools-plan.js",

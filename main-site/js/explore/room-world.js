@@ -23,6 +23,9 @@
 //                        isBlockedAt(x, y, z)
 //   doorAt(area, place)  the door an orb is in, { area, at, yaw, pitch }, or null
 //   build(parts)         scenery of its own: { update(view), dispose() }, or null.
+//                        view.weather is the weather outside now, or null. With
+//                        weather it also has openAirAt(eye): how much of it is
+//                        heard at a place, 0 to 1.
 //                        parts.dress(group) makes its things part of the room, so
 //                        that they are cut away like the walls
 //   follow(eye, view, tools, delta)  what the scene shows from this place
@@ -256,7 +259,7 @@ export async function createRoomWorld(host, options) {
   const halls = [];
   const state = {
     finish: null, parts: null, cutAway: null, room: null, tools: null, extras: null, stage: null, area: map.starts[0].area, view: null, width: 1, height: 1,
-    chosenQuality: options.quality, reachedQuality: quality, isLowering: false, isExtrasStill: false, drawnAt: 0, workStart: 0, fade: null, lostTimer: null, isLostTold: false, isDisposed: false, isCapturing: false, budget: detail, isReduced: options.isMotionReduced,
+    chosenQuality: options.quality, reachedQuality: quality, isLowering: false, isExtrasStill: false, drawnAt: 0, workStart: 0, fade: null, lostTimer: null, isLostTold: false, isDisposed: false, isCapturing: false, budget: detail, isReduced: options.isMotionReduced, weather: null,
   };
 
   let pace = createPace(startingSharpness(options.quality));
@@ -588,8 +591,12 @@ export async function createRoomWorld(host, options) {
         plan.follow(camera.position, state.view, state.tools, delta);
       }
       if (state.extras !== null && !state.isExtrasStill) {
+        let weather = null;
+        if (state.weather !== null) {
+          weather = state.weather.currentState();
+        }
         try {
-          state.extras.update({ eye: camera.position, view: state.view, seconds, delta });
+          state.extras.update({ eye: camera.position, view: state.view, seconds, delta, weather });
         } catch (error) {
           // They stay as they stand, rather than stopping every picture after it.
           console.warn("[explore] the scenery stopped moving", error);
@@ -621,6 +628,17 @@ export async function createRoomWorld(host, options) {
         state.finish.setGlow(true);
       }
       fitSharpness();
+    },
+    // The live weather outside (room-weather.js), or null.
+    setWeather(weather) {
+      state.weather = weather;
+    },
+    // How much of the weather outside is heard at a place, from 0 to 1.
+    openAirAt(place) {
+      if (state.extras === null || state.extras.openAirAt === undefined) {
+        return 0;
+      }
+      return state.extras.openAirAt(place);
     },
     // The time away says nothing about how fast the device draws.
     setPaused() {

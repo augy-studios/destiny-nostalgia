@@ -13,13 +13,13 @@
 // heard.
 
 // The loops made here need no more than this rate (samples a second).
-const LOOP_RATE = 22050;
+export const LOOP_RATE = 22050;
 // Their lengths differ, so that they never come round together.
 const RUMBLE_SECONDS = 8.3;
 const WASH_SECONDS = 11.9;
 const SPRAY_SECONDS = 9.7;
 // This much of a loop's end is blended into its start.
-const BLEND_SECONDS = 1;
+export const BLEND_SECONDS = 1;
 // The loudness every loop made here is brought to (root mean square).
 const LOOP_LOUDNESS = 0.1;
 // How loud each loop plays at level 1.
@@ -31,7 +31,7 @@ const RAIN_SHARE = 0.55;
 // comes late for it, and yet all three are there soon on a slow phone.
 const MAKE_MILLISECONDS = 4;
 // So many samples are made between two looks at the clock, about.
-const MAKE_SAMPLES = 6000;
+export const MAKE_SAMPLES = 6000;
 // How gently everything follows (time constants, seconds).
 const FOLLOW_SECONDS = 0.35;
 const FADE_SECONDS = 0.12;
@@ -44,7 +44,7 @@ const PAN_STEP = 0.02;
 const CUTOFF_STEP = 0.04;
 
 // A random number from low up to high.
-function randomBetween(low, high) {
+export function randomBetween(low, high) {
   return low + Math.random() * (high - low);
 }
 
@@ -64,7 +64,7 @@ function* loudnessOf(samples) {
 // Makes the finished loop of `samples`, in place: blends their last second into
 // their start, at even loudness, so that what is left loops without a seam, and
 // brings it to LOOP_LOUDNESS.
-function* finishLoop(samples, rate) {
+export function* finishLoop(samples, rate) {
   const blendCount = Math.round(BLEND_SECONDS * rate);
   const length = samples.length - blendCount;
   const loop = samples.subarray(0, length);
@@ -243,12 +243,40 @@ function addDrop(samples, rate, splash) {
   }
 }
 
-// Makes the sound of the falls. getMixer() is that of createFishingSounds: null
-// while nothing can be heard. Returns { prepare(heard), play(heard), stop(), getStatus() }.
+// Begins to make one of the falls' loops. Returns its steps, or null while what it
+// is made from hasn't loaded.
+function beginFallLoop(name, mixer) {
+  if (name === "rumble") {
+    return makeRumble(LOOP_RATE);
+  }
+  if (name === "wash") {
+    const rain = mixer.rainRecording();
+    if (rain === null) {
+      return null;
+    }
+    return makeWash(LOOP_RATE, rain);
+  }
+  if (!mixer.isSplashSettled()) {
+    return null;
+  }
+  return makeSpray(LOOP_RATE, mixer.splashDrops());
+}
+
+// Makes the sound of the falls: see createLoopSounds().
 export function createFallSounds(getMixer) {
+  return createLoopSounds(getMixer, { gains: LOOP_GAINS, order: ["wash", "rumble", "spray"], beginLoop: beginFallLoop });
+}
+
+// Makes and plays a few loops that follow where the orb is; wind-sounds.js uses it
+// too. getMixer() is that of createFishingSounds: null while nothing can be heard.
+//   gains            how loud each loop plays at level 1, by its name
+//   order            their names, the one that is wanted first in front
+//   beginLoop(name, mixer)  a generator that ends with the loop's samples, or null
+//                    while it can't begin yet
+// Returns { prepare(heard), play(heard), stop(), getStatus() }.
+export function createLoopSounds(getMixer, { gains, order, beginLoop }) {
   // The loops made so far, by name. They stay for the next visit.
   const buffers = {};
-  let buffersContext = null;
   // The loop being made: { name, steps }, or null.
   let making = null;
   // Those playing now, by name.
@@ -265,29 +293,10 @@ export function createFallSounds(getMixer) {
     return buffer;
   }
 
-  // Begins to make a loop. Returns its steps, or null while what it is made from
-  // hasn't loaded.
-  function beginLoop(name, mixer) {
-    if (name === "rumble") {
-      return makeRumble(LOOP_RATE);
-    }
-    if (name === "wash") {
-      const rain = mixer.rainRecording();
-      if (rain === null) {
-        return null;
-      }
-      return makeWash(LOOP_RATE, rain);
-    }
-    if (!mixer.isSplashSettled()) {
-      return null;
-    }
-    return makeSpray(LOOP_RATE, mixer.splashDrops());
-  }
-
   // The next loop that can be made now, begun, or null: what is loudest where the
   // orb is comes first, and otherwise what is heard furthest.
   function beginNext(mixer, heard) {
-    const missing = ["wash", "rumble", "spray"].filter((name) => { return buffers[name] === undefined; });
+    const missing = order.filter((name) => { return buffers[name] === undefined; });
     missing.sort((first, second) => { return heard[second].level - heard[first].level; });
     for (const name of missing) {
       const steps = beginLoop(name, mixer);
@@ -304,13 +313,6 @@ export function createFallSounds(getMixer) {
     const mixer = getMixer();
     if (mixer === null) {
       return;
-    }
-    if (buffersContext !== mixer.context) {
-      buffersContext = mixer.context;
-      making = null;
-      for (const known of Object.keys(buffers)) {
-        delete buffers[known];
-      }
     }
     if (making === null) {
       making = beginNext(mixer, heard);
@@ -333,7 +335,7 @@ export function createFallSounds(getMixer) {
   function start(name, mixer, heard) {
     const { context } = mixer;
     const buffer = buffers[name];
-    if (buffer === undefined || context !== buffersContext) {
+    if (buffer === undefined) {
       return false;
     }
     const source = context.createBufferSource();
@@ -368,7 +370,7 @@ export function createFallSounds(getMixer) {
     const now = loop.context.currentTime;
     if (Math.abs(heard.level - loop.level) > LEVEL_STEP || (heard.level === 0 && loop.level > 0)) {
       loop.level = heard.level;
-      loop.gain.gain.setTargetAtTime(heard.level * LOOP_GAINS[name], now, FOLLOW_SECONDS);
+      loop.gain.gain.setTargetAtTime(heard.level * gains[name], now, FOLLOW_SECONDS);
     }
     if (heard.level === 0) {
       return;
@@ -407,7 +409,7 @@ export function createFallSounds(getMixer) {
 
   return {
     prepare,
-    // Plays what hearFalls() of hearing.js says. Meant to be called several times
+    // Plays what hearFalls() of hearing.js or hearWind() of room-weather.js says. Meant to be called several times
     // a second.
     play(heard) {
       const mixer = getMixer();
@@ -415,7 +417,7 @@ export function createFallSounds(getMixer) {
         stop();
         return;
       }
-      for (const name of Object.keys(LOOP_GAINS)) {
+      for (const name of Object.keys(gains)) {
         if (playing.has(name) && playing.get(name).context !== mixer.context) {
           release(name);
         }

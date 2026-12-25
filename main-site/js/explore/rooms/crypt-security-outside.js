@@ -12,9 +12,10 @@ import { createGrain } from "./crypt-security-grain.js";
 import { buildLand, landAt, rootAt } from "./crypt-security-land.js";
 import { ROOF, shellGapAt } from "./crypt-security-plan.js";
 import { depthShareAt } from "./crypt-security-stairs-plan.js";
-import { createShades, LAMP, RED_LAMP } from "./crypt-security-shades.js";
-import { createShaper, makeRandom } from "./crypt-security-shaper.js";
+import { createShades, LAMP, RED_LAMP, STORM_AIR } from "./crypt-security-shades.js";
+import { createShaper } from "./crypt-security-shaper.js";
 import { createStairs } from "./crypt-security-stairs.js";
+import { createSnow } from "./crypt-security-storm.js";
 
 const HALL = outlinePoints(0.3, 24);
 const HALL_LOW = -5.75;
@@ -29,7 +30,8 @@ const OUTSIDE_HAZE = 0.04;
 // Its underside can only be seen from below this height.
 const ROOT_FROM = -30;
 const OPEN_SECONDS = 0.5;
-const FLAKES = { low: 260, medium: 800, high: 1500 };
+// How much of the storm lies between the lab and an eye that looks into it from above.
+const STORM_HAZE = 0.012;
 // The haze downstairs, as the game has it: light half, dark half, thickness.
 const LOW_HAZE = { light: [0.052, 0.082, 0.088], dark: [0.085, 0.062, 0.115], amount: [0.044, 0.036] };
 // The air on the stairs and in the tunnel: dark, with some red in it.
@@ -108,20 +110,6 @@ function opensFor({ x, y, z }) {
   return gap < OPEN_WITHIN && y > ROOF.top + OPEN_ABOVE;
 }
 
-// Falling snow: places from 0 to 1 in the box that goes along with the eye.
-function makeFlakes(THREE, material, count) {
-  const random = makeRandom(12);
-  const places = new Float32Array(count * 3).map(() => { return random(); });
-  const speeds = new Float32Array(count).map(() => { return 0.5 + random() * 1.4; });
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(places, 3));
-  geometry.setAttribute("speed", new THREE.BufferAttribute(speeds, 1));
-  const flakes = new THREE.Points(geometry, material);
-  flakes.frustumCulled = false;
-  flakes.renderOrder = 1001;
-  return flakes;
-}
-
 // Builds it all into the room's scene. See `build` in ../room-world.js.
 export async function buildOutside({ THREE, scene, camera, renderer, quality, tools, dress, isMotionReduced }) {
   const lab = labOf(scene);
@@ -162,18 +150,19 @@ export async function buildOutside({ THREE, scene, camera, renderer, quality, to
     outside.add(meshes[name]);
   }
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), shades.sky);
-  const flakes = makeFlakes(THREE, shades.flakes, FLAKES[quality]);
+  const snow = createSnow({ THREE, shades, grain, upstairs: lab.upstairs, quality, isInLab, isMotionReduced });
   const gleams = makeGleams(THREE, shades.gleams);
   // The sky goes last, so that it is only worked out where it is seen.
   sky.renderOrder = 1000;
   sky.frustumCulled = false;
-  outside.add(sky, flakes, gleams);
+  outside.add(sky, ...snow.things, gleams);
   scene.add(outside);
 
   const kept = [];
   const usual = { light: new THREE.Vector3(), dark: new THREE.Vector3(), amount: new THREE.Vector2() };
   const lowHaze = { light: new THREE.Vector3(...LOW_HAZE.light), dark: new THREE.Vector3(...LOW_HAZE.dark), amount: new THREE.Vector2() };
   const stairHaze = new THREE.Vector3(...STAIR_HAZE);
+  const stormHaze = { colour: new THREE.Vector3(...STORM_AIR), amount: new THREE.Vector2() };
   let open = 0;
   let lastSeconds = null;
   let airShare = 1;
@@ -223,6 +212,16 @@ export async function buildOutside({ THREE, scene, camera, renderer, quality, to
     shared.fogDark.value.lerp(stairHaze, own);
   }
 
+  // Lays the storm over the lab for an eye outside: only haze, nothing falls in.
+  function hazeFromStorm() {
+    const thickness = snow.getThickness();
+    const share = Math.min(1, thickness * 2);
+    shared.fogLight.value.lerp(stormHaze.colour, share);
+    shared.fogDark.value.lerp(stormHaze.colour, share);
+    stormHaze.amount.setScalar(STORM_HAZE * thickness * thickness * airShare);
+    shared.fogAmount.value.add(stormHaze.amount);
+  }
+
   // The scene decides what is seen just before each picture; this comes after it.
   scene.onBeforeRender = function choose() {
     const { x, y, z } = camera.position;
@@ -241,6 +240,7 @@ export async function buildOutside({ THREE, scene, camera, renderer, quality, to
     if (!isInLabNow) {
       // Looked into from outside, its haze would lie over it like a lid.
       shared.fogAmount.value.multiplyScalar(OUTSIDE_HAZE);
+      hazeFromStorm();
     }
     const part = stairs.partAt(camera.position);
     if (isInLabNow && part !== null) {
@@ -278,7 +278,7 @@ export async function buildOutside({ THREE, scene, camera, renderer, quality, to
   };
 
   // Follows the eye: the sky, the air, and the side of the shell that opens.
-  function update({ eye, view, seconds, delta }) {
+  function update({ eye, view, seconds, delta, weather }) {
     stairs.update(eye, delta);
     airShare = view.airShare;
     uniforms.uAir.value = view.airShare;
@@ -287,6 +287,7 @@ export async function buildOutside({ THREE, scene, camera, renderer, quality, to
     uniforms.uGleam.value = 0.35 + 0.65 * view.airShare;
     const isUnder = eye.y > rootAt(eye.x, eye.z) && eye.y < landAt(eye.x, eye.z) - 1.2 && (shellGapAt(eye.x, eye.z) > 0 || eye.y < HALL_LOW);
     uniforms.uIsUnder.value = Number(isUnder);
+    snow.update({ weather, eye, isUnder, delta });
     sky.position.copy(eye);
     sky.scale.setScalar(view.far * 0.8);
     let step = 1;
@@ -307,7 +308,11 @@ export async function buildOutside({ THREE, scene, camera, renderer, quality, to
 
   return {
     update,
-    setMotionReduced: stairs.setMotionReduced,
+    openAirAt: snow.openAirAt,
+    setMotionReduced(flag) {
+      snow.setMotionReduced(flag);
+      stairs.setMotionReduced(flag);
+    },
     dispose() {
       if (isDisposed) {
         return;
@@ -316,7 +321,7 @@ export async function buildOutside({ THREE, scene, camera, renderer, quality, to
       scene.onBeforeRender = function nothing() {};
       scene.onAfterRender = function nothing() {};
       scene.remove(outside);
-      for (const thing of [...Object.values(meshes), sky, flakes, gleams]) {
+      for (const thing of [...Object.values(meshes), sky, ...snow.things, gleams]) {
         thing.geometry.dispose();
         thing.material.dispose();
       }

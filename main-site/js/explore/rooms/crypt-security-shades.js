@@ -18,6 +18,9 @@ export const CUT_HIGH = 6.62;
 const JUPITER = [0.708, 0.479, 0.519];
 const JUPITER_WIDE = 0.31;
 
+// The pale blue air of a snowstorm, after Bungie's pictures of the storms on Europa.
+export const STORM_AIR = [0.078, 0.087, 0.150];
+
 const NOISE = `
   float hashOf(vec3 place) {
     place = fract(place * vec3(0.1031, 0.1030, 0.0973));
@@ -39,6 +42,11 @@ const NOISE = `
 // The colour of the air a way off, without stars or Jupiter: far land melts
 // into it. Then the haze that the lamps light up along a line of sight.
 const AIR = `
+  // The snowstorm (crypt-security-storm.js): how thick the air is with snow and how
+  // much of it streams along, both 0 on a calm night.
+  uniform float uSnowfall;
+  uniform float uSnowBlow;
+  uniform vec2 uSnowDrift;
   const vec3 LAMP = vec3(${LAMP.join(", ")});
   const vec3 RED_LAMP = vec3(${RED_LAMP.join(", ")});
   vec3 airTowards(vec3 way) {
@@ -48,7 +56,9 @@ const AIR = `
     vec3 colour = mix(low, high, pow(clamp(up * 1.25, 0.0, 1.0), 0.6));
     colour = mix(colour, vec3(0.016, 0.021, 0.050), smoothstep(0.0, -0.55, up));
     float valley = max(dot(normalize(vec3(way.x, 0.001, way.z)), vec3(0.96, 0.0, 0.28)), 0.0);
-    return colour * (0.72 + 0.62 * valley) + vec3(0.007, 0.004, 0.005) * exp(-abs(up) * 3.0);
+    colour = colour * (0.72 + 0.62 * valley) + vec3(0.007, 0.004, 0.005) * exp(-abs(up) * 3.0);
+    // Falling snow takes the dark out of the sky, and it looks the same all round.
+    return mix(colour, vec3(${STORM_AIR.join(", ")}) * (0.95 - 0.22 * up), smoothstep(0.0, 0.85, uSnowfall));
   }
   // How much a lamp glows through the air between the eye and \`far\` metres on.
   float gleamOf(vec3 lamp, vec3 way, float far) {
@@ -56,11 +66,11 @@ const AIR = `
     float along = dot(toLamp, way);
     float aside = sqrt(max(dot(toLamp, toLamp) - along * along, 0.0) + 0.9);
     // It dies away to the sides, so that the night keeps its own colour.
-    return (atan((far - along) / aside) + atan(along / aside)) / aside * exp(-aside * 0.07);
+    return (atan((far - along) / aside) + atan(along / aside)) / aside * exp(-aside * (0.07 - 0.022 * uSnowfall));
   }
   vec3 lampHaze(vec3 way, float far) {
     float porch = gleamOf(LAMP, way, far);
-    return (vec3(1.0, 0.33, 0.085) * porch * 0.44 + vec3(1.0, 0.09, 0.03) * gleamOf(RED_LAMP, way, far) * 0.10) * uGleam;
+    return (vec3(1.0, 0.33, 0.085) * porch * 0.44 + vec3(1.0, 0.09, 0.03) * gleamOf(RED_LAMP, way, far) * 0.10) * uGleam * (1.0 + 0.7 * uSnowfall);
   }
 `;
 
@@ -454,10 +464,12 @@ const SURFACE_FRAGMENT = `
     float facing = max(dot(normal, SUN), 0.0);
     float open = 0.5 + 0.5 * normal.y;
     float sky = 0.30 + 0.70 * vLight.z;
-    vec3 light = vec3(0.245, 0.285, 0.345) * facing * vLight.x;
+    vec3 light = vec3(0.245, 0.285, 0.345) * facing * vLight.x * (1.0 - 0.6 * uSnowfall);
     light += mix(vec3(0.014, 0.017, 0.029), vec3(0.042, 0.055, 0.092), open) * sky;
+    // The storm's air is pale all round, and lends its light to every side.
+    light += vec3(0.060, 0.068, 0.108) * (0.55 + 0.45 * open) * vLight.z * uSnowfall;
     // Jupiter lights the other sides a little, from behind the building.
-    light += vec3(0.085, 0.096, 0.120) * max(dot(normal, vec3(0.42, 0.38, 0.82)), 0.0) * vLight.z * vLight.z;
+    light += vec3(0.085, 0.096, 0.120) * max(dot(normal, vec3(0.42, 0.38, 0.82)), 0.0) * vLight.z * vLight.z * (1.0 - 0.7 * uSnowfall);
     vec3 toLamp = LAMP - vPlace;
     float lampAway = length(toLamp);
     float lampSide = dot(normal, toLamp / lampAway);
@@ -482,11 +494,27 @@ const SURFACE_FRAGMENT = `
     vec3 middleWay = normalize(SUN + eye);
     colour += gloss * vec3(0.42, 0.48, 0.60) * pow(max(dot(normal, middleWay), 0.0), 26.0) * vLight.x * 0.7;
     colour += gloss * lampColour * pow(max(dot(normal, normalize(toLamp / lampAway + eye)), 0.0), 22.0) * vLight.y * 1.1 / (1.0 + lampAway * lampAway / 50.0);
-    colour += gloss * airTowards(reflect(-eye, normal)) * (0.10 + 0.6 * pow(1.0 - clamp(dot(normal, eye), 0.0, 1.0), 4.0)) * vLight.z;
+    colour += gloss * airTowards(reflect(-eye, normal)) * (0.10 + 0.6 * pow(max(1.0 - max(dot(normal, eye), 0.0), 0.0), 4.0)) * vLight.z;
+
+    // Snow that the wind drives over the ground and the roof, in long thin
+    // tongues with bare gaps between them.
+    if (uSnowBlow > 0.0 && !isBack && kind != 18 && kind != 2 && uIsUnder < 0.5) {
+      vec2 swept = vPlace.xz - uSnowDrift;
+      float tongues = texture2D(uStrands, vec2(swept.y / 12.0, swept.x / 40.0)).b * 0.6 + texture2D(uStrands, vec2(swept.y / 30.0 + 0.3, swept.x / 96.0)).a * 0.4;
+      float flying = smoothstep(0.58 - 0.16 * uSnowBlow, 0.70 - 0.14 * uSnowBlow, tongues) * min(1.0, uSnowBlow * 1.8);
+      flying *= smoothstep(0.45, 0.8, vNormal.y) * vLight.z * (1.0 - smoothstep(50.0, 170.0, far));
+      colour = mix(colour, SNOW * light * 1.5 + vec3(0.030, 0.036, 0.048), flying * 0.75);
+    }
 
     // Mist: thin up here, thick down in the valley, and it hides the land's rim.
     float low = max(-vPlace.y - 9.0, 0.0);
     float share = 1.0 - exp(-far * (0.0021 + 0.00022 * low) * uAir);
+    if (uSnowfall > 0.0) {
+      // Driving snow, in curtains that the wind carries past.
+      vec2 curtain = (vPlace.xz - uSnowDrift) / 160.0;
+      float dense = 0.72 + 0.56 * texture2D(uStrands, curtain.yx * vec2(1.0, 0.6) + vPlace.y * 0.004).a;
+      share = 1.0 - (1.0 - share) * exp(-far * 0.022 * uSnowfall * uSnowfall * dense * uAir);
+    }
     share = max(share, smoothstep(40.0, 8.0, vPlace.y + 58.0) * 0.40 * step(-60.0, vPlace.y));
     share = max(share, smoothstep(470.0, 850.0, length(vPlace.xz)));
     vec3 air = airTowards(-eye);
@@ -512,6 +540,7 @@ const SKY_VERTEX = `
 const SKY_FRAGMENT = `
   uniform float uGleam;
   uniform float uIsUnder;
+  uniform sampler2D uStrands;
   varying vec3 vWay;
   ${NOISE}
   ${AIR}
@@ -528,6 +557,8 @@ const SKY_FRAGMENT = `
     float stars = smoothstep(0.992, 1.0, star) * point * smoothstep(0.12, 0.5, way.y);
     float veil = noiseOf(way * vec3(2.4, 5.0, 2.4) + 3.0) * 0.6 + noiseOf(way * vec3(6.0, 13.0, 6.0)) * 0.4;
     colour *= 0.86 + 0.30 * veil;
+    // In a storm hardly anything of Jupiter and nothing of the stars is left.
+    float clear = 1.0 - uSnowfall;
     // Its bands run steeply, from the upper left to the lower right.
     vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), JUPITER));
     vec3 top = cross(JUPITER, right);
@@ -550,49 +581,161 @@ const SKY_FRAGMENT = `
       // Lit from the left; its right edge sinks into the night.
       float day = smoothstep(-0.30, 0.75, dot(ball, normalize(vec3(0.55, 0.12, 0.60))));
       float sunk = smoothstep(0.02, 0.62, way.y);
-      colour = mix(colour, surface * day * 1.05 + airTowards(way) * 0.42, body * (0.16 + 0.84 * sunk));
+      colour = mix(colour, surface * day * 1.05 + airTowards(way) * 0.42, body * (0.16 + 0.84 * sunk) * (0.10 + 0.90 * clear * clear));
       stars *= 1.0 - body;
     }
-    colour += vec3(0.75, 0.80, 0.95) * stars * 0.9;
+    colour += vec3(0.75, 0.80, 0.95) * stars * 0.9 * clear * clear * clear;
+    if (uSnowfall > 0.0) {
+      // The curtains of snow against the sky.
+      vec2 curtain = way.xz / (0.35 + abs(way.y)) * 0.22 - uSnowDrift / 400.0;
+      colour *= 1.0 + (texture2D(uStrands, curtain.yx).a - 0.5) * 0.55 * uSnowfall;
+    }
     colour += lampHaze(way, 4000.0);
     colour = mix(colour, vec3(0.022, 0.036, 0.082), uIsUnder);
     gl_FragColor = vec4(finishOf(colour), 1.0);
   }
 `;
 
-// Flakes in a box that goes along with the eye, blown by a steady wind.
+// Flakes in a box that goes along with the eye, blown by the wind. Only the
+// first of them fall on a calm night; the storm brings out the others, and
+// stretches them into streaks along the way they fly.
 const FLAKE_VERTEX = `
   uniform float uSeconds;
   uniform float uPixels;
   uniform float uIsUnder;
+  uniform float uSnowBlow;
+  uniform float uFlakeShare;
+  uniform vec3 uFlakeDrift;
+  uniform vec3 uFlakeWay;
   attribute float speed;
+  attribute float turn;
   varying float vShare;
   varying vec3 vColour;
+  varying vec2 vStreak;
+  varying float vStretch;
   const vec3 LAMP = vec3(${LAMP.join(", ")});
   void main() {
-    vec3 box = vec3(48.0, 28.0, 48.0);
-    vec3 drift = vec3(-3.4, -0.7 - speed * 0.7, -1.3) * uSeconds + vec3(sin(uSeconds * speed + position.x * 9.0), 0.0, cos(uSeconds * speed + position.z * 9.0)) * 0.5;
+    // The storm's own flakes keep closer to the eye, where they count.
+    float isStorm = step(0.0001, turn);
+    vec3 box = mix(vec3(48.0, 28.0, 48.0), vec3(24.0, 14.0, 24.0), isStorm);
+    // They don't all fly as fast, so no two gusts look the same. In steps, so that
+    // each still flies whole boxes before the drift starts again.
+    float pace = 1.0 + isStorm * 0.1 * (floor(fract(speed * 7.3) * 5.0) - 2.0);
+    vec3 drift = uFlakeDrift * pace - vec3(0.0, speed * 0.7 * uSeconds, 0.0) + vec3(sin(uSeconds * speed + position.x * 9.0), 0.0, cos(uSeconds * speed + position.z * 9.0)) * 0.5;
     vec3 place = mod(position * box + drift - cameraPosition, box) - box * 0.5 + cameraPosition;
     vec4 seen = viewMatrix * vec4(place, 1.0);
     float far = length(seen.xyz);
-    vShare = smoothstep(0.8, 3.0, far) * smoothstep(24.0, 14.0, far) * (1.0 - uIsUnder);
+    vShare = smoothstep(0.8, 3.0, far) * smoothstep(24.0 - 12.0 * isStorm, 14.0 - 7.0 * isStorm, far) * (1.0 - uIsUnder) * smoothstep(turn - 0.02, turn, uFlakeShare);
     // None fall inside the building, which is open while you look into it.
     if (place.x < 42.0 && place.x > -58.0 && place.z > -24.0 && place.z < 27.0 && place.y < 21.0) { vShare = 0.0; }
     float lampAway = length(place - LAMP);
-    vColour = vec3(0.30, 0.36, 0.48) + vec3(1.0, 0.55, 0.2) * 1.2 / (1.0 + lampAway * lampAway / 40.0);
+    vColour = vec3(0.30, 0.36, 0.48) * (1.0 - 0.25 * uSnowBlow) + vec3(1.0, 0.55, 0.2) * 1.2 / (1.0 + lampAway * lampAway / 40.0);
+    // The way it flies as the eye sees it, y down as in the point's own picture.
+    vec3 flight = mat3(viewMatrix) * uFlakeWay;
+    vec2 across = flight.xy - seen.xy * (flight.z / min(seen.z, -0.5));
+    vec2 driven = vec2(across.x, -across.y) / max(length(across), 0.05);
+    // A streak looks the same the other way round, so the two never cancel out.
+    const vec2 CALM = vec2(0.958, 0.287);
+    if (dot(driven, CALM) < 0.0) { driven = -driven; }
+    vStreak = normalize(mix(CALM, driven, uSnowBlow));
+    // What comes straight at the eye stays short.
+    vStretch = 3.6 * uSnowBlow * clamp(length(across) / max(length(flight), 0.1), 0.0, 1.0);
     gl_Position = projectionMatrix * seen;
-    gl_PointSize = clamp(uPixels * (0.030 + 0.030 * speed) / max(far, 0.5), 1.6, 12.0);
+    gl_PointSize = clamp(uPixels * (0.030 + 0.030 * speed) * (1.0 + 1.6 * uSnowBlow) / max(far, 0.5), 1.6, 12.0 + 24.0 * uSnowBlow);
   }
 `;
 // Each flake is a short streak along the wind.
 const FLAKE_FRAGMENT = `
+  uniform float uSnowBlow;
   varying float vShare;
   varying vec3 vColour;
+  varying vec2 vStreak;
+  varying float vStretch;
   ${FINISH}
   void main() {
+    if (vShare <= 0.0) { discard; }
     vec2 spot = gl_PointCoord - 0.5;
-    float streak = smoothstep(0.5, 0.1, length(vec2(spot.x + spot.y * 0.3, (spot.y - spot.x * 0.3) * 3.4)));
+    vec2 along = vec2(dot(spot, vStreak), dot(spot, vec2(-vStreak.y, vStreak.x)));
+    float streak = smoothstep(0.5, 0.1, length(along * vec2(1.04 + 0.9 * uSnowBlow - 0.25 * vStretch, 3.55 + 0.6 * vStretch)));
     gl_FragColor = vec4(finishOf(vColour), streak * vShare * 0.75);
+  }
+`;
+
+// The thick of a storm: rings round the eye, one inside the other, on which snow
+// is driven past in flecks and in torn veils. They are only there in a storm.
+const GUST_VERTEX = `
+  attribute float wide;
+  varying vec3 vPlace;
+  varying vec3 vRing;
+  void main() {
+    vRing = vec3(position.xz, wide);
+    vPlace = cameraPosition + position * wide;
+    gl_Position = projectionMatrix * viewMatrix * vec4(vPlace, 1.0);
+  }
+`;
+const GUST_FRAGMENT = `
+  uniform float uSnowfall;
+  uniform float uSnowBlow;
+  uniform vec2 uSnowDrift;
+  uniform vec3 uFlakeWay;
+  uniform float uVeilShare;
+  uniform sampler2D uStrands;
+  varying vec3 vPlace;
+  varying vec3 vRing;
+  const vec3 LAMP = vec3(${LAMP.join(", ")});
+  ${NOISE}
+  ${FINISH}
+  // The snow on an upright sheet at [metres along, metres up], which is this many
+  // metres away: flecks, one to a cell, drawn out along the wind.
+  float flecksAt(vec2 sheet, float away) {
+    vec2 cell = sheet / (vec2(0.150, 0.032) * away);
+    // Every row flies a little apart from the one below it.
+    cell.x += 37.0 * hashOf(vec3(floor(cell.y), away, 2.0));
+    vec3 corner = vec3(floor(cell), away);
+    float chance = hashOf(corner);
+    float least = 1.0 - 0.75 * uSnowBlow;
+    if (chance < least) { return 0.0; }
+    // How far past the least it is makes its size: that is chance enough.
+    float size = 0.35 + 0.65 * (chance - least) / max(1.0 - least, 0.01);
+    vec2 spot = fract(cell) - vec2(0.5, 0.3 + 0.4 * fract(chance * 57.0));
+    return smoothstep(1.0, 0.25, length(spot * vec2(2.1, 5.5) / size)) * size;
+  }
+  // Torn veils of finer snow, thick here and thin there.
+  float veilAt(vec2 sheet, float away) {
+    float broad = texture2D(uStrands, vec2(sheet.y * 1.5, sheet.x * 0.5) / 40.0 + away * 0.13).a;
+    float torn = texture2D(uStrands, vec2(sheet.y * 2.0, sheet.x * 0.5) / 20.0 + away * 0.07).b;
+    return smoothstep(0.42, 0.95, broad * 0.65 + torn * 0.5);
+  }
+  void main() {
+    // None gets inside the building, not even while it stands open.
+    if (vPlace.x < 42.0 && vPlace.x > -58.0 && vPlace.z > -24.0 && vPlace.z < 27.0 && vPlace.y < 23.0) { discard; }
+    float away = vRing.z;
+    // Looking across the wind the snow flies past. Looking along it there is
+    // nothing to see on the rings: the flakes come straight at you there.
+    vec2 wind = abs(uFlakeWay.xz) / max(length(uFlakeWay.xz), 0.1);
+    vec2 facing = abs(normalize(vRing.xy));
+    float past = smoothstep(0.30, 0.80, facing.y) * wind.x;
+    float past2 = smoothstep(0.30, 0.80, facing.x) * wind.y;
+    float down = vPlace.y + dot(vPlace.xz, vec2(0.05, 0.03));
+    float flecks = 0.0;
+    float veil = 0.0;
+    if (past > 0.02) {
+      vec2 sheet = vec2(vPlace.x - uSnowDrift.x, down + 0.10 * vPlace.x * sign(uFlakeWay.x));
+      flecks += flecksAt(sheet, away) * past;
+      veil += veilAt(sheet, away) * past;
+    }
+    if (past2 > 0.02) {
+      vec2 sheet = vec2(vPlace.z - uSnowDrift.y, down + 0.10 * vPlace.z * sign(uFlakeWay.z));
+      flecks += flecksAt(sheet, away) * past2;
+      veil += veilAt(sheet, away) * past2;
+    }
+    // The rings end softly above and below.
+    float height = abs(vPlace.y - cameraPosition.y) / away;
+    float share = (flecks * 0.62 + veil * uVeilShare) * smoothstep(1.15, 0.55, height) * smoothstep(0.35, 0.9, uSnowBlow);
+    if (share < 0.004) { discard; }
+    vec3 toLamp = LAMP - vPlace;
+    vec3 colour = vec3(0.175, 0.200, 0.300) + vec3(1.0, 0.50, 0.18) * 0.9 / (1.0 + dot(toLamp, toLamp) / 30.0);
+    gl_FragColor = vec4(finishOf(colour), min(share, 0.85));
   }
 `;
 
@@ -644,6 +787,15 @@ export function createShades(THREE, hasFinish, grain) {
     uOpen: { value: 0 },
     uIsUnder: { value: 0 },
     uSeconds: { value: 0 },
+    uSnowfall: { value: 0 },
+    uSnowBlow: { value: 0 },
+    uSnowDrift: { value: new THREE.Vector2() },
+    // The flakes' own: how many of them, how far they have flown, and their way.
+    uFlakeShare: { value: 1 },
+    uFlakeDrift: { value: new THREE.Vector3() },
+    uFlakeWay: { value: new THREE.Vector3() },
+    // How thick the veils on each ring of driven snow are.
+    uVeilShare: { value: 0.25 },
     uPixels: { value: 600 },
     uIce: { value: grain.ice },
     uStrands: { value: grain.strands },
@@ -656,6 +808,7 @@ export function createShades(THREE, hasFinish, grain) {
     building: new THREE.ShaderMaterial({ ...surface, defines: { ...defines, CAN_OPEN: "" } }),
     sky: new THREE.ShaderMaterial({ uniforms, defines: { ...defines }, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.DoubleSide, depthWrite: false }),
     flakes: new THREE.ShaderMaterial({ uniforms, defines: { ...defines }, vertexShader: FLAKE_VERTEX, fragmentShader: FLAKE_FRAGMENT, transparent: true, depthWrite: false }),
+    gusts: new THREE.ShaderMaterial({ uniforms, defines: { ...defines }, vertexShader: GUST_VERTEX, fragmentShader: GUST_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
     gleams: new THREE.ShaderMaterial({ uniforms, defines: { ...defines }, vertexShader: GLEAM_VERTEX, fragmentShader: GLEAM_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
   };
 }

@@ -565,6 +565,16 @@ export function play(element, run, { over, done }) {
   }
   stage.addEventListener("picture-error", onPictureError);
 
+  // Stops a drag, or a right-click menu, that starts on the picture: both would
+  // show the whole of it. The CSS stops most of them, this stops the rest.
+  function keepPictureHidden(event) {
+    if (event.target instanceof Element && event.target.closest(".cu-frame") !== null) {
+      event.preventDefault();
+    }
+  }
+  stage.addEventListener("dragstart", keepPictureHidden);
+  stage.addEventListener("contextmenu", keepPictureHidden);
+
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     // Enter on a highlighted suggestion picks it; the next Enter guesses.

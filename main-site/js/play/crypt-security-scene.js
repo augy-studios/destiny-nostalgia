@@ -281,6 +281,8 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
         mesh.renderOrder = 1;
       }
       mesh.userData.mode = mode;
+      // Explore looks for the glass of the dome by this.
+      mesh.userData.map = map;
       group.add(mesh);
     }
     holder.add(group);

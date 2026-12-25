@@ -211,8 +211,12 @@
   border-radius: var(--radius-lg);
   border: 1px solid var(--surface-border);
   background: #1c1c1f;
+  -webkit-user-select: none;
+  user-select: none;
 }
-.cu-img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.7s cubic-bezier(0.22, 0.8, 0.3, 1); }
+/* The mouse passes through the picture. Dragging it, or its right-click menu,
+   would show the whole picture and give the weapon away. */
+.cu-img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; -webkit-user-drag: none; -webkit-touch-callout: none; transition: transform 0.7s cubic-bezier(0.22, 0.8, 0.3, 1); }
 .cu-frame.is-broken .cu-img { visibility: hidden; }
 /* A picture has no address until its bytes arrive (js/image-blob.js), so its
    alt text is not shown in the meantime. */
