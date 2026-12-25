@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v161";
+const VERSION = "destinycorridors-v162";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -710,6 +710,16 @@ const PRECACHE = [
   "/js/explore/ponds/sanctified-mind-around-noise.js",
   "/js/explore/ponds/sanctified-mind-around-shapes.js",
   "/js/explore/ponds/sanctified-mind-around.js",
+  "/js/explore/ponds/simulant-past-around-land.js",
+  "/js/explore/ponds/simulant-past-around-look.js",
+  "/js/explore/ponds/simulant-past-around-paint.js",
+  "/js/explore/ponds/simulant-past-around-plan.js",
+  "/js/explore/ponds/simulant-past-around-plants.js",
+  "/js/explore/ponds/simulant-past-around-sky.js",
+  "/js/explore/ponds/simulant-past-around-trees.js",
+  "/js/explore/ponds/simulant-past-around-vex.js",
+  "/js/explore/ponds/simulant-past-around-yard.js",
+  "/js/explore/ponds/simulant-past-around.js",
   "/js/explore/ponds/solid-tops.js",
   "/js/explore/ponds/sunken-lair-around-camps.js",
   "/js/explore/ponds/sunken-lair-around-cave.js",
@@ -956,6 +966,7 @@ const PRECACHE = [
   "/images/explore/nessus.webp",
   "/images/explore/restricted.webp",
   "/images/explore/sanctified-mind.webp",
+  "/images/explore/simulant-past.webp",
   "/images/explore/sunken-lair.webp",
   "/images/explore/the-chambers.webp",
   "/images/explore/the-farm.webp",

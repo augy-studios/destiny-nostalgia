@@ -95,6 +95,12 @@ export const FINISH_LOOKS = {
     shadowTint: [0.003, 0, 0.008], saturation: 1.06, contrast: 1.08, vignette: 0.32, sharpness: 0.35,
     darkTone: [0.97, 0.95, 1.08], lightTone: [1.02, 0.99, 1.01], depth: 0.08,
   },
+  // A white-gold sun as wide as a hill: gold grass, violet shade, turquoise water.
+  "simulant-past": {
+    glowStrength: 0.5, glowFrom: 0.95, sun: [-0.06, 0.05, -1], shaftStrength: 0.12, shaftColour: "#ffeacb", shaftFrom: 0.74, shaftTo: 1.1,
+    shadowTint: [0.004, 0.001, 0.008], saturation: 1.06, contrast: 1.08, vignette: 0.34, sharpness: 0.4,
+    darkTone: [0.98, 0.95, 1.07], lightTone: [1.02, 1, 0.98], depth: 0.1,
+  },
   // Low sun on yellow metal, blue-green shadows, a rust-coloured sky.
   "ishtar-chronoscopic-analysis": {
     glowStrength: 0.55, glowFrom: 1, sun: [-0.6, 0.6, 0.45], shaftStrength: 0.12, shaftColour: "#ffcf96",
