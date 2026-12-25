@@ -125,6 +125,12 @@ export const FINISH_LOOKS = {
     shadowTint: [0.003, 0.002, 0], saturation: 1.02, contrast: 1.08, vignette: 0.42, sharpness: 0.25,
     darkTone: [1.02, 0.98, 0.94], lightTone: [1.01, 1.01, 0.97], depth: 0.02,
   },
+  // A white ring in a violet sky: gold moss, white stone, deep violet shade.
+  "gardens-of-esila": {
+    glowStrength: 0.42, glowFrom: 1, sun: [0.2435, 0.6157, -0.7494], shaftStrength: 0.12, shaftColour: "#f0ecff", shaftFrom: 0.74, shaftTo: 1.1,
+    shadowTint: [0.004, 0.002, 0.007], saturation: 0.94, contrast: 1.12, vignette: 0.4, sharpness: 0.4,
+    darkTone: [0.99, 0.98, 1.04], lightTone: [1.02, 1, 0.99], depth: 0.12,
+  },
   // Low sun on yellow metal, blue-green shadows, a rust-coloured sky.
   "ishtar-chronoscopic-analysis": {
     glowStrength: 0.55, glowFrom: 1, sun: [-0.6, 0.6, 0.45], shaftStrength: 0.12, shaftColour: "#ffcf96",
@@ -157,6 +163,11 @@ export const FINISH_LOOKS = {
   // Lamps, water and a galaxy that shine softly into deep violet darkness.
   "galaxy-pools": {
     glowStrength: 1.1, glowFrom: 0.62, shadowTint: [0.001, 0, 0.003], saturation: 1.08, contrast: 1.03, vignette: 0.34, burn: 0.5, sharpness: 0.3,
+  },
+  // Near black trees before blue-green mist, and a glare behind the broken Shard.
+  "dark-forest": {
+    glowStrength: 0.7, glowFrom: 0.84, sun: [0.34, 0.2, -0.92], shaftStrength: 0.26, shaftColour: "#d8ecf4", shaftFrom: 0.78, shaftTo: 1.2,
+    shadowTint: [0, 0.004, 0.01], saturation: 1.1, contrast: 1.09, vignette: 0.34, sharpness: 0.4, depth: 0.2,
   },
 };
 

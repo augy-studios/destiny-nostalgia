@@ -17,6 +17,11 @@
 //             rumbles, and at 1 it is heard from 120 m
 //   hall      the name of the hall it is in (HALLS), if any
 const FALLS = {
+  // The two low steps the stream comes down behind the bank.
+  "dark-forest": [
+    { foot: [-27.4, -0.2, 58.4], top: 1.2, strength: 0.16 },
+    { foot: [-29, 1.2, 70], top: 2.5, strength: 0.16 },
+  ],
   nessus: [
     // The milk that pours from the star in the tower.
     { foot: [-17, -0.2, -72], top: 27, strength: 0.45 },
@@ -61,6 +66,12 @@ const FALLS = {
     // The thin one over the south wall.
     { foot: [1.7, -0.2, 41.4], top: 13.9, strength: 0.35 },
   ],
+  "gardens-of-esila": [
+    // Down the cliff on the right, into the basin with the flat stones.
+    { foot: [38.9, 1.7, -35], top: 31, strength: 0.5 },
+    // Over the white rim into the clouds, in four narrow sheets.
+    { foot: [-29.5, -24, -29], to: [-29.5, -24, -15.5], top: -0.2, strength: 0.6 },
+  ],
   "the-landing": [
     // Over the great wall into the round pool, and the fountain before it.
     { foot: [-20.5, 2.9, -85.9], top: 16.9, strength: 0.55 },
@@ -87,6 +98,14 @@ const POOLS = {
   "sunken-lair": [
     // The dark pool on the mossy shelf.
     { x: 28, z: -178, radiusX: 13, radiusZ: 8.4, height: 15.5 },
+  ],
+  "gardens-of-esila": [
+    // The basin under the fall, the oval pool before the statues, the pool of
+    // banded marble and the one between the blades of star glass.
+    { x: 34, z: -33, radiusX: 6, radiusZ: 6, height: 1.6 },
+    { x: 34.6, z: -7, radiusX: 5.3, radiusZ: 8.9, height: 1 },
+    { x: -28, z: 29, radiusX: 11, radiusZ: 11, height: 0.14 },
+    { x: -68, z: -40, radiusX: 12.4, radiusZ: 12.4, height: 1.2 },
   ],
   "the-landing": [
     // The round pool under the great fall, and the one under the cliff.
