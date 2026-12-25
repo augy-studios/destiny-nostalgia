@@ -1,5 +1,6 @@
 // orbs-shaders.js: how the glowing orbs of Explore are painted. Only the
-// shader texts; orbs.js builds the meshes and moves them. The orbs are our own
+// shader texts; orbs.js builds the meshes and moves them. The trails are in
+// orbs-trails.js. The orbs are our own
 // design: a ball of clear glass with a small star in it, lit wisps drifting
 // round the star, sparks circling outside, and a small habit per colour.
 //
@@ -11,7 +12,7 @@
 //   ground      height of the surface below it minus its own height, kind
 //               (0 nothing, 1 land, 2 water), slope along x, slope along z
 
-const SHARED = `
+export const SHARED = `
   uniform float uSeconds;
   uniform float uMotion;
 
@@ -64,7 +65,7 @@ const INSTANCE = `
   uniform vec3 uOrigin;
 `;
 
-const TONE = `
+export const TONE = `
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
 `;
@@ -413,35 +414,5 @@ export const POOL_FRAGMENT = `
     gl_FragColor = vec4(glow * light * uStrength, 1.0);
     ${TONE}
     gl_FragColor = vec4(gl_FragColor.rgb * shown, coverOf(gl_FragColor.rgb) * 0.7 * shown);
-  }
-`;
-
-/* The trail behind an orb that moves fast: a ribbon that thins and fades. */
-
-export const TRAIL_VERTEX = `
-  attribute vec4 tone;
-  uniform vec3 uOrigin;
-  varying vec4 vTone;
-  varying float vSide;
-  void main() {
-    vTone = tone;
-    vSide = tone.w;
-    gl_Position = projectionMatrix * viewMatrix * vec4(uOrigin + position, 1.0);
-  }
-`;
-
-export const TRAIL_FRAGMENT = `
-  ${SHARED}
-  varying vec4 vTone;
-  varying float vSide;
-  void main() {
-    // tone: colour index, random number, strength, side -1 to 1.
-    float strength = vTone.z;
-    float across = 1.0 - vSide * vSide;
-    vec3 glow = glowColour(vTone.x, vTone.y, (1.0 - strength) * 0.3);
-    vec3 colour = glow * across * across * 0.8 + vec3(0.7) * pow(across, 12.0) * strength * strength;
-    gl_FragColor = vec4(colour, 1.0);
-    ${TONE}
-    gl_FragColor = vec4(gl_FragColor.rgb * strength, coverOf(gl_FragColor.rgb) * 0.9 * strength);
   }
 `;

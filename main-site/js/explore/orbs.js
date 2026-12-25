@@ -1,17 +1,17 @@
 // orbs.js: everybody you can see in Explore. Draws each person as a small
-// glowing orb with the light it throws on the water or ground, a trail when it
-// flies fast, and their name and speech bubble over it. It also makes your own
+// glowing orb with the light it throws on the water or ground, the trail of its
+// element, and their name and speech bubble over it. It also makes your own
 // glow along the bottom edge of the view, because you never see your own orb.
 //
-// All orbs are drawn with four calls: cores, halos, pools of light, trails.
-// The shader texts are in orbs-shaders.js. Nothing here is made anew each
-// frame but the few texts that place the names.
+// All orbs are drawn with five calls: cores, halos, pools of light, and two
+// for the trails (orbs-trails.js). The shader texts of the orbs are in
+// orbs-shaders.js. Nothing here is made anew each frame but the few texts that
+// place the names.
 
 import { COLOURS, readColour } from "./colours.js";
 import { BUBBLE_SECONDS, CLOSE_ORB_DISTANCE, CLOSE_ORB_SHARE, NAMES_SHOWN_MOST, ORB_SEEN_DISTANCE } from "./limits.js";
-import {
-  CORE_FRAGMENT, CORE_VERTEX, HALO_FRAGMENT, HALO_VERTEX, POOL_FRAGMENT, POOL_VERTEX, TRAIL_FRAGMENT, TRAIL_VERTEX,
-} from "./orbs-shaders.js";
+import { CORE_FRAGMENT, CORE_VERTEX, HALO_FRAGMENT, HALO_VERTEX, POOL_FRAGMENT, POOL_VERTEX } from "./orbs-shaders.js";
+import { TRAILS_MOST, createChain, createTrails, moveChain, restartChain } from "./orbs-trails.js";
 
 // The id to place() your own orb with. It only lights the water or ground.
 export const OWN_ID = "own";
@@ -19,11 +19,8 @@ export const OWN_ID = "own";
 // 7 strangers and 7 party members, with room for some who are fading out.
 const SLOTS = 20;
 const FADE_SECONDS = 0.4;
-// A trail is a chain of places, this many seconds apart.
-const TRAIL_POINTS = 12;
-const TRAIL_STEP_SECONDS = 0.035;
-const TRAIL_SPEED_LEAST = 4;
-const TRAIL_SPEED_FULL = 10;
+// The random number of your own light and trail.
+const OWN_SEED = 0.37;
 // Names fade out over this distance; party members' names stay.
 const NAME_FADE_START = 45;
 const NAME_FADE_END = 70;
@@ -84,11 +81,7 @@ function createPerson(id, layer) {
     surfaceKind: 0,
     slopeX: 0,
     slopeZ: 0,
-    // The trail: places as x, y, z, the newest first.
-    trail: new Float64Array(TRAIL_POINTS * 3),
-    trailCount: 0,
-    trailClock: 0,
-    trailStrength: 0,
+    chain: createChain(),
     label: createLabel(layer),
     // When the bubble goes, by performance.now(); 0 without one.
     bubbleEndsAt: 0,
@@ -113,7 +106,10 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
   const people = new Map();
   // Everybody drawn in this frame, the farthest first.
   const drawn = [];
-  const own = { colour: 6, isInWater: false, isPlaced: false, isHidden: false, x: 0, y: 0, z: 0, surface: 0, surfaceKind: 0, slopeX: 0, slopeZ: 0 };
+  const own = {
+    colour: 6, isInWater: false, isPlaced: false, isHidden: false, x: 0, y: 0, z: 0, speed: 0,
+    surface: 0, surfaceKind: 0, slopeX: 0, slopeZ: 0, chain: createChain(),
+  };
   let areNamesShown = true;
   let isStill = isMotionReduced;
   let currentQuality = quality;
@@ -175,38 +171,15 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
   const coreMaterial = new THREE.ShaderMaterial({ vertexShader: CORE_VERTEX, fragmentShader: CORE_FRAGMENT, uniforms });
   const haloMaterial = lightMaterial(HALO_VERTEX, HALO_FRAGMENT);
   const poolMaterial = lightMaterial(POOL_VERTEX, POOL_FRAGMENT);
-  const trailMaterial = lightMaterial(TRAIL_VERTEX, TRAIL_FRAGMENT);
 
   const coreGeometry = instanced(new THREE.SphereGeometry(1, 16, 12));
   const haloGeometry = instanced(new THREE.PlaneGeometry(2, 2));
   const poolGeometry = instanced(new THREE.PlaneGeometry(2, 2));
 
-  const trailPlaces = new THREE.BufferAttribute(new Float32Array(SLOTS * TRAIL_POINTS * 2 * 3), 3);
-  const trailTones = new THREE.BufferAttribute(new Float32Array(SLOTS * TRAIL_POINTS * 2 * 4), 4);
-  trailPlaces.setUsage(THREE.DynamicDrawUsage);
-  trailTones.setUsage(THREE.DynamicDrawUsage);
-  const trailGeometry = new THREE.BufferGeometry();
-  trailGeometry.setAttribute("position", trailPlaces);
-  trailGeometry.setAttribute("tone", trailTones);
-  trailGeometry.setIndex(trailIndex());
-  trailGeometry.setDrawRange(0, 0);
-
   const cores = addMesh(coreGeometry, coreMaterial, 0);
   const pools = addMesh(poolGeometry, poolMaterial, 4.8);
-  const trails = addMesh(trailGeometry, trailMaterial, 4.9);
   const halos = addMesh(haloGeometry, haloMaterial, 5);
-
-  /** The triangles of every trail: a strip of squares along each chain. */
-  function trailIndex() {
-    const index = [];
-    for (let slot = 0; slot < SLOTS; slot += 1) {
-      for (let point = 0; point < TRAIL_POINTS - 1; point += 1) {
-        const corner = (slot * TRAIL_POINTS + point) * 2;
-        index.push(corner, corner + 1, corner + 2, corner + 2, corner + 1, corner + 3);
-      }
-    }
-    return index;
-  }
+  const trails = createTrails(THREE, { scene, uniforms, quality });
 
   /** Puts one mesh in the scene. Its places come from the shader, so it is never culled. */
   function addMesh(geometry, material, order) {
@@ -331,16 +304,16 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     target.x = spot.x;
     target.y = spot.y;
     target.z = spot.z;
+    target.speed = 0;
+    if (Number.isFinite(spot.speed)) {
+      target.speed = spot.speed;
+    }
     if (target === own) {
       return;
     }
     target.spotShare = 1;
     if (Number.isFinite(spot.share)) {
       target.spotShare = spot.share;
-    }
-    target.speed = 0;
-    if (Number.isFinite(spot.speed)) {
-      target.speed = spot.speed;
     }
   }
 
@@ -430,83 +403,12 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     ground.array[start + 3] = target.slopeZ;
   }
 
-  /** Moves a person's trail on, and works out how strong it is. */
-  function moveTrail(person, delta) {
-    const trail = person.trail;
-    const jump = Math.hypot(person.x - trail[0], person.y - trail[1], person.z - trail[2]);
-    if (person.trailCount === 0 || person.share <= 0.02 || jump > Math.max(3, person.speed * delta * 4)) {
-      // New here, or put somewhere else: begin again, or a line would be
-      // drawn across the whole map.
-      for (let point = 0; point < TRAIL_POINTS; point += 1) {
-        trail[point * 3] = person.x;
-        trail[point * 3 + 1] = person.y;
-        trail[point * 3 + 2] = person.z;
-      }
-      person.trailCount = TRAIL_POINTS;
-      person.trailStrength = 0;
-      return;
-    }
-    person.trailClock += delta;
-    if (person.trailClock >= TRAIL_STEP_SECONDS) {
-      person.trailClock = Math.min(person.trailClock - TRAIL_STEP_SECONDS, TRAIL_STEP_SECONDS);
-      trail.copyWithin(3, 0, (TRAIL_POINTS - 1) * 3);
-    }
-    trail[0] = person.x;
-    trail[1] = person.y;
-    trail[2] = person.z;
-    const wanted = smoothBetween(TRAIL_SPEED_LEAST, TRAIL_SPEED_FULL, person.speed);
-    person.trailStrength += (wanted - person.trailStrength) * (1 - Math.exp(-delta / 0.18));
-  }
-
-  /** Writes one trail as a ribbon that faces the eye. */
-  function writeTrail(slot, person, eye) {
-    const trail = person.trail;
-    const strength = person.trailStrength * person.share;
-    // Between two steps of the chain the tail end slides along, so it
-    // doesn't twitch.
-    const slide = person.trailClock / TRAIL_STEP_SECONDS;
-    for (let point = 0; point < TRAIL_POINTS; point += 1) {
-      const here = point * 3;
-      const before = Math.max(0, point - 1) * 3;
-      const after = Math.min(TRAIL_POINTS - 1, point + 1) * 3;
-      const x = trail[here] - eye.x;
-      const y = trail[here + 1] - eye.y;
-      const z = trail[here + 2] - eye.z;
-      const alongX = trail[before] - trail[after];
-      const alongY = trail[before + 1] - trail[after + 1];
-      const alongZ = trail[before + 2] - trail[after + 2];
-      // Across the ribbon: at right angles to its way and to your look at it.
-      let acrossX = alongY * z - alongZ * y;
-      let acrossY = alongZ * x - alongX * z;
-      let acrossZ = alongX * y - alongY * x;
-      const length = Math.hypot(acrossX, acrossY, acrossZ);
-      const age = Math.max(0, point - 1 + slide) / (TRAIL_POINTS - 1);
-      const left = Math.max(0, 1 - age);
-      let width = 0;
-      if (length > 0.000001) {
-        width = Math.max(0.1 * left, person.distance * 0.0012 * left) / length;
-      }
-      acrossX *= width;
-      acrossY *= width;
-      acrossZ *= width;
-      const corner = (slot * TRAIL_POINTS + point) * 2;
-      const first = corner * 3;
-      trailPlaces.array[first] = x + acrossX;
-      trailPlaces.array[first + 1] = y + acrossY;
-      trailPlaces.array[first + 2] = z + acrossZ;
-      trailPlaces.array[first + 3] = x - acrossX;
-      trailPlaces.array[first + 4] = y - acrossY;
-      trailPlaces.array[first + 5] = z - acrossZ;
-      const tone = corner * 4;
-      const brightness = strength * left * left;
-      trailTones.array[tone] = person.colour;
-      trailTones.array[tone + 1] = person.seed;
-      trailTones.array[tone + 2] = brightness;
-      trailTones.array[tone + 3] = -1;
-      trailTones.array[tone + 4] = person.colour;
-      trailTones.array[tone + 5] = person.seed;
-      trailTones.array[tone + 6] = brightness;
-      trailTones.array[tone + 7] = 1;
+  /** Moves the trail of somebody on. Whoever can't be seen begins a new one. */
+  function moveTrail(target, isSeen, delta) {
+    if (isSeen) {
+      moveChain(target.chain, target.x, target.y, target.z, target.speed, delta);
+    } else {
+      restartChain(target.chain, target.x, target.y, target.z);
     }
   }
 
@@ -567,7 +469,7 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     }
   }
 
-  /** Moves one person on by `delta` seconds: fading, bubble, distance, trail. Returns whether they are still fading. */
+  /** Moves one person on by `delta` seconds: fading, bubble, distance, trail. Returns whether they or their trail are still fading. */
   function movePerson(person, delta, eye) {
     let wanted = 0;
     if (person.isPlaced && person.isHere && !person.isLeaving) {
@@ -589,8 +491,8 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     // Nobody may cover your view: right in front of your eye they turn faint.
     const closeness = smoothBetween(CLOSE_ORB_DISTANCE, CLOSE_ORB_DISTANCE * 1.8, person.distance);
     person.share = person.fade * person.spotShare * (CLOSE_ORB_SHARE + (1 - CLOSE_ORB_SHARE) * closeness);
-    moveTrail(person, delta);
-    return person.fade !== wanted;
+    moveTrail(person, person.share > 0.02, delta);
+    return person.fade !== wanted || person.chain.isAlive;
   }
 
   /** The order to draw in: the farthest first. */
@@ -598,7 +500,7 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     return second.distance - first.distance;
   }
 
-  /** Moves everything on by `delta` seconds and gets it ready to be drawn by `camera`. Returns whether somebody is fading in or out. */
+  /** Moves everything on by `delta` seconds and gets it ready to be drawn by `camera`. Returns whether somebody, or a trail, is fading. */
   function update(delta, camera) {
     const eye = camera.position;
     seconds = (seconds + delta) % CLOCK_SECONDS;
@@ -626,7 +528,7 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     while (drawn.length > SLOTS) {
       hideLabel(drawn.shift());
     }
-    let trailCount = 0;
+    trails.begin();
     for (let index = 0; index < drawn.length; index += 1) {
       const person = drawn[index];
       findSurface(person);
@@ -636,16 +538,22 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
       }
       writeInstance(index, person, person.share, person.seed, party, 0, eye);
       placeLabel(person, drawn.length - 1 - index, camera, eye);
-      if (!isStill && person.trailStrength > 0.02) {
-        writeTrail(trailCount, person, eye);
-        trailCount += 1;
+      // Too many: the farthest go without.
+      if (person.chain.isAlive && drawn.length - index < TRAILS_MOST) {
+        trails.add(person, person.seed, person.share, 0, eye);
       }
     }
     const count = drawn.length;
     let poolCount = count;
     findSurface(own);
+    moveTrail(own, own.isPlaced, delta);
+    if (own.chain.isAlive) {
+      isFading = true;
+      trails.add(own, OWN_SEED, 1, 1, eye);
+    }
+    trails.finish();
     if (own.surfaceKind > 0 && !own.isHidden) {
-      writeInstance(count, own, 1, 0.37, 0, 1, eye);
+      writeInstance(count, own, 1, OWN_SEED, 0, 1, eye);
       poolCount += 1;
     }
     showMesh(cores, coreGeometry, count);
@@ -654,12 +562,6 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     placeShare.needsUpdate = true;
     look.needsUpdate = true;
     ground.needsUpdate = true;
-    trails.visible = trailCount > 0;
-    if (trailCount > 0) {
-      trailGeometry.setDrawRange(0, trailCount * (TRAIL_POINTS - 1) * 6);
-      trailPlaces.needsUpdate = true;
-      trailTones.needsUpdate = true;
-    }
     return isFading;
   }
 
@@ -698,10 +600,11 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
   function setQuality(newQuality, hasGlowNow) {
     currentQuality = newQuality;
     isGlowAdded = hasGlowNow;
+    trails.setQuality(newQuality);
     applyLook();
   }
 
-  /** Reduced motion: no trails, no flicker, no pulse. */
+  /** Reduced motion: no flicker, no pulse, and trails that keep still. */
   function setMotionReduced(isReduced) {
     isStill = isReduced;
     paintOwnGlow();
@@ -734,11 +637,12 @@ export function createOrbs(THREE, { scene, layer, quality = "medium", hasGlowPas
     }
     drawn.length = 0;
     ownGlow.remove();
-    for (const mesh of [cores, halos, pools, trails]) {
+    for (const mesh of [cores, halos, pools]) {
       scene.remove(mesh);
       mesh.geometry.dispose();
       mesh.material.dispose();
     }
+    trails.dispose();
   }
 
   paintOwnGlow();
