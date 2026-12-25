@@ -45,6 +45,11 @@ const OTHER_ALBUM_NAMES = {
   "forsaken-annual-pass": ["annual pass", "forsaken the annual pass"],
   "prophecy-dungeon": ["prophecy dungeon"],
 };
+// Other titles a track is sold under, by track id. The single came with four
+// other mixes, so the song itself is called "Main" there.
+const OTHER_TITLES = {
+  "hope-for-the-future-01": ["Hope for the Future (Main)", "Hope for the Future - Main"],
+};
 
 // The ids of the tracks that ship with the site.
 const shippedIds = new Set(
@@ -184,6 +189,11 @@ function gatherTitles() {
         continue;
       }
       titles.push({ track, words: spelling.split(" "), isReleaseName: releaseNames.has(spelling) || releaseNames.has(`the ${spelling}`) });
+    }
+    if (Object.hasOwn(OTHER_TITLES, track.id)) {
+      for (const otherTitle of OTHER_TITLES[track.id]) {
+        titles.push({ track, words: wordsOf(otherTitle), isReleaseName: false });
+      }
     }
   }
   titles.sort((first, second) => {

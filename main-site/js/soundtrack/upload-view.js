@@ -332,7 +332,7 @@ function albumLinksHtml(release) {
     }
     return `<a href="${address}" target="_blank" rel="noopener noreferrer">${name}<span class="visually-hidden">, ${escapeHtml(release.name)}, opens in a new tab</span></a>`;
   };
-  return `<p class="soundtrack-album-links"><span class="muted">Album on</span> ${linkHtml(links.spotify, "Spotify")} ${linkHtml(links.youtubeMusic, "YouTube Music")} ${linkHtml(links.amazon, "Amazon")}</p>`;
+  return `<p class="soundtrack-album-links"><span class="muted">Album on</span> ${linkHtml(links.spotify, "Spotify")} ${linkHtml(links.youtubeMusic, "YouTube Music")} ${linkHtml(links.appleMusic, "Apple Music")} ${linkHtml(links.amazon, "Amazon")}</p>`;
 }
 
 // The parts of the page that stay put. The rest is filled in by refresh().

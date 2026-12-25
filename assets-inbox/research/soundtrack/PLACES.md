@@ -490,3 +490,4 @@ The research behind `main-site/js/games/soundtrack-places.js`. "Confirmed": a so
 | On the Podium (`monument-of-triumph-2-21`) | Guardian Games | sure | Destiny Music Archive files it under the Guardian Games event. | https://www.youtube.com/watch?v=0qQ8m-oN-Zo |
 | Bonfire Heart (`monument-of-triumph-2-22`) | Solstice | sure | Destiny Music Archive files it under the Solstice event. | https://www.youtube.com/watch?v=iWqDRB6jd5A |
 | Ancient Pumpkin Rituals (`monument-of-triumph-2-23`) | Festival of the Lost | sure | Destiny Music Archive files it under the Festival of the Lost event. | https://www.youtube.com/watch?v=iiuGMCy8-cA |
+| Hope for the Future (`hope-for-the-future-01`) | Tower (jukebox) | sure | The jukebox in the lounge under the hangar plays it. | https://www.destinypedia.com/Hope_for_the_Future |

@@ -1,11 +1,12 @@
 // Where each soundtrack album is online, for the admin's Soundtrack page: the
-// official pages on Spotify, YouTube Music and Amazon (which sells most of them
-// as MP3s). By release slug (js/games/soundtrack-catalogue.js). null for a
+// official pages on Spotify, YouTube Music, Apple Music and Amazon (which sells
+// most of them as MP3s). By release slug (js/games/soundtrack-catalogue.js). null for a
 // release that is on none of them. Checked on 22 December 2026.
 //
 // Curse of Osiris and Warmind are one album. The 2014 Destiny album and Music
 // of the Spheres are both inside "The Music of Destiny, Volume 1". Season of
-// Plunder is only a playlist by the official Destiny 2 channel.
+// Plunder is only a playlist by the official Destiny 2 channel. Hope for the
+// Future is a single, so its Spotify link is the song.
 export const ALBUM_LINKS = {
   "destiny": {
     spotify: "https://open.spotify.com/album/5ZJrV5uHaqQbQNdMIPhSct",
@@ -91,6 +92,10 @@ export const ALBUM_LINKS = {
     spotify: "https://open.spotify.com/album/4MrRmdV2XSxbft8t3FX7Ss",
     youtubeMusic: "https://music.youtube.com/playlist?list=OLAK5uy_mbAA7D5BS85jhxtczm6R8MlTNARKK8EHw",
     amazon: "https://www.amazon.com/dp/B0DTB4PN15",
+  },
+  "hope-for-the-future": {
+    spotify: "https://open.spotify.com/track/3TR9DtyZGUIiG9kr9oIk7T",
+    appleMusic: "https://music.apple.com/us/album/hope-for-the-future-ep/1444878778",
   },
   "whisper-of-the-worm": null,
   "prophecy-dungeon": null,

@@ -122,6 +122,12 @@ seconds.
 
 VGMdb, AllMusic, Qobuz and GameSpot couldn't be read directly.
 
+Hope for the Future is Paul McCartney's single, not a soundtrack album. Its day
+(8 December 2014, digital; the 12 inch record followed on 12 January 2015), length
+and composer are from [Destinypedia](https://www.destinypedia.com/Hope_for_the_Future);
+its [Apple Music page](https://music.apple.com/us/album/hope-for-the-future-ep/1444878778)
+has the same length and four other mixes, which aren't on our list.
+
 ## The years kept away from each release
 
 A wrong year is never offered when a player could fairly give it
@@ -144,3 +150,4 @@ A wrong year is never offered when a player could fairly give it
   [Presage](https://www.destinypedia.com/Presage) and Splicer were 2021, and
   Calus came back in 2022. Later years stay, so there are enough wrong answers
   left to offer.
+- Hope for the Future, 2015: the record came out that January.

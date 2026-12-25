@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v174";
+const VERSION = "destinycorridors-v175";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -1026,6 +1026,7 @@ const PRECACHE = [
   "/images/soundtrack/legacy-of-the-past.webp",
   "/images/soundtrack/lightfall.webp",
   "/images/soundtrack/monument-of-triumph.webp",
+  "/images/soundtrack/hope-for-the-future.webp",
   "/images/soundtrack/music-of-the-spheres.webp",
   "/images/soundtrack/prophecy-dungeon.webp",
   "/images/soundtrack/rise-of-iron.webp",

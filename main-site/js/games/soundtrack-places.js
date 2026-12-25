@@ -5,7 +5,9 @@
 //   places   the tags, the main one first ("EDZ", "Orbit", "Vault of Glass")
 //   isSure   true when a source says so, false for a good guess
 //   kind     when it is heard: "explore" (roaming there), "combat", "menu"
-//            (orbit, title screen, social spaces), "story" or "trailer"
+//            (orbit, title screen, social spaces), "story" or "trailer",
+//            or "jukebox" (only on the Tower's jukebox, so it is nobody's
+//            background music)
 // A track that isn't here is one nobody could place.
 export const TRACK_PLACES = {
   "destiny-01": { places: ["Cutscene", "Tower"], isSure: true, kind: "story" }, // The Traveler
@@ -111,6 +113,7 @@ export const TRACK_PLACES = {
   "music-of-the-spheres-06": { places: ["Orbit"], isSure: false, kind: "menu" }, // The Ecstasy
   "music-of-the-spheres-07": { places: ["Reef", "Cutscene"], isSure: false, kind: "story" }, // The Prison
   "music-of-the-spheres-08": { places: ["Orbit"], isSure: false, kind: "menu" }, // The Hope
+  "hope-for-the-future-01": { places: ["Tower"], isSure: true, kind: "jukebox" }, // Hope for the Future
   "destiny-2-01": { places: ["Title screen", "Tower"], isSure: true, kind: "menu" }, // Inner Light
   "destiny-2-02": { places: ["Orbit", "Title screen"], isSure: true, kind: "menu" }, // Last Rite
   "destiny-2-03": { places: ["EDZ", "Tower"], isSure: true, kind: "explore" }, // Rise
@@ -594,7 +597,7 @@ export function nearbyPlaceSlugs(slug) {
 }
 
 // The tracks to play at the pond in a place, by its slug: everything heard
-// there but trailers. An empty list for a place without a pond.
+// there but trailers and the jukebox. An empty list for a place without a pond.
 export function pondTrackIds(slug) {
   const place = POND_PLACES.find((candidate) => {
     return placeSlug(candidate) === slug;
@@ -604,6 +607,6 @@ export function pondTrackIds(slug) {
   }
   return Object.keys(TRACK_PLACES).filter((trackId) => {
     const { places, kind } = TRACK_PLACES[trackId];
-    return places.includes(place) && kind !== "trailer";
+    return places.includes(place) && kind !== "trailer" && kind !== "jukebox";
   });
 }

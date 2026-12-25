@@ -372,6 +372,15 @@ function testEveryTrack() {
 // asked about. Every track is also taken off the list's album, so to speak:
 // its title under every other album has to be a question.
 function testNeverGuesses() {
+  // The single is sold with four other mixes: only the song itself is ours.
+  for (const title of ["Hope For The Future (Main)", "Hope For The Future - Main", "Hope for the Future"]) {
+    const tags = { ...NO_TAGS, title, artist: "Paul McCartney", album: "Hope For The Future - EP", track: 1 };
+    assert.equal(matchFile({ path: "x.mp3", tags, seconds: 250 }).trackId, "hope-for-the-future-01", title);
+  }
+  for (const title of ["Hope For The Future (Thrash)", "Hope For The Future (Mirwais Mix)"]) {
+    const tags = { ...NO_TAGS, title, artist: "Paul McCartney", album: "Hope For The Future" };
+    assert.equal(matchFile({ path: "x.mp3", tags, seconds: 250 }).trackId, null, title);
+  }
   let checked = 0;
   for (const track of TRACKS) {
     for (const release of RELEASES) {
@@ -589,6 +598,12 @@ function testAlbumLinks() {
     if (slug === "season-of-plunder") {
       assert.deepEqual(Object.keys(links), ["youtubeMusic"]);
       assert.match(links.youtubeMusic, /^https:\/\/music\.youtube\.com\/playlist\?list=PL[\w-]+$/);
+      continue;
+    }
+    if (slug === "hope-for-the-future") {
+      assert.deepEqual(Object.keys(links), ["spotify", "appleMusic"]);
+      assert.match(links.spotify, /^https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]{22}$/);
+      assert.match(links.appleMusic, /^https:\/\/music\.apple\.com\/us\/album\/[a-z-]+\/\d+$/);
       continue;
     }
     assert.match(links.spotify, /^https:\/\/open\.spotify\.com\/album\/[A-Za-z0-9]{22}$/, slug);

@@ -23,7 +23,7 @@ const { clipReference, isClipReference, playableStarts, readClipReference } = aw
 const { TRACKS } = await import("../main-site/js/games/soundtrack-tracks.js");
 const { clipToken, readClipToken } = await import("../main-site/api/_lib/clip-token.js");
 const { contextForBrowser, contextFromBrowser, pictureToken, readPictureToken, readUploadHandle, uploadHandle } = await import("../main-site/api/_lib/picture-token.js");
-const { onlyFrames, previewStart, soundtrackFiles } = await import("../main-site/api/_lib/soundtrack.js");
+const { JUKEBOX_SECONDS, JUKEBOX_TRACK, onlyFrames, previewStart, soundtrackFiles } = await import("../main-site/api/_lib/soundtrack.js");
 const { soundtrackCatalogue } = await import("../main-site/api/_lib/soundtrack-additions.js");
 const { hashToken } = await import("../main-site/api/_lib/auth.js");
 const clipRoute = (await import("../main-site/api/clip.js")).default;
@@ -490,7 +490,7 @@ await check("track places: real tracks with sensible tags, and every pond's plac
     assert.ok(found.places.length >= 1 && found.places.length <= 3, id);
     assert.equal(new Set(found.places).size, found.places.length, id);
     assert.equal(typeof found.isSure, "boolean");
-    assert.ok(["explore", "combat", "menu", "story", "trailer", "unknown"].includes(found.kind), id);
+    assert.ok(["explore", "combat", "menu", "story", "trailer", "jukebox", "unknown"].includes(found.kind), id);
   }
   for (const id of ORBIT_TRACKS) {
     assert.ok(placesOfTrack(id).places.includes("Orbit"), `${id} plays in orbit`);
@@ -998,6 +998,29 @@ async function post(body) {
   assert.equal(reply.status, 200, JSON.stringify(reply.body));
   return reply.body;
 }
+
+await check("jukebox: 20 seconds of its song for everyone, and never the whole song", async () => {
+  database.rows.clear();
+  database.storage.clear();
+  const ask = (query) => { return callRoute(clipRoute, { method: "GET", query }); };
+  assert.equal((await ask({ jukebox: "1" })).status, 404, "nothing to play until the song is uploaded");
+  const whole = recordings["steady bit rate"];
+  await callAdmin({ method: "POST", body: await uploadFile(JUKEBOX_TRACK, whole) });
+  const reply = await ask({ jukebox: "1" });
+  assert.equal(reply.status, 200);
+  assert.equal(reply.headers["content-type"], "audio/mpeg");
+  assert.match(reply.headers["cache-control"], /max-age=3600\b/);
+  assert.ok(reply.body.length > 0 && reply.body.length <= whole.length);
+  assert.equal((await ask({ jukebox: "2" })).status, 400);
+  // Its loudest 20 seconds, wherever those are in the song.
+  const levels = Array(250).fill(-30);
+  levels.fill(-10, 140, 160);
+  assert.equal(previewStart(levels, JUKEBOX_SECONDS), 140);
+  for (const place of POND_PLACES) {
+    assert.ok(!pondTrackIds(placeSlug(place)).includes(JUKEBOX_TRACK), place);
+  }
+  assert.ok(!ORBIT_TRACKS.includes(JUKEBOX_TRACK));
+});
 
 await check("info base: the whole list, with previews of what is uploaded", async () => {
   database.rows.clear();

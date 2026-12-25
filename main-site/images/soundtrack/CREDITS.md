@@ -2,8 +2,8 @@
 
 The cover art of the official Destiny and Destiny 2 soundtracks (Bungie),
 scaled to 480x480 WebP. Each came from the soundtrack's page on Destinypedia,
-except Monument of Triumph, whose cover came from its Apple Music page because
-Destinypedia had no page for that soundtrack.
+except Monument of Triumph and Hope for the Future, whose covers came from their
+Apple Music pages.
 
 - destiny.webp: https://destiny.wiki.gallery/images/b/b3/DestinyOriginalSoundtrackCover.jpg
 - the-taken-king.webp: https://destiny.wiki.gallery/images/4/4c/DestinyTTKSoundtrackCover.jpg
@@ -24,4 +24,6 @@ Destinypedia had no page for that soundtrack.
 - the-edge-of-fate.webp: https://destiny.wiki.gallery/images/f/f5/Edge_of_Fate_Soundtrack.webp
 - legacy-of-the-past.webp: https://destiny.wiki.gallery/images/4/42/Destiny_2_Legacy_of_the_Past_OST_Cover.webp
 - monument-of-triumph.webp: https://music.apple.com/us/album/6778168505
+- hope-for-the-future.webp: https://music.apple.com/us/album/hope-for-the-future-ep/1444878778
+  (the cover of Paul McCartney's single)
 - music-of-the-spheres.webp: https://destiny.wiki.gallery/images/9/9e/1_MOTS_Cover_square.jpg

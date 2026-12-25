@@ -89,7 +89,8 @@ const POINTS_VERSION = 1;
 //   3   Music of the Spheres, and questions without a year
 //   4   the song's title is asked (s)
 //   5   where the track plays is asked (l)
-const NEWEST_POINTS_VERSION = 5;
+//   6   the single Hope for the Future
+const NEWEST_POINTS_VERSION = 6;
 // One in how many questions offers a release without a year as a wrong answer,
 // when it could. Rare, because the year isn't asked then, but not never, or
 // seeing one would mean it is the answer.

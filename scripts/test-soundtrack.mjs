@@ -370,7 +370,7 @@ await check("a release without a year: the year isn't asked, and that gives noth
   for (let index = 0; index < 400; index += 1) {
     const seed = { text: `undated ${index}` };
     const context = buildContext(files, TRACKS, seed);
-    assert.equal(context.p, 5, "a page from before asks for a reload");
+    assert.equal(context.p, 6, "a page from before asks for a reload");
     for (const question of context.q) {
       if (question.r[0] === "music-of-the-spheres") {
         isAnswerCount += 1;
@@ -516,7 +516,7 @@ await check("damaged contexts are refused", () => {
   sessionOn(good, SEEDS[0]);
   assert.throws(() => { return sessionOn({}, SEEDS[0]); });
   refuses("version", (context) => { context.v = 2; });
-  refuses("points version", (context) => { context.p = 6; });
+  refuses("points version", (context) => { context.p = 7; });
   refuses("song flag", (context) => { context.s = "yes"; });
   refuses("no game flag", (context) => { delete context.g; });
   refuses("no questions", (context) => { context.q = []; });

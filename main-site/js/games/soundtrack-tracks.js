@@ -495,4 +495,5 @@ export const TRACKS = [
   { id: "music-of-the-spheres-06", release: "music-of-the-spheres", disc: 1, number: 6, title: "The Ecstasy", composers: ["odonnell", "salvatori"], seconds: 399 },
   { id: "music-of-the-spheres-07", release: "music-of-the-spheres", disc: 1, number: 7, title: "The Prison", composers: ["odonnell", "salvatori", "mccartney"], seconds: 388 },
   { id: "music-of-the-spheres-08", release: "music-of-the-spheres", disc: 1, number: 8, title: "The Hope", composers: ["odonnell", "salvatori", "mccartney"], seconds: 468 },
+  { id: "hope-for-the-future-01", release: "hope-for-the-future", disc: 1, number: 1, title: "Hope for the Future", composers: ["mccartney"], seconds: 250 },
 ];

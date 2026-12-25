@@ -1,6 +1,10 @@
 // GET /api/clip?preview=<track id>&version=<version>: 30 seconds of an uploaded
 // track, for the info base (api/soundtrack.js gives the versions).
 //
+// GET /api/clip?jukebox=1: the 20 seconds that the jukebox of the Destiny 1 Tower
+// plays in Explore. Its address stays the same when the song is uploaded again,
+// so it is kept for an hour only.
+//
 // GET /api/clip?token=<clip token>: sends about 5 seconds of a soundtrack as
 // audio/mpeg. The token is made by this server when it hands out a game
 // (api/_lib/clip-token.js), so a page can only play the clips its game holds,
@@ -16,9 +20,10 @@
 import { configured, UpstreamError } from "./_lib/supabase.js";
 import { readClipToken } from "./_lib/clip-token.js";
 import { versionOf } from "./_lib/orbit-music.js";
-import { readClip, readPreview } from "./_lib/soundtrack.js";
+import { readClip, readJukebox, readPreview } from "./_lib/soundtrack.js";
 
 const SHORT_CACHE = "public, s-maxage=300";
+const HOUR_CACHE = "public, max-age=3600, s-maxage=3600";
 const LONG_CACHE = "public, max-age=31536000, s-maxage=31536000, immutable";
 
 // Sends a JSON error with the given status and cache rule.
@@ -54,11 +59,21 @@ async function sendPreview(response, trackId, version) {
   sendSound(response, bytes);
 }
 
-// Sends MP3 bytes that never change for their address.
-function sendSound(response, bytes) {
+// Sends the jukebox's bit of its song, or a 404 while that isn't uploaded.
+async function sendJukebox(response) {
+  const bytes = await readJukebox();
+  if (bytes === null) {
+    sendError(response, 404, "not_found", SHORT_CACHE);
+    return;
+  }
+  sendSound(response, bytes, HOUR_CACHE);
+}
+
+// Sends MP3 bytes. Most never change for their address, so they are kept long.
+function sendSound(response, bytes, cacheRule = LONG_CACHE) {
   response.setHeader("Content-Type", "audio/mpeg");
   response.setHeader("Content-Length", String(bytes.length));
-  response.setHeader("Cache-Control", LONG_CACHE);
+  response.setHeader("Cache-Control", cacheRule);
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
   response.setHeader("Content-Disposition", "inline");
@@ -80,12 +95,15 @@ export default async function handler(request, response) {
     query = {};
   }
   const isPreview = typeof query.preview === "string" && typeof query.version === "string";
-  if (!isPreview && (typeof query.token !== "string" || query.token === "")) {
+  const isJukebox = query.jukebox === "1" && Object.keys(query).length === 1;
+  if (!isPreview && !isJukebox && (typeof query.token !== "string" || query.token === "")) {
     sendError(response, 400, "bad_request", "no-store");
     return;
   }
   try {
-    if (isPreview) {
+    if (isJukebox) {
+      await sendJukebox(response);
+    } else if (isPreview) {
       await sendPreview(response, query.preview, query.version);
     } else {
       await sendClip(response, query.token);

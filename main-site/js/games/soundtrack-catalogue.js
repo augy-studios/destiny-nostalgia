@@ -55,7 +55,8 @@ export const COMPOSERS = [
 //                 streaming then, and Legacy of the Past and Monument of
 //                 Triumph gather music from older seasons and events. Music
 //                 of the Spheres and Destiny (2014) share recordings: Destiny
-//                 has excerpts from The Hope and The Ecstasy
+//                 has excerpts from The Hope and The Ecstasy. Hope for the
+//                 Future is a single: its record followed in January 2015
 //   cover         the soundtrack's cover art, shown once a track is locked in
 export const RELEASES = [
   { slug: "destiny", name: "Destiny", album: "Destiny", game: "d1", year: 2014, releasedOn: "2014-09-26", avoidYears: [], cover: "/images/soundtrack/destiny.webp" },
@@ -78,4 +79,5 @@ export const RELEASES = [
   { slug: "legacy-of-the-past", name: "Legacy of the Past", album: "Destiny 2: Legacy of the Past", game: "d2", year: 2025, releasedOn: "2025-09-18", avoidYears: [2022, 2023, 2024], cover: "/images/soundtrack/legacy-of-the-past.webp" },
   { slug: "monument-of-triumph", name: "Monument of Triumph", album: "Destiny 2: Monument of Triumph", game: "d2", year: 2026, releasedOn: "2026-06-09", avoidYears: [2015, 2018, 2019, 2020, 2021, 2022], cover: "/images/soundtrack/monument-of-triumph.webp" },
   { slug: "music-of-the-spheres", name: "Music of the Spheres", album: "Music of the Spheres", game: "d1", year: null, releasedOn: null, avoidYears: [2014], cover: "/images/soundtrack/music-of-the-spheres.webp" },
+  { slug: "hope-for-the-future", name: "Hope for the Future", album: "Hope for the Future", game: "d1", year: 2014, releasedOn: "2014-12-08", avoidYears: [2015], cover: "/images/soundtrack/hope-for-the-future.webp" },
 ];

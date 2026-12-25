@@ -19,6 +19,9 @@ export const MAXIMUM_CLIP_BYTES = 1024 * 1024;
 // Vercel function can't send more than about 4.5 MB.
 export const PREVIEW_SECONDS = 30;
 const MAXIMUM_PREVIEW_BYTES = 4 * 1024 * 1024;
+// The song of the Tower's jukebox in Explore, and how many seconds of it play there.
+export const JUKEBOX_TRACK = "hope-for-the-future-01";
+export const JUKEBOX_SECONDS = 20;
 
 // PostgREST's and Postgres's own codes for a table that does not exist.
 const MISSING_TABLE_PATTERN = /PGRST205|42P01/;
@@ -173,15 +176,15 @@ export async function readClip({ trackId, start }) {
   return readSegment(rows[0], start);
 }
 
-// The second a preview starts at: where the loudest stretch of that length
-// is, which is where a song is at its liveliest. `levels` is the loudness of
-// each second in dB.
-export function previewStart(levels) {
+// The second a preview of some seconds starts at: where the loudest stretch of
+// that length is, which is where a song is at its liveliest. `levels` is the
+// loudness of each second in dB.
+export function previewStart(levels, seconds = PREVIEW_SECONDS) {
   let best = 0;
   let bestSum = -Infinity;
-  for (let start = 0; start + PREVIEW_SECONDS <= levels.length; start += 1) {
+  for (let start = 0; start + seconds <= levels.length; start += 1) {
     let sum = 0;
-    for (const level of levels.slice(start, start + PREVIEW_SECONDS)) {
+    for (const level of levels.slice(start, start + seconds)) {
       sum += Math.pow(10, level / 10);
     }
     if (sum > bestSum) {
@@ -219,6 +222,16 @@ export async function readPreview(trackId, isCurrent) {
     return null;
   }
   return readSegment(file, previewStart(file.levels), PREVIEW_SECONDS);
+}
+
+// The bytes of the bit of its song that the jukebox plays, or null while the
+// song isn't uploaded.
+export async function readJukebox() {
+  const file = await readFile(JUKEBOX_TRACK, "storage_path,bytes,offsets,levels");
+  if (file === null) {
+    return null;
+  }
+  return readSegment(file, previewStart(file.levels, JUKEBOX_SECONDS), JUKEBOX_SECONDS);
 }
 
 // Where a track's file is in storage, or null when it isn't uploaded.
