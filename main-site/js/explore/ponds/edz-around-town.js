@@ -26,25 +26,38 @@ const TOWN = [
   { x: 34, z: 52, turn: 0.11, width: 17, depth: 9, storeys: 4, roof: "flat", hasRustyCoping: true, isMossy: true, tint: TINT.tan, near: true, chimneys: [[-5, 2, 3, 1.7, 0]], tanks: [[4, -1, 1.5, 1.9], [0.4, 1, 1.1, 1.4]] },
   { x: 45, z: 40, turn: 0.13, width: 9, depth: 31, storeys: 3, roof: "open", tint: TINT.soot, ruin: 0.8, holes: [{ wall: 1, share: 0.3, wide: 3, storey: 1, high: 2 }] },
   // The rust-roofed row further right.
-  { x: 61, z: 34, turn: -0.09, width: 11, depth: 14, storeys: 3, roof: "mansard", roofLook: LOOK.rust, tint: TINT.tan, chimneys: [[3.6, 2, 3.4, 4, 1.57]] },
-  { x: 74, z: 36, turn: -0.04, width: 14, depth: 12, storeys: 2, roof: "mansard", roofLook: LOOK.rust, tint: TINT.rose, chimneys: [[-5, 0, 3, 3.8, 1.57]] },
+  { x: 61, z: 34, turn: -0.09, width: 11, depth: 14, storeys: 3, roof: "mansard", roofLook: LOOK.rust, ruin: 0.8, tint: TINT.tan, chimneys: [[3.6, 2, 3.4, 4, 1.57]] },
+  { x: 74, z: 36, turn: -0.04, width: 14, depth: 12, storeys: 2, roof: "mansard", roofLook: LOOK.rust, ruin: 0.8, tint: TINT.rose, chimneys: [[-5, 0, 3, 3.8, 1.57]] },
   { x: 90, z: 38, turn: -0.23, width: 16, depth: 11, storeys: 3, roof: "flat", tint: TINT.pale, tanks: [[4.6, 1.4, 1.4, 1.8]], chimneys: [[-4, -2, 3, 1.6, 0]] },
   { x: 66, z: 51, turn: -0.00, width: 24, depth: 10, storeys: 3, roof: "flat", hasRustyCoping: true, isMossy: true, tint: TINT.soot, chimneys: [[-7, 1, 3, 1.7, 0], [6, -2, 2.6, 1.6, 0]], tanks: [[0, 1.4, 1.5, 1.9]] },
   { x: 91, z: 50, turn: 0.11, width: 18, depth: 9, storeys: 2, roof: "open", tint: TINT.tan, ruin: 0.85 },
   // Between the street and the square.
-  { x: -3.4, z: 34, turn: 0.15, width: 10, depth: 14, storeys: 2, roof: "mansard", roofLook: LOOK.rust, tint: TINT.pale, near: true, chimneys: [[-3.4, 0, 3.4, 4, 1.57]], ruin: 0.4 },
+  { x: -3.4, z: 34, turn: 0.15, width: 10, depth: 14, storeys: 2, roof: "mansard", roofLook: LOOK.rust, tint: TINT.pale, near: true, chimneys: [[-3.4, 0, 3.4, 4, 1.57]], ruin: 0.8 },
   { x: -1.6, z: 48.6, turn: 0.18, width: 12, depth: 13, storeys: 3, roof: "flat", hasRustyCoping: true, isMossy: true, tint: TINT.tan, near: true, chimneys: [[3, 3, 3, 1.7, 0]], tanks: [[-2.4, -2, 1.5, 1.9]], holes: [{ wall: 0, share: 0.5, wide: 2, storey: 2, high: 2 }] },
   { x: -1, z: 76, turn: -0.13, width: 13, depth: 20, storeys: 3, roof: "flat", hasRustyCoping: true, isMossy: true, tint: TINT.rose, chimneys: [[-3, -6, 3.2, 1.7, 0], [3, 5, 2.4, 1.6, 1.57]], tanks: [[2.6, -2, 1.6, 2]] },
   { x: 0.6, z: 95, turn: -0.12, width: 15, depth: 11, storeys: 2, roof: "mansard", roofLook: LOOK.metal, tint: TINT.pale, chimneys: [[-5, 0, 3, 3.9, 1.57]] },
   { x: -19, z: 86, turn: 0.31, width: 12, depth: 15, storeys: 2, roof: "open", tint: TINT.soot, ruin: 0.9 },
   // South of the cross street.
   { x: 28, z: 76, turn: 0.05, width: 17, depth: 12, storeys: 4, roof: "flat", hasRustyCoping: true, tint: TINT.pale, chimneys: [[-5, 2, 3, 1.7, 0], [2, -3, 2.4, 1.5, 0]], tanks: [[5, 1, 1.4, 1.8]] },
-  { x: 47, z: 78, turn: 0.01, width: 18, depth: 14, storeys: 3, roof: "flat", isMossy: true, tint: TINT.tan, chimneys: [[6, 3, 3, 1.7, 0]], tanks: [[-4, -1, 1.7, 2.1], [-0.4, 1.4, 1.2, 1.5]] },
-  { x: 68, z: 77, turn: -0.12, width: 19, depth: 12, storeys: 3, roof: "mansard", roofLook: LOOK.rust, tint: TINT.rose, chimneys: [[-7, 0, 3.4, 4, 1.57], [4, 0, 3.4, 4, 1.57]] },
+  { x: 47, z: 78, turn: 0.01, width: 18, depth: 14, storeys: 3, roof: "open", ruin: 0.85, tint: TINT.tan, chimneys: [[6, 3, 3, 1.7, 0]] },
+  { x: 68, z: 77, turn: -0.12, width: 19, depth: 12, storeys: 3, roof: "mansard", roofLook: LOOK.rust, ruin: 0.8, tint: TINT.rose, chimneys: [[-7, 0, 3.4, 4, 1.57], [4, 0, 3.4, 4, 1.57]] },
   { x: 90, z: 75, turn: -0.18, width: 18, depth: 13, storeys: 4, roof: "flat", hasRustyCoping: true, tint: TINT.soot, tanks: [[5, -2, 1.5, 1.9]], chimneys: [[-4, 2, 3, 1.7, 0]] },
   { x: 34, z: 96, turn: 0.07, width: 24, depth: 10, storeys: 2, roof: "mansard", roofLook: LOOK.metal, tint: TINT.pale, chimneys: [[-8, 0, 3, 3.8, 1.57], [5, 0, 3, 3.8, 1.57]] },
   { x: 60, z: 97, turn: 0.09, width: 20, depth: 11, storeys: 3, roof: "flat", isMossy: true, tint: TINT.rose, tanks: [[-6, 0, 1.5, 1.9]], chimneys: [[3, 2, 3, 1.7, 0]] },
-  { x: 84, z: 95, turn: -0.16, width: 18, depth: 10, storeys: 2, roof: "mansard", roofLook: LOOK.rust, tint: TINT.tan, chimneys: [[-6, 0, 3, 3.8, 1.57]] },
+  { x: 84, z: 95, turn: -0.16, width: 18, depth: 10, storeys: 2, roof: "open", ruin: 0.8, tint: TINT.tan },
+];
+
+// More of the town, plain and close together, so that from the air it is one
+// crowded tongue of roofs from the last houses in the south to the foot of the
+// church's hill: [x, z, turn, width, depth, storeys, roof, tint]. The first ones
+// matter most; low builds only those.
+const CROWD = [
+  [71, -70, 0.12, 17, 11, 3, "rust", "tan"], [90, -73, 0.05, 15, 12, 2, "flat", "soot"], [84, -88, 0.1, 18, 10, 3, "grey", "pale"], [104, -87, -0.06, 14, 11, 2, "rust", "rose"],
+  [104, 12, -0.2, 13, 15, 2, "rust", "tan"], [107, 54, 0.12, 12, 15, 3, "flat", "rose"], [108, 74, -0.05, 12, 16, 2, "rust", "tan"], [22, 114, 0.06, 18, 9, 2, "rust", "rose"],
+  [78, -104, 0.16, 16, 11, 2, "open", "soot"], [98, -108, 0.08, 17, 11, 3, "flat", "tan"], [62, -114, 0.2, 13, 10, 2, "rust", "pale"], [84, -122, 0.12, 15, 10, 2, "grey", "soot"],
+  [46, 113, 0.02, 19, 9, 3, "flat", "tan"], [70, 113, -0.08, 17, 10, 2, "open", "soot"], [93, 110, -0.16, 16, 10, 2, "rust", "pale"], [107, 94, -0.1, 12, 14, 2, "flat", "soot"],
+  [-14.6, 39.6, 0.18, 7.5, 10, 2, "open", "soot"], [112, -22, 0.1, 10, 13, 2, "rust", "rose"], [120, -122, 0.1, 15, 10, 2, "rust", "soot"], [2, 113, -0.05, 13, 9, 2, "grey", "tan"],
+  [126, -66, 0, 14, 10, 2, "rust", "tan"], [148, -64, 0.05, 15, 10, 3, "flat", "grey"], [150, -122, 0.1, 17, 10, 2, "rust", "soot"], [176, -124, 0, 16, 10, 2, "grey", "grey"],
 ];
 
 // Low houses and sheds in the yards and gaps: [x, z, turn, width, depth,
@@ -110,6 +123,11 @@ export function isByHouse(pointX, pointZ, gap) {
       return true;
     }
   }
+  for (const house of CROWD) {
+    if (Math.hypot(Math.max(0, Math.abs(pointX - house[0]) - house[3] / 2), Math.max(0, Math.abs(pointZ - house[1]) - house[4] / 2)) < gap + 0.4) {
+      return true;
+    }
+  }
   // The hotel with its wings, and the block beside it.
   if (pointX > HOTEL.x - gap && pointX < HOTEL.x + 54 + gap && pointZ > HOTEL.z - 45 - gap && pointZ < HOTEL.z + 38 + gap) {
     return true;
@@ -123,6 +141,39 @@ export function isByHouse(pointX, pointZ, gap) {
     }
   }
   return false;
+}
+
+// The houses that fill the town up. `level` as in addTown.
+export async function addCrowd(builder, random, level, heightAt, breathe) {
+  let count = CROWD.length;
+  if (level === 0) {
+    count = 3;
+  } else if (level === 1) {
+    count = 9;
+  }
+  const looks = { rust: LOOK.rust, grey: LOOK.metal };
+  for (let index = 0; index < count; index += 1) {
+    const [pointX, pointZ, turn, width, depth, storeys, roof, tint] = CROWD[index];
+    const plan = { x: pointX, y: footOf(heightAt, pointX, pointZ, width / 2, depth / 2, turn, 2.4), z: pointZ, turn, width, depth, storeys, roof, tint: TINT[tint], detail: 0, ruin: 0.7, chimneys: [[-width * 0.28, 0, 2.8, 3.6, 1.57]] };
+    if (looks[roof] !== undefined) {
+      plan.roof = "mansard";
+      plan.roofLook = looks[roof];
+    } else if (roof === "flat") {
+      plan.isMossy = true;
+      plan.hasRustyCoping = index % 2 === 0;
+      plan.chimneys = [[-width * 0.28, 0, 2.8, 1.7, 0]];
+      plan.tanks = [[width * 0.24, 0.6, 1.4, 1.8]];
+    } else {
+      plan.ruin = 0.9;
+      plan.chimneys = [];
+    }
+    if (level === 0) {
+      plan.chimneys = [];
+      plan.tanks = [];
+    }
+    addHouse(builder, plan, random);
+    await breathe();
+  }
 }
 
 // Darkens the ground along the walls of the town.
@@ -213,7 +264,7 @@ export async function addHotel(builder, random, level, heightAt, breathe) {
   // The corner with the letters.
   addHouse(builder, Object.assign({
     corners: [[-5.4, 0], [5.4, 0], [9.4, -4.2], [9.4, -15], [-9.4, -15], [-9.4, -4.2]], storeys: HOTEL_STOREYS, tint: warm, roof: "mansard", roofLook: LOOK.rust, roofInset: 4,
-    detail: level, ruin: 0.34, chimneys: [[-6, -10, 3.2, 3.9, 1.57], [6, -10.5, 3.2, 3.9, 1.57]],
+    holes: [{ wall: 0, share: 0.5, wide: 2, storey: 2, high: 2 }, { wall: 1, share: 0.1, wide: 1, storey: 4, high: 1 }], detail: level, ruin: 0.8, chimneys: [[-6, -10, 3.2, 3.9, 1.57], [6, -10.5, 3.2, 3.9, 1.57]],
   }, spot), random);
   await breathe();
   builder.moveTo(spot.x, spot.y, spot.z, spot.turn);
@@ -221,8 +272,8 @@ export async function addHotel(builder, random, level, heightAt, breathe) {
   await breathe();
   // The wing on the left, with the great hole over a shop.
   addHouse(builder, Object.assign({
-    corners: [[-42, -4.6], [-9.4, -4.6], [-9.4, -16], [-42, -16]], hidden: [1], storeys: HOTEL_STOREYS - 1, tint, roof: "mansard", roofLook: LOOK.metal, detail: level, ruin: 0.6,
-    holes: [{ wall: 0, share: 0.4, wide: 3, storey: 1, high: 3 }], chimneys: [[-34, -10, 3.2, 3.8, 1.57], [-15, -10, 3.2, 3.8, 1.57]],
+    corners: [[-42, -4.6], [-9.4, -4.6], [-9.4, -16], [-42, -16]], hidden: [1], storeys: HOTEL_STOREYS - 1, tint, roof: "mansard", roofLook: LOOK.metal, detail: level, ruin: 0.85,
+    holes: [{ wall: 0, share: 0.4, wide: 3, storey: 1, high: 3 }, { wall: 0, share: 0.08, wide: 2, storey: 3, high: 2 }], chimneys: [[-34, -10, 3.2, 3.8, 1.57], [-15, -10, 3.2, 3.8, 1.57]],
   }, spot), random);
   await breathe();
   // The round bay at its middle, under a cone of grey ribs.
@@ -613,7 +664,8 @@ export function isByOldHouse(pointX, pointZ, gap) {
 // Stones and bricks lying about in loose heaps: behind the church, where Fishing
 // has only grass, and on the bank between the hotel and the water.
 export function addLooseStones(builder, random, heightAt, count) {
-  const heaps = [[14, -92], [-3, -92], [22, -98], [6, -120], [-30, -100], [48, -100], [104, 14], [112, 32], [118, -8], [122, -30], [112, 50], [125, 40]];
+  const heaps = [[14, -92], [-3, -92], [22, -98], [6, -120], [-30, -100], [48, -100], [104, 14], [112, 32], [118, -8], [122, -30], [112, 50], [125, 40],
+    [40, 60], [55, 58], [26, 62], [52, 22], [79, 58], [58, 70], [78, 88], [40, 86], [98, 88], [6, 86], [-9, 41], [62, 22], [96, -64], [78, -80], [72, -94], [92, -98]];
   builder.moveTo(0, 0, 0);
   for (let stone = 0; stone < count; stone += 1) {
     const heap = heaps[stone % heaps.length];
@@ -681,6 +733,36 @@ export function roofTreePlaces() {
   return places;
 }
 
+// Where green has taken root high up: on flat roofs, in fallen houses and on the
+// hotel. `count` places { x, y, z, size, isTree } on the houses of the town.
+export function roofGrowth(random, count, heightAt) {
+  const places = [];
+  for (let index = 0; index < count; index += 1) {
+    const house = TOWN[(index * 5) % TOWN.length];
+    const base = footOf(heightAt, house.x, house.z, house.width / 2, house.depth / 2, house.turn);
+    let up = heightOfStorey(house.storeys + 1) + 0.1;
+    let edge = 0.44;
+    if (house.roof === "open") {
+      up = up - 2.6;
+      edge = 0.4;
+    } else if (house.roof === "mansard") {
+      up = up + 3.1;
+      edge = 0.22;
+    }
+    const sideX = (random() - 0.5) * 2 * edge * house.width;
+    let sideZ = (random() - 0.5) * 2 * edge * house.depth;
+    if (index % 3 === 0) {
+      // Much of it stands along the parapet, where the dirt gathers.
+      sideZ = edge * house.depth * Math.sign(sideZ);
+    }
+    places.push({
+      x: house.x + sideX * Math.cos(house.turn) + sideZ * Math.sin(house.turn), y: base + up, z: house.z - sideX * Math.sin(house.turn) + sideZ * Math.cos(house.turn),
+      size: 0.35 + random() * random() * 1.1, isTree: house.roof !== "mansard" && index % 9 === 4,
+    });
+  }
+  return places;
+}
+
 // Where ivy hangs on the hotel and the houses behind the start: { x, y, z,
 // turn } for each clump, given a random number maker.
 export function ivyPlaces(random, count, heightAt) {
@@ -690,6 +772,15 @@ export function ivyPlaces(random, count, heightAt) {
     if (house.near === true) {
       walls.push({ x: house.x, z: house.z, turn: house.turn, halfWidth: house.width / 2, halfDepth: house.depth / 2, height: heightOfStorey(house.storeys + 1), side: Math.floor(random() * 4), from: random() * 0.5 });
       walls.push({ x: house.x, z: house.z, turn: house.turn, halfWidth: house.width / 2, halfDepth: house.depth / 2, height: heightOfStorey(house.storeys + 1), side: Math.floor(random() * 4), from: random() * 0.5 });
+    }
+  }
+  // The hotel's front: its left wing, its cut corner and the block on the right.
+  // [along the front, back from it, half its length, how high].
+  for (const part of [[-34, -4.6, 7, 15], [-13, -4.6, 3.2, 16], [2.6, 0, 2.6, 13], [22, -9, 6.6, 11]]) {
+    const pointX = HOTEL.x + part[0] * Math.cos(HOTEL.turn) + part[1] * Math.sin(HOTEL.turn);
+    const pointZ = HOTEL.z - part[0] * Math.sin(HOTEL.turn) + part[1] * Math.cos(HOTEL.turn);
+    for (let sheet = 0; sheet < 2; sheet += 1) {
+      walls.push({ x: pointX, z: pointZ, turn: HOTEL.turn, halfWidth: part[2], halfDepth: 0, height: part[3], side: 0, from: random() * 0.5 });
     }
   }
   for (let index = 0; index < count; index += 1) {

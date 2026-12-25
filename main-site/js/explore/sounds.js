@@ -2,6 +2,10 @@
 // place's own music (the uploaded soundtrack, by the same rules as Fishing),
 // and at a pond the water, the rain and the thunder. The rooms have music only.
 //
+// The water and the rain get softer and duller the further the orb is from them,
+// and every waterfall is heard where it lands: hearing.js works that out, and
+// fall-sounds.js makes the falls.
+//
 // A pond's weather is the one everybody there has (weather.js on the shared
 // clock), so it is made here too and handed to the 3D view.
 
@@ -11,6 +15,9 @@ import { sharedClock } from "../fishing/shared-clock.js";
 import { connectWeather, createWeather, readWeatherDebug } from "../fishing/weather.js";
 import { placeSlug } from "../games/soundtrack-places.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
+import { createFallSounds } from "./fall-sounds.js";
+import { createWaterMap, hearFalls, hearPond } from "./hearing.js";
+import { fallsOf } from "./water-places.js";
 
 // The orb's own little splash, at most this often.
 const SPLASH_MILLISECONDS = 2000;
@@ -18,15 +25,20 @@ const SPLASH_MILLISECONDS = 2000;
 const SPLASH_DISTANCE = 4;
 // The splashes of the scene that belong to a fishing rod: nobody has one here.
 const SCENE_EVENTS = ["wave-breaks"];
+// Looking for the water of a map: this long before the first step (milliseconds),
+// and then this long every time.
+const FIRST_LOOK_MILLISECONDS = 12;
+const LOOK_MILLISECONDS = 1.5;
 
 // Makes the sounds. settings is the site's settings (js/settings.js). parts:
 //   root               the page's element; a press in it lets sound start
 //   getWorld()         the world in use now, or null
 //   onWeatherNews(text)   the weather changed, for screen readers
 // Returns { enter(map), stepIn(), leave(), splash(), setHidden(isHidden),
-// getWeather(), update(settings), dispose() }.
+// listen(), getWeather(), update(settings), dispose() }.
 export function createExploreSounds(settings, { root, getWorld, onWeatherNews }) {
-  const sounds = createFishingSounds({ enabled: settings.game_sound === true, volume: settings.game_volume });
+  const sounds = createFishingSounds({ enabled: settings.game_sound === true, volume: settings.game_volume, hasListener: true });
+  const falls = createFallSounds(sounds.getMixer);
   const music = createFishingMusic(settings);
   let map = null;
   let hasSteppedIn = false;
@@ -36,6 +48,9 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
   let stopHearingWater = null;
   let lastSplashAt = -Infinity;
   let isDisposed = false;
+  // Where the map has water, and how far off the nearest is.
+  let waterMap = null;
+  let waterDistance = 0;
   // Nothing in here makes a splash by itself: the scene and the orb do.
   sounds.setWaterEventsFromScene(true);
   // Browsers only let sound start inside a press.
@@ -89,11 +104,13 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
     const across = event.x - eye.x;
     const along = event.z - eye.z;
     const distance = Math.hypot(across, event.y - eye.y, along);
+    // The way to the water softens all of the pond's sounds already (listen).
+    const distanceOverWater = Math.max(0, distance - waterDistance);
     let pan = 0;
     if (distance > 0.1) {
       pan = (across * Math.cos(eye.yaw) - along * Math.sin(eye.yaw)) / distance;
     }
-    sounds.handleWaterEvent(event.name, { pan, distance, strength: event.strength, wallPower: event.wallPower, reducedMotion: event.isReduced });
+    sounds.handleWaterEvent(event.name, { pan, distance: distanceOverWater, strength: event.strength, wallPower: event.wallPower, reducedMotion: event.isReduced });
   }
 
   // The 3D view has loaded this file by now, so it costs nothing.
@@ -105,6 +122,39 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
       }
     } catch (error) {
       console.warn("[explore] the water can't be heard", error);
+    }
+  }
+
+  // Gets ready to follow the orb on a new map.
+  function startListening() {
+    const world = getWorld();
+    waterMap = null;
+    waterDistance = 0;
+    if (world !== null && world.engine !== undefined && typeof world.engine.groundAt === "function") {
+      waterMap = createWaterMap(map, world.engine.groundAt);
+      waterMap.look(FIRST_LOOK_MILLISECONDS);
+    }
+    listen();
+  }
+
+  // Makes everything sound as it does from where the orb is now.
+  function listen() {
+    const world = getWorld();
+    if (!isAtPond() || world === null) {
+      return;
+    }
+    const { eye, gap } = world.flight;
+    if (waterMap !== null) {
+      if (!waterMap.isDone) {
+        waterMap.look(LOOK_MILLISECONDS);
+      }
+      waterDistance = waterMap.distanceTo(eye);
+    }
+    sounds.setHearing(hearPond(map, eye, waterDistance, gap));
+    if (fallsOf(map.id).length > 0) {
+      const heard = hearFalls(map, eye);
+      falls.prepare(heard);
+      falls.play(heard);
     }
   }
 
@@ -141,6 +191,7 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
       if (world !== null && world.isWebGl()) {
         hearWater();
       }
+      startListening();
       if (!isHidden) {
         sounds.preload();
         sounds.startAmbience(map.sceneId);
@@ -148,8 +199,10 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
     },
     leave() {
       stopWeather();
+      falls.stop();
       sounds.stopAmbience();
       music.rest();
+      waterMap = null;
       map = null;
       hasSteppedIn = false;
     },
@@ -174,11 +227,14 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
         }
       }
       if (isHidden) {
+        falls.stop();
         sounds.stopAmbience();
       } else if (isAtPond()) {
         sounds.startAmbience(map.sceneId);
       }
     },
+    // The orb may have moved: meant to be called some ten times a second.
+    listen,
     getWeather() {
       return weather;
     },
@@ -202,6 +258,7 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
       for (const eventName of unlockEvents) {
         root.removeEventListener(eventName, unlock);
       }
+      falls.stop();
       sounds.dispose();
       music.dispose();
     },

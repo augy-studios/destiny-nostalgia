@@ -630,6 +630,15 @@ raid or dungeon game has the name of the place, never the name of the game.
   people, and then the next one fills up. Messages to strangers are bundled, because
   the plan's monthly number of them is shared by every UwU app; `limits.js` has the
   dials.
+- Only the ponds have changing weather. The rooms keep one look: calm snow outside
+  Restricted, and the same dusty sky at Ishtar Chronoscopic Analysis.
+- At a pond the sounds follow the orb. `hearing.js` works out how far the nearest water
+  is, sideways and up: waves and rain on the water get softer and duller with it, and on
+  land the rain stays as a dull patter. `water-places.js` lists the waterfalls, read
+  from the scenes, so when a fall moves in its scene it has to move there too.
+  `fall-sounds.js` plays all falls of a map with three loops, made in the browser from
+  noise and Fishing's recordings. They go through Fishing's `fishing-sounds.js`
+  (`hasListener`, `setHearing`, `getMixer`), which sounds in Fishing itself as before.
 - The chat box, the headcount, the music player and the screenshot are Fishing's
   (`js/fishing/`), so a change there changes Explore too.
 

@@ -3,18 +3,19 @@
 // never moves anything itself.
 //
 //   Keys      W A S D and the arrow keys, Space or E up, C or Q down, Shift for
-//             faster, Page Up and Page Down to look up and down. They go by
+//             racing, Page Up and Page Down to look up and down. They go by
 //             where a key is on the keyboard, so other layouts work too. The
-//             letters R, H, P and T go by what is printed on the key, because
-//             the buttons on the screen name them.
+//             letters R, H, P and T, and + and - for the speed, go by what is
+//             printed on the key.
 //   Mouse     drag to look, the wheel changes the speed.
-//   Touch     a thumb on the left flies, any other finger looks, and the Up and
-//             Down buttons work at the same time.
+//   Touch     a thumb on the left flies, and races when it is pushed past the
+//             stick's ring. Any other finger looks, and the Speed, Up and Down
+//             buttons work at the same time.
 //
 // Ctrl, Alt and Meta are never used: Ctrl and W closes the browser's tab.
 
 import { canVibrate } from "../fishing/haptics.js";
-import { PITCH_MOST, SPEED_STEPS } from "./limits.js";
+import { FIRST_SPEED_STEP, PITCH_MOST, SPEED_STEPS } from "./limits.js";
 import { exploreOptions } from "./options.js";
 
 // How far the view turns for one pixel of dragging, in radians.
@@ -27,6 +28,16 @@ const STEP_MILLISECONDS = 250;
 // The thumb stick: how far a thumb goes for full speed, and how little is nothing.
 const STICK_RADIUS = 56;
 const STICK_DEAD_ZONE = 0.12;
+// Pushed further than the first the orb races, until the thumb is back within the
+// second. The gap between them keeps a thumb on the edge from flickering.
+const RACE_FROM = 80;
+const RACE_UNTIL = 66;
+// How far the knob is drawn from the middle at full speed, and when racing: there
+// it sits on the ring.
+const KNOB_FULL = 34;
+const KNOB_RACING = 48;
+// A thumb that holds full speed this long is told once that there is more.
+const RACE_HINT_MILLISECONDS = 900;
 // The stick's part of the stage. The outermost strip is the phone's own "go back".
 const STICK_SHARE = 0.45;
 const STICK_EDGE = 24;
@@ -38,6 +49,8 @@ const WHEEL_MILLISECONDS = 150;
 // What one press of an arrow button does.
 const NUDGE_METRES = 2;
 const NUDGE_RADIANS = Math.PI / 6;
+// A click this soon after a finger pressed the speed button is that same press.
+const SAME_PRESS_MILLISECONDS = 500;
 // A press this soon after another carries on from where that one was going.
 const NUDGE_CHAIN_MILLISECONDS = 1500;
 
@@ -61,6 +74,12 @@ const MOVE_KEYS = {
 // These keep their usual job while a button has the focus.
 const KEYS_OF_BUTTONS = ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown"];
 
+// The speed the player chose, as a place in SPEED_STEPS. It stays for as long as
+// the page is open, also on the next map.
+let chosenSpeedStep = FIRST_SPEED_STEP;
+// The hint about racing comes once in a visit at most.
+let hasHintedRacing = false;
+
 // Whether the player wants less movement on the screen.
 export function isMotionReduced() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.getAttribute("data-motion") === "off";
@@ -82,9 +101,16 @@ export function buzz() {
 // Returns a function that stops it.
 export function buzzOnClicks(element) {
   function handleClick(event) {
-    if (event.target.closest("button, a, input, select, summary") !== null) {
-      buzz();
+    const used = event.target.closest("button, a, input, select, summary");
+    if (used === null) {
+      return;
     }
+    // Speed, Up and Down buzzed already when the finger landed on them. A click
+    // from a key or a screen reader has the detail 0.
+    if (used.classList.contains("explore-hold") && event.detail !== 0) {
+      return;
+    }
+    buzz();
   }
   element.addEventListener("click", handleClick, true);
   return function stopBuzzing() {
@@ -110,6 +136,33 @@ export function readStick(across, down) {
   return { side: (across / length) * strength, ahead: (-down / length) * strength };
 }
 
+// Whether a thumb this far from where it landed races, given whether it did so
+// just before.
+export function isStickRacing(length, wasRacing) {
+  if (wasRacing) {
+    return length > RACE_UNTIL;
+  }
+  return length >= RACE_FROM;
+}
+
+// How far from the middle the stick's knob is drawn, for a thumb this far away.
+export function knobDistance(length) {
+  if (length <= STICK_RADIUS) {
+    return (length / STICK_RADIUS) * KNOB_FULL;
+  }
+  const beyond = Math.min(1, (length - STICK_RADIUS) / (RACE_FROM - STICK_RADIUS));
+  return KNOB_FULL + (KNOB_RACING - KNOB_FULL) * beyond;
+}
+
+// The step after this one on the speed button: faster each time, and from the
+// fastest back to the usual speed. Only the wheel and the keys go slower.
+export function nextSpeedStep(step) {
+  if (step >= SPEED_STEPS.length - 1) {
+    return FIRST_SPEED_STEP;
+  }
+  return step + 1;
+}
+
 // Whether something is typed or chosen in this element, so no key may fly.
 function isField(target) {
   return target instanceof Element && target.closest("input, textarea, select, [contenteditable]") !== null;
@@ -119,14 +172,16 @@ function isField(target) {
 //   getFlight()      the flight (flight.js), or null while there is none
 //   stick            the element drawn where a thumb lands
 //   upButton, downButton   the round buttons to hold
+//   speedButton      the round button that steps through the speeds
 //   isBlocked()      true while the stage may not be steered (loading, a menu)
 //   onScreenshot, onChat, onHelp, onHome   the letters P, T, H and R
 //   onClose(event)   Escape
-//   onSpeed(step, steps)   the wheel changed the speed: step 1 to `steps`
+//   onSpeed(scale)   another speed was chosen: times the usual one
+//   onRaceHint()     a good moment to say how to race
 //   onTap(x, y)      a tap on the stage, in its own pixels
 //   onUse()          the player did something (they aren't away)
-// Returns { show(), hide(), releaseAll(), nudge(way), destroy() }.
-export function createControls(stage, { getFlight, stick, upButton, downButton, isBlocked, onScreenshot, onChat, onHelp, onHome, onClose, onSpeed, onTap, onUse }) {
+// Returns { show(), hide(), releaseAll(), nudge(way), getSpeed(), destroy() }.
+export function createControls(stage, { getFlight, stick, upButton, downButton, speedButton, isBlocked, onScreenshot, onChat, onHelp, onHome, onClose, onSpeed, onRaceHint, onTap, onUse }) {
   const stickKnob = stick.firstElementChild;
   // The keys held now, by their place on the keyboard.
   const heldKeys = new Set();
@@ -136,6 +191,9 @@ export function createControls(stage, { getFlight, stick, upButton, downButton, 
   // Which pointer holds the Up and the Down button.
   const heldButtons = new Map();
   let stickWay = { side: 0, ahead: 0 };
+  let isRacing = false;
+  let raceHintTimer = null;
+  let speedPressedAt = -Infinity;
   let isShown = false;
   let frameId = null;
   let lastFrameAt = 0;
@@ -174,7 +232,53 @@ export function createControls(stage, { getFlight, stick, upButton, downButton, 
     flight.input.ahead = clamp(keysAsk("ahead") + stickWay.ahead, -1, 1);
     flight.input.side = clamp(keysAsk("side") + stickWay.side, -1, 1);
     flight.input.rise = riseAsked();
-    flight.input.isFast = isShiftHeld;
+    flight.input.isFast = isShiftHeld || isRacing;
+    // Every map has a flight of its own, which starts at the usual speed.
+    flight.speedStep = chosenSpeedStep;
+  }
+
+  // Changes the speed, for this map and the next ones.
+  function chooseSpeed(step) {
+    chosenSpeedStep = clamp(step, 0, SPEED_STEPS.length - 1);
+    writeInput();
+    onSpeed(SPEED_STEPS[chosenSpeedStep]);
+  }
+
+  // The speed now, times the usual one.
+  function getSpeed() {
+    return SPEED_STEPS[chosenSpeedStep];
+  }
+
+  // Draws the stick for a thumb this far from where it landed, and starts or
+  // stops racing.
+  function drawStick(across, down) {
+    const length = Math.hypot(across, down);
+    const wasRacing = isRacing;
+    isRacing = isStickRacing(length, wasRacing);
+    let shrink = 0;
+    if (length > 0) {
+      shrink = knobDistance(length) / length;
+    }
+    stickKnob.style.transform = `translate(${across * shrink}px, ${down * shrink}px)`;
+    // The way out to racing shows as soon as the thumb is at full speed.
+    const isFull = length >= STICK_RADIUS;
+    stick.classList.toggle("is-full", isFull);
+    stick.classList.toggle("is-racing", isRacing);
+    if (isRacing && !wasRacing) {
+      buzz();
+      if (!exploreOptions.get().hasRaced) {
+        exploreOptions.set({ hasRaced: true });
+      }
+    }
+    if (!isFull || isRacing) {
+      window.clearTimeout(raceHintTimer);
+      raceHintTimer = null;
+    } else if (raceHintTimer === null && !hasHintedRacing && !exploreOptions.get().hasRaced) {
+      raceHintTimer = window.setTimeout(function hintAtRacing() {
+        hasHintedRacing = true;
+        onRaceHint();
+      }, RACE_HINT_MILLISECONDS);
+    }
   }
 
   // Turns the view by some radians: left and up are more.
@@ -225,6 +329,7 @@ export function createControls(stage, { getFlight, stick, upButton, downButton, 
     pointers.delete(pointerId);
     if (pointer.job === "stick") {
       stickWay = { side: 0, ahead: 0 };
+      drawStick(0, 0);
       stick.hidden = true;
     }
     if (pointers.size === 0) {
@@ -281,6 +386,19 @@ export function createControls(stage, { getFlight, stick, upButton, downButton, 
     return true;
   }
 
+  // The keys + and -, also without Shift on the key that has the plus. Returns
+  // true when it was one of them.
+  function pressSpeedKey(event) {
+    const changes = { "+": 1, "=": 1, "-": -1, "_": -1 };
+    const change = changes[event.key];
+    if (change === undefined || !mayFly(event)) {
+      return false;
+    }
+    event.preventDefault();
+    chooseSpeed(chosenSpeedStep + change);
+    return true;
+  }
+
   function handleKeyDown(event) {
     if (event.isComposing) {
       return;
@@ -309,7 +427,7 @@ export function createControls(stage, { getFlight, stick, upButton, downButton, 
       writeInput();
       return;
     }
-    if (pressLetter(event)) {
+    if (pressLetter(event) || pressSpeedKey(event)) {
       return;
     }
     if (MOVE_KEYS[event.code] === undefined || !mayFly(event)) {
@@ -379,7 +497,7 @@ export function createControls(stage, { getFlight, stick, upButton, downButton, 
       pointer.job = "stick";
       stick.style.left = `${across}px`;
       stick.style.top = `${down}px`;
-      stickKnob.style.transform = "";
+      drawStick(0, 0);
       stick.hidden = false;
     } else {
       stage.classList.add("is-looking");
@@ -406,8 +524,7 @@ export function createControls(stage, { getFlight, stick, upButton, downButton, 
       const across = event.clientX - pointer.startX;
       const down = event.clientY - pointer.startY;
       stickWay = readStick(across, down);
-      const shrink = Math.min(1, STICK_RADIUS / Math.max(1, Math.hypot(across, down)));
-      stickKnob.style.transform = `translate(${across * shrink * 0.6}px, ${down * shrink * 0.6}px)`;
+      drawStick(across, down);
       nudgeGoal = null;
       writeInput();
       return;
@@ -444,8 +561,7 @@ export function createControls(stage, { getFlight, stick, upButton, downButton, 
     if (document.activeElement !== stage && pointers.size === 0) {
       return;
     }
-    const flight = getFlight();
-    if (flight === null) {
+    if (getFlight() === null) {
       return;
     }
     // With Shift held, browsers turn the wheel sideways.
@@ -462,8 +578,37 @@ export function createControls(stage, { getFlight, stick, upButton, downButton, 
       return;
     }
     lastWheelAt = event.timeStamp;
-    flight.speedStep = clamp(flight.speedStep - Math.sign(amount), 0, SPEED_STEPS.length - 1);
-    onSpeed(flight.speedStep + 1, SPEED_STEPS.length);
+    chooseSpeed(chosenSpeedStep - Math.sign(amount));
+  }
+
+  // The speed button works as soon as a finger lands on it: while another finger
+  // flies, browsers never send a click for it.
+  function handleSpeedPress(event) {
+    if (isBlocked() || (event.pointerType === "mouse" && event.button !== 0)) {
+      return;
+    }
+    // Keeps the focus where it is.
+    event.preventDefault();
+    onUse();
+    speedPressedAt = event.timeStamp;
+    speedButton.classList.add("is-held");
+    buzz();
+    chooseSpeed(nextSpeedStep(chosenSpeedStep));
+  }
+
+  function handleSpeedRelease(event) {
+    speedPressedAt = event.timeStamp;
+    speedButton.classList.remove("is-held");
+  }
+
+  // The keyboard, a screen reader or a switch. The click that follows a press with
+  // a finger or the mouse was counted already.
+  function handleSpeedClick(event) {
+    if (isBlocked() || event.timeStamp - speedPressedAt < SAME_PRESS_MILLISECONDS) {
+      return;
+    }
+    onUse();
+    chooseSpeed(nextSpeedStep(chosenSpeedStep));
   }
 
   // Makes a round button work for as long as it is held.
@@ -570,6 +715,11 @@ export function createControls(stage, { getFlight, stick, upButton, downButton, 
   stage.addEventListener("contextmenu", preventMenu);
   holdToRise(upButton, 1);
   holdToRise(downButton, -1);
+  speedButton.addEventListener("pointerdown", handleSpeedPress);
+  for (const name of ["pointerup", "pointercancel", "pointerleave"]) {
+    speedButton.addEventListener(name, handleSpeedRelease);
+  }
+  speedButton.addEventListener("click", handleSpeedClick);
 
   // Starts listening to the keys: the map is on the screen.
   function show() {
@@ -581,6 +731,7 @@ export function createControls(stage, { getFlight, stick, upButton, downButton, 
     document.addEventListener("keyup", handleKeyUp);
     document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("blur", releaseAll);
+    writeInput();
   }
 
   // Stops listening, and lets go of everything.
@@ -601,5 +752,5 @@ export function createControls(stage, { getFlight, stick, upButton, downButton, 
     }
   }
 
-  return { show, hide, releaseAll, nudge, destroy: hide };
+  return { show, hide, releaseAll, nudge, getSpeed, destroy: hide };
 }

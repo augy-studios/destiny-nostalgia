@@ -211,7 +211,7 @@ export function testDives() {
   for (const frame of [0.008, 0.016, 0.05, 0.2]) {
     for (const [kind, floor] of [["land", HOVER_HEIGHT], ["water", 0]]) {
       const flight = flightOver(groundOf(kind, 0), { at: [0, 60, -30], yaw: 0, pitch: -1.5 });
-      flight.speedStep = 4;
+      flight.speedStep = SPEED_STEPS.length - 1;
       flight.input.ahead = 1;
       flight.input.rise = -1;
       flight.input.isFast = true;
@@ -318,7 +318,7 @@ export function testFarAndBack() {
   const flight = flightOver(groundOf("none", 0));
   flight.input.ahead = -1;
   flight.input.isFast = true;
-  flight.speedStep = 4;
+  flight.speedStep = SPEED_STEPS.length - 1;
   run(flight, 80, undefined, 0.05);
   assert.ok(flight.place.z > 100000, "got " + flight.place.z);
   assert.ok(flight.gap > 99000);

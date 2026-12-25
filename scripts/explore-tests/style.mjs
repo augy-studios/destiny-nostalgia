@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const siteFolder = join(dirname(fileURLToPath(import.meta.url)), "../../main-site");
 const exploreFolder = join(siteFolder, "js/explore");
-const WITHOUT_THREE = ["places.js", "limits.js", "options.js", "flight.js", "view-far.js", "still-world.js", "follow.js", "colours.js", "explore-wire.js", "live-map.js", "live-key.js", "slow-device.js", "party-walk.js", "company.js"];
+const WITHOUT_THREE = ["places.js", "limits.js", "options.js", "flight.js", "view-far.js", "still-world.js", "follow.js", "colours.js", "explore-wire.js", "live-map.js", "live-key.js", "slow-device.js", "water-places.js", "hearing.js", "fall-sounds.js", "party-walk.js", "company.js"];
 
 // A source without comments, regular expressions and the plain parts of
 // strings, so that only code is left. What stands in ${...} of a template

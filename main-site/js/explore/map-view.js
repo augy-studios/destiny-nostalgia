@@ -16,9 +16,9 @@ import { escapeHtml, hydrateIcons } from "../ui.js";
 import { COLOURS, readColour } from "./colours.js";
 import { buzz, createControls } from "./controls.js";
 import { createLoading, loadingMarkup } from "./loading.js";
-import { LOOK_SPEED_LEAST, LOOK_SPEED_MOST } from "./options.js";
-import { flyingPointsHtml, followOrbChoice, orbChoiceHtml, showOrbChoice } from "./picker.js";
-import { mapById, openMaps } from "./places.js";
+import { LOOK_SPEED_LEAST, LOOK_SPEED_MOST, exploreOptions } from "./options.js";
+import { flyingPointsHtml, followOrbChoice, orbChoiceHtml, secretTagHtml, showOrbChoice } from "./picker.js";
+import { mapById, mapsToShow, openMaps } from "./places.js";
 
 // How long a message stays on the status line.
 const MESSAGE_MILLISECONDS = 4000;
@@ -97,9 +97,14 @@ function mapListHtml(party) {
   if (party !== null) {
     title = "Take the party to";
   }
+  // The secret place is only for whoever found it, so a party can't be taken there.
+  let maps = openMaps();
+  if (party === null) {
+    maps = mapsToShow(exploreOptions.get().hasFoundSecret);
+  }
   let links = "";
-  for (const map of openMaps()) {
-    links = links + `<li><a class="fishing-menu-pond" href="/games/explore/${escapeHtml(map.id)}" data-map="${escapeHtml(map.id)}"><span class="fishing-menu-pond-name">${escapeHtml(map.name)}</span><span class="fishing-menu-pond-place">${escapeHtml(map.place)}</span></a></li>`;
+  for (const map of maps) {
+    links = links + `<li><a class="fishing-menu-pond" href="/games/explore/${escapeHtml(map.id)}" data-map="${escapeHtml(map.id)}"><span class="fishing-menu-pond-name">${escapeHtml(map.name)}${secretTagHtml(map)}</span><span class="fishing-menu-pond-place">${escapeHtml(map.place)}</span></a></li>`;
   }
   return `<p class="fishing-menu-title">${title}</p><ul class="fishing-menu-list">${links}</ul>`;
 }
@@ -146,7 +151,7 @@ function buildMarkup(menuId, party) {
                 <p class="fishing-menu-title" id="${menuId}Spots">Take me to</p>
                 <ul class="fishing-menu-list explore-spots" aria-labelledby="${menuId}Spots"></ul>
               </div>
-              <div class="explore-menu-part">${mapListHtml(party)}</div>
+              <div class="explore-menu-part" data-maps>${mapListHtml(party)}</div>
               <div class="fishing-menu-options">
                 ${switches}
                 <label class="explore-look"><span>Look speed</span><input class="explore-look-speed" type="range" min="${LOOK_SPEED_LEAST}" max="${LOOK_SPEED_MOST}" step="0.1"></label>
@@ -178,9 +183,10 @@ function buildMarkup(menuId, party) {
         <p class="fishing-status" aria-hidden="true"></p>
         <div class="explore-arrows" role="group" aria-label="Move and turn" hidden>${arrowsHtml()}</div>
         <div class="explore-corner">
+          <button class="btn explore-hold explore-speed" type="button" title="Speed"></button>
           <button class="btn explore-hold" type="button" aria-label="Up" title="Up" data-up><span data-icon="chevronUp"></span></button>
           <button class="btn explore-hold" type="button" aria-label="Down" title="Down" data-down><span data-icon="chevronDown"></span></button>
-          <button class="btn fishing-round explore-home" type="button" aria-label="Back to the start" title="Back to the start (R)" aria-keyshortcuts="R"><span data-icon="home"></span></button>
+          <div class="explore-ways"><button class="btn fishing-round explore-home" type="button" aria-label="Back to the start" title="Back to the start (R)" aria-keyshortcuts="R"><span data-icon="home"></span></button></div>
         </div>
         <button class="btn explore-way-back" type="button" hidden><span class="explore-way-arrow" data-icon="chevronUp"></span><span>Back to the start</span></button>
         <div class="explore-person" role="group" hidden><span class="explore-dot"></span><span class="explore-person-name"></span><button class="explore-mute" type="button"></button></div>
@@ -191,6 +197,7 @@ function buildMarkup(menuId, party) {
         </section>
       </div>
       ${loadingMarkup(menuId + "Loading")}
+      <div class="explore-light" aria-hidden="true" hidden></div>
       <p class="visually-hidden" role="status" data-news></p>
     </div>`;
 }
@@ -201,6 +208,7 @@ function buildMarkup(menuId, party) {
 //   getFlight()      the flight now, or null
 //   onScreenshot()   resolves when the picture is saved, or failed
 //   onChat(channel, text)   returns "sent", "alone" or "offline"
+//   onSecret()   the button to the secret place was pressed
 //   onHome(), onSpot(spotId)   the player wants to be taken somewhere
 //   onOption(id)     a switch, the look speed or the colour was changed (and saved)
 //   onMute(id, isMuted)    somebody was muted, or isn't any more
@@ -208,7 +216,7 @@ function buildMarkup(menuId, party) {
 //   onUse()          the player did something, so they aren't away
 //   onStepIn(), onStill(), onBack()   the buttons of the loading screen
 // Returns the functions listed at its end.
-export function createMapView(element, { options, party, getFlight, onScreenshot, onChat, onHome, onSpot, onOption, onMute, onTap, onUse, onStepIn, onStill, onBack }) {
+export function createMapView(element, { options, party, getFlight, onScreenshot, onChat, onHome, onSecret, onSpot, onOption, onMute, onTap, onUse, onStepIn, onStill, onBack }) {
   viewCounter = viewCounter + 1;
   const menuId = `exploreMenu${viewCounter}`;
   element.innerHTML = buildMarkup(menuId, party);
@@ -232,9 +240,11 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
   const statusLine = element.querySelector(".fishing-status");
   const newsRegion = element.querySelector("[data-news]");
   const arrows = element.querySelector(".explore-arrows");
+  const speedButton = element.querySelector(".explore-speed");
   const wayBack = element.querySelector(".explore-way-back");
   const wayArrow = element.querySelector(".explore-way-arrow");
   const personCard = element.querySelector(".explore-person");
+  const light = element.querySelector(".explore-light");
   hydrateIcons(element);
 
   let map = null;
@@ -663,11 +673,18 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
     focusStage();
   }
 
+  // Writes the speed on its button, like "2x".
+  function drawSpeed(scale) {
+    speedButton.textContent = `${scale}x`;
+    speedButton.setAttribute("aria-label", `Speed ${scale}x`);
+  }
+
   const controls = createControls(stage, {
     getFlight,
     stick: element.querySelector(".explore-stick"),
     upButton: element.querySelector("[data-up]"),
     downButton: element.querySelector("[data-down]"),
+    speedButton,
     isBlocked: function isBlocked() {
       return !isShown || loading.isShown();
     },
@@ -676,8 +693,12 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
     onHelp: toggleHelp,
     onHome: goHome,
     onClose: closeTopmost,
-    onSpeed: function onSpeed(step, steps) {
-      showMessage(`Speed ${step} of ${steps}`);
+    onSpeed: function onSpeed(scale) {
+      drawSpeed(scale);
+      showMessage(`Speed ${scale}x`);
+    },
+    onRaceHint: function onRaceHint() {
+      showMessage("Push past the ring to race.");
     },
     onTap: handleTap,
     onUse,
@@ -755,6 +776,27 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
 
   /* ---------- what the screen calls ---------- */
 
+  // The button to the secret place, beside the one for the start. It is only made
+  // for somebody who has found the place, and isn't there in the place itself.
+  function drawSecretButton() {
+    const old = element.querySelector(".explore-secret-button");
+    if (old !== null) {
+      old.remove();
+    }
+    if (map.isSecret === true || !exploreOptions.get().hasFoundSecret) {
+      return;
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn fishing-round explore-secret-button";
+    button.title = "Go to the Galaxy Pools";
+    button.setAttribute("aria-label", button.title);
+    button.innerHTML = `<span data-icon="galaxy"></span>`;
+    hydrateIcons(button);
+    button.addEventListener("click", onSecret);
+    element.querySelector(".explore-ways").prepend(button);
+  }
+
   // Says which map this is, and puts the loading screen over it.
   function setMap(mapId) {
     map = mapById(mapId);
@@ -765,6 +807,9 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
       nameElement.textContent = map.name;
     }
     element.querySelector("[data-here-place]").textContent = map.place;
+    drawSecretButton();
+    // A place may have been found since.
+    element.querySelector("[data-maps]").innerHTML = mapListHtml(party);
     if (map.kind === "pond") {
       stage.setAttribute("data-pond", map.sceneId);
     } else {
@@ -811,6 +856,7 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
       spotList.append(item);
     }
     drawOptions();
+    drawSpeed(controls.getSpeed());
     loading.hide();
     hud.hidden = false;
     stage.setAttribute("tabindex", "0");
@@ -864,6 +910,22 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
     wayArrow.style.transform = `rotate(${pointer.angle}deg)`;
   }
 
+  // Fills the stage with light, from 0 (none) to 1 (nothing else to be seen).
+  function setLight(share) {
+    light.classList.remove("is-fading");
+    light.hidden = share <= 0;
+    light.style.opacity = String(share * share);
+  }
+
+  // Lets that light fade off whatever is on the stage now.
+  function fadeLight() {
+    setLight(1);
+    // The browser has to have drawn it once, or there is nothing to fade from.
+    light.getBoundingClientRect();
+    light.classList.add("is-fading");
+    light.style.opacity = "0";
+  }
+
   function show() {
     if (isShown || isDestroyed) {
       return;
@@ -914,6 +976,8 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
     setCrowd,
     setPeople,
     setWayBack,
+    setLight,
+    fadeLight,
     show,
     hide,
     destroy,

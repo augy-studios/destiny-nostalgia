@@ -13,17 +13,19 @@
 import { disposeObjectTree, seededRandom } from "../fishing/fish-models.js";
 import { hasVexWeather, isUndergroundPond } from "../fishing/fish-data.js";
 import { buildPond, WATER_LEVEL } from "../fishing/scene-ponds.js";
-import { createPostProcessing, pondColourFor, supportsPostProcessing } from "../fishing/scene-post.js";
+import { pondColourFor, supportsPostProcessing } from "../fishing/scene-post.js";
 import { createWater } from "../fishing/scene-water.js";
 import { applyWeatherToPond, createSceneWeather } from "../fishing/scene-weather.js";
 import { judgeFrames, newAdaptation, pixelRatioFor, THREE_URL } from "../fishing/scene.js";
 import { FLASH_MILLISECONDS } from "../fishing/weather.js";
 import { IN_WATER_HEIGHT, RAIN_CEILING } from "./limits.js";
+import { createFinish } from "./finish.js";
+import { finishLookFor } from "./finish-looks.js";
 import { createMistSea } from "./mist-sea.js";
 import { lendWakes } from "./pond-wake.js";
 import { findGround, settleOnSunkEdge, sinkAtEdge } from "./ponds/around-kit.js";
 import { readSolidTops } from "./ponds/solid-tops.js";
-import { createFrameCheck, forgetLevel, lowerQuality, rememberLevel, startingQuality, startingSharpness } from "./slow-device.js";
+import { createFrameCheck, forgetLevel, isGlowTooMuch, lowerQuality, rememberLevel, startingGlow, startingQuality, startingSharpness } from "./slow-device.js";
 import { farView } from "./view-far.js";
 import { createStage } from "./world.js";
 
@@ -228,11 +230,10 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp, 
   cleanups.push(() => { disposeObjectTree(scene); });
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
   scene.add(camera);
+  // The finishing touches on each picture (finish.js).
   let post = null;
   let sceneColourFor = null;
   if (abilities.hasPostProcessing) {
-    post = createPostProcessing(THREE, renderer, { quality: state.quality });
-    cleanups.push(() => { post.dispose(); });
     // Fog and haze are picked as they look on the screen (js/fishing/scene.js).
     sceneColourFor = pondColourFor;
   }
@@ -272,8 +273,11 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp, 
   // Nothing that casts a shadow moves, so they are drawn once.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  if (post !== null) {
-    post.setPond(pondId, { exposure: pond.renderLook.exposure, sunDirection: pond.waterLook.sunDirection });
+  if (abilities.hasPostProcessing) {
+    post = createFinish(THREE, renderer, {
+      quality: state.quality, look: finishLookFor(map, pond.waterLook.sunDirection), isFilm: false, exposure: pond.renderLook.exposure, hasGlow: startingGlow(chosenQuality),
+    });
+    cleanups.push(() => { post.dispose(); });
   }
   // The pond brings an old sheet of water along; scene-water.js draws ours.
   pond.water.mesh.visible = false;
@@ -553,15 +557,12 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp, 
   /* The camera, and what goes along with it. */
 
   let view = farView(camera.position, map);
-  const lookDirection = new THREE.Vector3();
-  const sunDirection = new THREE.Vector3().fromArray(pond.waterLook.sunDirection).normalize();
   const toEye = new THREE.Vector3();
   const wetView = water.group.children.find((child) => { return child.renderOrder === WET_VIEW_ORDER; });
 
   // Fits the sky to how far the eye sees now. The camera already stands.
   function applyFar(nextView) {
     view = nextView;
-    camera.getWorldDirection(lookDirection);
     pond.sky.mesh.position.copy(camera.position);
     pond.sky.mesh.scale.setScalar(view.skyScale);
   }
@@ -724,9 +725,7 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp, 
     // 5 m/s is the strongest wind, as in js/fishing/scene.js.
     water.setWind(wind.x * 5, wind.z * 5);
     if (post !== null) {
-      // The shafts of light come from the sun: none with it behind you.
-      const inFront = smoothStep(0.05, 0.45, lookDirection.dot(sunDirection));
-      post.setWeather({ cloudiness: Math.max(cloudiness, 1 - inFront), flash: layerResult.flash });
+      post.setWeather({ cloudiness, flash: layerResult.flash });
     }
     return snapshot;
   }
@@ -836,10 +835,18 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp, 
       state.world.setQuality(lowerQuality(state.quality));
       state.isLowering = false;
     } else if (action === "resize") {
-      state.world.resize();
+      if (post !== null && post.hasGlow && isGlowTooMuch(state.quality, adaptation.renderScale)) {
+        post.setGlow(false);
+        // The orbs hear of it too, and draw their own halos again.
+        state.isLowering = true;
+        state.world.setQuality(state.quality);
+        state.isLowering = false;
+      } else {
+        state.world.resize();
+      }
     }
     if (action !== null) {
-      rememberLevel(state.chosenQuality, state.quality, adaptation.renderScale);
+      rememberLevel(state.chosenQuality, state.quality, adaptation.renderScale, post === null || post.hasGlow);
     }
   }
 
@@ -851,6 +858,9 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp, 
       forgetLevel();
       adaptation = newAdaptation();
       forgetFrames();
+      if (post !== null) {
+        post.setGlow(true);
+      }
     }
     if (quality === state.quality) {
       return;
@@ -864,12 +874,12 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp, 
   }
 
   // Draws with `ratio` pixels for each CSS pixel (see js/fishing/scene.js).
-  function setDrawingRatio(ratio, extraCopies) {
+  function setDrawingRatio(ratio) {
     state.drawnRatio = ratio;
     renderer.setPixelRatio(ratio);
     renderer.setSize(state.width, state.height, false);
     if (post !== null) {
-      post.setSize(renderer.domElement.width, renderer.domElement.height, extraCopies);
+      post.setSize(renderer.domElement.width, renderer.domElement.height);
     }
   }
 
@@ -883,7 +893,7 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp, 
     state.width = width;
     state.height = height;
     state.pixelRatio = ratio;
-    setDrawingRatio(ratio, 0);
+    setDrawingRatio(ratio);
     water.setView({ fovDegrees: camera.fov, pixelHeight: height * ratio });
   }
 
@@ -908,7 +918,7 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp, 
     const context = renderer.getContext();
     const source = renderer.domElement;
     hasRunOutOfMemory(context);
-    setDrawingRatio(ratio, Math.max(0, Math.round(Math.log2(ratio / state.pixelRatio))));
+    setDrawingRatio(ratio);
     const tall = state.height / (1 - bandHeightFor(source.width, source.height) / source.height);
     const wide = (tall * state.width) / state.height;
     camera.setViewOffset(state.width, state.height, (state.width - wide) / 2, 0, wide, tall);
@@ -943,7 +953,7 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp, 
       }
     } finally {
       camera.clearViewOffset();
-      setDrawingRatio(state.pixelRatio, 0);
+      setDrawingRatio(state.pixelRatio);
       draw();
       forgetFrames();
       wake();
@@ -1023,7 +1033,7 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp, 
     scene,
     camera,
     get hasGlowPass() {
-      return post !== null && state.quality !== "low";
+      return post !== null && post.hasGlow;
     },
     makeReady,
     groundAt,

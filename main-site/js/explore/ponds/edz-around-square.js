@@ -3,7 +3,7 @@
 // terrace grown over with ivy, broken road slabs on the cobbles, lorry boxes,
 // dead cars and the stumps of fallen walls.
 
-import { fractalNoise } from "../../fishing/scene-terrain.js";
+import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
 import { SEED, SQUARE } from "./edz-around-ground.js";
 import { CELL, LOOK, SURFACE, TINT } from "./edz-around-look.js";
 import { addChimney, addDormer, addFlatRoof, addWall, heightOfStorey, makeWall } from "./edz-around-houses.js";
@@ -69,17 +69,44 @@ function roundLine(points, radii, parts) {
 function addFigure(builder, figure, quality) {
   const [pointX, pointZ] = squarePlace(figure.angle, FOUNTAIN.radius + 0.3);
   builder.moveTo(pointX, SQUARE.height, pointZ, figure.turn);
-  let sides = 22;
+  let sides = 28;
+  let parts = 2;
+  if (quality !== "high") {
+    parts = 1;
+  }
   if (quality === "medium") {
-    sides = 16;
+    sides = 18;
   } else if (quality === "low") {
     sides = 7;
   }
   builder.turned(0, 0, [[1.62, -1], [1.62, 1.28], [1.56, 1.4], [1.5, 1.42], [0, 1.43]], sides, LOOK.darkConcrete);
   const foot = 1.42;
-  const rows = ROBE.slice();
+  const kept = ROBE.slice();
   if (figure.pose === "headless") {
-    rows.length = 10;
+    kept.length = 10;
+  }
+  // More rows between the ones drawn up above, for rounder cloth.
+  const rows = [];
+  for (let leg = 0; leg < kept.length - 1; leg += 1) {
+    for (let part = 0; part < parts; part += 1) {
+      const share = part / parts;
+      rows.push([0, 1, 2].map(function between(column) {
+        const eased = share * share * (3 - 2 * share);
+        if (column === 0) {
+          return kept[leg][0] + (kept[leg + 1][0] - kept[leg][0]) * share;
+        }
+        return kept[leg][column] + (kept[leg + 1][column] - kept[leg][column]) * eased;
+      }));
+    }
+  }
+  rows.push(kept[kept.length - 1]);
+  // How deep the robe's folds lie at a place: they fall from the hip, and more
+  // are drawn across from one shoulder.
+  function foldAt(angle, height) {
+    const cloth = Math.max(0, 1 - height / 3.3);
+    const hanging = 0.13 * cloth * Math.sin(angle * 7 + height * 0.7 + figure.angle * 3) + 0.07 * cloth * Math.sin(angle * 13 + height * 1.9);
+    const drawn = 0.05 * Math.sin((height * 3.1 + Math.sin(angle + 0.6) * 1.5) * 4) * smoothStep(1, 1.7, height) * (1 - smoothStep(3, 3.4, height));
+    return hanging + drawn;
   }
   const lean = { reaching: 0.12, jug: -0.08, headless: 0.05 }[figure.pose];
   // How far the figure leans to the side at a height.
@@ -89,9 +116,7 @@ function addFigure(builder, figure, quality) {
   builder.sheet(sides, rows.length - 1, function placeAt(column, row) {
     const angle = (column / sides) * Math.PI * 2;
     const [height, wide, deep] = rows[row];
-    const cloth = Math.max(0, 1 - height / 3.3);
-    // Folds that hang from the hip, deeper toward the hem.
-    const fold = 1 + cloth * 0.13 * Math.sin(angle * 7 + height * 0.7 + figure.angle * 3) + cloth * 0.06 * Math.sin(angle * 13 + height * 1.9);
+    const fold = 1 + foldAt(angle, height);
     let rise = 0;
     if (figure.pose === "headless" && row === rows.length - 1) {
       rise = -0.5 * fractalNoise(column * 0.6, 3, SEED + 111, 2);
@@ -100,9 +125,8 @@ function addFigure(builder, figure, quality) {
   }, function lookAt(column, row) {
     const angle = (column / sides) * Math.PI * 2;
     const height = rows[row][0];
-    const cloth = Math.max(0, 1 - height / 3.3);
-    // Dark in the folds, wet and green under the arms.
-    return { spot: [(column / sides) * 1.4, height / 2.4], shade: 0.86 + 0.34 * cloth * Math.sin(angle * 7 + height * 0.7 + figure.angle * 3) + 0.2 * fractalNoise(column * 0.5, row * 0.8, SEED + 113, 2) };
+    // Dark in the folds.
+    return { spot: [(column / sides) * 1.4, height / 2.4], shade: 0.84 + 2.7 * foldAt(angle, height) + 0.2 * fractalNoise(column * 0.5, row * 0.8, SEED + 113, 2) };
   }, LOOK.statue);
   // A cloth across the chest and over the shoulder.
   builder.tube([[-0.4 + sway(2.5), foot + 2.35, 0.22], [0 + sway(2.8), foot + 2.8, 0.38], [0.34 + sway(3.3), foot + 3.4, 0.16], [0.36 + sway(3.2), foot + 3.1, -0.24], [0.3 + sway(2), foot + 1.9, -0.4]], [0.06, 0.1, 0.13, 0.12, 0.05], 6, LOOK.statue);
@@ -133,6 +157,16 @@ function addFigure(builder, figure, quality) {
     nod = -0.24;
   }
   builder.turned(sway(3.9), nod * 0.6, [[0, foot + 3.84], [0.13, foot + 3.9], [0.19, foot + 4.02], [0.215, foot + 4.17], [0.21, foot + 4.3], [0.155, foot + 4.43], [0, foot + 4.49]], 12, LOOK.statue);
+  if (quality === "high") {
+    // Nose, brow and chin, and two fingers' worth of hair at the sides.
+    const face = nod * 0.6;
+    builder.tube([[sway(3.9), foot + 4.32, face + 0.2], [sway(3.9), foot + 4.2, face + 0.25], [sway(3.9), foot + 4.17, face + 0.2]], [0.02, 0.035, 0.02], 5, LOOK.statue);
+    builder.tube([[sway(3.9) - 0.15, foot + 4.29, face + 0.13], [sway(3.9), foot + 4.31, face + 0.21], [sway(3.9) + 0.15, foot + 4.29, face + 0.13]], [0.02, 0.035, 0.02], 5, LOOK.statue);
+    builder.tube([[sway(3.9) - 0.09, foot + 4.03, face + 0.15], [sway(3.9), foot + 4.01, face + 0.2], [sway(3.9) + 0.09, foot + 4.03, face + 0.15]], [0.02, 0.045, 0.02], 5, LOOK.statue);
+    for (const side of [-1, 1]) {
+      builder.tube([[sway(3.9) + side * 0.12, foot + 4.44, face], [sway(3.9) + side * 0.22, foot + 4.24, face - 0.02], [sway(3.9) + side * 0.18, foot + 3.98, face - 0.1], [sway(3.9) + side * 0.14, foot + 3.7, face - 0.14]], [0.04, 0.07, 0.06, 0.03], 6, LOOK.statue);
+    }
+  }
   builder.turned(sway(3.9), nod * 0.6 - 0.2, [[0, foot + 4.08], [0.13, foot + 4.14], [0.14, foot + 4.28], [0, foot + 4.36]], 8, LOOK.statue);
   if (figure.pose === "reaching") {
     // Both arms up and out, one hand gone.
@@ -292,22 +326,23 @@ export function addRoadSlabs(builder, random, heightAt, spots) {
   builder.moveTo(0, 0, 0);
   for (const spot of spots) {
     const corners = [];
-    const count = 15 + Math.floor(random() * 6);
+    const count = 8 + Math.floor(random() * 4);
     const turn = random() * 6.3;
-    const lift = 0.13 + random() * 0.1;
-    const tiltX = (random() - 0.5) * 0.05;
-    const tiltZ = (random() - 0.5) * 0.05;
+    // One edge has sunk between the cobbles, the other stands up a little.
+    const lift = 0.12 + random() * 0.05;
+    const tiltX = (random() - 0.5) * 0.045;
+    const tiltZ = (random() - 0.5) * 0.045;
     const middle = heightAt(spot[0], spot[1]);
     for (let index = 0; index < count; index += 1) {
       const angle = (index / count) * Math.PI * 2;
-      const reach = spot[2] * (0.6 + 0.36 * fractalNoise(Math.cos(angle) * 1.6 + spot[0], Math.sin(angle) * 1.6 + spot[1], SEED + 137, 2) + random() * 0.2);
-      const sideX = Math.cos(angle) * reach * 1.35;
-      const sideZ = -Math.sin(angle) * reach * 0.8;
+      const reach = spot[2] * (0.5 + 0.3 * fractalNoise(Math.cos(angle) * 1.6 + spot[0], Math.sin(angle) * 1.6 + spot[1], SEED + 137, 2) + random() * 0.5);
+      const sideX = Math.cos(angle) * reach * 1.2;
+      const sideZ = -Math.sin(angle) * reach * 0.95;
       const alongX = sideX * Math.cos(turn) + sideZ * Math.sin(turn);
       const alongZ = sideZ * Math.cos(turn) - sideX * Math.sin(turn);
       const pointX = spot[0] + alongX;
       const pointZ = spot[1] + alongZ;
-      corners.push([pointX, Math.max(heightAt(pointX, pointZ) + 0.12, middle + lift + alongX * tiltX + alongZ * tiltZ), pointZ]);
+      corners.push([pointX, Math.max(heightAt(pointX, pointZ) - 0.06, middle + lift + alongX * tiltX + alongZ * tiltZ), pointZ]);
     }
     const heart = [spot[0], middle + lift + 0.02, spot[1]];
     for (let index = 0; index < count; index += 1) {
@@ -318,7 +353,7 @@ export function addRoadSlabs(builder, random, heightAt, spots) {
       const after = corners[next];
       builder.panel([[here[0], here[1] - 0.24, here[2]], [after[0], after[1] - 0.24, after[2]], after, here], LOOK.asphalt, [0.4, 0.4, 0.6, 0.6]);
     }
-    if (spot[2] > 2.2 && random() < 0.4) {
+    if (spot[2] > 1.9 && random() < 0.3) {
       // What is left of the white line down the road.
       const reach = spot[2] * 0.62;
       const lineX = Math.cos(turn);
@@ -361,11 +396,14 @@ function addTerrace(builder, random, quality, heightAt) {
     // Seen from the square the end of each house is on the left.
     const corners = [[mouth[2] * inner, mouth[3] * inner], [mouth[0] * inner, mouth[1] * inner], [mouth[0] * outer, mouth[1] * outer], [mouth[2] * outer, mouth[3] * outer]];
     const plan = {
-      storeys, wallTop, tint: TINT.shade, blueFrom: 99, ruin: 0.35, roof: "mansard", roofLook: LOOK.rust, detail, groundCell: "arcade", roofInset: 3.4, holes: [], shift: piece * 0.3,
+      storeys, wallTop, tint: [TINT.shade[0] * 0.66, TINT.shade[1] * 0.7, TINT.shade[2] * 0.76], blueFrom: 99, ruin: 0.95, roof: "mansard", roofLook: LOOK.rust, detail, groundCell: "arcade", roofInset: 3.4, holes: [], shift: piece * 0.3,
     };
     if (piece === 2) {
       plan.holes = [{ wall: 0, share: 0.4, wide: 1, storey: 1, high: 2 }];
       plan.ruin = 0.95;
+    }
+    if (piece === 4) {
+      plan.holes = [{ wall: 0, share: 0.6, wide: 1, storey: 2, high: 1 }];
     }
     if (piece === pieces - 1) {
       plan.roof = "open";
@@ -614,6 +652,15 @@ function frontSpots(cell) {
   const bottom = 1 - (cell.row + 1) / 4 + 0.002;
   const top = 1 - cell.row / 4 - 0.002;
   return [[left, bottom], [right, bottom], [right, top], [left, top]];
+}
+
+// A place on the terrace's roof for what grows there: `share` runs along it and
+// `back` from its eaves (0) to its ridge (1).
+export function terraceRoofPlace(share, back) {
+  const angle = TERRACE.from + share * (TERRACE.to - TERRACE.from);
+  const middle = (TERRACE.inner + TERRACE.outer) / 2;
+  const [pointX, pointZ] = squarePlace(angle, TERRACE.inner + (middle - TERRACE.inner) * back);
+  return [pointX, SQUARE.height + heightOfStorey(3) + 2.5 * smoothStep(0, 0.26, back) + 1.5 * back, pointZ];
 }
 
 // Places on the square for ivy: { x, y, z, turn } of the terrace's wall, by a

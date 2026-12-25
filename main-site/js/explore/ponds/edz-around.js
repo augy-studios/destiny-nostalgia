@@ -17,19 +17,22 @@
 //   edz-around-plants.js   woods, grass and ivy
 //   edz-around-look.js     what it is all painted with
 //   edz-around-build.js    walls and roofs to one mesh
+//   edz-around-save.js     leaves out what is too far off to be seen
 
 import { countFor } from "../../fishing/scene-parts.js";
+import { smoothStep } from "../../fishing/scene-terrain.js";
 import { makeSwayUniforms } from "../../fishing/scene-plants.js";
 import { createTextureKit } from "../../fishing/textures.js";
-import { contentQualityFor, disposeAround, findSheets, makeGroundAt, makeLand, makePacer, settleOnSunkEdge, showBothSides, sinkAtEdge } from "./around-kit.js";
+import { contentQualityFor, disposeAround, findGround, findSheets, makeGroundAt, makeLand, makePacer, settleOnSunkEdge, showBothSides, sinkAtEdge } from "./around-kit.js";
 import { addChurchBacks } from "./edz-around-backs.js";
 import { makeBuilder } from "./edz-around-build.js";
 import { addDam, makeFalls } from "./edz-around-dam.js";
-import { BASIN, DAM, FOREST_TRACK, RESERVOIR, SEED, STREETS, basinShare, landHeight, landTint, makeMountains, makeOuterLand, makePools, makeRockyMaterial, readHillTop } from "./edz-around-ground.js";
+import { BASIN, DAM, FOREST_TRACK, RESERVOIR, SEED, STREETS, basinShare, floorTint, landHeight, landTint, makeMountains, makeOuterLand, makePools, makeRockyMaterial, readHillTop } from "./edz-around-ground.js";
 import { makeTownMaterial, paintSurfaces } from "./edz-around-look.js";
 import { addPlants } from "./edz-around-plants.js";
+import { createSavings } from "./edz-around-save.js";
 import { FOUNTAIN_WATER, addCobbles, addRoadSlabs, addSquare, addStreet, addTownFloor, squarePlace } from "./edz-around-square.js";
-import { addDeadTrunks, addFarTown, addHotel, addHouseBacks, addLooseStones, addLowWall, addRuins, addShoreRocks, addTown, darkenTown } from "./edz-around-town.js";
+import { addCrowd, addDeadTrunks, addFarTown, addHotel, addHouseBacks, addLooseStones, addLowWall, addRuins, addShoreRocks, addTown, darkenTown } from "./edz-around-town.js";
 
 // Low brick walls between the lake and the town.
 const LOW_WALLS = [
@@ -47,9 +50,15 @@ function isShardBolt(mesh, box) {
 
 // True for the painted sheets behind the lake: the two ridges and what hangs
 // in the sky over them, all of them made to be seen from the start only. The
-// lightning isn't one of them: it comes and goes with the Shard.
+// lightning isn't one of them: it comes and goes with the Shard. Neither is the
+// Shard: it has depth, and stays when somebody flies all the way up to it.
 function isBackdropSheet(mesh, box) {
-  return box.max.z < -205 && !isShardBolt(mesh, box);
+  return box.max.z < -205 && !isShardBolt(mesh, box) && !isShardPart(box);
+}
+
+// True for the Shard's shell and the dim body behind it, by where they hang.
+function isShardPart(box) {
+  return box.max.z < -205 && box.max.y > 100 && box.max.x < 60;
 }
 
 // Finds the Shard's shell and its lightning: { shell, bolts }. The shell is null
@@ -85,6 +94,31 @@ function hideOldRidges(THREE, pond) {
   });
 }
 
+// The old ground was a meadow wherever nobody could see it from the shore. In the
+// game that is forest floor and rubble: brown and dark. What one sees from the
+// start keeps a little more of its green.
+function darkenOldGround(pond) {
+  const ground = findGround(pond);
+  if (ground === null) {
+    return;
+  }
+  const places = ground.geometry.getAttribute("position");
+  const colours = ground.geometry.getAttribute("color");
+  for (let index = 0; index < places.count; index += 1) {
+    const pointX = places.getX(index);
+    const pointZ = places.getZ(index);
+    // How far past the edge of the start's view this is, in metres.
+    const aside = Math.abs(pointX) - (6 - pointZ) * 1.15;
+    const share = Math.max(0.72, smoothStep(0, 16, aside), smoothStep(-82, -96, pointZ)) * smoothStep(4, 14, pond.shoreDistance(pointX, pointZ));
+    if (share <= 0) {
+      continue;
+    }
+    const tint = floorTint(pointX, pointZ);
+    colours.setXYZ(index, colours.getX(index) * (1 + (tint[0] - 1) * share), colours.getY(index) * (1 + (tint[1] - 1) * share), colours.getZ(index) * (1 + (tint[2] - 1) * share));
+  }
+  colours.needsUpdate = true;
+}
+
 // The still water past the lake: under the dam, behind it, and in the fountain.
 function poolRows(quality) {
   const steps = countFor(quality, 48, 36, 20);
@@ -107,10 +141,12 @@ function addPaving(builder, random, quality, heightAt) {
   addTownFloor(builder, heightAt, quality);
   addCobbles(builder, heightAt, quality);
   const spots = [];
-  const onSquare = countFor(quality, 30, 11, 5);
+  const onSquare = countFor(quality, 54, 12, 6);
   for (let index = 0; index < onSquare; index += 1) {
-    const [pointX, pointZ] = squarePlace(0.4 + (index / onSquare) * Math.PI * 2 + random() * 0.24, 14 + random() * 11);
-    spots.push([pointX, pointZ, 1.2 + random() * 2.6]);
+    // Mostly small ones, in groups, as if one big slab had broken up.
+    const angle = 0.4 + (Math.floor(index / 3) / Math.ceil(onSquare / 3)) * Math.PI * 2;
+    const [pointX, pointZ] = squarePlace(angle + (random() - 0.5) * 0.2, 13 + ((index * 7) % 11) + random() * 2);
+    spots.push([pointX, pointZ, 0.45 + random() * random() * 2]);
   }
   if (quality === "low") {
     addRoadSlabs(builder, random, heightAt, spots);
@@ -154,6 +190,7 @@ export async function buildAround(THREE, options) {
     return mesh.isInstancedMesh !== true && box.max.z < -40 && box.min.z > -130 && box.max.x - box.min.x < 220;
   });
   hideOldRidges(THREE, pond);
+  darkenOldGround(pond);
   await breathe();
   onProgress(0.08);
 
@@ -207,8 +244,9 @@ export async function buildAround(THREE, options) {
   }
   addDam(builder, random, quality);
   await breathe();
-  addShoreRocks(builder, random, ground, BASIN, countFor(quality, 60, 22, 5));
+  addShoreRocks(builder, random, ground, BASIN, countFor(quality, 40, 22, 5));
   await addFarTown(builder, random, ground, breathe, level);
+  await addCrowd(builder, random, level, ground, breathe);
   finishPart("around-far", false);
   onProgress(0.58);
   await addHotel(builder, random, level, ground, breathe);
@@ -224,13 +262,21 @@ export async function buildAround(THREE, options) {
       addLowWall(builder, random, path, ground, countFor(quality, 2.4, 4.2, 6));
     }
   }
-  addRuins(builder, random, ground, countFor(quality, 60, 16, 0));
+  addRuins(builder, random, ground, countFor(quality, 60, 10, 0));
   await addTown(builder, random, level, ground, breathe);
+  if (quality === "high") {
+    // Two halves, so that only the one before the eye is drawn.
+    finishPart("around-town", true);
+  }
   addHouseBacks(builder, random, pond);
   addChurchBacks(builder, random, pond, level);
-  addLooseStones(builder, random, ground, countFor(quality, 96, 24, 0));
-  addDeadTrunks(builder, random, ground, countFor(quality, 40, 14, 0));
-  finishPart("around-town", true);
+  addLooseStones(builder, random, ground, countFor(quality, 150, 32, 0));
+  addDeadTrunks(builder, random, ground, countFor(quality, 40, 8, 0));
+  let lastPart = "around-town";
+  if (quality === "high") {
+    lastPart = "around-old-town";
+  }
+  finishPart(lastPart, true);
   darkenTown(land);
   await breathe();
   onProgress(0.8);
@@ -239,9 +285,10 @@ export async function buildAround(THREE, options) {
   group.add(pools);
   group.add(makeFalls(THREE, time, wetness, quality));
   const kit = createTextureKit(THREE, options.quality, 4);
-  await addPlants(THREE, { group, random, quality, pond, land, ground, darken, sway, rain: wetness, kit, breathe });
+  const tufts = await addPlants(THREE, { group, random, quality, pond, land, ground, darken, sway, rain: wetness, kit, breathe });
   land.finish();
   outer.finish();
+  const savings = createSavings(THREE, { pond, group, land: land.mesh, tufts, quality });
   onProgress(1);
 
   // Still water one can glide over.
@@ -297,6 +344,7 @@ export async function buildAround(THREE, options) {
       wetness.value = rain;
       sway.swayRain.value = rain;
       sway.swayGust.value = gust;
+      savings.update();
     },
     // Thins the grass and the far woods out on a device that turns out to be
     // slow.
@@ -304,15 +352,7 @@ export async function buildAround(THREE, options) {
       if (nextQuality !== "low") {
         return;
       }
-      group.traverse(function thinOut(object) {
-        if (object.isInstancedMesh !== true) {
-          return;
-        }
-        const isGrass = object.material.customProgramCacheKey !== undefined && object.material.customProgramCacheKey() === "fishing-sway-grass";
-        if (isGrass || object.name === "around-forest" || object.name === "around-ivy") {
-          object.count = Math.ceil(object.count * 0.3);
-        }
-      });
+      savings.thinOut();
     },
     setMotionReduced(flag) {
       isStill = flag;

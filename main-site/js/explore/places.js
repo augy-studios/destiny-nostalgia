@@ -16,6 +16,10 @@
 //   starts        eight places to arrive at: { at, yaw, pitch, area }
 //   spots         places for "Take me to": { id, name, at, yaw, pitch, area }
 //   isOpen        whether players can go there
+//   isSecret      true for a place one has to find (secret-way.js): it is in no
+//                 list until this device has found it
+//   hasOwnScene   true for a room without a game: rooms/<sceneId>.js makes its
+//                 scene too
 //
 // `at` is where the orb's MIDDLE is, [x, y, z]; the eye is a little higher.
 // yaw 0 looks along -z and grows to the left; a pitch above 0 looks up. `area`
@@ -146,6 +150,111 @@ export const EXPLORE_MAPS = [
     isOpen: true,
   },
   {
+    id: "boundless-horizon",
+    name: "Boundless Horizon",
+    sentenceName: "Boundless Horizon",
+    place: "Black Garden",
+    line: "Tall white falls, blossom everywhere and a view that just keeps going.",
+    kind: "pond",
+    sceneId: "boundless-horizon",
+    musicPlace: "Garden of Salvation",
+    centre: [0, 8, 8],
+    reach: 170,
+    backdropReach: 1500,
+    starts: startRows(SHORE_STARTS),
+    spots: [
+      spot("shore", "The stone rim", [0, 1.7, -1], 0, -0.05),
+      spot("falls", "Under the falls", [-2, 9, -48], 0, 0.16),
+      spot("roots", "The tree on the big roots", [-12, 3.4, -21], 0.86, 0.14),
+      spot("second-pool", "The pool round the corner", [45, 15, -73], 2.25, -0.17),
+      spot("cave", "The way into the dark", [43, 12.4, -59.6], -1.72, 0.04),
+      spot("statues", "Behind the statues", [-4, 0.4, 31], -0.04, 0.12),
+      spot("canyon", "Out over the flower plains", [0, 15, 48], 2.7, -0.08),
+      spot("above", "High above it all", [30, 62, 92], 0.34, -0.5),
+    ],
+    isOpen: false,
+  },
+  {
+    id: "the-farm",
+    name: "The Farm",
+    sentenceName: "the Farm",
+    place: "European Dead Zone",
+    line: "An old farm by a misty lake. Grab the bench, or go and find the chickens.",
+    kind: "pond",
+    sceneId: "the-farm",
+    musicPlace: "Farm",
+    centre: [-40, 10, 50],
+    reach: 190,
+    backdropReach: 1500,
+    starts: startRows(SHORE_STARTS),
+    spots: [
+      spot("shore", "The jetty", [0, 1.7, -1], 0, -0.05),
+      spot("yard", "The farmyard", [-46, 4.4, 19], 3.25, 0.06),
+      spot("roof", "Up on the roof", [-31, 14.6, 27.4], 2.25, -0.06),
+      spot("barn", "The rusty barn", [-50, 5, 27], 1.95, 0.12),
+      spot("mill", "The old water mill", [-48.6, 4.6, 55], 3.55, 0.05),
+      spot("field", "The football field", [-88, 6.4, 134], -0.45, 0.04),
+      spot("turbines", "The wind turbines", [-119, 9, 112], 2.5, 0.2),
+      spot("headland", "The tall pines", [-37, 6.8, -5], 0.55, 0.06),
+    ],
+    isOpen: true,
+  },
+  {
+    id: "neomuna-pouka-pond",
+    name: "Pouka Pond",
+    sentenceName: "the Pouka Pond",
+    place: "Neomuna",
+    line: "Warm lamps, a tree in a pot and Poukas everywhere. Fly up through the roof for the city.",
+    kind: "pond",
+    sceneId: "neomuna-pouka-pond",
+    musicPlace: "Neomuna",
+    // The Hall of Heroes, the memorial room beside it and the landing deck outside.
+    centre: [18, 8, 6],
+    reach: 90,
+    backdropReach: 700,
+    starts: startRows(SHORE_STARTS),
+    spots: [
+      spot("shore", "By the pond", [0, 1.7, -1.4], 0, 0.04),
+      spot("fall", "Right at the waterfall", [2.6, 2.1, -20.4], 0.5, 0.2),
+      spot("pot-tree", "The tree in the pot", [-13.4, 1.9, 8], -1.57, 0.08),
+      spot("nook", "Under the ring lamp", [3.4, 2.1, 17.6], -2.62, 0.05),
+      spot("lounge", "The comfy corner", [-2.6, 1.9, 19.4], 2.5, 0.04),
+      spot("memorial", "The room with all the falls", [23, 3, 8], -1.57, 0.1),
+      spot("deck", "Out on the landing deck", [-57, 2.4, 14], -1.1, 0.1),
+      spot("above", "High above the city", [-34, 36, 54], -0.72, -0.24),
+    ],
+    isOpen: false,
+  },
+  {
+    id: "mothyards",
+    name: "Mothyards",
+    sentenceName: "the Mothyards",
+    place: "Cosmodrome",
+    line: "Rusty old airliners by a deep blue lake. Fly right through them, everyone does.",
+    kind: "pond",
+    sceneId: "mothyards",
+    musicPlace: "Cosmodrome",
+    centre: [0, 20, 40],
+    reach: 240,
+    backdropReach: 2300,
+    // High on the smooth rock, over the planes, the lake and the wall.
+    starts: startRows([
+      [0, 9, 3, 0.3, -0.13], [-1.8, 9, 3.2, 0.26, -0.13], [1.8, 9, 3, 0.32, -0.13], [-3.6, 9, 3.6, 0.22, -0.13],
+      [3.6, 9, 3.4, 0.34, -0.13], [-0.9, 9.2, 4.8, 0.28, -0.13], [0.9, 9.2, 4.8, 0.3, -0.13], [2.7, 9.2, 5, 0.32, -0.13],
+    ]),
+    spots: [
+      spot("shore", "The smooth rocks", [0, 9, 3], 0.3, -0.13),
+      spot("planes", "Down by the planes", [-6, 5, -30], 0.75, -0.08),
+      spot("hull", "Inside a wreck", [-59, 6.8, 61], 3.2, 0.03),
+      spot("cliff", "On the cliff's edge", [-58, 13, -122], 3.3, 0.06),
+      spot("ship", "Under the colony ship", [-104, 38, 190], 2.72, 0.42),
+      spot("dome", "The house with the dome", [206, 24, 88], 1.35, -0.02),
+      spot("station", "Up at the big dish", [110, 64, 268], 3.4, -0.05),
+      spot("above", "High above it all", [40, 96, 130], 0.35, -0.42),
+    ],
+    isOpen: false,
+  },
+  {
     id: "ishtar-chronoscopic-analysis",
     name: "Ishtar Chronoscopic Analysis",
     sentenceName: "Ishtar Chronoscopic Analysis",
@@ -165,6 +274,7 @@ export const EXPLORE_MAPS = [
     spots: [
       spot("street", "The street", [1.4, 1.8, 86], 0, 0.23),
       spot("hatch", "The hatch", [0, 1.8, 17], 0, 0.05),
+      spot("under-hatch", "Way down under the hatch", [0, -38.1, -28.6], 0, 0.12),
       spot("left-hall", "The hall on the left", [-22, 1.7, 36], 0, 0),
       spot("ravine", "The ravine", [-47.6, 2.6, 12.9], 1.24, 0.07),
       spot("cliff-path", "The gap in the cliffs", [112, -6.4, 160], 0.4, 0.09),
@@ -194,6 +304,7 @@ export const EXPLORE_MAPS = [
       spot("start", "The bright side", [19, 4.6, 13], 0.95, -0.12),
       spot("deck", "The dark side", [-19, 4.8, 13], -0.95, -0.12),
       spot("dome", "Up under the dome", [0, 11, 14], 0, -0.4),
+      spot("stairs", "The stairs down", [2.07, 1, 20.6], 0, -0.42),
       spot("basement", "Down in the basement", [-3, -4, 9], 0.7, 0),
       spot("above", "Look into the lab", [0, 37, 27], 0, -0.95),
       spot("court", "The court out front", [-10.5, 2.4, -52], 3.42, 0.08),
@@ -291,6 +402,36 @@ export const EXPLORE_MAPS = [
     ],
     isOpen: true,
   },
+  {
+    id: "galaxy-pools",
+    name: "Galaxy Pools",
+    sentenceName: "the Galaxy Pools",
+    place: "European Dead Zone",
+    line: "A little blue pool, a star of stone and a whole galaxy to yourself.",
+    kind: "room",
+    sceneId: "galaxy-pools",
+    musicPlace: "EDZ",
+    centre: [0, 6, 0],
+    reach: 80,
+    backdropReach: 80,
+    // At the foot of the stairs, in the channel, with the pool and the galaxy ahead.
+    starts: startRows([
+      [0, 2.6, 28, 0, 0.17], [-1.3, 2.6, 29.2, -0.02, 0.17], [1.3, 2.6, 29.2, 0.02, 0.17], [0, 2.6, 30.4, 0, 0.17],
+      [-1.3, 2.6, 31.6, -0.02, 0.17], [1.3, 2.6, 31.6, 0.02, 0.17], [0, 2.6, 32.8, 0, 0.17], [-1.3, 2.6, 34, -0.02, 0.17],
+    ]),
+    spots: [
+      spot("stairs", "The foot of the stairs", [0, 2.6, 28], 0, 0.17),
+      spot("pool", "The edge of the pool", [0.6, 7.7, 6.6], 0, 0.16),
+      spot("blade", "Beside a tall blade", [4.2, 11, 11.6], 0.62, 0.02),
+      spot("lamps", "Out along the lamps", [-2.6, 5.4, 45], 0.12, 0.06),
+      spot("side", "The star from the side", [48, 14, 34], 0.95, -0.02),
+      spot("below", "Down in the dark", [44, -17, 84], 0.48, 0.2),
+      spot("above", "High above it all", [16, 62, 58], 0.27, -0.72),
+    ],
+    isOpen: true,
+    isSecret: true,
+    hasOwnScene: true,
+  },
 ];
 
 // The map with this id, or null. Any value may be given: it comes from
@@ -304,10 +445,18 @@ export function mapById(id) {
   return null;
 }
 
-// The maps players can go to, in the order they are shown.
+// The maps players can go to, in the order they are shown. Secret ones are left
+// out: whoever makes a list for this device uses mapsToShow().
 export function openMaps() {
   return EXPLORE_MAPS.filter((map) => {
-    return map.isOpen;
+    return map.isOpen && map.isSecret !== true;
+  });
+}
+
+// The same with the secret place, once this device has found it (options.js).
+export function mapsToShow(hasFoundSecret) {
+  return EXPLORE_MAPS.filter((map) => {
+    return map.isOpen && (map.isSecret !== true || hasFoundSecret === true);
   });
 }
 

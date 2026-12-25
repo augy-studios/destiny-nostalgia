@@ -109,7 +109,8 @@ function outerWish(pointX, pointZ) {
 }
 
 // The top of Fishing's green hill behind the church, read off its mesh, so that
-// a flyer glides over it and not into its hollow inside. Returns a function
+// a flyer glides over it and not into its hollow inside. Dulls its green too.
+// Returns a function
 // (x, z) that gives a height, or null beside the hill.
 export function readHillTop(THREE, pond) {
   const cell = 1.5;
@@ -141,6 +142,15 @@ export function readHillTop(THREE, pond) {
     }
   }
 
+  // Under a flyer's eye its bright green was a lawn: moss and dry grass now.
+  function dull(colours) {
+    for (let index = 0; index < colours.count; index += 1) {
+      const patch = 0.8 + 0.4 * fractalNoise(index * 0.37, 5, SEED + 35, 2);
+      colours.setXYZ(index, colours.getX(index) * 0.78 * patch, colours.getY(index) * 0.6 * patch, colours.getZ(index) * 0.8 * patch);
+    }
+    colours.needsUpdate = true;
+  }
+
   pond.group.traverse(function look(object) {
     if (object.isMesh !== true || object.isInstancedMesh === true || object.geometry.index === null) {
       return;
@@ -152,6 +162,9 @@ export function readHillTop(THREE, pond) {
     }
     const places = object.geometry.getAttribute("position");
     const index = object.geometry.index;
+    if (object.geometry.getAttribute("color") !== undefined) {
+      dull(object.geometry.getAttribute("color"));
+    }
     for (let first = 0; first < index.count; first += 3) {
       for (let corner = 0; corner < 3; corner += 1) {
         corners[corner].fromBufferAttribute(places, index.getX(first + corner)).applyMatrix4(object.matrixWorld);
@@ -392,18 +405,27 @@ export function makeRockyMaterial(material) {
   return rocky;
 }
 
+// Shares that turn grass into the floor of the forest and the town's yards:
+// brown earth and needles, with grass left in patches.
+export function floorTint(pointX, pointZ) {
+  const patch = smoothStep(0.42, 0.62, fractalNoise(pointX * 0.052 + 21, pointZ * 0.052 + 77, SEED + 31, 3));
+  const drift = 0.8 + 0.4 * fractalNoise(pointX * 0.2 + 5, pointZ * 0.2, SEED + 33, 2);
+  return [(0.98 - 0.22 * patch) * drift, (0.68 + 0.08 * patch) * drift, (0.74 - 0.12 * patch) * drift];
+}
+
 // How the outer land is tinted: dark under the trees, bright on the open tops
 // of the hills, pale shingle round the basin.
 function outerTint(pointX, pointZ, height) {
   const drift = 0.72 + 0.5 * fractalNoise(pointX * 0.045 + 50, pointZ * 0.045 + 50, SEED + 20, 3);
-  const tint = [drift * 1.34, drift * 1.14, drift * 0.92];
+  const floor = floorTint(pointX, pointZ);
+  const tint = [drift * 1.34 * floor[0], drift * 1.3 * floor[1], drift * 0.96 * floor[2]];
   const high = smoothStep(24, 44, height) * (0.6 + 0.5 * fractalNoise(pointX * 0.03, pointZ * 0.03, SEED + 27, 2));
   tint[0] = tint[0] * (1 - 0.24 * high);
   tint[1] = tint[1] * (1 + 0.1 * high);
   // The flanks of the knob are green, as in the pictures from the air.
   const green = bump(pointX, pointZ, { x: KNOB.x - 6, z: KNOB.z + 22, radiusX: 74, radiusZ: 60 }) * (1 - smoothStep(32, 50, height));
-  tint[0] = tint[0] * (1 - 0.2 * green);
-  tint[1] = tint[1] * (1 + 0.42 * green);
+  tint[0] = tint[0] * (1 - 0.06 * green);
+  tint[1] = tint[1] * (1 + 0.12 * green);
   tint[2] = tint[2] * (1 - 0.1 * green);
   // The cliff right of the dam is moss and bushes more than bare earth.
   const cliff = smoothStep(112, 140, pointX) * smoothStep(56, 72, pointZ);
@@ -437,9 +459,11 @@ export function landTint(pointX, pointZ) {
   }
   const town = smoothStep(20, 34, pointZ) * smoothStep(-20, 0, pointX) * 0.6;
   const worn = Math.max((1 - smoothStep(2, 9, away)) * 0.8, town) * smoothStep(5, 14, pointZ);
-  const share = 1 - smoothStep(0, 22, pointZ);
+  const floor = floorTint(pointX, pointZ);
+  const share = 1 - smoothStep(0, 9, pointZ);
   for (let index = 0; index < 3; index += 1) {
-    tint[index] = tint[index] + ([1.75, 1.3, 1.4][index] - tint[index]) * worn;
+    tint[index] = tint[index] * floor[index];
+    tint[index] = tint[index] + ([1.5, 1.06, 1.08][index] - tint[index]) * worn;
     tint[index] = tint[index] + (1 - tint[index]) * share;
   }
   return tint;
@@ -480,10 +504,10 @@ const MOUNTAIN_PAINT = `
   float cragFine = mountainRidges(vec2(mountainPlace.x * 0.052 + 7.0, mountainPlace.y * 0.03 + cragBroad));
   float crag = cragBroad * 0.6 + cragFine * 0.4;
   float snowLine = mountainPlace.y + (cragBroad - 0.5) * 210.0 + (cragFine - 0.5) * 150.0;
-  float snowShare = smoothstep(120.0, 270.0, snowLine) * smoothstep(0.4, 0.86, crag);
+  float snowShare = smoothstep(190.0, 330.0, snowLine) * smoothstep(0.42, 0.8, crag);
   float mountainLight = vColor.r * (0.72 + 0.5 * crag);
-  vec3 rockColour = mix(vec3(0.17, 0.22, 0.3), vec3(0.15, 0.185, 0.27), smoothstep(20.0, 110.0, mountainPlace.y));
-  diffuseColor.rgb = mix(rockColour * (0.55 + 0.85 * mountainLight), vec3(0.58, 0.64, 0.77) * (0.5 + 0.62 * mountainLight), snowShare);
+  vec3 rockColour = mix(vec3(0.13, 0.19, 0.27), vec3(0.12, 0.17, 0.27), smoothstep(20.0, 110.0, mountainPlace.y));
+  diffuseColor.rgb = mix(rockColour * (0.55 + 0.85 * mountainLight), vec3(0.5, 0.58, 0.72) * (0.5 + 0.62 * mountainLight), snowShare);
   // The wooded hills before them carry a 0 in green and their haze in blue.
   float hillShade = 0.55 + 0.6 * cragFine + 0.35 * mountainNoise(vec2(mountainPlace.x * 0.3, mountainPlace.y * 0.09));
   diffuseColor.rgb = mix(vec3(0.075, 0.115, 0.1) * hillShade * (0.6 + 0.7 * vColor.r), diffuseColor.rgb, step(0.5, vColor.g));
@@ -566,8 +590,8 @@ function addWoodedHills(lists, centre, spokes) {
 // corners, rock and snow come from the shader, and the pond's own fog colour
 // takes over at the foot.
 export function makeMountains(THREE, quality, rain) {
-  let spokes = 210;
-  let rings = 9;
+  let spokes = 180;
+  let rings = 8;
   if (quality === "medium") {
     spokes = 140;
     rings = 6;
@@ -643,10 +667,15 @@ export function makeMountains(THREE, quality, rain) {
     shader.vertexShader = "attribute vec2 drawing;\nvarying vec2 mountainPlace;\n" + shader.vertexShader.replace("#include <fog_vertex>", "#include <fog_vertex>\nmountainPlace = drawing;");
     shader.fragmentShader = MOUNTAIN_HEAD + shader.fragmentShader.replace("#include <color_fragment>", MOUNTAIN_PAINT).replace("#include <fog_fragment>", [
       "#ifdef USE_FOG",
-      "  float mountainAir = mix(0.98, 0.34, smoothstep(-6.0, 150.0, mountainPlace.y));",
+      "  float mountainAir = mix(0.985, 0.42, smoothstep(-6.0, 190.0, mountainPlace.y));",
       "  float hillAir = mix(0.97, vColor.b, smoothstep(-2.0, 34.0, mountainPlace.y));",
+      "  // Mist that lies in the valleys, in long torn banks.",
+      "  float bank = mountainNoise(vec2(mountainPlace.x * 0.0062, mountainPlace.y * 0.021 + 3.0)) * 0.65 + mountainNoise(vec2(mountainPlace.x * 0.019, mountainPlace.y * 0.06)) * 0.35;",
+      "  float valley = smoothstep(0.42, 0.72, bank) * (1.0 - smoothstep(60.0, 170.0, mountainPlace.y)) * step(0.5, vColor.g);",
       "  mountainAir = mix(hillAir, mountainAir, step(0.5, vColor.g));",
-      "  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, clamp(mountainAir + 0.42 * airRain, 0.0, 0.97));",
+      "  mountainAir = max(mountainAir, valley * 0.93);",
+      "  vec3 blueAir = fogColor * mix(vec3(0.86, 0.97, 1.1), vec3(1.05), max(valley, airRain));",
+      "  gl_FragColor.rgb = mix(gl_FragColor.rgb, blueAir, clamp(mountainAir + 0.42 * airRain, 0.0, 0.97));",
       "#endif",
     ].join("\n"));
   };

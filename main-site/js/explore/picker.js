@@ -7,18 +7,21 @@ import { releasePictures, showPictures } from "../image-blob.js";
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { COLOURS, readColour } from "./colours.js";
 import { exploreOptions } from "./options.js";
-import { mapPicture, openMaps } from "./places.js";
+import { mapPicture, mapsToShow } from "./places.js";
 
 // How to fly, for a player with a keyboard and mouse and for one with fingers.
 const KEY_POINTS = [
   "Drag to look around. W A S D or the arrow keys to fly.",
-  "Space goes up, C goes down. Hold Shift to go faster, and scroll to change your speed.",
+  "Space goes up, C goes down.",
+  "Hold Shift to race. Scroll, or press + and -, to change your speed.",
   "Where there's water, dip in and you'll leave a wake.",
   "Fly as far out as you like. R brings you back to the start.",
   "P saves a screenshot, T opens the chat.",
 ];
 const TOUCH_POINTS = [
   "Left thumb to fly, drag anywhere else to look.",
+  "Push your thumb past the ring to race.",
+  "The 1x button takes you up to 3x speed.",
   "Use the up and down buttons to climb and dive.",
   "Where there's water, dip in and you'll leave a wake.",
   "Fly as far out as you like. The home button brings you back to the start.",
@@ -96,6 +99,14 @@ function headcountWords(countAt, hasFailed, mapId) {
   return `${count} Guardians exploring here`;
 }
 
+// The small tag beside the name of a place that had to be found.
+export function secretTagHtml(map) {
+  if (map.isSecret === true) {
+    return ` <span class="explore-secret-tag">Secret</span>`;
+  }
+  return "";
+}
+
 // The card of one map.
 function cardHtml(map) {
   return `
@@ -103,7 +114,7 @@ function cardHtml(map) {
       <a class="fishing-pond-card glass" href="/games/explore/${escapeHtml(map.id)}">
         <span class="fishing-pond-art"><img data-picture="${escapeHtml(mapPicture(map))}" alt="" width="960" height="540" decoding="async"></span>
         <span class="fishing-pond-info">
-          <span class="fishing-pond-title">${escapeHtml(map.name)}</span>
+          <span class="fishing-pond-title">${escapeHtml(map.name)}${secretTagHtml(map)}</span>
           <span class="fishing-pond-place">${escapeHtml(map.place)}</span>
           <span class="explore-card-line">${escapeHtml(map.line)}</span>
           <span class="fishing-pond-headcount" data-headcount="${escapeHtml(map.id)}"></span>
@@ -138,7 +149,7 @@ export function createPicker(element) {
           <a class="btn btn-outline small" href="/games">Back to games</a>
         </header>
         <p class="page-sub">Pick a place, turn into a tiny glowing orb and float about. Chat with whoever's there, or <a href="/party?game=explore">bring your party</a>.</p>
-        <ul class="fishing-pond-cards" aria-label="Places">${openMaps().map(cardHtml).join("")}</ul>
+        <ul class="fishing-pond-cards" aria-label="Places">${mapsToShow(exploreOptions.get().hasFoundSecret).map(cardHtml).join("")}</ul>
         <fieldset class="explore-colours card glass">${orbChoiceHtml("exploreColour")}</fieldset>
         <section class="fishing-how card glass" aria-labelledby="exploreHowTitle">
           <h2 class="fishing-block-title" id="exploreHowTitle">How it works</h2>

@@ -29,6 +29,9 @@
 //   playThunder({ near, side, afterFlash })
 //   setQuality("high" or "low"), setWaterEventsFromScene(flag),
 //   setEnabled, setVolume, preload, unlock, suspend, getStatus, dispose
+// and, only with the option hasListener, for a player who flies about (Explore):
+//   setHearing(hearing)               how the pond sounds from where they are
+//   getMixer()                        lets other sounds play along
 
 import { PLACE_LOOKS } from "./ponds/looks.js";
 import { createSoundPlayer } from "../sound.js";
@@ -277,6 +280,13 @@ export const WATER_EVENTS = [
 // events instead.
 export const SCENE_WATER_EVENTS = ["lure-lands", "bobber-bob", "bite", "hooked", "fish-leaves-water", "fish-lands", "wave-breaks"];
 
+// How gently the pond's sounds follow a player who flies about (a time constant,
+// in seconds), the smallest change of a level that is worth a step, and how long
+// the water may be out of hearing before its loops are let go.
+const HEARING_SECONDS = 0.35;
+const HEARING_STEP = 0.003;
+const HEARING_REST_SECONDS = 3;
+
 // The master level (uwuStack's), and how many one-shots may sound at once
 // on each quality (quiet ones like rain drops are skipped past the limit).
 const MASTER_LEVEL = 0.9;
@@ -432,6 +442,9 @@ export function thunderDelayMilliseconds(near) {
 //   quality           "high" (default) or "low"
 //   waterEventsFromScene  true once the scene's water events reach
 //                     handleWaterEvent, so play() stops making them itself
+//   hasListener       true when the player flies about, so that setHearing()
+//                     can soften the water and the rain with the distance.
+//                     Without it nothing here differs from before
 //   createAudio, deliveredNames   test hooks for the named slots
 //   createAudioContext  test hook: returns an AudioContext-like object
 //   fetchBytes        test hook: url to a promise of an ArrayBuffer
@@ -455,6 +468,7 @@ export function createFishingSounds(options) {
   }
   let isSceneDrivingWater = given.waterEventsFromScene === true;
   const canPlayWhileSuspended = given.playWhileSuspended === true;
+  const hasListener = given.hasListener === true;
 
   // The player for delivered one-shot slot clips.
   const effectsPlayer = createSoundPlayer({
@@ -528,6 +542,13 @@ export function createFishingSounds(options) {
   let wantedWeather = { rainLevel: 0, storm: 0, gust: 0 };
   let weather = null;
   let wantedDelivered = null;
+
+  // Only with hasListener: how the pond sounds from where the player is
+  // (setHearing), the nodes that make it so, and since when (in the context's
+  // time) the water has been out of hearing.
+  let hearing = { water: 1, waterCutoff: 18000, rain: 1, rainCutoff: 18000, thunder: 1 };
+  let hearingNodes = null;
+  let waterSilentSince = null;
 
   /* ---- timers ---- */
 
@@ -661,15 +682,164 @@ export function createFishingSounds(options) {
     masterGain.connect(limiter);
     limiter.connect(context.destination);
     ambienceBus = context.createGain();
-    ambienceBus.connect(masterGain);
+    if (hasListener) {
+      makeHearingNodes();
+    } else {
+      ambienceBus.connect(masterGain);
+    }
     weatherBus = context.createGain();
     weatherBus.connect(masterGain);
+    if (hasListener) {
+      hearingNodes.rainGain.connect(weatherBus);
+      hearingNodes.thunderGain.connect(weatherBus);
+    }
     effectsBus = context.createGain();
     effectsBus.connect(masterGain);
     noiseBuffers = makeNoise();
     addGestureListeners();
     startLoading();
     return context;
+  }
+
+  /* ---- a player who flies about (Explore) ---- */
+
+  // Makes the nodes between the pond and the player: the water and the rain each
+  // get softer and duller by themselves, thunder only softer.
+  function makeHearingNodes() {
+    hearingNodes = {
+      waterFilter: context.createBiquadFilter(),
+      waterGain: context.createGain(),
+      rainFilter: context.createBiquadFilter(),
+      rainGain: context.createGain(),
+      thunderGain: context.createGain()
+    };
+    hearingNodes.waterFilter.type = "lowpass";
+    hearingNodes.waterFilter.Q.value = 0.5;
+    hearingNodes.waterFilter.frequency.value = hearing.waterCutoff;
+    hearingNodes.waterGain.gain.value = hearing.water;
+    hearingNodes.rainFilter.type = "lowpass";
+    hearingNodes.rainFilter.Q.value = 0.5;
+    hearingNodes.rainFilter.frequency.value = hearing.rainCutoff;
+    hearingNodes.rainGain.gain.value = hearing.rain;
+    hearingNodes.thunderGain.gain.value = hearing.thunder;
+    ambienceBus.connect(hearingNodes.waterFilter);
+    hearingNodes.waterFilter.connect(hearingNodes.waterGain);
+    hearingNodes.waterGain.connect(masterGain);
+    hearingNodes.rainFilter.connect(hearingNodes.rainGain);
+  }
+
+  // Sets how the pond sounds from where the player is: water, rain and thunder
+  // (levels, 0 to 1), waterCutoff and rainCutoff (Hz, how dull). Everything
+  // eases, so it can be called many times a second. While the water or the rain
+  // can't be heard at all, its loops are let go. Only with the option hasListener.
+  function setHearing(newHearing) {
+    if (isDisposed || !hasListener || !isObject(newHearing)) {
+      return;
+    }
+    const before = hearing;
+    hearing = {
+      water: clampNumber(newHearing.water, 0, 1, 1),
+      waterCutoff: clampNumber(newHearing.waterCutoff, 100, 18000, 18000),
+      rain: clampNumber(newHearing.rain, 0, 1, 1),
+      rainCutoff: clampNumber(newHearing.rainCutoff, 100, 18000, 18000),
+      thunder: clampNumber(newHearing.thunder, 0, 1, 1)
+    };
+    if (context === null) {
+      return;
+    }
+    easeHearing(hearingNodes.waterGain.gain, before, "water");
+    easeHearing(hearingNodes.waterFilter.frequency, before, "waterCutoff");
+    easeHearing(hearingNodes.rainGain.gain, before, "rain");
+    easeHearing(hearingNodes.rainFilter.frequency, before, "rainCutoff");
+    easeHearing(hearingNodes.thunderGain.gain, before, "thunder");
+    if ((hearing.rain > 0) !== (before.rain > 0)) {
+      applyWeather();
+    }
+    restSilentWater();
+  }
+
+  // Eases one parameter to its new value. A change too small to hear waits until
+  // it has added up: hearing keeps the old value then.
+  function easeHearing(parameter, before, name) {
+    let step = HEARING_STEP;
+    if (name.endsWith("Cutoff")) {
+      step = before[name] * 0.03;
+    }
+    const isEnd = hearing[name] === 0 && before[name] !== 0;
+    if (Math.abs(hearing[name] - before[name]) < step && !isEnd) {
+      hearing[name] = before[name];
+      return;
+    }
+    parameter.setTargetAtTime(hearing[name], context.currentTime, HEARING_SECONDS);
+  }
+
+  // Lets the water's loops go once it has been out of hearing for a while, and
+  // brings them back when it comes near again.
+  function restSilentWater() {
+    if (hearing.water > 0) {
+      waterSilentSince = null;
+      if (ambience === null && wantedPond !== null && isEnabled) {
+        startPondAmbience(wantedPond);
+      }
+      return;
+    }
+    if (waterSilentSince === null) {
+      waterSilentSince = context.currentTime;
+    } else if (ambience !== null && context.currentTime - waterSilentSince > HEARING_REST_SECONDS) {
+      stopPondAmbience();
+    }
+  }
+
+  // The rain's level as far as the player is out in it.
+  function audibleRain() {
+    if (hearing.rain <= 0) {
+      return 0;
+    }
+    return wantedWeather.rainLevel;
+  }
+
+  // Lets other sounds play along with the pond's, under the same volume, switch
+  // and limiter, and use what is loaded here. null while nothing can be heard.
+  // Only with the option hasListener. Returns:
+  //   context, destination   where to play
+  //   rainRecording()        the steady part of the rain: { samples, rate }, or
+  //                          null while it loads
+  //   isSplashSettled()      whether splash.mp3 has loaded, or never will
+  //   splashDrops()          its single drops: { samples, rate, cuts (seconds) },
+  //                          or null without it
+  function getMixer() {
+    if (!hasListener || !isReady() || wantedPond === null) {
+      return null;
+    }
+    return { context: context, destination: masterGain, rainRecording: rainRecording, isSplashSettled: isSplashSettled, splashDrops: splashDrops };
+  }
+
+  // The rain as it was recorded, or its stand-in when that can't load. It is not
+  // the loop, which takes a slow phone a tenth of a second to make.
+  function rainRecording() {
+    if (failed.rain === true) {
+      const standIn = synthRainBuffer();
+      return { samples: standIn.getChannelData(0), rate: standIn.sampleRate };
+    }
+    if (!hasRecording("rain")) {
+      return null;
+    }
+    const rate = decoded.rain.sampleRate;
+    const [from, to] = FISHING_RECORDINGS.rain.loop;
+    return { samples: decoded.rain.getChannelData(0).subarray(Math.floor(from * rate), Math.floor(to * rate)), rate: rate };
+  }
+
+  // True once splash.mp3 has decoded or failed.
+  function isSplashSettled() {
+    return hasRecording("splash") || failed.splash === true;
+  }
+
+  // The single drops in splash.mp3, for a caller that mixes its own.
+  function splashDrops() {
+    if (!hasRecording("splash")) {
+      return null;
+    }
+    return { samples: decoded.splash.getChannelData(0), rate: decoded.splash.sampleRate, cuts: SPLASH_CUTS.drops };
   }
 
   // True when a sound can play now: sound on, a context, and the context
@@ -1861,6 +2031,10 @@ export function createFishingSounds(options) {
     if (!Object.prototype.hasOwnProperty.call(POND_AMBIENCE, pondId)) {
       return;
     }
+    if (hearing.water <= 0) {
+      // Out of hearing: setHearing starts it when the player comes nearer.
+      return;
+    }
     const recipe = POND_AMBIENCE[pondId];
     const output = context.createGain();
     output.gain.setValueAtTime(0, context.currentTime);
@@ -1947,7 +2121,11 @@ export function createFishingSounds(options) {
     state.shelf.connect(state.boost);
     state.stormLevel.connect(state.boost);
     state.boost.connect(state.output);
-    state.output.connect(weatherBus);
+    if (hasListener) {
+      state.output.connect(hearingNodes.rainFilter);
+    } else {
+      state.output.connect(weatherBus);
+    }
     state.nodes.push(state.rainLevel, state.stormLevel, state.highpass, state.lowpass, state.shelf, state.boost, state.output);
     weather = state;
     attachWeatherLoops(state);
@@ -2025,7 +2203,7 @@ export function createFishingSounds(options) {
     if (context === null || isDisposed) {
       return;
     }
-    const rainLevel = wantedWeather.rainLevel;
+    const rainLevel = audibleRain();
     ambienceBus.gain.setTargetAtTime(1 - WEATHER_SOUND.ambienceDuck * rainLevel, context.currentTime, WEATHER_SOUND.levelSeconds);
     if (!isEnabled || wantedPond === null) {
       stopWeatherNodes();
@@ -2063,7 +2241,7 @@ export function createFishingSounds(options) {
       // Lets the loops go once the rain has been gone a while.
       state.releaseTimer = schedule(function releaseIfStillDry() {
         state.releaseTimer = null;
-        if (weather === state && wantedWeather.rainLevel <= 0) {
+        if (weather === state && audibleRain() <= 0) {
           stopWeatherNodes();
         }
       }, WEATHER_SOUND.releaseMilliseconds);
@@ -2075,13 +2253,14 @@ export function createFishingSounds(options) {
   function schedulePlinks(state) {
     state.plinkTimer = schedule(function playPlinks() {
       state.plinkTimer = null;
-      if (weather !== state || wantedWeather.rainLevel <= 0) {
+      if (weather !== state || audibleRain() <= 0) {
         return;
       }
       if (isReady()) {
         const plinks = WEATHER_SOUND.plinksPerSecond[quality];
         const perSecond = plinks.rain + (plinks.storm - plinks.rain) * wantedWeather.storm;
-        const expected = perSecond * wantedWeather.rainLevel * 0.25;
+        // Away from the water there is less for them to hit.
+        const expected = perSecond * wantedWeather.rainLevel * 0.25 * hearing.water;
         let count = Math.floor(expected);
         if (Math.random() < expected - count) {
           count = count + 1;
@@ -2138,7 +2317,11 @@ export function createFishingSounds(options) {
       return;
     }
     const voice = startVoice(false);
-    const destination = makePanner(voice, Math.max(-1, Math.min(1, side * 0.6)), weatherBus);
+    let sky = weatherBus;
+    if (hasListener) {
+      sky = hearingNodes.thunderGain;
+    }
+    const destination = makePanner(voice, Math.max(-1, Math.min(1, side * 0.6)), sky);
     const loadedTakes = [];
     for (const take of THUNDER_TAKES) {
       if (hasRecording(take[0])) {
@@ -2487,6 +2670,8 @@ export function createFishingSounds(options) {
     stopAmbience: stopAmbience,
     setWeatherSound: setWeatherSound,
     playThunder: playThunder,
+    setHearing: setHearing,
+    getMixer: getMixer,
     setQuality: setQuality,
     setWaterEventsFromScene: setWaterEventsFromScene,
     setEnabled: setEnabled,

@@ -8,13 +8,15 @@
 //   hasArrowButtons  buttons for moving and turning
 //   vibration        short vibrations, on phones that can
 //   hasSeenHelp      the help card was closed once
+//   hasFoundSecret   the way to the secret place was found (secret-way.js)
+//   hasRaced         a thumb was pushed past the stick's ring once
 import { COLOUR_COUNT, FIRST_COLOUR } from "./limits.js";
 
 const STORAGE_KEY = "destinycorridors.explore.options";
 export const COMPANY_CHOICES = ["everyone", "party"];
 export const LOOK_SPEED_LEAST = 0.4;
 export const LOOK_SPEED_MOST = 2.5;
-const SWITCHES = ["areNamesShown", "isLookFlipped", "hasArrowButtons", "vibration", "hasSeenHelp"];
+const SWITCHES = ["areNamesShown", "isLookFlipped", "hasArrowButtons", "vibration", "hasSeenHelp", "hasRaced", "hasFoundSecret"];
 
 // Copies the choices of `changes` that make sense into `options`.
 function takeChanges(options, changes) {
@@ -37,7 +39,7 @@ function takeChanges(options, changes) {
 // Reads the saved options. Anything unreadable gives the defaults.
 function readOptions() {
   const options = {
-    company: "everyone", colour: FIRST_COLOUR, areNamesShown: true, isLookFlipped: false, lookSpeed: 1, hasArrowButtons: false, vibration: true, hasSeenHelp: false,
+    company: "everyone", colour: FIRST_COLOUR, areNamesShown: true, isLookFlipped: false, lookSpeed: 1, hasArrowButtons: false, vibration: true, hasSeenHelp: false, hasFoundSecret: false, hasRaced: false,
   };
   try {
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY));

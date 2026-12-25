@@ -264,11 +264,11 @@ function gamePreview(gameId) {
   return { title: pageTitleOf(game), description: game.blurb, image };
 }
 
-// The preview for one place in Explore. One that doesn't exist or isn't open
-// yet shows the list of places, so it gets Explore's own preview.
+// The preview for one place in Explore. One that doesn't exist, isn't open yet or
+// has to be found shows the list of places, so it gets Explore's own preview.
 function explorePreview(mapId) {
   const map = mapById(mapId);
-  if (map === null || !map.isOpen) {
+  if (map === null || !map.isOpen || map.isSecret === true) {
     return gamePreview("explore");
   }
   return {

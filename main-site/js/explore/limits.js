@@ -9,9 +9,11 @@ export const ORB_RADIUS = 0.3;
 // plane never dips under the surface.
 export const EYE_ABOVE_MIDDLE = 0.45;
 export const CRUISE_SPEED = 5;
-// The speeds the wheel steps through, as shares of the cruising speed.
-export const SPEED_STEPS = [0.4, 0.7, 1, 1.8, 3];
-export const FIRST_SPEED_STEP = 2;
+// The speeds a player can choose, as shares of the cruising speed. The wheel and
+// the keys go through all of them, the button on a phone from the first one up.
+export const SPEED_STEPS = [0.5, 1, 2, 3];
+export const FIRST_SPEED_STEP = 1;
+// Racing: Shift is held, or the thumb is pushed past the stick's ring.
 export const FAST_SCALE = 2.5;
 // Away from the map everything goes faster: times (1 + gap / FAR_SPEED_GAP).
 export const FAR_SPEED_GAP = 40;

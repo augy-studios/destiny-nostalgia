@@ -81,7 +81,7 @@ function smooth(share) {
 
 // Builds the room inside `host`. Throws when there's no WebGL 2 or no Three.js, and then the
 // screen plays without a room.
-// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw }.
+// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw, createFinish }.
 // The room then has no camera, labels, taps or frame loop of its own, and gives `explorerTools` as well.
 export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = null, explorer = null } = {}) {
   if (!canUseWebGl2()) {
@@ -147,7 +147,13 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   const shade = createShade(THREE, { renderer, pictures, quality });
   const { uniforms } = shade;
   const lights = createLights(THREE, uniforms);
-  const glow = createGlow(THREE, renderer, { quality, exposure: EXPOSURE });
+  // Explore has finishing touches of its own (js/explore/finish.js).
+  let glow = null;
+  if (explorer === null) {
+    glow = createGlow(THREE, renderer, { quality, exposure: EXPOSURE });
+  } else {
+    glow = explorer.createFinish(THREE, renderer, { exposure: EXPOSURE });
+  }
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(VIEW_ANGLE, 1, 0.1, 260);
 

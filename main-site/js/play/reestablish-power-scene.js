@@ -115,7 +115,7 @@ function between(table, first, second) {
 }
 
 // Makes the town inside `host`. Throws when there's no WebGL 2; the play screen then does without.
-// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw }.
+// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw, createFinish }.
 // The room then has no camera, labels, taps or frame loop of its own, and gives `explorerTools` as well.
 export async function createRoom(host, { quality, isMotionReduced, onPress, explorer = null }) {
   if (!canUseWebGl2()) {
@@ -156,7 +156,13 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
     surfaces.addZone(name, look);
   }
   const lights = createLights(THREE, { noise: paints.noise, clock });
-  const glow = createGlow(THREE, renderer, { quality, exposure: 1 });
+  // Explore has finishing touches of its own (js/explore/finish.js).
+  let glow = null;
+  if (explorer === null) {
+    glow = createGlow(THREE, renderer, { quality, exposure: 1 });
+  } else {
+    glow = explorer.createFinish(THREE, renderer, { exposure: 1 });
+  }
   const scene = new THREE.Scene();
   scene.matrixWorldAutoUpdate = true;
   const camera = new THREE.PerspectiveCamera(60, 1.6, 0.12, 900);

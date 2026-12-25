@@ -144,7 +144,11 @@
   border-radius: 50%;
 }
 .explore .explore-corner svg, .explore-arrow svg { display: block; width: 19px; height: 19px; }
-/* Up and Down are held for a while, so they are bigger, and only on a touch screen */
+/* a phone held sideways has its notch or its round corners here: only what is left of
+   that after the page's own edge */
+.explore-corner { margin-right: max(0px, env(safe-area-inset-right) - var(--page-pad) - 10px); }
+/* Up and Down are held for a while, so they are bigger, and only on a touch screen, as
+   is the speed */
 .explore .explore-corner .explore-hold {
   display: none;
   width: 48px;
@@ -156,9 +160,15 @@
 }
 .explore .explore-corner .explore-hold svg { width: 24px; height: 24px; }
 .explore .explore-corner .explore-hold.is-held { background: rgba(255, 255, 255, 0.85); color: #0a1216; }
+.explore .explore-corner .explore-speed { font-size: 1rem; font-weight: 800; line-height: 1; }
 @media (any-pointer: coarse) {
   .explore .explore-stage:not(.is-still) .explore-corner .explore-hold { display: grid; }
 }
+
+/* the button to the secret place, beside "Back to the start": it lies outside the
+   column, so that Up and Down stay where they are */
+.explore-ways { position: relative; }
+.explore .explore-corner .explore-secret-button { position: absolute; right: calc(100% + 8px); top: 0; }
 
 .explore-arrows {
   position: absolute;
@@ -193,6 +203,20 @@
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.75);
 }
+/* past the ring the orb races: at full speed an outer ring shows how far that is, and
+   both light up once the thumb is there (RACE_FROM in controls.js) */
+.explore-stick::before {
+  content: "";
+  position: absolute;
+  inset: -34px;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 255, 255, 0.6);
+  opacity: 0;
+}
+.explore-stick.is-full::before { opacity: 1; }
+.explore-stick.is-racing { border-color: #ffd84a; background: rgba(255, 216, 74, 0.2); box-shadow: 0 0 18px 4px rgba(255, 216, 74, 0.55); }
+.explore-stick.is-racing::before { border: 3px solid rgba(255, 216, 74, 0.75); }
+.explore-stick.is-racing span { background: #ffd84a; }
 
 /* where the map is, for somebody far out */
 .explore .explore-way-back {
@@ -335,7 +359,16 @@
   .explore .fishing-chat { justify-self: end; width: min(400px, 100%); }
 }
 
-/* an upright phone has little room beside an open chat: Up, Down and home in a row */
+/* a phone held sideways is too low for four in a column: Up and Down under the
+   thumb, the speed and home beside them */
+@media (min-width: 701px) and (max-height: 500px) and (any-pointer: coarse) {
+  .explore .explore-stage:not(.is-still) .explore-corner { display: grid; grid-template-columns: auto auto; justify-items: center; }
+  .explore .explore-corner [data-down] { order: 1; }
+  .explore .explore-ways { display: flex; gap: 8px; }
+  .explore .explore-corner .explore-secret-button { position: static; }
+}
+
+/* an upright phone has little room beside an open chat: the round buttons in a row */
 @media (max-width: 700px) {
   .explore .fishing-stage:has(.fishing-chat:not([hidden])) .explore-corner { flex-direction: row; }
   .explore .fishing-stage:has(.fishing-chat:not([hidden])) .explore-arrows { display: none; }
@@ -357,9 +390,24 @@
 }
 .party-playbar + [data-exploring] { margin-top: 12px; }
 
+/* ---------- the secret place ---------- */
+
+/* beside the name of the place, in the picker and in "Change place" */
+.explore-secret-tag { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: #5b2fa3; color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 1.5; letter-spacing: 0.02em; vertical-align: 0.12em; }
+/* with the chat open on an upright phone the buttons are in a row already */
+@media (max-width: 700px) {
+  .explore .fishing-stage:has(.fishing-chat:not([hidden])) .explore-ways { display: flex; gap: 8px; }
+  .explore .fishing-stage:has(.fishing-chat:not([hidden])) .explore-secret-button { position: static; }
+}
+/* the light that takes you there; it lies over the loading screen as well */
+.explore-light { position: absolute; inset: 0; z-index: 9; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 46%, #fff 0, #fff 34%, #eef0ff 100%); }
+.explore-light.is-fading { transition: opacity 1.4s ease-out; }
+
 /* ---------- less movement ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .explore-bar-fill { transition: none; }
+  .explore-light { background: #cfd3e6; }
 }
 html[data-motion="off"] .explore-bar-fill { transition: none; }
+html[data-motion="off"] .explore-light { background: #cfd3e6; }

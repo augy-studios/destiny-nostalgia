@@ -27,16 +27,21 @@ import { FIELD_OF_VIEW, WAY_BACK_REACHES } from "./limits.js";
 import { createMapView, nameOrGuardian } from "./map-view.js";
 import { exploreOptions } from "./options.js";
 import { createPicker } from "./picker.js";
-import { mapById, openMaps } from "./places.js";
+import { mapById, mapsToShow } from "./places.js";
+import { SECRET_MAP_ID, createSecretWay } from "./secret-way.js";
 import { createExploreSounds } from "./sounds.js";
 
 // Fishing's stylesheets have the frame, the buttons and the chat.
 const STYLESHEETS = ["/css/fishing.css", "/css/fishing-scene.css", "/css/explore.css"];
 const PICKER_ADDRESS = "/games/explore";
 const NAME_TEXT = "Pick a name so people know who's floating next to them.";
+const FOUND_TEXT = "You found the Galaxy Pools! The middle of the pool takes you home again.";
 // The last world gets this long to stop being built. A download that hangs may
 // never stop, and must not keep the player out of the next place.
 const CLEARING_MILLISECONDS = 4000;
+// Whoever comes through the light sees at least this much of the secret place's
+// loading screen, however quickly it is built: the light needs a moment to fade.
+const ARRIVING_MILLISECONDS = 2600;
 // How often the player's surroundings are put into words, at most.
 const PLACE_NEWS_MILLISECONDS = 5000;
 // This near to a spot of the map the player is "at" it, and this near to
@@ -55,6 +60,13 @@ const HEADCOUNT = {
   },
   words: "exploring here",
 };
+
+// These outlive one screen: somebody exploring with a party goes through the light on
+// their own, into the player's own screen, and comes back to the party's.
+//   isInLight        the next place comes out of white light
+//   isFirstFind      it is the secret place, for the first time
+//   partyAddress     where the party waits, or null
+const passage = { isInLight: false, isFirstFind: false, partyAddress: null };
 
 // Names in a sentence: "Ana", "Ana and Bo", "Ana, Bo and 2 others".
 function namesInWords(names) {
@@ -164,6 +176,10 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
   let lastPlaceNewsAt = -Infinity;
   let nextLookAt = 0;
   let isFarOut = false;
+  // The hidden way of this map (secret-way.js), or null, and how light it is.
+  let secretWay = null;
+  let shownLight = 0;
+  let lastTickAt = 0;
 
   root.innerHTML = `
     <div class="fishing explore">
@@ -200,6 +216,9 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
       return company.say(channel, text);
     },
     onHome: goHome,
+    onSecret() {
+      goToOtherPlace(SECRET_MAP_ID);
+    },
     onSpot: function onSpot(spotId) {
       if (world !== null) {
         world.goToSpot(spotId, isMotionReduced());
@@ -372,6 +391,19 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     headcount.unwatch();
     view.setMap(mapId);
     view.show();
+    secretWay = createSecretWay(mapId);
+    let arrivesAt = 0;
+    if (passage.isInLight) {
+      passage.isInLight = false;
+      if (map.isSecret === true) {
+        arrivesAt = performance.now() + ARRIVING_MILLISECONDS;
+      }
+      view.fadeLight();
+    }
+    if (map.isSecret !== true) {
+      // Back among the others or with the party: nobody is waiting any more.
+      passage.partyAddress = null;
+    }
     if (!isFirstRoute) {
       view.loading.focusTitle();
     }
@@ -415,6 +447,14 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
       return;
     }
     useWorld(newWorld);
+    if (arrivesAt > performance.now()) {
+      await new Promise((resolve) => {
+        window.setTimeout(resolve, arrivesAt - performance.now());
+      });
+      if (thisVisit !== visit || hasSteppedIn || isStepping) {
+        return;
+      }
+    }
     if (world.isWebGl()) {
       view.loading.ready();
     } else {
@@ -558,6 +598,10 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     showChannels();
     showPeople();
     sounds.stepIn();
+    if (passage.isFirstFind && mapById(currentMapId).isSecret === true) {
+      passage.isFirstFind = false;
+      view.showMessage(FOUND_TEXT);
+    }
     startLoop();
   }
 
@@ -616,6 +660,9 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     hasSaidOffline = false;
     isFarOut = false;
     lastPlaceNews = "";
+    secretWay = null;
+    shownLight = 0;
+    view.setLight(0);
     view.hide();
   }
 
@@ -638,15 +685,65 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
   function tick(now) {
     frameId = window.requestAnimationFrame(tick);
     const flight = getFlight();
+    const seconds = Math.min(Math.max(now - lastTickAt, 0) / 1000, 0.1);
+    lastTickAt = now;
     if (flight === null) {
+      return;
+    }
+    if (secretWay !== null && world.isWebGl() && !isViewLost && feelSecretWay(flight, seconds)) {
       return;
     }
     tellPlace(flight.isMoving);
     if (now >= nextLookAt) {
       nextLookAt = now + 100;
+      sounds.listen();
       lookForWayBack(flight);
       describePlace(flight, now);
     }
+  }
+
+  // Close to the hidden way the light gathers round the orb and draws it on, until
+  // it goes through. Returns whether it just did: this map is gone then.
+  function feelSecretWay(flight, seconds) {
+    const feeling = secretWay.feel(flight.place, seconds, isMotionReduced());
+    flight.place.x += feeling.moveX;
+    flight.place.y += feeling.moveY;
+    flight.place.z += feeling.moveZ;
+    if (feeling.share !== shownLight) {
+      shownLight = feeling.share;
+      view.setLight(shownLight);
+    }
+    if (!feeling.isThrough) {
+      return false;
+    }
+    goThroughLight(secretWay.to);
+    return true;
+  }
+
+  // Through the light of the hidden way, to its other end.
+  function goThroughLight(mapId) {
+    buzz();
+    passage.isInLight = true;
+    goToOtherPlace(mapId);
+  }
+
+  // To the secret place, or from there back home. Only this player goes: a party
+  // stays where it is, and is there again on the way home.
+  function goToOtherPlace(mapId) {
+    view.releaseAll();
+    if (mapId === SECRET_MAP_ID) {
+      passage.isFirstFind = !exploreOptions.get().hasFoundSecret;
+      exploreOptions.set({ hasFoundSecret: true });
+      if (party !== null) {
+        passage.partyAddress = window.location.pathname + window.location.search;
+      }
+    }
+    let address = `${PICKER_ADDRESS}/${mapId}`;
+    if (mapId !== SECRET_MAP_ID && passage.partyAddress !== null) {
+      address = passage.partyAddress;
+      passage.partyAddress = null;
+    }
+    navigate(address);
   }
 
   function startLoop() {
@@ -811,6 +908,8 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
   function showPicker() {
     leaveMap();
     view.hide();
+    passage.isInLight = false;
+    passage.partyAddress = null;
     picker.show();
     headcount.watch();
     if (!isFirstRoute) {
@@ -827,7 +926,7 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     if (newRouteParts.length > 0) {
       mapId = newRouteParts[0];
     }
-    const isOpen = openMaps().some((map) => {
+    const isOpen = mapsToShow(exploreOptions.get().hasFoundSecret).some((map) => {
       return map.id === mapId;
     });
     if (isOpen) {
@@ -837,7 +936,11 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     } else if (mapId === "") {
       showPicker();
     } else {
-      toast("That place isn't open yet.");
+      const unknown = mapById(mapId);
+      // The address of the secret place says nothing about it.
+      if (unknown === null || unknown.isSecret !== true) {
+        toast("That place isn't open yet.");
+      }
       navigate(PICKER_ADDRESS, { replace: true });
       return;
     }

@@ -4,7 +4,9 @@
 //
 //   startingQuality(chosen)   the quality to build with
 //   startingSharpness(chosen) how sharp to begin, 0.5 to 1
-//   rememberLevel(chosen, reached, sharpness)   after every step up or down
+//   startingGlow(chosen)      whether bright things may glow (finish.js)
+//   isGlowTooMuch(quality, sharpness)   whether the glow has to go now
+//   rememberLevel(chosen, reached, sharpness, hasGlow)   after every step up or down
 //   forgetLevel()             a new choice in Settings begins afresh
 //   createFrameCheck()        counts frames and gives an average now and then
 //   createPace(sharpness)     decides for a room (a pond asks js/fishing/scene.js)
@@ -34,7 +36,7 @@ const SETTLING_CHECKS = 2;
 const LOWER_LEVELS = { ultra: "high", high: "medium", medium: "low", low: "low" };
 
 // The level this device came down to while the page is open: { chosen, reached,
-// sharpness }, or null.
+// sharpness, hasGlow }, or null.
 let level = null;
 
 // The quality below this one; the lowest stays.
@@ -58,9 +60,24 @@ export function startingSharpness(chosen) {
   return level.sharpness;
 }
 
+// Whether a map starts with its glow, for what the player chose.
+export function startingGlow(chosen) {
+  if (level === null || level.chosen !== chosen) {
+    return true;
+  }
+  return level.hasGlow;
+}
+
+// Whether the glow has to go. On the lowest level that comes before the picture
+// gets really soft: losing the glow is hard to see, a blurred place is not. It
+// stays away until the player picks a quality again, so that it never flickers.
+export function isGlowTooMuch(quality, sharpness) {
+  return quality === "low" && sharpness < SOFT_FLOOR;
+}
+
 // Keeps the level for the next map.
-export function rememberLevel(chosen, reached, sharpness) {
-  level = { chosen, reached, sharpness };
+export function rememberLevel(chosen, reached, sharpness, hasGlow = true) {
+  level = { chosen, reached, sharpness, hasGlow };
 }
 
 // Begins afresh, because the player chose anew.

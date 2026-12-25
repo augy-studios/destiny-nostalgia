@@ -477,6 +477,15 @@ export function addMansard(builder, corners, wallTop, plan, random) {
     levels.splice(1, 1);
   }
   const count = corners.length;
+  // Old roofs hang: every corner has sunk by its own share, the higher the more.
+  const sags = levels.map(function sagRow(level, row) {
+    return corners.map(function sagOf() {
+      if (row === 0) {
+        return 0;
+      }
+      return random() * plan.ruin * [0, 0.12, 0.4, 0.5, 1.5][row + 5 - levels.length];
+    });
+  });
   for (let index = 0; index < count; index += 1) {
     const next = (index + 1) % count;
     const wall = makeWall(corners[index], corners[next]);
@@ -494,11 +503,12 @@ export function addMansard(builder, corners, wallTop, plan, random) {
         function at(row, share) {
           const start = row.corners[index];
           const end = row.corners[next];
-          return [start[0] + (end[0] - start[0]) * share, row.height, start[1] + (end[1] - start[1]) * share];
+          const sag = sags[levels.indexOf(row)];
+          return [start[0] + (end[0] - start[0]) * share, row.height - sag[index] - (sag[next] - sag[index]) * share, start[1] + (end[1] - start[1]) * share];
         }
         const quad = [at(low, from), at(low, to), at(high, to), at(high, from)];
         const rusty = 0.88 + random() * 0.24;
-        const isTorn = plan.detail > 0 && level === 1 && wall.length > 5 && random() < plan.ruin * 0.4;
+        const isTorn = plan.detail > 0 && (level === 1 || level === 3) && wall.length > 5 && random() < plan.ruin * 0.62;
         if (isTorn) {
           addTornSheet(builder, quad, look, random);
           continue;
@@ -517,7 +527,8 @@ export function addMansard(builder, corners, wallTop, plan, random) {
     }
   }
   const crown = levels[levels.length - 1];
-  builder.panel(crown.corners.map(function lift(corner) { return [corner[0], crown.height, corner[1]]; }), look, null, 0.2);
+  const crownSags = sags[levels.length - 1];
+  builder.panel(crown.corners.map(function lift(corner, index) { return [corner[0], crown.height - crownSags[index], corner[1]]; }), look, null, 0.2);
 }
 
 // A sheet of roof with its middle gone: bare rafters over the dark.

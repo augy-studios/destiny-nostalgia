@@ -112,7 +112,7 @@ function distanceBetween(first, second) {
 }
 
 // onLost() is called when the browser took the graphics away and doesn't give them back.
-// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw }.
+// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw, createFinish }.
 // The room then has no camera, labels, taps or frame loop of its own, and gives `explorerTools` as well.
 export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = null, onLost = null, explorer = null }) {
   if (!canUseWebGl2()) {
@@ -145,7 +145,13 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   const pictures = createPictures(THREE, { detail: PAINT_DETAILS[quality], anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
   const uniforms = createSharedUniforms(THREE, { pictures, quality });
   const surfaces = createSurfaces(THREE, { uniforms, pictures, quality });
-  const glow = createGlow(THREE, renderer, { quality, exposure: EXPOSURE });
+  // Explore has finishing touches of its own (js/explore/finish.js).
+  let glow = null;
+  if (explorer === null) {
+    glow = createGlow(THREE, renderer, { quality, exposure: EXPOSURE });
+  } else {
+    glow = explorer.createFinish(THREE, renderer, { exposure: EXPOSURE });
+  }
   // Collects blocks and round things, with fewer sides at the low quality.
   function makeMason() {
     return createMason(THREE, random, ROUNDNESS[quality]);

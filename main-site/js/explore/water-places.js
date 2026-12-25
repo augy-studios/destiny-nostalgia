@@ -1,0 +1,93 @@
+// Where water is heard on the maps of Explore besides the pond itself: every
+// waterfall, the big still waters the ponds don't know of, and the halls whose
+// walls keep the sound in. Plain data, no imports.
+//
+// The places were read from the scenes, in metres, so when a fall moves in its
+// js/explore/ponds/<id>-around*.js, it has to move here too. The Miasma, the
+// Sanctified Mind, the Farm and Mothyards have no falls, and nor do the rooms.
+//
+// A fall:
+//   foot      where the water lands, [x, y, z]: the middle of a narrow one, or
+//             one end of a wide one
+//   to        the other end of a wide one's foot; left out for a narrow one
+//   top       how high (y) the water comes from
+//   strength  0 to 1: how much water, and how far down. From about 0.25 up it
+//             rumbles, and at 1 it is heard from 120 m
+//   hall      the name of the hall it is in (HALLS), if any
+const FALLS = {
+  nessus: [
+    // The milk that pours from the star in the tower.
+    { foot: [-17, -0.2, -72], top: 27, strength: 0.45 },
+    // Down the ledges beside the island.
+    { foot: [14.6, -0.2, -54.4], to: [21.6, -0.2, -54], top: 2.5, strength: 0.2 },
+    // Two thin ones under the wall with the second star.
+    { foot: [97.6, 2, 34.4], to: [94.6, 2, 43], top: 9.6, strength: 0.12 },
+    // Over the whole edge of the lake, down into the clouds.
+    { foot: [-76, -56, 51], to: [25, -56, 51], top: -0.2, strength: 1 },
+  ],
+  edz: [
+    // The dam: three chutes side by side, which end on the bank, each lower than
+    // the one before, and two into the water nearer the round hall.
+    { foot: [191, 13.1, -48], to: [186.2, 7.1, -28.4], top: 20.6, strength: 0.95 },
+    { foot: [184, 4.6, -13.7], to: [184, 4.6, -0.9], top: 20.6, strength: 0.85 },
+  ],
+  "boundless-horizon": [
+    // The great falls come down in three steps: the highest, the middle one, and
+    // two into the milk.
+    { foot: [-3, 16.6, -68.6], to: [4.3, 15.7, -68.4], top: 27.6, strength: 0.6 },
+    { foot: [-6.5, 13, -65.6], to: [2, 11.7, -65.4], top: 16.4, strength: 0.4 },
+    { foot: [-12.7, -0.2, -63], to: [-10.3, -0.2, -63], top: 12, strength: 0.6 },
+    { foot: [1.2, -0.2, -63], to: [3.5, -0.2, -63], top: 11, strength: 0.6 },
+    // Round the corner: the two small ones off the ledge. (The tall one drawn
+    // above them hides in the rock.)
+    { foot: [25.4, -0.2, -74.6], top: 10, strength: 0.25 },
+    { foot: [33.8, -0.2, -79], top: 9.7, strength: 0.28 },
+  ],
+  "neomuna-pouka-pond": [
+    // The thin sheet out of the wall.
+    { foot: [-1, -0.2, -24.7], to: [1, -0.2, -24.7], top: 5, strength: 0.2, hall: "hall" },
+    // Nine thin ones side by side on the far wall of the memorial room.
+    { foot: [73, 1.3, -7.6], to: [73, 1.3, 25.5], top: 14, strength: 0.32, hall: "memorial" },
+  ],
+};
+
+// Still water that groundAt() of the map calls land: ellipses at a height (y).
+const POOLS = {
+  edz: [
+    // The green water under the dam, and the lake it holds back.
+    { x: 164, z: 12, radiusX: 31, radiusZ: 47, height: 4.6 },
+    { x: 243, z: -4, radiusX: 38, radiusZ: 58, height: 28.5 },
+  ],
+};
+
+// Halls: [least x, y, z, most x, y, z]. Outside it, what is inside sounds far
+// softer and duller. The pond of a map lies in the hall called "hall".
+const HALLS = {
+  "neomuna-pouka-pond": {
+    hall: [-16.5, -2, -28, 16.5, 10.5, 34.5],
+    memorial: [18.5, -2, -19.5, 74.5, 27.5, 35.5],
+  },
+};
+
+// The entry of a map, or `fallback` where it has none.
+function entryOf(table, mapId, fallback) {
+  if (Object.prototype.hasOwnProperty.call(table, mapId)) {
+    return table[mapId];
+  }
+  return fallback;
+}
+
+// The waterfalls of a map, as described above. Most maps have none.
+export function fallsOf(mapId) {
+  return entryOf(FALLS, mapId, []);
+}
+
+// The still waters of a map that its ground doesn't tell of.
+export function poolsOf(mapId) {
+  return entryOf(POOLS, mapId, []);
+}
+
+// The halls of a map, by name.
+export function hallsOf(mapId) {
+  return entryOf(HALLS, mapId, {});
+}

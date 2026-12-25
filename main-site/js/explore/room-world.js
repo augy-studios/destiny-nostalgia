@@ -27,7 +27,9 @@
 //                        that they are cut away like the walls
 //   follow(eye, view, tools, delta)  what the scene shows from this place
 // background, air, doorAt, build and follow may be null.
-import { createFrameCheck, createPace, forgetLevel, lowerQuality, rememberLevel, startingQuality, startingSharpness } from "./slow-device.js";
+import { createFinish } from "./finish.js";
+import { finishLookFor } from "./finish-looks.js";
+import { createFrameCheck, createPace, forgetLevel, isGlowTooMuch, lowerQuality, rememberLevel, startingGlow, startingQuality, startingSharpness } from "./slow-device.js";
 import { fieldOfViewFor } from "./view-far.js";
 import { createStage } from "./world.js";
 
@@ -92,6 +94,16 @@ function detailOf(quality) {
   }
   if (detail === "high" && window.matchMedia(HANDHELD_QUERY).matches) {
     detail = "medium";
+  }
+  return detail;
+}
+
+// The quality of the finishing touches (finish.js). A room has nothing finer than
+// high to build, but on ultra its light still streams more smoothly.
+function finishQualityOf(quality) {
+  const detail = detailOf(quality);
+  if (quality === "ultra" && detail === "high") {
+    return "ultra";
   }
   return detail;
 }
@@ -224,7 +236,13 @@ function hasRunOutOfMemory(context) {
 // those of createWorld() in world.js. Throws when it can't be built.
 export async function createRoomWorld(host, options) {
   const { map, onProgress, onLost, signal } = options;
-  const [sceneModule, settings] = await Promise.all([import(`../play/${map.sceneId}-scene.js`), import(`./rooms/${map.sceneId}.js`)]);
+  const settingsRequest = import(`./rooms/${map.sceneId}.js`);
+  // A place where no game is played makes its scene in that file as well.
+  let sceneRequest = settingsRequest;
+  if (map.hasOwnScene !== true) {
+    sceneRequest = import(`../play/${map.sceneId}-scene.js`);
+  }
+  const [sceneModule, settings] = await Promise.all([sceneRequest, settingsRequest]);
   const { room: plan } = settings;
   onProgress(0.3, "ground");
   // What the player chose, or what this device came down to on an earlier map.
@@ -237,7 +255,7 @@ export async function createRoomWorld(host, options) {
 
   const halls = [];
   const state = {
-    parts: null, cutAway: null, room: null, tools: null, extras: null, stage: null, area: map.starts[0].area, view: null, width: 1, height: 1,
+    finish: null, parts: null, cutAway: null, room: null, tools: null, extras: null, stage: null, area: map.starts[0].area, view: null, width: 1, height: 1,
     chosenQuality: options.quality, reachedQuality: quality, isLowering: false, isExtrasStill: false, drawnAt: 0, workStart: 0, fade: null, lostTimer: null, isLostTold: false, isDisposed: false, isCapturing: false, budget: detail, isReduced: options.isMotionReduced,
   };
 
@@ -251,6 +269,11 @@ export async function createRoomWorld(host, options) {
   // What the room calls. The camera is the stage's; a room only mends its own
   // width of view when its size changes, so that is put right here.
   const explorer = {
+    // The finishing touches on each picture, in place of the game's own.
+    createFinish(THREE, renderer, { exposure }) {
+      state.finish = createFinish(THREE, renderer, { quality: finishQualityOf(quality), look: finishLookFor(map), isFilm: true, exposure, hasGlow: startingGlow(options.quality) });
+      return state.finish;
+    },
     onReady(parts) {
       state.parts = parts;
       state.cutAway = createCutAway(parts.THREE, plan.air);
@@ -444,11 +467,18 @@ export async function createRoomWorld(host, options) {
       state.stage.setQuality(lowerQuality(state.budget));
       state.isLowering = false;
     } else {
+      if (state.finish.hasGlow && isGlowTooMuch(state.budget, pace.sharpness)) {
+        state.finish.setGlow(false);
+        // Through the stage, so that the orbs draw their own halos again.
+        state.isLowering = true;
+        state.stage.setQuality(state.budget);
+        state.isLowering = false;
+      }
       fitSharpness();
       // That wiped the canvas: an empty screen would flash up.
       state.tools.drawNow(0);
     }
-    rememberLevel(state.chosenQuality, state.reachedQuality, pace.sharpness);
+    rememberLevel(state.chosenQuality, state.reachedQuality, pace.sharpness, state.finish.hasGlow);
   }
 
   // Draws this moment once with `ratio` pixels for each CSS pixel, framed above
@@ -533,7 +563,9 @@ export async function createRoomWorld(host, options) {
     THREE,
     scene,
     camera,
-    hasGlowPass: map.sceneId !== "crypt-security" || detail !== "low",
+    get hasGlowPass() {
+      return state.finish.hasGlow;
+    },
     groundAt,
     draw,
     moveOrbs(records, count) {
@@ -580,11 +612,13 @@ export async function createRoomWorld(host, options) {
     setQuality(nextQuality) {
       state.budget = detailOf(nextQuality);
       state.reachedQuality = nextQuality;
+      state.finish.setQuality(finishQualityOf(nextQuality));
       if (!state.isLowering) {
         state.chosenQuality = nextQuality;
         forgetLevel();
         pace = createPace(1);
         frameCheck.forget();
+        state.finish.setGlow(true);
       }
       fitSharpness();
     },
@@ -614,7 +648,7 @@ export async function createRoomWorld(host, options) {
   onProgress(0.9, "light");
   // All shaders are made behind the loading screen, not at the first turn.
   try {
-    await renderer.compileAsync(scene, camera);
+    await state.finish.warmUp(scene, camera);
   } catch (error) {
     console.warn("[explore] the shaders weren't ready in time", error);
   }

@@ -81,7 +81,7 @@ function wayBetween(from, to) {
   return ((((PLATE_DEGREES[to] - PLATE_DEGREES[from]) % 360) + 540) % 360) - 180;
 }
 
-// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw }.
+// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw, createFinish }.
 // The room then has no camera, labels, taps or frame loop of its own, and gives `explorerTools` as well.
 export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = null, explorer = null }) {
   if (!canUseWebGl2()) {
@@ -138,7 +138,13 @@ async function buildRoom(THREE, renderer, host, { quality, isMotionReduced, onPr
   await restForExplorer();
   scene.add(shell.group, machine.group);
   light.castShadows(renderer, [machine.mesh, ...shell.casters]);
-  const glow = createGlow(THREE, renderer, { quality, exposure: 1 });
+  // Explore has finishing touches of its own (js/explore/finish.js).
+  let glow = null;
+  if (explorer === null) {
+    glow = createGlow(THREE, renderer, { quality, exposure: 1 });
+  } else {
+    glow = explorer.createFinish(THREE, renderer, { exposure: 1 });
+  }
 
   /* Everything that moves or changes. */
 

@@ -116,13 +116,17 @@ const STOPS = [
 
 /* ---- The room ---- */
 
-// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw }.
+// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw, createFinish }.
 // The room then has no camera, labels, taps or frame loop of its own, and gives `explorerTools` as well.
 export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = () => {}, onLost = () => {}, explorer = null }) {
   const THREE = await import(THREE_URL);
   let level = LEVELS.medium;
   if (Object.hasOwn(LEVELS, quality)) {
     level = LEVELS[quality];
+  }
+  // Explore finishes every picture itself, on low too.
+  if (explorer !== null) {
+    level = { ...level, hasPost: true };
   }
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y";
@@ -393,8 +397,21 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   /* -- Drawing -- */
 
   let post = null;
-  if (level.hasPost) {
+  if (explorer !== null) {
+    post = finishForExplorer();
+  } else if (level.hasPost) {
     post = makePost();
+  }
+
+  // The finishing touches of Explore (js/explore/finish.js), in the shape of makePost().
+  function finishForExplorer() {
+    const finish = keep(explorer.createFinish(THREE, renderer, { exposure: 1 }));
+    return {
+      resize: finish.setSize,
+      draw() {
+        finish.render(scene, camera);
+      },
+    };
   }
 
   function makePost() {

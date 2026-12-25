@@ -9,8 +9,9 @@ import { EXPLORE_MAPS } from "../../main-site/js/explore/places.js";
 import { PLACES } from "../../main-site/js/play/solve-the-riddle-scene-places.js";
 
 const PLAY = new URL("../../main-site/js/play/", import.meta.url);
-const ROOM_MAPS = EXPLORE_MAPS.filter(({ kind }) => {
-  return kind === "room";
+// The rooms of the games. The secret place has no game (secret.mjs tests it).
+const ROOM_MAPS = EXPLORE_MAPS.filter(({ kind, hasOwnScene }) => {
+  return kind === "room" && hasOwnScene !== true;
 });
 // Below this the eye of an orb would be in the floor, metres.
 const LEAST_CLEARANCE = 0.3;

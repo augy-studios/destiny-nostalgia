@@ -122,7 +122,8 @@ export async function buildOutside({ THREE, scene, camera, renderer, quality }) 
   const lab = labOf(scene);
   const shared = sharedOf(lab.upstairs[0]);
   const grain = await createGrain(THREE, quality, rest);
-  const shades = createShades(THREE, quality !== "low", grain);
+  // The picture is finished afterwards at every quality (../finish.js).
+  const shades = createShades(THREE, true, grain);
   const { uniforms } = shades;
   // What throws shadows, on the land and on the building alike.
   const blocks = [];

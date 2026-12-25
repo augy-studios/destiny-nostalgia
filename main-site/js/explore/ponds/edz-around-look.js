@@ -57,7 +57,7 @@ export const LOOK = {
   ledge: { surface: SURFACE.concrete, tile: 3, colour: [0.66, 0.63, 0.57] },
   coping: { surface: SURFACE.metal, tile: 3, colour: [1.72, 1.06, 0.74] },
   statue: { surface: SURFACE.concrete, tile: 2.4, colour: [0.58, 0.68, 0.64] },
-  asphalt: { surface: SURFACE.roofing, tile: 4.4, colour: [0.86, 0.86, 1.18] },
+  asphalt: { surface: SURFACE.concrete, tile: 4.4, colour: [0.36, 0.34, 0.34] },
   pot: { surface: SURFACE.concrete, tile: 1.4, colour: [1.3, 0.6, 0.38] },
   dark: { surface: SURFACE.concrete, tile: 6, colour: [0.045, 0.047, 0.055] },
   gloom: { surface: SURFACE.concrete, tile: 5, colour: [0.15, 0.15, 0.17] },
@@ -325,7 +325,7 @@ function pane(pen, left, top, width, height, random, kind) {
     }
   }
   const bar = width * 0.055;
-  pen.fillStyle = ink([164, 150, 128], 0.62 + random() * 0.3);
+  pen.fillStyle = ink([126, 114, 98], 0.5 + random() * 0.35);
   pen.fillRect(left, top, bar, height);
   pen.fillRect(left + width - bar, top, bar, height);
   pen.fillRect(left, top, width, bar);
@@ -390,6 +390,20 @@ function paintWindow(pen, area, random, kind, bareness, isArched) {
   }
   surround(pen, area, opening, random, isArched);
   pane(pen, area.left + opening[0] * area.width, area.top + (1 - opening[3]) * area.height, (opening[2] - opening[0]) * area.width, (opening[3] - opening[1]) * area.height, random, kind);
+  if (kind === "broken") {
+    // The fire that took the glass went up the wall over it.
+    const middle = area.left + ((opening[0] + opening[2]) / 2) * area.width;
+    const top = area.top + (1 - opening[3]) * area.height;
+    for (let tongue = 0; tongue < 9; tongue += 1) {
+      const across = middle + (random() - 0.5) * area.width * 0.34;
+      const reach = area.height * (0.1 + random() * 0.14);
+      const fade = pen.createRadialGradient(across, top, 0, across, top, reach);
+      fade.addColorStop(0, "rgba(14, 12, 11, 0.5)");
+      fade.addColorStop(1, "rgba(14, 12, 11, 0)");
+      pen.fillStyle = fade;
+      pen.fillRect(across - reach, top - reach, reach * 2, reach);
+    }
+  }
 }
 
 // Blocks of cut stone with deep joints, for ground floors.
@@ -538,7 +552,7 @@ function paintFronts(pen, size, random) {
     paint(area);
     pen.restore();
   }
-  const windows = [["sash", "sash", 0.04, false], ["curtain", "curtain", 0.13, false], ["broken", "broken", 0.3, false], ["boarded", "boarded", 0.14, false], ["arched", "sash", 0.08, true], ["archedBroken", "broken", 0.36, true], ["flaked", "broken", 0.95, false]];
+  const windows = [["sash", "sash", 0.04, false], ["curtain", "curtain", 0.13, false], ["broken", "broken", 0.5, false], ["boarded", "boarded", 0.14, false], ["arched", "sash", 0.08, true], ["archedBroken", "broken", 0.36, true], ["flaked", "broken", 0.95, false]];
   for (const row of windows) {
     inside(row[0], function paint(area) {
       paintWindow(pen, area, random, row[1], row[2], row[3]);
@@ -779,11 +793,115 @@ export async function paintSurfaces(THREE, quality, random, breathe) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Age                                                                  */
+/* ------------------------------------------------------------------ */
+
+// What a hundred years left on everything a builder makes, laid over the
+// pictures by where a place is in the world, so that no two walls are alike:
+// soot and ivy on the fronts, moss on whatever looks up, and dust, leaves,
+// cracks and what is left of the asphalt on the cobbles. AGE_PLAIN (low) keeps
+// the big patches and leaves out what is finer than a hand.
+const AGE_HEAD = `
+  varying vec3 agePlace;
+  varying vec3 ageFacing;
+  float ageHash(vec2 place) {
+    vec3 mixed = fract(vec3(place.xyx) * 0.1031);
+    mixed += dot(mixed, mixed.yzx + 33.33);
+    return fract((mixed.x + mixed.y) * mixed.z);
+  }
+  float ageNoise(vec2 place) {
+    vec2 cell = floor(place);
+    vec2 blend = fract(place);
+    blend = blend * blend * (3.0 - 2.0 * blend);
+    return mix(mix(ageHash(cell), ageHash(cell + vec2(1.0, 0.0)), blend.x), mix(ageHash(cell + vec2(0.0, 1.0)), ageHash(cell + vec2(1.0, 1.0)), blend.x), blend.y);
+  }
+  float ageCloud(vec2 place) {
+    #ifdef AGE_PLAIN
+      return ageNoise(place) * 0.7 + ageNoise(place * 2.7 + 5.0) * 0.3;
+    #else
+      return ageNoise(place) * 0.55 + ageNoise(place * 2.3 + 5.0) * 0.28 + ageNoise(place * 5.1 + 11.0) * 0.17;
+    #endif
+  }
+  // The cobbles of streets and squares, seen from above.
+  vec3 agePaving(vec3 paint, vec2 place, float nearShare) {
+    float stone = smoothstep(0.1, 0.3, dot(paint, vec3(0.33)));
+    float grain = ageNoise(place * 9.0);
+    vec3 worn = mix(vec3(dot(paint, vec3(0.33))) * vec3(1.14, 0.98, 0.76), paint, 0.3) * 0.94;
+    float moss = smoothstep(0.46, 0.7, ageCloud(place * 0.21 + 20.0));
+    worn = mix(worn, vec3(0.05, 0.062, 0.018) * (0.6 + 0.9 * grain), moss * mix(0.95, 0.3, stone));
+    float dust = smoothstep(0.42, 0.72, ageCloud(place * 0.13 + 3.0));
+    worn = mix(worn, vec3(0.16, 0.118, 0.08) * (0.7 + 0.5 * grain), dust * 0.8);
+    // The asphalt that once lay on top, broken off in ragged sheets.
+    float sheet = ageNoise(place * 0.13 + 61.0) + (ageNoise(place * 0.9) - 0.5) * 0.34 + (ageNoise(place * 3.4) - 0.5) * 0.12;
+    float hasSheet = smoothstep(0.62, 0.635, sheet);
+    float rim = hasSheet * (1.0 - smoothstep(0.635, 0.66, sheet));
+    vec3 asphalt = vec3(0.075, 0.068, 0.064) * (0.72 + 0.56 * ageNoise(place * 2.6 + 7.0)) * (0.8 + 0.4 * grain);
+    asphalt = mix(asphalt, vec3(0.14, 0.105, 0.07), dust * 0.4);
+    worn = mix(worn, asphalt * (1.0 + 0.7 * rim), hasSheet);
+    worn *= 1.0 - 0.55 * smoothstep(0.585, 0.62, sheet) * (1.0 - hasSheet);
+    #ifndef AGE_PLAIN
+      // Cracks in the asphalt, where frost has got in.
+      vec2 bent = place + 0.5 * vec2(ageNoise(place * 2.1), ageNoise(place * 2.1 + 9.0));
+      float split = min(abs(ageNoise(bent * 0.9) - 0.5), abs(ageNoise(bent * 1.5 + 17.0) - 0.5) + 0.01);
+      worn *= 1.0 - 0.7 * nearShare * hasSheet * (1.0 - smoothstep(0.01, 0.035, split));
+      // Fallen leaves, blown together in some corners.
+      vec2 leafCell = floor(place * 4.2);
+      float chance = ageHash(leafCell + 3.0);
+      float heap = smoothstep(0.42, 0.72, ageCloud(place * 0.27 + 44.0));
+      if (chance < 0.05 + heap * 0.5) {
+        float turn = chance * 90.0;
+        vec2 spot = fract(place * 4.2) - 0.5 + 0.24 * vec2(cos(turn * 3.0), sin(turn * 2.0));
+        spot = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * spot;
+        float leaf = 1.0 - smoothstep(0.13, 0.17, length(spot * vec2(1.0, 1.8)));
+        worn = mix(worn, mix(vec3(0.3, 0.12, 0.03), vec3(0.13, 0.07, 0.03), fract(chance * 37.0)), leaf * nearShare);
+      }
+    #endif
+    return worn;
+  }
+  // Fronts and bare brick: soot in tongues, and ivy that hangs and climbs.
+  vec3 ageWall(vec3 paint, vec2 place, float nearShare) {
+    float soot = smoothstep(0.5, 0.74, ageCloud(place * vec2(0.17, 0.065) + 40.0));
+    vec3 worn = paint * mix(vec3(1.05, 0.99, 0.9), vec3(0.24, 0.24, 0.26), soot * 0.8);
+    float damp = smoothstep(0.5, 0.75, ageCloud(place * vec2(0.4, 0.09) + 90.0));
+    worn *= mix(vec3(1.0), vec3(0.6, 0.64, 0.5), damp * 0.7);
+    float leaves = mix(0.5, ageNoise(place * 8.0) * 0.6 + ageNoise(place * 19.0) * 0.4, nearShare);
+    float climb = ageCloud(place * vec2(0.13, 0.05) + 7.0) + (ageNoise(place * vec2(1.1, 0.5)) - 0.5) * 0.13 + (leaves - 0.5) * 0.09;
+    // It leaves the panes of the windows open longest.
+    float glass = 1.0 - smoothstep(0.012, 0.05, dot(paint, vec3(0.33)));
+    float ivy = smoothstep(0.6, 0.62, climb - glass * 0.09);
+    worn *= 1.0 - 0.5 * smoothstep(0.575, 0.6, climb) * (1.0 - ivy);
+    vec3 green = mix(vec3(0.02, 0.032, 0.01), vec3(0.15, 0.18, 0.05), leaves * leaves * 1.5) * (0.7 + 0.6 * ageNoise(place * 0.6 + 30.0));
+    return mix(worn, green, ivy);
+  }
+  // Roofs, ledges and tops: moss where rain stays.
+  vec3 ageTop(vec3 paint, vec2 place, float upward, float isGrown, float nearShare) {
+    float grain = mix(0.5, ageNoise(place * 7.0), nearShare);
+    float moss = smoothstep(0.5, 0.66, ageCloud(place * 0.19 + 13.0) + 0.1 * isGrown + (grain - 0.5) * 0.1) * smoothstep(0.3, 0.7, upward);
+    vec3 worn = paint * mix(1.0, 0.55, smoothstep(0.52, 0.75, ageCloud(place * 0.31 + 70.0)));
+    return mix(worn, mix(vec3(0.04, 0.045, 0.016), vec3(0.14, 0.135, 0.05), grain), moss * mix(0.62, 0.88, isGrown));
+  }
+`;
+const AGE_BODY = `
+  vec3 ageNormal = normalize(ageFacing);
+  // Fine marks go once they are smaller than a dot of the picture.
+  float ageNear = 1.0 - smoothstep(0.03, 0.12, max(length(dFdx(agePlace)), length(dFdy(agePlace))));
+  if (abs(surfacePlace.z - 4.0) < 0.5) {
+    surfaceColour = agePaving(surfaceColour, agePlace.xz, ageNear);
+  } else if (abs(ageNormal.y) > 0.3) {
+    surfaceColour = ageTop(surfaceColour, agePlace.xz, abs(ageNormal.y), step(2.5, surfacePlace.z), ageNear);
+  } else if (surfacePlace.z < 0.5 || surfacePlace.z > 4.5) {
+    surfaceColour = ageWall(surfaceColour, vec2(dot(agePlace.xz, vec2(-ageNormal.z, ageNormal.x)), agePlace.y), ageNear);
+  }
+`;
+
+/* ------------------------------------------------------------------ */
 /* Materials                                                            */
 /* ------------------------------------------------------------------ */
 
 // Thins the haze over a material the way the game does: near houses keep their
-// colours, far ones go blue but never vanish. `rain` is a uniform, 0 to 1.
+// colours, far ones go blue but never vanish. Mist lies in the low places far
+// off and where the falls come down, and toward the sun the haze is warm.
+// `rain` is a uniform, 0 to 1.
 export function addAir(material, rain, name) {
   const earlier = material.onBeforeCompile;
   material.onBeforeCompile = function addAirShader(shader, renderer) {
@@ -792,8 +910,17 @@ export function addAir(material, rain, name) {
     shader.fragmentShader = "uniform float airRain;\n" + shader.fragmentShader.replace("#include <fog_fragment>", [
       "#ifdef USE_FOG",
       "  float airAmount = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);",
-      "  float airMost = mix(0.07, 0.44, smoothstep(50.0, 360.0, vFogDepth)) + 0.24 * airRain;",
-      "  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, min(airAmount, airMost));",
+      "  float airMost = mix(0.05, 0.42, smoothstep(70.0, 400.0, vFogDepth)) + 0.24 * airRain;",
+      "  // Where this place is, from the eye.",
+      "  vec3 airWay = (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;",
+      "  vec3 airPlace = cameraPosition + airWay;",
+      "  float airLow = (1.0 - smoothstep(4.0, 30.0, airPlace.y)) * smoothstep(170.0, 420.0, vFogDepth) * 0.34;",
+      "  vec3 airFalls = (airPlace - vec3(186.0, 7.0, -24.0)) / vec3(26.0, 13.0, 38.0);",
+      "  airLow += 0.4 * exp(-dot(airFalls, airFalls)) * smoothstep(12.0, 60.0, vFogDepth);",
+      "  float airWarm = pow(max(0.0, dot(normalize(airWay), vec3(0.79, 0.35, 0.5))), 3.0) * (1.0 - airRain);",
+      "  vec3 airColour = fogColor * mix(vec3(0.96, 1.0, 1.05), vec3(1.16, 1.03, 0.85), airWarm);",
+      "  float airGlow = 0.3 * airWarm * smoothstep(15.0, 110.0, vFogDepth);",
+      "  gl_FragColor.rgb = mix(gl_FragColor.rgb, airColour, clamp(min(airAmount, airMost) + airLow + airGlow, 0.0, 0.8));",
       "#endif",
     ].join("\n"));
   };
@@ -814,8 +941,11 @@ export function makeTownMaterial(THREE, { surfaces, quality, wetness }) {
     material = new THREE.MeshLambertMaterial(options);
   }
   material.userData.surfaces = surfaces;
+  if (quality === "low") {
+    material.defines = Object.assign({ AGE_PLAIN: "" }, material.defines);
+  }
   material.onBeforeCompile = function addSurfaces(shader) {
-    const heads = ["varying vec3 surfacePlace;", "uniform float surfaceWetness;"];
+    const heads = [AGE_HEAD, "varying vec3 surfacePlace;", "uniform float surfaceWetness;"];
     // The slopes are worked out before the choice, or the wrong size of
     // picture would be read along the joints.
     const body = ["vec2 slopeX = dFdx(surfacePlace.xy);", "vec2 slopeY = dFdy(surfacePlace.xy);", "vec3 surfaceColour = vec3(1.0);"];
@@ -824,10 +954,11 @@ export function makeTownMaterial(THREE, { surfaces, quality, wetness }) {
       heads.push("uniform sampler2D surfaceMap" + index + ";");
       body.push("if (abs(surfacePlace.z - " + index + ".0) < 0.5) { surfaceColour = textureGrad(surfaceMap" + index + ", surfacePlace.xy, slopeX, slopeY).rgb; }");
     }
+    body.push(AGE_BODY);
     body.push("diffuseColor.rgb *= surfaceColour * (1.0 - 0.3 * surfaceWetness);");
     shader.uniforms.surfaceWetness = wetness;
-    shader.vertexShader = "attribute vec3 surface;\nvarying vec3 surfacePlace;\n" + shader.vertexShader
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nsurfacePlace = surface;");
+    shader.vertexShader = "attribute vec3 surface;\nvarying vec3 surfacePlace;\nvarying vec3 agePlace;\nvarying vec3 ageFacing;\n" + shader.vertexShader
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nsurfacePlace = surface;\nagePlace = position;\nageFacing = normal;");
     shader.fragmentShader = heads.join("\n") + "\n" + shader.fragmentShader.replace("#include <map_fragment>", body.join("\n"));
   };
   return addAir(material, wetness, "town-" + quality);
