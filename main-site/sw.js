@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v167";
+const VERSION = "destinycorridors-v168";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -887,6 +887,15 @@ const PRECACHE = [
   "/js/explore/rooms/reestablish-power-spire.js",
   "/js/explore/rooms/reestablish-power-townside.js",
   "/js/explore/rooms/reestablish-power.js",
+  "/js/explore/rooms/shuro-chi-look.js",
+  "/js/explore/rooms/shuro-chi-paint.js",
+  "/js/explore/rooms/shuro-chi-plan.js",
+  "/js/explore/rooms/shuro-chi-rocks.js",
+  "/js/explore/rooms/shuro-chi-shapes.js",
+  "/js/explore/rooms/shuro-chi-things.js",
+  "/js/explore/rooms/shuro-chi-tower.js",
+  "/js/explore/rooms/shuro-chi-trees.js",
+  "/js/explore/rooms/shuro-chi.js",
   "/js/explore/rooms/solve-the-riddle-beyond.js",
   "/js/explore/rooms/solve-the-riddle-flooded-plan.js",
   "/js/explore/rooms/solve-the-riddle-flooded.js",
@@ -1059,6 +1068,7 @@ const PRECACHE = [
   "/images/explore/sunken-lair.webp",
   "/images/explore/the-chambers.webp",
   "/images/explore/the-farm.webp",
+  "/images/explore/the-first-spire.webp",
   "/images/explore/the-landing.webp",
   "/images/explore/throne-world.webp",
   "/images/explore/valley-eternity.webp",

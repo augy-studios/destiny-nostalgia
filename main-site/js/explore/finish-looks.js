@@ -166,6 +166,11 @@ export const FINISH_LOOKS = {
     lamps: [{ at: [0, 20, 90], reach: 46 }], lampStrength: 0.14, lampColour: "#d6ecd0",
     saturation: 1.08, contrast: 1.04, vignette: 0.34, lightTone: [1.02, 1.01, 0.96], depth: 0.14,
   },
+  // Low golden light on pale stone and blue marble, with teal haze behind it.
+  "the-first-spire": {
+    glowStrength: 0.8, glowFrom: 0.9, sun: [-0.887, 0.433, 0.165], shaftStrength: 0.2, shaftColour: "#fff0c4", shaftFrom: 0.85, shaftTo: 1.4,
+    shadowTint: [0, 0.002, 0.004], saturation: 1, contrast: 1.16, vignette: 0.42, lightTone: [1.04, 1, 0.92], sharpness: 0.35, depth: 0.16,
+  },
   // Lamps, water and a galaxy that shine softly into deep violet darkness.
   "galaxy-pools": {
     glowStrength: 1.1, glowFrom: 0.62, shadowTint: [0.001, 0, 0.003], saturation: 1.08, contrast: 1.03, vignette: 0.34, burn: 0.5, sharpness: 0.3,
