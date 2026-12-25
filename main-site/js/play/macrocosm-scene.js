@@ -169,7 +169,9 @@ function createTags(layer) {
   return tags;
 }
 
-export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = null }) {
+// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw, createFinish }.
+// The room then has no camera, tags, taps or frame loop of its own, and gives `explorerTools` as well.
+export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = null, explorer = null }) {
   if (!canUseWebGl2()) {
     return emptyRoom();
   }
@@ -191,7 +193,10 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   // Darker towards the edges, as the real hall is.
   const shadeFrame = document.createElement("div");
   shadeFrame.style.cssText = "position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 80% at 50% 46%, transparent 55%, rgba(1, 8, 12, .5) 100%)";
-  wrapper.append(canvas, shadeFrame, tagLayer);
+  wrapper.append(canvas);
+  if (explorer === null) {
+    wrapper.append(shadeFrame, tagLayer);
+  }
   host.append(wrapper);
   const tags = createTags(tagLayer);
 
@@ -200,8 +205,16 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     paintDetail = 0.5;
   }
   const sharpness = createSharpness(renderer, resize);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = EXPOSURE;
+  // Explore has finishing touches of its own (js/explore/finish.js), which end in the same film look.
+  let finish = null;
+  if (explorer === null) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = EXPOSURE;
+  } else {
+    // Counted over all the passes of a frame, not only the last.
+    renderer.info.autoReset = false;
+    finish = explorer.createFinish(THREE, renderer, { exposure: EXPOSURE });
+  }
   if (quality !== "low") {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -909,7 +922,11 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     }
     place3d.setMood(shown.mood);
     place3d.update(seconds);
-    updateCamera(view, delta, seconds);
+    if (explorer === null) {
+      updateCamera(view, delta, seconds);
+    } else {
+      explorer.beforeDraw({ seconds, delta });
+    }
     updateAligned(view, delta);
     updateWipe(view, delta);
     updatePlanets(view, delta, seconds, now);
@@ -919,6 +936,11 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     lights.update(seconds);
     lights.updateSparks(seconds, delta, isReduced);
     camera.updateMatrixWorld();
+    if (finish !== null) {
+      renderer.info.reset();
+      finish.render(scene, camera);
+      return;
+    }
     updateTags(view, now);
     renderer.render(scene, camera);
   }
@@ -938,7 +960,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
 
   // Keeps the loop going, but not while the page is hidden or motion is reduced.
   function askForFrame() {
-    if (frameRequest === null && !isDestroyed && !isReduced && !document.hidden) {
+    if (explorer === null && frameRequest === null && !isDestroyed && !isReduced && !document.hidden) {
       frameRequest = requestAnimationFrame(frame);
     }
   }
@@ -948,6 +970,9 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   // With reduced motion: draws a few pictures over half a second, so that things fade, then stops.
   function drawStill(stepsLeft) {
     clearTimeout(settleTimer);
+    if (explorer !== null) {
+      return;
+    }
     draw(0.09);
     if (stepsLeft > 0 && !isDestroyed && isReduced) {
       settleTimer = setTimeout(() => {
@@ -1079,6 +1104,9 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     width = Math.max(1, wrapper.clientWidth);
     height = Math.max(1, wrapper.clientHeight);
     renderer.setSize(width, height, false);
+    if (finish !== null) {
+      finish.setSize(renderer.domElement.width, renderer.domElement.height);
+    }
     for (const { element } of tags) {
       element.style.fontSize = "12px";
       element.style.padding = "1px 7px";
@@ -1092,8 +1120,12 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     }
   }
 
-  canvas.addEventListener("click", onClick);
-  canvas.addEventListener("pointermove", onPointerMove);
+  if (explorer === null) {
+    canvas.addEventListener("click", onClick);
+    canvas.addEventListener("pointermove", onPointerMove);
+  } else {
+    explorer.onReady({ THREE, scene, camera, renderer });
+  }
   canvas.addEventListener("webglcontextlost", onContextLost);
   canvas.addEventListener("webglcontextrestored", onContextRestored);
   document.addEventListener("visibilitychange", onVisibilityChange);
@@ -1125,12 +1157,15 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       }
     });
     painter.dispose();
+    if (finish !== null) {
+      finish.dispose();
+    }
     renderer.dispose();
     renderer.forceContextLoss();
     wrapper.remove();
   }
 
-  return {
+  const room = {
     update(view, time) {
       const previous = shown.view;
       shown.gameTime = time;
@@ -1176,4 +1211,19 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
     },
   };
+  if (explorer !== null) {
+    // What Explore needs besides the camera, and what its own parts of the hall are made with.
+    room.explorerTools = {
+      uniforms: place3d.uniforms,
+      textures,
+      drawNow(delta) {
+        draw(delta);
+      },
+      setPixelRatio(ratio) {
+        renderer.setPixelRatio(ratio);
+        resize();
+      },
+    };
+  }
+  return room;
 }

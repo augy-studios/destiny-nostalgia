@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { FINISH_LOOKS, finishLookFor } from "../../main-site/js/explore/finish-looks.js";
 import { EXPLORE_MAPS } from "../../main-site/js/explore/places.js";
+import { WORD_CHANGES } from "../../main-site/js/explore/rooms/macrocosm-look.js";
 import { forgetLevel, isGlowTooMuch, rememberLevel, startingGlow } from "../../main-site/js/explore/slow-device.js";
 
 const EXPLORE = new URL("../../main-site/js/explore/", import.meta.url);
@@ -65,6 +66,13 @@ export function testEveryQualityIsFinished() {
 export function testTheGamesKeepTheirOwn() {
   for (const game of ["iatros", "the-vault", "solve-the-riddle", "reestablish-power"]) {
     assert.match(read(PLAY, `${game}-scene.js`), /if \(explorer === null\) \{\s+glow = createGlow\(THREE, renderer, \{ quality, exposure: [A-Z0-9]+ \}\);\s+\} else \{\s+glow = explorer\.createFinish\(/, game);
+  }
+  // Macrocosm has no glow of its own, only the film look.
+  assert.match(read(PLAY, "macrocosm-scene.js"), /if \(explorer === null\) \{\s+renderer\.toneMapping = THREE\.ACESFilmicToneMapping;[^}]+\} else \{[^}]+finish = explorer\.createFinish\(/);
+  // Explore swaps some lines of its shaders. If the game writes one differently, so must macrocosm-look.js.
+  const shaders = ["planets", "room", "growths"].map((part) => { return read(PLAY, `macrocosm-scene-${part}.js`); }).join("\n");
+  for (const { from } of WORD_CHANGES) {
+    assert.ok(shaders.includes(from), from);
   }
   assert.match(read(PLAY, "crypt-security-scene.js"), /if \(explorer !== null\) \{\s+post = finishForExplorer\(\);\s+\} else if \(level\.hasPost\) \{\s+post = makePost\(\);/);
 }

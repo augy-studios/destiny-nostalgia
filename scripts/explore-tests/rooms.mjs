@@ -16,9 +16,9 @@ const ROOM_MAPS = EXPLORE_MAPS.filter(({ kind, hasOwnScene }) => {
 // Below this the eye of an orb would be in the floor, metres.
 const LEAST_CLEARANCE = 0.3;
 
-// Runs `check(map, room)` for each of the five.
+// Runs `check(map, room)` for each of them.
 async function forEachRoom(check) {
-  assert.equal(ROOM_MAPS.length, 5);
+  assert.ok(ROOM_MAPS.length >= 5, "the rooms are found");
   for (const map of ROOM_MAPS) {
     const { room } = await import(`../../main-site/js/explore/rooms/${map.sceneId}.js`);
     await check(map, room);

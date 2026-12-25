@@ -154,6 +154,12 @@ export const FINISH_LOOKS = {
     lamps: [{ at: [14, 60, -50], reach: 120 }], lampStrength: 0.22, lampColour: "#a9cdff",
     saturation: 1.04, contrast: 1.05, vignette: 0.44, darkTone: [0.98, 0.98, 1], lightTone: [0.98, 1.02, 1], depth: 0.16,
   },
+  // Teal haze round one shaft of light, near black stone and planets that shine.
+  macrocosm: {
+    glowStrength: 0.8, glowFrom: 0.8, sun: [0.12, 0.62, -0.775], shaftStrength: 0.1, shaftColour: "#cfeef4", shaftFrom: 0.55, shaftTo: 1.1,
+    lamps: [{ at: [1, 30, -29], reach: 80 }], lampStrength: 0.2, lampColour: "#a9e2ee",
+    saturation: 1.04, contrast: 1, vignette: 0.42, darkTone: [0.97, 1, 1.02], lightTone: [1, 1.01, 1], depth: 0.16,
+  },
   // One golden globe that burns out to white, and olive shadows round it.
   "hall-of-two-souls": {
     glowStrength: 1.3, glowFrom: 0.85, sun: [-0.865, 0.45, 0.222], shaftStrength: 0.08, shaftColour: "#fff2cc",

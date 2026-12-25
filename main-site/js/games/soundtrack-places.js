@@ -559,7 +559,8 @@ export function placeSlug(place) {
 // and Mars, for the map there that borrows its music.
 export const POND_PLACES = ["EDZ", "Nessus", "Throne World", "Black Garden", "Dreaming City", "Titan", "Europa", "Cosmodrome", "Venus",
   "Garden of Salvation", "Prophecy", "Eternity", "Kepler", "Last City", "Mercury", "Farm", "Neomuna", "Pale Heart",
-  "Spire of the Watcher", "Deep Stone Crypt", "The Desert Perpetual", "Last Wish", "Sundered Doctrine", "Mars"];
+  "Spire of the Watcher", "Deep Stone Crypt", "The Desert Perpetual", "Last Wish", "Sundered Doctrine", "Mars",
+  "King's Fall", "Dreadnaught", "Root of Nightmares"];
 
 // Where else to find music for the pond of a raid, a dungeon or a social space while
 // none of its own is uploaded: the destination it is in. Prophecy's soundtrack isn't sold
@@ -574,6 +575,9 @@ const NEARBY_PLACES = {
   "The Desert Perpetual": ["Kepler"],
   "Last Wish": ["Dreaming City"],
   "Sundered Doctrine": ["Throne World"],
+  "King's Fall": ["Dreadnaught"],
+  // Its own ship has no music apart from the raid, so it is that of the same story.
+  "Root of Nightmares": ["Neomuna"],
 };
 
 // The slugs of those places, by the first place's slug. An empty list for a place that

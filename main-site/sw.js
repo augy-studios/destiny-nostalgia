@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v169";
+const VERSION = "destinycorridors-v170";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -875,6 +875,17 @@ const PRECACHE = [
   "/js/explore/rooms/iatros-sky.js",
   "/js/explore/rooms/iatros-west.js",
   "/js/explore/rooms/iatros.js",
+  "/js/explore/rooms/macrocosm-below.js",
+  "/js/explore/rooms/macrocosm-gate.js",
+  "/js/explore/rooms/macrocosm-growths.js",
+  "/js/explore/rooms/macrocosm-haze.js",
+  "/js/explore/rooms/macrocosm-kit.js",
+  "/js/explore/rooms/macrocosm-look.js",
+  "/js/explore/rooms/macrocosm-outside.js",
+  "/js/explore/rooms/macrocosm-plan.js",
+  "/js/explore/rooms/macrocosm-relief.js",
+  "/js/explore/rooms/macrocosm-walls.js",
+  "/js/explore/rooms/macrocosm.js",
   "/js/explore/rooms/reestablish-power-around.js",
   "/js/explore/rooms/reestablish-power-boulders.js",
   "/js/explore/rooms/reestablish-power-build.js",
@@ -1056,6 +1067,7 @@ const PRECACHE = [
   "/images/explore/gardens-of-esila.webp",
   "/images/explore/hall-of-two-souls.webp",
   "/images/explore/ishtar-chronoscopic-analysis.webp",
+  "/images/explore/macrocosm.webp",
   "/images/explore/midtown.webp",
   "/images/explore/mothyards.webp",
   "/images/explore/neomuna-pouka-pond.webp",

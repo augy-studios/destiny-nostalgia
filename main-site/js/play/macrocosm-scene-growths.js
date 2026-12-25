@@ -18,7 +18,7 @@ const SWEEP = 5;
 
 // Collects smooth models with a "look" for each corner: how far across the piece it is, how
 // far along, and its number (a whole part for what it's made of, the rest for variety).
-function createStore() {
+export function createStore() {
   return { positions: [], looks: [], faces: [] };
 }
 
@@ -44,7 +44,7 @@ function addRings(store, rings, material, seed) {
 // One petal or blade: a thick curved sheet along a line of points. `facing` is where its
 // broad side looks; width(share) and cup(share) give its half width and how deeply it is
 // hollowed; `thick` is how thick it is in the middle, and `ruffle` how much its rim waves.
-function addPetal(THREE, store, { points, facing, width, cup, thick, ruffle = 0, twist = 0, material = PEARL, seed, parts, across }) {
+export function addPetal(THREE, store, { points, facing, width, cup, thick, ruffle = 0, twist = 0, material = PEARL, seed, parts, across }) {
   const curve = new THREE.CatmullRomCurve3(points.map((point) => { return new THREE.Vector3(...point); }));
   const side = new THREE.Vector3();
   const upward = new THREE.Vector3();
@@ -85,14 +85,14 @@ function addPetal(THREE, store, { points, facing, width, cup, thick, ruffle = 0,
 }
 
 // Widths that start narrow, swell and come to a point.
-function leafWidth(wide, tip = 0.02) {
+export function leafWidth(wide, tip = 0.02) {
   return (share) => {
     return wide * Math.max(tip, Math.pow(Math.sin(Math.PI * Math.min(1, share * 0.93 + 0.07)), 0.62));
   };
 }
 
 // The same, but with an uneven outline, as if pieces had torn away from the edge.
-function tornWidth(wide, seed) {
+export function tornWidth(wide, seed) {
   const leaf = leafWidth(wide);
   return (share) => {
     const broad = tilingNoise(share * 5 + seed * 7.3, seed * 2.1, 64);
