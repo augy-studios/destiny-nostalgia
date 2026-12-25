@@ -3,6 +3,7 @@
 // and in one light picture for the ground. The shaders here draw that, plus the few lamps that
 // change, glowing parts, shine, and haze that is cyan over the light room and brown over the dark.
 
+import { CORNER_NOISE_GLSL } from "../fishing/corner-noise.js";
 import { clamp } from "./crypt-security-scene-paint.js";
 
 export const SLOT_COUNT = 54;
@@ -174,10 +175,7 @@ const SHARED = `
   uniform vec3 fogDark;
   uniform vec2 fogAmount;
   float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-  float noise(vec2 p) {
-    vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-  }
+${CORNER_NOISE_GLSL}
   // Haze between the eye and a place: how much there is (a), and its colour. The part of the way
   // on the light side is cyan and thick, the part on the dark side thin and brown.
   vec4 hazeTo(vec3 place) {

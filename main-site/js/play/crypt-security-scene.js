@@ -7,6 +7,7 @@
 // lookAt, noteShot, setMotionReduced, resize, destroy, isWebGl, drawn }. onLost() is
 // called when the browser has taken the picture away and not given it back in time.
 
+import { makeCornerNumbers } from "../fishing/corner-noise.js";
 import {
   BLUR_FRAGMENT, BRIGHT_FRAGMENT, FINISH_FRAGMENT, FIRE_FRAGMENT, HALO_FRAGMENT, HALO_VERTEX, LIVE_LAMPS, makeLighting, paintGroundLight,
   SCREEN_VERTEX, SLOT_COUNT, SPARK_FRAGMENT, SURFACE_FRAGMENT, SURFACE_VERTEX,
@@ -193,6 +194,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     fogLight: { value: new THREE.Vector3() },
     fogDark: { value: new THREE.Vector3() },
     fogAmount: { value: new THREE.Vector2() },
+    cornerNumbers: { value: keep(makeCornerNumbers(THREE)) },
     liveAt: { value: Array.from({ length: LIVE_LAMPS }, () => { return new THREE.Vector3(0, -50, 0); }) },
     // Four numbers a lamp: its colour and how far it reaches.
     liveColour: { value: new Float32Array(LIVE_LAMPS * 4).fill(1) },

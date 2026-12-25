@@ -15,6 +15,8 @@
 // The dome turns with nothing, so its uniforms are all there is to change:
 // scene-ponds.js sets them from POND_SETTINGS and from the weather.
 
+import { CORNER_NOISE_GLSL, makeCornerNumbers } from "./corner-noise.js";
+
 const SKY_VERTEX = [
   "varying vec3 skyDirection;",
   "void main() {",
@@ -45,19 +47,14 @@ const SKY_FRAGMENT = [
   "uniform float starAmount;",
   "varying vec3 skyDirection;",
   "",
+  "// A number for one place on its own (a star). The clouds use noise().",
   "float hash(vec2 point) {",
   "  point = fract(point * vec2(123.34, 456.21));",
   "  point += dot(point, point + 45.32);",
   "  return fract(point.x * point.y);",
   "}",
   "",
-  "float noise(vec2 point) {",
-  "  vec2 cell = floor(point);",
-  "  vec2 blend = fract(point);",
-  "  blend = blend * blend * (3.0 - 2.0 * blend);",
-  "  return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), blend.x),",
-  "             mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0, 1.0)), blend.x), blend.y);",
-  "}",
+  CORNER_NOISE_GLSL,
   "",
   "float fractalNoise(vec2 point) {",
   "  float total = 0.0;",
@@ -245,6 +242,7 @@ export function makeSky(THREE, settings, quality) {
     flashColour: { value: new THREE.Color(flashColour[0], flashColour[1], flashColour[2]) },
     flashDirection: { value: new THREE.Vector3(0, 0, -1) },
     starAmount: { value: starsFor(settings) },
+    cornerNumbers: { value: makeCornerNumbers(THREE) },
   };
   const defines = skyDefinesFor(quality);
   if (uniforms.starAmount.value > 0) {
@@ -258,6 +256,9 @@ export function makeSky(THREE, settings, quality) {
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
+  });
+  material.addEventListener("dispose", function disposeNumbers() {
+    uniforms.cornerNumbers.value.dispose();
   });
   // Inside the camera's far plane (700 m), with the camera at its middle.
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 32), material);

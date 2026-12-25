@@ -5,6 +5,7 @@
 // the horizon, so that from the sky the pond is a lake in a bowl of mist, and
 // from below there is cloud instead of the thin underside of the ground.
 
+import { CORNER_NOISE_GLSL, makeCornerNumbers } from "../fishing/corner-noise.js";
 import { MIST_RADIUS } from "./limits.js";
 
 // Where the land goes under (ponds/around-kit.js): a square with round corners,
@@ -34,19 +35,7 @@ const ROLL_RINGS = 34;
 const FAR_HAZE_MOST = 0.36;
 
 const NOISE_GLSL = `
-  float hash(vec2 point) {
-    point = fract(point * vec2(123.34, 456.21));
-    point += dot(point, point + 45.32);
-    return fract(point.x * point.y);
-  }
-
-  float noise(vec2 point) {
-    vec2 cell = floor(point);
-    vec2 blend = fract(point);
-    blend = blend * blend * (3.0 - 2.0 * blend);
-    return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), blend.x),
-      mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0, 1.0)), blend.x), blend.y);
-  }
+${CORNER_NOISE_GLSL}
 
   // How high a cloud that rolls stands at a place, 0 to 1.
   float rolling(vec2 point, float time) {
@@ -175,6 +164,7 @@ export function createMistSea(THREE, { map, fog, quality, sea = null }) {
     uGap: { value: new THREE.Color("#57b885") },
     uWhite: { value: new THREE.Color("#ffffff") },
     uCentre: { value: new THREE.Vector2(map.centre[0], map.centre[2]) },
+    cornerNumbers: { value: makeCornerNumbers(THREE) },
   };
   const materials = [];
   let cloudPicture = null;
@@ -348,6 +338,7 @@ export function createMistSea(THREE, { map, fog, quality, sea = null }) {
       for (const material of materials) {
         material.dispose();
       }
+      shared.cornerNumbers.value.dispose();
       if (cloudPicture !== null) {
         cloudPicture.dispose();
       }
