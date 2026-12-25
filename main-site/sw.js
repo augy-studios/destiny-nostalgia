@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v162";
+const VERSION = "destinycorridors-v163";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -741,6 +741,19 @@ const PRECACHE = [
   "/js/explore/ponds/the-farm-around-turbines.js",
   "/js/explore/ponds/the-farm-around-yard.js",
   "/js/explore/ponds/the-farm-around.js",
+  "/js/explore/ponds/the-landing-around-far.js",
+  "/js/explore/ponds/the-landing-around-garden.js",
+  "/js/explore/ponds/the-landing-around-land.js",
+  "/js/explore/ponds/the-landing-around-look.js",
+  "/js/explore/ponds/the-landing-around-paint.js",
+  "/js/explore/ponds/the-landing-around-plan.js",
+  "/js/explore/ponds/the-landing-around-plants.js",
+  "/js/explore/ponds/the-landing-around-shade.js",
+  "/js/explore/ponds/the-landing-around-shapes.js",
+  "/js/explore/ponds/the-landing-around-sky.js",
+  "/js/explore/ponds/the-landing-around-terrace.js",
+  "/js/explore/ponds/the-landing-around-water.js",
+  "/js/explore/ponds/the-landing-around.js",
   "/js/explore/ponds/throne-world-around-far.js",
   "/js/explore/ponds/throne-world-around-look.js",
   "/js/explore/ponds/throne-world-around-mist.js",
@@ -970,6 +983,7 @@ const PRECACHE = [
   "/images/explore/sunken-lair.webp",
   "/images/explore/the-chambers.webp",
   "/images/explore/the-farm.webp",
+  "/images/explore/the-landing.webp",
   "/images/explore/throne-world.webp",
   "/images/explore/valley-eternity.webp",
   "/images/games/explore.webp",

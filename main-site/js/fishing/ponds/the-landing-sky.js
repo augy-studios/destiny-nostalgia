@@ -91,8 +91,8 @@ function bagAt(tile, right, under) {
 }
 
 // The sky a storm brings here: dark clouds that hang down in round bags, pale at their lower
-// rims, with violet light tearing through them in thin threads.
-export function paintStormSky(tile, step, random) {
+// rims.
+export function paintStormSky(tile, step) {
   const picture = openPicture(LEFT, -720, RIGHT, 1250, 0.26);
   const { pen } = picture;
   const soft = paintSoftly(picture, step, (across, down) => {
@@ -111,38 +111,11 @@ export function paintStormSky(tile, step, random) {
     const lump = 0.34 * (below + aside * 0.4) + 0.34 * bulge - 0.17;
     const small = 0.12 * (fineBelow + fineAside * 0.4) + 0.14 * fine - 0.08;
     light += field * (lump + small);
-    let colour = blend([36, 50, 80], [196, 220, 246], Math.min(1, Math.max(0, light)));
-    // The violet light: a torn band that leans across the right of the view.
-    const torn = noiseAt(tile, across * 0.11 + 10, down * 0.08 + 110) * 0.7 + noiseAt(tile, across * 0.3, down * 0.24) * 0.3;
-    const glow = Math.exp(-Math.pow((across - 2090 + (down - 200) * 0.46 + (torn - 0.5) * 420) / 200, 2)) * smoothStep(840, 240, down);
-    colour = blend(colour, [186, 150, 255], 0.6 * glow * (0.3 + torn));
+    const colour = blend([36, 50, 80], [196, 220, 246], Math.min(1, Math.max(0, light)));
     return [colour[0], colour[1], colour[2], 255];
   });
   pen.imageSmoothingEnabled = true;
   pen.drawImage(soft, LEFT, picture.top, soft.width * step, soft.height * step);
-  // Threads of violet and pink that branch as they run down it.
-  pen.lineCap = "round";
-  function addThread(from, turn, long, wide, colour) {
-    const points = [from];
-    let place = from;
-    let way = turn;
-    for (let part = 0; part < 14; part += 1) {
-      way += (random() - 0.5) * 0.9 + (turn - way) * 0.24;
-      place = [place[0] + Math.cos(way) * long / 14, place[1] + Math.sin(way) * long / 14];
-      points.push(place);
-      if (wide > 3.4 && random() < 0.24) {
-        addThread(place, way + (random() - 0.5) * 1.8, long * (0.2 + random() * 0.24), wide * 0.5, colour);
-      }
-    }
-    for (const [share, cover] of [[22, 0.03], [11, 0.05], [5, 0.08], [2, 0.12], [0.7, 0.2]]) {
-      drawLine(pen, points, wide * share, "rgba(" + colour + ", " + cover + ")");
-    }
-  }
-  for (const [across, down, turn, long, wide, colour] of [
-    [2330, -200, 2.0, 640, 7, "137, 127, 195"], [2230, -40, 1.8, 560, 5, "206, 122, 206"], [2010, 90, 1.3, 420, 5, "157, 132, 222"], [2440, 60, 2.3, 460, 4, "137, 127, 195"], [2110, 240, 1.9, 330, 4, "224, 150, 214"], [1800, -160, 1.1, 380, 3, "137, 127, 195"], [3400, -100, 1.7, 700, 6, "137, 127, 195"], [-600, -160, 1.4, 620, 5, "137, 127, 195"],
-  ]) {
-    addThread([across, down], turn, long, wide, colour);
-  }
   return picture;
 }
 

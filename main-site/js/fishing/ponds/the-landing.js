@@ -76,7 +76,7 @@ function addPictures(THREE, context, day, farDay, tile, crags, placeInShot) {
   const step = countFor(quality, 1, 1.4, 2.2);
   const rows = [
     { picture: paintSky(tile, countFor(quality, 6, 8, 12)), depth: SKY_REACH, haze: 0.9, order: -19, isSolid: true },
-    { picture: paintStormSky(tile, countFor(quality, 8, 10, 14), random), depth: SKY_REACH - 6, haze: 0.1, order: -18.5, isStorm: true },
+    { picture: paintStormSky(tile, countFor(quality, 8, 10, 14)), depth: SKY_REACH - 6, haze: 0.1, order: -18.5, isStorm: true },
     { picture: paintTower(random, tile, 0.95 * share, step * 2, share), depth: 210, haze: 0.8, order: 1.05, air: farDay },
     { picture: paintTerraces(random, tile, 1.5 * share, step, share), depth: 64, haze: 0.42, order: 1.1, air: farDay },
     { picture: paintLeftCliff(random, tile, crags, 0.4 * share, step * 3.2, share), depth: 34, haze: 0.2, order: 1.14 },

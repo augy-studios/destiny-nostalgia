@@ -56,6 +56,20 @@ const FALLS = {
     // Nine thin ones side by side on the far wall of the memorial room.
     { foot: [73, 1.3, -7.6], to: [73, 1.3, 25.5], top: 14, strength: 0.32, hall: "memorial" },
   ],
+  "the-landing": [
+    // Over the great wall into the round pool, and the fountain before it.
+    { foot: [-20.5, 2.9, -85.9], top: 16.9, strength: 0.55 },
+    { foot: [-12, 2.3, -65], top: 3.9, strength: 0.14 },
+    // The thin sheet in the low cave.
+    { foot: [3.6, -0.2, 30.1], to: [9.6, -0.2, 30.1], top: 4, strength: 0.2 },
+    // From under the bridge over the rim, down to the lagoon.
+    { foot: [20.2, -42, -64.8], to: [32.2, -42, -52.8], top: -0.2, strength: 0.8 },
+    // Down the cliff across the gorge, and on over the shelf.
+    { foot: [91.6, 5.3, 8], top: 31, strength: 0.7 },
+    { foot: [68, -42, 2], top: 5, strength: 0.55 },
+    // Out of the garden's own cliff.
+    { foot: [44.4, -42, -9], top: -7, strength: 0.4 },
+  ],
 };
 
 // Still water that groundAt() of the map calls land: ellipses at a height (y).
@@ -68,6 +82,11 @@ const POOLS = {
   "sunken-lair": [
     // The dark pool on the mossy shelf.
     { x: 28, z: -178, radiusX: 13, radiusZ: 8.4, height: 15.5 },
+  ],
+  "the-landing": [
+    // The round pool under the great fall, and the one under the cliff.
+    { x: -20.5, z: -85.9, radiusX: 4.4, radiusZ: 4.4, height: 2.9 },
+    { x: 89.6, z: 8, radiusX: 5.2, radiusZ: 5.2, height: 5.3 },
   ],
 };
 

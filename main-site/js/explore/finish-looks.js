@@ -101,6 +101,12 @@ export const FINISH_LOOKS = {
     shadowTint: [0.004, 0.001, 0.008], saturation: 1.06, contrast: 1.08, vignette: 0.34, sharpness: 0.4,
     darkTone: [0.98, 0.95, 1.07], lightTone: [1.02, 1, 0.98], depth: 0.1,
   },
+  // A garden in soft sun with deep blue shade, the storm dark over its shoulder.
+  "the-landing": {
+    glowStrength: 0.42, glowFrom: 0.93, sun: [-0.5003, 0.7205, 0.4803], shaftStrength: 0.06, shaftColour: "#fff0dc", shaftFrom: 0.74, shaftTo: 1.05,
+    shadowTint: [0.001, 0.003, 0.008], saturation: 0.92, contrast: 1.09, vignette: 0.4, sharpness: 0.4,
+    darkTone: [0.95, 0.99, 1.07], lightTone: [1.02, 1, 0.97], depth: 0.16,
+  },
   // Low sun on yellow metal, blue-green shadows, a rust-coloured sky.
   "ishtar-chronoscopic-analysis": {
     glowStrength: 0.55, glowFrom: 1, sun: [-0.6, 0.6, 0.45], shaftStrength: 0.12, shaftColour: "#ffcf96",
