@@ -4,7 +4,8 @@
 //
 // The places were read from the scenes, in metres, so when a fall moves in its
 // js/explore/ponds/<id>-around*.js, it has to move here too. The Miasma, the
-// Sanctified Mind, the Farm and Mothyards have no falls, and nor do the rooms.
+// Sanctified Mind, the Farm, Mothyards, Valley and the Bay of Drowned Wishes have
+// no falls, and nor do the rooms.
 //
 // A fall:
 //   foot      where the water lands, [x, y, z]: the middle of a narrow one, or
@@ -43,6 +44,12 @@ const FALLS = {
     { foot: [25.4, -0.2, -74.6], top: 10, strength: 0.25 },
     { foot: [33.8, -0.2, -79], top: 9.7, strength: 0.28 },
   ],
+  "sunken-lair": [
+    // The tall one from the wall into the pool on the mossy shelf, and where the
+    // pool runs over into the lake.
+    { foot: [31, 15.5, -186], top: 40, strength: 0.55 },
+    { foot: [13.5, -0.2, -155], top: 15.2, strength: 0.4 },
+  ],
   "neomuna-pouka-pond": [
     // The thin sheet out of the wall.
     { foot: [-1, -0.2, -24.7], to: [1, -0.2, -24.7], top: 5, strength: 0.2, hall: "hall" },
@@ -57,6 +64,10 @@ const POOLS = {
     // The green water under the dam, and the lake it holds back.
     { x: 164, z: 12, radiusX: 31, radiusZ: 47, height: 4.6 },
     { x: 243, z: -4, radiusX: 38, radiusZ: 58, height: 28.5 },
+  ],
+  "sunken-lair": [
+    // The dark pool on the mossy shelf.
+    { x: 28, z: -178, radiusX: 13, radiusZ: 8.4, height: 15.5 },
   ],
 };
 

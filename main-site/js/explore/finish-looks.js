@@ -72,6 +72,29 @@ export const FINISH_LOOKS = {
     shadowTint: [0.002, 0.003, 0.006], saturation: 1.12, contrast: 1.12, vignette: 0.3, sharpness: 0.4,
     darkTone: [0.96, 1, 1.05], lightTone: [1.02, 1, 0.97], depth: 0.2,
   },
+  // Clear sun between tall houses: blue shade, lilac haze, glowing signs.
+  midtown: {
+    glowStrength: 0.45, glowFrom: 0.94, sun: [0.6375, 0.5878, 0.498], shaftStrength: 0.08, shaftColour: "#fff0dc", shaftFrom: 0.72, shaftTo: 1.05,
+    shadowTint: [0.002, 0.003, 0.008], saturation: 0.98, contrast: 1.12, vignette: 0.36, sharpness: 0.4,
+    darkTone: [0.95, 0.99, 1.07], lightTone: [1.02, 1, 0.98], depth: 0.2,
+  },
+  // White stone under a dark blue sky: the whites stay clear, the star glows.
+  "valley-eternity": {
+    glowStrength: 0.42, glowFrom: 0.93, shaftStrength: 0.05, shaftColour: "#d6e8f8", shaftFrom: 0.75, shaftTo: 1.05,
+    shadowTint: [0, 0.001, 0.004], saturation: 1.04, contrast: 1.03, vignette: 0.22, sharpness: 0.4,
+    darkTone: [0.98, 1, 1.03], lightTone: [1, 1, 1], depth: 0.1,
+  },
+  // A navy cave under a hole that burns white, warm lamps, a red balloon in the glare.
+  "sunken-lair": {
+    glowStrength: 0.9, glowFrom: 0.86, lamps: [{ at: [26, 54, -130], reach: 150 }], lampStrength: 0.32, lampColour: "#ffeedd", shaftFrom: 0.8, shaftTo: 1.2,
+    saturation: 1.02, contrast: 1.02, vignette: 0.34, darkTone: [1, 0.98, 1.04], lightTone: [1.03, 1, 0.97], depth: 0.1,
+  },
+  // A long sunset: rust in the sun, violet in the shade, bright blue-white mist.
+  "drowned-wishes": {
+    glowStrength: 0.36, glowFrom: 1, sun: [0.668, 0.5, -0.551], shaftStrength: 0.12, shaftColour: "#ffd2c4", shaftFrom: 0.72, shaftTo: 1.1,
+    shadowTint: [0.003, 0, 0.008], saturation: 1.06, contrast: 1.08, vignette: 0.32, sharpness: 0.35,
+    darkTone: [0.97, 0.95, 1.08], lightTone: [1.02, 0.99, 1.01], depth: 0.08,
+  },
   // Low sun on yellow metal, blue-green shadows, a rust-coloured sky.
   "ishtar-chronoscopic-analysis": {
     glowStrength: 0.55, glowFrom: 1, sun: [-0.6, 0.6, 0.45], shaftStrength: 0.12, shaftColour: "#ffcf96",
