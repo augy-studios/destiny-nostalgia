@@ -6,7 +6,8 @@
 // below by createRoom(), with the same doors as the scenes there, and `room` is what
 // every room map has (see ../room-world.js). The rest of it:
 //   tower-two-plan.js     measures, lamps, floors, and what can be seen from where
-//   tower-two-parts.js    paints and things that stand in many places
+//   tower-two-parts.js    walls, lamps and signs that many places use
+//   tower-two-paints.js   the paints, and tower-two-things.js ferns, ivy, crates, stairs
 //   tower-two-tree.js     the trees
 //   tower-two-corner.js   the corner with the old tree, the red tent, the broken tower
 //   tower-two-court.js    the middle of the Courtyard, the bridge and Zavala's balcony
@@ -15,6 +16,7 @@
 //   tower-two-bazaar.js   the Bazaar with Ikora's balcony
 //   tower-two-houses.js   the houses round the Bazaar and the red rail over them
 //   tower-two-street.js   the inner yard, the lane to the Bazaar, New Monarchy's room
+//   tower-two-walk.js     the green street, the store under the tables, the terrace
 //   tower-two-annex.js    the square hall, the way down and the big hall of the Annex
 //   tower-two-works.js    the blue arcade, the Drifter's machine hall and the kitchen
 //   tower-two-forge.js    Ada-1's room
@@ -22,15 +24,17 @@
 //   tower-two-lifts.js    the workshop, the lift and the padded hall on that way
 //   tower-two-hangar.js   the Hangar, and tower-two-ships.js the ships in it
 //   tower-two-crew.js     the corners of the crew along the walls of the Hangar
+//   tower-two-clutter.js  bottles, cables, racks and crates in all of these
 //   tower-two-wall.js     what holds all of it up
 //   tower-two-far.js      the City, the mountains and the Traveler
+//   tower-two-light.js    where the light of the sky and of the lamps gets to
 //   tower-two-shades.js   how everything is lit
 //   tower-two-paint.js    the pictures of the sky, the City, the wear and the signs
-// Its walls are put together by the welder of the Morning Star (spacewalk-welder.js).
+// Its walls are put together by the welder in tower-two-welder.js.
 // The finishing touches on each picture are Explore's own (../finish.js).
 import { canUseWebGl2, loadThree } from "../../play/verity-scene-common.js";
-import { LAMPS, MIST, SUN_WAY, floorAt, isSeen, partAt, unit } from "./tower-two-plan.js";
-import { acrossOf, createWelder } from "./spacewalk-welder.js";
+import { AGES, LAMPS, MIST, SUN_WAY, floorAt, isSeen, partAt, unit } from "./tower-two-plan.js";
+import { acrossOf, createWelder } from "./tower-two-welder.js";
 import { buildBridge, buildEdge, buildFloor } from "./tower-two-court.js";
 import { buildCorner, buildOldTower, buildTent } from "./tower-two-corner.js";
 import { buildBanshee, buildGalleryRoof, buildGalleryRooms, buildShaxx, buildWay } from "./tower-two-west.js";
@@ -38,6 +42,8 @@ import { buildBay, buildNorthSides, buildTier } from "./tower-two-east.js";
 import { buildIkora, buildLeaningWall, buildSquare, buildTables } from "./tower-two-bazaar.js";
 import { buildBlock, buildGalleryWest, buildHouses, buildRail } from "./tower-two-houses.js";
 import { buildFoyer, buildLane, buildMonarchy } from "./tower-two-street.js";
+import { buildAnnexClutter, buildCourtClutter, buildHangarClutter, buildLinkClutter } from "./tower-two-clutter.js";
+import { buildStore, buildStreetEnds, buildTerrace } from "./tower-two-walk.js";
 import { buildAnnexHall, buildLanding } from "./tower-two-annex.js";
 import { buildArcade, buildKitchen, buildWorks } from "./tower-two-works.js";
 import { buildForgeRoom, buildForgeStage } from "./tower-two-forge.js";
@@ -48,13 +54,16 @@ import { buildCrewEast, buildCrewWest } from "./tower-two-crew.js";
 import { buildLiftBay, buildNetHall, buildVents, buildWorkshop } from "./tower-two-lifts.js";
 import { buildEastShells, buildNearWall, buildWestShells } from "./tower-two-wall.js";
 import { makeFar } from "./tower-two-far.js";
+import { createLightGrid } from "./tower-two-light.js";
 import { paintPictures } from "./tower-two-paint.js";
 import { createShades } from "./tower-two-shades.js";
 
 const EXPOSURE = 1;
 const DETAILS = { high: 2, medium: 1, low: 0 };
 const SHADOW_SIZES = { high: 4096, medium: 3072, low: 2048 };
-// How many lamps may shine on one group of meshes.
+// How far one looks for the sky, in metres, when the light is worked out.
+const SKY_STEPS = { high: 28, medium: 24, low: 14 };
+// How many lamps show from which side the light comes, for one group of meshes.
 const LAMP_LIMITS = { high: 12, medium: 10, low: 5 };
 // What the picture of the shadows holds: its middle, and half its width, height and
 // depth in metres, seen from the sun.
@@ -125,6 +134,18 @@ function mistOf(parts) {
   return MIST[parts[0]];
 }
 
+// How dirty the walls and floors of a room are. Ada-1 keeps hers clean.
+function ageOf(parts, group) {
+  const age = AGES[parts[0]];
+  if (age !== undefined) {
+    return age;
+  }
+  if (group === "ships") {
+    return 0.3;
+  }
+  return 0.56;
+}
+
 // Every piece of the Tower: which group it is seen with (isSeen in the plan), what
 // builds it, and the parts whose lamps shine on it.
 const PIECES = [
@@ -152,6 +173,9 @@ const PIECES = [
   { group: "bazaar", build: buildRail, lamps: [] },
   { group: "bazaar", build: buildFoyer, lamps: ["foyer"] },
   { group: "bazaar", build: buildLane, lamps: ["lane"] },
+  { group: "bazaar", build: buildStreetEnds, lamps: ["bazaar"] },
+  { group: "bazaar", build: buildStore, lamps: ["bazaar"], hasShadow: false },
+  { group: "bazaar", build: buildTerrace, lamps: ["bazaar"] },
   { group: "monarchy", build: buildMonarchy, lamps: ["monarchy"] },
   { group: "landing", build: buildLanding, lamps: ["landing"], hasShadow: false },
   { group: "annex", build: buildAnnexHall, lamps: ["annex"], hasShadow: false },
@@ -176,6 +200,10 @@ const PIECES = [
   { group: "ships", build: buildClawShip, lamps: ["hangar"], hasShadow: false },
   { group: "hangar", build: buildCrewWest, lamps: ["hangar"], hasShadow: false },
   { group: "hangar", build: buildCrewEast, lamps: ["hangar"], hasShadow: false },
+  { group: "court", build: buildCourtClutter, lamps: [] },
+  { group: "hangar", build: buildHangarClutter, lamps: ["hangar"], hasShadow: false },
+  { group: "annex", build: buildAnnexClutter, lamps: ["annex"], hasShadow: false },
+  { group: "link", build: buildLinkClutter, lamps: ["link"], hasShadow: false },
   { group: "wall", build: buildNearWall, lamps: [], hasShadow: false },
   { group: "wall", build: buildWestShells, lamps: [] },
   { group: "wall", build: buildEastShells, lamps: [] },
@@ -215,6 +243,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
     uShadowInto: { value: shadowMatrix(THREE) },
     uShadowCell: { value: new THREE.Vector2(1 / shadowSize, 1 / shadowSize) },
     uSeconds: { value: 0 },
+    uGrid: { value: null },
   };
   const shades = createShades(THREE, shared, quality);
   const finish = explorer.createFinish(THREE, renderer, { exposure: EXPOSURE });
@@ -225,8 +254,9 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
   const flares = {};
   const groups = [];
   const shadowScene = new THREE.Scene();
+  const lightGrid = createLightGrid();
   function addMesh(group, geometry, lamps) {
-    const mesh = new THREE.Mesh(geometry, shades.solidFor(lampsNear(geometry.boundingSphere, lamps).slice(0, LAMP_LIMITS[quality]), mistOf(lamps)));
+    const mesh = new THREE.Mesh(geometry, shades.solidFor(lampsNear(geometry.boundingSphere, lamps).slice(0, LAMP_LIMITS[quality]), mistOf(lamps), ageOf(lamps, group)));
     scene.add(mesh);
     groups.push({ group, mesh });
     return mesh;
@@ -242,11 +272,19 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
     }
     const geometry = welder.finish(THREE);
     addMesh(group, geometry, lamps);
+    lightGrid.add(geometry);
     if (hasShadow) {
       shadowScene.add(new THREE.Mesh(geometry, shades.shadow));
     }
     await rest();
   }
+
+  // Every lamp lights what is round it, the small ones as well as those of the plan.
+  const small = Object.values(flares).flat().map(([x, y, z, size, red, green, blue, strength]) => {
+    return { at: [x, y, z], reach: 2.6 + Math.min(size, 3) * 1.7, colour: [red, green, blue], strength: Math.min(Math.abs(strength), 1.4) * 2.2 };
+  });
+  const lightPicture = await lightGrid.finish(THREE, [...LAMPS, ...small], SKY_STEPS[quality], rest);
+  shared.uGrid.value = lightPicture;
 
   renderer.setRenderTarget(shadowTarget);
   renderer.setClearColor(0xffffff, 1);
@@ -318,6 +356,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
       });
       shades.dispose();
       pictures.dispose();
+      lightPicture.dispose();
       shadowTarget.dispose();
       finish.dispose();
       renderer.dispose();

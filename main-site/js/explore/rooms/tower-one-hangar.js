@@ -1,9 +1,9 @@
 // Explore: the Hangar of the Tower of the first Destiny and the way down to it: the
 // padded passage, the wide hall with its pit and slanted frames, the corner of Dead
 // Orbit, the glass room of the Future War Cult, and the ships.
-import { CULT, HANGAR, LEVELS, LOUNGE_BAR, PASSAGE, PIT, RIGHT_DOOR } from "./tower-one-plan.js";
-import { PAINTS, crate, floorOf, look, rack, roundWall, sign, signAt, slab, sofa, stairs, table, tube } from "./tower-one-parts.js";
-import { buildHangarClutter } from "./tower-one-clutter.js";
+import { CULT, HANGAR, LEVELS, LOUNGE_BAR, PASSAGE, PIT } from "./tower-one-plan.js";
+import { crate, floorOf, look, rack, sign, signAt, slab, sofa, stairs, table, tube } from "./tower-one-parts.js";
+import { buildHangarClutter, buildWorkshop } from "./tower-one-clutter.js";
 import { add, chanceAt } from "./spacewalk-welder.js";
 
 const IN = 0.18;
@@ -484,7 +484,7 @@ function buildRamps(w) {
   for (let index = 0; index < 4; index += 1) {
     const x = 70.6 + index * 3.7;
     const top = Y + [3.7, 3.4, 2.5, 2.1][index];
-    let paint = look("steel", [0.82, 0.82, 0.9], 0.34);
+    let paint = look("steel", [0.8, 0.76, 0.94], 0.3);
     if (index > 1) {
       paint = look("steel", [0.4, 0.41, 0.5], IN);
     }
@@ -552,7 +552,7 @@ function buildScaffold(w) {
 export function buildHangarThings(w) {
   const flares = [];
   const { left, back } = HANGAR;
-  for (const [x, z, high, paint] of [[64, -31.5, 4.2, DARK], [64.2, -37, 5, YELLOW], [63.6, -61, 4.4, FRAME], [111, -73, 4, DARK]]) {
+  for (const [x, z, high, paint] of [[64, -31.5, 4.2, DARK], [66, -61.4, 5.6, YELLOW], [63.4, -65.4, 4.4, FRAME], [111, -73, 4, DARK]]) {
     w.turned([x, Y, z], [0, 1, 0], [[0, 1.2], [0.3, 1.4], [high - 0.5, 1.4], [high, 0.9], [high + 0.3, 0.3], [high + 0.3, 0.02]], 14, paint);
     w.pipe([[x, Y + high + 0.2, z], [x - 0.8, Y + high + 1.6, z], [61.4, Y + high + 1.8, z]], 0.12, DARK, 6);
   }
@@ -577,7 +577,9 @@ export function buildHangarThings(w) {
     signAt(w, [64.7, 4.6, z], [1, 0.0001], 1.9, 2.4, name, [0.62, 0.1, 0.09], IN);
   }
   buildRamps(w);
-  flares.push(...buildScaffold(w), ...buildHangarClutter(w));
+  // Violet light lies on the plates.
+  flares.push([74.4, Y + 2.6, PIT.back - 4, 7, 0.55, 0.4, 1, 0.3]);
+  flares.push(...buildScaffold(w), ...buildHangarClutter(w), ...buildWorkshop(w));
   // A walk of grating along the left wall, over the way in.
   slab(w, left, 66, -36, -14, 1.6, look("deck", [0.36, 0.36, 0.42], IN));
   w.railing([[left, 1.6, -14], [66, 1.6, -14], [66, 1.6, -36], [left, 1.6, -36]], DARK, { step: 2 });
@@ -632,85 +634,4 @@ export function buildShips(w) {
   for (const x of [82, 86.4]) {
     w.bar([x, 8.4, -20], [x, 11.6, -20], 0.05, 0.05, DARK);
   }
-}
-
-// The Hangar's building as it looks from the plaza: the leaning ribbed wall, the door
-// with its steps, the flared top, and the round deck that hangs over the City.
-export function buildRightFront(w, line) {
-  const flares = [];
-  const dim = PAINTS.dim();
-  const steel = PAINTS.dark();
-  const green = look("panel", [0.36, 0.41, 0.385]);
-  const parts = [16, 24, 32][w.detail];
-  const places = [];
-  for (let index = 0; index <= parts; index += 1) {
-    places.push(line(index / parts));
-  }
-  const profile = [[0, -0.2, dim], [0, 0.9, steel], [0.4, 0.9, green], [2, 9.6, steel], [-0.4, 12.2, dim], [-0.4, 13.2, dim], [4, 13.2]];
-  const isDoor = (index) => {
-    const [, z] = places[index];
-    const [, next] = places[index + 1];
-    const middle = (z + next) / 2;
-    return Math.abs(middle - RIGHT_DOOR.z) < 3.2;
-  };
-  for (let level = 0; level < profile.length - 1; level += 1) {
-    for (let index = 0; index < parts; index += 1) {
-      const on = (step, [out, high]) => {
-        return [places[step][0] + out, high, places[step][1]];
-      };
-      if (level < 3 && isDoor(index)) {
-        if (level === 2) {
-          // The wall over the door.
-          const from = [0.9, 5.4];
-          w.quad(on(index, from), on(index + 1, from), on(index + 1, profile[3]), on(index, profile[3]), green);
-        }
-        continue;
-      }
-      w.quad(on(index, profile[level]), on(index + 1, profile[level]), on(index + 1, profile[level + 1]), on(index, profile[level + 1]), profile[level][2]);
-    }
-  }
-  for (let index = 0; index <= parts; index += 1) {
-    const [x, z] = places[index];
-    if (index < parts && isDoor(index) && index > 0 && isDoor(index - 1)) {
-      continue;
-    }
-    w.bar([x + 0.1, 0.5, z], [x + 1.8, 9.8, z], 0.34, 0.5, dim, { up: [0, 0, 1] });
-    if (index % 2 === 0) {
-      w.bar([x + 1.4, 9.4, z], [x - 0.7, 12.4, z], 0.24, 0.4, steel, { up: [0, 0, 1] });
-    }
-  }
-  w.railing(places.filter((place, index) => {
-    return index % 2 === 0;
-  }).map(([x, z]) => {
-    return [x - 0.2, 13.2, z];
-  }), PAINTS.black(), { step: 1.6, bars: 3 });
-  // The door in its red recess, with steps up to it.
-  const { x, z } = RIGHT_DOOR;
-  const red = look("steel", [0.56, 0.13, 0.11], 0.6);
-  for (const side of [-1, 1]) {
-    w.quad([x - 0.4, 0, z + side * 3.4], [x + 1.6, 0, z + side * 3.4], [x + 1.6, 5.5, z + side * 3.4], [x - 0.4, 5.5, z + side * 3.4], red);
-    w.bar([x - 0.5, 0, z + side * 3.7], [x + 0.2, 5.8, z + side * 3.5], 0.7, 0.7, dim, { up: [0, 0, 1] });
-  }
-  w.bar([x + 0.2, 5.6, z - 3.9], [x + 0.2, 5.6, z + 3.9], 0.8, 0.6, dim, { hasEnds: true });
-  stairs(w, [x - 5, 0, z], [x - 0.9, LEVELS.door, z], 7.4, 9, PAINTS.paving(), PAINTS.stone());
-  slab(w, x - 0.9, x + 1.2, z - 3.7, z + 3.7, LEVELS.door, PAINTS.paving(0.6));
-  // An old red plate on the wall beside it, with a round sign.
-  w.quad([x + 0.24, 0.9, z - 9], [x + 0.24, 0.9, z - 3.9], [x + 0.9, 5.6, z - 3.9], [x + 0.9, 5.6, z - 9], look("stone", [0.5, 0.12, 0.1]));
-  signAt(w, [x + 0.16, 3.6, z - 6.4], [-1, 0.0001], 2.2, 2.2, "monarchy", [0.5, 0.12, 0.1]);
-  flares.push(tube(w, [x + 0.1, 5.2, z - 1.4], [x + 0.1, 5.2, z + 1.4], [1, 0.74, 0.5], 0.8, 0.14));
-
-  // The round dark deck at the City's end, on slanted pipes.
-  const middle = [39.6, 24];
-  roundWall(w, middle, [[0.1, 6.8], [7.6, 6.8], [9.2, 7.3], [9.4, 7.7], [8.8, 7.8], [0.1, 7.8]], 0, Math.PI * 2, [20, 28, 40][w.detail], look("steel", [0.34, 0.35, 0.42]));
-  roundWall(w, middle, [[3, 7.8], [2.6, 12], [3.4, 12.4], [0.1, 12.6]], 0, Math.PI * 2, 16, dim);
-  const edge = [];
-  for (let step = 0; step <= 20; step += 1) {
-    const angle = (step / 20) * Math.PI * 2;
-    edge.push([middle[0] + Math.cos(angle) * 9, 7.8, middle[1] + Math.sin(angle) * 9]);
-  }
-  w.railing(edge, PAINTS.black(), { step: 1.8, bars: 2 });
-  for (const [fromX, fromZ, toX, toZ] of [[35.4, 21, 34.2, 28], [38, 19.6, 41, 29], [43, 20, 45, 27]]) {
-    w.pipe([[fromX, -2.4, fromZ], [toX, 7, toZ]], 0.42, steel, 10);
-  }
-  return flares;
 }

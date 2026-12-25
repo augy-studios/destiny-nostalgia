@@ -2,7 +2,7 @@
 // green tree and its tiled galleries, the lane from there to the square, and the room
 // of New Monarchy with its cloth ceiling.
 import { FOYER, LANE, LEVELS, MONARCHY, WAY } from "./tower-two-plan.js";
-import { add, chanceAt } from "./spacewalk-welder.js";
+import { add, chanceAt } from "./tower-two-welder.js";
 import { PAINTS, barrel, crate, crossRail, fern, flatRing, holed, ivy, lantern, latticeDoor, lights, look, lump, patch, pipes, plane, rope, roundWall, sail, signOn, slab, sofa, stairs, table, vault, wallLamp } from "./tower-two-parts.js";
 import { GREEN_LEAVES, bed, shrub, tree } from "./tower-two-tree.js";
 
@@ -206,10 +206,9 @@ export function buildLane(w) {
   holed(w, north, [0, right - left, GROUND, top], [[13, 18, GROUND, GROUND + 2.8]], PAINTS.ashlar(0.8), { deep: 0.6, side: PAINTS.shade(0.4) });
   patch(w, plane([right, 0, back], [0, 1]), [0, front - back, GROUND, top], paint);
   w.quad(north(13, GROUND, -3), north(18, GROUND, -3), north(18, GROUND + 2.8, -3), north(13, GROUND + 2.8, -3), PAINTS.shade(0.25));
-  latticeDoor(w, north, [9.4, GROUND], 1.1, 2.8, { open: 0.7 });
   latticeDoor(w, north, [21.4, GROUND], 1.1, 2.8, { open: 0.7 });
   latticeDoor(w, flip, [9.4, GROUND], 1.1, 2.8, { open: 0.7 });
-  for (const u of [3, 8, 13, 18, 22]) {
+  for (const u of [9.6, 13, 18, 22]) {
     lump(w, north, [u - 0.9, u + 0.9, 1.4, 3.4], 0, 0.5, look("lattice", [0.4, 0.22, 0.14]));
     lump(w, north, [u - 1.1, u + 1.1, 1.2, 1.4], 0, 0.7, PAINTS.wood());
   }
@@ -218,7 +217,7 @@ export function buildLane(w) {
   pipes(w, [flip(6, GROUND + 4.4, 0.2), flip(right - left - 6, GROUND + 4.4, 0.2)], 2, 0.09, PAINTS.steel(0.8), [0, 1, 0]);
   signOn(w, flip, [12.6, 14, GROUND + 1.2, GROUND + 2.6], 0.03, "poster", [0.4, 0.36, 0.34], 0.8);
   // Stalls with striped awnings and fruit in boxes.
-  for (const [u, colour] of [[2.6, [0.44, 0.1, 0.08]], [16, [0.1, 0.24, 0.2]]]) {
+  for (const [u, colour] of [[11, [0.44, 0.1, 0.08]], [16.6, [0.1, 0.24, 0.2]]]) {
     const at = (one, two, three) => {
       return north(u + one, two, three);
     };
@@ -254,7 +253,7 @@ export function buildMonarchy(w) {
   const { left, right, back, front, top } = MONARCHY;
   const open = 0.35;
   const brick = look("brick", [0.3, 0.2, 0.15], open);
-  slab(w, left, right, back, front, LOW, look("wood", [0.44, 0.24, 0.15], open));
+  slab(w, left, right, back, front, LOW, look("wood", [0.2, 0.11, 0.08], open));
   slab(w, left, right, back, front, top, PAINTS.shade(0.2));
   const wide = right - left;
   patch(w, plane([left, 0, back], [1, 0]), [0, wide, LOW, top], brick);

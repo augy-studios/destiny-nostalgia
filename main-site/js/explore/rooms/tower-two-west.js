@@ -1,7 +1,7 @@
 // Explore: the west side of the Courtyard in the Tower of Destiny 2: the gallery with its
 // sails, the vaults and the post under it, Banshee-44's workshop, and Shaxx's corner.
 import { BANSHEE, BRIDGE, COURT, GALLERY, LEVELS, SHAXX, VAULTS, WAY } from "./tower-two-plan.js";
-import { add, chanceAt } from "./spacewalk-welder.js";
+import { add, chanceAt } from "./tower-two-welder.js";
 import { PAINTS, airBox, archWall, barrel, ceilingLamp, crate, fern, flatRing, girder, holed, ivy, lantern, look, lump, pane, patch, pipes, plane, rack, rope, sail, sign, signOn, slab, sofa, table, wallLamp } from "./tower-two-parts.js";
 import { shrub } from "./tower-two-tree.js";
 

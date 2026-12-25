@@ -2,7 +2,7 @@
 // dark passage round two blocks, with lockers, a rack of Redjacks, and the round table
 // of light where the Vanguard meet. The bays along it are in tower-two-lifts.js.
 import { HANGAR, LINK, LINK_BLOCKS, NET_PIT, TABLE } from "./tower-two-plan.js";
-import { add } from "./spacewalk-welder.js";
+import { add } from "./tower-two-welder.js";
 import { PAINTS, barrel, ceilingLamp, crate, flatRing, girder, holed, look, lump, patch, pipes, plane, rack, rope, roundWall, sign, signOn, slab, table, wallLamp } from "./tower-two-parts.js";
 
 const WALL = look("concrete", [0.38, 0.4, 0.45], 0.06);

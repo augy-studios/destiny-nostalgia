@@ -1,8 +1,8 @@
 // Explore: the open square of the Bazaar in the Tower of Destiny 2: the street, the raised
 // part with the tables, the blue tiles with Ikora's round place over the City, and the
 // great leaning wall in the east with its ivy and banners.
-import { ARCH, BAZAAR, BAZAAR_STEPS, IKORA, LANE, LEVELS, TERRACE } from "./tower-two-plan.js";
-import { add, chanceAt } from "./spacewalk-welder.js";
+import { ARCH, BAZAAR, BAZAAR_STEPS, IKORA, LANE, LEVELS, STORE, TERRACE } from "./tower-two-plan.js";
+import { add, chanceAt } from "./tower-two-welder.js";
 import { PAINTS, barrel, crate, crossRail, fern, flags, flatRing, girder, ivy, lantern, lights, look, lump, patch, plane, rope, roundWall, sail, sign, signOn, slab, stairs, strip, table } from "./tower-two-parts.js";
 import { shrub, tree, GREEN_LEAVES, bed } from "./tower-two-tree.js";
 
@@ -29,10 +29,14 @@ export function buildSquare(w) {
   for (const [from, to, wide] of [[[-120, -19], [-80, -22.6], 0.8], [[-117.6, -14.4], [-113.8, -14.2], 1.6], [[-114.6, -13.2], [-111.4, -19.8], 1.4], [[-111.4, -19.6], [-99, -19.6], 1.4], [[-99, -19.6], [-95.6, -14.6], 1.4], [[-95.6, -14.8], [-95.6, -8], 1.6], [[-95, -8.7], [-81, -8.7], 1.4], [[-126.8, -8.7], [-114, -8.7], 1.4]]) {
     w.bar([from[0], STREET + 0.02, from[1]], [to[0], STREET + 0.02, to[1]], wide, 0.12 + wide * 0.02, pale, { hasEnds: true });
   }
-  slab(w, left, right, front, end, LOW, PAINTS.tiles());
+  const { way } = STORE;
+  slab(w, left, way.left, front, end, LOW, PAINTS.tiles());
+  slab(w, way.right, right, front, end, LOW, PAINTS.tiles());
+  slab(w, way.left, way.right, way.front, end, LOW, PAINTS.tiles());
   // The wall between the two levels, and the steps.
   const face = plane([left, 0, front], [1, 0]);
-  patch(w, face, [0, right - left, LOW, STREET], PAINTS.cast());
+  patch(w, face, [0, way.left - left, LOW, STREET], PAINTS.cast());
+  patch(w, face, [way.right - left, right - left, LOW, STREET], PAINTS.cast());
   for (const box of BAZAAR_STEPS) {
     stairs(w, [(box.left + box.right) / 2, STREET, box.back], [(box.left + box.right) / 2, LOW, box.front], box.right - box.left, 7, pale, PAINTS.cast(), LOW);
     for (const x of [box.left, box.right]) {
@@ -82,6 +86,9 @@ export function buildTables(w) {
   ivy(w, [west[0], top, west[1] + 0.1], [east[0], top, east[1] + 0.1], 1.3, [0, 0, 1], PAINTS.leaf(), 61, 0.7);
   for (let index = 0; index < 9; index += 1) {
     const x = west[0] + 1.4 + index * 1.7;
+    if (x > STORE.way.left - 0.8 && x < STORE.way.right + 0.8) {
+      continue;
+    }
     if (index % 3 === 0) {
       crate(w, [x, LOW, west[1] + 0.8], [1.3, 0.9, 0.9], [PAINTS.blue(), PAINTS.wood(), PAINTS.rail()][(index / 3) % 3], 0.06);
       crate(w, [x + 0.1, LOW + 0.9, west[1] + 0.8], [0.9, 0.5, 0.7], PAINTS.wood(), 0.3);

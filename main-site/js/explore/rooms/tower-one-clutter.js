@@ -2,7 +2,7 @@
 // barrels, cables, consoles, work lamps and crates, on the plaza, in the Hall and in
 // the Hangar.
 import { LEVELS, PIT } from "./tower-one-plan.js";
-import { PAINTS, crate, look, signAt, slab, tube } from "./tower-one-parts.js";
+import { PAINTS, crate, look, rack, signAt, slab, tube } from "./tower-one-parts.js";
 import { add, chanceAt } from "./spacewalk-welder.js";
 
 const RUST = [0.46, 0.25, 0.17];
@@ -82,17 +82,15 @@ export function buildPlazaClutter(w) {
   const flares = [];
   group(w, 0, [
     ["grey", 7.6, -10.4, 1, 0.3], ["wood", 9.2, -11.2, 0.8, -0.4], ["barrel", 8.1, -11.9, RUST], ["barrel", 6.7, -11.6, BLUE],
-    ["blue", 34.6, -9.4, 1.2, 1.5], ["blue", 34.8, -11.4, 1.1, 1.62], ["wood", 33.2, -8, 0.8, 0.2], ["barrel", 33, -12.6, OLIVE], ["barrel", 33.7, -13, RUST],
-    ["wood", 30.2, 3.6, 0.7, 0.5], ["wood", 30.6, -6, 0.9, -0.2], ["barrel", 29.8, 4.9, RUST],
+    ["wood", 30.4, -9.4, 0.7, 0.5], ["barrel", 30.9, -10.6, OLIVE], ["barrel", 30.4, -11.3, RUST],
     ["grey", -30.6, -17.6, 1.1, 0.7], ["barrel", -29, -18.6, BLUE], ["barrel", -29.8, -19.2, OLIVE], ["wood", -36.6, -8.4, 1, 1.3], ["grey", -37.6, -6, 0.9, 1.5],
     ["grey", -33.6, 12.4, 1, 0.2], ["barrel", -35, 12.8, RUST], ["grey", 31.4, 13.8, 1, -0.3], ["barrel", 32.9, 13.2, OLIVE],
   ], 1);
-  crate(w, [33.4, 0.72, -8], [0.8, 0.5, 0.6], PAINTS.grey(), 0.5);
   crate(w, [-30.4, 0.98, -17.6], [0.9, 0.6, 0.8], PAINTS.wood(), 0.2);
   desk(w, [18.9, 0, -12.8], [0.3, 1], "screen", 1);
   desk(w, [-31.4, 0, -13.4], [1, 0.5], "hologram", 1);
   flares.push(workLamp(w, [21.6, 0, -13], [0.4, 1], [1, 0.86, 0.62], 1));
-  flares.push(workLamp(w, [30, 0, -8.8], [0.3, 1], [1, 0.72, 0.46], 1));
+  flares.push(workLamp(w, [31.4, 0, -8.7], [-0.5, 1], [1, 0.72, 0.46], 1));
   cable(w, [21.6, 0.03, -13], [27.4, 0.03, -14.6], 1, [0.13, 0.13, 0.15], 1);
   cable(w, [18.9, 0.03, -13.2], [15.6, 0.03, -9.6], 2, [0.13, 0.13, 0.15], 1);
   cable(w, [-31.4, 0.03, -13.6], [-24.6, 0.03, -20], 3, [0.13, 0.13, 0.15], 1);
@@ -147,6 +145,81 @@ export function buildHangarClutter(w) {
   // Pipes with red lamps along the pit's near edge.
   for (const x of [PIT.left + 6, PIT.left + 16, PIT.left + 26]) {
     flares.push(tube(w, [x - 0.3, y + 0.12, PIT.front + 0.5], [x + 0.3, y + 0.12, PIT.front + 0.5], [1, 0.16, 0.2], 0.7, 0.1));
+  }
+  return flares;
+}
+
+// What is being worked on in the Hangar: engines and a wing on stands, racks, a crane
+// that spans the pit, screens and bright signs on the scaffold, and hanging cables.
+export function buildWorkshop(w) {
+  const flares = [];
+  const y = LEVELS.hangar;
+  const open = 0.14;
+  const dark = look("steel", [0.2, 0.2, 0.25], open);
+  const pale = look("steel", [0.58, 0.6, 0.66], open);
+  const sides = [8, 12, 18][w.detail];
+  // Two engines on stands, one of them open.
+  for (const [x, z, turn, paint] of [[90.6, -65.6, 0.3, pale], [66.6, -49.6, 1.5, look("steel", [0.5, 0.28, 0.2], open)]]) {
+    const way = [Math.cos(turn), 0, Math.sin(turn)];
+    const at = [x, y + 1.35, z];
+    w.turned(at, way, [[-1.7, 0.02], [-1.7, 0.5], [-1.2, 0.72], [0.4, 0.78], [0.5, 0.86], [0.9, 0.86], [1, 0.74], [1.8, 0.6], [1.8, 0.46], [1.3, 0.3], [1.3, 0.02]], sides, paint);
+    for (const far of [-0.9, 0.8]) {
+      const foot = add(at, way, far);
+      w.bar([foot[0] - 0.6 * way[2], y, foot[2] + 0.6 * way[0]], [foot[0], y + 0.8, foot[2]], 0.12, 0.12, dark);
+      w.bar([foot[0] + 0.6 * way[2], y, foot[2] - 0.6 * way[0]], [foot[0], y + 0.8, foot[2]], 0.12, 0.12, dark);
+    }
+  }
+  // A wing on trestles, and a tail fin that leans on the wall.
+  w.skin([[76.4, 0.9, 0.18], [79.4, 0.6, 0.12], [82.4, 0.26, 0.05]].map(([x, half, thick]) => {
+    return [[x, y + 1.1, -21.6 - half], [x, y + 1.1 + thick, -21.6], [x, y + 1.1, -21.6 + half], [x, y + 1.1 - thick, -21.6]];
+  }), look("steel", [0.6, 0.6, 0.66], open), { isRound: true });
+  for (const x of [77.2, 81]) {
+    for (const side of [-0.5, 0.5]) {
+      w.bar([x, y, -21.6 + side], [x, y + 1, -21.6], 0.09, 0.09, dark, { up: [1, 0, 0] });
+    }
+  }
+  w.quad([61.6, y, -43.4], [62.4, y, -39.8], [61.5, y + 3.4, -40.6], [61.4, y + 3, -42], look("steel", [0.24, 0.32, 0.5], open));
+  // Racks along the left wall and behind the pit.
+  rack(w, [62, y, -57.4], [1, 0.0001], [3.4, 3], 31, open);
+  rack(w, [95, y, -63], [0.0001, 1], [3.6, 2.6], 32, open);
+  // A crane spans the pit: two rails, a trolley, a part of a hull on its chains.
+  const beam = look("steel", [0.52, 0.36, 0.08], open);
+  for (const z of [-46.6, -44.8]) {
+    w.bar([71, 5.6, z], [105, 5.6, z], 0.3, 0.6, dark, { hasEnds: true });
+  }
+  for (const x of [71, 105]) {
+    w.bar([x, y, -47.6], [x, 5.6, -46.6], 0.34, 0.34, dark, { up: [1, 0, 0] });
+    w.bar([x, y, -43.8], [x, 5.6, -44.8], 0.34, 0.34, dark, { up: [1, 0, 0] });
+  }
+  w.box([87, 5.9, -45.7], [2.4, 0.8, 2.8], beam);
+  for (const [x, z] of [[86, -46.6], [88, -44.8]]) {
+    w.bar([x, 1.6, z], [x, 5.4, z], 0.05, 0.05, dark);
+  }
+  w.skin([[84, 0.5], [85.4, 1.2], [88.6, 1.3], [90, 0.8]].map(([x, half]) => {
+    return [[x, 0.5, -45.7 - half], [x, 1.6, -45.7 - half * 0.6], [x, 1.6, -45.7 + half * 0.6], [x, 0.5, -45.7 + half]];
+  }), pale, { sharp: 0.6 });
+  // Bright signs and screens on the scaffold and at its left.
+  const signs = [
+    [69.4, 5.4, -69.6, 0.5, 2.6, [1, 0.24, 0.12]], [69.4, 1.2, -69.6, 0.4, 2.2, [1, 0.34, 0.1]], [71.8, 7.6, -68.7, 1.3, 2, [0.5, 0.2, 1]], [77.4, 2.6, -68.7, 1.8, 0.9, [1, 0.62, 0.12]],
+    [79.8, 2.7, -68.7, 0.9, 0.7, [0.2, 0.6, 1]], [83.6, 6.6, -68.7, 1.5, 0.5, [1, 0.2, 0.42]], [64.4, 3.4, -59.2, 0.5, 2.4, [1, 0.3, 0.1]], [66, 6.4, -59.2, 1.2, 1.7, [0.44, 0.2, 1]],
+  ];
+  for (const [x, level, z, wide, high, colour] of signs) {
+    w.box([x, level, z - 0.06], [wide + 0.16, high + 0.16, 0.08], dark);
+    w.box([x, level, z], [wide, high, 0.06], look("lamp", colour, 0.62), "back");
+    flares.push([x, level, z + 0.2, Math.max(wide, high) * 1.3, ...colour, 0.24]);
+  }
+  desk(w, [73.6, y, -23.2], [0.3, 1], "screen", open);
+  desk(w, [68.2, y, -55.4], [0.4, 1], "hologram", open);
+  flares.push([73.6, y + 1.5, -22.8, 1.3, 1, 0.56, 0.2, 0.24], [68.2, y + 1.5, -55, 1.3, 0.3, 0.6, 1, 0.3]);
+  // Cables hang in loops under the roof.
+  for (let index = 0; index < 4 + 2 * w.detail; index += 1) {
+    const [x, z] = [69 + 6 * chanceAt(index, 1, 710), -30 - index * 5.4];
+    const low = 6.6 + 2 * chanceAt(index, 2, 710);
+    w.pipe([[x, 11.4, z], [x + 1, low + 1, z - 0.8], [x + 2.4, low, z - 1.6], [x + 4, low + 1.4, z - 2.2], [x + 5, 11.4, z - 2.6]], 0.05, look("steel", [[0.12, 0.12, 0.15], [0.42, 0.1, 0.12]][index % 2], open), 3);
+  }
+  // Thin mist lies in the pit.
+  for (const [x, z, size] of [[80, -34, 6], [90, -50, 7], [98, -36, 6]]) {
+    flares.push([x, y - 5.4, z, size, 0.5, 0.5, 0.9, 10.05]);
   }
   return flares;
 }

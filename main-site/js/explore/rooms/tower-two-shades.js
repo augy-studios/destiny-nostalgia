@@ -5,14 +5,13 @@
 // its kind (KINDS) and its place on the sheet in metres; the floors with a pattern
 // take it from their place in the Tower. Nothing here moves, so the shadows of the sun
 // are drawn once, while the place loads.
-import { BAY, IKORA, LEVELS, SUN_WAY, TRAVELER, WALL, unit } from "./tower-two-plan.js";
+import { BAY, GRID, IKORA, LAMP_MOST, LEVELS, SUN_WAY, TRAVELER, WALL, unit } from "./tower-two-plan.js";
 
-// What a face is made of. The first 21 are the same as in the old Tower, whose small
-// things (tower-one-parts.js) are used here too.
+// What a face is made of.
 export const KINDS = {
   stone: 0, steel: 1, paving: 2, lawn: 3, glass: 4, lamp: 5, cloth: 6, mark: 7, leaf: 8, mosaic: 9, wood: 10, quilt: 11, panel: 12, net: 13, books: 14, brass: 15,
   lattice: 16, rug: 17, bark: 18, water: 19, deck: 20,
-  court: 21, cobble: 22, tiles: 23, studs: 24, brick: 25, diamonds: 26, grate: 27, concrete: 28, container: 29, hazard: 30, stripes: 31, strands: 32, frond: 33, squares: 34, shutter: 35, plaster: 36, ashlar: 37,
+  court: 21, cobble: 22, tiles: 23, studs: 24, brick: 25, diamonds: 26, grate: 27, concrete: 28, container: 29, hazard: 30, stripes: 31, strands: 32, frond: 33, squares: 34, shutter: 35, plaster: 36, ashlar: 37, ivy: 38, relief: 39,
 };
 
 // A number as GLSL wants it, always with a point.
@@ -73,12 +72,15 @@ const SOLID_FRAGMENT = `
   uniform vec3 uLampTints[LAMPS];
   uniform float uSeconds;
   uniform float uMist;
+  uniform highp sampler3D uGrid;
   varying vec3 vPlace;
   varying vec3 vFacing;
   varying vec2 vSheet;
   varying vec4 vPaint;
   flat varying float vKind;
   const vec3 SUN = ${vector(unit(SUN_WAY))};
+  // How old everything looks.
+  uniform float uAge;
   ${SKY}
 
   float chance(vec2 cell) {
@@ -91,6 +93,24 @@ const SOLID_FRAGMENT = `
     float aside = abs(fract(place - 0.5) - 0.5);
     float soft = max(pixel, 0.0001);
     return clamp((width * 0.5 - aside) / soft + 0.5, 0.0, 1.0) * clamp(width / soft, 0.0, 1.0);
+  }
+  // Pointed leaves of this size that lie every which way: how far inside one a place is,
+  // and which shade that leaf has.
+  vec2 leavesAt(vec2 sheet, float size) {
+    vec2 place = sheet / size;
+    vec2 cell = floor(place);
+    vec2 best = vec2(0.0);
+    for (int index = 0; index < 4; index++) {
+      vec2 key = floor(cell + vec2(float(index & 1), float(index >> 1)) - 0.5 + step(vec2(0.5), fract(place)));
+      float turn = chance(key) * 6.2831853;
+      vec2 inside = place - key - 0.5 - (vec2(chance(key + 7.0), chance(key + 13.0)) - 0.5) * 0.7;
+      inside = vec2(inside.x * cos(turn) + inside.y * sin(turn), inside.y * cos(turn) - inside.x * sin(turn));
+      float edge = 1.0 - (abs(inside.y) * 2.6 + inside.x * inside.x * 1.7);
+      if (edge * step(0.2, chance(key + 23.0)) > best.x) {
+        best = vec2(edge, chance(key + 41.0));
+      }
+    }
+    return best;
   }
   float depthAt(vec2 place) {
     vec4 packed = texture2D(uShadow, place);
@@ -129,6 +149,15 @@ const SOLID_FRAGMENT = `
     }
     vec3 colour = vPaint.rgb * vPaint.rgb;
     float open = vPaint.a;
+    // How much of the sky is seen from here, and what all lamps give, each stopped by the
+    // walls (tower-two-light.js).
+    vec3 inGrid = (vPlace + facing * 1.15 - ${vector(GRID.from)}) / ${vector(GRID.count)};
+    vec4 grid = texture(uGrid, inGrid);
+    grid *= grid;
+    vec3 gridEdge = clamp((0.5 - abs(inGrid - 0.5)) * 40.0, 0.0, 1.0);
+    float isInGrid = gridEdge.x * gridEdge.y * gridEdge.z;
+    float seen = mix(1.0, grid.a, isInGrid);
+    vec3 lamps = grid.rgb * ${real(LAMP_MOST)} * isInGrid;
     vec2 pixel = max(fwidth(vSheet), vec2(0.00001));
     float grainFade = clamp(1.6 - max(pixel.x, pixel.y) * 5.0, 0.0, 1.0);
     float shine = 0.2;
@@ -221,26 +250,12 @@ const SOLID_FRAGMENT = `
       through = 0.22;
     } else if (vKind < 8.5) {
       // Leaves: many small pointed ones on each card.
-      vec2 place = vSheet / 0.12;
-      vec2 cell = floor(place);
-      float alpha = 0.0;
-      float tone = 0.0;
-      for (int index = 0; index < 4; index++) {
-        vec2 key = cell + vec2(float(index & 1), float(index >> 1)) - 0.5 + step(vec2(0.5), fract(place)) * 1.0 - 0.5;
-        key = floor(key + 0.5);
-        float turn = chance(key) * 6.2831853;
-        vec2 inside = place - key - 0.5 - (vec2(chance(key + 7.0), chance(key + 13.0)) - 0.5) * 0.7;
-        inside = vec2(inside.x * cos(turn) + inside.y * sin(turn), inside.y * cos(turn) - inside.x * sin(turn));
-        float edge = 1.0 - (abs(inside.y) * 2.6 + inside.x * inside.x * 1.7);
-        if (edge * step(0.2, chance(key + 23.0)) > alpha) {
-          alpha = edge;
-          tone = chance(key + 41.0);
-        }
-      }
+      vec2 leaf = leavesAt(vSheet, 0.12);
       float blur = clamp(max(pixel.x, pixel.y) / 0.12 * 0.9 - 0.25, 0.0, 1.0);
-      if (mix(alpha, chance(floor(vSheet / max(pixel, vec2(0.03)))) * 0.75, blur) < 0.24) {
+      if (mix(leaf.x, chance(floor(vSheet / max(pixel, vec2(0.03)))) * 0.75, blur) < 0.24) {
         discard;
       }
+      float tone = leaf.y;
       colour *= 0.32 + 0.52 * mix(tone, 0.5, blur);
       colour = mix(vec3(dot(colour, vec3(0.3, 0.6, 0.1))), colour, 0.76);
       shine = 0.12;
@@ -345,9 +360,14 @@ const SOLID_FRAGMENT = `
       colour *= 0.62 + 0.62 * wear;
       shine = 0.03;
     } else if (vKind < 18.5) {
-      vec4 bark = texture2D(uWear, vec2(vSheet.y / 7.0, vSheet.x / 2.3));
-      colour *= 0.35 + 1.25 * bark.g;
-      facing = normalize(facing + (bark.rgb - 0.5) * 0.8 * grainFade);
+      // Bark: deep long folds that wind, pale on their backs, with moss on what looks up.
+      float wind = vSheet.x + 0.2 * sin(vSheet.y * 0.6) + (broad.g - 0.5) * 0.5;
+      vec4 bark = texture2D(uWear, vec2(vSheet.y / 9.0, wind / 1.9));
+      vec4 bark2 = texture2D(uWear, vec2(vSheet.y / 3.1, wind / 0.8 + 0.3));
+      float fold = bark.g * 0.66 + bark2.g * 0.4;
+      colour *= 0.4 + 1.15 * smoothstep(0.3, 0.78, fold);
+      colour = mix(colour, vec3(0.045, 0.06, 0.02), smoothstep(0.35, 0.8, facing.y + (bark2.b - 0.5) * 0.8) * 0.62 * smoothstep(0.42, 0.62, broad.r));
+      facing = normalize(facing + (vec3(bark.g, bark2.g, bark.b) - 0.5) * 1.5 * grainFade);
       shine = 0.14;
     } else if (vKind < 19.5) {
       facing = normalize(facing + vec3(sin(vPlace.x * 3.1 + uSeconds * 0.8), 0.0, cos(vPlace.z * 2.7 + uSeconds * 0.7)) * 0.02);
@@ -377,7 +397,11 @@ const SOLID_FRAGMENT = `
       colour *= 1.0 - 0.3 * smoothstep(0.5, 0.75, texture2D(uWear, at / 24.0).r) * (0.6 + 0.4 * fine.b);
       colour *= 1.0 - 0.5 * max(lineAt(slab.x, 0.006, at2.x / 5.2), lineAt(slab.y, 0.005, at2.y / 6.4));
       float chipped = 0.4 * smoothstep(0.6, 0.72, fine.b * 0.85 + texture2D(uWear, at / 9.0).b * 0.2) * grainFade;
-      vec3 blue = vec3(0.026, 0.038, 0.082) * (0.7 + 0.6 * wear);
+      // Old spills with sharp rims, and scratches.
+      float spill = texture2D(uWear, at / 11.0 + 0.3).r + (fine.a - 0.5) * 0.1;
+      colour *= 1.0 - 0.3 * smoothstep(0.52, 0.55, spill) - 0.16 * smoothstep(0.03, 0.0, abs(spill - 0.53));
+      colour *= 1.0 + 0.24 * smoothstep(0.66, 0.74, texture2D(uWear, vec2(at.x / 1.1, at.y / 8.0)).g) * grainFade;
+      vec3 blue = vec3(0.03, 0.045, 0.1) * (0.7 + 0.6 * wear);
       vec3 white = vec3(0.4, 0.4, 0.39) * (0.7 + 0.4 * wear);
       float edge = max(at2.x, at2.y);
       if (at.y > -4.4 && at.y < 1.6 && at.x > -12.4 && at.x < 30.0) {
@@ -527,6 +551,46 @@ const SOLID_FRAGMENT = `
       colour *= 0.74 + 0.4 * wear;
       shine = 0.08;
       through = 0.3;
+    } else if (vKind > 38.5) {
+      // Six-sided stones with a raised map of the land on them, green in the joints.
+      vec2 place = vSheet / 0.62;
+      vec2 one = mod(place, vec2(1.0, 1.732)) - vec2(0.5, 0.866);
+      vec2 two = mod(place - vec2(0.5, 0.866), vec2(1.0, 1.732)) - vec2(0.5, 0.866);
+      vec2 inside = mix(two, one, step(dot(one, one), dot(two, two)));
+      float rim = 0.5 - max(abs(inside.x), dot(abs(inside), vec2(0.5, 0.866)));
+      float land = texture2D(uWear, vSheet / 5.1 + 0.2).r;
+      colour *= 0.6 + 0.6 * chance(floor((place - inside) * 2.0 + 0.5));
+      colour = mix(colour, vec3(0.1, 0.13, 0.05), smoothstep(0.5, 0.53, land));
+      colour *= 1.0 - 0.6 * smoothstep(0.03, 0.0, abs(land - 0.515));
+      colour = mix(colour, vec3(0.035, 0.045, 0.015), smoothstep(0.05, 0.02, rim));
+      facing = normalize(facing + (fine.rgb - 0.5) * 0.3 * grainFade);
+      shine = 0.5;
+      mirror = 0.06;
+    } else if (vKind > 37.5) {
+      // A mat of ivy: thick below its upper edge, with strands of all lengths at its lower
+      // one. The sheet has metres along it, and 1 at the top to 0 at the longest strand.
+      float body = texture2D(uWear, vec2(vSheet.x / 9.0, 0.37)).b * 0.62 + texture2D(uWear, vec2(vSheet.x / 2.6, 0.71)).a * 0.4 - 0.04;
+      float strand = chance(vec2(floor(vSheet.x / 0.3), 5.0));
+      float strandAt = abs(fract(vSheet.x / 0.3) - 0.5 + 0.2 * sin(vPlace.y * 5.0 + strand * 9.0));
+      float deep = 1.0 - vSheet.y;
+      float thick = smoothstep(0.1, -0.16, deep - body * 0.94);
+      thick = max(thick, (1.0 - smoothstep(0.1, 0.4, strandAt)) * step(deep, body * 0.8 + strand * strand * 0.7) * 0.8);
+      thick *= smoothstep(0.24, 0.4, texture2D(uWear, vec2(vSheet.x / 3.4, vPlace.y / 3.4) + 0.6).r + thick * 0.3);
+      vec2 flat2 = vec2(vSheet.x, vPlace.y);
+      vec2 leaf = leavesAt(flat2, 0.15);
+      vec2 under = leavesAt(flat2.yx + 3.7, 0.19);
+      float blur = clamp(max(pixel.x, fwidth(vPlace.y)) / 0.15 * 0.9 - 0.2, 0.0, 1.0);
+      float cover = mix(max(leaf.x, under.x * 0.8), chance(floor(flat2 / 0.05)) * 0.9, blur * 0.7);
+      if (thick < 0.12 || cover + thick * 0.62 < 0.62) {
+        discard;
+      }
+      float isUpper = step(0.24, leaf.x);
+      colour *= mix(0.24 + 0.34 * under.y * step(0.24, under.x), 0.5 + 0.8 * leaf.y, mix(isUpper, 0.45, blur));
+      colour = mix(colour, colour * vec3(1.5, 1.05, 0.5), step(0.93, leaf.y) * isUpper * (1.0 - blur));
+      colour *= 0.7 + 0.5 * wear;
+      facing = normalize(facing + (vec3(leaf.y, under.y, fract(leaf.y * 7.0)) - 0.5) * 0.9 * (1.0 - blur));
+      shine = 0.14;
+      through = 0.3;
     } else if (vKind > 36.5) {
       // Big pale stones in rows, each with a rough round face.
       vec2 course = vSheet / vec2(0.66, 0.3);
@@ -602,10 +666,34 @@ const SOLID_FRAGMENT = `
       shine = 0.16;
     }
 
+    // Years of weather over all of it but leaves, panes and lamps: broad stains, runs of
+    // rain down the walls, dirt where little light gets, and wet patches on the floors.
+    float isOld = 1.0 - step(3.5, vKind) * step(vKind, 4.5) - step(7.5, vKind) * step(vKind, 8.5) - step(18.5, vKind) * step(vKind, 19.5) - step(32.5, vKind) * step(vKind, 33.5) - step(37.5, vKind) * step(vKind, 38.5);
+    vec2 across = vec2(vPlace.x + vPlace.z, vPlace.y);
+    if (abs(facing.y) > 0.6) {
+      across = vPlace.xz;
+    }
+    vec4 stains = texture2D(uWear, across / 7.3 + 0.23);
+    vec4 specks = texture2D(uWear, across.yx / 1.9 + 0.57);
+    float isWall = 1.0 - smoothstep(0.4, 0.7, abs(facing.y));
+    float runs2 = texture2D(uWear, vec2(across.x / 2.3, across.y / 17.0)).g;
+    float dirt = smoothstep(0.4, 0.78, stains.r * 0.62 + stains.b * 0.4 + (specks.a - 0.5) * 0.25);
+    dirt = max(dirt, isWall * smoothstep(0.46, 0.74, runs2 + (stains.g - 0.5) * 0.3));
+    dirt = clamp(dirt + (1.0 - seen) * 0.24, 0.0, 1.0) * isOld;
+    colour *= mix(vec3(1.0), vec3(0.4, 0.395, 0.385), dirt * uAge);
+    colour *= 1.0 - 0.22 * isOld * smoothstep(0.52, 0.72, specks.b) * grainFade;
+    float wet = isOld * smoothstep(0.8, 0.95, facing.y) * smoothstep(0.5, 0.6, texture2D(uWear, vPlace.xz / 19.0 + 0.4).r + (stains.a - 0.5) * 0.16);
+    colour *= 1.0 - 0.34 * wet;
+    shine = mix(shine, 2.6, wet);
+    polish = mix(polish, 110.0, wet);
+    mirror = mix(mirror, 0.42, wet);
+    facing = normalize(mix(facing, vec3(0.0, 1.0, 0.0), wet * 0.8));
+
     // The sky above, warm light off the stone below, and next to nothing indoors.
     vec3 light = mix(vec3(0.11, 0.1, 0.105), vec3(0.23, 0.29, 0.42), facing.y * 0.5 + 0.5);
     light += vec3(0.09, 0.075, 0.06) * max(dot(facing, vec3(SUN.x, 0.0, SUN.z)), 0.0);
-    light = light * open * open + vec3(0.11, 0.105, 0.15) * (0.62 + 0.38 * facing.y) * (1.0 - open);
+    float day = seen * mix(open, 1.0, 0.4);
+    light = light * day * (1.0 + 0.4 * smoothstep(0.5, 0.95, seen)) + vec3(0.013, 0.013, 0.019) * (0.62 + 0.38 * facing.y);
     vec3 gleam = vec3(0.0);
     const vec3 SUNLIGHT = vec3(2.5, 2.2, 1.78);
     float key = dot(facing, SUN);
@@ -615,6 +703,9 @@ const SOLID_FRAGMENT = `
       light += SUNLIGHT * soft * lit;
       gleam += SUNLIGHT * pow(max(dot(facing, normalize(SUN + way)), 0.0), polish) * lit * shine * step(0.0, key);
     }
+    // The nearest lamps say from which side their light comes.
+    float slanted = 0.03;
+    float whole = 0.05;
     for (int index = 0; index < LAMPS; index++) {
       vec3 toLamp = uLamps[index].xyz - vPlace;
       float distance2 = dot(toLamp, toLamp);
@@ -624,16 +715,18 @@ const SOLID_FRAGMENT = `
         vec3 lampWay = toLamp / sqrt(distance2 + 0.0001);
         float slant = max(dot(facing, lampWay) * 0.84 + 0.16, 0.0);
         float strength = edge * edge / (1.0 + distance2 * 0.07);
-        light += uLampTints[index] * slant * strength;
-        gleam += uLampTints[index] * pow(max(dot(facing, normalize(lampWay + way)), 0.0), polish) * strength * shine;
+        slanted += slant * strength * uLampTints[index].g;
+        whole += strength * uLampTints[index].g;
+        gleam += uLampTints[index] * pow(max(dot(facing, normalize(lampWay + way)), 0.0), polish) * strength * shine * clamp(dot(lamps, vec3(1.2)) / max(strength * dot(uLampTints[index], vec3(1.0)), 0.01), 0.0, 1.0);
       }
     }
+    light += lamps * slanted / whole * 1.3;
     vec3 result = colour * light + gleam * 0.12 * (0.4 + fine.g);
     if (mirror > 0.0) {
       vec3 bounce = reflect(-way, facing);
       float edge = 1.0 - max(dot(facing, way), 0.0);
       float amount = mirror * (0.12 + 0.88 * edge * edge * edge);
-      result = mix(result, skyLight(bounce, 3.0) * (0.06 + 0.8 * open * open), amount);
+      result = mix(result, skyLight(bounce, 3.0) * (0.02 + 0.84 * day) + lamps * 0.05, amount);
     }
     // Mist in a room: how much of each lamp's light the air on the way sends back here.
     if (uMist > 0.0) {
@@ -853,11 +946,12 @@ export function createShades(THREE, shared, quality) {
     return material;
   }
   const light = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
-  const { uSky, uWear, uSeconds, uShadow, uShadowInto, uShadowCell, uMarks, uCity } = shared;
+  const { uSky, uWear, uSeconds, uShadow, uShadowInto, uShadowCell, uMarks, uCity, uGrid } = shared;
   return {
     // `lamps` are rows of LAMPS in the plan. Without any the group gets one that is
-    // dark, because a list in a shader can't be empty. `mist` is how thick the air is.
-    solidFor(lamps, mist) {
+    // dark, because a list in a shader can't be empty. `mist` is how thick the air is, and
+    // `age` how dirty all of it is.
+    solidFor(lamps, mist, age) {
       const places = [];
       const tints = [];
       for (const lamp of lamps) {
@@ -872,7 +966,7 @@ export function createShades(THREE, shared, quality) {
       }
       const fragment = SOLID_FRAGMENT.replaceAll("SHADOW_LOOKS", String(looks)).replaceAll("LAMPS", String(Math.max(lamps.length, 1)));
       return make(SOLID_VERTEX, fragment, {
-        uWear, uMarks, uShadow, uShadowInto, uShadowCell, uSky, uSeconds, uLamps: { value: new Float32Array(places) }, uLampTints: { value: new Float32Array(tints) }, uMist: { value: mist },
+        uWear, uMarks, uShadow, uShadowInto, uShadowCell, uSky, uSeconds, uGrid, uLamps: { value: new Float32Array(places) }, uLampTints: { value: new Float32Array(tints) }, uMist: { value: mist }, uAge: { value: age },
       }, { side: THREE.DoubleSide });
     },
     shadow: make(SHADOW_VERTEX, SHADOW_FRAGMENT, { uShadowInto }, { side: THREE.DoubleSide }),

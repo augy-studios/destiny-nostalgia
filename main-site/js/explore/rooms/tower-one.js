@@ -8,6 +8,8 @@
 //   tower-one-plan.js     measures, lamps, floors, and what can be seen from where
 //   tower-one-parts.js    paints and small things that stand in many places
 //   tower-one-plaza.js    the plaza with its kiosk, vaults and stalls
+//   tower-one-gate.js     the right side of the plaza: the gate and the Cryptarch
+//   tower-one-clutter.js  barrels, cables, desks and lamps that stand about
 //   tower-one-spires.js   the pale tower, the spires and Traveler's Walk
 //   tower-one-trees.js    the old trees with red leaves
 //   tower-one-hall.js     the rooms under the Walk
@@ -27,7 +29,8 @@ import { buildBox, buildCentral, buildSpires, buildWalk } from "./tower-one-spir
 import { buildTrees, buildWalkTrees } from "./tower-one-trees.js";
 import { buildCrucible, buildHall, buildHallThings } from "./tower-one-hall.js";
 import { buildBearings, buildGallery, buildLattice, buildLeftFront, buildNorthRooms, buildObservatory, buildRing, buildStudy } from "./tower-one-north.js";
-import { buildCult, buildHangar, buildHangarThings, buildNook, buildPassage, buildRightFront, buildShips } from "./tower-one-hangar.js";
+import { buildCult, buildHangar, buildHangarThings, buildNook, buildPassage, buildShips } from "./tower-one-hangar.js";
+import { buildRightFront } from "./tower-one-gate.js";
 import { buildLounge } from "./tower-one-lounge.js";
 import { buildBacks, buildPad, buildPillar, buildUnderside } from "./tower-one-shell.js";
 import { makeFar } from "./tower-one-far.js";

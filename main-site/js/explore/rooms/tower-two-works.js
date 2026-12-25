@@ -2,7 +2,7 @@
 // closed shops with its carved arch, the Drifter's machine hall in green mist, and the
 // kitchen behind the old brick arches.
 import { ARCADE, DRIFTER, LEVELS, WORKS } from "./tower-two-plan.js";
-import { add, chanceAt } from "./spacewalk-welder.js";
+import { add, chanceAt } from "./tower-two-welder.js";
 import { PAINTS, archBand, archWall, barrel, ceilingLamp, crate, flatRing, girder, holed, lantern, look, lump, patch, pipes, plane, rack, rope, roundWall, signOn, slab, sofa, table, wallLamp } from "./tower-two-parts.js";
 
 const LOW = LEVELS.annex;
@@ -176,7 +176,7 @@ export function buildWorks(w) {
   const shine = [];
   const { left, right, back, front, top } = WORKS;
   const open = 0.03;
-  const wall = look("concrete", [0.32, 0.36, 0.36], open);
+  const wall = look("concrete", [0.22, 0.26, 0.26], open);
   const black = PAINTS.black(open);
   const dark = PAINTS.dark(open);
   const [wide, deep] = [right - left, front - back];
@@ -210,7 +210,7 @@ export function buildWorks(w) {
   // The column: a ribbed foot, a polished drum and a collar, with hoses round it.
   const column = [left + 6.6, LOW, back + 7.8];
   const steps = [14, 22, 32][w.detail];
-  const steel = look("steel", [0.34, 0.38, 0.4], open);
+  const steel = look("steel", [0.09, 0.11, 0.12], open);
   roundWall(w, [column[0], column[2]], [[3.1, LOW], [3.1, LOW + 0.24], [2.7, LOW + 0.3], [2.7, LOW + 0.5], [2.45, LOW + 0.5], [2.45, LOW + 0.7], [2.2, LOW + 0.74], [2.2, LOW + 1.3], [2, LOW + 1.44]], 0, ROUND, steps, dark, { sharp: 0.9 });
   roundWall(w, [column[0], column[2]], [[2, LOW + 1.44], [1.94, LOW + 1.9], [1.94, LOW + 3.9], [2.1, LOW + 4], [2.1, LOW + 4.3], [1.7, LOW + 4.5], [1.7, top]], 0, ROUND, steps, steel, { sharp: 0.8 });
   const ribs = [10, 18, 28][w.detail];
@@ -317,7 +317,6 @@ export function buildWorks(w) {
     const x = left + 2 + index * 2.4;
     rope(w, [x, top - 0.5, path[0]], [x + 1.6, top - 0.6, front - 1], 0.7 + 0.6 * chanceAt(index, 1, 92), black, { thick: 0.05 });
   }
-  shine.push(ceilingLamp(w, [left + 3.4, top - 0.2, (path[0] + path[1]) / 2], [2.2, 0.3], [0.6, 1, 0.92], { open }));
   shine.push(ceilingLamp(w, [right - 5, top - 0.2, (path[0] + path[1]) / 2], [2.2, 0.3], [0.6, 1, 0.92], { open }));
   return shine;
 }

@@ -204,11 +204,12 @@ function buildCounter(w, flares) {
       w.box([middle + 0.2 + index * 0.3, Y + level + 0.025 + high / 2, back + 0.5], [0.1, high, 0.1], [glass, PALE, BLUE][index % 3], "bottom");
     }
   }
-  for (const across of [-1.7, 0, 1.7]) {
-    // The three cold lamps over the counter.
-    const at = [middle + across, Y + 3.45, counter - 0.5];
-    flares.push(tube(w, [at[0] - 0.6, at[1], at[2]], [at[0] + 0.6, at[1], at[2]], [0.62, 0.74, 1], 0.95, 0.2));
-    flares.push([at[0], at[1], at[2] + 0.2, 3, 0.5, 0.56, 0.7, 0.24], [at[0], at[1] - 0.8, at[2] + 1.4, 6, 0.6, 0.66, 0.76, 0.2]);
+  for (const across of [-6.4, -4.8, -3.2]) {
+    // The three bright lamps under the roof, with smoke in their light.
+    const at = [middle + across, Y + 3.7, counter + 3];
+    flares.push(tube(w, [at[0] - 0.52, at[1], at[2]], [at[0] + 0.52, at[1], at[2]], [0.9, 0.95, 1], 1, 0.2));
+    flares.push([at[0], at[1], at[2] + 0.2, 2.6, 0.8, 0.86, 1, 0.34]);
+    flares.push([at[0] + 0.3, at[1] - 0.9, at[2] + 0.8, 2.2, 0.8, 0.86, 1, 10.3], [at[0] - 0.4, at[1] - 1.5, at[2] + 1.6, 2.1, 0.8, 0.86, 1, 10.22]);
     for (const side of [-0.5, 0.5]) {
       w.bar([at[0] + side, at[1] + 0.1, at[2]], [at[0] + side, top, at[2]], 0.03, 0.03, BLACK);
     }
@@ -310,6 +311,23 @@ export function buildLounge(w) {
   crate(w, [right - 1.2, Y + 1.1, counter + 1.6], [1, 0.6, 0.9], look("steel", [0.6, 0.2, 0.16], IN), -0.08);
   crate(w, [left + 1.5, Y, front - 3], [1.2, 1, 1], PALE, 0.1);
   crate(w, [left + 1.5, Y + 1, front - 3], [0.9, 0.5, 0.8], look("wood", [0.6, 0.36, 0.18], IN), 0.02);
+  // Things that people have left: coats on hooks, helmets, mugs, boxes and a lamp.
+  for (const [index, across] of [0.5, 1.2, 1.9].entries()) {
+    const at = [left + 0.22, Y + 2, JUKEBOX.at[2] + 2.5 + across];
+    w.skin([[0, 0.12, 0.1], [-0.3, 0.24, 0.16], [-1.15, 0.3, 0.2]].map(([down, half, deep]) => {
+      return [[at[0], at[1] + down, at[2] - half], [at[0] + deep, at[1] + down, at[2] - half * 0.5], [at[0] + deep, at[1] + down, at[2] + half * 0.5], [at[0], at[1] + down, at[2] + half]];
+    }), [look("cloth", [0.36, 0.05, 0.05], IN), look("cloth", [0.2, 0.18, 0.17], IN), look("cloth", [0.16, 0.17, 0.21], IN)][index]);
+  }
+  for (const [x, y, z, paint] of [[left + 4.9, 0.5, JUKEBOX.at[2] - 1.3, PALE], [left + 1.3, 1.5, front - 3, look("steel", [0.6, 0.2, 0.1], IN)]]) {
+    w.turned([x, Y + y, z], [0, 1, 0], [[0, 0.13], [0.14, 0.17], [0.27, 0.11], [0.31, 0.01]], [7, 9, 12][w.detail], paint);
+  }
+  crate(w, [left + 0.9, Y, JUKEBOX.at[2] + 1.9], [0.9, 0.7, 0.7], PALE, 0.3);
+  crate(w, [left + 1, Y + 0.7, JUKEBOX.at[2] + 1.9], [0.6, 0.4, 0.5], RUST, -0.2);
+  crate(w, [left + 1.1, Y, JUKEBOX.at[2] - 2.4], [1.1, 0.8, 0.8], RUST, -0.2);
+  crate(w, [left + 1.1, Y + 0.8, JUKEBOX.at[2] - 2.4], [0.8, 0.5, 0.6], PALE, 0.1);
+  for (const [x, y, z, size] of [[left + 2.4, 2, JUKEBOX.at[2] + 0.8, 1.9], [middle - 1, 2.3, -87.4, 2.2], [left + 4.6, 2.6, JUKEBOX.at[2] - 0.6, 2.4]]) {
+    flares.push([x, Y + y, z, size, 0.6, 0.72, 0.9, 10.15]);
+  }
   // Warm lamps on the right wall of the hull.
   w.quad([right, Y, back], [right, Y, front - 5], [right, top, front - 5], [right, top, back], HULL);
   for (const z of [counter + 0.6, counter + 4]) {

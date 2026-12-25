@@ -2,7 +2,7 @@
 // Rahool and Tess with its curved steps, the walkway above it with the long wall behind
 // that, and the walls round the way to the Hangar.
 import { BAY, BRIDGE, COURT, LEVELS, TIER, ZAVALA } from "./tower-two-plan.js";
-import { add, chanceAt } from "./spacewalk-welder.js";
+import { add, chanceAt } from "./tower-two-welder.js";
 import { PAINTS, airBox, barrel, crate, fern, girder, holed, ivy, look, lump, pane, patch, pipes, plane, roundWall, signOn, slab, stairs, table, wallLamp } from "./tower-two-parts.js";
 
 const LEDGE = 1.05;

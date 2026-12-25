@@ -3,9 +3,9 @@
 // out over the City, and the wall with ivy and a bust. Also the red tent under the
 // gallery, and the broken old tower that leans over the Hangar.
 import { CORNER, COURT, GALLERY, TIER, TREE, ZAVALA } from "./tower-two-plan.js";
-import { add, chanceAt } from "./spacewalk-welder.js";
-import { PAINTS, barrel, crate, fern, flatRing, girder, ivy, lantern, look, parapet, patch, plane, roundWall, sail, signOn } from "./tower-two-parts.js";
-import { PINK_LEAVES, shrub, tree } from "./tower-two-tree.js";
+import { add, chanceAt } from "./tower-two-welder.js";
+import { PAINTS, barrel, crate, fern, flatRing, girder, ivy, lantern, look, lump, parapet, patch, plane, roundWall, sail, signOn } from "./tower-two-parts.js";
+import { PINK_LEAVES, oldTree, shrub } from "./tower-two-tree.js";
 
 const ROUND = Math.PI * 2;
 
@@ -17,15 +17,30 @@ export function buildCorner(w) {
   const stone = look("stone", [0.45, 0.45, 0.46]);
   const { from, to, inner, deep, high, count, outer } = CORNER;
   // The bed with a low kerb, and the plate with a gilt rim before it.
-  flatRing(w, [x, 0.05, z], 0.02, radius, 0, ROUND, steps, look("lawn", [0.2, 0.21, 0.13]));
+  flatRing(w, [x, 0.05, z], 0.02, radius, 0, ROUND, steps, look("lawn", [0.17, 0.2, 0.11]));
   roundWall(w, [x, z], [[radius - 0.1, 0.04], [radius - 0.1, 0.22], [radius + 0.24, 0.22], [radius + 0.3, 0]], 0, ROUND, steps, stone, { sharp: 0.9 });
-  const plate = [x - 3.9, z - 3.4];
-  flatRing(w, [plate[0], 0.05, plate[1]], 0.02, 1.7, 0, ROUND, 8, look("mosaic", [0.3, 0.34, 0.24]));
+  const plate = [x - 3.4, z - 4.1];
+  flatRing(w, [plate[0], 0.05, plate[1]], 0.02, 1.7, 0, ROUND, 8, look("relief", [0.5, 0.56, 0.52]));
   roundWall(w, plate, [[1.62, 0.04], [1.62, 0.12], [1.86, 0.12], [1.92, 0]], 0, ROUND, 8, look("brass", [0.62, 0.5, 0.26]), { sharp: 0.9 });
-  tree(w, [x, 0.1, z], 10.4, 3, { colours: PINK_LEAVES, thick: 0.98, wide: 6.2, hasRoots: true, share: 1.7, lean: 1.5, bark: look("bark", [0.56, 0.52, 0.49]) });
+  // Its arch is open towards the middle of the Courtyard.
+  w.within([x, 0.1, z], [-0.8, 0, 0.6], [0, 1, 0], [0.6, 0, 0.8], () => {
+    oldTree(w, PINK_LEAVES);
+  });
+  // A stone trough with flowers between its two legs.
+  const trough = [x - 0.75, z - 0.55];
+  w.turned([trough[0], 0.05, trough[1]], [0, 1, 0], [[0, 0.9], [0.6, 1.15], [0.78, 1.15], [0.78, 1]], [8, 12, 18][w.detail], look("stone", [0.66, 0.67, 0.7]));
+  flatRing(w, [trough[0], 0.74, trough[1]], 0.02, 1.05, 0, ROUND, 12, look("lawn", [0.3, 0.38, 0.14]));
+  for (let index = 0; index < 9; index += 1) {
+    const angle = index * 2.4;
+    let colour = [0.34, 0.48, 0.18];
+    if (index % 3 === 0) {
+      colour = [0.46, 0.26, 0.68];
+    }
+    fern(w, [trough[0] + Math.cos(angle) * 0.6, 0.74, trough[1] + Math.sin(angle) * 0.6], 0.7 + 0.4 * chanceAt(index, 7, 61), look("leaf", colour), index + 160);
+  }
   for (let index = 0; index < 26; index += 1) {
     const angle = chanceAt(index, 1, 61) * ROUND;
-    const far = 1.5 + chanceAt(index, 2, 61) * (radius - 1.9);
+    const far = 2.4 + chanceAt(index, 2, 61) * (radius - 2.8);
     const isFlower = index % 4 === 0;
     let colour = [0.2 + 0.12 * chanceAt(index, 3, 61), 0.34, 0.15];
     if (isFlower) {
@@ -86,8 +101,10 @@ export function buildCorner(w) {
   }
   // The ivy wall behind the steps, with a bust on its foot and two bowls of stone.
   const wallX = TIER.left - 0.06;
-  ivy(w, [wallX, 5.6, 30.4], [wallX, 5.6, 18.4], 3.4, [-1, 0, 0], PAINTS.leaf(), 63, 1);
-  ivy(w, [wallX - 0.1, 4, 28.6], [wallX - 0.1, 4, 19.4], 2, [-1, 0, 0], look("leaf", [0.22, 0.3, 0.14]), 64, 1);
+  const wall = plane([wallX - 0.1, 0, 18.3], [0, 1]);
+  lump(w, wall, [0, 16.4, 0, 4.5], -0.1, 0.12, PAINTS.shade());
+  lump(w, wall, [-0.1, 16.4, 4.5, 4.66], -0.1, 0.2, PAINTS.cast());
+  ivy(w, [wallX - 0.24, 4.66, 34.2], [wallX - 0.24, 4.66, 18.4], 3, [-1, 0, 0], PAINTS.leaf(), 63);
   const bust = [x + lawnAt - 0.5, top, z];
   w.box(add(bust, [0, 0.55, 0]), [0.56, 1.1, 0.56], look("stone", [0.72, 0.73, 0.75]), "bottom");
   w.turned(add(bust, [0, 1.1, 0]), [0, 1, 0], [[0, 0.16], [0.1, 0.14], [0.2, 0.3], [0.36, 0.31], [0.46, 0.13], [0.56, 0.12], [0.66, 0.18], [0.82, 0.19], [0.96, 0.12], [1, 0.02]], [7, 10, 14][w.detail], look("stone", [0.62, 0.63, 0.66]));

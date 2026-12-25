@@ -4,7 +4,7 @@
 import { ANNEX, ARCH, BAZAAR, FORGE, FOYER, HANGAR, HANGAR_DOOR, HANGAR_PIT, LANDING, LANE, LEVELS, LINK, MONARCHY, WALL, annexTop } from "./tower-two-plan.js";
 import { NEAR_WALL } from "./tower-two-far.js";
 import { doorTop } from "./tower-two-hangar.js";
-import { add, chanceAt } from "./spacewalk-welder.js";
+import { add, chanceAt } from "./tower-two-welder.js";
 import { PAINTS, airBox, barrel, crate, girder, holed, look, lump, pane, patch, pipes, plane } from "./tower-two-parts.js";
 
 const TOP = LEVELS.wall;
@@ -117,8 +117,10 @@ export function buildNearWall(w) {
     const other = (u, v, d = 0) => {
       return add(behind(u, v), [0, 0, 1], -d);
     };
-    lump(w, other, [from + 6, to - 5, -150, -30], 0, 4, PALE);
-    lump(w, other, [from + 4, to - 4, -230, -162], 0, 6, STONE);
+    if (w.detail > 0) {
+      lump(w, other, [from + 6, to - 5, -150, -30], 0, 4, PALE);
+      lump(w, other, [from + 4, to - 4, -230, -162], 0, 6, STONE);
+    }
     if (from < -190 || to > 170) {
       // Houses, tanks and masts on the wall further on.
       const middle = (from + to) / 2;

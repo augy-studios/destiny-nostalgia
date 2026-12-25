@@ -2,7 +2,7 @@
 // with the round arch, the grey block with the ramen shop, the small houses beside it,
 // and the red overhead rail with its white gondolas.
 import { ARCH, BAZAAR, LEVELS } from "./tower-two-plan.js";
-import { add, chanceAt, unitOf } from "./spacewalk-welder.js";
+import { add, chanceAt, unitOf } from "./tower-two-welder.js";
 import { PAINTS, airBox, archBand, archWall, barrel, ceilingLamp, crate, crossRail, girder, holed, ivy, lantern, look, lump, pane, patch, pipes, plane, sail, signOn, slab, stairs, table, wallLamp } from "./tower-two-parts.js";
 import { shrub } from "./tower-two-tree.js";
 
@@ -33,7 +33,7 @@ function latticeWindow(w, on, at, half, foot, open = 1) {
 
 // One wing of the gallery on a plane, `long` metres from its start: brick arches below a
 // walk with a rail, and a second wall behind it with small trees on top.
-function wing(w, on, long, foot, { bays, from = 0, isOpenBelow = true }) {
+function wing(w, on, long, foot, { bays, from = 0, isOpenBelow = true, reach = 2.9 }) {
   const brick = PAINTS.ashlar();
   const pale = PAINTS.pale();
   const wide = (long - from) / bays;
@@ -43,21 +43,25 @@ function wing(w, on, long, foot, { bays, from = 0, isOpenBelow = true }) {
       latticeWindow(w, on, u, Math.min(wide * 0.26, 1.05), foot + 1.1);
     }
     latticeWindow(w, (one, two, three = 0) => {
-      return on(one, two, three - 2.9);
+      return on(one, two, three - reach);
     }, u, Math.min(wide * 0.26, 1.05), GALLERY_Y + 0.9);
   }
   // Round white columns stand before the lower wall and carry the walk.
   for (let bay = 0; bay <= bays; bay += 1) {
     const u = Math.min(Math.max(from + wide * bay, from + 0.5), long - 0.5);
+    // None of them stands in front of the round arch.
+    if (!isOpenBelow && bay > 0 && bay < bays) {
+      continue;
+    }
     w.turned(on(u, foot, 0.75), [0, 1, 0], [[0, 0.56], [0.4, 0.56], [0.44, 0.42], [GALLERY_Y - foot - 1.1, 0.36], [GALLERY_Y - foot - 0.8, 0.56], [GALLERY_Y - foot - 0.5, 0.56]], [9, 12, 16][w.detail], pale);
   }
   lump(w, on, [from, long, GALLERY_Y - 0.5, GALLERY_Y], -0.2, 1.4, pale);
   lump(w, on, [from, long, GALLERY_Y - 0.72, GALLERY_Y - 0.5], -0.2, 1.1, PAINTS.cast());
-  w.quad(on(from, GALLERY_Y, 0), on(long, GALLERY_Y, 0), on(long, GALLERY_Y, -3), on(from, GALLERY_Y, -3), PAINTS.tiles());
+  w.quad(on(from, GALLERY_Y, 0), on(long, GALLERY_Y, 0), on(long, GALLERY_Y, -reach - 0.1), on(from, GALLERY_Y, -reach - 0.1), PAINTS.tiles());
   crossRail(w, [on(from, GALLERY_Y, 1.25), on(long, GALLERY_Y, 1.25)], PAINTS.black());
   // The upper wall with its cornice and a band of small tiles.
   const upper = (u, v, d = 0) => {
-    return on(u, v, d - 2.9);
+    return on(u, v, d - reach);
   };
   patch(w, upper, [from, long, GALLERY_Y, ROOF], brick);
   lump(w, upper, [from, long, GALLERY_Y + 3.9, GALLERY_Y + 4.5], 0, 0.06, look("squares", [0.1, 0.3, 0.46]));
@@ -75,12 +79,16 @@ export function buildGalleryWest(w) {
   const on = plane([ARCH.from[0], 0, ARCH.from[1]], [ARCH.to[0] - ARCH.from[0], ARCH.to[1] - ARCH.from[1]]);
   const cast = PAINTS.ashlar();
   const shape = { at: long / 2, half: ARCH.radius, spring: STREET + 1.85, below: 0.55 };
-  archWall(w, on, [0, long, STREET, GALLERY_Y - 0.5], shape, cast, { deep: 1.7, side: look("cloth", [0.62, 0.2, 0.1], 0.6) });
+  archWall(w, on, [0, long, STREET, GALLERY_Y - 0.5], shape, look("plaster", [0.62, 0.6, 0.58]), { deep: 1.7, side: look("cloth", [0.62, 0.2, 0.1], 0.6) });
   // Rings round the arch: small blue tiles between two of stone, and a wide outer one.
   archBand(w, on, shape, ARCH.radius, ARCH.radius + 0.2, 0.26, look("brass", [0.5, 0.34, 0.2]), 0.3);
-  archBand(w, on, shape, ARCH.radius + 0.2, ARCH.radius + 1.1, 0.18, look("squares", [0.1, 0.4, 0.48]), 0.2);
+  archBand(w, on, shape, ARCH.radius + 0.2, ARCH.radius + 1.1, 0.18, look("diamonds", [0.12, 0.34, 0.5]), 0.2);
   archBand(w, on, shape, ARCH.radius + 1.1, ARCH.radius + 1.5, 0.3, PAINTS.cast(), 0.32);
-  wing(w, on, long, STREET, { bays: 4, isOpenBelow: false });
+  wing(w, on, long, STREET, { bays: 4, isOpenBelow: false, reach: 6.9 });
+  // Its terrace is deep, between two short walls.
+  for (const [from, to] of [[-0.4, 0], [long, long + 0.4]]) {
+    lump(w, on, [from, to, GALLERY_Y, ROOF], -7.2, -2.5, cast);
+  }
   for (const u of [1.9, long - 1.9]) {
     shine.push(lantern(w, on(u, 0.4, 1), [1, 0.7, 0.3], { wide: 0.4, high: 0.7 }));
     ivy(w, on(u - 1.6, 2.4, 0.2), on(u + 1.4, 2.4, 0.2), 4, [0, 0, 0], PAINTS.leaf(), u + 40, 0.8);
@@ -125,7 +133,7 @@ export function buildBlock(w) {
   const top = 14.4;
   // The ground floor, with a door and the long window of the shop.
   const shop = [6, 13.4, STREET + 1.05, STREET + 2.75];
-  holed(w, on, [0, wide, STREET, 0.6], [shop, [3.4, 4.7, STREET, STREET + 2.4]], PAINTS.plaster(), { deep: 0.4, side: PAINTS.dark(0.6) });
+  holed(w, on, [0, wide, STREET, 0.6], [shop, [3.4, 4.7, STREET, STREET + 2.4]], look("stone", [0.72, 0.71, 0.72]), { deep: 0.4, side: PAINTS.dark(0.6) });
   lump(w, on, [0, wide, 0.3, 0.6], -0.2, 0.5, PAINTS.shade());
   // Inside: warm wood, shelves with bowls, bulbs over the counter.
   const inside = look("wood", [0.5, 0.36, 0.2], 0.3);
@@ -233,6 +241,44 @@ export function buildBlock(w) {
   return shine;
 }
 
+// The small room beside the ramen shop: a blue floor, grey walls with thick pipes, an
+// ochre door, red crates, a picture, and a ring of pink light.
+function neonRoom(w, on) {
+  const open = 0.12;
+  const grey = look("plaster", [0.36, 0.35, 0.38], open);
+  const [left, right, deep, top] = [1, 7, -3.4, STREET + 2.7];
+  w.quad(on(left, STREET + 0.02, 0), on(right, STREET + 0.02, 0), on(right, STREET + 0.02, deep), on(left, STREET + 0.02, deep), look("paving", [0.12, 0.18, 0.36], open));
+  w.quad(on(left, STREET, deep), on(right, STREET, deep), on(right, top, deep), on(left, top, deep), grey);
+  w.quad(on(left, top, 0), on(right, top, 0), on(right, top, deep), on(left, top, deep), PAINTS.shade(open));
+  for (const u of [left, right]) {
+    w.quad(on(u, STREET, 0), on(u, STREET, deep), on(u, top, deep), on(u, top, 0), grey);
+  }
+  const back = (u, v, d = 0) => {
+    return on(u, v, d + deep);
+  };
+  lump(w, back, [left, right, STREET + 0.9, STREET + 0.98], 0, 0.06, PAINTS.black(open));
+  lump(w, back, [1.5, 2.8, STREET, STREET + 2.3], 0, 0.1, look("steel", [0.6, 0.36, 0.05], open));
+  signOn(w, back, [3.5, 4.1, STREET + 1.2, STREET + 2], 0.05, "poster", [0.5, 0.48, 0.46], open);
+  const tin = PAINTS.steel(open);
+  for (const shift of [0, 0.42]) {
+    w.pipe([back(4.7 + shift, top, 0.24), back(4.7 + shift, STREET + 1.7, 0.24), back(5.5 + shift, STREET + 0.9, 0.24), back(5.5 + shift, STREET, 0.24)], 0.13, tin, [6, 9, 12][w.detail]);
+  }
+  w.pipe([back(4.4, STREET + 2.4, 0.5), back(right, STREET + 2.4, 0.5)], 0.17, tin, [6, 9, 12][w.detail]);
+  for (let index = 0; index < 5; index += 1) {
+    crate(w, on(1.6 + (index % 2) * 0.1, STREET + 0.4 * index, -1.4), [0.9, 0.36, 0.7], look("steel", [0.46, 0.05, 0.06], open), 0.04 * index);
+  }
+  lump(w, on, [5.6, 6.9, STREET, STREET + 1.06], -1.9, -0.3, PAINTS.dark(open));
+  const count = [10, 18, 28][w.detail];
+  const middle = [2.9, STREET + 2.1];
+  for (const [radius, colour] of [[0.52, [1, 0.24, 0.5]], [0.38, [0.8, 0.86, 1]]]) {
+    w.pipe(Array.from({ length: count + 1 }, (empty, index) => {
+      const turn = (index / count) * Math.PI * 2;
+      return on(middle[0] + Math.cos(turn) * radius, middle[1] + Math.sin(turn) * radius, -1.6);
+    }), 0.03, look("lamp", colour, 0.95), 5);
+  }
+  return [[...on(middle[0], middle[1], -1.2), 3, 1, 0.26, 0.55, 0.6]];
+}
+
 // The small houses between the arch and the block, those east of it with the pink
 // sign, and roofs further back.
 export function buildHouses(w) {
@@ -266,12 +312,7 @@ export function buildHouses(w) {
     w.quad(east(u, STREET + 2.9, 0.34), east(u + 0.4, STREET + 2.9, 0.34), east(u + 0.62, STREET + 3.4, 0.34), east(u + 0.22, STREET + 3.4, 0.34), look("lamp", [1, 0.25, 0.62], 0.9));
   }
   shine.push([...east(4, STREET + 3.1, 0.7), 4.6, 1, 0.22, 0.6, 0.5]);
-  w.quad(east(1, STREET, -3), east(7, STREET, -3), east(7, STREET + 2.7, -3), east(1, STREET + 2.7, -3), look("panel", [0.12, 0.3, 0.24], 0.4));
-  for (const level of [0.7, 1.4, 2]) {
-    lump(w, east, [1.2, 6.8, STREET + level, STREET + level + 0.05], -2.9, -2.4, PAINTS.black(0.4));
-  }
-  lump(w, east, [1.4, 5.2, STREET, STREET + 1], -1.2, -0.4, PAINTS.dark(0.5));
-  shine.push(ceilingLamp(w, east(4, STREET + 2.66, -1.4), [2.6, 0.2], [0.55, 1, 0.8]));
+  shine.push(...neonRoom(w, east));
   for (const [from, to, level] of [[1, 3, 1.4], [4.4, 6.4, 1.4], [8, 10, 1.4], [1, 3, 5.2], [4.4, 6.4, 5.2], [8, 10, 5.2]]) {
     pane(w, east, [from, to, level, level + 1.7]);
   }

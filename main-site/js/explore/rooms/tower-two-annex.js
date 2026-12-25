@@ -3,7 +3,7 @@
 // over a pit, from where the ways lead on (tower-two-works.js).
 import { ANNEX, ANNEX_PIT, ARCADE, ARCH, DESCENT, DRIFTER, LANDING, LEVELS, WORKS, annexTop } from "./tower-two-plan.js";
 import { carvedArch, foldingGate, shutter, washing } from "./tower-two-works.js";
-import { add, chanceAt } from "./spacewalk-welder.js";
+import { add, chanceAt } from "./tower-two-welder.js";
 import { PAINTS, archBand, archWall, barrel, ceilingLamp, crate, girder, holed, lantern, look, lump, patch, pipes, plane, rope, sail, sign, signOn, slab, stairs, table, wallLamp } from "./tower-two-parts.js";
 
 const UP = LEVELS.bazaar;

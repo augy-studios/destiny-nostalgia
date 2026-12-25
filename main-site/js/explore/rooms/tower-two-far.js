@@ -3,7 +3,7 @@
 // shards. They share one material, which tells them apart by their kind: 0 land,
 // 1 mountains, 2 buildings, 3 the Traveler, 4 its shards.
 import { LEVELS, TRAVELER, WALL } from "./tower-two-plan.js";
-import { add, chanceAt, cross, unitOf } from "./spacewalk-welder.js";
+import { add, chanceAt, cross, unitOf } from "./tower-two-welder.js";
 
 // How many steps round and outwards the mountains have.
 const RANGES = { 2: [440, 40], 1: [320, 30], 0: [170, 16] };

@@ -1,18 +1,20 @@
 // Explore: the trees of the Tower of Destiny 2: the old red one in the Courtyard, the
 // green one in the inner yard, and small ones in tubs and on roofs.
-import { chanceAt, add, unitOf } from "./spacewalk-welder.js";
+import { chanceAt, add, unitOf } from "./tower-two-welder.js";
 import { flatRing, look, roundWall, PAINTS } from "./tower-two-parts.js";
 
 // A limb along places with a radius at each: a round skin with thick strands.
 function limb(w, places, radii, sides, twist, paint) {
+  let side = [1, 0, 0];
   const rows = places.map((place, index) => {
     const next = places[Math.min(index + 1, places.length - 1)];
     const before = places[Math.max(index - 1, 0)];
     const way = unitOf(add(next, before, -1));
-    let side = unitOf([way[2] + 0.001, 0, -way[0]]);
-    if (Math.abs(way[1]) > 0.97) {
-      side = [1, 0, 0];
+    // Each ring takes the way across from the one before, so that the skin doesn't twist.
+    if (Math.abs(way[0]) > 0.96 && index === 0) {
+      side = [0, 0, 1];
     }
+    side = unitOf(add(side, way, -(side[0] * way[0] + side[1] * way[1] + side[2] * way[2])));
     const other = unitOf([way[1] * side[2] - way[2] * side[1], way[2] * side[0] - way[0] * side[2], way[0] * side[1] - way[1] * side[0]]);
     const line = [];
     for (let step = 0; step < sides; step += 1) {
@@ -79,6 +81,47 @@ export function tree(w, [x, y, z], tall, seed, { thick = tall * 0.07, wide = tal
     const fork = at(0.72, 1.15, -0.55);
     limb(w, [at(0.36, 0.55, -0.1), fork], [thick * 0.2, thick * 0.05], 5, 0, bark);
     leaves(w, add(fork, [0, 0.25, 0]), [wide * 0.34, tall * 0.11], Math.round(cards * 0.7), seed * 40 + index + 20, colours, open);
+  }
+}
+
+// The old tree of the Courtyard: two legs like an arch with flowers between them, that
+// grow together into one thick trunk, which leans far over to -x and splits into
+// limbs with clouds of leaves. Its roots run over the bed and its kerb.
+export function oldTree(w, colours) {
+  const [x, y, z] = [0, 0, 0];
+  const bark = look("bark", [0.6, 0.57, 0.58]);
+  const sides = [9, 14, 20][w.detail];
+  const place = (list) => {
+    return list.map((one) => {
+      return [x + one[0], y + one[1], z + one[2]];
+    });
+  };
+  limb(w, place([[-2.3, -0.3, 0.3], [-2.1, 0.7, 0.2], [-1.8, 1.7, 0.1], [-1.2, 2.9, 0], [-1.3, 4.1, -0.2], [-2.4, 5.2, -0.5], [-3.5, 6.2, -0.6], [-4, 7.5, -0.3], [-3.5, 8.8, 0.2]]), [1.7, 1.1, 1.02, 1.35, 1.6, 1.3, 0.95, 0.6, 0.3], sides, 0.12, bark);
+  limb(w, place([[3.1, -0.3, 0.4], [2.7, 0.8, 0.3], [2.1, 2, 0.2], [1, 3.1, 0.1], [-0.6, 4, -0.1]]), [1.5, 0.92, 0.95, 1.15, 1.2], sides, -0.14, bark);
+  const roots = [[-3, 0.2, 6], [-2.1, 0.7, 4.8], [-1.6, 0.9, 5.4], [2.6, 0.4, 5.6], [1.9, 1, 5], [0.9, 1.2, 4.6], [0.1, 0.9, 5.4], [-0.7, 0.4, 5.2], [3.1, 0.7, 4.6]];
+  for (const [index, [angle, high, far]] of roots.slice(0, [5, 7, 9][w.detail]).entries()) {
+    let foot = -1.4;
+    if (Math.cos(angle) > 0) {
+      foot = 2;
+    }
+    const bend = (chanceAt(index, 3, 24) - 0.5) * 1.1;
+    const at = (part, level) => {
+      const turn = angle + bend * part;
+      return [x + foot * (1 - part) + Math.cos(turn) * far * part, y + level, z + 0.5 * (1 - part) + Math.sin(turn) * far * part];
+    };
+    limb(w, [at(0, 0.9 + high), at(0.2, 0.5 + high * 0.55), at(0.42, 0.34 + high * 0.1), at(0.66, 0.2), at(0.85, 0.16), at(1, -0.08)], [0.72, 0.56, 0.38, 0.3, 0.2, 0.08], [5, 7, 9][w.detail], 0.2, bark);
+  }
+  // Limbs from the lean of the trunk, each with two clouds of leaves.
+  const ends = [
+    [[-2.6, 6, -0.8], [-5.4, 7.2, -2.4], [-7.4, 7.6, -3.2]], [[-3.2, 7.2, -0.6], [-5.8, 8.8, 0.6], [-8, 9.2, 1.6]], [[-3.3, 7.8, -0.3], [-4.6, 9.8, -2.6], [-5.4, 10.6, -4.4]],
+    [[-2.9, 8.6, 0], [-3, 10.4, 1.6], [-3.6, 11.2, 3.4]], [[-2.2, 5.6, -0.7], [0.2, 7.4, -2], [2, 8.4, -3]], [[-2.8, 8.8, 0.1], [-0.6, 10.2, 0.6], [1.6, 10.6, 1.4]], [[-1.2, 4.5, -0.4], [1, 6.2, 1.4], [2.6, 7.2, 2.6]], [[-2.7, 9, 0.2], [-3.2, 10.8, -0.6], [-2.6, 12, -1]],
+  ];
+  const cards = [34, 72, 120][w.detail];
+  for (const [index, list] of ends.entries()) {
+    const [start, middle, end] = place(list);
+    limb(w, [start, middle, end], [0.42, 0.24, 0.07], [5, 6, 8][w.detail], 0.1, bark);
+    leaves(w, add(end, [0, 0.4, 0]), [2.5, 1.5], cards, 300 + index, colours, 1);
+    leaves(w, add(middle, [0.3, 0.9, 0.2]), [1.9, 1.1], Math.round(cards * 0.55), 340 + index, colours, 1);
   }
 }
 

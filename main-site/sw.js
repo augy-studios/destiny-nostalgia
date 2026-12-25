@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v180";
+const VERSION = "destinycorridors-v181";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -995,6 +995,7 @@ const PRECACHE = [
   "/js/explore/rooms/the-vault.js",
   "/js/explore/rooms/tower-one-clutter.js",
   "/js/explore/rooms/tower-one-far.js",
+  "/js/explore/rooms/tower-one-gate.js",
   "/js/explore/rooms/tower-one-hall.js",
   "/js/explore/rooms/tower-one-hangar.js",
   "/js/explore/rooms/tower-one-lounge.js",
@@ -1010,6 +1011,7 @@ const PRECACHE = [
   "/js/explore/rooms/tower-one.js",
   "/js/explore/rooms/tower-two-annex.js",
   "/js/explore/rooms/tower-two-bazaar.js",
+  "/js/explore/rooms/tower-two-clutter.js",
   "/js/explore/rooms/tower-two-corner.js",
   "/js/explore/rooms/tower-two-court.js",
   "/js/explore/rooms/tower-two-crew.js",
@@ -1019,15 +1021,20 @@ const PRECACHE = [
   "/js/explore/rooms/tower-two-hangar.js",
   "/js/explore/rooms/tower-two-houses.js",
   "/js/explore/rooms/tower-two-lifts.js",
+  "/js/explore/rooms/tower-two-light.js",
   "/js/explore/rooms/tower-two-paint.js",
+  "/js/explore/rooms/tower-two-paints.js",
   "/js/explore/rooms/tower-two-parts.js",
   "/js/explore/rooms/tower-two-passage.js",
   "/js/explore/rooms/tower-two-plan.js",
   "/js/explore/rooms/tower-two-shades.js",
   "/js/explore/rooms/tower-two-ships.js",
   "/js/explore/rooms/tower-two-street.js",
+  "/js/explore/rooms/tower-two-things.js",
   "/js/explore/rooms/tower-two-tree.js",
+  "/js/explore/rooms/tower-two-walk.js",
   "/js/explore/rooms/tower-two-wall.js",
+  "/js/explore/rooms/tower-two-welder.js",
   "/js/explore/rooms/tower-two-west.js",
   "/js/explore/rooms/tower-two-works.js",
   "/js/explore/rooms/tower-two.js",

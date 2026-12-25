@@ -21,7 +21,7 @@ export const SHAXX = { left: -28, right: -13, back: 29.2, front: 43 };
 export const BAY = { x: 23.4, z: 8, radius: 9.6, right: 30, back: -1.6, front: 17.6 };
 // The walkway above the bay, and the deck on the wall behind it.
 export const TIER = { left: 30, right: 50, back: -4, front: 34.8, y: 2.4, top: 8.6 };
-export const TREE = { x: 18.6, z: 24.6, radius: 3.9 };
+export const TREE = { x: 18.6, z: 24.6, radius: 4.9 };
 // The round steps behind the tree: between which angles (0 is east, a quarter turn is
 // south), where they begin, how deep and high each is, and where the lawn above ends.
 export const CORNER = { from: -0.6, to: 1.72, inner: 6.4, deep: 0.85, high: 0.42, count: 4, outer: 12.9 };
@@ -35,6 +35,8 @@ export const LANE = { left: -80, right: -55, back: -23, front: -16.6, turn: -60.
 // The Bazaar: the street, the raised part with tables, and Ikora's lower floor.
 export const BAZAAR = { left: -127, right: -80, back: -26, front: -8, end: 2.4 };
 export const TERRACE = [[-113.4, -13.6], [-111, -18.6], [-99.4, -18.6], [-96.6, -14.4], [-96.6, -5.2], [-113.4, -5.2]];
+// The store under the tables, and the hole in the lower square with the steps to it.
+export const STORE = { left: -108, right: -97, back: -17.6, front: -6.6, floor: -8.4, top: -5.16, way: { left: -104.4, right: -100.6, back: -6.6, front: -1.4 } };
 export const IKORA = { x: -91.4, z: 1.6, radius: 6.2 };
 // Two broad flights go down on both sides of the tables.
 export const BAZAAR_STEPS = [{ left: -95, right: -82.4, back: -8, front: -4.4 }, { left: -126.6, right: -115, back: -8, front: -4.4 }];
@@ -64,6 +66,11 @@ export const TABLE = { x: 53.6, z: -30.4 };
 export const HANGAR = { left: 75, right: 135, back: -58, front: 20.4, top: 21, bay: [80, 100.6, -67] };
 export const HANGAR_PIT = { left: 86, right: 126, back: 2, front: 20.4 };
 export const HANGAR_DOOR = { left: 84, right: 128, top: 15.4 };
+
+// The grid that knows how much light gets where (tower-two-light.js): its first corner,
+// how many cells of one metre it has along x, y and z, and the brightest a cell can be.
+export const GRID = { from: [-186, -28, -70], count: [324, 56, 120] };
+export const LAMP_MOST = 9;
 
 // The way to the sun, high over the City, and the Traveler: huge, broken, and close.
 export const SUN_WAY = [-0.46, 0.62, 0.6];
@@ -123,7 +130,7 @@ export const LAMPS = [
   { part: "bay", at: [28.4, 0.8, 3.4], reach: 8, colour: WARM, strength: 1.8 },
   { part: "bay", at: [26, 0.8, 15.6], reach: 8, colour: COLD, strength: 2 },
   { part: "way", at: [-41, 2.6, 16.6], reach: 10, colour: WARM, strength: 2.6 },
-  { part: "foyer", at: [-69.4, -1, 20], reach: 11, colour: [1, 0.5, 0.3], strength: 2 },
+  { part: "foyer", at: [-69.4, -1, 20], reach: 11, colour: [1, 0.36, 0.26], strength: 4 },
   { part: "foyer", at: [-60, -1.6, 2.6], reach: 10, colour: WARM, strength: 2.2 },
   { part: "foyer", at: [-48, -1.4, 6], reach: 10, colour: [0.8, 0.95, 0.7], strength: 1.6 },
   { part: "foyer", at: [-52, 3, 21.6], reach: 11, colour: PALE, strength: 1.4 },
@@ -134,62 +141,65 @@ export const LAMPS = [
   { part: "bazaar", at: [-92, -1, -25], reach: 9, colour: PINK, strength: 1.6 },
   { part: "bazaar", at: [-83, -1, -12], reach: 11, colour: WARM, strength: 2 },
   { part: "bazaar", at: [-76.6, -2.6, -3], reach: 9, colour: [0.3, 0.5, 1], strength: 4 },
-  { part: "monarchy", at: [-140, -1.4, -2], reach: 13, colour: [1, 0.36, 0.12], strength: 3.8 },
-  { part: "monarchy", at: [-132, -1.4, 1], reach: 12, colour: [1, 0.3, 0.12], strength: 3.4 },
-  { part: "monarchy", at: [-137, -2, 4], reach: 11, colour: PALE, strength: 2.08 },
-  { part: "landing", at: [-122.8, 0.9, -30.4], reach: 17, colour: [1, 0.66, 0.68], strength: 6.4 },
-  { part: "landing", at: [-131, 0.4, -34], reach: 11, colour: [1, 0.62, 0.62], strength: 2.4 },
-  { part: "landing", at: [-133.4, -1, -27.4], reach: 9, colour: [1, 0.8, 0.7], strength: 2 },
-  { part: "landing", at: [-131, -5, -10], reach: 13, colour: WARM, strength: 1.15 },
-  { part: "annex", at: [-114, -12.8, 14], reach: 16, colour: YELLOW, strength: 3.45 },
-  { part: "annex", at: [-131, -11.8, 4.4], reach: 12, colour: WARM, strength: 1.5 },
-  { part: "annex", at: [-99, -12.4, 12], reach: 14, colour: PALE, strength: 1.8 },
-  { part: "annex", at: [-128, -9.4, 22], reach: 24, colour: [1, 0.82, 0.62], strength: 4.6 },
-  { part: "annex", at: [-104, -9.2, 22], reach: 24, colour: [1, 0.82, 0.62], strength: 4.2 },
-  { part: "annex", at: [-133.4, -13, 9.6], reach: 8, colour: [0.4, 0.6, 1], strength: 1.6 },
-  { part: "annex", at: [-114, -20, 20], reach: 16, colour: YELLOW, strength: 1.35 },
-  { part: "annex", at: [-114, -13, 2.8], reach: 9, colour: RED, strength: 0.7 },
-  { part: "drifter", at: [-114, -12.4, -5], reach: 11, colour: PALE, strength: 3 },
-  { part: "drifter", at: [-114, -13.4, -8], reach: 7, colour: PALE, strength: 2 },
-  { part: "arcade", at: [-162, -11.6, 9.6], reach: 13, colour: [0.66, 0.79, 1], strength: 4.6 },
-  { part: "arcade", at: [-151, -11.4, 9.4], reach: 13, colour: [0.6, 0.74, 1], strength: 3.6 },
-  { part: "arcade", at: [-140.6, -11.4, 9.4], reach: 13, colour: [0.6, 0.74, 1], strength: 3 },
-  { part: "arcade", at: [-167, -13.6, 9.6], reach: 12, colour: [0.86, 0.93, 1], strength: 4 },
-  { part: "works", at: [-70.4, -12.6, 20.6], reach: 19, colour: [0.34, 0.92, 0.84], strength: 9 },
-  { part: "works", at: [-81, -11, 20.4], reach: 15, colour: [0.4, 0.86, 0.8], strength: 3.4 },
-  { part: "works", at: [-91, -11, 19], reach: 11, colour: [0.5, 0.86, 0.82], strength: 2 },
-  { part: "works", at: [-77, -11.4, 8], reach: 10, colour: [1, 0.72, 0.44], strength: 3 },
-  { part: "forge", at: [-160, 3.4, -29.5], reach: 20, colour: [0.72, 0.74, 1], strength: 4.8 },
-  { part: "forge", at: [-172, 1, -38], reach: 20, colour: [0.5, 0.46, 1], strength: 2.55 },
-  { part: "forge", at: [-172, 1, -21], reach: 20, colour: [0.5, 0.46, 1], strength: 2.55 },
-  { part: "forge", at: [-145, 0, -23], reach: 15, colour: [1, 0.3, 0.26], strength: 1.65 },
-  { part: "forge", at: [-143, 0.4, -37], reach: 15, colour: COLD, strength: 1.8 },
-  { part: "link", at: [35.6, 3.8, -9], reach: 13, colour: [0.56, 0.9, 0.92], strength: 2.6 },
-  { part: "link", at: [33.4, 2.6, -28], reach: 14, colour: [0.36, 0.96, 0.84], strength: 4.6 },
-  { part: "link", at: [TABLE.x, 1.5, TABLE.z], reach: 7, colour: [0.5, 0.86, 1], strength: 1.6 },
-  { part: "link", at: [52.6, 3.4, -34.2], reach: 10, colour: [1, 0.2, 0.5], strength: 5 },
-  { part: "link", at: [57.6, 2.6, -27.6], reach: 8, colour: [1, 0.24, 0.55], strength: 3.4 },
-  { part: "link", at: [52.4, 4.2, -16], reach: 14, colour: [1, 0.93, 0.76], strength: 5 },
-  { part: "link", at: [62, 3.8, -7], reach: 11, colour: [0.66, 0.82, 1], strength: 4 },
-  { part: "link", at: [70.6, 3.8, -7], reach: 11, colour: [0.66, 0.82, 1], strength: 4 },
-  { part: "link", at: [66.6, -1.2, -5.6], reach: 8, colour: [0.6, 0.8, 1], strength: 2.4 },
-  { part: "link", at: [66, 3.8, -28.6], reach: 13, colour: [1, 0.84, 0.62], strength: 4 },
-  { part: "hangar", at: [105, 15, -40], reach: 46, colour: [0.74, 0.77, 0.92], strength: 15 },
-  { part: "hangar", at: [105, 15, -16], reach: 46, colour: [0.74, 0.77, 0.92], strength: 14 },
-  { part: "hangar", at: [84, 4, -2], reach: 18, colour: WARM, strength: 5.4 },
-  { part: "hangar", at: [80.6, 5, -14], reach: 17, colour: COLD, strength: 6 },
-  { part: "hangar", at: [78.6, 2.4, -38], reach: 9, colour: [1, 0.3, 0.14], strength: 5 },
-  { part: "hangar", at: [79.4, 2.4, -48], reach: 10, colour: [0.36, 0.96, 0.84], strength: 5 },
-  { part: "hangar", at: [130, 4.6, -14], reach: 20, colour: PALE, strength: 6.21 },
-  { part: "hangar", at: [129, 5.4, -36], reach: 18, colour: PALE, strength: 5 },
-  { part: "hangar", at: [111, 2.4, -3.6], reach: 8, colour: [1, 0.66, 0.3], strength: 3.4 },
-  { part: "hangar", at: [106, -2, 12], reach: 30, colour: YELLOW, strength: 9.45 },
-  { part: "hangar", at: [93, -4, 14], reach: 15, colour: YELLOW, strength: 5.4 },
-  { part: "hangar", at: [119, -4, 14], reach: 15, colour: YELLOW, strength: 5.4 },
+  { part: "monarchy", at: [-140, -1.4, -2], reach: 13, colour: [1, 0.36, 0.12], strength: 2 },
+  { part: "monarchy", at: [-132, -1.4, 1], reach: 12, colour: [1, 0.3, 0.12], strength: 1.9 },
+  { part: "monarchy", at: [-137, -2, 4], reach: 11, colour: PALE, strength: 1.66 },
+  { part: "landing", at: [-122.8, 0.9, -30.4], reach: 17, colour: [1, 0.66, 0.68], strength: 4.48 },
+  { part: "landing", at: [-131, 0.4, -34], reach: 11, colour: [1, 0.62, 0.62], strength: 1.68 },
+  { part: "landing", at: [-133.4, -1, -27.4], reach: 9, colour: [1, 0.8, 0.7], strength: 1.4 },
+  { part: "landing", at: [-131, -5, -10], reach: 13, colour: WARM, strength: 0.8 },
+  { part: "annex", at: [-114, -12.8, 14], reach: 16, colour: YELLOW, strength: 2.48 },
+  { part: "annex", at: [-131, -11.8, 4.4], reach: 12, colour: WARM, strength: 1.08 },
+  { part: "annex", at: [-99, -12.4, 12], reach: 14, colour: PALE, strength: 1.3 },
+  { part: "annex", at: [-128, -9.4, 22], reach: 24, colour: [1, 0.82, 0.62], strength: 3.31 },
+  { part: "annex", at: [-104, -9.2, 22], reach: 24, colour: [1, 0.82, 0.62], strength: 3.02 },
+  { part: "annex", at: [-133.4, -13, 9.6], reach: 8, colour: [0.4, 0.6, 1], strength: 1.15 },
+  { part: "annex", at: [-114, -20, 20], reach: 16, colour: YELLOW, strength: 0.97 },
+  { part: "annex", at: [-114, -13, 2.8], reach: 9, colour: RED, strength: 0.5 },
+  { part: "drifter", at: [-114, -12.4, -5], reach: 11, colour: PALE, strength: 2.4 },
+  { part: "drifter", at: [-114, -13.4, -8], reach: 7, colour: PALE, strength: 1.6 },
+  { part: "arcade", at: [-162, -11.6, 9.6], reach: 13, colour: [0.66, 0.79, 1], strength: 2.76 },
+  { part: "arcade", at: [-151, -11.4, 9.4], reach: 13, colour: [0.6, 0.74, 1], strength: 2.16 },
+  { part: "arcade", at: [-140.6, -11.4, 9.4], reach: 13, colour: [0.6, 0.74, 1], strength: 1.8 },
+  { part: "arcade", at: [-167, -13.6, 9.6], reach: 12, colour: [0.86, 0.93, 1], strength: 2.4 },
+  { part: "works", at: [-70.4, -12.6, 20.6], reach: 19, colour: [0.34, 0.92, 0.84], strength: 6.8 },
+  { part: "works", at: [-81, -11, 20.4], reach: 15, colour: [0.4, 0.86, 0.8], strength: 1.1 },
+  { part: "works", at: [-91, -11, 19], reach: 11, colour: [0.5, 0.86, 0.82], strength: 0.7 },
+  { part: "works", at: [-77, -11.4, 8], reach: 10, colour: [1, 0.72, 0.44], strength: 1.86 },
+  { part: "forge", at: [-160, 3.4, -29.5], reach: 20, colour: [0.78, 0.86, 1], strength: 1.7 },
+  { part: "forge", at: [-172, 1, -38], reach: 20, colour: [0.5, 0.46, 1], strength: 0.4 },
+  { part: "forge", at: [-168, 2, -18], reach: 16, colour: [1, 0.5, 0.46], strength: 1 },
+  { part: "forge", at: [-145, 0, -23], reach: 15, colour: [1, 0.3, 0.26], strength: 0.69 },
+  { part: "forge", at: [-143, 0.4, -37], reach: 15, colour: COLD, strength: 0.76 },
+  { part: "link", at: [35.6, 3.8, -9], reach: 13, colour: [0.56, 0.9, 0.92], strength: 1.04 },
+  { part: "link", at: [33.4, 2.6, -28], reach: 14, colour: [0.36, 0.96, 0.84], strength: 1.84 },
+  { part: "link", at: [TABLE.x, 1.5, TABLE.z], reach: 7, colour: [0.5, 0.86, 1], strength: 0.64 },
+  { part: "link", at: [52.6, 3.4, -34.2], reach: 10, colour: [1, 0.2, 0.5], strength: 8.5 },
+  { part: "link", at: [57.6, 2.6, -27.6], reach: 8, colour: [1, 0.24, 0.55], strength: 6 },
+  { part: "link", at: [52.4, 4.2, -16], reach: 14, colour: [1, 0.93, 0.76], strength: 2 },
+  { part: "link", at: [62, 3.8, -7], reach: 11, colour: [0.66, 0.82, 1], strength: 1.6 },
+  { part: "link", at: [70.6, 3.8, -7], reach: 11, colour: [0.66, 0.82, 1], strength: 1.6 },
+  { part: "link", at: [66.6, -1.2, -5.6], reach: 8, colour: [0.6, 0.8, 1], strength: 0.96 },
+  { part: "link", at: [66, 3.8, -28.6], reach: 13, colour: [1, 0.84, 0.62], strength: 1.6 },
+  { part: "hangar", at: [105, 15, -40], reach: 46, colour: [0.74, 0.77, 0.92], strength: 9.5 },
+  { part: "hangar", at: [105, 15, -16], reach: 46, colour: [0.74, 0.77, 0.92], strength: 7 },
+  { part: "hangar", at: [84, 4, -2], reach: 18, colour: WARM, strength: 2.7 },
+  { part: "hangar", at: [80.6, 5, -14], reach: 17, colour: COLD, strength: 3 },
+  { part: "hangar", at: [78.6, 2.4, -38], reach: 9, colour: [1, 0.3, 0.14], strength: 2.5 },
+  { part: "hangar", at: [79.4, 2.4, -48], reach: 10, colour: [0.36, 0.96, 0.84], strength: 2.5 },
+  { part: "hangar", at: [130, 4.6, -14], reach: 20, colour: PALE, strength: 3.1 },
+  { part: "hangar", at: [129, 5.4, -36], reach: 18, colour: PALE, strength: 2.5 },
+  { part: "hangar", at: [111, 2.4, -3.6], reach: 8, colour: [1, 0.66, 0.3], strength: 1.7 },
+  { part: "hangar", at: [106, -2, 12], reach: 30, colour: YELLOW, strength: 4.72 },
+  { part: "hangar", at: [93, -4, 14], reach: 15, colour: YELLOW, strength: 2.7 },
+  { part: "hangar", at: [119, -4, 14], reach: 15, colour: YELLOW, strength: 2.7 },
 ];
 
 // How thick the air is in each room: how much light a metre of it sends back.
-export const MIST = { lane: 0.016,  works: 0.024, arcade: 0.015, landing: 0.018, annex: 0.012, drifter: 0.02, forge: 0.006, hangar: 0.003, link: 0.006 };
+export const MIST = { lane: 0.016,  works: 0.05, arcade: 0.015, landing: 0.018, annex: 0.012, drifter: 0.02, forge: 0.006, hangar: 0.003, link: 0.006 };
+
+// How dirty a room is, from 0 to 1, where it isn't as usual.
+export const AGES = { forge: 0.12, link: 0.5, hangar: 0.6, works: 0.8, annex: 0.8, drifter: 0.75, landing: 0.7, arcade: 0.6, monarchy: 0.7 };
 
 function isIn(x, z, { left, right, back, front }) {
   return x > left && x < right && z > back && z < front;
@@ -294,6 +304,8 @@ const FLOORS = [
     return { box, y: LEVELS.bazaar, to: LEVELS.ikora };
   }),
   { box: { left: -113.4, right: -96.6, back: BAZAAR.front, front: -5.2 }, y: LEVELS.bazaar },
+  { box: STORE.way, y: STORE.floor, to: LEVELS.ikora },
+  { box: STORE, y: STORE.floor },
   { box: MONARCHY, y: LEVELS.ikora },
   { box: LANDING, y: LEVELS.bazaar },
   { box: DESCENT, y: LEVELS.bazaar, to: LEVELS.annex },

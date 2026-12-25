@@ -2,7 +2,7 @@
 // teal light, a red lift in a sunken bay, big round vents, and the hall with padded
 // walls whose floor is a net over dark machines.
 import { LINK, NET_PIT } from "./tower-two-plan.js";
-import { add, chanceAt } from "./spacewalk-welder.js";
+import { add, chanceAt } from "./tower-two-welder.js";
 import { PAINTS, barrel, ceilingLamp, crate, girder, lump, look, patch, pipes, plane, rope, signOn, slab, stairs, table, wallLamp } from "./tower-two-parts.js";
 
 const OPEN = 0.05;

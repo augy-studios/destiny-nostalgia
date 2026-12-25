@@ -2,7 +2,7 @@
 // pit with the black grating, the bridge over the landing, the edge towards the City,
 // and the balcony where Zavala stands.
 import { BAY, BRIDGE, COURT, GALLERY, LEVELS, PIT, SHAXX, TREE, ZAVALA, pitEdge } from "./tower-two-plan.js";
-import { add, chanceAt } from "./spacewalk-welder.js";
+import { add, chanceAt } from "./tower-two-welder.js";
 import { PAINTS, always, barrel, ceilingLamp, cone, crate, fern, flags, flatRing, girder, ivy, look, lump, parapet, pipes, plane, roundWall, sign, signOn, slab, stairs, strip } from "./tower-two-parts.js";
 
 const WHITE = look("paving", [0.74, 0.74, 0.72]);

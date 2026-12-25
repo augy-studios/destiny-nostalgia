@@ -2,7 +2,7 @@
 // hangs over the dock, another on its landing place, the Gray Pigeon of Saint-14, whose
 // back stands open, and a silver one like claws and bones under the roof.
 import { LEVELS } from "./tower-two-plan.js";
-import { add, unitOf } from "./spacewalk-welder.js";
+import { add, unitOf } from "./tower-two-welder.js";
 import { PAINTS, look } from "./tower-two-parts.js";
 
 // The hull from cross sections [z, half width, bottom, middle, top, half width of top].

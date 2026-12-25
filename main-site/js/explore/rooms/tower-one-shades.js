@@ -4,12 +4,12 @@
 // One material paints everything that is built. What a face is made of comes from
 // its kind (KINDS) and its place on the sheet in metres. Nothing here moves, so the
 // shadows of the sun are drawn once, while the place loads.
-import { SUN_WAY, TRAVELER, unit } from "./tower-one-plan.js";
+import { PIT, SUN_WAY, TRAVELER, unit } from "./tower-one-plan.js";
 
 // What a face is made of.
 export const KINDS = {
   stone: 0, steel: 1, paving: 2, lawn: 3, glass: 4, lamp: 5, cloth: 6, mark: 7, leaf: 8, mosaic: 9, wood: 10, quilt: 11, panel: 12, net: 13, books: 14, brass: 15,
-  lattice: 16, rug: 17, bark: 18, water: 19, deck: 20, frond: 21,
+  lattice: 16, rug: 17, bark: 18, water: 19, deck: 20, frond: 21, pane: 22,
 };
 
 // A number as GLSL wants it, always with a point.
@@ -156,7 +156,21 @@ const SOLID_FRAGMENT = `
     vec4 broad = texture2D(uWear, vSheet / 13.0 + vPlace.zy * 0.011);
     vec4 fine = texture2D(uWear, vSheet.yx / 2.9 + 0.31);
     float wear = broad.r;
-    if (vKind < 0.5) {
+    if (vKind > 21.5) {
+      // Tall panes of old pale glass: cloudy, scratched, some mended in another shade.
+      vec2 plate = vSheet / vec2(3.8, 5.6);
+      float seams = max(lineAt(plate.y, 0.008, pixel.y / 5.6), lineAt(plate.x, 0.006, pixel.x / 3.8));
+      float cloudy = texture2D(uWear, vPlace.zy * vec2(0.09, 0.05) + vPlace.x * 0.01).r;
+      float scratched = texture2D(uWear, vec2(vPlace.z * 0.21 + vPlace.y * 0.13, vPlace.y * 0.05)).g;
+      colour *= 0.5 + 0.8 * smoothstep(0.25, 0.75, cloudy);
+      colour = mix(colour, colour * 1.5 + 0.02, smoothstep(0.56, 0.74, scratched) * 0.6);
+      colour *= mix(vec3(1.0), vec3(0.62, 0.78, 0.86), step(0.84, chance(floor(plate) + 3.0)));
+      colour *= 1.0 - 0.36 * smoothstep(7.0, 0.0, vPlace.y) * wear;
+      colour *= 1.0 - 0.6 * seams;
+      shine = 0.5;
+      polish = 50.0;
+      mirror = 0.2;
+    } else if (vKind < 0.5) {
       // Cast stone: broad panels, faint lines of the boards, rain streaks, stains.
       vec2 slab = vSheet / vec2(3.1, 4.6);
       vec2 slabPixel = pixel / vec2(3.1, 4.6);
@@ -438,11 +452,22 @@ const SOLID_FRAGMENT = `
       float amount = mirror * (0.12 + 0.88 * edge * edge * edge);
       result = mix(result, skyLight(bounce, 3.0) * (0.06 + 0.8 * open * open), amount);
       if (vKind > 18.5 && vKind < 19.5 && open < 0.2) {
-        // The water in the Hangar's pit shows the lamps under the roof and the open side.
-        vec2 hit = vPlace.xz + bounce.xz * (11.9 - vPlace.y) / max(bounce.y, 0.05);
+        // The water in the Hangar's pit shows its walls with their posts and the bright
+        // strips on the right, and above them the lamps under the roof.
+        float ripple = texture2D(uWear, vPlace.xz / 7.0 + vec2(uSeconds * 0.004, 0.0)).r - 0.5;
+        float broken = texture2D(uWear, vPlace.zx / 15.0 + 0.3).g;
+        vec3 ray = normalize(vec3(bounce.x + ripple * 0.025, max(bounce.y, 0.03), bounce.z + ripple * 0.04));
+        vec2 side = (mix(vec2(${real(PIT.left)}, ${real(PIT.back)}), vec2(${real(PIT.right)}, ${real(PIT.front)}), step(vec2(0.0), ray.xz)) - vPlace.xz) / (ray.xz + vec2(0.00001));
+        float near = min(side.x, side.y);
+        float level = vPlace.y + near * ray.y;
+        float along = mix(vPlace.x + near * ray.x, vPlace.z + near * ray.z, step(side.x, side.y));
+        vec3 wall = vec3(0.012, 0.013, 0.02) + vec3(0.03, 0.032, 0.05) * smoothstep(0.32, 0.4, abs(fract(along / 3.6) - 0.5));
+        wall += vec3(1.2, 1.3, 1.6) * step(side.x, side.y) * step(0.0, ray.x) * smoothstep(0.5, 0.2, abs(level + 5.3)) * step(0.3, fract(along / 3.8));
+        vec2 hit = vPlace.xz + ray.xz * (11.9 - vPlace.y) / ray.y;
         vec2 off = abs(fract(vec2((hit.x - 78.0) / 10.0, (hit.y - 0.4) / 9.4) + 0.5) - 0.5) * vec2(10.0, 9.4);
-        float lamp = smoothstep(1.1, 0.4, off.x) * smoothstep(1.7, 0.8, off.y) * step(abs(hit.x - 88.0), 15.0) * step(abs(hit.y + 46.0), 42.0);
-        result = result * 0.4 + (vec3(0.62, 0.68, 1.0) * lamp + vec3(0.03, 0.026, 0.05) * smoothstep(100.0, 240.0, hit.x)) * (0.25 + 0.75 * edge);
+        float lamp = smoothstep(1.6, 0.5, off.x) * smoothstep(2.6, 0.9, off.y) * step(abs(hit.x - 88.0), 15.0) * step(abs(hit.y + 46.0), 42.0);
+        vec3 roof = vec3(0.02, 0.02, 0.034) + vec3(1.5, 1.6, 2.2) * lamp + vec3(0.1, 0.08, 0.17) * smoothstep(112.0, 150.0, hit.x);
+        result = result * 0.4 + mix(wall, roof, step(-5.0, level)) * (0.3 + 0.7 * edge) * (0.45 + 0.8 * broken);
       }
     }
     // From far outside the Tower stands dark against the golden sky.
@@ -570,10 +595,26 @@ const FAR_FRAGMENT = `
       vec4 broad = texture2D(uWear, ball.yx * 0.17 + 0.2);
       float key = dot(ball, SUN);
       // The sun stands far behind it, so that only the rim on its side is lit.
-      float rim = smoothstep(-0.45, 0.2, key);
-      vec3 face = mix(vec3(0.5, 0.49, 0.49), vec3(0.6, 0.565, 0.52), broad.r) * (1.0 - 0.66 * farOutside());
-      face *= 1.0 - 0.1 * smoothstep(0.45, 0.8, marks.b) - 0.07 * smoothstep(0.4, 0.75, marks.g);
-      result = face * mix(vec3(0.9, 0.94, 1.02), vec3(1.6, 1.24, 0.86), rim * rim);
+      // The light comes a little from the side, so that much of the day side shows.
+      float rim = smoothstep(-0.5, 0.75, dot(ball, normalize(vec3(-0.9, 0.16, -0.12))));
+      float dim = 1.0 - 0.6 * farOutside();
+      // Its shell is put together from curved plates, a few of them darker.
+      vec2 plate = vec2(atan(ball.x + 0.0001, 0.35 - ball.z) * 7.0, asin(clamp(ball.y, -1.0, 1.0)) * 6.0);
+      plate.x += 0.5 * floor(plate.y);
+      vec2 aside = abs(fract(plate) - 0.5);
+      vec2 soft = max(fwidth(plate), vec2(0.0001));
+      vec2 lines = clamp((aside - 0.5 + 0.007) / min(soft, vec2(0.2)) + 0.5, 0.0, 1.0);
+      float seam = max(lines.x, lines.y) * step(max(soft.x, soft.y), 0.3) * smoothstep(0.25, 0.6, marks.r + 0.12);
+      float tone = fract(sin(dot(floor(plate), vec2(12.99, 78.23))) * 43758.5);
+      vec3 shade = mix(vec3(0.1, 0.125, 0.175), vec3(0.135, 0.165, 0.22), broad.r);
+      vec3 bright = mix(vec3(0.74, 0.5, 0.29), vec3(0.88, 0.6, 0.36), broad.r);
+      result = mix(shade, bright, rim * rim) * dim;
+      result *= 0.95 + 0.09 * tone;
+      result *= 1.0 - 0.13 * smoothstep(0.45, 0.8, marks.b) - 0.09 * smoothstep(0.4, 0.75, marks.g);
+      result *= 1.0 - 0.3 * seam;
+      // Air lights up its very edge a little.
+      float edge = pow(clamp(1.0 - abs(dot(ball, way)), 0.0, 1.0), 5.0);
+      result += mix(vec3(0.05, 0.06, 0.08), vec3(1.1, 0.8, 0.5), rim) * edge * dim;
       result += vec3(1.7, 1.15, 0.46) * smoothstep(-0.14, 0.18, key) * farOutside();
       // Its lower side is broken and lost in the mist of the City.
       float broken = smoothstep(-0.7, -0.9, ball.y + (marks.r - 0.5) * 0.3);
@@ -581,7 +622,7 @@ const FAR_FRAGMENT = `
       // A ship has drawn a thin line across it.
       float trail = smoothstep(0.0035, 0.0008, abs(ball.y + 0.24 * ball.x - 0.06 * ball.x * ball.x + 0.16)) * smoothstep(0.1, 0.4, ball.x) * smoothstep(0.98, 0.8, ball.x);
       result += vec3(0.16, 0.14, 0.12) * trail;
-      result = mix(result, airLight(-way), 0.12 + 0.3 * smoothstep(-0.5, -1.0, ball.y));
+      result = mix(result, airLight(-way), 0.04 + 0.26 * smoothstep(-0.6, -1.0, ball.y));
       result = mix(result, vec3(0.2, 0.17, 0.3), fromHangar() * 0.85);
       gl_FragColor = vec4(result, 1.0);
       return;
@@ -631,6 +672,7 @@ const FLARE_VERTEX = `
   uniform float uSeconds;
   varying vec2 vCorner;
   varying vec3 vTint;
+  varying vec3 vSmoke;
   void main() {
     vec3 middle = flare.xyz;
     vec3 toEye = cameraPosition - middle;
@@ -640,6 +682,12 @@ const FLARE_VERTEX = `
     vCorner = position.xy;
     // A lamp with a glow below 0 blinks slowly.
     float strength = abs(glow.w);
+    // Above 10 it isn't a lamp but smoke that drifts in its light.
+    vSmoke = vec3(0.0);
+    if (glow.w > 10.0) {
+      strength -= 10.0;
+      vSmoke = vec3(1.0, position.xy * 0.16 * flare.w / 3.0 + vec2(middle.x * 0.37 + uSeconds * 0.006, middle.z * 0.23 - uSeconds * 0.01));
+    }
     if (glow.w < 0.0) {
       strength *= 0.55 + 0.45 * sin(uSeconds * 1.6 + middle.z * 0.7 + middle.x);
     }
@@ -649,12 +697,18 @@ const FLARE_VERTEX = `
   }
 `;
 const FLARE_FRAGMENT = `
+  uniform sampler2D uWear;
   varying vec2 vCorner;
   varying vec3 vTint;
+  varying vec3 vSmoke;
   void main() {
     float far = length(vCorner);
     float edge = max(1.0 - far, 0.0);
     float light = exp(-far * far * 60.0) * 1.5 + exp(-far * 5.0) * 0.3;
+    if (vSmoke.x > 0.5) {
+      float thick = texture2D(uWear, vSmoke.yz).r * 0.65 + texture2D(uWear, vSmoke.zy * 2.3 + 0.4).g * 0.35;
+      light = smoothstep(0.34, 0.7, thick) * edge;
+    }
     gl_FragColor = vec4(vTint * light * edge, 1.0);
   }
 `;
@@ -695,7 +749,7 @@ export function createShades(THREE, shared, quality) {
     shadow: make(SHADOW_VERTEX, SHADOW_FRAGMENT, { uShadowInto }, { side: THREE.DoubleSide }),
     sky: make(SKY_VERTEX, SKY_FRAGMENT, { uSky, uWear, uSeconds }, { side: THREE.BackSide, depthWrite: false }),
     far: make(FAR_VERTEX, FAR_FRAGMENT, { uSky, uWear, uCity, uSeconds }, { side: THREE.FrontSide }),
-    flares: make(FLARE_VERTEX, FLARE_FRAGMENT, { uSeconds }, light),
+    flares: make(FLARE_VERTEX, FLARE_FRAGMENT, { uSeconds, uWear }, light),
     dispose() {
       for (const material of made) {
         material.dispose();

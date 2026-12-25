@@ -4,6 +4,7 @@
 import { KIOSK, LEVELS, MEDAL, PLANTERS, RAIL, STAIRWELL, STEPS, VAULTS, arcAt } from "./tower-one-plan.js";
 import { PAINTS, blade, crate, fern, flatRing, floorOf, ivy, look, rack, roundWall, sign, signAt, signRound, slab, stairs, table, tube } from "./tower-one-parts.js";
 import { buildPlazaClutter } from "./tower-one-clutter.js";
+import { buildCryptarch } from "./tower-one-gate.js";
 import { add, chanceAt } from "./spacewalk-welder.js";
 
 const BOTTOM = STEPS.radius - (STEPS.count - 1) * STEPS.run + 0.06;
@@ -439,10 +440,14 @@ export function buildStalls(w) {
       const one = from + ((to - from) * index) / steps;
       const two = from + ((to - from) * (index + 1)) / steps;
       const [backOne, backTwo] = [arcAt(BACK.z, BACK.radius, one, -1), arcAt(BACK.z, BACK.radius, two, -1)];
-      const high = 4.2 + 0.7 * (index % 2);
+      const high = 8.6 + 1.5 * (index % 2);
       w.quad([one, -0.1, backOne], [two, -0.1, backTwo], [two, high, backTwo], [one, high, backOne], wall);
       w.quad([one, high, backOne], [two, high, backTwo], [two, high, backTwo - 1.6], [one, high, backOne - 1.6], wall);
-      w.quad([two, high, backTwo], [two, high - 0.9, backTwo], [two, high - 0.9, backTwo - 1.6], [two, high, backTwo - 1.6], wall);
+      w.quad([two, high, backTwo], [two, 8.6, backTwo], [two, 8.6, backTwo - 1.6], [two, high, backTwo - 1.6], wall);
+      w.quad([one, -0.1, backOne - 1.6], [two, -0.1, backTwo - 1.6], [two, high, backTwo - 1.6], [one, high, backOne - 1.6], wall);
+      // A fin before every joint, and a ledge halfway up.
+      w.bar([one, 0, backOne + 0.2], [one, 9.4 + 1.5 * (index % 2), backOne + 0.1], 0.7, 0.9, wall, { up: [0, 0, 1], hasEnds: true });
+      w.bar([one, 4.4, backOne + 0.3], [two, 4.4, backTwo + 0.3], 0.5, 0.4, PAINTS.dim());
       ivy(w, [one, high, backOne], [two, high, backTwo], 2.6, [0, 0, 1], IVY, index + 60);
       fern(w, [(one + two) / 2, high, backOne - 0.6], 1.2, LEAVES, index + 70, 4 + w.detail * 2);
     }
@@ -520,62 +525,7 @@ export function buildStalls(w) {
     flares.push(tube(w, [x, 4.44, z], [x + 1.7, 4.44, z + 0.36], [1, 0.86, 0.66], 0.8));
   }
 
-  // The Cryptarch: a red tent beside the right door, tables with engrams, paper lamps.
-  const red = look("cloth", [0.2, 0.026, 0.03], 0.08);
-  w.skin([[[31.4, 3.4, -5], [31.4, 3.1, -1], [31.4, 3.4, 2.6]], [[35, 4.5, -5], [35, 4.2, -1], [35, 4.5, 2.6]], [[38.4, 4.8, -5], [38.4, 4.5, -1], [38.4, 4.8, 2.6]]], red);
-  w.quad([38, 0, -4.8], [38.2, 0, 2.6], [38.2, 4.6, 2.6], [38, 4.6, -4.8], red);
-  w.quad([31.6, 0, -5], [38, 0, -5], [38, 4.6, -5], [31.6, 3.4, -5], red);
-  for (const z of [-5, 2.6]) {
-    w.bar([31.4, 0, z], [31.4, 3.5, z], 0.12, 0.12, PAINTS.wood());
-  }
-  table(w, [33, 0, 0.2], [1.3, 0.95, 3.4], look("wood", [0.42, 0.32, 0.24], 0.4), 0.1);
-  w.box([33, 0.5, 0.2], [1.2, 0.9, 3.2], look("cloth", [0.38, 0.05, 0.05], 0.36), "bottom top");
-  // Heavy curtains hang behind it, from the roof of the tent to its floor.
-  for (const [from, to] of [[-4.7, -2.7], [1.3, 2.5]]) {
-    w.skin([4.4, 2.2, 0.05].map((level, row) => {
-      return [0, 1, 2, 3, 4, 5, 6].map((step) => {
-        return [35.2 + 0.16 * (step % 2) + row * 0.06, level, from + ((to - from) * step) / 6 * (1 - 0.1 * (row % 2))];
-      });
-    }), look("cloth", [0.34, 0.045, 0.05], 0.12));
-  }
-  // The gold sign on the cloth of the counter, and on the hangings behind it.
-  const gold = look("cloth", [0.85, 0.47, 0.14], 0.4);
-  w.quad([32.36, 0.5, -0.34], [32.36, 0.08, 0.2], [32.36, 0.5, 0.74], [32.36, 0.92, 0.2], gold);
-  for (const z of [-1.9, 0.9]) {
-    w.quad([37.74, 3, z - 0.24], [37.74, 2.7, z], [37.74, 3, z + 0.24], [37.74, 3.3, z], gold);
-  }
-  for (let index = 0; index < 5; index += 1) {
-    const tints = [[0.7, 0.3, 1], [0.3, 0.6, 1], [0.3, 0.9, 0.5]];
-    const spot = [32.7 + 0.5 * (index % 2), 1.12, -1 + index * 0.6];
-    w.turned(add(spot, [0, -0.16, 0]), [0, 1, 0], [[0, 0.04], [0.16, 0.17], [0.32, 0.04]], 6, look("lamp", tints[index % 3], 0.16));
-  }
-  crate(w, [36.4, 0, -3.4], [1.5, 1.1, 1.1], wood, 0.2);
-  crate(w, [36.4, 1.1, -3.4], [1.1, 0.8, 0.9], wood, -0.1);
-  w.quad([37.8, 0.2, -2.6], [37.9, 0.2, 1.6], [37.9, 2.6, 1.6], [37.8, 2.6, -2.6], look("books", [0.4, 0.3, 0.2], 0.4));
-  slab(w, 31.8, 36.4, -4, 2, 0.02, look("rug", [0.3, 0.06, 0.055], 0.3));
-  // Paint pots piled up beside the counter.
-  for (const [x, z, level] of [[32.4, -2.4, 0], [32.9, -2.7, 0], [32.5, -3, 0], [33.4, -2.5, 0], [32.7, -2.7, 0.44], [33.2, -2.6, 0.44]]) {
-    w.turned([x, level, z], [0, 1, 0], [[0, 0.02], [0, 0.22], [0.4, 0.22], [0.42, 0.02]], [8, 10, 12][w.detail], look("steel", [0.52, 0.42, 0.36], 0.6));
-    w.turned([x, level + 0.12, z], [0, 1, 0], [[0, 0.225], [0.18, 0.225]], [8, 10, 12][w.detail], look("cloth", [0.6, 0.1, 0.08], 0.6));
-  }
-  // Blue boards with goods behind the counter, and crates with a pale sign on each.
-  for (const level of [1.1, 1.9, 2.7]) {
-    w.box([36.2, level, 0.9], [0.9, 0.08, 2.6], look("steel", [0.25, 0.36, 0.44], 0.2));
-    for (let index = 0; index < 4; index += 1) {
-      const z = -0.05 + index * 0.62;
-      const size = 0.3 + 0.2 * chanceAt(index, Math.round(level * 10), 171);
-      const goods = [wood, look("lamp", [1, 0.5, 0.1], 0.3), look("steel", [0.4, 0.13, 0.1], 0.2), PAINTS.dark(0.3)];
-      w.box([36, level + 0.04 + size / 2, z], [0.5, size, 0.44], goods[(index + Math.round(level)) % 4], "bottom");
-    }
-  }
-  for (const [x, y, z] of [[35.62, 0.55, -3.3], [35.82, 1.5, -3.4]]) {
-    w.quad([x, y - 0.2, z], [x, y, z + 0.2], [x, y + 0.2, z], [x, y, z - 0.2], look("cloth", [0.75, 0.68, 0.6], 0.4));
-  }
-  for (const [x, z] of [[31.5, -2.4], [31.5, 1.2], [34, 3], [37, 3.4]]) {
-    w.turned([x, 2.5, z], [0, 1, 0], [[0, 0.16], [0.08, 0.24], [0.5, 0.24], [0.58, 0.16]], 8, look("lamp", [1, 0.32, 0.18], 0.42));
-    w.bar([x, 3.08, z], [x, 3.7, z], 0.02, 0.02, PAINTS.black());
-    flares.push([x, 2.78, z, 1.2, 1, 0.36, 0.2, 0.2]);
-  }
+  flares.push(...buildCryptarch(w));
   flares.push(...buildPlazaClutter(w));
   return flares;
 }

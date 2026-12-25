@@ -3,7 +3,7 @@
 // a printed cloth, Saint-14's candles and screens, and the stand before the mountains.
 import { HANGAR } from "./tower-two-plan.js";
 import { signSheet } from "./tower-two-paint.js";
-import { chanceAt } from "./spacewalk-welder.js";
+import { chanceAt } from "./tower-two-welder.js";
 import { PAINTS, crate, flatRing, look, lump, patch, plane, rack, signOn, slab, stairs, table } from "./tower-two-parts.js";
 
 const ROUND = Math.PI * 2;

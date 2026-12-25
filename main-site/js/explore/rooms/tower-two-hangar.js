@@ -3,7 +3,7 @@
 // Holliday's work place, and a sunken dock in the south that looks out over the City.
 // The corners of the crew along its walls are in tower-two-crew.js.
 import { HANGAR, HANGAR_DOOR, HANGAR_PIT, LEVELS } from "./tower-two-plan.js";
-import { add, chanceAt, unitOf } from "./spacewalk-welder.js";
+import { add, chanceAt, unitOf } from "./tower-two-welder.js";
 import { PAINTS, barrel, cone, crate, girder, holed, look, lump, patch, pipes, plane, rack, rope, roundWall, signOn, slab, stairs, table, wallLamp } from "./tower-two-parts.js";
 
 const { left, right, back, front, top } = HANGAR;
@@ -218,7 +218,7 @@ export function buildHangarFrame(w) {
       const [foot, head] = [[x + side * 4.6, 0.5, z], [x + side * 0.7, 12.4, z]];
       const way = unitOf(add(head, foot, -1));
       w.bar(foot, head, 1, 1.3, RED, { up: [0, 0, 1] });
-      const stripes = [8, 14, 18][w.detail];
+      const stripes = [6, 14, 18][w.detail];
       for (let index = 0; index < stripes; index += 1) {
         const middle = add(foot, way, 3 + (index * 6.6) / stripes);
         const aslant = [way[0] * 0.24, way[1] * 0.24, 0];
@@ -239,9 +239,10 @@ export function buildHangarFrame(w) {
   }
   // Two layers of trusses: long ones, and short ones across. The plain level has fewer
   // struts in them.
-  const bay = [6.4, 3.4, 3.4][w.detail];
+  const bay = [9.6, 4.6, 3.4][w.detail];
   const sides = ["left right", "left right top bottom", "left right top bottom"][w.detail];
-  for (const x of [82, 90, 98, 105, 112, 120.6, 128]) {
+  const lines = [[82, 98, 112, 128], [82, 90, 98, 105, 112, 120.6, 128], [82, 90, 98, 105, 112, 120.6, 128]][w.detail];
+  for (const x of lines) {
     w.truss([x, top - 1.6, back], [x, top - 1.6, front], { wide: 0.7, high: 1.5, bay, sides, thick: 0.14, strut: 0.08, look: DARK });
   }
   const crossings = [4, 8, 11][w.detail];

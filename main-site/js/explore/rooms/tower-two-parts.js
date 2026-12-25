@@ -1,106 +1,12 @@
-// Explore: what the parts of the Tower of Destiny 2 are put together from: the paints,
-// and things that stand in many places, such as walls with openings, arches, sails,
-// strings of flags and rails. The smallest ones come from the old Tower, and the
-// welder is the one of the Morning Star.
-import { fern as oldFern } from "./tower-one-parts.js";
+// Explore: what the parts of the Tower of Destiny 2 are put together from: walls with
+// openings, arches, sails, strings of flags and rails. The paints are in
+// tower-two-paints.js, smaller things in tower-two-things.js.
 import { signSheet } from "./tower-two-paint.js";
-import { KINDS } from "./tower-two-shades.js";
-import { add, chanceAt, unitOf } from "./spacewalk-welder.js";
+import { PAINTS, look } from "./tower-two-paints.js";
+import { add, chanceAt, unitOf } from "./tower-two-welder.js";
 
-export { crate, flatRing, floorOf, ivy, rack, roundWall, slab, sofa, stairs, table, tube } from "./tower-one-parts.js";
-
-// How something is painted: what it is made of, its colour, and how open it is to the
-// sky (1) or how deep indoors (0).
-export function look(kind, colour, open = 1) {
-  return { kind: KINDS[kind], colour, open };
-}
-
-// The paints that are used all over. Each takes how open the place is.
-export const PAINTS = {
-  concrete: (open = 1) => {
-    return look("concrete", [0.51, 0.505, 0.5], open);
-  },
-  cast: (open = 1) => {
-    return look("stone", [0.54, 0.51, 0.48], open);
-  },
-  shade: (open = 1) => {
-    return look("concrete", [0.42, 0.42, 0.43], open);
-  },
-  court: (open = 1) => {
-    return look("court", [0.53, 0.53, 0.535], open);
-  },
-  cobble: (open = 1) => {
-    return look("cobble", [0.41, 0.32, 0.26], open);
-  },
-  pale: (open = 1) => {
-    return look("paving", [0.62, 0.59, 0.54], open);
-  },
-  tiles: (open = 1) => {
-    return look("tiles", [0.5, 0.6, 0.66], open);
-  },
-  brick: (open = 1) => {
-    return look("brick", [0.45, 0.39, 0.33], open);
-  },
-  plaster: (open = 1) => {
-    return look("plaster", [0.64, 0.63, 0.65], open);
-  },
-  ashlar: (open = 1) => {
-    return look("ashlar", [0.6, 0.57, 0.54], open);
-  },
-  steel: (open = 1) => {
-    return look("steel", [0.42, 0.43, 0.46], open);
-  },
-  dark: (open = 1) => {
-    return look("steel", [0.26, 0.27, 0.31], open);
-  },
-  black: (open = 1) => {
-    return look("steel", [0.15, 0.15, 0.18], open);
-  },
-  orange: (open = 1) => {
-    return look("container", [0.76, 0.25, 0.1], open);
-  },
-  white: (open = 1) => {
-    return look("container", [0.72, 0.72, 0.7], open);
-  },
-  blue: (open = 1) => {
-    return look("steel", [0.14, 0.24, 0.56], open);
-  },
-  rail: (open = 1) => {
-    return look("steel", [0.72, 0.2, 0.1], open);
-  },
-  redSteel: (open = 1) => {
-    return look("steel", [0.62, 0.17, 0.14], open);
-  },
-  yellow: (open = 1) => {
-    return look("steel", [0.84, 0.66, 0.13], open);
-  },
-  sail: (open = 1) => {
-    return look("cloth", [0.72, 0.18, 0.09], open);
-  },
-  wood: (open = 1) => {
-    return look("wood", [0.36, 0.25, 0.18], open);
-  },
-  grate: (open = 1) => {
-    return look("grate", [0.4, 0.4, 0.42], open);
-  },
-  leaf: (open = 1) => {
-    return look("leaf", [0.27, 0.37, 0.16], open);
-  },
-  glass: (open = 1) => {
-    return look("glass", [0.2, 0.25, 0.3], open);
-  },
-};
-
-// A fern as in the old Tower, whose fronds have another number here.
-export function fern(w, at, size, paint, seed, count = null) {
-  const own = {
-    detail: w.detail,
-    quad(one, two, three, four, painted, sheet) {
-      w.quad(one, two, three, four, { ...painted, kind: KINDS.frond }, sheet);
-    },
-  };
-  oldFern(own, at, size, paint, seed, count);
-}
+export { PAINTS, look };
+export { crate, fern, flatRing, floorOf, ivy, rack, roundWall, slab, sofa, stairs, table, tube } from "./tower-two-things.js";
 
 // Everything on an upright plane is placed with (u, v, d): metres along it, up, and out
 // of it. Looking along `along`, out is to the right.
@@ -339,7 +245,7 @@ export function crossRail(w, places, paint, { high = 1.05, each = 1.7 } = {}) {
     const from = places[index];
     const way = add(places[index + 1], from, -1);
     const length = Math.hypot(way[0], way[1], way[2]);
-    const parts = Math.max(1, Math.round(length / each));
+    const parts = Math.max(1, Math.round((length / each) * [0.55, 1, 1][w.detail]));
     for (let part = 0; part <= parts; part += 1) {
       const foot = add(from, way, part / parts);
       w.bar(foot, add(foot, [0, high, 0]), 0.06, 0.06, paint);
@@ -373,20 +279,24 @@ export function parapet(w, places, paint, { high = 1, thick = 0.3, lamps = 0 } =
 
 // A window with a frame on a plane, and now and then an air box under it.
 export function pane(w, on, [left, right, low, high], { frame = PAINTS.cast(), glass = PAINTS.glass(), hasSill = true } = {}) {
-  patch(w, on, [left, right, low, high], glass, 0.03);
   const edge = 0.12;
+  if (w.detail === 0) {
+    // The plain level has a flat frame behind the glass.
+    patch(w, on, [left - edge, right + edge, low - edge, high + edge], frame, 0.03);
+    patch(w, on, [left, right, low, high], glass, 0.08);
+    return;
+  }
+  patch(w, on, [left, right, low, high], glass, 0.03);
   for (const [one, two, bottom, top] of [[left - edge, left, low, high], [right, right + edge, low, high], [left - edge, right + edge, high, high + edge]]) {
     lump(w, on, [one, two, bottom, top], 0, 0.13, frame);
   }
   if (hasSill) {
     lump(w, on, [left - 0.2, right + 0.2, low - 0.16, low], 0, 0.24, frame);
   }
-  if (w.detail > 0) {
-    const count = Math.max(1, Math.round((right - left) / 0.9));
-    for (let index = 1; index < count; index += 1) {
-      const at = left + ((right - left) * index) / count;
-      lump(w, on, [at - 0.035, at + 0.035, low, high], 0.03, 0.09, PAINTS.dark(frame.open));
-    }
+  const count = Math.max(1, Math.round((right - left) / 0.9));
+  for (let index = 1; index < count; index += 1) {
+    const at = left + ((right - left) * index) / count;
+    lump(w, on, [at - 0.035, at + 0.035, low, high], 0.03, 0.09, PAINTS.dark(frame.open));
   }
 }
 
