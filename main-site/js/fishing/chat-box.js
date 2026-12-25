@@ -34,9 +34,12 @@ export function chatBoxMarkup(id) {
 //   onSend(channel, text)   returns "sent", "alone" or "offline"
 //   onNews(name, channel, text)   somebody said something while the box was closed
 //   onLeave()      the player is done with the box: the pond gets the keyboard back
+//   onMute(id, isNowMuted)   (optional) somebody was muted, or isn't any more
 // Returns { setChannels(channels), add(channel, id, name, text), openToType(),
-// isOpen(), close(), startVisit() }.
-export function createChatBox({ box, button, onSend, onNews, onLeave }) {
+// isOpen(), close(), startVisit(), mute(id, name), unmute(id), isMuted(id) }.
+// add() returns whether the message was shown: one from somebody who is muted
+// or talks too much isn't.
+export function createChatBox({ box, button, onSend, onNews, onLeave, onMute }) {
   const log = box.querySelector(".fishing-chat-log");
   const form = box.querySelector(".fishing-chat-form");
   const channelMenu = box.querySelector(".fishing-chat-channel");
@@ -96,8 +99,31 @@ export function createChatBox({ box, button, onSend, onNews, onLeave }) {
     log.scrollTop = log.scrollHeight;
   }
 
+  // Tells whoever wants to know that somebody was muted, or isn't any more.
+  function tellMute(id) {
+    if (typeof onMute === "function") {
+      onMute(id, mutedIds.has(id));
+    }
+  }
+
+  // Hears somebody again, and takes away the line that says they were muted.
+  function unmute(id) {
+    if (!mutedIds.delete(id)) {
+      return;
+    }
+    for (const line of [...log.children]) {
+      if (line.dataset.mutes === id) {
+        line.remove();
+      }
+    }
+    tellMute(id);
+  }
+
   // Shows nothing more from somebody, until the player changes their mind.
   function mute(id, name) {
+    if (mutedIds.has(id)) {
+      return;
+    }
     mutedIds.add(id);
     for (const line of [...log.children]) {
       if (line.dataset.from === id) {
@@ -111,12 +137,11 @@ export function createChatBox({ box, button, onSend, onNews, onLeave }) {
     undo.className = "fishing-chat-name";
     undo.textContent = "Undo";
     undo.addEventListener("click", function onUndo() {
-      mutedIds.delete(id);
-      note.remove();
+      unmute(id);
       log.focus();
     });
     note.append(undo);
-    log.focus();
+    tellMute(id);
   }
 
   // One message. id is null for this player's own.
@@ -135,6 +160,7 @@ export function createChatBox({ box, button, onSend, onNews, onLeave }) {
       nameElement.title = `Mute ${name}`;
       nameElement.addEventListener("click", function onName() {
         mute(id, name);
+        log.focus();
       });
     }
     nameElement.classList.add("fishing-chat-name");
@@ -258,16 +284,17 @@ export function createChatBox({ box, button, onSend, onNews, onLeave }) {
     // Somebody else said something.
     add(channel, id, name, text) {
       if (!channels.includes(channel) || mutedIds.has(id) || !limiter.allow(id, performance.now())) {
-        return;
+        return false;
       }
       if (channel === "local" && !localLimiter.allow("everybody", performance.now())) {
-        return;
+        return false;
       }
       addMessage(channel, id, name, text);
       if (!isOpen()) {
         dot.hidden = false;
         onNews(name, channel, text);
       }
+      return true;
     },
     // Opens the box, ready to type.
     openToType() {
@@ -278,6 +305,11 @@ export function createChatBox({ box, button, onSend, onNews, onLeave }) {
     },
     isOpen,
     close,
+    mute,
+    unmute,
+    isMuted(id) {
+      return mutedIds.has(id);
+    },
     // The player is at another pond: what was said nearby stays behind.
     startVisit() {
       for (const id of [...mutedIds]) {

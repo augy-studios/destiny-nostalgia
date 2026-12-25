@@ -115,7 +115,9 @@ function between(table, first, second) {
 }
 
 // Makes the town inside `host`. Throws when there's no WebGL 2; the play screen then does without.
-export async function createRoom(host, { quality, isMotionReduced, onPress }) {
+// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw }.
+// The room then has no camera, labels, taps or frame loop of its own, and gives `explorerTools` as well.
+export async function createRoom(host, { quality, isMotionReduced, onPress, explorer = null }) {
   if (!canUseWebGl2()) {
     throw new Error("no WebGL 2");
   }
@@ -529,6 +531,17 @@ export async function createRoom(host, { quality, isMotionReduced, onPress }) {
     }
   }
 
+  // Explore flies the camera itself, and says how far the eye opens up in the dark.
+  let explorerLight = 1;
+  function lookAsExplorer(delta) {
+    explorer.beforeDraw({ seconds: clock.value, delta });
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    glow.setExposure(explorerLight * 0.92);
+    cableUniforms.uDim.value = 1 / explorerLight;
+    dust.uniforms.uEye.value.copy(camera.position);
+  }
+
   let isShaftLit = false;
   function updateHatch() {
     let share = 0;
@@ -857,8 +870,12 @@ export async function createRoom(host, { quality, isMotionReduced, onPress }) {
       clock.value = 5.2;
     }
     const now = gameNow();
-    updateCamera(view, now, delta);
-    updateZones(view);
+    if (explorer === null) {
+      updateCamera(view, now, delta);
+      updateZones(view);
+    } else {
+      lookAsExplorer(delta);
+    }
     updateHatch();
     let step = delta * 1000;
     if (isReduced) {
@@ -866,7 +883,9 @@ export async function createRoom(host, { quality, isMotionReduced, onPress }) {
     }
     power.step(step, isReduced, camera.position.toArray());
     updateFoes(view, now);
-    updateTags(view);
+    if (explorer === null) {
+      updateTags(view);
+    }
     renderer.info.reset();
     glow.render(scene, camera);
   }
@@ -888,7 +907,7 @@ export async function createRoom(host, { quality, isMotionReduced, onPress }) {
 
   // Keeps the loop going, but not while the page or the town is hidden or motion is reduced.
   function askForFrame() {
-    if (frameRequest === null && !isDestroyed && !isReduced && !document.hidden && isOnShow) {
+    if (explorer === null && frameRequest === null && !isDestroyed && !isReduced && !document.hidden && isOnShow) {
       frameRequest = requestAnimationFrame(frame);
     }
   }
@@ -901,7 +920,7 @@ export async function createRoom(host, { quality, isMotionReduced, onPress }) {
     }
     stillTimer = setTimeout(() => {
       stillTimer = null;
-      if (isReduced) {
+      if (isReduced && explorer === null) {
         draw(10);
       }
     }, 30);
@@ -1125,14 +1144,46 @@ export async function createRoom(host, { quality, isMotionReduced, onPress }) {
     }
   }
 
-  canvas.addEventListener("pointerdown", onPointerDown);
-  canvas.addEventListener("pointermove", onPointerMove);
-  canvas.addEventListener("pointerup", onPointerUp);
-  canvas.addEventListener("pointercancel", onPointerUp);
+  if (explorer === null) {
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerUp);
+  }
   canvas.addEventListener("webglcontextlost", onContextLost);
   canvas.addEventListener("webglcontextrestored", onContextRestored);
   document.addEventListener("visibilitychange", onVisibilityChange);
+  if (explorer !== null) {
+    explorer.onReady({ THREE, scene, camera, renderer });
+  }
   resize();
+
+  // What Explore needs besides the camera.
+  const explorerTools = {
+    drawNow(delta) {
+      draw(delta);
+    },
+    setPixelRatio(ratio) {
+      renderer.setPixelRatio(ratio);
+      applySize();
+    },
+    // From far off the air is thinned, so that the town stays as clear as from its edge.
+    setAirShare(share) {
+      for (const [name, look] of Object.entries(ZONES)) {
+        surfaces.zones[name].uniforms.uAir.value = look.air * share;
+      }
+    },
+    setZones(names) {
+      for (const [name, group] of Object.entries(groups)) {
+        group.visible = names.includes(name);
+      }
+    },
+    setLight(light) {
+      explorerLight = light;
+    },
+    // A surface of the town in the air of one of its parts, for what Explore builds on.
+    materialFor,
+  };
 
   // Frees everything the town made: models, materials, pictures and the canvas.
   function destroy() {
@@ -1163,7 +1214,7 @@ export async function createRoom(host, { quality, isMotionReduced, onPress }) {
     wrapper.remove();
   }
 
-  return {
+  const room = {
     update(view, time) {
       if (isLost) {
         throw new Error("the graphics are gone");
@@ -1223,4 +1274,8 @@ export async function createRoom(host, { quality, isMotionReduced, onPress }) {
       return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
     },
   };
+  if (explorer !== null) {
+    room.explorerTools = explorerTools;
+  }
+  return room;
 }

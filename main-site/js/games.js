@@ -1,9 +1,10 @@
 // The games view (#view-games): /games is a gallery of every game in the
 // registry (js/games/index.js), one card each, with the ways to play it;
-// /games/<id> is that game's page (js/play/host.js). Fishing is a casual
-// extra that is not in the registry (no score, no leaderboard): its card is
-// added after the registry cards and /games/fishing/... opens its own screen
-// (js/fishing/screen.js).
+// /games/<id> is that game's page (js/play/host.js). Fishing and Explore are
+// casual extras that are not in the registry (no score, no leaderboard): their
+// cards are added after the registry cards, and /games/fishing/... and
+// /games/explore/... open screens of their own (js/fishing/screen.js and
+// js/explore/screen.js).
 
 import { escapeHtml, hydrateIcons } from "./ui.js";
 import { showPictures } from "./image-blob.js";
@@ -21,6 +22,8 @@ let page = null;
 // or null. `controller` stays null while the screen's code loads;
 // `pendingParts` is the latest address (after /games/fishing) asked for.
 let fishingPage = null;
+// The same for the Explore screen: { controller, pendingParts }, or null.
+let explorePage = null;
 
 // The id of the fishing screen's address (/games/fishing).
 const FISHING_ID = "fishing";
@@ -31,6 +34,16 @@ const FISHING_CARD = {
   code: "CHILL",
   art: "/images/games/fishing.webp",
   blurb: "Kick back at a pond, from the EDZ to the Dreaming City, cast a line and fill your fish journal."
+};
+
+// The id of the Explore screen's address (/games/explore).
+const EXPLORE_ID = "explore";
+// The Explore card's words and picture. Explore isn't a registry game either.
+const EXPLORE_CARD = {
+  title: "Explore",
+  code: "CHILL",
+  art: "/images/games/explore.webp",
+  blurb: "Float round some of Destiny's prettiest places as a tiny glowing orb, on your own or with friends."
 };
 
 // Whether a game belongs in the gallery. A choice of another game (such as
@@ -91,14 +104,37 @@ function fishingCardHtml() {
     </article>`;
 }
 
-// Closes the open game page and the fishing screen, if there are any, and
-// lets them clean up.
+// Builds the HTML of the Explore card: same look as the other cards, with
+// Explore and Play together buttons and no Leaderboard.
+function exploreCardHtml() {
+  return `
+    <article class="card glass games-card">
+      <div class="games-art has-art" aria-hidden="true"><img data-picture="${escapeHtml(EXPLORE_CARD.art)}" alt="" width="960" height="540" decoding="async"><span class="games-code">${escapeHtml(EXPLORE_CARD.code)}</span></div>
+      <div class="games-body">
+        <h2 class="games-name">${escapeHtml(EXPLORE_CARD.title)}</h2>
+        <p class="games-blurb">${escapeHtml(EXPLORE_CARD.blurb)}</p>
+        <div class="games-actions">
+          <a class="btn btn-primary small" href="/games/explore"><span data-icon="play"></span><span>Explore</span></a>
+          <a class="btn btn-outline small" href="/party?game=explore"><span data-icon="users"></span><span>Play together</span></a>
+        </div>
+      </div>
+    </article>`;
+}
+
+// Closes the open game page and the Fishing or Explore screen, if there are
+// any, and lets them clean up.
 function closePage() {
   if (fishingPage !== null) {
     if (fishingPage.controller !== null) {
       fishingPage.controller.destroy();
     }
     fishingPage = null;
+  }
+  if (explorePage !== null) {
+    if (explorePage.controller !== null) {
+      explorePage.controller.destroy();
+    }
+    explorePage = null;
   }
   if (page !== null && page !== undefined) {
     if (page.controller !== null && page.controller !== undefined) {
@@ -187,6 +223,57 @@ async function openFishing(parts) {
   }
 }
 
+// Opens the Explore screen, or tells the open one to show another of its
+// screens (the picker or a map). `parts` is what follows /games/explore in the
+// address. Works the same way as openFishing above.
+async function openExplore(parts) {
+  if (explorePage !== null) {
+    if (explorePage.controller !== null) {
+      explorePage.controller.showRoute(parts);
+    } else {
+      explorePage.pendingParts = parts;
+    }
+    return;
+  }
+  closePage();
+  const thisPage = { controller: null, pendingParts: parts };
+  explorePage = thisPage;
+  root.innerHTML = `<div class="card glass"><p class="muted"><span class="spinner"></span> Loading Explore</p></div>`;
+  try {
+    const exploreModule = await import("./explore/screen.js");
+    // The player may have moved on while the code loaded: then the screen
+    // must never be drawn into `root`, which now holds another page.
+    if (explorePage !== thisPage) {
+      return;
+    }
+    const controller = await exploreModule.mountExplore(root, {
+      routeParts: parts,
+      // Tells mountExplore, after its stylesheets load, whether to go on.
+      isCurrent: function isCurrent() {
+        return explorePage === thisPage;
+      },
+    });
+    if (controller === null) {
+      return;
+    }
+    if (explorePage === thisPage) {
+      thisPage.controller = controller;
+      if (thisPage.pendingParts !== parts) {
+        controller.showRoute(thisPage.pendingParts);
+      }
+    } else {
+      controller.destroy();
+    }
+  } catch (error) {
+    console.warn("explore failed:", error);
+    if (explorePage === thisPage) {
+      explorePage = null;
+      root.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>Explore wouldn't load. Check your connection and reload the page.</span></div>`;
+    }
+    hydrateIcons(root);
+  }
+}
+
 // Draws whatever the address asks for: a game's page for /games/<id>, or
 // the gallery of every game for /games.
 function render() {
@@ -196,6 +283,10 @@ function render() {
   const [viewName, gameId] = routeParts();
   if (viewName === "games" && gameId === FISHING_ID) {
     openFishing(routeParts().slice(2));
+    return;
+  }
+  if (viewName === "games" && gameId === EXPLORE_ID) {
+    openExplore(routeParts().slice(2));
     return;
   }
   let gameDefinition = null;
@@ -214,9 +305,9 @@ function render() {
   }
   closePage();
   const games = listGames().filter(isListedGame);
-  // The fishing card comes after the registry cards, and shows even when the
-  // registry is empty.
-  const galleryMarkup = `<div class="games-grid">${games.map(cardHtml).join("")}${fishingCardHtml()}</div>`;
+  // The Fishing and Explore cards come after the registry cards, and show even
+  // when the registry is empty.
+  const galleryMarkup = `<div class="games-grid">${games.map(cardHtml).join("")}${fishingCardHtml()}${exploreCardHtml()}</div>`;
   root.innerHTML = `
     <div class="games stack">
       <header class="page-head"><div><p class="section-label">Games</p><h1 class="page-title">Game gallery</h1></div></header>

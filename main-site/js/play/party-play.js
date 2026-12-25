@@ -22,11 +22,16 @@
 // Fishing (started as the game "fishing") has no score, turns or standings:
 // everybody is at the same pond, live. Its messages are in
 // js/fishing/party-wire.js, and `seed` is only that trip's name.
+//
+// Explore (the game "explore") works the same way: everybody floats around the
+// same map, live. Its messages are in js/explore/explore-wire.js.
 
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { getGame } from "../games/index.js";
 import { pondById } from "../fishing/fish-data.js";
 import { createPartyShore } from "../fishing/party-shore.js";
+import { mapById } from "../explore/places.js";
+import { createPartyWalk } from "../explore/party-walk.js";
 import { hasPlayPage, mountPartyGame, turnWord } from "./host.js";
 
 const MAX_SCORE = 100000000;
@@ -55,7 +60,8 @@ function isMissing(value) {
   return value === null || value === undefined;
 }
 
-// party: { onPartyStart, onPartyMessage, sendToParty, partyState, setPlaying }
+// party: { onPartyStart, onPartyMessage, onPartyEnd, sendToParty, sendToPlayer, partyState,
+// setPlaying, setFishingPond, setExploreMap }, all from js/party.js
 // Returns { stop }, which takes the party game off the screen.
 export function attach(element, party) {
   // The game on show: { game, seed, controller, rows: Map, me, isHost, ownProgress },
@@ -63,6 +69,8 @@ export function attach(element, party) {
   let current = null;
   // The fishing on show instead: { seed, shore, screen }, or null.
   let fishing = null;
+  // Or the exploring on show: { seed, isHost, walk, screen }, or null.
+  let exploring = null;
   // Counts the games started, so a game that was replaced while it was still
   // loading can be told apart and thrown away.
   let epoch = 0;
@@ -399,6 +407,131 @@ export function attach(element, party) {
     }
   }
 
+  // Who is on the map with this player, in words.
+  function exploringWithText(people) {
+    const names = [];
+    for (const person of people) {
+      if (!person.isMe) {
+        names.push(person.name);
+      }
+    }
+    if (names.length === 0) {
+      return "Just you for now. Friends can join any time.";
+    }
+    if (names.length === 1) {
+      return `Exploring with ${names[0]}`;
+    }
+    return `Exploring with ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  }
+
+  // The host takes the party exploring. Works as startFishing does.
+  async function startExploring({ seed, context, isHost, me }) {
+    // The host says it again to somebody who comes back. They may be in the
+    // lobby on purpose, so it stays as it is. Somebody who had left the party
+    // and joined it again starts anew: their walk was over.
+    if (exploring !== null && exploring.seed === seed && !exploring.isOver) {
+      exploring.walk.sayAll();
+      return;
+    }
+    epoch += 1;
+    const thisEpoch = epoch;
+    stop();
+    party.setPlaying(true);
+    const map = mapById(context.map);
+    if (map === null || !map.isOpen) {
+      // The host's copy of the site is newer than this one.
+      element.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>This device doesn't have that place yet. Reload the page to update the site, then rejoin.</span></div>
+        <div class="row"><button class="btn" type="button" data-lobby><span data-icon="users"></span>Back to the lobby</button></div>`;
+      hydrateIcons(element);
+      return;
+    }
+    element.innerHTML = `
+      <div class="party-playbar"><span class="party-fishing-with"><span data-icon="users"></span> <span data-exploring-with role="status"></span></span><button class="btn btn-quiet small" type="button" data-lobby><span data-icon="chevronLeft"></span>Lobby</button></div>
+      <div data-exploring><p class="muted"><span class="spinner"></span> Loading Explore</p></div>`;
+    hydrateIcons(element);
+    element.querySelector("[data-lobby]").addEventListener("click", lobby);
+    const withElement = element.querySelector("[data-exploring-with]");
+    // Why the party is over for this player, once it is.
+    let endText = "";
+
+    // Shows who is there, or that the party is over.
+    function showPeople(people) {
+      let text = exploringWithText(people);
+      if (endText !== "") {
+        text = endText;
+      }
+      if (withElement.textContent !== text) {
+        withElement.textContent = text;
+      }
+    }
+
+    const walk = createPartyWalk({
+      isHost,
+      me,
+      mapId: map.id,
+      send: (data) => {
+        return party.sendToParty({ ...data, seed });
+      },
+      getParty: () => {
+        const state = party.partyState();
+        // Once this device has stopped hosting, everybody else has gone.
+        if (state.role !== "host") {
+          return { players: [], left: null };
+        }
+        return { players: state.players, left: state.left };
+      },
+      onPeople: (people, mapId) => {
+        if (isHost) {
+          party.setExploreMap(mapId);
+        }
+        showPeople(people);
+      },
+    });
+    const thisExploring = {
+      seed,
+      isHost,
+      walk,
+      screen: null,
+      isOver: false,
+      // The player isn't in the party any more. They can look around on their own.
+      end(text) {
+        endText = text;
+        thisExploring.isOver = true;
+        walk.endParty();
+        showPeople([]);
+      },
+    };
+    exploring = thisExploring;
+    showPeople([]);
+    try {
+      const { mountExplore } = await import("../explore/screen.js");
+      const screen = await mountExplore(element.querySelector("[data-exploring]"), {
+        routeParts: [],
+        isCurrent: () => {
+          return thisEpoch === epoch;
+        },
+        party: { walk, onLobby: lobby },
+      });
+      if (screen === null) {
+        return;
+      }
+      if (thisEpoch !== epoch) {
+        screen.destroy();
+        return;
+      }
+      thisExploring.screen = screen;
+    } catch (error) {
+      console.warn("party explore failed:", error);
+      if (thisEpoch !== epoch) {
+        return;
+      }
+      stop();
+      element.innerHTML = `<div class="banner error" role="alert"><span class="banner-icon" data-icon="alert"></span><span>Explore wouldn't start on this device. Reload the page to update the site, then join again.</span></div>
+        <div class="row"><button class="btn" type="button" data-lobby><span data-icon="users"></span>Back to the lobby</button></div>`;
+      hydrateIcons(element);
+    }
+  }
+
   // Takes the party game down and empties the element. nextGame is the id of the
   // game that starts next, or null.
   function stop(nextGame = null) {
@@ -408,6 +541,13 @@ export function attach(element, party) {
       }
       fishing.shore.stop();
       fishing = null;
+    }
+    if (exploring !== null) {
+      if (exploring.screen !== null) {
+        exploring.screen.destroy();
+      }
+      exploring.walk.stop();
+      exploring = null;
     }
     if (current && current.controller) {
       current.controller.destroy({ isSameGameNext: current.game === nextGame });
@@ -423,9 +563,9 @@ export function attach(element, party) {
 
   // Any "Lobby" button of a party game. Heard here rather than on the buttons,
   // because the page is drawn again as the game loads, begins and ends. Fishing
-  // listens to its own.
+  // and Explore listen to their own.
   element.addEventListener("click", (event) => {
-    if (fishing === null && event.target instanceof Element && event.target.closest("[data-lobby]") !== null) {
+    if (fishing === null && exploring === null && event.target instanceof Element && event.target.closest("[data-lobby]") !== null) {
       lobby();
     }
   });
@@ -434,6 +574,10 @@ export function attach(element, party) {
   party.onPartyStart(async ({ game, seed, context, players, isHost, me, coop = false, realSeed = null }) => {
     if (game === "fishing") {
       await startFishing({ seed, context, isHost, me });
+      return;
+    }
+    if (game === "explore") {
+      await startExploring({ seed, context, isHost, me });
       return;
     }
     epoch += 1;
@@ -531,12 +675,26 @@ export function attach(element, party) {
     if (fishing !== null) {
       fishing.end(text);
     }
+    if (exploring !== null) {
+      exploring.end(text);
+    }
   });
 
   party.onPartyMessage(({ from, data }) => {
     if (fishing !== null) {
       if (data.seed === fishing.seed) {
         fishing.shore.hear(from, data);
+      }
+      return;
+    }
+    if (exploring !== null) {
+      if (data.seed === exploring.seed) {
+        // The host hears its guests, and guests hear only the host.
+        if (exploring.isHost && from !== "host") {
+          exploring.walk.onGuestMessage(from, data);
+        } else if (!exploring.isHost && from === "host") {
+          exploring.walk.onHostMessage(data);
+        }
       }
       return;
     }

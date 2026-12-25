@@ -81,7 +81,9 @@ function smooth(share) {
 
 // Builds the room inside `host`. Throws when there's no WebGL 2 or no Three.js, and then the
 // screen plays without a room.
-export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = null } = {}) {
+// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw }.
+// The room then has no camera, labels, taps or frame loop of its own, and gives `explorerTools` as well.
+export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = null, explorer = null } = {}) {
   if (!canUseWebGl2()) {
     throw new Error("no WebGL 2");
   }
@@ -166,9 +168,20 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
 
   /* What stands still. */
 
+  // Gives the page a moment between two pieces of work, for Explore's loading screen.
+  async function restForExplorer() {
+    if (explorer !== null) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    }
+  }
+  await restForExplorer();
   const builder = createBuilder(THREE, random, DETAIL[quality]);
   const { lamps } = buildCave(THREE, builder, random);
+  await restForExplorer();
   lamps.push(...buildMachine(THREE, builder, random));
+  await restForExplorer();
   const solids = createSolids();
   for (const { geometry } of addPieces(scene, builder)) {
     solids.add(geometry.getAttribute("position").array);
@@ -181,6 +194,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   addPieces(ring, builder);
   scene.add(ring);
   shade.drawShadows(scene);
+  await restForExplorer();
 
   /* The ring's light. */
 
@@ -808,10 +822,19 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     showCubes(view, seconds);
     const top = showPlatforms(view, seconds, delta);
     figures.update(view, { time: gameNow(), seconds, delta, isReduced, top, setLamp });
-    moveCamera(view, delta);
+    if (explorer === null) {
+      moveCamera(view, delta);
+    } else {
+      explorer.beforeDraw({ seconds, delta });
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      speckScale.value = canvas.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    }
     showShot();
     showWave();
-    updateTags(view);
+    if (explorer === null) {
+      updateTags(view);
+    }
     renderer.info.reset();
     glow.render(scene, camera);
     if (canvas.style.visibility !== "") {
@@ -908,13 +931,13 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   }
   // Keeps the loop going, but not while the page is hidden or motion is reduced.
   function askForFrame() {
-    if (frameRequest === null && !isDestroyed && !isReduced && !isOutOfSight && !document.hidden) {
+    if (explorer === null && frameRequest === null && !isDestroyed && !isReduced && !isOutOfSight && !document.hidden) {
       frameRequest = requestAnimationFrame(frame);
     }
   }
   // With reduced motion: one picture of how things are, soon after a change.
   function drawStill() {
-    if (stillTimer !== null || isOutOfSight) {
+    if (stillTimer !== null || isOutOfSight || explorer !== null) {
       return;
     }
     stillTimer = setTimeout(() => {
@@ -1118,14 +1141,33 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     }
   }
 
-  canvas.addEventListener("pointerdown", onPointerDown);
-  canvas.addEventListener("pointermove", onPointerMove);
-  canvas.addEventListener("pointerup", onPointerUp);
-  canvas.addEventListener("pointercancel", onPointerCancel);
+  if (explorer === null) {
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerCancel);
+  }
   canvas.addEventListener("webglcontextlost", onContextLost);
   canvas.addEventListener("webglcontextrestored", onContextRestored);
   document.addEventListener("visibilitychange", onVisibilityChange);
+  if (explorer !== null) {
+    explorer.onReady({ THREE, scene, camera, renderer });
+  }
   resize();
+
+  // What Explore needs besides the camera.
+  const explorerTools = {
+    drawNow(delta) {
+      draw(delta);
+    },
+    setPixelRatio(ratio) {
+      renderer.setPixelRatio(ratio);
+      applySize();
+    },
+    isBlockedAt(x, y, z) {
+      return solids.isSolid(x, y, z);
+    },
+  };
 
   // Where a shot of the player's goes.
   function shotPlace(what, view) {
@@ -1151,7 +1193,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     return cubePlace(area, Math.min(2, view.level));
   }
 
-  return {
+  const room = {
     update(view, time) {
       if (isLost) {
         throw new Error("the graphics were lost");
@@ -1234,4 +1276,8 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
     },
   };
+  if (explorer !== null) {
+    room.explorerTools = explorerTools;
+  }
+  return room;
 }

@@ -17,6 +17,8 @@ function pass(milliseconds) {
 const sockets = new Set();
 const present = new Map();
 let isServiceUp = true;
+// The only thing a player may tell the channel.
+let toldField = "pond";
 let referenceCount = 0;
 function tellAll(joins, leaves) {
   for (const socket of [...sockets]) {
@@ -61,7 +63,7 @@ class FakeSocket {
       const leaves = this.forget();
       const joins = {};
       if (message.payload.event === "track") {
-        assert.deepEqual(Object.keys(message.payload.payload), ["pond"], "nothing but the pond is sent");
+        assert.deepEqual(Object.keys(message.payload.payload), [toldField], "nothing but the place is sent");
         referenceCount += 1;
         joins[this.key] = { metas: [{ phx_ref: `r${referenceCount}`, ...message.payload.payload }] };
         present.set(this.key, joins[this.key]);
@@ -85,7 +87,7 @@ class FakeSocket {
 }
 
 let idCount = 0;
-function newPlayer() {
+function newPlayer(otherCount) {
   const player = { countAt: null, hasFailed: false };
   player.headcount = createHeadcount(
     { onCounts: (countAt, hasFailed) => { player.countAt = countAt; player.hasFailed = hasFailed; } },
@@ -94,6 +96,7 @@ function newPlayer() {
       makeId: () => { idCount += 1; return `person${idCount}`; },
       repeat: (callback, milliseconds) => { const timer = setInterval(callback, milliseconds); return () => { clearInterval(timer); }; },
     },
+    otherCount,
   );
   return player;
 }
@@ -184,4 +187,31 @@ assert.equal(headcountText(3), "3 Guardians fishing at this location");
 looker.headcount.close();
 players[0].headcount.close();
 assert.equal(sockets.size, 0);
+
+// Explore counts its maps the same way, on a channel of its own.
+present.clear();
+toldField = "map";
+const exploreCount = {
+  topic: "realtime:destinycorridors-explorers",
+  field: "map",
+  isPlace: (id) => { return id === "restricted" || id === "nessus"; },
+  words: "exploring here",
+};
+const explorer = newPlayer(exploreCount);
+const mapLooker = newPlayer(exploreCount);
+mapLooker.headcount.watch();
+explorer.headcount.fishAt("restricted");
+pass(200);
+for (const socket of sockets) {
+  assert.equal(socket.topic, "realtime:destinycorridors-explorers");
+}
+assert.equal(mapLooker.countAt("restricted"), 1);
+[...sockets][0].receive("presence_diff", { joins: { h: { metas: [{ phx_ref: "x5", pond: "nessus" }, { phx_ref: "x6", map: "edz" }] } }, leaves: {} });
+assert.equal(mapLooker.countAt("nessus"), 0, "a pond is not a map, nor is a map nobody knows");
+assert.equal(explorer.headcount.textOf(1), "1 Guardian exploring here");
+assert.equal(explorer.headcount.textOf(3), "3 Guardians exploring here");
+explorer.headcount.leavePond();
+assert.equal(mapLooker.countAt("restricted"), 0);
+explorer.headcount.close();
+mapLooker.headcount.close();
 console.log("ok   test-pond-headcount");

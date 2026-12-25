@@ -54,6 +54,7 @@ function fadeTo(context, gain, level, seconds) {
 // Makes the pond music. settings is the site's settings (js/settings.js).
 // testParts (tests only) can give createContext and createMusic. Returns:
 //   playAt(pondId)     the player is at this pond now
+//   playPlace(slug)    the same for any place, by its slug (Explore's maps)
 //   rest()             the player left the pond: fades out and waits
 //   unlock()           call inside a press, so the browser lets it play
 //   update(settings)   the settings changed
@@ -173,6 +174,14 @@ export function createFishingMusic(settings, testParts) {
         return;
       }
       place = musicPlaceOf(pond);
+      settle(FADE_IN_SECONDS);
+      unlockIfPressed();
+    },
+    playPlace(slug) {
+      if (isDisposed) {
+        return;
+      }
+      place = slug;
       settle(FADE_IN_SECONDS);
       unlockIfPressed();
     },

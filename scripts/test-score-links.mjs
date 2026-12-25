@@ -464,6 +464,7 @@ const { replayLog } = await import("../main-site/api/_lib/verify.js");
 const { distanceText } = await import("../main-site/js/games/destinillion-route.js");
 const { GameSession } = await import("../main-site/js/engine/session.js");
 const flavour = await import("../main-site/js/games/flavour-text.js");
+const { openMaps } = await import("../main-site/js/explore/places.js");
 const { contextForBrowser } = await import("../main-site/api/_lib/picture-token.js");
 
 // The picture addresses no score reply may ever hold (docs/hide-images-spec.md).
@@ -1226,6 +1227,31 @@ await check("a shared score and a shared fishing trip preview with a picture of 
   assert.ok(trip.text.includes("Caught 4 fish in 8 minutes"));
   const badTrip = await callEndpoint(pageHandler, { method: "GET", query: { trip: "<script>" }, address: newAddress() });
   assert.ok(!badTrip.text.includes("Caught"));
+});
+
+await check("Explore and each of its open places preview with their own name, address and picture", async () => {
+  const game = await callEndpoint(pageHandler, { method: "GET", query: { game: "explore" }, address: newAddress() });
+  assert.ok(game.text.includes("<title>Explore | "));
+  assert.ok(game.text.includes('<meta property="og:image" content="https://corridors.uwuapps.org/images/games/explore.webp"'));
+  assert.ok(game.text.includes('<link rel="canonical" href="https://corridors.uwuapps.org/games/explore"'));
+  assert.ok(openMaps().length > 0);
+  for (const map of openMaps()) {
+    const page = await callEndpoint(pageHandler, { method: "GET", query: { explore: map.id }, address: newAddress() });
+    assert.ok(page.text.includes(`<title>Explore ${map.sentenceName} | `), map.id);
+    assert.ok(page.text.includes(`<meta property="og:image" content="https://corridors.uwuapps.org/images/explore/${map.id}.webp"`), map.id);
+    assert.ok(page.text.includes(`<link rel="canonical" href="https://corridors.uwuapps.org/games/explore/${map.id}"`), map.id);
+    const [, description] = /<meta property="og:description" content="([^"]*)"/.exec(page.text);
+    assert.ok(description.startsWith(`${map.name}, `), description);
+    for (const gameTitle of ["Crypt Security", "The Vault", "Iatros", "Reestablish Power", "Solve the Riddle"]) {
+      assert.ok(!description.includes(gameTitle), `${map.id} has the name of the place, not of the game`);
+    }
+  }
+  // A place nobody has heard of shows the list of places.
+  for (const wrongId of ["the-moon", "toString", "<script>"]) {
+    const wrong = await callEndpoint(pageHandler, { method: "GET", query: { explore: wrongId }, address: newAddress() });
+    assert.ok(wrong.text.includes("<title>Explore | "), wrongId);
+    assert.ok(!wrong.text.includes('explore/<script>'));
+  }
 });
 
 await check("a fishing trip is kept behind a short link, and only a trip that reads", async () => {

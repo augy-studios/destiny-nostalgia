@@ -14,7 +14,7 @@ Bungie, Inc. The site carries no ads and sells nothing.
 |---|---|
 | `main-site/` | The site: a vanilla JS PWA and its Vercel API. See `main-site/README.md`. |
 | `migrations/` | SQL to run in the Supabase SQL editor, in order. See `migrations/README.md`. |
-| `scripts/` | `sync-bungie.mjs` (fills the info base from Bungie's API), `test-engine.mjs` (checks the game engine), `test-pond-headcount.mjs` (checks how many people are counted at each pond), `test-live-pond.mjs` (checks who sees whom at a pond, with a pretend Realtime service), `test-chat.mjs` (what a chat message may hold, and the rude words that become stars), `test-party-fishing.mjs` (a party fishing together, its bots, and the names shown), `test-destinillion.mjs` (checks Destinillion's rules and data against fixtures in `scripts/fixtures/destinillion/`), `test-destinillion-api.mjs` (checks the Daily's fairness rules through its endpoints), `test-destinillion-security.mjs`, `test-destinillion-practice.mjs` and `test-destinillion-fame.mjs` (Destinillion's stats limits, counted practice runs and wiki fame), `test-fishing.mjs` (Fishing's rules, journal and wiring), `sync-fame.mjs` and `test-fame.mjs` (the wiki fame score), `test-oracles.mjs`, `test-verity.mjs`, `test-warpriest.mjs` and `test-coop.mjs` (Oracles', Verity's and Warpriest's rules, and the co-op host), `test-soundtrack.mjs`, `test-soundtrack-data.mjs`, `test-soundtrack-api.mjs` and `test-soundtrack-upload.mjs` (Soundtrack's rules, catalogue, clips and upload page), and `test-weekly.mjs` (checks the weekly reset parser). See `scripts/README.md`. |
+| `scripts/` | `sync-bungie.mjs` (fills the info base from Bungie's API), `test-engine.mjs` (checks the game engine), `test-pond-headcount.mjs` (checks how many people are counted at each pond), `test-live-pond.mjs` (checks who sees whom at a pond, with a pretend Realtime service), `test-chat.mjs` (what a chat message may hold, and the rude words that become stars), `test-party-fishing.mjs` (a party fishing together, its bots, and the names shown), `test-explore.mjs` and `test-explore-live.mjs` (Explore's maps, flight and wiring, and who sees whom there), `test-destinillion.mjs` (checks Destinillion's rules and data against fixtures in `scripts/fixtures/destinillion/`), `test-destinillion-api.mjs` (checks the Daily's fairness rules through its endpoints), `test-destinillion-security.mjs`, `test-destinillion-practice.mjs` and `test-destinillion-fame.mjs` (Destinillion's stats limits, counted practice runs and wiki fame), `test-fishing.mjs` (Fishing's rules, journal and wiring), `sync-fame.mjs` and `test-fame.mjs` (the wiki fame score), `test-oracles.mjs`, `test-verity.mjs`, `test-warpriest.mjs` and `test-coop.mjs` (Oracles', Verity's and Warpriest's rules, and the co-op host), `test-soundtrack.mjs`, `test-soundtrack-data.mjs`, `test-soundtrack-api.mjs` and `test-soundtrack-upload.mjs` (Soundtrack's rules, catalogue, clips and upload page), and `test-weekly.mjs` (checks the weekly reset parser). See `scripts/README.md`. |
 | `design/` | The app icon's source (`dct-icon.svg`) and the script that renders it to `main-site/`. |
 | `docs/` | The shared UwU Apps specs this site follows: theme, time based mode, update bar, edge tray, peer to peer, and `liquid-glass-spec.md`, how the liquid glass works. |
 
@@ -122,6 +122,13 @@ tap when the bobber dips (tap fast for a Perfect Catch) and fill your fish journ
 133 fish: the 32 from Destiny 2, and 101 of our own that cross a real fish with a
 Destiny 2 weapon. Everything runs in the browser and the journal is kept on your device.
 See `main-site/README.md`.
+
+**Explore** (`/games/explore`) is the other relaxed extra: you turn into a tiny glowing
+orb and float round places from Destiny 2, over the water, through the walls and as far
+out as you like. The ponds from Fishing and some of the raid and dungeon rooms are in it.
+Go on your own, meet whoever is there, or bring a party, and chat, listen to the
+place's music and take screenshots. No score, and nothing is kept but your options, on
+your device. See `main-site/README.md`.
 
 ## Setting up
 

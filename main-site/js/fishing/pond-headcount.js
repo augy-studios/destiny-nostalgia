@@ -1,4 +1,5 @@
 // How many people are fishing at each pond right now, for the pond picker.
+// Explore counts the people on its maps with it too, on a channel of its own.
 //
 // Everybody at a pond is counted, alone or in a party, and whoever's rods they
 // want to see. It uses Supabase Realtime's presence: while somebody fishes, one
@@ -15,32 +16,43 @@ import { pondById } from "./fish-data.js";
 import { HEARTBEAT_MILLISECONDS, newVisitId, REALTIME_ADDRESS, RETRY_MILLISECONDS } from "./realtime-address.js";
 import { repeatSteadily } from "./steady-timer.js";
 
-const TOPIC = "realtime:destinycorridors-headcount";
+// What is counted, unless createHeadcount is told otherwise: who fishes where.
+const FISHING_COUNT = {
+  topic: "realtime:destinycorridors-headcount",
+  // The name of the place's id in a person's entry of the channel.
+  field: "pond",
+  isPlace(id) {
+    return pondById(id) !== null;
+  },
+  words: "fishing at this location",
+};
 // The connection is kept this long after nobody needs it, for somebody who goes
 // from the picker to a pond or back.
 export const LINGER_MILLISECONDS = 15000;
 
 // The ponds in one person's entry of the channel, by the service's own reference
-// for each: { reference: pondId }. Anything that isn't right is left out.
-function readEntry(value) {
+// for each: { reference: pondId }. Anything that isn't right is left out. counted
+// is what is counted, as FISHING_COUNT.
+function readEntry(value, counted) {
   const ponds = new Map();
   if (value === null || typeof value !== "object" || !Array.isArray(value.metas)) {
     return ponds;
   }
   for (const meta of value.metas) {
-    if (meta !== null && typeof meta === "object" && typeof meta.phx_ref === "string" && typeof meta.pond === "string" && pondById(meta.pond) !== null) {
-      ponds.set(meta.phx_ref, meta.pond);
+    if (meta !== null && typeof meta === "object" && typeof meta.phx_ref === "string" && typeof meta[counted.field] === "string" && counted.isPlace(meta[counted.field])) {
+      ponds.set(meta.phx_ref, meta[counted.field]);
     }
   }
   return ponds;
 }
 
-// The number of people at each pond as words for its card.
-export function headcountText(count) {
+// The number of people at a pond (or another place) as words for its card. words
+// says what they do there.
+export function headcountText(count, words = FISHING_COUNT.words) {
   if (count === 1) {
-    return "1 Guardian fishing at this location";
+    return `1 Guardian ${words}`;
   }
-  return `${count} Guardians fishing at this location`;
+  return `${count} Guardians ${words}`;
 }
 
 // Makes the headcount. callbacks.onCounts(countAt, hasFailed) is called whenever the
@@ -48,9 +60,11 @@ export function headcountText(count) {
 // the number of people for a pond's id, or is null while there is no connection;
 // hasFailed says whether the last try to connect went wrong.
 // testParts (tests only) can replace createSocket(address), makeId() and
-// repeat(callback, milliseconds). Returns { watch(), unwatch(), fishAt(pondId),
-// leavePond(), wake(), close() }.
-export function createHeadcount(callbacks, testParts) {
+// repeat(callback, milliseconds). otherCount (Explore) replaces parts of
+// FISHING_COUNT: { topic, field, isPlace(id), words }; the ids below are then ids of
+// its own places. Returns { watch(), unwatch(), fishAt(pondId), leavePond(), wake(),
+// close(), textOf(count) }.
+export function createHeadcount(callbacks, testParts, otherCount) {
   let parts = {
     createSocket(address) {
       return new WebSocket(address);
@@ -60,6 +74,11 @@ export function createHeadcount(callbacks, testParts) {
   };
   if (testParts !== undefined) {
     parts = { ...parts, ...testParts };
+  }
+
+  let counted = FISHING_COUNT;
+  if (otherCount !== undefined) {
+    counted = { ...FISHING_COUNT, ...otherCount };
   }
 
   let isWatching = false;
@@ -117,9 +136,9 @@ export function createHeadcount(callbacks, testParts) {
     }
     toldPondId = pondId;
     if (pondId === null) {
-      sendRaw(TOPIC, "presence", { type: "presence", event: "untrack" });
+      sendRaw(counted.topic, "presence", { type: "presence", event: "untrack" });
     } else {
-      sendRaw(TOPIC, "presence", { type: "presence", event: "track", payload: { pond: pondId } });
+      sendRaw(counted.topic, "presence", { type: "presence", event: "track", payload: { [counted.field]: pondId } });
     }
   }
 
@@ -169,7 +188,7 @@ export function createHeadcount(callbacks, testParts) {
     } catch (error) {
       return;
     }
-    if (raw === null || typeof raw !== "object" || raw.topic !== TOPIC || raw.payload === null || typeof raw.payload !== "object") {
+    if (raw === null || typeof raw !== "object" || raw.topic !== counted.topic || raw.payload === null || typeof raw.payload !== "object") {
       return;
     }
     if (raw.event === "phx_reply" && !isJoined) {
@@ -183,7 +202,7 @@ export function createHeadcount(callbacks, testParts) {
     } else if (raw.event === "presence_state") {
       people = new Map();
       for (const [id, entry] of Object.entries(raw.payload)) {
-        people.set(id, readEntry(entry));
+        people.set(id, readEntry(entry, counted));
       }
       sayCounts();
     } else if (raw.event === "presence_diff" && people !== null) {
@@ -200,7 +219,7 @@ export function createHeadcount(callbacks, testParts) {
       for (const [id, entry] of Object.entries(leaves)) {
         const known = people.get(id);
         if (known !== undefined) {
-          for (const reference of readEntry(entry).keys()) {
+          for (const reference of readEntry(entry, counted).keys()) {
             known.delete(reference);
           }
           if (known.size === 0) {
@@ -216,7 +235,7 @@ export function createHeadcount(callbacks, testParts) {
           known = new Map();
           people.set(id, known);
         }
-        for (const [reference, pond] of readEntry(entry)) {
+        for (const [reference, pond] of readEntry(entry, counted)) {
           known.set(reference, pond);
         }
       }
@@ -240,7 +259,7 @@ export function createHeadcount(callbacks, testParts) {
       if (socket !== opened) {
         return;
       }
-      sendRaw(TOPIC, "phx_join", {
+      sendRaw(counted.topic, "phx_join", {
         config: { broadcast: { self: false, ack: false }, presence: { key: parts.makeId(), enabled: true }, postgres_changes: [], private: false },
       });
       stopHeartbeat = parts.repeat(beat, HEARTBEAT_MILLISECONDS);
@@ -313,5 +332,9 @@ export function createHeadcount(callbacks, testParts) {
       }
     },
     close,
+    // A number of people as words.
+    textOf(count) {
+      return headcountText(count, counted.words);
+    },
   };
 }

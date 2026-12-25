@@ -604,9 +604,18 @@ for (const match of precacheBlock.matchAll(/"(\/sounds\/[^"]+)"/g)) {
   music.playAt("edz");
   assert.equal(made[0].isFinished, true);
   assert.equal(made[1].place, "edz");
+  music.playPlace("last-wish");
+  assert.equal(made[1].isFinished, true);
+  assert.equal(made[2].place, "last-wish", "any place, for Explore's maps");
+  assert.deepEqual(made[2].gap, pondGap);
+  music.rest();
+  music.playPlace("last-wish");
+  assert.equal(made.length, 3, "the same place carries on");
   music.update({ ...on, game_music: false });
-  assert.equal(made[1].output.gain.value, 0);
+  assert.equal(made[2].output.gain.value, 0);
   music.dispose();
+  music.playPlace("edz");
+  assert.equal(made.length, 3, "nothing after it has gone");
 }
 
 console.log("sound: ok");

@@ -12,6 +12,7 @@
         { "source": "/infobase/:path*", "destination": "/" },
         { "source": "/games/:game", "destination": "/api/page?game=:game" },
         { "source": "/games/fishing/trip/:trip", "destination": "/api/page?trip=:trip" },
+        { "source": "/games/explore/:map", "destination": "/api/page?explore=:map" },
         { "source": "/games/:path*", "destination": "/" }
     ],
     "functions": {
@@ -26,7 +27,7 @@
         "api/score/index.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
         "api/score/picture.js": { "includeFiles": "{DCT-192-v2.png,fonts/share/**,images/fishing/fish/**,js/{engine,games}/**,js/fishing/{fish-data,trip}.js}", "maxDuration": 15 },
         "api/destinillion/*.js": { "includeFiles": "js/{engine,games}/**", "maxDuration": 15 },
-        "api/page.js": { "includeFiles": "{index.html,js/{engine,games}/**,js/fishing/{fish-data,trip}.js}", "maxDuration": 10 },
+        "api/page.js": { "includeFiles": "{index.html,js/{engine,games}/**,js/fishing/{fish-data,trip}.js,js/explore/places.js}", "maxDuration": 10 },
         "api/weekly.js": { "maxDuration": 10 }
     },
     "headers": [

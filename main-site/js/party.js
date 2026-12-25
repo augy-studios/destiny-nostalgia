@@ -32,6 +32,8 @@ import { navigate, viewFromPath } from "./router.js";
 import { askForNameFirst } from "./name-prompt.js";
 import { PONDS, pondById } from "./fishing/fish-data.js";
 import { companyChoiceHtml, followCompanyChoice, showCompanyChoice } from "./fishing/options.js";
+import { mapById, openMaps } from "./explore/places.js";
+import { exploreOptions } from "./explore/options.js";
 
 export const MAX_PLAYERS = 8;
 const HOST_PLAYER_ID = "host";
@@ -41,6 +43,9 @@ const MAX_DATA_CHARS = 16000;
 // itself. js/play/party-play.js plays it with js/fishing/party-shore.js.
 const FISHING_GAME = { id: "fishing", title: "Fishing" };
 const MOST_FISHING_BOTS = 7;
+// Explore isn't in the registry either. It works with one player, and has no bots:
+// there is nothing for them to do there. It is played with js/explore/party-walk.js.
+const EXPLORE_GAME = { id: "explore", title: "Explore" };
 
 const HOST_CODE_KEY = "destinycorridors.party.hostCode";
 const LAST_CODE_KEY = "destinycorridors.party.lastCode";
@@ -119,7 +124,9 @@ let relayPrefetchTimer = null;
 let isPreparingGame = false; // host: fetching a game's questions before the start
 let isGameOpen = false; // a party game is on this device, shown or not
 let missedStart = null; // a start that came before party-play.js was loaded
-let fishingStart = null; // host: the start message of the fishing going on, for who comes later
+// Host: the start message of the fishing or exploring going on (only one can be), for
+// who comes later. Null while neither is.
+let fishingStart = null;
 
 const startHandlers = new Set();
 const messageHandlers = new Set();
@@ -258,12 +265,12 @@ function myName(fallbackName) {
 
 // The games a party can play: every game but those marked `party: false`
 // (Destinillion's Daily set, which is one ranked run a day; its Unlimited
-// choice is listed), and Fishing.
+// choice is listed), Fishing and Explore.
 function partyGames() {
   const games = listGames().filter((game) => {
     return game.party !== false;
   });
-  return [...games, FISHING_GAME];
+  return [...games, FISHING_GAME, EXPLORE_GAME];
 }
 
 // The game to pick when the page was opened from that game's own page
@@ -301,6 +308,12 @@ function forgetWantedGame() {
 function isFishingPicked() {
   const pickedGame = selectedGame();
   return pickedGame !== undefined && pickedGame.id === FISHING_GAME.id;
+}
+
+// Whether the game picked in the host's game list is Explore.
+function isExplorePicked() {
+  const pickedGame = selectedGame();
+  return pickedGame !== undefined && pickedGame.id === EXPLORE_GAME.id;
 }
 
 // How many bots the host wants for fishing, as far as there is room.
@@ -349,7 +362,7 @@ function joinUrl(joinCode) {
 
 // A game's title for display, or its id when no game has that id.
 function titleOf(gameId) {
-  const matchingGame = [...listGames(), FISHING_GAME].find((game) => {
+  const matchingGame = [...listGames(), FISHING_GAME, EXPLORE_GAME].find((game) => {
     return game.id === gameId;
   });
   if (matchingGame && matchingGame.title) {
@@ -614,7 +627,7 @@ function onHello(message, from) {
   leftOnPurpose.delete(guestPid);
   host.send({ ...lobbyMessage(), you: guestPid }, from);
   broadcastLobby();
-  // Anybody can come fishing halfway, or come back to it.
+  // Anybody can come fishing or exploring halfway, or come back to it.
   if (fishingStart !== null) {
     host.send(fishingStart, from);
   }
@@ -644,7 +657,7 @@ function kick(playerIdToKick) {
 
 // Stops hosting and starts again with a brand new join code.
 async function restartHosting() {
-  // The host may be out fishing: whoever joins with the new code still can.
+  // The host may be out fishing or exploring: whoever joins with the new code still can.
   const goingOn = fishingStart;
   stopHosting({ forget: true, tell: false });
   const isHosting = startHosting({ fresh: true });
@@ -698,6 +711,10 @@ async function startGame() {
   }
   if (gameDefinition.id === FISHING_GAME.id) {
     startFishing();
+    return;
+  }
+  if (gameDefinition.id === EXPLORE_GAME.id) {
+    startExplore();
     return;
   }
   const isCoop = chosenPlayStyle(gameDefinition) === "coop";
@@ -813,8 +830,36 @@ function startFishing() {
 
 // Host: the party has moved to another pond, so whoever comes later goes there.
 function setFishingPond(pondId) {
-  if (fishingStart !== null) {
+  if (fishingStart !== null && fishingStart.game === FISHING_GAME.id) {
     fishingStart = { ...fishingStart, context: { pond: pondId } };
+  }
+}
+
+// The host takes the party exploring: everybody goes to the picked map. One
+// player is enough, as friends can still join. The "seed" only tells this visit
+// from another.
+function startExplore() {
+  const map = mapById(findElement("partyExploreMap").value);
+  if (map === null || !map.isOpen) {
+    return;
+  }
+  const visit = `EXPL-${generateCode()}`;
+  formNote("");
+  started = true;
+  lobby.game = EXPLORE_GAME.id;
+  lobby.seed = visit;
+  fishingStart = { type: "start", game: EXPLORE_GAME.id, seed: visit, context: { map: map.id } };
+  if (host) {
+    host.send(fishingStart);
+  }
+  broadcastLobby();
+  emitStart({ game: EXPLORE_GAME.id, seed: visit, context: { map: map.id }, players: hostPlayers(), isHost: true, me: HOST_PLAYER_ID, coop: false });
+}
+
+// Host: the party has moved to another map, so whoever comes later goes there.
+function setExploreMap(mapId) {
+  if (fishingStart !== null && fishingStart.game === EXPLORE_GAME.id) {
+    fishingStart = { ...fishingStart, context: { map: mapId } };
   }
 }
 
@@ -824,8 +869,9 @@ function setPlaying(isGameShown) {
     return;
   }
   if (!isGameShown) {
-    // It may have been changed at the pond.
+    // It may have been changed at the pond or on the map.
     showCompanyChoice(findElement("partyCompany"));
+    showExploreCompany();
   }
   if (isGameShown) {
     isGameOpen = true;
@@ -1308,6 +1354,15 @@ function renderRoom() {
   if (!companyChoice.hidden) {
     showCompanyChoice(companyChoice);
   }
+  const exploreCompany = findElement("partyExploreCompany");
+  if (role === "host") {
+    exploreCompany.hidden = !isExplorePicked();
+  } else {
+    exploreCompany.hidden = lobby.game !== EXPLORE_GAME.id && lobby.next !== EXPLORE_GAME.id;
+  }
+  if (!exploreCompany.hidden) {
+    showExploreCompany();
+  }
   if (!isInRoom) {
     return;
   }
@@ -1348,13 +1403,15 @@ function renderRoom() {
     findElement("partyStyle").hidden = !hasCoop;
     const isFishing = isFishingPicked();
     findElement("partyFishing").hidden = !isFishing;
-    findElement("partySeedField").hidden = isFishing;
-    findElement("partyRankNote").hidden = isFishing;
+    const isExplore = isExplorePicked();
+    findElement("partyExplore").hidden = !isExplore;
+    findElement("partySeedField").hidden = isFishing || isExplore;
+    findElement("partyRankNote").hidden = isFishing || isExplore;
     // No more bots than there are places left.
     for (const option of findElement("partyFishingBots").options) {
       option.disabled = Number(option.value) > MAX_PLAYERS - players.length;
     }
-    const isAlone = players.length < 2 && !(isFishing && chosenBotCount() > 0);
+    const isAlone = players.length < 2 && !isExplore && !(isFishing && chosenBotCount() > 0);
     let isTooManyForCoop = false;
     if (hasCoop && chosenPlayStyle(pickedGame) === "coop" && players.length > pickedGame.coop.maxPlayers) {
       isTooManyForCoop = true;
@@ -1452,6 +1509,35 @@ function botOptionsHtml() {
   return html;
 }
 
+// Explore's maps to pick from, as HTML options.
+function mapOptionsHtml() {
+  let html = "";
+  for (const map of openMaps()) {
+    html += `<option value="${escapeHtml(map.id)}">${escapeHtml(map.name)}, ${escapeHtml(map.place)}</option>`;
+  }
+  return html;
+}
+
+// Ticks the saved choice of whom to see in Explore (it can change on the map).
+function showExploreCompany() {
+  for (const radio of findElement("partyExploreCompany").querySelectorAll("input[type=radio]")) {
+    radio.checked = radio.value === exploreOptions.get().company;
+  }
+}
+
+// Saves whom to see in Explore as it is picked. It is a choice of its own: somebody
+// may want strangers on a map and none at a pond.
+function followExploreCompany() {
+  for (const radio of findElement("partyExploreCompany").querySelectorAll("input[type=radio]")) {
+    radio.addEventListener("change", () => {
+      if (radio.checked) {
+        exploreOptions.set({ company: radio.value });
+      }
+    });
+  }
+  showExploreCompany();
+}
+
 const TEMPLATE = `
 <div class="party stack">
   <header class="page-head"><div><p class="section-label">Party</p><h1 class="page-title">Play together</h1></div></header>
@@ -1511,6 +1597,12 @@ const TEMPLATE = `
     <ul class="party-roster" id="partyRoster"></ul>
 
     <fieldset class="party-style" id="partyCompany" hidden>${companyChoiceHtml("partyCompany")}</fieldset>
+    <fieldset class="party-style" id="partyExploreCompany" hidden>
+      <legend class="field-label">Who do you want to see?</legend>
+      <label class="party-style-option"><input type="radio" name="partyExploreCompany" value="everyone" /><span>Everyone who's there</span></label>
+      <label class="party-style-option"><input type="radio" name="partyExploreCompany" value="party" /><span>Only my party</span></label>
+      <p class="muted party-small">Pick only your party and nobody outside it sees your orb or chat either.</p>
+    </fieldset>
     <div class="stack" id="partyHostGame" hidden>
       <p class="section-label">Game</p>
       <select class="field" id="partyGame" aria-label="Game"></select>
@@ -1530,6 +1622,13 @@ const TEMPLATE = `
           <select class="field" id="partyFishingBots">${botOptionsHtml()}</select>
         </label>
         <p class="muted party-small">Friends can still join after you start.</p>
+      </div>
+      <div class="stack" id="partyExplore" hidden>
+        <label class="stack party-field">
+          <span class="field-label">Place</span>
+          <select class="field" id="partyExploreMap">${mapOptionsHtml()}</select>
+        </label>
+        <p class="muted party-small">No bots here, just you and your friends. You can start on your own, and they can join any time.</p>
       </div>
       <label class="stack party-field" id="partySeedField">
         <span class="field-label">Seed (optional)</span>
@@ -1693,6 +1792,7 @@ export function mount(container) {
   });
   findElement("partyFishingBots").addEventListener("change", renderRoom);
   followCompanyChoice(findElement("partyCompany"));
+  followExploreCompany();
   for (const styleRadio of [findElement("partyStyleRace"), findElement("partyStyleCoop")]) {
     styleRadio.addEventListener("change", () => {
       if (findElement("partyStyleCoop").checked) {
@@ -1710,7 +1810,7 @@ export function mount(container) {
   // Party games: played in this view (js/play/party-play.js).
   import("./play/party-play.js")
     .then(({ attach }) => {
-      return attach(findElement("partyPlay"), { onPartyStart, onPartyMessage, onPartyEnd, sendToParty, sendToPlayer, partyState, setPlaying, setFishingPond });
+      return attach(findElement("partyPlay"), { onPartyStart, onPartyMessage, onPartyEnd, sendToParty, sendToPlayer, partyState, setPlaying, setFishingPond, setExploreMap });
     })
     .catch((error) => {
       console.warn("party games failed to load:", error);

@@ -29,6 +29,7 @@ const { hashToken } = await import("../main-site/api/_lib/auth.js");
 const clipRoute = (await import("../main-site/api/clip.js")).default;
 const orbitRoute = (await import("../main-site/api/orbit-music.js")).default;
 const { gainFor, ORBIT_TRACKS, PART_BYTES } = await import("../main-site/api/_lib/orbit-music.js");
+const { EXPLORE_MAPS } = await import("../main-site/js/explore/places.js");
 const { placeSlug, placesOfTrack, POND_PLACES, pondTrackIds, nearbyPlaceSlugs, TRACK_PLACES } = await import("../main-site/js/games/soundtrack-places.js");
 const { eventAt, EVENTS } = await import("../main-site/js/games/soundtrack-events.js");
 const { PONDS } = await import("../main-site/js/fishing/fish-data.js");
@@ -503,6 +504,13 @@ await check("track places: real tracks with sensible tags, and every pond's plac
     assert.ok(POND_PLACES.includes(place), pond.id);
     assert.ok(pondTrackIds(placeSlug(place)).length > 0, `${pond.id} has music to upload`);
   }
+  for (const map of EXPLORE_MAPS) {
+    assert.ok(POND_PLACES.includes(map.musicPlace), map.id);
+    assert.ok(pondTrackIds(placeSlug(map.musicPlace)).length > 0, `${map.id} has music to upload`);
+    for (const slug of nearbyPlaceSlugs(placeSlug(map.musicPlace))) {
+      assert.ok(pondTrackIds(slug).length > 0, `${map.id}: ${slug} can be had whole too`);
+    }
+  }
   assert.deepEqual(pondTrackIds("orbit"), [], "orbit has no pond");
 });
 
@@ -592,6 +600,8 @@ await check("pond music: a raid's own, or its destination's while none of that i
   assert.deepEqual(nearbyPlaceSlugs("garden-of-salvation"), ["black-garden"]);
   assert.deepEqual(nearbyPlaceSlugs("prophecy"), ["eternity", "kepler"]);
   assert.deepEqual(nearbyPlaceSlugs("farm"), ["edz"]);
+  assert.deepEqual(nearbyPlaceSlugs("the-desert-perpetual"), ["kepler"]);
+  assert.deepEqual(nearbyPlaceSlugs("sundered-doctrine"), ["throne-world"]);
   assert.deepEqual(nearbyPlaceSlugs("black-garden"), []);
   assert.deepEqual(nearbyPlaceSlugs("constructor"), []);
   const raidIds = pondTrackIds("garden-of-salvation");

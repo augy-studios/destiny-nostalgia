@@ -115,7 +115,9 @@ const STOPS = [
 
 /* ---- The room ---- */
 
-export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = () => {}, onLost = () => {} }) {
+// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw }.
+// The room then has no camera, labels, taps or frame loop of its own, and gives `explorerTools` as well.
+export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = () => {}, onLost = () => {}, explorer = null }) {
   const THREE = await import(THREE_URL);
   let level = LEVELS.medium;
   if (Object.hasOwn(LEVELS, quality)) {
@@ -850,6 +852,15 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
 
   // Shows only the parts of the building this picture can hold.
   function showParts(isBelow, isLookingDown) {
+    if (explorer !== null) {
+      for (const part of Object.values(up.parts)) {
+        part.visible = true;
+      }
+      for (const part of Object.values(down.parts)) {
+        part.visible = false;
+      }
+      return;
+    }
     const isAtWindow = view.room !== null && view.room.window !== null;
     up.parts.near.visible = !isBelow;
     up.parts.far.visible = !isBelow && !isLookingDown;
@@ -883,7 +894,8 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
 
   // The haze and what's shown depend on where the eye is.
   function setMood(now) {
-    const isBelow = camera.position.y < BASEMENT_CEILING;
+    // An explorer under the floor still sees the hall, from below.
+    const isBelow = explorer === null && camera.position.y < BASEMENT_CEILING;
     // Right over the glass, looking down.
     const isLookingDown = !isBelow && ownLook === null && view.room !== null && view.room.window !== null && camera.rotation.x < STEEP_LOOK;
     shared.isBelow.value = pick(isBelow, 1, 0);
@@ -900,6 +912,9 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       shared.fogLight.value.set(0.085, 0.17, 0.19);
       shared.fogDark.value.set(0.03, 0.018, 0.019);
       shared.fogAmount.value.set(0.036, 0.014);
+    }
+    if (explorer !== null) {
+      shared.fogAmount.value.multiplyScalar(explorerAirShare);
     }
     showParts(isBelow, isLookingDown);
     // The fire grows until the basement is lost.
@@ -918,6 +933,8 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     }
   }
 
+  // From far off Explore thins the air, so that the hall stays as clear as from its edge.
+  let explorerAirShare = 1;
   let isLost = false;
   let lostTimer = 0;
   // The browser took the picture away. Three.js sets it up again; until then nothing is drawn.
@@ -943,9 +960,17 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     lastNow = now;
     shared.time.value = pick(isStill, 12, now / 1000);
     dress(now);
-    aim(now);
+    if (explorer === null) {
+      aim(now);
+    }
     moveThings(now, passed);
-    placeCamera(now);
+    if (explorer === null) {
+      placeCamera(now);
+    } else {
+      explorer.beforeDraw({ seconds: shared.time.value, delta: passed / 1000 });
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+    }
     setMood(now);
     const veilShare = clamp(1 - (now - veilAt) / 420, 0, 1);
     veil.style.opacity = String(veilShare * 0.85);
@@ -1099,10 +1124,12 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   function onPointerCancel() {
     press = null;
   }
-  canvas.addEventListener("pointerdown", onPointerDown);
-  canvas.addEventListener("pointermove", onPointerMove);
-  window.addEventListener("pointerup", onPointerUp);
-  window.addEventListener("pointercancel", onPointerCancel);
+  if (explorer === null) {
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+  }
 
   // Turns the eye by parts of the picture. Past the edge below, you go on to the next stop.
   function turnBy(deltaX, deltaY) {
@@ -1253,9 +1280,27 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   canvas.after(veil);
   const sharpness = createSharpness(renderer, resize);
   resize();
-  frame = requestAnimationFrame(loop);
+  if (explorer === null) {
+    frame = requestAnimationFrame(loop);
+  } else {
+    explorer.onReady({ THREE, scene, camera, renderer });
+  }
 
-  return {
+  // What Explore needs besides the camera.
+  const explorerTools = {
+    drawNow() {
+      draw(performance.now());
+    },
+    setPixelRatio(ratio) {
+      renderer.setPixelRatio(ratio);
+      resize();
+    },
+    setAirShare(share) {
+      explorerAirShare = share;
+    },
+  };
+
+  const room = {
     update,
     turnBy,
     turnRound,
@@ -1300,4 +1345,8 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       veil.remove();
     },
   };
+  if (explorer !== null) {
+    room.explorerTools = explorerTools;
+  }
+  return room;
 }

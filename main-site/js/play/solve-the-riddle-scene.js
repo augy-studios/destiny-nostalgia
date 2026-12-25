@@ -112,7 +112,9 @@ function distanceBetween(first, second) {
 }
 
 // onLost() is called when the browser took the graphics away and doesn't give them back.
-export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = null, onLost = null }) {
+// `explorer` is only given by Explore (js/explore/room-world.js), never by the game: { onReady, beforeDraw }.
+// The room then has no camera, labels, taps or frame loop of its own, and gives `explorerTools` as well.
+export async function createRoom(host, { quality = "medium", isMotionReduced = false, onPress = null, onLost = null, explorer = null }) {
   if (!canUseWebGl2()) {
     return emptyRoom();
   }
@@ -243,6 +245,9 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     }
     group.visible = false;
     scene.add(group);
+    if (explorer !== null) {
+      explorer.onPart(group);
+    }
     return { area, place, layout, air, group, geometries, heads, wheel, isFresh: true };
   }
 
@@ -582,6 +587,20 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     camera.fov = mix(74, 60, clamp((aspect - 1.3) / 0.45));
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+  }
+
+  // Explore flies the camera itself. It says how thin the air is, how bright the picture is and
+  // how much light there is in the corners.
+  const explorerLook = { airShare: 1, brightness: 1, ambient: 1 };
+  function lookAsExplorer(seconds, delta) {
+    explorer.beforeDraw({ seconds, delta });
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    const { air } = shown.set;
+    uniforms.uFogDensity.value = air.density * explorerLook.airShare;
+    uniforms.uDark.value = explorerLook.brightness;
+    uniforms.uAmbientUp.value.set(...air.up).multiplyScalar(explorerLook.ambient);
+    uniforms.uAmbientDown.value.set(...air.down).multiplyScalar(explorerLook.ambient);
   }
 
   // How bright the picture is: it goes dark for a moment between two areas.
@@ -1091,13 +1110,19 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     }
     showArea(area);
     shown.arrival = ease(shown.arrival, 0, delta, 7);
-    updateDark(view, step, now);
-    updateCamera(view, step, now, delta);
+    if (explorer === null) {
+      updateDark(view, step, now);
+      updateCamera(view, step, now, delta);
+    } else {
+      lookAsExplorer(seconds, delta);
+    }
     updateBeams(view, step, delta);
     updateLenses(view, step, delta);
     updateWheel(view, step, delta);
     updateFigures(view, step, now, delta);
-    updateTags(view, step);
+    if (explorer === null) {
+      updateTags(view, step);
+    }
     renderer.info.reset();
     glow.render(scene, camera);
   }
@@ -1117,7 +1142,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
 
   // Keeps the loop going, but not while the page is hidden or motion is reduced.
   function askForFrame() {
-    if (frameRequest === null && !isDestroyed && !isReduced && !document.hidden) {
+    if (explorer === null && frameRequest === null && !isDestroyed && !isReduced && !document.hidden) {
       frameRequest = requestAnimationFrame(frame);
     }
   }
@@ -1129,7 +1154,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     }
     stillTimer = setTimeout(() => {
       stillTimer = null;
-      if (isReduced) {
+      if (isReduced && explorer === null) {
         shown.arrival = 0;
         draw(10);
       }
@@ -1308,16 +1333,52 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     }
   }
 
-  canvas.addEventListener("pointerdown", onPointerDown);
-  canvas.addEventListener("pointermove", onPointerMove);
-  canvas.addEventListener("pointerup", onPointerUp);
-  canvas.addEventListener("pointercancel", onPointerUp);
+  if (explorer === null) {
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerUp);
+  }
   canvas.addEventListener("webglcontextlost", onContextLost);
   canvas.addEventListener("webglcontextrestored", onContextRestored);
   document.addEventListener("visibilitychange", onVisibilityChange);
+  if (explorer !== null) {
+    explorer.onReady({ THREE, scene, camera, renderer });
+  }
   const observer = new ResizeObserver(resize);
   observer.observe(wrapper);
   resize();
+
+  // What Explore needs besides the camera.
+  const explorerTools = {
+    drawNow(delta) {
+      draw(delta);
+    },
+    setPixelRatio(ratio) {
+      renderer.setPixelRatio(ratio);
+      applySize();
+    },
+    setAirShare(share) {
+      explorerLook.airShare = share;
+    },
+    // 1 is the room's own light; 0 is black, for the moment between two halls.
+    setBrightness(brightness) {
+      explorerLook.brightness = brightness;
+    },
+    setAmbient(ambient) {
+      explorerLook.ambient = ambient;
+    },
+    readArea() {
+      return shown.view.area;
+    },
+    setArea(area) {
+      if (shown.view === null) {
+        return;
+      }
+      shown.view = { ...shown.view, area, seats: shown.view.seats.map((seat) => { return { ...seat, area }; }) };
+      showArea(area);
+    },
+  };
 
   // Frees everything the room made: models, materials, pictures and the canvas.
   function destroy() {
@@ -1353,7 +1414,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     wrapper.remove();
   }
 
-  return {
+  const room = {
     update(view, time) {
       const previous = shown.view;
       shown.gameTime = time;
@@ -1431,4 +1492,8 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
     },
   };
+  if (explorer !== null) {
+    room.explorerTools = explorerTools;
+  }
+  return room;
 }

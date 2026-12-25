@@ -6,6 +6,7 @@ import { checkAndSaveName, getSettings } from "./settings.js";
 import { closeModal, hydrateIcons, openModal } from "./ui.js";
 
 const MODAL_ID = "namePrompt";
+const USUAL_TEXT = "Pick a name for the leaderboards. Other players see it when you catch a fish too.";
 // The router says so on `window` when the address changes (js/router.js).
 const PATH_EVENT = "dct:path";
 let hasSkipped = false;
@@ -26,7 +27,7 @@ function ensureModal() {
         <h2 id="namePromptTitle">What should we call you?</h2>
         <button class="icon-btn small" type="button" data-close-modal="${MODAL_ID}" aria-label="Close"><span data-icon="close"></span></button>
       </div>
-      <p id="namePromptText" class="muted">Pick a name for the leaderboards. Other players see it when you catch a fish too.</p>
+      <p id="namePromptText" class="muted">${USUAL_TEXT}</p>
       <form class="name-form" autocomplete="off">
         <label for="namePromptInput" class="visually-hidden">Leaderboard name</label>
         <input id="namePromptInput" class="field" type="text" placeholder="Your name" maxlength="20" autocomplete="nickname" spellcheck="false" enterkeyhint="go">
@@ -39,9 +40,9 @@ function ensureModal() {
   hydrateIcons(wrapper);
 }
 
-// Shows the dialog, with `suggestion` filled in. Resolves to "saved",
-// "skipped" or "closed".
-function ask(suggestion) {
+// Shows the dialog, with `suggestion` filled in and `text` under its title.
+// Resolves to "saved", "skipped" or "closed".
+function ask(suggestion, text) {
   ensureModal();
   const backdrop = document.getElementById(MODAL_ID);
   const form = backdrop.querySelector("form");
@@ -50,6 +51,7 @@ function ask(suggestion) {
   const skipButton = backdrop.querySelector("[data-skip]");
   const message = backdrop.querySelector("[data-message]");
   input.value = suggestion;
+  backdrop.querySelector("#namePromptText").textContent = text;
   message.textContent = "";
   saveButton.disabled = false;
   return new Promise(function waitForAnswer(resolve) {
@@ -112,12 +114,13 @@ function ask(suggestion) {
 //   suggestion       a name to start from
 //   isClosingFine    the game is open already, so closing it is as good as
 //                    skipping it
-export async function askForNameFirst({ suggestion = "", isClosingFine = false } = {}) {
+//   text             why a name is good to have here, instead of the usual line
+export async function askForNameFirst({ suggestion = "", isClosingFine = false, text = USUAL_TEXT } = {}) {
   if (getSettings().name || hasSkipped) {
     return true;
   }
   if (asking === null) {
-    asking = ask(suggestion);
+    asking = ask(suggestion, text);
   }
   const answer = await asking;
   asking = null;

@@ -9,6 +9,7 @@
 //   /infobase/bungie/<kind>/<game>-<kind>-<hash>  one entry of Bungie's data
 //   /games/<id>                                   one game
 //   /games/fishing/trip/<code>                    a shared fishing trip
+//   /games/explore/<map>                          one place in Explore
 //   /s/<id>                                       a shared score page or fishing trip
 //
 // Anything else, or anything that cannot be found or read, gets the site's
@@ -22,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { configured, rest } from "./_lib/supabase.js";
 import { pictureToken } from "./_lib/picture-token.js";
 import { getGame, pageTitleOf } from "../js/games/index.js";
+import { mapById, mapPicture } from "../js/explore/places.js";
 import { readTrip, tripPlaceInSentence, tripText } from "../js/fishing/trip.js";
 import { ROUTE_END, STOPS, distanceText, stopIndexForDistance } from "../js/games/destinillion-route.js";
 
@@ -235,13 +237,20 @@ async function bungiePreview(kind, entryName) {
 
 // The preview for one game's page, or null when there is no such game.
 function gamePreview(gameId) {
-  // Fishing is a casual extra that is not in the games registry, so its
-  // preview is written out here.
+  // Fishing and Explore are casual extras that are not in the games registry,
+  // so their previews are written out here.
   if (gameId === "fishing") {
     return {
       title: "Fishing",
       description: "Kick back at a pond, from the EDZ to the Dreaming City, cast a line and fill your fish journal.",
       image: `${SITE_ADDRESS}/images/games/fishing.webp`
+    };
+  }
+  if (gameId === "explore") {
+    return {
+      title: "Explore",
+      description: "Float round some of Destiny's prettiest places as a tiny glowing orb, on your own or with friends.",
+      image: `${SITE_ADDRESS}/images/games/explore.webp`
     };
   }
   const game = getGame(gameId);
@@ -253,6 +262,20 @@ function gamePreview(gameId) {
     image = `${SITE_ADDRESS}${game.art}`;
   }
   return { title: pageTitleOf(game), description: game.blurb, image };
+}
+
+// The preview for one place in Explore. One that doesn't exist or isn't open
+// yet shows the list of places, so it gets Explore's own preview.
+function explorePreview(mapId) {
+  const map = mapById(mapId);
+  if (map === null || !map.isOpen) {
+    return gamePreview("explore");
+  }
+  return {
+    title: `Explore ${map.sentenceName}`,
+    description: `${map.name}, ${map.place}. ${map.line} Float about as a tiny glowing orb, on your own or with friends.`,
+    image: `${SITE_ADDRESS}${mapPicture(map)}`,
+  };
 }
 
 // A stop's title as it reads inside a sentence: "the Moon", "Titan".
@@ -343,6 +366,9 @@ async function previewFor(query) {
   if (typeof query.trip === "string") {
     return tripPreview(query.trip);
   }
+  if (typeof query.explore === "string") {
+    return explorePreview(query.explore);
+  }
   if (!configured()) {
     return null;
   }
@@ -412,6 +438,9 @@ function addressOf(query) {
   }
   if (typeof query.trip === "string") {
     return `${SITE_ADDRESS}/games/fishing/trip/${encodeURIComponent(query.trip)}`;
+  }
+  if (typeof query.explore === "string") {
+    return `${SITE_ADDRESS}/games/explore/${encodeURIComponent(query.explore)}`;
   }
   if (typeof query.game === "string") {
     return `${SITE_ADDRESS}/games/${encodeURIComponent(query.game)}`;
