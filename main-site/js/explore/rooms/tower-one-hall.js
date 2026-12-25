@@ -5,6 +5,7 @@ import { CRUCIBLE, HALL, LEVELS, STAIRWELL, alongLine } from "./tower-one-plan.j
 import { crate, flatRing, look, sign, signAt, signRound, slab, sofa, stairs, table, tube } from "./tower-one-parts.js";
 import { signSheet } from "./tower-one-paint.js";
 import { edgeLamps } from "./tower-one-spires.js";
+import { buildHallClutter } from "./tower-one-clutter.js";
 import { add, chanceAt } from "./spacewalk-welder.js";
 
 const PLUM = look("stone", [0.5, 0.4, 0.4], 0.06);
@@ -488,5 +489,6 @@ export function buildHallThings(w) {
   for (const edge of [-1, 1]) {
     w.bar([edge * 3, y + 0.01, HALL.front], [edge * 4.6, y + 0.01, HALL.stepsFront + 0.3], 0.12, 0.03, look("steel", [0.2, 0.18, 0.18], 0.1));
   }
+  flares.push(...buildHallClutter(w));
   return flares;
 }

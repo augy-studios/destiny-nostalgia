@@ -46,7 +46,7 @@ const NEAR = 0.14;
 const FAR = 16000;
 // How the rings of the observatory turn: round the line between their two bearings
 // (speed), within their own plane (spin), and how they stand at first.
-const TURNS = [{ speed: 0.07, spin: 0, from: 0.5 }, { speed: -0.05, spin: 0.09, from: 0.2 }, { speed: 0, spin: 0.2, from: 0 }];
+const TURNS = [{ speed: 0.024, spin: 0, from: -0.16 }, { speed: -0.03, spin: 0.05, from: 0.3 }, { speed: 0, spin: 0.16, from: 0 }];
 
 // A moment for the page between two pieces of work.
 function rest() {

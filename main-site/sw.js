@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v178";
+const VERSION = "destinycorridors-v179";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -983,6 +983,7 @@ const PRECACHE = [
   "/js/explore/rooms/the-vault-rooms.js",
   "/js/explore/rooms/the-vault-walls.js",
   "/js/explore/rooms/the-vault.js",
+  "/js/explore/rooms/tower-one-clutter.js",
   "/js/explore/rooms/tower-one-far.js",
   "/js/explore/rooms/tower-one-hall.js",
   "/js/explore/rooms/tower-one-hangar.js",
@@ -997,6 +998,29 @@ const PRECACHE = [
   "/js/explore/rooms/tower-one-spires.js",
   "/js/explore/rooms/tower-one-trees.js",
   "/js/explore/rooms/tower-one.js",
+  "/js/explore/rooms/tower-two-annex.js",
+  "/js/explore/rooms/tower-two-bazaar.js",
+  "/js/explore/rooms/tower-two-corner.js",
+  "/js/explore/rooms/tower-two-court.js",
+  "/js/explore/rooms/tower-two-crew.js",
+  "/js/explore/rooms/tower-two-east.js",
+  "/js/explore/rooms/tower-two-far.js",
+  "/js/explore/rooms/tower-two-forge.js",
+  "/js/explore/rooms/tower-two-hangar.js",
+  "/js/explore/rooms/tower-two-houses.js",
+  "/js/explore/rooms/tower-two-lifts.js",
+  "/js/explore/rooms/tower-two-paint.js",
+  "/js/explore/rooms/tower-two-parts.js",
+  "/js/explore/rooms/tower-two-passage.js",
+  "/js/explore/rooms/tower-two-plan.js",
+  "/js/explore/rooms/tower-two-shades.js",
+  "/js/explore/rooms/tower-two-ships.js",
+  "/js/explore/rooms/tower-two-street.js",
+  "/js/explore/rooms/tower-two-tree.js",
+  "/js/explore/rooms/tower-two-wall.js",
+  "/js/explore/rooms/tower-two-west.js",
+  "/js/explore/rooms/tower-two-works.js",
+  "/js/explore/rooms/tower-two.js",
   "/js/explore/rooms/upended-air.js",
   "/js/explore/rooms/upended-arena.js",
   "/js/explore/rooms/upended-block.js",
@@ -1183,6 +1207,7 @@ const PRECACHE = [
   "/images/explore/the-landing.webp",
   "/images/explore/throne-world.webp",
   "/images/explore/tower-one.webp",
+  "/images/explore/tower-two.webp",
   "/images/explore/valley-eternity.webp",
   "/images/explore/well-of-infinitude.webp",
   "/images/games/explore.webp",

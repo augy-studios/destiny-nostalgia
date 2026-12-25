@@ -29,7 +29,7 @@ export const PAINTS = {
     return look("steel", [0.52, 0.53, 0.57], open);
   },
   paving: (open = 1) => {
-    return look("paving", [0.44, 0.415, 0.405], open);
+    return look("paving", [0.45, 0.465, 0.495], open);
   },
   red: (open = 1) => {
     return look("cloth", [0.72, 0.13, 0.12], open);
@@ -262,7 +262,7 @@ export function blade(w, [x, y, z], way, high, { wide = 2.1, name = "vanguard" }
   const size = Math.hypot(way[0], way[1]);
   const front = [way[0] / size, 0, way[1] / size];
   const side = [front[2], 0, -front[0]];
-  const stone = look("stone", [0.64, 0.63, 0.62]);
+  const stone = look("stone", [0.7, 0.69, 0.68]);
   w.within([x, y, z], side, [0, 1, 0], front, () => {
     const rows = [[0, wide * 0.46, 0.34], [high * 0.5, wide * 0.3, 0.24], [high, wide * 0.13, 0.12]].map(([level, half, thick]) => {
       const lean = level * 0.03;

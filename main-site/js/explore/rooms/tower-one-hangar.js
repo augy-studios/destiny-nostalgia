@@ -2,16 +2,17 @@
 // padded passage, the wide hall with its pit and slanted frames, the corner of Dead
 // Orbit, the glass room of the Future War Cult, and the ships.
 import { CULT, HANGAR, LEVELS, LOUNGE_BAR, PASSAGE, PIT, RIGHT_DOOR } from "./tower-one-plan.js";
-import { PAINTS, crate, flatRing, floorOf, look, rack, roundWall, sign, signAt, slab, sofa, stairs, table, tube } from "./tower-one-parts.js";
+import { PAINTS, crate, floorOf, look, rack, roundWall, sign, signAt, slab, sofa, stairs, table, tube } from "./tower-one-parts.js";
+import { buildHangarClutter } from "./tower-one-clutter.js";
 import { add, chanceAt } from "./spacewalk-welder.js";
 
 const IN = 0.18;
-const DARK = look("steel", [0.25, 0.25, 0.3], IN);
-const FRAME = look("steel", [0.36, 0.37, 0.44], IN);
+const DARK = look("steel", [0.21, 0.21, 0.26], IN);
+const FRAME = look("steel", [0.31, 0.32, 0.4], IN);
 const PALE = look("steel", [0.66, 0.68, 0.74], IN);
-const DECK = look("deck", [0.47, 0.45, 0.53], IN);
-const PLATES = look("panel", [0.29, 0.29, 0.35], IN);
-const YELLOW = look("steel", [0.78, 0.58, 0.07], IN);
+const DECK = look("deck", [0.4, 0.4, 0.46], IN);
+const PLATES = look("panel", [0.24, 0.25, 0.31], IN);
+const YELLOW = look("steel", [0.7, 0.5, 0.05], IN);
 const RED = look("cloth", [0.62, 0.1, 0.09], IN);
 const WHITE = [0.86, 0.92, 1];
 const Y = LEVELS.hangar;
@@ -126,7 +127,10 @@ function frameZ(index) {
 
 // A jack before the leaning wall: a block, two upright rails with a slide between them,
 // and the thick arm on top that pushes against the roof, with hoses.
-function buildJack(w, z) {
+function buildJack(w, z, flares) {
+  // A red lamp blinks on each.
+  w.box([110.7, 3.1, z], [0.3, 0.3, 0.5], look("lamp", [1, 0.1, 0.16], 0.8));
+  flares.push([110.4, 3.1, z, 1.7, 1, 0.12, 0.18, -0.6]);
   w.box([111.6, Y + 0.5, z], [2, 1, 1.8], DARK, "bottom");
   w.box([111.6, Y + 1.1, z], [1.5, 0.3, 1.4], FRAME);
   for (const side of [-1, 1]) {
@@ -163,7 +167,8 @@ export function buildHangar(w) {
 
   // The pit: plates, a lit edge, girders and a round lift at its floor.
   const deep = Y - PIT.depth;
-  slab(w, PIT.left, PIT.right, PIT.back, PIT.front, deep, PLATES);
+  // Rain and oil stand in it.
+  slab(w, PIT.left, PIT.right, PIT.back, PIT.front, deep, look("water", [0.1, 0.11, 0.17], 0.12));
   const corners = [[PIT.left, PIT.front], [PIT.right, PIT.front], [PIT.right, PIT.back], [PIT.left, PIT.back]];
   corners.forEach(([x, z], index) => {
     const [toX, toZ] = corners[(index + 1) % 4];
@@ -195,12 +200,10 @@ export function buildHangar(w) {
       }
     }
   });
-  flatRing(w, [LIFT[0], deep + 0.04, LIFT[1]], 0.02, 6, 0, Math.PI * 2, 28, DECK);
-  roundWall(w, LIFT, [[6, deep + 0.04], [6, deep + 0.24], [6.4, deep + 0.24], [6.4, deep]], 0, Math.PI * 2, 28, YELLOW);
 
   // Walls and roof between the frames.
   const pane = look("glass", [0.36, 0.44, 0.6], 0.5);
-  const sky = look("lamp", [0.74, 0.7, 0.84], 0.4);
+  const sky = look("lamp", [0.6, 0.54, 0.86], 0.3);
   for (let index = 0; index < FRAMES - 1; index += 1) {
     const [one, two] = [frameZ(index), frameZ(index + 1)];
     const isOpen = two < OPEN.front && one > OPEN.back - 1;
@@ -266,16 +269,19 @@ export function buildHangar(w) {
     }
     // Great jacks hold the slanted frames, but not in the bar.
     if (z < OPEN.back && z > LOUNGE_BAR.front) {
-      buildJack(w, z);
+      buildJack(w, z, flares);
       if (z - 4.7 > LOUNGE_BAR.front) {
-        buildJack(w, z - 4.7);
+        buildJack(w, z - 4.7, flares);
       }
     }
     if (index > 0 && index < FRAMES - 1) {
       for (const x of [78, 88, 98]) {
         const from = [x, 12.1, z + 3.4];
         w.box(add(from, [0, 0.16, 0]), [1.5, 0.3, 2.6], DARK);
-        w.box(from, [1.1, 0.14, 2.2], look("lamp", WHITE, 0.95));
+        // Six small panes of light in each.
+        for (const [aside, along] of [[-0.3, -0.74], [0.3, -0.74], [-0.3, 0], [0.3, 0], [-0.3, 0.74], [0.3, 0.74]]) {
+          w.box(add(from, [aside, 0, along]), [0.46, 0.14, 0.6], look("lamp", WHITE, 0.95), "top");
+        }
         flares.push([x, 11.9, z + 3.4, 3.4, ...WHITE, 0.36], [x, 11.4, z + 3.4, 9, 0.6, 0.6, 1, 0.13]);
       }
     }
@@ -324,22 +330,22 @@ export function buildHangar(w) {
     }
   }
   // Arrows, dashes and numbers on the floor.
-  const yellow = [0.4, 0.38, 0.45];
+  const under = [0.4, 0.4, 0.46];
   const mark = (x, z, wide, long, turn, name) => {
     const at = (one, two) => {
       return [x + Math.cos(turn) * one * wide - Math.sin(turn) * two * long, Y + 0.02, z + Math.sin(turn) * one * wide + Math.cos(turn) * two * long];
     };
-    sign(w, [at(-1, 1), at(1, 1), at(1, -1), at(-1, -1)], name, yellow, IN);
+    sign(w, [at(-1, 1), at(1, 1), at(1, -1), at(-1, -1)], name, under, IN);
   };
-  for (let index = 0; index < 8; index += 1) {
-    mark(67.6 + 0.6 * (index % 2), -15 - index * 5.4, 1.5, 1.5, Math.PI / 2, "arrow");
+  for (let index = 0; index < 5; index += 1) {
+    mark(67.6 + 0.6 * (index % 2), -17 - index * 9, 1.3, 1.3, Math.PI / 2, "arrow");
   }
-  for (const x of [80, 92, 104]) {
+  for (const x of [84, 104]) {
     mark(x, -17, 1.8, 1.8, Math.PI, "arrow");
   }
   mark(111, -30, 1.8, 1.6, 0, "arrow");
   // Red and dark dashes run round the pit.
-  const dash = look("cloth", [0.5, 0.1, 0.09], IN);
+  const dash = look("steel", [0.46, 0.1, 0.1], IN);
   const black = look("cloth", [0.16, 0.14, 0.16], IN);
   const dashes = (from, to) => {
     const way = [to[0] - from[0], to[1] - from[1]];
@@ -528,7 +534,7 @@ function buildScaffold(w) {
     return [[x, decks[0] + 1.5 - high, front + 0.4 - half], [x, decks[0] + 1.7, front + 0.8 - half * 2], [x, decks[0] + 1.5 + high * 0.8, front - 0.4 - half * 0.6], [x, decks[0] + 1.9 + high * 0.5, front + 0.6], [x, decks[0] + 1.2, front + 1.2 + half * 0.5]];
   }), black, { isRound: true, sharp: 0.7 });
   for (const [x, level, z, size] of [[72.4, decks[0], front - 1, 1.1], [85.6, decks[0], front - 1.2, 1.4], [76.6, decks[1], front - 1, 0.9], [82, decks[1], front - 1.4, 1.2]]) {
-    crate(w, [x, level, z], [size * 1.5, size, size], YELLOW, 0.1);
+    crate(w, [x, level, z], [size * 1.5, size, size], BROWN, 0.1);
   }
   for (const [x, level, colour] of [[73, decks[1] - 0.3, [1, 0.62, 0.3]], [80.6, decks[1] - 0.3, [1, 0.62, 0.3]], [71.2, decks[1] + 2.6, [1, 0.34, 0.24]], [84.6, decks[1] + 2.8, [0.7, 0.76, 1]]]) {
     w.box([x, level, front + 0.16], [0.8, 0.24, 0.12], look("lamp", colour, 0.9));
@@ -546,7 +552,7 @@ function buildScaffold(w) {
 export function buildHangarThings(w) {
   const flares = [];
   const { left, back } = HANGAR;
-  for (const [x, z, high, paint] of [[64.4, -31.5, 5, YELLOW], [64, -36, 3.4, DARK], [63.6, -61, 4.4, PALE], [111, -73, 4, YELLOW]]) {
+  for (const [x, z, high, paint] of [[64, -31.5, 4.2, DARK], [64.2, -37, 5, YELLOW], [63.6, -61, 4.4, FRAME], [111, -73, 4, DARK]]) {
     w.turned([x, Y, z], [0, 1, 0], [[0, 1.2], [0.3, 1.4], [high - 0.5, 1.4], [high, 0.9], [high + 0.3, 0.3], [high + 0.3, 0.02]], 14, paint);
     w.pipe([[x, Y + high + 0.2, z], [x - 0.8, Y + high + 1.6, z], [61.4, Y + high + 1.8, z]], 0.12, DARK, 6);
   }
@@ -556,12 +562,12 @@ export function buildHangarThings(w) {
     const size = 0.8 + 0.8 * chanceAt(index, 1, 120);
     const level = Math.floor(index / spots.length);
     if (level < 2) {
-      const paints = [DARK, PALE, YELLOW, BROWN];
+      const paints = [DARK, FRAME, PALE, BROWN];
       crate(w, [x + (chanceAt(index, 2, 120) - 0.5) * 3 + level * 1.8, Y, z + (chanceAt(index, 3, 120) - 0.5) * 2 - level], [size * 1.5, size, size * 1.1], paints[(index * 3) % 4], chanceAt(index, 4, 120));
     }
   }
   for (const [x, z] of [[83, -37], [99, -52], [70, -44]]) {
-    w.bar([x - 4, 10.8, z], [x + 4, 10.8, z], 0.5, 0.8, YELLOW, { hasEnds: true });
+    w.bar([x - 4, 10.8, z], [x + 4, 10.8, z], 0.5, 0.8, DARK, { hasEnds: true });
     w.box([x, 10.1, z], [1.4, 0.8, 1.2], DARK);
     w.pipe([[x, 9.8, z], [x, 5.4, z]], 0.05, DARK, 5);
     w.pipe([[x, 5.4, z], [x, 4.6, z], [x + 0.4, 4.2, z], [x + 0.8, 4.5, z], [x + 0.7, 4.9, z]], 0.14, YELLOW, 6);
@@ -571,10 +577,10 @@ export function buildHangarThings(w) {
     signAt(w, [64.7, 4.6, z], [1, 0.0001], 1.9, 2.4, name, [0.62, 0.1, 0.09], IN);
   }
   buildRamps(w);
-  flares.push(...buildScaffold(w));
+  flares.push(...buildScaffold(w), ...buildHangarClutter(w));
   // A walk of grating along the left wall, over the way in.
   slab(w, left, 66, -36, -14, 1.6, look("deck", [0.36, 0.36, 0.42], IN));
-  w.railing([[left, 1.6, -14], [66, 1.6, -14], [66, 1.6, -36], [left, 1.6, -36]], YELLOW, { step: 2 });
+  w.railing([[left, 1.6, -14], [66, 1.6, -14], [66, 1.6, -36], [left, 1.6, -36]], DARK, { step: 2 });
   for (const z of [-15, -29.4, -35.4]) {
     w.bar([65.8, Y, z], [65.8, 1.5, z], 0.3, 0.3, FRAME, { up: [0, 0, 1] });
   }
@@ -616,12 +622,10 @@ function ship(w, [x, y, z], turn, paint, accent) {
   });
 }
 
-// The ships: one over the pit on a lift, two parked, one hung from the roof.
+// The ships: two parked, and one hung from the roof.
 export function buildShips(w) {
   const white = look("steel", [0.82, 0.83, 0.86], 0.12);
   const blue = look("steel", [0.2, 0.3, 0.52], 0.12);
-  const orange = look("steel", [0.8, 0.36, 0.12], 0.12);
-  ship(w, [LIFT[0], Y - PIT.depth + 1.9, LIFT[1]], 0.24, white, orange);
   ship(w, [106, Y + 1.84, -14.6], -0.3, look("steel", [0.46, 0.47, 0.54], 0.12), white);
   ship(w, [100.6, Y + 1.84, -67.4], 2.6, white, blue);
   ship(w, [84, 7.6, -20], 0.6, look("steel", [0.4, 0.2, 0.18], 0.12), DARK);
@@ -636,7 +640,7 @@ export function buildRightFront(w, line) {
   const flares = [];
   const dim = PAINTS.dim();
   const steel = PAINTS.dark();
-  const green = look("panel", [0.42, 0.46, 0.44]);
+  const green = look("panel", [0.36, 0.41, 0.385]);
   const parts = [16, 24, 32][w.detail];
   const places = [];
   for (let index = 0; index <= parts; index += 1) {
@@ -682,7 +686,7 @@ export function buildRightFront(w, line) {
   }), PAINTS.black(), { step: 1.6, bars: 3 });
   // The door in its red recess, with steps up to it.
   const { x, z } = RIGHT_DOOR;
-  const red = look("steel", [0.52, 0.14, 0.12], 0.4);
+  const red = look("steel", [0.56, 0.13, 0.11], 0.6);
   for (const side of [-1, 1]) {
     w.quad([x - 0.4, 0, z + side * 3.4], [x + 1.6, 0, z + side * 3.4], [x + 1.6, 5.5, z + side * 3.4], [x - 0.4, 5.5, z + side * 3.4], red);
     w.bar([x - 0.5, 0, z + side * 3.7], [x + 0.2, 5.8, z + side * 3.5], 0.7, 0.7, dim, { up: [0, 0, 1] });
@@ -690,7 +694,9 @@ export function buildRightFront(w, line) {
   w.bar([x + 0.2, 5.6, z - 3.9], [x + 0.2, 5.6, z + 3.9], 0.8, 0.6, dim, { hasEnds: true });
   stairs(w, [x - 5, 0, z], [x - 0.9, LEVELS.door, z], 7.4, 9, PAINTS.paving(), PAINTS.stone());
   slab(w, x - 0.9, x + 1.2, z - 3.7, z + 3.7, LEVELS.door, PAINTS.paving(0.6));
-  signAt(w, [x + 0.3, 3.4, z - 6.1], [-1, 0.0001], 1.9, 1.9, "monarchy", [0.42, 0.46, 0.44]);
+  // An old red plate on the wall beside it, with a round sign.
+  w.quad([x + 0.24, 0.9, z - 9], [x + 0.24, 0.9, z - 3.9], [x + 0.9, 5.6, z - 3.9], [x + 0.9, 5.6, z - 9], look("stone", [0.5, 0.12, 0.1]));
+  signAt(w, [x + 0.16, 3.6, z - 6.4], [-1, 0.0001], 2.2, 2.2, "monarchy", [0.5, 0.12, 0.1]);
   flares.push(tube(w, [x + 0.1, 5.2, z - 1.4], [x + 0.1, 5.2, z + 1.4], [1, 0.74, 0.5], 0.8, 0.14));
 
   // The round dark deck at the City's end, on slanted pipes.

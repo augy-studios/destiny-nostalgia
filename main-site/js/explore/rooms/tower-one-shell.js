@@ -89,10 +89,20 @@ export function buildPillar(w) {
     }), steel, { isRound: true, sharp: 0.05 });
   }
 
-  // The wall: two wings that meet at the pillar, with ribs all the way down.
+  // A third one stands before the back corner of the wall and reaches up to the spires.
+  w.skin([[-7, 4.4, 20, -88], [-30, 4.6, 26, -112], [-54, 5, 31, -131], [-160, 6, 33, -135], [LEVELS.ground, 8, 35, -142]].map(([y, radius, x, z]) => {
+    const ring = [];
+    for (let step = 0; step < sides / 2; step += 1) {
+      const angle = (step / (sides / 2)) * Math.PI * 2;
+      ring.push([x + Math.cos(angle) * radius, y, z + Math.sin(angle) * radius]);
+    }
+    return ring;
+  }), steel, { isRound: true, sharp: 0.05 });
+
+  // The wall: broad faces that meet under the pillar, with ribs all the way down.
   const top = -50;
   const low = LEVELS.ground - 4;
-  const block = [[-190, -70], [-176, -8], [0, 26], [176, -8], [190, -70], [120, -210], [-120, -210]];
+  const block = [[-136, -62], [-126, -14], [0, 14], [126, -14], [136, -62], [30, -124], [-96, -100]];
   const grown = (scale, y) => {
     return block.map(([x, z]) => {
       return [x * scale, y, -60 + (z + 60) * scale];
@@ -126,10 +136,10 @@ export function buildPillar(w) {
       if (kind > 0.8) {
         deep = 4.2;
       }
-      w.bar(from, to, 3 + 7 * chanceAt(rib, index, 142), deep, look("stone", shades[Math.floor(kind * 4) % 4]), { up: [from[0], 0, from[2] + 60] });
+      w.bar(from, to, 2 + 4.6 * chanceAt(rib, index, 142), deep, look("stone", shades[Math.floor(kind * 4) % 4]), { up: [from[0], 0, from[2] + 60] });
       if (rib % 4 === 1) {
         // Lamps shine down the wall from its edge.
-        flares.push([from[0] * 1.01, from[1] - 9, from[2] + 2, 20, 0.8, 0.95, 0.9, 0.5]);
+        flares.push([from[0] * 1.015, from[1] - 7, from[2] * 1.02, 9, 1, 0.95, 0.82, 0.3]);
       }
     }
     // A girder runs round the top, with struts.
@@ -144,13 +154,13 @@ export function buildPillar(w) {
   }
   // What stands on top of the wall: low blocks, masts and lamps.
   for (let index = 0; index < 34 * (w.detail + 1); index += 1) {
-    const x = (chanceAt(index, 1, 140) - 0.5) * 300;
-    const z = -190 + chanceAt(index, 2, 140) * 190;
-    if (Math.abs(x) / 180 + Math.abs(z + 60) / 260 > 0.86 || Math.hypot(x / 46, (z + 31) / 54) < 1) {
+    const x = (chanceAt(index, 1, 140) - 0.5) * 230;
+    const z = -112 + chanceAt(index, 2, 140) * 116;
+    if (Math.abs(x) / 140 + Math.abs(z + 52) / 100 > 0.86 || Math.hypot(x / 46, (z + 31) / 54) < 1) {
       continue;
     }
     const high = 1 + 4 * chanceAt(index, 3, 140) ** 2;
-    w.box([x, top + high / 2, z], [10 + 30 * chanceAt(index, 4, 140), high, 8 + 22 * chanceAt(index, 5, 140)], [HULL, STEEL][index % 2], "bottom");
+    w.box([x, top + high / 2, z], [8 + 18 * chanceAt(index, 4, 140), high, 6 + 14 * chanceAt(index, 5, 140)], [HULL, STEEL][index % 2], "bottom");
     if (index % 6 === 0) {
       w.bar([x, top + high, z], [x, top + high + 14, z], 0.4, 0.4, STEEL);
       flares.push([x, top + high + 14, z, 3, 1, 0.3, 0.2, -0.6]);
@@ -232,6 +242,22 @@ export function buildBacks(w) {
     w.bar([72, -12.6, z], [15, -29, -31 + (z + 45) * 0.4], 3, 4.4, STEEL);
   }
   flares.push([CULT.left, 15, CULT.back - 1.4, 4, 1, 0.9, 0.7, 0.3]);
+  // Rows of lit windows and girders on its back and along its foot.
+  for (let index = 0; index < 9; index += 1) {
+    const x = 68 + index * 5.4;
+    w.bar([x - 2.7, -8, back - 0.4], [x - 2.7, 12, back - 0.4], 0.7, 0.7, STEEL, { up: [0, 0, 1] });
+    for (const level of [-3.4, 3.2]) {
+      if ((index + Math.round(level)) % 3 !== 0) {
+        w.box([x, level, back - 0.1], [3, 0.7, 0.3], look("lamp", [1, 0.8, 0.52], 0.5));
+      }
+    }
+  }
+  for (const level of [-6, 0, 6.6]) {
+    w.bar([64, level, back - 0.5], [114, level, back - 0.5], 0.8, 0.5, STEEL, { hasEnds: true });
+  }
+  for (let index = 0; index < 7; index += 1) {
+    w.box([112, -10.4, -12 - index * 12], [0.5, 0.6, 5], look("lamp", [0.6, 0.76, 1], 0.5));
+  }
 
   // Between the right building's face and the Hangar: a roof and the wall to the City.
   const edge = [0, 0.25, 0.5, 0.75, 1].map((share) => {

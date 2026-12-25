@@ -70,7 +70,7 @@ const SKY_FRAGMENT = `
   float heaps(vec3 way) {
     vec3 place = vec3(way.x * 2.6, way.y * 5.6, way.z * 2.6) + 4.0;
     float shape = cloud(place, 6) + 0.16 * cloud(place * 5.0 + 9.0, 4);
-    float band = smoothstep(-0.02, 0.1, way.y) * smoothstep(0.42, 0.12, way.y);
+    float band = smoothstep(-0.02, 0.1, way.y) * (0.9 * smoothstep(0.7, 0.2, way.y) + 0.1);
     float side = 0.5 + 0.5 * hills(vec3(way.x * 1.7, 3.0, way.z * 1.7));
     return shape * (0.72 + 0.42 * side) * band;
   }
@@ -83,7 +83,11 @@ const SKY_FRAGMENT = `
     float flat2 = max(dot(normalize(vec3(way.x, 0.0, way.z)), normalize(vec3(SUN.x, 0.0, SUN.z))), 0.0);
     vec3 light = mix(vec3(0.38, 0.38, 0.46), vec3(0.15, 0.19, 0.33), smoothstep(0.08, 0.7, up));
     vec3 edge = mix(vec3(0.4, 0.31, 0.33), vec3(0.95, 0.56, 0.3), flat2 * flat2 * 0.9);
-    light = mix(edge, light, smoothstep(0.0, 0.24, up));
+    // Over the City the whole sky is a pale, warm grey.
+    float city = smoothstep(-0.3, 0.8, way.z);
+    light = mix(light, mix(vec3(0.72, 0.64, 0.56), vec3(0.46, 0.46, 0.5), smoothstep(0.1, 0.9, up)), city * 0.85);
+    edge = mix(edge, vec3(1.35, 0.95, 0.52), city * 0.75);
+    light = mix(edge, light, smoothstep(0.0, 0.2, up));
     light += vec3(0.6, 0.36, 0.13) * pow(sun, 5.0) * 0.7;
 
     // Thin streaks high up, seen as on a flat ceiling.
@@ -105,7 +109,8 @@ const SKY_FRAGMENT = `
       float beside = heaps(normalize(way + toSun * 0.035)) * 0.6 + heaps(normalize(way + toSun * 0.09)) * 0.4;
       float lit = clamp(0.5 + (thick - beside) * 6.0, 0.0, 1.0);
       vec3 shade = mix(vec3(0.26, 0.26, 0.35), vec3(0.36, 0.27, 0.28), flat2);
-      vec3 bright = mix(vec3(0.68, 0.5, 0.5), vec3(1.5, 0.98, 0.6), flat2 * flat2);
+      shade = mix(shade, vec3(0.5, 0.45, 0.42), city * 0.7);
+      vec3 bright = mix(vec3(0.68, 0.5, 0.5), vec3(1.6, 1.1, 0.64), max(flat2 * flat2, city * 0.62));
       vec3 heap = mix(shade, bright, lit * lit);
       heap += vec3(1.1, 0.75, 0.4) * smoothstep(0.52, 0.45, thick) * pow(sun, 3.0);
       light = mix(light, mix(heap, edge, smoothstep(0.13, 0.0, up) * 0.75), cover * 0.94);
@@ -281,14 +286,17 @@ function drawMarks(size) {
   // The shield of the Vanguard, cut into bands and wedges.
   inSign("vanguard", () => {
     shape([[-0.62, 0.86], [0.62, 0.86], [0.62, -0.3], [0, -0.92], [-0.62, -0.3]], pale);
-    const red = "rgba(150, 26, 24, 1)";
-    shape([[-0.5, 0.74], [0.5, 0.74], [0.5, 0.66], [-0.5, 0.66]], red);
+    // Its cuts are open, so that the cloth shows in them whatever its colour is.
+    const gap = "rgba(0, 0, 0, 1)";
+    pen.globalCompositeOperation = "destination-out";
+    shape([[-0.5, 0.74], [0.5, 0.74], [0.5, 0.66], [-0.5, 0.66]], gap);
     for (const side of [-1, 1]) {
-      shape([[side * 0.06, 0.56], [side * 0.5, 0.56], [side * 0.5, 0.42], [side * 0.2, 0.42]], red);
-      shape([[side * 0.06, 0.38], [side * 0.5, 0.3], [side * 0.5, 0.16], [side * 0.06, 0.16]], red);
-      shape([[side * 0.06, 0.06], [side * 0.5, 0.06], [side * 0.5, -0.06], [side * 0.06, -0.3]], red);
-      shape([[side * 0.06, -0.42], [side * 0.5, -0.18], [side * 0.5, -0.26], [side * 0.06, -0.74]], red);
+      shape([[side * 0.06, 0.56], [side * 0.5, 0.56], [side * 0.5, 0.42], [side * 0.2, 0.42]], gap);
+      shape([[side * 0.06, 0.38], [side * 0.5, 0.3], [side * 0.5, 0.16], [side * 0.06, 0.16]], gap);
+      shape([[side * 0.06, 0.06], [side * 0.5, 0.06], [side * 0.5, -0.06], [side * 0.06, -0.3]], gap);
+      shape([[side * 0.06, -0.42], [side * 0.5, -0.18], [side * 0.5, -0.26], [side * 0.06, -0.74]], gap);
     }
+    pen.globalCompositeOperation = "source-over";
   });
   inSign("monarchy", () => {
     disc(0, 0, 0.92, "rgba(232, 214, 196, 1)");
@@ -325,8 +333,9 @@ function drawMarks(size) {
     ring(0.62, 0.09, light);
     disc(0, 0, 0.3, light);
     disc(0, 0, 0.13, "rgba(40, 42, 96, 1)");
-    line([[-0.96, 0], [-0.66, 0]], 0.1, light);
-    line([[0.66, 0], [0.96, 0]], 0.1, light);
+    for (const side of [-1, 1]) {
+      shape([[side * 0.98, 0.5], [side * 0.98, 0.2], [side * 0.3, -0.84], [0, -0.98], [0, -0.7], [side * 0.5, -0.46], [side * 0.74, 0.1]], light);
+    }
   });
   inSign("speaker", () => {
     const light = "rgba(190, 150, 142, 0.85)";
@@ -350,6 +359,14 @@ function drawMarks(size) {
     const yellow = "rgba(206, 164, 34, 1)";
     shape([[-0.9, -0.9], [-0.2, -0.9], [0.5, 0], [-0.2, 0.9], [-0.9, 0.9], [-0.2, 0]], yellow);
     shape([[0.2, -0.9], [0.5, -0.9], [0.94, -0.3], [0.94, 0.3], [0.5, 0.9], [0.2, 0.9], [0.84, 0]], yellow);
+    // Much of the paint is gone.
+    pen.globalCompositeOperation = "destination-out";
+    for (let index = 0; index < 90; index += 1) {
+      const [x, y] = [Math.sin(index * 12.9 + 1) * 0.95, Math.sin(index * 7.31 + 4) * 0.95];
+      const size = 0.05 + 0.15 * Math.abs(Math.sin(index * 3.7));
+      shape([[x - size, y - size * 0.3], [x + size * 0.2, y - size * 0.7], [x + size, y + size * 0.2], [x - size * 0.1, y + size * 0.6]], "rgba(0, 0, 0, 1)");
+    }
+    pen.globalCompositeOperation = "source-over";
   });
   // The round plate in the plaza's floor: a dark ring of ornament round a pale field
   // with letters and the worn map of an old world.

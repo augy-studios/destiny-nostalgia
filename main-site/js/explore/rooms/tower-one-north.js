@@ -351,6 +351,8 @@ export function buildGallery(w) {
 
 // Where the lattice of the observatory stands open towards the gallery.
 const GAP = [-2.35, -1.25];
+// The parts of the round wall between the fins that are open to the City.
+const WINDOW = [1, 2, 3];
 
 // The Speaker's observatory without its rings.
 export function buildObservatory(w) {
@@ -397,6 +399,10 @@ export function buildObservatory(w) {
   // Stone fins between the lattices, bending in at the top.
   const fins = 12;
   for (let index = 0; index < fins; index += 1) {
+    if (index === 2 || index === 3) {
+      // None stands in the window to the City.
+      continue;
+    }
     const angle = 0.262 + (index / fins) * Math.PI * 2;
     const way = [Math.cos(angle), 0, Math.sin(angle)];
     const across = [-way[2], 0, way[0]];
@@ -427,6 +433,9 @@ export function buildObservatory(w) {
     signAt(w, spot, [-Math.cos(angle), -Math.sin(angle)], 2.8, 2.8, "speaker", [0.33, 0.06, 0.07], inside);
   }
   for (let index = 0; index < fins; index += 1) {
+    if (index === 2 || index === 3) {
+      continue;
+    }
     const angle = 0.262 + (index / fins) * Math.PI * 2;
     const spot = at(angle, radius - 0.5, y + 4.4);
     w.box(spot, [0.24, 0.5, 0.24], look("lamp", [1, 0.84, 0.62], 0.8));
@@ -450,7 +459,7 @@ export function buildLattice(w) {
       turned -= Math.PI * 2;
     }
     // It is open to the gallery, and on the side of the City.
-    if ((turned > GAP[0] && turned < GAP[1]) || index === 2) {
+    if ((turned > GAP[0] && turned < GAP[1]) || WINDOW.includes(index)) {
       continue;
     }
     let low = y + 1.1;
@@ -475,7 +484,7 @@ export function buildStudy(w) {
     return [x + Math.cos(angle) * far, level, z + Math.sin(angle) * far];
   };
   // From the lounge: a short bridge with walls.
-  slab(w, -71.4, LOUNGE.left, -8.6, 0.6, y, TILES);
+  slab(w, -71.1, LOUNGE.left, -8.6, 0.6, y - 0.03, TILES);
   for (const edge of [-8.6, 0.6]) {
     w.quad([-71.6, y - 1, edge], [LOUNGE.left, y - 1, edge], [LOUNGE.left, y + 3.5, edge], [-71.6, y + 3.5, edge], PLUM);
   }
@@ -539,7 +548,7 @@ export function buildStudy(w) {
     flares.push([spot[0], spot[1] + 1.32, spot[2], 0.9, 1, 0.42, 0.36, 0.7]);
   }
   // Bookshelves on the wall, heaps of books on the floor, and rugs.
-  for (const angle of [0.4, 1.02, 2.12, 2.4, -0.8]) {
+  for (const angle of [0.4, 2.62, -0.8]) {
     const half = 0.1;
     const foot = [at(angle - half, radius - 1.3, y), at(angle + half, radius - 1.3, y)];
     w.quad(foot[0], foot[1], add(foot[1], [0, 3.36, 0]), add(foot[0], [0, 3.36, 0]), look("books", [0.4, 0.3, 0.2], open));

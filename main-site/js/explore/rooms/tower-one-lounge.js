@@ -2,18 +2,18 @@
 // Destiny, inside the hull of an old cargo ship: the round music player on its wall,
 // the counter under three cold lamps, the leather sofas and the slanting girders.
 import { JUKEBOX, LEVELS, LOUNGE_BAR } from "./tower-one-plan.js";
-import { crate, look, signAt, slab, sofa, table, tube } from "./tower-one-parts.js";
+import { crate, look, signAt, slab, table, tube } from "./tower-one-parts.js";
 import { chanceAt } from "./spacewalk-welder.js";
 
 const IN = 0.1;
 const Y = LEVELS.hangar;
-const HULL = look("steel", [0.2, 0.2, 0.25], IN);
-const RIB = look("steel", [0.3, 0.31, 0.37], IN);
-const BLACK = look("steel", [0.13, 0.13, 0.16], IN);
+const HULL = look("steel", [0.17, 0.17, 0.19], IN);
+const RIB = look("steel", [0.25, 0.25, 0.28], IN);
+const BLACK = look("steel", [0.11, 0.11, 0.13], IN);
 const PALE = look("steel", [0.66, 0.7, 0.76], IN);
 const RUST = look("steel", [0.42, 0.17, 0.12], IN);
-const LEATHER = look("cloth", [0.36, 0.15, 0.1], IN);
-const BLUE = look("steel", [0.16, 0.23, 0.34], IN);
+const LEATHER = look("cloth", [0.6, 0.06, 0.06], IN);
+const BLUE = look("steel", [0.2, 0.21, 0.25], IN);
 
 // The place of an angle on a round, in the plane of the player.
 function onRound(angle, radius, depth) {
@@ -195,8 +195,8 @@ function buildCounter(w, flares) {
   w.quad([middle - 2.42, Y + 1.18, counter - 0.04], [middle - 1.98, Y + 1.18, counter - 0.04], [middle - 1.98, Y + 1.54, counter - 0.04], [middle - 2.42, Y + 1.54, counter - 0.04], orange);
   flares.push([middle - 2.2, Y + 1.36, counter + 0.1, 0.9, 1, 0.5, 0.2, 0.3]);
   // Behind it: the back of the hull with shelves, bottles and a painted sign.
-  w.quad([middle - 6.6, Y, back + 0.3], [middle + 6.6, Y, back + 0.3], [middle + 6.6, top, back + 0.3], [middle - 6.6, top, back + 0.3], look("panel", [0.36, 0.38, 0.44], IN));
-  signAt(w, [middle - 2, Y + 2.2, back + 0.36], [0.0001, 1], 0.9, 0.9, "vanguard", [0.36, 0.38, 0.44], IN);
+  w.quad([middle - 6.6, Y, back + 0.3], [middle + 6.6, Y, back + 0.3], [middle + 6.6, top, back + 0.3], [middle - 6.6, top, back + 0.3], look("panel", [0.24, 0.24, 0.27], IN));
+  signAt(w, [middle - 2, Y + 2.2, back + 0.36], [0.0001, 1], 0.9, 0.9, "vanguard", [0.24, 0.24, 0.27], IN);
   for (const level of [1.5, 2.1]) {
     w.box([middle + 1.4, Y + level, back + 0.5], [2.8, 0.05, 0.3], RIB);
     for (let index = 0; index < 9; index += 1) {
@@ -213,6 +213,29 @@ function buildCounter(w, flares) {
       w.bar([at[0] + side, at[1] + 0.1, at[2]], [at[0] + side, top, at[2]], 0.03, 0.03, BLACK);
     }
   }
+}
+
+// A red leather seat with thick cushions and rolled arms. `way` is where it looks.
+function couch(w, [x, y, z], way, wide) {
+  const angle = Math.atan2(way[0], way[1]);
+  const sides = [6, 8, 12][w.detail];
+  w.within([x, y, z], [Math.cos(angle), 0, -Math.sin(angle)], [0, 1, 0], [Math.sin(angle), 0, Math.cos(angle)], () => {
+    w.box([0, 0.14, 0], [wide, 0.22, 0.86], BLACK, "bottom");
+    const count = Math.max(1, Math.round(wide / 0.85));
+    const each = (wide - 0.4) / count;
+    for (let index = 0; index < count; index += 1) {
+      const aside = -wide / 2 + 0.2 + each * (index + 0.5);
+      w.box([aside, 0.36, 0.05], [each - 0.03, 0.24, 0.78], LEATHER, "bottom");
+      w.within([aside, 0.72, -0.34], [1, 0, 0], [0, 0.97, -0.24], [0, 0.24, 0.97], () => {
+        w.box([0, 0, 0], [each - 0.03, 0.56, 0.2], LEATHER, "bottom");
+      });
+    }
+    w.turned([-wide / 2 + 0.1, 0.98, -0.46], [1, 0, 0], [[0, 0.02], [0, 0.13], [wide - 0.2, 0.13], [wide - 0.2, 0.02]], sides, LEATHER);
+    for (const side of [-1, 1]) {
+      w.box([side * (wide / 2 - 0.09), 0.36, 0], [0.18, 0.5, 0.86], LEATHER, "bottom");
+      w.turned([side * (wide / 2 - 0.09), 0.62, -0.42], [0, 0, 1], [[0, 0.02], [0, 0.14], [0.86, 0.14], [0.88, 0.02]], sides, LEATHER);
+    }
+  });
 }
 
 // The bar in the Hangar, from its roof to its sofas.
@@ -266,7 +289,11 @@ export function buildLounge(w) {
   w.pipe([[left + 1, Y + 0.06, front - 1.4], [left + 1.9, Y + 0.06, front - 1.8], [left + 2.3, Y + 0.06, front - 1.1], [left + 1.5, Y + 0.06, front - 0.7], [left + 1, Y + 0.06, front - 1.3]], 0.04, RIB, 5);
 
   // The leather sofa with red cases behind it, and a table with a bottle.
-  sofa(w, [middle - 0.6, Y, front - 2.4], [0.0001, -1], 2.6, LEATHER);
+  couch(w, [middle - 0.6, Y, front - 2.4], [0.0001, -1], 2.6);
+  // Two more by the player, a long one and a single one.
+  couch(w, [left + 3.6, Y, JUKEBOX.at[2] - 3.4], [-0.35, 1], 2.4);
+  couch(w, [left + 2.2, Y, JUKEBOX.at[2] + 2.7], [0.5, -1], 1.1);
+  table(w, [left + 4.9, Y, JUKEBOX.at[2] - 1.2], [0.8, 0.5, 0.8], RUST, 0.4);
   crate(w, [middle - 1.2, Y, front - 1.2], [1.3, 0.95, 0.7], RUST, 0.04);
   crate(w, [middle - 1.1, Y + 0.95, front - 1.2], [0.9, 0.5, 0.6], look("steel", [0.62, 0.13, 0.1], IN), -0.05);
   crate(w, [middle + 0.4, Y, front - 1.3], [1, 0.7, 0.7], RUST, -0.06);
@@ -276,8 +303,8 @@ export function buildLounge(w) {
     w.turned([middle + x, Y + 0.72, front + z], [0, 1, 0], [[0, 0.045], [0.11, 0.05]], 7, look("glass", [0.4, 0.2, 0.1], 0.3));
   }
   // On the right two sofas face each other over a table, with pale crates beside them.
-  sofa(w, [right - 1.1, Y, -86.2], [-1, 0.0001], 3, look("cloth", [0.4, 0.07, 0.07], IN));
-  sofa(w, [right - 2.8, Y, -89], [0.0001, 1], 2.4, look("cloth", [0.4, 0.07, 0.07], IN));
+  couch(w, [right - 1.1, Y, -86.2], [-1, 0.0001], 3);
+  couch(w, [right - 2.8, Y, -89], [0.0001, 1], 2.4);
   table(w, [right - 2.6, Y, -86.2], [0.8, 0.7, 1.6], look("wood", [0.42, 0.26, 0.18], IN));
   crate(w, [right - 1.2, Y, counter + 1.6], [1.3, 1.1, 1.1], PALE, 0.05);
   crate(w, [right - 1.2, Y + 1.1, counter + 1.6], [1, 0.6, 0.9], look("steel", [0.6, 0.2, 0.16], IN), -0.08);

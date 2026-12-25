@@ -50,7 +50,7 @@ export const JUKEBOX = { at: [98.2, -2.7, -87.4] };
 
 // The way to the low sun over the City, a little to the right of the Traveler.
 export const SUN_WAY = [-0.7, 0.25, 0.62];
-export const TRAVELER = { at: [-460, 1130, 3000], radius: 900 };
+export const TRAVELER = { at: [-430, 1500, 2800], radius: 1310 };
 
 // A way of length 1.
 export function unit(way) {
@@ -103,7 +103,7 @@ export const LAMPS = [
   { part: "plaza", at: [KIOSK.x, 1.7, KIOSK.z + 5.6], reach: 9, colour: WARM, strength: 1.5 },
   { part: "plaza", at: [KIOSK.x + 5.6, 1.7, KIOSK.z - 2], reach: 9, colour: WARM, strength: 1.5 },
   { part: "plaza", at: [28.6, 2.8, -18.4], reach: 12, colour: WARM, strength: 2.6 },
-  { part: "plaza", at: [33.4, 2.6, 0.6], reach: 10, colour: [1, 0.4, 0.22], strength: 2.2 },
+  { part: "plaza", at: [33.4, 2.4, 0.2], reach: 9, colour: [1, 0.36, 0.2], strength: 3.4 },
   { part: "plaza", at: [-20, 2.8, -24.6], reach: 10, colour: WARM, strength: 1.8 },
   { part: "north", at: [-46.6, 4.6, 6], reach: 12, colour: [1, 0.4, 0.3], strength: 1.3 },
   { part: "north", at: [-54, 5, 6], reach: 12, colour: [1, 0.36, 0.26], strength: 1.4 },
@@ -112,26 +112,27 @@ export const LAMPS = [
   { part: "north", at: [-61.4, 3.4, -17.4], reach: 9, colour: [1, 0.84, 0.62], strength: 2.4 },
   { part: "north", at: [-50.4, 5, -30], reach: 13, colour: PALE, strength: 2.6 },
   { part: "north", at: [-70, 5.2, -29], reach: 14, colour: [0.9, 0.6, 0.6], strength: 1.5 },
+  { part: "observatory", at: [-92, 8.4, -16.6], reach: 17, colour: [1, 0.7, 0.42], strength: 4.6 },
   { part: "observatory", at: [-78.6, 5.6, 5.4], reach: 13, colour: WARM, strength: 2.6 },
   { part: "observatory", at: [-75, 5.4, -8], reach: 12, colour: WARM, strength: 1.8 },
-  { part: "observatory", at: [-88, 9.6, -4], reach: 9, colour: [0.25, 1, 0.8], strength: 0.7 },
+  { part: "observatory", at: [-88, 9.6, -4], reach: 9, colour: [0.25, 1, 0.8], strength: 0.24 },
   { part: "observatory", at: [-101, 5.4, 1], reach: 13, colour: WARM, strength: 1.5 },
   { part: "passage", at: [43, 3.6, 6], reach: 11, colour: WARM, strength: 2 },
   { part: "passage", at: [48, 1, -2], reach: 11, colour: PALE, strength: 1.6 },
   { part: "passage", at: [43, -1.6, -14], reach: 12, colour: PALE, strength: 1.8 },
   { part: "passage", at: [48, -2, -25], reach: 13, colour: WARM, strength: 1.8 },
-  { part: "hangar", at: [68, 1, -30], reach: 20, colour: [0.72, 0.64, 1], strength: 3.6 },
-  { part: "hangar", at: [58, -0.6, -47], reach: 17, colour: [1, 0.74, 0.6], strength: 5.4 },
+  { part: "hangar", at: [68, 1, -30], reach: 20, colour: [0.66, 0.66, 1], strength: 4.4 },
+  { part: "hangar", at: [58, -0.6, -47], reach: 17, colour: [1, 0.7, 0.55], strength: 3.6 },
   { part: "hangar", at: [76, -1.4, -88], reach: 16, colour: RED, strength: 2 },
-  { part: "hangar", at: [82, 3.4, -87], reach: 15, colour: PALE, strength: 4.4 },
+  { part: "hangar", at: [82, 3.4, -82], reach: 20, colour: PALE, strength: 6.6 },
   { part: "hangar", at: [101.2, -1, -86.6], reach: 8, colour: [0.72, 0.86, 1], strength: 2.4 },
-  { part: "hangar", at: [106.2, -1.9, -93.6], reach: 13, colour: [0.66, 0.74, 1], strength: 6 },
-  { part: "hangar", at: [111, -1.8, -85.4], reach: 9, colour: [1, 0.6, 0.42], strength: 3 },
-  { part: "hangar", at: [105, -1.2, -79], reach: 13, colour: [1, 0.62, 0.48], strength: 2 },
-  { part: "hangar", at: [92, 8, -66], reach: 38, colour: [0.6, 0.55, 1], strength: 9 },
-  { part: "hangar", at: [92, 8, -44], reach: 38, colour: [0.6, 0.55, 1], strength: 9 },
-  { part: "hangar", at: [92, 8, -18], reach: 38, colour: [0.6, 0.55, 1], strength: 7 },
-  { part: "hangar", at: [74, 2.6, -56], reach: 24, colour: [0.9, 0.86, 1], strength: 5 },
+  { part: "hangar", at: [106.2, -1.9, -93.6], reach: 11, colour: [0.86, 0.88, 1], strength: 2.7 },
+  { part: "hangar", at: [111, -1.8, -85.4], reach: 9, colour: [1, 0.4, 0.3], strength: 2.2 },
+  { part: "hangar", at: [103.4, -1.4, -88], reach: 7, colour: [0.9, 0.86, 0.9], strength: 1.5 },
+  { part: "hangar", at: [92, 8, -66], reach: 34, colour: [0.56, 0.55, 1], strength: 5.6 },
+  { part: "hangar", at: [92, 8, -44], reach: 34, colour: [0.58, 0.57, 1], strength: 6.4 },
+  { part: "hangar", at: [92, 8, -18], reach: 34, colour: [0.58, 0.57, 1], strength: 6.4 },
+  { part: "hangar", at: [75, 3.4, -58], reach: 20, colour: [0.9, 0.9, 1], strength: 8.6 },
 ];
 
 function isIn(x, z, left, right, back, front) {

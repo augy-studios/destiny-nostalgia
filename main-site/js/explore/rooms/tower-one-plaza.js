@@ -3,6 +3,7 @@
 // banners, the kiosk of the Postmaster, the vaults, and the stalls at the edges.
 import { KIOSK, LEVELS, MEDAL, PLANTERS, RAIL, STAIRWELL, STEPS, VAULTS, arcAt } from "./tower-one-plan.js";
 import { PAINTS, blade, crate, fern, flatRing, floorOf, ivy, look, rack, roundWall, sign, signAt, signRound, slab, stairs, table, tube } from "./tower-one-parts.js";
+import { buildPlazaClutter } from "./tower-one-clutter.js";
 import { add, chanceAt } from "./spacewalk-welder.js";
 
 const BOTTOM = STEPS.radius - (STEPS.count - 1) * STEPS.run + 0.06;
@@ -46,7 +47,7 @@ export function buildGround(w) {
   // The curved steps: wide treads with a rounded lip over deep, dark risers.
   const half = Math.asin(STEPS.side / STEPS.radius);
   const sides = [20, 30, 44][w.detail];
-  const tread = look("paving", [0.43, 0.41, 0.4]);
+  const tread = look("stone", [0.52, 0.5, 0.49]);
   const riser = look("stone", [0.25, 0.245, 0.255]);
   for (let step = 0; step < STEPS.count; step += 1) {
     const edge = STEPS.radius - step * STEPS.run;
@@ -213,9 +214,9 @@ export function buildKiosk(w) {
   const flares = [];
   const { x, z, radius } = KIOSK;
   const dark = look("steel", [0.24, 0.24, 0.27]);
-  const roof = look("steel", [0.31, 0.31, 0.35]);
-  const pale = look("stone", [0.5, 0.49, 0.48]);
-  const inside = look("steel", [0.2, 0.18, 0.18], 0.1);
+  const roof = look("steel", [0.27, 0.29, 0.38]);
+  const pale = look("stone", [0.74, 0.72, 0.7]);
+  const inside = look("steel", [0.42, 0.2, 0.1], 0.1);
   const at = (step, far, y) => {
     const angle = ((step + 0.5) / 8) * Math.PI * 2;
     return [x + Math.cos(angle) * far, y, z + Math.sin(angle) * far];
@@ -239,8 +240,11 @@ export function buildKiosk(w) {
       }
     } else {
       // The counter, what lies on it, and the lit room behind.
-      w.quad(at(side, wall, 0.14), at(side + 1, wall, 0.14), at(side + 1, wall + 0.3, 1.08), at(side, wall + 0.3, 1.08), dark);
-      w.quad(at(side, wall + 0.14, 0.14), at(side + 1, wall + 0.14, 0.14), at(side + 1, wall + 0.26, 0.6), at(side, wall + 0.26, 0.6), pale);
+      w.quad(at(side, wall + 0.2, 0.14), at(side + 1, wall + 0.2, 0.14), at(side + 1, wall + 0.34, 0.3), at(side, wall + 0.34, 0.3), dark);
+      w.quad(at(side, wall + 0.34, 0.3), at(side + 1, wall + 0.34, 0.3), at(side + 1, wall + 0.38, 1.06), at(side, wall + 0.38, 1.06), pale);
+      // A pale band over the opening.
+      w.quad(at(side, wall + 0.34, 2.16), at(side + 1, wall + 0.34, 2.16), at(side + 1, wall + 0.42, 2.66), at(side, wall + 0.42, 2.66), pale);
+      w.quad(at(side, wall + 0.34, 2.16), at(side + 1, wall + 0.34, 2.16), at(side + 1, wall - 0.2, 2.2), at(side, wall - 0.2, 2.2), dark);
       w.quad(at(side, wall + 0.34, 1.1), at(side + 1, wall + 0.34, 1.1), at(side + 1, wall - 0.5, 1.1), at(side, wall - 0.5, 1.1), PAINTS.grey());
       w.quad(at(side, wall - 0.5, 1.1), at(side + 1, wall - 0.5, 1.1), at(side + 1, wall - 0.5, 0.2), at(side, wall - 0.5, 0.2), inside);
       for (let thing = 0; thing < 4; thing += 1) {
@@ -259,7 +263,7 @@ export function buildKiosk(w) {
     }
     w.bar(at(side, wall + 0.1, 0.1), at(side, wall + 0.1, 2.9), 0.34, 0.34, dark);
     // Shelves full of parcels round the middle.
-    w.quad(at(side, 2.5, 0.2), at(side + 1, 2.5, 0.2), at(side + 1, 2.5, 2.9), at(side, 2.5, 2.9), look("books", [0.4, 0.3, 0.2], 0.2));
+    w.quad(at(side, 2.5, 0.2), at(side + 1, 2.5, 0.2), at(side + 1, 2.5, 2.9), at(side, 2.5, 2.9), look("books", [0.6, 0.34, 0.16], 0.3));
     // The roof: two rows of plates that overlap, with a lamp under each edge.
     const lift = 0.14 * (side % 2);
     w.quad(at(side, radius + 1.1, 2.62 + lift), at(side + 1, radius + 1.1, 2.62 + lift), at(side + 1, 3.6, 3.8 + lift), at(side, 3.6, 3.8 + lift), roof);
@@ -280,11 +284,11 @@ export function buildKiosk(w) {
 // The tall six-sided terminals of the vaults: tall green windows in thick frames, and
 // between them pale boards with the blue and white marks of the vaults.
 export function buildVaults(w) {
-  const body = PAINTS.stone();
-  const dark = look("steel", [0.24, 0.24, 0.28]);
-  const blue = look("cloth", [0.19, 0.2, 0.43]);
+  const body = look("stone", [0.72, 0.71, 0.7]);
+  const dark = look("steel", [0.2, 0.2, 0.24]);
+  const blue = look("cloth", [0.25, 0.2, 0.55]);
   const board = look("cloth", [0.6, 0.59, 0.66]);
-  const glass = look("panel", [0.4, 0.49, 0.45]);
+  const glass = look("glass", [0.24, 0.34, 0.38]);
   const flares = [];
   for (const [x, z, turn] of VAULTS) {
     const at = (step, far, y) => {
@@ -315,7 +319,7 @@ export function buildVaults(w) {
           const low = 1.95 + stripe * 0.17;
           w.quad(...face(0.42, low, low + 0.045 + stripe * 0.012, 0.08), board);
         }
-        sign(w, face(0.4, 1, 1.8, 0.08), "vault", [0.19, 0.2, 0.43]);
+        sign(w, face(0.56, 0.96, 1.88, 0.08), "vault", [0.25, 0.2, 0.55]);
         for (const edge of [-0.56, 0.56]) {
           w.bar(on(edge, 0.9, 0.09), on(edge, 6.15, 0.09), 0.08, 0.08, dark, { up: [way[0], 0, way[1]] });
         }
@@ -375,10 +379,14 @@ export function buildStairwell(w) {
     flares.push(tube(w, [edge * 3, 0.4, back + 3.5], [edge * 3, 1.7, back + 3.5], [0.7, 0.85, 1], 0.75));
   }
   // Tall blue banners at the head of the stairs, each with a lamp at its foot.
-  const blue = look("cloth", [0.17, 0.18, 0.52]);
+  const blue = look("cloth", [0.24, 0.2, 0.52]);
   for (const edge of [-1, 1]) {
     const [near, far, z] = [edge * (side + 0.3), edge * (side + 1.7), front + 0.5];
-    w.quad([near, 0.5, z], [far, 1.5, z + 0.2], [far, 6.4, z + 0.2], [near, 6.6, z], blue);
+    w.quad([near, 0.5, z], [far, 1.5, z + 0.2], [far, 8.6, z + 0.2], [near, 8.9, z], blue);
+    // A slanted pole holds its lower corner, and a bar its top.
+    w.bar([edge * (side + 0.4), 0.7, z - 2.6], [far, 1.5, z + 0.2], 0.08, 0.08, PAINTS.black());
+    w.bar([edge * (side + 0.4), 0.7, z - 1.4], [near, 3.2, z], 0.08, 0.08, PAINTS.black());
+    w.bar([near, 8.9, z], [far, 8.6, z + 0.2], 0.08, 0.08, PAINTS.black(), { hasEnds: true });
     for (const way of [-1, 1]) {
       const sheet = [[near + edge * 0.15, 2.4], [far - edge * 0.15, 2.4], [far - edge * 0.15, 3.7], [near + edge * 0.15, 3.7]].map(([x, y]) => {
         return [x, y, z + 0.1 + way * 0.12];
@@ -388,9 +396,9 @@ export function buildStairwell(w) {
       if (way * edge > 0) {
         places = [sheet[1], sheet[0], sheet[3], sheet[2]];
       }
-      sign(w, places, "vanguard", [0.17, 0.18, 0.52]);
+      sign(w, places, "vanguard", [0.24, 0.2, 0.52]);
     }
-    w.bar([near, 0, z], [near, 6.8, z], 0.09, 0.09, PAINTS.black());
+    w.bar([near, 0, z], [near, 9.1, z], 0.09, 0.09, PAINTS.black());
     flares.push(tube(w, [near - edge * 0.2, 0.08, z + 0.7], [near - edge * 0.5, 0.08, z + 1.1], [1, 0.9, 0.75], 0.9));
   }
   // The blue arrow that shines over it.
@@ -408,8 +416,8 @@ export function buildStairwell(w) {
 export function buildStalls(w) {
   const flares = [];
   // Red leaves that the wind has left on the paving.
-  for (let index = 0; index < 70 * (w.detail + 1); index += 1) {
-    const [x, z] = [[-19.4, -13], [16.4, -14], [32, 5], [-25, -20]][index % 4];
+  for (let index = 0; index < 90 * (w.detail + 1); index += 1) {
+    const [x, z] = [[-19.4, -13], [16.4, -14], [32, 5], [-25, -20], [30, -1]][index % 5];
     const angle = chanceAt(index, 1, 160) * Math.PI * 2;
     const far = 8.5 * Math.sqrt(chanceAt(index, 2, 160));
     const [middleX, middleZ] = [x + Math.cos(angle) * far, z + Math.sin(angle) * far];
@@ -513,15 +521,23 @@ export function buildStalls(w) {
   }
 
   // The Cryptarch: a red tent beside the right door, tables with engrams, paper lamps.
-  const red = look("cloth", [0.5, 0.07, 0.065], 0.32);
+  const red = look("cloth", [0.2, 0.026, 0.03], 0.08);
   w.skin([[[31.4, 3.4, -5], [31.4, 3.1, -1], [31.4, 3.4, 2.6]], [[35, 4.5, -5], [35, 4.2, -1], [35, 4.5, 2.6]], [[38.4, 4.8, -5], [38.4, 4.5, -1], [38.4, 4.8, 2.6]]], red);
   w.quad([38, 0, -4.8], [38.2, 0, 2.6], [38.2, 4.6, 2.6], [38, 4.6, -4.8], red);
   w.quad([31.6, 0, -5], [38, 0, -5], [38, 4.6, -5], [31.6, 3.4, -5], red);
   for (const z of [-5, 2.6]) {
     w.bar([31.4, 0, z], [31.4, 3.5, z], 0.12, 0.12, PAINTS.wood());
   }
-  table(w, [33, 0, 0.2], [1.3, 0.95, 3.4], look("cloth", [0.5, 0.07, 0.065], 0.5), 0.1);
-  w.box([33, 0.5, 0.2], [1.2, 0.9, 3.2], look("cloth", [0.5, 0.07, 0.065], 0.5), "bottom top");
+  table(w, [33, 0, 0.2], [1.3, 0.95, 3.4], look("wood", [0.42, 0.32, 0.24], 0.4), 0.1);
+  w.box([33, 0.5, 0.2], [1.2, 0.9, 3.2], look("cloth", [0.38, 0.05, 0.05], 0.36), "bottom top");
+  // Heavy curtains hang behind it, from the roof of the tent to its floor.
+  for (const [from, to] of [[-4.7, -2.7], [1.3, 2.5]]) {
+    w.skin([4.4, 2.2, 0.05].map((level, row) => {
+      return [0, 1, 2, 3, 4, 5, 6].map((step) => {
+        return [35.2 + 0.16 * (step % 2) + row * 0.06, level, from + ((to - from) * step) / 6 * (1 - 0.1 * (row % 2))];
+      });
+    }), look("cloth", [0.34, 0.045, 0.05], 0.12));
+  }
   // The gold sign on the cloth of the counter, and on the hangings behind it.
   const gold = look("cloth", [0.85, 0.47, 0.14], 0.4);
   w.quad([32.36, 0.5, -0.34], [32.36, 0.08, 0.2], [32.36, 0.5, 0.74], [32.36, 0.92, 0.2], gold);
@@ -531,21 +547,35 @@ export function buildStalls(w) {
   for (let index = 0; index < 5; index += 1) {
     const tints = [[0.7, 0.3, 1], [0.3, 0.6, 1], [0.3, 0.9, 0.5]];
     const spot = [32.7 + 0.5 * (index % 2), 1.12, -1 + index * 0.6];
-    w.turned(add(spot, [0, -0.16, 0]), [0, 1, 0], [[0, 0.04], [0.16, 0.17], [0.32, 0.04]], 6, look("lamp", tints[index % 3], 0.3));
+    w.turned(add(spot, [0, -0.16, 0]), [0, 1, 0], [[0, 0.04], [0.16, 0.17], [0.32, 0.04]], 6, look("lamp", tints[index % 3], 0.16));
   }
   crate(w, [36.4, 0, -3.4], [1.5, 1.1, 1.1], wood, 0.2);
   crate(w, [36.4, 1.1, -3.4], [1.1, 0.8, 0.9], wood, -0.1);
   w.quad([37.8, 0.2, -2.6], [37.9, 0.2, 1.6], [37.9, 2.6, 1.6], [37.8, 2.6, -2.6], look("books", [0.4, 0.3, 0.2], 0.4));
-  slab(w, 31.8, 36.4, -4, 2, 0.02, look("rug", [0.42, 0.08, 0.07], 0.45));
+  slab(w, 31.8, 36.4, -4, 2, 0.02, look("rug", [0.3, 0.06, 0.055], 0.3));
   // Paint pots piled up beside the counter.
   for (const [x, z, level] of [[32.4, -2.4, 0], [32.9, -2.7, 0], [32.5, -3, 0], [33.4, -2.5, 0], [32.7, -2.7, 0.44], [33.2, -2.6, 0.44]]) {
     w.turned([x, level, z], [0, 1, 0], [[0, 0.02], [0, 0.22], [0.4, 0.22], [0.42, 0.02]], [8, 10, 12][w.detail], look("steel", [0.52, 0.42, 0.36], 0.6));
     w.turned([x, level + 0.12, z], [0, 1, 0], [[0, 0.225], [0.18, 0.225]], [8, 10, 12][w.detail], look("cloth", [0.6, 0.1, 0.08], 0.6));
+  }
+  // Blue boards with goods behind the counter, and crates with a pale sign on each.
+  for (const level of [1.1, 1.9, 2.7]) {
+    w.box([36.2, level, 0.9], [0.9, 0.08, 2.6], look("steel", [0.25, 0.36, 0.44], 0.2));
+    for (let index = 0; index < 4; index += 1) {
+      const z = -0.05 + index * 0.62;
+      const size = 0.3 + 0.2 * chanceAt(index, Math.round(level * 10), 171);
+      const goods = [wood, look("lamp", [1, 0.5, 0.1], 0.3), look("steel", [0.4, 0.13, 0.1], 0.2), PAINTS.dark(0.3)];
+      w.box([36, level + 0.04 + size / 2, z], [0.5, size, 0.44], goods[(index + Math.round(level)) % 4], "bottom");
+    }
+  }
+  for (const [x, y, z] of [[35.62, 0.55, -3.3], [35.82, 1.5, -3.4]]) {
+    w.quad([x, y - 0.2, z], [x, y, z + 0.2], [x, y + 0.2, z], [x, y, z - 0.2], look("cloth", [0.75, 0.68, 0.6], 0.4));
   }
   for (const [x, z] of [[31.5, -2.4], [31.5, 1.2], [34, 3], [37, 3.4]]) {
     w.turned([x, 2.5, z], [0, 1, 0], [[0, 0.16], [0.08, 0.24], [0.5, 0.24], [0.58, 0.16]], 8, look("lamp", [1, 0.32, 0.18], 0.42));
     w.bar([x, 3.08, z], [x, 3.7, z], 0.02, 0.02, PAINTS.black());
     flares.push([x, 2.78, z, 1.2, 1, 0.36, 0.2, 0.2]);
   }
+  flares.push(...buildPlazaClutter(w));
   return flares;
 }

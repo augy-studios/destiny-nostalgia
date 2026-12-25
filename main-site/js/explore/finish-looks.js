@@ -200,6 +200,11 @@ export const FINISH_LOOKS = {
     glowStrength: 0.7, glowFrom: 0.9, sun: [-0.7, 0.25, 0.62], shaftStrength: 0.16, shaftColour: "#ffd9a8", shaftFrom: 1.1, shaftTo: 2.4,
     shadowTint: [0.002, 0, 0.004], saturation: 1.04, contrast: 1.12, vignette: 0.36, sharpness: 0.4,
   },
+  // Clear daylight high over the Last City, with bright haze and a pale Traveler.
+  "tower-two": {
+    glowStrength: 0.66, glowFrom: 0.95, sun: [-0.46, 0.62, 0.6], shaftStrength: 0.1, shaftColour: "#fff0d8", shaftFrom: 1.2, shaftTo: 2.4,
+    shadowTint: [0.002, 0.001, 0.006], saturation: 0.88, contrast: 1.14, vignette: 0.42, sharpness: 0.4,
+  },
   // Lamps, water and a galaxy that shine softly into deep violet darkness.
   "galaxy-pools": {
     glowStrength: 1.1, glowFrom: 0.62, shadowTint: [0.001, 0, 0.003], saturation: 1.08, contrast: 1.03, vignette: 0.34, burn: 0.5, sharpness: 0.3,

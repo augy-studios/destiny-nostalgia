@@ -1,0 +1,361 @@
+// Explore: the Tower of Destiny 2, all of it in one piece: the Courtyard over the Last
+// City, the Bazaar, the Hangar, the Annex with Ada-1's forge, the ways between them, and
+// the great wall that carries it.
+//
+// No game is played here, so this place has no scene in js/play/. Its scene is made
+// below by createRoom(), with the same doors as the scenes there, and `room` is what
+// every room map has (see ../room-world.js). The rest of it:
+//   tower-two-plan.js     measures, lamps, floors, and what can be seen from where
+//   tower-two-parts.js    paints and things that stand in many places
+//   tower-two-tree.js     the trees
+//   tower-two-corner.js   the corner with the old tree, the red tent, the broken tower
+//   tower-two-court.js    the middle of the Courtyard, the bridge and Zavala's balcony
+//   tower-two-west.js     the gallery, the vaults, Banshee-44 and Shaxx
+//   tower-two-east.js     the bay of Rahool and Tess, and the level above it
+//   tower-two-bazaar.js   the Bazaar with Ikora's balcony
+//   tower-two-houses.js   the houses round the Bazaar and the red rail over them
+//   tower-two-street.js   the inner yard, the lane to the Bazaar, New Monarchy's room
+//   tower-two-annex.js    the square hall, the way down and the big hall of the Annex
+//   tower-two-works.js    the blue arcade, the Drifter's machine hall and the kitchen
+//   tower-two-forge.js    Ada-1's room
+//   tower-two-passage.js  the rooms between the Courtyard and the Hangar
+//   tower-two-lifts.js    the workshop, the lift and the padded hall on that way
+//   tower-two-hangar.js   the Hangar, and tower-two-ships.js the ships in it
+//   tower-two-crew.js     the corners of the crew along the walls of the Hangar
+//   tower-two-wall.js     what holds all of it up
+//   tower-two-far.js      the City, the mountains and the Traveler
+//   tower-two-shades.js   how everything is lit
+//   tower-two-paint.js    the pictures of the sky, the City, the wear and the signs
+// Its walls are put together by the welder of the Morning Star (spacewalk-welder.js).
+// The finishing touches on each picture are Explore's own (../finish.js).
+import { canUseWebGl2, loadThree } from "../../play/verity-scene-common.js";
+import { LAMPS, MIST, SUN_WAY, floorAt, isSeen, partAt, unit } from "./tower-two-plan.js";
+import { acrossOf, createWelder } from "./spacewalk-welder.js";
+import { buildBridge, buildEdge, buildFloor } from "./tower-two-court.js";
+import { buildCorner, buildOldTower, buildTent } from "./tower-two-corner.js";
+import { buildBanshee, buildGalleryRoof, buildGalleryRooms, buildShaxx, buildWay } from "./tower-two-west.js";
+import { buildBay, buildNorthSides, buildTier } from "./tower-two-east.js";
+import { buildIkora, buildLeaningWall, buildSquare, buildTables } from "./tower-two-bazaar.js";
+import { buildBlock, buildGalleryWest, buildHouses, buildRail } from "./tower-two-houses.js";
+import { buildFoyer, buildLane, buildMonarchy } from "./tower-two-street.js";
+import { buildAnnexHall, buildLanding } from "./tower-two-annex.js";
+import { buildArcade, buildKitchen, buildWorks } from "./tower-two-works.js";
+import { buildForgeRoom, buildForgeStage } from "./tower-two-forge.js";
+import { buildPassage, buildPassageThings } from "./tower-two-passage.js";
+import { buildHangarFloor, buildHangarFrame, buildHangarThings, buildHangarWalls } from "./tower-two-hangar.js";
+import { buildClawShip, buildGrayPigeon, buildHungShip, buildLandedShip } from "./tower-two-ships.js";
+import { buildCrewEast, buildCrewWest } from "./tower-two-crew.js";
+import { buildLiftBay, buildNetHall, buildVents, buildWorkshop } from "./tower-two-lifts.js";
+import { buildEastShells, buildNearWall, buildWestShells } from "./tower-two-wall.js";
+import { makeFar } from "./tower-two-far.js";
+import { paintPictures } from "./tower-two-paint.js";
+import { createShades } from "./tower-two-shades.js";
+
+const EXPOSURE = 1;
+const DETAILS = { high: 2, medium: 1, low: 0 };
+const SHADOW_SIZES = { high: 4096, medium: 3072, low: 2048 };
+// How many lamps may shine on one group of meshes.
+const LAMP_LIMITS = { high: 12, medium: 10, low: 5 };
+// What the picture of the shadows holds: its middle, and half its width, height and
+// depth in metres, seen from the sun.
+const SHADOW_BOX = { middle: [-4, 2, -8], wide: 144, high: 92, deep: 210 };
+const NEAR = 0.14;
+const FAR = 16000;
+
+// A moment for the page between two pieces of work.
+function rest() {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+// The upright cards round the lamps, from rows [x, y, z, size, red, green, blue,
+// strength]. A strength below 0 blinks.
+function makeFlares(THREE, rows) {
+  const flares = [];
+  const glows = [];
+  for (const [x, y, z, size, red, green, blue, strength] of rows) {
+    flares.push(x, y, z, size);
+    glows.push(red, green, blue, strength);
+  }
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  geometry.setAttribute("flare", new THREE.InstancedBufferAttribute(new Float32Array(flares), 4));
+  geometry.setAttribute("glow", new THREE.InstancedBufferAttribute(new Float32Array(glows), 4));
+  geometry.instanceCount = rows.length;
+  return geometry;
+}
+
+// From the Tower's metres into the picture that the sun sees.
+function shadowMatrix(THREE) {
+  const along = unit(SUN_WAY).map((value) => {
+    return -value;
+  });
+  const [side, above] = acrossOf(along, [0, 1, 0]);
+  const { middle, wide, high, deep } = SHADOW_BOX;
+  const row = (way, size) => {
+    const shift = way[0] * middle[0] + way[1] * middle[1] + way[2] * middle[2];
+    return [way[0] / size, way[1] / size, way[2] / size, -shift / size];
+  };
+  return new THREE.Matrix4().set(...row(side, wide), ...row(above, high), ...row(along, deep), 0, 0, 0, 1);
+}
+
+// The lamps of these parts that shine on a mesh, the nearest first.
+function lampsNear(sphere, parts) {
+  return LAMPS.filter(({ part }) => {
+    return parts.includes(part);
+  }).map((lamp) => {
+    const far = Math.hypot(lamp.at[0] - sphere.center.x, lamp.at[1] - sphere.center.y, lamp.at[2] - sphere.center.z);
+    return { lamp, gap: far - sphere.radius - lamp.reach, far };
+  }).filter(({ gap }) => {
+    return gap < 0;
+  }).sort((one, two) => {
+    return one.far - two.far;
+  }).map(({ lamp }) => {
+    return lamp;
+  });
+}
+
+// How thick the air is in a room, from the first of its parts.
+function mistOf(parts) {
+  if (parts.length === 0 || MIST[parts[0]] === undefined) {
+    return 0;
+  }
+  return MIST[parts[0]];
+}
+
+// Every piece of the Tower: which group it is seen with (isSeen in the plan), what
+// builds it, and the parts whose lamps shine on it.
+const PIECES = [
+  { group: "court", build: buildFloor, lamps: [] },
+  { group: "court", build: buildBridge, lamps: [] },
+  { group: "court", build: buildEdge, lamps: [] },
+  { group: "court", build: buildCorner, lamps: [] },
+  { group: "court", build: buildGalleryRooms, lamps: ["gallery"] },
+  { group: "court", build: buildGalleryRoof, lamps: [] },
+  { group: "court", build: buildWay, lamps: ["way", "gallery"] },
+  { group: "court", build: buildBanshee, lamps: ["banshee"] },
+  { group: "court", build: buildShaxx, lamps: ["shaxx"] },
+  { group: "court", build: buildBay, lamps: ["bay"] },
+  { group: "court", build: buildTier, lamps: [] },
+  { group: "court", build: buildTent, lamps: ["gallery"] },
+  { group: "wall", build: buildOldTower, lamps: [], hasShadow: false },
+  { group: "court", build: buildNorthSides, lamps: [] },
+  { group: "bazaar", build: buildSquare, lamps: ["bazaar"] },
+  { group: "bazaar", build: buildTables, lamps: ["bazaar"] },
+  { group: "bazaar", build: buildIkora, lamps: ["bazaar"] },
+  { group: "bazaar", build: buildLeaningWall, lamps: ["bazaar"] },
+  { group: "bazaar", build: buildBlock, lamps: ["bazaar"] },
+  { group: "bazaar", build: buildGalleryWest, lamps: ["bazaar"] },
+  { group: "bazaar", build: buildHouses, lamps: ["bazaar"] },
+  { group: "bazaar", build: buildRail, lamps: [] },
+  { group: "bazaar", build: buildFoyer, lamps: ["foyer"] },
+  { group: "bazaar", build: buildLane, lamps: ["lane"] },
+  { group: "monarchy", build: buildMonarchy, lamps: ["monarchy"] },
+  { group: "landing", build: buildLanding, lamps: ["landing"], hasShadow: false },
+  { group: "annex", build: buildAnnexHall, lamps: ["annex"], hasShadow: false },
+  { group: "drifter", build: buildKitchen, lamps: ["drifter"], hasShadow: false },
+  { group: "arcade", build: buildArcade, lamps: ["arcade"], hasShadow: false },
+  { group: "works", build: buildWorks, lamps: ["works"], hasShadow: false },
+  { group: "forge", build: buildForgeRoom, lamps: ["forge"], hasShadow: false },
+  { group: "forge", build: buildForgeStage, lamps: ["forge"], hasShadow: false },
+  { group: "link", build: buildPassage, lamps: ["link"], hasShadow: false },
+  { group: "link", build: buildPassageThings, lamps: ["link"], hasShadow: false },
+  { group: "link", build: buildWorkshop, lamps: ["link"], hasShadow: false },
+  { group: "link", build: buildLiftBay, lamps: ["link"], hasShadow: false },
+  { group: "link", build: buildVents, lamps: ["link"], hasShadow: false },
+  { group: "link", build: buildNetHall, lamps: ["link"], hasShadow: false },
+  { group: "hangar", build: buildHangarFloor, lamps: ["hangar"], hasShadow: false },
+  { group: "hangar", build: buildHangarWalls, lamps: ["hangar"] },
+  { group: "hangar", build: buildHangarFrame, lamps: ["hangar"], hasShadow: false },
+  { group: "hangar", build: buildHangarThings, lamps: ["hangar"] },
+  { group: "ships", build: buildHungShip, lamps: ["hangar"] },
+  { group: "ships", build: buildLandedShip, lamps: ["hangar"] },
+  { group: "ships", build: buildGrayPigeon, lamps: ["hangar"] },
+  { group: "ships", build: buildClawShip, lamps: ["hangar"], hasShadow: false },
+  { group: "hangar", build: buildCrewWest, lamps: ["hangar"], hasShadow: false },
+  { group: "hangar", build: buildCrewEast, lamps: ["hangar"], hasShadow: false },
+  { group: "wall", build: buildNearWall, lamps: [], hasShadow: false },
+  { group: "wall", build: buildWestShells, lamps: [] },
+  { group: "wall", build: buildEastShells, lamps: [] },
+];
+
+// Builds the scene inside `host`, as createRoom() of the games' scenes does for
+// Explore. Throws without WebGL 2.
+export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+  if (!canUseWebGl2()) {
+    throw new Error("no WebGL 2");
+  }
+  const THREE = await loadThree();
+  const canvas = document.createElement("canvas");
+  canvas.setAttribute("aria-hidden", "true");
+  host.append(canvas);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance" });
+  renderer.info.autoReset = false;
+  renderer.setClearColor(0x000001, 1);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(62, 1, NEAR, FAR);
+  let isReduced = isMotionReduced === true;
+  let isDestroyed = false;
+  let seconds = 0;
+  // Before anything is in the scene: nothing here has walls that need cutting.
+  explorer.onReady({ THREE, scene, camera, renderer });
+  await rest();
+
+  const pictures = await paintPictures(THREE, renderer, quality);
+  const shadowSize = SHADOW_SIZES[quality];
+  const shadowTarget = new THREE.WebGLRenderTarget(shadowSize, shadowSize, { minFilter: 1003, magFilter: 1003 });
+  const shared = {
+    uSky: { value: pictures.sky },
+    uCity: { value: pictures.city },
+    uWear: { value: pictures.wear },
+    uMarks: { value: pictures.marks },
+    uShadow: { value: shadowTarget.texture },
+    uShadowInto: { value: shadowMatrix(THREE) },
+    uShadowCell: { value: new THREE.Vector2(1 / shadowSize, 1 / shadowSize) },
+    uSeconds: { value: 0 },
+  };
+  const shades = createShades(THREE, shared, quality);
+  const finish = explorer.createFinish(THREE, renderer, { exposure: EXPOSURE });
+  await rest();
+
+  // The Tower in pieces, so that what can't be seen isn't drawn.
+  const detail = DETAILS[quality];
+  const flares = {};
+  const groups = [];
+  const shadowScene = new THREE.Scene();
+  function addMesh(group, geometry, lamps) {
+    const mesh = new THREE.Mesh(geometry, shades.solidFor(lampsNear(geometry.boundingSphere, lamps).slice(0, LAMP_LIMITS[quality]), mistOf(lamps)));
+    scene.add(mesh);
+    groups.push({ group, mesh });
+    return mesh;
+  }
+  for (const { group, build, lamps, hasShadow = true } of PIECES) {
+    const welder = createWelder(detail);
+    const rows = build(welder);
+    if (Array.isArray(rows)) {
+      if (flares[group] === undefined) {
+        flares[group] = [];
+      }
+      flares[group].push(...rows);
+    }
+    const geometry = welder.finish(THREE);
+    addMesh(group, geometry, lamps);
+    if (hasShadow) {
+      shadowScene.add(new THREE.Mesh(geometry, shades.shadow));
+    }
+    await rest();
+  }
+
+  renderer.setRenderTarget(shadowTarget);
+  renderer.setClearColor(0xffffff, 1);
+  renderer.clear();
+  renderer.render(shadowScene, camera);
+  renderer.setRenderTarget(null);
+  renderer.setClearColor(0x000001, 1);
+  await rest();
+
+  // A mesh that is always in the picture, drawn at its place in the order.
+  function addLight(geometry, material, order) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = order;
+    scene.add(mesh);
+    return mesh;
+  }
+  // The sky comes after the Tower, so that only what is left of it is painted, but before
+  // the mountains: those are so far away that both can have the same depth.
+  groups.push({ group: "sky", mesh: addLight(new THREE.SphereGeometry(1, 24, 16), shades.sky, 4) });
+  groups.push({ group: "sky", mesh: addLight(makeFar(THREE, detail), shades.far, 5) });
+  for (const [group, rows] of Object.entries(flares)) {
+    groups.push({ group, mesh: addLight(makeFlares(THREE, rows), shades.flares, 11) });
+  }
+
+  function applySize() {
+    finish.setSize(canvas.width, canvas.height);
+  }
+
+  // Draws one picture, `delta` seconds after the last.
+  function draw(delta) {
+    if (isDestroyed) {
+      return;
+    }
+    if (!isReduced) {
+      seconds = (seconds + delta) % 3600;
+    }
+    explorer.beforeDraw({ seconds, delta });
+    camera.updateMatrixWorld();
+    shared.uSeconds.value = seconds;
+    const { x, y, z } = camera.position;
+    const part = partAt(x, y, z);
+    for (let index = 0; index < groups.length; index += 1) {
+      const { group, mesh } = groups[index];
+      mesh.visible = isSeen(group, part, x, y, z);
+    }
+    renderer.info.reset();
+    finish.render(scene, camera);
+  }
+
+  return {
+    update() {},
+    setMotionReduced(flag) {
+      isReduced = flag === true;
+    },
+    resize() {
+      renderer.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), false);
+      applySize();
+    },
+    destroy() {
+      if (isDestroyed) {
+        return;
+      }
+      isDestroyed = true;
+      scene.traverse((item) => {
+        if (item.geometry !== undefined) {
+          item.geometry.dispose();
+        }
+      });
+      shades.dispose();
+      pictures.dispose();
+      shadowTarget.dispose();
+      finish.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+    },
+    explorerTools: {
+      drawNow: draw,
+      setPixelRatio(ratio) {
+        renderer.setPixelRatio(ratio);
+        applySize();
+      },
+    },
+  };
+}
+
+export const room = {
+  view: {},
+  background: null,
+  air: null,
+  // Its painted pictures are lost with the graphics.
+  isGoneAfterLoss: true,
+  cutFor() {
+    return null;
+  },
+  createGround() {
+    const ground = { height: 0, still: 0, kind: "none" };
+    return function groundAt(x, z, nearY) {
+      const height = floorAt(x, z, nearY);
+      ground.kind = "none";
+      if (height !== null) {
+        ground.kind = "land";
+        ground.height = height;
+      }
+      return ground;
+    };
+  },
+  doorAt: null,
+  build: null,
+  follow: null,
+};

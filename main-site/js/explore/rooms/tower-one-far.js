@@ -42,12 +42,12 @@ function ridgeAt(x, z) {
 function tallAt(x, z) {
   const aside = Math.atan2(x, -z);
   const behind = 0.5 + 0.5 * Math.cos(aside);
-  return 420 + 1350 * behind ** 1.25 + 620 * Math.exp(-(((aside - 1.75) / 0.2) ** 2));
+  return 380 + 780 * behind ** 1.25 + 420 * Math.exp(-(((aside - 1.75) / 0.2) ** 2));
 }
 
-// The great peaks to the left and right of the spires: where each stands, seen from the
+// The great peaks to the left and right of the spires, and a lone one beyond the City: where each stands, seen from the
 // Tower (0 is straight behind it), how far, how high, and how wide its foot is.
-const PEAKS = [[-0.6, 5200, 3500, 2500], [-0.44, 5500, 3050, 1700], [0.66, 5300, 2900, 1550], [1.02, 6400, 2500, 1900], [-1.05, 6200, 2700, 2300]].map(([aside, far, high, foot]) => {
+const PEAKS = [[-0.6, 5600, 2350, 2500], [-0.44, 5900, 2050, 1700], [0.66, 5700, 1950, 1550], [1.02, 6700, 1700, 1900], [-1.05, 6500, 1800, 2300], [-2.56, 6100, 640, 1500]].map(([aside, far, high, foot]) => {
   return { x: Math.sin(aside) * far, z: -Math.cos(aside) * far, high, foot };
 });
 
