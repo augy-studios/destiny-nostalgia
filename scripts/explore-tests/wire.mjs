@@ -35,7 +35,7 @@ function testStrangers() {
     null, 5, "here", [], {}, [HERE], { ...HERE, v: 2 }, { ...HERE, v: "1" }, { ...HERE, id: "short" }, { ...HERE, id: "<b>hello</b>" }, { ...HERE, id: ["abcdefghijkl"] },
     { ...HERE, t: "shout" }, { ...HERE, t: "constructor" }, { ...HERE, s: 8 }, { ...HERE, s: -1 }, { ...HERE, s: 1.5 }, { ...HERE, s: "2" }, { ...HERE, a: -1 },
     { ...HERE, a: "10" }, { ...HERE, a: Infinity }, { ...HERE, c: 7 }, { ...HERE, c: null }, { ...HERE, p: [1, 2] }, { ...HERE, p: [1, 2, 3, 4] }, { ...HERE, p: [1, NaN, 3] },
-    { ...HERE, p: [100001, 0, 0] }, { ...HERE, p: { 0: 1, 1: 2, 2: 3, length: 3 } }, { ...HERE, f: 8 }, { ...HERE, q: -1 }, { ...HERE, q: 1e12 },
+    { ...HERE, p: [100001, 0, 0] }, { ...HERE, p: { 0: 1, 1: 2, 2: 3, length: 3 } }, { ...HERE, f: 10 }, { ...HERE, q: -1 }, { ...HERE, q: 1e12 },
     { ...GO, w: [] }, { ...GO, w: longPath }, { ...GO, w: "0123" }, { ...GO, w: [[0, 1, 2]] }, { ...GO, w: [[0, 1, 2, 3, 4]] }, { ...GO, w: [[0, 1, 2, "3"]] },
     { ...GO, w: [[5, 1, 2, 3]] }, { ...GO, w: [[0, 1, 2, 3], [0, 1, 2, 3]] }, { ...GO, w: [[0, 1, 2, 3], [300, 1, 2, 3], [200, 1, 2, 3]] }, { ...GO, w: [[0, 1, 2, 3], [4001, 1, 2, 3]] },
     { ...GO, w: [[0, 1e300, 2, 3]] }, { ...GO, w: [null] }, { ...GO, m: 2 }, { ...GO, m: true }, { ...GO, f: "0" }, { ...GO, q: 1.5 }, { ...GO, q: undefined },

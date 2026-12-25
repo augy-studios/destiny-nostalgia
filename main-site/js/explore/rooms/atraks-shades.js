@@ -6,6 +6,9 @@
 // made of (atraks-paints.js) says how: plates with joints, machinery, walkways,
 // cloth, ice, screens. Marks on walls, glass and soft shadows under things lie in
 // a second, see-through mesh with the same shader.
+//
+// All of it is worked out in the room's own measures, so that a room keeps its light
+// when it is moved past the window of a pod (atraks-ride.js).
 import { BRIGHTEST_GLOW } from "./atraks-paints.js";
 
 // How many lamps of a room count at each quality. They are listed by weight.
@@ -23,14 +26,15 @@ const VERTEX = `
   varying vec4 vTint;
   varying vec4 vStyle;
   varying vec2 vPicture;
+  varying vec3 vEye;
   void main() {
-    vec4 place = modelMatrix * vec4(position, 1.0);
-    vPlace = place.xyz;
-    vFacing = mat3(modelMatrix) * normal;
+    vPlace = position;
+    vFacing = normal;
+    vEye = transpose(mat3(modelMatrix)) * (cameraPosition - modelMatrix[3].xyz);
     vTint = tint;
     vStyle = style;
     vPicture = picture;
-    gl_Position = projectionMatrix * viewMatrix * place;
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
   }
 `;
 
@@ -60,6 +64,7 @@ const FRAGMENT = `
   varying vec4 vTint;
   varying vec4 vStyle;
   varying vec2 vPicture;
+  varying vec3 vEye;
 
   float chance(vec2 cell) {
     vec3 mixed = fract(vec3(cell.xyx) * 0.1031);
@@ -109,7 +114,7 @@ const FRAGMENT = `
 
   void main() {
     vec3 facing = normalize(vFacing);
-    vec3 toEye = cameraPosition - vPlace;
+    vec3 toEye = vEye - vPlace;
     float eyeFar = length(toEye);
     toEye /= max(eyeFar, 0.0001);
     vec3 colour = vTint.rgb * vTint.rgb;

@@ -7,6 +7,7 @@
 import { smoothLine } from "./atraks-builder.js";
 import { PAINTS, paintOf } from "./atraks-paints.js";
 import { REGIONS } from "./atraks-pictures.js";
+export { podWall } from "./atraks-pods.js";
 
 const SOFT = { left: 2, right: 3, top: 3, bottom: 2 };
 const SHADE = paintOf("#000000");
@@ -113,13 +114,13 @@ export function cabinet(set, { x, z, y = 0, turn = 0, tall = 1.7, wide = 1.1, is
 }
 
 // A crate with cut edges and the company's sign, lying or upright.
-export function capsuleCrate(set, { x, z, y = 0, turn = 0, long = 3, wide = 1.6, tall = 1.5, paint = PAINTS.grey }) {
+export function capsuleCrate(set, { x, z, y = 0, turn = 0, long = 3, wide = 1.6, tall = 1.5, paint = PAINTS.grey, ends = paint }) {
   placed(set, { at: [x, y, z], turn }, () => {
     const cut = 0.34;
     const w = wide / 2;
     const outline = [[-w + cut, 0.06], [w - cut, 0.06], [w, 0.06 + cut], [w, tall - cut], [w - cut, tall], [-w + cut, tall], [-w, tall - cut], [-w, 0.06 + cut]];
     softShadow(set, -w, -long / 2, w, long / 2, 0, 0.8);
-    set.solid.prism(outline, -long / 2, long / 2, paint, { sides: paint });
+    set.solid.prism(outline, -long / 2, long / 2, ends, { sides: paint });
     const rim = outline.map(([a, b]) => { return [a * 1.03, tall / 2 + (b - tall / 2) * 1.03]; });
     for (const at of [-long / 2 + 0.18, long / 2 - 0.3]) {
       set.solid.prism(rim, at, at + 0.12, PAINTS.dark, { sides: PAINTS.dark });
@@ -229,86 +230,12 @@ export function stripLamp(set, from, to, wide, light, frame, { tip = 0 } = {}) {
   set.solid.pop();
 }
 
-// The wall with the four pods, seen from the south. The arches stand at `places`
-// on `foot`; the wall runs from `west` to `east` up to `head`. Behind each arch is
-// a niche with a ribbed door.
-export function podWall(set, { places, half, spring, depth, foot, head, west, east, z, paint }) {
-  const { solid } = set;
-  const steps = solid.pieces(16, 8);
-  let left = west;
-  for (const x of places) {
-    solid.plate([[left, foot, z], [x - half, foot, z], [x - half, head, z], [left, head, z]], paint);
-    left = x + half;
-    const curve = [];
-    for (let step = 0; step <= steps; step += 1) {
-      const angle = Math.PI - (Math.PI * step) / steps;
-      curve.push([x + Math.cos(angle) * half, foot + spring + Math.sin(angle) * half]);
-    }
-    for (let step = 0; step < steps; step += 1) {
-      const [fromX, fromY] = curve[step];
-      const [toX, toY] = curve[step + 1];
-      solid.plate([[fromX, fromY, z], [toX, toY, z], [toX, head, z], [fromX, head, z]], paint);
-    }
-    // The niche and its rim.
-    const outline = [[x - half, foot], ...curve, [x + half, foot]];
-    for (let index = 0; index < outline.length - 1; index += 1) {
-      const [fromX, fromY] = outline[index];
-      const [toX, toY] = outline[index + 1];
-      solid.plate([[fromX, fromY, z], [fromX, fromY, z - depth], [toX, toY, z - depth], [toX, toY, z]], PAINTS.dark, { shades: [1, 0.35, 0.35, 1] });
-      const grow = 1.09;
-      const middleY = foot + spring;
-      const outFrom = [x + (fromX - x) * grow, middleY + Math.max(fromY - middleY, 0) * grow + Math.min(fromY - middleY, 0)];
-      const outTo = [x + (toX - x) * grow, middleY + Math.max(toY - middleY, 0) * grow + Math.min(toY - middleY, 0)];
-      solid.plate([[outFrom[0], outFrom[1], z], [fromX, fromY, z + 0.07], [toX, toY, z + 0.07], [outTo[0], outTo[1], z]], PAINTS.greyPlain);
-      solid.plate([[fromX, fromY, z + 0.07], [fromX, fromY, z], [toX, toY, z], [toX, toY, z + 0.07]], PAINTS.black);
-    }
-    solid.plate([[x - half, foot + 0.004, z], [x + half, foot + 0.004, z], [x + half, foot + 0.004, z - depth], [x - half, foot + 0.004, z - depth]], PAINTS.grate, { shades: [1, 1, 0.4, 0.4] });
-    // The door: ribs like the folds of a curtain, bent inwards.
-    const ribs = 12;
-    const back = z - depth + 0.5;
-    for (let rib = 0; rib < ribs; rib += 1) {
-      const fromX = -half + (rib / ribs) * half * 2;
-      const toX = fromX + (half * 2) / ribs;
-      const middle = (fromX + toX) / 2;
-      function depthAt(place) {
-        return back - Math.sqrt(Math.max(1 - (place / half) ** 2, 0)) * 0.45;
-      }
-      const top = foot + spring + Math.sqrt(Math.max(half * half - middle * middle, 0)) + 0.05;
-      solid.plate([[x + fromX, foot, depthAt(fromX)], [x + middle, foot, depthAt(middle) + 0.07], [x + middle, top, depthAt(middle) + 0.07], [x + fromX, top, depthAt(fromX)]], PAINTS.darkPlain, { shades: [0.4, 0.8, 1, 0.6] });
-      solid.plate([[x + middle, foot, depthAt(middle) + 0.07], [x + toX, foot, depthAt(toX)], [x + toX, top, depthAt(toX)], [x + middle, top, depthAt(middle) + 0.07]], PAINTS.darkPlain, { shades: [0.8, 0.4, 0.6, 1] });
-    }
-    solid.block([x - 0.05, foot, back - 0.38], [x + 0.05, foot + spring + half * 0.96, back - 0.3], PAINTS.steel, { skip: "z" });
-    solid.block([x - 0.24, foot + 1.5, back - 0.36], [x + 0.24, foot + 1.56, back - 0.24], PAINTS.tealLamp);
-  }
-  solid.plate([[left, foot, z], [east, foot, z], [east, head, z], [left, head, z]], paint);
-}
-
 // The small lit panel beside a pod or an airlock.
 export function doorPanel(set, { x, y, z, turn = 0, scale = 1 }) {
   set.solid.push({ at: [x, y, z], turn, scale });
   set.solid.block([-0.21, -0.32, 0], [0.21, 0.32, 0.08], PAINTS.black, { edge: 0.04, skip: "z" });
   set.solid.picture([0, 0, 0.086], [0.16, 0, 0], [0, 0.26, 0], PAINTS.brightScreen, REGIONS.podPanel);
   set.solid.pop();
-}
-
-// A round hatch in a dark wall, with a bright strip over it: an airlock's end.
-export function hatchWall(set, { x, y, z, half, height, turn = 0 }) {
-  placed(set, { at: [x, y, z], turn }, () => {
-    const { solid } = set;
-    solid.plate([[-half, 0, 0], [half, 0, 0], [half, height, 0], [-half, height, 0]], PAINTS.machine);
-    solid.block([-1.36, 0, 0], [1.36, 2.72, 0.14], PAINTS.black, { edge: 0.12, skip: "yz" });
-    solid.block([-1.2, 0.12, 0.1], [1.2, 2.58, 0.2], PAINTS.white, { edge: 0.2, skip: "z" });
-    wallMark(set, "hatch", [0, 1.35, 0.212], 1.9, 1.9, INK.black);
-    solid.push({ at: [0, 1.35, 0.2], tip: Math.PI / 2 });
-    solid.lathe(0, 0, [[1.02, 0, PAINTS.steel], [1.02, 0.06, PAINTS.steel], [0.9, 0.08, PAINTS.steel], [0.9, 0.02, PAINTS.steel]], 26);
-    solid.lathe(0, 0, [[0.2, 0, PAINTS.steel], [0.2, 0.12, PAINTS.steel], [0, 0.14, PAINTS.steel]], 12);
-    solid.pop();
-    for (const side of [-1, 1]) {
-      solid.block([side * 1.7 - 0.09, 0.3, 0], [side * 1.7 + 0.09, 2.5, 0.16], PAINTS.steel, { edge: 0.03, skip: "z" });
-    }
-    solid.block([-1.5, height - 0.5, 0.05], [1.5, height - 0.36, 0.2], PAINTS.lamp);
-    doorPanel(set, { x: -half + 0.7, y: 1.5, z: 0.02 });
-  });
 }
 
 // A cylinder with straps, lying along z, as cargo.

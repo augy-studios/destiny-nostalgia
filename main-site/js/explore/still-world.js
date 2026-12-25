@@ -132,6 +132,10 @@ export function createStillWorld(host, { map }) {
       return map.spots;
     },
     goToSpot,
+    isRiding() {
+      return false;
+    },
+    skipRide: doNothing,
     nearby,
     personAt() {
       return null;

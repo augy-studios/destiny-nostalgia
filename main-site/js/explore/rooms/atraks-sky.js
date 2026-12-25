@@ -84,6 +84,17 @@ const SPACE = `${HEAD}
     float dust = texture2D(uGrain, way.xy * 0.4 + way.z * 0.21).g;
     colour += vec3(0.008, 0.0085, 0.014) * smoothstep(0.45, 0.9, dust);
     colour += vec3(0.9, 0.94, 1.0) * (starsAt(way, 80.0, 0.03) + starsAt(way, 160.0, 0.03) * 0.7) * 2.2;
+    // Jupiter, dim and golden in the north, half behind the ring.
+    vec3 golden = normalize(vec3(0.42, 0.02, -1.0));
+    vec3 aside = normalize(cross(golden, vec3(0.0, 1.0, 0.0)));
+    vec4 giant = ballAt(way, golden, aside, cross(aside, golden), 0.46);
+    float within = 1.0 - smoothstep(0.0, 0.004, giant.w);
+    if (within > 0.0) {
+      float wave = texture2D(uGrain, giant.xy * vec2(0.3, 1.2)).g;
+      float band = 0.5 + 0.5 * sin((giant.y + giant.x * 0.18) * 19.0 + wave * 3.4);
+      vec3 cloud = mix(vec3(0.86, 0.7, 0.44), vec3(0.5, 0.35, 0.2), band * 0.7);
+      colour = mix(colour, cloud * (0.05 + 0.24 * max(giant.z, 0.0)), within);
+    }
     vec3 middle = normalize(vec3(-1.0, -0.2, -1.0));
     vec3 right = normalize(cross(middle, vec3(0.0, 1.0, 0.0)));
     vec3 up = cross(right, middle);

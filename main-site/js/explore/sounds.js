@@ -1,8 +1,9 @@
 // Everything a player hears while exploring, except their own music choices: the
 // place's own music (the uploaded soundtrack, by the same rules as Fishing),
 // and at a pond the water, the rain and the thunder. The rooms have music only,
-// but where it snows outside (room-weather.js) the wind is heard too, and a map
-// with a jukebox plays its song near it (jukebox.js).
+// but where it snows outside (room-weather.js) the wind is heard too, and a ride
+// from one hall to another (ride.js). A map with a jukebox plays its song near
+// it (jukebox.js).
 //
 // The water and the rain get softer and duller the further the orb is from them,
 // and every waterfall is heard where it lands: hearing.js works that out, and
@@ -22,6 +23,7 @@ import { createFallSounds } from "./fall-sounds.js";
 import { createWaterMap, hearFalls, hearPond } from "./hearing.js";
 import { createJukebox } from "./jukebox.js";
 import { createRoomWeather, hasRoomWeather, hearWind } from "./room-weather.js";
+import { createRideSounds } from "./ride-sounds.js";
 import { fallsOf } from "./water-places.js";
 import { createWindSounds } from "./wind-sounds.js";
 
@@ -46,6 +48,7 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
   const sounds = createFishingSounds({ enabled: settings.game_sound === true, volume: settings.game_volume, hasListener: true });
   const falls = createFallSounds(sounds.getMixer);
   const wind = createWindSounds(sounds.getMixer);
+  const ride = createRideSounds(sounds.getMixer);
   const music = createFishingMusic(settings);
   const jukebox = createJukebox(settings, music.makeRoom);
   let map = null;
@@ -70,7 +73,7 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
   function unlock() {
     music.unlock();
     jukebox.unlock();
-    if (isAtPond() || isInWind()) {
+    if (isAtPond() || isInWind() || isWithRide()) {
       sounds.unlock();
     }
   }
@@ -83,6 +86,21 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
   // The same for a room with weather outside.
   function isInWind() {
     return map !== null && hasRoomWeather(map) && hasSteppedIn && !isHidden;
+  }
+
+  // The same for a room with a ride.
+  function isWithRide() {
+    return map !== null && map.hasRide === true && hasSteppedIn && !isHidden;
+  }
+
+  // Plays the ride, when there is one. The still view has none.
+  function hearRide() {
+    const world = getWorld();
+    if (world === null || world.engine === undefined || typeof world.engine.hearRide !== "function") {
+      return;
+    }
+    ride.prepare();
+    ride.listen(world.engine.hearRide());
   }
 
   function startWeather() {
@@ -185,6 +203,9 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
   // Makes everything sound as it does from where the orb is now.
   function listen() {
     hearJukebox();
+    if (isWithRide()) {
+      hearRide();
+    }
     if (isInWind() && weather !== null) {
       hearOutside();
       return;
@@ -236,9 +257,9 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
     // They are there.
     stepIn() {
       hasSteppedIn = true;
-      if (isInWind()) {
+      if (isInWind() || isWithRide()) {
         // No place of Fishing has this name, so it plays no water: it only wakes
-        // the sound that the wind goes through.
+        // the sound that the wind or the ride goes through.
         sounds.startAmbience(map.sceneId);
         listen();
       }
@@ -261,6 +282,7 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
       stopWeather();
       falls.stop();
       wind.stop();
+      ride.stop();
       sounds.stopAmbience();
       jukebox.leave();
       music.rest();
@@ -291,8 +313,9 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
       if (isHidden) {
         falls.stop();
         wind.stop();
+        ride.stop();
         sounds.stopAmbience();
-      } else if (isAtPond() || isInWind()) {
+      } else if (isAtPond() || isInWind() || isWithRide()) {
         sounds.startAmbience(map.sceneId);
       }
     },
@@ -324,6 +347,7 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
       }
       falls.stop();
       wind.stop();
+      ride.stop();
       sounds.dispose();
       jukebox.dispose();
       music.dispose();

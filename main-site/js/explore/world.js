@@ -552,6 +552,15 @@ export function createStage(host, engine, { map, others = [], isMotionReduced = 
       return map.spots;
     },
     goToSpot,
+    // Whether the player rides from one hall to another (ride.js), and the way out
+    // of that before its end.
+    isRiding() {
+      return tellEngine("isRiding") === true;
+    },
+    skipRide() {
+      tellEngine("skipRide");
+      requestFrame();
+    },
     nearby,
     personAt(x, y) {
       return orbs.personAt(x, y);

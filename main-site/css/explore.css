@@ -170,6 +170,15 @@
 .explore-ways { position: relative; }
 .explore .explore-corner .explore-secret-button { position: absolute; right: calc(100% + 8px); top: 0; }
 
+/* the way out of a ride, in the same place: the secret button is on another map */
+.explore .explore-corner .explore-skip { position: absolute; right: calc(100% + 8px); top: 0; }
+.explore .explore-corner .explore-skip[hidden] { display: none; }
+.explore-skip-word { display: none; }
+@media (min-width: 701px) {
+  .explore .explore-corner .explore-skip { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; padding: 0 14px 0 12px; border-radius: 999px; }
+  .explore-skip-word { display: inline; }
+}
+
 .explore-arrows {
   position: absolute;
   left: 10px;
@@ -365,7 +374,7 @@
   .explore .explore-stage:not(.is-still) .explore-corner { display: grid; grid-template-columns: auto auto; justify-items: center; }
   .explore .explore-corner [data-down] { order: 1; }
   .explore .explore-ways { display: flex; gap: 8px; }
-  .explore .explore-corner .explore-secret-button { position: static; }
+  .explore .explore-corner .explore-secret-button, .explore .explore-corner .explore-skip { position: static; }
 }
 
 /* an upright phone has little room beside an open chat: the round buttons in a row */
@@ -397,7 +406,7 @@
 /* with the chat open on an upright phone the buttons are in a row already */
 @media (max-width: 700px) {
   .explore .fishing-stage:has(.fishing-chat:not([hidden])) .explore-ways { display: flex; gap: 8px; }
-  .explore .fishing-stage:has(.fishing-chat:not([hidden])) .explore-secret-button { position: static; }
+  .explore .fishing-stage:has(.fishing-chat:not([hidden])) .explore-secret-button, .explore .fishing-stage:has(.fishing-chat:not([hidden])) .explore-skip { position: static; }
 }
 /* the light that takes you there; it lies over the loading screen as well */
 .explore-light { position: absolute; inset: 0; z-index: 9; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 46%, #fff 0, #fff 34%, #eef0ff 100%); }

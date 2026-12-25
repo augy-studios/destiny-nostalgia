@@ -1301,6 +1301,10 @@ A map can also have a `jukebox` in `js/explore/places.js` (`at` and `song`, play
 a short bit of one song that starts when an orb comes near, while the place's own music steps back. The old
 Tower has one, with `/api/clip?jukebox=1`.
 
+Clarity Control has a ride (`js/explore/ride.js`, its picture in `rooms/atraks-ride*.js`): whoever flies into one of
+the pods is taken from the crypt up to the station or back down, with a Skip button, and is in an area of their own on
+the way so the others don't see them.
+
 In Firefox that music plays through a plain `<audio>` element
 (`js/play/plain-audio.js`) and not through Web Audio, and the mixer of the pond
 sounds is thrown away while the tab is hidden and made anew on the way back.

@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v177";
+const VERSION = "destinycorridors-v178";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -635,6 +635,8 @@ const PRECACHE = [
   "/js/explore/places.js",
   "/js/explore/pond-wake.js",
   "/js/explore/pond-world.js",
+  "/js/explore/ride-sounds.js",
+  "/js/explore/ride.js",
   "/js/explore/room-weather.js",
   "/js/explore/room-world.js",
   "/js/explore/screen.js",
@@ -846,21 +848,31 @@ const PRECACHE = [
   "/js/explore/ponds/well-of-infinitude-around-prow.js",
   "/js/explore/ponds/well-of-infinitude-around-vex.js",
   "/js/explore/ponds/well-of-infinitude-around.js",
+  "/js/explore/rooms/atraks-balconies.js",
   "/js/explore/rooms/atraks-builder.js",
   "/js/explore/rooms/atraks-cave.js",
   "/js/explore/rooms/atraks-hall.js",
   "/js/explore/rooms/atraks-hull.js",
   "/js/explore/rooms/atraks-ice.js",
   "/js/explore/rooms/atraks-lab.js",
+  "/js/explore/rooms/atraks-lifts.js",
+  "/js/explore/rooms/atraks-locks.js",
   "/js/explore/rooms/atraks-paints.js",
   "/js/explore/rooms/atraks-pictures.js",
   "/js/explore/rooms/atraks-plan.js",
+  "/js/explore/rooms/atraks-pods.js",
+  "/js/explore/rooms/atraks-ride-path.js",
+  "/js/explore/rooms/atraks-ride-sky.js",
+  "/js/explore/rooms/atraks-ride-tube.js",
+  "/js/explore/rooms/atraks-ride.js",
   "/js/explore/rooms/atraks-shades.js",
   "/js/explore/rooms/atraks-shaft.js",
   "/js/explore/rooms/atraks-sides.js",
   "/js/explore/rooms/atraks-sky.js",
+  "/js/explore/rooms/atraks-stage.js",
   "/js/explore/rooms/atraks-station.js",
   "/js/explore/rooms/atraks-things.js",
+  "/js/explore/rooms/atraks-walk.js",
   "/js/explore/rooms/atraks-wings.js",
   "/js/explore/rooms/atraks-zones.js",
   "/js/explore/rooms/atraks.js",

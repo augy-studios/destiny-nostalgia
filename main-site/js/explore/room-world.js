@@ -21,7 +21,9 @@
 //                        although it lies past a wall: rooms beside the hall
 //   createGround(tools)  gives groundAt(x, z, nearY); tools: readArea(),
 //                        isBlockedAt(x, y, z)
-//   doorAt(area, place)  the door an orb is in, { area, at, yaw, pitch }, or null
+//   doorAt(area, place)  the door an orb is in, { area, at, yaw, pitch }, or null.
+//                        With `ride` as well it is a ride instead of a dark moment:
+//                        see ride.js
 //   build(parts)         scenery of its own: { update(view), dispose() }, or null.
 //                        view.weather is the weather outside now, or null. With
 //                        weather it also has openAirAt(eye): how much of it is
@@ -32,6 +34,7 @@
 // background, air, doorAt, build and follow may be null.
 import { createFinish } from "./finish.js";
 import { finishLookFor } from "./finish-looks.js";
+import { createRides } from "./ride.js";
 import { createFrameCheck, createPace, forgetLevel, isGlowTooMuch, lowerQuality, rememberLevel, startingGlow, startingQuality, startingSharpness } from "./slow-device.js";
 import { fieldOfViewFor } from "./view-far.js";
 import { createStage } from "./world.js";
@@ -259,7 +262,7 @@ export async function createRoomWorld(host, options) {
   const halls = [];
   const state = {
     finish: null, parts: null, cutAway: null, room: null, tools: null, extras: null, stage: null, area: map.starts[0].area, view: null, width: 1, height: 1,
-    chosenQuality: options.quality, reachedQuality: quality, isLowering: false, isExtrasStill: false, drawnAt: 0, workStart: 0, fade: null, lostTimer: null, isLostTold: false, isDisposed: false, isCapturing: false, budget: detail, isReduced: options.isMotionReduced, weather: null,
+    chosenQuality: options.quality, reachedQuality: quality, isLowering: false, isExtrasStill: false, drawnAt: 0, workStart: 0, fade: null, lostTimer: null, isLostTold: false, rides: null, isDisposed: false, isCapturing: false, budget: detail, isReduced: options.isMotionReduced, weather: null,
   };
 
   let pace = createPace(startingSharpness(options.quality));
@@ -399,6 +402,9 @@ export async function createRoomWorld(host, options) {
     }
     if (!fade.isThere && fade.seconds >= FADE_SECONDS) {
       fade.isThere = true;
+      if (state.rides !== null) {
+        state.rides.stop();
+      }
       state.area = fade.area;
       state.tools.setArea(fade.area);
       state.cutAway.setRoom(plan.cutFor(fade.area));
@@ -418,12 +424,37 @@ export async function createRoomWorld(host, options) {
     if (plan.doorAt === null || state.fade !== null || state.stage === null) {
       return;
     }
+    if (state.rides !== null) {
+      if (state.rides.isOn || state.rides.watch(state.area)) {
+        return;
+      }
+    }
     const door = plan.doorAt(state.area, state.stage.flight.place);
-    if (door !== null) {
+    if (door !== null && door.ride === undefined) {
       enterArea(door.area, () => {
         state.stage.flight.goTo(door, true);
       });
     }
+  }
+
+  // Moves a ride on. The picture is always drawn anew, with reduced motion as well.
+  function moveRide(delta) {
+    if (state.rides !== null && state.rides.isOn) {
+      state.rides.move(delta, state.isReduced);
+      state.stage.requestFrame();
+    }
+  }
+
+  // Gets out of a ride before its end, on the other side.
+  function skipRide() {
+    if (state.rides === null || !state.rides.isOn) {
+      return;
+    }
+    const target = state.rides.way;
+    enterArea(target.area, () => {
+      state.stage.flight.goTo(target, true);
+    });
+    state.stage.requestFrame();
   }
 
   /* Drawing. */
@@ -587,6 +618,7 @@ export async function createRoomWorld(host, options) {
       state.workStart = performance.now();
       watchDoors();
       moveFade(delta);
+      moveRide(delta);
       if (plan.follow !== null) {
         plan.follow(camera.position, state.view, state.tools, delta);
       }
@@ -640,6 +672,18 @@ export async function createRoomWorld(host, options) {
       }
       return state.extras.openAirAt(place);
     },
+    // Whether the player rides from one hall to another, what is heard of it (or
+    // null), and the way out of it.
+    isRiding() {
+      return state.rides !== null && state.rides.isOn;
+    },
+    hearRide() {
+      if (state.rides === null) {
+        return null;
+      }
+      return state.rides.heard();
+    },
+    skipRide,
     // The time away says nothing about how fast the device draws.
     setPaused() {
       frameCheck.forget();
@@ -663,6 +707,22 @@ export async function createRoomWorld(host, options) {
     engine.enterArea = enterArea;
   }
   state.stage = createStage(host, engine, { ...options, quality });
+  if (state.tools.ride !== undefined) {
+    state.rides = createRides({
+      show: state.tools.ride,
+      doorAt: plan.doorAt,
+      camera,
+      getFlight() {
+        return state.stage.flight;
+      },
+      setArea(area) {
+        state.area = area;
+        state.tools.setArea(area);
+        state.cutAway.setRoom(plan.cutFor(area));
+        state.stage.setArea(area);
+      },
+    });
+  }
   onProgress(0.9, "light");
   // All shaders are made behind the loading screen, not at the first turn.
   try {

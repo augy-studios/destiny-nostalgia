@@ -14,7 +14,9 @@
 //   atraks-sky.js       the two skies
 //   atraks-things.js    consoles, crates, pods, railings
 //   atraks-hall.js, -sides.js, -lab.js, -cave.js, -shaft.js, -ice.js   the crypt
-//   atraks-station.js, -wings.js, -hull.js                             the station
+//   atraks-station.js, -stage.js, -lifts.js, -balconies.js            the hall of the station
+//   atraks-wings.js, -walk.js, -locks.js, -hull.js                    its other rooms, and outside
+//   atraks-pods.js, -ride.js, -ride-path.js, -ride-sky.js, -ride-tube.js   the pods
 // The soft glow over each picture is Explore's own (../finish.js).
 import { canUseWebGl2, loadThree } from "../../play/verity-scene-common.js";
 import { createBuilder } from "./atraks-builder.js";
@@ -24,7 +26,9 @@ import { buildHull } from "./atraks-hull.js";
 import { buildIce } from "./atraks-ice.js";
 import { buildControl, buildLab, buildLabMist } from "./atraks-lab.js";
 import { paintPictures } from "./atraks-pictures.js";
-import { CRYPT, STATION, cryptFloorAt, podAt, stationFloorAt } from "./atraks-plan.js";
+import { CRYPT, STATION, cryptFloorAt, isRideArea, podAt, stationFloorAt } from "./atraks-plan.js";
+import { podFloorAt } from "./atraks-ride-path.js";
+import { createPodRide } from "./atraks-ride.js";
 import { createShades } from "./atraks-shades.js";
 import { buildShaft, buildShaftMist } from "./atraks-shaft.js";
 import { buildRed, buildSideMist, buildYellow } from "./atraks-sides.js";
@@ -108,6 +112,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
   const skies = [];
   const halves = [new THREE.Group(), new THREE.Group()];
   const casters = [[], []];
+  const mists = [];
 
   for (const { zone, area: own, build } of ROOMS) {
     const detail = DETAILS[quality];
@@ -139,9 +144,13 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
       wide.frustumCulled = false;
       half.add(wide);
     }
-    half.visible = index === area;
+    mists.push(mist);
     scene.add(half);
   });
+  await rest();
+  const ride = createPodRide(THREE, { shared, shades, halves, mists, detail: DETAILS[quality] });
+  ride.addTo(scene);
+  ride.showHalf(area);
 
   function applySize() {
     finish.setSize(canvas.width, canvas.height);
@@ -184,6 +193,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
       for (const sky of skies) {
         sky.dispose();
       }
+      ride.dispose();
       shades.dispose();
       pictures.dispose();
       finish.dispose();
@@ -197,13 +207,15 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
         renderer.setPixelRatio(ratio);
         applySize();
       },
-      // Shows the crypt (0) or the station (1).
+      // Shows the crypt (0) or the station (1). In any other area a pod is on its
+      // way, and the ride shows what is seen.
       setArea(next) {
         area = next;
-        halves.forEach((half, index) => {
-          half.visible = index === area;
-        });
+        if (!isRideArea(area)) {
+          ride.showHalf(area);
+        }
       },
+      ride,
       readArea() {
         return area;
       },
@@ -231,7 +243,9 @@ export const room = {
     const ground = { height: 0, still: 0, kind: "none" };
     return function groundAt(x, z, nearY) {
       let height = null;
-      if (readArea() === STATION) {
+      if (isRideArea(readArea())) {
+        height = podFloorAt(nearY);
+      } else if (readArea() === STATION) {
         height = stationFloorAt(x, z, nearY);
       } else {
         height = cryptFloorAt(x, z, nearY);

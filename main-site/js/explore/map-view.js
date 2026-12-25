@@ -187,7 +187,7 @@ function buildMarkup(menuId, party) {
           <button class="btn explore-hold explore-speed" type="button" title="Speed"></button>
           <button class="btn explore-hold" type="button" aria-label="Up" title="Up" data-up><span data-icon="chevronUp"></span></button>
           <button class="btn explore-hold" type="button" aria-label="Down" title="Down" data-down><span data-icon="chevronDown"></span></button>
-          <div class="explore-ways"><button class="btn fishing-round explore-home" type="button" aria-label="Back to the start" title="Back to the start (R)" aria-keyshortcuts="R"><span data-icon="home"></span></button></div>
+          <div class="explore-ways"><button class="btn fishing-round explore-skip" type="button" aria-label="Skip the ride" title="Skip the ride" hidden><span data-icon="stepForward"></span><span class="explore-skip-word" aria-hidden="true">Skip</span></button><button class="btn fishing-round explore-home" type="button" aria-label="Back to the start" title="Back to the start (R)" aria-keyshortcuts="R"><span data-icon="home"></span></button></div>
         </div>
         <button class="btn explore-way-back" type="button" hidden><span class="explore-way-arrow" data-icon="chevronUp"></span><span>Back to the start</span></button>
         <div class="explore-person" role="group" hidden><span class="explore-dot"></span><span class="explore-person-name"></span><button class="explore-mute" type="button"></button></div>
@@ -211,13 +211,14 @@ function buildMarkup(menuId, party) {
 //   onChat(channel, text)   returns "sent", "alone" or "offline"
 //   onSecret()   the button to the secret place was pressed
 //   onHome(), onSpot(spotId)   the player wants to be taken somewhere
+//   onSkip()     the player doesn't want to wait for the end of a ride
 //   onOption(id)     a switch, the look speed or the colour was changed (and saved)
 //   onMute(id, isMuted)    somebody was muted, or isn't any more
 //   onTap(x, y)      gives the id of the person at a place on the stage, or null
 //   onUse()          the player did something, so they aren't away
 //   onStepIn(), onStill(), onBack()   the buttons of the loading screen
 // Returns the functions listed at its end.
-export function createMapView(element, { options, party, getFlight, onScreenshot, onChat, onHome, onSecret, onSpot, onOption, onMute, onTap, onUse, onStepIn, onStill, onBack }) {
+export function createMapView(element, { options, party, getFlight, onScreenshot, onChat, onHome, onSecret, onSkip, onSpot, onOption, onMute, onTap, onUse, onStepIn, onStill, onBack }) {
   viewCounter = viewCounter + 1;
   const menuId = `exploreMenu${viewCounter}`;
   element.innerHTML = buildMarkup(menuId, party);
@@ -246,6 +247,7 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
   const wayArrow = element.querySelector(".explore-way-arrow");
   const personCard = element.querySelector(".explore-person");
   const light = element.querySelector(".explore-light");
+  const skipButton = element.querySelector(".explore-skip");
   hydrateIcons(element);
 
   let map = null;
@@ -763,6 +765,10 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
   helpButton.addEventListener("click", toggleHelp);
   helpCard.querySelector(".explore-got-it").addEventListener("click", toggleHelp);
   element.querySelector(".explore-home").addEventListener("click", goHome);
+  skipButton.addEventListener("click", function onSkipClick() {
+    onSkip();
+    focusStage();
+  });
   wayBack.addEventListener("click", goHome);
   arrows.addEventListener("click", function onArrow(event) {
     const button = event.target.closest("[data-way]");
@@ -796,6 +802,17 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
     hydrateIcons(button);
     button.addEventListener("click", onSecret);
     element.querySelector(".explore-ways").prepend(button);
+  }
+
+  // Shows the way out of a ride from one hall to another, while there is one.
+  function setRiding(isRiding) {
+    if (skipButton.hidden !== isRiding) {
+      return;
+    }
+    skipButton.hidden = !isRiding;
+    if (isRiding) {
+      announce("The door shuts, and you're on your way. Skip takes you straight there.");
+    }
   }
 
   // Says which map this is, and puts the loading screen over it.
@@ -977,6 +994,7 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
     setCrowd,
     setPeople,
     setWayBack,
+    setRiding,
     setLight,
     fadeLight,
     show,

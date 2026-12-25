@@ -639,16 +639,41 @@ const PAINTERS = {
   letters(pen, width, height, chance) {
     writing(pen, 6, 10, width - 20, 44, chance);
   },
-  doorMural(pen, width, height, chance) {
-    pen.fillRect(0, 0, width, height);
-    pen.globalCompositeOperation = "destination-out";
-    pen.lineWidth = 9;
-    for (const side of [-1, 1]) {
-      const middle = width / 2;
-      bands(pen, [[middle + side * 20, 0], [middle + side * 20, 90], [middle + side * 90, 160], [middle + side * 90, 256]], 3, 20);
-      bands(pen, [[middle + side * 210, 30], [middle + side * 150, 90], [middle + side * 150, 256]], 2, 22);
+  doorMural(pen, width, height) {
+    // Broad arms on both sides of a column, and in it a diamond of lines.
+    const middle = width / 2;
+    const parts = [[middle - 78, 0, 156, height], [middle - 170, 34, 340, 62], [middle - 222, 108, 444, 66], [middle - 176, 188, 352, 54]];
+    for (const [x, y, wide, tall] of parts) {
+      pen.beginPath();
+      pen.roundRect(x, y, wide, tall, 20);
+      pen.fill();
     }
-    writing(pen, 24, 214, 60, 10, chance);
+    pen.globalCompositeOperation = "destination-out";
+    pen.lineWidth = 5;
+    for (let ring = 0; ring < 6; ring += 1) {
+      const across = 74 - ring * 12;
+      const up = 84 - ring * 13;
+      pen.beginPath();
+      pen.moveTo(middle, 104 - up);
+      pen.lineTo(middle + across, 104);
+      pen.lineTo(middle, 104 + up);
+      pen.lineTo(middle - across, 104);
+      pen.closePath();
+      pen.stroke();
+    }
+    pen.lineWidth = 8;
+    for (const low of [206, 232]) {
+      pen.beginPath();
+      pen.moveTo(middle - 76, low - 34);
+      pen.lineTo(middle, low + 12);
+      pen.lineTo(middle + 76, low - 34);
+      pen.stroke();
+    }
+    pen.lineWidth = 4;
+    for (const side of [-1, 1]) {
+      bands(pen, [[middle + side * 200, 122], [middle + side * 128, 122], [middle + side * 104, 146], [middle + side * 104, height]], 4, 9);
+      bands(pen, [[middle + side * 150, 52], [middle + side * 104, 52], [middle + side * 92, 66], [middle + side * 92, 100]], 2, 9);
+    }
     pen.globalCompositeOperation = "source-over";
   },
   floorSweep(pen, width, height, chance) {

@@ -20,6 +20,8 @@
 //                 list until this device has found it
 //   hasOwnScene   true for a room without a game: rooms/<sceneId>.js makes its
 //                 scene too
+//   hasRide       true for a room where something carries the player from one hall to
+//                 another (ride.js), which can be heard
 //
 // `at` is where the orb's MIDDLE is, [x, y, z]; the eye is a little higher.
 // yaw 0 looks along -z and grows to the left; a pitch above 0 looks up. `area`
@@ -905,6 +907,7 @@ export const EXPLORE_MAPS = [
     line: "The crypt's old lab and a dark statue under the ice, with pods up to the station.",
     kind: "room",
     sceneId: "atraks",
+    hasRide: true,
     musicPlace: "Deep Stone Crypt",
     centre: [0, 3, 14],
     reach: 90,
@@ -921,9 +924,9 @@ export const EXPLORE_MAPS = [
       spot("lab", "Where the first exos were made", [0, 1.3, 29.8], 0, 0.04),
       spot("statue", "The statue in the ice", [-1.8, 3.4, 44.4], 3.2, -0.13),
       spot("shaft", "The lift shaft", [30.2, 17.4, 52], -0.7, -0.74),
-      spot("station", "Up on the Morning Star", [5.6, 6.9, 14.4], 0.46, -0.03, 1),
-      spot("below", "Under the round stage", [6.6, 1.3, -0.6], 2.3, 0.1, 1),
-      spot("outside", "Outside the station", [-46, 26, -40], -2.35, -0.3, 1),
+      spot("station", "Up on the Morning Star", [6.2, 10, 34], 0.49, -0.07, 1),
+      spot("below", "Under the round stage", [8.8, 1.8, 10.4], 0.7, 0.14, 1),
+      spot("outside", "Outside the station", [-56, 36, -46], -2.4, -0.32, 1),
     ],
     isOpen: true,
     hasOwnScene: true,

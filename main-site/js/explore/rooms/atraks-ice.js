@@ -29,7 +29,7 @@ function buildSnow(set) {
   const columns = solid.pieces(150, 64);
   const outward = [0, 1.5, 4, 8, 14, 22, 34, 50, 72, 100, 136, 180, 235, 300, 380, 480, 600];
   solid.skin(columns, outward.length - 1, (across, along) => {
-    const angle = -across * Math.PI * 2;
+    const angle = across * Math.PI * 2;
     const row = Math.round(along * (outward.length - 1));
     const far = edgeAt(angle) + outward[row];
     const x = PIT.x + Math.cos(angle) * far;

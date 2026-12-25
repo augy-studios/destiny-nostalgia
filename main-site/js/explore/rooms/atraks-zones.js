@@ -1,16 +1,17 @@
 // Explore: the light of each room of Clarity Control and the Morning Star, for
 // atraks-shades.js. The lamps of a room are listed by weight: on a slow device
 // only the first five count. The first one casts the shadows.
-import { CAVE, CONTROL, DECK, HALL, LAB, SHAFT, SIDE, WING } from "./atraks-plan.js";
+import { CAVE, CONTROL, DECK, HALL, LAB, LEDGE, LEDGE_SOUTH, ROOF, SHAFT, SIDE, UPPER, WINDOW, WING } from "./atraks-plan.js";
 
 // A lamp between two places, or at one. `aim` and `cone` narrow it to a beam: the
 // way it points, and the cosine of the widest angle that still gets light.
-function lamp(from, to, reach, light, aim = [0, -1, 0], cone = -2) {
+export function lamp(from, to, reach, light, aim = [0, -1, 0], cone = -2) {
   const long = Math.hypot(...aim);
   return { from, to, reach, light, aim: aim.map((value) => { return value / long; }), cone };
 }
 
-function zone(parts) {
+// A zone with what most of them leave out.
+export function zone(parts) {
   return { sunWay: [0, 1, 0], sunLight: [0, 0, 0], shadow: null, ...parts };
 }
 
@@ -159,45 +160,49 @@ export const ZONES = {
     density: 0.0024,
   }),
   station: zone({
-    room: [[-WING.inner, 0, -29], [WING.inner, 15.6, 24]],
+    room: [[-WING.inner, 0, WINDOW.z], [WING.inner, ROOF, LEDGE_SOUTH]],
     lamps: [
-      lamp([-1, 14.6, 9], [-1, 14.6, 9], 46, [9, 9.8, 13.4], [0.12, -0.93, -0.5], 0.36),
-      lamp([-8, 9.4, 21], [8, 9.4, 21], 13, [2.6, 2.4, 2.8]),
-      lamp([-9, 3.4, 8], [9, 3.4, 8], 18, [1.35, 1.3, 1.7]),
-      lamp([-13, 9.3, -18], [-5, 13.9, -27], 15, [2.6, 2.8, 3.6]),
-      lamp([13, 9.3, -18], [5, 13.9, -27], 15, [2.6, 2.8, 3.6]),
-      lamp([-19.4, 2.6, -7], [-19.4, 2.6, -7], 12, [2.1, 1.7, 1.85]),
-      lamp([19.4, 2.6, -7], [19.4, 2.6, -7], 12, [2.1, 1.7, 1.85]),
-      lamp([0, 8, -34], [0, 8, -34], 26, [2.2, 2.2, 2.6]),
-      lamp([0, 6.4, 0], [0, 6.4, 0], 7, [1.1, 1.1, 1.5]),
-      lamp([-17.6, 9, -16], [-17.6, 9, 9], 5, [0.9, 0.55, 0.6]),
-      lamp([17.6, 9, -16], [17.6, 9, 9], 5, [0.9, 0.55, 0.6]),
+      lamp([-1, 22, 17], [-1, 22, 17], 66, [11.5, 12.4, 17], [0.1, -0.9, -0.55], 0.5),
+      lamp([-8, LEDGE + 4.4, 34.4], [8, LEDGE + 4.4, 34.4], 14, [1.9, 1.6, 2]),
+      lamp([-9, 5, 11], [9, 5, 11], 25, [0.9, 0.9, 1.25]),
+      lamp([-15, 14.6, -21], [-9, 19.6, -25], 19, [1.9, 2.1, 3]),
+      lamp([15, 14.6, -21], [9, 19.6, -25], 19, [1.9, 2.1, 3]),
+      lamp([0, 12, -33], [0, 12, -33], 36, [2, 2.1, 2.7]),
+      lamp([-19.4, 3.6, -8], [-19.4, 3.6, 5], 10, [1.2, 0.94, 1]),
+      // This one also reaches into the chamber of the open airlock.
+      lamp([19.6, 3.5, 3], [24.4, 2.6, -7], 10, [1.9, 1.42, 1.5]),
+      lamp([-7, 4.6, 27], [7, 4.6, 27], 13, [1.6, 1.05, 1.2]),
+      lamp([-17.6, 13.6, -22], [-17.6, 13.6, 9], 8, [1.2, 0.74, 0.8]),
+      lamp([17.6, 13.6, -22], [17.6, 13.6, 9], 8, [1.2, 0.74, 0.8]),
+      lamp([-12, 12.6, 17], [-12, 12.6, 31], 12, [3.6, 2.4, 2.9]),
+      lamp([12, 12.6, 17], [12, 12.6, 31], 12, [3.6, 2.4, 2.9]),
     ],
-    shadow: { at: [-1, 21, 13], target: [0, 0, -2], width: 84, near: 8.4 },
-    above: [0.085, 0.088, 0.128],
-    below: [0.082, 0.07, 0.096],
+    shadow: { at: [-1, 29, 24], target: [0, 0, -1], width: 84, near: 8 },
+    above: [0.06, 0.063, 0.092],
+    below: [0.058, 0.05, 0.068],
     air: [0.026, 0.028, 0.05],
-    density: 0.008,
+    density: 0.0062,
   }),
   wingEast: zone({
-    room: [[WING.inner - 0.5, 0, WING.north - 2], [WING.outer, 10.4, 21]],
+    room: [[WING.inner - 0.5, 0, WING.north - 1], [WING.outer, UPPER + WING.ceiling, LEDGE_SOUTH]],
     lamps: [
-      lamp([24, 9.8, -16], [24, 9.8, 10], 17, [0.75, 0.52, 0.58]),
-      lamp([28.4, 7.6, -16], [28.4, 7.6, 10], 6, [0.25, 0.18, 0.2]),
-      lamp([23.5, 8.2, 20.4], [23.5, 8.2, 20.4], 11, [1.7, 1.6, 1.9]),
-      lamp([21, 2.8, -7], [21, 2.8, -7], 12, [2, 1.65, 1.75]),
-      lamp([27.4, 6.4, -3.4], [27.4, 6.4, -3.4], 5, [1.6, 1.1, 0.4]),
-      lamp([18, 7, -20], [18, 7, -20], 14, [1.2, 1.3, 2]),
+      lamp([24, UPPER + 7.8, -22], [24, UPPER + 7.8, 10], 21, [1.15, 0.8, 0.88]),
+      lamp([27.6, UPPER + 5, -22], [27.6, UPPER + 5, 10], 8, [0.42, 0.3, 0.33]),
+      lamp([20.4, UPPER + 7.4, 15], [20.4, UPPER + 7.4, 35], 13, [1, 0.82, 0.98]),
+      lamp([28.4, UPPER + 3.4, -18.5], [28.4, UPPER + 3.4, -7], 6, [1, 0.85, 0.86]),
+      lamp([19, UPPER + 5, -30], [27, UPPER + 5, -30], 18, [1.7, 1.8, 2.5]),
+      lamp([28, UPPER + 1.4, -2], [28, UPPER + 1.4, -2], 5, [1.6, 1.1, 0.4]),
+      lamp([32.4, UPPER + 2.5, -18.5], [38.6, UPPER + 2.5, -18.5], 6, [1.1, 0.85, 0.8]),
     ],
-    above: [0.058, 0.046, 0.056],
-    below: [0.055, 0.026, 0.03],
+    above: [0.062, 0.05, 0.06],
+    below: [0.058, 0.03, 0.034],
     air: [0.07, 0.03, 0.036],
-    density: 0.006,
+    density: 0.005,
   }),
   outside: zone({
     room: [[-900, -900, -900], [900, 900, 900]],
     lamps: [
-      lamp([0, 26, 10], [0, 26, 10], 50, [2, 2.2, 3]),
+      lamp([0, 34, 10], [0, 34, 10], 56, [2, 2.2, 3]),
     ],
     sunWay: [0.62, 0.5, -0.35],
     sunLight: [2.5, 2.25, 1.95],
@@ -207,4 +212,4 @@ export const ZONES = {
     density: 0,
   }),
 };
-ZONES.wingWest = { ...ZONES.wingEast, lamps: ZONES.wingEast.lamps.map(mirrored), room: [[-WING.outer, 0, WING.north - 2], [0.5 - WING.inner, 10.4, 21]] };
+ZONES.wingWest = { ...ZONES.wingEast, lamps: ZONES.wingEast.lamps.map(mirrored), room: [[-WING.outer, 0, WING.north - 1], [0.5 - WING.inner, UPPER + WING.ceiling, LEDGE_SOUTH]] };

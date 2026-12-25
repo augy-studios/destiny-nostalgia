@@ -68,6 +68,8 @@ const CEILING_SPEED = 3;
 // kind "land", "water" or "none", and for water maybe `still`, its height
 // without swell. The result is used at once, so it may be the same object
 // every time.
+// `keepIn`, normally null, holds the orb inside something small: a function that
+// changes a place that is outside of it (ride.js).
 export function createFlight({ start, map, groundAt }) {
   // What the controls ask for. ahead, side and rise go from -1 to 1. turn and
   // tilt are radians to add to the view: step() takes them and sets them to 0.
@@ -85,7 +87,7 @@ export function createFlight({ start, map, groundAt }) {
   let breathSeconds = 0;
   let breathShare = 0;
 
-  const flight = { input, place, eye, speed: 0, gap: 0, isMoving: false, isInWater: false, speedStep: FIRST_SPEED_STEP, step, goTo };
+  const flight = { input, place, eye, speed: 0, gap: 0, isMoving: false, isInWater: false, speedStep: FIRST_SPEED_STEP, keepIn: null, step, goTo };
 
   // Reads the surface under (x, z) into `floor`.
   function readFloor(x, z, nearY, isReduced) {
@@ -305,6 +307,9 @@ export function createFlight({ start, map, groundAt }) {
     } else {
       fly(seconds, isReduced, isAsked);
     }
+    if (flight.keepIn !== null) {
+      flight.keepIn(place);
+    }
     flight.gap = gapTo(map, place.x, place.y, place.z);
     flight.speed = Math.hypot(velocity.x, velocity.y, velocity.z);
     flight.isMoving = glide.isOn || isAsked || flight.speed > STILL_SPEED;
@@ -314,8 +319,8 @@ export function createFlight({ start, map, groundAt }) {
   }
 
   // Goes to { at, yaw, pitch }: a glide of 0.8 to 3 seconds by the distance,
-  // or at once.
-  function goTo(target, isAtOnce) {
+  // or at once. `least` is the shortest it may take.
+  function goTo(target, isAtOnce, least = GLIDE_SECONDS_LEAST) {
     glide.toX = target.at[0];
     glide.toY = target.at[1];
     glide.toZ = target.at[2];
@@ -350,7 +355,7 @@ export function createFlight({ start, map, groundAt }) {
     glide.isLookFree = false;
     glide.seconds = 0;
     const distance = Math.hypot(glide.toX - place.x, glide.toY - place.y, glide.toZ - place.z);
-    glide.length = Math.min(Math.max(GLIDE_SECONDS_LEAST + distance / GLIDE_METRES_A_SECOND, GLIDE_SECONDS_LEAST), GLIDE_SECONDS_MOST);
+    glide.length = Math.min(Math.max(least + distance / GLIDE_METRES_A_SECOND, least), GLIDE_SECONDS_MOST);
     glide.isOn = true;
   }
 

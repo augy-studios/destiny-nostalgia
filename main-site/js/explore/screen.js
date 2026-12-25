@@ -219,6 +219,11 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     onSecret() {
       goToOtherPlace(SECRET_MAP_ID);
     },
+    onSkip() {
+      if (world !== null) {
+        world.skipRide();
+      }
+    },
     onSpot: function onSpot(spotId) {
       if (world !== null) {
         world.goToSpot(spotId, isMotionReduced());
@@ -694,6 +699,7 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
       return;
     }
     tellPlace(flight.isMoving);
+    view.setRiding(world.isRiding());
     if (now >= nextLookAt) {
       nextLookAt = now + 100;
       sounds.listen();
@@ -787,7 +793,7 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
   // Puts the player's surroundings into words for a screen reader, when they
   // have changed and the player has come to rest.
   function describePlace(flight, now) {
-    if (flight.isMoving || now - lastPlaceNewsAt < PLACE_NEWS_MILLISECONDS) {
+    if (flight.isMoving || world.isRiding() || now - lastPlaceNewsAt < PLACE_NEWS_MILLISECONDS) {
       return;
     }
     const sentences = [];
