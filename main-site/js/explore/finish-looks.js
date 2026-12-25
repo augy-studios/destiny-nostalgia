@@ -119,6 +119,12 @@ export const FINISH_LOOKS = {
     shadowTint: [0.001, 0.004, 0.003], saturation: 1.1, contrast: 1.17, vignette: 0.46, sharpness: 0.42,
     darkTone: [0.95, 1.02, 0.99], lightTone: [1.01, 1.01, 0.97], depth: 0.2,
   },
+  // Pale milk under an amber haze, dark bronze, and white light in the gaps.
+  "well-of-infinitude": {
+    glowStrength: 0.62, glowFrom: 0.92, sun: [-0.7, 0.3, 0.64], shaftStrength: 0,
+    shadowTint: [0.003, 0.002, 0], saturation: 1.02, contrast: 1.08, vignette: 0.42, sharpness: 0.25,
+    darkTone: [1.02, 0.98, 0.94], lightTone: [1.01, 1.01, 0.97], depth: 0.02,
+  },
   // Low sun on yellow metal, blue-green shadows, a rust-coloured sky.
   "ishtar-chronoscopic-analysis": {
     glowStrength: 0.55, glowFrom: 1, sun: [-0.6, 0.6, 0.45], shaftStrength: 0.12, shaftColour: "#ffcf96",

@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v164";
+const VERSION = "destinycorridors-v165";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -793,6 +793,14 @@ const PRECACHE = [
   "/js/explore/ponds/valley-eternity-around-water.js",
   "/js/explore/ponds/valley-eternity-around-wreck.js",
   "/js/explore/ponds/valley-eternity-around.js",
+  "/js/explore/ponds/well-of-infinitude-around-cavern.js",
+  "/js/explore/ponds/well-of-infinitude-around-floor.js",
+  "/js/explore/ponds/well-of-infinitude-around-ground.js",
+  "/js/explore/ponds/well-of-infinitude-around-look.js",
+  "/js/explore/ponds/well-of-infinitude-around-plan.js",
+  "/js/explore/ponds/well-of-infinitude-around-prow.js",
+  "/js/explore/ponds/well-of-infinitude-around-vex.js",
+  "/js/explore/ponds/well-of-infinitude-around.js",
   "/js/explore/rooms/crypt-security-below.js",
   "/js/explore/rooms/crypt-security-building.js",
   "/js/explore/rooms/crypt-security-court.js",
@@ -1012,6 +1020,7 @@ const PRECACHE = [
   "/images/explore/the-landing.webp",
   "/images/explore/throne-world.webp",
   "/images/explore/valley-eternity.webp",
+  "/images/explore/well-of-infinitude.webp",
   "/images/games/explore.webp",
 
   "/sounds/destinillion/arrive.mp3",

@@ -163,6 +163,8 @@ export async function testGameSceneIsUnchanged() {
   const upstairs = await readFile(new URL("crypt-security-scene-upstairs.js", PLAY), "utf8");
   assert.match(upstairs, /if \(wayDown === null\) \{\s+addShortWay\(model, door\);/);
   assert.deepEqual(PILLAR, [0, 4.4]);
-  assert.equal(basementLight().lamps.length, 22);
-  assert.equal(basementLight(WAY_DOWN).lamps.length, 22 + WAY_DOWN.lamps.length);
+  // The game lights its own middle with three lamps, Explore with those of the way down.
+  const shared = basementLight().lamps.length - 3;
+  assert.equal(shared, 29);
+  assert.equal(basementLight(WAY_DOWN).lamps.length, shared + WAY_DOWN.lamps.length);
 }

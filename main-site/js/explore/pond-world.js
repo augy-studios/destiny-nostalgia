@@ -655,6 +655,10 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp, 
     if (view.isOutside || camera.position.y < WATER_LEVEL - 1) {
       share = 0;
     }
+    // Where what falls is a cavern's dripping, there is none of it in the open.
+    if (around !== null && typeof around.drynessAt === "function") {
+      share *= 1 - around.drynessAt(camera.position);
+    }
     if (share === 1) {
       return snapshot;
     }

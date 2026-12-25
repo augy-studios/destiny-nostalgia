@@ -5,8 +5,8 @@
 // The places were read from the scenes, in metres, so when a fall moves in its
 // js/explore/ponds/<id>-around*.js, it has to move here too. The Miasma, the
 // Sanctified Mind, the Farm, Mothyards, Valley, the Bay of Drowned Wishes and the
-// Simulant Past have no falls, nor have the Sinking Docks, and nor do the
-// rooms.
+// Simulant Past have no falls, nor have the Well of Infinitude and the
+// Sinking Docks, and nor do the rooms.
 //
 // A fall:
 //   foot      where the water lands, [x, y, z]: the middle of a narrow one, or

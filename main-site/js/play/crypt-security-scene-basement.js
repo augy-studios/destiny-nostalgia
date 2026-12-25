@@ -7,7 +7,8 @@ import { pick, roundRing } from "./crypt-security-scene-kit.js";
 import { shadowBlock, shadowPost } from "./crypt-security-scene-light.js";
 import { makeRandom, SHEET } from "./crypt-security-scene-paint.js";
 import {
-  BASEMENT_CEILING, BASEMENT_FLOOR, COLUMNS, openingCorners, outlinePoints, PANEL_HEIGHT, PANELS, PILLAR, SERVERS_BELOW, TERMINALS, wellCorners, wellMouth,
+  BASEMENT_CEILING, BASEMENT_FLOOR, COLUMNS, DARK_WALLS, DEAD_DOORS, FREE_BLOCKS, freeBlockPath, LIGHT_WALLS, LONG_WALLS, NORTH_COLUMNS, openingCorners, outlinePoints, PANEL_HEIGHT,
+  PANELS, PILLAR, PIPE_RACKS, POSTS_BELOW, RACK_WALL, SERVERS_BELOW, SOUTH_BELOW, TERMINALS, wellCorners, wellMouth,
 } from "./crypt-security-scene-plan.js";
 import { addBooth, addDashColumn, addFlange, addHose, addKeypad, addShaft, SLOTS } from "./crypt-security-scene-things.js";
 
@@ -16,30 +17,34 @@ const FLOOR = BASEMENT_FLOOR;
 const TOP = BASEMENT_CEILING;
 const HEIGHT = TOP - FLOOR;
 
-// The round room of dashes near the middle.
-const ROUND_ROOM = [-5.4, 1.4];
 // Glass boards: x, z, turn, how big.
-const BOARDS = [[-15.4, -9.4, 0.9, 1], [-5.4, 10.6, -0.3, 1.05], [-16.4, 12.2, 0.5, 1], [-6, -6.4, 1.2, 0.95]];
-// The vents on the ceiling.
+const BOARDS = [[-13.4, -8.6, 0.35, 1], [-8.9, -8.4, 1.1, 1], [-9.2, -1.4, 0.8, 1.05], [-14.1, 8.3, 0.9, 0.95], [-4.3, -6.6, -0.5, 1]];
+// The vents on the ceiling, clear of the windows' shafts.
 const VENTS = [
-  [-14.6, -0.4], [-15.2, -15.4], [-6.4, 5.2], [-8.4, 12.4], [-18.6, 7], [-4.6, -9.2], [6.2, 2.4], [14.8, 3.4], [7.6, 11], [14.2, -7.6], [6.4, -8.6], [12, 14.4], [20, -4.6],
-  [9.4, 3.8], [10.1, 0.7], [12.5, 1.9], [12.4, -0.9], [15.1, -1.6], [17.3, 5.3],
+  [-18.4, -14.4], [-18.4, -11], [-9.3, -2.2], [-9.4, 1.6], [-13.4, 0.9], [-8.7, -8], [-5.4, -6.4], [-3.6, -13.6], [3.6, -13.6], [5.8, -6.2],
+  [9, 1], [9.2, 7.2], [15.8, 7.4], [18.4, 7.4], [13.6, 0.7], [14.4, -5.2], [18, -5.2], [11, -13], [9, -9.4], [12.1, -10.4],
 ];
-// Glass pipe bends: the points they run through and how fat they are.
+// Walls of dashes along the edge of the rooms, each a path with the room on its right.
+const DASH_BANDS = [
+  [[-19.95, -4.6], [-19.95, -14.7]],
+  [[-13.3, -3.4], [-18.8, -3.4]],
+  [[-18.8, -0.3], [-13.3, -0.3]],
+  [[-19.95, 4.2], [-19.95, 0.8]],
+  [[-8.3, SOUTH_BELOW], [-13.8, SOUTH_BELOW]],
+  [[-18.6, -16], [-12.3, -16]],
+  [[-7.45, -14.9], ...DARK_WALLS.filter(([x, z]) => { return x > -7.6 && x < -4.4 && z < -11.9 && z > -13.6; }), [-4.55, -14.9]],
+];
+// Glass pipe bends: the points they run through, how fat they are, and how far a dark pipe
+// carries on from their level end.
 const PIPES = [
-  { points: [[8, FLOOR + 0.5, 14.2], [8, -4.1, 14.2], [8.5, -3.1, 14], [9.6, -2.95, 13.6], [10.6, -2.95, 13.2]], radius: 0.72 },
-  { points: [[6.4, FLOOR + 0.4, 12.6], [6.4, -4.7, 12.6], [6.8, -4.2, 12.9], [7.4, -4.2, 13.4]], radius: 0.4 },
-  { points: [[19.7, FLOOR + 0.5, 5.4], [19.7, -4.2, 5.4], [19.4, -3.2, 5], [18.4, -2.95, 4], [17.4, -2.95, 3]], radius: 0.7 },
-  { points: [[6.2, FLOOR + 0.5, -5.8], [6.2, -4.3, -5.8], [6, -3.3, -6.6], [5.7, -3, -7.8], [5.4, -3, -9]], radius: 0.66 },
-  { points: [[13, FLOOR + 0.5, -16.4], [13, -4.2, -16.4], [12.6, -3.2, -16.6], [11.6, -2.95, -16.8], [10.4, -2.95, -16.9]], radius: 0.7 },
-  { points: [[5.2, -3, 5.9], [6.4, -3, 6.9], [7, -3.4, 7.8], [7.1, -4.4, 8.3], [7.1, FLOOR + 0.5, 8.4]], radius: 0.52 },
-  { points: [[11.4, FLOOR + 0.5, 0.9], [11.4, -4.2, 0.9], [11.1, -3.2, 0.3], [10.2, -2.95, -0.7], [9.2, -2.95, -1.3]], radius: 0.6 },
-  // What the first look at the light side is full of: a small bend beside the fat one, a big one
-  // that comes level out of the wall, and one down from the ceiling.
-  { points: [[9.7, FLOOR + 0.5, 1.5], [9.7, -5, 1.5], [9.5, -4.6, 1.1], [9.1, -4.45, 0.5], [8.7, -4.45, 0]], radius: 0.34 },
-  { points: [[14.5, FLOOR + 0.5, 3], [14.5, -4.3, 3], [14.8, -3.3, 3.2], [15.7, -2.95, 3.9], [16.6, -2.95, 4.6]], radius: 0.6 },
-  { points: [[13.7, -2.1, 0.3], [13.7, -2.6, 0.3], [13.95, -3.3, 0], [14.6, -3.75, -0.7], [15.4, -3.85, -1.5]], radius: 0.34 },
-  { points: [[21, FLOOR + 0.5, -8], [21, -4.3, -8], [20.9, -3.4, -8.8], [20.7, -3.1, -10], [20.5, -3.1, -11.4]], radius: 0.6 },
+  // By the first look at the light side: a small one beside the fat bends of the racks.
+  { points: [[9.7, FLOOR + 0.5, 0.7], [9.7, -5, 0.7], [9.9, -4.6, 0.4], [10.3, -4.45, -0.1], [10.7, -4.45, -0.6]], radius: 0.34, run: 0.6 },
+  { points: [[16.4, FLOOR + 0.5, 6.9], [16.4, -4.2, 6.9], [16.4, -3.2, 7.2], [16.4, -2.95, 8.1], [16.4, -2.95, 8.9]], radius: 0.7, run: 1 },
+  { points: [[8.7, FLOOR + 0.5, 7.9], [8.7, -4.7, 7.9], [8.7, -4.2, 8.2], [8.7, -4.1, 8.7], [8.7, -4.1, 9.1]], radius: 0.4, run: 0.8 },
+  { points: [[13.8, -2.1, -0.3], [13.8, -2.6, -0.3], [14, -3.3, -0.3], [14.7, -3.75, -0.3], [15.5, -3.85, -0.3]], radius: 0.34, run: 4.6 },
+  { points: [[17.6, FLOOR + 0.5, -5.1], [17.6, -4.2, -5.1], [17.9, -3.2, -5.1], [18.7, -2.95, -5.1], [19.3, -2.95, -5.1]], radius: 0.7, run: 1 },
+  { points: [[11.6, FLOOR + 0.5, -14.1], [11.6, -4.2, -14.1], [11.6, -3.2, -14.4], [11.6, -2.95, -15], [11.6, -2.95, -15.5]], radius: 0.6, run: 0.5 },
+  { points: [[6, FLOOR + 0.5, -11.9], [6, -4.3, -11.9], [6, -3.3, -12.2], [6, -3, -12.7], [6, -3, -13]], radius: 0.5, run: 0.4 },
 ];
 
 /* ---- Light ---- */
@@ -47,41 +52,48 @@ const PIPES = [
 // `wayDown` is WAY_DOWN in Explore, whose middle room is another, and null in the game.
 export function basementLight(wayDown = null) {
   const lamps = [
-    // White violet pools under the dark room's windows, and the dash walls.
-    { at: [-21, TOP - 0.3, 13], colour: [0.72, 0.6, 0.92], reach: 6 },
-    { at: [-19, TOP - 0.4, -13.4], colour: [0.7, 0.58, 0.9], reach: 6 },
-    { at: [-18.6, -3.9, -5.5], colour: [0.44, 0.46, 0.9], reach: 5 },
-    { at: [-8.6, -3.9, -14.2], colour: [0.4, 0.42, 0.85], reach: 4.4 },
-    { at: [-5.6, -3.7, 3], colour: [0.22, 0.2, 0.4], reach: 4 },
-    { at: [-3.4, TOP - 0.2, 12.4], colour: [0.5, 0.12, 0.1], reach: 3.4 },
-    // The pipe rooms' green grey ceiling light.
-    { at: [5, TOP - 0.3, 16.6], colour: [0.4, 0.5, 0.48], reach: 6.5 },
-    { at: [20.6, TOP - 0.3, 0.4], colour: [0.22, 0.38, 0.42], reach: 5 },
-    { at: [10, TOP - 0.3, -9.6], colour: [0.24, 0.4, 0.42], reach: 6 },
-    { at: [14.6, -2.6, 1.2], colour: [0.2, 0.28, 0.28], reach: 4 },
+    // The dark rooms: white violet pools in the bays, and the glow of the dash walls.
+    { at: [-18.2, TOP - 0.3, -14.2], colour: [0.72, 0.6, 0.92], reach: 5 },
+    { at: [-18.9, -3.9, -9], colour: [0.44, 0.46, 0.9], reach: 4.4 },
+    { at: [-13.2, -3.7, -9.4], colour: [0.42, 0.42, 0.8], reach: 4.4 },
+    { at: [-15.6, -3.8, -4.4], colour: [0.4, 0.42, 0.85], reach: 4 },
+    { at: [-8.3, -3.9, -13.6], colour: [0.36, 0.38, 0.8], reach: 3.6 },
+    { at: [-9, TOP - 0.3, -2.4], colour: [0.6, 0.5, 0.8], reach: 5 },
+    { at: [-15.4, -3.8, 0.4], colour: [0.4, 0.42, 0.85], reach: 4 },
+    { at: [-9.2, -3.8, 3.4], colour: [0.44, 0.42, 0.8], reach: 4.6 },
+    { at: [-12.6, TOP - 0.3, 8.9], colour: [0.6, 0.5, 0.78], reach: 4.4 },
+    { at: [-4.6, TOP - 0.3, -7], colour: [0.5, 0.4, 0.62], reach: 4.6 },
+    { at: [-2.8, TOP - 0.3, -14.4], colour: [0.7, 0.58, 0.84], reach: 5 },
+    // The pipe rooms' green grey ceiling light, one lamp for each bay.
+    { at: [3, TOP - 0.3, -14.2], colour: [0.32, 0.51, 0.61], reach: 5 },
+    { at: [5.4, TOP - 0.3, -6.8], colour: [0.35, 0.67, 0.75], reach: 5 },
+    { at: [11.4, TOP - 0.3, -12.8], colour: [0.32, 0.64, 0.71], reach: 5 },
+    { at: [18.6, TOP - 0.3, -12.4], colour: [0.32, 0.64, 0.71], reach: 4 },
+    { at: [14.6, TOP - 0.3, -5.2], colour: [0.35, 0.67, 0.75], reach: 5 },
+    { at: [12.6, TOP - 0.3, 0.6], colour: [0.35, 0.67, 0.75], reach: 5 },
+    { at: [16.8, TOP - 0.3, 7.6], colour: [0.43, 0.74, 0.78], reach: 5.4 },
+    { at: [9, TOP - 0.3, 6.6], colour: [0.38, 0.67, 0.71], reach: 4.6 },
     // From low down, so the undersides of the vents and pipes stand out.
-    { at: [12.2, FLOOR + 0.5, 1.6], colour: [0.24, 0.27, 0.25], reach: 5 },
-    { at: [16.6, FLOOR + 0.5, -4.6], colour: [0.17, 0.2, 0.19], reach: 5 },
-    { at: [1.4, TOP - 0.3, 8.6], colour: [0.03, 0.03, 0.045], reach: 5 },
-    // The faint red wash on the west side of the pillar.
-    { at: [-3.6, -3, 5.4], colour: [0.34, 0.07, 0.05], reach: 3.2 },
+    { at: [9, FLOOR + 0.5, 1.6], colour: [0.24, 0.27, 0.25], reach: 5 },
+    { at: [13.4, FLOOR + 0.5, -4.6], colour: [0.17, 0.2, 0.19], reach: 5 },
   ];
+  if (wayDown === null) {
+    lamps.push(
+      { at: [0, TOP - 0.3, 8.4], colour: [0.07, 0.07, 0.1], reach: 5 },
+      // The faint red wash on the west side of the pillar, and the light before the terminal.
+      { at: [-3.6, -3, 5.4], colour: [0.34, 0.07, 0.05], reach: 3.2 },
+      { at: [3.4, -3, 0.6], colour: [0.5, 0.34, 0.3], reach: 3.6 },
+    );
+  } else {
+    lamps.push(...wayDown.lamps);
+  }
   for (const [x, z] of COLUMNS[1]) {
     lamps.push({ at: [x, TOP + 0.3, z], colour: [1.3, 1.12, 1.7], reach: 4.4, down: true });
   }
   for (const [x, z] of COLUMNS[2]) {
     lamps.push({ at: [x, -3.4, z], colour: [0.72, 1.2, 1.36], reach: 4.4 });
   }
-  const shadows = [
-    ...middleShadows(wayDown),
-    shadowBlock(-20.9, -5.5, 1.9, 10, FLOOR, TOP, 0),
-    shadowBlock(-5.6, -14.4, 3.7, 6, FLOOR, TOP, 0),
-    shadowBlock(-20.6, 8.6, 3, 3.4, FLOOR, TOP, 0.2),
-    shadowBlock(18.6, -14.5, 3.6, 0.9, FLOOR, TOP, 0),
-  ];
-  if (wayDown !== null) {
-    lamps.push(...wayDown.lamps);
-  }
+  const shadows = [...wallShadows(), ...middleShadows(wayDown)];
   for (const [x, z] of SERVERS_BELOW) {
     shadows.push(shadowBlock(x, z, 1.5, 1.5, FLOOR, TOP, 0));
   }
@@ -97,29 +109,44 @@ export function basementLight(wayDown = null) {
   function skyAt(x, y, z, normalY) {
     const up = 0.7 + 0.3 * normalY;
     if (x < 0) {
-      return [0.026 * up, 0.019 * up, 0.032 * up];
+      return [0.034 * up, 0.026 * up, 0.044 * up];
     }
-    return [0.009 * up, 0.0135 * up, 0.0145 * up];
+    return [0.017 * up, 0.031 * up, 0.035 * up];
   }
   return { lamps, shadows, skyAt };
 }
 
-// What throws shadow in the middle of the basement, and the round room beside it.
+// The walls and blocks that part the bays, as things that throw shadow.
+function wallShadows() {
+  const { x, width, north, south } = LONG_WALLS;
+  const shadows = [
+    shadowBlock(-x, (north + south) / 2, width, south - north, FLOOR, TOP, 0),
+    shadowBlock(x, (north + south) / 2, 0.5, south - north, FLOOR, TOP, 0),
+    // The thick block between D2 and D3, the corner by window 2 and the round end that D5 hangs on.
+    shadowBlock(-15.9, -1.85, 8.1, 3, FLOOR, TOP, 0),
+    shadowBlock(-17.5, 7.7, 5, 4.8, FLOOR, TOP, 0),
+    shadowBlock(-6, -14.7, 2.8, 5.2, FLOOR, TOP, 0),
+    // The round end in the north of the light half, and the wall of L5.
+    shadowBlock(8.02, -13.8, 2, 4.4, FLOOR, TOP, 0),
+    shadowBlock(18.6, -15, 3.5, 1.8, FLOOR, TOP, 0),
+  ];
+  for (const [blockX, blockZ, wide, deep] of FREE_BLOCKS) {
+    shadows.push(shadowBlock(blockX, blockZ, wide - 0.4, deep - 0.4, FLOOR, TOP, 0));
+  }
+  for (const [tip, z] of PIPE_RACKS) {
+    shadows.push(shadowBlock((tip + 1.6 + RACK_WALL) / 2, z, RACK_WALL - tip - 1.6, 0.5, FLOOR, TOP, 0));
+    shadows.push(shadowPost(tip + 0.9, z, 0.85, FLOOR, TOP));
+  }
+  return shadows;
+}
+
+// What throws shadow in the middle of the basement.
 function middleShadows(wayDown) {
   if (wayDown === null) {
-    return [
-      shadowPost(PILLAR[0], PILLAR[1], 1.2, FLOOR, TOP),
-      shadowPost(ROUND_ROOM[0], ROUND_ROOM[1], 1.5, FLOOR, TOP),
-      shadowBlock(0, -12, 1.2, 11, FLOOR, TOP, 0),
-      shadowBlock(0, 14.6, 1.2, 7, FLOOR, TOP, 0),
-    ];
+    return [shadowPost(PILLAR[0], PILLAR[1], 1.2, FLOOR, TOP)];
   }
   const blocks = wayDown.blocks.map(([x, z, width, depth]) => { return shadowBlock(x, z, width, depth, FLOOR, TOP, 0); });
-  return [
-    shadowPost(wayDown.pillar[0], wayDown.pillar[1], 1.2, FLOOR, TOP),
-    shadowPost(wayDown.roundRoom[0], wayDown.roundRoom[1], 1.5, FLOOR, TOP),
-    ...blocks,
-  ];
+  return [shadowPost(wayDown.pillar[0], wayDown.pillar[1], 1.2, FLOOR, TOP), ...blocks];
 }
 
 /* ---- The shell ---- */
@@ -153,10 +180,77 @@ function addShell(model, place, wayDown) {
   model.plate(corners, FLOOR);
   model.use({ map: "metal", colour: pick(isEast, "#6f7a7a", "#665a6d"), metres: 6 });
   model.plate(ceilingCorners(corners, side, wayDown), TOP, { holes, isDown: true });
-  // The outer wall with its ribbed moulding on top.
-  model.use({ map: "metal", colour: pick(isEast, "#7f8f8e", "#8b749a") });
-  model.sweep(path, [[0.12, FLOOR], [0.1, FLOOR + 0.3], [0, FLOOR + 0.34], [0, TOP]], { largest: 1.4 });
-  addCornice(model, path, pick(isEast, "#59605c", "#8d7f88"), false);
+  // Behind the rooms: a plain wall round it all.
+  model.use({ map: "plain", colour: "#1d1a20" });
+  model.sweep(path, [[0, FLOOR], [0, TOP]]);
+  addEdge(model, isEast, wayDown);
+  for (const block of FREE_BLOCKS) {
+    if (block[0] * side > 0) {
+      addWall(model, freeBlockPath(block), "#64546f", "#857a82", true);
+    }
+  }
+  for (const [x, z, turn] of DEAD_DOORS) {
+    if (x * side > 0 || (x === 0 && isEast)) {
+      addDeadDoor(model, x, z, turn, pick(isEast, "#7d8a88", "#7c6a86"));
+    }
+  }
+}
+
+// The walls round the rooms of one half.
+function addEdge(model, isEast, wayDown) {
+  let path = pick(isEast, LIGHT_WALLS, DARK_WALLS);
+  if (wayDown === null) {
+    // In the game the long walls reach further south, right up to the corner.
+    path = path.filter(([x, z]) => { return Math.abs(x) !== LONG_WALLS.x + LONG_WALLS.width / 2 || z !== 6; });
+  }
+  addWall(model, path, pick(isEast, "#7f8f8e", "#7d6c87"), pick(isEast, "#59605c", "#8d7f88"), false);
+}
+
+// A wall along a path with the room on its right: a foot, plain panels and a ribbed moulding.
+function addWall(model, path, colour, trim, isClosed) {
+  model.use({ map: "metal", colour });
+  model.sweep(path, [[0.12, FLOOR], [0.1, FLOOR + 0.3], [0, FLOOR + 0.34], [0, TOP]], { largest: 1.4, isClosed });
+  addCornice(model, path, trim, isClosed);
+}
+
+// White dashes along a wall, round its bends too, between two dark rails.
+function addDashBand(model, path, isClosed = false) {
+  model.use({ map: "metal", colour: "#2a222e" });
+  model.sweep(path, [[0.12, FLOOR + 0.02], [0.13, FLOOR + 0.18], [0.03, FLOOR + 0.18]], { isClosed, largest: 3 });
+  model.sweep(path, [[0.03, FLOOR + 2.64], [0.08, FLOOR + 2.64], [0.08, FLOOR + 2.76], [0.01, FLOOR + 2.76]], { isClosed, largest: 3 });
+  model.sweep(path, [[0.03, FLOOR + 1.38], [0.06, FLOOR + 1.39], [0.06, FLOOR + 1.44], [0.03, FLOOR + 1.45]], { isClosed, largest: 3 });
+  model.use({ map: "dashWall", colour: "#ffffff", glow: 0.95, metres: 2.46 });
+  model.sweep(path, [[0.11, 0], [0.035, 0.17], [0.035, 2.46]], { isClosed, largest: 1.6, y: FLOOR + 0.18 });
+  // Its glow, every three metres or so.
+  for (let index = 0; index < path.length - 1; index += 1) {
+    const [fromX, fromZ] = path[index];
+    const [toX, toZ] = path[index + 1];
+    const length = Math.hypot(toX - fromX, toZ - fromZ);
+    if (length > 1.2) {
+      const count = Math.max(1, Math.round(length / 3));
+      for (let part = 0; part < count; part += 1) {
+        const share = (part + 0.5) / count;
+        model.halo(fromX + (toX - fromX) * share - ((toZ - fromZ) / length) * 0.4, FLOOR + 1.4, fromZ + (toZ - fromZ) * share + ((toX - fromX) / length) * 0.4, 4.4, "#8c9cff", 0.06);
+      }
+    }
+  }
+}
+
+// A round door that never opens, with a lamp bar over it.
+function addDeadDoor(model, x, z, turn, colour) {
+  const aheadX = Math.sin(turn);
+  const aheadZ = Math.cos(turn);
+  model.at(x + aheadX * 0.04, FLOOR + 1.42, z + aheadZ * 0.04, turn);
+  model.use({ map: "metal", colour });
+  model.block(0, -1.42, -0.1, 3.3, 2.98, 0.2, { corner: 0.05, bevel: 0.06 });
+  model.use({ map: "metal", colour: "#8d8788" });
+  model.block(0, -1.34, 0.02, 2.72, 2.72, 0.16, { corner: 0.05, bevel: 0.05 });
+  model.use({ map: "sheet", colour: "#d8d0d2", glow: 0.1 });
+  model.decal("vault", 0, 0.02, 0.11, 2.62, 2.66, 0.6);
+  model.use({ map: "plain", colour: "#ffeef4", glow: 1.6 });
+  model.block(0, 1.62, 0.14, 0.9, 0.05, 0.06, { corner: 0.01 });
+  model.at(0, 0, 0);
+  model.halo(x + aheadX * 0.4, FLOOR + 3.05, z + aheadZ * 0.4, 1.8, "#ffdfe8", 0.12, { wide: 1.6 });
 }
 
 // A moulding under the ceiling: two steps and a row of ribs.
@@ -250,28 +344,11 @@ function addBoard(model, x, z, turn, size) {
   model.at(0, 0, 0);
 }
 
-function addDarkHalf(model, wayDown) {
-  // The rooms: the wall D3 hangs on, the one D5 hangs on, and one in the south west.
-  addRoomBlock(model, -20.95, -5.5, 2, 10, 0, [[1, 2.5]], "#6b557a");
-  addRoomBlock(model, -5.55, -14.4, 3.8, 6, 0, [[-1, 2.5], [0, 2.5]], "#6b557a");
-  addRoomBlock(model, -20.6, 8.6, 3, 3.6, 0.2, [[1, 2.5], [2, 2.5]], "#6b557a");
-  // A round room of dashes near the middle.
-  let roundRoom = ROUND_ROOM;
-  if (wayDown !== null) {
-    ({ roundRoom } = wayDown);
+function addDarkHalf(model) {
+  for (const path of DASH_BANDS) {
+    addDashBand(model, path);
   }
-  model.at(roundRoom[0], FLOOR, roundRoom[1]);
-  model.use({ map: "metal", colour: "#2a222e" });
-  model.lathe(0, 0, 0, [[1.6, 0], [1.6, 0.16], [1.5, 0.18]], { segments: 26 });
-  model.use({ map: "dashWall", colour: "#ffffff", glow: 0.95, metres: 2.62 });
-  model.lathe(0, 0, 0, [[1.5, 0.18], [1.5, 2.8]], { segments: 26, around: 4 });
-  model.use({ map: "metal", colour: "#93858e" });
-  model.lathe(0, 0, 0, [[1.52, 2.7], [1.66, 2.74], [1.66, 2.88], [1.8, 2.94], [1.86, 3.36], [2, 3.42], [2, 3.6]], { segments: 26 });
-  for (let index = 0; index < 22; index += 1) {
-    const angle = (index * Math.PI) / 11;
-    model.bar([Math.sin(angle) * 1.84, 2.98, Math.cos(angle) * 1.84], [Math.sin(angle) * 1.9, 3.36, Math.cos(angle) * 1.9], 0.1, 0.06);
-  }
-  model.at(0, 0, 0);
+  addDashBand(model, freeBlockPath(FREE_BLOCKS[0]), true);
   SERVERS_BELOW.forEach(([x, z], index) => {
     // The red wires face the side a keypad hangs on.
     const turn = [QUARTER, 0, QUARTER, 0, QUARTER][index];
@@ -290,19 +367,20 @@ function addDarkHalf(model, wayDown) {
   // Red cables under the ceiling.
   for (let line = 0; line < 5; line += 1) {
     const shift = line * 0.16;
-    addHose(model, [[-1.2, TOP - 0.16, 9 + shift], [-6 - shift, TOP - 0.14, 9 + shift], [-8 - shift, TOP - 0.16, 7 + shift], [-8.2 - shift, TOP - 0.14, 0], [-8 - shift, TOP - 0.16, -7]], 0.05, "#a3303a");
+    addHose(model, [[-7.85 - shift, TOP - 0.16, 9.2], [-7.85 - shift, TOP - 0.14, 2], [-7.85 - shift, TOP - 0.16, -3.6], [-7.2 - shift, TOP - 0.14, -6.4], [-6.4 - shift, TOP - 0.16, -8.4], [-6.4 - shift, TOP - 0.14, -11.2]], 0.05, "#a3303a");
   }
   // A lit line and joints along the floor.
   model.use({ map: "plain", colour: "#cbbfe6", glow: 0.5 });
-  model.block(-22, FLOOR, 12.6, 0.05, 0.03, 5.4);
+  model.block(-14.2, FLOOR, -5.6, 0.05, 0.03, 3.6);
   model.use({ map: "plain", colour: "#9b8fb8", glow: 0.16 });
-  model.block(-14.6, FLOOR, 2, 0.035, 0.012, 30);
+  model.block(-14.5, FLOOR, -11, 0.035, 0.012, 9.6);
+  model.block(-10.9, FLOOR, 1.4, 0.035, 0.012, 16);
 }
 
 /* ---- The light half ---- */
 
 function addPipe(model, pipe, index) {
-  const { points, radius } = pipe;
+  const { points, radius, run } = pipe;
   model.use({ map: "none", mode: "spark", colour: pick(index % 3 === 1, "#2f62d8", "#4486b4"), alpha: 0.1, glow: 0.8, metres: radius * 2.4 });
   model.tube(points, radius, { sides: 22, pieces: 22 });
   // Ribbed dark collars at both ends, and a dark pipe that carries on.
@@ -320,8 +398,8 @@ function addPipe(model, pipe, index) {
     }
     if (Math.abs(ahead[1]) < length * 0.5) {
       model.use({ map: "metal", colour: "#4e4b45", metres: 3 });
-      model.tube([along(0.5), along(5)], radius * 0.98, { sides: 20, isStraight: true });
-      for (const shift of [1.6, 3, 4.4]) {
+      model.tube([along(0.5), along(0.5 + run)], radius * 0.98, { sides: 20, isStraight: true });
+      for (let shift = 1.6; shift < run; shift += 1.6) {
         model.tube([along(shift), along(shift + 0.12)], radius * 1.06, { sides: 20, isStraight: true });
       }
     }
@@ -340,19 +418,50 @@ function addPipe(model, pipe, index) {
   model.at(0, 0, 0);
 }
 
-// A dark A-frame that holds a pipe up.
-function addFrame(model, x, z, turn, width, height) {
-  model.at(x, FLOOR, z, turn);
-  model.use({ map: "metal", colour: "#2c3030" });
-  for (const front of [-0.5, 0.5]) {
-    model.bar([-width / 2, 0, front], [-width * 0.12, height, front], 0.15, 0.2);
-    model.bar([width / 2, 0, front], [width * 0.12, height, front], 0.15, 0.2);
-    model.bar([-width * 0.16, height, front], [width * 0.16, height, front], 0.15, 0.2);
-    model.bar([-width * 0.34, height * 0.42, front], [width * 0.34, height * 0.42, front], 0.12, 0.14);
+// A rack that parts two bays: a fat pipe out of the outer wall that ends in a glass bend down to
+// the floor, another under it with a long piece of glass, and low trusses before that on each side.
+function addPipeRack(model, tip, z, index) {
+  const radius = 0.86;
+  const foot = tip + radius + 0.05;
+  const high = TOP - 1.08;
+  const start = foot + 2.1;
+  const truss = FLOOR + 1.62;
+  addPipe(model, { points: [[foot, FLOOR + 0.5, z], [foot, high - 1.1, z], [foot + 0.32, high - 0.34, z], [foot + 1.1, high, z], [foot + 1.75, high, z]], radius, run: RACK_WALL - foot - 2 }, index);
+  model.use({ map: "metal", colour: "#7b7a70", metres: 2.6 });
+  model.tube([[foot + 1.5, FLOOR + 0.86, z], [RACK_WALL, FLOOR + 0.86, z]], 0.58, { sides: 20, isStraight: true });
+  model.use({ map: "metal", colour: "#4e4b45" });
+  for (let x = foot + 1.5; x < RACK_WALL; x += 2.1) {
+    model.tube([[x, FLOOR + 0.86, z], [x + 0.16, FLOOR + 0.86, z]], 0.63, { sides: 20, isStraight: true });
   }
-  model.bar([-width * 0.12, height, -0.6], [-width * 0.12, height, 0.6], 0.14);
-  model.bar([width * 0.12, height, -0.6], [width * 0.12, height, 0.6], 0.14);
-  model.at(0, 0, 0);
+  // Lengths of glass full of sparks in both.
+  model.use({ map: "none", mode: "spark", colour: "#4486b4", alpha: 0.3, glow: 1, metres: 1.6 });
+  model.tube([[start + 0.4, FLOOR + 0.86, z], [(start + RACK_WALL) / 2 + 0.6, FLOOR + 0.86, z]], 0.61, { sides: 20, isStraight: true });
+  model.tube([[RACK_WALL - 2.6, high, z], [RACK_WALL - 1.2, high, z]], radius + 0.03, { sides: 22, isStraight: true });
+  // The dark between the pipes, so one doesn't look from bay to bay.
+  model.use({ map: "metal", colour: "#39403f" });
+  model.block((start + RACK_WALL) / 2, FLOOR, z, RACK_WALL - start, HEIGHT, 0.14, { corner: 0 });
+  const count = Math.max(2, Math.round((RACK_WALL - start) / 2.3));
+  const reach = (RACK_WALL - start) / count;
+  model.use({ map: "metal", colour: "#2c3130" });
+  for (const side of [-0.94, 0.94]) {
+    for (const y of [FLOOR + 0.1, truss]) {
+      model.bar([start - 0.3, y, z + side], [RACK_WALL, y, z + side], 0.18, 0.2);
+    }
+    for (let part = 0; part <= count; part += 1) {
+      model.bar([start + part * reach, FLOOR, z + side], [start + part * reach, truss, z + side], 0.13, 0.16);
+    }
+    for (let part = 0; part < count; part += 1) {
+      const isRising = part % 2 === 0;
+      model.bar([start + (part + Number(!isRising)) * reach, FLOOR + 0.1, z + side], [start + (part + Number(isRising)) * reach, truss, z + side], 0.14, 0.16);
+    }
+    // Its end leans in over the bend, and one post in the middle goes up to the ceiling.
+    model.bar([start - 0.3, truss, z + side], [start - 1, FLOOR + 0.1, z + side], 0.14, 0.18);
+    model.bar([(start + RACK_WALL) / 2, truss, z + side], [(start + RACK_WALL) / 2, TOP, z + side], 0.16, 0.2);
+  }
+  // The clamps that hold the upper pipe.
+  for (const x of [start + 0.5, RACK_WALL - 0.5]) {
+    model.block(x, high + 0.55, z, 0.34, TOP - high - 0.55, 1.7, { corner: 0.05, bevel: 0.04 });
+  }
 }
 
 // A machine on the wall: a ribbed box between two short glass tubes.
@@ -386,30 +495,25 @@ function addLightHalf(model, wayDown) {
     model.halo(x, FLOOR + 1.8, z, 6, "#8ad4ea", 0.14, { wide: 0.9 });
   }
   PIPES.forEach((pipe, index) => {
-    if (!isInMiddleRoom(wayDown, pipe.points[0][0], pipe.points[0][2])) {
-      addPipe(model, pipe, index);
-    }
+    addPipe(model, pipe, index);
   });
-  addFrame(model, 9.4, 13.6, 1.9, 2.2, 2.3);
-  addFrame(model, 18.6, 4.1, 0.8, 2.2, 2.3);
-  addFrame(model, 5.8, -7.4, 1.4, 2, 2.3);
-  addFrame(model, 11.6, -16.8, 1.5, 2.2, 2.3);
-  addFrame(model, 10.4, -0.5, 0.75, 2, 2.2);
-  addFrame(model, 15.6, 3.8, 0.66, 2, 2.3);
-  addMachine(model, 20.6, 1.4, -QUARTER);
-  addMachine(model, 8.4, -15.6, 0.2);
-  addMachine(model, 14.6, 16.2, Math.PI);
-  // Fat dark pipes along the outer wall.
-  model.use({ map: "metal", colour: "#4d4a43", metres: 3 });
-  model.tube([[21.4, -2.8, -15], [21.6, -2.8, -4], [21.5, -2.8, 6], [18.6, -2.8, 12.6], [12, -2.8, 17.6]], 0.36, { sides: 14, pieces: 26 });
-  model.tube([[21.7, -3.7, -15], [21.8, -3.7, -4], [21.7, -3.7, 6], [18.9, -3.7, 12.8], [12, -3.7, 18]], 0.24, { sides: 12, pieces: 26 });
-  // The wall L5 hangs on.
-  addRoomBlock(model, 18.6, -14.55, 3.6, 0.95, 0, [], "#75898a");
-  // Grates in the floor with a rail, and ribbed hoses.
-  for (const [x, z, width, depth] of [[13.4, 10.6, 6, 4], [14.4, -4, 5, 3], [11.4, 3.1, 7, 4], [3.2, 0.6, 2, 5]]) {
-    if (isInMiddleRoom(wayDown, x, z)) {
-      continue;
-    }
+  PIPE_RACKS.forEach(([tip, z], index) => {
+    addPipeRack(model, tip, z, index * 2);
+  });
+  for (const [x, z] of POSTS_BELOW) {
+    addPost(model, x, z, 0.42, "#59605c");
+  }
+  addMachine(model, 14.4, -15.5, 0);
+  addMachine(model, 12.6, 9.4, Math.PI);
+  // Dark pipes along the outer wall of each bay.
+  for (const [from, to] of [[-13.9, -8.9], [-6.7, -3.6], [-1.3, 2.4], [4.6, 5.6], [9, 9.8]]) {
+    model.use({ map: "metal", colour: "#6a675d", metres: 3 });
+    model.tube([[19.98, -2.95, from], [19.98, -2.95, to]], 0.26, { sides: 14, isStraight: true });
+    model.use({ map: "metal", colour: "#4d4a43", metres: 3 });
+    model.tube([[20.05, -3.65, from], [20.05, -3.65, to]], 0.18, { sides: 12, isStraight: true });
+  }
+  // Grates in the floor, and ribbed hoses.
+  for (const [x, z, width, depth] of [[12.6, 8.2, 4, 2], [14.2, -5.2, 4, 2], [12.8, 0.6, 5, 2], [12.4, -12.4, 3, 3], [5.6, -7.6, 2, 3]]) {
     model.use({ map: "metal", colour: "#5b625f" });
     model.at(x, FLOOR, z);
     model.block(0, 0, 0, width + 0.24, 0.035, depth + 0.24, { corner: 0.05 });
@@ -423,28 +527,22 @@ function addLightHalf(model, wayDown) {
     }
     model.at(0, 0, 0);
   }
-  model.use({ map: "metal", colour: "#2b2f2e" });
-  for (const x of [10.6, 13.4, 16.2]) {
-    model.bar([x, FLOOR, 12.8], [x, FLOOR + 1.05, 12.8], 0.09);
-  }
-  model.bar([10.6, FLOOR + 1.05, 12.8], [16.2, FLOOR + 1.05, 12.8], 0.09);
-  model.bar([10.6, FLOOR + 0.55, 12.8], [16.2, FLOOR + 0.55, 12.8], 0.05);
-  model.use({ map: "plain", colour: "#33383a" });
-  // A rail and a dark upright beam close to where you stand when you turn to the light side.
-  for (const [x, z] of [[10.3, 1.1], [11, 3.2]]) {
-    model.bar([x, FLOOR, z], [x, FLOOR + 1.05, z], 0.08);
-  }
-  model.bar([10.3, FLOOR + 1.05, 1.1], [11, FLOOR + 1.05, 3.2], 0.08);
-  model.bar([10.3, FLOOR + 0.6, 1.1], [11, FLOOR + 0.6, 3.2], 0.05);
-  model.use({ map: "metal", colour: "#1c1f1f" });
-  model.block(9.5, FLOOR, 5.75, 0.34, HEIGHT, 0.34, { corner: 0.04 });
   const low = FLOOR + 0.08;
-  addRibbedHose(model, [[5.8, low, 4.2], [7.4, low, 5], [8.8, low, 4], [10.2, low, 4.8], [11, low, 3.6], [13.2, low, 3.8]]);
-  addRibbedHose(model, [[6, low, 4.8], [7.2, low, 6], [9, low, 5.2], [10.4, low, 6.2], [12.6, low, 8.6]]);
-  addRibbedHose(model, [[15.8, low, -9.4], [14.8, low, -7.4], [12.6, low, -7.8], [11.4, low, -6.2], [8.4, low, -6.6]]);
+  addRibbedHose(model, [[8.2, low, 5.6], [9.2, low, 6.6], [10.4, low, 7.6], [11.6, low, 8], [13.6, low, 6.9], [15.2, low, 5.6]]);
+  addRibbedHose(model, [[7.6, low, -0.6], [8.6, low, 0.6], [8.2, low, 2], [9.4, low, 2.2], [11.6, low, 1.6], [13.4, low, 2], [16, low, 1]]);
+  addRibbedHose(model, [[19.6, low, -5.8], [16.6, low, -6.2], [14.6, low, -4.6], [12.4, low, -5.6], [10, low, -5.8], [7.6, low, -6.6]]);
+  addRibbedHose(model, [[13.2, low, -10.2], [12.6, low, -11.6], [13.6, low, -13], [12.8, low, -14.6], [14.4, low, -15.2]]);
   if (wayDown === null) {
-    addRibbedHose(model, [[1.8, low, 1], [3.2, low, 2.4], [2.6, low, 4.4], [4.4, low, 6.4], [3.6, low, 9.4]]);
+    addRibbedHose(model, [[1.8, low, 1], [3.2, low, 2.4], [2.6, low, 4.4], [4.4, low, 6.4], [3.6, low, 8.6]]);
   }
+}
+
+// A plain round post from the floor to the ceiling.
+function addPost(model, x, z, radius, colour) {
+  model.at(x, FLOOR, z);
+  model.use({ map: "metal", colour });
+  model.lathe(0, 0, 0, [[radius + 0.1, 0], [radius + 0.1, 0.16], [radius, 0.2], [radius, HEIGHT - 0.5], [radius + 0.08, HEIGHT - 0.46], [radius + 0.12, HEIGHT]], { segments: 22 });
+  model.at(0, 0, 0);
 }
 
 export function addRibbedHose(model, points, colour = "#8a877c") {
@@ -455,6 +553,66 @@ export function addRibbedHose(model, points, colour = "#8a877c") {
 }
 
 /* ---- The middle: walls, ceiling vents and the pillar ---- */
+
+// The long walls on both sides of the middle: west dashes on both faces, east the pipes.
+export function addLongWalls(model, north, south) {
+  const { x, width } = LONG_WALLS;
+  addRoomBlock(model, -x, (north + south) / 2, width, south - north, 0, [[1, 2.6], [-1, 2.6]], "#6b557a");
+  addPipeSide(model, x, north, south);
+}
+
+// The lattice in the east: dark beams on both sides of two fat pipes.
+function addPipeSide(model, x, north, south) {
+  // The dark between them, to be seen from both sides.
+  model.use({ map: "metal", colour: "#4a3b38" });
+  model.quad([x, FLOOR, south], [x, FLOOR, north], [x, TOP, north], [x, TOP, south], { largest: 0.9 });
+  model.quad([x, FLOOR, north], [x, FLOOR, south], [x, TOP, south], [x, TOP, north], { largest: 0.9 });
+  const windows = [[-2.1, -0.9], [2, 3.2]];
+  [FLOOR + 0.98, FLOOR + 2.14].forEach((y, index) => {
+    model.use({ map: "metal", colour: "#a56a52", metres: 2.6 });
+    model.tube([[x, y, north + 0.05], [x, y, south]], 0.47, { sides: 26, isStraight: true });
+    for (const z of [-3.6, -0.6, 0.9, 3.4, 5.4]) {
+      model.use({ map: "metal", colour: "#7c4c3c" });
+      model.tube([[x, y, z], [x, y, z + 0.18]], 0.51, { sides: 26, isStraight: true });
+    }
+    // A length of glass full of sparks in each.
+    const [from, to] = windows[index];
+    model.use({ map: "none", mode: "spark", colour: "#4486b4", alpha: 0.32, glow: 1, metres: 1.4 });
+    model.tube([[x, y, from], [x, y, to]], 0.5, { sides: 22, isStraight: true });
+  });
+  for (const side of [-1, 1]) {
+    const front = x + side * 0.62;
+    model.use({ map: "metal", colour: "#2a2526" });
+    for (const y of [FLOOR + 0.14, FLOOR + 1.56, TOP - 0.62]) {
+      model.bar([front, y, north], [front, y, south], 0.14, 0.18);
+    }
+    const count = Math.round((south - north) / 2.2);
+    const reach = (south - north) / count;
+    for (let part = 0; part <= count; part += 1) {
+      model.bar([front, FLOOR, north + part * reach], [front, TOP, north + part * reach], 0.14, 0.18);
+    }
+    for (let part = 0; part < count; part += 1) {
+      const start = north + part * reach;
+      const isRising = part % 2 === 0;
+      const lowZ = start + reach * Number(!isRising);
+      const highZ = start + reach * Number(isRising);
+      model.bar([front, FLOOR + 0.14, lowZ], [front, FLOOR + 1.56, highZ], 0.1, 0.13);
+      model.bar([front, FLOOR + 1.56, highZ], [front, TOP - 0.62, lowZ], 0.1, 0.13);
+    }
+  }
+  model.use({ map: "metal", colour: "#5d5650" });
+  model.block(x, TOP - 0.55, (north + south) / 2, 1.4, 0.55, south - north, { corner: 0.04, bevel: 0.03 });
+}
+
+// The oblong wall behind the pillar and the three round columns behind that.
+export function addNorthEnd(model) {
+  const path = freeBlockPath(FREE_BLOCKS[1]);
+  addWall(model, path, "#5f5562", "#7f7674", true);
+  addDashBand(model, path.filter(([x]) => { return x < -4.95; }));
+  for (const [x, z] of NORTH_COLUMNS) {
+    addPost(model, x, z, 0.6, "#6d6470");
+  }
+}
 
 // A ceiling vent like stacked plates, 2.6 m wide.
 function addVent(model, x, z) {
@@ -540,38 +698,31 @@ export const BASEMENT_PARTS = {
       addBooth(model, wayDown.terminal, SLOTS.terminal);
       return;
     }
-    // The wall between the halves, open in the middle.
-    addRoomBlock(model, 0, -12, 1.2, 11, 0, [], "#5f5562");
-    addRoomBlock(model, 0, 14.6, 1.2, 7, 0, [], "#5f5562");
+    addLongWalls(model, LONG_WALLS.north, LONG_WALLS.south);
+    addNorthEnd(model);
+    // The wall with the way out, behind whoever looks at the terminal.
+    addWall(model, [[6, SOUTH_BELOW], [-6, SOUTH_BELOW]], "#7a6878", "#7f7674", false);
+    addDeadDoor(model, 0, SOUTH_BELOW, Math.PI, "#7a6878");
     addPillar(model, PILLAR);
     addBooth(model, TERMINALS[0], SLOTS.terminal);
   },
   dark(model, wayDown = null) {
     addShell(model, 1, wayDown);
-    addDarkHalf(model, wayDown);
-    addHalfOf(model, 1, wayDown);
+    addDarkHalf(model);
+    addHalfOf(model, 1);
   },
   light(model, wayDown = null) {
     addShell(model, 2, wayDown);
     addLightHalf(model, wayDown);
-    addHalfOf(model, 2, wayDown);
+    addHalfOf(model, 2);
   },
 };
 
-// Whether something of the game's stands where Explore has its own middle room.
-function isInMiddleRoom(wayDown, x, z) {
-  if (wayDown === null) {
-    return false;
-  }
-  const { half, north, south } = wayDown.middleRoom;
-  return Math.abs(x) < half && z > north && z < south;
-}
-
 // What both halves have: ceiling vents, keypads, windows seen from below and flames.
-function addHalfOf(model, place, wayDown) {
+function addHalfOf(model, place) {
   const side = pick(place === 1, -1, 1);
   for (const [x, z] of VENTS) {
-    if (x * side > 0 && !isInMiddleRoom(wayDown, x, z)) {
+    if (x * side > 0) {
       addVent(model, x, z);
     }
   }
@@ -598,7 +749,7 @@ function addHalfOf(model, place, wayDown) {
     model.sweep(wellMouth(place, index, 0), [[0.02, TOP], [-0.14, TOP - 0.08], [-0.3, TOP - 0.06], [-0.34, TOP]], { isClosed: true });
   });
   // Flames out of the floor grates too.
-  for (const [x, z] of [[13.4, 10.6], [11.6, 9.4], [15.4, 11.4], [14.4, -4], [4.4, 1.6], [4.4, -0.8], [-10, 1.4], [-15, 9], [-8.6, -8.4], [-14.8, -5.6], [-9.4, 12]]) {
+  for (const [x, z] of [[12.6, 8.2], [9, 5], [15.8, 5.8], [14.2, -5.2], [4.4, 1.6], [4.4, -0.8], [-10, 1.4], [-13.6, 8.4], [-8.6, -8.4], [-14.8, -5.6], [-9.4, 8.8]]) {
     if (x * side > 0) {
       model.halo(x, FLOOR + 1, z, 2.4, "#ffffff", 1, { mode: "fire", wide: 0.9 });
     }

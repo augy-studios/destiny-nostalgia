@@ -99,19 +99,21 @@ const WINDOW_VIEWS = {
     throughGlass(2, 0, [11, 6.7], [11.62, 6.4], [11.6, 6.4], 92),
     throughGlass(2, 1, [16.7, 0.9], [17.32, 0.6], [17.2, 0.6], 80),
     throughGlass(2, 2, [11.1, -3.7], [10.48, -3.4], [10.6, -3.4], 80),
-    throughGlass(2, 3, [16.15, -9.94], [17.1, -12.2], [16.6, -11.7], 100),
+    throughGlass(2, 3, [16.5, -9.94], [17.6, -12.2], [17.2, -11.8], 100),
   ],
 };
 
 // The stops below: what each looks at and which keypads it shows. Dark ones first.
 const STOPS = [
-  { side: 1, panels: [3, 4], view: lookFrom([-12.4, -3.8, -16.6], [-9, -4.3, -12.4], 78) },
-  { side: 1, panels: [2], view: lookFrom([-13.7, -3.8, -4.4], [-19.8, -4.2, -5.6], 66) },
-  { side: 1, panels: [1], view: lookFrom([-21.4, -3.8, 3.4], [-17.4, -4.25, 1.2], 72) },
-  { side: 1, panels: [0], view: lookFrom([-10.6, -3.8, 11.6], [-12.7, -4.2, 6.2], 70) },
-  { side: 2, panels: [5, 6], view: lookFrom([7.4, -3.8, 3.2], [13.6, -4.1, 4.7], 78) },
-  { side: 2, panels: [7], view: lookFrom([14.8, -3.8, -2.4], [10.8, -4.25, -3.4], 70) },
-  { side: 2, panels: [8, 9], view: lookFrom([15.6, -3.8, -6], [16.6, -4.2, -12.4], 68) },
+  { side: 1, panels: [3, 4], view: lookFrom([-13.4, -3.8, -15], [-9, -4.3, -12], 78) },
+  { side: 1, panels: [2], view: lookFrom([-13.7, -3.8, -4.7], [-19.8, -4.2, -5.6], 66) },
+  { side: 1, panels: [1], view: lookFrom([-19.2, -3.8, 3.9], [-17.4, -4.25, 1.2], 72) },
+  { side: 1, panels: [0], view: lookFrom([-10.7, -3.8, 9.2], [-12.7, -4.2, 6.2], 70) },
+  { side: 2, panels: [5], view: lookFrom([8.4, -3.8, 7], [11.6, -4.2, 6.4], 70) },
+  { side: 2, panels: [6], view: lookFrom([14, -3.8, 0.9], [17.3, -4.2, 0.6], 70) },
+  { side: 2, panels: [7], view: lookFrom([14.2, -3.8, -4.6], [10.8, -4.25, -3.5], 70) },
+  { side: 2, panels: [8], view: lookFrom([18.7, -3.8, -9.7], [16.4, -4.25, -10.9], 70) },
+  { side: 2, panels: [9], view: lookFrom([18, -3.8, -10], [18.8, -4.2, -13.9], 66) },
 ];
 
 /* ---- The room ---- */
@@ -926,7 +928,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     const isLookingDown = !isBelow && ownLook === null && view.room !== null && view.room.window !== null && camera.rotation.x < STEEP_LOOK;
     shared.isBelow.value = pick(isBelow, 1, 0);
     if (isBelow) {
-      shared.fogLight.value.set(0.052, 0.082, 0.088);
+      shared.fogLight.value.set(0.056, 0.112, 0.122);
       shared.fogDark.value.set(0.085, 0.062, 0.115);
       shared.fogAmount.value.set(0.044, 0.036);
     } else if (isLookingDown) {

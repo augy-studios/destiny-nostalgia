@@ -4,7 +4,10 @@
 // The buttons under it do the same things and carry the names, so a screen reader skips the map.
 
 import { FUSE_NAMES, PANEL_NAMES } from "../games/crypt-security.js";
-import { COLUMNS, DARK_DECKS, DOOR_BLOCK, FUSES, outlinePoints, PANELS, RED_PANELS, SERVERS_BELOW, SERVITOR_SPOTS, SUNKEN_EDGE, TERMINALS, VANDAL_SPOTS, WALL_LINE } from "./crypt-security-scene-plan.js";
+import {
+  COLUMNS, DARK_DECKS, DARK_WALLS, DOOR_BLOCK, FREE_BLOCKS, freeBlockPath, FUSES, LIGHT_WALLS, LONG_WALLS, outlinePoints, PANELS, PIPE_RACKS, RACK_WALL, RED_PANELS, SERVERS_BELOW,
+  SERVITOR_SPOTS, SUNKEN_EDGE, TERMINALS, VANDAL_SPOTS, WALL_LINE,
+} from "./crypt-security-scene-plan.js";
 
 // The two augments as little signs: a figure with a cog round its head, and a face over a cone.
 export const AUGMENT_ART = {
@@ -61,7 +64,19 @@ function upstairsHtml() {
 
 // The basement, with its keypads and the six lights over the terminal.
 function basementHtml() {
-  let html = `<g data-floor="down"><polygon class="cs-map-below" points="${cornersText(outlinePoints(3, 16))}"/>`;
+  // Without the corners beside the long walls, so the south wall is one straight line.
+  const rooms = [...DARK_WALLS, ...LIGHT_WALLS].filter(([x, z]) => { return Math.abs(x) > 8 || z < 0; });
+  let html = `<g data-floor="down"><polygon class="cs-map-below" points="${cornersText(rooms)}"/>`;
+  for (const block of FREE_BLOCKS) {
+    html += `<polygon class="cs-map-block" points="${cornersText(freeBlockPath(block))}"/>`;
+  }
+  const { x: longX, width, north, south } = LONG_WALLS;
+  for (const side of [-1, 1]) {
+    html += `<rect class="cs-map-block" x="${side * longX - width / 2}" y="${north}" width="${width}" height="${south - north}"/>`;
+  }
+  for (const [tip, z] of PIPE_RACKS) {
+    html += `<rect class="cs-map-block" x="${tip}" y="${z - 0.9}" width="${RACK_WALL - tip}" height="1.8" rx="0.9"/>`;
+  }
   for (const [x, z] of SERVERS_BELOW) {
     html += `<rect class="cs-map-block" x="${x - 0.75}" y="${z - 0.75}" width="1.5" height="1.5"/>`;
   }

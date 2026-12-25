@@ -22,8 +22,8 @@ export const COLUMNS = {
 export const WINDOW_REACH = 1.8;
 
 // The keypads below, D1 to D5 and L1 to L5: x, z and the way each one faces (radians, 0 is south,
-// a quarter turn is east). Each hangs flat on its column or wall. L4 sits a metre south of its spot on the map, so that it and L5 can both
-// be seen through their window.
+// a quarter turn is east). Each hangs flat on its column or wall. L4 sits south east on its column
+// and not west as on the map, so that it and L5 can both be seen through their window.
 const QUARTER = Math.PI / 2;
 export const PANELS = [
   { x: -12.6, z: 6.3, turn: 0 },
@@ -34,8 +34,8 @@ export const PANELS = [
   { x: 11.62, z: 6.4, turn: -QUARTER },
   { x: 17.32, z: 0.6, turn: -QUARTER },
   { x: 10.48, z: -3.4, turn: QUARTER },
-  { x: 15.6, z: -10.48, turn: -0.2 },
-  { x: 18.6, z: -13.9, turn: 0 },
+  { x: 16.43, z: -10.75, turn: 0.7 },
+  { x: 19, z: -13.9, turn: 0 },
 ];
 export const PANEL_HEIGHT = BASEMENT_FLOOR + 1.3;
 
@@ -68,13 +68,12 @@ export const WAY_DOWN = {
   skirtingEnd: 14.15,
   // The terminal stands before the pillar, facing the door from the stairs.
   pillar: [0, -2.5],
-  terminal: { x: 0, y: BASEMENT_FLOOR, z: 0.2, turn: 0 },
-  roundRoom: [-9.7, -0.6],
+  terminal: { x: 0, y: BASEMENT_FLOOR, z: 0.8, turn: 0 },
   // The middle room that Explore builds (js/explore/rooms/crypt-security-middle.js): half its
-  // width, z from and to. What the game has there is left out.
+  // width, z from and to. The game's own is longer (LONG_WALLS).
   middleRoom: { half: 7.1, north: -4.4, south: 6.6 },
   // More that throws shadow there: x, z, width and depth.
-  blocks: [[-6.4, 1.1, 1.4, 11], [6.4, 1.1, 0.5, 11], [0, 13, 5.9, 12.8], [0, -9.4, 6.8, 1.7], [-4.3, 6.4, 5.6, 0.4], [4.3, 6.4, 5.6, 0.4]],
+  blocks: [[0, 13, 5.9, 12.8], [-4.3, 6.4, 5.6, 0.4], [4.3, 6.4, 5.6, 0.4]],
   lamps: [
     { at: [0, -2.75, 5.3], colour: [2, 1.6, 1.75], reach: 2.6 },
     { at: [-2.6, -2.5, 2.6], colour: [1.5, 0.52, 0.46], reach: 4 },
@@ -95,6 +94,80 @@ export function openingCorners(side, { half, north, south }) {
 // The middle wall as a line of [x, z] places, and the two doorways in it.
 export const WALL_LINE = [[-1.6, -22.4], [-1.6, -7.4], [0, -3.1], [0, 15.7]];
 export const DOORWAYS = [[-1.6, -12.1], [0, 12]];
+
+// The walls of the basement, after a map of it that players drew. A rounded path: each corner is
+// x, z and how wide it bends, and the room lies to the right of the way walked.
+function roundedPath(corners) {
+  const path = [];
+  corners.forEach(([x, z, bend = 0], index) => {
+    if (bend === 0) {
+      path.push([x, z]);
+      return;
+    }
+    const before = corners[index - 1];
+    const after = corners[index + 1];
+    const into = [Math.sign(x - before[0]), Math.sign(z - before[1])];
+    const onward = [Math.sign(after[0] - x), Math.sign(after[1] - z)];
+    const count = Math.max(2, Math.ceil((bend * Math.PI) / 2 / 0.58));
+    for (let step = 0; step <= count; step += 1) {
+      const angle = (step / count) * (Math.PI / 2);
+      const back = bend * (1 - Math.sin(angle));
+      const ahead = bend * (1 - Math.cos(angle));
+      path.push([x - into[0] * back + onward[0] * ahead, z - into[1] * back + onward[1] * ahead]);
+    }
+  });
+  return path;
+}
+
+// The long walls between the middle and both halves: x of their middle, width, z from and to in the game.
+export const LONG_WALLS = { x: 6.4, width: 1.4, north: -4.4, south: 9.2 };
+// The south wall of both halves, and the north wall with the dead door in the middle.
+export const SOUTH_BELOW = 9.9;
+export const NORTH_BELOW = -17.9;
+// West: past the bay under window 1, the narrower one under window 2, the thick block between D2
+// and D3, the long room with D3 and D4, the round end that D5 hangs on, and the stepped north end.
+export const DARK_WALLS = roundedPath([
+  [-7.1, 6], [-7.1, SOUTH_BELOW, 1], [-15, SOUTH_BELOW, 1], [-15, 5.3, 1.3], [-19.95, 5.3, 1], [-19.95, -0.3, 1], [-11.85, -0.3, 1.3], [-11.85, -3.4, 1.3],
+  [-19.95, -3.4, 1], [-19.95, -16, 1.1], [-7.45, -16, 0.9], [-7.45, -12, 1.45], [-4.55, -12, 1.45], [-4.55, -16], [-3.45, -16], [-3.45, -16.9], [-1.75, -16.9],
+  [-1.75, NORTH_BELOW], [0, NORTH_BELOW],
+]);
+// East: the stepped north end, the round end beside the room with L4 and L5, and the outer wall.
+export const LIGHT_WALLS = roundedPath([
+  [0, NORTH_BELOW], [1.75, NORTH_BELOW], [1.75, -16.9], [3.55, -16.9], [3.55, -16], [5.1, -16], [5.1, -13.4], [6.95, -13.4], [6.95, -11.5, 1.05],
+  [9.1, -11.5, 1.05], [9.1, -16], [16.75, -16], [16.75, -14.05, 0.9], [20.3, -14.05], [20.3, SOUTH_BELOW], [7.1, SOUTH_BELOW], [7.1, 6],
+]);
+// The three racks of fat pipes that come out of the outer wall in the east and part its bays:
+// x of the tip, and z of the middle.
+export const PIPE_RACKS = [[10.95, -7.8], [14.8, -2.45], [10.15, 3.5]];
+export const RACK_WALL = 20.3;
+// Blocks that stand free with round ends: x, z, width and depth. The first has dashes all round.
+export const FREE_BLOCKS = [[-16.27, -9.9, 3.05, 6.4], [0, -9.3, 11.7, 1.7]];
+// Thin round posts: x, z.
+export const POSTS_BELOW = [[11.7, -1.6], [15.45, 1.95]];
+export const NORTH_COLUMNS = [[-1.75, -11.1], [0, -11.1], [1.75, -11.1]];
+// Doors that never open: x, z and the way each one faces.
+export const DEAD_DOORS = [[0, NORTH_BELOW, 0], [20.3, 7.3, -QUARTER]];
+
+// The outline of a free block, walked with the room on the right.
+export function freeBlockPath([x, z, width, depth]) {
+  const bend = Math.min(width, depth) / 2;
+  const path = [];
+  const count = Math.ceil((bend * Math.PI) / 2 / 0.58);
+  for (const [signX, signZ, from] of [[1, -1, 0], [-1, -1, -1], [-1, 1, -2], [1, 1, -3]]) {
+    for (let step = 0; step <= count; step += 1) {
+      const angle = (from - step / count) * QUARTER;
+      const place = [x + signX * (width / 2 - bend) + Math.cos(angle) * bend, z + signZ * (depth / 2 - bend) + Math.sin(angle) * bend];
+      const last = path[path.length - 1];
+      if (last === undefined || Math.hypot(last[0] - place[0], last[1] - place[1]) > 0.05) {
+        path.push(place);
+      }
+    }
+  }
+  if (Math.hypot(path[0][0] - path[path.length - 1][0], path[0][1] - path[path.length - 1][1]) < 0.05) {
+    path.pop();
+  }
+  return path;
+}
 
 // Where the Hacker Vandal and the Sentinel Servitor turn up, by room.
 export const VANDAL_SPOTS = { 1: [-15.2, 0.62, 8.3], 2: [7.3, 0, -7.6] };
@@ -192,9 +265,10 @@ export const DOME_RING = 8;
 
 // How the shaft under each window opens out below: [shift in x, shift in z, reach in x, reach in z].
 // In the raid they spread into wide ovals lined with dashes, so you see far along the basement.
+// All of them end short of the walls below.
 export const WELLS = {
-  1: [[-0.6, 0, 2.7, 2.4], [0, 0, 3, 3], [-2.4, -0.2, 4.2, 2.5], [0.2, 0, 3, 3]],
-  2: [[0, 0, 1.9, 1.9], [0, 0, 2.2, 2.2], [0, 0, 2.2, 2.2], [0.5, -0.4, 2.7, 2.7]],
+  1: [[-0.5, 0, 2.7, 2.2], [0, -0.35, 2.7, 2.35], [-2.4, -0.3, 4.2, 2.05], [0.1, 0, 2.8, 2.8]],
+  2: [[0, 0, 1.9, 1.9], [0, 0, 1.95, 1.95], [0, 0, 2.05, 2.05], [0.4, -0.4, 2.7, 2.6]],
 };
 
 // The pale flange round a shaft's oval mouth: how wide it is, and how far above the ceiling it lies.

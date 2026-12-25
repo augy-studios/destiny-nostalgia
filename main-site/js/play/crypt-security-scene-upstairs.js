@@ -273,8 +273,8 @@ function addDome(model) {
   const random = makeRandom(77);
   const step = (Math.PI * 2) / RIBS;
   const reaches = [];
-  for (let index = 0; index <= RIBS * 2; index += 1) {
-    reaches.push(reachAt((index * step) / 2));
+  for (let index = 0; index <= RIBS * 4; index += 1) {
+    reaches.push(reachAt((index * step) / 4));
   }
   for (let index = 0; index < RIBS; index += 1) {
     const from = index * step;
@@ -286,8 +286,8 @@ function addDome(model) {
       model.use(settings);
       model.net(6, 4, (row, column) => {
         const angle = from + (step * column) / 4;
-        const reach = reaches[index * 2] * (1 - column / 4) + reaches[index * 2 + 2] * (column / 4);
-        const point = domeAt(angle, row / 6, inset, reach);
+        // The foot follows the edge of the hall, so it meets the ledge in the corners too.
+        const point = domeAt(angle, row / 6, inset, reaches[index * 4 + column]);
         return { point, normal: [-Math.cos(angle) * 0.7, -0.7, -Math.sin(angle) * 0.7], uv: uvAt(angle, row / 6) };
       }, false);
     }
@@ -316,16 +316,16 @@ function addDome(model) {
       });
       // Small windows high in the hull, bright over the light room and dark elsewhere.
       if (index % 2 === 0 || index === 17) {
-        addHullWindow(model, middle, pick(isEast, 0.34, 0.2) + random() * 0.12, (reaches[index * 2] + reaches[index * 2 + 2]) / 2, isEast);
+        addHullWindow(model, middle, pick(isEast, 0.34, 0.2) + random() * 0.12, reaches[index * 4 + 2], isEast);
       }
     }
     // Ladder beams only between glass; the hull has thin joints.
     if (from > GLASS_FROM - 0.2 && from < GLASS_TO + 0.2) {
-      addRib(model, from, reaches[index * 2], isEast);
+      addRib(model, from, reaches[index * 4], isEast);
     } else if (isEast || index % 2 === 0) {
       model.use({ map: "plain", colour: "#2b2628" });
       for (let part = 0; part < 5; part += 1) {
-        model.bar(domeAt(from, part / 5, 0.02, reaches[index * 2]), domeAt(from, (part + 1) / 5, 0.02, reaches[index * 2]), 0.05, 0.06);
+        model.bar(domeAt(from, part / 5, 0.02, reaches[index * 4]), domeAt(from, (part + 1) / 5, 0.02, reaches[index * 4]), 0.05, 0.06);
       }
     }
   }

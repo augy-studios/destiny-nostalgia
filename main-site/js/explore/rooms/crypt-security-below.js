@@ -8,7 +8,10 @@ import { addMiddleRoom } from "./crypt-security-middle.js";
 const FLOOR = BASEMENT_FLOOR;
 const QUARTER = Math.PI / 2;
 // The walls of dashes: x, z, the way each faces, and how wide it is.
-const DASH_WALLS = [[-19.9, -5.5, QUARTER, 8.4], [-7.5, -14.4, -QUARTER, 4.4], [-7.16, 1.1, -QUARTER, 9.4], [-5.64, 1.1, QUARTER, 9.4]];
+const DASH_WALLS = [
+  [-19.9, -9.6, QUARTER, 9.8], [-14.72, -9.9, QUARTER, 3], [-17.82, -9.9, -QUARTER, 3], [-7.16, 1.1, -QUARTER, 9.4], [-5.64, 1.1, QUARTER, 9.4],
+  [-16, -3.45, 2 * QUARTER, 5.2], [-16, -0.25, 0, 5.2], [-19.9, 2.5, QUARTER, 3.2], [-15.4, -15.95, 0, 6],
+];
 
 // Small red lights in loose columns on both plain sides of each server.
 function addServerLights(model) {
