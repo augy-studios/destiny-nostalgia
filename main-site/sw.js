@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v176";
+const VERSION = "destinycorridors-v177";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -617,6 +617,7 @@ const PRECACHE = [
   "/js/explore/flight.js",
   "/js/explore/follow.js",
   "/js/explore/hearing.js",
+  "/js/explore/jukebox.js",
   "/js/explore/limits.js",
   "/js/explore/live-key.js",
   "/js/explore/live-map.js",
@@ -970,6 +971,20 @@ const PRECACHE = [
   "/js/explore/rooms/the-vault-rooms.js",
   "/js/explore/rooms/the-vault-walls.js",
   "/js/explore/rooms/the-vault.js",
+  "/js/explore/rooms/tower-one-far.js",
+  "/js/explore/rooms/tower-one-hall.js",
+  "/js/explore/rooms/tower-one-hangar.js",
+  "/js/explore/rooms/tower-one-lounge.js",
+  "/js/explore/rooms/tower-one-north.js",
+  "/js/explore/rooms/tower-one-paint.js",
+  "/js/explore/rooms/tower-one-parts.js",
+  "/js/explore/rooms/tower-one-plan.js",
+  "/js/explore/rooms/tower-one-plaza.js",
+  "/js/explore/rooms/tower-one-shades.js",
+  "/js/explore/rooms/tower-one-shell.js",
+  "/js/explore/rooms/tower-one-spires.js",
+  "/js/explore/rooms/tower-one-trees.js",
+  "/js/explore/rooms/tower-one.js",
   "/js/explore/rooms/upended-air.js",
   "/js/explore/rooms/upended-arena.js",
   "/js/explore/rooms/upended-block.js",
@@ -1155,6 +1170,7 @@ const PRECACHE = [
   "/images/explore/the-first-spire.webp",
   "/images/explore/the-landing.webp",
   "/images/explore/throne-world.webp",
+  "/images/explore/tower-one.webp",
   "/images/explore/valley-eternity.webp",
   "/images/explore/well-of-infinitude.webp",
   "/images/games/explore.webp",

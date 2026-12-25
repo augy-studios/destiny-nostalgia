@@ -1,7 +1,8 @@
 // Everything a player hears while exploring, except their own music choices: the
 // place's own music (the uploaded soundtrack, by the same rules as Fishing),
 // and at a pond the water, the rain and the thunder. The rooms have music only,
-// but where it snows outside (room-weather.js) the wind is heard too.
+// but where it snows outside (room-weather.js) the wind is heard too, and a map
+// with a jukebox plays its song near it (jukebox.js).
 //
 // The water and the rain get softer and duller the further the orb is from them,
 // and every waterfall is heard where it lands: hearing.js works that out, and
@@ -19,6 +20,7 @@ import { placeSlug } from "../games/soundtrack-places.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { createFallSounds } from "./fall-sounds.js";
 import { createWaterMap, hearFalls, hearPond } from "./hearing.js";
+import { createJukebox } from "./jukebox.js";
 import { createRoomWeather, hasRoomWeather, hearWind } from "./room-weather.js";
 import { fallsOf } from "./water-places.js";
 import { createWindSounds } from "./wind-sounds.js";
@@ -45,6 +47,7 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
   const falls = createFallSounds(sounds.getMixer);
   const wind = createWindSounds(sounds.getMixer);
   const music = createFishingMusic(settings);
+  const jukebox = createJukebox(settings, music.makeRoom);
   let map = null;
   let hasSteppedIn = false;
   let isHidden = document.hidden;
@@ -66,6 +69,7 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
 
   function unlock() {
     music.unlock();
+    jukebox.unlock();
     if (isAtPond() || isInWind()) {
       sounds.unlock();
     }
@@ -170,8 +174,17 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
     listen();
   }
 
+  // Plays the jukebox as it is heard from where the orb is now.
+  function hearJukebox() {
+    const world = getWorld();
+    if (hasSteppedIn && world !== null && world.flight !== undefined) {
+      jukebox.listen(world.flight.eye);
+    }
+  }
+
   // Makes everything sound as it does from where the orb is now.
   function listen() {
+    hearJukebox();
     if (isInWind() && weather !== null) {
       hearOutside();
       return;
@@ -211,6 +224,7 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
       map = newMap;
       hasSteppedIn = false;
       music.playPlace(placeSlug(map.musicPlace));
+      jukebox.enter(map);
       if (map.kind === "pond") {
         sharedClock.check();
         startWeather();
@@ -248,6 +262,7 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
       falls.stop();
       wind.stop();
       sounds.stopAmbience();
+      jukebox.leave();
       music.rest();
       waterMap = null;
       map = null;
@@ -290,6 +305,7 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
       sounds.setEnabled(newSettings.game_sound === true);
       sounds.setVolume(newSettings.game_volume);
       music.update(newSettings);
+      jukebox.update(newSettings);
       if (map !== null && map.kind === "pond") {
         matchQuality();
       }
@@ -309,6 +325,7 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
       falls.stop();
       wind.stop();
       sounds.dispose();
+      jukebox.dispose();
       music.dispose();
     },
   };

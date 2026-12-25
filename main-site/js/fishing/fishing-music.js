@@ -32,9 +32,9 @@ function musicPlaceOf(pond) {
   return placeSlug(pond.shortName);
 }
 
-// Makes a new audio context, or returns null when the browser has none. In Firefox
-// the music keeps out of Web Audio, where the pond's sounds could silence it.
-function createBrowserContext() {
+// Makes a new audio context for music, or returns null when the browser has none.
+// In Firefox music keeps out of Web Audio, where a pond's sounds could silence it.
+export function createMusicContext() {
   if (mixesPageAudio()) {
     return createPlainContext();
   }
@@ -63,10 +63,12 @@ function fadeTo(context, gain, level, seconds) {
 //   playPlace(slug)    the same for any place, by its slug (Explore's maps)
 //   rest()             the player left the pond: fades out and waits
 //   unlock()           call inside a press, so the browser lets it play
+//   makeRoom(share)    something else plays, this loud (0 to 1): the louder it
+//                      is, the softer the music
 //   update(settings)   the settings changed
 //   dispose()          fades out and lets go of everything
 export function createFishingMusic(settings, testParts) {
-  let createContext = createBrowserContext;
+  let createContext = createMusicContext;
   let createMusic = createOrbitMusic;
   if (testParts !== undefined && testParts !== null) {
     createContext = testParts.createContext;
@@ -80,10 +82,17 @@ export function createFishingMusic(settings, testParts) {
   // is away from the ponds, so it can carry on.
   let playing = null;
   let isDisposed = false;
+  // How loud whatever the music makes room for is, 0 to 1.
+  let otherLoudness = 0;
 
   // Whether there should be music now.
   function isWanted() {
     return !isDisposed && place !== null && current.game_sound === true && current.game_music === true;
+  }
+
+  // How loud the music should be now.
+  function wantedLevel() {
+    return current.music_volume * (1 - otherLoudness);
   }
 
   // Fades one place's music out, then lets go of it.
@@ -104,7 +113,7 @@ export function createFishingMusic(settings, testParts) {
     const made = { place, music: null, level };
     made.music = createMusic(context, level, () => {
       if (playing === made && isWanted()) {
-        fadeTo(context, level, current.music_volume, FADE_IN_SECONDS);
+        fadeTo(context, level, wantedLevel(), FADE_IN_SECONDS);
       }
     }, undefined, { place, gapMilliseconds: GAP_MILLISECONDS });
     playing = made;
@@ -163,7 +172,7 @@ export function createFishingMusic(settings, testParts) {
         startPlace();
       }
       playing.music.setPlaying(true);
-      fadeTo(context, playing.level, current.music_volume, seconds);
+      fadeTo(context, playing.level, wantedLevel(), seconds);
       return;
     }
     if (playing === null) {
@@ -231,6 +240,18 @@ export function createFishingMusic(settings, testParts) {
       settle(FADE_OUT_SECONDS);
     },
     unlock,
+    makeRoom(share) {
+      const wasLoudness = otherLoudness;
+      otherLoudness = Math.min(1, Math.max(0, share));
+      if (otherLoudness === wasLoudness || context === null || playing === null || !isWanted()) {
+        return;
+      }
+      let seconds = CHANGE_SECONDS;
+      if (otherLoudness === 0) {
+        seconds = FADE_IN_SECONDS;
+      }
+      fadeTo(context, playing.level, wantedLevel(), seconds);
+    },
     update(newSettings) {
       current = newSettings;
       settle(CHANGE_SECONDS);
