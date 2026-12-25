@@ -1,7 +1,7 @@
 // Explore: the hull of the Morning Star: the long body beside the way outside,
 // the part behind it where the fight with Atraks was, the dark heart of the
 // station in the middle of the ring, and the arms with their combs of sun panels.
-import { BOOMS, FAR_HULL, HUB, HULL_KEYS, hullOutlineAt } from "./spacewalk-plan.js";
+import { BOOMS, FAR_HULL, HUB, HULL_HOLES, HULL_KEYS, hullOutlineAt, isRoofed } from "./spacewalk-plan.js";
 import { KINDS, acrossOf, add, chanceAt, unitOf } from "./spacewalk-welder.js";
 
 export const WHITE = { colour: [0.66, 0.67, 0.72], kind: KINDS.hull, open: 1 };
@@ -12,6 +12,8 @@ export const RUST = { colour: [0.45, 0.325, 0.295], kind: KINDS.steel, open: 1 }
 export const RIBS = { colour: [0.3, 0.32, 0.36], kind: KINDS.ribs, open: 0.9 };
 export const BOARDS = { colour: [0.42, 0.45, 0.52], kind: KINDS.boards, open: 1 };
 export const GLASS = { colour: [0.012, 0.014, 0.02], kind: KINDS.steel, open: 1 };
+
+const UNDERSIDE = { colour: [0.3, 0.29, 0.34], kind: KINDS.boards, open: 1 };
 
 // A lamp that shines by itself.
 export function lampLook(colour, strength) {
@@ -69,17 +71,37 @@ function cap(welder, outline, z, bulge, look) {
   });
 }
 
-// The long body beside the way.
-export function buildHull(welder) {
+// The places along the hull where its skin has a row of corners: every few metres,
+// and exactly at the edges of the holes and where the outline changes.
+function hullStops(front, back, step) {
+  const wanted = [front, back];
+  for (const { from, to } of HULL_HOLES) {
+    wanted.push(from, to);
+  }
+  for (const { z } of HULL_KEYS) {
+    wanted.push(z);
+  }
+  const stops = wanted.filter((z) => {
+    return z <= front && z >= back;
+  });
+  for (let z = front - step; z > back + step * 0.5; z -= step) {
+    const isFree = stops.every((stop) => {
+      return Math.abs(stop - z) > step * 0.45;
+    });
+    if (isFree) {
+      stops.push(z);
+    }
+  }
+  return [...new Set(stops)].sort((one, two) => {
+    return two - one;
+  });
+}
+
+// The long body beside the way, from one place along it to another.
+export function buildHull(welder, front, back) {
   const { detail } = welder;
   const pieces = [2, 3, 5][detail];
-  const first = HULL_KEYS[0].z;
-  const last = HULL_KEYS[HULL_KEYS.length - 1].z;
-  const stops = [];
-  for (let z = first; z > last; z -= [12, 8, 5][detail]) {
-    stops.push(z);
-  }
-  stops.push(last);
+  const stops = hullStops(front, back, [16, 9, 6][detail]);
   const rows = stops.map((z) => {
     return rounded(hullOutlineAt(z), 2.6, pieces).map(([x, y]) => {
       return [x, y, z];
@@ -91,49 +113,255 @@ export function buildHull(welder) {
     lookAt(row, column) {
       const side = Math.floor(column / each);
       const z = stops[row];
+      const isHole = HULL_HOLES.some((hole) => {
+        return z <= hole.from && z > hole.to && side >= hole.first && side <= hole.last;
+      });
+      if (isHole) {
+        return null;
+      }
       // The roof over the way is ribbed metal, the wall under it is in its shade.
-      if (side === 3 && z > -36) {
+      if (side === 3 && isRoofed(z)) {
         return RIBS;
       }
-      if ((side === 3 || side === 4) && z > -40) {
+      if (side === 4 && isRoofed(z)) {
         return BOARDS;
+      }
+      // Where it only hangs over the way, its flat underside is dark.
+      if (side < 4 && z <= HULL_KEYS[1].z && z > -130) {
+        return UNDERSIDE;
       }
       return WHITE;
     },
   });
-  cap(welder, rounded(hullOutlineAt(first), 2.6, pieces), first, 5, GREY);
-  cap(welder, rounded(hullOutlineAt(last), 2.6, pieces), last, -4, GREY);
+  if (front === HULL_KEYS[0].z) {
+    cap(welder, rounded(hullOutlineAt(front), 2.6, pieces), front, 5, GREY);
+  }
+  if (back === HULL_KEYS[HULL_KEYS.length - 1].z) {
+    cap(welder, rounded(hullOutlineAt(back), 2.6, pieces), back, -4, GREY);
+  }
   // Long mouldings that run along the hull, as on the real one.
   for (const [height, thick] of [[2.6, 0.7], [4.1, 0.35], [-3.6, 0.5]]) {
     const places = stops.map((z) => {
       return [wallAt(z, height) - 0.05, height, z];
     });
     for (let index = 0; index < places.length - 1; index += 1) {
-      welder.bar(places[index], places[index + 1], thick * 0.7, thick, WHITE);
+      // Not across the way into the cream room, and only where there is a wall.
+      const z = places[index][2];
+      const hasWall = z > 262 || (z <= 247 && z > 134) || (z <= -42 && z > -90);
+      if (hasWall) {
+        welder.bar(places[index], places[index + 1], thick * 0.7, thick, WHITE);
+      }
     }
   }
   // A dark belt with girders in it above the lip of the roof.
-  for (let z = first - 2; z > last + 6; z -= 6) {
+  for (let z = front - 2; z > back + 6; z -= 6) {
     const outline = hullOutlineAt(z);
     const next = hullOutlineAt(z - 6);
-    welder.truss([outline[5][0] - 0.2, outline[5][1] + 0.9, z], [next[5][0] - 0.2, next[5][1] + 0.9, z - 6], { wide: 0.5, high: 1.5, bay: 1.5, thick: 0.14, strut: 0.09, look: DARK, sides: "left" });
+    welder.truss([outline[5][0] - 0.2, outline[5][1] + 0.9, z], [next[5][0] - 0.2, next[5][1] + 0.9, z - 6], { wide: 0.5, high: 1.5, bay: [6, 3, 1.5][detail], thick: 0.14, strut: 0.09, look: DARK, sides: "left" });
   }
-  // Round windows and the grooves with red lamps high on the flank.
-  for (const z of [-52, -58, -64, -70]) {
-    porthole(welder, z, 20, 1.6);
+  // What stands at one place only is built with the part it is on.
+  function isHere(z) {
+    return z < front && z >= back;
   }
-  for (const z of [-20, 10, 40]) {
+  for (const z of [76, 70, 64, 58, -100, -107, -114, -240, -248].filter(isHere)) {
+    porthole(welder, z, 20.4, 1.6);
+  }
+  for (const z of [108, 138, 168, 190, 224].filter(isHere)) {
     porthole(welder, z, 21, 1.9);
   }
-  for (const [from, to, height] of [[-56, -68, 14.6], [-72, -84, 14.6], [-88, -104, 13.4]]) {
-    const one = [skinAt(from, height) - 0.1, height, from];
-    const two = [skinAt(to, height) - 0.1, height, to];
-    welder.bar(one, two, 0.5, 1.5, deeper(RUST, 0.8), { hasEnds: true });
-    welder.bar(add(one, [-0.3, 0, -2]), add(two, [-0.3, 0, 4]), 0.1, 0.34, lampLook([1, 0.09, 0.05], 0.62));
+  for (const [from, to, height] of [[116, 98, 14.6], [92, 76, 14.6], [70, 54, 14.6], [40, 24, 14.6], [20, 6, 14.6], [-14, -30, 20.6], [-60, -74, 20.4], [-188, -200, 21], [-204, -220, 25.8], [-262, -278, 25.8]]) {
+    if (isHere(from)) {
+      const one = [skinAt(from, height) - 0.1, height, from];
+      const two = [skinAt(to, height) - 0.1, height, to];
+      welder.bar(one, two, 0.5, 1.5, deeper(RUST, 0.8), { hasEnds: true });
+      welder.bar(add(one, [-0.3, 0, -2]), add(two, [-0.3, 0, 4]), 0.1, 0.34, lampLook([1, 0.09, 0.05], 0.62));
+    }
   }
-  buildSkinParts(welder);
-  buildMark(welder);
-  buildDrum(welder);
+  buildSkinParts(welder, front, back);
+  if (isHere(100)) {
+    buildMark(welder, 100);
+  }
+}
+
+// What stands on the hull's back and hangs under it, along the same stretch.
+export function buildDress(welder, front, back) {
+  buildBackParts(welder, front, back);
+  buildBelly(welder, front, back);
+  buildFarSkin(welder, front, back);
+}
+
+// What breaks up one broad flat stretch of hull: grooves that run along it, plates
+// of many sizes, a row of small windows, a pipe and a round lid. The place is the
+// middle of the stretch: x runs across it, y stands out of it, z runs along it.
+export function buildPlating(welder, { wide, step, seed }) {
+  const { detail } = welder;
+  const room = wide / 2;
+  const chance = (which) => {
+    return chanceAt(Math.round(seed), 11, which);
+  };
+  // Two grooves that go on from stretch to stretch.
+  for (const [share, broad] of [[-0.62, 1.1], [0.44, 0.7]]) {
+    welder.box([room * share, 0.03, 0], [broad, 0.24, step], DARK);
+  }
+  welder.box([room * -0.62 + 0.9, 0.06, 0], [0.3, 0.44, step], GREY);
+  // A seam across, as a low ridge.
+  welder.box([0, 0.04, step / 2], [wide, 0.3, 0.4], GREY);
+  const count = [1, 5, 8][detail];
+  for (let index = 0; index < count; index += 1) {
+    const size = [1.4 + chance(index * 5) * Math.min(6, room), 0.24 + chance(index * 5 + 1) * 0.8, 1.4 + chance(index * 5 + 2) * 5];
+    const x = (chance(index * 5 + 3) * 2 - 1) * (room - size[0] / 2);
+    const place = (chance(index * 5 + 4) - 0.5) * (step - 5);
+    welder.box([x, size[1] * 0.3 + index * 0.012, place], size, [GREY, WHITE, FRAME, WHITE, DARK][index % 5], "bottom");
+  }
+  // Small windows in a row, some of them dark.
+  if (chance(61) > 0.3) {
+    const row = room * 0.24;
+    let look = lampLook([0.86, 0.94, 1], 0.55);
+    if (chance(62) > 0.7) {
+      look = lampLook([1, 0.72, 0.42], 0.6);
+    }
+    const panes = [3, 7, 9][detail];
+    const gap = (step * 0.76) / panes;
+    welder.box([row, 0.1, 0], [1.5, 0.36, step * 0.8], FRAME);
+    for (let index = 0; index < panes; index += 1) {
+      if (chance(70 + index) > 0.35) {
+        welder.box([row, 0.28, (index + 0.5) * gap - step * 0.38], [0.6, 0.24, gap * 0.5], look);
+      }
+    }
+  }
+  if (chance(63) > 0.5) {
+    welder.pipe([[-room * 0.2, 0.7, step * 0.5], [-room * 0.2, 0.7, -step * 0.5]], 0.5, GREY, 6 + detail * 3);
+  }
+  if (chance(64) > 0.72) {
+    welder.turned([room * 0.7, 0, 0], [0, 1, 0], [[0, 2.6], [0.7, 2.5], [0.8, 1.9], [0.4, 1.8], [0.4, 0.05]], [8, 14, 24][detail], GREY);
+  }
+}
+
+// Plating along the edge between two places of an outline, [x, y] each: from
+// `front` to `back`, kept `rim` away from the corners. The outline runs clockwise.
+export function plateEdge(welder, from, to, { front, back, rim = 4 }) {
+  const wide = Math.hypot(to[0] - from[0], to[1] - from[1]) - rim * 2;
+  if (wide < 4) {
+    return;
+  }
+  const along = unitOf([to[0] - from[0], to[1] - from[1], 0]);
+  welder.within([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (front + back) / 2], along, [-along[1], along[0], 0], [0, 0, 1], () => {
+    buildPlating(welder, { wide, step: front - back, seed: front * 3 + from[0] * 7 + to[1] * 5 });
+  });
+}
+
+// The plating high on the hull, on its back, and on the sides that turn away from
+// the way.
+function buildFarSkin(welder, front, back) {
+  const step = [28, 14, 14][welder.detail];
+  // Side 11 is the upright flank; the great window of the last hall is in it.
+  for (const [side, rim] of [[7, 1], [8, 4], [9, 4], [10, 4], [11, 4], [12, 4], [13, 4]]) {
+    for (let z = front - step / 2; z > back + step * 0.4; z -= step) {
+      const isAtWindow = side === 11 && HULL_HOLES.some((hole) => {
+        return hole.first === 11 && z < hole.from + step && z > hole.to - step;
+      });
+      const outline = hullOutlineAt(z);
+      if (!isAtWindow && (side < 13 || outline[13][1] < -14)) {
+        plateEdge(welder, outline[side], outline[(side + 1) % outline.length], { front: z + step / 2, back: z - step / 2, rim });
+      }
+    }
+  }
+}
+
+// What stands on the back of the station and on its far flank, as one sees it from
+// above: long girders like rails, combs of green plates, tanks, vents and masts.
+function buildBackParts(welder, front, back) {
+  const { detail } = welder;
+  const leaf = { colour: [0.34, 0.37, 0.14], kind: KINDS.comb, open: 1 };
+  const moss = { colour: [0.3, 0.33, 0.13], kind: KINDS.steel, open: 1 };
+  for (let z = front - 10; z > back + 16; z -= 32) {
+    const outline = hullOutlineAt(z);
+    const ridge = outline[9];
+    const crown = outline[10];
+    const far = outline[11];
+    // Two rails of girders, one along the left edge of the back, one on the right.
+    welder.truss([ridge[0] + 1, ridge[1] + 1.6, z + 15], [ridge[0] + 1, ridge[1] + 1.6, z - 15], { wide: 1.6, high: 1.6, bay: [7.5, 3.8, 2.4][detail], thick: 0.2, strut: 0.12, look: FRAME });
+    welder.truss([crown[0] + 12, crown[1] - 1.4, z + 15], [crown[0] + 12, crown[1] - 1.4, z - 15], { wide: 2.2, high: 1.8, bay: [7.5, 3.8, 2.6][detail], thick: 0.2, strut: 0.12, look: DARK });
+    for (const along of [-10, 0, 10]) {
+      welder.box([ridge[0] + 1, ridge[1] + 0.4, z + along], [1.2, 1.2, 0.8], GREY);
+    }
+    const pick = chanceAt(z, 3, 5);
+    if (pick < 0.5) {
+      // Combs of narrow plates that stand off the slope, green with age.
+      for (let row = 0; row < 3; row += 1) {
+        for (let plate = 0; plate < [4, 6, 9][detail]; plate += 1) {
+          const place = z + 9 - (plate * 18) / [4, 6, 9][detail];
+          const share = 0.12 + row * 0.27;
+          const x = ridge[0] + (outline[8][0] - ridge[0]) * share;
+          const y = ridge[1] + (outline[8][1] - ridge[1]) * share;
+          const out = unitOf([outline[8][1] - ridge[1], ridge[0] - outline[8][0], 0]);
+          const down = unitOf([outline[8][0] - ridge[0], outline[8][1] - ridge[1], 0]);
+          const root = [x + out[0] * 0.9, y + out[1] * 0.9, place];
+          let look = moss;
+          if ((plate + row) % 3 === 0) {
+            look = leaf;
+          }
+          welder.bar(root, add(add(root, down, 2.1), out, 0.7), 0.9, 0.08, look, { up: out, hasEnds: true });
+        }
+      }
+    } else {
+      welder.turned([ridge[0] + 9, ridge[1] + 3.4, z + 8], [0, 0, -1], [[0, 0.2], [0.4, 1.8], [1.2, 2.3], [14, 2.3], [14.8, 1.8], [15.2, 0.2]], [8, 14, 20][detail], GREY);
+      for (const along of [4, -3]) {
+        welder.box([ridge[0] + 9, ridge[1] + 1.4, z + along], [3, 2.4, 1], DARK);
+      }
+    }
+    // Blocks and vents on the broad back.
+    for (let index = 0; index < [2, 5, 9][detail]; index += 1) {
+      const share = 0.24 + chanceAt(index, z, 1) * 0.66;
+      const x = ridge[0] + (crown[0] - ridge[0]) * share;
+      const y = ridge[1] + (crown[1] - ridge[1]) * share;
+      const size = [2 + chanceAt(index, z, 2) * 5, 0.8 + chanceAt(index, z, 3) * 1.8, 2 + chanceAt(index, z, 4) * 7];
+      welder.box([x, y + size[1] * 0.3, z + chanceAt(index, z, 5) * 26 - 13], size, [WHITE, GREY, GREY, DARK][index % 4], "bottom");
+    }
+    // The far flank: tanks in a row, and a mast that leans out.
+    for (const along of [-7, 1, 9]) {
+      const y = (crown[1] + far[1]) / 2 - 2;
+      const x = crown[0] + (far[0] - crown[0]) * 0.62;
+      welder.turned([x, y + 1, z + along], [0.5, 0.86, 0], [[0, 2.6], [2.2, 2.6], [3.4, 1.8], [3.8, 0.4]], [8, 12, 18][detail], WHITE);
+    }
+    welder.truss([far[0] - 1, far[1] - 8, z - 12], [far[0] + 15, far[1] - 2, z - 14], { wide: 1.3, high: 1.3, bay: [5, 2.6, 1.7][detail], thick: 0.16, strut: 0.09, look: DARK });
+    welder.box([far[0] + 15, far[1] - 2, z - 14], [1, 1, 1], lampLook([1, 0.12, 0.08], 0.8));
+  }
+}
+
+// Under the hull: long pipes, round tanks, girders and clamps, and dark hatches.
+function buildBelly(welder, front, back) {
+  const { detail } = welder;
+  for (let z = front - 12; z > back + 16; z -= 30) {
+    const outline = hullOutlineAt(z);
+    const left = outline[0];
+    if (left[1] > -14) {
+      continue;
+    }
+    const right = outline[13];
+    const y = (left[1] + right[1]) / 2;
+    welder.truss([26, y - 1.7, z + 15], [26, y - 1.7, z - 15], { wide: 2.4, high: 1.8, bay: [7.5, 3.8, 2.6][detail], thick: 0.2, strut: 0.12, look: FRAME });
+    welder.pipe([[34, y - 1, z + 15], [34, y - 1, z - 15]], 0.7, GREY, 6 + detail * 4);
+    welder.pipe([[36.4, y - 0.8, z + 15], [36.4, y - 0.8, z - 15]], 0.42, RUST, 6 + detail * 3);
+    for (const along of [-10, 0, 10]) {
+      welder.box([35, y - 0.9, z + along], [4.4, 1.9, 0.7], DARK);
+    }
+    if (chanceAt(z, 8, 2) > 0.45) {
+      welder.turned([50, y + 1.6, z], [0, -1, 0], [[0, 6.4], [2.4, 6.4], [3.6, 5.2], [3.8, 3.6], [3.2, 3.4], [3.2, 0.1]], [10, 18, 30][detail], WHITE);
+    } else {
+      for (const x of [44, 50, 56]) {
+        welder.turned([x, y - 1.4, z + 8], [0, 0, -1], [[0, 0.2], [0.3, 1.6], [1, 2.1], [15, 2.1], [15.7, 1.6], [16, 0.2]], [8, 12, 18][detail], GREY);
+      }
+    }
+    // A big clamp with its shackle, which hangs from the edge of the hull.
+    const hook = [left[0] - 4, left[1] + 1.4, z - 6];
+    welder.box(hook, [2.6, 3.4, 3.4], GREY);
+    welder.box(add(hook, [-0.4, -3.4, 0]), [1.4, 4.4, 1.6], WHITE);
+    for (const side of [-1.1, 1.1]) {
+      welder.box(add(hook, [-0.4, -6.4, side]), [1.7, 4.6, 0.6], WHITE);
+    }
+    welder.turned(add(hook, [-0.4, -7.6, -1.7]), [0, 0, 1], [[0, 0.02], [0, 0.6], [3.4, 0.6], [3.4, 0.02]], 8 + detail * 4, FRAME);
+  }
 }
 
 // How far out (x) the lower wall and the upper flank are at a height.
@@ -172,13 +400,13 @@ function porthole(welder, z, height, radius) {
 }
 
 // The red mark of the family that built the station, high on the flank.
-function buildMark(welder) {
+function buildMark(welder, along) {
   const red = { colour: [0.72, 0.2, 0.15], kind: KINDS.hull, open: 1 };
-  const middle = [-6, 19.6];
-  const at = (along, up) => {
+  const middle = [along, 19.6];
+  const at = (aside, up) => {
     const height = middle[1] + up * 1.35;
-    const z = middle[0] + along * 1.35;
-    return [skinAt(z, height) - 0.05, height, z];
+    const z = middle[0] + aside * 1.35;
+    return [skinAt(z, height) - 0.4, height, z];
   };
   const corners = [[-3.4, -4.2], [-0.9, 0.9], [2.9, 4.8], [1.5, 0.9], [6.4, -0.7], [1.3, -0.8]];
   corners.forEach((corner, index) => {
@@ -187,41 +415,17 @@ function buildMark(welder) {
   });
 }
 
-// A white drum under the hull with a round dark way in, rungs all round it and
-// loops of thick pipe before it.
-function buildDrum(welder) {
-  const { detail } = welder;
-  const sides = [14, 26, 44][detail];
-  const from = [16, -13.4, -47];
-  const way = unitOf([-1, 0.05, 0.16]);
-  welder.turned(from, way, [[0, 5], [9, 5.2], [9.1, 5.5], [11.4, 5.5], [11.6, 5.3], [13.4, 5.2], [14.4, 4.7], [14.8, 3.9], [14.8, 3.1], [14.2, 2.9]], sides, WHITE);
-  welder.turned(from, way, [[14.4, 2.95], [12, 2.7], [11, 2.7], [11, 0.02]], sides, DARK);
-  welder.turned(from, way, [[11.1, 1.9], [11.5, 1.9], [11.5, 1.5], [11.2, 1.4], [11.2, 0.6], [11.6, 0.5], [11.6, 0.02]], sides, GREY);
-  const [side, above] = acrossOf(way);
-  const at = (far, one, two) => {
-    return add(add(add(from, way, far), side, one), above, two);
-  };
-  const rungs = [16, 30, 48][detail];
-  for (let index = 0; index < rungs; index += 1) {
-    const angle = (index / rungs) * Math.PI * 2;
-    const [one, two] = [Math.cos(angle), Math.sin(angle)];
-    welder.bar(at(14.9, one * 3.75, two * 3.75), at(14.9, one * 3.05, two * 3.05), 0.14, 0.2, FRAME);
-  }
-  for (const [one, two] of [[-1.5, 1.6], [-1.5, -0.2], [1.3, 1.6], [1.3, -0.2]]) {
-    welder.pipe([at(12, one, two), at(17.4, one, two), at(17.9, one, two - 0.4), at(17.9, one, two - 1.2), at(17.4, one, two - 1.6), at(12, one, two - 1.6)], 0.13, FRAME, 6 + detail * 2);
-  }
-  // Two arms hold it on the hull.
-  for (const far of [4, 8]) {
-    welder.box(at(far, 0, 5.6), [1.6, 2.6, 2.4], GREY);
-  }
-}
-
 // Hatches, boxes, pipes and hand grips on the walls that one flies past.
-function buildSkinParts(welder) {
+function buildSkinParts(welder, front, back) {
   const { detail } = welder;
-  const count = [26, 70, 260][detail];
+  const start = Math.min(front, 226);
+  const long = start - Math.max(back, -224);
+  const count = Math.round(long * [0.12, 0.42, 1.25][detail]);
   for (let index = 0; index < count; index += 1) {
-    const z = 40 - chanceAt(index, 1, 3) * 158;
+    const z = start - chanceAt(index, 1, 3) * long;
+    if (!isRoofed(z)) {
+      continue;
+    }
     let height = -10 + chanceAt(index, 2, 3) * 17;
     let x = wallAt(z, height);
     let isHigh = false;
@@ -243,13 +447,6 @@ function buildSkinParts(welder) {
     welder.box([x + deep * 0.1, height, z], [deep * 2, high, wide], look, "right");
     if (detail > 0 && index % 4 === 0) {
       welder.pipe([[x - 0.3, height - 0.6, z - 1], [x - 0.42, height - 0.6, z - 0.9], [x - 0.42, height - 0.6, z + 0.9], [x - 0.3, height - 0.6, z + 1]], 0.035, FRAME, 5);
-    }
-  }
-  // Pipes under the lip of the roof, held by clamps.
-  for (const [x, y, radius] of [[4.9, 7.7, 0.26], [4.3, 8.05, 0.16], [5.4, 6.9, 0.12]]) {
-    welder.pipe([[x, y, 44], [x, y, 3], [x, y, -30]], radius, FRAME, 6 + detail * 2);
-    for (let z = 42; z > -30; z -= 6) {
-      welder.box([x + 0.2, y, z], [radius * 2 + 0.5, radius * 2 + 0.14, 0.24], DARK);
     }
   }
 }
@@ -371,7 +568,7 @@ export function dishMast(welder, foot, way, long, look = DARK) {
 }
 
 // One arm with its comb of sun panels.
-function buildBoom(welder, { foot, way, flat, size }) {
+function buildBoom(welder, { foot, way, flat }) {
   const { detail } = welder;
   const along = unitOf(way);
   const [side, above] = acrossOf(along, flat);
@@ -443,7 +640,7 @@ function buildBoom(welder, { foot, way, flat, size }) {
     }
   });
   return [47, 72].map((far) => {
-    return add(add(foot, along, far * size), above, 1);
+    return add(add(foot, along, far), above, 1);
   });
 }
 

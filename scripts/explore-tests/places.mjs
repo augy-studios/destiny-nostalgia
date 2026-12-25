@@ -59,7 +59,7 @@ export function testPlaces() {
         assert.ok(distance >= LEAST_START_DISTANCE, `${map.id}: starts ${distance.toFixed(2)} m apart`);
       }
     }
-    assert.ok(map.spots.length >= 4 && map.spots.length <= 9, map.id + " spots");
+    assert.ok(map.spots.length >= 4 && map.spots.length <= 13, map.id + " spots");
     const spotIds = new Set(map.spots.map((spot) => { return spot.id; }));
     assert.equal(spotIds.size, map.spots.length, map.id + " spot ids");
     for (const spot of map.spots) {

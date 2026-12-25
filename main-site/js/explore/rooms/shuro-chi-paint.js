@@ -104,112 +104,71 @@ function ring(pen, x, y, radius, width, colour) {
   pen.stroke();
 }
 
-// The floor of the tower from above: pale stone, darker cloud shapes laid into
-// it, thin curved lines, and round pictures here and there.
+// The round pools of marble in a floor: [x, z, reach].
+const POOLS = [[-17, -4, 9.6], [6.7, -29.5, 8.6], [-9.5, 25.5, 7.2], [21, -33, 5], [-33.5, -4, 4.4], [35, 2, 4.6], [6, 34.6, 3], [-4, -16.5, 6.2], [-20, 33, 4]];
+
+// The floor of the tower from above: plain pale stone, and round pools of marble
+// with thin bronze lines round them. What is painted bluer than it is red
+// becomes marble (see the floor in the look's file).
 function paintPlan(THREE, size) {
   const { canvas, pen } = makeCanvas(size, size);
   const random = createRandom(5113);
   const scale = size / (PLAN_HALF * 2);
-  pen.fillStyle = "rgb(178, 168, 148)";
+  pen.fillStyle = "rgb(212, 203, 180)";
   pen.fillRect(0, 0, size, size);
   pen.scale(scale, scale);
   pen.translate(PLAN_HALF, PLAN_HALF);
-  // Big flags of slightly different stone.
-  for (let index = 0; index < 90; index += 1) {
+  // Soft wear, a little darker.
+  for (let index = 0; index < 60; index += 1) {
     const angle = random() * FULL;
     const reach = Math.sqrt(random()) * 42;
+    const wide = 3 + random() * 7;
     const x = Math.cos(angle) * reach;
     const z = Math.sin(angle) * reach;
-    const wide = 2 + random() * 6;
-    const tone = Math.round(146 + random() * 46);
-    pen.fillStyle = `rgba(${tone}, ${tone - 9}, ${tone - 30}, 0.5)`;
+    const stain = pen.createRadialGradient(x, z, 0, x, z, wide);
+    stain.addColorStop(0, "rgba(150, 134, 104, 0.22)");
+    stain.addColorStop(1, "rgba(150, 134, 104, 0)");
+    pen.fillStyle = stain;
+    pen.fillRect(x - wide, z - wide, wide * 2, wide * 2);
+  }
+  const bronze = "rgb(96, 82, 62)";
+  const dark = "rgb(74, 60, 44)";
+  for (const [x, z, radius] of POOLS) {
+    pen.fillStyle = "rgb(212, 203, 180)";
     pen.beginPath();
-    for (let corner = 0; corner < 7; corner += 1) {
-      const turn = (corner / 7) * FULL;
-      const far = wide * (0.6 + 0.6 * random());
-      pen.lineTo(x + Math.cos(turn) * far, z + Math.sin(turn) * far);
-    }
+    pen.arc(x, z, radius + 0.5, 0, FULL);
     pen.fill();
-  }
-  // Clouds of grey-green marble with a bronze edge.
-  for (let index = 0; index < 26; index += 1) {
-    const angle = random() * FULL;
-    const reach = 6 + random() * 34;
-    const x = Math.cos(angle) * reach;
-    const z = Math.sin(angle) * reach;
-    pen.beginPath();
-    const puffs = 5 + Math.floor(random() * 4);
-    for (let puff = 0; puff < puffs; puff += 1) {
-      const away = (puff - puffs / 2) * 1.5;
-      const radius = 0.8 + random() * 1.7;
-      const puffX = x - Math.sin(angle) * away;
-      const puffZ = z + Math.cos(angle) * away;
-      pen.moveTo(puffX + radius, puffZ);
-      pen.arc(puffX, puffZ, radius, 0, FULL);
-    }
-    pen.fillStyle = "rgba(108, 118, 106, 0.55)";
-    pen.fill();
-  }
-  // Long thin orbits over the whole floor.
-  for (let index = 0; index < 34; index += 1) {
-    pen.strokeStyle = `rgba(74, 58, 40, ${0.25 + random() * 0.35})`;
-    pen.lineWidth = 0.03 + random() * 0.04;
-    pen.beginPath();
-    pen.ellipse((random() - 0.5) * 24, (random() - 0.5) * 24, 9 + random() * 34, 8 + random() * 30, random() * 3, 0, FULL);
-    pen.stroke();
-  }
-  // Round pictures in the floor.
-  const rounds = [[-19.5, -5.5, 7.4], [6.7, -31.9, 8.4], [-9, 23, 5], [22, -36, 3], [-34, -8, 3.6], [36, -4, 3], [5, 34, 3.4], [-12, 3, 4.4], [12, -8, 4], [-24, 31, 3], [0, -14, 3.4]];
-  for (const [x, z, radius] of rounds) {
-    pen.fillStyle = "rgba(104, 98, 96, 0.8)";
+    pen.fillStyle = "rgb(96, 140, 152)";
     pen.beginPath();
     pen.arc(x, z, radius, 0, FULL);
     pen.fill();
-    [1, 0.94, 0.7, 0.66, 0.36].forEach((share) => {
-      ring(pen, x, z, radius * share, 0.07, "rgba(222, 190, 134, 0.85)");
-    });
-    for (let ray = 0; ray < 24; ray += 1) {
-      const angle = (ray / 24) * FULL;
-      pen.beginPath();
-      pen.moveTo(x + Math.cos(angle) * radius * 0.7, z + Math.sin(angle) * radius * 0.7);
-      pen.lineTo(x + Math.cos(angle) * radius * 0.94, z + Math.sin(angle) * radius * 0.94);
-      pen.lineWidth = 0.05;
-      pen.stroke();
-    }
-    ring(pen, x + radius * 0.51, z, radius * 0.13, 0.05, "rgba(84, 66, 44, 0.85)");
+    ring(pen, x, z, radius + 0.42, 0.09, dark);
+    ring(pen, x, z, radius, 0.14, bronze);
+    ring(pen, x, z, radius - 0.55, 0.05, bronze);
+    // A smaller round inside, touching the rim on one side.
+    const turn = x + z;
+    ring(pen, x + Math.cos(turn) * radius * 0.4, z + Math.sin(turn) * radius * 0.4, radius * 0.56, 0.1, bronze);
+    ring(pen, x + Math.cos(turn) * radius * 0.4, z + Math.sin(turn) * radius * 0.4, radius * 0.5, 0.04, bronze);
   }
   for (const pergola of Object.values(PERGOLAS)) {
-    ring(pen, pergola.x, pergola.z, 9.1, 0.1, "rgba(84, 66, 44, 0.9)");
-    ring(pen, pergola.x, pergola.z, 6.5, 0.12, "rgba(84, 66, 44, 0.9)");
-    ring(pen, pergola.x, pergola.z, 7.9, 0.05, "rgba(84, 66, 44, 0.8)");
+    for (const wide of [10.2, 9.1, 6.5]) {
+      ring(pen, pergola.x, pergola.z, wide, 0.09, bronze);
+    }
   }
   for (const [x, z, reach] of PLATFORMS) {
-    ring(pen, x, z, reach * 0.9, 0.08, "rgba(84, 66, 44, 0.8)");
-    ring(pen, x, z, reach * 0.55, 0.06, "rgba(84, 66, 44, 0.7)");
+    ring(pen, x, z, reach * 0.9, 0.08, bronze);
   }
-  // The floor of the halls: darker, with leaves cut into its edge.
-  pen.fillStyle = "rgba(120, 112, 104, 0.9)";
+  // The floor of the halls: plain and greyer, with a few thin rings.
+  pen.fillStyle = "rgb(158, 152, 152)";
   pen.beginPath();
-  pen.arc(DRUM.x, DRUM.z, DRUM.inner + 0.4, 0, FULL);
+  pen.arc(DRUM.x, DRUM.z, DRUM.outer + 0.2, 0, FULL);
   pen.fill();
-  pen.fillStyle = "rgba(176, 166, 146, 0.95)";
-  pen.beginPath();
-  pen.arc(DRUM.x, DRUM.z, 11.6, 0, FULL);
-  pen.fill();
-  for (let leaf = 0; leaf < 220; leaf += 1) {
-    const angle = random() * FULL;
-    const reach = 11.8 + random() * 4.4;
-    pen.fillStyle = "rgba(58, 50, 48, 0.55)";
-    pen.beginPath();
-    pen.ellipse(DRUM.x + Math.cos(angle) * reach, DRUM.z + Math.sin(angle) * reach, 0.34, 0.12, random() * 3, 0, FULL);
-    pen.fill();
+  for (const [radius, wide] of [[15.6, 0.12], [15.1, 0.05], [10.6, 0.1], [2.6, 0.06]]) {
+    ring(pen, DRUM.x, DRUM.z, radius, wide, "rgb(96, 78, 64)");
   }
-  [16.6, 11.6, 11.2, 8.6, 2].forEach((radius) => {
-    ring(pen, DRUM.x, DRUM.z, radius, 0.1, "rgba(150, 122, 78, 0.95)");
-  });
   // Dust and shade along the foot of the drum's wall.
   [0.7, 1.4, 2.4].forEach((wide) => {
-    ring(pen, DRUM.x, DRUM.z, DRUM.outer + wide / 2, wide, "rgba(40, 34, 30, 0.14)");
+    ring(pen, DRUM.x, DRUM.z, DRUM.outer + wide / 2, wide, "rgba(40, 34, 30, 0.2)");
   });
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -217,60 +176,45 @@ function paintPlan(THREE, size) {
   return texture;
 }
 
-// The round floor picture of a pergola: three rings of cloud-shaped inlay about a
-// carved bowl.
+// The round floor of a pergola: dark teal marble with a map of the sky on it, drawn
+// in thin pale orbits with small dots.
 function paintDais(pen, size) {
   const random = createRandom(881);
   const middle = size / 2;
   const unit = size / 2;
-  pen.fillStyle = "rgb(58, 56, 78)";
+  pen.fillStyle = "rgb(16, 34, 42)";
   pen.fillRect(0, 0, size, size);
-  for (let index = 0; index < 90; index += 1) {
-    const angle = random() * FULL;
-    const reach = (0.34 + 0.6 * random()) * unit;
-    pen.fillStyle = ["rgba(34, 34, 56, 0.55)", "rgba(92, 82, 104, 0.4)", "rgba(120, 112, 124, 0.3)"][index % 3];
-    pen.beginPath();
-    for (let puff = 0; puff < 4; puff += 1) {
-      const turn = angle + (puff - 1.5) * 0.09;
-      const x = middle + Math.cos(turn) * reach;
-      const y = middle + Math.sin(turn) * reach;
-      const radius = (0.03 + 0.05 * random()) * unit;
-      pen.moveTo(x + radius, y);
-      pen.arc(x, y, radius, 0, FULL);
-    }
-    pen.fill();
+  for (let index = 0; index < 70; index += 1) {
+    const x = random() * size;
+    const y = random() * size;
+    const wide = size * (0.05 + 0.12 * random());
+    const cloud = pen.createRadialGradient(x, y, 0, x, y, wide);
+    cloud.addColorStop(0, ["rgba(38, 78, 88, 0.4)", "rgba(6, 14, 22, 0.5)", "rgba(64, 104, 112, 0.22)"][index % 3]);
+    cloud.addColorStop(1, "rgba(16, 34, 42, 0)");
+    pen.fillStyle = cloud;
+    pen.fillRect(x - wide, y - wide, wide * 2, wide * 2);
   }
-  [[0.985, 9], [0.95, 3], [0.72, 6], [0.69, 2], [0.5, 2], [0.42, 6]].forEach(([share, width]) => {
-    ring(pen, middle, middle, unit * share, (width * size) / 1024, "rgb(176, 136, 84)");
-  });
-  for (let line = 0; line < 9; line += 1) {
-    pen.strokeStyle = "rgba(226, 226, 240, 0.7)";
-    pen.lineWidth = size / 700;
+  // Orbits that share no middle, and the small worlds on them.
+  for (let line = 0; line < 13; line += 1) {
+    const turn = random() * FULL;
+    const away = random() * 0.2;
+    const x = middle + Math.cos(turn) * away * unit;
+    const y = middle + Math.sin(turn) * away * unit;
+    const reach = unit * (0.12 + 0.052 * line);
+    const from = random() * FULL;
+    pen.strokeStyle = `rgba(150, 214, 218, ${0.4 + 0.45 * random()})`;
+    pen.lineWidth = (size / 1024) * (1.6 + 2.6 * random());
     pen.beginPath();
-    pen.ellipse(middle, middle, unit * (0.5 + 0.045 * line), unit * (0.46 + 0.05 * line), line * 0.7, line, line + 3.4);
+    pen.arc(x, y, reach, from, from + 2.4 + random() * 3.8);
     pen.stroke();
-  }
-  // The bowl in the middle, with leaves round its rim.
-  pen.fillStyle = "rgb(44, 40, 52)";
-  pen.beginPath();
-  pen.arc(middle, middle, unit * 0.4, 0, FULL);
-  pen.fill();
-  for (let leaf = 0; leaf < 30; leaf += 1) {
-    const angle = (leaf / 30) * FULL;
-    pen.fillStyle = ["rgb(104, 88, 84)", "rgb(70, 62, 72)"][leaf % 2];
+    pen.fillStyle = "rgba(196, 238, 236, 0.9)";
     pen.beginPath();
-    pen.moveTo(middle + Math.cos(angle) * unit * 0.4, middle + Math.sin(angle) * unit * 0.4);
-    pen.lineTo(middle + Math.cos(angle + 0.12) * unit * 0.28, middle + Math.sin(angle + 0.12) * unit * 0.28);
-    pen.lineTo(middle + Math.cos(angle - 0.12) * unit * 0.28, middle + Math.sin(angle - 0.12) * unit * 0.28);
+    pen.arc(x + Math.cos(from) * reach, y + Math.sin(from) * reach, (size / 1024) * (4 + 6 * random()), 0, FULL);
     pen.fill();
   }
-  const bowl = pen.createRadialGradient(middle - unit * 0.06, middle - unit * 0.08, 0, middle, middle, unit * 0.27);
-  bowl.addColorStop(0, "rgb(108, 98, 108)");
-  bowl.addColorStop(1, "rgb(40, 38, 54)");
-  pen.fillStyle = bowl;
-  pen.beginPath();
-  pen.arc(middle, middle, unit * 0.27, 0, FULL);
-  pen.fill();
+  [[0.985, 12, "rgb(188, 172, 138)"], [0.945, 3, "rgb(150, 120, 78)"], [0.9, 2, "rgba(150, 214, 218, 0.7)"]].forEach(([share, width, colour]) => {
+    ring(pen, middle, middle, unit * share, (width * size) / 1024, colour);
+  });
 }
 
 // The painted night sky in a dome: stars, thin constellations, a violet comet.
@@ -321,12 +265,37 @@ function paintStars(pen, size) {
   });
 }
 
+// The blind door in the plaster of an arch: like a keyhole, dark, with rings in it.
+// It fills the lower part of the picture.
+function paintKeyhole(pen, width, height) {
+  const middle = width / 2;
+  const top = height * 0.42;
+  for (const [half, lift, colour] of [[0.2, 0, "rgb(38, 38, 48)"], [0.185, 0.008, "rgb(150, 132, 104)"], [0.17, 0.014, "rgb(48, 47, 58)"], [0.12, 0.05, "rgb(104, 96, 88)"], [0.108, 0.056, "rgb(62, 60, 72)"]]) {
+    const from = top + height * lift;
+    pen.fillStyle = colour;
+    pen.beginPath();
+    pen.moveTo(middle - width * half, height);
+    pen.lineTo(middle - width * half, from + height * 0.12);
+    pen.bezierCurveTo(middle - width * half, from - height * 0.012, middle + width * half, from - height * 0.012, middle + width * half, from + height * 0.12);
+    pen.lineTo(middle + width * half, height);
+    pen.fill();
+  }
+  pen.save();
+  pen.translate(middle, top + height * 0.17);
+  // The picture is stretched when it hangs on the wall, so its rings are too.
+  pen.scale(1, 2.5);
+  for (const share of [0.095, 0.08, 0.03]) {
+    ring(pen, 0, 0, width * share, width * 0.008, "rgb(158, 146, 124)");
+  }
+  pen.restore();
+}
+
 // A tall pale panel: two arches over each other with circles on a thin line.
 function paintPanel(pen, width, height, isWindow) {
   const face = pen.createLinearGradient(0, 0, 0, height);
   if (isWindow) {
-    face.addColorStop(0, "rgb(112, 112, 128)");
-    face.addColorStop(1, "rgb(84, 84, 98)");
+    face.addColorStop(0, "rgb(158, 152, 158)");
+    face.addColorStop(1, "rgb(130, 124, 130)");
   } else {
     face.addColorStop(0, "rgb(232, 224, 200)");
     face.addColorStop(1, "rgb(206, 196, 172)");
@@ -340,11 +309,12 @@ function paintPanel(pen, width, height, isWindow) {
       const x = random() * width;
       const y = random() * height;
       const cloud = pen.createRadialGradient(x, y, 0, x, y, width * 0.4);
-      cloud.addColorStop(0, ["rgba(170, 166, 176, 0.16)", "rgba(74, 72, 88, 0.16)"][index % 2]);
+      cloud.addColorStop(0, ["rgba(204, 196, 198, 0.16)", "rgba(92, 86, 96, 0.16)"][index % 2]);
       cloud.addColorStop(1, "rgba(120, 120, 130, 0)");
       pen.fillStyle = cloud;
       pen.fillRect(0, 0, width, height);
     }
+    paintKeyhole(pen, width, height);
     return;
   }
   const dark = "rgba(104, 92, 70, 0.9)";
@@ -379,87 +349,240 @@ function paintPanel(pen, width, height, isWindow) {
   pen.fillRect(0, height * 0.5, width, height / 90);
 }
 
-// The great door: pale bronze, with stacked circles and lines cut into it.
+// The great door: pale stone carved all over. A half round at the top, a great
+// wheel in the middle, and a panel that is narrow at its waist under it.
 function paintGate(pen, width, height) {
-  const face = pen.createLinearGradient(0, 0, 0, height);
-  face.addColorStop(0, "rgb(146, 156, 146)");
-  face.addColorStop(1, "rgb(104, 112, 108)");
-  pen.fillStyle = face;
+  const random = createRandom(613);
+  pen.fillStyle = "rgb(142, 134, 110)";
   pen.fillRect(0, 0, width, height);
-  const dark = "rgba(38, 44, 46, 0.85)";
-  const pale = "rgba(206, 208, 180, 0.8)";
-  pen.strokeStyle = dark;
-  [0.07, 0.12, 0.2].forEach((inset, index) => {
+  // Worn places, and the small marks of the carving.
+  for (let index = 0; index < 90; index += 1) {
+    const x = random() * width;
+    const y = random() * height;
+    const wide = width * (0.08 + 0.25 * random());
+    const worn = pen.createRadialGradient(x, y, 0, x, y, wide);
+    worn.addColorStop(0, ["rgba(210, 198, 158, 0.3)", "rgba(116, 100, 70, 0.28)"][index % 2]);
+    worn.addColorStop(1, "rgba(170, 156, 116, 0)");
+    pen.fillStyle = worn;
+    pen.fillRect(x - wide, y - wide, wide * 2, wide * 2);
+  }
+  const dark = "rgba(70, 57, 36, 0.88)";
+  const pale = "rgba(232, 222, 184, 0.75)";
+  // A cut line with light on its edge.
+  function cut(thick, draw) {
+    for (const [colour, shift] of [[pale, thick * 0.7], [dark, 0]]) {
+      pen.save();
+      pen.translate(shift, shift);
+      pen.strokeStyle = colour;
+      pen.lineWidth = thick;
+      pen.beginPath();
+      draw();
+      pen.stroke();
+      pen.restore();
+    }
+  }
+  const middle = width / 2;
+  for (let mark = 0; mark < 420; mark += 1) {
+    const x = width * (0.14 + 0.72 * random());
+    const y = height * (0.16 + 0.82 * random());
+    pen.fillStyle = [dark, pale][mark % 2];
+    pen.globalAlpha = 0.35;
+    pen.fillRect(x, y, width * (0.008 + 0.03 * random()), height * 0.0022);
+    pen.globalAlpha = 1;
+  }
+  // The frame.
+  for (const [inset, thick] of [[0.05, 0.016], [0.1, 0.008]]) {
     const radius = width * (0.5 - inset);
-    pen.lineWidth = width / [40, 90, 60][index];
-    pen.beginPath();
-    pen.moveTo(width * inset, height);
-    pen.lineTo(width * inset, height * 0.02 + radius);
-    pen.arc(width / 2, height * 0.03 + radius, radius, Math.PI, FULL);
-    pen.lineTo(width * (1 - inset), height);
-    pen.stroke();
+    cut(width * thick, () => {
+      pen.moveTo(width * inset, height);
+      pen.lineTo(width * inset, height * 0.012 + width * 0.5);
+      pen.arc(middle, height * 0.012 + width * 0.5, radius, Math.PI, FULL);
+      pen.lineTo(width * (1 - inset), height);
+    });
+  }
+  // The half round, and the panel with slanting shoulders under it.
+  const line = height * 0.205;
+  cut(width * 0.012, () => {
+    pen.moveTo(width * 0.1, line);
+    pen.lineTo(width * 0.9, line);
+    pen.moveTo(width * 0.1, line + height * 0.012);
+    pen.lineTo(width * 0.9, line + height * 0.012);
+    pen.moveTo(width * 0.14, line + height * 0.03);
+    pen.lineTo(width * 0.4, line + height * 0.055);
+    pen.lineTo(width * 0.4, height * 0.36);
+    pen.moveTo(width * 0.86, line + height * 0.03);
+    pen.lineTo(width * 0.6, line + height * 0.055);
+    pen.lineTo(width * 0.6, height * 0.36);
   });
-  [[0.52, 0.27], [0.52, 0.2], [0.52, 0.1], [0.78, 0.22], [0.78, 0.13], [0.24, 0.15]].forEach(([down, share]) => {
-    ring(pen, width / 2, height * down, width * share, width / 44, dark);
-    ring(pen, width / 2, height * down, width * share - width / 40, width / 110, pale);
-  });
-  for (let ray = 0; ray < 36; ray += 1) {
-    const angle = (ray / 36) * FULL;
+  for (const share of [0.32, 0.25]) {
+    cut(width * 0.01, () => {
+      pen.arc(middle, line - height * 0.012, width * share, Math.PI, FULL);
+      pen.closePath();
+    });
+  }
+  // The wheel.
+  const hub = height * 0.51;
+  pen.fillStyle = "rgba(196, 183, 142, 0.75)";
+  pen.beginPath();
+  pen.arc(middle, hub, width * 0.4, 0, FULL);
+  pen.fill();
+  for (const [share, thick] of [[0.4, 0.022], [0.36, 0.008], [0.27, 0.012], [0.24, 0.006], [0.12, 0.012]]) {
+    cut(width * thick, () => {
+      pen.arc(middle, hub, width * share, 0, FULL);
+    });
+  }
+  for (let ray = 0; ray < 48; ray += 1) {
+    const angle = (ray / 48) * FULL;
+    let inner = 0.3;
+    if (ray % 4 === 0) {
+      inner = 0.275;
+    }
     pen.strokeStyle = dark;
-    pen.lineWidth = width / 130;
+    pen.lineWidth = width * 0.009;
     pen.beginPath();
-    pen.moveTo(width / 2 + Math.cos(angle) * width * 0.2, height * 0.52 + Math.sin(angle) * width * 0.2);
-    pen.lineTo(width / 2 + Math.cos(angle) * width * 0.26, height * 0.52 + Math.sin(angle) * width * 0.26);
+    pen.moveTo(middle + Math.cos(angle) * width * inner, hub + Math.sin(angle) * width * inner);
+    pen.lineTo(middle + Math.cos(angle) * width * 0.345, hub + Math.sin(angle) * width * 0.345);
     pen.stroke();
   }
+  cut(width * 0.012, () => {
+    pen.moveTo(middle - width * 0.28, hub + width * 0.28);
+    pen.lineTo(middle + width * 0.28, hub - width * 0.28);
+  });
   pen.fillStyle = dark;
-  pen.fillRect(width * 0.488, height * 0.04, width * 0.024, height * 0.96);
-  for (const down of [0.36, 0.665, 0.92]) {
-    pen.fillRect(width * 0.2, height * down, width * 0.6, height * 0.006);
-    pen.fillRect(width * 0.24, height * down + height * 0.012, width * 0.52, height * 0.003);
+  pen.beginPath();
+  pen.arc(middle, hub, width * 0.115, 0.8, 0.8 + Math.PI);
+  pen.fill();
+  // The lower panel: wide at the top and the foot, narrow between.
+  for (const inset of [0, 0.045]) {
+    cut(width * 0.012, () => {
+      for (const side of [-1, 1]) {
+        pen.moveTo(middle + side * width * (0.36 - inset), height * (0.665 + inset * 0.2));
+        pen.lineTo(middle + side * width * (0.16 - inset), height * 0.745);
+        pen.lineTo(middle + side * width * (0.16 - inset), height * 0.9);
+        pen.lineTo(middle + side * width * (0.36 - inset), height * 0.965);
+      }
+    });
   }
-  for (const across of [0.36, 0.64]) {
-    pen.fillRect(width * across, height * 0.2, width * 0.03, height * 0.15);
-  }
+  pen.fillStyle = "rgba(44, 36, 24, 0.9)";
+  pen.fillRect(width * 0.496, height * 0.035, width * 0.008, height);
 }
 
-// A disc of thin green rings on black.
-function paintRingDisc(pen, size) {
-  pen.fillStyle = "rgb(4, 14, 13)";
-  pen.fillRect(0, 0, size, size);
+// The round light on the wall of a hall: blazing pale green, with a dark beast in
+// it and two bright rims. `isFish` chooses which one.
+function paintBeast(pen, size, isFish) {
+  const middle = size / 2;
   const random = createRandom(77);
-  for (let line = 0; line < 15; line += 1) {
-    const from = random() * FULL;
-    pen.strokeStyle = `rgba(110, 255, 205, ${0.55 + random() * 0.45})`;
-    pen.lineWidth = (size / 512) * (2 + 4 * random());
-    pen.beginPath();
-    pen.arc(size / 2, size / 2, (size / 2) * (0.07 + line * 0.062), from, from + 3.6 + random() * 2.6);
-    pen.stroke();
+  pen.fillStyle = "rgb(2, 14, 14)";
+  pen.fillRect(0, 0, size, size);
+  const light = pen.createRadialGradient(middle, middle, 0, middle, middle, middle * 0.84);
+  light.addColorStop(0, "rgb(206, 255, 238)");
+  light.addColorStop(0.7, "rgb(132, 240, 212)");
+  light.addColorStop(1, "rgb(62, 190, 164)");
+  pen.fillStyle = light;
+  pen.beginPath();
+  pen.arc(middle, middle, middle * 0.82, 0, FULL);
+  pen.fill();
+  // Thin rings show through it on one side.
+  for (let line = 0; line < 9; line += 1) {
+    ring(pen, middle * 1.3, middle * 0.75, middle * (0.06 + line * 0.055), size / 260, "rgba(20, 110, 98, 0.6)");
   }
+  const ink = "rgb(3, 26, 27)";
+  pen.lineCap = "round";
+  // The body is a row of dots along a bent line, thick in its middle.
+  const dots = 90;
+  for (let dot = 0; dot <= dots; dot += 1) {
+    const share = dot / dots;
+    let angle = 2.6 + share * 4.9;
+    let reach = 0.5;
+    let thick = 0.03 + 0.17 * Math.sin(Math.PI * Math.pow(share, 0.62));
+    if (!isFish) {
+      // The serpent winds once round, and its neck comes back through the middle.
+      angle = 0.5 + share * 5.4;
+      reach = 0.62 - 0.72 * Math.pow(share, 3.2);
+      thick = 0.02 + 0.1 * Math.sin(Math.PI * Math.pow(share, 0.75));
+    }
+    const x = middle + Math.cos(angle) * reach * middle;
+    const y = middle + Math.sin(angle) * reach * middle;
+    pen.fillStyle = ink;
+    pen.beginPath();
+    pen.arc(x, y, thick * middle, 0, FULL);
+    pen.fill();
+    // Spines on its back.
+    if (dot % 7 === 3 && share > 0.1 && share < 0.85) {
+      pen.strokeStyle = ink;
+      pen.lineWidth = size / 90;
+      pen.beginPath();
+      pen.moveTo(x, y);
+      pen.lineTo(middle + Math.cos(angle - 0.16) * (reach + thick + 0.12) * middle, middle + Math.sin(angle - 0.16) * (reach + thick + 0.12) * middle);
+      pen.stroke();
+    }
+    if (dot === dots) {
+      // The head, with an eye of light.
+      pen.beginPath();
+      pen.arc(x, y, middle * 0.13, 0, FULL);
+      pen.fill();
+      pen.fillStyle = "rgb(190, 255, 236)";
+      pen.beginPath();
+      pen.arc(x + size * 0.014, y - size * 0.012, middle * 0.028, 0, FULL);
+      pen.fill();
+    }
+  }
+  if (isFish) {
+    // Its tail.
+    const x = middle + Math.cos(2.6) * 0.5 * middle;
+    const y = middle + Math.sin(2.6) * 0.5 * middle;
+    pen.fillStyle = ink;
+    pen.beginPath();
+    pen.moveTo(x + size * 0.02, y);
+    pen.lineTo(x - size * 0.09, y + size * 0.12);
+    pen.lineTo(x + size * 0.02, y + size * 0.07);
+    pen.lineTo(x + size * 0.1, y + size * 0.13);
+    pen.fill();
+  }
+  // Pale scales.
+  for (let scale = 0; scale < 26; scale += 1) {
+    const angle = 3.6 + random() * 2.6;
+    const x = middle + Math.cos(angle) * middle * (0.42 + 0.14 * random());
+    const y = middle + Math.sin(angle) * middle * (0.42 + 0.14 * random());
+    if (isFish) {
+      pen.strokeStyle = "rgba(120, 230, 205, 0.55)";
+      pen.lineWidth = size / 300;
+      pen.beginPath();
+      pen.arc(x, y, middle * 0.04, angle, angle + 2);
+      pen.stroke();
+    }
+  }
+  ring(pen, middle, middle, middle * 0.82, size / 60, "rgb(3, 26, 27)");
+  ring(pen, middle, middle, middle * 0.9, size / 26, "rgb(184, 255, 234)");
 }
 
-// A plate on the floor of a hall: a small pale green light, and thin rings with
-// marks on them round it.
+// A plate on the floor of a hall: black, with a few bright arcs, a soft pale green
+// wheel in the middle and a thin bright rim.
 function paintPlate(pen, size) {
   const middle = size / 2;
+  const random = createRandom(209);
   const light = pen.createRadialGradient(middle, middle, 0, middle, middle, middle);
-  light.addColorStop(0, "rgb(226, 255, 240)");
-  light.addColorStop(0.16, "rgb(150, 236, 204)");
-  light.addColorStop(0.38, "rgb(38, 92, 84)");
-  light.addColorStop(1, "rgb(12, 24, 26)");
+  light.addColorStop(0, "rgb(120, 214, 192)");
+  light.addColorStop(0.34, "rgb(58, 146, 134)");
+  light.addColorStop(0.56, "rgb(12, 34, 38)");
+  light.addColorStop(1, "rgb(5, 14, 18)");
   pen.fillStyle = light;
   pen.fillRect(0, 0, size, size);
-  [[0.92, 13], [0.76, 4], [0.5, 4], [0.36, 8]].forEach(([share, width]) => {
-    ring(pen, middle, middle, middle * share, (width * size) / 512, "rgb(190, 255, 236)");
-  });
-  pen.strokeStyle = "rgba(180, 250, 230, 0.85)";
-  pen.lineWidth = size / 170;
-  for (let mark = 0; mark < 48; mark += 1) {
-    const angle = (mark / 48) * FULL;
+  for (let line = 0; line < 9; line += 1) {
+    const from = random() * FULL;
+    pen.strokeStyle = `rgba(214, 255, 244, ${0.5 + 0.5 * random()})`;
+    pen.lineWidth = (size / 512) * (3 + 5 * random());
     pen.beginPath();
-    pen.moveTo(middle + Math.cos(angle) * middle * 0.76, middle + Math.sin(angle) * middle * 0.76);
-    pen.lineTo(middle + Math.cos(angle) * middle * 0.86, middle + Math.sin(angle) * middle * 0.86);
+    pen.arc(middle, middle, middle * (0.1 + 0.085 * line), from, from + 1.2 + random() * 3);
     pen.stroke();
+  }
+  ring(pen, middle, middle, middle * 0.95, size / 34, "rgb(190, 255, 238)");
+  pen.fillStyle = "rgb(232, 224, 255)";
+  for (let light = 0; light < 4; light += 1) {
+    const angle = 0.5 + (light / 4) * FULL;
+    pen.beginPath();
+    pen.arc(middle + Math.cos(angle) * middle * 0.88, middle + Math.sin(angle) * middle * 0.88, size / 46, 0, FULL);
+    pen.fill();
   }
 }
 
@@ -495,7 +618,8 @@ function paintSheet(THREE, size) {
   put(0, 0.5, 0.16, 0.5, (width, height) => { paintPanel(pen, width, height, false); });
   put(0.166, 0.5, 0.16, 0.5, (width, height) => { paintPanel(pen, width, height, true); });
   put(0.332, 0.5, 0.16, 0.5, (width, height) => { paintGate(pen, width, height); });
-  put(0.5, 0.5, 0.25, 0.25, (width) => { paintRingDisc(pen, width); });
+  put(0.5, 0.5, 0.25, 0.25, (width) => { paintBeast(pen, width, false); });
+  put(0.75, 0.75, 0.25, 0.25, (width) => { paintBeast(pen, width, true); });
   put(0.75, 0.5, 0.25, 0.25, (width) => { paintPlate(pen, width); });
   put(0.5, 0.75, 0.25, 0.25, (width) => { paintOrbits(pen, width); });
   const texture = new THREE.CanvasTexture(canvas);
@@ -522,8 +646,8 @@ function mixInk(dark, light, share, alpha = 1) {
   return `rgba(${parts.join(", ")}, ${alpha})`;
 }
 
-const OLIVE = [[34, 32, 18], [112, 98, 54]];
-const RUST = [[52, 36, 22], [128, 92, 54]];
+const OLIVE = [[32, 30, 18], [110, 98, 56]];
+const RUST = [[50, 36, 24], [114, 90, 60]];
 const GOLD = [[66, 56, 28], [146, 124, 68]];
 
 // The sheet of leaves, in the squares that the plants of the Gardens of Esila

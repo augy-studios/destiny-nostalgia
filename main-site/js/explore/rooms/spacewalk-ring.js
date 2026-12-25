@@ -19,7 +19,7 @@ function onRing(turn, far, ahead) {
 // between them.
 function buildBand(welder, { far, ahead, wide, deep, isOuter }) {
   const { detail } = welder;
-  const count = [72, 120, 168][detail];
+  const count = [60, 90, 100][detail];
   const step = (Math.PI * 2) / count;
   // The outline of the band, [out, ahead], once round.
   const rim = wide * 0.27;
@@ -81,8 +81,8 @@ function buildBand(welder, { far, ahead, wide, deep, isOuter }) {
         }
         for (const place of ends) {
           if (chanceAt(index, place, 9) > 0.3) {
-            welder.box([place * long, -deep - 0.08, wide - rim * 0.5], [long * 0.14, 0.24, 0.42], lamp);
-            welder.box([place * long, -deep * 0.72, wide + 0.05], [long * 0.12, 0.36, 0.2], lamp);
+            welder.box([place * long, -deep - 0.2, wide - rim * 0.5], [long * 0.14, 0.9, 0.5], lamp);
+            welder.box([place * long, -deep * 0.72, wide + 0.3], [long * 0.12, 0.4, 0.9], lamp);
           }
         }
       }
@@ -93,7 +93,21 @@ function buildBand(welder, { far, ahead, wide, deep, isOuter }) {
   }
 }
 
+// The ring is built at the size it once had in the plan and then made bigger.
+function inRingSize(welder, work) {
+  const { middle, size } = RING;
+  welder.within(middle.map((value) => {
+    return value * (1 - size);
+  }), [1, 0, 0], [0, 1, 0], [0, 0, 1], work, size);
+}
+
 export function buildRing(welder) {
+  inRingSize(welder, () => {
+    buildBothRings(welder);
+  });
+}
+
+function buildBothRings(welder) {
   const { detail } = welder;
   buildBand(welder, { far: RING.inner, ahead: 5, wide: 8.5, deep: 3.2, isOuter: false });
   buildBand(welder, { far: RING.outer, ahead: -6, wide: 9, deep: 3.6, isOuter: true });
@@ -103,10 +117,10 @@ export function buildRing(welder) {
     welder.truss(onRing(turn, RING.inner + 3, 3), onRing(turn, RING.outer - 3.4, -3), { wide: 2.6, high: 3.4, bay: [12, 6, 4.4][detail], thick: 0.5, strut: 0.26, look: FRAME, up: [0, 0, 1] });
   }
   // Struts from the heart of the station: one down, two up to the sides.
-  for (const [turn, from] of [[0, 50], [Math.PI * 0.68, 70], [-Math.PI * 0.68, 70]]) {
+  for (const [turn, from] of [[0, 32], [Math.PI * 0.68, 44], [-Math.PI * 0.68, 44]]) {
     for (const aside of [-4, 4]) {
       const along = [Math.cos(turn), Math.sin(turn), 0];
-      const start = add(onRing(turn, from, 34), along, aside);
+      const start = add(onRing(turn, from, 14), along, aside);
       welder.truss(start, add(onRing(turn, RING.inner - 3, 5), along, aside), { wide: 3, high: 3, bay: [14, 7, 5][detail], thick: 0.55, strut: 0.28, look: FRAME, up: [0, 0, 1] });
     }
   }
@@ -151,9 +165,11 @@ function buildWing(welder, turn) {
 }
 
 export function buildWings(welder) {
-  for (const turn of [Math.PI, Math.PI / 3, -Math.PI / 3]) {
-    buildWing(welder, turn);
-  }
+  inRingSize(welder, () => {
+    for (const turn of [Math.PI, Math.PI / 3, -Math.PI / 3]) {
+      buildWing(welder, turn);
+    }
+  });
   dishMast(welder, [HUB.middle[0] - 60, HUB.middle[1] - 44, HUB.front], [-0.8, -0.4, 0.4], 22);
 }
 
@@ -162,8 +178,8 @@ export function buildWings(welder) {
 export function buildKetch(welder) {
   const { detail } = welder;
   const lamps = [];
-  const dark = { colour: [0.13, 0.135, 0.15], kind: KINDS.steel, open: 1 };
-  const plate = { colour: [0.2, 0.21, 0.24], kind: KINDS.steel, open: 1 };
+  const dark = { colour: [0.26, 0.27, 0.3], kind: KINDS.steel, open: 1 };
+  const plate = { colour: [0.42, 0.44, 0.48], kind: KINDS.hull, open: 1 };
   const forward = unitOf([0.94, -0.16, -0.3]);
   const [side, above] = acrossOf(forward);
   const size = KETCH.length / 118;

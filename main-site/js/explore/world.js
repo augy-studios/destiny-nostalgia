@@ -412,6 +412,21 @@ export function createStage(host, engine, { map, others = [], isMotionReduced = 
     flight.goTo(spot, isAtOnce === true || state.isReduced);
   }
 
+  // Puts the player at { at, yaw, pitch, area } before they step in, for whoever
+  // comes through a door of another map (map-doors.js).
+  function arriveAt(target) {
+    if (state.isRunning) {
+      return;
+    }
+    if (target.area !== state.area && typeof engine.enterArea === "function") {
+      engine.enterArea(target.area, function onDark() {
+        flight.goTo(target, true);
+      }, true);
+    }
+    flight.goTo(target, true);
+    requestFrame();
+  }
+
   // Who there is, not where they are: that comes from the follower.
   function setOthers(list) {
     const ids = new Set();
@@ -552,6 +567,7 @@ export function createStage(host, engine, { map, others = [], isMotionReduced = 
       return map.spots;
     },
     goToSpot,
+    arriveAt,
     // Whether the player rides from one hall to another (ride.js), and the way out
     // of that before its end.
     isRiding() {

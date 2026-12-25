@@ -21,7 +21,7 @@ export const RINGS = {
   east: [[12.6, 0.25], [11.7, 0.5], [10.6, 0.75]],
   north: [[11.8, 0.33], [10.7, 0.66]],
 };
-export const DRUM = { x: 12, z: 12.6, inner: 21.2, outer: 22, lobe: 23.3 };
+export const DRUM = { x: 12, z: 12.6, inner: 17.4, outer: 22, lobe: 23.3 };
 export const MAIN_REACH = 38;
 // Low round steps before the drum: [x, z, reach, height].
 export const PLATFORMS = [[-6.4, -6.8, 11, 0.3], [-9, -9.6, 6, 0.6]];
@@ -40,8 +40,12 @@ export const DOOR_HEIGHT = 8.4;
 export const DRUM_TOP = 72;
 // The great door at the foot of the rock: its middle, and the way it faces.
 export const GATE = { x: -21, z: -40.5, foot: -14, angle: 2.356 };
-// The paved way in: how far it comes out from the rock, and how wide it is on each side.
-export const FORECOURT = { near: 1, far: 17, half: 4.6 };
+// The white path to it: how far it comes out from the rock, and how wide it is on
+// each side. It ends at a round floor of marble (`round`: how far out its middle
+// is, and its reach), where two tusks stand `gap` metres to either side.
+export const FORECOURT = { near: 1.2, far: 12.6, half: 2.6, kerb: 0.8, round: 16.4, reach: 5.6, gap: 5.9 };
+// How far the plates of a hall stand from each other, along the slanting rows.
+export const PLATE_STEP = 3.6;
 
 // Where a place lies before the great door: { out (metres away from it), aside }.
 export function beforeGate(x, z) {

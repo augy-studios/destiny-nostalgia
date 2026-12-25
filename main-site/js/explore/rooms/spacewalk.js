@@ -1,26 +1,42 @@
-// Explore: the Morning Star, the station over Europa, seen on the way outside
-// between the arena of Atraks and the hangar: grids, girders and masts along a
-// white hull, the great double ring ahead, Europa beside it and a Ketch in wait.
+// Explore: the Morning Star, the station over Europa, on the way from the arena of
+// Atraks to the hall where the station is held in the sky: corridors and the hall
+// with the orange cylinder, an airlock, and then the long way outside, under the
+// hull, past hanging drums, over two broad decks and along the white flank, until a
+// wide mouth leads back in. The great double ring lies ahead, Europa beside it.
 //
 // No game is played here, so this place has no scene in js/play/. Its scene is
 // made below by createRoom(), with the same doors as the scenes there, and `room`
 // is what every room map has (see ../room-world.js). The rest of it:
-//   spacewalk-plan.js     measures, lamps, and where one can stand
-//   spacewalk-welder.js   how metal is put together
-//   spacewalk-hull.js     the hull, the arms with their panels, the heart
-//   spacewalk-route.js    the way outside, from the airlock to the hangar
-//   spacewalk-hangar.js   the hall behind the round hatch
-//   spacewalk-ring.js     the ring, its wings and the Ketch
-//   spacewalk-shades.js   how everything is lit
-//   spacewalk-paint.js    the pictures of Europa, Jupiter, the dust and the wear
-//   spacewalk-sky.js      the stars
+//   spacewalk-plan.js       measures, lamps, and where one can stand
+//   spacewalk-welder.js     how metal is put together
+//   spacewalk-parts.js      decks, doors, ladders, crates: what stands in many places
+//   spacewalk-hull.js       the hull, the arms with their panels, the heart
+//   spacewalk-corridors.js  the rooms before the airlock, and the airlock
+//   spacewalk-cream.js      the cream corridor between them
+//   spacewalk-start.js      right outside: the deck with the dome, the bright catwalk
+//   spacewalk-gallery.js    the gallery of pipes
+//   spacewalk-drums.js      the drums, the red cage and the platforms on posts
+//   spacewalk-decks.js      the two broad decks and the gap between them
+//   spacewalk-flank.js      the corner, the white flank and the mouth
+//   spacewalk-inside.js     the hall with the cylinder, and the rooms at the end
+//   spacewalk-hangar.js     the white hall among them
+//   spacewalk-ring.js       the ring, its wings and the Ketch
+//   spacewalk-shades.js     how everything is lit
+//   spacewalk-paint.js      the pictures of Europa, Jupiter, the dust and the wear
+//   spacewalk-sky.js        the stars
 // The finishing touches on each picture are Explore's own (../finish.js).
 import { canUseWebGl2, loadThree } from "../../play/verity-scene-common.js";
-import { KEY_WAY, LAMPS, floorAt, unit } from "./spacewalk-plan.js";
+import { AIRLOCK, DECKS, KEY_WAY, LAMPS, ROOM_LAMPS, SHADOW_BOXES, floorAt, unit } from "./spacewalk-plan.js";
 import { acrossOf, createWelder } from "./spacewalk-welder.js";
-import { buildBooms, buildFarHull, buildHub, buildHull } from "./spacewalk-hull.js";
-import { buildHangar } from "./spacewalk-hangar.js";
-import { buildEnd, buildMiddle, buildReach, buildRoute, buildStart } from "./spacewalk-route.js";
+import { buildBooms, buildDress, buildFarHull, buildHub, buildHull } from "./spacewalk-hull.js";
+import { buildAirlock, buildCorridors, buildShell } from "./spacewalk-corridors.js";
+import { buildCream } from "./spacewalk-cream.js";
+import { buildCatwalk, buildStart } from "./spacewalk-start.js";
+import { buildGallery } from "./spacewalk-gallery.js";
+import { buildCageSide, buildDrums, buildPosts } from "./spacewalk-drums.js";
+import { buildBroad, buildGap, buildSecondDeck, buildSideHull } from "./spacewalk-decks.js";
+import { buildBeams, buildCorner, buildFlankStart, buildRosy } from "./spacewalk-flank.js";
+import { buildCylinder, buildReactor, buildRoundRooms, buildWhiteHall } from "./spacewalk-inside.js";
 import { buildKetch, buildRing, buildWings } from "./spacewalk-ring.js";
 import { paintPictures } from "./spacewalk-paint.js";
 import { createShades } from "./spacewalk-shades.js";
@@ -29,9 +45,31 @@ import { makeStars } from "./spacewalk-sky.js";
 const EXPOSURE = 1;
 const DETAILS = { high: 2, medium: 1, low: 0 };
 const SHADOW_SIZES = { high: [4096, 2048], medium: [2048, 1024], low: [1536, 768] };
-// What the picture of the shadows holds: its middle, and half its width, height
-// and depth in metres, seen from the light.
-const SHADOW_BOX = { middle: [2, 8, -14], wide: 172, high: 82, deep: 230 };
+// Nearer than this, in metres, a part of the way is drawn with all its details.
+const FINE_REACH = { high: 75, medium: 60, low: 0 };
+// Along the way the hull and the decks hide what lies far ahead, so from in here
+// parts of the way beyond this reach are left out. What is on the hull's back can't
+// be seen from here at all, only at the end, where the way runs along the flank.
+const ALONG_WAY = [-22, 14, -14, 13, 262, -300];
+const WAY_REACH = { high: 260, medium: 230, low: 120 };
+const FLANK_START = -176;
+// How near one has to be to see the last hall through its great window.
+const WINDOW_REACH = 200;
+// How near the small things on the hull are drawn finely.
+const DRESS_FINE_REACH = { high: 100, medium: 80, low: 0 };
+// How far off a phone still draws the small things on the hull.
+const DRESS_REACH = 160;
+// Rooms are drawn from this far outside their box, so that one sees in at the door.
+const ROOM_MARGIN = 5;
+// Boxes [left, right, bottom, top, front, back] with no way to look out: in them,
+// nothing of the outside is drawn.
+const SEALED = [
+  [6.4, 80, -3, 10, 304.6, 246],
+  [56, 76, 7, 16, -277, -309],
+  [13, 80.4, 1, 25, -309, -364],
+];
+// From here one sees the ring through the great window.
+const WINDOW_VIEW = [13, 86, 1, 26, -308, -364];
 // The nearest things are close, the farthest is the ring's other side from far out.
 const NEAR = 0.1;
 const FAR = 6000;
@@ -61,13 +99,12 @@ function makeFlares(THREE, rows) {
   return geometry;
 }
 
-// From the station's metres into the picture that the key light sees.
-function shadowMatrix(THREE) {
+// From the station's metres into one of the pictures that the key light sees.
+function shadowMatrix(THREE, { middle, wide, high, deep }) {
   const along = unit(KEY_WAY).map((value) => {
     return -value;
   });
   const [side, above] = acrossOf(along, [0, 1, 0]);
-  const { middle, wide, high, deep } = SHADOW_BOX;
   const row = (way, size) => {
     const shift = way[0] * middle[0] + way[1] * middle[1] + way[2] * middle[2];
     return [way[0] / size, way[1] / size, way[2] / size, -shift / size];
@@ -75,11 +112,11 @@ function shadowMatrix(THREE) {
   return new THREE.Matrix4().set(...row(side, wide), ...row(above, high), ...row(along, deep), 0, 0, 0, 1);
 }
 
-// The lamps that shine on a mesh, the strongest first.
-function lampsNear(sphere) {
-  return LAMPS.map((lamp) => {
-    const far = Math.hypot(lamp.at[0] - sphere.center.x, lamp.at[1] - sphere.center.y, lamp.at[2] - sphere.center.z);
-    return { lamp, gap: far - sphere.radius - lamp.reach, far };
+// Those of `lamps` that shine on a mesh round `center`, the nearest first.
+function lampsNear(lamps, center, radius) {
+  return lamps.map((lamp) => {
+    const far = Math.hypot(lamp.at[0] - center.x, lamp.at[1] - center.y, lamp.at[2] - center.z);
+    return { lamp, gap: far - radius - lamp.reach, far };
   }).filter(({ gap }) => {
     return gap < 0;
   }).sort((one, two) => {
@@ -87,6 +124,11 @@ function lampsNear(sphere) {
   }).map(({ lamp }) => {
     return lamp;
   });
+}
+
+// Whether a place lies in a box [left, right, bottom, top, front, back].
+function isInBox({ x, y, z }, [left, right, bottom, top, front, back], margin = 0) {
+  return x > left - margin && x < right + margin && y > bottom - margin && y < top + margin && z < front + margin && z > back - margin;
 }
 
 // Builds the scene inside `host`, as createRoom() of the games' scenes does for
@@ -113,14 +155,15 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
 
   const pictures = await paintPictures(THREE, renderer, quality);
   const [shadowWide, shadowHigh] = SHADOW_SIZES[quality];
-  const shadowTarget = new THREE.WebGLRenderTarget(shadowWide, shadowHigh, { minFilter: 1003, magFilter: 1003 });
+  const halves = ["front", "back"].map((name) => {
+    const target = new THREE.WebGLRenderTarget(shadowWide, shadowHigh, { minFilter: 1003, magFilter: 1003 });
+    return { target, texture: target.texture, matrix: shadowMatrix(THREE, SHADOW_BOXES[name]), scene: new THREE.Scene() };
+  });
   const shared = {
     uEuropa: { value: pictures.europa.texture },
     uJupiter: { value: pictures.jupiter.texture },
     uDust: { value: pictures.dust.texture },
     uWear: { value: pictures.wear.texture },
-    uShadow: { value: shadowTarget.texture },
-    uShadowInto: { value: shadowMatrix(THREE) },
     uShadowCell: { value: new THREE.Vector2(1 / shadowWide, 1 / shadowHigh) },
     uSeconds: { value: 0 },
     uPixels: { value: 1 },
@@ -129,51 +172,114 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
   const finish = explorer.createFinish(THREE, renderer, { exposure: EXPOSURE });
   await rest();
 
-  // The station in groups, so that what is behind you isn't drawn.
+  // The station in groups, so that what is behind you, far off or behind walls
+  // isn't drawn, or only with few details.
   const flares = [];
-  const shadowScene = new THREE.Scene();
-  async function addGroup(build, { hasShadow = true, isLit = true, isLong = false } = {}) {
-    const welder = createWelder(DETAILS[quality]);
+  const parts = [];
+  const casters = halves.map(({ matrix }) => {
+    return shades.shadowThrough(matrix);
+  });
+  function weld(build, detail) {
+    const welder = createWelder(detail);
     const lamps = build(welder);
+    return { geometry: welder.finish(THREE), lamps };
+  }
+  // One group. `isWay` is a part of the way, with a plainer twin for far off;
+  // `room` is the name of its own lamps, for what lies inside; `isFar` can be seen
+  // from everywhere, `alsoFrom` is a box from which it shows through a door, and
+  // beyond x = `outFrom` it shows through a window.
+  async function addGroup(build, { isWay = false, room = null, air = null, isFar = false, hasShadow = true, isLit = true, isLong = false, isDress = false, hasPlain = false, own = null, alsoFrom = null, outFrom = null } = {}) {
+    const { geometry, lamps } = weld(build, DETAILS[quality]);
     if (Array.isArray(lamps)) {
       flares.push(...lamps);
     }
-    const geometry = welder.finish(THREE);
+    const { center, radius } = geometry.boundingSphere;
     let near = [];
-    if (isLit) {
-      near = lampsNear(geometry.boundingSphere);
+    if (room !== null) {
+      near = ROOM_LAMPS[room];
+    } else if (own !== null) {
+      near = ROOM_LAMPS[own];
+    } else if (isLit) {
+      near = lampsNear(LAMPS, center, radius);
     }
-    const mesh = new THREE.Mesh(geometry, shades.metalFor(near, isLong));
+    let half = halves[0];
+    if (center.z < SHADOW_BOXES.border) {
+      half = halves[1];
+    }
+    let shadow = half;
+    if (room !== null) {
+      shadow = null;
+    }
+    const material = shades.metalFor(near, { isLong, shadow, air });
+    const mesh = new THREE.Mesh(geometry, material);
     scene.add(mesh);
-    if (hasShadow) {
-      shadowScene.add(new THREE.Mesh(geometry, shades.shadow));
+    geometry.computeBoundingBox();
+    const part = { mesh, plain: null, isRoom: room !== null && !isWay, isWay, isFar, isDress, alsoFrom, outFrom, box: geometry.boundingBox };
+    if ((isWay || hasPlain) && DETAILS[quality] > 0) {
+      await rest();
+      part.plain = new THREE.Mesh(weld(build, 0).geometry, material);
+      scene.add(part.plain);
+    }
+    parts.push(part);
+    if (hasShadow && room === null) {
+      halves.forEach(({ scene: caught }, index) => {
+        const isHere = (index === 0 && part.box.max.z > SHADOW_BOXES.border - 30) || (index === 1 && part.box.min.z < SHADOW_BOXES.border + 30);
+        if (isHere) {
+          caught.add(new THREE.Mesh(geometry, casters[index]));
+        }
+      });
     }
     await rest();
+    return mesh;
   }
-  // Low lights each group with its nearest few lamps only, so the start is a group
-  // of its own and the long roof after it gets more.
-  await addGroup(buildStart);
-  await addGroup(buildRoute, { isLong: quality === "low" });
-  await addGroup(buildMiddle);
-  await addGroup(buildReach);
-  await addGroup(buildEnd);
-  await addGroup(buildHangar);
-  await addGroup(buildHull, { isLong: true });
+  const isLong = quality === "low";
+  await addGroup(buildCorridors, { room: "corridors", air: [0.05, 0.05, 0.056], isLong, alsoFrom: SEALED[0] });
+  await addGroup(buildCream, { room: "cream", air: [0.07, 0.063, 0.06], isLong: true, alsoFrom: SEALED[0] });
+  await addGroup(buildCylinder, { room: "cylinder", air: [0.022, 0.026, 0.03], isLong, alsoFrom: SEALED[0] });
+  await addGroup(buildAirlock, { isWay: true, room: "airlock", air: [0.05, 0.045, 0.048] });
+  await addGroup(buildShell, { isWay: true });
+  await addGroup(buildStart, { isWay: true, isLong });
+  await addGroup(buildCatwalk, { isWay: true, isLong });
+  await addGroup(buildGallery, { isWay: true, isLong });
+  await addGroup(buildDrums, { isWay: true, isLong });
+  await addGroup(buildCageSide, { isWay: true });
+  await addGroup(buildPosts, { isWay: true, isLong });
+  await addGroup(buildBroad, { isWay: true, isLong });
+  await addGroup(buildGap, { isWay: true });
+  await addGroup(buildSecondDeck, { isWay: true, isLong });
+  await addGroup(buildSideHull);
+  await addGroup(buildCorner, { isWay: true });
+  await addGroup(buildFlankStart, { isWay: true, isLong });
+  await addGroup(buildBeams, { isWay: true });
+  await addGroup(buildRosy, { isWay: true, isLong });
+  await addGroup(buildWhiteHall, { isWay: true, room: "hall", air: [0.03, 0.036, 0.04], isLong, alsoFrom: [55, 76, 7, 16, -277, -294] });
+  await addGroup(buildRoundRooms, { room: "round", air: [0.05, 0.048, 0.055], alsoFrom: [2, 80, 1, 25, -272, -364] });
+  await addGroup(buildReactor, { room: "reactor", air: [0.035, 0.036, 0.05], isLong, alsoFrom: [56, 76, 7, 16, -277, -309], outFrom: 86 });
+  for (const [front, back] of [[300, 126], [126, -37], [-37, -180], [-180, -372]]) {
+    await addGroup((welder) => {
+      buildHull(welder, front, back);
+    }, { isLong: true });
+    await addGroup((welder) => {
+      buildDress(welder, front, back);
+    }, { isWay: true, isLit: false, isDress: true });
+  }
   await addGroup((welder) => {
     return buildBooms(welder).map((at) => {
       return [...at, 1.5, 1, 0.12, 0.1, 0.9];
     });
-  }, { isLit: false });
-  await addGroup(buildFarHull);
-  await addGroup(buildHub, { isLit: false });
-  await addGroup(buildRing, { hasShadow: false, isLit: false });
-  await addGroup(buildWings, { hasShadow: false, isLit: false });
-  await addGroup(buildKetch, { hasShadow: false, isLit: false });
+  }, { isLit: false, hasPlain: true });
+  await addGroup(buildFarHull, { hasPlain: true });
+  await addGroup(buildHub, { isLit: false, isFar: true });
+  await addGroup(buildRing, { hasShadow: false, isLit: false, isFar: true });
+  await addGroup(buildWings, { hasShadow: false, isLit: false, isFar: true });
+  await addGroup(buildKetch, { hasShadow: false, own: "ketch" });
 
-  renderer.setRenderTarget(shadowTarget);
-  renderer.setClearColor(0xffffff, 1);
-  renderer.clear();
-  renderer.render(shadowScene, camera);
+  for (const half of halves) {
+    renderer.setRenderTarget(half.target);
+    renderer.setClearColor(0xffffff, 1);
+    renderer.clear();
+    renderer.render(half.scene, camera);
+  }
   renderer.setRenderTarget(null);
   renderer.setClearColor(0x000001, 1);
   await rest();
@@ -181,12 +287,15 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
   // The soft shine of the lamps along the way.
   for (const { at, colour, strength, reach } of LAMPS) {
     // The reddish ones have no lamp of their own to be seen.
-    if (at[2] < 44 && at[2] > -130 && reach > 12 && colour[0] < 1) {
+    if (at[2] < 226 && reach > 10 && colour[0] < 1) {
       flares.push([...at, 3.4, ...colour, Math.min(strength, 6) * 0.05]);
     }
   }
-  for (const [x, y, z] of [[-11.6, -3.4, -75], [-16.6, -1.2, -81.5], [-12.6, -2.8, -88], [-15.6, -0.4, -94.5], [-3.6, -1.6, 32.8], [-15.2, -2.6, 2], [-15.2, -2.6, -34], [-9.6, -3.6, -63], [-8.2, -2.6, -101]]) {
-    flares.push([x, y, z, 1.5, 1, 0.12, 0.08, -1]);
+  // Red lights that blink at the ends of girders and decks.
+  for (const [name, { box: [left, , , back, height] }] of Object.entries(DECKS)) {
+    if (name !== "table" && name !== "step") {
+      flares.push([left - 0.1, height + 0.1, back + 0.4, 1.4, 1, 0.12, 0.08, -1]);
+    }
   }
 
   // A mesh that is always in the picture, drawn at its place in the order.
@@ -208,6 +317,47 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
     finish.setSize(canvas.width, canvas.height);
   }
 
+  // Shows what can be seen from where the camera is: rooms from in or near them,
+  // the outside unless one is shut in, and each part of the way in the right twin.
+  function choose() {
+    const eye = camera.position;
+    const isShutIn = SEALED.some((box) => {
+      return isInBox(eye, box);
+    });
+    const canSeeOut = isInBox(eye, WINDOW_VIEW);
+    const isOnWay = isInBox(eye, ALONG_WAY);
+    // Through the open airlock one sees the room behind it.
+    const isAtDoor = isInBox(eye, [-7, 7, -4, 6, AIRLOCK.back, 196]);
+    for (const { mesh, plain, isRoom, isWay, isFar, isDress, alsoFrom, outFrom, box } of parts) {
+      const isBeforeWindow = outFrom !== null && eye.x > outFrom && box.distanceToPoint(eye) < WINDOW_REACH;
+      const isThroughDoor = isBeforeWindow || (alsoFrom !== null && isInBox(eye, alsoFrom));
+      if (isRoom) {
+        const isNear = isInBox(eye, [box.min.x, box.max.x, box.min.y, box.max.y, box.max.z, box.min.z], ROOM_MARGIN);
+        mesh.visible = isNear || isThroughDoor || (isAtDoor && box.max.z > 0);
+        continue;
+      }
+      let isShown = !isShutIn || isThroughDoor || (canSeeOut && isFar);
+      if (isOnWay && isWay && box.distanceToPoint(eye) > WAY_REACH[quality]) {
+        isShown = false;
+      }
+      const isHidden = isOnWay && isDress && eye.z > FLANK_START;
+      const isTooSmall = isDress && box.distanceToPoint(eye) > DRESS_REACH;
+      if ((isHidden || isTooSmall) && quality === "low") {
+        isShown = false;
+      }
+      let isFine = true;
+      if (plain !== null) {
+        let reach = FINE_REACH[quality];
+        if (isDress) {
+          reach = DRESS_FINE_REACH[quality];
+        }
+        isFine = !isHidden && box.distanceToPoint(eye) < reach;
+        plain.visible = isShown && !isFine;
+      }
+      mesh.visible = isShown && isFine;
+    }
+  }
+
   // Draws one picture, `delta` seconds after the last.
   function draw(delta) {
     if (isDestroyed) {
@@ -218,6 +368,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
     }
     explorer.beforeDraw({ seconds, delta });
     camera.updateMatrixWorld();
+    choose();
     shared.uSeconds.value = seconds;
     shared.uPixels.value = canvas.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
     renderer.info.reset();
@@ -245,7 +396,9 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
       });
       shades.dispose();
       pictures.dispose();
-      shadowTarget.dispose();
+      for (const { target } of halves) {
+        target.dispose();
+      }
       finish.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

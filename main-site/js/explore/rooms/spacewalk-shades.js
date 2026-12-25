@@ -4,7 +4,7 @@
 // One material paints all metal. Which seams, holes or cells a face has comes from
 // its kind (KINDS in spacewalk-welder.js) and its place on the sheet in metres. The
 // station stands still, so its shadows are drawn once, while the place loads.
-import { EUROPA, JUPITER, KEY_WAY, SUN_WAY, unit } from "./spacewalk-plan.js";
+import { EUROPA, HAZE_WAY, JUPITER, KEY_WAY, SUN_WAY, unit } from "./spacewalk-plan.js";
 
 // A number as GLSL wants it, always with a point.
 export function real(value) {
@@ -49,10 +49,18 @@ export const SKY = `
     float sun = max(dot(way, ${vector(unit(SUN_WAY))}), 0.0);
     float aside = sqrt(max(1.0 - sun, 0.0) * 2.0);
     light += vec3(0.02, 0.05, 0.15) * exp(-aside * 4.2) + vec3(0.5, 0.62, 0.9) * exp(-aside * 20.0) + vec3(9.0, 9.6, 10.0) * smoothstep(0.028, 0.012, aside);
+    // The thin air of Europa shines blue on the side of the sun.
+    float shine = max(dot(way, ${vector(unit(HAZE_WAY))}), 0.0);
+    light += vec3(0.085, 0.105, 0.21) * shine * shine * shine;
+    // Dusky smoke hangs on the open side, behind the Ketch.
+    light += vec3(0.02, 0.025, 0.056) * smoothstep(0.1, -0.95, way.x) * (0.75 + 0.25 * way.y);
     vec4 jupiter = worldLight(uJupiter, way, ${worldWords(JUPITER.way)}, ${real(JUPITER_REACH)});
     light = light * (1.0 - jupiter.a) + jupiter.rgb;
     vec4 europa = worldLight(uEuropa, way, ${worldWords(EUROPA.way)}, ${real(EUROPA_REACH)});
-    return light * (1.0 - europa.a) + europa.rgb;
+    // It is bright where one sees it through the ring; to the left it lies in haze.
+    float hazed = smoothstep(0.34, 0.72, -way.x);
+    vec3 ice = mix(europa.rgb * 1.15, light * 0.92 + europa.rgb * vec3(0.13, 0.15, 0.22), hazed);
+    return light * (1.0 - europa.a) + ice * mix(1.0, europa.a, step(europa.a, 0.999));
   }
 `;
 
@@ -78,6 +86,10 @@ const METAL_VERTEX = `
     vPaint = paint;
     vKind = facing.w;
     gl_Position = projectionMatrix * viewMatrix * place;
+    // Lamps stand on the metal: far away they are pulled a hair nearer, or they flicker.
+    if (facing.w > 4.5 && facing.w < 5.5) {
+      gl_Position.z -= gl_Position.w * 0.0000005;
+    }
   }
 `;
 
@@ -88,6 +100,7 @@ const METAL_FRAGMENT = `
   uniform vec2 uShadowCell;
   uniform vec4 uLamps[LAMPS];
   uniform vec3 uLampTints[LAMPS];
+  uniform vec3 uAir;
   varying vec3 vPlace;
   varying vec3 vFacing;
   varying vec2 vSheet;
@@ -212,12 +225,12 @@ const METAL_FRAGMENT = `
       colour *= mix(0.75 + 0.45 * wear, 0.55, blur);
       shine = 0.6;
     } else if (vKind < 4.5) {
-      // A net of slanting wires.
-      vec2 net = vec2(vSheet.x + vSheet.y * 0.5, vSheet.x - vSheet.y * 0.5) / 0.2;
-      vec2 netPixel = fwidth(net);
-      float wire = max(lineAt(net.x, 0.24, netPixel.x), lineAt(net.y, 0.24, netPixel.y));
+      // A net of wires in three directions, all its holes triangles.
+      vec3 net = vec3(vSheet.x + vSheet.y * 0.57735, vSheet.x - vSheet.y * 0.57735, vSheet.y * 1.1547) / 0.34;
+      vec3 netPixel = fwidth(net);
+      float wire = max(max(lineAt(net.x, 0.17, netPixel.x), lineAt(net.y, 0.17, netPixel.y)), lineAt(net.z, 0.17, netPixel.z));
       wire = max(wire, max(lineAt(vSheet.x / 3.6, 0.05, pixel.x / 3.6), lineAt(vSheet.y / 3.6, 0.05, pixel.y / 3.6)));
-      float blur = clamp(max(netPixel.x, netPixel.y) * 1.2 - 0.3, 0.0, 1.0);
+      float blur = clamp(max(netPixel.x, max(netPixel.y, netPixel.z)) * 1.2 - 0.3, 0.0, 1.0);
       if (mix(wire, 1.0, blur) < 0.5) {
         discard;
       }
@@ -253,6 +266,26 @@ const METAL_FRAGMENT = `
       float stripe = fract((vSheet.x + vSheet.y) / 0.6);
       float soft = clamp(fwidth(vSheet.x + vSheet.y) / 0.6, 0.02, 0.5);
       colour = mix(colour, vec3(0.006), smoothstep(0.5 - soft, 0.5 + soft, abs(stripe - 0.5) * 2.0)) * (0.5 + 0.7 * wear);
+    } else if (vKind > 12.5) {
+      // A dark board covered with thin bright lines, some of them red, as the
+      // consoles of the station have.
+      vec2 cell = vSheet / vec2(0.115, 0.115);
+      vec2 cellPixel = fwidth(cell);
+      float board = chance(floor(vSheet / 0.92) + 3.0);
+      float isUpright = step(0.42, chance(floor(cell / vec2(1.0, 6.0)) + 5.0));
+      float line = mix(lineAt(cell.y + 0.5, 0.2, cellPixel.y) * step(0.3, chance(floor(cell / vec2(7.0, 1.0)) + 9.0)), lineAt(cell.x + 0.5, 0.2, cellPixel.x), isUpright);
+      line *= step(0.16, chance(floor(cell / vec2(1.0, 4.0)) + 21.0));
+      vec3 ink = mix(vec3(0.62, 0.6, 0.72), vec3(1.0, 0.2, 0.12), step(0.93, chance(floor(cell / 3.0))));
+      gl_FragColor = vec4(colour * 0.4 + ink * line * open * (0.3 + 0.25 * board), 1.0);
+      return;
+    } else if (vKind > 11.5) {
+      // Rows of short bright slits in a dark wall.
+      vec2 slat = vSheet / vec2(0.62, 0.16);
+      vec2 slatPixel = pixel / vec2(0.62, 0.16);
+      float isOpen = (1.0 - lineAt(slat.x, 0.26, slatPixel.x)) * (1.0 - lineAt(slat.y, 0.62, slatPixel.y));
+      float blur = clamp(max(slatPixel.x, slatPixel.y) * 1.2 - 0.3, 0.0, 1.0);
+      gl_FragColor = vec4(mix(vec3(0.012), colour * 2.3 * open, mix(isOpen, 0.28, blur)), 1.0);
+      return;
     } else if (vKind > 10.5) {
       // White plates with groups of dark slits, broad strips left between them.
       vec2 group = vSheet / vec2(2.6, 2.2);
@@ -274,13 +307,21 @@ const METAL_FRAGMENT = `
       colour = mix(colour, vec3(0.012), smoothstep(0.78, 0.82, fine.b) * 0.8 * grainFade);
     }
 
+    vec3 gleam = vec3(0.0);
+#ifdef IS_INSIDE
+    // In a room nothing comes in from outside: a little light of its own, more
+    // from above, and the lamps.
+    vec3 light = uAir * (0.8 + 0.3 * facing.y);
+#else
     // The key light beside Europa, with the shadows of everything that is near.
     vec3 light = vec3(0.013, 0.018, 0.034) * (0.75 + 0.25 * facing.y);
-    vec3 gleam = vec3(0.0);
     float key = dot(facing, KEY);
     if (key > 0.0) {
       float lit = min(key * 1.5, 1.0);
       lit *= shadowAt(vPlace, facing);
+      // Little of it finds its way in under the ribbed roofs.
+      float under = smoothstep(130.0, 140.0, vPlace.z) + smoothstep(-40.0, -48.0, vPlace.z) * smoothstep(-96.0, -88.0, vPlace.z) + smoothstep(-128.0, -136.0, vPlace.z) * smoothstep(-180.0, -170.0, vPlace.z);
+      lit *= 1.0 - 0.86 * min(under, 1.0) * smoothstep(11.0, 9.0, vPlace.y) * smoothstep(-17.0, -11.0, vPlace.x) * smoothstep(12.0, 8.0, vPlace.x);
       light += vec3(0.4, 0.45, 0.62) * lit;
       vec3 between = normalize(KEY + way);
       gleam += vec3(0.5, 0.57, 0.8) * pow(max(dot(facing, between), 0.0), polish) * lit * shine;
@@ -289,10 +330,11 @@ const METAL_FRAGMENT = `
     float fill = max(dot(facing, TO_EUROPA) * 0.6 + 0.4, 0.0);
     light += vec3(0.034, 0.045, 0.088) * fill * fill * 1.5;
     // The sun itself is behind the hull; it reaches the roof, the ring and the far side.
-    float inSun = max(smoothstep(14.0, 30.0, vPlace.y - max(0.0, 6.0 - vPlace.x) * 1.4), smoothstep(-186.0, -200.0, vPlace.z));
+    float inSun = max(smoothstep(14.0, 30.0, vPlace.y - max(0.0, 6.0 - vPlace.x) * 1.4), smoothstep(-356.0, -372.0, vPlace.z));
     inSun = max(inSun, smoothstep(76.0, 84.0, vPlace.x));
     light += vec3(1.25, 1.12, 1.0) * max(dot(facing, SUN), 0.0) * inSun * 0.42;
     gleam += vec3(1.2, 1.1, 1.0) * pow(max(dot(facing, normalize(SUN + way)), 0.0), polish) * inSun * shine * 0.8;
+#endif
     light *= open;
     for (int index = 0; index < LAMPS; index++) {
       vec3 toLamp = uLamps[index].xyz - vPlace;
@@ -441,10 +483,20 @@ export function createShades(THREE, shared, quality) {
   return {
     // `lamps` are rows of LAMPS in the plan; the ones that matter most come first.
     // A long mesh gets more of them.
-    metalFor(lamps, isLong) {
+    // `shadow` is the picture of what the light sees there, with its matrix; a
+    // room has none, but the colour of its own dim light, `air`.
+    metalFor(lamps, { isLong = false, shadow = null, air = null }) {
       let lampCount = fewLamps;
       if (isLong) {
         lampCount = manyLamps;
+      }
+      let start = "";
+      let own = { uAir: { value: new THREE.Vector3() }, uShadow: { value: null }, uShadowInto: { value: new THREE.Matrix4() } };
+      if (air !== null) {
+        start = "#define IS_INSIDE\n";
+        own.uAir.value.set(...air);
+      } else {
+        own = { ...own, uShadow: { value: shadow.texture }, uShadowInto: { value: shadow.matrix } };
       }
       const places = [];
       const tints = [];
@@ -460,11 +512,14 @@ export function createShades(THREE, shared, quality) {
           }));
         }
       }
-      return make(METAL_VERTEX, fragment.replaceAll("LAMPS", String(lampCount)), {
-        uWear: shared.uWear, uShadow: shared.uShadow, uShadowInto: shared.uShadowInto, uShadowCell: shared.uShadowCell, uLamps: { value: new Float32Array(places) }, uLampTints: { value: new Float32Array(tints) },
+      return make(METAL_VERTEX, start + fragment.replaceAll("LAMPS", String(lampCount)), {
+        ...own, uWear: shared.uWear, uShadowCell: shared.uShadowCell, uLamps: { value: new Float32Array(places) }, uLampTints: { value: new Float32Array(tints) },
       }, { side: THREE.DoubleSide });
     },
-    shadow: make(SHADOW_VERTEX, SHADOW_FRAGMENT, { uShadowInto: shared.uShadowInto }, { side: THREE.DoubleSide }),
+    // Draws what the light sees through `matrix`.
+    shadowThrough(matrix) {
+      return make(SHADOW_VERTEX, SHADOW_FRAGMENT, { uShadowInto: { value: matrix } }, { side: THREE.DoubleSide });
+    },
     sky: make(SKY_VERTEX, SKY_FRAGMENT, { uDust: shared.uDust, uEuropa: shared.uEuropa, uJupiter: shared.uJupiter }, { side: THREE.BackSide, depthWrite: false }),
     stars: make(STAR_VERTEX, STAR_FRAGMENT, { uPixels: shared.uPixels, uSeconds: shared.uSeconds }, light),
     flares: make(FLARE_VERTEX, FLARE_FRAGMENT, { uSeconds: shared.uSeconds }, light),

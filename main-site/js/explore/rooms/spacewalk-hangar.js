@@ -1,88 +1,28 @@
-// Explore: the hangar at the end of the way outside: a long hall behind a round
-// hatch, with leaning white ribs, a bench along each wall, crates, and a machine
-// on a table. The door at its far end leads on into the station.
-import { HANGAR } from "./spacewalk-plan.js";
+// Explore: the white hall of the Morning Star: a long hall behind a wide mouth,
+// with leaning white ribs, a bench along each wall, crates, and a machine on a
+// table. It is measured by itself, along its own -z (see HALL in the plan); a door
+// on the stage at its end leads on into the station.
+import { HALL, MOUTH } from "./spacewalk-plan.js";
 import { KINDS } from "./spacewalk-welder.js";
-import { DARK, FRAME, GREY, WHITE, lampLook } from "./spacewalk-hull.js";
+import { FRAME, GREY, lampLook } from "./spacewalk-hull.js";
+import { buildCrate, buildDoorway } from "./spacewalk-parts.js";
 
 const PALE = { colour: [0.72, 0.74, 0.77], kind: KINDS.hull, open: 1 };
 const PANEL = { colour: [0.5, 0.52, 0.56], kind: KINDS.hull, open: 1 };
 const FLOOR = { colour: [0.31, 0.35, 0.35], kind: KINDS.hull, open: 1 };
+// How high the stage at the end is, and how far it reaches into the hall.
+const STAGE = { high: 0.8, long: 6.4 };
 const BLACK = { colour: [0.05, 0.055, 0.065], kind: KINDS.steel, open: 1 };
 const PAINT = { colour: [0.9, 0.93, 0.93], kind: KINDS.steel, open: 1 };
 
-// A flat end that looks along z: its plates run up and across.
-function upright([x, y]) {
-  return [x, y];
-}
-
-// The hall from outside: a white block with the round hatch in its mouth.
-function buildShell(welder, ring) {
-  const { left, right, floor, roof, front, back } = HANGAR;
-  const { detail } = welder;
-  const sides = [16, 24, 40][detail];
-  // Its white shell, with a mouth round the hatch.
-  const outline = [
-    [left - 3, floor - 4.6], [left - 5.4, floor - 1.6], [left - 5.6, roof - 1.4], [left - 2, roof + 5.4], [-5, roof + 8.4], [right + 2, roof + 9.4], [right + 15, roof + 4], [right + 17, floor - 1], [right + 12, floor - 5.6],
-  ];
-  const middle = [0, -0.2];
-  const rows = [[front + 2.6, 0.7], [front, 0.93], [front - 3, 1], [back + 2, 1], [back - 4, 1.04], [back - 16, 1.3]].map(([z, share]) => {
-    return outline.map(([x, y]) => {
-      return [middle[0] + (x - middle[0]) * share, middle[1] + (y - middle[1]) * share, z];
-    });
-  });
-  welder.skin(rows, WHITE, { isRound: true, sharp: 0.8 });
-  // From its mouth to the round frame of the hatch.
-  const hatch = 2.9;
-  const mouth = [];
-  for (let index = 0; index < sides; index += 1) {
-    const angle = (index / sides) * Math.PI * 2;
-    const way = [Math.cos(angle), Math.sin(angle)];
-    ring.push([way[0] * hatch, middle[1] + way[1] * hatch, front + 2.2]);
-    let far = 40;
-    outline.forEach(([x, y], corner) => {
-      const next = outline[(corner + 1) % outline.length];
-      const one = [x * 0.7, (y - middle[1]) * 0.7];
-      const edge = [next[0] * 0.7 - one[0], (next[1] - middle[1]) * 0.7 - one[1]];
-      const under = way[0] * edge[1] - way[1] * edge[0];
-      if (Math.abs(under) < 0.0001) {
-        return;
-      }
-      const reach = (one[0] * edge[1] - one[1] * edge[0]) / under;
-      const share = (one[0] * way[1] - one[1] * way[0]) / under;
-      if (reach > 0 && share >= -0.001 && share <= 1.001) {
-        far = Math.min(far, reach);
-      }
-    });
-    mouth.push([way[0] * far, middle[1] + way[1] * far, front + 2.6]);
-  }
-  welder.skin([mouth, ring], GREY, { isRound: true, sharp: 0.9, sheetAt: upright });
-  welder.turned([0, middle[1], front + 2.9], [0, 0, -1], [[0, 3.5], [0, 2.95], [0.5, 2.8], [2.9, 2.8], [3, 3.5]], sides, { colour: [0.5, 0.53, 0.58], kind: KINDS.steel, open: 1 });
-  welder.turned([0, middle[1], front + 2.98], [0, 0, 1], [[-0.1, 3.86], [0.1, 3.8], [0.1, 3.5]], sides, DARK);
-  // The door has rolled aside: half of its round leaf shows.
-  welder.turned([4.6, middle[1], front + 1.2], [0, 0, 1], [[0, 0.02], [0, 2.8], [0.4, 2.8], [0.46, 1.9], [0.3, 1.8], [0.3, 0.02]], sides, GREY, { sheetAt: upright });
-}
-
-// A white crate with a lid, corners and a dark latch.
-function buildCrate(welder, x, y, z, wide, deep) {
-  welder.box([x, y + 0.36, z], [wide, 0.66, deep], PALE, "bottom");
-  welder.box([x, y + 0.74, z], [wide + 0.05, 0.2, deep + 0.05], PAINT);
-  welder.box([x, y + 0.62, z], [wide + 0.015, 0.03, deep + 0.015], BLACK);
-  welder.box([x, y + 0.05, z], [wide + 0.02, 0.1, deep + 0.02], GREY);
-  for (const share of [-0.32, 0.32]) {
-    welder.box([x + wide * share, y + 0.58, z], [0.16, 0.2, deep + 0.1], BLACK);
-  }
-}
-
-// One long wall: a bench over a dark gap, leaning panels, and ribs before them.
-function buildWall(welder, sign) {
-  const { right, floor, roof, front, back } = HANGAR;
+// A stretch of one long wall: a bench over a dark gap, leaning panels, and ribs before them.
+function buildWall(welder, sign, start, back) {
+  const { right, floor, roof } = HALL;
   const { detail } = welder;
   const at = (x, y, z) => {
     return [sign * x, y, z];
   };
   const bench = floor + 1.25;
-  const start = front - 0.1;
   welder.quad(at(right - 0.2, floor, start), at(right - 0.2, floor, back), at(right - 0.2, bench, back), at(right - 0.2, bench, start), BLACK);
   // The bench has a rounded edge; short dark legs stand in the gap.
   welder.skin([start, back].map((z) => {
@@ -101,7 +41,7 @@ function buildWall(welder, sign) {
   }), PANEL, { sharp: 0.72 });
   // Ribs that grow out of the bench: broad at the foot, bent at the top.
   const spine = [[right - 1.3, bench - 0.02, 1.5], [right - 1.05, bench + 0.5, 1.0], [right - 2.05, roof - 2.1, 0.74], [right - 2.5, roof - 1.2, 0.74], [right - 3.3, roof - 0.5, 0.74], [right - 4.4, roof - 0.1, 0.74]];
-  for (let z = start - 3.4; z > back + 2; z -= 6.2) {
+  for (let z = start - 3.4; z > back + 0.9; z -= 6.2) {
     const rows = spine.map(([x, y, wide], index) => {
       const [outX, outY] = profile[index];
       const half = wide / 2;
@@ -127,7 +67,7 @@ function buildWall(welder, sign) {
 // What runs along the ceiling: two rows of pale glass tubes in black hoops, a
 // thin line of light, and the lamps.
 function buildCeiling(welder) {
-  const { right, roof, front, back } = HANGAR;
+  const { right, roof, front, back } = HALL;
   const { detail } = welder;
   const start = front - 0.1;
   const edge = right - 3.8;
@@ -159,7 +99,7 @@ function buildCeiling(welder) {
 // The machine: a black ribbed tank that lies on a white table, with a fat white
 // pipe that bends down before it.
 function buildMachine(welder) {
-  const { floor } = HANGAR;
+  const { floor } = HALL;
   const { detail } = welder;
   const sides = [12, 20, 32][detail];
   const table = floor + 1.1;
@@ -205,48 +145,41 @@ function buildMachine(welder) {
 }
 
 export function buildHangar(welder) {
-  const ring = [];
-  buildShell(welder, ring);
-  const { left, right, floor, roof, front, back } = HANGAR;
+  const { left, right, floor, roof, front, back } = HALL;
   const { detail } = welder;
   const start = front - 0.1;
   welder.quad([left, floor, start], [right, floor, start], [right, floor, back], [left, floor, back], FLOOR, [[left, 0], [right, 0], [right, start - back], [left, start - back]]);
-  buildWall(welder, -1);
-  buildWall(welder, 1);
+  buildWall(welder, -1, start, back);
+  buildWall(welder, 1, start, back);
   buildCeiling(welder);
   buildMachine(welder);
-  // Both ends, with a round hole in each; the far one is filled by the door.
-  const middleY = -0.2;
-  for (const z of [start - 0.05, back]) {
-    const hole = ring.map(([x, y]) => {
-      return [x, y, z];
-    });
-    const outer = ring.map(([x, y]) => {
-      const wayY = y - middleY;
-      let reach = right / Math.max(Math.abs(x), 0.001);
-      if (wayY > 0) {
-        reach = Math.min(reach, (roof + 0.1 - middleY) / wayY);
-      } else {
-        reach = Math.min(reach, (middleY - floor) / Math.max(-wayY, 0.001));
-      }
-      return [x * reach, middleY + wayY * reach, z];
-    });
-    welder.skin([hole, outer], PANEL, { isRound: true, sharp: 0.99, sheetAt: upright });
+  // The mouth at the front, and the wall behind the stage with its door.
+  buildDoorway(welder, { middle: [0, floor + MOUTH.high / 2], half: [MOUTH.half, MOUTH.high / 2], round: 0.9, z: start, deep: 1.2, frame: PALE, wall: PANEL, box: [left, right, floor, roof] });
+  const high = STAGE.high;
+  buildDoorway(welder, { middle: [0, floor + high + 1.8], half: [2.4, 1.78], round: 0.8, z: back, deep: 0.8, frame: BLACK, wall: PANEL, box: [left, right, floor, roof] });
+  welder.box([0, floor + high / 2, back + STAGE.long / 2], [right * 2 - 0.4, high, STAGE.long], { ...PALE, colour: [0.76, 0.66, 0.67] });
+  welder.box([0, floor + high - 0.05, back + STAGE.long + 0.1], [right * 2 - 3.6, 0.3, 0.4], PAINT);
+  for (let x = -8.4; x <= 8.4; x += 1.4) {
+    welder.box([x, floor + 0.3, back + STAGE.long + 0.1], [0.16, 0.6, 0.3], FRAME);
   }
-  welder.box([0, middleY, back + 0.02], [6, 6, 0.1], GREY);
-  welder.box([0, floor + 1.7, back + 0.2], [3.4, 3.4, 0.5], PALE);
-  welder.box([0, floor + 1.55, back + 0.42], [2.5, 2.9, 0.12], BLACK);
-  welder.box([0, floor + 1.45, back + 0.5], [0.06, 2.7, 0.06], GREY);
-  welder.box([0, floor + 3.2, back + 0.5], [2.6, 0.1, 0.1], lampLook([1, 0.2, 0.13], 0.9));
+  welder.box([0, floor + high + 0.05, back + 2.2], [7.4, 0.1, 2.6], { colour: [0.2, 0.15, 0.15], kind: KINDS.steel, open: 1 });
+  welder.box([0, floor + high + 0.12, back + 2.2], [6.8, 0.04, 2], GREY);
+  for (const x of [-4, 4]) {
+    // A round lock beside the door, half behind the frame.
+    welder.turned([x, floor + high + 1.8, back + 0.1], [0, 0, 1], [[0, 1.3], [0.14, 1.26], [0.16, 0.9], [0.1, 0.86], [0.12, 0.3], [0.2, 0.26], [0.2, 0.02]], 10 + detail * 8, GREY);
+    welder.box([x, floor + 3.8, back + 0.14], [2, 0.3, 0.2], BLACK);
+    welder.box([x * 1.75, floor + high + 0.5, back + 3.4], [1.8, 1, 1.2], PAINT);
+  }
+  welder.box([0, floor + high + 4.3, back + 0.6], [6.6, 0.2, 0.24], lampLook([1, 0.34, 0.36], 1));
   for (const x of [-7.4, -5, 5, 7.4]) {
     welder.box([x, 0.6, back + 0.08], [0.14, 0.66, 0.06], BLACK);
     welder.box([x, 0.6, back + 0.08], [0.66, 0.14, 0.06], BLACK);
   }
   // White marks on the floor: a bar whose end is cut into arrows, and an anchor.
-  const high = floor + 0.012;
+  const ground = floor + 0.012;
   const flat = (corners, look) => {
     const [one, two, three, four] = corners.map(([x, z]) => {
-      return [x, high, z];
+      return [x, ground, z];
     });
     welder.quad(one, two, three, four, look);
   };
@@ -257,15 +190,26 @@ export function buildHangar(welder) {
   }
   flat([[0.36, -146], [0.64, -146], [0.6, -149], [0.4, -149]], PAINT);
   flat([[-0.9, -149.5], [0.5, -148.9], [1.9, -149.5], [0.5, -149.9]], PAINT);
+  // A long star on the way in, an orange mark, and dark and pale stripes beside
+  // the table.
+  flat([[-0.5, -134.4], [0.5, -134.4], [0.14, -138], [-0.14, -138]], PAINT);
+  flat([[-2.6, -138.6], [0, -138.1], [2.6, -138.6], [0, -139.1]], PAINT);
+  flat([[-0.3, -138.6], [0.3, -138.6], [0, -142.6], [0, -142.6]], PAINT);
+  flat([[3.4, -135], [4.2, -135], [4.2, -135.8], [3.4, -135.8]], { colour: [0.95, 0.42, 0.08], kind: KINDS.steel, open: 1 });
+  for (const sign of [-1, 1]) {
+    for (const [out, wide, from] of [[4.4, 0.7, -162], [5.6, 0.5, -163.4], [6.6, 0.8, -162.6]]) {
+      flat([[sign * (out + wide), from], [sign * out, from - 0.8], [sign * out, from - 12.6], [sign * (out + wide), from - 11.8]], { colour: [0.5, 0.52, 0.55], kind: KINDS.steel, open: 1 });
+    }
+  }
   // Sunk grids in the floor.
   for (const [x, z, wide, long] of [[-6, -138.4, 4.2, 6], [4.6, -153, 3.4, 5], [-4.8, -158, 3, 4]]) {
     flat([[x - wide / 2, z + long / 2], [x + wide / 2, z + long / 2], [x + wide / 2, z - long / 2], [x - wide / 2, z - long / 2]], { colour: [0.02, 0.022, 0.026], kind: KINDS.steel, open: 1 });
-    welder.quad([x - wide / 2, high + 0.02, z + long / 2], [x + wide / 2, high + 0.02, z + long / 2], [x + wide / 2, high + 0.02, z - long / 2], [x - wide / 2, high + 0.02, z - long / 2], { ...FLOOR, kind: KINDS.slots }, [[0, 0], [0, wide], [long, wide], [long, 0]]);
+    welder.quad([x - wide / 2, ground + 0.02, z + long / 2], [x + wide / 2, ground + 0.02, z + long / 2], [x + wide / 2, ground + 0.02, z - long / 2], [x - wide / 2, ground + 0.02, z - long / 2], { ...FLOOR, kind: KINDS.slots }, [[0, 0], [0, wide], [long, wide], [long, 0]]);
   }
   // Crates in stacks: how far from the middle, how high up, where, and their size.
   const crates = [
     [-6.4, 0, -147, 2, 1.4], [-6.4, 1, -147, 2, 1.4], [-4.2, 0, -147.4, 1.6, 1.2], [-4.2, 1, -147.4, 1.6, 1.2], [-4.6, 0, -150, 1.5, 1.1], [6.4, 0, -145, 3, 1.4], [6.4, 1, -145.1, 3, 1.3], [6.8, 0, -147.4, 2, 1.4],
-    [6.8, 1, -147.4, 2, 1.4], [6.8, 0, -149.2, 2, 1.4], [6.8, 1, -149.2, 2, 1.4], [7, 0, -160, 2, 1.4], [5.6, 0, -161.8, 1.5, 1.1], [-7, 0, -163, 2, 1.4], [-7, 1, -163, 2, 1.4], [-5.8, 0, -174, 2.2, 1.4], [6.6, 0, -176, 2.2, 1.4], [6.6, 1, -176, 2.2, 1.4],
+    [6.8, 1, -147.4, 2, 1.4], [6.8, 0, -149.2, 2, 1.4], [6.8, 1, -149.2, 2, 1.4], [7, 0, -160, 2, 1.4], [5.6, 0, -161.8, 1.5, 1.1], [-7, 0, -163, 2, 1.4], [-7, 1, -163, 2, 1.4], [-5.8, 0, -174, 2.2, 1.4], [6.6, 0, -175, 2.2, 1.4], [6.6, 1, -175, 2.2, 1.4],
   ];
   for (const [x, up, z, wide, deep] of crates) {
     buildCrate(welder, x, floor + up * 0.85, z, wide, deep);

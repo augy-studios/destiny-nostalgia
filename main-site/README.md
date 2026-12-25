@@ -1303,7 +1303,9 @@ Tower has one, with `/api/clip?jukebox=1`.
 
 Clarity Control has a ride (`js/explore/ride.js`, its picture in `rooms/atraks-ride*.js`): whoever flies into one of
 the pods is taken from the crypt up to the station or back down, with a Skip button, and is in an area of their own on
-the way so the others don't see them.
+the way so the others don't see them. Its lower airlock is a door to another map, the Morning
+Star (`js/explore/map-doors.js`): one flies through and comes out of the door on the other side. In a party the host
+opens it for everybody.
 
 In Firefox that music plays through a plain `<audio>` element
 (`js/play/plain-audio.js`) and not through Web Audio, and the mixer of the pond

@@ -8,7 +8,7 @@
 
 export { addCrag, addDrawn, addSlab, addTube, addTurned } from "../ponds/gardens-of-esila-around-shapes.js";
 
-export const KIND = { rock: 0, teal: 2, cream: 3, floor: 4, picture: 5, dark: 11, warm: 7, green: 8, violet: 9, red: 10, bark: 6, plaster: 12, pillar: 13, ceiling: 14, gold: 15, ball: 16 };
+export const KIND = { rock: 0, night: 1, teal: 2, cream: 3, floor: 4, picture: 5, dark: 11, warm: 7, green: 8, violet: 9, red: 10, bark: 6, plaster: 12, pillar: 13, ceiling: 14, gold: 15, ball: 16, pool: 17 };
 
 // Makes a heap. `skyShareAt(x, y, z)` darkens what stands under a floor.
 export function makeHeap(skyShareAt) {
@@ -299,6 +299,45 @@ export function addBox(heap, box) {
   side([[-1, 0, -1], [-1, 0, 1], [-1, 1, 1], [-1, 1, -1]], box.deep, box.tall);
   side([[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]], box.wide, box.deep);
   side([[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]], box.wide, box.deep);
+}
+
+// A tusk of pale stone: it stands upright, and curves at its foot into a long
+// blade that runs out along the ground. Its inner side is dark. `tusk`: { x, y, z,
+// way (the angle its blade points to), tall, detail }.
+export function addTusk(heap, tusk) {
+  const wayX = Math.cos(tusk.way);
+  const wayZ = -Math.sin(tusk.way);
+  const steps = Math.round(5 + 9 * Math.min(1, tusk.detail));
+  const size = tusk.tall / 6;
+  const pale = [KIND.cream, 1.12, 0, 1];
+  const dark = [KIND.dark, 0.8, 0, 0.9];
+  const sides = [[], [], [], [], [], [], [], []];
+  for (let step = 0; step <= steps; step += 1) {
+    // Closer together at the foot, where it curves.
+    const share = Math.pow(step / steps, 1.7);
+    const left = 1 - share;
+    const shift = 0.45 * share * share * size;
+    const outer = shift + (0.07 + 0.5 * left + 3.5 * Math.pow(left, 8)) * size;
+    const inner = shift - 0.12 * left * size;
+    const thick = (0.09 + 0.42 * left) * size;
+    const edge = (0.05 + 0.1 * left) * size;
+    // One corner: `along` the blade, `aside` across it.
+    const place = function placeCorner(row, along, aside, mark, number) {
+      sides[row].push(heap.corner(tusk.x + wayX * along - wayZ * aside, tusk.y + share * tusk.tall, tusk.z + wayZ * along + wayX * aside, mark, number, share * tusk.tall));
+    };
+    place(0, inner, thick, pale, 0);
+    place(1, outer, edge, pale, 1);
+    place(2, outer, edge, pale, 0);
+    place(3, outer, -edge, pale, 1);
+    place(4, outer, -edge, pale, 0);
+    place(5, inner, -thick, pale, 1);
+    place(6, inner, -thick, dark, -1);
+    place(7, inner, thick, dark, 1);
+  }
+  for (let side = 0; side < 8; side += 2) {
+    joinRows(heap, sides[side + 1], sides[side]);
+  }
+  return [tusk.x + wayX * 0.48 * size, tusk.y + tusk.tall, tusk.z + wayZ * 0.48 * size];
 }
 
 // Numbers that look random but are the same every time.

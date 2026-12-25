@@ -4,12 +4,13 @@
 import { isOnWay } from "./shuro-chi-rocks.js";
 import { FLOORS, rimAt } from "./shuro-chi-plan.js";
 import { KIND, addTube } from "./shuro-chi-shapes.js";
-import { TUBS } from "./shuro-chi-things.js";
+import { BEDS, TUBS } from "./shuro-chi-things.js";
 import { LEAVES } from "../ponds/gardens-of-esila-around-look.js";
 import { addPad, addTree, addTwigs, hangVines, standPlant } from "../ponds/gardens-of-esila-around-plants.js";
 
 const OLIVE = { leaf: LEAVES.crown, pad: LEAVES.pad, tint: [1.05, 1.06, 0.95] };
-const RUST = { leaf: LEAVES.crownOld, pad: LEAVES.padOld, tint: [1, 0.98, 0.9] };
+const RUST = { leaf: LEAVES.crownOld, pad: LEAVES.padOld, tint: [0.96, 0.92, 0.86] };
+const DRY = { leaf: LEAVES.crownOld, pad: LEAVES.padOld, tint: [0.6, 0.52, 0.42] };
 const THIN = { leaf: LEAVES.crownThin, pad: LEAVES.pad, tint: [1, 0.98, 0.84] };
 // Trees on the rocks: [x, z, height, reach, crown, lean]. The first three are
 // the crooked ones before the tower.
@@ -62,7 +63,7 @@ function addDeadTree(heap, leaves, random, foot, height, lean, roots, depth) {
 function addShrub(leaves, random, place, size, crown) {
   addPad(leaves, random, [place[0], place[1] + size * 0.3, place[2]], size, 7, crown, 0.95);
   for (let index = 0; index < 3; index += 1) {
-    standPlant(leaves, random, [place[0] + (random() - 0.5) * size, place[1] - 0.05, place[2] + (random() - 0.5) * size], LEAVES.fern, size * 1.3, size * 0.9, [0.72, 0.8, 0.62]);
+    standPlant(leaves, random, [place[0] + (random() - 0.5) * size, place[1] - 0.05, place[2] + (random() - 0.5) * size], LEAVES.fern, size * 1.3, size * 0.9, [0.66, 0.56, 0.42]);
   }
 }
 
@@ -109,12 +110,22 @@ export function addPlants(heap, leaves, random, heightAt, detail) {
   TUBS.forEach(([x, z, floor, reach, tall, plant], index) => {
     const place = [x, FLOORS[floor] + tall - 0.1, z];
     if (plant === "pine") {
-      addTree(heap, leaves, random, { x, y: place[1], z, height: 7.5, reach: 5, turn: index, lean: [1.4 * Math.cos(index), 1.4 * Math.sin(index)], crown: [OLIVE, RUST][index % 2], limbs: Math.round(5 + 4 * detail), cards, around, seed: 40 + index, thick: 0.3, roots: 0 });
+      addTree(heap, leaves, random, { x, y: place[1], z, height: 7.5, reach: 5, turn: index, lean: [1.4 * Math.cos(index), 1.4 * Math.sin(index)], crown: RUST, limbs: Math.round(5 + 4 * detail), cards, around, seed: 40 + index, thick: 0.3, roots: 0 });
     } else if (plant === "dead") {
       addDeadTree(heap, leaves, random, place, 8.5, [-0.55, 0.25], 0, 3);
     }
-    addShrub(leaves, random, place, reach * 0.72, [OLIVE, THIN][index % 2]);
+    addShrub(leaves, random, place, reach * 0.72, [DRY, RUST][index % 2]);
   });
+  // Low growth fills the beds.
+  for (const [x, z, floor, reachX, reachZ] of BEDS) {
+    const count = Math.round((3 + 6 * detail) * reachX * reachZ * 0.5);
+    for (let index = 0; index < count; index += 1) {
+      const angle = random() * 6.28;
+      const share = Math.sqrt(random()) * 0.86;
+      const [kind, wide, tall] = [[LEAVES.sward, 1.7, 0.55], [LEAVES.spray, 1.1, 0.7], [LEAVES.sward, 1.5, 0.45], [LEAVES.fern, 0.9, 0.5]][index % 4];
+      standPlant(leaves, random, [x + Math.cos(angle) * share * reachX, FLOORS[floor] + 0.1, z + Math.sin(angle) * share * reachZ], kind, wide, tall, [0.56, 0.52, 0.42]);
+    }
+  }
   // The one that hangs in the air beside the drum, with its roots.
   addDeadTree(heap, leaves, random, [-24, FLOORS[2] + 4.6, -13], 13, [-0.35, -0.3], 9, 3);
   addIvy(leaves, random, detail);
@@ -134,7 +145,7 @@ function addGrass(leaves, random, heightAt, detail) {
       const ground = heightAt(x, z);
       const beside = heightAt(x + 1, z);
       const before = heightAt(x, z + 1);
-      if (isOnWay(x, z, 1.4) || ground === null || beside === null || before === null || Math.abs(ground - beside) + Math.abs(ground - before) > 1.1) {
+      if (isOnWay(x, z, 6) || ground === null || beside === null || before === null || Math.abs(ground - beside) + Math.abs(ground - before) > 1.1) {
         continue;
       }
       const [kind, wide, tall, tint] = kinds[Math.floor(random() * kinds.length)];

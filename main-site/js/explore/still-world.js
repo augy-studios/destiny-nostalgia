@@ -116,6 +116,12 @@ export function createStillWorld(host, { map }) {
         flight.goTo(map.starts[number], true);
       }
     },
+    arriveAt(target) {
+      if (!state.isIn) {
+        state.area = target.area;
+        flight.goTo(target, true);
+      }
+    },
     stepIn() {
       state.isIn = true;
     },

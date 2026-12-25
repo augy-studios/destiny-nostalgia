@@ -6,7 +6,7 @@
 // opens, and only read after that.
 
 import { CORNER_NOISE_GLSL, makeCornerNumbers } from "../../fishing/corner-noise.js";
-import { DRUM, GATE, MIST_HEIGHT, PERGOLAS, SUN, isInHole } from "./shuro-chi-plan.js";
+import { DRUM, FORECOURT, GATE, MIST_HEIGHT, PERGOLAS, PLATE_STEP, SUN, isInHole } from "./shuro-chi-plan.js";
 import { PLAN_HALF } from "./shuro-chi-paint.js";
 
 // Writes a number, or a row of them, for a shader.
@@ -218,6 +218,24 @@ ${LIGHT}
     vec2 forward = texture2D(uLean, point.xy).rg - 0.5;
     return vec3(0.0, sideways.y, sideways.x) * share.x + vec3(flatly.x, 0.0, flatly.y) * share.y + vec3(forward.x, forward.y, 0.0) * share.z;
   }
+  // Marble like water seen from high up: teal, grey and white clouds.
+  vec3 marbleAt(vec2 place) {
+    vec3 broad = texture2D(uStone, place * 0.031).rgb;
+    vec3 small = texture2D(uStone, place * 0.093 + broad.r * 0.22).rgb;
+    float cloud = broad.r * 0.5 + small.r * 0.5;
+    vec3 stone = mix(vec3(0.040, 0.078, 0.086), vec3(0.185, 0.215, 0.205), smoothstep(0.22, 0.50, cloud));
+    stone = mix(stone, vec3(0.56, 0.55, 0.47), smoothstep(0.42, 0.66, cloud));
+    // Fine dark veins.
+    stone *= 1.0 - 0.5 * smoothstep(0.035, 0.0, abs(small.r - 0.42)) * smoothstep(0.3, 0.6, broad.g);
+    return stone * (0.82 + 0.3 * small.g);
+  }
+  // How far a point lies before the great door, and how far to the left of its path.
+  const float GATE_FOOT = ${digits(GATE.foot)};
+  vec2 beforeDoor(vec3 point) {
+    vec2 from = point.xz - ${flat(GATE)};
+    vec2 way = vec2(${digits(Math.cos(GATE.angle))}, ${digits(-Math.sin(GATE.angle))});
+    return vec2(dot(from, way), from.y * way.x - from.x * way.y);
+  }
   void main() {
     #ifdef HAS_HOLES
     ${HOLE_TEST}
@@ -237,23 +255,40 @@ ${LIGHT}
     float shine = 0.0;
     if (kind < 0.5) {
       // Rock: pale furrowed stone with yellow-green moss where it lies flat.
-      vec3 broad = stoneAt(vPoint * vec3(0.019, 0.023, 0.019), share);
-      vec3 fine = stoneAt(vPoint * vec3(0.083, 0.10, 0.083), share);
+      // Its layers and stains run up and down.
+      vec3 broad = stoneAt(vPoint * vec3(0.036, 0.011, 0.036), share);
+      vec3 fine = stoneAt(vPoint * vec3(0.105, 0.052, 0.105), share);
       vec3 grit = stoneAt(vPoint * 0.47, share);
-      float rough = broad.g * 0.4 + fine.g * 0.42 + grit.g * 0.18;
-      colour = mix(vec3(0.066, 0.056, 0.048), vec3(0.215, 0.182, 0.138), smoothstep(0.24, 0.74, rough));
-      colour = mix(colour, vec3(0.19, 0.145, 0.105), 0.4 * smoothstep(0.4, 0.7, broad.r));
+      float rough = broad.g * 0.34 + fine.g * 0.42 + grit.g * 0.24;
+      colour = mix(vec3(0.112, 0.084, 0.062), vec3(0.285, 0.238, 0.172), smoothstep(0.2, 0.78, rough));
+      colour = mix(colour, vec3(0.205, 0.138, 0.092), 0.45 * smoothstep(0.45, 0.8, broad.r));
       float near = smoothstep(190.0, 30.0, away);
-      face = normalize(face - 1.5 * leanAt(vPoint * vec3(0.019, 0.023, 0.019), share) - (0.3 + 1.0 * near) * leanAt(vPoint * vec3(0.083, 0.10, 0.083), share));
+      face = normalize(face - 0.6 * leanAt(vPoint * vec3(0.036, 0.011, 0.036), share) - (0.25 + 0.95 * near) * leanAt(vPoint * vec3(0.105, 0.052, 0.105), share));
       float flatness = face.y + 0.55 * (broad.r - 0.45) + 0.5 * (fine.g - 0.5);
-      flatness += max(0.0, vMark.z - 0.85) * 5.0 * smoothstep(0.42, 0.72, broad.r + 0.35 * fine.r);
+      // It runs down the faces in tongues.
+      flatness += (0.22 + max(0.0, vMark.z - 0.85) * 2.6) * smoothstep(0.62, 0.92, broad.r * 0.7 + 0.6 * fine.r);
       float moss = vMark.z * smoothstep(0.34, 0.66, flatness);
       vec3 mossy = mix(vec3(0.075, 0.078, 0.018), vec3(0.285, 0.255, 0.062), grit.b * 0.75 + 0.25 * fine.r);
       colour = mix(colour, mossy, moss);
-      float crack = 0.6 * smoothstep(0.22, 0.08, broad.g) + 0.6 * smoothstep(0.2, 0.06, fine.g);
-      colour *= 1.0 - 0.75 * min(1.0, crack);
+      float crack = 0.12 * smoothstep(0.16, 0.05, broad.g) + 0.7 * smoothstep(0.17, 0.05, fine.g);
+      colour *= 1.0 - 0.7 * min(1.0, crack);
+      // Pale sand lies on the ground before the great door, with moss in patches.
+      vec2 before = beforeDoor(vPoint);
+      float patches = noise(vPoint.xz * 0.23) * 0.6 + noise(vPoint.xz * 0.9) * 0.4;
+      float sand = smoothstep(52.0, 38.0, before.x + 8.0 * patches) * smoothstep(17.0, 12.0, abs(before.y) + 6.0 * patches) * smoothstep(0.55, 0.85, vNormal.y / length(vNormal)) * smoothstep(5.0, 3.0, abs(vPoint.y - GATE_FOOT));
+      vec3 sandy = vec3(0.45, 0.385, 0.265) * (0.72 + 0.42 * grit.g + 0.14 * fine.r);
+      colour = mix(colour, mix(sandy, mossy * 1.1, 0.8 * smoothstep(0.56, 0.72, patches)), sand);
       open *= 0.45 + 0.55 * smoothstep(0.2, 0.6, rough);
       open *= mix(0.72, 1.0, smoothstep(-0.55, 0.35, face.y));
+    } else if (kind < 1.5) {
+      // Midnight-blue marble with pale clouds and small stars.
+      vec3 cloud = stoneAt(vPoint * 0.062, share);
+      vec3 small = stoneAt(vPoint * 0.24 + 0.3, share);
+      float bright = cloud.r * 0.6 + small.r * 0.4;
+      colour = mix(vec3(0.006, 0.014, 0.034), vec3(0.028, 0.072, 0.118), smoothstep(0.3, 0.62, bright));
+      colour = mix(colour, vec3(0.15, 0.25, 0.30), smoothstep(0.66, 0.98, bright));
+      colour += vec3(0.5, 0.62, 0.66) * smoothstep(0.90, 0.98, stoneAt(vPoint * 0.62, share).b);
+      shine = 0.4;
     } else if (kind < 2.5) {
       // Blue-green marble with bright clouds in it, polished.
       vec3 cloud = stoneAt(vPoint * 0.075, share);
@@ -277,18 +312,26 @@ ${LIGHT}
     } else if (kind < 4.5) {
       vec3 grain = texture2D(uStone, vPoint.xz * 0.23).rgb;
       colour = texture2D(uPlan, vec2(0.5 + vPoint.x / ${digits(PLAN_HALF * 2)}, 0.5 - vPoint.z / ${digits(PLAN_HALF * 2)})).rgb;
-      colour *= 0.62 + 0.3 * grain.g + 0.08 * grain.b;
-      shine = 0.13;
+      float pool = smoothstep(0.02, 0.09, colour.b - colour.r);
+      colour *= 0.82 + 0.16 * grain.g + 0.05 * grain.b;
+      shine = 0.10;
+      if (pool > 0.0) {
+        colour = mix(colour, marbleAt(vPoint.xz), pool);
+        shine = mix(0.10, 0.34, pool);
+      }
     } else if (kind < 5.5) {
       colour = texture2D(uSheet, vPlace).rgb;
       if (vPlace.x > 0.5 && vPlace.y > 0.5) {
         // The painted sky shines a little by itself.
         glow = colour * vec3(1.05, 0.9, 0.85) * (0.10 + 2.4 * max(colour.r, colour.g) * max(colour.r, colour.g) + 0.3 * colour.b);
-        // The southern pavilions have a red light under their roofs.
-        glow += vec3(0.05, 0.010, 0.006) * step(distance(vPoint.xz, PERGOLA_A), 8.0) * (0.3 + 1.6 * colour.r);
+        // On the highest floor the skies under the roofs are blood red.
+        glow = mix(glow, vec3(0.30, 0.014, 0.010) * (0.35 + 1.5 * colour.r) + 0.35 * glow, step(${digits(40)}, vPoint.y));
         colour *= 0.4;
-      } else if (vPlace.x > 0.5 && vPlace.y > 0.25) {
-        glow = colour * 2.6;
+      } else if (vPlace.x > 0.75 && vPlace.y > 0.25) {
+        glow = colour * 1.5;
+        colour *= 0.3;
+      } else if (vPlace.x > 0.75 || (vPlace.x > 0.5 && vPlace.y > 0.25)) {
+        glow = colour * 2.1;
         colour *= 0.3;
       } else if (vPlace.x > 0.5) {
         glow = colour * 0.4;
@@ -297,7 +340,7 @@ ${LIGHT}
         colour *= 0.84 + 0.28 * grain.g;
         shine = 0.16;
       } else {
-        shine = 0.2;
+        shine = 0.3;
       }
     } else if (kind < 6.5) {
       float grain = texture2D(uStone, vec2(vPlace.y * 0.5, vPlace.x * 0.11)).g;
@@ -305,6 +348,10 @@ ${LIGHT}
       colour = mix(colour, vec3(0.17, 0.17, 0.05), vMark.z * 0.8 * smoothstep(0.1, 0.8, face.y));
     } else if (kind < 7.5) {
       glow = vec3(3.4, 1.9, 1.15);
+      colour = vec3(0.0);
+    } else if (kind < 8.5) {
+      // The thin crowns over the plates.
+      glow = vec3(0.95, 1.9, 1.75);
       colour = vec3(0.0);
     } else if (kind < 9.5) {
       glow = vec3(1.25, 0.8, 2.5) * (0.55 + 0.45 * step(0.5, fract(vPlace.x * 1.4)));
@@ -322,8 +369,8 @@ ${LIGHT}
       vec3 grain = stoneAt(vPoint * 0.4, share);
       colour = mix(vec3(0.20, 0.205, 0.245), vec3(0.37, 0.355, 0.375), cloud.r) * (0.84 + 0.26 * grain.g);
       // Darker and more violet inside the hall.
-      colour *= mix(vec3(0.62, 0.42, 0.74), vec3(1.0), smoothstep(0.35, 0.8, vMark.w));
-      if (vMark.w < 0.6) {
+      colour *= mix(vec3(0.40, 0.31, 0.56), vec3(1.0), 1.0 - hallAt(vPoint));
+      if (hallAt(vPoint) > 0.5) {
         // Upright ribs on the walls of the halls.
         float ribs = abs(fract(vPlace.x * 0.55) - 0.5);
         colour *= 0.42 + 0.58 * smoothstep(0.10, 0.17, ribs) * (1.0 - 0.7 * smoothstep(0.035, 0.0, abs(ribs - 0.31)));
@@ -332,12 +379,20 @@ ${LIGHT}
     } else if (kind < 13.5) {
       // A pillar: polished stone, nearly black, with thin golden edges.
       vec3 grain = stoneAt(vPoint * 0.17, share);
-      colour = mix(vec3(0.010, 0.009, 0.010), vec3(0.048, 0.036, 0.029), smoothstep(0.25, 0.85, grain.r));
-      float edge = max(smoothstep(0.86, 0.90, abs(vPlace.x)), 0.55 * smoothstep(0.045, 0.02, abs(abs(vPlace.x) - 0.68)));
+      colour = mix(vec3(0.010, 0.009, 0.010), vec3(0.058, 0.044, 0.036), smoothstep(0.25, 0.85, grain.r));
+      // Its edges are broad, pale and worn.
+      float edge = max(smoothstep(0.70, 0.74, abs(vPlace.x)) * (0.55 + 0.45 * smoothstep(0.3, 0.6, grain.g)), 0.55 * smoothstep(0.045, 0.02, abs(abs(vPlace.x) - 0.56)));
       float up = abs(vPlace.y - 1.55);
       edge = max(edge, step(up, 0.035) + step(abs(up - 0.16), 0.018));
-      colour = mix(colour, vec3(0.44, 0.30, 0.145), edge * (0.85 - 0.45 * smoothstep(40.0, 140.0, away)));
+      colour = mix(colour, vec3(0.44, 0.335, 0.205), edge * (0.85 - 0.45 * smoothstep(40.0, 140.0, away)));
       shine = 0.42;
+    } else if (kind > 16.5) {
+      // A round floor of marble, with sand blown over its edge.
+      colour = marbleAt(vPoint.xz + 40.0) * vec3(0.72, 0.86, 0.98);
+      float dust = noise(vPoint.xz * 0.35) * 0.7 + noise(vPoint.xz * 1.3) * 0.3;
+      dust = smoothstep(0.30, 0.52, dust - 0.05 * (${digits(FORECOURT.round)} - beforeDoor(vPoint).x));
+      colour = mix(colour, vec3(0.42, 0.355, 0.24) * (0.8 + 0.3 * stoneAt(vPoint * 0.47, share).g), dust);
+      shine = 0.3 * (1.0 - dust);
     } else if (kind > 15.5) {
       // A ball of darkness: only its rim shines, pale green.
       colour = vec3(0.0);
@@ -345,7 +400,7 @@ ${LIGHT}
       open = 0.0;
     } else if (kind > 14.5) {
       vec3 grain = stoneAt(vPoint * 0.4, share);
-      colour = mix(vec3(0.20, 0.125, 0.055), vec3(0.50, 0.34, 0.16), grain.g);
+      colour = mix(vec3(0.17, 0.12, 0.065), vec3(0.40, 0.31, 0.18), grain.g);
       shine = 0.35;
     } else {
       // The ceilings under the floors: dark, with orbits of bronze.
@@ -362,8 +417,25 @@ ${LIGHT}
     if (toward > 0.0) {
       lit = sunAt(vPoint + normalize(vNormal) * sign(dot(normalize(vNormal), SUN_WAY)) * 0.2) * smoothstep(0.0, 0.12, toward);
     }
-    vec3 warm = vec3(3.3, 2.45, 1.42);
-    vec3 above = mix(vec3(0.135, 0.110, 0.092), vec3(0.23, 0.30, 0.34), 0.5 + 0.5 * face.y);
+    // Rays reach the foot of the cleft, between the rocks: over the white path and the
+    // door, but not into the dark beside them.
+    float sideways = 0.0;
+    vec2 cleft = beforeDoor(vPoint);
+    if (cleft.x > -2.0 && cleft.x < 60.0 && vPoint.y < GATE_FOOT + 20.0) {
+      float ray = smoothstep(5.4, 3.8, cleft.y + 1.6 * noise(vPoint.xz * 0.4 + vPoint.y * 0.2)) * smoothstep(60.0, 40.0, cleft.x) * smoothstep(GATE_FOOT + 19.0, GATE_FOOT + 13.0, vPoint.y);
+      float leaves = noise(vPoint.xz * 0.16 + 5.0) * 0.7 + noise(vPoint.xz * 0.5) * 0.3;
+      ray *= smoothstep(0.36, 0.44, leaves + 0.5 * smoothstep(15.0, 9.0, cleft.x)) * smoothstep(-17.0, -10.0, cleft.y);
+      lit = max(lit, ray * step(0.0, toward) * smoothstep(0.0, 0.12, toward));
+      // The rocks left of it stand in the dark, those on the right in the light.
+      float near = smoothstep(30.0, 18.0, cleft.x) * smoothstep(GATE_FOOT + 19.0, GATE_FOOT + 11.0, vPoint.y);
+      lit *= 1.0 - 0.88 * near * smoothstep(5.0, 6.5, cleft.y);
+      vec3 across = normalize(vec3(0.10, 0.62, -0.75));
+      sideways = near * smoothstep(-3.4, -5.0, cleft.y) * max(0.0, dot(face, across)) * smoothstep(0.34, 0.46, leaves);
+    }
+    vec3 warm = vec3(3.15, 2.48, 1.62);
+    vec3 above = mix(vec3(0.150, 0.118, 0.100), vec3(0.225, 0.245, 0.250), 0.5 + 0.5 * face.y);
+    // Under the floors the shade is deep.
+    open *= mix(0.85, 1.0, smoothstep(0.25, 0.85, open));
     // A soft light comes back from the bright floors.
     above += vec3(0.17, 0.115, 0.06) * max(0.0, -face.y);
     float hall = hallAt(vPoint);
@@ -372,24 +444,25 @@ ${LIGHT}
       float level = floor(max(vPoint.y + 0.5, 0.0) / 16.0) * 16.0;
       vec3 toRings = vec3(DRUM_MIDDLE.x, level + 10.6, DRUM_MIDDLE.y) - vPoint;
       float far = length(toRings);
-      above = vec3(0.040, 0.026, 0.052) + vec3(1.35, 0.78, 1.75) * (0.25 + 0.75 * max(0.0, dot(face, toRings / far))) * 26.0 / (24.0 + far * far);
+      above = vec3(0.030, 0.021, 0.046) + vec3(0.58, 0.36, 0.92) * (0.25 + 0.75 * max(0.0, dot(face, toRings / far))) * 26.0 / (24.0 + far * far);
       vec2 across = vPoint.xz - DRUM_MIDDLE;
-      across = vec2(across.x + across.y, across.x - across.y) / 5.9;
+      across = vec2(across.x + across.y, across.x - across.y) / ${digits(PLATE_STEP * 2)};
       vec2 nearest = across - clamp(floor(across + 0.5), -1.0, 1.0);
-      float rim = max(0.0, length(nearest) * 4.17 - 1.0);
+      float rim = max(0.0, length(nearest) * ${digits(PLATE_STEP * Math.SQRT2)} - 1.5);
       above += vec3(0.42, 0.95, 0.66) * exp(-rim * 1.25) * (1.0 - smoothstep(level, level + 1.4, vPoint.y));
       // Pale light that falls in patches on the floor and the walls.
       float turn = atan(vPoint.x - DRUM_MIDDLE.x, vPoint.z - DRUM_MIDDLE.y);
       float patches = noise(vec2(cos(turn), sin(turn)) * 3.1 + level);
-      above += vec3(0.33, 0.30, 0.33) * smoothstep(0.52, 0.86, patches) * smoothstep(level + 12.0, level + 1.0, vPoint.y) * smoothstep(8.0, 19.0, length(vPoint.xz - DRUM_MIDDLE)) * max(0.35, 1.0 - face.y);
-      above += vec3(0.40, 0.41, 0.36) * max(0.0, face.y) * smoothstep(0.42, 0.72, noise(vPoint.xz * 0.14 + level));
+      above += vec3(0.20, 0.19, 0.24) * smoothstep(0.55, 0.86, patches) * smoothstep(level + 12.0, level + 1.0, vPoint.y) * smoothstep(8.0, 19.0, length(vPoint.xz - DRUM_MIDDLE)) * max(0.35, 1.0 - face.y);
+      // Large pale patches lie on the floor, with sharp edges.
+      above += vec3(0.62, 0.70, 0.62) * max(0.0, face.y) * smoothstep(0.55, 0.60, noise(vPoint.xz * 0.13 + level * 0.7 + 2.0)) * smoothstep(17.0, 11.0, length(vPoint.xz - DRUM_MIDDLE));
       open = max(open, 0.75);
     } else {
-      // The cleft of the great door has a blue light of its own.
-      above += vec3(0.42, 0.44, 0.62) * smoothstep(30.0, 14.0, distance(vPoint, ${vector([GATE.x, GATE.foot + 7, GATE.z])})) * smoothstep(-4.5, -1.5, dot(vPoint.xz - ${flat(GATE)}, vec2(${digits(Math.cos(GATE.angle))}, ${digits(-Math.sin(GATE.angle))})));
+      // A little light comes back from the white path to the great door.
+      above += vec3(0.20, 0.17, 0.13) * smoothstep(24.0, 8.0, distance(vPoint, ${vector([GATE.x, GATE.foot + 7, GATE.z])})) * smoothstep(-4.5, -1.5, dot(vPoint.xz - ${flat(GATE)}, vec2(${digits(Math.cos(GATE.angle))}, ${digits(-Math.sin(GATE.angle))})));
       above += vec3(0.46, 0.17, 0.05) * canopyAt(vPoint) * (0.55 - 0.45 * face.y) * 0.9;
     }
-    vec3 shown = colour * (warm * toward * lit + above * open) + glow;
+    vec3 shown = colour * (warm * (toward * lit + 0.5 * sideways) + above * open) + glow;
     if (shine > 0.0) {
       vec3 mirrored = reflect(-toEye, face);
       float edge = 0.05 + 0.95 * pow(1.0 - clamp(dot(face, toEye), 0.0, 1.0), 5.0);

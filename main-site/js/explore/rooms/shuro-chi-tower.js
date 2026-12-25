@@ -1,7 +1,7 @@
 // Explore: the tower of the First Spire (see shuro-chi.js): the floors, the
 // arches at their rims, the pergolas, and the drum with its three halls.
 
-import { BOWLS, BOWL_REACH, DAIS_REACH, DOORS, DOOR_HALF, DOOR_HEIGHT, DRUM, DRUM_TOP, FLOORS, HOLE_REACH, LOBE_REACH, MAIN_REACH, PERGOLAS, PLATFORMS, RINGS, SLAB, angleOf, rimAt } from "./shuro-chi-plan.js";
+import { BOWLS, BOWL_REACH, DAIS_REACH, DOORS, DOOR_HALF, DOOR_HEIGHT, DRUM, DRUM_TOP, FLOORS, HOLE_REACH, LOBE_REACH, MAIN_REACH, PERGOLAS, PLATE_STEP, PLATFORMS, RINGS, SLAB, angleOf, rimAt } from "./shuro-chi-plan.js";
 import { KIND, addArch, addBox, addDisc, addDoorFrame, addDrawn, addFootBlade, addPanel, addPost, addRoundWall, addTube, addTurned, joinRows } from "./shuro-chi-shapes.js";
 
 const FULL = Math.PI * 2;
@@ -12,7 +12,10 @@ export const RECTS = {
   panel: [0.004, 0.004, 0.152, 0.492],
   window: [0.17, 0.004, 0.152, 0.492],
   gate: [0.336, 0.004, 0.152, 0.492],
-  ringDisc: [0.5, 0.25, 0.25, 0.25],
+  // The plain plaster over the blind door of a window.
+  plaster: [0.17, 0.31, 0.152, 0.186],
+  snake: [0.5, 0.25, 0.25, 0.25],
+  fish: [0.75, 0, 0.25, 0.25],
   plate: [0.75, 0.25, 0.25, 0.25],
   orbits: [0.5, 0, 0.25, 0.25],
 };
@@ -262,16 +265,22 @@ function addDrumOutside(heap, detail) {
       if (isDoor) {
         continue;
       }
+      // Wide arches of plaster with a blind door; on the highest floor tall pale
+      // panels stand between them.
       let rect = RECTS.window;
-      if (bay % 2 === 1) {
-        rect = RECTS.panel;
-      }
-      let height = 12.6;
+      let height = 12.9;
+      let half = 0.222;
       if (floor === 2) {
-        height = 33.4;
+        rect = RECTS.plaster;
+        height = 24;
       }
-      addPanel(heap, { x: DRUM.x, z: DRUM.z, radius: DRUM.outer, angle, half: 0.19, low: low + 0.5, height, stand: 0.28, rect, open: 1, steps: Math.round(7 + 7 * detail) });
-      addPanelFrame(heap, angle, low, height, detail);
+      if (floor === 2 && bay % 2 === 1) {
+        rect = RECTS.panel;
+        height = 33.4;
+        half = 0.19;
+      }
+      addPanel(heap, { x: DRUM.x, z: DRUM.z, radius: DRUM.outer, angle, half, low: low + 0.5, height, stand: 0.28, rect, open: 1, steps: Math.round(7 + 7 * detail) });
+      addPanelFrame(heap, angle, low, height, half, detail);
     }
   });
   const top = DRUM_TOP - 4.6;
@@ -292,13 +301,13 @@ function addDrumOutside(heap, detail) {
 }
 
 // The pale moulding round a panel.
-function addPanelFrame(heap, angle, low, height, detail) {
+function addPanelFrame(heap, angle, low, height, half, detail) {
   const steps = Math.round(8 + 8 * detail);
-  const wide = 0.19 * DRUM.outer;
+  const wide = half * DRUM.outer;
   const corners = [];
   // Adds a corner of the moulding: `aside` from -1 to 1, and its height.
   function put(aside, tall) {
-    const here = angle + aside * 0.202;
+    const here = angle + aside * (half + 0.012);
     const reach = DRUM.outer + 0.3;
     corners.push([DRUM.x + Math.cos(here) * reach, low + 0.5 + tall, DRUM.z - Math.sin(here) * reach, 0.2]);
   }
@@ -315,6 +324,11 @@ function addPanelFrame(heap, angle, low, height, detail) {
 function addHalls(heap, detail) {
   const around = Math.round(32 + 48 * detail);
   const look = { x: DRUM.x, z: DRUM.z, moss: 0, around };
+  // The outline of the stones before the pillars.
+  let stone = [[1.3, 0], [1.3, 0.22, true], [1.12, 0.26], [1.1, 1.7], [1.2, 1.78], [1.2, 1.95], [1.02, 2.35], [0.62, 2.66], [0.02, 2.76]];
+  if (detail < 0.5) {
+    stone = [[1.25, 0], [1.12, 0.26], [1.14, 1.9], [0.8, 2.55], [0.02, 2.76]];
+  }
   [0, 1, 2].forEach((floor) => {
     const low = FLOORS[floor];
     let high = low + 16 - SLAB;
@@ -333,7 +347,10 @@ function addHalls(heap, detail) {
       const z = DRUM.z - Math.sin(angle) * (DRUM.inner - 1.1);
       const tall = high - low;
       addPost(heap, { x, y: low, z, turn: angle, tall, half: 0.82, kind: KIND.dark, tone: 0.75, open: 0.6, top: 1.9, isPlain: detail < 0.5 });
-      addBox(heap, { x, y: low, z, wide: 2.9, tall: 2.2, deep: 2.9, turn: angle, kind: KIND.dark, tone: 0.9, open: 0.6, taper: 0.8 });
+      // A dark rounded stone stands before it, like a tomb.
+      const stoneX = DRUM.x + Math.cos(angle) * (DRUM.inner - 2.3);
+      const stoneZ = DRUM.z - Math.sin(angle) * (DRUM.inner - 2.3);
+      addTurned(heap, stone, { x: stoneX, y: low, z: stoneZ, kind: KIND.dark, tone: 1.15, moss: 0, open: 0.6, around: Math.round(5 + 14 * detail) });
       // A low bronze bench between the pillars.
       const middle = angle + Math.PI / 8;
       const isAtDoor = doors.some((door) => {
@@ -355,16 +372,19 @@ function addHalls(heap, detail) {
         }
       }
       const reach = DRUM.inner - 0.55;
-      const place = { x: DRUM.x + Math.cos(turn) * reach, y: low + 8.7, z: DRUM.z - Math.sin(turn) * reach };
-      addDisc(heap, Object.assign({ radius: 3.3, around: Math.round(20 + 16 * detail), rect: RECTS.ringDisc, open: 0.6, kind: KIND.picture, wall: turn }, place));
+      const place = { x: DRUM.x + Math.cos(turn) * reach, y: low + 8.1, z: DRUM.z - Math.sin(turn) * reach };
+      addDisc(heap, Object.assign({ radius: 2.3, around: Math.round(20 + 16 * detail), rect: [RECTS.snake, RECTS.fish, RECTS.snake][(index + floor) % 3], open: 0.6, kind: KIND.picture, wall: turn }, place));
+      addCollar(heap, place, turn, low, high, detail);
       const frame = [];
       const petals = Math.round(14 + 16 * detail);
       for (let step = 0; step <= petals; step += 1) {
         const angleHere = (step / petals) * FULL;
-        const wave = 3.6 + 0.2 * Math.abs(Math.sin(angleHere * 4));
-        frame.push([place.x + Math.sin(turn) * Math.cos(angleHere) * wave, place.y + Math.sin(angleHere) * wave, place.z + Math.cos(turn) * Math.cos(angleHere) * wave, 0.16 + index * 0]);
+        const wave = 3.25 + 0.22 * Math.abs(Math.sin(angleHere * 5));
+        frame.push([place.x + Math.sin(turn) * Math.cos(angleHere) * wave, place.y + Math.sin(angleHere) * wave, place.z + Math.cos(turn) * Math.cos(angleHere) * wave, 0.2]);
       }
-      addTube(heap, frame, { kind: KIND.dark, tone: 1.5, moss: 0, open: 0.6, around: 4 });
+      if (detail >= 0.5) {
+        addTube(heap, frame, { kind: KIND.dark, tone: 1.5, moss: 0, open: 0.6, around: 4 });
+      }
     });
     addOrrery(heap, low, floor, detail);
     addPlates(heap, low, detail);
@@ -372,7 +392,36 @@ function addHalls(heap, detail) {
   // The roof of the highest hall: a dark round sky with thin orbits.
   const high = FLOORS[2] + 14.2;
   addTurned(heap, [[DRUM.inner + 0.1, high - 0.1], [DRUM.inner - 1.6, high + 0.4], [14.5, high + 1.5]], Object.assign({ y: 0, kind: KIND.dark, tone: 0.8, open: 0.5 }, look));
-  addDisc(heap, { x: DRUM.x, y: high + 1.5, z: DRUM.z, radius: 14.55, around, rect: RECTS.orbits, open: 0.6, kind: KIND.picture });
+  addDisc(heap, { x: DRUM.x, y: high + 1.49, z: DRUM.z, radius: 14.55, around, rect: RECTS.orbits, open: 0.6, kind: KIND.picture });
+}
+
+// What is round a disc on the wall: a sloping dark collar, and the tapering panel
+// it hangs on, between two ribs.
+function addCollar(heap, place, turn, low, high, detail) {
+  const around = Math.round(16 + 24 * detail);
+  const mark = [KIND.dark, 1.25, 0, 0.6];
+  const rows = [[2.3, 0], [2.42, 0.16], [2.7, 0.22], [3.2, 0.05], [3.5, -0.4]].map(([radius, out]) => {
+    const row = [];
+    for (let side = 0; side <= around; side += 1) {
+      const angle = (side / around) * FULL;
+      const beside = Math.cos(angle) * radius;
+      row.push(heap.corner(place.x + Math.sin(turn) * beside - Math.cos(turn) * out, place.y + Math.sin(angle) * radius, place.z + Math.cos(turn) * beside + Math.sin(turn) * out, mark, side, radius));
+    }
+    return row;
+  });
+  for (let index = 1; index < rows.length; index += 1) {
+    joinRows(heap, rows[index - 1], rows[index]);
+  }
+  // [height, how far to each side] of the panel.
+  const outline = [[0.05, 1.5], [2.6, 1.7], [4.6, 3.1], [7.6, 3.9], [11, 3.6], [high - low - 0.05, 2.6]];
+  for (const side of [-1, 1]) {
+    addTube(heap, outline.map(([height, wide]) => {
+      const beside = side * wide;
+      const away = DRUM.inner - Math.sqrt(DRUM.inner * DRUM.inner - wide * wide) + 0.14;
+      const reach = DRUM.inner - away;
+      return [DRUM.x + Math.cos(turn) * reach + Math.sin(turn) * beside, low + height, DRUM.z - Math.sin(turn) * reach + Math.cos(turn) * beside, 0.24];
+    }), { kind: KIND.dark, tone: 1.1, moss: 0, open: 0.6, around: 4 });
+  }
 }
 
 // Rings that cross each other high in a hall, some of violet light, with dark
@@ -399,6 +448,17 @@ function addOrrery(heap, low, floor, detail) {
       corners.push(placeOn(ring, (from + ((to - from) * step) / steps) * FULL).concat(thick));
     }
     addTube(heap, corners, { kind, tone: 1.4, moss: 0, open: 0.6, around: 3 });
+    // Two of the strips of light are pairs, with short rungs between them.
+    if (thick === 0.05 || thick === 0.045) {
+      addTube(heap, corners.map(([x, y, z, wide]) => {
+        return [x, y + 0.42, z, wide * 0.7];
+      }), { kind, tone: 1.4, moss: 0, open: 0.6, around: 3 });
+      const every = Math.max(6, Math.round(steps / 14));
+      for (let step = 0; step < steps; step += every) {
+        const [x, y, z] = corners[step];
+        addTube(heap, [[x, y - 0.3, z, 0.025], [x, y + 0.42, z, 0.025]], { kind, tone: 1.4, moss: 0, open: 0.6, around: 3 });
+      }
+    }
   }
   // Fine curves that sag from the ceiling.
   const curves = Math.round(3 + 5 * detail);
@@ -433,16 +493,40 @@ export function addBall(heap, place, radius, kind, tone, open, around) {
   addTurned(heap, outline, { x: place[0], y: place[1], z: place[2], kind, tone, moss: 0, open, around });
 }
 
-// Nine plates that glow, three by three.
+// Nine plates that glow, three by three: a low dark round with a picture of light
+// on it, and a crown of thin upright needles that hovers over its rim.
 function addPlates(heap, low, detail) {
-  const around = Math.round(10 + 18 * detail);
+  const around = Math.round(10 + 22 * detail);
+  const needles = Math.round(8 + 40 * detail);
   for (let row = -1; row <= 1; row += 1) {
     for (let column = -1; column <= 1; column += 1) {
-      const x = DRUM.x + (row + column) * 2.95;
-      const z = DRUM.z + (row - column) * 2.95;
-      addTurned(heap, [[1.14, 0], [1.12, 0.1], [0.98, 0.14]], { x, y: low, z, kind: KIND.dark, tone: 1.6, moss: 0, open: 0.8, around });
-      addDisc(heap, { x, y: low + 0.14, z, radius: 0.99, around, rect: RECTS.plate, open: 0.8, kind: KIND.picture });
+      const x = DRUM.x + (row + column) * PLATE_STEP;
+      const z = DRUM.z + (row - column) * PLATE_STEP;
+      addTurned(heap, [[1.62, 0], [1.6, 0.1], [1.42, 0.17], [1.3, 0.17]], { x, y: low, z, kind: KIND.dark, tone: 1.6, moss: 0, open: 0.8, around });
+      addDisc(heap, { x, y: low + 0.17, z, radius: 1.31, around, rect: RECTS.plate, open: 0.8, kind: KIND.picture });
+      addCrown(heap, x, low + 1.35, z, around, needles);
     }
+  }
+}
+
+// A crown of light: two thin rings with needles between them.
+function addCrown(heap, x, y, z, around, needles) {
+  const look = { x, y, z, kind: KIND.green, tone: 1, moss: 0, open: 1, around };
+  addTurned(heap, [[1.22, 0], [1.22, 0.022]], look);
+  addTurned(heap, [[1.22, 0.24], [1.22, 0.262]], look);
+  const mark = [KIND.green, 1, 0, 1];
+  for (let needle = 0; needle < needles; needle += 1) {
+    const angle = (needle / needles) * FULL;
+    let half = 0.011;
+    let tall = 0.13;
+    if (needle % 4 === 0) {
+      half = 0.022;
+      tall = 0.24;
+    }
+    const places = [[-half, 0], [half, 0], [0, tall]].map(([aside, up]) => {
+      return heap.corner(x + Math.cos(angle) * 1.22 - Math.sin(angle) * aside, y + up, z - Math.sin(angle) * 1.22 - Math.cos(angle) * aside, mark, 0, 0);
+    });
+    heap.face(places[0], places[1], places[2]);
   }
 }
 
@@ -453,9 +537,27 @@ function addBowls(heap, detail) {
     bowls.forEach(([x, z, share]) => {
       const y = FLOORS[floor] + share * 16;
       const look = { x: DRUM.x + x, y, z: DRUM.z + z, moss: 0, open: 0.75, around };
-      addTurned(heap, [[0.02, -1.5], [0.9, -1.36], [1.8, -0.86], [2.35, -0.2], [BOWL_REACH, 0]], Object.assign({ kind: KIND.dark, tone: 1.2 }, look));
+      addTurned(heap, [[0.02, -1.9], [0.9, -1.78], [1.62, -1.36], [2.06, -0.66], [2.2, -0.14], [2.3, -0.1], [BOWL_REACH, 0]], Object.assign({ kind: KIND.dark, tone: 1.1 }, look));
       addTurned(heap, [[BOWL_REACH, 0], [BOWL_REACH + 0.06, 0.1], [2.3, 0.14], [2.24, 0.02]], Object.assign({ kind: KIND.dark, tone: 2 }, look));
       addDisc(heap, { x: look.x, y: y + 0.02, z: look.z, radius: 2.26, around, rect: RECTS.dais, open: 0.7, kind: KIND.picture });
+      // Three lines of violet light round its belly.
+      for (const [reach, height] of [[1.78, -1.2], [1.88, -1.08], [1.96, -0.96]]) {
+        addTurned(heap, [[reach, height], [reach + 0.02, height + 0.045]], Object.assign({ kind: KIND.violet, tone: 1 }, look));
+      }
+      // Zigzags under its lip.
+      const teeth = Math.round(4 + 22 * detail);
+      const line = [];
+      for (let tooth = 0; tooth <= teeth * 2; tooth += 1) {
+        const angle = (tooth / (teeth * 2)) * FULL;
+        let reach = 2.23;
+        let height = -0.2;
+        if (tooth % 2 === 1) {
+          reach = 2.14;
+          height = -0.52;
+        }
+        line.push([look.x + Math.cos(angle) * reach, y + height, look.z - Math.sin(angle) * reach, 0.03]);
+      }
+      addTube(heap, line, { kind: KIND.dark, tone: 1.99, moss: 0, open: 0.75, around: 3 });
     });
     const last = bowls[3];
     addTurned(heap, [[HOLE_REACH, -SLAB], [HOLE_REACH - 0.05, -0.1], [HOLE_REACH, 0.12], [HOLE_REACH + 0.4, 0.12], [HOLE_REACH + 0.45, 0]], { x: DRUM.x + last[0], y: FLOORS[floor + 1], z: DRUM.z + last[1], kind: KIND.cream, tone: 0.9, moss: 0, open: 0.8, around: around + 8 });

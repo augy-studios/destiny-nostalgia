@@ -385,9 +385,13 @@ export async function createRoomWorld(host, options) {
   /* Doors. */
 
   // Goes dark, calls onDark() with the next hall in place, and grows light again.
-  function enterArea(area, onDark) {
+  // `isDark` when nothing is seen yet, so that it doesn't have to go dark first.
+  function enterArea(area, onDark, isDark = false) {
     if (state.fade === null) {
       state.fade = { area, onDark, seconds: 0, isThere: false };
+      if (isDark) {
+        state.fade.seconds = FADE_SECONDS;
+      }
     }
   }
 

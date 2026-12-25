@@ -28,6 +28,7 @@ import { createMapView, nameOrGuardian } from "./map-view.js";
 import { exploreOptions } from "./options.js";
 import { createPicker } from "./picker.js";
 import { mapById, mapsToShow } from "./places.js";
+import { arrivalFrom, createMapDoor } from "./map-doors.js";
 import { SECRET_MAP_ID, createSecretWay } from "./secret-way.js";
 import { createExploreSounds } from "./sounds.js";
 
@@ -66,7 +67,8 @@ const HEADCOUNT = {
 //   isInLight        the next place comes out of white light
 //   isFirstFind      it is the secret place, for the first time
 //   partyAddress     where the party waits, or null
-const passage = { isInLight: false, isFirstFind: false, partyAddress: null };
+//   cameFrom         the map whose door (map-doors.js) they have just gone through
+const passage = { isInLight: false, isFirstFind: false, partyAddress: null, cameFrom: null };
 
 // Names in a sentence: "Ana", "Ana and Bo", "Ana, Bo and 2 others".
 function namesInWords(names) {
@@ -178,6 +180,9 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
   let isFarOut = false;
   // The hidden way of this map (secret-way.js), or null, and how light it is.
   let secretWay = null;
+  // The door of this map to another one, or null, and the map one came from.
+  let mapDoor = null;
+  let cameFrom = null;
   let shownLight = 0;
   let lastTickAt = 0;
 
@@ -388,7 +393,14 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
   // Shows a map: the loading screen first, then the name question, then the
   // world is built behind the loading screen.
   async function openMap(mapId) {
+    // A party goes through a door together: wherever it was, it comes from there.
+    let before = passage.cameFrom;
+    passage.cameFrom = null;
+    if (party !== null) {
+      before = currentMapId;
+    }
     leaveMap();
+    cameFrom = before;
     const thisVisit = visit;
     const map = mapById(mapId);
     currentMapId = mapId;
@@ -397,6 +409,7 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     view.setMap(mapId);
     view.show();
     secretWay = createSecretWay(mapId);
+    mapDoor = createMapDoor(mapId);
     let arrivesAt = 0;
     if (passage.isInLight) {
       passage.isInLight = false;
@@ -462,6 +475,10 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     }
     if (world.isWebGl()) {
       view.loading.ready();
+      if (arrivalFrom(cameFrom, currentMapId) !== null && !hasSteppedIn && !isStepping) {
+        // Out of the door: they were flying already, so nobody is asked again.
+        stepIn();
+      }
     } else {
       view.loading.fail();
     }
@@ -588,6 +605,12 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     }
     if (Number.isInteger(seat)) {
       world.setSeat(seat);
+    } else {
+      seat = 0;
+    }
+    const arrival = arrivalFrom(cameFrom, currentMapId, seat);
+    if (arrival !== null) {
+      world.arriveAt(arrival);
     }
     isStepping = false;
     hasSteppedIn = true;
@@ -666,6 +689,8 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     isFarOut = false;
     lastPlaceNews = "";
     secretWay = null;
+    mapDoor = null;
+    cameFrom = null;
     shownLight = 0;
     view.setLight(0);
     view.hide();
@@ -698,6 +723,9 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     if (secretWay !== null && world.isWebGl() && !isViewLost && feelSecretWay(flight, seconds)) {
       return;
     }
+    if (mapDoor !== null && world.isWebGl() && !isViewLost && feelMapDoor(flight)) {
+      return;
+    }
     tellPlace(flight.isMoving);
     view.setRiding(world.isRiding());
     if (now >= nextLookAt) {
@@ -723,6 +751,32 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
       return false;
     }
     goThroughLight(secretWay.to);
+    return true;
+  }
+
+  // At a door to another map: says where it leads, and goes there. Returns whether
+  // it just did: this map is gone then. A party stays together, so there only its
+  // host opens the door, for everybody.
+  function feelMapDoor(flight) {
+    const felt = mapDoor.feel(flight.place, world.area);
+    if (felt === "near") {
+      view.showMessage(mapDoor.hint);
+      return false;
+    }
+    if (felt !== "through") {
+      return false;
+    }
+    if (party !== null) {
+      if (partyControls.isHost) {
+        partyControls.onMap(mapDoor.to);
+        return true;
+      }
+      view.showMessage("Only your party's host can open this door. You'll all go through together.");
+      return false;
+    }
+    view.releaseAll();
+    passage.cameFrom = currentMapId;
+    navigate(`${PICKER_ADDRESS}/${mapDoor.to}`);
     return true;
   }
 

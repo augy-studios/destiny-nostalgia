@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v179";
+const VERSION = "destinycorridors-v180";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -622,6 +622,7 @@ const PRECACHE = [
   "/js/explore/live-key.js",
   "/js/explore/live-map.js",
   "/js/explore/loading.js",
+  "/js/explore/map-doors.js",
   "/js/explore/map-view.js",
   "/js/explore/mist-sea.js",
   "/js/explore/options.js",
@@ -964,14 +965,23 @@ const PRECACHE = [
   "/js/explore/rooms/solve-the-riddle-shapes.js",
   "/js/explore/rooms/solve-the-riddle-water.js",
   "/js/explore/rooms/solve-the-riddle.js",
+  "/js/explore/rooms/spacewalk-corridors.js",
+  "/js/explore/rooms/spacewalk-cream.js",
+  "/js/explore/rooms/spacewalk-decks.js",
+  "/js/explore/rooms/spacewalk-drums.js",
+  "/js/explore/rooms/spacewalk-flank.js",
+  "/js/explore/rooms/spacewalk-gallery.js",
   "/js/explore/rooms/spacewalk-hangar.js",
   "/js/explore/rooms/spacewalk-hull.js",
+  "/js/explore/rooms/spacewalk-inside.js",
   "/js/explore/rooms/spacewalk-paint.js",
+  "/js/explore/rooms/spacewalk-parts.js",
   "/js/explore/rooms/spacewalk-plan.js",
   "/js/explore/rooms/spacewalk-ring.js",
   "/js/explore/rooms/spacewalk-route.js",
   "/js/explore/rooms/spacewalk-shades.js",
   "/js/explore/rooms/spacewalk-sky.js",
+  "/js/explore/rooms/spacewalk-start.js",
   "/js/explore/rooms/spacewalk-welder.js",
   "/js/explore/rooms/spacewalk.js",
   "/js/explore/rooms/the-vault-city.js",

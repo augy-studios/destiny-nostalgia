@@ -2,8 +2,8 @@
 // trees, tall fins with a red light at the tip, benches, a laid table, a globe,
 // and the broken pieces round the highest floor.
 
-import { FLOORS, PERGOLAS } from "./shuro-chi-plan.js";
-import { KIND, addBox, addTube, addTurned, createRandom } from "./shuro-chi-shapes.js";
+import { FLOORS, PERGOLAS, rimAt } from "./shuro-chi-plan.js";
+import { KIND, addBox, addTube, addTurned, addTusk, createRandom } from "./shuro-chi-shapes.js";
 import { addBall, addPillar } from "./shuro-chi-tower.js";
 
 // Round tubs of stone: [x, z, floor, reach, height, what grows there].
@@ -12,7 +12,15 @@ export const TUBS = [
   [3, -30, 1, 2.2, 1.4, "pine"], [10, -33, 1, 1.7, 1.1, "shrub"], [-34, 0, 1, 2.1, 1.3, "pine"], [-10, 33, 1, 1.9, 1.2, "shrub"], [-2, 34, 1, 1.6, 1.1, "shrub"], [35, 0, 1, 1.6, 1.2, "shrub"],
   [4, -29, 0, 2, 1.3, "shrub"], [-33, -4, 0, 1.8, 1.2, "pine"], [-6, 32, 0, 1.7, 1.2, "shrub"], [33, -2, 0, 1.6, 1.1, "shrub"], [-7, -9, 0, 1.4, 0.9, "shrub"],
 ];
-// Fins: [x, z, floor, the way they lean, height].
+// Low beds let into a floor: [x, z, floor, reach along x, reach along z].
+export const BEDS = [
+  [-28, -2, 0, 2.6, 4], [11.5, -28.5, 0, 4.4, 2], [-14, 29.5, 0, 3.6, 2],
+  [-26, -7, 1, 2.2, 3.4], [30, 3, 1, 1.8, 3.4], [-16.5, 30.5, 1, 2.4, 2.4],
+  [-31, 0.5, 2, 2.2, 3.2], [-6, 33.5, 2, 3.4, 1.6], [12, -31, 2, 2.8, 1.7],
+];
+// Rails along the rim: [floor, from angle, to angle], as in the plan.
+const RAILS = [[0, 2.62, 3.3], [1, 1.66, 2.0], [1, 2.66, 3.3], [2, 1.12, 1.62], [2, 2.72, 3.24], [1, 5.95, 6.2], [2, 5.95, 6.2], [2, 4.2, 4.6]];
+// Fins: [x, z, floor, the way their foot points, height].
 const FINS = [
   [-9.5, -34.8, 2, 1.8, 6], [16.5, -30.5, 2, 1.0, 5.6], [-36.3, 3.5, 2, 3.0, 6], [-16, 33.2, 2, 4.2, 5.6],
   [-7.5, -35.4, 1, 1.8, 6], [18, -29.8, 1, 1.0, 6], [-36.6, 4.6, 1, 3.1, 6], [-14.6, 34, 1, 4.2, 5.4], [37, -5, 1, 0.2, 5.6],
@@ -21,26 +29,16 @@ const FINS = [
 // Tall pillars that once carried something: [x, z, height, whether it broke off].
 const LONE_PILLARS = [[-3.5, -33.5, 21, true], [12.6, -24.6, 15.5, true], [35.8, -10.6, 18.5, true]];
 
-// A thin curved blade of stone with a light at its tip.
+// A white tusk with a light at its tip, on a floor.
 function addFin(heap, [x, z, floor, lean, tall], detail) {
-  const wayX = Math.cos(lean);
-  const wayZ = -Math.sin(lean);
-  const corners = [];
-  const steps = Math.round(5 + 6 * detail);
-  for (let step = 0; step <= steps; step += 1) {
-    const share = step / steps;
-    const bow = 0.55 * Math.pow(1 - share, 2.2) - 0.32 * share;
-    corners.push([x + wayX * bow * 2, FLOORS[floor] + share * tall, z + wayZ * bow * 2, 0.62 * Math.pow(1 - share, 0.75) + 0.03]);
-  }
-  addTube(heap, corners, { kind: KIND.cream, tone: 0.9, moss: 0, open: 1, around: Math.round(5 + 3 * detail), squash: 0.3 });
-  const tip = corners[steps];
-  addBall(heap, [tip[0], tip[1] + 0.05, tip[2]], 0.1, KIND.red, 1, 1, 6);
+  const tip = addTusk(heap, { x, y: FLOORS[floor], z, way: lean, tall: tall * 0.8, detail });
+  addTurned(heap, [[0.02, -0.08], [0.055, 0.04], [0.05, 0.3], [0.01, 0.4]], { x: tip[0], y: tip[1], z: tip[2], kind: KIND.red, tone: 1, moss: 0, open: 1, around: 5 });
 }
 
 // A tub with an edge.
 function addTub(heap, [x, z, floor, reach, tall], detail) {
-  addTurned(heap, [[reach * 0.96, 0], [reach * 0.94, 0.2, true], [reach * 0.98, tall - 0.24], [reach * 1.05, tall - 0.2], [reach * 1.05, tall, true], [reach * 0.86, tall], [reach * 0.84, tall - 0.14]], {
-    x, y: FLOORS[floor], z, kind: KIND.dark, tone: 1.1, moss: 0, open: 1, around: Math.round(10 + 16 * detail),
+  addTurned(heap, [[reach * 0.99, 0], [reach * 0.98, 0.14, true], [reach * 0.94, 0.16], [reach * 0.98, tall - 0.2], [reach * 1.02, tall - 0.17], [reach * 1.02, tall, true], [reach * 0.88, tall], [reach * 0.86, tall - 0.14]], {
+    x, y: FLOORS[floor], z, kind: KIND.cream, tone: 0.82, moss: 0, open: 1, around: Math.round(10 + 16 * detail),
   });
   // Dark earth with moss on it.
   addTurned(heap, [[reach * 0.86, tall - 0.16], [reach * 0.4, tall - 0.06], [0.02, tall - 0.02]], { x, y: FLOORS[floor], z, kind: KIND.rock, tone: 0.42, moss: 0.9, open: 0.8, around: 10 });
@@ -117,11 +115,62 @@ function addShards(heap) {
   }
 }
 
+// A low bed with a dark kerb, let into the floor.
+function addBed(heap, [x, z, floor, reachX, reachZ], detail) {
+  const place = { x, y: FLOORS[floor], z, moss: 0, open: 1, around: Math.round(12 + 20 * detail), squash: reachZ / reachX };
+  addTurned(heap, [[reachX + 0.22, 0], [reachX + 0.2, 0.12], [reachX + 0.02, 0.14], [reachX, 0.05]], Object.assign({ kind: KIND.dark, tone: 0.8 }, place));
+  addTurned(heap, [[reachX, 0.05], [reachX * 0.6, 0.16], [0.02, 0.2]], Object.assign({ kind: KIND.rock, tone: 0.4 }, place, { moss: 0.6, open: 0.8 }));
+}
+
+// Thin pale rails with crossed curves between their posts.
+function addRails(heap, detail) {
+  for (const [floor, from, to] of RAILS) {
+    const y = FLOORS[floor] + 0.08;
+    const parts = Math.max(2, Math.round(((to - from) * 37) / 2.8));
+    // A place on the rail: how far along it, and how high.
+    const at = function placeOnRail(share, up, thick) {
+      const angle = from + (to - from) * share;
+      const reach = rimAt(angle) - 0.32;
+      return [Math.cos(angle) * reach, y + up, -Math.sin(angle) * reach, thick];
+    };
+    let around = 4;
+    if (detail < 0.5) {
+      around = 3;
+    }
+    const look = { kind: KIND.cream, tone: 1.2, moss: 0, open: 1, around };
+    for (const [up, thick] of [[1.02, 0.045], [0.14, 0.03]]) {
+      const line = [];
+      for (let part = 0; part <= parts * 2; part += 1) {
+        line.push(at(part / (parts * 2), up, thick));
+      }
+      addTube(heap, line, look);
+    }
+    for (let part = 0; part <= parts; part += 1) {
+      addTube(heap, [at(part / parts, 0, 0.05), at(part / parts, 1.02, 0.04)], look);
+      if (part === parts || detail < 0.5) {
+        continue;
+      }
+      for (const side of [0, 1]) {
+        const curve = [];
+        for (let step = 0; step <= 6; step += 1) {
+          const share = step / 6;
+          curve.push(at((part + share) / parts, 0.14 + 0.88 * Math.pow(Math.abs(side - share), 1.8), 0.018));
+        }
+        addTube(heap, curve, Object.assign({}, look, { around: 3 }));
+      }
+    }
+  }
+}
+
 // Builds all of it into a heap.
 export function addThings(heap, detail) {
   for (const tub of TUBS) {
     addTub(heap, tub, detail);
   }
+  for (const bed of BEDS) {
+    addBed(heap, bed, detail);
+  }
+  addRails(heap, detail);
   for (const fin of FINS) {
     addFin(heap, fin, detail);
   }

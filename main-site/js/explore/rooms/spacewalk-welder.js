@@ -7,7 +7,7 @@
 
 // How a face is painted.
 export const KINDS = {
-  hull: 0, steel: 1, comb: 2, slots: 3, mesh: 4, lamp: 5, ribs: 6, tiles: 7, cells: 8, mark: 9, boards: 10, vents: 11,
+  hull: 0, steel: 1, comb: 2, slots: 3, mesh: 4, lamp: 5, ribs: 6, tiles: 7, cells: 8, mark: 9, boards: 10, vents: 11, slats: 12, screen: 13,
 };
 
 // A number from 0 to 1 that is always the same for the same place.
@@ -74,9 +74,9 @@ export function createWelder(detail) {
     if (frame === null) {
       return point;
     }
-    const { at, x, y, z } = frame;
+    const { at, x, y, z, size } = frame;
     return [0, 1, 2].map((axis) => {
-      return at[axis] + x[axis] * point[0] + y[axis] * point[1] + z[axis] * point[2];
+      return at[axis] + (x[axis] * point[0] + y[axis] * point[1] + z[axis] * point[2]) * size;
     });
   }
 
@@ -344,16 +344,25 @@ export function createWelder(detail) {
 
   return {
     detail, quad, box, bar, skin, turned, pipe, truss, railing,
-    // Everything that `work` makes is measured from `at`, along three ways.
-    within(at, x, y, z, work) {
+    // Everything that `work` makes is measured from `at`, along three ways, and
+    // `size` times as big.
+    within(at, x, y, z, work, size = 1) {
       const before = frame;
+      let sizeBefore = 1;
+      if (before !== null) {
+        sizeBefore = before.size;
+      }
       const origin = toPlace(at);
       const ways = [x, y, z].map((way) => {
         return toWay(unitOf(way));
       });
-      frame = { at: origin, x: ways[0], y: ways[1], z: ways[2] };
+      frame = { at: origin, x: ways[0], y: ways[1], z: ways[2], size: size * sizeBefore };
       work();
       frame = before;
+    },
+    // Everything that `work` makes, moved along by `way`.
+    moved(way, work) {
+      this.within(way, [1, 0, 0], [0, 1, 0], [0, 0, 1], work);
     },
     // How many triangles there are so far.
     count() {

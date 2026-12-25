@@ -105,7 +105,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
   const loose = makeHeap();
   addBoulders(loose, createRandom(77), rockAt, detail);
   addGate(loose);
-  addForecourt(loose);
+  addForecourt(loose, detail);
   const tower = makeHeap(skyShareAt);
   addTower(tower, detail);
   await rest();
