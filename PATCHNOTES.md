@@ -3,6 +3,11 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 26 December 2026
 
+### v192
+- **The Outskirts** in Explore has a new town square with its big statues and fountain, the ivy street, and a whole new west side with a stream, a lake bridge and a torn-open house you can float into.
+- **The Dark Forest** in Explore now has the tall white shard, black trees and blue shallows of the real place, plus an old tank wagon behind you. Its water is bluer in Fishing too.
+- **The Landing** in Explore is now one big ring you can go all the way round, with a taller waterfall, a cave pool and a garden valley.
+
 ### v191
 - Fixed a hole in the tower outside **Hall of Two Souls** that showed the room inside. The walls now stay solid from every side.
 

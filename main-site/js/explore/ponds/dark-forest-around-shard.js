@@ -18,7 +18,9 @@ const DISTANCE = 950;
 // The two edges of the great arc, in the drawing's places.
 const INNER_ARC = [[250, 92], [330, 96], [455, 128], [560, 168], [680, 262], [790, 368], [880, 465], [960, 560], [1060, 690], [1130, 800], [1190, 930]];
 const OUTER_ARC = [[232, 34], [330, 44], [590, 33], [850, 86], [1090, 190], [1270, 285], [1440, 400], [1560, 500], [1660, 610], [1740, 730], [1800, 930]];
-const HOLE = { across: 676, down: 446, wide: 138, high: 118 };
+const HOLE = { across: 727, down: 458, wide: 222, high: 150 };
+// Down to where the wall hangs, in the drawing's places.
+const HEM = 635;
 
 // Where a place of the drawing is in the world, `back` metres further out than the rest.
 function worldAt(across, down, back) {
@@ -87,13 +89,19 @@ const SHARD_FRAGMENT = `
     float steps = noise(floor(spot * vec2(0.6, 3.1)) * 5.3 + 11.0);
     float left = 2.62 + 0.95 * (steps - 0.5) + 0.4 * (blocks - 0.5) + 0.5 * (rough - 0.5) - 0.35 * smoothstep(3.0, 6.4, spot.y);
     float opening = 0.0;
+    float burst = 0.0;
     if (kind == 1.0) {
       if (spot.x < left) { discard; }
       vec2 hole = (spot - vec2(${(HOLE.across / 100).toFixed(2)}, ${(HOLE.down / 100).toFixed(2)})) / vec2(${(HOLE.wide / 100).toFixed(2)}, ${(HOLE.high / 100).toFixed(2)});
-      // Of the round hole only the upper rim is open, and mist shines in it.
-      float inHole = 1.0 - length(hole * vec2(0.62, 1.0));
-      float plate2 = 1.05 - length(hole * vec2(0.55, 0.92) - vec2(-0.1, 0.42));
-      opening = smoothstep(0.0, 0.06, inHole - 0.05 * rough) * smoothstep(0.0, -0.08, plate2) * (0.55 + 0.6 * rough);
+      // The round hole is open: one sees the pale sky in it.
+      float inHole = 1.0 - length(hole) + 0.05 * (rough - 0.5) + 0.03 * (blocks - 0.5);
+      if (inHole > 0.0) { discard; }
+      // The rim is lit from behind, and most of all on its left, where the light bursts out.
+      opening = 0.5 * smoothstep(-0.10, 0.0, inHole);
+      burst = exp(-7.0 * dot((hole - vec2(-0.98, 0.10)) * vec2(1.6, 1.0), (hole - vec2(-0.98, 0.10)) * vec2(1.6, 1.0)));
+      // It ends in long tatters over the mountain.
+      float strands = noise(vec2(spot.x * 7.0, spot.y * 0.9)) * 0.6 + noise(vec2(spot.x * 17.0, spot.y * 1.7 + 4.0)) * 0.4;
+      if (spot.y > ${(HEM / 100).toFixed(2)} - 0.55 * smoothstep(0.62, 0.25, strands) + 0.6 * smoothstep(0.55, 0.8, strands) + 0.5 * (rough - 0.5)) { discard; }
       // Rags hang where the wall is thin.
       if (rough + 0.4 * blocks < 0.30 && spot.y > 1.6 && spot.x < 4.3) { discard; }
     }
@@ -129,12 +137,13 @@ const SHARD_FRAGMENT = `
     float cloud = drift(spot * vec2(0.8, 1.2) + vec2(forest.x * 0.004, 0.0));
     float puff = smoothstep(0.46, 0.84, cloud * 0.7 + 0.3 * drift(spot * 3.1 + cloud * 3.0));
     float seenFrom = distance(vPoint, cameraPosition);
-    float haze = 0.03 + 0.12 * smoothstep(200.0, 1400.0, seenFrom) * airThick;
+    float haze = 0.12 + 0.20 * smoothstep(200.0, 1400.0, seenFrom) * airThick;
     haze = max(haze, 0.42 * puff * smoothstep(120.0, 700.0, seenFrom));
     behind = mix(behind, behind * vec3(0.96, 1.08, 0.94), puff);
-    haze = max(haze, 0.75 * opening);
+    haze = max(haze, opening);
     colour = mix(colour, behind, clamp(haze, 0.0, 0.92));
-    colour = mix(colour, airColour(way) * 1.15, smoothstep(210.0, 10.0, vPoint.y + 60.0 * (cloud - 0.5)) * 0.92);
+    colour = mix(colour, airColour(way) * 1.15, smoothstep(150.0, 10.0, vPoint.y + 60.0 * (cloud - 0.5)) * 0.92);
+    colour += skyFront * vec3(0.92, 1.06, 0.95) * 0.75 * burst;
     gl_FragColor = vec4(colour * (1.0 + 0.5 * flash), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -213,7 +222,7 @@ export function makeShard(THREE, uniforms, steps) {
   geometry.setIndex(lists.indices);
   geometry.computeVertexNormals();
   const own = {
-    shellColour: { value: sceneColour(THREE, "#a9b6c0") }, innerDark: { value: sceneColour(THREE, "#5a6c90") }, innerPale: { value: sceneColour(THREE, "#8494b4") }, stripColour: { value: sceneColour(THREE, "#cddbe2") },
+    shellColour: { value: sceneColour(THREE, "#a9b6c0") }, innerDark: { value: sceneColour(THREE, "#7c8b9e") }, innerPale: { value: sceneColour(THREE, "#a6b1b9") }, stripColour: { value: sceneColour(THREE, "#e6eaea") },
   };
   const material = new THREE.ShaderMaterial({ uniforms: Object.assign(own, uniforms), vertexShader: SHARD_VERTEX, fragmentShader: SHARD_FRAGMENT, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geometry, material);
@@ -245,11 +254,17 @@ export function hillHeight(pointX, pointZ) {
   height *= 1 - 0.62 * ahead * smoothStep(1200, 200, away);
   height += 46 * smoothStep(0.35, 0.7, turn) * smoothStep(1.7, 1.1, turn) * smoothStep(150, 260, away) * smoothStep(700, 300, away);
   // The round-shouldered mountain, left of the Shard.
-  const mountX = (pointX + 300) / 330;
+  // Long and gentle on its left, steeper toward the Shard.
+  let mountX = (pointX + 320) / 400;
+  if (mountX < 0) {
+    mountX *= 0.72;
+  }
   const mountZ = (pointZ + 1010) / 300;
   const mount = Math.hypot(mountX, mountZ) + (fractalNoise(pointX * 0.009 + 8, pointZ * 0.009 + 8, 747, 3) - 0.5) * 0.34;
   const folds = 1 - Math.abs(fractalNoise(pointX * 0.013 + 3, pointZ * 0.013 + 3, 749, 4) - 0.5) * 2;
-  height = Math.max(height, -20 + 215 * smoothStep(1.12, 0.52, mount) + 92 * smoothStep(0.62, 0.12, mount + 0.12 * Math.sin(turn * 9)) + 52 * (folds - 0.75) * smoothStep(1.1, 0.7, mount));
+  // Foothills lead up to it, so that it grows out of the land when one looks from above.
+  const foothills = (55 + 110 * broad + 45 * ridges) * smoothStep(2.2, 0.95, mount);
+  height = Math.max(height, -20 + foothills + 225 * smoothStep(1.42, 0.46, mount) + 70 * smoothStep(0.72, 0.28, mount) + 34 * (folds - 0.75) * smoothStep(1.3, 0.7, mount));
   height += (fractalNoise(pointX * 0.02 + 5, pointZ * 0.02 + 5, 751, 3) - 0.5) * 22 * smoothStep(200, 500, away);
   return height * smoothStep(NEAREST - 12, 150, away) - 1.4 * (1 - smoothStep(NEAREST - 12, 150, away)) - 40 * smoothStep(1250, FURTHEST, away);
 }

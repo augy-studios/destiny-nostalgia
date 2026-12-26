@@ -1,9 +1,11 @@
-// Explore: the whole of the Landing round its fishing spot, as it is in the game:
-// the garden with its mosaic paths, copper balls and the vine-hung pergola, the
-// two Guardians on their pillars, the great wall with the red door and the little
-// town on top, the house that has grown into the cliff, the mossy cliff with the
-// low cave at the player's back, the gorge with the round tree platform, and over
-// all of it the broken old Tower, with a storm on the other side of the sky.
+// Explore: the whole of the Landing round its fishing spot, as it is in the game,
+// one ring that one can go all the way round: the garden with its mosaic road, the
+// square fountain and the vine-hung pergola, the two Guardians on their pillars,
+// the great wall with the open porch and the little town on top, the lawn over the
+// channel, the pond, the low cave at the player's back, the meadow, the round
+// platform over the gorge, the hollow, the sandy canyon, the cave with the pool,
+// the rock arch, the round pool with the great fall, and the house on stilts. Over
+// all of it hangs the broken old Tower.
 //
 // The pond (js/fishing/ponds/the-landing.js) paints everything but the nearest
 // things on sheets. Its solid things stay (the copper woman, the tile wall, the
@@ -14,17 +16,20 @@
 import { makeCornerNumbers } from "../../fishing/corner-noise.js";
 import { countFor } from "../../fishing/scene-parts.js";
 import { seededRandom } from "../../fishing/fish-models.js";
+import { smoothStep } from "../../fishing/scene-terrain.js";
 import { contentQualityFor, disposeAround, makePacer } from "./around-kit.js";
-import { addBackWood, addEastWood, addStormLand, addTower, makeGlass } from "./the-landing-around-far.js";
-import { addBuriedBalconies, addGarden, addTreeDeck } from "./the-landing-around-garden.js";
-import { addBackBlocks, addBackCliff, addBoulders, addEastCliff, addEdgeRocks, addRims, addTownCliff, addWallRocks, makeLand } from "./the-landing-around-land.js";
+import { addBackWood, addStormLand, addTower, makeGlass } from "./the-landing-around-far.js";
+import { addGarden } from "./the-landing-around-garden.js";
+import { addHouseSide } from "./the-landing-around-house.js";
+import { addBackBlocks, addBackCliff, addBoulders, addCaves, addEdgeRocks, addRims, addValleyWalls, addWallRocks, makeLand } from "./the-landing-around-land.js";
 import { makeMaterial, makeShared } from "./the-landing-around-look.js";
 import { paintGrain, paintLeaves, paintPaths, paintTiles } from "./the-landing-around-paint.js";
-import { CAVE, FOUNTAIN, LAGOON, PATHS, WATER, heightAt, lineDistance } from "./the-landing-around-plan.js";
+import { FOUNTAIN, LAGOON, PATHS, POOLS, WALL, WATER, archAt, heightAt, lineDistance, onWall, valleyAt } from "./the-landing-around-plan.js";
 import { strewPlants } from "./the-landing-around-plants.js";
 import { KIND, makeHeap } from "./the-landing-around-shapes.js";
 import { makeShade } from "./the-landing-around-shade.js";
 import { openSky } from "./the-landing-around-sky.js";
+import { addSouth, strewValleys } from "./the-landing-around-south.js";
 import { addTerrace } from "./the-landing-around-terrace.js";
 import { MIRROR_LAYER, addFalls, makePondWater } from "./the-landing-around-water.js";
 
@@ -33,7 +38,10 @@ const SEED = 8821;
 // The pond's own things that stay, by name.
 const KEPT = ["copper", "concrete", "carved bands", "carpet", "planter", "tiled wall", "spill", "grass, lilies and ivy", "bank across the pond", "stones", "teal plants", "drifting leaves"];
 
-// Those of them that the water gives back.
+// Those of them that are too small to see from far off.
+const SMALL = ["grass, lilies and ivy", "stones", "teal plants"];
+
+// Those that the water gives back.
 const MIRRORED = ["copper", "concrete", "carved bands", "carpet", "planter", "tiled wall"];
 
 // A plain picture for the cloud far below, which the lagoon hides.
@@ -120,7 +128,7 @@ function findLights(pond) {
 
 // Whether a place lies on one of the mosaic paths.
 function isOnPath(pointX, pointZ) {
-  if (Math.hypot(pointX - FOUNTAIN.x, pointZ - FOUNTAIN.z) < 5.4) {
+  if (Math.hypot(pointX - FOUNTAIN.x, pointZ - FOUNTAIN.z) < 9.4) {
     return true;
   }
   return PATHS.some((path) => { return lineDistance(path.line, pointX, pointZ) < path.wide / 2 + 0.2; });
@@ -171,6 +179,10 @@ function makeBuilder(quality, random) {
   };
 }
 
+const POOL_LIST = Object.values(POOLS);
+// The rows of the long run between which the cave with the pool has its roof.
+const CAVE_ROWS = [36, 52];
+
 // Makes groundAt(x, z, nearY).
 function makeGroundAt(shade) {
   const answer = { height: 0, kind: "none", still: undefined, ceiling: undefined };
@@ -181,11 +193,20 @@ function makeGroundAt(shade) {
     }
     answer.ceiling = undefined;
     answer.kind = "land";
-    const isOverCave = Math.abs(pointX - CAVE.x) < CAVE.halfWide + 2 && pointZ > CAVE.z - 1 && pointZ < 44;
-    if (isOverCave && eyeHeight < 10) {
-      answer.ceiling = CAVE.tall - 0.3;
+    // Under the roof of a cave or of the porch.
+    const valley = valleyAt(pointX, pointZ);
+    const [along, out] = onWall(pointX, pointZ);
+    let roof = Infinity;
+    if (valley.roof > 0 && valley.out < 0.6) {
+      roof = valley.floor + archAt(valley.roof, (valley.out + valley.half) / valley.half) - 0.2;
+    } else if (Math.abs(along) < 3.6 && out < -0.4 && out > -9.4) {
+      roof = WALL.floor + 8.4;
     }
-    const height = heightAt(pointX, pointZ, isOverCave && eyeHeight >= 10);
+    const isInside = eyeHeight < roof + 2;
+    if (isInside && Number.isFinite(roof)) {
+      answer.ceiling = roof;
+    }
+    const height = heightAt(pointX, pointZ, !isInside);
     const deck = shade.restAt(pointX, pointZ, true);
     if (deck > height && deck < eyeHeight + 0.9) {
       answer.height = deck;
@@ -193,7 +214,7 @@ function makeGroundAt(shade) {
     }
     // Rock is solid: whoever comes at it from the side rises over it.
     const top = shade.restAt(pointX, pointZ);
-    if (!isOverCave && top > height && top > WATER && top < eyeHeight + 3.2) {
+    if (roof === Infinity && top > height && top > WATER && top < eyeHeight + 3.2) {
       answer.height = top;
       return answer;
     }
@@ -208,9 +229,119 @@ function makeGroundAt(shade) {
     } else if (height <= WATER + 0.05 && pointZ < 44) {
       answer.kind = "water";
       answer.height = WATER;
+    } else {
+      // Over the still waters along the ring.
+      for (const pool of POOL_LIST) {
+        if (height < pool.height && Math.abs(pointX - pool.x) < pool.wide * 1.3 && Math.abs(pointZ - pool.z) < pool.deep * 1.3) {
+          answer.height = pool.height;
+        }
+      }
     }
     return answer;
   };
+}
+
+// The parts of the map that high rock hides from one another.
+const GARDEN_PARTS = ["terrace", "garden", "house", "lawn", "land-garden", "land-town"];
+const POND_PARTS = ["pond", "cave", "back"];
+const SOUTH_PARTS = ["meadow", "deck", "gorge", "over-tunnel", "rim-south", "hollow", "canyon", "grotto", "over-grotto", "land-far"];
+
+// Which of three places an eye is in: "garden" (with the pond), "south" (behind
+// the high rock), "west" (the grass and the round pool), or "" high over them.
+function regionOf(eye) {
+  // Over the great wall the cliffs still hide the valleys behind the pond.
+  if (eye.y > 32 || (eye.y > 21 && eye.z > -58)) {
+    return "";
+  }
+  if (eye.z > 25 && !(eye.z < 56 && eye.x < -40)) {
+    return "south";
+  }
+  if (eye.x < -48 && eye.z > -52) {
+    return "west";
+  }
+  return "garden";
+}
+
+// How far away small parts of the garden are still worth drawing, in metres.
+const SMALL_REACH = 125;
+
+// How far an eye is from the middle of the garden and the pond.
+function gardenAway(eye) {
+  return Math.hypot(eye.x + 14, eye.y, eye.z + 40);
+}
+
+// Whether a mesh needs to be drawn for an eye: a function, or null where it always
+// does. Its name ends with the part of the map it is in.
+function findSight(name, quality) {
+  const part = name.replace(/^around-(solid-|tile-|leaf-)?/, "").replace(/-trim$/, "");
+  if (name.endsWith("-trim") || (name.includes("-leaf-") && ["pond", "garden", "lawn", "house"].includes(part))) {
+    // Mouldings, windows and flowers are lost in the haze from far off.
+    const isNear = findPlaceSight(part);
+    return (eye) => { return gardenAway(eye) < SMALL_REACH && isNear(eye); };
+  }
+  if (part === "back" || part === "cave") {
+    // The rock over the pond turns its back on whoever is high in the south.
+    const isNear = findPlaceSight(part);
+    return (eye) => { return !(eye.y > 40 && eye.z > 60) && isNear(eye); };
+  }
+  if (quality === "low" && name.includes("-leaf-") && SOUTH_PARTS.concat("grass", "pool").includes(part)) {
+    // Grass and flowers are too small to see from up there on a phone.
+    const isNear = findPlaceSight(part);
+    return (eye) => { return eye.y < 48 && (isNear === null || isNear(eye)); };
+  }
+  if (part === "tunnel" || part === "grotto") {
+    // From high up the two caves are under the ground.
+    const isNear = findPlaceSight(part);
+    return (eye) => { return eye.y < 32 && isNear(eye); };
+  }
+  return findPlaceSight(part);
+}
+
+// The same for a part's place on the ground alone.
+function findPlaceSight(part) {
+  if (GARDEN_PARTS.includes(part)) {
+    return (eye) => { return regionOf(eye) !== "south"; };
+  }
+  if (POND_PARTS.includes(part)) {
+    return (eye) => { return regionOf(eye) !== "south" || (eye.z < 62 && eye.x > -10); };
+  }
+  if (SOUTH_PARTS.includes(part)) {
+    return (eye) => {
+      const region = regionOf(eye);
+      return region === "" || region === "south" || (region === "west" && eye.z > 20);
+    };
+  }
+  if (part === "tunnel" || part === "land-south") {
+    // Through the mouth of the cave one looks into it from the pond.
+    return (eye) => { return regionOf(eye) !== "garden" || (eye.z > -44 && eye.x > -14); };
+  }
+  if (part === "grass") {
+    return (eye) => { return regionOf(eye) !== "garden" && !(regionOf(eye) === "south" && eye.x > -20); };
+  }
+  return null;
+}
+
+// How dry it is at an eye's place, 0 to 1: no rain falls in the two caves and in the
+// porch of the great wall.
+function drynessAt(eye) {
+  const [across, out] = onWall(eye.x, eye.z);
+  if (Math.abs(across) < 3.4 && out < 0 && out > -10 && eye.y < WALL.floor + 8) {
+    return smoothStep(0, 1.4, -out);
+  }
+  const valley = valleyAt(eye.x, eye.z);
+  if (valley.roof > 0 && eye.y < valley.floor + valley.roof + 1) {
+    return smoothStep(1, -1.4, valley.out);
+  }
+  return 0;
+}
+
+// How far an eye is in the cave with the pool, where blue mist hangs, 0 to 1.
+function mistAt(eye) {
+  const valley = valleyAt(eye.x, eye.z);
+  if (valley.out > 1 || valley.run !== 1 || valley.roof === 0 || eye.y > valley.floor + valley.roof + 1) {
+    return 0;
+  }
+  return smoothStep(CAVE_ROWS[0], CAVE_ROWS[0] + 4, valley.along) * smoothStep(CAVE_ROWS[1], CAVE_ROWS[1] - 4, valley.along);
 }
 
 // Called by pond-world.js; see around-kit.js for what goes in and comes out.
@@ -225,6 +356,12 @@ export async function buildAround(THREE, options) {
   clearPond(pond);
   openSky(THREE, pond);
   const lights = findLights(pond);
+  const smallThings = [];
+  pond.group.traverse(function look(object) {
+    if (object.isMesh === true && SMALL.includes(object.name)) {
+      smallThings.push(object);
+    }
+  });
 
   /* The pictures. */
 
@@ -250,19 +387,18 @@ export async function buildAround(THREE, options) {
   const still = makeHeap();
   const parts = [
     () => { addBackCliff(builder.solid("back"), quality); },
-    () => { addRims(builder.solid("rim"), builder.solid("east"), quality); },
-    () => { addEastCliff(builder.solid("east"), quality); },
-    () => { addBackBlocks([builder.solid("cave-left"), builder.solid("cave")], quality); },
-    () => { addEdgeRocks(builder.solid("rim"), builder.solid("east"), quality); },
-    () => { addTownCliff(builder.solid("back"), quality); },
+    () => { addValleyWalls(builder.solid, quality); },
+    () => { addCaves(builder.solid, quality); },
+    () => { addRims(builder.solid, quality); },
+    () => { addBackBlocks(builder.solid("cave"), quality); },
+    () => { addEdgeRocks(builder.solid("rim"), quality); },
     () => { builder.floor("terrace", () => { addWallRocks(builder.solid("terrace"), quality); }); },
     () => { builder.floor("pond", () => { addBoulders(builder.solid("pond"), builder.solid("garden"), random, quality); }); },
     () => { addGarden(builder); },
     () => { addTerrace(builder); },
-    () => { addTreeDeck(builder); },
-    () => { addBuriedBalconies(builder); },
+    () => { addHouseSide(builder); },
+    () => { addSouth(builder); },
     () => { addBackWood(builder); },
-    () => { addEastWood(builder); },
     () => { addTower(builder); },
     () => { addStormLand(builder, quality); },
     () => { addFalls(builder, falls, still); },
@@ -287,6 +423,7 @@ export async function buildAround(THREE, options) {
     shade.addFloor(floor.heap.positions, floor.heap.indices.slice(floor.from, floor.to), floor.isDeck);
   }
   strewPlants(builder, shade.restAt);
+  strewValleys(builder, shade.restAt);
   for (const crown of builder.crowns) {
     shade.addCrown(crown[0], crown[1], crown[2], crown[3]);
   }
@@ -306,7 +443,9 @@ export async function buildAround(THREE, options) {
     group.add(mesh);
     return mesh;
   }
-  addMesh(land.geometry, "land", "around-land", false);
+  for (const piece of land.geometries) {
+    addMesh(piece.geometry, "land", "around-land-" + piece.name, false);
+  }
   for (const kind of ["solid", "tile", "leaf"]) {
     for (const [sector, heap] of Object.entries(builder.heaps[kind])) {
       const isMirrored = sector === "pond" || (sector === "back" && kind === "solid");
@@ -327,11 +466,27 @@ export async function buildAround(THREE, options) {
   water.follow(pond.group.parent);
   // The pond has set its fog by now, thinner for whoever looks from outside.
   let isSeaHidden = false;
+  const placed = group.children.map((mesh) => { return { mesh, isSeen: findSight(mesh.name, quality) }; }).filter((one) => { return one.isSeen !== null; });
   water.onEye(function followAir(eye, scene) {
+    for (const one of placed) {
+      if (one.isSeen(eye)) {
+        one.mesh.layers.enable(0);
+      } else {
+        one.mesh.layers.disable(0);
+      }
+    }
+    for (const mesh of smallThings) {
+      if (gardenAway(eye) < SMALL_REACH) {
+        mesh.layers.enable(0);
+      } else {
+        mesh.layers.disable(0);
+      }
+    }
     if (!isSeaHidden) {
       isSeaHidden = true;
       hideSea(scene);
     }
+    shared.airLook.value.w = mistAt(eye);
     shared.airLook.value.y = Math.min(1.35, Math.max(0.02, pond.fog.density / 0.001));
   });
   onProgress(1);
@@ -349,6 +504,7 @@ export async function buildAround(THREE, options) {
     sheets: [],
     groundAt: makeGroundAt(shade),
     groundReach: 300,
+    drynessAt,
     // Moves the leaves and the water and follows the weather's light. `weather`
     // is weather.js's snapshot, or null for a clear day.
     update(seconds, weather) {

@@ -7,11 +7,11 @@
 // tile(sector) and leaf(sector) give the heaps, crown() throws leaf shadow.
 
 import { LEAVES } from "./the-landing-around-paint.js";
-import { WATER, heightAt, onWall, shoreAt } from "./the-landing-around-plan.js";
+import { WATER, heightAt, shoreAt, valleyAt } from "./the-landing-around-plan.js";
 import { KIND, addCard, addStem, curve, smoothStep, vary } from "./the-landing-around-shapes.js";
 
 const WHITE = [214, 214, 208];
-const BARK = [128, 100, 74];
+const BARK = [100, 86, 70];
 
 // One card whose middle, way and size are given: `yaw` turns it, `lay` lays it
 // flat (0 upright, 1 flat), `light` is the normal it is lit with.
@@ -58,8 +58,8 @@ export function addPine(builder, sector, place, options) {
     [place[0] + lean[0] * 0.2 + bow[0], place[1] + tall * 0.36, place[2] + lean[1] * 0.2 + bow[1], tall * thick],
     [place[0] + lean[0] * 0.65 - bow[0] * 0.5, place[1] + tall * 0.7, place[2] + lean[1] * 0.65 - bow[1] * 0.5, tall * thick * 0.72],
     [place[0] + lean[0], place[1] + tall * 0.95, place[2] + lean[1], tall * thick * 0.3],
-  ], 3);
-  addStem(wood, line, builder.count(8, 0.8, 0.5), look);
+  ], builder.share(3, 2, 2));
+  addStem(wood, line, builder.count(8, 0.75, 0.5), look);
   for (let pad = 0; pad < pads; pad += 1) {
     const angle = pad * 2.4 + random();
     // Some cushions hang low and far out, others sit high near the stem.
@@ -69,7 +69,7 @@ export function addPine(builder, sector, place, options) {
     const from = line[Math.min(line.length - 1, Math.floor(share * (line.length - 1) * 0.94))];
     const middle = [from[0] + Math.cos(angle) * out, place[1] + tall * (0.56 + 0.44 * lift), from[2] + Math.sin(angle) * out];
     // On slow devices only every other cushion shows its branch.
-    if (pad % builder.share(1, 1, 2) === 0) {
+    if (pad % builder.share(1, 2, 2) === 0) {
       addStem(wood, [from, [(from[0] + middle[0]) / 2, (from[1] + middle[1]) / 2 - tall * 0.03, (from[2] + middle[2]) / 2, tall * thick * 0.34], [middle[0], middle[1] - 0.1, middle[2], tall * thick * 0.12]], builder.count(5, 0.7, 0.4), look);
     }
     addPad(builder, sector, middle, reach * (0.34 + 0.2 * random()), cards, 0.86 + 0.24 * random());
@@ -78,17 +78,19 @@ export function addPine(builder, sector, place, options) {
 }
 
 // A blossom tree with an upright, airy crown. `options`: { tall, tone ("pink" or
-// "orange"), wide (half the crown's width), cards }.
+// "orange"), wide (half the crown's width), cards, tint (what the picture's
+// colours are multiplied with) }.
 export function addBlossom(builder, sector, place, options) {
   const { random } = builder;
-  const { tall, tone, wide = tall * 0.3, cards: most = 64 } = options;
+  const { tall, tone, wide = tall * 0.3, cards: most = 64, tint: dye = [1, 1, 1] } = options;
   const cards = builder.count(most * 1.5, 0.7, 0.42);
   const wood = builder.solid(sector);
   const look = { colour: [118, 86, 72], kind: KIND.bark, moss: 0.12 };
   const crownFoot = place[1] + tall * 0.3;
   const middle = [place[0], place[1] + tall * 0.66, place[2]];
   addStem(wood, [[place[0], place[1] - 0.3, place[2], tall * 0.035], [place[0] + tall * 0.02, place[1] + tall * 0.2, place[2] - tall * 0.02, tall * 0.026], [place[0], crownFoot, place[2], tall * 0.021], [place[0], place[1] + tall * 0.85, place[2], tall * 0.006]], 6, look);
-  for (let branch = 0; branch < 7; branch += 1) {
+  const branches = builder.count(7, 0.9, 0.6);
+  for (let branch = 0; branch < branches; branch += 1) {
     const angle = branch * 2.4;
     const out = wide * (0.5 + 0.35 * random());
     const end = [place[0] + Math.cos(angle) * out, place[1] + tall * (0.5 + 0.4 * random()), place[2] + Math.sin(angle) * out];
@@ -103,7 +105,7 @@ export function addBlossom(builder, sector, place, options) {
     const off = [Math.cos(angle) * round * wide, height * tall * 0.33, Math.sin(angle) * round * wide];
     const size = tall * (0.13 + 0.085 * random());
     const light = [off[0] / wide * 0.8, 0.45 + height * 0.5, off[2] / wide * 0.8];
-    const tint = vary(WHITE, random, 0.13).map((part) => { return part * (0.84 + 0.2 * height + 0.12 * round); });
+    const tint = vary(WHITE, random, 0.13).map((part, index) => { return part * dye[index] * (0.84 + 0.2 * height + 0.12 * round); });
     addSpriteCard(heap, [middle[0] + off[0], middle[1] + off[1], middle[2] + off[2]], size, size * 1.1, random() * 6.3, 0.1 + 0.35 * random(), LEAVES[tone], { colour: tint, kind: 0, sway: 0.34 }, light);
   }
   builder.crown(place[0], place[1] + tall, place[2], wide * 0.95);
@@ -147,7 +149,9 @@ export function addWallIvy(builder, sector, frame, from, to, out, share, shade =
     const across = from[0] + half * 0.7 + random() * Math.max(0, to[0] - from[0] - half * 1.4);
     const up = from[1] + half * 0.7 + random() * Math.max(0, to[1] - from[1] - half * 1.4);
     const swing = (random() - 0.5) * 0.24;
-    addCard(heap, frame.at(across, up, out + 0.08 + 0.18 * random()), frame.way(half, 0, half * swing), frame.way(0, half * 1.1, half * 0.1), LEAVES.wall, { colour: vary(WHITE, random, 0.2).map((part) => { return part * shade; }), kind: 0, sway: 0.03 }, light);
+    // Each lies a little askew, so that no straight edges show between them.
+    const roll = (random() - 0.5) * 1.5;
+    addCard(heap, frame.at(across, up, out + 0.08 + 0.18 * random()), frame.way(half * Math.cos(roll), half * Math.sin(roll), half * swing), frame.way(-half * 1.1 * Math.sin(roll), half * 1.1 * Math.cos(roll), half * 0.1), LEAVES.wall, { colour: vary(WHITE, random, 0.2).map((part) => { return part * shade; }), kind: 0, sway: 0.03 }, light);
   }
 }
 
@@ -179,10 +183,10 @@ export function addTuft(builder, sector, place, tall, cell, cards = 3, shade = 1
 }
 
 // A torn stump: a wide foot with roots, and splinters of uneven height.
-export function addStump(builder, sector, place, tall, thick, lean = [0, 0]) {
+export function addStump(builder, sector, place, tall, thick, lean = [0, 0], colour = [92, 78, 68]) {
   const { random } = builder;
   const heap = builder.solid(sector);
-  const look = { colour: vary([108, 86, 72], random, 0.12), kind: KIND.bark, moss: 0.42 };
+  const look = { colour: vary(colour, random, 0.12), kind: KIND.bark, moss: 0.42 };
   const sides = builder.count(9, 0.8, 0.6);
   for (let splinter = 0; splinter < 5; splinter += 1) {
     const angle = splinter * 1.3 + random();
@@ -198,7 +202,7 @@ export function addStump(builder, sector, place, tall, thick, lean = [0, 0]) {
   for (let root = 0; root < 5; root += 1) {
     const angle = root * 1.26 + random();
     const long = thick * (1.8 + 1.5 * random());
-    addStem(heap, [[place[0], place[1] + thick * 0.6, place[2], thick * 0.4], [place[0] + Math.cos(angle) * long * 0.55, place[1] + thick * 0.2, place[2] + Math.sin(angle) * long * 0.55, thick * 0.26], [place[0] + Math.cos(angle) * long, place[1] - thick * 0.5, place[2] + Math.sin(angle) * long, thick * 0.1]], 6, look, 0.4);
+    addStem(heap, [[place[0], place[1] + thick * 0.6, place[2], thick * 0.4], [place[0] + Math.cos(angle) * long * 0.55, place[1] + thick * 0.2, place[2] + Math.sin(angle) * long * 0.55, thick * 0.26], [place[0] + Math.cos(angle) * long, place[1] - thick * 0.5, place[2] + Math.sin(angle) * long, thick * 0.1]], builder.count(6, 0.8, 0.6), look, 0.4);
   }
 }
 
@@ -223,7 +227,7 @@ export function strewPlants(builder, restAt) {
   for (let plant = 0; plant < teal; plant += 1) {
     // Along the edge of the water, in twos and threes.
     const knot = Math.floor(plant / 3);
-    const pointX = -21 + ((knot * 17.3) % 46) + (random() - 0.5) * 2.4;
+    const pointX = -21 + ((knot * 17.3) % 50) + (random() - 0.5) * 2.4;
     const pointZ = 19 - ((knot * 29.9) % 62) + (random() - 0.5) * 2.4;
     const shore = shoreAt(pointX, pointZ);
     const height = heightAt(pointX, pointZ);
@@ -237,11 +241,10 @@ export function strewPlants(builder, restAt) {
   }
   const wild = builder.count(2600, 0.62, 0.18);
   for (let plant = 0; plant < wild; plant += 1) {
-    const pointX = -46 + random() * 82;
-    const pointZ = -92 + random() * 112;
+    const pointX = -54 + random() * 92;
+    const pointZ = -84 + random() * 104;
     const height = heightAt(pointX, pointZ);
-    const [along, out] = onWall(pointX, pointZ);
-    if (shoreAt(pointX, pointZ) < 0.5 || height < 0.2 || isTaken(pointX, pointZ, height)) {
+    if (shoreAt(pointX, pointZ) < 0.5 || height < 0.2 || height > 7.6 || valleyAt(pointX, pointZ).out < 0 || isTaken(pointX, pointZ, height)) {
       continue;
     }
     if (Math.abs(heightAt(pointX + 0.7, pointZ) - height) > 0.9 || builder.isOnPath(pointX, pointZ) || Math.hypot(pointX, pointZ) < 3.4) {
@@ -253,9 +256,7 @@ export function strewPlants(builder, restAt) {
     }
     const place = [pointX, height - 0.05, pointZ];
     const kind = random();
-    if (out < -3 && Math.abs(along) < 24 && kind < 0.15) {
-      addBush(builder, "terrace", place, 0.8 + random() * 0.8, LEAVES.blue, { cards: 6 });
-    } else if (kind < 0.83) {
+    if (kind < 0.83) {
       addTuft(builder, sector, place, 0.35 + 0.4 * random(), LEAVES.grass, 2);
     } else if (kind < 0.90) {
       addTuft(builder, sector, place, 0.6 + 0.7 * random(), LEAVES.fern, 3);

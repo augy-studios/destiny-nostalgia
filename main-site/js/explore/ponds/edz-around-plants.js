@@ -4,12 +4,17 @@
 
 import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
 import { countFor } from "../../fishing/scene-parts.js";
-import { makeBroadleafTree, makeCardMaterial, makeCardSpruce, makeGrassMaterial, makeTuftGeometry, placeMany } from "../../fishing/scene-plants.js";
+import { makeBroadleafTree, makeCardMaterial, makeGrassMaterial, makeTuftGeometry, placeMany } from "../../fishing/scene-plants.js";
 import { keepCardNormals, makeSkyLitQuads } from "../../fishing/ponds/edz-backdrop.js";
 import { distanceToPath, placeInSectors, scatter } from "./around-kit.js";
-import { DAM, KNOB, RESERVOIR, SEED, SQUARE, STREETS, basinShare } from "./edz-around-ground.js";
+import { DAM, KNOB, RESERVOIR, SEED, SQUARE, STREETS, bankSurface, basinShare } from "./edz-around-ground.js";
 import { addAir } from "./edz-around-look.js";
-import { squarePlace, terraceRoofPlace, terraceWallPlace } from "./edz-around-square.js";
+import { makeBarePine, makeFir } from "./edz-around-trees.js";
+import { arcadeIvyPlaces } from "./edz-around-arcade.js";
+import { terraceRoofPlace, terraceWallPlace, tornRoofPlaces } from "./edz-around-crescent.js";
+import { BUNKER, RUIN, TERRACE, arcadeShare, ruinDistance, westRoadDistance, westWaterDistance } from "./edz-around-plan.js";
+import { fountainTop, squarePlace } from "./edz-around-square.js";
+import { streetIvyPlaces } from "./edz-around-street.js";
 import { HOTEL, isByHouse, isByOldHouse, ivyPlaces, roofGrowth, roofTreePlaces } from "./edz-around-town.js";
 
 // How far a place is from the nearest street.
@@ -31,23 +36,62 @@ function isTreeGround(pointX, pointZ, gap) {
   if (streetDistance(pointX, pointZ) < 3.6 + gap * 0.4 || isByHouse(pointX, pointZ, gap)) {
     return false;
   }
-  if (Math.hypot(pointX, pointZ) < 12) {
+  if (isInRuin(pointX, pointZ, 2.6 + gap * 0.5)) {
+    return false;
+  }
+  if (Math.hypot(pointX, pointZ) < 12 || arcadeShare(pointX, pointZ) > 0.2) {
+    return false;
+  }
+  if (pointX < -58 && (westWaterDistance(pointX, pointZ) < 0.6 + gap * 0.4 || westRoadDistance(pointX, pointZ) < 4 + gap * 0.5 || ruinDistance(pointX, pointZ) < 7 + gap * 0.5 || Math.hypot(pointX - BUNKER.x, pointZ - BUNKER.z) < 8.5 + gap)) {
     return false;
   }
   const isAtDam = pointX > DAM.x - 27 && pointX < DAM.x + 14 && pointZ > DAM.farZ - 9 && pointZ < DAM.nearZ + 24;
   return !isAtDam && (pointX > DAM.x || basinShare(pointX, pointZ) > 1.12);
 }
 
+// True inside the torn house and up to `gap` metres from its walls, where boughs
+// would grow through them.
+function isInRuin(pointX, pointZ, gap) {
+  const offX = pointX - RUIN.x;
+  const offZ = pointZ - RUIN.z;
+  const alongX = offX * Math.cos(RUIN.turn) - offZ * Math.sin(RUIN.turn);
+  const alongZ = offX * Math.sin(RUIN.turn) + offZ * Math.cos(RUIN.turn);
+  return Math.abs(alongX) < RUIN.width / 2 + gap && Math.abs(alongZ) < RUIN.depth / 2 + gap;
+}
+
 // True on the curved terrace at the square and close behind it.
 function isByTerrace(pointX, pointZ, fromSquare, gap) {
-  return pointX < SQUARE.x + 4 && fromSquare < 37.5 + gap;
+  let angle = Math.atan2(pointX - SQUARE.x, pointZ - SQUARE.z);
+  if (angle < 0) {
+    angle = angle + Math.PI * 2;
+  }
+  return angle > TERRACE.from - 0.06 && angle < TERRACE.to + 0.1 && fromSquare < TERRACE.outer + 1 + gap;
+}
+
+// True on the line from the torn house's upper floor down the stream, which
+// stays open: that view is what one climbs up there for.
+function isInView(pointX, pointZ) {
+  const share = ((pointX + 91) * -34 + (pointZ - 61) * 71) / (34 * 34 + 71 * 71);
+  const away = Math.hypot(pointX + 91 + 34 * share, pointZ - 61 - 71 * share);
+  return share > 0 && share < 0.9 && away < 5 + share * 9;
+}
+
+// How near a place is to where one walks in the west: 1 on the square, along the
+// stream and at the bridge, 0 a good way off. Real trees stand there, the painted
+// ones only behind them, where the haze takes them.
+function nearWalks(pointX, pointZ) {
+  let away = Math.hypot(pointX - SQUARE.x, pointZ - SQUARE.z) - 20;
+  for (const heart of [[-96, 62], [-112, 98], [-122, 130], [-90, 138]]) {
+    away = Math.min(away, Math.hypot(pointX - heart[0], pointZ - heart[1]));
+  }
+  return 1 - smoothStep(32, 50, away);
 }
 
 // How thick the forest stands at a place, 0 to 1: the whole west, the banks
 // round the town, the cliff by the dam and the flanks of the knob.
 function forestShare(pointX, pointZ, height) {
   const clump = fractalNoise(pointX * 0.045 + 33, pointZ * 0.045 + 12, SEED + 41, 2);
-  const west = smoothStep(-70, -98, pointX);
+  const west = smoothStep(-70, -98, pointX) * 0.8;
   const south = smoothStep(100, 122, pointZ + (clump - 0.5) * 24);
   const cliff = smoothStep(112, 140, pointX) * smoothStep(62, 78, pointZ);
   const north = smoothStep(-128, -170, pointZ) * (1 - smoothStep(100, 190, pointX) * 0.4);
@@ -104,20 +148,17 @@ export async function addPlants(THREE, parts) {
     // On the bank over the water, and behind the church.
     [112, -14, 1.3], [116.5, -8, 0.95], [109, 24, 1.45], [117, 38, 1.15], [104, 5, 1.1], [120, -36, 1.4], [126, 52, 1.2], [15, -99, 1.2], [19.4, -103, 0.9], [-8, -98, 1.3], [46, -98, 1.15], [-34, -112, 1.4], [9, -128, 1.25], [62, -104, 1.35],
   ];
-  // Tall old ones close round the square, on the bank behind the terrace and by
-  // the forest road: [angle, metres from the fountain, size].
-  const ring = [[5.72, 31, 2.1], [5.85, 36, 2.5], [6.05, 33, 1.7], [6.2, 40, 2.3], [0.32, 34, 1.9], [0.02, 44, 2.4], [3.72, 32, 2.2], [3.55, 38, 2.5], [3.86, 38, 1.9], [4.2, 40.5, 2.3], [4.42, 42, 2.6], [4.66, 40.5, 2.1], [4.9, 42.5, 2.5], [5.12, 40.6, 2.3], [5.38, 41.6, 2.6], [5.55, 40.4, 2],
-    [3.3, 33, 1.6], [2.62, 33, 1.8], [2.3, 31, 1.5], [1.72, 30, 1.7], [0.72, 32, 1.6], [4.3, 47, 2.7], [4.78, 48, 2.6], [5.26, 47, 2.7]];
-  const tallCount = countFor(quality, ring.length, 9, 3);
+  // Tall old ones round the square, with gaps between them: a few look over the
+  // roofs of the crescent, more stand by the way out to the road: [angle, metres
+  // from the fountain, size].
+  const ring = [[5.66, 34, 1.75], [3.52, 42, 1.6], [0.02, 38, 1.7], [6.04, 31, 1.45], [4.42, 43, 1.75], [2.5, 34, 1.5], [0.42, 37, 1.6], [3.98, 44, 1.8], [4.5, 51, 1.6],
+    [5.82, 38, 1.9], [3.72, 46, 1.9], [0.2, 45, 1.9], [6.2, 43, 1.8], [4.2, 48, 1.9], [3.3, 44, 1.7], [0.74, 33, 1.3], [5.55, 41, 1.5], [1.9, 31, 1.3], [3.04, 47, 1.6], [6.12, 36, 1.2]];
+  const tallCount = countFor(quality, ring.length, 11, 6);
   for (let index = 0; index < tallCount; index += 1) {
     const [angle, away, size] = ring[(index * 7) % ring.length];
     const [pointX, pointZ] = squarePlace(angle, away);
-    if (!isByHouse(pointX, pointZ, 1.4)) {
+    if (!isByHouse(pointX, pointZ, 1.4) && !isInRuin(pointX, pointZ, 3.4) && westRoadDistance(pointX, pointZ) > 5) {
       addSpruce(pointX, pointZ, size);
-      // Old forest pines are slim.
-      const tree = spruces[spruces.length - 1];
-      tree.sx = tree.sx * 0.74;
-      tree.sz = tree.sx;
     }
   }
   let kept = countFor(quality, chosen.length, 11, 6);
@@ -155,23 +196,53 @@ export async function addPlants(THREE, parts) {
   for (const spot of wild) {
     addSpruce(spot.x, spot.z, 0.85 + random() * 0.95);
   }
+  // The woods of the west: single firs along the road and the stream, close
+  // enough to walk between, and bare pines among them.
+  for (const [pointX, pointZ, size] of [[-119.4, 105.4, 1.9], [-122.4, 109, 1.5], [-101.6, 96, 1.6], [-97.6, 103, 1.9], [-133.6, 129.4 + 9, 1.7], [-129.4, 124.2, 1.8]].slice(0, countFor(quality, 6, 6, 4))) {
+    addSpruce(pointX, pointZ, size);
+  }
+  const westBox = { minimumX: -168, maximumX: -64, minimumZ: 36, maximumZ: 176 };
+  const wood = scatter(random, countFor(quality, 47, 20, 8), westBox, 5.4, function isWestWood(pointX, pointZ) {
+    return isTreeGround(pointX, pointZ, 2) && !isInView(pointX, pointZ) && nearWalks(pointX, pointZ) > 0.05 && ground(pointX, pointZ) > 0.2;
+  });
+  for (const spot of wood) {
+    addSpruce(spot.x, spot.z, 1.15 + random() * 0.9);
+  }
+  const barePines = scatter(random, countFor(quality, 48, 20, 8), { minimumX: -166, maximumX: -20, minimumZ: 30, maximumZ: 170 }, 4.4, function isPineGround(pointX, pointZ) {
+    return isTreeGround(pointX, pointZ, 0.8) && !isInView(pointX, pointZ) && nearWalks(pointX, pointZ) > 0.05 && ground(pointX, pointZ) > 0.2 && !isByHouse(pointX, pointZ, 2);
+  });
   await breathe();
-  const spruce = makeCardSpruce(THREE, random, { whorls: countFor(quality, 10, 8, 8), branchesPerWhorl: 4, barkColour: "#4b3f34" });
+  const spruce = makeFir(THREE, random, { whorls: countFor(quality, 12, 10, 8), boughs: countFor(quality, 5, 4, 4), parts: countFor(quality, 3, 2, 2), barkColour: "#5a4c40" });
   await breathe();
-  const spruceMaterial = addAir(keepCardNormals(makeCardMaterial(THREE, kit.needleCard(["#1f3021", "#66794a"], 5), sway, 0.006, "around-spruce")), rain, "spruce");
+  const spruceMaterial = addAir(keepCardNormals(makeCardMaterial(THREE, kit.needleCard(["#333b2c", "#868a5c"], 5), sway, 0.006, "around-spruce")), rain, "spruce");
   const barkMaterial = addAir(new THREE.MeshLambertMaterial({ color: "#ffffff", vertexColors: true }), rain, "bark");
   for (const mesh of placeInSectors(THREE, group, spruce.crown, spruceMaterial, spruces, countFor(quality, 4, 1, 1), [10, 10])) {
     mesh.castShadow = true;
   }
   placeMany(THREE, group, spruce.trunk, barkMaterial, spruces).castShadow = true;
   await breathe();
+  const pineItems = barePines.map(function stand(spot) {
+    const light = 0.86 + random() * 0.3;
+    return { x: spot.x, y: ground(spot.x, spot.z) - 0.3, z: spot.z, scale: 0.72 + random() * 0.36, rotation: random() * 6.3, tiltX: (random() - 0.5) * 0.14, tiltZ: (random() - 0.5) * 0.14, colour: new THREE.Color().setRGB(light, light, light) };
+  });
+  const pine = makeBarePine(THREE, random, { tufts: countFor(quality, 15, 10, 8), twigs: countFor(quality, 9, 5, 0), sides: countFor(quality, 7, 5, 4) });
+  for (const mesh of placeInSectors(THREE, group, pine.crown, spruceMaterial, pineItems, countFor(quality, 3, 1, 1), [10, 10])) {
+    mesh.castShadow = quality === "high";
+  }
+  placeMany(THREE, group, pine.trunk, barkMaterial, pineItems).castShadow = quality !== "low";
+  await breathe();
 
   // Small trees turning orange, in the holes of the houses and by the square.
   const autumn = [];
   const amberSpots = [
     [-22, 41.5, 0.8], [-35, 83, 0.6], [57.5, -47, 0.75], [57, -12, 0.6], [14, 25, 0.66], [9.6, 17, 0.5], [-9, 20, 0.7], [40, 15.5, 0.6], [6, 56, 0.5], [54, 27, 0.7], [-58, 31, 0.75], [-30, 26, 0.6], [23.4, 22.6, 0.5], [57, 43, 0.6], [22, 90, 0.7],
+    // Thin ones by the stream and on the meadow before the bridge.
+    [-104.4, 118.6, 0.62], [-107.6, 121.4, 0.5], [-101.6, 126.6, 0.6], [-119.6, 107.6, 0.46], [-131.6, 105.6, 0.6], [-100.4, 88, 0.6], [-134, 121.4, 0.55], [-101.6, 131.4, 0.45],
   ];
-  const amberCount = countFor(quality, amberSpots.length, 5, 0);
+  if (quality === "medium") {
+    amberSpots.splice(3, 6, ...amberSpots.splice(-6, 6));
+  }
+  const amberCount = countFor(quality, amberSpots.length, 9, 0);
   for (let index = 0; index < amberCount; index += 1) {
     const spot = amberSpots[index];
     const warm = random();
@@ -197,11 +268,11 @@ export async function addPlants(THREE, parts) {
 
   // The deep of the forest.
   const stands = [[], []];
-  const wanted = countFor(quality, 3500, 900, 330);
+  const wanted = countFor(quality, 2350, 860, 460);
   let placed = 0;
   for (let attempt = 0; attempt < wanted * 9 && placed < wanted; attempt += 1) {
-    let pointX = -200 + random() * 530;
-    let pointZ = -320 + random() * 520;
+    let pointX = -262 + random() * 592;
+    let pointZ = -320 + random() * 570;
     if (attempt % 9 === 0) {
       // The cliff right of the dam is the thickest of all.
       pointX = 114 + random() * 150;
@@ -212,6 +283,10 @@ export async function addPlants(THREE, parts) {
     }
     // The lake's own view has its own trees.
     if (Math.abs(pointX) < 78 && pointZ < 3 && pointZ > -196 && !isBesideView(pointX, pointZ, pond)) {
+      continue;
+    }
+    // Where one walks in the west only real trees stand.
+    if (random() < nearWalks(pointX, pointZ) * 1.6) {
       continue;
     }
     const height = ground(pointX, pointZ);
@@ -236,8 +311,8 @@ export async function addPlants(THREE, parts) {
         tall = 9 + random() * 5;
       }
     }
-    // The tallest stand behind the terrace at the square.
-    const lift = 1 + 0.55 * smoothStep(-64, -84, pointX) * smoothStep(14, 32, pointZ);
+    // Those behind the square are old and tall.
+    const lift = 1 + 0.3 * smoothStep(-64, -84, pointX) * smoothStep(14, 32, pointZ);
     // The cliff right of the dam is small, and so are the trees on it.
     const onCliff = smoothStep(118, 140, pointX) * smoothStep(58, 70, pointZ);
     tall = tall * lift * (1 - 0.36 * onCliff);
@@ -263,7 +338,7 @@ export async function addPlants(THREE, parts) {
   }
   for (const tree of hearts) {
     const colour = new THREE.Color().setRGB(tree.colour.r * 1.02, tree.colour.g * 1.04, tree.colour.b * 0.8);
-    stands[0].push({ x: tree.x, y: tree.y - 0.3, z: tree.z, sx: tree.sx * 4.4, sy: tree.sy * 10.6, sz: tree.sx * 4.4, rotation: tree.rotation, tiltX: tree.tiltX, tiltZ: tree.tiltZ, colour });
+    stands[0].push({ x: tree.x, y: tree.y - 0.3, z: tree.z, sx: tree.sx * 3.6, sy: tree.sy * 10.4, sz: tree.sx * 3.6, rotation: tree.rotation, tiltX: tree.tiltX, tiltZ: tree.tiltZ, colour });
   }
   const quads = makeSkyLitQuads(THREE);
   for (let stand = 0; stand < 2; stand += 1) {
@@ -286,11 +361,11 @@ export async function addPlants(THREE, parts) {
   // Grass on the bank behind the start and in the cracks of the town. Low
   // does without.
   const tufts = [];
-  const meadow = scatter(random, countFor(quality, 170, 40, 0), { minimumX: -72, maximumX: 62, minimumZ: 3.1, maximumZ: 88 }, 0, function isMeadow(pointX, pointZ) {
+  const meadow = scatter(random, countFor(quality, 330, 100, 0), { minimumX: -72, maximumX: 62, minimumZ: 3.1, maximumZ: 88 }, 0, function isMeadow(pointX, pointZ) {
     const away = Math.hypot(pointX, pointZ - 3);
     const fromFountain = Math.hypot(pointX - SQUARE.x, pointZ - SQUARE.z);
     if (fromFountain < SQUARE.radius) {
-      return random() < 0.16 && fromFountain > 12;
+      return fromFountain < 8.4 || (random() < 0.3 && fromFountain > 12);
     }
     return random() < 1.1 - away / 66 && streetDistance(pointX, pointZ) > 2 && !isByHouse(pointX, pointZ, 0.3) && !isByTerrace(pointX, pointZ, fromFountain, 0);
   });
@@ -298,9 +373,15 @@ export async function addPlants(THREE, parts) {
   for (const spot of meadow) {
     const size = (0.24 + random() * 0.44) * (0.7 + 0.5 * smoothStep(3, 12, spot.z));
     const warm = random();
-    tufts.push({ x: spot.x, y: land.heightAt(spot.x, spot.z) + 0.02, z: spot.z, sx: size * 1.2, sy: size, sz: size * 1.2, rotation: random() * 6.3, colour: new THREE.Color().setRGB(0.8 + warm * 0.6, 0.8 + warm * 0.3, 0.72) });
+    let height = land.heightAt(spot.x, spot.z);
+    for (const top of [fountainTop(spot.x, spot.z), bankSurface(spot.x, spot.z)]) {
+      if (top !== null) {
+        height = Math.max(height, top);
+      }
+    }
+    tufts.push({ x: spot.x, y: height + 0.02, z: spot.z, sx: size * 1.2, sy: size, sz: size * 1.2, rotation: random() * 6.3, colour: new THREE.Color().setRGB(0.8 + warm * 0.6, 0.8 + warm * 0.3, 0.72) });
   }
-  const tuft = makeTuftGeometry(THREE, random, { bladeCount: countFor(quality, 9, 6, 6), height: 1, width: 0.03, spread: 0.09, lean: 0.6, baseColour: "#2c3a20", tipColour: "#a7a25e" });
+  const tuft = makeTuftGeometry(THREE, random, { bladeCount: countFor(quality, 9, 6, 6), height: 1, width: 0.03, spread: 0.09, lean: 0.6, baseColour: "#4a4526", tipColour: "#c7ac62" });
   const grown = placeInSectors(THREE, group, tuft, makeGrassMaterial(THREE, sway, 0.12, "grass"), tufts, countFor(quality, 3, 1, 1), [-6, 20]);
   await breathe();
   return grown;
@@ -309,7 +390,7 @@ export async function addPlants(THREE, parts) {
 // Dry grass and low weeds over the open ground round the lake and through the
 // yards of the town, painted on small crossed cards. None on low.
 function addWeeds(THREE, { group, random, quality, pond, quads, ground, rain }) {
-  const wanted = countFor(quality, 1000, 250, 0);
+  const wanted = countFor(quality, 1350, 350, 0);
   if (wanted === 0) {
     return;
   }
@@ -343,13 +424,63 @@ function addWeeds(THREE, { group, random, quality, pond, quads, ground, rain }) 
         continue;
       }
     }
-    const patch = fractalNoise(pointX * 0.13 + 11, pointZ * 0.13 + 40, SEED + 53, 2);
-    if (patch < 0.38 + random() * 0.16 || Math.hypot(pointX - SQUARE.x, pointZ - SQUARE.z) < SQUARE.radius || streetDistance(pointX, pointZ) < 3 || isByHouse(pointX, pointZ, 0.2)) {
+    let isWest = false;
+    if (attempt % 4 === 1 || attempt % 4 === 2) {
+      // The verges of the road in the west and the banks of the stream.
+      isWest = true;
+      pointZ = 40 + random() * 112;
+    }
+    let placeX = pointX;
+    if (isWest) {
+      placeX = -148 + random() * 84;
+      if (westWaterDistance(placeX, pointZ) < 0.3 || westRoadDistance(placeX, pointZ) < 3.1 || ruinDistance(placeX, pointZ) < 5 || isByTerrace(placeX, pointZ, Math.hypot(placeX - SQUARE.x, pointZ - SQUARE.z), 0)) {
+        continue;
+      }
+    }
+    const patch = fractalNoise(placeX * 0.13 + 11, pointZ * 0.13 + 40, SEED + 53, 2);
+    if (patch < 0.38 + random() * 0.16 || Math.hypot(placeX - SQUARE.x, pointZ - SQUARE.z) < SQUARE.radius || streetDistance(placeX, pointZ) < 3 || isByHouse(placeX, pointZ, 0.2)) {
       continue;
     }
     const size = 0.8 + random() * 1.3;
     const light = 0.7 + random() * 0.5;
-    items.push({ x: pointX, y: ground(pointX, pointZ) - 0.05, z: pointZ, sx: size, sy: 0.3 + random() * random() * 0.7, sz: size, rotation: random() * 6.3, colour: new THREE.Color().setRGB(light * (0.8 + patch * 0.4), light, light * 0.8) });
+    items.push({ x: placeX, y: ground(placeX, pointZ) - 0.05, z: pointZ, sx: size, sy: 0.3 + random() * random() * 0.7, sz: size, rotation: random() * 6.3, colour: new THREE.Color().setRGB(light * (0.8 + patch * 0.4), light, light * 0.8) });
+  }
+  // High grass and low bushes over the bank above the halls, on all its sides.
+  const onBank = countFor(quality, 300, 90, 0);
+  for (let index = 0; index < onBank; index += 1) {
+    const pointX = -46 + random() * 42;
+    const pointZ = 2 + random() * 44;
+    const top = bankSurface(pointX, pointZ);
+    if (top === null || top < ground(pointX, pointZ) + 0.05) {
+      continue;
+    }
+    const patch = fractalNoise(pointX * 0.2 + 31, pointZ * 0.2 + 5, SEED + 57, 2);
+    const size = 1 + random() * 1.5;
+    const light = 0.62 + random() * 0.5;
+    items.push({ x: pointX, y: top - 0.08, z: pointZ, sx: size, sy: 0.4 + random() * 0.9 * patch * 2, sz: size, rotation: random() * 6.3, colour: new THREE.Color().setRGB(light * (0.78 + patch * 0.4), light, light * 0.76) });
+  }
+  // The dry bowl of the fountain stands full of yellow grass, and more of it
+  // grows between the plates around it.
+  const inBowl = countFor(quality, 320, 80, 0);
+  for (let index = 0; index < inBowl; index += 1) {
+    const angle = random() * 6.3;
+    let away = Math.sqrt(random()) * 8;
+    if (index % 3 === 0) {
+      away = 12.4 + random() * 13;
+    }
+    const pointX = SQUARE.x + Math.sin(angle) * away;
+    const pointZ = SQUARE.z + Math.cos(angle) * away;
+    if (away > 12 && fractalNoise(pointX * 0.2 + 7, pointZ * 0.2, SEED + 55, 2) < 0.55) {
+      continue;
+    }
+    let height = ground(pointX, pointZ);
+    const bowl = fountainTop(pointX, pointZ);
+    if (bowl !== null) {
+      height = Math.max(height, bowl);
+    }
+    const size = 0.7 + random() * 0.8;
+    const light = 0.85 + random() * 0.5;
+    items.push({ x: pointX, y: height - 0.04, z: pointZ, sx: size, sy: 0.26 + random() * 0.36, sz: size, rotation: random() * 6.3, colour: new THREE.Color().setRGB(light * 1.12, light, light * 0.7) });
   }
   const material = addAir(keepCardNormals(new THREE.MeshLambertMaterial({ map, alphaTest: 0.35, side: THREE.DoubleSide })), rain, "weeds");
   placeMany(THREE, group, quads, material, items).name = "around-weeds";
@@ -492,8 +623,31 @@ function paintPine(pen, middle, bottom, tall, light, random) {
 // some of them turned orange. `addLeaves(place, size, tilt, tint)` puts one
 // spray of leaves down.
 function addBushes(addLeaves, random, quality, ground) {
-  const wanted = countFor(quality, 230, 70, 0);
+  const wanted = countFor(quality, 230, 60, 0);
   const sprays = countFor(quality, 7, 6, 6);
+  // Plants one bush with its foot at a place.
+  function addBush(pointX, foot, pointZ, size, tint) {
+    for (let spray = 0; spray < sprays; spray += 1) {
+      const angle = (spray / sprays) * 6.3 + random();
+      const out = size * (0.25 + random() * 0.6);
+      addLeaves([pointX + Math.cos(angle) * out, foot + size * (0.3 + random() * 0.55), pointZ + Math.sin(angle) * out], size * (0.9 + random() * 0.6), (random() - 0.5) * 1.3, tint);
+    }
+  }
+  // Low scrub over the bank above the halls.
+  const onBank = countFor(quality, 44, 18, 0);
+  for (let index = 0; index < onBank; index += 1) {
+    const pointX = -44 + random() * 36;
+    const pointZ = 4 + random() * 34;
+    const top = bankSurface(pointX, pointZ);
+    if (top === null || top < ground(pointX, pointZ) + 0.1) {
+      continue;
+    }
+    let tint = [1.9, 2, 0.95];
+    if (index % 6 === 0) {
+      tint = [4, 2.1, 0.8];
+    }
+    addBush(pointX, top - 0.1, pointZ, 0.45 + random() * random() * 0.9, tint);
+  }
   let placed = 0;
   for (let attempt = 0; attempt < wanted * 6 && placed < wanted; attempt += 1) {
     let pointX = -72 + random() * 146;
@@ -520,12 +674,7 @@ function addBushes(addLeaves, random, quality, ground) {
     if (random() < 0.22) {
       tint = [4.4, 2.2, 0.9];
     }
-    const foot = ground(pointX, pointZ);
-    for (let spray = 0; spray < sprays; spray += 1) {
-      const angle = (spray / sprays) * 6.3 + random();
-      const out = size * (0.25 + random() * 0.6);
-      addLeaves([pointX + Math.cos(angle) * out, foot + size * (0.3 + random() * 0.55), pointZ + Math.sin(angle) * out], size * (0.9 + random() * 0.6), (random() - 0.5) * 1.3, tint);
-    }
+    addBush(pointX, ground(pointX, pointZ), pointZ, size, tint);
   }
 }
 
@@ -539,21 +688,30 @@ function addIvy(THREE, { group, random, quality, card, sway, rain, ground }) {
   // `boost` is for walls that face away from the sun.
   function addClump(place, size, boost) {
     const light = (0.55 + random() * 0.6) * boost;
-    items.push({ x: place.x, y: place.y, z: place.z, sx: size, sy: size * (0.9 + random() * 0.4), sz: 1, rotation: place.turn + (random() - 0.5) * 0.5, tiltX: 0, tiltZ: 0, colour: new THREE.Color().setRGB(light * 1.06, light, light * 0.66) });
+    items.push({ x: place.x, y: place.y, z: place.z, sx: size, sy: size * (0.9 + random() * 0.4), sz: 1, rotation: place.turn + (random() - 0.5) * 0.5, tiltX: 0, tiltZ: 0, colour: new THREE.Color().setRGB(light * 1.16, light, light * 0.56) });
   }
   // One spray of a bush, tipped over by `tilt`.
   function addLeaves(place, size, tilt, tint) {
     const light = 0.6 + random() * 0.6;
     items.push({ x: place[0], y: place[1], z: place[2], sx: size, sy: size, sz: 1, rotation: random() * 6.3, tiltX: tilt, tiltZ: (random() - 0.5) * 0.6, colour: new THREE.Color().setRGB(light * tint[0], light * tint[1], light * tint[2]) });
   }
-  const onTerrace = countFor(quality, 1100, 270, 24);
+  const onTerrace = countFor(quality, 1300, 420, 170);
   for (let index = 0; index < onTerrace; index += 1) {
-    // [share along the terrace, width, how high it goes]
-    const sheet = [[0.05, 0.11, 10.5], [0.2, 0.07, 9.5], [0.64, 0.045, 9], [0.79, 0.06, 10.4], [0.4, 0.03, 6.4]][index % 5];
-    const up = Math.pow(random(), 0.8) * sheet[2];
-    addClump(terraceWallPlace(Math.max(0.004, sheet[0] + (random() - 0.5) * sheet[1] * 2 * (1.1 - (up / sheet[2]) * 0.6)), up, 0.12 + random() * 0.14), 0.55 + random() * 0.6, 1);
+    // Broad curtains: [share along the row, half its width, how high it goes].
+    const sheet = [[0.4, 0.055, 11.6], [0.55, 0.045, 11], [0.71, 0.05, 11.8], [0.83, 0.035, 12], [0.47, 0.03, 8.6], [0.22, 0.016, 11.2]][index % 6];
+    const up = 0.2 + ((index * 0.618) % 1) * sheet[2];
+    addClump(terraceWallPlace(Math.max(0.004, sheet[0] + (random() - 0.5) * 2 * sheet[1] * (1.15 - (up / sheet[2]) * 0.35)), up, 0.14 + random() * 0.24), countFor(quality, 0.75, 1.1, 1.7) + random() * 0.6, 1.25);
   }
-  for (const place of ivyPlaces(random, countFor(quality, 1700, 400, 50), ground)) {
+  for (const place of tornRoofPlaces(random, countFor(quality, 150, 60, 20))) {
+    addClump(place, countFor(quality, 0.8, 1, 1.5) + random() * 0.4, 1);
+  }
+  for (const place of arcadeIvyPlaces(random, countFor(quality, 560, 170, 60))) {
+    addClump(place, countFor(quality, 0.6, 0.9, 1.3) + random() * 0.5, 0.85);
+  }
+  for (const place of streetIvyPlaces(random, countFor(quality, 900, 300, 100))) {
+    addClump(place, countFor(quality, 0.95, 1.5, 2.4) + random() * 0.4, 1.3);
+  }
+  for (const place of ivyPlaces(random, countFor(quality, 1700, 350, 50), ground)) {
     addClump(place, 0.55 + random() * 0.6, 1);
   }
   addBushes(addLeaves, random, quality, ground);
@@ -563,10 +721,10 @@ function addIvy(THREE, { group, random, quality, card, sway, rain, ground }) {
       addLeaves([place.x + (random() - 0.5) * place.size, place.y + place.size * 0.3, place.z + (random() - 0.5) * place.size], place.size * 1.3, (random() - 0.5) * 1.6, [1.5, 1.4, 0.72]);
     }
   }
-  const overTerrace = countFor(quality, 420, 110, 8);
+  const overTerrace = countFor(quality, 520, 150, 40);
   for (let index = 0; index < overTerrace; index += 1) {
     // Thickest over its broken end.
-    const share = 0.97 - Math.pow(random(), 1.7) * 0.8;
+    const share = 0.99 - Math.pow(random(), 1.4) * 0.76;
     const place = terraceRoofPlace(share, random() * random() * 0.9);
     addLeaves([place[0], place[1] + 0.1, place[2]], 0.7 + random() * 0.9, 0.6 + random() * 0.9, [1.3, 1.25, 0.62]);
   }

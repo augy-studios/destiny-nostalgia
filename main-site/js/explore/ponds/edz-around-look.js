@@ -9,11 +9,14 @@
 //   roofing           flat roofs: tar and gravel under moss
 //   cobbles           the paving of the squares and streets
 //   brick             bare brick
+//   road              asphalt, cracked into plates
+//   plank             old boards, side by side
+//   rock              broken stone, laid on by where a place is in the world
 
 import { drawWrapped, paintSurface } from "./around-kit.js";
 
 // The number of each surface in the material.
-export const SURFACE = { front: 0, metal: 1, concrete: 2, roofing: 3, cobbles: 4, brick: 5 };
+export const SURFACE = { front: 0, metal: 1, concrete: 2, roofing: 3, cobbles: 4, brick: 5, road: 6, plank: 7, rock: 8 };
 
 // Where the pieces of front are on their sheet, four across and four down, and
 // the part of each that lies back in the wall: [left, bottom, right, top], as
@@ -39,34 +42,65 @@ export const CELL = {
 };
 
 // What pieces are made of. The colours of the walls were set beside the
-// pictures: tan in the sun, soot in the shade.
+// pictures: tan in the sun, soot in the shade. Rock has a share of `moss` on
+// what looks up, 0 to 1, and needs no tile: it is laid on by its place.
 export const LOOK = {
   metal: { surface: SURFACE.metal, tile: 3.4, colour: [1.08, 1.12, 1.16] },
   rust: { surface: SURFACE.metal, tile: 3.4, colour: [1.12, 0.86, 0.72] },
+  awning: { surface: SURFACE.metal, tile: 4.6, colour: [1.42, 1.02, 0.74] },
   tank: { surface: SURFACE.metal, tile: 2.6, colour: [1.85, 1.02, 0.64] },
   greyTank: { surface: SURFACE.metal, tile: 2.6, colour: [0.72, 0.74, 0.72] },
   letters: { surface: SURFACE.metal, tile: 2.2, colour: [2.2, 1.02, 0.6] },
   // The terrace's own: rust under dirt and moss.
   terraceRoof: { surface: SURFACE.metal, tile: 3.4, colour: [0.9, 0.76, 0.6] },
   silver: { surface: SURFACE.concrete, tile: 5, colour: [1.3, 1.32, 1.36] },
-  redIron: { surface: SURFACE.metal, tile: 2.6, colour: [1.4, 0.5, 0.36] },
+  redIron: { surface: SURFACE.metal, tile: 2.6, colour: [0.94, 0.5, 0.4] },
   pipe: { surface: SURFACE.metal, tile: 1.6, colour: [1.35, 0.52, 0.36] },
   concrete: { surface: SURFACE.concrete, tile: 6, colour: [1, 1, 0.98] },
   damConcrete: { surface: SURFACE.concrete, tile: 13, colour: [1.44, 1.41, 1.33] },
   darkConcrete: { surface: SURFACE.concrete, tile: 5, colour: [0.52, 0.53, 0.52] },
   ledge: { surface: SURFACE.concrete, tile: 3, colour: [0.66, 0.63, 0.57] },
   coping: { surface: SURFACE.metal, tile: 3, colour: [1.72, 1.06, 0.74] },
-  statue: { surface: SURFACE.concrete, tile: 2.4, colour: [0.58, 0.68, 0.64] },
-  asphalt: { surface: SURFACE.concrete, tile: 4.4, colour: [0.36, 0.34, 0.34] },
+  statue: { surface: SURFACE.concrete, tile: 2.4, colour: [1.28, 1.08, 0.94] },
+  pedestal: { surface: SURFACE.concrete, tile: 3.2, colour: [1.12, 0.96, 0.8] },
+  // Stone in the sun: the fountain's steps, kerbs and thick old walls.
+  warmStone: { surface: SURFACE.concrete, tile: 4.2, colour: [0.96, 0.78, 0.66] },
+  paleWall: { surface: SURFACE.concrete, tile: 5, colour: [0.74, 0.63, 0.55] },
+  darkAshlar: { surface: SURFACE.concrete, tile: 3.4, colour: [0.27, 0.285, 0.25] },
+  asphalt: { surface: SURFACE.road, tile: 5, colour: [0.92, 0.86, 0.8] },
+  road: { surface: SURFACE.road, tile: 6, colour: [1.12, 1.06, 1.02] },
+  roadLine: { surface: SURFACE.road, tile: 2.2, colour: [2.5, 2.4, 2.3] },
+  plank: { surface: SURFACE.plank, tile: 2.4, colour: [1.36, 1.08, 0.72] },
+  wornPlank: { surface: SURFACE.plank, tile: 2.2, colour: [0.74, 0.6, 0.44] },
+  darkPlank: { surface: SURFACE.plank, tile: 2, colour: [0.36, 0.33, 0.31] },
+  // What time left of paint on sheet metal.
+  rustRed: { surface: SURFACE.metal, tile: 2.4, colour: [1.3, 0.94, 0.82] },
+  rustGreen: { surface: SURFACE.metal, tile: 2.4, colour: [0.56, 0.62, 0.52] },
+  signRed: { surface: SURFACE.concrete, tile: 3, colour: [1.05, 0.2, 0.13] },
+  signWhite: { surface: SURFACE.concrete, tile: 3, colour: [1.3, 1.24, 1.14] },
+  signBlue: { surface: SURFACE.concrete, tile: 3, colour: [0.24, 0.38, 0.62] },
+  signBlack: { surface: SURFACE.concrete, tile: 3, colour: [0.07, 0.075, 0.09] },
+  boulder: { surface: SURFACE.rock, tile: 3, moss: 1, colour: [0.86, 0.76, 0.62] },
+  // Broken masonry: dry, with only a trace of green.
+  rockRubble: { surface: SURFACE.rock, tile: 3, moss: 0.3, colour: [1.16, 0.95, 0.78] },
+  paleStone: { surface: SURFACE.rock, tile: 3, moss: 0.24, colour: [1.44, 1.2, 0.98] },
+  paleBrick: { surface: SURFACE.brick, tile: 2.4, colour: [1, 1, 0.98] },
+  mossRock: { surface: SURFACE.roofing, tile: 5, colour: [1, 0.96, 0.62] },
+  rubble: { surface: SURFACE.concrete, tile: 2.6, colour: [0.68, 0.56, 0.47] },
+  stalk: { surface: SURFACE.concrete, tile: 2, colour: [0.24, 0.34, 0.12] },
+  loosestrife: { surface: SURFACE.concrete, tile: 2, colour: [0.86, 0.36, 0.8] },
+  cable: { surface: SURFACE.concrete, tile: 3, colour: [0.06, 0.06, 0.07] },
   pot: { surface: SURFACE.concrete, tile: 1.4, colour: [1.3, 0.6, 0.38] },
   dark: { surface: SURFACE.concrete, tile: 6, colour: [0.045, 0.047, 0.055] },
   gloom: { surface: SURFACE.concrete, tile: 5, colour: [0.15, 0.15, 0.17] },
   timber: { surface: SURFACE.concrete, tile: 2, colour: [0.34, 0.26, 0.2] },
   bark: { surface: SURFACE.roofing, tile: 1.7, colour: [0.52, 0.46, 0.44] },
   roofing: { surface: SURFACE.roofing, tile: 7, colour: [1.16, 1.08, 1.06] },
+  // Dry trodden earth with straw in it.
+  dust: { surface: SURFACE.roofing, tile: 3.4, colour: [1.32, 1.02, 0.7] },
   earth: { surface: SURFACE.roofing, tile: 9, colour: [0.86, 0.72, 0.58] },
   mossRoofing: { surface: SURFACE.roofing, tile: 7, colour: [1.12, 1.06, 0.86] },
-  cobbles: { surface: SURFACE.cobbles, tile: 3.4, colour: [1.3, 1.34, 1.56] },
+  cobbles: { surface: SURFACE.cobbles, tile: 3.5, colour: [1.16, 0.96, 0.84] },
   brick: { surface: SURFACE.brick, tile: 2.4, colour: [1, 1, 1] },
   car: { surface: SURFACE.metal, tile: 3.1, colour: [0.62, 0.44, 0.34] },
   container: { surface: SURFACE.metal, tile: 2.2, colour: [0.62, 0.72, 0.76] },
@@ -74,7 +108,7 @@ export const LOOK = {
 
 // The tints of the house fronts.
 export const TINT = {
-  tan: [1.06, 0.88, 0.7],
+  tan: [1, 0.86, 0.73],
   soot: [0.92, 0.93, 0.92],
   pale: [1.18, 1.1, 0.98],
   rose: [0.98, 0.78, 0.68],
@@ -724,12 +758,13 @@ function paintRoofing(pen, size, random) {
   grit(pen, area, random, size * 16, 0.34);
 }
 
-// Small square setts, worn and sunk, with grass and sand between them.
+// Square setts about a hand and a half wide, worn and sunk, with grass and sand
+// between them.
 function paintCobbles(pen, size, random) {
   const area = { left: 0, top: 0, width: size, height: size };
   pen.fillStyle = "#756a5b";
   pen.fillRect(0, 0, size, size);
-  const count = 24;
+  const count = 14;
   const side = size / count;
   for (let row = 0; row < count; row += 1) {
     for (let column = 0; column < count; column += 1) {
@@ -743,7 +778,9 @@ function paintCobbles(pen, size, random) {
       const sag = (random() - 0.5) * side * 0.14;
       drawWrapped(pen, size, function draw() {
         pen.fillStyle = ink(base, light);
-        pen.fillRect(pointX + inset, row * side + inset + sag, side - inset * 2, side - inset * 2);
+        pen.beginPath();
+        pen.roundRect(pointX + inset, row * side + inset + sag, side - inset * 2, side - inset * 2, side * 0.13);
+        pen.fill();
         pen.fillStyle = "rgba(255, 244, 226, 0.2)";
         pen.fillRect(pointX + inset, row * side + inset + sag, side - inset * 2, side * 0.12);
         pen.fillStyle = "rgba(30, 24, 18, 0.3)";
@@ -772,17 +809,158 @@ function paintBrick(pen, size, random) {
   grit(pen, area, random, size * 6, 0.2);
 }
 
+// Asphalt that frost has broken into plates: grit, patches of tar, and a net of
+// cracks with light edges.
+function paintRoad(pen, size, random) {
+  const area = { left: 0, top: 0, width: size, height: size };
+  pen.fillStyle = "#77716a";
+  pen.fillRect(0, 0, size, size);
+  flakes(pen, size, random, { heaps: 12, flakes: 26, reach: 0.2, grain: 0.05, stretch: 1, pick(roll) {
+    if (roll() < 0.5) {
+      return { base: [92, 84, 76], alpha: 0.2 };
+    }
+    return { base: [142, 132, 118], alpha: 0.18 };
+  } });
+  // The plates: a grid of corners pushed about, joined to their neighbours.
+  const count = 5;
+  const corners = [];
+  for (let index = 0; index < count * count; index += 1) {
+    corners.push([(index % count + 0.5 + (random() - 0.5) * 0.8) * size / count, (Math.floor(index / count) + 0.5 + (random() - 0.5) * 0.8) * size / count]);
+  }
+  for (let index = 0; index < corners.length; index += 1) {
+    const column = index % count;
+    const row = Math.floor(index / count);
+    for (const step of [[1, 0], [0, 1]]) {
+      if (random() < 0.14) {
+        continue;
+      }
+      const other = corners[((row + step[1]) % count) * count + ((column + step[0]) % count)];
+      const from = corners[index];
+      let toX = other[0];
+      let toY = other[1];
+      if (column + step[0] >= count) {
+        toX = toX + size;
+      }
+      if (row + step[1] >= count) {
+        toY = toY + size;
+      }
+      const line = [from];
+      for (let bend = 1; bend < 6; bend += 1) {
+        line.push([from[0] + (toX - from[0]) * bend / 6 + (random() - 0.5) * size * 0.028, from[1] + (toY - from[1]) * bend / 6 + (random() - 0.5) * size * 0.028]);
+      }
+      line.push([toX, toY]);
+      const wide = size * (0.003 + random() * 0.006);
+      drawWrapped(pen, size, function draw() {
+        for (const pass of [["rgba(176, 164, 146, 0.4)", wide * 2.6, 0.9], ["rgba(24, 21, 18, 0.9)", wide, 0]]) {
+          pen.strokeStyle = pass[0];
+          pen.lineWidth = pass[1];
+          pen.beginPath();
+          for (const place of line) {
+            pen.lineTo(place[0] + pass[2], place[1] + pass[2]);
+          }
+          pen.stroke();
+        }
+      });
+    }
+  }
+  for (let line = 0; line < 9; line += 1) {
+    crack(pen, random, size * (0.15 + random() * 0.7), size * (0.15 + random() * 0.7), random() * 6.3, size * 0.16, size * 0.002);
+  }
+  grit(pen, area, random, size * 22, 0.3);
+}
+
+// Old boards that run up the picture, with their grain, gaps and nails.
+function paintPlanks(pen, size, random) {
+  const area = { left: 0, top: 0, width: size, height: size };
+  const boards = 10;
+  const width = size / boards;
+  for (let board = 0; board < boards; board += 1) {
+    const light = 0.78 + random() * 0.4;
+    pen.fillStyle = ink([150, 132, 106], light);
+    pen.fillRect(board * width, 0, width + 1, size);
+    for (let line = 0; line < 9; line += 1) {
+      pen.fillStyle = ink([62, 48, 34], 1, 0.1 + random() * 0.2);
+      pen.fillRect((board + 0.08 + random() * 0.84) * width, 0, width * (0.02 + random() * 0.05), size);
+    }
+    const joint = random() * size;
+    pen.fillStyle = "rgba(20, 15, 10, 0.85)";
+    pen.fillRect(board * width, joint, width, size * 0.006);
+    for (const nail of [0.28, 0.72]) {
+      pen.fillRect((board + nail) * width, joint + size * 0.018, size * 0.006, size * 0.006);
+      pen.fillRect((board + nail) * width, joint - size * 0.022, size * 0.006, size * 0.006);
+    }
+    pen.fillRect(board * width, 0, width * 0.09, size);
+    pen.fillStyle = "rgba(255, 236, 200, 0.16)";
+    pen.fillRect((board + 0.09) * width, 0, width * 0.06, size);
+  }
+  stains(pen, area, random, 26, [58, 48, 36], 0.16, 0.4);
+  grit(pen, area, random, size * 8, 0.2);
+}
+
+// Broken stone, tiling: facets that catch the light or lie in shade, cracks that
+// branch, chips and lichen. Its light and dark also serve as its relief.
+function paintRock(pen, size, random) {
+  const area = { left: 0, top: 0, width: size, height: size };
+  pen.fillStyle = "#8b8274";
+  pen.fillRect(0, 0, size, size);
+  for (let facet = 0; facet < 150; facet += 1) {
+    const middleX = random() * size;
+    const middleY = random() * size;
+    const reach = size * (0.03 + random() * random() * 0.15);
+    const turn = random() * 6.3;
+    const corners = [];
+    const count = 4 + Math.floor(random() * 3);
+    for (let index = 0; index < count; index += 1) {
+      const angle = turn + ((index + random() * 0.6) / count) * Math.PI * 2;
+      corners.push([middleX + Math.cos(angle) * reach * 1.4, middleY + Math.sin(angle) * reach * (0.5 + random() * 0.5)]);
+    }
+    let base = [176, 164, 144];
+    if (random() < 0.5) {
+      base = [82, 75, 66];
+    }
+    const alpha = 0.12 + random() * 0.26;
+    drawWrapped(pen, size, function draw() {
+      trace(pen, corners);
+      pen.fillStyle = ink(base, 0.9 + alpha * 0.5, alpha);
+      pen.fill();
+      // The edge that catches the light, and the shade under it.
+      pen.lineWidth = size * 0.007;
+      pen.strokeStyle = "rgba(222, 210, 188, 0.1)";
+      pen.beginPath();
+      pen.moveTo(corners[0][0], corners[0][1]);
+      pen.lineTo(corners[1][0], corners[1][1]);
+      pen.lineTo(corners[2][0], corners[2][1]);
+      pen.stroke();
+      pen.strokeStyle = "rgba(30, 26, 21, 0.16)";
+      pen.beginPath();
+      pen.moveTo(corners[2][0], corners[2][1]);
+      pen.lineTo(corners[3][0], corners[3][1]);
+      pen.stroke();
+    });
+  }
+  for (let line = 0; line < 15; line += 1) {
+    crack(pen, random, size * (0.12 + random() * 0.76), size * (0.12 + random() * 0.76), random() * 6.3, size * (0.12 + random() * 0.14), size * (0.003 + random() * 0.005));
+  }
+  flakes(pen, size, random, { heaps: 9, flakes: 22, reach: 0.12, grain: 0.012, stretch: 1, pick(roll) {
+    if (roll() < 0.6) {
+      return { base: [186, 180, 156], alpha: 0.26 };
+    }
+    return { base: [58, 52, 44], alpha: 0.4 };
+  } });
+  grit(pen, area, random, size * 18, 0.34);
+}
+
 // Paints all surfaces, in the order of SURFACE. `breathe` gives the page a
 // break between them.
 export async function paintSurfaces(THREE, quality, random, breathe) {
-  let sizes = [2048, 512, 512, 512, 512, 256];
+  let sizes = [2048, 512, 512, 512, 512, 256, 512, 256, 512];
   if (quality === "medium") {
-    sizes = [1024, 512, 512, 256, 512, 256];
+    sizes = [1024, 512, 512, 256, 512, 256, 512, 256, 512];
   } else if (quality === "low") {
-    sizes = [512, 256, 256, 128, 256, 128];
+    sizes = [512, 256, 256, 128, 256, 128, 256, 128, 256];
   }
   const surfaces = [];
-  const painters = [paintFronts, paintMetal, paintConcrete, paintRoofing, paintCobbles, paintBrick];
+  const painters = [paintFronts, paintMetal, paintConcrete, paintRoofing, paintCobbles, paintBrick, paintRoad, paintPlanks, paintRock];
   for (let index = 0; index < painters.length; index += 1) {
     surfaces.push(paintSurface(THREE, sizes[index], function paint(pen, size) {
       painters[index](pen, size, random);
@@ -826,37 +1004,49 @@ const AGE_HEAD = `
   vec3 agePaving(vec3 paint, vec2 place, float nearShare) {
     float stone = smoothstep(0.1, 0.3, dot(paint, vec3(0.33)));
     float grain = ageNoise(place * 9.0);
-    vec3 worn = mix(vec3(dot(paint, vec3(0.33))) * vec3(1.14, 0.98, 0.76), paint, 0.3) * 0.94;
-    float moss = smoothstep(0.46, 0.7, ageCloud(place * 0.21 + 20.0));
-    worn = mix(worn, vec3(0.05, 0.062, 0.018) * (0.6 + 0.9 * grain), moss * mix(0.95, 0.3, stone));
+    vec3 worn = mix(vec3(dot(paint, vec3(0.33))) * vec3(1.1, 0.98, 0.84), paint, 0.5);
+    float moss = smoothstep(0.44, 0.66, ageCloud(place * 0.21 + 20.0));
+    worn = mix(worn, vec3(0.066, 0.066, 0.018) * (0.6 + 0.9 * grain), moss * mix(0.97, 0.5, stone));
     float dust = smoothstep(0.42, 0.72, ageCloud(place * 0.13 + 3.0));
-    worn = mix(worn, vec3(0.16, 0.118, 0.08) * (0.7 + 0.5 * grain), dust * 0.8);
+    worn = mix(worn, vec3(0.15, 0.1, 0.055) * (0.7 + 0.6 * grain), dust * 0.6);
     // The asphalt that once lay on top, broken off in ragged sheets.
     float sheet = ageNoise(place * 0.13 + 61.0) + (ageNoise(place * 0.9) - 0.5) * 0.34 + (ageNoise(place * 3.4) - 0.5) * 0.12;
     float hasSheet = smoothstep(0.62, 0.635, sheet);
     float rim = hasSheet * (1.0 - smoothstep(0.635, 0.66, sheet));
-    vec3 asphalt = vec3(0.075, 0.068, 0.064) * (0.72 + 0.56 * ageNoise(place * 2.6 + 7.0)) * (0.8 + 0.4 * grain);
-    asphalt = mix(asphalt, vec3(0.14, 0.105, 0.07), dust * 0.4);
+    vec3 asphalt = vec3(0.112, 0.1, 0.086) * (0.72 + 0.56 * ageNoise(place * 2.6 + 7.0)) * (0.8 + 0.4 * grain);
+    asphalt = mix(asphalt, vec3(0.15, 0.11, 0.065), dust * 0.5);
     worn = mix(worn, asphalt * (1.0 + 0.7 * rim), hasSheet);
-    worn *= 1.0 - 0.55 * smoothstep(0.585, 0.62, sheet) * (1.0 - hasSheet);
+    worn *= 1.0 - 0.36 * smoothstep(0.595, 0.62, sheet) * (1.0 - hasSheet);
     #ifndef AGE_PLAIN
       // Cracks in the asphalt, where frost has got in.
       vec2 bent = place + 0.5 * vec2(ageNoise(place * 2.1), ageNoise(place * 2.1 + 9.0));
       float split = min(abs(ageNoise(bent * 0.9) - 0.5), abs(ageNoise(bent * 1.5 + 17.0) - 0.5) + 0.01);
-      worn *= 1.0 - 0.7 * nearShare * hasSheet * (1.0 - smoothstep(0.01, 0.035, split));
+      worn *= 1.0 - 0.7 * nearShare * hasSheet * (1.0 - smoothstep(0.004, 0.017, split));
       // Fallen leaves, blown together in some corners.
       vec2 leafCell = floor(place * 4.2);
       float chance = ageHash(leafCell + 3.0);
       float heap = smoothstep(0.42, 0.72, ageCloud(place * 0.27 + 44.0));
-      if (chance < 0.05 + heap * 0.5) {
+      if (chance < 0.1 + heap * 0.62) {
         float turn = chance * 90.0;
         vec2 spot = fract(place * 4.2) - 0.5 + 0.24 * vec2(cos(turn * 3.0), sin(turn * 2.0));
         spot = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * spot;
         float leaf = 1.0 - smoothstep(0.13, 0.17, length(spot * vec2(1.0, 1.8)));
-        worn = mix(worn, mix(vec3(0.3, 0.12, 0.03), vec3(0.13, 0.07, 0.03), fract(chance * 37.0)), leaf * nearShare);
+        worn = mix(worn, mix(vec3(0.62, 0.42, 0.06), vec3(0.24, 0.12, 0.03), fract(chance * 37.0)), leaf * nearShare);
       }
+      // Shallow puddles in the mud, dark with a little sky in them.
+      float puddle = smoothstep(0.69, 0.71, ageCloud(place * 0.17 + 131.0));
+      worn = mix(worn, vec3(0.085, 0.09, 0.095), puddle * 0.75);
     #endif
     return worn;
+  }
+  // Asphalt: sand along its cracks and grass that has crept in from the sides.
+  vec3 ageRoad(vec3 paint, vec2 place, float nearShare) {
+    float grain = mix(0.5, ageNoise(place * 7.0), nearShare);
+    float dust = smoothstep(0.45, 0.75, ageCloud(place * 0.16 + 3.0));
+    vec3 worn = mix(paint, vec3(0.24, 0.17, 0.11) * (0.6 + 0.8 * grain), dust * 0.6);
+    float grown = smoothstep(0.6, 0.68, ageCloud(place * 0.23 + 57.0) + (grain - 0.5) * 0.12);
+    worn = mix(worn, mix(vec3(0.05, 0.05, 0.016), vec3(0.17, 0.15, 0.05), grain), grown * 0.85);
+    return worn * (0.86 + 0.3 * ageNoise(place * 0.7 + 21.0));
   }
   // Fronts and bare brick: soot in tongues, and ivy that hangs and climbs.
   vec3 ageWall(vec3 paint, vec2 place, float nearShare) {
@@ -873,6 +1063,19 @@ const AGE_HEAD = `
     vec3 green = mix(vec3(0.02, 0.032, 0.01), vec3(0.15, 0.18, 0.05), leaves * leaves * 1.5) * (0.7 + 0.6 * ageNoise(place * 0.6 + 30.0));
     return mix(worn, green, ivy);
   }
+  // Rock: broad stains, thick moss on what looks up, wet and dark at the stream.
+  // The share of moss it may carry is grown, 0 to 1.
+  vec3 ageRock(vec3 paint, vec3 place, float upward, float grown, float nearShare) {
+    vec2 across = place.xz + place.y * vec2(0.37, 0.29);
+    float stain = ageCloud(across * 0.42 + 9.0);
+    vec3 worn = paint * mix(vec3(0.62, 0.6, 0.58), vec3(1.16, 1.12, 1.02), stain);
+    float grain = mix(0.5, ageNoise(across * 9.0) * 0.6 + ageNoise(across * 23.0) * 0.4, nearShare);
+    float reach = upward * 0.9 + (ageCloud(across * 0.8 + 31.0) - 0.5) * 1.1 + (dot(paint, vec3(0.33)) - 0.24) * 0.5 + (grain - 0.5) * 0.34;
+    float moss = smoothstep(1.02 - grown * 0.62, 1.24 - grown * 0.62, reach);
+    vec3 green = mix(vec3(0.045, 0.058, 0.01), vec3(0.27, 0.27, 0.06), grain * grain * 1.5) * (0.7 + 0.6 * ageNoise(across * 0.7 + 3.0));
+    worn = mix(worn, green, moss * 0.94);
+    return worn * (1.0 - 0.5 * (1.0 - smoothstep(0.05, 0.6, place.y)));
+  }
   // Roofs, ledges and tops: moss where rain stays.
   vec3 ageTop(vec3 paint, vec2 place, float upward, float isGrown, float nearShare) {
     float grain = mix(0.5, ageNoise(place * 7.0), nearShare);
@@ -887,6 +1090,12 @@ const AGE_BODY = `
   float ageNear = 1.0 - smoothstep(0.03, 0.12, max(length(dFdx(agePlace)), length(dFdy(agePlace))));
   if (abs(surfacePlace.z - 4.0) < 0.5) {
     surfaceColour = agePaving(surfaceColour, agePlace.xz, ageNear);
+  } else if (abs(surfacePlace.z - 6.0) < 0.5) {
+    surfaceColour = ageRoad(surfaceColour, agePlace.xz, ageNear);
+  } else if (surfacePlace.z > 7.5) {
+    surfaceColour = ageRock(surfaceColour, agePlace, ageNormal.y, surfacePlace.x, ageNear);
+  } else if (surfacePlace.z > 6.5) {
+    surfaceColour *= 0.62 + 0.6 * ageCloud(agePlace.xz * 0.5 + agePlace.y * 0.3);
   } else if (abs(ageNormal.y) > 0.3) {
     surfaceColour = ageTop(surfaceColour, agePlace.xz, abs(ageNormal.y), step(2.5, surfacePlace.z), ageNear);
   } else if (surfacePlace.z < 0.5 || surfacePlace.z > 4.5) {
@@ -894,9 +1103,65 @@ const AGE_BODY = `
   }
 `;
 
+// Lays the picture of the rock on from the side a place looks to, blended where
+// it turns, so that it is never drawn out into smears.
+const ROCK_PAINT = `
+  vec3 rockPlace = agePlace * 0.34;
+  vec3 rockRight = dFdx(rockPlace);
+  vec3 rockUp = dFdy(rockPlace);
+  if (surfacePlace.z > 7.5) {
+    vec3 rockSides = abs(normalize(ageFacing));
+    #ifdef AGE_PLAIN
+      rockSides = step(max(rockSides.yzx, rockSides.zxy), rockSides);
+    #else
+      rockSides = rockSides * rockSides * rockSides * rockSides;
+    #endif
+    rockSides /= max(0.0001, rockSides.x + rockSides.y + rockSides.z);
+    surfaceColour = vec3(0.0);
+    if (rockSides.x > 0.02) { surfaceColour += rockSides.x * textureGrad(rockMap, rockPlace.zy, rockRight.zy, rockUp.zy).rgb; }
+    if (rockSides.y > 0.02) { surfaceColour += rockSides.y * textureGrad(rockMap, rockPlace.xz + 0.37, rockRight.xz, rockUp.xz).rgb; }
+    if (rockSides.z > 0.02) { surfaceColour += rockSides.z * textureGrad(rockMap, rockPlace.xy + 0.71, rockRight.xy, rockUp.xy).rgb; }
+  }
+`;
+
 /* ------------------------------------------------------------------ */
 /* Materials                                                            */
 /* ------------------------------------------------------------------ */
+
+// Gives rock its relief: its light and dark count as heights, and the light falls
+// on them accordingly. Each dot looks at its two neighbours on the picture, or the
+// relief would fall apart into little squares.
+const ROCK_RELIEF = `
+  #include <normal_fragment_maps>
+  #ifndef AGE_PLAIN
+    vec3 bumpRight = dFdx(-vViewPosition);
+    vec3 bumpUp = dFdy(-vViewPosition);
+    if (surfacePlace.z > 7.5) {
+      vec3 bumpSides = abs(ageFacing);
+      vec2 bumpSpot = rockPlace.xy + 0.71;
+      vec2 bumpAcross = rockRight.xy;
+      vec2 bumpAlong = rockUp.xy;
+      if (bumpSides.y > max(bumpSides.x, bumpSides.z)) {
+        bumpSpot = rockPlace.xz + 0.37;
+        bumpAcross = rockRight.xz;
+        bumpAlong = rockUp.xz;
+      } else if (bumpSides.x > bumpSides.z) {
+        bumpSpot = rockPlace.zy;
+        bumpAcross = rockRight.zy;
+        bumpAlong = rockUp.zy;
+      }
+      float bumpHere = dot(textureGrad(rockMap, bumpSpot, bumpAcross * 2.0, bumpAlong * 2.0).rgb, vec3(0.33));
+      vec2 bumpSlope = vec2(
+        dot(textureGrad(rockMap, bumpSpot + bumpAcross, bumpAcross * 2.0, bumpAlong * 2.0).rgb, vec3(0.33)) - bumpHere,
+        dot(textureGrad(rockMap, bumpSpot + bumpAlong, bumpAcross * 2.0, bumpAlong * 2.0).rgb, vec3(0.33)) - bumpHere);
+      vec3 bumpFirst = cross(bumpUp, normal);
+      vec3 bumpSecond = cross(normal, bumpRight);
+      float bumpSize = dot(bumpRight, bumpFirst);
+      vec3 bumpLean = sign(bumpSize) * (bumpSlope.x * bumpFirst + bumpSlope.y * bumpSecond);
+      normal = normalize(max(abs(bumpSize), 0.0000001) * normal - 0.11 * ageNear * bumpLean);
+    }
+  #endif
+`;
 
 // Thins the haze over a material the way the game does: near houses keep their
 // colours, far ones go blue but never vanish. Mist lies in the low places far
@@ -910,16 +1175,18 @@ export function addAir(material, rain, name) {
     shader.fragmentShader = "uniform float airRain;\n" + shader.fragmentShader.replace("#include <fog_fragment>", [
       "#ifdef USE_FOG",
       "  float airAmount = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);",
-      "  float airMost = mix(0.05, 0.42, smoothstep(70.0, 400.0, vFogDepth)) + 0.24 * airRain;",
+      "  // The haze lies low: from up in the air the woods stay green.",
+      "  float airHigh = smoothstep(16.0, 55.0, cameraPosition.y);",
+      "  float airMost = mix(0.1, mix(0.44, 0.2, airHigh), smoothstep(45.0, 240.0, vFogDepth)) + 0.12 * airRain;",
       "  // Where this place is, from the eye.",
       "  vec3 airWay = (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;",
       "  vec3 airPlace = cameraPosition + airWay;",
-      "  float airLow = (1.0 - smoothstep(4.0, 30.0, airPlace.y)) * smoothstep(170.0, 420.0, vFogDepth) * 0.34;",
+      "  float airLow = (1.0 - smoothstep(4.0, 30.0, airPlace.y)) * smoothstep(170.0, 420.0, vFogDepth) * 0.1;",
       "  vec3 airFalls = (airPlace - vec3(186.0, 7.0, -24.0)) / vec3(26.0, 13.0, 38.0);",
       "  airLow += 0.4 * exp(-dot(airFalls, airFalls)) * smoothstep(12.0, 60.0, vFogDepth);",
       "  float airWarm = pow(max(0.0, dot(normalize(airWay), vec3(0.79, 0.35, 0.5))), 3.0) * (1.0 - airRain);",
-      "  vec3 airColour = fogColor * mix(vec3(0.96, 1.0, 1.05), vec3(1.16, 1.03, 0.85), airWarm);",
-      "  float airGlow = 0.3 * airWarm * smoothstep(15.0, 110.0, vFogDepth);",
+      "  vec3 airColour = fogColor * mix(vec3(0.84, 0.88, 0.95), vec3(1.1, 1.02, 0.92), airWarm);",
+      "  float airGlow = 0.2 * airWarm * smoothstep(15.0, 110.0, vFogDepth);",
       "  gl_FragColor.rgb = mix(gl_FragColor.rgb, airColour, clamp(min(airAmount, airMost) + airLow + airGlow, 0.0, 0.8));",
       "#endif",
     ].join("\n"));
@@ -952,6 +1219,10 @@ export function makeTownMaterial(THREE, { surfaces, quality, wetness }) {
     for (let index = 0; index < surfaces.length; index += 1) {
       shader.uniforms["surfaceMap" + index] = { value: surfaces[index] };
       heads.push("uniform sampler2D surfaceMap" + index + ";");
+      if (index === SURFACE.rock) {
+        body.push(ROCK_PAINT.replaceAll("rockMap", "surfaceMap" + index));
+        continue;
+      }
       body.push("if (abs(surfacePlace.z - " + index + ".0) < 0.5) { surfaceColour = textureGrad(surfaceMap" + index + ", surfacePlace.xy, slopeX, slopeY).rgb; }");
     }
     body.push(AGE_BODY);
@@ -959,7 +1230,7 @@ export function makeTownMaterial(THREE, { surfaces, quality, wetness }) {
     shader.uniforms.surfaceWetness = wetness;
     shader.vertexShader = "attribute vec3 surface;\nvarying vec3 surfacePlace;\nvarying vec3 agePlace;\nvarying vec3 ageFacing;\n" + shader.vertexShader
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nsurfacePlace = surface;\nagePlace = position;\nageFacing = normal;");
-    shader.fragmentShader = heads.join("\n") + "\n" + shader.fragmentShader.replace("#include <map_fragment>", body.join("\n"));
+    shader.fragmentShader = heads.join("\n") + "\n" + shader.fragmentShader.replace("#include <map_fragment>", body.join("\n")).replace("#include <normal_fragment_maps>", ROCK_RELIEF.replaceAll("rockMap", "surfaceMap" + SURFACE.rock));
   };
   return addAir(material, wetness, "town-" + quality);
 }

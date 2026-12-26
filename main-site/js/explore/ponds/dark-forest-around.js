@@ -1,14 +1,15 @@
-// Explore: the whole of the Dark Forest round its fishing spot: the misty marsh with the
-// white fragment of the Traveler on its islet, the broken Shard over the wood behind it,
-// the black slope with the pylon and the hanging stones on the right, a stream between
-// rocks behind on the left, an old path to a clearing behind on the right, and bare black
-// trees over all the rest.
+// Explore: the whole of the Dark Forest round its fishing spot: the wide blue marsh with the
+// white shard at the end of a muddy bar, the broken Shard over the wood behind it, the black
+// slope on the right, and behind one a backwater, two great trees with a log between them,
+// a railway tank wagon to stand on, a green glade, and a clearing and a stream between
+// rocks on the left.
 //
 // The pond (js/fishing/ponds/dark-forest.js) paints most of this on far sheets, for one
 // who stands still. Here only its water, its sky's dome and its weather stay; everything
-// else is built again, at places that give the same view from the shore.
+// else is built again.
 //
-// Nobody took pictures toward the back. What stands there continues the front.
+// The front, the backwater, the bank and the tank wagon follow a walk through the real
+// place. Where that walk never looked, the same black wood quietly goes on.
 //
 // Called by pond-world.js; around-kit.js says what goes in and what comes out.
 
@@ -18,35 +19,38 @@ import { contentQualityFor, disposeAround, makePacer } from "./around-kit.js";
 import { makeGround } from "./dark-forest-around-land.js";
 import { makeCardMaterial, makeFarMaterial, makeLandMaterial, makeShared, makeSolidMaterial, tintMist } from "./dark-forest-around-look.js";
 import { paintGrains, paintSprays } from "./dark-forest-around-paint.js";
+import { addDeadWood } from "./dark-forest-around-dead.js";
+import { addCrystals, addFragment, fragmentTop } from "./dark-forest-around-fragment.js";
 import { STEPS, STREAM, WATER, awayFrom } from "./dark-forest-around-plan.js";
 import { hillHeight, makeHills, makeShard, sowHills } from "./dark-forest-around-shard.js";
-import { makeDrift, sowPlants } from "./dark-forest-around-small.js";
-import { HANGING_PLACE, HANGING_WAY, addBoulders, addFragment, fragmentTop, makeHanging } from "./dark-forest-around-stone.js";
+import { makeBlossom, makeDrift, sowPlants } from "./dark-forest-around-small.js";
+import { HANGING_PLACE, HANGING_WAY, addBoulders, makeHanging } from "./dark-forest-around-stone.js";
+import { addTank } from "./dark-forest-around-tank.js";
 import { addThings, isClearOfThings } from "./dark-forest-around-things.js";
-import { ATLAS_GRID, growGiant, growKinds, makeBasket, makeFarTrees, makeNearField, paintAtlas, skinSprays, skinTree, skinTwigs, sowWood, wrapLimb } from "./dark-forest-around-trees.js";
+import { ATLAS_GRID, growKinds, makeBasket, makeFarTrees, makeNearField, paintAtlas, skinSprays, skinTree, skinTwigs, sowWood, wrapLimb } from "./dark-forest-around-trees.js";
 import { MIRROR_LAYER, makeMarsh, makeStream, openSky } from "./dark-forest-around-water.js";
 
 const SEED = 8117;
 
-// The great swollen tree on the left of the pictures.
-const GIANT = { x: -20.4, z: -28.4, scale: 1.35, turn: 0.4 };
-// Trees that have a place of their own: [x, z, kind, scale, turn].
+// Trees of the common kinds that have a place of their own: [x, z, kind, scale, turn, how much
+// they are drawn out]. Kinds 8 and 9 are spruces, 10 and 11 the tall ones with hooks.
 const CHOSEN_TREES = [
-  [-9.6, -45.5, 0, 0.92, 1.1], [-4.6, -44, 7, 0.86, 2.4], [2.6, -46.5, 7, 0.95, 0.6], [8.6, -44.5, 0, 1, 3.6], [-6.6, -49, 2, 0.95, 0], [13.6, -47.5, 7, 1.05, 5],
-  [-30.4, -47, 1, 1, 2.2], [-44, -12, 1, 0.9, 0.9], [30.5, -11, 0, 0.95, 1.9], [-14.6, 9.6, 1, 0.92, 4.2], [15.4, 8.6, 5, 0.9, 1], [4.4, 40.5, 1, 1.25, 2.6], [31.4, 53.5, 5, 1.05, 0.2],
-];
-
-// Trees that frame the first look.
-const FRAME_TREES = [
-  [-27.5, -21.5, 7, 1.25, 0.4], [-24.6, -34.5, 2, 1.35, 2], [-29.4, -31, 0, 1.3, 3.1], [-17.4, -36.6, 5, 0.9, 1.4], [16.4, -38.4, 8, 1.5, 0.3], [19.8, -33.6, 9, 1.55, 1.7], [22.4, -37.4, 8, 1.6, 2.9], [13.4, -42.6, 8, 1.4, 4], [25.6, -31.4, 7, 1.45, 0.8], [18.2, -44, 9, 1.7, 5], [10.6, -40.4, 2, 1.3, 1],
-  // Tall bent trunks and bare poles behind the islet.
-  [-3.4, -38.6, 3, 1.35, 0.7], [-1.2, -41.4, 6, 1.5, 2.2], [0.8, -38.2, 2, 1.45, 3.9], [2.6, -42.4, 6, 1.6, 0.3], [5.4, -39.6, 3, 1.55, 5.1], [7.4, -42, 6, 1.45, 1.6], [8.6, -38.4, 2, 1.7, 2.7], [-6.8, -40.8, 6, 1.35, 4.4], [12.2, -37.6, 3, 1.5, 0.1], [4, -45, 3, 1.7, 3.2],
-  [-23.6, -25.2, 3, 1.4, 5.3], [-31.8, -27.4, 2, 1.55, 1.2], [21.6, -27.6, 2, 1.5, 4.6], [27.8, -25.4, 3, 1.6, 2.3],
+  // Old spruces behind the shard, black against the white sky, and lower ones between the
+  // hooked trunks left of them.
+  [8.8, -53.4, 8, 1.2, 0.3, 1.5], [11.6, -47.8, 9, 1.3, 1.7, 1.55], [13.8, -53, 8, 1.3, 2.9, 1.5], [16.8, -48.4, 8, 1.25, 4, 1.4], [19.6, -53.6, 9, 1.5, 0.8, 1.55], [21, -46.4, 8, 1.2, 5, 1.5], [24.6, -52.4, 8, 1.35, 1, 1.5], [26.8, -46, 9, 1.45, 2.1, 1.5], [29.4, -51, 8, 1.3, 3.3, 1.5],
+  [25.2, -41.4, 9, 1.4, 5.2, 1.5], [30.4, -42.6, 8, 1.3, 0.9, 1.45], [33.6, -46.8, 8, 1.35, 4.4, 1.5], [18.2, -43.6, 9, 1.2, 0.5, 1.4], [35.4, -38.2, 8, 1.2, 1.5, 1.5], [31.8, -36.2, 9, 1.3, 2.7, 1.45],
+  [-6.4, -52.4, 9, 0.9, 1.1, 1.3], [-2.2, -47.8, 9, 0.8, 2.4, 1.3], [1.4, -52.6, 8, 0.85, 0.6, 1.3], [4.4, -48.2, 9, 0.95, 3.6, 1.35], [6.4, -54, 8, 1, 0, 1.4], [-8.4, -48.8, 6, 1.1, 5, 1.2], [0, -53.8, 6, 1.4, 2, 1.2], [5.8, -51.6, 6, 1.5, 2, 1.2],
+  // The dark wall of the wood on the right.
+  [36.4, -30.6, 8, 1.3, 0.4, 1.45], [35.2, -25, 9, 1.4, 2, 1.5], [37.6, -17.6, 8, 1.25, 3.1, 1.45], [35.6, -13.4, 8, 1.35, 1.4, 1.45], [33.6, -8.8, 9, 1.3, 0.3, 1.5], [32.8, -1.8, 8, 1.2, 1.7, 1.45], [35.4, 4.4, 9, 1.35, 2.9, 1.5], [39.4, 9.4, 8, 1.3, 4, 1.45], [37.2, 13.6, 9, 1.25, 0.8, 1.5], [40, 19.6, 8, 1.25, 5, 1.45], [38.2, 25.4, 9, 1.35, 1, 1.45],
+  // The dark wood on the left.
+  [-36.6, -6.2, 8, 1.2, 1, 1.4], [-39.4, -11.8, 9, 1.35, 2.2, 1.45], [-34.2, -1.6, 9, 1.2, 0.9, 1.45], [-41.6, -4.4, 8, 1.3, 1.9, 1.45], [-37.4, 3.4, 8, 1.2, 4.2, 1.45], [-32.6, 5.6, 7, 1.3, 1, 1.1], [-35.6, -15.8, 7, 1.35, 2.6, 1.1], [-31.6, 0.8, 0, 1.05, 0.2, 1.1], [-42.8, -17.4, 8, 1.25, 0.4, 1.45], [-28.6, 8.4, 5, 1.1, 3, 1.1],
+  // Round the backwater and on the way to the tank wagon.
+  [-3.6, 17.4, 0, 0.95, 4.2, 1], [-1.4, 26.4, 5, 1.05, 1, 1.1], [3.4, 34, 7, 1.05, 0.4, 1.1], [11.4, 41.2, 3, 1.15, 2.6, 1.1], [40.2, 40.6, 0, 1, 0.2, 1], [41.4, 53, 4, 0.95, 1.4, 1], [40.6, 66, 0, 1.15, 5.1, 1.05], [36.4, 74.4, 7, 1.2, 2.3, 1.1], [15.4, 76.8, 5, 1.15, 1.2, 1.1], [24.4, 77.6, 0, 1.2, 4.6, 1.05], [36.4, 32.8, 4, 0.85, 3.4, 1], [28.8, 80.6, 10, 1.1, 4.6, 1.1],
 ];
 
 // Trunks that fell: [x, z, turn, how long, thickness].
 const LOGS = [
-  [-8.4, -25.4, 0.35, 5.2, 0.3], [-1.6, -31.4, 2.6, 3.6, 0.34], [15, -25.6, -0.3, 6, 0.27], [-33, -20.4, 0.8, 6.4, 0.32], [6.4, -4.6, 2.9, 4.2, 0.2], [-13.4, -2.6, 0.5, 5.4, 0.26], [-24.4, 50.4, 1.2, 6.4, 0.3], [24.6, 63, 0.3, 7.2, 0.34], [-32.4, 22.4, -0.4, 6.8, 0.36], [18.6, -14.8, 1.1, 5, 0.26],
+  [-33, -20.4, 0.8, 6.4, 0.32], [-24.4, 50.4, 1.2, 6.4, 0.3], [-32.4, 22.4, -0.4, 6.8, 0.36], [3.2, 60.2, 0.3, 7.2, 0.34], [44.2, 45.4, 0.9, 6, 0.3],
 ];
 
 // Puts away what the pond only painted, or built small for one point of view.
@@ -60,48 +64,10 @@ function clearPond(pond) {
   });
 }
 
-// A copy of a tree's limbs, stood at a place in the world.
-function standTree(tree, place, scale, turn) {
-  const cosine = Math.cos(turn) * scale;
-  const sine = Math.sin(turn) * scale;
-  return {
-    limbs: tree.limbs.map((limb) => {
-      return Object.assign({}, limb, {
-        base: place[1],
-        points: limb.points.map((point) => {
-          const radius = point[3] * scale;
-          return [place[0] + point[0] * cosine + point[2] * sine, place[1] + point[1] * scale, place[2] - point[0] * sine + point[2] * cosine, radius];
-        }),
-      });
-    }),
-    sprays: [],
-    twigs: tree.twigs.map((twig) => {
-      const [wayX, wayY, wayZ] = twig.way;
-      const [offX, offY, offZ] = twig.place;
-      return {
-        place: [place[0] + offX * cosine + offZ * sine, place[1] + offY * scale, place[2] - offX * sine + offZ * cosine],
-        way: [(wayX * cosine + wayZ * sine) / scale, wayY, (wayZ * cosine - wayX * sine) / scale],
-        long: twig.long * scale,
-      };
-    }),
-  };
-}
-
-// Builds the great tree, stumps and fallen trunks into one basket.
+// Builds stumps and fallen trunks into one basket.
 function addChosen(basket, detail, random, heightAt, solids, isBehind) {
-  if (!isBehind) {
-    const { x, z, scale, turn } = GIANT;
-    const height = Math.max(heightAt(x, z), WATER - 0.4);
-    const tree = growGiant(4021, { trunk: 5, thick: 1.7, arm: 0.27, arms: 9, long: 10, branches: 4, spray: 2 });
-    // One flies right up to this one.
-    const fine = { sides: detail.sides.map((sides, level) => { return sides + [12, 4, 1, 0][level] * Number(sides > 0); }), every: 1 };
-    const stood = standTree(tree, [x, height, z], scale, turn);
-    skinTree(basket, stood, fine, 0.75, x);
-    skinTwigs(basket, stood, true);
-    solids.push([x, z, 2.4 * scale, height + 4]);
-  }
   // Hollow stumps on the shore, broken off at a slant.
-  for (const [pointX, pointZ, tall, thick] of [[-13.4, -30.2, 1.9, 0.8], [-26.4, -19.4, 1.2, 1], [-1.8, -28.6, 1.15, 0.5], [21.4, -30.6, 1.5, 0.7], [-39, -44, 2.3, 0.95], [-12, 21, 1.4, 0.8]]) {
+  for (const [pointX, pointZ, tall, thick] of [[-26.4, -33.4, 1.4, 0.9], [27.4, -31.6, 1.5, 0.7], [-39, -44, 2.3, 0.95], [-12, 21, 1.4, 0.8], [30.2, 61.6, 1.2, 0.6]]) {
     if ((pointZ > 0) !== isBehind) {
       continue;
     }
@@ -290,21 +256,24 @@ export async function buildAround(THREE, options) {
 
   /* Stone, and what people left. */
 
-  const rows = countFor(quality, 15, 11, 8);
+  const rows = countFor(quality, 11, 8, 6);
   const solids = [];
   const fragment = makeBasket();
-  addFragment(fragment, countFor(quality, 72, 48, 30));
+  addFragment(fragment, countFor(quality, 88, 52, 32));
+  addCrystals(fragment, random, countFor(quality, 90, 60, 30));
   place(fragment, "around-fragment", true);
   for (const isBehind of [false, true]) {
     const stones = makeBasket();
-    solids.push(...addBoulders(stones, random, rows, ground.heightAt, countFor(quality, 48, 30, 13), isBehind));
+    solids.push(...addBoulders(stones, random, rows, ground.heightAt, countFor(quality, 34, 18, 7), isBehind));
     place(stones, "around-stones", false);
   }
   await breathe();
   const things = makeBasket();
-  const thingSolids = addThings(things, random, ground.heightAt);
-  solids.push(...thingSolids);
+  solids.push(...addThings(things, random, ground.heightAt));
   place(things, "around-things", false);
+  const tank = makeBasket();
+  solids.push(...addTank(tank, ground.heightAt, quality !== "low"));
+  place(tank, "around-tank", false);
   const hanging = makeHanging(random, makeBasket, rows, ground.heightAt).map((stone) => {
     const mesh = place(stone.basket, "around-hanging", false);
     mesh.position.set(stone.x, stone.y, stone.z);
@@ -318,19 +287,24 @@ export async function buildAround(THREE, options) {
   const kinds = growKinds();
   uniforms.atlasMap.value = await paintAtlas(THREE, uniforms.sprayMap.value.image, kinds, countFor(quality, 512, 384, 256), breathe);
   onProgress(0.55);
-  const chosenDetail = countFor(quality, { sides: [14, 9, 5, 3], every: 1 }, { sides: [10, 6, 3, 3], every: 2 }, { sides: [8, 5, 3, 0], every: 2 });
-  // In two halves, so that the half behind one costs nothing.
+  const chosenDetail = countFor(quality, { sides: [10, 6, 3, 3], every: 1 }, { sides: [6, 4, 3, 0], every: 2 }, { sides: [5, 4, 3, 0], every: 4 });
+  // In parts that lie close together, so that those behind one cost nothing.
   for (const isBehind of [false, true]) {
-    const chosen = makeBasket();
-    addChosen(chosen, chosenDetail, random, ground.heightAt, solids, isBehind);
+    const stumps = makeBasket();
+    addChosen(stumps, chosenDetail, random, ground.heightAt, solids, isBehind);
+    const dead = makeBasket();
+    solids.push(...addDeadWood(dead, random, chosenDetail, ground.heightAt, isBehind));
     if (isBehind) {
-      addStreamWood(chosen, random, chosenDetail);
+      addStreamWood(stumps, random, chosenDetail);
     }
-    place(chosen, "around-chosen", !isBehind);
+    place(stumps, "around-stumps", false);
+    place(dead, "around-dead-wood", false);
     await breathe();
   }
-  for (const [pointX, pointZ, , scale] of CHOSEN_TREES) {
-    solids.push([pointX, pointZ, 0.8 * scale, Math.max(ground.heightAt(pointX, pointZ), WATER) + 4]);
+  for (const [pointX, pointZ, kind, scale] of CHOSEN_TREES) {
+    if (kind < 6) {
+      solids.push([pointX, pointZ, 0.8 * scale, Math.max(ground.heightAt(pointX, pointZ), WATER) + 4]);
+    }
   }
   // Says whether a tree may stand at a place.
   function isFree(pointX, pointZ) {
@@ -339,9 +313,9 @@ export async function buildAround(THREE, options) {
     }
     return isClearOfThings(pointX, pointZ, solids);
   }
-  const trees = await sowWood(random, countFor(quality, 4.8, 5.4, 6.4), ground.heightAt, isFree, breathe);
-  for (const [pointX, pointZ, kind, scale, turn] of CHOSEN_TREES.concat(FRAME_TREES)) {
-    trees.push({ x: pointX, y: Math.max(ground.heightAt(pointX, pointZ), WATER - 0.5) - 0.12, z: pointZ, scale, turn, kind });
+  const trees = await sowWood(random, countFor(quality, 4.8, 5.4, 6.9), ground.heightAt, isFree, breathe);
+  for (const [pointX, pointZ, kind, scale, turn, stretch] of CHOSEN_TREES) {
+    trees.push({ x: pointX, y: Math.max(ground.heightAt(pointX, pointZ), WATER - 0.5) - 0.12, z: pointZ, scale, stretch, turn, kind });
   }
   const hillTrees = await sowHills(random, countFor(quality, 3600, 2600, 1200), breathe);
   const farTrees = makeFarTrees(THREE, trees.concat(hillTrees), kinds, materials.far);
@@ -375,18 +349,21 @@ export async function buildAround(THREE, options) {
   const plantMaterial = makeCardMaterial(THREE, Object.assign({}, uniforms, { nearReach: plantReach }));
   const sown = await sowPlants(THREE, { random, quality, heightAt: ground.heightAt, isFree, breathe });
   const plants = makeNearField(THREE, {
-    group, rows: sown.rows, most: countFor(quality, 700, 480, 260), name: "around-plants",
+    group, rows: sown.rows, most: countFor(quality, 700, 400, 220), name: "around-plants",
     kinds: sown.geometries.map((geometry) => { return [{ geometry, material: plantMaterial, from: 0, to: 1 }]; }),
   });
   group.add(makeDrift(THREE, uniforms, random, countFor(quality, 46, 30, 12), ground.heightAt));
+  const blossom = makeBlossom(THREE, uniforms, random, countFor(quality, 46, 38, 24), ground.heightAt);
+  blossom.layers.enable(MIRROR_LAYER);
+  group.add(blossom);
   onProgress(0.88);
 
   /* The far things, and the water. */
 
-  const shard = makeShard(THREE, uniforms, countFor(quality, 72, 48, 30));
+  const shard = makeShard(THREE, uniforms, countFor(quality, 60, 40, 28));
   shard.layers.enable(MIRROR_LAYER);
   group.add(shard);
-  const hills = await makeHills(THREE, materials.land, countFor(quality, 44, 32, 20), countFor(quality, 170, 120, 72), breathe);
+  const hills = await makeHills(THREE, materials.land, countFor(quality, 40, 30, 20), countFor(quality, 156, 108, 72), breathe);
   hills.layers.enable(MIRROR_LAYER);
   group.add(hills);
   const marsh = makeMarsh(THREE, { heightAt: ground.heightAt, cell: countFor(quality, 2.6, 4, 7), mirrorSize: countFor(quality, 1024, 640, 0), uniforms });
@@ -414,7 +391,7 @@ export async function buildAround(THREE, options) {
     });
   }
 
-  const state = { reach: countFor(quality, 39, 30, 25), camera: null, eyeX: Infinity, eyeZ: Infinity, wayX: 0, wayZ: 0, shownReach: 0 };
+  const state = { reach: countFor(quality, 39, 30, 21), camera: null, eyeX: Infinity, eyeZ: Infinity, wayX: 0, wayZ: 0, shownReach: 0 };
   uniforms.nearReach.value = state.reach;
   const eye = new THREE.Vector3();
   const ahead = new THREE.Vector3();

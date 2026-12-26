@@ -1,8 +1,8 @@
-// Explore: the stone of the Dark Forest (see dark-forest-around.js): the white fragment
-// of the Traveler on its islet, boulders on the shores and in the stream, and the stones
-// that hang in the air.
+// Explore: the stone of the Dark Forest (see dark-forest-around.js): boulders on the
+// shores, in the backwater and in the stream, and the stones that hang in the air. The
+// white shard is in dark-forest-around-fragment.js.
 
-import { FRAGMENT, STEPS, STREAM, WAGON, WATER, awayFrom, marshAway } from "./dark-forest-around-plan.js";
+import { POLES, STEPS, STREAM, TANK, WAGON, WATER, awayFrom, barAway, marshAway } from "./dark-forest-around-plan.js";
 import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
 
 const ROCK = [0.105, 0.135, 0.148];
@@ -71,84 +71,6 @@ export function addSkin(basket, rows, columns, placeAt, lookAt, isInsideOut = fa
 }
 
 /* ------------------------------------------------------------------ */
-/* The fragment                                                         */
-/* ------------------------------------------------------------------ */
-
-// Its outline from the front, from the foot up: [share of its height, left, right], metres
-// from its middle. It leans to the left, with a hollow broken edge on that side.
-const FRAGMENT_SIDES = [
-  [0, -1.5, 2.9], [0.1, -1.6, 2.6], [0.22, -1.72, 2.22], [0.34, -1.95, 1.86], [0.46, -2.2, 1.52], [0.58, -2.32, 1.2], [0.7, -2.2, 0.88], [0.8, -1.98, 0.56], [0.89, -1.66, 0.24], [0.95, -1.38, -0.06], [1, -1.0, -0.5],
-];
-
-// Reads a list of rows by its first number, softly.
-function readRows(rows, share) {
-  let index = 1;
-  while (index < rows.length - 1 && rows[index][0] < share) {
-    index += 1;
-  }
-  const from = rows[index - 1];
-  const to = rows[index];
-  const part = Math.max(0, Math.min(1, (share - from[0]) / (to[0] - from[0])));
-  return from.map((value, side) => { return value + (to[side] - value) * part; });
-}
-
-// Adds the fragment, its foot under the islet. `fine` is how many rows it has.
-export function addFragment(basket, fine) {
-  const columns = Math.round(fine * 1.1);
-  const roughAt = [];
-  addSkin(basket, fine, columns, (row, column) => {
-    const share = row / fine;
-    const [, left, right] = readRows(FRAGMENT_SIDES, share);
-    const middle = (left + right) / 2;
-    let wide = (right - left) / 2;
-    let deep = wide * 0.72 + 0.12;
-    // The tip is rounded off.
-    if (row === fine) {
-      wide *= 0.05;
-      deep *= 0.05;
-    }
-    const angle = (column / columns) * Math.PI * 2;
-    const cosine = Math.cos(angle);
-    const sine = Math.sin(angle);
-    // Flat on the front (+z), with firm corners.
-    const square = Math.pow(Math.pow(Math.abs(cosine), 2.7) + Math.pow(Math.abs(sine), 2.7), -1 / 2.7);
-    // Rough: the left edge and the back.
-    const behind = smoothStep(0.15, -0.35, sine);
-    const broken = Math.max(smoothStep(-0.62, -0.9, cosine * square) * 0.9, behind);
-    let out = 1;
-    const seedX = Math.cos(angle) * 2.2;
-    const seedZ = Math.sin(angle) * 2.2;
-    out += (fractalNoise(seedX * 0.7 + 10, share * 4 + seedZ * 0.7 + 10, 701, 2) - 0.5) * 0.16;
-    const chunk = fractalNoise(seedX * 1.5 + 30, share * 9 + seedZ * 1.5 + 30, 703, 3) - 0.5;
-    out += broken * chunk * 0.42;
-    // The hollow in the left edge.
-    out -= 0.13 * smoothStep(-0.4, -0.95, cosine * square) * Math.sin(Math.max(0, Math.min(1, (share - 0.12) / 0.4)) * Math.PI);
-    roughAt.push(broken);
-    const taper = 1 - 0.32 * share * behind;
-    return [FRAGMENT.x + middle + cosine * square * wide * out, WATER - 0.25 + share * (FRAGMENT.tall + 0.25) + (fractalNoise(seedX + 5, seedZ + 5, 705, 2) - 0.5) * 0.5 * smoothStep(0.8, 1, share), FRAGMENT.z + sine * square * deep * out * taper - share * 0.35];
-  }, (row, column) => {
-    const share = row / fine;
-    const angle = (column / columns) * Math.PI * 2;
-    // Pits cluster high up along the right side of the front.
-    const along = Math.cos(angle) - (0.34 + 0.2 * (0.7 - share));
-    const pitted = Math.max(0, Math.sin(angle)) * smoothStep(0.42, 0.06, Math.abs(along)) * smoothStep(0.3, 0.44, share) * smoothStep(0.86, 0.72, share);
-    const back = 0.5 * smoothStep(0, -0.5, Math.sin(angle)) * smoothStep(0.1, 0.3, share);
-    return { mark: [2, 0, 255 * roughAt[row * (columns + 1) + column], 255 * Math.max(pitted, back)], paint: [0.60, 0.71, 0.745] };
-  }, true);
-}
-
-// How high the fragment stands at a place, or -Infinity beside it.
-export function fragmentTop(pointX, pointZ) {
-  const offX = (pointX - FRAGMENT.x + 0.4) / 2.7;
-  const offZ = (pointZ - FRAGMENT.z) / 2;
-  const away = Math.hypot(offX, offZ);
-  if (away > 1) {
-    return -Infinity;
-  }
-  return FRAGMENT.tall * Math.min(1, (1 - away) * 2.2);
-}
-
-/* ------------------------------------------------------------------ */
 /* Boulders                                                             */
 /* ------------------------------------------------------------------ */
 
@@ -199,17 +121,20 @@ export function addBoulder(basket, random, place, size, turn, look) {
 
 // Where boulders lie, chosen by hand: [x, z, half width, half height, half depth, turn].
 const CHOSEN = [
-  // The low one in the water before one starts, and the shore beside it.
-  [-5.4, -9.4, 1.9, 0.62, 1.1, 0.3], [8.8, -5.2, 1.5, 0.8, 1.1, 1.2], [-9.6, -3.6, 1.7, 1.1, 1.3, 2.1], [11.6, -3.4, 2.1, 1.5, 1.7, 0.5],
-  // On the islet and round it.
-  [7.6, -28.6, 1.1, 0.42, 0.8, 0.2], [-1.6, -28.4, 0.8, 0.34, 0.6, 1.8], [9.6, -31.6, 1.3, 0.5, 1, 1],
+  // A few pale stones on the bar.
+  [12.4, -13.6, 0.34, 0.24, 0.28, 0.3], [8.1, -18.2, 0.28, 0.2, 0.24, 1.2], [16.2, -8.8, 0.4, 0.26, 0.3, 2.1], [10.8, -10.4, 0.22, 0.16, 0.2, 0.5],
+  // Round dark ones in the backwater, and bent slabs on the way to the tank wagon.
+  [7.4, 14.6, 1.15, 0.72, 0.8, 0.3], [9.8, 19.6, 0.9, 0.55, 0.7, 1.4], [10.6, 27.6, 1.25, 0.7, 0.9, 2.4], [6.2, 21.8, 0.8, 0.6, 0.7, 0.9], [15.8, 32.8, 1.1, 0.7, 0.8, 0.2],
+  [16.4, 53.4, 2.6, 0.75, 1.2, 0.5], [24.8, 57.4, 1.9, 0.6, 1.1, 2.3], [26.9, 47.2, 1.2, 0.7, 0.9, 1],
+  // The round mossy one beside the old green foot on the right shore, and those under the slope.
+  [39.4, -22.2, 3.2, 2.7, 2.6, 0.4],
   // The big wet one in the stream, and those round its steps.
   [-29.6, 36.2, 1.35, 1.35, 1.15, 0.4], [-27.6, 41.4, 0.8, 0.7, 0.7, 1.4], [-30.6, 44.2, 1.1, 0.9, 0.8, 2.2], [-33.6, 33.4, 1.3, 1, 1.1, 0.9], [-33.4, 38.6, 1.5, 1.2, 1.2, 2.4], [-32, 41.4, 1, 0.9, 0.9, 0.1], [-27.6, 37.4, 1, 0.8, 1.1, 1.9], [-33.2, 45, 1.8, 1.3, 1.4, 1.1], [-24.2, 41, 2.2, 1.7, 1.6, 2], [-31.6, 57.4, 2.3, 1.9, 1.8, 0.8], [-24.2, 60.2, 2, 1.8, 1.7, 2.6],
   [-31.2, 61.6, 1.5, 1.3, 1.2, 0.2], [-32.6, 72, 2.2, 2, 1.8, 1.4], [-25.4, 72.6, 2.1, 1.9, 1.7, 2.4], [-26.2, 28, 1.6, 1.2, 1.3, 2.9], [-35.6, 27, 2.1, 1.5, 1.6, 0.9], [-36.5, 14, 1.7, 1, 1.4, 0.3],
   // The sloping one in the clearing.
-  [14.4, 46.2, 2.6, 1.5, 1.6, 0.7], [11.4, 53.6, 1.6, 1.1, 1.3, 2],
+  [4.4, 46.6, 2.6, 1.5, 1.6, 0.7], [2.2, 53.6, 1.6, 1.1, 1.3, 2],
   // Under the slope on the right.
-  [30, -16, 2.6, 2, 2.1, 0.4], [33.5, -20.4, 1.9, 1.5, 1.6, 1.9], [44, -40, 2.8, 2.6, 2.4, 1], [28, -44, 2.2, 1.6, 1.8, 2.5],
+  [36.5, -10, 2.6, 2, 2.1, 0.4], [44, -40, 2.8, 2.6, 2.4, 1], [28, -44, 2.2, 1.6, 1.8, 2.5],
 ];
 
 // The walls of the stream bulge and hang over it: great blocks set into the banks, the
@@ -223,9 +148,13 @@ const WALLS = [
 export const HANGING_PLACE = { x: 47, z: -25, reach: 11 };
 // The open way one looks up to them by.
 export const HANGING_WAY = [[38, -3], [47, -25]];
-// The stones in the air: [x, height over the ground there, z, half width].
+// The stones in the air: [x, height over the ground there, z, half width], and for some
+// how tall and how deep they are against that.
 const HANGING = [
   [44, 6.4, -21, 1.25], [47.4, 9.2, -24.5, 0.8], [41.2, 8.8, -25.4, 0.6], [49, 5.2, -29, 1.5], [45.6, 12.2, -28.4, 0.95], [52.5, 8.6, -21.4, 1.1], [42.4, 4.6, -16.6, 0.7], [51, 12.4, -26, 0.55], [54.4, 6, -32, 0.85], [46.6, 3.9, -33.4, 0.5],
+  // The second group, over the ridge behind the tank wagon: a tall one, two flat ones under
+  // it, and pebbles.
+  [POLES.x + 2.6, 9.4, POLES.z - 1.4, 1.4, 1.42, 0.8], [POLES.x - 0.8, 7.1, POLES.z - 2, 1.15, 0.42, 0.7], [POLES.x + 0.4, 5.2, POLES.z - 2.6, 1.1, 0.46, 0.66], [POLES.x - 3, 6.6, POLES.z - 1, 0.32], [POLES.x - 3.7, 8, POLES.z - 2.2, 0.22], [POLES.x + 5, 7.4, POLES.z - 0.6, 0.26],
 ];
 
 // The lowest ground within a few metres: a stone on a slope sits as deep as that.
@@ -237,6 +166,11 @@ function lowestRound(heightAt, pointX, pointZ, reach) {
   return lowest;
 }
 
+// Whether no stone may lie at a place: round the start, on the bar and at both wagons.
+function isKeptFree(pointX, pointZ) {
+  return Math.hypot(pointX + 2, pointZ - 5) < 12 || barAway(pointX, pointZ) < 1.5 || Math.hypot(pointX - WAGON.x, pointZ - WAGON.z) < 6 || awayFrom([TANK.from, TANK.to], pointX, pointZ) < 4;
+}
+
 // Adds the boulders before or behind where one starts. Returns solids: rows of [x, z, reach, top].
 export function addBoulders(basket, random, rows, heightAt, wanted, isBehind) {
   const solids = [];
@@ -245,7 +179,7 @@ export function addBoulders(basket, random, rows, heightAt, wanted, isBehind) {
       continue;
     }
     const ground = Math.max(lowestRound(heightAt, pointX, pointZ, (wide + deep) * 0.4), WATER - 0.5);
-    addBoulder(basket, random, [pointX, ground + tall * 0.34, pointZ], [wide, tall, deep], turn, { kind: 0, moss: 0.55, rows, tone: 0.7 });
+    addBoulder(basket, random, [pointX, ground + tall * 0.34, pointZ], [wide, tall, deep], turn, { kind: 0, moss: 0.55, rows: Math.max(5, Math.round(rows * Math.min(1, 0.4 + wide * 0.35))), tone: 0.7 });
     solids.push([pointX, pointZ, (wide + deep) / 2, ground + tall * 1.2]);
   }
   if (isBehind) {
@@ -267,7 +201,7 @@ export function addBoulders(basket, random, rows, heightAt, wanted, isBehind) {
     let likely = 0.04 * smoothStep(8, 0, shore);
     likely = Math.max(likely, 0.6 * smoothStep(9, 3, stream) * smoothStep(6, 22, pointZ));
     likely = Math.max(likely, 0.05 * smoothStep(26, 36, pointX) * smoothStep(56, 44, pointX));
-    if (random() > likely || Math.hypot(pointX, pointZ) < 9 || Math.hypot(pointX - WAGON.x, pointZ - WAGON.z) < 6) {
+    if (random() > likely || isKeptFree(pointX, pointZ)) {
       continue;
     }
     const size = 0.35 + random() * random() * 1.7;
@@ -283,10 +217,14 @@ export function addBoulders(basket, random, rows, heightAt, wanted, isBehind) {
 // Adds the stones that hang in the air, each into a basket of its own, since they move.
 // Returns [{ x, y, z, basket, start }].
 export function makeHanging(random, makeBasket, rows, heightAt) {
-  return HANGING.map(([pointX, over, pointZ, half], index) => {
+  return HANGING.map(([pointX, over, pointZ, half, tall, deep], index) => {
     const size = half * 1.55;
     const basket = makeBasket();
-    addBoulder(basket, random, [0, 0, 0], [size, size * (0.7 + 0.5 * random()), size * (0.7 + 0.4 * random())], random() * 3, { kind: 4, moss: 0.15, rows });
+    let shape = [size, size * (0.7 + 0.5 * random()), size * (0.7 + 0.4 * random())];
+    if (tall !== undefined) {
+      shape = [size, size * tall, size * deep];
+    }
+    addBoulder(basket, random, [0, 0, 0], shape, random() * 3, { kind: 4, moss: 0.15, rows });
     return { x: pointX, y: Math.max(heightAt(pointX, pointZ), WATER) + over, z: pointZ, basket, start: index * 1.7 };
   });
 }

@@ -1,6 +1,6 @@
 // Fishing: the scenery of the Dark Forest, in the European Dead Zone.
 //
-// You stand on a low bank of black peat at the edge of a dark blue marsh. A tall white
+// You stand on a low bank of black peat at the edge of a strong blue marsh. A tall white
 // fragment of the Traveler leans on a low islet straight ahead, with sparks crawling at its
 // foot. Over the dead wood behind it hangs the whole broken Shard, violet blue in the cloud,
 // with an oval hole through it. A great swollen tree stands on the left, black trunks and
@@ -40,9 +40,9 @@ const HORNED_WOOD_DEPTH = 45;
 const GREAT_TREE_DEPTH = 33;
 const SMOKE_DEPTH = 40;
 
-// How much of the view the marsh mirrors, and how that looks: dark ink blue.
+// How much of the view the marsh mirrors, and how that looks: a strong deep blue.
 const MIRROR_AREA = { left: -1500, right: 3760, tall: 1180 };
-const MIRROR_LOOK = { middleDepth: 45, tint: [0.21, 0.35, 0.46], lift: [0.0, 0.03, 0.07], glint: [0.022, 0.04, 0.056], dim: 0.5, cover: [0.97, 0.88, 0.08, 0.4] };
+const MIRROR_LOOK = { middleDepth: 45, tint: [0.20, 0.36, 0.49], lift: [0.0, 0.042, 0.1], glint: [0.022, 0.04, 0.056], dim: 0.5, cover: [0.97, 0.88, 0.08, 0.4] };
 
 // The sparks: [from across, from down, to across, to down, thickness] each. Three sets crawl
 // on the fragment's foot by turns.
@@ -168,7 +168,7 @@ function addWaterSkin(THREE, context, day, tile) {
     const patch = smoothStep(0.5, 0.66, broad + (wisps - 0.5) * 0.22);
     const far = smoothStep(17, 28, away + (broad - 0.5) * 9);
     const cover = Math.max(0.74 * patch * smoothStep(5.6, 8, away), 0.8 * far) * smoothStep(17, 13, Math.abs(across));
-    const colour = blend([13, 70, 110], [49, 106, 145], 0.8 * far * (0.6 + 0.6 * wisps));
+    const colour = blend([14, 78, 124], [47, 112, 158], 0.8 * far * (0.6 + 0.6 * wisps));
     return [colour[0], colour[1], colour[2], 255 * (0.09 + 0.91 * cover)];
   });
   const map = textureFrom(THREE, canvas, false, countFor(quality, 4, 2, 1));

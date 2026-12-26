@@ -8,7 +8,7 @@
 import { CORNER_NOISE_GLSL } from "../../fishing/corner-noise.js";
 import { PATH_MAP, TILES } from "./the-landing-around-paint.js";
 import { SHADE_BOX } from "./the-landing-around-shade.js";
-import { STORM_WAY, SUN_WAY } from "./the-landing-around-plan.js";
+import { SUN_WAY } from "./the-landing-around-plan.js";
 
 // A number the way a shader wants it written.
 function decimal(value) {
@@ -20,24 +20,24 @@ function decimal(value) {
 /* ------------------------------------------------------------------ */
 
 // How much blue air lies between the eye and a place, 0 to 1. `airLook` is the
-// time, how much thinner it is from far outside, the rain and the storm.
+// time, how much thinner it is from far outside, the rain, and how far the eye is
+// in the misty cave with the pool.
 export const AIR_GLSL = [
   "uniform vec4 airLook;",
   "float airAt(vec3 point, vec3 eye) {",
   "  float away = max(0.0, distance(point, eye) - 6.0) * airLook.y;",
   "  float low = 1.0 + 0.5 * smoothstep(8.0, -40.0, min(point.y, eye.y));",
-  "  float amount = pow(away * low / 185.0, 1.12) * (1.0 + 0.6 * airLook.z) + 4.0 * smoothstep(380.0, 560.0, length(point.xz)) * step(point.y, -30.0);",
+  "  float amount = pow(max(0.0, away * low / 178.0), 1.55) * (1.0 + 0.6 * airLook.z) + 4.0 * smoothstep(400.0, 570.0, length(point.xz)) * step(point.y, -30.0);",
   // The Tower's underside melts into the haze that hangs under it.
   "  amount += 1.9 * smoothstep(128.0, 62.0, point.y) * smoothstep(40.0, 60.0, point.y) * smoothstep(120.0, 220.0, length(point.xz));",
   "  amount *= mix(1.0, 0.68, smoothstep(108.0, 145.0, point.y));",
   "  return 1.0 - exp(-amount);",
   "}",
-  // Pale toward the Tower, deep blue toward the storm.
+  // Pale, a little bluer where it is thin.
   "vec3 airTint(vec3 colour, vec3 way, float amount) {",
-  "  vec2 flatWay = normalize(way.xz + vec2(0.0001));",
-  "  float storm = smoothstep(-0.1, 0.95, dot(flatWay, normalize(vec2(" + STORM_WAY.map(decimal).join(", ") + "))));",
-  "  vec3 tint = colour * mix(vec3(0.62, 0.72, 0.88), vec3(1.0), smoothstep(0.05, 0.75, amount));",
-  "  tint *= mix(vec3(1.0), vec3(0.60, 0.72, 0.86), storm * 0.8);",
+  "  vec3 tint = colour * mix(vec3(0.70, 0.80, 0.92), vec3(1.08, 1.08, 1.05), smoothstep(0.05, 0.75, amount));",
+  // Where nothing else is left it is as white as the foot of the sky.
+  "  tint *= mix(vec3(1.0), vec3(1.63, 1.55, 1.43), smoothstep(0.86, 1.0, amount) * (1.0 - airLook.z));",
   // In rain the sky up there is dark, and so is the air before it.
   "  return tint * mix(vec3(1.0), vec3(0.40, 0.47, 0.58), airLook.z * smoothstep(0.04, 0.34, normalize(way).y));",
   "}",
@@ -285,8 +285,8 @@ const LAND_COLOUR = [
   "float fine = mix(0.5, texture2D(grainMap, place.yx / 0.57).r, nearBy);",
   // Grass: many short strokes of light and dark, yellower where it is dry.
   "float blades = mix(0.5, texture2D(grainMap, spot * mat2(0.8, 0.6, -0.6, 0.8) / vec2(0.35, 0.9)).b, nearBy);",
-  "vec3 grass = mix(vec3(0.046, 0.084, 0.018), vec3(0.150, 0.180, 0.054), smoothstep(0.30, 0.70, middle * 0.6 + broad * 0.4));",
-  "grass = mix(grass, vec3(0.230, 0.220, 0.078), 0.5 * smoothstep(0.56, 0.72, broad));",
+  "vec3 grass = mix(vec3(0.026, 0.090, 0.022), vec3(0.112, 0.196, 0.050), smoothstep(0.30, 0.70, middle * 0.6 + broad * 0.4));",
+  "grass = mix(grass, vec3(0.190, 0.230, 0.074), 0.4 * smoothstep(0.56, 0.72, broad));",
   "grass *= 0.42 + 0.72 * blades + 0.38 * grit;",
   "vec3 earth = mix(vec3(0.088, 0.054, 0.028), vec3(0.275, 0.182, 0.100), smoothstep(0.25, 0.75, grit * 0.5 + middle * 0.5)) * (0.55 + 0.9 * fine);",
   "float overWater = groundPoint.y + 0.2 + (middle - 0.5) * 0.35;",
@@ -303,12 +303,20 @@ const LAND_COLOUR = [
   "vec2 tilePlace = spot * mat2(0.83, 0.56, -0.56, 0.83) / 3.4;",
   "vec2 tileSpan = vec2(" + decimal(TILES.mosaic[2] - TILES.mosaic[0]) + ", " + decimal(TILES.mosaic[1] - TILES.mosaic[3]) + ");",
   "vec3 mosaic = textureGrad(tileMap, vec2(" + decimal(TILES.mosaic[0]) + ", " + decimal(TILES.mosaic[3]) + ") + fract(tilePlace) * tileSpan, dFdx(tilePlace) * tileSpan, dFdy(tilePlace) * tileSpan).rgb;",
-  "mosaic = mix(mosaic, vec3(dot(mosaic, vec3(0.33))) * vec3(1.0, 1.02, 0.95), 0.38) * (0.42 + 0.72 * grit);",
-  "vec3 slab = vec3(0.40, 0.39, 0.34) * (0.45 + 0.8 * texture2D(grainMap, spot / 1.9).g);",
+  "mosaic = mix(mosaic, vec3(dot(mosaic, vec3(0.33))) * vec3(0.98, 1.04, 1.02), 0.42);",
+  // Worn: in patches the tiles are rubbed down to pale stone.
+  "float worn = smoothstep(0.40, 0.66, broad * 0.4 + middle * 0.35 + grit * 0.3);",
+  "mosaic = mix(mosaic * vec3(0.95, 1.38, 1.46) + vec3(0.015, 0.035, 0.040), vec3(0.34, 0.44, 0.44), 0.08 + 0.42 * worn) * (0.42 + 0.66 * grit);",
+  // Sand in the valleys behind the pond: what the ground's own mark says.
+  "vec3 sand = mix(vec3(0.27, 0.195, 0.095), vec3(0.46, 0.37, 0.20), smoothstep(0.2, 0.8, grit * 0.5 + middle * 0.5)) * (0.5 + 0.9 * fine);",
+  "stone = mix(stone, sand, groundMark.y * (1.0 - 0.6 * steep));",
+  "vec3 slab = vec3(0.56, 0.58, 0.53) * (0.45 + 0.8 * texture2D(grainMap, spot / 1.9).g);",
   "vec2 slabCell = abs(fract(spot * mat2(0.83, 0.56, -0.56, 0.83) / 0.9) - 0.5);",
   "slab *= 1.0 - 0.5 * smoothstep(0.455, 0.49, max(slabCell.x, slabCell.y)) * nearBy;",
-  "float laid = smoothstep(0.42, 0.60, path.g + (fine - 0.5) * 0.25);",
-  "float tiled = smoothstep(0.42, 0.60, path.r + (fine - 0.5) * 0.25);",
+  // Grass has grown over them in ragged patches, thickest at their edges.
+  "float overgrown = smoothstep(0.50, 0.60, middle * 0.55 + broad * 0.25 + fine * 0.22 + 0.16 * (1.0 - smoothstep(0.5, 0.95, max(path.r, path.g))));",
+  "float laid = smoothstep(0.42, 0.60, path.g + (fine - 0.5) * 0.25) * (1.0 - 0.9 * overgrown);",
+  "float tiled = smoothstep(0.42, 0.60, path.r + (fine - 0.5) * 0.25) * (1.0 - 0.9 * overgrown);",
   "stone = mix(stone, slab, laid * (1.0 - bare * 0.0));",
   "stone = mix(stone, mosaic, tiled);",
   "face = normalize(mix(face, vec3(0.0, 1.0, 0.0), max(laid, tiled) * 0.7));",
@@ -327,16 +335,32 @@ const STILL_COLOUR = [
   "if (isLagoon) {",
   "  float banks = drift(spot / 62.0 + 7.0) * 0.72 + drift(spot / 17.0 + 40.0) * 0.28;",
   "  float shallow = smoothstep(0.44, 0.60, banks);",
-  "  bed = mix(vec3(0.008, 0.125, 0.170), vec3(0.050, 0.420, 0.400), shallow);",
-  "  bed = mix(bed, vec3(0.52, 0.43, 0.27), smoothstep(0.605, 0.655, banks));",
+  "  bed = mix(vec3(0.060, 0.255, 0.262), vec3(0.118, 0.420, 0.352), shallow);",
+  // Banks of dark mud with a thin rim of green and yellow, sand here and there.
+  "  bed = mix(bed, vec3(0.30, 0.34, 0.10), smoothstep(0.590, 0.612, banks));",
+  "  bed = mix(bed, vec3(0.066, 0.068, 0.110), smoothstep(0.612, 0.632, banks));",
+  "  bed = mix(bed, vec3(0.46, 0.40, 0.25), smoothstep(0.690, 0.730, banks) * 0.7);",
   "} else {",
-  "  float mosaicField = texture2D(grainMap, spot / 1.3 + 0.04 * sin(airLook.x + spot.yx * 3.0)).r;",
-  "  bed = mix(vec3(0.010, 0.080, 0.080), vec3(0.050, 0.210, 0.185), mosaicField);",
+  "  bed = plain(groundTint);",
+  "  if (groundMark.w < 0.1) {",
+  // The basins: one sees the bed of tiles.
+  "    float mosaicField = texture2D(grainMap, spot / 1.3 + 0.04 * sin(airLook.x + spot.yx * 3.0)).r;",
+  "    bed *= mix(0.42, 1.0, mosaicField);",
+  "  } else {",
+  // The pools in the valleys: they deepen in soft drifts and end in wet sand.
+  "    float cloud = drift(spot / 5.3 + slow * 0.4) * 0.65 + drift(spot / 1.9 - slow * 0.7) * 0.35;",
+  "    float deep = groundMark.y + (cloud - 0.5) * 0.24;",
+  "    vec3 bank = mix(vec3(0.150, 0.118, 0.066), vec3(0.052, 0.060, 0.034), 1.0 - groundMark.w) * (0.55 + 0.9 * texture2D(grainMap, spot / 2.1).r);",
+  "    bed *= mix(0.62, 1.16, cloud) * mix(1.35, 0.80, smoothstep(0.1, 0.8, deep));",
+  "    bed = mix(bank, bed, smoothstep(0.02, mix(0.34, 0.48, groundMark.w), deep));",
+  "    glow = bed * skyLight * vec3(0.86, 1.0, 1.02) * 0.08 * groundMark.w;",
+  "  }",
   "}",
   "stone = bed;",
   "float wave = drift(spot * 1.6 + slow * 3.0) + drift(spot * 3.7 - slow * 5.0) * 0.5;",
   "face = normalize(vec3(0.0, 1.0, 0.0) + vec3(dFdx(wave), 0.0, dFdy(wave)) * 0.4 * nearBy);",
   "shine = 0.75;",
+  "if (groundMark.w > 0.1) { shine *= smoothstep(0.0, 0.3, groundMark.y) * mix(1.0, 0.45, smoothstep(0.4, 1.0, groundMark.w)); }",
 ].join("\n");
 
 // Falling water: strands that run down, torn at the edges, foam at the foot. Its
@@ -375,6 +399,9 @@ const LIGHTING = [
   "vec3 toEye = normalize(cameraPosition - groundPoint);",
   "stone *= 1.0 - 0.30 * airLook.z;",
   "vec3 seen = stone * (sunLight * facing * lit.x + dome * lit.y) + glow;",
+  // Mist and wet stone throw the light of their mouths round the two caves.
+  "float inCave = smoothstep(27.0, 17.0, distance(groundPoint.xz, vec2(-41.0, 84.0))) * 0.46 + smoothstep(9.0, 6.0, abs(groundPoint.x - 7.5)) * smoothstep(20.0, 26.0, groundPoint.z) * smoothstep(56.0, 46.0, groundPoint.z) * 0.80;",
+  "seen += stone * skyLight * vec3(0.82, 1.0, 1.18) * inCave * smoothstep(16.0, 9.0, groundPoint.y) * (0.75 + 0.25 * abs(face.z + face.y));",
   "if (shine > 0.0) {",
   "  vec3 mirrored = reflect(-toEye, face);",
   "  float edge = pow(1.0 - clamp(dot(face, toEye), 0.0, 1.0), 4.0);",
@@ -392,6 +419,13 @@ const FOG_CODE = [
   "#ifdef USE_FOG",
   "  float air = airAt(groundPoint, cameraPosition);",
   "  gl_FragColor.rgb = mix(gl_FragColor.rgb, airTint(fogColor, groundPoint - cameraPosition, air), min(0.93 + 0.07 * step(groundPoint.y, -30.0), air));",
+  // Whoever stands in the pool cave has its blue mist round him, thick over the
+  // water and paler toward the light that falls in at both ends.
+  "  if (airLook.w > 0.0) {",
+  "    float mist = 1.0 - exp(-max(0.0, distance(groundPoint, cameraPosition) - 3.0) * 0.040 * (1.15 - 0.45 * smoothstep(5.0, 13.0, groundPoint.y)));",
+  "    vec3 mistTint = fogColor * mix(vec3(0.27, 0.42, 0.62), vec3(0.66, 0.78, 0.86), smoothstep(12.0, 24.0, distance(groundPoint.xz, vec2(-41.0, 84.0))) * 0.7 + 0.3 * noise(groundPoint.xz * 0.16 + groundPoint.y * 0.12 + airLook.x * 0.03));",
+  "    gl_FragColor.rgb = mix(gl_FragColor.rgb, mistTint, mist * 0.9 * airLook.w);",
+  "  }",
   "#endif",
 ].join("\n");
 

@@ -11,6 +11,9 @@ import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
 
 // What is mirrored in the marsh is on this layer as well.
 export const MIRROR_LAYER = 3;
+// From this much rain on, the drops break up all that is mirrored. (And the drops cost as
+// much to draw as the mirror picture, so both are never there together for long.)
+const MIRROR_RAIN = 0.2;
 
 /* ------------------------------------------------------------------ */
 /* The sky                                                              */
@@ -134,15 +137,22 @@ export function makeMarsh(THREE, { heightAt, cell, mirrorSize, uniforms }) {
         "  skyColour = givenBack(normalize(mirrored));",
         "  if (mirrorShare > 0.0) {",
         "    vec4 mirrored4 = mirrorMatrix * vec4(vWorld, 1.0);",
-        "    vec2 mirrorPlace = mirrored4.xy / mirrored4.w * 0.5 + 0.5 + normal.xz * vec2(0.10, 0.24);",
+        "    vec2 mirrorPlace = mirrored4.xy / mirrored4.w * 0.5 + 0.5 + normal.xz * vec2(0.09, 0.30);",
         "    vec4 mirrorSeen = texture2D(mirrorMap, mirrorPlace);",
         "    skyColour = mix(skyColour, mirrorSeen.rgb / max(0.02, mirrorSeen.a), mirrorSeen.a * mirrorShare);",
         "  }",
-        // Thin mist lies on it, which makes it milky blue at any angle.
-        "  float milk = smoothstep(0.30, 0.75, drift(vWorld.xz * 0.12 + vec2(forest.x * 0.012, 0.0)));",
-        "  body = vec3(0.011, 0.040, 0.049) * (0.7 + 0.6 * milk) + airColour(-toCamera) * (0.05 + 0.10 * milk);",
-        "  body *= skyLight / 0.7;",
-        "  vec3 colour = mix(body, skyColour, max(fresnel, 0.05));",
+        // It is milky blue at any angle, broad and calm: bluer near the eye, wider and paler
+        // further out, with drawn out streaks where the pale sky lies in it.
+        "  vec2 flow2 = vWorld.xz + vec2(forest.x * 0.05, 0.0);",
+        "  float milk = drift(flow2 * vec2(0.055, 0.10));",
+        "  float wide2 = smoothstep(5.0, 34.0, distanceToCamera + 16.0 * (milk - 0.5));",
+        "  body = mix(waterNear, waterWide, wide2) * (0.80 + 0.40 * milk);",
+        "  float streak = drift((mat2(0.98, 0.17, -0.17, 0.98) * flow2) * vec2(0.026, 0.20) + vec2(13.0, 13.0 + 0.9 * milk));",
+        "  body = mix(body, waterPale, 0.50 * smoothstep(0.48, 0.78, streak) * (0.10 + 0.90 * wide2));",
+        "  body *= 1.0 + 0.8 * flash;",
+        "  body *= 1.0 - 0.12 * clamp(normal.x * 6.0 + normal.z * 4.0, -1.0, 1.0);",
+        // Its bed shows dark through the shallows, and what it mirrors only at a low angle.
+        "  vec3 colour = mix(body, skyColour, 0.30 * max(fresnel, 0.03));",
       ].join("\n"))
       .replace("float fogAmount = fogOver(distanceToCamera);", [
         "float fogAmount = 0.92 * airAt(vWorld, cameraPosition);",
@@ -201,8 +211,8 @@ export function makeMarsh(THREE, { heightAt, cell, mirrorSize, uniforms }) {
     eye.setFromMatrixPosition(camera.matrixWorld);
     const rain = uniforms.forest.value.b;
     // Far from the marsh, behind all the trees, nobody sees what is in it.
-    const near = 1 - smoothStep(14, 26, marshAway(eye.x, eye.z));
-    if (!state.hasMirror || near <= 0 || rain > 0.8 || eye.y < WATER || eye.y > 30 || eye.z > 26 || eye.x > 60) {
+    const near = 1 - smoothStep(12, 22, marshAway(eye.x, eye.z));
+    if (!state.hasMirror || near <= 0 || rain > MIRROR_RAIN || eye.y < WATER || eye.y > 30 || eye.z > 46 || eye.x > 60) {
       own.mirrorShare.value = 0;
       return;
     }
@@ -210,7 +220,7 @@ export function makeMarsh(THREE, { heightAt, cell, mirrorSize, uniforms }) {
       picture = new THREE.WebGLRenderTarget(mirrorSize, Math.round(mirrorSize * 0.6), { type: THREE.HalfFloatType });
       own.mirrorMap.value = picture.texture;
     }
-    own.mirrorShare.value = 0.95 * near * (1 - rain) * (1 - Math.max(0, eye.y - 20) / 10);
+    own.mirrorShare.value = 0.8 * near * (1 - rain / MIRROR_RAIN) * (1 - Math.max(0, eye.y - 20) / 10);
     ahead.set(0, 0, -1).transformDirection(camera.matrixWorld);
     upward.set(0, 1, 0).transformDirection(camera.matrixWorld);
     eye.y = 2 * WATER - eye.y;

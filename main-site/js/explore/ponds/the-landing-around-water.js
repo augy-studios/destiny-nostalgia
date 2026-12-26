@@ -7,8 +7,10 @@
 // mirrors and the drowned paving under it.
 
 import { AIR_GLSL } from "./the-landing-around-look.js";
-import { CAVE, FOUNTAIN, LAGOON, TOWER, WALL, WALL_FALL, WATER, eastCliffAt, heightAt } from "./the-landing-around-plan.js";
+import { FOUNTAIN, GREAT_FALL, LAGOON, OUTLET, POOLS, TOWER, WALL, WALL_FALL, WATER, heightAt } from "./the-landing-around-plan.js";
+import { byFall, edgeFrom } from "./the-landing-around-house.js";
 import { TILES } from "./the-landing-around-paint.js";
+import { SHADE_BOX } from "./the-landing-around-shade.js";
 import { KIND, addCard, addGrid, addTurned, makeFrame, smoothStep } from "./the-landing-around-shapes.js";
 
 // What the pond mirrors is on this layer as well.
@@ -57,6 +59,39 @@ function addFall(heap, top, foot, side, wide, options = {}) {
   }
 }
 
+// The great fall of the round pool: it comes down its stream, bends over the lip
+// and drops clear of the rock (addFallRock in the-landing-around-house.js).
+// `wide` and `aside` say how much of it this sheet is, `ahead` how far it lies
+// before the first one.
+function addGreatFall(heap, wide, aside, ahead, dense) {
+  const { lip, foot } = GREAT_FALL;
+  const rows = [[-8, 0.02], [-5, 0.03], [-2.6, 0.05], [-0.9, 0.12], [0.2, 0.06], [1.1, -0.5], [1.9, -1.7], [2.6, -3.6], [3.2, -6], [3.7, -8.8], [4.1, -11.8], [4.45, -14.8], [4.75, -17.4], [4.95, foot - lip]];
+  const columns = 8;
+  const first = heap.count();
+  let gone = 0;
+  rows.forEach((row, index) => {
+    if (index > 0) {
+      gone += Math.hypot(row[0] - rows[index - 1][0], row[1] - rows[index - 1][1]);
+    }
+    const share = Math.max(0, -row[1] / (lip - foot));
+    const cover = dense * smoothStep(0, 2.4, index);
+    for (let column = 0; column <= columns; column += 1) {
+      const across = column / columns;
+      const middle = 1 - Math.pow(across * 2 - 1, 2);
+      const side = aside + (across - 0.5) * wide * (1 + 0.16 * share);
+      const place = byFall(side, lip + row[1] + 0.04 * ahead, row[0] + (ahead + 0.7 * middle) * Math.min(1, share * 3));
+      heap.corner(place[0], place[1], place[2], { colour: WHITE, kind: (cover * 255) / 16, moss: share }, across, gone, [0, 1, 0]);
+    }
+  });
+  for (let row = 0; row < rows.length - 1; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const here = first + row * (columns + 1) + column;
+      heap.face(here, here + columns + 1, here + 1);
+      heap.face(here + 1, here + columns + 1, here + columns + 2);
+    }
+  }
+}
+
 // Spray that boils at the foot of a fall.
 function addSpray(heap, middle, side, wide, size, random, count) {
   for (let puff = 0; puff < count; puff += 1) {
@@ -67,14 +102,9 @@ function addSpray(heap, middle, side, wide, size, random, count) {
   }
 }
 
-// Where the channel runs out over the rim of the island, which lies askew there:
-// the middle of its edge, and half of 1.414, the share of the way out of it that
-// goes along each axis.
-const OUTLET = { x: 21.2, z: -53.8, share: 0.7071 };
-
-// How far beyond that edge a place is.
+// How far beyond the edge that the channel runs out over a place is.
 function beyondOutlet(pointX, pointZ) {
-  return (pointX - OUTLET.x) * OUTLET.share - (pointZ - OUTLET.z) * OUTLET.share;
+  return (pointX - OUTLET.x) * OUTLET.wayX + (pointZ - OUTLET.z) * OUTLET.wayZ;
 }
 
 // All falls, and the basins some of them fall into. `solid` takes the basins'
@@ -83,10 +113,26 @@ export function addFalls(builder, falls, still) {
   const { random } = builder;
   const solid = builder.solid("terrace");
   const pale = { colour: [178, 180, 168], kind: KIND.concrete, moss: 0.5 };
+  // Still water over the bowl of one of the pools in the valleys: an oval that the
+  // banks cut to its shape. Each corner knows how deep it is there, so that the
+  // water fades into its bank. `milky` is how much chalk is in it, 0 to 1.
+  function addPool(pool, colour, milky) {
+    const rings = builder.count(10, 0.8, 0.6);
+    addGrid(still, builder.count(40, 0.8, 0.6), rings, (across, along) => {
+      const angle = across * Math.PI * 2;
+      const reach = 1.3 * Math.sqrt(along);
+      return [pool.x + Math.sin(angle) * pool.wide * reach, pool.height, pool.z + Math.cos(angle) * pool.deep * reach];
+    }, (across, along) => {
+      const angle = across * Math.PI * 2;
+      const reach = 1.3 * Math.sqrt(along);
+      const deep = pool.height - heightAt(pool.x + Math.sin(angle) * pool.wide * reach, pool.z + Math.cos(angle) * pool.deep * reach);
+      return { colour, kind: 0, moss: Math.max(0, Math.min(1, deep / 1.2)), glow: 0.3 + 0.7 * milky };
+    });
+  }
   // A round of still water with a stone rim.
   function addBasin(pointX, height, pointZ, radius, hasRim) {
     const first = still.count();
-    const look = { colour: WHITE, kind: 0 };
+    const look = { colour: [54, 150, 132], kind: 0 };
     still.corner(pointX, height, pointZ, look, 0, 0, [0, 1, 0]);
     for (let step = 0; step <= 28; step += 1) {
       const angle = (step / 28) * Math.PI * 2;
@@ -103,48 +149,65 @@ export function addFalls(builder, falls, still) {
   // Over the great wall.
   const wall = makeFrame(WALL.x, 0, WALL.z, WALL.turn);
   const alongWall = wall.way(1, 0, 0);
-  const pool = wall.at(WALL_FALL.along, 0, 4.6);
+  const pool = wall.at(WALL_FALL.along, 0, 4.4);
   const poolHeight = heightAt(pool[0], pool[2]) + 0.3;
-  addFall(falls, wall.at(WALL_FALL.along, WALL.top - 0.5, -1), [pool[0], poolHeight, pool[2]], alongWall, WALL_FALL.halfWide * 2, { spread: 1.4, rows: 18 });
-  addFall(falls, wall.at(WALL_FALL.along + 0.3, WALL.top - 0.5, -0.9), [pool[0] + 0.4, poolHeight, pool[2] + 0.6], alongWall, WALL_FALL.halfWide * 1.6, { spread: 1.3, dense: 0.8, rows: 12 });
-  addSpray(falls, [pool[0], poolHeight, pool[2]], alongWall, 4, 1.9, random, 8);
-  addBasin(pool[0], poolHeight, pool[2], 4.6, true);
+  addFall(falls, wall.at(WALL_FALL.along, WALL.top - 0.5, -1), wall.at(WALL_FALL.along, poolHeight, 2.6), alongWall, WALL_FALL.halfWide * 2.2, { spread: 1.08, rows: 18 });
+  addFall(falls, wall.at(WALL_FALL.along + 0.2, WALL.top - 0.5, -0.8), wall.at(WALL_FALL.along + 0.2, poolHeight, 3), alongWall, WALL_FALL.halfWide * 1.8, { spread: 1.05, dense: 0.8, rows: 12 });
+  addSpray(falls, wall.at(WALL_FALL.along, poolHeight, 3), alongWall, 4, 1.7, random, 8);
+  addBasin(pool[0], poolHeight, pool[2], 3.3, true);
 
-  // The fountain.
+  // The fountain: the square pool, the bowl, and four broad sheets.
   const base = heightAt(FOUNTAIN.x, FOUNTAIN.z);
-  addBasin(FOUNTAIN.x, base + 0.46, FOUNTAIN.z, 3.2, false);
-  addBasin(FOUNTAIN.x, base + 1.99, FOUNTAIN.z, 1.72, false);
-  for (let stream = 0; stream < 5; stream += 1) {
-    const angle = 0.5 + stream * 1.257;
+  const square = makeFrame(FOUNTAIN.x, base, FOUNTAIN.z, FOUNTAIN.turn);
+  const reach = FOUNTAIN.half - 0.3;
+  addGrid(still, 1, 1, (across, along) => { return square.at((across - 0.5) * 2 * reach, 0.78, (0.5 - along) * 2 * (reach - 1.46)); }, { colour: [54, 150, 132], kind: 0 });
+  for (const side of [-1, 1]) {
+    addGrid(still, 1, 1, (across, along) => { return square.at((across - 0.5) * 2 * (reach - 1.46 * along), 0.78, side * (reach - 1.46 + 1.46 * along)); }, { colour: [54, 150, 132], kind: 0 });
+  }
+  addBasin(FOUNTAIN.x, base + 3.58, FOUNTAIN.z, 1.95, false);
+  for (let stream = 0; stream < 4; stream += 1) {
+    const angle = FOUNTAIN.turn + 0.4 + stream * 1.571;
     const way = [Math.sin(angle), 0, Math.cos(angle)];
-    addFall(falls, [FOUNTAIN.x + way[0] * 1.75, base + 2.03, FOUNTAIN.z + way[2] * 1.75], [FOUNTAIN.x + way[0] * 2.35, base + 0.46, FOUNTAIN.z + way[2] * 2.35], [way[2], 0, -way[0]], 1.1, { rows: 6, spread: 1, dense: 0.8 });
-    addSpray(falls, [FOUNTAIN.x + way[0] * 2.35, base + 0.4, FOUNTAIN.z + way[2] * 2.35], [way[2], 0, -way[0]], 0.8, 0.4, random, 2);
+    addFall(falls, [FOUNTAIN.x + way[0] * 2.04, base + 3.66, FOUNTAIN.z + way[2] * 2.04], [FOUNTAIN.x + way[0] * 2.7, base + 0.78, FOUNTAIN.z + way[2] * 2.7], [way[2], 0, -way[0]], 2.1, { rows: 9, spread: 1.05, dense: 0.95 });
+    addSpray(falls, [FOUNTAIN.x + way[0] * 2.7, base + 0.74, FOUNTAIN.z + way[2] * 2.7], [way[2], 0, -way[0]], 1.8, 0.5, random, 4);
   }
 
-  // From under the bridge out into the open air.
-  const alongRim = [-OUTLET.share, 0, -OUTLET.share];
-  addFall(falls, [OUTLET.x - 0.2, WATER - 0.02, OUTLET.z + 0.2], [OUTLET.x + 5, LAGOON, OUTLET.z - 5], alongRim, 13, { spread: 1.3, rows: 22 });
-  addSpray(falls, [OUTLET.x + 5, LAGOON, OUTLET.z - 5], alongRim, 17, 7, random, 7);
+  // From under the bridge over a mossy lip and out into the open air.
+  const alongRim = [-OUTLET.wayZ, 0, OUTLET.wayX];
+  addFall(falls, [OUTLET.x - OUTLET.wayX * 0.2, WATER - 0.02, OUTLET.z - OUTLET.wayZ * 0.2], [OUTLET.x + OUTLET.wayX * 6, LAGOON, OUTLET.z + OUTLET.wayZ * 6], alongRim, 8.6, { spread: 1.5, rows: 22 });
+  addSpray(falls, [OUTLET.x + OUTLET.wayX * 6, LAGOON, OUTLET.z + OUTLET.wayZ * 6], alongRim, 13, 7, random, 7);
 
-  // The thin sheet in the low cave, and a thread down the cliff beside it.
-  addFall(falls, [CAVE.x - 0.4, CAVE.tall + 0.4, CAVE.z + 6.4], [CAVE.x - 0.4, WATER, CAVE.z + 5.6], [1, 0, 0], 8, { spread: 1.05, dense: 0.62, rows: 8 });
-  addSpray(falls, [CAVE.x - 0.4, WATER, CAVE.z + 5.6], [1, 0, 0], 7, 0.7, random, 7);
+  // The great fall of the round pool, in two sheets, and a thin one far behind the
+  // copper woman, on the rim beside the wall.
+  const deep = POOLS.fall;
+  const out = [GREAT_FALL.wayX, 0, GREAT_FALL.wayZ];
+  const alongPool = [-out[2], 0, out[0]];
+  addGreatFall(falls, GREAT_FALL.wide, 0, 0, 1);
+  addGreatFall(falls, GREAT_FALL.wide * 0.62, 0.7, 0.55, 0.85);
+  addSpray(falls, byFall(0, deep.height, 5.6), alongPool, GREAT_FALL.wide * 1.25, 2.6, random, 10);
+  addSpray(falls, byFall(0, deep.height + 0.4, 7.2), alongPool, GREAT_FALL.wide * 1.1, 4.2, random, 6);
+  addPool(deep, [40, 82, 88], 0.12);
+  addPool(POOLS.creek, [50, 92, 92], 0);
+  addPool(POOLS.cave, [104, 156, 154], 1);
+  addPool(POOLS.meadow, [66, 106, 98], 0);
+  addPool(POOLS.hollow, [76, 92, 98], 0);
 
-  // Down the cliff across the gorge, on over the shelf's edge, and one that comes
-  // out of the garden's own cliff below the bridge.
-  const cliff = eastCliffAt(8);
-  addFall(falls, [cliff + 0.6, 31, 8], [cliff - 7.4, 5, 8], [0, 0, 1], 5.6, { spread: 1.5, rows: 20 });
-  addSpray(falls, [cliff - 7.4, 5, 8], [0, 0, 1], 8, 3, random, 8);
-  addBasin(cliff - 9.4, 5.3, 8, 5.4, true);
-  addFall(falls, [73.4, 5, 2], [68, LAGOON, 2], [0, 0, 1], 5, { spread: 1.8, rows: 20 });
-  addSpray(falls, [68, LAGOON, 2], [0, 0, 1], 10, 6, random, 6);
-  addFall(falls, [39.6, -7, -9], [44.4, LAGOON, -9], [0, 0, 1], 3.4, { spread: 1.9, rows: 16 });
-  addSpray(falls, [44.4, LAGOON, -9], [0, 0, 1], 7, 5, random, 5);
+  // A small one at the back of the pool cave.
+  const grotto = edgeFrom(POOLS.cave.x - 2, POOLS.cave.z + 2, -0.94, 0.34, 7, true);
+  addFall(falls, [grotto[0] + 2.4, 11.6, grotto[1] - 0.8], [grotto[0] + 4, POOLS.cave.height, grotto[1] - 1.4], [0.34, 0, 0.94], 3.6, { spread: 1.2, rows: 14 });
+  addSpray(falls, [grotto[0] + 4, POOLS.cave.height, grotto[1] - 1.4], [0.34, 0, 0.94], 3, 1.1, random, 5);
+
+  // Thin tall ones in the gorge.
+  for (const [fromX, height, fromZ, wayX, wayZ, wide] of [[4.4, 0.6, 101, 0.96, 0.2, 2.2], [3.4, 6, 112, 0.98, -0.1, 1.5], [38.6, -3, 88, 0.1, 0.98, 1.8], [54, 14, 113, -0.96, -0.2, 2]]) {
+    const side = [-wayZ, 0, wayX];
+    addFall(falls, [fromX, height, fromZ], [fromX + wayX * 4.6, LAGOON, fromZ + wayZ * 4.6], side, wide, { spread: 2.2, rows: 18 });
+    addSpray(falls, [fromX + wayX * 4.6, LAGOON, fromZ + wayZ * 4.6], side, 6, 4.6, random, 4);
+  }
 
   // Off the Tower, thinning out long before it lands.
   const turn = Math.atan2(-16 - TOWER.x, -45 - TOWER.z);
   const tower = makeFrame(TOWER.x, TOWER.rim, TOWER.z, turn);
-  addFall(falls, tower.at(80, 1, 22), tower.at(86, -92, 34), tower.way(1, 0, 0), 9, { spread: 1.9, isFading: true, rows: 18 });
+  addFall(falls, tower.at(-104, -14, 26), tower.at(-110, -106, 40), tower.way(1, 0, 0), 11, { spread: 1.9, isFading: true, rows: 18 });
 
   // The lagoon: rings that grow outward.
   const steps = builder.count(56, 0.75, 0.55);
@@ -164,9 +227,9 @@ export function addFalls(builder, falls, still) {
 // The sheet of water: even squares wherever the land lies low enough.
 function makeSheet(THREE, cell) {
   const left = -24;
-  const far = -66;
-  const columns = Math.ceil(54 / cell);
-  const rows = Math.ceil(108 / cell);
+  const far = -56;
+  const columns = Math.ceil(70 / cell);
+  const rows = Math.ceil(82 / cell);
   const positions = [];
   const indices = [];
   for (let row = 0; row <= rows; row += 1) {
@@ -239,7 +302,7 @@ const HEAD_GLSL = [
 
 // What is seen in the water: the drowned paving, the sand, and the mirror.
 const BODY_GLSL = [
-  "  if (dot(vWorld.xz - vec2(" + OUTLET.x.toFixed(4) + ", " + OUTLET.z.toFixed(4) + "), vec2(0.7071, -0.7071)) > 0.0) { discard; }",
+  "  if (dot(vWorld.xz - vec2(" + OUTLET.x.toFixed(4) + ", " + OUTLET.z.toFixed(4) + "), vec2(" + OUTLET.wayX.toFixed(4) + ", " + OUTLET.wayZ.toFixed(4) + ")) > 0.0) { discard; }",
   "  vec3 wayDown = normalize(vWorld - cameraPosition);",
   "  vec2 bedSpot = vWorld.xz + wayDown.xz / max(0.3, -wayDown.y) * 0.45 + normal.xz * 0.5;",
   "  float sandy = noise(bedSpot * 0.33 + 5.0) * 0.6 + noise(bedSpot * 0.9 + 25.0) * 0.4;",
@@ -250,9 +313,9 @@ const BODY_GLSL = [
   // Turquoise by the end under the cliff and in the channel, duller ahead.
   "  float clearHere = max(smoothstep(-2.0, 7.0, vWorld.z), smoothstep(14.0, 18.0, vWorld.x) * smoothstep(-16.0, -20.0, vWorld.z));",
   "  vec3 bedTone = mix(vec3(0.020, 0.155, 0.150), vec3(0.085, 0.330, 0.270), smoothstep(0.3, 0.72, sandy)) * (0.45 + 1.1 * gritty);",
-  "  bedTone = mix(bedTone, vec3(0.013, 0.105, 0.175), smoothstep(0.5, 0.28, sandy) * 0.8);",
+  "  bedTone = mix(bedTone, vec3(0.012, 0.118, 0.130), smoothstep(0.5, 0.28, sandy) * 0.8);",
   "  bedTone = mix(bedTone, paving * vec3(0.30, 0.62, 0.62), 0.55 * smoothstep(0.42, 0.60, noise(bedSpot * 0.21 + 60.0)) * (1.0 - clearHere * 0.6));",
-  "  vec2 shadePlace = (vWorld.xz - vec2(-98.0, -138.0)) / vec2(236.0, 212.0);",
+  "  vec2 shadePlace = (vWorld.xz - vec2(" + SHADE_BOX.left.toFixed(1) + ", " + SHADE_BOX.far.toFixed(1) + ")) / vec2(" + SHADE_BOX.wide.toFixed(1) + ", " + SHADE_BOX.deep.toFixed(1) + ");",
   "  vec4 shadeHere = texture2D(shadeMap, shadePlace);",
   "  float sunny = smoothstep(-0.3, 0.5, vWorld.y - shadeHere.r) * mix(0.45, 1.0, smoothstep(-1.0, 0.4, vWorld.y - shadeHere.g));",
   "  vec3 bed = bedTone * (1.0 + 0.7 * clearHere) * (sunLight * 0.72 * sunny + skyLight * 0.80);",
@@ -266,7 +329,7 @@ const BODY_GLSL = [
   // Without the mirror the cliff still darkens what the water gives back.
   "    skyColour *= mix(0.30, 1.0, smoothstep(9.0, -4.0, shadeHere.b));",
   "  }",
-  "  vec3 colour = mix(body, skyColour, fresnel);",
+  "  vec3 colour = mix(body * vec3(1.05, 1.04, 0.84), skyColour * vec3(0.98, 1.0, 0.92), fresnel);",
 ].join("\n");
 
 // Makes the pond's water. `mirrorSize` is how wide the picture of what it mirrors

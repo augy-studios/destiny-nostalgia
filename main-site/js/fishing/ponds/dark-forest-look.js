@@ -1,5 +1,5 @@
 // Fishing: how the Dark Forest looks and sounds (see ponds/looks.js).
-// The European Dead Zone under the Shard of the Traveler: a dark blue marsh in a dead
+// The European Dead Zone under the Shard of the Traveler: a strong blue marsh in a dead
 // wood, under a pale daylight sky.
 export const darkForestLook = {
   scene: {
@@ -22,7 +22,7 @@ export const darkForestLook = {
     shoreColour: "#0f3448",
   },
   water: {
-    deep: "#0c2c48", shallow: "#123a58", bottom: "#14242c", bottomAmount: 0.25, foam: "#a8c0d0",
+    deep: "#0c3558", shallow: "#154a70", bottom: "#14242c", bottomAmount: 0.25, foam: "#a8c0d0",
     glint: 0.06, shoreHeight: 24, shoreAmount: 0.6,
     swell: [[0.8, 0.6, 4.4, 0.004], [0.35, 0.95, 2.3, 0.003], [-0.5, 0.85, 1.2, 0.002]],
     chop: 0.011, clarity: 0.35, foamAmount: 0.03, shoreWave: [5.2, 0.008, 0.3, 2.2],

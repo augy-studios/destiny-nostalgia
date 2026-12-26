@@ -63,7 +63,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v191";
+const VERSION = "destinycorridors-v192";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -670,6 +670,8 @@ const PRECACHE = [
   "/js/explore/ponds/boundless-horizon-around-plants.js",
   "/js/explore/ponds/boundless-horizon-around-terrace.js",
   "/js/explore/ponds/boundless-horizon-around.js",
+  "/js/explore/ponds/dark-forest-around-dead.js",
+  "/js/explore/ponds/dark-forest-around-fragment.js",
   "/js/explore/ponds/dark-forest-around-land.js",
   "/js/explore/ponds/dark-forest-around-look.js",
   "/js/explore/ponds/dark-forest-around-paint.js",
@@ -677,6 +679,7 @@ const PRECACHE = [
   "/js/explore/ponds/dark-forest-around-shard.js",
   "/js/explore/ponds/dark-forest-around-small.js",
   "/js/explore/ponds/dark-forest-around-stone.js",
+  "/js/explore/ponds/dark-forest-around-tank.js",
   "/js/explore/ponds/dark-forest-around-things.js",
   "/js/explore/ponds/dark-forest-around-trees.js",
   "/js/explore/ponds/dark-forest-around-water.js",
@@ -692,16 +695,25 @@ const PRECACHE = [
   "/js/explore/ponds/drowned-wishes-around-trees.js",
   "/js/explore/ponds/drowned-wishes-around-water.js",
   "/js/explore/ponds/drowned-wishes-around.js",
+  "/js/explore/ponds/edz-around-air.js",
+  "/js/explore/ponds/edz-around-arcade.js",
   "/js/explore/ponds/edz-around-backs.js",
   "/js/explore/ponds/edz-around-build.js",
+  "/js/explore/ponds/edz-around-crescent.js",
   "/js/explore/ponds/edz-around-dam.js",
   "/js/explore/ponds/edz-around-ground.js",
   "/js/explore/ponds/edz-around-houses.js",
   "/js/explore/ponds/edz-around-look.js",
+  "/js/explore/ponds/edz-around-plan.js",
   "/js/explore/ponds/edz-around-plants.js",
+  "/js/explore/ponds/edz-around-ruin.js",
   "/js/explore/ponds/edz-around-save.js",
   "/js/explore/ponds/edz-around-square.js",
+  "/js/explore/ponds/edz-around-street.js",
   "/js/explore/ponds/edz-around-town.js",
+  "/js/explore/ponds/edz-around-trees.js",
+  "/js/explore/ponds/edz-around-west.js",
+  "/js/explore/ponds/edz-around-wrecks.js",
   "/js/explore/ponds/edz-around.js",
   "/js/explore/ponds/forgotten-shore-around-hill.js",
   "/js/explore/ponds/forgotten-shore-around-hull.js",
@@ -831,6 +843,7 @@ const PRECACHE = [
   "/js/explore/ponds/the-farm-around.js",
   "/js/explore/ponds/the-landing-around-far.js",
   "/js/explore/ponds/the-landing-around-garden.js",
+  "/js/explore/ponds/the-landing-around-house.js",
   "/js/explore/ponds/the-landing-around-land.js",
   "/js/explore/ponds/the-landing-around-look.js",
   "/js/explore/ponds/the-landing-around-paint.js",
@@ -839,6 +852,7 @@ const PRECACHE = [
   "/js/explore/ponds/the-landing-around-shade.js",
   "/js/explore/ponds/the-landing-around-shapes.js",
   "/js/explore/ponds/the-landing-around-sky.js",
+  "/js/explore/ponds/the-landing-around-south.js",
   "/js/explore/ponds/the-landing-around-terrace.js",
   "/js/explore/ponds/the-landing-around-water.js",
   "/js/explore/ponds/the-landing-around.js",

@@ -2,7 +2,7 @@
 
 import { countFor } from "../../fishing/scene-parts.js";
 import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
-import { CLEARING, FIELD, PATH, STREAM, WATER, awayFrom, groundHeight, marshAway, woodShare } from "./dark-forest-around-plan.js";
+import { CLEARING, FIELD, GLADE, PATH, STREAM, WATER, awayFrom, barAway, groundHeight, marshAway, woodShare } from "./dark-forest-around-plan.js";
 
 // Grid lines from one end to the other: `fine` apart inside [from, to], wider
 // and wider outside.
@@ -48,6 +48,8 @@ function markAt(pointX, pointZ, height) {
   let grass = 0.42 + 0.7 * (fractalNoise(pointX * 0.09 + 50, pointZ * 0.09 + 50, 661, 2) - 0.5);
   grass = Math.max(grass, 0.95 * smoothStep(-0.5, 0.6, away) * smoothStep(9, 4, away));
   grass = Math.max(grass, 0.8 * smoothStep(1.2, 0.7, clearing));
+  grass = Math.max(grass, smoothStep(15, 9, Math.hypot((pointX - GLADE.x) * 0.55, pointZ - GLADE.z)));
+  grass *= smoothStep(-0.5, 2.4, barAway(pointX, pointZ));
   const trodden = smoothStep(2.4, 0.7, path + (fractalNoise(pointX * 0.3, pointZ * 0.3, 663, 2) - 0.5) * 2);
   const rock = smoothStep(9, 3, stream) * smoothStep(8, 24, pointZ) * smoothStep(0.4, 1.6, height);
   // Little light comes down between the trees.

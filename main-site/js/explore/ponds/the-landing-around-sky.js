@@ -1,7 +1,7 @@
-// Explore: the sky round the Landing (see the-landing-around.js). On the Tower's
-// side it is clear, dark blue on top and pale at the horizon. Over the cliff at
-// the player's back stands a storm with a bright gap in it. The real sky also has
-// violet light there: it belongs to something else and is left out on purpose.
+// Explore: the sky round the Landing (see the-landing-around.js): pale, nearly
+// white low down and grey-blue on top, with soft swirls of grey cloud high over
+// the cliff at the player's back. What else the real sky may show belongs to
+// something else and is left out on purpose.
 //
 // It is painted by the pond's own dome: only the last part of its shader is new,
 // so the rain, the lightning and the time still come from Fishing's weather.
@@ -56,16 +56,18 @@ function skyCode(THREE) {
     "  float up = direction.y;",
     "  float above = max(up, 0.0);",
     // The clear side.
-    "  vec3 clear = mix(" + shown(THREE, "#b9c8d6") + ", " + shown(THREE, "#8ba6be") + ", smoothstep(0.0, 0.22, above));",
-    "  clear = mix(clear, " + shown(THREE, "#496a8c") + ", smoothstep(0.16, 0.46, above));",
-    "  clear = mix(clear, " + shown(THREE, "#14253f") + ", smoothstep(0.40, 0.86, above));",
+    "  vec3 clear = mix(" + shown(THREE, "#ecf2f2") + ", " + shown(THREE, "#cddbe4") + ", smoothstep(0.03, 0.22, above));",
+    "  clear = mix(clear, " + shown(THREE, "#94b0c2") + ", smoothstep(0.16, 0.48, above));",
+    "  clear = mix(clear, " + shown(THREE, "#54758f") + ", smoothstep(0.44, 0.90, above));",
     "  vec2 plane = direction.xz / (above + 0.16);",
     "  float wisp = fractalNoise(vec2(plane.x * 0.5 + time * 0.004, plane.y * 1.4)) * smoothstep(0.03, 0.16, above) * smoothstep(0.62, 0.2, above);",
     "  clear = mix(clear, " + shown(THREE, "#d2dde6") + ", 0.42 * smoothstep(0.50, 0.78, wisp));",
-    // The storm.
+    // The clouds.
     "  vec2 storm = besides(direction, " + wayCode(stormX, stormZ) + ");",
     "  float side = abs(storm.x);",
     "  float share = 1.0 - smoothstep(0.75, 1.75, side - 0.55 * smoothstep(0.35, 0.95, above));",
+    // Straight overhead all ways round meet: there the place counts, not the way.
+    "  share = mix(share, smoothstep(-0.55, 0.45, dot(direction.xz, " + wayCode(stormX, stormZ) + ")), smoothstep(0.55, 0.86, above));",
     "  share = max(share, overcast * 0.92);",
     "  vec3 colour = clear;",
     "  float cloudy = 0.0;",
@@ -73,29 +75,17 @@ function skyCode(THREE) {
     // Clouds that hang down in round bags, lit from below.
     "    vec2 low = direction.xz / (above + 0.42) * 3.0 + vec2(time * 0.010, -time * 0.006);",
     "    vec2 warp = vec2(broadNoise(low * 0.8 + 3.0), broadNoise(low * 0.8 + 31.0)) * 0.9;",
-    "    vec2 toward = normalize(direction.xz + vec2(0.0001));",
-    "    float bags = bagsAt(low * 1.7 + warp);",
-    "    float bagsBelow = bagsAt(low * 1.7 + warp + toward * 0.26);",
+    "    float bags = bagsAt(low * 1.1 + warp * 1.6);",
     "    float broad = broadNoise(low * 0.55 + 12.0) * 1.33;",
-    "    float light = clamp(0.16 + 0.34 * bags + (bags - bagsBelow) * 0.55 + (broad - 0.5) * 1.3, 0.0, 1.0);",
-    "    vec3 heavy = mix(" + shown(THREE, "#1b2740") + ", " + shown(THREE, "#5d7894") + ", light);",
-    "    heavy = mix(heavy, " + shown(THREE, "#93a7ba") + ", smoothstep(0.62, 1.0, light) * 0.55);",
-    // Lower down smooth blue haze, with towers of cloud.
-    "    vec3 haze = mix(" + shown(THREE, "#8598ae") + ", " + shown(THREE, "#33506e") + ", smoothstep(0.0, 0.30, above));",
-    "    colour = mix(haze, heavy, smoothstep(0.10, 0.42, above + (broad - 0.5) * 0.24));",
-    "    float heap = fractalNoise(vec2(storm.x * 5.0, up * 6.5 - time * 0.004) + warp * 0.5);",
-    "    float fromHeap = (storm.x - 0.12) / 0.26;",
-    "    float heaps = smoothstep(0.42, 0.62, heap + 0.24 * exp(-fromHeap * fromHeap) - 0.10) * smoothstep(0.62, 0.30, above) * smoothstep(0.02, 0.12, above);",
-    "    colour = mix(colour, mix(" + shown(THREE, "#56708c") + ", " + shown(THREE, "#c3cfd8") + ", smoothstep(0.4, 0.8, heap)), heaps * 0.72 * smoothstep(0.75, 0.2, side));",
-    // The bright gap: the sun behind thin cloud.
-    "    vec2 gap = storm - vec2(0.52, 0.27);",
-    "    float glare = exp(-dot(gap * vec2(3.2, 6.0), gap * vec2(3.2, 6.0)));",
-    "    colour = mix(colour, " + shown(THREE, "#cfd9e0") + ", clamp(glare * 1.0, 0.0, 0.86) * (0.82 + 0.3 * bags) * (1.0 - 0.75 * overcast));",
-    // A faint pair of beams.
-    "    for (int beam = 0; beam < 2; beam++) {",
-    "      float off = (storm.x - 0.72 - float(beam) * 0.055) / 0.016;",
-    "      colour += vec3(0.10, 0.17, 0.24) * exp(-off * off) * smoothstep(0.05, 0.3, up) * smoothstep(1.0, 0.6, up);",
-    "    }",
+    "    float light = clamp(0.30 + 0.36 * bags + (broad - 0.5) * 1.1, 0.0, 1.0);",
+    // Grey swirls, soft at their edges, only high up while it is dry.
+    "    vec3 heavy = mix(" + shown(THREE, "#6d8393") + ", " + shown(THREE, "#c6d3da") + ", light);",
+    "    float swirl = smoothstep(0.34, 0.74, above + (broad - 0.5) * 0.5) * (0.35 + 0.5 * smoothstep(0.35, 0.7, fractalNoise(low * 0.9 + warp * 1.4)));",
+    "    colour = mix(clear, heavy, swirl);",
+    // In rain it closes and darkens, down to the hills.
+    "    vec3 wetSky = mix(" + shown(THREE, "#8597a5") + ", " + shown(THREE, "#3f5264") + ", smoothstep(0.02, 0.6, above));",
+    "    wetSky = mix(wetSky, mix(" + shown(THREE, "#33424f") + ", " + shown(THREE, "#8b9ba6") + ", light), smoothstep(0.06, 0.4, above) * 0.8);",
+    "    colour = mix(colour, wetSky, overcast);",
     "    cloudy = 1.0;",
     "    colour = mix(clear, colour, share);",
     "  }",
@@ -107,12 +97,12 @@ function skyCode(THREE) {
     "  gl_FragColor = vec4(colour, 1.0);",
     "  #include <tonemapping_fragment>",
     "  #include <colorspace_fragment>",
-    // The haze at the horizon is deeper blue under the storm, as the air is.
+    // The haze at the horizon is nearly white, as the air is.
     "  float hazeAmount = exp(-above * 13.0);",
     "  if (up < 0.0) {",
     "    hazeAmount = 1.0;",
     "  }",
-    "  vec3 hazeTint = mix(vec3(1.0), vec3(0.60, 0.72, 0.86), 0.8 * smoothstep(-0.1, 0.95, cos(storm.x)));",
+    "  vec3 hazeTint = mix(vec3(1.76, 1.68, 1.50), vec3(0.86, 0.92, 0.98), overcast);",
     "  gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(hazeColour, 1.0)).rgb * hazeTint, hazeAmount);",
     "}",
   ].join("\n");

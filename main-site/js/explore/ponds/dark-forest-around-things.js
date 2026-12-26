@@ -1,6 +1,7 @@
 // Explore: what people left behind in the Dark Forest (see dark-forest-around.js): the
-// pylon on the ridge, the wagon that hangs nose down on the bank, a hut on its side, a
-// shed, crates, poles, and cars that the moss has taken. All old, bent and overgrown.
+// pylon on the ridge, the box wagon that hangs nose down in the wood, a hut on its side, a
+// shed, crates, poles, and cars that the moss has taken. All old, bent and overgrown. The
+// tank wagon is in dark-forest-around-tank.js.
 
 import { CLEARING, PYLON, WAGON } from "./dark-forest-around-plan.js";
 import { addSkin } from "./dark-forest-around-stone.js";
@@ -25,7 +26,7 @@ function makeFrame(place, turn, pitch, roll) {
 }
 
 // A straight or slightly bent bar between two places, `sides` corners round.
-function addBar(basket, frame, from, to, thick, look, sides = 4) {
+export function addBar(basket, frame, from, to, thick, look, sides = 4) {
   const way = [0, 1, 2].map((side) => { return to[side] - from[side]; });
   const long = Math.hypot(way[0], way[1], way[2]);
   let one = [way[1], -way[0], 0];
@@ -126,7 +127,7 @@ function addPylon(basket, heightAt) {
   }
 }
 
-// The wagon: a long box with folds in its walls, on its two sets of wheels.
+// The box wagon: a long box with folds in its walls, on its two sets of wheels.
 function addWagon(basket, heightAt) {
   const ground = heightAt(WAGON.x, WAGON.z);
   const frame = makeFrame([WAGON.x, ground + 1.55, WAGON.z], 2.5, 0.3, 0.13);
@@ -193,14 +194,14 @@ export function addThings(basket, random, heightAt) {
   const solids = addWagon(basket, heightAt);
   addPylon(basket, heightAt);
   // A hut of folded sheet, thrown on its side under the edge of the clearing.
-  const hutX = CLEARING.x + 2.9;
-  const hutZ = CLEARING.z - 7.4;
+  const hutX = CLEARING.x - 5.4;
+  const hutZ = CLEARING.z - 6;
   const hut = makeFrame([hutX, heightAt(hutX, hutZ) + 1.05, hutZ], 0.35, 0.16, 0.5);
   addWornBox(basket, hut, [0, 0, 0], [2.5, 1.2, 1.25], { rows: 20, ribs: 0.045, dents: 0.16, seed: 11, moss: 0.75, paint: RUST_RED, belly: GREY, doors: [8, 9, 10] });
   solids.push([hutX, hutZ, 2.2, heightAt(hutX, hutZ) + 2.2]);
   // The shed at the end of the clearing: posts, a sagging roof and half its walls.
-  const shedX = CLEARING.x + 8.4;
-  const shedZ = CLEARING.z + 9.6;
+  const shedX = CLEARING.x - 3.6;
+  const shedZ = CLEARING.z + 8.4;
   const shed = makeFrame([shedX, heightAt(shedX, shedZ) - 0.2, shedZ], -0.7, 0.03, 0.02);
   const board = { kind: IRON, moss: 0.5, paint: [0.075, 0.082, 0.080] };
   for (const [postX, postZ, tall] of [[-1.7, -1.3, 2.5], [1.7, -1.3, 2.3], [1.7, 1.3, 2.6], [-1.7, 1.3, 2.8], [0, 1.3, 2.7]]) {
@@ -219,7 +220,7 @@ export function addThings(basket, random, heightAt) {
   }
   solids.push([shedX, shedZ, 1.7, heightAt(shedX, shedZ) + 2.8]);
   // Crates, one with its lid off, and the kind of chests the pictures show by the path.
-  for (const [boxX, boxZ, turn, size, seed] of [[CLEARING.x - 1.8, CLEARING.z - 3.9, 0.5, 0.6, 31], [CLEARING.x - 3.1, CLEARING.z + 0.4, 1.5, 0.5, 33], [6.6, 13.1, 0.4, 0.55, 35], [7.7, 14, 1.1, 0.6, 37], [CLEARING.x - 5.4, CLEARING.z - 7.6, 2.1, 0.5, 39]]) {
+  for (const [boxX, boxZ, turn, size, seed] of [[CLEARING.x - 1.8, CLEARING.z - 3.9, 0.5, 0.6, 31], [CLEARING.x - 3.1, CLEARING.z + 0.4, 1.5, 0.5, 33], [CLEARING.x + 3.6, CLEARING.z + 5.4, 0.4, 0.55, 35], [CLEARING.x + 4.7, CLEARING.z + 6.3, 1.1, 0.6, 37], [CLEARING.x - 1.4, CLEARING.z - 7.2, 2.1, 0.5, 39]]) {
     const box = makeFrame([boxX, heightAt(boxX, boxZ) + size * 0.62, boxZ], turn, 0.12, 0.08);
     addWornBox(basket, box, [0, 0, 0], [size * 1.15, size * 0.78, size * 0.8], { rows: 8, ribs: 0.016, dents: 0.1, seed, moss: 0.7, paint: GREY });
     for (const along of [-size * 1.0, size * 1.0]) {
@@ -229,12 +230,12 @@ export function addThings(basket, random, heightAt) {
   }
   // Poles along the path, leaning every which way.
   const steel = { kind: IRON, moss: 0.12, paint: [0.19, 0.225, 0.235], steps: 6, bend: 0.09 };
-  for (const [poleX, poleZ, leanX, leanZ, tall] of [[5.2, 19, 1.5, -0.5, 7.4], [9.4, 21.4, -0.5, 0.4, 8.2], [16.6, 31.4, -1.2, 0.9, 6.6], [CLEARING.x - 1, CLEARING.z - 7.6, 2.4, -0.6, 9], [22.8, 72, 1.5, 0.5, 7]]) {
+  for (const [poleX, poleZ, leanX, leanZ, tall] of [[CLEARING.x + 7.4, CLEARING.z - 6.4, 1.5, -0.5, 7.4], [CLEARING.x - 8, CLEARING.z + 1, -0.5, 0.4, 8.2], [CLEARING.x - 1, CLEARING.z - 7.6, 2.4, -0.6, 9], [8.6, 75, 1.5, 0.5, 7]]) {
     const stand = makeFrame([poleX, heightAt(poleX, poleZ) - 0.4, poleZ], 0, 0, 0);
     addBar(basket, stand, [0, 0, 0], [leanX, tall, leanZ], 0.075, steel, 7);
   }
   // The cars, in a loose row beside the path.
-  for (const [carX, carZ, turn, tip, seed, paint] of [[9.6, 17.6, 0.9, 0.05, 41, RUST_RED], [5.4, 23.4, 1.9, -0.08, 43, GREY], [13.4, 66, 1.3, 0.1, 45, [0.045, 0.075, 0.080]], [25.4, 80, 0.3, -0.06, 47, RUST_RED]]) {
+  for (const [carX, carZ, turn, tip, seed, paint] of [[7.6, 63.4, 0.9, 0.05, 41, RUST_RED], [5.4, 69.6, 1.9, -0.08, 43, GREY], [8.2, 82.4, 1.3, 0.1, 45, [0.045, 0.075, 0.080]], [22.4, 84.6, 0.3, -0.06, 47, RUST_RED]]) {
     addCar(basket, [carX, heightAt(carX, carZ) + 0.12, carZ], turn, tip, seed, paint);
     solids.push([carX, carZ, 1.5, heightAt(carX, carZ) + 1.25]);
   }

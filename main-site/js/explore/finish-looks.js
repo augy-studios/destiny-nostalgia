@@ -36,8 +36,8 @@ export const FINISH_LOOKS = {
   // An overcast day with warm grass and dark firs.
   edz: {
     glowStrength: 1, glowFrom: 0.8, shaftStrength: 0.14, shaftColour: "#ffe9c4", shaftFrom: 0.5, shaftTo: 1,
-    warmth: [1.04, 1, 0.95], shadowTint: [0, 0.002, 0.004], saturation: 1.18, contrast: 1.12, vignette: 0.3,
-    darkTone: [0.95, 1, 1.02], lightTone: [1.03, 1.01, 0.96], depth: 0.18,
+    warmth: [1.04, 1, 0.95], shadowTint: [0, 0.002, 0.004], saturation: 1.1, contrast: 1.04, vignette: 0.22,
+    darkTone: [0.98, 1, 1.03], lightTone: [1.03, 1, 0.98], depth: 0.18,
   },
   // Sickly green light through cloud, and brown shadows.
   "throne-world": {
@@ -110,7 +110,7 @@ export const FINISH_LOOKS = {
   // A garden in soft sun with deep blue shade, the storm dark over its shoulder.
   "the-landing": {
     glowStrength: 0.42, glowFrom: 0.93, sun: [-0.5003, 0.7205, 0.4803], shaftStrength: 0.06, shaftColour: "#fff0dc", shaftFrom: 0.74, shaftTo: 1.05,
-    shadowTint: [0.001, 0.003, 0.008], saturation: 0.92, contrast: 1.09, vignette: 0.4, sharpness: 0.4,
+    shadowTint: [0.001, 0.003, 0.008], saturation: 0.94, contrast: 1.15, vignette: 0.4, sharpness: 0.4,
     darkTone: [0.95, 0.99, 1.07], lightTone: [1.02, 1, 0.97], depth: 0.16,
   },
   // Teal air over olive mist; the light comes through torn cloud in the west.

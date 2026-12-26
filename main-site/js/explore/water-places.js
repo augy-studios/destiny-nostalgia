@@ -69,18 +69,19 @@ const FALLS = {
     { foot: [-29.5, -24, -29], to: [-29.5, -24, -15.5], top: -0.2, strength: 0.6 },
   ],
   "the-landing": [
-    // Over the great wall into the round pool, and the fountain before it.
-    { foot: [-20.5, 2.9, -85.9], top: 16.9, strength: 0.55 },
-    { foot: [-12, 2.3, -65], top: 3.9, strength: 0.14 },
-    // The thin sheet in the low cave.
-    { foot: [3.6, -0.2, 30.1], to: [9.6, -0.2, 30.1], top: 4, strength: 0.2 },
-    // From under the bridge over the rim, down to the lagoon.
-    { foot: [20.2, -42, -64.8], to: [32.2, -42, -52.8], top: -0.2, strength: 0.8 },
-    // Down the cliff across the gorge, and on over the shelf.
-    { foot: [91.6, 5.3, 8], top: 31, strength: 0.7 },
-    { foot: [68, -42, 2], top: 5, strength: 0.55 },
-    // Out of the garden's own cliff.
-    { foot: [44.4, -42, -9], top: -7, strength: 0.4 },
+    // Over the great wall into the round basin, and the sheets of the fountain.
+    { foot: [-17.9, 2, -79.2], top: 19.5, strength: 0.55 },
+    { foot: [-16, 2.4, -66], top: 5.3, strength: 0.2 },
+    // From under the arches over the rim, down to the lagoon.
+    { foot: [47, -42, -51], to: [47, -42, -42], top: -0.2, strength: 0.7 },
+    // The great one into the round pool behind the house.
+    { foot: [-83.2, 2.1, -35.1], to: [-87.6, 2.1, -27.6], top: 21.5, strength: 0.8 },
+    // The small one at the back of the pool cave.
+    { foot: [-52, 3.1, 86], top: 11.6, strength: 0.3 },
+    // The thin ones in the gorge round the platform.
+    { foot: [9, -42, 102], top: 0.6, strength: 0.4 },
+    { foot: [39, -42, 92.6], top: -3, strength: 0.35 },
+    { foot: [49.6, -42, 112], top: 14, strength: 0.35 },
   ],
 };
 
@@ -90,6 +91,11 @@ const POOLS = {
     // The green water under the dam, and the lake it holds back.
     { x: 164, z: 12, radiusX: 31, radiusZ: 47, height: 4.6 },
     { x: 243, z: -4, radiusX: 38, radiusZ: 58, height: 28.5 },
+    // The stream in the west, in three stretches, and the lake it runs into.
+    { x: -109, z: 97, radiusX: 6, radiusZ: 9, height: -0.1 },
+    { x: -115, z: 110, radiusX: 5, radiusZ: 9, height: -0.1 },
+    { x: -122, z: 126, radiusX: 6, radiusZ: 11, height: -0.1 },
+    { x: -138, z: 174, radiusX: 45, radiusZ: 33, height: -0.1 },
   ],
   "sunken-lair": [
     // The dark pool on the mossy shelf.
@@ -104,9 +110,16 @@ const POOLS = {
     { x: -68, z: -40, radiusX: 12.4, radiusZ: 12.4, height: 1.2 },
   ],
   "the-landing": [
-    // The round pool under the great fall, and the one under the cliff.
-    { x: -20.5, z: -85.9, radiusX: 4.4, radiusZ: 4.4, height: 2.9 },
-    { x: 89.6, z: 8, radiusX: 5.2, radiusZ: 5.2, height: 5.3 },
+    // The basin under the wall's fall and the square pool of the fountain.
+    { x: -17.3, z: -77.7, radiusX: 3.2, radiusZ: 3.2, height: 2 },
+    { x: -16, z: -66, radiusX: 6, radiusZ: 6, height: 2.4 },
+    // Along the ring: the round pool, the creek, the pool cave, and two shallow
+    // ones on the meadow and in the hollow.
+    { x: -78, z: -27, radiusX: 15, radiusZ: 13, height: 2.1 },
+    { x: -58.6, z: -44.8, radiusX: 4.6, radiusZ: 2.2, height: 2.5 },
+    { x: -42.6, z: 84, radiusX: 10, radiusZ: 9, height: 3.1 },
+    { x: 26, z: 75, radiusX: 4.4, radiusZ: 5.6, height: 2.9 },
+    { x: 25.6, z: 137.6, radiusX: 4.2, radiusZ: 3.8, height: 3.3 },
   ],
 };
 

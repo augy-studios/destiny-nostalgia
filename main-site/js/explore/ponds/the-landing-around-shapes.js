@@ -297,7 +297,9 @@ export function curve(points, steps) {
 export function addBoulder(heap, place, size, detail, seed, look, turn = 0, blocky = 0.3) {
   const frame = makeFrame(place[0], place[1], place[2], turn);
   const least = Math.min(size[0], size[1], size[2]);
-  addGrid(heap, detail * 2, detail, (across, along) => {
+  // Coarser where the whole heap is: at medium and low.
+  const rings = Math.min(detail, Math.max(5, Math.round(detail * (0.6 + 0.4 * heap.detail))));
+  addGrid(heap, rings * 2, rings, (across, along) => {
     const angle = across * Math.PI * 2;
     const tilt = (along - 0.5) * Math.PI;
     const wayX = Math.cos(tilt) * Math.sin(angle);

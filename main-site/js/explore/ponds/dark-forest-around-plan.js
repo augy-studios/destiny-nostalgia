@@ -1,10 +1,10 @@
 // Explore: the lie of the land in the Dark Forest (see dark-forest-around.js).
 //
-// The front half follows the pictures of the real place: the marsh with the white
-// fragment on its islet, a tongue of dead wood behind it, a misty valley to the left
-// of that, and a steep black slope on the right. Nobody ever took a picture the other
-// way, so the rest is the same forest going on, with a stream, a clearing and an old
-// path in it, which are real looks at places of our own.
+// It follows a walk through the real place: the wide blue marsh with the white shard at
+// the end of a muddy bar, a tongue of dead wood behind it, a misty valley to the left of
+// that, a black slope on the right, and behind one a backwater, a bank, two great trees
+// with a log between them, a railway tank wagon and a green glade. The stream, the
+// clearing and the old path were never on that walk: they are quiet places of our own.
 //
 // In metres. Ahead is -z, left is -x.
 
@@ -15,29 +15,54 @@ export const WATER = -0.2;
 export const FIELD = { left: -138, right: 138, far: -206, near: 128 };
 const EDGE = { halfWide: 118, halfDeep: 151, middleZ: -39, wide: 26 };
 // Where the white fragment stands, and how tall it is.
-export const FRAGMENT = { x: 3.4, z: -30, tall: 8.8 };
+export const FRAGMENT = { x: 3.4, z: -30, tall: 13 };
+// The way its broad smooth face looks, over the bar: x and z.
+export const FRAGMENT_FACE = [0.399, 0.917];
+// The dry muddy bar that runs from the shard's foot out into the marsh, and half its width.
+export const BAR = { line: [[4.4, -28], [9, -18.5], [13.6, -10], [16.6, -3.6]], half: 6.2 };
+// The railway tank wagon: where its axis starts and ends, how thick it is, and the ground.
+export const TANK = { from: [32.1, 65.6], to: [18.8, 72.6], radius: 1.55, ground: 2.9 };
+// The green glade east of the way to the tank wagon, and how high it lies.
+export const GLADE = { x: 52, z: 50, ground: 3.9 };
+// The open way from the tank wagon down to the water, between the two great trees.
+const OUTLOOK = [[31.5, 77], [30.4, 56], [27.5, 40], [25, 30]];
+// The two great trees at the top of the bank, with a log between them.
+export const FORKED = { x: 21.8, z: 48.3 };
+export const SWEPT = { x: 38.5, z: 47.3 };
+// The low ridge with bare leaning poles behind the tank wagon.
+export const POLES = { x: 19, z: 97 };
 // The way to the Shard: the light comes from there.
 export const SHARD_WAY = [0.16, 0.42, -0.893];
 
 // The water: ellipses [x, z, half width, half depth, turn].
 const POOLS = [
-  [-2, -23, 27, 19, 0], [-40, -30, 26, 21, 0.2], [-15, -62, 11, 28, 0.16], [-24, -104, 13, 30, 0.22], [22, -20, 12, 10, 0],
+  [-2, -14, 30, 27, 0], [-40, -30, 26, 21, 0.2], [-15, -62, 11, 28, 0.16], [-24, -104, 13, 30, 0.22], [22, -20, 12, 12, 0],
+  // The wide water right of the bar, and the backwater one's way leads along.
+  [22.6, 16, 10.6, 19.5, 0.04], [6.4, 17, 4.6, 9, -0.3], [11.4, 26, 5, 7.6, -0.25],
 ];
 // Low ground that stands out of it: [x, z, half width, half depth, height, turn].
 const ISLETS = [
-  [3.6, -29.6, 6.6, 3.9, 0.42, 0.05], [-7.5, -25, 3.6, 1.8, 0.12, 0.2], [12.5, -26, 3.4, 1.5, 0.1, -0.2], [-1, -21.5, 4.2, 1.1, 0.06, 0.05],
-  [-20.5, -30, 6, 4.6, 0.55, 0.1], [-38, -22, 5, 3, 0.35, 0.3], [-46, -39, 6.4, 3.4, 0.4, -0.2], [-17, -58, 4, 3, 0.3, 0],
+  // Under the shard, the horned stump, the fallen tree and the bare shrub.
+  [3.2, -29.4, 7.6, 5.4, 0.42, -0.3], [-5.6, -19.4, 5.4, 2, 0.12, 0.5], [-9.4, -15, 5, 1.7, 0.08, -0.05], [-0.6, -22, 3.4, 1.5, 0.12, 0.1],
+  // Under the bent dead tree, and grass from there to the bar.
+  [5.4, -2.6, 2.6, 1.2, 0.06, 0.1], [9.4, -4.4, 4.4, 1.3, 0.1, 0.1],
+  // The heap of roots right of the bar, and the mossy old foot on the shore.
+  [21, -24, 3, 2.2, 0.16, 0], [35.5, -25.6, 5, 4.4, 0.6, 0.3],
+  // Low shoals between the backwater and the wide water.
+  [14.4, 15.4, 1.5, 6.4, 0.1, -0.1], [15.4, 27, 1.7, 4.6, 0.14, -0.2], [20.4, 22.6, 3.6, 1.1, -0.02, 0.3], [27, 9.6, 3.2, 1, -0.04, -0.3],
+  // Under the giant, and in the valley.
+  [-40, -32, 6, 5, 0.45, 0.2], [-24, -33.6, 4.4, 2.4, 0.2, 0.1], [-49, -41, 6.4, 3.4, 0.4, -0.2], [-17, -58, 4, 3, 0.3, 0],
 ];
 // The stream behind on the left, from its step down into the marsh.
 export const STREAM = [[-30, 82], [-27, 70], [-31, 58], [-27, 46], [-31, 33], [-28, 20], [-33, 7], [-36, -6], [-37, -16]];
 // Where its two steps are, and how high the water stands above each.
 export const STEPS = [{ x: -27.4, z: 60, top: 1.15, foot: WATER }, { x: -29, z: 71.5, top: 2.5, foot: 1.15 }];
-// The old path, from the bank back to the clearing and on.
-export const PATH = [[1, 6], [4, 18], [12, 30], [19, 42], [21, 58], [14, 74], [18, 92]];
-export const CLEARING = { x: 20, z: 47, wide: 15, deep: 12 };
-// The pylon on the ridge, and the wagon on the bank under it.
+// The old path, from the backwater past the clearing and on.
+export const PATH = [[13, 35], [17, 43.5], [20.6, 55], [13.6, 67], [11.4, 77], [15, 92]];
+export const CLEARING = { x: 7.6, z: 49, wide: 10.4, deep: 9.4 };
+// The pylon on the ridge, and the box wagon in the wood under it.
 export const PYLON = { x: 66, z: -64 };
-export const WAGON = { x: 38, z: -30 };
+export const WAGON = { x: 59, z: -46 };
 
 // How far a place is from a line of points.
 export function awayFrom(line, pointX, pointZ) {
@@ -74,16 +99,12 @@ export function marshAway(pointX, pointZ) {
     }
   }
   const ragged = (fractalNoise(pointX * 0.11 + 40, pointZ * 0.11 + 40, 611, 3) - 0.5) * 9;
-  // It stays away from where one starts, and from the islet's front.
-  return Math.max(nearest + ragged * smoothStep(1, 12, Math.hypot(pointX, pointZ + 9)), startBank(pointX, pointZ));
+  return nearest + ragged * smoothStep(-3, 10, Math.hypot(pointX + 2, pointZ - 4));
 }
 
-// The bank one starts on: it reaches out into the marsh, and water begins at its end.
-function startBank(pointX, pointZ) {
-  if (Math.abs(pointX) > 24) {
-    return -99;
-  }
-  return pointZ + 15.2 + 1.6 * smoothStep(2, -6, pointX) - 0.026 * pointX * pointX + (fractalNoise(pointX * 0.3 + 9, pointZ * 0.3, 613, 2) - 0.5) * 1.6;
+// How far a place lies outside the muddy bar, below 0 on it. Its edge is ragged.
+export function barAway(pointX, pointZ) {
+  return awayFrom(BAR.line, pointX, pointZ) - BAR.half + (fractalNoise(pointX * 0.23 + 60, pointZ * 0.23, 645, 3) - 0.5) * 4.6;
 }
 
 // 1 where the stream's bed is, 0 from its banks on.
@@ -119,19 +140,32 @@ function woodHeight(pointX, pointZ) {
   return height;
 }
 
+// Pulls a height toward `level` where `away` is below `near`, and not at all from `far` on.
+function levelled(height, level, away, near, far) {
+  return height + (level - height) * (1 - smoothStep(near, far, away));
+}
+
 // The height of the ground at a place.
 export function groundHeight(pointX, pointZ) {
   let height = woodHeight(pointX, pointZ);
-  // The bank one starts on, and the path and the clearing behind it, are flat.
-  const start = 1 - smoothStep(9, 19, Math.hypot(pointX * 0.8, pointZ + 4));
-  height += (0.42 + (fractalNoise(pointX * 0.3, pointZ * 0.3, 621, 2) - 0.5) * 0.5 - height) * start;
+  // The path and the clearing are flat.
   const path = awayFrom(PATH, pointX, pointZ);
   const level = 0.7 + 0.035 * Math.max(0, pointZ) + (fractalNoise(pointX * 0.07, pointZ * 0.07, 623, 2) - 0.5) * 1.1;
   height += (level - height) * (1 - smoothStep(1.6, 8, path)) * 0.9;
   const clearing = Math.hypot((pointX - CLEARING.x) / CLEARING.wide, (pointZ - CLEARING.z) / CLEARING.deep);
   height += (level - 0.35 - height) * (1 - smoothStep(0.6, 1.15, clearing)) * 0.85;
-  // A shelf on the slope for the wagon, and the pylon's feet.
-  height += (3.4 + (pointX - WAGON.x) * 0.2 - height) * (1 - smoothStep(4, 11, Math.hypot(pointX - WAGON.x, pointZ - WAGON.z))) * 0.8;
+  // A shelf on the slope for the box wagon.
+  const wagon = Math.hypot(pointX - WAGON.x, pointZ - WAGON.z);
+  if (wagon < 11) {
+    height += (woodHeight(WAGON.x, WAGON.z) + (pointX - WAGON.x) * 0.2 - height) * (1 - smoothStep(4, 11, wagon)) * 0.8;
+  }
+  // The way down between the great trees, the tank wagon's bed and the green glade.
+  const small = (fractalNoise(pointX * 0.21 + 14, pointZ * 0.21, 625, 3) - 0.5) * 0.9;
+  height = levelled(height, 0.5 + 0.055 * Math.max(0, pointZ - 24) + small, awayFrom(OUTLOOK, pointX, pointZ), 4, 13);
+  height = levelled(height, TANK.ground + small * 0.4, awayFrom([TANK.from, TANK.to], pointX, pointZ), 3.4, 9);
+  height = levelled(height, GLADE.ground + small + 0.03 * (pointX - GLADE.x), Math.hypot((pointX - GLADE.x) * 0.55, pointZ - GLADE.z), 7, 13);
+  // A low ridge behind it all, on which the bare poles lean.
+  height += 1.7 * smoothStep(8, 1, Math.abs(pointZ - POLES.z - 0.1 * (pointX - POLES.x))) * smoothStep(26, 12, Math.abs(pointX - POLES.x));
   // The stream runs between walls of rock, which are highest in the middle.
   const stream = awayFrom(STREAM, pointX, pointZ);
   const walls = smoothStep(12, 30, pointZ) * smoothStep(92, 74, pointZ);
@@ -150,6 +184,13 @@ export function groundHeight(pointX, pointZ) {
     const top = islet[4] + (fractalNoise(pointX * 0.6 + 9, pointZ * 0.6 + 9, 643, 2) - 0.5) * 0.36;
     height = Math.max(height, WATER - 0.95 + (top - WATER + 0.95) * smoothStep(1.9, -1.4, inside));
   }
+  // The bar: wet mud with ripples in it, and one smooth hump at its near end.
+  const bar = barAway(pointX, pointZ);
+  if (bar < 4) {
+    const mud = 0.36 + (fractalNoise(pointX * 0.5 + 9, pointZ * 0.5 + 9, 649, 3) - 0.5) * 0.44;
+    height = Math.max(height, WATER - 0.95 + (mud + 0.95) * smoothStep(3.2, -1.6, bar));
+    height += 0.62 * smoothStep(2.7, 0.3, Math.hypot(pointX - 15, (pointZ + 4) * 1.5));
+  }
   return height + (sunkEdge(pointX, pointZ) - 1) * (height + 3);
 }
 
@@ -163,13 +204,17 @@ function sunkEdge(pointX, pointZ) {
 }
 
 // How thick the wood stands at a place, 0 to 1: nothing in the water, on the path, in
-// the clearing and before the places one is brought to.
+// the clearing, round the tank wagon and before the places one is brought to.
 export function woodShare(pointX, pointZ) {
   let share = smoothStep(0.2, 3.2, marshAway(pointX, pointZ));
   share *= smoothStep(2.2, 4.6, awayFrom(PATH, pointX, pointZ));
   share *= smoothStep(3, 5.4, awayFrom(STREAM, pointX, pointZ) + 9 * smoothStep(10, -10, pointZ) * smoothStep(-20, -30, pointX));
   share *= smoothStep(0.72, 1.02, Math.hypot((pointX - CLEARING.x) / CLEARING.wide, (pointZ - CLEARING.z) / CLEARING.deep));
-  share *= smoothStep(8, 11.5, Math.hypot(pointX * 0.62, pointZ + 6));
+  share *= smoothStep(6, 10, awayFrom(OUTLOOK, pointX, pointZ));
+  share *= smoothStep(4.6, 6.8, awayFrom([TANK.from, TANK.to], pointX, pointZ));
+  share *= smoothStep(8, 12, Math.hypot((pointX - GLADE.x) * 0.62, pointZ - GLADE.z));
+  share *= smoothStep(9, 13, Math.hypot((pointX - POLES.x) * 0.7, pointZ - POLES.z + 5));
+  share *= smoothStep(1.6, 4, Math.min(Math.hypot(pointX - FORKED.x, pointZ - FORKED.z), Math.hypot(pointX - SWEPT.x, pointZ - SWEPT.z) - 2));
   share *= smoothStep(5, 8, Math.hypot(pointX - WAGON.x, pointZ - WAGON.z));
   share *= smoothStep(3, 6, Math.hypot(pointX - PYLON.x, pointZ - PYLON.z));
   share *= sunkEdge(pointX, pointZ);

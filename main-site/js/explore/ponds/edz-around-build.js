@@ -4,7 +4,7 @@
 //
 // A "look" says what a piece is made of: { surface (a number of SURFACE in
 // edz-around-look.js), tile (metres one picture covers), colour ([red, green,
-// blue], 1 is the picture as it is) }.
+// blue], 1 is the picture as it is), moss (of rock only, see there) }.
 //
 // Pieces are placed in a frame of their own (moveTo): x to the right, y up and
 // z toward whoever looks at the front.
@@ -57,7 +57,12 @@ export function makeBuilder(isCoarse = false) {
       frame.z - place[0] * frame.sine + place[2] * frame.cosine,
     );
     normals.push(facing[0] * frame.cosine + facing[2] * frame.sine, facing[1], facing[2] * frame.cosine - facing[0] * frame.sine);
-    surfaces.push(across, up, look.surface);
+    if (look.moss === undefined) {
+      surfaces.push(across, up, look.surface);
+    } else {
+      // Rock is laid on by its place, so its first number is free for this.
+      surfaces.push(look.moss, up, look.surface);
+    }
     let tint = shade;
     if (!Array.isArray(shade)) {
       tint = [shade, shade, shade];
@@ -242,10 +247,19 @@ export function makeBuilder(isCoarse = false) {
         }
       }
       const across = columns + 1;
+      // Where a sheet closes on itself, the light goes round without a seam.
+      const isRing = Math.hypot(...minus(places[0], places[columns])) < 0.0001;
       for (let row = 0; row <= rows; row += 1) {
         for (let column = 0; column <= columns; column += 1) {
-          const left = places[row * across + Math.max(0, column - 1)];
-          const right = places[row * across + Math.min(columns, column + 1)];
+          let before = Math.max(0, column - 1);
+          let after = Math.min(columns, column + 1);
+          if (isRing && column === 0) {
+            before = columns - 1;
+          } else if (isRing && column === columns) {
+            after = 1;
+          }
+          const left = places[row * across + before];
+          const right = places[row * across + after];
           const low = places[Math.max(0, row - 1) * across + column];
           const high = places[Math.min(rows, row + 1) * across + column];
           facings.push(squareTo(minus(right, left), minus(high, low)));

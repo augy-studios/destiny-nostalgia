@@ -6,7 +6,7 @@
 
 import { countFor } from "../../fishing/scene-parts.js";
 import { LEAVES } from "./the-landing-around-paint.js";
-import { LAGOON, TOWER, WALL, heightAt, onWall } from "./the-landing-around-plan.js";
+import { TOWER, WALL, heightAt, lumpAt, onWall } from "./the-landing-around-plan.js";
 import { addSail } from "./the-landing-around-garden.js";
 import { addBlossom, addBush, addCurtain, addPine, addStump, addTrunk } from "./the-landing-around-plants.js";
 import { KIND, addBlock, addBoulder, addGrid, addStem, addTurned, fractalNoise, makeFrame, makeHeap, smoothStep } from "./the-landing-around-shapes.js";
@@ -22,10 +22,18 @@ const TOWER_TURN = Math.atan2(-16 - TOWER.x, -45 - TOWER.z);
 /* The Tower                                                            */
 /* ------------------------------------------------------------------ */
 
+// The axes of a thing that is built `scale` times as large as its numbers say.
+function makeWideFrame(frame, scale) {
+  return {
+    at(across, up, out) { return frame.at(across * scale, up * scale, out * scale); },
+    way(across, up, out) { return frame.way(across, up, out); },
+    inner(across, up, out, moreTurn = 0) { return makeWideFrame(frame.inner(across * scale, up * scale, out * scale, moreTurn), scale); },
+  };
+}
+
 // The bowl of the Tower: a broken round of floors over a root-wrapped rock.
 function addBowl(builder, frame) {
   const heap = builder.solid("tower");
-  const { radius } = TOWER;
   const rows = [[0, -74], [10, -70], [22, -58], [36, -42], [47, -29], [55, -19], [59, -13], [61, -11], [60, -8], [62, -7.4], [62, -4.4], [59, -4], [59.6, -0.8], [62.6, -0.4], [62.6, 0.8], [56, 1.2], [30, 2.4], [0, 3]];
   addGrid(heap, builder.count(72, 0.8, 0.55), rows.length - 1, (across, along) => {
     const row = Math.round(along * (rows.length - 1));
@@ -70,7 +78,6 @@ function addBowl(builder, frame) {
     const long = 16 + ((root * 7) % 20);
     addStem(heap, [[from[0], from[1] + 8, from[2], 2.2], [from[0] + Math.sin(root) * 5, from[1] - long * 0.4, from[2] + Math.cos(root) * 5, 1.2], [from[0] + Math.sin(root * 2) * 9, from[1] - long, from[2] + Math.cos(root * 2) * 9, 0.25]], 6, { colour: [106, 84, 66], kind: KIND.bark, moss: 0.4 }, 0.5);
   }
-  return radius;
 }
 
 // The Tower itself, seen from below: the bowl, four great posts with struts, two
@@ -78,12 +85,12 @@ function addBowl(builder, frame) {
 export function addTower(builder) {
   const heap = builder.solid("tower");
   const { random } = builder;
-  const frame = makeFrame(TOWER.x, TOWER.rim, TOWER.z, TOWER_TURN);
+  const frame = makeWideFrame(makeFrame(TOWER.x, TOWER.rim, TOWER.z, TOWER_TURN), TOWER.radius / 62);
   addBowl(builder, frame);
   // The posts at the rim that the struts hang on.
   const wall = makeFrame(WALL.x, 0, WALL.z, WALL.turn);
-  const feet = [[-33, 8, -28], [-27, 8, -34], [9, 10, -31], [22, 10, -36]];
-  [[-0.72, 12], [-0.52, 11], [0.42, 15], [0.62, 16]].forEach(([angle, tall], number) => {
+  const feet = [[-66, 2, -46], [-58, 2, -52], [46, -6, -50], [56, -8, -56]];
+  [[-0.98, 12], [-0.76, 11], [0.78, 13], [0.98, 14]].forEach(([angle, tall], number) => {
     const post = frame.inner(Math.sin(angle) * 60, 0, Math.cos(angle) * 60, angle);
     addBlock(heap, post, [-2.6, -26, -2.4], [2.6, tall - 3, 2.6], WALL_LOOK, { rough: 0.3, chip: 0.4, cell: 6 });
     addBlock(heap, post, [-3.4, tall - 3.6, -3], [3.4, tall, 3.4], { ...WALL_LOOK, colour: [172, 172, 164] }, { rough: 0.3, chip: 0.4, cell: 4 });
@@ -92,7 +99,7 @@ export function addTower(builder) {
     const [across, height, out] = feet[number];
     const foot = wall.at(across, height, out);
     for (const side of [-0.55, 0.55]) {
-      addStem(heap, [[top[0] + side, top[1], top[2], 0.75], [foot[0] + side, foot[1], foot[2], 0.75]], 6, STEEL, 0.05);
+      addStem(heap, [[top[0] + side, top[1], top[2], 0.9], [foot[0] + side, foot[1], foot[2], 0.9]], 6, STEEL, 0.05);
     }
     // Orange flags on them.
     const mast = post.at(1, tall + 2, 0);
@@ -116,12 +123,12 @@ export function addTower(builder) {
     addBush(builder, "tower", [foot[0], foot[1] + tall * 0.96, foot[2]], 4.2, LEAVES.clump, { cards: 10 });
   }
   const crown = frame.at(27, 61, -4);
-  addBlossom(builder, "tower", [crown[0], crown[1], crown[2]], { tall: 12, tone: "pink", wide: 4.6, cards: 30 });
+  addBlossom(builder, "tower", [crown[0], crown[1], crown[2]], { tall: 12, tone: "orange", wide: 4.6, cards: 26, tint: [0.62, 0.66, 0.66] });
   // The round tank at the left, with its pink-lit ring.
   const tank = frame.inner(-66, 0, 12, 0);
   addTurned(heap, tank, [[0, -34], [13, -33], [14, -30], [14, -8], [13, -7], [13, -2], [17, 0], [17.6, 3.4], [16, 5], [14.6, 3.6], [0, 3.2]], builder.count(28, 0.8, 0.6), WALL_LOOK, { rough: 0.04 });
   // The long pointed wings: thin at their tips, ragged underneath.
-  for (const [side, long, deep, lift, turn] of [[-1, 150, 34, -34, 0.16], [1, 172, 40, -30, -0.1], [-1, 112, 26, -14, 0.5], [1, 96, 26, -52, -0.42]]) {
+  for (const [side, long, deep, lift, turn] of [[1, 190, 34, -14, -0.06], [1, 104, 24, -40, -0.34], [-1, 62, 24, -30, 0.3]]) {
     const wing = frame.inner(side * 40, lift, 0, turn);
     for (const face of [1, -1]) {
       addGrid(heap, builder.count(14, 0.8, 0.6), 6, (across, along) => {
@@ -147,10 +154,10 @@ export function addTower(builder) {
     const at = frame.at(across, up, out);
     addBoulder(heap, at, [wide, tall, deep], builder.count(16, 0.64, 0.42), 520 + seed * 9, { ...ROCK, moss: 0.62 }, seed);
   }
-  for (const [across, up, out, tall, tone] of [[-40, 1, 40, 17, "pink"], [-26, 1, 48, 12, "pink"], [70, 1, 16, 14, "green"], [98, -8, 6, 12, "green"], [-74, 3, 14, 13, "pink"], [14, 1, 50, 9, "green"], [-10, 1, 40, 10, "green"], [48, 1, 34, 12, "green"], [-56, -4, -20, 16, "green"], [4, 2, -44, 16, "pink"], [34, 2, -38, 15, "green"]]) {
+  for (const [across, up, out, tall, tone] of [[-40, 1, 40, 17, "dull"], [-26, 1, 48, 12, "dull"], [70, 1, 16, 14, "green"], [98, -8, 6, 12, "green"], [-74, 3, 14, 13, "dull"], [14, 1, 50, 9, "green"], [-10, 1, 40, 10, "green"], [48, 1, 34, 12, "green"], [-56, -4, -20, 16, "green"], [4, 2, -44, 16, "dull"], [34, 2, -38, 15, "green"]]) {
     const at = frame.at(across, up, out);
-    if (tone === "pink") {
-      addBlossom(builder, "tower", at, { tall, tone, wide: tall * 0.46, cards: 34 });
+    if (tone === "dull") {
+      addBlossom(builder, "tower", at, { tall, tone: "orange", wide: tall * 0.46, cards: 28, tint: [0.62, 0.66, 0.66] });
     } else {
       addPine(builder, "tower", at, { tall, reach: tall * 0.75, lean: [2, 2], pads: 5, cards: 9 });
     }
@@ -195,7 +202,7 @@ export function addBackWood(builder) {
     return [pointX, heightAt(pointX, pointZ, true) + more, pointZ];
   }
   let tree = 0;
-  for (const [pointX, pointZ, tall, reach, leanX, leanZ, pads] of [[2, 27.6, 7, 5, 0.6, -3, 11], [14, 27, 8.6, 5.4, -1, -3, 12], [23.6, 24, 7.4, 5, -2.4, -2, 10], [30, 15.4, 7, 5, -3, -0.4, 10], [33.6, 5, 8, 5, -3, 0.6, 10], [34.4, -6, 6.4, 4.6, -2.6, 0, 9], [-9.6, 25.4, 8, 5.2, 0, -3, 11], [-20, 20.4, 7, 5, 1, -2.4, 10], [-28, 12, 7.6, 5, 2, -1.6, 9], [-49, -30, 10, 6, 3, 0.6, 11], [-52, -42, 9, 6, 3, 1, 10], [-53, -17, 8, 5.4, 2.4, -1, 9], [-56, -55, 9, 6, 2, 2, 9], [8, 38, 9, 6, 0, 0, 8], [-16, 36, 9, 6, 1, 0, 8], [24, 38, 8, 5.6, -1, 1, 8], [-42, 14, 8, 5.4, 0, 0, 8], [-61, -14, 9, 6, 0, 0, 8]]) {
+  for (const [pointX, pointZ, tall, reach, leanX, leanZ, pads] of [[1, 27.6, 7, 5, 0.6, -3, 11], [14, 27, 8.6, 5.4, -1, -3, 12], [23.6, 24, 7.4, 5, -2.4, -2, 10], [-9.6, 25.4, 8, 5.2, 0, -3, 11], [-20, 20.4, 7, 5, 1, -2.4, 10], [-28, 12, 7.6, 5, 2, -1.6, 9], [-42, -2, 8, 5.4, 2.4, -2, 10], [-52, -9, 9, 6, 3, -1, 10], [-58, -18, 8, 5.4, 1, -2, 9], [40, -31.6, 6.4, 5, -3, 0.4, 10], [38.6, -25.6, 7, 5.4, -3, 1, 10], [43.4, -34.4, 7.4, 5.4, -1, 2, 10], [35.6, -20, 5.4, 4.4, -2, 1, 9], [-42, 14, 8, 5.4, 0, 0, 8], [-12, 33, 9, 6, 1, 0, 8]]) {
     // Every third stays away on slow devices.
     tree += 1;
     if (tree % builder.share(99, 99, 3) === 0) {
@@ -203,11 +210,9 @@ export function addBackWood(builder) {
     }
     addPine(builder, sideOf(pointX), onTop(pointX, pointZ, -0.3), { tall, reach, lean: [leanX, leanZ], pads, cards: 15, thick: 0.058 });
   }
-  addBlossom(builder, "west", onTop(-46.4, -44.6, -0.2), { tall: 11, tone: "pink", wide: 3.9, cards: 104 });
-  addBlossom(builder, "west", onTop(-55, -36, -0.2), { tall: 9, tone: "pink", wide: 3.2, cards: 70 });
   addStump(builder, "wood", onTop(20, 29.6), 6.6, 1.5, [-1.4, 0.4]);
   addStump(builder, "wood", onTop(-15, 27), 5, 1.2, [0.8, -0.6]);
-  addStump(builder, "wood", onTop(35.6, 11.6), 5.4, 1.3, [0.4, 1]);
+  addStump(builder, "wood", onTop(34, 15.6), 5.4, 1.3, [0.4, 1]);
   addSail(builder, "wood", onTop(-23.6, 19.6), 9.4, 0.5);
   addSail(builder, "wood", onTop(-20.4, 22.4), 6.6, 0.9);
   for (let bush = 0; bush < builder.count(52, 0.7, 0.4); bush += 1) {
@@ -224,11 +229,11 @@ export function addBackWood(builder) {
   for (const [topX, topZ, midX, midZ, footX, footZ, thick] of [[-6, 24.4, -5.6, 21.4, -4.6, 18.6, 1.9], [-9.4, 24, -8.8, 20.6, -8.4, 17, 2.1], [-3, 25.6, -2.6, 22.4, -0.8, 19.6, 1.3], [-12.4, 22, -12, 18.4, -12.6, 14.4, 1.7], [-7.8, 23.6, -6.4, 20.2, -6.6, 16.6, 1.2], [-16, 18.6, -15.4, 15.4, -17, 11.8, 1.3], [-10.6, 23.4, -10.6, 19, -10.8, 15.6, 1.2]]) {
     addTrunk(builder, "wood", [[topX, 29, topZ, thick * 0.8], [topX + 0.4, 20, topZ - 1.6, thick], [midX, 11, midZ - 1.2, thick * 1.1], [footX, 3.2, footZ - 0.6, thick * 1.25], [footX - 0.4, -0.8, footZ - 2.2, thick * 1.1]], 0.62);
   }
-  addTrunk(builder, "wood", [[-9, 27, 25, 3], [-9.4, 33, 24.6, 2.5], [-10.6, 38, 23.4, 1.5], [-12, 42, 21.8, 0.6], [-13, 45, 21, 0.1]], 0.4);
-  addPine(builder, "wood", [-10.6, 36.5, 23.2], { tall: 11, reach: 9, lean: [-2, -4], pads: 18, cards: 17, thick: 0.08 });
-  addPine(builder, "wood", [-9.6, 32, 24.4], { tall: 9, reach: 7, lean: [5, 1], pads: 11, cards: 16, thick: 0.08 });
-  // Thinner roots over the rock on the other side.
-  for (const [x, z, height] of [[21, 19.4, 24], [27.6, 8.6, 20], [29, -4, 16], [-22, 8.6, 18]]) {
+  addTrunk(builder, "wood", [[-9, 27, 25, 3], [-9.4, 34, 24.6, 2.5], [-10.6, 41, 23.4, 1.5], [-12, 46, 21.8, 0.6], [-13, 49, 21, 0.1]], 0.4);
+  addPine(builder, "wood", [-10.6, 40.5, 23.2], { tall: 11, reach: 9, lean: [-2, -4], pads: 18, cards: 17, thick: 0.08 });
+  addPine(builder, "wood", [-9.6, 36, 24.4], { tall: 9, reach: 7, lean: [5, 1], pads: 11, cards: 16, thick: 0.08 });
+  // Thinner roots over the rock on both sides.
+  for (const [x, z, height] of [[25.4, 13.6, 5], [-25, 9, 16]]) {
     let sideways = -1;
     if (x < 0) {
       sideways = 1;
@@ -236,7 +241,7 @@ export function addBackWood(builder) {
     addTrunk(builder, "wood", [[x + sideways * -2.6, height + 1, z + 1, 0.5], [x + sideways * 0.8, height * 0.62, z - 0.6, 0.42], [x + sideways * 1.4, height * 0.3, z - 1.4, 0.36], [x + sideways * 3, 0.4, z - 2.4, 0.2]], 0.7);
   }
   // Ivy over the edge.
-  for (const [fromX, fromZ, toX, toZ, height, long] of [[26, 12, 19, 18.8, 23, 6], [18.6, 19.2, 10, 21.4, 25.4, 5.4], [3.6, 21.6, -3, 20.6, 25.8, 6], [28.4, 2, 28.6, -8, 16.6, 5], [-23, 7.4, -30.4, -0.4, 16.4, 5], [30.4, -10, 31.6, -18, 10.6, 3.6], [-44, -13, -47, -23, 19.6, 6], [-46, -26, -43.6, -36, 23.6, 7]]) {
+  for (const [fromX, fromZ, toX, toZ, height, long] of [[-24, 8, -33, -1, 22, 8], [-34, -2, -42, -9.6, 14.6, 5], [33, -20, 37, -29.6, 12.6, 5], [-43, -10, -50, -17, 13.4, 5]]) {
     const span = Math.hypot(toX - fromX, toZ - fromZ);
     let way = [(toZ - fromZ) / span, 0, -(toX - fromX) / span];
     // Out of the rock is toward the pond.
@@ -246,34 +251,104 @@ export function addBackWood(builder) {
     addCurtain(builder, sideOf(fromX), [fromX, height, fromZ], [toX, height, toZ], long, way, { share: 0.75, wide: 2.2 });
     addCurtain(builder, sideOf(fromX), [fromX + way[0] * 0.8, height - 2, fromZ + way[2] * 0.8], [toX + way[0] * 0.8, height - 2, toZ + way[2] * 0.8], long * 0.8, way, { share: 0.55, wide: 2, cell: LEAVES.roots });
   }
+  addNose(builder);
   // Big fern-like leaves at the foot, by the player's back.
   for (const [pointX, pointZ, size] of [[-8, 11.4, 1.3], [-3.6, 13.6, 1], [-12.4, 6.8, 1.4], [-16.6, 4.4, 1.2], [12, 3.4, 1], [24.4, 5, 1.4], [23.6, -5.4, 1.2]]) {
     const height = heightAt(pointX, pointZ);
     addBush(builder, "pond", [pointX, Math.max(height, -0.3), pointZ], size, LEAVES.broad, { cards: 11 });
-    addBush(builder, "pond", [pointX + 1.4, Math.max(height, -0.3), pointZ + 0.8], size * 0.8, LEAVES.blue, { cards: 9 });
+    addBush(builder, "pond", [pointX + 1.4, Math.max(height, -0.3), pointZ + 0.3], size * 0.8, LEAVES.blue, { cards: 9 });
   }
 }
 
-// The green of the land across the gorge.
-export function addEastWood(builder) {
-  const { random } = builder;
-  let tree = 0;
-  for (const [pointX, pointZ, tall, reach] of [[84, -38, 8, 5.4], [90, -12, 7, 5], [82, 8, 8.6, 5.6], [94, 20, 8, 5.4], [80, 24, 6.4, 4.6], [112, -34, 10, 6.4], [116, -8, 11, 7], [118, 14, 10, 6.6], [109, 2, 9, 6]]) {
-    // Every third stays away on slow devices.
-    tree += 1;
-    if (tree % builder.share(99, 99, 3) === 0) {
-      continue;
+// The front edge of the nose of rock over the end of the pond, from its tip to
+// where it grows out of the cliff: [x, z, height of its underside, how far that
+// lies back, how deep its top is].
+const NOSE = [
+  [24.8, 13.2, 14.6, 2.2, 3], [21.6, 13.9, 12.4, 3.4, 5.4], [16.6, 15.5, 8.4, 5, 7.6], [10.4, 17.2, 7, 4.6, 8.4], [2.4, 18, 6, 3.6, 8], [-5, 17.8, 5, 2, 7],
+];
+const NOSE_TOP = 21.8;
+// Round its cut, from the back of its top over the edge and down the front:
+// [share of the depth, share of the way the underside lies back, more metres out,
+// share of its height].
+const NOSE_CUT = [
+  [-1, 0, 0, 0], [-0.5, 0, 0, -0.03], [-0.1, 0, 0, -0.02], [0, 0, 0.1, 0.02], [0, 0, 0.9, 0.1], [0, 0, 0.5, 0.2], [0, 0, 0.8, 0.27], [0, -0.1, 0.2, 0.38], [0, -0.26, 0.3, 0.5], [0, -0.5, 0, 0.64], [0, -0.76, 0, 0.8], [0, -1, 0, 1], [-0.5, -1, 0, 0.9], [-1.1, -0.4, 0, 0.5], [-1, 0, 0, 0],
+];
+
+// A row of NOSE at a share of the way along it.
+function noseAt(share) {
+  const place = share * (NOSE.length - 1);
+  const index = Math.min(NOSE.length - 2, Math.floor(place));
+  return NOSE[index].map((part, number) => { return part + (NOSE[index + 1][number] - part) * (place - index); });
+}
+
+// The nose of rock that hangs over the end of the pond before the open sky: brown
+// layers over a dark hollow, a fan of shelf mushrooms at its tip, and a torn
+// red-brown stump on top.
+function addNose(builder) {
+  const heap = builder.solid("wood");
+  const cuts = NOSE_CUT.length - 1;
+  addGrid(heap, cuts, builder.count(34, 0.75, 0.5), (along, across) => {
+    const share = Math.pow(across, 1.35);
+    const row = noseAt(share);
+    const next = noseAt(Math.min(1, share + 0.02));
+    const before = noseAt(Math.max(0, share - 0.02));
+    const long = Math.max(0.001, Math.hypot(next[0] - before[0], next[1] - before[1]));
+    const outX = -(next[1] - before[1]) / long;
+    const outZ = (next[0] - before[0]) / long;
+    const [deep, back, more, down] = NOSE_CUT[Math.round(along * cuts)];
+    const tall = NOSE_TOP - row[2];
+    let out = deep * row[4] + back * row[3] + more;
+    let height = NOSE_TOP - down * tall;
+    // Its tip is round.
+    const round = 0.3 + 0.7 * Math.sqrt(Math.max(0, 1 - Math.pow(1 - Math.min(1, share / 0.13), 2)));
+    out = -1.4 + (out + 1.4) * round;
+    height = NOSE_TOP - 0.42 * tall + (height - NOSE_TOP + 0.42 * tall) * round;
+    const lump = lumpAt(row[0] * 0.5, height * 0.9, row[1] * 0.5 + out * 0.3, 93, 3) - 0.5;
+    const rib = lumpAt(row[0] * 1.3, height * 0.12, row[1] * 1.3, 97, 2) - 0.5;
+    out += (lump * 2.6 + rib * 1.5) * smoothStep(0, 0.1, down);
+    return [row[0] + outX * out, height + lump * 1.1, row[1] + outZ * out];
+  }, (along, across) => {
+    const down = NOSE_CUT[Math.round(along * cuts)][3];
+    const dark = smoothStep(0.3, 0.8, down);
+    let moss = 0.5 - 0.2 * dark;
+    if (down < 0.05) {
+      moss = 1;
     }
-    addPine(builder, "east", [pointX, heightAt(pointX, pointZ) - 0.3, pointZ], { tall, reach, lean: [-2, 0.6], pads: 9, cards: 14 });
+    return { colour: [140 - 54 * dark, 106 - 10 * dark, 80 + 22 * dark], kind: KIND.rock, moss, shade: (0.86 + 0.3 * lumpAt(across * 30, down * 9, 4, 99, 2)) * (1 - 0.2 * dark) };
+  });
+  // The mushrooms, one over the other like fingers, away from the cliff.
+  const tip = [NOSE[0][0] - 0.6, NOSE[0][1] + 0.3];
+  const away = [0.877, -0.48];
+  for (let shelf = 0; shelf < 7; shelf += 1) {
+    const share = shelf / 6;
+    const lift = 0.95 - 1.75 * share;
+    const long = 3.5 + 1.1 * Math.sin(share * Math.PI) - 0.5 * (shelf % 2);
+    const wide = 1.05 + 0.2 * ((shelf * 0.62) % 1);
+    const height = NOSE_TOP - 0.4 - 5.8 * share;
+    addGrid(heap, 8, 6, (round, along) => {
+      const angle = round * Math.PI * 2;
+      // A petal: narrow at its root, broad and round at its end, a little cupped.
+      const half = wide * Math.pow(Math.max(0, Math.sin(Math.PI * (0.1 + 0.9 * Math.pow(along, 1.5)))), 0.7);
+      const flat = Math.cos(angle) * half;
+      const thick = Math.sin(angle) * half * 0.3 + 0.5 * along * along - 0.3 * along;
+      const reach = along * long;
+      // `thick` stands across the petal's way, `flat` along the cliff and a bit up.
+      const onward = Math.cos(lift) * reach - Math.sin(lift) * (thick + flat * 0.45);
+      const up = Math.sin(lift) * reach + Math.cos(lift) * (thick + flat * 0.45);
+      return [tip[0] + away[0] * onward + away[1] * flat * 0.86, height + up, tip[1] + away[1] * onward - away[0] * flat * 0.86];
+    }, (round, along) => {
+      return { colour: [62 + 66 * along * along, 56 + 58 * along * along, 54 + 40 * along * along], kind: KIND.bark, moss: 0.12 };
+    });
   }
-  for (let bush = 0; bush < builder.count(46, 0.7, 0.4); bush += 1) {
-    const pointX = 76 + random() * 48;
-    const pointZ = -50 + random() * 80;
-    const height = heightAt(pointX, pointZ);
-    if (height < LAGOON + 1) {
-      continue;
-    }
-    addBush(builder, "east", [pointX, height - 0.2, pointZ], 0.9 + 1.2 * random(), [LEAVES.clump, LEAVES.lilac, LEAVES.blue][bush % 3], { cards: 10 });
+  addStump(builder, "wood", [11.6, NOSE_TOP - 0.3, 19.6], 12.5, 2.5, [-4.4, 2], [132, 66, 50]);
+  addPine(builder, "wood", [20.4, NOSE_TOP, 16.6], { tall: 6.4, reach: 6.4, lean: [2.4, -1.6], pads: 13, cards: 15 });
+  addPine(builder, "wood", [3.4, NOSE_TOP, 21.4], { tall: 14.5, reach: 6.6, lean: [-3.4, -1.4], pads: 13, cards: 15, thick: 0.05 });
+  const vines = [0.04, 0.2, 0.36, 0.52, 0.7, 0.86];
+  for (let vine = 1; vine < vines.length; vine += 1) {
+    const from = noseAt(vines[vine - 1]);
+    const to = noseAt(vines[vine]);
+    addCurtain(builder, "wood", [from[0], NOSE_TOP - 0.1, from[1] - 1.1], [to[0], NOSE_TOP - 0.1, to[1] - 1.1], 2.4 + 1.6 * (vine % 2), [0.2, 0, -1], { share: 0.7, wide: 1.6, cell: [LEAVES.roots, LEAVES.ivy][vine % 2] });
+    addBush(builder, "wood", [to[0], NOSE_TOP + 0.1, to[1] + 1.4], 1.2 + 0.5 * (vine % 3), [LEAVES.clump, LEAVES.broad][vine % 2], { cards: 9 });
   }
 }
 
@@ -282,7 +357,7 @@ export function addEastWood(builder) {
 /* ------------------------------------------------------------------ */
 
 // Where the great cube of glass hangs, and half its size.
-const GLASS = { x: 270, y: 74, z: 44, turn: -0.3, reach: 30 };
+const GLASS = { x: 252, y: 128, z: 0, turn: -0.3, reach: 26 };
 
 // The panes of that cube: thin pale sheets that one looks through.
 export function makeGlass(THREE) {
@@ -304,31 +379,53 @@ export function makeGlass(THREE) {
 // The stone cube with the dune, the slabs in the air and the snowy mountains.
 export function addStormLand(builder, quality) {
   const heap = builder.solid("storm");
-  const cube = makeFrame(236, 0, 92, -0.42);
-  addBlock(heap, cube, [-46, -42.4, -40], [30, 42, 40], { colour: [128, 134, 132], kind: KIND.concrete, moss: 0.5 }, { rough: 0.8, chip: 2.4, cell: 12 });
-  addBlock(heap, cube, [22, -42.4, -52], [74, 16, 30], { colour: [120, 126, 126], kind: KIND.concrete, moss: 0.4 }, { rough: 0.8, chip: 2, cell: 12 });
+  const cube = makeFrame(262, 52, 22, -0.3);
+  addBlock(heap, cube, [-30, -20, -30], [30, 52, 30], { colour: [92, 98, 98], kind: KIND.concrete, moss: 0.6 }, { rough: 0.8, chip: 2.4, cell: 12 });
+  // The pale flat plateau it stands on, with a cream edge to its top.
+  const flat = makeFrame(296, 0, 0, -0.12);
+  addGrid(heap, countFor(quality, 60, 40, 26), 7, (across, along) => {
+    const angle = across * Math.PI * 2;
+    const [share, height] = [[1.12, -42.4], [1.02, -34], [1.03, -10], [0.98, 34], [1, 41], [0.985, 44], [0.6, 45], [0, 45.6]][Math.round(along * 7)];
+    const wave = 0.8 + 0.34 * fractalNoise(Math.cos(angle) * 2.4 + 9, Math.sin(angle) * 2.4 + 9, 47, 3) + 0.05 * Math.sin(angle * 23) * smoothStep(12, 0, height);
+    return flat.at(Math.sin(angle) * 96 * share * wave, height, Math.cos(angle) * 150 * share * wave);
+  }, (across, along) => {
+    if (along > 0.6) {
+      return { colour: [206, 200, 178], kind: KIND.concrete, moss: 0.2 };
+    }
+    return { colour: [138, 142, 160], kind: KIND.rock, moss: 0.14 };
+  });
+  // Mossy square blocks that hang in the air over the fall's side.
+  for (const [pointX, pointY, pointZ, size, turn] of [[128, 58, -214, 17, 0.3], [98, 74, -204, 5, 0.9], [156, 80, -222, 6, 0.1], [106, 40, -230, 6.4, 1.2], [160, 48, -206, 4.6, 0.6], [134, 90, -200, 4, 0.4], [84, 56, -222, 3.6, 0.8]]) {
+    const block = makeFrame(pointX, pointY, pointZ, turn);
+    addBlock(builder.solid("storm-north"), block, [-size, -size * 0.8, -size * 0.9], [size, size * 0.8, size * 0.9], { colour: [120, 130, 124], kind: KIND.concrete, moss: 0.86 }, { rough: 0.7, chip: size * 0.12, cell: 6 });
+    addBlock(builder.solid("storm-north"), block, [-size * 0.6, -size * 1.4, -size * 0.5], [size * 0.5, -size * 0.7, size * 0.6], { colour: [104, 110, 106], kind: KIND.rock, moss: 0.7 }, { rough: 0.9, chip: size * 0.14, cell: 6 });
+  }
   // A cube of glass that hangs over it: from here only its pale edges show.
   const glass = makeFrame(GLASS.x, GLASS.y, GLASS.z, GLASS.turn);
   const { reach } = GLASS;
-  const edge = { colour: [168, 190, 206], kind: KIND.plaster, moss: 0 };
+  const edge = { colour: [196, 212, 222], kind: KIND.plaster, moss: 0 };
   for (const one of [-reach, reach]) {
     for (const other of [-reach, reach]) {
-      addBlock(heap, glass, [one - 0.8, -reach, other - 0.8], [one + 0.8, reach, other + 0.8], edge, { cell: 60 });
-      addBlock(heap, glass, [one - 0.8, other - 0.8, -reach], [one + 0.8, other + 0.8, reach], edge, { cell: 60 });
-      addBlock(heap, glass, [-reach, one - 0.8, other - 0.8], [reach, one + 0.8, other + 0.8], edge, { cell: 60 });
+      addBlock(heap, glass, [one - 0.3, -reach, other - 0.3], [one + 0.3, reach, other + 0.3], edge, { cell: 60 });
+      addBlock(heap, glass, [one - 0.3, other - 0.3, -reach], [one + 0.3, other + 0.3, reach], edge, { cell: 60 });
+      addBlock(heap, glass, [-reach, one - 0.3, other - 0.3], [reach, one + 0.3, other + 0.3], edge, { cell: 60 });
     }
   }
-  // The dune: warm sand heaped against it.
-  const dune = makeFrame(248, 0, 128, -0.5);
+  // The dune: rosy sand blown up against it, that runs out to the south.
+  const dune = makeFrame(256, 82, 66, -0.34);
   addGrid(heap, countFor(quality, 26, 18, 12), countFor(quality, 14, 10, 7), (across, along) => {
     const side = (across - 0.5) * 2;
     const deep = (along - 0.5) * 2;
-    const high = 62 * Math.pow(Math.max(0, 1 - side * side), 0.9) * Math.max(0, 1 - Math.pow(Math.abs(deep), 1.5));
+    let climb = Math.pow(Math.max(0, (deep + 1) / 1.6), 1.5);
+    if (deep > 0.6) {
+      climb = Math.max(0, 1 - Math.pow((deep - 0.6) / 0.4, 1.4));
+    }
+    const high = 66 * Math.pow(Math.max(0, 1 - side * side), 0.9) * climb;
     const ridge = 7 * fractalNoise(across * 6 + 3, along * 5 + 3, 19, 2);
     // Its foot runs out in an uneven oval, not along a ruled line.
     const foot = Math.sqrt(1 - side * side * 0.96) * (0.86 + 0.4 * fractalNoise(across * 5 + 11, along + 4, 23, 2));
-    return dune.at(side * 92, -42.1 + high + ridge * (1 - Math.abs(side)) * (1 - deep * deep), -deep * 62 * foot);
-  }, { colour: [255, 188, 136], kind: KIND.rock, moss: 0 });
+    return dune.at(side * 50, -42.1 + high + ridge * (1 - Math.abs(side)) * (1 - deep * deep), -deep * 54 * foot);
+  }, { colour: [236, 146, 128], kind: KIND.cloth, moss: 0 });
   // Thin slabs that hang in the air, one over the other.
   for (let slab = 0; slab < 26; slab += 1) {
     const angle = 0.62 + ((slab * 0.37) % 0.55);
@@ -338,7 +435,7 @@ export function addStormLand(builder, quality) {
     addBlock(heap, frame, [-wide, 0, -wide * 0.4], [wide, 1.6 + (slab % 3), wide * 0.4], { colour: [138, 146, 158], kind: KIND.concrete, moss: 0.1 }, { rough: 0.6, chip: 1, cell: 18 });
   }
   // The mountains, snow on their upper halves.
-  for (const [angle, away, wide, tall] of [[0.78, 430, 74, 92], [0.95, 460, 90, 118], [1.12, 440, 70, 84], [1.32, 470, 100, 104], [1.55, 450, 80, 78], [0.5, 470, 70, 66], [1.85, 480, 110, 70]]) {
+  for (const [angle, away, wide, tall] of [[-0.14, 480, 130, 190], [0.06, 500, 150, 214], [0.26, 480, 120, 180], [1.0, 430, 100, 150], [1.16, 460, 120, 186], [1.32, 440, 100, 146], [1.5, 470, 130, 168], [1.74, 450, 110, 126], [0.5, 480, 80, 90], [2.0, 480, 120, 110]]) {
     const frame = makeFrame(Math.cos(angle) * away, -42.4, Math.sin(angle) * away, angle);
     const steps = countFor(quality, 40, 28, 13);
     // In two heaps, so that they are only drawn for whoever looks that way.

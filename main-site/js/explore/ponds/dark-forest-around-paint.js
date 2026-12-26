@@ -259,7 +259,7 @@ export function paintSprays(THREE, size) {
       if (deep > 0 && share > 0.12 && share < 0.8 && random() < 0.24) {
         comb(placeX, placeY, way + side * (0.45 + 0.45 * random()), long * (0.34 + 0.3 * random()) * (1.1 - share), thick * 0.62, deep - 1);
       } else {
-        const thorn = (6 + 17 * random()) * unit * (1.1 - 0.6 * share);
+        const thorn = (4 + 10 * random()) * unit * (1.1 - 0.6 * share);
         const lean = way + side * (0.6 + 0.4 * random());
         pen.lineWidth = 1.25 * unit;
         pen.beginPath();
@@ -270,7 +270,7 @@ export function paintSprays(THREE, size) {
     }
   }
   for (let stem = 0; stem < 4; stem += 1) {
-    comb(size * 0.75 + (stem - 1.5) * 4 * unit, size, -Math.PI / 2 + (stem - 1.5) * 0.36, half * (0.6 + 0.36 * random()), 3 * unit, 1);
+    comb(size * 0.75 + (stem - 1.5) * 4 * unit, size, -Math.PI / 2 + (stem - 1.5) * 0.36, half * (0.6 + 0.36 * random()), 3 * unit, 2);
   }
   // A small full disc, for petals and the bulbs of the reeds.
   pen.fillStyle = "#000000";

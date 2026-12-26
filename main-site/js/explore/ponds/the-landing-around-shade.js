@@ -7,7 +7,7 @@
 import { SUN_WAY } from "./the-landing-around-plan.js";
 
 // The part of the world it covers: its least x and z, and its size (metres).
-export const SHADE_BOX = { left: -98, far: -138, wide: 236, deep: 212 };
+export const SHADE_BOX = { left: -114, far: -138, wide: 174, deep: 306 };
 // So deep a place without anything counts.
 const NOTHING = -60;
 

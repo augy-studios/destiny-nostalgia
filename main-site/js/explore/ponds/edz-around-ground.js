@@ -10,16 +10,15 @@
 import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
 import { EDGE_DEPTH, distanceToPath, sinkAtEdge } from "./around-kit.js";
 import { addAir } from "./edz-around-look.js";
+import { ARCADE, SEED, SQUARE, arcadeShare, bankTop, insideWest, westHeight, westShare, westSink, westTint } from "./edz-around-plan.js";
 
-export const SEED = 4127;
+export { SEED, SQUARE };
 
 // The water under the dam, and the lake it holds back.
 export const BASIN = { x: 164, z: 12, radiusX: 31, radiusZ: 47, height: 4.6 };
 export const RESERVOIR = { height: 28.5 };
 // The dam runs along z at this x; the round hall stands at its right end.
 export const DAM = { x: 205, farZ: -66, nearZ: 62, crest: 32, hallZ: 36 };
-// The square with the fountain and the three statues.
-export const SQUARE = { x: -44, z: 60, radius: 28, height: 1.55 };
 // The knob behind the church's hill.
 export const KNOB = { x: 86, z: -250, height: 74 };
 // The earth track that leaves the square into the forest.
@@ -52,9 +51,6 @@ export function basinShare(pointX, pointZ) {
 export function landHeight(pointX, pointZ) {
   const rolling = 0.4 + 1.5 * fractalNoise(pointX * 0.021 + 11, pointZ * 0.021 + 5, SEED, 3) * smoothStep(6, 26, pointZ);
   let height = rolling + 4.4 * smoothStep(28, 96, pointZ);
-  // The forest behind the terrace stands on a bank.
-  const west = smoothStep(-70, -92, pointX) * smoothStep(26, 50, pointZ);
-  height = height + 11 * west * (0.6 + 0.8 * fractalNoise(pointX * 0.04, pointZ * 0.04, SEED + 5, 2));
   const fromSquare = Math.hypot(pointX - SQUARE.x, pointZ - SQUARE.z);
   height = height + (SQUARE.height - height) * (1 - smoothStep(SQUARE.radius + 5, SQUARE.radius + 17, fromSquare));
   // Streets are a little sunk and even.
@@ -62,7 +58,11 @@ export function landHeight(pointX, pointZ) {
     const away = distanceToPath(street, pointX, pointZ);
     height = height - 0.18 * (1 - smoothStep(2.5, 5, away));
   }
-  return height;
+  // The floor of the building with the arches is level with the square.
+  height = height + (ARCADE.floor - 0.25 - height) * arcadeShare(pointX, pointZ);
+  height = westHeight(pointX, pointZ, height);
+  // The west has a finer mesh of its own; this one lies under it.
+  return height - westSink(pointX, pointZ);
 }
 
 // The land further out, as it is meant to be before its rim sinks.
@@ -105,7 +105,7 @@ function outerWish(pointX, pointZ) {
   const saddle = bump(pointX, pointZ, { x: 44, z: -208, radiusX: 58, radiusZ: 26 });
   const gullies = Math.abs(fractalNoise(pointX * 0.05 + 70, pointZ * 0.05, SEED + 71, 3) - 0.5) * 2;
   height = height + (KNOB.height * 0.66 * flank + 24 * shoulder + 16 * saddle) * (0.84 + 0.36 * gullies) + KNOB.height * 0.14 * Math.pow(rock, 0.55) * (0.8 + 0.5 * gullies);
-  return height;
+  return westHeight(pointX, pointZ, height) - westSink(pointX, pointZ);
 }
 
 // The top of Fishing's green hill behind the church, read off its mesh, so that
@@ -196,13 +196,20 @@ export function readHillTop(THREE, pond) {
 function rimShare(pointX, pointZ) {
   // Behind the dam it stays whole, or its lake would run out into the mist.
   const wander = 1 - 0.2 * fractalNoise(pointX * 0.016 + 5, pointZ * 0.016 + 9, SEED + 73, 3) * (1 - 0.85 * smoothStep(190, 240, pointX));
-  const across = (pointX - 62) / 272;
-  const back = (pointZ + 62) / 268;
+  // It reaches further out in the west and south, round the stream's lake.
+  let across = (pointX - 62) / 272;
+  if (pointX < 62) {
+    across = (pointX - 62) / 365;
+  }
+  let back = (pointZ + 62) / 268;
+  if (pointZ > -62) {
+    back = (pointZ + 62) / 365;
+  }
   const out = Math.pow(Math.pow(Math.abs(across), 3) + Math.pow(Math.abs(back), 3), 1 / 3) / wander;
   return 1 - smoothStep(0.86, 1.02, out);
 }
 
-const OUTER = { left: -205, right: 334, far: -330, near: 206 };
+const OUTER = { left: -300, right: 334, far: -330, near: 292 };
 
 // Builds the outer land as one grid with a hole where the old land lies whole.
 // `inner` is the land behind the start (makeLand), `pond` the pond. Returns
@@ -359,7 +366,7 @@ export async function makeOuterLand(THREE, { pond, inner, material, quality, bre
 // The ground's material shows bare rock wherever a slope is steep. On the
 // cliffs of the pictures rock only breaks through here and there, so most
 // slopes are given out as gentler than they are: moss grows there.
-function growOverRock(geometry) {
+export function growOverRock(geometry) {
   const places = geometry.getAttribute("position");
   const normals = geometry.getAttribute("normal");
   for (let index = 0; index < places.count; index += 1) {
@@ -410,12 +417,15 @@ export function makeRockyMaterial(material) {
 export function floorTint(pointX, pointZ) {
   const patch = smoothStep(0.42, 0.62, fractalNoise(pointX * 0.052 + 21, pointZ * 0.052 + 77, SEED + 31, 3));
   const drift = 0.8 + 0.4 * fractalNoise(pointX * 0.2 + 5, pointZ * 0.2, SEED + 33, 2);
-  return [(0.98 - 0.22 * patch) * drift, (0.68 + 0.08 * patch) * drift, (0.74 - 0.12 * patch) * drift];
+  return [(1.34 - 0.24 * patch) * drift, (0.86 + 0.08 * patch) * drift, (0.7 - 0.14 * patch) * drift];
 }
 
 // How the outer land is tinted: dark under the trees, bright on the open tops
 // of the hills, pale shingle round the basin.
 function outerTint(pointX, pointZ, height) {
+  if (westShare(pointX, pointZ) > 0.5) {
+    return westTint(pointX, pointZ);
+  }
   const drift = 0.72 + 0.5 * fractalNoise(pointX * 0.045 + 50, pointZ * 0.045 + 50, SEED + 20, 3);
   const floor = floorTint(pointX, pointZ);
   const tint = [drift * 1.34 * floor[0], drift * 1.3 * floor[1], drift * 0.96 * floor[2]];
@@ -450,9 +460,13 @@ function outerTint(pointX, pointZ, height) {
 // The tint of the land behind the start: worn along the streets, drier by the
 // houses. At its first row it is the old ground's own.
 export function landTint(pointX, pointZ) {
+  const western = westShare(pointX, pointZ);
+  if (western > 0.99) {
+    return westTint(pointX, pointZ);
+  }
   const drift = 0.78 + 0.5 * fractalNoise(pointX * 0.045 + 50, pointZ * 0.045 + 50, SEED + 20, 3);
   const dry = fractalNoise(pointX * 0.03 + 90, pointZ * 0.03, SEED + 23, 2);
-  const tint = [drift * (1.5 + dry * 1), drift * (1.02 + dry * 0.46), drift * 1.05];
+  const tint = [drift * (1.3 + dry * 0.7), drift * (0.95 + dry * 0.4), drift * 1.06];
   let away = Infinity;
   for (const street of STREETS) {
     away = Math.min(away, distanceToPath(street, pointX, pointZ));
@@ -463,10 +477,104 @@ export function landTint(pointX, pointZ) {
   const share = 1 - smoothStep(0, 9, pointZ);
   for (let index = 0; index < 3; index += 1) {
     tint[index] = tint[index] * floor[index];
-    tint[index] = tint[index] + ([1.5, 1.06, 1.08][index] - tint[index]) * worn;
+    tint[index] = tint[index] + ([1.34, 1.04, 1.06][index] - tint[index]) * worn;
     tint[index] = tint[index] + (1 - tint[index]) * share;
   }
+  if (western > 0) {
+    const other = westTint(pointX, pointZ);
+    return tint.map(function blend(part, index) {
+      return part + (other[index] - part) * western;
+    });
+  }
   return tint;
+}
+
+// A finer piece of land of its own, laid over the coarser ones in the ground's
+// own material. `options`: { columns, rows, placeAt(column, row) -> [x, z],
+// heightAt(x, z), tintAt(x, z), material, name, breathe }. Returns the mesh and
+// darken(x, z, radius, strength).
+export async function makeFineLand(THREE, options) {
+  const { columns, rows, breathe } = options;
+  const across = columns + 1;
+  const positions = new Float32Array(across * (rows + 1) * 3);
+  const colours = new Float32Array(positions.length);
+  for (let row = 0; row <= rows; row += 1) {
+    for (let column = 0; column <= columns; column += 1) {
+      const [pointX, pointZ] = options.placeAt(column, row);
+      const index = (row * across + column) * 3;
+      positions.set([pointX, options.heightAt(pointX, pointZ), pointZ], index);
+      colours.set(options.tintAt(pointX, pointZ), index);
+    }
+    if (row % 6 === 0) {
+      await breathe();
+    }
+  }
+  const indices = [];
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const first = row * across + column;
+      indices.push(first, first + across, first + 1, first + 1, first + across, first + across + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geometry, options.material);
+  mesh.name = options.name;
+  mesh.receiveShadow = true;
+  return {
+    mesh,
+    // The soft dark spot under a tree or a wall.
+    darken(pointX, pointZ, radius, strength) {
+      for (let index = 0; index < positions.length; index += 3) {
+        const offX = positions[index] - pointX;
+        const offZ = positions[index + 2] - pointZ;
+        const away = offX * offX + offZ * offZ;
+        if (away < radius * radius * 4) {
+          const shade = 1 - strength * Math.exp(-away / (radius * radius));
+          colours[index] = colours[index] * shade;
+          colours[index + 1] = colours[index + 1] * shade;
+          colours[index + 2] = colours[index + 2] * shade;
+        }
+      }
+    },
+  };
+}
+
+// How high the fine land of the west lies: as wished, but its rim dives under the
+// coarser lands beside it.
+export function fineWestHeight(pointX, pointZ) {
+  let height = landHeight(pointX, pointZ);
+  const further = smoothStep(-112, -128, pointX);
+  if (further > 0) {
+    height = height + (outerWish(pointX, pointZ) - height) * further;
+  }
+  height = height + westSink(pointX, pointZ);
+  return height - 1.1 * (1 - smoothStep(0, 3.2, insideWest(pointX, pointZ)));
+}
+
+// The top of the bank over the halls as it is drawn and flown over, or null beside
+// it. bankTop is its bare shape; here its foot runs out into the ground in a soft
+// curve, where the two would otherwise meet in a line like a knife's edge.
+export function bankSurface(pointX, pointZ) {
+  const top = bankTop(pointX, pointZ);
+  if (top === null) {
+    return null;
+  }
+  const land = landHeight(pointX, pointZ) - 0.12;
+  const over = top - land;
+  const soft = 1.7;
+  if (over >= soft) {
+    return top;
+  }
+  if (over <= -soft) {
+    // Well under the ground it goes deeper, out of sight.
+    return land + (over + soft) * 0.5;
+  }
+  return land + (over + soft) * (over + soft) / (4 * soft);
 }
 
 /* ------------------------------------------------------------------ */
@@ -692,16 +800,47 @@ export function makeMountains(THREE, quality, rain) {
 /* ------------------------------------------------------------------ */
 
 // The still water of the gorge, of the lake behind the dam and of the fountain:
-// `pools` is a list of { x, z, height, radiusX, radiusZ, colour, steps }. The
+// `pools` is a list of { x, z, height, radiusX, radiusZ, colour, steps }, or of
+// { left, right, far, near, cell, height, colour, isWet(x, z) } for a stream. The
 // shader draws slow ripples and lets the sky lie on it seen flat.
 export function makePools(THREE, pools, time, rain) {
   const positions = [];
   const normals = [];
   const colours = [];
   const indices = [];
+  // How many corners there are so far.
+  function pointTotal() {
+    return positions.length / 3;
+  }
+  // Fills the square cells of { left, right, far, near, cell } that `isWet(x, z)`
+  // wants, for water that is no ellipse.
+  function addWetCells(pool, lists, colour) {
+    const columns = Math.round((pool.right - pool.left) / pool.cell);
+    const rows = Math.round((pool.near - pool.far) / pool.cell);
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
+        const pointX = pool.left + column * pool.cell;
+        const pointZ = pool.far + row * pool.cell;
+        if (!pool.isWet(pointX + pool.cell / 2, pointZ + pool.cell / 2)) {
+          continue;
+        }
+        const first = pointTotal();
+        for (const corner of [[0, 0], [0, 1], [1, 1], [1, 0]]) {
+          lists.positions.push(pointX + corner[0] * pool.cell, pool.height, pointZ + corner[1] * pool.cell);
+          lists.normals.push(0, 1, 0);
+          lists.colours.push(colour.r, colour.g, colour.b);
+        }
+        indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+      }
+    }
+  }
   for (const pool of pools) {
-    const first = positions.length / 3;
     const colour = new THREE.Color(pool.colour);
+    if (pool.isWet !== undefined) {
+      addWetCells(pool, { positions, normals, colours }, colour);
+      continue;
+    }
+    const first = pointTotal();
     positions.push(pool.x, pool.height, pool.z);
     for (let step = 0; step < pool.steps; step += 1) {
       const angle = (step / pool.steps) * Math.PI * 2;
@@ -751,9 +890,7 @@ export function makePools(THREE, pools, time, rain) {
       "#ifdef USE_FOG",
       "skyColour = fogColor;",
       "#endif",
-      "// The fountain's water is green with scum and hardly shines.",
-      "float shine = mix(0.12, 1.0, step(vColor.r, vColor.b));",
-      "outgoingLight = mix(outgoingLight * (0.92 + 0.7 * slope.x), skyColour, shine * clamp(flatness * 0.5 + 0.03, 0.0, 0.55));",
+      "outgoingLight = mix(outgoingLight * (0.92 + 0.7 * slope.x), skyColour, clamp(flatness * 0.5 + 0.03, 0.0, 0.55));",
       "#include <opaque_fragment>",
     ].join("\n"));
   };

@@ -11,7 +11,8 @@ import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
 import { DAM, KNOB, SEED } from "./edz-around-ground.js";
 import { LOOK, SURFACE, TINT } from "./edz-around-look.js";
 import { addHouse, addPlainSide, addSign, addTank, heightOfStorey, makeWall } from "./edz-around-houses.js";
-import { addCar, addLamp, addStump } from "./edz-around-square.js";
+import { addLamp, addStump } from "./edz-around-square.js";
+import { addCar } from "./edz-around-wrecks.js";
 
 // The middle of the hotel's cut corner. Its front looks at the lake.
 export const HOTEL = { x: 63, z: -13, turn: -Math.PI / 2 + 0.1 };
@@ -21,7 +22,7 @@ const HOTEL_STOREYS = 5;
 // looks (see addHouse). `near` ones get real windows when there is power for it.
 const TOWN = [
   // The block with the light well, right of the street up from the lake.
-  { x: 21, z: 40, turn: 0.09, width: 9, depth: 29, storeys: 3, roof: "flat", hasRustyCoping: true, isMossy: true, tint: TINT.rose, near: true, chimneys: [[-3, -9, 3.2, 1.7, 0], [3, 4, 2.4, 1.5, 1.57]], tanks: [[0.4, 9, 1.35, 1.7]], holes: [{ wall: 3, share: 0.55, wide: 2, storey: 2, high: 2 }] },
+  { x: 21, z: 40, turn: 0.09, width: 9, depth: 29, storeys: 3, roof: "flat", hasRustyCoping: true, isMossy: true, tint: TINT.soot, hasPlainWindows: true, near: true, chimneys: [[-3, -9, 3.2, 1.7, 0], [3, 4, 2.4, 1.5, 1.57]], tanks: [[0.4, 9, 1.35, 1.7]], holes: [{ wall: 3, share: 0.55, wide: 2, storey: 2, high: 2 }] },
   { x: 33, z: 29.6, turn: 0.10, width: 15, depth: 9, storeys: 3, roof: "flat", hasRustyCoping: true, tint: TINT.pale, near: true, chimneys: [[4, -2.6, 3.4, 1.8, 0], [-4.6, 2.4, 2.4, 1.5, 0]] },
   { x: 34, z: 52, turn: 0.11, width: 17, depth: 9, storeys: 4, roof: "flat", hasRustyCoping: true, isMossy: true, tint: TINT.tan, near: true, chimneys: [[-5, 2, 3, 1.7, 0]], tanks: [[4, -1, 1.5, 1.9], [0.4, 1, 1.1, 1.4]] },
   { x: 45, z: 40, turn: 0.13, width: 9, depth: 31, storeys: 3, roof: "open", tint: TINT.soot, ruin: 0.8, holes: [{ wall: 1, share: 0.3, wide: 3, storey: 1, high: 2 }] },
@@ -32,8 +33,8 @@ const TOWN = [
   { x: 66, z: 51, turn: -0.00, width: 24, depth: 10, storeys: 3, roof: "flat", hasRustyCoping: true, isMossy: true, tint: TINT.soot, chimneys: [[-7, 1, 3, 1.7, 0], [6, -2, 2.6, 1.6, 0]], tanks: [[0, 1.4, 1.5, 1.9]] },
   { x: 91, z: 50, turn: 0.11, width: 18, depth: 9, storeys: 2, roof: "open", tint: TINT.tan, ruin: 0.85 },
   // Between the street and the square.
-  { x: -3.4, z: 34, turn: 0.15, width: 10, depth: 14, storeys: 2, roof: "mansard", roofLook: LOOK.rust, tint: TINT.pale, near: true, chimneys: [[-3.4, 0, 3.4, 4, 1.57]], ruin: 0.8 },
-  { x: -1.6, z: 48.6, turn: 0.18, width: 12, depth: 13, storeys: 3, roof: "flat", hasRustyCoping: true, isMossy: true, tint: TINT.tan, near: true, chimneys: [[3, 3, 3, 1.7, 0]], tanks: [[-2.4, -2, 1.5, 1.9]], holes: [{ wall: 0, share: 0.5, wide: 2, storey: 2, high: 2 }] },
+  { x: -1.5, z: 34, turn: 0.05, width: 10, depth: 14, storeys: 2, roof: "mansard", roofLook: LOOK.rust, tint: TINT.pale, near: true, chimneys: [[-3.4, 0, 3.4, 4, 1.57]], ruin: 0.8 },
+  { x: -1.4, z: 49, turn: 0.05, width: 12, depth: 13, storeys: 3, roof: "flat", hasRustyCoping: true, isMossy: true, tint: [1.62, 1.5, 1.34], groundTint: [1.24, 0.8, 0.6], hasPlainWindows: true, near: true, chimneys: [[3, 3, 3, 1.7, 0]], tanks: [[-2.4, -2, 1.5, 1.9]], holes: [{ wall: 0, share: 0.5, wide: 2, storey: 2, high: 2 }] },
   { x: -1, z: 76, turn: -0.13, width: 13, depth: 20, storeys: 3, roof: "flat", hasRustyCoping: true, isMossy: true, tint: TINT.rose, chimneys: [[-3, -6, 3.2, 1.7, 0], [3, 5, 2.4, 1.6, 1.57]], tanks: [[2.6, -2, 1.6, 2]] },
   { x: 0.6, z: 95, turn: -0.12, width: 15, depth: 11, storeys: 2, roof: "mansard", roofLook: LOOK.metal, tint: TINT.pale, chimneys: [[-5, 0, 3, 3.9, 1.57]] },
   { x: -19, z: 86, turn: 0.31, width: 12, depth: 15, storeys: 2, roof: "open", tint: TINT.soot, ruin: 0.9 },
@@ -56,7 +57,7 @@ const CROWD = [
   [104, 12, -0.2, 13, 15, 2, "rust", "tan"], [107, 54, 0.12, 12, 15, 3, "flat", "rose"], [108, 74, -0.05, 12, 16, 2, "rust", "tan"], [22, 114, 0.06, 18, 9, 2, "rust", "rose"],
   [78, -104, 0.16, 16, 11, 2, "open", "soot"], [98, -108, 0.08, 17, 11, 3, "flat", "tan"], [62, -114, 0.2, 13, 10, 2, "rust", "pale"], [84, -122, 0.12, 15, 10, 2, "grey", "soot"],
   [46, 113, 0.02, 19, 9, 3, "flat", "tan"], [70, 113, -0.08, 17, 10, 2, "open", "soot"], [93, 110, -0.16, 16, 10, 2, "rust", "pale"], [107, 94, -0.1, 12, 14, 2, "flat", "soot"],
-  [-14.6, 39.6, 0.18, 7.5, 10, 2, "open", "soot"], [112, -22, 0.1, 10, 13, 2, "rust", "rose"], [120, -122, 0.1, 15, 10, 2, "rust", "soot"], [2, 113, -0.05, 13, 9, 2, "grey", "tan"],
+  [112, -22, 0.1, 10, 13, 2, "rust", "rose"], [120, -122, 0.1, 15, 10, 2, "rust", "soot"], [2, 113, -0.05, 13, 9, 2, "grey", "tan"],
   [126, -66, 0, 14, 10, 2, "rust", "tan"], [148, -64, 0.05, 15, 10, 3, "flat", "grey"], [150, -122, 0.1, 17, 10, 2, "rust", "soot"], [176, -124, 0, 16, 10, 2, "grey", "grey"],
 ];
 
@@ -64,7 +65,7 @@ const CROWD = [
 // height of the walls].
 const SHEDS = [
   [32.5, 40.6, 0.1, 6, 4.4, 2.6], [26, 63.8, 0.1, 9, 4, 2.7], [55.4, 66.5, -0.1, 7, 4.2, 2.8], [103, 40, 1.3, 9, 5, 3], [102, 78, 1.5, 10, 5, 2.8], [-14.6, 101, 0.3, 9, 5, 2.8],
-  [49, 104.4, 0.1, 10, 5, 2.9], [75.6, 104, -0.1, 9, 5, 2.8], [-9.6, 60.8, 1.4, 7, 4.4, 2.6], [17.4, 104, 0.2, 7, 4.6, 2.7], [56, 87, 0, 8, 4.4, 2.6], [78.4, 24.4, -0.2, 9, 5, 2.8],
+  [49, 104.4, 0.1, 10, 5, 2.9], [75.6, 104, -0.1, 9, 5, 2.8], [17.4, 104, 0.2, 7, 4.6, 2.7], [56, 87, 0, 8, 4.4, 2.6], [78.4, 24.4, -0.2, 9, 5, 2.8],
 ];
 
 // The rows of blocks that climb from the town toward the dam, all far enough
@@ -687,7 +688,7 @@ export function addLooseStones(builder, random, heightAt, count) {
 export function addDeadTrunks(builder, random, heightAt, count) {
   for (let trunk = 0; trunk < count; trunk += 1) {
     // [x, z, spread along x, spread along z] of the four places they stand.
-    const stand = [[-84, 62, 9, 46], [-92, -20, 24, 70], [136, 66, 38, 7], [-30, 108, 40, 9]][trunk % 4];
+    const stand = [[-88, 34, 12, 14], [-92, -20, 24, 60], [136, 66, 38, 7], [-30, 108, 40, 9]][trunk % 4];
     const pointX = stand[0] + (random() - 0.5) * 2 * stand[2];
     const pointZ = stand[1] + (random() - 0.5) * 2 * stand[3];
     const base = heightAt(pointX, pointZ);

@@ -206,7 +206,7 @@ function pickCell(random, storey, storeys, ruin, plan) {
   if (chance < ruin * 0.42) {
     return "flaked";
   }
-  if (storey === storeys && storeys > 1) {
+  if (storey === storeys && storeys > 1 && plan.hasPlainWindows !== true) {
     if (chance < 0.6) {
       return "arched";
     }
@@ -297,7 +297,9 @@ export function addWall(builder, wall, plan, random) {
   const { storeys, wallTop, tint, ruin } = plan;
   const bays = Math.max(1, Math.round(wall.length / BAY_WIDTH));
   const width = wall.length / bays;
-  builder.panel(patch(wall, 0, wall.length, -FOUNDATION, 0, 0.05), LOOK.ledge, [0.6, 0.6, 0.7, 0.7]);
+  if (plan.hasNoFoot !== true) {
+    builder.panel(patch(wall, 0, wall.length, -FOUNDATION, 0, 0.05), LOOK.ledge, [0.6, 0.6, 0.7, 0.7]);
+  }
   const isBlind = wall.length < 1.3;
   if (plan.detail === 0 && plan.kind === undefined) {
     addFarWall(builder, wall, plan, random);
@@ -331,6 +333,9 @@ export function addWall(builder, wall, plan, random) {
     if (storey >= plan.blueFrom) {
       paint = TINT.blue;
     }
+    if (storey === 0 && plan.groundTint !== undefined) {
+      paint = plan.groundTint;
+    }
     if (plan.detail < 2 && taken.size === 0 && !isBlind && plan.kind === undefined && plan.isStripped !== false) {
       addStrips(builder, wall, { bays, bottom, top, isGround: storey === 0, wallTop, colour: paint }, random);
       continue;
@@ -359,7 +364,7 @@ export function addWall(builder, wall, plan, random) {
       }
     }
   }
-  if (plan.roof !== "open" && plan.kind !== "flats") {
+  if (plan.roof !== "open" && plan.roof !== "torn" && plan.kind !== "flats") {
     addBand(builder, wall, -0.4, wall.length + 0.4, wallTop - 0.42, 0.46, 0.36, LOOK.ledge, plan.detail >= 2);
   }
   if (plan.roof === "open") {

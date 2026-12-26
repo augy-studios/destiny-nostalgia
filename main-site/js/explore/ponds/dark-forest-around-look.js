@@ -5,7 +5,8 @@
 
 import { CORNER_NOISE_GLSL, makeCornerNumbers } from "../../fishing/corner-noise.js";
 import { pondColourFor } from "../../fishing/scene-post.js";
-import { SHARD_WAY } from "./dark-forest-around-plan.js";
+import { BAR, FRAGMENT, GLADE, SHARD_WAY } from "./dark-forest-around-plan.js";
+import { CRYSTALS } from "./dark-forest-around-fragment.js";
 
 // The colour that looks like `hex` once the picture is finished.
 export function sceneColour(THREE, hex) {
@@ -17,12 +18,14 @@ export function sceneColour(THREE, hex) {
 
 // What the air and the light are made of on a clear day, and in a storm.
 const DAY = {
-  airFront: "#a3c6cc", airSide: "#6ea7b6", airAway: "#6fa4b6",
-  skyFront: "#d6e6e6", skySide: "#a9bccf", skyAway: "#92a8bf", skyHigh: "#8c9fb8",
+  airFront: "#6f92a3", airSide: "#28607a", airAway: "#255a70",
+  skyFront: "#e9eeec", skySide: "#c3cad8", skyAway: "#d2cedb", skyHigh: "#b2bccb",
+  waterNear: "#256a96", waterWide: "#3a7da3", waterPale: "#9db8cf",
 };
 const STORM = {
-  airFront: "#6b8c99", airSide: "#477d90", airAway: "#3d7084",
-  skyFront: "#9fb3bf", skySide: "#64788a", skyAway: "#4c6072", skyHigh: "#465a6c",
+  airFront: "#5a7a88", airSide: "#1f4759", airAway: "#1a3f54",
+  skyFront: "#9fb3bf", skySide: "#76879a", skyAway: "#6c7488", skyHigh: "#5c6c80",
+  waterNear: "#174a70", waterWide: "#245a80", waterPale: "#7f9ab2",
 };
 
 // The numbers every material here shares.
@@ -86,6 +89,11 @@ const UNIFORMS_GLSL = `
   uniform vec3 skySide;
   uniform vec3 skyAway;
   uniform vec3 skyHigh;
+  uniform vec3 waterNear;
+  uniform vec3 waterWide;
+  uniform vec3 waterPale;
+  // The way down the misty valley.
+  const vec2 VALLEY_WAY = vec2(-0.292, -0.956);
   const vec3 SHARD_WAY = vec3(${SHARD_WAY.map((value) => { return value.toFixed(3); }).join(", ")});
 `;
 
@@ -105,13 +113,16 @@ const AIR_CORE_GLSL = `
     float level = smoothstep(0.15, 0.75, length(way.xz) / length(way));
     float front = mix(0.1, towardShard(way), level);
     vec3 colour = mix(airAway, airSide, smoothstep(-0.7, 0.3, front));
-    colour = mix(colour, airFront, smoothstep(0.3, 1.0, front));
-    // Pale gaps between the trees every here and there, all the way round.
+    // Only the valley is pale; the woods on both sides of it go into deep blue.
     vec2 round = normalize(way.xz + vec2(0.0001, 0.0));
-    colour *= 0.82 + 0.75 * mix(0.2, smoothstep(0.42, 0.8, noise(round * 2.3 + 40.0)), level);
+    colour = mix(colour, airFront, smoothstep(0.84, 0.985, dot(round, VALLEY_WAY)) * level);
+    // Paler gaps between the trees every here and there, all the way round.
+    colour *= 0.86 + 0.6 * mix(0.2, smoothstep(0.42, 0.8, noise(round * 2.3 + 40.0)), level);
     // It is brightest low down between the trunks, darker right over the ground.
     float rise = way.y / max(0.2, length(way.xz));
-    colour *= 0.62 + 0.52 * smoothstep(-0.16, 0.05, rise) + 0.45 * smoothstep(0.10, 0.5, rise);
+    colour *= 0.66 + 0.44 * smoothstep(-0.16, 0.05, rise) + 0.40 * smoothstep(0.10, 0.5, rise);
+    // The mountain behind the valley stands in paler, more lilac air.
+    colour = mix(colour, skySide * 0.62, 0.8 * smoothstep(0.10, 0.27, rise) * smoothstep(0.80, 0.95, dot(round, VALLEY_WAY)));
     return colour * (1.0 + 1.6 * flash);
   }
   float airAt(vec3 point, vec3 eye) {
@@ -124,9 +135,9 @@ const AIR_CORE_GLSL = `
     float flat2 = 1.5 * (exp(-max(low, -0.2) / 1.5) - exp(-max(high, 0.0) / 1.5)) / (high - low);
     float patches = 0.55 + 0.9 * noise(point.xz / 31.0 + vec2(forest.x * 0.010, 3.0));
     // It begins further off over the open marsh than between the trees behind.
-    float open2 = smoothstep(16.0, -4.0, eye.z);
-    float deep = max(0.0, away - mix(7.0, 21.0, open2));
-    float lying = mix(0.044, 0.034, open2) * wide * deep * deep / (deep + 18.0) + 0.026 * flat2 * patches * max(0.0, away - mix(8.0, 16.0, open2));
+    float open2 = smoothstep(52.0, 26.0, eye.z);
+    float deep = max(0.0, away - mix(7.0, 15.0, open2));
+    float lying = mix(0.034, 0.024, open2) * wide * deep * deep / (deep + 22.0) + 0.020 * flat2 * patches * max(0.0, away - mix(7.0, 15.0, open2));
     // It lies thickest where the stream comes down.
     vec2 off = (point.xz - vec2(-29.0, 63.0)) / 15.0;
     lying += 1.1 * exp(-dot(off, off)) * smoothstep(6.0, 24.0, away) * wide;
@@ -182,17 +193,17 @@ export const SKY_GLSL = `
     streaks = streaks * 0.74 + 0.26 * drift(turned * vec2(4.0, 11.0) + streaks * 2.0 + 70.0);
     #endif
     float shape = (broad - 0.5) * 0.9 + (streaks - 0.5) * 0.8;
-    colour *= 1.0 + 1.15 * shape;
+    colour *= 1.0 + 0.62 * shape;
     // Violet in the thick of it, a breath of green in the thin.
     float grey = dot(colour, vec3(0.3, 0.5, 0.2));
-    colour = mix(colour, grey * vec3(1.06, 0.92, 1.24), 0.55 * smoothstep(0.52, 0.34, broad));
+    colour = mix(colour, grey * vec3(1.06, 0.92, 1.24), 0.42 * smoothstep(0.52, 0.34, broad));
     colour = mix(colour, grey * vec3(0.88, 1.12, 0.90), 0.38 * smoothstep(0.56, 0.72, streaks) * smoothstep(0.1, 0.5, up));
     // The glare of the hidden sun behind the Shard.
     float glare = max(0.0, dot(way, normalize(vec3(0.34, 0.20, -0.92))));
     colour += skyFront * (1.7 * pow(glare, 34.0) + 0.42 * pow(glare, 7.0)) * (0.6 + 0.8 * streaks);
     colour += skyFront * flash * (0.35 + 1.5 * pow(max(0.0, dot(normalize(way.xz + 0.0001), normalize(flashWay.xz + 0.0001))), 6.0)) * (0.5 + streaks);
     // It goes down into the mist.
-    return mix(airColour(way), colour, smoothstep(-0.02, 0.17, way.y + 0.05 * (broad - 0.5)));
+    return mix(airColour(way), colour, smoothstep(-0.02, 0.11, way.y + 0.05 * (broad - 0.5)));
   }
 `;
 
@@ -218,6 +229,11 @@ const END_GLSL = `
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
 `;
+
+// A place as the shaders write it.
+function pointFor(place) {
+  return "vec" + place.length + "(" + place.map((value) => { return value.toFixed(3); }).join(", ") + ")";
+}
 
 // The vertices of everything solid. mark: kind, moss, how open it is, how far along a
 // branch (which sways).
@@ -283,7 +299,8 @@ const CARD_CUT_GLSL = `
 `;
 
 // Everything solid: rock (kind 0), wood (1, by its own places), the fragment (2), painted
-// iron (3), the floating stones (4), sprays of twigs and needles (5) and hollow wood (6).
+// iron (3), the floating stones (4), sprays of twigs and needles (5), hollow wood (6),
+// crystals (7), the paint of the tank wagon (8) and grated steel (9).
 const SOLID_FRAGMENT = `
   varying vec3 vPoint;
   varying vec3 vFace;
@@ -298,17 +315,20 @@ const SOLID_FRAGMENT = `
   ${DITHER_GLSL}
   ${CARD_CUT_GLSL}
   uniform sampler2D sprayMap;
-  // Small round holes, one in most squares, the more and the wider the larger share is.
+  const vec3 CRYSTALS = ${pointFor(CRYSTALS)};
+  // Holes that eat into the shard, 0 to 1 deep: single chips where the share is small, and
+  // so many and so wide where it is large that they run into each other.
   float pitsAt(vec2 spot, float share) {
+    vec2 bent = spot + 0.34 * (vec2(noise(spot * 2.7), noise(spot * 2.7 + 31.0)) - 0.5);
     float deepest = 0.0;
-    vec2 square = floor(spot);
+    vec2 square = floor(bent);
     for (int across = -1; across <= 1; across += 1) {
       for (int up = -1; up <= 1; up += 1) {
         vec2 other = square + vec2(float(across), float(up));
         vec2 middle = other + 0.5 + 0.9 * (vec2(noise(other * 7.31 + 3.0), noise(other * 5.77 + 60.0)) - 0.5);
-        float wide = 0.52 * share * (0.35 + noise(other * 9.13 + 21.0)) - 0.10;
-        vec2 off = (spot - middle) * vec2(1.0, 0.72);
-        deepest = max(deepest, smoothstep(wide, wide * 0.6 - 0.02, length(off)) * step(0.05, wide));
+        float wide = 1.22 * share * (0.42 + 0.8 * noise(other * 9.13 + 21.0)) - 0.24;
+        vec2 off = (bent - middle) * vec2(1.0, 0.8);
+        deepest = max(deepest, smoothstep(wide, wide * 0.45 - 0.02, length(off)) * step(0.04, wide));
       }
     }
     return deepest;
@@ -362,24 +382,75 @@ const SOLID_FRAGMENT = `
       float fine = dot(fine3, share);
       float stain = drift(vPoint.xz * 0.22 + vPoint.y * 0.17 + 31.0);
       if (kind == 2.0) {
-        // The fragment: smooth pale stone, faintly clouded, rough and grey where it broke.
+        // The shard: smooth pale stone, faintly clouded, rough and grey where it broke. Its
+        // places are metres to the right and up, as one sees it from the bar.
+        float hollow = vMark.y / 255.0;
         float rough = vMark.z / 255.0;
         float pits = vMark.w / 255.0;
-        float clouds = drift(vPoint.xy * vec2(0.9, 0.5) + vPoint.z * 0.7);
-        colour *= 0.80 + 0.32 * clouds;
-        colour *= mix(1.0, 0.40 + 0.95 * broad, 0.25 + 0.75 * rough);
-        colour *= mix(1.0, 0.55 + 0.8 * fine, rough * nearBy);
-        // Fine cracks run down it.
-        float line = abs(noise(vec2(vPoint.x * 2.1 + vPoint.z * 2.1, vPoint.y * 0.55) + 0.6 * clouds) - 0.5);
-        colour *= 1.0 - 0.4 * smoothstep(0.02, 0.0, line) * smoothstep(0.45, 0.7, clouds);
-        // Clusters of small black pits, thick in the middle of the patch.
-        pits = max(pitsAt(vPoint.xy * 2.3 + vPoint.z * 0.5, pits), 0.9 * pitsAt(vPoint.xy * 5.1 + 7.0, pits * 0.8));
-        colour *= 1.0 - 0.9 * pits;
-        colour = mix(colour, vec3(0.05, 0.09, 0.09), 0.7 * smoothstep(1.2, 0.0, vPoint.y + (broad - 0.5) * 1.4));
-        height = mix(clouds * 0.2, broad, 0.2 + 0.8 * rough);
-        bumps = 0.04 + 0.10 * rough;
-        // It gives a little light of its own.
-        glow = vec3(0.030, 0.052, 0.060) * (1.0 - pits) * (1.0 - 0.6 * rough);
+        mossy = 0.0;
+        float clouds = drift(vPlace * vec2(0.55, 0.32) + vPoint.z * 0.2);
+        colour *= 0.82 + 0.30 * clouds;
+        colour *= mix(1.0, 0.36 + 1.0 * broad, 0.18 + 0.82 * rough);
+        colour *= mix(1.0, 0.55 + 0.8 * fine, (0.12 + 0.8 * rough) * nearBy);
+        // Pits, with light on the lower lip of each.
+        vec2 spot = vPlace * vec2(1.75, 1.45);
+        float inner = pitsAt(spot, pits);
+        float small = 0.8 * pitsAt(vPlace * 4.6 + 7.0, pits * 0.82);
+        float lip = 0.0;
+        #ifdef HAS_BUMPS
+        lip = clamp(pitsAt(spot + vec2(0.0, 0.16), pits) - inner, 0.0, 1.0);
+        #endif
+        inner = max(inner, small);
+        colour = mix(colour, vec3(0.020, 0.060, 0.090) * (0.35 + 1.3 * broad), 0.93 * inner);
+        colour *= 1.0 + 0.3 * lip;
+        // The hollow is teal and dark, and the right foot greenish.
+        colour = mix(colour, vec3(0.045, 0.125, 0.150) * (0.55 + 0.8 * broad), 0.86 * hollow);
+        colour = mix(colour, colour * vec3(0.52, 0.86, 0.82), 0.8 * smoothstep(0.6, 3.6, vPlace.x) * smoothstep(4.8, 0.6, vPlace.y + 2.0 * (clouds - 0.5)));
+        colour = mix(colour, vec3(0.05, 0.09, 0.10), 0.6 * smoothstep(0.9, 0.0, vPoint.y + (broad - 0.5) * 1.2));
+        height = mix(clouds * 0.16, broad, 0.14 + 0.86 * rough) - 0.5 * inner;
+        bumps = 0.05 + 0.11 * rough;
+        // It gives a little light of its own, and catches that of the crystals at its foot.
+        glow = colour * vec3(0.265, 0.275, 0.285) * (0.72 + 0.28 * smoothstep(0.0, 11.0, vPoint.y));
+        glow += colour * vec3(0.34, 0.42, 1.0) * exp(-0.16 * dot(vPoint - CRYSTALS, vPoint - CRYSTALS)) * (0.8 + 0.4 * noise(vec2(forest.x * 7.0, 2.0)));
+      } else if (kind == 7.0) {
+        // Crystals: dark blue glass, nearly white along their edges.
+        mossy = 0.0;
+        float edge = abs(fract(vPlace.x) - 0.5) * 2.0;
+        float rim = smoothstep(0.74, 0.98, edge) + 0.7 * smoothstep(1.7, 3.0, vPlace.y);
+        float beat = 0.75 + 0.5 * noise(vec2(forest.x * 6.0, floor(vPlace.x) + vPoint.x * 3.0));
+        glow = vec3(0.045, 0.085, 0.190) * (0.3 + 1.2 * fine) + vec3(0.62, 0.68, 0.98) * rim * rim * (0.2 + 1.0 * fine) * beat;
+      } else if (kind == 8.0) {
+        // The tank wagon: old pale paint. Rust breaks out in blotches and runs down from the
+        // seams, dirt hangs in streaks, and frost grows along its lower side. Its places are
+        // metres round it from the underside, and along it.
+        float over = abs(vPlace.x);
+        vec2 round = vec2(vPoint.y + 0.6 * vPoint.z, vPlace.y);
+        float blotch = drift(round * vec2(0.62, 0.47) + 3.0);
+        float seam = abs(fract((vPlace.y - 0.4) / 3.3 + 0.5) - 0.5) * 3.3;
+        float runs = noise(vec2(vPlace.y * 4.6, vPoint.y * 0.35)) * 0.6 + noise(vec2(vPlace.y * 13.0, vPoint.y * 0.8 + 9.0)) * 0.4;
+        colour *= 0.72 + 0.62 * blotch;
+        colour = mix(colour, colour * vec3(0.80, 1.06, 1.12), smoothstep(0.35, 0.65, drift(round * 0.9 + 40.0)));
+        colour *= 1.0 - 0.45 * smoothstep(0.48, 0.80, runs) * smoothstep(4.6, 2.6, over);
+        float eats = blotch * 0.62 + broad * 0.32 + 0.05 * smoothstep(0.6, 0.0, seam) + 0.05 * smoothstep(3.9, 4.8, over);
+        float eaten = smoothstep(0.585, 0.70, eats);
+        colour = mix(colour, vec3(0.170, 0.128, 0.075), 0.6 * smoothstep(0.50, 0.62, eats));
+        colour = mix(colour, vec3(0.190, 0.082, 0.032) * (0.45 + 1.0 * fine), 0.8 * eaten);
+        colour = mix(colour, vec3(0.13, 0.066, 0.036), 0.5 * smoothstep(0.60, 0.78, runs) * smoothstep(0.7, 0.0, seam));
+        float frost = smoothstep(2.3, 1.75, over + 0.7 * (broad - 0.5)) * smoothstep(0.8, 1.4, over);
+        colour = mix(colour, vec3(0.045, 0.10, 0.23) * (0.3 + 1.5 * smoothstep(0.35, 0.75, fine + 0.3 * blotch)), 0.85 * frost);
+        // A thin scratch here and there.
+        colour *= 1.0 + 0.5 * smoothstep(0.012, 0.0, abs(noise(round * vec2(2.3, 0.7) + 60.0) - 0.5)) * step(0.55, blotch);
+        height = 0.25 * broad - 0.35 * eaten;
+        bumps = 0.05;
+      } else if (kind == 9.0) {
+        // Grated steel: dark slots across it.
+        float slot = step(0.42, fract(vPlace.y * 11.0));
+        float bar = step(0.10, fract(vPlace.x * 4.4));
+        float seenSlots = 1.0 - smoothstep(9.0, 26.0, away);
+        colour *= mix(0.55, 1.0 - 0.86 * slot * bar, seenSlots);
+        colour = mix(colour, vec3(0.12, 0.052, 0.026), 0.7 * smoothstep(0.52, 0.64, drift(vPoint.xz * 0.9 + 8.0)) * (1.0 - slot * bar * seenSlots));
+        height = 0.3 * broad;
+        bumps = 0.02;
       } else if (kind == 3.0) {
         // Old iron: rust breaks through the paint, dirt runs down.
         float rust = smoothstep(0.50, 0.70, drift(vPoint.xz * vec2(1.1, 0.8) + vPoint.y * 0.9 + 12.0) * 0.6 + broad * 0.4 + 0.12 * mossy);
@@ -401,10 +472,12 @@ const SOLID_FRAGMENT = `
       // Broken stone has flat faces.
       vec3 flatFace = normalize(cross(dFdx(vPoint), dFdy(vPoint)) + face * 0.0000001);
       if (dot(flatFace, face) < 0.0) { flatFace = -flatFace; }
-      face = normalize(mix(face, flatFace, 0.45 + 0.13 * kind));
+      face = normalize(mix(face, flatFace, 0.38 + 0.1 * kind));
     }
     #ifdef HAS_BUMPS
-    face = bumped(face, vPoint, height, bumps * (1.0 - smoothstep(16.0, 60.0, away)));
+    // Not where one only grazes a surface: there the bumps would break up into beads.
+    float facing = abs(dot(normalize(cameraPosition - vPoint), face));
+    face = bumped(face, vPoint, height, bumps * smoothstep(0.12, 0.62, facing) * (1.0 - smoothstep(16.0, 60.0, away)));
     #endif
     float open = 1.0;
     if (kind != 2.0) { open = vMark.z / 255.0; }
@@ -455,6 +528,12 @@ const LAND_FRAGMENT = `
   varying vec4 vMark;
   ${AIR_GLSL}
   ${BUMP_GLSL}
+  const vec3 CRYSTALS = ${pointFor(CRYSTALS)};
+  // How far a place is from a line on the ground.
+  float awayFrom(vec2 spot, vec2 from, vec2 to) {
+    vec2 way = to - from;
+    return length(spot - from - way * clamp(dot(spot - from, way) / dot(way, way), 0.0, 1.0));
+  }
   void main() {
     if (vPoint.y < mirrorFloor) { discard; }
     vec4 share = vMark / 255.0;
@@ -497,14 +576,37 @@ const LAND_FRAGMENT = `
     colour = mix(colour, mix(vec3(0.020, 0.036, 0.042), vec3(0.082, 0.104, 0.114), smoothstep(0.36, 0.74, folds + 0.45 * steep)) * (0.6 + 0.8 * smoothstep(0.02, 0.35, gullies)) * (0.7 + 0.6 * wide), remote);
     float moss = smoothstep(0.5, 0.8, middle + 0.3 * (face.y - 0.6)) * rocky * (1.0 - remote);
     colour = mix(colour, vec3(0.030, 0.066, 0.048) * (0.3 + 1.5 * fine), 0.8 * moss);
+    // Old snow lies on the shoulders of the mountain.
+    colour = mix(colour, vec3(0.42, 0.48, 0.56), remote * smoothstep(170.0, 330.0, vPoint.y) * smoothstep(0.50, 0.66, folds + 0.3 * wide));
+    // The bar: wet blue-black mud with ripples and flat dead leaves in it, dry and straw
+    // pale in patches.
+    float bar = min(min(awayFrom(spot, ${pointFor(BAR.line[0])}, ${pointFor(BAR.line[1])}), awayFrom(spot, ${pointFor(BAR.line[1])}, ${pointFor(BAR.line[2])})), awayFrom(spot, ${pointFor(BAR.line[2])}, ${pointFor(BAR.line[3])}));
+    float muddy = smoothstep(9.0, 5.6, bar + 3.0 * (middle - 0.5));
+    if (muddy > 0.0) {
+      float ripple = 0.5 + 0.5 * sin(dot(spot, vec2(2.6, 4.2)) + 15.0 * middle + 6.0 * broad);
+      float lumps = smoothstep(0.28, 0.72, peat * 0.72 + ripple * 0.09 + 0.45 * (fine - 0.35));
+      vec3 mud = mix(vec3(0.018, 0.038, 0.052), vec3(0.125, 0.175, 0.205), lumps) * (0.6 + 0.8 * broad);
+      mud = mix(mud, vec3(0.30, 0.33, 0.42) * (0.35 + 1.1 * fine), 0.5 * smoothstep(0.62, 0.80, fine * 0.7 + 0.5 * middle));
+      mud = mix(mud, vec3(0.185, 0.165, 0.092) * (0.45 + 1.0 * fine), 0.62 * smoothstep(0.56, 0.68, middle * 0.75 + 0.35 * peat));
+      colour = mix(colour, mud, muddy);
+    }
+    // The glade: light green fern and moss, and a breath of that in the wood round about.
+    float glade = smoothstep(15.0, 5.0, length((spot - ${pointFor([GLADE.x, GLADE.z])}) * vec2(0.55, 1.0)) + 5.0 * (middle - 0.5));
+    float ferny = max(glade, 0.40 * smoothstep(0.50, 0.68, broad) * smoothstep(6.0, 24.0, spot.y)) * (1.0 - rocky) * (1.0 - remote);
+    colour = mix(colour, mix(vec3(0.016, 0.052, 0.040), vec3(0.100, 0.250, 0.150), blades * 0.5 + fine * 0.5), ferny);
     // Dark and wet by the water, whose line is ragged.
     float over = vPoint.y + 0.2 + (peat - 0.5) * 0.22 + (middle - 0.5) * 0.3;
     float wet = smoothstep(0.55, 0.05, over);
-    colour *= 1.0 - 0.55 * max(wet, 0.3 * forest.z);
+    colour *= 1.0 - (0.55 - 0.3 * muddy) * max(wet, 0.3 * forest.z);
     #ifdef HAS_BUMPS
     face = bumped(face, vPoint, mix(peat, stone, rocky), mix(0.06, 0.085, rocky) * (1.0 - smoothstep(14.0, 60.0, away)));
     #endif
-    vec3 seen = colour * lightOn(face) * share.w * 0.74;
+    vec3 seen = colour * lightOn(face) * share.w * (0.74 + 0.5 * glade + 0.3 * muddy);
+    // Pale light lies on the mud before the shard, and blue light round the crystals.
+    float nearShard = distance(spot, ${pointFor([FRAGMENT.x + 1.6, FRAGMENT.z + 4])});
+    vec3 toCrystals = vPoint - CRYSTALS;
+    seen += colour * muddy * vec3(0.80, 0.86, 1.10) * 0.8 * smoothstep(15.0, 3.0, nearShard);
+    seen += (colour + 0.02) * vec3(1.1, 1.4, 3.6) * exp(-0.085 * dot(toCrystals, toCrystals)) * (0.8 + 0.4 * noise(vec2(forest.x * 7.0, 2.0)));
     // Puddles and wet mud give back the pale sky at a low angle.
     vec3 toEye = normalize(cameraPosition - vPoint);
     float puddle = max(wet, (0.35 * share.z + 0.8 * forest.z) * smoothstep(0.52, 0.36, middle)) * (1.0 - rocky * 0.6);

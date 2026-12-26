@@ -1,26 +1,31 @@
 // Explore: the square of the Outskirts, behind and to the left of the lake:
-// the round fountain with its steps and three robed stone figures, the curved
-// terrace grown over with ivy, broken road slabs on the cobbles, lorry boxes,
-// dead cars and the stumps of fallen walls.
+// the round fountain, dry and full of grass, with its steps and three robed stone
+// figures, the cobbles with the broken sheet of asphalt on them, old lorries and
+// the stumps of fallen walls. The curved row of houses is in edz-around-crescent.js
+// and the building with the arches in edz-around-arcade.js.
 
 import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
-import { SEED, SQUARE } from "./edz-around-ground.js";
-import { CELL, LOOK, SURFACE, TINT } from "./edz-around-look.js";
-import { addChimney, addDormer, addFlatRoof, addWall, heightOfStorey, makeWall } from "./edz-around-houses.js";
+import { distanceToPath } from "./around-kit.js";
+import { STREETS } from "./edz-around-ground.js";
+import { ARCADE, SEED, SQUARE, arcadeToWorld } from "./edz-around-plan.js";
+import { LOOK } from "./edz-around-look.js";
+import { addBus, addCar, addContainer, addLorry } from "./edz-around-wrecks.js";
 
 const FOUNTAIN = { x: SQUARE.x, z: SQUARE.z, radius: 9.6 };
 // The three pedestals stand on the rim. Angles are seen from above, 0 toward
 // +z and on toward +x.
 const FIGURES = [
-  { angle: 2.3, turn: 2.6, pose: "reaching" },
-  { angle: 4.35, turn: 4.35 - 1.9, pose: "jug" },
-  { angle: 6.15, turn: 3.4, pose: "headless" },
+  { angle: 1.2, turn: 1.5, pose: "reaching" },
+  { angle: 3.3, turn: 1.4, pose: "jug" },
+  { angle: 5.4, turn: 2.65, pose: "headless" },
 ];
-// The terrace stands in the west, from the corner house in the north round to
-// its broken end by the forest road.
-const TERRACE = { from: 4.05, to: 5.62, inner: 27.5, outer: 36.5, pieces: 7 };
-
-export const FOUNTAIN_WATER = { x: FOUNTAIN.x, z: FOUNTAIN.z, height: SQUARE.height + 0.42, radiusX: 8.55, radiusZ: 8.55, colour: "#3a3f24", steps: 40 };
+// How much larger than their measures below the figures are, and how high over
+// the square they stand.
+const FIGURE_SIZE = 1.3;
+const FIGURE_FOOT = 2.4;
+// The top of the rim, the fill inside it, and how far out the lowest step lies.
+const RIM_HEIGHT = 0.98;
+const STEPS_OUT = 1.95;
 
 // Where a place on the square is, by its angle and distance from the middle.
 export function squarePlace(angle, away) {
@@ -64,11 +69,32 @@ function roundLine(points, radii, parts) {
   return { places, widths };
 }
 
-// One stone figure in a long robe, about 4.4 m tall, on its round pedestal.
+// Hands pieces on to a builder larger, and with their foot at `lift`.
+function makeLarger(builder, size, lift) {
+  // One place, larger.
+  function grow(place) {
+    return [place[0] * size, lift + place[1] * size, place[2] * size];
+  }
+  return {
+    sheet(columns, rows, placeAt, lookAt, look) {
+      builder.sheet(columns, rows, function larger(column, row) {
+        return grow(placeAt(column, row));
+      }, lookAt, look);
+    },
+    tube(points, radii, sides, look) {
+      builder.tube(points.map(grow), radii.map(function wider(radius) { return radius * size; }), sides, look);
+    },
+    turned(pointX, pointZ, profile, sides, look) {
+      builder.turned(pointX * size, pointZ * size, profile.map(function wider(row) { return [row[0] * size, lift + row[1] * size]; }), sides, look);
+    },
+  };
+}
+
+// One stone figure in a long robe, nearly six metres tall, on its round pedestal.
 // `pose` is "reaching", "jug" or "headless".
-function addFigure(builder, figure, quality) {
-  const [pointX, pointZ] = squarePlace(figure.angle, FOUNTAIN.radius + 0.3);
-  builder.moveTo(pointX, SQUARE.height, pointZ, figure.turn);
+function addFigure(plainBuilder, figure, quality) {
+  const [pointX, pointZ] = squarePlace(figure.angle, FOUNTAIN.radius + 0.35);
+  plainBuilder.moveTo(pointX, SQUARE.height, pointZ, figure.turn);
   let sides = 28;
   let parts = 2;
   if (quality !== "high") {
@@ -79,8 +105,15 @@ function addFigure(builder, figure, quality) {
   } else if (quality === "low") {
     sides = 7;
   }
-  builder.turned(0, 0, [[1.62, -1], [1.62, 1.28], [1.56, 1.4], [1.5, 1.42], [0, 1.43]], sides, LOOK.darkConcrete);
-  const foot = 1.42;
+  const pedestal = [[1.5, -1], [1.5, 1.02], [1.42, 1.12], [1.35, 1.14], [1.35, 2.12], [1.44, 2.18], [1.46, 2.34], [1.4, FIGURE_FOOT - 0.02], [0, FIGURE_FOOT]];
+  plainBuilder.turned(0, 0, pedestal, sides, LOOK.pedestal);
+  const builder = makeLarger(plainBuilder, FIGURE_SIZE, FIGURE_FOOT);
+  // Its measures count from its own foot.
+  const foot = 0;
+  if (quality !== "low") {
+    // The low block of stone it was cut out of.
+    builder.turned(0, 0, [[0.72, -0.02], [0.74, 0.1], [0.66, 0.16], [0, 0.17]], 9, LOOK.statue);
+  }
   const kept = ROBE.slice();
   if (figure.pose === "headless") {
     kept.length = 10;
@@ -185,9 +218,10 @@ function addFigure(builder, figure, quality) {
 /* Fountain, cobbles and road slabs                                     */
 /* ------------------------------------------------------------------ */
 
-// The ring of the fountain: three steps up to a broad rim, chipped.
+// The fountain: four cracked steps up to a broad flat rim, and earth with dry
+// grass where the water was.
 function addFountain(builder, quality) {
-  let sides = 56;
+  let sides = 72;
   if (quality === "medium") {
     sides = 40;
   } else if (quality === "low") {
@@ -196,48 +230,94 @@ function addFountain(builder, quality) {
   builder.moveTo(0, 0, 0);
   const base = SQUARE.height;
   const { x, z, radius } = FOUNTAIN;
+  const out = radius + STEPS_OUT;
   const profile = [
-    [radius + 1.5, -0.3], [radius + 1.5, 0.2], [radius + 0.9, 0.22], [radius + 0.9, 0.42], [radius + 0.35, 0.44], [radius + 0.35, 0.66], [radius - 0.85, 0.69], [radius - 0.95, 0.6], [radius - 0.95, 0.1],
+    [out + 0.03, -0.3], [out, 0.2], [out - 0.05, 0.24], [out - 0.52, 0.26], [out - 0.55, 0.45], [out - 0.6, 0.49], [out - 1.06, 0.51], [out - 1.09, 0.7], [out - 1.14, 0.74],
+    [out - 1.6, 0.76], [out - 1.63, 0.93], [out - 1.68, RIM_HEIGHT], [radius - 0.93, RIM_HEIGHT + 0.02], [radius - 1, 0.92], [radius - 1.02, 0.5],
   ];
+  const isTread = [true, false, true, true, false, true, true, false, true, true, false, true, true, false, false];
   builder.sheet(sides, profile.length - 1, function placeAt(column, row) {
     const angle = (column / sides) * Math.PI * 2;
-    const chip = fractalNoise(column * 0.7 + 3, row * 0.6, SEED + 115, 2);
-    const drop = 0.13 * Math.max(0, chip - 0.52) * 4;
-    return [x + Math.sin(angle) * profile[row][0], base + profile[row][1] - drop * Math.min(1, row * 0.4), z + Math.cos(angle) * profile[row][0]];
+    const level = Math.floor(row / 3);
+    // Whole blocks have sunk, and corners are broken off.
+    const block = 0.05 * (fractalNoise(Math.floor((column % sides) / 3) * 1.7, level * 3.1, SEED + 114, 2) - 0.5);
+    const chip = fractalNoise((column % sides) * 0.7 + 3, row * 0.6, SEED + 115, 2);
+    const drop = 0.3 * Math.max(0, chip - 0.56);
+    const away = profile[row][0] + block - drop * 0.8;
+    return [x + Math.sin(angle) * away, base + profile[row][1] + (block * 1.2 - drop) * Math.min(1, row), z + Math.cos(angle) * away];
   }, function lookAt(column, row) {
-    let shade = 1.02;
-    if (row % 2 === 0) {
-      shade = 0.72;
+    let shade = 1.08;
+    if (!isTread[row]) {
+      shade = 0.6;
     }
-    return { spot: [(column / sides) * 20, row * 0.21], shade: shade * (0.86 + 0.3 * fractalNoise(column * 0.5, row, SEED + 117, 2)) };
-  }, LOOK.concrete);
-  // The mound of earth that has filled its right half.
-  builder.sheet(12, 4, function placeAt(column, row) {
-    const angle = 0.2 + (column / 12) * 2.9 + 1.6;
-    const away = (radius - 0.95) * (1 - row / 4);
-    const lift = 0.4 + 0.24 * Math.sin((row / 4) * Math.PI * 0.5) * Math.sin((column / 12) * Math.PI);
-    return [x + Math.sin(angle) * away, base + lift, z + Math.cos(angle) * away];
+    // Grime gathers where a step meets the next.
+    const joint = 0.82 + 0.36 * fractalNoise((column % sides) * 0.5, row, SEED + 117, 2);
+    return { spot: [(column / sides) * 17, row * 0.13], shade: shade * joint };
+  }, LOOK.warmStone);
+  if (quality !== "low") {
+    // Upright joints between the blocks of each step.
+    for (let level = 0; level < 4; level += 1) {
+      const count = 34 - level * 2;
+      for (let joint = 0; joint < count; joint += 1) {
+        const angle = ((joint + (level % 2) * 0.5) / count) * Math.PI * 2 + 0.03 * Math.sin(joint * 7);
+        const away = out - level * 0.545;
+        const bottom = base + level * 0.25 - 0.02;
+        const half = 0.018;
+        const front = [angle - half / away, angle + half / away].map(function lay(place) { return [x + Math.sin(place) * (away + 0.012), z + Math.cos(place) * (away + 0.012)]; });
+        builder.panel([[front[0][0], bottom, front[0][1]], [front[1][0], bottom, front[1][1]], [front[1][0], bottom + 0.21, front[1][1]], [front[0][0], bottom + 0.21, front[0][1]]], LOOK.gloom);
+      }
+    }
+  }
+  // The earth inside, humped where it has heaped up.
+  const rows = 5;
+  const around = Math.round(sides / 2);
+  builder.sheet(around, rows, function placeAt(column, row) {
+    const angle = (column / around) * Math.PI * 2;
+    const away = (radius - 0.98) * (1 - row / rows);
+    const pointX = x + Math.sin(angle) * away;
+    const pointZ = z + Math.cos(angle) * away;
+    return [pointX, base + fillHeight(pointX, pointZ), pointZ];
   }, function lookAt(column, row) {
-    return { spot: [column * 0.13, row * 0.2], shade: 0.9 };
-  }, LOOK.mossRoofing);
+    const angle = (column / around) * Math.PI * 2;
+    const away = 1 - row / rows;
+    return { spot: [Math.sin(angle) * away * 1.4, Math.cos(angle) * away * 1.4], shade: 0.8 + 0.4 * fractalNoise(column, row, SEED + 118, 2) };
+  }, LOOK.earth);
+}
+
+// How high the earth inside the fountain lies over the square.
+function fillHeight(pointX, pointZ) {
+  return RIM_HEIGHT - 0.24 + 0.36 * fractalNoise(pointX * 0.2 + 9, pointZ * 0.2 + 3, SEED + 119, 2);
+}
+
+// The top of the fountain at a place, for whoever floats over it, or null beside
+// it.
+export function fountainTop(pointX, pointZ) {
+  const away = Math.hypot(pointX - FOUNTAIN.x, pointZ - FOUNTAIN.z);
+  if (away > FOUNTAIN.radius + STEPS_OUT + 0.2) {
+    return null;
+  }
+  if (away < FOUNTAIN.radius - 0.98) {
+    return SQUARE.height + fillHeight(pointX, pointZ);
+  }
+  return SQUARE.height + RIM_HEIGHT * (1 - smoothStep(FOUNTAIN.radius + 0.2, FOUNTAIN.radius + STEPS_OUT + 0.2, away));
 }
 
 // The cobbles: a round field on the square, following the ground.
 export function addCobbles(builder, heightAt, quality) {
-  let sides = 40;
-  let rows = 5;
+  let sides = 54;
+  let rows = 9;
   if (quality === "low") {
     sides = 18;
     rows = 2;
   }
   builder.moveTo(0, 0, 0);
-  const inner = FOUNTAIN.radius + 1.3;
+  const inner = FOUNTAIN.radius + STEPS_OUT - 0.2;
   builder.sheet(sides, rows, function placeAt(column, row) {
     const angle = (column / sides) * Math.PI * 2;
     const edge = SQUARE.radius - 0.6 + 2.6 * fractalNoise(Math.sin(angle) * 3 + 5, Math.cos(angle) * 3 + 5, SEED + 119, 2);
     const away = inner + (edge - inner) * (row / rows);
     const [pointX, pointZ] = squarePlace(angle, away);
-    let lift = 0.09;
+    let lift = 0.12;
     if (row === rows) {
       lift = -0.15;
     }
@@ -268,6 +348,12 @@ export function addTownFloor(builder, heightAt, quality) {
       lift = -0.5;
     } else if (fractalNoise(pointX * 0.12, pointZ * 0.12, SEED + 127, 2) > 0.62) {
       lift = -0.25;
+    }
+    // It stays well under the streets, or both would shimmer from high up.
+    for (const street of STREETS) {
+      if (distanceToPath(street, pointX, pointZ) < 6) {
+        lift = -0.5;
+      }
     }
     return [pointX, heightAt(pointX, pointZ) + lift, pointZ];
   }, function lookAt(column, row) {
@@ -368,202 +454,57 @@ export function addRoadSlabs(builder, random, heightAt, spots) {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* The terrace                                                          */
-/* ------------------------------------------------------------------ */
-
-// The curved row of houses: a brick arcade below, two storeys over it, a rusty
-// mansard and tall chimneys on the walls between the houses.
-function addTerrace(builder, random, quality, heightAt) {
-  const { from, to, inner, outer, pieces } = TERRACE;
-  const storeys = 2;
-  const wallTop = heightOfStorey(storeys + 1);
-  let detail = 2;
-  if (quality === "medium") {
-    detail = 1;
-  } else if (quality === "low") {
-    detail = 0;
+// A sheet of asphalt that has broken into plates which still lie side by side.
+// `options`: { columns, rows, placeAt(column, row) -> [x, z] with parts of a step
+// allowed, keep(x, z) false where it is gone, shade }. Neighbours share their
+// edges, so the cracks between them stay narrow.
+export function addPlates(builder, random, heightAt, options) {
+  builder.moveTo(0, 0, 0);
+  const { columns, rows, placeAt, keep } = options;
+  // A bent corner of the net of cracks.
+  function bend(column, row) {
+    const sideways = (fractalNoise(column * 1.9 + 4, row * 1.9, SEED + 141, 2) - 0.5) * 1.1;
+    const onward = (fractalNoise(column * 1.9, row * 1.9 + 40, SEED + 143, 2) - 0.5) * 1.1;
+    return placeAt(column + sideways, row + onward);
   }
-  const middle = squarePlace((from + to) / 2, inner);
-  const base = heightAt(middle[0], middle[1]) + 0.05;
-  builder.moveTo(SQUARE.x, base, SQUARE.z);
-  addTerraceRoof(builder, wallTop, detail);
-  for (let piece = 0; piece < pieces; piece += 1) {
-    builder.moveTo(SQUARE.x, base, SQUARE.z);
-    const start = from + (piece / pieces) * (to - from);
-    const end = from + ((piece + 1) / pieces) * (to - from);
-    const mouth = [Math.sin(start), Math.cos(start), Math.sin(end), Math.cos(end)];
-    // Seen from the square the end of each house is on the left.
-    const corners = [[mouth[2] * inner, mouth[3] * inner], [mouth[0] * inner, mouth[1] * inner], [mouth[0] * outer, mouth[1] * outer], [mouth[2] * outer, mouth[3] * outer]];
-    const plan = {
-      storeys, wallTop, tint: [TINT.shade[0] * 0.66, TINT.shade[1] * 0.7, TINT.shade[2] * 0.76], blueFrom: 99, ruin: 0.95, roof: "mansard", roofLook: LOOK.rust, detail, groundCell: "arcade", roofInset: 3.4, holes: [], shift: piece * 0.3,
-    };
-    if (piece === 2) {
-      plan.holes = [{ wall: 0, share: 0.4, wide: 1, storey: 1, high: 2 }];
-      plan.ruin = 0.95;
-    }
-    if (piece === 4) {
-      plan.holes = [{ wall: 0, share: 0.6, wide: 1, storey: 2, high: 1 }];
-    }
-    if (piece === pieces - 1) {
-      plan.roof = "open";
-      plan.ruin = 0.7;
-    }
-    const isAtEnd = piece === 0 || piece === pieces - 1;
-    for (let side = 0; side < 4; side += 1) {
-      const isParty = (side === 1 && piece > 0) || (side === 3 && piece < pieces - 1);
-      if (isParty) {
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const heart = bend(column + 0.5, row + 0.5);
+      if (!keep(heart[0], heart[1])) {
         continue;
       }
-      const wall = makeWall(corners[side], corners[(side + 1) % 4]);
-      let blindPlan = Object.assign({}, plan, { wallNumber: side });
-      if (side !== 0) {
-        blindPlan = Object.assign(blindPlan, { isBlind: isAtEnd && side !== 2, groundCell: "ashlar", detail: Math.min(1, detail) });
+      const middle = heightAt(heart[0], heart[1]);
+      const lift = 0.18 + random() * 0.06;
+      const tiltX = (random() - 0.5) * 0.045;
+      const tiltZ = (random() - 0.5) * 0.045;
+      const corners = [];
+      for (const share of [[0, 0], [0, 0.5], [0, 1], [0.5, 1], [1, 1], [1, 0.5], [1, 0], [0.5, 0]]) {
+        const place = bend(column + share[0], row + share[1]);
+        const offX = (place[0] - heart[0]) * 0.965;
+        const offZ = (place[1] - heart[1]) * 0.965;
+        corners.push([heart[0] + offX, Math.max(heightAt(place[0], place[1]) + 0.155, middle + lift + offX * tiltX + offZ * tiltZ), heart[1] + offZ]);
       }
-      addWall(builder, wall, blindPlan, random);
-    }
-    if (plan.roof === "mansard") {
-      const front = makeWall(corners[0], corners[1]);
-      for (const share of [0.27, 0.74]) {
-        if (detail > 0 && random() < 0.82) {
-          addDormer(builder, front, front.length * share, wallTop + 0.55, LOOK.terraceRoof);
-        }
+      const light = options.shade * (0.86 + random() * 0.24);
+      const top = [heart[0], middle + lift + 0.015, heart[1]];
+      // Which way round the corners run depends on how the net is laid.
+      const turn = (corners[2][0] - corners[0][0]) * (corners[6][2] - corners[0][2]) - (corners[2][2] - corners[0][2]) * (corners[6][0] - corners[0][0]);
+      if (turn > 0) {
+        corners.reverse();
       }
-    } else {
-      addFlatRoof(builder, corners.map(function shrink(corner) { return [corner[0] * 0.995, corner[1] * 0.995]; }), wallTop - 2.6, Object.assign({}, plan, { isMossy: true }));
+      for (let index = 0; index < corners.length; index += 1) {
+        const here = corners[index];
+        const after = corners[(index + 1) % corners.length];
+        const piece = [here, after, top];
+        builder.face(piece, piece.map(flatSpot), LOOK.asphalt, [light * 1.12, light * 1.12, light]);
+        builder.panel([[here[0], here[1] - 0.16, here[2]], [after[0], after[1] - 0.16, after[2]], after, here], LOOK.asphalt, [0.3, 0.3, 0.55, 0.55]);
+      }
     }
-    if (piece > 0 && piece !== 3) {
-      const angle = start;
-      const away = (inner + outer) / 2;
-      addChimney(builder, Math.sin(angle) * away, wallTop - 0.4, Math.cos(angle) * away, 4.6, 4.9, angle - Math.PI / 2, random, detail);
-    }
-  }
-}
-
-// The rusty mansard of the terrace, one curved sheet that sags between the
-// chimneys, with a few holes rusted through its steep side.
-function addTerraceRoof(builder, wallTop, detail) {
-  const { from, to, inner, outer, pieces } = TERRACE;
-  const end = to - (to - from) / pieces;
-  const profile = [[inner - 0.34, 0], [inner + 0.24, 0.95], [inner + 1, 2.55], [inner + 1.2, 2.75], [(inner + outer) / 2, 3.9], [outer - 1.2, 2.75], [outer - 1, 2.55], [outer + 0.34, 0]];
-  let columns = 24;
-  if (detail === 0) {
-    columns = 12;
-  }
-  builder.sheet(columns, profile.length - 1, function placeAt(column, row) {
-    const angle = end + (column / columns) * (from - end);
-    const sag = 0.34 * fractalNoise(column * 0.55, row * 0.3, SEED + 131, 2) * Math.min(1, row) * Math.min(1, 7 - row);
-    return [Math.sin(angle) * profile[row][0], wallTop + profile[row][1] - sag, Math.cos(angle) * profile[row][0]];
-  }, function lookAt(column, row) {
-    const along = (column / columns) * (end - from) * inner;
-    const up = [0, 1.1, 2.9, 3.2, 6.8, 10.4, 10.7, 13.6][row];
-    return { spot: [along / LOOK.rust.tile, up / LOOK.rust.tile], shade: 0.78 + 0.4 * fractalNoise(column * 0.5, row * 0.6, SEED + 133, 2) };
-  }, LOOK.terraceRoof);
-  // Its last gable, over the house that has fallen in.
-  for (const angle of [from, end]) {
-    const rim = profile.map(function lift(place) {
-      return [Math.sin(angle) * place[0], wallTop + place[1], Math.cos(angle) * place[0]];
-    });
-    builder.panel(rim, LOOK.brick);
   }
 }
 
 /* ------------------------------------------------------------------ */
 /* What lies about                                                      */
 /* ------------------------------------------------------------------ */
-
-// The outline of a car or van from the side, nose to the right: [along, up].
-function carOutline(isVan) {
-  if (isVan) {
-    return [[-2.1, 0.34], [2.02, 0.34], [2.16, 0.62], [2.1, 1.02], [1.86, 1.2], [1.36, 2.02], [1.16, 2.12], [-1.96, 2.14], [-2.12, 1.98], [-2.16, 1.1]];
-  }
-  return [[-2.02, 0.32], [1.96, 0.3], [2.1, 0.5], [2.02, 0.74], [1.2, 0.9], [0.98, 0.95], [0.36, 1.38], [0.12, 1.44], [-1.02, 1.42], [-1.3, 1.32], [-1.82, 0.94], [-2.08, 0.84], [-2.12, 0.55]];
-}
-
-// A dead car, sunk on its wheels: a rounded body with dark windows, moss on its
-// roof and bonnet and nothing left of its lamps.
-export function addCar(builder, pointX, pointY, pointZ, turn, isVan) {
-  builder.moveTo(pointX, pointY - 0.12, pointZ, turn);
-  const outline = carOutline(isVan);
-  let waist = 0.96;
-  let slope = 0.42;
-  let widest = 0.79;
-  let windows = [[[-1.24, 0.96], [-0.5, 0.96], [-0.5, 1.34], [-1.02, 1.32]], [[-0.4, 0.96], [0.78, 0.96], [0.28, 1.32], [-0.4, 1.34]]];
-  if (isVan) {
-    waist = 1.2;
-    slope = 0.13;
-    widest = 0.84;
-    windows = [[[0.42, 1.2], [1.58, 1.2], [1.2, 1.92], [0.42, 1.94]], [[-1.7, 1.3], [-0.2, 1.3], [-0.2, 1.88], [-1.7, 1.88]]];
-  }
-  // How far out the side is at a height.
-  function halfWidth(up) {
-    return widest - Math.max(0, up - waist) * slope;
-  }
-  for (const side of [-1, 1]) {
-    // The side in two parts, below and above the waist, so that it bends in.
-    function lay(places, out) {
-      const corners = places.map(function lift(place) {
-        return [place[0], place[1], (halfWidth(place[1]) + out) * side];
-      });
-      if (side < 0) {
-        corners.reverse();
-      }
-      return corners;
-    }
-    const below = outline.filter(function isLow(place) { return place[1] <= waist; });
-    const above = outline.filter(function isHigh(place) { return place[1] >= waist - 0.08; });
-    builder.panel(lay(below, 0), LOOK.car, null, 0.3);
-    builder.panel(lay(above, 0), LOOK.car, null, 0.3);
-    for (const glass of windows) {
-      builder.panel(lay(glass, 0.012), LOOK.dark);
-    }
-    // The sill under the doors, and the wheels in their dark arches.
-    builder.panel(lay([[-0.9, 0.3], [0.86, 0.3], [0.86, 0.4], [-0.9, 0.4]], 0.03), LOOK.gloom);
-    for (const wheel of [-1.3, 1.24]) {
-      const arch = [];
-      const rim = [];
-      const hub = [];
-      for (let step = 0; step < 8; step += 1) {
-        const angle = (step / 8) * Math.PI * 2;
-        const across = Math.cos(angle);
-        const up = Math.sin(angle);
-        arch.push([wheel + across * 0.42, Math.max(0.3, 0.38 + up * 0.4)]);
-        rim.push([wheel + across * 0.32, 0.31 + up * 0.32]);
-        hub.push([wheel + across * 0.17, 0.31 + up * 0.17]);
-      }
-      builder.panel(lay(arch, 0.008), LOOK.dark);
-      builder.panel(lay(rim, 0.024), LOOK.gloom);
-      builder.panel(lay(hub, 0.032), LOOK.redIron);
-    }
-  }
-  const moss = { surface: SURFACE.roofing, tile: 3, colour: [0.72, 0.78, 0.5] };
-  for (let index = 0; index < outline.length; index += 1) {
-    const here = outline[index];
-    const next = outline[(index + 1) % outline.length];
-    const steep = Math.abs(next[1] - here[1]) / Math.hypot(next[0] - here[0], next[1] - here[1]);
-    let look = LOOK.car;
-    // The windscreen and the rear window slope, roof and bonnet lie flat.
-    if (index > 0 && here[1] > 0.9 && next[1] > 0.9 && steep > 0.4 && Math.abs(next[1] - here[1]) > 0.3) {
-      look = LOOK.dark;
-    } else if (index > 0 && steep < 0.3 && here[1] > 0.7) {
-      look = moss;
-    }
-    builder.panel([[here[0], here[1], halfWidth(here[1])], [here[0], here[1], -halfWidth(here[1])], [next[0], next[1], -halfWidth(next[1])], [next[0], next[1], halfWidth(next[1])]], look);
-  }
-}
-
-// A lorry's steel box on the ground, grass growing on its lid.
-function addContainer(builder, pointX, pointY, pointZ, turn, length) {
-  builder.moveTo(pointX, pointY, pointZ, turn);
-  builder.box(length, 2.5, 2.4, 0, 0.35, 0, LOOK.container, 0, true);
-  builder.box(length + 0.06, 0.62, 2.46, 0, 0.4, 0, { surface: SURFACE.metal, tile: 2.2, colour: [0.24, 0.31, 0.36] });
-  for (const edge of [-1, 1]) {
-    builder.beam([edge * length / 2, 0.35, 1.2], [edge * length / 2, 2.85, 1.2], 0.16, LOOK.container);
-    builder.beam([edge * length / 2, 0.35, -1.2], [edge * length / 2, 2.85, -1.2], 0.16, LOOK.container);
-    builder.beam([-length / 2, 2.85, edge * 1.2], [length / 2, 2.85, edge * 1.2], 0.16, LOOK.container);
-  }
-  builder.panel([[-length / 2 + 0.1, 2.9, 1.1], [length / 2 - 0.1, 2.9, 1.1], [length / 2 - 0.1, 2.9, -1.1], [-length / 2 + 0.1, 2.9, -1.1]], LOOK.mossRoofing);
-}
 
 // A stump of thick old wall: a ragged upper edge along `points`, a list of
 // [along, height], `thick` metres deep.
@@ -596,77 +537,159 @@ export function addLamp(builder, pointX, pointY, pointZ, lean) {
   builder.turned(lean, 0, [[0.05, 3.7], [0.16, 3.78], [0.21, 4.12], [0.24, 4.14], [0.05, 4.36], [0, 4.44]], 6, LOOK.gloom);
 }
 
-// Everything on the square but its cobbles.
+// What is left of a thick old wall: rough pale masonry that has broken off in
+// steps, with brick where the outer stones have come away. `outline` is a list of
+// [along, height], `thick` its depth at the foot, `level` 0 (plain) to 2.
+export function addPaleWall(builder, pointX, pointY, pointZ, turn, outline, thick, level) {
+  builder.moveTo(pointX, pointY, pointZ, turn);
+  const from = outline[0][0];
+  const length = outline[outline.length - 1][0] - from;
+  const columns = Math.max(3, Math.round(length / [1.7, 0.8, 0.46][level]));
+  const course = [1.3, 0.7, 0.42][level];
+  const wide = length / columns;
+  // How many courses still stand in each column.
+  const standing = [];
+  for (let column = 0; column < columns; column += 1) {
+    const along = from + (column + 0.5) * wide;
+    let leg = 0;
+    while (leg < outline.length - 2 && along > outline[leg + 1][0]) {
+      leg += 1;
+    }
+    const share = (along - outline[leg][0]) / (outline[leg + 1][0] - outline[leg][0]);
+    const wanted = outline[leg][1] + (outline[leg + 1][1] - outline[leg][1]) * share;
+    standing.push(Math.max(1, Math.round(wanted / course + (fractalNoise(column * 1.3 + pointX, 5, SEED + 145, 2) - 0.5) * 2.4)));
+  }
+  // One corner of the masonry, on the front (side 1) or the back (-1). Every stone
+  // that meets there uses the same one, so no gap opens.
+  function corner(column, row, side) {
+    const rough = fractalNoise(column * 0.9 + pointX, row * 0.9 + side * 7 + 20, SEED + 147, 2) - 0.5;
+    const drift = fractalNoise(column * 1.7 + pointZ, row * 1.7 + side * 3 + 40, SEED + 148, 2) - 0.5;
+    const batter = 1 - 0.28 * Math.min(1, (row * course) / 6);
+    let height = row * course + drift * course * 0.7;
+    if (row === 0) {
+      height = -0.7;
+    }
+    return [from + column * wide + rough * wide * 0.7, height, side * thick * 0.5 * batter + rough * 0.42 * Math.min(1, 0.4 + row * 0.3)];
+  }
+  // One stone's face, a little lighter or darker than the next.
+  function stone(corners, column, row, light) {
+    let look = LOOK.paleStone;
+    if (fractalNoise(column * 0.5 + pointX * 0.3, row * 0.5 + 60, SEED + 149, 2) > 0.72) {
+      look = LOOK.paleBrick;
+    }
+    const shade = light * (0.84 + 0.3 * fractalNoise(column * 2.3 + 9, row * 2.3 + pointZ, SEED + 150, 2)) * (0.72 + 0.28 * Math.min(1, row * course / 1.2));
+    builder.panel(corners, look, [shade, shade, shade, shade], column * wide / look.tile);
+  }
+  for (let column = 0; column < columns; column += 1) {
+    const rows = standing[column];
+    for (let row = 0; row < rows; row += 1) {
+      stone([corner(column, row, 1), corner(column + 1, row, 1), corner(column + 1, row + 1, 1), corner(column, row + 1, 1)], column, row, 1);
+      stone([corner(column + 1, row, -1), corner(column, row, -1), corner(column, row + 1, -1), corner(column + 1, row + 1, -1)], column, row + 9, 1);
+    }
+    builder.panel([corner(column, rows, 1), corner(column + 1, rows, 1), corner(column + 1, rows, -1), corner(column, rows, -1)], LOOK.paleStone);
+    // The broken ends where a neighbour is lower.
+    for (const [next, edge, isRight] of [[column + 1, column + 1, true], [column - 1, column, false]]) {
+      let low = 0;
+      if (next >= 0 && next < columns) {
+        low = standing[next];
+      }
+      for (let row = low; row < rows; row += 1) {
+        const corners = [corner(edge, row, 1), corner(edge, row, -1), corner(edge, row + 1, -1), corner(edge, row + 1, 1)];
+        if (!isRight) {
+          corners.reverse();
+        }
+        stone(corners, column + 3, row, 0.86);
+      }
+    }
+  }
+  // Stones that fell from it, at its foot.
+  for (let piece = 0; piece < level * 7; piece += 1) {
+    const spread = fractalNoise(piece * 3.7 + pointX, 9, SEED + 152, 2);
+    const other = fractalNoise(piece * 5.3 + pointZ, 19, SEED + 153, 2);
+    let side = 1;
+    if (piece % 2 === 0) {
+      side = -1;
+    }
+    const size = 0.16 + 0.5 * other;
+    builder.rock(from + ((piece + 0.5) / (level * 7)) * length, 0.2 - size * 0.4, side * (thick * 0.5 + 0.2 + spread * 1.3), size, piece * 2.1 + pointX, LOOK.rockRubble);
+  }
+}
+
+// An advertising pillar: a drum with a lid and torn paper in bands.
+function addPillar(builder, pointX, pointY, pointZ, look) {
+  builder.moveTo(pointX, pointY, pointZ);
+  builder.turned(0, 0, [[1.02, -0.4], [1.02, 0.24], [0.92, 0.28], [0.92, 0.8]], 14, look);
+  builder.turned(0, 0, [[0.925, 0.8], [0.925, 1.02]], 14, LOOK.gloom);
+  builder.turned(0, 0, [[0.92, 1.02], [0.92, 1.5]], 14, look);
+  builder.turned(0, 0, [[0.925, 1.5], [0.925, 1.66]], 14, LOOK.gloom);
+  builder.turned(0, 0, [[0.92, 1.66], [0.92, 2.1], [1.1, 2.16], [1.1, 2.28], [0.7, 2.44], [0, 2.52]], 14, look);
+}
+
+// Spikes of purple loosestrife in a clump.
+export function addLoosestrife(builder, random, heightAt, pointX, pointZ, count) {
+  builder.moveTo(0, 0, 0);
+  for (let index = 0; index < count; index += 1) {
+    const footX = pointX + (random() - 0.5) * 2.4;
+    const footZ = pointZ + (random() - 0.5) * 2.4;
+    const base = heightAt(footX, footZ);
+    const tall = 0.8 + random() * 0.7;
+    const turn = random() * 3;
+    for (const angle of [turn, turn + 1.6]) {
+      const sideX = Math.cos(angle);
+      const sideZ = Math.sin(angle);
+      builder.panel([[footX - sideX * 0.05, base, footZ - sideZ * 0.05], [footX + sideX * 0.05, base, footZ + sideZ * 0.05], [footX + sideX * 0.02, base + tall * 0.5, footZ + sideZ * 0.02], [footX - sideX * 0.02, base + tall * 0.5, footZ - sideZ * 0.02]], LOOK.stalk);
+      builder.panel([[footX - sideX * 0.075, base + tall * 0.42, footZ - sideZ * 0.075], [footX + sideX * 0.075, base + tall * 0.42, footZ + sideZ * 0.075], [footX + sideX * 0.01, base + tall, footZ + sideZ * 0.01], [footX - sideX * 0.01, base + tall, footZ - sideZ * 0.01]], LOOK.loosestrife);
+    }
+  }
+}
+
+// Everything on the square but its cobbles and the houses.
 export function addSquare(builder, random, quality, heightAt) {
   addFountain(builder, quality);
   for (const figure of FIGURES) {
     addFigure(builder, figure, quality);
   }
-  addTerrace(builder, random, quality, heightAt);
-  // [angle, away, turn, length] of the lorry boxes.
-  for (const box of [[3.28, 21, 0.5, 6.4], [1.05, 23, 2.3, 7.4]]) {
-    const [pointX, pointZ] = squarePlace(box[0], box[1]);
-    addContainer(builder, pointX, heightAt(pointX, pointZ), pointZ, box[2], box[3]);
+  const isLow = quality === "low";
+  // A lorry's box on its trailer between the arches and the corner house, and
+  // one by the way in from the street.
+  addContainer(builder, -46.6, heightAt(-46.6, 38.8), 38.8, 1.28, 6.6, isLow);
+  addContainer(builder, -20.6, heightAt(-20.6, 71.4), 71.4, -0.5, 7.4, isLow);
+  addLorry(builder, -27, heightAt(-27, 82), 82, 0.12, isLow);
+  addBus(builder, -44, heightAt(-44, 88), 88, 0.05, isLow, LOOK.signRed);
+  // Fallen walls behind the headless figure and by the way out to the road.
+  const lumps = [
+    { x: -59.4, z: 80, turn: 0.62, thick: 1.4, outline: [[-5, 0.6], [-3.6, 1.8], [-2.2, 2.2], [-1.7, 5.2], [0.3, 6.1], [1.5, 5.3], [2, 2.6], [4.2, 2], [5.8, 0.5]] },
+    { x: -52.4, z: 84.4, turn: 0.2, thick: 1.2, outline: [[-4, 0.5], [-2.6, 3.4], [-0.9, 3.9], [-0.3, 2.2], [1.6, 1.7], [3.4, 2.7], [4.8, 0.5]] },
+    { x: -33.4, z: 88, turn: -0.35, thick: 1.2, outline: [[-3.6, 0.5], [-2, 2.7], [0.1, 2.4], [0.6, 1.4], [2.2, 3.2], [3.8, 0.5]] },
+  ];
+  for (const lump of lumps) {
+    addPaleWall(builder, lump.x, heightAt(lump.x, lump.z) - 0.2, lump.z, lump.turn, lump.outline, lump.thick, { high: 2, medium: 1, low: 0 }[quality]);
   }
-  if (quality === "low") {
+  addPlates(builder, random, heightAt, {
+    columns: { high: 44, medium: 26, low: 14 }[quality], rows: { high: 5, medium: 3, low: 2 }[quality], shade: 1,
+    placeAt(column, row) {
+      return squarePlace((column / { high: 44, medium: 26, low: 14 }[quality]) * Math.PI * 2, 11.9 + (row / { high: 5, medium: 3, low: 2 }[quality]) * 8.6);
+    },
+    keep(pointX, pointZ) {
+      const away = Math.hypot(pointX - SQUARE.x, pointZ - SQUARE.z);
+      return fractalNoise(pointX * 0.11 + 2, pointZ * 0.11 + 8, SEED + 151, 2) > 0.4 + (away - 12) * 0.018;
+    },
+  });
+  const westPillar = arcadeToWorld(-2.6, 1.6);
+  const eastPillar = arcadeToWorld(ARCADE.width + 1.6, 1.9);
+  addPillar(builder, westPillar[0], heightAt(westPillar[0], westPillar[1]), westPillar[1], LOOK.greyTank);
+  addPillar(builder, eastPillar[0], heightAt(eastPillar[0], eastPillar[1]), eastPillar[1], LOOK.rustRed);
+  if (isLow) {
     return;
   }
-  const cars = [[0.55, 12.6, 0.9, false], [1.45, 20, 2.2, false], [6.1, 19, 0.3, true], [2.5, 24, 1.1, false]];
-  if (quality === "medium") {
-    cars.length = 3;
-  }
+  // A wreck at the foot of the torn houses, two more by the way in.
+  const cars = [[4.93, 24.6, 1.9, false], [1.92, 21, 2.2, false], [0.62, 22, 0.9, true]];
   for (const car of cars) {
     const [pointX, pointZ] = squarePlace(car[0], car[1]);
     addCar(builder, pointX, heightAt(pointX, pointZ) + 0.1, pointZ, car[2], car[3]);
   }
-  // Fallen walls: by the forest road, and between the square and the lake.
-  const stumps = [
-    { angle: 0.12, away: 27, turn: 0.15, points: [[-4.6, 1.2], [-3.4, 3.4], [-2.2, 3.1], [-1.2, 6.4], [0, 7], [0.9, 4.2], [2.4, 3.6], [3.4, 1.1]] },
-    { angle: 0.52, away: 28, turn: 0.6, points: [[-3.6, 0.8], [-2.6, 2.6], [-0.6, 2.9], [1.4, 2.4], [3.8, 2.7], [5, 0.7]] },
-    { angle: 2.75, away: 26.5, turn: 2.9, points: [[-5.4, 2.6], [-3.8, 3.5], [-2, 3.2], [-0.2, 3.7], [2, 3.1], [3.6, 3.4], [4.8, 1.3]] },
-    { angle: 1.9, away: 27, turn: 2, points: [[-3.4, 0.7], [-2.2, 3.1], [-1, 5.4], [0.4, 4.1], [1.6, 1.9], [3, 0.9]] },
-  ];
-  for (const stump of stumps) {
-    const [pointX, pointZ] = squarePlace(stump.angle, stump.away);
-    builder.moveTo(pointX, heightAt(pointX, pointZ), pointZ, stump.turn);
-    addStump(builder, stump.points, 1.1);
-  }
-  // The mouth of an old garage, set into the broken wall in the north.
-  const [mouthX, mouthZ] = squarePlace(3.02, 26.2);
-  builder.moveTo(mouthX, heightAt(mouthX, mouthZ), mouthZ, 3.02 + Math.PI);
-  const front = makeWall([-2.4, 1.2], [2.4, 1.2]);
-  builder.face([front.at(0, 0, 0), front.at(4.8, 0, 0), front.at(4.8, 3.4, 0), front.at(0, 3.4, 0)], frontSpots(CELL.arcade), { surface: SURFACE.front, tile: 1, colour: TINT.grey });
-  builder.box(5.4, 0.8, 3.6, 0, 3.4, -0.4, LOOK.mossRoofing, 0, true);
-  builder.box(0.7, 3.4, 3.2, -2.7, 0, -0.4, LOOK.darkConcrete);
-  builder.box(0.7, 3.4, 3.2, 2.7, 0, -0.4, LOOK.darkConcrete);
-  for (const lamp of [[2.95, 21.5, 0.1], [0.8, 17, -0.25], [4.6, 22, 0.05]]) {
+  for (const lamp of [[2.95, 22.5, 0.1], [0.8, 17, -0.25], [4.5, 21.4, 0.05]]) {
     const [pointX, pointZ] = squarePlace(lamp[0], lamp[1]);
     addLamp(builder, pointX, heightAt(pointX, pointZ), pointZ, lamp[2]);
   }
-}
-
-// The four corners of a cell on the sheet of fronts.
-function frontSpots(cell) {
-  const left = cell.column / 4 + 0.002;
-  const right = (cell.column + 1) / 4 - 0.002;
-  const bottom = 1 - (cell.row + 1) / 4 + 0.002;
-  const top = 1 - cell.row / 4 - 0.002;
-  return [[left, bottom], [right, bottom], [right, top], [left, top]];
-}
-
-// A place on the terrace's roof for what grows there: `share` runs along it and
-// `back` from its eaves (0) to its ridge (1).
-export function terraceRoofPlace(share, back) {
-  const angle = TERRACE.from + share * (TERRACE.to - TERRACE.from);
-  const middle = (TERRACE.inner + TERRACE.outer) / 2;
-  const [pointX, pointZ] = squarePlace(angle, TERRACE.inner + (middle - TERRACE.inner) * back);
-  return [pointX, SQUARE.height + heightOfStorey(3) + 2.5 * smoothStep(0, 0.26, back) + 1.5 * back, pointZ];
-}
-
-// Places on the square for ivy: { x, y, z, turn } of the terrace's wall, by a
-// share along it and a height.
-export function terraceWallPlace(share, up, out) {
-  const angle = TERRACE.from + share * (TERRACE.to - TERRACE.from);
-  const [pointX, pointZ] = squarePlace(angle, TERRACE.inner - out);
-  return { x: pointX, y: SQUARE.height + up, z: pointZ, turn: angle + Math.PI };
 }

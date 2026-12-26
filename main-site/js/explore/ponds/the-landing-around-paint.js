@@ -4,7 +4,7 @@
 
 import { seededRandom } from "../../fishing/fish-models.js";
 import { addSquareTile, addStarTile } from "../../fishing/ponds/the-landing-brush.js";
-import { DRUM, FOUNTAIN, MOUND, PATHS } from "./the-landing-around-plan.js";
+import { DRUM, MOUND, PATHS } from "./the-landing-around-plan.js";
 
 /* ------------------------------------------------------------------ */
 /* Where things are on the pictures                                     */
@@ -23,7 +23,7 @@ export const TILES = {
   star: cellOf(0), diamonds: cellOf(1), mosaic: cellOf(2), band: cellOf(3),
   banner: cellOf(4), lattice: cellOf(5), arched: cellOf(6), window: cellOf(7),
   railing: cellOf(8), door: cellOf(9), cloth: cellOf(10), neon: cellOf(11),
-  shop: cellOf(12), pierced: cellOf(13), panel: cellOf(14), bust: cellOf(15),
+  shop: cellOf(12), pierced: cellOf(13), zigzag: cellOf(14), border: cellOf(15),
 };
 
 export const LEAVES = {
@@ -443,26 +443,39 @@ function paintRailing(pen) {
   }
 }
 
+// A carved wooden door: two leaves with panels, a lattice in their upper halves.
 function paintDoor(pen, random) {
-  const cloth = pen.createLinearGradient(0, 0, 0, 100);
-  cloth.addColorStop(0, "#7c4a48");
-  cloth.addColorStop(1, "#5a2c30");
-  pen.fillStyle = cloth;
-  pen.fillRect(0, 0, 100, 100);
-  for (let plank = 0; plank < 10; plank += 1) {
-    box(pen, plank * 10, 0, 0.9, 100, "rgba(30,12,16,0.6)");
-    box(pen, plank * 10 + 1, 0, 0.6, 100, "rgba(200,130,120,0.2)");
+  box(pen, 0, 0, 100, 100, "#6b4328");
+  for (let grain = 0; grain < 90; grain += 1) {
+    box(pen, random() * 100, random() * 90, 0.5 + random() * 0.8, 10 + random() * 40, ["rgba(40,20,10,0.22)", "rgba(190,130,80,0.16)"][grain % 2]);
   }
-  for (const down of [18, 50, 82]) {
-    box(pen, 0, down, 100, 3.4, "#46242a");
-    for (let stud = 0; stud < 10; stud += 1) {
-      box(pen, stud * 10 + 4, down + 1, 1.8, 1.6, "#a58a70");
+  for (const left of [3, 52]) {
+    box(pen, left, 3, 45, 94, "#7d5031");
+    box(pen, left + 3, 6, 39, 88, "#432716");
+    // The lattice above.
+    box(pen, left + 5, 8, 35, 44, "#20140e");
+    for (let bar = 0; bar < 7; bar += 1) {
+      line(pen, [[left + 5, 8 + bar * 7.3], [left + 5 + 35, 8 + bar * 7.3]], 1, "#8c5a36");
+      line(pen, [[left + 5 + bar * 5.8, 8], [left + 5 + bar * 5.8, 52]], 1, "#8c5a36");
+    }
+    for (let row = 0; row < 6; row += 1) {
+      for (let column = 0; column < 6; column += 1) {
+        pen.strokeStyle = "#a06c42";
+        pen.lineWidth = 0.9;
+        pen.beginPath();
+        pen.arc(left + 7.9 + column * 5.8, 11.7 + row * 7.3, 2.3, 0, Math.PI * 2);
+        pen.stroke();
+      }
+    }
+    // Two raised panels below.
+    for (const [top, tall] of [[57, 12], [73, 19]]) {
+      box(pen, left + 5, top, 35, tall, "#8a5a37");
+      box(pen, left + 5, top, 35, 1.2, "#b07c4e");
+      box(pen, left + 7.5, top + 2.4, 30, tall - 4.8, "#5e3a22");
+      box(pen, left + 9.5, top + 4, 26, tall - 8, "#80522f");
     }
   }
-  box(pen, 49.3, 0, 1.4, 100, "#200c10");
-  for (let stain = 0; stain < 30; stain += 1) {
-    box(pen, random() * 100, random() * 80, 1 + random() * 3, 8 + random() * 22, "rgba(20,14,20,0.12)");
-  }
+  box(pen, 49, 0, 2, 100, "#241309");
 }
 
 // Faded orange awnings with thin checks.
@@ -540,59 +553,93 @@ function paintShop(pen, random) {
   box(pen, 95, 0, 5, 100, "#57493c");
 }
 
-// Blue pierced metal: scrolls with holes between them.
+// Green pierced metal: a net of six-sided stars with the dark behind it.
 function paintPierced(pen) {
-  box(pen, 0, 0, 100, 100, "#4a6880");
-  for (let row = 0; row < 7; row += 1) {
-    for (let column = 0; column < 7; column += 1) {
-      const across = column * 16 + (row % 2) * 8;
-      const down = row * 16 + 4;
-      pen.strokeStyle = "#7f9cb0";
-      pen.lineWidth = 2;
-      pen.beginPath();
-      pen.arc(across, down, 6.4, 0, Math.PI * 1.6);
-      pen.stroke();
-      pen.fillStyle = "#121c26";
-      pen.beginPath();
-      pen.ellipse(across + 1, down + 1, 3.4, 2.4, 0.7, 0, Math.PI * 2);
-      pen.fill();
+  box(pen, 0, 0, 100, 100, "#0c1616");
+  const size = 100 / 4;
+  for (const [ink, wide, shift] of [["#1d3436", 4.6, 0.7], ["#4f8074", 3, 0], ["#8db3a0", 0.9, -0.7]]) {
+    pen.strokeStyle = ink;
+    pen.lineWidth = wide;
+    for (let row = -1; row < 6; row += 1) {
+      for (let column = -1; column < 5; column += 1) {
+        const across = (column + 0.5 * (Math.abs(row) % 2)) * size + shift;
+        const down = row * 25 + shift;
+        pen.beginPath();
+        for (let corner = 0; corner <= 6; corner += 1) {
+          const angle = (corner * Math.PI) / 3 + Math.PI / 6;
+          pen.lineTo(across + Math.cos(angle) * 14.4, down + Math.sin(angle) * 16.6);
+        }
+        pen.stroke();
+        for (let spoke = 0; spoke < 3; spoke += 1) {
+          const angle = (spoke * Math.PI) / 3;
+          pen.beginPath();
+          pen.moveTo(across - Math.cos(angle) * 14.4, down - Math.sin(angle) * 14.4);
+          pen.lineTo(across + Math.cos(angle) * 14.4, down + Math.sin(angle) * 14.4);
+          pen.stroke();
+        }
+      }
+    }
+  }
+  pen.strokeStyle = "#5f8f84";
+  pen.lineWidth = 5;
+  pen.strokeRect(2.5, 2.5, 95, 95);
+}
+
+// The mosaic on the pillars of the porch: stepped zigzags in red, black and white,
+// laid in small square stones.
+function paintZigzag(pen, random) {
+  const stones = 20;
+  const wide = 100 / stones;
+  box(pen, 0, 0, 100, 100, "#4a463e");
+  for (let row = 0; row < stones; row += 1) {
+    for (let column = 0; column < stones; column += 1) {
+      // The way from the nearest of the two zigzags.
+      const lean = Math.abs((row % 10) - 5);
+      const place = (column + lean + 20) % 10;
+      let colour = [206, 200, 186];
+      if (place < 2) {
+        colour = [150, 40, 38];
+      } else if (place < 3 || place === 5) {
+        colour = [30, 34, 48];
+      } else if (place > 8) {
+        colour = [92, 82, 70];
+      }
+      const light = 0.78 + random() * 0.4;
+      if (random() < 0.05) {
+        colour = [84, 78, 66];
+      }
+      box(pen, column * wide + 0.35, row * wide + 0.35, wide - 0.7, wide - 0.7, inkOf(colour.map((part) => { return Math.min(255, part * light); })));
     }
   }
 }
 
-function paintSolar(pen) {
-  box(pen, 0, 0, 100, 100, "#dfe4ea");
-  for (let row = 0; row < 6; row += 1) {
-    for (let column = 0; column < 4; column += 1) {
-      box(pen, column * 24 + 3.6, row * 16 + 3, 21.6, 14, ["#b6c4d4", "#a4b4c8", "#c6d2de"][(row * 2 + column) % 3]);
+// The border of the fountain's pool: white tiles with diamonds in navy, orange and
+// purple between two dark lines.
+function paintBorder(pen, random) {
+  box(pen, 0, 0, 100, 100, "#cfccc0");
+  for (let row = 0; row < 25; row += 1) {
+    for (let column = 0; column < 25; column += 1) {
+      const across = column - 12;
+      const down = row - 12;
+      const diamond = Math.abs(across) + Math.abs(down);
+      const corner = Math.min(Math.abs(Math.abs(across) - 12) + Math.abs(down), Math.abs(across) + Math.abs(Math.abs(down) - 12));
+      let colour = [214, 210, 198];
+      if (diamond < 2 || diamond === 6) {
+        colour = [198, 92, 56];
+      } else if (diamond < 5) {
+        colour = [44, 50, 84];
+      } else if (corner < 2) {
+        colour = [106, 60, 104];
+      } else if (corner === 3) {
+        colour = [44, 50, 84];
+      }
+      const light = 0.84 + random() * 0.28;
+      box(pen, column * 4 + 0.25, row * 4 + 0.25, 3.5, 3.5, inkOf(colour.map((part) => { return Math.min(255, part * light); })));
     }
   }
-}
-
-// A stone bust in the dark of its round niche.
-function paintBust(pen) {
-  box(pen, 0, 0, 100, 100, "#20303a");
-  const deep = pen.createRadialGradient(50, 60, 6, 50, 55, 62);
-  deep.addColorStop(0, "#2f434c");
-  deep.addColorStop(1, "#0f191f");
-  pen.fillStyle = deep;
-  pen.fillRect(0, 0, 100, 100);
-  for (const [shift, colour] of [[0, "#53656c"], [-2, "#87979a"]]) {
-    pen.fillStyle = colour;
-    pen.beginPath();
-    pen.moveTo(16 + shift, 100);
-    pen.bezierCurveTo(18, 70, 34 + shift, 68, 42 + shift, 62);
-    pen.lineTo(42 + shift, 54);
-    pen.bezierCurveTo(32 + shift, 44, 34 + shift, 22, 50 + shift, 21);
-    pen.bezierCurveTo(68 + shift, 22, 68 + shift, 44, 58 + shift, 54);
-    pen.lineTo(59 + shift, 62);
-    pen.bezierCurveTo(66 + shift, 68, 82 + shift, 70, 84 + shift, 100);
-    pen.closePath();
-    pen.fill();
+  for (const edge of [0, 96.6]) {
+    box(pen, 0, edge, 100, 3.4, "#3a4250");
   }
-  box(pen, 38, 34, 20, 4, "#2c3a40");
-  box(pen, 47, 38, 3.4, 9, "#4a5a60");
-  line(pen, [[30, 76], [50, 86], [70, 76]], 2.4, "#4a5a60");
 }
 
 // Wears the pictures that aren't cloth or light: dirt, chips and runs.
@@ -625,14 +672,14 @@ export async function paintTiles(THREE, size, breathe) {
   const random = seededRandom(9127);
   const canvas = makeCanvas(size, size);
   const pen = canvas.getContext("2d", { willReadFrequently: true });
-  const painters = [paintStarPanel, paintDiamonds, paintMosaic, paintBand, paintBanner, paintLattice, paintArchedWindow, paintWindow, paintRailing, paintDoor, paintCloth, paintNeon, paintShop, paintPierced, paintSolar, paintBust];
+  const painters = [paintStarPanel, paintDiamonds, paintMosaic, paintBand, paintBanner, paintLattice, paintArchedWindow, paintWindow, paintRailing, paintDoor, paintCloth, paintNeon, paintShop, paintPierced, paintZigzag, paintBorder];
   for (const [number, paint] of painters.entries()) {
     inCell(pen, number, size, (cellPen) => { paint(cellPen, random); });
     await breathe();
   }
-  wearCells(pen, random, makeNoise(random), size, [0, 1, 2, 3, 6, 7, 9, 13, 15]);
+  wearCells(pen, random, makeNoise(random), size, [0, 1, 2, 3, 6, 7, 9, 13, 14, 15]);
   await breathe();
-  fillClear(pen, size, [[70, 90, 110], [90, 80, 80], [130, 145, 150], [150, 140, 120], [190, 80, 54], [92, 66, 44], [60, 70, 74], [60, 66, 66], [58, 70, 72], [90, 50, 52], [180, 96, 70], [200, 40, 60], [60, 40, 34], [74, 104, 128], [180, 196, 212], [50, 66, 74]]);
+  fillClear(pen, size, [[70, 90, 110], [90, 80, 80], [130, 145, 150], [150, 140, 120], [190, 80, 54], [92, 66, 44], [60, 70, 74], [60, 66, 66], [58, 70, 72], [90, 50, 52], [180, 96, 70], [200, 40, 60], [60, 40, 34], [74, 104, 128], [120, 100, 90], [150, 146, 140]]);
   return wrap(THREE, canvas, true, false);
 }
 
@@ -889,10 +936,10 @@ export async function paintLeaves(THREE, size, breathe) {
 /* ------------------------------------------------------------------ */
 
 // The part of the garden the map of the paths covers, in metres.
-export const PATH_MAP = { left: -48, far: -92, size: 92 };
+export const PATH_MAP = { left: -62, far: -96, size: 100 };
 
 // Paints where the paths are. Red: mosaic. Green: cream stone, on the kerbs and
-// round the fountain. Blue: earth that shows through the grass.
+// round the squares. Blue: earth that shows through the grass.
 export async function paintPaths(THREE, size, breathe) {
   const canvas = makeCanvas(size, size);
   const pen = canvas.getContext("2d", { willReadFrequently: true });
@@ -917,11 +964,10 @@ export async function paintPaths(THREE, size, breathe) {
       }
       pen.stroke();
     }
-    for (const [middle, radius] of [[FOUNTAIN, 5.6], [{ x: -28, z: -67 }, 4.4], [{ x: -10, z: -42 }, 3], [{ x: 14.4, z: -34 }, 4]]) {
-      pen.beginPath();
-      pen.arc(middle.x, middle.z, radius + more, 0, Math.PI * 2);
-      pen.fill();
-    }
+    // The floor at the foot of the stairs.
+    pen.beginPath();
+    pen.arc(-29.4, -58.6, 4.6 + more, 0, Math.PI * 2);
+    pen.fill();
   }
   // The mound is green.
   pen.fillStyle = "rgb(0,0,40)";
@@ -936,7 +982,7 @@ export async function paintPaths(THREE, size, breathe) {
     for (let column = 0; column < size; column += 1) {
       const place = (row * size + column) * 4;
       const patch = heapedNoise(noise, column / size, row / size, 21, 21) * 0.7 + noise(column / size, row / size, 130, 130) * 0.3;
-      const kept = Math.max(0, Math.min(1, (0.66 - patch) * 7));
+      const kept = Math.max(0, Math.min(1, (0.72 - patch) * 7));
       image.data[place] *= kept;
       image.data[place + 1] *= Math.min(1, kept * 1.2);
       image.data[place + 2] = Math.min(255, image.data[place + 2] + 190 * Math.max(0, patch - 0.56) * 3);

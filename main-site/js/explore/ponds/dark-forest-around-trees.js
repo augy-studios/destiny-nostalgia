@@ -71,7 +71,7 @@ function sideWay(random, way, spread, lift) {
 
 // Puts bare branches on a limb, and twigs on those. `rule`: how many, from where, how
 // long and how many steps further down they go.
-function addBranches(random, limbs, parent, rule) {
+export function addBranches(random, limbs, parent, rule) {
   const count = Math.round(rule.count * (0.75 + 0.5 * random()));
   for (let index = 0; index < count; index += 1) {
     const share = rule.from + (1 - rule.from) * ((index + random()) / count) * 0.96;
@@ -91,7 +91,7 @@ function addBranches(random, limbs, parent, rule) {
 // A limb that is led: `bends` are its tilts out of the upright (0 up, 1.57 level, more
 // hangs) from foot to tip, all to the side `turn`, so that it can lean, make an elbow, or
 // end in a hook. `thick` and `thin` as in growLimb.
-function growBent(random, start, turn, long, thick, thin, bends, look) {
+export function growBent(random, start, turn, long, thick, thin, bends, look) {
   const points = [[start[0], start[1], start[2], thick]];
   let place = start.slice(0, 3);
   let side = turn;
@@ -113,6 +113,30 @@ function growBent(random, start, turn, long, thick, thin, bends, look) {
     points.push([place[0], place[1], place[2], radius]);
   }
   return points;
+}
+
+// Closes the thick end of a trunk whose limbs go on from there: it rounds off in a rough
+// knot instead of ending square.
+function closeTop(points) {
+  const top = points[points.length - 1];
+  const before = points[points.length - 2];
+  const size = Math.max(0.0001, Math.hypot(top[0] - before[0], top[1] - before[1], top[2] - before[2]));
+  const way = [0, 1, 2].map((side) => { return (top[side] - before[side]) / size; });
+  for (const [along, thick] of [[0.42, 0.8], [0.72, 0.46], [0.86, 0.03]]) {
+    points.push([top[0] + way[0] * top[3] * along, top[1] + way[1] * top[3] * along, top[2] + way[2] * top[3] * along, top[3] * thick]);
+  }
+}
+
+// Gives a limb a ridge of wood that runs up the trunk to it, so that it grows out of the
+// trunk and isn't stuck to it. `root` is where it starts (from onLimb), `side` the way it goes.
+function flareRoot(limb, root, side) {
+  const thick = limb.points[0][3];
+  const ridge = [[-2.6, 0.74, 0.22], [-1.1, 0.62, 0.72]].map(([along, out, share]) => {
+    const reach = root.radius * out;
+    return [root.place[0] + root.way[0] * thick * along + Math.cos(side) * reach, root.place[1] + root.way[1] * thick * along, root.place[2] + root.way[2] * thick * along + Math.sin(side) * reach, thick * share];
+  });
+  limb.points[0][3] = Math.min(root.radius * 0.9, thick * 1.15);
+  limb.points.unshift(ridge[0], ridge[1]);
 }
 
 // Hangs sprays of fine twigs on a limb, one at its tip: { place, way, long }.
@@ -149,6 +173,7 @@ function growArmed(random, look) {
   const turn = random() * 6.3;
   const trunk = { points: growBent(random, [0, -0.5, 0], turn, look.trunk + 0.5, look.thick, look.thick * 0.62, [0.05, 0.3, 0.12, -0.16], { steps: 9, veer: 1, wobble: 0.12, taper: 0.5 }), level: 0, isTrunk: true };
   limbs.push(trunk);
+  let leader = [];
   for (let arm = 0; arm < look.arms; arm += 1) {
     let share = 0.99;
     if (arm > 1) {
@@ -163,8 +188,19 @@ function growArmed(random, look) {
     } else if (arm === 0) {
       bends = [0.1, 0.34, -0.1, 0.12, 0.3, 0.9];
     }
-    const limb = { points: growBent(random, root.place, side, long, look.thick * look.arm * (0.75 + 0.5 * random()), 0.03, bends, { steps: 14, veer: 1.6, wobble: 0.22, taper: 0.62 }), level: 1 };
-    limbs.push(limb);
+    let thick = look.thick * look.arm * (0.75 + 0.5 * random());
+    let taper = 0.62;
+    if (arm === 0) {
+      // The first goes on where the bole ends, as thick as that.
+      thick = root.radius * 0.96;
+      taper = 1.5;
+    }
+    const limb = { points: growBent(random, root.place, side, long, thick, 0.03, bends, { steps: 14, veer: 1.6, wobble: 0.22, taper }), level: 1 };
+    if (arm === 0) {
+      leader = limb.points;
+    } else {
+      limbs.push(limb);
+    }
     if (arm % 2 === 0) {
       // A second horn from the elbow.
       const elbow = onLimb(limb.points, 0.36 + 0.2 * random());
@@ -173,7 +209,12 @@ function growArmed(random, look) {
       addTwigs(random, sprays, horn, 2, 0.5, look.spray);
     }
     addCrown(random, limbs, sprays, limb, { count: look.branches, from: 0.3, long: look.long * 0.34, spread: 0.72, lift: 0.16, curl: 0.2, sprays: 2, spray: look.spray });
+    if (arm > 0) {
+      flareRoot(limb, root, side);
+    }
   }
+  // The first arm is the bole itself, going on: one limb, without a seam.
+  trunk.points.push(...leader.slice(1));
   return { limbs, sprays: [], twigs: sprays };
 }
 
@@ -195,7 +236,9 @@ function growHooked(random, look) {
     const limb = { points: growBent(random, root.place, side, long, look.thick * (0.62 - 0.1 * stem), 0.05, bends, { steps: 15, veer: 1.4, wobble: 0.12, taper: 0.75 }), level: 1 };
     limbs.push(limb);
     addCrown(random, limbs, twigs, limb, { count: look.branches, from: 0.4, long: look.long * 0.2, spread: 0.76, lift: 0.1, curl: 0.2, sprays: 1, spray: look.spray });
+    flareRoot(limb, root, side);
   }
+  closeTop(foot.points);
   return { limbs, sprays: [], twigs };
 }
 
@@ -252,7 +295,9 @@ function growLeaning(random, look) {
     const limb = { points: growBent(random, root.place, side, look.long * (0.7 + 0.5 * random()), look.thick * 0.42, 0.025, [0.75, 0.3, 0.55, 0.95, 1.5], { steps: 11, veer: 1.5, wobble: 0.2, taper: 0.8 }), level: 1 };
     limbs.push(limb);
     addCrown(random, limbs, twigs, limb, { count: look.branches, from: 0.2, long: look.long * 0.42, spread: 0.66, lift: 0.2, curl: 0.1, sprays: 2, spray: look.spray });
+    flareRoot(limb, root, side);
   }
+  closeTop(trunk.points);
   return { limbs, sprays: [], twigs };
 }
 
@@ -278,6 +323,18 @@ function growPole(random, look) {
   limbs.push(trunk);
   addBranches(random, limbs, trunk, { count: look.branches, from: 0.25, long: 1.2, spread: 0.85, lift: 0.02, curl: 0.05 });
   return { limbs, sprays: [], twigs };
+}
+
+// The tall bare kind that snakes up, thinner and thinner, and ends in a hook.
+function growSnake(random, look) {
+  const limbs = [];
+  const turn = random() * 6.3;
+  const trunk = { points: growBent(random, [0, -0.5, 0], turn, look.trunk + 0.5, look.thick, 0.02, [0.04, 0.2, -0.12, 0.16, -0.18, 0.1, -0.06, 0.24, look.hook], { steps: 22, veer: 0.5, wobble: 0.05, taper: 0.7 }), level: 0, isTrunk: true };
+  limbs.push(trunk);
+  const root = onLimb(trunk.points, 0.46);
+  limbs.push({ points: growBent(random, root.place, turn + 2.6, look.trunk * 0.4, root.radius * 0.72, 0.015, [0.75, 0.3, 0.02, 0.2, 0.8], { steps: 10, veer: 0.6, wobble: 0.08, taper: 0.8 }), level: 1 });
+  addBranches(random, limbs, trunk, { count: look.branches, from: 0.2, long: 2.2, spread: 0.74, lift: 0.1, curl: 0.16, next: { count: 1.4, from: 0.4, long: 0.8, spread: 0.6, lift: 0.1, curl: 0.1 } });
+  return { limbs, sprays: [], twigs: [] };
 }
 
 // A ragged half-dead spruce: whole rows of its branches are missing.
@@ -307,19 +364,27 @@ function growSpruce(random, look) {
 
 // The kinds of trees, in the order of the atlas: height and width of the pictures.
 const KINDS = [
-  { grow: growArmed, look: { trunk: 4.4, thick: 0.95, arm: 0.34, arms: 6, long: 9, branches: 3, spray: 1.6 }, tall: 14.5, wide: 14 },
+  { grow: growArmed, look: { trunk: 4.4, thick: 0.95, arm: 0.34, arms: 6, long: 9, branches: 4, spray: 1.15 }, tall: 14.5, wide: 14 },
   { grow: growTangled, look: { thick: 0.2, arms: 7, long: 6, branches: 2, spray: 1.1 }, tall: 5.6, wide: 9 },
-  { grow: growBroken, look: { trunk: 11.5, thick: 0.86, arms: 2, long: 3.6, branches: 6, spray: 1.5 }, tall: 14.5, wide: 8.4 },
-  { grow: growCrooked, look: { trunk: 15.5, thick: 0.56, arms: 2, long: 6.4, branches: 3, spray: 1.4 }, tall: 16, wide: 12 },
-  { grow: growLeaning, look: { trunk: 6, thick: 0.72, arms: 6, long: 6.4, branches: 3, spray: 1.6 }, tall: 12, wide: 16 },
-  { grow: growArmed, look: { trunk: 7, thick: 0.7, arm: 0.42, arms: 4, long: 8, branches: 3, spray: 1.6 }, tall: 16, wide: 13 },
+  { grow: growBroken, look: { trunk: 11.5, thick: 0.86, arms: 2, long: 3.6, branches: 6, spray: 1.0 }, tall: 14.5, wide: 8.4 },
+  { grow: growCrooked, look: { trunk: 15.5, thick: 0.56, arms: 2, long: 6.4, branches: 4, spray: 1.0 }, tall: 16, wide: 12 },
+  { grow: growLeaning, look: { trunk: 6, thick: 0.72, arms: 6, long: 6.4, branches: 4, spray: 1.15 }, tall: 12, wide: 16 },
+  { grow: growArmed, look: { trunk: 7, thick: 0.7, arm: 0.42, arms: 4, long: 8, branches: 4, spray: 1.15 }, tall: 16, wide: 13 },
   { grow: growPole, look: { trunk: 14, thick: 0.2, branches: 6 }, tall: 14.4, wide: 3.6 },
-  { grow: growHooked, look: { trunk: 2.6, thick: 0.74, arms: 3, long: 13.5, branches: 3, spray: 1.6 }, tall: 16, wide: 11 },
+  { grow: growHooked, look: { trunk: 2.6, thick: 0.74, arms: 3, long: 13.5, branches: 4, spray: 1.1 }, tall: 16, wide: 11 },
   { grow: growSpruce, look: { trunk: 17, thick: 0.27, long: 3, branches: 84, bare: 0.12 }, tall: 17.4, wide: 7.4 },
   { grow: growSpruce, look: { trunk: 14, thick: 0.22, long: 2.1, branches: 62, bare: 0.3 }, tall: 14.4, wide: 6 },
+  { grow: growSnake, look: { trunk: 19, thick: 0.38, branches: 11, hook: 1.25 }, tall: 18.6, wide: 7 },
+  { grow: growSnake, look: { trunk: 17, thick: 0.42, branches: 9, hook: 1.6 }, tall: 17, wide: 8 },
 ];
-export const ATLAS_GRID = [2, 5];
+export const ATLAS_GRID = [2, 6];
 const SPRUCES = 8;
+const SNAKES = 10;
+
+// Whether a kind is one of the two spruces.
+function isSpruce(kind) {
+  return kind >= SPRUCES && kind < SNAKES;
+}
 
 // Grows one tree of each kind.
 export function growKinds() {
@@ -327,11 +392,6 @@ export function growKinds() {
     const tree = kind.grow(seededRandom(7100 + index * 17), kind.look);
     return Object.assign(tree, { tall: kind.tall, wide: kind.wide, thick: kind.look.thick });
   });
-}
-
-// A great swollen tree for one place only.
-export function growGiant(seed, look) {
-  return growArmed(seededRandom(seed), look);
 }
 
 /* ------------------------------------------------------------------ */
@@ -636,16 +696,20 @@ export async function paintAtlas(THREE, sprays, kinds, tall, breathe) {
 
 // Which kind grows at a place.
 function kindAt(random, pointX, pointZ) {
-  let spruce = 0.1 + 0.62 * smoothStep(30, 58, pointX) * smoothStep(60, 20, pointZ);
+  let spruce = 0.1 * smoothStep(40, 16, pointZ) + 0.8 * smoothStep(26, 40, pointX) * smoothStep(48, 20, pointZ);
   spruce = Math.max(spruce, 0.6 * smoothStep(-78, -120, pointZ));
-  spruce = Math.max(spruce, 0.42 * smoothStep(6, 16, pointX) * smoothStep(-40, -52, pointZ));
-  spruce *= 0.5 + fractalNoise(pointX * 0.05 + 11, pointZ * 0.05, 653, 2);
+  spruce = Math.max(spruce, 0.9 * smoothStep(-2, 12, pointX) * smoothStep(-36, -46, pointZ));
+  spruce = Math.max(spruce, 0.45 * smoothStep(-26, -40, pointX) * smoothStep(24, 4, pointZ));
+  spruce *= 0.62 + fractalNoise(pointX * 0.05 + 11, pointZ * 0.05, 653, 2);
   if (random() < spruce) {
     return SPRUCES + Math.floor(random() * 2);
   }
+  if (random() < 0.24) {
+    return SNAKES + Math.floor(random() * 2);
+  }
   // The low tangles like the wet, the bare poles stand in rows.
   const isLow = marshAway(pointX, pointZ) < 9;
-  const shares = [0.10, 0.10 + 0.14 * Number(isLow), 0.15, 0.18, 0.13, 0.11, 0.09, 0.14];
+  const shares = [0.09, 0.10 + 0.12 * Number(isLow), 0.13, 0.17, 0.12, 0.09, 0.12, 0.16];
   let roll = random() * shares.reduce((sum, share) => { return sum + share; }, 0);
   for (let kind = 0; kind < shares.length; kind += 1) {
     roll -= shares[kind];
@@ -672,21 +736,25 @@ export async function sowWood(random, gap, heightAt, isFree, breathe) {
       let scale = 0.78 + 0.62 * random();
       // A few stand in the shallows, dead and thin.
       const away = marshAway(pointX, pointZ);
-      const isWading = away < 0.5 && away > -7 && Math.hypot(pointX, pointZ) > 24 && random() < 0.075;
+      const isWading = away < 0.5 && away > -7 && (pointX < -27 || pointZ < -44) && random() < 0.075;
       if (!isWading && random() > thick * clumps * 1.15 * thinned) {
         continue;
       }
       if (!isFree(pointX, pointZ)) {
         continue;
       }
-      // The wood behind the islet and up the slope is old and very tall.
-      if (kind >= SPRUCES) {
-        scale *= 1 + 0.42 * smoothStep(6, 14, pointX) * smoothStep(-24, -40, pointZ);
+      // The wood behind the shard and up the slope is old and very tall.
+      let stretch = 0.84 + 0.36 * random();
+      if (isSpruce(kind)) {
+        stretch *= 1.3;
+        scale *= 1 + 0.3 * smoothStep(2, 12, pointX) * smoothStep(-6, -30, pointZ);
+      } else if (kind >= SNAKES) {
+        scale *= 1.1;
       }
       if (thick < 0.6) {
         scale *= 0.7 + 0.5 * thick;
       }
-      rows.push({ x: pointX, y: heightAt(pointX, pointZ) - 0.12, z: pointZ, scale, stretch: 0.84 + 0.36 * random(), turn: random() * Math.PI * 2, kind });
+      rows.push({ x: pointX, y: heightAt(pointX, pointZ) - 0.12, z: pointZ, scale, stretch, turn: random() * Math.PI * 2, kind });
     }
     await breathe();
   }
