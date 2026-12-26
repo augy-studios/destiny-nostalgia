@@ -2,18 +2,17 @@
 // Voices, the city, the mist and the sky, and decides what is drawn from where.
 //   - In the hall and its rooms nothing of the outside is drawn: no window
 //     looks out there.
-//   - From outside you see the Keep whole. Close by, a hole opens in whatever
-//     stands before the hall, and through it you look into the lit room.
-//   - Only while that hole is open is the hall itself drawn.
+//   - From outside you see the Keep whole, from however close: nothing of the
+//     hall shows through its walls.
+//   - Somebody who floats right through the wall comes out in the empty space
+//     between the tower's shell and the hall. Only from there are the hall's own
+//     walls left out, so that they see where to go on.
 import { SHAPE_DETAILS } from "../../play/the-vault-scene-machine.js";
 import { buildCity } from "./the-vault-city.js";
 import { buildKeep } from "./the-vault-keep.js";
 import { isIndoors } from "./the-vault-ground.js";
 import { createLook, MIST_HEIGHT } from "./the-vault-look.js";
 
-// The hole starts to open at the first distance from the middle of the hall and
-// is whole at the second, metres.
-const OPENS = { high: [120, 92], medium: [112, 86], low: [104, 88] };
 const TRIMMINGS_FROM = 42;
 const HALL_MIDDLE = 8;
 const SKY_RADIUS = 600;
@@ -24,10 +23,12 @@ const WEDGE_RING = 190;
 // and half its depth at height 0, how much narrower it gets for each metre up.
 // From there nothing of the city is seen.
 const TOWER = { wide: 55, deep: 48, narrower: 0.27, bottom: -2.4, top: 110 };
+// How far inside of that the eye is well past the wall, whatever sticks out of it.
+const PAST_THE_WALL = 5.5;
 
-// Whether the eye is inside the tower's shell.
-function isInTower({ x, y, z }) {
-  const less = Math.max(0, y) * TOWER.narrower;
+// Whether the eye is inside the tower's shell, and at least `margin` metres from it.
+function isInTower({ x, y, z }, margin = 0) {
+  const less = Math.max(0, y) * TOWER.narrower + margin;
   return y > TOWER.bottom && y < TOWER.top && (x / (TOWER.wide - less)) ** 2 + (z / (TOWER.deep - less)) ** 2 < 1;
 }
 
@@ -74,10 +75,9 @@ function intoWedges(THREE, whole) {
 
 // Builds the outside. `hall` is the group with everything of the room in it,
 // `rooms` the bays that open off it, `backing` the plain dark wall that stands in for
-// them while they aren't drawn, `trimmings` the small things in it that can't be made out through the hole from further off.
+// them while they aren't drawn, `trimmings` the small things in it that can't be made out from further off.
 // Returns { group, update({ eye, view, seconds }), dispose() }.
 export async function createOutside(THREE, { renderer, hall, rooms, trimmings, backing, noise, leavesPicture, quality, rest }) {
-  const [opensFrom, openAt] = OPENS[quality];
   const look = createLook(THREE, { noise, quality });
   const detail = SHAPE_DETAILS[quality];
   const group = new THREE.Group();
@@ -139,15 +139,15 @@ export async function createOutside(THREE, { renderer, hall, rooms, trimmings, b
       const { uniforms } = look;
       const away = Math.hypot(eye.x, eye.y - HALL_MIDDLE, eye.z);
       const isInside = isIndoors(eye.x, eye.y, eye.z);
-      const open = Math.min(1, Math.max(0, (opensFrom - away) / (opensFrom - openAt)));
+      const isPastWall = isInTower(eye, PAST_THE_WALL);
       group.visible = !isInside;
-      hall.visible = isInside || open > 0;
-      // The hole only reaches as far as the walls of the round hall.
+      hall.visible = isInside || isPastWall;
+      // Of the hall only the round part shows from between the walls.
       rooms.visible = isInside;
       backing.visible = !isInside;
       trimmings.visible = isInside || away < TRIMMINGS_FROM;
       cityGroup.visible = !isInTower(eye);
-      uniforms.uOpen.value = open * open * (3 - 2 * open);
+      uniforms.uOpen.value = Number(isPastWall);
       uniforms.uEye.value.copy(eye);
       uniforms.uSeconds.value = seconds;
       uniforms.uAir.value = view.airShare;

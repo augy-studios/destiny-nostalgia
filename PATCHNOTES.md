@@ -3,6 +3,9 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 26 December 2026
 
+### v191
+- Fixed a hole in the tower outside **Hall of Two Souls** that showed the room inside. The walls now stay solid from every side.
+
 ### v190
 - **Basilica** in Explore is rebuilt to look like the real raid room. You now go between the halls through a low cave of black crystals, and the yellow and blue sword rooms are on the right sides.
 - The green hall in **Basilica** has its glowing plate, the stairs behind it and a door of dark water.

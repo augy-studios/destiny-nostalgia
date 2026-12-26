@@ -158,7 +158,7 @@ const SURFACE_VERTEX = `
   }
 `;
 
-// The opening: whatever stands before the hall, seen from the eye, is left out.
+// The opening: whatever stands before the hall, seen from between the walls, is left out.
 const OPENING_CODE = `
   uniform float uOpen;
   uniform vec3 uEye;

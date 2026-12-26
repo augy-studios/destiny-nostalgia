@@ -777,7 +777,7 @@ export const EXPLORE_MAPS = [
       spot("wood", "The little tree on the black rock", [-17.7, 1.8, -9.5], 1.05, 0.13),
       spot("stones", "The rocks and the blue pillars", [16.2, 1.8, -7.6], -1.12, 0.1),
       spot("entrance", "The dark way in", [0.6, 1.8, 16.4], 3.2, 0.1),
-      spot("outside", "The hall through the rose window", [0, 21.6, 86], 0, -0.16),
+      spot("outside", "The great rose window", [0, 30, 122], 0, 0.02),
       spot("bridge", "The Keep and its bridge", [-4, 0.5, 456], 0, 0.09),
     ],
     isOpen: true,

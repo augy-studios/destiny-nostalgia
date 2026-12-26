@@ -1,6 +1,6 @@
 // Explore: what the Hall of Two Souls needs besides the scene of The Vault: a
 // calm moment with nobody there, its floor, steps and platform, and
-// walls and a ceiling that open when you look in from outside.
+// walls and a ceiling that open for somebody between them and the tower round it.
 // The parts that the game leaves dark are in the-vault-hall.js, the Keep and the
 // city in the-vault-outside.js. The fields of `room` are explained in ../room-world.js.
 import { isIndoors, readGround, WALL_RADIUS } from "./the-vault-ground.js";
