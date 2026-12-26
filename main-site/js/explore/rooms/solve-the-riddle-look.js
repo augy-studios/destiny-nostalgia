@@ -5,24 +5,42 @@
 // sides, and in the hall the long slit in its roof. What glows in the air are
 // slanting boxes of haze (shafts of light), worked out for each pixel.
 
+import { COURT, COURT_AT, HALL, YARD } from "./solve-the-riddle-flooded-plan.js";
+
 export const MOST_LAMPS = 5;
 export const MOST_SHAFTS = 4;
 
 // The six sides of the flooded rooms, which open for an eye outside them:
 // pointing out, with how far out each is cut.
-export const OPEN_SIDES = [[-1, 0, 0, 15.6], [1, 0, 0, 15.6], [0, 0, 1, 167.4], [0, 0, -1, -49.6], [0, 1, 0, 9.9], [0, -1, 0, 1.7]];
+export const OPEN_SIDES = [[-1, 0, 0, 15.6], [1, 0, 0, 15.6], [0, 0, 1, YARD.to + COURT_AT[2] - 2.6], [0, 0, -1, -49.6], [0, 1, 0, 9.9], [0, -1, 0, 1.7]];
 
 // The haze between the eye and a place, and openUp(), which takes away what
-// stands past an open side.
+// stands past an open side. The hall is narrower than the others, the cave has a
+// lower roof, and the court and the yard lie higher: sideOf() says where each is cut.
 export const AIR_CODE = `
   uniform vec4 uSides[6];
   uniform float uSideShares[6];
   uniform float uIsOpening;
+  float sideOf(int index, float z) {
+    float isHall = step(${(HALL.from - 0.6).toFixed(1)}, z) * step(z, ${(HALL.to + 0.9).toFixed(1)});
+    float isHigh = step(${(COURT.from + COURT_AT[2] - 0.2).toFixed(1)}, z);
+    float isCave = step(${(HALL.to + 0.9).toFixed(1)}, z) * (1.0 - isHigh);
+    if (index < 2) {
+      return -4.6 * isHall;
+    }
+    if (index == 4) {
+      return ${COURT_AT[1].toFixed(1)} * isHigh - 5.7 * isCave;
+    }
+    if (index == 5) {
+      return -${COURT_AT[1].toFixed(1)} * isHigh;
+    }
+    return 0.0;
+  }
   void openUp(vec3 place) {
     if (uIsOpening > 0.0) {
       float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 0.98 + 0.01;
       for (int index = 0; index < 6; index++) {
-        if (uSideShares[index] > grain && dot(uSides[index].xyz, place) > uSides[index].w) {
+        if (uSideShares[index] > grain && dot(uSides[index].xyz, place) > uSides[index].w + sideOf(index, place.z)) {
           discard;
         }
       }
@@ -198,7 +216,7 @@ const FRAGMENT = `
       } else if (vMark.x < 2.5 && vMark.y > 0.15) {
         colour = mix(vec3(0.012, 0.012, 0.012), vec3(0.4, 0.42, 0.4), smoothstep(0.25, 0.85, sampled.r) * (0.5 + 0.7 * rough.g));
       } else if (vMark.x < 2.5) {
-        colour = mix(vec3(0.02, 0.024, 0.005), vec3(0.42, 0.42, 0.1), sampled.r * sampled.r);
+        colour = mix(vec3(0.018, 0.024, 0.009), vec3(0.34, 0.39, 0.16), sampled.r * sampled.r);
         colour = mix(colour, vec3(0.05, 0.028, 0.013) * (0.4 + sampled.r), smoothstep(0.66, 0.8, broad.g + rough.g * 0.35 - 0.2) * 0.7);
       } else {
         colour = mix(vec3(0.01, 0.007, 0.004), vec3(0.42, 0.4, 0.34), sampled.r * sampled.r);
@@ -226,7 +244,7 @@ const FRAGMENT = `
         // Moss on what lies flat.
         float moss = smoothstep(0.75, 0.95, level) * smoothstep(0.52, 0.66, broad.g * 0.6 + rough.r * 0.5 + uMossShare) * step(0.0, normal.y);
         vec4 mossy = textureGrad(uMoss, vPlace.xz * 0.3, dFdx(vPlace.xz) * 0.3, dFdy(vPlace.xz) * 0.3);
-        colour = mix(colour, mix(vec3(0.012, 0.014, 0.003), vec3(0.26, 0.26, 0.06), mossy.r * mossy.r), moss);
+        colour = mix(colour, mix(vec3(0.012, 0.014, 0.003), vec3(0.2, 0.235, 0.085), mossy.r * mossy.r), moss);
         shine *= 1.0 - moss;
       }
       // Wet and dark right over the water, and everything is dim under it.
@@ -320,6 +338,7 @@ const LIGHT_FRAGMENT = `
   }
 `;
 
+// Joins a list of lists into one, filled up with noughts to its full length.
 function flat(list, most, size) {
   const numbers = new Float32Array(most * size);
   list.slice(0, most).forEach((entry, index) => { numbers.set(entry, index * size); });

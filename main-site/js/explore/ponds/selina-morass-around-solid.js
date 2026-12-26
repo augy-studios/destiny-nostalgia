@@ -178,9 +178,9 @@ export function smoothLine(points) {
 // Adds a round root, trunk or limb along `points` ([x, y, z, radius]).
 //
 // `steps` and `sides` say how fine; `ropes` how many thick strands it is twisted
-// from (0: plain) and `depth` how deep the gaps between them are; `openAt(point,
-// up)` how much sky a corner sees.
-export function addRoot(heap, points, { steps, sides, ropes = 0, depth = 0.2, twist = 1.4, kind = 1, tone = 1, moss = 0.6, openAt = null, seed = 1 }) {
+// from (0: plain) and `depth` how deep the gaps between them are; `knots` how
+// lumpy it is (0 to about 0.3); `openAt(point, up)` how much sky a corner sees.
+export function addRoot(heap, points, { steps, sides, ropes = 0, depth = 0.2, twist = 1.4, knots = 0, kind = 1, tone = 1, moss = 0.6, openAt = null, seed = 1 }) {
   const lineAt = smoothLine(points);
   const frames = [];
   let sideWay = null;
@@ -219,6 +219,10 @@ export function addRoot(heap, points, { steps, sides, ropes = 0, depth = 0.2, tw
     if (ropes > 0) {
       const strand = turn * ropes + along * twist / Math.max(0.4, widest) + seed;
       swell += depth * (Math.abs(Math.sin(strand / 2)) * 1.5 - 0.9) + depth * 0.4 * Math.sin(turn * 2 + along * 0.7 + seed * 3);
+    }
+    if (knots > 0) {
+      const bulge = Math.sin(along * 0.83 + seed * 5.1) * 0.5 + Math.sin(along * 1.9 + turn + seed * 2.3) * 0.45 + Math.sin(along * 3.7 - turn * 2 + seed) * 0.25;
+      swell += knots * bulge;
     }
     const reach = here[3] * swell;
     const outX = Math.cos(turn) * side[0] + Math.sin(turn) * other[0];

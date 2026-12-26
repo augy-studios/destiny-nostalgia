@@ -5,9 +5,7 @@
 // round it all are Explore's own: see -beyond.js. The fields of `room` are explained in ../room-world.js.
 import { CENTRE } from "../../games/solve-the-riddle-map.js";
 import { buildBeyond } from "./solve-the-riddle-beyond.js";
-import {
-  BED, COURT, GROVE, GROVE_FLOOR, HALL, HIGH_WATER, LOW_WATER, PASSAGE, PYRAMID, SIDE, STEP_DEPTH, SWAMP_WATER, isInFlooded, isInPassage, isOnLanding, mossAt, outsidePyramid, passageAt, stepAt, swampAt,
-} from "./solve-the-riddle-flooded-plan.js";
+import { PYRAMID, SWAMP_WATER, floodedFloorAt, isInFlooded, outsidePyramid, swampAt } from "./solve-the-riddle-flooded-plan.js";
 import { PLACES, STEPS_HEIGHT } from "../../play/solve-the-riddle-scene-places.js";
 
 const VIEW = {
@@ -91,7 +89,7 @@ const DOOR_HEIGHT = 3.6;
 const DOOR_INSIDE = 2.4;
 const ARRIVAL_HEIGHT = 1.7;
 // Explore looks into corners the game never shows, so they get a little more light.
-const AMBIENT = { [CENTRE]: 1.6 };
+const AMBIENT = { [CENTRE]: 4.2 };
 const OTHER_AMBIENT = 1.25;
 
 // Each wall of a hall as { inX, inZ, far }: the way in, and how far out it is.
@@ -147,43 +145,16 @@ for (const plane of CUTS[CENTRE].planes) {
 // What is under a place in the flooded rooms, written into `ground`.
 function readFlooded(ground, area, x, z) {
   ground.kind = "none";
-  if (area === CENTRE && isInPassage(x, 1, z)) {
-    ground.kind = "land";
-    ground.height = passageAt(z);
-    return;
-  }
-  if (area === CENTRE && Math.abs(x) < SIDE && z > GROVE.from && z < COURT.to) {
-    let land = BED;
-    let water = LOW_WATER;
-    if (z < GROVE.to) {
-      water = HIGH_WATER;
-      land = mossAt(x, z);
-      if (isOnLanding(x, z) || (Math.abs(x - PASSAGE.x) < 6 && z < 51.7)) {
-        land = GROVE_FLOOR;
+  if (area === CENTRE) {
+    const floor = floodedFloorAt(x, z);
+    if (floor !== null) {
+      ground.kind = "land";
+      ground.height = floor.height;
+      if (floor.isWater) {
+        ground.kind = "water";
       }
-    } else if (z < HALL.from + STEP_DEPTH * 4) {
-      if (Math.abs(x) < 7.6) {
-        land = stepAt(z, HALL.from + STEP_DEPTH * 4 - 0.6, LOW_WATER, 4);
-      }
-    } else if (z < HALL.to) {
-      if (x > 10.5) {
-        land = 0.32;
-      } else if (x < -15.2) {
-        land = 0.16;
-      }
-    } else {
-      land = Math.max(BED, stepAt(z, COURT.platformTo + 0.62, LOW_WATER, 4));
-      if (z > COURT.platformTo + 0.62) {
-        land = BED;
-      }
+      return;
     }
-    ground.kind = "land";
-    ground.height = land;
-    if (land < water + 0.04) {
-      ground.kind = "water";
-      ground.height = water;
-    }
-    return;
   }
   // Inside the pyramid there is nothing to land on; round it lies the swamp.
   if (outsidePyramid(x, SWAMP_WATER, z) < 3 || Math.hypot(x - PYRAMID.x, z - PYRAMID.z) > 3000) {
@@ -197,6 +168,7 @@ function readFlooded(ground, area, x, z) {
   }
 }
 
+// How high the floor of a hall is: only the great hall's goes up and down.
 function heightAt(area, x, z) {
   if (area !== CENTRE) {
     return 0;

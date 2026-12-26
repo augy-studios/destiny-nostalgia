@@ -335,8 +335,8 @@ export async function makeSky(THREE, { quality, random, breathe }) {
     },
     // Rain clouds shut the sky.
     setCloud(share) {
-      material.opacity = 1 - 0.75 * share;
-      material.color.setScalar(1 - 0.35 * share);
+      material.opacity = 1 - 0.5 * share;
+      material.color.setScalar(1 - 0.16 * share);
     },
     dispose() {
       textures[1].dispose();

@@ -1,10 +1,11 @@
 // Explore: what people have built in the Selina Morass (see
 // selina-morass-around.js): the round metal hut under the roots with its porch,
 // its window and the room inside, the cabin up in the trees behind it, the small
-// hull under the root tree, the walk of planks and the crates of the Imperium.
+// hulls under the root trees, the low dome with its lamps, the walk of planks and
+// the few crates.
 
 import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
-import { HULL, HUT, LAMP, besideHut, heightAt, hutRadiusAt } from "./selina-morass-around-plan.js";
+import { DOME, HULL, HUT, LAMP, LIGHTS, POD, besideHut, besideSmallHull, heightAt, hutRadiusAt } from "./selina-morass-around-plan.js";
 import { KIND } from "./selina-morass-around-look.js";
 import { addRoot } from "./selina-morass-around-solid.js";
 
@@ -39,12 +40,14 @@ function addSkin(heap, rows, columns) {
     const step = 0.1 * smoothStep(0.9, 1, band - Math.floor(band)) + 0.06 * (fractalNoise(Math.sin(turn) * 3 + 9, Math.cos(turn) * 3 + above * 0.3, 941, 2) - 0.5);
     const radius = Math.max(0.01, hutRadiusAt(above) - step);
     const [pointX, pointZ] = besideHut(turn, radius);
-    // Moss lies thick on the shoulders and thin over the porch.
-    const moss = 0.95 + 0.2 * smoothStep(4, 11, above) + 0.5 * (fractalNoise(Math.sin(turn) * 5 + 20, above * 0.5 + Math.cos(turn) * 5 + 20, 947, 2) - 0.45);
+    // Moss lies thick on the left and on the shoulders; the plates over the porch
+    // are bare and brown with rust.
+    const bare = smoothStep(0.12, 0.42, turn) * smoothStep(1.75, 1.35, turn) * smoothStep(11.5, 9.5, above);
+    const moss = 0.95 + 0.2 * smoothStep(4, 11, above) - 0.62 * bare + 0.5 * (fractalNoise(Math.sin(turn) * 5 + 20, above * 0.5 + Math.cos(turn) * 5 + 20, 947, 2) - 0.45);
     return { point: [pointX, HUT.floor + above, pointZ], across: turn * HUT.radius, along: above, tone: 1.3, moss, open: 0.72 + 0.28 * smoothStep(0, 7, above) };
   }, { isRound: true });
-  // Two hoops of pipe round the front.
-  for (const [above, radius, from, to] of [[6.95, 0.14, -0.86, 1.3], [3.35, 0.07, -0.9, 0.7]]) {
+  // Hoops of pipe round the front: the heavy one runs across the window's foot.
+  for (const [above, radius, from, to] of [[8.15, 0.21, -0.5, 1.02], [6.6, 0.1, -0.8, 1.2], [3.35, 0.07, -0.9, 0.7]]) {
     const line = [];
     for (let step = 0; step <= 7; step += 1) {
       const turn = from + ((to - from) * step) / 7;
@@ -55,8 +58,8 @@ function addSkin(heap, rows, columns) {
   }
 }
 
-// The half-round window: a frame that stands out of the roof, dark glass, a
-// lattice of thin bars with two that cross, and the round lamp before it.
+// The half-round window: a frame that stands out of the roof, dark glass, a few
+// crooked struts, and the round lamp before its left end.
 function addWindow(heap, arcSteps) {
   const wide = 2.75;
   const tall = 3;
@@ -78,27 +81,28 @@ function addWindow(heap, arcSteps) {
     heap.flat([placeAt(0, foot, -0.26), edgeAt(to, 0, -0.26), edgeAt((from + to) / 2, 0, -0.26), edgeAt(from, 0, -0.26)], KIND.glass, 1, 0, 0.7, 1, 1);
   }
   heap.box(placeAt(0, foot - 0.1, 0.05), [wide * 2 + 0.7, 0.26, 0.7], HUT.windowTurn, KIND.hull, { moss: 0.7 });
-  const bars = [];
-  for (const beside of [-1.85, -0.95, 0, 0.95, 1.85]) {
-    const top = tall * Math.sqrt(Math.max(0, 1 - (beside / wide) * (beside / wide)));
-    bars.push([[beside, 0], [beside, top], 0.07]);
-  }
-  for (const above of [0.95, 1.9]) {
-    const half = wide * Math.sqrt(1 - (above / tall) * (above / tall));
-    bars.push([[-half, above], [half, above], 0.07]);
-  }
-  bars.push([[-1.9, 0.05], [1.2, 2.5], 0.13], [[1.9, 0.05], [-1.2, 2.5], 0.13]);
+  const bars = [
+    [[-1.7, 0.1], [1.35, 2.45], 0.15], [[0.35, 0.1], [2.1, 1.75], 0.12], [[-0.5, 0], [-0.9, 1], 0.12],
+    [[0.9, 0], [0.9, 2.7], 0.07], [[1.95, 0], [1.95, 2], 0.07], [[-1.9, 1.9], [1.9, 1.98], 0.09],
+  ];
   for (const [from, to, thick] of bars) {
     addBar(heap, placeAt(from[0], foot + from[1], -0.06 - thick * 0.6), placeAt(to[0], foot + to[1], -0.06 - thick * 0.6), thick, KIND.hull, { tone: 0.75, moss: 0.3 });
   }
   // The room's light shows low behind the glass.
-  heap.flat([placeAt(-1.5, foot + 0.1, -0.24), placeAt(1.5, foot + 0.1, -0.24), placeAt(0.7, foot + 0.55, -0.24), placeAt(-0.7, foot + 0.55, -0.24)], KIND.glow, 0.022, 0.4, 1);
+  heap.flat([placeAt(-1.5, foot + 0.1, -0.24), placeAt(1.5, foot + 0.1, -0.24), placeAt(0.7, foot + 0.55, -0.24), placeAt(-0.7, foot + 0.55, -0.24)], KIND.glow, 0.016, 0.3, 1);
   // The lamp: a short barrel on an arm, bright at its end.
   const lampAt = [LAMP.x, LAMP.y, LAMP.z];
   addBar(heap, placeAt(-1.7, foot + 1.2, 0), [lampAt[0], lampAt[1] - 0.1, lampAt[2]], 0.09, KIND.crate);
   const outX = Math.sin(HUT.windowTurn);
   const outZ = Math.cos(HUT.windowTurn);
-  addRoot(heap, [[lampAt[0] - outX * 0.55, lampAt[1], lampAt[2] - outZ * 0.55, 0.26], [lampAt[0], lampAt[1], lampAt[2], 0.31], [lampAt[0] + outX * 0.16, lampAt[1], lampAt[2] + outZ * 0.16, 0.33]], { steps: 4, sides: 12, kind: KIND.crate, moss: 0.2 });
+  addRoot(heap, [[lampAt[0] - outX * 0.55, lampAt[1], lampAt[2] - outZ * 0.55, 0.26], [lampAt[0], lampAt[1], lampAt[2], 0.31], [lampAt[0] + outX * 0.16, lampAt[1], lampAt[2] + outZ * 0.16, 0.36]], { steps: 4, sides: 12, kind: KIND.crate, moss: 0.2 });
+  // A ring of brown metal round the glass.
+  const ring = [];
+  for (let step = 0; step <= 12; step += 1) {
+    const turn = (step / 12) * Math.PI * 2;
+    ring.push([lampAt[0] + outX * 0.19 + outZ * Math.cos(turn) * 0.33, lampAt[1] + Math.sin(turn) * 0.33, lampAt[2] + outZ * 0.19 - outX * Math.cos(turn) * 0.33, 0.06]);
+  }
+  addRoot(heap, ring, { steps: 20, sides: 5, kind: KIND.orange, moss: 0, tone: 0.7 });
   addRoot(heap, [[lampAt[0] + outX * 0.1, lampAt[1], lampAt[2] + outZ * 0.1, 0.27], [lampAt[0] + outX * 0.18, lampAt[1], lampAt[2] + outZ * 0.18, 0.22], [lampAt[0] + outX * 0.24, lampAt[1], lampAt[2] + outZ * 0.24, 0.02]], { steps: 3, sides: 12, kind: KIND.glow, moss: 1, tone: 1.9 });
 }
 
@@ -173,7 +177,11 @@ function addPorch(heap, random, arcSteps) {
   }
   for (let board = 0; board < 9; board += 1) {
     const beside = -wide - 0.35 + board * ((wide * 2 + 0.7) / 8);
-    heap.box(placeAt(beside, tall + 0.42 - Math.abs(beside) * 0.21, 1.3 + random() * 0.24), [0.46, 0.09, 3.1 + random() * 0.6], HUT.doorTurn, KIND.plank, { tone: 0.75 + 0.45 * random(), moss: 0.85, tip: 0.1, roll: (random() - 0.5) * 0.1 });
+    heap.box(placeAt(beside, tall + 0.42 - Math.abs(beside) * 0.21, 1.3 + random() * 0.24), [0.46, 0.09, 3.1 + random() * 0.6], HUT.doorTurn, KIND.plank, { tone: 0.9 + 0.5 * random(), moss: 0.7, tip: 0.1, roll: (random() - 0.5) * 0.12 });
+  }
+  // Loose ones thrown across them.
+  for (const [beside, before, turn, long] of [[-0.9, 2.3, 1.4, 3.6], [0.4, 2.75, 1.62, 4.3], [0.8, 0.9, 1.3, 2.9], [-0.3, 1.6, 1.75, 3.9]]) {
+    heap.box(placeAt(beside, tall + 0.56 + random() * 0.09, before), [0.3, 0.07, long], HUT.doorTurn + turn, KIND.plank, { tone: 1 + 0.4 * random(), moss: 0.5, roll: (random() - 0.5) * 0.16, tip: (random() - 0.5) * 0.08 });
   }
   // Two crooked posts, and the step.
   for (const side of [-1, 1]) {
@@ -183,20 +191,22 @@ function addPorch(heap, random, arcSteps) {
   heap.box(placeAt(0.1, -0.24, deep + 1.75), [2.6, 0.14, 0.7], HUT.doorTurn, KIND.plank, { moss: 0.4, roll: 0.03 });
 }
 
-// Small things on the outside of the hut: the oval grille, the shelf with cables
+// Small things on the outside of the hut: the vent barrel, the shelf with cables
 // under the window, two ducts and an aerial.
 function addFittings(heap, random) {
-  const grille = wallFrame(-0.5, hutRadiusAt(4.3) + 0.05);
-  for (let slat = 0; slat < 7; slat += 1) {
-    const beside = -0.9 + slat * 0.3;
-    heap.box(grille(beside, 4.35, 0.1), [0.09, 0.62 * Math.sqrt(1 - Math.pow(beside / 1.25, 2)), 0.12], -0.5, KIND.hull, { tone: 0.7, moss: 0.3 });
+  // The barrel lies along the wall; its left end is a grille.
+  const vent = wallFrame(-0.42, hutRadiusAt(4.2) + 0.12);
+  const barrel = [[-1.5, 0.4], [-1.42, 0.5], [-0.6, 0.5], [0.5, 0.48], [1.35, 0.44], [1.5, 0.28], [1.52, 0.02]].map(([beside, radius]) => { return [...vent(beside, 4.2, 0.42), radius]; });
+  addRoot(heap, barrel, { steps: 16, sides: 12, kind: KIND.hull, moss: 0.7, tone: 1 });
+  for (let slat = 0; slat < 9; slat += 1) {
+    const beside = -1.4 + slat * 0.15;
+    heap.box(vent(beside, 4.2, 0.86), [0.06, 0.62, 0.16], -0.42, KIND.hull, { tone: 0.75, moss: 0.25 });
   }
-  const ring = [];
-  for (let step = 0; step <= 10; step += 1) {
-    const turn = (step / 10) * Math.PI * 2;
-    ring.push([...grille(Math.cos(turn) * 1.24, 4.35 + Math.sin(turn) * 0.42, 0.12), 0.09]);
+  heap.box(vent(-0.8, 4.53, 0.86), [1.5, 0.08, 0.2], -0.42, KIND.hull, { moss: 0.6 });
+  heap.box(vent(-0.8, 3.87, 0.86), [1.5, 0.08, 0.2], -0.42, KIND.hull, { moss: 0.4 });
+  for (const beside of [-0.1, 0.9]) {
+    heap.box(vent(beside, 4.2, 0.2), [0.14, 1.16, 0.62], -0.42, KIND.hull, { tone: 0.8, moss: 0.4 });
   }
-  addRoot(heap, ring, { steps: 20, sides: 5, kind: KIND.hull, moss: 0.6 });
   const shelf = wallFrame(-0.16, hutRadiusAt(3) + 0.25);
   heap.box(shelf(0, 2.96, 0.05), [4.6, 0.2, 0.7], -0.16, KIND.hull, { tone: 0.8, moss: 0.75 });
   for (let cable = 0; cable < 9; cable += 1) {
@@ -357,68 +367,194 @@ function addCabin(heap) {
   addBar(heap, cabinAt(4, -9.5, 2.6), cabinAt(-3.6, -3.4, 2.3), 0.16, KIND.hull, { moss: 0.5, tone: 0.7 });
 }
 
-// The small mossy hull under the root tree, with a window of bars and warm light
-// in it.
-function addSmallHull(heap, columns) {
-  const floor = 0.3;
-  heap.grid(8, columns + 1, KIND.hull, function hullCorner(row, column) {
-    const share = row / 7;
-    const turn = (column / columns) * Math.PI * 2;
-    const above = -1 + 5 * share;
-    const radius = 3.7 * Math.sqrt(Math.max(0.0001, 1 - Math.pow(Math.max(0, above) / 4.02, 2.4)));
-    return { point: [HULL.x + Math.sin(turn) * radius, floor + above, HULL.z + Math.cos(turn) * radius], across: turn * 3.7, along: above, tone: 0.9, moss: 0.75, open: 0.4 + 0.5 * share };
-  }, { isRound: true });
-  const turn = -0.62;
-  // A place beside, above and before the window's wall.
-  function windowAt(beside, above, before) {
-    const away = 3.55 + before;
-    return [HULL.x + Math.sin(turn) * away + Math.cos(turn) * beside, floor + above, HULL.z + Math.cos(turn) * away - Math.sin(turn) * beside];
+// The window of a small hull: how far round it goes to each side, and from what
+// height to what height.
+const HULL_WINDOW = { half: 0.62, low: 1.05, high: 2.35 };
+
+// The turns at which a small hull has corners: close and even over the window, so
+// that its edges fall on them, and wider apart round the back.
+function hullTurns(columns) {
+  const { half } = HULL_WINDOW;
+  const across = Math.max(4, Math.round(columns * 0.3));
+  const behind = Math.max(8, columns - across);
+  const turns = [];
+  for (let column = 0; column < across; column += 1) {
+    turns.push(-half + (2 * half * column) / across);
   }
-  heap.box(windowAt(0, 1.35, 0), [3.5, 2.3, 0.5], turn, KIND.hull, { moss: 0.5, tone: 0.8 });
-  heap.box(windowAt(0, 1.3, 0.27), [2.9, 1.6, 0.04], turn, KIND.glow, { tone: 0.045, moss: 0.4 });
-  for (let bar = 0; bar < 8; bar += 1) {
-    addBar(heap, windowAt(-1.45 + bar * 0.415, 0.5, 0.33), windowAt(-1.45 + bar * 0.415, 2.1, 0.33), 0.07, KIND.crate);
+  for (let column = 0; column <= behind; column += 1) {
+    turns.push(half + ((Math.PI * 2 - 2 * half) * column) / behind);
   }
-  for (const above of [0.9, 1.4, 1.9]) {
-    addBar(heap, windowAt(-1.45, above, 0.34), windowAt(1.45, above, 0.34), 0.06, KIND.crate);
-  }
-  // The lid that has slipped off, as the picture has it.
-  heap.box(windowAt(0.3, 2.75, 0.4), [4, 0.14, 1.5], turn, KIND.hull, { moss: 0.85, tip: 0.35 });
-  heap.box(windowAt(-0.4, 0.12, 1.3), [4.2, 0.2, 1.3], turn, KIND.hull, { moss: 0.6, tip: -0.05, tone: 0.8 });
+  return { turns, across };
 }
 
-// The dark crates of the Imperium: place, turn and size.
-const CRATES = [
-  [-15.6, -0.5, 0.5, 1.7], [-17.4, 1.2, 0.2, 1.4], [-16.4, -0.1, 0.9, 1.1, 1.58], [-7.2, 1.6, 0.35, 1.5], [-20.2, -18.6, -0.3, 1.6], [13.6, 22.4, 0.7, 1.6], [12, 24.2, 0.3, 1.3], [-14.4, 21.5, 1.1, 1.6],
-];
+// Adds a small round hull (HULL and POD in the plan) under a thick coat of moss,
+// with a dark window that is bent like the dome itself. `slats` is how many
+// upright bars the window has and `rails` at what heights bars run across it.
+function addSmallHull(heap, columns, hull, { slats, rails }) {
+  const { low, high, half } = HULL_WINDOW;
+  const { turns, across } = hullTurns(columns);
+  const heights = [-1, 0.1, 0.72, low, (low + high) / 2, high, high + 0.4, hull.tall * 0.78, hull.tall * 0.89, hull.tall * 0.96, hull.tall];
+  const windowRow = heights.indexOf(low);
+  heap.grid(heights.length, turns.length, KIND.hull, function domeCorner(row, column) {
+    const above = heights[row];
+    const turn = turns[column];
+    // Cushions of moss, thick on the roof and none at the window's edge.
+    const thick = smoothStep(high, hull.tall * 0.8, above) + 0.5 * smoothStep(half + 0.1, half + 0.8, Math.min(Math.abs(turn), Math.PI * 2 - Math.abs(turn)));
+    const lump = 0.55 * thick * (fractalNoise(Math.sin(turn) * 3.2 + 9, Math.cos(turn) * 3.2 + above * 0.9 + 9, 977, 2) - 0.35);
+    const point = besideSmallHull(hull, turn, above, lump);
+    point[1] += lump * 0.8 * smoothStep(high, hull.tall, above);
+    return { point, across: turn * hull.radius, along: above, tone: 1.12, moss: 0.35 + 0.65 * smoothStep(0.5, 1.5, above), open: 0.62 + 0.38 * smoothStep(0, high, above) };
+  }, {
+    isRound: true,
+    isGap(row, column) {
+      return column < across && row >= windowRow && row < windowRow + 2;
+    },
+  });
+  // The dark glass, set back, with the edge of the plate round it.
+  heap.grid(3, across + 1, KIND.glass, function glassCorner(row, column) {
+    const above = heights[windowRow + row];
+    return { point: besideSmallHull(hull, turns[column], above, -0.24), across: turns[column] * hull.radius, along: above, tone: 0.55, moss: 0, open: 0.5 };
+  });
+  for (const above of [low, high]) {
+    for (let column = 0; column < across; column += 1) {
+      const ring = [besideSmallHull(hull, turns[column], above, 0), besideSmallHull(hull, turns[column + 1], above, 0), besideSmallHull(hull, turns[column + 1], above, -0.24), besideSmallHull(hull, turns[column], above, -0.24)];
+      heap.flat(ring, KIND.hull, 0.8, 0.3, 0.6, 0.3, 0.3);
+    }
+  }
+  // A frame round the window: a pipe that follows its outline.
+  const frame = [];
+  for (const [turn, above] of [[-half, low], [-half * 0.5, low], [0, low], [half * 0.5, low], [half, low], [half, (low + high) / 2], [half, high], [half * 0.5, high], [0, high], [-half * 0.5, high], [-half, high], [-half, (low + high) / 2], [-half, low]]) {
+    frame.push([...besideSmallHull(hull, turn, above, 0.03), 0.085]);
+  }
+  addRoot(heap, frame, { steps: 28, sides: 5, kind: KIND.hull, moss: 0.4, tone: 0.8 });
+  // Its bars, bent over the glass.
+  for (let slat = 1; slat <= slats; slat += 1) {
+    const turn = -half + (2 * half * slat) / (slats + 1);
+    addBar(heap, besideSmallHull(hull, turn, low, 0), besideSmallHull(hull, turn, (low + high) / 2, 0.02), 0.07, KIND.crate, { tone: 1.7 });
+    addBar(heap, besideSmallHull(hull, turn, (low + high) / 2, 0.02), besideSmallHull(hull, turn, high, 0), 0.07, KIND.crate, { tone: 1.7 });
+  }
+  for (const above of rails) {
+    const rail = [];
+    for (let step = 0; step <= 4; step += 1) {
+      rail.push([...besideSmallHull(hull, -half + (half * step) / 2, above, 0.06), 0.035]);
+    }
+    addRoot(heap, rail, { steps: 6, sides: 4, kind: KIND.crate, moss: 0, tone: 1.6 });
+  }
+  // The metal rim the dome sits in, over a foot of bare plates.
+  for (const [above, out, thick] of [[0.74, 0.2, 0.2], [0.2, 0.12, 0.12]]) {
+    const rim = [];
+    for (let step = 0; step <= 12; step += 1) {
+      rim.push([...besideSmallHull(hull, (step / 12) * Math.PI * 2, above, out), thick]);
+    }
+    addRoot(heap, rim, { steps: 24, sides: 6, kind: KIND.hull, moss: 0.42, tone: 0.9 });
+  }
+}
+
+// Adds a red lamp under a ribbed box at a light's place, turned like the hull
+// behind it.
+function addRedLamp(heap, place, turn) {
+  const [x, y, z] = place;
+  heap.box([x, y + 0.62, z], [1.5, 0.75, 0.8], turn, KIND.crate, { tone: 1.3, moss: 0.2 });
+  heap.box([x, y + 1.03, z], [1.7, 0.12, 1], turn, KIND.hull, { moss: 0.8 });
+  for (let rib = 0; rib < 7; rib += 1) {
+    const beside = -0.66 + rib * 0.22;
+    heap.box([x + Math.cos(turn) * beside + Math.sin(turn) * 0.42, y + 0.62, z - Math.sin(turn) * beside + Math.cos(turn) * 0.42], [0.09, 0.66, 0.1], turn, KIND.crate, { tone: 1.7 });
+  }
+  // Below it the lamp: a bar of red behind a wire guard.
+  heap.box([x, y + 0.12, z], [1.05, 0.17, 0.24], turn, KIND.red, { tone: 1.2, moss: 1 });
+  for (const beside of [-0.62, 0.62]) {
+    heap.box([x + Math.cos(turn) * beside, y - 0.1, z - Math.sin(turn) * beside], [0.12, 0.9, 0.3], turn, KIND.crate, { tone: 1.4 });
+  }
+}
+
+// A rail with rungs that leans on something, from a place to another.
+function addLeaningRail(heap, from, to, wide, rungs) {
+  const side = [to[2] - from[2], from[0] - to[0]];
+  const long = Math.max(0.001, Math.hypot(side[0], side[1]));
+  const offX = (side[0] / long) * wide * 0.5;
+  const offZ = (side[1] / long) * wide * 0.5;
+  for (const way of [-1, 1]) {
+    addBar(heap, [from[0] + offX * way, from[1], from[2] + offZ * way], [to[0] + offX * way, to[1], to[2] + offZ * way], 0.09, KIND.crate, { tone: 1.5, moss: 0.3 });
+  }
+  for (let rung = 1; rung <= rungs; rung += 1) {
+    const middle = from.map((value, part) => { return value + ((to[part] - value) * rung) / (rungs + 1); });
+    addBar(heap, [middle[0] - offX, middle[1], middle[2] - offZ], [middle[0] + offX, middle[1], middle[2] + offZ], 0.06, KIND.crate, { tone: 1.4, moss: 0.3 });
+  }
+}
+
+// The hulls in the east and the west.
+function addHulls(heap, columns) {
+  addSmallHull(heap, columns, HULL, { slats: 7, rails: [1.5, 1.95] });
+  const east = LIGHTS[2].at;
+  addRedLamp(heap, east, HULL.turn);
+  addLeaningRail(heap, [east[0] - 2.4, -0.5, east[2] + 1.2], [east[0] - 1.5, 1.5, east[2] + 0.1], 0.5, 6);
+  addSmallHull(heap, columns, POD, { slats: 9, rails: [] });
+  const west = LIGHTS[3].at;
+  addRedLamp(heap, west, POD.turn);
+  // Pipes from the lamp's box up to the rim of the window.
+  for (const beside of [-0.5, -0.32]) {
+    addBar(heap, [west[0] - 0.2, west[1] + 0.8, west[2] + beside], besideSmallHull(POD, -beside / POD.radius, HULL_WINDOW.high + 0.1, 0.06), 0.08, KIND.crate, { tone: 1.4, moss: 0.3 });
+  }
+  // Worn metal plates on the ground before it, which lead to the bent root.
+  for (const [pointX, pointZ, wide, long, turn] of [[-22.7, 6.4, 2.2, 2.4, 0.1], [-20.6, 5.6, 1.9, 2.2, 0.24], [-21.4, 2.9, 2.4, 1.7, -0.2], [-18.4, 3.2, 2, 2.2, 0.32], [-16.6, 0.9, 2.3, 1.8, 0.1], [-14, 0.2, 1.7, 1.7, 0.4]]) {
+    heap.box([pointX, heightAt(pointX, pointZ) + 0.05, pointZ], [wide, 0.13, long], turn, KIND.crate, { tone: 1.1, moss: 0.35, tip: 0.02 });
+    heap.box([pointX, heightAt(pointX, pointZ) + 0.12, pointZ], [wide * 0.72, 0.05, long * 0.72], turn, KIND.crate, { tone: 1.5, moss: 0.25, tip: 0.02 });
+  }
+}
+
+// The low dome at the hut's left foot, all moss, with a row of small pale lamps.
+function addDome(heap, columns) {
+  const foot = heightAt(DOME.x, DOME.z) - 0.4;
+  heap.grid(7, columns + 1, KIND.hull, function domeCorner(row, column) {
+    const share = row / 6;
+    const round = (column / columns) * Math.PI * 2;
+    const reach = 2 * Math.cos(share * Math.PI * 0.5) + 0.01;
+    return { point: [DOME.x + Math.sin(round) * reach, foot + 1.9 * Math.sin(share * Math.PI * 0.5), DOME.z + Math.cos(round) * reach], across: round * 2, along: share * 2.4, tone: 1.1, moss: 1, open: 0.7 + 0.3 * share };
+  }, { isRound: true });
+  for (let lamp = 0; lamp < 4; lamp += 1) {
+    const turn = DOME.turn + (lamp - 1.5) * 0.19;
+    const place = [DOME.x + Math.sin(turn) * 1.72, foot + 1.1, DOME.z + Math.cos(turn) * 1.72];
+    heap.box(place, [0.24, 0.24, 0.16], turn, KIND.crate, { tone: 1.2 });
+    heap.box([place[0] + Math.sin(turn) * 0.06, place[1], place[2] + Math.cos(turn) * 0.06], [0.15, 0.13, 0.1], turn, KIND.pale, { tone: 1, moss: 1 });
+  }
+}
+
+// The dark crates: place, turn and size.
+const CRATES = [[-15.8, -0.9, 0.5, 1.35], [-17.8, 0.9, 0.2, 1.15], [-21.3, 2.7, 1.2, 1.2], [-20.6, 6.1, 0.3, 1.15]];
 
 function addCrates(heap) {
-  for (const [pointX, pointZ, turn, size, up = 0] of CRATES) {
-    const foot = heightAt(pointX, pointZ) - 0.06 + up;
-    const long = size * 1.3;
+  for (const [pointX, pointZ, turn, size] of CRATES) {
+    const foot = heightAt(pointX, pointZ) + 0.08;
+    const long = size * 1.6;
     const middle = [pointX, foot + size / 2, pointZ];
-    heap.box(middle, [long * 0.96, size * 0.94, size * 0.94], turn, KIND.crate, { open: 0.85 });
-    // Its frame stands out, and its sides have a sunk panel with ribs.
+    heap.box(middle, [long * 0.96, size * 0.94, size * 0.7], turn, KIND.crate, { open: 0.85 });
+    // A thin frame stands out round it, with a dent and a handle on its sides.
     for (const x of [-1, 1]) {
       for (const z of [-1, 1]) {
-        const place = [middle[0] + (x * long * Math.cos(turn) + z * size * Math.sin(turn)) * 0.47, middle[1], middle[2] + (-x * long * Math.sin(turn) + z * size * Math.cos(turn)) * 0.47];
-        heap.box(place, [0.16, size, 0.16], turn, KIND.crate, { tone: 1.7, moss: 0.2 });
+        const place = [middle[0] + (x * long * Math.cos(turn) + z * size * 0.74 * Math.sin(turn)) * 0.48, middle[1], middle[2] + (-x * long * Math.sin(turn) + z * size * 0.74 * Math.cos(turn)) * 0.48];
+        heap.box(place, [0.08, size, 0.08], turn, KIND.crate, { tone: 1.8, moss: 0.2 });
       }
     }
     for (const above of [-0.47, 0.47]) {
       for (const z of [-1, 1]) {
-        heap.box([middle[0] + z * size * 0.47 * Math.sin(turn), middle[1] + above * size, middle[2] + z * size * 0.47 * Math.cos(turn)], [long, 0.13, 0.13], turn, KIND.crate, { tone: 1.7, moss: 0.35 });
+        heap.box([middle[0] + z * size * 0.355 * Math.sin(turn), middle[1] + above * size, middle[2] + z * size * 0.355 * Math.cos(turn)], [long, 0.075, 0.075], turn, KIND.crate, { tone: 1.8, moss: 0.35 });
       }
       for (const x of [-1, 1]) {
-        heap.box([middle[0] + x * long * 0.47 * Math.cos(turn), middle[1] + above * size, middle[2] - x * long * 0.47 * Math.sin(turn)], [0.13, 0.13, size], turn, KIND.crate, { tone: 1.7, moss: 0.35 });
+        heap.box([middle[0] + x * long * 0.48 * Math.cos(turn), middle[1] + above * size, middle[2] - x * long * 0.48 * Math.sin(turn)], [0.075, 0.075, size * 0.74], turn, KIND.crate, { tone: 1.8, moss: 0.35 });
       }
     }
-    for (const x of [-0.22, 0, 0.22]) {
-      for (const z of [-1, 1]) {
-        heap.box([middle[0] + x * long * Math.cos(turn) + z * size * 0.475 * Math.sin(turn), middle[1], middle[2] - x * long * Math.sin(turn) + z * size * 0.475 * Math.cos(turn)], [0.12, size * 0.74, 0.05], turn, KIND.crate, { tone: 1.3 });
-      }
+    for (const z of [-1, 1]) {
+      heap.box([middle[0] + z * size * 0.35 * Math.sin(turn), middle[1] + size * 0.12, middle[2] + z * size * 0.35 * Math.cos(turn)], [long * 0.4, size * 0.09, 0.09], turn, KIND.crate, { tone: 1.5 });
     }
   }
+}
+
+// The tiny warm light far off in the southern mist, on a leaning post.
+function addFarLamp(heap) {
+  const [pointX, pointZ] = [33, 61];
+  const foot = heightAt(pointX, pointZ);
+  addBar(heap, [pointX, foot - 0.4, pointZ], [pointX + 0.3, foot + 2.5, pointZ], 0.16, KIND.crate);
+  heap.box([pointX + 0.3, foot + 2.6, pointZ], [1.9, 0.2, 0.3], 0.3, KIND.glow, { tone: 1.9, moss: 1 });
 }
 
 // The walk of planks along the foot of the hut, from the porch to the west side.
@@ -434,7 +570,9 @@ function addWalk(heap, random) {
 // Adds everything built but the hut.
 export function addOutbuildings(heap, random, fine) {
   addCabin(heap);
-  addSmallHull(heap, fine.roomColumns);
+  addHulls(heap, fine.roomColumns);
+  addDome(heap, fine.roomColumns);
+  addFarLamp(heap);
   addCrates(heap);
   addWalk(heap, random);
 }

@@ -81,17 +81,21 @@ export function makeCards() {
 /* Crowns and vines                                                     */
 /* ------------------------------------------------------------------ */
 
-// Adds a flat clump of twigs round a place: `wide` across, less than half as
-// tall, pale on top and dark below.
+// Adds a wide flat layer of twigs round a place: `wide` across, less than a third
+// as tall, pale on top and dark below.
 export function addClump(cards, middle, wide, count, random, tint) {
   for (let index = 0; index < count; index += 1) {
     const turn = (index + random() * 0.7) * 2.399963;
     const out = Math.sqrt((index + 0.4) / count);
     const upward = 1 - out * out * (0.8 + 0.7 * random());
-    const reach = wide * out * 0.72;
-    const spot = [middle[0] + Math.cos(turn) * reach, middle[1] + upward * wide * 0.32, middle[2] + Math.sin(turn) * reach];
+    const reach = wide * out * 0.84;
+    const spot = [middle[0] + Math.cos(turn) * reach, middle[1] + upward * wide * 0.17 + (random() - 0.5) * wide * 0.1, middle[2] + Math.sin(turn) * reach];
     // It leans out: flat in the middle of the clump, steep at its rim.
-    const lean = 0.25 + 0.95 * out + (random() - 0.5) * 0.7;
+    let lean = 0.16 + 0.5 * out + (random() - 0.5) * 0.5;
+    if (index % 3 === 1) {
+      // Some stand steeper, or the layer would vanish from the side.
+      lean = 0.9 + 0.5 * out + (random() - 0.5) * 0.4;
+    }
     const face = [Math.cos(turn) * Math.sin(lean), Math.cos(lean), Math.sin(turn) * Math.sin(lean)];
     const spin = (random() - 0.5) * 1.6;
     const level = [-Math.sin(turn), 0, Math.cos(turn)];

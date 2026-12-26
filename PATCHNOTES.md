@@ -3,6 +3,12 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 26 December 2026
 
+### v187
+- **Selina Morass** is rebuilt as a misty jungle marsh with red-brown water, in both Explore and Fishing. You can float into the lit room behind the hut.
+- **Flooded Inspection** in Explore has a new way in, with a tunnel, a yard, a grove and an opening behind a waterfall.
+- **The Chambers** has real rock walls and boulders instead of plain blue ones.
+- **The Miasma** is easier to see in the rain and in storms.
+
 ### v186
 - **The Tower (Destiny 2)** in Explore shows the whole City, its wall and the mountains now, instead of cutting them off in the distance.
 - You can see the ruined Destiny 1 Tower from there. Fly up to it and see what happens!

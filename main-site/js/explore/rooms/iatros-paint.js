@@ -105,20 +105,33 @@ const PAINTINGS = {
       gl_FragColor = vec4(pale, height, (1.0 - flake) * (0.2 + (1.0 - cloud) * 0.6), layers(vUv, 7.0, 95.0));
     }
   `,
-  // Large broken blocks with flat faces, smaller ones among them, and grit.
+  // Large broken blocks with flat faces, smaller ones among them, and grit. The
+  // light from above is painted in: a face that looks up is paler and one that
+  // looks down darker, so that even phones, which leave the relief out, show
+  // knobbly rock and not a flat colour. Up in the picture is up in the cave.
   boulder: `
+    // How high a place lies without its grit, and how pale its blocks are.
+    vec2 lumps(vec2 uv) {
+      vec2 bend = vec2(layers(uv, 6.0, 1.0), layers(uv, 6.0, 2.0)) - 0.5;
+      vec2 big = blocks(uv + bend * 0.02, 4.0, 3.0);
+      vec2 middle = blocks(uv + bend * 0.015, 9.0, 8.0);
+      vec2 small = blocks(uv + bend * 0.01, 23.0, 18.0);
+      float isBroken = smoothstep(0.38, 0.62, layers(uv, 5.0, 33.0));
+      float height = big.x * 0.3 + middle.x * mix(0.12, 0.2, isBroken) + small.x * mix(0.015, 0.045, isBroken);
+      return vec2(height, (big.y - 0.5) * 0.12 + (middle.y - 0.5) * 0.12 + (small.y - 0.5) * 0.05);
+    }
     void main() {
-      vec2 bend = vec2(layers(vUv, 6.0, 1.0), layers(vUv, 6.0, 2.0)) - 0.5;
-      vec2 big = blocks(vUv + bend * 0.05, 4.0, 3.0);
-      vec2 middle = blocks(vUv + bend * 0.04, 9.0, 8.0);
-      vec2 small = blocks(vUv + bend * 0.03, 23.0, 18.0);
+      vec2 here = lumps(vUv);
+      float above = lumps(vUv + vec2(0.0, 0.006)).x;
+      float beside = lumps(vUv + vec2(0.006, 0.0)).x;
       float rough = layers(vUv, 14.0, 20.0);
       float fine = layers(vUv, 64.0, 26.0);
-      float isBroken = smoothstep(0.38, 0.62, layers(vUv, 5.0, 33.0));
-      float height = big.x * 0.3 + middle.x * mix(0.1, 0.2, isBroken) + small.x * mix(0.02, 0.06, isBroken) + rough * 0.06 + fine * 0.09 + 0.1;
-      float hollow = smoothstep(0.55, 0.25, big.x) * 0.5 + smoothstep(0.5, 0.2, middle.x) * 0.3 * isBroken;
-      float pale = 0.5 + (big.y - 0.5) * 0.14 + (middle.y - 0.5) * 0.1 + (rough - 0.5) * 0.08 + (fine - 0.5) * 0.24 + (height - 0.5) * 0.4;
-      gl_FragColor = vec4(pale * (1.0 - hollow * 0.45), height, clamp(rough * 1.2 - 0.2, 0.0, 1.0) * (1.0 - hollow), layers(vUv, 8.0, 95.0));
+      float height = here.x + rough * 0.06 + fine * 0.09 + 0.08;
+      float fromAbove = clamp((here.x - above) * 22.0, -0.15, 0.18) + clamp((here.x - beside) * 10.0, -0.06, 0.06);
+      float crease = smoothstep(0.34, 0.16, here.x);
+      float pale = 0.5 + here.y + fromAbove + (rough - 0.5) * 0.14 + (fine - 0.5) * 0.26;
+      pale = clamp(pale, 0.24, 1.0) * (1.0 - crease * 0.5);
+      gl_FragColor = vec4(pale, height, clamp(rough * 1.2 - 0.2, 0.0, 1.0) * (1.0 - crease), layers(vUv, 8.0, 95.0));
     }
   `,
 };

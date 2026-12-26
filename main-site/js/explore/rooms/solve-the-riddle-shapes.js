@@ -9,17 +9,21 @@
 //   glow    how much it shines by itself
 //   grime   how much black water has run down it, 0 to 1
 //   metres  how many metres the picture covers
+//   isWrapped  a sheet's picture follows the sheet round its bends, for rough rock
 
 const PLAIN = { kind: 0, tint: [1, 1, 1], glow: 0, grime: 0.5, metres: 4 };
 
+// The way from the second place to the first.
 function minus(first, second) {
   return [first[0] - second[0], first[1] - second[1], first[2] - second[2]];
 }
 
+// The way square to two others.
 function crossOf(first, second) {
   return [first[1] * second[2] - first[2] * second[1], first[2] * second[0] - first[0] * second[2], first[0] * second[1] - first[1] * second[0]];
 }
 
+// The same way, 1 long.
 function unitOf(way) {
   const long = Math.max(Math.hypot(...way), 0.000001);
   return way.map((part) => { return part / long; });
@@ -126,12 +130,41 @@ export function createShapes(THREE, random) {
     squareTower(at, [[size[0] / 2, size[2] / 2, 0, 0, 0], [(size[0] / 2) * top[0], (size[2] / 2) * top[1], size[1], lean[0], lean[1]]], wanted, { turn, cut, hasFoot: true });
   }
 
+  // A plain box without cut edges or an underside, for what is small or far off.
+  // `at` is the middle of its foot.
+  function box(at, size, wanted, turn = 0) {
+    const [wide, high, deep] = [size[0] / 2, size[1], size[2] / 2];
+    const ring = [[-wide, deep], [wide, deep], [wide, -deep], [-wide, -deep]];
+    const low = ring.map(([x, z]) => { return turned(at, turn, x, 0, z); });
+    const top = ring.map(([x, z]) => { return turned(at, turn, x, high, z); });
+    for (let side = 0; side < 4; side += 1) {
+      const next = (side + 1) % 4;
+      quad([low[side], low[next], top[next], top[side]], wanted);
+    }
+    quad(top, wanted);
+  }
+
   // A sheet with `columns` by `rows` squares: pointAt(u, v) gives its places,
   // shadeAt(u, v, place) how bright it is there. Its light runs smoothly.
   function sheet(columns, rows, pointAt, wanted, shadeAt = null) {
     const look = lookOf(wanted);
     const numbers = [];
     const step = 0.004;
+    // About how wide and how long the sheet is, along its bends.
+    const spans = [0, 0];
+    if (look.isWrapped) {
+      for (let row = 0; row <= rows; row += 1) {
+        for (let column = 0; column <= columns; column += 1) {
+          const here = pointAt(column / columns, row / rows);
+          if (column > 0) {
+            spans[0] += Math.hypot(...minus(here, pointAt((column - 1) / columns, row / rows))) / (rows + 1);
+          }
+          if (row > 0) {
+            spans[1] += Math.hypot(...minus(here, pointAt(column / columns, (row - 1) / rows))) / (columns + 1);
+          }
+        }
+      }
+    }
     for (let row = 0; row <= rows; row += 1) {
       for (let column = 0; column <= columns; column += 1) {
         const u = column / columns;
@@ -144,7 +177,11 @@ export function createShapes(THREE, random) {
         if (shadeAt !== null) {
           shade = shadeAt(u, v, place);
         }
-        numbers.push(corner(place, normal, uvOf(place, normal, look.metres), look, shade));
+        let uv = uvOf(place, normal, look.metres);
+        if (look.isWrapped) {
+          uv = [(u * spans[0]) / look.metres, (v * spans[1]) / look.metres];
+        }
+        numbers.push(corner(place, normal, uv, look, shade));
       }
     }
     for (let row = 0; row < rows; row += 1) {
@@ -255,7 +292,7 @@ export function createShapes(THREE, random) {
   }
 
   return {
-    quad, block, squareTower, sheet, limb, studs, blade, leaf,
+    quad, block, box, squareTower, sheet, limb, studs, blade, leaf,
     // From now on everything is built round x and z and turned by `turn`;
     // standFree() ends it.
     standAt(x, z, turn) {
@@ -299,7 +336,9 @@ export function createShapes(THREE, random) {
       }
     },
     // Joins everything so far into one geometry and starts afresh.
-    finish() {
+    // `origin` moves it all, [x, y, z].
+    finish(origin = [0, 0, 0]) {
+      heap.position.forEach((part, index) => { heap.position[index] = part + origin[index % 3]; });
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(heap.position), 3));
       geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(heap.normal), 3));
@@ -353,7 +392,9 @@ export function createSheets(THREE) {
     isEmpty() {
       return heap.index.length === 0;
     },
-    finish() {
+    // `origin` moves it all, [x, y, z].
+    finish(origin = [0, 0, 0]) {
+      heap.position.forEach((part, index) => { heap.position[index] = part + origin[index % 3]; });
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(heap.position), 3));
       geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(heap.normal), 3));

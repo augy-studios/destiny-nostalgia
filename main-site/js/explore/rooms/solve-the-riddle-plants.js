@@ -20,10 +20,12 @@ export function growReeds(shapes, random, tufts, { share, parts }) {
   }
 }
 
+// A place moved along a way by a share of it.
 function added(place, way, share) {
   return [place[0] + way[0] * share, place[1] + way[1] * share, place[2] + way[2] * share];
 }
 
+// The same way, 1 long.
 function straightened(way) {
   const long = Math.hypot(...way);
   return way.map((part) => { return part / long; });
@@ -122,7 +124,8 @@ export function hangMoss(cards, random, { from, to, long, tint = [1, 1, 1], shar
       const right = left + 0.24 + random() * 0.09;
       const top = 1 - Math.floor(random() * 4) * 0.25 - 0.003;
       const shade = 0.55 + random() * 0.8;
-      const colour = [tint[0] * shade, tint[1] * shade, tint[2] * shade, 0];
+      // The picture is a loud yellow-green; the real moss is a dull olive.
+      const colour = [tint[0] * shade * 0.82, tint[1] * shade * 0.86, tint[2] * shade * 1.5, 0];
       cards.add([place(start, high, off + swing), place(end, high, off - swing), place(end, 0, off * 0.4), place(start, 0, off * 0.4)], [[left, top - 0.242], [right, top - 0.242], [right, top], [left, top]], colour, [4, 0.8]);
     }
   }

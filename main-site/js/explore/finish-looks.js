@@ -101,10 +101,10 @@ export const FINISH_LOOKS = {
     shadowTint: [0.004, 0.001, 0.008], saturation: 1.06, contrast: 1.08, vignette: 0.34, sharpness: 0.4,
     darkTone: [0.98, 0.95, 1.07], lightTone: [1.02, 1, 0.98], depth: 0.1,
   },
-  // Deep teal dusk in thick mist, with one warm door.
+  // Pale teal mist behind near black rock, with one warm door.
   "selina-morass": {
     glowStrength: 0.6, glowFrom: 0.8, sun: [-0.36, 0.9, 0.24], shaftStrength: 0.05, shaftColour: "#8fe0e0", shaftFrom: 0.7, shaftTo: 1.05,
-    shadowTint: [0, 0.003, 0.006], saturation: 1.06, contrast: 1.15, vignette: 0.42, sharpness: 0.4,
+    shadowTint: [0.010, 0.011, 0.012], saturation: 1.06, contrast: 1.15, vignette: 0.42, sharpness: 0.4,
     darkTone: [0.92, 1, 1.06], lightTone: [0.98, 1.02, 1], depth: 0.18,
   },
   // A garden in soft sun with deep blue shade, the storm dark over its shoulder.

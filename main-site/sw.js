@@ -63,7 +63,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v186";
+const VERSION = "destinycorridors-v187";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -774,6 +774,7 @@ const PRECACHE = [
   "/js/explore/ponds/selina-morass-around-hut.js",
   "/js/explore/ponds/selina-morass-around-leaves.js",
   "/js/explore/ponds/selina-morass-around-look.js",
+  "/js/explore/ponds/selina-morass-around-module.js",
   "/js/explore/ponds/selina-morass-around-paint.js",
   "/js/explore/ponds/selina-morass-around-plan.js",
   "/js/explore/ponds/selina-morass-around-plants.js",
@@ -936,6 +937,7 @@ const PRECACHE = [
   "/js/explore/rooms/hexahedron.js",
   "/js/explore/rooms/iatros-east.js",
   "/js/explore/rooms/iatros-ground.js",
+  "/js/explore/rooms/iatros-hollow.js",
   "/js/explore/rooms/iatros-inside.js",
   "/js/explore/rooms/iatros-kit.js",
   "/js/explore/rooms/iatros-middle.js",
@@ -943,6 +945,7 @@ const PRECACHE = [
   "/js/explore/rooms/iatros-pack.js",
   "/js/explore/rooms/iatros-paint.js",
   "/js/explore/rooms/iatros-sky.js",
+  "/js/explore/rooms/iatros-under.js",
   "/js/explore/rooms/iatros-west.js",
   "/js/explore/rooms/iatros.js",
   "/js/explore/rooms/macrocosm-below.js",
@@ -978,7 +981,15 @@ const PRECACHE = [
   "/js/explore/rooms/shuro-chi-trees.js",
   "/js/explore/rooms/shuro-chi.js",
   "/js/explore/rooms/solve-the-riddle-beyond.js",
+  "/js/explore/rooms/solve-the-riddle-fall.js",
+  "/js/explore/rooms/solve-the-riddle-flooded-court.js",
+  "/js/explore/rooms/solve-the-riddle-flooded-descent.js",
+  "/js/explore/rooms/solve-the-riddle-flooded-grove.js",
+  "/js/explore/rooms/solve-the-riddle-flooded-hall.js",
+  "/js/explore/rooms/solve-the-riddle-flooded-parts.js",
+  "/js/explore/rooms/solve-the-riddle-flooded-passage.js",
   "/js/explore/rooms/solve-the-riddle-flooded-plan.js",
+  "/js/explore/rooms/solve-the-riddle-flooded-yard.js",
   "/js/explore/rooms/solve-the-riddle-flooded.js",
   "/js/explore/rooms/solve-the-riddle-look.js",
   "/js/explore/rooms/solve-the-riddle-outside.js",

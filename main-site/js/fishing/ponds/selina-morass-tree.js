@@ -60,18 +60,20 @@ function addSmallHull(surface, tile) {
   }
 }
 
-// Its little window with a last light far inside, and the bars across it.
+// Its little window with a red lamp inside, and the bars across it.
 function paintSmallWindow(pen, random) {
   fillShape(pen, [[1398, 587], [1408, 560], [1424, 536], [1446, 522], [1470, 519], [1496, 528], [1518, 548], [1530, 588]], "#040d0f");
   for (let spark = 0; spark < 90; spark += 1) {
-    pen.fillStyle = "rgba(" + Math.round(84 + random() * 50) + ", " + Math.round(130 + random() * 50) + ", 80, " + (0.08 + random() * 0.4) + ")";
+    pen.fillStyle = "rgba(" + Math.round(150 + random() * 70) + ", " + Math.round(50 + random() * 30) + ", 44, " + (0.08 + random() * 0.4) + ")";
     pen.fillRect(1424 + random() * 46, 586 - random() * random() * 26, 1 + random() * 1.6, 1 + random());
   }
   const haze = pen.createRadialGradient(1446, 580, 2, 1446, 580, 34);
-  haze.addColorStop(0, "rgba(150, 170, 96, 0.2)");
-  haze.addColorStop(1, "rgba(120, 150, 90, 0)");
+  haze.addColorStop(0, "rgba(236, 72, 58, 0.5)");
+  haze.addColorStop(1, "rgba(200, 50, 40, 0)");
   pen.fillStyle = haze;
   pen.fillRect(1410, 546, 72, 42);
+  drawLine(pen, [[1428, 573], [1465, 572]], 5, "#7e2620");
+  drawLine(pen, [[1430, 572.6], [1463, 571.8]], 2.6, "#ff8a72");
 }
 
 /* ------------------------------------------------------------------ */

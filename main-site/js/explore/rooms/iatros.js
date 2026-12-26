@@ -5,9 +5,11 @@
 //
 // Beside this file: iatros-ground.js (where you can stand), -kit.js (what the
 // new parts are made with), -inside.js, -west.js, -middle.js and -east.js (the
-// cave), -outside.js with -sky.js (the white island in the Periphery) and -pack.js
-// (which makes it all smaller on the graphics card).
+// cave), -under.js (the islands' undersides), -hollow.js
+// (the rock round it), -outside.js with -sky.js (the white
+// island in the Periphery) and -pack.js (which makes it all smaller on the graphics card).
 import { builtHeightAt, PIT, PLAZA_HEIGHT, plazaHeightAt, rimAt } from "./iatros-ground.js";
+import { buildHollow } from "./iatros-hollow.js";
 import { buildInside } from "./iatros-inside.js";
 import { createKit } from "./iatros-kit.js";
 import { buildOutside } from "./iatros-outside.js";
@@ -115,6 +117,9 @@ async function buildAll(parts) {
   const around = new THREE.Group();
   whole.add(around);
   const outside = await buildOutside(parts, kit, around, rest);
+  const hollow = new THREE.Group();
+  buildHollow(kit, hollow);
+  whole.add(hollow);
   packShapes(THREE, whole);
   return {
     // The cave shuts the outside out, and the white island hides the cave.
@@ -145,6 +150,12 @@ async function buildAll(parts) {
         if (far < PIT.radius + PIT_HIDES && eye.y > 0) {
           place = "pit";
         }
+      }
+      const isBehindWall = place === "rock" && inside.isOutside(eye);
+      hollow.visible = isBehindWall;
+      kit.outside.value = Number(isBehindWall);
+      if (inside.sky !== null) {
+        inside.sky.visible = !isBehindWall;
       }
       outside.setPlace(place);
       outside.update(view);

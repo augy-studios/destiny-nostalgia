@@ -36,8 +36,25 @@ export function makeShade(THREE, quality) {
     pen.fillRect(placeX - reach, placeY - reach, reach * 2, reach * 2);
   }
 
+  // Lets light through to a soft round spot again: `share` of what was missing.
+  function addLight(pointX, pointZ, wide, share) {
+    const placeX = (pointX - SHADE_FIELD.left) * scale;
+    const placeY = (pointZ - SHADE_FIELD.far) * scale;
+    const reach = wide * scale;
+    const light = pen.createRadialGradient(placeX, placeY, 0, placeX, placeY, reach);
+    const full = Math.round(255 * share);
+    light.addColorStop(0, "rgb(" + full + "," + full + ",0)");
+    light.addColorStop(0.6, "rgb(" + Math.round(full * 0.75) + "," + Math.round(full * 0.75) + ",0)");
+    light.addColorStop(1, "rgb(0,0,0)");
+    pen.globalCompositeOperation = "screen";
+    pen.fillStyle = light;
+    pen.fillRect(placeX - reach, placeY - reach, reach * 2, reach * 2);
+    pen.globalCompositeOperation = "multiply";
+  }
+
   return {
     addBlob,
+    addLight,
     // Adds a clump of leaves, whose shade is broken up.
     addCrown(pointX, pointZ, wide, thick) {
       addBlob(pointX, pointZ, wide * 1.15, 0.26 * thick, 0.2 * thick);

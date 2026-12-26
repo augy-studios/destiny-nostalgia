@@ -82,9 +82,9 @@ export function paintMistBank(random, size, tile) {
     for (let column = 0; column < canvas.width; column += 1) {
       const spot = row * canvas.width + column;
       const wisp = 0.72 + 0.56 * noiseAt(tile, column * share * 0.5, row * share * 1.6);
-      image.data[spot * 4] = 62;
-      image.data[spot * 4 + 1] = 122;
-      image.data[spot * 4 + 2] = 136;
+      image.data[spot * 4] = 112;
+      image.data[spot * 4 + 1] = 166;
+      image.data[spot * 4 + 2] = 178;
       // A little unevenness hides the steps between one shade and the next.
       image.data[spot * 4 + 3] = Math.min(1, (1 - clear[spot]) * wisp) * 255 + random() * 0.9;
     }
@@ -175,9 +175,11 @@ export function paintBankGround(tile, size) {
       const fine = noiseAt(tile, column * share * 8 + 90, row * share * 8 + 14) - noiseAt(tile, column * share * 8 + 93, row * share * 8 + 17);
       const tone = Math.max(0.1, 0.25 + 0.7 * broad + 0.6 * (leaf - 0.5) + 1.5 * fine);
       const spot = (row * size + column) * 4;
-      image.data[spot] = 46 * tone + 6;
-      image.data[spot + 1] = 124 * tone + 14;
-      image.data[spot + 2] = 88 * tone + 14;
+      // Brown mud shows between the moss.
+      const mud = smoothStep(0.5, 0.34, broad * 0.75 + leaf * 0.25);
+      image.data[spot] = (46 + 40 * mud) * tone + 6;
+      image.data[spot + 1] = (124 - 58 * mud) * tone + 14 - 4 * mud;
+      image.data[spot + 2] = (88 - 40 * mud) * tone + 14 - 6 * mud;
       image.data[spot + 3] = 255;
     }
   }

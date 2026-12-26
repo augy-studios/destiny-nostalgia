@@ -522,6 +522,13 @@ function trimGround(ground) {
   ground.addGroup(0, kept.length, land.materialIndex);
 }
 
+// How much more light the sky gives under rain clouds, as a share of its own,
+// how much a storm adds to that, and how much more comes back from the ground,
+// which is what trunks and overhangs are seen by.
+const RAIN_SKY_LIFT = 0.5;
+const STORM_SKY_LIFT = 0.45;
+const RAIN_GROUND_LIFT = 1.2;
+
 // Builds the Miasma's pond into `context.group`.
 export function build(THREE, context) {
   const random = seededRandom(377);
@@ -536,27 +543,45 @@ export function build(THREE, context) {
   addRaftAndPoles(THREE, context);
 
   const rainMist = new THREE.Color(context.settings.rainFog);
+  let skyLight = null;
+  let clearGround = null;
+  for (const light of context.group.children) {
+    if (light.isHemisphereLight === true) {
+      skyLight = light;
+    }
+  }
   // The banks of mist drift a little from side to side.
   context.extras.animate = function animate(clock) {
     for (const bank of far.banks) {
       bank.mesh.position.x = bank.x + Math.sin(clock * 0.05 + bank.phase) * 3;
     }
   };
-  // Rain thickens the mist and hides the far sunset light.
+  // Rain thickens the mist and hides the far sunset light. The sun is all but
+  // gone then, so the cloud itself gives more light, soft and even, or trees,
+  // rocks and shore would sink into black.
   context.extras.setWeather = function setWeather(look) {
+    if (skyLight !== null) {
+      // Explore gives the ground's light its own tint once the pond is built, so
+      // the clear colour is noted down here, at the first weather.
+      if (clearGround === null) {
+        clearGround = skyLight.groundColor.clone();
+      }
+      skyLight.intensity *= 1 + RAIN_SKY_LIFT * look.cloudiness + STORM_SKY_LIFT * look.storminess;
+      skyLight.groundColor.copy(clearGround).multiplyScalar(1 + RAIN_GROUND_LIFT * look.cloudiness);
+    }
     for (const bank of far.banks) {
       bank.mesh.material.opacity = Math.min(1, bank.opacity * (1 + 0.25 * look.cloudiness));
       bank.mesh.material.color.copy(bank.colour).lerp(rainMist, look.cloudiness).multiplyScalar(1 + 0.6 * Math.min(1, look.lightningGlow));
     }
     for (const ghost of far.ghosts) {
-      ghost.material.color.copy(ghost.colour).multiplyScalar(1 - 0.62 * look.cloudiness);
+      ghost.material.color.copy(ghost.colour).multiplyScalar(1 - 0.3 * look.cloudiness);
     }
     const flash = 1 + 0.6 * Math.min(1, look.lightningGlow);
-    thicket.color.setRGB(1.6, 1.25, 1.5).multiplyScalar((1 - 0.35 * look.cloudiness) * flash);
-    paleStone.color.setRGB(0.42, 0.44, 0.37).multiplyScalar((1 - 0.42 * look.cloudiness) * flash);
-    waterLight.color.setScalar((1 - 0.5 * look.cloudiness) * flash);
+    thicket.color.setRGB(1.6, 1.25, 1.5).multiplyScalar((1 - 0.05 * look.cloudiness) * flash);
+    paleStone.color.setRGB(0.42, 0.44, 0.37).multiplyScalar((1 - 0.14 * look.cloudiness) * flash);
+    waterLight.color.setScalar((1 - 0.25 * look.cloudiness) * flash);
     waterLight.opacity = 0.8 - 0.35 * look.cloudiness;
-    far.murk.opacity = 1 - 0.8 * look.cloudiness;
+    far.murk.opacity = 1 - 0.55 * look.cloudiness;
     far.streaks.opacity = 0.38 * (1 - look.cloudiness);
   };
 }

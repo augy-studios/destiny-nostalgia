@@ -11,7 +11,20 @@ import { smoothStep } from "../scene-terrain.js";
 import { BARK, addRoot, closeSurface, openSurface, paintBlades, paintCrown, paintGreatLeaf, paintRosette, paintSpray, paintVine } from "./selina-morass-wood.js";
 
 // The colour of the mist, under the edges of every picture.
-const VEIL_COLOUR = "44, 92, 98";
+const VEIL_COLOUR = "84, 138, 148";
+
+// Lays pale mist over all that is painted so far, thicker the further down it is:
+// `high` at the row `top` and `low` at `foot` (0 to 1).
+function washWithMist(picture, top, foot, high, low) {
+  const { pen } = picture;
+  const wash = pen.createLinearGradient(0, top, 0, foot);
+  wash.addColorStop(0, "rgba(134, 187, 201, " + high + ")");
+  wash.addColorStop(1, "rgba(146, 190, 200, " + low + ")");
+  pen.globalCompositeOperation = "source-atop";
+  pen.fillStyle = wash;
+  pen.fillRect(picture.left, picture.top, picture.right - picture.left, picture.bottom - picture.top);
+  pen.globalCompositeOperation = "source-over";
+}
 
 // Lays a soft picture over the part of a drawing it was made for.
 function layOver(picture, soft) {
@@ -141,6 +154,7 @@ export function paintFarMist(random, scale, tile) {
   for (let spray = 0; spray < 20; spray += 1) {
     paintSpray(pen, random, [924 + random() * 92, 272 + random() * 92], [8 + random() * 14, 4 + random() * 8], 50, 4, [62 + random() * 6, 128 + random() * 8, 132 + random() * 6], 0.12);
   }
+  washWithMist(picture, 190, 470, 0.26, 0.66);
   return finishPicture(picture, 0, VEIL_COLOUR);
 }
 
@@ -173,7 +187,7 @@ function ledgeAt(tile, crags, across, down) {
     const under = down - ground;
     const lit = (0.3 + 0.9 * patch + 0.8 * (leaf - 0.5)) * smoothStep(64, 8, under) * smoothStep(1560, 1200, across);
     let colour = blend([10, 40, 40], [48, 124, 100], Math.max(0, lit));
-    colour = blend(colour, [54, 112, 122], 0.5 * smoothStep(1080, 850, across));
+    colour = blend(colour, [104, 156, 166], 0.5 * smoothStep(1080, 850, across));
     let cover = smoothStep(ground, ground + 2, down);
     if (down > rocks + 2) {
       cover = 1;
@@ -191,7 +205,7 @@ function ledgeAt(tile, crags, across, down) {
     colour = blend(colour, [10 + 58 * mossLit, 36 + 128 * mossLit, 36 + 96 * mossLit], green * (1 - 0.8 * smoothStep(1230, 1290, across)));
     // Dark where one heap stands behind the next.
     colour = blend(colour, [8, 32, 38], 0.5 * smoothStep(20, 60, under) * smoothStep(0.55, 0.4, noiseAt(tile, across * 0.8 + 14, 70)));
-    colour = blend(colour, [50, 110, 120], 0.12 + 0.42 * smoothStep(1110, 880, across));
+    colour = blend(colour, [96, 150, 162], 0.06 + 0.5 * smoothStep(1110, 880, across));
     let cover = smoothStep(rocks - 1, rocks + 1.5, down);
     if (across > 1050) {
       cover = 1;
@@ -213,13 +227,13 @@ function ledgeAt(tile, crags, across, down) {
   const lit = Math.max(0, light * (0.62 + 0.5 * lip) + 0.24 * lip * (0.4 + leaf) - 0.4 * hollow - 0.1 * smoothStep(20, 90, under));
   // Wet cracks and pale chips keep the shaded side from looking flat.
   const chips = layeredLight(tile, crags, across * 1.3 + 400, down * 1.2 + 90, 0.5, [0.35, -0.2], 0.9) - 0.5;
-  let colour = rockColour([8, 36, 45], [72, 138, 154], Math.max(0, Math.min(1, lit + 0.4 * chips)));
+  let colour = rockColour([7, 22, 29], [60, 112, 126], Math.max(0, Math.min(1, lit + 0.4 * chips)));
   const green = smoothStep(0.52, 0.68, patch * 0.7 + 0.42 * smoothStep(9, 0, under) + 0.3 * (leaf - 0.5));
   colour = blend(colour, [18 + 34 * leaf, 56 + 62 * leaf, 60 + 60 * leaf], green * 0.6);
   // Mist drifts before it, thicker toward its foot and its open end.
   const drift = noiseAt(tile, across * 0.3 + 33, down * 0.6 + 77);
   const mist = 0.2 + 0.3 * smoothStep(340, 450, down) + 0.2 * smoothStep(1120, 970, across) + 0.24 * (drift - 0.5);
-  colour = blend(colour, [44, 102, 114], mist);
+  colour = blend(colour, [92, 148, 160], mist * 0.8);
   return [colour[0], colour[1], colour[2], 255 * smoothStep(top - 1, top + 1.5, down) * smoothStep(side - 1.5, side + 1.5, across)];
 }
 
@@ -269,12 +283,12 @@ export function paintLedge(random, scale, tile) {
   // The wood behind the ledge, a soft dark mass with a few trunks in it.
   for (const spot of [[1400, 150, 330, 210], [1260, 180, 190, 100], [1620, 60, 420, 420]]) {
     layOver(picture, paintSoftly(picture, 12, (across, down) => {
-      return [32, 84, 92, 255 * 0.72 * Math.min(1, 1.6 * spotShare(spot, across, down))];
+      return [52, 104, 112, 255 * 0.72 * Math.min(1, 1.6 * spotShare(spot, across, down))];
     }));
   }
   for (let spray = 0; spray < 120; spray += 1) {
     const across = 1120 + random() * 700;
-    paintSpray(pen, random, [across, 236 - random() * 150 * smoothStep(1100, 1400, across)], [12 + random() * 26, 6 + random() * 12], 50, 4.6, [36 + random() * 8, 90 + random() * 10, 98 + random() * 10], 0.22);
+    paintSpray(pen, random, [across, 236 - random() * 150 * smoothStep(1100, 1400, across)], [12 + random() * 26, 6 + random() * 12], 50, 4.6, [52 + random() * 8, 106 + random() * 10, 112 + random() * 10], 0.22);
   }
   for (let trunk = 0; trunk < 16; trunk += 1) {
     const across = 1130 + random() * 520;

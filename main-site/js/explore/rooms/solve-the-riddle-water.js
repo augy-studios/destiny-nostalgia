@@ -9,12 +9,12 @@
 // the dark walls are simple shapes, so each pixel works out which of them its
 // mirrored look would meet.
 import { lendWakes } from "../pond-wake.js";
-import { COURT, GROVE, HALL, HIGH_WATER, LOW_WATER, PILLAR_GAP, PILLAR_HALF, PILLAR_ROWS, PILLAR_SIDE, SIDE } from "./solve-the-riddle-flooded-plan.js";
+import {
+  CHAMBER, COURT, COURT_AT, GROVE, GROVE_AT, HALL, HIGH_WATER, LOW_WATER, PILLAR_GAP, PILLAR_HALF, PILLAR_ROWS, PILLAR_SIDE, PIPE, SIDE, YARD,
+} from "./solve-the-riddle-flooded-plan.js";
 import { AIR_CODE } from "./solve-the-riddle-look.js";
 
 const LAST_ROW = Math.min(...PILLAR_ROWS);
-// Where a pair of pillars is missing in the row.
-const OPEN_BAY = LAST_ROW + PILLAR_GAP * 3;
 const MOST_RINGS = 16;
 const RING_SECONDS = 4;
 
@@ -27,7 +27,8 @@ const VERTEX = `
 `;
 
 // The shader, with the haze of the place put in. KIND: 0 the hall, 1 the grove,
-// 2 the court, 3 the swamp, which mirrors its sky.
+// 2 the court and the yard, 3 the swamp, which mirrors its sky, 4 the tunnel and
+// the chamber behind the waterfall.
 function fragmentFor(airCode) {
   return `
 uniform sampler2D uLeaves;
@@ -59,7 +60,7 @@ vec3 mirrorHall(vec3 from, vec3 way) {
   if (gap > 0.0) {
     vec3 hit = from + way * gap;
     float row = abs(mod(hit.z - ${(LAST_ROW - PILLAR_GAP / 2).toFixed(2)}, ${PILLAR_GAP.toFixed(2)}) - ${(PILLAR_GAP / 2).toFixed(2)});
-    float pillar = smoothstep(${(PILLAR_HALF + 0.12).toFixed(2)}, ${(PILLAR_HALF - 0.12).toFixed(2)}, row) * smoothstep(1.4, 2.1, hit.y) * smoothstep(9.2, 8.7, hit.y) * step(${(LAST_ROW - PILLAR_GAP / 2).toFixed(1)}, hit.z) * step(${(PILLAR_GAP / 2).toFixed(1)}, abs(hit.z - ${OPEN_BAY.toFixed(1)}));
+    float pillar = smoothstep(${(PILLAR_HALF + 0.12).toFixed(2)}, ${(PILLAR_HALF - 0.12).toFixed(2)}, row) * smoothstep(1.4, 2.1, hit.y) * smoothstep(9.2, 8.7, hit.y) * step(${(LAST_ROW - PILLAR_GAP / 2).toFixed(1)}, hit.z);
     seen = mix(seen, vec3(0.032, 0.042, 0.034) * (0.6 + waterNoise(hit.zy * 3.0) * 0.8), pillar);
   }
   return seen;
@@ -72,7 +73,9 @@ vec3 mirrorGrove(vec3 from, vec3 way) {
   float south = smoothstep(8.4, 7.0, abs(roof.x)) * smoothstep(73.2, 74.8, roof.y) * smoothstep(90.0, 84.0, roof.y);
   return seen + vec3(1.0, 1.12, 0.92) * max(left, south);
 }
-vec3 mirrorCourt(vec3 from, vec3 way) {
+// The court's numbers are those before it was lifted.
+vec3 mirrorCourt(vec3 place, vec3 way) {
+  vec3 from = place - vec3(${COURT_AT.map((part) => { return part.toFixed(1); }).join(", ")});
   float rise = max(way.y, 0.02);
   vec3 seen = vec3(0.012, 0.014, 0.0105) + vec3(0.03, 0.031, 0.02) * smoothstep(0.8, 0.1, way.y) * step(way.z, 0.0);
   vec2 roof = (from + way * (15.4 / rise)).xz;
@@ -80,7 +83,25 @@ vec3 mirrorCourt(vec3 from, vec3 way) {
   float gap = (-17.6 - from.x) / min(way.x, -0.001);
   vec3 hit = from + way * gap;
   seen += vec3(0.5, 0.25, 0.08) * step(way.x, -0.001) * exp(-abs(hit.y - 2.2) * 0.5) * smoothstep(155.0, 153.0, hit.z) * smoothstep(143.0, 145.0, hit.z);
+  // The holes in the yard's roof, and the uplit wall on the right.
+  vec2 first = abs(roof - vec2(5.0, 188.5));
+  vec2 second = abs(roof - vec2(12.0, 174.5));
+  float holes = max(smoothstep(3.6, 2.6, first.x) * smoothstep(3.6, 2.6, first.y), smoothstep(2.9, 2.0, second.x) * smoothstep(2.6, 1.8, second.y));
+  seen += vec3(1.0, 1.14, 1.04) * holes;
+  float aside = (17.4 - from.x) / max(way.x, 0.001);
+  vec3 side = from + way * aside;
+  seen += vec3(0.05, 0.062, 0.055) * step(0.001, way.x) * smoothstep(9.0, 2.0, side.y) * step(136.0, side.z) * step(side.z, 197.0);
   return seen;
+}
+// Behind the waterfall: hardly anything but the lamps.
+vec3 mirrorPassage(vec3 from, vec3 way) {
+  vec3 seen = vec3(0.004, 0.0044, 0.008);
+  float gap = (${(CHAMBER.left + 0.5).toFixed(1)} - from.x) / min(way.x, -0.001);
+  vec3 hit = from + way * gap;
+  seen += vec3(0.5, 0.55, 0.85) * step(way.x, -0.001) * smoothstep(1.7, 0.1, length(hit.yz - vec2(3.6, 41.0)));
+  float north = (${CHAMBER.from.toFixed(1)} - from.z) / min(way.z, -0.001);
+  vec3 door = from + way * north;
+  return seen + vec3(0.34, 0.22, 0.1) * step(way.z, -0.001) * smoothstep(1.7, 0.6, abs(door.x)) * smoothstep(6.4, 3.0, door.y);
 }
 void main() {
   openUp(vWorld);
@@ -125,6 +146,8 @@ void main() {
     seen = mirrorGrove(vWorld, mirrored);
   #elif KIND == 2
     seen = mirrorCourt(vWorld, mirrored);
+  #elif KIND == 4
+    seen = mirrorPassage(vWorld, mirrored);
   #else
     seen = skyAt(mirrored) * vec3(0.5, 0.56, 0.5);
   #endif
@@ -141,17 +164,26 @@ void main() {
   cover *= 1.0 - clamp(churn * 1.4 + crest * 0.9, 0.0, 0.92);
   vec2 leafSpot = point * uSkin.x + normal.xz * 0.02;
   #if KIND == 1
-    vec4 leaves = texture2D(uLeaves, leafSpot);
+    // A thin green skin drawn out in swirls, with dark water between them; round
+    // leaves only where it lies thickest, by the banks.
+    vec2 turned = point * 0.12 + (texture2D(uNoise, point * 0.018).rg - 0.5) * 1.9;
+    vec2 again = turned + (texture2D(uNoise, turned * 0.21).gr - 0.5) * 1.3;
+    float swirl = texture2D(uNoise, again * vec2(0.34, 0.13)).r * 0.62 + texture2D(uNoise, again * vec2(1.1, 0.42)).g * 0.38;
+    vec4 round = texture2D(uLeaves, leafSpot);
+    vec4 grain = texture2D(uMoss, point * 0.34 + again * 0.3);
+    float isBank = smoothstep(0.66, 0.77, texture2D(uNoise, point * 0.027 + 0.61).r);
+    vec4 leaves = vec4(mix(vec3(0.2, 0.28, 0.21), vec3(0.4, 0.49, 0.35), clamp(grain.r * 0.7 + (swirl - 0.4), 0.0, 1.0)), clamp(swirl * 1.15 + grain.g * 0.16 - 0.06, 0.0, 1.0));
+    leaves = mix(leaves, vec4(round.rgb * vec3(0.8, 0.88, 1.05), round.a), isBank);
     // Between the leaves, and further off all over, lies a brown-yellow scum.
     float scum = texture2D(uNoise, point * vec2(0.05, 0.11) + 0.2).g * 0.6 + texture2D(uNoise, point * 0.19).r * 0.4;
     scum = clamp(smoothstep(0.34, 0.6, scum) * 0.55 + smoothstep(6.0, 16.0, distanceToCamera) * 0.45 * smoothstep(0.3, 0.6, scum), 0.0, 0.9);
-    leaves.rgb = mix(leaves.rgb, vec3(0.42, 0.415, 0.26) * (0.75 + scum * 0.4), scum);
+    leaves.rgb = mix(leaves.rgb, vec3(0.31, 0.38, 0.28) * (0.75 + scum * 0.4), scum * 0.35);
   #else
     // No round leaves here but a soft scum of weed, torn into long patches.
     vec2 bent = point + (slow + 0.5) * 1.6;
     vec4 weed = texture2D(uMoss, bent * uSkin.x);
     float torn = texture2D(uNoise, bent * vec2(0.09, 0.2)).g * 0.6 + texture2D(uNoise, bent * vec2(0.3, 0.62)).g * 0.4;
-    vec4 leaves = vec4(mix(vec3(0.2, 0.2, 0.075), vec3(0.52, 0.51, 0.23), clamp(weed.r * 0.75 + (torn - 0.5) * 0.9, 0.0, 1.0)), torn * 0.72 + weed.g * 0.3);
+    vec4 leaves = vec4(mix(vec3(0.17, 0.215, 0.1), vec3(0.43, 0.49, 0.26), clamp(weed.r * 0.75 + (torn - 0.5) * 0.9, 0.0, 1.0)), torn * 0.72 + weed.g * 0.3);
   #endif
   float leaf = smoothstep(1.0 - cover - uSkin.z, 1.0 - cover + uSkin.z, leaves.a) * step(0.02, cover);
   #if KIND == 3
@@ -174,13 +206,14 @@ void main() {
 `;
 }
 
-// What each of the four waters looks like: how much of it leaves cover, how
+// What each of the five waters looks like: how much of it leaves cover, how
 // large they are, its depth's colour, and the light on it.
 const WATERS = [
-  { kind: 0, cover: 0.07, skin: [0.31, 0.88, 0.15], deep: [0.0062, 0.0262, 0.0148], light: [0.3, 0.3, 0.2], horizon: [0.1, 0.12, 0.09] },
-  { kind: 1, cover: 0.12, skin: [0.21, 0.94, 0.03], deep: [0.02, 0.034, 0.02], light: [0.6, 0.64, 0.5], horizon: [0.1, 0.11, 0.1] },
-  { kind: 2, cover: 0.02, skin: [0.31, 0.85, 0.13], deep: [0.012, 0.019, 0.011], light: [0.2, 0.215, 0.16], horizon: [0.06, 0.06, 0.04] },
+  { kind: 0, cover: 0.07, skin: [0.31, 0.88, 0.15], deep: [0.0058, 0.031, 0.022], light: [0.44, 0.43, 0.3], horizon: [0.1, 0.12, 0.09] },
+  { kind: 1, cover: 0, skin: [0.21, 0.9, 0.06], deep: [0.014, 0.026, 0.022], light: [0.72, 0.66, 0.58], horizon: [0.1, 0.11, 0.1] },
+  { kind: 2, cover: -0.03, skin: [0.31, 0.8, 0.13], deep: [0.013, 0.024, 0.021], light: [0.24, 0.28, 0.22], horizon: [0.06, 0.06, 0.04] },
   { kind: 3, cover: -0.16, skin: [0.06, 0.7, 0.12], deep: [0.056, 0.085, 0.038], light: [0.5, 0.52, 0.3], horizon: [0.2, 0.32, 0.18] },
+  { kind: 4, cover: -0.03, skin: [0.31, 0.85, 0.12], deep: [0.007, 0.013, 0.014], light: [0.42, 0.46, 0.3], horizon: [0.02, 0.02, 0.03] },
 ];
 
 // A flat piece of water as four corners.
@@ -189,19 +222,19 @@ function addSheet(heap, left, right, from, to, height) {
 }
 
 // Makes the water. `rooms` holds the uniforms of the hall, the grove and the
-// court, `outside` is what -outside.js gives. Returns { indoors, outdoors, setOrbs,
-// showCourt, setReducedMotion, dispose }.
-export function createFloodWater(THREE, { shared, pictures, rooms, outside }) {
+// court, `passage` those of the passage, `outside` is what -outside.js gives. Returns { indoors, outdoors, setOrbs,
+// show, setReducedMotion, dispose }.
+export function createFloodWater(THREE, { shared, pictures, rooms, passage, outside }) {
   const ringNumbers = new Float32Array(MOST_RINGS * 4);
   let nextRing = 0;
-  const airs = [rooms.hall, rooms.grove, rooms.court, outside.uniforms];
+  const airs = [rooms.hall, rooms.grove, rooms.court, outside.uniforms, passage];
   const swampAir = `${outside.skyCode}
     void openUp(vec3 place) {}
     vec3 throughAir(vec3 colour, vec3 place, vec3 eye) {
       return throughMist(colour, place, eye);
     }
   `;
-  const airCodes = [AIR_CODE, AIR_CODE, AIR_CODE, swampAir];
+  const airCodes = [AIR_CODE, AIR_CODE, AIR_CODE, swampAir, AIR_CODE];
   const materials = WATERS.map(({ kind, cover, skin, deep, light, horizon }, index) => {
     return new THREE.ShaderMaterial({
       vertexShader: VERTEX,
@@ -222,15 +255,28 @@ export function createFloodWater(THREE, { shared, pictures, rooms, outside }) {
       },
     });
   });
-  const pieces = [[HALL.from - 0.4, HALL.to + 1.4, LOW_WATER], [GROVE.from, GROVE.to + 0.4, HIGH_WATER], [COURT.platformTo - 0.5, COURT.to + 0.4, LOW_WATER]];
+  // Each piece: the rooms it belongs to, its material, and [left, right, from,
+  // to, height] of its parts.
+  const high = COURT_AT[1];
+  const along = COURT_AT[2];
+  const chamberEdge = CHAMBER.right + 0.1;
+  const pieces = [
+    [["hall"], 0, [[-HALL.side, HALL.side, HALL.from - 0.4, HALL.to + 0.6, LOW_WATER]]],
+    [["grove"], 1, [[-SIDE, SIDE, GROVE.from, GROVE.to + 0.4, HIGH_WATER + GROVE_AT[1]]]],
+    [["court", "yard"], 2, [[-SIDE, SIDE, COURT.platformTo - 0.5 + along, YARD.to + along - 0.3, LOW_WATER + high]]],
+    [["passage"], 4, [[chamberEdge, PIPE.right, PIPE.from, PIPE.to, PIPE.water], [CHAMBER.left, chamberEdge, CHAMBER.from + 0.2, CHAMBER.to, CHAMBER.water]]],
+  ];
   const indoors = new THREE.Group();
-  const geometries = pieces.map(([from, to, height], index) => {
+  const geometries = pieces.map(([names, material, parts], index) => {
     const heap = [];
-    addSheet(heap, -SIDE, SIDE, from, to, height);
+    for (const [left, right, from, to, height] of parts) {
+      addSheet(heap, left, right, from, to, height);
+    }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(heap), 3));
-    const mesh = new THREE.Mesh(geometry, materials[index]);
+    const mesh = new THREE.Mesh(geometry, materials[material]);
     mesh.name = `flood water ${index}`;
+    mesh.userData.rooms = names;
     indoors.add(mesh);
     return geometry;
   });
@@ -277,8 +323,11 @@ export function createFloodWater(THREE, { shared, pictures, rooms, outside }) {
       moment.quality = quality;
       wakes.setOrbs(afloat, moment);
     },
-    showCourt(isShown) {
-      indoors.children[2].visible = isShown;
+    // Draws the water of these rooms only.
+    show(names) {
+      for (const mesh of indoors.children) {
+        mesh.visible = mesh.userData.rooms.some((name) => { return names.includes(name); });
+      }
     },
     setReducedMotion(flag) {
       wakes.setReducedMotion(flag);

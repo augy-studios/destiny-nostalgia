@@ -80,9 +80,11 @@ function hullColourAt(tile, across, down, underTop) {
   // Bare steel is olive, and rust eats into it on the right.
   const rust = smoothStep(0.42, 0.64, noiseAt(tile, across * 0.9 + 30, down * 0.6 + 200) + 0.16 * smoothStep(440, 620, across) + 0.12 * (stain - 0.5));
   const colour = [16 + 62 * steel, 34 + 92 * steel, 32 + 74 * steel];
-  const rusty = [22 + 92 * steel, 26 + 58 * steel, 23 + 36 * steel];
+  // Over the porch the plates are bare and brown with it.
+  const front = smoothStep(400, 520, across) * smoothStep(262, 330, down);
+  const rusty = [22 + (92 + 46 * front) * steel, 24 + 58 * steel, 21 + 36 * steel];
   for (let part = 0; part < 3; part += 1) {
-    colour[part] += (rusty[part] - colour[part]) * rust * 0.8;
+    colour[part] += (rusty[part] - colour[part]) * Math.max(rust * 0.8, front * 0.86);
   }
   // Moss: a mat of small round clumps, each lit on its upper left, thicker on the lips.
   const thick = hullMossAt(tile, across, down) + 0.16 * smoothStep(12, 2, over) - 0.12 * smoothStep(7, 1, under);
@@ -104,7 +106,7 @@ function hullColourAt(tile, across, down, underTop) {
   }
   // Moonlight falls on the upper left; the far side and the foot are black.
   const pool = Math.exp(-Math.pow((across - 315) / 205, 2) - Math.pow((down - 285) / 120, 2));
-  let light = (0.58 + 0.62 * pool) * (1 - 0.5 * smoothStep(520, 720, across)) * (1 - 0.62 * smoothStep(410, 570, down));
+  let light = (0.58 + 0.62 * pool) * (1 - 0.34 * smoothStep(520, 720, across)) * (1 - 0.62 * smoothStep(410, 570, down));
   light *= 0.6 + 0.4 * smoothStep(0, 60, underTop);
   light *= 0.86 + 0.3 * noiseAt(tile, across * 0.3 + 55, down * 0.3 + 88);
   return [2 + colour[0] * light, 8 + colour[1] * light, 9 + colour[2] * light];

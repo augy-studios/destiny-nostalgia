@@ -17,7 +17,7 @@ export const throneWorldLook = {
     glowColour: "#b4d09c", glowStrength: 1.0, sunDisc: 0.0,
     cloudLit: "#7c9166", cloudShade: "#485434", cumulus: 0.12, cirrus: 0.0, cloudCoverage: 0.4,
     fogColour: "#6f704d", fogDensity: 0.0165, landmarkHaze: 0.5,
-    rainCloudLit: "#4a5236", rainCloudShade: "#22281a", rainFog: "#3b4229",
+    rainCloudLit: "#667152", rainCloudShade: "#3a4430", rainFog: "#5c6146",
     grassLow: "#2f3a14", grassHigh: "#6f702e", grassDry: "#5a5628",
     dirtLow: "#3a3420", dirtHigh: "#5a5236", mudLow: "#22221a", mudHigh: "#40402a",
     rockLow: "#2f2e24", rockHigh: "#6a6650", moss: "#5c6428",

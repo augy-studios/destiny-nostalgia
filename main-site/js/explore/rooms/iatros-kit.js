@@ -24,6 +24,10 @@ const DETAILS = { high: 1, medium: 0.6, low: 0.3 };
 // Round things and roots keep at least this much of their corners.
 const BALL_DETAILS = { high: 0.8, medium: 0.7, low: 0.4 };
 const ROOT_DETAILS = { high: 0.6, medium: 0.5, low: 0.3 };
+// The last number of a loose stone's tint. Other rock has 0 or more there.
+const STONE_MARK = -1;
+// How hard the edges between a loose stone's faces are.
+const STONE_FLAT = 0.82;
 // The dust in the air is this thick for light that has no surface.
 const LIGHT_FADE = "0.011";
 
@@ -85,10 +89,23 @@ const LAMP_CODE = `
 `;
 
 // Words of the scene's shader, and what is put in their place.
+// The blue below shines up on the undersides of the islands, a little from one side.
+const BELOW_CODE = `
+    #ifdef ROCKY
+      light += vec3(0.14, 0.24, 0.62) * pow(max(dot(normal, vec3(0.45, -0.8, 0.4)), 0.0), 1.5) * smoothstep(6.0, -8.0, vPlace.y);
+    #endif`;
 const LIGHT_WORDS = "vec3 mirrored = reflect(-toEye, normal);";
 const AIR_WORDS = "air += vec3(0.1, 0.27, 0.5) * shine;";
 // Nothing below the islands but haze that gets thicker and thicker.
-const DEEP_CODE = "fog = max(fog, smoothstep(-10.0, -38.0, vPlace.y) * 0.93 * smoothstep(3.0, 26.0, far));";
+const DEEP_CODE = "fog = max(fog, smoothstep(-18.0, -46.0, vPlace.y) * 0.93 * smoothstep(12.0, 80.0, far));";
+// From behind its wall the cave is no bubble of blue air but a lump of rock in
+// the dark, with a little light on whatever looks up.
+const OUTSIDE_CODE = `
+    if (uOutside > 0.5) {
+      lit = colour * mix(vec3(0.16, 0.17, 0.3), vec3(0.95, 0.92, 1.25), smoothstep(-0.5, 1.0, normal.y)) * deep;
+      air = vec3(0.012, 0.016, 0.04);
+      fog = 1.0 - exp(-pow(far * 0.0052, 1.5));
+    }`;
 const END_WORDS = "gl_FragColor = vec4(mix(lit, air, fog), uOpacity);";
 const POOL_WORDS = "float pool = exp(-dot(toPool, toPool) / 520.0);";
 const VIOLET_WORDS = "float violet = smoothstep(6.0, -36.0, vPlace.x + vPlace.z * 0.3);";
@@ -107,9 +124,95 @@ const FLOOR_CODE = `
       sampled.r = mix(sampled.r, max(sampled.r, 0.64 + sampled.g * 0.1), coat);
     #endif
     #ifdef PAVED
-      sampled.r = mix(sampled.r, 0.72 + (sampled.r - 0.6) * 0.3, 0.8);
+      sampled.r = mix(sampled.r, 0.72 + (sampled.r - 0.6) * 0.3, 0.35);
     #endif
     ${PALE_WORDS}`;
+// Rock is seen from an arm's length to across the whole cave. So that the
+// picture on it never shows as a pattern, the walls are laid out in patches of
+// many metres with ragged borders, and each patch takes another part of it.
+const ROCK_LOOK_CODE = `
+  #ifdef ROCKY
+    // Which part of the picture a patch takes.
+    vec3 patchShift(float number) {
+      return fract(number * vec3(0.7549, 0.5698, 0.3247) + vec3(0.11, 0.43, 0.71));
+    }
+    // Patches with even and odd numbers take turns. Each kind only moves on to
+    // its next part while the other one hides it, so no seam ever shows.
+    // Returns the look. "lead" is the shift of the stronger kind, and "sure" how
+    // much it leads: 0 where both are as strong.
+    vec4 lookRock(vec3 spot, vec3 share, float patches, out vec3 lead, out float leadHeight, out float sure) {
+      vec3 even = patchShift(floor((patches + 1.0) * 0.5) * 2.0);
+      float oddNumber = floor(patches * 0.5) * 2.0 + 1.0;
+      vec3 odd = patchShift(oddNumber);
+      float isOdd = 1.0 - smoothstep(0.36, 0.64, abs(patches - oddNumber));
+      vec4 evenLook = look(spot + even, share);
+      vec4 oddLook = look(spot + odd, share);
+      float isOddAhead = step(0.5, isOdd);
+      lead = mix(even, odd, isOddAhead);
+      leadHeight = mix(evenLook.g, oddLook.g, isOddAhead);
+      sure = abs(isOdd * 2.0 - 1.0);
+      return mix(evenLook, oddLook, isOdd);
+    }
+  #endif
+`;
+const ROCK_LOOK_BEFORE = "// How much of the light gets to a spot:";
+const LOOK_WORDS = "sampled = look(spot, share);";
+// The lump of rock seen from behind the wall is far away: larger blocks there.
+const LOOK_CODE = `
+      #ifdef ROCKY
+        share = pow(abs(normal), vec3(12.0));
+        share /= max(share.x + share.y + share.z, 0.0001);
+        // Loose stones have a tint below 0, and a finer grain.
+        float isStone = step(vTint.a, -0.5);
+        spot *= mix(1.0 + isStone, 0.42, uOutside);
+        vec3 wide = spot * 0.24;
+        vec4 slow = texture2D(uSmoke, wide.xz + wide.y * vec2(0.76, -0.89));
+        vec3 lead;
+        float leadHeight;
+        float sure;
+        sampled = lookRock(spot, share, slow.r * 12.0, lead, leadHeight, sure);
+      #else
+        ${LOOK_WORDS}
+      #endif`;
+const SLOPE_WORDS = "slope = vec2(look(spot + dFdx(spot), share).g - sampled.g, look(spot + dFdy(spot), share).g - sampled.g);";
+const SLOPE_CODE = `
+        #ifdef ROCKY
+          // Only the stronger patch gets a relief, which fades where they change over.
+          slope = vec2(look(spot + lead + dFdx(spot), share).g, look(spot + lead + dFdy(spot), share).g) - leadHeight;
+          slope *= sure;
+        #else
+          ${SLOPE_WORDS}
+        #endif`;
+// Paler and darker fields of many metres, and grit for whoever floats right up
+// to it. Loose stones (tint below 0) show their shape by their faces, so the
+// picture on them is a quiet one.
+const BROAD_CODE = `
+    #ifdef ROCKY
+      sampled.r *= clamp(1.0 + (slow.r + slow.g - 1.0) * 1.3, 0.5, 1.5);
+      sampled.r = mix(sampled.r, 0.54 + (sampled.r - 0.5) * 0.5, isStone);
+      // Laid on slantwise, once for all sides.
+      float grit = texture2D(uPicture, spot.xy * 5.7 + spot.z * vec2(4.3, -3.6)).r;
+      sampled.r *= mix(1.0, 0.66 + grit * 0.66, 1.0 - smoothstep(4.0, 26.0, far));
+      sampled.r = clamp(sampled.r, 0.0, 1.0);
+    #endif
+`;
+// The game lays its clouds on from above, which smears them down steep walls.
+const BLOTCH_WORDS = "vec4 blotch = texture2D(uSmoke, vOwn.xz * 0.041 + vOwn.y * 0.033);";
+const BLOTCH_CODE = `
+    #ifdef ROCKY
+      vec3 sides = pow(abs(normal), vec3(4.0));
+      sides /= max(sides.x + sides.y + sides.z, 0.0001);
+      vec4 blotch = texture2D(uSmoke, vOwn.xz * 0.041) * sides.y + texture2D(uSmoke, vOwn.zy * 0.041 + 0.23) * sides.x + texture2D(uSmoke, vOwn.xy * 0.041 + 0.61) * sides.z;
+    #else
+      ${BLOTCH_WORDS}
+    #endif`;
+// What grows on rock keeps to its faces and leaves the creases free.
+const GROWTH_WORDS = "colour = mix(colour, uGrowth *";
+const GROWTH_CODE = `
+    #ifdef ROCKY
+      growth *= smoothstep(0.34, 0.62, sampled.r + (blotch.a - 0.5) * 0.5) * 0.75;
+    #endif
+    ${GROWTH_WORDS}`;
 const COLOUR_WORDS = "colour *= 0.68 + blotch.g * 0.62;";
 
 // Moss and fungus in cells with veins between them. `CELLS_FLAT` lies on the
@@ -275,18 +378,27 @@ export function createKit({ THREE, scene, renderer, quality }) {
     });
   }
 
+  // 1 while the eye is behind the cave's wall, for every surface at once.
+  const outside = { value: 0 };
+
   // Adds the lamps of the place to a material of the scene.
   function addLamps(material) {
     let shader = material.fragmentShader;
-    shader = mustReplace(shader, LIGHT_WORDS, `light += placeLight(vPlace, normal) * (0.45 + open.y * 0.55);\n    ${LIGHT_WORDS}`);
+    shader = mustReplace(shader, LIGHT_WORDS, `light += placeLight(vPlace, normal) * (0.45 + open.y * 0.55);\n${BELOW_CODE}\n    ${LIGHT_WORDS}`);
     shader = mustReplace(shader, AIR_WORDS, "air = air * mix(vec3(1.1, 0.98, 1.1), vec3(1.05, 1.5, 0.95), red) + vec3(0.13, 0.235, 0.48) * shine;");
-    shader = mustReplace(shader, END_WORDS, `air += placeGlow(cameraPosition, -toEye, far);\n    ${DEEP_CODE}\n    ${END_WORDS}`);
+    shader = mustReplace(shader, END_WORDS, `air += placeGlow(cameraPosition, -toEye, far);\n    ${DEEP_CODE}\n${OUTSIDE_CODE}\n    ${END_WORDS}`);
     shader = mustReplace(shader, POOL_WORDS, POOL_CODE);
-    shader = mustReplace(shader, PALE_WORDS, FLOOR_CODE);
+    shader = mustReplace(shader, PALE_WORDS, BROAD_CODE + FLOOR_CODE);
+    shader = mustReplace(shader, BLOTCH_WORDS, BLOTCH_CODE);
+    shader = mustReplace(shader, ROCK_LOOK_BEFORE, `${ROCK_LOOK_CODE}\n  ${ROCK_LOOK_BEFORE}`);
+    shader = mustReplace(shader, SLOPE_WORDS, SLOPE_CODE);
+    shader = mustReplace(shader, LOOK_WORDS, LOOK_CODE);
+    shader = mustReplace(shader, GROWTH_WORDS, GROWTH_CODE);
     // The open cave in the west is blue in front, and not violet like the low island.
     shader = mustReplace(shader, VIOLET_WORDS, `${VIOLET_WORDS}\n    violet *= 1.0 - 0.85 * smoothstep(-26.0, -42.0, vPlace.z);`);
     shader = mustReplace(shader, RED_WORDS, `${RED_WORDS}\n    red *= 1.0 - 0.7 * smoothstep(-26.0, -46.0, middle.z);`);
-    material.fragmentShader = LAMP_CODE + shader;
+    material.uniforms.uOutside = outside;
+    material.fragmentShader = `uniform float uOutside;\n${LAMP_CODE}${shader}`;
     material.needsUpdate = true;
   }
   const lit = new Set();
@@ -301,10 +413,19 @@ export function createKit({ THREE, scene, renderer, quality }) {
   const paint = paintSurfaces({ THREE, renderer, quality });
   materialOf("slab").uniforms.uPicture.value = paint.wall;
   materialOf("slab").defines.COATED = 1;
+  // Under the falling light it would burn out to plain white.
+  materialOf("slab").uniforms.uSunShare = { value: 0.4 };
+  // The leaning beams and the floating wedge show their worn coat.
   materialOf("beam").uniforms.uPicture.value = paint.wall;
-  materialOf("rock").uniforms.uPicture.value = paint.boulder;
+  materialOf("beam").uniforms.uShade.value.set(0.12, 0.115, 0.17);
+  const rock = materialOf("rock");
+  rock.uniforms.uPicture.value = paint.boulder;
+  rock.defines.ROCKY = 1;
+  // Purple-brown and dark, as it hangs into every picture of the real room.
+  rock.uniforms.uShade.value.set(0.013, 0.01, 0.024);
+  rock.uniforms.uPale.value.set(0.56, 0.4, 0.5);
   // What grows on it is dull and rusty, so that it doesn't glow in the violet light.
-  materialOf("rock").uniforms.uGrowth.value.set(0.36, 0.2, 0.13);
+  rock.uniforms.uGrowth.value.set(0.36, 0.2, 0.13);
   // Vex plates are worn grey metal here, not black.
   materialOf("panel").uniforms.uShade.value.set(0.065, 0.07, 0.09);
   materialOf("panel").uniforms.uPale.value.set(0.42, 0.42, 0.47);
@@ -372,6 +493,7 @@ export function createKit({ THREE, scene, renderer, quality }) {
     addSurface,
     shapeOf,
     airShare,
+    outside,
     solids,
 
     // Moves everything built so far into `group`, with its surfaces' materials.
@@ -594,8 +716,29 @@ export function buildBall({ builder, quality }, surface, at, size, tint, { squas
   }, { isClosed: true, leastDetail: BALL_DETAILS[quality], tintAt() { return tint; } });
 }
 
-// A broken stone with flat faces: a ball that `cuts` planes have been cut off.
-export function buildStone({ builder, random }, at, size, tint, { stretch = [1, 1, 1], cuts = 13, columns = 26, surface = "rock" } = {}) {
+// Cuts away what of a flat face lies outside a plane. `corners` go round the
+// face, and the plane is { way, far }: everything up to `far` along `way` stays.
+function cutFace(corners, { way, far }) {
+  const heights = corners.map((corner) => {
+    return corner[0] * way[0] + corner[1] * way[1] + corner[2] * way[2] - far;
+  });
+  const kept = [];
+  corners.forEach((corner, index) => {
+    const next = (index + 1) % corners.length;
+    if (heights[index] <= 0) {
+      kept.push(corner);
+    }
+    if ((heights[index] < 0 && heights[next] > 0) || (heights[index] > 0 && heights[next] < 0)) {
+      const share = heights[index] / (heights[index] - heights[next]);
+      kept.push(corner.map((value, axis) => { return mixed(value, corners[next][axis], share); }));
+    }
+  });
+  return kept;
+}
+
+// A broken stone with flat faces: what `cuts` planes leave over of a block. Its
+// tint gets the mark of a loose stone, see BROAD_CODE and chiselRock.
+export function buildStone({ builder, random }, at, size, tint, { stretch = [1, 1, 1], cuts = 13 } = {}) {
   const planes = Array.from({ length: cuts }, (unused, index) => {
     // Spread evenly, then shaken a little.
     const up = 1 - ((index + 0.5) / cuts) * 2 + (random() - 0.5) * 0.3;
@@ -605,20 +748,42 @@ export function buildStone({ builder, random }, at, size, tint, { stretch = [1, 
     const long = Math.hypot(...way);
     return { way: way.map((value) => { return value / long; }), far: 0.62 + random() * 0.3 };
   });
-  builder.sheet(surface, columns, Math.round(columns * 0.62), (u, v) => {
-    const angle = u * Math.PI * 2;
-    const slant = v * Math.PI;
-    const out = [Math.sin(slant) * Math.cos(angle), Math.cos(slant), Math.sin(slant) * Math.sin(angle)];
-    let far = 1.15;
-    for (const plane of planes) {
-      const straight = out[0] * plane.way[0] + out[1] * plane.way[1] + out[2] * plane.way[2];
-      if (straight > 0.05) {
-        far = Math.min(far, plane.far / straight);
+  // Six more far out, so that no corner runs away into a spike.
+  for (let axis = 0; axis < 3; axis += 1) {
+    for (const sign of [-1, 1]) {
+      const way = [0, 0, 0];
+      way[axis] = sign;
+      planes.push({ way, far: 1.02 });
+    }
+  }
+  const stoneTint = [tint[0], tint[1], tint[2], STONE_MARK];
+  for (const plane of planes) {
+    const { way, far } = plane;
+    // Two directions along the plane, and a large square on it to begin with.
+    let helper = [0, 1, 0];
+    if (Math.abs(way[1]) > 0.8) {
+      helper = [1, 0, 0];
+    }
+    const across = [way[1] * helper[2] - way[2] * helper[1], way[2] * helper[0] - way[0] * helper[2], way[0] * helper[1] - way[1] * helper[0]];
+    const long = Math.hypot(...across);
+    const other = [way[1] * across[2] - way[2] * across[1], way[2] * across[0] - way[0] * across[2], way[0] * across[1] - way[1] * across[0]];
+    let face = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([right, up]) => {
+      return [0, 1, 2].map((axis) => { return way[axis] * far + ((across[axis] * right + other[axis] * up) / long) * 4; });
+    });
+    for (const cut of planes) {
+      if (cut !== plane && face.length > 2) {
+        face = cutFace(face, cut);
       }
     }
-    const worn = (noiseAt(out[0] * 3 + at[0], out[1] * 3 + at[1], out[2] * 3 + at[2]) - 0.5) * 0.09;
-    return [0, 1, 2].map((axis) => { return at[axis] + out[axis] * (far + worn) * size * stretch[axis]; });
-  }, { isClosed: true, leastDetail: 0.7, tintAt() { return tint; } });
+    const corners = face.map((corner) => {
+      return corner.map((value, axis) => { return at[axis] + value * size * stretch[axis]; });
+    });
+    // Two triangles at a time, all from the first corner.
+    for (let index = 1; index + 1 < corners.length; index += 2) {
+      const last = Math.min(index + 2, corners.length - 1);
+      builder.quad("rock", [corners[0], corners[index], corners[index + 1], corners[last]], [1, 1], { tint: stoneTint, hasEdge: false });
+    }
+  }
 }
 
 // Blocks of broken rock fill all space; this says how far a place lies inside
@@ -653,14 +818,21 @@ function blockShareAt(cells, x, y, z) {
 }
 
 // Breaks the round lumps of a rock mesh into blocks with flat faces. `sizeAt(x, y, z)`
-// says how large they are there and how far they stand out: { size, out }.
-export function chiselRock(mesh, sizeAt) {
+// says how large they are there and how far they stand out: { size, out }. `flat` is
+// how hard the edge between two triangles is: 0 for round, 1 for sharp. Loose
+// stones have their faces already: they keep their shape.
+export function chiselRock(mesh, sizeAt, flat) {
   const { array: places } = mesh.geometry.getAttribute("position");
   const { array: normals } = mesh.geometry.getAttribute("normal");
+  const { array: tints } = mesh.geometry.getAttribute("aTint");
   const cells = new Map();
   const corners = new Map();
   const count = places.length / 3;
   const names = new Array(count);
+  // Whether a corner belongs to a loose stone.
+  function isStoneAt(index) {
+    return tints[index * 4 + 3] <= STONE_MARK / 2;
+  }
   // Triangles share their corners again, so that no gap opens between them.
   for (let index = 0; index < count; index += 1) {
     const [x, y, z] = places.subarray(index * 3, index * 3 + 3);
@@ -669,7 +841,10 @@ export function chiselRock(mesh, sizeAt) {
     if (!corners.has(name)) {
       const { size, out } = sizeAt(x, y, z);
       const share = blockShareAt(cells, x / size, y / size, z / size) + blockShareAt(cells, (x / size) * 2.3 + 40, (y / size) * 2.3, (z / size) * 2.3) * 0.3;
-      const far = (share - 0.75) * out;
+      let far = (share - 0.75) * out;
+      if (isStoneAt(index)) {
+        far = 0;
+      }
       corners.set(name, { place: [0, 1, 2].map((axis) => { return places[index * 3 + axis] + normals[index * 3 + axis] * far; }), slant: [0, 0, 0] });
     }
   }
@@ -691,9 +866,13 @@ export function chiselRock(mesh, sizeAt) {
     const { place, slant } = corners.get(names[index]);
     const long = Math.max(0.000001, Math.hypot(...slant));
     const first = index - (index % 3);
+    let hard = flat;
+    if (isStoneAt(index)) {
+      hard = STONE_FLAT;
+    }
     for (let axis = 0; axis < 3; axis += 1) {
       places[index * 3 + axis] = place[axis];
-      normals[index * 3 + axis] = (slant[axis] / long) * 0.3 + flats[first + axis] * 0.7;
+      normals[index * 3 + axis] = (slant[axis] / long) * (1 - hard) + flats[first + axis] * hard;
     }
   }
 }

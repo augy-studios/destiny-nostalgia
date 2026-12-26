@@ -1,7 +1,7 @@
 // Fishing: the scenery of Selina Morass, on Venus.
 //
-// A still, black channel winds up between two overgrown banks at night, with mist
-// lying on it. On the left a hut like a rusty beehive sits under a great tree
+// A brown marsh winds up between two overgrown banks, with pale mist lying on it
+// and shining behind everything. On the left a hut like a rusty beehive sits under a great tree
 // whose roots run down over it, with a lamp in its barred window and a round lit
 // door at the water's edge. On the right another tree stands on thick bare roots
 // over a small mossy shell, above a shelf of moss in a pool of moonlight.
@@ -28,7 +28,7 @@ import { paintRootTree } from "./selina-morass-tree.js";
 /* ------------------------------------------------------------------ */
 
 // The colour of the haze that rain brings.
-const HAZE_COLOUR = "#2b5359";
+const HAZE_COLOUR = "#4c7a82";
 
 // The way to the moon: high on the left.
 const MOON_WAY = [-0.36, 0.9, 0.24];
@@ -349,7 +349,7 @@ export function build(THREE, context) {
   addBanks(THREE, context, day, tile);
   addPlants(THREE, context, day);
   const banks = addMistBanks(THREE, context, tile);
-  extras.mist = addMist(THREE, context, [{ colour: "#5a98a4", opacity: 0.2, height: 0.06, nearZ: -12.5, farZ: -23, width: 26, speed: 0.6 }]);
+  extras.mist = addMist(THREE, context, [{ colour: "#8fc0cb", opacity: 0.2, height: 0.06, nearZ: -12.5, farZ: -23, width: 26, speed: 0.6 }]);
 
   // Where the banks stand in the water.
   extras.isDryAt = function isDryAt(x, z) {

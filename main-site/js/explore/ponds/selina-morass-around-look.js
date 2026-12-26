@@ -9,7 +9,7 @@ import { HUT, LAND, LIGHTS, SKY_WAY } from "./selina-morass-around-plan.js";
 import { SHADE_FIELD } from "./selina-morass-around-shade.js";
 
 // What a corner is made of (`mark.x`).
-export const KIND = { rock: 0, bark: 1, hull: 2, plank: 3, glow: 4, crate: 5, glass: 6, land: 7, room: 8 };
+export const KIND = { rock: 0, bark: 1, hull: 2, plank: 3, glow: 4, crate: 5, glass: 6, land: 7, room: 8, orange: 9, sign: 10, slab: 11, red: 12, pale: 13 };
 
 // Writes a number so that a shader reads it as one.
 function numberText(value) {
@@ -25,8 +25,8 @@ function vectorText(values) {
 /* The air                                                              */
 /* ------------------------------------------------------------------ */
 
-// The teal mist: thick between the trees, thinner above them, and a thin sheet of
-// it on the water. `airAt` needs `airTime` and the noise.
+// The pale mist: next to nothing close by, bright and thick between the far
+// trees, thinner above them, and a thin sheet of it on the water. `airAt` needs `airTime` and the noise.
 export const AIR_GLSL = [
   "uniform float airTime;",
   "float airAt(vec3 point, vec3 eye, float density) {",
@@ -34,7 +34,7 @@ export const AIR_GLSL = [
   "  float low = clamp(min(point.y, eye.y), 0.0, 90.0);",
   "  float high = max(low + 0.1, clamp(max(point.y, eye.y), 0.0, 400.0));",
   "  float share = 0.07 + 0.93 * 17.0 * (exp(-low / 17.0) - exp(-high / 17.0)) / (high - low);",
-  "  float thick = away * (0.0036 + 0.4 * density) * 5.0 * share;",
+  "  float thick = away * (0.0036 + 0.4 * density) * 4.5 * share;",
   "  thick *= 0.86 + 0.28 * noise(point.xz / 31.0 + vec2(airTime * 0.013, 7.0));",
   // The land ends in deep mist, so no one sees its rim from above.
   "  float rim = distance(point.xz, vec2(" + numberText(LAND.x) + ", " + numberText(LAND.z) + "));",
@@ -42,12 +42,12 @@ export const AIR_GLSL = [
   // At the very rim even the water close by is all mist.
   "  thick += 6.0 * smoothstep(" + numberText(LAND.radius - 26) + ", " + numberText(LAND.radius - 8) + ", rim) * exp(-max(0.0, point.y) / 2.5);",
   "  float lying = 1.1 * (exp(-low / 1.1) - exp(-high / 1.1)) / (high - low);",
-  "  lying *= 0.055 * max(0.0, away - 7.0) * smoothstep(0.34, 0.72, noise(point.xz / 7.0 + vec2(airTime * 0.03, 1.0)) * 0.6 + 0.4 * noise(point.xz / 17.0 - airTime * 0.02));",
-  "  return 1.0 - exp(-pow(thick, 1.55) - min(1.0, lying));",
+  "  lying *= 0.06 * max(0.0, away - 8.0) * smoothstep(0.34, 0.72, noise(point.xz / 7.0 + vec2(airTime * 0.03, 1.0)) * 0.6 + 0.4 * noise(point.xz / 17.0 - airTime * 0.02));",
+  "  return 1.0 - exp(-pow(max(thick, 0.0), 1.8) - min(1.0, lying));",
   "}",
-  // The mist is darker close by and brightest far off.
+  // The mist is deep teal close by and shines far off.
   "vec3 airColourAt(vec3 fogTone, float air, float height) {",
-  "  return fogTone * mix(vec3(0.62, 0.78, 0.86), vec3(1.0), smoothstep(0.1, 0.9, air)) * (1.0 - 0.06 * smoothstep(20.0, 60.0, height));",
+  "  return fogTone * mix(vec3(0.48, 0.70, 0.68), vec3(1.12), smoothstep(0.05, 0.85, air)) * (1.0 - 0.06 * smoothstep(20.0, 60.0, height));",
   "}",
 ].join("\n");
 
@@ -55,29 +55,10 @@ export const AIR_GLSL = [
 /* The light                                                            */
 /* ------------------------------------------------------------------ */
 
-// Everything both shaders share. `morassWind` is seconds, gust and rain.
-const COMMON = [
-  "varying vec3 seenPoint;",
-  "varying vec3 seenNormal;",
-  "varying vec4 seenMark;",
-  "varying vec2 seenPlace;",
-  "uniform vec3 morassWind;",
-  "uniform sampler2D shadeMap;",
-  "uniform vec3 sunLight;",
-  "uniform vec3 skyLight;",
-  "uniform vec3 earthLight;",
-  "uniform float mirrorFloor;",
-  CORNER_NOISE_GLSL,
-  AIR_GLSL,
-  "const vec3 SKY_WAY = normalize(" + vectorText(SKY_WAY) + ");",
+// The warm, red and pale lamps: `warmAt(point, face, soft)` is their light on a
+// place. The water uses it as well.
+export const WARM_GLSL = [
   "const vec3 HUT_PLACE = " + vectorText([HUT.x, HUT.floor, HUT.z]) + ";",
-  // How open a place is to the sky, by what stands over it.
-  "float shadeAt(vec3 point) {",
-  "  vec2 place = (point.xz - vec2(" + numberText(SHADE_FIELD.left) + ", " + numberText(SHADE_FIELD.far) + ")) / vec2(" + numberText(SHADE_FIELD.wide) + ", " + numberText(SHADE_FIELD.deep) + ");",
-  "  if (place.x < 0.0 || place.x > 1.0 || place.y < 0.0 || place.y > 1.0) { return 1.0; }",
-  "  vec2 seen = texture2D(shadeMap, place).rg;",
-  "  return mix(mix(seen.r, seen.g, smoothstep(0.6, 5.0, point.y)), 1.0, smoothstep(9.0, 24.0, point.y));",
-  "}",
   // Whether a place is in the hut's room, where only its own lamp shines.
   "float inRoom(vec3 point) {",
   "  vec3 way = point - HUT_PLACE;",
@@ -101,6 +82,31 @@ const COMMON = [
   "}",
 ].join("\n");
 
+// Everything both shaders share. `morassWind` is seconds, gust and rain.
+const COMMON = [
+  "varying vec3 seenPoint;",
+  "varying vec3 seenNormal;",
+  "varying vec4 seenMark;",
+  "varying vec2 seenPlace;",
+  "uniform vec3 morassWind;",
+  "uniform sampler2D shadeMap;",
+  "uniform vec3 sunLight;",
+  "uniform vec3 skyLight;",
+  "uniform vec3 earthLight;",
+  "uniform float mirrorFloor;",
+  CORNER_NOISE_GLSL,
+  AIR_GLSL,
+  "const vec3 SKY_WAY = normalize(" + vectorText(SKY_WAY) + ");",
+  // How open a place is to the sky, by what stands over it.
+  "float shadeAt(vec3 point) {",
+  "  vec2 place = (point.xz - vec2(" + numberText(SHADE_FIELD.left) + ", " + numberText(SHADE_FIELD.far) + ")) / vec2(" + numberText(SHADE_FIELD.wide) + ", " + numberText(SHADE_FIELD.deep) + ");",
+  "  if (place.x < 0.0 || place.x > 1.0 || place.y < 0.0 || place.y > 1.0) { return 1.0; }",
+  "  vec2 seen = texture2D(shadeMap, place).rg;",
+  "  return mix(mix(seen.r, seen.g, smoothstep(0.6, 5.0, point.y)), 1.0, smoothstep(9.0, 24.0, point.y));",
+  "}",
+  WARM_GLSL,
+].join("\n");
+
 // The light on `stone` with the face `face`; `open` says how much sky it sees and
 // `soft` how much light comes through it from behind.
 const LIGHTING = [
@@ -122,8 +128,9 @@ const FOG_CODE = [
   "#ifdef USE_FOG",
   "  float air = airAt(seenPoint, cameraPosition, fogDensity) * (1.0 - inRoom(seenPoint) * inRoom(cameraPosition));",
   "  vec3 airColour = airColourAt(fogColor, air, seenPoint.y);",
-  // The mist before the lights is warm.
-  "  gl_FragColor.rgb = mix(gl_FragColor.rgb, airColour, min(0.99, air));",
+  // A lamp is seen through mist that hides all else.
+  "  float lamp = step(0.35, max(glow.r, glow.g));",
+  "  gl_FragColor.rgb = mix(gl_FragColor.rgb, airColour, min(0.995 - 0.33 * lamp, air));",
   "#endif",
 ].join("\n");
 
@@ -169,6 +176,29 @@ const VERTEX_MOVE = [
 /* Solid things                                                         */
 /* ------------------------------------------------------------------ */
 
+// Breaks a flat place into uneven cells. Returns how near the edge of a cell it
+// is (1 on the edge) and puts three numbers of the cell's own into `chunk`.
+const CHUNK_GLSL = [
+  "float chunkAt(vec2 place, out vec3 chunk) {",
+  "  vec2 square = floor(place);",
+  "  vec2 inSquare = place - square;",
+  "  float nearest = 9.0;",
+  "  float second = 9.0;",
+  "  vec2 found = square;",
+  "  for (int row = -1; row <= 1; row += 1) {",
+  "    for (int column = -1; column <= 1; column += 1) {",
+  "      vec2 beside = vec2(float(column), float(row));",
+  "      vec2 mixed = fract(sin(mod(vec2(dot(square + beside, vec2(12.7, 31.1)), dot(square + beside, vec2(26.9, 18.3))), 628.318)) * 437.585);",
+  "      vec2 way = beside + mixed - inSquare;",
+  "      float apart = max(abs(way.x) * 1.1, abs(way.y)) * 0.6 + length(way) * 0.4;",
+  "      if (apart < nearest) { second = nearest; nearest = apart; found = square + beside; } else if (apart < second) { second = apart; }",
+  "    }",
+  "  }",
+  "  chunk = fract(sin(mod(vec3(dot(found, vec2(41.3, 28.9)), dot(found, vec2(13.1, 57.7)), dot(found, vec2(73.9, 9.7))), 628.318)) * 437.585);",
+  "  return smoothstep(0.10, 0.0, second - nearest);",
+  "}",
+].join("\n");
+
 // mark: kind, tone (128 is plain), moss, open to the sky.
 const SOLID_COLOUR = [
   "float kind = floor(seenMark.x * 255.0 + 0.5);",
@@ -193,7 +223,13 @@ const SOLID_COLOUR = [
   "vec3 stone = vec3(0.1);",
   "float mossUp = 0.35;",
   "float hullSeam = 0.0;",
+  // `relief` is how much brighter or darker the grain's own hills and hollows are;
+  // it goes on over the moss as well. `mossBase` is moss that grows on any side.
+  "float relief = 0.0;",
+  "float mossBase = 0.0;",
   "if (kind < 0.5) {",
+  // A wall's own places run along it without a seam, whichever way it turns.
+  "  wallPlace = seenPlace;",
   // Dark rock in flat layers, with blue and grey lichen.
   "  float broad = texture2D(grainMap, seenPoint.zy / 9.5).b * share.x + texture2D(grainMap, seenPoint.xz / 9.5).b * share.y + texture2D(grainMap, seenPoint.xy / 9.5).b * share.z;",
   "  float fine = texture2D(grainMap, wallPlace.yx / 2.3 + 0.4).b * (1.0 - share.y) + texture2D(grainMap, seenPoint.zx / 2.3 + 0.4).b * share.y;",
@@ -202,27 +238,51 @@ const SOLID_COLOUR = [
   "  float seam = smoothstep(0.075, 0.0, abs(beds - 0.5)) * (1.0 - share.y) * smoothstep(90.0, 20.0, away);",
   "  float light = broad * 0.62 + fine * 0.38;",
   "  stone = mix(vec3(0.012, 0.022, 0.028), vec3(0.090, 0.098, 0.090), smoothstep(0.15, 0.85, light)) * (0.72 + 0.56 * beds);",
-  "  stone *= 1.0 - 0.62 * seam;",
+  "  stone *= 1.0 - 0.45 * seam;",
+  // The faces are broken into blocks: each has its own tilt and its own grey, with
+  // a black crack to the next one.
+  "  vec2 chunkPlace = wallPlace / vec2(2.3, 1.5);",
+  "  if (share.y > 0.62) { chunkPlace = seenPoint.xz / 2.1; }",
+  "  chunkPlace += 0.5 * vec2(noise(wallPlace * 0.8 + 21.0), noise(wallPlace.yx * 0.8 + 47.0));",
+  "  vec3 chunk = vec3(0.5);",
+  "  float crack = chunkAt(chunkPlace, chunk);",
+  "  float broken = 1.0 - smoothstep(25.0, 80.0, away);",
+  "  face = normalize(face + (chunk - 0.5) * vec3(1.15, 0.7, 1.15) * broken);",
+  "  stone *= mix(1.0, (0.55 + 0.95 * chunk.y) * (1.0 - 0.72 * crack), broken);",
+  // Whatever bulges is lit on its upper side and dark below it: read from the
+  // picture a little further up.
+  "  float fineAbove = texture2D(grainMap, (wallPlace.yx + vec2(0.055, 0.0)) / 2.3 + 0.4).b;",
+  "  float broadAbove = texture2D(grainMap, (wallPlace + vec2(0.06, 0.28)) / 9.5).b;",
+  "  float broadHere = texture2D(grainMap, wallPlace / 9.5).b;",
+  "  relief = (clamp((fine - fineAbove) * 1.5, -0.5, 0.7) * nearBy + clamp((broadHere - broadAbove) * 1.9, -0.55, 0.9)) * (1.0 - share.y);",
+  // Moss hangs on the blocks in patches as large as a door.
+  "  mossBase = 0.18 * (chunk.x - 0.4) * broken + 0.34 * smoothstep(0.46, 0.70, noise(vec2(seenPoint.x + seenPoint.z * 0.8, seenPoint.y * 1.5 - seenPoint.z * 0.3) * 0.36 + 17.0));",
   "  float lichen = smoothstep(0.52, 0.66, noise(seenPoint.xz * 0.55 + seenPoint.y * vec2(0.63, 0.47) + 60.0) * 0.72 + fine * 0.28);",
-  "  stone = mix(stone, vec3(0.056, 0.084, 0.092) * (0.35 + 1.5 * light), lichen * 0.5);",
+  "  stone = mix(stone, vec3(0.056, 0.084, 0.092) * (0.35 + 1.5 * light), lichen * 0.42);",
   "  float pale = smoothstep(0.60, 0.74, noise(seenPoint.xz * 0.9 + seenPoint.y * vec2(0.7, 0.9) + 90.0) * 0.7 + broad * 0.3);",
-  "  stone = mix(stone, vec3(0.120, 0.170, 0.160) * (0.3 + 1.3 * light), pale * 0.45);",
+  "  stone = mix(stone, vec3(0.120, 0.170, 0.160) * (0.3 + 1.3 * light), pale * 0.3);",
   // Water runs down it here and there.
   "  float runs = smoothstep(0.55, 0.75, noise(vec2(wallPlace.x * 0.55, wallPlace.y * 0.05 + 20.0))) * (1.0 - share.y);",
   "  stone *= 1.0 - 0.45 * runs;",
   "  shine = 0.5 * runs + 0.12;",
-  "  bumpHeight = broad * 0.22 + fine * 0.045 - seam * 0.08;",
+  "  mossUp = 0.55;",
+  "  bumpHeight = broad * 0.13 + fine * 0.012;",
   "  bumpSize = 1.0;",
   "} else if (kind < 1.5) {",
-  // Grey-green bark in thick ropes.
-  "  vec2 bark = texture2D(grainMap, seenPlace / vec2(1.9, 5.2)).gb;",
-  "  float fine = texture2D(grainMap, seenPlace / vec2(0.62, 1.9) + 0.3).g;",
-  "  float light = bark.x * 0.66 + fine * 0.34;",
-  "  stone = mix(vec3(0.018, 0.030, 0.024), vec3(0.150, 0.215, 0.160), smoothstep(0.12, 0.92, light));",
-  "  stone = mix(stone, vec3(0.110, 0.160, 0.140) * (0.4 + light), 0.4 * smoothstep(0.55, 0.75, patchy));",
-  "  bumpHeight = bark.x * 0.075 + fine * 0.008;",
-  "  bumpSize = 1.0;",
-  "  mossUp = 0.75;",
+  // Grey-green bark in long soft ropes, mottled, with a coat of moss on thick roots.
+  "  vec2 bent = seenPlace + vec2(0.34 * (patchy - 0.5) + 0.12 * sin(seenPlace.y * 1.1), 0.0);",
+  "  vec2 bark = texture2D(grainMap, bent / vec2(3.8, 8.2)).gb;",
+  "  float fine = texture2D(grainMap, bent / vec2(1.9, 4.6) + 0.3).g;",
+  "  float light = bark.x * 0.62 + fine * 0.38;",
+  "  stone = mix(vec3(0.044, 0.058, 0.038), vec3(0.158, 0.196, 0.122), smoothstep(0.02, 1.0, light));",
+  "  stone = mix(stone, vec3(0.130, 0.176, 0.140) * (0.5 + 0.8 * light), 0.4 * smoothstep(0.55, 0.75, patchy));",
+  "  stone *= 0.62 + 0.76 * bark.y;",
+  // Its grooves are lit from one side, read from the picture itself, so that they
+  // stay smooth however close one comes.
+  "  float beside = texture2D(grainMap, (bent + vec2(0.07, 0.03)) / vec2(3.8, 8.2)).g;",
+  "  relief = clamp((bark.x - beside) * 1.7, -0.36, 0.45) * (0.4 + 0.6 * nearBy);",
+  "  mossUp = 0.62;",
+  "  mossBase = 0.30 * smoothstep(0.34, 0.60, mossy);",
   "} else if (kind < 2.5) {",
   // The hut: riveted bands of rusted plate under a coat of moss. `place` runs
   // round it and up.
@@ -233,8 +293,17 @@ const SOLID_COLOUR = [
   "  vec2 inPlate = abs(fract(plate) - 0.5);",
   "  hullSeam = max(smoothstep(0.488, 0.497, inPlate.x), smoothstep(0.462, 0.492, inPlate.y));",
   "  stone = mix(vec3(0.062, 0.074, 0.052), vec3(0.135, 0.118, 0.070), smoothstep(0.35, 0.7, noise(floor(plate) * 3.7 + 2.0) * 0.45 + run * 0.55));",
+  // Over the porch the plates are brown with rust.
+  "  vec2 fromHut = seenPoint.xz - HUT_PLACE.xz;",
+  "  float roundHut = atan(fromHut.x, fromHut.y);",
+  "  float rusty = smoothstep(0.06, 0.4, roundHut + 0.24 * (run - 0.5)) * smoothstep(1.9, 1.4, roundHut) * step(length(fromHut), 9.0);",
+  "  stone = mix(stone, mix(vec3(0.085, 0.050, 0.034), vec3(0.230, 0.104, 0.056), run), rusty * 0.9);",
   "  stone *= (0.45 + 0.95 * grain) * (0.75 + 0.5 * fine);",
-  "  bumpHeight = grain * 0.05 - hullSeam * 0.05;",
+  // Bolts along the seams.
+  "  vec2 bolt = abs(fract(vec2(seenPlace.x / 0.29, seenPlace.y / 1.72 + 0.07)) - vec2(0.5, 0.5)) * vec2(0.29, 1.72);",
+  "  float isBolt = smoothstep(0.034, 0.022, length(bolt)) * (1.0 - smoothstep(12.0, 24.0, away));",
+  "  stone *= 1.0 + 0.7 * isBolt;",
+  "  bumpHeight = grain * 0.05 - hullSeam * 0.05 + isBolt * 0.02;",
   "  bumpSize = 1.0;",
   "  mossUp = 0.22;",
   "  shine = 0.10;",
@@ -260,15 +329,45 @@ const SOLID_COLOUR = [
   "} else if (kind < 6.5) {",
   "  stone = vec3(0.030, 0.056, 0.060);",
   "  shine = 2.2;",
+  "} else if (kind > 8.5 && kind < 9.5) {",
+  // Orange panels, faded and scratched; with `moss` it is yellow paint.
+  "  float grain = texture2D(grainMap, seenPlace / 1.7).b;",
+  "  stone = mix(vec3(0.310, 0.130, 0.070), vec3(0.420, 0.290, 0.040), mossy) * (0.45 + 0.95 * grain);",
+  "  stone = mix(stone, vec3(0.050, 0.044, 0.038), smoothstep(0.62, 0.74, grain) * 0.6);",
+  "  shine = 0.3;",
+  "  bumpHeight = grain * 0.01;",
+  "  bumpSize = 1.0;",
+  "  mossy = 0.0;",
+  "} else if (kind > 9.5 && kind < 10.5) {",
+  "  stone = texture2D(signMap, seenPlace).rgb * 0.62;",
+  "} else if (kind > 10.5 && kind < 11.5) {",
+  // Pale blue-green slabs, worn smooth.
+  "  float broad = texture2D(grainMap, seenPoint.xz / 4.3).b;",
+  "  float fine = texture2D(grainMap, wallPlace.yx / 1.1).b * (1.0 - share.y) + texture2D(grainMap, seenPoint.zx / 1.1).b * share.y;",
+  "  stone = mix(vec3(0.020, 0.036, 0.038), vec3(0.074, 0.112, 0.112), broad * 0.6 + fine * 0.4);",
+  "  stone *= 1.0 - 0.5 * smoothstep(0.05, 0.0, abs(noise(seenPoint.xz * 0.9 + 70.0) - 0.5)) * share.y;",
+  // The rim of the way in is the same stuff, bare and pale.
+  "  stone = mix(stone, vec3(0.155, 0.125, 0.112) * (0.6 + 0.6 * fine), step(1.5, tone));",
+  "  shine = 0.35;",
+  "  bumpHeight = broad * 0.03 + fine * 0.012;",
+  "  bumpSize = 1.0;",
+  "  mossUp = 0.1;",
+  "} else if (kind > 11.5) {",
+  // Small lamps: red ones, and pale yellow-green ones.
+  "  vec3 lampTone = vec3(1.0, 0.115, 0.070);",
+  "  if (kind > 12.5) { lampTone = vec3(0.80, 0.95, 0.46); }",
+  "  stone = vec3(0.0);",
+  "  glow = lampTone * tone * 2.2;",
+  "  mossy = 0.0;",
   "} else if (kind < 7.5) {",
-  // The ground: moss and short grass on black mud. `moss` is how green.
+  // The ground: moss and short grass on brown mud. `moss` is how green.
   "  float clump = texture2D(grainMap, seenPoint.xz / 6.1 + 0.3).r;",
   "  float fine = texture2D(grainMap, seenPoint.zx / 1.15).r;",
   "  float level = seenPoint.y + 0.2;",
   "  float wander = noise(seenPoint.xz * 0.55 + 4.0) * 0.6 + noise(seenPoint.xz * 1.9 + 44.0) * 0.4;",
-  "  vec3 mud = mix(vec3(0.010, 0.016, 0.015), vec3(0.052, 0.058, 0.044), smoothstep(0.2, 0.8, clump * 0.55 + fine * 0.45));",
-  "  vec3 grass = mix(vec3(0.010, 0.040, 0.020), vec3(0.058, 0.140, 0.070), smoothstep(0.18, 0.88, mossGrain * 0.42 + fine * 0.3 + clump * 0.28));",
-  "  grass = mix(grass, vec3(0.080, 0.128, 0.056) * (0.35 + 1.1 * fine), 0.45 * smoothstep(0.5, 0.75, wander));",
+  "  vec3 mud = mix(vec3(0.020, 0.013, 0.010), vec3(0.078, 0.056, 0.040), smoothstep(0.2, 0.8, clump * 0.55 + fine * 0.45));",
+  "  vec3 grass = mix(vec3(0.011, 0.027, 0.012), vec3(0.062, 0.096, 0.040), smoothstep(0.18, 0.88, mossGrain * 0.42 + fine * 0.3 + clump * 0.28));",
+  "  grass = mix(grass, vec3(0.088, 0.108, 0.040) * (0.35 + 1.1 * fine), 0.45 * smoothstep(0.5, 0.75, wander));",
   "  float green = smoothstep(0.22, 0.46, level * 0.75 + (wander - 0.5) * 0.8 + (clump - 0.5) * 0.35) * mossy;",
   // Where it is steep the rock below shows.
   "  float steep = smoothstep(0.80, 0.58, face.y);",
@@ -278,8 +377,12 @@ const SOLID_COLOUR = [
   "  open *= 1.0 - 0.45 * steep;",
   "  stone = mix(mud, grass, green);",
   "  shine = 0.9 * (1.0 - green) * smoothstep(0.7, 0.1, level);",
-  "  stone *= mix(1.0, 0.5, smoothstep(0.35, 0.0, level));",
-  "  bumpHeight = (clump * 0.075 + mossGrain * 0.045) * (0.35 + 0.65 * green) + fine * 0.006;",
+  "  stone *= mix(1.0, 0.62, smoothstep(0.35, 0.0, level));",
+  // Flat blue-grey stone shows through the grass of the hill.
+  "  float worn = texture2D(grainMap, seenPoint.xz / 3.1 + 0.2).b;",
+  "  float plate = smoothstep(0.62, 0.68, noise(seenPoint.xz * vec2(0.42, 0.55) + 130.0) * 0.72 + worn * 0.28) * smoothstep(-36.0, -44.0, seenPoint.z) * step(-90.0, seenPoint.z) * step(abs(seenPoint.x), 14.0);",
+  "  stone = mix(stone, mix(vec3(0.020, 0.034, 0.039), vec3(0.088, 0.120, 0.126), smoothstep(0.2, 0.8, worn)), plate * 0.85);",
+  "  bumpHeight = (clump * 0.075 + mossGrain * 0.045) * (0.35 + 0.65 * green) + fine * 0.006 + plate * worn * 0.05;",
   "  bumpSize = 1.0;",
   "  if (level < 0.12 && level < 0.02 + 0.16 * smoothstep(0.3, 0.7, wander) + (fine - 0.5) * 0.05) { discard; }",
   "  mossy = 0.0;",
@@ -292,14 +395,14 @@ const SOLID_COLOUR = [
   "  mossy = 0.0;",
   "}",
   // Moss on whatever looks up, in cushions, with a light rim.
-  "float cover = smoothstep(0.42, 0.62, mossy * 0.72 + (face.y - 0.45) * mossUp + (patchy - 0.5) * 0.85 + (mossGrain - 0.5) * 0.35) * smoothstep(0.0, 0.15, mossy);",
-  "vec3 moss = mix(vec3(0.014, 0.046, 0.018), vec3(0.082, 0.158, 0.072), smoothstep(0.15, 0.95, mossGrain * 0.75 + 0.25 * patchy));",
-  "moss = mix(moss, vec3(0.108, 0.140, 0.056) * (0.3 + mossGrain), 0.5 * smoothstep(0.55, 0.8, patchy));",
+  "float cover = smoothstep(0.42, 0.62, mossBase + mossy * 0.72 + (face.y - 0.45) * mossUp + (patchy - 0.5) * 0.85 + (mossGrain - 0.5) * 0.35) * smoothstep(0.0, 0.15, mossy);",
+  "vec3 moss = mix(vec3(0.026, 0.054, 0.020), vec3(0.126, 0.180, 0.086), smoothstep(0.12, 0.95, mossGrain * 0.75 + 0.25 * patchy));",
+  "moss = mix(moss, vec3(0.154, 0.176, 0.074) * (0.3 + mossGrain), 0.5 * smoothstep(0.55, 0.8, patchy));",
   "stone = mix(stone, moss, cover);",
   "stone = mix(stone, vec3(0.010, 0.013, 0.011), hullSeam * (0.85 - 0.35 * cover));",
   "bumpHeight = mix(bumpHeight, mossGrain * 0.05, cover);",
   "shine *= 1.0 - cover;",
-  "stone *= tone;",
+  "stone *= tone * (1.0 + relief * (1.0 - 0.45 * cover));",
   // Lets the grain stand out, by how its height changes from dot to dot.
   "if (bumpSize > 0.0) {",
   "  vec3 across = dFdx(seenPoint);",
@@ -322,15 +425,17 @@ const LEAF_COLOUR = [
   "vec2 dots = seenPlace * vec2(textureSize(leafMap, 0));",
   "float shrunk = log2(max(1.0, max(length(dFdx(dots)), length(dFdy(dots)))));",
   // Small copies of the picture are thinner; far crowns must stay full.
-  "if (leaf.a * (1.0 + 0.26 * min(4.0, shrunk)) < 0.40) { discard; }",
+  "if (leaf.a * (1.0 + 0.17 * min(4.0, shrunk)) < 0.40) { discard; }",
   "vec3 face = normalize(seenNormal);",
   "float open = floor(seenMark.a * 255.0 / 2.0) / 127.0;",
   "float soft = 0.42;",
   "float shine = 0.0;",
   "vec3 glow = vec3(0.0);",
   "vec3 stone = leaf.rgb * leaf.rgb * (0.7 + 1.9 * leaf.rgb) * pow(max(seenMark.rgb, 0.0) * 1.992, vec3(1.5));",
-  // Little green gets through the mist: all leaves are a cool grey green.
-  "stone = mix(vec3(0.80, 1.06, 0.92) * dot(stone, vec3(0.22, 0.70, 0.08)), stone, 0.48) * 1.5;",
+  // Little green gets through the mist: all leaves are a cool grey green. Only
+  // blue petals and orange tips keep their own colour.
+  "float own = smoothstep(0.0, 0.10, max(leaf.r - leaf.g, leaf.b - leaf.g));",
+  "stone = mix(vec3(0.92, 1.03, 0.70) * dot(stone, vec3(0.22, 0.70, 0.08)), stone, 0.34 + 0.56 * own) * mix(1.36, 0.85, own);",
 ].join("\n");
 
 /* ------------------------------------------------------------------ */
@@ -342,6 +447,7 @@ export function makeShared(THREE, pictures) {
   return {
     grainMap: { value: pictures.grain },
     leafMap: { value: pictures.leaves },
+    signMap: { value: pictures.sign },
     shadeMap: { value: null },
     cornerNumbers: { value: makeCornerNumbers(THREE) },
     morassWind: { value: new THREE.Color(0, 0, 0) },
@@ -349,6 +455,8 @@ export function makeShared(THREE, pictures) {
     sunLight: { value: new THREE.Color(1, 1, 1) },
     skyLight: { value: new THREE.Color(1, 1, 1) },
     earthLight: { value: new THREE.Color(1, 1, 1) },
+    // What falls on the water, which has no shade of its own.
+    marshLight: { value: new THREE.Color(1, 1, 1) },
     // Below this nothing is drawn: set while the water's mirror picture is made.
     mirrorFloor: { value: -100 },
   };
@@ -358,7 +466,7 @@ export function makeShared(THREE, pictures) {
 export function makeMorassMaterial(THREE, isLeaf, shared) {
   const material = new THREE.MeshBasicMaterial({ color: "#ffffff", side: THREE.DoubleSide });
   let colour = SOLID_COLOUR;
-  let head = "uniform sampler2D grainMap;\n" + COMMON;
+  let head = "uniform sampler2D grainMap;\nuniform sampler2D signMap;\n" + COMMON + "\n" + CHUNK_GLSL;
   let key = "solid";
   let turnFace = "if (!gl_FrontFacing) { face = -face; }";
   if (isLeaf) {

@@ -1,8 +1,8 @@
 // Explore: where everything stands in the Selina Morass (see
 // selina-morass-around.js). Metres; -z is north, the way you look at the start,
-// and +x is east. The places were measured in Bungie's two pictures of the
-// Dwelling and in the scene of the story that begins above it; what no picture
-// shows (the south side, and all beyond the first trees) is made up to fit.
+// and +x is east. The places were measured in a film of somebody playing the
+// Dwelling and in Bungie's two pictures of it; what none of them shows (the far
+// forest, the land behind the walls) goes on quietly in the same way.
 
 import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
 
@@ -24,7 +24,7 @@ export const HUT = {
   roomRadius: 6.4, roomTop: 5.7,
 };
 // Where the great trunk leaves the roof, and how far up it goes.
-export const TRUNK = { x: -11.4, z: -31.4, foot: 12.8, topX: -15.6, topZ: -35.5, top: 38, radius: 3.1 };
+export const TRUNK = { x: -11.6, z: -31, foot: 12.8, topX: -15.6, topZ: -35.5, top: 38 };
 
 // How wide the hut is at a height above its floor.
 export function hutRadiusAt(above) {
@@ -37,18 +37,98 @@ export function besideHut(turn, away) {
   return [HUT.x + Math.sin(turn) * away, HUT.z + Math.cos(turn) * away];
 }
 
-// The hull under the root tree on the right bank.
-export const HULL = { x: 16.6, z: -21.5 };
+// The two small round hulls under the root trees: on the right bank, and the pod
+// in the west. `turn` is the way the window looks.
+export const HULL = { x: 16.6, z: -21.5, turn: -0.36, radius: 3.7, tall: 4, floor: 0.3 };
+export const POD = { x: -28.6, z: 6.4, turn: 1.42, radius: 2.9, tall: 3.9, floor: 0.35 };
 
-// The warm lights: place, colour, and how far each one reaches.
+// How wide a small hull is at a height above its floor.
+export function smallHullRadiusAt(hull, above) {
+  const share = Math.min(1, Math.max(0, above) / (hull.tall + 0.02));
+  return hull.radius * Math.sqrt(Math.max(0.0001, 1 - Math.pow(share, 2.4)));
+}
+
+// A place on a small hull: `turn` round it from its window, `above` its floor and
+// `before` its skin.
+export function besideSmallHull(hull, turn, above, before) {
+  const away = smallHullRadiusAt(hull, above) + before;
+  return [hull.x + Math.sin(hull.turn + turn) * away, hull.floor + above, hull.z + Math.cos(hull.turn + turn) * away];
+}
+
+// The low mossy dome at the hut's left foot, with its row of small lamps.
+export const DOME = { x: -19.6, z: -24.6, turn: 0.45 };
+
+// The flat building behind the hut. `turn` is the way its lit door looks; places
+// on it go `beside` (to the right of who stands before it and looks at it),
+// `above` its floor and `before` its wall.
+export const MODULE = { x: -3, z: -50, floor: 1.62, turn: 1.92, left: 4.4, right: 9.8, deep: 9 };
+// The lit room in it, in the module's own places: from where to where it goes
+// beside the door, how far back, and how high its ceiling is over the floor.
+export const MODULE_ROOM = { left: -3.7, right: 5, back: -7.2, top: 3.5 };
+// The ledge over the door: how far it hangs out, and how high its underside is.
+const MODULE_EAVE = { out: 1.5, high: 5.3, lip: 4.1 };
+
+// Turns a place given beside, above and before the module's door into one in the
+// world.
+export function moduleAt(beside, above, before) {
+  return [
+    MODULE.x + Math.cos(MODULE.turn) * beside + Math.sin(MODULE.turn) * before,
+    MODULE.floor + above,
+    MODULE.z - Math.sin(MODULE.turn) * beside + Math.cos(MODULE.turn) * before,
+  ];
+}
+
+// Fills in where a place is seen from the module's door: `beside` it and `before`
+// its wall.
+export function placeByModule(pointX, pointZ, answer) {
+  const offX = pointX - MODULE.x;
+  const offZ = pointZ - MODULE.z;
+  answer.beside = offX * Math.cos(MODULE.turn) - offZ * Math.sin(MODULE.turn);
+  answer.before = offX * Math.sin(MODULE.turn) + offZ * Math.cos(MODULE.turn);
+}
+
+const byModule = { beside: 0, before: 0 };
+
+// Whether an eye is in the module's lit room, under its roof.
+export function isInModule(pointX, pointZ, eyeHeight) {
+  if (eyeHeight > MODULE.floor + MODULE_ROOM.top + 0.9) {
+    return false;
+  }
+  placeByModule(pointX, pointZ, byModule);
+  return byModule.beside > MODULE_ROOM.left && byModule.beside < MODULE_ROOM.right && byModule.before > -MODULE.deep - 0.3 && byModule.before < 0.05;
+}
+
+// Whether an eye is just outside the module's front, under the ledge.
+export function isUnderEave(pointX, pointZ, eyeHeight) {
+  if (eyeHeight > MODULE.floor + MODULE_EAVE.high) {
+    return false;
+  }
+  placeByModule(pointX, pointZ, byModule);
+  return byModule.beside > -MODULE.left - 1.7 && byModule.beside < MODULE.right + 1.9 && byModule.before >= 0.05 && byModule.before < MODULE_EAVE.out + 1;
+}
+// How high an orb's middle may be under that ledge.
+export const EAVE_CEILING = MODULE.floor + MODULE_EAVE.lip - 0.3;
+
+// The rounded wall with the yellow sign, between hut and module.
+export const DRUM = { x: -6.5, z: -41.2, radius: 5.1, signTurn: 1.95 };
+
+// The meadow of short grass south of the marsh, on which the light falls.
+export const MEADOW = { x: 1.4, z: 20.5, wide: 9.6, deep: 10.5 };
+
+// The lights: place, colour, and how far each one reaches.
 const doorPlace = besideHut(HUT.doorTurn, HUT.radius + 2.2);
 const lampPlace = besideHut(HUT.windowTurn - 0.13, HUT.radius + 0.7);
 export const LAMP = { x: lampPlace[0], y: HUT.floor + 9.35, z: lampPlace[1] };
 export const LIGHTS = [
   { at: [doorPlace[0], 1.9, doorPlace[1]], colour: [1, 0.46, 0.17], strength: 7.5 },
-  { at: [lampPlace[0], LAMP.y, lampPlace[1]], colour: [1, 0.66, 0.36], strength: 4.2 },
-  { at: [HULL.x - 1.2, 1.3, HULL.z + 1.3], colour: [1, 0.5, 0.2], strength: 5 },
-  { at: [-19.4, 1.5, -25.4], colour: [1, 0.44, 0.18], strength: 5 },
+  { at: [lampPlace[0], LAMP.y, lampPlace[1]], colour: [1, 0.78, 0.52], strength: 5 },
+  // Red under the hull in the east and the pod in the west.
+  { at: [HULL.x - 0.46, 0.66, HULL.z + 4.5], colour: [1, 0.17, 0.1], strength: 3.4 },
+  { at: [POD.x + 3.7, 0.95, POD.z + 0.7], colour: [1, 0.24, 0.13], strength: 3 },
+  // The small lamps of the low dome.
+  { at: [DOME.x + 1.1, 1.3, DOME.z + 2.4], colour: [0.86, 1, 0.52], strength: 1 },
+  { at: moduleAt(0.6, 3.1, -3.4), colour: [1, 0.44, 0.2], strength: 11 },
+  // The room in the hut comes last: it shines on nothing outdoors.
   { at: [HUT.x, 3.9, HUT.z], colour: [1, 0.60, 0.32], strength: 17 },
 ];
 
@@ -56,11 +136,20 @@ export const LIGHTS = [
 /* The water                                                            */
 /* ------------------------------------------------------------------ */
 
-// Lines the water follows: x, z, half its width, how deep.
-const CHANNEL = [[-8, -112, 6, 0.9], [2, -92, 4.6, 0.9], [7, -72, 4.2, 0.9], [6.5, -56, 3.6, 1], [4.6, -42, 3.2, 1], [3.8, -30, 3.3, 1], [3.2, -20, 3.5, 1], [1.4, -10.5, 4.7, 1.05], [-3.2, -4.6, 2.9, 0.95], [-10, -3.8, 2.6, 0.9], [-18, -6.2, 2.8, 0.9], [-25.5, -8, 3.8, 1]];
-const STREAM = [[4, -8, 2.2, 0.8], [6.6, 0, 1.7, 0.6], [8.4, 9, 1.5, 0.5], [7, 19, 1.7, 0.5], [3.4, 28, 2, 0.55], [1.4, 37.5, 3.6, 0.85], [1.6, 40.8, 2.7, 0.85]];
-// Pools out in the forest: x, z, radius.
-const POOLS = [[-22, -66, 8], [28, -84, 7], [-46, -84, 9], [38, -108, 8], [-20, -98, 7], [-60, -34, 7]];
+// Lines the water follows: x, z, half its width, how deep. The marsh winds from
+// under the bent root in the west, past the hut's porch, to the way out in the
+// east.
+const MARSH = [[4.4, -17.4, 3.2, 0.8], [1.6, -11.4, 6.2, 0.85], [-1.2, -5, 7.6, 0.9], [1.2, 2.2, 8.2, 0.95], [8, 4.4, 7.4, 0.9], [15, 5.2, 5, 0.9], [22.5, 5.2, 3.5, 0.85], [31, 5.6, 2.9, 0.8], [40, 3, 2.2, 0.6]];
+const WEST_ARM = [[-1, -5, 4.4, 0.85], [-8.5, -6.4, 4, 0.8], [-17, -8.4, 3.2, 0.8], [-25.5, -9, 3.2, 0.75]];
+// Its arm along the foot of the root tree in the east.
+const EAST_ARM = [[4, -13.6, 2.4, 0.85], [9.6, -13.8, 2, 0.8], [14.4, -14.4, 1.7, 0.8]];
+// A little more of it south of the meadow.
+const SOUTH_ARM = [[-14, 43, 2, 0.7], [-4, 38.6, 2.5, 0.8], [3.4, 40.4, 2.2, 0.8], [3, 50, 2.4, 0.8], [-3, 62, 2.8, 0.8]];
+// Pools: x, z, radius.
+const POOLS = [[0.6, 30.2, 1.9], [-46, -84, 9], [38, -108, 8], [-60, -34, 7]];
+// Low banks of grass in the marsh: x, z, half long, half wide, how it is turned,
+// how high.
+export const ISLETS = [[8.2, -1.6, 3.6, 2, 0.35, 0.62], [-5.6, -10.6, 3.4, 1.7, -0.3, 0.5], [-3.4, 3.4, 2.6, 1.5, 0.5, 0.46], [4.2, 8.2, 2.5, 1.3, -0.2, 0.42], [-0.6, -16.2, 3, 1.4, 0.2, 0.55]];
 
 // How deep a line of water is at a place, 0 beside it. Its banks wander.
 function lineDepth(line, pointX, pointZ, wander) {
@@ -79,12 +168,26 @@ function lineDepth(line, pointX, pointZ, wander) {
   return deepest;
 }
 
+// How much of a grass bank stands at a place in the marsh, 0 to 1, times its
+// height.
+function isletAt(pointX, pointZ, wander) {
+  let highest = 0;
+  for (const [middleX, middleZ, long, wide, turn, high] of ISLETS) {
+    const offX = pointX - middleX;
+    const offZ = pointZ - middleZ;
+    const along = (offX * Math.cos(turn) + offZ * Math.sin(turn)) / long;
+    const across = (offZ * Math.cos(turn) - offX * Math.sin(turn)) / wide;
+    const away = Math.hypot(along, across) + wander * 0.14;
+    highest = Math.max(highest, smoothStep(1.25, 0.55, away) * high);
+  }
+  return highest;
+}
+
 // How much is dug out of the ground for water at a place, in metres.
-function dugAt(pointX, pointZ) {
-  const wander = (fractalNoise(pointX * 0.21 + 60, pointZ * 0.21 + 60, 811, 2) - 0.5) * 2.4;
-  let depth = Math.max(lineDepth(CHANNEL, pointX, pointZ, wander), lineDepth(STREAM, pointX, pointZ, wander * 0.5));
+function dugAt(pointX, pointZ, wander) {
+  let depth = Math.max(lineDepth(MARSH, pointX, pointZ, wander), lineDepth(WEST_ARM, pointX, pointZ, wander * 0.7), lineDepth(EAST_ARM, pointX, pointZ, wander * 0.6), lineDepth(SOUTH_ARM, pointX, pointZ, wander * 0.6));
   for (const pool of POOLS) {
-    const away = Math.hypot(pointX - pool[0], (pointZ - pool[1]) * 1.2) + wander * 1.6;
+    const away = Math.hypot(pointX - pool[0], (pointZ - pool[1]) * 1.2) + wander * 0.6;
     depth = Math.max(depth, smoothStep(pool[2] * 1.3, pool[2] * 0.6, away) * 0.9);
   }
   return depth;
@@ -94,18 +197,18 @@ function dugAt(pointX, pointZ) {
 /* The walls of rock                                                    */
 /* ------------------------------------------------------------------ */
 
-// The foot of each wall with the open side on the left of the way it runs, as
-// seen from above with north up: x, z, how high its edge stands.
+// The foot of each wall, as seen from above with north up and the open side on
+// the right of whoever walks along it: x, z, how high its edge stands, and how
+// far it hangs over (0 to 1). Their far ends run out low into the mist.
 //
-// East: the dark ledge with the flat top. South: the wall with the fall.
-// West: the mossy cliff.
-export const LEDGE = [[31, -78, 3], [25, -66, 7], [17, -55, 9.4], [10.6, -47, 9.8], [12.6, -39.5, 10.2], [19, -34, 10.4], [25.5, -27.5, 10.6], [26.5, -18, 10.8], [22, -8.5, 10.6], [18.4, 0, 10.2], [18, 9, 10.6], [21.5, 19, 11.4], [22, 29, 12.6]];
-export const SOUTH = [[22, 29, 12.6], [18.5, 37, 14], [10, 42.6, 15], [4.6, 45.2, 14.6], [-1.4, 45, 14.4], [-8, 41.6, 15.4], [-17, 40.4, 14.6], [-26, 35.5, 14]];
-export const WEST = [[-26, 35.5, 14], [-32.4, 27, 14.6], [-36, 16, 15.6], [-34.4, 5, 16.4], [-33, -6, 16.8], [-35.4, -17, 16.2], [-40, -28, 14.6], [-46, -40, 11], [-54, -52, 6], [-62, -62, 2]];
-// Where the water comes over the south wall, and lands.
-export const FALL = { x: 1.8, z: 44.2, top: 14.2, footX: 1.7, footZ: 41.4, halfWide: 0.85 };
+// LEDGE: the dark cliff east of the lane, whose flat end stands by the way out.
+// BLUFF: the dark rock on the other side of the way out. WEST: the overhanging
+// ledge in the south-west, and on into the mossy cliff.
+export const LEDGE = [[31, -78, 3, 0.3], [25, -66, 7, 0.7], [17, -55, 9.4, 1], [10.6, -47, 9.8, 1], [12.6, -39.5, 10.2, 1], [19, -34, 10.4, 1], [25.5, -27.5, 10.2, 1], [26.6, -18, 9.4, 1], [22.6, -10, 7.8, 1], [20.6, -4.4, 7, 1], [24.6, -0.9, 6.9, 1], [33, -0.4, 6.6, 0.8], [45, -4, 5, 0.5], [60, -10, 2, 0]];
+export const BLUFF = [[62, 17, 2, 0], [47, 12.6, 5, 0.5], [34, 11.6, 6.8, 0.9], [25, 10.8, 7.4, 1], [17.4, 11.6, 7.8, 1], [12.4, 15.6, 9.2, 1], [11.6, 22.6, 10.6, 1], [13.8, 29.6, 10.4, 0.9], [20, 36, 8.4, 0.6], [31, 42, 5, 0.3], [44, 50, 2, 0]];
+export const WEST = [[-20, 74, 2, 0], [-15, 60, 5, 0.3], [-11.6, 49, 8, 0.6], [-9.6, 40, 9.8, 1], [-11.4, 31.6, 10.6, 1], [-17.6, 25.4, 10.8, 1], [-26, 21.4, 11.2, 0.9], [-34, 16.6, 13, 0.4], [-37.4, 8, 15.4, 0], [-36.4, -4, 16.6, 0], [-35.6, -17, 16.2, 0], [-40, -28, 14.6, 0], [-46, -40, 11, 0], [-54, -52, 6, 0], [-62, -62, 2, 0]];
 
-const WALLS = [LEDGE, SOUTH, WEST];
+export const WALLS = [LEDGE, BLUFF, WEST];
 
 // Fills in how far behind the nearest wall a place is (below 0: before it) and
 // how high that wall is there.
@@ -149,20 +252,32 @@ function rimAt(pointX, pointZ) {
   return smoothStep(LAND.radius + uneven, LAND.radius + uneven - 24, away);
 }
 
+// How high the hill north of the hut stands over the rest, in metres.
+function hillAt(pointX, pointZ) {
+  const up = smoothStep(-37, -84, pointZ) * 4.6;
+  // It is widest on the east side and falls away towards the cabin.
+  return up * (0.35 + 0.65 * smoothStep(-30, -8, pointX));
+}
+
 // How high the ground stands, also under the water.
 export function heightAt(pointX, pointZ) {
   const broad = fractalNoise(pointX * 0.045 + 40, pointZ * 0.045 + 40, 821, 3) - 0.5;
   const small = fractalNoise(pointX * 0.34 + 40, pointZ * 0.34 + 40, 827, 2) - 0.5;
-  let height = 0.42 + broad * 1.5 + small * 0.42;
-  // Higher ground further out, but low in the north where the channel goes.
+  const wander = (fractalNoise(pointX * 0.21 + 60, pointZ * 0.21 + 60, 811, 2) - 0.5) * 2.4;
+  let height = 0.4 + broad * 1.1 + small * 0.42;
+  // Higher ground further out.
   const out = Math.hypot(pointX + 4, pointZ + 14);
-  height += smoothStep(34, 95, out) * 2.6 * (0.4 + broad);
-  height = Math.max(0.02, height);
-  // The bank between the start and the hut, and the hut's own mound.
-  height += 0.75 * Math.exp(-(Math.pow((pointX + 8.5) / 6.5, 2) + Math.pow((pointZ + 13) / 3.6, 2)));
+  height += smoothStep(40, 95, out) * 2 * (0.4 + broad);
+  height = Math.max(0.02, height) + hillAt(pointX, pointZ);
+  // The hut's own mound.
   const fromHut = Math.hypot(pointX - HUT.x, pointZ - HUT.z);
   const mound = smoothStep(HUT.radius + 5, HUT.radius - 0.5, fromHut);
   height += (HUT.floor - height) * mound;
+  // Level ground under the module and before its door.
+  placeByModule(pointX, pointZ, byModule);
+  const { beside, before } = byModule;
+  const level = smoothStep(MODULE.left + 3.5, MODULE.left - 0.5, beside) * smoothStep(-MODULE.right - 3.5, -MODULE.right + 0.5, beside) * smoothStep(-MODULE.deep - 4, -MODULE.deep, before) * smoothStep(4.6, 0.6, before);
+  height += (MODULE.floor - 0.12 - height) * level;
   wallAt(pointX, pointZ, wallHere);
   // Far enough behind the face that the land never comes through it.
   const raised = smoothStep(3, 5.4, wallHere.behind);
@@ -174,7 +289,12 @@ export function heightAt(pointX, pointZ) {
   }
   // Rubble slopes up a little to the foot of a wall.
   height += 0.55 * smoothStep(-4, 0, wallHere.behind) * (1 - raised);
-  height -= dugAt(pointX, pointZ) * (1 - raised) * smoothStep(HUT.radius + 0.6, HUT.radius + 2.4, fromHut) * (height + 0.75);
+  const dry = smoothStep(HUT.radius + 0.6, HUT.radius + 2.4, fromHut) * (1 - raised);
+  height -= dugAt(pointX, pointZ, wander) * dry * (height + 0.75);
+  const islet = isletAt(pointX, pointZ, wander);
+  if (islet > 0) {
+    height = Math.max(height, -0.75 + (0.75 + islet) * Math.min(1, islet * 2.6));
+  }
   const rim = rimAt(pointX, pointZ);
   return -3.2 + (height + 3.2) * rim;
 }

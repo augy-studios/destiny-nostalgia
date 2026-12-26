@@ -1,6 +1,12 @@
 {
   "smallVersions": [],
   "versions": [
+    { "number": 187, "name": "v187", "changes": [
+      [{"text":"Selina Morass","isBold":true},{"text":" is rebuilt as a misty jungle marsh with red-brown water, in both Explore and Fishing. You can float into the lit room behind the hut."}],
+      [{"text":"Flooded Inspection","isBold":true},{"text":" in Explore has a new way in, with a tunnel, a yard, a grove and an opening behind a waterfall."}],
+      [{"text":"The Chambers","isBold":true},{"text":" has real rock walls and boulders instead of plain blue ones."}],
+      [{"text":"The Miasma","isBold":true},{"text":" is easier to see in the rain and in storms."}]
+    ] },
     { "number": 186, "name": "v186", "changes": [
       [{"text":"The Tower (Destiny 2)","isBold":true},{"text":" in Explore shows the whole City, its wall and the mountains now, instead of cutting them off in the distance."}],
       [{"text":"You can see the ruined Destiny 1 Tower from there. Fly up to it and see what happens!"}],

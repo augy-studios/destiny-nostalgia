@@ -5,8 +5,8 @@
 // The places were read from the scenes, in metres, so when a fall moves in its
 // js/explore/ponds/<id>-around*.js, it has to move here too. The Miasma, the
 // Sanctified Mind, the Farm, Mothyards, Valley, the Bay of Drowned Wishes and the
-// Simulant Past have no falls, nor have the Forgotten Shore, the Well of
-// Infinitude and the Sinking Docks, and nor do the rooms.
+// Simulant Past have no falls, nor have the Forgotten Shore, the Selina Morass,
+// the Well of Infinitude and the Sinking Docks, and nor do the rooms.
 //
 // A fall:
 //   foot      where the water lands, [x, y, z]: the middle of a narrow one, or
@@ -61,10 +61,6 @@ const FALLS = {
     { foot: [-1, -0.2, -24.7], to: [1, -0.2, -24.7], top: 5, strength: 0.2, hall: "hall" },
     // Nine thin ones side by side on the far wall of the memorial room.
     { foot: [73, 1.3, -7.6], to: [73, 1.3, 25.5], top: 14, strength: 0.32, hall: "memorial" },
-  ],
-  "selina-morass": [
-    // The thin one over the south wall.
-    { foot: [1.7, -0.2, 41.4], top: 13.9, strength: 0.35 },
   ],
   "gardens-of-esila": [
     // Down the cliff on the right, into the basin with the flat stones.

@@ -4,8 +4,10 @@
 import { lineGeometry } from "../../play/iatros-scene-light.js";
 import { buildEast, buildEastHall, isInEastHall } from "./iatros-east.js";
 import { mixed } from "./iatros-ground.js";
+import { measureShell } from "./iatros-hollow.js";
 import { DUST, FUNGUS, MOSS, PAVING, ROOT, SMOOTH, chiselRock } from "./iatros-kit.js";
 import { BULBS, buildMiddle } from "./iatros-middle.js";
+import { buildUndersides } from "./iatros-under.js";
 import { SIGNS, buildWest, buildWestHall, isInWestHall } from "./iatros-west.js";
 import { createDepthPicture } from "./iatros-pack.js";
 
@@ -166,6 +168,39 @@ function changeLights(THREE, kit, group) {
   }
 }
 
+// The words of the plain lights' shader that give them their one colour.
+const PLAIN_WORDS = "gl_FragColor = vec4(uColour * through(vPlace), 1.0);";
+// The crystal under the pot gets facets, and the liquid in the pot moves.
+const FACETS = `vec3 facet = normalize(cross(dFdx(vPlace), dFdy(vPlace)) + vec3(0.000001));
+    gl_FragColor = vec4(uColour * through(vPlace) * mix(vec3(0.2, 0.32, 0.5), vec3(1.0), pow(abs(dot(facet, vec3(0.42, 0.74, 0.53))), 1.5)), 1.0);`;
+const LIQUID = `float swirl = texture2D(uSmoke, vPlace.xz * 0.11 + vec2(uSeconds * 0.006, 0.0)).g;
+    float shimmer = texture2D(uSmoke, vPlace.zx * 0.21 - vec2(uSeconds * 0.009)).g;
+    gl_FragColor = vec4(uColour * through(vPlace) * (0.16 + 2.6 * swirl * shimmer * (0.4 + swirl)), 1.0);`;
+
+// Gives the game's few lights of one flat colour a surface, on this copy only.
+// Returns the bright round sky above the hole in the roof.
+function dressFlatLights(group) {
+  let sky = null;
+  for (const thing of group.children) {
+    const isPlain = thing.isMesh === true && thing.material.fragmentShader !== undefined && thing.material.fragmentShader.includes(PLAIN_WORDS);
+    if (isPlain) {
+      let words = null;
+      if (thing.geometry.type === "IcosahedronGeometry") {
+        words = FACETS;
+      } else if (thing.geometry.type === "CircleGeometry" && thing.position.y > 0) {
+        sky = thing;
+      } else if (thing.geometry.type === "CircleGeometry") {
+        words = LIQUID;
+      }
+      if (words !== null) {
+        thing.material.fragmentShader = thing.material.fragmentShader.replace(PLAIN_WORDS, words);
+        thing.material.needsUpdate = true;
+      }
+    }
+  }
+  return sky;
+}
+
 // How far the old wall is from its middle in every direction, from the corners
 // of its triangles. The arches of rock are nearer and don't count.
 function measureVault(mesh) {
@@ -266,13 +301,15 @@ function addSurfaces(kit) {
   kit.addSurface(MOSS, "ground", { shade: [0.012, 0.022, 0.014], pale: [0.22, 0.3, 0.17], cells: { metres: 1.4, vein: [0.24, 0.42, 0.48], isFlat: true }, shine: 0.3 });
   kit.addSurface(FUNGUS, "plant", { shade: [0.05, 0.05, 0.035], pale: [0.62, 0.66, 0.6], cells: { metres: 0.85, vein: [0.6, 0.62, 0.13], isFlat: false }, shine: 0.7, ownLight: 0.03 });
   // The middle floor glows evenly, and takes only a part of the falling light.
-  kit.addSurface(PAVING, "slab", { shade: [0.1, 0.13, 0.15], pale: [0.6, 0.76, 0.8], ownLight: 0.17, sunShare: 0.2, shine: 0.3, isPaved: true });
+  kit.addSurface(PAVING, "slab", { shade: [0.06, 0.08, 0.1], pale: [0.4, 0.53, 0.58], ownLight: 0.11, sunShare: 0.2, shine: 0.3, isPaved: true });
   kit.addSurface(SMOOTH, "plant", { shade: [0.07, 0.08, 0.045], pale: [0.3, 0.33, 0.2], shine: 0.85, ownLight: 0.02 });
   kit.addSurface(ROOT, "plant", { shade: [0.06, 0.05, 0.055], pale: [0.6, 0.55, 0.56], shine: 0.2 });
-  kit.addSurface(DUST, "sand", { shade: [0.2, 0.25, 0.32], pale: [0.72, 0.8, 0.9] });
+  kit.addSurface(DUST, "sand", { shade: [0.2, 0.25, 0.32], pale: [0.72, 0.8, 0.9], sunShare: 0.3 });
 }
 
-// Builds everything inside the cave into `group`. Returns { dispose() }.
+// Builds everything inside the cave into `group`. Returns { isOutside(place), sky, dispose() }.
+// isOutside says whether a place lies behind the cave's walls,
+// and `sky` is the bright round behind the hole in the roof, or null.
 export async function buildInside(parts, kit, group, rest) {
   const isBehindVault = measureVault(kit.meshOf("rock"));
   kit.filter(kit.meshOf("rock"), (x, y, z) => {
@@ -294,6 +331,7 @@ export async function buildInside(parts, kit, group, rest) {
   moveStack(kit.meshOf("plant"));
   removeBeams(parts.THREE, kit);
   changeLights(parts.THREE, kit, group);
+  const sky = dressFlatLights(group);
   await rest();
   addSurfaces(kit);
   // Of the new halls' walls only what lies behind the old wall is wanted.
@@ -303,15 +341,21 @@ export async function buildInside(parts, kit, group, rest) {
   const west = await buildWest(kit, rest);
   const middle = await buildMiddle(kit, rest);
   const east = await buildEast(kit, rest);
+  buildUndersides(kit);
   const pieces = kit.addPieces(group);
   await rest();
   // All the rock breaks into blocks with flat faces, the walls into larger ones.
+  // On phones the triangles are too large to show their edges.
+  let flat = 0.55;
+  if (kit.quality === "low") {
+    flat = 0.3;
+  }
   chiselRock(kit.meshOf("rock"), (x, y, z) => {
     if (isBehindVault(x, y, z)) {
       return VAULT_BLOCKS;
     }
     return ROCK_BLOCKS;
-  });
+  }, flat);
   await rest();
   for (const mesh of [...halls, ...pieces]) {
     if (mesh.material === kit.materialOf("rock")) {
@@ -319,14 +363,17 @@ export async function buildInside(parts, kit, group, rest) {
       if (halls.includes(mesh)) {
         blocks = VAULT_BLOCKS;
       }
-      chiselRock(mesh, () => { return blocks; });
+      chiselRock(mesh, () => { return blocks; }, flat);
     }
   }
   await rest();
   group.add(kit.streams([...west.streams, ...middle.streams, ...east.streams]));
   group.add(kit.flares([...west.flares, ...middle.flares, ...east.flares]));
   const shadows = drawShadows(parts, kit);
+  const isOutside = measureShell([kit.meshOf("rock"), ...halls]);
   return {
+    isOutside,
+    sky,
     dispose() {
       shadows.dispose();
     },
