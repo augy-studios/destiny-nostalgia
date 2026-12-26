@@ -81,6 +81,7 @@ const SITE_PAGES = [
   { view: "boards", name: "Leaderboards", aliases: ["Boards", "Scores", "High scores"], iconName: "trophy" },
   { view: "party", name: "Play together", aliases: ["Party", "Multiplayer", "Join a party"], iconName: "users" },
   { view: "account", name: "Account", aliases: ["Sign in", "Register", "My questions", "Write a question"], iconName: "user" },
+  { view: "patch-notes", name: "Patch notes", aliases: ["What's new", "Changelog", "Updates", "Changes", "Version"], iconName: "patchNotes" },
 ];
 // Other words for some info base tabs, by tab id.
 const TAB_ALIASES = {

@@ -13,6 +13,9 @@
 //                           (js/image-blob.js): kept for offline, only ok
 //                           answers
 //   /api/ (anything else)   not intercepted: rounds need the network
+//   /patch-notes.json       network first, for the notes of a version this
+//                           worker does not have yet; its own copy when
+//                           offline or slow
 //   same origin assets      cache first (this includes the site's own pictures,
 //                           which the page fetches and shows as blob: URLs)
 //   /sounds/ range requests answered from the cache when the file is there
@@ -60,7 +63,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v184";
+const VERSION = "destinycorridors-v185";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -85,6 +88,11 @@ const PRIVATE_IMAGE_LIMIT = 100;
 // The 3D games' big files (JOURNEY_FILES). Not versioned: they outlive
 // updates, and activate drops any file no longer on the list.
 const JOURNEY = "destinycorridors-journey-v1";
+
+// What the Patch notes page shows, and how long the network gets to send it
+// before this worker's own copy is used.
+const PATCH_NOTES_FILE = "/patch-notes.json";
+const PATCH_NOTES_WAIT_MILLISECONDS = 3000;
 
 // Everything else is deleted on activate, including the template's old
 // bare "destinycorridors-v142" cache (the shell cache is named differently).
@@ -123,6 +131,8 @@ const PRECACHE = [
   "/css/fishing.css",
   "/css/fishing-scene.css",
   "/css/explore.css",
+  "/css/patch-notes.css",
+  "/patch-notes.json",
 
   "/js/app.js",
   "/js/api.js",
@@ -154,6 +164,7 @@ const PRECACHE = [
   "/js/word-filter.js",
   "/js/party.js",
   "/js/account.js",
+  "/js/patch-notes.js",
   "/js/qr.js",
   "/js/engine/seed.js",
   "/js/engine/session.js",
@@ -1670,8 +1681,35 @@ self.addEventListener("activate", (event) => {
   // No clients.claim, for the same reason there is no skipWaiting above.
 });
 
+// Everything this worker is busy with ends when the promise below does: a
+// person pressed Reload, and the browser only lets the new worker in once this
+// one has nothing left to finish. A stalled download would hold it up for
+// minutes otherwise.
+let letGo;
+const hasLetGo = new Promise((resolve) => {
+  letGo = resolve;
+});
+
+// Answers a request, or gives up on it once this worker is asked to let go.
+function answer(event, response) {
+  event.respondWith(
+    Promise.race([
+      response,
+      hasLetGo.then(() => {
+        return Response.error();
+      }),
+    ])
+  );
+}
+
+// Keeps this worker awake for some work, until it is asked to let go.
+function stayFor(event, work) {
+  event.waitUntil(Promise.race([work, hasLetGo]));
+}
+
 // Messages from the page: "version" asks which build this worker is,
-// "warm-destinillion" keeps the 3D scene's files for offline play, and
+// "warm-destinillion" keeps the 3D scene's files for offline play, "let-go"
+// tells the old worker to drop what it is still loading, and
 // "skip-waiting" accepts a waiting update. The message may be a plain string
 // or an object with a `type`.
 self.addEventListener("message", (event) => {
@@ -1696,7 +1734,13 @@ self.addEventListener("message", (event) => {
     if (data !== null && typeof data === "object" && Array.isArray(data.files)) {
       files = data.files;
     }
-    event.waitUntil(warmDestinillion(files));
+    stayFor(event, warmDestinillion(files));
+    return;
+  }
+
+  // The reader pressed Reload, and the new worker is waiting for this one.
+  if (type === "let-go") {
+    letGo();
     return;
   }
 
@@ -1725,13 +1769,13 @@ self.addEventListener("fetch", (event) => {
   // cache is answered from it; anything else goes to the network as before.
   if (request.headers.has("range")) {
     if (url.origin === self.location.origin && url.pathname.startsWith("/sounds/")) {
-      event.respondWith(soundRange(request, url));
+      answer(event, soundRange(request, url));
     }
     return;
   }
 
   if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
-    event.respondWith(font(request));
+    answer(event, font(request));
     return;
   }
 
@@ -1744,9 +1788,9 @@ self.addEventListener("fetch", (event) => {
   // network. Only /api/image; see rule 4.
   if (url.pathname === "/api/image") {
     if (url.searchParams.has("token")) {
-      event.respondWith(tokenPicture(request));
+      answer(event, tokenPicture(request));
     } else {
-      event.respondWith(uploadedPicture(request));
+      answer(event, uploadedPicture(request));
     }
     return;
   }
@@ -1758,23 +1802,25 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (request.mode === "navigate") {
-    event.respondWith(navigation(request, url));
+    answer(event, navigation(request, url));
+  } else if (url.pathname === PATCH_NOTES_FILE) {
+    answer(event, patchNotes(event));
   } else if (JOURNEY_FILES.has(url.pathname)) {
-    event.respondWith(journeyAsset(request, url));
+    answer(event, journeyAsset(request, url));
   } else {
-    event.respondWith(staticAsset(request, url));
+    answer(event, staticAsset(request, url));
   }
 });
 
 // The addresses that are all the one site page (see navigation below).
-const SITE_PATHS = /^\/(?:(?:games|infobase|boards|party|account|join)(?:\/.*)?|r(?:\/[A-Za-z0-9]+)?\/?|s\/[A-Za-z0-9]+\/?)$/;
+const SITE_PATHS = /^\/(?:(?:games|infobase|boards|party|account|patch-notes|join)(?:\/.*)?|r(?:\/[A-Za-z0-9]+)?\/?|s\/[A-Za-z0-9]+\/?)$/;
 
 // Answers a page navigation from the cached shell, falling back to the
 // network and finally to the shell again when offline.
 async function navigation(request, url) {
   const shell = await caches.open(SHELL);
 
-  // Every view path (/games, /infobase/..., /boards, /party, /account), a join link,
+  // Every view path (/games, /infobase/..., /boards, /party, /account, /patch-notes), a join link,
   // a short replay link and a short score link (/s/<id>) open the one site page, which reads its own
   // address (a query string never changes which page is matched here).
   // PeerJS itself is left to the network (STUN-p2p-spec.md): it is cross
@@ -1855,6 +1901,51 @@ async function staticAsset(request, url) {
   } catch {
     return new Response("Offline", { status: 503 });
   }
+}
+
+// Answers the patch notes from the network, and keeps that copy for offline.
+// Cache first would be wrong here: the update bar shows while this older
+// worker still answers, and that's when people want to know what the new
+// version brings. The kept copy is the answer when the network fails, sends
+// an error or is too slow; with no copy, the network is waited for.
+async function patchNotes(event) {
+  const shell = await caches.open(SHELL);
+
+  // Fetches the file and keeps it. Returns null when there is no good answer.
+  const fetchNotes = async () => {
+    try {
+      const response = await fetch(event.request);
+      if (!isCacheable(response)) {
+        return null;
+      }
+      await shell.put(PATCH_NOTES_FILE, response.clone());
+      return response;
+    } catch {
+      return null;
+    }
+  };
+  const fromNetwork = fetchNotes();
+  // A slow answer is still kept for next time.
+  stayFor(event, fromNetwork);
+
+  const tooSlow = new Promise((resolve) => {
+    setTimeout(() => {
+      resolve(null);
+    }, PATCH_NOTES_WAIT_MILLISECONDS);
+  });
+  const quickAnswer = await Promise.race([fromNetwork, tooSlow]);
+  if (quickAnswer !== null) {
+    return quickAnswer;
+  }
+  const cached = await shell.match(PATCH_NOTES_FILE);
+  if (cached) {
+    return cached;
+  }
+  const lateAnswer = await fromNetwork;
+  if (lateAnswer !== null) {
+    return lateAnswer;
+  }
+  return new Response("Offline", { status: 503 });
 }
 
 // Answers one of the 3D games' files (JOURNEY_FILES) cache first from

@@ -1,0 +1,50 @@
+/* The Patch notes page (js/patch-notes.js, which loads this file): a small
+   card for every version, and a button that adds older ones. */
+
+.patch-notes .page-title:focus { outline: none; }
+/* The answer to "which version is this?", on a row of its own under the title. */
+.patch-status { flex-basis: 100%; }
+.patch-running { margin: 6px 0 0; color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.patch-notes .page-head { margin-bottom: 14px; }
+.patch-small { margin: 2px 0 0; }
+.patch-running:empty, .patch-small:empty { display: none; }
+
+/* What a newer version brings, above everything else, with its Reload button. */
+.patch-newer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 22px;
+  padding: 14px;
+  background: color-mix(in srgb, var(--brand-ink) 10%, var(--bg));
+  border: 1px solid var(--brand-ink);
+  border-radius: var(--radius-lg);
+}
+.patch-newer-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.patch-newer-title, .patch-list-title { font-size: 1.15rem; }
+.patch-newer-line { margin: 0; }
+.patch-reload { min-height: 44px; padding-inline: 22px; }
+.patch-list-title { margin: 0 0 10px; }
+
+.patch-versions { display: flex; flex-direction: column; gap: 10px; }
+
+.patch-version {
+  display: block;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-lg);
+  /* Clear of the update bar, when it is there. */
+  scroll-margin-top: calc(var(--banner-h, 0px) + 12px);
+}
+/* The version a link pointed at. */
+.patch-version.is-linked { border-color: var(--brand-ink); box-shadow: inset 3px 0 0 var(--brand-ink); }
+.patch-version:focus:not(:focus-visible) { outline: none; }
+.patch-version-name { font-size: 1.1rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink); }
+
+.patch-changes { margin: 8px 0 0; padding-left: 1.15em; line-height: 1.55; overflow-wrap: anywhere; }
+.patch-changes li + li { margin-top: 5px; }
+.patch-changes li::marker { color: var(--muted); }
+
+.patch-older { display: block; min-height: 44px; margin: 16px auto 0; }
+.patch-older[hidden] { display: none; }

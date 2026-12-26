@@ -3,6 +3,10 @@
 // A new worker never activates on its own. It downloads, installs, and
 // waits. The only thing that promotes it is a person pressing Reload.
 // Nothing here reloads on a timer.
+//
+// The Patch notes page has a Reload button of its own, which uses the exports
+// below. "dct:update-ready" is sent on the document when a new version starts
+// waiting.
 
 import { escapeHtml } from "./ui.js";
 
@@ -11,7 +15,9 @@ const SERVICE_WORKER_URL = "/sw.js";
 const COPY = {
   label: "Update",
   ready: "There's a new version of Destiny Corridors Trivia ready.",
+  whatsNew: "What's new",
   reload: "Reload",
+  reloading: "Reloading...",
   later: "Not now",
 };
 
@@ -76,6 +82,7 @@ function render() {
   bar.innerHTML = `
     <div class="update-notice-inner">
       <p>${escapeHtml(COPY.ready)}</p>
+      <a class="update-notice-link" href="/patch-notes">${escapeHtml(COPY.whatsNew)}</a>
       <button type="button" class="btn btn-primary" data-sw-update>
         ${escapeHtml(COPY.reload)}
       </button>
@@ -85,13 +92,7 @@ function render() {
     </div>
   `;
 
-  bar.querySelector("[data-sw-update]").addEventListener("click", () => {
-    // The only place anything asks for skipWaiting. The reload happens on
-    // controllerchange, not here.
-    if (waitingWorker !== null && waitingWorker !== undefined) {
-      waitingWorker.postMessage("skip-waiting");
-    }
-  });
+  bar.querySelector("[data-sw-update]").addEventListener("click", acceptUpdate);
 
   bar.querySelector("[data-sw-later]").addEventListener("click", () => {
     // This page view only. Never stored: persisting it would mean somebody
@@ -106,6 +107,59 @@ function render() {
   publishHeight(bar);
 }
 
+// Whether a new version is downloaded and waiting for somebody to press Reload.
+export function isUpdateWaiting() {
+  return waitingWorker !== null;
+}
+
+// Lets the waiting version take over, which is what pressing Reload means.
+// The only place anything asks for skipWaiting. The reload happens on
+// controllerchange, not here. The browser keeps the old worker until it has
+// finished everything it is loading, which can take minutes on a slow
+// connection, so the old one is asked to let go of all that.
+export function acceptUpdate() {
+  if (waitingWorker === null) {
+    return;
+  }
+  waitingWorker.postMessage("skip-waiting");
+  const oldWorker = navigator.serviceWorker.controller;
+  if (oldWorker !== null) {
+    oldWorker.postMessage("let-go");
+  }
+  for (const button of document.querySelectorAll("[data-sw-update]")) {
+    button.textContent = COPY.reloading;
+    button.disabled = true;
+  }
+}
+
+// Reloads the page, once.
+function reloadOnce() {
+  if (isReloading) {
+    return;
+  }
+  isReloading = true;
+  window.location.reload();
+}
+
+// Asks the browser to look for a new version now. If there is one, it
+// downloads and then waits like any other.
+export function checkForUpdate() {
+  if (registration === null) {
+    // Not registered yet, and registering looks by itself.
+    return;
+  }
+  registration.update().catch(() => {
+    // Offline: the browser looks again on the next visit.
+  });
+}
+
+// Takes note of a version that is waiting, shows the bar and tells the page.
+function offerUpdate(worker) {
+  waitingWorker = worker;
+  render();
+  document.dispatchEvent(new CustomEvent("dct:update-ready"));
+}
+
 // Watches the service worker registration for a new version, and shows the
 // update bar once one has installed and is waiting.
 function watchForUpdate() {
@@ -116,8 +170,7 @@ function watchForUpdate() {
   // A worker already waiting when the page opened. The ordinary case on the
   // second page view after a deploy.
   if (registration.waiting && navigator.serviceWorker.controller) {
-    waitingWorker = registration.waiting;
-    render();
+    offerUpdate(registration.waiting);
   }
 
   registration.addEventListener("updatefound", () => {
@@ -130,11 +183,11 @@ function watchForUpdate() {
       // `installed` with no controller is a first install, which has no
       // previous version on screen to protect and nothing to prompt about.
       if (installing.state === "installed" && navigator.serviceWorker.controller) {
-        waitingWorker = registration.waiting;
-        if (waitingWorker === null || waitingWorker === undefined) {
-          waitingWorker = installing;
+        let newWorker = registration.waiting;
+        if (newWorker === null || newWorker === undefined) {
+          newWorker = installing;
         }
-        render();
+        offerUpdate(newWorker);
       }
     });
   });
@@ -157,21 +210,18 @@ function registerWorker() {
       // A refused registration is not a reason to break the page.
       console.warn("service worker registration failed:", cause);
     });
-
-  // Reloading here rather than in the click handler is what brings the page
-  // back on the new version. The flag stops a second event reload-looping.
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (isReloading) {
-      return;
-    }
-    isReloading = true;
-    window.location.reload();
-  });
 }
 
 // Starts the update prompt: registers the service worker once the page has
 // loaded. Called once at startup.
 export function initUpdateBar() {
+  // Reloading here rather than in the click handler is what brings the page
+  // back on the new version. Listening starts at once, so that a page still
+  // loading while the new worker takes over doesn't mix the two versions.
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("controllerchange", reloadOnce);
+  }
+
   // On load, not immediately, so precaching does not compete with the
   // page's own first fetches.
   if (document.readyState === "complete") {

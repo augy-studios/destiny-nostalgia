@@ -1,0 +1,498 @@
+{
+  "smallVersions": [],
+  "versions": [
+    { "number": 185, "name": "v185", "changes": [
+      [{"text":"A new "},{"text":"Patch notes","isBold":true},{"text":" page tells you what's changed on the site. Its button is under Settings in the edge tray."}],
+      [{"text":"When there's a new version, press \"What's new\" beside the Reload button to see what you'll get before you reload."}],
+      [{"text":"Reload","isBold":true},{"text":" no longer gets held up by a slow download in the background."}]
+    ] },
+    { "number": 184, "name": "v184", "changes": [
+      [{"text":"Explore","isBold":true},{"text":" has a search now, on its first page and in the menu you change places with."}]
+    ] },
+    { "number": 183, "name": "v183", "changes": [
+      [{"text":"Restricted","isBold":true},{"text":" in Explore: you can hear the doors slide on the way down, and lamps light the stairs to the basement."}],
+      [{"text":"There's snow and broken ice heaped up at the round door in "},{"text":"Restricted","isBold":true},{"text":", and the storm through the glass looks better."}],
+      [{"text":"Verity","isBold":true},{"text":" and "},{"text":"Oracles","isBold":true},{"text":" have a much bigger view on wide screens, with the controls beside it."}]
+    ] },
+    { "number": 182, "name": "v182", "changes": [
+      [{"text":"Morning Star","isBold":true},{"text":" and "},{"text":"Clarity Control","isBold":true},{"text":" have been rebuilt in Explore, so their rooms look closer to the real ones."}]
+    ] },
+    { "number": 181, "name": "v181", "changes": [
+      [{"text":"Both "},{"text":"Towers","isBold":true},{"text":" in Explore look closer to the real ones, with new corners to poke around in."}],
+      [{"text":"Their rooms are darker and more lived in, with a lot more clutter lying about."}]
+    ] },
+    { "number": 180, "name": "v180", "changes": [
+      [{"text":"Morning Star","isBold":true},{"text":" in Explore now has the whole jumping puzzle route, from the way in to the end."}],
+      [{"text":"There's a door to it from "},{"text":"Clarity Control","isBold":true},{"text":". Fly through and you come out on the other side."}],
+      [{"text":"In a party, the host opens that door for everybody."}],
+      [{"text":"The First Spire","isBold":true},{"text":" looks closer to the real one."}]
+    ] },
+    { "number": 179, "name": "v179", "changes": [
+      [{"text":"The Tower [Destiny 2]","isBold":true},{"text":" is in Explore, all of it, from the Bazaar to the Hangar."}],
+      [{"text":"The Tower [Destiny 1]","isBold":true},{"text":" got a second round of work, with more little things lying around."}]
+    ] },
+    { "number": 178, "name": "v178", "changes": [
+      [{"text":"The station hall in "},{"text":"Clarity Control","isBold":true},{"text":" is now its real size."}],
+      [{"text":"Fly into one of the pods and it'll take you up to the station, or back down. You can skip the ride."}]
+    ] },
+    { "number": 177, "name": "v177", "changes": [
+      [{"text":"The Tower [Destiny 1]","isBold":true},{"text":" is in Explore, all of it, from the Hall of Guardians to the Hangar."}],
+      [{"text":"Float up to the jukebox in the lounge and it plays a bit of a song."}]
+    ] },
+    { "number": 176, "name": "v176", "changes": [
+      [{"text":"Reestablish Power","isBold":true},{"text":": the camera moves smoothly when you walk from place to place."}],
+      [{"text":"The First Spire","isBold":true},{"text":": there's a clear way to the great door now."}],
+      [{"text":"Nine places in Explore no longer flicker."}]
+    ] },
+    { "number": 174, "name": "v174", "changes": [
+      [{"text":"Dominion","isBold":true},{"text":" is in Explore. Float right round the Upended and say hello to the giant worm."}],
+      [{"text":"Clarity Control","isBold":true},{"text":" is in Explore too: the place where you fight Atraks-1 in Deep Stone Crypt."}]
+    ] },
+    { "number": 173, "name": "v173", "changes": [
+      [{"text":"The raid and dungeon games have a much bigger 3D view on wide screens, with the controls beside it."}],
+      [{"text":"Morning Star","isBold":true},{"text":" is a new place in Explore: out of the airlock and along the hull, high over Europa."}],
+      [{"text":"In Explore, other players' names show through walls and from much further away."}],
+      [{"text":"Iatros","isBold":true},{"text":" is now called Iatros [Epic], as the fight is from the Epic version of the raid."}]
+    ] },
+    { "number": 172, "name": "v172", "changes": [
+      [{"text":"Restricted","isBold":true},{"text":" in Explore now gets a snowstorm outside every now and then, wind and all."}]
+    ] },
+    { "number": 171, "name": "v171", "changes": [
+      [{"text":"Two new places in Explore: the "},{"text":"Basilica","isBold":true},{"text":" on the Dreadnaught, and the "},{"text":"Hexahedron","isBold":true},{"text":" with its strange desert."}],
+      [{"text":"Music and sound no longer go quiet for good after you switch to another tab and come back."}],
+      [{"text":"No more stray black pixels in the 3D scenes."}],
+      [{"text":"Valley, Eternity","isBold":true},{"text":" no longer flickers."}]
+    ] },
+    { "number": 170, "name": "v170", "changes": [
+      [{"text":"Macrocosm","isBold":true},{"text":" is in Explore, on the Witness's ship. Fly between the planets, they won't bite."}]
+    ] },
+    { "number": 168, "name": "v168", "changes": [
+      [{"text":"The First Spire","isBold":true},{"text":" is in Explore: an Awoken tower over a sea of mist in the Dreaming City."}]
+    ] },
+    { "number": 167, "name": "v167", "changes": [
+      [{"text":"Forgotten Shore","isBold":true},{"text":" is in Explore, rusty ships and all. That's every pond from Fishing done!"}]
+    ] },
+    { "number": 166, "name": "v166", "changes": [
+      [{"text":"Gardens of Esila","isBold":true},{"text":" is in Explore, with white walks and lily pads high over the clouds."}],
+      [{"text":"The Dark Forest","isBold":true},{"text":" is in Explore too: black trees, blue mist and a piece of the Traveler."}]
+    ] },
+    { "number": 165, "name": "v165", "changes": [
+      [{"text":"The basement in "},{"text":"Restricted","isBold":true},{"text":" has been rebuilt with the same walls as in the raid."}],
+      [{"text":"Well of Infinitude","isBold":true},{"text":" is in Explore: a lake of glowing milk in a dark cavern on Europa."}]
+    ] },
+    { "number": 164, "name": "v164", "changes": [
+      [{"text":"Sinking Docks","isBold":true},{"text":" on Titan is in Explore. Fly under the decks, but watch out for the waves."}],
+      [{"text":"Selina Morass","isBold":true},{"text":" on Venus is in Explore too, with its hut under the roots of a giant tree."}]
+    ] },
+    { "number": 163, "name": "v163", "changes": [
+      [{"text":"The Landing","isBold":true},{"text":" in the Pale Heart is in Explore, with the old Tower hanging over a green garden."}],
+      [{"text":"The purple glow in the Pale Heart's sky is gone, in Fishing as well."}]
+    ] },
+    { "number": 162, "name": "v162", "changes": [
+      [{"text":"Simulant Past","isBold":true},{"text":" is in Explore: gold grass, pink trees and a huge sun."}]
+    ] },
+    { "number": 161, "name": "v161", "changes": [
+      [{"text":"Four more places in Explore: "},{"text":"Midtown","isBold":true},{"text":", "},{"text":"Sunken Lair","isBold":true},{"text":", "},{"text":"Valley, Eternity","isBold":true},{"text":" and the "},{"text":"Bay of Drowned Wishes","isBold":true},{"text":"."}]
+    ] },
+    { "number": 160, "name": "v160", "changes": [
+      [{"text":"Three more places in Explore: "},{"text":"Pouka Pond","isBold":true},{"text":", "},{"text":"Mothyards","isBold":true},{"text":" and "},{"text":"Boundless Horizon","isBold":true},{"text":"."}],
+      [{"text":"Ishtar Chronoscopic Analysis","isBold":true},{"text":" has the tunnel underneath it now."}],
+      [{"text":"You can take the stairs down to the basement in "},{"text":"Restricted","isBold":true},{"text":"."}],
+      [{"text":"The Arc orb looks like a Matterspark."}]
+    ] },
+    { "number": 159, "name": "v159", "changes": [
+      [{"text":"The Farm","isBold":true},{"text":" is in Explore, and "},{"text":"The Outskirts","isBold":true},{"text":" has a lot more in it."}],
+      [{"text":"Water sounds in Explore get louder or softer depending on how close you are."}],
+      [{"text":"Every place in Explore got finishing touches, such as softer light and richer colours."}],
+      [{"text":"Flying fast is easier on phones."}],
+      [{"text":"There's a secret place out there somewhere. Happy hunting!"}]
+    ] },
+    { "number": 158, "name": "v158", "changes": [
+      [{"text":"Every orb colour in Explore has its own elemental trail."}]
+    ] },
+    { "number": 157, "name": "v157", "changes": [
+      [{"text":"Clouds no longer break up into triangles on some phones, in "},{"text":"Fishing","isBold":true},{"text":", "},{"text":"Explore","isBold":true},{"text":" and "},{"text":"Crypt Security","isBold":true},{"text":"."}]
+    ] },
+    { "number": 156, "name": "v156", "changes": [
+      [{"text":"Explore","isBold":true},{"text":" is here! Float round nine places from Destiny as a little glowing orb."}],
+      [{"text":"Go alone, with whoever's around, or with your party. There's no score, so take your time."}],
+      [{"text":"You'll find places from Fishing's ponds and from the raid and dungeon games."}]
+    ] },
+    { "number": 155, "name": "v155", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":": there's far more to see in the distance at seven ponds."}],
+      [{"text":"Those are The Cistern, Boundless Horizon, Forgotten Shore, Selina Morass, Simulant Past, Sinking Docks and Valley, Eternity."}]
+    ] },
+    { "number": 154, "name": "v154", "changes": [
+      [{"text":"Verity","isBold":true},{"text":": when somebody leaves, a bot takes their seat so the rest can play on."}],
+      [{"text":"Destinillion","isBold":true},{"text":": on phones, sound and music are tucked behind one round button."}]
+    ] },
+    { "number": 153, "name": "v153", "changes": [
+      [{"text":"Reestablish Power","isBold":true},{"text":" has no time limit any more. The clock just counts up, and a quick run scores more."}]
+    ] },
+    { "number": 149, "name": "v149", "changes": [
+      [{"text":"The raid and dungeon games have their own Destiny sounds now, all picked by ear."}],
+      [{"text":"Iatros","isBold":true},{"text":" counts at the same speed as in the real fight."}]
+    ] },
+    { "number": 147, "name": "v147", "changes": [
+      [{"text":"Destinillion","isBold":true},{"text":": you can now spot the Dreadnaught in Saturn's rings."}],
+      [{"text":"The Leviathan has joined the journey too."}]
+    ] },
+    { "number": 146, "name": "v146", "changes": [
+      [{"text":"New game: "},{"text":"Reestablish Power","isBold":true},{"text":", from the dungeon Spire of the Watcher."}],
+      [{"text":"Follow the cables through a town on Mars and shoot the nodes before your charge runs out."}],
+      [{"text":"Up to four people can team up. Bots fill the empty seats."}]
+    ] },
+    { "number": 145, "name": "v145", "changes": [
+      [{"text":"New game: "},{"text":"Iatros","isBold":true},{"text":", from the raid The Desert Perpetual."}],
+      [{"text":"Count to four, shoot on the beat and climb to the cube before the hourglass runs dry."}],
+      [{"text":"Up to four people can team up. Bots fill the empty seats."}]
+    ] },
+    { "number": 144, "name": "v144", "changes": [
+      [{"text":"Destinillion","isBold":true},{"text":": the planets have been rebuilt and look a lot better."}],
+      [{"text":"A new loading screen gets every planet ready before you set off, so nothing loads in flight."}],
+      [{"text":"It's far lighter on phones, and eases off by itself if your device struggled last time."}]
+    ] },
+    { "number": 143, "name": "v143", "changes": [
+      [{"text":"New game: "},{"text":"Warpriest","isBold":true},{"text":", from the raid King's Fall."}],
+      [{"text":"Read the plates, keep the Brand going and hide when the Warpriest calls the Oculus."}],
+      [{"text":"Up to three people can team up. Bots fill the empty seats."}]
+    ] },
+    { "number": 141, "name": "v141", "changes": [
+      [{"text":"New game: "},{"text":"Shuro Chi","isBold":true},{"text":", from the raid Last Wish."}],
+      [{"text":"Fill in the broken pictures and break her shield before her song ends."}],
+      [{"text":"Up to four people can team up. Bots fill the empty seats."}]
+    ] },
+    { "number": 140, "name": "v140", "changes": [
+      [{"text":"New game: "},{"text":"Hexahedron","isBold":true},{"text":", from the dungeon Prophecy."}],
+      [{"text":"Gather the right motes, cleanse the wall and turn the whole room."}],
+      [{"text":"Up to three people can team up. Bots fill the empty seats."}]
+    ] },
+    { "number": 139, "name": "v139", "changes": [
+      [{"text":"New game: "},{"text":"Solve the Riddle","isBold":true},{"text":", from the dungeon Sundered Doctrine."}],
+      [{"text":"Read the truth, set your lenses and send the light to the right wheel."}],
+      [{"text":"Up to three people can team up. Bots fill the empty seats."}]
+    ] },
+    { "number": 138, "name": "v138", "changes": [
+      [{"text":"New game: "},{"text":"Crypt Security","isBold":true},{"text":", from the raid Deep Stone Crypt."}],
+      [{"text":"Spot the glowing keypads, shoot them from below and shut all six fuses."}],
+      [{"text":"Up to three people can team up. Bots fill the empty seats."}]
+    ] },
+    { "number": 137, "name": "v137", "changes": [
+      [{"text":"New game: "},{"text":"The Vault","isBold":true},{"text":", from the raid Last Wish."}],
+      [{"text":"Match the symbols, run the right essence home and open the vault."}],
+      [{"text":"Up to three people can team up. Bots fill the empty seats."}]
+    ] },
+    { "number": 136, "name": "v136", "changes": [
+      [{"text":"The songs in the info base have a bar you can drag to skip forwards or back."}],
+      [{"text":"When a song ends, the next one starts by itself."}]
+    ] },
+    { "number": 134, "name": "v134", "changes": [
+      [{"text":"Soundtrack","isBold":true},{"text":" has a new question: where in Destiny does the track play?"}]
+    ] },
+    { "number": 133, "name": "v133", "changes": [
+      [{"text":"Macrocosm","isBold":true},{"text":" is here, our first raid game! It's from Root of Nightmares."}],
+      [{"text":"Four triangles, one odd planet each. Put them right before they collide."}],
+      [{"text":"Up to four people can team up. Bots fill the empty seats."}]
+    ] },
+    { "number": 131, "name": "v131", "changes": [
+      [{"text":"The top bar, side tray, menus and pop-ups look like liquid glass and bend the page behind them."}],
+      [{"text":"Some browsers can't do that, so they show frosted glass instead."}],
+      [{"text":"Don't fancy it? Set Graphics quality to Low in the settings and it's gone."}]
+    ] },
+    { "number": 130, "name": "v130", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":" has chat now! Talk to everyone nearby or just your party, and press Tab to switch between the two."}],
+      [{"text":"Rude words get starred out, and you can tap a name to mute someone."}],
+      [{"text":"On phones, the bits around the edge of the pond are now small round buttons that open when you tap them."}]
+    ] },
+    { "number": 129, "name": "v129", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":": the pond picker now shows how many Guardians are at each pond."}],
+      [{"text":"The more Guardians at your pond, the rarer the fish, up to a crowd of six."}]
+    ] },
+    { "number": 128, "name": "v128", "changes": [
+      [{"text":"Settings has a graphics quality choice for the 3D games. It starts on Ultra, so pick a lower one if things feel slow."}],
+      [{"text":"Fishing","isBold":true},{"text":" changes quality straight away. The other games change the next time you open them."}]
+    ] },
+    { "number": 127, "name": "v127", "changes": [
+      [{"text":"The Dark Forest","isBold":true},{"text":" in the EDZ is a new fishing pond, with rocks floating over a dark marsh."}],
+      [{"text":"It has four fish you won't catch anywhere else, including Froggy Notion and Lord of Wels."}]
+    ] },
+    { "number": 126, "name": "v126", "changes": [
+      [{"text":"The Landing","isBold":true},{"text":" in the Pale Heart is a new fishing pond."}],
+      [{"text":"It has four fish you won't catch anywhere else, including The Goldfishioned and Luminnow."}]
+    ] },
+    { "number": 124, "name": "v124", "changes": [
+      [{"text":"Pouka Pond","isBold":true},{"text":": now and then a Pouka comes over to say hello, and rarer fish bite a little more often while it's close."}],
+      [{"text":"Poukas have a proper solid face now."}]
+    ] },
+    { "number": 123, "name": "v123", "changes": [
+      [{"text":"Gardens of Esila","isBold":true},{"text":" in the Dreaming City is a new fishing pond."}],
+      [{"text":"Two new fish live there: Tencheun Force and Trinity Ghoulrami."}]
+    ] },
+    { "number": 122, "name": "v122", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":" has a screenshot button, so you can save a picture of your pond. On a keyboard, press P."}],
+      [{"text":"Three ponds a day are busy now, up from two."}],
+      [{"text":"The Poukas are shinier, and their wings bend as they move."}]
+    ] },
+    { "number": 120, "name": "v120", "changes": [
+      [{"text":"Pouka Pond","isBold":true},{"text":" in Neomuna is a new fishing pond."}],
+      [{"text":"Two new fish live there: Clown-Splitter and Char Light."}]
+    ] },
+    { "number": 119, "name": "v119", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":": in stormy weather, waves now hit the docks, kerbs and rafts and splash over the edge."}]
+    ] },
+    { "number": 118, "name": "v118", "changes": [
+      [{"text":"Mothyards","isBold":true},{"text":" in the Cosmodrome is a new fishing pond."}],
+      [{"text":"There are 11 new fish to find across the ponds, which makes 125 in all."}]
+    ] },
+    { "number": 116, "name": "v116", "changes": [
+      [{"text":"The Farm","isBold":true},{"text":" in the EDZ is a new fishing pond. Cast from the old wooden jetty as the sun comes up over the lake."}]
+    ] },
+    { "number": 115, "name": "v115", "changes": [
+      [{"text":"Sunken Lair","isBold":true},{"text":", from Grasp of Avarice, is a new fishing pond, with a Fallen camp in a cave."}]
+    ] },
+    { "number": 114, "name": "v114", "changes": [
+      [{"text":"Simulant Past","isBold":true},{"text":", in the Infinite Forest, is a new fishing pond."}],
+      [{"text":"It has fish of its own and plays Mercury's music."}]
+    ] },
+    { "number": 113, "name": "v113", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":": every pond now has fish you won't find anywhere else, so it's worth trying them all."}],
+      [{"text":"Valley, Eternity","isBold":true},{"text":" plays songs you'd hear in Eternity and on Kepler, as Prophecy's own soundtrack isn't sold anywhere."}]
+    ] },
+    { "number": 111, "name": "v111", "changes": [
+      [{"text":"Midtown","isBold":true},{"text":", in the Last City, is a new fishing pond."}]
+    ] },
+    { "number": 110, "name": "v110", "changes": [
+      [{"text":"Valley, Eternity","isBold":true},{"text":", from the dungeon Prophecy, is a new fishing pond."}]
+    ] },
+    { "number": 109, "name": "v109", "changes": [
+      [{"text":"The Sanctified Mind","isBold":true},{"text":" is a new fishing pond. It's the last arena of the Garden of Salvation raid."}]
+    ] },
+    { "number": 108, "name": "v108", "changes": [
+      [{"text":"Forgotten Shore","isBold":true},{"text":": we've rebuilt this fishing pond to look like the real place in the Cosmodrome."}]
+    ] },
+    { "number": 107, "name": "v107", "changes": [
+      [{"text":"Selina Morass","isBold":true},{"text":": we've rebuilt this fishing pond to look like the real place on Venus."}]
+    ] },
+    { "number": 106, "name": "v106", "changes": [
+      [{"text":"Boundless Horizon","isBold":true},{"text":": we've rebuilt this fishing pond to look like the real place in the Black Garden."}]
+    ] },
+    { "number": 105, "name": "v105", "changes": [
+      [{"text":"Sinking Docks","isBold":true},{"text":": we've rebuilt this fishing pond to look like the real place on Titan."}]
+    ] },
+    { "number": 104, "name": "v104", "changes": [
+      [{"text":"Bay of Drowned Wishes","isBold":true},{"text":": we've rebuilt this fishing pond to look like the real place in the Dreaming City."}]
+    ] },
+    { "number": 103, "name": "v103", "changes": [
+      [{"text":"Well of Infinitude","isBold":true},{"text":": we've rebuilt this fishing pond to look like the real place on Europa, with a brown floor."}]
+    ] },
+    { "number": 102, "name": "v102", "changes": [
+      [{"text":"The Cistern","isBold":true},{"text":" and "},{"text":"The Miasma","isBold":true},{"text":": we've rebuilt both fishing ponds to look like the real places."}],
+      [{"text":"Two ponds a day are busy now, up from one."}],
+      [{"text":"There's a music switch and volume control right on the fishing screen."}],
+      [{"text":"Holiday songs only play now and then, mixed in with the usual music."}]
+    ] },
+    { "number": 101, "name": "v101", "changes": [
+      [{"text":"Destinillion","isBold":true},{"text":" and "},{"text":"Fishing","isBold":true},{"text":" play holiday songs during Solstice, Festival of the Lost and The Dawning."}]
+    ] },
+    { "number": 100, "name": "v100", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":": phones that can vibrate now buzz for presses, bites and catches. You can turn it off in the pond menu."}],
+      [{"text":"The Outskirts","isBold":true},{"text":": the lightning around the Shard never stops now."}],
+      [{"text":"Your trip summary and its share picture now show what your fish really look like."}]
+    ] },
+    { "number": 99, "name": "v99", "changes": [
+      [{"text":"The info base has a new Soundtracks page. Browse the albums, see where songs play, and hear 30 seconds of every uploaded one."}]
+    ] },
+    { "number": 94, "name": "v94", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":": each pond now plays music from its own place in Destiny."}]
+    ] },
+    { "number": 92, "name": "v92", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":": 82 new fish, each a real fish crossed with a Destiny 2 weapon. Say hello to Gjallarhorn Shark and Ace of Spadefish."}],
+      [{"text":"The Cistern","isBold":true},{"text":": it drips Vex milk instead of rain now, and the storms are electric."}]
+    ] },
+    { "number": 91, "name": "v91", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":" has six more ponds: Boundless Horizon, Bay of Drowned Wishes, Sinking Docks, Well of Infinitude, Forgotten Shore and Selina Morass."}],
+      [{"text":"Starting a party from a game now opens the lobby with that game already picked."}]
+    ] },
+    { "number": 88, "name": "v88", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":" has a party mode! Fish with friends, and add up to seven bots."}],
+      [{"text":"Choose whether you see everyone's rods or just your party's. Catches show names, and you'll hear about it when someone's nearby."}],
+      [{"text":"You stay at the pond when you switch to another tab, and the busy pond gets wilder weather."}],
+      [{"text":"Games now ask for your name before you start. You can skip it."}],
+      [{"text":"Soundtrack","isBold":true},{"text":" now asks which album a song is on."}]
+    ] },
+    { "number": 86, "name": "v86", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":": you can now see other players at your pond live, with their rods, lines and bobbers."}]
+    ] },
+    { "number": 85, "name": "v85", "changes": [
+      [{"text":"Destinillion","isBold":true},{"text":": the music keeps playing when you look at another tab or another page of the site."}],
+      [{"text":"Destinillion","isBold":true},{"text":": Unlimited has a proper No limit option now, handy if you're just here for the music."}]
+    ] },
+    { "number": 84, "name": "v84", "changes": [
+      [{"text":"The How to play text is shorter in every game that has one, so you can get going sooner."}],
+      [{"text":"Destinillion","isBold":true},{"text":": Unlimited has a Skip button for prompts you just can't get."}],
+      [{"text":"Fishing","isBold":true},{"text":": there's always a bit of wind now, and storms bring proper storm waves."}],
+      [{"text":"Fishing","isBold":true},{"text":": links to a shared trip are much shorter."}]
+    ] },
+    { "number": 82, "name": "v82", "changes": [
+      [{"text":"Verity","isBold":true},{"text":": knights and statues now stand where they do in the raid."}],
+      [{"text":"Verity","isBold":true},{"text":": the inside rooms play like the raid too, ogres included, and you can't get stuck in them any more."}],
+      [{"text":"Destinillion","isBold":true},{"text":": whole orbit tracks now play in the background, with a different one each game."}],
+      [{"text":"Fishing","isBold":true},{"text":": catching an Exotic fish has its own sound."}],
+      [{"text":"The text cursor glides along as you type, unless your device asks for less motion."}]
+    ] },
+    { "number": 81, "name": "v81", "changes": [
+      [{"text":"Every score you share now gets its own preview picture, whatever the game."}],
+      [{"text":"Fishing","isBold":true},{"text":": you can share your fishing trip and show off what you caught."}]
+    ] },
+    { "number": 79, "name": "v79", "changes": [
+      [{"text":"Destinillion","isBold":true},{"text":": new sounds from Destiny 2, plus orbit music with its own switch and volume."}],
+      [{"text":"Oracles","isBold":true},{"text":": the oracles now use a real picture of one."}],
+      [{"text":"Verity","isBold":true},{"text":": the Dissect mode is now called \"Verity: Dissect\", so it's easier to tell apart."}]
+    ] },
+    { "number": 78, "name": "v78", "changes": [
+      [{"text":"Soundtrack","isBold":true},{"text":": you can now name the song too, with suggestions as you type."}],
+      [{"text":"Soundtrack","isBold":true},{"text":": you've got 60 seconds before the speed bonus runs out."}]
+    ] },
+    { "number": 73, "name": "v73", "changes": [
+      [{"text":"Soundtrack","isBold":true},{"text":" is a new game! Listen to 5 random seconds of Destiny music, then name the release, the composers and the year."}]
+    ] },
+    { "number": 71, "name": "v71", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":": ponds look richer, with glowing light, sun shafts and their own colours, if your phone or computer can handle it."}]
+    ] },
+    { "number": 70, "name": "v70", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":": waves roll in and splash on the shore, and rain rings stay with their drops."}],
+      [{"text":"Fishing","isBold":true},{"text":": the picture is much sharper on phones."}],
+      [{"text":"Fishing","isBold":true},{"text":": the buttons and meters never overlap now."}]
+    ] },
+    { "number": 69, "name": "v69", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":": one pond at a time has increased activity, with quicker bites and rarer fish. It moves on at each daily reset."}]
+    ] },
+    { "number": 66, "name": "v66", "changes": [
+      [{"text":"Oracles","isBold":true},{"text":": you now play in the Templar's Well, not at the raid entrance."}],
+      [{"text":"Oracles","isBold":true},{"text":": the spots are numbered from the front of the room to the back."}]
+    ] },
+    { "number": 65, "name": "v65", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":": the water, splashes and ponds look far more realistic, with water sounds to match."}],
+      [{"text":"Fishing","isBold":true},{"text":": it can now rain at random, and you might even get a thunderstorm."}],
+      [{"text":"3D games you've played before keep working offline right after an update."}],
+      [{"text":"Replays now name the right turn when a move finishes a wave or a line."}]
+    ] },
+    { "number": 64, "name": "v64", "changes": [
+      [{"text":"Oracles","isBold":true},{"text":" and "},{"text":"Verity","isBold":true},{"text":" join the games, and you can team up for Verity in co-op."}],
+      [{"text":"Co-op players' names stay out of shared scores and replays. You'll see \"Guardian 1\", \"Guardian 2\" and so on."}]
+    ] },
+    { "number": 62, "name": "v62", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":" is a new, relaxed game with three ponds: the EDZ, Nessus and the Throne World."}],
+      [{"text":"Fishing","isBold":true},{"text":": cast, wait for a bite, reel it in, and fill a journal with everything you've caught."}]
+    ] },
+    { "number": 60, "name": "v60", "changes": [
+      [{"text":"Sharing a score now gives you a short link to its own score page. Today's Daily answers stay hidden until the reset."}],
+      [{"text":"Destinillion","isBold":true},{"text":": distances are now in millions of kilometres."}]
+    ] },
+    { "number": 59, "name": "v59", "changes": [
+      [{"text":"Destinillion","isBold":true},{"text":": a smoother look back over your route at the end, a skip button, and \"See the whole route\" on the score page."}]
+    ] },
+    { "number": 51, "name": "v51", "changes": [
+      [{"text":"Close Up","isBold":true},{"text":": the zoom now aims at the weapon itself."}]
+    ] },
+    { "number": 50, "name": "v50", "changes": [
+      [{"text":"You can share your score from every game's score page."}],
+      [{"text":"Info base","isBold":true},{"text":": Previous and Next buttons let you flick through entries without closing the panel."}]
+    ] },
+    { "number": 44, "name": "v44", "changes": [
+      [{"text":"Destinillion","isBold":true},{"text":" is now one long 3D journey across the solar system, and your score is how far you fly."}],
+      [{"text":"Destinillion","isBold":true},{"text":": you get 25 seconds for each prompt, and it has sounds now."}],
+      [{"text":"Destinillion","isBold":true},{"text":": press Enter to try again straight away."}]
+    ] },
+    { "number": 43, "name": "v43", "changes": [
+      [{"text":"Destinillion","isBold":true},{"text":": your Daily carries on if you switch tabs or reload the page."}],
+      [{"text":"Destinillion","isBold":true},{"text":": you can choose more time in Unlimited, and the score page is clearer."}],
+      [{"text":"Destinillion","isBold":true},{"text":": online practice runs now count towards how many players gave each answer."}],
+      [{"text":"Destinillion","isBold":true},{"text":": better starting guesses for how rare an answer is, and some data fixes."}],
+      [{"text":"Destinillion","isBold":true},{"text":": it's harder to cheat."}]
+    ] },
+    { "number": 42, "name": "v42", "changes": [
+      [{"text":"Destinillion","isBold":true},{"text":" is a new game! Name anything that fits the prompt, and rarer answers score more."}],
+      [{"text":"Its Daily is the same 7 prompts for everyone, with Today, Yesterday, Best and Total boards."}],
+      [{"text":"Unlimited lets you practise as much as you like, with no ranking."}],
+      [{"text":"Info base","isBold":true},{"text":": some fixes and new entries."}]
+    ] },
+    { "number": 40, "name": "v40", "changes": [
+      [{"text":"The search in the top bar suggests things as you type: pages, games, info base entries, weapons, armour and more."}]
+    ] },
+    { "number": 38, "name": "v38", "changes": [
+      [{"text":"There's a faint moving pattern behind the pages. You can set it to Moving, Still or Off."}]
+    ] },
+    { "number": 37, "name": "v37", "changes": [
+      [{"text":"Weekly reset","isBold":true},{"text":": see what's on this week from a card on the home page, or look ahead in the info base."}],
+      [{"text":"The weekly reset, info base, weapons and armour are saved to your device, so you can read them offline."}]
+    ] },
+    { "number": 36, "name": "v36", "changes": [
+      [{"text":"Info base","isBold":true},{"text":": weapons and armour now have a Source line saying where they come from, when Bungie's data has it. You can search by it."}]
+    ] },
+    { "number": 33, "name": "v33", "changes": [
+      [{"text":"Timeline","isBold":true},{"text":": the score page now shows the final timeline, with every answer and where you placed it."}]
+    ] },
+    { "number": 29, "name": "v29", "changes": [
+      [{"text":"Text is easier to read across the site, in light and dark mode and in every colour theme."}],
+      [{"text":"Timeline","isBold":true},{"text":": the lore labels no longer overlap. Eras that don't fit on the line are listed in a key below it."}],
+      [{"text":"Timeline","isBold":true},{"text":": the marker and answer bubbles are readable in light mode now."}]
+    ] },
+    { "number": 27, "name": "v27", "changes": [
+      [{"text":"Timeline","isBold":true},{"text":" is a new game: place Destiny's releases, lore events or a mix of both. The closer you get, the more you score."}],
+      [{"text":"Flavour Text [Armour]","isBold":true},{"text":" joins in with name, look, class, slot and rarity. The original game is now called Flavour Text [Weapons]."}],
+      [{"text":"Close Up","isBold":true},{"text":": play with all weapons, just Legendaries or just Exotics, each with its own leaderboard."}],
+      [{"text":"Links to games and info base pages now show their own title, description and picture when you share them."}]
+    ] },
+    { "number": 26, "name": "v26", "changes": [
+      [{"text":"Close Up","isBold":true},{"text":" is our second game: name ten Destiny 2 weapons from zoomed-in pictures. Each wrong guess zooms out, and quicker guesses score more."}],
+      [{"text":"Weapon names are suggested as you type, and a typo never costs you a try."}],
+      [{"text":"You can play it on your own or in a party."}]
+    ] },
+    { "number": 25, "name": "v25", "changes": [
+      [{"text":"Flavour Text","isBold":true},{"text":" now asks for the weapon's element too, with coloured borders on the choices."}],
+      [{"text":"Points have been shared out again to make room for it. A perfect line is still worth 1,000."}],
+      [{"text":"Your older games and replays keep the points they were played for."}]
+    ] },
+    { "number": 24, "name": "v24", "changes": [
+      [{"text":"Flavour Text","isBold":true},{"text":" now works in parties. Everyone gets the same lines, plays at their own pace and sees live standings."}],
+      [{"text":"Party games don't count towards the leaderboards."}]
+    ] },
+    { "number": 23, "name": "v23", "changes": [
+      [{"text":"Flavour Text","isBold":true},{"text":", our very first game, is here! Read a weapon's line of lore, then pick its name, look, foundry and rarity."}],
+      [{"text":"There's no time limit, but quick answers score more. Wrong picks never cost you points."}],
+      [{"text":"It comes with a leaderboard, replays and seed codes to share."}],
+      [{"text":"Weapons in the info base can now show their foundry, and you can filter by it."}]
+    ] },
+    { "number": 22, "name": "v22", "changes": [
+      [{"text":"There's a new Games button in the edge tray, just below Home. It opens a gallery where every game will turn up as it's finished."}]
+    ] },
+    { "number": 18, "name": "v18", "changes": [
+      [{"text":"Parties are easier to join: if you can't connect directly, the site tries another route for you."}],
+      [{"text":"You don't have to be on the same network as your friends any more."}]
+    ] },
+    { "number": 11, "name": "v11", "changes": [
+      [{"text":"The whole site has a new look that feels more like Destiny, with flat dark panels, square corners and rarity colours."}],
+      [{"text":"There's a new top bar with an info base search in it."}],
+      [{"text":"The home page has a lore of the day, feature cards and info base counts."}],
+      [{"text":"The info base has a new filter list and a wider panel for details."}]
+    ] },
+    { "number": 8, "name": "v8", "changes": [
+      [{"text":"Info base","isBold":true},{"text":": a new Bungie data tab lets you search through Destiny's own game data."}],
+      [{"text":"Our own info base pages now link to their matching Bungie entries."}],
+      [{"text":"Long lists no longer stop short at 1,000 entries."}]
+    ] },
+    { "number": 7, "name": "v7", "changes": [
+      [{"text":"Info base","isBold":true},{"text":": every category now has filters, and there are copy buttons for the details."}],
+      [{"text":"The \"Per page\" choice has moved to the top of the list."}],
+      [{"text":"Fixed pop-up windows that wouldn't close properly."}]
+    ] },
+    { "number": 5, "name": "v5", "changes": [
+      [{"text":"Info base","isBold":true},{"text":": weapons and armour have been added, straight from Bungie's data."}]
+    ] },
+    { "number": 1, "name": "v1", "changes": [
+      [{"text":"The first proper version of the site, with a home page, an edge tray and settings."}],
+      [{"text":"Pick from seven colour themes, in light or dark mode, or let the clock choose for you."}]
+    ] }
+  ]
+}

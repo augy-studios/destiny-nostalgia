@@ -7,6 +7,7 @@
 //                              Bungie data, and one entry of it
 //   /games                     the game gallery
 //   /boards  /party  /account  the other views
+//   /patch-notes[#v<number>]   what changed, version by version
 //   /join?id=CODE              a party invite (see app.js)
 //   /s/<id>                    a shared score (see app.js)
 //
@@ -64,7 +65,7 @@ export function pathForView(name) {
 // one. silent skips "dct:route", for a view that has already drawn the state
 // the new address describes.
 export function navigate(path, { replace = false, silent = false } = {}) {
-  if (path === location.pathname + location.search) {
+  if (path === location.pathname + location.search || path === location.pathname + location.search + location.hash) {
     return;
   }
   if (replace) {
@@ -148,6 +149,6 @@ export function initRouter() {
     }
     event.preventDefault();
     const linkUrl = new URL(link.href, location.href);
-    navigate(linkUrl.pathname + linkUrl.search);
+    navigate(linkUrl.pathname + linkUrl.search + linkUrl.hash);
   });
 }

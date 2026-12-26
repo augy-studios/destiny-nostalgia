@@ -275,6 +275,7 @@ Node 20 or newer, no packages. Run from the repository root:
 | `node scripts/test-explore-live.mjs` | Who sees whom on a map, with a pretend Realtime service and a pretend party: seats and copies, how few messages are sent, idle players, and the host taking the party to another map or leaving. |
 | `node scripts/test-weekly.mjs` | The weekly reset parser, against `fixtures/weekly-sheet.csv`. |
 | `node scripts/test-manifest-dedupe.mjs` | The Bungie data duplicate rule, on a throwaway local Postgres 16 database it makes and drops (never the live one; the server in `/home/pgtest` on port 55432 by default, started if it is down, or set `DEDUPE_TEST_PGHOST`, `DEDUPE_TEST_PGPORT`, `DEDUPE_TEST_PGUSER`): migration 014 and the dry run queries against a hand-made manifest (a referenced copy, two referenced copies, null and empty text and pictures, trimmed names, other pictures, other games, placeholders, rows with no kind, data lengths with emoji, escapes and big numbers, moved hashes, a vendor screen's parents left alone, running it twice, copies an earlier run left that lose to the copy Bungie still has), that the dry run's safety check (c) is empty and can fail, `scripts/manifest-dedupe.mjs` keeping exactly the same rows, and `sync-bungie.mjs` itself against a fake Bungie and database (what it upserts, deletes and links, nothing written on a dry run, and nothing left for 014 to delete). |
+| `node scripts/test-patch-notes.mjs` | The patch notes: that `PATCHNOTES.md` is in the right format, that `main-site/patch-notes.json` matches it and holds no date, that `sw.js` and `vercel.json` never serve an old copy of it, that versions and dates fall, and that the `VERSION` in `sw.js` has its entry. |
 | `node scripts/test-fame.mjs` | The wiki fame score in `sync-fame.mjs`, without asking any wiki or database: the formula on made-up answers (log scale, each kind on its own, Destinypedia first and Fandom alone at half weight, no page), the titles an answer is looked up under (accented spellings, places before "of the"), pages that are about something else (a bracketed note, a Crucible map, an emblem, a noted version beside a plain page), a malformed source link, the requests `--write` sends (upserts, then deleting rows it did not write), that answers with no page are not stored, and the User-Agent's public contact. |
 
 Destinillion's fixtures are in `fixtures/destinillion/`:
@@ -297,3 +298,17 @@ Destinillion's fixtures are in `fixtures/destinillion/`:
   that is not in the repository) and is now read only by
   `test-destinillion-api.mjs`, whose migration 009 check needs the rows from
   before 009: keep it.
+
+## build-patch-notes.mjs
+
+`PATCHNOTES.md` in the project root lists every version, grouped by date. The
+Patch notes page (`/patch-notes`) shows version numbers only, and only what
+players would notice. After raising `VERSION` in `main-site/sw.js`:
+
+1. Add the version at the top of `PATCHNOTES.md`, under today's date. Write
+   `### v183 (small)` when players won't notice it. The page leaves it out, and
+   only says "v183 only has small fixes." while nothing bigger is newer.
+   Lines starting `Behind the scenes:` or `Admin:` never show on the page.
+2. Run `node scripts/build-patch-notes.mjs`, which checks the format and writes
+   `main-site/patch-notes.json` (never edit that one by hand).
+3. Run `node scripts/test-patch-notes.mjs`.

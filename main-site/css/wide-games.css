@@ -26,7 +26,7 @@
   .page:has(.play-live :is(.rd, .mc, .it, .hx, .rp).has-room),
   .page:has(.play-live :is(.tv, .wp, .cs, .sc)) { max-width: none; }
   body.tray-open .page:has(.play-live :is(.rd, .mc, .it, .hx, .rp).has-room),
-  body.tray-open .page:has(.play-live :is(.tv, .wp, .cs, .sc)) { padding-right: calc(var(--glass-btn) + var(--edge) + 36px); }
+  body.tray-open .page:has(.play-live :is(.tv, .wp, .cs, .sc)) { padding-right: calc(var(--tray-width) + var(--edge) + 36px); }
 
   .play-live :is(.rd.has-room .rd-play, .mc.has-room .mc-play, .it.has-room .it-play, .hx.has-room .hx-play, .tv-main, .wp-main, .cs-main, .sc-main) { grid-template-columns: minmax(0, 1fr) var(--beside); }
   .play-live .rp.has-room[data-shown="board"] .rp-play { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--beside); }
@@ -35,7 +35,7 @@
   /* Verity and Oracles. Their bar stands on top of the panel, not over the view, so that
      the view gets that height too. The view stays put when a long panel makes the page scroll. */
   .page:has(.play-live :is(.vy, .or)):not(:has(#partyPlay[hidden] .play-live)) { max-width: none; }
-  body.tray-open .page:has(.play-live :is(.vy, .or)):not(:has(#partyPlay[hidden] .play-live)) { padding-right: calc(var(--glass-btn) + var(--edge) + 36px); }
+  body.tray-open .page:has(.play-live :is(.vy, .or)):not(:has(#partyPlay[hidden] .play-live)) { padding-right: calc(var(--tray-width) + var(--edge) + 36px); }
   .play.play-live:has(.vy, .or) {
     --around: 114px;
     --beside: clamp(360px, 34vw, 580px);

@@ -6,7 +6,7 @@
     "rewrites": [
         { "source": "/s/:id", "destination": "/api/page?score=:id" },
         { "source": "/join", "destination": "/" },
-        { "source": "/:view(games|infobase|boards|party|account)", "destination": "/" },
+        { "source": "/:view(games|infobase|boards|party|account|patch-notes)", "destination": "/" },
         { "source": "/infobase/bungie/:kind/:entry", "destination": "/api/page?bungie=:kind&entry=:entry" },
         { "source": "/infobase/:table/:slug", "destination": "/api/page?table=:table&slug=:slug" },
         { "source": "/infobase/:path*", "destination": "/" },
@@ -33,6 +33,10 @@
     "headers": [
         {
             "source": "/sw.js",
+            "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+        },
+        {
+            "source": "/patch-notes.json",
             "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
         },
         {

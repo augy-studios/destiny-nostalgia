@@ -10,7 +10,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 
 | Path | What it is |
 | --- | --- |
-| `index.html` | The one page. `js/app.js` shows the view the path names: `/`, `/infobase`, `/infobase/<table>/<slug>`, `/boards`, `/party`, `/account`. |
+| `index.html` | The one page. `js/app.js` shows the view the path names: `/`, `/infobase`, `/infobase/<table>/<slug>`, `/boards`, `/party`, `/account`, `/patch-notes`. |
 | `js/router.js` | Paths without a `#`: history, back and forward, in-site links, and old `#view` links moved to paths. |
 | `css/theme.css` | The UwU Apps theme, copied from `docs/uwuapps-theme.md` section 1. Edit the spec, then copy it again; do not edit this by hand. |
 | `css/style.css` | The Destiny-style layer over the theme: retuned surface tokens (flat graphite panels, square corners), the Inter font, rarity colours (`[data-tier]` sets `--tier`), the top bar, the edge tray and the shared components. `home.css`, `engine.css`, `party.css`, `account.css`, `infobase.css`, `games.css` and `play.css` style their own views, and `oracles.css`, `verity.css`, `crypt-security.css` and `soundtrack.css` style those games' play screens (`soundtrack-admin.css` is loaded only by the upload page). |
@@ -22,6 +22,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `js/smooth-caret.js` | Makes the text cursor slide along as somebody types, in every text box. It draws its own cursor as the focused box's background picture. Boxes must not be `type="email"` or `type="number"` (use `type="text"` with an `inputmode`), because those never say where their cursor is. Devices that ask for reduced motion keep the browser's own cursor. |
 | `js/infobase.js` | The info base view. Keeps the last copy in IndexedDB so it reads offline. Its Bungie data tab reads the synced manifest a page at a time from the server, so that tab needs a connection. |
 | `js/account.js` | Sign in, register, your questions, the admin queues and, for admins, the Soundtrack upload tab. |
+| `js/patch-notes.js`, `patch-notes.json`, `css/patch-notes.css` | The Patch notes page, opened by the link under Settings in the edge tray and by "What's new" in the update bar. When a newer version is ready, its changes stand at the top with a Reload button. `sw.js` fetches the JSON from the network first, because whoever sees the update bar still runs the old version. `/patch-notes#v150` goes to that version, or to the nearest older one shown. |
 | `js/party.js`, `js/engine/p2p.js`, `js/qr.js` | Multiplayer lobby over PeerJS, with join codes, links and QR. `/party?game=<id>` opens it with that game picked (every "Play together" link on a game does). Guests try a direct STUN route first and, when it cannot open, once more through a Cloudflare TURN relay (`docs/CFTURN-p2p-spec.md`). |
 | `js/games.js` | The game gallery (`/games`): a card per game in the registry. `/games/<id>` opens that game's page. |
 | `js/play/` | A game's page: `host.js` shows how to play, the start panel, the game and the score; `<id>.js` is each game's own play screen; `party-play.js` plays a game in the party view, with the party's standings. `name-combo.js` is a reusable name box with suggestions (an ARIA combobox), used by Destinillion and Soundtrack. |
@@ -1354,6 +1355,11 @@ cache.
 **Bump `VERSION` in `sw.js` with every change to a file it caches**, or
 visitors keep the old copy. The update bar then offers the new one.
 
+Every new version also gets an entry in `PATCHNOTES.md` in the project root,
+marked `(small)` when players won't notice it. Then run
+`node scripts/build-patch-notes.mjs`, which writes what the Patch notes page
+shows (`patch-notes.json`). See `scripts/README.md`.
+
 ## Local storage keys
 
 All start with `destinycorridors.`: `settings`, `trayOpen`, `session`,
@@ -1374,7 +1380,7 @@ the prompts and reveals already shown; forgotten once the run is finished).
 
 Use `vercel dev`, with a `.env` copied from `.env.example`: it runs the API and
 the rewrites in `vercel.json` that send `/games`, `/infobase`, `/boards`, `/party`,
-`/account` and `/join` to the page. A plain static server (`python -m
+`/account`, `/patch-notes` and `/join` to the page. A plain static server (`python -m
 http.server`) only serves `/`; the other paths give a 404 there.
 
 When adding a view, add its path to the rewrites in `vercel.json` and to

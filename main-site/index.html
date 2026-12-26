@@ -188,6 +188,9 @@
 
                 <button class="glass-btn" id="settingsBtn" type="button" aria-haspopup="dialog" aria-label="Settings"
                     title="Settings"><span data-icon="settings"></span></button>
+                <!-- A link, not a tab: it opens a page. js/tray.js marks it when that page is on screen. -->
+                <a class="glass-btn" id="link-patch-notes" href="/patch-notes" aria-label="Patch notes"
+                    title="Patch notes"><span data-icon="patchNotes"></span></a>
                 <button class="glass-btn" id="themeBtn" type="button" aria-haspopup="dialog" aria-label="Theme"
                     title="Theme"><span data-icon="sun"></span></button>
             </div>
@@ -218,6 +221,8 @@
             <section id="view-boards" class="view" role="tabpanel" aria-labelledby="tab-boards" hidden></section>
             <section id="view-party" class="view" role="tabpanel" aria-labelledby="tab-party" hidden></section>
             <section id="view-account" class="view" role="tabpanel" aria-labelledby="tab-account" hidden></section>
+            <!-- Not a tab: the tray's Patch notes link opens it. -->
+            <section id="view-patch-notes" class="view" aria-label="Patch notes" hidden></section>
             <!-- Not a tab: js/engine/replay-view.js shows it for a replay. -->
             <section id="view-replay" class="view" aria-label="Replay" hidden></section>
         </main>
