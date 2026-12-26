@@ -16,6 +16,8 @@ const CANVAS = [0.36, 0.30, 0.22];
 // The decks: from the porch towards you, their width and how far out they lie.
 const DECK = { near: PORCH.front - 0.4, far: -43.6, wide: 2.3, out: 7.1, top: 0 };
 const CAGE_LONG = 3.6;
+// The ramp: x from and to, where its foot and its head lie, and how high.
+export const RAMP = { west: 0.62, east: 2.86, foot: -42.6, head: -33.4, low: COURT - 0.22, high: PORCH.floor + 0.01 };
 export const HUT = [-21, 0, -78];
 const TOWER = [-26, 0, -86];
 
@@ -159,6 +161,26 @@ function addPodium(shaper) {
   shaper.block([desk[0], desk[1] + 1.7, desk[2]], [1.3, 0.42, 1.2], 0, [0.8, 0.8]);
   shaper.use("lamp", [1, 0.86, 0.62], 1.1);
   shaper.block([desk[0], desk[1] + 0.5, desk[2] + 0.34], [0.72, 1.1, 0.06]);
+}
+
+// The plate that one walks up from the snow to the porch, beside the middle block,
+// with a rim on both sides and dark slots across its head.
+function addRamp(shaper) {
+  const { west, east, foot, head, low, high } = RAMP;
+  shaper.use("panel", [0.21, 0.185, 0.18]);
+  shaper.quad([west, low, foot], [east, low, foot], [east, high, head], [west, high, head], [0, 0], [0, 1, 0], 0.9);
+  shaper.use("metal", DARK);
+  for (const x of [west, east]) {
+    shaper.quad([x, low - 1, foot], [x, low - 1, head], [x, high, head], [x, low, foot], [foot, 0], [Math.sign(x - west - 0.1), 0, 0], 1.6);
+    shaper.tube([[x, low + 0.02, foot], [x, high + 0.02, head]], 0.07, 5);
+  }
+  for (const share of [0.3, 0.63]) {
+    const [y, z] = [low + (high - low) * share, foot + (head - foot) * share];
+    shaper.block([(west + east) / 2, y - 0.005, z], [east - west, 0.02, 0.05]);
+  }
+  for (let slot = 0; slot < 16; slot += 1) {
+    shaper.block([west + 0.14 + (slot % 8) * 0.27, high - 0.0, head + 0.22 + Math.floor(slot / 8) * 0.16], [0.19, 0.012, 0.07]);
+  }
 }
 
 // A round fan behind a grille.
@@ -396,6 +418,7 @@ function addHut(shaper, random, quality) {
 export function buildCourt(shaper, quality) {
   const random = makeRandom(77);
   addPodium(shaper);
+  addRamp(shaper);
   addDeck(shaper, random, 1, quality);
   addDeck(shaper, random, -1, quality);
   addSeats(shaper);

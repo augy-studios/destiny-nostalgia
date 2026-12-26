@@ -576,5 +576,10 @@ export function makeModeller(THREE) {
     detail = value;
   }
 
-  return { at, use, net, quad, decal, block, lathe, tube, sweep, plate, bar, loft, halo, gather, setDetail };
+  // Whether shapes are made for a small phone, so that a model can leave out its finest parts.
+  function isCoarse() {
+    return detail < 0.5;
+  }
+
+  return { at, use, net, quad, decal, block, lathe, tube, sweep, plate, bar, loft, halo, gather, setDetail, isCoarse };
 }

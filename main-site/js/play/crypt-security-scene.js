@@ -176,7 +176,8 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   maps.floor = textureOf(paintFloor(size, noise));
   await rest();
   maps.dashColumn = textureOf(paintDashes(size / 4, size, 3, 19, 0, noise));
-  maps.dashWall = textureOf(paintDashes(size, size, 12, 26, 0.05, noise));
+  // No red points between them in Explore, where the raid's own have none.
+  maps.dashWall = textureOf(paintDashes(size, size, 12, 26, pick(explorer === null, 0.05, 0), noise));
   const sheet = paintSheet(size * 2, noise);
   maps.sheet = textureOf(sheet, { isRepeating: false });
   // Frost repeats, so it gets its own picture, cut from the sheet.
@@ -296,10 +297,14 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     return zone.materials.get(name);
   }
 
+  // Explore's hall is closer to the raid's own: other walls, decks and doors, which the game's
+  // fixed cameras were never placed for.
+  let upstairs = { parts: UPSTAIRS_PARTS, light: upstairsLight, heightAt: groundAt };
   // Only Explore has a way down behind the round doors, and openings for its stairs in both floors.
   let wayDown = null;
   if (explorer !== null) {
     wayDown = WAY_DOWN;
+    upstairs = (await import("../explore/rooms/crypt-security-hall.js")).HALL;
   }
 
   // Builds one floor: its light, its ground picture and its models, each part a group of its own.
@@ -319,16 +324,16 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     return zone;
   }
 
-  const up = await buildZone(upstairsLight(), {
-    ...UPSTAIRS_PARTS,
+  const up = await buildZone(upstairs.light(), {
+    ...upstairs.parts,
     far(model) {
-      UPSTAIRS_PARTS.far(model, wayDown);
+      upstairs.parts.far(model, wayDown);
       // The red panels beside the round doors.
       for (const [x, y, z] of RED_PANELS) {
         addKeypad(model, x + Math.sign(x) * 0.12, y, z, (Math.sign(x) * Math.PI) / 2, 0, { lean: 0, size: 1.4, glowSlot: 0, gridSlot: SLOTS.fire });
       }
     },
-  }, groundAt, GLINTS.up);
+  }, upstairs.heightAt, GLINTS.up);
   await rest();
   const down = await buildZone(basementLight(wayDown), BASEMENT_PARTS, () => { return BASEMENT_FLOOR; }, GLINTS.down);
   await rest();

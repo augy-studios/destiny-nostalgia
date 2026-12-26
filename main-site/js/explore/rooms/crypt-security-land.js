@@ -80,10 +80,14 @@ export function landAt(x, z) {
   const west = rise(-43, -57, x + (noiseAt(z * 0.05 + 7, 3) - 0.5) * 12) * rise(120, 60, z);
   const away = Math.hypot(x - WALL_MIDDLE[0], z - WALL_MIDDLE[1]);
   const north = rise(WALL_REACH, WALL_REACH + 7, away) * rise(30, 8, x + (z + 94) * 0.25) * rise(-50, -66, z);
-  const high = Math.max(west, north) * own;
+  // Where the building comes out of the ice again behind the cliff, round the hall,
+  // the ice only reaches up to its eave. Inside its walls there is none.
+  const bare = rise(-92, -104, x) * rise(46, 24, gap);
+  const high = Math.max(west, north) * own * (1 - bare);
   // The back of the great cliff, which carries what hangs over the roof.
   const spur = Math.exp(-(((x + 80) / 25) ** 2) - ((z + 6) / 42) ** 2) * (12 + 30 * noiseAt(x * 0.055 + 4, z * 0.055));
   height = height * (1 - high) + (PLATEAU + noiseAt(x * 0.03 + 21, z * 0.03 + 2) * 14 + spur) * high;
+  height += (4 + small * 3 - height) * bare * rise(0.5, 5, gap);
   // Mountains a good way off, all round.
   height += rise(170, 460, far) * (1 - 0.45 * rise(500, 800, far)) * (mountainAt(x, z) - 26) + rise(110, 200, far) * noiseAt(x * 0.02, z * 0.02 + 8) * 14;
   return height;

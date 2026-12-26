@@ -3,6 +3,10 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 26 December 2026
 
+### v189
+- **Restricted** in Explore is rebuilt. You can now come in the way the raid does, from the gate in the snow through the storage room, the white hall and two turquoise halls.
+- The main hall in **Restricted** has its leaning ribs, round doors, upper decks and star wall, and you can see down through the floor windows.
+
 ### v188
 - **Macrocosm** in Explore is rebuilt at its real size, with the cobbled lane, the big stairs and the bright growths.
 - The falling water in **Macrocosm** is now a curtain of darkness. It opens when you win the game, or when you float up to it in Explore.

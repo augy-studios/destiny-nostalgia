@@ -145,7 +145,7 @@ export const FINISH_LOOKS = {
   },
   // One half turquoise light, one half near black, and tubes that shine.
   restricted: {
-    glowStrength: 0.85, glowFrom: 0.85, sun: [0.812, 0.537, -0.228], shaftStrength: 0.06, shaftColour: "#cfe8f4",
+    glowStrength: 0.85, glowFrom: 0.85, sun: [0.413, 0.537, -0.735], shaftStrength: 0.06, shaftColour: "#cfe8f4",
     saturation: 1.14, contrast: 1.03, vignette: 0.5, burn: 0, depth: 0.16,
   },
   // Blue haze, with a column of light down from the hole in the roof.

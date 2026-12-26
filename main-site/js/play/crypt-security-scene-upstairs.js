@@ -26,8 +26,8 @@ const RIBS = 22;
 /* ---- Light ---- */
 
 // Lamps of the hall: the dome over the light room, pink and violet wall lamps, the glowing
-// columns and dashes, and the doors.
-export function upstairsLight() {
+// columns and dashes, and the doors. Explore has the crates in other places.
+export function upstairsLight(crates = CRATES) {
   const lamps = [
     { at: [17, 15, -13], colour: [0.98, 1.75, 1.95], reach: 30, only: 1 },
     { at: [9, 14.5, 7], colour: [0.1, 0.17, 0.2], reach: 22, only: 1 },
@@ -76,7 +76,7 @@ export function upstairsLight() {
   for (const terminal of TERMINALS.slice(1)) {
     shadows.push(shadowPost(terminal.x, terminal.z, 1.15, 2.2, 2.75));
   }
-  for (const crate of CRATES) {
+  for (const crate of crates) {
     shadows.push(shadowBlock(crate[0], crate[2], crate[4], crate[5], crate[1], crate[1] + crate[6], crate[3]));
   }
   // The soft light from everywhere: cyan from above in the east, near black brown in the west.
@@ -103,7 +103,7 @@ const CRATES = [
 
 /* ---- The shell: ground, outer wall, ledge, dome ---- */
 
-function halves() {
+export function halves() {
   const all = outlinePoints(0, 14);
   const east = all.filter((point) => {
     return point[0] > 0;
@@ -167,7 +167,7 @@ function addSunkenEdge(model) {
 }
 
 // Slats going down to the front (+z of its turn), between two cheeks. x, y, z is the top edge.
-function addRamp(model, x, y, z, turn, width, reach, drop, colour) {
+export function addRamp(model, x, y, z, turn, width, reach, drop, colour) {
   model.at(x, y, z, turn);
   const steps = 9;
   model.use({ map: "metal", colour });
@@ -269,7 +269,7 @@ function domeAt(angle, share, inset, reach) {
   return [Math.cos(angle) * radius, height, Math.sin(angle) * radius];
 }
 
-function addDome(model) {
+export function addDome(model) {
   const random = makeRandom(77);
   const step = (Math.PI * 2) / RIBS;
   const reaches = [];
@@ -477,7 +477,7 @@ function addWindowGlass(model, corners, isEast) {
 }
 
 // `wayDown` is WAY_DOWN in Explore, where the stairs pass under the wall's south end.
-function addWall(model, wayDown) {
+export function addWall(model, wayDown) {
   for (const side of [1, -1]) {
     const isEast = side > 0;
     let colour = "#a9bbc0";
@@ -635,7 +635,7 @@ function addShortWay(model, door) {
   model.halo(door, 2.5, -1.8, 2.4, "#ff8f7a", 0.3);
 }
 
-function addDoorBlock(model, wayDown) {
+export function addDoorBlock(model, wayDown) {
   const { left, right, top, bottom } = DOOR_BLOCK;
   const middleZ = (top + bottom) / 2;
   for (const side of [-1, 1]) {
@@ -768,7 +768,7 @@ function addStairs(model, x, z, turn, width) {
 
 /* ---- Glass in the floor ---- */
 
-function addFloorWindows(model) {
+export function addFloorWindows(model) {
   for (const place of [1, 2]) {
     COLUMNS[place].forEach(([x, z, floor], index) => {
       const corners = windowCorners(x, z, WINDOW_REACH);
@@ -898,16 +898,20 @@ const HOSES = [
   [[[-3, 0.04, 9], [-4.8, 0.04, 8.2], [-6, 0.04, 9.4], [-8, 0.04, 9]], 0.04, "#1a1518"],
 ];
 
+// What the game's hall holds. Explore passes lists of its own, and its own way to tell how high
+// the ground is; its ledge with icicles starts further south, at the z of `ledgeFrom`.
+const GAME_CLUTTER = { crates: CRATES, carts: CARTS, trolleys: TROLLEYS, sheetings: SHEETINGS, hoses: HOSES, heightAt: groundAt, ledgeFrom: -100 };
+
 // What stands and lies about in one room: 1 for the dark one, 2 for the light one.
-function addClutter(model, place) {
+export function addClutter(model, place, { crates, carts, trolleys, sheetings, hoses, heightAt, ledgeFrom } = GAME_CLUTTER) {
   function isHere(x) {
     return x > 0 === (place === 2);
   }
-  CRATES.filter((crate) => { return isHere(crate[0]); }).forEach((crate) => { addCrate(model, crate); });
-  CARTS.filter((cart) => { return isHere(cart[0]); }).forEach((cart) => { addDrawerCart(model, ...cart); });
-  TROLLEYS.filter((trolley) => { return isHere(trolley[0]); }).forEach((trolley) => { addTrolley(model, ...trolley); });
-  SHEETINGS.filter((sheeting) => { return isHere(sheeting[0]); }).forEach((sheeting) => { addSheeting(model, ...sheeting); });
-  HOSES.filter((hose) => { return isHere(hose[0][0][0]); }).forEach((hose) => { addHose(model, ...hose); });
+  crates.filter((crate) => { return isHere(crate[0]); }).forEach((crate) => { addCrate(model, crate); });
+  carts.filter((cart) => { return isHere(cart[0]); }).forEach((cart) => { addDrawerCart(model, ...cart); });
+  trolleys.filter((trolley) => { return isHere(trolley[0]); }).forEach((trolley) => { addTrolley(model, ...trolley); });
+  sheetings.filter((sheeting) => { return isHere(sheeting[0]); }).forEach((sheeting) => { addSheeting(model, ...sheeting); });
+  hoses.filter((hose) => { return isHere(hose[0][0][0]); }).forEach((hose) => { addHose(model, ...hose); });
   if (place === 1) {
     // The red cable reel by the raised deck.
     model.at(-6.8, 0.36, -9.3, 0, 0, 0.2);
@@ -932,7 +936,7 @@ function addClutter(model, place) {
     const z = (random() * 2 - 1) * 15;
     const isOnGlass = [...COLUMNS[1], ...COLUMNS[2]].some((column) => { return Math.hypot(column[0] - x, column[1] - z) < 2.6; });
     if (Math.abs(x) > 3.6 && isHere(x) && !isOnGlass) {
-      model.at(x, groundAt(x, z) + 0.012, z, random() * 6);
+      model.at(x, heightAt(x, z) + 0.012, z, random() * 6);
       model.use({ map: "metal", colour: pick(x > 0, "#e8f0f0", "#7d7074") });
       const size = 0.06 + random() * 0.11;
       model.quad([-size, 0, size * 0.7], [size, random() * 0.03, size * 0.7], [size, 0, -size * 0.7], [-size, random() * 0.03, -size * 0.7]);
@@ -950,7 +954,7 @@ function addClutter(model, place) {
     const share = random();
     const x = edge[piece][0] * (1 - share) + edge[piece + 1][0] * share;
     const z = edge[piece][1] * (1 - share) + edge[piece + 1][1] * share;
-    if (x > 0) {
+    if (x > 0 && z > ledgeFrom) {
       const length = 0.15 + random() * 0.5;
       model.lathe(x, 5.6 - length, z, [[0, 0], [0.035, length * 0.7], [0.06, length]], { segments: 5 });
     }
@@ -995,7 +999,7 @@ export const UPSTAIRS_PARTS = {
   },
 };
 
-function addFigureMural(model) {
+export function addFigureMural(model) {
   // The tall painted figure on the hull over the light room's wall.
   model.at(-3.4, 11.2, -13.6, 1.35, 0.62);
   model.use({ map: "sheet", mode: "blend", colour: "#1d6468", alpha: 0.75 });

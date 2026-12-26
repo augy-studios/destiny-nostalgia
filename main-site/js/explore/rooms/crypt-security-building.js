@@ -4,12 +4,17 @@
 // No picture shows its back or its flat top: the back goes on as the front does,
 // and the vents on the top are a guess.
 import { isInside, outlinePoints } from "../../play/crypt-security-scene-plan.js";
-import { BAY, EAVE, NOTCH, PORCH, porchHalfAt, ROOF, SHELL, shellGapAt, WALL_FOOT } from "./crypt-security-plan.js";
+import { BAY, deepAt, EAVE, HALL_AT, NOTCH, PORCH, porchHalfAt, ROOF, SHELL, shellGapAt, toBuilding, WALL_FOOT } from "./crypt-security-plan.js";
 import { between, makeRandom, unitOf } from "./crypt-security-shaper.js";
-import { CUT_HIGH } from "./crypt-security-shades.js";
+import { CUT_EAST, CUT_HIGH } from "./crypt-security-shades.js";
+import { GATE } from "./crypt-security-way-plan.js";
 
+// Half the width of the gate with both its leaves.
+const GATE_WIDE = 2.75;
 const STEPS = { low: 4.2, medium: 2.6, high: 1.4 };
 const ROOF_ROWS = { low: 6, medium: 8, high: 15 };
+// West of here the building stands in the ice and behind the cliff.
+const HIDDEN_FROM = -58;
 const RUST = [0.080, 0.066, 0.068];
 const SLATE = [0.040, 0.034, 0.040];
 const DARK = [0.055, 0.05, 0.055];
@@ -20,7 +25,7 @@ const PALE = [0.46, 0.45, 0.44];
 // on the round end: 0 at the front, 1 at the back. `inset` metres further in.
 function placeAt(spot, inset, y) {
   if (spot.side !== undefined) {
-    return [spot.x, y, SHELL.middle + spot.side * (SHELL.deep - inset)];
+    return [spot.x, y, SHELL.middle + spot.side * (deepAt(spot.x) - inset)];
   }
   const angle = (spot.bend - 0.5) * Math.PI;
   return [SHELL.bend + Math.cos(angle) * (SHELL.wide - inset), y, SHELL.middle + Math.sin(angle) * (SHELL.deep - inset)];
@@ -46,17 +51,25 @@ function outwardOf([x, , z]) {
 }
 
 // Spots along the front from one x to another.
+// Behind the cliff, where nobody can come close, they lie further apart.
 function frontSpots(from, to, step) {
-  const count = Math.max(1, Math.round((to - from) / step));
+  if (from < HIDDEN_FROM && to > HIDDEN_FROM) {
+    return [...frontSpots(from, HIDDEN_FROM, step).slice(0, -1), ...frontSpots(HIDDEN_FROM, to, step)];
+  }
+  let gap = step;
+  if (to <= HIDDEN_FROM) {
+    gap = Math.max(4.2, step * 1.7);
+  }
+  const count = Math.max(1, Math.round((to - from) / gap));
   return Array.from({ length: count + 1 }, (unused, index) => { return { side: -1, x: from + ((to - from) * index) / count }; });
 }
 
 // Spots round the east end and back along the other side.
 function endSpots(step, west) {
   const bends = Math.round(96 / step);
-  const backs = Math.round((SHELL.bend - west) / step);
   const round = Array.from({ length: bends }, (unused, index) => { return { bend: (index + 1) / bends }; });
-  return [...round, ...Array.from({ length: backs }, (unused, index) => { return { side: 1, x: SHELL.bend - ((SHELL.bend - west) * (index + 1)) / backs }; })];
+  const back = frontSpots(west, SHELL.bend, step).slice(0, -1).reverse();
+  return [...round, ...back.map(({ x }) => { return { side: 1, x }; })];
 }
 
 // A piece of wall: `rows` holds [inset, y]; `spotsAt(y)` its places at a height.
@@ -161,7 +174,13 @@ function addRoof(shaper, step, rows) {
   // The higher part has a wall of its own at its back and its end.
   const back = SHELL.middle - 6;
   const front = placeAt({ side: -1, x: 0 }, ROOF.inset, 0)[2];
-  shaper.quad([SHELL.west, ROOF.highTop, front], [NOTCH.from, ROOF.highTop, front], [NOTCH.from, ROOF.highTop, back], [SHELL.west, ROOF.highTop, back], [0, 18.5], [0, 1, 0], step * 1.5);
+  const edge = frontSpots(SHELL.west, NOTCH.from, step);
+  shaper.net([0, 0.5, 1].map((share) => {
+    return edge.map((spot) => {
+      const [x, y, z] = placeAt(spot, ROOF.inset, ROOF.highTop);
+      return { at: [x, y, z + (back - z) * share], sheet: [x, 18.5 + share * 11] };
+    });
+  }), () => { return [0, 1, 0]; });
   shaper.use("wall", RUST);
   shaper.quad([SHELL.west, ROOF.top - 0.1, back], [NOTCH.from, ROOF.top - 0.1, back], [NOTCH.from, ROOF.highTop, back], [SHELL.west, ROOF.highTop, back], [0, 4], [0, 0, 1], step * 2);
   shaper.quad([NOTCH.from, ROOF.top - 0.1, front], [NOTCH.from, ROOF.top - 0.1, back], [NOTCH.from, ROOF.highTop, back], [NOTCH.from, ROOF.highTop, front], [0, 4], [1, 0, 0], step * 2);
@@ -343,24 +362,21 @@ function addPorch(shaper, random, step) {
     shaper.use("panel", wall);
   }
   shaper.quad([x - PORCH.high, ceiling, front], [x + PORCH.high, ceiling, front], [x + PORCH.high, ceiling, back], [x - PORCH.high, ceiling, back], [0, 0], [0, -1, 0], step);
-  shaper.quad([x - PORCH.low, floor, back], [x + PORCH.low, floor, back], [x + PORCH.low, ceiling, back], [x - PORCH.low, ceiling, back], [0, 0], [0, 0, -1], step);
+  // The back wall, left open where the gate stands ajar.
+  const [left, right] = [GATE.x - GATE_WIDE, GATE.x + GATE_WIDE];
+  for (const [from, to, low, high] of [[x - PORCH.low, left, floor, ceiling], [right, x + PORCH.low, floor, ceiling], [left, right, GATE.top, ceiling]]) {
+    shaper.quad([from, low, back], [to, low, back], [to, high, back], [from, high, back], [from, low], [0, 0, -1], step);
+  }
   shaper.use("deck", [0.23, 0.21, 0.21]);
   shaper.quad([x - PORCH.low, floor, front - 1.4], [x + PORCH.low, floor, front - 1.4], [x + PORCH.low, floor, back], [x - PORCH.low, floor, back], [0, 0], [0, 1, 0], step * 0.7);
-  // Ribs and seams on the back wall, and the big door with its round mark.
+  // Ribs and seams on the back wall.
   shaper.use("metal", [0.16, 0.125, 0.11]);
-  for (const aside of [-6, -3.6, 0.4, 4.6]) {
+  for (const aside of [-6, -3.6, 6.4]) {
     shaper.block([x + aside, floor, back - 0.12], [0.22, ceiling - floor, 0.24]);
   }
-  shaper.block([x, 6.4, back - 0.16], [15, 0.3, 0.32]);
-  const door = x + 2.5;
-  shaper.use("panel", [0.27, 0.20, 0.17]);
-  shaper.block([door, floor, back - 0.2], [4.1, 5.2, 0.4], 0, [0.94, 1]);
-  shaper.use("metal", [0.10, 0.08, 0.075]);
-  shaper.block([door, floor, back - 0.44], [0.09, 5, 0.06]);
-  for (const [outer, inner, shade] of [[1.62, 1.4, 0.36], [1.05, 0.82, 0.30], [0.36, 0, 0.13]]) {
-    shaper.use("panel", [shade, shade * 0.8, shade * 0.7]);
-    addDisc(shaper, [door, 2.9, back - 0.46], outer, inner);
-  }
+  shaper.block([x, GATE.top + 0.55, back - 0.16], [15, 0.3, 0.32]);
+  addGate(shaper, floor, back);
+  addDrift(shaper, floor, back);
   // Yellow and white rails: the ladder that leans on the west jamb.
   for (const [aside, colour] of [[0.1, [0.62, 0.40, 0.03]], [0.75, [0.55, 0.53, 0.50]]]) {
     shaper.use("panel", colour);
@@ -388,10 +404,63 @@ function addPorch(shaper, random, step) {
   addCloth(shaper, [x - 4.4, 8, front + 2.6], [-1.6, -0.2, -2.6], 4, 8, 0.14);
 }
 
-// A flat ring on the back wall of the porch.
-function addDisc(shaper, at, outer, inner) {
-  for (let side = 0; side < 24; side += 1) {
-    const angles = [side, side + 1].map((index) => { return (index / 24) * Math.PI * 2; });
+// Snow that blew in and lies right of the gate, highest in the corner.
+function addDrift(shaper, floor, back) {
+  const [rows, columns] = [9, 14];
+  const [west, east] = [PORCH.x - PORCH.low + 0.3, GATE.x - GATE.half - 0.15];
+  shaper.use("snow", [0.60, 0.66, 0.78]);
+  const spots = Array.from({ length: rows + 1 }, (unused, row) => {
+    return Array.from({ length: columns + 1 }, (nothing, column) => {
+      const share = column / columns;
+      const x = west + (east - west) * share;
+      const deep = 5.4 - 2.6 * share + Math.sin(column * 1.3) * 0.35;
+      const out = row / rows;
+      const ripple = 1 + 0.16 * Math.sin(column * 1.9 + row * 1.1) + 0.1 * Math.sin(column * 0.7 - row * 2.3);
+      const height = (1.05 - 0.72 * share) * (1 - out) ** 1.6 * ripple;
+      return { at: [x, floor - 0.06 + height + 0.1 * Math.sin(Math.PI * out), back - 0.03 - deep * out], sheet: [x, deep * out] };
+    });
+  });
+  shaper.net(spots, () => { return [0, 1, 0]; });
+}
+
+// The tall gate in the back wall: two leaves that stand ajar, with half of a round
+// relief on each, and the frame round them.
+function addGate(shaper, floor, back) {
+  const { half, top, x } = GATE;
+  const wide = GATE_WIDE - half;
+  for (const side of [-1, 1]) {
+    const middle = x + side * (half + wide / 2);
+    shaper.use("panel", [0.125, 0.07, 0.062]);
+    shaper.block([middle, floor, back + 0.02], [wide, top - floor, 0.34], 0, [1, 1], 0.9);
+    // Panels, bolts and a worn edge along the gap.
+    shaper.use("panel", [0.075, 0.042, 0.038]);
+    shaper.block([middle + side * 0.12, floor + 0.35, back - 0.19], [wide * 0.62, 0.7, 0.1]);
+    shaper.block([middle + side * 0.12, top - 0.95, back - 0.19], [wide * 0.62, 0.7, 0.1]);
+    shaper.use("metal", [0.12, 0.095, 0.085]);
+    shaper.block([x + side * (half + 0.09), floor, back - 0.18], [0.18, top - floor, 0.12]);
+    for (let bolt = 0; bolt < 7; bolt += 1) {
+      shaper.block([x + side * (half + 0.09), floor + 0.4 + bolt * 0.76, back - 0.26], [0.07, 0.07, 0.06]);
+    }
+    const facing = Math.PI * Number(side < 0);
+    for (const [outer, inner, shade, out] of [[1.62, 1.36, 0.19, 0.21], [1.08, 0.80, 0.16, 0.22], [0.40, 0, 0.07, 0.23]]) {
+      shaper.use("panel", [shade, shade * 0.6, shade * 0.52]);
+      addDisc(shaper, [x + side * half, 2.9, back - out], outer, inner, [facing - Math.PI / 2, facing + Math.PI / 2]);
+    }
+    // The frame beside it, thick, with a step.
+    shaper.use("metal", [0.10, 0.08, 0.075]);
+    shaper.block([x + side * (GATE_WIDE + 0.16), floor, back - 0.16], [0.36, top + 0.3 - floor, 0.44]);
+    shaper.use("metal", [0.19, 0.15, 0.135]);
+    shaper.block([x + side * (GATE_WIDE + 0.42), floor, back - 0.1], [0.2, top + 0.5 - floor, 0.3]);
+  }
+  shaper.use("metal", [0.10, 0.08, 0.075]);
+  shaper.block([x, top + 0.02, back - 0.16], [GATE_WIDE * 2 + 0.68, 0.34, 0.44]);
+}
+
+// A flat ring on the back wall of the porch, or a part of one.
+function addDisc(shaper, at, outer, inner, [start, end]) {
+  const pieces = 14;
+  for (let side = 0; side < pieces; side += 1) {
+    const angles = [side, side + 1].map((index) => { return start + ((end - start) * index) / pieces; });
     const spots = [[angles[0], inner], [angles[1], inner], [angles[1], outer], [angles[0], outer]].map(([angle, reach]) => {
       return [at[0] + Math.cos(angle) * reach, at[1] + Math.sin(angle) * reach, at[2]];
     });
@@ -458,13 +527,14 @@ function addTop(shaper, random, step) {
   shaper.tube([[-30, ROOF.top + 0.5, 3], [-8, ROOF.top + 0.5, 3.6], [12, ROOF.top + 0.5, 2], [18, ROOF.top + 0.4, -3]], 0.3, 6);
 }
 
-// A flat ring at a height, from the lab's own wall out to the building's.
+// A flat ring at a height, from the lab's own wall out to the building's, or to where
+// the part of it round the hall ends.
 function addRing(shaper, y, inset) {
-  const middle = [0, SHELL.middle];
-  const inner = outlinePoints(0.3, 24);
+  const middle = [HALL_AT.x, HALL_AT.z];
+  const inner = outlinePoints(0.3, 24).map(([hallX, hallZ]) => { const { x, z } = toBuilding(hallX, hallZ); return [x, z]; });
   const rows = [[], [], []];
   // Straight lines from the lab's corners to the far ends of the building.
-  const angles = [...inner.map(([x, z]) => { return Math.atan2(z - middle[1], x); }), Math.atan2(-SHELL.deep, SHELL.west), Math.atan2(SHELL.deep, SHELL.west)];
+  const angles = [...inner.map(([x, z]) => { return Math.atan2(z - middle[1], x - middle[0]); }), ...[[SHELL.west, -1], [SHELL.west, 1], [CUT_EAST, -1], [CUT_EAST, 1]].map(([x, side]) => { return Math.atan2(SHELL.middle + side * deepAt(x) - middle[1], x - middle[0]); })];
   for (let index = 0; index < 90; index += 1) {
     angles.push((index / 90 - 0.5) * Math.PI * 2);
   }
@@ -475,7 +545,7 @@ function addRing(shaper, y, inset) {
     // How far one can go this way until 'isOut' says so.
     const [near, far] = [
       (x, z) => { return !isInside(inner, x, z); },
-      (x, z) => { return shellGapAt(x, z) > -inset; },
+      (x, z) => { return shellGapAt(x, z) > -inset || x > CUT_EAST; },
     ].map((isOut) => {
       let low = 0;
       let high = 90;
@@ -502,22 +572,29 @@ function addRing(shaper, y, inset) {
 // that is seen where the building is cut open, and the end in the ice.
 function addInside(shaper, step) {
   shaper.use("deck", [0.07, 0.07, 0.075]);
-  addRing(shaper, -0.36, 0.3);
+  addRing(shaper, HALL_AT.y - 0.36, 0.3);
   shaper.use("section", [0.1, 0.1, 0.1]);
   // A hand under the top of the lab's own door block, which reaches into it.
   addRing(shaper, CUT_HIGH - 0.06, 0);
   // The west end, which stands in the ice.
+  const [near, distant] = [placeAt({ side: -1, x: SHELL.west }, 0, 0)[2], placeAt({ side: 1, x: SHELL.west }, 0, 0)[2]];
+  const front = placeAt({ side: -1, x: SHELL.west }, ROOF.inset, 0)[2];
+  const back = placeAt({ side: 1, x: SHELL.west }, ROOF.inset, 0)[2];
   shaper.use("wall", RUST);
-  shaper.quad([SHELL.west, WALL_FOOT, PORCH.front], [SHELL.west, WALL_FOOT, 27], [SHELL.west, EAVE, 27], [SHELL.west, EAVE, PORCH.front], [0, WALL_FOOT], [-1, 0, 0], step * 3);
-  const front = placeAt({ side: -1, x: 0 }, ROOF.inset, 0)[2];
-  const back = placeAt({ side: 1, x: 0 }, ROOF.inset, 0)[2];
-  shaper.quad([SHELL.west, EAVE, PORCH.front], [SHELL.west, EAVE, 27], [SHELL.west, ROOF.top, back], [SHELL.west, ROOF.highTop, front], [0, EAVE], [-1, 0, 0], step * 3);
+  shaper.quad([SHELL.west, WALL_FOOT, near], [SHELL.west, WALL_FOOT, distant], [SHELL.west, EAVE, distant], [SHELL.west, EAVE, near], [0, WALL_FOOT], [-1, 0, 0], step * 3);
+  shaper.quad([SHELL.west, EAVE, near], [SHELL.west, EAVE, distant], [SHELL.west, ROOF.top, back], [SHELL.west, ROOF.highTop, front], [0, EAVE], [-1, 0, 0], step * 3);
+  // Where the open part ends, a wall shuts off the rest.
+  shaper.use("section", [0.05, 0.05, 0.055]);
+  const [first, last] = [placeAt({ side: -1, x: CUT_EAST }, 0, 0)[2], placeAt({ side: 1, x: CUT_EAST }, 0, 0)[2]];
+  const [high, low] = [placeAt({ side: -1, x: CUT_EAST }, ROOF.inset, 0)[2], placeAt({ side: 1, x: CUT_EAST }, ROOF.inset, 0)[2]];
+  shaper.quad([CUT_EAST, CUT_HIGH - 0.06, first], [CUT_EAST, CUT_HIGH - 0.06, last], [CUT_EAST, EAVE, last], [CUT_EAST, EAVE, first], [0, 0], [-1, 0, 0], step * 3);
+  shaper.quad([CUT_EAST, EAVE, first], [CUT_EAST, EAVE, last], [CUT_EAST, ROOF.top, low], [CUT_EAST, ROOF.highTop, high], [0, 0], [-1, 0, 0], step * 3);
 }
 
 // What of the building throws shadows: its lower and its upper half, cut by
 // planes all round, with the porch left open.
 function addShadows(shaper) {
-  const middle = [-8, 2, SHELL.middle];
+  const middle = [-80, 2, SHELL.middle];
   // Planes round the building, `inset` metres in from its wall, that lean by `lean`.
   function planesRound(lean, height, inset = 0) {
     const planes = [];
@@ -536,7 +613,7 @@ function addShadows(shaper) {
   }
   const round = planesRound([1, 0], 0);
   const slope = unitOf([ROOF.top - EAVE, ROOF.inset, 0]);
-  const reach = 62;
+  const reach = 140;
   // The upper wall and the foot stand out; the bay between them lies back.
   const inner = planesRound([1, 0], 0, BAY.deep);
   for (const planes of [[...inner, [0, 1, 0, EAVE]], [...round, [0, 1, 0, EAVE], [0, -1, 0, -BAY.high]]]) {

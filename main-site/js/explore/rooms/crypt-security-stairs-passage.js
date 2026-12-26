@@ -250,12 +250,12 @@ function addShaftWalls(model) {
   }
 }
 
-// The landing behind the third door, and the steps: slotted treads with a round
-// pale nose over dark backs, between two beams.
+// The landing behind the third door, and the steps, made as in the two flights of
+// this building that the raid does show: wide dark ribbed treads with a short pale
+// bar at both ends, over dark backs, between two beams.
 function addSteps(model) {
   model.use({ map: "metal", colour: "#8a5044" });
   face(model, [[-STAIR_HALF, 0.02, HEAD], [STAIR_HALF, 0.02, HEAD], [STAIR_HALF, 0.02, PASSAGE.north - 0.12], [-STAIR_HALF, 0.02, PASSAGE.north - 0.12]], [0, 1, 0]);
-  const [cellX, cellY, cellWide, cellTall] = SHEET.grate;
   const half = STAIR_HALF - 0.09;
   for (let step = 0; step < STEP_COUNT; step += 1) {
     const height = -STEP_HEIGHT * (step + 1);
@@ -264,12 +264,20 @@ function addSteps(model) {
     model.use({ map: "plain", colour: DARK });
     face(model, [[-half, height, back], [half, height, back], [half, height + STEP_HEIGHT, back], [-half, height + STEP_HEIGHT, back]], [0, 0, -1], { largest: 1.4 });
     if (step < STEP_COUNT - 1) {
-      model.use({ map: "metal", colour: "#6f3d32" });
+      model.use({ map: "metal", colour: "#4e2c25" });
       face(model, [[-half, height, back], [half, height, back], [half, height, front], [-half, height, front]], [0, 1, 0], { largest: 0.7 });
-      model.use({ map: "sheet", colour: "#d08873" });
-      face(model, [[-half + 0.1, height + 0.004, back], [half - 0.1, height + 0.004, back], [half - 0.1, height + 0.004, front + 0.045], [-half + 0.1, height + 0.004, front + 0.045]], [0, 1, 0], { largest: 0.9, cell: [cellX, cellY, cellWide, cellTall * 0.12] });
-      model.use({ map: "metal", colour: "#dcae9f" });
-      model.tube([[-half, height - 0.016, front], [half, height - 0.016, front]], 0.022, { sides: 6, isStraight: true });
+      // Its ribs, across the way, and the rounded edge.
+      model.use({ map: "metal", colour: "#7a473b" });
+      for (const share of [0.2, 0.42, 0.64]) {
+        const z = back - STEP_DEPTH * share;
+        face(model, [[-half + 0.34, height + 0.006, z + 0.016], [half - 0.34, height + 0.006, z + 0.016], [half - 0.34, height + 0.006, z - 0.016], [-half + 0.34, height + 0.006, z - 0.016]], [0, 1, 0], { largest: 1.4 });
+      }
+      model.tube([[-half, height - 0.014, front], [half, height - 0.014, front]], 0.018, { sides: 5, isStraight: true });
+      model.use({ map: "metal", colour: "#ecc3b4" });
+      for (const side of [-1, 1]) {
+        const [near, far] = [side * (half - 0.04), side * (half - 0.28)];
+        face(model, [[near, height + 0.007, back - 0.03], [far, height + 0.007, back - 0.03], [far, height + 0.007, front + 0.035], [near, height + 0.007, front + 0.035]], [0, 1, 0], { largest: 1.4 });
+      }
     }
   }
   // The beams on both sides, down to the floor of the tunnel.
@@ -282,26 +290,9 @@ function addSteps(model) {
   }
 }
 
-// A pale rail on each side, on brackets, and at the foot on posts.
-function addRails(model) {
-  for (const side of [-1, 1]) {
-    const x = side * (STAIR_HALF - 0.13);
-    model.use({ map: "metal", colour: "#d9b3a6", metres: 1 });
-    for (const [height, thick] of [[0.95, 0.032], [0.55, 0.02]]) {
-      model.tube([[x, slopeAt(HEAD) + height, HEAD - 0.1], [x, slopeAt(FOOT) + height, FOOT], [x, slopeAt(FOOT) + height, FOOT - 0.3]], thick, { sides: 8, isStraight: true });
-    }
-    model.use({ map: "metal", colour: "#6f3d32" });
-    for (let z = FOOT; z < HEAD; z += STEP_DEPTH * 5) {
-      model.bar([x, slopeAt(z) - 0.05, z], [x, slopeAt(z) + 0.95, z], 0.045);
-    }
-    model.bar([x, slopeAt(FOOT), FOOT - 0.3], [x, slopeAt(FOOT) + 0.95, FOOT - 0.3], 0.045);
-  }
-}
-
 // All that is drawn of the stairs.
 export function addStairs(model) {
   addShaftWalls(model);
   addSteps(model);
-  addRails(model);
   addStairLamps(model);
 }

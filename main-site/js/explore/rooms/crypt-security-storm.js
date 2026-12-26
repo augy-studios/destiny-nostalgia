@@ -9,7 +9,7 @@
 import { DRIFT_REPEAT, createStormDrive } from "../room-weather.js";
 import { BASEMENT_CEILING } from "../../play/crypt-security-scene-plan.js";
 import { dressGlass } from "./crypt-security-glass.js";
-import { PORCH, roofHeightAt, shellGapAt } from "./crypt-security-plan.js";
+import { HALL_AT, PORCH, roofHeightAt, shellGapAt } from "./crypt-security-plan.js";
 import { makeRandom } from "./crypt-security-shaper.js";
 
 // How many flakes fall on a calm night, and how many in the thick of a storm.
@@ -81,7 +81,8 @@ function makeGusts(THREE, material, wides) {
 }
 
 // Makes the snow. `shades` is createShades() of crypt-security-shades.js, `grain`
-// its textures. isInLab(x, y, z) says what the lab is. Returns
+// its textures. isInLab(x, y, z) says what the lab and the rooms before it are, in the
+// building's own frame (crypt-security-plan.js), and so is `eye`. Returns
 //   things     the falling and the driven snow, to be put into the scene
 //   update({ weather, eye, isUnder, delta })   weather as in ../room-weather.js,
 //              or null for a calm night; isUnder is true down in the ice
@@ -147,7 +148,7 @@ export function createSnow({ THREE, shades, grain, upstairs, quality, isInLab, i
     },
     openAirAt(eye) {
       if (isInLab(eye.x, eye.y, eye.z)) {
-        if (eye.y < BASEMENT_CEILING) {
+        if (eye.y < BASEMENT_CEILING + HALL_AT.y) {
           return OPEN_AIR.basement;
         }
         return OPEN_AIR.hall;

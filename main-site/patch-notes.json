@@ -1,6 +1,10 @@
 {
   "smallVersions": [],
   "versions": [
+    { "number": 189, "name": "v189", "changes": [
+      [{"text":"Restricted","isBold":true},{"text":" in Explore is rebuilt. You can now come in the way the raid does, from the gate in the snow through the storage room, the white hall and two turquoise halls."}],
+      [{"text":"The main hall in "},{"text":"Restricted","isBold":true},{"text":" has its leaning ribs, round doors, upper decks and star wall, and you can see down through the floor windows."}]
+    ] },
     { "number": 188, "name": "v188", "changes": [
       [{"text":"Macrocosm","isBold":true},{"text":" in Explore is rebuilt at its real size, with the cobbled lane, the big stairs and the bright growths."}],
       [{"text":"The falling water in "},{"text":"Macrocosm","isBold":true},{"text":" is now a curtain of darkness. It opens when you win the game, or when you float up to it in Explore."}],

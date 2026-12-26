@@ -1,14 +1,15 @@
 // The sound of doors that slide open for whoever comes near: the four on the way
-// down in Restricted. The recording is the one the Crypt Security game plays for
+// down in Restricted, and the five on its way in. The recording is the one the Crypt Security game plays for
 // its basement door. Pieces of it are laid out so that they fit how long the doors
 // here take: a knock and the slide while one opens, the slide and the bolts while
 // one shuts. They are played through the mixer of js/fishing/fishing-sounds.js, so
 // the sound switch, the volume and a hidden tab reach them too.
 import { DOORS, isDoorWanted } from "./rooms/crypt-security-stairs-plan.js";
+import { isWayDoorWanted, WAY_DOORS } from "./rooms/crypt-security-way-plan.js";
 
 const DOOR_FILE = "/sounds/crypt-security/door.mp3";
 // Rooms with doors that are heard, by the id of their scene.
-const ROOMS = { "crypt-security": { doors: DOORS, isWanted: isDoorWanted } };
+const ROOMS = { "crypt-security": { doors: { ...DOORS, ...WAY_DOORS }, isWanted: isCryptDoorWanted } };
 // The pieces of the recording: from where in it and how long, when each begins, how
 // loud it is, and how long it takes to come in and to die away. All in seconds.
 const PIECES = {
@@ -30,6 +31,15 @@ const FURTHEST = 32;
 const CUTOFF = { near: 12000, far: 900 };
 const FOLLOW_SECONDS = 0.12;
 const FADE_SECONDS = 0.06;
+
+// Whether one of Restricted's doors should stand open for an eye: down to the basement, or in
+// from outside.
+function isCryptDoorWanted(name, eye, isOpenNow) {
+  if (Object.hasOwn(WAY_DOORS, name)) {
+    return isWayDoorWanted(name, eye, isOpenNow);
+  }
+  return isDoorWanted(name, eye, isOpenNow);
+}
 
 // Whether a map (places.js) has doors that can be heard.
 export function hasDoorSounds(map) {

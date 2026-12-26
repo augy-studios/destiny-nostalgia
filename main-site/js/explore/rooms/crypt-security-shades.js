@@ -2,6 +2,7 @@
 // for the land, the ice and the building, one for the sky with Jupiter, one for
 // the falling snow and one for the gleam of the lamps. The colours were measured
 // in the pictures of the raid's own place on Europa (refs 01 to 08).
+import { HALL_AT } from "./crypt-security-plan.js";
 
 // What the first number of `trait` means, so that one material does it all.
 export const SURFACES = {
@@ -13,7 +14,9 @@ export const SUN = [0.812, 0.537, -0.228];
 export const LAMP = [1.6, 7.3, -33.6];
 export const RED_LAMP = [-24.4, 14.6, -83];
 // The building is cut at this height when you look into it from above.
-export const CUT_HIGH = 6.62;
+export const CUT_HIGH = 3.87;
+// Only the part round the hall opens: from here on to the west.
+export const CUT_EAST = HALL_AT.x + 38;
 // Jupiter: where it stands in the sky, and how wide it is there.
 const JUPITER = [0.708, 0.479, 0.519];
 const JUPITER_WIDE = 0.31;
@@ -61,8 +64,9 @@ const AIR = `
     return mix(colour, vec3(${STORM_AIR.join(", ")}) * (0.95 - 0.22 * up), smoothstep(0.0, 0.85, uSnowfall));
   }
   // How much a lamp glows through the air between the eye and \`far\` metres on.
+  uniform vec3 uEye;
   float gleamOf(vec3 lamp, vec3 way, float far) {
-    vec3 toLamp = lamp - cameraPosition;
+    vec3 toLamp = lamp - uEye;
     float along = dot(toLamp, way);
     float aside = sqrt(max(dot(toLamp, toLamp) - along * along, 0.0) + 0.9);
     // It dies away to the sides, so that the night keeps its own colour.
@@ -70,7 +74,7 @@ const AIR = `
   }
   vec3 lampHaze(vec3 way, float far) {
     float porch = gleamOf(LAMP, way, far);
-    return (vec3(1.0, 0.33, 0.085) * porch * 0.44 + vec3(1.0, 0.09, 0.03) * gleamOf(RED_LAMP, way, far) * 0.10) * uGleam * (1.0 + 0.7 * uSnowfall);
+    return (vec3(1.0, 0.22, 0.07) * porch * 0.17 + vec3(1.0, 0.09, 0.03) * gleamOf(RED_LAMP, way, far) * 0.10) * uGleam * (1.0 + 0.7 * uSnowfall);
   }
 `;
 
@@ -104,7 +108,7 @@ const SURFACE_VERTEX = `
     vTint = tint;
     vTrait = trait;
     vLight = light;
-    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
@@ -113,6 +117,7 @@ const SURFACE_FRAGMENT = `
   uniform float uGleam;
   uniform float uOpen;
   const float CUT_HIGH = ${CUT_HIGH.toFixed(2)};
+  const float CUT_EAST = ${CUT_EAST.toFixed(2)};
   uniform float uIsUnder;
   uniform sampler2D uIce;
   uniform sampler2D uStrands;
@@ -210,7 +215,7 @@ const SURFACE_FRAGMENT = `
         float speck = hashOf(vec3(floor(gl_FragCoord.xy), 3.0)) * 0.98 + 0.01;
         if (vTrait.x > 17.5) {
           if (uOpen < speck) { discard; }
-        } else if (uOpen > speck && vPlace.y > CUT_HIGH) { discard; }
+        } else if (uOpen > speck && vPlace.y > CUT_HIGH && vPlace.x < CUT_EAST) { discard; }
       }
     #endif
     // Under the land there is only ice: nothing that stands in it shows.
@@ -219,7 +224,7 @@ const SURFACE_FRAGMENT = `
     bool isBack = !gl_FrontFacing;
     int kind = int(vTrait.x + 0.5);
     if (isBack) { normal = -normal; }
-    vec3 toEye = cameraPosition - vPlace;
+    vec3 toEye = uEye - vPlace;
     float far = length(toEye);
     vec3 eye = toEye / max(far, 0.001);
     float close = 1.0 - smoothstep(25.0, 110.0, far);
@@ -474,19 +479,27 @@ const SURFACE_FRAGMENT = `
     float lampAway = length(toLamp);
     float lampSide = dot(normal, toLamp / lampAway);
     float lampFacing = clamp(lampSide * 0.92 + 0.08, 0.0, 1.0) + through * 0.35 * max(-lampSide, 0.0);
-    vec3 lampColour = mix(vec3(1.0, 0.47, 0.165), vec3(1.0, 0.33, 0.18), smoothstep(6.0, 34.0, lampAway));
+    vec3 lampColour = mix(vec3(1.0, 0.29, 0.13), vec3(1.0, 0.19, 0.13), smoothstep(5.0, 26.0, lampAway));
     // The blue ice takes little of it in.
     float lampShare = 1.0 - 0.60 * float(kind == 1) - 0.82 * float(kind == 17);
     // It hangs under the eave, so the roof gets little more than its glow.
     lampShare *= 1.0 - 0.72 * float(kind == 4);
+    #ifdef CAN_OPEN
+      // The porch's own walls, deck and gate drink it up: deep red, and near black at the
+      // back. The snow that has blown in still shines.
+      float inPorch = smoothstep(-34.4, -31.5, vPlace.z) * step(vPlace.z, -23.8) * step(-11.5, vPlace.x) * step(vPlace.x, 5.5) * step(vPlace.y, 8.7);
+      inPorch *= (1.0 - 0.75 * snow) * float(kind != 0 && kind != 12 && kind != 14);
+      lampShare *= 1.0 - (0.84 + 0.08 * smoothstep(-28.0, -24.5, vPlace.z)) * inPorch;
+      lampColour = mix(lampColour, vec3(1.0, 0.13, 0.15), inPorch);
+    #endif
     // Some of it comes back from the porch's walls into the shade.
-    light += lampColour * (vLight.y * lampFacing * lampShare * 5.2 / (1.0 + lampAway * lampAway / 40.0) + 0.10 * (1.0 - 0.8 * float(kind == 17)) * vLight.z / (1.0 + lampAway * lampAway / 60.0));
+    light += lampColour * (vLight.y * lampFacing * lampShare * 3.7 / (1.0 + lampAway * lampAway / 40.0) + 0.10 * (1.0 - 0.8 * float(kind == 17)) * vLight.z / (1.0 + lampAway * lampAway / 60.0));
     vec3 toRed = RED_LAMP - vPlace;
     float redAway = length(toRed);
     light += vec3(1.0, 0.10, 0.04) * clamp(dot(normal, toRed / redAway) * 0.7 + 0.3, 0.0, 1.0) * 1.7 * exp(-redAway * 0.2) * (1.0 - 0.6 * float(kind == 17)) / (1.0 + redAway * redAway / 9.0);
     #ifdef CAN_OPEN
       // Inside the shell it is dim, lit by the lab.
-      if (isBack || kind == 18 || (vPlace.y > -0.6 && vPlace.y < -0.2 && vPlace.z > -24.0)) { light = vec3(0.10, 0.125, 0.14) * (0.5 + 0.5 * open); }
+      if (isBack || kind == 18 || (vPlace.y > -3.3 && vPlace.y < -2.95 && vPlace.x < -100.0)) { light = vec3(0.10, 0.125, 0.14) * (0.5 + 0.5 * open); }
     #else
       if (isBack) { light *= 0.5; }
     #endif
@@ -605,6 +618,7 @@ const FLAKE_VERTEX = `
   uniform float uIsUnder;
   uniform float uSnowBlow;
   uniform float uFlakeShare;
+  uniform vec3 uEye;
   uniform vec3 uFlakeDrift;
   uniform vec3 uFlakeWay;
   attribute float speed;
@@ -622,16 +636,16 @@ const FLAKE_VERTEX = `
     // each still flies whole boxes before the drift starts again.
     float pace = 1.0 + isStorm * 0.1 * (floor(fract(speed * 7.3) * 5.0) - 2.0);
     vec3 drift = uFlakeDrift * pace - vec3(0.0, speed * 0.7 * uSeconds, 0.0) + vec3(sin(uSeconds * speed + position.x * 9.0), 0.0, cos(uSeconds * speed + position.z * 9.0)) * 0.5;
-    vec3 place = mod(position * box + drift - cameraPosition, box) - box * 0.5 + cameraPosition;
-    vec4 seen = viewMatrix * vec4(place, 1.0);
+    vec3 place = mod(position * box + drift - uEye, box) - box * 0.5 + uEye;
+    vec4 seen = modelViewMatrix * vec4(place, 1.0);
     float far = length(seen.xyz);
     vShare = smoothstep(0.8, 3.0, far) * smoothstep(24.0 - 12.0 * isStorm, 14.0 - 7.0 * isStorm, far) * (1.0 - uIsUnder) * smoothstep(turn - 0.02, turn, uFlakeShare);
     // None fall inside the building, which is open while you look into it.
-    if (place.x < 42.0 && place.x > -58.0 && place.z > -24.0 && place.z < 27.0 && place.y < 21.0) { vShare = 0.0; }
+    if (place.x < 42.0 && place.x > -184.0 && place.z > -24.0 - 14.0 * step(place.x, -98.0) && place.z < 27.0 + 8.0 * step(place.x, -98.0) && place.y < 21.0) { vShare = 0.0; }
     float lampAway = length(place - LAMP);
     vColour = vec3(0.30, 0.36, 0.48) * (1.0 - 0.25 * uSnowBlow) + vec3(1.0, 0.55, 0.2) * 1.2 / (1.0 + lampAway * lampAway / 40.0);
     // The way it flies as the eye sees it, y down as in the point's own picture.
-    vec3 flight = mat3(viewMatrix) * uFlakeWay;
+    vec3 flight = mat3(modelViewMatrix) * uFlakeWay;
     vec2 across = flight.xy - seen.xy * (flight.z / min(seen.z, -0.5));
     vec2 driven = vec2(across.x, -across.y) / max(length(across), 0.05);
     // A streak looks the same the other way round, so the two never cancel out.
@@ -664,13 +678,14 @@ const FLAKE_FRAGMENT = `
 // The thick of a storm: rings round the eye, one inside the other, on which snow
 // is driven past in flecks and in torn veils. They are only there in a storm.
 const GUST_VERTEX = `
+  uniform vec3 uEye;
   attribute float wide;
   varying vec3 vPlace;
   varying vec3 vRing;
   void main() {
     vRing = vec3(position.xz, wide);
-    vPlace = cameraPosition + position * wide;
-    gl_Position = projectionMatrix * viewMatrix * vec4(vPlace, 1.0);
+    vPlace = uEye + position * wide;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(vPlace, 1.0);
   }
 `;
 const GUST_FRAGMENT = `
@@ -678,6 +693,7 @@ const GUST_FRAGMENT = `
   uniform float uSnowBlow;
   uniform vec2 uSnowDrift;
   uniform vec3 uFlakeWay;
+  uniform vec3 uEye;
   uniform float uVeilShare;
   uniform sampler2D uStrands;
   varying vec3 vPlace;
@@ -708,7 +724,7 @@ const GUST_FRAGMENT = `
   }
   void main() {
     // None gets inside the building, not even while it stands open.
-    if (vPlace.x < 42.0 && vPlace.x > -58.0 && vPlace.z > -24.0 && vPlace.z < 27.0 && vPlace.y < 23.0) { discard; }
+    if (vPlace.x < 42.0 && vPlace.x > -184.0 && vPlace.z > -24.0 - 14.0 * step(vPlace.x, -98.0) && vPlace.z < 27.0 + 8.0 * step(vPlace.x, -98.0) && vPlace.y < 23.0) { discard; }
     float away = vRing.z;
     // Looking across the wind the snow flies past. Looking along it there is
     // nothing to see on the rings: the flakes come straight at you there.
@@ -730,7 +746,7 @@ const GUST_FRAGMENT = `
       veil += veilAt(sheet, away) * past2;
     }
     // The rings end softly above and below.
-    float height = abs(vPlace.y - cameraPosition.y) / away;
+    float height = abs(vPlace.y - uEye.y) / away;
     float share = (flecks * 0.62 + veil * uVeilShare) * smoothstep(1.15, 0.55, height) * smoothstep(0.35, 0.9, uSnowBlow);
     if (share < 0.004) { discard; }
     vec3 toLamp = LAMP - vPlace;
@@ -750,7 +766,7 @@ const GLEAM_VERTEX = `
     vSpot = spot.xy;
     // The lamp on the mast goes with the roof while the building stands open.
     vTint = tint * (1.0 - uOpen * step(25.0, position.y));
-    vec4 seen = viewMatrix * vec4(position, 1.0);
+    vec4 seen = modelViewMatrix * vec4(position, 1.0);
     // A little towards the eye, so that the lamp's own bracket doesn't cut it.
     seen.xyz *= 1.0 - 0.5 / max(length(seen.xyz), 1.0);
     seen.xy += spot.xy * spot.zw;
@@ -785,6 +801,8 @@ export function createShades(THREE, hasFinish, grain) {
     uAir: { value: 1 },
     uGleam: { value: 1 },
     uOpen: { value: 0 },
+    // Where the eye is, in the building's own frame (crypt-security-plan.js).
+    uEye: { value: new THREE.Vector3() },
     uIsUnder: { value: 0 },
     uSeconds: { value: 0 },
     uSnowfall: { value: 0 },
