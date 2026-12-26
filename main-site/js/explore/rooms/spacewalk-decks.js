@@ -456,7 +456,7 @@ function buildMaintenance(welder) {
     return [x, height + y];
   });
   // At its front it is thin, and grows deeper along the way.
-  const rows = [[front - 0.4, 0.94, 0.4], [front - 1.4, 1, 0.45], [front - 7, 1, 0.85], [middleZ + 6, 1.02, 1], [middleZ - 6, 1.02, 1], [back + 1.4, 1, 1], [back + 0.4, 0.94, 1]].map(([z, share, deep]) => {
+  const rows = [[front - 0.4, 0.94, 0.12], [front - 1.4, 1, 0.14], [front - 9, 1, 0.18], [middleZ + 3, 1.02, 0.7], [middleZ - 6, 1.02, 1], [back + 1.4, 1, 1], [back + 0.4, 0.94, 1]].map(([z, share, deep]) => {
     return profile.map(([x, y]) => {
       return [6 + (x - 6) * share, height - 0.5 * share + (y - height + 0.5) * share * deep, z];
     });
@@ -475,13 +475,13 @@ function buildMaintenance(welder) {
   const face = left - right + 4.62;
   // Dark slits in a row, long vents along the bottom, and little girders that
   // jut out and end in the air.
-  for (let z = front - 3; z > back + 2; z -= 2.6) {
+  for (let z = front - 13.4; z > back + 2; z -= 2.6) {
     welder.box([face + 0.1, height - 3, z], [0.7, 0.34, 1.4], DARK);
   }
-  for (let z = front - 5.5; z > back + 3; z -= 8.6) {
+  for (let z = front - 20; z > back + 3; z -= 8.6) {
     welder.turned([face + 1.7, height - 8.9, z + 3.6], [0, 0, -1], [[0, 0.5], [7.4, 0.5]], 8, DARK);
   }
-  for (const [z, y, long] of [[-4, -4.4, 7], [-21, -4.8, 8.5], [-31, -4.2, 6]]) {
+  for (const [z, y, long] of [[-4, -1, 7], [-21, -4.8, 8.5], [-31, -4.2, 6]]) {
     welder.truss([face + 1, height + y, z], [face - long, height + y - 0.9, z + 1.6], { wide: 1.3, high: 0.9, bay: 1.3, thick: 0.14, strut: 0.08, look: DARK });
   }
   // Slanting stays under the rim of the deck.

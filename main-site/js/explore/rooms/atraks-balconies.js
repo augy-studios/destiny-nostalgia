@@ -57,7 +57,7 @@ function buildLowWall(set, isEast) {
   wallMark(set, "logo", [x - 0.18, 2.7, -21.2], 3.4, 2.5, INK.grey, -Math.PI / 2);
   capsuleCrate(set, { x: x + 3, z: 2.6, turn: 0.2, long: 2.6, paint: PAINTS.whitePlain, ends: PAINTS.red });
   capsuleCrate(set, { x: x + 2.4, z: 5.8, turn: 1.4, long: 2, paint: PAINTS.dark });
-  buildLock(set, { at: [to, 0, z], turn: -Math.PI / 2, top: LOWER_LOCK.height, lineAt() { return 0; }, floor: PAINTS.whiteFloor, isOpen: isEast });
+  buildLock(set, { at: [to, 0, z], turn: -Math.PI / 2, top: LOWER_LOCK.height, lineAt() { return 0; }, floor: PAINTS.whiteFloor, isOpen: isEast, isDim: true });
   // Black signs beside it, and a large red one on the floor before it.
   signWall(set, { at: [(x + to) / 2, 0, north + 0.01], turn: 0 });
   signWall(set, { at: [x - 0.18, 0, north - 2.6], turn: -Math.PI / 2 });

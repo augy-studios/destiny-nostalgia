@@ -117,31 +117,50 @@ export function looseCables(set, line, { y = 0, count = 3, thick = 0.045, gap = 
 export function clothHeap(set, { x, z, y = 0, wide, deep, tall, turn = 0, seed = 0, paint = PALE_CLOTH, hasPrint = false }) {
   placed(set, { at: [x, y, z], turn }, () => {
     softShadow(set, -wide / 2, -deep / 2, wide / 2, deep / 2, 0, 0.9);
+    // Folds hang where the cloth has too much width: narrow ridges with wide hollows
+    // between them, uneven in place and depth. 1 is a ridge, 0 the hollow.
+    function foldAt(angle) {
+      const wander = angle + Math.sin(angle * 2 + seed) * 0.16 + Math.sin(angle * 5 + seed * 1.3) * 0.05;
+      const broad = 1 - Math.abs(Math.sin(wander * 5.5 + seed));
+      const fine = 1 - Math.abs(Math.sin(wander * 11.5 + seed * 2.1));
+      const depth = 0.55 + 0.45 * Math.sin(angle * 3 + seed * 0.7);
+      return broad ** 1.6 * depth + fine ** 2 * 0.38 * (1 - depth * 0.6);
+    }
     function at(across, along) {
       const angle = -across * FULL_TURN;
       const boxy = 1 / Math.max(Math.abs(Math.cos(angle)) ** 5 + Math.abs(Math.sin(angle)) ** 5, 0.0001) ** 0.2;
       const drop = Math.min(along / 0.56, 1);
       const inwards = Math.max(along - 0.56, 0) / 0.44;
-      const folds = Math.sin(angle * 8 + seed + Math.sin(angle * 3) * 1.4) * 0.05 + Math.sin(angle * 19 + seed * 2) * 0.026;
-      const reach = boxy * (1 + 0.16 * (1 - drop) ** 1.6 + folds * (1.4 - drop)) * (1 - inwards);
+      // Folds are deepest at the hem and gone where the cloth lies on top.
+      const loose = (1 - drop) ** 0.7 + 0.24 * (1 - inwards) ** 3;
+      const fold = foldAt(angle + (1 - drop) * 0.05 * Math.sin(angle * 4 + seed));
+      const reach = boxy * (0.95 + 0.17 * (1 - drop) ** 1.6 + (fold - 0.35) * 0.2 * loose) * (1 - inwards);
       const placeX = Math.cos(angle) * reach;
       const placeZ = Math.sin(angle) * reach;
-      // What is under it stands at uneven heights.
-      const lumps = 0.88 + 0.09 * Math.sin(placeX * 3 + seed) + 0.07 * Math.sin(placeZ * 3.4 + seed * 1.7) + 0.025 * Math.sin(placeX * 9 + placeZ * 7 + seed);
+      // What is under it stands at uneven heights, and long creases run between.
+      const lumps = 0.88 + 0.1 * Math.sin(placeX * 3 + seed) + 0.08 * Math.sin(placeZ * 3.4 + seed * 1.7);
+      const crease = (1 - Math.abs(Math.sin(placeX * 3.1 + placeZ * 2.3 + seed * 1.9))) ** 4 * 0.055 + (1 - Math.abs(Math.sin(placeX * 2.2 - placeZ * 3.7 + seed))) ** 5 * 0.05;
       const dome = 0.68 * drop ** 1.15 + 0.32 * Math.sin(inwards * Math.PI * 0.5);
-      const hang = Math.sin(angle * 8 + seed + 1.3) * 0.035 * Math.sin(drop * Math.PI);
-      return [placeX * wide * 0.5, tall * (dome * lumps + hang), placeZ * deep * 0.5];
+      // The hem is drawn up between the folds, and lies on the floor under them.
+      const hem = (1 - drop) ** 5 * (0.02 + 0.05 * (1 - Math.min(fold * 1.6, 1)));
+      return [placeX * wide * 0.5, tall * (dome * lumps + crease * drop + hem), placeZ * deep * 0.5];
     }
-    set.solid.skin(set.solid.pieces(72, 26), set.solid.pieces(24, 9), at, paint, { shadeAt(across, along) { return 0.35 + 0.65 * Math.min(along * 1.9, 1); } });
+    // The hollows get less light than the ridges.
+    function shadeAt(across, along) {
+      const loose = Math.max(1 - along / 0.62, 0);
+      const fold = Math.min(foldAt(-across * FULL_TURN) * 1.5, 1);
+      return (0.4 + 0.6 * Math.min(along * 1.9, 1)) * (1 - 0.6 * (1 - fold) * loose ** 0.6);
+    }
+    set.solid.skin(set.solid.pieces(128, 44), set.solid.pieces(28, 11), at, paint, { shadeAt });
     if (hasPrint) {
       for (const [from, to, low, high] of [[0.16, 0.34, 0.34, 0.84], [0.62, 0.8, 0.3, 0.8]]) {
-        const steps = 6;
+        const steps = 14;
         const region = REGIONS.zigzag;
         for (let row = 0; row < steps; row += 1) {
           for (let column = 0; column < steps; column += 1) {
             const shares = [[column, row], [column + 1, row], [column + 1, row + 1], [column, row + 1]].map(([a, b]) => { return [a / steps, b / steps]; });
-            const corners = shares.map(([a, b]) => { return at(from + (to - from) * a, low + (high - low) * b).map((value, axis) => { return value + [0, 0.03, 0][axis]; }); });
-            const middle = corners.map(([a, b, c]) => { return [a * 1.02, b, c * 1.03]; });
+            const corners = shares.map(([a, b]) => { return at(from + (to - from) * a, low + (high - low) * b).map((value, axis) => { return value + [0, 0.02, 0][axis]; }); });
+            const middle = corners.map(([a, b, c]) => { return [a * 1.018, b, c * 1.018]; });
             const picture = {
               left: region.left + (region.right - region.left) * (column / steps), right: region.left + (region.right - region.left) * ((column + 1) / steps),
               bottom: region.bottom + (region.top - region.bottom) * (row / steps), top: region.bottom + (region.top - region.bottom) * ((row + 1) / steps),

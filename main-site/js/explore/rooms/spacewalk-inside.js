@@ -48,8 +48,8 @@ function buildTunnel(welder) {
         },
       });
     };
-    run([[-2.2, 0.05], [1.1, 0.05], [tunnel.bend, 0.05], [2.2, 0.05]], TEALY);
-    run([[-half, LOW], [1.1, LOW], [tunnel.bend, LOW], [half, LOW]], DARK);
+    run([[-2.2, 0.05], [tunnel.bend, 0.05], [2.2, 0.05]], TEALY);
+    run([[-half, LOW], [tunnel.bend, LOW], [half, LOW]], DARK);
     for (const sign of [-1, 1]) {
       const place = ([x, y]) => {
         return [sign * x, y];
@@ -66,8 +66,11 @@ function buildTunnel(welder) {
     for (const sign of [-1, 1]) {
       welder.pipe([[sign * 1.3, LOW - 0.12, 1], [sign * 1.3, LOW - 0.12, -long]], 0.09, DARK, 6 + detail);
     }
-    welder.box([1.9, LOW - 0.5, -4.6], [0.5, 0.06, 0.16], WHITE_LAMP);
-    welder.box([-2.1, LOW - 0.5, -6.6], [0.3, 0.06, 0.12], lampLook([0.6, 1, 0.92], 0.8));
+    // Three small lamps in a row before the frame, and a long one on the left.
+    for (const x of [-2.4, 0, 2.4]) {
+      welder.box([x, LOW - 0.52, -long + 2.7], [0.3, 0.08, 0.14], WHITE_LAMP);
+    }
+    welder.box([-3.6, LOW - 0.34, -4.4], [0.1, 0.08, 2.2], lampLook([0.6, 1, 0.92], 0.8));
     // One rounded frame, whose foot lies under the floor.
     const pieces = 3 + detail * 3;
     const middle = [0, 1.36];
@@ -95,14 +98,15 @@ function buildBody(welder) {
   // Along its own x; its +z looks to the way in.
   welder.within([at[0], height, at[1]], [along[0], 0, along[1]], [0, 1, 0], [-along[1], 0, along[0]], () => {
     const start = -long / 2;
-    welder.turned([start, 0, 0], [1, 0, 0], [[0, 0.02], [0.03, 0.7], [0.18, 1.18], [0.46, radius - 0.24], [0.9, radius - 0.05], [1.4, radius], [long * 0.5, radius], [long - 0.5, radius], [long - 0.12, radius - 0.12], [long, radius - 0.42], [long, 0.8]], sides, YELLOW, { sharp: 0.4 });
-    welder.turned([start + long, 0, 0], [1, 0, 0], [[0, 1.3], [1.4, 1.3], [1.5, 1.1], [3.4, 1.1]], sides, { colour: [0.4, 0.24, 0.07], kind: KINDS.gloss, open: 1 });
-    for (const far of [1.5, 4.7, 8.6, 11.8]) {
+    welder.turned([start, 0, 0], [1, 0, 0], [[0, 0.02], [0.03, 0.8], [0.18, radius - 0.56], [0.46, radius - 0.24], [0.9, radius - 0.05], [1.4, radius], [long * 0.5, radius], [long - 0.5, radius], [long - 0.12, radius - 0.12], [long, radius - 0.42], [long, 0.8]], sides, YELLOW, { sharp: 0.4 });
+    welder.turned([start + long, 0, 0], [1, 0, 0], [[0, 1.5], [1.4, 1.5], [1.5, 1.3], [2.8, 1.3]], sides, { colour: [0.4, 0.24, 0.07], kind: KINDS.gloss, open: 1 });
+    for (const far of [1.5, 4.7, 8.8, 12.4]) {
       welder.turned([start + far, 0, 0], [1, 0, 0], [[0, radius + 0.008], [0.05, radius + 0.008]], sides, BLACK);
     }
     // A patch that lies on the body: where along it, and between which angles.
     const patch = (from, to, low, high, out, look) => {
-      const pieces = 3 + detail * 3;
+      // With fewer pieces its straight stretches would sink into the round body.
+      const pieces = 8 + detail * 2;
       const rows = [];
       for (let piece = 0; piece <= pieces; piece += 1) {
         const angle = low + ((high - low) * piece) / pieces;
@@ -112,7 +116,7 @@ function buildBody(welder) {
       }
       welder.skin(rows, look, { sharp: 0.4 });
     };
-    for (const far of [2.7, 11]) {
+    for (const far of [2.7, 11.4]) {
       patch(far - 0.1, far + 1.6, -0.62, 0.72, 0.02, BLACK);
       patch(far, far + 1.5, -0.56, 0.66, 0.035, { colour: [0.36, 0.24, 0.12], kind: KINDS.slots, open: 1 });
     }
@@ -143,7 +147,7 @@ function buildWindows(welder) {
         welder.quad([x, low, -0.1], [x, low, outLow], [x, high, outHigh], [x, high, -0.1], WALL);
       }
     }
-    welder.quad([0, 5.4, 1.3], [long, 5.4, 1.3], [long, HIGH, 1.5], [0, HIGH, 1.5], WALL);
+    welder.quad([0, 5.38, 1.18], [long, 5.38, 1.18], [long, HIGH, 1.5], [0, HIGH, 1.5], WALL);
     for (let bay = 0; bay < bays; bay += 1) {
       const middle = (bay + 0.5) * wide;
       welder.quad([bay * wide, 1.7, 0], [(bay + 1) * wide, 1.7, 0], [(bay + 1) * wide, 5.4, 1.2], [bay * wide, 5.4, 1.2], lampLook([0.5, 0.56, 0.66], 0.2 + 0.05 * ((bay * 3) % 4)));
@@ -201,7 +205,7 @@ export function buildHold(welder) {
   }
   // What the tunnel leaves open beside the small door it starts from, and the edges
   // between that and the wall of the orange hall.
-  for (const [one, two] of [[[left, front], [left, 300.7]], [[left, 297.3], [left, 293.6]], [[left, front], [50, front]], [[left - 0.5, 300.8], [left + 0.02, 300.8]], [[left - 0.5, 297.2], [left + 0.02, 297.2]]]) {
+  for (const [one, two] of [[[left, front], [left, 300.7]], [[left, 297.3], [left, 293.6]], [[left, front], [51, front]], [[left - 0.5, 300.8], [left + 0.02, 300.8]], [[left - 0.5, 297.2], [left + 0.02, 297.2]]]) {
     welder.quad([one[0], floor, one[1]], [two[0], floor, two[1]], [two[0], floor + 3.9, two[1]], [one[0], floor + 3.9, one[1]], WALL);
   }
   // Slanted plates along the plain walls, with dark seams between them.

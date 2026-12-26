@@ -14,7 +14,7 @@ export const BOARDS = { colour: [0.42, 0.45, 0.52], kind: KINDS.boards, open: 1 
 export const GLASS = { colour: [0.012, 0.014, 0.02], kind: KINDS.steel, open: 1 };
 
 const UNDERSIDE = { colour: [0.5, 0.5, 0.55], kind: KINDS.gloss, open: 1 };
-const FLANK_WHITE = { colour: [0.8, 0.79, 0.84], kind: KINDS.gloss, open: 1 };
+const FLANK_WHITE = { colour: [0.86, 0.84, 0.88], kind: KINDS.smeared, open: 1 };
 
 // A lamp that shines by itself.
 export function lampLook(colour, strength) {

@@ -139,13 +139,39 @@ function bands(pen, turns, count, gap) {
   }
 }
 
-// Two linked rings with a bar: the company's sign.
+// The company's sign: one band that runs round a left loop, slants up through the
+// middle and runs back round a right one, with a small star over and under it. It is
+// the same upside down, but not in a mirror.
 function company(pen, x, y, size) {
-  pen.lineWidth = size * 0.2;
-  ring(pen, x - size * 0.4, y, size * 0.34, 0.7, FULL_TURN - 0.7);
-  ring(pen, x + size * 0.4, y, size * 0.34);
-  line(pen, [[x - size * 0.16, y], [x + size * 0.1, y]]);
-  line(pen, [[x + size * 0.06, y - size * 0.62], [x + size * 0.06, y + size * 0.34]]);
+  const radius = size * 0.3;
+  const aside = size * 0.36;
+  pen.save();
+  pen.lineWidth = size * 0.15;
+  pen.lineCap = "butt";
+  pen.lineJoin = "round";
+  for (const turn of [0, Math.PI]) {
+    pen.save();
+    pen.translate(x, y);
+    pen.rotate(turn);
+    pen.beginPath();
+    // From the free end over the left loop to its foot, and half the way up the slant.
+    pen.arc(-aside, 0, radius, -0.85, FULL_TURN / 4, true);
+    pen.bezierCurveTo(-size * 0.16, radius, -size * 0.1, size * 0.14, 0, 0);
+    pen.stroke();
+    // The star, with four thin points.
+    const high = size * 0.6;
+    const long = size * 0.2;
+    const waist = size * 0.035;
+    pen.beginPath();
+    pen.moveTo(0, -high - long);
+    pen.quadraticCurveTo(waist, -high - waist, long, -high);
+    pen.quadraticCurveTo(waist, -high + waist, 0, -high + long);
+    pen.quadraticCurveTo(-waist, -high + waist, -long, -high);
+    pen.quadraticCurveTo(-waist, -high - waist, 0, -high - long);
+    pen.fill();
+    pen.restore();
+  }
+  pen.restore();
 }
 
 // A person seen from the front, about `tall` high, in soft light.
@@ -576,7 +602,7 @@ const PAINTERS = {
     disc(pen, middle, 250, 24);
   },
   logo(pen, width, height) {
-    company(pen, width / 2, height / 2 + 12, 116);
+    company(pen, width / 2, height / 2, 118);
   },
   arrowSign(pen, width, height) {
     pen.beginPath();

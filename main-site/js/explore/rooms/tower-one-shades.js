@@ -12,6 +12,11 @@ export const KINDS = {
   lattice: 16, rug: 17, bark: 18, water: 19, deck: 20, frond: 21, pane: 22,
 };
 
+// Between which distances from the middle of the Tower the flat land and the mountains
+// melt into the sky.
+const LAND_FADE = [6600, 8900];
+const PEAK_FADE = [7800, 10150];
+
 // A number as GLSL wants it, always with a point.
 export function real(value) {
   return value.toFixed(6);
@@ -588,6 +593,7 @@ const FAR_FRAGMENT = `
     vec3 facing = normalize(vFacing + vec3(0.000001));
     vec3 result;
     float haze;
+    float outwards = length(vPlace.xz);
     if (vKind > 2.5) {
       // The Traveler: pale and smooth, dented here and there, with clouds before it.
       vec3 ball = normalize(vPlace - ${vector(TRAVELER.at)});
@@ -651,7 +657,8 @@ const FAR_FRAGMENT = `
       vec4 grain = texture2D(uWear, vPlace.xz / 210.0);
       result = city.rgb * city.rgb * light * (0.36 + 0.5 * grain.b) * (1.0 - 0.6 * farOutside());
       result += vec3(1.7, 0.95, 0.42) * city.a * (0.6 + 0.4 * grain.g) * (1.0 + 2.2 * farOutside());
-      haze = 1.0 - exp(-far / 5200.0);
+      // Out towards the foot of the mountains it lies in the same haze as they do.
+      haze = 1.0 - exp(-far / 5200.0 - 0.8 * smoothstep(1300.0, 2650.0, outwards));
     }
     // Low mist drifts over all of it.
     float mist = texture2D(uWear, vPlace.xz / 5200.0 + vec2(uSeconds * 0.0004, 0.0)).r * 0.7 + texture2D(uWear, vPlace.zx / 1700.0 - vec2(uSeconds * 0.0007, 0.0)).r * 0.3;
@@ -660,6 +667,10 @@ const FAR_FRAGMENT = `
     result = mix(result, mix(vec3(0.2, 0.27, 0.37), airLight(-way), smoothstep(1200.0, 7000.0, far)), veil);
     haze = mix(haze, 1.0, farOutside() * 0.42 * step(0.5, vKind));
     result = mix(result, airLight(-way), clamp(haze, 0.0, 0.97));
+    // Where the land ends it turns into the sky behind it, so that nobody sees an edge.
+    float isGone = mix(smoothstep(${real(LAND_FADE[0])}, ${real(LAND_FADE[1])}, outwards), smoothstep(${real(PEAK_FADE[0])}, ${real(PEAK_FADE[1])}, outwards), step(0.5, vKind));
+    float fromSun = sqrt(max(1.0 - dot(-way, SUN), 0.0) * 2.0);
+    result = mix(result, skyLight(-way, 2.0) + vec3(1.0, 0.6, 0.3) * exp(-fromSun * 9.0) * 0.7, isGone);
     result = mix(result, vec3(0.2, 0.17, 0.3), fromHangar() * 0.96);
     gl_FragColor = vec4(max(result, vec3(0.0)), 1.0);
   }

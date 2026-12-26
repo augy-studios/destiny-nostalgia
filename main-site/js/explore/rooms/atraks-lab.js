@@ -112,9 +112,10 @@ function buildSide(set) {
     solid.block([east - 0.12, LAB_WINDOW.foot - 0.12, from], [east, LAB_WINDOW.foot, to], PAINTS.greyPlain, { edge: 0.03, skip: "X" });
     solid.block([east - 0.2, 0.08, from + 0.1], [east, LAB_WINDOW.foot - 0.16, to - 0.1], PAINTS.machine, { edge: 0.04, skip: "X" });
   }
-  const upper = [[-0.36, head - 0.1, PAINTS.dark, 0.6], [-0.5, head, PAINTS.whitePlain], [-0.6, head + 0.5, PAINTS.whitePlain], [-0.5, 4.1, PAINTS.dark], [-0.5, 4.7, PAINTS.white], [-1.1, 5.4, PAINTS.whitePlain], [-1.3, 6.2, PAINTS.dark], [-1.3, ceiling, null]];
+  const upper = [[-0.36, head - 0.1, PAINTS.dark, 0.6], [-0.5, head, PAINTS.whitePlain], [-0.6, head + 0.5, PAINTS.whitePlain], [-0.5, 4.1, PAINTS.dark], [-0.5, 4.7, PAINTS.white], [-1.1, 5.4, PAINTS.whitePlain], [-1.3, 6.2, PAINTS.dark], [-1.3, ceiling + 0.04, null]];
   solid.plate([[east - 0.36, head - 0.1, north], [east - 0.36, head - 0.1, south], [east, head - 0.1, south], [east, head - 0.1, north]].reverse(), PAINTS.darkPlain);
-  solid.sweep(upper, [[east, south], [east, north]]);
+  // A little too long, so that no light shows where it meets the walls.
+  solid.sweep(upper, [[east, south + 0.04], [east, north]]);
   for (const z of [8.2, 13.6, 18.6]) {
     for (const aside of [-0.3, 0.3]) {
       solid.block([east - 0.62, 4.2, z + aside - 0.18], [east - 0.46, 4.56, z + aside + 0.18], PAINTS.tealLamp, { skip: "X" });
@@ -139,7 +140,7 @@ export function buildLab(set) {
   for (const side of [1, -1]) {
     placed(set, { isMirrored: side < 0 }, () => {
       const { from, to, height } = RING_DOOR;
-      for (const [left, right, foot, head] of [[east, to, 0, height], [from, glass.half, 0, height], [east, glass.half, height, ceiling]]) {
+      for (const [left, right, foot, head] of [[east, to, 0, height], [from, glass.half, 0, height], [east, glass.half, height, ceiling + 0.04]]) {
         solid.plate([[left, foot, south], [right, foot, south], [right, head, south], [left, head, south]], PAINTS.white);
       }
       for (const x of [from - 0.16, to]) {
@@ -148,12 +149,12 @@ export function buildLab(set) {
       solid.block([from, height, south - 0.16], [to, height + 0.16, south], PAINTS.dark, { edge: 0.04, skip: "Z" });
     });
   }
-  solid.plate([[glass.half, glass.head, south], [-glass.half, glass.head, south], [-glass.half, ceiling, south], [glass.half, ceiling, south]], PAINTS.dark);
+  solid.plate([[glass.half, glass.head, south], [-glass.half, glass.head, south], [-glass.half, ceiling + 0.04, south], [glass.half, ceiling + 0.04, south]], PAINTS.dark);
   solid.block([-glass.half - 0.4, 0, south - 0.3], [glass.half + 0.4, 0.14, south], PAINTS.oldSteel, { edge: 0.05, skip: "yZ" });
   // The wall over the opening to the hall.
   solid.plate([[west, HALL.ceiling - 3.4, north + 0.42], [east, HALL.ceiling - 3.4, north + 0.42], [east, ceiling, north + 0.42], [west, ceiling, north + 0.42]], PAINTS.dark);
   // White globes that bulge out of the ceiling, with a dark frame round each.
-  solid.floor([[west, north], [east, north], [east, south], [west, south]], ceiling, PAINTS.dark, { isCeiling: true });
+  solid.floor([[west, north], [east, north], [east, south + 0.04], [west, south + 0.04]], ceiling, PAINTS.dark, { isCeiling: true });
   for (const [x, z, radius] of [[-8.6, 8.6, 2.7], [-2.9, 8, 2.8], [2.9, 8, 2.8], [8.6, 8.6, 2.7], [-8.6, 14.6, 2.9], [8.6, 14.6, 2.9], [-3.6, 18.4, 2.5], [3.6, 18.4, 2.5]]) {
     const profile = [];
     for (let step = 0; step <= 9; step += 1) {
@@ -252,8 +253,9 @@ export function buildControl(set) {
   for (const x of [-6.2, 6.2]) {
     solid.plate([over(x - 0.9, 0.02, 0.05), over(x + 0.9, 0.02, 0.05), over(x + 0.9, 0.98, 0.05), over(x - 0.9, 0.98, 0.05)], PAINTS.white);
   }
-  solid.plate([[-east, low[1] - 0.02, north], [east, low[1] - 0.02, north], [east, low[1] - 0.02, low[0]], [-east, low[1] - 0.02, low[0]]], PAINTS.white);
-  solid.floor([[west, north], [east, north], [east, south], [west, south]], ceiling, PAINTS.white, { isCeiling: true });
+  solid.plate([[-east, low[1] - 0.02, z], [east, low[1] - 0.02, z], [east, low[1] - 0.02, low[0]], [-east, low[1] - 0.02, low[0]]], PAINTS.white);
+  // It ends behind the wall of the laboratory, so that its edge never shows in there.
+  solid.floor([[west, z], [east, z], [east, south], [west, south]], ceiling, PAINTS.white, { isCeiling: true });
   for (const x of [-3.4, 3.4]) {
     stripLamp(set, [x, ceiling - 0.2, 27], [x, ceiling - 0.2, 31], 0.3, PAINTS.tealLamp, PAINTS.greyPlain);
   }
@@ -262,8 +264,8 @@ export function buildControl(set) {
       // The side walls: a long low window into the side room, a door beside it, and
       // over both a white wall that leans in.
       const holes = [{ north: SLOT.north, south: SLOT.south, foot: SLOT.foot, head: SLOT.head }, { north: SIDE_DOOR.north, south: SIDE_DOOR.south, foot: 0, head: SIDE_DOOR.height }];
-      wallWithHoles(solid, { x: east, side: -1, north, south, foot: 0, head: 3.1, holes, paint: PAINTS.white });
-      solid.sweep([[0, 3.1, PAINTS.whitePlain], [-0.12, 3.2, PAINTS.whitePlain], [-0.5, 4.3, PAINTS.white], [-0.9, ceiling, null]], [[east, south], [east, north]]);
+      wallWithHoles(solid, { x: east, side: -1, north: z, south, foot: 0, head: 3.1, holes, paint: PAINTS.white });
+      solid.sweep([[0, 3.1, PAINTS.whitePlain], [-0.12, 3.2, PAINTS.whitePlain], [-0.5, 4.3, PAINTS.white], [-0.9, ceiling, null]], [[east, south], [east, z]]);
       for (const [low, high] of [[SLOT.foot - 0.14, SLOT.foot], [SLOT.head, SLOT.head + 0.14]]) {
         solid.block([east - 0.12, low, SLOT.north - 0.14], [east, high, SLOT.south + 0.14], PAINTS.dark, { edge: 0.03, skip: "X" });
       }

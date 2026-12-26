@@ -1,10 +1,10 @@
 // Explore: the corner of the Courtyard in the Tower of Destiny 2 where the old tree
 // stands: its bed, the round stone steps behind it, the lawn with slim trees that reaches
 // out over the City, and the wall with ivy and a bust. Also the red tent under the
-// gallery, and the broken old tower that leans over the Hangar.
+// gallery.
 import { CORNER, COURT, GALLERY, TIER, TREE, ZAVALA } from "./tower-two-plan.js";
 import { add, chanceAt } from "./tower-two-welder.js";
-import { PAINTS, barrel, crate, fern, flatRing, girder, ivy, lantern, look, lump, parapet, patch, plane, roundWall, sail, signOn } from "./tower-two-parts.js";
+import { PAINTS, barrel, crate, fern, flatRing, ivy, lantern, look, lump, parapet, patch, plane, roundWall, sail, signOn } from "./tower-two-parts.js";
 import { PINK_LEAVES, oldTree, shrub } from "./tower-two-tree.js";
 
 const ROUND = Math.PI * 2;
@@ -171,77 +171,5 @@ export function buildTent(w) {
   for (const [x, y, z, tint] of [[reach - 0.2, 3.1, front + 0.3, [1, 0.5, 0.34]], [GALLERY.front + 1.8, 3.4, front - 0.8, [1, 0.86, 0.66]], [GALLERY.front + 1.5, 3.1, front - 1.5, [1, 0.8, 0.56]], [GALLERY.front + 2.1, 2.9, back + 1.1, [1, 0.44, 0.34]]]) {
     shine.push(lantern(w, [x, y, z], tint, { wide: 0.5, high: 0.72, strength: 0.6 }));
   }
-  return shine;
-}
-
-// The broken old tower behind the Hangar: white and red, torn open at its top, held by
-// yellow scaffolds, and leaning towards the Courtyard.
-export function buildOldTower(w) {
-  const shine = [];
-  const pale = look("concrete", [0.64, 0.64, 0.65]);
-  const red = look("concrete", [0.6, 0.17, 0.12]);
-  const dark = PAINTS.shade(0.6);
-  const lean = [-0.2, 0.97, 0.1];
-  w.within([206, -14, -74], [0.98, 0.2, 0], lean, [-0.02, -0.1, 0.99], () => {
-    const sides = 16;
-    const ring = (y, half, tear = 0) => {
-      return Array.from({ length: sides }, (empty, index) => {
-        const angle = (index / sides) * ROUND + ROUND / 32;
-        const box = 1 / Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)));
-        const far = half * Math.min(box, 1.2);
-        return [Math.cos(angle) * far, y - tear * chanceAt(index, 1, 67), Math.sin(angle) * far * 0.8];
-      });
-    };
-    const levels = [[0, 24], [34, 22.6], [36, 23.4], [44, 23], [46, 21.6], [72, 19.6], [74, 20.6], [80, 20.2], [82, 18.8], [106, 17]];
-    const paints = [pale, dark, red, dark, pale, dark, red, dark, pale];
-    for (let index = 0; index < levels.length - 1; index += 1) {
-      const [one, two] = [levels[index], levels[index + 1]];
-      let tear = 0;
-      if (index === levels.length - 2) {
-        tear = 17;
-      }
-      w.skin([ring(...one), ring(two[0], two[1], tear)], paints[index], { isRound: true, sharp: 0.7 });
-    }
-    w.skin([ring(84, 16.4), ring(112, 13, 14), ring(118, 6, 20)], PAINTS.black(0.6), { isRound: true, sharp: 0.9 });
-    // Ribs down its sides, rows of windows, and torn girders at the top.
-    for (let index = 0; index < 4; index += 1) {
-      for (const share of [-0.62, 0, 0.62]) {
-        const turn = (index * ROUND) / 4;
-        const at = (y, half) => {
-          const [u, v] = [half * 1.02, half * share];
-          return [Math.cos(turn) * u - Math.sin(turn) * v, y, (Math.sin(turn) * u + Math.cos(turn) * v) * 0.8];
-        };
-        w.bar(at(0, 24), at(96, 18), 1.4, 1.6, pale);
-        if (w.detail > 0) {
-          for (const y of [12, 24, 54, 64, 90]) {
-            const half = 24 - y * 0.063;
-            const [one, two] = [at(y, half), at(y, half * 1.012)];
-            w.box([(one[0] + two[0]) / 2 + 3 * Math.abs(Math.sin(turn)), y, (one[2] + two[2]) / 2 + 3 * Math.abs(Math.cos(turn))], [2.6, 3, 2.6], PAINTS.black(0.6));
-          }
-        }
-      }
-    }
-    for (let index = 0; index < [8, 16, 26][w.detail]; index += 1) {
-      const angle = chanceAt(index, 2, 67) * ROUND;
-      const far = 6 + 10 * chanceAt(index, 3, 67);
-      const foot = [Math.cos(angle) * far, 88 + 14 * chanceAt(index, 4, 67), Math.sin(angle) * far * 0.8];
-      w.bar(foot, add(foot, [(chanceAt(index, 5, 67) - 0.5) * 16, 6 + 16 * chanceAt(index, 6, 67), (chanceAt(index, 7, 67) - 0.5) * 14]), 0.8, 0.8, PAINTS.black(0.8));
-    }
-    // Slabs that hang loose, and the scaffolds on the side of the Courtyard.
-    for (let index = 0; index < 7; index += 1) {
-      const y = 50 + index * 7;
-      w.box([-21 + index * 0.4 + 3 * (chanceAt(index, 8, 67) - 0.5), y, -9 + 18 * chanceAt(index, 9, 67)], [5, 3.6, 6], [pale, PAINTS.black(0.7), dark][index % 3]);
-    }
-    const yellow = PAINTS.yellow();
-    for (const z of [-12, -2]) {
-      w.truss([-26, 0, z], [-23, 58, z], { wide: 3, high: 3, bay: 5, thick: 0.4, strut: 0.24, look: yellow });
-    }
-    for (let y = 8; y < 58; y += 10) {
-      w.box([-25.4, y, -7], [5, 0.5, 14], yellow);
-    }
-    girder(w, [-26, 58, -12], [-26, 58, 14], 1.6, yellow);
-    w.truss([4, 104, 0], [9, 138, 0], { wide: 1.6, high: 1.6, bay: 3, thick: 0.3, strut: 0.18, look: PAINTS.redSteel() });
-  });
-  shine.push([171, 58, -72, 5, 1, 0.3, 0.16, -0.8], [178, 124, -62, 6, 1, 0.24, 0.14, -0.8]);
   return shine;
 }

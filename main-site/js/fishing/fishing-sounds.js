@@ -66,34 +66,36 @@ export const DELIVERED_SOUNDS = ["catch-exotic"];
 // The folder the sound files live in.
 export const SOUND_FOLDER = "/sounds/fishing/";
 
-// The recordings, all adapted from uwuStack's main-site/sounds/. Times are
-// in seconds of the shipped file.
-//   waterLap     haishui.wav: waves lapping. loop is the part made
-//                seamless, fade how much of its end is crossfaded into its
-//                start
-//   rain         Rain.mp3: steady rain, made seamless the same way
-//   storm        RainAndThunder.mp3 from 1.9 s: two thunder rolls with a
-//                heavy rain bed between them (bed, made seamless)
-//   thunderClap  Thunder.mp3 from 0.3 s: the clap and its long roll
+// The recordings, all from uwuStack's main-site/sounds/: the rain and the thunder
+// are its own files byte for byte, the rest were made from its lossless WAVs
+// (192 kb/s).
+// Times are in seconds of the shipped file.
+//   waterLap     haishui.wav from 0.5 s: waves lapping, with the fizz between
+//                two laps turned down. loop is the part made seamless, fade
+//                how much of its end is crossfaded into its start
+//   rain         Rain.mp3 itself: steady rain, made seamless the same way. Its
+//                deep part swells once in every round; evenOutLows() steadies it
+//   thunderRolls RainAndThunder.mp3 itself: two thunder rolls
+//   thunderClap  Thunder.mp3 itself: the clap and its long roll
 //   splash       waterSplash.wav from 0.08 s: every splash and drop is cut
 //                from it (SPLASH_CUTS)
 //   bankThud     SoccerKick.wav: a soft knock, slowed and dulled into a
 //                fish landing on the bank
 export const FISHING_RECORDINGS = {
-  waterLap: { file: "water-lap.mp3", loop: [0.25, 8.75], fade: 1.5 },
-  rain: { file: "rain.mp3", loop: [0.1, 15.8], fade: 2 },
-  storm: { file: "storm.mp3", bed: [3.7, 8.3], bedFade: 1 },
-  thunderClap: { file: "thunder-clap.mp3" },
-  splash: { file: "splash.mp3" },
-  bankThud: { file: "bank-thud.mp3", from: 0.04 }
+  waterLap: { file: "water-laps.mp3", loop: [0.25, 8.75], fade: 1.5 },
+  rain: { file: "rain-full.mp3", loop: [0.1, 15.8], fade: 2 },
+  thunderRolls: { file: "rain-and-thunder.mp3" },
+  thunderClap: { file: "thunder-roll.mp3" },
+  splash: { file: "water-splash.mp3" },
+  bankThud: { file: "bank-knock.mp3", from: 0.04 }
 };
 
-// The thunder takes, played in turn as uwuStack plays them: [recording,
-// from, to] in seconds of the shipped file.
+// The thunder takes, uwuStack's own, played in turn as it plays them:
+// [recording, from, to] in seconds of the shipped file.
 export const THUNDER_TAKES = [
-  ["thunderClap", 0.15, 6.8],
-  ["storm", 0.3, 5.5],
-  ["storm", 8.4, 13.3]
+  ["thunderClap", 0.45, 7.1],
+  ["thunderRolls", 2.2, 7.4],
+  ["thunderRolls", 10.3, 15.2]
 ];
 
 // Every recording's site path, for the service worker to keep for offline
@@ -110,7 +112,7 @@ export function soundFiles() {
   return paths;
 }
 
-// The pieces of splash.mp3, as [from, to] in seconds (to null for the end).
+// The pieces of water-splash.mp3, as [from, to] in seconds (to null for the end).
 //   leadIn    a small plip before the splash proper
 //   crown     the slap and the crown thrown up
 //   bite      the crown and a little more, for the bobber pulled under
@@ -132,7 +134,7 @@ export const SPLASH_CUTS = {
   drops: [[0.99, 1.05], [1.13, 1.17], [1.2, 1.24], [1.34, 1.39]]
 };
 
-// The single laps in water-lap.mp3 that play when a wave breaks on the near
+// The single laps in water-laps.mp3 that play when a wave breaks on the near
 // shore, as [from, to, level]: from and to in seconds of the shipped file
 // (each starts at a lap's swell and runs through its wash back), level evens
 // out how loud the three are. Taken in turn, so never the same twice running.
@@ -150,7 +152,8 @@ export const WAVE_CUTS = [
 // the odd sound now and then, every minimum to maximum milliseconds.
 // wave shapes the waves breaking on the near shore: rate (speed and pitch),
 // cutoff (Hz) and level. The layers are kept soft so those waves lead.
-// rainShelf lifts the rain's top end (dB) for rain on leaves.
+// rainShelf takes some of the rain's top end away (dB, 0 or less) where the
+// rain is outside. It is never above 0: lifting it only makes the rain hiss.
 export const POND_AMBIENCE = {
   edz: {
     layers: [
@@ -161,7 +164,7 @@ export const POND_AMBIENCE = {
     drips: null,
     bubbles: null,
     wave: { rate: 1, cutoff: 5000, level: 1 },
-    rainShelf: 2
+    rainShelf: 0
   }
 };
 
@@ -169,14 +172,24 @@ for (const pondId of Object.keys(PLACE_LOOKS)) {
   POND_AMBIENCE[pondId] = PLACE_LOOKS[pondId].ambience;
 }
 
+// All layers above, brought closer to uwuStack's full waves: louder by levelScale.
+// cutoffScale (a share of each layer's cutoff) takes the hiss down by more than
+// that, so the water is fuller and yet quieter up high.
+export const WATER_SOUND = { levelScale: 1.35, cutoffScale: 0.85 };
+
 // The water's slow wander in speed: up to this share either way, eased over
 // easeSeconds (a time constant), a new speed every shortest to longest
 // milliseconds.
 const WATER_DRIFT = { amount: 0.03, easeSeconds: 8, shortestMilliseconds: 20000, longestMilliseconds: 40000 };
 
-// The weather's sound.
+// The weather's sound. The rain is uwuStack's: the same recording and filters, a
+// touch softer because our ponds are softer than its waves. A storm turns it up and adds a second layer of the same recording,
+// slower and deeper, so it gets heavier and not hissier.
 //   rainGain, stormRainGain   the rain loop at full rain, light or storm
-//   stormBedGain              the storm's heavy rain bed at full storm
+//                             (uwuStack's light rain is 0.26 times 0.8, 0.21)
+//   heavyGain                 the second layer at full storm
+//   heavyRate                 its speed, which lowers its pitch too
+//   heavyHighpass, heavyLowpass   Hz: what is left of it
 //   synthRainScale            the rain stand-in against the recording
 //   rainHighpass, stormHighpass, gustHighpass   Hz: a storm lets more of
 //                             the low swell through, a gust a little more
@@ -191,40 +204,50 @@ const WATER_DRIFT = { amount: 0.03, easeSeconds: 8, shortestMilliseconds: 20000,
 //                             stay well under the bite and the hook
 //   releaseMilliseconds       how long after the rain stops its loops let go
 export const WEATHER_SOUND = {
-  rainGain: 0.45,
-  stormRainGain: 0.5,
-  stormBedGain: 0.7,
+  rainGain: 0.18,
+  stormRainGain: 0.3,
+  heavyGain: 0.42,
+  heavyRate: 0.78,
+  heavyHighpass: 150,
+  heavyLowpass: 3000,
   synthRainScale: 0.12 / 0.26,
   rainHighpass: 200,
-  stormHighpass: 90,
-  gustHighpass: 110,
+  stormHighpass: 110,
+  gustHighpass: 130,
   rainLowpass: 7000,
-  gustBoost: 0.26,
+  gustBoost: 0.14,
   levelSeconds: 0.5,
   stormSeconds: 1.5,
-  ambienceDuck: 0.2,
+  ambienceDuck: 0.1,
   plinksPerSecond: { high: { rain: 3, storm: 7 }, low: { rain: 1, storm: 3 } },
-  plinkLevel: [0.06, 0.16],
+  plinkLevel: [0.05, 0.13],
   plinkMetres: [8, 15],
   releaseMilliseconds: 5000
 };
 
+// How the rain's deep part is kept steady, so that no round of its loop rumbles up
+// and dies away again.
+//   cutoff        Hz: the part below about this is evened out, the drops above it
+//                 stay as they were recorded
+//   blockSeconds  its level is looked at once in every stretch this long
+//   calmShare     and brought down to the level that this share of the stretches
+//                 stay under
+const RAIN_EVENING = { cutoff: 800, blockSeconds: 0.25, calmShare: 0.3 };
+
 // A wave breaking on the near shore.
 //   level         the lap's level before WAVE_CUTS, the pond and the strength
 //   weakest       the share of that level a wave of strength 0 gets
-//   slapStrength  waves this big or bigger add a dulled slap from splash.mp3
+//                 (each lap runs through its own wash back, so nothing is
+//                 added for the water draining away)
+//   slapStrength  waves this big or bigger add a dulled slap from the splash
 //   slapLevel, slapCutoff   how loud and how dull that slap is
-//   hissLevel     the soft hiss as the water drains back
-//   hissDelaySeconds        when it starts, about as the wave turns
 //   rainQuieten   the share taken off under full rain, so it doesn't clutter
 export const WAVE_SOUND = {
-  level: 0.45,
+  level: 0.5,
   weakest: 0.55,
   slapStrength: 0.55,
   slapLevel: 0.22,
   slapCutoff: 1600,
-  hissLevel: 0.012,
-  hissDelaySeconds: 0.9,
   rainQuieten: 0.35,
   tallBoost: 0.45
 };
@@ -232,15 +255,17 @@ export const WAVE_SOUND = {
 // A wave hitting a wall: the thump, the water going up, and what comes down
 // after it. The levels are at full power.
 //   thumpLevel, thumpCutoff   a low, dull blow
-//   splashLevel, splashRate   the big splash from splash.mp3, slowed down
-//   fallLevel, fallDelaySeconds   the water pattering down, and when it starts
+//   splashLevel, splashRate   the big splash, slowed down
+//   fallLevel, fallRate, fallDelaySeconds   the water pattering down: the
+//                             splash's own falling water, and when it starts
 //   dropPower, dropLevel      from this power on, single drops land close by
 const WALL_SOUND = {
   thumpLevel: 0.26,
   thumpCutoff: 190,
   splashLevel: 0.3,
   splashRate: 0.72,
-  fallLevel: 0.03,
+  fallLevel: 0.2,
+  fallRate: 0.85,
   fallDelaySeconds: 0.75,
   dropPower: 0.5,
   dropLevel: 0.24
@@ -298,7 +323,7 @@ const AMBIENCE_FADE_IN_SECONDS = 0.8;
 const FADE_OUT_SECONDS = 0.1;
 const FADE_OUT_RELEASE_MILLISECONDS = 600;
 
-// The single drops in splash.mp3 are 15 to 20 dB under its splash, so
+// The single drops in water-splash.mp3 are 15 to 20 dB under its splash, so
 // they're lifted by this much before each moment's own level.
 const DROP_BOOST = 8;
 
@@ -819,14 +844,26 @@ export function createFishingSounds(options) {
   //   context, destination   where to play
   //   rainRecording()        the steady part of the rain: { samples, rate }, or
   //                          null while it loads
-  //   isSplashSettled()      whether splash.mp3 has loaded, or never will
-  //   splashDrops()          its single drops: { samples, rate, cuts (seconds) },
+  //   isWaterSettled()       whether the lapping water has loaded, or never will
+  //   waterLaps()            its single laps: { samples, rate, cuts (seconds) },
   //                          or null without it
+  //   isSplashSettled()      whether the splash has loaded, or never will
+  //   splashDrops()          its single drops, and its bigger pieces (splashes):
+  //                          { samples, rate, cuts, splashes (seconds) }, or
+  //                          null without it
   function getMixer() {
     if (!hasListener || !isReady() || wantedPond === null) {
       return null;
     }
-    return { context: context, destination: masterGain, rainRecording: rainRecording, isSplashSettled: isSplashSettled, splashDrops: splashDrops };
+    return {
+      context: context,
+      destination: masterGain,
+      rainRecording: rainRecording,
+      isWaterSettled: isWaterSettled,
+      waterLaps: waterLaps,
+      isSplashSettled: isSplashSettled,
+      splashDrops: splashDrops
+    };
   }
 
   // The rain as it was recorded, or its stand-in when that can't load. It is not
@@ -844,17 +881,36 @@ export function createFishingSounds(options) {
     return { samples: decoded.rain.getChannelData(0).subarray(Math.floor(from * rate), Math.floor(to * rate)), rate: rate };
   }
 
-  // True once splash.mp3 has decoded or failed.
+  // True once the lapping water has decoded or failed.
+  function isWaterSettled() {
+    return hasRecording("waterLap") || failed.waterLap === true;
+  }
+
+  // The single laps of the water, for a caller that mixes its own.
+  function waterLaps() {
+    if (!hasRecording("waterLap")) {
+      return null;
+    }
+    return { samples: decoded.waterLap.getChannelData(0), rate: decoded.waterLap.sampleRate, cuts: WAVE_CUTS };
+  }
+
+  // True once the splash has decoded or failed.
   function isSplashSettled() {
     return hasRecording("splash") || failed.splash === true;
   }
 
-  // The single drops in splash.mp3, for a caller that mixes its own.
+  // The single drops and the bigger pieces of the splash, for a caller that
+  // mixes its own.
   function splashDrops() {
     if (!hasRecording("splash")) {
       return null;
     }
-    return { samples: decoded.splash.getChannelData(0), rate: decoded.splash.sampleRate, cuts: SPLASH_CUTS.drops };
+    return {
+      samples: decoded.splash.getChannelData(0),
+      rate: decoded.splash.sampleRate,
+      cuts: SPLASH_CUTS.drops,
+      splashes: [SPLASH_CUTS.crown, SPLASH_CUTS.bite, SPLASH_CUTS.slapBack]
+    };
   }
 
   // True when a sound can play now: sound on, a context, and the context
@@ -1078,8 +1134,8 @@ export function createFishingSounds(options) {
       }
       loadRecording("bankThud");
       loadRecording("rain");
-      loadRecording("storm");
       loadRecording("thunderClap");
+      loadRecording("thunderRolls");
     }
     Promise.all([loadRecording("waterLap"), loadRecording("splash")]).then(loadTheRest, loadTheRest);
   }
@@ -1111,7 +1167,89 @@ export function createFishingSounds(options) {
     return result;
   }
 
-  // The seamless loop for "waterLap", "rain" or "stormBed", made once from
+  // Brings the swells in a loop's deep part down to the level around them, in
+  // place (RAIN_EVENING). The gain goes round with the loop, so it adds no seam.
+  function evenOutLows(loop) {
+    const share = 1 - Math.exp((-2 * Math.PI * RAIN_EVENING.cutoff) / loop.sampleRate);
+    const powers = new Float64Array(Math.max(1, Math.round(loop.duration / RAIN_EVENING.blockSeconds)));
+    const deepParts = [];
+    for (let channel = 0; channel < loop.numberOfChannels; channel += 1) {
+      const deep = deepPartOf(loop.getChannelData(channel), share);
+      addBlockPowers(powers, deep);
+      deepParts.push(deep);
+    }
+    const gains = calmingGains(powers);
+    for (let channel = 0; channel < loop.numberOfChannels; channel += 1) {
+      for (let block = 0; block < gains.length; block += 1) {
+        calmStretch(loop.getChannelData(channel), deepParts[channel], gains, block);
+      }
+    }
+  }
+
+  // The deep part of a loop's samples. share is how far the filter moves with each
+  // sample. It runs in on the loop's end, so it goes round without a step too.
+  function deepPartOf(samples, share) {
+    const deep = new Float32Array(samples.length);
+    let level = 0;
+    for (let index = Math.max(0, samples.length - 4000); index < samples.length; index += 1) {
+      level += (samples[index] - level) * share;
+    }
+    for (let index = 0; index < samples.length; index += 1) {
+      level += (samples[index] - level) * share;
+      deep[index] = level;
+    }
+    return deep;
+  }
+
+  // Adds the power of each block of a deep part to powers. One sample in eight is
+  // plenty for sounds this low.
+  function addBlockPowers(powers, deep) {
+    const blockLength = deep.length / powers.length;
+    for (let block = 0; block < powers.length; block += 1) {
+      const end = Math.floor((block + 1) * blockLength);
+      let power = 0;
+      for (let index = Math.floor(block * blockLength); index < end; index += 8) {
+        power += deep[index] * deep[index];
+      }
+      powers[block] += power;
+    }
+  }
+
+  // Turns the deep part of samples down from the middle of a block to the middle of
+  // the next (the last one's is the first), while the gain glides from one to the
+  // other.
+  function calmStretch(samples, deep, gains, block) {
+    const blockLength = samples.length / gains.length;
+    const first = Math.floor((block + 0.5) * blockLength);
+    const count = Math.floor((block + 1.5) * blockLength) - first;
+    const step = (gains[(block + 1) % gains.length] - gains[block]) / count;
+    let change = gains[block] - 1;
+    for (let place = first; place < first + count; place += 1) {
+      let index = place;
+      if (index >= samples.length) {
+        index -= samples.length;
+      }
+      samples[index] += deep[index] * change;
+      change += step;
+    }
+  }
+
+  // The gain (at most 1) that brings each block down to the calm level, from the
+  // blocks' powers. Each is taken with its neighbours, so the gain moves slowly.
+  function calmingGains(powers) {
+    const smoothed = powers.map(function withNeighbours(power, block) {
+      const before = powers[(block + powers.length - 1) % powers.length];
+      const after = powers[(block + 1) % powers.length];
+      // Never quite 0, so that silence doesn't divide by it.
+      return (before + 2 * power + after) / 4 + 1e-9;
+    });
+    const calm = smoothed.slice().sort()[Math.floor((powers.length - 1) * RAIN_EVENING.calmShare)];
+    return smoothed.map(function gainFor(power) {
+      return Math.min(1, Math.sqrt(calm / power));
+    });
+  }
+
+  // The seamless loop for "waterLap" or "rain", made once from
   // its recording. null until the recording has decoded.
   function loopBuffer(name) {
     if (Object.prototype.hasOwnProperty.call(loopBuffers, name)) {
@@ -1122,8 +1260,7 @@ export function createFishingSounds(options) {
       result = seamless(decoded.waterLap, FISHING_RECORDINGS.waterLap.loop, FISHING_RECORDINGS.waterLap.fade);
     } else if (name === "rain" && hasRecording("rain")) {
       result = seamless(decoded.rain, FISHING_RECORDINGS.rain.loop, FISHING_RECORDINGS.rain.fade);
-    } else if (name === "stormBed" && hasRecording("storm")) {
-      result = seamless(decoded.storm, FISHING_RECORDINGS.storm.bed, FISHING_RECORDINGS.storm.bedFade);
+      evenOutLows(result);
     }
     if (result !== null) {
       loopBuffers[name] = result;
@@ -1627,7 +1764,7 @@ export function createFishingSounds(options) {
   // The bobber pulled under: the crown and a deep gulp.
   function soundBite(voice, details) {
     const destination = placedDestination(voice, details);
-    if (!playCut(voice, "splash", SPLASH_CUTS.bite, { rate: 1.35 * jitter(0.06), level: 0.7, destination: destination, fadeSeconds: 0.06 })) {
+    if (!playCut(voice, "splash", SPLASH_CUTS.bite, { rate: 1.35 * jitter(0.06), level: 0.9, destination: destination, fadeSeconds: 0.06 })) {
       synthSplash(voice, 0.3, destination);
     }
     ring(voice, context.currentTime + 0.04, 380 * jitter(0.1), 0.2, 0.03, destination, 1.5);
@@ -1741,8 +1878,8 @@ export function createFishingSounds(options) {
   }
 
   // A small wave breaking on the near shore: one lap from the water
-  // recording, a dulled slap when it's a big one, and a soft hiss as it
-  // drains back. It plays through the pond's own water, so it gets the
+  // recording, which runs on as the water drains back, and a dulled slap when
+  // it's a big one. It plays through the pond's own water, so it gets the
   // Cistern's echo and the rain's easing, and stops with the pond.
   function soundWaveBreaks(voice, details) {
     const wallPower = clampNumber(details.wallPower, 0, 1, 0);
@@ -1769,7 +1906,6 @@ export function createFishingSounds(options) {
       const dull = makeFilter(voice, "lowpass", WAVE_SOUND.slapCutoff, 0.7, destination);
       playCut(voice, "splash", SPLASH_CUTS.crown, { rate: rate, level: WAVE_SOUND.slapLevel * strength * scale, destination: dull, fadeSeconds: 0.12 });
     }
-    burst(voice, at + WAVE_SOUND.hissDelaySeconds, { level: WAVE_SOUND.hissLevel * scale, decay: 0.22, attack: 0.6, type: "bandpass", frequency: 2600 * pond.rate, q: 0.6, offset: 0, destination: destination });
   }
 
   // A wave hitting a wall in rough weather: a dull thump, the water thrown up,
@@ -1786,7 +1922,8 @@ export function createFishingSounds(options) {
     if (!playCut(voice, "splash", SPLASH_CUTS.whole, { rate: rate, level: WALL_SOUND.splashLevel * loud, destination: destination, fadeSeconds: 0.3 })) {
       synthSplash(voice, 0.4 + 0.5 * power, destination);
     }
-    burst(voice, at + WALL_SOUND.fallDelaySeconds * (0.5 + 0.5 * power), { level: WALL_SOUND.fallLevel * loud * power, decay: 0.5, attack: 0.25, type: "bandpass", frequency: 3200 * pond.rate, q: 0.5, offset: 0, destination: destination });
+    const fallDelaySeconds = WALL_SOUND.fallDelaySeconds * (0.5 + 0.5 * power);
+    playCut(voice, "splash", [SPLASH_CUTS.slapBack[0], null], { rate: WALL_SOUND.fallRate * pond.rate, level: WALL_SOUND.fallLevel * loud * power, destination: destination, delaySeconds: fallDelaySeconds, fadeSeconds: 0.6 });
     if (power < WALL_SOUND.dropPower) {
       return;
     }
@@ -1947,10 +2084,10 @@ export function createFishingSounds(options) {
     source.playbackRate.value = layer.rate;
     const lowpass = context.createBiquadFilter();
     lowpass.type = "lowpass";
-    lowpass.frequency.value = layer.cutoff;
+    lowpass.frequency.value = layer.cutoff * WATER_SOUND.cutoffScale;
     lowpass.Q.value = 0.7;
     const gain = context.createGain();
-    gain.gain.value = layer.gain;
+    gain.gain.value = layer.gain * WATER_SOUND.levelScale;
     source.connect(lowpass);
     lowpass.connect(gain);
     state.sources.push(source);
@@ -2138,14 +2275,17 @@ export function createFishingSounds(options) {
 
   /* ---- the weather ---- */
 
-  // Builds the weather's loops: the rain (through its filters) and the
-  // storm's heavy bed, both silent until applyWeather sets their levels.
+  // Builds the weather's loops: the rain and the storm's second layer of it,
+  // each through filters of its own, both silent until applyWeather sets their
+  // levels.
   function startWeatherNodes() {
     const state = {
       sources: [],
       nodes: [],
       rainLevel: context.createGain(),
-      stormLevel: context.createGain(),
+      heavyLevel: context.createGain(),
+      heavyHighpass: context.createBiquadFilter(),
+      heavyLowpass: context.createBiquadFilter(),
       highpass: context.createBiquadFilter(),
       lowpass: context.createBiquadFilter(),
       shelf: context.createBiquadFilter(),
@@ -2153,11 +2293,16 @@ export function createFishingSounds(options) {
       output: context.createGain(),
       plinkTimer: null,
       releaseTimer: null,
-      hasRain: false,
-      hasStormBed: false
+      hasRain: false
     };
     state.rainLevel.gain.value = 0;
-    state.stormLevel.gain.value = 0;
+    state.heavyLevel.gain.value = 0;
+    state.heavyHighpass.type = "highpass";
+    state.heavyHighpass.frequency.value = WEATHER_SOUND.heavyHighpass;
+    state.heavyHighpass.Q.value = 0.6;
+    state.heavyLowpass.type = "lowpass";
+    state.heavyLowpass.frequency.value = WEATHER_SOUND.heavyLowpass;
+    state.heavyLowpass.Q.value = 0.5;
     state.highpass.type = "highpass";
     state.highpass.frequency.value = WEATHER_SOUND.rainHighpass;
     state.highpass.Q.value = 0.6;
@@ -2176,67 +2321,62 @@ export function createFishingSounds(options) {
     state.highpass.connect(state.lowpass);
     state.lowpass.connect(state.shelf);
     state.shelf.connect(state.boost);
-    state.stormLevel.connect(state.boost);
+    state.heavyLevel.connect(state.heavyHighpass);
+    state.heavyHighpass.connect(state.heavyLowpass);
+    state.heavyLowpass.connect(state.boost);
     state.boost.connect(state.output);
     if (hasListener) {
       state.output.connect(hearingNodes.rainFilter);
     } else {
       state.output.connect(weatherBus);
     }
-    state.nodes.push(state.rainLevel, state.stormLevel, state.highpass, state.lowpass, state.shelf, state.boost, state.output);
+    state.nodes.push(state.rainLevel, state.heavyLevel, state.heavyHighpass, state.heavyLowpass, state.highpass, state.lowpass, state.shelf, state.boost, state.output);
     weather = state;
     attachWeatherLoops(state);
-    // Attaches the loops still missing once their recordings settle.
+    // Attaches the loops once their recording settles.
     function attachWhenSettled() {
       attachWeatherLoops(state);
     }
     if (!hasRecording("rain") && failed.rain !== true) {
       loadRecording("rain").then(attachWhenSettled, attachWhenSettled);
     }
-    if (!hasRecording("storm") && failed.storm !== true) {
-      loadRecording("storm").then(attachWhenSettled, attachWhenSettled);
-    }
   }
 
-  // Starts a loop from a random point into destination.
-  function startLoopInto(state, buffer, destination) {
+  // Starts a loop into destination, at a speed (rate) and from a place in it
+  // (offset, 0 to 1 of the loop).
+  function startLoopInto(state, buffer, rate, offset, destination) {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
+    source.playbackRate.value = rate;
     source.connect(destination);
-    source.start(context.currentTime, Math.random() * buffer.duration);
+    source.start(context.currentTime, offset * buffer.duration);
     state.sources.push(source);
     state.nodes.push(source);
   }
 
-  // Starts whichever weather loops can play now: the rain recording (or
-  // its stand-in if it failed) and the storm bed.
+  // Starts the weather's loops once they can play: the recording twice, the
+  // second time slower and half a loop further on so that the two never line up,
+  // or, only if the recording can't load, its stand-in.
   function attachWeatherLoops(state) {
-    if (weather !== state) {
+    if (weather !== state || state.hasRain) {
       return;
     }
-    if (!state.hasRain) {
-      const rainBuffer = loopBuffer("rain");
-      if (rainBuffer !== null) {
-        state.hasRain = true;
-        startLoopInto(state, rainBuffer, state.rainLevel);
-      } else if (failed.rain === true) {
-        state.hasRain = true;
-        // The stand-in is quieter and duller, as in uwuStack.
-        const scale = context.createGain();
-        scale.gain.value = WEATHER_SOUND.synthRainScale;
-        scale.connect(state.rainLevel);
-        state.nodes.push(scale);
-        state.lowpass.frequency.value = 4200;
-        startLoopInto(state, synthRainBuffer(), scale);
-      }
-    }
-    if (!state.hasStormBed) {
-      const bedBuffer = loopBuffer("stormBed");
-      if (bedBuffer !== null) {
-        state.hasStormBed = true;
-        startLoopInto(state, bedBuffer, state.stormLevel);
-      }
+    const offset = Math.random();
+    const rainBuffer = loopBuffer("rain");
+    if (rainBuffer !== null) {
+      state.hasRain = true;
+      startLoopInto(state, rainBuffer, 1, offset, state.rainLevel);
+      startLoopInto(state, rainBuffer, WEATHER_SOUND.heavyRate, (offset + 0.5) % 1, state.heavyLevel);
+    } else if (failed.rain === true) {
+      state.hasRain = true;
+      // The stand-in is quieter and duller, as in uwuStack.
+      const scale = context.createGain();
+      scale.gain.value = WEATHER_SOUND.synthRainScale;
+      scale.connect(state.rainLevel);
+      state.nodes.push(scale);
+      state.lowpass.frequency.value = 4200;
+      startLoopInto(state, synthRainBuffer(), 1, offset, scale);
     }
   }
 
@@ -2274,18 +2414,18 @@ export function createFishingSounds(options) {
     }
     const state = weather;
     const now = context.currentTime;
-    // A storm builds up (0 to 1): the rain gets heavier and fuller and the
-    // heavy rain bed crossfades in with it.
+    // A storm builds up (0 to 1): the rain gets louder and fuller, and its
+    // second, deeper layer fades in under it.
     const storm = wantedWeather.storm;
     const rainGain = WEATHER_SOUND.rainGain + (WEATHER_SOUND.stormRainGain - WEATHER_SOUND.rainGain) * storm;
-    const stormLevel = WEATHER_SOUND.stormBedGain * rainLevel * storm;
+    const heavyGain = WEATHER_SOUND.heavyGain * rainLevel * storm;
     let highpass = WEATHER_SOUND.rainHighpass + (WEATHER_SOUND.stormHighpass - WEATHER_SOUND.rainHighpass) * storm;
     const gust = wantedWeather.gust;
     if (gust > 0 && highpass > WEATHER_SOUND.gustHighpass) {
       highpass = highpass - (highpass - WEATHER_SOUND.gustHighpass) * gust;
     }
     state.rainLevel.gain.setTargetAtTime(rainGain * rainLevel, now, WEATHER_SOUND.levelSeconds);
-    state.stormLevel.gain.setTargetAtTime(stormLevel, now, WEATHER_SOUND.stormSeconds);
+    state.heavyLevel.gain.setTargetAtTime(heavyGain, now, WEATHER_SOUND.stormSeconds);
     state.highpass.frequency.setTargetAtTime(highpass, now, WEATHER_SOUND.stormSeconds);
     state.boost.gain.setTargetAtTime(1 + WEATHER_SOUND.gustBoost * gust, now, 0.8);
     if (rainLevel > 0) {
@@ -2346,8 +2486,8 @@ export function createFishingSounds(options) {
   }
 
   // Sets the weather's sound. weatherState: rainLevel 0 (dry) to 1 (full
-  // rain), storm true in a thunderstorm (the rain crossfades into the
-  // storm's heavier rain), gust 0 to 1 while the wind blows. The levels
+  // rain), storm true in a thunderstorm (a second, deeper layer of rain
+  // joins in), gust 0 to 1 while the wind blows. The levels
   // ease, so it can be called every frame or only on a change. It's
   // remembered while the pond's sounds are off, and heard when they're on.
   function setWeatherSound(weatherState) {

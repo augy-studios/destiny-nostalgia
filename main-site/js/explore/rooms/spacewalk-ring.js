@@ -169,7 +169,7 @@ export function buildKetch(welder) {
   const lamps = [];
   const dark = { colour: [0.26, 0.27, 0.3], kind: KINDS.steel, open: 1 };
   const plate = { colour: [0.42, 0.44, 0.48], kind: KINDS.hull, open: 1 };
-  const forward = unitOf([0.35, -0.1, -0.93]);
+  const forward = unitOf([0.2, -0.1, -0.97]);
   const [side, above] = acrossOf(forward);
   const size = KETCH.length / 118;
   welder.within(KETCH.at, side, above, forward, () => {
@@ -214,24 +214,49 @@ export function buildKetch(welder) {
       // Smaller engines under the wings.
       const engine = scaled([sign * 14, -5, -30]);
       welder.turned(engine, [0, 0, -1], [[-12, 0.4], [-9, 2.6 * size], [0, 3.1 * size], [7, 2.7 * size], [7.2, 2.1 * size], [5.8, 2 * size]], round, plate);
-      welder.turned(add(engine, [0, 0, -5.8]), [0, 0, -1], [[0, 2 * size], [0.1, 0.05]], round, lampLook([1, 0.3, 0.1], 0.75));
-      lamps.push([sign * 14, -5, -38.4, 3.4, 1, 0.3, 0.12, 0.8]);
+      welder.turned(add(engine, [0, 0, -5.8]), [0, 0, -1], [[0, 2 * size], [0.1, 0.05]], round, lampLook([1, 0.24, 0.14], 0.55));
+      lamps.push([sign * 14, -5, -38.4, 3.6, 1, 0.16, 0.08, 0.7]);
     }
     // The great round engine on its back.
     const from = scaled([0, 15, -16]);
     welder.turned(from, [0, 0, -1], [[-9, 2], [-7, 6.4], [-2, 8.6], [4, 9.2], [6, 9.9], [9, 9.9], [10, 9.2], [18, 9.2], [19, 9.8], [22, 9.8], [23, 8.4], [20, 7.4]].map(([far, radius]) => {
       return [far * size, radius * size];
     }), round + 6, plate);
-    welder.turned(add(from, [0, 0, -20 * size]), [0, 0, -1], [[0, 7.4 * size], [-1.6, 4.4 * size]], round + 6, lampLook([1, 0.2, 0.05], 0.85));
-    welder.turned(add(from, [0, 0, -18.4 * size]), [0, 0, -1], [[0, 4.4 * size], [1.6, 2.6 * size], [1.7, 0.05]], round + 6, dark);
-    lamps.push([0, 15, -40.5, 11, 1, 0.34, 0.14, 1.3]);
+    // Behind it a dark neck, and at its end the big red stern: a glowing plate that
+    // bulges out, so that it is seen from the side too, with a dark bar across it.
+    welder.turned(from, [0, 0, -1], [[20, 7.4], [21, 6.6], [29, 6.2], [30, 8.2], [31.4, 8.6], [31.6, 8]].map(([far, radius]) => {
+      return [far * size, radius * size];
+    }), round + 6, dark);
+    // It is dark red at its rim and hotter towards its middle, behind thin dark vanes.
+    const glow = [[31.6, 8], [33, 7.8], [34.2, 7.1], [35.2, 5.8], [35.9, 3.8], [36.2, 1.8], [36.3, 0.05]];
+    for (const [first, last, strength] of [[0, 2, 0.26], [2, 3, 0.34], [3, 4, 0.42], [4, 6, 0.54]]) {
+      welder.turned(from, [0, 0, -1], glow.slice(first, last + 1).map(([far, radius]) => {
+        return [far * size, radius * size];
+      }), round + 6, lampLook([1, 0.16, 0.09], strength));
+    }
+    const vanes = [6, 12, 16][detail];
+    for (let index = 0; index < vanes; index += 1) {
+      const angle = ((index + 0.5) / vanes) * Math.PI * 2;
+      for (let step = 1; step < 4; step += 1) {
+        const place = ([far, radius]) => {
+          return scaled([Math.cos(angle) * (radius + 0.05), 15 + Math.sin(angle) * (radius + 0.05), -16.05 - far]);
+        };
+        welder.bar(place(glow[step]), place(glow[step + 1]), 0.3 * size, 0.3 * size, dark);
+      }
+    }
+    welder.turned(from, [0, 0, -1], [[35.7, 4.1], [36.1, 4.2], [36.3, 3.7], [35.9, 3.6]].map(([far, radius]) => {
+      return [far * size, radius * size];
+    }), round + 6, dark);
+    welder.box(scaled([0, 14, -51]), scaled([17, 2, 3.4]), dark);
+    welder.box(scaled([0, 14, -52.4]), scaled([9, 1.6, 1.4]), dark);
+    lamps.push([0, 15, -53, 16, 1, 0.1, 0.05, 0.5]);
     for (let index = 0; index < 10; index += 1) {
       const angle = (index / 10) * Math.PI * 2;
       const x = Math.cos(angle) * 9.7;
       const y = 15 + Math.sin(angle) * 9.7;
-      welder.bar(scaled([x, y, -18]), scaled([x, y, -40]), 0.7 * size, 0.7 * size, dark, { hasEnds: true });
+      welder.bar(scaled([x, y, -18]), scaled([x, y, -46.6]), 0.7 * size, 0.7 * size, dark, { hasEnds: true });
       if (index % 3 === 0) {
-        lamps.push([x, y, -40.6, 0.9, 1, 0.3, 0.2, 1]);
+        lamps.push([x, y, -47.2, 0.9, 1, 0.3, 0.2, 1]);
       }
     }
     welder.box(scaled([0, 9.4, -16]), scaled([5, 6, 18]), dark);

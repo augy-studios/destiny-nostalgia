@@ -3,6 +3,13 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 26 December 2026
 
+### v186
+- **The Tower (Destiny 2)** in Explore shows the whole City, its wall and the mountains now, instead of cutting them off in the distance.
+- You can see the ruined Destiny 1 Tower from there. Fly up to it and see what happens!
+- **Morning Star** has a new hidden chest wall, bigger drums and a big red glow on the Ketch's engines.
+- **Clarity Control** has drifting smoke and steam, and its low airlocks look closer to the real ones.
+- **Fishing** and **Explore** have new rain, thunder, water and waterfall sounds with much less hiss.
+
 ### v185
 - A new **Patch notes** page tells you what's changed on the site. Its button is under Settings in the edge tray.
 - When there's a new version, press "What's new" beside the Reload button to see what you'll get before you reload.

@@ -29,8 +29,11 @@ export const KINDS = {
   moss: 11,
   // A pale floor under years of dirt, with big square plates.
   filth: 12,
+  // A white deck with scuffs, dust and dark joints.
+  scuffed: 13,
 };
-const KIND_STEP = 20;
+// How far apart the kinds are in their byte: 14 of them fit under 256.
+export const KIND_STEP = 18;
 // Light above this is what a glow of 255 gives.
 export const BRIGHTEST_GLOW = 8;
 

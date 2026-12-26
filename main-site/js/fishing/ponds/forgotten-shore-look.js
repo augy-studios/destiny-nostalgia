@@ -46,6 +46,6 @@ export const forgottenShoreLook = {
     drips: null,
     bubbles: null,
     wave: { rate: 0.96, cutoff: 5200, level: 1.2 },
-    rainShelf: 3,
+    rainShelf: 0,
   },
 };

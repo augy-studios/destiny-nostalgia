@@ -105,8 +105,9 @@ export function buildSlatWall(welder, low, top, from, to, slats) {
   const high = Math.hypot(top[0] - low[0], top[1] - low[1]);
   const red = { colour: [0.42, 0.06, 0.1], kind: KINDS.boards, open: 1 };
   const inward = Math.sign(-low[0]);
-  // Behind the panels all is dark, so that nothing shows between them.
-  welder.quad([low[0] - inward * 0.08, low[1], from], [low[0] - inward * 0.08, low[1], to], [top[0] - inward * 0.08, top[1] + 0.12, to], [top[0] - inward * 0.08, top[1] + 0.12, from], DARK);
+  // Behind the panels all is dark, so that nothing shows between them, nor over the
+  // edge of the floor they stand on.
+  welder.quad([low[0] - inward * 0.08, low[1] - 0.16, from], [low[0] - inward * 0.08, low[1] - 0.16, to], [top[0] - inward * 0.08, top[1] + 0.12, to], [top[0] - inward * 0.08, top[1] + 0.12, from], DARK);
   for (let index = 0; index < count; index += 1) {
     const start = from + step * index + Math.sign(step) * 0.07;
     const end = from + step * (index + 1) - Math.sign(step) * 0.07;

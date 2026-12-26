@@ -9,10 +9,12 @@
 //
 // All of it is worked out in the room's own measures, so that a room keeps its light
 // when it is moved past the window of a pod (atraks-ride.js).
-import { BRIGHTEST_GLOW } from "./atraks-paints.js";
+import { BRIGHTEST_GLOW, KIND_STEP } from "./atraks-paints.js";
 
 // How many lamps of a room count at each quality. They are listed by weight.
 const LAMP_COUNTS = { low: 5, medium: 8, high: 11 };
+// How many lamps have haze about them (HAZE in atraks-smoke.js).
+const HAZE_COUNTS = { low: 4, medium: 6, high: 9 };
 // The shadow pictures: each area has four, side by side on one sheet.
 const SHADOW_TILES = { low: 512, medium: 768, high: 1024 };
 const SHADOW_NEAR = 0.5;
@@ -59,6 +61,31 @@ const FRAGMENT = `
   uniform float uSeconds;
   uniform float uBrightness;
   uniform float uAirPart;
+  #ifdef HAZE
+  uniform vec4 uHazeAt[HAZE];
+  uniform vec4 uHazeLight[HAZE];
+  // The light that the air about the lamps throws into the eye on its way to a
+  // surface that lies far metres off. It is worked out for the whole way at once, so it is
+  // soft everywhere and ends at every surface by itself.
+  vec3 hazeAlong(vec3 eye, vec3 way, float far) {
+    vec3 total = vec3(0.0);
+    for (int index = 0; index < HAZE; index++) {
+      float reach = uHazeAt[index].w;
+      vec3 toLamp = uHazeAt[index].xyz - eye;
+      float along = dot(toLamp, way);
+      vec3 beside = toLamp - way * along;
+      float aside = dot(beside, beside);
+      if (aside > reach * reach) {
+        continue;
+      }
+      float core = uHazeLight[index].w;
+      float away = sqrt(max(aside + core * core, 0.0001));
+      float thin = 1.0 - sqrt(max(aside, 0.0)) / reach;
+      total += uHazeLight[index].rgb * ((atan((far - along) / away) + atan(along / away)) / away) * thin * thin;
+    }
+    return total;
+  }
+  #endif
   varying vec3 vPlace;
   varying vec3 vFacing;
   varying vec4 vTint;
@@ -122,7 +149,7 @@ const FRAGMENT = `
     float gloss = vStyle.r;
     float metal = vStyle.a;
     float glow = vStyle.g * vStyle.g * ${BRIGHTEST_GLOW.toFixed(1)};
-    float kind = floor(vStyle.b * 12.75 + 0.5);
+    float kind = floor(vStyle.b * ${(255 / KIND_STEP).toFixed(4)} + 0.5);
     float cover = 1.0;
 
     // The surface as a flat map, seen along the axis it faces most.
@@ -183,7 +210,12 @@ const FRAGMENT = `
       colour *= mix(1.0 - 0.9 * hole, 1.25, line);
       gloss *= 1.0 - hole;
     } else if (kind < 4.5) {
-      float folds = texture2D(uGrain, flatPlace * vec2(0.17, 0.05)).g;
+      // Seen from above and from the side at once, so that no line shows where one
+      // view would take over from the other.
+      float lying = smoothstep(0.45, 0.8, size.y);
+      float hanging = texture2D(uGrain, vec2(vPlace.x + vPlace.z, vPlace.y) * vec2(0.17, 0.05)).g;
+      float folds = mix(hanging, texture2D(uGrain, vPlace.xz * vec2(0.13, 0.08)).g, lying);
+      grain = mix(texture2D(uGrain, vec2(vPlace.x + vPlace.z, vPlace.y) * 0.21).rgb, texture2D(uGrain, vPlace.xz * 0.21).rgb, lying);
       colour *= 0.5 + folds * 0.9;
       colour *= 0.85 + 0.3 * grain.r;
       facing = normalize(facing + vec3(folds - 0.5, 0.0, grain.g - 0.5) * 0.8);
@@ -250,10 +282,34 @@ const FRAGMENT = `
       float bump = (1.0 - smoothstep(0.1, 0.18, abs(part.x))) * (1.0 - smoothstep(0.34, 0.44, abs(part.y)));
       bump = mix(bump, 0.3, smoothstep(0.02, 0.09, pixel));
       float line = joints(flatPlace, vec2(2.4, 2.4), 0.014);
-      float moss = smoothstep(0.4, 0.62, stain + (grain.r - 0.5) * 0.35 + (grain.g - 0.5) * 0.5);
-      colour = mix(vec3(0.05, 0.05, 0.042), colour, 0.15 + 0.85 * moss);
+      // It grows in uneven clumps, brown where it dies, and is trodden off in places.
+      float spots = texture2D(uGrain, flatPlace * 0.083 + 0.57).g;
+      float clump = texture2D(uGrain, flatPlace * 0.61 + 0.13).g;
+      float moss = smoothstep(0.43, 0.62, spots * 0.62 + clump * 0.42 + (grain.r - 0.5) * 0.3 + (stain - 0.5) * 0.4);
+      float thick = smoothstep(0.55, 0.85, clump * 0.6 + spots * 0.5);
+      vec3 growth = mix(colour * vec3(0.58, 0.4, 0.85), colour * vec3(0.53, 0.46, 1.0), smoothstep(0.35, 0.7, stain));
+      growth *= 0.26 + 0.7 * clump + 0.3 * thick;
+      vec3 bare = mix(vec3(0.04, 0.038, 0.032), vec3(0.1, 0.075, 0.045), smoothstep(0.45, 0.8, grain.g));
+      colour = mix(bare, growth, moss);
+      bump = mix(bump, 0.45, moss * thick);
       colour *= (0.62 + 0.75 * bump) * (1.0 - 0.7 * line);
       gloss *= 1.0 - 0.6 * moss;
+    } else if (kind > 12.5) {
+      // A white deck nobody has cleaned for years: scuffs along the way people went,
+      // dust in patches and a dark rim along the joints.
+      float row = floor(flatPlace.y / 2.6);
+      vec2 moved = vec2(flatPlace.x + chance(vec2(row, 3.0)) * 5.0, flatPlace.y);
+      vec2 cell = vec2(floor(moved.x / 5.2 + 0.5), floor(moved.y / 2.6 + 0.5));
+      float line = joints(moved, vec2(5.2, 2.6), 0.006);
+      vec2 away = abs(fract(moved / vec2(5.2, 2.6) + 0.5) - 0.5) * vec2(5.2, 2.6);
+      float beside = 1.0 - smoothstep(0.0, 0.42, min(away.x, away.y));
+      float spill = texture2D(uGrain, flatPlace * 0.091 + 0.23).g;
+      float dirt = smoothstep(0.34, 0.68, spill * 0.6 + stain * 0.32 + beside * 0.2 + (grain.g - 0.5) * 0.3);
+      float scuff = smoothstep(0.25, 0.8, texture2D(uGrain, flatPlace * vec2(0.42, 0.075) + 0.4).b + grain.b * 0.6);
+      colour *= 0.9 + 0.14 * chance(cell);
+      colour = mix(colour, colour * vec3(0.33, 0.29, 0.22), dirt * 0.85);
+      colour *= (1.0 - 0.6 * line) * (1.0 - 0.35 * scuff) * (0.9 + 0.18 * grain.r);
+      gloss *= 1.0 - 0.6 * dirt;
     } else if (kind > 11.5) {
       // Dirt gathers along the joints and lies in dark patches.
       vec2 away = abs(fract(flatPlace / 1.6 + 0.5) - 0.5) * 1.6;
@@ -360,6 +416,9 @@ const FRAGMENT = `
 
     float air = 1.0 - exp(-eyeFar * uAir.w * uAirPart);
     seen = mix(seen, uAir.rgb, clamp(air, 0.0, 1.0));
+    #ifdef HAZE
+    seen += hazeAlong(vEye, -toEye, eyeFar) * uAirPart;
+    #endif
     gl_FragColor = vec4(max(seen, 0.0) * uBrightness, cover);
   }
 `;
@@ -450,7 +509,7 @@ export function createShades(THREE, renderer, shared, quality) {
   const shadowReach = 1 / 80;
 
   // The numbers of one zone (atraks-zones.js).
-  function uniformsOf(zone) {
+  function uniformsOf(zone, haze) {
     const from = new Float32Array(count * 4);
     const to = new Float32Array(count * 4);
     const aim = new Float32Array(count * 4);
@@ -465,8 +524,16 @@ export function createShades(THREE, renderer, shared, quality) {
       aim.set([...lamp.aim, lamp.cone], index * 4);
       light.set(lamp.light, index * 3);
     });
+    const hazeAt = new Float32Array(haze.length * 4);
+    const hazeLight = new Float32Array(haze.length * 4);
+    haze.forEach(({ at, core, reach, light: colour }, index) => {
+      hazeAt.set([...at, reach], index * 4);
+      hazeLight.set([...colour, core], index * 4);
+    });
     return {
       ...shared,
+      uHazeAt: { value: hazeAt },
+      uHazeLight: { value: hazeLight },
       uShadows: { value: null },
       uShadowTurn: { value: new THREE.Matrix4() },
       uShadowTile: { value: new Float32Array([0, 0, 1, 1]) },
@@ -491,10 +558,15 @@ export function createShades(THREE, renderer, shared, quality) {
   }
 
   return {
-    // The materials of a zone: { solid, marks, uniforms }.
-    zone(zone) {
-      const uniforms = uniformsOf(zone);
+    // The materials of a zone: { solid, marks, uniforms }. `lampsInHaze` are the lamps
+    // of its half that shine in smoky air.
+    zone(zone, lampsInHaze = []) {
+      const haze = lampsInHaze.slice(0, HAZE_COUNTS[quality]);
+      const uniforms = uniformsOf(zone, haze);
       const defines = { LAMPS: count, SHADOW_TAPS: taps };
+      if (haze.length > 0) {
+        defines.HAZE = haze.length;
+      }
       if (zone.shadow !== null) {
         defines.HAS_SHADOWS = 1;
       }

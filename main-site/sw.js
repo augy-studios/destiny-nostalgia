@@ -63,7 +63,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v185";
+const VERSION = "destinycorridors-v186";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -887,6 +887,7 @@ const PRECACHE = [
   "/js/explore/rooms/atraks-shaft.js",
   "/js/explore/rooms/atraks-sides.js",
   "/js/explore/rooms/atraks-sky.js",
+  "/js/explore/rooms/atraks-smoke.js",
   "/js/explore/rooms/atraks-stage.js",
   "/js/explore/rooms/atraks-station.js",
   "/js/explore/rooms/atraks-things.js",
@@ -1048,6 +1049,9 @@ const PRECACHE = [
   "/js/explore/rooms/tower-two-houses.js",
   "/js/explore/rooms/tower-two-lifts.js",
   "/js/explore/rooms/tower-two-light.js",
+  "/js/explore/rooms/tower-two-old-plan.js",
+  "/js/explore/rooms/tower-two-old-way.js",
+  "/js/explore/rooms/tower-two-old.js",
   "/js/explore/rooms/tower-two-paint.js",
   "/js/explore/rooms/tower-two-paints.js",
   "/js/explore/rooms/tower-two-parts.js",
@@ -1423,16 +1427,16 @@ const JOURNEY_FILES = new Set([
   "/images/warpriest/clay-1-high.bin",
   "/images/warpriest/clay-1-medium.bin",
   "/images/warpriest/clay-1-low.bin",
-  // Fishing's recordings (about 0.5 MB), kept once Fishing has been opened
-  // (screen.js names them). Like everything here, a changed file gets a new
-  // name.
-  "/sounds/fishing/bank-thud.mp3",
+  // Fishing's recordings (about 1 MB), kept once Fishing or a pond in Explore
+  // has been opened (soundFiles() in js/fishing/fishing-sounds.js names them).
+  // Like everything here, a changed file gets a new name.
+  "/sounds/fishing/bank-knock.mp3",
   "/sounds/fishing/catch-exotic.mp3",
-  "/sounds/fishing/rain.mp3",
-  "/sounds/fishing/splash.mp3",
-  "/sounds/fishing/storm.mp3",
-  "/sounds/fishing/thunder-clap.mp3",
-  "/sounds/fishing/water-lap.mp3",
+  "/sounds/fishing/rain-and-thunder.mp3",
+  "/sounds/fishing/rain-full.mp3",
+  "/sounds/fishing/thunder-roll.mp3",
+  "/sounds/fishing/water-laps.mp3",
+  "/sounds/fishing/water-splash.mp3",
   // Destinillion's flight hum, kept once it has been played with sound on
   // (js/play/destinillion-audio.js names it). Its music is streamed from
   // /api/orbit-music and needs a connection.

@@ -45,6 +45,6 @@ export const midtownLook = {
     drips: null,
     bubbles: null,
     wave: { rate: 0.9, cutoff: 3400, level: 0.75 },
-    rainShelf: 3,
+    rainShelf: 0,
   },
 };

@@ -29,6 +29,7 @@ import { exploreOptions } from "./options.js";
 import { createPicker } from "./picker.js";
 import { mapById, mapsToShow } from "./places.js";
 import { arrivalFrom, createMapDoor } from "./map-doors.js";
+import { createOldTowerWay } from "./rooms/tower-two-old-way.js";
 import { SECRET_MAP_ID, createSecretWay } from "./secret-way.js";
 import { createExploreSounds } from "./sounds.js";
 
@@ -182,6 +183,8 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
   let secretWay = null;
   // The door of this map to another one, or null, and the map one came from.
   let mapDoor = null;
+  // The way through the ruin of the old Tower (rooms/tower-two-old-way.js), or null.
+  let oldTowerWay = null;
   let cameFrom = null;
   let shownLight = 0;
   let lastTickAt = 0;
@@ -412,6 +415,7 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     view.show();
     secretWay = createSecretWay(mapId);
     mapDoor = createMapDoor(mapId);
+    oldTowerWay = createOldTowerWay(mapId);
     let arrivesAt = 0;
     if (passage.isInLight) {
       passage.isInLight = false;
@@ -692,6 +696,7 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     lastPlaceNews = "";
     secretWay = null;
     mapDoor = null;
+    oldTowerWay = null;
     cameFrom = null;
     shownLight = 0;
     view.setLight(0);
@@ -728,6 +733,9 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     if (mapDoor !== null && world.isWebGl() && !isViewLost && feelMapDoor(flight)) {
       return;
     }
+    if (oldTowerWay !== null && world.isWebGl() && !isViewLost && feelOldTowerWay(flight, seconds)) {
+      return;
+    }
     tellPlace(flight.isMoving);
     view.setRiding(world.isRiding());
     if (now >= nextLookAt) {
@@ -738,10 +746,8 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     }
   }
 
-  // Close to the hidden way the light gathers round the orb and draws it on, until
-  // it goes through. Returns whether it just did: this map is gone then.
-  function feelSecretWay(flight, seconds) {
-    const feeling = secretWay.feel(flight.place, seconds, isMotionReduced());
+  // Draws the orb on and fills the view with light, as a gathering light says.
+  function followLight(flight, feeling) {
     flight.place.x += feeling.moveX;
     flight.place.y += feeling.moveY;
     flight.place.z += feeling.moveZ;
@@ -749,6 +755,13 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
       shownLight = feeling.share;
       view.setLight(shownLight);
     }
+  }
+
+  // Close to the hidden way the light gathers round the orb and draws it on, until
+  // it goes through. Returns whether it just did: this map is gone then.
+  function feelSecretWay(flight, seconds) {
+    const feeling = secretWay.feel(flight.place, seconds, isMotionReduced());
+    followLight(flight, feeling);
     if (!feeling.isThrough) {
       return false;
     }
@@ -790,7 +803,37 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     return true;
   }
 
-  // Through the light of the hidden way, to its other end.
+  // Close to the ruin of the old Tower the same light takes the orb to the old Tower
+  // itself. Returns whether it just did: this map is gone then. A party stays together
+  // here as at a door: its host takes everybody along.
+  function feelOldTowerWay(flight, seconds) {
+    const isShut = party !== null && !partyControls.isHost;
+    const feeling = oldTowerWay.feel(flight.place, seconds, { isReduced: isMotionReduced(), isGliding: flight.isGliding(), isShut });
+    followLight(flight, feeling);
+    if (feeling.isNear) {
+      let text = oldTowerWay.hint;
+      if (isShut && walk.isOver()) {
+        text = "That's the old Tower. Your party's over, so open Explore on your own to step inside.";
+      } else if (isShut) {
+        text = "That's the old Tower. Only your party's host can take you inside, and you'll all go together.";
+      }
+      view.showMessage(text);
+    }
+    if (!feeling.isThrough) {
+      return false;
+    }
+    const goal = oldTowerWay.to;
+    if (party !== null) {
+      // If the party can't go now, the light fades and one can come again.
+      oldTowerWay = createOldTowerWay(currentMapId);
+      partyControls.onMap(goal);
+      return true;
+    }
+    goThroughLight(goal);
+    return true;
+  }
+
+  // Through a gathered light, to the place at its other end.
   function goThroughLight(mapId) {
     buzz();
     passage.isInLight = true;

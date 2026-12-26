@@ -230,6 +230,18 @@ const METAL_FRAGMENT = `
       shine = 0.8;
       polish = 40.0;
       mirror = 4.0;
+      if (vKind > 14.5) {
+        // White paint that has seen much weather: broad dull clouds, and streaks
+        // that ran down.
+        float cloud = texture2D(uWear, vPlace.zy / vec2(37.0, 25.0) + vPlace.x * 0.011).r;
+        float streak = texture2D(uWear, vec2(vPlace.z / 19.0 + vPlace.x * 0.05, vPlace.y / 90.0)).g;
+        colour *= mix(0.5, 1.1, smoothstep(0.12, 0.8, cloud));
+        colour *= 1.0 - 0.3 * smoothstep(0.46, 0.66, streak);
+        colour *= 1.0 - 0.18 * smoothstep(0.62, 0.84, fine.b) * smoothstep(0.35, 0.7, broad.r) * grainFade;
+        shine = 0.55;
+        polish = 22.0;
+        mirror = 2.0;
+      }
       facing = normalize(facing + (fine.rgb - 0.5) * 0.03 * grainFade);
     } else if (vKind < 1.5) {
       colour *= 0.62 + wear * 0.8;

@@ -788,7 +788,8 @@ export const EXPLORE_MAPS = [
     // pyramid and its swamp, as far as the place to look at them from.
     centre: [0, 8, 72],
     reach: 640,
-    backdropReach: 1000,
+    // Far enough for the corners of the swamp's water.
+    backdropReach: 1400,
     // In the water between the pillars.
     starts: startRows([
       [0, 0, 108.9, 0, 0.1], [-1.4, 0, 109.5, 0, 0.1], [1.4, 0, 109.5, 0, 0.1], [0, 0, 110.6, 0, 0.1],
@@ -994,7 +995,7 @@ export const EXPLORE_MAPS = [
       spot("chest", "The hidden chest", [-5.4, -10.2, -23.6], 0.02, -0.12),
       spot("deck", "The deck marked 68", [-13.4, 0.2, -71], -1.5, 0.04),
       spot("wall", "Along the white wall", [0.4, 2.4, -192.6], 0.06, 0.03),
-      spot("ketch", "Beside the Ketch", [-84, -12, -84], 0.62, -0.14),
+      spot("ketch", "Beside the Ketch", [-84, -12, -84], 1.1, 0),
       spot("hall", "The white hall", [5, 10.6, -285], -1.57, 0),
       spot("cyan", "The bright hall", [57, 10.6, -331.5], 0, 0),
       spot("reactor", "Rapture", [58, 10.3, -389], 0, 0.03),
@@ -1017,7 +1018,8 @@ export const EXPLORE_MAPS = [
     reach: 190,
     // It plays when somebody comes near.
     jukebox: { at: [98.2, -2.7, -87.4], song: "/api/clip?jukebox=1" },
-    backdropReach: 460,
+    // Its mountains end 10.3 km away: the camera has to see that far.
+    backdropReach: 10300,
     // On the plaza before the steps, with the Traveler ahead.
     starts: startRows([
       [0, 1.7, 3, 3.14, 0.1], [-1.8, 1.7, 1.8, 3.12, 0.1], [1.8, 1.7, 1.8, 3.16, 0.1], [0, 1.7, 0.6, 3.14, 0.1],
@@ -1049,7 +1051,8 @@ export const EXPLORE_MAPS = [
     searchWords: ["D2 Tower", "New Tower", "Tower two", "Tower 2", "Bazaar", "Courtyard", "Hangar", "Earth"],
     centre: [-12, 4, -6],
     reach: 240,
-    backdropReach: 480,
+    // Its mountains end 13.1 km away: the camera has to see that far.
+    backdropReach: 13200,
     // Under the bridge in the Courtyard, with the City and the Traveler ahead.
     starts: startRows([
       [2.4, 1.7, -8.4, 3.14, 0.1], [0.4, 1.7, -9.6, 3.12, 0.1], [4.4, 1.7, -9.6, 3.16, 0.1], [2.4, 1.7, -10.8, 3.14, 0.1],

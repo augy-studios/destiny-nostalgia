@@ -273,9 +273,10 @@ function buildSurround(welder) {
     welder.box([left + 0.5, low + 1.6, z - 4], [0.9, 2.2, 4.4], GLOSS_GREY);
     welder.box([left + 1.4, low + 3.6, z], [0.3, 0.3, 0.8], RED_LAMP);
   }
-  // The front wall with the wide door, seen from inside.
+  // The front wall with the wide door, seen from inside. A little wider than the one
+  // of the hall before it, so that the two linings never share a surface.
   buildWheelDoor(welder, {
-    x: middle, floor: floor + 0.03, z: front - 0.5, half: 3.5, high: 2.9, gap: 2.2, wall: GLOSS_GREY, box: [left, right, low, roof], lamp: WHITE_LAMP,
+    x: middle, floor: floor + 0.03, z: front - 0.5, half: 3.55, high: 2.9, gap: 2.2, wall: GLOSS_GREY, box: [left, right, low, roof], lamp: WHITE_LAMP,
   });
   for (let x = left + 4; x < right; x += 9) {
     if (Math.abs(x - middle) > 11) {

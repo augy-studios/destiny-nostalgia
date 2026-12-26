@@ -155,10 +155,12 @@ export function buildCyanHall(welder) {
       }
       welder.pipe([[x + 1.5, 2.7, end + 0.4], [x + 1.5, high, end + 0.4]], 0.22, GLOSS_BLACK, 6 + detail * 3);
     }
-    buildDoorway(welder, { middle: [-1.7, 1.2], half: [3.3, 1.2], round: 0.4, z: end, deep: 0.4, frame: GLOSS_WHITE, wall: GLOSS_GREY, box: [-half, half, 0, high] });
+    buildDoorway(welder, { middle: [-1.7, 1.21], half: [3.3, 1.19], round: 0.4, z: end, deep: 0.4, frame: GLOSS_WHITE, wall: GLOSS_GREY, box: [-half, half, 0, high] });
     welder.box([-1.7, 2.5, end + 0.3], [7.4, 0.12, 0.2], RED_LAMP);
     // The wall one comes in by.
-    buildDoorway(welder, { middle: [0, 1.46], half: [1.45, 1.42], round: 0.5, z: -0.02, deep: 0.6, frame: GLOSS_GREY, wall: GLOSS_GREY, box: [-half, half, 0, high] });
+    // The violet way has a door in the same place: this one is a little wider, so that
+    // the two linings never share a surface.
+    buildDoorway(welder, { middle: [0, 1.46], half: [1.5, 1.47], round: 0.54, z: -0.02, deep: 0.6, frame: GLOSS_GREY, wall: GLOSS_GREY, box: [-half, half, 0, high] });
   });
 }
 
@@ -209,7 +211,7 @@ export function buildLilacHall(welder) {
     // The bridge of grids over a pale hollow, with dark rails.
     floorPiece(welder, [-half, half, 0.06, -bridge - 0.4], -0.9, GLOSS_WHITE);
     for (const [left, right] of [[-3.6, -1.75], [-1.65, 0.2]]) {
-      floorPiece(welder, [left, right, 0.1, -bridge], 0, GRID);
+      floorPiece(welder, [left, right, 0, -bridge], 0, GRID);
     }
     for (const x of [-3.65, -1.7, 0.25]) {
       welder.bar([x, -0.06, 0.1], [x, -0.06, -bridge], 0.14, 0.24, FRAME, { hasEnds: true });
@@ -227,6 +229,8 @@ export function buildLilacHall(welder) {
     }
     drawOut(welder, [[0.7, -0.9], [2.4, 0.1], [3, 0.3], [half, 0.4]], 0, -bridge, GLOSS_WHITE, { sharp: 0.6 });
     drawOut(welder, [[-4.2, -0.9], [-5, -0.1], [-5.4, 0]], 0, -bridge, GLOSS_WHITE, { sharp: 0.6 });
+    // What the slope beside the bridge leaves open over the floor at its end.
+    closeEnd(welder, [[2.1, -0.06], [2.4, 0.09], [3, 0.29], [3.72, 0.31], [3.72, -0.06]], [3.2, 0.06], -bridge + 0.012, GLOSS_WHITE);
     // The floor, and the round disc in it: rings of slots with a pale lid.
     const start = -bridge;
     const stop = -long + lobby;
@@ -269,7 +273,7 @@ export function buildLilacHall(welder) {
     // Louvres at the right of the bridge, then a smooth wall that leans in, with an
     // upright dark strip.
     buildSlatWall(welder, [half, 0.4], [half - 0.3, 4], 0, -bridge, { colour: [0.7, 0.74, 1], kind: KINDS.slats, open: 0.6 });
-    welder.quad([half, 1.5, start], [half, 1.5, -long], [half - 0.7, 4, -long], [half - 0.7, 4, start], GLOSS_WHITE);
+    welder.quad([half, 1.5, start + 0.08], [half, 1.5, -long], [half - 0.7, 4, -long], [half - 0.7, 4, start + 0.08], GLOSS_WHITE);
     welder.quad([half + 0.12, 1.4, start + 0.03], [half + 0.12, 4.1, start + 0.03], [half - 0.72, 4.1, start + 0.03], [half, 1.4, start + 0.03], GLOSS_GREY);
     welder.quad([half - 0.16, 1.7, stop + 2.4], [half - 0.16, 1.7, stop + 1], [half - 0.62, 3.6, stop + 1], [half - 0.62, 3.6, stop + 2.4], BLACK);
     welder.quad([half, 0, stop], [half, 0, -long], [half, 1.5, -long], [half, 1.5, stop], GLOSS_WHITE);
@@ -320,6 +324,7 @@ export function buildLilacHall(welder) {
       }
     }
     welder.quad([-half - 0.15, -0.95, 0.02], [-5.2, -0.95, 0.02], [-5.2, high, 0.02], [-half - 0.15, high, 0.02], GLOSS_BLACK);
+    welder.quad([1.72, -0.95, 0.045], [2.2, -0.95, 0.045], [2.2, 3, 0.045], [1.72, 3, 0.045], BLACK);
     welder.quad([1.8, -0.95, 0.02], [half + 0.15, -0.95, 0.02], [half + 0.15, high, 0.02], [1.8, high, 0.02], GLOSS_BLACK);
     welder.quad([-5.2, 2.5, 0.02], [1.8, 2.5, 0.02], [1.8, high, 0.02], [-5.2, high, 0.02], { ...GLOSS_WHITE, colour: [0.6, 0.76, 0.78] }, [[0, 0], [7, 0], [7, 3.5], [0, 3.5]]);
     welder.quad([-5.2, -0.95, 0.02], [1.8, -0.95, 0.02], [1.8, -0.004, 0.02], [-5.2, -0.004, 0.02], BLACK);

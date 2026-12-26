@@ -42,18 +42,31 @@ export function softShadow(set, fromX, fromZ, toX, toZ, height, strength = 0.6, 
   set.marks.plate([[west, level, south], [east, level, south], [east, level, north], [west, level, north]], SHADE, { picture: SOFT, shades: [strength, strength, strength, strength] });
 }
 
+// Signs that can only be read one way round.
+const READABLE = ["logo", "letters", "arrowSign", "tank"];
+
+// The part of the sheet a mark shows. In a room that is built as a mirror image a
+// sign is turned round once more, so that nobody sees it back to front.
+function regionOf(set, name) {
+  const region = REGIONS[name];
+  if (READABLE.includes(name) && set.marks.isMirroredHere()) {
+    return { ...region, left: region.right, right: region.left };
+  }
+  return region;
+}
+
 // A mark on a floor: its middle, how wide and deep it is, and which way is up.
 export function floorMark(set, name, x, z, wide, deep, height, ink, turn = 0) {
   const across = [(Math.cos(turn) * wide) / 2, 0, (-Math.sin(turn) * wide) / 2];
   const up = [(-Math.sin(turn) * deep) / 2, 0, (-Math.cos(turn) * deep) / 2];
-  set.marks.picture([x, height + 0.01, z], across, up, ink, REGIONS[name]);
+  set.marks.picture([x, height + 0.01, z], across, up, ink, regionOf(set, name));
 }
 
 // A mark on something upright, at `middle`; `turn` is the way it faces.
 export function wallMark(set, name, middle, wide, tall, ink, turn = 0, tip = 0) {
   const across = [(Math.cos(turn) * wide) / 2, 0, (-Math.sin(turn) * wide) / 2];
   const up = [(Math.sin(turn) * Math.sin(tip) * tall) / 2, (Math.cos(tip) * tall) / 2, (Math.cos(turn) * Math.sin(tip) * tall) / 2];
-  set.marks.picture(middle, across, up, ink, REGIONS[name]);
+  set.marks.picture(middle, across, up, ink, regionOf(set, name));
 }
 
 // A bright screen in a dark frame, leaning back by `tip`.

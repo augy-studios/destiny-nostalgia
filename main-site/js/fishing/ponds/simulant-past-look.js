@@ -43,6 +43,6 @@ export const simulantPastLook = {
     drips: null,
     bubbles: null,
     wave: { rate: 1.0, cutoff: 3600, level: 0.6 },
-    rainShelf: 3,
+    rainShelf: 0,
   },
 };

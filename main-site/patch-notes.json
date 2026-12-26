@@ -1,6 +1,13 @@
 {
   "smallVersions": [],
   "versions": [
+    { "number": 186, "name": "v186", "changes": [
+      [{"text":"The Tower (Destiny 2)","isBold":true},{"text":" in Explore shows the whole City, its wall and the mountains now, instead of cutting them off in the distance."}],
+      [{"text":"You can see the ruined Destiny 1 Tower from there. Fly up to it and see what happens!"}],
+      [{"text":"Morning Star","isBold":true},{"text":" has a new hidden chest wall, bigger drums and a big red glow on the Ketch's engines."}],
+      [{"text":"Clarity Control","isBold":true},{"text":" has drifting smoke and steam, and its low airlocks look closer to the real ones."}],
+      [{"text":"Fishing","isBold":true},{"text":" and "},{"text":"Explore","isBold":true},{"text":" have new rain, thunder, water and waterfall sounds with much less hiss."}]
+    ] },
     { "number": 185, "name": "v185", "changes": [
       [{"text":"A new "},{"text":"Patch notes","isBold":true},{"text":" page tells you what's changed on the site. Its button is under Settings in the edge tray."}],
       [{"text":"When there's a new version, press \"What's new\" beside the Reload button to see what you'll get before you reload."}],

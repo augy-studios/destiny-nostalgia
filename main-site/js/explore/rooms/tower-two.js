@@ -9,7 +9,9 @@
 //   tower-two-parts.js    walls, lamps and signs that many places use
 //   tower-two-paints.js   the paints, and tower-two-things.js ferns, ivy, crates, stairs
 //   tower-two-tree.js     the trees
-//   tower-two-corner.js   the corner with the old tree, the red tent, the broken tower
+//   tower-two-corner.js   the corner with the old tree, and the red tent
+//   tower-two-old.js      the ruin of the old Tower on the wall (-old-plan.js its measures,
+//                         -old-way.js the way through it to the old Tower itself)
 //   tower-two-court.js    the middle of the Courtyard, the bridge and Zavala's balcony
 //   tower-two-west.js     the gallery, the vaults, Banshee-44 and Shaxx
 //   tower-two-east.js     the bay of Rahool and Tess, and the level above it
@@ -36,7 +38,8 @@ import { canUseWebGl2, loadThree } from "../../play/verity-scene-common.js";
 import { AGES, LAMPS, MIST, SUN_WAY, floorAt, isSeen, partAt, unit } from "./tower-two-plan.js";
 import { acrossOf, createWelder } from "./tower-two-welder.js";
 import { buildBridge, buildEdge, buildFloor } from "./tower-two-court.js";
-import { buildCorner, buildOldTower, buildTent } from "./tower-two-corner.js";
+import { buildCorner, buildTent } from "./tower-two-corner.js";
+import { buildOldTower } from "./tower-two-old.js";
 import { buildBanshee, buildGalleryRoof, buildGalleryRooms, buildShaxx, buildWay } from "./tower-two-west.js";
 import { buildBay, buildNorthSides, buildTier } from "./tower-two-east.js";
 import { buildIkora, buildLeaningWall, buildSquare, buildTables } from "./tower-two-bazaar.js";

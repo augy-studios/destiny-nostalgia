@@ -111,7 +111,8 @@ export function buildFirst(welder) {
     buildDoorway(welder, { middle: [0, 1.75], half: [1.7, 1.72], round: 0.7, z: 0, deep: 0.7, frame: GLOSS_WHITE, wall, box: [-half, half, 0, high] });
     buildLeaves(welder, [0, 0.05, 0], 1.8, 3.4, GREY);
     welder.quad([-2.1, 0, 0.3], [2.1, 0, 0.3], [2.1, 3.8, 0.3], [-2.1, 3.8, 0.3], BLACK);
-    buildDoorway(welder, { middle: [0, 1.58], half: [1.2, 1.1], round: 0.4, z: -long + 0.35, deep: 0.5, frame: GLOSS_WHITE, wall, box: [-half, half, 0, high] });
+    // It meets the door of the orange hall and is a little wider than that one.
+    buildDoorway(welder, { middle: [0, 1.58], half: [1.25, 1.15], round: 0.44, z: -long + 0.35, deep: 0.5, frame: GLOSS_WHITE, wall, box: [-half, half, 0, high] });
   });
 }
 
@@ -194,18 +195,24 @@ export function buildOrange(welder) {
   const doors = [[left, 300.5, 2, -1], [right, 299, 2, 1], [right, 271, 4.6, 1]];
   buildSlopes(welder, middle, floor, -1, [[front, 302.5], [298.5, back]]);
   buildSlopes(welder, middle, floor, 1, [[front, 301], [297, 275.6], [266.4, back]]);
-  for (const [x, z, half, sign] of doors) {
-    plate(Math.min(x, middle + sign * 5.2), Math.max(x, middle + sign * 5.2), z + half, z - half);
-    welder.within([x, floor, z], [0, 0, 1], [0, 1, 0], [-1, 0, 0], () => {
+  for (const [x, at, half, sign] of doors) {
+    plate(Math.min(x, middle + sign * 5.2), Math.max(x, middle + sign * 5.2), at + half, at - half);
+    welder.within([x, floor, at], [0, 0, 1], [0, 1, 0], [-1, 0, 0], () => {
       let opening = { middle: [0, 1.3], half: [1.3, 1.25], round: 0.42 };
       if (half > 4) {
         opening = { middle: [0, 1.3], half: [4, 1.28], round: 0.5 };
       }
       if (sign < 0) {
-        opening = { middle: [0, 1.58], half: [1.2, 1.1], round: 0.4 };
-        welder.box([0, 0.24, -0.6], [3.4, 0.48, 1.2], BURNT);
+        // The ramp behind it ends at 0.48: the step stays under that, the frame over it.
+        opening = { middle: [0, 1.59], half: [1.2, 1.09], round: 0.4 };
+        welder.box([0, 0.23, -0.6], [3.4, 0.46, 1.2], BURNT);
       }
-      buildDoorway(welder, { ...opening, z: 0, deep: 0.8, frame: YELLOW, wall: BURNT, box: [-half, half, 0, HIGH] });
+      // The far wall of the corridor before it ends right here.
+      let z = 0;
+      if (sign < 0) {
+        z = -0.02;
+      }
+      buildDoorway(welder, { ...opening, z, deep: 0.8, frame: YELLOW, wall: BURNT, box: [-half, half, 0, HIGH] });
       welder.box([0, 3, -sign * -0.3], [half * 1.1, 0.12, 0.1], BLACK);
     });
   }
@@ -261,7 +268,8 @@ function buildNeck(welder, back, floor) {
   const [corridorLeft, right, front] = ROOMS.third;
   const { x, step } = ORANGE_END;
   const bay = (right - corridorLeft) / 12;
-  buildDoorway(welder, { middle: [x, floor + 1.75], half: [1.7, 1.72], round: 0.7, z: front, deep: 0.6, frame: LILAC_WHITE, wall: GREY, box: [right - bay * 5, right - bay * 2, floor, 2.9] });
+  // The corridor has a door in the same place: this one is a little wider.
+  buildDoorway(welder, { middle: [x, floor + 1.75], half: [1.75, 1.77], round: 0.74, z: front, deep: 0.6, frame: LILAC_WHITE, wall: GREY, box: [right - bay * 5, right - bay * 2, floor, 2.9] });
   for (const side of [-1.86, 1.86]) {
     welder.quad([x + side, floor, back], [x + side, floor, front], [x + side, floor + 3.6, front], [x + side, floor + 3.6, back], RECESS);
   }

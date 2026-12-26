@@ -23,8 +23,10 @@ const OIL = paintOf("#17140f", { gloss: 0.4 });
 const CONE = paintOf("#ffe2b8", { gloss: 0.1, kind: "glass", glow: 1.4 });
 const FRAME = paintOf("#3f4448", { gloss: 0.4, kind: "plates" });
 
+const SCUFFED = paintOf("#a7a8a6", { gloss: 0.46, kind: "scuffed" });
+
 const LOOK = {
-  wall: PAINTS.yellow, shadowWall: paintOf("#8a4a10", { gloss: 0.4, glow: 0.07 }), cheek: paintOf("#a49bb4", { gloss: 0.42 }), deck: PAINTS.whiteFloor, floor: PAINTS.whiteFloor,
+  wall: PAINTS.yellow, shadowWall: paintOf("#8a4a10", { gloss: 0.4, glow: 0.07 }), cheek: paintOf("#a49bb4", { gloss: 0.42 }), deck: SCUFFED, floor: PAINTS.whiteFloor,
   front: VIOLET, underLip: LIT, rim: PAINTS.yellow, rimPaint: PAINTS.whitePlain, stripe: PAINTS.orange, hasTwoStripes: false,
   hood: PAINTS.whitePlain, gallery: PAINTS.dark, pillar: PAINTS.greyPlain, ceiling: PAINTS.whitePlain, wellPaint: PAINTS.grey,
   column: SHELL_COLUMN, ring: PAINTS.yellow, hasCables: true, lit: LIT,

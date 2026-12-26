@@ -12,30 +12,32 @@ const STEEL = { colour: [0.4, 0.42, 0.44], kind: KINDS.steel, open: 1 };
 // The block on the left that the gallery runs along.
 function buildBlock(welder) {
   const { detail } = welder;
-  const front = 129;
+  const front = 127;
+  const full = 112;
   const back = 66;
   const outline = [[WALL_X, 9.8], [WALL_X, -8.4], [WALL_X - 1.6, -10.8], [-11.6, -10.8], [-13.4, -9], [-13.4, 10.4]];
-  const rows = [front, back].map((z) => {
+  // It grows out of the belly of the hull: at its front it lies inside it, and from
+  // there its underside slopes down, so that no blunt end shows from the catwalk.
+  const rows = [front, full, back].map((z) => {
     return outline.map(([x, y]) => {
+      if (z === front && y < 0) {
+        return [x, underAt(z, x) + 0.4 + (y + 10.8) * 0.06, z];
+      }
       return [x, y, z];
     });
   });
   welder.skin(rows, { ...WHITE, colour: [0.46, 0.48, 0.51] }, { sharp: 0.9 });
-  for (const z of [front, back]) {
-    welder.skin([outline, outline.map(() => {
-      return [-10, 0];
-    })].map((line) => {
-      return line.map(([x, y]) => {
-        return [x, y, z];
-      });
-    }), { ...WHITE, colour: [0.5, 0.52, 0.55] }, { isRound: true, sheetAt: upright });
+  for (const row of [rows[0], rows[2]]) {
+    welder.skin([row, row.map(([, , z]) => {
+      return [-10, 4, z];
+    })], { ...WHITE, colour: [0.5, 0.52, 0.55] }, { isRound: true, sheetAt: upright });
   }
   // Its back, which only someone who flies round it sees.
-  for (let z = front; z > back + 6; z -= 15.75) {
-    plateEdge(welder, outline[4], outline[5], { front: z, back: z - 15.75, rim: 1 });
+  for (let z = full; z > back + 6; z -= 15.2) {
+    plateEdge(welder, outline[4], outline[5], { front: z, back: z - 15.2, rim: 1 });
   }
   // Doors and tall panels that stand a little out of the wall, dark gaps between.
-  for (let z = 124; z > 69; z -= 6.4) {
+  for (let z = 111.2; z > 69; z -= 6.4) {
     const pick = chanceAt(Math.round(z), 4, 8);
     welder.box([WALL_X + 0.1, -0.4, z - 5.4], [0.5, 8.2, 0.9], BLACK, "left");
     welder.box([WALL_X + 0.16, 0, z - 2.3], [0.36, 7.4, 4.7], { ...WHITE, colour: [0.38 + pick * 0.16, 0.4 + pick * 0.16, 0.43 + pick * 0.16] }, "left");
@@ -52,10 +54,10 @@ function buildBlock(welder) {
     }
   }
   for (const [y, thick] of [[4.4, 0.6], [-4.2, 0.4], [6.2, 0.3]]) {
-    welder.box([WALL_X + 0.2, y, (front + back) / 2], [0.6, thick, front - back - 1], WHITE, "left");
+    welder.box([WALL_X + 0.2, y, (full + back) / 2], [0.6, thick, full - back - 1], WHITE, "left");
   }
-  buildClutter(welder, 46, 31, (along, up) => {
-    return [WALL_X + 0.5, -3.6 + up * 11, front - 2 - along * 60];
+  buildClutter(welder, 34, 31, (along, up) => {
+    return [WALL_X + 0.5, -3.6 + up * 11, full - 1 - along * 44];
   }, "x", [GREY, DARK, STEEL]);
   // The great round lock near the end of the wall, with bolts and spokes.
   const lock = [WALL_X + 0.3, -0.6, 72.6];
@@ -67,9 +69,9 @@ function buildBlock(welder) {
   }
   // The belly of the block, which one sees from below: pipes and girders.
   for (const [x, radius] of [[-9.4, 0.5], [-11.4, 0.36]]) {
-    welder.pipe([[x, -11.2, 127], [x, -11.2, 68]], radius, RUST, 6 + detail * 3);
+    welder.pipe([[x, -11.2, full], [x, -11.2, 68]], radius, RUST, 6 + detail * 3);
   }
-  welder.truss([-10.4, -12.4, 126], [-10.4, -12.4, 69], { wide: 2, high: 1.4, bay: [8, 4, 2.6][detail], thick: 0.18, strut: 0.11, look: FRAME });
+  welder.truss([-10.4, -12.4, full], [-10.4, -12.4, 69], { wide: 2, high: 1.4, bay: [8, 4, 2.6][detail], thick: 0.18, strut: 0.11, look: FRAME });
 }
 
 // The gallery's floor: grids between three fat pale pipes, a beam at its edge, and

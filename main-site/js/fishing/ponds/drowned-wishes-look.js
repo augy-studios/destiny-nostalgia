@@ -46,6 +46,6 @@ export const drownedWishesLook = {
     drips: null,
     bubbles: null,
     wave: { rate: 0.9, cutoff: 3200, level: 0.9 },
-    rainShelf: 1,
+    rainShelf: 0,
   },
 };

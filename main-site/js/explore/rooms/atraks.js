@@ -11,6 +11,7 @@
 //   atraks-paints.js    what they are made of
 //   atraks-pictures.js  murals, signs and screens
 //   atraks-shades.js    how everything is lit
+//   atraks-smoke.js     smoke, steam, shafts of light and dust
 //   atraks-sky.js       the two skies
 //   atraks-things.js    consoles, crates, pods, railings
 //   atraks-heaps.js     heaps, tanks, benches, scanners, coils, wrecks
@@ -34,6 +35,7 @@ import { podFloorAt } from "./atraks-ride-path.js";
 import { buildRed, buildRedMist } from "./atraks-red.js";
 import { createPodRide } from "./atraks-ride.js";
 import { createShades } from "./atraks-shades.js";
+import { HAZE, createSmoke } from "./atraks-smoke.js";
 import { buildShaft, buildShaftMist } from "./atraks-shaft.js";
 import { skyShade } from "./atraks-sky.js";
 import { buildStation, buildStationMist } from "./atraks-station.js";
@@ -118,12 +120,13 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
   const halves = [new THREE.Group(), new THREE.Group()];
   const casters = [[], []];
   const mists = [];
+  const smokes = [];
 
   for (const { zone, area: own, build } of ROOMS) {
     const detail = DETAILS[quality];
     const set = { solid: createBuilder(detail), marks: createBuilder(detail) };
     build(set);
-    const { solid, marks, uniforms } = shades.zone(ZONES[zone]);
+    const { solid, marks, uniforms } = shades.zone(ZONES[zone], HAZE[own]);
     const mesh = new THREE.Mesh(set.solid.build(THREE), solid);
     halves[own].add(mesh);
     if (!set.marks.isEmpty()) {
@@ -145,7 +148,10 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
     const clouds = MIST[index].flatMap((list) => { return list(); });
     const mist = new THREE.Mesh(makeMist(THREE, clouds), shades.mist());
     mist.renderOrder = 3;
-    for (const wide of [dome, mist]) {
+    const smoke = createSmoke(THREE, { shared, quality, half: index });
+    smokes.push(smoke);
+    mists.push(smoke.mesh);
+    for (const wide of [dome, mist, smoke.mesh]) {
       wide.frustumCulled = false;
       half.add(wide);
     }
@@ -197,6 +203,9 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
       });
       for (const sky of skies) {
         sky.dispose();
+      }
+      for (const smoke of smokes) {
+        smoke.dispose();
       }
       ride.dispose();
       shades.dispose();

@@ -22,7 +22,7 @@ function buildLock(welder) {
   const half = 4.7;
   welder.within([from, ROUND.floor, HALL.at[2]], [0, 0, 1], [0, 1, 0], [-1, 0, 0], () => {
     const brown = { colour: [0.3, 0.2, 0.18], kind: KINDS.gloss, open: 1 };
-    welder.quad([-half, 0.02, 0.4], [half, 0.02, 0.4], [half, 0.02, -long], [-half, 0.02, -long], brown, [[0, 0], [9, 0], [9, long], [0, long]]);
+    welder.quad([-half, 0.008, 0.4], [half, 0.008, 0.4], [half, 0.008, -long], [-half, 0.008, -long], brown, [[0, 0], [9, 0], [9, long], [0, long]]);
     welder.quad([-1.8, 0.05, -1.5], [1.8, 0.05, -1.5], [1.8, 0.05, -long + 1.6], [-1.8, 0.05, -long + 1.6], { colour: [1, 0.42, 0.06], kind: KINDS.gloss, open: 1 });
     welder.quad([-half, high, 0.4], [half, high, 0.4], [half, high, -long], [-half, high, -long], GLOSS_BLACK);
     for (const sign of [-1, 1]) {
@@ -184,7 +184,7 @@ function buildStretch(welder, long, openAt) {
   // Under the grid, the end where the door is.
   const shut = -long - openAt;
   welder.quad([-4, -0.7, shut], [4, -0.7, shut], [4, 0.02, shut], [-4, 0.02, shut], GLOSS_BLACK);
-  welder.quad([-1.7, 0, 0], [1.7, 0, 0], [1.7, 0, -long], [-1.7, 0, -long], GRID, [[0, 0], [3.4, 0], [3.4, long], [0, long]]);
+  welder.quad([-1.7, 0.01, 0], [1.7, 0.01, 0], [1.7, 0.01, -long], [-1.7, 0.01, -long], GRID, [[0, 0], [3.4, 0], [3.4, long], [0, long]]);
   for (const sign of [-1, 1]) {
     welder.bar([sign * 1.74, -0.05, 0], [sign * 1.74, -0.05, -long], 0.14, 0.22, FRAME, { hasEnds: true });
     drawOut(welder, [[sign * 1.86, -0.7], [sign * 1.9, -0.1], [sign * 2.7, 0.86], [sign * 2.95, 0.98], [sign * 3.9, 1.04]], 0, -long, GLOSS_WHITE, { sharp: 0.6 });
@@ -213,7 +213,7 @@ function buildStretch(welder, long, openAt) {
     welder.quad([sign * 4.1, 3.05, openAt], [sign * 4.02, 3.05, openAt], [sign * 1.9, high, openAt], [sign * 4.1, high, openAt], GLOSS_GREY);
     closeEnd(welder, [[sign * 1.86, -0.7], [sign * 1.9, -0.1], [sign * 2.7, 0.86], [sign * 2.95, 0.98], [sign * 3.7, 1.2], [sign * 4.02, 3.05], [sign * 4.1, 3.05], [sign * 4.1, -0.7]], [sign * 3.85, 0.6], openAt, GLOSS_WHITE);
   }
-  welder.quad([-1.9, -0.7, openAt], [1.9, -0.7, openAt], [1.9, 0, openAt], [-1.9, 0, openAt], BLACK);
+  welder.quad([-1.9, -0.7, openAt], [1.9, -0.7, openAt], [1.9, 0.01, openAt], [-1.9, 0.01, openAt], BLACK);
   for (let along = -1.4; along > -long; along -= 3.2) {
     for (const x of [-0.24, 0.24]) {
       welder.box([x, high - 0.02, along], [0.14, 0.05, 0.14], lampLook([0.8, 0.72, 1], 1));
@@ -252,6 +252,12 @@ function buildViolet(welder) {
   });
   // The bend: a white floor, benches with rounded corners, tables, and square lamps.
   const [left, right, front, back] = bend;
+  // Dark blocks right under the joints of the floor, where a hair's breadth stays open.
+  for (const [middle, z] of [[middleX, front], [nextX, back]]) {
+    for (const side of [-2, 2]) {
+      welder.box([middle + side, floor - 0.09, z], [0.7, 0.1, 0.5], BLACK);
+    }
+  }
   const width = right - left;
   welder.quad([left, floor, front], [right, floor, front], [right, floor, back], [left, floor, back], GLOSS_WHITE, [[0, 0], [width, 0], [width, front - back], [0, front - back]]);
   welder.quad([left, floor + high, front], [right, floor + high, front], [right, floor + high, back], [left, floor + high, back], GLOSS_GREY);

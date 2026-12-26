@@ -45,6 +45,6 @@ export const theLandingLook = {
     drips: null,
     bubbles: null,
     wave: { rate: 1.0, cutoff: 3000, level: 0.45 },
-    rainShelf: 1,
+    rainShelf: 0,
   },
 };

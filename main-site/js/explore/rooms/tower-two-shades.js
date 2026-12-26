@@ -14,6 +14,11 @@ export const KINDS = {
   court: 21, cobble: 22, tiles: 23, studs: 24, brick: 25, diamonds: 26, grate: 27, concrete: 28, container: 29, hazard: 30, stripes: 31, strands: 32, frond: 33, squares: 34, shutter: 35, plaster: 36, ashlar: 37, ivy: 38, relief: 39,
 };
 
+// Between which distances from the middle of the City the flat land and the mountains
+// melt into the sky.
+const LAND_FADE = [6600, 8900];
+const PEAK_FADE = [7400, 10300];
+
 // A number as GLSL wants it, always with a point.
 export function real(value) {
   return value.toFixed(6);
@@ -896,6 +901,10 @@ const FAR_FRAGMENT = `
     float veil = smoothstep(0.24, 0.6, mist) * exp(-max(vPlace.y - ${real(LEVELS.ground + 10)}, 0.0) / 120.0) * 0.26;
     result = mix(result, mix(vec3(0.24, 0.32, 0.42), airLight(-way), smoothstep(1200.0, 7000.0, far)), veil);
     result = mix(result, airLight(-way), clamp(haze, 0.0, 0.97));
+    // Where the land ends it turns into the sky behind it, so that nobody sees an edge.
+    float rim = length(vPlace.xz - vec2(0.0, ${real(WALL.z)}));
+    float isGone = mix(smoothstep(${real(LAND_FADE[0])}, ${real(LAND_FADE[1])}, rim), smoothstep(${real(PEAK_FADE[0])}, ${real(PEAK_FADE[1])}, rim), step(0.5, vKind));
+    result = mix(result, skyLight(-way, 2.0), isGone);
     gl_FragColor = vec4(max(result, vec3(0.0)), 1.0);
   }
 `;

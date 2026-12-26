@@ -27,12 +27,12 @@ const soundFolder = fileURLToPath(new URL("../main-site/sounds/fishing/", import
 
 // How long each shipped file lasts, for the fake decoder.
 const FILE_SECONDS = {
-  "water-lap.mp3": 9.04,
-  "rain.mp3": 15.88,
-  "storm.mp3": 13.53,
-  "thunder-clap.mp3": 6.87,
-  "splash.mp3": 1.93,
-  "bank-thud.mp3": 0.65
+  "water-laps.mp3": 9,
+  "rain-full.mp3": 15.84,
+  "rain-and-thunder.mp3": 15.88,
+  "thunder-roll.mp3": 7.13,
+  "water-splash.mp3": 1.88,
+  "bank-knock.mp3": 0.62
 };
 
 // Waits a number of milliseconds.
@@ -202,7 +202,7 @@ let totalBytes = 0;
 for (const recording of Object.values(FISHING_RECORDINGS)) {
   totalBytes = totalBytes + statSync(soundFolder + recording.file).size;
 }
-assert.ok(totalBytes < 600 * 1024, "the water sounds stay under 600 KB (" + totalBytes + ")");
+assert.ok(totalBytes < 1000 * 1024, "the water sounds stay under 1000 KB (" + totalBytes + ")");
 for (const take of THUNDER_TAKES) {
   assert.ok(Object.prototype.hasOwnProperty.call(FISHING_RECORDINGS, take[0]), "thunder take " + take[0]);
   assert.ok(take[2] > take[1] && take[2] <= FILE_SECONDS[FISHING_RECORDINGS[take[0]].file], "thunder take inside its file");
@@ -213,15 +213,15 @@ for (const name of Object.keys(SPLASH_CUTS)) {
     cuts = SPLASH_CUTS.drops;
   }
   for (const cut of cuts) {
-    assert.ok(cut[0] >= 0 && cut[0] < FILE_SECONDS["splash.mp3"], name + " starts inside splash.mp3");
+    assert.ok(cut[0] >= 0 && cut[0] < FILE_SECONDS["water-splash.mp3"], name + " starts inside water-splash.mp3");
     if (cut[1] !== null) {
-      assert.ok(cut[1] > cut[0] && cut[1] <= FILE_SECONDS["splash.mp3"], name + " ends inside splash.mp3");
+      assert.ok(cut[1] > cut[0] && cut[1] <= FILE_SECONDS["water-splash.mp3"], name + " ends inside water-splash.mp3");
     }
   }
 }
 assert.ok(WAVE_CUTS.length >= 2 && WAVE_CUTS.length <= 3, "two or three wave cuts");
 for (const cut of WAVE_CUTS) {
-  assert.ok(cut[0] >= 0 && cut[1] > cut[0] && cut[1] <= FILE_SECONDS["water-lap.mp3"], "wave cut inside water-lap.mp3");
+  assert.ok(cut[0] >= 0 && cut[1] > cut[0] && cut[1] <= FILE_SECONDS["water-laps.mp3"], "wave cut inside water-laps.mp3");
 }
 assert.ok(WATER_EVENTS.includes("wave-breaks") && SCENE_WATER_EVENTS.includes("wave-breaks"), "waves are a scene water event");
 for (const name of SCENE_WATER_EVENTS) {
@@ -232,6 +232,7 @@ for (const name of ["lure-lands", "bobber-bob", "bite", "hooked", "fish-leaves-w
 }
 for (const pond of PONDS) {
   assert.deepEqual(Object.keys(POND_AMBIENCE[pond.id]).sort(), Object.keys(POND_AMBIENCE.edz).sort(), pond.id + " has its sound");
+  assert.ok(POND_AMBIENCE[pond.id].rainShelf <= 0, pond.id + " doesn't lift the rain's hiss");
 }
 // the bobber (7 to 11 m out) sounds close: a bite 8 m off is within 3 dB
 // of one with no distance, and only well past it do sounds fade and dull
@@ -265,7 +266,7 @@ assert.equal(thunderDelayMilliseconds(0), 3500);
   assert.equal(made.contexts.length, 1);
   const context = made.contexts[0];
   await wait(20);
-  assert.deepEqual(made.fetched.slice(0, 2).sort(), ["/sounds/fishing/splash.mp3", "/sounds/fishing/water-lap.mp3"], "water and splash load first");
+  assert.deepEqual(made.fetched.slice(0, 2).sort(), ["/sounds/fishing/water-laps.mp3", "/sounds/fishing/water-splash.mp3"], "water and splash load first");
   assert.equal(made.fetched.length, 6, "then the rest");
   let status = made.sounds.getStatus();
   assert.equal(status.loaded.length, 6);
@@ -313,12 +314,19 @@ assert.equal(thunderDelayMilliseconds(0), 3500);
   // the weather
   made.sounds.setWeatherSound({ rainLevel: 0.8, storm: false });
   status = made.sounds.getStatus();
-  assert.equal(status.weatherSources, 2, "the rain loop and the storm bed");
+  assert.equal(status.weatherSources, 2, "the rain and its second, deeper layer");
   made.sounds.setWeatherSound({ rainLevel: 1, storm: 0.5, gust: 0.2 });
   assert.equal(made.sounds.getStatus().weatherStorm, 0.5, "a storm builds up gradually (weather.js sends 0 to 1)");
   made.sounds.setWeatherSound({ rainLevel: 1, storm: true, gust: 0.5 });
   assert.equal(made.sounds.getStatus().weatherStorm, 1, "true counts as a full storm");
   assert.equal(made.sounds.getStatus().weatherSources, 2, "a storm crossfades, it doesn't start new loops");
+  const rainLoops = Array.from(context.live.playing).filter((source) => {
+    return source.loop && Math.abs(source.buffer.duration - 13.7) < 0.05;
+  });
+  assert.equal(rainLoops.length, 2, "both are the recording, never the stand-in");
+  assert.ok(rainLoops[0].playbackRate.value !== rainLoops[1].playbackRate.value, "at different speeds");
+  const apart = Math.abs(rainLoops[0].offset - rainLoops[1].offset) / rainLoops[0].buffer.duration;
+  assert.ok(Math.abs(apart - 0.5) < 0.01, "half a loop apart");
   await wait(600);
   assert.ok(made.sounds.getStatus().voices > 0, "raindrops hit the water nearby");
   finishOneShots(context);
@@ -475,6 +483,69 @@ for (const pondId of Object.keys(POND_AMBIENCE)) {
   made.sounds.dispose();
 }
 
+// ------------------------------------- the rain's deep part stays steady
+// The recording's bass swells once in every round of its loop. The loop evens
+// that out and leaves what is up high as it was.
+{
+  // How much the level of one pitch (Hz) changes over a loop, in decibels, and
+  // its mean amplitude, looked at in half seconds.
+  function changesOf(buffer, pitch) {
+    const samples = buffer.getChannelData(0);
+    const count = buffer.sampleRate / 2;
+    const levels = [];
+    for (let first = 0; first + count <= samples.length; first += count) {
+      let across = 0;
+      let along = 0;
+      for (let index = first; index < first + count; index += 1) {
+        const angle = (2 * Math.PI * pitch * index) / buffer.sampleRate;
+        across += samples[index] * Math.cos(angle);
+        along += samples[index] * Math.sin(angle);
+      }
+      levels.push((2 * Math.hypot(across, along)) / count);
+    }
+    const sum = levels.reduce((total, level) => { return total + level; }, 0);
+    return { swing: 20 * Math.log10(Math.max(...levels) / Math.min(...levels)), mean: sum / levels.length };
+  }
+
+  let context = null;
+  const made = makeSounds({
+    enabled: true,
+    createAudioContext: function createSwellingContext() {
+      context = fakeContext();
+      const decode = context.decodeAudioData;
+      // The rain: a deep tone four times louder from 5 to 10 s, and a steady high one.
+      context.decodeAudioData = async function decodeSwell(bytes) {
+        const buffer = await decode(bytes);
+        if (bytes.file !== FISHING_RECORDINGS.rain.file) {
+          return buffer;
+        }
+        for (let channel = 0; channel < 2; channel += 1) {
+          const samples = buffer.getChannelData(channel);
+          for (let index = 0; index < samples.length; index += 1) {
+            const seconds = index / buffer.sampleRate;
+            const swell = 1 + 3 * Math.exp(-Math.pow((seconds - 7.5) / 2, 2));
+            samples[index] = 0.02 * swell * Math.sin(2 * Math.PI * 100 * seconds) + 0.02 * Math.sin(2 * Math.PI * 3600 * seconds);
+          }
+        }
+        return buffer;
+      };
+      return context;
+    }
+  });
+  made.sounds.startAmbience("edz");
+  await wait(20);
+  made.sounds.setWeatherSound({ rainLevel: 1, storm: 1, gust: 0 });
+  const rainLoop = Array.from(context.live.playing).find((source) => {
+    return source.loop && Math.abs(source.buffer.duration - 13.7) < 0.05;
+  });
+  const deep = changesOf(rainLoop.buffer, 100);
+  assert.ok(deep.swing < 3, "the rain's bass doesn't swell (" + deep.swing.toFixed(1) + " dB)");
+  assert.ok(deep.mean > 0.015, "but it is still there");
+  const high = changesOf(rainLoop.buffer, 3600);
+  assert.ok(Math.abs(20 * Math.log10(high.mean / 0.02)) < 1.5, "the drops stay as loud as they were");
+  made.sounds.dispose();
+}
+
 // ------------------------------- files that can't load: the stand-ins play
 {
   const made = makeSounds({ enabled: true, failing: Object.keys(FILE_SECONDS) });
@@ -490,7 +561,7 @@ for (const pondId of Object.keys(POND_AMBIENCE)) {
     finishOneShots(context);
   }
   made.sounds.setWeatherSound({ rainLevel: 0.5, storm: true });
-  assert.equal(made.sounds.getStatus().weatherSources, 1, "the synthesised rain");
+  assert.equal(made.sounds.getStatus().weatherSources, 1, "the synthesised rain, alone");
   made.sounds.playThunder({ near: 0.8, side: 0 });
   assert.ok(made.sounds.getStatus().voices > 0, "the synthesised thunder");
   made.sounds.dispose();

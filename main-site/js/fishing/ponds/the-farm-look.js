@@ -47,6 +47,6 @@ export const theFarmLook = {
     drips: null,
     bubbles: null,
     wave: { rate: 0.9, cutoff: 2600, level: 0.5 },
-    rainShelf: 2,
+    rainShelf: 0,
   },
 };

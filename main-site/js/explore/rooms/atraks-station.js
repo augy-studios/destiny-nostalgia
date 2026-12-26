@@ -222,7 +222,7 @@ export function buildStationMist() {
     { at: [-3.4, LANDING.height + 1.3, 33.6], size: 2.4, light: [0.2, 0.13, 0.03], drift: 0.2 }, { at: [0, 15, -27], size: 13, light: [0.016, 0.018, 0.026] },
   ];
   for (const side of [-1, 1]) {
-    clouds.push({ at: [side * 22, 3, -7], size: 3.8, light: [0.07, 0.06, 0.065], drift: 0.2 });
+    clouds.push({ at: [side * 22, 3, -7], size: 3.2, light: [0.045, 0.036, 0.04], drift: 0.2 });
     clouds.push({ at: [side * 29, UPPER + 3, -7], size: 2.6, light: [0.08, 0.07, 0.075], drift: 0.2 }, { at: [side * 29, UPPER + 3, -18.5], size: 2.6, light: [0.08, 0.07, 0.075], drift: 0.2 });
     clouds.push({ at: [side * 23, UPPER + 5, -4], size: 8, light: [0.02, 0.013, 0.015] });
     clouds.push({ at: [side * 14, 18.6, -26], size: 4, light: [0.05, 0.052, 0.07], drift: 0.2 });

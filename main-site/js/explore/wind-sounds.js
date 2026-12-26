@@ -13,8 +13,12 @@ import { BLEND_SECONDS, LOOP_RATE, MAKE_SAMPLES, createLoopSounds, finishLoop, m
 // Their lengths differ, so that they never come round together.
 const RUSH_SECONDS = 13.1;
 const HOWL_SECONDS = 17.3;
+// The rush gets softer from here up (Hz).
+const RUSH_CUTOFF = 900;
+// What lies below this is left to the rumble (Hz).
+const RUSH_FLOOR = 120;
 // How loud each loop plays at level 1.
-const WIND_GAINS = { rumble: 0.85, rush: 1.5, howl: 0.5 };
+const WIND_GAINS = { rumble: 0.85, rush: 1.7, howl: 0.5 };
 // The two tones of the howl: the lowest and highest pitch of each (Hz), and how
 // sharp they stand out of the noise (smaller is sharper).
 const HOWL_TONES = [{ lowest: 260, highest: 520, width: 0.05 }, { lowest: 480, highest: 980, width: 0.035 }];
@@ -39,21 +43,31 @@ function createWander(rate, { lowest, highest, shortest, longest }) {
   };
 }
 
-// The rush: noise that is as loud in every octave, in slow swells.
+// The rush: noise that is as loud in every octave up to RUSH_CUTOFF and fades above
+// it, so that it blows and doesn't hiss, in slow swells. Without its bass the same
+// loudness goes to what the ear hears best.
 export function* makeRush(rate) {
   const count = Math.round((RUSH_SECONDS + BLEND_SECONDS) * rate);
   const samples = new Float32Array(count);
-  const swell = createWander(rate, { lowest: 0.45, highest: 1.4, shortest: 0.5, longest: 2.4 });
+  const swell = createWander(rate, { lowest: 0.3, highest: 1.5, shortest: 0.5, longest: 2.4 });
   // Three slow parts and one quick one add up to such noise (Paul Kellet).
   let slow = 0;
   let middle = 0;
   let fast = 0;
+  const dullShare = 1 - Math.exp((-2 * Math.PI * RUSH_CUTOFF) / rate);
+  const floorShare = 1 - Math.exp((-2 * Math.PI * RUSH_FLOOR) / rate);
+  let once = 0;
+  let twice = 0;
+  let bass = 0;
   for (let index = 0; index < count; index += 1) {
     const noise = Math.random() * 2 - 1;
     slow = 0.99765 * slow + noise * 0.099046;
     middle = 0.963 * middle + noise * 0.2965164;
     fast = 0.57 * fast + noise * 1.0526913;
-    samples[index] = (slow + middle + fast + noise * 0.1848) * 0.058 * swell();
+    once += (slow + middle + fast + noise * 0.1848 - once) * dullShare;
+    twice += (once - twice) * dullShare;
+    bass += (twice - bass) * floorShare;
+    samples[index] = (twice - bass) * 0.058 * swell();
     if (index % MAKE_SAMPLES === 0) {
       yield;
     }

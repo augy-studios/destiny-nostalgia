@@ -46,6 +46,6 @@ export const valleyEternityLook = {
     drips: null,
     bubbles: null,
     wave: { rate: 0.86, cutoff: 3200, level: 0.7 },
-    rainShelf: 3,
+    rainShelf: 0,
   },
 };

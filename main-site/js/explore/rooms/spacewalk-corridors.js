@@ -105,8 +105,8 @@ export function buildAirlock(welder) {
   }
   buildWay(welder, inner);
   buildWay(welder, front + 0.4);
-  // Pale rounded edges where the cream room begins.
-  buildDoorway(welder, { middle: [middle, floor + 1.72], half: [3.2, 1.72], round: 0.7, z: back - 0.12, deep: 0.5, frame: ROSY, wall: DEEP_BROWN, box: [left, right, floor, roof + 0.02] });
+  // Pale rounded edges where the cream room begins, a little over the floor.
+  buildDoorway(welder, { middle: [middle, floor + 1.72], half: [3.2, 1.7], round: 0.7, z: back - 0.12, deep: 0.5, frame: ROSY, wall: DEEP_BROWN, box: [left, right, floor, roof + 0.02] });
   buildClutter(welder, 8, 47, (along) => {
     return [left + 0.3, floor + 1.6, back - 2 - along * 8];
   }, "x", [DEEP_BROWN, BLACK]);

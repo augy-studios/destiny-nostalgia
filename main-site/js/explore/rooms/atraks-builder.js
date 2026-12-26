@@ -151,6 +151,10 @@ export function createBuilder(detail) {
     pop() {
       place = stack.pop();
     },
+    // Whether what is built now comes out as its mirror image.
+    isMirroredHere() {
+      return place.isMirrored;
+    },
     // Builds something at a place: push(), build(), pop().
     at(options, build) {
       builder.push(options);

@@ -6,6 +6,7 @@ import { createWaterMap, fallReach, hearFalls, hearPond, hearWaterAt } from "../
 import { RAIN_CEILING } from "../../main-site/js/explore/limits.js";
 import { EXPLORE_MAPS, mapById } from "../../main-site/js/explore/places.js";
 import { fallsOf, hallsOf, poolsOf } from "../../main-site/js/explore/water-places.js";
+import { makeRush } from "../../main-site/js/explore/wind-sounds.js";
 import { createFishingSounds } from "../../main-site/js/fishing/fishing-sounds.js";
 
 // Loudness in decibels.
@@ -120,7 +121,15 @@ function finish(steps) {
 
 export function testLoopsHaveNoSeam() {
   const rain = Float32Array.from({ length: 40000 }, () => { return Math.random() - 0.5; });
-  for (const steps of [makeRumble(8000), makeWash(8000, { samples: rain, rate: 8000 }), makeSpray(8000, null)]) {
+  const pieces = { samples: rain, rate: 8000, cuts: [[1, 1.4], [2, 2.2]], splashes: [[0.5, 1]] };
+  const made = [
+    makeRumble(8000),
+    makeWash(8000, { samples: rain, rate: 8000 }, null),
+    makeWash(8000, { samples: rain, rate: 8000 }, pieces),
+    makeSpray(8000, null),
+    makeSpray(8000, pieces),
+  ];
+  for (const steps of made) {
     const loop = finish(steps);
     let greatest = 0;
     let power = 0;
@@ -131,6 +140,32 @@ export function testLoopsHaveNoSeam() {
     assert.ok(Math.abs(loop[0] - loop[loop.length - 1]) <= greatest, "the end meets the start");
     assert.ok(Math.abs(Math.sqrt(power / loop.length) - 0.1) < 0.005, "all equally loud");
   }
+}
+
+// The share of a loop's power that is left above a cutoff (Hz).
+function shareAbove(loop, rate, cutoff) {
+  const share = 1 - Math.exp((-2 * Math.PI * cutoff) / rate);
+  let once = 0;
+  let twice = 0;
+  let high = 0;
+  let all = 0;
+  for (const sample of loop) {
+    once += (sample - once) * share;
+    twice += (sample - once - twice) * share;
+    high += Math.pow(sample - once - twice, 2);
+    all += sample * sample;
+  }
+  return high / all;
+}
+
+// Even noise is heard as hiss: the roar of a fall and the rush of the wind keep
+// little of it up high, whatever their recordings hold.
+export function testNoHiss() {
+  const rate = 22050;
+  const rain = Float32Array.from({ length: 200000 }, () => { return Math.random() - 0.5; });
+  assert.ok(shareAbove(finish(makeWash(rate, { samples: rain, rate }, null)), rate, 4000) < 0.002, "a fall roars");
+  assert.ok(shareAbove(finish(makeRush(rate)), rate, 4000) < 0.002, "the wind blows");
+  assert.ok(shareAbove(rain, rate, 4000) > 0.02, "and plain noise would not pass");
 }
 
 // A stand-in for an audio context that counts what is connected.
@@ -172,7 +207,7 @@ function fakeContext() {
 export async function testFallNodes() {
   const context = fakeContext();
   const rain = context.createBuffer(2, 8000, 8000);
-  let mixer = { context, destination: {}, rainRecording() { return { samples: rain.getChannelData(0), rate: 8000 }; }, isSplashSettled() { return true; }, splashDrops() { return null; } };
+  let mixer = { context, destination: {}, rainRecording() { return { samples: rain.getChannelData(0), rate: 8000 }; }, isWaterSettled() { return true; }, waterLaps() { return null; }, isSplashSettled() { return true; }, splashDrops() { return null; } };
   const falls = createFallSounds(() => { return mixer; });
   const map = mapById("edz");
   const near = hearFalls(map, { x: 178, y: 6, z: -7, yaw: 0 });
@@ -203,7 +238,7 @@ export async function testFallNodes() {
 export function testNeededLoopsComeFirst() {
   const context = fakeContext();
   const rain = context.createBuffer(2, 8000, 8000);
-  const mixer = { context, destination: {}, rainRecording() { return { samples: rain.getChannelData(0), rate: 8000 }; }, isSplashSettled() { return true; }, splashDrops() { return null; } };
+  const mixer = { context, destination: {}, rainRecording() { return { samples: rain.getChannelData(0), rate: 8000 }; }, isWaterSettled() { return true; }, waterLaps() { return null; }, isSplashSettled() { return true; }, splashDrops() { return null; } };
   const falls = createFallSounds(() => { return mixer; });
   const heard = hearFalls(mapById("neomuna-pouka-pond"), { x: 0, y: 2, z: -21, yaw: 0 });
   let first = [];

@@ -94,21 +94,22 @@ export function hasSecretButton(mapId, hasFoundSecret) {
   return mapId === HOME_MAP_ID && hasFoundSecret;
 }
 
-// The hidden way of a map, or null when it has none. feel(place, seconds,
-// isReduced) is called once a frame with where the orb is; it returns { share,
-// moveX, moveY, moveZ, isThrough }: how much the light has gathered (0 to 1), how far
-// to draw the orb now, and whether it goes through, which it says once.
-export function createSecretWay(mapId) {
-  if (!Object.hasOwn(WAYS, mapId)) {
-    return null;
-  }
-  const way = WAYS[mapId];
+// A light that gathers round an orb near something and then lets it through. `way` is
+// { measure(place, result), close, clear, stop }: how to find the nearest part of that
+// thing, from how near the light gathers, how far off it wakes, and how near the orb is
+// drawn at most. feel(place, seconds, isReduced) is called once a frame with where the
+// orb is; it returns { share, moveX, moveY, moveZ, isThrough }: how much the light has
+// gathered (0 to 1), how far to draw the orb now, and whether it goes through, which it
+// says once. sleep() makes it wait until the orb has been well away again.
+export function createGathering(way) {
   const nearest = { x: 0, y: 0, z: 0, distance: Infinity };
   const feeling = { share: 0, moveX: 0, moveY: 0, moveZ: 0, isThrough: false };
   let isAwake = false;
   let isGone = false;
   return {
-    to: way.to,
+    sleep() {
+      isAwake = false;
+    },
     feel(place, seconds, isReduced) {
       feeling.isThrough = false;
       feeling.moveX = 0;
@@ -144,4 +145,14 @@ export function createSecretWay(mapId) {
       return feeling;
     },
   };
+}
+
+// The hidden way of a map, or null when it has none: a gathering light, and the map
+// `to` which it leads.
+export function createSecretWay(mapId) {
+  if (!Object.hasOwn(WAYS, mapId)) {
+    return null;
+  }
+  const { feel } = createGathering(WAYS[mapId]);
+  return { to: WAYS[mapId].to, feel };
 }

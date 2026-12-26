@@ -48,6 +48,6 @@ export const sinkingDocksLook = {
     drips: null,
     bubbles: null,
     wave: { rate: 0.9, cutoff: 4600, level: 1.25 },
-    rainShelf: 3,
+    rainShelf: 0,
   },
 };

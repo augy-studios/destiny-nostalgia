@@ -58,8 +58,16 @@ function buildLeaf(set, z, pane, isOpen, wide = 0.95) {
   }
 }
 
+// What the two chambers are painted with: the way out to the jumping puzzle is lit and
+// cream, the low one is nearly dark.
+const LIT_LOOK = { shell: CREAM, plain: CREAM_PLAIN, recess: RECESS, lamp: PALE_LAMP, stripe: STRIPE };
+const DIM_LOOK = {
+  shell: paintOf("#4d3f38", { gloss: 0.4, kind: "plates" }), plain: paintOf("#5b4b42", { gloss: 0.42 }), recess: paintOf("#33201c", { gloss: 0.4 }),
+  lamp: paintOf("#ff8a70", { glow: 0.5 }), stripe: paintOf("#8c2c14", { gloss: 0.4 }),
+};
+
 // The chamber between the inner and the outer door.
-function buildChamber(set) {
+function buildChamber(set, look) {
   const { solid } = set;
   const { half, height, chamber, deep, wall } = LOCK;
   const near = -deep - wall;
@@ -69,8 +77,10 @@ function buildChamber(set) {
   solid.plate([[-half, 0, -deep], [-half, 0, near], [-half, height, near], [-half, height, -deep]], LEAF);
   solid.plate([[-half, height, near], [half, height, near], [half, height, -deep], [-half, height, -deep]], LEAF);
   solid.plate([[-half, 0, -deep], [half, 0, -deep], [half, 0, near], [-half, 0, near]], PAINTS.grate);
-  solid.floor([[-1.5, far], [1.5, far], [1.5, near], [-1.5, near]], 0, CREAM);
-  solid.floor([[-0.6, far + 1], [0.6, far + 1], [0.6, near], [-0.6, near]], 0.014, STRIPE);
+  // Floor and ceiling run on a little behind the slanted walls, so that no light
+  // comes through the joints.
+  solid.floor([[-1.58, far], [1.58, far], [1.58, near], [-1.58, near]], 0, look.shell);
+  solid.floor([[-0.6, far + 1], [0.6, far + 1], [0.6, near], [-0.6, near]], 0.014, look.stripe);
   for (const x of [-0.72, 0.68]) {
     solid.block([x, 0, far + 1], [x + 0.04, 0.012, near], PAINTS.darkPlain, { skip: "yzZ" });
   }
@@ -78,36 +88,47 @@ function buildChamber(set) {
   floorMark(set, "holes", 0, far + 2, 1, 0.3, 0.014, INK.black);
   floorMark(set, "letters", 1.06, near - 2.6, 1.6, 0.16, 0, INK.black, Math.PI / 2);
   floorMark(set, "stripes", -1.08, near - 4.6, 0.5, 0.9, 0, INK.grey);
-  solid.floor([[-1.5, far], [1.5, far], [1.5, near], [-1.5, near]], LINTEL, CREAM, { isCeiling: true });
+  solid.floor([[-1.58, far], [1.58, far], [1.58, near], [-1.58, near]], LINTEL, look.shell, { isCeiling: true });
   for (const isMirrored of [false, true]) {
     solid.push({ isMirrored });
-    [CREAM, RECESS, CREAM].forEach((paint, index) => {
+    [look.shell, look.recess, look.shell].forEach((paint, index) => {
       const [low, wide] = SIDE[index];
       const [high, narrow] = SIDE[index + 1];
-      solid.plate([[wide, low, far], [wide, low, near], [narrow, high, near], [narrow, high, far]], paint);
+      // A little longer than the chamber, so that no light shows in the corner.
+      solid.plate([[wide, low, far - 0.03], [wide, low, near + 0.03], [narrow, high, near + 0.03], [narrow, high, far - 0.03]], paint);
       // The wall round the inner door, as seen from inside, and the outer one.
       const top = Math.min(high, height);
       const atTop = narrow + ((wide - narrow) * (high - top)) / (high - low);
       solid.plate([[wide, low, near], [half, low, near], [half, top, near], [atTop, top, near]], LEAF);
       solid.plate([[0, low, far], [wide, low, far], [narrow, high, far], [0, high, far]], LEAF);
     });
-    solid.block([2.36, 1.22, (near + far) / 2 - 0.3], [2.44, 1.6, (near + far) / 2 + 0.3], PALE_LAMP, { skip: "X" });
+    solid.block([2.36, 1.22, (near + far) / 2 - 0.3], [2.44, 1.6, (near + far) / 2 + 0.3], look.lamp, { skip: "X" });
     solid.block([2.3, 1.12, (near + far) / 2 - 0.42], [2.45, 1.7, (near + far) / 2 + 0.42], PAINTS.darkPlain, { skip: "xX" });
     solid.pop();
   }
-  solid.plate([[1.75, height, near], [-1.75, height, near], [-1.5, LINTEL, near], [1.5, LINTEL, near]], LEAF);
+  // Over the door, as wide at its foot as the slanted walls are there.
+  const [low, wide] = SIDE[2];
+  const [high, narrow] = SIDE[3];
+  const atHead = narrow + ((wide - narrow) * (high - height)) / (high - low);
+  solid.plate([[atHead, height, near], [-atHead, height, near], [-narrow, LINTEL, near], [narrow, LINTEL, near]], LEAF);
+  // A second skin just behind that wall, so that no light comes through its joints.
+  const behind = near + 0.02;
+  solid.plate([[2.1, height + 0.02, behind], [-2.1, height + 0.02, behind], [-1.6, LINTEL + 0.02, behind], [1.6, LINTEL + 0.02, behind]], LEAF);
+  for (const [from, to] of [[half + 0.02, 2.3], [-2.3, -half - 0.02]]) {
+    solid.plate([[to, 0.9, behind], [from, 0.9, behind], [from, height + 0.1, behind], [to, height + 0.1, behind]], LEAF);
+  }
   // One thick smooth ring with round corners, and between it and the doors slanted
   // ribs in the recesses, each with a line of light behind it.
   const steps = solid.pieces(8, 5);
   const ring = smoothLine([[-1.3, 0, 0], [-1.72, 0.4, 0], [-2.14, 0.94, 0], [-2.26, 1.46, 0], [-2.12, 2, 0], [-1.72, 2.46, 0], [-1.2, 2.7, 0], [0, 2.76, 0], [1.2, 2.7, 0], [1.72, 2.46, 0], [2.12, 2, 0], [2.26, 1.46, 0], [2.14, 0.94, 0], [1.72, 0.4, 0], [1.3, 0, 0]], Math.ceil(steps / 2));
   const middle = (near + far) / 2 + 0.6;
   for (const aside of [-0.16, 0.16]) {
-    solid.pipe(ring.map(([x, y]) => { return [x, y, middle + aside]; }), 0.24, 10, CREAM_PLAIN);
+    solid.pipe(ring.map(([x, y]) => { return [x, y, middle + aside]; }), 0.24, 10, look.plain);
   }
   for (const side of [-1, 1]) {
     for (const z of [near - 0.9, near - 1.9, far + 2.2, far + 1.2]) {
-      solid.bar([side * 2.4, 1.02, z], [side * 2.4, 1.94, z - 0.4], 0.16, CREAM_PLAIN);
-      solid.bar([side * 2.41, 1.08, z - 0.2], [side * 2.41, 1.88, z - 0.6], 0.05, PALE_LAMP);
+      solid.bar([side * 2.4, 1.02, z], [side * 2.4, 1.94, z - 0.4], 0.16, look.plain);
+      solid.bar([side * 2.41, 1.08, z - 0.2], [side * 2.41, 1.88, z - 0.6], 0.05, look.lamp);
     }
   }
   // Red cables on the right of the outer door.
@@ -115,8 +136,8 @@ function buildChamber(set) {
     const x = 1.5 + cable * 0.075;
     solid.pipe([[x, 0.02, far + 0.1], [x + 0.06, 0.7, far + 0.12], [x + 0.2, 1.3, far + 0.14 + cable * 0.01], [x - 0.02, 1.9, far + 0.12], [x - 0.24, 2.5, far + 0.1]], 0.026, 5, PAINTS.redCable);
   }
-  stripLamp(set, [-0.6, LINTEL - 0.1, near - 1.6], [0.6, LINTEL - 0.1, near - 1.6], 0.2, PALE_LAMP, PAINTS.dark);
-  stripLamp(set, [-0.6, LINTEL - 0.1, far + 1.6], [0.6, LINTEL - 0.1, far + 1.6], 0.2, PALE_LAMP, PAINTS.dark);
+  stripLamp(set, [-0.6, LINTEL - 0.1, near - 1.6], [0.6, LINTEL - 0.1, near - 1.6], 0.2, look.lamp, PAINTS.dark);
+  stripLamp(set, [-0.6, LINTEL - 0.1, far + 1.6], [0.6, LINTEL - 0.1, far + 1.6], 0.2, look.lamp, PAINTS.dark);
   solid.floor([[-1.3, far + 0.06], [1.3, far + 0.06], [1.3, far + 1], [-1.3, far + 1]], 0.026, PAINTS.grate);
   buildLeaf(set, far + 0.02, SPACE, false, 1.16);
 }
@@ -124,7 +145,7 @@ function buildChamber(set) {
 // An airlock in a wall. `at` is the middle of its foot on the line of the wall,
 // `turn` 0 looks south. `top` is the height of its lid at the rim, and lineAt(y)
 // tells how far the wall stands before that line at a height.
-export function buildLock(set, { at, turn, top, lineAt, floor, isOpen = false }) {
+export function buildLock(set, { at, turn, top, lineAt, floor, isOpen = false, isDim = false }) {
   const { solid, marks } = set;
   const { deep } = LOCK;
   const rows = [0, 0.3, 0.7, 1.1, 1.9, LINTEL, top];
@@ -179,7 +200,11 @@ export function buildLock(set, { at, turn, top, lineAt, floor, isOpen = false })
     softShadow(set, -2.2, -deep, 2.2, -deep + 0.6, 0, 0.5);
     buildLeaf(set, -deep, PANE, isOpen);
     if (isOpen) {
-      buildChamber(set);
+      let look = LIT_LOOK;
+      if (isDim) {
+        look = DIM_LOOK;
+      }
+      buildChamber(set, look);
     }
   });
 }

@@ -44,6 +44,6 @@ export const mothyardsLook = {
     drips: null,
     bubbles: null,
     wave: { rate: 0.92, cutoff: 2800, level: 0.6 },
-    rainShelf: 2,
+    rainShelf: 0,
   },
 };

@@ -76,16 +76,29 @@ export const ROOMS = {
   cream: [-5.4, 6, 259.4, 246.6, -1.6, 3.4],
 };
 export const AIRLOCK = { left: -3.3, right: 4.1, floor: -1.6, roof: 2.1, front: 226, inner: 235.2, back: 246.6 };
-// The dark hall with the orange cylinder. Its tunnel comes in over a corner: `at` is a
-// place on its middle, `yaw` the way it leads, `wall` how far the wall at its end goes
-// to each side, `bend` the line that runs into the corner of the two rooms, and
-// `wallAt` and `frontAt` are where that wall meets the others. `windows` are the feet
-// of the slanted ones, `body` is the cylinder.
+// The tunnel into the dark hall comes in over the corner of two rooms. `at` is a place
+// on its middle, `yaw` the way it leads. Worked out here: `wall`, how far the wall at
+// its end goes to each side; `bend`, the line that runs into the corner; `wallAt` and
+// `frontAt`, where that wall meets the left and the front one.
+function tunnelOver({ left, front }, { at, yaw, long, half }) {
+  const [aheadX, aheadZ] = [-Math.sin(yaw), -Math.cos(yaw)];
+  const [acrossX, acrossZ] = [Math.cos(yaw), -Math.sin(yaw)];
+  const end = [at[0] + aheadX * long, at[1] + aheadZ * long];
+  const wall = [(left - end[0]) / acrossX, (front - end[1]) / acrossZ];
+  return {
+    at, yaw, long, half, wall,
+    bend: (left - at[0]) * acrossX + (front - at[1]) * acrossZ,
+    wallAt: end[1] + acrossZ * wall[0],
+    frontAt: end[0] + acrossX * wall[1],
+  };
+}
+// The dark hall with the orange cylinder. `windows` are the feet of the slanted ones,
+// `body` is the cylinder.
 export const HOLD = {
   left: 45.4, right: 79.4, front: 303.9, back: 246, floor: -1.6, roof: 5.2,
-  tunnel: { at: [49, 297], yaw: -0.7, long: 9, half: 4.7, bend: 1.692, wall: [-12.287, 21.396], wallAt: 282.2, frontAt: 71.16 },
+  tunnel: tunnelOver({ left: 45.4, front: 303.9 }, { at: [49, 297], yaw: -0.56, long: 9, half: 4.7 }),
   windows: [[62, 267.1], [79.4, 279.2]],
-  body: { at: [68.6, 278.3], along: [0.821, 0.571], long: 14, radius: 1.75 },
+  body: { at: [68.8, 278.4], along: [0.821, 0.571], long: 14.6, radius: 2.05 },
 };
 
 // The wide mouth in the white flank, and the white hall behind it. The hall is
@@ -179,6 +192,9 @@ export const BOOMS = [
 const TEAL = [0.46, 1, 0.87];
 const RED = [1, 0.13, 0.08];
 const DUSKY = [1, 0.84, 0.8];
+// The warm light of the white lamps over the drums, on their pots and on their legs.
+const SAND = [1, 0.86, 0.76];
+const COPPER = [1, 0.79, 0.64];
 const COLD = [0.42, 0.62, 1];
 const ROSE = [1, 0.66, 0.6];
 const WHITE = [0.84, 0.94, 1];
@@ -204,17 +220,20 @@ export const LAMPS = [
   { at: [1, 1, 79], reach: 17, colour: PALE, strength: 2 },
   { at: [3, -1, 60], reach: 18, colour: COLD, strength: 2.2 },
   // The drums and the cage.
-  { at: [-8, -3, 48], reach: 19, colour: DUSKY, strength: 4 },
-  { at: [4, 0.6, 24], reach: 18, colour: DUSKY, strength: 2.6 },
-  { at: [16, -3, 38], reach: 19, colour: DUSKY, strength: 3.4 },
+  { at: [-7, -2.4, 47.6], reach: 16, colour: SAND, strength: 7.5 },
+  { at: [2.6, 1.6, 41], reach: 11, colour: COPPER, strength: 6 },
+  { at: [15, 2.6, 28.4], reach: 13, colour: COPPER, strength: 6 },
+  { at: [4, 0, 24], reach: 15, colour: SAND, strength: 2.4 },
+  { at: [17, -2, 39], reach: 17, colour: SAND, strength: 3.6 },
   { at: [-10, -2, 15], reach: 16, colour: ROSE, strength: 1.5 },
   { at: [14, -5, 8.4], reach: 7, colour: [1, 0.3, 0.26], strength: 0.7 },
   { at: [23, 1.6, 23], reach: 12, colour: RED, strength: 2.6 },
   { at: [2, -1, 8], reach: 16, colour: COLD, strength: 1.6 },
   // The platforms on their posts, before the great smooth body.
   { at: [-7, -5.4, -4], reach: 15, colour: DUSKY, strength: 2.4 },
-  { at: [-10, -5, -20], reach: 18, colour: [1, 0.98, 1.1], strength: 3 },
-  { at: [-10, -6, -34], reach: 18, colour: [1, 0.98, 1.16], strength: 3 },
+  { at: [-9.4, -2.4, -19], reach: 12, colour: [0.92, 0.98, 1], strength: 2.4 },
+  { at: [-9.6, -1.6, -30.4], reach: 16, colour: [0.92, 0.98, 1.06], strength: 5 },
+  { at: [-8.6, -9.6, -35], reach: 10, colour: [0.9, 0.96, 1.06], strength: 2 },
   // Before the rounded front of the broad deck, so that it does not stand there black.
   { at: [-7, -7.6, -44.6], reach: 14, colour: [1, 1.14, 1.2], strength: 1.5 },
   // The broad deck.
@@ -234,10 +253,12 @@ export const LAMPS = [
   { at: [-8, 4, -174], reach: 18, colour: TEAL, strength: 3 },
   { at: [-6, 6, -186], reach: 15, colour: PALE, strength: 1.4 },
   // The white flank: cold white first, then red, and dark between.
-  { at: [-0.4, 7, -199], reach: 14, colour: MILK, strength: 2.6 },
-  { at: [-0.6, 7.6, -217], reach: 13, colour: MILK, strength: 2.4 },
-  { at: [-10, 8.4, -226], reach: 14, colour: MILK, strength: 1.2 },
-  { at: [-4, 9, -243], reach: 13, colour: MILK, strength: 1.1 },
+  { at: [-0.2, 9, -200], reach: 11.4, colour: MILK, strength: 5.2 },
+  { at: [-1.6, 3, -200], reach: 7.6, colour: [1, 0.86, 0.9], strength: 2.2 },
+  { at: [-0.6, 10.6, -217.4], reach: 11, colour: MILK, strength: 5 },
+  { at: [-1.6, 4.2, -217], reach: 7, colour: [1, 0.86, 0.9], strength: 2.2 },
+  { at: [-10, 8.4, -226], reach: 12, colour: MILK, strength: 0.9 },
+  { at: [-2.4, 11, -244], reach: 10, colour: MILK, strength: 2.2 },
   { at: [-4, 9, -257], reach: 14, colour: [1, 0.66, 0.66], strength: 1.5 },
   { at: [-1.4, 12, -272], reach: 14, colour: BLUSH, strength: 3.4 },
   { at: [-3, 11.6, -286], reach: 14, colour: PALE, strength: 3.6 },
@@ -278,7 +299,7 @@ export const ROOM_LAMPS = {
     { at: [-1.2, 1.2, 230.4], reach: 9, colour: [1, 0.84, 0.83], strength: 1 },
   ],
   cylinder: [
-    { at: [53.4, 1.2, 291.8], reach: 12, colour: [0.66, 1, 0.96], strength: 3 },
+    { at: [52.4, 1.2, 292], reach: 12, colour: [0.74, 1, 0.92], strength: 1.1 },
     { at: [64, 3.4, 285], reach: 15, colour: [1, 0.93, 0.8], strength: 5.6 },
     { at: [50, 1.6, 271], reach: 11, colour: [0.6, 1, 0.95], strength: 2.2 },
     { at: [70, 3, 271], reach: 10, colour: [0.7, 0.8, 1], strength: 2.4 },
