@@ -1,6 +1,6 @@
 // Explore: the haze of Macrocosm for an eye that can be anywhere. The game only
-// ever looks towards the water, so its own haze (HAZE_CODE) knows one direction.
-// This one shines round the falling light and round the gate from every side,
+// ever looks towards the curtain, so its own haze (HAZE_CODE) knows one direction.
+// This one shines on the left and round the gate, is clear and dark on the right,
 // turns into the pale mist of the outside, and cuts away the walls between you
 // and the hall when you look in from there. adaptHaze() puts it into every
 // surface of the scene in place of the other.
@@ -11,17 +11,13 @@ import { GATE, HALL } from "./macrocosm-plan.js";
 // What goes when you are past a wall: [x, y, z, far, from], pointing out of the
 // hall. All that lies past `far` is cut once the eye is past `from`.
 const OPENINGS = [
-  [1, 0, 0, 29.6, HALL.right + 2.5],
-  [-1, 0, 0, 29.6, -HALL.left + 2.5],
-  [0, 1, 0, 17.6, HALL.top + 3],
+  [1, 0, 0, HALL.right - 4.7, HALL.right + 2.5],
+  [-1, 0, 0, -HALL.left - 2.6, -HALL.left + 2.5],
+  [0, 1, 0, 30, HALL.top + 3],
   [0, -1, 0, 21, -HALL.bottom + 1],
   [0, 0, 1, HALL.front - 4.7, HALL.front + 1],
-  [0, 0, -1, 28.5, -HALL.back + 2.5],
-  [-1, 0, 0, 29.6, -HALL.leftFront + 2.5],
+  [0, 0, -1, 59, -HALL.back + 2.5],
 ];
-// The last of them is for the corner beside the way in, where the hall is narrower.
-// It only cuts what lies this far along, and only for an eye in that corner.
-const NOOK = { index: OPENINGS.length - 1, z: HALL.bend - 2.5, eyeZ: HALL.bend + 2.5 };
 // The gate reaches from wall to wall, and stays whole from the sides: [z from, z to].
 const WHOLE = [GATE[0] - 0.4, GATE[1] + 0.8];
 // Nothing further out than this belongs to the hall, so nothing there is cut.
@@ -36,11 +32,15 @@ const JUMP_METRES = 6;
 const ROOF_CUT = HALL.top + 2.6;
 const BACK_CUT = HALL.back - 3.5;
 const BACK_END = HALL.back - 24;
-// The two lights that the haze shines round: the shaft over the water, and what
-// comes in through the gate.
-const SHAFT = [1.5, -29];
+// The two lights that the haze shines round: what lies over the left side of the hall's back,
+// and what comes in through the gate. On the right the back is plain and dark.
+const PALE_SIDE = [-34, -58];
 const WAY_IN = [0, HALL.front + 4];
 
+// How thick the haze is, against that of the game's small hall.
+const AIR = 0.46;
+
+// A number as the shaders want it.
 function shaderNumber(value) {
   return value.toFixed(4);
 }
@@ -75,7 +75,7 @@ const ADAPTED_CODE = `
       if (isGate && uOpenings[index].x != 0.0) {
         continue;
       }
-      if (uOpenShares[index] > grain && dot(uOpenings[index].xyz, world) > uOpenings[index].w && (index != ${NOOK.index} || world.z > ${shaderNumber(NOOK.z)})) {
+      if (uOpenShares[index] > grain && dot(uOpenings[index].xyz, world) > uOpenings[index].w) {
         return true;
       }
     }
@@ -93,13 +93,13 @@ const ADAPTED_CODE = `
   vec3 hazeTint(vec3 way) {
     float flatness = max(length(way.xz), 0.001);
     vec2 level = way.xz / flatness;
-    vec2 water = shineOf(vec2(${SHAFT.map(shaderNumber).join(", ")}), level, 8.5) * vec2(smoothstep(0.03, 0.4, flatness), smoothstep(0.0, 0.5, flatness));
-    vec2 gate = shineOf(vec2(${WAY_IN.map(shaderNumber).join(", ")}), level, 6.5) * vec2(smoothstep(0.03, 0.4, flatness), smoothstep(0.0, 0.5, flatness));
+    vec2 left = shineOf(vec2(${PALE_SIDE.map(shaderNumber).join(", ")}), level, 24.0) * smoothstep(0.03, 0.4, flatness);
+    vec2 gate = shineOf(vec2(${WAY_IN.map(shaderNumber).join(", ")}), level, 9.0) * smoothstep(0.03, 0.4, flatness);
     // Darkest just under the floor's edge; deep below the haze is bright again.
-    float height = (mix(0.86, 1.0, smoothstep(-0.36, 0.1, way.y)) + 0.24 * smoothstep(-0.3, -0.9, way.y)) * mix(1.0, 1.25, smoothstep(0.1, 0.6, way.y) * water.x);
-    vec3 inside = fogColour * (0.46 + 0.36 * water.y + 0.62 * water.x + 0.22 * gate.y + 0.42 * gate.x) * height * (1.0 + swell * (0.35 + water.x * 0.7));
-    // Straight at the falling light the haze is nearly white.
-    inside += vec3(0.16, 0.12, 0.1) * water.x * height;
+    float height = mix(0.8, 1.0, smoothstep(-0.36, 0.1, way.y)) + 0.3 * smoothstep(-0.3, -0.9, way.y);
+    // The right side stays clear and dark, the left one is full of light.
+    float side = 0.5 - 0.5 * way.x;
+    vec3 inside = fogColour * (0.17 + 0.3 * side * side + 0.13 * left.x + 0.13 * left.y + 0.2 * gate.y + 0.34 * gate.x) * height * (1.0 + swell * 0.4);
     if (uOutside < 0.001) {
       return inside;
     }
@@ -130,8 +130,9 @@ const BEAM_WORDS = "(0.034 + swell * 0.03)";
 const BEAM_CODE = "(0.0085 + swell * 0.008) * (1.0 - uOutside)";
 
 // Makes the haze: { uniforms, adapt(thing), update({ eye, airShare, delta }) }.
-// `extras` is what dressStone() in macrocosm-look.js wants in the stone's shaders.
-export function createHaze(THREE, extras) {
+// `extras` is what dressStone() in macrocosm-look.js wants in the stone's shaders,
+// `noiseMap` the uniform with the picture of noise that they use.
+export function createHaze(THREE, extras, noiseMap) {
   const planes = OPENINGS.map(([x, y, z, far]) => {
     return [x, y, z, far];
   });
@@ -151,7 +152,7 @@ export function createHaze(THREE, extras) {
   function adaptBuiltIn(material) {
     const change = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
-    let extra = { name: "plain", colour: "", light: "", last: "" };
+    let extra = { name: "plain" };
     if (extras.has(material)) {
       extra = extras.get(material);
     }
@@ -163,10 +164,15 @@ export function createHaze(THREE, extras) {
     material.onBeforeCompile = (shader, renderer) => {
       change(shader, renderer);
       Object.assign(shader.uniforms, uniforms);
-      shader.fragmentShader = shader.fragmentShader.replace(HAZE_CODE, () => { return ADAPTED_CODE; }).replace(HAZE_WORDS, CUT_FACE)
-        .replace("#include <color_fragment>", `#include <color_fragment>\n${extra.colour}`)
-        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${extra.light}`)
-        .replace("#include <opaque_fragment>", `${extra.last}\n#include <opaque_fragment>`);
+      shader.uniforms.noiseMap = noiseMap;
+      const { code = "", colour = "", light = "", normal = "", shine = "", last = "" } = extra;
+      const added = [["color_fragment", colour], ["metalnessmap_fragment", shine], ["normal_fragment_maps", normal], ["emissivemap_fragment", light]];
+      let fragment = shader.fragmentShader.replace(HAZE_CODE, () => { return `${ADAPTED_CODE}\n${code}`; }).replace(HAZE_WORDS, CUT_FACE)
+        .replace("#include <opaque_fragment>", () => { return `${last}\n#include <opaque_fragment>`; });
+      for (const [part, words] of added) {
+        fragment = fragment.replace(`#include <${part}>`, () => { return `#include <${part}>\n${words}`; });
+      }
+      shader.fragmentShader = fragment;
     };
     material.needsUpdate = true;
   }
@@ -219,7 +225,7 @@ export function createHaze(THREE, extras) {
       lastEye.copy(eye);
       let most = 0;
       OPENINGS.forEach(([x, y, z, far, from], index) => {
-        const isPast = x * eye.x + y * eye.y + z * eye.z > from && (index !== NOOK.index || eye.z > NOOK.eyeZ);
+        const isPast = x * eye.x + y * eye.y + z * eye.z > from;
         let share = shares[index] - step;
         if (isPast) {
           share = shares[index] + step;
@@ -230,9 +236,8 @@ export function createHaze(THREE, extras) {
       uniforms.uOpenMost.value = most;
       const outside = Math.min(1, away / 26);
       uniforms.uOutside.value = outside * outside * (3 - 2 * outside);
-      // The hall is long: by the way in the air is clearer, as in the raid.
-      const back = Math.min(1, Math.max(0, (eye.z - 24) / (GATE[1] - 24)));
-      uniforms.uAir.value = ((0.9 - back * 0.16) * airShare) / (1 + away / 55);
+      // The hall is long, and clear enough to see from one end to the other.
+      uniforms.uAir.value = (AIR * airShare) / (1 + away / 55);
     },
   };
 }

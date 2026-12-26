@@ -25,13 +25,13 @@ const BRANCHES = [
 // Pyramids: x, y, z, half width, height, darkness.
 const PYRAMIDS = [[230, -90, -620, 190, 150, 0.34], [-420, -70, 520, 150, 120, 0.26]];
 const RIBBONS = [
-  { points: [[-62, 37, 30], [-110, 60, 60], [-170, 40, 40], [-230, -30, -20]], wide: 9, facing: [0.3, 0.9, 0.2] },
-  { points: [[-62, -14, -10], [-104, -4, -34], [-140, -44, -70], [-150, -130, -90]], wide: 8, facing: [0.4, 0.8, 0.3] },
-  { points: [[-62, 21, 28], [-90, 10, 84], [-70, -30, 150], [10, -70, 190], [110, -80, 200]], wide: 7, facing: [0.1, 0.9, 0.4] },
+  { points: [[-69, 37, 30], [-116, 60, 60], [-170, 40, 40], [-230, -30, -20]], wide: 9, facing: [0.3, 0.9, 0.2] },
+  { points: [[-69, -14, -10], [-110, -4, -34], [-140, -44, -70], [-150, -130, -90]], wide: 8, facing: [0.4, 0.8, 0.3] },
+  { points: [[-69, 21, 48], [-104, 10, 104], [-80, -34, 180], [10, -80, 230], [110, -90, 240]], wide: 7, facing: [0.1, 0.9, 0.4] },
   // Two roots as thick as towers, which the hall rests on.
-  { points: [[150, -150, 150], [70, -80, 96], [-14, -63, 44], [-84, -52, -8], [-150, 6, -60], [-190, 90, -80]], wide: 13, facing: [0.1, 1, 0.1], cup: -0.6, thick: 0.35 },
-  { points: [[-160, -170, 120], [-96, -84, 66], [-30, -66, 4], [40, -58, -44], [96, -20, -96], [130, 60, -150]], wide: 10, facing: [0.1, 1, -0.1], cup: -0.6, thick: 0.35 },
-  { points: [[38, -27, -12], [80, -44, -30], [130, -30, -80], [160, 30, -130]], wide: 6, facing: [-0.3, 0.9, 0.3] },
+  { points: [[190, -190, 170], [90, -112, 106], [-10, -81, 54], [-100, -70, 0], [-170, 6, -60], [-210, 90, -80]], wide: 13, facing: [0.1, 1, 0.1], cup: -0.6, thick: 0.35 },
+  { points: [[-180, -190, 140], [-110, -104, 76], [-30, -80, 10], [50, -78, -44], [120, -30, -116], [150, 60, -190]], wide: 10, facing: [0.1, 1, -0.1], cup: -0.6, thick: 0.35 },
+  { points: [[68, -27, -12], [110, -44, -30], [150, -30, -80], [180, 30, -130]], wide: 6, facing: [-0.3, 0.9, 0.3] },
 ];
 
 // The dark shapes, all in one mesh. Their colour comes from the mist itself.
@@ -108,10 +108,10 @@ function addRubble(kit, random) {
 }
 
 // Returns { group, update(away) }. Inside the hall none of it is drawn.
-export function buildOutside(parts) {
+export function buildOutside(parts, materials) {
   const { THREE } = parts;
   const group = new THREE.Group();
-  const kit = createKit(parts);
+  const kit = createKit(parts, materials);
   addRubble(kit, seededRandom(4242));
   RIBBONS.forEach(({ points, wide, facing, cup = 0.35, thick = 0.08 }, index) => {
     kit.petal({ points, facing, width: tornWidth(wide, index + 21), cup: () => { return cup; }, thick, ruffle: 0.8, twist: 0.7, material: SWEEP, seed: index + 41 }, 0.8);

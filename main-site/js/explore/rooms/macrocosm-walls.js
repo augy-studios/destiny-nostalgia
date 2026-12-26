@@ -1,287 +1,249 @@
-// Explore: the walls and the roof of Macrocosm's hall. In the raid the side walls
-// are tall recesses between heavy piers, lit by a white strip at the top of each,
-// and they go down into the haze as far as they go up. Square pillars hang from
-// the roof on both sides of the light. On the side of the growths, large rings
-// and a spiral are carved into the wall by the way in.
+// Explore: the walls and the roof of Macrocosm's hall. On the right heavy piers with
+// round shoulders stand between tall recesses, and in two of these a stepped door tower
+// is lit from above. The left wall is smooth and pale, with rings carved into it by the
+// way in and two lit towers of its own. Square pillars hang down out of the dark; the
+// raid never shows what they hang from, so all that is high up fades away here.
 import { addRelief } from "./macrocosm-relief.js";
-import { DOORWAY, GATE, HALL, LEDGE } from "./macrocosm-plan.js";
+import { GROUND } from "./macrocosm-ground.js";
+import { CURTAIN, DOORWAY, GATE, HALL, PLATFORM } from "./macrocosm-plan.js";
 import { seededRandom } from "../../play/macrocosm-scene-paint.js";
 
-const STRIP = [1.5, 2.1, 2.25];
-const FALL = [0.34, 0.62, 0.7];
-// Where one recess ends and the next begins, along the hall.
-const BAYS = [[18, 37.4], [57.6, 77.4], [77.4, 97]];
-const STRIP_HEIGHT = 15.4;
-// The ribs of the game's own right wall stand this far apart.
-const RIB = { first: 10.7, step: 6.6, count: 7 };
-const SPIRAL_TURNS = 3.2;
+const STONES = ["#2b383f", "#3d4e56", "#24313a", "#4a5d66"];
+const LINE = [0.9, 1.35, 1.42];
+const FALL = [0.2, 0.46, 0.5];
+// The piers of the right wall: one every so many metres.
+const PIER = { first: 58, step: 14, count: 9, deep: 4.2 };
+// Where the lit towers stand along both walls.
+const RIGHT_TOWERS = [-26, -12];
+const LEFT_TOWERS = [13, -1];
 
-const STONES = ["#3d4e56", "#5a6d76", "#74898f", "#2b383e"];
-
-// One recess: a pier, a deep back wall with ribs, a frame that leans in, a lintel
-// with the strip of light below it, and a stepped sill over the drop.
-function addBay(kit, random, side, [from, to]) {
-  const { block } = kit;
-  const wall = HALL.right;
-  const out = (depth) => { return side * (wall - depth); };
-  // Pier at the far end, in three steps.
-  for (const [half, depth, colour] of [[2.5, 1.6, "#3c4c54"], [1.9, 2.8, "#4b5d66"], [1, 3.6, "#5d727b"]]) {
-    block("far", [out(0), out(depth)], [HALL.bottom - depth * 1.6 - random() * 2, HALL.top], [from - half, from + half], colour, 8);
+// A pier from the depth to the dark, in three steps so that its shoulders look round.
+function addPier(kit, side, z, half, deep) {
+  const wall = wallOf(side);
+  for (const [share, out, colour] of [[1, 0.55, "#26343b"], [0.86, 0.82, "#2e3e46"], [0.62, 1, "#384a53"]]) {
+    // Each step hangs a little less deep than the one behind it.
+    kit.block("far", [wall, wall - side * deep * out], [HALL.bottom + out, HALL.top], [z - half * share, z + half * share], colour, 8);
   }
-  block("far", [out(3.55), out(3.75)], [-12, 34], [from - 0.28, from + 0.28], "#1c272c", 5);
-  const middle = (from + to) / 2;
-  const half = (to - from) / 2 - 2.5;
-  // The frame leans in as it rises.
+}
+
+// Where the side wall stands on a side (-1 left, 1 right).
+function wallOf(side) {
+  if (side > 0) {
+    return HALL.right;
+  }
+  return HALL.left;
+}
+
+// A stepped door tower that leans in as it rises, set against a side wall: a blind opening
+// with louvres over it, low bricks on its legs, a thin broken line of light on its top, and
+// light from above that lies on the wall round it.
+function addWallTower(kit, random, side, z, foot) {
+  const wall = wallOf(side) - side * 0.4;
+  const [half, tall] = [3.1, 11.6];
+  // Its outline is drawn along the wall, and stands out from it.
+  const layer = (outline, from, to, colour) => {
+    const near = wall - side * to;
+    const far = wall - side * from;
+    kit.slice("far", outline, to - from, [Math.min(near, far), foot, z], [0, -Math.PI / 2, 0], colour, 3);
+  };
+  const shift = -side;
+  const mirroredOutline = (points) => { return points.map(([along, up]) => { return [along * shift, up]; }); };
+  layer(mirroredOutline([[-half - 1.3, 0], [half + 1.3, 0], [half + 0.7, tall * 0.8], [half - 0.1, tall * 0.8], [half - 0.2, tall], [-half + 0.2, tall], [-half + 0.1, tall * 0.8], [-half - 0.7, tall * 0.8]]), 0, 0.9, "#4b606a");
   for (const end of [-1, 1]) {
-    kit.slice("far", [[0, -7], [end * -2.6, -7], [end * -4.1, STRIP_HEIGHT + 2], [0, STRIP_HEIGHT + 2]], 1.5, [out(0.75) + 0.75, 0, middle + end * half], [0, -Math.PI / 2, 0], "#54676f", 6);
-  }
-  block("far", [out(0), out(2.6)], [STRIP_HEIGHT + 0.5, STRIP_HEIGHT + 3], [from, to], "#4a5c65", 6);
-  block("far", [out(0), out(3.2)], [STRIP_HEIGHT + 3, STRIP_HEIGHT + 3.9], [from, to], "#6a7f88", 6);
-  // The sill: terraces that step down and out, with stumps on them.
-  for (const [depth, top, thick, colour] of [[3.4, -2.6, 1.1, "#71868f"], [4.2, -4.3, 1.5, "#4d5f68"], [3.7, -6, 3.4, "#28343a"]]) {
-    block("far", [out(0), out(depth)], [top - thick, top], [from + 1, to - 1], colour, 6);
-  }
-  for (let stump = 0; stump < 4; stump += 1) {
-    const z = from + 3.4 + ((stump + random() * 0.6) / 4) * (to - from - 6);
-    const wide = 0.9 + random() * 0.8;
-    block("far", [out(2.2), out(2.2 + wide)], [-2.6, -1.6 + random() * 2.6], [z, z + wide], "#5b6e77", 4);
-  }
-  // Narrow ribs up the back wall, over the frame and below it.
-  const count = kit.steps(6, 3);
-  for (let rib = 0; rib < count; rib += 1) {
-    const z = middle + ((rib + 0.5) / count - 0.5) * half * 1.9;
-    const wide = 0.35 + random() * 0.5;
-    block("far", [out(0), out(0.7 + random() * 0.7)], [STRIP_HEIGHT + 4, HALL.top], [z - wide, z + wide], "#42535b", 7);
-    block("far", [out(0), out(0.8 + random() * 1.4)], [HALL.bottom - random() * 4, -6], [z - wide * 1.6, z + wide * 1.6], "#3d4e56", 7);
-  }
-  addRelief(kit, random, { surface: "far", colours: STONES, from: [out(0), STRIP_HEIGHT + 4, from + 2], across: [0, 0, to - from - 4], up: 24, out: [-side, 0, 0], count: 44 });
-  addRelief(kit, random, { surface: "far", colours: STONES, from: [out(0), -34, from + 2], across: [0, 0, to - from - 4], up: 26, out: [-side, 0, 0], count: 34 });
-  addRelief(kit, random, { surface: "far", colours: STONES, from: [out(3.6), -20, from - 0.95], across: [0, 0, 1.9], up: 62, out: [-side, 0, 0], count: 26 });
-  addStrip(kit, side, middle, half - 4.3, STRIP_HEIGHT + 0.35, wall - 0.4, 2);
-}
-
-// A strip of white light under a ledge, and the light that runs down from it.
-function addStrip(kit, side, z, half, y, wall, depth) {
-  const near = side * (wall - depth);
-  const far = side * wall;
-  kit.light([[near, y, z - half], [near, y, z + half], [near, y - 0.34, z + half], [near, y - 0.34, z - half]], STRIP);
-  kit.light([[near, y - 0.34, z - half], [near, y - 0.34, z + half], [far, y - 0.34, z + half], [far, y - 0.34, z - half]], STRIP);
-  const lit = side * (wall - 0.12);
-  kit.fall([[lit, y - 0.4, z - half], [lit, y - 0.4, z + half], [lit, y - 17, z + half * 0.9], [lit, y - 17, z - half * 0.9]], FALL, 0.42);
-}
-
-// The plain wall behind everything, from the depth to the roof.
-function addPlainWalls(kit) {
-  const { block } = kit;
-  const { right, left, leftFront, bend, back, front, top, bottom } = HALL;
-  block("far", [right, right + 2], [bottom, top], [18, front + 2], "#33424a", 9);
-  block("far", [leftFront - 2, leftFront], [bottom, top], [bend, front + 2], "#33424a", 9);
-  block("far", [left - 2, left], [bottom, top], [back, bend + 2], "#2f3e46", 9);
-  // Below and above what the game built of the walls by the water.
-  block("far", [right + 1, right + 2.6], [bottom, -22], [back, 18], "#33424a", 9);
-  block("far", [right + 1, right + 2.6], [38, top], [back, 18], "#33424a", 9);
-  block("far", [left, right], [bottom, -24], [back - 1, back], "#2b3940", 9);
-  block("far", [left, -34.5], [-24, top], [back - 1, back], "#2f3e46", 9);
-  // The wall where the hall grows narrower on the left. The rings are on it.
-  block("far", [left, leftFront], [bottom, top], [bend, bend + 2], "#394a52", 9);
-}
-
-// The ribs of the right wall by the water go on down, and light falls between them.
-function addWaterSide(kit, random) {
-  const { block } = kit;
-  for (let gap = 0; gap < RIB.count; gap += 1) {
-    const z = RIB.first - gap * RIB.step;
-    addStrip(kit, 1, z, 0.95, 14.6 + (gap % 3) * 0.5, HALL.right, 1.2);
-    block("far", [32.4, 34.4], [15, 16.6], [z - 1.4, z + 1.4], "#5d727b", 5);
-    const deep = 1.4 + random() * 2;
-    addRelief(kit, random, { surface: "far", colours: STONES, from: [34.1, -22, z - 1.2], across: [0, 0, 2.6], up: 58, out: [-1, 0, 0], count: 16 });
-    block("far", [34.4 - deep, 34.4], [HALL.bottom - random() * 6, -22], [z + 1.3, z + 5.2], "#46575f", 8);
-  }
-  // The back wall beside the water.
-  for (const side of [-1, 1]) {
-    for (const [x, z, wide, count] of [[7.4, -29.38, 5, 34], [12.6, -31.48, 7, 34], [19.2, -32.88, 9, 34], [27.6, -31.88, 6.4, 24]]) {
-      addRelief(kit, random, { surface: "far", colours: STONES, from: [side * x, -20, z], across: [side * wide, 0, 0], up: 62, out: [0, 0, 1], count });
+    layer(mirroredOutline([[end * 1.05, 0], [end * half, 0], [end * (half - 0.7), tall * 0.92], [end * 1.05, tall * 0.92]]), 0.9, 1.7, "#637b86");
+    for (let brick = 0; brick < kit.steps(16, 4); brick += 1) {
+      const up = 0.5 + random() * tall * 0.8;
+      const along = end * (1.2 + random() * (half - 2 - (up / tall) * 0.7));
+      kit.turned("far", [wall - side * 1.72, foot + up, z + along], [0.16, 0.12, 0.4 + random() * 0.4], [0, 0, 0], ["#7f98a3", "#4b606a"][brick % 2], 2);
     }
   }
-  // Terraces at the wall's foot, in uneven steps.
-  for (const [x, top, from, to, colour] of [[30.2, -4.6, -16, 15, "#586b74"], [29.7, -6.4, -13, 17, "#3b4a52"], [31, -2.6, -14, 4, "#71868f"], [31.8, -0.8, -10, 0, "#5a6d76"]]) {
-    block("far", [x, 34.6], [top - 1.9, top], [from, to], colour, 6);
+  layer(mirroredOutline([[-1.05, tall * 0.7], [1.05, tall * 0.7], [1.05, tall * 0.92], [-1.05, tall * 0.92]]), 0.9, 1.66, "#6f8792");
+  kit.block("far", [wall - side * 0.9, wall - side * 0.96], [foot, foot + tall * 0.7], [z - 1.05, z + 1.05], "#0c1519", 3);
+  for (let louvre = 0; louvre < 4; louvre += 1) {
+    kit.block("far", [wall - side * 0.96, wall - side * (1.3 - louvre * 0.06)], [foot + tall * 0.7 - 0.3 - louvre * 0.42, foot + tall * 0.7 - 0.12 - louvre * 0.42], [z - 1.04, z + 1.04], "#425660", 2);
   }
-  // The same behind the growths, where you only see them from close by.
-  for (let pier = 0; pier < 6; pier += 1) {
-    const z = 18 - pier * 9.6;
-    const deep = 2.4 + random() * 2.4;
-    block("far", [HALL.left, HALL.left + deep], [HALL.bottom - random() * 6, HALL.top], [z - 2, z + 2], "#465860", 8);
-    addStrip(kit, -1, z - 4.8, 1.6, 17 + (pier % 2), -HALL.left, 1.2);
-    block("far", [HALL.left, HALL.left + 2.2], [17.6, 19.4], [z - 7.4, z - 2.2], "#55686f", 6);
+  // The line of light on its top is broken in places.
+  const lit = wall - side * 1.72;
+  for (const [from, to] of [[-2.2, -1.5], [-1.3, 0.1], [0.2, 0.9], [1.15, 2.2]]) {
+    kit.light([[lit, foot + tall * 0.925, z + from], [lit, foot + tall * 0.925, z + to], [lit, foot + tall * 0.913, z + to], [lit, foot + tall * 0.913, z + from]], LINE);
   }
+  const back = wall - side * 0.12;
+  kit.fall([[back, foot + 24, z - 5.4], [back, foot + 24, z + 5.4], [back, foot - 2, z + 5.4], [back, foot - 2, z - 5.4]], FALL, 0.55);
+  kit.fall([[lit - side * 0.1, foot + tall, z - 2.4], [lit - side * 0.1, foot + tall, z + 2.4], [lit - side * 0.1, foot, z + 3], [lit - side * 0.1, foot, z - 3]], FALL, 0.6);
 }
 
-// The rings and the spiral, cut into the wall that looks towards the water.
-function addCarvings(kit) {
-  const { THREE } = kit;
-  const z = HALL.bend;
-  const [middleX, middleY] = [-45.6, 9.5];
-  for (const radius of [2.4, 3.6, 5.2, 6.6, 8.6, 10.6]) {
-    kit.add("far", new THREE.TorusGeometry(radius, 0.17 + radius * 0.016, 4, kit.steps(44, 18)), { matrix: new THREE.Matrix4().makeTranslation(middleX, middleY, z - 0.06), colour: "#7f959e", scale: 5 });
+// A band of small windows shaped like arrow heads, ten in a row and four rows, lit faintly.
+function addWindows(kit, random, side, z, y) {
+  const at = wallOf(side) - side * 0.66;
+  const every = kit.isLow;
+  for (let row = 0; row < 4; row += 1) {
+    for (let column = 0; column < 10; column += 1) {
+      if (every && (row + column) % 2 === 1) {
+        continue;
+      }
+      const middle = z + (column - 4.5) * 0.72;
+      const up = y + row * 0.95;
+      const tone = 0.35 + random() * 0.65;
+      const colour = [0.05 * tone, 0.17 * tone, 0.19 * tone];
+      kit.light([[at, up + 0.5, middle], [at, up + 0.1, middle + 0.2], [at, up, middle], [at, up + 0.1, middle - 0.2]], colour);
+    }
   }
-  const steps = kit.steps(66, 26);
-  for (let step = 0; step < steps; step += 1) {
-    const share = (step + 0.5) / steps;
-    const angle = share * SPIRAL_TURNS * Math.PI * 2;
-    const reach = 0.3 + share * 1.9;
-    const long = (reach * SPIRAL_TURNS * Math.PI * 2.4) / steps + 0.12;
-    kit.turned("far", [middleX + Math.cos(angle) * reach, middleY + Math.sin(angle) * reach, z - 0.1], [0.14, long, 0.3], [0, 0, angle], "#93a9b2");
-  }
+  kit.block("far", [wallOf(side), at + side * 0.06], [y - 0.7, y + 4.4], [z - 4.2, z + 4.2], "#1a262c", 4);
 }
 
-// A pillar that hangs from the roof: layered at its foot, with upright strips and
-// a small lamp on the side that looks at the light.
+// The right wall: heavy piers, dark recesses with low relief, and the two lit towers.
+function addRightWall(kit, random) {
+  const { block } = kit;
+  const { right, back, front, top, bottom } = HALL;
+  block("far", [right, right + 2], [bottom, top], [back, front + 2], "#1e2a30", 9);
+  for (let pier = 0; pier < PIER.count; pier += 1) {
+    const z = PIER.first - pier * PIER.step + 9;
+    if (z > -60) {
+      addPier(kit, 1, z, 3.1, PIER.deep);
+    }
+    if (pier < PIER.count - 1) {
+      const middle = z - PIER.step / 2;
+      const isLit = RIGHT_TOWERS.some((tower) => { return Math.abs(tower - middle) < 6; });
+      addRelief(kit, random, { surface: "far", colours: STONES, from: [right, -34, middle - 3.4], across: [0, 0, 6.8], up: 36, out: [-1, 0, 0], count: 16 });
+      if (!isLit) {
+        addRelief(kit, random, { surface: "far", colours: STONES, from: [right, 3, middle - 3.4], across: [0, 0, 6.8], up: 34, out: [-1, 0, 0], count: 18 });
+      }
+    }
+  }
+  for (const z of RIGHT_TOWERS) {
+    addWallTower(kit, random, 1, z, PLATFORM.y - 0.6);
+  }
+  addWindows(kit, random, 1, 22, 13);
+  addWindows(kit, random, 1, -40, 15);
+  addWindows(kit, random, 1, 50, 11);
+}
+
+// The pale left wall is one great carved face; the towers stand in frames against it.
+function addLeftWall(kit, random) {
+  const { block, THREE } = kit;
+  const { left, back, front, top, bottom } = HALL;
+  block("far", [left - 2, left - 0.05], [bottom, top], [back, front + 2], "#2f424a", 9);
+  kit.quad("ground", [[left, bottom, back], [left, bottom, GATE[0]], [left, top, GATE[0]], [left, top, back]], [1, 0, 0], { kind: GROUND.carved });
+  // The dark hollow in the middle of the spiral.
+  const hollow = new THREE.CircleGeometry(0.34, kit.steps(20, 10));
+  hollow.rotateY(Math.PI / 2);
+  kit.add("far", hollow, { matrix: new THREE.Matrix4().makeTranslation(left + 0.04, 21, 37), colour: "#10191d", scale: 2 });
+  for (const z of LEFT_TOWERS) {
+    addWallTower(kit, random, -1, z, 6);
+  }
+  for (const z of [20.4, 6, -8.4, -30, -52]) {
+    addPier(kit, -1, z, 1.9, 2.4);
+  }
+  addWindows(kit, random, -1, -19, 15);
+}
+
+// Behind and beside the curtain. On its right the wall is plain and nearly black, with a
+// sharp upright edge; on its left it is lost in the haze.
+function addBackWall(kit, random) {
+  const { block } = kit;
+  const { left, right, back, top, bottom } = HALL;
+  const near = CURTAIN.z + 1.3;
+  block("far", [CURTAIN.to - 0.2, right], [bottom, top], [near - 2, near], "#121b20", 9);
+  for (const [x, half, deep] of [[27, 2.6, 2.2], [39, 1.7, 1.4], [50, 2.8, 2.6]]) {
+    for (const [share, out, colour] of [[1, 0.5, "#141e23"], [0.84, 0.8, "#18242a"], [0.6, 1, "#1d2b32"]]) {
+      block("far", [x - half * share, x + half * share], [bottom + out, top], [near - 0.5, near + deep * out], colour, 8);
+    }
+  }
+  addRelief(kit, random, { surface: "far", colours: ["#18242a", "#121b20", "#1d2b32"], from: [CURTAIN.to + 3, -30, near], across: [44, 0, 0], up: 70, out: [0, 0, 1], count: 60 });
+  block("far", [left, CURTAIN.from + 4], [bottom, top], [near - 2, near], "#2a3a42", 9);
+  // The first pier stands where the sheet goes over into the haze, and hides its end.
+  for (const [x, half, deep] of [[-29, 3, 2.4], [-42, 3, 2.6], [-55, 2.2, 1.8]]) {
+    for (const [share, out, colour] of [[1, 0.5, "#2c3d45"], [0.84, 0.8, "#33464e"], [0.6, 1, "#3c525b"]]) {
+      block("far", [x - half * share, x + half * share], [bottom + out, top], [near - 0.5, near + deep * out], colour, 8);
+    }
+  }
+  addRelief(kit, random, { surface: "far", colours: STONES, from: [left, -30, near], across: [36, 0, 0], up: 74, out: [0, 0, 1], count: 40 });
+  // What closes the hall behind the tower and its corridor.
+  block("far", [left - 2, right + 2], [bottom, top], [back - 2, back], "#26343b", 9);
+}
+
+// A pillar that hangs from the roof: layered at its foot, with upright strips on the side that
+// looks at the light.
 function addHangingPillar(kit, [x, y, z], size) {
   const { block } = kit;
   const layer = (half, from, to, colour) => {
-    block("slab", [x - half * size, x + half * size], [y + from, y + to], [z - half * size * 1.12, z + half * size * 1.12], colour, 4);
+    block("far", [x - half * size, x + half * size], [y + from * size, y + to * size], [z - half * size * 1.12, z + half * size * 1.12], colour, 4);
   };
-  layer(1.7, -0.7, 0.2, "#242e33");
+  layer(1.7, -0.7, 0.2, "#1b2529");
   layer(2.45, 0.2, 0.8, "#2f3b41");
-  layer(2.2, 0.8, 1.8, "#56676f");
-  layer(2.4, 1.8, 3.2, "#39474d");
-  block("slab", [x - 2.1 * size, x + 2.1 * size], [y + 3.2, HALL.top], [z - 2.35 * size, z + 2.35 * size], "#4a5a62", 4);
+  layer(2.2, 0.8, 1.8, "#4c5d66");
+  layer(2.4, 1.8, 3.2, "#313f46");
+  block("far", [x - 2.1 * size, x + 2.1 * size], [y + 3.2 * size, HALL.top], [z - 2.35 * size, z + 2.35 * size], "#394950", 5);
   let inward = 1;
   if (x > 0) {
     inward = -1;
   }
   const face = x + inward * 2.1 * size;
-  for (const [along, tall] of [[-1.4, 8], [0, 12], [1.4, 8]]) {
-    block("slab", [face, face + inward * 0.26], [y + 3.2, y + 3.2 + tall], [z + (along - 0.2) * size, z + (along + 0.2) * size], "#a9bec6", 3);
+  for (const [along, tall] of [[-1.4, 11], [0, 16], [1.4, 11]]) {
+    block("far", [face, face + inward * 0.3], [y + 3.2 * size, y + 3.2 * size + tall], [z + (along - 0.24) * size, z + (along + 0.24) * size], "#7f97a1", 3);
   }
-  const lamp = face + inward * 0.3;
-  kit.light([[lamp, y + 5.4, z - 0.2], [lamp, y + 5.4, z + 0.2], [lamp, y + 4.8, z + 0.2], [lamp, y + 4.8, z - 0.2]], [2.6, 3.1, 3.2]);
 }
 
+// The roof, which nobody sees from the floor, and the pillars that hang out of the dark.
 function addRoof(kit) {
   const { block } = kit;
-  const { right, left, leftFront, bend, back, front, top } = HALL;
-  // A slot is left open over the water: that is where the light comes from.
-  block("far", [left - 2, -8.4], [top, top + 2], [back, bend], "#1f2a30", 9);
-  block("far", [8.4, right + 2], [top, top + 2], [back, bend], "#1f2a30", 9);
-  block("far", [-8.4, 8.4], [top, top + 2], [-26, bend], "#1f2a30", 9);
-  block("far", [leftFront - 2, right + 2], [top, top + 2], [bend, front + 2], "#1f2a30", 9);
-  kit.light([[-8.4, top + 1, -26], [8.4, top + 1, -26], [8.4, top + 1, back], [-8.4, top + 1, back]], [2.2, 2.9, 3.1]);
-  // Deep beams across, and one along each side.
-  for (let z = -24; z < front; z += 12) {
-    let from = leftFront;
-    if (z < bend) {
-      from = left;
-    }
-    block("far", [from, right], [top - 3.4, top], [z - 1.3, z + 1.3], "#34434a", 7);
-    block("far", [from, right], [top - 4, top - 3.4], [z - 0.8, z + 0.8], "#48595f", 7);
-  }
-  for (const x of [-22, 22]) {
-    block("far", [x - 1.6, x + 1.6], [top - 2.6, top], [-26, front], "#2e3c43", 7);
-  }
+  const { right, left, back, front, top } = HALL;
+  block("far", [left - 2, right + 2], [top, top + 2], [back - 2, front + 2], "#141c20", 9);
   const pillars = [
-    [-13.6, 25.4, -5.4, 1.05], [14.4, 24.6, -4.6, 1.15], [-7.6, 27.5, 13.4, 1.1], [8.2, 26.4, 14.6, 1],
-    [22.4, 28.6, 5.4, 1.2], [-15.6, 29, 22, 1.2], [16.4, 30.5, 24.6, 1.1], [-21.5, 31, 5, 1],
+    [-19, 33, 24, 1.7], [17, 34, 30, 1.8], [-28, 38, -8, 1.8], [24, 35, 8, 1.6], [38, 40, -30, 1.7], [-12, 40, -30, 1.5],
+    [13.4, 39, -22, 1.5], [-40, 42, 40, 1.8], [40, 37, 44, 1.6],
   ];
   for (const [x, y, z, size] of pillars) {
     addHangingPillar(kit, [x, y, z], size);
   }
-  // Over the way in they hang in pairs.
-  for (const z of [64, 74, 85]) {
-    for (const side of [-1, 1]) {
-      addHangingPillar(kit, [side * (11.6 + (z % 3) * 1.4), 27 + (z % 4) * 1.5, z], 1.15);
-    }
-  }
 }
 
-// The platform on each side between the near and the far triangle: a pale plate
-// with notches, corner blocks, dark layers below it and a block with a lit window.
-function addLedges(kit, random) {
+// A six sided block that hangs under a platform, with a square window in a stepped frame that
+// looks towards the middle of the hall.
+export function addWindowBlock(kit, [x, y, z], side, size = 1) {
   const { block } = kit;
-  for (const side of [-1, 1]) {
-    const { y, z, wide, deep } = LEDGE;
-    const x = side * LEDGE.x;
-    for (const [grow, from, to, colour] of [[1, -0.24, 0, "#7e9199"], [1.05, -0.7, -0.24, "#4d5d64"], [0.98, -1.5, -0.7, "#2a353b"], [0.74, -2.9, -1.5, "#192226"], [0.4, -4.6, -2.9, "#12191d"]]) {
-      block("slab", [x - (wide / 2) * grow, x + (wide / 2) * grow], [y + from, y + to], [z - (deep / 2) * grow, z + (deep / 2) * grow], colour, 4);
-    }
-    // Black and gold lines on the plate, like those on the triangles.
-    block("slab", [x - 2.6, x + 2.6], [y, y + 0.03], [z - 2.2, z + 2.2], "#1a2125", 3);
-    block("pale", [x - 2.2, x + 2.2], [y + 0.02, y + 0.05], [z - 1.86, z - 1.74], "#a8863f", 3);
-    block("pale", [x - 2.2, x + 2.2], [y + 0.02, y + 0.05], [z + 1.74, z + 1.86], "#a8863f", 3);
-    for (const [across, along, tall] of [[-0.42, -0.4, 2.4], [0.42, -0.4, 1.7], [0.42, 0.38, 2.7], [-0.42, 0.38, 0.7]]) {
-      const [atX, atZ] = [x + across * wide, z + along * deep];
-      kit.wedge("slab", [[atX - 0.5, atX + 0.5, atZ - 0.45, atZ + 0.45], y + tall], [[atX - 0.62, atX + 0.62, atZ - 0.55, atZ + 0.55], y], "#4e5f68", 2.4);
-      block("slab", [atX - 0.54, atX + 0.54], [y + tall, y + tall + 0.1], [atZ - 0.48, atZ + 0.48], "#7c8f97", 2);
-    }
-    for (let notch = 0; notch < 7; notch += 1) {
-      const atZ = z - deep / 2 + (notch + 0.5) * (deep / 7);
-      const edge = x - side * (wide / 2);
-      block("slab", [edge, edge - side * (0.2 + random() * 0.4)], [y - 0.5, y - 0.12], [atZ - 0.34, atZ + 0.34], "#6f828a", 2);
-    }
-    addWindowBlock(kit, [x - side * (wide / 2 - 0.7), y - 2.9, z], side);
+  const outline = [[-2, 0.9], [2, 0.9], [2.7, -0.2], [1.5, -1.9], [-1.5, -1.9], [-2.7, -0.2]].map(([along, up]) => { return [along * size, up * size]; });
+  kit.slice("slab", outline, 1.7 * size, [x + side * 0.85 * size, y, z], [0, side * -Math.PI / 2, 0], "#8199a3", 3);
+  const face = x - side * 0.85 * size;
+  for (const [half, depth, colour] of [[1.15, 0.1, "#2b373d"], [0.85, 0.18, "#9fb4bd"], [0.56, 0.24, "#141b1f"]]) {
+    block("slab", [face, face - side * depth * size], [y + (-0.4 - half) * size, y + (-0.4 + half) * size], [z - half * size, z + half * size], colour, 2);
   }
-}
-
-// A six sided block that hangs under a platform, with a square window in a
-// stepped frame that looks towards the middle of the hall.
-export function addWindowBlock(kit, [x, y, z], side) {
-  const { block } = kit;
-  const outline = [[-2, 0.9], [2, 0.9], [2.7, -0.2], [1.5, -1.9], [-1.5, -1.9], [-2.7, -0.2]];
-  kit.slice("slab", outline, 1.7, [x + side * 0.85, y, z], [0, side * -Math.PI / 2, 0], "#5c6f78", 3);
-  const face = x - side * 0.85;
-  for (const [half, depth, colour] of [[1.15, 0.1, "#2b373d"], [0.85, 0.18, "#7f949c"], [0.56, 0.24, "#141b1f"]]) {
-    block("slab", [face, face - side * depth], [y - 0.4 - half, y - 0.4 + half], [z - half, z + half], colour, 2);
-  }
-  const lit = face - side * 0.27;
-  kit.light([[lit, y - 0.1, z - 0.3], [lit, y - 0.1, z + 0.3], [lit, y - 0.7, z + 0.3], [lit, y - 0.7, z - 0.3]], [3, 3.4, 3.3]);
+  const lit = face - side * 0.27 * size;
+  kit.light([[lit, y - 0.1 * size, z - 0.3 * size], [lit, y - 0.1 * size, z + 0.3 * size], [lit, y - 0.7 * size, z + 0.3 * size], [lit, y - 0.7 * size, z - 0.3 * size]], [3, 3.4, 3.3]);
 }
 
 // The wall at the walkway's start, with the lit doorway in it.
 function addDoorway(kit, random) {
   const { block } = kit;
   const { z, foot, shoulder, shoulderHeight, height } = DOORWAY;
-  const { leftFront, right, top, bottom, front } = HALL;
+  const { left, right, top, bottom, front } = HALL;
   for (const side of [-1, 1]) {
-    let wall = right;
-    if (side < 0) {
-      wall = -leftFront;
-    }
+    const wall = Math.abs(wallOf(side));
     kit.slice("far", [[side * foot, -2], [side * shoulder, shoulderHeight], [0, height], [0, top], [side * wall, top], [side * wall, -2]], front - z + 2, [0, 0, z], [0, 0, 0], "#3b4a52", 8);
     // The frame round it, in two steps.
     for (const [grow, depth, colour] of [[1.5, 0.7, "#5c7079"], [0.7, 1.2, "#93a8b1"]]) {
       kit.slice("far", [[side * foot, -2], [side * shoulder, shoulderHeight], [0, height], [0, height + grow * 1.2], [side * (shoulder + grow), shoulderHeight + grow * 0.4], [side * (foot + grow), -2]], depth, [0, 0, z - depth], [0, 0, 0], colour, 4);
     }
-    for (const [x, wide, depth] of [[12, 1.6, 2.2], [19, 2.4, 3.2], [27, 1.8, 2.4]]) {
+    for (const [x, wide, depth] of [[12, 1.6, 2.2], [24, 2.4, 3.2], [40, 1.8, 2.4]]) {
       block("far", [side * x, side * (x + wide)], [bottom - depth, top], [z - depth, z], "#4f626b", 8);
     }
+    addRelief(kit, random, { surface: "far", colours: STONES, from: [side * 7.6, -24, z], across: [side * 50, 0, 0], up: 66, out: [0, 0, -1], count: 90 });
   }
-  for (const side of [-1, 1]) {
-    addRelief(kit, random, { surface: "far", colours: STONES, from: [side * 7.4, -24, z], across: [side * 26, 0, 0], up: 66, out: [0, 0, -1], count: 110 });
-  }
-  block("far", [leftFront, right], [bottom, -2], [z, front + 2], "#33424a", 9);
-  block("far", [leftFront, right], [22, 24], [z - 2.6, z], "#5a6e77", 7);
+  block("far", [left, right], [bottom, -2], [z, front + 2], "#33424a", 9);
   // The light behind the opening: brightest at the top.
   const lit = front + 1.6;
   kit.glow([[-foot - 1, -2, lit], [foot + 1, -2, lit], [foot + 1, 7, lit], [-foot - 1, 7, lit]], [[0.16, 0.36, 0.4], [0.42, 0.78, 0.84]]);
   kit.glow([[-foot - 1, 7, lit], [foot + 1, 7, lit], [foot + 1, height + 1, lit], [-foot - 1, height + 1, lit]], [[0.42, 0.78, 0.84], [0.85, 1.25, 1.3]]);
-  // It lies on the wet floor in front of it.
-  kit.fall([[-foot, 0.06, z], [foot, 0.06, z], [foot * 1.5, 0.06, z - 13], [-foot * 1.5, 0.06, z - 13]], [0.42, 0.74, 0.8], 0.4);
+  // It lies on the floor in front of it.
+  kit.fall([[-foot, 0.03, z], [foot, 0.03, z], [foot, 0.03, z - 13], [-foot, 0.03, z - 13]], [0.42, 0.74, 0.8], 0.4);
 }
 
+// Builds everything that closes the hall.
 export function buildWalls(kit) {
   const random = seededRandom(811);
-  addPlainWalls(kit);
-  for (const side of [-1, 1]) {
-    BAYS.forEach((bay) => {
-      if (side > 0 || bay[0] > GATE[0]) {
-        addBay(kit, random, side, bay);
-      }
-    });
-  }
-  addWaterSide(kit, random);
-  addCarvings(kit);
+  addRightWall(kit, random);
+  addLeftWall(kit, random);
+  addBackWall(kit, random);
   addRoof(kit);
-  addLedges(kit, random);
   addDoorway(kit, random);
 }

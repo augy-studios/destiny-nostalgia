@@ -308,7 +308,7 @@ export function createFigures(THREE, { scene, textures, uniforms, quality }) {
     figureCut = 0.2;
   }
   // Light on the figures: each metal part shines as much as its corner says, and besides the
-  // room's own light they get a warm glow from the front and a cold edge from the water.
+  // room's own light they get a warm glow from the front and a cold edge from the back.
   // The cold light only shows on their outline.
   const armour = addHazeTo(new THREE.MeshStandardMaterial({ map: textures.grime, vertexColors: true }), uniforms, (shader) => {
     shader.fragmentShader = shader.fragmentShader

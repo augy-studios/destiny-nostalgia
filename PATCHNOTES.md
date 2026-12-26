@@ -3,6 +3,11 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 26 December 2026
 
+### v188
+- **Macrocosm** in Explore is rebuilt at its real size, with the cobbled lane, the big stairs and the bright growths.
+- The falling water in **Macrocosm** is now a curtain of darkness. It opens when you win the game, or when you float up to it in Explore.
+- **Hall of Two Souls** in Explore has three big new bays: the wood, the rocks and the dark entrance hall. The light and shadows are much stronger too.
+
 ### v187
 - **Selina Morass** is rebuilt as a misty jungle marsh with red-brown water, in both Explore and Fishing. You can float into the lit room behind the hut.
 - **Flooded Inspection** in Explore has a new way in, with a tunnel, a yard, a grove and an opening behind a waterfall.

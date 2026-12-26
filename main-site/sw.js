@@ -63,7 +63,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v187";
+const VERSION = "destinycorridors-v188";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -280,12 +280,14 @@ const PRECACHE = [
   "/js/games/macrocosm-rules.js",
   "/js/games/macrocosm-view.js",
   "/js/play/macrocosm-art.js",
+  "/js/play/macrocosm-scene-curtain.js",
   "/js/play/macrocosm-scene-figures.js",
   "/js/play/macrocosm-scene-growths.js",
   "/js/play/macrocosm-scene-planets.js",
   "/js/play/macrocosm-scene-paint.js",
   "/js/play/macrocosm-scene-room.js",
   "/js/play/macrocosm-scene-shapes.js",
+  "/js/play/macrocosm-scene-wide.js",
   "/js/play/macrocosm-scene.js",
   "/js/play/macrocosm.js",
   "/js/play/room-detail.js",
@@ -949,7 +951,9 @@ const PRECACHE = [
   "/js/explore/rooms/iatros-west.js",
   "/js/explore/rooms/iatros.js",
   "/js/explore/rooms/macrocosm-below.js",
+  "/js/explore/rooms/macrocosm-floor.js",
   "/js/explore/rooms/macrocosm-gate.js",
+  "/js/explore/rooms/macrocosm-ground.js",
   "/js/explore/rooms/macrocosm-growths.js",
   "/js/explore/rooms/macrocosm-haze.js",
   "/js/explore/rooms/macrocosm-kit.js",
@@ -957,6 +961,7 @@ const PRECACHE = [
   "/js/explore/rooms/macrocosm-outside.js",
   "/js/explore/rooms/macrocosm-plan.js",
   "/js/explore/rooms/macrocosm-relief.js",
+  "/js/explore/rooms/macrocosm-stones.js",
   "/js/explore/rooms/macrocosm-walls.js",
   "/js/explore/rooms/macrocosm.js",
   "/js/explore/rooms/reestablish-power-around.js",
@@ -1026,10 +1031,16 @@ const PRECACHE = [
   "/js/explore/rooms/the-vault-ground.js",
   "/js/explore/rooms/the-vault-hall.js",
   "/js/explore/rooms/the-vault-keep.js",
+  "/js/explore/rooms/the-vault-light.js",
   "/js/explore/rooms/the-vault-look.js",
+  "/js/explore/rooms/the-vault-north.js",
   "/js/explore/rooms/the-vault-outside.js",
+  "/js/explore/rooms/the-vault-rocks.js",
   "/js/explore/rooms/the-vault-rooms.js",
+  "/js/explore/rooms/the-vault-shields.js",
+  "/js/explore/rooms/the-vault-tools.js",
   "/js/explore/rooms/the-vault-walls.js",
+  "/js/explore/rooms/the-vault-wood.js",
   "/js/explore/rooms/the-vault.js",
   "/js/explore/rooms/tower-one-clutter.js",
   "/js/explore/rooms/tower-one-far.js",

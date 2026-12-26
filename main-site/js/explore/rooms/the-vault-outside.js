@@ -73,9 +73,8 @@ function intoWedges(THREE, whole) {
 }
 
 // Builds the outside. `hall` is the group with everything of the room in it,
-// `rooms` what of it lies behind its doorways, `backing` the plain
-// wall that stands in for them while they aren't drawn, `trimmings` the small things that
-// can't be made out through the hole from further off.
+// `rooms` the bays that open off it, `backing` the plain dark wall that stands in for
+// them while they aren't drawn, `trimmings` the small things in it that can't be made out through the hole from further off.
 // Returns { group, update({ eye, view, seconds }), dispose() }.
 export async function createOutside(THREE, { renderer, hall, rooms, trimmings, backing, noise, leavesPicture, quality, rest }) {
   const [opensFrom, openAt] = OPENS[quality];

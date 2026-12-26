@@ -57,6 +57,8 @@ const FLIGHT_MILLISECONDS = 1100;
 // The card gives only its title until then, so that it doesn't tell the end before the room.
 const LANDING_MILLISECONDS = 1000;
 const RESULT_MILLISECONDS = 1700;
+// After the last round's win the curtain at the back opens as well, and the card lets it.
+const CURTAIN_MILLISECONDS = 3000;
 // A second tap this soon after picking a planet up is a slip of the finger, not a wish to
 // put it back.
 const DOUBLE_TAP_MILLISECONDS = 450;
@@ -1118,6 +1120,9 @@ export function play(element, run, { over, done }) {
     let wait = SETTLE_MILLISECONDS;
     if (isShowOn() && previousView !== null) {
       wait = RESULT_MILLISECONDS;
+      if (view.phase === "done" && view.aligned !== null) {
+        wait = CURTAIN_MILLISECONDS;
+      }
       find('[data-part="rest"]').classList.add("is-waiting");
     }
     resultTimer = window.setTimeout(showResult, wait);

@@ -1,17 +1,18 @@
 // The hall of Macrocosm (Root of Nightmares), built after screenshots of the real one: a
 // long wet black walkway to a floor with three plates and mossy broken statues, steps up
-// to a terrace, four floating triangles with gold inlay, a sheet of falling water
-// lit from behind, blocks hanging from the ceiling, leaning gate pillars, and the huge
+// to a terrace, four floating triangles with gold inlay, a curtain of darkness
+// at the back with a door tower behind it, blocks hanging from the ceiling, leaning gate pillars, and the huge
 // pearly growths of the Traveler all along the left. Teal haze swallows the far things.
 //
 // Metres: x to the right, y up, z towards the entrance. The front plate is near (0, 0, 0).
 // The hall is about half the real size from side to side, so that all four triangles fit
-// in one picture. createSurroundings(THREE, { scene, textures, quality }) returns
-//   { uniforms, lampSpots, setMood(amount), setGlory(swell, waves), update(seconds) }.
+// in one picture. createSurroundings(THREE, { scene, textures, quality, layout }) returns
+//   { uniforms, lampSpots, setMood(amount), setGlory(swell, waves), setCurtain(open, shown), update(seconds) }.
 // Models that share a surface are joined into one mesh, which keeps draw calls low.
 
+import { CURTAIN, CURTAIN_CODE, curtainEdgeCode, makeCurtain, makeDoorTower, TOWER } from "./macrocosm-scene-curtain.js";
 import { mix, seededRandom } from "./macrocosm-scene-paint.js";
-import { makeGrowths } from "./macrocosm-scene-growths.js";
+import { makeGrowthMaterial, makeGrowths } from "./macrocosm-scene-growths.js";
 import { createJoiner, loft, place, plate, roughen } from "./macrocosm-scene-shapes.js";
 
 // The middles of the four triangles: left near, right near, left far, right far.
@@ -21,10 +22,9 @@ export const TRIANGLE_CENTRES = [[-14.2, 0.4, 2.2], [14.2, 0.4, 2.2], [-15.8, 5.
 const CORNERS = [[4.6, 3.1], [-3.6, 3], [-1.1, -4.3]];
 // The middles of the three plates: left, front, right.
 export const PLATE_CENTRES = [[-4.7, 0.34, -3.4], [0, 0.34, 0.8], [4.7, 0.34, -3.4]];
-// The terrace at the top of the steps, in front of the water: its height and its front edge.
+// The terrace at the top of the steps, in front of the curtain: its height and its front edge.
 const TERRACE_HEIGHT = 3.9;
 const TERRACE_FRONT = -15.4;
-const WATER_WALL_Z = -31;
 const WALKWAY_START = 7.5;
 const WALKWAY_END = 96;
 const FLOOR_BACK = -15.4;
@@ -39,25 +39,41 @@ const PLANET_SHIFTS = [
   [0.4, -0.4, 0], [-0.5, 0.7, 0.2], [0.1, 0.2, -0.6], [-0.6, 0.6, 0.3], [0.6, -0.6, 0], [0.4, 0.5, -0.5],
 ];
 
+// The measures the planets and lights are placed by. Explore has a hall of its own at the real
+// size and gives those of macrocosm-scene-wide.js instead, which has the same fields.
+export const GAME_LAYOUT = {
+  triangles: TRIANGLE_CENTRES,
+  corners: CORNERS,
+  shifts: PLANET_SHIFTS,
+  triangleHeight: 5,
+  plates: PLATE_CENTRES,
+  plateHeights: [6.4, 11.2, 6.4],
+  plateSize: 1,
+  // The near planets are the big ones, as in the hall; the far ones are half lost in the haze.
+  // The one over the front plate is the biggest of all, right in front of the curtain.
+  radii: { near: 1.95, far: 1.45, middle: 1.78, front: 2.15 },
+  curtain: CURTAIN,
+  tower: TOWER,
+  beams: { count: 5, at: [0.6, 30, -28], step: [0.9, 0, 4], wide: 15, tall: 72, isFromBehind: false },
+  lampSpots: null,
+  key: { from: [7, 34, -30], to: [0, 0, -3], half: 28, near: 14, far: 80, normalBias: 0.06, power: 1 },
+};
+
 // Where a planet hangs: places 0 to 11 over the triangles, 12 to 14 over the plates.
-export function planetHome(place) {
+export function planetHome(place, layout = GAME_LAYOUT) {
   if (place >= 12) {
-    const [x, y, z] = PLATE_CENTRES[place - 12];
-    let height = 6.4;
-    if (place === 13) {
-      height = 11.2;
-    }
-    return [x, y + height, z];
+    const [x, y, z] = layout.plates[place - 12];
+    return [x, y + layout.plateHeights[place - 12], z];
   }
   const triangle = Math.floor(place / 3);
-  const [x, y, z] = TRIANGLE_CENTRES[triangle];
-  const [across, along] = CORNERS[place % 3];
+  const [x, y, z] = layout.triangles[triangle];
+  const [across, along] = layout.corners[place % 3];
   let mirror = 1;
   if (triangle % 2 === 1) {
     mirror = -1;
   }
-  const shift = PLANET_SHIFTS[place];
-  return [x + across * mirror + shift[0], y + 5 + shift[1], z + along + shift[2]];
+  const shift = layout.shifts[place];
+  return [x + across * mirror + shift[0], y + layout.triangleHeight + shift[1], z + along + shift[2]];
 }
 
 // Where a triangle's Lieutenant stands: in front of its banner block.
@@ -299,7 +315,7 @@ function addFloors(THREE, joiner, random) {
 }
 
 // The steps up both sides, the pale wall between them with its chain, and the terrace: a
-// worn parapet along its edge, broken posts, and low steps up to the foot of the water.
+// worn parapet along its edge, broken posts, and low steps up to the foot of the curtain.
 function addTerrace(THREE, joiner, random) {
   const height = TERRACE_HEIGHT;
   joiner.add("slab", new THREE.BoxGeometry(25, height + 2, 9), { matrix: place(THREE, [0, height / 2 - 1.02, TERRACE_FRONT - 4.6]), colour: "#3c4b52", scale: 5 });
@@ -336,7 +352,7 @@ function addTerrace(THREE, joiner, random) {
       joiner.add("moss", roughen(new THREE.SphereGeometry(wide * 0.62, joiner.steps(12, 6), joiner.steps(8, 4)), 0.2, 2, tall * 10), { matrix: place(THREE, [side * x, height + high, z], [0, 0, 0], [1, 0.4, 1]), colour: "#65734a", scale: 1.4 });
     }
   }
-  // Low steps lead on to the foot of the water.
+  // Low steps lead on to the foot of the curtain.
   for (const [wide, z, top] of [[9.6, -20.4, 0.22], [8.6, -21.6, 0.46], [7.6, -22.8, 0.7]]) {
     joiner.add("slab", new THREE.BoxGeometry(wide, 0.24, 3.4), { matrix: place(THREE, [0, height + top - 0.08, z]), colour: "#8296a0", scale: 3.4 });
   }
@@ -392,7 +408,7 @@ function addStatue(THREE, joiner, random, { position, size, seed, isArch, damage
   joiner.add("moss", worn(loft(THREE, [[0, 2.8, 0, 0.94, 0.8], [0.06, 3.25, 0, 0.74, 0.62], [0, 3.8, 0.02, 0.98, 0.66], [-0.08, 4.25, 0, 0.84, 0.54], [-0.1, 4.45, 0, 0.36, 0.34], [-0.12, 4.75, 0.04, 0.3, 0.3]], { sides: cuts * 2, square: 0.8, smooth: joiner.steps(6, 2) }), 0.35), { matrix: matrixAt([0, 0, 0], [0, (random() - 0.5) * 0.6, 0]), colour: stone[seed % 3], scale: 2 });
 }
 
-// One of the two huge figures that frame the water. A black block as tall as a
+// One of the two huge figures that frame the curtain. A black block as tall as a
 // house carries a mossy mound, and out of that rises what is left of a body: a bent back, one
 // shoulder with the stump of an arm, and a neck. The side `damage` names is torn away.
 function addBrokenFigure(THREE, joiner, { matrixAt, worn, stone, seed, damage, turn }) {
@@ -410,7 +426,7 @@ function addBrokenFigure(THREE, joiner, { matrixAt, worn, stone, seed, damage, t
   // One arm is left as far as the elbow, held straight out; of the other there is only a splinter.
   joiner.add("moss", worn(loft(THREE, [[0, 0, 0, 0.27, 0.27], [0.04, 0.4, 0, 0.2, 0.2], [0, 0.78, 0.03, 0.16, 0.17]], { sides: Math.round(sides * 0.6), smooth }), 0.14), { matrix: matrixAt([kept * 0.5, 4.66, 0.06], [0, 0, kept * -1.42]), colour: stone[seed % 3], scale: 1.4 });
   joiner.add("moss", worn(loft(THREE, [[0, 0, 0, 0.24, 0.26], [0.02, 0.34, 0, 0.08, 0.1]], { sides: Math.round(sides * 0.5), smooth: 2 }), 0.12), { matrix: matrixAt([damage * -0.02, 4.55, 0], [0, 0, damage * -1.1]), colour: stone[(seed + 1) % 3], scale: 1.4 });
-  // Bright wet runs down the joint, as the light from the water catches it.
+  // Bright wet runs down the joint, as the light at the back catches it.
   joiner.add("slab", new THREE.BoxGeometry(0.03, 1.5, 0.05), { matrix: matrixAt([damage * 0.08, 2.4, 0.94]), colour: "#aebfc2", scale: 2 });
 }
 
@@ -502,8 +518,8 @@ function addShell(THREE, joiner, random) {
     for (const level of [-5, 9, 21]) {
       joiner.add("far", new THREE.BoxGeometry(3.4, 1.5, 66), { matrix: place(THREE, [side * (wallAt - 1.6), level, -18]), colour: "#4d6069", scale: 7 });
     }
-    // The back wall on both sides of the water, in stepped piers.
-    for (const [x, z, width] of [[9.9, -30.9, 5.2], [16, -33, 7], [23.6, -34.4, 9], [31, -33.4, 7]]) {
+    // The back wall on both sides of the curtain, in stepped piers.
+    for (const [x, z, width] of [[23.6, -31.6, 9], [31, -30.6, 7]]) {
       joiner.add("far", new THREE.BoxGeometry(width, 130, 3), { matrix: place(THREE, [side * x, 41, z]), colour: "#4a5d66", scale: 8 });
     }
     // Far floors with a doorway of light, seen between the triangles.
@@ -597,67 +613,7 @@ export function addHazeTo(material, uniforms, change = null, key = "") {
   return material;
 }
 
-// The sheet of water: fine silver creases like crumpled foil over black, sliding down.
-// Two layers of foil move over each other, and only the slopes that face the light shine.
-const WATER_CODE = `
-  vec3 waterSheet(vec2 spot, sampler2D foil, float seconds) {
-    vec2 slow = spot * vec2(0.135, 0.17) + vec2(0.0, seconds * 0.028);
-    vec4 first = texture2D(foil, slow);
-    vec4 second = texture2D(foil, spot * vec2(0.27, 0.37) + vec2(0.37, seconds * 0.047) + first.rg * 0.06);
-    vec4 broad = texture2D(foil, spot * vec2(0.021, 0.03) + vec2(0.1, seconds * 0.006));
-    vec2 slope = first.rg * 0.75 + second.rg - 0.875;
-    float facing = slope.y * 1.15 + slope.x * 0.5;
-    float glint = smoothstep(0.08, 0.62, facing) * (0.25 + second.b * 1.1);
-    glint += pow(second.b, 4.0) * smoothstep(-0.1, 0.4, facing) * 0.5;
-    float patches = 0.35 + broad.b * 1.1;
-    float middle = exp(-spot.x * spot.x / (6.4 * 6.4)) * smoothstep(-6.0, 13.0, spot.y) * smoothstep(48.0, 22.0, spot.y);
-    vec3 deep = vec3(0.012, 0.045, 0.055) + vec3(0.05, 0.115, 0.13) * middle;
-    vec3 silver = vec3(0.36, 0.48, 0.52) * (0.22 + 1.5 * middle * middle);
-    return deep + silver * glint * patches;
-  }
-`;
-
-const WATER_HALF_WIDTH = 7.6;
-
-function makeWaterWall(THREE, uniforms) {
-  const geometry = new THREE.PlaneGeometry(WATER_HALF_WIDTH * 2, 130);
-  geometry.translate(0, 47, WATER_WALL_Z);
-  const material = new THREE.ShaderMaterial({
-    uniforms,
-    vertexShader: `
-      varying vec3 world;
-      varying vec3 seenAt;
-      void main() {
-        world = position;
-        vec4 seen = viewMatrix * vec4(position, 1.0);
-        seenAt = seen.xyz;
-        gl_Position = projectionMatrix * seen;
-      }`,
-    fragmentShader: `
-      varying vec3 world;
-      varying vec3 seenAt;
-      uniform sampler2D foilMap;
-      uniform float seconds;
-      ${HAZE_CODE}
-      ${WATER_CODE}
-      void main() {
-        vec3 colour = waterSheet(world.xy, foilMap, seconds);
-        // Its two sides melt into the dark.
-        float side = smoothstep(${WATER_HALF_WIDTH.toFixed(1)}, ${WATER_HALF_WIDTH.toFixed(1)} - 1.1, abs(world.x));
-        vec3 haze = hazeTint(normalize(world - cameraPosition));
-        // High up it is lost in the light that falls from the ceiling.
-        float lost = smoothstep(24.0, 44.0, world.y);
-        side *= 1.0 - lost;
-        colour *= 1.0 + swell * 0.5;
-        gl_FragColor = vec4(mix(haze * mix(0.62, 1.0, lost), addHaze(colour, seenAt, 0.56), side), 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-  return new THREE.Mesh(geometry, material);
-}
-
-// The wet tops of the walkway and the floor. They mirror the water wall, the planets and
+// The wet tops of the walkway and the floor. They mirror the curtain, the planets and
 // the lamps: for each spot the shader works out where its reflection goes.
 function makeWetFloor(THREE, uniforms, slabMap) {
   const pieces = [];
@@ -702,7 +658,9 @@ function makeWetFloor(THREE, uniforms, slabMap) {
       uniform vec4 planetSpots[15];
       uniform vec3 planetTints[15];
       ${HAZE_CODE}
-      ${WATER_CODE}
+      uniform float curtainOpen;
+      ${CURTAIN_CODE}
+      ${curtainEdgeCode(CURTAIN)}
       void main() {
         // Bricks of fine ridges, as on the real walkway.
         vec3 stone = texture2D(slabMap, vec2(world.x, world.z) * 0.13).rgb;
@@ -733,11 +691,16 @@ function makeWetFloor(THREE, uniforms, slabMap) {
         bounce.y = max(bounce.y, 0.015);
         vec3 mirrored = hazeTint(normalize(bounce)) * 0.75;
         if (bounce.z < 0.0) {
-          float away = (${WATER_WALL_Z.toFixed(1)} - world.z) / bounce.z;
+          float away = (${CURTAIN.z.toFixed(1)} - world.z) / bounce.z;
           vec3 hit = world + bounce * away;
-          float inside = smoothstep(${WATER_HALF_WIDTH.toFixed(1)} + 0.8, ${WATER_HALF_WIDTH.toFixed(1)} - 0.8, abs(hit.x)) * step(hit.y, 42.0);
-          mirrored = mix(mirrored, waterSheet(hit.xy, foilMap, seconds) * 0.7 + fogColour * 0.55, inside);
-          // The pale wall between the steps stands in front of the water.
+          float inside = curtainPresence(hit.x) * step(hit.y, 42.0);
+          vec3 cloth = curtainSheet(hit.xy, foilMap, noiseMap, seconds) + fogColour * 0.16;
+          // Where the curtain is open, the pale stone of the door tower lies on the floor instead.
+          float gap = curtainGap(hit.y, curtainOpen);
+          float isGap = smoothstep(gap, gap - 0.6, abs(hit.x - ${CURTAIN.middle.toFixed(1)})) * step(0.05, gap);
+          cloth = mix(cloth, vec3(0.12, 0.26, 0.29) * smoothstep(1.0, 1.4, abs(hit.x - ${CURTAIN.middle.toFixed(1)})), isGap);
+          mirrored = mix(mirrored, cloth, inside);
+          // The pale wall between the steps stands in front of the curtain.
           float near = (${TERRACE_FRONT.toFixed(1)} - world.z) / bounce.z;
           vec3 wall = world + bounce * near;
           float isWall = step(0.0, near) * smoothstep(4.5, 4.2, abs(wall.x)) * smoothstep(${TERRACE_HEIGHT.toFixed(1)}, ${TERRACE_HEIGHT.toFixed(1)} - 0.3, wall.y);
@@ -801,8 +764,12 @@ function makeBackdrop(THREE, uniforms) {
 }
 
 // The pale beam that falls from the ceiling at the back, as a few soft upright sheets.
-function makeBeam(THREE, uniforms) {
-  const count = 5;
+// While the curtain opens it is dimmed, so that it doesn't lie like a veil over the opening.
+function makeBeam(THREE, uniforms, { count, at, step, wide, tall, isFromBehind }) {
+  let sideCode = "1.0";
+  if (isFromBehind) {
+    sideCode = "smoothstep(-4.0, -22.0, cameraPosition.z - number)";
+  }
   const geometry = new THREE.PlaneGeometry(1, 1);
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -826,17 +793,19 @@ function makeBeam(THREE, uniforms) {
       uniform vec3 beamColour;
       uniform float seconds;
       uniform float swell;
+      uniform float curtainOpen;
       void main() {
         float sides = smoothstep(0.0, 0.32, sheet.x) * smoothstep(1.0, 0.68, sheet.x);
         float dust = 0.6 + texture2D(noiseMap, vec2(sheet.x * 0.8 + number * 0.13, sheet.y * 0.35 + seconds * 0.006)).r * 0.7;
         float strength = sides * dust * smoothstep(0.05, 0.62, sheet.y) * (0.034 + swell * 0.03);
         // Added to colours that are already ready for the screen, so it's kept as it is.
+        strength *= (1.0 - curtainOpen * 0.95) * ${sideCode};
         gl_FragColor = vec4(beamColour * strength, 1.0);
       }`,
   });
   const mesh = new THREE.InstancedMesh(geometry, material, count);
   for (let index = 0; index < count; index += 1) {
-    mesh.setMatrixAt(index, place(THREE, [0.6 + index * 0.9, 30, -28 + index * 4], [0, 0, -0.035 * index], [15 + index * 1.2, 72, 1]));
+    mesh.setMatrixAt(index, place(THREE, at.map((value, axis) => { return value + step[axis] * index; }), [0, 0, -0.035 * index], [wide + index * 1.2, tall, 1]));
   }
   mesh.frustumCulled = false;
   mesh.renderOrder = 3;
@@ -851,7 +820,27 @@ const MOODS = [
   { fog: "#558f9b", beam: "#a9e2ee", key: "#dff4f8", keyPower: 3.6, sky: "#6fb0c0", ground: "#071014", fill: 0.62 },
 ];
 
-export function createSurroundings(THREE, { scene, textures, quality }) {
+// The arches' windows of light, brightest at the sill, as if a lamp stood behind it.
+function makeNicheLights(THREE, niches, steps) {
+  const nicheShape = new THREE.BoxGeometry(0.3, 1.26, 0.06, 1, steps, 1);
+  const nicheTints = [];
+  const nichePlaces = nicheShape.getAttribute("position");
+  for (let index = 0; index < nichePlaces.count; index += 1) {
+    const tone = mix(0.12, 0.85, Math.pow(0.5 - nichePlaces.getY(index) / 1.26, 1.9));
+    nicheTints.push(tone * 0.82, tone, tone * 0.98);
+  }
+  nicheShape.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nicheTints), 3));
+  const nicheLight = new THREE.InstancedMesh(nicheShape, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), niches.length);
+  niches.forEach((niche, index) => {
+    nicheLight.setMatrixAt(index, place(THREE, niche.position, [0, 0, 0], [niche.size, niche.size, niche.size]));
+  });
+  nicheLight.frustumCulled = false;
+  return nicheLight;
+}
+
+// Builds the hall. With a `layout` from Explore only the light, the haze, the curtain and the
+// tower behind it are made here, and `materials` holds what its own stone is made of.
+export function createSurroundings(THREE, { scene, textures, quality, layout = GAME_LAYOUT }) {
   let detail = 1.2;
   if (quality === "medium") {
     detail = 0.9;
@@ -862,13 +851,17 @@ export function createSurroundings(THREE, { scene, textures, quality }) {
   const random = seededRandom(2024);
   const joiner = createJoiner(THREE, detail);
   const group = new THREE.Group();
-  addFloors(THREE, joiner, random);
-  addTriangles(THREE, joiner, random);
-  addOuterDecks(THREE, joiner, random);
-  addBrokenCorner(THREE, joiner);
-  addTerrace(THREE, joiner, random);
-  const niches = addStatues(THREE, joiner, random);
-  addShell(THREE, joiner, random);
+  const isOwnFloor = layout === GAME_LAYOUT;
+  let niches = [];
+  if (isOwnFloor) {
+    addFloors(THREE, joiner, random);
+    addTriangles(THREE, joiner, random);
+    addOuterDecks(THREE, joiner, random);
+    addBrokenCorner(THREE, joiner);
+    addTerrace(THREE, joiner, random);
+    niches = addStatues(THREE, joiner, random);
+    addShell(THREE, joiner, random);
+  }
   const uniforms = {
     fogColour: { value: new THREE.Color() },
     beamColour: { value: new THREE.Color() },
@@ -878,6 +871,9 @@ export function createSurroundings(THREE, { scene, textures, quality }) {
     seconds: { value: 0 },
     noiseMap: { value: textures.noise },
     foilMap: { value: textures.foil },
+    // How far the curtain is open, and how much of it there is to see (below 1 while it fades).
+    curtainOpen: { value: 0 },
+    curtainShown: { value: 1 },
     planetSpots: { value: new Float32Array(60) },
     planetTints: { value: Array.from({ length: 15 }, () => { return new THREE.Color(); }) },
   };
@@ -891,6 +887,9 @@ export function createSurroundings(THREE, { scene, textures, quality }) {
   };
   for (const [name, material] of Object.entries(materials)) {
     addHazeTo(material, uniforms);
+    if (!isOwnFloor) {
+      continue;
+    }
     const mesh = new THREE.Mesh(joiner.build(name), material);
     if (name !== "far" && name !== "gate") {
       mesh.castShadow = true;
@@ -899,26 +898,18 @@ export function createSurroundings(THREE, { scene, textures, quality }) {
     group.add(mesh);
   }
 
-  group.add(makeBackdrop(THREE, uniforms), makeWaterWall(THREE, uniforms), makeWetFloor(THREE, uniforms, textures.slab));
-  group.add(makeGrowths(THREE, uniforms, detail, HAZE_CODE), makeBeam(THREE, uniforms));
-
-  // The windows of light in the arches.
-  const nicheShape = new THREE.BoxGeometry(0.3, 1.26, 0.06, 1, joiner.steps(6, 2), 1);
-  const nicheTints = [];
-  const nichePlaces = nicheShape.getAttribute("position");
-  for (let index = 0; index < nichePlaces.count; index += 1) {
-    // Brightest at the sill, as if a lamp stood behind it.
-    const tone = mix(0.12, 0.85, Math.pow(0.5 - nichePlaces.getY(index) / 1.26, 1.9));
-    nicheTints.push(tone * 0.82, tone, tone * 0.98);
+  const curtain = makeCurtain(THREE, uniforms, { quality, hazeCode: HAZE_CODE, layout: layout.curtain });
+  const tower = makeDoorTower(THREE, uniforms, { slabMap: textures.slab, detail, hazeCode: HAZE_CODE, layout: layout.tower });
+  // Nobody can see it while the curtain is shut.
+  tower.visible = false;
+  group.add(makeBackdrop(THREE, uniforms), curtain, tower, makeBeam(THREE, uniforms, layout.beams));
+  let lampSpots = layout.lampSpots;
+  if (isOwnFloor) {
+    group.add(makeWetFloor(THREE, uniforms, textures.slab), makeGrowths(THREE, uniforms, detail, HAZE_CODE), makeNicheLights(THREE, niches, joiner.steps(6, 2)));
+    lampSpots = findLampSpots();
+  } else {
+    materials.growth = makeGrowthMaterial(THREE, uniforms, HAZE_CODE);
   }
-  nicheShape.setAttribute("color", new THREE.BufferAttribute(new Float32Array(nicheTints), 3));
-  const nicheLight = new THREE.InstancedMesh(nicheShape, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), niches.length);
-  niches.forEach((niche, index) => {
-    nicheLight.setMatrixAt(index, place(THREE, niche.position, [0, 0, 0], [niche.size, niche.size, niche.size]));
-  });
-  nicheLight.frustumCulled = false;
-  group.add(nicheLight);
-  const lampSpots = findLampSpots();
   const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.19, 0.27, 0.19), new THREE.MeshBasicMaterial({ color: "#eefcff", fog: false }), lampSpots.length);
   lampSpots.forEach((spot, index) => {
     lamps.setMatrixAt(index, place(THREE, spot));
@@ -928,8 +919,8 @@ export function createSurroundings(THREE, { scene, textures, quality }) {
 
   // The light falls from the back, over the terrace and towards the viewer.
   const key = new THREE.DirectionalLight("#ffffff", 1);
-  key.position.set(7, 34, -30);
-  key.target.position.set(0, 0, -3);
+  key.position.set(...layout.key.from);
+  key.target.position.set(...layout.key.to);
   if (quality !== "low") {
     key.castShadow = true;
     let mapSize = 1024;
@@ -937,14 +928,14 @@ export function createSurroundings(THREE, { scene, textures, quality }) {
       mapSize = 2048;
     }
     key.shadow.mapSize.set(mapSize, mapSize);
-    key.shadow.camera.left = -28;
-    key.shadow.camera.right = 28;
-    key.shadow.camera.top = 26;
-    key.shadow.camera.bottom = -26;
-    key.shadow.camera.near = 14;
-    key.shadow.camera.far = 80;
+    key.shadow.camera.left = -layout.key.half;
+    key.shadow.camera.right = layout.key.half;
+    key.shadow.camera.top = layout.key.half - 2;
+    key.shadow.camera.bottom = 2 - layout.key.half;
+    key.shadow.camera.near = layout.key.near;
+    key.shadow.camera.far = layout.key.far;
     key.shadow.bias = -0.0008;
-    key.shadow.normalBias = 0.06;
+    key.shadow.normalBias = layout.key.normalBias;
   }
   // A weaker one from behind the viewer, so that fronts aren't pitch black.
   const front = new THREE.DirectionalLight("#9fd0de", 0.42);
@@ -984,14 +975,25 @@ export function createSurroundings(THREE, { scene, textures, quality }) {
   function setGlory(swell, [first, second]) {
     uniforms.swell.value = swell;
     uniforms.waves.value = [first.reach, first.strength, second.reach, second.strength];
-    key.intensity = keyPower * (1 + swell * 0.45);
+    key.intensity = keyPower * layout.key.power * (1 + swell * 0.45);
+  }
+
+  // Opens the curtain: `open` from 0 (shut) to 1, and `shown` from 0 (not there) to 1.
+  // `isBehind` says that somebody may see behind it, and so the tower when it is shut too.
+  function setCurtain(open, shown = 1, isBehind = false) {
+    uniforms.curtainOpen.value = open;
+    uniforms.curtainShown.value = shown;
+    curtain.material.transparent = shown < 1;
+    tower.visible = open > 0 || shown < 1 || isBehind;
   }
 
   return {
     uniforms,
+    materials,
     lampSpots,
     setMood,
     setGlory,
+    setCurtain,
     update(seconds) {
       uniforms.seconds.value = seconds;
     },

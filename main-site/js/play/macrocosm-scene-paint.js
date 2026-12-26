@@ -1,7 +1,7 @@
 // The painted surfaces of Macrocosm's room. Every picture here is drawn by this code on a
 // canvas when the room is built, to look like the real one: black ribbed slabs, the smooth
 // plates of the gate, the gold inlay of the triangles, the studded plates, the fifteen
-// planets, grime for the figures, crumpled foil for the water, soft glows and plain noise
+// planets, grime for the figures, crumpled foil for the curtain, soft glows and plain noise
 // for the shaders.
 //
 // createPainter(THREE, { detail }) returns { textures, dispose() }. `detail` is 1 for
@@ -522,7 +522,7 @@ function paintNoise() {
   return canvas;
 }
 
-// Crumpled foil, for the falling water, the ripples on the floor and the fire inside a Dark
+// Crumpled foil, for the curtain of darkness, the ripples on the floor and the fire inside a Dark
 // planet: which way the surface leans in red and green, how sharp the crease is in blue.
 function paintFoil(detail) {
   const size = 512 * Math.max(detail, 0.5);
@@ -565,8 +565,8 @@ function paintFoil(detail) {
 }
 
 // The light all around, wrapped on a ball: only used so wet stone and metal have
-// something to mirror. Nearly all of it is dark; the bright strip is the falling water with
-// the beam above it, and the small lights are the floor lamps.
+// something to mirror. Nearly all of it is dark; the bright strip is the
+// pale beam in front of the curtain, and the small lights are the floor lamps.
 function paintSurroundings() {
   const canvas = makeCanvas(256, 128);
   const context = canvas.getContext("2d");
@@ -577,11 +577,11 @@ function paintSurroundings() {
   room.addColorStop(1, "#04090c");
   context.fillStyle = room;
   context.fillRect(0, 0, 256, 128);
-  const water = context.createRadialGradient(64, 40, 0, 64, 40, 34);
-  water.addColorStop(0, "rgba(236, 252, 255, 1)");
-  water.addColorStop(0.5, "rgba(150, 206, 220, 0.7)");
-  water.addColorStop(1, "rgba(110, 170, 186, 0)");
-  context.fillStyle = water;
+  const beam = context.createRadialGradient(64, 40, 0, 64, 40, 34);
+  beam.addColorStop(0, "rgba(236, 252, 255, 1)");
+  beam.addColorStop(0.5, "rgba(150, 206, 220, 0.7)");
+  beam.addColorStop(1, "rgba(110, 170, 186, 0)");
+  context.fillStyle = beam;
   context.fillRect(20, 0, 90, 90);
   context.fillStyle = "#cfeef6";
   for (const [x, width] of [[150, 3], [178, 5], [205, 3], [236, 4]]) {

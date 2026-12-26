@@ -1,10 +1,11 @@
 // What the Traveler's light grew in the hall of Macrocosm, modelled by this code after
 // screenshots: enormous smooth petals that sweep down the whole left side, a flower the size
-// of a house beside the water, long blades like a frozen splash by the steps, and round their
+// of a house beside the curtain, long blades like a frozen splash by the steps, and round their
 // foot folds of rainbow, coral roots and orange grass. They are thick and pearly, with soft
 // grooves from root to tip, and light comes through pink and orange along their edges.
 //
-// makeGrowths(THREE, uniforms, detail, hazeCode) returns one mesh with everything in it.
+// makeGrowths(THREE, uniforms, detail, hazeCode) returns one mesh with everything in it;
+// makeGrowthMaterial() is what it is made of, and addPetal() and addStalk() are for Explore too.
 
 import { mix, tilingNoise } from "./macrocosm-scene-paint.js";
 
@@ -101,6 +102,15 @@ export function tornWidth(wide, seed) {
   };
 }
 
+// One thin leaning stalk of grass.
+export function addStalk(store, [x, y, z], { tall, lean, wide, seed }) {
+  addRings(store, [0, 0.55, 1].map((share) => {
+    const half = wide * (1 - share * 0.9);
+    const middle = [x + lean * share * share * 0.8, y + tall * share, z + 0.1 * share];
+    return [[middle[0] - half, middle[1], middle[2], 0], [middle[0] + half, middle[1], middle[2], 1], [middle[0], middle[1], middle[2] - half, 0.5]];
+  }), GRASS, seed);
+}
+
 // The sweeping petals of the left side. They come in high from behind the viewer and run
 // down to the back, one over the other like the inside of a shell.
 function addSweeps(THREE, store, parts, across) {
@@ -132,7 +142,7 @@ function addRib(THREE, store, parts, across) {
   });
 }
 
-// The great flower that opens towards the hall, left of the water.
+// The great flower that opens towards the hall, left of the curtain.
 function addFlower(THREE, store, parts, across) {
   const heart = [-13.4, 12.4, -26.5];
   const rings = [[7, 7.4, 3.5, 0], [6, 5.2, 2.8, 0.5], [4, 2.8, 1.7, 0.2]];
@@ -179,11 +189,7 @@ function addSplash(THREE, store, parts, across) {
     const z = -9.7 - ((stalk * 0.387) % 1) * 1.8;
     const tall = 0.5 + ((stalk * 0.271) % 1) * 0.9;
     const lean = ((stalk * 0.83) % 1) - 0.3;
-    addRings(store, [0, 0.55, 1].map((share) => {
-      const wide = 0.034 * (1 - share * 0.9);
-      const middle = [x + lean * share * share * 0.8, tall * share, z + 0.1 * share];
-      return [[middle[0] - wide, middle[1], middle[2], 0], [middle[0] + wide, middle[1], middle[2], 1], [middle[0], middle[1], middle[2] - wide, 0.5]];
-    }), GRASS, stalk);
+    addStalk(store, [x, 0, z], { tall, lean, wide: 0.034, seed: stalk });
   }
   // Coral: low pink arches that lean on each other, at the left front edge of the floor only.
   for (let root = 0; root < 13; root += 1) {
@@ -198,20 +204,9 @@ function addSplash(THREE, store, parts, across) {
   }
 }
 
-export function makeGrowths(THREE, uniforms, detail, hazeCode) {
-  const store = createStore();
-  const parts = Math.max(9, Math.round(34 * detail));
-  const across = Math.max(5, Math.round(13 * detail));
-  addSweeps(THREE, store, parts, across);
-  addRib(THREE, store, parts, across);
-  addFlower(THREE, store, Math.round(mix(6, 15, detail)), Math.max(4, Math.round(across * 0.75)));
-  addSplash(THREE, store, Math.round(mix(6, 15, detail)), across);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(store.positions), 3));
-  geometry.setAttribute("look", new THREE.BufferAttribute(new Float32Array(store.looks), 3));
-  geometry.setIndex(store.faces);
-  geometry.computeVertexNormals();
-  const material = new THREE.ShaderMaterial({
+// What every growth is made of: the shader looks at the number of each piece (see the top).
+export function makeGrowthMaterial(THREE, uniforms, hazeCode) {
+  return new THREE.ShaderMaterial({
     uniforms,
     side: THREE.DoubleSide,
     vertexShader: `
@@ -298,5 +293,20 @@ export function makeGrowths(THREE, uniforms, detail, hazeCode) {
         #include <colorspace_fragment>
       }`,
   });
-  return new THREE.Mesh(geometry, material);
+}
+
+export function makeGrowths(THREE, uniforms, detail, hazeCode) {
+  const store = createStore();
+  const parts = Math.max(9, Math.round(34 * detail));
+  const across = Math.max(5, Math.round(13 * detail));
+  addSweeps(THREE, store, parts, across);
+  addRib(THREE, store, parts, across);
+  addFlower(THREE, store, Math.round(mix(6, 15, detail)), Math.max(4, Math.round(across * 0.75)));
+  addSplash(THREE, store, Math.round(mix(6, 15, detail)), across);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(store.positions), 3));
+  geometry.setAttribute("look", new THREE.BufferAttribute(new Float32Array(store.looks), 3));
+  geometry.setIndex(store.faces);
+  geometry.computeVertexNormals();
+  return new THREE.Mesh(geometry, makeGrowthMaterial(THREE, uniforms, hazeCode));
 }

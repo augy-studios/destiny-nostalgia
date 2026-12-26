@@ -2,8 +2,10 @@
 // scene's own: pieces are collected by surface and joined into one mesh each.
 // Added to that are lamps that shine, light that falls down a wall, and more of
 // the Traveler's growths.
-import { addPetal, createStore } from "../../play/macrocosm-scene-growths.js";
+import { addPetal, addStalk, createStore } from "../../play/macrocosm-scene-growths.js";
 import { createJoiner, place } from "../../play/macrocosm-scene-shapes.js";
+import { addHazeTo } from "../../play/macrocosm-scene-room.js";
+import { GROUND } from "./macrocosm-ground.js";
 import { MACROCOSM_HAZE } from "./macrocosm-haze.js";
 
 const DETAILS = { high: 1.2, medium: 0.9, low: 0.42 };
@@ -47,38 +49,47 @@ const FALL_FRAGMENT = `
     #include <colorspace_fragment>
   }`;
 
-// The scene's materials by the names its own parts use.
-export function findMaterials(scene, textures) {
-  const found = {};
-  scene.traverse((thing) => {
-    const { material } = thing;
-    if (material === undefined) {
-      return;
-    }
-    if (material.isMeshLambertMaterial === true && material.map === textures.slab) {
-      found.far = material;
-    } else if (material.isMeshStandardMaterial === true && thing.isInstancedMesh !== true) {
-      if (material.map === textures.gate) {
-        found.gate = material;
-      } else if (material.map === textures.inlay) {
-        found.inlay = material;
-      } else if (material.map === textures.slab && material.bumpMap === textures.slab) {
-        found.slab = material;
-      } else if (material.map === textures.slab && material.bumpMap === textures.noise) {
-        found.moss = material;
-      } else if (material.map === textures.grime && material.emissiveMap === textures.grime) {
-        found.pale = material;
-      }
-    } else if (typeof material.fragmentShader === "string" && material.fragmentShader.includes("rainbow(")) {
-      found.growth = material;
-    }
-  });
-  return found;
+// The scene's materials, and the surface of the floors, which only this hall has: its looks
+// are in macrocosm-ground.js.
+export function collectMaterials({ THREE, tools }) {
+  const { materials, textures, uniforms } = tools;
+  const ground = new THREE.MeshStandardMaterial({ map: textures.slab, vertexColors: true, roughness: 0.5, metalness: 0.1 });
+  return { ...materials, ground: addHazeTo(ground, uniforms, null, "ground") };
 }
 
-export function createKit({ THREE, scene, tools, quality }) {
+// The corners [x, 0, z, ...] of the triangles that fill an outline, seen from above. It takes
+// the front face of a thin plate, because the copy of Three.js here has no flat shapes.
+function levelCorners(THREE, outline, holes) {
+  const draw = (points) => {
+    const shape = new THREE.Shape();
+    points.forEach(([x, z], index) => {
+      if (index === 0) {
+        shape.moveTo(x, -z);
+      } else {
+        shape.lineTo(x, -z);
+      }
+    });
+    shape.closePath();
+    return shape;
+  };
+  const shape = draw(outline);
+  shape.holes = holes.map(draw);
+  const plate = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false });
+  const spots = plate.getAttribute("position");
+  const normals = plate.getAttribute("normal");
+  const corners = [];
+  for (let index = 0; index < spots.count; index += 1) {
+    if (normals.getZ(index) > 0.5) {
+      corners.push(spots.getX(index), 0, -spots.getY(index));
+    }
+  }
+  plate.dispose();
+  return corners;
+}
+
+// Makes the kit that a group of parts is built with. `materials` come from collectMaterials().
+export function createKit({ THREE, tools, quality }, materials) {
   const joiner = createJoiner(THREE, DETAILS[quality]);
-  const materials = findMaterials(scene, tools.textures);
   const used = new Set();
   const lights = { positions: [], colours: [] };
   const falls = { positions: [], colours: [] };
@@ -99,6 +110,7 @@ export function createKit({ THREE, scene, tools, quality }) {
     }
   }
 
+  // One mesh with all pieces of light, or with isAdded all light that lies on other things.
   function makeLightMesh(list, isAdded) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(list.positions), 3));
@@ -120,8 +132,36 @@ export function createKit({ THREE, scene, tools, quality }) {
     return mesh;
   }
 
+  // Adds a flat piece from its corners [x, y, z] in order, turned so that it looks along
+  // `facing`. Options: colour, scale; or for the floors `kind`; `spots` are its own places on
+  // the picture, one for each corner.
+  function quad(surface, corners, facing, { colour = "#ffffff", scale = 4, kind = GROUND.plain, spots = null } = {}) {
+    const [first, second, , fourth] = corners.map((corner) => { return new THREE.Vector3(...corner); });
+    let normal = second.clone().sub(first).cross(fourth.clone().sub(first));
+    if (normal.lengthSq() < 0.000001) {
+      const third = new THREE.Vector3(...corners[2]);
+      normal = third.clone().sub(second).cross(fourth.clone().sub(second));
+    }
+    normal.normalize();
+    let order = [0, 1, 2, 0, 2, 3];
+    if (normal.dot(new THREE.Vector3(...facing)) < 0) {
+      normal.negate();
+      order = [0, 2, 1, 0, 3, 2];
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(order.flatMap((index) => { return corners[index]; })), 3));
+    geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(order.flatMap(() => { return [normal.x, normal.y, normal.z]; })), 3));
+    let uv = "box";
+    if (spots !== null) {
+      uv = "own";
+      geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(order.flatMap((index) => { return spots[index]; })), 2));
+    }
+    add(surface, geometry, { colour, scale, uv, metal: kind });
+  }
+
   const kit = {
     THREE,
+    quad,
     quality,
     detail: DETAILS[quality],
     isLow: quality === "low",
@@ -149,6 +189,66 @@ export function createKit({ THREE, scene, tools, quality }) {
       }
       geometry.computeVertexNormals();
       add(surface, geometry, { colour, scale });
+    },
+    // A level floor of one of the looks in macrocosm-ground.js inside an outline [[x, z], ...].
+    // `holes` are outlines that stay open; with isUnder it looks down instead of up. With
+    // another `surface` than "ground" it is plain stone of that kind.
+    floor(kind, outline, y, { holes = [], isUnder = false, surface = "ground", colour = "#ffffff", scale = 5 } = {}) {
+      const positions = levelCorners(THREE, outline, holes);
+      const normals = [];
+      let name = surface;
+      let up = 1;
+      if (isUnder) {
+        name = "slab";
+        up = -1;
+        // Each triangle the other way round.
+        for (let index = 0; index < positions.length; index += 9) {
+          const last = positions.slice(index + 6, index + 9);
+          positions.splice(index + 6, 3, ...positions.slice(index + 3, index + 6));
+          positions.splice(index + 3, 3, ...last);
+        }
+      }
+      for (let index = 0; index < positions.length; index += 3) {
+        normals.push(0, up, 0);
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
+      geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals), 3));
+      add(name, geometry, { matrix: new THREE.Matrix4().makeTranslation(0, y, 0), colour, scale, metal: kind });
+    },
+    // An upright face along a line of points [x, z], from one height down to another. It
+    // looks away from the middle of the hall.
+    skirt(line, top, bottom, colour, scale = 5) {
+      for (let index = 0; index < line.length - 1; index += 1) {
+        const [[x, z], [nextX, nextZ]] = [line[index], line[index + 1]];
+        // Straight across the line, on the side that is further out.
+        let facing = [nextZ - z, 0, x - nextX];
+        if (facing[0] * Math.sign(x + nextX) + facing[2] * 0.001 < 0) {
+          facing = [z - nextZ, 0, nextX - x];
+        }
+        quad("slab", [[x, top, z], [nextX, top, nextZ], [nextX, bottom, nextZ], [x, bottom, z]], facing, { colour, scale });
+      }
+    },
+    // A flat strip along a line of points: between `from` and `to` metres to its outer side.
+    ribbon(surface, line, from, to, y, colour, scale = 3) {
+      const across = line.map((point, index) => {
+        const before = line[Math.max(0, index - 1)];
+        const after = line[Math.min(line.length - 1, index + 1)];
+        const long = Math.hypot(after[0] - before[0], after[1] - before[1]);
+        return [(after[1] - before[1]) / long, (before[0] - after[0]) / long];
+      });
+      // One side of the line is the outer one all the way along.
+      const lean = across.reduce((sum, [acrossX], index) => { return sum + acrossX * Math.sign(line[index][0]); }, 0);
+      let way = 1;
+      if (lean < 0) {
+        way = -1;
+      }
+      const outward = line.map(([x, z], index) => { return [x, z, across[index][0] * way, across[index][1] * way]; });
+      const at = ([x, z, acrossX, acrossZ], far) => { return [x + acrossX * far, y, z + acrossZ * far]; };
+      for (let index = 0; index < line.length - 1; index += 1) {
+        const [here, next] = [outward[index], outward[index + 1]];
+        quad(surface, [at(here, from), at(next, from), at(next, to), at(here, to)], [0, 1, 0], { colour, scale });
+      }
     },
     // A flat outline [[x, y], ...] made `deep` thick, then set down with a matrix.
     slice(surface, outline, deep, at, turn, colour, scale = 5) {
@@ -191,11 +291,16 @@ export function createKit({ THREE, scene, tools, quality }) {
     petal(options, share = 1) {
       addPetal(THREE, store, { ...options, parts: Math.max(6, Math.round(parts * share)), across: Math.max(4, Math.round(across * Math.min(1, share + 0.2))) });
     },
+    // A stalk of grass; see addStalk().
+    stalk(at, options) {
+      addStalk(store, at, options);
+    },
     // Joins what was added since the last time into `group`.
     finish(group, { isShaded = true } = {}) {
       for (const surface of used) {
         const mesh = new THREE.Mesh(joiner.build(surface), materials[surface]);
         mesh.receiveShadow = isShaded && surface !== "far" && surface !== "gate";
+        mesh.castShadow = mesh.receiveShadow;
         group.add(mesh);
       }
       if (lights.positions.length > 0) {

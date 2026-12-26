@@ -15,7 +15,7 @@ export function createJoiner(THREE, detail = 1) {
   const tint = new THREE.Color();
 
   // Adds a geometry. Options: matrix; colour; uv "box" lays the picture on by
-  // position, "flat" lays it from above over
+  // position, "own" keeps what the model brings, "flat" lays it from above over
   // `flatCentre` and `flatRadius` (flatMirror -1 turns it over); scale is metres per picture; dirt darkens the lowest metre;
   // `metal` (0 to 1) is kept beside the colour, for materials that shine more on their metal parts.
   function add(name, geometry, options) {
@@ -26,6 +26,7 @@ export function createJoiner(THREE, detail = 1) {
     }
     const positions = source.getAttribute("position");
     const normals = source.getAttribute("normal");
+    const ownSpots = source.getAttribute("uv");
     source.computeBoundingBox();
     const box = source.boundingBox.clone();
     if (matrix !== null) {
@@ -40,17 +41,19 @@ export function createJoiner(THREE, detail = 1) {
           point.applyMatrix4(matrix);
           normal.transformDirection(matrix);
         }
-        corners.push([point.x, point.y, point.z, normal.x, normal.y, normal.z]);
+        corners.push([point.x, point.y, point.z, normal.x, normal.y, normal.z, corner + step]);
       }
       if (!buckets.has(name)) {
         buckets.set(name, { positions: [], normals: [], uvs: [], colours: [] });
       }
       const bucket = buckets.get(name);
       const middle = [0, 1, 2].map((axis) => { return Math.abs(corners[0][axis + 3] + corners[1][axis + 3] + corners[2][axis + 3]); });
-      for (const [x, y, z, normalX, normalY, normalZ] of corners) {
+      for (const [x, y, z, normalX, normalY, normalZ, number] of corners) {
         bucket.positions.push(x, y, z);
         bucket.normals.push(normalX, normalY, normalZ);
-        if (uv === "flat") {
+        if (uv === "own") {
+          bucket.uvs.push(ownSpots.getX(number), ownSpots.getY(number));
+        } else if (uv === "flat") {
           const partX = ((x - flatCentre[0]) * flatMirror) / flatRadius;
           const partZ = (z - flatCentre[1]) / flatRadius;
           bucket.uvs.push(0.5 + partX * 0.5, 0.5 - partZ * 0.5);

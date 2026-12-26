@@ -1,22 +1,30 @@
 // Explore: where the ground is round the Hall of Two Souls, as plain sums
-// without any 3D: the hall and its three rooms, the bridge, the city's three
+// without any 3D: the hall and its three bays, the bridge, the city's three
 // steps, the cliff before the Keep and the ledge at the far end of the bridge.
 // The scenery is built on the same numbers, so an orb never sinks into it.
 
 export const WALL_RADIUS = 24;
-// The platform before the sun disc and the steps up to it.
+// The platform before the sun disc and the steps up to it: `left` and `right` are
+// their ends at the bottom and at the top.
 const PLATFORM = { left: -8.5, right: 8.5, near: -29.8, far: -23.8, height: 2.4 };
-const STEPS = { x: 3.1, half: 2.6, bottom: -16.4, top: -23.8 };
-// The three rooms: how they are turned, and their floors.
+export const STEPS = { count: 12, left: [-8.4, -3.4], right: [5.8, 3.9], bottom: -17.2, top: -23.8 };
+// The three bays that open off the hall: how they are turned, and their floors.
 export const ROOMS = [
-  { id: "stairs", degrees: 0, floor: 0.96 },
+  { id: "stairs", degrees: 0, floor: 0.2 },
   { id: "rocks", degrees: 120, floor: 0 },
   { id: "trees", degrees: -120, floor: 0 },
 ];
-// They start behind the hall's wall and end here; the passage that joins them
-// runs through all three.
-export const ROOM = { near: 23.8, far: 38.5, half: 6.6, tall: 9.4 };
-export const PASSAGE = { radius: 34, half: 1.7, tall: 4.6 };
+// A bay is open to the hall over twice `mouth` metres and `open` high. Behind that
+// it is wider and ends at `far`. The tunnel that joins the three runs through them.
+export const ROOM = { near: 22.95, far: 42.4, half: 10, mouth: 7, open: 12.6, tall: 15 };
+export const PASSAGE = { radius: 34, half: 1.5, tall: 6.2 };
+// The entrance lies one low step over the hall's floor, from this far out.
+export const THRESHOLD = { radius: 21.9, degrees: 25 };
+// In the wood the bowed steps rise to the moss: they are parts of rings round a
+// place `middle` metres out, from the first radius to the second.
+export const BOW = { middle: 37.4, from: 12.1, to: 9.1, count: 14, rise: 1.12, half: 4.9 };
+// The walk at the back of the bay with the rocks, one step up.
+export const WALK = { out: 39.2, height: 0.5 };
 
 // The city's steps: outlines as [x, z], seen from above, and how high they lie.
 // `front` closes an outline from its last corner to its first: that edge runs
@@ -86,32 +94,66 @@ function isInOutline(outline, x, z) {
   return isInside;
 }
 
-// The place in one of the rooms, as { across, out }, for its own direction.
+// The place in one of the bays: metres to the right as seen from the hall, and out.
 function placeInRoom(room, x, z) {
   const angle = (room.degrees * Math.PI) / 180;
-  return { across: Math.cos(angle) * x - Math.sin(angle) * z, out: Math.sin(angle) * x + Math.cos(angle) * z };
+  return { right: Math.sin(angle) * z - Math.cos(angle) * x, out: Math.sin(angle) * x + Math.cos(angle) * z };
 }
 
-// The floor of the hall, its rooms and the passage under a place, or null.
+// The height of the ground in the wood: bowed steps in the middle, and a grassy
+// slope on both sides of them.
+export function woodHeight(right, out) {
+  const { middle, from, to, count, rise, half } = BOW;
+  const reach = Math.hypot(right, middle - out);
+  let share = Math.min(1, Math.max(0, (from - reach) / (from - to)));
+  if (out > middle) {
+    share = 1;
+  }
+  let height = share * rise;
+  if (Math.abs(right) < half && share > 0) {
+    height = Math.ceil(share * count) * (rise / count);
+  }
+  const beside = smooth(half, half + 0.7, Math.abs(right));
+  const slope = smooth(25.2, 31, out) * rise + 0.05;
+  return height * (1 - beside) + (slope + groundNoise(right * 0.8, out * 0.8) * 0.06) * beside;
+}
+
+// The height of the floor in a bay.
+function roomHeight(room, right, out) {
+  if (room.id === "trees") {
+    return woodHeight(right, out);
+  }
+  if (room.id === "rocks" && out > WALK.out) {
+    return WALK.height;
+  }
+  return room.floor;
+}
+
+// The floor of the hall, its bays and the passage under a place, or null.
 function insideHeight(x, z) {
   const radius = Math.hypot(x, z);
   if (x > PLATFORM.left && x < PLATFORM.right && z > PLATFORM.near && z < PLATFORM.far) {
     return PLATFORM.height;
   }
-  if (radius < WALL_RADIUS) {
-    if (Math.abs(x - STEPS.x) < STEPS.half && z < STEPS.bottom && z >= STEPS.top) {
-      return (PLATFORM.height * (STEPS.bottom - z)) / (STEPS.bottom - STEPS.top);
+  for (const room of ROOMS) {
+    const { right, out } = placeInRoom(room, x, z);
+    let half = ROOM.half;
+    if (out < WALL_RADIUS + 0.4) {
+      half = ROOM.mouth;
     }
-    if (Math.abs(x) < 3.5 && z > 17.9) {
-      return Math.min(0.96, (Math.floor((z - 17.9) / 0.5) + 1) * 0.16);
+    if (out > ROOM.near && out < ROOM.far && Math.abs(right) < half) {
+      return roomHeight(room, right, out);
+    }
+  }
+  if (radius < WALL_RADIUS) {
+    if (radius > THRESHOLD.radius && z > 0 && Math.abs(Math.atan2(x, z)) < (THRESHOLD.degrees * Math.PI) / 180) {
+      return ROOMS[0].floor;
+    }
+    const up = (STEPS.bottom - z) / (STEPS.bottom - STEPS.top);
+    if (up > 0 && up <= 1 && x > STEPS.left[0] + (STEPS.left[1] - STEPS.left[0]) * up && x < STEPS.right[0] + (STEPS.right[1] - STEPS.right[0]) * up) {
+      return PLATFORM.height * up;
     }
     return 0;
-  }
-  for (const room of ROOMS) {
-    const { across, out } = placeInRoom(room, x, z);
-    if (out > WALL_RADIUS - 0.8 && out < ROOM.far && Math.abs(across) < ROOM.half) {
-      return room.floor;
-    }
   }
   if (Math.abs(radius - PASSAGE.radius) < PASSAGE.half) {
     return 0;

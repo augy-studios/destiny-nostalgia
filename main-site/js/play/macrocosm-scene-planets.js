@@ -222,7 +222,7 @@ function makeGlows(THREE, textures, count, isAdding) {
 // glows under the studs and its light spreads over the wet floor round it. For Light there is
 // a white sun in it, for Dark it is near black with a burning ring: the same two signs as on
 // the planets. A shaft of light rises from each to the planets over it.
-function makePlates(THREE, textures, uniforms) {
+function makePlates(THREE, textures, uniforms, layout) {
   const disc = new THREE.CircleGeometry(PLATE_RADIUS, 48);
   disc.rotateX(-Math.PI / 2);
   const looks = new THREE.InstancedBufferAttribute(new Float32Array(9), 3);
@@ -326,11 +326,12 @@ function makePlates(THREE, textures, uniforms) {
   const floorGlows = new THREE.InstancedMesh(...makePlateGlow(THREE, uniforms, looks), 3);
   floorGlows.frustumCulled = false;
   floorGlows.renderOrder = 2;
-  PLATE_CENTRES.forEach(([x, y, z], index) => {
-    const matrix = place(THREE, [x, y + 0.02, z]);
+  layout.plates.forEach(([x, y, z], index) => {
+    const size = [layout.plateSize, 1, layout.plateSize];
+    const matrix = place(THREE, [x, y + 0.02, z], [0, 0, 0], size);
     discs.setMatrixAt(index, matrix);
     pillars.setMatrixAt(index, matrix);
-    floorGlows.setMatrixAt(index, place(THREE, [x, y - 0.012, z]));
+    floorGlows.setMatrixAt(index, place(THREE, [x, y - 0.012, z], [0, 0, 0], size));
   });
   return { discs, pillars, floorGlows, looks };
 }
@@ -404,7 +405,7 @@ function makeShard(THREE) {
   };
 }
 
-export function createPlanets(THREE, { scene, textures, uniforms, quality, lampSpots }) {
+export function createPlanets(THREE, { scene, textures, uniforms, quality, lampSpots, layout }) {
   let segments = 56;
   if (quality === "medium") {
     segments = 40;
@@ -440,7 +441,7 @@ export function createPlanets(THREE, { scene, textures, uniforms, quality, lampS
   const beads = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.085, beadLevel), beadMaterial, TRAIL_COUNT * BEADS_PER_TRAIL);
   beads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   beads.frustumCulled = false;
-  const plates = makePlates(THREE, textures, uniforms);
+  const plates = makePlates(THREE, textures, uniforms, layout);
   const shard = makeShard(THREE);
   let sparkCount = 220;
   if (quality === "low") {

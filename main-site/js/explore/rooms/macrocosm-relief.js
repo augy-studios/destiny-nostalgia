@@ -10,6 +10,7 @@ const KINDS = [
 ];
 const DEEPEST = 0.55;
 
+// A random number between two others.
 function between(random, [least, most]) {
   return least + random() * (most - least);
 }

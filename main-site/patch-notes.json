@@ -1,6 +1,11 @@
 {
   "smallVersions": [],
   "versions": [
+    { "number": 188, "name": "v188", "changes": [
+      [{"text":"Macrocosm","isBold":true},{"text":" in Explore is rebuilt at its real size, with the cobbled lane, the big stairs and the bright growths."}],
+      [{"text":"The falling water in "},{"text":"Macrocosm","isBold":true},{"text":" is now a curtain of darkness. It opens when you win the game, or when you float up to it in Explore."}],
+      [{"text":"Hall of Two Souls","isBold":true},{"text":" in Explore has three big new bays: the wood, the rocks and the dark entrance hall. The light and shadows are much stronger too."}]
+    ] },
     { "number": 187, "name": "v187", "changes": [
       [{"text":"Selina Morass","isBold":true},{"text":" is rebuilt as a misty jungle marsh with red-brown water, in both Explore and Fishing. You can float into the lit room behind the hut."}],
       [{"text":"Flooded Inspection","isBold":true},{"text":" in Explore has a new way in, with a tunnel, a yard, a grove and an opening behind a waterfall."}],

@@ -25,7 +25,8 @@ import { placeName } from "../games/macrocosm.js";
 import { createFigures } from "./macrocosm-scene-figures.js";
 import { createPainter, mix, smoothStep } from "./macrocosm-scene-paint.js";
 import { archPoint, createPlanets, PLANET_COUNT } from "./macrocosm-scene-planets.js";
-import { createSurroundings, lieutenantSpot, planetHome, PLATE_CENTRES, TRIANGLE_CENTRES } from "./macrocosm-scene-room.js";
+import { createSurroundings, GAME_LAYOUT, lieutenantSpot, planetHome, PLATE_CENTRES, TRIANGLE_CENTRES } from "./macrocosm-scene-room.js";
+import { WIDE_LAYOUT } from "./macrocosm-scene-wide.js";
 import { createSharpness } from "./room-detail.js";
 import { canUseWebGl2, loadThree } from "./verity-scene-common.js";
 
@@ -51,6 +52,11 @@ const LANDING_SECONDS = 1.05;
 const PLATE_DELAY_SECONDS = 0.22;
 const REVEAL_END_SECONDS = 3.3;
 const ALIGNED_SECONDS = 4.2;
+// After the last round's win the curtain at the back opens: when it begins and when it is
+// open, counted like the times above. With reduced motion it only fades, in this many seconds.
+const CURTAIN_START_SECONDS = 0.9;
+const CURTAIN_END_SECONDS = 3;
+const REDUCED_CURTAIN_SECONDS = 0.6;
 // Any time after everything in the show is over, for somebody who skips it.
 const LONG_AFTER_SECONDS = 20;
 // How fast the waves of light run out over the floor, in metres a second, and how long after
@@ -62,12 +68,6 @@ const SECOND_WAVE_SECONDS = 0.75;
 const BROUGHT_HEIGHTS = [3.5, 4.5, 3.5];
 const ALIGNED_HEIGHTS = [7.9, 9.4, 7.9];
 const BROUGHT_RADIUS = 1.3;
-// The near planets are the big ones, as in the hall; the far ones are half lost in the haze.
-const NEAR_RADIUS = 1.95;
-const FAR_RADIUS = 1.45;
-const MIDDLE_RADIUS = 1.78;
-// The one over the front plate is the biggest of all, right in front of the water.
-const FRONT_RADIUS = 2.15;
 // Once they have shown their true side, the planets over the triangles drift this far
 // outwards, up and back into the haze, near and far ones, and leave the middle to itself.
 const NEAR_DRIFT = [7, 2.5, -9];
@@ -88,7 +88,9 @@ const CAMERAS = {
   wide: { from: [0, 7.8, 35], to: [0, 6, -8], width: 63 },
   entrance: { from: [0, 1.8, 75], to: [0, 9.6, 10], width: 50, leastAngle: 25 },
   aligned: { from: [0, 2.6, 23], to: [0, 4.7, -3], width: 40, leastAngle: 46, seconds: 2.2 },
-  ending: { from: [0, 1.9, 24], to: [0, 6.2, -3], width: 25, leastAngle: 38, seconds: 4 },
+  // Close up to the planets in line, and between those of the front and the right plate: the
+  // gap there is just wide enough for the whole door tower as the curtain opens.
+  ending: { from: [3, 4.6, 10.4], to: [1.2, 7.2, -6], width: 14, leastAngle: 48, seconds: 2.4 },
 };
 
 // The camera for one triangle: it leans towards it, but keeps the one opposite in view.
@@ -103,17 +105,17 @@ function triangleCamera(triangle) {
 }
 
 // How big the planet over a place is, in metres from its middle to its edge.
-function planetRadius(place) {
+function planetRadius(place, { radii } = GAME_LAYOUT) {
   if (place === CENTRE_START + 1) {
-    return FRONT_RADIUS;
+    return radii.front;
   }
   if (place >= CENTRE_START) {
-    return MIDDLE_RADIUS;
+    return radii.middle;
   }
   if (place < 6) {
-    return NEAR_RADIUS;
+    return radii.near;
   }
-  return FAR_RADIUS;
+  return radii.far;
 }
 
 function leastAngleOf(place) {
@@ -226,9 +228,14 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   const camera = new THREE.PerspectiveCamera(50, 1, 0.3, 400);
   const painter = createPainter(THREE, { detail: paintDetail });
   const { textures } = painter;
-  const place3d = createSurroundings(THREE, { scene, textures, quality });
+  // Explore walks through a hall at the real size; the game has its own smaller floor.
+  let layout = GAME_LAYOUT;
+  if (explorer !== null) {
+    layout = WIDE_LAYOUT;
+  }
+  const place3d = createSurroundings(THREE, { scene, textures, quality, layout });
   const figures = createFigures(THREE, { scene, textures, uniforms: place3d.uniforms, quality });
-  const lights = createPlanets(THREE, { scene, textures, uniforms: place3d.uniforms, quality, lampSpots: place3d.lampSpots });
+  const lights = createPlanets(THREE, { scene, textures, uniforms: place3d.uniforms, quality, lampSpots: place3d.lampSpots, layout });
 
   // Everything that is being shown right now. The last view says what it should become.
   const shown = {
@@ -245,6 +252,8 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     // How far the plates' own planets are on their way into line, how much the light swells.
     settled: 0,
     swell: 0,
+    // How far the curtain at the back is open, 0 to 1.
+    curtain: 0,
     // How far the planets over the triangles have drifted off into the haze, 0 to 1.
     drifted: 0,
     wipeAge: null,
@@ -405,7 +414,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   }
 
   // The show when the middle is right, as in the raid: the planets align. The light in the
-  // hall swells once and dies down, and a slow wave of it runs over the floor, up the water
+  // hall swells once and dies down, and a slow wave of it runs over the floor, up the curtain
   // and over everything it meets; the last round sends two. With reduced motion there is only
   // one soft fade to a brighter hall.
   function updateAligned(view, delta) {
@@ -445,10 +454,32 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     shown.drifted = drifted;
     shown.swell = ease(shown.swell, swell, delta, 6);
     place3d.setGlory(shown.swell, waves.map((seconds) => {
-      // Each wave rises softly, and is gone before it has run up the whole of the water.
+      // Each wave rises softly, and is gone before it has run up the whole of the curtain.
       return { reach: Math.max(0, seconds) * WAVE_SPEED, strength: smoothStep(0, 0.5, seconds) * (1 - smoothStep(2.4, 3.8, seconds)) };
     }));
     renderer.toneMappingExposure = EXPOSURE * (1 + shown.swell * 0.1);
+  }
+
+  // The curtain at the back. It opens when the last round is won and stays open; in every
+  // other view, a wipe or a new game too, it is shut.
+  function updateCurtain(view, delta) {
+    if (view.phase !== "done" || view.aligned === null) {
+      shown.curtain = 0;
+      place3d.setCurtain(0);
+      return;
+    }
+    if (!isReduced) {
+      shown.curtain = Math.max(shown.curtain, smoothStep(CURTAIN_START_SECONDS, CURTAIN_END_SECONDS, shown.alignedAge));
+      place3d.setCurtain(shown.curtain);
+      return;
+    }
+    // Nothing slides: the shut curtain fades away, and the open one fades in.
+    shown.curtain = Math.min(1, shown.curtain + delta / REDUCED_CURTAIN_SECONDS);
+    let open = 0;
+    if (shown.curtain > 0.5) {
+      open = 1;
+    }
+    place3d.setCurtain(open, Math.abs(shown.curtain * 2 - 1));
   }
 
   // The second a plate lights up, counted from the moment the planets were right.
@@ -517,8 +548,8 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
         planet.size = ease(planet.size, 0, delta, 8);
         return;
       }
-      let wantedSize = planetRadius(spot);
-      const home = planetHome(spot);
+      let wantedSize = planetRadius(spot, layout);
+      const home = planetHome(spot, layout);
       let bob = Math.sin(seconds * 0.8 + index * 1.9) * 0.1;
       if (isReduced) {
         bob = 0;
@@ -928,6 +959,9 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       explorer.beforeDraw({ seconds, delta });
     }
     updateAligned(view, delta);
+    if (explorer === null) {
+      updateCurtain(view, delta);
+    }
     updateWipe(view, delta);
     updatePlanets(view, delta, seconds, now);
     updatePlates(view, delta);
@@ -974,9 +1008,11 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       return;
     }
     draw(0.09);
-    if (stepsLeft > 0 && !isDestroyed && isReduced) {
+    // Another still may have cut the last fade short, so the curtain always gets to its end.
+    const isCurtainFading = shown.curtain > 0 && shown.curtain < 1;
+    if ((stepsLeft > 0 || isCurtainFading) && !isDestroyed && isReduced) {
       settleTimer = setTimeout(() => {
-        drawStill(stepsLeft - 1);
+        drawStill(Math.max(0, stepsLeft - 1));
       }, 70);
     }
   }
@@ -1216,6 +1252,8 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     room.explorerTools = {
       uniforms: place3d.uniforms,
       textures,
+      materials: place3d.materials,
+      setCurtain: place3d.setCurtain,
       drawNow(delta) {
         draw(delta);
       },

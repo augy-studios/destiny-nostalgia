@@ -48,7 +48,7 @@ const CUT = {
   planes: [[0, 1, 0, CEILING], [0, -1, 0, 0.12]],
   round: [0, 0, 0, WALL_RADIUS - 0.5],
   upright: 0,
-  // In the rooms behind the doorways nothing opens either.
+  // In the bays beside the hall nothing opens either.
   isInside: isIndoors,
 };
 
