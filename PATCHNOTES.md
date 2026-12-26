@@ -3,6 +3,11 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 26 December 2026
 
+### v190
+- **Basilica** in Explore is rebuilt to look like the real raid room. You now go between the halls through a low cave of black crystals, and the yellow and blue sword rooms are on the right sides.
+- The green hall in **Basilica** has its glowing plate, the stairs behind it and a door of dark water.
+- Names in the **What's new** list are now in the brand colour, so they're easier to spot.
+
 ### v189
 - **Restricted** in Explore is rebuilt. You can now come in the way the raid does, from the gate in the snow through the storage room, the white hall and two turquoise halls.
 - The main hall in **Restricted** has its leaning ribs, round doors, upper decks and star wall, and you can see down through the floor windows.

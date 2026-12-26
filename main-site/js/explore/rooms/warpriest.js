@@ -1,13 +1,14 @@
 // Explore: what the Basilica needs besides the Warpriest's hall of the game: the
-// half of that hall behind its entrance, the green hall before it with the two
-// sword rooms at its sides, and the inside of the Dreadnaught round them all.
+// wall of that hall with its entrance, the green hall before it with the two sword
+// rooms at its sides and the caves that lead to them, and the inside of the Dreadnaught round them all.
 // Where everything stands is in warpriest-plan.js. The fields of `room` are
 // explained in ../room-world.js.
-import { addBackHalf } from "./warpriest-back.js";
+import { addBackHalf, openDoor } from "./warpriest-back.js";
+import { createCave } from "./warpriest-cave.js";
 import { addPaleLight, lightChamber } from "./warpriest-chamber.js";
 import { createGreenHall } from "./warpriest-green.js";
 import { createOutside } from "./warpriest-outside.js";
-import { CHAMBER, SLIT, outsideBy, readGround, smooth, zoneAt } from "./warpriest-plan.js";
+import { ARCH, CAVE, CHAMBER, GREEN, SHIFT, SLIT, outsideBy, readGround, smooth, zoneAt } from "./warpriest-plan.js";
 import { createSwordRoom } from "./warpriest-swords.js";
 
 // The haze of the Warpriest's hall, as his game has it.
@@ -16,12 +17,13 @@ const HAZE_DENSITY = 0.0165;
 const DARKS = { chamber: [0.003, 0.026, 0.025], green: [0.008, 0.024, 0.012], yellow: [0.014, 0.014, 0.008], blue: [0.005, 0.024, 0.028], outside: [0.0008, 0.0032, 0.0032] };
 // How far outside of the halls the sky is quite open.
 const OPEN_FAR = 14;
-// Where the passages to the sword rooms open: x, and half their width.
-const MOUTHS = { yellow: [-22.5, -30.5], blue: [25.5, 33.5] };
-const MOUTH = { z: 78, half: 3.4 };
+// Where the caves to the sword rooms open: x at the green hall and at the arch, and
+// half their width at both ends.
+const MOUTHS = { yellow: [GREEN.x + CAVE.lip, GREEN.x + CAVE.end], blue: [GREEN.x - CAVE.lip, GREEN.x - CAVE.end] };
+const MOUTH = { z: CAVE.z + SHIFT.z, half: 13, innerHalf: ARCH.half + 0.3 };
 
 // Where the glows of his hall can't be told apart any more through the door.
-const FAINT_NEAR = 52.4;
+const FAINT_NEAR = SLIT.near + SHIFT.z + 0.4;
 
 // The hall as the game would tell it before a fight: nobody here, no stone read.
 const CALM_VIEW = {
@@ -37,32 +39,40 @@ function rest() {
   });
 }
 
-// Whether anything can be seen through one of the passages from this place: the
-// line from the eye must fit through both of its ends.
-function seesThrough(eye, [first, second]) {
-  if ((eye.x - first) * (eye.x - second) <= 0) {
+// Whether anything can be seen through one of the caves from this place: the line
+// from the eye must fit through both of its ends, each { x, half }.
+function seesThrough(eye, first, second) {
+  if ((eye.x - first.x) * (eye.x - second.x) <= 0) {
     return true;
   }
   let [near, far] = [first, second];
-  if (Math.abs(eye.x - second) < Math.abs(eye.x - first)) {
+  if (Math.abs(eye.x - second.x) < Math.abs(eye.x - first.x)) {
     [near, far] = [second, first];
   }
   // How much wider the view through the near end has got at the far one.
-  let gap = near - eye.x;
+  let gap = near.x - eye.x;
   if (Math.abs(gap) < 0.5) {
     gap = Math.sign(gap) * 0.5;
   }
-  const share = (far - eye.x) / gap;
-  const low = eye.z + (MOUTH.z - MOUTH.half - eye.z) * share;
-  const high = eye.z + (MOUTH.z + MOUTH.half - eye.z) * share;
-  return high > MOUTH.z - MOUTH.half && low < MOUTH.z + MOUTH.half;
+  const share = (far.x - eye.x) / gap;
+  const low = eye.z + (MOUTH.z - near.half - eye.z) * share;
+  const high = eye.z + (MOUTH.z + near.half - eye.z) * share;
+  return high > MOUTH.z - far.half && low < MOUTH.z + far.half;
+}
+// The two ends of the cave to a sword room, for seesThrough().
+function endsOf(name) {
+  return [{ x: MOUTHS[name][0], half: MOUTH.half }, { x: MOUTHS[name][1], half: MOUTH.innerHalf }];
 }
 
-// Which of the halls can be seen from the eye: { chamber, green, yellow, blue, outside }.
+// Which of the halls can be seen from the eye: { chamber, green, yellow, blue, outside,
+// yellowCave, blueCave }.
 function seenFrom(zone, eye, isOpen, seen) {
   for (const name of ["chamber", "green", "yellow", "blue", "outside"]) {
     seen[name] = isOpen || zone === name;
   }
+  // The caves lie under rock, and nobody sees them from outside.
+  seen.yellowCave = false;
+  seen.blueCave = false;
   if (isOpen) {
     return seen;
   }
@@ -70,14 +80,18 @@ function seenFrom(zone, eye, isOpen, seen) {
     seen.green = eye.y < 40;
   } else if (zone === "green") {
     seen.chamber = true;
-    seen.yellow = seesThrough(eye, MOUTHS.yellow);
-    seen.blue = seesThrough(eye, MOUTHS.blue);
+    seen.yellow = seesThrough(eye, ...endsOf("yellow"));
+    seen.blue = seesThrough(eye, ...endsOf("blue"));
   } else if (zone === "yellow" || zone === "blue") {
-    seen.green = seesThrough(eye, [MOUTHS[zone][1], MOUTHS[zone][0]]);
+    seen.green = seesThrough(eye, ...endsOf(zone));
     // Right across the green hall lies the other one.
     const other = { yellow: "blue", blue: "yellow" }[zone];
-    seen[other] = seesThrough(eye, [MOUTHS[zone][0], MOUTHS[other][1]]);
+    seen[other] = seesThrough(eye, endsOf(zone)[1], endsOf(other)[1]);
   }
+  // Each cave shows from the green hall and from its own room.
+  const isBefore = zone !== "chamber" && seen.green;
+  seen.yellowCave = isBefore || seen.yellow;
+  seen.blueCave = isBefore || seen.blue;
   return seen;
 }
 
@@ -103,7 +117,8 @@ async function buildSurroundings({ THREE, scene, renderer, quality, tools }) {
   // outside, and through the film of the door.
   const faint = [];
   let isFaintOut = false;
-  addBackHalf(kit, quality, chamber);
+  openDoor(chamber);
+  const small = addBackHalf(kit, quality, chamber);
   addPaleLight(kit, chamber);
   const darkShare = lightChamber(kit, scene, chamber, DARKS.chamber);
   chamber.traverse((thing) => {
@@ -115,9 +130,11 @@ async function buildSurroundings({ THREE, scene, renderer, quality, tools }) {
   const green = await createGreenHall({ kit, quality, renderer, rest });
   const yellow = await createSwordRoom("yellow", { kit, quality, renderer, rest });
   const blue = await createSwordRoom("blue", { kit, quality, renderer, rest });
+  const yellowCave = await createCave("yellow", { kit, quality, rest });
+  const blueCave = await createCave("blue", { kit, quality, rest });
   const outside = await createOutside({ kit, quality, rest });
-  const halls = { chamber: { group: chamber }, green, yellow, blue, outside };
-  for (const { group } of [green, yellow, blue, outside]) {
+  const halls = { chamber: { group: chamber }, green, yellow, blue, outside, yellowCave, blueCave };
+  for (const { group } of [green, yellow, blue, outside, yellowCave, blueCave]) {
     scene.add(group);
   }
   scene.add(outside.sky);
@@ -131,7 +148,7 @@ async function buildSurroundings({ THREE, scene, renderer, quality, tools }) {
     update({ eye, view, seconds, delta }) {
       const zone = zoneAt(eye.x, eye.y, eye.z);
       const openness = smooth(0, OPEN_FAR, outsideBy(eye.x, eye.y, eye.z));
-      if (zone === "green" && eye.z < SLIT.near) {
+      if (zone === "green" && eye.z < SLIT.near + SHIFT.z) {
         wanted.setRGB(...DARKS.chamber);
       } else {
         wanted.setRGB(...DARKS[zone]);
@@ -148,6 +165,16 @@ async function buildSurroundings({ THREE, scene, renderer, quality, tools }) {
         one.stone.setMist(view.airShare * (1 - 0.72 * openness), openness);
         one.update(seconds);
       }
+      for (const one of [yellowCave, blueCave]) {
+        one.stone.setMist(view.airShare * (1 - 0.72 * openness), openness);
+      }
+      // Whoever stands in a cave or a sword room sees the hall in bright mist, and the other way round.
+      const aside = eye.x - GREEN.x;
+      green.stone.setFar(smooth(23, 34, Math.abs(aside)) * (1 - openness));
+      yellow.stone.setFar((1 - smooth(20, 40, aside)) * (1 - openness));
+      blue.stone.setFar((1 - smooth(20, 40, -aside)) * (1 - openness));
+      yellowCave.stone.setFar(smooth(46, 64, aside) * (1 - openness));
+      blueCave.stone.setFar(smooth(46, 60, -aside) * (1 - openness));
       outside.stone.setMist(view.airShare, 0);
       lid.visible = openness === 0;
       darkShare.value = 1 - openness;
@@ -158,16 +185,21 @@ async function buildSurroundings({ THREE, scene, renderer, quality, tools }) {
           thing.layers.mask = [1, 0][Number(isFaintOut)];
         }
       }
+      for (const thing of small) {
+        thing.visible = quality === "high" || openness === 0;
+      }
       seenFrom(zone, eye, openness > 0 || zone === "outside", seen);
       for (const [name, hall] of Object.entries(halls)) {
         hall.group.visible = seen[name];
       }
-      blue.shaft.visible = quality !== "low" || openness === 0;
+      for (const one of [yellow, blue]) {
+        one.shaft.visible = quality !== "low" || openness === 0;
+      }
     },
     dispose() {
       lid.geometry.dispose();
       lid.material.dispose();
-      for (const one of [green, yellow, blue, outside]) {
+      for (const one of [green, yellow, blue, outside, yellowCave, blueCave]) {
         one.dispose();
       }
     },

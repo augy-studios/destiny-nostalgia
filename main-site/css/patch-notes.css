@@ -45,6 +45,8 @@
 .patch-changes { margin: 8px 0 0; padding-left: 1.15em; line-height: 1.55; overflow-wrap: anywhere; }
 .patch-changes li + li { margin-top: 5px; }
 .patch-changes li::marker { color: var(--muted); }
+/* The names in a change, in the brand colour that reads as text on both themes. */
+.patch-changes strong { color: var(--brand-ink); }
 
 .patch-older { display: block; min-height: 44px; margin: 16px auto 0; }
 .patch-older[hidden] { display: none; }

@@ -63,7 +63,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v189";
+const VERSION = "destinycorridors-v190";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -1116,12 +1116,17 @@ const PRECACHE = [
   "/js/explore/rooms/upended.js",
   "/js/explore/rooms/warpriest-back.js",
   "/js/explore/rooms/warpriest-builder.js",
+  "/js/explore/rooms/warpriest-cave.js",
   "/js/explore/rooms/warpriest-chamber.js",
+  "/js/explore/rooms/warpriest-door.js",
   "/js/explore/rooms/warpriest-green.js",
+  "/js/explore/rooms/warpriest-lattice.js",
   "/js/explore/rooms/warpriest-outside.js",
   "/js/explore/rooms/warpriest-plan.js",
   "/js/explore/rooms/warpriest-stone.js",
   "/js/explore/rooms/warpriest-swords.js",
+  "/js/explore/rooms/warpriest-wear.js",
+  "/js/explore/rooms/warpriest-yellow.js",
   "/js/explore/rooms/warpriest.js",
 
   "/fonts/inter-latin.woff2",

@@ -185,7 +185,7 @@ export const FINISH_LOOKS = {
   // Dark stone in teal, green, yellow and blue mist, with one orange lamp.
   basilica: {
     glowStrength: 0.9, glowFrom: 0.82, lamps: [{ at: [4.5, 38, -31.5], reach: 60 }], lampStrength: 0.12, lampColour: "#ffd9a8",
-    shadowTint: [0.002, 0.006, 0.006], saturation: 0.86, contrast: 1.04, vignette: 0.42, darkTone: [0.98, 1, 1.01], lightTone: [1.02, 1.01, 0.96], depth: 0.1,
+    shadowTint: [0.001, 0.005, 0.005], saturation: 0.95, contrast: 1.12, vignette: 0.5, darkTone: [0.97, 1, 1.01], lightTone: [1.02, 1.01, 0.96], depth: 0.1,
   },
   // Pale stone in the dark, a red shaft of light and fire far below.
   dominion: {

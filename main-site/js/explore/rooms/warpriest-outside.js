@@ -3,7 +3,7 @@
 // ribs of the Dreadnaught stand open to the stars and Saturn's ring shines
 // between them. The halls stand among them on a crag, inside shells of rock.
 import { createBuilder } from "./warpriest-builder.js";
-import { CHAMBER, CRAG, FLOOR, GREEN, PASSAGE, ROOM, SLIT, SWORD_ROOMS, WAY_IN, cragAt, cragAway, cragUnderside } from "./warpriest-plan.js";
+import { CAVE, CHAMBER, CRAG, FLOOR, GREEN, ROOM, SHIFT, SLIT, SWORD_ROOMS, cragAt, cragAway, cragUnderside } from "./warpriest-plan.js";
 import { createStone } from "./warpriest-stone.js";
 
 const ROCK = 0x6f7a76;
@@ -13,19 +13,20 @@ const SUNWARD = [0.52, 0.5, 0.69];
 const LOOK = {
   great: { at: SUNWARD.map((share) => { return share * 1400; }), light: [1, 0.96, 0.82] },
   lamps: [
-    { at: [1.5, 6, 134], light: [1.1, 1.3, 1], reach: 34 },
+    { at: [1.5, 6, 104], light: [1.1, 1.3, 1], reach: 34 },
     { at: [0, 30, -75], light: [0.5, 0.36, 0.2], reach: 70 },
     { at: [-90, 6, 60], light: [0.12, 0.42, 0.28], reach: 60 },
     { at: [95, 6, 70], light: [0.08, 0.32, 0.42], reach: 60 },
   ],
   walls: [0, 0, 9000, 9000],
   isDry: true,
+  wear: [0, 0.35],
   above: [0.16, 0.175, 0.18],
   below: [0.07, 0.088, 0.09],
   mist: [0.006, 0.013, 0.014],
   mistHigh: [0.005, 0.009, 0.011],
   density: 0.0026,
-  glow: { at: [1.5, 5, 132], light: [0.1, 0.13, 0.09], wide: 6 },
+  glow: { at: [1.5, 5, 102], light: [0.03, 0.04, 0.03], wide: 6 },
 };
 
 // The sky: black with stars, Saturn low down and its rings, cut through by the
@@ -102,7 +103,7 @@ const SKY_FRAGMENT = `
 function addShellRow(builder, from, to, [lowest, highest], outward, base = FLOOR - 9) {
   const { slab, random, amount } = builder;
   const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  const count = Math.max(2, Math.round(long / amount(4, 5.4, 9)));
+  const count = Math.max(2, Math.round(long / amount(4, 6.4, 10.5)));
   const turn = Math.atan2(outward[0], outward[1]);
   for (let index = 0; index < count; index += 1) {
     const share = (index + 0.5) / count;
@@ -124,7 +125,7 @@ function addShells(builder) {
   }
   const low = FLOOR - 9;
   // The game's walls go on a little past the corners.
-  const front = near + 5.8;
+  const front = near + 2.6;
   const back = far - 9;
   const long = front - back;
   clad(long, low, tall + 0.4, [half + 1.8, (front + back) / 2], Math.PI / 2);
@@ -141,37 +142,50 @@ function addShells(builder) {
   // Behind the wall with the slit, as far as the green hall doesn't hide it.
   addShellRow(builder, [-half - 1, front], [GREEN.x - GREEN.half - 1, front], [tall - 24, tall + 2], [0, 1]);
   addShellRow(builder, [GREEN.x + GREEN.half + 1, front], [half + 1, front], [tall - 24, tall + 2], [0, 1]);
-  addShellRow(builder, [GREEN.x - GREEN.half - 1, front], [GREEN.x + GREEN.half + 1, front], [tall - 20, tall + 2], [0, 1], GREEN.tall - 4);
+  addShellRow(builder, [GREEN.x - GREEN.half - 1, front], [GREEN.x + GREEN.half + 1, front], [tall - 20, tall + 2], [0, 1], GREEN.tall + SHIFT.y - 4);
+  // The green hall and what belongs to it, with its own places moved out.
+  const top = GREEN.tall + SHIFT.y;
+  const [greenFar, greenNear, caveZ] = [GREEN.far + SHIFT.z, GREEN.near + SHIFT.z, CAVE.z + SHIFT.z];
   for (const side of [-1, 1]) {
     const x = GREEN.x + side * (GREEN.half + 1.4);
-    addShellRow(builder, [x, GREEN.far - 8], [x, 60], [8, 24], [side, 0]);
-    addShellRow(builder, [x, 96], [x, GREEN.near], [8, 24], [side, 0]);
-    addShellRow(builder, [GREEN.x + side * (WAY_IN.half + 1), WAY_IN.near - 2], [GREEN.x + side * (GREEN.half + 1), GREEN.near + 1.6], [8, 17], [side * 0.45, 0.9]);
-    addShellRow(builder, [GREEN.x + side * (WAY_IN.half + 3), GREEN.near + 1.8], [GREEN.x + side * (GREEN.half + 1), GREEN.near + 1.8], [26, 35], [0, 1]);
+    addShellRow(builder, [x, greenFar - 3], [x, caveZ - ROOM.half - 2], [11, 27], [side, 0]);
+    addShellRow(builder, [x, caveZ + ROOM.half + 1], [x, greenNear], [11, 27], [side, 0]);
     // The roof of the green hall: ribs over its leaning sides.
     const ribs = amount(9, 7, 4);
     for (let rib = 0; rib < ribs; rib += 1) {
-      const z = GREEN.far + 1 + (rib / (ribs - 1)) * (GREEN.near - GREEN.far - 2);
-      carvedBar([[x + side * 2, FLOOR - 4, z], [x + side * 1.6, 7, z], [GREEN.x + side * 9.4, 32.6, z], [GREEN.x + side * 6.6, 37, z]], [0, 0, side], { wide: 0.9, deep: [1.2, 1.4, 1, 0.4], colour: HULL, trimColour: 0x9aa096 });
+      const z = greenFar + 1 + (rib / (ribs - 1)) * (greenNear - greenFar - 2);
+      let foot = FLOOR - 4;
+      if (Math.abs(z - caveZ) < 14) {
+        // These stand on the rock over the cave.
+        foot = 9;
+      }
+      carvedBar([[x + side * 2, foot, z], [x + side * 1.6, 11, z], [GREEN.x + side * 9.4, top + 2.6, z], [GREEN.x + side * 6.6, top + 7, z]], [0, 0, side], { wide: 0.9, deep: [1.2, 1.4, 1, 0.4], colour: HULL, trimColour: 0x9aa096 });
+    }
+    // Rock over the cave, between the green hall and the sword room.
+    const long = CAVE.end - GREEN.half;
+    batch("rock").box(long + 2, 3, 21, { at: [GREEN.x + side * (GREEN.half + long / 2 + 0.6), FLOOR + SHIFT.y + CAVE.tall + 3.4, caveZ], turn: [0, 0, side * -0.05], colour: 0x5c6864 });
+    for (const end of [-1, 1]) {
+      const z = caveZ + end * 10.4;
+      addShellRow(builder, [GREEN.x + side * (GREEN.half + 1), z], [GREEN.x + side * CAVE.end, z], [8, 14], [0, end]);
     }
   }
+  addShellRow(builder, [GREEN.x - GREEN.half - 1, greenNear + 1.4], [GREEN.x + GREEN.half + 1, greenNear + 1.4], [27, 39], [0, 1]);
+  addShellRow(builder, [GREEN.x - GREEN.half + 2, greenNear + 5], [GREEN.x + GREEN.half - 2, greenNear + 5], [7, 18], [0, 1]);
   for (const room of Object.values(SWORD_ROOMS)) {
     const side = Math.sign(room.x);
     const outer = room.x + side * (1.4 - ROOM.far);
-    const inner = room.x - side * (ROOM.near + 1);
-    addShellRow(builder, [outer, room.z - ROOM.half - 1], [outer, room.z + ROOM.half + 1], [26, 40], [side, 0]);
+    const inner = room.x - side * (room.near + 1);
+    addShellRow(builder, [outer, caveZ - ROOM.half - 1], [outer, caveZ + ROOM.half + 1], [29, 43], [side, 0]);
     for (const end of [-1, 1]) {
-      const z = room.z + end * (ROOM.half + 1.2);
-      addShellRow(builder, [inner, z], [outer, z], [24, 38], [0, end]);
-      addShellRow(builder, [GREEN.x + side * (GREEN.half + 2), room.z + end * (PASSAGE.half + 1.4)], [inner, room.z + end * (PASSAGE.half + 1.4)], [5, 10], [0, end]);
-      addShellRow(builder, [inner, room.z + end * (PASSAGE.half + 3)], [inner, room.z + end * (ROOM.half + 1)], [22, 36], [-side, 0]);
+      const z = caveZ + end * (ROOM.half + 1.2);
+      addShellRow(builder, [inner, z], [outer, z], [27, 41], [0, end]);
+      addShellRow(builder, [inner, caveZ + end * 11], [inner, caveZ + end * (ROOM.half + 1)], [25, 39], [-side, 0]);
     }
-    batch("rock").box(PASSAGE.length + 1, 2.4, PASSAGE.half * 2 + 4, { at: [(inner + GREEN.x + side * GREEN.half) / 2, FLOOR + PASSAGE.tall + 2, room.z], turn: [0, 0, 0.03], colour: 0x5c6864 });
+    // The wall over the cave's end.
+    addShellRow(builder, [inner, caveZ - 11], [inner, caveZ + 11], [28, 38], [-side, 0], FLOOR + SHIFT.y + 9);
   }
-  // Rock over the slit and over the way in.
-  batch("rock").box(SLIT.half * 2 + 20, 3, 11, { at: [SLIT.x, GREEN.tall + 2, 46], turn: [0.05, 0, 0], colour: 0x5c6864 });
-  batch("rock").box(WAY_IN.half * 2 + 5, 2.6, WAY_IN.near - GREEN.near + 2, { at: [GREEN.x, FLOOR + WAY_IN.tall + 2, (WAY_IN.near + GREEN.near) / 2 + 1], turn: [0.04, 0, 0], colour: 0x5c6864 });
-  addShellRow(builder, [GREEN.x - 5, WAY_IN.near + 0.6], [GREEN.x + 5, WAY_IN.near + 0.6], [12, 22], [0, 1]);
+  // Rock over the slit.
+  batch("rock").box(SLIT.half * 2 + 20, 3, 5, { at: [SLIT.x, top + 2, (near + greenFar) / 2 + 0.6], turn: [0.05, 0, 0], colour: 0x5c6864 });
 }
 
 // The great ribs of the ship, from deep under the crag to high over it, with the
@@ -216,21 +230,21 @@ function addCrag(builder) {
   function isIn(x, z) {
     return cragAway(x, z) < CRAG.rim;
   }
-  ground("rock", [CRAG.x - reach, CRAG.x + reach, CRAG.z - reach, CRAG.z + reach], amount(5, 6.6, 11), cragAt, 0x4f5a57, { isIn });
+  ground("rock", [CRAG.x - reach, CRAG.x + reach, CRAG.z - reach, CRAG.z + reach], amount(5, 8.4, 11.6), cragAt, 0x4f5a57, { isIn });
   // Its underside is the same net, so that the two close at the rim.
-  ground("rock", [CRAG.x - reach, CRAG.x + reach, CRAG.z - reach, CRAG.z + reach], amount(5, 6.6, 11), cragUnderside, 0x4f5a57, { isIn, isTurned: true });
-  const count = amount(120, 80, 34);
+  ground("rock", [CRAG.x - reach, CRAG.x + reach, CRAG.z - reach, CRAG.z + reach], amount(5, 8.4, 11.6), cragUnderside, 0x4f5a57, { isIn, isTurned: true });
+  const count = amount(120, 64, 28);
   for (let index = 0; index < count; index += 1) {
     const angle = random() * 6.28;
-    const out = 84 + random() * 52;
+    const out = 94 + random() * 50;
     const x = CRAG.x + Math.cos(angle) * out;
     const z = CRAG.z + Math.sin(angle) * out;
     const height = 4 + random() ** 3 * 26;
     splinter([x, cragAt(x, z) - 2.5, z], height, 2 + height * 0.16, [ROCK, 0x5c6864][index % 2], "rock");
   }
-  scatter("crystal", amount(500, 200, 0), (next) => {
+  scatter("crystal", amount(500, 80, 0), (next) => {
     const angle = next() * 6.28;
-    const out = 74 + next() * 40;
+    const out = 98 + next() * 34;
     return [CRAG.x + Math.cos(angle) * out, CRAG.z + Math.sin(angle) * out];
   }, cragAt, [0x7f8782, 0x5c6864]);
 }
