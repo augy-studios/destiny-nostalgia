@@ -155,10 +155,28 @@ export async function testSnowRepeats() {
 
 // The storm goes into the glass of the lab's dome by the words of its shader.
 export async function testGlassWords() {
-  const storm = await readFile(new URL("../../main-site/js/explore/rooms/crypt-security-storm.js", import.meta.url), "utf8");
-  const [, words] = storm.match(/GLASS_FROM = "([^"]+)"/);
+  const { dressGlass, FLAKE_LAYERS } = await import("../../main-site/js/explore/rooms/crypt-security-glass.js");
   const { SURFACE_FRAGMENT } = await import("../../main-site/js/play/crypt-security-scene-light.js");
-  assert.equal(SURFACE_FRAGMENT.split(words).length, 2, "once");
+  function meshOf(map) {
+    return { userData: { map }, material: { uniforms: {}, fragmentShader: SURFACE_FRAGMENT } };
+  }
+  const children = ["mountains", "pane", "metal"].map(meshOf);
+  const uniforms = dressGlass([{ children }], { strands: "strands", drifts: "drifts" });
+  for (const { material } of children.slice(0, 2)) {
+    assert.notEqual(material.fragmentShader, SURFACE_FRAGMENT);
+    assert.equal(material.uniforms.uSnowThick, uniforms.uSnowThick, "one number for all panes");
+  }
+  assert.equal(children[2].material.fragmentShader, SURFACE_FRAGMENT, "nothing else changes");
+  // The flakes start again without a jump: whole cells, and billows as well.
+  for (const { cell, pace } of FLAKE_LAYERS) {
+    const cells = (DRIFT_REPEAT * pace) / cell[0];
+    assert.ok(Math.abs(cells - Math.round(cells)) < 0.0001, `${cells} cells of flakes`);
+  }
+  const billows = [...children[0].material.fragmentShader.matchAll(/uGlassDrift \* ([\d.]+)\) \/ ([\d.]+)\)\)\.a/g)];
+  assert.equal(billows.length, 3);
+  for (const [, pace, metres] of billows) {
+    assert.ok(Number.isInteger((DRIFT_REPEAT * Number(pace)) / Number(metres)), `${metres} metres`);
+  }
 }
 
 // The wind grows with the storm, and walls make it softer and duller.

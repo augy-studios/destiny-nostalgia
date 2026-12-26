@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v182";
+const VERSION = "destinycorridors-v183";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -610,6 +610,7 @@ const PRECACHE = [
   "/js/explore/colours.js",
   "/js/explore/company.js",
   "/js/explore/controls.js",
+  "/js/explore/door-sounds.js",
   "/js/explore/explore-wire.js",
   "/js/explore/fall-sounds.js",
   "/js/explore/finish-looks.js",
@@ -885,6 +886,7 @@ const PRECACHE = [
   "/js/explore/rooms/crypt-security-below.js",
   "/js/explore/rooms/crypt-security-building.js",
   "/js/explore/rooms/crypt-security-court.js",
+  "/js/explore/rooms/crypt-security-glass.js",
   "/js/explore/rooms/crypt-security-grain.js",
   "/js/explore/rooms/crypt-security-land.js",
   "/js/explore/rooms/crypt-security-middle.js",
@@ -893,8 +895,10 @@ const PRECACHE = [
   "/js/explore/rooms/crypt-security-shades.js",
   "/js/explore/rooms/crypt-security-shaper.js",
   "/js/explore/rooms/crypt-security-stairs-doors.js",
+  "/js/explore/rooms/crypt-security-stairs-lamps.js",
   "/js/explore/rooms/crypt-security-stairs-passage.js",
   "/js/explore/rooms/crypt-security-stairs-plan.js",
+  "/js/explore/rooms/crypt-security-stairs-snow.js",
   "/js/explore/rooms/crypt-security-stairs-tunnel.js",
   "/js/explore/rooms/crypt-security-stairs.js",
   "/js/explore/rooms/crypt-security-storm.js",

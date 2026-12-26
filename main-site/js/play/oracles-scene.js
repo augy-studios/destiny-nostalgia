@@ -77,9 +77,11 @@ const FAIL_MILLISECONDS = 700;
 const CLEAR_MILLISECONDS = 800;
 // How high above its floor marker an oracle floats, and how high a press is
 // matched to it: just under the middle of the light, so a press on the light or
-// on the lines under it both count.
+// on the lines under it both count. PICK_TOP_HEIGHT is the upper part of the light, which
+// counts just as well.
 const ORACLE_HEIGHT = 1.15;
 const PICK_HEIGHT = 1.0;
+const PICK_TOP_HEIGHT = 1.7;
 // How long a lost WebGL context may take to come back before the still view takes over.
 const CONTEXT_RESTORE_MILLISECONDS = 3000;
 
@@ -651,7 +653,32 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(container);
 
+  // Where a point over an oracle's place stands on the canvas, in pixels.
+  function screenPointOver(oracle, height, rect) {
+    workVector.set(oracle.group.position.x, height, oracle.group.position.z);
+    workVector.project(camera);
+    return {
+      x: (workVector.x * 0.5 + 0.5) * rect.width,
+      y: (-workVector.y * 0.5 + 0.5) * rect.height,
+    };
+  }
+
+  // How far a press is, in pixels, from the middle line of an oracle's light. The light
+  // is a tall column, so its upper part counts as much as its middle.
+  function distanceToLight(oracle, pointerX, pointerY, rect) {
+    const low = screenPointOver(oracle, PICK_HEIGHT, rect);
+    const top = screenPointOver(oracle, PICK_TOP_HEIGHT, rect);
+    const lineX = top.x - low.x;
+    const lineY = top.y - low.y;
+    const lengthSquared = Math.max(0.0001, lineX * lineX + lineY * lineY);
+    let along = ((pointerX - low.x) * lineX + (pointerY - low.y) * lineY) / lengthSquared;
+    along = Math.min(1, Math.max(0, along));
+    return Math.hypot(low.x + lineX * along - pointerX, low.y + lineY * along - pointerY);
+  }
+
   // Finds the oracle nearest to a press, if one is close enough, and tells the game.
+  // "Close enough" grows with the view, as the lights do, so the same part of a light
+  // can be pressed in a small view and in a big one.
   function onPointerDown(event) {
     const rect = canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) {
@@ -664,17 +691,10 @@ function createWebGlView(THREE, container, startReduced, pickHandler, requestSti
     if (reach < 30) {
       reach = 30;
     }
-    if (reach > 64) {
-      reach = 64;
-    }
     let nearestIndex = -1;
     let nearestDistance = reach;
     for (const oracle of oracles) {
-      workVector.set(oracle.group.position.x, PICK_HEIGHT, oracle.group.position.z);
-      workVector.project(camera);
-      const screenX = (workVector.x * 0.5 + 0.5) * rect.width;
-      const screenY = (-workVector.y * 0.5 + 0.5) * rect.height;
-      const distance = Math.hypot(screenX - pointerX, screenY - pointerY);
+      const distance = distanceToLight(oracle, pointerX, pointerY, rect);
       if (distance < nearestDistance) {
         nearestDistance = distance;
         nearestIndex = oracle.index;

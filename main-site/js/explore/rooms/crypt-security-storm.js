@@ -3,10 +3,12 @@
 // everything a way off, and snow that the wind tears along. When it storms comes
 // from ../room-weather.js. Here its numbers go to the shaders of
 // crypt-security-shades.js, which draw the thick air and the snow that streams
-// over the ground and the roof. The flakes and the storm seen through the
-// glass of the lab's dome are made here. No snow gets into the building.
+// over the ground and the roof. The flakes are made here, and the storm seen
+// through the glass of the lab's dome in crypt-security-glass.js. No snow gets into
+// the building.
 import { DRIFT_REPEAT, createStormDrive } from "../room-weather.js";
 import { BASEMENT_CEILING } from "../../play/crypt-security-scene-plan.js";
+import { dressGlass } from "./crypt-security-glass.js";
 import { PORCH, roofHeightAt, shellGapAt } from "./crypt-security-plan.js";
 import { makeRandom } from "./crypt-security-shaper.js";
 
@@ -33,42 +35,6 @@ const JUMP_METRES = 8;
 // How much of the wind is heard: between the building's walls, in the hall, on
 // the way down and in the basement, and down in the ice.
 const OPEN_AIR = { gallery: 0.5, hall: 0.3, basement: 0.12, ice: 0.05 };
-
-// What the glass of the dome shows in a storm: the mountains go, and snow is
-// driven past. It is put before the words that lay the hall's haze over it.
-const GLASS_FROM = "vec4 haze = hazeTo(vPlace);";
-const GLASS_START = `
-  uniform float uSnowThick;
-  uniform float uGlassBlow;
-  uniform vec2 uGlassDrift;
-  uniform sampler2D uStrands;
-  // One fixed number from 0 to 1 for each cell of a sheet.
-  float flakeChance(vec2 cell) {
-    vec3 mixed = fract(vec3(cell.xyx) * vec3(0.1031, 0.1030, 0.0973));
-    mixed += dot(mixed, mixed.yzx + 33.33);
-    return fract((mixed.x + mixed.y) * mixed.z);
-  }
-  // Snow driven past the glass: one streak to a cell of this size, in metres.
-  float drivenPast(vec2 pane, vec2 size) {
-    vec2 cell = pane / size;
-    cell.x += 41.0 * flakeChance(vec2(floor(cell.y), 7.0));
-    vec2 corner = floor(cell);
-    vec2 spot = fract(cell) - vec2(0.5, 0.3 + 0.4 * flakeChance(corner + 5.0));
-    float chance = flakeChance(corner);
-    return smoothstep(1.0, 0.2, length(spot * vec2(2.1, 5.0) / (0.4 + 0.6 * chance))) * step(0.45, chance);
-  }
-`;
-const GLASS_STORM = `
-    if (uSnowThick > 0.0) {
-      // The glass runs half round the hall: about 70 metres by 10.
-      vec2 pane = vUv * vec2(70.0, 10.0);
-      float slant = pane.y + pane.x * 0.12;
-      float veil = texture2D(uStrands, vec2(slant * 1.4, pane.x * 0.3 - uGlassDrift.x) / 24.0).a;
-      float streaks = drivenPast(vec2(pane.x - uGlassDrift.y, slant), vec2(1.7, 0.30)) + 0.6 * drivenPast(vec2(pane.x - uGlassDrift.y * 0.75, slant + 4.0), vec2(0.9, 0.17));
-      vec3 driven = vec3(0.50, 0.57, 0.80) * (0.45 + 0.75 * veil + 0.85 * streaks * smoothstep(0.2, 0.7, uGlassBlow));
-      colour = mix(colour, driven * vGlow, smoothstep(0.0, 0.8, uSnowThick) * 0.94);
-    }
-    `;
 
 // Falling snow: places from 0 to 1 in the box that goes along with the eye.
 // `turn` says how far a storm has to build before a flake shows.
@@ -114,25 +80,6 @@ function makeGusts(THREE, material, wides) {
   return gusts;
 }
 
-// Lets the glass of the dome show the storm. `upstairs` is the lab's groups.
-// Returns the numbers it is drawn with.
-function dressGlass(THREE, upstairs, strands) {
-  const uniforms = { uSnowThick: { value: 0 }, uGlassBlow: { value: 0 }, uGlassDrift: { value: new THREE.Vector2() }, uStrands: { value: strands } };
-  for (const group of upstairs) {
-    for (const { userData, material } of group.children) {
-      if (userData.map === "mountains" && material.uniforms.uSnowThick === undefined) {
-        if (!material.fragmentShader.includes(GLASS_FROM)) {
-          throw new Error("the glass of the dome has other words now: see GLASS_FROM in rooms/crypt-security-storm.js");
-        }
-        material.fragmentShader = GLASS_START + material.fragmentShader.replace(GLASS_FROM, GLASS_STORM + GLASS_FROM);
-        Object.assign(material.uniforms, uniforms);
-        material.needsUpdate = true;
-      }
-    }
-  }
-  return uniforms;
-}
-
 // Makes the snow. `shades` is createShades() of crypt-security-shades.js, `grain`
 // its textures. isInLab(x, y, z) says what the lab is. Returns
 //   things     the falling and the driven snow, to be put into the scene
@@ -146,7 +93,7 @@ export function createSnow({ THREE, shades, grain, upstairs, quality, isInLab, i
   const flakes = makeFlakes(THREE, shades.flakes, FLAKES[quality], STORM_FLAKES[quality]);
   const gusts = makeGusts(THREE, shades.gusts, GUST_RINGS[quality]);
   uniforms.uVeilShare.value = VEIL_SHARES[quality];
-  const glass = dressGlass(THREE, upstairs, grain.strands);
+  const glass = dressGlass(upstairs, grain);
   const storm = createStormDrive();
   const flakeDrift = uniforms.uFlakeDrift.value;
   let isStill = isMotionReduced;
@@ -193,7 +140,7 @@ export function createSnow({ THREE, shades, grain, upstairs, quality, isInLab, i
       glass.uSnowThick.value = thickness;
       glass.uGlassBlow.value = drive.blow;
       // Along the glass the snow always goes the way the wind blows across.
-      glass.uGlassDrift.value.set(drive.driftX * 0.5, drive.driftX);
+      glass.uGlassDrift.value = drive.driftX;
     },
     getThickness() {
       return thickness;

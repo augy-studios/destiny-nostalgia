@@ -1355,13 +1355,23 @@ function createWebGlControls(THREE, wrapper, options, config, motion, swapToStil
     }
   }
 
+  // How much further than its radius a press may be from a clickable point. The radii are
+  // meant for a view of the height .vy-scene has in verity.css (55% of the window, 520 at
+  // most). Beside the panel on a computer the view is taller and everything in it is
+  // bigger (wide-games.css), so the radii grow by as much. They never shrink.
+  function pickScale() {
+    const usualHeight = Math.min(window.innerHeight * 0.55, 520);
+    return Math.max(1, state.height / Math.max(1, usualHeight));
+  }
+
   // The nearest clickable point to a pointer press, inside its own radius.
   function pickAt(pointerX, pointerY) {
     let best = null;
     let bestDistance = Infinity;
+    const scale = pickScale();
     for (const pick of state.pickPositions) {
       const distance = Math.hypot(pick.x - pointerX, pick.y - pointerY);
-      if (distance <= pick.radius && distance < bestDistance) {
+      if (distance <= pick.radius * scale && distance < bestDistance) {
         best = pick;
         bestDistance = distance;
       }

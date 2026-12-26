@@ -129,3 +129,47 @@
   .vy-label strong { font-size: 0.74rem; }
   .vy-label-name { padding: 1px 6px; }
 }
+
+/* On a computer the panel stands beside the view (see wide-games.css). Its groups are a
+   little tighter there, and the names in the bigger view are bigger too. */
+@media (min-width: 1100px) and (min-height: 501px) {
+  .play-live .vy-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; min-height: 58px; padding: 6px 12px; }
+  .play-live .vy-bar-timer { text-align: right; line-height: 1.15; }
+  .play-live .vy-panel, .play-live .vy-lower { gap: 10px; grid-template-columns: minmax(0, 1fr); }
+  .play-live .vy-group, .play-live .vy-card { gap: 6px; padding: 10px; min-width: 0; }
+  .play-live .vy-group .vy-row { gap: 6px; }
+  .play-live .vy-btn { justify-content: flex-start; min-height: clamp(44px, 5vh, 56px); }
+  .play-live .vy-label { font-size: clamp(0.78rem, 1.7vh, 1.1rem); }
+  .play-live .vy-label strong { font-size: 1.1em; }
+}
+/* Where the panel is narrow, the sound button is only its picture and ON or OFF. */
+@media (min-width: 1100px) and (max-width: 1599px) and (min-height: 501px) {
+  .play-live .vy-bar .sound-toggle-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .play-live .vy-bar .sound-toggle { position: relative; }
+  /* The round stands over the role, which leaves the timer enough width. */
+  .play-live .vy-bar-info { flex-direction: column; flex-wrap: nowrap; gap: 2px; white-space: nowrap; }
+  .play-live .vy-timer-label { font-size: 0.76rem; }
+}
+/* In a narrow view the Ghosts stand close together, so a chip there has its picture over
+   the name. That keeps it narrow enough to stay clear of the one beside it. */
+@media (min-width: 1100px) and (min-height: 501px) {
+  .play-live .vy-labels { container-type: size; }
+  @container (max-width: 760px) {
+    .play-live .vy-label-chip { padding: 3px 5px; border-radius: 10px; }
+    .play-live .vy-label-chip .vy-chip { flex-direction: column; gap: 1px; }
+    .play-live .vy-label-chip .vy-chip b { max-width: 7cqw; overflow: hidden; text-overflow: ellipsis; font-size: 0.74rem; }
+  }
+}
+/* Wide enough for two groups side by side. Each keeps its own place, so no button moves
+   to the other side in the middle of a round. */
+@media (min-width: 1250px) and (min-height: 501px) {
+  .play-live .vy-panel:has(> :nth-child(2)), .play-live .vy-lower { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The knights (or the Ghosts lying about) are the tall group: they stand beside the two
+     groups before and after them, both outside, in a room and at the pedestals. */
+  .play-live .vy-panel:has([data-act="dis"]) > :nth-child(3),
+  .play-live .vy-panel:has([data-act="take"], .vy-sees) > :nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
+  .play-live .vy-panel:has(.vy-sees) > :nth-child(4) { grid-column: 1 / -1; }
+  .play-live .vy-panel .vy-group .vy-btn { flex: 1 1 100%; }
+  .play-live .vy-panel .vy-group .vy-btn[data-act="dep"] { flex-basis: 40%; padding-inline: 6px; justify-content: center; }
+  .play-live .vy-panel .vy-group > .vy-btn { flex: none; }
+}

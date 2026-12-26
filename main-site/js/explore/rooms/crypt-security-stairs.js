@@ -1,12 +1,15 @@
 // Explore, Restricted: the way down to the basement. This file builds it (the
-// shapes are in crypt-security-stairs-passage.js, -tunnel.js and -doors.js),
-// slides the four doors apart for whoever comes near, and tells which pieces a
-// picture needs.
+// shapes are in crypt-security-stairs-passage.js, -lamps.js, -snow.js,
+// -tunnel.js and -doors.js), slides the four doors apart for whoever comes near, and tells which
+// pieces a picture needs.
 import { addDoorFrame, addLeaf, addStripLight, addStripCase } from "./crypt-security-stairs-doors.js";
-import { addPassage, addStairs, END_STRIP, STAIR_LAMPS, STAIR_STRIP } from "./crypt-security-stairs-passage.js";
+import { addPassage, addStairs, END_STRIP, STAIR_STRIP } from "./crypt-security-stairs-passage.js";
+import { stairLamps } from "./crypt-security-stairs-lamps.js";
 import { addTunnel, TUNNEL_STRIP } from "./crypt-security-stairs-tunnel.js";
-import { DOORS, isDoorWanted, MIDDLE_WALL, NORTH_WALL, ownAirAt, partAt, PASSAGE, slopeAt, TUNNEL } from "./crypt-security-stairs-plan.js";
-import { BASEMENT_CEILING, BASEMENT_FLOOR, DOOR_BLOCK } from "../../play/crypt-security-scene-plan.js";
+import { DOORS, isDoorWanted, MIDDLE_WALL, NORTH_WALL, ownAirAt, partAt, PASSAGE, TUNNEL } from "./crypt-security-stairs-plan.js";
+import { BASEMENT_CEILING, BASEMENT_FLOOR, DOOR_BLOCK, groundAt } from "../../play/crypt-security-scene-plan.js";
+import { SHEET } from "../../play/crypt-security-scene-paint.js";
+import { addHallSnow, dressSnow } from "./crypt-security-stairs-snow.js";
 import { shadowBlock } from "../../play/crypt-security-scene-light.js";
 
 const QUARTER = Math.PI / 2;
@@ -47,9 +50,7 @@ function stairLight() {
     { at: [-6, 3, 19.4], colour: [0.72, 0.56, 0.66], reach: 4 },
     { at: [0, -2.7, 4.6], colour: [1.3, 1.05, 1.2], reach: 2.8 },
   ];
-  for (const z of STAIR_LAMPS) {
-    lamps.push({ at: [-1, slopeAt(z) + 1.7, z], colour: [0.62, 0.36, 0.32], reach: 1.9 });
-  }
+  lamps.push(...stairLamps());
   const shadows = [
     shadowBlock(-3.35, 16.9, 0.3, 2.9, 0, 4, 0), shadowBlock(3.35, 16.9, 0.3, 2.9, 0, 4, 0),
     shadowBlock(-3.35, 19.7, 0.1, 2.7, 0, 4, 0), shadowBlock(3.35, 19.7, 0.1, 2.7, 0, 4, 0),
@@ -60,13 +61,17 @@ function stairLight() {
     if (y > 0 && z > 16) {
       return [0.055 * up, 0.033 * up, 0.03 * up];
     }
-    return [0.045 * up, 0.028 * up, 0.026 * up];
+    // The stairs are narrow and their walls throw a lot of the light back.
+    if (Math.abs(x) < 1.4 && z > TUNNEL.south) {
+      return [0.1 * up, 0.064 * up, 0.058 * up];
+    }
+    return [0.055 * up, 0.034 * up, 0.031 * up];
   }
   return { lamps, shadows, skyAt };
 }
 
 // The outer frames in the walls of the hall and of the middle room: the way in
-// from there, up to the halves of the door.
+// from there, up to the halves of the door, and what lies on the hall's floor.
 function addOuterSides(model) {
   for (const side of [-1, 1]) {
     model.at(side * DOOR_BLOCK.right, 0, 0, side * QUARTER);
@@ -74,6 +79,16 @@ function addOuterSides(model) {
     addStripCase(model, -side * 17.62, 1.7);
   }
   model.at(0, 0, 0);
+  addHallSnow(model);
+  // A perforated steel mat lies before the door of the dark half.
+  const mat = -DOOR_BLOCK.right - 0.95;
+  const [middle, floor] = [DOORS.west.at[2], groundAt(mat, DOORS.west.at[2])];
+  model.use({ map: "metal", colour: "#8d868f" });
+  model.block(mat, floor - 0.02, middle, 1.5, 0.05, 2.7, { corner: 0.12, bevel: 0.015, steps: 2 });
+  model.use({ map: "sheet", colour: "#a79fac" });
+  for (const z of [middle - 1.2, middle]) {
+    model.quad([mat - 0.62, floor + 0.036, z + 1.2], [mat + 0.62, floor + 0.036, z + 1.2], [mat + 0.62, floor + 0.036, z], [mat - 0.62, floor + 0.036, z], { cell: SHEET.grate });
+  }
 }
 
 // Slow at both ends, for a share from 0 to 1.
@@ -92,6 +107,7 @@ export async function createStairs({ tools, dress, isMotionReduced }) {
     tunnel(model) { addTunnel(model); },
   }, () => { return 0; }, GLINTS);
   const { parts } = zone;
+  dressSnow([parts.outer, parts.passage]);
   Object.values(parts).forEach((part) => { dress(part); });
   // The game's own round doors are one piece each; here they have two halves.
   for (const vault of tools.vaults) {

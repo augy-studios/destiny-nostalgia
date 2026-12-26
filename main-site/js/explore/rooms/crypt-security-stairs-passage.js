@@ -2,12 +2,14 @@
 // stairs that start at its third door. The passage follows pictures of the raid:
 // bright red end walls, brown long walls that lean out, slotted plates on the
 // floor, a black ceiling and a pale hood over the third door. Of the stairs no
-// picture shows more than black; they keep to the tunnel's materials.
-import { DOOR_BLOCK } from "../../play/crypt-security-scene-plan.js";
-import { makeRandom, SHEET } from "../../play/crypt-security-scene-paint.js";
+// picture shows more than black; they keep to the tunnel's materials, and their
+// lamps are in crypt-security-stairs-lamps.js.
+import { SHEET } from "../../play/crypt-security-scene-paint.js";
 import { roundRing } from "../../play/crypt-security-scene-kit.js";
 import { addKeypad, SLOTS } from "../../play/crypt-security-scene-things.js";
+import { addStairLamps } from "./crypt-security-stairs-lamps.js";
 import { addDoorFrame, addGrip, addStripCase, addTriangles, addWallWithDoor, face } from "./crypt-security-stairs-doors.js";
+import { addPassageSnow } from "./crypt-security-stairs-snow.js";
 import {
   ceilingAt, DIP, DOORS, FOOT, HEAD, MOUTH, NORTH_WALL, onWall, PASSAGE, slopeAt, SOUTH_WALL, STAIR_HALF, STEP_COUNT, STEP_DEPTH, STEP_HEIGHT, TUNNEL,
 } from "./crypt-security-stairs-plan.js";
@@ -174,7 +176,7 @@ function addFloorMarks(model, y) {
   model.lathe(1.42, y, 18.95, [[0.05, 0], [0, 0.001]], { segments: 14 });
 }
 
-// The near black ceiling with its beams, and a tongue of snow at the light door.
+// The near black ceiling with its beams.
 function addPassageTop(model) {
   model.use({ map: "metal", colour: "#160c0c" });
   face(model, [[-3.05, PASSAGE.top, 15.7], [3.05, PASSAGE.top, 15.7], [3.05, PASSAGE.top, 22.3], [-3.05, PASSAGE.top, 22.3]], [0, -1, 0]);
@@ -193,29 +195,6 @@ function addPassageTop(model) {
   }
 }
 
-// Snow that has come in with people's boots, high at the door and thin in front.
-function addSnow(model) {
-  const random = makeRandom(43);
-  const [rows, columns] = [13, 20];
-  const heights = Array.from({ length: (rows + 1) * (columns + 1) }, () => { return random(); });
-  function heightAt(row, column) {
-    const inward = row / rows;
-    const beside = Math.abs(column / columns - 0.45) * 2;
-    const rough = heights[row * (columns + 1) + column];
-    return Math.max(-0.02, (1 - inward) * 0.3 * (1.05 - beside) + (rough - 0.55) * 0.13 * (1 - inward * 0.4) - inward * 0.035);
-  }
-  function pointAt(row, column) {
-    return [DOOR_BLOCK.right - 0.62 - (row / rows) * 1.75, PASSAGE.floor + heightAt(row, column) + 0.03, DOOR_Z - 1.28 + (column / columns) * 2.5];
-  }
-  model.use({ map: "plain", colour: "#a97f7a" });
-  model.net(rows, columns, (row, column) => {
-    const slopeX = heightAt(Math.min(rows, row + 1), column) - heightAt(Math.max(0, row - 1), column);
-    const slopeZ = heightAt(row, Math.min(columns, column + 1)) - heightAt(row, Math.max(0, column - 1));
-    const length = Math.hypot(slopeX * 3.7, 1, slopeZ * 4);
-    return { point: pointAt(row, column), normal: [(slopeX * 3.7) / length, 1 / length, (-slopeZ * 4) / length], uv: null };
-  }, false);
-}
-
 // All that is drawn of the passage.
 export function addPassage(model) {
   addEndWall(model, -1);
@@ -224,7 +203,7 @@ export function addPassage(model) {
   addSouthWall(model);
   addPassageFloor(model);
   addPassageTop(model);
-  addSnow(model);
+  addPassageSnow(model);
 }
 
 /* ---- The stairs ---- */
@@ -244,10 +223,10 @@ function tunnelTop() {
   return TUNNEL.ceiling;
 }
 
-// The dark walls and ceiling round the stairs.
+// The walls and the ceiling round the stairs, as red-brown as the tunnel's.
 function addShaftWalls(model) {
   const doorTop = PASSAGE.north - ceilingAt(DIP.south) * Math.tan(PASSAGE.northLean);
-  model.use({ map: "metal", colour: "#5a2f28" });
+  model.use({ map: "metal", colour: "#7c473b" });
   for (const side of [-1, 1]) {
     wallAlong(model, side, [MOUTH, TUNNEL.south], tunnelTop, ceilingAt);
     wallAlong(model, side, [TUNNEL.south, DIP.north], underSteps, ceilingAt);
@@ -256,12 +235,12 @@ function addShaftWalls(model) {
     wallAlong(model, side, [doorTop, HEAD], underSteps, ceilingAt);
     wallAlong(model, side, [HEAD, PASSAGE.north], () => { return -0.1; }, ceilingAt);
   }
-  model.use({ map: "metal", colour: "#2a1613" });
+  model.use({ map: "metal", colour: "#54332c" });
   for (const [from, to] of [[MOUTH, DIP.north], [DIP.north, DIP.south], [DIP.south, doorTop]]) {
     face(model, [[-STAIR_HALF, ceilingAt(from), from], [STAIR_HALF, ceilingAt(from), from], [STAIR_HALF, ceilingAt(to), to], [-STAIR_HALF, ceilingAt(to), to]], [0, -1, 0.5], { largest: 0.8 });
   }
   // Ribs round the way, and a skirting beam that goes down with the steps.
-  model.use({ map: "metal", colour: "#7a4539" });
+  model.use({ map: "metal", colour: "#98594a" });
   for (let z = TUNNEL.south + 0.05; z < HEAD - 0.4; z += 1.25) {
     const high = ceilingAt(z);
     for (const side of [-1, 1]) {
@@ -318,24 +297,6 @@ function addRails(model) {
     model.bar([x, slopeAt(FOOT), FOOT - 0.3], [x, slopeAt(FOOT) + 0.95, FOOT - 0.3], 0.045);
   }
 }
-
-// Two short lamp bars, the only light on the way down.
-function addStairLamps(model) {
-  for (const z of STAIR_LAMPS) {
-    const y = slopeAt(z) + 1.75;
-    const x = -STAIR_HALF + 0.05;
-    model.use({ map: "metal", colour: DARK });
-    model.block(x, y - 0.1, z, 0.1, 0.2, 0.86, { corner: 0.04, bevel: 0.03 });
-    model.use({ map: "plain", colour: "#ffe4e6", glow: 1.7 });
-    for (const shift of [-0.2, 0.2]) {
-      model.block(x + 0.05, y - 0.045, z + shift, 0.04, 0.08, 0.28, { corner: 0.02 });
-    }
-    model.halo(x + 0.2, y, z, 1.1, "#ffb9ae", 0.16, { wide: 1.4 });
-  }
-}
-
-// Where the lamps on the way down hang, by z.
-export const STAIR_LAMPS = [15.5, 13.2];
 
 // All that is drawn of the stairs.
 export function addStairs(model) {

@@ -279,3 +279,21 @@
 
 /* With reduced motion the screen has nothing that moves on its own. */
 .or.is-reduced .or-timer-fill { transition: none; }
+
+/* On a computer the bar and the buttons stand beside the ring (see wide-games.css), so the
+   bar is laid out for a narrow place. */
+@media (min-width: 1100px) and (min-height: 501px) {
+  .play-live .or-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "wave sound" "marks marks" "timer timer";
+  }
+  .play-live .or-timer { align-items: stretch; }
+  .play-live .or-timer-text { text-align: left; }
+  /* A tall window has room for taller buttons, so they are easy to hit. */
+  .play-live .or-panel { padding: 14px clamp(12px, 1vw, 20px) 18px; }
+  .play-live .or-spots { max-width: none; grid-auto-rows: 1fr; }
+  .play-live .or-spot { min-height: clamp(56px, 9vh, 110px); font-size: clamp(0.78rem, 1.7vh, 1.1rem); }
+  .play-live .or-spot-code { font-size: 0.9em; }
+  .play-live .or-status { font-size: clamp(1.05rem, 2.1vh, 1.4rem); }
+  .play-live .or-action { padding-inline: 6px; letter-spacing: 0.04em; }
+}

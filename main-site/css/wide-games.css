@@ -31,4 +31,43 @@
   .play-live :is(.rd.has-room .rd-play, .mc.has-room .mc-play, .it.has-room .it-play, .hx.has-room .hx-play, .tv-main, .wp-main, .cs-main, .sc-main) { grid-template-columns: minmax(0, 1fr) var(--beside); }
   .play-live .rp.has-room[data-shown="board"] .rp-play { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--beside); }
   .play-live :is(.rd.has-room .rd-room, .mc.has-room:not(.is-ended) .mc-room, .it.has-room .it-room, .hx.has-room .hx-room, .rp.has-room .rp-room, .tv-stage, .wp-stage, .cs-stage, .sc-stage) { aspect-ratio: 5 / 4; max-height: var(--tall); }
+
+  /* Verity and Oracles. Their bar stands on top of the panel, not over the view, so that
+     the view gets that height too. The view stays put when a long panel makes the page scroll. */
+  .page:has(.play-live :is(.vy, .or)):not(:has(#partyPlay[hidden] .play-live)) { max-width: none; }
+  body.tray-open .page:has(.play-live :is(.vy, .or)):not(:has(#partyPlay[hidden] .play-live)) { padding-right: calc(var(--glass-btn) + var(--edge) + 36px); }
+  .play.play-live:has(.vy, .or) {
+    --around: 114px;
+    --beside: clamp(360px, 34vw, 580px);
+    --tall: max(55vh, calc(100vh - var(--around)));
+    max-width: calc(var(--tall) * 1.95 + var(--beside) + 16px);
+  }
+  .play.play-live:has(.or) { --beside: clamp(320px, 24vw, 460px); }
+  /* A party has a bar of its own over the game, and a message can stand there too. The
+     heading of the party page gets small while the game is on, so the view fits under it. */
+  .party:has(#partyPlay:not([hidden]) .play-live :is(.vy, .or)) > .page-sub { display: none; }
+  .party:has(#partyPlay:not([hidden]) .play-live :is(.vy, .or)) > .page-head { padding-bottom: 6px; }
+  .party:has(#partyPlay:not([hidden]) .play-live :is(.vy, .or)) > .page-head .page-title { font-size: 1.3rem; }
+  .play.play-live:has(.vy, .or):has(> .banner) { --around: 172px; }
+  .play.play-live:has(.vy, .or):has(> .party-playbar) { --around: 218px; }
+  .play.play-live:has(.vy, .or):has(> .party-playbar):has(> .banner) { --around: 276px; }
+
+  .play-live :is(.vy, .or) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--beside);
+    gap: 10px 16px;
+    align-items: start;
+    max-width: none;
+  }
+  .play-live .vy { grid-template-rows: auto auto auto 1fr; }
+  .play-live .or { grid-template-rows: auto 1fr; }
+  .play-live :is(.vy, .or) > * { grid-column: 2; min-width: 0; }
+  .play-live :is(.vy-scene, .or-stage) {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    position: sticky;
+    top: 12px;
+    aspect-ratio: 1 / 1;
+    max-height: var(--tall);
+  }
 }
