@@ -39,6 +39,66 @@
 .explore-colour:has(input:checked) .explore-colour-name { font-weight: 800; }
 .explore-colour:has(input:focus-visible) { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 
+/* ---------- the search over the places ---------- */
+
+/* place-search.js: on the first page the site's own field, in a map's menu a dark one
+   like the menu itself */
+.explore-places { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.place-search { position: relative; }
+.explore-places .place-search { width: 100%; max-width: 440px; }
+.place-search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); display: inline-flex; color: var(--muted); pointer-events: none; }
+.place-search-icon svg { width: 17px; height: 17px; }
+/* smaller letters, and an iPhone zooms in on them */
+.place-search .place-search-field { min-height: 44px; padding: 8px 44px 8px 38px; font: inherit; font-size: max(16px, 1rem); -webkit-appearance: none; appearance: none; text-overflow: ellipsis; user-select: text; -webkit-user-select: text; }
+/* our own button does it, in every browser */
+.place-search-field::-webkit-search-cancel-button, .place-search-field::-webkit-search-decoration { display: none; -webkit-appearance: none; }
+.place-search-clear {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-strong);
+  cursor: pointer;
+}
+.place-search-clear svg { display: block; width: 17px; height: 17px; }
+.place-search-clear:hover { color: var(--ink); }
+.place-search-empty { margin: 0; line-height: 1.5; }
+/* no gap where the cards were */
+.explore-places:has(.place-search-empty:not([hidden])) .fishing-pond-cards { display: none; }
+.place-search-reset { padding: 6px 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.place-search-clear:focus-visible, .place-search-reset:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 1px; }
+
+/* in the menu: the field stays at the top while the rest scrolls under it. A flex
+   column, because in a grid it would only stick within its own row. */
+.explore .explore-menu { display: flex; flex-direction: column; padding-top: 0; scroll-padding: 72px 0 10px; }
+.explore-menu > * { flex: none; }
+.explore-menu .place-search { position: sticky; top: 0; z-index: 1; margin: 0 -12px; padding: 12px 12px 8px; background: #0b1317; }
+.explore-menu .place-search-icon, .explore-menu .place-search-clear { top: calc(50% + 2px); }
+.explore-menu .place-search-icon { left: 24px; color: rgba(255, 255, 255, 0.75); }
+.explore-menu .place-search-clear { right: 14px; color: rgba(255, 255, 255, 0.85); }
+.explore-menu .place-search-clear:hover { color: #fff; }
+.explore-menu .place-search-field { background-color: #0a1216; border-color: rgba(255, 255, 255, 0.45); color: #fff; caret-color: #fff; }
+.explore-menu .place-search-field:focus { border-color: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3); }
+.explore-menu .place-search-field::placeholder { color: rgba(255, 255, 255, 0.7); }
+.explore-menu .place-search-clear:focus-visible, .explore-menu .place-search-reset:focus-visible { outline-color: #fff; }
+/* while somebody searches, only the places */
+.explore-menu.is-searching > :not(.place-search):not([data-maps]):not(.place-search-empty) { display: none; }
+.explore-menu.is-searching > [data-maps] { padding-top: 0; border-top: 0; }
+/* a party's guest has no search: the menu starts as it always did */
+.explore .explore-menu:has(.place-search[hidden]) { padding-top: 12px; }
+@media (max-height: 500px) {
+  .explore-menu.is-searching [data-maps] .fishing-menu-title { display: none; }
+}
+.explore-menu.is-searching:has(.place-search-empty:not([hidden])) > [data-maps] { display: none; }
+
 /* ---------- the stage ---------- */
 
 /* the margin leaves room for the site's bar when it is scrolled to */

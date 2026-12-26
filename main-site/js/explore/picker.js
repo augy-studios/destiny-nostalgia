@@ -7,6 +7,7 @@ import { releasePictures, showPictures } from "../image-blob.js";
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { COLOURS, readColour } from "./colours.js";
 import { exploreOptions } from "./options.js";
+import { createPlaceSearch, placeSearchEmptyHtml, placeSearchHtml } from "./place-search.js";
 import { mapPicture, mapsToShow } from "./places.js";
 
 // How to fly, for a player with a keyboard and mouse and for one with fingers.
@@ -110,7 +111,7 @@ export function secretTagHtml(map) {
 // The card of one map.
 function cardHtml(map) {
   return `
-    <li>
+    <li data-place="${escapeHtml(map.id)}">
       <a class="fishing-pond-card glass" href="/games/explore/${escapeHtml(map.id)}">
         <span class="fishing-pond-art"><img data-picture="${escapeHtml(mapPicture(map))}" alt="" width="960" height="540" decoding="async"></span>
         <span class="fishing-pond-info">
@@ -128,6 +129,16 @@ function cardHtml(map) {
 export function createPicker(element) {
   let lastCountAt = null;
   let hasLastFailed = false;
+  // The search over the cards, while they are drawn.
+  let placeSearch = null;
+
+  // Lets go of the search before the cards are drawn again or taken away.
+  function dropSearch() {
+    if (placeSearch !== null) {
+      placeSearch.destroy();
+      placeSearch = null;
+    }
+  }
 
   function setCounts(countAt, hasFailed) {
     lastCountAt = countAt;
@@ -138,6 +149,8 @@ export function createPicker(element) {
   }
 
   function show() {
+    const maps = mapsToShow(exploreOptions.get().hasFoundSecret);
+    dropSearch();
     releasePictures(element);
     element.innerHTML = `
       <div class="fishing-picker-inner stack">
@@ -149,7 +162,11 @@ export function createPicker(element) {
           <a class="btn btn-outline small" href="/games">Back to games</a>
         </header>
         <p class="page-sub">Pick a place, turn into a tiny glowing orb and float about. Chat with whoever's there, or <a href="/party?game=explore">bring your party</a>.</p>
-        <ul class="fishing-pond-cards" aria-label="Places">${mapsToShow(exploreOptions.get().hasFoundSecret).map(cardHtml).join("")}</ul>
+        <div class="explore-places">
+          ${placeSearchHtml("explorePlaces")}
+          <ul class="fishing-pond-cards" id="explorePlaces" aria-label="Places">${maps.map(cardHtml).join("")}</ul>
+          ${placeSearchEmptyHtml()}
+        </div>
         <fieldset class="explore-colours card glass">${orbChoiceHtml("exploreColour")}</fieldset>
         <section class="fishing-how card glass" aria-labelledby="exploreHowTitle">
           <h2 class="fishing-block-title" id="exploreHowTitle">How it works</h2>
@@ -158,6 +175,14 @@ export function createPicker(element) {
       </div>`;
     hydrateIcons(element);
     showPictures(element);
+    placeSearch = createPlaceSearch(element.querySelector(".explore-places"), {
+      list: element.querySelector(".fishing-pond-cards"),
+      getPlaces: function getPlaces() {
+        return maps;
+      },
+      hasListKeys: false,
+      onChange: function onSearchChange() {},
+    });
     followOrbChoice(element.querySelector(".explore-colours"), function onPick() {});
     setCounts(lastCountAt, hasLastFailed);
     element.hidden = false;
@@ -188,6 +213,7 @@ export function createPicker(element) {
       }
     },
     destroy() {
+      dropSearch();
       releasePictures(element);
       element.innerHTML = "";
     },

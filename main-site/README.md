@@ -629,6 +629,10 @@ raid or dungeon game has the name of the place, never the name of the game.
   it: `pond-world.js` for a pond, `room-world.js` for a room, or `still-world.js`
   without WebGL. `flight.js` moves the orb: no walls and no limit to how far out it
   goes, only the ground and the water under it hold it up.
+- `place-search.js` is the search over the places, above the cards and at the top of a
+  map's menu. It looks through the name, the line under it and `searchWords` in
+  `places.js` (raids, dungeons, bosses and short names people type; never shown, so
+  only add true ones), and only through the places the list offers.
 - `company.js` puts strangers (`live-map.js`, over Supabase Realtime) and the party
   (`party-walk.js`, over the party's own connection) together. A copy of a map holds 8
   people, and then the next one fills up. Messages to strangers are bundled, because

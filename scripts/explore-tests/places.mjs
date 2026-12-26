@@ -89,14 +89,15 @@ export function testMusic(context) {
 }
 
 // Players read the name of the place, never the name of the encounter. Whole
-// lines of comment may say which scene they are about.
+// lines of comment may say which scene they are about, and the words of the search,
+// which never show, may be the encounter's.
 export function testNames() {
   for (const file of readdirSync(exploreFolder, { recursive: true })) {
     if (!String(file).endsWith(".js")) {
       continue;
     }
     const lines = readFileSync(join(exploreFolder, String(file)), "utf8").split("\n");
-    const source = lines.filter((line) => { return !/^\s*(\/\/|\/\*|\*)/.test(line); }).join("\n");
+    const source = lines.filter((line) => { return !/^\s*(\/\/|\/\*|\*|searchWords: )/.test(line); }).join("\n");
     for (const title of GAME_TITLES) {
       assert.ok(!source.includes(title), `${file} says "${title}"`);
     }

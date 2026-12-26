@@ -17,7 +17,8 @@ import { COLOURS, readColour } from "./colours.js";
 import { buzz, createControls } from "./controls.js";
 import { createLoading, loadingMarkup } from "./loading.js";
 import { LOOK_SPEED_LEAST, LOOK_SPEED_MOST, exploreOptions } from "./options.js";
-import { flyingPointsHtml, followOrbChoice, orbChoiceHtml, secretTagHtml, showOrbChoice } from "./picker.js";
+import { flyingPointsHtml, followOrbChoice, isTouchFirst, orbChoiceHtml, secretTagHtml, showOrbChoice } from "./picker.js";
+import { createKeyboardGuard, createPlaceSearch, placeSearchEmptyHtml, placeSearchHtml } from "./place-search.js";
 import { mapById, mapsToShow, openMaps } from "./places.js";
 import { hasSecretButton } from "./secret-way.js";
 
@@ -89,23 +90,32 @@ function switchHtml({ id, label, help }, menuId) {
     </button>${helpMarkup}`;
 }
 
+// Whether the player may pick the place: in a party only the host does.
+function mayPickPlace(party) {
+  return party === null || party.isHost;
+}
+
+// The maps the menu offers. The secret place is only for whoever found it, so a party
+// can't be taken there.
+function mapsToOffer(party) {
+  if (party === null) {
+    return mapsToShow(exploreOptions.get().hasFoundSecret);
+  }
+  return openMaps();
+}
+
 // The list of maps in the menu, or the line a party's guest sees instead.
 function mapListHtml(party) {
-  if (party !== null && !party.isHost) {
+  if (!mayPickPlace(party)) {
     return `<p class="fishing-menu-title">Your host picks the place</p>`;
   }
   let title = "Change place";
   if (party !== null) {
     title = "Take the party to";
   }
-  // The secret place is only for whoever found it, so a party can't be taken there.
-  let maps = openMaps();
-  if (party === null) {
-    maps = mapsToShow(exploreOptions.get().hasFoundSecret);
-  }
   let links = "";
-  for (const map of maps) {
-    links = links + `<li><a class="fishing-menu-pond" href="/games/explore/${escapeHtml(map.id)}" data-map="${escapeHtml(map.id)}"><span class="fishing-menu-pond-name">${escapeHtml(map.name)}${secretTagHtml(map)}</span><span class="fishing-menu-pond-place">${escapeHtml(map.place)}</span></a></li>`;
+  for (const map of mapsToOffer(party)) {
+    links = links + `<li data-place="${escapeHtml(map.id)}"><a class="fishing-menu-pond" href="/games/explore/${escapeHtml(map.id)}" data-map="${escapeHtml(map.id)}"><span class="fishing-menu-pond-name">${escapeHtml(map.name)}${secretTagHtml(map)}</span><span class="fishing-menu-pond-place">${escapeHtml(map.place)}</span></a></li>`;
   }
   return `<p class="fishing-menu-title">${title}</p><ul class="fishing-menu-list">${links}</ul>`;
 }
@@ -142,7 +152,8 @@ function buildMarkup(menuId, party) {
               </span>
               <span class="fishing-menu-caret" data-icon="chevronDown"></span>
             </button>
-            <div class="fishing-menu glass" id="${menuId}" hidden>
+            <div class="fishing-menu explore-menu glass" id="${menuId}" hidden>
+              ${placeSearchHtml(menuId + "Maps")}
               <div class="fishing-menu-here fishing-narrow">
                 <p class="fishing-menu-title" data-here-name></p>
                 <p class="fishing-menu-help" data-here-place></p>
@@ -152,7 +163,8 @@ function buildMarkup(menuId, party) {
                 <p class="fishing-menu-title" id="${menuId}Spots">Take me to</p>
                 <ul class="fishing-menu-list explore-spots" aria-labelledby="${menuId}Spots"></ul>
               </div>
-              <div class="explore-menu-part" data-maps>${mapListHtml(party)}</div>
+              <div class="explore-menu-part" id="${menuId}Maps" data-maps>${mapListHtml(party)}</div>
+              ${placeSearchEmptyHtml()}
               <div class="fishing-menu-options">
                 ${switches}
                 <label class="explore-look"><span>Look speed</span><input class="explore-look-speed" type="range" min="${LOOK_SPEED_LEAST}" max="${LOOK_SPEED_MOST}" step="0.1"></label>
@@ -369,7 +381,25 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
     }
   }
 
+  // The search in the menu. While somebody searches, only the places that fit show
+  // under it (css/explore.css).
+  const keyboardGuard = createKeyboardGuard(menuElement);
+  const placeSearch = createPlaceSearch(menuElement, {
+    list: element.querySelector("[data-maps]"),
+    getPlaces: function getPlaces() {
+      return mapsToOffer(party);
+    },
+    hasListKeys: true,
+    onChange: function onSearchChange(isSearching) {
+      menuElement.classList.toggle("is-searching", isSearching);
+      menuElement.scrollTop = 0;
+      keyboardGuard.refit();
+    },
+  });
+
   function closeMenu() {
+    placeSearch.clear();
+    keyboardGuard.stop();
     menuElement.hidden = true;
     mapButton.setAttribute("aria-expanded", "false");
   }
@@ -417,13 +447,20 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
     }
   }
 
-  function openMenu() {
+  // Opens the menu. With `isReadyToType` the cursor goes to its search; a finger would
+  // only get the keyboard in the way of the list.
+  function openMenu(isReadyToType) {
     closeEverything();
     controls.releaseAll();
     drawOptions();
+    element.querySelector(".place-search").hidden = !mayPickPlace(party);
     menuElement.hidden = false;
     menuElement.scrollTop = 0;
     mapButton.setAttribute("aria-expanded", "true");
+    keyboardGuard.start();
+    if (isReadyToType && mayPickPlace(party)) {
+      placeSearch.focus();
+    }
   }
 
   // Escape: closes whatever lies on top, one thing at a time. While the map
@@ -709,7 +746,7 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
 
   mapButton.addEventListener("click", function onMapButton(event) {
     if (menuElement.hidden) {
-      openMenu();
+      openMenu(!isTouchFirst() && event.pointerType !== "touch");
     } else {
       closeMenu();
       flyOnAfterMouse(event);
@@ -737,6 +774,7 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
       onSpot(spotButton.dataset.spot);
     } else if (mapLink !== null) {
       closeMenu();
+      focusStage();
       if (party !== null) {
         // The host takes everybody along instead of following the link.
         event.preventDefault();
@@ -980,6 +1018,7 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
     for (const timer of feedTimers) {
       window.clearTimeout(timer);
     }
+    placeSearch.destroy();
     soundToggle.destroy();
     musicToggle.destroy();
     controls.destroy();
