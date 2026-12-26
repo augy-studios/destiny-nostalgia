@@ -354,7 +354,8 @@ export function createBuilder(detail) {
     // of [x, z]. The paint of a corner is that of the piece after it. `out` is to
     // the right of the path as seen from above with north up; the face looks to the
     // left of the way the profile climbs. isFlipped turns it to the other side.
-    sweep(profile, path, { isClosed = false, isFlipped = false, isSmooth = true, isRound = false } = {}) {
+    // paintAt(paint, share) may give each place along the path a paint of its own.
+    sweep(profile, path, { isClosed = false, isFlipped = false, isSmooth = true, isRound = false, paintAt = null } = {}) {
       const count = path.length;
       const ways = path.map((from, index) => {
         let next = path[(index + 1) % count];
@@ -418,7 +419,11 @@ export function createBuilder(detail) {
             if (profile[height][3] !== undefined) {
               shade = profile[height][3];
             }
-            return corner(places[index], normal, paint, shade, null);
+            let used = paint;
+            if (paintAt !== null) {
+              used = paintAt(paint, along / last);
+            }
+            return corner(places[index], normal, used, shade, null);
           });
           if (isFlipped) {
             triangle(numbers[0], numbers[1], numbers[2]);

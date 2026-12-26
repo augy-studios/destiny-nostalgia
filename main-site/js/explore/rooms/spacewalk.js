@@ -11,32 +11,42 @@
 //   spacewalk-welder.js     how metal is put together
 //   spacewalk-parts.js      decks, doors, ladders, crates: what stands in many places
 //   spacewalk-hull.js       the hull, the arms with their panels, the heart
-//   spacewalk-corridors.js  the rooms before the airlock, and the airlock
+//   spacewalk-first.js      the lilac corridor and the orange hall
+//   spacewalk-inside.js     the dark hall with the cylinder
+//   spacewalk-corridors.js  the airlock
 //   spacewalk-cream.js      the cream corridor between them
 //   spacewalk-start.js      right outside: the deck with the dome, the bright catwalk
 //   spacewalk-gallery.js    the gallery of pipes
 //   spacewalk-drums.js      the drums, the red cage and the platforms on posts
 //   spacewalk-decks.js      the two broad decks and the gap between them
 //   spacewalk-flank.js      the corner, the white flank and the mouth
-//   spacewalk-inside.js     the hall with the cylinder, and the rooms at the end
-//   spacewalk-hangar.js     the white hall among them
+//   spacewalk-hangar.js     the white hall behind the mouth
+//   spacewalk-rounds.js     the lock, the round hall and the violet way behind it
+//   spacewalk-halls.js      the bright hall and the lilac one
+//   spacewalk-rapture.js    the last hall, Rapture, with the great window
+//   spacewalk-doors.js      the wide wheel doors, and mouldings many rooms share
 //   spacewalk-ring.js       the ring, its wings and the Ketch
 //   spacewalk-shades.js     how everything is lit
 //   spacewalk-paint.js      the pictures of Europa, Jupiter, the dust and the wear
 //   spacewalk-sky.js        the stars
 // The finishing touches on each picture are Explore's own (../finish.js).
 import { canUseWebGl2, loadThree } from "../../play/verity-scene-common.js";
-import { AIRLOCK, DECKS, KEY_WAY, LAMPS, ROOM_LAMPS, SHADOW_BOXES, floorAt, unit } from "./spacewalk-plan.js";
+import { AIRLOCK, BEND_FROM, DECKS, KEY_WAY, LAMPS, ROOM_LAMPS, SHADOW_BOXES, floorAt, unit } from "./spacewalk-plan.js";
 import { acrossOf, createWelder } from "./spacewalk-welder.js";
 import { buildBooms, buildDress, buildFarHull, buildHub, buildHull } from "./spacewalk-hull.js";
-import { buildAirlock, buildCorridors, buildShell } from "./spacewalk-corridors.js";
+import { buildFirst, buildOrange } from "./spacewalk-first.js";
+import { buildHold } from "./spacewalk-inside.js";
+import { buildAirlock, buildShell } from "./spacewalk-corridors.js";
 import { buildCream } from "./spacewalk-cream.js";
 import { buildCatwalk, buildStart } from "./spacewalk-start.js";
 import { buildGallery } from "./spacewalk-gallery.js";
 import { buildCageSide, buildDrums, buildPosts } from "./spacewalk-drums.js";
 import { buildBroad, buildGap, buildSecondDeck, buildSideHull } from "./spacewalk-decks.js";
 import { buildBeams, buildCorner, buildFlankStart, buildRosy } from "./spacewalk-flank.js";
-import { buildCylinder, buildReactor, buildRoundRooms, buildWhiteHall } from "./spacewalk-inside.js";
+import { buildWhiteHall } from "./spacewalk-hangar.js";
+import { buildRoundRooms, buildVioletWay } from "./spacewalk-rounds.js";
+import { buildCyanHall, buildLilacHall } from "./spacewalk-halls.js";
+import { buildReactor } from "./spacewalk-rapture.js";
 import { buildKetch, buildRing, buildWings } from "./spacewalk-ring.js";
 import { paintPictures } from "./spacewalk-paint.js";
 import { createShades } from "./spacewalk-shades.js";
@@ -65,11 +75,15 @@ const ROOM_MARGIN = 5;
 // nothing of the outside is drawn.
 const SEALED = [
   [6.4, 80, -3, 10, 304.6, 246],
-  [56, 76, 7, 16, -277, -309],
-  [13, 80.4, 1, 25, -309, -364],
+  [-5, 28, -3, 4, 304.6, 296],
+  [56, 84, 7, 18, -274, -329],
+  [50, 67, 7, 18, -329, -385],
+  [35.6, 80.4, 6, 25.6, -385, -436],
 ];
+// The rooms before the airlock are seen from one another through their doors.
+const FIRST_ROOMS = [-5, 80, -3, 10, 304.6, 246];
 // From here one sees the ring through the great window.
-const WINDOW_VIEW = [13, 86, 1, 26, -308, -364];
+const WINDOW_VIEW = [35, 86, 5, 26.6, -380, -436];
 // The nearest things are close, the farthest is the ring's other side from far out.
 const NEAR = 0.1;
 const FAR = 6000;
@@ -188,7 +202,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
   // `room` is the name of its own lamps, for what lies inside; `isFar` can be seen
   // from everywhere, `alsoFrom` is a box from which it shows through a door, and
   // beyond x = `outFrom` it shows through a window.
-  async function addGroup(build, { isWay = false, room = null, air = null, isFar = false, hasShadow = true, isLit = true, isLong = false, isDress = false, hasPlain = false, own = null, alsoFrom = null, outFrom = null } = {}) {
+  async function addGroup(build, { isWay = false, room = null, air = null, fog = undefined, isFar = false, hasShadow = true, isLit = true, isLong = false, isDress = false, hasPlain = false, own = null, alsoFrom = null, outFrom = null } = {}) {
     const { geometry, lamps } = weld(build, DETAILS[quality]);
     if (Array.isArray(lamps)) {
       flares.push(...lamps);
@@ -210,7 +224,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
     if (room !== null) {
       shadow = null;
     }
-    const material = shades.metalFor(near, { isLong, shadow, air });
+    const material = shades.metalFor(near, { isLong, shadow, air, fog });
     const mesh = new THREE.Mesh(geometry, material);
     scene.add(mesh);
     geometry.computeBoundingBox();
@@ -233,10 +247,11 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
     return mesh;
   }
   const isLong = quality === "low";
-  await addGroup(buildCorridors, { room: "corridors", air: [0.05, 0.05, 0.056], isLong, alsoFrom: SEALED[0] });
+  await addGroup(buildFirst, { room: "first", air: [0.075, 0.06, 0.12], fog: [0.24, 0.18, 0.4, 0.016], alsoFrom: FIRST_ROOMS });
+  await addGroup(buildOrange, { room: "orange", air: [0.05, 0.036, 0.03], isLong: true, alsoFrom: FIRST_ROOMS });
   await addGroup(buildCream, { room: "cream", air: [0.07, 0.063, 0.06], isLong: true, alsoFrom: SEALED[0] });
-  await addGroup(buildCylinder, { room: "cylinder", air: [0.022, 0.026, 0.03], isLong, alsoFrom: SEALED[0] });
-  await addGroup(buildAirlock, { isWay: true, room: "airlock", air: [0.05, 0.045, 0.048] });
+  await addGroup(buildHold, { room: "cylinder", air: [0.022, 0.028, 0.03], isLong: true, alsoFrom: FIRST_ROOMS });
+  await addGroup(buildAirlock, { isWay: true, room: "airlock", air: [0.034, 0.027, 0.028], alsoFrom: [5, 22, -3, 10, 262, 246] });
   await addGroup(buildShell, { isWay: true });
   await addGroup(buildStart, { isWay: true, isLong });
   await addGroup(buildCatwalk, { isWay: true, isLong });
@@ -247,15 +262,26 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
   await addGroup(buildBroad, { isWay: true, isLong });
   await addGroup(buildGap, { isWay: true });
   await addGroup(buildSecondDeck, { isWay: true, isLong });
-  await addGroup(buildSideHull);
+  await addGroup(buildSideHull, { isLong });
   await addGroup(buildCorner, { isWay: true });
   await addGroup(buildFlankStart, { isWay: true, isLong });
   await addGroup(buildBeams, { isWay: true });
   await addGroup(buildRosy, { isWay: true, isLong });
-  await addGroup(buildWhiteHall, { isWay: true, room: "hall", air: [0.03, 0.036, 0.04], isLong, alsoFrom: [55, 76, 7, 16, -277, -294] });
-  await addGroup(buildRoundRooms, { room: "round", air: [0.05, 0.048, 0.055], alsoFrom: [2, 80, 1, 25, -272, -364] });
-  await addGroup(buildReactor, { room: "reactor", air: [0.035, 0.036, 0.05], isLong, alsoFrom: [56, 76, 7, 16, -277, -309], outFrom: 86 });
-  for (const [front, back] of [[300, 126], [126, -37], [-37, -180], [-180, -372]]) {
+  await addGroup(buildWhiteHall, { isWay: true, room: "hall", air: [0.016, 0.024, 0.025], isLong, alsoFrom: [55, 84, 7, 18, -272, -306] });
+  // Each room at the end is seen from the next ones too, through its doors.
+  await addGroup(buildRoundRooms, { room: "round", air: [0.1, 0.098, 0.105], fog: [0.2, 0.2, 0.21, 0.006], alsoFrom: [2, 84, 1, 25, -272, -330] });
+  await addGroup(buildVioletWay, { room: "violet", air: [0.045, 0.025, 0.12], fog: [0.09, 0.03, 0.34, 0.016], isLong, alsoFrom: [48, 84, 6, 26, -274, -436] });
+  await addGroup(buildCyanHall, { room: "cyan", air: [0.08, 0.13, 0.14], fog: [0.22, 0.56, 0.58, 0.017], isLong, alsoFrom: [46, 72, 6, 26, -304, -436] });
+  await addGroup(buildLilacHall, { room: "lilac", air: [0.075, 0.055, 0.13], fog: [0.26, 0.17, 0.48, 0.012], isLong, alsoFrom: [35.6, 80.4, 6, 26, -304, -436] });
+  await addGroup(buildReactor, { room: "reactor", air: [0.05, 0.035, 0.05], fog: [0.4, 0.29, 0.38, 0.008], isLong, alsoFrom: [50, 67, 7, 18, -304, -385], outFrom: 86 });
+  // A phone counts fewer lamps on each part, so there the hull comes in shorter ones:
+  // the belly over the way keeps the lamps that make it shine.
+  let hullEnds = [300, 126, -37, BEND_FROM, -447];
+  if (isLong) {
+    hullEnds = [300, 190, 126, 50, -37, -110, BEND_FROM, -447];
+  }
+  for (let index = 0; index < hullEnds.length - 1; index += 1) {
+    const [front, back] = [hullEnds[index], hullEnds[index + 1]];
     await addGroup((welder) => {
       buildHull(welder, front, back);
     }, { isLong: true });

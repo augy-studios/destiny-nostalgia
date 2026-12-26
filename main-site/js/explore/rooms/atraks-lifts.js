@@ -3,7 +3,6 @@
 // the red floors beside it, with steps at both sides. Then comes the drop to the
 // hall. Under it a landing with a lit machine, and slatted steps down.
 import { PAINTS, paintOf } from "./atraks-paints.js";
-import { REGIONS } from "./atraks-pictures.js";
 import { FLOOR, LANDING, LEDGE, LEDGE_SOUTH, PLATFORM, POD, PODS, ROOF, UPPER } from "./atraks-plan.js";
 import { INK, archedMachine, cabinet, consoleDesk, doorPanel, placed, podWall, softShadow, stripLamp, wallMark } from "./atraks-things.js";
 import { WALK_RED } from "./atraks-walk.js";
@@ -12,6 +11,8 @@ const PALE_LAMP = paintOf("#eef0ff", { glow: 2.6 });
 const SLAT = paintOf("#4a4d55", { gloss: 0.5, metal: 0.3 });
 const GRATE = paintOf("#aeb0b8", { gloss: 0.5, kind: "grate", metal: 0.5 });
 const BEAM = paintOf("#16181c", { gloss: 0.4 });
+const HOOD_PAINT = paintOf("#2c2b33", { gloss: 0.42, kind: "plates" });
+const POD_WALL = paintOf("#a19fa8", { gloss: 0.5 });
 // The white wall of the pods bends forward over them; over that the band of
 // screens leans out into the hall.
 const WALL_HEAD = LEDGE + 4.3;
@@ -21,13 +22,13 @@ const SCREENS = { foot: WALL_HEAD + 0.9, head: WALL_HEAD + 3.2, out: 1 };
 // The wall with the pods, the screens over it and the red wall above, as seen
 // from the north. Built the other way round, then turned.
 function buildPods(set) {
-  const { solid, marks } = set;
+  const { solid } = set;
   const { half } = FLOOR;
   const wide = PLATFORM.half;
   placed(set, { turn: Math.PI }, () => {
     const back = -LEDGE_SOUTH;
     const near = back + HOOD.out - 0.4;
-    podWall(set, { places: PODS, half: POD.half, spring: POD.spring, depth: POD.depth, foot: LEDGE, head: WALL_HEAD, west: -wide, east: wide, z: back, paint: PAINTS.whitePlain });
+    podWall(set, { places: PODS, half: POD.half, spring: POD.spring, depth: POD.depth, foot: LEDGE, head: WALL_HEAD, west: -wide, east: wide, z: back, paint: POD_WALL });
     for (const x of [PODS[0] - POD.half - 0.55, ...PODS.map((pod) => { return pod + POD.half + 0.55; })]) {
       doorPanel(set, { x, y: LEDGE + 1.9, z: back });
     }
@@ -45,24 +46,30 @@ function buildPods(set) {
     for (let index = 0; index < bend.length - 1; index += 1) {
       const [out, height] = bend[index];
       const [nextOut, nextHeight] = bend[index + 1];
-      solid.plate([[-wide, height, back + out], [wide, height, back + out], [wide, nextHeight, back + nextOut], [-wide, nextHeight, back + nextOut]], PAINTS.whitePlain);
+      solid.plate([[-wide, height, back + out], [wide, height, back + out], [wide, nextHeight, back + nextOut], [-wide, nextHeight, back + nextOut]], POD_WALL);
     }
     solid.block([-half, WALL_HEAD + HOOD.rise * 0.8, near], [half, SCREENS.foot + 0.16, near + 0.5], PAINTS.whitePlain, { edge: 0.12, skip: "xX" });
-    for (const x of [-7.4, -2.5, 2.5, 7.4]) {
+    for (const x of [-4.6, 4.6]) {
       stripLamp(set, [x - 1.1, WALL_HEAD + HOOD.rise * 0.8, back + 1.6], [x + 1.1, WALL_HEAD + HOOD.rise * 0.8, back + 1.6], 0.16, PALE_LAMP, PAINTS.dark);
     }
     function onScreen(x, share, out = 0.03) {
       return [x, SCREENS.foot + (SCREENS.head - SCREENS.foot) * share - out * 0.45, near + SCREENS.out * share + out * 0.9];
     }
-    solid.plate([onScreen(-half, 0, 0), onScreen(half, 0, 0), onScreen(half, 1, 0), onScreen(-half, 1, 0)], PAINTS.dark);
-    for (const [from, to, name] of [[-9.6, -4.2, "tables"], [-4, 4.8, "bodies"], [5, 9.6, "tables"]]) {
-      solid.plate([onScreen(from, 0.12), onScreen(to, 0.12), onScreen(to, 0.92), onScreen(from, 0.92)], PAINTS.screen, { picture: REGIONS[name] });
-    }
+    solid.plate([onScreen(-half, 0, 0), onScreen(half, 0, 0), onScreen(half, 1, 0), onScreen(-half, 1, 0)], HOOD_PAINT);
+    // Over that a plain dark hood curves back up to the roof.
     const front = near + SCREENS.out;
-    solid.plate([[-half, SCREENS.head, front], [half, SCREENS.head, front], [half, ROOF, front], [-half, ROOF, front]], PAINTS.redFloor);
-    solid.block([-half, SCREENS.head - 0.12, front - 0.1], [half, SCREENS.head + 0.18, front + 0.14], PAINTS.whitePlain, { edge: 0.05 });
-    for (const x of [-7.2, 0, 7.2]) {
-      marks.plate([[x - 3, SCREENS.head + 0.6, front + 0.02], [x + 3, SCREENS.head + 0.6, front + 0.02], [x + 3, SCREENS.head + 6.6, front + 0.02], [x - 3, SCREENS.head + 6.6, front + 0.02]], INK.white, { picture: REGIONS.star });
+    const rise = ROOF - SCREENS.head;
+    let [out, height] = [front, SCREENS.head];
+    for (let step = 1; step <= steps + 2; step += 1) {
+      const share = step / (steps + 2);
+      const nextOut = front - (1 - Math.cos(share * Math.PI * 0.5)) * (HOOD.out - 0.6);
+      const nextHeight = SCREENS.head + rise * share;
+      solid.plate([[-half, height, out], [half, height, out], [half, nextHeight, nextOut], [-half, nextHeight, nextOut]], HOOD_PAINT);
+      [out, height] = [nextOut, nextHeight];
+    }
+    solid.block([-half, SCREENS.head - 0.12, front - 0.1], [half, SCREENS.head + 0.18, front + 0.14], BEAM, { edge: 0.05 });
+    for (const x of [-5.4, 0, 5.4]) {
+      solid.block([x - 0.5, SCREENS.head + 0.5, front - 0.12], [x + 0.5, SCREENS.head + 0.62, front + 0.03], PALE_LAMP, { skip: "z" });
     }
     // Beside the pods the wall stands back in the dark, with a door and a sign.
     for (const side of [-1, 1]) {

@@ -4,7 +4,7 @@
 // One material paints all metal. Which seams, holes or cells a face has comes from
 // its kind (KINDS in spacewalk-welder.js) and its place on the sheet in metres. The
 // station stands still, so its shadows are drawn once, while the place loads.
-import { EUROPA, HAZE_WAY, JUPITER, KEY_WAY, SUN_WAY, unit } from "./spacewalk-plan.js";
+import { EUROPA, HAZE_WAY, JUPITER, KEY_WAY, RING, SUN_WAY, unit } from "./spacewalk-plan.js";
 
 // A number as GLSL wants it, always with a point.
 export function real(value) {
@@ -43,23 +43,36 @@ export const SKY = `
     }
     return texture2D(picture, place * 0.5 + 0.5);
   }
+  const vec3 EUROPA_WAY = ${vector(unit(EUROPA.way))};
+  const float EUROPA_ANGLE = ${real(EUROPA.angle)};
   vec3 skyLight(vec3 way) {
     vec2 round = vec2(atan(way.x, -way.z) / 6.2831853 + 0.5, asin(clamp(way.y, -1.0, 1.0)) / 3.1415927 + 0.5);
-    vec3 light = texture2D(uDust, round).rgb;
+    vec3 light = texture2D(uDust, round).rgb * vec3(0.72, 0.62, 0.42);
     float sun = max(dot(way, ${vector(unit(SUN_WAY))}), 0.0);
     float aside = sqrt(max(1.0 - sun, 0.0) * 2.0);
     light += vec3(0.02, 0.05, 0.15) * exp(-aside * 4.2) + vec3(0.5, 0.62, 0.9) * exp(-aside * 20.0) + vec3(9.0, 9.6, 10.0) * smoothstep(0.028, 0.012, aside);
     // The thin air of Europa shines blue on the side of the sun.
     float shine = max(dot(way, ${vector(unit(HAZE_WAY))}), 0.0);
-    light += vec3(0.085, 0.105, 0.21) * shine * shine * shine;
+    // It hangs in soft patches.
+    float patches = 0.45 + 0.4 * sin(way.x * 5.3 + 1.1) * sin(way.y * 6.1 - 0.6) + 0.35 * sin(way.y * 11.0 + way.x * 7.0) * sin(way.z * 8.0);
+    light += vec3(0.043, 0.049, 0.068) * shine * shine * max(patches, 0.0);
     // Dusky smoke hangs on the open side, behind the Ketch.
-    light += vec3(0.02, 0.025, 0.056) * smoothstep(0.1, -0.95, way.x) * (0.75 + 0.25 * way.y);
+    light += vec3(0.007, 0.008, 0.014) * smoothstep(0.1, -0.95, way.x) * (0.75 + 0.25 * way.y) * (0.4 + max(patches, 0.0));
     vec4 jupiter = worldLight(uJupiter, way, ${worldWords(JUPITER.way)}, ${real(JUPITER_REACH)});
     light = light * (1.0 - jupiter.a) + jupiter.rgb;
     vec4 europa = worldLight(uEuropa, way, ${worldWords(EUROPA.way)}, ${real(EUROPA_REACH)});
-    // It is bright where one sees it through the ring; to the left it lies in haze.
-    float hazed = smoothstep(0.34, 0.72, -way.x);
-    vec3 ice = mix(europa.rgb * 1.15, light * 0.92 + europa.rgb * vec3(0.13, 0.15, 0.22), hazed);
+    // It is bright where one sees it through the ring; round that it lies in haze.
+    float ahead = (${real(RING.middle[2])} - cameraPosition.z) / min(way.z, -0.0001);
+    vec2 across = cameraPosition.xy + way.xy * ahead - vec2(${real(RING.middle[0])}, ${real(RING.middle[1])});
+    float hazed = smoothstep(${real(RING.inner * RING.size)}, ${real(RING.outer * RING.size)}, length(across));
+    hazed = max(hazed, step(-0.0001, way.z)) * step(${real(RING.middle[2])}, cameraPosition.z);
+    float pale = mix(dot(europa.rgb, vec3(0.3, 0.5, 0.2)), 0.24, 0.55);
+    vec3 ice = mix(europa.rgb, pale * vec3(1.0, 0.97, 1.14), 0.74) * 1.5;
+    // Its edge is one thin bright line, blue as the air there.
+    float edge = acos(clamp(dot(way, EUROPA_WAY), -1.0, 1.0)) - EUROPA_ANGLE;
+    ice += vec3(0.1, 0.13, 0.5) * exp(-max(-edge, 0.0) * 26.0);
+    light += vec3(0.12, 0.16, 0.62) * exp(-abs(edge) * 70.0) * (1.0 - hazed);
+    ice = mix(ice, light * 0.94 + ice * vec3(0.022, 0.026, 0.04), hazed);
     return light * (1.0 - europa.a) + ice * mix(1.0, europa.a, step(europa.a, 0.999));
   }
 `;
@@ -101,6 +114,7 @@ const METAL_FRAGMENT = `
   uniform vec4 uLamps[LAMPS];
   uniform vec3 uLampTints[LAMPS];
   uniform vec3 uAir;
+  uniform vec4 uFog;
   varying vec3 vPlace;
   varying vec3 vFacing;
   varying vec2 vSheet;
@@ -163,6 +177,7 @@ const METAL_FRAGMENT = `
     float grainFade = clamp(1.6 - max(pixel.x, pixel.y) * 6.0, 0.0, 1.0);
     float shine = 0.35;
     float polish = 24.0;
+    float mirror = 1.0;
 
     if (vKind > 4.5 && vKind < 5.5) {
       // A lamp: its colour is how it shines, its openness how strongly.
@@ -187,16 +202,35 @@ const METAL_FRAGMENT = `
       float rivets = smoothstep(0.24, 0.14, length(rivet)) * nearSeam * clamp(1.4 - pixel.x * 60.0, 0.0, 1.0);
       colour *= 0.92 + tone * 0.1;
       colour *= 0.88 + wear * 0.17;
-      colour *= 1.0 - 0.28 * smoothstep(0.5, 0.8, broad.g) * grainFade;
+      colour *= 1.0 - 0.12 * smoothstep(0.5, 0.8, broad.g) * grainFade;
       // Paint has come off in short dashes along some seams, and little else.
       float worn = smoothstep(0.62, 0.7, fine.b) * smoothstep(0.52, 0.74, broad.r) * lineAt(plate.x + 0.05, 0.09, platePixel.x);
-      worn = max(worn, smoothstep(0.79, 0.84, fine.b) * smoothstep(0.65, 0.85, broad.r) * 0.7);
-      colour = mix(colour, vec3(0.045, 0.05, 0.06), worn * 0.8 * grainFade);
+      worn = max(worn, smoothstep(0.79, 0.84, fine.b) * smoothstep(0.65, 0.85, broad.r) * 0.2);
+      colour = mix(colour, colour * 0.3, worn * 0.5 * grainFade);
       colour *= 1.0 - 0.72 * seams + 0.16 * edge;
       colour *= 1.0 - rivets * 0.4;
       shine = 0.3 + fine.g * 0.2;
       polish = 18.0;
       facing = normalize(facing + (fine.rgb - 0.5) * 0.05 * grainFade);
+    } else if (vKind > 13.5) {
+      // Smooth paint in big plates with thin seams, that gleams under the lamps.
+      vec2 plate = vSheet / vec2(4.6, 7.8);
+      plate.y += 0.37 * floor(plate.x);
+      vec2 platePixel = pixel / vec2(4.6, 7.8);
+      float seams = max(lineAt(plate.x, 0.006, platePixel.x), lineAt(plate.y, 0.0036, platePixel.y));
+      colour *= 0.96 + 0.05 * chance(floor(plate) + 5.0);
+      colour *= 0.9 + 0.12 * wear;
+      // Thin scratches, and a stencil of little dots here and there.
+      colour *= 1.0 - 0.1 * smoothstep(0.52, 0.8, fine.g) * grainFade;
+      vec2 dot2 = abs(fract(vSheet / 0.13) - 0.5);
+      vec2 patch2 = floor(vSheet / vec2(0.78, 0.39));
+      float isDotted = step(0.988, chance(patch2 + 3.0)) * clamp(1.5 - pixel.x * 40.0, 0.0, 1.0);
+      colour *= 1.0 - 0.7 * isDotted * smoothstep(0.34, 0.26, max(dot2.x, dot2.y));
+      colour *= 1.0 - 0.6 * seams;
+      shine = 0.8;
+      polish = 40.0;
+      mirror = 4.0;
+      facing = normalize(facing + (fine.rgb - 0.5) * 0.03 * grainFade);
     } else if (vKind < 1.5) {
       colour *= 0.62 + wear * 0.8;
       colour = mix(colour, colour * 0.25, smoothstep(0.66, 0.78, fine.b) * 0.6 * grainFade);
@@ -320,17 +354,19 @@ const METAL_FRAGMENT = `
       float lit = min(key * 1.5, 1.0);
       lit *= shadowAt(vPlace, facing);
       // Little of it finds its way in under the ribbed roofs.
-      float under = smoothstep(130.0, 140.0, vPlace.z) + smoothstep(-40.0, -48.0, vPlace.z) * smoothstep(-96.0, -88.0, vPlace.z) + smoothstep(-128.0, -136.0, vPlace.z) * smoothstep(-180.0, -170.0, vPlace.z);
+      float under = smoothstep(172.0, 180.0, vPlace.z) + smoothstep(-40.0, -48.0, vPlace.z) * smoothstep(-96.0, -88.0, vPlace.z) + smoothstep(-128.0, -136.0, vPlace.z) * smoothstep(-180.0, -170.0, vPlace.z);
       lit *= 1.0 - 0.86 * min(under, 1.0) * smoothstep(11.0, 9.0, vPlace.y) * smoothstep(-17.0, -11.0, vPlace.x) * smoothstep(12.0, 8.0, vPlace.x);
-      light += vec3(0.4, 0.45, 0.62) * lit;
+      // In the notch along the white flank only the lamps shine.
+      lit *= 1.0 - 0.9 * smoothstep(-178.0, -190.0, vPlace.z) * smoothstep(-330.0, -310.0, vPlace.z) * smoothstep(-7.5, -4.0, vPlace.x) * smoothstep(24.0, 18.0, vPlace.y);
+      light += vec3(0.42, 0.45, 0.55) * lit;
       vec3 between = normalize(KEY + way);
       gleam += vec3(0.5, 0.57, 0.8) * pow(max(dot(facing, between), 0.0), polish) * lit * shine;
     }
     // The wide pale face of Europa, which has no hard shadows.
     float fill = max(dot(facing, TO_EUROPA) * 0.6 + 0.4, 0.0);
-    light += vec3(0.034, 0.045, 0.088) * fill * fill * 1.5;
+    light += vec3(0.038, 0.044, 0.072) * fill * fill * 1.5;
     // The sun itself is behind the hull; it reaches the roof, the ring and the far side.
-    float inSun = max(smoothstep(14.0, 30.0, vPlace.y - max(0.0, 6.0 - vPlace.x) * 1.4), smoothstep(-356.0, -372.0, vPlace.z));
+    float inSun = max(smoothstep(14.0, 30.0, vPlace.y - max(0.0, 6.0 - vPlace.x) * 1.4), smoothstep(-431.0, -447.0, vPlace.z));
     inSun = max(inSun, smoothstep(76.0, 84.0, vPlace.x));
     light += vec3(1.25, 1.12, 1.0) * max(dot(facing, SUN), 0.0) * inSun * 0.42;
     gleam += vec3(1.2, 1.1, 1.0) * pow(max(dot(facing, normalize(SUN + way)), 0.0), polish) * inSun * shine * 0.8;
@@ -349,11 +385,15 @@ const METAL_FRAGMENT = `
         gleam += uLampTints[index] * pow(max(dot(facing, normalize(lampWay + way)), 0.0), polish) * strength * shine * 0.7;
       }
     }
-    vec3 result = colour * light + gleam * 0.09 * (0.5 + fine.g);
+    vec3 result = colour * light + gleam * 0.09 * mirror * (0.5 + fine.g);
+#ifdef IS_INSIDE
+    // The light hangs in the air of some rooms.
+    result = mix(result, uFog.rgb, 1.0 - exp(-far * uFog.a));
+#endif
     // Dust in the light makes what is far away bluer, but never hides the station.
     float haze = (1.0 - exp(-max(far - 60.0, 0.0) / 620.0)) * 0.5 * exp(-max(far - 500.0, 0.0) / 500.0);
     float toward = max(dot(-way, TO_EUROPA), 0.0);
-    result = mix(result, vec3(0.03, 0.045, 0.1) * (0.5 + 1.1 * toward * toward), haze);
+    result = mix(result, vec3(0.016, 0.021, 0.042) * (0.5 + 1.1 * toward * toward), haze);
     gl_FragColor = vec4(result, 1.0);
   }
 `;
@@ -485,13 +525,14 @@ export function createShades(THREE, shared, quality) {
     // A long mesh gets more of them.
     // `shadow` is the picture of what the light sees there, with its matrix; a
     // room has none, but the colour of its own dim light, `air`.
-    metalFor(lamps, { isLong = false, shadow = null, air = null }) {
+    // `fog` is how the air of a room shines, and how thick it is.
+    metalFor(lamps, { isLong = false, shadow = null, air = null, fog = [0, 0, 0, 0] }) {
       let lampCount = fewLamps;
       if (isLong) {
         lampCount = manyLamps;
       }
       let start = "";
-      let own = { uAir: { value: new THREE.Vector3() }, uShadow: { value: null }, uShadowInto: { value: new THREE.Matrix4() } };
+      let own = { uAir: { value: new THREE.Vector3() }, uFog: { value: new Float32Array(fog) }, uShadow: { value: null }, uShadowInto: { value: new THREE.Matrix4() } };
       if (air !== null) {
         start = "#define IS_INSIDE\n";
         own.uAir.value.set(...air);

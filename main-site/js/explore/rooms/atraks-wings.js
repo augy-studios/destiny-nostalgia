@@ -2,13 +2,16 @@
 // floors, white walls that lean over them with deep slots, white machines and
 // crates, a window to the north and two airlocks in the outer wall. The northern
 // one of the eastern room stands open: it is the way out of the station.
+import { bentScanner, labBench, tallCase, wreck } from "./atraks-heaps.js";
 import { PAINTS, paintOf } from "./atraks-paints.js";
+import { REGIONS } from "./atraks-pictures.js";
 import { buildLock } from "./atraks-locks.js";
 import { UPPER, UPPER_LOCKS, WINDOW, WING } from "./atraks-plan.js";
-import { INK, archedMachine, cabinet, capsuleCrate, consoleDesk, floorMark, placed, softShadow, stripLamp, truss } from "./atraks-things.js";
+import { INK, consoleDesk, floorMark, placed, softShadow, stripLamp, truss } from "./atraks-things.js";
 import { buildWalk } from "./atraks-walk.js";
 
 const PALE_LAMP = paintOf("#fff0ee", { glow: 2.2 });
+const CONE = paintOf("#ffc648", { gloss: 0.1, kind: "glass", glow: 2 });
 const TOP = UPPER + WING.ceiling;
 // How high the lid of an airlock begins at its rim.
 const LOCK_TOP = 6.1;
@@ -68,7 +71,7 @@ function buildOuterWall(set) {
   strip(from, WING.south, 0, 0.24, PAINTS.whitePlain);
   strip(from, WING.south, 0.24, 1, PAINTS.white);
   // Tall thin slots on the pieces between.
-  for (const z of [-14.8, -3.05, 2, 7.5]) {
+  for (const z of [-14.8, -3.05]) {
     for (const aside of [-0.3, 0.3]) {
       solid.bar(at(z + aside, 0.42, -0.02), at(z + aside, 0.8, -0.02), 0.12, PAINTS.black);
     }
@@ -92,19 +95,38 @@ function pipeGate(set, { x, north, south, tall, paint }) {
   }
 }
 
-// A white machine bent like a C, with a dark head under its arm and a cylinder
-// of glass in its mouth. Its mouth is open to the west.
-function scanner(set, z) {
+// A white rib with round edges that leans with the outer wall, and a tall red
+// picture on it.
+function buildRib(set, z) {
+  const half = 0.9;
+  const thick = 0.42;
+  const line = [0, 0.12, 0.24, 0.5, 0.76, 0.96].map((share) => { return [WING.outer + leanAt(share * WING.ceiling), UPPER + WING.ceiling * share]; });
+  const front = line.map(([x, y]) => { return [x - thick, y - 0.1]; });
+  front[0][1] = UPPER;
+  set.solid.prism([...line].reverse().concat(front), z - half + 0.12, z + half - 0.12, PAINTS.whitePlain);
+  for (const edge of [-1, 1]) {
+    set.solid.pipe(front.map(([x, y]) => { return [x + 0.13, y, z + edge * (half - 0.12)]; }), 0.15, 8, PAINTS.whitePlain);
+  }
+  const [low, high] = [front[2], front[5]];
+  function onFront(aside, share) {
+    return [low[0] + (high[0] - low[0]) * share - 0.03, low[1] + (high[1] - low[1]) * share - 0.02, z + aside];
+  }
+  set.marks.plate([onFront(-0.66, 0.1), onFront(0.66, 0.1), onFront(0.66, 0.72), onFront(-0.66, 0.72)], INK.red, { picture: REGIONS.skullMural });
+}
+
+// A dark rack of boards on a white plinth.
+function boardRack(set, x, z, turn) {
   const { solid } = set;
-  placed(set, { at: [27.7, UPPER, z] }, () => {
-    softShadow(set, -1.7, -0.9, 1.6, 0.9, 0, 0.8);
-    const side = [[-1.8, 0], [1.4, 0], [1.62, 0.12], [1.7, 0.4], [1.7, 2.3], [1.5, 2.8], [1.1, 3], [-1.2, 3], [-1.6, 2.86], [-1.8, 2.5], [-1.76, 2.24], [-1.5, 2.12], [0.5, 2.12], [0.72, 2], [0.8, 1.8], [0.8, 0.62], [0.72, 0.44], [0.5, 0.36], [-1.8, 0.36]];
-    solid.prism(side, -0.9, 0.9, PAINTS.white, { sides: PAINTS.whitePlain });
-    solid.lathe(-0.7, 0, [[0.2, 1.72, PAINTS.black], [0.8, 1.76, PAINTS.black], [0.86, 1.9, PAINTS.darkPlain], [0.86, 2.13, null]], 22);
-    solid.lathe(-0.7, 0, [[0.7, 0.36, PAINTS.dark], [0.66, 0.5, PAINTS.dark], [0.5, 0.54, PALE_LAMP], [0, 0.55, null]], 22);
-    set.marks.lathe(-0.7, 0, [[0.56, 0.54, PAINTS.glass], [0.56, 1.74, null]], 18);
-    for (const edge of [-0.96, 0.96]) {
-      solid.pipe([[-1.3, 0.4, edge], [-1.3, 1.8, edge], [-1.1, 2.02, edge], [0.3, 2.02, edge], [0.5, 1.8, edge], [0.5, 0.7, edge], [0.3, 0.5, edge], [-1, 0.5, edge]], 0.045, 7, PAINTS.dark);
+  placed(set, { at: [x, UPPER, z], turn }, () => {
+    softShadow(set, -0.8, -0.45, 0.8, 0.45, 0, 0.85);
+    solid.block([-0.8, 0, -0.42], [0.8, 0.5, 0.42], PAINTS.whitePlain, { edge: 0.08, skip: "y" });
+    solid.block([-0.7, 0.5, -0.16], [0.7, 2, 0.16], PAINTS.darkPlain, { edge: 0.04, skip: "y" });
+    solid.picture([0, 1.25, 0.166], [0.6, 0, 0], [0, 0.64, 0], PAINTS.screen, REGIONS.circuits);
+    solid.push({ turn: Math.PI });
+    solid.picture([0, 1.25, 0.166], [0.6, 0, 0], [0, 0.64, 0], PAINTS.screen, REGIONS.cabinet);
+    solid.pop();
+    for (const side of [-1, 1]) {
+      solid.pipe([[side * 0.66, 0.5, 0.3], [side * 0.74, 1.4, 0.2], [side * 0.72, 2.06, 0]], 0.03, 5, PAINTS.steel);
     }
   });
 }
@@ -134,8 +156,9 @@ function buildRoom(set, isWest) {
   solid.floor([[inner + 0.5, north], [outer, north], [outer, south], [inner + 0.5, south]], UPPER, PAINTS.redFloor);
   // Grey fields let into the red floor, as before the machines.
   solid.floor([[20, -5.6], [25.8, -5.6], [25.8, 1], [20, 1]], UPPER + 0.012, PAINTS.greyPlain);
-  floorMark(set, "floorSweep", 24, -12, 9, 4.6, UPPER, INK.white, -Math.PI / 2);
-  floorMark(set, "floorSweep", 24, 5, 7, 3.6, UPPER, INK.white, Math.PI / 2);
+  floorMark(set, "floorSweep", 23.6, -13, 13, 8.4, UPPER, INK.white, -Math.PI / 2);
+  floorMark(set, "floorSweep", 23.6, 6, 11, 8, UPPER, INK.white, Math.PI / 2);
+  floorMark(set, "logo", 21.6, -20.4, 3.4, 2.6, UPPER, INK.white, -0.4);
   floorMark(set, "star", 22.8, -2.4, 2.4, 2.4, UPPER + 0.012, INK.white);
   buildOuterWall(set);
   // The ceiling: white, with a dark groove full of light.
@@ -159,19 +182,25 @@ function buildRoom(set, isWest) {
   buildWalk(set);
 
   // What stands here.
-  archedMachine(set, { x: 28, y: UPPER, z: -2, turn: -Math.PI / 2 });
-  archedMachine(set, { x: 27.8, y: UPPER, z: -22.8, turn: -Math.PI / 2 + 0.3, light: PAINTS.softLamp });
-  for (const [x, z, turn, isWhite] of [[27.8, 1.6, -Math.PI / 2, false], [27.8, 3.2, -Math.PI / 2, true], [19.4, -21.4, 0.2, true], [28.4, 10.8, -Math.PI / 2, false]]) {
-    cabinet(set, { x, y: UPPER, z, turn, isWhite, tall: 1.4 });
+  bentScanner(set, { x: 28, y: UPPER, z: -1.2, turn: -Math.PI / 2 - 0.2, tall: 2.8, cone: CONE });
+  bentScanner(set, { x: 27.9, y: UPPER, z: -13, turn: -Math.PI / 2 + 0.15, tall: 2.7, cone: CONE });
+  bentScanner(set, { x: 27.4, y: UPPER, z: -24, turn: -Math.PI / 2 + 0.5, tall: 2.6, light: PAINTS.softLamp });
+  // Tall red cases, two and two.
+  for (const [x, z, turn] of [[21.6, -22.6, 0.4], [23.7, -23.2, 0.1], [19.6, -11.6, 1.5], [20, -9.4, 1.8], [25.6, 9.8, -0.5], [23.6, 10.6, -0.2]]) {
+    tallCase(set, { x, y: UPPER, z, turn });
   }
-  consoleDesk(set, { x: 22.6, y: UPPER, z: -17.8, hasBoard: true });
-  consoleDesk(set, { x: 20.6, y: UPPER, z: 1.6, turn: Math.PI / 2, isDark: true });
-  capsuleCrate(set, { x: 24.6, y: UPPER, z: -11.8, turn: -Math.PI / 2, long: 2.6, wide: 2, tall: 2, paint: PAINTS.whitePlain, ends: PAINTS.red });
-  capsuleCrate(set, { x: 24.8, y: UPPER, z: -15, turn: -Math.PI / 2 + 0.2, long: 2.2, wide: 1.8, tall: 1.8, paint: PAINTS.whitePlain });
-  capsuleCrate(set, { x: 26.6, y: UPPER, z: 8, turn: 0.2, long: 2.6, wide: 2, tall: 2, paint: PAINTS.whitePlain, ends: PAINTS.red });
-  capsuleCrate(set, { x: 20.2, y: UPPER, z: -9.2, turn: -0.3, long: 2.2, paint: PAINTS.darkRed });
-  scanner(set, -12.8);
-  scanner(set, 5.6);
+  for (const [x, z, turn] of [[23.4, -16.4, 0.1], [21.2, 2, Math.PI / 2], [21.8, -4.8, Math.PI / 2 + 0.2], [27.2, 5.2, -Math.PI / 2]]) {
+    boardRack(set, x, z, turn);
+  }
+  for (const [x, z, turn] of [[25.4, -10.6, -Math.PI / 2], [19.6, -19.8, 0.2], [28.2, 11, -Math.PI / 2], [19.4, 6.4, Math.PI / 2]]) {
+    labBench(set, { x, y: UPPER, z, turn, long: 1.8, carry(top) { solid.block([-0.62, top, -0.42], [0.5, top + 0.62, 0.4], PAINTS.dark, { edge: 0.07, skip: "y" }); solid.block([-0.4, top + 0.12, 0.39], [0.3, top + 0.44, 0.42], PAINTS.machine, { skip: "z" }); } });
+  }
+  consoleDesk(set, { x: 24.4, y: UPPER, z: 3.4, turn: Math.PI / 2, isDark: true });
+  for (const [x, z, turn, size] of [[22.6, -13.4, 0.6, 0.46], [25, 6.8, 2, 0.4], [20.8, -1.8, 1.2, 0.38]]) {
+    wreck(set, { x, y: UPPER + 0.012, z, turn, size });
+  }
+  buildRib(set, 2);
+  buildRib(set, 7.5);
   if (isWest) {
     // The great gate over the way on to the deck, and a lesser one north of it.
     pipeGate(set, { x: 16, north: -5.4, south: 4.4, tall: 6.8, paint: PAINTS.darkRed });

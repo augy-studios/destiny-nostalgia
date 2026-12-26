@@ -3,7 +3,7 @@
 // blue lamps, and wings of solar cells shine gold in the light of the sun.
 import { PAINTS, paintOf } from "./atraks-paints.js";
 import { REGIONS } from "./atraks-pictures.js";
-import { EXIT } from "./atraks-plan.js";
+import { EXIT, LOWER_LOCK } from "./atraks-plan.js";
 import { INK, truss, wallMark } from "./atraks-things.js";
 
 const CELLS = paintOf("#1b2440", { gloss: 0.85, kind: "slats", metal: 0.4 });
@@ -103,7 +103,17 @@ function buildSkin(set) {
     cover([32.6, 5.6], [17.8, 5.6], far, near, BAND);
     cover([17.8, 5.6], [17.8, -0.8], far, 8.2, HULL);
     cover([17.8, 5.6], [17.8, -0.8], -11.4, near, HULL);
-    cover([22.3, 5.6], [22.3, -0.8], 8.2, -11.4, HULL);
+    if (isMirrored) {
+      cover([22.3, 5.6], [22.3, -0.8], 8.2, -11.4, HULL);
+    } else {
+      // The eastern low airlock is open: the skin leaves out the way through it. The
+      // box round the airlock hides the hole from outside.
+      const [north, south] = [LOWER_LOCK.z - 2.9, LOWER_LOCK.z + 2.9];
+      cover([22.3, 5.6], [22.3, -0.8], 8.2, south, HULL);
+      cover([22.3, 5.6], [22.3, -0.8], north, -11.4, HULL);
+      cover([22.3, 5.6], [22.3, 4.7], south, north, HULL);
+      cover([22.3, -0.1], [22.3, -0.8], south, north, HULL);
+    }
     cover([22.3, -0.8], [17.8, -0.8], 8.2, -11.4, BAND);
     solid.plate([[17.8, -0.8, 8.2], [22.3, -0.8, 8.2], [22.3, 5.6, 8.2], [17.8, 5.6, 8.2]], HULL);
     solid.plate([[22.3, -0.8, -11.4], [17.8, -0.8, -11.4], [17.8, 5.6, -11.4], [22.3, 5.6, -11.4]], HULL);

@@ -27,7 +27,7 @@
 //   capture(limits, bandHeightFor), getStats(), dispose()
 // Everything after draw() may be left out.
 import { createFlight } from "./flight.js";
-import { NEAR_LEAST, ORB_SEEN_DISTANCE, SWELL_DISTANCE, WAKE_ORBS } from "./limits.js";
+import { NEAR_LEAST, ORB_SEEN_DISTANCE, POD_SEEN_DISTANCE, SWELL_DISTANCE, WAKE_ORBS } from "./limits.js";
 import { OWN_ID, createOrbs } from "./orbs.js";
 import { mapPicture } from "./places.js";
 import { createStillWorld } from "./still-world.js";
@@ -218,7 +218,12 @@ export function createStage(host, engine, { map, others = [], isMotionReduced = 
       person.speedZ += (speedZ - person.speedZ) * ease;
     }
     person.distance = Math.hypot(spot.x - flight.place.x, spot.y - flight.place.y, spot.z - flight.place.z);
-    return answer.area === state.area && person.distance <= ORB_SEEN_DISTANCE;
+    let mostDistance = ORB_SEEN_DISTANCE;
+    if (tellEngine("isRiding") === true) {
+      // Somebody else in the same pod may be at the other end of the way by now.
+      mostDistance = POD_SEEN_DISTANCE;
+    }
+    return answer.area === state.area && person.distance <= mostDistance;
   }
 
   // Writes one record for engine.moveOrbs.

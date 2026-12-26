@@ -359,6 +359,12 @@ export function createFlight({ start, map, groundAt }) {
     glide.isOn = true;
   }
 
+  // Whether the orb is on its way to a spot by itself, not flown by hand.
+  function isGliding() {
+    return glide.isOn;
+  }
+  flight.isGliding = isGliding;
+
   goTo(start, true);
   return flight;
 }

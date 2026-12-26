@@ -152,13 +152,21 @@ export function buildDoorway(welder, { middle, half, round = 0.9, z, deep = 0.7,
     roundedPlaces(middle, wide, round + 0.3, z + deep / 2, pieces), roundedPlaces(middle, half, round, z + deep / 2 - 0.06, pieces),
     roundedPlaces(middle, half, round, z - deep / 2 + 0.06, pieces), roundedPlaces(middle, wide, round + 0.3, z - deep / 2, pieces),
   ], frame, { isRound: true, sharp: 0.7 });
-  const [, , floor, roof] = box;
   // The wall right beside the opening follows its round corners, the rest is flat.
   const left = Math.max(box[0], x - half[0] - 1.1);
   const right = Math.min(box[1], x + half[0] + 1.1);
   for (const [from, to] of [[box[0], left], [right, box[1]]]) {
     if (to - from > 0.01) {
-      welder.quad([from, floor, z], [to, floor, z], [to, roof, z], [from, roof, z], wall, [[from, floor], [to, floor], [to, roof], [from, roof]]);
+      welder.quad([from, box[2], z], [to, box[2], z], [to, box[3], z], [from, box[3], z], wall, [[from, box[2]], [to, box[2]], [to, box[3]], [from, box[3]]]);
+    }
+  }
+  // It reaches as far up and down as to the sides; above and below that it is flat.
+  const share = (right - x) / (half[0] + 0.2);
+  const floor = Math.max(box[2], y - (half[1] + 0.2) * share);
+  const roof = Math.min(box[3], y + (half[1] + 0.2) * share);
+  for (const [from, to] of [[box[2], floor], [roof, box[3]]]) {
+    if (to - from > 0.01) {
+      welder.quad([left, from, z], [right, from, z], [right, to, z], [left, to, z], wall, [[left, from], [right, from], [right, to], [left, to]]);
     }
   }
   const inner = roundedPlaces(middle, [half[0] + 0.2, half[1] + 0.2], round + 0.2, z, pieces);

@@ -1,13 +1,14 @@
 // Explore: right outside the airlock of the Morning Star. The porch, the deck with
 // the white dome under its table, the slot in the wall with a tank in it, the masts
 // on the open side, the ribbed roof with its lamp, and the bright catwalk.
-import { DECKS, DISCS, underAt } from "./spacewalk-plan.js";
+import { DECKS, underAt } from "./spacewalk-plan.js";
 import { KINDS, chanceAt } from "./spacewalk-welder.js";
 import { DARK, FRAME, GREY, RUST, WHITE, lampLook } from "./spacewalk-hull.js";
 import {
-  BLACK, FLOORS, GREEN, HAZARD, LIGHT, PAINT, RED_LAMP, TEAL_LAMP, buildBeam, buildCable, buildClutter, buildCrate, buildDeck, buildLadder, buildMast,
+  BLACK, FLOORS, GREEN, LIGHT, PAINT, RED_LAMP, TEAL_LAMP, buildBeam, buildCable, buildClutter, buildCrate, buildDeck, buildLadder, buildMast,
 } from "./spacewalk-parts.js";
 
+const STRIPE = { colour: [0.3, 0.18, 0.16], kind: KINDS.steel, open: 1 };
 const YELLOW = { colour: [0.78, 0.52, 0.1], kind: KINDS.steel, open: 1 };
 
 // The lamp under the roof: square bright cells in a dark frame, as wide as a room.
@@ -37,7 +38,7 @@ export function buildRoofWork(welder, front, back) {
   for (let index = 0; index < [1, 4, 8][detail]; index += 1) {
     const x = -9.5 + chanceAt(index, front, 2) * 5;
     const z = front - chanceAt(index, front, 3) * (front - back);
-    const long = 3 + chanceAt(index, front, 4) * 7;
+    const long = 3 + chanceAt(index, front, 4) * 4;
     welder.pipe([[x, 9, z], [x, 9 - long, z]], 0.035, DARK, 4);
     welder.turned([x, 9 - long, z], [0, -1, 0], [[0, 0.05], [0.1, 0.16], [0.7, 0.16], [0.8, 0.02]], 7, GREY);
     if (index % 2 === 0) {
@@ -189,25 +190,25 @@ export function buildStart(welder) {
     welder.truss([x, floor - 1, front], [x, floor - 1, back], { wide: 0.6, high: 1.1, bay: [5, 3, 2][detail], thick: 0.16, strut: 0.1, look: GREEN });
   }
   welder.box([left - 0.1, floor - 0.1, back + 0.4], [0.3, 0.24, 0.4], RED_LAMP);
-  buildRoofWork(welder, 226, 169);
+  buildRoofWork(welder, 226, 180);
   buildRoofLamp(welder, 1.4, 8, 196, 2, 3);
-  buildRoofLamp(welder, -5.4, 7.9, 176, 2, 2);
-  buildWallWork(welder, 226, 169, 11);
+  buildRoofLamp(welder, -5.4, 7.9, 182, 2, 2);
+  buildWallWork(welder, 226, 180, 11);
   buildSlot(welder);
   buildDome(welder);
   // Masts and clusters of fuel cells, left of everything.
   buildMast(welder, -18.4, 200, 9.6, -22, { wide: 1.9, hasNet: false });
   buildMast(welder, -20.6, 189, 9.6, -26, { wide: 1.6 });
-  buildMast(welder, -17.6, 178, 9.6, -24, { wide: 1.9, hasNet: false });
-  welder.box([-16, 9.9, 190], [13, 0.9, 34], DARK);
+  welder.box([-16, 9.9, 196], [13, 0.9, 24], DARK);
   buildCluster(welder, -16.4, 8.4, 206.4, 3);
   buildCluster(welder, -17, 8.4, 194.4, 2);
   buildCluster(welder, -15.4, 8.4, 183.4, 3);
   welder.pipe([[-18.4, -4, 201], [-19.6, -5, 197], [-20.6, -4, 190]], 0.16, FRAME, 6 + detail);
   // Long beams that cross the way at the height of the eyes.
-  welder.truss([6, 0.9, 173], [-24, 1.6, 171], { wide: 0.9, high: 0.9, bay: [5, 2.8, 1.8][detail], thick: 0.16, strut: 0.1, look: GREEN, sides: "left right" });
+  welder.truss([14, -1.6, 170], [-26, -0.6, 168], { wide: 0.9, high: 0.9, bay: [5, 2.8, 1.8][detail], thick: 0.16, strut: 0.1, look: GREEN, sides: "left right" });
+  welder.quad([14, -1.1, 169.4], [14, -1.1, 170.6], [-26, -0.1, 168.6], [-26, -0.1, 167.4], LIGHT);
   welder.truss([6, 4.6, 184], [-21, 4.6, 184], { wide: 0.7, high: 0.9, bay: [5, 2.8, 1.8][detail], thick: 0.15, strut: 0.09, look: GREEN, sides: "left right" });
-  welder.box([-24.2, 1.6, 171], [0.4, 0.4, 0.4], RED_LAMP);
+  welder.box([-26.2, -0.6, 168], [0.4, 0.4, 0.4], RED_LAMP);
 }
 
 // The bright catwalk from the deck with the dome to the gallery, with its towers.
@@ -225,30 +226,33 @@ export function buildCatwalk(welder) {
   }
   welder.truss([(left + right) / 2, floor - 1.1, front], [(left + right) / 2, floor - 1.1, back], { wide: 1.6, high: 1.2, bay: [5, 3, 2][detail], thick: 0.15, strut: 0.09, look: LIGHT });
   welder.box([right + 0.1, floor - 0.1, back + 0.4], [0.3, 0.24, 0.4], RED_LAMP);
-  // The tower on its left: pale posts with a ladder in it, and a lamp in a case.
-  buildMast(welder, -5.6, 156, 9, -26, { wide: 2.4, look: LIGHT, hasNet: false });
-  buildLadder(welder, [-5.6, -10, 154.9], 17, [0, 0, 1], LIGHT);
-  welder.box([-5.6, 2.4, 157.4], [3, 2, 0.5], DARK);
-  welder.box([-5.6, 2.4, 157.72], [2.3, 1.3, 0.2], lampLook([0.6, 1, 0.8], 1));
-  welder.box([-5.6, -5.2, 156], [3, 0.2, 3], FLOORS.slots);
-  buildMast(welder, -9.8, 146, 9, -20, { wide: 1.6 });
-  buildMast(welder, 3.6, 148, 9, -14, { wide: 1.4, hasNet: false });
-  buildRoofWork(welder, 169, 132);
-  buildRoofLamp(welder, 0.6, 7.9, 141, 1, 2);
-  buildWallWork(welder, 169, 134, 13);
-  // Under the roof hang a dark body with a round belly and a drum with its net.
-  welder.box([-2, 7.4, 128], [13, 2.6, 8], GREY);
-  const [disc] = DISCS;
-  const sides = [12, 22, 36][detail];
-  const top = underAt(disc.at[1], disc.at[0]);
-  welder.turned([disc.at[0], top, disc.at[1]], [0, -1, 0], [[0, 2.6], [top - 1.4, 2.6], [top - 1.2, 2.9], [top + 1.4, 2.9]], sides, { colour: [0.2, 0.24, 0.24], kind: KINDS.ribs, open: 1 });
-  welder.turned([disc.at[0], -2.6, disc.at[1]], [0, -1, 0], [[0, 2.94], [0.7, 2.94]], sides, HAZARD);
-  welder.turned([disc.at[0], -1.4, disc.at[1]], [0, -1, 0], [[0, 2.9], [disc.height * -1 - 1.4, 2.2], [disc.height * -1 - 1.2, 0.02]], sides, LIGHT);
-  buildRingWalk(welder, disc.at, disc.radius, disc.height, 2.2, LIGHT);
-  // Slanted white panels, a girder and more masts out on the open side.
-  for (const [x, z, tilt] of [[-20, 148, 5], [-24, 138, 7]]) {
-    welder.bar([x, -16, z], [x + tilt, 12, z - 3], 0.5, 3.4, WHITE, { hasEnds: true });
+  // The tower on its left: pale posts with a ladder, and a cabin with green light.
+  buildMast(welder, -6, 155, underAt(155, -6) + 1, -26, { wide: 2.4, look: LIGHT, hasNet: false });
+  buildLadder(welder, [-6, -10, 153.8], 9, [0, 0, 1], LIGHT);
+  welder.box([-6, -0.9, 155], [4.4, 0.24, 4.2], FLOORS.slots);
+  welder.box([-6.2, 0.4, 154.6], [3.2, 2, 2.6], DARK);
+  welder.box([-6.2, 0.5, 156.02], [2.5, 1.1, 0.2], lampLook([0.5, 1, 0.78], 1));
+  welder.box([-4.52, 0.5, 154.6], [0.2, 1, 1.8], lampLook([0.5, 1, 0.78], 0.7));
+  welder.railing([[-8.1, -0.8, 157], [-3.9, -0.8, 157], [-3.9, -0.8, 153]], LIGHT, { high: 0.9 });
+  welder.box([-6, -5.2, 155], [3, 0.2, 3], FLOORS.slots);
+  buildMast(welder, -10.6, 141, underAt(141, -10.6) + 0.6, -20, { wide: 1.6 });
+  // The belly over it is smooth, but for a broad brown stripe that runs across it,
+  // up to the right, a few seams and round lids.
+  const pieces = 6 + detail * 5;
+  for (let piece = 0; piece < pieces; piece += 1) {
+    const place = (share, aside) => {
+      const x = -12 + share * 40;
+      const z = 151 - share * 46 + aside;
+      return [x, underAt(z, x) - 0.05, z];
+    };
+    const from = piece / pieces;
+    const to = (piece + 1) / pieces;
+    welder.quad(place(from, 0.9), place(to, 0.9), place(to, -0.9), place(from, -0.9), STRIPE);
   }
+  for (const [x, z, radius] of [[-4, 126, 0.7], [3, 146, 0.5], [7, 130, 0.9]]) {
+    welder.turned([x, underAt(z, x) + 0.02, z], [0.26, -0.96, 0], [[0, radius], [0.08, radius - 0.04], [0.1, radius * 0.8], [0.02, radius * 0.78], [0.02, 0.02]], 10 + detail * 8, GREY);
+  }
+  // A slim beam that leads off to the left.
   buildBeam(welder, [-6.4, -1.4, 135], [-24, -1.4, 137], 1.6, { look: GREEN });
   welder.pipe([[-9.8, -6, 145], [-6, -8, 141], [-3, -7.4, 138]], 0.12, RUST, 6 + detail);
 }

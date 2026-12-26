@@ -28,7 +28,7 @@ function buildBlock(welder) {
       return line.map(([x, y]) => {
         return [x, y, z];
       });
-    }), GREY, { isRound: true, sheetAt: upright });
+    }), { ...WHITE, colour: [0.5, 0.52, 0.55] }, { isRound: true, sheetAt: upright });
   }
   // Its back, which only someone who flies round it sees.
   for (let z = front; z > back + 6; z -= 15.75) {
@@ -157,8 +157,8 @@ export function buildGallery(welder) {
   buildCagedBeam(welder, 97, -3.4, 25, false);
   buildCagedBeam(welder, 77, -3.6, 21, true);
   // What hangs under the hull on the right.
-  welder.truss([7, underAt(110, 7) - 0.9, 126], [7, underAt(80, 7) - 0.9, 62], { wide: 1, high: 1.3, bay: [8, 4, 2.6][detail], thick: 0.16, strut: 0.1, look: DARK });
-  for (const z of [118, 104, 86, 70]) {
+  welder.truss([7, underAt(100, 7) - 0.9, 108], [7, underAt(80, 7) - 0.9, 70], { wide: 1, high: 1.3, bay: [8, 4, 2.6][detail], thick: 0.16, strut: 0.1, look: DARK });
+  for (const z of [104, 86, 70]) {
     welder.box([4, underAt(z, 4) - 0.3, z], [2.4, 0.6, 3], GREY);
   }
   // The bridge: slits between two girders as high as a rail, under a crossed frame.

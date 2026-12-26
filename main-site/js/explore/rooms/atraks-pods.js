@@ -43,7 +43,7 @@ const AMBER = paintOf("#ffbf6a", { glow: 3 });
 // The wall runs into the floor in a curve of this radius, and the openings are cut
 // into the curve as well, so that their round feet lie on the floor. A place on it
 // is told by how far across it is, and by the way along the curve and up the wall.
-const CURVE = 1.15;
+const CURVE = 1.6;
 const CURVE_LONG = (CURVE * Math.PI) / 2;
 // Where an opening begins on that way, and how tall its round foot is.
 const FOOT = { from: 0.32, tall: 1.3 };
@@ -143,8 +143,12 @@ function shaft(solid, tall) {
     ring.push([SHAFT_RADIUS, from, RIBS_DARK, 0.5], [SHAFT_RADIUS, from + step * 0.62, RIBS, 0.7], [SHAFT_RADIUS - 0.1, from + step * 0.66, RIBS, 0.9], [SHAFT_RADIUS - 0.1, from + step * 0.94, RIBS_DARK, 0.7]);
   }
   ring.push([SHAFT_RADIUS, tall - 0.2, null]);
-  // From the south-west round the north to the south-east.
-  solid.lathe(0, 0, ring, 26, { from: Math.PI * 0.78, to: Math.PI * 2.22, isInside: true });
+  // From the south-west round the north to the south-east, and on both sides from
+  // there to the wall.
+  solid.lathe(0, 0, ring, 26, { from: Math.PI * 0.84, to: Math.PI * 2.16, isInside: true });
+  const [edge, near] = [Math.cos(Math.PI * 0.16) * SHAFT_RADIUS, Math.sin(Math.PI * 0.16) * SHAFT_RADIUS];
+  solid.plate([[-edge, -0.2, CABIN.out - 0.3], [-edge, -0.2, near], [-edge, tall - 0.2, near], [-edge, tall - 0.2, CABIN.out - 0.3]], RIBS_DARK);
+  solid.plate([[edge, -0.2, near], [edge, -0.2, CABIN.out - 0.3], [edge, tall - 0.2, CABIN.out - 0.3], [edge, tall - 0.2, near]], RIBS_DARK);
   // The floor round the pod. There is none under it: it would pass through the pod
   // when that sets off or comes to rest.
   for (const [west, east, north, south] of [[-1.9, 1.9, 1.34, 1.75], [-1.9, -1.24, -1.9, 1.34], [1.24, 1.9, -1.9, 1.34]]) {

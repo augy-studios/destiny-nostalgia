@@ -39,6 +39,9 @@ const PLACES = {
   hatch: [1280, 1856, 192, 192],
   star: [1472, 1856, 192, 192],
   warning: [1664, 1856, 384, 96],
+  holes: [1664, 1952, 384, 96],
+  stain: [1856, 1408, 192, 192],
+  zigzag: [1856, 1600, 192, 256],
 };
 
 // The same places as shares of the sheet, a hair inside their edges.
@@ -326,21 +329,27 @@ const PAINTERS = {
     table(pen, 156, 20, 84, 152, chance);
   },
   podPanel(pen, width, height) {
-    pen.fillStyle = "#11141c";
+    // A blue sign with notched corners, and a square of red dots in it.
+    pen.fillStyle = "#0b0f18";
     pen.fillRect(0, 0, width, height);
-    pen.fillStyle = "#c9d8ff";
-    pen.fillRect(16, 12, 96, 10);
-    pen.fillStyle = "#5d7ff0";
-    disc(pen, 64, 96, 40);
-    pen.fillStyle = "#11141c";
-    disc(pen, 64, 96, 30);
-    pen.fillStyle = "#e4ebff";
-    for (const x of [48, 58, 68, 78]) {
-      pen.fillRect(x, 80, 5, 32);
+    pen.fillStyle = "#3f8fd8";
+    pen.fillRect(14, 52, 100, 88);
+    pen.fillRect(30, 34, 68, 124);
+    pen.fillStyle = "#9fdcff";
+    for (const [x, y] of [[22, 60], [98, 60], [22, 124], [98, 124]]) {
+      pen.fillRect(x, y, 8, 8);
     }
-    pen.fillStyle = "#5d7ff0";
-    pen.fillRect(20, 154, 88, 8);
-    pen.fillRect(20, 168, 60, 8);
+    pen.fillStyle = "#151425";
+    pen.fillRect(30, 60, 68, 72);
+    pen.fillStyle = "#ff4a5e";
+    for (let row = 0; row < 4; row += 1) {
+      for (let column = 0; column < 4; column += 1) {
+        pen.fillRect(36 + column * 15, 67 + row * 16, 10, 10);
+      }
+    }
+    pen.fillStyle = "#3f8fd8";
+    pen.fillRect(38, 14, 52, 7);
+    pen.fillRect(38, 170, 52, 7);
   },
   orangeScreen(pen, width, height, chance) {
     pen.fillStyle = "#6a3410";
@@ -747,6 +756,34 @@ const PAINTERS = {
       pen.lineTo(x + 63, 0);
       pen.lineTo(x + 23, height);
       pen.fill();
+    }
+  },
+  holes(pen, width, height) {
+    // Rows of round vent holes.
+    for (let row = 0; row < 4; row += 1) {
+      for (let column = 0; column < 16; column += 1) {
+        disc(pen, 12 + column * 24, 12 + row * 24, 7.5);
+      }
+    }
+  },
+  stain(pen, width, height, chance) {
+    // Something spilt: a dark middle, and drops round it.
+    const middle = width / 2;
+    for (let count = 0; count < 210; count += 1) {
+      const angle = chance() * FULL_TURN;
+      const far = chance() ** 0.8 * middle * 0.86;
+      const uneven = 0.7 + 0.3 * Math.sin(angle * 3 + 1) * Math.sin(angle * 7);
+      pen.globalAlpha = 0.2 + 0.5 * (1 - far / middle);
+      disc(pen, middle + Math.cos(angle) * far * uneven, height / 2 + Math.sin(angle) * far * uneven, 2 + chance() * 15 * (1.1 - far / middle));
+    }
+    pen.globalAlpha = 1;
+  },
+  zigzag(pen, width, height) {
+    // Broad jagged strokes, as printed on the grey cloths.
+    for (let row = 0; row < 4; row += 1) {
+      const top = 12 + row * 62;
+      pen.lineWidth = 17 - row * 2;
+      line(pen, [[8, top + 34], [50, top], [66, top + 30], [112, top + 2], [126, top + 34], [184, top + 6]]);
     }
   },
 };

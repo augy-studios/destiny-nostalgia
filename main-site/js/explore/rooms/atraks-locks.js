@@ -2,10 +2,11 @@
 // round rim, a white lid that slopes down to the door with a red picture on it,
 // and a dark door with a window like half a moon. Behind an open one lies a short
 // chamber with a red stripe on its floor, and at its end the door out to space.
+import { smoothLine } from "./atraks-builder.js";
 import { PAINTS, paintOf } from "./atraks-paints.js";
 import { REGIONS } from "./atraks-pictures.js";
 import { LOCK } from "./atraks-plan.js";
-import { INK, doorPanel, placed, softShadow, stripLamp, wallMark } from "./atraks-things.js";
+import { INK, doorPanel, floorMark, placed, softShadow, stripLamp, wallMark } from "./atraks-things.js";
 
 const PALE_LAMP = paintOf("#fff0ee", { glow: 3 });
 const WARM = paintOf("#d8cdc8", { gloss: 0.42, kind: "plates" });
@@ -13,7 +14,10 @@ const LEAF = paintOf("#4a4140", { gloss: 0.45, kind: "machine" });
 const LEAF_RIM = paintOf("#6a5d5b", { gloss: 0.5 });
 const PANE = paintOf("#584a4a", { gloss: 0.8 });
 const SPACE = paintOf("#2f3e50", { gloss: 0.85, glow: 0.05 });
-const STRIPE = paintOf("#9a3418", { gloss: 0.4, kind: "plates" });
+const STRIPE = paintOf("#dd4a1c", { gloss: 0.4, glow: 0.04 });
+const CREAM = paintOf("#ddd0bd", { gloss: 0.42, kind: "plates" });
+const CREAM_PLAIN = paintOf("#e4d9c8", { gloss: 0.45 });
+const RECESS = paintOf("#a89a88", { gloss: 0.4, glow: 0.08 });
 
 // Half the width of a lock at a height, at its rim and at the wall of its door:
 // narrowest at the knee, wide at the foot.
@@ -24,8 +28,9 @@ const WIDEST = 3.35;
 // The chamber behind the door: half its width at a height.
 const SIDE = [[0, 1.5], [1.05, 2.45], [1.9, 2.45], [2.95, 1.5]];
 
-// The door itself, or, when it is open, only the edge of its upper half.
-function buildLeaf(set, z, pane, isOpen) {
+// The door itself, or, when it is open, only the edge of its upper half. `wide` is
+// half the width of its upper window.
+function buildLeaf(set, z, pane, isOpen, wide = 0.95) {
   const { solid } = set;
   const { half, height } = LOCK;
   const frame = [[-half, 0], [-half, height - 0.4], [-half + 0.4, height], [half - 0.4, height], [half, height - 0.4], [half, 0]].map(([x, y]) => { return [x, y, z + 0.1]; });
@@ -35,7 +40,7 @@ function buildLeaf(set, z, pane, isOpen) {
     return;
   }
   solid.block([-half, 0, z - 0.02], [half, height, z + 0.06], LEAF, { skip: "zyxX" });
-  solid.block([-0.95, 1.62, z + 0.05], [0.95, 2.3, z + 0.075], pane, { edge: 0.02, skip: "z" });
+  solid.block([-wide, 1.62, z + 0.05], [wide, 2.3, z + 0.075], pane, { edge: 0.02, skip: "z" });
   const moon = [];
   for (let step = 0; step <= 12; step += 1) {
     const angle = Math.PI + (step / 12) * Math.PI;
@@ -43,7 +48,7 @@ function buildLeaf(set, z, pane, isOpen) {
   }
   solid.prism(moon, z + 0.05, z + 0.075, pane);
   solid.pipe([...moon, moon[0]].map(([x, y]) => { return [x, y, z + 0.08]; }), 0.05, 6, LEAF_RIM);
-  solid.pipe([[-0.95, 1.62], [-0.95, 2.3], [0.95, 2.3], [0.95, 1.62], [-0.95, 1.62]].map(([x, y]) => { return [x, y, z + 0.08]; }), 0.05, 6, LEAF_RIM);
+  solid.pipe([[-wide, 1.62], [-wide, 2.3], [wide, 2.3], [wide, 1.62], [-wide, 1.62]].map(([x, y]) => { return [x, y, z + 0.08]; }), 0.05, 6, LEAF_RIM);
   solid.block([-0.09, 0.2, z + 0.06], [0.09, 1.3, z + 0.14], LEAF_RIM, { edge: 0.02, skip: "z" });
   solid.push({ at: [0, 1.42, z + 0.06], tip: Math.PI / 2 });
   solid.lathe(0, 0, [[0.34, 0, LEAF_RIM], [0.34, 0.1, LEAF_RIM], [0.26, 0.14, LEAF], [0.1, 0.12, LEAF], [0, 0.16, null]], 22);
@@ -64,12 +69,19 @@ function buildChamber(set) {
   solid.plate([[-half, 0, -deep], [-half, 0, near], [-half, height, near], [-half, height, -deep]], LEAF);
   solid.plate([[-half, height, near], [half, height, near], [half, height, -deep], [-half, height, -deep]], LEAF);
   solid.plate([[-half, 0, -deep], [half, 0, -deep], [half, 0, near], [-half, 0, near]], PAINTS.grate);
-  solid.floor([[-1.5, far], [1.5, far], [1.5, near], [-1.5, near]], 0, WARM);
-  solid.floor([[-0.42, far + 0.5], [0.42, far + 0.5], [0.42, near - 0.3], [-0.42, near - 0.3]], 0.014, STRIPE);
-  solid.floor([[-1.5, far], [1.5, far], [1.5, near], [-1.5, near]], LINTEL, WARM, { isCeiling: true });
+  solid.floor([[-1.5, far], [1.5, far], [1.5, near], [-1.5, near]], 0, CREAM);
+  solid.floor([[-0.6, far + 1], [0.6, far + 1], [0.6, near], [-0.6, near]], 0.014, STRIPE);
+  for (const x of [-0.72, 0.68]) {
+    solid.block([x, 0, far + 1], [x + 0.04, 0.012, near], PAINTS.darkPlain, { skip: "yzZ" });
+  }
+  floorMark(set, "holes", 0, near - 1.2, 1, 0.3, 0.014, INK.black);
+  floorMark(set, "holes", 0, far + 2, 1, 0.3, 0.014, INK.black);
+  floorMark(set, "letters", 1.06, near - 2.6, 1.6, 0.16, 0, INK.black, Math.PI / 2);
+  floorMark(set, "stripes", -1.08, near - 4.6, 0.5, 0.9, 0, INK.grey);
+  solid.floor([[-1.5, far], [1.5, far], [1.5, near], [-1.5, near]], LINTEL, CREAM, { isCeiling: true });
   for (const isMirrored of [false, true]) {
     solid.push({ isMirrored });
-    [WARM, PAINTS.dark, WARM].forEach((paint, index) => {
+    [CREAM, RECESS, CREAM].forEach((paint, index) => {
       const [low, wide] = SIDE[index];
       const [high, narrow] = SIDE[index + 1];
       solid.plate([[wide, low, far], [wide, low, near], [narrow, high, near], [narrow, high, far]], paint);
@@ -84,14 +96,29 @@ function buildChamber(set) {
     solid.pop();
   }
   solid.plate([[1.75, height, near], [-1.75, height, near], [-1.5, LINTEL, near], [1.5, LINTEL, near]], LEAF);
-  const ring = [[-1.36, 0], [-2.26, 1.08], [-2.26, 1.88], [-1.42, 2.8], [1.42, 2.8], [2.26, 1.88], [2.26, 1.08], [1.36, 0]];
-  for (const z of [near - 0.6, (near + far) / 2 - 1.4, far + 0.7]) {
-    solid.pipe(ring.map(([x, y]) => { return [x, y, z]; }), 0.15, 8, PAINTS.whitePlain);
+  // One thick smooth ring with round corners, and between it and the doors slanted
+  // ribs in the recesses, each with a line of light behind it.
+  const steps = solid.pieces(8, 5);
+  const ring = smoothLine([[-1.3, 0, 0], [-1.72, 0.4, 0], [-2.14, 0.94, 0], [-2.26, 1.46, 0], [-2.12, 2, 0], [-1.72, 2.46, 0], [-1.2, 2.7, 0], [0, 2.76, 0], [1.2, 2.7, 0], [1.72, 2.46, 0], [2.12, 2, 0], [2.26, 1.46, 0], [2.14, 0.94, 0], [1.72, 0.4, 0], [1.3, 0, 0]], Math.ceil(steps / 2));
+  const middle = (near + far) / 2 + 0.6;
+  for (const aside of [-0.16, 0.16]) {
+    solid.pipe(ring.map(([x, y]) => { return [x, y, middle + aside]; }), 0.24, 10, CREAM_PLAIN);
+  }
+  for (const side of [-1, 1]) {
+    for (const z of [near - 0.9, near - 1.9, far + 2.2, far + 1.2]) {
+      solid.bar([side * 2.4, 1.02, z], [side * 2.4, 1.94, z - 0.4], 0.16, CREAM_PLAIN);
+      solid.bar([side * 2.41, 1.08, z - 0.2], [side * 2.41, 1.88, z - 0.6], 0.05, PALE_LAMP);
+    }
+  }
+  // Red cables on the right of the outer door.
+  for (let cable = 0; cable < 5; cable += 1) {
+    const x = 1.5 + cable * 0.075;
+    solid.pipe([[x, 0.02, far + 0.1], [x + 0.06, 0.7, far + 0.12], [x + 0.2, 1.3, far + 0.14 + cable * 0.01], [x - 0.02, 1.9, far + 0.12], [x - 0.24, 2.5, far + 0.1]], 0.026, 5, PAINTS.redCable);
   }
   stripLamp(set, [-0.6, LINTEL - 0.1, near - 1.6], [0.6, LINTEL - 0.1, near - 1.6], 0.2, PALE_LAMP, PAINTS.dark);
   stripLamp(set, [-0.6, LINTEL - 0.1, far + 1.6], [0.6, LINTEL - 0.1, far + 1.6], 0.2, PALE_LAMP, PAINTS.dark);
   solid.floor([[-1.3, far + 0.06], [1.3, far + 0.06], [1.3, far + 1], [-1.3, far + 1]], 0.026, PAINTS.grate);
-  buildLeaf(set, far + 0.02, SPACE, false);
+  buildLeaf(set, far + 0.02, SPACE, false, 1.16);
 }
 
 // An airlock in a wall. `at` is the middle of its foot on the line of the wall,

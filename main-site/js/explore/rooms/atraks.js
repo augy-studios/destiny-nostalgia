@@ -13,7 +13,9 @@
 //   atraks-shades.js    how everything is lit
 //   atraks-sky.js       the two skies
 //   atraks-things.js    consoles, crates, pods, railings
-//   atraks-hall.js, -sides.js, -lab.js, -cave.js, -shaft.js, -ice.js   the crypt
+//   atraks-heaps.js     heaps, tanks, benches, scanners, coils, wrecks
+//   atraks-hall.js, -entry.js, -lab.js, -ring.js, -cave.js, -shaft.js, -ice.js   the crypt
+//   atraks-sides.js, -yellow.js, -red.js                                its two side rooms
 //   atraks-station.js, -stage.js, -lifts.js, -balconies.js            the hall of the station
 //   atraks-wings.js, -walk.js, -locks.js, -hull.js                    its other rooms, and outside
 //   atraks-pods.js, -ride.js, -ride-path.js, -ride-sky.js, -ride-tube.js   the pods
@@ -21,6 +23,7 @@
 import { canUseWebGl2, loadThree } from "../../play/verity-scene-common.js";
 import { createBuilder } from "./atraks-builder.js";
 import { buildCave, buildCaveMist } from "./atraks-cave.js";
+import { buildEntry } from "./atraks-entry.js";
 import { buildHall, buildHallLights } from "./atraks-hall.js";
 import { buildHull } from "./atraks-hull.js";
 import { buildIce } from "./atraks-ice.js";
@@ -28,13 +31,14 @@ import { buildControl, buildLab, buildLabMist } from "./atraks-lab.js";
 import { paintPictures } from "./atraks-pictures.js";
 import { CRYPT, STATION, cryptFloorAt, isRideArea, podAt, stationFloorAt } from "./atraks-plan.js";
 import { podFloorAt } from "./atraks-ride-path.js";
+import { buildRed, buildRedMist } from "./atraks-red.js";
 import { createPodRide } from "./atraks-ride.js";
 import { createShades } from "./atraks-shades.js";
 import { buildShaft, buildShaftMist } from "./atraks-shaft.js";
-import { buildRed, buildSideMist, buildYellow } from "./atraks-sides.js";
 import { skyShade } from "./atraks-sky.js";
 import { buildStation, buildStationMist } from "./atraks-station.js";
 import { buildWing } from "./atraks-wings.js";
+import { buildYellow, buildYellowMist } from "./atraks-yellow.js";
 import { ZONES } from "./atraks-zones.js";
 
 const EXPOSURE = 1;
@@ -45,6 +49,7 @@ const ROOMS = [
   { zone: "hall", area: CRYPT, build: buildHall },
   { zone: "lab", area: CRYPT, build: buildLab },
   { zone: "control", area: CRYPT, build: buildControl },
+  { zone: "entry", area: CRYPT, build: buildEntry },
   { zone: "red", area: CRYPT, build: buildRed },
   { zone: "yellow", area: CRYPT, build: buildYellow },
   { zone: "cave", area: CRYPT, build: buildCave },
@@ -56,7 +61,7 @@ const ROOMS = [
   { zone: "outside", area: STATION, build: buildHull },
 ];
 // Lit clouds: each { at, size, light } (light as a colour), and how much it drifts.
-const MIST = [[buildHallLights, buildSideMist, buildLabMist, buildCaveMist, buildShaftMist], [buildStationMist]];
+const MIST = [[buildHallLights, buildRedMist, buildYellowMist, buildLabMist, buildCaveMist, buildShaftMist], [buildStationMist]];
 
 // A moment for the page between two pieces of work.
 function rest() {

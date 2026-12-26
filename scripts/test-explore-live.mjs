@@ -893,7 +893,9 @@ async function testParty() {
   party.isUp = false;
   await pass(HOST_LOST_MILLISECONDS + 2000);
   assert.ok(bea.others.every((other) => { return !other.isParty; }));
+  assert.equal(party.walks.get("p1").isOver(), false);
   party.walks.get("p1").endParty();
+  assert.equal(party.walks.get("p1").isOver(), true);
   assert.deepEqual(bea.company.channels(), ["local"]);
   assert.equal(bea.company.say("party", "hello?"), "offline");
   assert.equal(bea.isInside, true);

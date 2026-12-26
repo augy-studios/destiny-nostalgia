@@ -45,6 +45,8 @@ export const MIST_RADIUS = 2400;
 // Rain only falls on an eye lower than this, and only inside the map.
 export const RAIN_CEILING = 60;
 export const ORB_SEEN_DISTANCE = 3000;
+// The same inside a lift pod, in metres: it shuts out everybody but its riders.
+export const POD_SEEN_DISTANCE = 6;
 export const NAMES_SHOWN_MOST = 12;
 export const BUBBLE_SECONDS = 6;
 // A stranger closer than this to your eye fades to CLOSE_ORB_SHARE.

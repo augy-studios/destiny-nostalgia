@@ -1,7 +1,7 @@
 // Explore: the hull of the Morning Star: the long body beside the way outside,
 // the part behind it where the fight with Atraks was, the dark heart of the
 // station in the middle of the ring, and the arms with their combs of sun panels.
-import { BOOMS, FAR_HULL, HUB, HULL_HOLES, HULL_KEYS, hullOutlineAt, isRoofed } from "./spacewalk-plan.js";
+import { BEND_FROM, BOOMS, FAR_HULL, HUB, HULL_HOLES, HULL_KEYS, hullOutlineAt, isRoofed } from "./spacewalk-plan.js";
 import { KINDS, acrossOf, add, chanceAt, unitOf } from "./spacewalk-welder.js";
 
 export const WHITE = { colour: [0.66, 0.67, 0.72], kind: KINDS.hull, open: 1 };
@@ -13,7 +13,8 @@ export const RIBS = { colour: [0.3, 0.32, 0.36], kind: KINDS.ribs, open: 0.9 };
 export const BOARDS = { colour: [0.42, 0.45, 0.52], kind: KINDS.boards, open: 1 };
 export const GLASS = { colour: [0.012, 0.014, 0.02], kind: KINDS.steel, open: 1 };
 
-const UNDERSIDE = { colour: [0.3, 0.29, 0.34], kind: KINDS.boards, open: 1 };
+const UNDERSIDE = { colour: [0.5, 0.5, 0.55], kind: KINDS.gloss, open: 1 };
+const FLANK_WHITE = { colour: [0.8, 0.79, 0.84], kind: KINDS.gloss, open: 1 };
 
 // A lamp that shines by itself.
 export function lampLook(colour, strength) {
@@ -26,7 +27,7 @@ export function deeper(look, open) {
 }
 
 // Rounds the corners of an outline: each becomes `pieces` + 1 places.
-function rounded(outline, radius, pieces) {
+export function rounded(outline, radius, pieces) {
   const places = [];
   outline.forEach((corner, index) => {
     const before = outline[(index + outline.length - 1) % outline.length];
@@ -103,7 +104,12 @@ export function buildHull(welder, front, back) {
   const pieces = [2, 3, 5][detail];
   const stops = hullStops(front, back, [16, 9, 6][detail]);
   const rows = stops.map((z) => {
-    return rounded(hullOutlineAt(z), 2.6, pieces).map(([x, y]) => {
+    let outlineAt = z;
+    if (z === front) {
+      // A part starts with the outline that goes on from here.
+      outlineAt = z - 0.0001;
+    }
+    return rounded(hullOutlineAt(outlineAt), 2.6, pieces).map(([x, y]) => {
       return [x, y, z];
     });
   });
@@ -127,8 +133,12 @@ export function buildHull(welder, front, back) {
         return BOARDS;
       }
       // Where it only hangs over the way, its flat underside is dark.
-      if (side < 4 && z <= HULL_KEYS[1].z && z > -130) {
+      if (side < 4 && z < 176 && z > -130) {
         return UNDERSIDE;
+      }
+      // The white flank and what leans out over it are one smooth surface.
+      if (z <= BEND_FROM && side >= 2 && side <= 5) {
+        return FLANK_WHITE;
       }
       return WHITE;
     },
@@ -147,14 +157,14 @@ export function buildHull(welder, front, back) {
     for (let index = 0; index < places.length - 1; index += 1) {
       // Not across the way into the cream room, and only where there is a wall.
       const z = places[index][2];
-      const hasWall = z > 262 || (z <= 247 && z > 134) || (z <= -42 && z > -90);
+      const hasWall = z > 262 || (z <= 247 && z > 182) || (z <= -42 && z > -90);
       if (hasWall) {
         welder.bar(places[index], places[index + 1], thick * 0.7, thick, WHITE);
       }
     }
   }
   // A dark belt with girders in it above the lip of the roof.
-  for (let z = front - 2; z > back + 6; z -= 6) {
+  for (let z = front - 2; z > back + 6 && z > BEND_FROM; z -= 6) {
     const outline = hullOutlineAt(z);
     const next = hullOutlineAt(z - 6);
     welder.truss([outline[5][0] - 0.2, outline[5][1] + 0.9, z], [next[5][0] - 0.2, next[5][1] + 0.9, z - 6], { wide: 0.5, high: 1.5, bay: [6, 3, 1.5][detail], thick: 0.14, strut: 0.09, look: DARK, sides: "left" });

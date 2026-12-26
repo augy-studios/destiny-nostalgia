@@ -7,7 +7,7 @@
 
 // How a face is painted.
 export const KINDS = {
-  hull: 0, steel: 1, comb: 2, slots: 3, mesh: 4, lamp: 5, ribs: 6, tiles: 7, cells: 8, mark: 9, boards: 10, vents: 11, slats: 12, screen: 13,
+  hull: 0, steel: 1, comb: 2, slots: 3, mesh: 4, lamp: 5, ribs: 6, tiles: 7, cells: 8, mark: 9, boards: 10, vents: 11, slats: 12, screen: 13, gloss: 14,
 };
 
 // A number from 0 to 1 that is always the same for the same place.

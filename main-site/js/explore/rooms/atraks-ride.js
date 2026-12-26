@@ -35,7 +35,7 @@ const CABIN_ZONE = zone({
   air: [0, 0, 0],
   density: 0,
 });
-const GOLD_LIGHT = [9, 5.6, 1.5];
+const GOLD_LIGHT = [5.8, 3.7, 0.95];
 const TUBE_ZONE = zone({
   room: [[-9, -40, -9], [9, 60, 9]],
   lamps: [lamp([0, TUBE.foot + 1, 0], [0, 24, 0], 6, [0.4, 0.27, 0.24])],

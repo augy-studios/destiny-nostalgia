@@ -48,7 +48,7 @@ function distanceBetween(first, second) {
 //
 // People are { pid, name, colour, liveId, place, area, pathNumber, seat, isMe },
 // this player among them when they are there. Returns:
-//   isHost, mapId(), people(), hasChat()
+//   isHost, mapId(), people(), hasChat(), isOver()
 //   attach({ onPeople(people), onMove(pid, spot), onSay(pid, name, text),
 //        onMap(mapId) })   the map view listens from now on (null: no more). A
 //        spot is { place, area, isMoving }
@@ -504,6 +504,10 @@ export function createPartyWalk(options, testParts) {
     },
     people() {
       return people;
+    },
+    // Whether this player is out of the party by now.
+    isOver() {
+      return isOver;
     },
     // Whether party chat works now: for a guest once the host has answered.
     hasChat() {

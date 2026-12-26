@@ -25,6 +25,10 @@ export const KINDS = {
   slats: 9,
   // Clear glass with a gleam.
   glass: 10,
+  // Old tread plates under patches of moss.
+  moss: 11,
+  // A pale floor under years of dirt, with big square plates.
+  filth: 12,
 };
 const KIND_STEP = 20;
 // Light above this is what a glow of 255 gives.
@@ -36,6 +40,12 @@ function lightOf(value) {
     return value / 12.92;
   }
   return ((value + 0.055) / 1.055) ** 2.4;
+}
+
+// The paint between two others: `share` 0 is the first.
+export function mixPaints(from, to, share) {
+  const part = Math.min(Math.max(share, 0), 1);
+  return { ...from, tint: from.tint.map((value, index) => { return Math.round(value + (to.tint[index] - value) * part); }) };
 }
 
 // Makes a paint. `colour` is "#rrggbb"; the shares run from 0 to 1, and `glow` is
@@ -68,7 +78,7 @@ export const PAINTS = {
   redFloor: paintOf("#7d2216", { gloss: 0.44, kind: "plates" }),
   darkRed: paintOf("#5a1511", { gloss: 0.4, kind: "plates" }),
   maroon: paintOf("#4a211c", { gloss: 0.4, kind: "plates" }),
-  yellow: paintOf("#c69400", { gloss: 0.4 }),
+  yellow: paintOf("#e6c400", { gloss: 0.42 }),
   yellowPlates: paintOf("#c4a200", { gloss: 0.58, kind: "plates" }),
   orange: paintOf("#c8701a", { gloss: 0.5 }),
   orangeFloor: paintOf("#c4651a", { gloss: 0.6, kind: "plates" }),
@@ -81,6 +91,13 @@ export const PAINTS = {
   glass: paintOf("#9fc4c8", { gloss: 0.95, kind: "glass" }),
   screen: paintOf("#ffffff", { gloss: 0.6, kind: "screen", glow: 0.42 }),
   brightScreen: paintOf("#ffffff", { gloss: 0.6, kind: "screen", glow: 1.7 }),
+  moss: paintOf("#6b6d38", { gloss: 0.34, kind: "moss" }),
+  filth: paintOf("#a9aca4", { gloss: 0.4, kind: "filth" }),
+  yellowCase: paintOf("#c9a800", { gloss: 0.45 }),
+  orangeCase: paintOf("#b9660f", { gloss: 0.45 }),
+  hoseYellow: paintOf("#a07a20", { gloss: 0.32 }),
+  redCable: paintOf("#c02a1c", { gloss: 0.4 }),
+  redBrown: paintOf("#5e2418", { gloss: 0.45 }),
   mark: paintOf("#ffffff", { gloss: 0.35 }),
   lamp: paintOf("#eaf4ff", { glow: 5 }),
   softLamp: paintOf("#eaf4ff", { glow: 1.5 }),

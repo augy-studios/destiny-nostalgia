@@ -238,6 +238,30 @@ const FRAGMENT = `
       float slat = smoothstep(0.38, 0.5 + wide * 4.0, abs(fract(flatPlace.y / 0.14) - 0.5));
       slat = mix(slat, 0.3, smoothstep(0.04, 0.14, wide));
       colour *= 1.0 - 0.85 * slat;
+    } else if (kind > 10.5 && kind < 11.5) {
+      // Tread plates: rows of short raised bars, and moss that has eaten into them.
+      vec2 cell = flatPlace / 0.11;
+      float turned = mod(floor(cell.x) + floor(cell.y), 2.0);
+      vec2 part = fract(cell) - 0.5;
+      if (turned > 0.5) {
+        part = part.yx;
+      }
+      float pixel = fwidth(flatPlace.x) + fwidth(flatPlace.y);
+      float bump = (1.0 - smoothstep(0.1, 0.18, abs(part.x))) * (1.0 - smoothstep(0.34, 0.44, abs(part.y)));
+      bump = mix(bump, 0.3, smoothstep(0.02, 0.09, pixel));
+      float line = joints(flatPlace, vec2(2.4, 2.4), 0.014);
+      float moss = smoothstep(0.4, 0.62, stain + (grain.r - 0.5) * 0.35 + (grain.g - 0.5) * 0.5);
+      colour = mix(vec3(0.05, 0.05, 0.042), colour, 0.15 + 0.85 * moss);
+      colour *= (0.62 + 0.75 * bump) * (1.0 - 0.7 * line);
+      gloss *= 1.0 - 0.6 * moss;
+    } else if (kind > 11.5) {
+      // Dirt gathers along the joints and lies in dark patches.
+      vec2 away = abs(fract(flatPlace / 1.6 + 0.5) - 0.5) * 1.6;
+      float beside = 1.0 - smoothstep(0.0, 0.34, min(away.x, away.y));
+      float dirt = smoothstep(0.34, 0.72, stain * 0.8 + (grain.g - 0.4) * 0.55 + grain.r * 0.2 + beside * 0.22);
+      float line = joints(flatPlace, vec2(1.6, 1.6), 0.008);
+      colour = mix(colour, vec3(0.022, 0.02, 0.014), dirt * 0.88) * (1.0 - 0.6 * line);
+      gloss *= 1.0 - 0.7 * dirt;
     }
 
     #ifdef IS_MARK
@@ -324,11 +348,13 @@ const FRAGMENT = `
     vec3 seen = dull * light + mirror * shine;
     seen += colour * glow;
     #ifdef IS_MARK
-    if (kind > 9.5) {
+    if (kind > 9.5 && kind < 10.5) {
       // Clear glass: a gleam, and a little of its colour.
       shine = min(shine * 0.3, vec3(0.5));
       cover = clamp(0.07 + grazing * 0.5 + dot(mirror * shine, vec3(0.6)) + grain.b * 0.05 + stain * 0.05, 0.0, 0.85);
-      seen = dull * light * 0.35 + mirror * shine;
+      seen = dull * light * 0.35 + mirror * shine + colour * glow;
+      // A cone of light in the air is glass that glows.
+      cover = mix(cover, 0.24, step(0.01, glow));
     }
     #endif
 
@@ -429,7 +455,11 @@ export function createShades(THREE, renderer, shared, quality) {
     const to = new Float32Array(count * 4);
     const aim = new Float32Array(count * 4);
     const light = new Float32Array(count * 3);
-    zone.lamps.slice(0, count).forEach((lamp, index) => {
+    let lamps = zone.lamps;
+    if (quality === "low" && zone.fewLamps) {
+      lamps = zone.fewLamps;
+    }
+    lamps.slice(0, count).forEach((lamp, index) => {
       from.set([...lamp.from, lamp.reach], index * 4);
       to.set([...lamp.to, 0], index * 4);
       aim.set([...lamp.aim, lamp.cone], index * 4);

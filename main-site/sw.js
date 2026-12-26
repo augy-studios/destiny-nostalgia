@@ -60,7 +60,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v181";
+const VERSION = "destinycorridors-v182";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -852,7 +852,9 @@ const PRECACHE = [
   "/js/explore/rooms/atraks-balconies.js",
   "/js/explore/rooms/atraks-builder.js",
   "/js/explore/rooms/atraks-cave.js",
+  "/js/explore/rooms/atraks-entry.js",
   "/js/explore/rooms/atraks-hall.js",
+  "/js/explore/rooms/atraks-heaps.js",
   "/js/explore/rooms/atraks-hull.js",
   "/js/explore/rooms/atraks-ice.js",
   "/js/explore/rooms/atraks-lab.js",
@@ -862,10 +864,12 @@ const PRECACHE = [
   "/js/explore/rooms/atraks-pictures.js",
   "/js/explore/rooms/atraks-plan.js",
   "/js/explore/rooms/atraks-pods.js",
+  "/js/explore/rooms/atraks-red.js",
   "/js/explore/rooms/atraks-ride-path.js",
   "/js/explore/rooms/atraks-ride-sky.js",
   "/js/explore/rooms/atraks-ride-tube.js",
   "/js/explore/rooms/atraks-ride.js",
+  "/js/explore/rooms/atraks-ring.js",
   "/js/explore/rooms/atraks-shades.js",
   "/js/explore/rooms/atraks-shaft.js",
   "/js/explore/rooms/atraks-sides.js",
@@ -875,6 +879,7 @@ const PRECACHE = [
   "/js/explore/rooms/atraks-things.js",
   "/js/explore/rooms/atraks-walk.js",
   "/js/explore/rooms/atraks-wings.js",
+  "/js/explore/rooms/atraks-yellow.js",
   "/js/explore/rooms/atraks-zones.js",
   "/js/explore/rooms/atraks.js",
   "/js/explore/rooms/crypt-security-below.js",
@@ -968,16 +973,21 @@ const PRECACHE = [
   "/js/explore/rooms/spacewalk-corridors.js",
   "/js/explore/rooms/spacewalk-cream.js",
   "/js/explore/rooms/spacewalk-decks.js",
+  "/js/explore/rooms/spacewalk-doors.js",
   "/js/explore/rooms/spacewalk-drums.js",
+  "/js/explore/rooms/spacewalk-first.js",
   "/js/explore/rooms/spacewalk-flank.js",
   "/js/explore/rooms/spacewalk-gallery.js",
+  "/js/explore/rooms/spacewalk-halls.js",
   "/js/explore/rooms/spacewalk-hangar.js",
   "/js/explore/rooms/spacewalk-hull.js",
   "/js/explore/rooms/spacewalk-inside.js",
   "/js/explore/rooms/spacewalk-paint.js",
   "/js/explore/rooms/spacewalk-parts.js",
   "/js/explore/rooms/spacewalk-plan.js",
+  "/js/explore/rooms/spacewalk-rapture.js",
   "/js/explore/rooms/spacewalk-ring.js",
+  "/js/explore/rooms/spacewalk-rounds.js",
   "/js/explore/rooms/spacewalk-route.js",
   "/js/explore/rooms/spacewalk-shades.js",
   "/js/explore/rooms/spacewalk-sky.js",

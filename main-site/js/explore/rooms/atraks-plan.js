@@ -13,16 +13,40 @@ export const STATION = 1;
 export const HALL = { west: -12, east: 12, north: -14, south: 5, ceiling: 9, ledge: 0.9, ledgeSouth: -10.6 };
 export const PODS = [-6.9, -2.3, 2.3, 6.9];
 // The opening of each, and how deep the shaft behind it is.
-export const POD = { half: 1.42, spring: 2.5, depth: 3.1 };
+export const POD = { half: 1.72, spring: 2.36, depth: 3.1 };
 // The openings in the hall's side walls.
 export const GATE = { north: -8.6, south: 0.8, height: 3 };
 // The side rooms, as the red one in the east lies; the yellow one is its mirror
-// image. `inner` is the wall to the hall, `outer` the coloured one.
-export const SIDE = { inner: 12.6, outer: 37, north: -26, south: 9, ceiling: 8.6, pit: -2.4 };
+// image. `inner` is the wall to the hall, `outer` the line of the coloured one. In
+// the south that wall bends round in half a circle, `round`, with a thick `column`
+// in it.
+export const SIDE = { inner: 12.6, outer: 35.8, north: -17, south: 37.6, ceiling: 7.2, pit: -2.4, round: { x: 24.2, z: 26, radius: 11.6 }, column: { x: 24.2, z: 27.6, radius: 2.5 } };
+// The sunk floor of a side room: its straight sides, the stairs down to it, and the
+// half circle at its south end. In the yellow room it runs on under the wall to the
+// laboratory: `under`.
+export const SUNK = { west: 18, east: 30.5, north: -8, foot: -2.4, x: 24.25, z: 14, radius: 6.25, stairHalf: 3.25, under: { north: 1.5, south: 17.2, open: 3, back: 7.4 } };
+// The bridge over it in the yellow room, the part of it that runs north past the two
+// columns of lamps, and the old green catwalk that leads on to the laboratory.
+export const BRIDGE = { west: 18.6, east: 30.9, north: 12.2, south: 17, arm: { west: 21.2, east: 26, north: 4.4 }, catwalk: { from: 12, north: 13.2, south: 15.8 } };
 export const LAB = { west: -12, east: 12, north: 5, south: 21, floor: -2.4, ceiling: 7.6 };
 export const EXO = { x: 0, z: 13 };
+// The walkway round the exo at the height of the hall: open in the north, and with a
+// round hole of this radius. `mouth` is where its two ends stand apart.
+export const RING = { hole: 4.7, grate: 5.7, moss: 7.7, north: 6.6, mouth: { inner: 3.1, outer: 5.2, south: 9.47 }, basin: 7.2 };
+// The openings between the laboratory and the side rooms, as [north, south]: barred
+// windows, and the way through.
+export const LAB_WINDOWS = [[5.3, 7], [7.4, 9.1], [9.5, 11.2], [17.4, 19.6]];
+export const LAB_WINDOW = { foot: 0.55, head: 2.8 };
+export const LAB_GATE = { north: 12.6, south: 16.4, height: 3 };
 export const CONTROL = { west: -9, east: 9, north: 21, south: 32, ceiling: 5.2 };
-// The way on from the control room, and the deck before the statue.
+// What joins the control room to the side rooms: a long low window, and a door.
+export const SLOT = { north: 21.9, south: 25.1, foot: 0.95, head: 2.4 };
+export const SIDE_DOOR = { north: 26.5, south: 29, height: 2.7 };
+// Doors from the control room to the walkway, on both sides of its great window.
+export const RING_DOOR = { from: 7.3, to: 8.7, height: 2.7 };
+// The dark room the encounter starts in, with its one great window to the control
+// room (`half` its width, `head` its height), the way on from it to the cave, and the deck before the statue.
+export const ENTRY = { west: -9, east: 9, north: 32, south: 39, ceiling: 5, half: 7, head: 4.3 };
 export const PASSAGE = { west: -2, east: 2, north: 32, south: 39, ceiling: 3.6 };
 export const DECK = { west: -17, east: 17, north: 39, south: 43.5 };
 export const STATUE = { x: 0, y: -3.6, z: 57, plate: 5.4 };
@@ -93,15 +117,64 @@ export function snowAt(x, z) {
   return SURFACE + waves * Math.min(1, Math.max(0, far - 62) / 60) + Math.max(hills, -4);
 }
 
-// Whether the sunk floor of a side room is here; `x` counts from the hall out.
-export function isInSunk(x, z) {
-  if (x < 18 || x > 30.5 || z < -20) {
+// Whether the sunk floor of a side room is here; `out` counts from the hall out.
+export function isInSunk(out, z) {
+  if (out < SUNK.west || out > SUNK.east || z < SUNK.north) {
     return false;
   }
-  if (z <= 0) {
+  if (z <= SUNK.z) {
     return true;
   }
-  return Math.hypot(x - 24.25, z) < 6.25;
+  return Math.hypot(out - SUNK.x, z - SUNK.z) < SUNK.radius;
+}
+
+// Whether the bridge of the yellow room or its catwalk is here.
+function isOnBridge(out, z) {
+  const { arm, catwalk } = BRIDGE;
+  if (out >= catwalk.from && out < BRIDGE.west) {
+    return z > catwalk.north && z < catwalk.south;
+  }
+  if (out < BRIDGE.west || out > BRIDGE.east) {
+    return false;
+  }
+  return (z > BRIDGE.north && z < BRIDGE.south) || (out > arm.west && out < arm.east && z > arm.north && z <= BRIDGE.north);
+}
+
+// The floor of a side room, or null outside its walls.
+function sideFloorAt(x, z, nearY) {
+  const out = Math.abs(x);
+  const { round } = SIDE;
+  if (z > round.z && Math.hypot(out - round.x, z - round.z) > round.radius && out > 14) {
+    return null;
+  }
+  const isYellow = x < 0;
+  if (isYellow && nearY > -0.7 && isOnBridge(out, z)) {
+    return 0.05;
+  }
+  const isUnder = isYellow && out < SUNK.x && z > SUNK.under.north && z < SUNK.under.south;
+  if (!isInSunk(out, z) && !isUnder) {
+    return 0;
+  }
+  if (z < SUNK.foot && Math.abs(out - SUNK.x) < SUNK.stairHalf) {
+    return SIDE.pit * (1 - Math.min(1, (SUNK.foot - z) / (SUNK.foot - SUNK.north)));
+  }
+  return SIDE.pit;
+}
+
+// Whether the walkway round the exo is here.
+function isOnRing(x, z) {
+  const { mouth } = RING;
+  if (Math.abs(x) > RING.basin) {
+    return true;
+  }
+  if (z < RING.north || Math.hypot(x - EXO.x, z - EXO.z) < RING.hole) {
+    return false;
+  }
+  if (z < mouth.south) {
+    const share = (z - RING.north) / (mouth.south - RING.north);
+    return Math.abs(x) > mouth.outer + (mouth.inner - mouth.outer) * share;
+  }
+  return true;
 }
 
 function isWithin(x, z, { west, east, north, south }) {
@@ -121,24 +194,25 @@ export function cryptFloorAt(x, z, nearY) {
   }
   const out = Math.abs(x);
   if (out > HALL.east && out < SIDE.outer && z > SIDE.north && z < SIDE.south) {
-    if (!isInSunk(out, z)) {
-      return 0;
-    }
-    if (z < -14.4 && out > 21 && out < 27.5) {
-      return SIDE.pit * (1 - Math.min(1, (-14.4 - z) / 5.6));
-    }
-    if (x < 0 && nearY > -0.6 && z > -8 && z < -5.4) {
-      return 0.05;
-    }
-    return SIDE.pit;
+    return sideFloorAt(x, z, nearY);
   }
   if (isWithin(x, z, LAB)) {
-    if (Math.hypot(x - EXO.x, z - EXO.z) < 4.6) {
+    if (nearY > -0.7 && isOnRing(x, z)) {
+      return 0;
+    }
+    // Under the deck there is only the basin, and in the west the undercroft.
+    if (out > RING.basin && (x > 0 || z > SUNK.under.south || out < SUNK.under.back + 0.8)) {
+      return null;
+    }
+    if (Math.hypot(x - EXO.x, z - EXO.z) < 4.4) {
       return LAB.floor + 0.5;
     }
     return LAB.floor;
   }
-  if (isWithin(x, z, CONTROL) || isWithin(x, z, PASSAGE)) {
+  if (isWithin(x, z, CONTROL) || isWithin(x, z, ENTRY)) {
+    return 0;
+  }
+  if (out >= CONTROL.east && out <= HALL.east && z > SIDE_DOOR.north && z < SIDE_DOOR.south) {
     return 0;
   }
   if (isWithin(x, z, DECK) && nearY > -1.6) {

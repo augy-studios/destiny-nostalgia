@@ -2,6 +2,7 @@
 // moulded walls with brown murals, a long leaning screen over the pods, consoles,
 // and a low wide opening to each side room.
 import { arc } from "./atraks-builder.js";
+import { fallenPlate, slantShadow, stain, wreck } from "./atraks-heaps.js";
 import { PAINTS, paintOf } from "./atraks-paints.js";
 import { REGIONS } from "./atraks-pictures.js";
 import { GATE, HALL, POD, PODS } from "./atraks-plan.js";
@@ -9,7 +10,13 @@ import { INK, consoleDesk, doorPanel, floorMark, placed, podWall, softShadow, st
 
 // Where the side walls begin to lean in, and how far they come at the top.
 const LEAN = { from: 3.7, to: 8.3, inset: 2.6 };
-const HIGH_WALL = paintOf("#7c3226", { gloss: 0.3, kind: "plates", glow: 0.05 });
+const HIGH_WALL = paintOf("#6e2318", { gloss: 0.3, kind: "plates", glow: 0.03 });
+const BRICK = paintOf("#c33a24", { gloss: 0.36, glow: 0.05 });
+const SCALES = paintOf("#2f3a24", { gloss: 0.35, kind: "cloth" });
+const SPINES = paintOf("#56603a", { gloss: 0.4 });
+const RED_EYE = paintOf("#ff3418", { glow: 4 });
+const SOOT = paintOf("#15110e", { gloss: 0.3 });
+const HUNG = [0.4, 6.9, -2.6];
 const SCREEN = { foot: 5.05, head: 7.2, out: 1.8 };
 
 // One side wall as the eastern one lies, from the opening to the lab north.
@@ -46,6 +53,19 @@ function buildSide(set, ink) {
     return [x - 0.12 - (LEAN.inset - 0.12) * share - 0.012, height2, z];
   }
   set.marks.plate([onLean(-13.6, 0.01), onLean(-6.6, 0.01), onLean(-6.6, 0.98), onLean(-13.6, 0.98)].reverse(), ink, { picture: { left: REGIONS.hallMural.right, right: REGIONS.hallMural.left, top: REGIONS.hallMural.bottom, bottom: REGIONS.hallMural.top } });
+  // More brick red below the lean: round the dark door, and between the opening and
+  // the laboratory, with the same clear channels.
+  const low = REGIONS.hallMural;
+  for (const [fromZ, toZ, foot, head, left, right] of [[-13.98, -10.7, 0.1, LEAN.from + 0.1, 0.04, 0.6], [1.3, 4.5, 0.3, LEAN.from - 0.1, 0.36, 0.98], [-8.3, 0.6, height + 0.32, LEAN.from + 0.02, 0.02, 0.96]]) {
+    const across = low.right - low.left;
+    let top = low.top;
+    if (toZ - fromZ > 5) {
+      top = low.bottom + (low.top - low.bottom) * 0.14;
+    }
+    set.marks.plate([[x - 0.014, foot, toZ], [x - 0.014, foot, fromZ], [x - 0.014, head, fromZ], [x - 0.014, head, toZ]], ink, { picture: { left: low.left + across * left, right: low.left + across * right, top, bottom: low.bottom } });
+  }
+  // A long field over the windows up to the crown.
+  set.marks.plate([onLean(-6.4, 0.76), onLean(4.6, 0.76), onLean(4.6, 0.99), onLean(-6.4, 0.99)].reverse(), ink, { picture: { left: low.right, right: low.left, top: low.bottom + (low.top - low.bottom) * 0.3, bottom: low.bottom + (low.top - low.bottom) * 0.62 } });
   // Two and two they stand point down, with an upright post between them.
   for (const [from, isNorth] of [[-6.5, true], [-4.7, false], [-0.9, true], [1.9, false]]) {
     let wide = 1.6;
@@ -75,17 +95,57 @@ function buildSide(set, ink) {
   return top;
 }
 
+// The machine that hangs from the ceiling on its cables: a round body in dark scales
+// with spines all over, and a few red lamps that still burn.
+function buildHungMachine(set) {
+  const { solid } = set;
+  const [x, y, z] = HUNG;
+  solid.push({ at: HUNG, tip: 0.35, turn: 0.5 });
+  solid.skin(solid.pieces(30, 14), solid.pieces(16, 8), (across, along) => {
+    const angle = -across * Math.PI * 2;
+    const up = (along - 0.5) * Math.PI;
+    const scale = 1 + 0.07 * Math.abs(Math.sin(angle * 5 + along * 9)) + 0.05 * Math.sin(up * 7);
+    return [Math.cos(angle) * Math.cos(up) * 1.05 * scale, Math.sin(up) * 0.8 * scale, Math.sin(angle) * Math.cos(up) * 0.92 * scale];
+  }, SCALES, { shadeAt(across, along) { return 0.5 + along * 0.5; } });
+  const count = solid.pieces(64, 26);
+  for (let index = 0; index < count; index += 1) {
+    const height = 1 - (2 * (index + 0.5)) / count;
+    const flat = Math.sqrt(Math.max(1 - height * height, 0));
+    const angle = index * 2.39996;
+    const way = [Math.cos(angle) * flat, height, Math.sin(angle) * flat];
+    const long = 1.18 + ((index * 7) % 5) * 0.06;
+    solid.bar([way[0] * 0.98, way[1] * 0.74, way[2] * 0.86], [way[0] * long * 1.05, way[1] * long * 0.86 + 0.05, way[2] * long * 0.95], 0.045, SPINES);
+  }
+  for (const angle of [1, 1.7, 2.5]) {
+    solid.push({ at: [Math.cos(angle) * 0.98, 0.08, Math.sin(angle) * 0.88], turn: Math.PI / 2 - angle });
+    solid.block([-0.07, -0.05, 0], [0.07, 0.05, 0.12], RED_EYE, { skip: "z" });
+    solid.pop();
+  }
+  solid.pop();
+  for (const [aside, along] of [[-0.5, 0.2], [0.1, -0.5], [0.55, 0.3]]) {
+    solid.pipe([[x + aside, HALL.ceiling, z + along * 1.6], [x + aside * 1.3, y + 1.2, z + along], [x + aside * 0.8, y + 0.4, z + along * 0.6]], 0.05, 5, PAINTS.cable);
+  }
+  solid.pipe([[x + 0.3, y - 0.6, z], [x + 0.6, y - 1.3, z + 0.2], [x + 0.4, y - 1.8, z + 0.1]], 0.035, 5, PAINTS.cable);
+}
+
 export function buildHall(set) {
   const { solid } = set;
-  // The floor, with a bowed edge towards the lab.
+  // The floor, with a bowed edge towards the lab. On both sides it ends in a straight
+  // line where the walkway of the lab begins, so that nothing gapes or lies double.
   const bow = arc(-3, HALL.south - 26, 26.4, Math.PI / 2 - 0.34, Math.PI / 2 + 0.3, 14);
-  const edge = [[HALL.east, HALL.south - 0.6], [7.6, HALL.south - 0.6], ...bow.filter(([x]) => { return x < 6.2 && x > -10.6; }), [HALL.west, HALL.south - 1]];
+  const deckEdge = HALL.south - 0.58;
+  const edge = [[HALL.east, deckEdge], [7.6, deckEdge], ...bow.filter(([x]) => { return x < 6.2 && x > -6.9; }), [-7.15, HALL.south + 0.05], [-7.15, deckEdge], [HALL.west, deckEdge]];
   const outline = [[HALL.west, HALL.ledgeSouth], [HALL.east, HALL.ledgeSouth], ...edge];
   solid.floor(outline, 0, PAINTS.whiteFloor);
   solid.sweep([[0.1, -2.4, PAINTS.dark, 0.4], [0.1, -2.2, PAINTS.white, 0.6], [0.1, -0.4, PAINTS.whitePlain], [-0.06, -0.3, PAINTS.whitePlain], [-0.06, -0.06, PAINTS.whitePlain], [0, 0, null]], edge);
   wallMark(set, "star", [2.6, -0.95, HALL.south + 0.2], 0.9, 1.1, INK.grey);
   wallMark(set, "logo", [3.9, -1.5, HALL.south + 0.2], 1.7, 1.2, INK.grey);
-  floorMark(set, "dialMural", -1, -6.9, 6.4, 3, 0, INK.brown);
+  // The wide red band across the floor, with its white sign and white arrows.
+  solid.floor([[HALL.west, -8.5], [-2.4, -8.5], [-1.4, -8.1], [HALL.east, -8.1], [HALL.east, -4.7], [1.4, -4.7], [0.6, -4.3], [HALL.west, -4.3]], 0.012, BRICK);
+  floorMark(set, "logo", 3.4, -6.4, 4, 3, 0.012, INK.white);
+  floorMark(set, "arrowSign", -5.4, -6.4, 6, 1.5, 0.012, INK.white);
+  floorMark(set, "star", 9.8, -6.4, 2.4, 2.4, 0.012, INK.white);
+  floorMark(set, "hallMural", -8.6, -1.4, 5, 4, 0, BRICK, 0.2);
   floorMark(set, "stripes", 8.6, -1.4, 1.6, 3, 0, INK.grey, 0.2);
   floorMark(set, "letters", -6.2, 1.8, 3.4, 0.42, 0, INK.grey, 0.1);
 
@@ -121,8 +181,8 @@ export function buildHall(set) {
   }
 
   // Both side walls, the second one mirrored.
-  buildSide(set, INK.brown);
-  placed(set, { isMirrored: true }, () => { buildSide(set, INK.green); });
+  buildSide(set, BRICK);
+  placed(set, { isMirrored: true }, () => { buildSide(set, BRICK); });
 
   // The ceiling: dark plates between two white beams with long lamps.
   solid.floor([[west, screenZ], [east, screenZ], [east, HALL.south + 0.4], [west, HALL.south + 0.4]], HALL.ceiling, PAINTS.dark, { isCeiling: true });
@@ -138,6 +198,20 @@ export function buildHall(set) {
   const frame = [[-12, 0], [-10.4, 0], [-10.4, 5.4], [-8.6, 7.7], [8.6, 7.7], [10.4, 5.4], [10.4, 0], [12, 0], [12, 9], [-12, 9]];
   solid.prism(frame, HALL.south - 0.35, HALL.south + 0.4, PAINTS.white, { sides: PAINTS.whitePlain });
   wallMark(set, "letters", [0, 8.3, HALL.south - 0.37], 4.2, 0.5, INK.grey, Math.PI);
+
+  buildHungMachine(set);
+  // What was shot here, burnt spots, and the long shadows of the laboratory.
+  for (const [x, z, turn, size] of [[-1.6, -2.6, 0.4, 0.46], [2.8, -0.8, 2, 0.5], [8.8, -5.4, 1.2, 0.44], [-9.6, -4.6, 2.8, 0.48], [6.2, 0.4, 0.2, 0.36], [-4.8, -5.6, 1.7, 0.34], [10.6, 2, 3, 0.42]]) {
+    wreck(set, { x, y: 0.012, z, turn, size });
+  }
+  fallenPlate(set, { x: 9.8, y: 0.03, z: 0.6, turn: 0.7, tip: 0.05, wide: 1.4, deep: 0.8, paint: PAINTS.oldSteel });
+  fallenPlate(set, { x: -10.2, y: 0.03, z: -1.6, turn: 1.9, tip: 0.05, wide: 1.2, deep: 0.8, paint: PAINTS.dark });
+  for (const [x, z, wide, deep, turn] of [[-1.2, -2, 2.6, 2.2, 0.4], [5.8, -1.2, 2.2, 2.6, 1.7], [9.4, 2.4, 2.4, 2, 0.2], [-8.8, 1.6, 2.6, 2.2, 2.4]]) {
+    stain(set, x, z, wide, deep, 0.002, SOOT, turn);
+  }
+  slantShadow(set, [[-9.4, 4], [-6.6, 4], [-2.4, -10.4], [-4.6, -10.4]], 0.016, 0.62);
+  slantShadow(set, [[2.2, 4], [3.8, 4], [7.6, -10.4], [6.4, -10.4]], 0.016, 0.5);
+  slantShadow(set, [[7.6, 4], [11.9, 4], [11.9, -3], [10, -5]], 0.016, 0.6);
 
   // Consoles, as they stand in the pictures.
   consoleDesk(set, { x: -3.6, z: 0.4, turn: 0.12, hasBoard: true });

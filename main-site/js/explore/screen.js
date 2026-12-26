@@ -399,6 +399,8 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     if (party !== null) {
       before = currentMapId;
     }
+    // Somebody whose party went on while they were still loading never stepped in.
+    const wasFlying = party === null || hasSteppedIn || isStepping;
     leaveMap();
     cameFrom = before;
     const thisVisit = visit;
@@ -475,7 +477,7 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
     }
     if (world.isWebGl()) {
       view.loading.ready();
-      if (arrivalFrom(cameFrom, currentMapId) !== null && !hasSteppedIn && !isStepping) {
+      if (wasFlying && arrivalFrom(cameFrom, currentMapId) !== null && !hasSteppedIn && !isStepping) {
         // Out of the door: they were flying already, so nobody is asked again.
         stepIn();
       }
@@ -758,12 +760,20 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
   // it just did: this map is gone then. A party stays together, so there only its
   // host opens the door, for everybody.
   function feelMapDoor(flight) {
-    const felt = mapDoor.feel(flight.place, world.area);
-    if (felt === "near") {
-      view.showMessage(mapDoor.hint);
+    // A glide to a spot of the list may cross the doorway without meaning to.
+    if (flight.isGliding()) {
       return false;
     }
-    if (felt !== "through") {
+    const felt = mapDoor.feel(flight.place, world.area);
+    if (felt !== "near" && felt !== "through") {
+      return false;
+    }
+    if (party !== null && !partyControls.isHost && walk.isOver()) {
+      view.showMessage("Your party's over, so this door stays shut. Open Explore on your own to go through.");
+      return false;
+    }
+    if (felt === "near") {
+      view.showMessage(mapDoor.hint);
       return false;
     }
     if (party !== null) {

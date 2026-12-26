@@ -324,11 +324,13 @@ export function testFarAndBack() {
   assert.ok(flight.gap > 99000);
   flight.input.ahead = 0;
   flight.goTo(START, false);
+  assert.equal(flight.isGliding(), true, "a glide says so, so that no door opens on the way");
   let seconds = 0;
   while (flight.isMoving && seconds < 10) {
     flight.step(FRAME, false);
     seconds += FRAME;
   }
+  assert.equal(flight.isGliding(), false);
   assert.ok(seconds <= 3.1, "back in three seconds: " + seconds);
   assert.ok(Math.hypot(flight.place.x, flight.place.y - 1.7, flight.place.z + 1) < 0.01);
   assert.equal(flight.gap, 0);

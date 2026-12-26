@@ -4,10 +4,11 @@ import { HUB, KETCH, RING } from "./spacewalk-plan.js";
 import { KINDS, acrossOf, add, chanceAt, unitOf } from "./spacewalk-welder.js";
 import { DARK, FRAME, GREY, RUST, WHITE, dishMast, lampLook } from "./spacewalk-hull.js";
 
-const SHELL = { colour: [0.36, 0.34, 0.34], kind: KINDS.hull, open: 1 };
+const SHELL = { colour: [0.25, 0.24, 0.26], kind: KINDS.hull, open: 1 };
 const RED_SHEET = { colour: [0.62, 0.07, 0.035], kind: KINDS.steel, open: 1 };
-const TEAL_LAMP = lampLook([0.3, 1, 0.85], 0.6);
-const BLUE_LAMP = lampLook([0.45, 0.68, 1], 0.7);
+const HOLLOW = { colour: [0.3, 0.29, 0.31], kind: KINDS.ribs, open: 1 };
+const TEAL_LAMP = lampLook([0.3, 1, 0.85], 0.8);
+const BLUE_LAMP = lampLook([0.3, 0.8, 1], 0.5);
 
 // A place on the ring: `turn` in radians from the lowest point, how far from the
 // middle, and how far to the front.
@@ -15,31 +16,32 @@ function onRing(turn, far, ahead) {
   return [RING.middle[0] + Math.sin(turn) * far, RING.middle[1] - Math.cos(turn) * far, RING.middle[2] + ahead];
 }
 
-// One of the two rings: two pale rims with a dark channel full of machines
-// between them.
-function buildBand(welder, { far, ahead, wide, deep, isOuter }) {
+// One turn of the ring: a deep dark band full of ribs and machines between two
+// rims, with short teal lamps in groups. `rows` of its outline are [out, ahead].
+function buildBand(welder) {
   const { detail } = welder;
-  const count = [60, 90, 100][detail];
+  const count = [60, 90, 120][detail];
   const step = (Math.PI * 2) / count;
-  // The outline of the band, [out, ahead], once round.
-  const rim = wide * 0.27;
+  const { inner, outer } = RING;
   const profile = [
-    [-deep, -wide], [-deep, -wide + rim], [-deep * 0.45, -wide + rim], [-deep * 0.45, wide - rim], [-deep, wide - rim], [-deep, wide],
-    [deep, wide], [deep, wide - rim], [deep * 0.4, wide - rim], [deep * 0.4, -wide + rim], [deep, -wide + rim], [deep, -wide],
+    [inner - 4, -11], [inner - 4, 11], [inner + 2, 13], [inner + 5, 9], [inner + 13, 7], [inner + 15, 11], [inner + 20, 11], [inner + 22, 6], [outer - 9, 5], [outer - 7, 12], [outer, 13], [outer + 5, 9], [outer + 5, -11], [outer - 6, -13], [inner + 6, -13],
   ];
   const rows = [];
   for (let index = 0; index <= count; index += 1) {
-    rows.push(profile.map(([out, aside]) => {
-      return onRing(index * step, far + out, ahead + aside);
+    rows.push(profile.map(([far, aside]) => {
+      return onRing(index * step, far, aside);
     }));
   }
   welder.skin(rows, SHELL, {
     isRound: true,
     lookAt(row, column) {
-      if (column === 2 || column === 8 || column === 1 || column === 3 || column === 7 || column === 9) {
+      if (column === 3 || column === 7) {
         return DARK;
       }
-      if (isOuter && (column === 5 || column === 0) && chanceAt(Math.floor(row / 4), 3, 1) > 0.82) {
+      if (column === 0) {
+        return HOLLOW;
+      }
+      if (column === 10 && chanceAt(Math.floor(row / 4), 3, 1) > 0.86) {
         return RED_SHEET;
       }
       return SHELL;
@@ -47,47 +49,46 @@ function buildBand(welder, { far, ahead, wide, deep, isOuter }) {
   });
   for (let index = 0; index < count; index += 1) {
     const turn = (index + 0.5) * step;
-    const long = far * step;
+    const long = inner * step;
     const out = unitOf([Math.sin(turn), -Math.cos(turn), 0]);
     const along = [Math.cos(turn), Math.sin(turn), 0];
-    welder.within(onRing(turn, far, ahead), along, out, [0, 0, 1], () => {
-      // Struts across the channel, inside and outside.
-      for (const side of [-0.94, 0.94]) {
-        welder.bar([-long / 2, side * deep, rim - wide], [long / 2, side * deep, wide - rim], 0.3, 0.3, FRAME, { up: [0, 1, 0] });
-        if (detail > 0) {
-          welder.bar([long / 2, side * deep, rim - wide], [-long / 2, side * deep, wide - rim], 0.3, 0.3, FRAME, { up: [0, 1, 0] });
-          welder.bar([-long / 2, side * deep, rim - wide], [-long / 2, side * deep, wide - rim], 0.4, 0.4, FRAME, { up: [0, 1, 0] });
-        }
+    welder.within(onRing(turn, inner, 0), along, out, [0, 0, 1], () => {
+      const chance = chanceAt(index, 7, 2);
+      // Ribs across the whole band, thick ones now and then.
+      let thick = 0.8;
+      if (index % 6 === 0) {
+        thick = 2.2;
       }
-      // Machines on the rims and lamps in rows.
-      const chance = chanceAt(index, far, 2);
-      if (chance > 0.4) {
-        const size = 0.6 + chanceAt(index, far, 4) * 1.6;
-        welder.box([0, -deep - size * 0.4, wide - rim * (0.3 + chance * 0.5)], [size * 2.2, size, size], GREY);
+      welder.box([long / 2, 20, 10], [thick, 46, 4], FRAME);
+      welder.box([long / 2, -4.4, 0], [thick, 1.6, 22], FRAME);
+      // Boxes, tanks and pipes in the two channels.
+      const size = 1.6 + chanceAt(index, 9, 4) * 2.4;
+      welder.box([0, 9, 9], [size * 2.2, size * 1.6, 4 + chance * 4], GREY);
+      if (detail > 0) {
+        welder.box([long * 0.2, 28, 8], [size * 1.4, 7, 5], SHELL);
+        welder.box([-long * 0.24, 17.6, 12], [2.2, 3, 3 + chance * 3], RUST);
+        welder.box([-long * 0.1, -5, -5 + chance * 10], [size * 1.6, 1.6, 2.6], GREY);
       }
-      if (detail > 0 && chance < 0.55) {
-        welder.box([long * 0.2, deep + 0.4, rim * 0.6 - wide], [2.6, 0.9, 1.4], SHELL);
-        welder.box([-long * 0.24, -deep - 0.7, 0.4 * rim - wide], [0.4, 1.8, 0.4], WHITE);
-      }
-      const isLit = chanceAt(Math.floor(index / 3), far, 6);
-      if (isLit > 0.42) {
-        let lamp = TEAL_LAMP;
-        if (isOuter || isLit > 0.8) {
-          lamp = BLUE_LAMP;
-        }
+      // The lamps stand in groups of a few, then there are none for a while.
+      if (chanceAt(Math.floor(index / 4), 5, 6) > 0.6) {
         let ends = [0];
         if (detail > 0) {
-          ends = [-0.28, 0.04, 0.3];
+          ends = [-0.3, 0, 0.3].filter((place) => {
+            return chanceAt(index, place, 7) > 0.24;
+          });
         }
         for (const place of ends) {
-          if (chanceAt(index, place, 9) > 0.3) {
-            welder.box([place * long, -deep - 0.2, wide - rim * 0.5], [long * 0.14, 0.9, 0.5], lamp);
-            welder.box([place * long, -deep * 0.72, wide + 0.3], [long * 0.12, 0.4, 0.9], lamp);
+          welder.box([place * long, -0.6, 13], [long * 0.11, 0.9, 1], TEAL_LAMP);
+          if (chanceAt(index, place, 9) > 0.45) {
+            welder.box([place * long, 38.6, 13], [long * 0.1, 0.8, 0.8], BLUE_LAMP);
+          }
+          if (chanceAt(index, place, 5) > 0.4) {
+            welder.box([place * long, -4.4, 6], [long * 0.11, 0.8, 0.9], TEAL_LAMP);
           }
         }
       }
-      if (isOuter && chanceAt(index, 8, 8) > 0.8) {
-        welder.box([0, 0, wide - rim * 0.4], [long * 0.9, deep * 1.5, rim * 0.9], RED_SHEET);
+      if (chanceAt(index, 8, 8) > 0.93) {
+        welder.box([0, 17.6, 11.6], [long * 0.6, 3, 1], RED_SHEET);
       }
     });
   }
@@ -109,13 +110,7 @@ export function buildRing(welder) {
 
 function buildBothRings(welder) {
   const { detail } = welder;
-  buildBand(welder, { far: RING.inner, ahead: 5, wide: 8.5, deep: 3.2, isOuter: false });
-  buildBand(welder, { far: RING.outer, ahead: -6, wide: 9, deep: 3.6, isOuter: true });
-  // Short girders that hold one ring in the other.
-  for (let index = 0; index < 24; index += 1) {
-    const turn = ((index + 0.5) / 24) * Math.PI * 2;
-    welder.truss(onRing(turn, RING.inner + 3, 3), onRing(turn, RING.outer - 3.4, -3), { wide: 2.6, high: 3.4, bay: [12, 6, 4.4][detail], thick: 0.5, strut: 0.26, look: FRAME, up: [0, 0, 1] });
-  }
+  buildBand(welder);
   // Struts from the heart of the station: one down, two up to the sides.
   for (const [turn, from] of [[0, 32], [Math.PI * 0.68, 44], [-Math.PI * 0.68, 44]]) {
     for (const aside of [-4, 4]) {
@@ -132,35 +127,29 @@ function buildBothRings(welder) {
   }
 }
 
-// One wing: a long girder with five pairs of blue panels, dishes at its end.
+// One wing inside the ring: a girder with four pairs of blue panels.
 function buildWing(welder, turn) {
   const { detail } = welder;
   const out = [Math.sin(turn), -Math.cos(turn), 0];
   const along = [Math.cos(turn), Math.sin(turn), 0];
   welder.within(onRing(turn, 0, 24), along, out, [0, 0, 1], () => {
-    const start = 72;
-    const end = 326;
-    welder.truss([0, start, 0], [0, end, 0], { wide: 6, high: 6, bay: [18, 9, 6.4][detail], thick: 0.8, strut: 0.4, look: FRAME, up: [0, 0, 1] });
+    const start = 66;
+    const end = 178;
+    welder.truss([0, start, 0], [0, end, 0], { wide: 3, high: 3, bay: [18, 9, 5][detail], thick: 0.5, strut: 0.26, look: FRAME, up: [0, 0, 1] });
     const cell = { colour: [0.05, 0.085, 0.3], kind: KINDS.cells, open: 1 };
-    for (let pair = 0; pair < 5; pair += 1) {
-      const from = start + 12 + pair * 45 + Math.floor(pair / 3) * 6;
+    for (let pair = 0; pair < 4; pair += 1) {
+      const from = start + 6 + pair * 26;
       for (const sign of [-1, 1]) {
         // Four strips for each panel, with gaps between them.
         for (let strip = 0; strip < 4; strip += 1) {
-          const low = from + strip * 8.6;
-          const near = sign * 5;
-          const far = sign * 33;
-          welder.quad([near, low, 0], [far, low, 0], [far, low + 7.7, 0], [near, low + 7.7, 0], cell, [[0, 0], [28, 0], [28, 7.7], [0, 7.7]]);
+          const low = from + strip * 5.2;
+          const near = sign * 3;
+          const far = sign * 18;
+          welder.quad([near, low, 0], [far, low, 0], [far, low + 4.6, 0], [near, low + 4.6, 0], cell, [[0, 0], [28, 0], [28, 7.7], [0, 7.7]]);
         }
-        welder.bar([sign * 3, from + 17, 0], [sign * 33, from + 17, 0], 0.6, 0.9, FRAME, { up: [0, 0, 1] });
+        welder.bar([sign * 1.6, from + 10, 0.3], [sign * 18, from + 10, 0.3], 0.5, 0.8, FRAME, { up: [0, 0, 1] });
       }
     }
-    for (const [x, y] of [[-6, 312], [6, 312], [-11, 320], [11, 320], [-6, 330], [6, 330]]) {
-      welder.turned([x, y, 0], [0, 0, 1], [[0, 0.1], [0.5, 2], [1.6, 3.4], [1.8, 3.4], [0.8, 0.1]], [8, 12, 18][detail], GREY);
-      welder.bar([x, y, 0], [0, y, 0], 0.5, 0.5, FRAME);
-    }
-    welder.bar([0, end, 0], [0, end + 34, 0], 0.7, 0.7, DARK);
-    welder.bar([-4, end + 12, 0], [4, end + 12, 0], 0.5, 0.5, DARK);
   });
 }
 
@@ -180,7 +169,7 @@ export function buildKetch(welder) {
   const lamps = [];
   const dark = { colour: [0.26, 0.27, 0.3], kind: KINDS.steel, open: 1 };
   const plate = { colour: [0.42, 0.44, 0.48], kind: KINDS.hull, open: 1 };
-  const forward = unitOf([0.94, -0.16, -0.3]);
+  const forward = unitOf([0.35, -0.1, -0.93]);
   const [side, above] = acrossOf(forward);
   const size = KETCH.length / 118;
   welder.within(KETCH.at, side, above, forward, () => {
@@ -269,8 +258,8 @@ export function buildKetch(welder) {
   });
   // Skiffs that hang in the dark between the Ketch and Europa.
   const skiffs = [];
-  for (let index = 0; index < 9; index += 1) {
-    skiffs.push([KETCH.at[0] + 30 + chanceAt(index, 1, 4) * 90, KETCH.at[1] - 34 + chanceAt(index, 2, 4) * 62, KETCH.at[2] - 50 - chanceAt(index, 3, 4) * 70]);
+  for (let index = 0; index < 2; index += 1) {
+    skiffs.push([KETCH.at[0] + 10 + chanceAt(index, 1, 4) * 30, KETCH.at[1] - 34 + chanceAt(index, 2, 4) * 62, KETCH.at[2] - 50 - chanceAt(index, 3, 4) * 70]);
   }
   for (const at of skiffs) {
     welder.skin([[-2.4, 0.8, 0.7], [-0.4, 1.1, 0.9], [1.8, 0.6, 0.5], [3.6, 0.1, 0.08]].map(([along, wide, high]) => {

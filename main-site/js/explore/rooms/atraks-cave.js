@@ -18,6 +18,9 @@ function wander(x, y) {
   return Math.sin(x * 1.7 + y * 0.9) * 0.5 + Math.sin(x * 3.1 - y * 2.3 + 1.7) * 0.3 + Math.sin(x * 6.3 + y * 4.1 + 0.6) * 0.2;
 }
 
+// The rock keeps above this height at the gate.
+const GATE_TOP = 4.4;
+
 // The figure: a cloak that falls from the crown of the head to the floor.
 function buildStatue(set) {
   const { solid } = set;
@@ -167,6 +170,8 @@ export function buildCave(set) {
   const { solid } = set;
   // Rock and ice all round. The way in from the control room stays open.
   const columns = solid.pieces(84, 34);
+  const between = (Math.PI * 2 * CAVE.across) / columns;
+  const clear = PASSAGE.east + between + 0.3;
   const rows = solid.pieces(40, 18);
   solid.skin(columns, rows, (across, along) => {
     const angle = Math.PI * 2 * across - Math.PI / 2;
@@ -176,7 +181,16 @@ export function buildCave(set) {
     const lump = 1 + (wander(angle * 2.4, up * 3) * 0.045 + Math.sin(angle * 13 + up * 9) * 0.008) * rough;
     const x = CAVE.x + Math.cos(angle) * Math.cos(up) * CAVE.across * lump;
     const z = CAVE.z + Math.sin(angle) * Math.cos(up) * CAVE.along * lump;
-    return [x, CAVE.y + Math.sin(up) * CAVE.up * lump, Math.max(z, DECK.north)];
+    const y = CAVE.y + Math.sin(up) * CAVE.up * lump;
+    // Lifted clear of the gate, so that the way back stays open to see.
+    if (Math.abs(x) < clear && y < GATE_TOP && z < DECK.north + 1) {
+      return [x, GATE_TOP, DECK.north];
+    }
+    // Flat behind the wall beside the gate, so that no splinter comes through it.
+    if (Math.abs(x) < clear + between * 3 && z < DECK.north + 2.4) {
+      return [x, y, DECK.north];
+    }
+    return [x, y, Math.max(z, DECK.north)];
   }, PAINTS.rock, { shadeAt(across, along) { return 0.5 + 0.5 * Math.sin(Math.min(along * 1.3, 1) * Math.PI * 0.8); } });
   solid.skin(solid.pieces(54, 24), solid.pieces(48, 20), (across, along) => {
     const x = CAVE.x + (across * 2 - 1) * (CAVE.across + 1);
@@ -200,6 +214,9 @@ export function buildCave(set) {
   truss(set, [DECK.west, -0.2, DECK.south - 0.1], [DECK.east, -0.2, DECK.south - 0.1], 1, { paint: PAINTS.oldSteel, bay: 1.4, thick: 0.12 });
   railing(set, [[-10.5, DECK.south - 0.1], [10.5, DECK.south - 0.1]], 0, { paint: PAINTS.oldSteel, gap: 2 });
   const front = DECK.north + 0.02;
+  // The rock under the deck, where the big shell of rock leaves a gap for the gate.
+  const under = clear + between + 0.5;
+  solid.plate([[-under, -7, front], [under, -7, front], [under, 0, front], [-under, 0, front]], PAINTS.rock, { shade: 0.5 });
   const gate = PASSAGE.east + 0.1;
   for (const [from, to, foot] of [[DECK.west - 4, -gate, 0], [gate, DECK.east + 4, 0], [-gate, gate, PASSAGE.ceiling]]) {
     solid.plate([[from, foot, front], [to, foot, front], [to, 8.6, front], [from, 8.6, front]], PAINTS.grey);
@@ -244,8 +261,9 @@ export function buildCave(set) {
   solid.picture([0, 1.42, 0.07], [0.68, 0, 0], [0, 0.44, 0], ORANGE_SCREEN, REGIONS.orangeScreen);
   solid.pop();
   // The opening in the east to the shaft, framed.
-  solid.block([19, -4.4, LINK.north - 0.4], [21.4, -4.2 + LINK.height + 0.4, LINK.north], PAINTS.dark, { edge: 0.1, skip: "yX" });
-  solid.block([19, -4.4, LINK.south], [21.4, -4.2 + LINK.height + 0.4, LINK.south + 0.4], PAINTS.dark, { edge: 0.1, skip: "yX" });
+  // The frame stands a little behind the walls of the link, so that they never share a plane.
+  solid.block([19, -4.4, LINK.north - 0.4], [21.4, -4.2 + LINK.height + 0.4, LINK.north - 0.02], PAINTS.dark, { edge: 0.1, skip: "yX" });
+  solid.block([19, -4.4, LINK.south + 0.02], [21.4, -4.2 + LINK.height + 0.4, LINK.south + 0.4], PAINTS.dark, { edge: 0.1, skip: "yX" });
 }
 
 export function buildCaveMist() {

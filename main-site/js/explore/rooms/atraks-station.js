@@ -6,34 +6,34 @@ import { buildBalconies, buildSide } from "./atraks-balconies.js";
 import { buildLifts } from "./atraks-lifts.js";
 import { PAINTS, paintOf } from "./atraks-paints.js";
 import { FLOOR, ISLAND_HEIGHT, LANDING, LEDGE_SOUTH, SLOPE, UPPER, WINDOW, WING } from "./atraks-plan.js";
-import { smoothLine } from "./atraks-builder.js";
+import { fallenPlate, looseCables, stain, tallCase, wreck } from "./atraks-heaps.js";
 import { buildStage } from "./atraks-stage.js";
-import { INK, capsuleCrate, floorMark, placed, softShadow, truss } from "./atraks-things.js";
+import { INK, capsuleCrate, floorMark, placed, softShadow, truss, wallMark } from "./atraks-things.js";
 
-const FIN = paintOf("#1b1d26", { gloss: 0.55, kind: "plates" });
+const PILLAR = paintOf("#39404f", { gloss: 0.5, kind: "plates" });
+const MOUND = paintOf("#77788a", { gloss: 0.45, kind: "plates" });
+const DECK_WHITE = paintOf("#8f93a0", { gloss: 0.5, kind: "plates" });
+const CASE = paintOf("#30343e", { gloss: 0.5, kind: "plates" });
 const CONE = paintOf("#4b4a50", { gloss: 0.45, kind: "plates" });
 const COLUMN = paintOf("#3d404c", { gloss: 0.4, kind: "plates" });
 const PIPE = paintOf("#5c5140", { gloss: 0.6, metal: 0.6 });
 const ROOF_RED = paintOf("#5e221c", { gloss: 0.4, kind: "plates" });
 const PALE_LAMP = paintOf("#eef0ff", { glow: 2.6 });
 
-// The one black fin that holds the roof, east of the deck.
-function buildFin(set) {
+// The one round dark pillar that holds the roof, east of the deck, on a pale mound.
+function buildPillar(set) {
   const { solid } = set;
-  const x = 15.2;
-  const z = -6.6;
-  solid.lathe(x, z, [[3, 0, CONE, 0.6], [2.9, 0.26, CONE], [1.75, 1.6, CONE], [1.5, 1.9, null]], 36);
+  const x = 13.5;
+  const z = -12;
   softShadow(set, x - 2.7, z - 2.7, x + 2.7, z + 2.7, 0, 0.7, 0.8);
-  // Up the side to the deck, round the tip, down to the roof and back in below it.
-  const inner = [[-1.5, 1.1], [-1.35, 4], [-1.3, 9], [-1.45, 15], [-1.5, 18.4], [-1.1, 19.7], [-0.4, 19.9]];
-  const outer = [[-0.4, 19.9], [0.3, 18.9], [1.2, 17], [2.6, 15.5], [4.2, 14.9]];
-  const under = [[4.2, 14.4], [3.1, 13.2], [2.1, 10.6], [1.6, 7], [1.4, 3.6], [1.45, 1.1]];
-  const steps = solid.pieces(4, 2);
-  const outline = [...smoothLine(inner, steps).slice(0, -1), ...smoothLine(outer, steps), ...smoothLine(under, steps)].map(([aside, height]) => { return [x + aside, height]; });
-  solid.prism(outline, z - 1.5, z + 1.5, FIN, { sides: FIN });
-  // Softer edges: a slimmer, deeper piece inside.
-  const slim = outline.map(([a, b]) => { return [x + (a - x) * 0.82, 10 + (b - 10) * 0.985]; });
-  solid.prism(slim, z - 2, z + 2, FIN, { sides: FIN });
+  solid.lathe(x, z, [
+    [3, 0, MOUND, 0.7], [2.92, 0.2, MOUND], [2.3, 0.5, MOUND], [1.7, 0.95, MOUND], [1.46, 1.1, PAINTS.dark], [1.46, 1.3, PILLAR], [1.3, 1.5, PILLAR], [1.2, 3, PILLAR], [1.12, 6, PILLAR], [1.12, 9, PAINTS.dark], [1.18, 9.02, PAINTS.dark], [1.18, 9.3, PILLAR],
+    [1.14, 9.32, PILLAR], [1.2, 12, PILLAR], [1.4, 14.6, PILLAR], [1.9, 17, PILLAR], [2.8, 19, PILLAR], [4.2, 20.6, null],
+  ], 32, { isRound: true });
+  for (const [angle, foot, head] of [[0.4, 1.5, 9], [1.9, 1.5, 9], [3.4, 1.5, 9], [4.9, 1.5, 9], [1.1, 9.3, 14.4], [3.2, 9.3, 14.4], [5.3, 9.3, 14.4]]) {
+    solid.pipe([[x + Math.cos(angle) * 1.24, foot, z + Math.sin(angle) * 1.24], [x + Math.cos(angle) * 1.16, (foot + head) / 2, z + Math.sin(angle) * 1.16], [x + Math.cos(angle) * 1.14, head, z + Math.sin(angle) * 1.14]], 0.03, 5, PAINTS.darkPlain);
+  }
+  wallMark(set, "logo", [x - 0.4, 3.4, z + 1.18], 1.3, 1, INK.grey, -0.2);
 }
 
 // The column where the eastern balcony bends, with upright pipes on its corner.
@@ -66,13 +66,40 @@ function floorHatch(set, west, east, north, south) {
   const line = [[west, north], [east, north], [east, south], [west, south]];
   line.forEach(([x, z], index) => {
     const [toX, toZ] = line[(index + 1) % 4];
-    solid.block([Math.min(x, toX) - 0.12, 0, Math.min(z, toZ) - 0.12], [Math.max(x, toX) + 0.12, 0.05 + 0.004 * (index % 2), Math.max(z, toZ) + 0.12], PAINTS.orange, { skip: "y" });
+    solid.block([Math.min(x, toX) - 0.12, 0, Math.min(z, toZ) - 0.12], [Math.max(x, toX) + 0.12, 0.1 + 0.006 * (index % 2), Math.max(z, toZ) + 0.12], PAINTS.orange, { skip: "y" });
   });
   const middle = (west + east) / 2;
-  solid.block([middle - 0.05, 0, north + 0.2], [middle + 0.05, 0.036, south - 0.2], PAINTS.dark, { skip: "y" });
+  solid.block([middle - 0.05, 0, north + 0.2], [middle + 0.05, 0.085, south - 0.2], PAINTS.dark, { skip: "y" });
   for (const share of [0.33, 0.67]) {
     const z = north + (south - north) * share;
-    solid.block([west + 0.2, 0, z - 0.05], [east - 0.2, 0.028, z + 0.05], PAINTS.dark, { skip: "y" });
+    solid.block([west + 0.2, 0, z - 0.05], [east - 0.2, 0.07, z + 0.05], PAINTS.dark, { skip: "y" });
+  }
+}
+
+// Big dark cases, red print before the eastern bay, torn plates, cables, and broken
+// struts that hang under the deck.
+function buildRubble(set) {
+  const { solid } = set;
+  for (const [x, z, turn] of [[13.8, 0.6, 0.5], [6.4, -3.6, -0.4], [15, -20.6, 1.1], [-12.6, -8.8, 0.9], [4.6, 7.4, 2.2]]) {
+    tallCase(set, { x, z, turn, tall: 2, wide: 2.1, deep: 2.7, paint: CASE, rim: PAINTS.grey });
+  }
+  floorMark(set, "floorSweep", 14, -5.6, 6, 4.4, 0, INK.red, Math.PI / 2);
+  floorMark(set, "holes", 18.6, -7, 2.6, 1.2, 0, INK.grey, Math.PI / 2);
+  for (const [x, z, turn, tip, wide] of [[8.8, -4.6, 0.6, 0.1, 1.8], [11.8, -15.4, 2, 0.14, 1.5], [9.6, 9.6, 1.1, 0.08, 2], [-5.4, 3.4, 0.3, 0.1, 1.6], [3.4, -18.4, 2.6, 0.12, 1.7]]) {
+    fallenPlate(set, { x, y: 0.05, z, turn, tip, wide, deep: 1, paint: PAINTS.oldSteel });
+  }
+  for (const [x, z, turn, size] of [[11.6, -2.2, 0.4, 0.5], [7.6, -9.4, 1.4, 0.44], [16.2, -3.8, 2.6, 0.4], [-7.6, -2.8, 0.9, 0.5], [2, 9.4, 3, 0.42], [10.4, 13.6, 1.9, 0.5]]) {
+    wreck(set, { x, z, turn, size });
+  }
+  looseCables(set, [[16, -10.4], [13.4, -8.4], [11.2, -8.8], [8.6, -7.4]], { count: 3 });
+  looseCables(set, [[9.2, 2.4], [11.4, 3.6], [12.4, 6.4], [14.6, 8]], { count: 2 });
+  for (const [x, z, wide, turn] of [[12.4, -4.6, 3.4, 0.4], [8.2, 11.6, 3.6, 1.2], [-6, -4.8, 3.6, 2]]) {
+    stain(set, x, z, wide, wide * 0.8, 0.002, INK.black, turn);
+  }
+  // The struts: bent, with loose ends.
+  for (const [fromX, fromZ, toX, toZ, low] of [[8.6, 3, 9.9, 1.6, 3.2], [7.4, -6.4, 8.8, -7.2, 3.8], [2.8, 9.2, 3.4, 10.8, 3.5], [-6.8, 7, -8, 8, 3.6]]) {
+    solid.bar([fromX, UPPER - 0.7, fromZ], [toX, low, toZ], 0.16, PAINTS.oldSteel);
+    solid.bar([fromX + 0.6, UPPER - 0.7, fromZ + 0.3], [(fromX + toX) / 2, (low + UPPER) / 2, (fromZ + toZ) / 2], 0.1, PAINTS.oldSteel);
   }
 }
 
@@ -80,7 +107,7 @@ function floorHatch(set, west, east, north, south) {
 function buildLowerFloor(set) {
   const { solid } = set;
   const { half, north, south } = FLOOR;
-  solid.floor([[-half, north], [half, north], [half, south], [-half, south]], 0, PAINTS.whiteFloor);
+  solid.floor([[-half, north], [half, north], [half, south], [-half, south]], 0, DECK_WHITE);
   floorHatch(set, 5.9, 11.7, -17.6, -6.6);
   floorHatch(set, -11.2, -5.2, -17.6, -6.6);
   floorMark(set, "floorEmblem", 0, -20.6, 6, 5.6, 0, INK.red);
@@ -101,6 +128,7 @@ function buildLowerFloor(set) {
   for (const [x, z, turn, long, paint] of crates) {
     capsuleCrate(set, { x, z, turn, long, wide: 2, tall: 2, paint });
   }
+  buildRubble(set);
   // The low case with holes in its lid, and small ones.
   for (const [x, z, turn, wide, tall] of [[-0.6, 17, 0.5, 2.2, 1.3], [-12.8, 14.8, 0.2, 1.2, 0.8], [11.4, 17.6, 0.6, 1.3, 1], [13.4, 7, 0.2, 1.1, 0.9]]) {
     placed(set, { at: [x, 0, z], turn }, () => {
@@ -181,7 +209,7 @@ export function buildStation(set) {
   placed(set, { isMirrored: true }, () => { buildSide(set, false); });
   buildBalconies(set);
   buildIsland(set);
-  buildFin(set);
+  buildPillar(set);
   buildColumn(set);
   buildWindow(set);
   buildRoof(set);

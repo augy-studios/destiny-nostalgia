@@ -102,7 +102,7 @@ function buildTurn(welder) {
     welder.box([x, floor + 2.5, front - 0.3], [0.6, 5, 0.7], PAINT);
   }
   // Beside the way to the airlock.
-  for (const [fromX, toX] of [[left, -3.2], [4, right + 0.1]]) {
+  for (const [fromX, toX] of [[left, -3.3], [4.1, right + 0.1]]) {
     welder.quad([fromX, floor, back], [toX, floor, back], [toX, roof, back], [fromX, roof, back], WARM);
   }
   // The wall with the way in from the corridor.
@@ -110,6 +110,8 @@ function buildTurn(welder) {
     buildDoorway(welder, { middle: [0, floor + 2], half: [2.3, 2], round: 0.8, z: 0.02, deep: 0.9, frame: PAINT, wall: CREAM, box: [253 - front, 253 - back, floor, roof] });
   });
   welder.quad([left, roof, front], [right, roof, front], [right, roof, back], [left, roof, back], DARK);
+  // Over the low way into the airlock.
+  welder.quad([-3.3, 2.1, back], [4.1, 2.1, back], [4.1, roof, back], [-3.3, roof, back], WARM);
   for (const x of [-3, 0.4, 3.8]) {
     welder.pipe([[x, roof - 0.26, front], [x, roof - 0.26, back]], 0.14, FRAME, 6 + detail * 2);
   }
@@ -123,7 +125,7 @@ function buildTurn(welder) {
   buildClutter(welder, 12, 73, (along, up) => {
     return [-4 + along * 9, floor + 3.6 + up * 1, front - 0.2];
   }, "z", [GREY, BLACK, PALE]);
-  welder.box([0.4, floor + 4.8, back + 0.2], [1.6, 0.12, 0.2], RED_LAMP);
+  welder.box([0.4, floor + 4.2, back + 0.2], [1.6, 0.12, 0.2], RED_LAMP);
 }
 
 // The side that has no panels: a wall with the door to the orange room.
@@ -132,8 +134,8 @@ function buildSideDoor(welder) {
   const bay = (right - left) / 12;
   const from = right - bay * 5;
   const to = right - bay * 2;
-  welder.within([33, 0, front], [-1, 0, 0], [0, 1, 0], [0, 0, -1], () => {
-    buildDoorway(welder, { middle: [0, floor + 1.75], half: [1.7, 1.72], round: 0.7, z: 0.04, deep: 0.5, frame: PAINT, wall: CREAM, box: [33 - to, 33 - from, floor, floor + 4.5] });
+  welder.within([36, 0, front], [-1, 0, 0], [0, 1, 0], [0, 0, -1], () => {
+    buildDoorway(welder, { middle: [0, floor + 1.75], half: [1.7, 1.72], round: 0.7, z: 0.04, deep: 0.5, frame: PAINT, wall: CREAM, box: [36 - to, 36 - from, floor, floor + 4.5] });
     welder.box([0, floor + 3.9, 0.2], [2.4, 0.12, 0.2], WHITE_LAMP);
   });
   for (const x of [from, to]) {
