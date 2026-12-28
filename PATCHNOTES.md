@@ -1,6 +1,11 @@
 # Patch notes
 Everything that's changed in Destiny Corridors, newest first.
 
+## 28 December 2026
+
+### v193
+- **Fishing** and **Explore** have a full screen button now, at the top right. Press it again or hit Escape to go back.
+
 ## 26 December 2026
 
 ### v192

@@ -11,6 +11,7 @@ import { chatBoxMarkup, createChatBox } from "./chat-box.js";
 import { canVibrate, vibrate } from "./haptics.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { createSoundToggle } from "../sound-toggle.js";
+import { createFullScreen } from "../full-screen.js";
 import { icons } from "../icons.js";
 import { escapeHtml, hydrateIcons } from "../ui.js";
 import { releasePictures, showPictures } from "../image-blob.js";
@@ -246,6 +247,18 @@ export function createPondView(element, { session, journal, getScene, options, g
   showSoundIcon();
   unsubscribers.push(onSettingsChange(showSoundIcon));
 
+  const fullScreen = createFullScreen({
+    element: element,
+    stage: stage,
+    button: element.querySelector(".fishing-full-screen"),
+    onChange: function onFullScreen() {
+      // Space casts again, in place of pressing this button once more.
+      if (isShown) {
+        actionButton.focus({ preventScroll: true });
+      }
+    }
+  });
+
   const chatBox = createChatBox({
     box: element.querySelector(".fishing-chat"),
     button: element.querySelector(".fishing-chat-button"),
@@ -340,6 +353,7 @@ export function createPondView(element, { session, journal, getScene, options, g
                 <button class="btn fishing-round fishing-fold-button" type="button" aria-label="Sound and music" title="Sound and music" aria-expanded="false" aria-controls="${menuId}Sound"><span class="fishing-sound-icon"></span></button>
                 <div class="fishing-sound-holder fishing-fold-body" id="${menuId}Sound"></div>
               </div>
+              <button class="btn fishing-round fishing-full-screen" type="button"></button>
             </div>
           </div>
           <div class="fishing-fold fishing-meter-fold" data-fold>
@@ -1270,6 +1284,7 @@ export function createPondView(element, { session, journal, getScene, options, g
     releaseHeld();
     isShown = false;
     element.hidden = true;
+    fullScreen.leaveIfHidden();
     closeMenu(false);
     document.removeEventListener("keydown", handleKeyDown);
     document.removeEventListener("keyup", handleKeyUp);
@@ -1302,6 +1317,7 @@ export function createPondView(element, { session, journal, getScene, options, g
       window.clearTimeout(timerId);
     }
     feedTimers.length = 0;
+    fullScreen.destroy();
     soundToggle.destroy();
     musicToggle.destroy();
     releasePictures(element);

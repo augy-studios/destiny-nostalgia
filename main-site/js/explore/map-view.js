@@ -9,6 +9,7 @@
 
 import { chatBoxMarkup, createChatBox } from "../fishing/chat-box.js";
 import { canVibrate } from "../fishing/haptics.js";
+import { createFullScreen } from "../full-screen.js";
 import { icons } from "../icons.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { createSoundToggle } from "../sound-toggle.js";
@@ -189,6 +190,7 @@ function buildMarkup(menuId, party) {
               <div class="fishing-sound-holder fishing-fold-body" id="${menuId}Sound"></div>
             </div>
             <button class="btn fishing-round explore-help-button" type="button" aria-label="How to fly" title="How to fly (H)" aria-keyshortcuts="H" aria-expanded="false" aria-controls="${menuId}Help"><span data-icon="info"></span></button>
+            <button class="btn fishing-round fishing-full-screen" type="button"></button>
           </div>
         </div>
         <div class="fishing-feed" aria-hidden="true"></div>
@@ -366,6 +368,18 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
       focusStage();
     }
   }
+
+  const fullScreen = createFullScreen({
+    element,
+    stage,
+    button: element.querySelector(".fishing-full-screen"),
+    onChange: function onFullScreen() {
+      // The keys fly on, in place of pressing the button once more.
+      if (isShown && !loading.isShown()) {
+        focusStage();
+      }
+    },
+  });
 
   /* ---------- the menu, the folds and the cards: one open at a time ---------- */
 
@@ -998,6 +1012,7 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
       return;
     }
     isShown = false;
+    fullScreen.leaveIfHidden();
     closeEverything();
     loading.hide();
     controls.hide();
@@ -1018,6 +1033,7 @@ export function createMapView(element, { options, party, getFlight, onScreenshot
     for (const timer of feedTimers) {
       window.clearTimeout(timer);
     }
+    fullScreen.destroy();
     placeSearch.destroy();
     soundToggle.destroy();
     musicToggle.destroy();

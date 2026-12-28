@@ -1,6 +1,9 @@
 {
   "smallVersions": [],
   "versions": [
+    { "number": 193, "name": "v193", "changes": [
+      [{"text":"Fishing","isBold":true},{"text":" and "},{"text":"Explore","isBold":true},{"text":" have a full screen button now, at the top right. Press it again or hit Escape to go back."}]
+    ] },
     { "number": 192, "name": "v192", "changes": [
       [{"text":"The Outskirts","isBold":true},{"text":" in Explore has a new town square with its big statues and fountain, the ivy street, and a whole new west side with a stream, a lake bridge and a torn-open house you can float into."}],
       [{"text":"The Dark Forest","isBold":true},{"text":" in Explore now has the tall white shard, black trees and blue shallows of the real place, plus an old tank wagon behind you. Its water is bluer in Fishing too."}],
