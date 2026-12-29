@@ -10,7 +10,8 @@
 //   triangles [{ triangle, side "L"|"D", lieutenant (hits left), places: [{ place, planet }] }],
 //   centurions (how many are up), nextWaveAt null | time,
 //   plates [{ place, planet }],
-//   insight null | { place, lights: [{ place, kind }], endsAt }   (your own only)
+//   insight null | { place, lights: [{ place, kind }], endsAt }   (your own only: the six
+//     planets on the side of your last kill, or the three over the plates)
 //   shift null | { endsAt, moves: [{ planet, from, to, seat }], isShardUp }
 //   lastShift null | { at, moved: [places], returned: [places] }
 //   aligned null | { at, planets: "L"|"D" per planet, plates: "L"|"D" per plate }   (after a
@@ -20,7 +21,7 @@
 
 import {
   CENTRE_PLACE, isLive, isShardUp, placesOfTriangle, ROUND_COUNT, SAME_STATION_MILLISECONDS, sideKind,
-  TRAVEL_MILLISECONDS, workingMoves,
+  TRAVEL_MILLISECONDS, trianglesBeside, workingMoves,
 } from "./macrocosm-ops.js";
 import { advanceTo } from "./macrocosm-rules.js";
 
@@ -34,6 +35,16 @@ function holding(state, seat) {
     return null;
   }
   return state.hands[seat].planet;
+}
+
+// Whether a Lieutenant has fallen on both sides of the room in this wave: then the team has
+// had a look at all four triangles.
+function hasReadBothSides(state) {
+  return [0, 1].every((side) => {
+    return trianglesBeside(side).some((triangle) => {
+      return state.wave.lieutenants[triangle] === 0;
+    });
+  });
 }
 
 // The advice while planets are being moved. It counts only what everyone sees.
@@ -70,7 +81,7 @@ function movingHint(state, seat) {
     }
     return "bring";
   }
-  if (isWaveUp) {
+  if (isWaveUp && !hasReadBothSides(state)) {
     return "lieutenants";
   }
   return "swap";

@@ -1,7 +1,8 @@
 // Solve the Riddle: the first encounter of the Sundered Doctrine dungeon. The great wheel
 // shows a truth with symbols missing. Find the side room whose wheel has the right one,
-// set lenses in the sockets, turn them, and let the light from a main lens reach it. Six
-// right beams finish it. What is from the dungeon and what is our own choice is listed
+// set lenses in the sockets, turn them, and let the light from a main lens reach it. That light
+// stays on and locked, and the wheels stay as they are, until the truth is whole. Six right beams
+// finish it. What is from the dungeon and what is our own choice is listed
 // at the top of solve-the-riddle-ops.js.
 //
 // The rules live in solve-the-riddle-map.js (the floor and its beams), -ops.js (what can
@@ -116,8 +117,8 @@ const solveTheRiddle = {
   title: "Solve the Riddle",
   blurb: "Read the truth, set your lenses and send the light to the right wheel.",
   art: "/images/games/solve-the-riddle.webp",
-  rulesVersion: 1,
-  // 45 seconds of play. The wheels settling before every beam, the first one too, is on the clock.
+  rulesVersion: 2,
+  // 45 seconds of play. The short wait before every beam, the first one too, is on the clock.
   turnTargetMilliseconds: 45000 + SETTLE_MILLISECONDS,
   minTurnMilliseconds: 0,
   turnName: "beam",

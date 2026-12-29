@@ -99,6 +99,9 @@ export function dialHtml(node, turn, { hasLens }) {
 
 const NODE_RADIUS = 25;
 
+// The padlock beside a lens that a light has locked, round 0, 0.
+const PADLOCK = '<circle class="rd-lock-back" r="17"/><path class="rd-lock-bow" d="M-6 0V-4A6 6 0 0 1 6 -4V0"/><rect class="rd-lock-body" x="-9" y="-1" width="18" height="12" rx="2"/>';
+
 // Where people and foes are drawn in each area, by area.
 const PEOPLE_PLACES = [[985, 362], [872, 484], [1246, 448], [900, 172], [604, 560], [604, 226], [1366, 640], [1372, 226]];
 const FOE_PLACES = [[985, 536], [757, 455], [1165, 600], [1074, 172], [604, 640], [604, 320], [1492, 668], [1372, 320]];
@@ -117,13 +120,18 @@ function placeOf(node) {
   return [NODES[node].x, NODES[node].y];
 }
 
-// The light as one bold line: through every lens of its path, and on to where it ends.
-function beamHtml(path, end) {
+// The light as one bold line: through every lens of its path, and on to where it ends. The core
+// of a locked light is solid; one that can still be changed runs in dashes.
+function beamHtml(path, end, isLocked) {
   const points = [...path.map(placeOf), end];
   const way = points.map((point) => {
     return point.join(" ");
   }).join("L");
-  return `<path class="rd-beam-edge" d="M${way}"/><path class="rd-beam" d="M${way}"/>`;
+  let className = "rd-beam";
+  if (!isLocked) {
+    className += " is-loose";
+  }
+  return `<path class="rd-beam-edge" d="M${way}"/><path class="${className}" d="M${way}"/>`;
 }
 
 // A lens or holder: its circle, its mark and the tick that shows where it looks.
@@ -138,7 +146,12 @@ function nodeHtml(node) {
   if (node.isInBeam) {
     className += " is-in-beam";
   }
-  return `<g class="${className}">${line(pointTowards(place, aim, NODE_RADIUS), pointTowards(place, aim, NODE_RADIUS + 21), "rd-tick")}<circle cx="${x}" cy="${y}" r="${NODE_RADIUS}"/><text x="${x}" y="${y + 10}">${nodeMark(node.index)}</text></g>`;
+  let lock = "";
+  if (node.isLocked) {
+    className += " is-locked";
+    lock = `<g transform="translate(${x + 24} ${y - 24}) scale(1.2)">${PADLOCK}</g>`;
+  }
+  return `<g class="${className}">${line(pointTowards(place, aim, NODE_RADIUS), pointTowards(place, aim, NODE_RADIUS + 21), "rd-tick")}<circle cx="${x}" cy="${y}" r="${NODE_RADIUS}"/><text x="${x}" y="${y + 10}">${nodeMark(node.index)}</text>${lock}</g>`;
 }
 
 // A small marked shape: somebody, a foe or a lens on the floor. Lens Bearers and lenses have a
@@ -202,18 +215,23 @@ function marksHtml(view) {
 function wheelsHtml(view) {
   return ROOMS.map((area) => {
     const [x, y] = WHEEL_PLACES[area];
-    const { symbol } = view.rooms.find((room) => {
+    const { symbol, isLit } = view.rooms.find((room) => {
       return room.area === area;
     });
-    if (symbol === null) {
-      return `<g class="rd-map-wheel"><circle cx="${x}" cy="${y}" r="27"/><text x="${x}" y="${y + 10}">?</text></g>`;
+    let glow = "";
+    if (isLit) {
+      glow = `<circle class="rd-wheel-lit" cx="${x}" cy="${y}" r="38"/>`;
     }
-    return `<use href="#rd-${symbol}" x="${x - 32}" y="${y - 32}" width="64" height="64"/>`;
+    if (symbol === null) {
+      return `${glow}<g class="rd-map-wheel"><circle cx="${x}" cy="${y}" r="27"/><text x="${x}" y="${y + 10}">?</text></g>`;
+    }
+    return `${glow}<use href="#rd-${symbol}" x="${x - 32}" y="${y - 32}" width="64" height="64"/>`;
   }).join("");
 }
 
 // The whole map for a view. `picked` is the lens whose possible ways are drawn dashed, or
-// null; `journey` is the way the light has just gone to a wheel, or null.
+// null; `journey` is the way the light has just gone to a wheel, or null: { path, room, before },
+// with `before` the last view before that, whose locked lights shone beside it.
 export function mapHtml(view, { picked, journey }) {
   const walls = WALLS.map((corners) => {
     return `<path class="rd-map-wall" d="M${corners.map((corner) => { return corner.join(" "); }).join("L")}"/>`;
@@ -228,12 +246,24 @@ export function mapHtml(view, { picked, journey }) {
       return line(placeOf(picked), aimOf(picked, turn), className);
     }).join("");
   }
-  let beam = "";
+  let { locks, nodes } = view;
+  let wheelView = view;
   if (journey !== null) {
-    beam = beamHtml(journey.path, WHEEL_PLACES[journey.room]);
+    ({ locks } = journey.before);
+  }
+  if (journey !== null && view.isNewTruth) {
+    // The room is cleared already, but the picture still tells how it got there.
+    ({ nodes } = journey.before);
+    wheelView = journey.before;
+  }
+  let beam = locks.map((lock) => {
+    return beamHtml(lock.path, WHEEL_PLACES[lock.room], true);
+  }).join("");
+  if (journey !== null) {
+    beam += beamHtml(journey.path, WHEEL_PLACES[journey.room], true);
   } else if (view.beam !== null) {
     const last = view.beam.path[view.beam.path.length - 1];
-    beam = beamHtml(view.beam.path, aimOf(last, view.nodes[last].turn));
+    beam += beamHtml(view.beam.path, aimOf(last, view.nodes[last].turn), false);
   }
-  return `<svg class="rd-map-art" viewBox="395 50 1187 714" aria-hidden="true" focusable="false">${walls}<g class="rd-map-wheel"><rect x="946" y="254" width="83" height="20" rx="4"/></g>${ways}${beam}${view.nodes.map(nodeHtml).join("")}${wheelsHtml(view)}${marksHtml(view)}</svg>`;
+  return `<svg class="rd-map-art" viewBox="395 50 1187 714" aria-hidden="true" focusable="false">${walls}<g class="rd-map-wheel"><rect x="946" y="254" width="83" height="20" rx="4"/></g>${ways}${beam}${nodes.map(nodeHtml).join("")}${wheelsHtml(wheelView)}${marksHtml(view)}</svg>`;
 }

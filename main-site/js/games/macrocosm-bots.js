@@ -10,7 +10,7 @@
 
 import {
   CENTRE_PLACE, facingTriangle, isLive, isShardUp, performAction, PLATE_COUNT, placesOfTriangle, scheduleBot, sideKind,
-  TRIANGLE_COUNT, triangleOf,
+  TRIANGLE_COUNT, triangleOf, trianglesBeside,
 } from "./macrocosm-ops.js";
 
 // How long a bot leaves other people's triangles, and a second delivery, alone.
@@ -228,7 +228,8 @@ function fetchFor(state, seat, openPlates) {
   return null;
 }
 
-// After a kill a bot tells everyone what it saw.
+// After a kill a bot tells everyone what it saw: the odd one on each triangle that lit up, or
+// what the plates want. It doesn't repeat what everybody has heard already.
 function callOut(state, seat, triangle, time) {
   if (state.phase === "centre") {
     state.notes[seat].centre.forEach((kind, plate) => {
@@ -236,9 +237,17 @@ function callOut(state, seat, triangle, time) {
     });
     return;
   }
-  const odd = state.notes[seat].odd[triangle];
-  if (odd.length > 0) {
-    performAction(state, { k: "call", g: seat, p: placeOfPlanet(state, odd[0], triangle) }, time);
+  let shownTriangles = [triangle];
+  if (state.fixed.isSideInsight) {
+    shownTriangles = trianglesBeside(triangle);
+  }
+  for (const shownTriangle of shownTriangles) {
+    const odd = state.notes[seat].odd[shownTriangle];
+    const called = state.called.odd[shownTriangle];
+    const isKnown = state.fixed.isSideInsight && called !== null && odd.includes(called[0]);
+    if (odd.length > 0 && !isKnown) {
+      performAction(state, { k: "call", g: seat, p: placeOfPlanet(state, odd[0], shownTriangle) }, time);
+    }
   }
 }
 

@@ -8,23 +8,25 @@ import { VIA, VIEWS } from "./reestablish-power-scene-cameras.js";
 import { distance, smoothLine } from "./reestablish-power-scene-shapes.js";
 
 // How long each movement takes to settle, in seconds.
-const WALK_SECONDS = 0.3;
-const STAND_SECONDS = 0.6;
-const TURN_SECONDS = 0.55;
-const TILT_SECONDS = 0.7;
+const WALK_SECONDS = 0.15;
+// Going up to a roof or down from one is softer than the way along the ground.
+const CLIMB_SECONDS = 0.2;
+const STAND_SECONDS = 0.3;
+const TURN_SECONDS = 0.27;
+const TILT_SECONDS = 0.45;
 // The fastest the view turns and tilts, in radians a second.
-const MOST_TURN = 2;
-const MOST_TILT_SPEED = 0.45;
+const MOST_TURN = 3.6;
+const MOST_TILT_SPEED = 0.8;
 // How far ahead on the way it looks, in time, and how much of a slope it follows, up or down.
-const LOOK_AHEAD_MILLISECONDS = 1000;
+const LOOK_AHEAD_MILLISECONDS = 450;
 const SLOPE_SHARE = 0.2;
 const MOST_SLOPE = 0.1;
 // How long before you arrive it starts to turn to what's there, in milliseconds.
-const ARRIVE_MILLISECONDS = 1300;
+const ARRIVE_MILLISECONDS = 600;
 // How long setting off takes, in milliseconds.
-const SET_OFF_MILLISECONDS = 900;
+const SET_OFF_MILLISECONDS = 400;
 // Further away than this it's there at once, as after a while in another tab.
-const JUMP_METRES = 14;
+const JUMP_METRES = 30;
 const LINE_STEP = 0.6;
 // How much of the detour to where you would stand is left out in places the way only goes through.
 const PASS_SHARE = 0.8;
@@ -164,6 +166,7 @@ export function createWay() {
       }
       const time = now + WALK_SECONDS * 1000 * lead;
       const from = placeAtTime(before, spot, walk, time);
+      [, from[1]] = placeAtTime(before, spot, walk, now + CLIMB_SECONDS * 1000 * lead);
       const ahead = placeAtTime(before, spot, walk, time + LOOK_AHEAD_MILLISECONDS);
       let left = walk.at - now;
       if (walk.next !== walk.to) {
@@ -208,11 +211,14 @@ export function createEye() {
     },
     step(wanted, delta) {
       let seconds = STAND_SECONDS;
+      let climbSeconds = STAND_SECONDS;
       if (wanted.isWalk) {
         seconds = WALK_SECONDS;
+        climbSeconds = CLIMB_SECONDS;
       }
+      const secondsOf = [seconds, climbSeconds, seconds];
       for (let axis = 0; axis < 3; axis += 1) {
-        [eye.from[axis], eye.speed[axis]] = springStep(eye.from[axis], eye.speed[axis], wanted.from[axis], seconds, delta, 40);
+        [eye.from[axis], eye.speed[axis]] = springStep(eye.from[axis], eye.speed[axis], wanted.from[axis], secondsOf[axis], delta, 40);
       }
       let turn = turnBetween(eye.yaw, wanted.yaw);
       // Halfway round it keeps turning the way it already does.

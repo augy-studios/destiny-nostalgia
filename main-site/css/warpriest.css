@@ -75,6 +75,8 @@
 .wp-wide { width: 100%; }
 .wp-shoot { min-height: 60px; font-size: 1rem; }
 .wp.is-shooting .wp-shoot:not([aria-disabled="true"]) { background: var(--wp-lamp); color: #1c1503; box-shadow: inset 0 0 0 3px rgba(28, 21, 3, 0.45); }
+/* Where to run next: to the Blightguard, to its Claimer, or with the Claimer to the Brand. */
+.wp-btn.is-goal { box-shadow: inset 0 0 0 3px var(--wp-lamp); font-weight: 800; }
 .wp-hands.is-ready { background: var(--wp-lamp); border-color: transparent; color: #1c1503; font-weight: 800; }
 .wp-key { display: none; padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; font: inherit; font-size: 0.7rem; font-weight: 600; opacity: 0.75; }
 @media (hover: hover) and (pointer: fine) { .wp-key { display: inline-block; } }
@@ -137,6 +139,8 @@
 .wp-mate-aura, .wp-mate-claimer { opacity: 0; transition: opacity 0.3s; }
 .wp-mate.has-brand .wp-mate-aura { opacity: 1; animation: wp-breathe 1.6s ease-in-out infinite; }
 .wp-mate.has-claimer .wp-mate-claimer { opacity: 1; }
+.wp-mate-mark { opacity: 0; }
+.wp-mate.is-marked .wp-mate-mark { opacity: 1; animation: wp-bob 0.9s ease-in-out infinite; }
 .wp-mate.is-down { opacity: 0.3; }
 .wp-picture .wp-mate-letter { fill: #111729; font-size: 13px; }
 .wp-mate-plate { fill: #04211d; fill-opacity: 0.8; }

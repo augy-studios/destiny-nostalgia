@@ -7,35 +7,41 @@
 // FROM THE DUNGEON: the floor plan with every lens and socket. The great wheel shows a truth of
 // three symbols with one missing, then two, then all three, and they're filled in order. A
 // Truthspeaker Grim in one of the four side rooms gives away the next one. Each side room has a
-// wheel with one symbol, and they change after every beam. A main lens is switched on by
+// wheel with one symbol. The wheels stay as they are until the truth is whole, and so do the
+// lights: one that has found its wheel shines on, and the next beam of the same truth starts from
+// another main lens. Then every light goes out and the wheels change. A main lens is switched on by
 // shooting the node above it. A Lens Bearer in every side room drops a spare lens for the empty
 // sockets, and the next one only comes once that lens was picked up. You can carry one lens at
 // a time. Turn a holder before you place the lens: one in the live beam breaks at its third
 // turn. When a main lens goes out, the lenses its light went through are gone. A wrong wheel
 // breaks them too and brings a Tormentor. Six right beams in all. Three players.
 // OUR OWN CHOICES (never call these dungeon facts): every number of milliseconds, hits and
-// points below, a time limit per beam, one light at a time, that a beam goes out once its wheel
-// is right, how the Tormentor walks, that the Truthspeaker and the Lens Bearers don't fight
+// points below, a time limit per beam, one light at a time besides the locked ones, that nothing at
+// all can touch a locked light, that a truth of three asks for the left rooms first (see LIGHTS SIDE
+// BY SIDE in the map), how the Tormentor walks, that the Truthspeaker and the Lens Bearers don't fight
 // back, which wrong symbols the other wheels show, three of the doorways (see the map), and that
-// the lower right room, which always takes three lenses, is wanted exactly once a game. In the
+// the lower right room, which always takes three lenses, is wanted exactly once a game and never first. In the
 // dungeon the first turn of a main lens starts it all; here that is the move "go".
 //
 // THE STATE (a plain object; clone it before changing it)
 //   fixed      never changes: isParty, seatCount, botSeed, names, truths: three lists of three
 //              symbols, and beams: six of { truth, slot, symbols: per side room, speakerRoom,
-//              turns: how every node points at the start }
+//              turns: how every node points when the truth begins }. All beams of a truth have
+//              the same symbols and turns
 //   humans     seats played by people; the other seats of a party are bots
 //   t          the last time the state was brought up to
 //   phase      "intro" | "beam" | "done"
 //   round      which beam is wanted, 0 to 5; 6 when done
 //   results    per round null | { outcome "won"|"lost", base, wrongs, slips }
 //   openAt     when this beam's wheels have settled (after "go" too); endsAt: when it is lost
+//   locks      the lights that stay on until the truth is whole: a list of { round, main, path
+//              (the nodes from the main lens on), room, isMoved (see wayThatLeavesRoom) }
 //   turns      per node of the map: which of its exits it points to
 //   lenses     per node null | { liveTurns }: a lens in a socket, and how often it was turned
 //              in the live beam
 //   turnedAt   per node null | when a person last turned it on this beam
 //   placedAt   null | when the last lens was put into a socket on this beam
-//   lit        null | the main lens that shines
+//   lit        null | the main lens that shines, besides the locked ones
 //   speaker    null | { hits }: the Truthspeaker Grim, while he lives
 //   isRevealed whether he has given away the symbol
 //   bearers    per side room { hits, backAt }: hits is 0 while it is gone, and backAt is
@@ -47,6 +53,8 @@
 //   call       null | { main, seat, at }: a bot said that every lens stands right for this main
 //              lens, and leaves its light to a person for a while
 //   seen       per seat: the side rooms whose wheel they have seen since it changed
+//   searched   per seat: the side rooms they have been in on this beam (the Truthspeaker moves
+//              after every beam, the wheels don't)
 //   wrongs, slips   wrong wheels and other mistakes on this beam
 //   dazedUntil per seat: when somebody who was hit can move again
 //   lastEvent  null | { kind, seat, at }: the last thing worth telling
@@ -54,7 +62,7 @@
 //   botAt, botSteps   per seat: when its next bot step is due, steps taken
 
 import { hashString, randomInteger, shuffle } from "../engine/seed.js";
-import { AREA_NAMES, CENTRE, L1, L2, MAIN_COUNT, nextArea, NODES, R1, R2, ROOMS, stepsBetween, traceBeam } from "./solve-the-riddle-map.js";
+import { AREA_NAMES, CENTRE, L1, L2, MAIN_COUNT, nextArea, NODES, R1, R2, ROOMS, stepsBetween, traceBeam, wayThatLeavesRoom } from "./solve-the-riddle-map.js";
 import { BOT_NAMES } from "./verity-looks.js";
 
 // The symbols by their short names, and what players call them.
@@ -199,6 +207,33 @@ export function shownTruth(state, truth) {
   });
 }
 
+// Whether the beam in play is the first of its truth, so that the wheels have just changed.
+export function isFirstOfTruth(state) {
+  const { beams } = state.fixed;
+  return state.round === 0 || state.round >= ROUND_COUNT || beams[state.round].truth !== beams[state.round - 1].truth;
+}
+
+// Every node a locked light goes through.
+export function lockedNodes(state) {
+  return state.locks.flatMap((lock) => {
+    return lock.path;
+  });
+}
+
+// Whether a locked light goes through a node, so that nothing about it can change.
+export function isLocked(state, node) {
+  return state.locks.some((lock) => {
+    return lock.path.includes(node);
+  });
+}
+
+// Whether a locked light shines on a side room's wheel.
+export function isRoomLit(state, room) {
+  return state.locks.some((lock) => {
+    return lock.room === room;
+  });
+}
+
 // Whether some truth fits what is shown when this symbol goes into the slot.
 export function isPossible(shown, slot, symbol) {
   return TRUTHS.some((truth) => {
@@ -213,14 +248,21 @@ export function hasLens(state, node) {
   return NODES[node].kind !== "socket" || state.lenses[node] !== null;
 }
 
-// The beam as it shines now, as traceBeam gives it, or null when no light is on.
+// Where the light of a main lens goes, or would go, as traceBeam gives it.
+export function beamFrom(state, main) {
+  return traceBeam(main, state.turns, (node) => {
+    return hasLens(state, node);
+  }, (node) => {
+    return isLocked(state, node);
+  });
+}
+
+// The beam as it shines now besides the locked ones, or null when no such light is on.
 export function liveBeam(state) {
   if (state.lit === null) {
     return null;
   }
-  return traceBeam(state.lit, state.turns, (node) => {
-    return hasLens(state, node);
-  });
+  return beamFrom(state, state.lit);
 }
 
 // The hits a Tormentor takes.
@@ -261,11 +303,17 @@ function slip(state, kind, seat, time) {
   }
 }
 
-// Somebody who stands in a side room has seen its wheel.
+// Somebody who stands in a side room has seen its wheel, and whether the Truthspeaker is there.
 function lookAtWheel(state, seat) {
   const area = state.areas[seat];
-  if (ROOMS.includes(area) && !state.seen[seat].includes(area)) {
+  if (!ROOMS.includes(area)) {
+    return;
+  }
+  if (!state.seen[seat].includes(area)) {
     state.seen[seat].push(area);
+  }
+  if (!state.searched[seat].includes(area)) {
+    state.searched[seat].push(area);
   }
 }
 
@@ -281,36 +329,52 @@ function drawMissing(index, random) {
   });
 }
 
-// Which side room each of the six beams has to reach. The lower right room takes three lenses
-// whichever way you go, the others two, so every game wants it exactly once, and never first
-// or last (the last beam counts double). Two of the other rooms come twice and one once. This
-// way a score depends on the player and not on the seed.
+// Which side rooms the beams of each truth have to reach, as three lists. All lights of a truth
+// shine side by side, so the order matters: see LIGHTS SIDE BY SIDE at the top of the map. The
+// lower right room takes three lenses whichever way you go, the others two, so every game wants
+// it exactly once, and never first. Two of the other rooms come twice and one once. This way a
+// score depends on the player and not on the seed.
 function drawRooms(random) {
-  const [first, second, third] = shuffle([L1, L2, R2], random);
-  const rooms = shuffle([first, first, second, second, third], random);
-  rooms.splice(1 + randomInteger(random, ROUND_COUNT - 2), 0, R1);
-  return rooms;
+  const lefts = shuffle([L1, L2], random);
+  if (randomInteger(random, 2) === 0) {
+    const [first, ...pair] = shuffle([L1, L2, R2], random);
+    return [[first], pair, [...lefts, R1]];
+  }
+  const [partner, other] = shuffle([L1, L2], random);
+  const [first] = shuffle([other, R2], random);
+  return [[first], shuffle([partner, R1], random), [...lefts, R2]];
 }
 
-// The symbols of the four side wheels: the wanted one in `room` and three others. When something
-// of the truth is already known, none of the others would make a truth as well, so that
-// somebody who knows the lore never needs the Truthspeaker there.
-function drawWheels(truth, missing, slot, room, random) {
-  const shown = truth.map((symbol, index) => {
-    if (missing.includes(index) && index >= slot) {
-      return null;
-    }
-    return symbol;
+// Whether a symbol on another wheel could be taken for a wanted one by its lore: at some beam of
+// the truth where something of it is already known, it would make a truth as well.
+function isMisleading(truth, missing, symbol) {
+  return missing.some((slot) => {
+    const shown = truth.map((own, index) => {
+      if (missing.includes(index) && index >= slot) {
+        return null;
+      }
+      return own;
+    });
+    const isAnythingKnown = shown.some((own) => {
+      return own !== null;
+    });
+    return isAnythingKnown && isPossible(shown, slot, symbol);
   });
-  const isAnythingKnown = shown.some((symbol) => {
-    return symbol !== null;
-  });
+}
+
+// The symbols of the four side wheels for a whole truth: every missing one in the room its beam
+// has to reach, and others in the rest. Those others are never of this truth and never mislead,
+// so that somebody who knows the lore doesn't need the Truthspeaker once a symbol is known.
+function drawWheels(truth, missing, rooms, random) {
   const others = shuffle(Object.keys(SYMBOL_NAMES), random).filter((symbol) => {
-    return symbol !== truth[slot] && !(isAnythingKnown && isPossible(shown, slot, symbol));
+    return !truth.includes(symbol) && !isMisleading(truth, missing, symbol);
   });
-  const symbols = others.slice(0, ROOMS.length - 1);
-  symbols.splice(ROOMS.indexOf(room), 0, truth[slot]);
-  return symbols;
+  return ROOMS.map((room, index) => {
+    if (rooms.includes(room)) {
+      return truth[missing[rooms.indexOf(room)]];
+    }
+    return others[index];
+  });
 }
 
 // Draws the six beams of the three truths.
@@ -319,16 +383,12 @@ function drawBeams(truths, random) {
   const rooms = drawRooms(random);
   truths.forEach((truth, index) => {
     const missing = drawMissing(index, random);
+    const symbols = drawWheels(truth, missing, rooms[index], random);
+    const turns = NODES.map((node) => {
+      return randomInteger(random, node.exits.length);
+    });
     for (const slot of missing) {
-      beams.push({
-        truth: index,
-        slot,
-        symbols: drawWheels(truth, missing, slot, rooms[beams.length], random),
-        speakerRoom: ROOMS[randomInteger(random, ROOMS.length)],
-        turns: NODES.map((node) => {
-          return randomInteger(random, node.exits.length);
-        }),
-      });
+      beams.push({ truth: index, slot, symbols, speakerRoom: ROOMS[randomInteger(random, ROOMS.length)], turns });
     }
   });
   return beams;
@@ -382,6 +442,7 @@ export function setup(seed, context, random) {
     results: filled(ROUND_COUNT, null),
     openAt: 0,
     endsAt: null,
+    locks: [],
     turns: beams[0].turns,
     turnedAt: filled(NODES.length, null),
     lenses: filled(NODES.length, null),
@@ -401,6 +462,9 @@ export function setup(seed, context, random) {
     seen: names.map(() => {
       return [];
     }),
+    searched: names.map(() => {
+      return [];
+    }),
     wrongs: 0,
     slips: 0,
     dazedUntil: filled(seatCount, 0),
@@ -415,18 +479,30 @@ export function setup(seed, context, random) {
 // Beams starting and ending
 // ---------------------------------------------------------------------------
 
-// The room is set for the next beam: every placed lens is gone, the holders turn and the
-// side wheels change. People stay where they are and keep what they carry.
+// The room is set for a new truth: every light goes out, every placed lens is gone, the holders
+// turn and the side wheels change.
+function startTruth(state) {
+  state.locks = [];
+  state.lit = null;
+  state.turns = [...beamData(state).turns];
+  state.lenses = filled(NODES.length, null);
+  for (let seat = 0; seat < state.fixed.seatCount; seat += 1) {
+    state.seen[seat] = [];
+  }
+}
+
+// The next beam begins. Within a truth everything stays as it stands: the wheels, the lights that
+// are locked, the lenses and the holders. Only the Truthspeaker comes back. People stay where they
+// are and keep what they carry.
 function startBeam(state, time) {
-  const data = beamData(state);
+  if (isFirstOfTruth(state)) {
+    startTruth(state);
+  }
   state.phase = "beam";
   state.openAt = time;
   state.endsAt = time + BEAM_MILLISECONDS;
-  state.turns = [...data.turns];
   state.turnedAt = filled(NODES.length, null);
-  state.lenses = filled(NODES.length, null);
   state.placedAt = null;
-  state.lit = null;
   state.speaker = { hits: SPEAKER_HITS };
   state.isRevealed = false;
   state.call = null;
@@ -435,7 +511,7 @@ function startBeam(state, time) {
   state.slips = 0;
   for (let seat = 0; seat < state.fixed.seatCount; seat += 1) {
     state.freeAt[seat] = Math.max(time, state.freeAt[seat]);
-    state.seen[seat] = [];
+    state.searched[seat] = [];
     lookAtWheel(state, seat);
     scheduleBot(state, seat, time);
   }
@@ -479,11 +555,47 @@ function goDark(state) {
   state.lit = null;
 }
 
+// The side rooms the truth still asks for after the beam in play, in order.
+function laterRooms(state) {
+  const { beams, truths } = state.fixed;
+  return beams.slice(state.round + 1).filter((beam) => {
+    return beam.truth === beamData(state).truth;
+  }).map((beam) => {
+    return ROOMS[beam.symbols.indexOf(truths[beam.truth][beam.slot])];
+  });
+}
+
+// The light that has just reached the right wheel stays on, and its way is locked. A way that
+// would shut a later wheel off is changed for the shortest one that doesn't; its lenses move over.
+function lockBeam(state, beam) {
+  const { room } = beam.end;
+  const { path, turns, isMoved } = wayThatLeavesRoom(room, beam.path, state.turns, lockedNodes(state), laterRooms(state));
+  if (isMoved) {
+    for (const node of beam.path) {
+      state.lenses[node] = null;
+    }
+  }
+  path.forEach((node, index) => {
+    state.turns[node] = turns[index];
+    if (NODES[node].kind === "socket") {
+      state.lenses[node] = { liveTurns: 0 };
+    }
+  });
+  state.locks.push({ round: state.round, main: path[0], path, room, isMoved });
+  state.lit = null;
+  // Everybody knows by now what that wheel shows: it's on the great wheel.
+  for (const areas of state.seen) {
+    if (!areas.includes(room)) {
+      areas.push(room);
+    }
+  }
+}
+
 // Looks where the light has got to after something changed. The right wheel ends the beam;
-// a wrong one breaks the lenses and calls a Tormentor.
+// a wrong one breaks the lenses and calls a Tormentor. A wheel that is lit already does nothing.
 function checkBeam(state, seat, time) {
   const beam = liveBeam(state);
-  if (beam === null || beam.end.kind !== "wheel") {
+  if (beam === null || beam.end.kind !== "wheel" || isRoomLit(state, beam.end.room)) {
     return;
   }
   if (beam.end.room === roomWith(state, wantedSymbol(state))) {
@@ -494,6 +606,7 @@ function checkBeam(state, seat, time) {
     } else {
       noteEvent(state, "right", seat, time);
     }
+    lockBeam(state, beam);
     finishBeam(state, "won", base, time);
     return;
   }
@@ -508,9 +621,9 @@ function checkBeam(state, seat, time) {
 }
 
 // Shoots the node above a main lens: its light goes on, or off when it was on. Any other
-// light goes out first.
+// light goes out first, except the locked ones: those can't be switched and stay on.
 function switchLight(state, seat, main, time) {
-  if (state.areas[seat] !== CENTRE) {
+  if (state.areas[seat] !== CENTRE || isLocked(state, main)) {
     return false;
   }
   const wasLit = state.lit === main;
@@ -522,9 +635,9 @@ function switchLight(state, seat, main, time) {
   return true;
 }
 
-// Turns a lens, or a holder that is still empty, to its next side.
+// Turns a lens, or a holder that is still empty, to its next side. One in a locked light won't move.
 function turnNode(state, seat, node, time) {
-  if (NODES[node].kind === "fixed" || NODES[node].area !== state.areas[seat]) {
+  if (NODES[node].kind === "fixed" || NODES[node].area !== state.areas[seat] || isLocked(state, node)) {
     return false;
   }
   const beam = liveBeam(state);
@@ -709,9 +822,7 @@ function dropOldCall(state) {
   if (state.call === null) {
     return;
   }
-  const { end } = traceBeam(state.call.main, state.turns, (node) => {
-    return hasLens(state, node);
-  });
+  const { end } = beamFrom(state, state.call.main);
   if (end.kind !== "wheel" || end.room !== roomWith(state, wantedSymbol(state))) {
     state.call = null;
   }

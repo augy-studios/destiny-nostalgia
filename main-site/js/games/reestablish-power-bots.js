@@ -8,10 +8,10 @@
 // ready. Only when nobody shoots it does a bot do it.
 
 import {
-  CIRCUIT_COUNT, hasPower, isCharged, isComplete, isHuman, isLive, isPoolFor, noteEvent, performAction, scheduleBot, TARGETS, wantedNode,
-  whereTo,
+  CIRCUIT_COUNT, hasPower, isCharged, isComplete, isHuman, isLive, isPoolFor, noteEvent, paceOf, performAction, scheduleBot, TARGETS, wantedNode,
+  walkTime, whereTo,
 } from "./reestablish-power-ops.js";
-import { CIRCUITS, nextSpot, NODES, travelTime } from "./reestablish-power-map.js";
+import { CIRCUITS, nextSpot, NODES } from "./reestablish-power-map.js";
 
 const BOT_SHOT_MILLISECONDS = 500;
 
@@ -26,13 +26,12 @@ const TOP_UP_MILLISECONDS = 20000;
 const ARRIVAL_MILLISECONDS = 1000;
 
 // How circuits are weighed against each other, in milliseconds of walking: one that somebody
-// else is busy with, one a bot has called out, and the one you're busy with yourself. A person
+// else is busy with, and one a bot has called out. The one a bot is busy with itself (ownCost) and
+// what spreads out the seats at the start (seatCost) go with the pace of the run. A person
 // stays with their circuit until it's done: learning a second cable halfway only confuses.
 const TAKEN_COST = 45000;
 const CALLED_COST = -30000;
-const OWN_COST = -12000;
 const PERSON_OWN_COST = -1000000;
-const SEAT_COST = 700;
 
 // Where a seat stands, or gets to next when they're on a walk.
 function standingSpot(state, seat) {
@@ -51,14 +50,15 @@ function isLeftToPeople(state, circuit, time) {
 // How far away a circuit's next node is for a seat, in walking time, with what speaks for and
 // against it. Seats start with different circuits, so that a party splits up.
 function circuitCost(state, seat, circuit) {
+  const pace = paceOf(state);
   const from = standingSpot(state, seat);
-  let cost = travelTime(from, whereTo(state, circuit, from).spot);
-  cost += SEAT_COST * ((circuit - seat + CIRCUIT_COUNT) % CIRCUIT_COUNT);
+  let cost = walkTime(state, from, whereTo(state, circuit, from).spot);
+  cost += pace.seatCost * ((circuit - seat + CIRCUIT_COUNT) % CIRCUIT_COUNT);
   if (state.focus[seat] === circuit) {
     if (isHuman(state, seat)) {
       cost += PERSON_OWN_COST;
     } else {
-      cost += OWN_COST;
+      cost += pace.ownCost;
     }
   }
   const isTaken = state.focus.some((busyWith, other) => {
@@ -104,7 +104,7 @@ export function settleOnCircuit(state, seat, time) {
 // How long it takes a seat to be at a place and ready to do something there: the rest of the
 // stretch they're on, the way from there, and a moment to look round.
 function arrivalTime(state, seat, spot, time) {
-  let wait = travelTime(standingSpot(state, seat), spot);
+  let wait = walkTime(state, standingSpot(state, seat), spot);
   if (state.walks[seat] !== null) {
     wait += state.walks[seat].at - time;
   }
@@ -116,10 +116,10 @@ function arrivalTime(state, seat, spot, time) {
 
 // The best entry of a list of things with a spot, or null. The way from there to the goal counts
 // double, because Arctrician runs down on it.
-function handiest(from, entries, goal) {
+function handiest(state, from, entries, goal) {
   let best = null;
   for (const entry of entries) {
-    const cost = travelTime(from, entry.spot) + 2 * travelTime(entry.spot, goal);
+    const cost = walkTime(state, from, entry.spot) + 2 * walkTime(state, entry.spot, goal);
     if (best === null || cost < best.cost) {
       best = { entry, cost };
     }
@@ -144,13 +144,13 @@ function advice(state, seat, code, spot, move, circuit, node) {
 // Minotaur.
 function fetchCharge(state, seat, time, circuit, goal) {
   const from = standingSpot(state, seat);
-  const pool = handiest(from, state.pools.filter((entry) => {
+  const pool = handiest(state, from, state.pools.filter((entry) => {
     return isPoolFor(entry, seat, time + arrivalTime(state, seat, entry.spot, time));
   }), goal);
   if (pool !== null) {
     return advice(state, seat, "pool", pool.spot, { k: "pool" }, circuit, null);
   }
-  const minotaur = handiest(from, state.minotaurs.filter((entry) => {
+  const minotaur = handiest(state, from, state.minotaurs.filter((entry) => {
     return entry.hits > 0;
   }), goal);
   if (minotaur !== null) {

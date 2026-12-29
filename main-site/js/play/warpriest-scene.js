@@ -941,12 +941,19 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
     effects.setCannon(boss.lightPlace(), 1 - Math.min(1, state.bossFall * 1.6), kick, camera);
   }
 
+  // Whether the Brand's holder is marked: for the player who carries the Claimer, so that they can
+  // see where to take it, and for everybody once a bot has said that it's about to take the Brand.
+  function isClaimMarked(view) {
+    return view.damage !== null && (view.guardians[view.you].hasClaimer || view.damage.isClaimCalled);
+  }
+
   // The Brand's aura, and the Brand Claimer on the floor or beside whoever carries it.
   function animateBrand() {
     const { view, seconds } = state;
     if (view.damage === null) {
       effects.setBrand(null, 1);
       effects.setClaimer(null);
+      effects.setClaimMark(null, false);
       return;
     }
     let beats = 1;
@@ -958,6 +965,12 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
     const carrier = view.guardians.findIndex((member) => {
       return member.hasClaimer;
     });
+    if (isClaimMarked(view)) {
+      const here = view.guardians[view.you].side;
+      effects.setClaimMark(holder.place, here !== view.guardians[view.damage.holder].side);
+    } else {
+      effects.setClaimMark(null, false);
+    }
     const bob = Math.sin(seconds * 2) * 0.09;
     if (view.damage.claimerAt !== null) {
       const spot = guardSpot(view.damage.claimerAt);
@@ -1007,6 +1020,12 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
       if (!you.hasBrand && (isGuardHere || view.damage.claimerAt === you.side)) {
         const spot = guardSpot(you.side);
         return { eye: [spot[0] + [4.6, -3.6, 3.4][you.side], spot[1] + 3.8, spot[2] + [10.2, 10.2, 9][you.side]], aim: [spot[0] + [1.8, -1.2, -1.4][you.side], spot[1] + 2.6, spot[2] - 3], wide: 66 };
+      }
+      if (you.hasClaimer && !view.damage.canTake) {
+        // From behind you, turned towards whoever has the Brand. The eye is where it always is on
+        // this side, because nothing stands in its way there.
+        const goal = bodies[view.damage.holder].place;
+        return { eye: [place[0] + [-1.6, 2.6, 2.6][you.side], place[1] + [3.9, 5.6, 3.4][you.side], place[2] + [7.4, 11.6, 7.4][you.side]], aim: [goal[0] * 0.8 + place[0] * 0.2, goal[1] + 2.4, goal[2] * 0.8 + place[2] * 0.2], wide: 72 };
       }
       if (you.side === 1) {
         // From above and behind, so that the Brand's light on the floor is in the picture.
@@ -1092,7 +1111,34 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
     return { x: ((projected.x + 1) / 2) * state.width, y: ((1 - projected.y) / 2) * state.height };
   }
 
-  // Shows the labels in `list` ([{ key, words, colour, place }]) and drops the rest.
+  // Where a label goes and what it says: { spot, words }.
+  function placeLabel(label) {
+    const spot = onScreen(label.place);
+    if (label.isPointer !== true) {
+      return { spot, words: label.words };
+    }
+    let x = null;
+    if (spot !== null) {
+      x = spot.x;
+    } else {
+      // Behind the camera everything comes out mirrored.
+      x = state.width;
+      if (projected.x > 0) {
+        x = 0;
+      }
+    }
+    if (x <= 0) {
+      return { spot: { x: 0, y: state.height * 0.45 }, words: `\u25c0 ${label.words}` };
+    }
+    if (x >= state.width) {
+      return { spot: { x: state.width, y: state.height * 0.45 }, words: `${label.words} \u25b6` };
+    }
+    return { spot, words: `${label.words} \u25bc` };
+  }
+
+  // Shows the labels in `list` ([{ key, words, colour, place, isPointer }]) and drops the rest. A
+  // pointer never goes away: with its place out of the picture it waits at the edge on that side,
+  // with an arrow that says which way to look.
   function showLabels(list) {
     const kept = new Set();
     // The boxes that already have their place, so that no label covers another.
@@ -1106,11 +1152,11 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
         labelLayer.appendChild(element);
         labels.set(label.key, element);
       }
-      if (element.textContent !== label.words) {
-        element.textContent = label.words;
+      const { spot, words } = placeLabel(label);
+      if (element.textContent !== words) {
+        element.textContent = words;
       }
       element.style.borderBottomColor = label.colour;
-      const spot = onScreen(label.place);
       if (spot === null || spot.x < -20 || spot.x > state.width + 20) {
         element.style.display = "none";
       } else {
@@ -1152,14 +1198,22 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
         return;
       }
       const { place } = bodies[guardian];
-      if (isUnderFloor(camera.position, place)) {
+      const isGoal = view.damage !== null && member.hasBrand && view.guardians[view.you].hasClaimer;
+      if (!isGoal && isUnderFloor(camera.position, place)) {
         return;
       }
       let words = member.name;
       if (!member.isAlive) {
         words += " (down)";
       }
-      list.push({ key: "name" + guardian, words, colour: TEAM_COLOURS[guardian % TEAM_COLOURS.length], place: [place[0], place[1] + 2.55, place[2]] });
+      let isPointer = false;
+      if (isGoal) {
+        words = `Take the Brand from ${member.name}`;
+        isPointer = true;
+      } else if (view.damage !== null && member.hasClaimer && view.damage.isClaimCalled) {
+        words = `${member.name}'s about to take the Brand`;
+      }
+      list.push({ key: "name" + guardian, words, isPointer, colour: TEAM_COLOURS[guardian % TEAM_COLOURS.length], place: [place[0], place[1] + 2.55, place[2]] });
     });
     if (view.read !== null && view.read.sees !== null) {
       for (const seen of view.read.sees) {
@@ -1217,13 +1271,11 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
         const { place } = bodies[view.damage.holder];
         picks.push({ target: { k: "take" }, place: [place[0], place[1] + 1.2, place[2]], radius: 1.3 });
       }
-      if (view.damage.canPass) {
-        view.guardians.forEach((member, guardian) => {
-          if (member.hasClaimer) {
-            const { place } = bodies[guardian];
-            picks.push({ target: { k: "pass" }, place: [place[0], place[1] + 1.2, place[2]], radius: 1.3 });
-          }
-        });
+      const holderSide = view.guardians[view.damage.holder].side;
+      if (you.hasClaimer && holderSide !== you.side) {
+        // With the Claimer in hand, pressing whoever has the Brand runs to them.
+        const { place } = bodies[view.damage.holder];
+        picks.push({ target: { k: "run", n: holderSide }, place: [place[0], place[1] + 1.8, place[2]], radius: 2.4 });
       }
       PLATES.forEach((plate, side) => {
         if (side !== you.side) {

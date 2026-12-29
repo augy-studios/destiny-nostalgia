@@ -305,6 +305,20 @@ check("moves and views never change the state they are given", () => {
   assert.equal(JSON.stringify(state), before);
 });
 
+// Shoots a Lieutenant until he falls.
+function kill(table, triangle, seat = 0) {
+  table.must({ k: "lieutenant", n: triangle }, seat);
+  table.must({ k: "lieutenant", n: triangle }, seat);
+}
+
+// A table whose Lieutenants have just walked in.
+function withLieutenants(context = {}) {
+  const table = started(12, context);
+  table.must({ k: "centurion" });
+  table.must({ k: "centurion" });
+  return table;
+}
+
 check("two Centurions bring the Lieutenants, and only the kill lights the planets up", () => {
   const table = started(1);
   assert.equal(table.act({ k: "lieutenant", n: 0 }), false);
@@ -314,9 +328,107 @@ check("two Centurions bring the Lieutenants, and only the kill lights the planet
   table.must({ k: "lieutenant", n: 2 });
   assert.equal(table.view().insight, null);
   table.must({ k: "lieutenant", n: 2 });
-  assert.deepEqual(table.view().insight.lights.map((light) => { return light.place; }), [6, 7, 8]);
-  table.wait(LEVELS[0].insightMilliseconds);
+  assert.deepEqual(table.view().insight.lights.map((light) => { return light.place; }), [0, 1, 2, 6, 7, 8]);
+  table.wait(LEVELS[0].sideInsightMilliseconds - 1);
+  assert.notEqual(table.view().insight, null);
+  table.wait(1);
   assert.equal(table.view().insight, null);
+});
+
+check("a kill shows both triangles on its side, near and far, and what all six planets are", () => {
+  for (const triangle of [0, 1, 2, 3]) {
+    const table = withLieutenants();
+    kill(table, triangle);
+    const near = (triangle % 2) * 3;
+    const places = [near, near + 1, near + 2, near + 6, near + 7, near + 8];
+    assert.deepEqual(table.view().insight.lights, places.map((place) => { return { place, kind: table.data.kinds[place] }; }));
+  }
+});
+
+check("a second kill on the same side starts the time again, and one across shows that side", () => {
+  const table = withLieutenants();
+  kill(table, 0);
+  const first = table.view().insight;
+  kill(table, 2);
+  const second = table.view().insight;
+  assert.deepEqual(second.lights, first.lights);
+  assert.equal(second.endsAt, table.box.now + LEVELS[0].sideInsightMilliseconds);
+  assert.ok(second.endsAt > first.endsAt);
+  kill(table, 1);
+  assert.deepEqual(table.view().insight.lights.map((light) => { return light.place; }), [3, 4, 5, 9, 10, 11]);
+});
+
+check("planets that move while Insight runs show what hangs over each place now", () => {
+  const table = withLieutenants(FOUR);
+  table.must({ k: "lieutenant", n: 0 });
+  table.swap(table.odd(0), table.odd(1));
+  table.must({ k: "lieutenant", n: 0 });
+  const darkPlaces = () => {
+    return table.view().insight.lights.filter((light) => { return light.kind === "D"; }).map((light) => { return light.place; });
+  };
+  assert.deepEqual(darkPlaces(), [table.odd(0), table.odd(2)]);
+  table.must({ k: "shard" }, 1);
+  assert.deepEqual(darkPlaces(), [table.odd(2)]);
+});
+
+check("the middle is read as before: three planets, for 5, 3.5 then 2.5 seconds", () => {
+  const table = started(12);
+  table.align();
+  table.must({ k: "centurion" });
+  table.must({ k: "centurion" });
+  kill(table, 3);
+  const { insight } = table.view();
+  assert.deepEqual(insight.lights.map((light) => { return light.place; }), [12, 13, 14]);
+  assert.equal(insight.endsAt - table.box.now, 5000);
+  assert.deepEqual(LEVELS.map((level) => { return level.centreInsightMilliseconds; }), [5000, 3500, 2500]);
+});
+
+check("the hints ask for one kill on each side, and then for the swap", () => {
+  const table = withLieutenants();
+  kill(table, 0);
+  assert.equal(table.view().hint, "lieutenants");
+  kill(table, 2);
+  assert.equal(table.view().hint, "lieutenants", "the same side twice");
+  kill(table, 3);
+  assert.equal(table.view().hint, "swap");
+});
+
+check("bots call out the odd planets of both triangles they saw, and say nothing twice", () => {
+  for (let number = 0; number < 40; number += 1) {
+    const table = started(number, macrocosm.coop.contextFor(["Ana"]));
+    assert.equal(table.act(macrocosm.coop.leaveAction(0)), true);
+    const odd = [0, 1, 2, 3].map(table.odd);
+    while (table.view().shift === null && table.box.now < LEVELS[0].alignMilliseconds) {
+      table.wait(200);
+    }
+    const places = table.view().callouts.map((callout) => { return callout.place; });
+    assert.equal(new Set(places).size, places.length);
+    assert.ok(places.length >= 2 && places.every((place) => { return odd.includes(place); }), places.join());
+  }
+});
+
+// Every move, as [time, move], of a party of one person and three bots saved under rules
+// version 1. The person only shot, and what was there to shoot depended on what the bots did.
+const OLD_PARTY = [
+  [0, { k: "go" }], [3000, { k: "centurion" }], [5000, { k: "lieutenant", n: 1 }], [29200, { k: "w" }], [30000, { k: "centurion" }],
+  [31000, { k: "lieutenant", n: 0 }], [38000, { k: "lieutenant", n: 1 }], [42000, { k: "w" }], [48000, { k: "go" }],
+  [48000, { k: "centurion" }], [49000, { k: "centurion" }], [59000, { k: "lieutenant", n: 0 }], [77400, { k: "w" }],
+  [78000, { k: "centurion" }], [79000, { k: "lieutenant", n: 2 }], [81000, { k: "lieutenant", n: 3 }], [85000, { k: "lieutenant", n: 1 }],
+  [89600, { k: "w" }], [95600, { k: "go" }], [99000, { k: "lieutenant", n: 3 }], [114000, { k: "lieutenant", n: 0 }],
+  [118000, { k: "lieutenant", n: 0 }], [126000, { k: "centurion" }], [128000, { k: "lieutenant", n: 3 }],
+  [133000, { k: "lieutenant", n: 2 }], [134000, { k: "lieutenant", n: 3 }], [134800, { k: "w" }], [135000, { k: "centurion" }],
+  [136000, { k: "centurion" }], [137000, { k: "lieutenant", n: 1 }], [138000, { k: "lieutenant", n: 0 }],
+  [141000, { k: "lieutenant", n: 3 }], [144000, { k: "lieutenant", n: 0 }], [147000, { k: "w" }],
+];
+
+check("a party saved under the old rules still replays the same", () => {
+  const log = OLD_PARTY.map(([time, move]) => { return [time, "a", { ...move, t: time, g: 0 }]; });
+  const { traceResult, result } = evaluate(macrocosm, seedFromNumber("MC", 5), { h: 1 }, log, {});
+  const state = traceResult.frames[traceResult.frames.length - 1].state;
+  assert.equal(state.phase, "done");
+  assert.deepEqual(state.results.map((entry) => { return entry.base; }), [1000, 1000, 1000]);
+  assert.equal(result.score, 5379);
+  assert.throws(() => { evaluate(macrocosm, seedFromNumber("MC", 5), { h: 1, s: 1 }, log, {}); }, "the new bots play it another way");
 });
 
 check("a forgotten planet can be read again: a new wave always comes", () => {
@@ -329,7 +441,7 @@ check("a forgotten planet can be read again: a new wave always comes", () => {
   table.must({ k: "centurion" });
   table.must({ k: "lieutenant", n: 0 });
   table.must({ k: "lieutenant", n: 0 });
-  assert.equal(table.view().insight.lights.length, 3);
+  assert.equal(table.view().insight.lights.length, 6);
 });
 
 check("nothing moves until Planetary Shift runs out, and then both planets do", () => {
@@ -576,7 +688,7 @@ check("every move a player may send survives the party's cleaning", () => {
   for (const kind of macrocosm.coop.allowedKinds) {
     assert.deepEqual(cleanIntent({ k: kind, p: 12, v: "L" }), { k: kind, p: 12, v: "L" });
   }
-  assert.deepEqual(macrocosm.coop.sharedContext({ h: 2, n: ["Ana", "Ben"] }), { h: 2 });
+  assert.deepEqual(macrocosm.coop.sharedContext(macrocosm.coop.contextFor(["Ana", "Ben"])), { h: 2, s: 1 });
 });
 
 check("a leaver is replaced by a bot, even with a planet in their hand", () => {

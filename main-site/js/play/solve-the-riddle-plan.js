@@ -101,21 +101,57 @@ export function aimOf(node, turn) {
   return [NODES[exit].x, NODES[exit].y];
 }
 
-// The way the light goes with these turns and lenses, when it ends at a wheel: { path, room }.
-function wayToWheel(main, turns, lensNodes) {
+// The way the light goes with these turns and lenses, when it ends at a wheel that isn't lit yet:
+// { path, room }, or null. A locked main lens shines already, and its way can't change.
+function wayToWheel(view, main, turns, lensNodes) {
+  if (view.nodes[main].isLocked) {
+    return null;
+  }
   const { path, end } = traceBeam(main, turns, (node) => {
     return lensNodes.has(node);
+  }, (node) => {
+    return view.nodes[node].isLocked;
   });
   if (end.kind !== "wheel") {
+    return null;
+  }
+  const isLitAlready = view.locks.some((lock) => {
+    return lock.room === end.room;
+  });
+  if (isLitAlready) {
     return null;
   }
   return { path, room: end.room };
 }
 
-// Which way the light went when a wheel was reached. The rules put the light out in the same
-// moment, so it is worked out from the last view before that: `view` holds how everything stood,
-// and one move led to the wheel. `symbol` is the one the wheel had, or null when the wheel was
-// a wrong one. Returns { path: nodes from the main lens on, room }, or null when it can't be told.
+// The way of the light that has just reached the right wheel, for the picture of it running
+// there: { path, room, turns }, or null when it can't be told. `view` is the first view after
+// that and `previous` the last one before. Within a truth the light stays on, so it stands in the
+// new view with the way it has kept. When it made the truth whole, every light has gone out.
+export function findRightWay(previous, view) {
+  let round = view.round - 1;
+  if (view.phase === "done") {
+    round = view.rounds - 1;
+  }
+  const lock = view.locks.find((candidate) => {
+    return candidate.round === round;
+  });
+  if (lock !== undefined) {
+    const turns = lock.path.map((node) => {
+      return view.nodes[node].turn;
+    });
+    return { path: lock.path, room: lock.room, turns };
+  }
+  if (view.filled === null) {
+    return null;
+  }
+  return findWay(previous, view.filled.symbols[view.filled.slot]);
+}
+
+// Which way the light went when it reached a wheel and went out in the same moment. That is worked
+// out from the last view before it: `view` holds how everything stood, and one move led to the
+// wheel. `symbol` is the one the wheel had, or null when the wheel was a wrong one. Returns
+// { path: nodes from the main lens on, room }, or null when it can't be told.
 export function findWay(view, symbol) {
   if (view === null || view.phase !== "beam") {
     return null;
@@ -131,18 +167,18 @@ export function findWay(view, symbol) {
   }
   const ways = [];
   for (let main = 0; main < MAIN_COUNT; main += 1) {
-    ways.push(wayToWheel(main, turns, lensNodes));
+    ways.push(wayToWheel(view, main, turns, lensNodes));
   }
   if (view.beam !== null) {
     // The light was on already: somebody turned a lens in it, or filled the socket it stopped at.
     const { main, path, end } = view.beam;
     if (end.kind === "socket") {
-      ways.unshift(wayToWheel(main, turns, new Set([...lensNodes, end.node])));
+      ways.unshift(wayToWheel(view, main, turns, new Set([...lensNodes, end.node])));
     }
     for (const node of path) {
       const turned = turns.slice();
       turned[node] = (turned[node] + 1) % NODES[node].exits.length;
-      ways.unshift(wayToWheel(main, turned, lensNodes));
+      ways.unshift(wayToWheel(view, main, turned, lensNodes));
     }
   }
   const possible = ways.filter((way) => {

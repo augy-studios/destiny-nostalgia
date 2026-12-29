@@ -9,7 +9,7 @@
 // good while does a bot do it.
 
 import {
-  beamData, hasLens, isHuman, isLive, noteEvent, performAction, roomWith, scheduleBot, TARGETS, wantedSymbol,
+  beamData, hasLens, isHuman, isLive, isLocked, noteEvent, performAction, roomWith, scheduleBot, TARGETS, wantedSymbol,
 } from "./solve-the-riddle-ops.js";
 import { bestWay, CENTRE, NODES, ROOMS, stepsBetween } from "./solve-the-riddle-map.js";
 
@@ -25,18 +25,17 @@ const LAST_LENS_WAIT_MILLISECONDS = 20000;
 // builds another way than the bots would have it turned back again and again.
 const HANDS_OFF_MILLISECONDS = 45000;
 
-// The side rooms somebody in the party has seen on this beam.
-function seenRooms(state) {
+// The side rooms that are in anybody's list, for a list of side rooms per seat.
+function anybodysRooms(lists) {
   return ROOMS.filter((area) => {
-    return state.seen.some((areas) => {
+    return lists.some((areas) => {
       return areas.includes(area);
     });
   });
 }
 
-// The walk to the nearest side room nobody has seen or is heading for, or null.
-function scout(state, seat) {
-  const seen = seenRooms(state);
+// The walk to the nearest side room that isn't in the list and nobody is heading for, or null.
+function scout(state, seat, seen) {
   let best = null;
   for (const area of ROOMS) {
     const isTaken = seen.includes(area) || state.walks.some((walk) => {
@@ -107,6 +106,8 @@ function turnIn(state, seat, node, time) {
 function setLenses(state, seat, target, time) {
   const way = bestWay(target, state.turns, (node) => {
     return hasLens(state, node);
+  }, (node) => {
+    return isLocked(state, node);
   });
   const empty = way.filter((step) => {
     return !hasLens(state, step.node);
@@ -150,21 +151,23 @@ function chooseMove(state, seat, time) {
   if (state.tormentor !== null && state.tormentor.area === area) {
     return shootAt("tormentor");
   }
-  const seen = seenRooms(state);
   if (state.isRevealed) {
+    // The wheels stay as they are for a whole truth, so what was seen on an earlier beam counts.
+    const seen = anybodysRooms(state.seen);
     const target = roomWith(state, wantedSymbol(state));
     if (seen.includes(target)) {
       return setLenses(state, seat, target, time);
     }
-    return scout(state, seat);
+    return scout(state, seat, seen);
   }
   // Whoever has walked into the Truthspeaker's room knows where he is, and says so.
   const { speakerRoom } = beamData(state);
   if (area === speakerRoom) {
     return shootAt("speaker");
   }
-  const move = scout(state, seat);
-  if (move === null && seen.includes(speakerRoom)) {
+  const searched = anybodysRooms(state.searched);
+  const move = scout(state, seat, searched);
+  if (move === null && searched.includes(speakerRoom)) {
     return { k: "walk", a: speakerRoom };
   }
   return move;

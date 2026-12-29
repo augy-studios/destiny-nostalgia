@@ -15,7 +15,7 @@ import { HttpError } from "../main-site/api/_lib/http.js";
 import { clayAddress, readClay } from "../main-site/js/play/warpriest-scene-clay.js";
 import { cleanIntent, stampIntent } from "../main-site/js/play/coop-core.js";
 import warpriest, {
-  advanceTo, autoAction, checkStampedLog, describeAction, HINT_CODES, NEWS_CODES, PLATE_BLOCK_CODES, viewFor,
+  advanceTo, autoAction, checkStampedLog, describeAction, HINT_CODES, NEWS_CODES, PLATE_BLOCK_CODES, RULES_VERSION, viewFor,
 } from "../main-site/js/games/warpriest.js";
 import {
   AWAY_MILLISECONDS, BRAND_MILLISECONDS, BREAK_MILLISECONDS, CALL_NOTHING_LIT, CLEAR_MILLISECONDS, cloneState, FAIL_COST, FAIL_PAUSE_MILLISECONDS, FULL_HEALTH, healthGate,
@@ -141,7 +141,7 @@ function clearFoes(table) {
 
 // Starts the run and gets the reading open.
 function startToRead(table) {
-  table.must(0, { k: "go" });
+  table.must(0, { k: "go", n: RULES_VERSION });
   clearFoes(table);
   assert.equal(table.state.phase, "read");
 }
@@ -190,7 +190,7 @@ function chooseMove(view, memory) {
   const me = view.guardians[view.you];
   if (view.phase === "intro") {
     if (view.you === 0) {
-      return { k: "go" };
+      return { k: "go", n: RULES_VERSION };
     }
     return null;
   }
@@ -300,9 +300,6 @@ function chooseDamageMove(view, me) {
   }
   if (damage.canTake) {
     return { k: "take" };
-  }
-  if (damage.canPass && damage.endsAt - view.t < 5000) {
-    return { k: "pass" };
   }
   if (damage.holder === view.you) {
     return { k: "boss" };
@@ -445,7 +442,7 @@ check("a replay of the log gives the same state and score, and moves never chang
   assert.deepEqual(again.traceResult.frames.map((frame) => { return frame.state; }), traceResult.frames.map((frame) => { return frame.state; }));
   const start = setupState(warpriest, table.seed, {});
   const before = JSON.stringify(start);
-  warpriest.apply(start, { k: "go", t: 5, g: 0 });
+  warpriest.apply(start, { k: "go", t: 5, g: 0, n: RULES_VERSION });
   assert.equal(JSON.stringify(start), before);
 });
 
@@ -523,7 +520,7 @@ check("the third failed reading wipes the team", () => {
 
 check("too slow at the enemies or at the plates wipes the team", () => {
   const idle = plainTeam();
-  idle.must(0, { k: "go" });
+  idle.must(0, { k: "go", n: RULES_VERSION });
   // Somebody shoots now and then, so everybody counts as there, but it's far too little.
   for (let shot = 0; shot < 3; shot += 1) {
     idle.wait(AWAY_MILLISECONDS - 1000);
@@ -550,7 +547,7 @@ check("too slow at the enemies or at the plates wipes the team", () => {
 check("bots step on when they are called, wait for a person to think, and trust a wrong call", () => {
   const order = { homes: [1, 0, 2], orders: [[0, 2, 1], [0, 1, 2], [0, 1, 2]], guardCoin: 0 };
   const table = makeTable({ game: patched(order) });
-  table.must(0, { k: "go" });
+  table.must(0, { k: "go", n: RULES_VERSION });
   table.waitFor((state) => { return state.phase === "read"; }, "the reading");
   table.must(0, { k: "on" });
   table.wait(3000);
@@ -562,7 +559,7 @@ check("bots step on when they are called, wait for a person to think, and trust 
   table.must(0, { k: "on" });
   assert.equal(table.state.brand.holder, 0);
   const wrong = makeTable({ game: patched(order) });
-  wrong.must(0, { k: "go" });
+  wrong.must(0, { k: "go", n: RULES_VERSION });
   wrong.waitFor((state) => { return state.phase === "read"; }, "the reading");
   wrong.must(0, { k: "on" });
   wrong.must(0, { k: "off" });
@@ -642,12 +639,12 @@ check("a Brand Claimer somebody carries off and never uses falls down again, and
   assert.equal(idle.view(2).damage.guard.side, LEFT);
   idle.wait(9500);
   assert.equal(idle.view(2).guardians[1].hasClaimer, true);
-  idle.wait(3000);
-  idle.must(2, { k: "pass" });
-  assert.equal(idle.state.brand.holder, 1);
+  // It takes the Brand from the person who has it by itself.
+  idle.waitFor((state) => { return state.brand.holder === 1; }, "the bot taking the Brand");
+  assert.equal(idle.now.brand.claims, 1);
 });
 
-check("the holder can't pick up a Brand Claimer, nor pass the Brand to a person", () => {
+check("the holder can't pick up a Brand Claimer, nor give the Brand away: whoever has the Claimer takes it", () => {
   const table = plainTeam();
   startToRead(table);
   readPlainOrder(table);
@@ -658,8 +655,112 @@ check("the holder can't pick up a Brand Claimer, nor pass the Brand to a person"
   }
   table.refuse(2, { k: "grab" });
   table.must(0, { k: "grab" });
+  assert.equal(table.view(2).hint, "holdStill");
   table.refuse(2, { k: "pass" });
+  table.refuse(2, { k: "take" });
   table.must(0, { k: "take" });
+  const news = table.view(1).news.at(-1);
+  assert.deepEqual([news.code, news.guardian, news.from], ["brandTaken", 0, 2]);
+});
+
+// The first round alone, with this person last on a plate: they have the Brand, in the middle.
+function aloneWithBrand() {
+  const table = makeTable({ game: patched({ homes: [1, 0, 2], orders: [[0, 2, 1], [0, 1, 2], [0, 1, 2]], guardCoin: 0 }) });
+  table.must(0, { k: "go", n: RULES_VERSION });
+  table.waitFor((state) => { return state.phase === "read"; }, "the reading");
+  table.must(0, { k: "on" });
+  table.must(0, { k: "call", n: LEFT });
+  table.must(0, { k: "off" });
+  table.waitFor((state) => { return state.read.held.length === 2; }, "the bots' plates");
+  table.must(0, { k: "on" });
+  assert.equal(table.state.brand.holder, 0);
+  return table;
+}
+
+check("a bot with the Claimer warns you, then takes the Brand from you by itself, late but never too late", () => {
+  const table = aloneWithBrand();
+  const endsAt = table.state.brand.endsAt;
+  table.waitFor(() => { return table.view(0).hint === "holdStill"; }, "a bot with the Brand Claimer");
+  assert.equal(table.view(0).damage.isClaimCalled, false);
+  table.refuse(0, { k: "pass" });
+  table.waitFor(() => { return table.view(0).damage.isClaimCalled; }, "the warning");
+  const warning = table.view(0).news.at(-1);
+  assert.deepEqual([warning.code, warning.from], ["claimSoon", 0]);
+  assert.ok(endsAt - warning.at > 5000 && endsAt - warning.at <= 7000);
+  table.waitFor((state) => { return state.brand.holder !== 0; }, "the bot taking the Brand");
+  const taken = table.view(0).news.at(-1);
+  assert.deepEqual([taken.code, taken.guardian, taken.from], ["brandTaken", warning.guardian, 0]);
+  assert.ok(endsAt - taken.at >= 2500 && endsAt - taken.at <= 4000, `${endsAt - taken.at} ms were left`);
+  assert.equal(table.view(0).damage.isClaimCalled, false);
+  // Now they're free, so the next Claimer is theirs to go for, and the bots leave it alone at first.
+  table.waitFor((state) => { return state.guard !== null; }, "the second Blightguard");
+  assert.equal(table.view(0).hint, "goToGuard");
+  table.wait(3500);
+  assert.equal(table.now.guard.hits, 3);
+  table.must(0, { k: "run", n: table.now.guard.side });
+  table.waitFor((state) => { return state.guardians[0].to === null; }, "the run");
+  for (let shot = 0; shot < 3 && table.now.guard !== null; shot += 1) {
+    table.must(0, { k: "guard" });
+  }
+  table.must(0, { k: "grab" });
+  assert.equal(table.view(0).hint, "bringClaimer");
+  table.must(0, { k: "run", n: MIDDLE });
+  table.waitFor((state) => { return state.guardians[0].to === null; }, "the run back");
+  assert.equal(table.view(0).hint, "takeBrand");
+  table.must(0, { k: "take" });
+  assert.equal(table.state.brand.holder, 0);
+  assert.equal(table.view(0).hint, "lastBrand");
+});
+
+check("alone, a player with a second's thought claims the Brand nearly every round, and no bot ever cuts it too fine", () => {
+  let claims = 0;
+  for (let seedNumber = 700; seedNumber < 730; seedNumber += 1) {
+    const table = makeTable({ seedNumber });
+    playWhole(table, 1000);
+    const mine = table.session.log.filter((entry) => { return entry[2].k === "take"; }).length;
+    assert.ok(mine >= 2, `seed ${seedNumber}: ${mine} claims`);
+    assert.equal(table.state.results.some((entry) => { return entry.r === "brand"; }), false);
+    claims += mine;
+  }
+  assert.ok(claims >= 100, `${claims} claims in 30 runs`);
+  console.log(`     ${claims} claims in 30 runs`);
+});
+
+check("a bot that's already next to the Blightguard leaves it to a free person too, and still gets there in time without them", () => {
+  let chances = 0;
+  for (let seedNumber = 7000; seedNumber < 7060; seedNumber += 1) {
+    const table = makeTable({ seedNumber });
+    const memory = {};
+    // Plays normally until a Blightguard comes up next to a bot while this person is free, then only stands there.
+    let isFound = false;
+    let nextAt = 0;
+    for (let step = 0; step < 9000 && !table.session.over && !isFound; step += 1) {
+      if (table.box.now >= nextAt) {
+        const move = chooseMove(table.view(0), memory);
+        if (move !== null && table.act(0, move)) {
+          nextAt = table.box.now + 700;
+        }
+      }
+      table.wait(50);
+      const state = table.now;
+      isFound = state.phase === "damage" && state.guard !== null && state.brand.holder !== 0
+        && state.brand.endsAt - state.t > BRAND_MILLISECONDS - 1200 && state.guardians.some((member, guardian) => {
+        return guardian > 0 && guardian !== state.brand.holder && member.to === null && member.side === state.guard.side;
+      });
+    }
+    if (!isFound) {
+      continue;
+    }
+    chances += 1;
+    const { hits } = table.now.guard;
+    const { claims } = table.now.brand;
+    table.wait(4000);
+    assert.notEqual(table.now.guard, null, `seed ${seedNumber}: a bot took the Blightguard from a free person`);
+    assert.equal(table.now.guard.hits, hits, `seed ${seedNumber}: a bot shot the Blightguard early`);
+    table.waitFor((state) => { return state.phase !== "damage" || state.brand.claims > claims; }, "a bot taking the Brand");
+    assert.equal(table.now.faults.burnt, 0, `seed ${seedNumber}: the Brand ran out`);
+  }
+  assert.ok(chances >= 8, `${chances} chances in 60 runs`);
 });
 
 check("a Brand that runs out kills its holder and brings the Oculus; the team can still hide", () => {
@@ -682,20 +783,16 @@ check("a Brand that runs out kills its holder and brings the Oculus; the team ca
   assert.equal(table.state.guardians.every((member) => { return member.isAlive; }), true);
 });
 
-check("alone, letting your own Brand run out ends the run", () => {
-  const table = makeTable({ game: patched({ homes: [1, 0, 2], orders: [[0, 2, 1], [0, 1, 2], [0, 1, 2]], guardCoin: 0 }) });
-  table.must(0, { k: "go" });
-  table.waitFor((state) => { return state.phase === "read"; }, "the reading");
-  table.must(0, { k: "on" });
-  table.must(0, { k: "call", n: LEFT });
-  table.must(0, { k: "off" });
-  table.waitFor((state) => { return state.read.held.length === 2; }, "the bots' plates");
-  table.must(0, { k: "on" });
-  assert.equal(table.state.brand.holder, 0);
-  table.waitFor(() => { return table.view(0).damage.canPass; }, "a bot with the Brand Claimer");
-  assert.equal(table.view(0).hint, "passBrand");
-  table.wait(BRAND_MILLISECONDS);
-  assert.equal(table.session.over, true);
+check("alone, running off so that nobody can take the Brand from you ends the run", () => {
+  const table = aloneWithBrand();
+  // Always on the run, so whoever has the Claimer never catches up.
+  while (!table.session.over) {
+    const me = table.now.guardians[0];
+    if (me.to === null) {
+      table.act(0, { k: "run", n: (me.side + 1) % 3 });
+    }
+    table.wait(100);
+  }
   assert.equal(table.state.results[0].r, "brand");
 });
 
@@ -833,17 +930,18 @@ check("a wipe keeps the rounds already won, and a round got through is never wor
 check("broken, early and foreign moves are refused", () => {
   const state = setupState(warpriest, seedFromNumber("WP", 3), {});
   const bad = [
-    null, 4, [], {}, { k: "go" }, { k: "go", t: 1 }, { k: "go", t: 1, g: 1 }, { k: "go", t: -1, g: 0 }, { k: "go", t: 1.5, g: 0 },
-    { k: "go", t: 1, g: 0, n: 0 }, { k: "toString", t: 1, g: 0 }, { k: "foe", t: 1, g: 0, n: 0 }, { k: "go", t: 7200001, g: 0 },
+    null, 4, [], {}, { k: "go" }, { k: "go", t: 1 }, { k: "go", t: 1, g: 0 }, { k: "go", t: 1, g: 1, n: RULES_VERSION }, { k: "go", t: -1, g: 0, n: RULES_VERSION }, { k: "go", t: 1.5, g: 0, n: RULES_VERSION },
+    { k: "go", t: 1, g: 0, n: 0 }, { k: "toString", t: 1, g: 0 }, { k: "foe", t: 1, g: 0, n: 0 }, { k: "go", t: 7200001, g: 0, n: RULES_VERSION },
+    { k: "go", t: 1, g: 0, n: 1 }, { k: "go", t: 1, g: 0, n: 3 },
     { k: "bot", t: 1, g: 0, h: 0 }, { k: "bot", t: 1, g: 0, h: 9 },
   ];
   for (const action of bad) {
     assert.equal(warpriest.validAction(state, action), false, JSON.stringify(action));
   }
-  const started = warpriest.apply(state, { k: "go", t: 1000, g: 0 });
+  const started = warpriest.apply(state, { k: "go", t: 1000, g: 0, n: RULES_VERSION });
   for (const action of [
     { k: "foe", t: 999, g: 0, n: 0 }, { k: "foe", t: 1030, g: 0, n: 0 }, { k: "foe", t: 1100, g: 0, n: 9 }, { k: "foe", t: 1100, g: 0, n: "0" },
-    { k: "foe", t: 1100, g: 1, n: 0 }, { k: "go", t: 1100, g: 0 }, { k: "call", t: 1100, g: 0, n: 0 }, { k: "hide", t: 1100, g: 0, n: 0 },
+    { k: "foe", t: 1100, g: 1, n: 0 }, { k: "go", t: 1100, g: 0, n: RULES_VERSION }, { k: "call", t: 1100, g: 0, n: 0 }, { k: "hide", t: 1100, g: 0, n: 0 },
     { k: "boss", t: 1100, g: 0 }, { k: "on", t: 1100, g: 0 }, { k: "pass", t: 1100, g: 0 }, { k: "run", t: 1100, g: 0, n: 0 },
   ]) {
     assert.equal(warpriest.validAction(started, action), false, JSON.stringify(action));
@@ -854,7 +952,7 @@ check("broken, early and foreign moves are refused", () => {
 check("every move survives the party's intent cleaner, and names stay off shared links", () => {
   for (const kind of warpriest.coop.allowedKinds) {
     const move = { k: kind };
-    if (["foe", "call", "run", "hide"].includes(kind)) {
+    if (["go", "foe", "call", "run", "hide"].includes(kind)) {
       move.n = 2;
     }
     assert.deepEqual(stampIntent(cleanIntent(move), 1, 50), { ...move, t: 50, g: 1 });
@@ -928,7 +1026,7 @@ check("whoever comes back has their guardian again, the last one there keeps the
   assert.equal(empty.state.results[0].o, "wipe");
   assert.equal(empty.state.isAway.filter(Boolean).length, 2);
   const alone = makeTable({ seedNumber: 5 });
-  alone.must(0, { k: "go" });
+  alone.must(0, { k: "go", n: RULES_VERSION });
   alone.wait(AWAY_MILLISECONDS + 5000);
   assert.deepEqual(alone.now.isAway, [false, false, false]);
 });
@@ -990,7 +1088,7 @@ check("no view holds anything its guardian couldn't see, in any moment of ten wh
     "v", "you", "t", "round", "rounds", "phase", "timer", "endsAt", "kind", "boss", "health", "fullHealth", "gate", "monoliths",
     "isSpent", "guardians", "name", "colour", "isHuman", "isAway", "isYou", "isAlive", "side", "to", "arriveAt", "isOnPlate", "hiddenAt",
     "hasBrand", "hasClaimer", "foes", "index", "hits", "read", "heldSides", "isStarted", "fails", "failsLeft", "opensAt", "sees",
-    "isLit", "plateBlock", "damage", "holder", "claims", "claimsLeft", "guard", "claimerAt", "isInAura", "canTake", "canPass",
+    "isLit", "plateBlock", "damage", "holder", "claims", "claimsLeft", "guard", "claimerAt", "isInAura", "canTake", "isClaimCalled",
     "calls", "from", "words", "at", "news", "code", "guardian", "hint", "result", "isWon", "outcome", "base", "reason",
   ]);
   const seenHints = new Set();
@@ -1050,7 +1148,7 @@ check("monoliths used up early bring the last stand early, and he can be killed 
 
 check("someone who stepped off without calling is told to call, and the call gets things going", () => {
   const table = makeTable({ game: patched({ homes: [1, 0, 2], orders: [[0, 2, 1], [0, 1, 2], [0, 1, 2]], guardCoin: 0 }) });
-  table.must(0, { k: "go" });
+  table.must(0, { k: "go", n: RULES_VERSION });
   table.waitFor((state) => { return state.phase === "read"; }, "the reading");
   table.must(0, { k: "on" });
   table.must(0, { k: "off" });
@@ -1136,7 +1234,7 @@ check("mashing: any legal nonsense keeps the state sound, always ends, and never
       names = TEAM.slice(0, 1 + (seedNumber % 3));
     }
     const table = makeTable({ seedNumber, names });
-    table.act(0, { k: "go" });
+    table.act(0, { k: "go", n: RULES_VERSION });
     // Some of them put the phone down after a while. The timers have to end the run anyway.
     const stopAt = 5000 + random() * 200000;
     while (!table.session.over) {
@@ -1173,7 +1271,7 @@ check("mashing: any legal nonsense keeps the state sound, always ends, and never
 });
 
 check("extreme values: nothing odd is ever taken or thrown on, and stamps never go back", () => {
-  const start = warpriest.apply(setupState(warpriest, seedFromNumber("WP", 3), {}), { k: "go", t: 1000, g: 0 });
+  const start = warpriest.apply(setupState(warpriest, seedFromNumber("WP", 3), {}), { k: "go", t: 1000, g: 0, n: RULES_VERSION });
   const odd = [NaN, Infinity, -Infinity, -1, 1.5, 1e308, 2 ** 53, "1", "", true, null, undefined, [], [1], {}, () => { return 1; }];
   for (const value of odd) {
     for (const action of [
@@ -1297,7 +1395,35 @@ check("the baked shapes of the room can be read, and every shape the room asks f
   }
 });
 
+check("runs saved under rules version 1 play back as they were, and no new run can use those rules", () => {
+  const runs = JSON.parse(readFileSync(new URL("./fixtures/warpriest-rules-1.json", import.meta.url), "utf8"));
+  for (const run of runs) {
+    const seed = seedFromNumber("WP", run.seedNumber);
+    const { traceResult, result } = evaluate(warpriest, seed, run.context, run.log);
+    assert.equal(result.score, run.score);
+    const last = traceResult.path.at(-1).state;
+    assert.equal(last.rules, 1);
+    assert.equal(viewFor(last, 0, last.t).result.isWon, true);
+    for (const frame of traceResult.frames) {
+      if (frame.entry !== null) {
+        assert.notEqual(describeAction(frame.entry[2]), "A move");
+      }
+    }
+    assert.throws(() => { evaluate(warpriest, seed, run.context, run.log, { isStrict: true }); });
+    // An old log that claims to be a new one doesn't get its old bots.
+    const dressedUp = JSON.parse(JSON.stringify(run.log));
+    dressedUp[0][2].n = RULES_VERSION;
+    assert.throws(() => { evaluate(warpriest, seed, run.context, dressedUp, { isStrict: true }); });
+  }
+  assert.ok(runs[0].log.filter((entry) => { return entry[2].k === "pass"; }).length === 4);
+  const table = makeTable({ seedNumber: 5 });
+  table.refuse(0, { k: "go" });
+  assert.equal(warpriest.rulesVersion, 2);
+});
+
 check("captions for every move", () => {
+  assert.equal(describeAction({ k: "go", n: RULES_VERSION }), "Started the fight");
+  assert.equal(describeAction({ k: "take" }), "Took the Brand with the Claimer");
   assert.equal(describeAction({ k: "foe", n: 5 }), "Shot a Knight");
   assert.equal(describeAction({ k: "hide", n: 0 }), "Hid behind the left monolith");
   assert.equal(describeAction({ k: "run", n: 1 }), "Ran to the middle");

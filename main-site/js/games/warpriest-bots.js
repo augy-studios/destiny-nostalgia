@@ -9,12 +9,13 @@
 //   read     in the middle it reads, calls what it saw and steps off. On any plate it calls
 //            what it sees. It steps on when a call names its plate. When a person plays, it
 //            leaves working out the rest to them and only does it itself after a long wait
-//   damage   stays in the aura and shoots. With no person free to go, the nearest bot runs
-//            for the Brand Claimer. With a person holding the Brand it waits for the word
+//   damage   stays in the aura and shoots. With no person free to go, the nearest bot runs for the
+//            Brand Claimer. A free person gets as long as there is to go themselves. With the
+//            Claimer in hand a bot says so and takes the Brand just before its time is up
 //   oculus   hides where a person hides, or at the nearest monolith when nobody has chosen
 
 import {
-  BOT_BOSS_HIT, BRAND_MILLISECONDS, CALL_FIVE_SECONDS, CALL_NOTHING_LIT, CALL_TEN_SECONDS, callOut, canTakeBrand,
+  BOT_BOSS_HIT, BRAND_MILLISECONDS, callClaim, CALL_FIVE_SECONDS, CALL_NOTHING_LIT, CALL_TEN_SECONDS, callOut, canTakeBrand,
   CLAIMS_PER_ROUND, grabClaimer, GUARDIAN_COUNT, hide, isAnyonePresent, isInAura, isLive, isPresent, isRunning, MIDDLE,
   monolithsLeft, plateBlockOf, runTo, RUN_MILLISECONDS, scheduleBot, shootBoss, shootFoe, shootGuard, SIDE_COUNT, stepOff, stepOn, takeBrand, visibleGlows,
 } from "./warpriest-ops.js";
@@ -25,10 +26,23 @@ const BOT_GUARD_SHOT_MILLISECONDS = 600;
 export const BOT_READ_MILLISECONDS = 700;
 // How long a bot waits before it works out a plate by itself while a person plays.
 export const BOT_THINK_MILLISECONDS = 5000;
-// Between bots, the Brand is taken once this little is left on it.
+// A bot with the Brand Claimer says that it's about to take the Brand once this little is left on it,
+// and takes it once this little is left. Any earlier and Brand time goes to waste.
+const BOT_WARN_AT_MILLISECONDS = 7000;
 const BOT_CLAIM_AT_MILLISECONDS = 4000;
-// With this much of the Brand's time left, a bot fetches the Brand Claimer when no person has gone for it.
-const BOT_FETCH_AT_MILLISECONDS = 14000;
+// A bot that gets there late gives this much warning, if there's still time for any.
+const BOT_SHORT_WARNING_MILLISECONDS = 900;
+// How long a bot is reckoned to take over the Claimer besides running: each shot at the
+// Blightguard, picking the Claimer up, and time to spare before the Brand runs out.
+const FETCH_SHOT_MILLISECONDS = 800;
+const FETCH_GRAB_MILLISECONDS = 1000;
+const FETCH_SPARE_MILLISECONDS = 4500;
+// A bot next to the Claimer leaves it to a person until there's only this much left besides the run back.
+const LEAVE_CLAIMER_MILLISECONDS = 7000;
+// A person next to the Blightguard or its Claimer is seeing to it as long as they did something this recently.
+const PERSON_BUSY_MILLISECONDS = 3000;
+// Only in runs saved under rules version 1: with this much left, a bot went when no person had.
+const OLD_FETCH_AT_MILLISECONDS = 14000;
 // With this long to go before the Oculus fires, a bot stops waiting for a person to choose.
 const BOT_HIDE_BY_MILLISECONDS = 4500;
 
@@ -112,16 +126,67 @@ function readStep(state, guardian, time) {
   }
 }
 
-// Which bot should fetch the Brand Claimer, or -1 when there is none or a person will do it: one who is free to, and either
-// still has the time or is on the way.
-function runnerOf(state, time) {
-  let target = state.floor;
-  if (state.guard !== null) {
-    target = state.guard.side;
+// Where a guardian is, or where they will be once they have stopped running.
+function headingOf(member) {
+  if (member.to !== null) {
+    return member.to;
   }
+  return member.side;
+}
+
+// Which side the Blightguard or the Brand Claimer it left is on, or null for neither.
+function claimerSide(state) {
+  if (state.guard !== null) {
+    return state.guard.side;
+  }
+  return state.floor;
+}
+
+// How much of the Brand's time a bot on `side` needs to fetch the Claimer and take the Brand.
+function fetchTime(state, side) {
+  const target = claimerSide(state);
+  let hits = 0;
+  if (state.guard !== null) {
+    hits = state.guard.hits;
+  }
+  let runs = 0;
+  if (side !== target) {
+    runs += RUN_MILLISECONDS[Math.abs(side - target)];
+  }
+  const holderSide = headingOf(state.guardians[state.brand.holder]);
+  if (holderSide !== target) {
+    runs += RUN_MILLISECONDS[Math.abs(holderSide - target)];
+  }
+  return runs + hits * FETCH_SHOT_MILLISECONDS + FETCH_GRAB_MILLISECONDS + FETCH_SPARE_MILLISECONDS;
+}
+
+// Whether a person who is free to go is seeing to the Claimer: on the way to it, or next to it and busy.
+function isPersonFetching(state, guardian, time) {
+  const target = claimerSide(state);
+  const member = state.guardians[guardian];
+  if (member.to !== null) {
+    return member.to === target;
+  }
+  const lastMoveAt = state.lastMoveAt[guardian];
+  return member.side === target && lastMoveAt !== null && time - lastMoveAt <= PERSON_BUSY_MILLISECONDS;
+}
+
+// Whether a person who doesn't have the Brand is there to go for the Claimer.
+function isPersonFree(state) {
+  return state.humans.some((guardian) => {
+    return guardian !== state.brand.holder && isPresent(state, guardian) && state.guardians[guardian].isAlive;
+  });
+}
+
+// Which bot should fetch the Brand Claimer, or -1 when there is none or it's left to a person. A
+// person who is free gets the job for as long as a bot could still manage it by itself. After that
+// a bot comes along to help, or to do it for them.
+function runnerOf(state, time) {
+  const target = claimerSide(state);
   if (target === null) {
     return -1;
   }
+  const left = state.brand.endsAt - time;
   let best = -1;
   let bestDistance = SIDE_COUNT;
   for (let guardian = 0; guardian < GUARDIAN_COUNT; guardian += 1) {
@@ -129,19 +194,26 @@ function runnerOf(state, time) {
       continue;
     }
     if (isPresent(state, guardian)) {
-      if (state.brand.endsAt - time > BOT_FETCH_AT_MILLISECONDS || state.guardians[guardian].to === target) {
-        return -1;
+      if (state.rules === 1) {
+        if (left > OLD_FETCH_AT_MILLISECONDS || state.guardians[guardian].to === target) {
+          return -1;
+        }
+        continue;
       }
       continue;
     }
-    let side = state.guardians[guardian].side;
-    if (state.guardians[guardian].to !== null) {
-      side = state.guardians[guardian].to;
-    }
-    const distance = Math.abs(side - target);
+    const distance = Math.abs(headingOf(state.guardians[guardian]) - target);
     if (distance < bestDistance) {
       best = guardian;
       bestDistance = distance;
+    }
+  }
+  // There's still time to wait for the person. That goes for a bot that happens to stand next to the
+  // Blightguard too. Once a bot has set off it sees the job through, however much time is left, and
+  // nobody waits for a Claimer that a person has carried about and let fall.
+  if (state.rules !== 1 && best >= 0 && !state.isBotsTurn && isPersonFree(state)) {
+    if (left > fetchTime(state, state.guardians[best].side)) {
+      return -1;
     }
   }
   return best;
@@ -165,6 +237,22 @@ function countDown(state, guardian, time) {
   return false;
 }
 
+// Whether a bot next to the Claimer leaves it on the floor a little longer, for a person who is after it.
+function shouldLeaveClaimer(state, time) {
+  if (state.rules === 1) {
+    return false;
+  }
+  const isWanted = state.humans.some((guardian) => {
+    return isPresent(state, guardian) && guardian !== state.brand.holder && isPersonFetching(state, guardian, time);
+  });
+  const holderSide = headingOf(state.guardians[state.brand.holder]);
+  let runBack = 0;
+  if (holderSide !== state.floor) {
+    runBack = RUN_MILLISECONDS[Math.abs(holderSide - state.floor)];
+  }
+  return isWanted && state.brand.endsAt - time > runBack + LEAVE_CLAIMER_MILLISECONDS;
+}
+
 // Goes after the Brand Claimer: run to it, shoot the Blightguard, pick it up.
 function fetchStep(state, guardian, time) {
   if (state.guard !== null) {
@@ -173,9 +261,39 @@ function fetchStep(state, guardian, time) {
     }
     return;
   }
+  if (state.guardians[guardian].side === state.floor && shouldLeaveClaimer(state, time)) {
+    return;
+  }
   if (!grabClaimer(state, guardian, time)) {
     runTo(state, guardian, state.floor, time);
   }
+}
+
+// What a bot next to the Brand's holder does with the Brand Claimer: it waits while the Brand still
+// has time on it, says that it's about to take it, and takes it. It never waits to be told, whoever
+// holds the Brand. Returns whether that was this step.
+function claimStep(state, guardian, time) {
+  const left = state.brand.endsAt - time;
+  if (state.rules === 1) {
+    if (isPresent(state, state.brand.holder) || left > BOT_CLAIM_AT_MILLISECONDS) {
+      return false;
+    }
+    return takeBrand(state, guardian, time);
+  }
+  if (left <= BOT_WARN_AT_MILLISECONDS && callClaim(state, guardian, time)) {
+    if (left <= BOT_CLAIM_AT_MILLISECONDS + BOT_SHOT_MILLISECONDS) {
+      // It got here late, so it takes the Brand soon after saying so, and at once if there's no time at all.
+      if (left <= BOT_SHORT_WARNING_MILLISECONDS * 2) {
+        return takeBrand(state, guardian, time);
+      }
+      scheduleBot(state, guardian, time, BOT_SHORT_WARNING_MILLISECONDS, 0);
+    }
+    return true;
+  }
+  if (left > BOT_CLAIM_AT_MILLISECONDS) {
+    return false;
+  }
+  return takeBrand(state, guardian, time);
 }
 
 // The damage phase.
@@ -188,11 +306,11 @@ function damageStep(state, guardian, time) {
     shootBoss(state, guardian, BOT_BOSS_HIT, time);
     return;
   }
-  if (canTakeBrand(state, guardian) && !isPresent(state, holder) && state.brand.endsAt - time <= BOT_CLAIM_AT_MILLISECONDS) {
-    takeBrand(state, guardian, time);
+  if (canTakeBrand(state, guardian) && claimStep(state, guardian, time)) {
     return;
   }
   if (runnerOf(state, time) === guardian) {
+    state.isBotsTurn = true;
     fetchStep(state, guardian, time);
     return;
   }
@@ -200,11 +318,12 @@ function damageStep(state, guardian, time) {
     shootBoss(state, guardian, BOT_BOSS_HIT, time);
     return;
   }
-  let holderSide = state.guardians[holder].side;
-  if (state.guardians[holder].to !== null) {
-    holderSide = state.guardians[holder].to;
+  // A Blightguard is about to come on one of the sides without the Brand. With nobody but bots to go
+  // for it, a bot who is still on one of them waits there and doesn't run off first.
+  if (state.rules !== 1 && state.guardAt !== null && !isPersonFree(state)) {
+    return;
   }
-  runTo(state, guardian, holderSide, time);
+  runTo(state, guardian, headingOf(state.guardians[holder]), time);
 }
 
 // The monolith a guardian is behind or running to, or -1.

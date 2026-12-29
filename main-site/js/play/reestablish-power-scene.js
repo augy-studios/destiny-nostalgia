@@ -6,7 +6,7 @@
 //   -glow      the finish of every frame        -walk     how the view moves
 //
 // createRoom(host, { quality, isMotionReduced, onPress }) gives { update(view, time), showCable(circuit),
-// lookBy(key), setMotionReduced(flag), resize(), destroy(), isWebGl() }. It draws only what viewFor()
+// lookBy(key, isHeld), setMotionReduced(flag), resize(), destroy(), isWebGl() }. It draws only what viewFor()
 // says. A tap gives onPress the same move as the panel's button, and where it was. The canvas is hidden from screen
 // readers, because the panel says it all in words. With reduced motion it draws one still after a change.
 
@@ -28,8 +28,18 @@ import { canUseWebGl2, loadThree } from "./verity-scene-common.js";
 const DETAIL = { high: 1, medium: 0.5, low: 0.23 };
 const CONTEXT_GIVE_UP_MILLISECONDS = 3000;
 const DRAG_START_PIXELS = 7;
-const RADIANS_PER_PIXEL = 0.0052;
-const KEY_TURN = 0.24;
+// How far dragging turns the view. A thumb has less room than a mouse. Up and down is gentler, so that a
+// quick swipe across stays level.
+const MOUSE_RADIANS_PER_PIXEL = 0.0104;
+const TOUCH_RADIANS_PER_PIXEL = 0.0135;
+const DRAG_TILT_SHARE = 0.6;
+// An arrow key turns the view by KEY_TURN, and one that's held down goes on at KEY_TURN_SPEED, in
+// radians a second.
+const KEY_TURN = 0.45;
+const KEY_TURN_SPEED = 6.5;
+const KEY_TILT_SHARE = 0.4;
+// How soon the view follows a drag or a key, in seconds: just enough to round off the steps.
+const LOOK_SECONDS = 0.045;
 const MOST_TILT = 1.1;
 // Half the height of a label, and of the smallest thing that's easy to tap, in pixels.
 const LABEL_HALF_HEIGHT = 13;
@@ -326,7 +336,7 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
   /* Where the eye is. */
 
   const shown = {
-    view: null, time: 0, timeAt: 0, turn: 0, tilt: 0, openedAt: null, shotAt: -Infinity, shotAtPlace: null, focus: "", testCamera: null,
+    view: null, time: 0, timeAt: 0, turn: 0, tilt: 0, goalTurn: 0, goalTilt: 0, keyAt: 0, openedAt: null, shotAt: -Infinity, shotAtPlace: null, focus: "", testCamera: null,
   };
 
   function gameNow() {
@@ -415,6 +425,18 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
     return { ...wanted, ...anglesOf(wanted.from, wanted.to), isWalk: false };
   }
 
+  // Ends looking round.
+  function lookStraight() {
+    Object.assign(shown, { turn: 0, tilt: 0, goalTurn: 0, goalTilt: 0 });
+  }
+
+  // Follows a drag or a key. With reduced motion `delta` is long, so it's there at once.
+  function followLook(delta) {
+    const share = 1 - Math.exp(-delta / LOOK_SECONDS);
+    shown.turn += (shown.goalTurn - shown.turn) * share;
+    shown.tilt += (shown.goalTilt - shown.tilt) * share;
+  }
+
   // How the view gets there: softly, see reestablish-power-scene-walk.js.
   function updateCamera(view, now, delta) {
     const wanted = wantedView(view, now);
@@ -425,20 +447,19 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
     if (isReduced || mover.isFar(wanted)) {
       mover.jumpTo(wanted);
       if (shown.turnBack) {
-        shown.turn = 0;
-        shown.tilt = 0;
+        lookStraight();
       }
       shown.turnBack = false;
     } else {
       // Looking round ends when something new comes up or you walk on.
       if (shown.turnBack && drag === null) {
         mover.takeOver(shown.turn, shown.tilt);
-        shown.turn = 0;
-        shown.tilt = 0;
+        lookStraight();
         shown.turnBack = false;
       }
       mover.step(wanted, delta);
     }
+    followLook(delta);
     let { from, yaw, pitch } = eye;
     if (shown.testCamera !== null) {
       ({ from } = shown.testCamera);
@@ -1008,7 +1029,11 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
 
   function onPointerDown(event) {
     if (event.isPrimary) {
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, turn: shown.turn, tilt: shown.tilt, isLooking: false };
+      let radiansPerPixel = TOUCH_RADIANS_PER_PIXEL;
+      if (event.pointerType === "mouse") {
+        radiansPerPixel = MOUSE_RADIANS_PER_PIXEL;
+      }
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, radiansPerPixel, isLooking: false };
     }
   }
 
@@ -1023,13 +1048,16 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
       return;
     }
     const across = event.clientX - drag.x;
+    const down = event.clientY - drag.y;
     if (!drag.isLooking && Math.abs(across) > DRAG_START_PIXELS) {
       drag.isLooking = true;
       canvas.setPointerCapture(event.pointerId);
     }
     if (drag.isLooking) {
-      shown.turn = drag.turn + across * RADIANS_PER_PIXEL;
-      tiltTo(drag.tilt + (event.clientY - drag.y) * RADIANS_PER_PIXEL);
+      shown.goalTurn += across * drag.radiansPerPixel;
+      tiltTo(shown.goalTilt + down * drag.radiansPerPixel * DRAG_TILT_SHARE);
+      drag.x = event.clientX;
+      drag.y = event.clientY;
       shown.turnBack = false;
       if (isReduced) {
         drawStill();
@@ -1038,7 +1066,7 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
   }
 
   function tiltTo(tilt) {
-    shown.tilt = Math.min(Math.max(tilt, -MOST_TILT), MOST_TILT);
+    shown.goalTilt = Math.min(Math.max(tilt, -MOST_TILT), MOST_TILT);
   }
 
   function onPointerUp(event) {
@@ -1210,17 +1238,24 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
     showCable(circuit) {
       power.showCable(circuit);
     },
-    // Looks a little further round. `key` is the name of an arrow key.
-    lookBy(key) {
+    // Looks further round. `key` is the name of an arrow key. The keyboard repeats one that's held down
+    // (`isHeld`), some quicker than others, so then the time since the last one says how far.
+    lookBy(key, isHeld) {
       shown.turnBack = false;
+      const now = performance.now();
+      let turn = KEY_TURN;
+      if (isHeld) {
+        turn = Math.min(KEY_TURN, (KEY_TURN_SPEED * (now - shown.keyAt)) / 1000);
+      }
+      shown.keyAt = now;
       if (key === "ArrowLeft") {
-        shown.turn += KEY_TURN;
+        shown.goalTurn += turn;
       } else if (key === "ArrowRight") {
-        shown.turn -= KEY_TURN;
+        shown.goalTurn -= turn;
       } else if (key === "ArrowUp") {
-        tiltTo(shown.tilt + KEY_TURN / 2);
+        tiltTo(shown.goalTilt + turn * KEY_TILT_SHARE);
       } else if (key === "ArrowDown") {
-        tiltTo(shown.tilt - KEY_TURN / 2);
+        tiltTo(shown.goalTilt - turn * KEY_TILT_SHARE);
       }
       if (isReduced) {
         drawStill();

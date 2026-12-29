@@ -129,7 +129,8 @@ const macrocosm = {
   title: "Macrocosm",
   blurb: "Four triangles, one odd planet each. Put them right before they collide.",
   art: "/images/games/macrocosm.webp",
-  rulesVersion: 1,
+  // 2: a kill shows both triangles of its side, for a second longer.
+  rulesVersion: 2,
   // What somebody who knows the game and thinks for about a second a move needs for a round.
   turnTargetMilliseconds: 60000,
   minTurnMilliseconds: 0,
@@ -158,9 +159,10 @@ const macrocosm = {
     guardianCount: SEAT_COUNT,
     // The moves a player may send. Time ("w") and a leaver ("bot") are the host's to write.
     allowedKinds: ["go", "centurion", "lieutenant", "take", "send", "drop", "shard", "call"],
-    // The context for a party: how many people play and their names, in seat order.
+    // The context for a party: how many people play and their names, in seat order, and that
+    // a kill shows both triangles of its side (parties saved before rules version 2 have no `s`).
     contextFor(names) {
-      return { h: names.length, n: names };
+      return { h: names.length, n: names, s: 1 };
     },
     // The context as it may leave this device in a shared link: without the names.
     sharedContext(context) {
