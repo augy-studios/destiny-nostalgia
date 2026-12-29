@@ -2723,7 +2723,7 @@ index e757dae..d078074 100644
      // All of it as one geometry.
      finish(THREE) {
 diff --git a/main-site/js/explore/rooms/upended-solid.js b/main-site/js/explore/rooms/upended-solid.js
-index 19f94ab..faf8aff 100644
+index 19f94ab..5177c91 100644
 --- a/main-site/js/explore/rooms/upended-solid.js
 +++ b/main-site/js/explore/rooms/upended-solid.js
 @@ -6,7 +6,7 @@
@@ -2780,9 +2780,15 @@ index 19f94ab..faf8aff 100644
      light += vec3(0.28, 0.04, 0.024) * lit * exp(-dot(nearest, nearest) * 0.006);
      return light;
    }
-@@ -129,43 +129,146 @@ export const SOLID_FRAGMENT = `
+@@ -128,44 +128,152 @@ export const SOLID_FRAGMENT = `
+     float glint = 0.25 + 1.5 * texture2D(uSkin, skin * 0.27).b * texture2D(uSkin, skin * 0.27).b;
      vec3 skinWide = texture2D(uSkin, skin * 0.031).rgb;
      vec3 skinFine = texture2D(uSkin, skin * 0.27).rgb;
++    #ifdef IS_WORM
++      // Her round sides turn through every way there is. One skin for all of them, or
++      // a line would show on her where the side it is laid on from changes.
++      skinWide = texture2D(uSkin, vPlace.xz * 0.031 + vPlace.y * vec2(0.021, 0.013)).rgb;
++    #endif
  
 -    if (kind == 0 || kind == 13 || kind == 14) {
 -      // Pale polished stone with faint clouds and thin veins.
@@ -2947,7 +2953,7 @@ index 19f94ab..faf8aff 100644
        }
      } else if (kind == 1) {
        // The hanging block: dark hammered metal.
-@@ -173,7 +276,7 @@ export const SOLID_FRAGMENT = `
+@@ -173,7 +281,7 @@ export const SOLID_FRAGMENT = `
        float here = texture2D(uSkin, dent).g;
        vec2 slope = vec2(texture2D(uSkin, dent + vec2(0.004, 0.0)).g, texture2D(uSkin, dent + vec2(0.0, 0.004)).g) - here;
        facing = normalize(facing + (across * slope.x + along * slope.y) * 0.95);
@@ -2956,7 +2962,7 @@ index 19f94ab..faf8aff 100644
        shine = 0.22;
        if (vLook.z > 0.0) {
          // Its painted lines: sunk and dark, with old gold left in a few of them.
-@@ -187,7 +290,7 @@ export const SOLID_FRAGMENT = `
+@@ -187,7 +295,7 @@ export const SOLID_FRAGMENT = `
            colour = mix(colour * (1.0 + 0.35 * line.g * (1.0 - inLine)), vec3(0.016, 0.013, 0.018), inLine);
            colour += vec3(0.05, 0.048, 0.056) * inLine * (1.0 - upperEdge);
            float gold = step(vLook.w, 23.0) * step(1.5, vLook.z) * smoothstep(0.42, 0.62, texture2D(uSkin, skin * 0.06).r);
@@ -2965,7 +2971,7 @@ index 19f94ab..faf8aff 100644
          }
        }
      } else if (kind == 2) {
-@@ -196,16 +299,28 @@ export const SOLID_FRAGMENT = `
+@@ -196,16 +304,28 @@ export const SOLID_FRAGMENT = `
        vec2 inner = skin * 0.17 + vec2(dot(seen, across), dot(seen, along)) * 0.16;
        float smoke = texture2D(uSkin, inner).r;
        float smoke2 = texture2D(uSkin, inner * 2.3 + 0.37).r;
@@ -2999,7 +3005,7 @@ index 19f94ab..faf8aff 100644
        colour = vec3(0.150, 0.148, 0.156) * (0.42 + 0.9 * plates.b) * (0.8 + 0.4 * skinWide.r);
        shine = 0.14;
      } else if (kind == 4) {
-@@ -213,17 +328,37 @@ export const SOLID_FRAGMENT = `
+@@ -213,17 +333,37 @@ export const SOLID_FRAGMENT = `
        vec2 layer = vec2(dot(vPlace.xz, vec2(0.7071, -0.7071) * sign(vPlace.x * (vPlace.z - MIDDLE_Z) + 0.0001)), vPlace.y);
        float layers = texture2D(uSkin, layer * vec2(0.012, 0.055)).b;
        float thin = texture2D(uSkin, layer * vec2(0.02, 0.21)).b;
@@ -3042,7 +3048,7 @@ index 19f94ab..faf8aff 100644
          // The lips of the slit glow.
          own += vec3(0.5, 0.09, 0.016) * smoothstep(0.985, 1.0, vLook.z) * (1.0 - smoothstep(0.0, 0.35, vLook.w));
        } else {
-@@ -231,7 +366,26 @@ export const SOLID_FRAGMENT = `
+@@ -231,7 +371,26 @@ export const SOLID_FRAGMENT = `
          float inside = clamp(vLook.w, 0.0, 1.0);
          float veins = smoothstep(0.55, 0.9, layers) * 0.6 + 0.2;
          own = vec3(0.42, 0.085, 0.016) * inside * inside * veins * (0.3 + 0.7 * thin);
@@ -3070,7 +3076,7 @@ index 19f94ab..faf8aff 100644
          own += vec3(0.75, 0.17, 0.032) * slit * (0.02 + 0.7 * inside * inside * inside) * (0.2 + 0.8 * layers * thin);
        }
      } else if (kind == 5) {
-@@ -239,23 +393,27 @@ export const SOLID_FRAGMENT = `
+@@ -239,23 +398,27 @@ export const SOLID_FRAGMENT = `
        vec2 slip = way.xz / max(-way.y, 0.15) * 0.35;
        vec2 at = vPlace.xz + slip;
        float coast = texture2D(uSkin, at * 0.026 + 0.12).r + (texture2D(uSkin, at * 0.21).r - 0.5) * 0.22;
@@ -3105,7 +3111,7 @@ index 19f94ab..faf8aff 100644
        }
        if (vLook.z > 0.0 && vLook.w > 0.0 && vLook.z < 1.0 && vLook.w < 1.0 && facing.z > 0.9 && vPlace.y < ${real(UPPER.height + 4.6)}) {
          // The picture on the wall: old weapons, cut into the stone.
-@@ -268,8 +426,8 @@ export const SOLID_FRAGMENT = `
+@@ -268,8 +431,8 @@ export const SOLID_FRAGMENT = `
          cut = max(cut, step(abs(at.y - 0.05), 0.07) * step(1.5, at.x) * step(at.x, 4.2));
          cut = max(cut, step(length(at - vec2(2.1, 0.5)), 0.19));
          cut = max(cut, step(abs(fract(at.x * 1.6) - 0.5), 0.06) * step(abs(at.y), 0.62) * step(1.6, at.x) * step(at.x, 4.1));
@@ -3116,7 +3122,7 @@ index 19f94ab..faf8aff 100644
        }
      } else if (kind == 7 || kind == 12) {
        // The dark plated walls of the pyramid.
-@@ -289,42 +447,121 @@ export const SOLID_FRAGMENT = `
+@@ -289,42 +452,121 @@ export const SOLID_FRAGMENT = `
        shine = 0.35;
        // Neighbouring plates lean a little, so that some catch the light.
        glint = 13.0 * smoothstep(0.45, 0.85, tiny) * smoothstep(0.3, 0.9, partTone) * smoothstep(0.34, 0.6, texture2D(uSkin, skin * 0.016 + 0.4).r);
@@ -3263,7 +3269,7 @@ index 19f94ab..faf8aff 100644
        }
      } else if (kind == 9) {
        // The worm: ridged hide with embers between the ridges.
-@@ -334,6 +571,10 @@ export const SOLID_FRAGMENT = `
+@@ -334,6 +576,10 @@ export const SOLID_FRAGMENT = `
        shine = 0.35;
        float ember = smoothstep(0.62, 0.86, texture2D(uSkin, vec2(vLook.w * 13.0, vLook.z * 2.6) + 0.3).r * (0.6 + 0.7 * skinWide.r));
        own = vec3(0.75, 0.10, 0.018) * ember * (0.2 + 0.8 * scales) * 0.42 * (1.0 - smoothstep(60.0, 170.0, length(vPlace.xz)));
@@ -3274,7 +3280,7 @@ index 19f94ab..faf8aff 100644
      } else if (kind == 10) {
        // The four signs of a pillar: raised plates with six sides.
        vec2 at = vec2(vLook.z, vLook.w * 4.0);
-@@ -354,17 +595,26 @@ export const SOLID_FRAGMENT = `
+@@ -354,17 +600,26 @@ export const SOLID_FRAGMENT = `
        } else {
          sign_ = max(sign_, 1.0 - smoothstep(0.05, 0.065, out_));
        }
@@ -3305,7 +3311,7 @@ index 19f94ab..faf8aff 100644
        if (vPlace.y > 60.0) {
          own = vec3(0.85, 0.34, 0.14) * (0.3 + 0.9 * step(0.45, skinFine.b));
        }
-@@ -383,6 +633,12 @@ export const SOLID_FRAGMENT = `
+@@ -383,6 +638,12 @@ export const SOLID_FRAGMENT = `
          key *= 0.12;
        }
      }
@@ -3318,7 +3324,7 @@ index 19f94ab..faf8aff 100644
      // The pale glow only reaches what stands free, not the way in or the depth.
      float free = (1.0 - smoothstep(60.0, 125.0, vPlace.z)) * smoothstep(-130.0, -40.0, vPlace.y);
      vec3 light = vec3(0.92, 1.02, 0.98) * key;
-@@ -394,13 +650,39 @@ export const SOLID_FRAGMENT = `
+@@ -394,13 +655,39 @@ export const SOLID_FRAGMENT = `
        around = vec3(0.340, 0.222, 0.206);
      }
      light += around * (0.35 + 0.65 * open);
@@ -3359,7 +3365,7 @@ index 19f94ab..faf8aff 100644
      // High up under the ceiling hardly any light is left.
      if (kind == 7 && vPlace.z < 120.0) {
        light *= 1.0 - 0.72 * smoothstep(45.0, 85.0, vPlace.y);
-@@ -432,7 +714,7 @@ export const SOLID_FRAGMENT = `
+@@ -432,7 +719,7 @@ export const SOLID_FRAGMENT = `
      sunSpot *= sunSpot;
      sunSpot *= sunSpot;
      seen += vec3(0.42, 0.56, 0.52) * sunSpot * shine * 0.9 * open * free;
@@ -3368,7 +3374,7 @@ index 19f94ab..faf8aff 100644
      vec3 shaftHalf = normalize(toShaft / max(length(toShaft), 0.01) - way + vec3(0.0, 0.0001, 0.0));
      float shaftSpot = max(dot(facing, shaftHalf), 0.0);
      shaftSpot *= shaftSpot;
-@@ -440,6 +722,14 @@ export const SOLID_FRAGMENT = `
+@@ -440,6 +727,14 @@ export const SOLID_FRAGMENT = `
      shaftSpot *= shaftSpot;
      shaftSpot *= shaftSpot;
      seen += vec3(0.80, 0.30, 0.20) * shaftSpot * shine * 0.75 * open * step(-20.0, vPlace.y) * glint;

@@ -278,7 +278,7 @@ index 0000000..485e1e7
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js b/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js
 new file mode 100644
-index 0000000..b6518ed
+index 0000000..1f47580
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js
 @@ -0,0 +1,405 @@
@@ -622,7 +622,7 @@ index 0000000..b6518ed
 +  placeMany(THREE, parts.cavern, makeVine(THREE, random), materials.caveLoose, vines).name = "around-vines";
 +
 +  const roots = [];
-+  for (const place of [[49.2, 95.2, 5.6], [49.4, 99, 5.8], [49, 98.2, 3.4], [48.6, 95.9, 3], [47, 99.6, 4.4], [46.2, 94.6, 3.6], [44, 90.4, 3.2]]) {
++  for (const place of [[49.2, 95.2, 5.6], [49.4, 99, 5.8], [49, 98.2, 3.4], [48.6, 95.9, 3], [47, 99.6, 4.4], [46.2, 94.6, 3.6], [48.2, 92.8, 3.2]]) {
 +    const roof = roofOver(place[0], 4, place[1]);
 +    if (roof !== null) {
 +      roots.push({ x: place[0], y: roof + 0.2, z: place[1], sx: 2.1, sy: place[2], sz: 2.1, rotation: random() * 6.3, tiltX: 0.12 * (random() - 0.5), colour: new THREE.Color().setRGB(1, 1, 1) });
@@ -970,7 +970,7 @@ index 0000000..98b1edd
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
 new file mode 100644
-index 0000000..70b0989
+index 0000000..eef1878
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
 @@ -0,0 +1,507 @@
@@ -1455,7 +1455,7 @@ index 0000000..70b0989
 +    let strength = 0;
 +    if (pointY > 22) {
 +      // In the shaft itself.
-+      strength = 0.35 + 1.5 * smoothStep(24, 42, pointY);
++      strength = 0.35 + 1.05 * smoothStep(24, 40, pointY);
 +    } else {
 +      const facing = Math.max(0, (offX * normalX + offY * normalY + offZ * normalZ) / Math.sqrt(level + offY * offY));
 +      strength = (0.15 + 0.95 * facing) * Math.exp(-level / 420) * (0.3 + 0.7 * open);

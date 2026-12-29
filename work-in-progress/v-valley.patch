@@ -47,7 +47,7 @@ index b20c04e..ec430a7 100644
      isOpen: true,
    },
 diff --git a/main-site/js/explore/ponds/valley-eternity-around-cliffs.js b/main-site/js/explore/ponds/valley-eternity-around-cliffs.js
-index a315e9b..6cbc2bb 100644
+index a315e9b..7866e7d 100644
 --- a/main-site/js/explore/ponds/valley-eternity-around-cliffs.js
 +++ b/main-site/js/explore/ponds/valley-eternity-around-cliffs.js
 @@ -1,7 +1,7 @@
@@ -252,7 +252,7 @@ index a315e9b..6cbc2bb 100644
        });
        up += tall * (1.1 + random() * 0.3);
        row += 1;
-@@ -457,6 +478,61 @@ export async function addSplinters(heap, random, quality, line, breathe) {
+@@ -457,6 +478,65 @@ export async function addSplinters(heap, random, quality, line, breathe) {
        await breathe();
      }
    }
@@ -265,6 +265,10 @@ index a315e9b..6cbc2bb 100644
 +// deep clefts, and last of all one sharp upright edge.
 +function addWallPlates(heap, random, quality) {
 +  const parts = countFor(quality, 3, 2, 1);
++  // Broad slabs behind the plates, so that no dark hole shows where two don't meet.
++  for (let column = 0; column < 5; column += 1) {
++    addShard(heap, random, { at: [52 - column * 19, 44, 105.4 + 2 * smoothStep(40, 60, 52 - column * 19) + (column % 2) * 0.5], size: [12.5, 44, 3.4], turn: Math.PI, lean: [0, -0.035], cuts: [[0, 0.03, 1, 0.8]], chips: 0, crooked: 0.4, parts: 2 });
++  }
 +  for (let column = 0; column < 9; column += 1) {
 +    let up = 14 - random() * 8;
 +    const middle = 60 - column * 10.2;
@@ -287,20 +291,20 @@ index a315e9b..6cbc2bb 100644
 +  // Toward its end: upright plates, with a deep cleft here and there.
 +  let x = -20;
 +  for (let fin = 0; x > -46; fin += 1) {
-+    const broad = 2.6 + random() * 2.6;
++    const broad = 3 + random() * 3;
 +    let up = 9 - random() * 6;
-+    let forth = random() * 0.7;
++    let forth = random() * 0.9;
 +    if (fin % 3 === 2) {
 +      forth = 1.3 + random() * 0.8;
 +    }
 +    while (up < 80) {
-+      const tall = 12 + random() * 24;
++      const tall = 9 + random() * 17;
 +      const top = Math.min(up + tall, 80 + random() * 11);
 +      if (top - up < 6) {
 +        break;
 +      }
 +      addShard(heap, random, {
-+        at: [x - broad + random() * 1.6 - 0.8, (up + top) / 2, 100.8 - forth - random() * 0.6 + 0.03 * up], size: [broad * 1.2, (top - up) * 0.58, 4 + random()], turn: Math.PI + random() * 0.3 - 0.15, lean: [random() * 0.12 - 0.06, -0.01 - random() * 0.04],
++        at: [x - broad + random() * 1.6 - 0.8, (up + top) / 2, 100.8 - forth - random() * 0.9 + 0.03 * up], size: [broad * 1.2, (top - up) * 0.58, 4 + random()], turn: Math.PI + random() * 0.3 - 0.15, lean: [random() * 0.12 - 0.06, -0.01 - random() * 0.04],
 +        cuts: [[1, random() * 0.5 - 0.1, 0.5, 0.78 + random() * 0.12], [-1, random() * 0.5 - 0.1, 0.5, 0.78 + random() * 0.12], [random() * 1.6 - 0.8, 1, 0.5, 0.86], [random() * 0.3 - 0.15, random() * 0.3, 1, 0.84]], chips: 5, crooked: 0.7, parts,
 +      });
 +      up = top - 2 - random() * 2;
@@ -314,7 +318,7 @@ index a315e9b..6cbc2bb 100644
  }
  
  /* ------------------------------------------------------------------ */
-@@ -468,7 +544,7 @@ function gridLines(from, to, cell, closeFrom, closeTo) {
+@@ -468,7 +548,7 @@ function gridLines(from, to, cell, closeFrom, closeTo) {
    const lines = [from];
    while (lines[lines.length - 1] < to) {
      const last = lines[lines.length - 1];
@@ -323,7 +327,7 @@ index a315e9b..6cbc2bb 100644
      if (last > closeFrom && last < closeTo) {
        wide = cell;
      }
-@@ -480,9 +556,9 @@ function gridLines(from, to, cell, closeFrom, closeTo) {
+@@ -480,9 +560,9 @@ function gridLines(from, to, cell, closeFrom, closeTo) {
  // Makes the land and the lake's bed: a grid of heights as far as the cliffs' foot.
  // Returns { heightAt(x, z) (just what is drawn), addTo(heap) }.
  export async function makeLand(quality, breathe) {
@@ -336,7 +340,7 @@ index a315e9b..6cbc2bb 100644
    const heights = new Float32Array(columnPlaces.length * rowPlaces.length);
    const inside = new Float32Array(columnPlaces.length * rowPlaces.length);
    for (let row = 0; row < rowPlaces.length; row += 1) {
-@@ -592,57 +668,94 @@ function dyed(colour, strength, height) {
+@@ -592,57 +672,94 @@ function dyed(colour, strength, height) {
    };
  }
  
@@ -397,15 +401,15 @@ index a315e9b..6cbc2bb 100644
 +  for (const [x, z, wide, tall, deep, sideLean] of [[79, -77, 5.4, 40, 6, -0.2], [77, -66, 5, 27, 5, -0.12], [74.6, -59.6, 3, 11, 3, 0.1], [79.6, -90, 4, 34, 5, -0.14]]) {
 +    const toLake = Math.atan2(MIDDLE[0] - x, MIDDLE[1] - z);
 +    addShard(heap, random, { at: [x, land.heightAt(x, z) + tall * 0.4, z], size: [wide, tall * 0.6, deep], turn: toLake + random() * 0.3 - 0.15, parts: plain + 1, crooked: 0.5, chips: 5, lean: [sideLean, -0.1], cuts: [[0.2, 0.1, 1, 0.82], [1, 0.2, 0.4, 0.84], [-1, 0.24, 0.5, 0.86], [0.7, 1, 0.2, 0.78]] });
-   }
--  // Rounded stones under the tower, the tilted block and the ridge behind them.
--  for (const [x, z, wide, tall, colour, strength] of [[-38.5, -106, 3.4, 8.5, null, 0], [-34, -104, 3.4, 9.5, null, 0], [-29.5, -104, 3.6, 8.5, VIOLET, 0.6], [-25.5, -108, 4, 8, TEAL, 0.6], [-31, -111, 6, 11, null, 0], [-22, -116, 6, 10, VIOLET, 0.4], [-39, -114, 6, 13, null, 0], [-55, -108, 6, 13, VIOLET, 0.5], [-63, -101, 7, 12, null, 0], [-70, -92, 7, 14, null, 0], [-73, -78, 7, 14, null, 0], [-75, -62, 7, 13, null, 0], [-20, -129, 6, 9, null, 0], [-4, -136, 6, 10, null, 0], [8, -135, 6, 12, TEAL, 0.3], [-51, -101, 3, 4.5, null, 0], [-41, -101.5, 2.4, 4, null, 0], [-57, -97, 4, 5, null, 0]]) {
++  }
 +  // The flat shelf of dark green rock over the slope, and the broken rocks round it.
 +  for (const [x, z, long, tall, deep, turn] of [[67, -80, 6.4, 1.7, 3.4, 1.2], [63, -88, 4.6, 1.3, 2.8, 1.35], [70, -73, 4, 2.2, 3, 1.1]]) {
 +    addShard(heap, random, { at: [x, land.heightAt(x, z) + tall * 0.5, z], size: [long, tall, deep], turn, parts: plain, crooked: 0.4, chips: 6, lean: [0.05, 0.04], cuts: [[0.1, 1, 0.1, 0.7]], paint: [DARK_GREEN[0], DARK_GREEN[1], DARK_GREEN[2], 0.7] });
-+  }
+   }
+-  // Rounded stones under the tower, the tilted block and the ridge behind them.
+-  for (const [x, z, wide, tall, colour, strength] of [[-38.5, -106, 3.4, 8.5, null, 0], [-34, -104, 3.4, 9.5, null, 0], [-29.5, -104, 3.6, 8.5, VIOLET, 0.6], [-25.5, -108, 4, 8, TEAL, 0.6], [-31, -111, 6, 11, null, 0], [-22, -116, 6, 10, VIOLET, 0.4], [-39, -114, 6, 13, null, 0], [-55, -108, 6, 13, VIOLET, 0.5], [-63, -101, 7, 12, null, 0], [-70, -92, 7, 14, null, 0], [-73, -78, 7, 14, null, 0], [-75, -62, 7, 13, null, 0], [-20, -129, 6, 9, null, 0], [-4, -136, 6, 10, null, 0], [8, -135, 6, 12, TEAL, 0.3], [-51, -101, 3, 4.5, null, 0], [-41, -101.5, 2.4, 4, null, 0], [-57, -97, 4, 5, null, 0]]) {
 +  // The large grey slab like a pyramid on the slope left of the tower.
-+  addShard(heap, random, { at: [-97, 16, -72], size: [12, 13, 12], turn: 0.86, parts: 2, crooked: 0.2, chips: 0, lean: [0.04, -0.1], cuts: [[1, 0.86, 0.1, 0.56], [-1, 1.1, 0.1, 0.52], [0, 0.2, 1, 0.86]], paint: [0.42, 0.57, 0.74, 0.6] });
++  addShard(heap, random, { at: [-95, 18, -73], size: [13.5, 16.5, 12], turn: 0.86, parts: 2, crooked: 0.2, chips: 0, lean: [0.04, -0.1], cuts: [[1, 0.86, 0.1, 0.56], [-1, 1.1, 0.1, 0.52], [0, 0.2, 1, 0.86]], paint: [0.42, 0.57, 0.74, 0.6] });
 +  // Tall rounded stones that carry the grey lid, and more to both sides of it and of
 +  // the tower.
 +  for (const [x, z, wide, tall, colour, strength] of [[-59.6, -122.6, 5.2, 17.4, null, 0], [-54.4, -125, 5.4, 19.4, null, 0], [-49.6, -130.4, 5.6, 22.4, null, 0], [-56, -131, 5, 18, null, 0], [-45.4, -136, 4.4, 18, TEAL, 0.9], [-39.6, -145, 4.2, 17, VIOLET, 0.9], [-33.4, -149, 4.6, 14, null, 0], [-66, -135, 5, 17, null, 0], [-56, -142, 6, 20, null, 0], [-68.4, -121.6, 2.6, 7, null, 0], [-73.6, -112, 2.6, 6, null, 0], [-84, -122, 7, 24, VIOLET, 0.4], [-26, -153, 6, 13, null, 0], [-15, -160, 7, 13, null, 0], [-2, -188, 7, 14, null, 0], [-92, -106, 7, 25, null, 0], [-90, -100, 5, 16, null, 0]]) {
@@ -467,7 +471,7 @@ index a315e9b..6cbc2bb 100644
    const parts = countFor(quality, 2, 1, 1);
    for (let index = 0; index < count; index += 1) {
      const spot = line[Math.floor(((index + random() * 0.8) / count) * line.length) % line.length];
-@@ -650,7 +763,8 @@ function addTeeth(heap, random, quality, line, tops) {
+@@ -650,7 +767,8 @@ function addTeeth(heap, random, quality, line, tops) {
      const x = spot.x + spot.outX * back;
      const z = spot.z + spot.outZ * back;
      const base = tops.heightAt(x, z);
@@ -477,7 +481,7 @@ index a315e9b..6cbc2bb 100644
        continue;
      }
      // Not on the very point of another stone, where it would sit like a ball.
-@@ -659,7 +773,7 @@ function addTeeth(heap, random, quality, line, tops) {
+@@ -659,7 +777,7 @@ function addTeeth(heap, random, quality, line, tops) {
        continue;
      }
      // Not in front of the planet, where the ridge is a bare white slope.
@@ -486,7 +490,7 @@ index a315e9b..6cbc2bb 100644
      let tall = 3 + random() * 6;
      if (isLow) {
        tall = 1.2 + random() * 1.4;
-@@ -674,19 +788,38 @@ function addTeeth(heap, random, quality, line, tops) {
+@@ -674,19 +792,38 @@ function addTeeth(heap, random, quality, line, tops) {
    }
  }
  
@@ -533,7 +537,7 @@ index a315e9b..6cbc2bb 100644
  }
  
  // Scatters the rubble. Most of it is small, sunk in the dust, no two alike.
-@@ -724,16 +857,46 @@ async function addRubble(heap, random, quality, land, breathe) {
+@@ -724,16 +861,46 @@ async function addRubble(heap, random, quality, land, breathe) {
    }
  }
  
@@ -587,7 +591,7 @@ index a315e9b..6cbc2bb 100644
  }
  
  // Adds every rock that isn't part of the cliffs: large ones to the heap `solid`, small
-@@ -743,6 +906,7 @@ export async function addRocks({ solid, loose }, random, quality, { land, line,
+@@ -743,6 +910,7 @@ export async function addRocks({ solid, loose }, random, quality, { land, line,
    addNamedRocks(solid, random, quality, land);
    await breathe();
    addTeeth(solid, random, quality, line, tops);
@@ -596,7 +600,7 @@ index a315e9b..6cbc2bb 100644
    addLedgeStones(loose, random, quality, land);
    await addRubble(loose, random, quality, land, breathe);
 diff --git a/main-site/js/explore/ponds/valley-eternity-around-look.js b/main-site/js/explore/ponds/valley-eternity-around-look.js
-index 8139452..a18f617 100644
+index 8139452..852fa69 100644
 --- a/main-site/js/explore/ponds/valley-eternity-around-look.js
 +++ b/main-site/js/explore/ponds/valley-eternity-around-look.js
 @@ -10,7 +10,7 @@ import { CORNER_NOISE_GLSL, makeCornerNumbers } from "../../fishing/corner-noise
@@ -751,12 +755,12 @@ index 8139452..a18f617 100644
 +        if (isSlate > isSheer) {
 +          plate = vec2((vPlace.z + vPlace.y * 0.42) / 6.0, (vPlace.y - vPlace.z * 0.3) / 26.0);
 +        }
-+        plate += (vec2(broad.g, near.g) - 0.5) * 0.35;
++        plate += (vec2(broad.g, near.g) - 0.5) * (0.35 + 0.5 * isSlate);
 +        vec2 large = sheetsAt(plate, 0.05 + 0.0006 * away);
 +        vec2 small = sheetsAt(plate * 2.6 + 3.0, 0.08 + 0.0012 * away);
-+        light += brokenUp * ((large.y - 0.55) * 0.20 + (small.y - 0.5) * 0.11);
-+        light -= brokenUp * (0.17 * large.x + 0.08 * small.x * small.y);
-+        light -= isSlate * 0.16 * smoothstep(0.58, 0.7, noise(vPlace.zy * vec2(1.7, 2.3)) * (0.6 + 0.5 * near.g)) * (1.0 - smoothstep(60.0, 120.0, away));
++        light += brokenUp * (large.y - 0.55) * (0.20 - 0.05 * isSlate) + isSheer * (small.y - 0.5) * 0.11;
++        light -= brokenUp * (0.17 - 0.09 * isSlate) * large.x + 0.08 * isSheer * small.x * small.y;
++        light -= isSlate * 0.09 * smoothstep(0.35, 0.85, noise(vPlace.zy * vec2(2.6, 3.4)) * 0.6 + 0.4 * noise(vPlace.zy * 7.0)) * (1.0 - smoothstep(60.0, 120.0, away));
 +      }
 +    }
      // Seams between the stones are dark; bleached faces are nearly white, and cut
@@ -861,7 +865,7 @@ index 8139452..a18f617 100644
      colour += vec3(0.20, 0.04, 0.22) * magenta * (0.75 + 0.25 * sin(seconds * 1.3));
      colour *= 1.0 - wetness * 0.16 * smoothstep(0.2, 0.9, facing.y);
  
-@@ -340,11 +447,20 @@ const STONE_FRAGMENT = `
+@@ -340,11 +447,21 @@ const STONE_FRAGMENT = `
      float low = exp(-max(vPlace.y + 0.5, 0.0) / 15.0);
      float eyeLow = exp(-max(cameraPosition.y, 0.0) / 26.0);
      float drift = noise(vPlace.xz * 0.035 + seconds * 0.02) * 0.6 + noise(vPlace.xy * 0.08 - seconds * 0.015) * 0.4;
@@ -874,17 +878,18 @@ index 8139452..a18f617 100644
      colour = mix(colour, mistColour(toPlace) * (0.86 + 0.14 * eyeLow), min(mist, 0.82));
 +    // A bank of it lies in the gap, and a thin veil at the feet of the tower, the lid
 +    // and the posts.
++    vec3 dull = mix(vec3(1.0), vec3(0.70, 0.84, 1.02), cloudiness);
 +    vec2 toGap = (vPlace.xz - vec2(-68.0, 106.0)) / 32.0;
 +    float bank = exp(-dot(toGap, toGap)) * smoothstep(30.0, 4.0, vPlace.y + 9.0 * drift) * smoothstep(18.0, 70.0, away);
 +    // What stands behind it is pale all the way up.
 +    bank = max(bank, 0.42 * smoothstep(100.0, 112.0, vPlace.z) * smoothstep(-52.0, -56.0, vPlace.x) * smoothstep(60.0, 40.0, vPlace.y));
-+    colour = mix(colour, vec3(0.65, 0.77, 0.885) * (0.9 + 0.1 * eyeLow), 0.92 * bank * airShare / (0.4 + 0.6 * airShare));
++    colour = mix(colour, vec3(0.65, 0.77, 0.885) * (0.9 + 0.1 * eyeLow) * dull, 0.92 * bank * airShare / (0.4 + 0.6 * airShare));
 +    float veil = smoothstep(-108.0, -130.0, vPlace.z) * smoothstep(17.0, 0.0, vPlace.y + 5.0 * drift) * smoothstep(30.0, 100.0, away);
-+    colour = mix(colour, vec3(0.573, 0.718, 0.84), 0.42 * veil);
++    colour = mix(colour, vec3(0.573, 0.718, 0.84) * dull, 0.42 * veil);
      // The far edge of the white plain goes under in the dark.
      float edge = length(vPlace.xz - vec2(-5.0, -35.0));
      colour = mix(colour, farColour, smoothstep(6.0, -34.0, vPlace.y) * max(smoothstep(190.0, 330.0, edge), smoothstep(-34.0, -60.0, vPlace.y)));
-@@ -570,9 +686,9 @@ export function makeDiscGlow(THREE, shared) {
+@@ -570,9 +687,9 @@ export function makeDiscGlow(THREE, shared) {
      depthWrite: false,
      fog: false,
    });
@@ -897,7 +902,7 @@ index 8139452..a18f617 100644
    return pillar;
  }
 diff --git a/main-site/js/explore/ponds/valley-eternity-around-plan.js b/main-site/js/explore/ponds/valley-eternity-around-plan.js
-index 15e04ad..5f1358f 100644
+index 15e04ad..bac4a00 100644
 --- a/main-site/js/explore/ponds/valley-eternity-around-plan.js
 +++ b/main-site/js/explore/ponds/valley-eternity-around-plan.js
 @@ -1,22 +1,23 @@
@@ -931,7 +936,7 @@ index 15e04ad..5f1358f 100644
  // The way to the light, high over the star.
  export const LIGHT_WAY = [-0.36, 0.62, -0.7];
  
-@@ -24,25 +25,39 @@ export const LIGHT_WAY = [-0.36, 0.62, -0.7];
+@@ -24,25 +25,42 @@ export const LIGHT_WAY = [-0.36, 0.62, -0.7];
  /* Outlines                                                             */
  /* ------------------------------------------------------------------ */
  
@@ -973,16 +978,19 @@ index 15e04ad..5f1358f 100644
 +  return smoothStep(78, 92, pointZ) * smoothStep(-55, -50, pointX);
 +}
 +
-+// How much of the smooth white ridge before the planet is in a place at the cliffs'
-+// foot, 0 to 1: there the snow climbs softly instead of a wall.
++// How much of a smooth white slope is in a place at the cliffs' foot, 0 to 1: there the
++// snow climbs softly instead of a wall. One is the ridge before the planet, the other
++// the low bank between the great boulder and the tower.
 +export function ridgeAt(pointX, pointZ) {
-+  return smoothStep(-122, -150, pointZ) * smoothStep(34, 8, pointX) * smoothStep(-92, -76, pointX);
++  const ridge = smoothStep(-122, -150, pointZ) * smoothStep(34, 8, pointX) * smoothStep(-92, -76, pointX);
++  const leftBank = smoothStep(-82, -90, pointX) * smoothStep(-40, -52, pointZ) * smoothStep(-122, -108, pointZ);
++  return Math.max(ridge, leftBank);
 +}
 +
  // How far (metres) a place is inside an outline; below 0 outside it.
  export function insideOutline(outline, pointX, pointZ) {
    let isInside = false;
-@@ -70,10 +85,10 @@ export function insideOutline(outline, pointX, pointZ) {
+@@ -70,10 +88,10 @@ export function insideOutline(outline, pointX, pointZ) {
  /* The wreck's own places                                               */
  /* ------------------------------------------------------------------ */
  
@@ -997,7 +1005,7 @@ index 15e04ad..5f1358f 100644
  
  // A place at the wreck in the world: `right` and `ahead` in metres from the
  // middle of the floor, for somebody who comes along the beam.
-@@ -82,18 +97,30 @@ export function wreckPlace(right, height, ahead) {
+@@ -82,18 +100,30 @@ export function wreckPlace(right, height, ahead) {
  }
  
  // The same the other way round: [right, ahead] of a place in the world.
@@ -1034,7 +1042,7 @@ index 15e04ad..5f1358f 100644
  
  /* ------------------------------------------------------------------ */
  /* The land                                                             */
-@@ -102,17 +129,39 @@ export const DISC = { x: -24, z: -71, radius: 1.9, top: 0.12 };
+@@ -102,17 +132,39 @@ export const DISC = { x: -24, z: -71, radius: 1.9, top: 0.12 };
  // White shoals that nearly reach the surface, and a few that break it:
  // [x, z, half its length, half its width, turn, height of its top].
  const SHOALS = [
@@ -1082,7 +1090,7 @@ index 15e04ad..5f1358f 100644
  ];
  
  // What beyondLine() found last: how far beyond, and how much it counts.
-@@ -152,17 +201,30 @@ function beyondLine(line, pointX, pointZ) {
+@@ -152,17 +204,30 @@ function beyondLine(line, pointX, pointZ) {
    }
  }
  
@@ -1123,7 +1131,7 @@ index 15e04ad..5f1358f 100644
    return height;
  }
  
-@@ -189,10 +251,10 @@ function plainHeight(pointX, pointZ, toLake, toCliff) {
+@@ -189,10 +254,10 @@ function plainHeight(pointX, pointZ, toLake, toCliff) {
    height = LAKE_LEVEL + bankHeight(pointX, pointZ, -toLake, toCliff);
    for (const ledge of LEDGES) {
      beyondLine(ledge.line, pointX, pointZ);
@@ -1136,7 +1144,7 @@ index 15e04ad..5f1358f 100644
    }
    return height;
  }
-@@ -209,23 +271,28 @@ export function landHeightAt(pointX, pointZ) {
+@@ -209,23 +274,28 @@ export function landHeightAt(pointX, pointZ) {
      const fine = fractalNoise(pointX * 0.7 + 4, pointZ * 0.7, 19, 2) - 0.5;
      height += (1.3 * grain + 0.34 * fine) * smoothStep(1, 9, -toLake);
    }

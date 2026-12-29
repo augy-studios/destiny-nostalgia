@@ -640,7 +640,7 @@ index 0000000..d326d3a
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/galaxy-pools-shades.js b/main-site/js/explore/rooms/galaxy-pools-shades.js
-index 4c76cef..da71c37 100644
+index 4c76cef..78ca5b2 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-shades.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-shades.js
 @@ -5,7 +5,9 @@
@@ -760,7 +760,7 @@ index 4c76cef..da71c37 100644
      vec2 foldFacing = facing.xz * (step(vec2(0.0), vPlace.xz) * 2.0 - 1.0);
      if (fold.y > fold.x) {
        fold = fold.yx;
-@@ -150,42 +189,112 @@ const STONE_FRAGMENT = `
+@@ -150,42 +189,114 @@ const STONE_FRAGMENT = `
      }
      vec3 place = vec3(fold.x, vPlace.y, fold.y);
      vec3 folded = vec3(foldFacing.x, facing.y, foldFacing.y);
@@ -877,9 +877,10 @@ index 4c76cef..da71c37 100644
 +    // Great uneven stains, some dark and some pale, faint streaks where water ran
 +    // down, and here and there a piece of a level line.
 +    float stains = texture2D(uStone, vec2(skin.x * 0.97 + skin.y * 0.26, skin.y * 0.97 - skin.x * 0.26) / 173.0 + 0.21).w;
-+    float worn = stains * 0.5 + broad.w * 0.35 + fine.w * 0.15;
-+    float runs = texture2D(uStone, vec2(skin.x / 37.0 + stains * 0.12, skin.y / 310.0)).w;
-+    float streaks = 0.42 + 0.85 * smoothstep(0.30, 0.66, worn) + 0.5 * (runs - 0.5);
++    float worn = stains * 0.45 + broad.w * 0.35 + fine.w * 0.2;
++    float runs = texture2D(uStone, vec2(skin.x / 29.0 + stains * 0.35, skin.y / 230.0)).w;
++    float grain = texture2D(uStone, vec2(skin.x + skin.y * 0.13, skin.y - skin.x * 0.13) / vec2(8.3, 21.0)).w;
++    float streaks = 0.70 + 0.36 * smoothstep(0.32, 0.62, worn) + 0.55 * (runs - 0.47) + 0.42 * (grain - 0.47);
 +    float level = abs(vPlace.y + 63.0 + 9.0 * (stains - 0.5));
 +    level = min(level, abs(vPlace.y + 97.0 - 7.0 * (stains - 0.5)));
 +    streaks *= 1.0 - 0.2 * smoothstep(0.7, 0.1, level) * smoothstep(0.45, 0.6, fine.w);
@@ -887,13 +888,14 @@ index 4c76cef..da71c37 100644
 +    light = mix(light, light * 0.12 + COLD_LIGHT * coldFace * streaks, isCold);
  
      vec3 colour = mix(vec3(0.80, 0.75, 0.80) * (0.72 + 0.5 * broad.w * fine.w + 0.12 * fine.w), vec3(0.20, 0.18, 0.20), isBlack);
++    colour = mix(colour, vec3(0.80, 0.75, 0.80) * 0.9, isCold);
      colour *= light * open;
 -    // The black rock goes under in the dark.
 -    colour *= mix(1.0, 0.35 + 0.65 * smoothstep(-40.0, -4.0, vPlace.y), isBlack);
  
      vec3 way = vPlace - cameraPosition;
      float far = length(way);
-@@ -194,8 +303,8 @@ const STONE_FRAGMENT = `
+@@ -194,8 +305,8 @@ const STONE_FRAGMENT = `
    }
  `;
  
@@ -904,7 +906,7 @@ index 4c76cef..da71c37 100644
  const WATER_VERTEX = `
    varying vec3 vPlace;
    void main() {
-@@ -204,14 +313,13 @@ const WATER_VERTEX = `
+@@ -204,14 +315,13 @@ const WATER_VERTEX = `
    }
  `;
  
@@ -920,7 +922,7 @@ index 4c76cef..da71c37 100644
    ${GLOW}
  
    // The slope of long, silky waves that hardly rise.
-@@ -269,21 +377,23 @@ const WATER_FRAGMENT = `
+@@ -269,21 +379,23 @@ const WATER_FRAGMENT = `
      vec3 bounced = reflect(way, facing);
      bounced.y = abs(bounced.y);
      float grazing = 1.0 - max(dot(-way, facing), 0.0);
@@ -951,7 +953,7 @@ index 4c76cef..da71c37 100644
      vec4 blade = bladeLight(vPlace, bounced);
      mirrored = mix(mirrored, blade.rgb, blade.a);
      vec3 colour = mix(milk, mirrored, mirror);
-@@ -350,12 +460,17 @@ const FLARE_VERTEX = `
+@@ -350,12 +462,17 @@ const FLARE_VERTEX = `
    void main() {
      vec3 middle = flare.xyz;
      vKind = flare.w;
@@ -971,7 +973,7 @@ index 4c76cef..da71c37 100644
      vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
      vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
      vec3 toEye = normalize(cameraPosition - middle);
-@@ -375,17 +490,11 @@ const FLARE_FRAGMENT = `
+@@ -375,17 +492,11 @@ const FLARE_FRAGMENT = `
      float edge = max(0.0, 1.0 - length(vCorner));
      vec3 light = vec3(0.0);
      if (vKind < 0.5) {
@@ -992,7 +994,7 @@ index 4c76cef..da71c37 100644
      }
      gl_FragColor = vec4(light * edge * vShare, 1.0);
    }
-@@ -413,6 +522,7 @@ const BEAM_FRAGMENT = `
+@@ -413,6 +524,7 @@ const BEAM_FRAGMENT = `
      float aside = abs(vCorner.x);
      float light = exp(-aside * aside * 260.0) * 2.6 + exp(-aside * 7.0) * 0.16 * (1.0 - aside);
      light *= smoothstep(0.0, 0.02, vHeight) * pow(max(1.0 - vHeight, 0.0), 1.6);
@@ -1000,7 +1002,7 @@ index 4c76cef..da71c37 100644
      gl_FragColor = vec4(vec3(0.92, 0.97, 1.0) * light, 1.0);
    }
  `;
-@@ -421,6 +531,7 @@ const BEAM_FRAGMENT = `
+@@ -421,6 +533,7 @@ const BEAM_FRAGMENT = `
  // keeps the same objects, so a value set once holds for all.
  export function createShades(THREE, shared) {
    const made = [];

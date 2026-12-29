@@ -1,3 +1,22 @@
+diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
+index b20c04e..551ddef 100644
+--- a/main-site/js/explore/places.js
++++ b/main-site/js/explore/places.js
+@@ -68,10 +68,12 @@ export const EXPLORE_MAPS = [
+       spot("shore", "The raft", [0, 1.7, -1], 0, -0.05),
+       spot("star", "The star in the tower", [-15, 9, -36], 0.02, 0.36),
+       spot("hull", "The big shell", [40, 5, 3], -1.22, 0.14),
+-      spot("second-star", "The other star", [68, 16, 27], -1.88, 0.08),
++      spot("second-star", "The eye in the wall", [62, 14, 23], -1.94, 0.18),
+       spot("lookout", "The lookout", [48, 9, 54], 0.42, 0.12),
+       spot("red-trees", "The red trees", [58, 20, -66], -0.62, -0.06),
+-      spot("falls", "Where the milk runs out", [-18, -9, 74], 0.08, 0.1),
++      spot("terraces", "The high terraces", [80, 13, 78], 0.72, 0.02),
++      spot("falls", "Where the milk runs out", [2, -7.2, 86], 0.3, 0.14),
++      spot("torn-wall", "Under the terraces", [-4, -7, 84], -1.2, 0.14),
+       spot("above", "High above it all", [-32, 50, 52], -0.45, -0.42),
+     ],
+     isOpen: true,
 diff --git a/main-site/js/explore/ponds/nessus-around-cliff.js b/main-site/js/explore/ponds/nessus-around-cliff.js
 new file mode 100644
 index 0000000..64cc847
@@ -154,7 +173,7 @@ index 222b9fc..01e9ec0 100644
    const far = countFor(quality, 90, 60, 24);
    for (let index = 0; index < far; index += 1) {
 diff --git a/main-site/js/explore/ponds/nessus-around-edge.js b/main-site/js/explore/ponds/nessus-around-edge.js
-index 1e6b2e0..4bbe7fb 100644
+index 1e6b2e0..5298e49 100644
 --- a/main-site/js/explore/ponds/nessus-around-edge.js
 +++ b/main-site/js/explore/ponds/nessus-around-edge.js
 @@ -13,15 +13,41 @@ const FULL_TURN = Math.PI * 2;
@@ -538,7 +557,7 @@ index 1e6b2e0..4bbe7fb 100644
  /* ------------------------------------------------------------------ */
  /* Falling milk                                                         */
  /* ------------------------------------------------------------------ */
-@@ -270,17 +359,18 @@ export function makeFalls(THREE, quality, extraFalls) {
+@@ -270,22 +359,28 @@ export function makeFalls(THREE, quality, extraFalls) {
        }
      }
    }
@@ -567,12 +586,24 @@ index 1e6b2e0..4bbe7fb 100644
    });
    for (const fall of extraFalls) {
      // Finer threads than in the great fall.
+-    pour(countFor(quality, 6, 4, 2), 8, fall.wide * 3.4, function strand(share, down) {
+-      const aside = (share - 0.5) * fall.wide * (1 - down * fall.narrow);
++    let sways = 0;
++    if (fall.sways !== undefined) {
++      sways = fall.sways;
++    }
++    pour(countFor(quality, 6, 4, 2), countFor(quality, 14, 10, 8), fall.wide * 3.4, function strand(share, down) {
++      const swing = (fractalNoise(down * 5 + fall.x, share * 2 + 3, SEED + 70, 2) - 0.5) * 2.4 * sways * smoothStep(0, 0.2, down);
++      const aside = (share - 0.5) * fall.wide * (1 - down * fall.narrow) + swing;
+       const foot = fall.top + (fall.foot - fall.top) * down;
+       return [
+         fall.x + Math.cos(fall.turn) * aside, foot, fall.z - Math.sin(fall.turn) * aside + Math.sin(down * 1.5) * fall.out, down * (fall.top - fall.foot),
 diff --git a/main-site/js/explore/ponds/nessus-around-eye.js b/main-site/js/explore/ponds/nessus-around-eye.js
 new file mode 100644
-index 0000000..c8ccdbd
+index 0000000..f139f0d
 --- /dev/null
 +++ b/main-site/js/explore/ponds/nessus-around-eye.js
-@@ -0,0 +1,292 @@
+@@ -0,0 +1,299 @@
 +// Explore: the wall with the eye at the Cistern (see nessus-around.js), after the
 +// video at 36m25 and 10m40: a small white-pink light in a dark metal ring, inside
 +// a thick ring of grey stone, with two pairs of thin orange arcs. The hole round
@@ -594,7 +625,7 @@ index 0000000..c8ccdbd
 +const RUST_PLATES = lookOf({ picture: PANELS, tint: [0.92, 0.4, 0.24], shade: 0 });
 +// Where the two falls leave the ledge, in the wall's frame: across it, how high,
 +// how far out and how wide.
-+const TWIN_FALLS = [[-13.1, 25, 9.6, 2.5], [-8.4, 22.4, 13.9, 0.9]];
++const TWIN_FALLS = [[-11, 25.2, 14.3, 2.3], [-7.8, 25, 14.2, 0.9]];
 +
 +// A place in the wall's frame as [x, z] of the world.
 +function toWorld(across, out) {
@@ -606,10 +637,15 @@ index 0000000..c8ccdbd
 +// The twin falls for makeFalls (nessus-around-edge.js). `heightAt(x, z)` is the
 +// ground they land on.
 +export function twinFalls(heightAt) {
-+  return TWIN_FALLS.map(function toFall(row) {
-+    const [pointX, pointZ] = toWorld(row[0], row[2]);
-+    return { x: pointX, z: pointZ, wide: row[3], top: row[1], foot: heightAt(pointX, pointZ), turn: EYE_WALL.turn, out: 0, narrow: -0.12, solid: 1.35, thins: 0.1 };
-+  });
++  const falls = [];
++  for (const [across, top, out, wide] of TWIN_FALLS) {
++    const [pointX, pointZ] = toWorld(across, out);
++    // Two sheets that cross each other, so that it has a side as well.
++    for (const [part, turn, solid] of [[1, 0, 0.92], [0.7, 1.15, 0.72]]) {
++      falls.push({ x: pointX, z: pointZ, wide: wide * part, top, foot: heightAt(pointX, pointZ), turn: EYE_WALL.turn + turn, out: 0, narrow: -0.3, solid, thins: 0.12, sways: wide * 0.13 });
++    }
++  }
++  return falls;
 +}
 +
 +export function addEyeWall(mason, quality, heightAt) {
@@ -805,8 +841,8 @@ index 0000000..c8ccdbd
 +function addLedge(mason, quality) {
 +  const { random } = mason;
 +  mason.block({ x: -6.8, y: 22, z: 8.6, wide: 11.4, tall: 3.4, deep: 10.4, wear: 0.24, knocks: 2, looseness: 0.004 }, PALE);
-+  mason.slab({ outline: [[-1.2, 21.8, 0.05], [-1.2, 27.6, 0.05], [0.8, 28.8, 0], [6.6, 27.4, 0.05], [9.6, 23.6, 0.2], [9.8, 21.6, 0.05]], front: 14.6, deep: 13, bevel: 0.35, rough: 0.12, step: countFor(quality, 1.4, 2.4, 5) }, PALE);
-+  mason.block({ x: -1.9, y: 22.4, z: 12.6, wide: 1.5, tall: 4.4, deep: 2.6, wear: 0.1, knocks: 3, isBare: true }, WORN);
++  mason.slab({ outline: [[-1.2, 21.8, 0.05], [-1.2, 26.2, 0.05], [0.8, 27.4, 0], [6.6, 26, 0.05], [9.6, 23.2, 0.2], [9.8, 21.6, 0.05]], front: 12.4, deep: 10.8, bevel: 0.35, rough: 0.12, step: countFor(quality, 1.4, 2.4, 5) }, PALE);
++  mason.block({ x: -1.9, y: 22.4, z: 10.9, wide: 1.5, tall: 3.4, deep: 2.6, wear: 0.1, knocks: 3, isBare: true }, WORN);
 +  // Plates between the ledge and what it lies on.
 +  for (let index = 0; index < countFor(quality, 60, 26, 8); index += 1) {
 +    const light = 0.5 + random() * 0.6;
@@ -814,6 +850,8 @@ index 0000000..c8ccdbd
 +    mason.block({ x: -10 + random() * 19.4, y: 22.1 - tall, z: 3 + random() * 10.4, wide: 0.6 + random() * 2, tall, deep: 0.6 + random() * 1.8, looseness: 0.01, isBare: true }, lookOf({ picture: PANELS, tint: [0.9 * light, 0.92 * light, 0.66 * light], shade: 0 }));
 +  }
 +  panelWall(mason, { left: -1.6, right: 8.6, low: 9, high: 22, depth: 8, thick: 1.4, size: countFor(quality, 1.2, 2.2, 4) }, WORKS);
++  // Dark behind the gaps between the plates.
++  mason.block({ x: 3.2, y: 2, z: 5.6, wide: 11, tall: 20, deep: 1.6, looseness: 0.002, isBare: true }, lookOf({ picture: PANELS, tint: [0.16, 0.15, 0.12], shade: 0 }));
 +  // The pier with its torn head.
 +  mason.slab({ outline: [[-2.4, -2], [9, -2], [9.2, 17.4, 0.3], [6.8, 14.4, 0.5], [5, 11, 0.5], [2.8, 11.4, 0.5], [1, 15.6, 0.4], [-0.8, 20.4, 0.2], [-2.4, 20.8]], front: 11, deep: 9, bevel: 0.35, rough: 0.2, step: countFor(quality, 1.2, 2, 5) }, WORN);
 +  mason.block({ x: -3.8, y: -1, z: 6.8, wide: 3, tall: 14, deep: 5, wear: 0.24, knocks: 5, looseness: 0.012, isBare: true }, WORN);
@@ -1927,7 +1965,7 @@ index 2551dca..0ee6452 100644
  }
  
 diff --git a/main-site/js/explore/ponds/nessus-around-look.js b/main-site/js/explore/ponds/nessus-around-look.js
-index ddc48e1..e60738d 100644
+index ddc48e1..2440380 100644
 --- a/main-site/js/explore/ponds/nessus-around-look.js
 +++ b/main-site/js/explore/ponds/nessus-around-look.js
 @@ -5,6 +5,7 @@
@@ -2095,9 +2133,9 @@ index ddc48e1..e60738d 100644
    "solidColour *= 1.0 - 0.24 * solidWetness;",
 +  // Out of the sun the stone is a clearly darker green-grey, with a sharp line
 +  // between the two; in the rain there is less of a difference.
-+  "vec3 inShade = vec3(0.40, 0.62, 0.50);",
-+  "if (solidMark.z > 0.5) { inShade = vec3(0.56, 0.68, 0.58); }",
-+  "if (solidMark.z > 1.5) { inShade = vec3(0.40, 0.42, 0.50); }",
++  "vec3 inShade = vec3(0.62, 0.83, 0.72);",
++  "if (solidMark.z > 0.5) { inShade = vec3(0.70, 0.80, 0.70); }",
++  "if (solidMark.z > 1.5) { inShade = vec3(0.62, 0.50, 0.60); }",
 +  "solidColour *= mix(mix(inShade, vec3(1.13, 1.10, 1.05), sunny), vec3(0.86, 0.92, 0.88), 0.55 * solidWetness);",
    "if (solidMark.z < 3.5) {",
    "  solidGlow += solidColour * vColor.rgb * vec3(0.125, 0.14, 0.132) * (1.0 - 0.45 * step(1.5, solidMark.z)) * (0.55 + 0.45 * smoothstep(-0.9, 0.2, worldNormal.y));",
@@ -2174,17 +2212,17 @@ index ddc48e1..e60738d 100644
          "if (torn * 1.25 - 0.18 < 1.0 - milkFlow.z) { discard; }",
 -        "vec3 milkColour = mix(vec3(0.40, 0.45, 0.51), vec3(0.80, 0.88, 0.92), milkFlow.w);",
 -        "diffuseColor.rgb = milkColour * mix(1.0, 0.36 + threads * 0.82, clamp(milkFlow.w * 1.6, 0.0, 1.0)) * milkLight;",
-+        "vec3 milkColour = mix(vec3(0.44, 0.52, 0.55), vec3(0.62, 0.71, 0.78), milkFlow.w);",
++        "vec3 milkColour = mix(vec3(0.42, 0.50, 0.53), vec3(0.23, 0.33, 0.36), milkFlow.w);",
 +        "float streaks = texture2D(stoneMap, vec2(milkFlow.x * 0.9, slide * 0.7)).g * 0.5 + texture2D(stoneMap, vec2(milkFlow.x * 0.11, slide * 0.4 + 0.6)).g * 0.5;",
 +        "float tongues = smoothstep(0.46, 0.72, threads + 0.16 - milkFlow.y * 0.02) * smoothstep(0.3, 1.6, milkFlow.y) * smoothstep(17.0, 4.0, milkFlow.y);",
-+        "milkColour = mix(milkColour * mix(1.0, 0.58 + streaks * 0.66, clamp(milkFlow.w * 1.6, 0.0, 1.0)), vec3(0.93, 0.97, 1.0), tongues * 0.75);",
++        "milkColour = mix(milkColour * mix(1.0, 0.30 + streaks * 1.0, clamp(milkFlow.w * 1.6, 0.0, 1.0)), vec3(0.66, 0.74, 0.79), tongues * 0.75);",
 +        "diffuseColor.rgb = milkColour * milkLight;",
        ].join("\n"))
        .replace("#include <fog_fragment>", "vec4 solidMark = vec4(0.0);\n" + SOLID_FOG);
    };
 diff --git a/main-site/js/explore/ponds/nessus-around-plants.js b/main-site/js/explore/ponds/nessus-around-plants.js
 new file mode 100644
-index 0000000..f24e86c
+index 0000000..aa74724
 --- /dev/null
 +++ b/main-site/js/explore/ponds/nessus-around-plants.js
 @@ -0,0 +1,327 @@
@@ -2248,7 +2286,7 @@ index 0000000..f24e86c
 +  if (sunAt(pointX, pointY, pointZ) > 0.5) {
 +    return shadeColour(THREE, light);
 +  }
-+  const colour = new THREE.Color(light * 0.3, light * 0.27, light * 0.42);
++  const colour = new THREE.Color(light * 0.46, light * 0.38, light * 0.55);
 +  return "#" + colour.getHexString();
 +}
 +
@@ -2517,10 +2555,10 @@ index 0000000..f24e86c
 +}
 diff --git a/main-site/js/explore/ponds/nessus-around-shade.js b/main-site/js/explore/ponds/nessus-around-shade.js
 new file mode 100644
-index 0000000..5badb18
+index 0000000..6d0db8a
 --- /dev/null
 +++ b/main-site/js/explore/ponds/nessus-around-shade.js
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,97 @@
 +// Explore: where the sun reaches at the Cistern (see nessus-around.js). In the
 +// videos of the place the light comes from the south-east: the tower's long face
 +// is nearly white, while the shell, the wall with the eye and all that lies in
@@ -2534,7 +2572,7 @@ index 0000000..5badb18
 +export const HULL = { x: 60, z: -36, turn: -0.887, length: 74 };
 +// The wall with the eye: x runs south along it and z points to the lake.
 +// `middle` is how high the eye is and `hole` how wide the torn hole is.
-+export const EYE_WALL = { x: 105, z: 38, turn: -1.918, middle: 32, hole: 7.4, top: 48 };
++export const EYE_WALL = { x: 105, z: 38, turn: -1.918, middle: 36.4, hole: 7.4, top: 52 };
 +
 +const SUN_LENGTH = Math.hypot(0.55, 0.6, 0.5);
 +export const DAY_SUN = [0.55 / SUN_LENGTH, 0.6 / SUN_LENGTH, 0.5 / SUN_LENGTH];
@@ -2546,9 +2584,10 @@ index 0000000..5badb18
 +  [HULL, [0.5, 16.5, -23], [73, 27, 4.4]],
 +  [HULL, [36, -2, 0.6], [73, 13, 2.9]],
 +  [HULL, [34.5, 28, -24], [73, 39, -7.6]],
-+  // The wall with the eye, and the ledge under it.
-+  [EYE_WALL, [-17, -3, -14], [61, 47, -1]],
-+  [EYE_WALL, [-11, 22.4, 4], [8, 25, 13]],
++  // The wall with the eye, and the ledge under it. Its far end throws none, as
++  // the terraces south of it lie in the sun in the video.
++  [EYE_WALL, [-17, -3, -14], [40, 51, -1]],
++  [EYE_WALL, [-11, 22.4, 3], [8, 25, 10.4]],
 +];
 +
 +// A way or a place, turned into a frame.
@@ -3311,7 +3350,7 @@ index f7a5b03..4703ca9 100644
    await breathe();
    const milk = makeMilkSheet(THREE, quality);
 diff --git a/main-site/js/explore/water-places.js b/main-site/js/explore/water-places.js
-index 4f36bfe..827dbb3 100644
+index 4f36bfe..bb0fcc5 100644
 --- a/main-site/js/explore/water-places.js
 +++ b/main-site/js/explore/water-places.js
 @@ -27,10 +27,12 @@ const FALLS = {
@@ -3323,7 +3362,7 @@ index 4f36bfe..827dbb3 100644
 -    // Over the whole edge of the lake, down into the clouds.
 -    { foot: [-76, -56, 51], to: [25, -56, 51], top: -0.2, strength: 1 },
 +    // The twin falls off the ledge under the wall with the eye.
-+    { foot: [100.4, 4, 22.4], to: [94.8, 4, 25.4], top: 25, strength: 0.3 },
++    { foot: [95.3, 4, 22.8], to: [94.3, 4, 25.8], top: 25, strength: 0.3 },
 +    // Over the whole edge of the lake, down into the clouds: from the column to
 +    // the corner, and on to the terraces.
 +    { foot: [-64.7, -58, -48.2], to: [-33.5, -58, 33], top: -0.2, strength: 1 },

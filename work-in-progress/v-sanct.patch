@@ -812,7 +812,7 @@ index 88fb91b..8cb635b 100644
  }
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around-islands.js b/main-site/js/explore/ponds/sanctified-mind-around-islands.js
 new file mode 100644
-index 0000000..72f39ce
+index 0000000..abe3e1e
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sanctified-mind-around-islands.js
 @@ -0,0 +1,503 @@
@@ -955,7 +955,7 @@ index 0000000..72f39ce
 +  ]) {
 +    addTooth(heap, random, finer, x, z, -2, height, wide);
 +  }
-+  return { islands, tops: islands.concat(cliffs, [stepTop]), lilies: [[-51.2, -36, 2.4], [-51.6, -43, 2.4], [-53.6, -30, 2.2], [-52.6, -48, 2.0], [-55, -39, 1.8], [-72, -23, 1.8], [-74.5, -30, 2.2], [-61, -33.6, 1.7]], spikyPlants: [[-53.4, topOf(islands, -53.4, -34.4) + 1.86, -34.4]] };
++  return { islands, tops: islands.concat(cliffs, [stepTop]), lilies: [[-51.2, -36, 2.4], [-51.6, -43, 2.4], [-53.6, -30, 2.2], [-52.6, -48, 2.0], [-55, -39, 1.8], [-72, -23, 1.8], [-74.5, -30, 2.2], [-61, -33.6, 1.7]], spikyPlants: [[-53.4, shelfHeight(-53.4, -34.4) + 1.8, -34.4]] };
 +}
 +
 +// One black splinter of rock from `foot` up to `height`.
@@ -1320,10 +1320,17 @@ index 0000000..72f39ce
 +  }
 +}
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around-look.js b/main-site/js/explore/ponds/sanctified-mind-around-look.js
-index e7410fd..93dee3e 100644
+index e7410fd..bafba69 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around-look.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around-look.js
-@@ -347,7 +347,7 @@ export function makeGardenMaterial(THREE, { surfaces, quality, wetness, isBroken
+@@ -341,18 +341,25 @@ export function makeGardenMaterial(THREE, { surfaces, quality, wetness, isBroken
+         "// The relief comes from a softer copy of the picture, or its grain would",
+         "// sparkle.",
+         "float gardenSoft = max(log2(max(1.0, max(length(gardenX), length(gardenY)) * float(textureSize(gardenRock, 0).x))) + 1.4, 2.0);",
++        "float gardenRootLight = 1.0;",
+         "float gardenRelief = textureLod(gardenPale, gardenSkin, gardenSoft).g * 0.05;",
+         "if (gardenIsRock) {",
+         "  gardenRelief = textureLod(gardenRock, gardenPlace.xy, gardenSoft).g * 0.09;",
          "} else if (gardenPlace.z < 1.99) {",
          "  gardenRelief = textureLod(gardenPlating, gardenPlace.xy, gardenSoft).g * 0.09;",
          "}",
@@ -1332,16 +1339,30 @@ index e7410fd..93dee3e 100644
          "if (gardenIsRock) {",
          "  // The great folds, as if the rock had run down: seen from far off too.",
          "  float gardenFold = textureLod(gardenRock, gardenPlace.xy * vec2(0.17, 0.09) + 0.37, max(gardenSoft - 1.6, 2.2)).g;",
-@@ -363,7 +363,7 @@ export function makeGardenMaterial(THREE, { surfaces, quality, wetness, isBroken
+         "  gardenRelief += gardenFold * 1.6 * smoothstep(0.1, 0.5, 1.0 - abs(gardenUp));",
+         "  gardenBase *= 0.36 + 1.24 * smoothstep(0.16, 0.5, gardenFold);",
++        "  // Between them ridges as thick as a trunk, like roots that ran down it.",
++        "  float gardenSide = smoothstep(0.1, 0.5, 1.0 - abs(gardenUp));",
++        "  float gardenRoot = textureLod(gardenRock, gardenPlace.xy * vec2(0.66, 0.17) + vec2(0.13, 0.4), max(gardenSoft - 0.6, 1.6)).g;",
++        "  gardenRootLight = mix(1.0, 0.34 + 1.3 * smoothstep(0.2, 0.62, gardenRoot), gardenSide);",
++        "  gardenRelief += gardenRoot * 0.6 * gardenSide * (1.0 - smoothstep(40.0, 100.0, gardenAway));",
++        "  gardenBase *= gardenRootLight;",
+         "}",
+         "float gardenAmount = max(0.0, fract(gardenPlace.z) - 0.012) / 0.95;",
+         "vec3 gardenTuft = texture2D(gardenMoss, gardenGround * 0.23).rgb;",
+@@ -361,9 +368,9 @@ export function makeGardenMaterial(THREE, { surfaces, quality, wetness, isBroken
+         "float gardenCover = gardenAmount * 1.12 + (gardenTuft.g - 0.2) * 0.9 + (gardenBroad.g - 0.24) * 1.1 + (gardenUp - 0.5) * 0.36 * gardenAmount;",
+         "gardenCover = smoothstep(0.5, 0.74, gardenCover) * step(0.004, gardenAmount);",
          "vec3 gardenGreen = gardenTuft * mix(vec3(0.86, 0.94, 0.82), vec3(1.5, 1.16, 0.76), smoothstep(0.12, 0.42, gardenBroad.g));",
-         "gardenGreen = mix(vec3(dot(gardenGreen, vec3(0.3, 0.6, 0.1))) * vec3(0.8, 1.05, 0.92), gardenGreen, 0.72);",
+-        "gardenGreen = mix(vec3(dot(gardenGreen, vec3(0.3, 0.6, 0.1))) * vec3(0.8, 1.05, 0.92), gardenGreen, 0.72);",
++        "gardenGreen = mix(vec3(dot(gardenGreen, vec3(0.3, 0.6, 0.1))) * vec3(0.8, 1.05, 0.92), gardenGreen, 0.72) * (0.35 + 0.65 * gardenRootLight);",
          "float gardenLight = dot(vColor.rgb, vec3(0.34));",
 -        "vec3 gardenColour = mix(gardenBase * vColor.rgb, gardenGreen * mix(vec3(1.0), vColor.rgb / max(gardenLight, 0.01), 0.7) * min(1.3, 0.22 + 1.35 * gardenLight), gardenCover);",
 +        "vec3 gardenColour = mix(gardenBase * vColor.rgb, gardenGreen * mix(vec3(1.0), vColor.rgb / max(gardenLight, 0.01), 0.7) * min(2.1, 0.22 + 1.35 * gardenLight), gardenCover);",
          "// Wet where the milk laps at it, and all over in the rain.",
          "gardenColour *= 0.42 + 0.58 * smoothstep(-0.2, 0.7, gardenWorld.y);",
          "gardenColour *= 1.0 - 0.3 * gardenWetness;",
-@@ -374,7 +374,9 @@ export function makeGardenMaterial(THREE, { surfaces, quality, wetness, isBroken
+@@ -374,7 +381,9 @@ export function makeGardenMaterial(THREE, { surfaces, quality, wetness, isBroken
        .replace("#include <fog_fragment>", [
          "// The sky and the milk throw some light into every shadow.",
          "gl_FragColor.rgb += (gardenColour + 0.2) * vec3(0.09, 0.125, 0.13) * (1.0 - smoothstep(0.0, 0.12, gl_FragColor.g));",
@@ -1352,7 +1373,7 @@ index e7410fd..93dee3e 100644
          "#ifdef USE_FOG",
          "  float gardenDepth = fogDensity * vFogDepth * 0.78;",
          "  float gardenFog = min(1.0 - exp(-gardenDepth * gardenDepth), 0.86);",
-@@ -617,7 +619,7 @@ export function paintDrips(THREE, quality, random) {
+@@ -617,7 +626,7 @@ export function paintDrips(THREE, quality, random) {
              if (half === 0) {
                pen.fillStyle = "rgb(" + Math.round(212 * light) + ", " + Math.round(226 * light) + ", " + Math.round(255 * light) + ")";
              } else {
@@ -1361,7 +1382,7 @@ index e7410fd..93dee3e 100644
              }
              pen.fillRect(Math.round((start + left + line * 5) * unit), Math.round(down * unit), Math.max(1, Math.round((2.4 + random() * 1.8) * unit)), Math.max(1, Math.round(high * unit)));
            }
-@@ -763,14 +765,15 @@ function milkEverywhere(source) {
+@@ -763,14 +772,15 @@ function milkEverywhere(source) {
  }
  
  // Lets the lake's milk (`mesh`, the pond's water) reach round the whole floor.
@@ -1899,7 +1920,7 @@ index 0000000..53e579c
 +  ].join("\n"));
 +}
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around.js b/main-site/js/explore/ponds/sanctified-mind-around.js
-index e1a6923..c4bc438 100644
+index e1a6923..99d26b2 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around.js
 @@ -1,21 +1,25 @@
@@ -2013,7 +2034,7 @@ index e1a6923..c4bc438 100644
 +        "vec3 slabWider = texture2D(slabMoss, vec2(slabWorld.x * 0.23 + slabWorld.z * 0.11, slabWorld.z * 0.21 - slabWorld.x * 0.09)).rgb;",
 +        "slabTuft = mix(slabWider, slabTuft, 0.2 + 0.4 * slabNearby);",
 +      ].join("\n"))
-+      .replace("vec3(0.92, 1.0, 0.98) * (0.55 + 0.7 * slabSmear.b)", "vec3(1.02, 1.12, 0.78) * (0.5 + 0.7 * slabSmear.b) * (0.7 + 0.75 * slabDrift.b)")
++      .replace("vec3(0.92, 1.0, 0.98) * (0.55 + 0.7 * slabSmear.b)", "vec3(1.02, 1.12, 0.78) * (0.5 + 0.7 * slabSmear.b) * (0.55 + 0.7 * slabDrift.b)")
 +      .replace("float slabCover = vColor.b * 1.02", [
 +        "// The growth thins out along a ragged line of its own, not at the edge of a",
 +        "// slab: across the middle, and toward the rim of the floor.",
@@ -2024,10 +2045,10 @@ index e1a6923..c4bc438 100644
 +        "if (slabWorld.z > 2.0) {",
 +        "  slabReach = 14.5;",
 +        "}",
-+        "float slabRim = length(vec2(slabWorld.x / 29.5, (slabWorld.z - 2.0) / slabReach)) + (slabBroad.r - 0.5) * 0.5;",
++        "float slabRim = length(vec2(slabWorld.x / 29.5, (max(slabWorld.z, -2.0) - 2.0) / slabReach)) + (slabBroad.r - 0.5) * 0.5;",
 +        "slabGrown *= 1.0 - smoothstep(0.72, 1.08, slabRim);",
 +        "slabGrown = max(slabGrown, 0.8 * (1.0 - smoothstep(0.7, 1.3, length((slabWorld.xz - vec2(22.0, 11.0)) / vec2(6.0, 4.5)) + (slabSmear.g - 0.5) * 0.9)));",
-+        "float slabIsFloor = step(-6.0, slabWorld.z) * step(slabWorld.y, 0.7);",
++        "float slabIsFloor = step(-14.0, slabWorld.z) * step(slabWorld.y, 0.7);",
 +        "float slabMossy = mix(vColor.b, 0.04 + 0.86 * slabGrown, slabIsFloor);",
 +        "float slabCover = slabMossy * 1.02",
 +      ].join("\n"));

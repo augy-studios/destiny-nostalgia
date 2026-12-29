@@ -1,3 +1,24 @@
+diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
+index 59acc7e..76e5c80 100644
+--- a/main-site/js/explore/places.js
++++ b/main-site/js/explore/places.js
+@@ -894,12 +894,12 @@ export const EXPLORE_MAPS = [
+     reach: 220,
+     backdropReach: 340,
+     starts: startRows([
+-      [18.6, -20.2, 19.4, 0.84, 0.37], [16.4, -20.2, 19.8, 0.7, 0.37], [19.6, -20.2, 17, 0.95, 0.37], [14.4, -20.2, 20, 0.6, 0.37],
+-      [19.8, -20.2, 14.6, 1.05, 0.37], [17, -20.2, 17, 0.84, 0.37], [14.6, -20.2, 17.6, 0.7, 0.37], [17.4, -20.2, 14.6, 0.95, 0.37],
++      [-19.4, -20.2, 18.6, -0.73, 0.37], [-19.8, -20.2, 16.4, -0.87, 0.37], [-17, -20.2, 19.6, -0.62, 0.37], [-20, -20.2, 14.4, -0.97, 0.37],
++      [-14.6, -20.2, 19.8, -0.52, 0.37], [-17, -20.2, 17, -0.73, 0.37], [-17.6, -20.2, 14.6, -0.87, 0.37], [-14.6, -20.2, 17.4, -0.62, 0.37],
+     ]),
+     spots: [
+-      spot("room", "Under the dark cube", [20, -20.1, 20.4], 0.84, 0.37),
+-      spot("cube", "Up beside the dark cube", [11, 2, 13], 0.7, -0.16),
++      spot("room", "Under the dark cube", [-20.4, -20.1, 20], -0.73, 0.37),
++      spot("cube", "Up beside the dark cube", [-13, 2, 11], -0.87, -0.16),
+       spot("tunnel", "In the pink light", [0, -19.6, 25], Math.PI, 0.02),
+       spot("outside", "Outside, at the foot of the cube", [3, -22.9, 74], 0.05, 0.3),
+       spot("above", "High over the desert", [-128, 66, 232], -1.035, -0.72),
 diff --git a/main-site/js/explore/rooms/hexahedron-ground.js b/main-site/js/explore/rooms/hexahedron-ground.js
 index 40aff19..b111755 100644
 --- a/main-site/js/explore/rooms/hexahedron-ground.js
@@ -303,7 +324,7 @@ index 0000000..1b80380
 +  addRubble(shapes, random, STONE_SHARES[quality]);
 +}
 diff --git a/main-site/js/explore/rooms/hexahedron-room-plan.js b/main-site/js/explore/rooms/hexahedron-room-plan.js
-index efd8329..e3fc4dd 100644
+index efd8329..fb1d3f7 100644
 --- a/main-site/js/explore/rooms/hexahedron-room-plan.js
 +++ b/main-site/js/explore/rooms/hexahedron-room-plan.js
 @@ -1,13 +1,13 @@
@@ -328,7 +349,7 @@ index efd8329..e3fc4dd 100644
  
  // The axis a side lies across, which end of it, and the two axes along it.
  export const SIDES = {
-@@ -20,117 +20,161 @@ export const SIDES = {
+@@ -20,117 +20,167 @@ export const SIDES = {
  };
  
  // Holes in the sides. `deep` is how far they go in. `end` is what is at the
@@ -506,7 +527,7 @@ index efd8329..e3fc4dd 100644
 +  { side: "left", at: [0, 1.4], out: 1.75, glow: 0.02, isBig: true, isMirror: true },
 +  { side: "front", at: [0, 1.1], out: 0.6, glow: 0.008, isBig: true },
 +  { side: "door", at: [0, 0], out: 2.9, glow: 0.01, isBig: true },
-+  { side: "floor", at: [0, 0], out: 0.02, glow: 0.42, isBig: true },
++  { side: "floor", at: [0, 0], out: 0.02, glow: 0.24, isBig: true },
 +  { side: "front", at: [0, 15.5], out: 0.44, glow: 0.004, isBig: false },
 +  { side: "front", at: [0, -14.2], out: 0.27, glow: 0.004, isBig: false },
 +  { side: "front", at: [-17.3, 1.4], out: 0.09, glow: 0.002, isBig: false },
@@ -545,11 +566,17 @@ index efd8329..e3fc4dd 100644
 +  // Pink, from high up behind the visitor's right shoulder: on the front it
 +  // ends in one long slanting edge.
 +  { way: [0.6, 0.53, 0.6], nearest: 13, openings: [
-+    [[-31, 13, -22], [21, 13, -22], [21, 7, -22], [-17, -36.8, -22], [-31, -36.8, -22]],
++    [[-31, 13, -22], [21, 13, -22], [21, 7, -22], [-12, -31, -22], [-31, -31, -22]],
 +    [[-17.4, -22, 10.9], [-3.2, -22, 10.9], [-3.2, -22, 21.8], [-17.4, -22, 21.8]],
++    [[-8, -22, 6.4], [2.6, -22, 6.4], [2.6, -22, 11.8], [-8, -22, 11.8]],
 +  ] },
 +  // Nearly white, straight at the left wall.
-+  { way: [0.93, 0.36, 0.07], nearest: 9, openings: [[[-22, -24, -12.2], [-22, -24, 19], [-22, 17, 20.5], [-22, 17, -12.2]]] },
++  { way: [0.93, 0.36, 0.07], nearest: 9, openings: [
++    [[-22, -22.3, -12.2], [-22, -22.3, 9], [-22, 17, 9], [-22, 17, -12.2]],
++    [[-22, -25, 7.6], [-22, -25, 19], [-22, 17, 20.5], [-22, 17, 7.6]],
++    // Past it: the terrace, the bones and one side of the brackets.
++    [[-22, -14, -20.5], [-22, -14, -4.5], [-22, -27.5, -4.5], [-22, -31.5, -9.3], [-22, -31.5, -20.5]],
++  ] },
 +  // Along the wall with the door: pink low down, blue under the ceiling.
 +  { way: [-0.856, -0.358, -0.373], nearest: 11, openings: [
 +    [[-19, 21.9, 22], [13.5, 21.9, 22], [13.5, -2, 22], [4.5, -12, 22], [-4, -22, 22], [-19, -22, 22]],
@@ -580,120 +607,575 @@ index efd8329..e3fc4dd 100644
 +  { from: [-21, -21.7, 12.6], to: [-18.6, -21.6, 5], count: 10, size: 0.18 },
  ];
 diff --git a/main-site/js/explore/rooms/hexahedron-room-shade.js b/main-site/js/explore/rooms/hexahedron-room-shade.js
-index d2a59b9..3012643 100644
+index d2a59b9..a746a32 100644
 --- a/main-site/js/explore/rooms/hexahedron-room-shade.js
 +++ b/main-site/js/explore/rooms/hexahedron-room-shade.js
-@@ -120,8 +120,10 @@ const HAZE_CODE = `
+@@ -1,9 +1,10 @@
+ // Explore: the light, the haze and the surfaces of the room in the Hexahedron.
+-// Pink light falls in from the upper right and blue light from the other side,
+-// each through a few openings, so that it stands in the haze as hard beams.
+-// Deep red haze fills the room and turns blue under the ceiling.
++// Four lights fall in, each through openings of its own, so that they end in
++// long hard edges and stand in the haze as beams: pink on the front and the
++// floor, nearly white on the left, and blue under the ceiling. Everything they
++// don't reach is almost black.
+ import { HALF_ROOM } from "./hexahedron-ground.js";
+-import { DISC_RADIUS, LIGHTS } from "./hexahedron-room-plan.js";
++import { DISC_RADIUS, DRIPS, LIGHTS, SMALL_RADIUS } from "./hexahedron-room-plan.js";
+ import { LINE_VERTEX, shaderNumber, shaderVector } from "./hexahedron-shade.js";
+ 
+ // What a surface is made of.
+@@ -16,12 +17,16 @@ export const RINGS = 5;
+ export const CUBE = 6;
+ export const SAND = 7;
+ export const BONE = 8;
++export const MIRROR = 9;
++export const SMALL_RINGS = 10;
++export const CARVED = 11;
++export const RED = 12;
+ 
+ // How many places in the haze are looked at along each line of sight.
+ const HAZE_STEPS = { high: 24, medium: 15, low: 7 };
+ // How often the edge of a shadow is looked at, so that it's soft.
+ const SHADOW_LOOKS = { high: 8, medium: 5, low: 2 };
+-const SHADOW_SIZES = { high: 4096, medium: 2048, low: 1024 };
++const SHADOW_SIZES = { high: 3072, medium: 2048, low: 1024 };
+ const LIGHT_AWAY = 62;
+ const LIGHT_REACH = 40;
+ const LIGHT_END = 122;
+@@ -31,81 +36,152 @@ function lengthOne(way) {
+   return way.map((part) => { return part / length; });
+ }
+ const WAYS = LIGHTS.map(({ way }) => { return lengthOne(way); });
+-// Two directions across the way of each light: its openings are given along them.
++// Two directions across the way of each light: its openings are measured along them.
+ const SHEETS = WAYS.map((way) => {
+   const across = lengthOne([way[2], 0, -way[0]]);
+   const up = [way[1] * across[2] - way[2] * across[1], way[2] * across[0] - way[0] * across[2], way[0] * across[1] - way[1] * across[0]];
+   return { across, up };
+ });
+ 
+-// Where the light of one lamp falls through its openings. The colours part a
+-// little at every edge: red reaches furthest.
++function dot(one, other) {
++  return one[0] * other[0] + one[1] * other[1] + one[2] * other[2];
++}
++
++// The edges of one opening on the sheet across its light, as lines: a place is
++// inside when it lies on the inner side of all of them.
++function edgesOf(corners, { across, up }) {
++  const flat = corners.map((corner) => { return [dot(corner, across), dot(corner, up)]; });
++  const middle = [0, 1].map((axis) => { return flat.reduce((sum, spot) => { return sum + spot[axis]; }, 0) / flat.length; });
++  return flat.map((spot, index) => {
++    const next = flat[(index + 1) % flat.length];
++    const long = Math.hypot(next[0] - spot[0], next[1] - spot[1]);
++    let outward = [(next[1] - spot[1]) / long, (spot[0] - next[0]) / long];
++    if ((middle[0] - spot[0]) * outward[0] + (middle[1] - spot[1]) * outward[1] > 0) {
++      outward = [-outward[0], -outward[1]];
++    }
++    return { outward, reach: spot[0] * outward[0] + spot[1] * outward[1] };
++  });
++}
++
++// How far a place lies outside the openings of a light, below 0 for inside.
+ function openingCode(index) {
+-  const { across, up } = SHEETS[index];
+-  const checks = LIGHTS[index].openings.map(([left, right, low, high]) => {
+-    return `gap = max(abs(spot.x - ${shaderNumber((left + right) / 2)}) - ${shaderNumber((right - left) / 2)}, abs(spot.y - ${shaderNumber((low + high) / 2)}) - ${shaderNumber((high - low) / 2)});
+-    least = min(least, gap);`;
++  const checks = LIGHTS[index].openings.map((corners) => {
++    const sums = edgesOf(corners, SHEETS[index]).map(({ outward, reach }) => {
++      return `dot(spot, vec2(${shaderNumber(outward[0])}, ${shaderNumber(outward[1])})) - ${shaderNumber(reach)}`;
++    });
++    const gap = sums.slice(1).reduce((whole, sum) => { return `max(${whole}, ${sum})`; }, sums[0]);
++    return `least = min(least, ${gap});`;
+   }).join("\n    ");
+   return `
+   float gapTo${index}(vec3 place) {
+-    vec2 spot = vec2(dot(place, ${shaderVector(across)}), dot(place, ${shaderVector(up)}));
++    vec2 spot = vec2(dot(place, ${shaderVector(SHEETS[index].across)}), dot(place, ${shaderVector(SHEETS[index].up)}));
+     float least = 100.0;
+-    float gap;
+     ${checks}
+     return least;
+   }`;
+ }
+ 
++// The share of a light that gets to a surface, with soft shadow edges. The
++// colours part a little at every edge: red reaches furthest. `rag` frays the edge.
++function shareCode(index) {
++  return `
++  vec3 shareOf${index}(vec3 place, float rag) {
++    float gap = gapTo${index}(place) + rag;
++    if (gap > 0.8) {
++      return vec3(0.0);
++    }
++    vec3 share = smoothstep(vec3(0.20, 0.10, 0.13), vec3(-0.20, -0.32, -0.27), vec3(gap));
++    vec3 spot = (uFromLight[${index}] * vec4(place, 1.0)).xyz;
++    float lit = 0.0;
++    float turn = grainOfFrame() * 6.28318;
++    for (int index = 0; index < SHADOW_LOOKS; index++) {
++      float angle = turn + float(index) * 2.39996;
++      float reach = sqrt((float(index) + 0.5) / float(SHADOW_LOOKS)) * 0.0014;
++      lit += texture(uShadow${index}, vec3(spot.xy + vec2(cos(angle), sin(angle)) * reach, spot.z - 0.0013));
++    }
++    return share * lit / float(SHADOW_LOOKS);
++  }`;
++}
++
+ const LIGHT_CODE = `
+-  uniform mat4 uFromLight[2];
+-  uniform sampler2DShadow uPinkShadow;
+-  uniform sampler2DShadow uBlueShadow;
+-  const vec3 PINK_WAY = ${shaderVector(WAYS[0])};
+-  const vec3 BLUE_WAY = ${shaderVector(WAYS[1])};
+-  const vec3 PINK_LIGHT = vec3(3.3, 1.25, 1.40);
+-  const vec3 BLUE_LIGHT = vec3(0.36, 1.30, 2.70);
+-  // The bright box in the front wall, and the target in the ceiling.
+-  const vec3 LAMP = vec3(14.0, 8.0, -20.5);
+-  const vec3 MOON = vec3(0.0, 20.2, 0.0);
+-  ${openingCode(0)}
+-  ${openingCode(1)}
++  uniform mat4 uFromLight[${LIGHTS.length}];
++  ${LIGHTS.map((unused, index) => { return `uniform sampler2DShadow uShadow${index};\n  const vec3 WAY${index} = ${shaderVector(WAYS[index])};`; }).join("\n  ")}
++  // Inside the two slots in the right wall, and the target in the ceiling.
++  const vec3 LAMP = vec3(20.6, 8.0, 10.6);
++  const vec3 SECOND_LAMP = vec3(20.6, 8.0, -10.6);
++  const vec3 MOON = vec3(0.0, 20.0, 0.0);
++  ${LIGHTS.map((unused, index) => { return openingCode(index); }).join("")}
++
++  const vec3 WAY_LIST[${LIGHTS.length}] = vec3[](${WAYS.map(shaderVector).join(", ")});
++  const float NEAREST_LIST[${LIGHTS.length}] = float[](${LIGHTS.map(({ nearest }) => { return shaderNumber(nearest); }).join(", ")});
+ 
+-  // How blue the haze is here: only high up.
++  // How blue it is here: high up, and all over the ceiling.
+   float coldAt(vec3 place) {
+-    return smoothstep(2.0, 19.0, place.y + place.z * 0.10 - max(place.x - 4.0, 0.0) * 0.55);
++    return smoothstep(4.0, 17.0, place.y);
++  }
++  // The colour of each light. The one along the wall with the door turns from
++  // pink to blue on its way up.
++  // How much of a light a surface may get at all: nothing that stands where the
++  // light comes from, and along the wall with the door mostly what faces the room.
++  float mayReach(int index, vec3 place, vec3 facing) {
++    float share = 1.0;
++    if (index == 2) {
++      share = 0.10 + 0.90 * smoothstep(0.2, 0.8, -facing.z);
++    }
++    return share * step(dot(place, WAY_LIST[index]), NEAREST_LIST[index]);
++  }
++  vec3 lightColour(int index, vec3 place) {
++    if (index == 0) {
++      return mix(mix(vec3(0.92, 0.48, 0.74), vec3(3.0, 1.9, 2.8), smoothstep(-21.0, -21.8, place.y)), vec3(0.42, 0.50, 0.95), coldAt(place));
++    }
++    if (index == 1) {
++      return mix(vec3(3.5, 2.05, 2.95), vec3(1.5, 1.25, 1.65), smoothstep(-4.0, 6.0, place.y));
++    }
++    if (index == 2) {
++      return mix(vec3(1.05, 0.44, 0.72), vec3(0.75, 1.5, 2.7), smoothstep(5.0, 17.0, place.y));
++    }
++    return vec3(5.6, 7.4, 9.4);
+   }
++
++  // The haze where no beam goes: mauve, blue under the ceiling, and nearly
++  // black along the foot of the right wall.
+   vec3 hazeTint(vec3 place) {
+-    // It is brightest at the left and dark at the foot of the right wall.
+-    float bright = smoothstep(17.0, -16.0, place.x - place.y * 0.35 + place.z * 0.12);
+-    vec3 warm = mix(vec3(0.030, 0.008, 0.026), vec3(0.158, 0.030, 0.060), bright);
+-    // By the right wall it is cold and dark.
+-    warm = mix(warm, vec3(0.012, 0.038, 0.082), smoothstep(7.0, 20.0, place.x) * smoothstep(-20.0, -4.0, place.y) * 0.85);
+-    vec3 colour = mix(warm, vec3(0.058, 0.078, 0.285), coldAt(place));
++    float near = smoothstep(25.0, 1.0, place.x - place.y * 0.5);
++    near *= 0.45 + 0.55 * smoothstep(20.0, -8.0, place.z);
++    vec3 warm = mix(vec3(0.0018, 0.0026, 0.0130), vec3(0.036, 0.0118, 0.0265), near);
++    vec3 blue = mix(vec3(0.026, 0.085, 0.190), vec3(0.003, 0.016, 0.070), smoothstep(0.0, 17.0, place.x));
++    vec3 colour = mix(warm, blue, coldAt(place));
+     vec3 fromLamp = place - LAMP;
+-    colour += vec3(2.30, 0.46, 0.80) * exp(-length(fromLamp) / 5.2);
+-    // The light of the box fans out, down and into the room.
+-    const vec3 FAN = vec3(0.13, -0.86, 0.49);
++    colour += vec3(1.35, 0.23, 0.46) * exp(-length(fromLamp) / 4.0);
++    colour += vec3(0.38, 0.055, 0.12) * exp(-length(place - SECOND_LAMP) / 2.4);
++    // The light of the first slot fans out, down into the room.
++    const vec3 FAN = vec3(-0.47, -0.83, 0.30);
+     float along = dot(fromLamp, FAN);
+     float wide = 2.4 + along * 0.27;
+     float aside = length(fromLamp - FAN * along);
+-    colour += vec3(0.62, 0.125, 0.215) * smoothstep(0.0, 3.0, along) * exp(-along / 34.0) * smoothstep(wide, wide * 0.45, aside);
++    colour += vec3(0.22, 0.045, 0.105) * smoothstep(0.0, 3.0, along) * exp(-along / 26.0) * smoothstep(wide, wide * 0.45, aside);
+     return colour;
+   }
+-  float pinkAt(vec3 place) {
+-    return smoothstep(0.35, -0.35, gapTo0(place)) * texture(uPinkShadow, (uFromLight[0] * vec4(place, 1.0)).xyz - vec3(0.0, 0.0, 0.0012));
++  // How much of a light stands in the haze here.
++  float beamOf(float gap) {
++    return smoothstep(0.45, -0.45, gap);
++  }
++  float shadowOf0(vec3 place) {
++    return texture(uShadow0, (uFromLight[0] * vec4(place, 1.0)).xyz - vec3(0.0, 0.0, 0.0012));
+   }
+-  float blueAt(vec3 place) {
+-    return smoothstep(0.35, -0.35, gapTo1(place)) * texture(uBlueShadow, (uFromLight[1] * vec4(place, 1.0)).xyz - vec3(0.0, 0.0, 0.0012));
++  float shadowOf3(vec3 place) {
++    return texture(uShadow3, (uFromLight[3] * vec4(place, 1.0)).xyz - vec3(0.0, 0.0, 0.0012));
+   }
+   float grainOfFrame() {
+     return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+   }
++  ${LIGHTS.map((unused, index) => { return shareCode(index); }).join("")}
+ `;
+ 
+ const HAZE_CODE = `
+-  // It is thin close by and thickens with distance: near things stay dark and sharp.
++  // It is thin close by and thickens with distance: near things stay black and sharp.
+   float hazeShare(float far) {
+-    float depth = far * 0.0238;
++    float depth = far * 0.0215;
+     return exp(-depth * depth);
+   }
+   vec3 throughHaze(vec3 colour, vec3 place) {
+@@ -114,14 +190,23 @@ const HAZE_CODE = `
+     way /= far;
+     float each = far / float(HAZE_STEPS);
+     float start = grainOfFrame();
+-    // The blue light shines on through the haze: whoever looks into it, at the right wall, sees a cold room.
+-    float isFacingCold = smoothstep(0.12, 0.72, way.x);
+     vec3 sum = vec3(0.0);
      for (int index = 0; index < HAZE_STEPS; index++) {
        float along = (float(index) + start) * each;
        vec3 spot = cameraPosition + way * along;
 -      vec3 light = mix(hazeTint(spot), vec3(0.018, 0.092, 0.178), isFacingCold * smoothstep(-10.0, 9.0, spot.x) * 0.88);      light += vec3(0.260, 0.066, 0.098) * pinkAt(spot) * (1.0 - 0.6 * isFacingCold);      light += vec3(0.030, 0.105, 0.260) * blueAt(spot) * (0.3 + 0.7 * max(coldAt(spot), smoothstep(6.0, 18.0, spot.x)));
 -      sum += light * hazeShare(along) * (along * 0.00125 + 0.0030) * each;
-+      vec3 light = mix(hazeTint(spot), vec3(0.018, 0.092, 0.178), isFacingCold * smoothstep(-10.0, 9.0, spot.x) * 0.88);
-+      light += vec3(0.260, 0.066, 0.098) * pinkAt(spot) * (1.0 - 0.6 * isFacingCold);
-+      light += vec3(0.030, 0.105, 0.260) * blueAt(spot) * (0.3 + 0.7 * max(coldAt(spot), smoothstep(6.0, 18.0, spot.x)));
-+      sum += light * hazeShare(along) * (along * 0.00125 + 0.0014) * each;
++      vec3 light = hazeTint(spot);
++      float cold = coldAt(spot);
++      float beam = beamOf(gapTo0(spot));
++      if (beam > 0.0) {
++        light += mix(vec3(0.088, 0.0245, 0.057), vec3(0.020, 0.040, 0.100), cold) * beam * shadowOf0(spot);
++      }
++      light += mix(vec3(0.045, 0.017, 0.033), vec3(0.026, 0.038, 0.078), cold) * beamOf(gapTo1(spot)) * smoothstep(6.0, -18.0, spot.x);
++      light += mix(vec3(0.060, 0.017, 0.040), vec3(0.012, 0.075, 0.165), cold) * beamOf(gapTo2(spot)) * smoothstep(-4.0, 16.0, spot.z);
++      beam = beamOf(gapTo3(spot));
++      if (beam > 0.0) {
++        light += vec3(0.060, 0.170, 0.340) * beam * shadowOf3(spot) * smoothstep(-6.0, 14.0, spot.y);
++      }
++      sum += light * hazeShare(along) * (along * 0.00145 + 0.0012) * each;
      }
      return colour * hazeShare(far) + sum;
    }
-@@ -176,6 +178,31 @@ const WALL_FRAGMENT = `
-     return max(lines, lineAt(seam - 3.7, 0.025) * 0.7);
+@@ -140,6 +225,17 @@ const WALL_VERTEX = `
+   }
+ `;
+ 
++// The thin pink lines that run down the walls, as sums for the shader. A side is
++// told apart by its number, as in the shader below.
++const SIDE_NUMBERS = { left: 5, right: 2, front: 6, door: 3 };
++const DRIP_CODE = DRIPS.map(({ side, at, high, low, wide }) => {
++  return `if (abs(side - ${SIDE_NUMBERS[side]}.0) < 0.5) {
++      float gap = abs(spot.x - ${shaderNumber(at)} - 0.10 * sin(spot.y * 0.7 + ${shaderNumber(at)}));
++      float fade = smoothstep(${shaderNumber(low)}, ${shaderNumber(low + 5)}, spot.y) * smoothstep(${shaderNumber(high)}, ${shaderNumber(high - 0.8)}, spot.y);
++      most = max(most, smoothstep(${shaderNumber(wide)}, ${shaderNumber(wide * 0.25)}, gap) * fade);
++    }`;
++}).join("\n    ");
++
+ const WALL_FRAGMENT = `
+   uniform sampler2D uPlaster;
+   uniform sampler2D uCarving;
+@@ -171,61 +267,86 @@ const WALL_FRAGMENT = `
+     for (int count = 0; count < 4; count++) {
+       lines = max(lines, lineAt(away - wide * (1.0 - float(count) * 0.12 * step(0.45, seed.y)), 0.02));
+     }
+-    lines *= step(0.35, fract(seed.x * 7.0 + seed.y));
+-    float seam = abs(fract(spot.x / 7.4 + 0.21) - 0.5) * 7.4;
+-    return max(lines, lineAt(seam - 3.7, 0.025) * 0.7);
++    lines *= step(0.62, fract(seed.x * 7.0 + seed.y)) * 0.5;
++    float seam = lineAt((abs(fract(spot.x / 8.6 + 0.5) - 0.5) - 0.5) * 8.6, 0.03);
++    float level = lineAt((abs(fract(spot.y / 14.6 + 0.33) - 0.5) - 0.5) * 14.6, 0.025);
++    return max(lines, max(seam, level * 0.6));
    }
  
-+  // The stones under the plaster, laid like bricks. x is 1 in the joints
-+  // between them, y is a shade of its own for every stone.
-+  vec2 stonesAt(vec2 spot, vec2 size) {
-+    vec2 place = spot / size;
-+    float row = floor(place.y);
-+    place.x += 0.5 * mod(row, 2.0) + 0.17 * sin(row * 2.7);
-+    vec2 cell = vec2(floor(place.x), row);
-+    vec2 gap = (0.5 - abs(fract(place) - 0.5)) * size;
-+    float joint = max(lineAt(gap.x, 0.028), lineAt(gap.y, 0.028));
-+    return vec2(joint, fract(sin(dot(cell, vec2(41.3, 17.9))) * 917.3));
+-  // Oil on water: cream light with bands of pink, cyan and gold where it lies thicker.
+-  vec3 oilyLight(vec2 spot) {
+-    float slow = textureLod(uPlaster, spot * 0.021 + vec2(uSeconds * 0.0008, 0.3), 5.0).r;
+-    float other = textureLod(uPlaster, spot * vec2(0.035, 0.014) + 0.4, 4.0).r;
+-    float thick = slow * 5.0 + other * 3.0 + spot.y * 0.05;
+-    vec3 bands = mix(vec3(0.95, 0.30, 0.78), vec3(0.22, 0.72, 1.05), 0.5 + 0.5 * cos(6.28318 * thick));
+-    bands = mix(bands, vec3(0.42, 0.34, 0.95), smoothstep(0.3, 1.0, sin(6.28318 * thick + 1.2)));
+-    float patches = smoothstep(0.42, 0.66, 0.5 + 0.5 * sin(other * 21.0 + slow * 13.0 + spot.x * 0.12));
+-    return mix(vec3(1.10, 0.97, 0.86) * (0.35 + 0.95 * slow), bands * 1.05, patches * 0.78);
++  // The pink lines that run down the walls.
++  float dripAt(vec2 spot, float side) {
++    float most = 0.0;
++    ${DRIP_CODE}
++    return most;
+   }
+ 
+-  // How much of the sky of haze a place sees: less in every corner of the room.
++  // Where the plaster has come off in flakes, from 0 to 1: beside the target of
++  // the wall with the door, round the low one of the front, and here and there.
++  float brokenAt(vec2 spot, vec2 seat, float side) {
++    float wanted = 0.0;
++    if (abs(side - ${SIDE_NUMBERS.door}.0) < 0.5) {
++      wanted = smoothstep(3.4, 0.4, abs(abs(spot.x) - 5.6)) * smoothstep(5.2, 2.4, abs(spot.y)) * 0.27;
++    }
++    if (abs(side - ${SIDE_NUMBERS.front}.0) < 0.5) {
++      wanted = smoothstep(1.3, 0.1, abs(length(spot - vec2(0.0, -14.2)) - 2.15)) * 0.27;
++    }
++    float grain = textureLod(uPlaster, seat * 0.049 + 0.37, 1.0).r * 0.72 + texture2D(uPlaster, seat * 0.21 + 0.6).r * 0.28;
++    return smoothstep(0.83, 0.86, grain + wanted);
 +  }
 +
-+  // How the water leans here: two sets of small waves that cross.
++  // How the water leans here: three sets of small waves, long from side to side.
 +  vec2 rippleAt(vec2 spot) {
-+    vec2 one = spot * 0.115 + vec2(uSeconds * 0.0075, uSeconds * 0.004);
-+    vec2 two = spot * 0.19 - vec2(uSeconds * 0.005, uSeconds * 0.009);
-+    float here = textureLod(uPlaster, one, 2.0).g + textureLod(uPlaster, two, 2.0).g;
-+    float beside = textureLod(uPlaster, one + vec2(0.006, 0.0), 2.0).g + textureLod(uPlaster, two + vec2(0.006, 0.0), 2.0).g;
-+    float ahead = textureLod(uPlaster, one + vec2(0.0, 0.006), 2.0).g + textureLod(uPlaster, two + vec2(0.0, 0.006), 2.0).g;
-+    // Rings run out from the round stone in the middle.
-+    float far = max(length(spot), 0.001);
-+    float ring = cos(far * 5.2 - uSeconds * 1.6) * 0.035 * smoothstep(9.0, 4.6, far);
-+    return vec2(beside - here, ahead - here) * 1.7 + spot / far * ring;
++    vec2 one = spot * vec2(0.055, 0.150) + vec2(uSeconds * 0.0050, uSeconds * 0.0045);
++    vec2 two = spot * vec2(0.120, 0.310) - vec2(uSeconds * 0.0060, uSeconds * 0.0090);
++    vec2 three = spot * vec2(0.26, 0.62) + vec2(-uSeconds * 0.012, uSeconds * 0.010);
++    const vec2 BESIDE = vec2(0.006, 0.0);
++    float here = texture2D(uPlaster, one).g + texture2D(uPlaster, two).g * 0.8 + texture2D(uPlaster, three).g * 0.5;
++    float beside = texture2D(uPlaster, one + BESIDE).g + texture2D(uPlaster, two + BESIDE).g * 0.8 + texture2D(uPlaster, three + BESIDE).g * 0.5;
++    float ahead = texture2D(uPlaster, one + BESIDE.yx).g + texture2D(uPlaster, two + BESIDE.yx).g * 0.8 + texture2D(uPlaster, three + BESIDE.yx).g * 0.5;
++    return vec2(beside - here, ahead - here) * vec2(0.55, 1.15);
 +  }
 +
-   // Oil on water: cream light with bands of pink, cyan and gold where it lies thicker.
-   vec3 oilyLight(vec2 spot) {
-     float slow = textureLod(uPlaster, spot * 0.021 + vec2(uSeconds * 0.0008, 0.3), 5.0).r;
-@@ -254,6 +281,26 @@ const WALL_FRAGMENT = `
-       float stain = smoothstep(0.70, 0.84, textureLod(uPlaster, seat * 0.026 + 0.61, 3.0).r);
-       colour = mix(colour, vec3(0.60, 0.26, 0.42) * wear * dot(vTint.rgb, vec3(0.5)), stain * 0.45);
++  // One long stain on the bright panel: it runs slantwise between two places.
++  // x is how much of it is here, y how close its edge is.
++  vec2 stainAt(vec2 spot, vec2 from, vec2 to, float halfWide, float shift) {
++    vec2 way = to - from;
++    float along = clamp(dot(spot - from, way) / dot(way, way), 0.0, 1.0);
++    float wobble = (textureLod(uPlaster, spot * 0.045 + shift, 3.0).r - 0.62) * 3.4 + (textureLod(uPlaster, spot * 0.16 + shift, 1.0).r - 0.62) * 0.8;
++    float gap = length(spot - from - way * along) - halfWide * (0.45 + 0.9 * along) + wobble;
++    // Coloured along one side only: sharp outside, fading away inwards.
++    float hand = smoothstep(0.4, -0.8, (way.x * (spot.y - from.y) - way.y * (spot.x - from.x)) / length(way));
++    return vec2(smoothstep(0.35, -0.25, gap), smoothstep(0.12, -0.12, gap) * exp(min(gap, 0.0) * 1.5) * hand);
++  }
++  // The bright panel: cream, with three long stains as of oil, coloured only at their edges.
++  vec3 panelColour(vec2 spot, float grain) {
++    vec3 colour = mix(vec3(0.78, 0.60, 0.45), vec3(1.55, 1.50, 1.55), smoothstep(9.0, -10.0, spot.x - (spot.y - 5.0) * 0.35)) * (0.78 + grain * 0.32);
++    float slow = uSeconds * 0.0006;
++    vec2 first = stainAt(spot, vec2(-2.4, 11.6), vec2(-7.0, 1.6), 2.3, 0.1 + slow);
++    vec2 second = stainAt(spot, vec2(1.4, 9.6), vec2(-4.0, -2.0), 1.4, 0.55 - slow);
++    vec2 third = stainAt(spot, vec2(6.4, 9.4), vec2(2.6, 2.4), 1.5, 0.8 + slow);
++    colour = mix(colour, vec3(0.86, 0.70, 0.60), first.x * 0.45 + second.x * 0.3);
++    colour = mix(colour, vec3(0.80, 0.62, 0.70), third.x * 0.6);
++    colour = mix(colour, vec3(0.62, 0.55, 1.10), first.y * second.x * 0.8);
++    colour = mix(colour, vec3(0.12, 1.05, 1.15), max(first.y, second.y * 0.6) * 0.85);
++    return mix(colour, vec3(1.0, 0.10, 0.95), third.y * 0.9);
++  }
++
++  // How much of the haze a place sees: less in every corner of the room.
+   float openness(vec3 place, vec3 normal) {
+     vec3 gap = max(vec3(${HALF_ROOM.toFixed(1)}) - abs(place), 0.0);
+     vec3 dark = (1.0 - smoothstep(vec3(0.0), vec3(4.2), gap)) * (1.0 - abs(normal)) * 0.62;
+     return (1.0 - dark.x) * (1.0 - dark.y) * (1.0 - dark.z);
+   }
+ 
+-  // The share of a light that gets here, with soft shadow edges. Red reaches a
+-  // little further past the edge of an opening than blue does.
+-  vec3 pinkShare(vec3 place) {
+-    float gap = gapTo0(place);
+-    if (gap > 0.7) {
+-      return vec3(0.0);
+-    }
+-    vec3 share = smoothstep(vec3(0.20, 0.10, 0.13), vec3(-0.20, -0.32, -0.27), vec3(gap));
+-    vec3 spot = (uFromLight[0] * vec4(place, 1.0)).xyz;
+-    float lit = 0.0;
+-    float turn = grainOfFrame() * 6.28318;
+-    for (int index = 0; index < SHADOW_LOOKS; index++) {
+-      float angle = turn + float(index) * 2.39996;
+-      float reach = sqrt((float(index) + 0.5) / float(SHADOW_LOOKS)) * 0.0016;
+-      lit += texture(uPinkShadow, vec3(spot.xy + vec2(cos(angle), sin(angle)) * reach, spot.z - 0.0011));
+-    }
+-    return share * lit / float(SHADOW_LOOKS);
+-  }
+-  float blueShare(vec3 place) {
+-    float gap = gapTo1(place);
+-    if (gap > 0.4) {
+-      return 0.0;
+-    }
+-    vec3 spot = (uFromLight[1] * vec4(place, 1.0)).xyz;
+-    float lit = 0.0;
+-    float turn = grainOfFrame() * 6.28318;
+-    for (int index = 0; index < SHADOW_LOOKS; index++) {
+-      float angle = turn + float(index) * 2.39996;
+-      float reach = sqrt((float(index) + 0.5) / float(SHADOW_LOOKS)) * 0.0016;
+-      lit += texture(uBlueShadow, vec3(spot.xy + vec2(cos(angle), sin(angle)) * reach, spot.z - 0.0011));
+-    }
+-    return smoothstep(0.25, -0.35, gap) * lit / float(SHADOW_LOOKS);
++  // The rings of a target. The radius is 1 at its rim. x is 1 on a ring, y how
++  // the ring's side leans, for the light on it.
++  vec2 ringsAt(float radius, float count) {
++    float place = radius * count;
++    float wave = abs(fract(place) - 0.5) * 2.0;
++    float soft = max(fwidth(place) * 1.2, 0.001);
++    float ring = smoothstep(0.55 - soft, 0.55 + soft, wave) * smoothstep(1.01, 0.97, radius);
++    float blur = smoothstep(0.45, 1.1, soft);
++    return vec2(mix(ring, 0.42, blur), sin(fract(place) * 6.28318) * (1.0 - blur));
+   }
+ 
+   void main() {
+@@ -244,62 +365,114 @@ const WALL_FRAGMENT = `
+     vec3 broad = texture2D(uPlaster, seat * 0.077).rgb;
+     vec3 fine = texture2D(uPlaster, seat * 0.33 + 0.17).rgb;
+     float wear = broad.r * 0.75 + fine.r * 0.4;
+-    vec3 colour = vTint.rgb * (0.42 + wear * 0.62);
++    vec3 colour = vTint.rgb * (0.56 + wear * 0.42);
+     vec3 glowing = vec3(0.0);
+     float shine = 0.0;
+-    float rough = 1.0;
++    float rough = 0.7;
++    float isOnCeiling = smoothstep(18.0, 20.0, vPlace.y) * step(0.5, -normal.y);
+ 
+     if (isKind(${PLASTER}.0)) {
+-      // Oily stains, as if colour had soaked in, flakes, and thin drawn lines.
+-      float stain = smoothstep(0.70, 0.84, textureLod(uPlaster, seat * 0.026 + 0.61, 3.0).r);
+-      colour = mix(colour, vec3(0.60, 0.26, 0.42) * wear * dot(vTint.rgb, vec3(0.5)), stain * 0.45);
++      // Oily stains, as if colour had soaked in. Under the ceiling they have bright pink edges.
++      float soaked = textureLod(uPlaster, seat * 0.026 + 0.61, 3.0).r + (fine.r - 0.5) * 0.03;
++      float stain = smoothstep(0.70, 0.78, soaked);
++      float edge = smoothstep(0.045, 0.0, abs(soaked - 0.715));
++      colour = mix(colour, vec3(0.62, 0.30, 0.46) * wear * dot(vTint.rgb, vec3(0.5)), stain * 0.4);
++      colour = mix(colour, vec3(0.95, 0.05, 0.55), edge * isOnCeiling * smoothstep(0.55, 0.75, broad.g) * 0.7);
        colour *= 1.0 - broad.b * 0.22;
-+      // Big stones show faintly through the plaster, and small ones where it came off.
-+      vec2 big = stonesAt(seat, vec2(3.7, 1.85));
-+      float bare = smoothstep(0.64, 0.73, textureLod(uPlaster, seat * 0.041 + 0.37, 2.0).r + broad.b * 0.16 + (fine.r - 0.5) * 0.18);
-+      vec2 small = stonesAt(seat, vec2(0.92, 0.37));
-+      colour *= (0.90 + big.y * 0.18) * (1.0 - big.x * 0.34 * (0.4 + 0.6 * fine.r));
-+      vec3 under = vTint.rgb * vec3(0.50, 0.40, 0.38) * (0.55 + small.y * 0.5) * (0.5 + fine.r * 0.7) * (1.0 - small.x * 0.6);
-+      colour = mix(colour, under, bare * 0.85);
+-      if (vTint.g > 0.4) {
+-        colour *= 1.0 - drawnOnWall(spot, side) * 0.42;
 +      // Water has run down the walls, and dust lies on what looks up.
 +      if (steep.y < 0.5) {
 +        float run = textureLod(uPlaster, vec2(seat.x * 0.21, seat.y * 0.012), 1.0).r;
-+        colour *= 1.0 - smoothstep(0.54, 0.74, run) * 0.42;
++        colour *= 1.0 - smoothstep(0.54, 0.80, run) * 0.13;
++        float isOnWall = step(20.9, max(abs(vPlace.x), abs(vPlace.z)));
++        colour = mix(colour, vec3(0.85, 0.03, 0.30) * (0.5 + 0.5 * fine.r), dripAt(spot, side) * isOnWall * 0.6);
++        float broken = brokenAt(spot, seat, side) * isOnWall;
++        colour *= 1.0 - broken * 0.45;
++        rough += broken * 2.0;
 +      } else if (normal.y > 0.5) {
-+        colour = mix(colour, vec3(0.62, 0.54, 0.56) * (0.6 + fine.r * 0.4) * dot(vTint.rgb, vec3(0.45)), 0.35);
++        colour = mix(colour, vec3(0.66, 0.58, 0.60) * (0.6 + fine.r * 0.4) * dot(vTint.rgb, vec3(0.48)), 0.35);
 +      }
-+      // Moss creeps out of the wet: along the floor and round the basin.
-+      vec2 toBasin = max(abs(vPlace.xz - vec2(0.0, -0.8)) - vec2(9.1, 8.3), 0.0);
-+      float wet = max(smoothstep(1.7, 0.1, length(toBasin)) * 0.9, smoothstep(2.6, 0.3, 22.0 - max(abs(vPlace.x), abs(vPlace.z))));
-+      wet *= smoothstep(-18.6, -21.6, vPlace.y);
-+      float moss = smoothstep(0.62, 0.92, wet * 0.62 + broad.r * 0.35 + fine.r * 0.28);
-+      colour = mix(colour, vec3(0.085, 0.150, 0.085) * (0.4 + fine.r * 1.3), moss * 0.85);
-       if (vTint.g > 0.4) {
-         colour *= 1.0 - drawnOnWall(spot, side) * 0.42;
++      if (vTint.g > 0.2) {
++        colour *= 1.0 - drawnOnWall(spot, side) * 0.38;
        }
-@@ -261,6 +308,9 @@ const WALL_FRAGMENT = `
-       vec2 carved = seat / 2.3;
-       float cut = textureGrad(uCarving, fract(carved), dFdx(carved), dFdy(carved)).r;
-       colour = mix(colour, vTint.rgb * 0.16, cut * 0.85);
-+      // Green has settled in the cuts and wherever the metal is worn.
-+      float old = smoothstep(0.50, 0.72, broad.r * 0.6 + fine.r * 0.4 + cut * 0.12);
-+      colour = mix(colour, vec3(0.16, 0.36, 0.31) * (0.4 + fine.r * 0.7) * min(1.0, dot(vTint.rgb, vec3(1.1))), old * 0.6);
-       glowing = vTint.rgb * vec3(0.05, 0.022, 0.018) * (1.0 - cut) * wear;
-       shine = 0.25;
-     } else if (isKind(${SAND}.0)) {
-@@ -273,6 +323,15 @@ const WALL_FRAGMENT = `
-     } else if (isKind(${CUBE}.0)) {
-       vec2 plate = abs(fract(spot / 9.2 * 3.0 + 0.5) - 0.5);
-       colour = vTint.rgb * (0.30 + wear * 0.8) * (1.0 - smoothstep(0.488, 0.5, max(plate.x, plate.y)) * 0.35);
-+      // Fine grooves, turned a quarter from plate to plate like a woven mat.
-+      vec2 mat = floor(spot / 9.2 * 3.0 + 0.5);
-+      float groove = spot.x;
-+      if (mod(mat.x + mat.y, 2.0) > 0.5) {
-+        groove = spot.y;
+-    } else if (isKind(${COPPER}.0)) {
+-      vec2 carved = seat / 2.3;
++    } else if (isKind(${COPPER}.0) || isKind(${RED}.0)) {
++      // Carved rings and lines: dark in the cut, bright along one edge of it.
++      float size = 2.7;
++      if (isKind(${RED}.0)) {
++        size = 4.6;
 +      }
-+      float grain = max(fwidth(groove * 6.5), 0.001);
-+      colour *= 1.0 - smoothstep(0.30, 0.42, abs(fract(groove * 6.5) - 0.5)) * 0.45 * smoothstep(0.5, 0.15, grain);
-+      colour *= 0.6 + 0.7 * smoothstep(0.35, 0.65, broad.r);
-       shine = 0.06;
-       rough = 0.5;
++      vec2 carved = seat / size;
++      vec2 acrossX = dFdx(carved);
++      vec2 acrossY = dFdy(carved);
++      float cut = textureGrad(uCarving, fract(carved), acrossX, acrossY).r;
++      float lit = textureGrad(uCarving, fract(carved + vec2(0.006, 0.009)), acrossX, acrossY).r;
++      colour = mix(colour, vTint.rgb * 0.12, cut * 0.8) * (1.0 + max(lit - cut, 0.0) * 0.9);
++      colour *= 1.0 - smoothstep(0.62, 0.80, broad.r * 0.6 + fine.r * 0.4) * 0.35;
++      shine = 0.22;
++    } else if (isKind(${CARVED}.0)) {
++      // Dark stone with very large rings cut into it.
++      vec2 carved = (spot + vec2(4.6, 1.4)) / 13.2;
+       float cut = textureGrad(uCarving, fract(carved), dFdx(carved), dFdy(carved)).r;
+-      colour = mix(colour, vTint.rgb * 0.16, cut * 0.85);
+-      glowing = vTint.rgb * vec3(0.05, 0.022, 0.018) * (1.0 - cut) * wear;
+-      shine = 0.25;
++      float lit = textureGrad(uCarving, fract(carved + vec2(0.003, 0.004)), dFdx(carved), dFdy(carved)).r;
++      colour = colour * (1.0 - cut * 0.75) * (1.0 + max(lit - cut, 0.0) * 1.6);
+     } else if (isKind(${SAND}.0)) {
+-      colour = vTint.rgb * (0.62 + fine.r * 0.38);
+-      rough = 1.6;
++      float ridge = sin(vPlace.x * 3.1 + vPlace.z * 5.2 + broad.r * 9.0) * 0.5 + 0.5;
++      colour = vTint.rgb * (0.62 + fine.r * 0.38) * (0.93 + ridge * 0.09);
++      rough = 1.9;
+     } else if (isKind(${BONE}.0)) {
+       colour = vTint.rgb * (0.25 + fine.r * 1.1);
+-      rough = 2.2;
++      rough = 2.6;
+       shine = 0.12;
+     } else if (isKind(${CUBE}.0)) {
+-      vec2 plate = abs(fract(spot / 9.2 * 3.0 + 0.5) - 0.5);
+-      colour = vTint.rgb * (0.30 + wear * 0.8) * (1.0 - smoothstep(0.488, 0.5, max(plate.x, plate.y)) * 0.35);
+-      shine = 0.06;
+-      rough = 0.5;
++      // Black stone, brown and scratched where warm light falls on it.
++      float worn = smoothstep(0.45, 0.80, broad.r * 0.6 + fine.r * 0.4);
++      colour = vTint.rgb * mix(vec3(0.55, 0.60, 0.75), vec3(1.75, 1.15, 0.72), worn) * (0.55 + fine.r * 0.7) * 0.42;
++      shine = 0.05;
++      rough = 0.8;
      } else if (isKind(${GLOW}.0)) {
-@@ -296,7 +355,7 @@ const WALL_FRAGMENT = `
-       glowing = light * (ring * (0.9 + 1.4 * exp(-radius * radius * 4.0)) + 0.34 + 1.3 * exp(-radius * radius * 5.0)) * vTint.r * 3.4;
-       colour = vec3(0.30, 0.13, 0.13) * mix(0.5, 1.2, ring) * wear;
+-      // A box full of light: it streams in from one end, and oil runs down it.
+-      vec3 oily = oilyLight(spot * 1.6);
+-      float streak = smoothstep(0.34, 0.62, textureLod(uPlaster, spot * vec2(0.09, 0.021) + 0.23, 3.0).r);
+-      glowing = vTint.rgb * (0.55 + 0.6 * broad.r) * mix(vec3(1.0), oily * vec3(0.5, 0.85, 1.0), streak * 0.62);
+-      colour = vec3(0.02);
++      // A slot full of light: red-pink at its mouth, white deep inside, with one bright curved edge.
++      float deep = clamp((vPlace.x - 22.0) / 3.4, 0.0, 1.0);
++      vec2 inSlot = vec2(abs(vPlace.z) - 10.6, vPlace.y - 9.0);
++      float curve = length(inSlot - vec2(3.4, 1.2)) - 5.0;
++      float within = smoothstep(0.35, -0.35, curve);
++      glowing = mix(vec3(0.95, 0.075, 0.20), vec3(2.0, 0.52, 0.88), deep * (0.55 + 0.45 * within));
++      glowing += vec3(2.2, 2.9, 3.1) * exp(-curve * curve * 5.0) * deep;
++      glowing *= 0.62 + 0.55 * broad.r;
++      colour = vec3(0.2);
+     } else if (isKind(${OILY}.0)) {
+-      // It is brightest low down on one side, and like grey marble elsewhere.
+-      glowing = vTint.rgb * oilyLight(spot) * (0.32 + 0.95 * smoothstep(17.0, 2.0, spot.y + (spot.x - 3.0) * 0.55)) * (0.75 + 0.4 * fine.r);
+-      colour = vec3(0.03);
+-    } else if (isKind(${RINGS}.0)) {
+-      vec3 level = vPlace * (1.0 - step(0.9, steep));
+-      float radius = length(level) / ${shaderNumber(DISC_RADIUS)};
+-      float wave = abs(fract(radius * 13.0) - 0.5) * 2.0;
+-      float soft = max(fwidth(radius * 13.0) * 1.2, 0.001);
+-      float ring = smoothstep(0.62 - soft, 0.62 + soft, wave) * smoothstep(1.02, 0.96, radius);
+-      ring = mix(ring, 0.38, smoothstep(0.45, 1.1, soft));
+-      vec3 light = mix(vec3(0.95, 0.42, 0.50), vec3(0.86, 1.0, 1.14), smoothstep(0.02, 0.4, vTint.r));
+-      glowing = light * (ring * (0.9 + 1.4 * exp(-radius * radius * 4.0)) + 0.34 + 1.3 * exp(-radius * radius * 5.0)) * vTint.r * 3.4;
+-      colour = vec3(0.30, 0.13, 0.13) * mix(0.5, 1.2, ring) * wear;
++      // It is bright all by itself. One corner lies in a hard, slanting shadow.
++      glowing = panelColour(spot, fine.r) * mix(1.0, 0.42, smoothstep(-0.15, 0.15, spot.x - 6.6 - (spot.y + 1.0) * 0.22));
++      colour = vec3(0.04);
++    } else if (isKind(${RINGS}.0) || isKind(${SMALL_RINGS}.0) || isKind(${MIRROR}.0)) {
++      vec2 fromMiddle = spot - vTint.gb;
++      float size = ${shaderNumber(DISC_RADIUS)};
++      float count = 13.0;
++      if (isKind(${SMALL_RINGS}.0)) {
++        size = ${shaderNumber(SMALL_RADIUS)};
++        count = 10.0;
++      }
++      float radius = length(fromMiddle) / size;
++      vec2 rings = ringsAt(radius, count);
++      vec2 outward = fromMiddle / max(length(fromMiddle), 0.001);
++      // The rings are cut into the stone, so that their sides catch the light.
++      vec3 lean = vec3(outward.x, 0.0, outward.y);
++      if (steep.x > steep.y && steep.x > steep.z) {
++        lean = vec3(0.0, outward.y, outward.x);
++      } else if (steep.z > steep.y) {
++        lean = vec3(outward.x, outward.y, 0.0);
++      }
++      if (isKind(${MIRROR}.0)) {
++        colour = vec3(0.10, 0.16, 0.30) * (0.55 + 0.6 * fine.r) * (0.75 + 0.45 * smoothstep(-1.0, 1.0, (fromMiddle.x + fromMiddle.y) / size));
++        glowing = vec3(0.010, 0.022, 0.052) * (0.6 + 0.8 * smoothstep(-1.0, 1.0, fromMiddle.y / size));
++        shine = 0.5;
++      } else {
++        colour = vec3(0.60, 0.46, 0.50) * mix(0.42, 1.12, rings.x) * (0.55 + wear * 0.55);
++        normal = normalize(normal + lean * rings.y * 0.35);
++        glowing = vec3(0.86, 1.02, 1.14) * (rings.x * (0.9 + 1.4 * exp(-radius * radius * 4.0)) + 0.36 + 1.3 * exp(-radius * radius * 5.0)) * vTint.r * 3.2;
++      }
      } else {
 -      // Still, dark water, or stone polished like it: it mirrors the haze.
-+      // Dark water that never quite lies still: it mirrors the haze.
-       colour = vTint.rgb * (0.4 + wear * 0.8);
+-      colour = vTint.rgb * (0.4 + wear * 0.8);
++      // Dark teal water.
++      colour = vTint.rgb * (0.5 + broad.r * 0.7);
        shine = 1.0;
-       rough = 0.35;
-@@ -313,6 +372,10 @@ const WALL_FRAGMENT = `
+-      rough = 0.35;
      }
-     vec3 facingWay = normal;
-     normal = normalize(normal - dent * 2.4 * rough);
+ 
+     // Dents and cracks catch the light.
+@@ -311,30 +484,37 @@ const WALL_FRAGMENT = `
+     } else if (steep.z > steep.y) {
+       dent = vec3(rises.x, rises.y, 0.0);
+     }
+-    vec3 facingWay = normal;
+-    normal = normalize(normal - dent * 2.4 * rough);
++    vec3 facingWay = normalize(vNormal);
++    normal = normalize(normal - dent * 1.15 * rough);
 +    if (isKind(${WATER}.0)) {
 +      vec2 lean = rippleAt(vPlace.xz);
 +      normal = normalize(vec3(-lean.x, 1.0, -lean.y));
@@ -701,32 +1183,109 @@ index d2a59b9..3012643 100644
  
      vec3 place = vPlace + facingWay * 0.06;
      vec3 light = vec3(0.0);
-@@ -332,7 +395,7 @@ const WALL_FRAGMENT = `
-     light += vec3(0.75, 1.0, 1.7) * max(dot(normal, toMoon) / sqrt(far), 0.0) / (1.0 + far / 14.0);
-     // What the haze gives back: more from the left, where it's bright.
-     float facing = 0.5 + 0.5 * dot(normal, normalize(vec3(-0.70, 0.45, -0.30)));
+-    float slant = max(dot(normal, PINK_WAY), 0.0) * step(0.0, dot(facingWay, PINK_WAY));
+-    if (slant > 0.0) {
+-      light += PINK_LIGHT * pinkShare(place) * slant;
+-    }
+-    slant = max(dot(normal, BLUE_WAY), 0.0) * step(0.0, dot(facingWay, BLUE_WAY));
++    float rag = (textureLod(uPlaster, seat * 0.06 + 0.2, 1.0).r - 0.62) * mix(1.1, 0.45, isOnCeiling) * max(isOnCeiling, step(0.5, facingWay.y));
++    float slant;
++    ${LIGHTS.map((unused, index) => {
++    return `slant = max(dot(normal, WAY${index}), 0.0) * step(0.0, dot(facingWay, WAY${index}));
+     if (slant > 0.0) {
+-      light += BLUE_LIGHT * blueShare(place) * slant;
+-    }
++      light += lightColour(${index}, place) * mayReach(${index}, place, facingWay) * shareOf${index}(place, rag) * slant;
++    }`;
++  }).join("\n    ")}
+     vec3 toLamp = LAMP - place;
+     float far = dot(toLamp, toLamp);
+-    light += vec3(3.2, 0.72, 1.15) * max(dot(normal, toLamp) / sqrt(far), 0.0) / (1.0 + far / 26.0);
++    light += vec3(3.4, 0.62, 1.20) * max(dot(normal, toLamp) / sqrt(far), 0.0) / (1.0 + far / 26.0);
++    toLamp = SECOND_LAMP - place;
++    far = dot(toLamp, toLamp);
++    light += vec3(1.2, 0.20, 0.40) * max(dot(normal, toLamp) / sqrt(far), 0.0) / (1.0 + far / 16.0);
+     vec3 toMoon = MOON - place;
+     far = dot(toMoon, toMoon);
+-    light += vec3(0.75, 1.0, 1.7) * max(dot(normal, toMoon) / sqrt(far), 0.0) / (1.0 + far / 14.0);
+-    // What the haze gives back: more from the left, where it's bright.
+-    float facing = 0.5 + 0.5 * dot(normal, normalize(vec3(-0.70, 0.45, -0.30)));
 -    light += (hazeTint(place) * (0.25 + 1.5 * facing * facing) + vec3(0.016, 0.010, 0.020)) * openness(place, facingWay);
-+    light += (hazeTint(place) * (0.13 + 1.5 * facing * facing) + vec3(0.016, 0.010, 0.020)) * openness(place, facingWay);
-     // The right wall stands in cold light all over.
-     light += vec3(0.010, 0.085, 0.165) * smoothstep(0.3, 0.9, -facingWay.x) * smoothstep(4.0, 20.0, place.x);
+-    // The right wall stands in cold light all over.
+-    light += vec3(0.010, 0.085, 0.165) * smoothstep(0.3, 0.9, -facingWay.x) * smoothstep(4.0, 20.0, place.x);
++    light += vec3(0.55, 1.0, 1.7) * max(dot(normal, toMoon) / sqrt(far), 0.0) / (1.0 + far / 14.0);
++    // What the haze gives back: most to what looks at the bright front and left.
++    float facing = 0.5 + 0.5 * dot(facingWay, normalize(vec3(-0.45, 0.40, -0.62)));
++    light += (hazeTint(place) * (0.07 + 1.7 * facing * facing) + vec3(0.002, 0.003, 0.007)) * openness(place, facingWay);
++    // The ceiling stands in cold light all over.
++    light += mix(vec3(0.060, 0.170, 0.420), vec3(0.008, 0.028, 0.110), smoothstep(-3.0, 13.0, place.x)) * smoothstep(0.3, 0.9, -facingWay.y) * smoothstep(8.0, 21.0, place.y);
  
-@@ -345,6 +408,14 @@ const WALL_FRAGMENT = `
+     vec3 lit = colour * light + glowing;
+     if (shine > 0.0) {
+@@ -344,7 +524,18 @@ const WALL_FRAGMENT = `
+       vec3 ends = (sign(back) * ${HALF_ROOM.toFixed(1)} - vPlace) / (back + sign(back) * 0.0001);
        vec3 seen = vPlace + back * max(min(ends.x, min(ends.y, ends.z)), 0.0);
        float glance = 0.05 + 0.95 * pow(1.0 - clamp(dot(normal, toEye), 0.0, 1.0), 5.0);
-       lit += hazeTint(seen * 0.8) * glance * shine * 0.9;
+-      lit += hazeTint(seen * 0.8) * glance * shine * 0.9;
++      lit += hazeTint(seen * 0.85) * glance * shine * 0.9;
 +      if (isKind(${WATER}.0)) {
-+        // The white round in the ceiling and both beams break up on the waves.
++        // It mirrors the lit part of the front, the bright panel and the white
++        // round in the ceiling, all broken up on the waves.
++        glance = 0.12 + 0.88 * glance;
++        float glint = smoothstep(0.58, 0.74, texture2D(uPlaster, vPlace.xz * vec2(0.10, 0.52) + normal.xz * 0.35 + uSeconds * vec2(0.004, 0.007)).r);
++        lit += vec3(1.10, 0.52, 0.92) * smoothstep(4.0, -4.0, gapTo0(seen)) * step(seen.z, -21.0) * glance * glint;
++        lit += vec3(1.60, 0.95, 1.50) * smoothstep(4.0, -4.0, gapTo1(seen)) * step(seen.x, -21.0) * glance * glint;
 +        vec3 toRound = normalize(MOON - vPlace);
-+        lit += vec3(0.75, 1.0, 1.4) * pow(max(dot(back, toRound), 0.0), 90.0) * 0.9;
-+        lit += PINK_LIGHT * pinkShare(place) * pow(max(dot(back, PINK_WAY), 0.0), 60.0) * 1.2;
-+        lit += BLUE_LIGHT * blueShare(place) * pow(max(dot(back, BLUE_WAY), 0.0), 60.0) * 0.5;
-+        lit += hazeTint(seen * 0.8) * 0.35;
++        lit += vec3(0.75, 1.0, 1.4) * pow(max(dot(back, toRound), 0.0), 90.0) * 0.8;
++        lit += vec3(0.004, 0.030, 0.042) * (0.4 + 0.6 * broad.r);
 +      }
      }
      gl_FragColor = vec4(throughHaze(lit, vPlace), 1.0);
    }
+@@ -364,12 +555,12 @@ const CUBE_LINE_FRAGMENT = `
+ // Makes the two lights and the materials. The lights only draw their shadows:
+ // the shader does the rest. `pictures` are the game's { plaster, carving }.
+ export function createRoomSurfaces(THREE, { quality, pictures }) {
+-  const lights = WAYS.map((way) => {
++  const lights = WAYS.map((way, index) => {
+     const light = new THREE.DirectionalLight(0xffffff, 1);
+     light.position.set(way[0] * LIGHT_AWAY, way[1] * LIGHT_AWAY, way[2] * LIGHT_AWAY);
+     light.castShadow = true;
+     light.shadow.mapSize.set(SHADOW_SIZES[quality], SHADOW_SIZES[quality]);
+-    Object.assign(light.shadow.camera, { left: -LIGHT_REACH, right: LIGHT_REACH, bottom: -LIGHT_REACH, top: LIGHT_REACH, near: 1, far: LIGHT_END });
++    Object.assign(light.shadow.camera, { left: -LIGHT_REACH, right: LIGHT_REACH, bottom: -LIGHT_REACH, top: LIGHT_REACH, near: LIGHT_AWAY - LIGHTS[index].nearest, far: LIGHT_END });
+     return light;
+   });
+   const uniforms = {
+@@ -378,9 +569,10 @@ export function createRoomSurfaces(THREE, { quality, pictures }) {
+     uSeconds: { value: 0 },
+     uFrame: { value: new THREE.Vector2(1280, 720) },
+     uFromLight: { value: lights.map((light) => { return light.shadow.matrix; }) },
+-    uPinkShadow: { value: null },
+-    uBlueShadow: { value: null },
+   };
++  for (const index of lights.keys()) {
++    uniforms[`uShadow${index}`] = { value: null };
++  }
+   const defines = { HAZE_STEPS: HAZE_STEPS[quality], SHADOW_LOOKS: SHADOW_LOOKS[quality] };
+   const wall = new THREE.ShaderMaterial({ vertexShader: WALL_VERTEX, fragmentShader: WALL_FRAGMENT, uniforms, defines });
+   const line = new THREE.ShaderMaterial({ vertexShader: LINE_VERTEX, fragmentShader: CUBE_LINE_FRAGMENT, uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+@@ -391,10 +583,10 @@ export function createRoomSurfaces(THREE, { quality, pictures }) {
+     line,
+     // The shadows are drawn once, just before the room is: from then on they are there to look at.
+     takeShadows() {
+-      for (const [index, name] of ["uPinkShadow", "uBlueShadow"].entries()) {
+-        const { map } = lights[index].shadow;
++      for (const [index, light] of lights.entries()) {
++        const { map } = light.shadow;
+         if (map !== null) {
+-          uniforms[name].value = map.depthTexture;
++          uniforms[`uShadow${index}`].value = map.depthTexture;
+         }
+       }
+     },
 diff --git a/main-site/js/explore/rooms/hexahedron-room.js b/main-site/js/explore/rooms/hexahedron-room.js
-index cf4c2c8..58d2c6e 100644
+index cf4c2c8..24abacb 100644
 --- a/main-site/js/explore/rooms/hexahedron-room.js
 +++ b/main-site/js/explore/rooms/hexahedron-room.js
 @@ -1,81 +1,31 @@
@@ -915,7 +1474,7 @@ index cf4c2c8..58d2c6e 100644
 +  for (let index = 0; index < count; index += 1) {
 +    const reach = half + index * wider;
 +    const high = top - index * step;
-+    box("front", [-reach, reach], [high - step, high], [0.05, out + index * further], tinted(PLASTER_TINT, 0.98), PLASTER, 0.03);
++    box("front", [-reach, reach], [high - step, high], [0.05, out + index * further], tinted(PLASTER_TINT, 0.7 + (index % 2) * 0.32), PLASTER, 0.03);
    }
 -  for (let y = edge[0][1]; y > edge[edge.length - 1][1] + step; y -= step) {
 -    const start = edgeAt(y);
@@ -923,7 +1482,7 @@ index cf4c2c8..58d2c6e 100644
 -    if (y < below) {
 -      end = Math.min(HALF_ROOM, start + wideBelow);
 +  const tall = 7.6;
-+  shapes.block({ at: [0, top - count * step - tall / 2, -HALF_ROOM + 0.08], size: [7, tall, 0.34], turns: [0, 0, Math.PI], tint: tinted(PLASTER_TINT, 0.9), kind: PLASTER, edge: 0.03, taper: -0.3 });
++  shapes.block({ at: [0, top - count * step - tall / 2, -HALF_ROOM + 0.08], size: [7, tall, 0.34], turns: [0, 0, Math.PI], tint: tinted(PLASTER_TINT, 0.9), kind: PLASTER, edge: 0.03, taper: 0.3 });
 +}
 +
 +// The raised plate at each end of the right wall, whose edge is one big curve.
