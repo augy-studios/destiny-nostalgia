@@ -32,7 +32,7 @@ index 6c1a2f5..9c57297 100644
      isOpen: true,
    },
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
-index 4dbdb3f..3c2afa1 100644
+index 4dbdb3f..7973f04 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
 @@ -1,11 +1,12 @@
@@ -228,7 +228,7 @@ index 4dbdb3f..3c2afa1 100644
      const x = own.x + side * own.radius * ragged * 1.06;
      let y = middle + (up * own.radius * ragged) / 1.08;
      // Its floor is trodden flat, with drifts at the sides.
-@@ -289,32 +304,40 @@ export function buildPassage(works) {
+@@ -289,32 +304,42 @@ export function buildPassage(works) {
    const random = seededRandom(661);
    // Vex plates in the floor, and blocks that lean out of the ice.
    for (let index = 0; index < [6, 9, 14][works.detail]; index += 1) {
@@ -272,13 +272,15 @@ index 4dbdb3f..3c2afa1 100644
 +        // tunnel's own ice, and its two ends sink into the wall behind the lower lip.
 +        rough = Math.max(rough, mix(-0.5, 0.1, smooth(0.4, 0.65, share)));
 +        reach += 2.2 * smooth(0.13, 0, share) + 0.6 * smooth(0.4, 0.7, share);
++        // It keeps behind the leaning Vex wall on the left.
++        reach += 2.4 * smooth(0.4, 0.85, -Math.sin(turn)) * smooth(0.95, 0.6, share);
 +        back = 4.5 * smooth(1.95, 2.35, Math.abs(turn)) * smooth(0.1, 0.4, share);
 +      }
 +      return [x + Math.sin(turn) * (reach + rough * 0.5), floor + radius * 0.42 + Math.cos(turn) * (reach + rough * 0.5) * 0.94, z - faces * 1.5 + out + rough * 0.35 * faces + back];
      }, (column, row, place, normal) => {
        let look = like(ICE, { b: 0.55, c: 0.3 * smooth(0.5, 0.9, normal[1]), ao: 0.7 + 0.3 * smooth(-0.5, 0.6, normal[1]) });
        if (rim === 1) {
-@@ -324,25 +347,110 @@ export function buildPassage(works) {
+@@ -324,25 +349,110 @@ export function buildPassage(works) {
      }, { isTurned: faces < 0, spotAt: () => {
        return [0, 0];
      } });
@@ -396,7 +398,7 @@ index 4dbdb3f..3c2afa1 100644
  }
  
  /* ------------------------------------------------------------------ */
-@@ -363,7 +471,7 @@ export function buildHill(works) {
+@@ -363,7 +473,7 @@ export function buildHill(works) {
    const reachAt = (row) => {
      const share = row / rows;
      // Finer over the edge of the hill than far down in the mist.
@@ -405,7 +407,7 @@ index 4dbdb3f..3c2afa1 100644
    };
    const placeAt = (column, row) => {
      const turn = (column / columns) * FULL_TURN;
-@@ -407,12 +515,12 @@ export function buildHill(works) {
+@@ -407,12 +517,12 @@ export function buildHill(works) {
      const x = CANYON.x - 31 + (62 * (column + 0.5)) / across;
      const z = CANYON.to + 16 - (84 * (row + 0.5)) / back;
      const height = hillAt(x, z);
@@ -420,7 +422,7 @@ index 4dbdb3f..3c2afa1 100644
    const look = like(ICE, { a: 1, b: 0.85, c: 0.12, tint: [0.98, 0.98, 1.03] });
    works.at(place, yaw, () => {
      const sides = 7;
-@@ -452,7 +560,7 @@ export function buildOutside(works) {
+@@ -452,7 +562,7 @@ export function buildOutside(works) {
          more = 7;
        }
        const tall = (17 + 11 * random() + more) * mix(1, 0.5, smooth(CANYON.from + 24, CANYON.to + 4, z));
@@ -429,7 +431,7 @@ index 4dbdb3f..3c2afa1 100644
      }
    }
    // The Vex floor that runs out between them, and its broken end.
-@@ -483,14 +591,14 @@ export function buildOutside(works) {
+@@ -483,14 +593,14 @@ export function buildOutside(works) {
    }
    // A great beam that leans over the canyon, and blocks on its left.
    const cold = like(PLATES, { kind: KIND.frozen, a: 0.24, tint: [0.56, 0.63, 0.74] });
@@ -447,7 +449,7 @@ index 4dbdb3f..3c2afa1 100644
    stuck.forEach(([x, z, wide, tall, roll, yaw], index) => {
      works.at([x, hillAt(x, z) - tall * 0.42, z], yaw, () => {
        vexBlock(works, [wide, tall, wide * 0.8], index + 161, cold, { smallest: finest(works, 2.1), deepest: 0.8, bare: 0.2 });
-@@ -505,7 +613,7 @@ export function buildOutside(works) {
+@@ -505,7 +615,7 @@ export function buildOutside(works) {
      const reach = wallAt(turn).radius + 4 + random() * 70;
      const x = MIDDLE.x + Math.sin(turn) * reach;
      const z = MIDDLE.z + Math.cos(turn) * reach;
@@ -456,7 +458,7 @@ index 4dbdb3f..3c2afa1 100644
        continue;
      }
      if (random() < 0.35) {
-@@ -517,7 +625,7 @@ export function buildOutside(works) {
+@@ -517,7 +627,7 @@ export function buildOutside(works) {
      for (let piece = 0; piece < count; piece += 1) {
        const [px, pz] = [x + (random() - 0.5) * 13, z + (random() - 0.5) * 13];
        const tall = 9 + 17 * random() * random();
@@ -465,7 +467,7 @@ index 4dbdb3f..3c2afa1 100644
      }
    }
  }
-@@ -548,11 +656,11 @@ export function buildFarHills(works) {
+@@ -548,11 +658,11 @@ export function buildFarHills(works) {
  /* In the rock                                                          */
  /* ------------------------------------------------------------------ */
  
@@ -2681,7 +2683,7 @@ index f06bf1c..ff16a51 100644
  }
  
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around.js b/main-site/js/explore/ponds/well-of-infinitude-around.js
-index 6c65430..b5683fc 100644
+index 6c65430..3b4288b 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around.js
 @@ -3,9 +3,11 @@
@@ -2795,9 +2797,9 @@ index 6c65430..b5683fc 100644
 +// The meshes that lie low by the lake, out of sight from the chasm.
 +const LOW_AT_LAKE = ["deck", "banks", "lake-things", "prow-back"];
 +
-+// What of the hall is near enough to the cleft to be seen through it from the tunnel.
-+// The rest is lost in the mist there.
-+const SEEN_FROM_TUNNEL = ["chasm", "cleft", "hall-south", "cavern", "shafts", "lamps"];
++// What lies too far aside or too deep in the mist to be seen through the cleft from the
++// tunnel.
++const LOST_FROM_TUNNEL = ["icicles", "hall-ice", "ribs", "lit-block", "gate-east", "threads", "arms", "prow", "hall-things"];
 +
 +// Whether one of these words is in a mesh's name.
 +function isNamed(mesh, words) {
@@ -2825,8 +2827,8 @@ index 6c65430..b5683fc 100644
 -      const isFarIn = insideBy(eye.x, eye.z) > 6 && eye.y < roofAt(wallAt(turnOf(eye.x, eye.z)).bend, 0.3) - 6 && eye.z < 76;
 +      const isFarIn = insideBy(eye.x, eye.z) > 6 && eye.y < roofAt(wallAt(turnOf(eye.x, eye.z)).bend, 0.3) - 6 && eye.z < 96;
 +      // Of the lake only what stands high is seen from the chasm. Through the tunnel's
-+      // mouth the cleft and the near part of the hall show, as far back as the ice
-+      // cave's far end.
++      // mouth the cleft and the middle of the hall show, as far back as the ice cave's
++      // far end.
 +      const isInTunnel = eye.z > 146;
 +      const isInIce = eye.z > 196;
 +      const isInChasm = eye.z > 106;
@@ -2840,7 +2842,7 @@ index 6c65430..b5683fc 100644
 -        mesh.visible = outside < 0.98;
 +        const isOfChasm = mesh.name.includes("chasm") || mesh.name.includes("cleft") || mesh.name.includes("shafts") || mesh.name.includes("lamps");
 +        const isLow = isNamed(mesh, LOW_AT_LAKE);
-+        const isLost = isInTunnel && !isNamed(mesh, SEEN_FROM_TUNNEL);
++        const isLost = isInTunnel && isNamed(mesh, LOST_FROM_TUNNEL);
 +        mesh.visible = outside < 0.98 && !(isInIce && !isOfChasm) && !(isInChasm && isLow) && !isLost;
        }
 -      lake.mesh.visible = outside < 0.98;

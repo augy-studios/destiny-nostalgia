@@ -247,7 +247,7 @@ index 39971e0..83e4094 100644
    await rest();
    heights.fill(NO_GROUND);
 diff --git a/main-site/js/explore/rooms/reestablish-power-build.js b/main-site/js/explore/rooms/reestablish-power-build.js
-index 7a9faa4..666db84 100644
+index 7a9faa4..8f9e030 100644
 --- a/main-site/js/explore/rooms/reestablish-power-build.js
 +++ b/main-site/js/explore/rooms/reestablish-power-build.js
 @@ -4,12 +4,15 @@
@@ -334,7 +334,7 @@ index 7a9faa4..666db84 100644
    const joined = new THREE.Mesh(geometry, material);
    joined.userData.castsShade = meshes[0].userData.castsShade;
    group.add(joined);
-@@ -163,12 +188,141 @@ function createNodeJoiner(THREE, scene, own) {
+@@ -163,12 +188,142 @@ function createNodeJoiner(THREE, scene, own) {
    };
  }
  
@@ -467,7 +467,8 @@ index 7a9faa4..666db84 100644
 +}
 +
 +// Builds it all into the scene. Returns { hatch,
-+// update(isUnderground, isSpireHidden, isBasinHidden), dispose() }: `hatch` is the left and the right half of the door in the street.
++// update(isUnderground, isSpireHidden, isBasinHidden), dispose() }: `hatch` is
++// the left and the right half of the door in the street.
  export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    const detail = DETAIL[quality];
    const own = [];
@@ -478,7 +479,7 @@ index 7a9faa4..666db84 100644
    const landSun = createSunMap(THREE, sun, { ...LAND_SHADOWS, size: SUN_SIZES[quality] });
    const spireSun = createSunMap(THREE, sun, { ...SPIRE_SHADOWS, size: SUN_SIZES[quality] });
    own.push(landSun, spireSun);
-@@ -185,19 +339,41 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -185,19 +340,41 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      }
    }
    for (const [paint, mesh] of nearby) {
@@ -523,7 +524,7 @@ index 7a9faa4..666db84 100644
    await rest();
    const land = await buildLand(THREE, quality, rest);
    const townGroup = nearby.get("slab").parent;
-@@ -221,6 +397,7 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -221,6 +398,7 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    own.push(surfaces.rock, surfaces.sand, surfaces.spire, surfaces.ravine);
    for (const mesh of meshesOf(scene, tools, "ravine", ["rock"], false).values()) {
      mesh.material = surfaces.ravine;
@@ -531,7 +532,7 @@ index 7a9faa4..666db84 100644
    }
    const hatch = [];
    for (const [parent, leaves] of meshesByGroup(scene, (material) => { return material === tools.materialFor("outside", "hatch"); })) {
-@@ -240,11 +417,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -240,11 +418,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      group.add(mesh);
      return mesh;
    }
@@ -549,7 +550,7 @@ index 7a9faa4..666db84 100644
      shades.push(geometry);
    }
    scene.add(group);
-@@ -254,8 +434,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -254,8 +435,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    const underTown = new THREE.PlaneGeometry(108, 134);
    underTown.rotateX(-Math.PI / 2);
    underTown.translate(2, -11, 34);
@@ -560,7 +561,7 @@ index 7a9faa4..666db84 100644
    spireSun.draw(renderer, [...shades, land.sand]);
    await rest();
    // Under the door in the street lies nothing that the sun's map knows, and what
-@@ -267,9 +448,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -267,9 +449,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    underDoor.dispose();
    return {
      hatch,
@@ -3072,7 +3073,7 @@ index 0000000..25c4a45
 +  shaper.box([-45.8, 5.4, 12], [3.4, 0.12, 8.7], { cells: { top: "plate", bottom: "braced" } });
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power.js b/main-site/js/explore/rooms/reestablish-power.js
-index b375abd..26ea953 100644
+index b375abd..c9b4398 100644
 --- a/main-site/js/explore/rooms/reestablish-power.js
 +++ b/main-site/js/explore/rooms/reestablish-power.js
 @@ -4,10 +4,12 @@
@@ -3163,8 +3164,30 @@ index b375abd..26ea953 100644
    }
    for (const box of INDOORS) {
      if (nearY > box[5] && nearY < box[6] && isWithin(box, x, z)) {
-@@ -213,7 +232,7 @@ function follow(eye, view, tools, delta) {
+@@ -186,6 +205,18 @@ function highZones({ x, y, z }) {
+   return zones;
+ }
+ 
++// The name of the room in a cabin on the roofs that an eye is in, or null.
++function cabinAt({ x, y, z }) {
++  if (y < ROOF || y > ROOF + 4) {
++    return null;
++  }
++  const found = Object.entries(ROOMS).find(([, box]) => { return isWithin(box, x, z); });
++  if (found === undefined) {
++    return null;
++  }
++  return found[0];
++}
++
+ const SPOTS = { CRAWLSPACE, RIGHT_HALL, LEFT_HALL, TUNNEL, RAVINE: RAVINE_SPOT, STREET: STREET_SPOT };
+ let light = 1;
+ 
+@@ -211,25 +242,33 @@ function follow(eye, view, tools, delta) {
+     return;
+   }
    const spot = SPOTS[placeAt(eye)];
++  const cabin = cabinAt(eye);
    const isIndoors = spot !== STREET_SPOT;
    if (isIndoors && !view.isOutside) {
 -    const zones = SEEN_ZONES[spot].filter((zone) => { return zone !== "small"; });
@@ -3172,7 +3195,13 @@ index b375abd..26ea953 100644
      if (spot === RAVINE_SPOT) {
        // The houses show over and through the rock.
        zones.push("outside");
-@@ -224,12 +243,16 @@ function follow(eye, view, tools, delta) {
+     }
+     tools.setZones(zones);
++  } else if (cabin !== null && !view.isOutside) {
++    // None of their doors looks at the halls or at another cabin.
++    tools.setZones(["outside", "far", cabin]);
+   } else if (eye.y > ALL_ZONES_HEIGHT || view.isOutside || Math.abs(eye.x) > BUILDINGS.rightSpire.back) {
+     tools.setZones(highZones(eye));
    } else {
      // Between the houses: the street, both halls through their doors, and the
      // rooms on the roofs, which are cheap.
@@ -3187,11 +3216,11 @@ index b375abd..26ea953 100644
    if (isIndoors) {
      wanted = VIEWS[spot].light;
 -  } else if ([topRoom, lab, hut].some((box) => { return eye.y > ROOF && eye.y < ROOF + 4 && isWithin(box, eye.x, eye.z); })) {
-+  } else if (Object.values(ROOMS).some((box) => { return eye.y > ROOF && eye.y < ROOF + 4 && isWithin(box, eye.x, eye.z); })) {
++  } else if (cabin !== null) {
      wanted = 1.35;
    }
    openEye(tools, wanted, delta);
-@@ -274,7 +297,8 @@ export const room = {
+@@ -274,7 +313,8 @@ export const room = {
        update({ eye, view }) {
          const place = placeAt(eye);
          const isDeep = shaft.isInside && !shaft.isTownSeen(eye);

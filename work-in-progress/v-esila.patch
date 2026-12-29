@@ -2822,7 +2822,7 @@ index a534603..b3ecd49 100644
      }
      if (former !== null) {
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-sky.js b/main-site/js/explore/ponds/gardens-of-esila-around-sky.js
-index e3fc43e..72b9910 100644
+index e3fc43e..a840847 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around-sky.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-sky.js
 @@ -1,12 +1,12 @@
@@ -2856,7 +2856,7 @@ index e3fc43e..72b9910 100644
 +    // curtain of yellow green to the left of the tower, soft at its rims.
 +    "  float cityWay = dot(normalize(direction.xz + vec2(0.0001)), vec2(0.940, 0.342));",
 +    "  float cityTurn = atan(dot(direction.xz, vec2(-0.342, 0.940)), dot(direction.xz, vec2(0.940, 0.342)));",
-+    "  float city = smoothstep(0.30, 0.86, cityWay) * clear * (1.0 - stormy);",
++    "  float city = smoothstep(-0.30, 0.55, cityWay) * clear * (1.0 - stormy);",
 +    "  float waver = 0.16 * (fractalNoise(vec2(up * 2.4 + 3.0, time * 0.004 + 2.0)) - 0.5) + 0.05 * (noise(vec2(up * 9.0, 5.0)) - 0.5);",
 +    "  float curtain = exp(-pow(abs(cityTurn + 0.46 + 0.22 * up + waver) / 0.20, 2.0)) * smoothstep(0.02, 0.16, above) * smoothstep(1.0, 0.45, above);",
 +    "  float fold = 0.62 + 0.38 * noise(vec2(cityTurn * 13.0 + 2.0 * waver, up * 1.6));",

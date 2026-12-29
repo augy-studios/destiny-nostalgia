@@ -45,7 +45,7 @@ index 2c1f4a2..da12ded 100644
      isOpen: true,
 diff --git a/main-site/js/explore/ponds/mothyards-around-cliffs.js b/main-site/js/explore/ponds/mothyards-around-cliffs.js
 new file mode 100644
-index 0000000..21e347a
+index 0000000..18e3040
 --- /dev/null
 +++ b/main-site/js/explore/ponds/mothyards-around-cliffs.js
 @@ -0,0 +1,581 @@
@@ -64,12 +64,12 @@ index 0000000..21e347a
 +// How fine the rock is, by quality.
 +function detailFor(quality) {
 +  if (quality === "low") {
-+    return { stride: 9, rows: 5, beds: 3, sides: 7, ledges: 12, round: 8, tunnel: 9, cap: 4 };
++    return { stride: 9, beds: 3, sides: 7, ledges: 12, round: 8, tunnel: 9, cap: 4 };
 +  }
 +  if (quality === "medium") {
-+    return { stride: 6, rows: 8, beds: 4, sides: 9, ledges: 18, round: 12, tunnel: 14, cap: 5 };
++    return { stride: 6, beds: 4, sides: 9, ledges: 18, round: 12, tunnel: 14, cap: 5 };
 +  }
-+  return { stride: 3.6, rows: 12, beds: 5, sides: 13, ledges: 36, round: 18, tunnel: 22, cap: 7 };
++  return { stride: 3.6, beds: 5, sides: 13, ledges: 36, round: 18, tunnel: 22, cap: 7 };
 +}
 +
 +// The numbers a piece of rock takes its picture from: the way along the face, which
@@ -937,7 +937,7 @@ index b99b7ae..86031c2 100644
    await breathe();
  }
 diff --git a/main-site/js/explore/ponds/mothyards-around-land.js b/main-site/js/explore/ponds/mothyards-around-land.js
-index 5678e52..aa9dd0c 100644
+index 5678e52..e3c9b10 100644
 --- a/main-site/js/explore/ponds/mothyards-around-land.js
 +++ b/main-site/js/explore/ponds/mothyards-around-land.js
 @@ -7,6 +7,7 @@
@@ -1020,7 +1020,8 @@ index 5678e52..aa9dd0c 100644
 +  return [4.4, 1.26, 1.2];
  }
  
- // Measures the land on a grid. Returns { heightAt(x, z) (exactly what is drawn),
+-// Measures the land on a grid. Returns { heightAt(x, z) (exactly what is drawn),
++// Measures the land on a grid. Returns { heightAt(x, z) (exactly what is drawn), cell and hillCell (how wide its cells are, there and on the hill),
  // lay(yard, shadeAt) (puts it down; shadeAt(x, z) gives how light it is) }.
  export async function makeGround(quality, breathe) {
    const [cell, growth, close] = cellFor(quality);

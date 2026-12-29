@@ -3079,7 +3079,7 @@ index 43d13bd..79fedb8 100644
        own.mirrorShare.value = 0;
        return;
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around.js b/main-site/js/explore/ponds/drowned-wishes-around.js
-index 6152703..2c57bd0 100644
+index 6152703..f64f5bf 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around.js
 @@ -1,9 +1,11 @@
@@ -3140,8 +3140,8 @@ index 6152703..2c57bd0 100644
 +  { names: ["around-hall", "around-wood-hall", "around-leaves-hall", "around-things-hall"], from: [84, -142], to: [162, -26] },
 +  { names: ["around-passage-far", "around-things-passage"], from: [112, -72], to: [162, 40] },
 +  { names: ["around-passage-near"], from: [44, -30], to: [150, 98] },
-+  // The same with the mouth.
-+  { names: ["around-cavern", "around-porch"], from: [-400, -400], to: [84, 400] },
++  // The same with the mouth, until the mist hides it.
++  { names: ["around-cavern", "around-porch"], from: [-400, -80], to: [84, 400] },
 +  { names: ["around-pool-cave", "around-things-cavern"], from: [4, 56], to: [114, 122] },
 +];
 +
@@ -3184,7 +3184,7 @@ index 6152703..2c57bd0 100644
    for (let index = 1; index < CLIFF_STRETCHES.length; index += 1) {
      const cliff = makeHeap(bodies);
 -    addCliff(cliff, CLIFF_STRETCHES[index - 1], CLIFF_STRETCHES[index], { cell: countFor(quality, 0.9, 1.35, 2.2), isFine: quality !== "low" });
-+    addCliff(cliff, CLIFF_STRETCHES[index - 1], CLIFF_STRETCHES[index], { cell: countFor(quality, 1, 1.42, 2.2), isFine: quality !== "low" });
++    addCliff(cliff, CLIFF_STRETCHES[index - 1], CLIFF_STRETCHES[index], { cell: countFor(quality, 1, 1.5, 2.2), isFine: quality !== "low" });
      keep(cliff, true, "around-cliff", false);
      await breathe();
    }
