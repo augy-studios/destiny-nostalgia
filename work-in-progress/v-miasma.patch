@@ -12,7 +12,7 @@ index b788256..1c3b08f 100644
    // Night: glowing milk and wires, everything else dark and blue-green.
    "sanctified-mind": {
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
-index 6c1a2f5..8f4dc12 100644
+index 6c1a2f5..08b654c 100644
 --- a/main-site/js/explore/places.js
 +++ b/main-site/js/explore/places.js
 @@ -125,9 +125,12 @@ export const EXPLORE_MAPS = [
@@ -22,7 +22,7 @@ index 6c1a2f5..8f4dc12 100644
 -      spot("lilies", "The lily pool", [12, 2.4, 9], -1.45, 0.05),
 -      spot("old-tree", "The giant old tree", [-3, 2.4, 4], 2.2, 0.2),
 -      spot("ruin", "The broken wall", [5, 3, 27], 3.05, 0.2),
-+      spot("log", "The broken log", [1.7, 2.6, 32], 0.42, -0.08),
++      spot("log", "The broken log", [3, 2.8, 35], 0.52, -0.08),
 +      spot("lilies", "The lily pool", [2, 3.4, 40], 0.3, -0.12),
 +      spot("old-tree", "The giant old tree", [-6, 2.6, 47.6], 1.0, 0.16),
 +      spot("roots", "Over the roots", [2, 4, 64], 0, -0.1),
@@ -654,7 +654,7 @@ index 0000000..64cd999
 +  return Math.min(1, Math.max(lilyPool, left * 0.85, streamShare(pointX, pointZ) * 0.5, barShare(pointX, pointZ) * 0.6));
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around-look.js b/main-site/js/explore/ponds/throne-world-around-look.js
-index e256a31..3867c15 100644
+index e256a31..700dcfb 100644
 --- a/main-site/js/explore/ponds/throne-world-around-look.js
 +++ b/main-site/js/explore/ponds/throne-world-around-look.js
 @@ -1,7 +1,7 @@
@@ -666,11 +666,15 @@ index e256a31..3867c15 100644
  
  import { layMist } from "./throne-world-around-mist.js";
  import { drawWrapped, makeWorkMaterial, paintSurface } from "./around-kit.js";
-@@ -20,11 +20,22 @@ export const LOOK = {
-   // The leaning slabs under the roof catch the light off the water.
+@@ -17,14 +17,25 @@ export const SURFACE = { rock: 0, bark: 1, plate: 2, plank: 3 };
+ export const LOOK = {
+   rock: { surface: SURFACE.rock, tile: 1, colour: [0.98, 1.02, 1.08] },
+   paleRock: { surface: SURFACE.rock, tile: 1, colour: [1.34, 1.38, 1.46] },
+-  // The leaning slabs under the roof catch the light off the water.
    // The pillars across the lily bed, bleached and washed smooth.
    pillar: { surface: SURFACE.rock, tile: 1, colour: [1.42, 1.5, 1.5] },
 -  slab: { surface: SURFACE.rock, tile: 1, colour: [1.3, 1.36, 1.4] },
++  // The leaning slabs under the roof, as light as the face beside them.
 +  slab: { surface: SURFACE.rock, tile: 1, colour: [1.02, 1.07, 1.1] },
    // The swamp's own mesas: damp brown earth and stone under moss.
    earth: { surface: SURFACE.rock, tile: 1, colour: [0.62, 0.59, 0.5] },
@@ -889,7 +893,7 @@ index 0000000..dcee55d
 +  return layMist(material, "pools");
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around-rock.js b/main-site/js/explore/ponds/throne-world-around-rock.js
-index 00058d5..a889e41 100644
+index 00058d5..c29522d 100644
 --- a/main-site/js/explore/ponds/throne-world-around-rock.js
 +++ b/main-site/js/explore/ponds/throne-world-around-rock.js
 @@ -46,11 +46,12 @@ function bedAt(along, height, thickness, seed) {
@@ -1235,7 +1239,14 @@ index 00058d5..a889e41 100644
        points.push(new THREE.Vector3(values[0] - (headZ / flat) * out, values[2] - values[5] + 0.3, values[1] + (headX / flat) * out));
      }
      place += (step * 0.05) / flat;
-@@ -496,13 +680,14 @@ export async function addRock(THREE, pile, { quality, scatterRocks, breathe }) {
+@@ -490,19 +674,20 @@ export async function addRock(THREE, pile, { quality, scatterRocks, breathe }) {
+     const [look, pointX, pointY, pointZ, turn, tiltX, tiltZ, rock] = placed;
+     let grid = [countFor(quality, 16, 11, 6), countFor(quality, 11, 8, 5)];
+     if (rock.isLarge === true) {
+-      grid = [countFor(quality, 24, 16, 9), countFor(quality, 14, 10, 6)];
++      grid = [countFor(quality, 22, 16, 9), countFor(quality, 12, 10, 6)];
+     }
+     pile.moveTo(pointX, pointY, pointZ, turn, tiltX, tiltZ);
      place(makeBoulder(THREE, Object.assign({}, rock, { columns: grid[0], rows: grid[1] })), LOOK[look]);
      await breathe();
    }
@@ -1265,7 +1276,7 @@ index 00058d5..a889e41 100644
    return pieces;
  }
 diff --git a/main-site/js/explore/ponds/throne-world-around-ruin.js b/main-site/js/explore/ponds/throne-world-around-ruin.js
-index 949468c..a67d1a7 100644
+index 949468c..6cfffe8 100644
 --- a/main-site/js/explore/ponds/throne-world-around-ruin.js
 +++ b/main-site/js/explore/ponds/throne-world-around-ruin.js
 @@ -1,7 +1,7 @@
@@ -1291,6 +1302,15 @@ index 949468c..a67d1a7 100644
  // The gate tower: where it stands and which way it looks (about y).
  export const TOWER = { x: 60, z: 79, turn: 0.72, lean: -0.15 };
  // The spiky ruin by the road: its two ends.
+@@ -64,7 +65,7 @@ function faceAt(turn, height) {
+ // The wall as one closed ribbon: out over its face, across the torn top and
+ // down its back.
+ function addDrum(THREE, pile, quality) {
+-  const columns = countFor(quality, 150, 84, 40);
++  const columns = countFor(quality, 126, 84, 40);
+   const rows = countFor(quality, 14, 11, 5);
+   const backRows = countFor(quality, 4, 3, 2);
+   const reach = 2.15;
 @@ -75,9 +76,9 @@ function addDrum(THREE, pile, quality) {
    for (let column = 0; column <= columns; column += 1) {
      const turn = (column / columns - 0.5) * 2 * reach;
@@ -1526,7 +1546,7 @@ index aa8193b..b378e81 100644
    geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals), 3));
 diff --git a/main-site/js/explore/ponds/throne-world-around-wood.js b/main-site/js/explore/ponds/throne-world-around-wood.js
 new file mode 100644
-index 0000000..f0c2bb7
+index 0000000..25a277c
 --- /dev/null
 +++ b/main-site/js/explore/ponds/throne-world-around-wood.js
 @@ -0,0 +1,523 @@
@@ -1719,7 +1739,7 @@ index 0000000..f0c2bb7
 +// every side, however that slopes, and the big ones have a few roots.
 +function addKnee(THREE, pile, heightAt, [pointX, pointZ, tall, lean], quality) {
 +  const thick = 0.09 + tall * 0.07;
-+  const sunk = 0.12;
++  const sunk = 0.2;
 +  const ground = heightAt(pointX, pointZ);
 +  const points = [];
 +  for (let step = 0; step <= 4; step += 1) {
@@ -1730,7 +1750,7 @@ index 0000000..f0c2bb7
 +  const geometry = makeLimb(THREE, points, {
 +    radiusAt(share) {
 +      const above = Math.max(0, (tall + sunk) * share - sunk);
-+      return thick * (Math.max(0.03, Math.pow(1 - above / tall, 0.85)) + 2.1 * Math.exp(-above / (0.05 + tall * 0.055)));
++      return thick * (Math.max(0.03, Math.pow(1 - above / tall, 0.85)) + 0.85 * Math.exp(-above / (0.06 + tall * 0.09)));
 +    },
 +    sides: countFor(quality, 10, 8, 6), segments: countFor(quality, 13, 10, 7), ribs: 4, ribDepth() {
 +      return 0.15;
@@ -1789,7 +1809,7 @@ index 0000000..f0c2bb7
 +    height += spike;
 +    return [height, spike];
 +  }
-+  const sides = countFor(quality, 104, 78, 39);
++  const sides = countFor(quality, 91, 78, 39);
 +  const rows = countFor(quality, 12, 8, 5);
 +  const innerRows = 2;
 +  const positions = [];
@@ -2054,7 +2074,7 @@ index 0000000..f0c2bb7
 +  return grown;
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around.js b/main-site/js/explore/ponds/throne-world-around.js
-index 1f47b6c..ec4e8b5 100644
+index 1f47b6c..d9f348e 100644
 --- a/main-site/js/explore/ponds/throne-world-around.js
 +++ b/main-site/js/explore/ponds/throne-world-around.js
 @@ -1,10 +1,11 @@
@@ -2319,7 +2339,7 @@ index 1f47b6c..ec4e8b5 100644
    placeStand(function tall(pile) {
      return addTree(THREE, pile, random, { height: 16, radius: 0.46, lean: 0.05, limbs: countFor(quality, 7, 6, 4), twigs: countFor(quality, 1, 0, 0), crownFrom: 0.6, reach: 0.25, rise: 0.3, isBroken: false, look: LOOK.bark, sides: countFor(quality, 4, 3, 3), segments: countFor(quality, 4, 4, 3) });
 -  }, TALL_TREES.slice(0, countFor(quality, 40, 40, 24)).concat(wildSpots(countFor(quality, 18, 14, 0), 9, -0.9, 9)));
-+  }, TALL_TREES.slice(0, countFor(quality, 40, 40, 24)).concat(wildSpots(countFor(quality, 12, 12, 0), 9, -0.9, 9)));
++  }, TALL_TREES.slice(0, countFor(quality, 40, 40, 24)).concat(wildSpots(countFor(quality, 9, 12, 0), 9, -0.9, 9)));
    await breathe();
    placeStand(function mangrove(pile) {
 -    return addMangrove(THREE, pile, random, { height: 9, radius: 0.56, roots: countFor(quality, 9, 6, 5), limbs: countFor(quality, 5, 4, 3), sides: countFor(quality, 4, 3, 3), segments: countFor(quality, 5, 4, 3), look: LOOK.bark });

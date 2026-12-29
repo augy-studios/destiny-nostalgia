@@ -1,5 +1,5 @@
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
-index b20c04e..ab18c95 100644
+index b20c04e..ec430a7 100644
 --- a/main-site/js/explore/places.js
 +++ b/main-site/js/explore/places.js
 @@ -341,28 +341,30 @@ export const EXPLORE_MAPS = [
@@ -38,7 +38,7 @@ index b20c04e..ab18c95 100644
 +      spot("beam", "The end of the long beam", [-37.3, 5.8, -23.1], -0.355, 0.04),
 +      spot("ball", "The floating gold ball", [-29.6, 3.4, -46.6], 0.58, 0.02),
 +      spot("wreck", "Where the beam meets the wreck", [-21.7, 4.8, -61.4], -0.52, 0.02),
-+      spot("prow", "Up on the broken prow", [8.6, 17.4, -117], 2.76, -0.34),
++      spot("prow", "Up on the broken prow", [11.4, 18.6, -121.5], 2.74, -0.36),
 +      spot("wall", "Where the colours run down", [44, 17.5, -80], -1.42, 0.24),
 +      spot("gap", "The gap behind the big rock", [-13, 6, 26], 2.52, 0.12),
 +      spot("tower", "Next to the grey tower", [-45, 8, -94], 0.78, 0.26),
@@ -596,7 +596,7 @@ index a315e9b..6cbc2bb 100644
    addLedgeStones(loose, random, quality, land);
    await addRubble(loose, random, quality, land, breathe);
 diff --git a/main-site/js/explore/ponds/valley-eternity-around-look.js b/main-site/js/explore/ponds/valley-eternity-around-look.js
-index 8139452..9935d37 100644
+index 8139452..98b9be7 100644
 --- a/main-site/js/explore/ponds/valley-eternity-around-look.js
 +++ b/main-site/js/explore/ponds/valley-eternity-around-look.js
 @@ -10,7 +10,7 @@ import { CORNER_NOISE_GLSL, makeCornerNumbers } from "../../fishing/corner-noise
@@ -749,7 +749,17 @@ index 8139452..9935d37 100644
      vec4 wideGrain = texture2D(grain, vPlace.xz / 83.0 + 0.21);
      light -= plain * (0.24 + 0.55 * wideGrain.b - 0.5 * (wideGrain.g - 0.5));
      light = light * 1.22 + 0.10;
-@@ -287,18 +363,28 @@ const STONE_FRAGMENT = `
+@@ -268,7 +344,8 @@ const STONE_FRAGMENT = `
+     light = max(light, 0.17 + 0.3 * light);
+     if (kind > 4.5) {
+       // White dust lies in soft waves, a little bluer in every hollow.
+-      light -= 0.07 + 0.34 * (0.56 - 0.5 * near.g - 0.5 * broad.g);
++      vec4 drifts = texture2D(grain, vPlace.xz / 46.0 + 0.4);
++      light -= 0.07 + 0.34 * (0.56 - 0.5 * near.g - 0.5 * broad.g) + 0.20 * drifts.b + 0.42 * max(0.52 - drifts.g, 0.0);
+     } else if (kind > 0.5) {
+       light -= 0.03 + 0.12 * (0.55 - near.g);
+     }
+@@ -287,18 +364,28 @@ const STONE_FRAGMENT = `
        vec4 dye = texture2D(dyes, vec2(atan(fromMiddle.x, fromMiddle.y) / 6.2831853 + 0.5 + sway, (vPlace.y + (broad.g - 0.5) * 9.0) / ${glsl(DYE_HEIGHT)}));
        float around = atan(fromMiddle.x, fromMiddle.y);
        float ragged = textureLod(grain, vec2(around * 3.978874, vPlace.y / 90.0), clamp(log2(away / 9.0), 0.0, 6.0)).g;
@@ -770,17 +780,17 @@ index 8139452..9935d37 100644
 +      // The corner of the bank is cracked right across, and dust lies in some cracks.
 +      float corner = smoothstep(15.0, 12.0, length(vPlace.xz - vec2(-1.0, 6.0))) * smoothstep(0.7, 0.9, facing.y) * (1.0 - smoothstep(24.0, 60.0, away));
 +      if (corner > 0.0) {
-+        vec2 bent = vPlace.xz * vec2(0.29, 0.36) + vec2(near.g, broad.g) * 0.35;
++        vec2 bent = vPlace.xz * vec2(0.29, 0.36) + vec2(near.g, broad.g) * 0.14;
 +        vec2 sheets = sheetsAt(bent, 0.035 + 0.003 * away);
 +        vec2 small = sheetsAt(bent * 2.7 + 4.0, 0.05 + 0.006 * away);
 +        float open = sheets.x * smoothstep(0.32, 0.5, near.g + 0.2 * sheets.y) + 0.55 * small.x * smoothstep(0.52, 0.66, broad.g * 0.6 + small.y * 0.4);
-+        colour *= 1.0 - corner * (0.05 + 0.09 * sheets.y);
++        colour *= vec3(1.0) - corner * (0.3 + 0.7 * sheets.y) * vec3(0.12, 0.06, 0.025);
 +        colour = mix(colour, vec3(0.42, 0.60, 0.76), corner * 0.62 * min(open, 1.0));
 +      }
      } else if (kind < 2.5) {
        // Dull old gold, with a bloom on it, bright along its worn edges.
        float worn = smoothstep(0.5, 0.75, near.g + vShade.w * 0.35);
-@@ -308,28 +394,27 @@ const STONE_FRAGMENT = `
+@@ -308,28 +395,27 @@ const STONE_FRAGMENT = `
        gold += vec3(0.42, 0.36, 0.24) * pow(max(dot(shine, lightWay), 0.0), 22.0) * vShade.y * (1.0 - vPaint.a * 0.3);
        colour = gold;
      } else if (kind < 3.5) {
@@ -797,7 +807,7 @@ index 8139452..9935d37 100644
 +      vec2 off = vPlace.xz - vec2(${glsl(FLOOR.x)}, ${glsl(FLOOR.z)});
 +      vec2 place = vec2(${glsl(-AHEAD[1])} * off.x + ${glsl(AHEAD[0])} * off.y, ${glsl(AHEAD[0])} * off.x + ${glsl(AHEAD[1])} * off.y);
 +      vec4 pattern = floorPattern(place, (near.g - 0.5) * 0.07, away);
-+      vec3 ochre = vec3(0.67, 0.615, 0.455) * (0.52 + 0.56 * light) * (0.90 + 0.2 * near.g);
++      vec3 ochre = vec3(0.70, 0.66, 0.515) * (0.52 + 0.56 * light) * (0.90 + 0.2 * near.g);
 +      ochre = mix(ochre, vec3(0.60, 0.40, 0.34) * (0.42 + 0.66 * light), 0.75 * pattern.g);
 +      ochre = mix(ochre, vec3(0.80, 0.50, 0.26) * (0.45 + 0.66 * light), 0.85 * pattern.b);
 +      // Pale scuffs where the ochre has worn off, and snow blown over it.
@@ -823,7 +833,7 @@ index 8139452..9935d37 100644
      colour += vec3(0.20, 0.04, 0.22) * magenta * (0.75 + 0.25 * sin(seconds * 1.3));
      colour *= 1.0 - wetness * 0.16 * smoothstep(0.2, 0.9, facing.y);
  
-@@ -340,11 +425,18 @@ const STONE_FRAGMENT = `
+@@ -340,11 +426,18 @@ const STONE_FRAGMENT = `
      float low = exp(-max(vPlace.y + 0.5, 0.0) / 15.0);
      float eyeLow = exp(-max(cameraPosition.y, 0.0) / 26.0);
      float drift = noise(vPlace.xz * 0.035 + seconds * 0.02) * 0.6 + noise(vPlace.xy * 0.08 - seconds * 0.015) * 0.4;
@@ -844,7 +854,7 @@ index 8139452..9935d37 100644
      // The far edge of the white plain goes under in the dark.
      float edge = length(vPlace.xz - vec2(-5.0, -35.0));
      colour = mix(colour, farColour, smoothstep(6.0, -34.0, vPlace.y) * max(smoothstep(190.0, 330.0, edge), smoothstep(-34.0, -60.0, vPlace.y)));
-@@ -570,9 +662,9 @@ export function makeDiscGlow(THREE, shared) {
+@@ -570,9 +663,9 @@ export function makeDiscGlow(THREE, shared) {
      depthWrite: false,
      fog: false,
    });
@@ -857,7 +867,7 @@ index 8139452..9935d37 100644
    return pillar;
  }
 diff --git a/main-site/js/explore/ponds/valley-eternity-around-plan.js b/main-site/js/explore/ponds/valley-eternity-around-plan.js
-index 15e04ad..18003cf 100644
+index 15e04ad..cc777f5 100644
 --- a/main-site/js/explore/ponds/valley-eternity-around-plan.js
 +++ b/main-site/js/explore/ponds/valley-eternity-around-plan.js
 @@ -1,22 +1,23 @@
@@ -1014,8 +1024,8 @@ index 15e04ad..18003cf 100644
 -  { rise: 2.1, line: [[7, -76], [13, -66], [20, -55], [29, -42], [38, -28], [44, -14]] },
 -  { rise: 1.4, line: [[22, -66], [33, -52], [42, -38], [49, -22]] },
 +export const LEDGES = [
-+  { rise: 0.6, line: [[-26, -56], [-21, -47], [-17.5, -40]] },
-+  { rise: 0.8, line: [[-17.5, -40], [-15, -31], [-6, -22.4], [1.4, -15], [8, -10]] },
++  { rise: 1, line: [[-26, -56], [-21, -47], [-17.5, -40], [-15, -31], [-10.5, -26]] },
++  { rise: 0.6, line: [[-10.5, -26], [-6, -22.4], [1.4, -15], [8, -10]] },
 +  { rise: 0.9, line: [[-15, -53], [-7, -43], [3, -34], [13, -25], [22, -17]] },
 +  { rise: 1.5, line: [[9, -62], [15, -49], [23, -36], [33, -24], [42, -12]] },
 +  { rise: 0.45, line: [[3, -7], [9, -1], [14, 7]] },
@@ -1216,7 +1226,7 @@ index 15fe85c..4e93da6 100644
    // A thin bright line where it touches stone and sand.
    float touch = smoothstep(0.10, 0.0, depth + (waterNoise(point * 3.1 + uWaterTime * 0.22) - 0.5) * 0.09);
 diff --git a/main-site/js/explore/ponds/valley-eternity-around-wreck.js b/main-site/js/explore/ponds/valley-eternity-around-wreck.js
-index b6f7759..0fdc70c 100644
+index b6f7759..5594796 100644
 --- a/main-site/js/explore/ponds/valley-eternity-around-wreck.js
 +++ b/main-site/js/explore/ponds/valley-eternity-around-wreck.js
 @@ -1,66 +1,59 @@
@@ -1318,7 +1328,7 @@ index b6f7759..0fdc70c 100644
 -  }
 -  return placesOf(corners);
 +    const share = smoothStep(low, high, spot[1]);
-+    return [0.80 + 0.13 * share, 0.44 + 0.38 * share, 0.74 + 0.24 * share, 0.85 - 0.4 * share];
++    return [0.74 + 0.19 * share, 0.41 + 0.41 * share, 0.75 + 0.23 * share, 0.86 - 0.4 * share];
 +  };
  }
  
@@ -1468,8 +1478,14 @@ index b6f7759..0fdc70c 100644
 +  const two = [0, 1, 2].map((axis) => { return startTwo[axis] - startOne[axis]; });
 +  const out = toLengthOne([one[1] * two[2] - one[2] * two[1], one[2] * two[0] - one[0] * two[2], one[0] * two[1] - one[1] * two[0]]);
 +  return [0, 1, 2].map((axis) => { return spot[axis] + out[axis] * lift; });
-+}
-+
+ }
+ 
+-// Hangs one orange cable between two places at the wreck, `sag` metres deep.
+-function hangCable(heap, from, to, sag) {
+-  const points = [];
+-  for (let part = 0; part <= 12; part += 1) {
+-    const share = part / 12;
+-    points.push(highPlace(from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share - sag * 4 * share * (1 - share), from[2] + (to[2] - from[2]) * share - 0.3 * Math.sin(share * Math.PI)));
 +// Lays a thin strip on a flat side.
 +function addStrip(heap, side, [fromAlong, toAlong], [fromAcross, toAcross], thick, look) {
 +  const corners = [];
@@ -1477,10 +1493,12 @@ index b6f7759..0fdc70c 100644
 +    for (const [along, across] of [[fromAlong, fromAcross], [fromAlong, toAcross], [toAlong, toAcross], [toAlong, fromAcross]]) {
 +      corners.push(placeOnSide(side, along, across, lift));
 +    }
-+  }
+   }
+-  addBar(heap, points, () => { return 0.085; }, 5, { paint: CABLE });
 +  addBlock(heap, corners, look);
-+}
-+
+ }
+ 
+-// The marble blocks that lie round the floor, and the shards between them.
 +// Hangs a cable through places in the world, in one soft line.
 +function addCable(heap, points, radius, paint) {
 +  const smooth = [];
@@ -1528,14 +1546,8 @@ index b6f7759..0fdc70c 100644
 +  addCable(heap, [wreckPlace(0.2, 22.4, 38), wreckPlace(0.6, 19.4, 37.6), wreckPlace(-0.8, 16.6, 37), wreckPlace(-2.8, 15.6, 36), wreckPlace(-4.6, 16.4, 34.6)], 0.1, CABLE_RED);
 +  addCable(heap, [wreckPlace(0.4, 22.6, 38.8), wreckPlace(3, 22, 40), wreckPlace(5, 19.4, 41), wreckPlace(7, 20, 42)], 0.09, CABLE_DARK);
 +  addRightProw(heap);
- }
- 
--// Hangs one orange cable between two places at the wreck, `sag` metres deep.
--function hangCable(heap, from, to, sag) {
--  const points = [];
--  for (let part = 0; part <= 12; part += 1) {
--    const share = part / 12;
--    points.push(highPlace(from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share - sag * 4 * share * (1 - share), from[2] + (to[2] - from[2]) * share - 0.3 * Math.sin(share * Math.PI)));
++}
++
 +// The prow on the right with the white deck under it, the grey hull beside that, and the
 +// rose-coloured pod before it.
 +function addRightProw(heap) {
@@ -1545,8 +1557,7 @@ index b6f7759..0fdc70c 100644
 +  const onProw = (along, across, lift) => { return placeOnSide(top, along, across, lift); };
 +  for (const along of [0.24, 0.52]) {
 +    addCable(heap, [onProw(along, 0, -0.1), onProw(along + 0.02, 0.5, -0.1), onProw(along + 0.05, 1, -0.1), wreckPlace(17 - along * 9.4, 9.6 + along * 7, 31.6 + along * 4.4)], 0.12, CABLE);
-   }
--  addBar(heap, points, () => { return 0.085; }, 5, { paint: CABLE });
++  }
 +  addCable(heap, [wreckPlace(7.4, 17, 36.1), wreckPlace(4.6, 14.6, 35.6), wreckPlace(4.4, 13, 35.4), wreckPlace(7.6, 12.4, 35)], 0.09, CABLE);
 +  addCable(heap, [wreckPlace(8, 16.6, 36), wreckPlace(8.4, 14.4, 35.4), wreckPlace(10.6, 13.6, 34.4)], 0.09, CABLE_DARK);
 +  // The deck, and the great white side that slants down from it.
@@ -1561,9 +1572,8 @@ index b6f7759..0fdc70c 100644
 +  addBlock(heap, placesOf([[13, 7.2, 3.4], [15.8, 7.3, 3.8], [15.4, 7.3, 6], [13, 7.2, 5.6], [15.2, 8.7, 4.6], [16.8, 9.1, 4.8], [16.6, 9, 5.4], [15, 8.6, 5.4]]), { cell: 1.4, wear: 0.04, chips: 0.2 });
 +  addBlock(heap, placesOf([[13.6, 1.6, 3.6], [20.6, 1.6, 4.4], [21.4, 1.6, 11], [13.4, 1.6, 11.2], [14.4, 3.46, 4.4], [20, 3.5, 5], [20.6, 3.46, 10.4], [14.4, 3.46, 10.6]]), { cell: 1.6, wear: 0.06, chips: 0.35 });
 +  addBlock(heap, placesOf([[16.2, 1.8, 10.5], [18, 1.8, 10.5], [18, 1.8, 11.24], [16.2, 1.8, 11.3], [16.2, 3.1, 10.2], [18, 3.1, 10.2], [18, 3.1, 10.86], [16.2, 3.1, 10.92]]), { cell: 3, wear: 0, chips: 0, paint: INNER_DARK });
- }
- 
--// The marble blocks that lie round the floor, and the shards between them.
++}
++
 +// The blocks of marble that lie round the floor.
  function addBlocks(heap, random) {
 -  const plain = { cell: 1.7, wear: 0.09, chips: 0.5 };
@@ -1621,7 +1631,7 @@ index b6f7759..0fdc70c 100644
    }
  }
  
-@@ -265,167 +381,155 @@ function addBlocks(heap, random) {
+@@ -265,167 +381,152 @@ function addBlocks(heap, random) {
  
  // The paint of the wreck's gold balls: a dark blue band round the middle.
  function bandedGold(way) {
@@ -1800,10 +1810,7 @@ index b6f7759..0fdc70c 100644
  
 -// The grey tower on the left: it leans, has a square hood that juts out toward the
 -// lake, and stands on two spread legs with a narrow dark slot between them.
-+// The grey tower on the left, which leans back a little: a plain wall on its left, a
-+// square hood that juts out toward the lake, and under it two plates that run down to
-+// points, with a slit between them that opens wide half-way down.
- export function addTower(heap, random) {
+-export function addTower(heap, random) {
 -  const middle = [-46.7, -107.3];
 -  // The way its face looks: toward the end of the beam.
 -  const aheadX = 0.41;
@@ -1815,6 +1822,10 @@ index b6f7759..0fdc70c 100644
 -    const out = outFull * 0.72;
 -    const lean = (height - 2) * 0.055;
 -    return [middle[0] + aheadZ * (across - lean) + aheadX * out, height, middle[1] - aheadX * (across - lean) + aheadZ * out];
++// The grey tower on the left, which leans back a little: a plain wall on its left, a
++// square hood that juts out toward the lake, and under it two plates that run down to
++// points, with a slit between them that opens wide half-way down.
++export function addTower(heap) {
 +  const foot = [-71.2, -116.4];
 +  // The way its front looks: over the lake, toward the end of the beam.
 +  const outX = 0.772;
@@ -1842,6 +1853,9 @@ index b6f7759..0fdc70c 100644
 -  for (const [across, out, size] of [[-9.4, 6.4, 1.8], [8.6, 7.6, 1.6], [2.2, 9.6, 1.3], [-4, 9.4, 1.5], [11.4, 3, 2]]) {
 -    const spot = at(across, 1.2, out);
 -    addTurnedBlock(heap, { at: spot, half: [size * 1.3, size * 0.6, size], turn: random() * 3, lean: [random() * 0.6 - 0.3, random() * 0.5 - 0.25] }, { cell: 1.5, wear: 0.1, chips: 0.5, paint: GREY });
+-  }
+-  // The flat grey wall beside it, with violet that ran down it.
+-  add([[-22, 0.5, -1.5], [-9.4, 0.5, -0.5], [-9.4, 0.5, -7], [-22, 0.5, -8], [-20.6, 17, -3], [-9.2, 20.4, -2], [-9.2, 20, -7], [-20.6, 16.4, -8]], { paints: [null, null, [0.42, 0.46, 0.86, 0.6], GREY, null, GREY] });
 +  // The plain wall on the left, and the dark back that all of it stands on.
 +  add([[-8.2, 0.4, 2], [-5.9, 0.4, 2], [-5.9, 0.4, -11], [-8.2, 0.4, -11], [-4.9, 41, 1.6], [-3.3, 41, 1.6], [-3.3, 41, -11], [-4.9, 41, -11]], { paint: TOWER_SHADE, paints: [null, null, TOWER, null, null, null] });
 +  add([[-6, 0.4, -2.4], [3.4, 0.4, -2.4], [3.4, 0.4, -10.6], [-6, 0.4, -10.6], [-3.5, 40, -2], [6.2, 40, -2], [6.2, 40, -10.6], [-3.5, 40, -10.6]], { paint: INNER_DARK });
@@ -1854,11 +1868,6 @@ index b6f7759..0fdc70c 100644
 +  // The cheek on the right, deep at the top and nothing at the foot, and the hood.
 +  add([[3.1, 1, 0.2], [3.8, 1, 0.2], [4.6, 1, -10.8], [3.8, 1, -10.8], [6, 40, 2.9], [6.8, 40, 2.9], [6.8, 40, -11], [6, 40, -11]]);
 +  add([[-5, 39.8, 1.7], [6.9, 39.4, 3.1], [6.9, 39.4, -11.1], [-5, 39.8, -11.1], [-5, 42, 1.4], [6.8, 40.7, 3], [6.8, 40.7, -11], [-5, 42, -11]], { wear: 0.07 });
-+  for (const [across, out, size] of [[-12.6, 4.2, 1.9], [6.4, 3.4, 1.7], [1.2, 3.2, 1.3], [-3.4, 4.2, 1.6], [9.6, 1, 2.2]]) {
-+    addTurnedBlock(heap, { at: at(across, 2.6, out), half: [size * 1.3, size * 0.7, size], turn: random() * 3, lean: [random() * 0.6 - 0.3, random() * 0.5 - 0.25] }, { cell: 1.5, wear: 0.1, chips: 0.5, paint: GREY });
-   }
--  // The flat grey wall beside it, with violet that ran down it.
--  add([[-22, 0.5, -1.5], [-9.4, 0.5, -0.5], [-9.4, 0.5, -7], [-22, 0.5, -8], [-20.6, 17, -3], [-9.2, 20.4, -2], [-9.2, 20, -7], [-20.6, 16.4, -8]], { paints: [null, null, [0.42, 0.46, 0.86, 0.6], GREY, null, GREY] });
 +  // The flat wall beside it, with violet that ran down it.
 +  add([[-23, 0.5, -1], [-8, 0.5, -3.4], [-8, 0.5, -9], [-23, 0.5, -9], [-23, 36, -1.6], [-5, 31, -4], [-5, 31, -9], [-23, 36, -9]], { paint: TOWER_SHADE, cell: 1.6, paintAt(spot, side) {
 +    if (side !== 2) {
@@ -1904,7 +1913,7 @@ index b6f7759..0fdc70c 100644
    }
  }
  
-@@ -433,36 +537,38 @@ function addTilted({ built, loose }, random, quality, tops) {
+@@ -433,36 +534,38 @@ function addTilted({ built, loose }, random, quality, tops) {
  /* The disc                                                             */
  /* ------------------------------------------------------------------ */
  
@@ -1966,7 +1975,7 @@ index b6f7759..0fdc70c 100644
    addTilted({ built, loose }, random, quality, tops);
    addDisc(built, random, quality);
 diff --git a/main-site/js/explore/ponds/valley-eternity-around.js b/main-site/js/explore/ponds/valley-eternity-around.js
-index 1e0faa1..04f5c62 100644
+index 1e0faa1..b30a3de 100644
 --- a/main-site/js/explore/ponds/valley-eternity-around.js
 +++ b/main-site/js/explore/ponds/valley-eternity-around.js
 @@ -1,11 +1,11 @@
@@ -2002,6 +2011,15 @@ index 1e0faa1..04f5c62 100644
    const solid = makeHeap(coarseness);
    const built = makeHeap(coarseness);
    const loose = makeHeap();
+@@ -170,7 +170,7 @@ export async function buildAround(THREE, options) {
+   const cliffTops = makeTops([solid, plain], BOX);
+   await breathe();
+   await addRocks({ solid, loose }, random, quality, { land, line, tops: cliffTops, breathe });
+-  addTower(solid, random);
++  addTower(solid);
+   onProgress(0.55);
+   const solidTops = makeTops([solid, plain], BOX);
+   await breathe();
 @@ -200,10 +200,10 @@ export async function buildAround(THREE, options) {
    }
    // The gold ball that floats over the disc.
@@ -2024,3 +2042,98 @@ index 1e0faa1..04f5c62 100644
        }
      },
      // A device that turns out to be slow gets a smaller mirror.
+diff --git a/main-site/js/fishing/ponds/valley-eternity-look.js b/main-site/js/fishing/ponds/valley-eternity-look.js
+index bed7e10..b1600dc 100644
+--- a/main-site/js/fishing/ponds/valley-eternity-look.js
++++ b/main-site/js/fishing/ponds/valley-eternity-look.js
+@@ -1,5 +1,5 @@
+ // Fishing: how Valley, in Eternity, looks and sounds (see ponds/looks.js).
+-// Unknown Space: a still blue lake between bleached white cliffs, under a black
++// Unknown Space: a still, milky blue lake between bleached white cliffs, under a black
+ // sky with a huge planet and a star.
+ export const valleyEternityLook = {
+   scene: {
+@@ -22,7 +22,7 @@ export const valleyEternityLook = {
+     shoreColour: "#5c8fc0",
+   },
+   water: {
+-    deep: "#1b6093", shallow: "#4fa6d0", bottom: "#a8d8ec", bottomAmount: 0.3, foam: "#e4f2fa",
++    deep: "#3d93be", shallow: "#80c8e0", bottom: "#bfe3ee", bottomAmount: 0.3, foam: "#e4f2fa",
+     glint: 0.15, shoreHeight: 24, shoreAmount: 0.7,
+     swell: [[0.8, 0.6, 6.0, 0.006], [0.35, 0.95, 3.4, 0.004], [-0.5, 0.85, 1.9, 0.002]],
+     chop: 0.008, clarity: 0.5, foamAmount: 0.1, shoreWave: [4.6, 0.014, 0.4, 2.6],
+diff --git a/main-site/js/fishing/ponds/valley-eternity-ruins.js b/main-site/js/fishing/ponds/valley-eternity-ruins.js
+index 107c068..ab03be4 100644
+--- a/main-site/js/fishing/ponds/valley-eternity-ruins.js
++++ b/main-site/js/fishing/ponds/valley-eternity-ruins.js
+@@ -639,15 +639,15 @@ export function paintRuins(random, tile, stones, scale) {
+ /* The beam                                                             */
+ /* ------------------------------------------------------------------ */
+ 
+-// The long square beam out over the water: dark gold along the side you see, half
+-// marble and half gold at its end, with worn corners and a lit sliver underneath.
++// The long square beam out over the water: its side lies in deep blue shade, its end is
++// half marble and half gold, and green moss grows along its foot and underneath.
+ const BEAM_FACES = [
+-  { outline: [[125, 276], [243, 283], [1000, 351], [1540, 396], [1400, 398], [990, 361], [240, 292], [60, 278]], from: [200, 280], to: [1400, 390], colours: [[52, 80, 122], [44, 74, 120]], ragged: 0.6 },
++  { outline: [[125, 276], [243, 283], [1000, 351], [1540, 396], [1400, 398], [990, 361], [240, 292], [60, 278]], from: [200, 280], to: [1400, 390], colours: [[66, 104, 118], [54, 88, 122]], ragged: 0.6 },
+   { outline: [[58, 135], [139, 138], [126, 277], [45, 275]], from: [95, 140], to: [85, 275], colours: [[118, 172, 210], [34, 68, 134]], rough: 1.6 },
+   { outline: [[138, 138], [258, 143], [244, 285], [125, 278]], stuff: "bronze", worn: [142, 132, 72], from: [195, 140], to: [185, 280], colours: [[72, 70, 54], [30, 36, 42]] },
+-  { outline: [[257, 143], [760, 215], [1180, 275], [1440, 318], [1660, 352], [1600, 388], [1530, 398], [1000, 352], [243, 285]], stuff: "bronze", worn: [128, 124, 76], from: [700, 190], to: [676, 330], colours: [[44, 48, 50], [24, 32, 48]], run: -6.9 },
+-  // The gold lip along its foot.
+-  { outline: [[246, 270], [1000, 338], [1540, 385], [1530, 398], [1000, 352], [243, 285]], stuff: "bronze", worn: [146, 146, 86], from: [260, 275], to: [1500, 390], colours: [[74, 80, 60], [64, 84, 88]], run: -6.9 },
++  { outline: [[257, 143], [760, 215], [1180, 275], [1440, 318], [1660, 352], [1600, 388], [1530, 398], [1000, 352], [243, 285]], stuff: "bronze", worn: [96, 122, 158], from: [700, 190], to: [676, 330], colours: [[60, 86, 128], [42, 62, 100]], run: -6.9 },
++  // The mossy lip along its foot.
++  { outline: [[246, 270], [1000, 338], [1540, 385], [1530, 398], [1000, 352], [243, 285]], stuff: "bronze", worn: [128, 162, 122], from: [260, 275], to: [1500, 390], colours: [[84, 120, 92], [76, 112, 104]], run: -6.9 },
+ ];
+ 
+ // The snowy bank and the broken blocks that the beam's root is sunk in.
+@@ -659,8 +659,8 @@ const ROOT_FACES = [
+   { outline: [[1270, 540], [1300, 512], [1316, 482], [1372, 490], [1400, 474], [1430, 508], [1452, 546], [1360, 556]], stuff: "boulder", ragged: 2.4, shift: 330, from: [0, 480], to: [0, 540], colours: [[170, 206, 232], [130, 176, 216]] },
+ ];
+ 
+-// The low stepped disc at the water's edge past the beam, with a great gold ball on
+-// it. It is a picture of its own, as far out as the lake takes most things it mirrors
++// The low stepped disc at the water's edge past the beam, with rosy light in its middle
++// and a great gold ball that floats over it. It is a picture of its own, as far out as the lake takes most things it mirrors
+ // to be, so that it meets its own reflection from wherever you stand.
+ export function paintDisc(tile, scale) {
+   const picture = openPicture(700, 430, 850, 474, scale);
+@@ -680,8 +680,10 @@ export function paintDisc(tile, scale) {
+     }
+   }
+   fillShape(pen, [[across - 22, down - 4.1], [across + 20, down - 4.3], [across + 13, down - 2.9], [across - 15, down - 2.7]], "rgba(28, 44, 74, 0.6)");
++  paintGlow(pen, across, down - 6, 15, 11, "255, 96, 206", 0.8);
++  paintGlow(pen, across, down - 4.4, 21, 3, "255, 190, 238", 0.85);
+   const sheet = openSheet(picture, scale);
+-  paintBall(sheet, tile, across - 1, down - 10.4, 10.8, 0.1);
++  paintBall(sheet, tile, across - 1, down - 18.5, 9.4, 0.1);
+   closeSheet(sheet, 0.08);
+   return finishPicture(picture, 0, VEIL_COLOUR);
+ }
+diff --git a/main-site/js/fishing/ponds/valley-eternity.js b/main-site/js/fishing/ponds/valley-eternity.js
+index 775634d..0230a24 100644
+--- a/main-site/js/fishing/ponds/valley-eternity.js
++++ b/main-site/js/fishing/ponds/valley-eternity.js
+@@ -1,6 +1,6 @@
+ // Fishing: the scenery of Valley, in Eternity.
+ //
+-// You stand on a slab of white marble at the edge of a still blue lake. Across it
++// You stand on a slab of white marble at the edge of a still, milky blue lake. Across it
+ // lies the wreck of two marble prows, with a long square beam out over the water;
+ // a leaning tower stands to its left, and behind it all a huge dark planet, with a
+ // star on its rim, sinks behind bleached white cliffs.
+@@ -38,10 +38,10 @@ const BLOCK_END_X = 19;
+ // Metres of marble one copy of its picture covers.
+ const MARBLE_TILE = 4;
+ 
+-// How much of the view the lake mirrors, and how that looks: a deeper blue than what
+-// it shows, with a little light on the ripples close to.
++// How much of the view the lake mirrors, and how that looks: a little bluer than what
++// it shows and gone close to, where the milky water shows its own colour.
+ const MIRROR_AREA = { left: -700, right: 2620, tall: 400 };
+-const MIRROR_LOOK = { middleDepth: 58, tint: [0.44, 0.65, 0.84], lift: [0, 0.015, 0.04], glint: [0.05, 0.09, 0.11], cover: [0.96, 0.3, 0.045, 0.25] };
++const MIRROR_LOOK = { middleDepth: 58, tint: [0.52, 0.77, 0.90], lift: [0.01, 0.04, 0.06], glint: [0.05, 0.09, 0.11], cover: [0.86, 0.12, 0.035, 0.2] };
+ 
+ // The colour of the haze that rain brings.
+ const HAZE_COLOUR = "#46678f";
