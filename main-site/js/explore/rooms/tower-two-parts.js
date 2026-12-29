@@ -342,26 +342,6 @@ export function cone(w, [x, y, z], open = 0.5) {
   w.turned([x, y + 0.06, z], [0, 1, 0], [[0, 0.16], [0.3, 0.1], [0.62, 0.03]], 8, look("steel", [0.86, 0.32, 0.1], open));
 }
 
-// A flat floor in rows from the back to the front: `left` and `right` give its two
-// edges at a z.
-export function strip(w, left, right, back, front, rows, y, paint) {
-  for (let row = 0; row < rows; row += 1) {
-    const from = back + ((front - back) * row) / rows;
-    const to = back + ((front - back) * (row + 1)) / rows;
-    const places = [[left(to), y, to], [right(to), y, to], [right(from), y, from], [left(from), y, from]];
-    w.quad(...places, paint, places.map((place) => {
-      return [place[0], place[2]];
-    }));
-  }
-}
-
-// The same number for every z, for strip().
-export function always(value) {
-  return () => {
-    return value;
-  };
-}
-
 // Pipes side by side along places, with clamps.
 export function pipes(w, places, count, radius, paint, apart = [0, 1, 0]) {
   for (let index = 0; index < count; index += 1) {
@@ -388,57 +368,62 @@ export function ceilingLamp(w, [x, y, z], [wide, long], colour, { strength = 0.8
   return [x, y - 0.2, z, size, ...colour, 0.45];
 }
 
-// A round-headed door of dark wood with a lattice in its head, on a plane.
-export function latticeDoor(w, on, [at, foot], half, high, { open = 0.6, isOpen = false } = {}) {
+// A round-headed door of dark wood in an opening of a wall: two leaves with panels below and
+// a fine cut lattice above, and a fan of the same lattice in its head. One sees the
+// daylight through all of its holes. `back` is how far it stands behind the wall's face.
+export function latticeDoor(w, on, [at, foot], half, high, { open = 0.6, isOpen = false, back = 0.12 } = {}) {
   const spring = foot + high - half;
   const wood = look("wood", [0.34, 0.15, 0.09], open);
-  const carved = look("lattice", [0.4, 0.18, 0.1], open);
-  archBand(w, on, { at, spring }, half, half + 0.42, 0.24, wood, 0.26);
-  lump(w, on, [at - half - 0.42, at - half, foot, spring], 0, 0.24, wood);
-  lump(w, on, [at + half, at + half + 0.42, foot, spring], 0, 0.24, wood);
+  const carved = look("bazaarFretwork", [0.36, 0.17, 0.1], open);
+  archBand(w, on, { at, spring }, half, half + 0.3, 0.2, wood, 0.18);
+  lump(w, on, [at - half - 0.3, at - half, foot, spring], 0.02, 0.2, wood);
+  lump(w, on, [at + half, at + half + 0.3, foot, spring], 0.02, 0.2, wood);
+  // The cut rings are a third of a metre wide: the sheet is drawn finer than metres.
+  const fine = 1.45;
+  const lattice = (left, right, low, top) => {
+    w.quad(on(left, low, -back), on(right, low, -back), on(right, top, -back), on(left, top, -back), carved, [[left * fine, low * fine], [right * fine, low * fine], [right * fine, top * fine], [left * fine, top * fine]]);
+  };
+  // The fan: rays and two rings of wood before the lattice.
+  const steps = [8, 12, 18][w.detail];
+  const edge = (step, radius) => {
+    const turn = Math.PI - (Math.PI * step) / steps;
+    return [at + Math.cos(turn) * radius, spring + Math.sin(turn) * radius];
+  };
+  for (let index = 0; index < steps; index += 1) {
+    const [one, two] = [edge(index, half), edge(index + 1, half)];
+    w.quad(on(one[0], spring, -back), on(two[0], spring, -back), on(...two, -back), on(...one, -back), carved, [[one[0] * fine, 0], [two[0] * fine, 0], [two[0] * fine, (two[1] - spring) * fine], [one[0] * fine, (one[1] - spring) * fine]]);
+  }
+  archBand(w, on, { at, spring }, half - 0.12, half, 0.04 - back, wood, 0.08);
+  archBand(w, on, { at, spring }, half * 0.36, half * 0.44, 0.04 - back, wood, 0.08);
+  for (const share of [0.2, 0.4, 0.6, 0.8]) {
+    const turn = Math.PI * share;
+    w.bar(on(at + Math.cos(turn) * half * 0.42, spring + Math.sin(turn) * half * 0.42, -back), on(at + Math.cos(turn) * (half - 0.06), spring + Math.sin(turn) * (half - 0.06), -back), 0.06, 0.06, wood);
+  }
+  lump(w, on, [at - half, at + half, spring - 0.1, spring + 0.1], -back - 0.05, 0.08 - back, wood);
   if (isOpen) {
     // Its two leaves stand open to the inside.
     for (const side of [-1, 1]) {
-      const edge = at + side * half;
-      w.quad(on(edge, foot, 0.1), on(edge + side * 0.4, foot, half), on(edge + side * 0.4, spring, half), on(edge, spring, 0.1), carved);
+      const hinge = at + side * half;
+      const place = (share, v) => {
+        return on(hinge + side * 0.4 * share, v, 0.1 + (half - 0.1) * share);
+      };
+      w.quad(place(0, foot), place(1, foot), place(1, foot + 1), place(0, foot + 1), wood);
+      w.quad(place(0, foot + 1), place(1, foot + 1), place(1, spring - 0.1), place(0, spring - 0.1), carved, [[0, fine], [half * fine, fine], [half * fine, (spring - foot) * fine], [0, (spring - foot) * fine]]);
+      for (const share of [0, 1]) {
+        w.bar(place(share, foot), place(share, spring - 0.1), 0.08, 0.08, wood);
+      }
     }
     return;
   }
-  patch(w, on, [at - half, at + half, foot, spring], carved, 0.04);
-  lump(w, on, [at - half, at + half, spring - 0.09, spring + 0.09], 0.04, 0.16, wood);
-  lump(w, on, [at - 0.07, at + 0.07, foot, spring + half * 0.96], 0.04, 0.16, wood);
-  lump(w, on, [at - half, at + half, foot, foot + 0.9], 0.04, 0.12, wood);
-  const steps = [6, 8, 12][w.detail];
-  for (let index = 0; index < steps; index += 1) {
-    const [one, two] = [index, index + 1].map((step) => {
-      const turn = Math.PI - (Math.PI * step) / steps;
-      return [at + Math.cos(turn) * half, spring + Math.sin(turn) * half];
-    });
-    w.quad(on(one[0], spring, 0.04), on(two[0], spring, 0.04), on(...two, 0.04), on(...one, 0.04), carved, [[one[0], 0], [two[0], 0], [two[0], two[1] - spring], [one[0], one[1] - spring]]);
-  }
-}
-
-// A passage with a round ceiling along a plane: `on` gives its middle line, whose u runs
-// from 0 to `long` and whose d goes across.
-export function vault(w, on, long, half, foot, spring, paint, { floor = null, ribs = 0 } = {}) {
-  const steps = [8, 12, 18][w.detail];
-  const profile = [[-half, foot], [-half, spring]];
-  for (let index = 1; index < steps; index += 1) {
-    const turn = Math.PI - (Math.PI * index) / steps;
-    profile.push([Math.cos(turn) * half, spring + Math.sin(turn) * half]);
-  }
-  profile.push([half, spring], [half, foot]);
-  const row = (u, inset = 0) => {
-    return profile.map(([d, v]) => {
-      return on(u, Math.max(foot, v - inset * Math.max((v - spring) / half, 0)), d * (1 - inset / half));
-    });
-  };
-  w.skin([row(0), row(long)], paint, { sharp: 0.4 });
-  if (floor !== null) {
-    w.quad(on(0, foot, half), on(long, foot, half), on(long, foot, -half), on(0, foot, -half), floor);
-  }
-  for (let index = 0; index < ribs; index += 1) {
-    const u = (long * (index + 0.5)) / ribs;
-    w.skin([row(u - 0.3), row(u - 0.3, 0.16), row(u + 0.3, 0.16), row(u + 0.3)], paint, { sharp: 0.7 });
+  for (const side of [-1, 1]) {
+    const [left, right] = [Math.min(at, at + side * half), Math.max(at, at + side * half)];
+    const sill = foot + 0.95;
+    lump(w, on, [left, right, foot, sill], -back - 0.03, 0.03 - back, wood);
+    lump(w, on, [left + 0.16, right - 0.16, foot + 0.2, sill - 0.18], 0.03 - back, 0.07 - back, look("wood", [0.42, 0.2, 0.12], open));
+    lattice(left, right, sill, spring - 0.1);
+    for (const u of [left + 0.05, right - 0.05]) {
+      lump(w, on, [u - 0.05, u + 0.05, sill, spring - 0.1], -back - 0.03, 0.05 - back, wood);
+    }
+    lump(w, on, [left, right, sill + 0.66, sill + 0.74], -back - 0.02, 0.04 - back, wood);
   }
 }

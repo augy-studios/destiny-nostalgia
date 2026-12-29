@@ -20,8 +20,8 @@ export const DECK = { kind: KIND.deck, a: 0.4, b: 0, tint: [1, 1, 1] };
 export const ROPE = { kind: KIND.rope, tint: [1, 1, 1] };
 export const PURPLE = { kind: KIND.sail, a: 0.55, b: 0.6, tint: [0.7, 0.32, 1.15] };
 export const DARK_SAIL = { kind: KIND.sail, a: 0.08, b: 0.7, tint: [0.15, 0.09, 0.23] };
-const ORANGE_LAMP = { kind: KIND.glow, a: 0.42, tint: [1.4, 0.5, 0.14] };
-const RED_BARS = { kind: KIND.glow, a: 0.28, tint: [1.45, 0.42, 0.34] };
+const ORANGE_LAMP = { kind: KIND.glow, a: 0.12, tint: [1.9, 0.5, 0.17] };
+const RED_BARS = { kind: KIND.glow, a: 0.1, tint: [1.9, 0.33, 0.28] };
 export const ORANGE_HOSE = { kind: KIND.hose, a: 0.22, tint: [1.5, 0.42, 0.12] };
 
 // A lamp the size of a fist.
@@ -86,6 +86,16 @@ export function banner(works, place, yaw, wide, long, tint = [0.62, 0.3, 0.95]) 
 export function mine(works, place, size, seed = 0) {
   const look = { kind: KIND.steel, a: 0.25, tint: [0.75, 1.05, 0.62] };
   works.stone(place, [size, size, size], look, 2, works.detail);
+  works.within("near", () => {
+    mineStuds(works, place, size, seed, look);
+  });
+  if (seed % 3 === 0) {
+    lamp(works, [place[0], place[1] + size * 0.32, place[2] + size * 0.36], RED_LAMP, size * 0.16);
+  }
+}
+
+// The studs of a mine.
+function mineStuds(works, place, size, seed, look) {
   for (let stud = 0; stud < [0, 2, 7][works.detail]; stud += 1) {
     const turn = stud * 2.4 + seed;
     const up = Math.sin(stud * 1.9 + seed) * 0.8;
@@ -96,9 +106,6 @@ export function mine(works, place, size, seed = 0) {
     }), [0, 1, 2].map((axis) => {
       return place[axis] + way[axis] * size * 0.56;
     }), size * 0.1, size * 0.08, 5, look);
-  }
-  if (seed % 3 === 0) {
-    lamp(works, [place[0], place[1] + size * 0.32, place[2] + size * 0.36], RED_LAMP, size * 0.16);
   }
 }
 
@@ -156,12 +163,14 @@ export function cannon(works, place, yaw, { tilt = 0.55, sides = 40, size = 1, s
         works.lathe([[2.62, 1.35], [2.76, 1.4], [2.8, 1.62], [2.7, 1.86], [2.34, 1.9], [2.2, 1.76], [2.12, 1.6]], sides, like(BLACK, { c: 1, tint: [0.72, 0.68, 0.66] }));
         works.lathe([[2.12, 1.6], [2.12, -0.95]], sides, like(BLACK, { b: 0.5, tint: [0.66, 0.6, 0.6] }));
         const teeth = [0, 30, 44][works.detail];
-        for (let tooth = 0; tooth < teeth; tooth += 1) {
-          const turn = (tooth / teeth) * FULL_TURN;
-          works.at([Math.sin(turn) * 2.74, 1.44, Math.cos(turn) * 2.74], turn, () => {
-            works.block([0.24, 0.34, 0.16], BLACK, { bevel: 0.03 });
-          });
-        }
+        works.within("middle", () => {
+          for (let tooth = 0; tooth < teeth; tooth += 1) {
+            const turn = (tooth / teeth) * FULL_TURN;
+            works.at([Math.sin(turn) * 2.74, 1.44, Math.cos(turn) * 2.74], turn, () => {
+              works.block([0.24, 0.34, 0.16], BLACK, { bevel: 0.03 });
+            });
+          }
+        });
         // Bars of red light inside, three by three.
         for (let group = 0; group < 6; group += 1) {
           const start = (group / 6) * FULL_TURN + 0.12;
@@ -169,12 +178,14 @@ export function cannon(works, place, yaw, { tilt = 0.55, sides = 40, size = 1, s
             const high = 0.3 + bar * 0.42;
             works.lathe([[2.08, high + 0.08], [2.08, high - 0.08]], Math.round(sides / 5), RED_BARS, { from: start, to: start + 0.8 });
           }
-          works.at([Math.sin(start - 0.12) * 2.06, 0, Math.cos(start - 0.12) * 2.06], start - 0.12, () => {
-            works.block([0.3, 1.5, 0.12], TAN, { bevel: 0.04 });
-          });
-          // Ribbed blocks on its back edge.
-          works.at([Math.sin(start + 0.4) * 2.5, -0.42, Math.cos(start + 0.4) * 2.5], start + 0.4, () => {
-            works.block([0.62, 0.72, 0.42], like(BLACK, { b: 1, tint: [0.7, 0.66, 0.64] }), { bevel: 0.07 });
+          works.within("middle", () => {
+            works.at([Math.sin(start - 0.12) * 2.06, 0, Math.cos(start - 0.12) * 2.06], start - 0.12, () => {
+              works.block([0.3, 1.5, 0.12], TAN, { bevel: 0.04 });
+            });
+            // Ribbed blocks on its back edge.
+            works.at([Math.sin(start + 0.4) * 2.5, -0.42, Math.cos(start + 0.4) * 2.5], start + 0.4, () => {
+              works.block([0.62, 0.72, 0.42], like(BLACK, { b: 1, tint: [0.7, 0.66, 0.64] }), { bevel: 0.07 });
+            });
           });
         }
       });
@@ -182,18 +193,19 @@ export function cannon(works, place, yaw, { tilt = 0.55, sides = 40, size = 1, s
   }, { size });
 }
 
-// The round pad under a cannon with its worn paint, its rim of grating, a rail on the
-// far side and the black wedges on it.
-export function pad(works, place, radius, { railFrom = 2.2, railTo = 5.2, yaw = 0, foot = 0.9, tint = [1, 1, 1] } = {}) {
-  works.at(place, yaw, () => {
-    const count = works.sidesFor(44);
+// The round pad under a cannon, the same piece everywhere: its plates, its slotted ring
+// and its band of grating are drawn by KIND.pad; here are its rim, a rail on the far
+// side, the two dark wedges with their upright lights and the small lamps on the floor.
+export function pad(works, place, radius, { railFrom = 2.2, railTo = 5.2, foot = 0.9, tint = [1, 1, 1] } = {}) {
+  works.at(place, 0, () => {
+    const count = works.sidesFor(48);
     const ring = [];
     for (let side = 0; side < count; side += 1) {
       const turn = (side / count) * FULL_TURN;
       ring.push([Math.sin(turn) * radius, 0, Math.cos(turn) * radius]);
     }
     works.lid(ring, { kind: KIND.pad, a: radius / 10, tint }, true);
-    works.lathe([[radius - 0.5, -foot], [radius + 0.1, -foot], [radius + 0.62, -0.3], [radius + 0.62, -0.1], [radius + 0.05, -0.06], [radius, 0]], 44, like(IRON, { a: 0.7 }), {
+    works.lathe([[radius - 0.5, -foot], [radius + 0.1, -foot], [radius + 0.42, -0.34], [radius + 0.42, -0.14], [radius + 0.05, -0.08], [radius, 0]], 48, like(IRON, { a: 0.7 }), {
       looks: (band) => {
         if (band === 3) {
           return { kind: KIND.steel, a: 0.6, b: 1, tint: [1.3, 1.15, 1] };
@@ -201,17 +213,62 @@ export function pad(works, place, radius, { railFrom = 2.2, railTo = 5.2, yaw = 
         return null;
       },
     });
-    // A step in its middle.
-    works.lathe([[radius * 0.3, 0], [radius * 0.3, 0.1], [radius * 0.28, 0.12], [0.02, 0.12]], 30, { kind: KIND.plates, a: 0.5, b: 0.3, tint: [1.1, 1, 0.86] });
-    rail(works, radius + 0.2, railFrom, railTo);
-    for (const turn of [railFrom + 0.5, (railFrom + railTo) / 2, railTo - 0.4]) {
-      works.at([Math.sin(turn) * radius * 0.72, 0, Math.cos(turn) * radius * 0.72], turn, () => {
-        works.block([0.6, 0.85, 1], BLACK, { bevel: 0.1, topShare: 0.5 });
-        works.at([0, 0.32, 0.5], 0, () => {
-          works.block([0.34, 0.07, 0.05], RED_BARS, { bevel: 0.02 });
-        }, { pitch: -0.4 });
-      });
+    if (railTo <= railFrom) {
+      return;
     }
+    works.within("middle", () => {
+      rail(works, radius + 0.1, railFrom, railTo);
+      padFittings(works, radius, railFrom, railTo);
+    });
+  });
+}
+
+// The wedges and the lamps on a pad, on the side of its rail.
+function padFittings(works, radius, railFrom, railTo) {
+  const middle = (railFrom + railTo) / 2;
+  for (const turn of [middle - 0.32, middle + 0.32]) {
+    works.at([Math.sin(turn) * radius * 0.86, 0, Math.cos(turn) * radius * 0.86], turn + Math.PI / 2, () => {
+      padWedge(works);
+    });
+  }
+  for (let index = 0; index < 5; index += 1) {
+    const turn = railFrom + ((railTo - railFrom) * (index + 0.5)) / 5;
+    if (Math.abs(turn - middle) < 0.2) {
+      continue;
+    }
+    works.at([Math.sin(turn) * radius * 0.92, 0, Math.cos(turn) * radius * 0.92], turn, () => {
+      works.block([0.7, 0.1, 0.26], BLACK, { bevel: 0.03 });
+      works.at([0, 0.1, 0], 0, () => {
+        works.block([0.54, 0.05, 0.13], ORANGE_LAMP, { bevel: 0.02 });
+      });
+    });
+  }
+}
+
+// One of the dark wedges on a pad: low in front, 1.1 m high behind, with a strip of
+// light standing at its high end.
+function padWedge(works) {
+  const half = 0.2;
+  const outline = [[-0.95, 0], [0.75, 0], [0.75, 1.12], [0.42, 1.12], [-0.95, 0.24]];
+  const look = like(BLACK, { a: 0.45, tint: [0.62, 0.58, 0.58] });
+  for (const side of [-1, 1]) {
+    const ring = outline.map(([x, y]) => {
+      return [x, y, side * half];
+    });
+    if (side < 0) {
+      ring.reverse();
+    }
+    works.face(ring, look, ring.map((place) => {
+      return [place[0], place[1]];
+    }));
+  }
+  for (let index = 1; index < outline.length; index += 1) {
+    const from = outline[index];
+    const to = outline[(index + 1) % outline.length];
+    works.face([[from[0], from[1], half], [from[0], from[1], -half], [to[0], to[1], -half], [to[0], to[1], half]], like(look, { a: 0.7, tint: [0.95, 0.86, 0.8] }));
+  }
+  works.at([0.56, 0.12, 0], 0, () => {
+    works.block([0.12, 0.92, half * 2 + 0.05], { kind: KIND.glow, a: 0.12, tint: [1.9, 0.72, 0.32] }, { bevel: 0.02 });
   });
 }
 
@@ -401,14 +458,16 @@ export function faceOf(works, size, skin, eyeLook = null) {
 export function tank(works, place, radius, high, look = TAN, stripe = true) {
   works.at(place, noise(place[0], 1, place[2]) * 6, () => {
     works.lathe([[radius * 1.1, 0], [radius * 1.1, high * 0.05], [radius * 0.96, high * 0.07], [radius * 0.96, high * 0.86], [radius * 0.86, high * 0.93], [radius * 0.5, high * 0.98], [0.02, high]], 20, look);
-    for (const share of [0.3, 0.62, 0.84]) {
-      works.lathe([[radius * 0.97, high * share - 0.08], [radius * 1.04, high * share - 0.05], [radius * 1.04, high * share + 0.05], [radius * 0.97, high * share + 0.08]], 20, like(IRON, { a: 0.6 }));
-    }
+    works.within("middle", () => {
+      for (const share of [0.3, 0.62, 0.84]) {
+        works.lathe([[radius * 0.97, high * share - 0.08], [radius * 1.04, high * share - 0.05], [radius * 1.04, high * share + 0.05], [radius * 0.97, high * share + 0.08]], 20, like(IRON, { a: 0.6 }));
+      }
+      works.tube([[radius * 1.02, 0.2, 0], [radius * 1.12, high * 0.4, 0], [radius * 1.02, high * 0.7, 0.2]], 0.07, 5, IRON);
+      works.lathe([[radius * 0.24, high * 0.97], [radius * 0.24, high * 1.05], [0.02, high * 1.06]], 10, IRON);
+    });
     if (stripe) {
       works.lathe([[radius * 0.985, high * 0.66], [radius * 0.985, high * 0.78]], 20, ORANGE);
     }
-    works.tube([[radius * 1.02, 0.2, 0], [radius * 1.12, high * 0.4, 0], [radius * 1.02, high * 0.7, 0.2]], 0.07, 5, IRON);
-    works.lathe([[radius * 0.24, high * 0.97], [radius * 0.24, high * 1.05], [0.02, high * 1.06]], 10, IRON);
   });
 }
 
@@ -455,15 +514,17 @@ export function crane(works, place, yaw, high, long, rise, load = 1) {
     works.tube([along(0, -0.22, 0.25), along(1, -0.04, 0.06)], 0.06, 4, IRON);
     works.tube([along(0, 0.22, 0.25), along(1, 0.04, 0.06)], 0.06, 4, IRON);
     const struts = [5, 9, 13][works.detail];
-    for (let index = 0; index < struts; index += 1) {
-      const share = index / struts;
-      const gap = 1 - share * 0.75;
-      let sideways = 0.22;
-      if (index % 2 === 0) {
-        sideways = -0.22;
+    works.within("middle", () => {
+      for (let index = 0; index < struts; index += 1) {
+        const share = index / struts;
+        const gap = 1 - share * 0.75;
+        let sideways = 0.22;
+        if (index % 2 === 0) {
+          sideways = -0.22;
+        }
+        works.tube([along(share, sideways * gap, 0.25 * gap), along(share + 0.5 / struts, 0, -0.22 * gap), along(share + 1 / struts, -sideways * gap, 0.25 * gap)], 0.03, 3, IRON);
       }
-      works.tube([along(share, sideways * gap, 0.25 * gap), along(share + 0.5 / struts, 0, -0.22 * gap), along(share + 1 / struts, -sideways * gap, 0.25 * gap)], 0.03, 3, IRON);
-    }
+    });
     works.at(tip, 0, () => {
       works.lathe([[0.3, -0.08], [0.46, -0.1], [0.46, 0.1], [0.3, 0.08], [0.3, -0.08]], 14, IRON);
     }, { roll: Math.PI / 2 });
@@ -482,11 +543,11 @@ export function crane(works, place, yaw, high, long, rise, load = 1) {
   });
 }
 
-// A cage of bars with a mine in each of its rooms.
-export function cage(works, place, yaw, wide, high, deep) {
+// A cage of bars with a mine in each of its rooms; `tint` is the colour of its bars.
+export function cage(works, place, yaw, wide, high, deep, tint = [1.2, 1.1, 1.05]) {
   works.at(place, yaw, () => {
     const half = [wide / 2, deep / 2];
-    const bars = like(IRON, { a: 0.7, tint: [1.2, 1.1, 1.05] });
+    const bars = like(IRON, { a: 0.7, tint });
     for (const x of [-1, 0, 1]) {
       for (const z of [-1, 1]) {
         works.pole([x * half[0], 0, z * half[1]], [x * half[0], high, z * half[1]], 0.09, 0.09, 4, bars);
@@ -506,13 +567,15 @@ export function cage(works, place, yaw, wide, high, deep) {
         works.pole([x * half[0], y, -half[1]], [x * half[0], y, half[1]], thick, thick, 4, bars);
       }
     }
+    works.within("near", () => {
+      for (const x of [-0.5, 0.5]) {
+        mine(works, [x * half[0], high * 0.3, 0], Math.min(deep, half[0], high) * 0.68, Math.round(place[0] + x));
+        mine(works, [x * half[0] * 0.9, high * 0.3 + Math.min(deep, half[0], high) * 0.62, 0.05], Math.min(deep, half[0], high) * 0.56, 2);
+      }
+    });
     const lid = { kind: KIND.mesh, a: 0.2, b: 0.4, c: 0, tint: [0.6, 0.55, 0.55] };
     works.face([[-half[0], high, half[1]], [half[0], high, half[1]], [half[0], high, -half[1]], [-half[0], high, -half[1]]], lid);
     works.face([[-half[0], 0.04, half[1]], [half[0], 0.04, half[1]], [half[0], 0.04, -half[1]], [-half[0], 0.04, -half[1]]], IRON);
-    for (const x of [-0.5, 0.5]) {
-      mine(works, [x * half[0], high * 0.3, 0], Math.min(deep, half[0], high) * 0.68, Math.round(place[0] + x));
-      mine(works, [x * half[0] * 0.9, high * 0.3 + Math.min(deep, half[0], high) * 0.62, 0.05], Math.min(deep, half[0], high) * 0.56, 2);
-    }
   });
 }
 

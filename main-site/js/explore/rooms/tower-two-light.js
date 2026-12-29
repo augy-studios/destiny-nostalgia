@@ -8,7 +8,7 @@ import { KINDS } from "./tower-two-shades.js";
 
 // What light goes through, and how much of a cell it fills all the same.
 const THIN = {
-  [KINDS.lamp]: 0, [KINDS.leaf]: 0.22, [KINDS.net]: 0.1, [KINDS.frond]: 0.05, [KINDS.lattice]: 0.25, [KINDS.strands]: 0.5, [KINDS.glass]: 0.25, [KINDS.cloth]: 0.8, [KINDS.ivy]: 0,
+  [KINDS.lamp]: 0, [KINDS.leaf]: 0.22, [KINDS.net]: 0.1, [KINDS.mesh]: 0.1, [KINDS.frond]: 0.05, [KINDS.lattice]: 0.25, [KINDS.strands]: 0.5, [KINDS.glass]: 0.25, [KINDS.cloth]: 0.4, [KINDS.bloom]: 0, [KINDS.ivy]: 0, [KINDS.trellis]: 0.4, [KINDS.bazaarFretwork]: 0.4, [KINDS.flower]: 0, [KINDS.batik]: 0.62, [KINDS.zigzag]: 0.7,
 };
 // How far apart the places are at which a face is put into the grid.
 const GRAIN = 0.55;

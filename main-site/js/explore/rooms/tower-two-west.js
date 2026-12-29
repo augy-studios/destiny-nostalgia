@@ -1,8 +1,9 @@
 // Explore: the west side of the Courtyard in the Tower of Destiny 2: the gallery with its
-// sails, the vaults and the post under it, Banshee-44's workshop, and Shaxx's corner.
-import { BANSHEE, BRIDGE, COURT, GALLERY, LEVELS, SHAXX, VAULTS, WAY } from "./tower-two-plan.js";
+// sails, the vaults under it, and Banshee-44's workshop.
+import { BANSHEE, BRIDGE, COURT, GALLERY, LEVELS, VAULTS, WAY } from "./tower-two-plan.js";
+import { DECK } from "./tower-two-court-plan.js";
 import { add, chanceAt } from "./tower-two-welder.js";
-import { PAINTS, airBox, archWall, barrel, ceilingLamp, crate, fern, flatRing, girder, holed, ivy, lantern, look, lump, pane, patch, pipes, plane, rack, rope, sail, sign, signOn, slab, sofa, table, wallLamp } from "./tower-two-parts.js";
+import { PAINTS, airBox, barrel, ceilingLamp, crate, fern, girder, holed, lantern, look, lump, pane, patch, pipes, plane, rack, rope, sail, signOn, slab, sofa, table, wallLamp } from "./tower-two-parts.js";
 import { shrub } from "./tower-two-tree.js";
 
 const ROOF = LEVELS.roof;
@@ -15,12 +16,13 @@ export function buildGalleryRooms(w) {
   const cast = PAINTS.concrete();
   const inside = PAINTS.shade(0.3);
   // The floor under it, its ceiling, and the wall behind the vaults and the post.
-  slab(w, inner, front, north, SHAXX.back, 0, look("court", [0.46, 0.45, 0.45], 0.55));
-  slab(w, inner - 0.2, front, north, south - 4.8, FLOOR_UNDER, PAINTS.shade(0.25));
-  const wall = plane([inner, 0, SHAXX.back], [0, -1]);
-  const long = SHAXX.back - north;
+  slab(w, inner, front, north, DECK.back, 0, look("court", [0.46, 0.45, 0.45], 0.55));
+  // It ends at the beam below, whose foot is as high.
+  slab(w, inner - 0.2, front - 1.4, north, south - 4.8, FLOOR_UNDER, look("facade", [0.46, 0.45, 0.45], 0.5));
+  const wall = plane([inner, 0, DECK.back], [0, -1]);
+  const long = DECK.back - north;
   const uOf = (z) => {
-    return SHAXX.back - z;
+    return DECK.back - z;
   };
   holed(w, wall, [0, long, 0, FLOOR_UNDER], [[uOf(WAY.front), uOf(WAY.back), 0, 4], [uOf(BANSHEE.front - 0.8), uOf(BANSHEE.back + 1.2), 0, 3.6]], inside, { deep: 0.6 });
   // It is pale above and navy below, with steel ribs from the floor to the ceiling.
@@ -29,23 +31,11 @@ export function buildGalleryRooms(w) {
     patch(w, wall, [uOf(from), uOf(to), 2.3, FLOOR_UNDER], look("concrete", [0.5, 0.5, 0.5], 0.42), 0.03);
     lump(w, wall, [uOf(from), uOf(to), 2.27, 2.35], 0, 0.09, PAINTS.steel(0.4));
   }
-  // Thick posts at the front with arches between them, and arches from post to post.
-  const places = [north + 0.6, 2.1, 7.2, 12.4, 20.6, 28.4];
-  for (let index = 0; index < places.length - 1; index += 1) {
-    const [from, to] = [places[index], places[index + 1]];
-    const on = plane([front, 0, to], [0, -1]);
-    const wide = to - from;
-    archWall(w, on, [0, wide, 0, FLOOR_UNDER], { at: wide / 2, half: wide / 2 - 0.62, spring: Math.max(FLOOR_UNDER - wide / 2 - 0.1, 1.9) + 0.5 - Math.max(0, wide / 2 - 2.9) * 0.4 }, cast, { deep: 1.1 });
-  }
-  for (const z of places) {
-    lump(w, plane([front, 0, z + 0.5], [0, -1]), [0, 1, 0, FLOOR_UNDER], 0, 0.22, cast);
-    lump(w, plane([front, 0, z + 0.6], [0, -1]), [0, 1.2, 0, 0.7], 0, 0.36, PAINTS.shade());
-  }
   // The edge of the gallery: a beam, a dark gutter and a parapet with plants.
   const edge = plane([front, 0, south], [0, -1]);
   const whole = south - north;
-  lump(w, edge, [0, whole, FLOOR_UNDER, ROOF], -1.4, 0.7, PAINTS.shade());
-  lump(w, edge, [0, whole, ROOF, ROOF + 0.72], 0.2, 0.55, cast);
+  lump(w, edge, [0, whole, FLOOR_UNDER, ROOF - 0.05], -1.4, 0.7, look("facade", [0.5, 0.485, 0.48]));
+  lump(w, edge, [0, whole, ROOF - 0.06, ROOF + 0.72], -0.01, 0.55, cast);
   lump(w, edge, [0, whole, FLOOR_UNDER + 0.2, FLOOR_UNDER + 0.42], 0.7, 0.86, PAINTS.dark());
   // The vaults are slim consoles, two and two, with a gilt relief in a niche between them.
   for (const z of VAULTS) {
@@ -69,26 +59,6 @@ export function buildGalleryRooms(w) {
   // The post: shelves with parcels behind a counter, between the way out and Banshee.
   const post = plane([inner, 0, WAY.back - 0.7], [0, -1]);
   lump(w, post, [0, 1.6, 0, 2.6], 0, 0.8, PAINTS.blue(0.4));
-  // Terminals and parcels at the front of the posts.
-  for (const [z, tint] of [[21.8, PAINTS.blue(0.6)], [26.8, PAINTS.white(0.6)]]) {
-    crate(w, [front - 0.7, 0, z], [1, 1, 1.3], tint, 0.1);
-    crate(w, [front - 0.8, 1, z + 0.1], [0.7, 0.6, 0.8], PAINTS.orange(0.6), 0.4);
-  }
-  const counter = [front + 2, 0, 25];
-  w.box([counter[0], 0.55, counter[2]], [0.8, 1.1, 3.2], PAINTS.dark(), "bottom");
-  w.box([counter[0], 1.14, counter[2]], [1, 0.08, 3.4], PAINTS.wood());
-  signOn(w, plane([counter[0] + 0.41, 0, counter[2]], [0, -1]), [-0.45, 0.45, 0.1, 1], 0.01, "poster", [0.12, 0.19, 0.4]);
-  crate(w, [counter[0] - 1.3, 0, counter[2] + 0.8], [0.9, 0.8, 1], PAINTS.white(), 0.2);
-  crate(w, [counter[0] - 1.2, 0, counter[2] - 0.8], [0.8, 1.1, 0.8], PAINTS.blue(), -0.1);
-  // The red awning over it, and lanterns.
-  const cloth = look("cloth", [0.5, 0.055, 0.05]);
-  sail(w, [[front + 0.6, 4.7, 28.2], [front + 0.6, 4.7, 21.6], [front + 4, 3.3, 21.8], [front + 4, 3.3, 28]], 0.3, cloth);
-  for (const z of [21.8, 28]) {
-    w.bar([front + 4, 0, z], [front + 4, 3.34, z], 0.09, 0.09, PAINTS.dark());
-  }
-  for (const [index, z] of [22.6, 24.9, 27.2].entries()) {
-    shine.push(lantern(w, [front + 3.8, 2.9, z], [[1, 0.3, 0.16], [1, 0.72, 0.3], [1, 0.3, 0.16]][index]));
-  }
   // The wall in the north, with a big slanted plate of cast stone beside the bridge.
   const end = plane([front, 0, north], [-1, 0]);
   holed(w, end, [0, front - back, 0, ROOF], [[1.2, 4.2, 0, 3.4]], cast, { deep: 0.6, side: PAINTS.shade(0.5) });
@@ -104,8 +74,9 @@ export function buildGalleryRooms(w) {
 // The passage from the Courtyard to the inner yard.
 export function buildWay(w) {
   const shine = [];
-  const { right, back, front } = WAY;
-  const left = WAY.left;
+  const { back, front } = WAY;
+  // West of here it is a bridge under the open sky (tower-two-court-service.js).
+  const left = WAY.right;
   const paint = PAINTS.shade(0.25);
   slab(w, left, GALLERY.inner, back, front, 0, look("cobble", [0.44, 0.38, 0.34], 0.3));
   slab(w, left, GALLERY.inner - 0.6, back, front, 4, PAINTS.shade(0.2));
@@ -118,8 +89,8 @@ export function buildWay(w) {
     const long = GALLERY.inner - 0.6 - left;
     patch(w, on, [0, long, 0, 4], paint);
     patch(w, on, [0, long, 0.02, 1.2], look("concrete", [0.36, 0.1, 0.06], 0.3), 0.03);
-    for (let index = 0; index < 5; index += 1) {
-      const u = 2.4 + index * 5.6;
+    for (let index = 0; index < 3; index += 1) {
+      const u = 2.4 + index * 7;
       lump(w, on, [u - 0.3, u + 0.3, 0, 4], 0, 0.3, PAINTS.cast(0.3));
       if (index % 2 === 0) {
         shine.push(wallLamp(w, on, [u + 2.8, 2.7], [1, 0.62, 0.3], { long: 0.8 }));
@@ -128,7 +99,7 @@ export function buildWay(w) {
       }
     }
   }
-  pipes(w, [[left, 3.7, back + 0.4], [right + 18, 3.7, back + 0.4]], 3, 0.09, PAINTS.steel(0.3), [0, 0, 1]);
+  pipes(w, [[left, 3.7, back + 0.4], [GALLERY.inner - 1, 3.7, back + 0.4]], 3, 0.09, PAINTS.steel(0.3), [0, 0, 1]);
   crate(w, [-24, 0, back + 0.8], [1.6, 1.2, 1.1], PAINTS.wood(0.3), 0.05);
   crate(w, [-26, 0, back + 0.7], [1.1, 0.8, 0.9], PAINTS.blue(0.3), 0.2);
   barrel(w, [-22.2, 0, back + 0.6], 0.34, 1, PAINTS.rail(0.3));
@@ -148,8 +119,6 @@ export function buildGalleryRoof(w) {
     const z = north + 0.6 + chanceAt(index, 1, 21) * (south - north - 1.2);
     fern(w, [front - 0.1, y + 0.6, z], 0.6 + chanceAt(index, 2, 21) * 0.5, look("leaf", [0.28 + 0.14 * chanceAt(index, 3, 21), 0.42, 0.17]), index + 200);
   }
-  ivy(w, [front + 0.58, y + 0.7, 13], [front + 0.58, y + 0.7, north + 1], 1.5, [1, 0, 0], PAINTS.leaf(), 21, 0.6);
-  ivy(w, [front + 0.58, y + 0.7, south], [front + 0.58, y + 0.7, 27], 1.7, [1, 0, 0], PAINTS.leaf(), 22, 0.6);
   // Rugs and washing hang over it.
   const cloths = [[0.42, 0.28, 0.12], [0.18, 0.24, 0.32], [0.5, 0.36, 0.2], [0.32, 0.12, 0.1], [0.42, 0.4, 0.34], [0.2, 0.26, 0.24]];
   for (let index = 0; index < 8; index += 1) {
@@ -186,13 +155,22 @@ export function buildGalleryRoof(w) {
   sail(w, [[front - 11, high + 3.6, 1], [front - 10, high + 3.2, 14], [front + 4.6, high + 0.2, 13.4], [front + 5.4, high + 1.8, -1]], 1.3, red, { edge: gold });
   sail(w, [[front - 10, high + 3, 13], [front - 9, high + 2.4, 27], [front + 6.6, high - 2.6, 25.2], [front + 4, high + 1, 12.4]], 1.4, red, { edge: gold });
   sail(w, [[front - 14, high + 2, -4], [front - 11, high + 4.4, 2], [front - 2, high + 2.6, 1], [front - 1, high + 0.4, -4.6]], 0.8, gold);
-  for (const [x, z, tall, foot] of [[front + 4.7, 13.4, high + 0.6, 0], [front + 5.5, -1.1, high + 2.4, 0], [front + 6.7, 25.3, high + 3.4, 0], [front - 10.4, 13.6, high + 3.6, y], [front - 9, 27.2, high + 2.8, y]]) {
+  for (const [x, z, tall, foot] of [[front - 10.4, 13.6, high + 3.6, y], [front - 9, 27.2, high + 2.8, y]]) {
     w.turned([x, foot, z], [0, 1, 0], [[0, 0.16], [0.5, 0.16], [0.52, 0.1], [tall - foot, 0.05]], 7, PAINTS.dark());
   }
-  // Wires from the masts, and a lattice mast with aerials.
-  for (const [from, to] of [[[front + 6.7, high + 3.2, 25.3], [front + 1, y + 0.8, 32]], [[front + 6.7, high + 3.2, 25.3], [7, 0.1, 34.6]], [[front + 4.7, high + 0.5, 13.4], [front - 9.6, high + 0.4, 20]]]) {
-    rope(w, from, to, 0.25, PAINTS.black(), { thick: 0.03 });
+  // Masts at the edge of the roof hold the corners over the Courtyard, on two struts.
+  for (const [corner, z] of [[[front + 4.6, high + 0.2, 13.4], 13.4], [[front + 5.4, high + 1.8, -1], -1], [[front + 6.6, high - 2.6, 25.2], 25.2]]) {
+    const foot = [front + 0.3, y + 0.7, z];
+    const tip = [front + 2.4, Math.max(corner[1], high) + 0.9, z];
+    w.bar(foot, tip, 0.14, 0.14, PAINTS.dark());
+    w.bar(add(foot, add(tip, foot, -1), 0.72), corner, 0.09, 0.09, PAINTS.dark());
+    w.bar(tip, corner, 0.03, 0.03, PAINTS.black());
+    for (const side of [-2.4, 2.4]) {
+      w.bar(add(foot, [0, 0, side]), add(foot, add(tip, foot, -1), 0.72), 0.04, 0.04, PAINTS.black());
+    }
   }
+  // Wires, and a lattice mast with aerials.
+  rope(w, [front - 10.4, high + 3, 13.6], [front - 9, high + 2.4, 27.2], 0.25, PAINTS.black(), { thick: 0.03 });
   w.truss([front - 6, y, 30.4], [front - 6, y + 11, 30.4], { wide: 0.8, high: 0.8, bay: 1.1, thick: 0.08, strut: 0.045, look: PAINTS.dark() });
   shine.push([front - 6, y + 11.3, 30.4, 2.2, 1, 0.24, 0.14, -0.8]);
   // Huts of cast stone and sheet metal at the back, with a second storey.
@@ -279,96 +257,5 @@ export function buildBanshee(w) {
   shine.push(ceilingLamp(w, [-20, 3.5, 21], [1.7, 0.2], [0.72, 0.85, 1]));
   shine.push(ceilingLamp(w, [-25.4, 3.5, 20.6], [1.7, 0.2], [0.72, 0.85, 1]));
   shine.push(ceilingLamp(w, [-19, 3.5, 26.6], [0.7, 0.2], [1, 0.9, 0.7]));
-  return shine;
-}
-
-// Lord Shaxx's corner: a steel deck open to the City, with a red ring on its floor and
-// long flags over it.
-export function buildShaxx(w) {
-  const shine = [];
-  const { left, right, back, front } = SHAXX;
-  const deck = look("deck", [0.42, 0.42, 0.46], 0.75);
-  slab(w, left, right, back, front, 0, deck);
-  w.box([(left + right) / 2, -0.5, front + 0.1], [right - left, 1, 0.3], PAINTS.dark());
-  const steel = PAINTS.dark(0.6);
-  const top = FLOOR_UNDER;
-  slab(w, left, right, back, front - 1.4, top, PAINTS.shade(0.25));
-  slab(w, left - 0.4, right + 0.6, GALLERY.south, front - 1, top + 0.5, look("deck", [0.4, 0.39, 0.38]));
-  w.box([(left + right) / 2, top + 0.25, front - 1.2], [right - left + 0.8, 0.7, 0.5], PAINTS.shade());
-  // Three thick posts at the edge, and the walls behind.
-  for (const x of [left + 0.5, -20.4, right - 0.3]) {
-    girder(w, [x, 0, front - 1.4], [x, top, front - 1.4], 0.7, steel, [1, 0, 0]);
-  }
-  girder(w, [right - 0.3, 0, GALLERY.south + 1], [right - 0.3, top, GALLERY.south + 1], 0.7, steel, [1, 0, 0]);
-  patch(w, plane([left, 0, front - 3], [0, -1]), [0, front - 3 - back, 0, top], PAINTS.shade(0.35));
-  const behind = plane([left, 0, back], [1, 0]);
-  patch(w, behind, [0, GALLERY.inner - left, 0, top], PAINTS.shade(0.35));
-  w.railing([[left + 0.2, 0, front - 0.3], [right - 0.1, 0, front - 0.3], [right - 0.1, 0, 35.2]], PAINTS.black(), { high: 1.1, step: 1.8, bars: 3 });
-  // The round red floor with a white rim and the sign of the Crucible.
-  const [x, z] = [-20.6, 37];
-  flatRing(w, [x, 0.012, z], 0.02, 3.8, 0, Math.PI * 2, 40, look("steel", [0.42, 0.07, 0.07], 0.8));
-  flatRing(w, [x, 0.022, z], 3.5, 3.62, 0, Math.PI * 2, 40, look("steel", [0.7, 0.68, 0.66], 0.8));
-  sign(w, [[x - 2.3, 0.03, z + 2.3], [x + 2.3, 0.03, z + 2.3], [x + 2.3, 0.03, z - 2.3], [x - 2.3, 0.03, z - 2.3]], "crucible", [0.56, 0.5, 0.5], 0.8);
-  // The tall white banner with red points, and the torn red flag with a lion.
-  const banner = plane([-22, 0, front - 2.1], [-1, 0]);
-  const white = look("cloth", [0.72, 0.7, 0.72], 0.8);
-  patch(w, banner, [-0.75, 0.75, 1, top], white);
-  signOn(w, banner, [-0.62, 0.62, 1.35, 2.6], 0.03, "crucible", [0.72, 0.7, 0.72], 0.8);
-  w.quad(banner(-0.75, top, 0.04), banner(-0.75, 3, 0.04), banner(-0.4, top, 0.04), banner(-0.4, top, 0.04), look("cloth", [0.5, 0.06, 0.07], 0.8));
-  w.quad(banner(0.75, top, 0.04), banner(0.4, top, 0.04), banner(0.75, 3, 0.04), banner(0.75, 3, 0.04), look("cloth", [0.5, 0.06, 0.07], 0.8));
-  const flag = plane([-18, 0, front - 1.7], [-1, 0]);
-  patch(w, flag, [-1.2, 1.2, 2, 4.4], look("cloth", [0.5, 0.05, 0.05], 0.8));
-  signOn(w, flag, [-0.7, 0.7, 2.6, 4], 0.03, "vanguard", [0.5, 0.05, 0.05], 0.8);
-  // Long pointed flags hang in rows from the beams.
-  const colours = [[0.56, 0.07, 0.08], [0.6, 0.6, 0.63], [0.75, 0.55, 0.12], [0.5, 0.07, 0.08]];
-  for (let row = 0; row < 3; row += 1) {
-    const zRow = 34 + row * 3.1;
-    w.bar([left + 0.4, top - 0.1, zRow], [right - 0.3, top - 0.1, zRow], 0.08, 0.08, steel);
-    for (let index = 0; index < 13; index += 1) {
-      const u = left + 1 + index * 1.06;
-      const long = 1 + 0.9 * chanceAt(index, row, 51);
-      const sway = (chanceAt(index, row, 52) - 0.5) * 0.7;
-      const paint = look("cloth", colours[Math.floor(chanceAt(index, row, 53) * 3.99)], 0.8);
-      const halfway = [u + sway * 0.3, top - long * 0.55, zRow + 0.14];
-      w.quad([halfway[0] - 0.17, halfway[1], halfway[2]], [halfway[0] + 0.17, halfway[1], halfway[2]], [u + 0.3, top - 0.12, zRow], [u - 0.3, top - 0.12, zRow], paint);
-      w.quad([u + sway, top - long, zRow], [u + sway, top - long, zRow], [halfway[0] + 0.17, halfway[1], halfway[2]], [halfway[0] - 0.17, halfway[1], halfway[2]], paint);
-    }
-  }
-  // The skull of a great beast hangs in a net.
-  const bone = look("stone", [0.56, 0.55, 0.47], 0.7);
-  const at = [-16.4, 3.4, 36.6];
-  w.within(at, [0.8, -0.35, 0.2], [0.3, 1, 0], [-0.2, 0, 1], () => {
-    w.skin([[-1.2, 0.05], [-0.9, 0.2], [-0.2, 0.32], [0.35, 0.46], [0.8, 0.42], [1.1, 0.12]].map(([u, size]) => {
-      return Array.from({ length: 8 }, (empty, step) => {
-        const turn = (step / 8) * Math.PI * 2;
-        return [u, Math.sin(turn) * size * 0.72 + 0.2, Math.cos(turn) * size];
-      });
-    }), bone, { isRound: true, sharp: 0.2 });
-    w.box([-0.2, -0.22, 0], [1.5, 0.12, 0.34], bone);
-    for (const side of [-0.34, 0.34]) {
-      w.bar([0.6, 0.5, side], [1.4, 0.95, side * 2], 0.09, 0.09, bone);
-      w.box([0.32, 0.36, side], [0.26, 0.2, 0.12], PAINTS.black(0.2));
-    }
-  });
-  for (const shift of [[-0.9, 0, 0.2], [0.8, 0, -0.2]]) {
-    w.bar(add(at, shift), add([at[0], top, at[2]], shift), 0.02, 0.02, PAINTS.black());
-  }
-  // Screens, cases and stools.
-  for (const [u, zAt, turn] of [[left + 1.8, front - 3.2, 0.5], [left + 1.6, 32, 1.3], [-15.2, front - 2.6, -0.4]]) {
-    crate(w, [u, 0, zAt], [1.6, 0.8, 1], PAINTS.dark(0.6), turn);
-    w.within([u, 0.8, zAt], [Math.cos(turn), 0, Math.sin(turn)], [0, 1, 0], [-Math.sin(turn), 0, Math.cos(turn)], () => {
-      w.box([0, 0.4, 0], [1.1, 0.74, 0.5], PAINTS.black(0.6), "bottom");
-      signOn(w, plane([0.48, 0.08, -0.26], [-1, 0]), [0, 0.96, 0, 0.62], 0.01, "screen", [0.05, 0.2, 0.26], 0.7);
-    });
-  }
-  const hung = plane([right - 0.7, 2.1, 33.6], [0, 1]);
-  lump(w, hung, [-0.2, 2, 0, 2.4], 0, 0.3, PAINTS.black(0.4));
-  signOn(w, hung, [0, 1.8, 0.3, 2.1], 0.32, "screen", [0.16, 0.12, 0.05], 0.5);
-  crate(w, [-15, 0, 32.6], [2, 1.2, 1.2], PAINTS.dark(0.6), 0);
-  shine.push(ceilingLamp(w, [-24, top, 31.6], [1.6, 0.2], [0.8, 0.88, 1]));
-  // The deck stands out over the City on braces.
-  for (const u of [left + 1, -20.4, right - 1]) {
-    girder(w, [u, -0.9, front - 0.6], [u, -13, GALLERY.south], 0.7, PAINTS.dark());
-  }
   return shine;
 }

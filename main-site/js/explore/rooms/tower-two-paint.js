@@ -61,18 +61,28 @@ const NOISE = `
   }
 `;
 
-// Clear blue above, pale mist at the edge of the land, soft bright heaps of cloud low
-// down and thin white streaks high up.
+// Clear violet blue above, pale mist and a flat band of cloud at the edge of the land, thin
+// streaks that gather round the sun, and the trails of many ships.
 const SKY_FRAGMENT = `
   varying vec2 vUv;
   ${NOISE}
   const vec3 SUN = vec3(${unit(SUN_WAY).map(real).join(", ")});
   float heaps(vec3 way) {
-    vec3 place = vec3(way.x * 2.6, way.y * 5.6, way.z * 2.6) + 4.0;
+    vec3 place = vec3(way.x * 3.4, way.y * 15.0, way.z * 3.4) + 4.0;
     float shape = cloud(place, 6) + 0.16 * cloud(place * 5.0 + 9.0, 4);
-    float band = smoothstep(-0.02, 0.1, way.y) * smoothstep(0.42, 0.12, way.y);
+    float band = smoothstep(-0.03, 0.02, way.y) * smoothstep(0.17, 0.04, way.y);
     float side = 0.5 + 0.5 * hills(vec3(way.x * 1.7, 3.0, way.z * 1.7));
-    return shape * (0.72 + 0.42 * side) * band;
+    return shape * (0.82 + 0.42 * side) * band;
+  }
+  // The trail of one ship: a thin line that bends a little and is torn here and there.
+  float trailAt(vec3 way, float ship) {
+    vec3 across = normalize(vec3(chance(vec3(ship, 1.0, 5.0)), chance(vec3(ship, 2.0, 5.0)), chance(vec3(ship, 3.0, 5.0))) - 0.5);
+    vec3 along = normalize(cross(across, vec3(0.31, 0.2, 0.93)));
+    float bend = 0.03 * sin(dot(way, along) * (3.0 + ship) + ship);
+    float wide = mix(0.0011, 0.0034, chance(vec3(ship, 4.0, 5.0)));
+    float aside = abs(dot(way, across) + bend + 0.0015 * hills(way * 60.0 + ship));
+    float torn = smoothstep(0.42, 0.62, cloud(way * 5.0 + ship * 3.7, 3));
+    return smoothstep(wide, wide * 0.2, aside) * torn * mix(0.35, 0.9, chance(vec3(ship, 6.0, 5.0)));
   }
   void main() {
     float turn = (vUv.x - 0.5) * 6.2831853;
@@ -81,10 +91,10 @@ const SKY_FRAGMENT = `
     float up = max(way.y, 0.0);
     float sun = max(dot(way, SUN), 0.0);
     float flat2 = max(dot(normalize(vec3(way.x, 0.0, way.z)), normalize(vec3(SUN.x, 0.0, SUN.z))), 0.0);
-    vec3 light = mix(vec3(0.36, 0.62, 0.9), vec3(0.1, 0.24, 0.58), smoothstep(0.05, 0.85, up));
-    vec3 edge = mix(vec3(0.5, 0.6, 0.7), vec3(0.86, 0.82, 0.72), flat2 * flat2 * 0.8);
-    light = mix(edge, light, smoothstep(0.0, 0.24, up));
-    light += vec3(0.5, 0.42, 0.3) * pow(sun, 7.0) * 0.6;
+    vec3 light = mix(vec3(0.16, 0.24, 0.51), vec3(0.075, 0.115, 0.35), smoothstep(0.08, 0.8, up));
+    vec3 edge = mix(vec3(0.225, 0.28, 0.43), vec3(0.37, 0.4, 0.5), flat2 * flat2 * 0.5);
+    light = mix(edge, light, smoothstep(0.0, 0.3, up));
+    light += vec3(0.34, 0.27, 0.36) * pow(sun, 14.0) * 0.5;
 
     // Thin streaks high up, seen as on a flat ceiling.
     vec2 ceiling = way.xz / (up + 0.16);
@@ -93,26 +103,35 @@ const SKY_FRAGMENT = `
     float streaks = cloud(vec3(drawn * 1.05, 1.0), 7);
     float patches = cloud(vec3(ceiling * 0.42, 8.0), 4);
     float puffs = cloud(vec3(ceiling * 6.5 + bend, 3.0), 4);
-    float thin = smoothstep(0.5, 0.82, streaks * 0.62 + patches * 0.55 + (puffs - 0.5) * 0.16) * smoothstep(0.07, 0.3, up);
-    vec3 pale = mix(vec3(0.62, 0.72, 0.84), vec3(1.1, 1.08, 1.04), thin) + vec3(0.3, 0.26, 0.18) * pow(sun, 3.0);
-    light = mix(light, pale, thin * 0.6);
+    float thin = smoothstep(0.6, 0.94, streaks * 0.62 + patches * 0.55 + (puffs - 0.5) * 0.16) * smoothstep(0.07, 0.3, up);
+    // Round the sun they are torn into long bright rags that all point at it.
+    vec3 fromSun = way - SUN * dot(way, SUN);
+    float round = atan(dot(fromSun, normalize(cross(SUN, vec3(0.0, 1.0, 0.0)))), fromSun.y);
+    float rays = cloud(vec3(cos(round) * 2.6, sin(round) * 2.6, length(fromSun) * 1.7) + bend * 0.9, 6);
+    rays = rays * 0.72 + 0.28 * cloud(way * 13.0 + bend, 4);
+    float rags = smoothstep(0.52, 0.7, rays) * smoothstep(0.7, 0.93, sun);
+    thin = max(thin, rags * 0.72);
+    vec3 pale = mix(vec3(0.42, 0.48, 0.66), vec3(0.86, 0.86, 0.94), thin) + vec3(0.24, 0.22, 0.2) * pow(sun, 8.0);
+    light = mix(light, pale, thin * 0.5);
 
     // Heaped clouds: lit where there is less cloud on the way to the sun.
     float thick = heaps(way);
-    float cover = smoothstep(0.43, 0.52, thick);
+    float cover = smoothstep(0.47, 0.56, thick);
     if (cover > 0.0) {
       vec3 toSun = normalize(SUN - way * dot(SUN, way) + vec3(0.0001));
       float beside = heaps(normalize(way + toSun * 0.035)) * 0.6 + heaps(normalize(way + toSun * 0.09)) * 0.4;
       float lit = clamp(0.5 + (thick - beside) * 6.0, 0.0, 1.0);
-      vec3 shade = mix(vec3(0.44, 0.52, 0.62), vec3(0.6, 0.6, 0.6), flat2);
-      vec3 bright = mix(vec3(0.98, 0.97, 0.94), vec3(1.5, 1.36, 1.1), flat2 * flat2);
+      vec3 shade = mix(vec3(0.21, 0.27, 0.45), vec3(0.3, 0.34, 0.48), flat2);
+      vec3 bright = mix(vec3(0.4, 0.45, 0.62), vec3(0.64, 0.65, 0.76), flat2 * flat2);
       vec3 heap = mix(shade, bright, lit * lit);
-      heap += vec3(0.8, 0.7, 0.5) * smoothstep(0.52, 0.45, thick) * pow(sun, 3.0);
-      light = mix(light, mix(heap, edge, smoothstep(0.13, 0.0, up) * 0.75), cover * 0.8);
+      heap += vec3(0.8, 0.7, 0.5) * smoothstep(0.56, 0.49, thick) * pow(sun, 3.0);
+      light = mix(light, mix(heap, edge, smoothstep(0.05, 0.0, up) * 0.6), cover * 0.52);
     }
-    // Two trails of ships.
-    float trail = abs(dot(way, normalize(vec3(0.42, -0.62, 0.66))) + 0.02 * sin(way.x * 5.0));
-    light += vec3(0.5, 0.46, 0.48) * smoothstep(0.0022, 0.0004, trail) * smoothstep(0.62, 0.7, hills(way * 2.1 + 9.0) + 0.2) * smoothstep(0.1, 0.2, up);
+    float trails = 0.0;
+    for (int ship = 0; ship < 14; ship++) {
+      trails = max(trails, trailAt(way, float(ship)));
+    }
+    light += vec3(0.3, 0.29, 0.32) * trails * smoothstep(0.1, 0.24, up);
     // Below the edge of the land there is only mist.
     light = mix(light, edge * 0.92, smoothstep(0.0, -0.02, way.y));
     gl_FragColor = vec4(sqrt(clamp(light / 2.4, 0.0, 1.0)) + (chance(vec3(gl_FragCoord.xy, 77.0)) - 0.5) / 255.0, 1.0);
@@ -125,8 +144,10 @@ const CITY_FRAGMENT = `
   varying vec2 vUv;
   ${NOISE}
   float river(vec2 place) {
-    float bend = -1500.0 - place.y * 0.32 + 520.0 * sin(place.y / 1050.0 + 0.6) + 160.0 * sin(place.y / 390.0);
-    return abs(place.x - bend) / (110.0 + 60.0 * sin(place.y / 700.0));
+    float bend = -1320.0 - place.y * 0.32 + 520.0 * sin(place.y / 1050.0 + 0.6) + 160.0 * sin(place.y / 390.0);
+    // It widens into a lake with ragged shores.
+    float shore = 150.0 * (cloud(vec3(place / 420.0, 12.0), 4) - 0.5);
+    return abs(place.x - bend + shore) / (260.0 + 190.0 * sin(place.y / 900.0 - 0.6));
   }
   void main() {
     vec2 place = (vUv - 0.5) * 9000.0 + vec2(0.0, ${real(WALL.z)});
@@ -147,14 +168,16 @@ const CITY_FRAGMENT = `
     vec2 inBlock = fract(block);
     vec2 house = floor(vec2(inBlock.x * 5.0, inBlock.y * 4.0) + 0.6 * chance(vec3(floor(block), 3.0)));
     float key = chance(vec3(floor(block) * 7.0 + house, 5.0));
-    vec3 roof = mix(vec3(0.42, 0.45, 0.5), vec3(0.7, 0.67, 0.63), key);
-    roof = mix(roof, vec3(0.42, 0.6, 0.72), step(0.82, chance(vec3(floor(block) * 3.0 + house, 15.0))));
-    roof = mix(roof, vec3(0.36, 0.42, 0.5), step(0.72, chance(vec3(floor(block) * 5.0 + house, 7.0))));
+    vec3 roof = mix(vec3(0.54, 0.38, 0.38), vec3(0.62, 0.58, 0.6), smoothstep(0.1, 0.5, key));
+    roof = mix(roof, vec3(0.44, 0.52, 0.56), step(0.88, chance(vec3(floor(block) * 3.0 + house, 15.0))));
+    roof = mix(roof, vec3(0.38, 0.42, 0.48), step(0.76, chance(vec3(floor(block) * 5.0 + house, 7.0))));
     vec2 inHouse = fract(vec2(inBlock.x * 5.0, inBlock.y * 4.0) + 0.6 * chance(vec3(floor(block), 3.0)));
     roof *= 0.62 + 0.5 * smoothstep(0.0, 0.16, min(inHouse.x, inHouse.y));
     float isStreet = max(step(inBlock.x, 0.09), step(inBlock.y, 0.1));
     roof = mix(roof, vec3(0.28, 0.32, 0.36), isStreet);
     lived = max(lived, 0.85 * smoothstep(1500.0, 700.0, length(place - vec2(0.0, 500.0))) * smoothstep(-40.0, 60.0, place.y));
+    // Some blocks are parks.
+    lived *= step(0.2, chance(vec3(floor(block / vec2(2.0, 1.0)), 21.0)));
     float isLived = step(0.4, lived + (chance(vec3(floor(block), 9.0)) - 0.5) * 0.7);
     colour = mix(colour, roof, isLived);
     glow = isLived * (step(0.985, chance(vec3(floor(place / 7.0), 11.0))) * 0.7 + isStreet * step(0.8, chance(vec3(floor(place / 12.0), 13.0))) * 0.45);
@@ -164,7 +187,7 @@ const CITY_FRAGMENT = `
     glow = max(glow, smoothstep(13.0, 6.0, road) * 0.34 * smoothstep(0.0, 0.3, lived));
     colour = mix(colour, vec3(0.6, 0.6, 0.58), smoothstep(20.0, 12.0, road) * step(0.1, lived));
     float wet = smoothstep(1.06, 0.98, river(place));
-    colour = mix(colour, vec3(0.62, 0.78, 0.88), wet);
+    colour = mix(colour, vec3(0.56, 0.62, 0.74), wet);
     glow = mix(glow, 0.0, wet);
     gl_FragColor = vec4(colour, clamp(glow, 0.0, 1.0));
   }
@@ -202,13 +225,15 @@ const WEAR_FRAGMENT = `
   }
 `;
 
-// Where each sign is in the picture of all signs: [left, top, wide, high] in sixths of
+// Where each sign is in the picture of all signs: [left, top, wide, high] in sevenths of
 // its side.
-const SIDE = 6;
+const SIDE = 7;
 const SIGNS = {
   rug: [0, 0, 2, 2], rosette: [2, 0, 2, 2], vanguard: [4, 0, 1, 1], crucible: [4, 1, 1, 1],
   bright: [0, 2, 1, 1], ramen: [1, 2, 1, 1], bazaar: [2, 2, 1, 2], star: [3, 2, 1, 2], letter: [4, 2, 1, 1],
-  number: [0, 3, 1, 1], screen: [1, 3, 1, 1], pad: [4, 3, 1, 1], orbit: [0, 4, 1, 1], snake: [1, 4, 1, 1], poster: [2, 4, 1, 1], shield: [3, 4, 1, 1], table: [4, 4, 1, 1],
+  number: [0, 3, 1, 1], screen: [1, 3, 1, 1], eyes: [4, 3, 1, 1], orbit: [0, 4, 1, 1], snake: [1, 4, 1, 1], poster: [2, 4, 1, 1], shield: [3, 4, 1, 1], table: [4, 4, 1, 1],
+  courtyard: [6, 0, 1, 2], engraved: [6, 2, 1, 1], sunflower: [6, 3, 1, 3], wreath: [6, 6, 1, 1],
+  hangarWay: [0, 6, 1, 1], courtyardWay: [1, 6, 1, 1],
   burst: [5, 0, 1, 1], relief: [5, 1, 1, 2], console: [5, 3, 1, 2], way: [0, 5, 1, 1], four: [1, 5, 1, 1], eye: [2, 5, 1, 1], safety: [3, 5, 1, 1], wings: [4, 5, 1, 1], laurel: [5, 5, 1, 1],
 };
 
@@ -299,8 +324,8 @@ function drawMarks(size) {
   const pale = "rgba(238, 230, 218, 0.96)";
   // Ikora's round rug: rings of petals in dark red.
   inSign("rug", () => {
-    const deep = "rgba(98, 20, 32, 1)";
-    const light = "rgba(196, 132, 126, 1)";
+    const deep = "rgba(94, 34, 38, 1)";
+    const light = "rgba(204, 162, 150, 1)";
     disc(0, 0, 0.98, deep);
     ring(0.93, 0.025, light);
     ring(0.86, 0.012, light);
@@ -461,10 +486,21 @@ function drawMarks(size) {
     line([[0.34, 0.6], [0.34, -0.6]], 0.03, light);
     ring(0.28, 0.02, light, 0.34, 0.1);
   });
-  inSign("pad", () => {
-    const yellow = "rgba(214, 170, 40, 0.95)";
-    for (const y of [-0.6, 0, 0.6]) {
-      shape([[-0.8, y - 0.2], [0, y + 0.16], [0.8, y - 0.2], [0.8, y], [0, y + 0.36], [-0.8, y]], yellow);
+  // The painted cloth across the Hangar's floor: a big dark eye in a ring of rays.
+  inSign("eyes", () => {
+    const ink = "rgba(30, 27, 24, 1)";
+    const ground = "rgba(190, 160, 98, 1)";
+    pen.fillStyle = ground;
+    pen.fillRect(-1, -1, 2, 2);
+    around(22, (index) => {
+      shape([[0.42, -0.02], [0.9 - 0.12 * (index % 2), -0.07], [0.9 - 0.12 * (index % 2), 0.05], [0.42, 0.03]], ink);
+    });
+    disc(0, 0, 0.38, ink);
+    ring(0.27, 0.05, ground);
+    disc(0, 0, 0.1, ground);
+    for (const side of [-1, 1]) {
+      line([[-1, side * 0.95], [1, side * 0.95]], 0.07, ink);
+      shape([[side, 0.5], [side * 0.8, 0], [side, -0.5]], ink);
     }
   });
   inSign("orbit", () => {
@@ -571,6 +607,35 @@ function drawMarks(size) {
     }
     write("HANGAR  ›", 0, -0.82, 0.24, "rgba(206, 196, 176, 0.96)");
   });
+  // The pale oval with a triangle that points from the upper hall to the Hangar.
+  inSign("hangarWay", () => {
+    const light = "rgba(222, 214, 200, 0.96)";
+    pen.save();
+    pen.translate(0, 0.3);
+    pen.scale(0.72, 1);
+    disc(0, 0, 0.64, light);
+    pen.restore();
+    shape([[-0.24, 0.02], [0.24, 0.02], [0, 0.6]], "rgba(140, 30, 30, 1)");
+    write("HANGAR  ›", 0, -0.5, 0.2, light);
+    write("机库  ›", 0, -0.8, 0.28, light);
+  });
+  // Its fellow on the blue wall, which points back to the Courtyard. It hangs twice as high
+  // as wide, so it is pressed flat here.
+  inSign("courtyardWay", () => {
+    const light = "rgba(222, 214, 200, 0.96)";
+    pen.scale(1, 0.5);
+    pen.save();
+    pen.translate(0, 0.9);
+    pen.scale(0.72, 1);
+    disc(0, 0, 0.84, light);
+    pen.restore();
+    shape([[-0.32, 0.56], [0.32, 0.56], [0, 1.2]], "rgba(44, 48, 104, 1)");
+    for (const [text, y] of [["COURTYARD", -0.42], ["PÁTIO", -0.86], ["庭院", -1.3]]) {
+      write(text, 0.12, y, 0.23, light);
+      line([[-0.68, y + 0.1], [-0.78, y], [-0.68, y - 0.1]], 0.05, light);
+      line([[-0.8, y + 0.1], [-0.9, y], [-0.8, y - 0.1]], 0.05, light);
+    }
+  });
   inSign("four", () => {
     pen.fillStyle = "rgba(196, 190, 178, 0.96)";
     pen.fillRect(-0.9, -0.62, 1.8, 1.24);
@@ -627,6 +692,79 @@ function drawMarks(size) {
       line(bow, 0.03, pale);
     }
     shape([[0, 0.56], [0.13, 0.1], [0.5, -0.1], [0.12, -0.16], [0.02, -0.6], [-0.12, -0.12], [-0.46, 0.02], [-0.12, 0.12]], pale);
+  });
+  // The Bazaar's own: the way sign to the Courtyard, the sign cut into the steel door of
+  // the second yard, the long orange cloth, and the crest on the great wall.
+  inSign("courtyard", () => {
+    const light = "rgba(206, 200, 184, 0.96)";
+    pen.save();
+    pen.translate(0, 0.9);
+    pen.scale(0.72, 1);
+    disc(0, 0, 0.84, light);
+    pen.restore();
+    for (let index = 0; index < 13; index += 1) {
+      const x = -0.42 + index * 0.07;
+      line([[x, 0.62], [x, 1.42 - Math.abs(x) * 1.7]], 0.036, "rgba(20, 28, 60, 1)");
+    }
+    for (const [text, y] of [["COURTYARD", -0.42], ["PÁTIO", -0.86], ["庭院", -1.3]]) {
+      write(text, -0.12, y, 0.23, light);
+      line([[0.68, y + 0.1], [0.78, y], [0.68, y - 0.1]], 0.05, light);
+      line([[0.8, y + 0.1], [0.9, y], [0.8, y - 0.1]], 0.05, light);
+    }
+  });
+  inSign("engraved", () => {
+    const light = "rgba(222, 226, 226, 0.95)";
+    disc(0, 0, 0.46, light);
+    const dark = "rgba(74, 80, 84, 1)";
+    for (let row = 0; row < 4; row += 1) {
+      for (let column = 0; column < 3; column += 1) {
+        const [x, y] = [-0.3 + column * 0.13, -0.24 + row * 0.15];
+        shape([[x - 0.055, y - 0.05], [x + 0.055, y - 0.05], [x, y + 0.06]], dark);
+        line([[0.12 + column * 0.1, y - 0.05], [0.17 + column * 0.1, y + 0.06]], 0.03, dark);
+      }
+    }
+    line([[0.05, -0.44], [0.05, 0.44]], 0.02, dark);
+    around(20, () => {
+      line([[0.54, 0], [0.92, 0]], 0.012, light);
+    });
+  });
+  inSign("sunflower", () => {
+    pen.fillStyle = "rgba(232, 134, 40, 1)";
+    pen.fillRect(-1, -3, 2, 6);
+    const red = "rgba(146, 26, 20, 1)";
+    for (const y of [-2.1, 0, 2.1]) {
+      pen.save();
+      pen.translate(0, y);
+      around(22, () => {
+        shape([[0.24, -0.02], [0.72, -0.07], [0.84, 0], [0.72, 0.07], [0.24, 0.02]], red);
+      });
+      ring(0.18, 0.05, red);
+      pen.restore();
+      for (const side of [-1, 1]) {
+        for (const lift of [-1, 1]) {
+          ring(0.17, 0.05, red, side * 0.62, y + lift * 1.05);
+          ring(0.06, 0.05, red, side * 0.62, y + lift * 1.05);
+        }
+      }
+    }
+    line([[-0.94, -3], [-0.94, 3]], 0.05, red);
+    line([[0.94, -3], [0.94, 3]], 0.05, red);
+  });
+  inSign("wreath", () => {
+    const faint = "rgba(226, 226, 222, 0.8)";
+    ring(0.5, 0.05, faint, 0, 0.1);
+    disc(0, 0.1, 0.4, "rgba(226, 226, 222, 0.34)");
+    shape([[-0.3, 0.12], [0, 0.42], [0.3, 0.12], [0.16, 0.12], [0, 0.26], [-0.16, 0.12]], faint);
+    for (const side of [-1, 1]) {
+      disc(side * 0.16, 0.02, 0.07, faint);
+      for (let index = 0; index < 9; index += 1) {
+        const turn = -1.35 + index * 0.27;
+        const [x, y] = [side * Math.cos(turn), Math.sin(turn)];
+        shape([[x * 0.6, 0.1 + y * 0.6], [x * 0.7 + y * 0.06 * side, 0.1 + y * 0.7 - 0.05], [x * 0.84, 0.16 + y * 0.8], [x * 0.7 - y * 0.06 * side, 0.1 + y * 0.7 + 0.05]], faint);
+      }
+      line([[side * 0.12, -0.6], [side * 0.12, -0.86]], 0.05, faint);
+    }
+    line([[0, -0.56], [0, -0.96]], 0.05, faint);
   });
   return canvas;
 }

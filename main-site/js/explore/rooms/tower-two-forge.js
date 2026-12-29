@@ -1,271 +1,363 @@
-// Explore: Ada-1's room in the Annex of the Tower of Destiny 2: a round white stage in
-// the dark with the loom over it, white threads from ring to floor, benches, screens in
-// the air, and walls of red panels.
-import { FORGE, LEVELS } from "./tower-two-plan.js";
+// Explore: Ada-1's room in the Annex of the Tower of Destiny 2: a long white floor with
+// red edges that leads to a round stage, white machines on both sides from which broad
+// straps of thread rise to the dark ceiling, red lockers along the walls, and over the
+// stage the loom in its thin ring, with a jointed figure that hangs in a shaft of light.
+import { ADA_WAY, FORGE, HIGHS } from "./tower-two-annex-plan.js";
+import { bareBrick, bowRail, edgedStairs, wallsOf } from "./tower-two-annex-parts.js";
 import { add, chanceAt } from "./tower-two-welder.js";
-import { PAINTS, ceilingLamp, crate, flatRing, girder, holed, look, lump, patch, pipes, plane, roundWall, rope, sign, signOn, slab } from "./tower-two-parts.js";
+import { PAINTS, ceilingLamp, crate, flatRing, girder, holed, look, lump, patch, pipes, roundWall, rope, signOn, slab } from "./tower-two-parts.js";
 
-const FLOOR = LEVELS.forge;
-const BLACK = look("steel", [0.12, 0.12, 0.15], 0.02);
-const WHITE = look("stone", [0.74, 0.73, 0.74], 0.02);
-const GREY = look("concrete", [0.34, 0.33, 0.38], 0.02);
-// How far the white floor reaches from the middle of the stage.
-const PLATE = 13.2;
-const COLD = look("lamp", [0.86, 0.9, 1], 1);
+const FLOOR = HIGHS.forge;
+const OPEN = 0.02;
+const ROUND = Math.PI * 2;
+const BLACK = look("steel", [0.12, 0.12, 0.14], OPEN);
+const WHITE = look("stone", [0.62, 0.62, 0.62], OPEN);
+const GLOSS = look("paving", [0.5, 0.5, 0.49], OPEN);
+const GREY = look("concrete", [0.22, 0.22, 0.24], OPEN);
+const RED = look("steel", [0.6, 0.04, 0.06], OPEN);
+const PLATE = look("steel", [0.42, 0.44, 0.46], OPEN);
+const THREAD = look("strands", [0.74, 0.72, 0.74], OPEN);
+const COLD = look("lamp", [0.86, 0.94, 1], 1);
+// The white floor: how far it reaches to both sides, how high it lies, where it begins.
+const HALF = 3.3;
+const RAISED = FLOOR + 0.42;
+const START = -155.2;
 
-function ringAt(w, [x, y, z], radius, wide, high, paint, sides) {
-  roundWall(w, [x, z], [[radius, y], [radius + wide, y], [radius + wide, y + high], [radius, y + high], [radius, y]], 0, Math.PI * 2, sides, paint, { sharp: 0.9 });
+function ringAt(w, [x, y, z], radius, wide, high, paint, sides, from = 0, to = ROUND) {
+  roundWall(w, [x, z], [[radius, y], [radius + wide, y], [radius + wide, y + high], [radius, y + high], [radius, y]], from, to, sides, paint, { sharp: 0.9 });
 }
 
-// The room itself: its floor, its walls with red panels, and its ceiling.
+// The room itself: its floor, the white way in, the walls with their lockers, the ceiling.
 export function buildForgeRoom(w) {
   const shine = [];
-  const { left, right, back, front, top } = FORGE;
-  const wide = right - left;
-  const deep = front - back;
-  slab(w, left, right, back, front, FLOOR, look("concrete", [0.13, 0.12, 0.14], 0.02));
-  // The white floor has eight sides, and a way to the door; a red line runs round it.
-  const red = look("steel", [0.52, 0.03, 0.05], 0.02);
-  const gloss = look("paving", [0.72, 0.71, 0.74], 0.02);
-  const middle = [FORGE.x, FLOOR + 0.03, FORGE.z];
-  flatRing(w, middle, 7, PLATE, 0, Math.PI * 2, 8, gloss);
-  roundWall(w, [FORGE.x, FORGE.z], [[PLATE + 0.44, FLOOR], [PLATE + 0.44, FLOOR + 0.1], [PLATE, FLOOR + 0.1], [PLATE, FLOOR]], 0, Math.PI * 2, 8, red, { sharp: 0.9 });
-  slab(w, FORGE.x + PLATE * 0.9, right, -32.6, -27.4, FLOOR + 0.12, gloss);
-  for (const z of [-32.6, -27.4]) {
-    w.box([(FORGE.x + PLATE * 0.96 + right) / 2, FLOOR + 0.08, z], [right - FORGE.x - PLATE * 0.96, 0.16, 0.4], red, "bottom");
+  const { left, right, back, front, top, x, z } = FORGE;
+  const walls = wallsOf(FORGE);
+  const { wide, deep } = walls;
+  slab(w, left, right, back, front, FLOOR, look("concrete", [0.32, 0.31, 0.32], OPEN));
+  slab(w, left, right, back, front, top, look("concrete", [0.09, 0.1, 0.11], 0.01));
+  // Open steps of grating lead up to it, with a white rail at the side.
+  for (let index = 0; index < 2; index += 1) {
+    w.box([START + 0.9 - index * 0.62, FLOOR + 0.14 + index * 0.15, z], [0.5, 0.05, HALF * 2 + 1.4 - index * 0.8], PAINTS.grate(OPEN));
+    for (const side of [-2.4, 0, 2.4]) {
+      w.bar([START + 1.2, FLOOR + 0.03, z + side], [START - 0.1, FLOOR + 0.3, z + side], 0.08, 0.1, PLATE);
+    }
   }
-  slab(w, left, right, back, front, top, look("concrete", [0.14, 0.14, 0.18], 0.01));
-  const walls = [[plane([left, 0, back], [1, 0]), wide], [plane([right, 0, front], [-1, 0]), wide], [plane([left, 0, front], [0, -1]), deep]];
-  const east = plane([right, 0, back], [0, 1]);
-  const door = [-31.6 - back, -28.4 - back];
-  for (const [on, long] of walls) {
+  bowRail(w, [[START + 1.4, FLOOR, z + HALF + 1.4], [START - 0.2, FLOOR, z + HALF + 1.4], [START - 0.2, FLOOR, z + HALF + 4.4]], WHITE, { high: 0.95 });
+  bowRail(w, [[START + 1.4, FLOOR, z - HALF - 1.4], [START - 0.2, FLOOR, z - HALF - 1.4], [START - 0.2, FLOOR, z - HALF - 4.4]], WHITE, { high: 0.95 });
+  // The white floor runs under the stage; red edges with dark joints go along with it.
+  const end = x + 3;
+  slab(w, end, START, z - HALF, z + HALF, RAISED, GLOSS);
+  w.box([START + 0.04, FLOOR + 0.2, z], [0.08, 0.42, HALF * 2], WHITE);
+  for (const side of [-1, 1]) {
+    w.box([(START + end) / 2, FLOOR + 0.22, z + side * (HALF + 0.16)], [START - end, 0.44, 0.34], RED, "bottom");
+    for (let at = START - 1.5; at > end; at -= 1.5) {
+      w.box([at, FLOOR + 0.23, z + side * (HALF + 0.16)], [0.05, 0.45, 0.36], BLACK, "bottom");
+    }
+  }
+  // Platforms for the machines on both sides, white too, with red rims.
+  for (const side of [-1, 1]) {
+    slab(w, x - 2, START, Math.min(z + side * (HALF + 0.33), z + side * 8.2), Math.max(z + side * (HALF + 0.33), z + side * 8.2), FLOOR + 0.24, look("paving", [0.42, 0.42, 0.43], OPEN));
+    w.box([(x - 2 + START) / 2, FLOOR + 0.12, z + side * 8.3], [START - x + 2, 0.25, 0.22], RED, "bottom");
+    w.box([START, FLOOR + 0.12, z + side * (HALF + 8.5) / 2], [0.2, 0.245, 8.3 - HALF], RED, "bottom");
+  }
+  // Walls: grey panels, and before them rows of tall red lockers with pale handles.
+  for (const [on, long] of [[walls.north, wide], [walls.south, wide], [walls.west, deep]]) {
     patch(w, on, [0, long, FLOOR, top], GREY);
-  }
-  holed(w, east, [0, deep, FLOOR, top], [[...door, FLOOR, FLOOR + 3.8]], GREY);
-  // Red panels between black ribs, with a pale line at their foot.
-  const sheet = look("panel", [0.5, 0.03, 0.05], 0.02);
-  for (const [index, [on, long]] of [...walls, [east, deep]].entries()) {
-    const count = Math.round(long / 4.6);
-    for (let part = 0; part <= count; part += 1) {
-      const u = Math.min(Math.max((long * part) / count, 0.3), long - 0.3);
-      lump(w, on, [u - 0.3, u + 0.3, FLOOR, top], 0, 0.8, BLACK);
-      if (part === count) {
+    const count = Math.round(long / 2.1);
+    for (let part = 0; part < count; part += 1) {
+      const [from, to] = [(long * part) / count, (long * (part + 1)) / count];
+      if (on === walls.north && to > long - 3) {
         continue;
       }
-      const middle = (long * (part + 0.5)) / count;
-      const half = long / count / 2 - 0.5;
-      const isDoor = index === 3 && middle + half > door[0] && middle - half < door[1];
-      if (isDoor) {
+      if (on === walls.south && from < 3) {
         continue;
       }
-      if (index === 1 || index === 2) {
-        lump(w, on, [middle - half, middle + half, FLOOR + 0.8, FLOOR + 3.6], 0, 0.24, sheet);
-        lump(w, on, [middle - half, middle + half, FLOOR + 3.7, FLOOR + 6.4], 0, 0.24, sheet);
-        lump(w, on, [middle - half, middle + half, FLOOR, FLOOR + 0.6], 0, 0.5, WHITE);
-      } else {
-        lump(w, on, [middle - half, middle + half, FLOOR + 0.2, FLOOR + 6.4], 0, 0.16, look("quilt", [0.2, 0.2, 0.22], 0.02));
-        pipes(w, [on(middle + half + 0.1, FLOOR, 0.5), on(middle + half + 0.1, top, 0.5)], 2, 0.07, PAINTS.steel(0.02), [0.2, 0, 0.2]);
+      lump(w, on, [from + 0.04, to - 0.04, FLOOR + 0.2, FLOOR + 6], 0, 0.8, look("steel", [0.56 + 0.06 * (part % 2), 0.04, 0.06], OPEN));
+      if (w.detail > 0) {
+        lump(w, on, [from + 0.04, to - 0.04, FLOOR + 3, FLOOR + 3.06], 0.8, 0.82, BLACK);
+        for (const v of [1.4, 3.9]) {
+          lump(w, on, [to - 0.3, to - 0.24, FLOOR + v, FLOOR + v + 0.36], 0.8, 0.86, WHITE);
+        }
       }
     }
+    lump(w, on, [0, long, FLOOR, FLOOR + 0.2], 0, 0.9, BLACK);
     lump(w, on, [0, long, top - 1.2, top - 0.6], 0, 0.6, BLACK);
   }
-  // Frames of light in the ceiling, over beams.
-  for (let index = 0; index < 7; index += 1) {
-    const x = left + 3.4 + index * 6.7;
-    girder(w, [x, top - 0.6, back], [x, top - 0.6, front], 0.7, BLACK);
+  // The east wall, with the way out in a steel frame between pads and old brick.
+  const door = [ADA_WAY.back - back, ADA_WAY.front - back];
+  const head = FLOOR + 5.2;
+  holed(w, walls.east, [0, deep, FLOOR, top], [[...door, FLOOR, head]], GREY);
+  for (const u of [door[0] - 0.24, door[1] + 0.24]) {
+    lump(w, walls.east, [u - 0.24, u + 0.24, FLOOR, head + 0.4], 0, 0.6, PLATE);
   }
-  for (const [x, z] of [[-172, -37], [-148, -37], [-148, -20]]) {
-    for (const [sideX, sideZ, sizeX, sizeZ] of [[0, 0.9, 3.4, 0.14], [0, -0.9, 3.4, 0.14], [1.7, 0, 0.14, 1.9], [-1.7, 0, 0.14, 1.9]]) {
-      w.box([x + sideX, top - 1.5, z + sideZ], [sizeX, 0.12, sizeZ], COLD);
-    }
-    w.box([x, top - 1.44, z], [4, 0.06, 2.4], BLACK);
-    for (const side of [-1.6, 1.6]) {
-      w.bar([x + side, top - 1.4, z], [x + side, top, z], 0.06, 0.06, BLACK);
-    }
-    shine.push([x, top - 1.8, z, 6, 0.72, 0.72, 1, 0.34]);
+  lump(w, walls.east, [door[0] - 0.48, door[1] + 0.48, head, head + 0.46], 0, 0.62, PLATE);
+  const pads = look("quilt", [0.44, 0.43, 0.46], OPEN);
+  for (const [from, to] of [[door[0] - 5, door[0] - 0.9], [door[1] + 0.9, door[1] + 5]]) {
+    lump(w, walls.east, [from, to, FLOOR, FLOOR + 3.2], 0, 0.3, pads);
+    lump(w, walls.east, [from, to, FLOOR + 3.4, FLOOR + 5.6], 0, 0.2, pads);
+    lump(w, walls.east, [from - 0.3, from, FLOOR, top], 0, 0.5, BLACK);
+    pipes(w, [walls.east(from - 0.6, FLOOR, 0.3), walls.east(from - 0.6, top, 0.3)], 2, 0.09, PLATE, [0, 0, 1]);
   }
-  pipes(w, [[left, top - 2.2, back + 0.8], [right, top - 2.2, back + 0.8]], 3, 0.14, BLACK, [0, 0.5, 0]);
-  // Black frames of glass stand in front of the door, with a screen in the air beside.
-  for (const z of [-34.4, -31.6, -28.4, -25.6]) {
-    w.bar([-150.4, FLOOR, z], [-150.4, FLOOR + 5.4, z], 0.24, 0.24, BLACK);
+  bareBrick(w, walls.east, [door[0] - 6.6, FLOOR + 1.6], [0.9, 1.4], 431, OPEN);
+  // A loose pad leans there, with teal boxes and the big grey case with cut corners.
+  w.quad([right - 1, FLOOR, z + 3.4], [right - 0.8, FLOOR, z + 5.6], [right - 0.34, FLOOR + 2.4, z + 5.6], [right - 0.5, FLOOR + 2.4, z + 3.5], pads, [[0, 0], [2.2, 0], [2.2, 2.4], [0, 2.4]]);
+  const teal = look("steel", [0.24, 0.5, 0.48], OPEN);
+  for (const [boxX, boxY, boxZ, size] of [[right - 1.4, 0, z + 6.8, 1], [right - 1.3, 0.62, z + 6.9, 0.8], [right - 1.3, 0, z - 3.6, 1], [right - 1.5, 0, z - 5, 1.1]]) {
+    crate(w, [boxX, FLOOR + boxY, boxZ], [0.9 * size, 0.6 * size, 1.3 * size], teal, 0.1);
   }
-  w.bar([-150.4, FLOOR + 5.4, -34.4], [-150.4, FLOOR + 5.4, -25.6], 0.3, 0.3, BLACK, { hasEnds: true });
-  w.bar([-150.4, FLOOR + 0.1, -34.4], [-150.4, FLOOR + 0.1, -31.6], 0.3, 0.2, BLACK);
-  w.bar([-150.4, FLOOR + 0.1, -28.4], [-150.4, FLOOR + 0.1, -25.6], 0.3, 0.2, BLACK);
-  // Weapons in lit cases on both sides of the way in.
-  for (const z of [-41, -18.4]) {
-    for (let index = 0; index < 3; index += 1) {
-      const x = -138.6 - index * 3.6;
-      crate(w, [x, FLOOR, z], [2.8, 1.1, 1.3], BLACK, 0);
-      w.box([x, FLOOR + 1.14, z], [2.6, 0.06, 1.1], COLD, "bottom");
-      w.box([x, FLOOR + 2.7, z], [2.8, 0.1, 0.24], BLACK);
-      w.box([x, FLOOR + 1.9, z], [1.5, 0.14, 0.1], look("steel", [0.5, 0.5, 0.56], 0.02));
-      w.box([x + 0.5, FLOOR + 1.76, z], [0.2, 0.34, 0.08], look("brass", [0.5, 0.36, 0.18], 0.02));
-      for (const side of [-1.36, 1.36]) {
-        w.bar([x + side, FLOOR + 1.1, z], [x + side, FLOOR + 2.7, z], 0.08, 0.08, BLACK);
-      }
-      shine.push([x, FLOOR + 1.3, z, 2.2, 0.8, 0.85, 1, 0.4]);
-    }
+  bigCase(w, [right - 3.6, FLOOR, z + 7.2]);
+  // Steel under the ceiling, thin lamps in rows, and pipes.
+  for (let index = 0; index < 6; index += 1) {
+    const at = left + 3 + index * 5.6;
+    girder(w, [at, top - 0.5, back], [at, top - 0.5, front], 0.6, BLACK);
   }
+  for (const [lampX, lampZ] of [[-154, -43.6], [-154, -32.4], [-158.6, -44.6], [-158.6, -31.4], [-163.4, -46], [-163.4, -30]]) {
+    w.box([lampX, top - 1.3, lampZ], [1.9, 0.07, 0.12], COLD);
+    w.box([lampX, top - 1.22, lampZ], [2.1, 0.1, 0.26], BLACK);
+    shine.push([lampX, top - 1.5, lampZ, 1.6, 0.9, 0.94, 1, 0.4]);
+  }
+  pipes(w, [[left, top - 1.8, back + 1.2], [right, top - 1.8, back + 1.2]], 3, 0.14, BLACK, [0, 0.5, 0]);
   return shine;
 }
 
-// One of the machines at the edge of the white floor, with its two straps of cloth.
-function machine(w, turn, seed) {
-  const { x, z, top } = FORGE;
-  const way = [Math.cos(turn), 0, Math.sin(turn)];
-  const side = [-way[2], 0, way[0]];
-  const far = PLATE - 0.7;
-  const cloth = look("strands", [0.84, 0.83, 0.85], 0.02);
-  function strap(wide, shift, places) {
-    for (let index = 0; index < places.length - 1; index += 1) {
-      const [one, two] = [places[index], places[index + 1]].map(([out, high]) => {
-        return add(add([x, high, z], way, out), side, shift);
-      });
-      w.quad(add(one, side, -wide / 2), add(one, side, wide / 2), add(two, side, wide / 2), add(two, side, -wide / 2), cloth, [[0, index], [wide * 4, index], [wide * 4, index + 1], [0, index + 1]]);
+// The big grey case with six cut corners, ribs, and white hoops at its feet.
+function bigCase(w, [x, y, z]) {
+  const paint = look("steel", [0.52, 0.53, 0.55], OPEN);
+  const line = [[-1.3, 0.3], [-0.8, 0.06], [0.8, 0.06], [1.3, 0.3], [1.3, 1.2], [0.8, 1.6], [-0.8, 1.6], [-1.3, 1.2]];
+  const row = (shift, size) => {
+    return line.map(([u, v]) => {
+      return [x + shift, y + 0.8 + (v - 0.8) * size, z + u * size];
+    });
+  };
+  w.skin([row(-0.8, 0.9), row(-0.66, 1), row(0.66, 1), row(0.8, 0.9)], paint, { isRound: true, sharp: 0.9 });
+  for (const shift of [-0.8, 0.8]) {
+    const places = row(shift, 0.9);
+    for (const [one, two, three, four] of [[0, 1, 2, 3], [0, 3, 4, 7], [7, 4, 5, 6]]) {
+      w.quad(places[one], places[two], places[three], places[four], paint);
+    }
+    for (const u of [-0.6, 0, 0.6]) {
+      w.bar([x + shift * 1.02, y + 0.3, z + u], [x + shift * 1.02, y + 1.4, z + u], 0.08, 0.12, WHITE);
     }
   }
-  strap(1.15, 0, [[far - 1.5, top - 0.4], [far - 0.75, (top + FLOOR) / 2], [far, FLOOR + 0.9]]);
-  const steps = [6, 10, 16][w.detail];
-  strap(0.8, 1.05, Array.from({ length: steps + 1 }, (empty, index) => {
-    const share = index / steps;
-    return [far - 8.4 + 8.2 * share, FLOOR + 0.8 + (top - FLOOR - 1.2) * (1 - share) ** 2.5];
-  }));
-  w.within(add([x, FLOOR + 0.04, z], way, far), side, [0, 1, 0], way, () => {
-    w.box([0.4, 0.26, 0], [3, 0.4, 1.5], WHITE);
-    w.box([0.4, 0.05, 0], [2.6, 0.1, 1.2], BLACK, "bottom");
-    w.box([0.4, 0.62, 0.3], [2.6, 0.36, 0.7], look("steel", [0.6, 0.6, 0.63], 0.02));
-    w.turned([-0.9, 0.86, 0], [1, 0, 0], [[0, 0.16], [2.7, 0.16], [2.7, 0.01]], [7, 10, 14][w.detail], BLACK);
-    for (const end of [-1, 1.8]) {
-      w.box([end, 0.66, 0], [0.2, 0.84, 0.9], WHITE, "bottom");
-    }
-    w.box([1.4, 0.82, -0.5], [0.4, 0.04, 0.3], look("lamp", [0.2, 0.7, 1], 0.8));
-  });
-  if (seed % 2 === 0) {
-    return [[...add(add([x, FLOOR + 1.2, z], way, far - 0.5), side, 1.4), 1.4, 0.3, 0.8, 1, 0.4]];
-  }
-  return [];
+  w.box([x, y + 0.03, z], [1.9, 0.06, 2.3], BLACK, "bottom");
 }
 
-// The stage with its rings, the loom, the threads and the benches.
+// One machine beside the white floor. `side` is -1 in the north and 1 in the south. A taut
+// strap of threads leans outwards to the ceiling, a slack one swings off to the wall.
+function machine(w, x, side, seed) {
+  const { z, top } = FORGE;
+  const base = FLOOR + 0.24;
+  const foot = z + side * (HALF + 1.4);
+  const out = [0, 0, side];
+  const along = [1, 0, 0];
+  const strap = (wide, places) => {
+    for (let index = 0; index < places.length - 1; index += 1) {
+      const [one, two] = [places[index], places[index + 1]];
+      w.quad(add(one, along, -wide / 2), add(one, along, wide / 2), add(two, along, wide / 2), add(two, along, -wide / 2), THREAD, [[seed, index], [seed + wide * 4, index], [seed + wide * 4, index + 1], [seed, index + 1]]);
+    }
+  };
+  strap(0.86, [[x - 0.6, base + 0.7, foot - side * 0.5], [x - 1.1, (base + top) / 2, foot + side * 0.3], [x - 1.6, top - 0.3, foot + side * 1.2]]);
+  strap(0.86, [[x - 0.6, base + 0.7, foot - side * 0.36], [x - 1.1, (base + top) / 2, foot + side * 0.5], [x - 1.6, top - 0.3, foot + side * 1.46]]);
+  const steps = [6, 9, 14][w.detail];
+  strap(1.1, Array.from({ length: steps + 1 }, (empty, index) => {
+    const share = index / steps;
+    return [x + 1 - 1.2 * share, base + 1 + (top - base - 2.4) * share ** 2.4, foot + side * (0.6 + 8.6 * share ** 0.9)];
+  }));
+  // The machine: a white trough on a dark foot, cheeks with bolts, rollers and an arm.
+  w.within([x, base, foot], along, [0, 1, 0], out, () => {
+    w.box([0.3, 0.08, 0.2], [3.2, 0.16, 2], BLACK, "bottom");
+    w.box([0.3, 0.42, 0.2], [3.4, 0.54, 1.9], WHITE, "bottom");
+    w.box([0.3, 0.76, 0.5], [2.6, 0.2, 1], PLATE);
+    for (const end of [-1.3, 0.1]) {
+      w.box([end, 0.78, -0.42], [0.16, 0.76, 0.74], PLATE);
+      w.box([end, 1.12, -0.42], [0.2, 0.18, 0.5], WHITE);
+      if (w.detail > 0) {
+        for (const [boltY, boltZ] of [[0.6, -0.62], [0.96, -0.6], [0.78, -0.22]]) {
+          w.turned([end - 0.09, boltY, boltZ], [-1, 0, 0], [[0, 0.07], [0.03, 0.07], [0.04, 0.01]], 7, WHITE);
+        }
+      }
+    }
+    w.turned([-1.3, 0.72, -0.42], [1, 0, 0], [[0, 0.16], [1.4, 0.16]], [7, 10, 14][w.detail], BLACK);
+    w.turned([0.4, 0.96, 0.6], [1, 0, 0], [[0, 0.02], [0, 0.26], [1.3, 0.26], [1.3, 0.02]], [7, 10, 16][w.detail], PLATE);
+    // The bent arm with a small green lamp at its elbow.
+    w.bar([0.4, 0.8, -0.2], [0.9, 1.5, 0.3], 0.2, 0.26, WHITE, { hasEnds: true });
+    w.bar([0.9, 1.5, 0.3], [1.7, 0.8, 0.5], 0.18, 0.24, WHITE, { hasEnds: true });
+    w.box([0.9, 1.52, 0.24], [0.3, 0.24, 0.24], PLATE);
+    w.box([0.9, 1.52, 0.08], [0.12, 0.12, 0.1], look("lamp", [0.6, 1, 0.76], 0.9));
+    w.turned([1.98, 0.5, 0.2], [0, 0, 1], [[0, 0.02], [0, 0.4], [0.24, 0.4], [0.24, 0.02]], [8, 12, 18][w.detail], BLACK);
+  });
+  return [[x + 0.9, base + 1.52, foot + side * 0.02, 0.8, 0.6, 1, 0.76, 0.4]];
+}
+
+// The round stage with its ring, the loom and the figure, the veil of threads behind it,
+// benches at its edge, and the machines along the way in.
 export function buildForgeStage(w) {
   const shine = [];
   const { x, z, radius, top } = FORGE;
-  const round = Math.PI * 2;
   const sides = [28, 44, 64][w.detail];
-  const high = FLOOR + 0.5;
-  roundWall(w, [x, z], [[radius + 1, FLOOR], [radius + 1, FLOOR + 0.2], [radius + 0.5, FLOOR + 0.2], [radius + 0.5, high]], 0, round, sides, BLACK, { sharp: 0.9 });
-  flatRing(w, [x, high, z], 0.02, radius + 0.5, 0, round, sides, look("paving", [0.86, 0.86, 0.88], 0.03));
-  for (const [inner, outer, paint] of [[radius - 0.2, radius, BLACK], [4.6, 4.68, BLACK], [4.3, 4.34, BLACK], [2.2, 2.26, BLACK]]) {
-    flatRing(w, [x, high + 0.02, z], inner, outer, 0, round, sides, paint);
+  const high = FLOOR + 0.78;
+  roundWall(w, [x, z], [[radius + 1.1, FLOOR], [radius + 1.1, FLOOR + 0.37], [radius + 0.5, FLOOR + 0.37], [radius + 0.5, high - 0.1], [radius + 0.6, high - 0.1], [radius + 0.6, high]], 0, ROUND, sides, look("steel", [0.3, 0.31, 0.33], OPEN), { sharp: 0.9 });
+  flatRing(w, [x, high, z], 0.02, radius + 0.6, 0, ROUND, sides, GLOSS);
+  for (const [inner, outer] of [[radius + 0.2, radius + 0.3], [3.4, 3.46], [1.7, 1.76]]) {
+    flatRing(w, [x, high + 0.015, z], inner, outer, 0, ROUND, sides, BLACK);
   }
-  ringAt(w, [x, FLOOR + 0.24, z], radius + 0.52, 0.06, 0.1, look("lamp", [0.86, 0.9, 1], 0.16), sides);
-  // Red light washes over the panels in the south and the west.
-  for (const [placeX, placeZ] of [[-172, -16.4], [-164, -16.4], [-156, -16.4], [-148, -16.4], [-179.6, -22], [-179.6, -30], [-179.6, -38]]) {
-    w.box([placeX, top - 1.5, placeZ], [0.7, 0.14, 0.7], look("lamp", [1, 0.8, 0.78], 0.8));
-    shine.push([placeX, top - 1.8, placeZ, 1.7, 1, 0.74, 0.74, 0.6]);
+  ringAt(w, [x, high - 0.3, z], radius + 0.52, 0.04, 0.1, look("lamp", [0.86, 0.94, 1], 0.3), sides);
+  // The way from the white floor up to it.
+  edgedStairs(w, [x + radius + 0.5, high, z], [x + radius + 1.4, RAISED, z], 3.4, 2, WHITE, { edge: BLACK });
+  // A thin dark ring on slim posts, with only a few short pieces of light on it.
+  const ringRadius = 3.5;
+  const ringHigh = high + 3.5;
+  ringAt(w, [x, ringHigh, z], ringRadius, 0.09, 0.08, BLACK, sides);
+  ringAt(w, [x, ringHigh + 0.55, z], ringRadius, 0.07, 0.07, BLACK, sides);
+  for (let index = 0; index < 8; index += 1) {
+    const turn = (index / 8) * ROUND + 0.2;
+    const at = [x + Math.cos(turn) * (ringRadius + 0.04), 0, z + Math.sin(turn) * (ringRadius + 0.04)];
+    w.bar([at[0], ringHigh, at[2]], [at[0], ringHigh + 0.6, at[2]], 0.05, 0.05, BLACK);
+    if (index % 2 === 0) {
+      w.bar([at[0], high, at[2]], [at[0], ringHigh, at[2]], 0.07, 0.07, BLACK);
+    } else {
+      ringAt(w, [x, ringHigh - 0.05, z], ringRadius + 0.01, 0.07, 0.04, COLD, 6, turn - 0.22, turn + 0.22);
+      shine.push([at[0], ringHigh, at[2], 1.2, 0.86, 0.94, 1, 0.5]);
+    }
+    w.bar([x + Math.cos(turn) * 0.5, ringHigh + 1.6, z + Math.sin(turn) * 0.5], [at[0], ringHigh + 0.58, at[2]], 0.03, 0.03, BLACK);
   }
-  // Two rings of light hang over the stage.
-  const ringHigh = FLOOR + 6.6;
-  ringAt(w, [x, ringHigh, z], 4.4, 0.34, 0.4, BLACK, sides);
-  ringAt(w, [x, ringHigh - 0.08, z], 4.5, 0.1, 0.06, COLD, sides);
-  ringAt(w, [x, ringHigh + 2, z], 6.4, 0.3, 0.3, BLACK, sides);
-  ringAt(w, [x, FLOOR + 4.6, z], 2.4, 0.12, 0.16, BLACK, sides);
-  ringAt(w, [x, FLOOR + 4.52, z], 2.42, 0.06, 0.06, COLD, sides);
+  // A frame of beams high over it, round the shaft the light falls through.
   for (let index = 0; index < 6; index += 1) {
-    const turn = (index / 6) * round + 0.26;
-    const way = [Math.cos(turn), 0, Math.sin(turn)];
-    w.bar([x + way[0] * 4.6, ringHigh + 0.4, z + way[2] * 4.6], [x + way[0] * 4.6, top, z + way[2] * 4.6], 0.08, 0.08, BLACK);
-    w.bar([x + way[0] * 2.46, FLOOR + 4.7, z + way[2] * 2.46], [x + way[0] * 4.4, ringHigh + 0.2, z + way[2] * 4.4], 0.05, 0.05, BLACK);
+    const [one, two] = [index, index + 1].map((step) => {
+      const turn = (step / 6) * ROUND;
+      return [x + Math.cos(turn) * 3.4, top - 1.5, z + Math.sin(turn) * 3.4];
+    });
+    w.truss(one, two, { wide: 0.3, high: 0.6, bay: 1.1, thick: 0.1, strut: 0.06, look: BLACK, sides: "left" });
+    w.bar(one, [one[0], top, one[2]], 0.12, 0.12, BLACK);
   }
-  // A huge white cloth hangs from the ceiling behind the loom, in folds that fan out.
-  const threads = look("strands", [0.8, 0.79, 0.81], 0.02);
-  const steps = [6, 10, 14][w.detail];
-  const parts = [26, 52, 84][w.detail];
-  const rows = [];
-  for (let step = 0; step <= steps; step += 1) {
-    const share = step / steps;
-    const row = [];
-    for (let part = 0; part <= parts; part += 1) {
-      const turn = 1.75 + (2.8 * part) / parts;
-      const fold = (0.06 + 0.4 * share) * Math.sin(turn * 11 + 1.6 * chanceAt(Math.floor(part / 5), 1, 205)) * (1 - 0.6 * share ** 4);
-      const far = 5.6 + 5 * share ** 2.1 + fold;
-      row.push([x + Math.cos(turn) * far, top - 0.5 + (FLOOR + 0.9 - top + 0.5) * share ** 0.9 + 0.5 * share * Math.abs(Math.sin(turn * 3.2)), z + Math.sin(turn) * far]);
-    }
-    rows.push(row);
-  }
-  for (let step = 0; step < steps; step += 1) {
-    for (let part = 0; part < parts; part += 1) {
-      w.quad(rows[step + 1][part + 1], rows[step + 1][part], rows[step][part], rows[step][part + 1], threads, [[part * 0.4, step], [part * 0.4 + 0.4, step], [part * 0.4 + 0.4, step + 1], [part * 0.4, step + 1]]);
-    }
-  }
+  w.turned([x, top - 0.08, z], [0, -1, 0], [[0, 2.2], [0.05, 0.02]], sides, look("lamp", [0.6, 0.94, 0.9], 0.8));
   for (let index = 0; index < 5; index += 1) {
-    const [one, two] = [rows[steps][Math.round((parts * index) / 5)], rows[steps][Math.round((parts * (index + 1)) / 5)]];
-    w.bar(one, two, 0.4, 0.34, BLACK, { hasEnds: true });
-    w.bar([one[0], FLOOR, one[2]], one, 0.26, 0.26, BLACK);
+    shine.push([x, top - 0.8 - index * 1.1, z, 3.6 - index * 0.2, 0.44, 0.86, 0.82, 0.2]);
   }
-  // Wide straps of cloth come down from the ceiling to low white machines, one of them
-  // taut and one that sags.
-  for (const [index, turn] of [0.62, 1.2, -0.62, -1.2, -1.75].entries()) {
-    shine.push(...machine(w, turn, index));
+  shine.push(...loom(w, [x, high, z], ringHigh));
+  veil(w);
+  for (const [index, at] of [-157.2, -160.8, -164.4].entries()) {
+    for (const side of [-1, 1]) {
+      shine.push(...machine(w, at, side, index * 2 + side));
+    }
   }
-  for (let index = 0; index < 16; index += 1) {
-    const turn = 0.9 + index * 0.28;
-    const spread = chanceAt(index, 1, 201);
-    rope(w, [x + Math.cos(turn) * 6.5, top - 0.6, z + Math.sin(turn) * 6.5], [x + Math.cos(turn + 0.5) * (2 + 3 * spread), ringHigh + 0.3, z + Math.sin(turn + 0.5) * (2 + 3 * spread)], 0.6, look("strands", [0.8, 0.8, 0.8], 0.02), { thick: 0.03 });
+  // Benches at the edge of the stage, with blue screens and folded cloth.
+  for (const [turn, far, long] of [[2.4, 4.4, 2.8], [3.2, 4.6, 3], [4.1, 4.4, 2.8], [1.3, 7.6, 2.4], [-1.3, 7.6, 2.4]]) {
+    shine.push(...bench(w, turn, far, long));
   }
-  // The loom hangs in the middle: arms, a head with needles, and green light.
-  const steel = look("steel", [0.56, 0.57, 0.6], 0.02);
-  w.turned([x, top - 1.8, z], [0, 1, 0], [[0, 0.5], [0.4, 0.8], [1.8, 0.8]], 14, BLACK);
-  w.turned([x, FLOOR + 4.7, z], [0, 1, 0], [[0, 0.1], [0.3, 0.42], [1.1, 0.42], [1.3, 0.24], [2, 0.24], [2.2, 0.5], [2.5, 0.5]], 14, steel);
-  w.turned([x, FLOOR + 3.1, z], [0, 1, 0], [[0, 0.02], [0.8, 0.09], [1.6, 0.14]], 8, WHITE);
-  for (let index = 0; index < 4; index += 1) {
-    const turn = (index / 4) * round + 0.5;
-    const way = [Math.cos(turn), 0, Math.sin(turn)];
-    const elbow = add([x, FLOOR + 5.6, z], way, 1.3);
-    w.bar([x, FLOOR + 6.4, z], elbow, 0.2, 0.26, WHITE);
-    w.bar(elbow, add([x, FLOOR + 4, z], way, 0.8), 0.14, 0.2, steel);
-    w.box(elbow, [0.34, 0.34, 0.34], BLACK);
-    w.box(add([x, FLOOR + 5.3, z], way, 0.44), [0.12, 0.5, 0.12], look("lamp", [0.4, 1, 0.6], 0.9));
-  }
-  shine.push([x, FLOOR + 5.4, z, 4.4, 0.4, 1, 0.56, 0.95]);
-  shine.push([x, FLOOR + 3.4, z, 1.8, 0.8, 0.9, 1, 0.8]);
-  // The benches on the stage: white tops, dark sides, a glass plate with blue light.
-  for (const [turn, far, long] of [[2.5, 5.2, 3.2], [3.5, 5.2, 3.2], [4.6, 5, 2.6], [1.55, 5, 2.6]]) {
+  signOn(w, wallsOf(FORGE).west, [14.9, 19.1, FLOOR + 5.2, FLOOR + 8.6], 0.03, "shield", [0.3, 0.3, 0.32], OPEN);
+  shine.push(ceilingLamp(w, [x + 6, top - 1.2, z], [1.4, 0.2], [0.86, 0.94, 1], { size: 2 }));
+  return shine;
+}
+
+// The loom: panes of pale light that open like wings round a stem of steel, and a slender
+// jointed figure that hangs from it over the stage.
+function loom(w, [x, high, z], ringHigh) {
+  const shine = [];
+  const { top } = FORGE;
+  const steel = look("steel", [0.62, 0.66, 0.68], OPEN);
+  const pane = look("lamp", [0.74, 0.96, 0.94], 0.5);
+  w.turned([x, ringHigh + 0.4, z], [0, 1, 0], [[0, 0.12], [0.2, 0.34], [1.6, 0.3], [1.8, 0.5], [top - ringHigh - 0.6, 0.5]], [8, 12, 16][w.detail], steel);
+  for (let index = 0; index < 6; index += 1) {
+    const turn = (index / 6) * ROUND + 0.5;
     const way = [Math.cos(turn), 0, Math.sin(turn)];
     const side = [-way[2], 0, way[0]];
-    w.within(add([x, high, z], way, far), side, [0, 1, 0], way, () => {
-      w.box([0, 0.44, 0], [long, 0.88, 1], BLACK, "bottom");
-      w.box([0, 0.5, 0], [long * 0.7, 0.5, 1.12], WHITE);
-      w.box([0, 0.94, 0], [long + 0.3, 0.12, 1.3], WHITE);
-      w.box([-0.4, 1.02, 0], [long * 0.5, 0.04, 0.9], look("lamp", [0.1, 0.5, 0.66], 0.34), "bottom");
-      for (const end of [-1, 1]) {
-        w.box([(end * long) / 2, 0.44, 0], [0.2, 0.9, 1.2], WHITE, "bottom");
-      }
-      for (let book = 0; book < 4; book += 1) {
-        w.box([long * 0.28 + 0.06 * book, 1.04 + book * 0.06, 0.1 * (book % 2)], [0.4, 0.06, 0.3], look("cloth", [[0.5, 0.42, 0.3], [0.3, 0.1, 0.08], [0.2, 0.24, 0.3]][book % 3], 0.02), "bottom");
-      }
-    });
-    shine.push([...add(add([x, high + 1.3, z], way, far), side, -0.4), 1.6, 0.4, 0.8, 1, 0.24]);
-  }
-  // Curved screens in the air behind them.
-  for (const [turn, far, foot] of [[2.95, 6.4, 1.7], [4, 6.6, 1.9], [2, 6.6, 1.8]]) {
-    const parts = 6;
-    const half = 0.24;
-    for (let part = 0; part < parts; part += 1) {
-      const [one, two] = [part, part + 1].map((step) => {
-        const angle = turn + half * (1 - (2 * step) / parts);
-        return [x + Math.cos(angle) * far, z + Math.sin(angle) * far];
-      });
-      w.quad([one[0], high + foot, one[1]], [two[0], high + foot, two[1]], [two[0], high + foot + 1.6, two[1]], [one[0], high + foot + 1.6, one[1]], look("panel", [0.05, 0.2, 0.26], 0.02));
+    const root = [x, ringHigh, z];
+    const at = (out, up, aside) => {
+      return add(add(add(root, way, out), [0, 1, 0], up), side, aside);
+    };
+    w.quad(at(0.5, 0.5, -0.16), at(0.5, 0.5, 0.16), at(1.3, 2.1, 0.4), at(1.3, 2.1, -0.4), pane);
+    w.quad(at(1.32, 2.2, -0.4), at(1.32, 2.2, 0.4), at(1.1, 3, 0.3), at(1.1, 3, -0.3), pane);
+    for (const aside of [-1, 1]) {
+      w.bar(at(0.46, 0.44, 0.2 * aside), at(1.3, 2.14, 0.46 * aside), 0.07, 0.09, steel);
     }
-    const [one, two] = [half, -half].map((shift) => {
-      return [x + Math.cos(turn + shift) * (far - 0.24), z + Math.sin(turn + shift) * (far - 0.24)];
-    });
-    sign(w, [[one[0], high + foot + 0.1, one[1]], [two[0], high + foot + 0.1, two[1]], [two[0], high + foot + 1.5, two[1]], [one[0], high + foot + 1.5, one[1]]], "screen", [0.05, 0.16, 0.2], 0.02);
-    shine.push([x + Math.cos(turn) * (far - 0.6), high + foot + 0.8, z + Math.sin(turn) * (far - 0.6), 2.4, 0.2, 0.74, 0.9, 0.16]);
+    w.bar(at(0.3, 1.8, 0), at(1.3, 2.15, 0), 0.09, 0.12, WHITE);
+    w.bar(at(0.34, 0.2, 0), at(0.24, -0.7, 0), 0.04, 0.06, steel);
   }
-  signOn(w, plane([FORGE.left, 0, FORGE.front], [0, -1]), [14.4, 18.6, FLOOR + 5.4, FLOOR + 9.6], 0.84, "shield", [0.2, 0.2, 0.26], 0.02);
-  shine.push(ceilingLamp(w, [x, top - 0.9, z], [1.6, 1.6], [0.86, 0.88, 1], { size: 5 }));
+  shine.push([x, ringHigh + 1.4, z, 4.6, 0.6, 0.96, 0.9, 0.6]);
+  // The figure: a head, a ribbed chest, a waist, arms and legs of thin steel, seen green
+  // from the lamps round it. It isn't whole yet: its legs end over the floor.
+  const pale = look("steel", [0.6, 0.72, 0.6], OPEN);
+  const turnedSides = [6, 9, 14][w.detail];
+  w.bar([x, ringHigh + 0.4, z], [x, ringHigh - 0.5, z], 0.05, 0.05, steel);
+  w.turned([x, ringHigh - 0.76, z], [0, 1, 0], [[0, 0.05], [0.08, 0.12], [0.2, 0.13], [0.28, 0.02]], turnedSides, pale);
+  w.turned([x, ringHigh - 1.5, z], [0, 1, 0], [[0, 0.1], [0.14, 0.15], [0.44, 0.22], [0.6, 0.18], [0.7, 0.05]], turnedSides, pale);
+  w.turned([x, ringHigh - 1.84, z], [0, 1, 0], [[0, 0.04], [0.08, 0.17], [0.2, 0.14], [0.34, 0.08]], turnedSides, pale);
+  for (const side of [-1, 1]) {
+    const shoulder = [x + 0.05, ringHigh - 0.94, z + side * 0.24];
+    const elbow = [x + 0.12, ringHigh - 1.4, z + side * 0.42];
+    const hip = [x, ringHigh - 1.8, z + side * 0.11];
+    const knee = [x + 0.1, ringHigh - 2.3, z + side * 0.13];
+    w.bar(shoulder, elbow, 0.08, 0.08, pale);
+    w.bar(elbow, [x + 0.3, ringHigh - 1.76, z + side * 0.36], 0.06, 0.06, pale);
+    w.bar(hip, knee, 0.1, 0.1, pale);
+    w.bar(knee, [x, ringHigh - 2.72, z + side * 0.12], 0.07, 0.07, pale);
+    w.box(elbow, [0.1, 0.1, 0.1], BLACK);
+    w.box(knee, [0.12, 0.12, 0.12], BLACK);
+    w.box([x + 0.5, ringHigh - 0.9, z + side * 0.7], [0.08, 0.4, 0.08], look("lamp", [0.5, 1, 0.6], 0.9));
+    w.bar([x + 0.5, ringHigh - 0.7, z + side * 0.7], [x, ringHigh + 0.4, z + side * 0.3], 0.04, 0.04, steel);
+  }
+  shine.push([x + 0.4, ringHigh - 1.1, z, 2, 0.5, 1, 0.56, 0.7]);
+  // A pointed glass under it, and a round table with a pale light.
+  w.turned([x, high, z], [0, 1, 0], [[0, 0.8], [0.1, 0.8], [0.14, 0.6], [0.4, 0.5], [0.44, 0.02]], turnedSides, WHITE);
   return shine;
+}
+
+// The veil: threads from the ceiling to a low frame behind the stage, in slack bows.
+function veil(w) {
+  const { x, z, top } = FORGE;
+  const threads = look("strands", [0.7, 0.66, 0.72], OPEN);
+  const parts = 8;
+  const steps = [4, 7, 11][w.detail];
+  const grain = [2, 3, 5][w.detail];
+  for (let part = 0; part < parts; part += 1) {
+    const from = 1.5 + (part * 3.28) / parts;
+    const to = 1.5 + ((part + 0.94) * 3.28) / parts;
+    const place = (column, step) => {
+      const share = step / steps;
+      const across = column / grain;
+      const turn = from + (to - from) * across;
+      const slack = Math.sin(across * Math.PI);
+      const far = 3.2 + 5.6 * share ** 1.8 - 0.7 * slack * Math.sin(share * Math.PI);
+      const y = top - 0.6 - (top - 0.6 - FLOOR - 1.4) * share ** 0.8 - 0.8 * slack * (1 - share) * share * 4;
+      return [x + Math.cos(turn) * far, y, z + Math.sin(turn) * far];
+    };
+    for (let step = 0; step < steps; step += 1) {
+      for (let column = 0; column < grain; column += 1) {
+        w.quad(place(column, step + 1), place(column + 1, step + 1), place(column + 1, step), place(column, step), threads, [[part * 3 + column * 0.6, step], [part * 3 + column * 0.6 + 0.6, step], [part * 3 + column * 0.6 + 0.6, step + 1], [part * 3 + column * 0.6, step + 1]]);
+      }
+    }
+    const [one, two] = [place(0, steps), place(grain, steps)];
+    w.bar(one, two, 0.3, 0.26, BLACK, { hasEnds: true });
+    w.bar([one[0], FLOOR, one[2]], one, 0.2, 0.2, BLACK);
+  }
+  // Loose threads from the frame of beams to all sides.
+  for (let index = 0; index < [8, 14, 22][w.detail]; index += 1) {
+    const turn = index * 2.399;
+    const far = 6 + 5 * chanceAt(index, 1, 201);
+    rope(w, [x + Math.cos(turn) * 3.4, top - 1.6, z + Math.sin(turn) * 3.4], [x + Math.cos(turn + 0.4) * far, top - 0.4, z + Math.sin(turn + 0.4) * far], 0.9, look("steel", [0.7, 0.7, 0.72], OPEN), { thick: 0.02 });
+  }
+}
+
+// A bench on dark legs: a white top, a pane of blue light, and rolls of cloth.
+function bench(w, turn, far, long) {
+  const { x, z, radius } = FORGE;
+  const way = [Math.cos(turn), 0, Math.sin(turn)];
+  const side = [-way[2], 0, way[0]];
+  let y = FLOOR + 0.78;
+  if (far > radius + 1) {
+    y = FLOOR + 0.24;
+  }
+  const at = add([x, y, z], way, far);
+  w.within(at, side, [0, 1, 0], way, () => {
+    w.box([0, 0.44, 0], [long, 0.88, 0.8], BLACK, "bottom");
+    w.box([0, 0.5, 0], [long * 0.7, 0.5, 0.92], WHITE);
+    w.box([0, 0.94, 0], [long + 0.2, 0.1, 1.1], WHITE);
+    w.quad([-0.7, 1.05, 0.2], [0.4, 1.05, 0.2], [0.4, 1.7, 0.34], [-0.7, 1.7, 0.34], look("lamp", [0.3, 0.8, 0.94], 0.34));
+    w.box([-0.15, 1.02, 0.2], [0.5, 0.08, 0.3], PLATE);
+    for (let roll = 0; roll < 3; roll += 1) {
+      w.turned([long * 0.24, 1.07 + 0.12 * Math.floor(roll / 2), -0.2 + 0.2 * (roll % 2)], [1, 0, 0], [[0, 0.02], [0, 0.09], [0.5, 0.09], [0.5, 0.02]], [6, 8, 12][w.detail], look("cloth", [[0.6, 0.05, 0.07], [0.7, 0.68, 0.66], [0.2, 0.24, 0.3]][roll], OPEN));
+    }
+  });
+  return [[...add(at, [0, 1, 0], 1.5), 1.6, 0.36, 0.8, 0.95, 0.24]];
 }

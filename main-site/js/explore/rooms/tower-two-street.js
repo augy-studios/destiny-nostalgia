@@ -1,327 +1,263 @@
-// Explore: the ways round the Bazaar in the Tower of Destiny 2: the inner yard with the
-// green tree and its tiled galleries, the lane from there to the square, and the room
-// of New Monarchy with its cloth ceiling.
-import { FOYER, LANE, LEVELS, MONARCHY, WAY } from "./tower-two-plan.js";
-import { add, chanceAt } from "./tower-two-welder.js";
-import { PAINTS, barrel, crate, crossRail, fern, flatRing, holed, ivy, lantern, latticeDoor, lights, look, lump, patch, pipes, plane, rope, roundWall, sail, signOn, slab, sofa, stairs, table, vault, wallLamp } from "./tower-two-parts.js";
-import { GREEN_LEAVES, bed, shrub, tree } from "./tower-two-tree.js";
+// Explore: the way into the Bazaar in the Tower of Destiny 2: the inner yard with its red
+// walls, wooden galleries and the green tree.
+import { FOYER, FOYER_WAY, LANE, LEVELS, WAY } from "./tower-two-plan.js";
+import { chanceAt } from "./tower-two-welder.js";
+import { PAINTS, archBand, barrel, crate, crossRail, fern, flatRing, holed, ivy, look, lump, patch, plane, rack, roundWall, sail, signOn, slab, sofa, stairs, table } from "./tower-two-parts.js";
+import { GREEN_LEAVES, tree } from "./tower-two-tree.js";
+import { HUES, clothLine, longLantern, pans, pot } from "./tower-two-bazaar-parts.js";
 
 const GROUND = LEVELS.bazaar;
-const LOW = LEVELS.ikora;
-const CLOTHS = [[0.5, 0.1, 0.1], [0.12, 0.11, 0.13], [0.5, 0.42, 0.32], [0.3, 0.07, 0.07], [0.2, 0.2, 0.25], [0.5, 0.2, 0.1]];
+const ROUND = Math.PI * 2;
+const GALLERY = 0.5;
+const UPPER = 4.3;
 
-// The inner yard: a sunken floor with a tree, galleries in two storeys, and sails.
+// A doorway with a white frame and a cut frieze over it, closed with a dark door.
+function whiteDoor(w, on, [at, foot], half, high, open) {
+  const white = HUES.kerb(open);
+  patch(w, on, [at - half, at + half, foot, foot + high], look("container", [0.3, 0.25, 0.23], open * 0.7), 0.03);
+  lump(w, on, [at - 0.03, at + 0.03, foot, foot + high], 0.03, 0.07, PAINTS.black(open));
+  for (const side of [-1, 1]) {
+    lump(w, on, [at + side * (half + 0.18) - 0.18, at + side * (half + 0.18) + 0.18, foot, foot + high + 0.7], 0, 0.22, white);
+    lump(w, on, [at + side * (half + 0.18) - 0.26, at + side * (half + 0.18) + 0.26, foot + high - 0.24, foot + high], 0, 0.3, white);
+  }
+  lump(w, on, [at - half - 0.5, at + half + 0.5, foot + high + 0.6, foot + high + 0.78], 0, 0.3, white);
+  patch(w, on, [at - half, at + half, foot + high, foot + high + 0.6], PAINTS.dark(open * 0.6), 0.05);
+  w.quad(on(at - half, foot + high, 0.12), on(at + half, foot + high, 0.12), on(at + half, foot + high + 0.6, 0.12), on(at - half, foot + high + 0.6, 0.12), look("bazaarFretwork", [0.6, 0.42, 0.28], open), [[0, 0], [half * 2, 0], [half * 2, 0.5], [0, 0.5]]);
+}
+
+// A row of ochre wooden bays with round heads, shutters and lattices, over a white band.
+function woodGallery(w, on, [from, to], open) {
+  const count = Math.max(1, Math.round((to - from) / 2.5));
+  const each = (to - from) / count;
+  const wood = look("wood", [0.58, 0.34, 0.16], open);
+  const lattice = look("lattice", [0.54, 0.31, 0.15], open);
+  const [foot, spring] = [GALLERY + 0.1, GALLERY + 2.2];
+  const half = each / 2 - 0.2;
+  patch(w, on, [from, to, GALLERY, UPPER - 0.3], look("lime", [0.3, 0.17, 0.1], open * 0.6), 0.02);
+  for (let index = 0; index <= count; index += 1) {
+    lump(w, on, [from + each * index - 0.14, from + each * index + 0.14, GALLERY, UPPER - 0.3], 0, 0.34, wood);
+  }
+  for (let index = 0; index < count; index += 1) {
+    const at = from + each * (index + 0.5);
+    archBand(w, on, { at, spring }, half - 0.2, half, 0.24, wood, 0.2);
+    archBand(w, on, { at, spring }, 0.16, half - 0.2, 0.1, lattice, 0.02);
+    lump(w, on, [at - half, at + half, spring - 0.12, spring + 0.04], 0, 0.28, wood);
+    lump(w, on, [at - half, at + half, foot, foot + 0.12], 0, 0.28, wood);
+    patch(w, on, [at - half, at + half, foot, foot + 0.9], lattice, 0.14);
+    for (const side of [-1, 1]) {
+      lump(w, on, [at + side * half * 0.62 - half * 0.32, at + side * half * 0.62 + half * 0.32, foot + 0.3, spring - 0.14], 0.14, 0.2, wood);
+      lump(w, on, [at + side * half * 0.62 - half * 0.2, at + side * half * 0.62 + half * 0.2, foot + 0.5, spring - 0.4], 0.2, 0.23, look("wood", [0.44, 0.24, 0.12], open));
+    }
+  }
+  lump(w, on, [from - 0.1, to + 0.1, UPPER - 0.34, UPPER - 0.1], 0, 0.5, wood);
+}
+
+// The floor, walls and stairs of the inner yard.
 export function buildFoyer(w) {
   const shine = [];
   const { left, right, back, front, top } = FOYER;
-  const cobble = look("paving", [0.4, 0.38, 0.4], 0.7);
-  const wall = look("plaster", [0.5, 0.5, 0.53], 0.6);
-  const pale = PAINTS.cast(0.8);
-  slab(w, left, right, back, front, GROUND, cobble);
+  const { east: edge, south: walk, first, landing, second, rail } = FOYER_WAY;
   const [treeX, treeZ] = FOYER.tree;
-  // Pale lines run through the floor and meet at the round bed of the tree.
-  for (const [from, to] of [[[left, treeZ], [treeX - 2, treeZ]], [[treeX + 2, treeZ], [-50.4, treeZ]], [[treeX, back], [treeX, treeZ - 2]], [[treeX, treeZ + 2], [treeX, 19]]]) {
-    w.bar([from[0], GROUND + 0.01, from[1]], [to[0], GROUND + 0.01, to[1]], 0.4, 0.06, pale);
+  const warm = look("paving", [0.62, 0.5, 0.38], 0.85);
+  const ground = look("bazaarFlags", [0.5, 0.31, 0.2], 0.8);
+  const red = HUES.red(0.85);
+  const base = HUES.wall(0.8);
+  const plaster = look("lime", [0.66, 0.5, 0.4], 0.85);
+  const kerb = HUES.kerb(0.8);
+  slab(w, left, edge, back, walk, GROUND, ground);
+  slab(w, edge, right, back, front, 0, warm);
+  slab(w, first[0], edge, walk, front, 0, warm);
+  slab(w, left, first[1], walk, front, landing, warm);
+  // Pale lines run through the floor and meet at the round tub of the tree.
+  for (const [from, to] of [[[left, treeZ - 4], [treeX - 1.9, treeZ - 0.6]], [[treeX + 1.9, treeZ], [edge, treeZ]], [[treeX, back], [treeX, treeZ - 1.9]]]) {
+    w.bar([from[0], GROUND + 0.005, from[1]], [to[0], GROUND + 0.005, to[1]], 0.3, 0.05, kerb);
   }
-  bed(w, [treeX, GROUND, treeZ], 1.5, 0.8, 0.62);
-  tree(w, [treeX, GROUND + 0.5, treeZ], 7.2, 9, { colours: GREEN_LEAVES, thick: 0.3, wide: 3.8, share: 1.5, open: 0.9 });
-  // The walls. The way in is in the east on the first storey, and that to the lane in
-  // the north on the ground.
+  // A low round tub, carved all round, with ferns under the tree.
+  roundWall(w, [treeX, treeZ], [[2.3, GROUND], [2.3, GROUND + 0.05], [1.9, GROUND + 0.06]], 0, ROUND, [16, 26, 40][w.detail], kerb, { sharp: 0.9 });
+  roundWall(w, [treeX, treeZ], [[1.7, GROUND + 0.05], [1.76, GROUND + 0.1], [1.62, GROUND + 0.16]], 0, ROUND, [16, 26, 40][w.detail], base, { sharp: 0.9 });
+  roundWall(w, [treeX, treeZ], [[1.62, GROUND + 0.16], [1.68, GROUND + 0.52]], 0, ROUND, [16, 26, 40][w.detail], HUES.carved(0.8));
+  roundWall(w, [treeX, treeZ], [[1.76, GROUND + 0.52], [1.76, GROUND + 0.64], [1.5, GROUND + 0.64], [1.5, GROUND + 0.5]], 0, ROUND, [16, 26, 40][w.detail], base, { sharp: 0.9 });
+  flatRing(w, [treeX, GROUND + 0.52, treeZ], 0.02, 1.5, 0, ROUND, 20, look("lawn", [0.2, 0.22, 0.1], 0.8));
+  for (let index = 0; index < 6; index += 1) {
+    const turn = (index / 6) * ROUND;
+    fern(w, [treeX + Math.cos(turn) * 1, GROUND + 0.52, treeZ + Math.sin(turn) * 1], 0.8, HUES.ivy(0.8), 330 + index);
+  }
+  tree(w, [treeX, GROUND + 0.45, treeZ], 8.2, 9, { colours: GREEN_LEAVES, thick: 0.34, wide: 4, share: 1.3, open: 1 });
+  // The north: the red wall with white doorways, and the great mouth of the tunnel.
   const north = plane([left, 0, back], [1, 0]);
   const wide = right - left;
-  holed(w, north, [0, wide, GROUND, top], [[LANE.turn - left, LANE.right - left, GROUND, GROUND + 3.2]], look("plaster", [0.24, 0.08, 0.09], 0.45), { deep: 0.6, side: PAINTS.shade(0.4) });
-  const south = plane([right, 0, front], [-1, 0]);
-  patch(w, south, [0, wide, GROUND, top], wall);
-  const east = plane([right, 0, back], [0, 1]);
-  const deep = front - back;
-  holed(w, east, [0, deep, GROUND, top], [[WAY.back - back, WAY.front - back, 0, 4]], wall);
+  const mouth = [LANE.turn - left, LANE.right - left];
+  const mouthTop = GROUND + 3.9;
+  holed(w, north, [0, wide, GROUND + 1, 0], [[...mouth, GROUND, 0]], red);
+  holed(w, north, [0, wide, GROUND, GROUND + 1], [[...mouth, GROUND, GROUND + 1]], base, { deep: 0.02 });
+  holed(w, north, [0, wide, 0, top], [[...mouth, 0, mouthTop]], plaster);
+  // Its back, seen over the roof of the tunnel, is a plain wall of its own. Without it the
+  // frames of the doors and windows would show through as thin scraps.
+  holed(w, plane([left, 0, back - 0.12], [1, 0]), [0, wide, GROUND, top], [[...mouth, GROUND, mouthTop]], plaster);
+  tunnelMouth(w, north, mouth, mouthTop);
+  signOn(w, north, [mouth[0] - 2.9, mouth[0] - 1.1, GROUND + 0.5, GROUND + 3.2], 0.05, "bazaar", [0.5, 0.09, 0.07], 0.8);
+  whiteDoor(w, north, [4, GROUND], 1.3, 2.4, 0.8);
+  // The west and the south.
   const west = plane([left, 0, front], [0, -1]);
-  patch(w, west, [0, deep, GROUND, 0], look("plaster", [0.24, 0.08, 0.09], 0.45));
-  patch(w, west, [0, deep, 4.4, top], wall);
-  // The first storey: a walk on the west, south and east sides, on thick columns, with
-  // a tall band of tiles in diamonds on its walls.
-  const tiles = look("diamonds", [0.4, 0.37, 0.33], 0.8);
-  patch(w, west, [0, deep, 0, 4.4], tiles, 0.02);
-  patch(w, south, [0, wide, 0.02, 4.4], tiles, 0.03);
-  const walk = look("paving", [0.5, 0.5, 0.54], 0.7);
-  slab(w, right - 4, right, back + 4, front, 0, walk);
-  slab(w, left, right - 4, front - 4, front, 0, walk);
-  slab(w, left, left + 3, back, front - 4, 0, walk);
-  const under = PAINTS.shade(0.25);
-  slab(w, right - 4, right, back + 4, front, -0.5, under);
-  slab(w, left, right - 4, front - 4, front, -0.5, under);
-  slab(w, left, left + 3, back, front - 4, -0.5, under);
-  const edges = [[[right - 4, back + 4], [right - 4, front - 4]], [[right - 4, front - 4], [left + 3, front - 4]], [[left + 3, front - 4], [left + 3, back]]];
-  for (const [from, to] of edges) {
-    w.bar([from[0], -0.24, from[1]], [to[0], -0.24, to[1]], 0.44, 0.54, pale, { hasEnds: true });
-    crossRail(w, [[from[0], 0.02, from[1]], [to[0], 0.02, to[1]]], PAINTS.black(0.8));
-    const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    const posts = Math.max(1, Math.round(long / 5.4));
-    for (let index = 0; index <= posts; index += 1) {
-      const share = index / posts;
-      const [x, z] = [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share];
-      w.box([x, (GROUND - 0.5) / 2, z], [0.62, -GROUND - 0.5, 0.62], pale, "top bottom");
-      w.box([x, GROUND + 0.4, z], [0.86, 0.8, 0.86], PAINTS.redSteel(0.6), "bottom");
-      w.box([x, 2.2, z], [0.34, 4.4, 0.34], PAINTS.steel(0.8), "top bottom");
-    }
-  }
-  // The second storey: a narrower gallery all round under the open top.
-  const upper = 4.4;
-  for (const [from, to, reach] of [[[left, back], [left, front], 2.2], [[left, front], [right, front], 3], [[right, front], [right, back], 3], [[right, back], [left, back], 2]]) {
-    const way = [Math.sign(to[0] - from[0]), Math.sign(to[1] - from[1])];
-    const inwards = [-way[1] * -1, way[0] * -1];
-    const place = (point, far, y) => {
-      return [point[0] + inwards[0] * far, y, point[1] + inwards[1] * far];
-    };
-    w.quad(place(from, 0, upper), place(to, 0, upper), place(to, reach, upper), place(from, reach, upper), PAINTS.grate(0.8));
-    w.quad(place(from, 0, upper - 0.34), place(to, 0, upper - 0.34), place(to, reach, upper - 0.34), place(from, reach, upper - 0.34), under);
-    w.bar(place(from, reach, upper - 0.17), place(to, reach, upper - 0.17), 0.2, 0.36, PAINTS.steel(0.8), { hasEnds: true });
-    crossRail(w, [place(from, reach, upper), place(to, reach, upper)], PAINTS.black(0.9));
-    ivy(w, place(to, reach + 0.1, upper), place(from, reach + 0.1, upper), 2, [0, 0, 0], PAINTS.leaf(), Math.round(from[0] + to[1]), 1.6);
-  }
-  // Doors of carved wood, below and above.
-  latticeDoor(w, west, [6.4, 0], 1.3, 3.4, { open: 0.7 });
-  latticeDoor(w, west, [14, GROUND], 1.1, 2.7, { open: 0.5 });
-  latticeDoor(w, south, [9, 0], 1.2, 3.2, { open: 0.7 });
-  latticeDoor(w, south, [18.4, 0], 1.2, 3.2, { open: 0.7 });
-  for (const u of [3, 8.4]) {
-    latticeDoor(w, east, [u, 0], 1, 2.8, { open: 0.7 });
-  }
-  for (const u of [4, 12, 20]) {
-    lump(w, south, [u - 1, u + 1, 5.6, 7.6], 0, 0.3, look("lattice", [0.4, 0.2, 0.12], 0.9));
-    lump(w, north, [u - 1, u + 1, 5.6, 7.6], 0, 0.3, look("lattice", [0.4, 0.2, 0.12], 0.9));
-  }
-  // The sign that shows the way, with small lamps at its foot.
-  signOn(w, north, [17.2, 19.4, GROUND + 0.4, GROUND + 4.8], 0.04, "bazaar", [0.2, 0.18, 0.17], 0.6);
-  for (const x of [LANE.turn - 0.5, LANE.right + 0.5, -52.6]) {
-    w.box([x, GROUND + 0.16, back + 0.3], [0.24, 0.24, 0.24], PAINTS.dark(0.5), "bottom");
-    shine.push([x, GROUND + 0.36, back + 0.42, 1.8, 0.85, 1, 0.74, 0.7]);
-  }
-  // Broad steps go down from the walk in the east.
-  stairs(w, [right - 2, 0, back + 4], [right - 2, GROUND, back + 4 - 3.9], 3.6, 16, PAINTS.pale(0.7), PAINTS.cast(0.6), GROUND);
-  // Wooden partitions with carved panels stand on the walk in the west, with dark
-  // seats before them and a red rug.
-  for (const z of [6, 9.4, 12.8]) {
-    const on = plane([left + 2.2, 0, z + 3], [0, -1]);
-    lump(w, on, [0, 3, 0, 0.5], 0, 0.12, PAINTS.wood(0.6));
-    lump(w, on, [0, 0.9, 0.5, 2.9], 0, 0.12, PAINTS.wood(0.6));
-    lump(w, on, [2.1, 3, 0.5, 2.9], 0, 0.12, PAINTS.wood(0.6));
-    lump(w, on, [0, 3, 2.9, 3.6], 0, 0.12, PAINTS.wood(0.6));
-    patch(w, on, [0.9, 2.1, 0.5, 2.9], look("lattice", [0.36, 0.22, 0.13], 0.7), 0.06);
-    patch(w, plane([left + 2.2, 0, z], [0, 1]), [0.9, 2.1, 0.5, 2.9], look("lattice", [0.36, 0.22, 0.13], 0.7), 0.06);
-  }
-  // A long table with an olive cloth and clay pots under the walk in the south.
-  w.box([-62, GROUND + 0.42, front - 1.4], [3.6, 0.84, 1.1], look("cloth", [0.36, 0.3, 0.09], 0.5), "bottom");
-  for (let index = 0; index < 4; index += 1) {
-    w.turned([-59.4 + index * 0.62, GROUND, front - 1.3], [0, 1, 0], [[0, 0.16], [0.24, 0.27], [0.44, 0.14], [0.56, 0.17], [0.57, 0.01]], [8, 10, 12][w.detail], look("stone", [0.56, 0.36, 0.24], 0.5));
-  }
-  w.box([-60, GROUND + 0.012, front - 3.2], [6.4, 0.024, 2.6], look("rug", [0.34, 0.06, 0.08], 0.5), "bottom");
-  // Pots, lanterns and a stall in the west under the walk.
-  table(w, [left + 1.2, GROUND, 9], [1, 0.8, 3], PAINTS.wood(0.5));
-  for (let index = 0; index < 7; index += 1) {
-    w.turned([left + 1.2, GROUND + 0.8, 7.8 + index * 0.4], [0, 1, 0], [[0, 0.1], [0.12, 0.17], [0.22, 0.09], [0.26, 0.12], [0.27, 0.01]], 8, look("brass", [0.52, 0.34, 0.2], 0.5));
-  }
-  shine.push(lantern(w, [left + 1.6, -1, 7.6], [1, 0.5, 0.18]));
-  shine.push(lantern(w, [left + 1.8, -1.1, 12], [1, 0.36, 0.16]));
-  shine.push(lantern(w, [-64, -1.1, front - 2], [1, 0.4, 0.2]));
-  shine.push(lantern(w, [-55, -1.1, front - 2], [1, 0.6, 0.24]));
-  for (const [x, z, seed] of [[-66.6, 3, 3], [-52, 2.8, 4], [-52, 17.6, 5]]) {
-    shrub(w, [x, GROUND, z], 2.2, seed + 120, { hasTub: true, open: 0.8 });
-  }
-  crate(w, [-49.4, GROUND, 17], [1.4, 0.7, 0.9], look("steel", [0.5, 0.16, 0.12], 0.5), 0);
-  crate(w, [-47.6, GROUND, 17.2], [1.4, 0.7, 0.9], look("steel", [0.5, 0.16, 0.12], 0.5), 0.1);
-  sofa(w, [right - 1.6, 0, 8.6], [-1, 0], 2.4, look("cloth", [0.24, 0.26, 0.42], 0.7));
-  for (let index = 0; index < 5; index += 1) {
-    fern(w, [right - 3.4, 0.1, 21 - index * 0.7], 0.8, PAINTS.leaf(0.8), 330 + index);
-  }
-  // Dark washing on lines under the upper gallery, and dusty sails over it all.
-  for (const [from, to, seed] of [[[left + 2.2, 4, front - 3], [right - 3, 4, front - 3], 1], [[left + 2.3, 3.9, back + 2], [left + 2.3, 3.9, front - 3], 2], [[right - 3, 4, back + 3], [right - 3, 4, 13], 3]]) {
-    rope(w, from, to, 0.24, PAINTS.black(), {
-      thick: 0.02, things: 14,
-      work(place, index, way) {
-        if (chanceAt(index, seed, 14) < 0.3) {
-          return;
-        }
-        const half = 0.2 + 0.24 * chanceAt(index, seed, 15);
-        const long = 0.6 + 0.9 * chanceAt(index, seed, 16);
-        w.quad(add(add(place, way, -half), [0, -long, 0]), add(add(place, way, half), [0, -long, 0]), add(place, way, half), add(place, way, -half), look("cloth", CLOTHS[(index + seed) % CLOTHS.length], 0.8));
-      },
-    });
-  }
-  const yellow = look("cloth", [0.52, 0.42, 0.22]);
-  sail(w, [[left + 2, top + 0.4, 6], [right - 5, top + 1, 2], [right - 4, top - 0.6, 6], [left + 3, top - 0.8, 9.4]], 0.7, yellow);
-  sail(w, [[left + 1, top + 0.4, 12], [right - 2, top + 0.6, 9], [right - 2, top - 0.4, 12.4], [left + 1, top - 0.2, 15]], 0.8, yellow);
-  sail(w, [[left, top + 0.8, 15.6], [-57, top + 0.2, 15], [-57, top + 0.4, front], [left, top + 1.2, front]], 0.8, look("cloth", [0.5, 0.1, 0.09]));
-  sail(w, [[-56, top + 0.2, 16], [right, top + 1, 15], [right, top + 1.2, front], [-56, top + 0.4, front]], 0.8, look("cloth", [0.5, 0.1, 0.09]));
-  for (const [x, z] of [[-64, 8.4], [-52.6, 8], [-59, 17.6]]) {
-    // Round plates on lines, as big as shields.
-    w.bar([x, top, z], [x, 2.6, z], 0.03, 0.03, PAINTS.black());
-    w.turned([x, 2.6, z - 0.06], [0, 0, 1], [[0, 0.02], [0.01, 0.5], [0.06, 0.47], [0.08, 0.28], [0.12, 0.02]], 16, look("steel", [0.46, 0.33, 0.22], 0.8));
-  }
-  // A cornice, and the outside of its walls over the roofs.
-  for (const [from, to] of [[[left, back], [right, back]], [[right, back], [right, front]], [[right, front], [left, front]], [[left, front], [left, back]]]) {
-    w.bar([from[0], top, from[1]], [to[0], top, to[1]], 1, 0.5, PAINTS.cast(), { hasEnds: true });
-    crossRail(w, [[from[0], top + 0.25, from[1]], [to[0], top + 0.25, to[1]]], PAINTS.black(), { high: 0.9 });
-  }
-  return shine;
-}
-
-// The lane: a passage with a round brick ceiling from the yard, and an open part with
-// awnings that leads into the square.
-export function buildLane(w) {
-  const shine = [];
-  const { left, right, back, front, turn } = LANE;
-  const brick = PAINTS.brick(0.3);
-  const cobble = PAINTS.cobble(0.4);
-  const half = (right - turn) / 2;
-  // The vault, whose middle line runs to the north.
-  const on = plane([(turn + right) / 2, 0, FOYER.back - 0.6], [0, -1]);
-  const long = FOYER.back - 0.6 - front;
-  vault(w, on, long, half, GROUND, GROUND + 1.9, brick, { floor: cobble, ribs: 4 });
-  for (const side of [-1, 1]) {
-    // A bench of stone along each wall, and lamps on it.
-    w.bar(on(0, GROUND + 0.4, side * (half - 0.3)), on(long, GROUND + 0.4, side * (half - 0.3)), 0.6, 0.8, PAINTS.cast(0.3));
-    for (const u of [2, 8, 14]) {
-      shine.push([...on(u, GROUND + 0.95, side * (half - 0.5)), 1.4, 1, 0.92, 0.66, 0.5]);
-    }
-  }
-  const colours = [[1, 0.86, 0.2], [1, 0.3, 0.16], [1, 0.72, 0.22]];
-  for (let index = 0; index < 8; index += 1) {
-    const at = on(1.6 + index * 2, GROUND + 3.5 - 0.2 * (index % 3), (index % 2) * 2.4 - 1.2);
-    shine.push(lantern(w, at, colours[index % 3], { wide: 0.46, high: 0.8 }));
-  }
-  shine.push(...lights(w, on(0, GROUND + 3.9, -1), on(long, GROUND + 3.8, 1), 0.3, [1, 0.8, 0.5]));
-  crate(w, on(5, GROUND, half - 1.1), [0.9, 0.9, 2], PAINTS.steel(0.3), 0);
-  crate(w, on(11, GROUND, 1.1 - half), [0.9, 1.1, 1.4], PAINTS.wood(0.3), 0.1);
-  barrel(w, on(13, GROUND, 1 - half), 0.36, 1, PAINTS.rail(0.3));
-  // The open part.
-  const open = look("court", [0.42, 0.42, 0.44], 0.8);
-  slab(w, left, right, back, front, GROUND, open);
-  const top = 7.4;
-  const south = plane([left + 6, 0, front], [1, 0]);
-  const paint = look("plaster", [0.6, 0.59, 0.62], 0.8);
-  const flip = plane([right, 0, front], [-1, 0]);
-  holed(w, flip, [0, right - left - 6, GROUND, top], [[0, right - turn, GROUND, GROUND + 3.6]], paint);
-  const north = plane([left, 0, back], [1, 0]);
-  holed(w, north, [0, right - left, GROUND, top], [[13, 18, GROUND, GROUND + 2.8]], PAINTS.ashlar(0.8), { deep: 0.6, side: PAINTS.shade(0.4) });
-  patch(w, plane([right, 0, back], [0, 1]), [0, front - back, GROUND, top], paint);
-  w.quad(north(13, GROUND, -3), north(18, GROUND, -3), north(18, GROUND + 2.8, -3), north(13, GROUND + 2.8, -3), PAINTS.shade(0.25));
-  latticeDoor(w, north, [21.4, GROUND], 1.1, 2.8, { open: 0.7 });
-  latticeDoor(w, flip, [9.4, GROUND], 1.1, 2.8, { open: 0.7 });
-  for (const u of [9.6, 13, 18, 22]) {
-    lump(w, north, [u - 0.9, u + 0.9, 1.4, 3.4], 0, 0.5, look("lattice", [0.4, 0.22, 0.14]));
-    lump(w, north, [u - 1.1, u + 1.1, 1.2, 1.4], 0, 0.7, PAINTS.wood());
-  }
-  lump(w, north, [0, right - left, 4.4, 5], 0, 0.06, look("diamonds", [0.4, 0.37, 0.33]));
-  ivy(w, north(right - left, top, 0.1), north(0, top, 0.1), 3, [0, 0, 0], PAINTS.leaf(), 141, 1.4);
-  pipes(w, [flip(6, GROUND + 4.4, 0.2), flip(right - left - 6, GROUND + 4.4, 0.2)], 2, 0.09, PAINTS.steel(0.8), [0, 1, 0]);
-  signOn(w, flip, [12.6, 14, GROUND + 1.2, GROUND + 2.6], 0.03, "poster", [0.4, 0.36, 0.34], 0.8);
-  // Stalls with striped awnings and fruit in boxes.
-  for (const [u, colour] of [[11, [0.44, 0.1, 0.08]], [16.6, [0.1, 0.24, 0.2]]]) {
-    const at = (one, two, three) => {
-      return north(u + one, two, three);
-    };
-    w.quad(at(-2, GROUND + 2.7, 2.4), at(2, GROUND + 2.7, 2.4), at(2, GROUND + 3.4, 0.1), at(-2, GROUND + 3.4, 0.1), look("stripes", colour, 0.9));
-    lump(w, at, [-1.7, 1.7, GROUND, GROUND + 0.8], 0.8, 1.8, PAINTS.wood(0.7));
-    for (let box = 0; box < 5; box += 1) {
-      const middle = at(-1.35 + box * 0.68, GROUND + 0.9, 1.3);
-      w.box(middle, [0.6, 0.2, 0.8], PAINTS.wood(0.8), "bottom");
-      for (let fruit = 0; fruit < [2, 5, 8][w.detail]; fruit += 1) {
-        w.box([middle[0] + (chanceAt(fruit, box, 1) - 0.5) * 0.44, middle[1] + 0.13, middle[2] + (chanceAt(fruit, box, 2) - 0.5) * 0.6], [0.14, 0.12, 0.14], look("cloth", [[0.8, 0.3, 0.08], [0.7, 0.62, 0.1], [0.5, 0.08, 0.1], [0.24, 0.44, 0.12]][box % 4], 0.8), "bottom");
-      }
-    }
-    shine.push(lantern(w, at(1.5, GROUND + 2.6, 2), [1, 0.7, 0.3]));
-  }
-  sail(w, [[left + 2, 5.4, back + 0.2], [left + 12, 6, back + 0.2], [left + 11, 4.6, front - 0.2], [left + 3, 5, front - 0.2]], 0.6, PAINTS.sail());
-  shine.push(...lights(w, [left, 3.4, back + 0.4], [right, 3, front - 0.4], 0.8, [1, 0.84, 0.55]));
-  shine.push(wallLamp(w, south, [8, GROUND + 3], [1, 0.7, 0.4], { long: 0.6, open: 0.8 }));
-  // The roofs on both sides of the lane.
-  slab(w, FOYER.left, turn - 0.2, front, FOYER.back, top, PAINTS.shade());
-  slab(w, turn - 0.2, right + 9, front, FOYER.back, top - 1.4, PAINTS.shade());
-  const over = plane([right + 9, 0, FOYER.back], [0, -1]);
-  patch(w, over, [0, FOYER.back - front, GROUND, top - 1.4], PAINTS.concrete());
-  crate(w, [-68, top, -5], [3, 1.6, 2.4], PAINTS.white(), 0);
-  crate(w, [-64.6, top, -12], [2, 2, 2], PAINTS.steel(), 0.1);
-  barrel(w, [-52, top - 1.4, -8], 1.1, 2.4, PAINTS.steel());
-  return shine;
-}
-
-// New Monarchy's room: a warm wooden floor under billows of red cloth, carved doors, and
-// a round table sunk into the middle.
-export function buildMonarchy(w) {
-  const shine = [];
-  const { left, right, back, front, top } = MONARCHY;
-  const open = 0.35;
-  const brick = look("brick", [0.3, 0.2, 0.15], open);
-  slab(w, left, right, back, front, LOW, look("wood", [0.2, 0.11, 0.08], open));
-  slab(w, left, right, back, front, top, PAINTS.shade(0.2));
-  const wide = right - left;
-  patch(w, plane([left, 0, back], [1, 0]), [0, wide, LOW, top], brick);
-  patch(w, plane([left, 0, front], [0, -1]), [0, front - back, LOW, top], brick);
-  holed(w, plane([right, 0, back], [0, 1]), [0, front - back, LOW, top], [[4, 7.4, LOW, LOW + 3]], brick);
-  // The south wall: four arched doors, one of them open to a balcony over the City.
+  const deep = front - back;
+  patch(w, west, [0, deep, GROUND + 1, 0], red);
+  patch(w, west, [0, deep, GROUND, GROUND + 1], base);
+  patch(w, west, [0, deep, 0, top], plaster);
   const south = plane([right, 0, front], [-1, 0]);
-  const bays = 4;
-  const bay = wide / bays;
-  const wood = look("wood", [0.32, 0.14, 0.08], open);
-  const doors = [];
-  for (let index = 0; index < bays; index += 1) {
-    doors.push([bay * (index + 0.5) - 1.5, bay * (index + 0.5) + 1.5, LOW, LOW + 4.1]);
+  patch(w, south, [0, wide, -2, 4.2], red);
+  patch(w, south, [0, wide, 4.2, top], plaster);
+  lump(w, south, [0, right - first[0], 0, 0.4], 0, 0.1, base);
+  // The east with the way in, and under the terrace a red wall with doors.
+  const east = plane([right, 0, back], [0, 1]);
+  const gap = [WAY.back - back, WAY.front - back];
+  holed(w, east, [0, deep, 0, 4.2], [[...gap, 0, 4]], red);
+  patch(w, east, [0, deep, 4.2, top], plaster);
+  const under = plane([edge, 0, back], [0, 1]);
+  patch(w, under, [0, walk - back, GROUND + 1, -0.4], red);
+  patch(w, under, [0, walk - back, GROUND, GROUND + 1], base);
+  lump(w, under, [0, walk - back, -0.5, 0.02], 0, 0.2, kerb);
+  whiteDoor(w, under, [5, GROUND], 1.2, 2.1, 0.7);
+  whiteDoor(w, under, [11.4, GROUND], 1.2, 2.1, 0.7);
+  const side = plane([edge, 0, walk], [-1, 0]);
+  patch(w, side, [0, edge - first[0], GROUND, 0], base);
+  lump(w, side, [0, edge - first[0], -0.5, 0.02], 0, 0.2, kerb);
+  patch(w, side, [edge - first[0], edge - rail, GROUND, landing], base);
+  // Two flights of broad steps, with thick stone posts and rails beside them.
+  const step = look("lime", [0.72, 0.6, 0.47], 0.9);
+  stairs(w, [first[0], 0, (walk + front) / 2], [first[1], landing, (walk + front) / 2], front - walk, 8, step, base, GROUND);
+  stairs(w, [(left + rail) / 2, landing, second[0]], [(left + rail) / 2, GROUND, second[1]], rail - left, 11, step, base, GROUND);
+  const steel = look("steel", [0.36, 0.3, 0.27], 0.8);
+  crossRail(w, [[edge, 0.02, back + 0.2], [edge, 0.02, walk], [first[0], 0.02, walk], [first[1], landing, walk], [rail, landing, walk]], steel, { each: 1.9 });
+  crossRail(w, [[rail, landing, second[0]], [rail, GROUND, second[1]]], steel, { each: 1.9 });
+  for (const [x, y, z] of [[rail, landing, walk], [rail, GROUND, second[1] - 0.4], [first[0], 0, walk]]) {
+    w.box([x, y + 0.5, z], [1.1, 1, 1.1], base, "bottom");
+    w.turned([x, y + 1, z], [0, 1, 0], [[0, 0.86], [0.12, 0.86], [0.4, 0.02]], 4, kerb);
   }
-  holed(w, south, [0, wide, LOW, top], [doors[1]], wood, { deep: 0.5 });
-  for (let index = 0; index < bays; index += 1) {
-    latticeDoor(w, south, [bay * (index + 0.5), LOW], 1.5, 4.1, { open: 0.6, isOpen: index === 1 });
-    lump(w, south, [bay * index, bay * index + 0.5, LOW, top], 0, 0.5, wood);
-  }
-  lump(w, south, [0, wide, top - 0.7, top - 0.3], 0, 0.6, wood);
-  slab(w, left, right, front, front + 2.2, LOW - 0.02, PAINTS.grate());
-  w.box([(left + right) / 2, LOW - 0.4, front + 1.1], [wide, 0.6, 2.2], PAINTS.concrete(), "top");
-  crossRail(w, [[left, LOW, front + 2.1], [right, LOW, front + 2.1]], PAINTS.black());
-  // Its outer walls.
-  w.box([(left + right) / 2, top + 0.3, (back + front) / 2], [wide + 0.6, 0.6, front - back + 0.6], PAINTS.concrete(), "bottom");
-  patch(w, plane([left - 0.05, 0, back], [0, 1]), [0, front - back, LOW - 4, top], PAINTS.concrete());
-  // Billows of red cloth with a pattern, between dark beams.
-  const cloth = look("cloth", [0.72, 0.24, 0.08], 0.5);
-  for (let index = 0; index < 4; index += 1) {
-    const x = left + (wide * index) / 4;
-    for (const [from, to] of [[back + 0.1, (back + front) / 2], [(back + front) / 2, front - 0.2]]) {
-      sail(w, [[x, top - 0.25, from], [x + wide / 4, top - 0.25, from], [x + wide / 4, top - 0.25, to], [x, top - 0.25, to]], 0.62, cloth);
-    }
-    w.box([x, top - 0.4, (back + front) / 2], [0.24, 0.34, front - back], wood);
-  }
-  // The sunken table with a round bench, a tea pot and candles.
-  const middle = [(left + right) / 2, 0.4];
-  const round = Math.PI * 2;
-  const steps = [16, 24, 36][w.detail];
-  roundWall(w, middle, [[2.5, LOW], [2.5, LOW + 0.36], [1.9, LOW + 0.36], [1.9, LOW + 0.1]], 0, round, steps, wood);
-  flatRing(w, [middle[0], LOW + 0.1, middle[1]], 0.02, 1.9, 0, round, steps, look("rug", [0.5, 0.1, 0.08], open));
-  roundWall(w, middle, [[0.5, LOW + 0.1], [0.5, LOW + 0.5], [1.1, LOW + 0.52], [1.1, LOW + 0.6], [0.02, LOW + 0.6]], 0, round, steps, look("mosaic", [0.36, 0.26, 0.2], open));
-  w.turned([middle[0], LOW + 0.6, middle[1]], [0, 1, 0], [[0, 0.12], [0.12, 0.19], [0.24, 0.1], [0.3, 0.03]], 10, look("brass", [0.36, 0.46, 0.56], 0.5));
-  for (let index = 0; index < 4; index += 1) {
-    const turn = (index / 4) * round + 0.5;
-    const at = [middle[0] + Math.cos(turn) * 0.7, LOW + 0.6, middle[1] + Math.sin(turn) * 0.7];
-    w.box([at[0], at[1] + 0.11, at[2]], [0.06, 0.22, 0.06], look("stone", [0.7, 0.66, 0.56], 0.6), "bottom");
-    shine.push([at[0], at[1] + 0.28, at[2], 1, 1, 0.62, 0.24, 0.8]);
-  }
-  // Rugs, chests, shelves and brass lanterns on chains.
-  for (const [x, z, turn] of [[left + 4, 3, 0.1], [right - 4, 3.2, -0.1], [right - 3, -3, 0.2]]) {
-    w.within([x, LOW + 0.02, z], [Math.cos(turn), 0, Math.sin(turn)], [0, 1, 0], [-Math.sin(turn), 0, Math.cos(turn)], () => {
-      w.box([0, 0, 0], [4.2, 0.02, 2.6], look("rug", [0.52, 0.1, 0.08], open), "bottom");
+  // Galleries of wood on three sides over the red walls.
+  lump(w, north, [0, wide, 0.02, GALLERY], 0, 0.6, kerb);
+  lump(w, west, [0, deep, 0.02, GALLERY - 0.02], 0, 0.6, kerb);
+  woodGallery(w, north, [0.6, mouth[0] - 0.8], 0.9);
+  woodGallery(w, north, [mouth[1] + 0.6, wide - 6.4], 0.9);
+  woodGallery(w, west, [8.4, deep - 0.6], 0.9);
+  // Little tiles in diamonds on the wall over the landing and on the pillar.
+  patch(w, west, [0, 8, 0.6, UPPER], HUES.steps(0.8), 0.05);
+  const pillar = [edge + 0.5, walk - 0.4];
+  const round = [10, 16, 24][w.detail];
+  w.turned([pillar[0], 0, pillar[1]], [0, 1, 0], [[0, 0.62], [0.3, 0.62], [0.34, 0.5]], round, base);
+  for (let index = 0; index < round; index += 1) {
+    const [one, two] = [index, index + 1].map((part) => {
+      const turn = (part / round) * ROUND;
+      return [pillar[0] + Math.cos(turn) * 0.5, pillar[1] + Math.sin(turn) * 0.5, (part / round) * 3.22];
     });
+    w.quad([one[0], 0.34, one[1]], [two[0], 0.34, two[1]], [two[0], UPPER, two[1]], [one[0], UPPER, one[1]], HUES.steps(0.9), [[one[2], 0], [two[2], 0], [two[2], UPPER], [one[2], UPPER]]);
   }
-  for (const [x, z, paint, turn] of [[left + 0.9, -4.6, wood, 0], [left + 0.8, -2.8, PAINTS.blue(open), 0.1], [left + 3, back + 0.9, wood, 0], [right - 1, -6, PAINTS.rail(open), 0.1]]) {
-    crate(w, [x, LOW, z], [1.2, 0.9, 1.5], paint, turn);
+  // The upper floor on three sides, its rails, and ivy that hangs from the roof. Each
+  // kerb stands a little over the floor, and none is as high as the one it meets.
+  for (const [box, on, long, over] of [[[left, right, back, back + 1.8], north, wide, 0.34], [[left, left + 1.8, back, front], west, deep, 0.37], [[edge, right, back, front], null, 0, 0]]) {
+    slab(w, box[0], box[1], box[2], box[3], UPPER + 0.3, PAINTS.shade(0.7));
+    slab(w, box[0], box[1], box[2], box[3], UPPER - 0.08, look("lime", [0.6, 0.44, 0.32], 0.5));
+    if (on !== null) {
+      lump(w, on, [0, long, UPPER - 0.1, UPPER + over], 1.7, 1.9, kerb);
+      crossRail(w, [on(0.2, UPPER + 0.3, 1.8), on(long - 0.2, UPPER + 0.3, 1.8)], steel);
+    }
   }
-  table(w, [left + 9, LOW, back + 0.9], [3, 0.8, 1], wood);
-  const north = plane([left, 0, back], [1, 0]);
-  latticeDoor(w, north, [13.4, LOW], 1.3, 3.4, { open });
-  signOn(w, north, [6, 8.6, LOW + 1.3, LOW + 3.9], 0.04, "star", [0.6, 0.12, 0.12], open);
-  for (let index = 0; index < 9; index += 1) {
-    const at = [left + 2.4 + (index % 3) * 7.2 + (index % 2), top - 1.2 - (index % 2) * 0.5, back + 2.4 + Math.floor(index / 3) * 4.4];
-    shine.push(lantern(w, at, [1, 0.6, 0.2], { wide: 0.32, high: 0.5, strength: 0.7 }));
+  const lip = plane([edge, 0, back], [0, 1]);
+  lump(w, lip, [0, deep, UPPER - 0.12, UPPER + 0.4], 0, 0.3, kerb);
+  crossRail(w, [lip(0, UPPER + 0.3, 0.1), lip(deep, UPPER + 0.3, 0.1)], steel);
+  for (const [on, long, seed] of [[north, wide, 1], [west, deep, 2], [south, wide, 3], [east, deep, 4]]) {
+    lump(w, on, [0, long, top - 0.4, top], -0.4, 0.5, kerb);
+    ivy(w, on(long, top, 0.54), on(0, top, 0.54), 1.6, [0, 0, 0], HUES.ivy(), 340 + seed, 1.4);
+    crossRail(w, [on(0, top, 0), on(long, top, 0)], PAINTS.black(), { high: 0.9 });
   }
-  for (const x of [left + 5, right - 5]) {
-    w.box([x, (LOW + top) / 2, back + 4.4], [0.44, top - LOW, 0.44], wood, "top bottom");
+  for (const u of [3, 7.4, 15.8]) {
+    archBand(w, north, { at: u, spring: UPPER + 1.6 }, 0.02, 0.7, 0.06, look("glass", [0.3, 0.42, 0.7]), 0.02);
+    archBand(w, north, { at: u, spring: UPPER + 1.6 }, 0.7, 0.9, 0.14, kerb, 0.14);
   }
+  shine.push(...foyerThings(w));
+  return shine;
+}
+
+// The heavy frame round the tunnel's mouth, whose upper corners are cut off.
+function tunnelMouth(w, on, [from, to], high) {
+  const frame = look("lime", [0.62, 0.5, 0.36], 0.7);
+  const cut = 1.2;
+  const inner = [[from, GROUND], [from, high - cut], [from + cut, high], [to - cut, high], [to, high - cut], [to, GROUND]];
+  for (const [low, far, size] of [[0, 0.35, 0.8], [0.12, 0.6, 0.26]]) {
+    for (let index = 0; index < inner.length - 1; index += 1) {
+      w.bar(on(...inner[index], far + low), on(...inner[index + 1], far + low), size, size, frame, { up: [0, 0, 1], hasEnds: true });
+    }
+  }
+  for (const [one, two] of [[[from, high - cut], [from + cut, high]], [[to, high - cut], [to - cut, high]]]) {
+    w.quad(on(...one, 0.02), on(...two, 0.02), on(one[0], high, 0.02), on(one[0], high, 0.02), frame);
+  }
+}
+
+// What stands and hangs in the inner yard.
+function foyerThings(w) {
+  const shine = [];
+  const { left, right, back, front } = FOYER;
+  const { east: edge, south: walk, first, landing } = FOYER_WAY;
+  // On the terrace: a patterned rug, a sofa, red cushions and a table, before a wall of
+  // carved wood; pots of flowers along the red wall.
+  w.box([-49, 0.015, 9.6], [4.4, 0.03, 4.8], look("rug", [0.62, 0.36, 0.12], 0.9), "bottom");
+  sofa(w, [right - 1.1, 0, 9.6], [-1, 0], 2.8, look("cloth", [0.12, 0.12, 0.14], 0.8));
+  table(w, [-48.6, 0.03, 9.6], [0.9, 0.44, 1.7], HUES.timber(0.8));
+  for (let index = 0; index < 4; index += 1) {
+    w.box([-50.6 + 0.04 * index, 0.13 + index * 0.18, 8.4], [1.2 - index * 0.08, 0.17, 1], look("cloth", [[0.62, 0.1, 0.07], [0.7, 0.24, 0.08]][index % 2], 0.9));
+  }
+  w.box([-49.4, 0.016, 4.4], [4, 0.03, 3], look("rug", [0.6, 0.1, 0.08], 0.7), "bottom");
+  for (const [x, z, seed] of [[edge + 0.9, walk + 1.2, 1], [first[0] + 1.4, front - 0.9, 2], [right - 1, 12.6, 3], [right - 1, 20.8, 4]]) {
+    pot(w, [x, 0, z], 0.56, 350 + seed, { open: 0.9 });
+  }
+  for (const z of [3.2, 6.4]) {
+    const on = plane([edge + 0.8, 0, z + 2.6], [0, -1]);
+    const wood = look("wood", [0.3, 0.12, 0.08], 0.8);
+    lump(w, on, [0, 2.6, 2.9, 4.2], 0, 0.14, wood);
+    for (const u of [0, 1.9]) {
+      lump(w, on, [u, u + 0.7, 0, 2.9], 0, 0.14, wood);
+      patch(w, on, [u + 0.12, u + 0.58, 1.3, 2.6], look("lattice", [0.44, 0.2, 0.12], 0.8), 0.16);
+    }
+    archBand(w, on, { at: 1.3, spring: 2.2 }, 0.3, 0.6, 0.1, look("lattice", [0.44, 0.2, 0.12], 0.8), 0.1);
+  }
+  // On the landing: shelves full of cloth, a dark mat, a counter.
+  rack(w, [left + 0.6, landing, 21], [1, 0], [3.4, 2.5], 361, 0.6);
+  rack(w, [left + 0.6, landing, 18.4], [1, 0], [1.6, 2.5], 362, 0.6);
+  w.box([-65.6, landing + 0.012, 20.4], [1.9, 0.024, 1.3], PAINTS.grate(0.7), "bottom");
+  crate(w, [-63, landing, 22.6], [1.8, 1, 0.9], look("steel", [0.14, 0.24, 0.2], 0.6), 0);
+  for (let index = 0; index < 6; index += 1) {
+    w.box([left + 1.6 + index * 0.9, landing + 2.9, front - 0.5], [0.7, 0.3 + 0.2 * chanceAt(index, 1, 371), 0.5], look("cloth", [[0.6, 0.12, 0.08], [0.62, 0.4, 0.16], [0.2, 0.26, 0.3]][index % 3], 0.6));
+  }
+  w.box([left + 3.9, landing + 2.68, front - 0.4], [6.4, 0.08, 0.8], PAINTS.black(0.6));
+  // At the foot of the stairs a round red carpet, and rugs, pots and boxes along the walls.
+  w.turned([-66.6, GROUND, 8.6], [0, 1, 0], [[0, 2.6], [0.014, 2.58], [0.015, 0.01]], [16, 26, 40][w.detail], look("cloth", [0.56, 0.07, 0.06], 0.8));
+  w.box([-68.6, GROUND + 0.02, 4], [3, 0.03, 2.4], look("rug", [0.56, 0.1, 0.08], 0.7), "bottom");
+  w.box([-55.6, GROUND + 0.02, 4], [3.4, 0.03, 2.2], look("rug", [0.6, 0.14, 0.09], 0.8), "bottom");
+  for (let index = 0; index < 7; index += 1) {
+    const [x, z] = [edge - 0.8 - 0.4 * (index % 2), 2.6 + index * 0.56];
+    const size = 0.8 + 0.5 * chanceAt(index, 2, 371);
+    w.turned([x, GROUND, z], [0, 1, 0], [[0, 0.14 * size], [0.2 * size, 0.27 * size], [0.36 * size, 0.2 * size], [0.42 * size, 0.24 * size], [0.43 * size, 0.01]], [7, 10, 14][w.detail], look("mosaic", [[0.24, 0.3, 0.32], [0.5, 0.2, 0.14], [0.56, 0.48, 0.4]][index % 3], 0.8));
+  }
+  crate(w, [edge - 1, GROUND, 14.8], [1.2, 0.8, 1.6], look("steel", [0.5, 0.12, 0.08], 0.7), 0.1);
+  crate(w, [edge - 1, GROUND + 0.8, 14.7], [1, 0.6, 1.3], look("steel", [0.3, 0.34, 0.28], 0.7), 0);
+  for (let index = 0; index < 6; index += 1) {
+    const paint = look("cloth", [[0.56, 0.1, 0.08], [0.2, 0.22, 0.24], [0.6, 0.3, 0.12]][index % 3], 0.6);
+    w.box([left + 0.8, GROUND + 0.2 + 0.24 * (index % 2), 3.4 + Math.floor(index / 2) * 1.3], [1, 0.22, 1.1], paint, "bottom");
+  }
+  // Two small houses' lamps on the ground, and long lanterns on hooks.
+  for (const x of [LANE.turn - 1.4, LANE.right + 1.4]) {
+    w.box([x, GROUND + 0.12, back + 0.9], [0.24, 0.2, 0.2], PAINTS.dark(0.5), "bottom");
+    shine.push([x, GROUND + 0.28, back + 1.04, 1.4, 0.7, 1, 0.92, 0.8]);
+  }
+  for (const [x, y, z, colour] of [[LANE.turn - 1.2, -0.2, back + 1.2, [1, 0.26, 0.16]], [LANE.right + 1.1, -0.2, back + 1.2, [1, 0.26, 0.16]], [edge - 0.7, -0.7, 8, [1, 0.5, 0.4]], [-65, 0.4, 16.4, [1, 0.26, 0.16]]]) {
+    shine.push(longLantern(w, [x, y, z], colour, [0.3, 1.1], 0.36));
+  }
+  pans(w, [edge - 0.24, -0.6, 4], [-1, 0], 4, 381, 0.8);
+  pans(w, [left + 0.24, -0.2, 9.4], [1, 0], 5, 382, 0.8);
+  // Washing from side to side below the upper floor, and one yellow sail over it all.
+  for (const [from, to, seed] of [[[left + 1.9, 4, 14.6], [edge, 4, 15.6], 1], [[left + 1.9, 3.9, 4], [edge, 3.9, 6], 2], [[-66, 4, back + 1.9], [-64.6, 4, front], 3], [[edge + 0.4, 3.9, walk + 1], [first[0] - 3, 3.9, front - 0.4], 4]]) {
+    clothLine(w, from, to, 0.4, 390 + seed, { long: 1.1, open: 0.9 });
+  }
+  sail(w, [[-60, 8.9, front], [-53, 9.3, 17.6], [-52, 8.8, 20], [-57.6, 8.7, front]], 0.4, HUES.orange());
+  barrel(w, [-54, GROUND, 2.4], 0.34, 0.9, PAINTS.steel(0.7));
   return shine;
 }

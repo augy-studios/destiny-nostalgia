@@ -394,23 +394,40 @@ const SUN_PATCHES = [
   [[10, 48, -204, 40], [0.1, 0.6, 0.8], [1.3, 1.1, 0.95]],
   // The column beside the dock.
   [[30, 28, -122, 30], [-0.6, 0.4, 0.69], [2.5, 2.0, 1.55]],
-  [[27, 5, -72, 13], [-0.35, 0.85, 0.4], [1.8, 1.6, 1.45]],
+  // The dock, where the sun is strongest, and the cliff with the vines behind it.
+  [[21, 4, -73, 25], [-0.4, 0.86, -0.3], [2.05, 1.8, 1.5]],
+  [[34, 22, -60, 27], [-0.42, 0.62, -0.66], [3.1, 2.7, 1.95]],
+  // The lake side of the hole's edge, where the band of vines goes on.
+  [[8, 34, -36, 19], [-0.3, 0.7, -0.65], [2.7, 2.35, 1.7]],
   // The near boulder, and the vines that hang to it.
   [[18, 16, -31, 25], [-0.72, 0.56, 0.41], [2.3, 1.95, 1.6]],
   [[-14, 6, -4, 40], [0.45, 0.78, -0.43], [1.05, 0.82, 0.62]],
   // The wall on the left of the bank and the one behind it, in soft light.
   [[-38, 17, -38, 46], [0.72, 0.42, -0.3], [0.62, 0.47, 0.46]],
   [[-14, 13, 15, 40], [0.3, 0.45, -0.84], [1.35, 0.9, 0.6]],
-  [[45, 22, -168, 38], [-0.34, 0.82, 0.46], [1.75, 1.45, 1.2]],
-  [[-60, 22, -168, 32], [0.5, 0.74, 0.45], [2.5, 2.1, 1.7]],
+  [[45, 22, -168, 38], [-0.34, 0.82, 0.46], [1.3, 1.1, 0.92]],
+  [[-60, 22, -168, 32], [0.5, 0.74, 0.45], [1.7, 1.42, 1.15]],
+  // The island: its boulders and the round deck.
+  [[-8, 8, -132, 20], [-0.5, 0.75, 0.42], [1.5, 1.12, 0.8]],
 ];
 // The lamps of the camps: [x, y, z, reach], [colour].
 const LAMPS = [
-  [[-38, 8, -103, 25], [1.0, 0.24, 0.34]],
-  [[-29, 8, -102.6, 12], [2.3, 1.05, 0.4]],
-  [[-46.5, 8, -106, 12], [2.2, 0.75, 0.3]],
-  [[-15, 12, -147, 11], [1.3, 0.62, 0.3]],
-  [[-58, 20, -160, 15], [1.8, 0.7, 0.3]],
+  [[-34, 11, -100, 21], [1.9, 1.22, 0.46]],
+  [[-54, 11, -100, 20], [2.7, 1.72, 0.62]],
+  [[-70, 9, -103, 15], [1.5, 0.62, 0.24]],
+  [[-66, 21, -158, 15], [1.8, 0.7, 0.3]],
+  // The violet light over the high shelf.
+  [[2, 34, -182, 29], [1.12, 0.56, 1.9]],
+  // The pale blue light that falls through the skylights of the great huts.
+  [[-38, 14, -121, 9.6], [0.5, 0.9, 1.35]],
+  [[-17.6, 14.6, -155.4, 9.4], [0.5, 0.9, 1.35]],
+  [[-52, 22.8, -160, 9.6], [0.5, 0.9, 1.35]],
+  [[4, 31, -192, 9], [0.5, 0.9, 1.35]],
+  [[52, 20.6, -171, 9], [0.5, 0.9, 1.35]],
+  [[-36, 8.8, 1.5, 8.6], [0.5, 0.8, 1.1]],
+  // Warm lamps low down in two of them.
+  [[-34, 9.6, -118, 6.5], [1.6, 0.85, 0.34]],
+  [[-14, 10.4, -152, 6.5], [1.6, 0.85, 0.34]],
   // What the sunlit cliffs throw back onto the bank.
   [[-10, 14, -8, 46], [0.4, 0.27, 0.19]],
   // The blue light in the way in.
@@ -472,11 +489,13 @@ void main() {
     sunColour += SUN_COLOUR[index] * share;
     most += share;
   }
+  // The high shelf lies in shade, and the rock round it too.
+  float shaded = 1.0 - smoothstep(0.6, 1.0, length((world.xyz - vec3(-6.0, 31.0, -191.0)) / vec3(43.0, 23.0, 24.0)));
   // Out on top of it all there is one plain daylight.
   float outside = 0.0;
   if (kind < 0.5) { outside = mark.y / 255.0; }
   sunWay = mix(sunWay, vec3(0.42, 0.74, -0.52), outside);
-  vSun = vec4(normalize(sunWay), mix(min(1.0, most), 1.0, outside));
+  vSun = vec4(normalize(sunWay), mix(min(1.0, most) * (1.0 - 0.96 * shaded), 1.0, outside));
   vSunColour = mix(sunColour / max(1.0, most), vec3(1.5, 1.42, 1.3), outside);
   vFill = vec3(0.0);
   for (int index = 0; index < ${LAMPS.length}; index++) {
@@ -486,7 +505,8 @@ void main() {
     vFill += LAMP_COLOUR[index] * share * share * (0.4 + 0.6 * max(0.0, dot(way, toLamp / max(gone, 0.01))));
   }
   vFill *= 1.0 - outside;
-  vCamp = exp(-dot(world.xyz - vec3(-52.0, 10.0, -114.0), world.xyz - vec3(-52.0, 10.0, -114.0)) / 1100.0);
+  vec3 fromCamp = world.xyz - vec3(-68.0, 11.0, -108.0);
+  vCamp = exp(-dot(fromCamp, fromCamp) / 620.0);
   gl_Position = projectionMatrix * viewMatrix * world;
 }
 `;
@@ -502,9 +522,9 @@ vec3 throughAir(vec3 colour, vec3 world, float outside, float camp) {
   way /= max(away, 0.001);
   float cave = 1.0 - exp(-pow(away * 0.0074, 1.25) * mix(1.25, 0.5, smoothstep(0.0, 40.0, world.y)));
   vec3 mist = mix(vec3(0.098, 0.140, 0.262), vec3(0.165, 0.190, 0.290), smoothstep(6.0, 52.0, world.y));
-  // Paler towards the light, and rosy over the camp's lamps.
+  // Paler towards the light, and a dull brown-red over the west end of the big camp.
   mist += vec3(0.24, 0.20, 0.17) * pow(max(0.0, dot(way, vec3(0.22, 0.36, -0.90))), 9.0) * smoothstep(-2.0, 30.0, world.y);
-  mist = mix(mist, vec3(0.30, 0.105, 0.19), camp * 0.72);
+  mist = mix(mist, vec3(0.200, 0.084, 0.070), camp * 0.7);
   // Rain outside hardly thickens the mist in here.
   cave = min(0.96, cave * mix(1.0, 0.42, uCameraOut) * mix(1.0, uAir, 0.22));
   float open = min(1.0, (1.0 - exp(-away * 0.00115)) * uAir);
@@ -553,26 +573,32 @@ float readSides(sampler2D map, vec3 point, vec3 facing, float size, float streng
   return side.b * share.x + top.b * share.y + front.b * share.z;
 }
 
-// The daylight that stands in the mist under the right side of the hole, in three
-// slanting shafts, as far as one sees them before a place.
-vec3 shaftsBefore(vec3 world) {
-  vec3 slant = vec3(-0.262, -0.836, 0.482);
+// The one broad, faint, nearly upright column of daylight that comes down on the dock,
+// as far as one sees it before a place. From the far side of the lake it is lost
+// against the lit cliff behind it.
+vec3 shaftBefore(vec3 world) {
+  vec3 slant = vec3(-0.075, -0.993, 0.09);
   vec3 way = world - cameraPosition;
   float away = length(way);
   way /= max(away, 0.001);
   vec3 across = cross(way, slant);
   float turned = max(dot(across, across), 0.03);
-  float total = 0.0;
-  for (int index = 0; index < 3; index++) {
-    float number = float(index);
-    vec3 toShaft = vec3(18.0 + 9.5 * number, 58.0, -126.0 + 13.0 * number) - cameraPosition;
-    float gap = abs(dot(toShaft, across)) / sqrt(turned);
-    float along = dot(cross(toShaft, slant), across) / turned;
-    float height = cameraPosition.y + way.y * along;
-    float wide = 3.4 + 1.5 * number;
-    total += exp(-gap * gap / (wide * wide)) * smoothstep(0.0, 22.0, along) * smoothstep(0.0, 9.0, away - along) * smoothstep(3.0, 40.0, height) * (1.0 - smoothstep(56.0, 74.0, height));
-  }
-  return vec3(0.20, 0.175, 0.145) * total * (1.0 - uCameraOut);
+  vec3 toShaft = vec3(26.0, 58.0, -78.0) - cameraPosition;
+  float gap = abs(dot(toShaft, across)) / sqrt(turned);
+  float along = dot(cross(toShaft, slant), across) / turned;
+  float height = cameraPosition.y + way.y * along;
+  float total = exp(-gap * gap / 70.0) * smoothstep(0.0, 22.0, along) * smoothstep(0.0, 9.0, away - along) * smoothstep(1.0, 16.0, height) * (1.0 - smoothstep(48.0, 70.0, height));
+  return vec3(0.095, 0.092, 0.088) * total * smoothstep(-112.0, -62.0, cameraPosition.z) * (1.0 - uCameraOut);
+}
+
+// How much of the sun the cables of the balloon let through on a flat place: thin dark
+// lines that run over it aslant, 0 to 1.
+float cablesOver(vec2 spot) {
+  float bend = noise(spot * 0.13) * 1.6;
+  float first = abs(fract(dot(spot, vec2(0.082, 0.047)) + bend * 0.11) - 0.5);
+  float second = abs(fract(dot(spot, vec2(-0.034, 0.071)) + bend * 0.07 + 0.3) - 0.5);
+  float blur = fwidth(first) + fwidth(second);
+  return 1.0 - 0.82 * (1.0 - smoothstep(0.012, 0.022 + blur, min(first, second * 1.3)));
 }
 
 void main() {
@@ -679,28 +705,37 @@ void main() {
     colour = vec3(0.42) * (0.55 + 0.7 * fold) * (0.86 + 0.28 * weave);
     colour = mix(colour, vec3(0.62), dust * 0.4 * vMark.z);
     colour *= 1.0 - 0.45 * seam;
+    if (vMark.w > 0.5) {
+      // The crew's pale sign, brushed on twice.
+      vec2 sign = vec2((fract(vPlace.x * 2.0) - 0.5) * 1.25, (vPlace.y - 0.5) * 2.1);
+      float rough = (noise(sign * 17.0) - 0.5) * 0.07;
+      float ring = 1.0 - smoothstep(0.05, 0.075, abs(length(sign) - 0.2) + rough);
+      float horns = (1.0 - smoothstep(0.035, 0.06, abs(abs(sign.x) - 0.12 - 0.5 * max(0.0, abs(sign.y) - 0.2)) + rough)) * step(0.19, abs(sign.y)) * step(abs(sign.y), 0.44);
+      colour = mix(colour, vec3(1.15, 1.05, 0.95), max(ring, horns) * (0.5 + 0.5 * noise(vPlace * 44.0)));
+    }
     way = normalize(way + 0.35 * vec3(fold - 0.5, 0.0, 0.5 - fold));
     wrap = 0.35 + 0.5 * vMark.y;
     glow = vTint.rgb * colour * vMark.y * (0.10 + 0.9 * vSun.w * vSunColour * abs(dot(facing, vSun.xyz)));
   } else if (kind < 4.5) {
     // The balloon: red cloth with a cream cap; place is the way from its middle.
-    vec3 round = facing;
-    float cap = vWorld.y + (noise(vWorld.xz * 0.35) - 0.5) * 0.5 + 5.0 * smoothstep(3.0, 12.0, vWorld.x + 5.0) * smoothstep(-56.0, -72.0, vWorld.z);
+    // Its paint is laid out in the metres it was drawn in.
+    vec3 drawn = (vWorld - vec3(-6.8, 64.6, -117.4)) / 1.7 + vec3(-4.8, 40.4, -66.0);
+    float cap = drawn.y + (noise(drawn.xz * 0.35) - 0.5) * 0.5 + 5.0 * smoothstep(3.0, 12.0, drawn.x + 5.0) * smoothstep(-56.0, -72.0, drawn.z);
     float isCream = smoothstep(44.0, 44.15, cap);
-    float weave = noise(vWorld.xy * 9.0 + vWorld.z * 7.0);
-    float blotch = noise(vWorld.xy * 0.9 + vWorld.z * 0.6) * 0.6 + noise(vWorld.zy * 2.7) * 0.4;
+    float weave = noise(drawn.xy * 9.0 + drawn.z * 7.0);
+    float blotch = noise(drawn.xy * 0.9 + drawn.z * 0.6) * 0.6 + noise(drawn.zy * 2.7) * 0.4;
     vec3 red = mix(ink(168.0, 62.0, 42.0), ink(216.0, 100.0, 64.0), blotch);
     vec3 cream = mix(ink(186.0, 158.0, 140.0), ink(232.0, 214.0, 196.0), blotch);
     colour = mix(red, cream, isCream) * (0.82 + 0.3 * weave);
     // In ragged patches one sees how it is sewn.
-    vec2 brick = vec2(atan(vWorld.x + 4.8, vWorld.z + 66.0) * 34.0, vWorld.y * 3.6);
+    vec2 brick = vec2(atan(drawn.x + 4.8, drawn.z + 66.0) * 34.0, drawn.y * 3.6);
     brick.x += 0.5 * mod(floor(brick.y), 2.0);
     float joint = max(barAt(brick.x, 0.12), barAt(brick.y, 0.2));
-    float bare = smoothstep(0.58, 0.66, noise(vWorld.xy * 0.34 + vWorld.z * 0.21 + 5.0));
+    float bare = smoothstep(0.58, 0.66, noise(drawn.xy * 0.34 + drawn.z * 0.21 + 5.0));
     colour = mix(colour, colour * 1.7, joint * bare * (1.0 - isCream) * 0.8);
     // Dirt runs down it, and it is darker towards the collar.
-    colour *= 0.78 + 0.34 * noise(vec2(brick.x * 0.35, vWorld.y * 0.12));
-    colour *= mix(0.62, 1.0, smoothstep(26.0, 34.0, vWorld.y));
+    colour *= 0.78 + 0.34 * noise(vec2(brick.x * 0.35, drawn.y * 0.12));
+    colour *= mix(0.62, 1.0, smoothstep(26.0, 34.0, drawn.y));
     colour *= vMark.y;
     wrap = 0.25;
   } else if (kind < 5.5) {
@@ -708,13 +743,22 @@ void main() {
     colour = vec3(0.0);
     glow = vTint.rgb * vMark.y * 8.0;
   } else if (kind < 6.5) {
-    // Deck plates with a grip of small lozenges: a how worn, b bare earth on them.
+    // Deck plates with a grip of small lozenges: a how worn, b raised tread studs on them.
     vec3 skin = texture2D(steelMap, vPlace / 4.6).rgb;
     vec2 grip = vPlace * 7.0;
     float lozenge = max(barAt(grip.x + grip.y, 0.3), barAt(grip.x - grip.y, 0.3)) * (1.0 - smoothstep(9.0, 26.0, away));
     way = normalize(facing + vec3(skin.r - 0.5, 0.0, skin.g - 0.5) * 1.1);
     float worn = smoothstep(0.35, 0.68, noise(vPlace * 0.7) * 0.55 + noise(vPlace * 2.9) * 0.45 + 0.22 * vMark.y);
     colour = mix(ink(126.0, 98.0, 76.0), ink(88.0, 62.0, 50.0), worn) * (0.45 + 0.8 * skin.b) * (0.86 + 0.28 * lozenge);
+    if (vMark.z > 0.5) {
+      // Rows of studs, every second one shifted, worn bright on top.
+      vec2 studs = vPlace * vec2(5.2, 4.4);
+      studs.x += 0.5 * mod(floor(studs.y), 2.0);
+      vec2 stud = fract(studs) - 0.5;
+      float raised = (1.0 - smoothstep(0.24, 0.34, length(stud * vec2(1.0, 1.35)))) * (1.0 - smoothstep(16.0, 34.0, away));
+      colour *= mix(0.72, 1.45, raised);
+      way = normalize(way + vec3(stud.x, 0.0, stud.y) * raised * 0.9);
+    }
     shine = 0.12;
   } else if (kind < 7.5) {
     // A banner: a ring with two bars over it and three under it, brushed on askew.
@@ -752,19 +796,37 @@ void main() {
     shine = 0.12;
   } else if (kind < 10.5) {
     // The round pad of a cannon: place is metres from its middle, a its radius / 10.
-    float reach = length(vPlace) / (vMark.y * 10.0);
+    // From the middle out: a grey disc with a small ribbed ring in it, pale plates, a
+    // black slotted ring, and a band of worn plates with grating in it.
+    float metre = length(vPlace) * 0.75 / max(vMark.y, 0.01);
+    float turn = atan(vPlace.x, vPlace.y + 0.0001) / 6.2831853;
     vec3 skin = texture2D(steelMap, vPlace / 3.4).rgb;
-    float worn = smoothstep(0.36, 0.72, noise(vPlace * 0.8 + 4.0) * 0.4 + noise(vPlace * 3.3) * 0.3 + noise(vPlace * 9.0) * 0.3 + (0.5 - skin.b) * 0.6);
-    vec3 paint = ink(206.0, 178.0, 128.0);
-    paint = mix(paint, ink(232.0, 214.0, 182.0), smoothstep(0.52, 0.51, reach) * smoothstep(0.30, 0.31, reach));
-    paint = mix(paint, ink(140.0, 124.0, 108.0), smoothstep(0.30, 0.29, reach));
-    colour = mix(paint, ink(108.0, 72.0, 56.0), worn * (0.3 + 0.35 * smoothstep(0.4, 0.8, reach)));
+    float grain = noise(vPlace * 0.8 + 4.0) * 0.4 + noise(vPlace * 3.3) * 0.3 + noise(vPlace * 9.0) * 0.3;
+    float worn = smoothstep(0.4, 0.72, grain + (0.5 - skin.b) * 0.6 + 0.05 * smoothstep(4.6, 7.0, metre));
+    float line = fwidth(metre) + 0.004;
+    vec3 paint = ink(222.0, 206.0, 178.0);
+    paint = mix(paint, ink(204.0, 178.0, 140.0), smoothstep(5.0, 5.05, metre));
+    float disc = 1.0 - smoothstep(2.6, 2.6 + line, metre);
+    paint = mix(paint, ink(112.0, 104.0, 99.0), disc);
+    paint = mix(paint, ink(134.0, 126.0, 118.0), 1.0 - smoothstep(0.92, 0.92 + line, metre));
+    colour = mix(paint, ink(112.0, 78.0, 60.0), worn * mix(0.62, 0.3, disc));
     colour *= 0.5 + 0.75 * skin.b;
-    float groove = 0.0;
-    groove = max(groove, 1.0 - smoothstep(0.004, 0.012, abs(reach - 0.52)));
-    groove = max(groove, 1.0 - smoothstep(0.003, 0.009, abs(reach - 0.30)));
-    groove = max(groove, 1.0 - smoothstep(0.008, 0.016, abs(reach - 0.74)));
-    colour *= 1.0 - 0.8 * groove;
+    // Joints between the plates.
+    float joint = 0.45 * barAt(turn * 8.0, 0.004 * 7.5 / max(metre, 1.0)) * step(2.7, metre) * step(metre, 4.6);
+    joint = max(joint, 0.5 * barAt(turn * 12.0 + 0.5, 0.006 * 7.5 / max(metre, 1.0)) * step(5.05, metre) * step(metre, 6.5));
+    joint = max(joint, 0.6 * (1.0 - smoothstep(0.02, 0.03 + line, abs(metre - 2.62))));
+    joint = max(joint, 1.0 - smoothstep(0.02, 0.03 + line, abs(metre - 6.52)));
+    // The small ribbed ring.
+    float ribbed = smoothstep(0.92, 0.92 + line, metre) * (1.0 - smoothstep(1.3, 1.3 + line, metre));
+    joint = max(joint, ribbed * barAt(turn * 44.0, 0.5));
+    // The black ring with its slots.
+    float black = smoothstep(4.62, 4.62 + line, metre) * (1.0 - smoothstep(4.98, 4.98 + line, metre));
+    float slot = barAt(turn * 16.0, 0.72) * smoothstep(4.68, 4.72, metre) * (1.0 - smoothstep(4.88, 4.92, metre));
+    colour = mix(colour, ink(46.0, 42.0, 44.0) + ink(104.0, 84.0, 66.0) * slot, black);
+    // The rim is a band of short bars that run outwards.
+    float grate = step(6.56, metre) * step(metre, 7.3) * (1.0 - 0.7 * smoothstep(12.0, 40.0, away));
+    joint = max(joint, grate * barAt(turn * 150.0, 0.34) * 0.7);
+    colour *= 1.0 - 0.8 * joint;
     way = normalize(facing + vec3(skin.r - 0.5, 0.0, skin.g - 0.5) * 0.9);
     shine = 0.1;
   } else if (kind < 11.5) {
@@ -826,8 +888,8 @@ void main() {
   } else if (kind < 16.5) {
     // The quilted panes round the inside of the collar.
     vec2 pane = vec2(vPlace.x * 2.1, vPlace.y);
-    float group = mod(floor(pane.x), 8.0);
-    float isDark = step(2.5, group) * step(group, 3.5) + step(6.5, group);
+    float group = mod(floor(pane.x), 6.0);
+    float isDark = step(4.5, group);
     float frame = max(barAt(pane.x, 0.16), step(vPlace.y, 0.12) + step(2.0, vPlace.y));
     vec2 quilt = vec2(pane.x * 3.0 + vPlace.y * 2.6, pane.x * 3.0 - vPlace.y * 2.6);
     float stitch = max(barAt(quilt.x, 0.14), barAt(quilt.y, 0.14));
@@ -859,12 +921,15 @@ void main() {
   vec3 shade = mix(vec3(0.140, 0.122, 0.150), vec3(0.232, 0.236, 0.330), 0.5 + 0.5 * way.y);
   // More of it comes from the side of the hole.
   shade *= 0.62 + 1.9 * max(0.0, dot(way, normalize(vec3(-6.0, 34.0, -80.0) - vWorld)));
+  // Bare rock and earth look deeper and less red out of the sun than their paint is.
+  if (kind < 1.5) { shade *= mix(vec3(0.66, 0.80, 0.92), vec3(1.0), outside); }
   shade = mix(shade, vec3(0.36, 0.39, 0.44) * (0.6 + 0.4 * way.y), outside);
   float facingSun = max(0.0, (dot(way, vSun.xyz) + wrap) / (1.0 + wrap));
   // The patches of daylight have broken edges.
   float edge = noise(vWorld.xy * 0.16 + vWorld.z * 0.12) * 0.62 + noise(vWorld.zy * 0.45 + vWorld.x * 0.3) * 0.38;
-  float sunShare = smoothstep(0.26, 0.5, vSun.w * 0.95 + (edge - 0.5) * 0.95 * (1.0 - outside));
+  float sunShare = smoothstep(0.33, 0.44, vSun.w * 0.95 + (edge - 0.5) * 0.95 * (1.0 - outside));
   vec3 sunColour = vSunColour;
+  if (facing.y > 0.45 && isBack < 0.5) { sunShare *= mix(cablesOver(vWorld.xz), 1.0, outside); }
   if (kind > 3.5 && kind < 4.5) {
     // The balloon has the hole right behind it: its far right side burns.
     float side = dot(way, normalize(vec3(0.80, 0.34, -0.50)));
@@ -874,15 +939,23 @@ void main() {
     shade = vec3(0.62, 0.53, 0.54) * (0.76 + 0.35 * way.y);
   }
   vec3 light = shade * open + vFill * (0.35 + 0.65 * open) + sunColour * facingSun * sunShare * (0.3 + 0.7 * open);
+  if (kind > 5.5 && kind < 6.5 && facing.y > 0.6) {
+    // Low yellow light lies in strips over the plaza of the big camp.
+    float isPlaza = smoothstep(-90.0, -84.0, vWorld.x) * smoothstep(-22.0, -30.0, vWorld.x) * smoothstep(-115.0, -111.0, vWorld.z) * smoothstep(-90.0, -95.0, vWorld.z) * smoothstep(12.0, 9.0, vWorld.y);
+    float strip = smoothstep(0.52, 0.6, noise(vec2(vWorld.x * 0.05 + vWorld.z * 0.42, vWorld.x * 0.1 - vWorld.z * 0.05)));
+    light += vec3(1.9, 1.32, 0.62) * strip * isPlaza;
+  }
   vec3 shown = colour * light + glow;
   if (shine > 0.0) {
     vec3 toEye = normalize(cameraPosition - vWorld);
     float gleam = pow(max(0.0, dot(way, normalize(toEye + vSun.xyz))), 28.0);
     shown += sunColour * gleam * shine * 0.35 * sunShare + shade * pow(1.0 - clamp(dot(way, toEye), 0.0, 1.0), 4.0) * shine;
   }
-  shown = throughAir(shown, vWorld, outside, vCamp);
+  // The balloon hangs far out, but the mist round it is thin.
+  float nearBalloon = 1.0 - smoothstep(30.0, 46.0, length(vWorld - vec3(-6.8, 62.0, -117.4)));
+  shown = throughAir(shown, mix(vWorld, mix(cameraPosition, vWorld, 0.6), nearBalloon), outside, vCamp);
   #ifndef LOW
-  shown += shaftsBefore(vWorld) * (1.0 - outside);
+  shown += shaftBefore(vWorld) * (1.0 - outside);
   #endif
   gl_FragColor = vec4(shown, 1.0);
   #include <tonemapping_fragment>

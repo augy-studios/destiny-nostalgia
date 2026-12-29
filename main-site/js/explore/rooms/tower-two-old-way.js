@@ -11,8 +11,8 @@ import { OLD_TOWER, fromOld, intoOld, wallsAt } from "./tower-two-old-plan.js";
 const HOME_MAP_ID = "tower-two";
 export const OLD_TOWER_MAP_ID = "tower-one";
 export const OLD_TOWER_HINT = "That's the old Tower. Fly closer to step inside.";
-// This close to the ruin, in metres, one is told about it.
-export const HINT_DISTANCE = 105;
+// This close to the ruin, in metres, one is told about it: not yet inside the Hangar.
+export const HINT_DISTANCE = 84;
 // This close to it the light begins to gather, and this far away it wakes.
 export const OLD_TOWER_DISTANCE = 24;
 const CLEAR_DISTANCE = 40;

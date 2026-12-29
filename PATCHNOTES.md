@@ -3,6 +3,10 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 29 December 2026
 
+### v199
+- **The Destiny 2 Tower** is rebuilt as it is today: a bright day, a whole Traveler over the Last City, the tall monument and sunken garden in the Courtyard, the big open Hangar, the Bazaar with its archway and red cloths, and the Annex with the Drifter's hall and Ada-1's room.
+- **Sunken Lair** is rebuilt in Explore, with more camps round the lake, white dome huts you can go inside, and a cliff hung with vines.
+
 ### v198 (small)
 - The blue banner on the barn at The Farm has the real Titan, Hunter and Warlock symbols now, with the motto along the top.
 

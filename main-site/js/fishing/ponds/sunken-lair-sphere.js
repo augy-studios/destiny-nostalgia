@@ -270,10 +270,10 @@ function addInside(pen, random) {
   }
   pen.clip();
   fillShape(pen, arcOf(HOLE, 0, full), "rgb(20, 23, 37)");
-  // Panes in groups of three and four, with a bracket after every second group.
+  // Panes in groups of five and six, with a dark bracket after every group.
   let turn = 0.26;
-  for (let group = 0; group < 9; group += 1) {
-    const count = 3 + (group % 2);
+  for (let group = 0; group < 6; group += 1) {
+    const count = 5 + (group % 2);
     for (let pane = 0; pane < count; pane += 1) {
       const from = turn + pane * 0.062;
       const outline = arcOf(between(HOLE, top, 0.92), from, from + 0.05).concat(arcOf(between(HOLE, top, 0.16), from + 0.05, from));
@@ -288,12 +288,12 @@ function addInside(pen, random) {
       }
       drawLine(pen, [arcOf(between(HOLE, top, 0.92), from, from)[0], arcOf(between(HOLE, top, 0.16), from, from)[0]], 0.6, inkOf([226, 190, 164], 0.5 * lit));
     }
-    turn += count * 0.062 + 0.03;
-    if (group % 2 === 1) {
+    turn += count * 0.062 + 0.014;
+    if (group < 5) {
       const spar = turn + 0.012;
       drawLine(pen, [arcOf(HOLE, spar, spar)[0], arcOf(top, spar, spar)[0]], 6, "rgba(18, 20, 33, 1)");
       drawLine(pen, [arcOf(HOLE, spar, spar)[0], arcOf(top, spar, spar)[0]], 2.6, "rgba(78, 72, 92, 1)");
-      turn += 0.056;
+      turn += 0.044;
     }
   }
   // The strip of girders over the panes, then the ceiling, in steps that go up and in.
@@ -306,6 +306,17 @@ function addInside(pen, random) {
       const place = (bar / 34) * full;
       drawLine(pen, [arcOf(edge, place, place)[0], arcOf([edge[0], edge[1] - 3, edge[2] * 0.93, edge[3] * 0.93], place, place)[0]], 0.7, "rgba(13, 15, 25, 0.7)");
     }
+  }
+  // Small square amber lamps on that strip.
+  for (const place of [0.52, 1.05, 1.57, 2.09, 2.62]) {
+    const [across, down] = arcOf(between(HOLE, top, 0.04), place, place)[0];
+    const glow = pen.createRadialGradient(across, down, 0, across, down, 7);
+    glow.addColorStop(0, "rgba(255, 156, 66, 0.75)");
+    glow.addColorStop(1, "rgba(255, 130, 40, 0)");
+    pen.fillStyle = glow;
+    pen.fillRect(across - 7, down - 7, 14, 14);
+    pen.fillStyle = "rgb(255, 206, 140)";
+    pen.fillRect(across - 1.5, down - 1.7, 3, 3.4);
   }
   addDish(pen, random, [662, 524, 78, 33]);
   // Dark under the near edge.

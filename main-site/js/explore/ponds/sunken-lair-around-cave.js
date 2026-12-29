@@ -5,7 +5,7 @@
 // shelves, the island, the passage to the crystal cave and the hills far off stand
 // by themselves.
 
-import { BOULDER, COLUMN, GROTTO, ISLAND, MIDDLE, PASSAGE, POOL, SHELVES, LOW_FALL, bankAt, creased, insideBy, lipAt, mix, noise, rimAt, smooth, turnOf, wallAt } from "./sunken-lair-around-plan.js";
+import { BOULDER, CLIFF, COLUMN, GROTTO, ISLAND, MIDDLE, PASSAGE, POOL, SHELVES, LOW_FALL, bankAt, creased, insideBy, isBuiltOn, lipAt, mix, noise, outOfHutAt, rimAt, shelfRiseAt, smooth, turnOf, wallAt } from "./sunken-lair-around-plan.js";
 import { KIND } from "./sunken-lair-around-look.js";
 import { curve, like } from "./sunken-lair-around-shapes.js";
 
@@ -264,7 +264,7 @@ export function buildBank(works) {
 
 // Broken stones along the bank: at the wall's foot, on the lip, in the water.
 export function buildBankStones(works, countOf) {
-  works.into("bank");
+  works.into("middle:bank");
   const count = countOf(120, 74, 34);
   for (let index = 0; index < count; index += 1) {
     const along = noise(index * 7.13, 2, 1);
@@ -285,11 +285,13 @@ export function buildBankStones(works, countOf) {
       y = -0.5 - pick * 0.3;
       size = 0.8 + size * 1.5;
     }
-    if (Math.hypot(x - 8, z - 12) < 4.2 || Math.hypot(x - 0, z - 2) < 4 || Math.hypot(x + 15, z + 8.5) < 8 || Math.hypot(x + 36, z - 1.5) < 6) {
+    if (Math.hypot(x - 8, z - 12) < 4.2 || Math.hypot(x - 0, z - 2) < 4 || Math.hypot(x + 15, z + 8.5) < 8 || Math.hypot(x + 36, z - 1.5) < 8.2) {
       continue;
     }
     works.stone([x, y, z], [size * 1.5, size, size * 1.25], like(ROCK, { b: 0.35 * pick, tint: [1.02, 0.98, 0.94] }), index + 11, 1);
   }
+  // One pale flat boulder in the grass, west of where one arrives.
+  works.stone([-10.4, bankAt(-10.4, 9.4) + 0.75, 9.4], [4.6, 2.3, 3.2], like(ROCK, { b: 0.06, tint: [1.34, 1.2, 1.1] }), 37, [2, 3, 5][works.detail]);
   // Wet boulders in the shallows under the right end of the bank.
   const wet = countOf(34, 22, 12);
   for (let index = 0; index < wet; index += 1) {
@@ -298,6 +300,7 @@ export function buildBankStones(works, countOf) {
     const size = 1.3 + 3.4 * Math.pow(noise(index * 1.7, 2, 6), 1.3);
     works.stone([x, -0.75 + size * 0.12, lipAt(x) - 1.5 - 5 * pick], [size * 1.6, size * 1.05, size * 1.3], like(ROCK, { tint: [0.92, 0.9, 0.9] }), 510 + index, 2);
   }
+  works.into("wide:bank");
   // The mouth of the way in: great broken blocks that lean on each other round it.
   for (let index = 0; index < 13; index += 1) {
     const turn = 0.16 + (index / 12) * (Math.PI - 0.32);
@@ -353,7 +356,7 @@ function buildShelf(works, shelf, seed, top, { columns = 72, rows = 10, bumps = 
   const count = Math.round(columns * [0.55, 0.84, 1.4][works.detail]);
   const faces = Math.round(rows * [0.6, 1, 1.4][works.detail]);
   let rings = [3, 6, 8][works.detail];
-  if (shelf === SHELVES.mossy) {
+  if (shelf === SHELVES.mossy || shelf === SHELVES.camp) {
     rings = [7, 11, 16][works.detail];
   }
   works.skin(count, faces + rings, (column, row) => {
@@ -369,7 +372,7 @@ function buildShelf(works, shelf, seed, top, { columns = 72, rows = 10, bumps = 
       if (shelf === SHELVES.mossy) {
         dent = poolDent(inX, inZ);
       }
-      return [inX, shelf.top - dent + (noise(inX * 0.2, seed, inZ * 0.2) - 0.5) * bumps * (1 - inner * inner * 0.6), inZ];
+      return [inX, shelf.top - dent + shelfRiseAt(shelf, inX, inZ) * Math.min(1, (1 - inner) * 7) + (noise(inX * 0.2, seed, inZ * 0.2) - 0.5) * bumps * (1 - inner * inner * 0.6) * outOfHutAt(shelf, inX, inZ), inZ];
     }
     const share = row / faces;
     const y = mix(shelf.foot, shelf.top - 0.2, share) + (noise(x * 0.3, share * 9, z * 0.3) - 0.5) * 0.5 * Math.sin(share * Math.PI);
@@ -393,11 +396,11 @@ function buildShelf(works, shelf, seed, top, { columns = 72, rows = 10, bumps = 
 // All the shelves, the island, the pool's rim and the column.
 export function buildShelves(works, countOf) {
   works.into("left");
-  buildShelf(works, SHELVES.camp, 3, like(EARTH, { a: 0.35, b: 0.05 }), { columns: 104, rows: 11 });
+  buildShelf(works, SHELVES.camp, 3, like(EARTH, { a: 0.35, b: 0.05 }), { columns: 94, rows: 11 });
   buildShelf(works, SHELVES.ledge, 8, like(EARTH, { a: 0.45, b: 0.15 }), { columns: 76, rows: 15 });
   works.into("back");
   buildShelf(works, SHELVES.high, 13, like(EARTH, { a: 0.4, b: 0.75 }), { columns: 66, rows: 14 });
-  buildShelf(works, SHELVES.mossy, 21, like(EARTH, { a: 0.2, b: 0.95 }), { columns: 104, rows: 15 });
+  buildShelf(works, SHELVES.mossy, 21, like(EARTH, { a: 0.12, b: 0.8, tint: [1.2, 1.12, 0.74] }), { columns: 94, rows: 15 });
   // The island: a stack of slabs, each smaller than the one under it.
   works.into("island");
   const slabs = [[0, 0, 1, 1, 1.3], [1.5, -1.5, 0.82, 0.8, 3.3], [-5, -3.5, 0.56, 0.62, 5.7], [-7.5, -4.5, 0.42, 0.5, 7.6]];
@@ -408,9 +411,14 @@ export function buildShelves(works, countOf) {
     }
     buildShelf(works, { x: ISLAND.x + slab[0], z: ISLAND.z + slab[1], wide: ISLAND.wide * slab[2], deep: ISLAND.deep * slab[3], top: slab[4], foot, undercut: 0.08 }, 31 + index, like(EARTH, { a: 0.55, b: 0.35 }), { columns: 56, rows: 6, bumps: 0.4 });
   });
+  // Worn boulders in rounded blocks between the hut's deck and the round one.
+  const blocks = [[-13, 4.2, -143.6, 8.5, 13, 6.4], [-18.6, 3.4, -142.4, 7.6, 10.5, 7], [-7, 3.6, -145.4, 7, 11.5, 6], [-1.6, 2.4, -147.6, 6.4, 8, 6.4], [-24.4, 2.4, -145, 7, 8.4, 7.6], [-3.4, 1.4, -142.4, 5, 5.4, 4.4], [-13.6, 8.6, -145.6, 6.2, 5, 4]];
+  blocks.forEach((block, index) => {
+    works.stone(block.slice(0, 3), block.slice(3), like(ROCK, { b: 0.08, tint: [1.12, 0.92, 0.84] }), 860 + index * 3, [2, 3, 5][works.detail]);
+  });
   // Boulders under the falls, along the shores, and on the shelves.
   works.into("back");
-  const heap = countOf(46, 30, 14);
+  const heap = countOf(38, 26, 12);
   for (let index = 0; index < heap; index += 1) {
     const turn = noise(index * 5.1, 3, 3) * FULL_TURN * 1.6;
     const away = 2.5 + 8 * noise(index * 2.7, 1, 6);
@@ -462,14 +470,20 @@ export function buildShelves(works, countOf) {
     const bend = 1.5 * Math.sin(share * Math.PI * 2) * (1 - share);
     works.stone([mix(POOL.x - 8.2, LOW_FALL.x, share) + side + bend, POOL.level - 0.1 + size * 0.05, mix(POOL.z + 5, LOW_FALL.z - 0.4, share) + side * 0.3], [size * 1.6, size * 0.8, size * 1.5], like(ROCK, { b: 0.55 * noise(index, 1, 9), tint: [0.8, 0.78, 0.78] }), 620 + index, 1);
   }
+  works.into("middle:back");
   const loose = countOf(80, 46, 16);
   for (let index = 0; index < loose; index += 1) {
     const shelf = [SHELVES.camp, SHELVES.ledge, SHELVES.mossy, SHELVES.high][index % 4];
     const turn = noise(index * 4.1, 7, 3) * FULL_TURN * 1.6;
     const away = 0.45 + 0.48 * noise(index * 2.1, 2, 8);
     const size = 0.5 + 1.6 * noise(index * 1.3, 5, 6);
-    works.into(["left", "left", "back", "back"][index % 4]);
-    works.stone([shelf.x + Math.sin(turn) * shelf.wide * away, shelf.top + size * 0.05, shelf.z + Math.cos(turn) * shelf.deep * away], [size * 1.5, size * 0.8, size * 1.2], like(ROCK, { b: 0.35 }), 240 + index, 1);
+    const looseX = shelf.x + Math.sin(turn) * shelf.wide * away;
+    const looseZ = shelf.z + Math.cos(turn) * shelf.deep * away;
+    if (shelf === SHELVES.high || isBuiltOn(looseX, looseZ)) {
+      continue;
+    }
+    works.into(["middle:left", "middle:left", "middle:back", "middle:back"][index % 4]);
+    works.stone([looseX, shelf.top + shelfRiseAt(shelf, looseX, looseZ) + size * 0.05, looseZ], [size * 1.5, size * 0.8, size * 1.2], like(ROCK, { b: 0.35 }), 240 + index, 1);
   }
   // The column of sunlit rock, which leans to the wall behind it.
   works.into("right");
@@ -491,6 +505,8 @@ export function buildShelves(works, countOf) {
   }, { isRound: true });
   works.into("bank");
   works.stone([BOULDER.x, BOULDER.y, BOULDER.z], [BOULDER.wide, BOULDER.tall, BOULDER.deep], like(ROCK, { b: 0.12, tint: [1.1, 1, 0.94] }), 5, [3, 6, 10][works.detail]);
+  // The cliff the vines hang on, joined to the boulder and to the roof over it.
+  works.stone([CLIFF.x, CLIFF.y, CLIFF.z], [CLIFF.wide, CLIFF.tall, CLIFF.deep], like(ROCK, { b: 0.1, tint: [1.22, 1.06, 0.86] }), 23, [3, 6, 10][works.detail]);
   works.stone([42, 14, -35], [23, 42, 25], like(ROCK, { b: 0.3, tint: [1.02, 0.98, 0.95] }), 15, [2, 5, 8][works.detail]);
   works.stone([40, 1, -20], [16, 20, 17], like(ROCK, { b: 0.2 }), 6, [2, 4, 7][works.detail]);
   works.stone([14, -1.4, -30], [6, 3.4, 5], like(ROCK, { b: 0.1 }), 8, 2);

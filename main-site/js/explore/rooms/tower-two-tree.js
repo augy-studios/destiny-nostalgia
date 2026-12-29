@@ -1,7 +1,7 @@
 // Explore: the trees of the Tower of Destiny 2: the old red one in the Courtyard, the
 // green one in the inner yard, and small ones in tubs and on roofs.
 import { chanceAt, add, unitOf } from "./tower-two-welder.js";
-import { flatRing, look, roundWall, PAINTS } from "./tower-two-parts.js";
+import { look, PAINTS } from "./tower-two-parts.js";
 
 // A limb along places with a radius at each: a round skin with thick strands.
 function limb(w, places, radii, sides, twist, paint) {
@@ -128,12 +128,6 @@ export function oldTree(w, colours) {
 export const RED_LEAVES = [[0.82, 0.2, 0.12], [0.7, 0.14, 0.1], [0.9, 0.3, 0.16], [0.55, 0.1, 0.1]];
 export const PINK_LEAVES = [[0.62, 0.1, 0.2], [0.76, 0.17, 0.28], [0.5, 0.06, 0.15], [0.84, 0.28, 0.38]];
 export const GREEN_LEAVES = [[0.42, 0.54, 0.2], [0.34, 0.46, 0.18], [0.5, 0.58, 0.24], [0.26, 0.38, 0.16]];
-
-// A round bed with a kerb for a tree.
-export function bed(w, [x, y, z], radius, open = 1, high = 0.45) {
-  flatRing(w, [x, y + high - 0.1, z], 0.02, radius, 0, Math.PI * 2, 20, look("lawn", [0.3, 0.32, 0.16], open));
-  roundWall(w, [x, z], [[radius, y + high - 0.14], [radius, y + high], [radius + 0.4, y + high], [radius + 0.5, y]], 0, Math.PI * 2, [14, 20, 28][w.detail], PAINTS.cast(open));
-}
 
 // A slim upright bush or small tree in a tub.
 export function shrub(w, [x, y, z], tall, seed, { hasTub = false, colours = GREEN_LEAVES, open = 1 } = {}) {

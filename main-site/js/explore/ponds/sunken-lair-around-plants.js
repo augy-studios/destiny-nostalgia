@@ -4,7 +4,7 @@
 // their spray. Leaves are cards out of one sheet (KIND.leaf); nothing in it is
 // see-through, so far away they stay as full and as light as near by.
 
-import { BALL, BANK_HUT, BANK_PAD, HIGH_FALL, LOW_FALL, MIDDLE, POOL, SHELVES, bankAt, insideBy, lipAt, mix, noise, rimAt, smooth, turnOf } from "./sunken-lair-around-plan.js";
+import { BALL, BANK_HUT, BANK_PAD, HIGH_FALL, LOW_FALL, MIDDLE, POOL, SHELVES, WALK_HUTS, bankAt, insideBy, isBuiltOn, lipAt, mix, noise, rimAt, smooth, turnOf } from "./sunken-lair-around-plan.js";
 import { AIR_GLSL, KIND, LEAF } from "./sunken-lair-around-look.js";
 import { CORNER_NOISE_GLSL } from "../../fishing/corner-noise.js";
 
@@ -142,6 +142,17 @@ function hangMoss(works, place, long, wide, tint, seed) {
   }
 }
 
+// How long something may hang from a place before it reaches the roof of a hut.
+function roomOverHuts(place) {
+  let room = 99;
+  for (const hut of Object.values(WALK_HUTS)) {
+    if (Math.hypot(place[0] - hut.x, place[2] - hut.z) < hut.radius + 3.4) {
+      room = Math.min(room, place[1] - hut.y - hut.high - 1.6);
+    }
+  }
+  return room;
+}
+
 // Moss from the roof, from the balloon, and over the far walls.
 function hangAll(works, countOf) {
   works.into("vines");
@@ -153,13 +164,13 @@ function hangAll(works, countOf) {
   // Green and black on the right side of the balloon.
   for (let index = 0; index < 9; index += 1) {
     const turn = 0.95 + index * 0.075;
-    const reach = 15.2 - (index % 3) * 1.2;
-    const top = BALL.y - 5.5 - (index % 3) * 3.4;
+    const reach = (15.2 - (index % 3) * 1.2) * BALL.size;
+    const top = BALL.y - (5.5 + (index % 3) * 3.4) * BALL.size;
     if (index % 3 === 1) {
       continue;
     }
-    hangMoss(works, [BALL.x + Math.sin(turn) * reach, top, BALL.z + Math.cos(turn) * reach], 9.5, 2.2, [0.42, 0.72, 0.2], index + 20);
-    hangMoss(works, [BALL.x + Math.sin(turn) * 13, BALL.y - 11, BALL.z + Math.cos(turn) * 13], 7 + (index % 4) * 2.6, 1.5, BLACK_MOSS, index + 40);
+    hangMoss(works, [BALL.x + Math.sin(turn) * reach, top, BALL.z + Math.cos(turn) * reach], 14, 3.4, [0.42, 0.72, 0.2], index + 20);
+    hangMoss(works, [BALL.x + Math.sin(turn) * 13 * BALL.size, BALL.y - 11 * BALL.size, BALL.z + Math.cos(turn) * 13 * BALL.size], 10 + (index % 4) * 3.4, 2.2, BLACK_MOSS, index + 40);
   }
   // Green runs on the far walls over the pool and the ledges.
   const count = countOf(110, 64, 30);
@@ -172,8 +183,12 @@ function hangAll(works, countOf) {
     const rim = rimAt(turn);
     const wall = MIDDLE.z + Math.cos(turn) * (rim.radius - 1);
     const top = 38 + 17 * noise(tongue * 2.3, 7, 7) - Math.abs(place) * 1.3 + 2 * noise(index, 6, 6);
-    const long = (8 + 13 * noise(tongue, 3, 8)) * (1 - 0.24 * Math.abs(place));
-    hangMoss(works, [MIDDLE.x + Math.sin(turn) * (rim.radius + 1), top, wall], long, 2.7, [DEEP_GREEN[0], DEEP_GREEN[1] * (0.7 + 0.6 * noise(index, 5, 5)), DEEP_GREEN[2]], index);
+    const at = [MIDDLE.x + Math.sin(turn) * (rim.radius + 1), top, wall];
+    const long = Math.min((8 + 13 * noise(tongue, 3, 8)) * (1 - 0.24 * Math.abs(place)), roomOverHuts(at));
+    if (long < 2.5) {
+      continue;
+    }
+    hangMoss(works, at, long, 2.7, [DEEP_GREEN[0], DEEP_GREEN[1] * (0.7 + 0.6 * noise(index, 5, 5)), DEEP_GREEN[2]], index);
   }
 }
 
@@ -193,13 +208,13 @@ function tuft(works, place, high, wide, picture, tint, brown, seed, cards) {
 
 // Dry grass and shrubs over the bank, thickest by the lip and along the wall.
 function growBank(works, countOf) {
-  works.into("bank-grass");
+  works.into("wide:bank-grass");
   const count = countOf(2600, 1350, 420);
   const larger = countOf(1, 1.15, 1.5);
   for (let index = 0; index < count; index += 1) {
     const x = mix(-52, 38, noise(index * 1.37, 2, 2) * 1.1 - 0.05);
     const z = lipAt(x) + 0.3 + 26 * noise(index * 2.11, 7, 3);
-    if (insideBy(x, z) < 0.6 || Math.hypot(x - BANK_PAD.x, z - BANK_PAD.z) < BANK_PAD.radius + 0.5 || Math.hypot(x - BANK_HUT.x, z - BANK_HUT.z) < 5.6) {
+    if (insideBy(x, z) < 0.6 || Math.hypot(x - BANK_PAD.x, z - BANK_PAD.z) < BANK_PAD.radius + 0.5 || Math.hypot(x - BANK_HUT.x, z - BANK_HUT.z) < 7.6) {
       continue;
     }
     // In drifts, with the trodden earth bare between them.
@@ -219,7 +234,7 @@ function growBank(works, countOf) {
     if (index % 3 === 0) {
       z = lipAt(x) + 5 + 12 * noise(index * 1.7, 5, 1);
     }
-    if (insideBy(x, z) < 1 || Math.hypot(x - BANK_PAD.x, z - BANK_PAD.z) < BANK_PAD.radius + 1 || Math.hypot(x - BANK_HUT.x, z - BANK_HUT.z) < 6 || Math.hypot(x, z - 1) < 3.4 || Math.hypot(x - 8, z - 11) < 4) {
+    if (insideBy(x, z) < 1 || Math.hypot(x - BANK_PAD.x, z - BANK_PAD.z) < BANK_PAD.radius + 1 || Math.hypot(x - BANK_HUT.x, z - BANK_HUT.z) < 8 || Math.hypot(x, z - 1) < 3.4 || Math.hypot(x - 8, z - 11) < 4) {
       continue;
     }
     const size = 0.8 + 1.15 * noise(index * 3.1, 4, 4);
@@ -237,17 +252,17 @@ function birch(works, place, high, seed) {
     rows.push([place[0] + lean * high * share * share, place[1] + high * 0.92 * share, place[2] + (noise(seed, step, 5) - 0.5) * 0.4]);
   }
   works.tube(rows, (share) => {
-    return 0.13 * (1.1 - share);
-  }, 5, bark);
+    return 0.012 * high * (1.12 - share);
+  }, 6, bark);
   const clumps = [7, 14, 22][works.detail];
   for (let index = 0; index < clumps; index += 1) {
     const share = 0.28 + 0.72 * ((index + 0.5) / clumps);
     const turn = index * 2.4 + seed;
-    const out = (high * 0.2 * Math.sin(Math.PI * Math.min(1, share * 0.92)) + 0.15) * (0.55 + 0.95 * noise(index * 1.7, seed, 4));
+    const out = (high * 0.125 * Math.sin(Math.PI * Math.min(1, share * 0.92)) + 0.15) * (0.55 + 0.95 * noise(index * 1.7, seed, 4));
     const stem = rows[Math.min(5, Math.floor(share * 5))];
     const middle = [stem[0] + Math.sin(turn) * out, place[1] + high * share, stem[2] + Math.cos(turn) * out];
     works.tube([[stem[0], middle[1] - out * 0.6, stem[2]], middle], 0.03, 3, bark);
-    const size = high * (0.24 - 0.09 * share) * [1.3, 0.88, 0.72][works.detail];
+    const size = high * (0.17 - 0.07 * share) * [1.35, 0.95, 0.78][works.detail];
     for (let part = 0; part < 3; part += 1) {
       const yaw = turn + part * 1.05;
       const side = [Math.cos(yaw) * size, 0, Math.sin(yaw) * size];
@@ -258,21 +273,19 @@ function birch(works, place, high, seed) {
 
 // Grass and birches on the shelves and the island.
 function growShelves(works, countOf) {
-  works.into("back-green");
-  const trees = [[38.4, -171.4, 9], [40.6, -173.4, 11.6], [36.8, -174, 6.4], [45.8, -174.8, 8], [56, -174, 8.4], [21, -164.6, 6.4], [60, -172, 7], [35, -160.8, 5]];
+  works.into("wide:back-green");
+  const trees = [[43.6, -176.6, 8.6], [45.2, -178.4, 10.4], [61.4, -176, 8], [16.8, -167.8, 5.6], [63.4, -161.6, 7.4], [65, -163, 6.2]];
   trees.forEach((tree, index) => {
     birch(works, [tree[0], SHELVES.mossy.top - 0.3, tree[1]], tree[2], index * 3.3 + 1);
   });
-  birch(works, [14.4, SHELVES.high.top - 0.3, -190.6], 6, 5);
-  birch(works, [-12, SHELVES.high.top - 0.3, -192], 5, 9);
   const count = countOf(560, 300, 110);
   for (let index = 0; index < count; index += 1) {
-    const shelf = [SHELVES.mossy, SHELVES.mossy, SHELVES.high, { x: -8, z: -146, wide: 17, deep: 10, top: 3.1 }][index % 4];
+    const shelf = [SHELVES.mossy, SHELVES.mossy, SHELVES.mossy, { x: -8, z: -146, wide: 17, deep: 10, top: 3.1 }][index % 4];
     const turn = noise(index * 2.9, 3, 1) * FULL_TURN * 1.7;
     const away = 0.35 + 0.55 * noise(index * 1.3, 9, 2);
     const x = shelf.x + Math.sin(turn) * shelf.wide * away;
     const z = shelf.z + Math.cos(turn) * shelf.deep * away;
-    if (Math.hypot((x - POOL.x) / POOL.wide, (z - POOL.z) / POOL.deep) < 1.06) {
+    if (Math.hypot((x - POOL.x) / POOL.wide, (z - POOL.z) / POOL.deep) < 1.06 || isBuiltOn(x, z)) {
       continue;
     }
     const size = 0.5 + 0.8 * noise(index, 5, 9);
@@ -286,8 +299,113 @@ function growShelves(works, countOf) {
   }
 }
 
+// Slim birches at the wall behind the bank.
+function growBankTrees(works) {
+  works.into("wide:bank-grass");
+  [[-17.4, 11.6, 8.4], [-13.2, 13, 9.6], [-29.4, 13.4, 7.4]].forEach(([x, z, high], index) => {
+    birch(works, [x, bankAt(x, z) - 0.2, z], high, index * 2.7 + 2);
+  });
+}
+
+// How far the cliff behind the dock and the boulder beside it reach towards the lake.
+// Returns a function of x and y that says the least z of the rock there, or null.
+function makeCliffAt(works) {
+  const cells = new Map();
+  works.eachTriangle((kind, corners) => {
+    const middle = [0, 1, 2].map((axis) => {
+      return (corners[0][axis] + corners[1][axis] + corners[2][axis]) / 3;
+    });
+    if (kind !== KIND.rock || middle[0] < 14 || middle[0] > 54 || middle[2] < -68 || middle[2] > -30 || middle[1] < 0 || middle[1] > 46) {
+      return;
+    }
+    for (let step = 0; step < 78; step += 1) {
+      const first = (step % 13) / 12;
+      const second = (Math.floor(step / 13) / 5) * (1 - first);
+      const place = [0, 1, 2].map((axis) => {
+        return corners[0][axis] * (1 - first - second) + corners[1][axis] * first + corners[2][axis] * second;
+      });
+      const name = Math.round(place[0]) + "," + Math.round(place[1]);
+      const known = cells.get(name);
+      if (known === undefined || place[2] < known) {
+        cells.set(name, place[2]);
+      }
+    }
+  });
+  return (x, y) => {
+    const reach = cells.get(Math.round(x) + "," + Math.round(y));
+    if (reach === undefined) {
+      return null;
+    }
+    return reach;
+  };
+}
+
+// The bright vines on the cliff behind the dock: tongues that hang down its face with
+// the bare ochre rock between them, and short ones that carry the band on to the west
+// along the lake side of the hole's edge.
+function growCliffVines(works, countOf) {
+  const cliffAt = makeCliffAt(works);
+  works.into("cliff-vines");
+  // Each tongue: its middle, how wide it is, its top and its foot.
+  const tongues = [[27.4, 6.4, 33, 15], [33, 5, 34, 8], [38.6, 8, 35, 5.5], [45, 6, 34, 11], [22.6, 3.4, 27, 13]];
+  const each = countOf(260, 140, 46);
+  const larger = countOf(1, 1.3, 2.1);
+  tongues.forEach(([middle, wide, top, foot], tongue) => {
+    for (let index = 0; index < each; index += 1) {
+      const across = noise(index * 1.7, tongue * 3, 2) * 2.2 - 1.1;
+      const down = (index + noise(index, tongue, 9)) / each;
+      const narrow = 1 - 0.55 * down * down;
+      const x = middle + across * wide * 0.5 * narrow + 1.6 * (noise(down * 4, tongue, 6) - 0.5);
+      // It ends in points: the sides stop higher up than the middle.
+      const last = foot + (top - foot) * 0.45 * Math.abs(across) * noise(x * 0.9, tongue, 1) * 1.6;
+      const start = top - 6.5 * noise(x * 0.55, tongue, 12) - 3 * Math.abs(across);
+      const y = mix(start, Math.min(start - 2, last), down);
+      const long = (2 + 2.4 * noise(index * 2.1, tongue, 4)) * Math.sqrt(larger);
+      const upper = cliffAt(x, y);
+      if (upper === null) {
+        continue;
+      }
+      let lower = cliffAt(x, y - long);
+      if (lower === null || Math.abs(lower - upper) > 4) {
+        lower = upper;
+      }
+      const half = (0.8 + 0.6 * noise(index, 3, tongue)) * larger;
+      const slant = (noise(index * 1.1, 5, tongue) - 0.5) * 1.1;
+      const light = 0.5 + 0.85 * noise(index * 0.9, 9, tongue);
+      const dry = noise(index * 1.9, 2, tongue);
+      card(works, [x + half, y, upper - 0.45 - slant * 0.5], [x - half, y, upper - 0.45 + slant * 0.5], [0, -long, Math.min(0.6, lower - upper) - 0.25], LEAF.vine, { loose: 0.3, tint: [(0.42 + 0.2 * dry) * light, 0.68 * light, 0.24 * light], normal: [-0.35, 0.55, -0.76] });
+    }
+  });
+  const count = countOf(420, 230, 90);
+  for (let index = 0; index < count; index += 1) {
+    const along = (index + noise(index, 1, 1)) / count;
+    const x = mix(27, -11, along);
+    const turn = turnOf(x, -34 - 6 * smooth(18, 27, x));
+    const rim = rimAt(turn);
+    const reach = rim.radius - 0.9 - 0.8 * noise(index, 4, 4);
+    const crest = mix(rim.low + 1, Math.min(rim.high - 6, rim.low + 16), Math.pow(noise(index * 1.9, 6, 3), 1.3));
+    if (noise(along * 13, 8, 5) < 0.18 + 0.3 * along) {
+      continue;
+    }
+    const long = Math.min(crest - 24, 2 + 4.5 * noise(index * 2.7, 1, 8));
+    if (long < 0.8) {
+      continue;
+    }
+    const wide = (0.9 + 0.8 * noise(index, 7, 2)) * larger;
+    const yaw = turn + (noise(index, 2, 7) - 0.5) * 0.8;
+    const side = [Math.cos(yaw) * wide, -Math.sin(yaw) * wide];
+    const px = MIDDLE.x + Math.sin(turn) * reach;
+    const pz = MIDDLE.z + Math.cos(turn) * reach;
+    const light = 0.6 + 0.7 * noise(index * 0.9, 9, 2);
+    const slant = (noise(index * 1.3, 4, 8) - 0.5) * 2.4;
+    card(works, [px + side[0], crest + slant, pz + side[1]], [px - side[0], crest - slant, pz - side[1]], [0, -long, 0], LEAF.vine, { loose: 0.35, tint: [0.48 * light, 0.68 * light, 0.23 * light], normal: [-0.35, 0.55, -0.76] });
+  }
+}
+
 // Everything green.
 export function buildPlants(works, countOf) {
+  growCliffVines(works, countOf);
+  growBankTrees(works);
   growCurtain(works, countOf);
   hangAll(works, countOf);
   growBank(works, countOf);
@@ -356,7 +474,13 @@ ${AIR_GLSL}
 void main() {
   float alpha = 0.0;
   vec3 colour = vec3(0.62, 0.47, 0.45);
-  if (vKind < 0.5) {
+  if (vKind < -0.5) {
+    // The pale light that stands under the skylight of a hut, softest at its sides.
+    float side = 1.0 - abs(vPlace.x * 2.0 - 1.0);
+    colour = vec3(0.42, 0.62, 0.86);
+    alpha = smoothstep(0.0, 0.75, side) * mix(0.2, 0.34, vPlace.y) * (0.86 + 0.14 * noise(vec2(vPlace.x * 5.0, vPlace.y * 2.0 - uTime * 0.05)));
+    alpha *= smoothstep(0.6, 4.0, length(cameraPosition - vWorld)) * (1.0 - smoothstep(26.0, 40.0, length(cameraPosition - vWorld)));
+  } else if (vKind < 0.5) {
     // The water itself: threads that fall faster the lower they are.
     float along = vPlace.y * 0.32 - uTime * 0.72;
     float threads = noise(vec2(vPlace.x * 17.0, along * 1.1)) * 0.55 + noise(vec2(vPlace.x * 39.0 + 5.0, along * 2.2)) * 0.45;
@@ -420,6 +544,21 @@ export function makeFalls(THREE, air, cornerNumbers) {
       indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
     }
   };
+  // The light under the skylights of the great huts: three upright cards that cross.
+  for (const hut of Object.values(WALK_HUTS)) {
+    for (let card = 0; card < 3; card += 1) {
+      const turn = (card * Math.PI) / 3 + 0.2;
+      const start = positions.length / 3;
+      const foot = hut.y + 1.5;
+      const top = hut.y + hut.high * 0.97;
+      for (const [side, high, reach] of [[-1, 0, 1.75], [1, 0, 1.75], [1, 1, 1.45], [-1, 1, 1.45]]) {
+        positions.push(hut.x + Math.cos(turn) * side * reach, mix(foot, top, high), hut.z + Math.sin(turn) * side * reach);
+        places.push((side + 1) / 2, high);
+        kinds.push(-1);
+      }
+      indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+    }
+  }
   pour(HIGH_FALL.x, HIGH_FALL.z - 1.2, HIGH_FALL.top, POOL.level - 0.2, HIGH_FALL.wide, 0.8);
   pour(HIGH_FALL.x + 0.6, HIGH_FALL.z - 1.5, HIGH_FALL.top - 1, POOL.level - 0.2, HIGH_FALL.wide * 1.5, 0.5);
   pour(LOW_FALL.x, LOW_FALL.z + 0.2, LOW_FALL.top + 0.12, -0.6, LOW_FALL.wide, 0.7);

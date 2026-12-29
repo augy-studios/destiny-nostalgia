@@ -20,7 +20,7 @@ export function buildCorner(w) {
   flatRing(w, [x, 0.05, z], 0.02, radius, 0, ROUND, steps, look("lawn", [0.17, 0.2, 0.11]));
   roundWall(w, [x, z], [[radius - 0.1, 0.04], [radius - 0.1, 0.22], [radius + 0.24, 0.22], [radius + 0.3, 0]], 0, ROUND, steps, stone, { sharp: 0.9 });
   const plate = [x - 3.4, z - 4.1];
-  flatRing(w, [plate[0], 0.05, plate[1]], 0.02, 1.7, 0, ROUND, 8, look("relief", [0.5, 0.56, 0.52]));
+  flatRing(w, [plate[0], 0.09, plate[1]], 0.02, 1.7, 0, ROUND, 8, look("relief", [0.5, 0.56, 0.52]));
   roundWall(w, plate, [[1.62, 0.04], [1.62, 0.12], [1.86, 0.12], [1.92, 0]], 0, ROUND, 8, look("brass", [0.62, 0.5, 0.26]), { sharp: 0.9 });
   // Its arch is open towards the middle of the Courtyard.
   w.within([x, 0.1, z], [-0.8, 0, 0.6], [0, 1, 0], [0.6, 0, 0.8], () => {

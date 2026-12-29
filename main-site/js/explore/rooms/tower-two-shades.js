@@ -5,19 +5,28 @@
 // its kind (KINDS) and its place on the sheet in metres; the floors with a pattern
 // take it from their place in the Tower. Nothing here moves, so the shadows of the sun
 // are drawn once, while the place loads.
-import { BAY, GRID, IKORA, LAMP_MOST, LEVELS, SUN_WAY, TRAVELER, WALL, unit } from "./tower-two-plan.js";
+import { BAZAAR_KINDS, BAZAAR_LOOKS } from "./tower-two-bazaar-shades.js";
+import { HANGAR_AT } from "./tower-two-climb-plan.js";
+import { BAY, GRID, HANGAR_DOOR, IKORA, LAMP_MOST, LEVELS, SUN_WAY, TRAVELER, WALL, unit } from "./tower-two-plan.js";
+import { COURT_KINDS, COURT_LOOKS, COURT_TOOLS } from "./tower-two-court-shades.js";
+import { HANGAR_KINDS, HANGAR_LOOKS } from "./tower-two-hangar-shades.js";
 
 // What a face is made of.
 export const KINDS = {
   stone: 0, steel: 1, paving: 2, lawn: 3, glass: 4, lamp: 5, cloth: 6, mark: 7, leaf: 8, mosaic: 9, wood: 10, quilt: 11, panel: 12, net: 13, books: 14, brass: 15,
   lattice: 16, rug: 17, bark: 18, water: 19, deck: 20,
   court: 21, cobble: 22, tiles: 23, studs: 24, brick: 25, diamonds: 26, grate: 27, concrete: 28, container: 29, hazard: 30, stripes: 31, strands: 32, frond: 33, squares: 34, shutter: 35, plaster: 36, ashlar: 37, ivy: 38, relief: 39,
+  // 50 to 64 belong to the Courtyard, 65 to 69 to the
+  // Hangar, 70 to 82 to the Bazaar.
+  ...COURT_KINDS,
+  ...HANGAR_KINDS,
+  ...BAZAAR_KINDS,
 };
 
 // Between which distances from the middle of the City the flat land and the mountains
 // melt into the sky.
 const LAND_FADE = [6600, 8900];
-const PEAK_FADE = [7400, 10300];
+const PEAK_FADE = [8300, 10300];
 
 // A number as GLSL wants it, always with a point.
 export function real(value) {
@@ -42,8 +51,8 @@ const SKY = `
   // The colour of the air far away, warm towards the sun.
   vec3 airLight(vec3 way) {
     float sun = max(dot(normalize(vec3(way.x, 0.0, way.z) + vec3(0.00001)), ${vector(unit([SUN_WAY[0], 0, SUN_WAY[2]]))}), 0.0);
-    vec3 light = mix(vec3(0.27, 0.39, 0.54), vec3(0.6, 0.58, 0.53), sun * sun * 0.6);
-    return mix(light, vec3(0.24, 0.42, 0.74), smoothstep(0.02, 0.5, way.y) * 0.6);
+    vec3 light = mix(vec3(0.215, 0.262, 0.375), vec3(0.33, 0.36, 0.45), sun * sun * 0.5);
+    return mix(light, vec3(0.16, 0.25, 0.54), smoothstep(0.02, 0.5, way.y) * 0.6);
   }
 `;
 
@@ -117,6 +126,7 @@ const SOLID_FRAGMENT = `
     }
     return best;
   }
+  ${COURT_TOOLS}
   float depthAt(vec2 place) {
     vec4 packed = texture2D(uShadow, place);
     return dot(packed, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0));
@@ -140,6 +150,20 @@ const SOLID_FRAGMENT = `
     }
     float whole = float(SHADOW_LOOKS - 1);
     return clamp(sum / (whole * whole), 0.0, 1.0);
+  }
+  // The street of the Bazaar, its garden and its yards lie in the deep shade of the houses
+  // and of what is built over them. Only their upper floors, the leaning wall in the east
+  // and the round place over the City stand in the sun. From 0 to 1.
+  float bazaarShade(vec3 place) {
+    float along = smoothstep(-151.0, -149.0, place.x) * smoothstep(-82.0, -88.0, place.x + max(place.z + 8.0, 0.0) * 0.25);
+    float across = smoothstep(-46.0, -43.0, place.z) * smoothstep(7.4, 4.2, place.z);
+    return along * across * smoothstep(8.0, 1.0, place.y) * smoothstep(-6.5, -5.4, place.y);
+  }
+  // A few strips of sun that fall between the houses, aslant over the street.
+  float sunStrips(vec3 place) {
+    float line = place.x * 0.82 + place.z * 0.57 + (texture2D(uWear, place.xz / 23.0).r - 0.5) * 2.6;
+    float strip = smoothstep(0.7, 0.3, abs(line + 80.4)) + smoothstep(0.9, 0.4, abs(line + 88.5)) * 0.8 + smoothstep(0.5, 0.2, abs(line + 101.0)) * 0.7;
+    return clamp(strip, 0.0, 1.0);
   }
   void main() {
     vec3 toEye = cameraPosition - vPlace;
@@ -178,7 +202,10 @@ const SOLID_FRAGMENT = `
     vec4 broad = texture2D(uWear, vSheet / 13.0 + vPlace.zy * 0.011);
     vec4 fine = texture2D(uWear, vSheet.yx / 2.9 + 0.31);
     float wear = broad.r;
-    if (vKind < 0.5) {
+    if (vKind > 69.5) {${BAZAAR_LOOKS}
+    } else if (vKind > 64.5) {${HANGAR_LOOKS}
+    } else if (vKind > 49.5) {${COURT_LOOKS}
+    } else if (vKind < 0.5) {
       // Cast stone: broad panels, faint lines of the boards, rain streaks, stains.
       vec2 slab = vSheet / vec2(3.1, 4.6);
       vec2 slabPixel = pixel / vec2(3.1, 4.6);
@@ -224,7 +251,7 @@ const SOLID_FRAGMENT = `
       vec4 blades = texture2D(uWear, vPlace.xz / 1.1);
       vec4 blades2 = texture2D(uWear, vPlace.zx / 0.37);
       float close = clamp(1.4 - fwidth(vPlace.x) * 9.0 - fwidth(vPlace.z) * 9.0, 0.0, 1.0);
-      colour = mix(colour, vec3(0.16, 0.13, 0.035), smoothstep(0.45, 0.85, texture2D(uWear, vPlace.xz / 17.0).r) * 0.6);
+      colour = mix(colour, vec3(0.095, 0.085, 0.03), smoothstep(0.45, 0.85, texture2D(uWear, vPlace.xz / 17.0).r) * 0.6);
       colour *= 0.72 + 0.6 * blades.b;
       colour *= mix(1.0, 0.45 + 1.1 * blades2.a, close);
       facing = normalize(facing + vec3(blades2.r - 0.5, 0.0, blades2.b - 0.5) * 0.9 * close);
@@ -462,13 +489,18 @@ const SOLID_FRAGMENT = `
       mirror = 0.09;
       polish = 40.0;
     } else if (vKind < 24.5) {
-      // Rows of small steel pyramids.
+      // Each stud is a round knob with a small hole in its middle.
       vec2 stud = fract(vSheet / 0.62) - 0.5;
-      float upper = step(abs(stud.x), abs(stud.y));
-      vec3 lean = vec3(sign(stud.x) * (1.0 - upper), sign(stud.y) * upper, sign(stud.x) * (1.0 - upper)) * 0.7;
+      float middle = length(stud);
+      float knob = smoothstep(0.42, 0.34, middle);
+      float slope = knob * smoothstep(0.16, 0.28, middle);
+      vec3 lean = vec3(stud.x, stud.y, stud.x);
+      if (abs(facing.y) > 0.6) {
+        lean = vec3(stud.x, 0.0, stud.y);
+      }
       float close = clamp(1.5 - max(pixel.x, pixel.y) * 2.0, 0.0, 1.0);
-      facing = normalize(facing + lean * close);
-      colour *= mix(1.0, 0.8 + 0.5 * step(0.0, stud.y) * upper, close);
+      facing = normalize(facing + lean * slope * 2.4 * close);
+      colour *= mix(1.0, (0.62 + 0.62 * knob) * (1.0 - 0.7 * smoothstep(0.1, 0.06, middle)), close);
       colour *= 0.8 + 0.3 * wear;
       shine = 0.8;
       mirror = 0.24;
@@ -495,7 +527,10 @@ const SOLID_FRAGMENT = `
       vec3 pattern = vec3(0.4, 0.37, 0.32);
       pattern = mix(pattern, vec3(0.03, 0.03, 0.045), step(3.5, step1) * step(step1, 5.5));
       pattern = mix(pattern, vec3(0.2, 0.06, 0.035), step(step1, 1.5));
-      pattern = mix(pattern, vec3(0.045, 0.06, 0.1), step(8.5, step1) * step(step1, 10.5));
+      // The outer ring is blue, or brown where the paint itself is warm.
+      vec3 outer = mix(vec3(0.045, 0.06, 0.1), vec3(0.13, 0.05, 0.03), step(colour.b * 1.3, colour.r));
+      pattern *= mix(1.0, 0.6, step(colour.b * 1.3, colour.r));
+      pattern = mix(pattern, outer, step(8.5, step1) * step(step1, 10.5));
       vec2 tilePixel = pixel / 0.12;
       float close = clamp(1.7 - max(tilePixel.x, tilePixel.y) * 1.4, 0.0, 1.0);
       colour = mix(vec3(0.17, 0.155, 0.14), pattern, close);
@@ -674,6 +709,9 @@ const SOLID_FRAGMENT = `
     // Years of weather over all of it but leaves, panes and lamps: broad stains, runs of
     // rain down the walls, dirt where little light gets, and wet patches on the floors.
     float isOld = 1.0 - step(3.5, vKind) * step(vKind, 4.5) - step(7.5, vKind) * step(vKind, 8.5) - step(18.5, vKind) * step(vKind, 19.5) - step(32.5, vKind) * step(vKind, 33.5) - step(37.5, vKind) * step(vKind, 38.5);
+    // The stones and hedges of the Courtyard are new and clean, and so are the painted
+    // plates and floors of the Hangar.
+    isOld *= 1.0 - 0.8 * step(49.5, vKind) * step(vKind, 64.5) - 0.72 * step(67.5, vKind) * step(vKind, 69.5);
     vec2 across = vec2(vPlace.x + vPlace.z, vPlace.y);
     if (abs(facing.y) > 0.6) {
       across = vPlace.xz;
@@ -694,13 +732,17 @@ const SOLID_FRAGMENT = `
     mirror = mix(mirror, 0.42, wet);
     facing = normalize(mix(facing, vec3(0.0, 1.0, 0.0), wet * 0.8));
 
-    // The sky above, warm light off the stone below, and next to nothing indoors.
-    vec3 light = mix(vec3(0.11, 0.1, 0.105), vec3(0.23, 0.29, 0.42), facing.y * 0.5 + 0.5);
+    // The sky above, warm light off the stone below, and only a little indoors: there the
+    // day that comes in is lifted, as if it bounced off the floor and the walls.
+    vec3 light = mix(vec3(0.15, 0.138, 0.135), vec3(0.27, 0.34, 0.5), facing.y * 0.5 + 0.5);
     light += vec3(0.09, 0.075, 0.06) * max(dot(facing, vec3(SUN.x, 0.0, SUN.z)), 0.0);
-    float day = seen * mix(open, 1.0, 0.4);
-    light = light * day * (1.0 + 0.4 * smoothstep(0.5, 0.95, seen)) + vec3(0.013, 0.013, 0.019) * (0.62 + 0.38 * facing.y);
+    float day = seen * (1.45 - 0.45 * seen) * mix(open, 1.0, 0.4);
+    float shaded = bazaarShade(vPlace) * (1.0 - through);
+    day *= 1.0 - 0.36 * shaded;
+    light = light * day * (1.0 + 0.4 * smoothstep(0.5, 0.95, seen)) + vec3(0.1, 0.095, 0.1) * (0.72 + 0.28 * facing.y);
+    light += bounced * seen * vec3(0.36, 0.33, 0.335) * (1.0 - 0.4 * facing.y);
     vec3 gleam = vec3(0.0);
-    const vec3 SUNLIGHT = vec3(2.5, 2.2, 1.78);
+    vec3 SUNLIGHT = vec3(2.7, 2.34, 1.84) * mix(vec3(1.0), vec3(0.115, 0.1, 0.09) + vec3(0.42, 0.34, 0.25) * sunStrips(vPlace), shaded);
     float key = dot(facing, SUN);
     float soft = max(key, 0.0) + through * max(-key, 0.0) * 0.6;
     if (soft > 0.0) {
@@ -777,7 +819,7 @@ const SHADOW_FRAGMENT = `
     if (abs(vKind - 8.0) < 0.5 && fract(sin(dot(floor(vSheet / 0.24), vec2(12.99, 78.23))) * 43758.5) > 0.62) {
       discard;
     }
-    if (abs(vKind - 13.0) < 0.5) {
+    if (abs(vKind - 13.0) < 0.5 || abs(vKind - 65.0) < 0.5) {
       discard;
     }
     vec4 packed = fract(clamp(vFar, 0.0, 0.99999) * vec4(1.0, 255.0, 65025.0, 16581375.0));
@@ -802,13 +844,13 @@ const SKY_FRAGMENT = `
     vec3 way = normalize(vWay);
     vec3 light = skyLight(way, 0.0);
     float aside = sqrt(max(1.0 - dot(way, ${vector(unit(SUN_WAY))}), 0.0) * 2.0);
-    light += vec3(16.0, 14.0, 11.0) * smoothstep(0.026, 0.014, aside) + vec3(1.0, 0.86, 0.66) * exp(-aside * 7.0) * 0.8;
+    light += vec3(16.0, 14.0, 11.0) * smoothstep(0.026, 0.014, aside) + vec3(0.9, 0.84, 0.84) * exp(-aside * 13.0) * 0.6;
     gl_FragColor = vec4(light, 1.0);
   }
 `;
 
 // The City below, the mountains, the City's towers and the Traveler. Their kind is
-// 0 the land, 1 mountains, 2 buildings, 3 the Traveler, 4 its shards.
+// 0 the land, 1 mountains, 2 buildings, 3 the Traveler.
 const FAR_VERTEX = `
   attribute vec4 facing;
   attribute vec4 paint;
@@ -842,70 +884,137 @@ const FAR_FRAGMENT = `
     vec3 result;
     float haze;
     if (vKind > 2.5) {
-      // The Traveler: pale plates with fine lines, cracked open below, where a cold
-      // light shows, and the shards that hang under it.
+      // The Traveler: a smooth pale ball with a few small scars. The sun stands behind it on
+      // the right, so that only that side is lit and the rest is as blue as the air. The wear
+      // is laid on from two sides, so that there is no seam.
       vec3 ball = normalize(vPlace - ${vector(TRAVELER.at)});
-      float isShard = step(3.5, vKind);
-      vec2 place = vec2(atan(ball.x, -ball.z), ball.y * 1.4);
-      vec4 marks = texture2D(uWear, place * 0.62);
-      vec4 broad = texture2D(uWear, place.yx * 0.21 + 0.2);
-      vec4 tiny = texture2D(uWear, place * 2.6 + 0.4);
-      vec3 rough = normalize(facing + (marks.rgb - 0.5) * 0.16 + (tiny.rgb - 0.5) * 0.12);
-      float key = max(dot(rough, SUN), 0.0);
-      vec3 base = mix(vec3(0.34, 0.37, 0.42), vec3(0.62, 0.61, 0.59), broad.r);
-      base *= 1.0 - 0.26 * smoothstep(0.42, 0.75, marks.b);
-      // Cracks run up from its wound.
-      float wound = smoothstep(0.1, -0.75, ball.y + (broad.g - 0.45) * 0.7);
-      float crack = 1.0 - smoothstep(0.0, 0.035, abs(texture2D(uWear, place * 0.34 + 0.13).r - 0.5));
-      crack = max(crack, (1.0 - smoothstep(0.0, 0.05, abs(marks.a * 0.4 + marks.r * 0.6 - 0.5))) * wound);
-      base *= 1.0 - 0.5 * crack * (0.25 + wound);
-      base = mix(base, vec3(0.1, 0.13, 0.18), isShard * 0.5 * marks.b);
-      result = base * (mix(vec3(0.16, 0.23, 0.34), vec3(0.26, 0.36, 0.52), facing.y * 0.5 + 0.5) + vec3(1.75, 1.55, 1.25) * key);
-      result += vec3(0.18, 0.42, 0.6) * crack * wound * 0.5;
-      float cloud = smoothstep(0.42, 0.66, texture2D(uWear, vec2(place.x * 0.13 + uSeconds * 0.0003, ball.y * 0.5 + 0.1)).r) * smoothstep(-1.0, -0.5, ball.y) * smoothstep(0.3, -0.2, ball.y);
-      result = mix(result, vec3(0.78, 0.78, 0.76), cloud * 0.42 * (1.0 - isShard));
+      vec2 shares = abs(ball.xz) / max(abs(ball.x) + abs(ball.z), 0.001);
+      vec4 broad = texture2D(uWear, ball.zy * vec2(0.3, 0.7)) * shares.x + texture2D(uWear, ball.xy * vec2(0.3, 0.7) + 0.37) * shares.y;
+      vec4 fine = texture2D(uWear, ball.zy * 1.7) * shares.x + texture2D(uWear, ball.xy * 1.7 + 0.61) * shares.y;
+      vec4 tiny = texture2D(uWear, ball.zy * 5.3) * shares.x + texture2D(uWear, ball.xy * 5.3 + 0.23) * shares.y;
+      vec3 base = vec3(0.7, 0.66, 0.7) * (0.93 + 0.1 * broad.g + 0.06 * fine.r);
+      // Small dark specks in loose groups, and one long scar low on the right.
+      float specks = smoothstep(0.7, 0.8, texture2D(uWear, ball.xy * mat2(2.9, 1.7, -1.7, 2.9)).r * 0.7 + tiny.r * 0.35) * smoothstep(0.3, -0.2, ball.y) * smoothstep(0.45, 0.6, texture2D(uWear, ball.yx * 0.8 + 0.2).g);
+      vec3 scarFrom = vec3(-0.79, -0.24, -0.56);
+      vec3 scarAlong = vec3(0.17, -0.43, 0.02);
+      float share = clamp(dot(ball - scarFrom, scarAlong) / dot(scarAlong, scarAlong), 0.0, 1.0);
+      float aside = length(ball - scarFrom - scarAlong * share) + (fine.g - 0.5) * 0.02;
+      float scar = smoothstep(0.03, 0.01, aside) * (0.45 + 0.55 * smoothstep(0.35, 0.6, tiny.g));
+      base = mix(base, vec3(0.13, 0.17, 0.26), clamp(specks * 0.2 + scar * 0.75, 0.0, 0.8));
+      // Its light comes a little more from the front than the sun itself stands.
+      float key = smoothstep(-0.2, 0.96, dot(facing, normalize(vec3(-0.66, 0.6, -0.34))));
+      result = base * (mix(vec3(0.115, 0.18, 0.31), vec3(0.17, 0.25, 0.46), facing.y * 0.5 + 0.5) + vec3(0.72, 0.6, 0.6) * key * key);
+      // The haze takes its foot, and flat clouds lie before that.
       float edge = 1.0 - max(dot(facing, way), 0.0);
-      result = mix(result, airLight(-way), 0.14 + 0.14 * edge * edge + 0.22 * smoothstep(0.1, -1.0, ball.y));
+      result = mix(result, airLight(-way), 0.06 + 0.12 * edge * edge * edge + 0.4 * smoothstep(-0.45, -1.0, ball.y));
+      float bank = texture2D(uWear, vec2((ball.x - ball.z) * 0.13 + uSeconds * 0.0002, ball.y * 1.1)).r;
+      float height = ball.y + 1.0;
+      result = mix(result, vec3(0.34, 0.39, 0.55), smoothstep(0.3, 0.75, bank + smoothstep(0.32, 0.02, height) * 0.5) * smoothstep(0.42, 0.08, height) * 0.9);
       gl_FragColor = vec4(result, 1.0);
       return;
     }
     vec3 light = mix(vec3(0.22, 0.24, 0.29), vec3(0.36, 0.45, 0.6), facing.y * 0.5 + 0.5) + vec3(2.3, 1.95, 1.5) * max(dot(facing, SUN), 0.0);
     if (vKind > 1.5) {
-      vec2 floors = vec2((vPlace.x + vPlace.z) / 5.0, vPlace.y / 4.0);
-      float window = step(0.86, fract(sin(dot(floor(floors), vec2(12.99, 78.23))) * 43758.5)) * step(abs(facing.y), 0.5) * clamp(1.6 - fwidth(floors.y), 0.0, 1.0);
-      result = vPaint.rgb * vPaint.rgb * light * 0.62 * (0.8 + 0.4 * step(0.4, fract(floors.y)) * step(abs(facing.y), 0.5)) + vec3(0.12, 0.1, 0.06) * window;
-      haze = 1.0 - exp(-far / 7600.0);
+      // Alpha is how much of a wall is windows. By day those are dark and bluish. What
+      // has none is plain stone in courses, stained from above.
+      float isWall = step(abs(facing.y), 0.5);
+      vec2 floors = vec2(dot(vPlace.xz, normalize(vec2(-facing.z, facing.x) + vec2(0.00001))) / 3.4, vPlace.y / 4.0);
+      vec2 inFloor = abs(fract(floors) - 0.5);
+      float clear = clamp(1.4 - max(fwidth(floors.x), fwidth(floors.y)) * 1.6, 0.0, 1.0);
+      float pane = mix(0.4, step(inFloor.x, 0.32) * step(inFloor.y, 0.3), clear) * vPaint.a * isWall;
+      vec4 stain = texture2D(uWear, vec2(floors.x / 30.0, vPlace.y / 420.0));
+      float course = smoothstep(0.06, 0.0, abs(fract(vPlace.y / 26.0) - 0.5) - 0.02) * clamp(1.4 - fwidth(vPlace.y / 26.0) * 5.0, 0.0, 1.0);
+      result = vPaint.rgb * vPaint.rgb * light * 0.72 * (0.78 + 0.4 * stain.r);
+      result *= 1.0 - (1.0 - vPaint.a) * isWall * (0.24 * course + 0.3 * smoothstep(0.4, 0.8, stain.g));
+      result = mix(result, vec3(0.1, 0.14, 0.2) * (0.6 + 0.5 * stain.b), pane * 0.62);
+      haze = 1.0 - exp(-far / 3300.0);
     } else if (vKind > 0.5) {
       // Rock and snow, bare where it is steep.
-      vec4 grain = texture2D(uWear, vPlace.xz / 900.0 + vPlace.y / 1500.0);
+      // The grain comes from three sides, so that nothing is drawn out on steep faces.
+      vec3 sides = facing * facing;
+      vec4 grain = texture2D(uWear, vPlace.xz / 900.0) * sides.y + texture2D(uWear, vPlace.zy / 900.0) * sides.x + texture2D(uWear, vPlace.xy / 900.0) * sides.z;
+      vec4 small = texture2D(uWear, vPlace.xz / 170.0) * sides.y + texture2D(uWear, vPlace.zy / 170.0) * sides.x + texture2D(uWear, vPlace.xy / 170.0) * sides.z;
       vec4 broad = texture2D(uWear, vPlace.zx / 3100.0);
-      facing = normalize(facing + (grain.rgb - 0.5) * 1.1 + (texture2D(uWear, vPlace.xz / 260.0).rgb - 0.5) * 0.5 * clamp(1.6 - far / 5000.0, 0.0, 1.0));
+      facing = normalize(facing + (grain.rgb - 0.5) * 1.1 + (small.rgb - 0.5) * 0.7 * clamp(1.6 - far / 5000.0, 0.0, 1.0));
       light = mix(vec3(0.24, 0.29, 0.38), vec3(0.38, 0.47, 0.64), facing.y * 0.5 + 0.5) + vec3(2.7, 2.3, 1.75) * max(dot(facing, SUN), 0.0);
-      float snow = smoothstep(0.6, 0.74, facing.y + (grain.b - 0.5) * 0.8 + (broad.g - 0.4) * 0.3) * smoothstep(220.0, 760.0, vPlace.y + broad.r * 500.0);
+      // Steep gullies run down the slopes: dark in the rock, white where snow slid into them.
+      float gully = texture2D(uWear, vec2((vPlace.x + vPlace.z * 0.4) / 640.0, vPlace.y / 3600.0 + 0.3)).g * 0.6 + texture2D(uWear, vec2((vPlace.x - vPlace.z * 0.3) / 230.0, vPlace.y / 1500.0)).b * 0.4;
+      float snow = smoothstep(0.7, 0.84, facing.y + (gully - 0.5) * 0.9 + (grain.b - 0.5) * 0.5 + (broad.g - 0.4) * 0.3) * smoothstep(220.0, 760.0, vPlace.y + broad.r * 500.0);
       vec3 rock = mix(vec3(0.045, 0.058, 0.085), vec3(0.11, 0.115, 0.135), grain.r);
-      rock = mix(vec3(0.03, 0.045, 0.035), rock, smoothstep(-200.0, 260.0, vPlace.y + broad.g * 260.0));
-      result = mix(rock, vec3(0.34, 0.39, 0.49), snow) * light;
-      haze = 1.0 - exp(-far / 19000.0 - max(160.0 - vPlace.y, 0.0) / 700.0);
+      // Paler and darker stone, and dark woods on the lower slopes that thin out upwards.
+      rock *= (0.66 + 0.5 * small.g) * clamp(1.75 - 1.7 * gully, 0.35, 1.4);
+      float woods = smoothstep(260.0, -160.0, vPlace.y + (broad.g - 0.4) * 420.0 + (small.r - 0.5) * 300.0) * smoothstep(0.45, 0.7, facing.y + 0.2);
+      rock = mix(rock, mix(vec3(0.02, 0.036, 0.026), vec3(0.06, 0.075, 0.045), small.b), woods);
+      float close = clamp(1.5 - far / 2200.0, 0.0, 1.0);
+      rock *= 1.0 + (texture2D(uWear, vPlace.xz / 46.0).b - 0.5) * 1.1 * close;
+      // The floor of the valley: bare brown and grey green land, with fields of old snow in
+      // the hollows and a pale river plain, broader the farther one looks.
+      float plain = smoothstep(-40.0, -210.0, vPlace.y) * smoothstep(0.55, 0.85, facing.y + 0.1);
+      vec4 fields = texture2D(uWear, vPlace.xz / vec2(2300.0, 1500.0) + 0.17);
+      vec3 ground = mix(vec3(0.075, 0.07, 0.055), vec3(0.13, 0.13, 0.1), grain.g) * (0.75 + 0.5 * small.r);
+      float old = smoothstep(0.53, 0.68, fields.r * 0.5 + grain.b * 0.32 + small.g * 0.2);
+      rock = mix(rock, ground, plain);
+      snow = max(snow * (1.0 - plain), old * (0.24 + 0.4 * plain) * smoothstep(120.0, -60.0, vPlace.y));
+      result = mix(rock, vec3(0.37, 0.42, 0.52), snow) * light;
+      haze = 1.0 - exp(-far / 9000.0 - max(330.0 - vPlace.y, 0.0) / 620.0 * smoothstep(500.0, 4200.0, far));
     } else {
       // Streets, roofs, woods and the river. Alpha is how brightly it shines itself.
       vec2 place = (vPlace.xz - vec2(0.0, ${real(WALL.z)})) / 9000.0 + 0.5;
       vec4 city = texture2D(uCity, place);
       vec4 grain = texture2D(uWear, vPlace.xz / 210.0);
       result = city.rgb * city.rgb * light * (0.2 + 0.36 * grain.b);
-      result += vec3(0.34, 0.26, 0.16) * city.a * (0.6 + 0.4 * grain.g);
-      haze = 1.0 - exp(-far / 8600.0);
+      result += vec3(0.1, 0.09, 0.07) * city.a * (0.6 + 0.4 * grain.g);
+      haze = 1.0 - exp(-far / 3900.0);
     }
     // Low mist drifts over all of it.
     float mist = texture2D(uWear, vPlace.xz / 5200.0 + vec2(uSeconds * 0.0004, 0.0)).r * 0.7 + texture2D(uWear, vPlace.zx / 1700.0 - vec2(uSeconds * 0.0007, 0.0)).r * 0.3;
     // Closer by it is cold and grey, and farther off it takes the colour of the air.
-    float veil = smoothstep(0.24, 0.6, mist) * exp(-max(vPlace.y - ${real(LEVELS.ground + 10)}, 0.0) / 120.0) * 0.26;
-    result = mix(result, mix(vec3(0.24, 0.32, 0.42), airLight(-way), smoothstep(1200.0, 7000.0, far)), veil);
+    float low = exp(-max(vPlace.y - ${real(LEVELS.ground + 10)}, 0.0) / 90.0);
+    float veil = smoothstep(0.24, 0.6, mist) * low * 0.24;
+    // Here and there a white bank lies right on the roofs.
+    float banks = texture2D(uWear, vPlace.xz / 2600.0 + vec2(uSeconds * 0.0003, 0.4)).r * 0.65 + texture2D(uWear, vPlace.xz / 640.0 - vec2(uSeconds * 0.0008, 0.0)).r * 0.35;
+    result = mix(result, vec3(0.5, 0.54, 0.66), smoothstep(0.56, 0.72, banks) * low * 0.62);
+    result = mix(result, mix(vec3(0.38, 0.46, 0.56), airLight(-way), smoothstep(1200.0, 7000.0, far)), veil);
     result = mix(result, airLight(-way), clamp(haze, 0.0, 0.97));
     // Where the land ends it turns into the sky behind it, so that nobody sees an edge.
     float rim = length(vPlace.xz - vec2(0.0, ${real(WALL.z)}));
     float isGone = mix(smoothstep(${real(LAND_FADE[0])}, ${real(LAND_FADE[1])}, rim), smoothstep(${real(PEAK_FADE[0])}, ${real(PEAK_FADE[1])}, rim), step(0.5, vKind));
     result = mix(result, skyLight(-way, 2.0), isGone);
     gl_FragColor = vec4(max(result, vec3(0.0)), 1.0);
+  }
+`;
+
+// The pale daylight in the doors of the Hangar (tower-two-hangar-glare.js).
+// `share` is how thick this sheet may get. A veil outside has 0 for `isHaze`.
+const GLARE_VERTEX = `
+  attribute float share;
+  attribute float isHaze;
+  varying vec3 vPlace;
+  varying float vShare;
+  varying float vHaze;
+  void main() {
+    vPlace = position;
+    vShare = share;
+    vHaze = isHaze;
+    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  }
+`;
+const GLARE_FRAGMENT = `
+  varying vec3 vPlace;
+  varying float vShare;
+  varying float vHaze;
+  void main() {
+    // Only the way into the hall counts, so that the veil has the same thickness all over.
+    float far = abs(cameraPosition.z - vPlace.z);
+    // The one before the balcony has a share over 0.75 and is thick from nearby.
+    float thick = smoothstep(mix(20.0, -6.0, step(0.75, vShare)), 66.0, far);
+    if (vHaze > 0.5) {
+      // The haze is thickest before the opening and fades towards the walls and the roof.
+      vec2 middle = vec2(${((HANGAR_DOOR.left + HANGAR_DOOR.leaf) / 2 + HANGAR_AT[0]).toFixed(1)}, ${(LEVELS.hangar + 6).toFixed(1)});
+      vec2 aside = max(abs(vPlace.xy - middle) - vec2(15.0, 5.0), 0.0) / vec2(17.0, 9.0);
+      thick = smoothstep(4.0, 46.0, far) * max(1.0 - dot(aside, aside), 0.0);
+    }
+    gl_FragColor = vec4(0.82, 0.88, 0.98, clamp(thick * vShare, 0.0, 1.0));
   }
 `;
 
@@ -981,6 +1090,7 @@ export function createShades(THREE, shared, quality) {
     shadow: make(SHADOW_VERTEX, SHADOW_FRAGMENT, { uShadowInto }, { side: THREE.DoubleSide }),
     sky: make(SKY_VERTEX, SKY_FRAGMENT, { uSky }, { side: THREE.BackSide, depthWrite: false }),
     far: make(FAR_VERTEX, FAR_FRAGMENT, { uSky, uWear, uCity, uSeconds }, { side: THREE.FrontSide }),
+    glare: make(GLARE_VERTEX, GLARE_FRAGMENT, {}, { transparent: true, depthWrite: false, side: THREE.DoubleSide }),
     flares: make(FLARE_VERTEX, FLARE_FRAGMENT, { uSeconds }, light),
     dispose() {
       for (const material of made) {
