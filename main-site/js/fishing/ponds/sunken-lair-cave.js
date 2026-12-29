@@ -323,7 +323,7 @@ function addStrand(pen, random, across, top, long, sun, size) {
     sway += (random() - 0.5) * size * 0.34;
     const wide = size * (1.15 - share * 0.75);
     const light = Math.min(1, Math.max(0, sun * (0.55 + random() * 0.75)));
-    pen.fillStyle = inkOf(blend(blend([30, 40, 32], [104, 122, 50], Math.min(1, light * 1.7)), [180, 190, 104], Math.max(0, light - 0.55) * 2), 0.95);
+    pen.fillStyle = inkOf(blend(blend([30, 40, 32], [112, 130, 50], Math.min(1, light * 1.7)), [196, 204, 122], Math.max(0, light - 0.55) * 2), 0.95);
     pen.beginPath();
     pen.ellipse(across + sway + (random() - 0.5) * wide * 1.6, top + along, wide * (0.4 + random() * 0.4), wide * (0.3 + random() * 0.4), random() * 3.1, 0, Math.PI * 2);
     pen.fill();
@@ -342,7 +342,7 @@ export function paintVines(random, tile, scale) {
     // Broad slanting shadows lie across them.
     const slant = across + (from - 300) * 0.5;
     const shadow = smoothStep(0.28, 0.46, noiseAt(tile, slant * 0.95, 60 + from * 0.12));
-    const sun = (0.24 + 0.76 * shadow) * (0.7 + 0.3 * smoothStep(200, 420, from));
+    const sun = (0.3 + 0.8 * shadow) * (0.7 + 0.3 * smoothStep(200, 420, from));
     addStrand(pen, random, across, from, Math.min(foot - from, 26 + random() * 76), sun, 4.4);
   }
   // Long thin ones.

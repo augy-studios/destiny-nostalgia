@@ -1,9 +1,8 @@
-// Explore: the ships in the Hangar of the Tower of Destiny 2: a white jumpship that
-// hangs over the dock, another on its landing place, the Gray Pigeon of Saint-14, whose
-// back stands open, and a silver one like claws and bones under the roof.
-import { LEVELS } from "./tower-two-plan.js";
-import { add, unitOf } from "./tower-two-welder.js";
-import { PAINTS, look } from "./tower-two-parts.js";
+// Explore: the ships of the Hangar in the Tower of Destiny 2: a dark jumpship over the
+// landing place in the north, the Gray Pigeon of Saint-14, whose back stands open, a long
+// blue grey one beside the crew, and a white one that hangs outside the south door.
+import { PAINTS, look, slab } from "./tower-two-parts.js";
+import { onHangarLevel } from "./tower-two-hangar-parts.js";
 
 // The hull from cross sections [z, half width, bottom, middle, top, half width of top].
 function hull(w, sections, upper, lower) {
@@ -73,47 +72,23 @@ function jumpship(w, colour, accent) {
   engine(w, [0, 0.3, 5.6], 0.7, 2.6, PAINTS.dark(0.2), [0.4, 0.7, 1]);
 }
 
-// The ship that hangs over the dock, held by two thick arms from the roof.
-export function buildHungShip(w) {
-  const shine = [];
-  const at = [107, 1, 11.6];
-  // Its nose points to the west, so that its side is seen from the deck.
-  w.within(at, [0, 0, -1], [0, 1, 0], [1, 0, 0], () => {
-    jumpship(w, [0.72, 0.64, 0.46], [0.56, 0.12, 0.05]);
+// The dark ship that hangs over the landing place in the north, on arms from the roof.
+export const buildDarkShip = onHangarLevel((w) => {
+  const at = [107, 11, -41];
+  w.within(at, [0.3, 0, 0.95], [0, 1, 0], [-0.95, 0, 0.3], () => {
+    jumpship(w, [0.26, 0.25, 0.3], [0.42, 0.24, 0.12]);
   });
-  for (const x of [106, 109.6]) {
-    w.turned([x, at[1] + 1.4, at[2]], [0, 1, 0], [[0, 0.7], [0.4, 0.7], [0.42, 0.44], [2, 0.44], [2.1, 0.8], [3, 0.8], [3.2, 0.5], [16, 0.5]], [8, 12, 18][w.detail], PAINTS.redSteel(0.1));
-    w.turned([x, at[1] + 5, at[2]], [0, 1, 0], [[0, 1], [0.3, 1.06], [1.6, 1.06], [1.9, 0.9]], [8, 12, 18][w.detail], PAINTS.dark(0.1));
-    for (const side of [-1.1, 1.1]) {
-      shine.push([x + side, at[1] + 5.8, at[2] - 0.6, 1.4, 0.4, 0.6, 1, 0.8]);
-    }
+  for (const [x, z] of [[108.4, -41.6], [105.4, -40.4]]) {
+    w.turned([x, 12.4, z], [0, 1, 0], [[0, 0.6], [0.5, 0.6], [0.52, 0.34], [5, 0.34], [5.1, 0.6], [8, 0.6]], [7, 10, 14][w.detail], PAINTS.dark(0.1));
   }
-  // A work platform beside it.
-  w.box([95.4, LEVELS.hangarPit + 3, 14], [4, 0.2, 5], PAINTS.grate(0.2));
-  for (const [x, z] of [[93.6, 11.8], [97.2, 11.8], [93.6, 16.2], [97.2, 16.2]]) {
-    w.bar([x, LEVELS.hangarPit, z], [x, LEVELS.hangarPit + 3, z], 0.14, 0.14, PAINTS.yellow(0.1));
-  }
-  w.railing([[93.6, -3.4, 11.8], [93.6, -3.4, 16.2], [97.2, -3.4, 16.2]], PAINTS.yellow(0.1), { high: 1.1, step: 1.6 });
-  return shine;
-}
-
-// A pale ship on the landing place near the great door, on three legs.
-export function buildLandedShip(w) {
-  const at = [107, 2.7, -44];
-  w.within(at, [0.78, 0, 0.62], [0, 1, 0], [-0.62, 0, 0.78], () => {
-    jumpship(w, [0.66, 0.66, 0.7], [0.62, 0.12, 0.2]);
-    for (const [x, z] of [[0, -4.4], [-1.9, 3], [1.9, 3]]) {
-      w.bar([x, -0.4, z], [x * 1.2, -2.5, z + 0.3], 0.2, 0.26, PAINTS.steel(0.2));
-      w.box([x * 1.2, -2.54, z + 0.3], [0.7, 0.16, 1], PAINTS.dark(0.2));
-    }
-  });
-}
+  return [];
+});
 
 // The Gray Pigeon: a broad grey ship with thick wings. Its back is open, and slanted
 // tubes of light shine in its pale hold.
-export function buildGrayPigeon(w) {
+export const buildGrayPigeon = onHangarLevel((w) => {
   const shine = [];
-  const at = [117, 0.2, -17.4];
+  const at = [121.4, 0.2, -17.6];
   const grey = look("panel", [0.4, 0.42, 0.47], 0.12);
   const dark = PAINTS.dark(0.1);
   const pale = look("panel", [0.66, 0.64, 0.56], 0.05);
@@ -166,46 +141,99 @@ export function buildGrayPigeon(w) {
   });
   shine.push([at[0] - 1, at[1] + 3.6, at[2], 5, 1, 0.86, 0.66, 0.34]);
   return shine;
-}
+});
 
-// A ship like the bones of a claw: long bent blades of silver round a ribbed heart. It
-// hangs from cables in the north-west of the Hangar.
-export function buildClawShip(w) {
+// The long blue grey ship beside the crew's place, on cradles over a red mat, and parts of
+// a sky blue one on hooks above it.
+export const buildLongShip = onHangarLevel((w) => {
   const shine = [];
-  const at = [84.6, 11.4, -47];
-  const silver = look("steel", [0.74, 0.76, 0.8], 0.3);
-  const bone = look("steel", [0.4, 0.42, 0.46], 0.2);
-  const steps = [6, 10, 16][w.detail];
-  // A blade from its root to its point: thick in the middle and sharp at its edges.
-  function blade(root, bend, tip, wide, lean) {
-    const rows = [];
-    for (let index = 0; index <= steps; index += 1) {
-      const share = index / steps;
-      const place = root.map((value, axis) => {
-        return value * (1 - share) ** 2 + 2 * bend[axis] * share * (1 - share) + tip[axis] * share ** 2;
-      });
-      const half = wide * (1 - share) ** 0.7 * (0.8 + 0.5 * Math.sin(share * 3)) + 0.02;
-      const thick = 0.3 * half;
-      rows.push([add(place, lean, half), add(place, [0, 1, 0], thick), add(place, lean, -half), add(place, [0, 1, 0], -thick)]);
+  const shell = look("plates", [0.5, 0.54, 0.64], 0.2);
+  const dark = look("panel", [0.36, 0.39, 0.47], 0.2);
+  const sky = look("steel", [0.34, 0.66, 0.88], 0.26);
+  const sides = [8, 12, 18][w.detail];
+  slab(w, 78.9, 83.4, 8.4, 19.4, 0.04, look("cloth", [0.58, 0.13, 0.12], 0.1));
+  w.within([81, 2.5, 14], [1, 0, 0], [0, 1, 0], [0, 0, 1], () => {
+    // Its nose points north, and three engines lie side by side at its back.
+    hull(w, [[-6.8, 0.1, -0.1, 0, 0.1, 0.06], [-4.6, 0.7, -0.5, 0, 0.4, 0.4], [-1.6, 1.3, -0.9, 0, 0.8, 0.8], [2, 1.5, -1, 0.1, 1.1, 1], [4.4, 1.4, -0.9, 0.1, 1, 0.9]], shell, dark);
+    for (const [x, y, radius] of [[-1.5, -0.3, 0.6], [1.5, -0.3, 0.6], [-0.8, 0.8, 0.5], [0.8, 0.8, 0.5]]) {
+      w.turned([x, y, -0.6], [0, 0, 1], [[0, radius * 0.5], [0.5, radius * 0.86], [1.6, radius], [5, radius], [5.4, radius * 0.9], [5.4, radius * 0.7], [4.6, radius * 0.5], [4.6, 0.02]], sides, shell);
+      w.turned([x, y, 1.2], [0, 0, 1], [[0, radius * 1.03], [0.7, radius * 1.03]], sides, dark);
     }
-    w.skin(rows, silver, { isRound: true, sharp: 0.5 });
-  }
-  w.within(at, unitOf([0.8, 0, -0.6]), [0, 1, 0], unitOf([0.6, 0, 0.8]), () => {
     for (const side of [-1, 1]) {
-      blade([side * 0.5, 0.2, -1], [side * 2.4, 1.6, 3], [side * 0.6, -0.8, 8.4], 0.8, unitOf([1, side * 0.4, 0]));
-      blade([side * 0.8, 0, -1.6], [side * 5, 1.2, -1], [side * 6.4, -2, 4.4], 1, unitOf([0.4, 0, 1]));
-      blade([side * 0.4, 0.6, -2], [side * 1.6, 3.6, -4], [side * 2.4, 3.2, -8], 0.7, unitOf([1, side * -0.6, 0]));
+      wing(w, [side * 1.3, 0.1, -1.4], [side * 1.4, 0.1, 3.4], [side * 2.5, -0.2, 0.8], [side * 2.5, -0.2, 3.4], [0.2, 0.06], shell);
+      w.box([side * 0.9, 1.1, -1.4], [0.4, 0.12, 1.6], look("steel", [0.52, 0.55, 0.62], 0.2));
     }
-    blade([0, -0.4, 0], [0, -1.6, 4], [0, -1, 6.4], 0.5, [1, 0, 0]);
-    const ribs = [5, 8, 11][w.detail];
-    for (let index = 0; index < ribs; index += 1) {
-      const z = -3 + (index * 6) / ribs;
-      w.turned([0, 0.1, z], [0, 0, 1], [[0, 0.3], [0.1, 0.86 - 0.04 * index], [0.34, 0.86 - 0.04 * index], [0.44, 0.3]], [8, 10, 14][w.detail], bone);
-    }
+    w.skin([[-3.6, 0.2, 0.36, 0.5], [-2.4, 0.4, 0.6, 1.1], [-1, 0.3, 0.8, 1.1]].map(([z, half, foot, high]) => {
+      return [[-half, foot, z], [-half * 0.6, high, z], [half * 0.6, high, z], [half, foot, z]];
+    }), look("glass", [0.06, 0.09, 0.14], 0.3), { sharp: 0.8 });
   });
-  for (const [x, z] of [[-2, -2], [2, 2.4]]) {
-    w.bar([at[0] + x, at[1] + 0.6, at[2] + z], [at[0] + x * 1.2, 19.4, at[2] + z * 1.2], 0.08, 0.08, PAINTS.black(0.1));
+  for (const z of [11.4, 16.6]) {
+    w.box([81, 0.7, z], [2.4, 0.3, 0.5], PAINTS.yellow(0.1));
+    for (const side of [-1, 1]) {
+      w.bar([81 + side * 1.4, 0, z], [81 + side * 0.8, 1.5, z], 0.2, 0.3, PAINTS.yellow(0.1));
+    }
   }
-  shine.push([at[0], at[1] - 1.4, at[2] + 1, 6, 0.8, 0.9, 1, 0.16]);
+  // A sky blue hull, a wing, and a bell that hang from the roof.
+  w.within([83, 7.4, 12], [1, 0, 0], [0, 1, 0], [0, 0, 1], () => {
+    hull(w, [[-3.4, 0.4, -0.3, 0.1, 0.5, 0.3], [-1.4, 0.9, -0.7, 0.1, 0.8, 0.6], [3, 1, -0.7, 0.1, 0.9, 0.7]], sky, shell);
+    wing(w, [0.8, 0.2, -0.6], [0.9, 0.2, 2.4], [4.4, -0.5, 1], [4.2, -0.5, 2.4], [0.16, 0.05], sky);
+    wing(w, [-0.8, 0.2, -0.6], [-0.9, 0.2, 2.4], [-3.4, -0.4, 1], [-3.2, -0.4, 2.4], [0.16, 0.05], sky);
+    w.box([1.02, 0.3, 1.6], [0.05, 0.5, 1.2], PAINTS.white(0.2));
+  });
+  const black = PAINTS.black(0.1);
+  for (const [x, z] of [[82.4, 9.8], [83.6, 14]]) {
+    w.bar([x, 8.2, z], [x, 18, z], 0.08, 0.08, black);
+  }
+  w.bar([84.6, 17, 3.2], [84.6, 9, 3.2], 0.07, 0.07, black);
+  w.turned([84.6, 7.7, 3.2], [0, 1, 0], [[0, 0.56], [0.5, 0.42], [0.9, 0.12], [1.2, 0.1]], sides, sky);
+  shine.push([81, 1.2, 14, 4, 1, 0.8, 0.6, 0.2]);
   return shine;
-}
+});
+
+// The white ship with red stripes that hangs outside, west of the south door. An engine as
+// tall as three people stands upright beside its back, and dark arms hold it from above.
+export const buildWhiteShip = onHangarLevel((w) => {
+  const shine = [];
+  const white = look("plates", [0.92, 0.91, 0.93], 1);
+  const trim = look("steel", [0.86, 0.2, 0.13], 1);
+  const dark = PAINTS.dark(0.8);
+  const at = [80.4, 6, 37];
+  const sides = [8, 12, 18][w.detail];
+  // Its nose points to the west.
+  w.within(at, [0, 0, -1], [0, 1, 0], [1, 0, 0], () => {
+    hull(w, [[-11, 0.2, -0.2, 0, 0.2, 0.1], [-7.4, 1.2, -0.8, 0.1, 0.8, 0.6], [-3, 2, -1.2, 0.1, 1.5, 1], [2, 2.2, -1.2, 0.2, 1.6, 1.1], [5, 1.4, -0.7, 0.3, 1.1, 0.7], [9.4, 0.4, 0.1, 0.5, 0.9, 0.3]], white, look("panel", [0.42, 0.44, 0.5], 0.8));
+    w.skin([[-8.4, 0.4, 0.6, 0.8], [-6.4, 0.7, 0.9, 1.5], [-4, 0.6, 1.2, 1.7]].map(([z, half, foot, high]) => {
+      return [[-half, foot, z], [-half * 0.6, high, z], [half * 0.6, high, z], [half, foot, z]];
+    }), look("glass", [0.06, 0.09, 0.14], 0.8), { sharp: 0.8 });
+    for (const side of [-1, 1]) {
+      // The upright engines, with a red band and a dark mouth at the top.
+      const x = side * 4;
+      w.skin([[-3.4, 0.5, 0.7], [-2.2, 0.9, 1.1], [1, 1.15, 1.4], [3.4, 1.05, 1.3], [4.2, 0.8, 1]].map(([y, half, deep]) => {
+        return [[x - half, y, 2.4 - deep * 0.5], [x - half * 0.5, y, 2.4 - deep], [x + half * 0.5, y, 2.4 - deep], [x + half, y, 2.4 - deep * 0.5], [x + half, y, 2.4 + deep * 0.5], [x + half * 0.5, y, 2.4 + deep], [x - half * 0.5, y, 2.4 + deep], [x - half, y, 2.4 + deep * 0.5]];
+      }), white, { isRound: true, sharp: 0.8, lookAt(row) {
+        return [white, white, white, trim][row];
+      } });
+      w.turned([x, 4.1, 2.4], [0, 1, 0], [[0, 0.8], [0.7, 0.66], [0.72, 0.5], [0.2, 0.3], [0.2, 0.02]], sides, dark);
+      w.box([x + side * 1.12, 0, 2.4], [0.14, 3.6, 0.5], dark);
+      wing(w, [side * 1.9, 0.4, 0], [side * 1.9, 0.4, 4.4], [side * 2.8, 0.3, 1.4], [side * 2.8, 0.3, 3.4], [0.4, 0.3], white);
+      wing(w, [side * 1.6, 0.1, -5], [side * 1.9, 0.1, -1.4], [side * 5, -0.3, -2.4], [side * 5, -0.3, -1], [0.2, 0.06], white);
+      w.bar([side * 1.5, 0.9, -6], [side * 2, 1, -1], 0.36, 0.08, trim, { up: [side, 1, 0] });
+      // Two slanted fins on the tail.
+      w.quad([side * 0.3, 0.6, 7.6], [side * 0.3, 0.6, 9.4], [side * 1.5, 3.2, 10.4], [side * 1.4, 3.2, 9.4], white);
+      w.quad([side * 1.4, 3.2, 9.4], [side * 1.5, 3.2, 10.4], [side * 1.6, 3.5, 10.5], [side * 1.5, 3.5, 9.5], trim);
+    }
+    w.box([0, 1.7, 1.4], [1.5, 0.5, 5], look("panel", [0.42, 0.44, 0.5], 0.8));
+  });
+  // The arms, with red hoses, from a beam that comes out of the wall.
+  for (const x of [78.6, 82]) {
+    w.turned([x, at[1] + 1.8, at[2]], [0, 1, 0], [[0, 0.7], [0.4, 0.7], [0.42, 0.4], [1.8, 0.4], [1.9, 0.7], [3.6, 0.7]], sides, PAINTS.redSteel(0.6));
+    w.box([x + 0.8, at[1] + 5, at[2] - 0.7], [0.2, 0.2, 0.2], look("lamp", [0.5, 0.64, 1], 1));
+    shine.push([x + 0.8, at[1] + 5, at[2] - 0.9, 1.6, 0.5, 0.64, 1, 0.8]);
+  }
+  w.box([79, at[1] + 6.4, 30.4], [8, 2.2, 15.6], look("panel", [0.24, 0.24, 0.28], 0.7));
+  for (let index = 0; index < [3, 5, 7][w.detail]; index += 1) {
+    const x = 79 + index * 0.7;
+    w.pipe([[x, at[1] + 8, 23.4], [x, at[1] + 8.6, 28], [x + 0.4, at[1] + 7.6, 34], [x, at[1] + 4.6, 36.6]], 0.13, look("steel", [0.42, 0.1, 0.09], 0.7), [4, 5, 7][w.detail]);
+  }
+  return shine;
+});

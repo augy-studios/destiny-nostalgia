@@ -1,9 +1,10 @@
 // Explore: the east side of the Courtyard in the Tower of Destiny 2: the sunken bay of
 // Rahool and Tess with its curved steps, the walkway above it with the long wall behind
 // that, and the walls round the way to the Hangar.
-import { BAY, BRIDGE, COURT, LEVELS, TIER, ZAVALA } from "./tower-two-plan.js";
+import { COVER, OPEN_WAY, SOUTH_BLOCK } from "./tower-two-climb-plan.js";
+import { BAY, BRIDGE, COURT, LEVELS, TIER } from "./tower-two-plan.js";
 import { add, chanceAt } from "./tower-two-welder.js";
-import { PAINTS, airBox, barrel, crate, fern, girder, holed, ivy, look, lump, pane, patch, pipes, plane, roundWall, signOn, slab, stairs, table, wallLamp } from "./tower-two-parts.js";
+import { PAINTS, airBox, barrel, crate, fern, holed, ivy, look, lump, pane, patch, pipes, plane, roundWall, signOn, slab, table, wallLamp } from "./tower-two-parts.js";
 
 const LEDGE = 1.05;
 
@@ -38,6 +39,8 @@ export function buildBay(w) {
     const inner = radius - step * 0.5;
     profile.push([inner + 0.5, (low * step) / treads], [inner, (low * step) / treads]);
   }
+  // The last tread would lie in the floor of the bay.
+  profile.pop();
   roundWall(w, [x, z], profile, from, to, steps, look("stone", [0.36, 0.37, 0.4]), { sharp: 0.9 });
   for (let step = 0; step < treads; step += 1) {
     const at = radius - step * 0.5;
@@ -145,6 +148,59 @@ export function buildBay(w) {
   return shine;
 }
 
+// The low part of the upper level, in the north: an open terrace, from which one looks over
+// the gap to the road. Behind it the block over the shaft begins, with slanted plates, a
+// band of orange cloth and a small balcony of orange steel.
+function buildTerrace(w, cast) {
+  const { left, right, back, step, y, top } = TIER;
+  const wallAt = left + 6;
+  // Its north side over the gap, and the end of the higher part behind it.
+  patch(w, plane([right, 0, back], [-1, 0]), [0, right - wallAt, 0, y], cast);
+  // Beside the roof over the road that wall goes on up to it.
+  patch(w, plane([right, 0, back - 0.02], [-1, 0]), [0, right - COVER.left + 0.3, y, 6.1], cast);
+  const end = plane([wallAt, 0, step], [1, 0]);
+  const wide = SOUTH_BLOCK.left - wallAt;
+  patch(w, plane([right, 0, step], [-1, 0]), [0, right - wallAt, y, top], cast);
+  const north = plane([SOUTH_BLOCK.left, 0, step], [-1, 0]);
+  patch(w, north, [0.2, wide - 0.2, y + 0.02, y + 1], look("concrete", [0.12, 0.15, 0.25]), 0.03);
+  patch(w, north, [0.2, wide - 0.2, top - 1.6, top - 0.2], look("cloth", [0.66, 0.19, 0.08]), 0.12);
+  lump(w, north, [0, wide, top - 1.8, top - 1.6], 0, 0.3, PAINTS.shade());
+  pane(w, north, [wide - 4.6, wide - 1.6, y + 1.7, y + 3.3]);
+  w.railing([[wallAt + 0.4, y, back + 0.12], [COVER.left - 0.4, y, back + 0.12]], PAINTS.rail(), { high: 1.05, step: 1.8 });
+  // The side of the block: plates that lean against it, like those over the gap.
+  const side = plane([SOUTH_BLOCK.left, 0, back], [0, 1]);
+  const long = step - back;
+  const white = look("concrete", [0.74, 0.73, 0.71]);
+  for (let index = 0; index < 5; index += 1) {
+    const from = 0.5 + index * 3.5;
+    const to = from + 2.7;
+    const head = 5.2 - 0.4 * (index % 2);
+    w.quad(side(from, y, 1.9), side(to, y, 1.9), side(to, head, 0.24), side(from, head, 0.24), white, [[from, 0], [to, 0], [to, 3.4], [from, 3.4]]);
+    for (const u of [from, to]) {
+      w.quad(side(u, y, 0), side(u, y, 1.9), side(u, head, 0.24), side(u, head, 0), PAINTS.cast());
+    }
+    w.quad(side(from, head, 0), side(to, head, 0), side(to, head, 0.24), side(from, head, 0.24), white);
+  }
+  lump(w, side, [0, long, 5.5, 5.7], 0, 0.36, PAINTS.shade());
+  const panels = 7;
+  for (let index = 0; index < panels; index += 1) {
+    const [from, to] = [(long * index) / panels + 0.08, (long * (index + 1)) / panels - 0.08];
+    const rows = [5.75, 6.5, 7.3].map((v, row) => {
+      return [0, 1, 2, 3].map((part) => {
+        return side(from + ((to - from) * part) / 3, v, 0.18 + 0.09 * Math.sin(part * 2.1 + index + row));
+      });
+    });
+    w.skin(rows, look("cloth", [0.66, 0.19, 0.08]), { sharp: 0.2 });
+  }
+  lump(w, side, [0, long, 7.36, 7.56], 0, 0.4, PAINTS.dark());
+  // The balcony, on the edge of the roof.
+  const roof = SOUTH_BLOCK.top;
+  const [near, far] = [4.6, 8.4];
+  w.box([SOUTH_BLOCK.left - 0.3, roof + 0.1, (near + far) / 2], [2.4, 0.2, far - near], PAINTS.rail());
+  w.railing([[SOUTH_BLOCK.left + 0.8, roof + 0.2, near + 0.1], [SOUTH_BLOCK.left - 1.4, roof + 0.2, near + 0.1], [SOUTH_BLOCK.left - 1.4, roof + 0.2, far - 0.1], [SOUTH_BLOCK.left + 0.8, roof + 0.2, far - 0.1]], PAINTS.rail(), { high: 1.1, step: 1.2 });
+  pipes(w, [end(wide - 0.3, y + 0.3, -0.4), end(wide - 0.3, top + 0.4, -0.4)], 2, 0.12, PAINTS.steel(), [-0.3, 0, 0]);
+}
+
 // The wall behind the bay and the level above it, with everything on that.
 export function buildTier(w) {
   const shine = [];
@@ -186,16 +242,16 @@ export function buildTier(w) {
   // gas bottles and pipes, and a wide band of orange cloth in frames on top.
   const wallAt = left + 6;
   const top = TIER.top;
-  const long = front - back;
-  const face = plane([wallAt, 0, back], [0, 1]);
+  const long = front - TIER.step;
+  const face = plane([wallAt, 0, TIER.step], [0, 1]);
   const bandAt = top - 2.5;
-  holed(w, face, [0, long, y, bandAt], [[20.6, 23, y, y + 2.5]], cast, { deep: 0.7, side: PAINTS.shade(0.4) });
-  patch(w, face, [0, 20.4, y + 0.02, y + 0.7], look("concrete", [0.12, 0.15, 0.25]), 0.03);
-  signOn(w, face, [11, 14.6, y + 0.5, y + 4], 0.04, "letter", [0.51, 0.505, 0.5]);
-  const panels = 11;
+  holed(w, face, [0, long, y, bandAt], [[2.6, 5, y, y + 2.5]], cast, { deep: 0.7, side: PAINTS.shade(0.4) });
+  patch(w, face, [5.2, long, y + 0.02, y + 0.7], look("concrete", [0.12, 0.15, 0.25]), 0.03);
+  signOn(w, face, [6.6, 10.2, y + 0.5, y + 4], 0.04, "letter", [0.51, 0.505, 0.5]);
+  const panels = 6;
   for (let index = 0; index < panels; index += 1) {
     const [from, to] = [(long * index) / panels + 0.1, (long * (index + 1)) / panels - 0.1];
-    const isTorn = index === 4;
+    const isTorn = index === 2;
     const rows = [bandAt + 0.1, bandAt + 0.7, bandAt + 1.4, top - 0.16].map((v, row) => {
       return Array.from({ length: 6 }, (empty, step) => {
         let push = 0.16 + 0.1 * Math.sin(step * 1.9 + row * 1.3 + index) * (1 - row / 4);
@@ -213,41 +269,41 @@ export function buildTier(w) {
   patch(w, face, [0, long, bandAt, top], PAINTS.shade());
   lump(w, face, [0, long, bandAt - 0.24, bandAt], 0, 0.4, PAINTS.shade());
   lump(w, face, [0, long, top - 0.12, top + 0.1], 0, 0.36, PAINTS.dark());
-  for (const [u, count] of [[16.2, 4], [17.8, 3], [31, 4]]) {
+  for (const [u, count] of [[0.4, 4], [14.6, 3], [17, 4]]) {
     for (let index = 0; index < count; index += 1) {
       barrel(w, face(u + index * 0.44, y, 0.5), 0.2, 1.6, PAINTS.yellow());
     }
   }
-  pipes(w, [face(0.2, bandAt - 0.6, 0.2), face(long - 9, bandAt - 0.6, 0.2)], 2, 0.09, PAINTS.steel(), [0, 1, 0]);
-  shine.push(wallLamp(w, face, [21.8, y + 2.7], [1, 0.86, 0.6], { long: 1.4, open: 1 }));
-  shine.push(wallLamp(w, face, [6, y + 3.1], [0.9, 0.95, 1], { long: 1.8, open: 1 }));
+  pipes(w, [face(0.2, bandAt - 0.6, 0.2), face(long - 5, bandAt - 0.6, 0.2)], 2, 0.09, PAINTS.steel(), [0, 1, 0]);
+  shine.push(wallLamp(w, face, [3.8, y + 2.7], [1, 0.86, 0.6], { long: 1.4, open: 1 }));
+  shine.push(wallLamp(w, face, [12.4, y + 3.1], [0.9, 0.95, 1], { long: 1.8, open: 1 }));
   // White ducts hook over it at its end, among ivy.
-  for (const u of [28.6, 30, 31.4]) {
+  for (const u of [16.4, 17.8, 19.2]) {
     w.pipe([face(u, y + 1.4, 0.3), face(u, top + 0.7, 0.3), face(u, top + 1.1, -0.2), face(u, top + 1.1, -2.6)], 0.26, PAINTS.white(), [6, 8, 12][w.detail]);
   }
-  ivy(w, face(long - 0.2, top + 0.2, 0.3), face(24, top + 0.2, 0.3), 2.4, [-1, 0, 0], PAINTS.leaf(), 34, 0.8);
+  ivy(w, face(long - 0.2, top + 0.2, 0.3), face(11, top + 0.2, 0.3), 2.4, [-1, 0, 0], PAINTS.leaf(), 34, 0.8);
   // Its end over the City, and its side beside the way to the Hangar.
   const south = plane([wallAt, 0, front], [1, 0]);
   patch(w, south, [0, right - wallAt, y, top], cast);
   for (const u of [2, 6, 10]) {
     pane(w, south, [u, u + 2.2, y + 2.4, y + 4.2]);
   }
-  patch(w, plane([right, 0, back], [-1, 0]), [0, right - wallAt, 0, top], cast);
   patch(w, plane([right, 0, front], [0, -1]), [0, long, y, top], PAINTS.shade());
+  buildTerrace(w, cast);
   // The deck on top: rails, low boxes with pipes, ducts and a mast.
-  slab(w, wallAt, right, back, front, top, look("deck", [0.42, 0.42, 0.43]));
-  w.railing([[wallAt + 0.3, top, back], [wallAt + 0.3, top, front - 0.2], [right, top, front - 0.2]], PAINTS.steel(), { high: 1.1, step: 2.4, bars: 2 });
-  for (let index = 0; index < 9; index += 1) {
-    const z = back + 2 + index * 4.1;
+  slab(w, wallAt, right, TIER.step, front, top, look("deck", [0.42, 0.42, 0.43]));
+  w.railing([[right, top, TIER.step + 0.2], [wallAt + 0.3, top, TIER.step + 0.2], [wallAt + 0.3, top, front - 0.2], [right, top, front - 0.2]], PAINTS.steel(), { high: 1.1, step: 2.4, bars: 2 });
+  for (let index = 0; index < 5; index += 1) {
+    const z = TIER.step + 2 + index * 4.1;
     const high = 0.8 + 1.4 * chanceAt(index, 1, 71);
     w.box([wallAt + 4 + 2 * chanceAt(index, 2, 71), top + high / 2, z], [3.4 + 2 * chanceAt(index, 3, 71), high, 2.8], [PAINTS.dark(), PAINTS.steel(), PAINTS.shade(), PAINTS.black()][index % 4], "bottom");
     if (index % 3 === 1) {
       crate(w, [wallAt + 1.7, top, z + 1], [1.2, 0.9, 1.6], [PAINTS.orange(), PAINTS.white(), PAINTS.blue()][Math.floor(index / 3)], 0.1);
     }
   }
-  pipes(w, [[wallAt + 2.4, top + 0.3, back + 0.6], [wallAt + 2.4, top + 0.3, front - 8]], 3, 0.16, PAINTS.steel(), [1, 0, 0]);
-  w.truss([wallAt + 6, top, 8], [wallAt + 6, top + 9, 8], { wide: 0.7, high: 0.7, bay: 1.1, thick: 0.08, strut: 0.045, look: PAINTS.redSteel() });
-  shine.push([wallAt + 6, top + 9.4, 8, 2.4, 1, 0.24, 0.14, -0.8]);
+  pipes(w, [[wallAt + 2.4, top + 0.3, TIER.step + 0.6], [wallAt + 2.4, top + 0.3, front - 8]], 3, 0.16, PAINTS.steel(), [1, 0, 0]);
+  w.truss([wallAt + 9, top, 19], [wallAt + 9, top + 9, 19], { wide: 0.7, high: 0.7, bay: 1.1, thick: 0.08, strut: 0.045, look: PAINTS.redSteel() });
+  shine.push([wallAt + 9, top + 9.4, 19, 2.4, 1, 0.24, 0.14, -0.8]);
   // A cage of orange steel with a work place in it, tables and boxes on the walkway.
   const cage = [left + 4.4, 26.4];
   for (const x of [-1.5, 1.5]) {
@@ -281,29 +337,26 @@ export function buildNorthSides(w) {
   const shine = [];
   const { back, right, left } = COURT;
   const cast = PAINTS.concrete();
-  // The east wall with the wide door.
+  // The east wall with the wide way to the Hangar, under the end of the bridge.
   const east = plane([right, 0, back - 6.4], [0, 1]);
   const whole = -4 - back + 6.4;
-  const door = [-13.4 - back + 6.4, -4.8 - back + 6.4];
-  holed(w, east, [0, whole, 0, 8.4], [[...door, 0, 4]], cast, { deep: 0.9, side: PAINTS.shade(0.5) });
-  lump(w, east, [door[0] - 0.5, door[1] + 0.5, 4, 4.7], 0, 0.5, PAINTS.shade());
-  lump(w, east, [door[0] - 0.6, door[0], 0, 4], 0, 0.36, PAINTS.shade());
-  lump(w, east, [door[1], door[1] + 0.6, 0, 4], 0, 0.36, PAINTS.shade());
-  shine.push(wallLamp(w, east, [(door[0] + door[1]) / 2, 4.2], [1, 0.9, 0.7], { long: 3, open: 1 }));
-  // Orange cloth over the door, the disc that points the way, and a great letter.
-  for (let index = 0; index < 4; index += 1) {
-    const from = door[0] - 0.4 + index * ((door[1] - door[0] + 0.8) / 4);
-    lump(w, east, [from + 0.06, from + (door[1] - door[0] + 0.8) / 4 - 0.06, 4.8, 6.9], 0, 0.3, look("cloth", [0.66, 0.19, 0.08]));
+  const door = [OPEN_WAY.back + 0.1 - back + 6.4, OPEN_WAY.front - 0.1 - back + 6.4];
+  const high = BRIDGE.top - 0.8;
+  holed(w, east, [0, whole, 0, 8.4], [[...door, 0, high]], cast, { deep: 0.9, side: PAINTS.shade(0.5) });
+  for (const [one, two] of [[door[0] - 0.7, door[0]], [door[1], door[1] + 0.7]]) {
+    lump(w, east, [one, two, 0, high], 0, 0.36, PAINTS.shade());
+    lump(w, east, [one, two, 0.02, 0.9], 0.36, 0.4, look("concrete", [0.12, 0.15, 0.25]));
   }
-  lump(w, east, [door[0] - 0.6, door[1] + 0.6, 6.9, 7.1], 0, 0.5, PAINTS.dark());
-  signOn(w, east, [door[0] - 5, door[0] - 1.6, 0.8, 4.2], 0.05, "way", [0.42, 0.42, 0.43]);
+  shine.push(wallLamp(w, east, [door[0] - 2.4, 5], [1, 0.9, 0.7], { long: 2, open: 1 }));
+  // The disc that points the way, and a great letter.
+  signOn(w, east, [door[0] - 4.6, door[0] - 1.2, 1, 4.4], 0.05, "way", [0.42, 0.42, 0.43]);
   signOn(w, plane([right, 0, -4.6], [0, 1]), [0.1, 2.9, 0.4, 3.2], 0.06, "letter", [0.4, 0.4, 0.4]);
-  pipes(w, [east(1, 5.4, 0.2), east(whole, 5.4, 0.2)], 3, 0.11, PAINTS.steel(), [0, 1, 0]);
-  crate(w, [right - 1.2, 0, -16.4], [1.5, 1.3, 1.8], PAINTS.blue(), 0.04);
-  crate(w, [right - 1.1, 0, -18.4], [1.3, 0.9, 1.3], PAINTS.white(), 0.2);
-  crate(w, [right - 1.3, 0, -24], [1.7, 1.5, 2.4], PAINTS.orange(), 0);
-  barrel(w, [right - 0.9, 0, -20.4], 0.34, 1, PAINTS.yellow());
-  barrel(w, [right - 1.6, 0, -20.9], 0.34, 1, PAINTS.yellow());
+  pipes(w, [east(1, 5.4, 0.2), east(door[0] - 0.4, 5.4, 0.2)], 3, 0.11, PAINTS.steel(), [0, 1, 0]);
+  crate(w, [right - 1.2, 0, -26.8], [1.5, 1.3, 1.8], PAINTS.blue(), 0.04);
+  crate(w, [right - 1.1, 0, -24.9], [1.3, 0.9, 1.3], PAINTS.white(), 0.2);
+  crate(w, [right - 1.3, 0, -29.4], [1.7, 1.5, 2.4], PAINTS.orange(), 0);
+  barrel(w, [right - 0.8, 0, -23.4], 0.34, 1, PAINTS.yellow());
+  barrel(w, [right - 1.5, 0, -23.6], 0.34, 1, PAINTS.yellow());
   // The upper deck goes on from the bridge to the roofs on both sides.
   slab(w, BRIDGE.right + 6, right + 0.2, BRIDGE.back, BRIDGE.front, BRIDGE.top, look("deck", [0.36, 0.36, 0.38]));
   for (const z of [BRIDGE.back, BRIDGE.front]) {

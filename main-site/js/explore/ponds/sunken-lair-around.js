@@ -19,12 +19,13 @@ import { countFor } from "../../fishing/scene-parts.js";
 import { seededRandom } from "../../fishing/fish-models.js";
 import { contentQualityFor, disposeAround, makePacer } from "./around-kit.js";
 import { ROCK, buildBank, buildBankStones, buildFarHills, buildPassage, buildShelves, buildSkin, rockDepthAt } from "./sunken-lair-around-cave.js";
-import { buildBankCamp, buildDock, buildIsland, buildLeftCamps, buildShelfCamps } from "./sunken-lair-around-camps.js";
+import { buildFarCamps } from "./sunken-lair-around-camps-far.js";
+import { buildBankCamp, buildDock, buildIsland } from "./sunken-lair-around-camps.js";
 import { makeGroundAt } from "./sunken-lair-around-ground.js";
 import { makeAir, makeSolidMaterial, makeSurfaces, makeTilingNoise } from "./sunken-lair-around-look.js";
-import { LAKE_LEVEL, insideBy, mix, rimAt, smooth, turnOf } from "./sunken-lair-around-plan.js";
+import { LAKE_LEVEL, WALK_HUTS, insideBy, mix, rimAt, smooth, turnOf } from "./sunken-lair-around-plan.js";
 import { buildPlants, buildPool, makeFalls } from "./sunken-lair-around-plants.js";
-import { makeWorks } from "./sunken-lair-around-shapes.js";
+import { TIERS, TIER_SHARE, makeWorks } from "./sunken-lair-around-shapes.js";
 import { buildBalloon } from "./sunken-lair-around-sphere.js";
 
 // The hill stands in the mist, which lies this far below the lake.
@@ -85,7 +86,8 @@ const MIRRORED = `vec3 mirroredSky(vec3 direction, vec3 origin) {
   vec3 dark = mix(vec3(0.050, 0.070, 0.135), vec3(0.020, 0.022, 0.036), smoothstep(0.05, 0.55, direction.y));
   vec2 through = origin.xz + direction.xz * (42.0 / max(direction.y, 0.04));
   float gap = length((through - vec2(-6.0, -105.0)) / vec2(46.0, 66.0));
-  vec3 bright = mix(vec3(0.125, 0.128, 0.17), vec3(0.105, 0.045, 0.055), smoothstep(26.0, 14.0, length(through - vec2(-4.8, -66.0))));
+  vec2 toBalloon = origin.xz + direction.xz * (60.0 / max(direction.y, 0.04));
+  vec3 bright = mix(vec3(0.125, 0.128, 0.17), vec3(0.105, 0.045, 0.055), smoothstep(42.0, 24.0, length(toBalloon - vec2(-6.8, -117.4))));
   return mix(bright, dark, smoothstep(0.35, 1.7, gap));
 }
 vec3 oldMirroredSky(vec3 direction, vec3 origin) {`;
@@ -131,7 +133,7 @@ function makeLake(THREE, quality) {
     };
     const fragment = openWater(material.fragmentShader).replace("vec3 mirroredSky(vec3 direction, vec3 origin) {", MIRRORED)
       // No sun reaches the water, so it does not glint.
-      .replace("float fogAmount =", "gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.112, 0.146, 0.215) * mix(0.4, 1.1, smoothstep(8.0, 90.0, length(cameraPosition - vWorld))), 0.64);\n  float fogAmount =")
+      .replace("float fogAmount =", "gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.100, 0.136, 0.198) * mix(0.17, 1.06, smoothstep(8.0, 105.0, length(cameraPosition - vWorld))), 0.64);\n  float fogAmount =")
       .replace("colour += uSunColour * uGlint *", "colour += 0.05 * uSunColour * uGlint *");
     mesh.material = new THREE.ShaderMaterial({ uniforms: material.uniforms, vertexShader: openWater(material.vertexShader), fragmentShader: fragment, defines: Object.assign({}, material.defines), side: THREE.DoubleSide });
     old.dispose();
@@ -177,6 +179,17 @@ function outsideAt(place, hill) {
   return Math.max(over, smooth(hill - 4, hill, place.y));
 }
 
+// How far a place is inside one of the great huts: 1 in it, 0 out of it.
+function hutShareAt(place) {
+  let share = 0;
+  for (const hut of Object.values(WALK_HUTS)) {
+    if (place.y > hut.y - 0.5 && place.y < hut.y + hut.high) {
+      share = Math.max(share, 1 - smooth(hut.radius - 1, hut.radius + 1, Math.hypot(place.x - hut.x, place.z - hut.z)));
+    }
+  }
+  return share;
+}
+
 // The stone close round someone who flies through the rock itself, so that there is
 // never a hollow shell to look into. The deeper one is, the closer it comes. It is
 // always drawn, tiny where it is not needed, and so it also tells where the eye is.
@@ -218,7 +231,7 @@ export async function buildAround(THREE, options) {
   const air = makeAir(THREE);
   const solid = makeSolidMaterial(THREE, surfaces, air, quality);
   const works = makeWorks(THREE, countOf(2, 1, 0));
-  const steps = [buildSkin, buildBank, buildBankStones, buildShelves, buildPassage, buildFarHills, buildBalloon, buildBankCamp, buildLeftCamps, buildIsland, buildDock, buildShelfCamps, buildPool, buildPlants];
+  const steps = [buildSkin, buildBank, buildBankStones, buildShelves, buildPassage, buildFarHills, buildBalloon, buildBankCamp, buildIsland, buildDock, buildFarCamps, buildPool, buildPlants];
   for (let index = 0; index < steps.length; index += 1) {
     steps[index](works, countOf, THREE);
     await breathe();
@@ -230,9 +243,14 @@ export async function buildAround(THREE, options) {
   group.add(stone);
   const outer = [];
   const inner = [];
+  const small = [];
   for (const mesh of works.build(solid)) {
     if (/-(hill|far)/.test(mesh.name)) {
       outer.push(mesh);
+    } else if (mesh.name.includes(":")) {
+      mesh.geometry.computeBoundingBox();
+      const tier = mesh.name.slice("around-".length, mesh.name.indexOf(":"));
+      small.push({ mesh, reach: TIERS[tier] * TIER_SHARE[countOf(2, 1, 0)] });
     } else {
       inner.push(mesh);
     }
@@ -259,6 +277,8 @@ export async function buildAround(THREE, options) {
     sheets: [],
     groundAt,
     groundReach: LAND_REACH,
+    // The cave drips now and then, but not in the huts: 1 inside one, 0 elsewhere.
+    drynessAt: hutShareAt,
     // Moves the water and the leaves, and changes the air between the cave and the
     // open hill.
     update(seconds) {
@@ -275,6 +295,10 @@ export async function buildAround(THREE, options) {
       }
       for (const mesh of inner) {
         mesh.visible = inside > -60 || eye.y > 40;
+      }
+      // The small things of a camp are only drawn for someone close by.
+      for (const { mesh, reach } of small) {
+        mesh.visible = mesh.geometry.boundingBox.distanceToPoint(eye) < reach;
       }
       const outside = outsideAt(eye, groundAt(eye.x, eye.z, 400).height);
       air.uCameraOut.value = outside;

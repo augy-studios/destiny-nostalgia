@@ -182,12 +182,24 @@ function buildCollar(works) {
     works.lathe([[1.5, foot + 3.12], [1.9, foot + 3.04], [1.9, foot + 3.28]], 24, { kind: KIND.steel, a: 0.9, tint: [1.4, 0.75, 0.5] });
     works.lathe([[0.02, foot + 2.73], [0.7, foot + 2.81], [1.1, foot + 3.04], [1.1, foot + 3.35]], 18, DARK);
     works.stone([0, foot + 2.71, 0], [0.2, 0.12, 0.2], { kind: KIND.glow, a: 0.6, tint: [1, 1, 1] }, 1, 0);
+    // Small square amber lamps above the windows.
+    for (let index = 0; index < 8; index += 1) {
+      const turn = (index / 8) * FULL_TURN + 0.52;
+      works.at([Math.sin(turn) * 9.72, foot + 0.62, Math.cos(turn) * 9.72], turn, () => {
+        works.block([0.62, 0.8, 0.24], DARK, { bevel: 0.06 });
+        works.at([0, 0.14, 0.12], 0, () => {
+          works.block([0.4, 0.5, 0.06], { kind: KIND.glow, a: 0.3, tint: [1.5, 0.66, 0.22] }, { bevel: 0.02 });
+        });
+      });
+    }
     // Brackets round the flange, round ports on the drum, hoses in loops.
     for (let index = 0; index < 8; index += 1) {
       const turn = (index / 8) * FULL_TURN + 0.2;
       works.at([Math.sin(turn) * 9.7, foot - 0.1, Math.cos(turn) * 9.7], turn, () => {
         works.block([1.1, 2.8, 0.95], like(PLATE, { a: 0.7, tint: [0.7, 0.66, 0.68] }), { bevel: 0.16 });
-        works.block([0.7, 0.35, 1.5], DARK, { bevel: 0.08 });
+        works.at([0, -0.12, 0], 0, () => {
+          works.block([0.7, 0.47, 1.5], DARK, { bevel: 0.08 });
+        });
       });
       works.at([Math.sin(turn + 0.39) * 10.25, foot + 4.13, Math.cos(turn + 0.39) * 10.25], turn + 0.39, () => {
         works.lathe([[0.95, 0], [0.95, 0.22], [0.72, 0.32], [0.7, 0.14], [0.02, 0.1]], 18, like(DARK, { b: 0.7, tint: [0.7, 0.7, 0.8] }));
@@ -253,7 +265,7 @@ function buildCables(works, joints) {
       }
     }
     // Up to the edge of the hole, or out to the wall below it.
-    const place = turnOf(BALL.x + Math.sin(turn) * 40, BALL.z + Math.cos(turn) * 40);
+    const place = turnOf(BALL.x + Math.sin(turn) * 68, BALL.z + Math.cos(turn) * 68);
     const rim = rimAt(place);
     const wall = wallAt(place);
     let reach = rim.radius + 1.5;
@@ -262,17 +274,18 @@ function buildCables(works, joints) {
       reach = wall.radius - 1;
       height = 16 + 14 * noise(index, 4, 4);
     }
-    buildCable(works, best, [MIDDLE.x + Math.sin(place) * reach, height, MIDDLE.z + Math.cos(place) * reach], 1.5 + 3 * noise(index, 7, 1), 0.075 + 0.05 * noise(index, 5, 5), index);
+    buildCable(works, best, [MIDDLE.x + Math.sin(place) * reach, height, MIDDLE.z + Math.cos(place) * reach], 1.5 + 3 * noise(index, 7, 1), 0.1 + 0.07 * noise(index, 5, 5), index);
   }
   // Slack ones that hang in bows round the foot of the cloth.
+  const low = BALL.y + (CLOTH_FOOT + 1.2 - BALL.y) * BALL.size;
   for (let index = 0; index < 18; index += 1) {
     const turn = (index / 18) * FULL_TURN;
     const next = turn + FULL_TURN / 18;
     const at = (side, height, reach) => {
       return [BALL.x + Math.sin(side) * reach, height, BALL.z + Math.cos(side) * reach];
     };
-    works.tube(hanging(at(turn, CLOTH_FOOT + 1.2, 13), at(next, CLOTH_FOOT + 1.2, 13), 1.6, 5), 0.06, 3, ROPE);
-    works.tube(hanging(at(turn, CLOTH_FOOT + 1.2, 13), at(turn + 0.1, CLOTH_FOOT + 6.6 + 3 * (index % 2), 16.6), 0.2, 3), 0.055, 3, ROPE);
+    works.tube(hanging(at(turn, low, 13 * BALL.size), at(next, low, 13 * BALL.size), 2.7, 5), 0.1, 3, ROPE);
+    works.tube(hanging(at(turn, low, 13 * BALL.size), at(turn + 0.1, low + (5.4 + 3 * (index % 2)) * BALL.size, 16.6 * BALL.size), 0.3, 3), 0.09, 3, ROPE);
   }
 }
 
@@ -287,7 +300,7 @@ export function buildBalloon(works, countOf, THREE) {
       joints = buildNet(works, THREE).map(works.worldOf);
       buildCollar(works);
     });
-  }, { pitch: LEAN });
+  }, { pitch: LEAN, size: BALL.size });
   works.into("cables");
   buildCables(works, joints);
 }

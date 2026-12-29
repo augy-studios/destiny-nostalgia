@@ -12,50 +12,94 @@
 //   tower-two-corner.js   the corner with the old tree, and the red tent
 //   tower-two-old.js      the ruin of the old Tower on the wall (-old-plan.js its measures,
 //                         -old-way.js the way through it to the old Tower itself)
-//   tower-two-court.js    the middle of the Courtyard, the bridge and Zavala's balcony
-//   tower-two-west.js     the gallery, the vaults, Banshee-44 and Shaxx
+//   tower-two-court.js    the floor of the Courtyard, the bridge and Zavala's balcony
+//   tower-two-court-monument.js the two tall blades over the way into the garden
+//   tower-two-court-garden.js   the sunken garden, its hedges and the footbridge
+//   tower-two-court-gallery.js  the front of the gallery with the gilt figure
+//   tower-two-court-deck.js     the deck where Shaxx stands
+//   tower-two-court-service.js  the narrow walk from there to the inner yard
+//                         (-court-plan.js their measures, -court-parts.js hedges and tubs,
+//                         -court-shades.js their stones and floors)
+//   tower-two-west.js     the rooms of the gallery and what is on its roof, Banshee-44
 //   tower-two-east.js     the bay of Rahool and Tess, and the level above it
-//   tower-two-bazaar.js   the Bazaar with Ikora's balcony
+//   tower-two-bazaar.js   the Bazaar's street, tables, garden and Ikora's place, with
+//                         -bazaar-wall.js (great wall, covered hall), -bazaar-gate.js (the
+//                         gatehouse), -bazaar-yard.js (the second yard and the red hall),
+//                         -bazaar-side.js (the side yard with the way down), and what all
+//                         of them use in -bazaar-parts.js and -bazaar-shades.js
 //   tower-two-houses.js   the houses round the Bazaar and the red rail over them
-//   tower-two-street.js   the inner yard, the lane to the Bazaar, New Monarchy's room
-//   tower-two-walk.js     the green street, the store under the tables, the terrace
-//   tower-two-annex.js    the square hall, the way down and the big hall of the Annex
-//   tower-two-works.js    the blue arcade, the Drifter's machine hall and the kitchen
+//   tower-two-street.js   the inner yard, and tower-two-walk.js the tunnel to the Bazaar
+//   tower-two-annex-plan.js     the measures, lamps and floors of the Annex, with
+//                               -parts.js for what its rooms have in common
+//   tower-two-annex-down.js     the way down to it from the Bazaar
+//   tower-two-annex-road.js     its road, the tiled hall and the way to Ada-1
+//   tower-two-annex-passages.js the blue and the teal passage
+//   tower-two-annex.js          the big hall with the lift deck, open to the City
+//   tower-two-annex-shell.js    the Annex from outside
+//   tower-two-works.js    the Drifter's machine hall and the kitchen beside the big hall
 //   tower-two-forge.js    Ada-1's room
-//   tower-two-passage.js  the rooms between the Courtyard and the Hangar
-//   tower-two-lifts.js    the workshop, the lift and the padded hall on that way
-//   tower-two-hangar.js   the Hangar, and tower-two-ships.js the ships in it
-//   tower-two-crew.js     the corners of the crew along the walls of the Hangar
+//   tower-two-climb-plan.js     the measures, lamps and floors of the climb from the Hangar
+//                               to the Courtyard, with -climb-parts.js for its steps
+//   tower-two-climb-shaft.js    the shaft with the open steps
+//   tower-two-climb-loft.js     the upper hall with the balcony
+//   tower-two-climb-rise.js     the teal stairs and the dark place at their head
+//   tower-two-climb-way.js      the road in the open and the broad steps to the Courtyard
+//   tower-two-hangar.js   the Hangar (its other files are named there), and
+//                         tower-two-ships.js the ships in it
+//   tower-two-crew.js     Saint-14's corner and the covered ship in the Hangar
 //   tower-two-clutter.js  bottles, cables, racks and crates in all of these
 //   tower-two-wall.js     what holds all of it up
-//   tower-two-far.js      the City, the mountains and the Traveler
+//   tower-two-far.js      the land, the mountains and the Traveler, and tower-two-far-city.js
+//                         the houses of the City and the far part of the wall
 //   tower-two-light.js    where the light of the sky and of the lamps gets to
-//   tower-two-shades.js   how everything is lit
+//   tower-two-shades.js   how everything is lit and what it is made of; each area adds its
+//                         own kinds (-court-shades.js, -hangar-shades.js, -bazaar-shades.js)
 //   tower-two-paint.js    the pictures of the sky, the City, the wear and the signs
 // Its walls are put together by the welder in tower-two-welder.js.
 // The finishing touches on each picture are Explore's own (../finish.js).
 import { canUseWebGl2, loadThree } from "../../play/verity-scene-common.js";
-import { AGES, LAMPS, MIST, SUN_WAY, floorAt, isSeen, partAt, unit } from "./tower-two-plan.js";
+import { AGES, LAMPS, MIST, SUN_WAY, floorAt, isLeftOut, isSeen, partAt, unit } from "./tower-two-plan.js";
 import { acrossOf, createWelder } from "./tower-two-welder.js";
 import { buildBridge, buildEdge, buildFloor } from "./tower-two-court.js";
+import { buildMonument } from "./tower-two-court-monument.js";
+import { buildGarden, buildGardenPlants } from "./tower-two-court-garden.js";
+import { buildGalleryFront } from "./tower-two-court-gallery.js";
+import { buildDeck } from "./tower-two-court-deck.js";
+import { buildService } from "./tower-two-court-service.js";
 import { buildCorner, buildTent } from "./tower-two-corner.js";
 import { buildOldTower } from "./tower-two-old.js";
-import { buildBanshee, buildGalleryRoof, buildGalleryRooms, buildShaxx, buildWay } from "./tower-two-west.js";
+import { buildBanshee, buildGalleryRoof, buildGalleryRooms, buildWay } from "./tower-two-west.js";
 import { buildBay, buildNorthSides, buildTier } from "./tower-two-east.js";
-import { buildIkora, buildLeaningWall, buildSquare, buildTables } from "./tower-two-bazaar.js";
-import { buildBlock, buildGalleryWest, buildHouses, buildRail } from "./tower-two-houses.js";
-import { buildFoyer, buildLane, buildMonarchy } from "./tower-two-street.js";
-import { buildAnnexClutter, buildCourtClutter, buildHangarClutter, buildLinkClutter } from "./tower-two-clutter.js";
-import { buildStore, buildStreetEnds, buildTerrace } from "./tower-two-walk.js";
-import { buildAnnexHall, buildLanding } from "./tower-two-annex.js";
-import { buildArcade, buildKitchen, buildWorks } from "./tower-two-works.js";
+import { buildBazaarGarden, buildIkora, buildSquare, buildStreetThings, buildTables } from "./tower-two-bazaar.js";
+import { buildHall, buildLeaningWall } from "./tower-two-bazaar-wall.js";
+import { buildGateEast, buildGateRoom, buildGateWest, buildLowHouses } from "./tower-two-bazaar-gate.js";
+import { buildMonarchy, buildYardBlock, buildYardFloor } from "./tower-two-bazaar-yard.js";
+import { buildSeats, buildSideYard } from "./tower-two-bazaar-side.js";
+import { buildBlock, buildHouses, buildRail } from "./tower-two-houses.js";
+import { buildFoyer } from "./tower-two-street.js";
+import { buildLane } from "./tower-two-walk.js";
+import { buildCourtClutter } from "./tower-two-clutter.js";
+import { buildLongWay, buildWayDown } from "./tower-two-annex-down.js";
+import { buildAnnexHall, buildAnnexSides } from "./tower-two-annex.js";
+import { buildBluePassage, buildTealPassage } from "./tower-two-annex-passages.js";
+import { buildAdaWay, buildRoad, buildTiledHall } from "./tower-two-annex-road.js";
+import { buildAnnexShell } from "./tower-two-annex-shell.js";
+import { buildKitchen, buildWorks } from "./tower-two-works.js";
 import { buildForgeRoom, buildForgeStage } from "./tower-two-forge.js";
-import { buildPassage, buildPassageThings } from "./tower-two-passage.js";
-import { buildHangarFloor, buildHangarFrame, buildHangarThings, buildHangarWalls } from "./tower-two-hangar.js";
-import { buildClawShip, buildGrayPigeon, buildHungShip, buildLandedShip } from "./tower-two-ships.js";
-import { buildCrewEast, buildCrewWest } from "./tower-two-crew.js";
-import { buildLiftBay, buildNetHall, buildVents, buildWorkshop } from "./tower-two-lifts.js";
+import { buildShaft } from "./tower-two-climb-shaft.js";
+import { buildLoft, buildLoftYard } from "./tower-two-climb-loft.js";
+import { buildCover, buildTealStairs } from "./tower-two-climb-rise.js";
+import { buildOpenWay } from "./tower-two-climb-way.js";
+import { buildHangarFloor, buildHangarWalls } from "./tower-two-hangar.js";
+import { makeDoorGlare } from "./tower-two-hangar-glare.js";
+import { buildAprons } from "./tower-two-hangar-apron.js";
+import { buildHangarFrame } from "./tower-two-hangar-roof.js";
+import { buildHangarCrew, buildHangarWest } from "./tower-two-hangar-west.js";
+import { buildHangarEast } from "./tower-two-hangar-east.js";
+import { buildDarkShip, buildGrayPigeon, buildLongShip, buildWhiteShip } from "./tower-two-ships.js";
+import { buildCrewEast } from "./tower-two-crew.js";
 import { buildEastShells, buildNearWall, buildWestShells } from "./tower-two-wall.js";
+import { buildWorksOnWall } from "./tower-two-wall-works.js";
 import { makeFar } from "./tower-two-far.js";
 import { createLightGrid } from "./tower-two-light.js";
 import { paintPictures } from "./tower-two-paint.js";
@@ -70,7 +114,7 @@ const SKY_STEPS = { high: 28, medium: 24, low: 14 };
 const LAMP_LIMITS = { high: 12, medium: 10, low: 5 };
 // What the picture of the shadows holds: its middle, and half its width, height and
 // depth in metres, seen from the sun.
-const SHADOW_BOX = { middle: [-4, 2, -8], wide: 144, high: 92, deep: 210 };
+const SHADOW_BOX = { middle: [8, 0, -8], wide: 160, high: 92, deep: 210 };
 const NEAR = 0.14;
 const FAR = 16000;
 
@@ -150,65 +194,85 @@ function ageOf(parts, group) {
 }
 
 // Every piece of the Tower: which group it is seen with (isSeen in the plan), what
-// builds it, and the parts whose lamps shine on it.
+// builds it, and the parts whose lamps shine on it. `leaves` says when it may be left out
+// for an eye far outside (isLeftOut in the plan).
 const PIECES = [
   { group: "court", build: buildFloor, lamps: [] },
   { group: "court", build: buildBridge, lamps: [] },
   { group: "court", build: buildEdge, lamps: [] },
-  { group: "court", build: buildCorner, lamps: [] },
-  { group: "court", build: buildGalleryRooms, lamps: ["gallery"] },
+  { group: "court", build: buildCorner, lamps: [], leaves: "behind" },
+  { group: "court", build: buildGalleryRooms, lamps: ["gallery"], leaves: "far" },
   { group: "court", build: buildGalleryRoof, lamps: [] },
-  { group: "court", build: buildWay, lamps: ["way", "gallery"] },
-  { group: "court", build: buildBanshee, lamps: ["banshee"] },
-  { group: "court", build: buildShaxx, lamps: ["shaxx"] },
-  { group: "court", build: buildBay, lamps: ["bay"] },
+  { group: "court", build: buildWay, lamps: ["way", "gallery"], leaves: "far" },
+  { group: "court", build: buildBanshee, lamps: ["banshee"], leaves: "far" },
+  { group: "court", build: buildGalleryFront, lamps: ["gallery"], leaves: "behind" },
+  { group: "court", build: buildMonument, lamps: [] },
+  { group: "court", build: buildGarden, lamps: [], leaves: "behind" },
+  { group: "court", build: buildGardenPlants, lamps: [], leaves: "far" },
+  { group: "court", build: buildDeck, lamps: ["shaxx"], leaves: "behind" },
+  { group: "court", build: buildService, lamps: ["service"], leaves: "far" },
+  { group: "court", build: buildBay, lamps: ["bay"], leaves: "far" },
   { group: "court", build: buildTier, lamps: [] },
-  { group: "court", build: buildTent, lamps: ["gallery"] },
+  { group: "court", build: buildTent, lamps: ["gallery"], leaves: "far" },
   { group: "wall", build: buildOldTower, lamps: [], hasShadow: false },
   { group: "court", build: buildNorthSides, lamps: [] },
   { group: "bazaar", build: buildSquare, lamps: ["bazaar"] },
-  { group: "bazaar", build: buildTables, lamps: ["bazaar"] },
-  { group: "bazaar", build: buildIkora, lamps: ["bazaar"] },
+  { group: "bazaar", build: buildTables, lamps: ["bazaar"], leaves: "far" },
+  { group: "bazaar", build: buildBazaarGarden, lamps: [], leaves: "behind" },
+  { group: "bazaar", build: buildIkora, lamps: ["bazaar"], leaves: "behind" },
   { group: "bazaar", build: buildLeaningWall, lamps: ["bazaar"] },
+  { group: "bazaar", build: buildStreetThings, lamps: [], leaves: "far" },
   { group: "bazaar", build: buildBlock, lamps: ["bazaar"] },
-  { group: "bazaar", build: buildGalleryWest, lamps: ["bazaar"] },
   { group: "bazaar", build: buildHouses, lamps: ["bazaar"] },
   { group: "bazaar", build: buildRail, lamps: [] },
-  { group: "bazaar", build: buildFoyer, lamps: ["foyer"] },
-  { group: "bazaar", build: buildLane, lamps: ["lane"] },
-  { group: "bazaar", build: buildStreetEnds, lamps: ["bazaar"] },
-  { group: "bazaar", build: buildStore, lamps: ["bazaar"], hasShadow: false },
-  { group: "bazaar", build: buildTerrace, lamps: ["bazaar"] },
-  { group: "monarchy", build: buildMonarchy, lamps: ["monarchy"] },
-  { group: "landing", build: buildLanding, lamps: ["landing"], hasShadow: false },
-  { group: "annex", build: buildAnnexHall, lamps: ["annex"], hasShadow: false },
+  { group: "bazaar", build: buildGateEast, lamps: ["bazaar"], leaves: "behind" },
+  { group: "bazaar", build: buildLowHouses, lamps: [] },
+  { group: "bazaar", build: buildSeats, lamps: ["side"], leaves: "far" },
+  { group: "foyer", build: buildFoyer, lamps: ["foyer"], leaves: "far" },
+  { group: "foyer", build: buildLane, lamps: ["lane"], leaves: "far" },
+  { group: "bazaar", build: buildHall, lamps: ["lane"], leaves: "far" },
+  { group: "yard", build: buildGateRoom, lamps: ["gate"], leaves: "far" },
+  { group: "yard", build: buildGateWest, lamps: ["yard"], leaves: "behind" },
+  { group: "yard", build: buildYardBlock, lamps: ["yard"] },
+  { group: "yard", build: buildYardFloor, lamps: ["yard", "monarchy"], leaves: "behind" },
+  { group: "yard", build: buildMonarchy, lamps: ["monarchy"], leaves: "behind" },
+  { group: "yard", build: buildSideYard, lamps: ["side"], leaves: "far" },
+  { group: "down", build: buildWayDown, lamps: ["down"], hasShadow: false },
+  { group: "down", build: buildLongWay, lamps: ["down"], hasShadow: false },
+  { group: "road", build: buildRoad, lamps: ["road"], hasShadow: false },
+  { group: "tiles", build: buildTiledHall, lamps: ["tiles"], hasShadow: false },
+  { group: "tiles", build: buildAdaWay, lamps: ["tiles"], hasShadow: false },
+  { group: "blue", build: buildBluePassage, lamps: ["blue"], hasShadow: false },
+  { group: "teal", build: buildTealPassage, lamps: ["teal"], hasShadow: false },
+  { group: "annex", build: buildAnnexHall, lamps: ["annex"] },
+  { group: "annex", build: buildAnnexSides, lamps: ["annex"], leaves: "far" },
   { group: "drifter", build: buildKitchen, lamps: ["drifter"], hasShadow: false },
-  { group: "arcade", build: buildArcade, lamps: ["arcade"], hasShadow: false },
   { group: "works", build: buildWorks, lamps: ["works"], hasShadow: false },
   { group: "forge", build: buildForgeRoom, lamps: ["forge"], hasShadow: false },
   { group: "forge", build: buildForgeStage, lamps: ["forge"], hasShadow: false },
-  { group: "link", build: buildPassage, lamps: ["link"], hasShadow: false },
-  { group: "link", build: buildPassageThings, lamps: ["link"], hasShadow: false },
-  { group: "link", build: buildWorkshop, lamps: ["link"], hasShadow: false },
-  { group: "link", build: buildLiftBay, lamps: ["link"], hasShadow: false },
-  { group: "link", build: buildVents, lamps: ["link"], hasShadow: false },
-  { group: "link", build: buildNetHall, lamps: ["link"], hasShadow: false },
+  { group: "court", build: buildOpenWay, lamps: ["road"], leaves: "behind" },
+  { group: "rise", build: buildCover, lamps: ["rise", "road"], hasShadow: false },
+  { group: "rise", build: buildTealStairs, lamps: ["rise"], hasShadow: false },
+  { group: "loft", build: buildLoftYard, lamps: ["loft"], hasShadow: false },
+  { group: "loft", build: buildLoft, lamps: ["loft"], hasShadow: false },
+  { group: "shaft", build: buildShaft, lamps: ["shaft"], hasShadow: false },
   { group: "hangar", build: buildHangarFloor, lamps: ["hangar"], hasShadow: false },
   { group: "hangar", build: buildHangarWalls, lamps: ["hangar"] },
+  { group: "hangar", build: buildAprons, lamps: ["hangar"] },
   { group: "hangar", build: buildHangarFrame, lamps: ["hangar"], hasShadow: false },
-  { group: "hangar", build: buildHangarThings, lamps: ["hangar"] },
-  { group: "ships", build: buildHungShip, lamps: ["hangar"] },
-  { group: "ships", build: buildLandedShip, lamps: ["hangar"] },
-  { group: "ships", build: buildGrayPigeon, lamps: ["hangar"] },
-  { group: "ships", build: buildClawShip, lamps: ["hangar"], hasShadow: false },
-  { group: "hangar", build: buildCrewWest, lamps: ["hangar"], hasShadow: false },
-  { group: "hangar", build: buildCrewEast, lamps: ["hangar"], hasShadow: false },
-  { group: "court", build: buildCourtClutter, lamps: [] },
-  { group: "hangar", build: buildHangarClutter, lamps: ["hangar"], hasShadow: false },
-  { group: "annex", build: buildAnnexClutter, lamps: ["annex"], hasShadow: false },
-  { group: "link", build: buildLinkClutter, lamps: ["link"], hasShadow: false },
+  { group: "hangar", build: buildHangarWest, lamps: ["hangar"], hasShadow: false, leaves: "far" },
+  { group: "hangar", build: buildHangarCrew, lamps: ["hangar"], hasShadow: false, leaves: "far" },
+  { group: "hangar", build: buildHangarEast, lamps: ["hangar"], hasShadow: false, leaves: "far" },
+  { group: "hangar", build: buildCrewEast, lamps: ["hangar"], hasShadow: false, leaves: "far" },
+  { group: "ships", build: buildDarkShip, lamps: ["hangar"], hasShadow: false },
+  { group: "ships", build: buildGrayPigeon, lamps: ["hangar"], hasShadow: false },
+  { group: "ships", build: buildLongShip, lamps: ["hangar"], hasShadow: false },
+  { group: "ships", build: buildWhiteShip, lamps: ["hangar"] },
+  { group: "court", build: buildCourtClutter, lamps: [], leaves: "far" },
   { group: "wall", build: buildNearWall, lamps: [], hasShadow: false },
+  { group: "wall", build: buildWorksOnWall, lamps: [], hasShadow: false },
   { group: "wall", build: buildWestShells, lamps: [] },
+  { group: "wall", build: buildAnnexShell, lamps: [] },
   { group: "wall", build: buildEastShells, lamps: [] },
 ];
 
@@ -258,13 +322,13 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
   const groups = [];
   const shadowScene = new THREE.Scene();
   const lightGrid = createLightGrid();
-  function addMesh(group, geometry, lamps) {
+  function addMesh(group, geometry, lamps, leaves) {
     const mesh = new THREE.Mesh(geometry, shades.solidFor(lampsNear(geometry.boundingSphere, lamps).slice(0, LAMP_LIMITS[quality]), mistOf(lamps), ageOf(lamps, group)));
     scene.add(mesh);
-    groups.push({ group, mesh });
+    groups.push({ group, mesh, leaves });
     return mesh;
   }
-  for (const { group, build, lamps, hasShadow = true } of PIECES) {
+  for (const { group, build, lamps, leaves, hasShadow = true } of PIECES) {
     const welder = createWelder(detail);
     const rows = build(welder);
     if (Array.isArray(rows)) {
@@ -274,7 +338,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
       flares[group].push(...rows);
     }
     const geometry = welder.finish(THREE);
-    addMesh(group, geometry, lamps);
+    addMesh(group, geometry, lamps, leaves);
     lightGrid.add(geometry);
     if (hasShadow) {
       shadowScene.add(new THREE.Mesh(geometry, shades.shadow));
@@ -309,6 +373,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
   // the mountains: those are so far away that both can have the same depth.
   groups.push({ group: "sky", mesh: addLight(new THREE.SphereGeometry(1, 24, 16), shades.sky, 4) });
   groups.push({ group: "sky", mesh: addLight(makeFar(THREE, detail), shades.far, 5) });
+  groups.push({ group: "glare", mesh: addLight(makeDoorGlare(THREE, detail), shades.glare, 10) });
   for (const [group, rows] of Object.entries(flares)) {
     groups.push({ group, mesh: addLight(makeFlares(THREE, rows), shades.flares, 11) });
   }
@@ -331,8 +396,8 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
     const { x, y, z } = camera.position;
     const part = partAt(x, y, z);
     for (let index = 0; index < groups.length; index += 1) {
-      const { group, mesh } = groups[index];
-      mesh.visible = isSeen(group, part, x, y, z);
+      const { group, mesh, leaves } = groups[index];
+      mesh.visible = isSeen(group, part, x, y, z) && !isLeftOut(leaves, x, y, z, detail);
     }
     renderer.info.reset();
     finish.render(scene, camera);

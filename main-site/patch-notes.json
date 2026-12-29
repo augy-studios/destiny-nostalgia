@@ -1,6 +1,10 @@
 {
-  "smallVersions": [198],
+  "smallVersions": [],
   "versions": [
+    { "number": 199, "name": "v199", "changes": [
+      [{"text":"The Destiny 2 Tower","isBold":true},{"text":" is rebuilt as it is today: a bright day, a whole Traveler over the Last City, the tall monument and sunken garden in the Courtyard, the big open Hangar, the Bazaar with its archway and red cloths, and the Annex with the Drifter's hall and Ada-1's room."}],
+      [{"text":"Sunken Lair","isBold":true},{"text":" is rebuilt in Explore, with more camps round the lake, white dome huts you can go inside, and a cliff hung with vines."}]
+    ] },
     { "number": 197, "name": "v197", "changes": [
       [{"text":"The Farm","isBold":true},{"text":" is rebuilt, and it's now a bright day there in Explore and Fishing. Look for the fountain garden, the shack with the water wheel and the ship in the barn."}]
     ] },

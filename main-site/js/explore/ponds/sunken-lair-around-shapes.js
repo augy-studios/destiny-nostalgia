@@ -58,10 +58,17 @@ export function hanging(from, to, sag, count) {
   return places;
 }
 
+// From how far off (metres) the bins of a tier are drawn: near ones hold what is no
+// larger than a hand or a head, middle ones what is as large as a person.
+export const TIERS = { near: 26, middle: 56, wide: 100 };
+// How much of that a level of detail (0, 1, 2) can afford.
+export const TIER_SHARE = [0.55, 0.7, 0.72];
+
 // Makes the works. `detail` is 0, 1 or 2; the drums' `sides` follow it.
 export function makeWorks(THREE, detail) {
   const bins = new Map();
   let bin = null;
+  let binName = "";
   let plainness = 1;
   let frame = new THREE.Matrix4();
   const point = new THREE.Vector3();
@@ -118,10 +125,22 @@ export function makeWorks(THREE, detail) {
     // their sides round things keep there; what is far from the bank needs fewer.
     into(name, share = 1) {
       plainness = share;
+      binName = name;
       if (!bins.has(name)) {
         bins.set(name, { positions: [], normals: [], colours: [], places: [], marks: [], indices: [] });
       }
       bin = bins.get(name);
+    },
+    // Runs `draw` with everything it makes in the bin of the same place that is only
+    // drawn for someone within the reach of `tier` (see TIERS), so that small things
+    // cost nothing from far away.
+    within(tier, draw) {
+      const kept = binName;
+      const share = plainness;
+      const place = kept.slice(kept.indexOf(":") + 1);
+      works.into(tier + ":" + place, share);
+      draw();
+      works.into(kept, share);
     },
     triangle(one, two, three) {
       bin.indices.push(one, two, three);
@@ -193,7 +212,12 @@ export function makeWorks(THREE, detail) {
             right = placeAt(columns + 1, row);
           }
           const low = places[Math.max(0, row - 1) * wide + column];
-          const high = places[Math.min(rows, row + 1) * wide + column];
+          let next = Math.min(rows, row + 1);
+          // Where several rows lie in one place (over an arch) the first other one counts.
+          while (next < rows && Math.abs(places[next * wide + column][1] - low[1]) + Math.abs(places[next * wide + column][0] - low[0]) + Math.abs(places[next * wide + column][2] - low[2]) < 1e-6) {
+            next += 1;
+          }
+          const high = places[next * wide + column];
           let normal = normalOf([0, 0, 0], [right[0] - left[0], right[1] - left[1], right[2] - left[2]], [high[0] - low[0], high[1] - low[1], high[2] - low[2]]);
           if (isTurned) {
             normal = [-normal[0], -normal[1], -normal[2]];
