@@ -1,0 +1,951 @@
+diff --git a/main-site/js/explore/ponds/midtown-around-look.js b/main-site/js/explore/ponds/midtown-around-look.js
+index d19e3ea..0046773 100644
+--- a/main-site/js/explore/ponds/midtown-around-look.js
++++ b/main-site/js/explore/ponds/midtown-around-look.js
+@@ -1,7 +1,6 @@
+-// Explore: the light and air of Midtown, and the materials that show it: the clear
+-// blue haze between the towers, the sky with its big white clouds and thin orange
+-// streaks, the sun that falls into the streets between the houses, and the dark canal
+-// that mirrors what stands along it.
++// Explore: the light and air of Midtown, and the materials that show it: the pale blue
++// haze between the towers, the sky with its big white clouds, the warm sun that falls
++// into the streets between the houses, the cool dark shade, and the dull dark canal.
+ //
+ // Colours in the shaders here are written as they should look on the screen, in the
+ // same way as the ponds' own pictures (js/fishing/scene-paintings.js).
+@@ -27,8 +26,8 @@ const AIR_CODE = [
+   "const vec3 sunWay = vec3(" + SUN_WAY.join(", ") + ");",
+   "vec3 airAt(vec3 way) {",
+   "  float sunny = 0.5 + 0.5 * dot(normalize(way.xz + vec2(0.00001)), normalize(sunWay.xz));",
+-  "  vec3 air = mix(vec3(0.42, 0.5, 0.69), vec3(0.56, 0.6, 0.73), sunny);",
+-  "  return mix(air, vec3(0.76, 0.76, 0.78), 0.3 * pow(max(sunny, 0.0), 8.0));",
++  "  vec3 air = mix(vec3(0.53, 0.64, 0.76), vec3(0.62, 0.73, 0.82), sunny);",
++  "  return mix(air, vec3(0.82, 0.86, 0.88), 0.3 * pow(max(sunny, 0.0), 8.0));",
+   "}",
+   // Past the streets that are built, the ground sinks into a low mist and only the
+   // towers stand out of it, so that no edge of the land is ever seen.
+@@ -68,21 +67,21 @@ const SKY_CODE = [
+   "  float bearing = degrees(atan(way.x, -way.z));",
+   "  float sunny = max(dot(way, sunWay), 0.0);",
+   "  float behind = smoothstep(-0.3, 0.8, way.z);",
+-  // Lilac where you first look, clearer blue on the other side.
+-  "  vec3 top = mix(vec3(0.19, 0.24, 0.41), vec3(0.1, 0.2, 0.47), behind);",
+-  "  vec3 middle = mix(vec3(0.36, 0.45, 0.62), vec3(0.27, 0.42, 0.7), behind);",
++  // Pale grey-blue all round, a little clearer on the side of the sun.
++  "  vec3 top = mix(vec3(0.44, 0.56, 0.72), vec3(0.42, 0.57, 0.75), behind);",
++  "  vec3 middle = mix(vec3(0.62, 0.73, 0.85), vec3(0.6, 0.74, 0.86), behind);",
+   "  vec3 colour = mix(middle, top, smoothstep(12.0, 62.0, above));",
+-  "  colour = mix(colour, vec3(0.36, 0.27, 0.38), 0.4 * (1.0 - behind) * smoothstep(24.0, 60.0, above) * texture2D(noiseMap, way.xz * 0.21 + 0.4).r);",
++  "  colour = mix(colour, vec3(0.52, 0.55, 0.7), 0.1 * (1.0 - behind) * smoothstep(24.0, 60.0, above) * texture2D(noiseMap, way.xz * 0.21 + 0.4).r);",
+   "  float clear = 1.0 - smoothstep(0.1, 0.6, dayHaze);",
+   "  colour += clear * (vec3(0.4, 0.37, 0.32) * pow(sunny, 26.0) * 0.4 + vec3(1.0, 0.9, 0.72) * pow(sunny, 220.0) * 0.9 + vec3(5.0, 4.6, 4.0) * smoothstep(0.99965, 0.99985, sunny));",
+-  // Thin streaks, orange where the light comes through them.
++  // Thin faint streaks, a little pink.
+   "  vec2 ceiling = way.xz / (max(way.y, 0.0) + 0.16);",
+   "  vec2 wind = airTime * vec2(0.0011, 0.0005);",
+   "  vec2 along = vec2(dot(ceiling, vec2(0.83, 0.56)), dot(ceiling, vec2(-0.56, 0.83)));",
+   "  float field = texture2D(noiseMap, ceiling * 0.06 + 0.22 + wind).r;",
+   "  float streak = texture2D(noiseMap, vec2(along.x * 0.045, along.y * 0.24 + field * 0.16) + wind).r * 0.7 + texture2D(noiseMap, vec2(along.x * 0.13 + field * 0.2, along.y * 0.7) + wind).b * 0.2 + texture2D(noiseMap, along * vec2(0.6, 2.2)).g * 0.1;",
+   "  float thin = smoothstep(0.54, 0.86, streak * 0.72 + field * 0.4) * smoothstep(7.0, 20.0, up);",
+-  "  colour = mix(colour, mix(vec3(0.58, 0.43, 0.5), vec3(0.88, 0.6, 0.46), behind), thin * mix(0.42, 0.75, behind) * (1.0 - 0.7 * smoothstep(0.86, 0.98, sunny)));",
++  "  colour = mix(colour, mix(vec3(0.72, 0.7, 0.78), vec3(0.86, 0.76, 0.76), behind), thin * mix(0.3, 0.34, behind) * (1.0 - 0.7 * smoothstep(0.86, 0.98, sunny)));",
+   // Heaped banks: one great one beside the sun, smaller ones all round.
+   // Counted from the other side where the count starts anew, so that no line shows.
+   "  float round = bearing / 360.0;",
+@@ -99,17 +98,17 @@ const SKY_CODE = [
+   "  float edge = texture2D(noiseMap, spot * 9.0 + 0.17).b * 0.6 + texture2D(noiseMap, spot * 23.0).b * 0.4;",
+   "  float body = smoothstep(0.0, 0.07, soft + (edge - 0.5) * 0.13 + (bank - above) * 0.024 - 0.57);",
+   "  float bright = clamp(0.56 + (soft - beside) * 6.6 + (edge - 0.5) * 0.24 + clamp((above - bank * 0.6) * 0.016, -0.3, 0.16), 0.0, 1.0);",
+-  "  vec3 cloud = mix(vec3(0.35, 0.4, 0.52), vec3(0.65, 0.7, 0.755), bright);",
+-  "  cloud = mix(cloud, vec3(0.92, 0.86, 0.76), 0.3 * pow(sunny, 3.0));",
++  "  vec3 cloud = mix(vec3(0.6, 0.66, 0.73), vec3(0.9, 0.94, 0.95), bright);",
++  "  cloud = mix(cloud, vec3(0.97, 0.95, 0.9), 0.3 * pow(sunny, 3.0));",
+   "  colour = mix(colour, cloud, body * mix(0.6, 0.92, great));",
+   // Loose puffs higher up.
+   "  float puff = texture2D(noiseMap, ceiling * 0.15 + wind + 0.5).r * 0.66 + texture2D(noiseMap, ceiling * 0.5 + 0.2).b * 0.24 + texture2D(noiseMap, ceiling * 1.7).b * 0.1;",
+   "  float puffBeside = texture2D(noiseMap, (ceiling + vec2(0.22, 0.16)) * 0.15 + wind + 0.5).r * 0.66 + texture2D(noiseMap, (ceiling + vec2(0.22, 0.16)) * 0.5 + 0.2).b * 0.34;",
+   "  float puffLight = clamp(0.5 + (puff - puffBeside) * 4.0, 0.0, 1.0);",
+-  "  colour = mix(colour, mix(vec3(0.43, 0.47, 0.59), vec3(0.67, 0.71, 0.77), puffLight), 0.8 * smoothstep(0.65, 0.73, puff) * smoothstep(8.0, 18.0, up) * mix(1.0, 0.5, behind));",
+-  // Darker overhead where you first look, as in the evening light there.
+-  "  colour *= mix(1.0 - 0.2 * smoothstep(8.0, 45.0, above), 1.0, behind);",
+-  "  return mix(colour, airAt(way), exp(-above * 0.17) * 0.92);",
++  "  colour = mix(colour, mix(vec3(0.6, 0.65, 0.73), vec3(0.86, 0.91, 0.93), puffLight), 0.8 * smoothstep(0.56, 0.68, puff) * smoothstep(8.0, 18.0, up) * mix(1.0, 0.5, behind));",
++  // A little darker overhead where you first look.
++  "  colour *= mix(1.0 - 0.06 * smoothstep(8.0, 45.0, above), 1.0, behind);",
++  "  return mix(colour, mix(airAt(way), vec3(0.76, 0.85, 0.9), 0.7), exp(-above * 0.13) * 0.86);",
+   "}",
+   "",
+ ].join("\n");
+@@ -179,8 +178,8 @@ const SUN_CODE = [
+ // light from the sky in the shade.
+ const LIGHT_LINES = [
+   "#include <lights_fragment_end>",
+-  "reflectedLight.directDiffuse *= sunShare * vec3(1.82, 1.6, 1.32);",
+-  "reflectedLight.indirectDiffuse *= vec3(1.48, 1.52, 1.66) * (0.66 + 0.34 * openShare) * (1.0 + 0.45 * smoothstep(0.6, 0.95, townFacing.y));",
++  "reflectedLight.directDiffuse *= sunShare * vec3(1.95, 1.7, 1.36);",
++  "reflectedLight.indirectDiffuse *= vec3(1.12, 1.08, 1.34) * (0.6 + 0.4 * openShare) * (1.0 + 0.45 * smoothstep(0.6, 0.95, townFacing.y));",
+ ].join("\n");
+ 
+ // The one material of all that was built. Each corner picks its layer of the stack of
+@@ -400,8 +399,8 @@ export function makeCanal(THREE, { quality, air, cells }) {
+         "  if (!(dot(inWater, vec3(1.0)) < 60.0)) {",
+         "    inWater = vec3(0.3, 0.36, 0.5);",
+         "  }",
+-        "  skyColour = inWater * mix(vec3(0.62, 0.62, 0.7), vec3(0.88, 0.88, 0.92), smoothstep(6.0, 60.0, distanceToCamera));",
+-        "  fresnel = clamp(0.3 + 1.2 * pow(1.0 - clamp(dot(normal, toCamera), 0.0, 1.0), 3.4), 0.0, 0.9);",
++        "  skyColour = mix(vec3(0.075, 0.105, 0.21), inWater * vec3(0.5, 0.56, 0.72), 0.45);",
++        "  fresnel = clamp(0.3 + 0.8 * pow(1.0 - clamp(dot(normal, toCamera), 0.0, 1.0), 3.4), 0.0, 0.72);",
+       ].join("\n"))
+       .replace("  #include <tonemapping_fragment>", "  gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vWorld);\n  #include <tonemapping_fragment>")
+       .replace("float fogAmount = fogOver(distanceToCamera);", "float fogAmount = 0.0;");
+diff --git a/main-site/js/explore/ponds/midtown-around-paint-more.js b/main-site/js/explore/ponds/midtown-around-paint-more.js
+new file mode 100644
+index 0000000..2f9a73b
+--- /dev/null
++++ b/main-site/js/explore/ponds/midtown-around-paint-more.js
+@@ -0,0 +1,492 @@
++// Explore: more painted sheets of Midtown, for its shops, gates and boards: the star
++// tiles of the round gate, small square tiles, shutters and steel doors, tall windows,
++// the picture boards of the yard and the plaza, the gilded disc of the red door, and the
++// round signs of light. They go into the same stack as midtown-around-paint.js.
++//
++// All of them are our own drawings of what stands there in the game.
++
++import { noiseAt } from "../../fishing/scene-rock-paint.js";
++import { smoothStep } from "../../fishing/scene-terrain.js";
++import { FIRST_FREE_LAYER, dirty, drawLattice, drawPane, fillBox, fillPoints, inQuarter, lit, mixed } from "./midtown-around-paint.js";
++
++// The layers, by number.
++export const STAR_TILES = FIRST_FREE_LAYER;
++export const SMALL_TILES = FIRST_FREE_LAYER + 1;
++export const SHOP_DOORS = FIRST_FREE_LAYER + 2;
++export const TALL_WINDOWS = FIRST_FREE_LAYER + 3;
++export const YARD_BOARDS = FIRST_FREE_LAYER + 4;
++export const PLAZA_BOARDS = FIRST_FREE_LAYER + 5;
++export const GOLD_DISC = FIRST_FREE_LAYER + 6;
++export const ROUND_LIGHTS = FIRST_FREE_LAYER + 7;
++export const CRACKED = FIRST_FREE_LAYER + 8;
++
++// Draws one closed shape through places from 0 to 1.
++function fillShape(pen, places, colour) {
++  pen.fillStyle = colour;
++  pen.beginPath();
++  places.forEach(([across, down], index) => {
++    if (index === 0) {
++      pen.moveTo(across, down);
++    } else {
++      pen.lineTo(across, down);
++    }
++  });
++  pen.closePath();
++  pen.fill();
++}
++
++/* ------------------------------------------------------------------ */
++/* Tiles and walls                                                      */
++/* ------------------------------------------------------------------ */
++
++// Blue glazed tiles: eight-pointed stars in two blues between pale bands that cross.
++function paintStarTiles(pen, size, tile) {
++  fillPoints(pen, size, function starAt(across, down) {
++    const cell = 85.3333;
++    const offAcross = (across % cell) - cell / 2;
++    const offDown = (down % cell) - cell / 2;
++    const square = Math.max(Math.abs(offAcross), Math.abs(offDown));
++    const turned = (Math.abs(offAcross) + Math.abs(offDown)) * 0.7071;
++    const star = Math.min(square, turned);
++    const both = Math.max(square, turned);
++    const fine = noiseAt(tile, across * 9 + 5, down * 9);
++    const tone = noiseAt(tile, Math.floor(across / 10.667) * 37, Math.floor(down / 10.667) * 53);
++    let colour = mixed([52, 74, 140], [74, 104, 168], tone);
++    if (star < 9) {
++      colour = [196, 172, 112];
++    } else if (star < 17) {
++      colour = mixed([40, 56, 118], [58, 82, 150], tone);
++    } else if (star > 30) {
++      colour = mixed([92, 132, 176], [120, 150, 178], tone);
++    }
++    const lines = Math.min(Math.abs(star - 9), Math.abs(star - 17), Math.abs(star - 30), Math.abs(both - 41.5), Math.abs(Math.abs(offAcross) - Math.abs(offDown)) * 0.7 + 7 * smoothStep(34, 26, star));
++    colour = mixed([190, 180, 156], colour, smoothStep(0.6, 2, lines));
++    const dirt = noiseAt(tile, across + 50, down * 2 + 8);
++    return lit(colour, (0.66 + 0.4 * dirt) * (0.84 + 0.3 * fine));
++  });
++}
++
++// Small square tiles, near white, a few of them darker or gone, with dark joints.
++function paintSmallTiles(pen, size, tile) {
++  fillPoints(pen, size, function smallAt(across, down) {
++    const cell = 16;
++    const joint = Math.min(across % cell, cell - (across % cell), down % cell, cell - (down % cell));
++    const tone = noiseAt(tile, Math.floor(across / cell) * 59 + 7, Math.floor(down / cell) * 83);
++    const fine = noiseAt(tile, across * 8, down * 8 + 9);
++    const dirt = noiseAt(tile, across + 20, down + 77);
++    let light = (0.76 + 0.22 * tone) * (0.9 + 0.14 * fine) * (0.74 + 0.36 * dirt);
++    if (tone > 0.86) {
++      light *= 0.62;
++    }
++    return lit([244, 242, 236], light * (0.52 + 0.48 * smoothStep(0.5, 1.7, joint)));
++  });
++}
++
++// Old plaster with long cracks that fork, and patches where it has come off.
++function paintCracked(pen, size, tile) {
++  fillPoints(pen, size, function crackedAt(across, down) {
++    const broad = noiseAt(tile, across + 19, down + 140);
++    const fine = noiseAt(tile, across * 9 + 13, down * 9 + 7);
++    const run = noiseAt(tile, across * 7 + 9, down + 60);
++    const first = Math.abs(noiseAt(tile, across * 2 + 31, down * 2 + 9) - 0.5);
++    const second = Math.abs(noiseAt(tile, across * 4 + 70, down * 3 + 90) - 0.5);
++    const where = smoothStep(0.44, 0.6, noiseAt(tile, across + 130, down + 71));
++    const off = smoothStep(0.665, 0.69, noiseAt(tile, across * 2 + 200, down * 2 + 44) * 0.8 + fine * 0.2);
++    let light = 0.8 + 0.18 * broad + 0.12 * (fine - 0.5) - 0.1 * smoothStep(0.5, 0.85, run);
++    light *= 1 - 0.55 * where * Math.max(smoothStep(0.012, 0.003, first), 0.7 * smoothStep(0.012, 0.002, second));
++    return lit(mixed([246, 243, 240], [170, 152, 140], off), light * (1 - 0.12 * off));
++  });
++}
++
++/* ------------------------------------------------------------------ */
++/* Doors and windows                                                    */
++/* ------------------------------------------------------------------ */
++
++// A roller shutter, a steel double door, a panel of brown lattice, and a wooden door
++// with studs.
++function paintShopDoors(pen, size, tile) {
++  inQuarter(pen, size, 0, 0, () => {
++    fillBox(pen, 0, 0, 1, 1, "#5e5a66");
++    fillBox(pen, 0.03, 0.02, 0.94, 0.07, "#7c7884");
++    for (let slat = 0; slat < 22; slat += 1) {
++      const top = 0.1 + slat * 0.039;
++      fillBox(pen, 0.04, top, 0.92, 0.035, "#a29eaa");
++      fillBox(pen, 0.04, top + 0.024, 0.92, 0.013, "#625e6a");
++      fillBox(pen, 0.04, top, 0.92, 0.005, "#c0bcc6");
++    }
++    fillBox(pen, 0.04, 0.955, 0.92, 0.035, "#4a4650");
++    fillBox(pen, 0.46, 0.9, 0.08, 0.03, "#34323a");
++  });
++  inQuarter(pen, size, 1, 0, () => {
++    fillBox(pen, 0, 0, 1, 1, "#6d6468");
++    for (const left of [0.05, 0.515]) {
++      fillBox(pen, left, 0.05, 0.435, 0.93, "#908890");
++      fillBox(pen, left + 0.05, 0.12, 0.335, 0.34, "#7d757e");
++      fillBox(pen, left + 0.05, 0.54, 0.335, 0.36, "#7d757e");
++      for (let bolt = 0; bolt < 7; bolt += 1) {
++        fillBox(pen, left + 0.02, 0.1 + bolt * 0.13, 0.012, 0.012, "#4a444c");
++        fillBox(pen, left + 0.4, 0.1 + bolt * 0.13, 0.012, 0.012, "#4a444c");
++      }
++    }
++    fillBox(pen, 0.44, 0.48, 0.02, 0.09, "#38343a");
++    fillBox(pen, 0.54, 0.48, 0.02, 0.09, "#38343a");
++    fillBox(pen, 0.05, 0.9, 0.9, 0.08, "#5c4a44");
++  });
++  inQuarter(pen, size, 0, 1, () => {
++    fillBox(pen, 0, 0, 1, 1, "#2a1a18");
++    drawLattice(pen, 0.02, 0.02, 0.96, 0.96, 9, 0.026, "#7c5244");
++    pen.strokeStyle = "#8e6250";
++    pen.lineWidth = 0.05;
++    pen.strokeRect(0.02, 0.02, 0.96, 0.96);
++  });
++  inQuarter(pen, size, 1, 1, () => {
++    fillBox(pen, 0, 0, 1, 1, "#6e4a34");
++    for (let board = 0; board < 8; board += 1) {
++      fillBox(pen, board / 8 + 0.004, 0, 0.117, 1, ["#80573d", "#76503a", "#885e42"][board % 3]);
++    }
++    for (const down of [0.16, 0.5, 0.86]) {
++      fillBox(pen, 0, down, 1, 0.045, "#3a2c28");
++      for (let stud = 0; stud < 12; stud += 1) {
++        fillBox(pen, 0.03 + stud * 0.084, down + 0.013, 0.02, 0.02, "#a08872");
++      }
++    }
++    fillBox(pen, 0.492, 0, 0.016, 1, "#241814");
++    drawLattice(pen, 0.12, 0.24, 0.3, 0.2, 5, 0.014, "#3a261c");
++    drawLattice(pen, 0.58, 0.24, 0.3, 0.2, 5, 0.014, "#3a261c");
++  });
++  dirty(pen, size, tile, 0.4);
++}
++
++// A tall narrow window with a lattice screen beside its pane, a round-headed one of wood
++// with a star in its head, a dark gallery with rails, and a strip of gilded pyramids.
++function paintTallWindows(pen, size, tile) {
++  inQuarter(pen, size, 0, 0, () => {
++    fillBox(pen, 0, 0, 1, 1, "#8d8a92");
++    drawPane(pen, 0.1, 0.05, 0.5, 0.91, "#41444e");
++    fillBox(pen, 0.33, 0.05, 0.03, 0.91, "#96908c");
++    for (const down of [0.3, 0.56, 0.76]) {
++      fillBox(pen, 0.1, down, 0.5, 0.014, "#96908c");
++    }
++    fillBox(pen, 0.63, 0.05, 0.28, 0.91, "#544d38");
++    drawLattice(pen, 0.63, 0.05, 0.28, 0.91, 4, 0.02, "#a89a70");
++  });
++  inQuarter(pen, size, 1, 0, () => {
++    fillBox(pen, 0, 0, 1, 1, "#caa684");
++    for (let stone = 0; stone < 17; stone += 1) {
++      const angle = Math.PI * (stone / 16);
++      pen.save();
++      pen.translate(0.5 - Math.cos(angle) * 0.44, 0.46 - Math.sin(angle) * 0.42);
++      pen.rotate(angle - Math.PI / 2);
++      fillBox(pen, -0.036, -0.05, 0.072, 0.1, ["#d8b48e", "#b98f6c", "#c8a07a"][stone % 3]);
++      pen.restore();
++    }
++    pen.fillStyle = "#5a3826";
++    pen.beginPath();
++    pen.moveTo(0.13, 1);
++    pen.lineTo(0.13, 0.46);
++    pen.arc(0.5, 0.46, 0.37, Math.PI, 0);
++    pen.lineTo(0.87, 1);
++    pen.fill();
++    pen.strokeStyle = "#93603f";
++    pen.lineWidth = 0.022;
++    for (let ray = 0; ray <= 8; ray += 1) {
++      const angle = Math.PI * (ray / 8);
++      pen.beginPath();
++      pen.moveTo(0.5, 0.44);
++      pen.lineTo(0.5 - Math.cos(angle) * 0.34, 0.44 - Math.sin(angle) * 0.33);
++      pen.stroke();
++    }
++    for (const left of [0.18, 0.53]) {
++      fillBox(pen, left, 0.5, 0.29, 0.46, "#2c1c16");
++      drawLattice(pen, left, 0.5, 0.29, 0.46, 5, 0.016, "#7c5236");
++    }
++    fillBox(pen, 0.13, 0.455, 0.74, 0.03, "#a06a46");
++  });
++  inQuarter(pen, size, 0, 1, () => {
++    fillBox(pen, 0, 0, 1, 1, "#24232b");
++    const deep = pen.createLinearGradient(0, 0, 0, 1);
++    deep.addColorStop(0, "#15151b");
++    deep.addColorStop(1, "#3c3a44");
++    fillBox(pen, 0, 0, 1, 1, deep);
++    for (const left of [0.07, 0.4, 0.73]) {
++      drawPane(pen, left, 0.22, 0.2, 0.66, "#4a4c56");
++    }
++    fillBox(pen, 0, 0.6, 1, 0.012, "#9c98a2");
++    fillBox(pen, 0, 0.78, 1, 0.012, "#7c7882");
++    for (let post = 0; post < 11; post += 1) {
++      fillBox(pen, post * 0.1, 0.6, 0.01, 0.4, "#8c8892");
++    }
++  });
++  inQuarter(pen, size, 1, 1, () => {
++    fillBox(pen, 0, 0, 1, 1, "#7a5a34");
++    for (let row = 0; row < 4; row += 1) {
++      const top = row / 4;
++      fillShape(pen, [[0, top], [1, top], [0.5, top + 0.125]], "#e8c88a");
++      fillShape(pen, [[0, top], [0.5, top + 0.125], [0, top + 0.25]], "#b98c4c");
++      fillShape(pen, [[1, top], [1, top + 0.25], [0.5, top + 0.125]], "#8a6232");
++      fillShape(pen, [[0, top + 0.25], [0.5, top + 0.125], [1, top + 0.25]], "#5e4022");
++    }
++  });
++  dirty(pen, size, tile, 0.34);
++}
++
++/* ------------------------------------------------------------------ */
++/* Boards                                                               */
++/* ------------------------------------------------------------------ */
++
++// A leaf drawn as three pairs of drops on a stem.
++function drawTwig(pen, middleAcross, middleDown, size, colour) {
++  pen.fillStyle = colour;
++  for (const [offAcross, offDown, turn] of [[-0.26, 0.02, -0.7], [0.0, -0.1, 0.5], [0.05, 0.14, 0.9], [0.28, -0.04, 0.4], [0.3, 0.12, 1.2]]) {
++    pen.beginPath();
++    pen.ellipse(middleAcross + offAcross * size, middleDown + offDown * size * 1.6, 0.17 * size, 0.16 * size, turn, 0, 6.3);
++    pen.fill();
++  }
++  fillBox(pen, middleAcross - 0.34 * size, middleDown + 0.02, 0.74 * size, 0.02, colour);
++}
++
++// The boards of the yard and the shops: the twig on sky blue with sand stripes, the
++// white triangle on orange, the yellow and white one, and the blue-white diamonds.
++function paintYardBoards(pen, size, tile) {
++  inQuarter(pen, size, 0, 0, () => {
++    fillBox(pen, 0, 0, 1, 1, "#f2efe8");
++    for (let stripe = 0; stripe < 4; stripe += 1) {
++      const left = 0.42 + stripe * 0.2;
++      const colour = ["#7fb6d8", "#e2b183"][stripe % 2];
++      fillShape(pen, [[left, 0], [left + 0.13, 0], [left + 0.27, 0.5], [left + 0.13, 1], [left, 1], [left + 0.14, 0.5]], colour);
++    }
++    pen.fillStyle = "#7fb0d2";
++    pen.beginPath();
++    pen.ellipse(0.22, 0.46, 0.15, 0.32, 0, 0, 6.3);
++    pen.fill();
++    drawTwig(pen, 0.22, 0.46, 0.24, "#e8b184");
++  });
++  inQuarter(pen, size, 1, 0, () => {
++    fillBox(pen, 0, 0, 1, 1, "#3c4258");
++    fillBox(pen, 0, 0, 1, 0.14, "#e8903a");
++    fillBox(pen, 0, 0.88, 1, 0.12, "#e8903a");
++    pen.strokeStyle = "#e8903a";
++    pen.lineWidth = 0.05;
++    for (const shift of [0, 0.16, 0.3]) {
++      pen.beginPath();
++      pen.moveTo(0.14 + shift, 0.14);
++      pen.lineTo(0.36 + shift, 0.86);
++      pen.lineTo(0.58 + shift, 0.14);
++      pen.stroke();
++    }
++    fillShape(pen, [[0.2, 0.2], [0.55, 0.2], [0.37, 0.62]], "#fbf4e6");
++  });
++  inQuarter(pen, size, 0, 1, () => {
++    fillBox(pen, 0, 0, 1, 1, "#e9e4d4");
++    fillBox(pen, 0, 0, 1, 0.52, "#f2d824");
++    fillShape(pen, [[0, 0.24], [0.4, 0.24], [0.5, 0.2], [1, 0.2], [1, 0.24], [0.52, 0.24], [0.42, 0.285], [0, 0.285]], "#4c4524");
++    fillShape(pen, [[0, 0.5], [0.24, 0.5], [0.36, 0.4], [1, 0.4], [1, 0.47], [0.4, 0.47], [0.28, 0.56], [0, 0.56]], "#8a8264");
++    fillShape(pen, [[0, 0.62], [0.3, 0.62], [0.42, 0.55], [1, 0.55], [1, 0.72], [0, 0.72]], "#c9bd98");
++    fillBox(pen, 0, 0.86, 1, 0.03, "#a89f86");
++  });
++  inQuarter(pen, size, 1, 1, () => {
++    fillBox(pen, 0, 0, 1, 1, "#17384e");
++    for (let place = 0; place < 3; place += 1) {
++      const left = place * 0.36 - 0.04;
++      fillShape(pen, [[left, 0.5], [left + 0.18, 0], [left + 0.36, 0.5], [left + 0.18, 1]], "#e6f0f4");
++      fillShape(pen, [[left + 0.18, 0], [left + 0.36, 0.5], [left + 0.27, 0.75], [left + 0.09, 0.25]], "#8cc4e2");
++      fillShape(pen, [[left, 0.5], [left + 0.09, 0.25], [left + 0.18, 0.5], [left + 0.09, 0.75]], "#5aa0cc");
++    }
++  });
++  dirty(pen, size, tile, 0.16);
++}
++
++// The boards of the plaza and the high street: magenta arrows, white steps on crimson,
++// mint and white, and a shop's yellow box of light.
++function paintPlazaBoards(pen, size, tile) {
++  inQuarter(pen, size, 0, 0, () => {
++    fillBox(pen, 0, 0, 1, 1, "#1c1826");
++    for (let row = 0; row < 4; row += 1) {
++      for (const [side, left] of [[-1, 0.5], [1, 0.5]]) {
++        const top = 0.06 + row * 0.17;
++        fillShape(pen, [[left, top + 0.12], [left + side * 0.34, top], [left + side * 0.34, top + 0.12], [left, top + 0.24]], ["#f8e6f6", "#f04ad0", "#d62eb4", "#a41c8a"][row]);
++      }
++    }
++    for (let mark = 0; mark < 7; mark += 1) {
++      fillBox(pen, 0.2 + mark * 0.085, 0.86, 0.045, 0.045, "#c8c0d0");
++    }
++  });
++  inQuarter(pen, size, 1, 0, () => {
++    fillBox(pen, 0, 0, 1, 1, "#9a8f98");
++    fillBox(pen, 0.06, 0.05, 0.88, 0.76, "#9c2244");
++    for (let step = 0; step < 3; step += 1) {
++      fillShape(pen, [[0.5, 0.12 + step * 0.2], [0.76, 0.24 + step * 0.2], [0.76, 0.36 + step * 0.2], [0.5, 0.25 + step * 0.2]], "#efe6e6");
++      fillShape(pen, [[0.5, 0.12 + step * 0.2], [0.24, 0.24 + step * 0.2], [0.24, 0.36 + step * 0.2], [0.5, 0.25 + step * 0.2]], "#cdbcc2");
++    }
++    fillBox(pen, 0.06, 0.86, 0.88, 0.05, "#6c626c");
++  });
++  inQuarter(pen, size, 0, 1, () => {
++    fillBox(pen, 0, 0, 1, 1, "#eef4f0");
++    pen.fillStyle = "#86eedc";
++    pen.beginPath();
++    pen.moveTo(0, 0);
++    pen.lineTo(0.7, 0);
++    pen.lineTo(0.7, 0.62);
++    pen.quadraticCurveTo(0.7, 0.8, 0.52, 0.8);
++    pen.lineTo(0, 0.86);
++    pen.fill();
++    fillShape(pen, [[1, 0.1], [0.76, 0.32], [1, 0.32]], "#58cbb8");
++    fillShape(pen, [[1, 0.6], [0.76, 0.38], [1, 0.38]], "#58cbb8");
++    fillBox(pen, 0.86, 0, 0.014, 1, "#d8655a");
++  });
++  inQuarter(pen, size, 1, 1, () => {
++    fillBox(pen, 0, 0, 1, 1, "#f2cc3a");
++    fillBox(pen, 0, 0, 1, 0.12, "#7c5a24");
++    fillBox(pen, 0, 0.88, 1, 0.12, "#7c5a24");
++    fillShape(pen, [[0.24, 0.5], [0.36, 0.24], [0.48, 0.5], [0.36, 0.76]], "#fff6d8");
++    fillShape(pen, [[0.3, 0.5], [0.36, 0.36], [0.42, 0.5], [0.36, 0.64]], "#d8622c");
++    for (const top of [0.3, 0.46, 0.62]) {
++      fillBox(pen, 0.56, top, 0.34 - (top - 0.3) * 0.5, 0.07, "#a8661e");
++    }
++  });
++  dirty(pen, size, tile, 0.16);
++}
++
++// The dusty red double door with its gilded disc: triangles on the left leaf, arrows on
++// the right one, a net of lines below, all in a dotted rim.
++function paintGoldDisc(pen, size, tile) {
++  pen.save();
++  pen.scale(size, size);
++  fillBox(pen, 0, 0, 1, 1, "#8c4a46");
++  for (let board = 0; board < 9; board += 1) {
++    fillBox(pen, board / 9, 0, 0.004, 1, "#6c3634");
++  }
++  pen.fillStyle = "#7a3e3c";
++  pen.beginPath();
++  pen.arc(0.5, 0.42, 0.4, 0, 6.3);
++  pen.fill();
++  pen.fillStyle = "#e6c27c";
++  for (let dot = 0; dot < 72; dot += 1) {
++    const angle = (dot / 72) * Math.PI * 2;
++    pen.beginPath();
++    pen.arc(0.5 + Math.cos(angle) * 0.385, 0.42 + Math.sin(angle) * 0.385, 0.006, 0, 6.3);
++    pen.fill();
++  }
++  pen.save();
++  pen.beginPath();
++  pen.arc(0.5, 0.42, 0.36, 0, 6.3);
++  pen.clip();
++  fillBox(pen, 0.1, 0, 0.8, 0.9, "#8e4c44");
++  pen.strokeStyle = "#e2bb70";
++  pen.lineWidth = 0.007;
++  // Short rays at both edges, the net of lines at the foot.
++  for (let ray = 0; ray < 40; ray += 1) {
++    const angle = (ray / 40) * Math.PI * 2;
++    pen.beginPath();
++    pen.moveTo(0.5 + Math.cos(angle) * 0.25, 0.42 + Math.sin(angle) * 0.25);
++    pen.lineTo(0.5 + Math.cos(angle) * 0.355, 0.42 + Math.sin(angle) * 0.355);
++    pen.stroke();
++  }
++  fillBox(pen, 0.33, 0.06, 0.34, 0.72, "#c08c3c");
++  const shine = pen.createLinearGradient(0.33, 0.06, 0.6, 0.7);
++  shine.addColorStop(0, "#f0cc7a");
++  shine.addColorStop(0.5, "#b07c30");
++  shine.addColorStop(1, "#f2d690");
++  fillBox(pen, 0.33, 0.06, 0.34, 0.72, shine);
++  for (let row = 0; row < 4; row += 1) {
++    const top = 0.09 + row * 0.095;
++    for (const left of [0.335, 0.41]) {
++      const low = [top, top + 0.085];
++      if (row % 2 === 1) {
++        low.reverse();
++      }
++      fillShape(pen, [[left, low[1]], [left + 0.075, low[1]], [left + 0.0375, low[0]]], "#7c3a38");
++    }
++  }
++  for (let row = 0; row < 8; row += 1) {
++    for (const left of [0.52, 0.575, 0.625]) {
++      const top = 0.08 + row * 0.047;
++      fillShape(pen, [[left, top + 0.04], [left + 0.045, top + 0.04], [left + 0.0225, top]], "#6e3230");
++    }
++  }
++  pen.strokeStyle = "#7c3a38";
++  pen.lineWidth = 0.006;
++  for (let line = 0; line < 9; line += 1) {
++    pen.beginPath();
++    pen.moveTo(0.33, 0.48 + line * 0.045);
++    pen.lineTo(0.67, 0.48 + line * 0.045 - 0.17);
++    pen.moveTo(0.67, 0.48 + line * 0.045);
++    pen.lineTo(0.33, 0.48 + line * 0.045 - 0.17);
++    pen.stroke();
++  }
++  pen.restore();
++  fillBox(pen, 0.488, 0, 0.024, 1, "#4a2624");
++  fillBox(pen, 0.08, 0.86, 0.36, 0.1, "#7c4240");
++  fillBox(pen, 0.56, 0.86, 0.36, 0.1, "#7c4240");
++  pen.restore();
++  dirty(pen, size, tile, 0.24);
++}
++
++// Signs of light: a duck in a bowl, a sailing boat, a blue-white ring, and rows of small
++// violet-blue lamps on a dark ceiling.
++function paintRoundLights(pen, size, tile) {
++  fillBox(pen, 0, 0, size, size, "#0a0a12");
++  inQuarter(pen, size, 0, 0, () => {
++    pen.fillStyle = "#f6d2e4";
++    pen.beginPath();
++    pen.arc(0.5, 0.5, 0.45, 0, 6.3);
++    pen.fill();
++    pen.strokeStyle = "#ff6aa6";
++    pen.lineWidth = 0.05;
++    pen.stroke();
++    pen.lineWidth = 0.04;
++    pen.strokeStyle = "#d83a78";
++    pen.beginPath();
++    pen.arc(0.5, 0.56, 0.26, 0.1, Math.PI - 0.1);
++    pen.closePath();
++    pen.stroke();
++    pen.beginPath();
++    pen.arc(0.42, 0.34, 0.09, 0, 6.3);
++    pen.moveTo(0.33, 0.35);
++    pen.lineTo(0.24, 0.39);
++    pen.moveTo(0.5, 0.38);
++    pen.bezierCurveTo(0.52, 0.54, 0.66, 0.54, 0.76, 0.42);
++    pen.stroke();
++  });
++  inQuarter(pen, size, 1, 0, () => {
++    pen.strokeStyle = "#dceeff";
++    pen.lineWidth = 0.03;
++    pen.beginPath();
++    pen.ellipse(0.5, 0.5, 0.46, 0.4, 0, 0, 6.3);
++    pen.stroke();
++    fillShape(pen, [[0.18, 0.64], [0.82, 0.64], [0.72, 0.78], [0.28, 0.78]], "#7cc4ff");
++    pen.strokeStyle = "#f2faff";
++    pen.lineWidth = 0.035;
++    pen.beginPath();
++    pen.moveTo(0.48, 0.6);
++    pen.lineTo(0.48, 0.2);
++    pen.lineTo(0.76, 0.56);
++    pen.lineTo(0.48, 0.56);
++    pen.moveTo(0.4, 0.3);
++    pen.lineTo(0.26, 0.56);
++    pen.lineTo(0.42, 0.56);
++    pen.stroke();
++  });
++  inQuarter(pen, size, 0, 1, () => {
++    for (const [reach, wide, colour] of [[0.42, 0.07, "#6fa8ff"], [0.42, 0.03, "#f4faff"], [0.31, 0.02, "#7ca6e8"], [0.12, 0.03, "#5a80c0"]]) {
++      pen.strokeStyle = colour;
++      pen.lineWidth = wide;
++      pen.beginPath();
++      pen.arc(0.5, 0.5, reach, 0, 6.3);
++      pen.stroke();
++    }
++  });
++  inQuarter(pen, size, 1, 1, () => {
++    for (let lamp = 0; lamp < 70; lamp += 1) {
++      const across = noiseAt(tile, lamp * 37, 11);
++      const row = Math.floor(lamp / 10);
++      pen.fillStyle = ["#7a7cff", "#a8b0ff", "#5a62f0"][lamp % 3];
++      pen.beginPath();
++      pen.arc(0.04 + ((lamp % 10) + 0.4 * across) * 0.095, 0.08 + row * 0.14, 0.011, 0, 6.3);
++      pen.fill();
++    }
++  });
++}
++
++// What paintSheets has to paint after its own layers, in their order.
++export const MORE_PAINTERS = [paintStarTiles, paintSmallTiles, paintShopDoors, paintTallWindows, paintYardBoards, paintPlazaBoards, paintGoldDisc, paintRoundLights, paintCracked];
+diff --git a/main-site/js/explore/ponds/midtown-around-paint.js b/main-site/js/explore/ponds/midtown-around-paint.js
+index fae78a5..ecc091f 100644
+--- a/main-site/js/explore/ponds/midtown-around-paint.js
++++ b/main-site/js/explore/ponds/midtown-around-paint.js
+@@ -30,7 +30,8 @@ export const LOUVRES = 17;
+ export const FLATS = 18;
+ export const RUSTY = 19;
+ export const MARKS = 20;
+-const LAYERS = 21;
++// The sheets of midtown-around-paint-more.js follow from here on.
++export const FIRST_FREE_LAYER = 21;
+ 
+ // Parts of the sheets with four pictures on them: [left, foot, right, top].
+ const IN = 0.004;
+@@ -41,7 +42,7 @@ export const RIGHT_FOOT = [0.5 + IN, IN, 1 - IN, 0.5 - IN];
+ 
+ // Fills a square canvas point by point. colourAt(across, down) gets places from 0 to
+ // 256 and gives [red, green, blue], 0 to 255.
+-function fillPoints(pen, size, colourAt) {
++export function fillPoints(pen, size, colourAt) {
+   const image = pen.createImageData(size, size);
+   const step = 256 / size;
+   for (let row = 0; row < size; row += 1) {
+@@ -58,12 +59,12 @@ function fillPoints(pen, size, colourAt) {
+ }
+ 
+ // Mixes two colours of three parts.
+-function mixed(first, second, share) {
++export function mixed(first, second, share) {
+   return [first[0] + (second[0] - first[0]) * share, first[1] + (second[1] - first[1]) * share, first[2] + (second[2] - first[2]) * share];
+ }
+ 
+ // The same colour, lighter or darker.
+-function lit(colour, light) {
++export function lit(colour, light) {
+   return [colour[0] * light, colour[1] * light, colour[2] * light];
+ }
+ 
+@@ -195,7 +196,7 @@ function paintRubble(pen, size, tile) {
+ /* ------------------------------------------------------------------ */
+ 
+ // Lays a tiling grime over a picture: `amount` 0 to 1.
+-function dirty(pen, size, tile, amount) {
++export function dirty(pen, size, tile, amount) {
+   const image = pen.getImageData(0, 0, size, size);
+   const step = 256 / size;
+   for (let row = 0; row < size; row += 1) {
+@@ -215,7 +216,7 @@ function dirty(pen, size, tile, amount) {
+ }
+ 
+ // Works in a quarter of a sheet with places from 0 to 1.
+-function inQuarter(pen, size, column, row, draw) {
++export function inQuarter(pen, size, column, row, draw) {
+   pen.save();
+   pen.translate(column * size / 2, row * size / 2);
+   pen.scale(size / 2, size / 2);
+@@ -227,13 +228,13 @@ function inQuarter(pen, size, column, row, draw) {
+ }
+ 
+ // A filled box.
+-function fillBox(pen, left, top, wide, high, colour) {
++export function fillBox(pen, left, top, wide, high, colour) {
+   pen.fillStyle = colour;
+   pen.fillRect(left, top, wide, high);
+ }
+ 
+ // Dark glass with a soft curtain behind it.
+-function drawPane(pen, left, top, wide, high, curtain) {
++export function drawPane(pen, left, top, wide, high, curtain) {
+   const shade = pen.createLinearGradient(left, top, left, top + high);
+   shade.addColorStop(0, "#20262e");
+   shade.addColorStop(0.5, curtain);
+@@ -245,7 +246,7 @@ function drawPane(pen, left, top, wide, high, curtain) {
+ }
+ 
+ // A lattice of crossed bars in a box; `count` is how many cross its width.
+-function drawLattice(pen, left, top, wide, high, count, thick, colour) {
++export function drawLattice(pen, left, top, wide, high, count, thick, colour) {
+   pen.save();
+   pen.beginPath();
+   pen.rect(left, top, wide, high);
+@@ -715,8 +716,10 @@ function paintAsphalt(pen, size, tile) {
+     const fine = noiseAt(tile, across * 11, down * 11);
+     const broad = noiseAt(tile, across + 40, down + 140);
+     const stone = lit([150, 142, 148], (0.6 + 0.5 * tone) * (0.8 + 0.3 * fine) * (0.35 + 0.65 * smoothStep(0.5, 2.6, joint)));
+-    const tar = lit([112, 106, 112], 0.62 + 0.4 * fine + 0.3 * (broad - 0.5));
+-    const worn = smoothStep(0.5, 0.57, noiseAt(tile, across + 88, down + 12) * 0.8 + 0.2 * noiseAt(tile, across * 4, down * 4));
++    const crack = Math.abs(noiseAt(tile, across * 3 + 77, down * 3 + 19) - 0.5);
++    const cracked = smoothStep(0.42, 0.6, noiseAt(tile, across + 9, down + 101)) * smoothStep(0.02, 0.004, crack);
++    const tar = lit([146, 136, 144], (0.66 + 0.4 * fine + 0.34 * (broad - 0.5)) * (1 - 0.5 * cracked));
++    const worn = smoothStep(0.62, 0.68, noiseAt(tile, across + 88, down + 12) * 0.8 + 0.2 * noiseAt(tile, across * 4, down * 4));
+     return mixed(tar, stone, worn);
+   });
+ }
+@@ -964,8 +967,9 @@ function paintRustyWall(pen, size, tile) {
+ /* The stack                                                            */
+ /* ------------------------------------------------------------------ */
+ 
+-// Paints all layers. Resolves to a texture for a sampler2DArray.
+-export async function paintSheets(THREE, { quality, tile, random, breathe }) {
++// Paints all layers, and those of `morePainters` after them. Resolves to a texture for a
++// sampler2DArray.
++export async function paintSheets(THREE, { quality, tile, random, breathe, morePainters }) {
+   const size = countFor(quality, 512, 512, 256);
+   const painters = [];
+   painters[PLASTER] = paintPlaster;
+@@ -989,12 +993,14 @@ export async function paintSheets(THREE, { quality, tile, random, breathe }) {
+   painters[FLATS] = paintFlats;
+   painters[RUSTY] = paintRustyWall;
+   painters[MARKS] = paintMarks;
+-  const data = new Uint8Array(size * size * 4 * LAYERS);
++  painters.push(...morePainters);
++  const layerCount = painters.length;
++  const data = new Uint8Array(size * size * 4 * layerCount);
+   const canvas = document.createElement("canvas");
+   canvas.width = size;
+   canvas.height = size;
+   const pen = canvas.getContext("2d", { willReadFrequently: true });
+-  for (let layer = 0; layer < LAYERS; layer += 1) {
++  for (let layer = 0; layer < layerCount; layer += 1) {
+     pen.setTransform(1, 0, 0, 1, 0, 0);
+     painters[layer](pen, size, tile, random);
+     const picture = pen.getImageData(0, 0, size, size).data;
+@@ -1009,7 +1015,7 @@ export async function paintSheets(THREE, { quality, tile, random, breathe }) {
+   const texture = new THREE.CanvasTexture(canvas);
+   texture.isCanvasTexture = false;
+   texture.isDataArrayTexture = true;
+-  texture.image = { data, width: size, height: size, depth: LAYERS };
++  texture.image = { data, width: size, height: size, depth: layerCount };
+   texture.layerUpdates = new Set();
+   texture.addLayerUpdate = function addLayerUpdate(layer) {
+     texture.layerUpdates.add(layer);
+diff --git a/main-site/js/explore/ponds/midtown-around-plan.js b/main-site/js/explore/ponds/midtown-around-plan.js
+index 735965b..6cd2bf6 100644
+--- a/main-site/js/explore/ponds/midtown-around-plan.js
++++ b/main-site/js/explore/ponds/midtown-around-plan.js
+@@ -23,8 +23,23 @@ export function planPath(points) {
+ export const WATER = -0.2;
+ export const STREET = 2.3;
+ export const QUAY = 0.8;
+-export const COURT = 4.9;
+-export const MARKET = 3.7;
++// The lane behind the houses and the yard at its end (Apartments and Middle).
++export const LANE = 3.9;
++// The court with the old tree, the passage beside it and the court with the red kiosk.
++export const COURT = 5.7;
++export const RUGS_FLOOR = 5.1;
++// The bridge that crosses the lane, and the landing between the yard and the street.
++export const WALKWAY = 7.7;
++export const LANDING = 4.75;
++// The garden plaza, from its passage up to the terrace of the cafe.
++export const GARDEN_LOW = 2.3;
++export const TERRACE = 3.2;
++export const GARDEN_COURT = 3.4;
++export const GARDEN_LAWN = 4.1;
++export const CAFE = 4.8;
++export const YARD = 4.9;
++export const BACK_ROOM = 5.8;
++export const BOAT_SHOP = 3.15;
+ export const FAR_BANK = 9.2;
+ export const BED = -3.4;
+ 
+@@ -63,22 +78,49 @@ export function inPicture(right, away) {
+ export const BANNER_WALL = { left: -22.6, right: 8.4, front: 55, back: 84, top: 12.6 };
+ export const BANNER_BRIDGE = { away: 59, left: -40, right: 54 };
+ 
+-// Low ground at the water: the dock's quay and the terrace at the marina.
++// Low ground at the water: the dock's quay; and the terrace at the marina, which lies as
++// high as the floor of the shop beside it.
+ export const DOCK_QUAY = planPath([[395, 183], [500, 147], [590, 148], [612, 154], [606, 196], [590, 200], [592, 262], [470, 262], [436, 330], [414, 250]]);
+ export const MARINA_QUAY = planPath([[1200, 68], [1212, 30], [1420, 105], [1407, 160], [1388, 150], [1290, 104]]);
+ 
+-// Higher ground: the courts between the houses, and the quarter behind the market.
+-export const COURTS = planPath([
+-  [405, 468], [482, 452], [500, 470], [612, 470], [676, 466], [700, 500], [830, 505], [926, 486], [975, 480], [1000, 500], [1100, 500], [1240, 480], [1364, 490], [1364, 560], [1290, 576], [1262, 640], [1240, 740], [1166, 786],
+-  [1104, 790], [1086, 872], [1060, 965], [1040, 1010], [850, 960], [785, 935], [780, 870], [685, 815], [650, 880], [490, 840], [500, 760], [520, 750], [465, 735], [420, 620], [465, 590],
+-]);
+-export const MARKET_COURT = planPath([
+-  [1596, 492], [1632, 498], [1790, 538], [1812, 480], [1838, 496], [1814, 580], [1817, 740], [1888, 785], [1896, 812], [1812, 920], [1832, 985], [1802, 1056], [1640, 905], [1655, 860], [1550, 895], [1500, 852], [1512, 772], [1566, 690], [1530, 650], [1546, 590], [1590, 560],
+-]);
++// Where the land breaks off toward the dock's quay.
++export const DOCK_EDGE = planPath([[436, 330], [470, 306], [478, 262], [592, 262], [604, 200], [640, 192], [656, 166]]);
++
++// The floors of the town, each an outline and a height, all over the street's level.
++// Where two of them lie over each other the higher one is the ground.
++export const FLOORS = {
++  lane: { height: LANE, outline: planPath([[412, 486], [478, 470], [560, 462], [612, 494], [682, 482], [740, 500], [845, 520], [955, 520], [972, 512], [1006, 508], [1012, 530], [1100, 520], [1180, 540], [1214, 548], [1180, 622], [1090, 655], [1078, 710], [1030, 712], [1010, 700], [880, 690], [830, 666], [795, 668], [700, 690], [620, 676], [575, 676], [470, 660], [448, 652], [420, 620], [464, 590], [432, 520]]) },
++  landing: { height: LANDING, outline: planPath([[1140, 540], [1215, 550], [1345, 584], [1330, 590], [1318, 612], [1296, 636], [1264, 660], [1256, 644], [1180, 624], [1166, 590], [1140, 576]]) },
++  court: { height: COURT, outline: planPath([[575, 676], [622, 674], [640, 712], [784, 706], [795, 664], [832, 664], [832, 690], [878, 690], [878, 704], [1010, 738], [1028, 710], [1080, 710], [1066, 756], [1156, 782], [1120, 822], [1088, 882], [912, 842], [900, 874], [856, 862], [828, 862], [824, 872], [790, 872], [780, 870], [686, 818], [652, 880], [492, 838], [520, 752], [560, 760], [586, 710]]) },
++  rugs: { height: RUGS_FLOOR, outline: planPath([[790, 872], [824, 872], [830, 898], [898, 918], [900, 874], [912, 842], [1088, 882], [1066, 936], [1040, 1008], [850, 960], [786, 936]]) },
++  gardenCourt: { height: GARDEN_COURT, outline: planPath([[1562, 690], [1612, 684], [1622, 695], [1612, 740], [1676, 756], [1650, 808], [1560, 788], [1530, 822], [1482, 788]]) },
++  terrace: { height: TERRACE, outline: planPath([[1700, 516], [1786, 538], [1812, 480], [1838, 496], [1814, 580], [1813, 600], [1750, 596], [1690, 574]]) },
++  yard: { height: YARD, outline: planPath([[1384, 806], [1440, 838], [1508, 850], [1448, 946], [1408, 1022], [1336, 960], [1298, 1022], [1246, 998], [1230, 934], [1206, 926], [1206, 884], [1290, 916], [1334, 896], [1358, 840]]) },
++  backRoom: { height: BACK_ROOM, outline: planPath([[1506, 850], [1550, 894], [1572, 870], [1610, 906], [1540, 1012], [1450, 940]]) },
++  cafe: { height: CAFE, outline: planPath([[1655, 818], [1700, 838], [1746, 866], [1784, 898], [1810, 924], [1828, 952], [1832, 985], [1822, 1020], [1802, 1056], [1654, 944], [1622, 898], [1610, 906], [1572, 870], [1600, 846], [1654, 860]]) },
++};
++// The lawn of the plaza lies round its eight-sided basin.
++export const BASIN = { middle: planPlace(1832, 812), radius: 4.1 };
++export const GARDEN_LAWN_OUTLINE = planPath([[1676, 756], [1748, 768], [1765, 690], [1752, 620], [1813, 624], [1817, 740], [1888, 785], [1896, 812], [1812, 920], [1784, 894], [1746, 862], [1700, 834], [1652, 812]]);
++// The passage from the market into the plaza.
++export const GARDEN_PASSAGE = planPath([[1478, 600], [1546, 592], [1584, 500], [1580, 378], [1660, 374], [1632, 500], [1704, 520], [1692, 576], [1655, 566], [1622, 586], [1612, 684], [1564, 690]]);
++// The planter in the plaza: its broad lower step.
++export const PLANTER = planPath([[1622, 586], [1648, 592], [1655, 566], [1747, 590], [1765, 690], [1748, 768], [1612, 740], [1622, 695], [1610, 645]]);
++
++// The high street, which climbs from the market to the court with the kiosk:
++// { at, height, left, right } from its foot on. How far its ground goes to both sides
++// is in metres, as you walk up.
++export const HIGH_STREET = [
++  { at: planPlace(1400, 430), height: 2.3, left: 3.6, right: 4.6 }, { at: planPlace(1412, 500), height: 2.45, left: 5, right: 4.4 }, { at: planPlace(1400, 570), height: 2.8, left: 6, right: 6 }, { at: planPlace(1380, 624), height: 3.25, left: 8.4, right: 6 },
++  { at: planPlace(1348, 676), height: 3.8, left: 9, right: 8 }, { at: planPlace(1304, 728), height: 4.4, left: 9, right: 9 }, { at: planPlace(1250, 782), height: 4.95, left: 7, right: 10 }, { at: planPlace(1190, 842), height: 5.45, left: 6.4, right: 6 },
++  { at: planPlace(1150, 900), height: 5.6, left: 6.6, right: 6.4 }, { at: planPlace(1120, 984), height: 5.6, left: 7, right: 6 }, { at: planPlace(1086, 1104), height: 5.6, left: 7.4, right: 6 },
++];
++// The dark ramp through the block, from the market up to the yard behind it.
++export const SERVICE_RAMP = [{ at: planPlace(1372, 448), height: 2.32 }, { at: planPlace(1290, 468), height: 3.2 }, { at: planPlace(1206, 492), height: 3.92 }, { at: planPlace(1192, 552), height: 3.92 }];
+ 
+ // The streets: their middles and half as wide, in metres.
+ export const STREETS = [
+-  { half: 4, path: planPath([[60, 520], [160, 468], [280, 412], [400, 372], [520, 352], [640, 350], [740, 372], [820, 398], [900, 400], [980, 372], [1060, 320], [1150, 282], [1240, 284], [1320, 318], [1382, 380], [1412, 470], [1400, 570], [1352, 670], [1270, 765], [1180, 850], [1126, 950], [1096, 1085]]) },
++  { half: 4, path: planPath([[60, 520], [160, 468], [280, 412], [400, 372], [520, 352], [640, 350], [740, 372], [820, 398], [900, 400], [980, 372], [1060, 320], [1150, 282], [1240, 284], [1320, 318], [1382, 380], [1400, 430]]) },
+ ];
+ // Lawns.
+ export const LAWNS = [
+@@ -107,7 +149,7 @@ export const HOUSES = {
+   stone: planPath([[484, 424], [600, 408], [612, 520], [500, 540]]),
+   west: planPath([[446, 632], [570, 620], [586, 710], [560, 760], [520, 750], [466, 736]]),
+   middle: planPath([[614, 600], [700, 576], [782, 600], [796, 704], [640, 712]]),
+-  round: planPath([[880, 606], [980, 610], [1022, 632], [1030, 668], [1010, 740], [880, 704]]),
++  round: planPath([[880, 606], [960, 607], [990, 614], [1012, 629], [1026, 648], [1031, 668], [1010, 740], [880, 704]]),
+   corner: planPath([[1086, 656], [1180, 626], [1256, 642], [1236, 740], [1164, 778], [1060, 756]]),
+   green: planPath([[1454, 386], [1576, 378], [1582, 500], [1546, 590], [1470, 570]]),
+   plaza: planPath([[1660, 374], [1808, 406], [1786, 538], [1632, 500]]),
+@@ -115,7 +157,12 @@ export const HOUSES = {
+   shop: planPath([[1200, 830], [1276, 786], [1310, 832], [1336, 814], [1358, 840], [1334, 896], [1290, 916], [1210, 884]]),
+   gate: planPath([[1506, 850], [1560, 790], [1668, 816], [1654, 860], [1550, 894]]),
+   kiosk: planPath([[1658, 628], [1728, 642], [1728, 684], [1700, 730], [1654, 700]]),
+-  rugs: planPath([[1000, 868], [1086, 882], [1080, 966], [1010, 950]]),
++  rugs: planPath([[914, 842], [1086, 882], [1064, 940], [1040, 1008], [850, 960], [864, 924], [898, 918], [904, 874]]),
++  lounge: planPath([[700, 782], [722, 750], [856, 750], [856, 860], [904, 874], [898, 918], [864, 924], [850, 960], [786, 936], [780, 870], [738, 846]]),
++  greenWall: planPath([[142, 598], [139, 575], [240, 534], [246, 504], [284, 489], [302, 499], [402, 455], [433, 520], [400, 548], [300, 600]]),
++  garage: planPath([[433, 520], [466, 590], [440, 604], [330, 640], [300, 600], [400, 548]]),
++  arcade: planPath([[128, 404], [262, 347], [308, 322], [352, 304], [386, 332], [300, 372], [168, 432], [146, 448]]),
++  workshop: planPath([[262, 347], [218, 288], [292, 254], [280, 228], [312, 214], [350, 304], [308, 322]]),
+ };
+ // The big house by the garden, step by step: the low wing along the canal, the high
+ // middle, the top room.
+@@ -123,8 +170,10 @@ export const BIG_HOUSE = planPath([[796, 292], [802, 226], [826, 204], [924, 170
+ 
+ // The thick walls that close the map on the city's side.
+ export const BOUNDS = [
+-  { path: planPath([[345, 306], [312, 214], [222, 288], [262, 346], [128, 404], [88, 470], [16, 528], [46, 606], [128, 566], [142, 598], [268, 546], [288, 512], [400, 464], [430, 520], [464, 590], [420, 620], [448, 660]]), height: 9 },
+-  { path: planPath([[520, 752], [492, 838], [652, 880], [686, 818], [780, 870], [786, 936], [850, 960], [1040, 1008], [1026, 1082], [1150, 1118], [1192, 928], [1230, 934], [1246, 998], [1298, 1022], [1336, 960], [1408, 1022], [1450, 940], [1540, 1012], [1622, 898], [1802, 1058]]), height: 10 },
++  { path: planPath([[520, 752], [492, 838], [652, 880], [686, 818]]), height: 9.5, base: COURT, kind: "court" },
++  { path: planPath([[1040, 1008], [1026, 1082]]), height: 12, base: 5.6, kind: "street" },
++  { path: planPath([[1150, 1118], [1192, 928], [1230, 934], [1246, 998], [1298, 1022], [1336, 960], [1408, 1022], [1450, 940], [1540, 1012], [1622, 898]]), height: 10, base: YARD, kind: "yard" },
++  { path: planPath([[1622, 898], [1654, 944], [1802, 1058]]), height: 11, base: CAFE, kind: "cafe" },
+ ];
+ 
+ // Whether a place is inside an outline of [x, z] corners.
+@@ -158,19 +207,65 @@ export function isCanal(pointX, pointZ) {
+   return !isInside(WEST_LAND, pointX, pointZ) && !isInside(EAST_LAND, pointX, pointZ) && !isInside(SOUTH_LAND, pointX, pointZ);
+ }
+ 
+-// The height of the ground at a place, or null over the water.
++// The height of a street that climbs, given as places with heights and the reach to both
++// sides, or null beside it.
++function slopeAt(path, pointX, pointZ) {
++  let found = null;
++  for (let index = 0; index < path.length - 1; index += 1) {
++    const from = path[index];
++    const to = path[index + 1];
++    const way = [to.at[0] - from.at[0], to.at[1] - from.at[1]];
++    const share = ((pointX - from.at[0]) * way[0] + (pointZ - from.at[1]) * way[1]) / (way[0] * way[0] + way[1] * way[1]);
++    if (share < 0 || share > 1) {
++      continue;
++    }
++    const away = Math.hypot(pointX - from.at[0] - way[0] * share, pointZ - from.at[1] - way[1] * share);
++    if (away < 4 && (found === null || away < found.away)) {
++      found = { away, height: from.height + (to.height - from.height) * share };
++    }
++  }
++  if (found === null) {
++    return null;
++  }
++  return found.height;
++}
++
++// The height of the high street's middle beside a place.
++export function highStreetAt(pointX, pointZ) {
++  let nearest = Infinity;
++  let height = STREET;
++  for (let index = 0; index < HIGH_STREET.length - 1; index += 1) {
++    const from = HIGH_STREET[index];
++    const to = HIGH_STREET[index + 1];
++    const way = [to.at[0] - from.at[0], to.at[1] - from.at[1]];
++    const share = Math.min(1, Math.max(0, ((pointX - from.at[0]) * way[0] + (pointZ - from.at[1]) * way[1]) / (way[0] * way[0] + way[1] * way[1])));
++    const away = Math.hypot(pointX - from.at[0] - way[0] * share, pointZ - from.at[1] - way[1] * share);
++    if (away < nearest) {
++      nearest = away;
++      height = from.height + (to.height - from.height) * share;
++    }
++  }
++  return height;
++}
++
++// The height of the ground at a place, or null over the water. Stairs, the plaza's lawn
++// and all that is built are found by the grid of tops (midtown-around.js).
+ export function groundHeight(pointX, pointZ) {
+   if (isInside(WEST_LAND, pointX, pointZ)) {
+-    if (isInside(COURTS, pointX, pointZ)) {
+-      return COURT;
++    if (isInside(DOCK_QUAY, pointX, pointZ)) {
++      return QUAY;
+     }
+-    if (isInside(MARKET_COURT, pointX, pointZ)) {
+-      return MARKET;
++    let highest = STREET;
++    for (const floor of Object.values(FLOORS)) {
++      if (floor.height > highest && isInside(floor.outline, pointX, pointZ)) {
++        highest = floor.height;
++      }
+     }
+-    if (isInside(DOCK_QUAY, pointX, pointZ) || isInside(MARINA_QUAY, pointX, pointZ)) {
+-      return QUAY;
++    const slope = slopeAt(HIGH_STREET, pointX, pointZ);
++    if (slope !== null) {
++      highest = Math.max(highest, slope);
+     }
+-    return STREET;
++    return highest;
+   }
+   if (isCanal(pointX, pointZ)) {
+     return null;
+diff --git a/main-site/js/explore/ponds/midtown-around.js b/main-site/js/explore/ponds/midtown-around.js
+index f787a37..f2bc0b9 100644
+--- a/main-site/js/explore/ponds/midtown-around.js
++++ b/main-site/js/explore/ponds/midtown-around.js
+@@ -28,6 +28,7 @@ import { buildCity } from "./midtown-around-city.js";
+ import { buildHouses } from "./midtown-around-houses.js";
+ import { MIRROR_LAYER, SUN_BOX, airCode, makeCanal, makeLeafMaterial, makeSkyBall, makeSolidMaterial } from "./midtown-around-look.js";
+ import { paintLeaves, paintNoise, paintSheets } from "./midtown-around-paint.js";
++import { MORE_PAINTERS } from "./midtown-around-paint-more.js";
+ import { STREET, SUN_WAY, WATER, groundHeight, isCanal } from "./midtown-around-plan.js";
+ import { growAll, makeCards } from "./midtown-around-plants.js";
+ import { makeYard } from "./midtown-around-shapes.js";
+@@ -371,7 +372,7 @@ export async function buildAround(THREE, options) {
+   const putSunBack = turnSun(pond);
+ 
+   const tile = makeNoiseTile(seededRandom(SEED + 1));
+-  const sheets = await paintSheets(THREE, { quality, tile, random, breathe });
++  const sheets = await paintSheets(THREE, { quality, tile, random, breathe, morePainters: MORE_PAINTERS });
+   onProgress(0.3);
+   const noise = paintNoise(THREE, tile);
+   const day = makeDay(THREE, RAIN_HAZE);

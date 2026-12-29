@@ -3348,6 +3348,21 @@ index 0000000..e5ca458
 +    }
 +  }
 +}
+diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-shade.js b/main-site/js/explore/ponds/gardens-of-esila-around-shade.js
+index 1a28b28..09ee2b0 100644
+--- a/main-site/js/explore/ponds/gardens-of-esila-around-shade.js
++++ b/main-site/js/explore/ponds/gardens-of-esila-around-shade.js
+@@ -11,9 +11,9 @@ const DEEP = FIELD.near - FIELD.far;
+ // What a place without anything counts as.
+ export const NOTHING = -60;
+ 
+-// A number as the 16 bits a graphics chip calls a half float.
+ const floatCell = new Float32Array(1);
+ const wordCell = new Uint32Array(floatCell.buffer);
++// A number as the 16 bits a graphics chip calls a half float.
+ function toHalf(value) {
+   floatCell[0] = value;
+   const word = wordCell[0];
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-shapes.js b/main-site/js/explore/ponds/gardens-of-esila-around-shapes.js
 index a534603..2b6c052 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around-shapes.js
@@ -4490,7 +4505,7 @@ index 027105a..6b3a35f 100644
      dropMirror() {
        state.hasMirror = false;
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around.js b/main-site/js/explore/ponds/gardens-of-esila-around.js
-index abf9319..0dbe9b1 100644
+index abf9319..a3ba76c 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around.js
 @@ -1,9 +1,10 @@
@@ -4551,7 +4566,7 @@ index abf9319..0dbe9b1 100644
 +// is not drawn: rows of [part, x, z, metres]. A part with two rows is drawn near
 +// either place: from the pool of star glass and the path above it one looks up at
 +// the harps, the bridge and the garden behind them.
-+const FAR_PARTS = [["dome", DOME.x, DOME.z, 78], ["lookout", 24, 82, 112], ["gate", -46, -106, 82], ["second", -4, -114, 84], ["second", -72, -70, 34], ["creek", -56, -42, 130], ["terrace", 0, 20, 116]];
++const FAR_PARTS = [["dome", DOME.x, DOME.z, 74], ["lookout", 24, 82, 112], ["gate", -46, -106, 82], ["second", -4, -114, 84], ["second", -72, -70, 24], ["creek", -56, -42, 130], ["terrace", 0, 20, 116]];
  
  // Puts away what the pond painted for one point of view.
  function clearPond(pond) {

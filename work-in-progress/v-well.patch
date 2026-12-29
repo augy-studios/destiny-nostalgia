@@ -201,7 +201,7 @@ index 84ad963..56dbf55 100644
      moveOrbs,
      animate,
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
-index 4dbdb3f..3577bc0 100644
+index 4dbdb3f..3b293fd 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
 @@ -1,11 +1,12 @@
@@ -289,7 +289,14 @@ index 4dbdb3f..3577bc0 100644
        const fold = smooth(0.0, 0.5, creased(place[0] * 0.085 + 5, place[1] * 0.03, place[2] * 0.085));
        return like(ROCK, { b: icy, ao: (0.5 + 0.5 * (1 - fold * 0.6)) * (0.8 + 0.2 * Math.max(0, normal[1])) });
      }, {
-@@ -102,14 +121,16 @@ export function buildCavern(works) {
+@@ -96,20 +115,22 @@ export function buildCavern(works) {
+         return [0, 0];
+       },
+       skips: (column, row) => {
+-        if (row < 1 || row > wallRows) {
++        if (row < 1 || row >= wallRows) {
+           return false;
+         }
          const one = placeAt(start + column, row);
          const two = placeAt(start + column + 1, row + 1);
          const middle = [(one[0] + two[0]) / 2, (one[1] + two[1]) / 2, (one[2] + two[2]) / 2];
@@ -1549,14 +1556,14 @@ index ec81e4d..2898231 100644
        }
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-hall.js b/main-site/js/explore/ponds/well-of-infinitude-around-hall.js
 new file mode 100644
-index 0000000..92b10bc
+index 0000000..7e9252b
 --- /dev/null
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-hall.js
 @@ -0,0 +1,385 @@
 +// Explore: the hall behind the tall wall of the Well of Infinitude (see
 +// well-of-infinitude-around.js): a wide floor of Vex plates between the milk in the
 +// west and the rock in the east, with a few single things standing on it, and the
-+// causeway that leads on to the cleft in the south.
++// causeway that leads on to the path between the walls of ice in the south.
 +
 +import { seededRandom } from "../../fishing/fish-models.js";
 +import { KIND } from "./well-of-infinitude-around-look.js";
@@ -2111,7 +2118,7 @@ index 0000000..3621858
 +  });
 +}
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-look.js b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
-index dcdeb2c..ada4569 100644
+index dcdeb2c..aed7e58 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-look.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
 @@ -8,12 +8,13 @@
@@ -2140,7 +2147,7 @@ index dcdeb2c..ada4569 100644
  
  /* ------------------------------------------------------------------ */
  /* Pictures                                                             */
-@@ -344,16 +346,87 @@ export async function makeSurfaces(THREE, quality, breathe) {
+@@ -344,16 +346,89 @@ export async function makeSurfaces(THREE, quality, breathe) {
  /* ------------------------------------------------------------------ */
  
  // What everything here is seen through: a pale green haze over the milk that turns
@@ -2190,10 +2197,10 @@ index dcdeb2c..ada4569 100644
 +  lit *= 1.0 - 0.72 * smoothstep(24.0, 62.0, abs(world.x + 4.0)) - 0.25 * smoothstep(40.0, 80.0, up);
 +  return mix(dark, lit, north);
 +}
-+// The chasm's: green and bright low over the milk, warm by the cleft, blue above. From
-+// the tunnel its rocks stand clear and dark, before the bright mist in the cleft.
-+// What lies in the cleft or beyond it.
++// What lies beyond the path between the walls of ice, for whoever looks north.
 +float throughCleft(vec3 world) { return 1.0 - smoothstep(93.0, 99.5, world.z); }
++// The chasm's: green and bright low over the milk, warm by the path, blue above. From
++// the tunnel its walls stand clear and dark before the bright mist.
 +vec3 chasmHaze(vec3 world) {
 +  vec3 haze = mix(vec3(0.26, 0.40, 0.33), vec3(0.030, 0.044, 0.080), smoothstep(-1.0, 13.0, world.y));
 +  haze += vec3(0.16, 0.115, 0.055) * smoothstep(122.0, 107.0, world.z) * smoothstep(20.0, 4.0, world.y);
@@ -2217,6 +2224,8 @@ index dcdeb2c..ada4569 100644
 +vec3 mistColour(vec3 way) {
 +  vec3 pale = mix(vec3(0.34, 0.39, 0.33), vec3(0.50, 0.64, 0.54), smoothstep(0.55, -0.75, way.z));
 +  float cloud = sin(way.x * 5.1 + way.y * 3.3 + uMistTime) + sin(way.z * 6.7 - way.x * 3.1 - uMistTime * 0.7) + sin(way.y * 8.3 + way.z * 4.1);
++  // Between the walls it takes on the gold and the green of the hall.
++  pale = mix(pale, vec3(0.60, 0.65, 0.35), 0.8 * smoothstep(0.1, -0.7, way.z) * (1.0 - smoothstep(106.0, 124.0, cameraPosition.z)));
 +  // From the hall it is a dim glow behind the walls.
 +  return pale * (1.0 + 0.07 * cloud) * mix(0.42, 1.0, smoothstep(72.0, 104.0, cameraPosition.z));
 +}
@@ -2224,15 +2233,15 @@ index dcdeb2c..ada4569 100644
 +// and green low over the floor, pale higher up.
 +vec3 pathGlow(vec3 world) {
 +  float close = 1.0 - smoothstep(104.0, 126.0, cameraPosition.z);
-+  vec3 low = mix(vec3(0.52, 0.47, 0.29), vec3(0.66, 0.60, 0.30), close);
-+  vec3 high = mix(vec3(0.46, 0.60, 0.50), vec3(0.50, 0.57, 0.35), close);
++  vec3 low = mix(vec3(0.52, 0.47, 0.29), vec3(0.80, 0.66, 0.27), close);
++  vec3 high = mix(vec3(0.46, 0.60, 0.50), vec3(0.66, 0.70, 0.36), close);
 +  return mix(low, high, smoothstep(2.0, 22.0, world.y));
 +}
 +float fromPath(vec3 world) { return smoothstep(94.0, 103.0, cameraPosition.z) * throughCleft(world); }
  vec3 hazeAt(vec3 world) {
    float up = world.y;
    vec3 low = mix(vec3(0.50, 0.60, 0.39), vec3(0.36, 0.345, 0.19), smoothstep(-1.0, 13.0, up));
-@@ -363,20 +436,24 @@ vec3 hazeAt(vec3 world) {
+@@ -363,20 +438,24 @@ vec3 hazeAt(vec3 world) {
    haze *= mix(vec3(1.02, 1.06, 1.08), vec3(0.76, 0.66, 0.56), smoothstep(-24.0, 50.0, world.x));
    haze *= 1.0 - 0.60 * smoothstep(34.0, 88.0, length(vec2(world.x, max(0.0, world.z + 40.0) * 1.1)));
    haze = mix(haze, vec3(dot(haze, vec3(0.34))) * vec3(0.92, 1.0, 0.80), 0.45 * uCloudy);
@@ -2267,7 +2276,7 @@ index dcdeb2c..ada4569 100644
  }
  vec3 throughAir(vec3 colour, vec3 world) {
    vec3 way = world - cameraPosition;
-@@ -384,13 +461,32 @@ vec3 throughAir(vec3 colour, vec3 world) {
+@@ -384,13 +463,37 @@ vec3 throughAir(vec3 colour, vec3 world) {
    vec3 middle = cameraPosition + way * 0.6;
    float thick = 0.5 * (thickAt(world) + thickAt(cameraPosition)) * uAir;
    // The milk's own breath lies thick just over it.
@@ -2276,7 +2285,7 @@ index dcdeb2c..ada4569 100644
 +  float back = max(max(hallAt(world), isOut), max(chasmAt(world), iceAt(world)));
 +  // Thicker for whoever looks north in the hall, and out of the tunnel's mouth.
 +  thick *= 1.0 + 0.8 * smoothstep(0.3, 0.95, -way.z / max(away, 0.01)) * smoothstep(38.0, 52.0, cameraPosition.z) * (1.0 - smoothstep(110.0, 120.0, cameraPosition.z));
-+  thick *= 1.0 + 2.6 * isOut * throughCleft(world) + 0.9 * (1.0 - isOut) * fromPath(world);
++  thick *= 1.0 + 2.6 * isOut * throughCleft(world) + 0.35 * (1.0 - isOut) * fromPath(world);
 +  float nearMilk = exp(-max(0.0, world.y + 0.2) * 0.28) * (1.0 - back) * (1.0 - smoothstep(34.0, 44.0, cameraPosition.z));
    float deep = away * thick + nearMilk * 0.42 * smoothstep(30.0, 90.0, away);
    // Over the lake the air is clear for a good way and then closes quickly.
@@ -2288,11 +2297,16 @@ index dcdeb2c..ada4569 100644
 +  // The prow and its arms stay to be seen over the wall and through the gateway.
 +  share *= mix(1.0, 0.60, smoothstep(34.0, 44.0, cameraPosition.z) * (1.0 - back));
 +  vec3 inside = mix(colour, mix(hazeAt(world), hazeAt(middle), 0.45 * (1.0 - fromPath(world))), share);
++  // A warm light stands low in the mist, on the right of the path.
++  vec3 toGlow = vec3(8.5, 5.0, 113.0) - cameraPosition;
++  vec3 ahead = way / max(away, 0.01);
++  float glowBy = length(toGlow - ahead * clamp(dot(toGlow, ahead), 0.0, away));
++  inside += vec3(0.50, 0.33, 0.13) * exp(-glowBy * 0.30) * smoothstep(107.0, 116.0, cameraPosition.z) * (1.0 - smoothstep(150.0, 170.0, cameraPosition.z));
 +  // The mist over the chasm hides whatever lies in it, also from whoever is up there,
 +  // and high up through the path nothing else is seen.
 +  float mist = max(mistAt(world), mistAt(cameraPosition) * (1.0 - exp(-away * 0.09)));
 +  mist = max(mist, fromPath(world) * smoothstep(16.0, 40.0, world.y) * smoothstep(8.0, 40.0, away));
-+  inside = mix(inside, mistColour(way / max(away, 0.01)), mist * (1.0 - iceAt(world) * 0.6));
++  inside = mix(inside, mistColour(ahead), mist * (1.0 - iceAt(world) * 0.6));
 +  // Outside the air is thin, and as cold as the sky, until it snows: then it is white,
 +  // with thicker and thinner curtains of snow that the wind carries past. From within
 +  // the ice it is seen beyond the opening.
@@ -2305,7 +2319,7 @@ index dcdeb2c..ada4569 100644
    return mix(inside, mix(colour, uOutsideAir, thin), uCameraOut);
  }
  `;
-@@ -445,6 +541,36 @@ float readSides(vec3 point, vec3 facing, float size, float strength, inout vec3
+@@ -445,6 +548,36 @@ float readSides(vec3 point, vec3 facing, float size, float strength, inout vec3
    return side.b * share.x + top.b * share.y + front.b * share.z;
  }
  
@@ -2342,7 +2356,7 @@ index dcdeb2c..ada4569 100644
  // Bends "way" by a relief that lies along the picture's own two ways on the face.
  void bendBy(vec2 lean, vec2 spot, float strength, inout vec3 way) {
    vec3 worldX = dFdx(vWorld);
-@@ -469,12 +595,12 @@ float pulse(float number, float along) {
+@@ -469,12 +602,12 @@ float pulse(float number, float along) {
  
  // Whether something of the Vex stands out in the canyon.
  float outsideOf(vec3 world) {
@@ -2357,7 +2371,7 @@ index dcdeb2c..ada4569 100644
  const vec3 SHAFT_WAY = vec3(0.675, -0.600, -0.429);
  float shaftAt(vec3 world) {
    vec3 from = world - SHAFT_FROM;
-@@ -485,7 +611,7 @@ float shaftAt(vec3 world) {
+@@ -485,7 +618,7 @@ float shaftAt(vec3 world) {
  
  // The wet way through the cave: how far a place is from its middle.
  float pathBy(vec3 world) {
@@ -2366,7 +2380,7 @@ index dcdeb2c..ada4569 100644
    float middle = mix(3.0, 0.6, smoothstep(88.0, 104.0, z));
    middle = mix(middle, -5.4, smoothstep(102.0, 118.0, z));
    middle = mix(middle, 2.0, smoothstep(120.0, 140.0, z));
-@@ -497,7 +623,7 @@ float pathBy(vec3 world) {
+@@ -497,7 +630,7 @@ float pathBy(vec3 world) {
  vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
    float hall = hallAt(vWorld);
    float ice = iceAt(vWorld);
@@ -2375,7 +2389,7 @@ index dcdeb2c..ada4569 100644
    float height = max(0.0, vWorld.y + 0.2);
    // Over the milk, and so much the less further onto the floor.
    float overMilk = mix(1.0, 0.30, smoothstep(-13.0, 18.0, vWorld.z) * (1.0 - smoothstep(24.0, 42.0, abs(vWorld.x + 6.0))));
-@@ -522,16 +648,51 @@ vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
+@@ -522,19 +655,54 @@ vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
    vec3 toWarm = vec3(-4.0, 15.0, 13.0) - vWorld;
    float warmAway = length(toWarm);
    float patchy = 0.45 + 0.55 * smoothstep(0.30, 0.72, noise(vWorld.xz * 0.055 + 7.0));
@@ -2402,26 +2416,26 @@ index dcdeb2c..ada4569 100644
 +  light += hall * vec3(0.20, 0.16, 0.085) * max(0.0, dot(way, vec3(0.0, 0.35, -0.93))) * open;
 +  // Its milk lights all that stands in it or beside it from below.
 +  light += hall * vec3(0.92, 1.24, 0.92) * hallMilk(vWorld) * exp(-height / 4.2) * (0.25 + 0.75 * smoothstep(0.75, -0.35, way.y)) * (0.4 + 0.6 * open);
-+  // The chasm: milk below, a warm glow from the cleft, blue from the ice above.
++  // The chasm: milk below, a warm glow from the path, blue from the ice above.
 +  float chasm = chasmAt(vWorld);
 +  float isCliff = step(11.5, vMark.x);
 +  float isStone = max(1.0 - step(1.5, vMark.x), isCliff);
 +  light += chasm * vec3(0.80, 1.24, 1.00) * exp(-height / 5.6) * (0.22 + 0.78 * smoothstep(0.8, -0.3, way.y)) * (0.4 + 0.6 * open);
 +  light += chasm * mix(vec3(0.105, 0.110, 0.130), vec3(0.170, 0.190, 0.250), up) * open;
-+  light += chasm * vec3(0.30, 0.44, 0.78) * max(0.0, dot(way, vec3(0.0, 0.35, 0.93))) * smoothstep(2.0, 18.0, vWorld.y) * open;
++  light += chasm * mix(vec3(0.30, 0.44, 0.78), vec3(0.24, 0.29, 0.40), isCliff) * max(0.0, dot(way, vec3(0.0, 0.35, 0.93))) * smoothstep(2.0, 18.0, vWorld.y) * open;
 +  float byIce = smoothstep(116.0, 128.0, vWorld.z);
 +  light += chasm * vec3(1.25, 0.86, 0.44) * (1.0 - 0.80 * byIce * isStone) * max(0.0, dot(way, normalize(vec3(0.45, 0.35, -0.80)))) * smoothstep(4.0, 12.0, vWorld.y) * open;
 +  // The rock on the tunnel's side lies in the blue that falls out of its mouth.
 +  light += chasm * byIce * vec3(0.42, 0.62, 0.94) * (1.0 - 0.5 * step(0.5, vMark.x)) * (0.25 + 0.75 * max(0.0, dot(way, normalize(vec3(-0.30, 0.62, -0.72))))) * open * isStone;
 +  // The milk at their feet is blinding.
-+  light += chasm * isCliff * vec3(1.15, 1.75, 1.50) * exp(-height / 3.0) * (0.35 + 0.65 * open);
++  light += chasm * isCliff * vec3(1.15, 1.75, 1.50) * smoothstep(106.0, 110.0, vWorld.z) * exp(-height / 3.0) * (0.35 + 0.65 * open);
 +  // The tops of the walls catch the pale mist, and a dusky rose lies on the east side.
 +  light += (chasm + hall) * isCliff * vec3(0.52, 0.66, 0.66) * smoothstep(10.0, 34.0, vWorld.y) * (0.25 + 0.75 * smoothstep(-0.4, 0.8, way.y)) * open;
-+  light += (chasm + hall) * isCliff * vec3(0.66, 0.31, 0.27) * smoothstep(3.0, 15.0, vWorld.x + 0.25 * vWorld.y) * smoothstep(3.0, 14.0, vWorld.y) * (0.4 + 0.6 * max(0.0, dot(way, normalize(vec3(-0.75, 0.2, 0.6))))) * open;
++  light += (chasm + hall) * isCliff * vec3(1.10, 0.50, 0.42) * smoothstep(4.0, 15.0, vWorld.x + 0.25 * vWorld.y) * smoothstep(3.0, 14.0, vWorld.y) * (0.4 + 0.6 * max(0.0, dot(way, normalize(vec3(-0.75, 0.2, 0.6))))) * open;
 +  // Between the walls the glow of the hall falls in from the north.
-+  light += isCliff * vec3(0.78, 0.70, 0.40) * smoothstep(110.0, 98.0, vWorld.z) * max(0.0, dot(way, vec3(0.0, 0.25, -0.97))) * open;
++  light += isCliff * vec3(1.05, 0.90, 0.44) * smoothstep(110.0, 98.0, vWorld.z) * smoothstep(92.0, 100.0, cameraPosition.z) * pow(max(0.0, dot(way, vec3(0.0, 0.25, -0.97))), 1.6) * open;
 +  // Low on the right of the path a warm light stands on the ice.
-+  light += chasm * vec3(3.4, 2.15, 0.92) * exp(-length((vWorld - vec3(8.0, 6.0, 111.0)) * vec3(0.20, 0.17, 0.14))) * (0.3 + 0.7 * open);
++  light += chasm * (1.0 + 2.2 * isCliff) * vec3(3.4, 2.15, 0.92) * exp(-length((vWorld - vec3(8.0, 6.0, 111.0)) * vec3(0.20, 0.17, 0.14))) * (0.3 + 0.7 * open);
 +  light += chasm * vec3(1.0, 0.70, 0.36) * exp(-length((vWorld - vec3(2.5, 1.0, 111.0)) * vec3(0.24, 0.3, 0.13))) * (0.3 + 0.7 * open);
 +  // Blue daylight through the ice, and a violet shimmer higher up.
 +  light += ice * (mix(vec3(0.034, 0.062, 0.135), vec3(0.085, 0.150, 0.290), up) * open + vec3(0.36, 0.49, 0.68) * max(0.0, dot(way, normalize(vec3(0.25, 0.75, 0.6)))) * smoothstep(0.40, 0.70, noise(vWorld.xz * 0.075 + 2.0)) * (0.3 + 0.7 * open));
@@ -2434,8 +2448,12 @@ index dcdeb2c..ada4569 100644
 +  day = mix(day, vec3(0.21, 0.23, 0.30) * (0.55 + 0.45 * up) * open, 0.75 * smoothstep(0.15, 0.9, uSnowfall));
    light = mix(light, day, outside);
    // Whoever floats close to something lights it a little, so that no side is black.
-   light += vec3(0.27, 0.26, 0.22) * exp(-length(cameraPosition - vWorld) * 0.2) * (0.5 + 0.5 * open);
-@@ -555,7 +716,7 @@ void main() {
+-  light += vec3(0.27, 0.26, 0.22) * exp(-length(cameraPosition - vWorld) * 0.2) * (0.5 + 0.5 * open);
++  light += vec3(0.27, 0.26, 0.22) * (1.0 - 0.5 * step(11.5, vMark.x)) * exp(-length(cameraPosition - vWorld) * 0.2) * (0.5 + 0.5 * open);
+   return light * (1.0 + 1.3 * uFlash);
+ }
+ 
+@@ -555,7 +723,7 @@ void main() {
    vec3 toEye = (cameraPosition - vWorld) / max(away, 0.001);
    float broad = noise(vWorld.xz * 0.11 + vWorld.y * 0.07) * 0.6 + noise(vWorld.xy * 0.23 + vWorld.z * 0.13) * 0.4;
  
@@ -2444,7 +2462,7 @@ index dcdeb2c..ada4569 100644
    if (isFrozen > 0.5) { kind = 2.0; }
    if (isBack > 0.5 && kind != 5.0 && kind != 8.0 && kind != 10.0) {
      // From within: close stone or dark metal, and nothing further off.
-@@ -570,13 +731,53 @@ void main() {
+@@ -570,13 +738,54 @@ void main() {
      vec3 inner = own * (0.35 + light) * (0.72 + 0.3 * dot(normalize(bent), vec3(0.3, 0.8, 0.2)));
      inner = mix(inner, deepIn, 1.0 - exp(-away * 0.07));
      // Further off it is only the hidden side of an edge, and in the haze like the rest.
@@ -2468,29 +2486,30 @@ index dcdeb2c..ada4569 100644
 +      sides = normalize(mix(facing, plain, 0.45));
 +    }
 +    way = sides;
-+    float light = readSides(vWorld, sides, 11.0, 0.30, way);
++    float light = readSides(vWorld, sides, 5.2, 0.34, way);
 +    // It broke along great flat planes: each leans its own way and is a little lighter
 +    // or darker than the next, and white cracks run along some of their edges.
 +    vec3 folded = vWorld + 1.6 * vec3(noise(vWorld.yz * 0.23) - 0.5, noise(vWorld.zx * 0.23 + 4.0) - 0.5, noise(vWorld.xy * 0.23 + 8.0) - 0.5);
 +    vec4 plane = slabAt(folded * 0.55, facing);
 +    way = normalize(way + (plane.yzw - 0.5) * vec3(0.95, 0.80, 0.95));
-+    float line = 0.010 + 1.3 * fwidth(plane.x);
-+    float crack = smoothstep(line, 0.0, plane.x + (light - 0.5) * 0.02) * smoothstep(0.50, 0.60, noise(vWorld.xy * 0.15 + vWorld.z * 0.13));
-+    float bloom = smoothstep(0.22, 0.0, plane.x) * smoothstep(0.42, 0.66, noise(vWorld.xy * 0.15 + vWorld.z * 0.13));
++    float line = 0.004 + 1.1 * fwidth(plane.x);
++    float isOpen = smoothstep(0.52, 0.66, noise(vWorld.xy * 0.19 + vWorld.z * 0.17) * 0.75 + light * 0.25);
++    float crack = smoothstep(line, 0.0, plane.x) * isOpen * (0.35 + 0.65 * smoothstep(0.35, 0.65, light));
++    float bloom = smoothstep(0.20, 0.0, plane.x) * isOpen;
 +    #ifndef LOW
 +    vec4 splinter = slabAt(folded.yxz * vec3(1.15, 1.35, 1.15) + 17.0, facing);
 +    way = normalize(way + (splinter.yzw - 0.5) * vec3(0.30, 0.26, 0.30));
-+    float hair = 0.012 + 1.2 * fwidth(splinter.x);
++    float hair = 0.006 + 1.0 * fwidth(splinter.x);
 +    crack = max(crack, 0.7 * smoothstep(hair, 0.0, splinter.x) * smoothstep(0.54, 0.66, noise(vWorld.zy * 0.21 + vWorld.x * 0.12 + 11.0)));
 +    #endif
 +    // Scratches and dull streaks, aslant, keep the faces from looking like glass.
 +    float streak = noise(vec2((vWorld.x + vWorld.z) * 0.55 + vWorld.y * 0.30, vWorld.y * 0.10 + plane.w * 9.0));
 +    float worn = smoothstep(0.35, 0.80, streak * 0.55 + light * 0.45);
-+    vec3 clear = mix(ink(30.0, 38.0, 56.0), ink(72.0, 86.0, 112.0), worn) * (0.62 + 0.70 * plane.y);
++    vec3 clear = mix(ink(26.0, 32.0, 46.0), ink(66.0, 76.0, 96.0), worn) * (0.55 + 0.70 * plane.y) * (0.62 + 0.76 * light);
 +    clear = mix(clear, ink(112.0, 126.0, 142.0), 0.55 * smoothstep(0.62, 0.95, facing.y + (light - 0.5) * 0.8));
 +    // A soft pale bloom lies in the ice beside a crack.
-+    clear = mix(clear, ink(98.0, 118.0, 140.0), 0.34 * bloom);
-+    clear = mix(clear, ink(188.0, 206.0, 216.0), 0.85 * crack);
++    clear = mix(clear, ink(86.0, 102.0, 122.0), 0.26 * bloom);
++    clear = mix(clear, ink(168.0, 188.0, 200.0), 0.80 * crack);
 +    // Pale and green where the milk has worked on its foot.
 +    clear = mix(clear, ink(128.0, 156.0, 152.0) * (0.45 + 0.9 * light), clamp(vMark.z * 1.1 + (light - 0.5) * 0.5 * step(0.05, vMark.z), 0.0, 1.0));
 +    vec3 brown = mix(ink(46.0, 38.0, 32.0), ink(96.0, 80.0, 65.0), smoothstep(0.30, 0.72, broad)) * (0.40 + 1.15 * light);
@@ -2500,7 +2519,7 @@ index dcdeb2c..ada4569 100644
      outside = vMark.y;
      // The pictures are laid on from the sides the face itself has, or they would be
      // drawn out into streaks on undercut rock.
-@@ -588,20 +789,42 @@ void main() {
+@@ -588,20 +797,42 @@ void main() {
        sides = normalize(mix(facing, plain, 0.6));
      }
      // Ice breaks into smooth faces with clear edges; rock is rough all over.
@@ -2548,7 +2567,7 @@ index dcdeb2c..ada4569 100644
      // Ice: blue where it is clear, white where it is frosted, with dark dirt in it.
      float frost = smoothstep(0.34, 0.74, light + 0.35 * facing.y + (broad - 0.5) * 0.5);
      vec3 frozen = mix(ink(66.0, 96.0, 126.0), ink(158.0, 176.0, 192.0), frost);
-@@ -622,7 +845,7 @@ void main() {
+@@ -622,7 +853,7 @@ void main() {
      float band = noise(vec2(vWorld.y * 0.9 + broad * 4.0, dot(vWorld.xz, vec2(0.05, 0.07))));
      frozen *= mix(0.82 + 0.34 * band, 1.0, isSmooth);
      // Inside, the haze and the milk have made it pale and a little green.
@@ -2557,7 +2576,7 @@ index dcdeb2c..ada4569 100644
      frozen = mix(frozen, vec3(dot(frozen, vec3(0.33))) * vec3(1.02, 1.05, 0.92), 0.55 * within);
      frozen *= 1.0 - 0.58 * within;
      float cover = smoothstep(0.38 - 0.16 * within, 0.62 + 0.2 * within, icy * 1.1 - 0.06 + (noise(vWorld.xz * 0.33 + vWorld.y * 0.24) - 0.5) * 0.7 + (light - 0.5) * 0.5);
-@@ -633,12 +856,15 @@ void main() {
+@@ -633,12 +864,15 @@ void main() {
        float grit = noise(vWorld.xz * 3.1) * 0.5 + noise(vWorld.xz * 9.0) * 0.5;
        colour = mix(colour, ink(92.0, 82.0, 70.0) * (0.5 + grit), (1.0 - icy) * 0.6);
      }
@@ -2578,7 +2597,7 @@ index dcdeb2c..ada4569 100644
      colour = mix(colour, wetIce, bare * 0.95);
      // Water stands on it in small ripples that catch the light.
      vec3 rippled = normalize(vec3((noise(vWorld.xz * 8.3) - 0.5) + 0.7 * (noise(vWorld.xz * 2.1) - 0.5), 4.2, (noise(vWorld.zx * 9.1 + 5.0) - 0.5) + 0.7 * (noise(vWorld.zx * 2.3) - 0.5)));
-@@ -647,7 +873,7 @@ void main() {
+@@ -647,7 +881,7 @@ void main() {
      // Light goes a little way into it.
      glow = ink(96.0, 146.0, 200.0) * cover * vMark.z * step(0.5, kind) * step(kind, 1.5) * (0.05 + 0.25 * pow(max(1.0 - abs(dot(facing, toEye)), 0.0), 2.0)) * mix(0.35, 1.0, max(iceAt(vWorld) * (1.0 - 0.55 * outside), 0.4 * outside));
      glow *= 1.0 - 0.85 * bare;
@@ -2587,7 +2606,7 @@ index dcdeb2c..ada4569 100644
      shine = cover * mix(0.55, 0.16, within) + bare * 0.55;
      float wet = smoothstep(1.6, 0.0, vWorld.y + (light - 0.5) * 1.6) * (1.0 - outside) * (1.0 - iceAt(vWorld));
      colour = mix(colour, vec3(0.50, 0.54, 0.44), wet * 0.45);
-@@ -667,6 +893,13 @@ void main() {
+@@ -667,6 +901,13 @@ void main() {
      vec3 metal = mix(ink(100.0, 77.0, 62.0), ink(134.0, 107.0, 87.0), smoothstep(0.26, 0.76, stain));
      metal = mix(metal, ink(196.0, 166.0, 130.0), smoothstep(0.55, 0.92, skin.b) * (0.3 + 0.5 * vMark.z));
      metal = mix(metal, ink(172.0, 132.0, 88.0), 0.5 * vMark.z);
@@ -2601,7 +2620,7 @@ index dcdeb2c..ada4569 100644
      colour = metal * (0.40 + 0.86 * skin.b);
      // Streaks of dirt that have run down.
      float run = noise(vec2(vPlace.x * 1.3, vPlace.y * 0.33) + 13.0);
-@@ -674,7 +907,7 @@ void main() {
+@@ -674,7 +915,7 @@ void main() {
      // The milk leaves a pale crust on what stands in it.
      float crust = smoothstep(1.7, 0.1, vWorld.y + (noise(vPlace * vec2(1.5, 0.7) + 3.0) - 0.5) * 2.6 + (skin.b - 0.5)) * smoothstep(-7.0, -11.0, vWorld.z);
      colour = mix(colour, vec3(0.50, 0.56, 0.42) * (0.6 + 0.6 * skin.b), crust * 0.75);
@@ -2610,7 +2629,7 @@ index dcdeb2c..ada4569 100644
      vec3 lines = texture2D(circuitMap, vPlace / 6.0 + vTint.br * 5.0).rgb;
      float number = floor(vTint.g * 40.0) * 0.13;
      float lit = lines.r * step(1.0 - vMark.w, noise(vPlace * 0.42 + vTint.rg * 17.0) * 0.9 + 0.1) * step(0.02, vMark.w);
-@@ -709,6 +942,8 @@ void main() {
+@@ -709,6 +950,8 @@ void main() {
      float joint = smoothstep(0.492, 0.498, abs(fract(vPlace.x / 4.6 + 0.5) - 0.5));
      colour *= 1.0 - 0.7 * joint;
      way = normalize(way + 0.16 * vec3(noise(vWorld.xz * 2.3) - 0.5, 0.0, noise(vWorld.zx * 2.1 + 9.0) - 0.5));
@@ -2619,7 +2638,7 @@ index dcdeb2c..ada4569 100644
      shine = 0.95;
    } else if (kind < 5.5) {
      colour = vec3(0.0);
-@@ -754,7 +989,22 @@ void main() {
+@@ -754,7 +997,22 @@ void main() {
    colour *= vTint.rgb;
    way = normalize(way);
    float open = vTint.a;
@@ -2643,7 +2662,7 @@ index dcdeb2c..ada4569 100644
    vec3 light = lightAt(way, facing, open, outside);
    vec3 shown = colour * light + glow;
    if (shine > 0.0) {
-@@ -763,7 +1013,7 @@ void main() {
+@@ -763,7 +1021,7 @@ void main() {
      vec3 mirrored = mix(hazeAt(vWorld + bounced * 26.0), vec3(0.20, 0.27, 0.36), outside) * open;
      float grazing = 0.05 + 0.95 * pow(max(1.0 - max(0.0, dot(way, toEye)), 0.0), 4.0);
      shown += mirrored * grazing * shine * mix(vec3(1.0), colour * 5.0 + 0.25, 0.6);
@@ -2652,7 +2671,7 @@ index dcdeb2c..ada4569 100644
      float gleam = pow(max(0.0, dot(way, normalize(toEye + lampWay))), 24.0);
      shown += colour * gleam * shine * 1.9 * open * (1.0 - outside) * (1.0 - 0.7 * iceAt(vWorld));
    }
-@@ -780,6 +1030,7 @@ export function makeAir(THREE) {
+@@ -780,6 +1038,7 @@ export function makeAir(THREE) {
      uTime: { value: 0 },
      uCharge: { value: 0 },
      uFlash: { value: 0 },
@@ -3091,10 +3110,10 @@ index f06bf1c..ff16a51 100644
  }
  
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around.js b/main-site/js/explore/ponds/well-of-infinitude-around.js
-index 6c65430..1f9b78d 100644
+index 6c65430..1e03a19 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around.js
-@@ -3,9 +3,11 @@
+@@ -3,9 +3,14 @@
  // crown of blocky arms rising out of it.
  //
  // One stands on the edge of a floor of Vex plates, with curved bases and heaps of
@@ -3103,13 +3122,16 @@ index 6c65430..1f9b78d 100644
 -// canyon. From outside the place is a hill of ice and dark rock in a sea of mist.
 +// blocks on both sides. Behind it the milk runs in to a narrow gateway in a tall wall.
 +// That leads into a wide dark hall between milk and bare rock, with golden light by
-+// the gate. A cleft in the rock and a deep chasm follow, and high up in its far wall a
-+// tunnel through the ice that comes out in a blue canyon. From outside the place is a
-+// hill of ice and dark rock in a sea of mist.
++// the gate. A path between two huge walls of ice and a deep chasm follow, and high up
++// in its far wall a tunnel through the ice that comes out in a blue canyon. From outside
++// the place is a hill of ice and dark rock in a sea of mist.
++//
++// Milk drips only in the cavern with the lake and the hall. Out in the open it snows,
++// with a snowstorm whenever the cavern has a storm (../pond-snow.js).
  //
  // The pond (js/fishing/ponds/well-of-infinitude.js) paints most of that flat for one
  // who stands still. Here only its water, its sky and its light stay; everything else
-@@ -18,16 +20,20 @@ import { addSparks } from "../../fishing/scene-sparks.js";
+@@ -18,16 +23,22 @@ import { addSparks } from "../../fishing/scene-sparks.js";
  import { seededRandom } from "../../fishing/fish-models.js";
  import { contentQualityFor, disposeAround, makePacer } from "./around-kit.js";
  import { ROCK, buildBanks, buildCavern, buildFarHills, buildHill, buildIcicles, buildOutside, buildPassage, rockDepthAt } from "./well-of-infinitude-around-cavern.js";
@@ -3130,10 +3152,12 @@ index 6c65430..1f9b78d 100644
  // The hill stands in the mist, which lies this far below the lake.
 -export const MIST_SEA = { level: 38, halfWidth: 215, halfDepth: 235, middleZ: -10, white: "#8fa0b2", gap: "#5d7086", paintClouds };
 +export const MIST_SEA = { level: 38, halfWidth: 230, halfDepth: 300, middleZ: 20, white: "#8fa0b2", gap: "#5d7086", paintClouds };
++// From this z on nothing drips: the path between the walls of ice begins here.
++const DRY_FROM = 98;
  // How far there is anything to stand on.
  const LAND_REACH = 330;
  
-@@ -109,7 +115,7 @@ function makeLake(THREE, quality, air, milkMap) {
+@@ -109,7 +120,7 @@ function makeLake(THREE, quality, air, milkMap) {
    const cell = countFor(quality, 3, 4.2, 7);
    const [left, far] = [-96, -148];
    const across = Math.ceil(192 / cell);
@@ -3142,7 +3166,7 @@ index 6c65430..1f9b78d 100644
    const positions = [];
    const indices = [];
    for (let row = 0; row <= back; row += 1) {
-@@ -120,9 +126,12 @@ function makeLake(THREE, quality, air, milkMap) {
+@@ -120,9 +131,12 @@ function makeLake(THREE, quality, air, milkMap) {
    for (let row = 0; row < back; row += 1) {
      for (let column = 0; column < across; column += 1) {
        const [x, z] = [left + (column + 0.5) * cell, far + (row + 0.5) * cell];
@@ -3158,7 +3182,7 @@ index 6c65430..1f9b78d 100644
          continue;
        }
        const here = row * (across + 1) + column;
-@@ -145,8 +154,11 @@ function makeLake(THREE, quality, air, milkMap) {
+@@ -145,8 +159,11 @@ function makeLake(THREE, quality, air, milkMap) {
          .replace(/float waterShoreDistance\(vec2 point\) \{/, "float waterShoreDistance(vec2 point) {\n  return 40.0;")
          .replace(/float waterNearShore\(vec2 point\) \{/, "float waterNearShore(vec2 point) {\n  return 0.0;");
      };
@@ -3171,7 +3195,7 @@ index 6c65430..1f9b78d 100644
        .replace("vec3 mirroredSky(vec3 direction, vec3 origin) {", MIRRORED)
        .replace("float fogAmount =", MILK);
      mesh.material = new THREE.ShaderMaterial({ uniforms: Object.assign({}, material.uniforms, air, { milkMap: { value: milkMap } }), vertexShader: openWater(material.vertexShader), fragmentShader: fragment, defines: Object.assign({}, material.defines), side: THREE.DoubleSide });
-@@ -187,7 +199,10 @@ function makeLake(THREE, quality, air, milkMap) {
+@@ -187,7 +204,10 @@ function makeLake(THREE, quality, air, milkMap) {
  const LAMPS = [
    [-14.5, 18.5, -56.2, 4, 0.22, 0.56, 0.47], [-17, 12, -57, 19, 0.035, 0.10, 0.075], [-19, 6.5, -57.5, 17, 0.035, 0.09, 0.07], [-14.5, 18.5, -56.2, 1.0, 0.8, 1.6, 1.5],
    [-42.5, 27.9, -78, 1.9, 0.4, 0.9, 1.0], [-12.6, 44, -78, 1.9, 0.4, 0.9, 1.0], [6.4, 33.1, -72, 1.7, 0.4, 0.9, 1.0], [26.2, 33.8, -76, 1.9, 0.4, 0.9, 1.0], [34.1, 38, -76, 2, 0.4, 0.9, 1.0], [14.8, 23.2, -62, 1.9, 0.4, 0.9, 1.0], [34.4, 34.5, -76, 1.2, 0.4, 0.9, 1.0], [-27.1, 27.3, -74, 1.3, 0.4, 0.9, 1.0], [44.7, 54.8, -82, 1.4, 0.4, 0.9, 1.0],
@@ -3183,7 +3207,7 @@ index 6c65430..1f9b78d 100644
  ];
  
  const LAMP_VERTEX = `
-@@ -250,10 +265,10 @@ function makeLamps(THREE, air) {
+@@ -250,10 +270,10 @@ function makeLamps(THREE, air) {
  
  // Light that comes down through the dust: [from, to, how wide at both, colour]. The
  // first falls into the ice cave from its right (as SHAFT_FROM in -look.js has it),
@@ -3197,7 +3221,7 @@ index 6c65430..1f9b78d 100644
  ];
  
  const SHAFT_VERTEX = `
-@@ -339,13 +354,46 @@ function outsideAt(place) {
+@@ -339,13 +359,43 @@ function outsideAt(place) {
      return 0;
    }
    // The end of the passage is half in the open.
@@ -3232,9 +3256,6 @@ index 6c65430..1f9b78d 100644
 +// edge of the ice.
 +const SNOW_INDOORS = "spot.z < 208.5 && spot.z > 90.0 && abs(spot.x) < 24.0 && spot.y < 38.0";
 +
-+// From this z on nothing drips: the path between the walls of ice begins here.
-+const DRY_FROM = 98;
-+
 +// How dry a place is, 0 to 1: the milk drips from the roof of the big cavern with the
 +// lake and the hall only, so it is dry on the path to the chasm and all the way on
 +// through the ice, and outside.
@@ -3245,14 +3266,14 @@ index 6c65430..1f9b78d 100644
  // The stone close round someone who flies through the rock itself, so that there is
  // never a hollow shell to look into. The deeper one is, the closer it comes. It is
  // always drawn, tiny where it is not needed, and so it also tells where the eye is.
-@@ -369,6 +417,24 @@ function makeStoneAround(THREE, solid) {
+@@ -369,6 +419,24 @@ function makeStoneAround(THREE, solid) {
    return { mesh, eye };
  }
  
 +// The meshes that lie low by the lake, out of sight from the chasm.
 +const LOW_AT_LAKE = ["deck", "banks", "lake-things", "prow-back"];
 +
-+// What lies too far aside or too deep in the mist to be seen through the cleft from the
++// What lies too far aside or too deep in the mist to be seen past the walls of ice from the
 +// tunnel.
 +const LOST_FROM_TUNNEL = ["icicles", "hall-ice", "ribs", "lit-block", "gate-east", "threads", "arms", "prow", "hall-things"];
 +
@@ -3270,7 +3291,7 @@ index 6c65430..1f9b78d 100644
  // A number from the weather, or `other` where it says nothing.
  function numberOr(value, other) {
    if (Number.isFinite(value)) {
-@@ -390,9 +456,14 @@ export async function buildAround(THREE, options) {
+@@ -390,9 +458,14 @@ export async function buildAround(THREE, options) {
    const surfaces = await makeSurfaces(THREE, quality, breathe);
    onProgress(0.3);
    const air = makeAir(THREE);
@@ -3286,7 +3307,7 @@ index 6c65430..1f9b78d 100644
    for (let index = 0; index < steps.length; index += 1) {
      steps[index](works);
      await breathe();
-@@ -430,6 +501,8 @@ export async function buildAround(THREE, options) {
+@@ -430,6 +503,8 @@ export async function buildAround(THREE, options) {
    const sky = pond.sky.uniforms;
    const cavernAir = new THREE.Color("#8f8c66");
    const outsideAir = air.uOutsideAir.value;
@@ -3295,7 +3316,7 @@ index 6c65430..1f9b78d 100644
    const nightTop = new THREE.Color("#454668");
    const nightLow = new THREE.Color("#bdb2cc");
    const nightCloud = new THREE.Color("#a79fbe");
-@@ -440,8 +513,9 @@ export async function buildAround(THREE, options) {
+@@ -440,8 +515,9 @@ export async function buildAround(THREE, options) {
      sheets: [],
      groundAt,
      groundReach: LAND_REACH,
@@ -3307,7 +3328,7 @@ index 6c65430..1f9b78d 100644
      // Moves the milk and the lights, lets a storm charge them, and changes the air
      // between the cavern and the open ice.
      update(seconds, weather) {
-@@ -450,6 +524,8 @@ export async function buildAround(THREE, options) {
+@@ -450,6 +526,8 @@ export async function buildAround(THREE, options) {
          clock = seconds;
        }
        air.uTime.value = clock;
@@ -3316,7 +3337,7 @@ index 6c65430..1f9b78d 100644
        let flash = 0;
        let storminess = 0;
        let wetness = 0;
-@@ -467,23 +543,47 @@ export async function buildAround(THREE, options) {
+@@ -467,23 +545,47 @@ export async function buildAround(THREE, options) {
        sparks.setWeather({ storminess, lightningGlow: flash });
        sparks.animate(clock);
        air.uCameraOut.value = outside;
@@ -3332,7 +3353,7 @@ index 6c65430..1f9b78d 100644
 -      const isFarIn = insideBy(eye.x, eye.z) > 6 && eye.y < roofAt(wallAt(turnOf(eye.x, eye.z)).bend, 0.3) - 6 && eye.z < 76;
 +      const isFarIn = insideBy(eye.x, eye.z) > 6 && eye.y < roofAt(wallAt(turnOf(eye.x, eye.z)).bend, 0.3) - 6 && eye.z < 96;
 +      // Of the lake only what stands high is seen from the chasm. Through the tunnel's
-+      // mouth the cleft and the middle of the hall show, as far back as the ice cave's
++      // mouth the path and the middle of the hall show, as far back as the ice cave's
 +      // far end.
 +      const isInTunnel = eye.z > 146;
 +      const isInIce = eye.z > 196;
@@ -3354,7 +3375,7 @@ index 6c65430..1f9b78d 100644
 -      lake.mesh.visible = outside < 0.98;
 -      pond.sky.mesh.visible = !isFarIn;
 +      lake.mesh.visible = outside < 0.98 && !isInIce;
-+      // From the hall a bit of it shows through the cleft and the tunnel.
++      // From the hall a bit of it shows through the path and the tunnel.
 +      pond.sky.mesh.visible = !isFarIn || eye.z > 30;
 +      // The more it snows, the whiter the air and the sky are, and the nearer the mist.
 +      const whiteness = smooth(0.1, 0.9, snow.uniforms.uSnowfall.value);
@@ -3374,7 +3395,7 @@ index 6c65430..1f9b78d 100644
        sky.cloudLit.value.copy(nightCloud);
        sky.glowStrength.value = 0;
      },
-@@ -492,8 +592,10 @@ export async function buildAround(THREE, options) {
+@@ -492,8 +594,10 @@ export async function buildAround(THREE, options) {
      setQuality() {},
      setMotionReduced(flag) {
        isStill = flag;
@@ -3386,7 +3407,7 @@ index 6c65430..1f9b78d 100644
        disposeAround(group);
      },
 diff --git a/main-site/js/explore/room-weather.js b/main-site/js/explore/room-weather.js
-index f90a5aa..066a407 100644
+index f90a5aa..09ece2b 100644
 --- a/main-site/js/explore/room-weather.js
 +++ b/main-site/js/explore/room-weather.js
 @@ -1,6 +1,7 @@
@@ -3398,15 +3419,16 @@ index f90a5aa..066a407 100644
  //
  // It is the weather of Fishing (js/fishing/weather.js): worked out from an id
  // and the shared clock alone, so everybody at a map sees the same storm at the
-@@ -10,6 +11,7 @@
+@@ -10,6 +11,8 @@
  //
  // The file has no DOM and no Three.js in it:
  //   hasRoomWeather(map), createRoomWeather(map, { clock, debug, onNews })
-+//   hasSnowOutside(map), tellSnowNews(weather, sceneId, onNews) for ponds
++//   hasSnowOutside(map), tellSnowNews(weather, sceneId, onNews),
++//   snowPictureWords(kind) for ponds
  //   roomAnnouncement(sceneId, from, to), roomArrival(sceneId, phase)
  //   createStormDrive(), which turns a moment's weather into the few smooth
  //   numbers it is drawn with (rooms/crypt-security-storm.js)
-@@ -46,6 +48,19 @@ const ROOMS = {
+@@ -46,6 +49,19 @@ const ROOMS = {
    },
  };
  
@@ -3426,7 +3448,7 @@ index f90a5aa..066a407 100644
  // How fast the wind carries snow, metres a second at full strength.
  const FASTEST_WIND = 24;
  // How long the numbers take to follow: the wind, and going indoors.
-@@ -60,9 +75,22 @@ export function hasRoomWeather(map) {
+@@ -60,9 +76,22 @@ export function hasRoomWeather(map) {
    return map.kind === "room" && Object.hasOwn(ROOMS, map.sceneId);
  }
  
@@ -3450,7 +3472,7 @@ index f90a5aa..066a407 100644
    if (toPhase === "storm") {
      return words.storm;
    }
-@@ -81,14 +109,32 @@ export function roomAnnouncement(sceneId, fromPhase, toPhase) {
+@@ -81,31 +110,30 @@ export function roomAnnouncement(sceneId, fromPhase, toPhase) {
  // What to say about the weather somebody walks into, or null when it's calm.
  export function roomArrival(sceneId, phase) {
    if (phase === "storm") {
@@ -3464,44 +3486,56 @@ index f90a5aa..066a407 100644
    return null;
  }
  
+-// The live weather of a room map. `clock` is { now } with the time since 1970,
+-// `debug` as in js/fishing/weather.js, onNews(text) gets the words for screen
+-// readers. It is that file's weather, but the phase
+-// events carry our own words, and catchWeather is always "clear": the screen
+-// writes Fishing's words for it on a screenshot, and they speak of rain.
+-export function createRoomWeather(map, { clock, debug = null, onNews = () => {} }) {
+-  let timing = ROOM_TIMING;
+-  if (debug !== null) {
+-    // The debug weathers have a pace of their own.
+-    timing = null;
++// What a screenshot taken out in the snow says about a weather that isn't "clear".
++export function snowPictureWords(kind) {
++  if (kind === "storm") {
++    return "In a snowstorm";
+   }
+-  const weather = createWeather({ pondId: ROOMS[map.sceneId].seedId, clock, debug, timing });
++  return "In the snow";
++}
++
 +// Hands onNews(text) the words for screen readers whenever the live `weather` changes,
 +// and for the weather somebody walks into.
 +export function tellSnowNews(weather, sceneId, onNews) {
-+  let isArriving = true;
-+  weather.on("phase", ({ from, to }) => {
+   let isArriving = true;
+   weather.on("phase", ({ from, to }) => {
+-    let news = roomAnnouncement(map.sceneId, from, to);
 +    let news = roomAnnouncement(sceneId, from, to);
-+    if (isArriving) {
+     if (isArriving) {
+-      news = roomArrival(map.sceneId, to);
 +      news = roomArrival(sceneId, to);
-+    }
-+    if (news !== null) {
-+      onNews(news);
-+    }
-+  });
-+  weather.on("change", () => {
-+    isArriving = false;
-+  });
+     }
+     if (news !== null) {
+       onNews(news);
+@@ -114,6 +142,21 @@ export function createRoomWeather(map, { clock, debug = null, onNews = () => {}
+   weather.on("change", () => {
+     isArriving = false;
+   });
 +}
 +
- // The live weather of a room map. `clock` is { now } with the time since 1970,
- // `debug` as in js/fishing/weather.js, onNews(text) gets the words for screen
- // readers. It is that file's weather, but the phase
-@@ -101,19 +147,7 @@ export function createRoomWeather(map, { clock, debug = null, onNews = () => {}
-     timing = null;
-   }
-   const weather = createWeather({ pondId: ROOMS[map.sceneId].seedId, clock, debug, timing });
--  let isArriving = true;
--  weather.on("phase", ({ from, to }) => {
--    let news = roomAnnouncement(map.sceneId, from, to);
--    if (isArriving) {
--      news = roomArrival(map.sceneId, to);
--    }
--    if (news !== null) {
--      onNews(news);
--    }
--  });
--  weather.on("change", () => {
--    isArriving = false;
--  });
++// The live weather of a room map. `clock` is { now } with the time since 1970,
++// `debug` as in js/fishing/weather.js, onNews(text) gets the words for screen
++// readers. It is that file's weather, but the phase
++// events carry our own words, and catchWeather is always "clear": the screen
++// writes Fishing's words for it on a screenshot, and they speak of rain.
++export function createRoomWeather(map, { clock, debug = null, onNews = () => {} }) {
++  let timing = ROOM_TIMING;
++  if (debug !== null) {
++    // The debug weathers have a pace of their own.
++    timing = null;
++  }
++  const weather = createWeather({ pondId: ROOMS[map.sceneId].seedId, clock, debug, timing });
 +  tellSnowNews(weather, map.sceneId, onNews);
    return {
      ...weather,
@@ -3901,6 +3935,43 @@ index 052c985..8720e47 100644
        thickness = Math.min(1, drive.thick * (1 + 0.12 * drive.gust));
        uniforms.uSnowfall.value = thickness * drive.shelter;
        uniforms.uSnowBlow.value = drive.blow * drive.shelter;
+diff --git a/main-site/js/explore/screen.js b/main-site/js/explore/screen.js
+index 5cacf28..16eace9 100644
+--- a/main-site/js/explore/screen.js
++++ b/main-site/js/explore/screen.js
+@@ -30,6 +30,7 @@ import { createPicker } from "./picker.js";
+ import { mapById, mapsToShow } from "./places.js";
+ import { arrivalFrom, createMapDoor } from "./map-doors.js";
+ import { createOldTowerWay } from "./rooms/tower-two-old-way.js";
++import { snowPictureWords } from "./room-weather.js";
+ import { SECRET_MAP_ID, createSecretWay } from "./secret-way.js";
+ import { createExploreSounds } from "./sounds.js";
+ 
+@@ -961,6 +962,14 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
+     world.goToSpot(spot.id, isMotionReduced());
+   }
+ 
++  // Whether the orb is out in the snow at a pond that has some outside.
++  function isOutInSnow() {
++    if (world === null || world.engine === undefined || world.engine.snow === undefined || world.engine.snow === null) {
++      return false;
++    }
++    return world.engine.snow.shareAt(world.flight.eye) > 0.5;
++  }
++
+   // What a screenshot says about this moment (js/fishing/screenshot.js).
+   function screenshotDetails() {
+     const map = mapById(currentMapId);
+@@ -970,6 +979,9 @@ export async function mountExplore(root, { routeParts, isCurrent, party = null }
+       const kind = weather.currentState().catchWeather;
+       if (kind !== "clear") {
+         weatherWords = firstWeatherText(kind, map.sceneId);
++        if (isOutInSnow()) {
++          weatherWords = snowPictureWords(kind);
++        }
+       }
+     }
+     return { playerName: getSettings().name, pondName: map.name, place: map.place, weather: weatherWords, fishCount: 0, date: new Date() };
 diff --git a/main-site/js/explore/snow-flakes.js b/main-site/js/explore/snow-flakes.js
 new file mode 100644
 index 0000000..f88f675
@@ -4261,3 +4332,61 @@ index 97aec95..6f608b4 100644
      if (fallsOf(map.id).length > 0) {
        const heard = hearFalls(map, eye);
        falls.prepare(heard);
+diff --git a/scripts/explore-tests/room-weather.mjs b/scripts/explore-tests/room-weather.mjs
+index ec609bc..ec37cc3 100644
+--- a/scripts/explore-tests/room-weather.mjs
++++ b/scripts/explore-tests/room-weather.mjs
+@@ -3,7 +3,7 @@
+ // with, and how the wind is heard inside and outside.
+ import assert from "node:assert/strict";
+ import { EXPLORE_MAPS } from "../../main-site/js/explore/places.js";
+-import { DRIFT_REPEAT, ROOM_TIMING, createRoomWeather, createStormDrive, hasRoomWeather, hearWind, roomAnnouncement, roomArrival } from "../../main-site/js/explore/room-weather.js";
++import { DRIFT_REPEAT, ROOM_TIMING, createRoomWeather, createStormDrive, hasRoomWeather, hasSnowOutside, hearWind, roomAnnouncement, roomArrival, tellSnowNews } from "../../main-site/js/explore/room-weather.js";
+ import { createWeather, makePondWeatherPlan, weatherAt } from "../../main-site/js/fishing/weather.js";
+ import { createWindSounds, makeHowl, makeRush } from "../../main-site/js/explore/wind-sounds.js";
+ import { readFile } from "node:fs/promises";
+@@ -138,7 +138,8 @@ export async function testSnowRepeats() {
+   const tongues = [...shader.matchAll(/swept\.y \/ ([\d.]+)[^,]*, swept\.x \/ ([\d.]+)\)/g)];
+   assert.equal(tongues.length, 2);
+   repeats.push(...tongues.flatMap(([, first, second]) => { return [DRIFT_REPEAT / Number(first), DRIFT_REPEAT / Number(second)]; }));
+-  const veils = [...shader.matchAll(/sheet\.y \* [\d.]+, sheet\.x \* ([\d.]+)\) \/ ([\d.]+)/g)];
++  const flakes = await readFile(new URL("../../main-site/js/explore/snow-flakes.js", import.meta.url), "utf8");
++  const veils = [...flakes.matchAll(/sheet\.y \* [\d.]+, sheet\.x \* ([\d.]+)\) \/ ([\d.]+)/g)];
+   assert.equal(veils.length, 2);
+   repeats.push(...veils.map(([, share, size]) => { return (DRIFT_REPEAT * Number(share)) / Number(size); }));
+   for (const count of repeats) {
+@@ -153,6 +154,34 @@ export async function testSnowRepeats() {
+   }
+ }
+ 
++// The one pond with snow outside keeps Fishing's weather, and its words tell of the
++// milk inside and of the snow.
++export function testSnowOutsidePond() {
++  const ponds = EXPLORE_MAPS.filter(hasSnowOutside);
++  assert.deepEqual(ponds.map((map) => { return map.id; }), ["well-of-infinitude"]);
++  assert.ok(!hasRoomWeather(ponds[0]));
++  const heard = [];
++  const listeners = {};
++  const weather = {
++    on(name, listener) {
++      listeners[name] = listener;
++    },
++  };
++  tellSnowNews(weather, "well-of-infinitude", (text) => { heard.push(text); });
++  listeners.phase({ from: "clear", to: "storm" });
++  listeners.change();
++  for (const [from, to] of [["storm", "rain"], ["rain", "clearing"], ["clearing", "clear"], ["clouds", "rain"], ["rain", "storm"]]) {
++    listeners.phase({ from, to });
++  }
++  assert.equal(heard.length, 5);
++  assert.equal(new Set(heard).size, 5);
++  for (const text of heard) {
++    assert.match(text, /snow/);
++    assert.match(text, /cavern|dripping/);
++    assert.doesNotMatch(text, /rain|thunder|lightning|\u2014/);
++  }
++}
++
+ // The storm goes into the glass of the lab's dome by the words of its shader.
+ export async function testGlassWords() {
+   const { dressGlass, FLAKE_LAYERS } = await import("../../main-site/js/explore/rooms/crypt-security-glass.js");

@@ -1927,7 +1927,7 @@ index 2551dca..0ee6452 100644
  }
  
 diff --git a/main-site/js/explore/ponds/nessus-around-look.js b/main-site/js/explore/ponds/nessus-around-look.js
-index ddc48e1..7d664f2 100644
+index ddc48e1..e60738d 100644
 --- a/main-site/js/explore/ponds/nessus-around-look.js
 +++ b/main-site/js/explore/ponds/nessus-around-look.js
 @@ -5,6 +5,7 @@
@@ -2110,7 +2110,7 @@ index ddc48e1..7d664f2 100644
 +// of nessus-around-shade.js, and edge on to the lamp where that sun is hidden.
 +const LAMP_NORMAL = [
 +  "vec3 lampNormal = vec3(worldNormal.x * lampTurn.x + worldNormal.z * lampTurn.y, worldNormal.y, worldNormal.z * lampTurn.x - worldNormal.x * lampTurn.y);",
-+  "vec3 lampWay = " + "normalize(vec3(" + LAMP_WAY.join(", ") + "));",
++  "vec3 lampWay = normalize(vec3(" + LAMP_WAY.join(", ") + "));",
 +  "lampNormal -= lampWay * max(0.0, dot(lampNormal, lampWay)) * (1.0 - sunReach);",
 +  "vec3 normal = normalize((viewMatrix * vec4(lampNormal, 0.0)).xyz + vec3(0.00001));",
 +  "vec3 nonPerturbedNormal = normal;",
@@ -2142,8 +2142,8 @@ index ddc48e1..7d664f2 100644
        strataMap: { value: options.surfaces[3] },
 +      carpetMap: { value: options.surfaces[4] },
 +      planMap: { value: options.plan },
-+      planArea: { value: new THREE.Vector4(PLAN_AREA[0], PLAN_AREA[1], PLAN_AREA[2], PLAN_AREA[3]) },
-+      lampTurn: { value: new THREE.Vector2(lampTurn[0], lampTurn[1]) },
++      planArea: { value: PLAN_AREA },
++      lampTurn: { value: lampTurn },
        solidWetness: options.wetness,
        solidHaze: options.haze,
        seaColour: { value: new THREE.Color(options.seaColour) },
@@ -3310,3 +3310,24 @@ index f7a5b03..4703ca9 100644
    }
    await breathe();
    const milk = makeMilkSheet(THREE, quality);
+diff --git a/main-site/js/explore/water-places.js b/main-site/js/explore/water-places.js
+index 4f36bfe..827dbb3 100644
+--- a/main-site/js/explore/water-places.js
++++ b/main-site/js/explore/water-places.js
+@@ -27,10 +27,12 @@ const FALLS = {
+     { foot: [-17, -0.2, -72], top: 27, strength: 0.45 },
+     // Down the ledges beside the island.
+     { foot: [14.6, -0.2, -54.4], to: [21.6, -0.2, -54], top: 2.5, strength: 0.2 },
+-    // Two thin ones under the wall with the second star.
+-    { foot: [97.6, 2, 34.4], to: [94.6, 2, 43], top: 9.6, strength: 0.12 },
+-    // Over the whole edge of the lake, down into the clouds.
+-    { foot: [-76, -56, 51], to: [25, -56, 51], top: -0.2, strength: 1 },
++    // The twin falls off the ledge under the wall with the eye.
++    { foot: [100.4, 4, 22.4], to: [94.8, 4, 25.4], top: 25, strength: 0.3 },
++    // Over the whole edge of the lake, down into the clouds: from the column to
++    // the corner, and on to the terraces.
++    { foot: [-64.7, -58, -48.2], to: [-33.5, -58, 33], top: -0.2, strength: 1 },
++    { foot: [-31.6, -58, 34.8], to: [23.4, -58, 52.8], top: -0.2, strength: 1 },
+   ],
+   edz: [
+     // The dam: three chutes side by side, which end on the bank, each lower than

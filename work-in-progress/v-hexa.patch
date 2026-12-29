@@ -1,0 +1,447 @@
+diff --git a/main-site/js/explore/rooms/hexahedron-ground.js b/main-site/js/explore/rooms/hexahedron-ground.js
+index 40aff19..6919506 100644
+--- a/main-site/js/explore/rooms/hexahedron-ground.js
++++ b/main-site/js/explore/rooms/hexahedron-ground.js
+@@ -151,8 +151,8 @@ export function roadAt(forward) {
+ /* In the room                                                          */
+ /* ------------------------------------------------------------------ */
+ 
+-// The dark hollow round the target in the floor, and the target's own radius.
+-export const TROUGH = { x: [-9, 9], z: [-9, 7.4], deep: 1.1, target: 4.9 };
++// The basin round the target in the floor, down to its water, and the target's own radius.
++export const TROUGH = { x: [-9, 9], z: [-9, 7.4], deep: 0.42, target: 4.9 };
+ // The terrace beside the door, and the steps from it down to the floor at x = foot.
+ export const TERRACE = { x: [-22, -6.4], z: [14.8, 22], tall: 1.5, foot: -2.5, steps: 8 };
+ 
+diff --git a/main-site/js/explore/rooms/hexahedron-room-details.js b/main-site/js/explore/rooms/hexahedron-room-details.js
+new file mode 100644
+index 0000000..0b44743
+--- /dev/null
++++ b/main-site/js/explore/rooms/hexahedron-room-details.js
+@@ -0,0 +1,243 @@
++// Explore: the small work in the Hexahedron's room, all of our own design. It
++// goes on top of the big shapes of hexahedron-room-plan.js: mouldings in the
++// corners, frames round the holes, ledges under the blocks, feet and heads for
++// the pillars, and a kerb with copper reeds round the water.
++//
++// The odd sizes are on purpose: no face here may lie in the same plane as a
++// face of the plan, or the two would flicker.
++import { DOOR, FLOOR, HALF_ROOM, TROUGH } from "./hexahedron-ground.js";
++import { BLOCKS, HOLES, PILLARS } from "./hexahedron-room-plan.js";
++import { COPPER, PLASTER } from "./hexahedron-room-shade.js";
++
++const STONE_TINT = [0.62, 0.58, 0.58];
++const COPPER_TINT = [0.62, 0.3, 0.18];
++const REED_TINT = [0.5, 0.33, 0.2];
++// How many reeds stand in each clump, and how many bends each has.
++const REED_COUNTS = { high: 15, medium: 11, low: 6 };
++const REED_BENDS = { high: 7, medium: 5, low: 4 };
++const WAVE_BENDS = { high: 56, medium: 40, low: 22 };
++
++function tinted(tint, shade) {
++  return tint.map((part) => { return part * shade; });
++}
++
++// Two steps of moulding where two sides of the room meet. `fixed` gives the two
++// axes across the edge with the end each is at, `from` and `to` the stretch.
++function addMoulding(shapes, { axis, fixed, from, to, shade }) {
++  for (const [wide, tall] of [[0.437, 0.913], [0.913, 0.437]]) {
++    const at = [0, 0, 0];
++    const size = [0, 0, 0];
++    at[axis] = (from + to) / 2;
++    size[axis] = to - from;
++    for (const [index, [across, end]] of fixed.entries()) {
++      const thick = [wide, tall][index];
++      at[across] = end * (HALF_ROOM - thick / 2 + 0.04);
++      size[across] = thick + 0.08;
++    }
++    shapes.block({ at, size, tint: tinted(STONE_TINT, shade), kind: PLASTER, edge: 0.07 });
++  }
++}
++
++// The mouldings of the corners: round the ceiling, up the four corners, and
++// along the floor except in the doorway.
++function addMouldings(shapes) {
++  const whole = { from: -HALF_ROOM, to: HALF_ROOM };
++  for (const end of [-1, 1]) {
++    addMoulding(shapes, { axis: 0, fixed: [[1, 1], [2, end]], shade: 0.9, ...whole });
++    addMoulding(shapes, { axis: 2, fixed: [[0, end], [1, 1]], shade: 0.9, ...whole });
++    addMoulding(shapes, { axis: 2, fixed: [[0, end], [1, -1]], shade: 0.7, ...whole });
++    for (const other of [-1, 1]) {
++      addMoulding(shapes, { axis: 1, fixed: [[0, end], [2, other]], shade: 0.8, ...whole });
++    }
++  }
++  const besideDoor = DOOR.half + 0.62;
++  addMoulding(shapes, { axis: 0, fixed: [[1, -1], [2, 1]], shade: 0.7, from: besideDoor, to: HALF_ROOM });
++  addMoulding(shapes, { axis: 0, fixed: [[1, -1], [2, 1]], shade: 0.7, from: -HALF_ROOM, to: -besideDoor });
++}
++
++// A raised frame round every hole but the one with the water, with a thicker
++// stone in each corner. The doorway needs none under its feet.
++function addFrames({ box }, holes) {
++  const wide = 0.46;
++  const tint = tinted(STONE_TINT, 1.05);
++  for (const { side, first, second, end } of holes) {
++    const isDoorway = end === "none";
++    const [left, right] = first;
++    const [low, high] = second;
++    const out = [-0.06, 0.153];
++    box(side, [left - wide, left - 0.017], [low, high], out, tint, PLASTER, 0.05);
++    box(side, [right + 0.017, right + wide], [low, high], out, tint, PLASTER, 0.05);
++    box(side, [left, right], [high + 0.017, high + wide], out, tint, PLASTER, 0.05);
++    const corners = [[left, -1, high, 1], [right, 1, high, 1]];
++    if (!isDoorway) {
++      box(side, [left, right], [low - wide, low - 0.017], out, tint, PLASTER, 0.05);
++      corners.push([left, -1, low, -1], [right, 1, low, -1]);
++    }
++    for (const [across, sideways, along, upward] of corners) {
++      const reach = [across + sideways * 0.031, across + sideways * 0.587].sort((one, two) => { return one - two; });
++      const rise = [along + upward * 0.031, along + upward * 0.587].sort((one, two) => { return one - two; });
++      box(side, reach, rise, [-0.08, 0.247], tinted(STONE_TINT, 0.88), PLASTER, 0.07);
++    }
++  }
++}
++
++// Two ledges, one under the other, that carry each big block on a wall.
++function addLedges({ box }, blocks) {
++  for (const { side, first, second, out, shade = 1 } of blocks) {
++    const isOnWall = side !== "floor" && side !== "ceiling";
++    const isBig = first[1] - first[0] > 2 && out[1] >= 2.4 && second[0] > -HALF_ROOM + 3;
++    if (!isOnWall || !isBig) {
++      continue;
++    }
++    for (const [index, reach] of [0.63, 0.34].entries()) {
++      const inset = 0.23 + index * 0.31;
++      const top = second[0] - index * 0.42 + 0.03;
++      box(side, [first[0] + inset, first[1] - inset], [top - 0.45, top], [-0.05, out[1] * reach], tinted(STONE_TINT, shade * 0.9), PLASTER, 0.06);
++    }
++  }
++}
++
++// Bands of copper round the long beams under the ceiling.
++function addCollars({ box }) {
++  for (const { side, first, second, out } of BLOCKS) {
++    if (side !== "ceiling" || out[1] < 8) {
++      continue;
++    }
++    const thick = Math.min(0.09, (first[1] - first[0]) * 0.12);
++    for (const [share, wide] of [[0.93, 0.34], [0.865, 0.12], [0.5, 0.22]]) {
++      const from = out[1] * share;
++      box(side, [first[0] - thick, first[1] + thick], [second[0] - thick, second[1] + thick], [from - wide, from], tinted(COPPER_TINT, 0.8), COPPER, 0.03);
++    }
++  }
++}
++
++// Every pillar gets a foot of two steps, a head, and bolts in its belt.
++function addPillarWork(shapes, { box }) {
++  for (const { at: [x, z], wide, top, belt, shade } of PILLARS) {
++    const half = wide / 2;
++    const tint = tinted(STONE_TINT, 0.2 + shade * 0.75);
++    function square(reach, low, high, colour, kind) {
++      box("floor", [x - reach, x + reach], [z - reach, z + reach], [low - FLOOR, high - FLOOR], colour, kind, 0.05);
++    }
++    square(half + 0.27, FLOOR - 0.21, FLOOR + 0.29, tint, PLASTER);
++    square(half + 0.13, FLOOR + 0.2, FLOOR + 0.53, tint, PLASTER);
++    square(half + 0.11, top - 0.52, top - 0.33, tint, PLASTER);
++    square(half + 0.21, top - 0.27, top + 0.11, tint, PLASTER);
++    for (let turn = 0; turn < 4; turn += 1) {
++      const angle = (turn * Math.PI) / 2;
++      const outward = [Math.cos(angle), Math.sin(angle)];
++      for (const share of [-0.36, -0.12, 0.12, 0.36]) {
++        const aside = share * wide;
++        const away = half + 0.05;
++        shapes.block({
++          at: [x + outward[0] * away - outward[1] * aside, belt - 0.13, z + outward[1] * away + outward[0] * aside],
++          size: [0.09, 0.09, 0.09], tint: tinted(COPPER_TINT, 0.7 + shade * 0.7), kind: COPPER, edge: 0.03,
++        });
++      }
++    }
++  }
++}
++
++// Kerb stones round the water, no two quite alike, with a few missing.
++function addKerb(shapes, random) {
++  const [left, right] = TROUGH.x;
++  const [back, front] = TROUGH.z;
++  const lines = [
++    { from: left - 0.3, to: right + 0.3, axis: 0, across: back - 0.21 },
++    { from: left - 0.3, to: right + 0.3, axis: 0, across: front + 0.21 },
++    { from: back, to: front, axis: 2, across: left - 0.21 },
++    { from: back, to: front, axis: 2, across: right + 0.21 },
++  ];
++  for (const { from, to, axis, across } of lines) {
++    let place = from;
++    while (place < to - 0.3) {
++      const long = Math.min(to - place, 0.8 + random() * 0.9);
++      const isMissing = random() < 0.08;
++      const at = [across, FLOOR - 0.03 + random() * 0.03, across];
++      at[axis] = place + long / 2;
++      const size = [0.66 + random() * 0.1, 0.34 + random() * 0.05, 0.66 + random() * 0.1];
++      size[axis] = long - 0.05;
++      if (!isMissing) {
++        const turns = [(random() - 0.5) * 0.03, (random() - 0.5) * 0.02, (random() - 0.5) * 0.02];
++        shapes.block({ at, size, turns, tint: tinted(STONE_TINT, 0.62 + random() * 0.4), kind: PLASTER, edge: 0.07 });
++      }
++      place += long;
++    }
++  }
++}
++
++// Clumps of thin copper reeds in the corners of the water. They lean a little,
++// and some carry a seed head.
++function addReeds(shapes, random, quality) {
++  const bends = REED_BENDS[quality];
++  for (const [middleX, middleZ, share] of [[-7.4, 5.9, 1], [7.5, -7.3, 1], [-7.7, -7.5, 0.7], [7.7, 6.1, 0.5]]) {
++    for (let count = 0; count < REED_COUNTS[quality] * share; count += 1) {
++      const x = middleX + (random() - 0.5) * 1.9;
++      const z = middleZ + (random() - 0.5) * 1.7;
++      const tall = 1.5 + random() * 2.3;
++      const lean = [(random() - 0.5) * 1.1, (random() - 0.5) * 1.1];
++      const path = Array.from({ length: bends }, (unused, index) => {
++        const up = index / (bends - 1);
++        return [x + lean[0] * up * up, FLOOR - TROUGH.deep - 0.1 + tall * up, z + lean[1] * up * up];
++      });
++      const tint = tinted(REED_TINT, 0.7 + random() * 0.7);
++      shapes.rod({ path, radiusAt(up) { return 0.034 * (1 - up * 0.65); }, tint, kind: COPPER, segments: 5 });
++      if (random() < 0.45) {
++        const [topX, topY, topZ] = path[bends - 1];
++        shapes.lathe({ at: [topX, topY - 0.1, topZ], outline: [[0.01, 0], [0.07, 0.1], [0.06, 0.32], [0.005, 0.44]], tint: tinted(COPPER_TINT, 0.8), kind: COPPER, segments: 6 });
++      }
++    }
++  }
++}
++
++// A picture in copper rods on the quiet front wall: a tide that comes in under
++// a low half sun.
++function addTide(shapes, quality) {
++  const wall = -HALF_ROOM + 0.05;
++  const [left, right] = [-5.6, 7.4];
++  const middle = (left + right) / 2;
++  const bends = WAVE_BENDS[quality];
++  for (let line = 0; line < 7; line += 1) {
++    const height = -17.6 + line * 0.62;
++    const swell = 0.12 + line * 0.035;
++    const path = Array.from({ length: bends + 1 }, (unused, index) => {
++      const across = index / bends;
++      const fade = Math.sin(across * Math.PI);
++      return [left + (right - left) * across, height + Math.sin(across * 17 + line * 0.9) * swell * fade, wall];
++    });
++    shapes.rod({ path, radiusAt(across) { return 0.05 + 0.085 * Math.sin(across * Math.PI); }, tint: COPPER_TINT, kind: COPPER, segments: 6 });
++  }
++  for (const radius of [1.15, 1.75, 2.35, 2.95]) {
++    const path = Array.from({ length: Math.round(bends * 0.6) + 1 }, (unused, index) => {
++      const angle = (index / Math.round(bends * 0.6)) * Math.PI;
++      return [middle + Math.cos(angle) * radius, -12.9 + Math.sin(angle) * radius, wall];
++    });
++    shapes.rod({ path, radiusAt() { return 0.09; }, tint: COPPER_TINT, kind: COPPER, segments: 6 });
++  }
++  for (let ray = 0; ray < 9; ray += 1) {
++    const angle = ((ray + 0.5) / 9) * Math.PI;
++    const path = [3.35, 3.8, 4.25 + (ray % 2) * 0.7].map((radius) => {
++      return [middle + Math.cos(angle) * radius, -12.9 + Math.sin(angle) * radius, wall];
++    });
++    shapes.rod({ path, radiusAt(along) { return 0.1 * (1 - along * 0.7); }, tint: COPPER_TINT, kind: COPPER, segments: 5 });
++  }
++}
++
++// Adds all of it. `things` throw shadows; `onRight` holds what is on the right
++// wall, which the pink light has to pass. Each is { shapes, builder }.
++export function addDetails({ things, onRight }, random, quality) {
++  for (const { parts, isRight } of [{ parts: things, isRight: false }, { parts: onRight, isRight: true }]) {
++    function isHere({ side }) {
++      return (side === "right") === isRight;
++    }
++    addFrames(parts.builder, HOLES.filter((hole) => { return isHere(hole) && hole.end !== "water"; }));
++    addLedges(parts.builder, BLOCKS.filter(isHere));
++  }
++  // The mouldings touch every wall, so they stop no light either.
++  addMouldings(onRight.shapes);
++  addCollars(things.builder);
++  addPillarWork(things.shapes, things.builder);
++  addKerb(things.shapes, random);
++  addReeds(things.shapes, random, quality);
++  addTide(things.shapes, quality);
++}
+diff --git a/main-site/js/explore/rooms/hexahedron-room-shade.js b/main-site/js/explore/rooms/hexahedron-room-shade.js
+index d2a59b9..3012643 100644
+--- a/main-site/js/explore/rooms/hexahedron-room-shade.js
++++ b/main-site/js/explore/rooms/hexahedron-room-shade.js
+@@ -120,8 +120,10 @@ const HAZE_CODE = `
+     for (int index = 0; index < HAZE_STEPS; index++) {
+       float along = (float(index) + start) * each;
+       vec3 spot = cameraPosition + way * along;
+-      vec3 light = mix(hazeTint(spot), vec3(0.018, 0.092, 0.178), isFacingCold * smoothstep(-10.0, 9.0, spot.x) * 0.88);      light += vec3(0.260, 0.066, 0.098) * pinkAt(spot) * (1.0 - 0.6 * isFacingCold);      light += vec3(0.030, 0.105, 0.260) * blueAt(spot) * (0.3 + 0.7 * max(coldAt(spot), smoothstep(6.0, 18.0, spot.x)));
+-      sum += light * hazeShare(along) * (along * 0.00125 + 0.0030) * each;
++      vec3 light = mix(hazeTint(spot), vec3(0.018, 0.092, 0.178), isFacingCold * smoothstep(-10.0, 9.0, spot.x) * 0.88);
++      light += vec3(0.260, 0.066, 0.098) * pinkAt(spot) * (1.0 - 0.6 * isFacingCold);
++      light += vec3(0.030, 0.105, 0.260) * blueAt(spot) * (0.3 + 0.7 * max(coldAt(spot), smoothstep(6.0, 18.0, spot.x)));
++      sum += light * hazeShare(along) * (along * 0.00125 + 0.0014) * each;
+     }
+     return colour * hazeShare(far) + sum;
+   }
+@@ -176,6 +178,31 @@ const WALL_FRAGMENT = `
+     return max(lines, lineAt(seam - 3.7, 0.025) * 0.7);
+   }
+ 
++  // The stones under the plaster, laid like bricks. x is 1 in the joints
++  // between them, y is a shade of its own for every stone.
++  vec2 stonesAt(vec2 spot, vec2 size) {
++    vec2 place = spot / size;
++    float row = floor(place.y);
++    place.x += 0.5 * mod(row, 2.0) + 0.17 * sin(row * 2.7);
++    vec2 cell = vec2(floor(place.x), row);
++    vec2 gap = (0.5 - abs(fract(place) - 0.5)) * size;
++    float joint = max(lineAt(gap.x, 0.028), lineAt(gap.y, 0.028));
++    return vec2(joint, fract(sin(dot(cell, vec2(41.3, 17.9))) * 917.3));
++  }
++
++  // How the water leans here: two sets of small waves that cross.
++  vec2 rippleAt(vec2 spot) {
++    vec2 one = spot * 0.115 + vec2(uSeconds * 0.0075, uSeconds * 0.004);
++    vec2 two = spot * 0.19 - vec2(uSeconds * 0.005, uSeconds * 0.009);
++    float here = textureLod(uPlaster, one, 2.0).g + textureLod(uPlaster, two, 2.0).g;
++    float beside = textureLod(uPlaster, one + vec2(0.006, 0.0), 2.0).g + textureLod(uPlaster, two + vec2(0.006, 0.0), 2.0).g;
++    float ahead = textureLod(uPlaster, one + vec2(0.0, 0.006), 2.0).g + textureLod(uPlaster, two + vec2(0.0, 0.006), 2.0).g;
++    // Rings run out from the round stone in the middle.
++    float far = max(length(spot), 0.001);
++    float ring = cos(far * 5.2 - uSeconds * 1.6) * 0.035 * smoothstep(9.0, 4.6, far);
++    return vec2(beside - here, ahead - here) * 1.7 + spot / far * ring;
++  }
++
+   // Oil on water: cream light with bands of pink, cyan and gold where it lies thicker.
+   vec3 oilyLight(vec2 spot) {
+     float slow = textureLod(uPlaster, spot * 0.021 + vec2(uSeconds * 0.0008, 0.3), 5.0).r;
+@@ -254,6 +281,26 @@ const WALL_FRAGMENT = `
+       float stain = smoothstep(0.70, 0.84, textureLod(uPlaster, seat * 0.026 + 0.61, 3.0).r);
+       colour = mix(colour, vec3(0.60, 0.26, 0.42) * wear * dot(vTint.rgb, vec3(0.5)), stain * 0.45);
+       colour *= 1.0 - broad.b * 0.22;
++      // Big stones show faintly through the plaster, and small ones where it came off.
++      vec2 big = stonesAt(seat, vec2(3.7, 1.85));
++      float bare = smoothstep(0.64, 0.73, textureLod(uPlaster, seat * 0.041 + 0.37, 2.0).r + broad.b * 0.16 + (fine.r - 0.5) * 0.18);
++      vec2 small = stonesAt(seat, vec2(0.92, 0.37));
++      colour *= (0.90 + big.y * 0.18) * (1.0 - big.x * 0.34 * (0.4 + 0.6 * fine.r));
++      vec3 under = vTint.rgb * vec3(0.50, 0.40, 0.38) * (0.55 + small.y * 0.5) * (0.5 + fine.r * 0.7) * (1.0 - small.x * 0.6);
++      colour = mix(colour, under, bare * 0.85);
++      // Water has run down the walls, and dust lies on what looks up.
++      if (steep.y < 0.5) {
++        float run = textureLod(uPlaster, vec2(seat.x * 0.21, seat.y * 0.012), 1.0).r;
++        colour *= 1.0 - smoothstep(0.54, 0.74, run) * 0.42;
++      } else if (normal.y > 0.5) {
++        colour = mix(colour, vec3(0.62, 0.54, 0.56) * (0.6 + fine.r * 0.4) * dot(vTint.rgb, vec3(0.45)), 0.35);
++      }
++      // Moss creeps out of the wet: along the floor and round the basin.
++      vec2 toBasin = max(abs(vPlace.xz - vec2(0.0, -0.8)) - vec2(9.1, 8.3), 0.0);
++      float wet = max(smoothstep(1.7, 0.1, length(toBasin)) * 0.9, smoothstep(2.6, 0.3, 22.0 - max(abs(vPlace.x), abs(vPlace.z))));
++      wet *= smoothstep(-18.6, -21.6, vPlace.y);
++      float moss = smoothstep(0.62, 0.92, wet * 0.62 + broad.r * 0.35 + fine.r * 0.28);
++      colour = mix(colour, vec3(0.085, 0.150, 0.085) * (0.4 + fine.r * 1.3), moss * 0.85);
+       if (vTint.g > 0.4) {
+         colour *= 1.0 - drawnOnWall(spot, side) * 0.42;
+       }
+@@ -261,6 +308,9 @@ const WALL_FRAGMENT = `
+       vec2 carved = seat / 2.3;
+       float cut = textureGrad(uCarving, fract(carved), dFdx(carved), dFdy(carved)).r;
+       colour = mix(colour, vTint.rgb * 0.16, cut * 0.85);
++      // Green has settled in the cuts and wherever the metal is worn.
++      float old = smoothstep(0.50, 0.72, broad.r * 0.6 + fine.r * 0.4 + cut * 0.12);
++      colour = mix(colour, vec3(0.16, 0.36, 0.31) * (0.4 + fine.r * 0.7) * min(1.0, dot(vTint.rgb, vec3(1.1))), old * 0.6);
+       glowing = vTint.rgb * vec3(0.05, 0.022, 0.018) * (1.0 - cut) * wear;
+       shine = 0.25;
+     } else if (isKind(${SAND}.0)) {
+@@ -273,6 +323,15 @@ const WALL_FRAGMENT = `
+     } else if (isKind(${CUBE}.0)) {
+       vec2 plate = abs(fract(spot / 9.2 * 3.0 + 0.5) - 0.5);
+       colour = vTint.rgb * (0.30 + wear * 0.8) * (1.0 - smoothstep(0.488, 0.5, max(plate.x, plate.y)) * 0.35);
++      // Fine grooves, turned a quarter from plate to plate like a woven mat.
++      vec2 mat = floor(spot / 9.2 * 3.0 + 0.5);
++      float groove = spot.x;
++      if (mod(mat.x + mat.y, 2.0) > 0.5) {
++        groove = spot.y;
++      }
++      float grain = max(fwidth(groove * 6.5), 0.001);
++      colour *= 1.0 - smoothstep(0.30, 0.42, abs(fract(groove * 6.5) - 0.5)) * 0.45 * smoothstep(0.5, 0.15, grain);
++      colour *= 0.6 + 0.7 * smoothstep(0.35, 0.65, broad.r);
+       shine = 0.06;
+       rough = 0.5;
+     } else if (isKind(${GLOW}.0)) {
+@@ -296,7 +355,7 @@ const WALL_FRAGMENT = `
+       glowing = light * (ring * (0.9 + 1.4 * exp(-radius * radius * 4.0)) + 0.34 + 1.3 * exp(-radius * radius * 5.0)) * vTint.r * 3.4;
+       colour = vec3(0.30, 0.13, 0.13) * mix(0.5, 1.2, ring) * wear;
+     } else {
+-      // Still, dark water, or stone polished like it: it mirrors the haze.
++      // Dark water that never quite lies still: it mirrors the haze.
+       colour = vTint.rgb * (0.4 + wear * 0.8);
+       shine = 1.0;
+       rough = 0.35;
+@@ -313,6 +372,10 @@ const WALL_FRAGMENT = `
+     }
+     vec3 facingWay = normal;
+     normal = normalize(normal - dent * 2.4 * rough);
++    if (isKind(${WATER}.0)) {
++      vec2 lean = rippleAt(vPlace.xz);
++      normal = normalize(vec3(-lean.x, 1.0, -lean.y));
++    }
+ 
+     vec3 place = vPlace + facingWay * 0.06;
+     vec3 light = vec3(0.0);
+@@ -332,7 +395,7 @@ const WALL_FRAGMENT = `
+     light += vec3(0.75, 1.0, 1.7) * max(dot(normal, toMoon) / sqrt(far), 0.0) / (1.0 + far / 14.0);
+     // What the haze gives back: more from the left, where it's bright.
+     float facing = 0.5 + 0.5 * dot(normal, normalize(vec3(-0.70, 0.45, -0.30)));
+-    light += (hazeTint(place) * (0.25 + 1.5 * facing * facing) + vec3(0.016, 0.010, 0.020)) * openness(place, facingWay);
++    light += (hazeTint(place) * (0.13 + 1.5 * facing * facing) + vec3(0.016, 0.010, 0.020)) * openness(place, facingWay);
+     // The right wall stands in cold light all over.
+     light += vec3(0.010, 0.085, 0.165) * smoothstep(0.3, 0.9, -facingWay.x) * smoothstep(4.0, 20.0, place.x);
+ 
+@@ -345,6 +408,14 @@ const WALL_FRAGMENT = `
+       vec3 seen = vPlace + back * max(min(ends.x, min(ends.y, ends.z)), 0.0);
+       float glance = 0.05 + 0.95 * pow(1.0 - clamp(dot(normal, toEye), 0.0, 1.0), 5.0);
+       lit += hazeTint(seen * 0.8) * glance * shine * 0.9;
++      if (isKind(${WATER}.0)) {
++        // The white round in the ceiling and both beams break up on the waves.
++        vec3 toRound = normalize(MOON - vPlace);
++        lit += vec3(0.75, 1.0, 1.4) * pow(max(dot(back, toRound), 0.0), 90.0) * 0.9;
++        lit += PINK_LIGHT * pinkShare(place) * pow(max(dot(back, PINK_WAY), 0.0), 60.0) * 1.2;
++        lit += BLUE_LIGHT * blueShare(place) * pow(max(dot(back, BLUE_WAY), 0.0), 60.0) * 0.5;
++        lit += hazeTint(seen * 0.8) * 0.35;
++      }
+     }
+     gl_FragColor = vec4(throughHaze(lit, vPlace), 1.0);
+   }
+diff --git a/main-site/js/explore/rooms/hexahedron-room.js b/main-site/js/explore/rooms/hexahedron-room.js
+index cf4c2c8..a2c3044 100644
+--- a/main-site/js/explore/rooms/hexahedron-room.js
++++ b/main-site/js/explore/rooms/hexahedron-room.js
+@@ -1,11 +1,12 @@
+-// Explore: the room inside the Hexahedron, made anew from pictures of the real
+-// one. The game draws a simpler room, which stays the game's own. What stands
+-// where is in hexahedron-room-plan.js, the light and the haze in
++// Explore: the room inside the Hexahedron. The game draws a simpler room, which
++// stays the game's own. What stands where is in hexahedron-room-plan.js, the
++// small work on it in hexahedron-room-details.js, the light and the haze in
+ // hexahedron-room-shade.js.
+ import { seededRandom } from "../../play/hexahedron-scene-paint.js";
+ import { FLOOR, HALF_ROOM, heapAt, HEAPS } from "./hexahedron-ground.js";
+ import { BLOCKS, DISC_RADIUS, DISCS, HOLES, PILLARS, RUBBLE, SIDES, SLANT, STAIRS } from "./hexahedron-room-plan.js";
+ import { BONE, COPPER, createRoomSurfaces, CUBE, GLOW, OILY, PLASTER, RINGS, SAND, WATER } from "./hexahedron-room-shade.js";
++import { addDetails } from "./hexahedron-room-details.js";
+ import { createShapes } from "./hexahedron-shapes.js";
+ 
+ const PLASTER_TINT = [0.7, 0.66, 0.65];
+@@ -378,6 +379,7 @@ export async function buildRoom({ THREE, renderer, quality }, group, pictures, r
+   }
+   addSlant(rightBuilder);
+   addPillars(builder);
++  addDetails({ things: { shapes: things, builder }, onRight: { shapes: onRight, builder: rightBuilder } }, seededRandom(8123), quality);
+   await rest();
+   for (const disc of DISCS) {
+     if (disc.side === "right") {
+@@ -393,7 +395,7 @@ export async function buildRoom({ THREE, renderer, quality }, group, pictures, r
+   addBones(things, random);
+   addRubble(things, random, STONE_SHARES[quality]);
+   const size = HALF_DARK_CUBE * 2;
+-  things.block({ at: [0, 0, 0], size: [size, size, size], tint: [0.13, 0.042, 0.036], kind: CUBE, edge: 0.03 });
++  things.block({ at: [0, 0, 0], size: [size, size, size], tint: [0.105, 0.05, 0.062], kind: CUBE, edge: 0.03 });
+   await rest();
+   const surfaces = createRoomSurfaces(THREE, { quality, pictures });
+   const sides = new THREE.Mesh(shell.build(), surfaces.wall);

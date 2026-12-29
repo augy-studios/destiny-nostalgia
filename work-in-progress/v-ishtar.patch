@@ -407,7 +407,7 @@ index 39971e0..ac981f0 100644
    await rest();
    heights.fill(NO_GROUND);
 diff --git a/main-site/js/explore/rooms/reestablish-power-build.js b/main-site/js/explore/rooms/reestablish-power-build.js
-index 7a9faa4..ee30844 100644
+index 7a9faa4..6717091 100644
 --- a/main-site/js/explore/rooms/reestablish-power-build.js
 +++ b/main-site/js/explore/rooms/reestablish-power-build.js
 @@ -4,12 +4,15 @@
@@ -525,7 +525,7 @@ index 7a9faa4..ee30844 100644
    const joined = new THREE.Mesh(geometry, material);
    joined.userData.castsShade = meshes[0].userData.castsShade;
    group.add(joined);
-@@ -163,12 +204,216 @@ function createNodeJoiner(THREE, scene, own) {
+@@ -163,12 +204,231 @@ function createNodeJoiner(THREE, scene, own) {
    };
  }
  
@@ -721,13 +721,28 @@ index 7a9faa4..ee30844 100644
 +    box.union(geometry.boundingBox);
 +  }
 +  box.expandByScalar(6);
-+  const frustum = new THREE.Frustum();
++  const corners = [];
++  for (const x of [box.min.x, box.max.x]) {
++    for (const y of [box.min.y, box.max.y]) {
++      for (const z of [box.min.z, box.max.z]) {
++        corners.push([x, y, z]);
++      }
++    }
++  }
 +  const matrix = new THREE.Matrix4();
 +  return function isInView() {
 +    camera.updateMatrixWorld();
 +    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-+    frustum.setFromProjectionMatrix(matrix);
-+    return frustum.intersectsBox(box);
++    const { elements } = matrix;
++    // It's out of sight when all its corners lie past the same edge of the
++    // picture: the left or right one, the lower or upper one, or behind the eye.
++    const places = corners.map(([x, y, z]) => {
++      return [0, 1, 3].map((row) => { return elements[row] * x + elements[row + 4] * y + elements[row + 8] * z + elements[row + 12]; });
++    });
++    const isPastEdge = [0, 1].some((axis) => {
++      return places.every((place) => { return place[axis] < -place[2]; }) || places.every((place) => { return place[axis] > place[2]; });
++    });
++    return !isPastEdge && places.some((place) => { return place[2] > 0; });
 +  };
 +}
 +
@@ -745,7 +760,7 @@ index 7a9faa4..ee30844 100644
    const landSun = createSunMap(THREE, sun, { ...LAND_SHADOWS, size: SUN_SIZES[quality] });
    const spireSun = createSunMap(THREE, sun, { ...SPIRE_SHADOWS, size: SUN_SIZES[quality] });
    own.push(landSun, spireSun);
-@@ -185,19 +430,46 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -185,19 +445,46 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      }
    }
    for (const [paint, mesh] of nearby) {
@@ -795,7 +810,7 @@ index 7a9faa4..ee30844 100644
    await rest();
    const land = await buildLand(THREE, quality, rest);
    const townGroup = nearby.get("slab").parent;
-@@ -221,6 +493,8 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -221,6 +508,8 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    own.push(surfaces.rock, surfaces.sand, surfaces.spire, surfaces.ravine);
    for (const mesh of meshesOf(scene, tools, "ravine", ["rock"], false).values()) {
      mesh.material = surfaces.ravine;
@@ -804,7 +819,7 @@ index 7a9faa4..ee30844 100644
    }
    const hatch = [];
    for (const [parent, leaves] of meshesByGroup(scene, (material) => { return material === tools.materialFor("outside", "hatch"); })) {
-@@ -240,13 +514,17 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -240,13 +529,17 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      group.add(mesh);
      return mesh;
    }
@@ -825,7 +840,7 @@ index 7a9faa4..ee30844 100644
    scene.add(group);
    dressScene(scene);
    scene.updateMatrixWorld(true);
-@@ -254,8 +532,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -254,8 +547,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    const underTown = new THREE.PlaneGeometry(108, 134);
    underTown.rotateX(-Math.PI / 2);
    underTown.translate(2, -11, 34);
@@ -836,7 +851,7 @@ index 7a9faa4..ee30844 100644
    spireSun.draw(renderer, [...shades, land.sand]);
    await rest();
    // Under the door in the street lies nothing that the sun's map knows, and what
-@@ -267,9 +546,15 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -267,9 +561,15 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    underDoor.dispose();
    return {
      hatch,

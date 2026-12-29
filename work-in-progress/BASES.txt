@@ -2,8 +2,10 @@ v-dominion 587768b
 v-drowned a828487
 v-esila 587768b
 v-galaxy b50004d
+v-hexa eb14e81
 v-ishtar a828487
 v-miasma a828487
+v-midtown eb14e81
 v-nessus b50004d
 v-sanct 587768b
 v-valley b50004d
