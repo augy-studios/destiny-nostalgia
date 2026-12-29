@@ -4180,7 +4180,7 @@ index 027105a..6b3a35f 100644
      dropMirror() {
        state.hasMirror = false;
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around.js b/main-site/js/explore/ponds/gardens-of-esila-around.js
-index abf9319..6d4d2ee 100644
+index abf9319..75187f2 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around.js
 @@ -1,9 +1,10 @@
@@ -4254,7 +4254,7 @@ index abf9319..6d4d2ee 100644
    const lights = findLights(pond);
    // How finely round things are cut.
 -  const fine = countFor(quality, 1.35, 1, 0.66);
-+  const fine = countFor(quality, 1.35, 1, 0.6);
++  const fine = countFor(quality, 1.2, 1, 0.6);
  
    const pictures = await paintGarden(THREE, quality, { paving: countFor(quality, 1024, 768, 512), leaf: countFor(quality, 320, 224, 128), plan: countFor(quality, 2048, 1024, 768) }, breathe);
    const shared = makeShared(THREE, pictures);
@@ -4268,7 +4268,7 @@ index abf9319..6d4d2ee 100644
 -    await build("around-cliff", [[(heap) => { addRidge(heap, RIDGE_STRETCHES[index - 1], RIDGE_STRETCHES[index], { cell: countFor(quality, 1.5, 2.1, 3.4), face: countFor(quality, 20, 13, 8), top: countFor(quality, 8, 5, 4), back: countFor(quality, 16, 8, 6) }); }, "floor"]], false);
 +  const grounds = [];
 +  for (const piece of GROUNDS) {
-+    const ground = await makeGround(THREE, piece, countFor(quality, 0.8, 1.36, 2), breathe);
++    const ground = await makeGround(THREE, piece, countFor(quality, 0.95, 1.36, 2), breathe);
 +    shade.addSolid(ground.body, "shadow");
 +    grounds.push(ground);
    }
@@ -4282,13 +4282,13 @@ index abf9319..6d4d2ee 100644
 +    }
 +    await build("around-cliff-" + name, [[(heap) => { addRidge(heap, name, from, to, sizes); }, "floor"]], false);
 +  }
-+  const crags = fine * countFor(quality, 1, 0.8, 0.86);
++  const crags = fine * countFor(quality, 0.9, 0.8, 0.86);
 +  await build("around-crags", [[(heap) => { addCrags(heap, crags, true); }, "floor"]], true);
 +  await build("around-crags", [[(heap) => { addCrags(heap, crags, false); }, "floor"]], false);
    await build("around-stones", [
 -    [(heap) => { addStones(heap, random, countFor(quality, 22, 13, 10), Math.round(44 * fine)); }, "floor"],
 -    [(heap) => { addPads(heap, random, countFor(quality, 400, 190, 100)); }, "none"],
-+    [(heap) => { addStones(heap, random, countFor(quality, 22, 12, 8), Math.round(44 * fine)); }, "floor"],
++    [(heap) => { addStones(heap, random, countFor(quality, 17, 12, 8), Math.round(44 * fine)); }, "floor"],
 +    [(heap) => { addPads(heap, random, countFor(quality, 400, 190, 70)); }, "none"],
      [(heap) => { addBasinStones(heap, random, BASIN, countFor(quality, 130, 80, 34)); }, "none"],
    ], false);

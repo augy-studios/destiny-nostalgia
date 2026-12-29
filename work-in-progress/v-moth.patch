@@ -45,7 +45,7 @@ index 2c1f4a2..da12ded 100644
      isOpen: true,
 diff --git a/main-site/js/explore/ponds/mothyards-around-cliffs.js b/main-site/js/explore/ponds/mothyards-around-cliffs.js
 new file mode 100644
-index 0000000..93586d2
+index 0000000..5e014a6
 --- /dev/null
 +++ b/main-site/js/explore/ponds/mothyards-around-cliffs.js
 @@ -0,0 +1,589 @@
@@ -69,7 +69,7 @@ index 0000000..93586d2
 +  if (quality === "medium") {
 +    return { stride: 6, beds: 4, sides: 9, ledges: 18, round: 12, tunnel: 14, cap: 5 };
 +  }
-+  return { stride: 3.6, beds: 5, sides: 13, ledges: 36, round: 18, tunnel: 22, cap: 7 };
++  return { stride: 3.9, beds: 5, sides: 13, ledges: 36, round: 18, tunnel: 22, cap: 7 };
 +}
 +
 +// The numbers a piece of rock takes its picture from: the way along the face, which

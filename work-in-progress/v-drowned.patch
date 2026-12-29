@@ -1,5 +1,5 @@
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
-index 6c1a2f5..42929a9 100644
+index 6c1a2f5..7200ca0 100644
 --- a/main-site/js/explore/places.js
 +++ b/main-site/js/explore/places.js
 @@ -367,7 +367,7 @@ export const EXPLORE_MAPS = [
@@ -25,7 +25,7 @@ index 6c1a2f5..42929a9 100644
 +      spot("lair", "The hidden hall", [116, 11.2, -112], -2.92, 0.02),
 +      spot("chest", "The blue end of the hall", [122, 10.9, -66], -2.6, 0.06),
 +      spot("passage", "The wet way back", [138.6, 10.4, -50], -3.0, -0.04),
-+      spot("glow", "Glowing plants by the water", [72, 2.4, 94.4], 0.2, 0.06),
++      spot("glow", "Glowing plants by the water", [73, 2.2, 92], 0.44, 0.08),
        spot("above", "High above it all", [-46, 46, 34], -0.72, -0.42),
      ],
      isOpen: true,
@@ -278,7 +278,7 @@ index 0000000..485e1e7
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js b/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js
 new file mode 100644
-index 0000000..5466b95
+index 0000000..c95e6fe
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js
 @@ -0,0 +1,405 @@
@@ -299,7 +299,7 @@ index 0000000..5466b95
 +// The banks of glowing plants: middle x and z, half sizes, how many (of all),
 +// and how many tall stalks stand in it.
 +const BANKS = [
-+  { x: 68.6, z: 82.6, wide: 5.6, deep: 3.9, share: 0.42, stalks: 15 },
++  { x: 68.6, z: 82.8, wide: 6.3, deep: 4.3, share: 0.52, stalks: 15 },
 +  { x: 86.6, z: 87, wide: 4, deep: 1.8, share: 0.12, stalks: 4 },
 +  { x: 33.2, z: 103.4, wide: 5.8, deep: 2.6, share: 0.3, stalks: 2 },
 +  { x: 141.8, z: -36.8, wide: 1.2, deep: 4.6, share: 0.16, stalks: 0 },
@@ -565,7 +565,7 @@ index 0000000..5466b95
 +      const pointZ = bank.z + Math.sin(angle) * reach * bank.deep;
 +      const height = floorAt(pointX, pointZ);
 +      // Thinner toward the edge.
-+      if (random() < (reach - 0.6) * 1.8 || height < 0.2 || height > level + 0.9 || rockAt(pointX, height + 0.8, pointZ, true) > 0) {
++      if (random() < (reach - 0.6) * 1.8 || height < 0.2 || height > level + 1.5 || rockAt(pointX, height + 0.8, pointZ, true) > 0) {
 +        continue;
 +      }
 +      const size = 0.34 + random() * 0.3;
@@ -587,7 +587,7 @@ index 0000000..5466b95
 +      const reach = 0.16 + 0.42 * Math.sqrt(bunch * 3 / bank.stalks);
 +      const pointX = bank.x + Math.cos(angle) * reach * bank.wide;
 +      const pointZ = bank.z + Math.sin(angle) * reach * bank.deep;
-+      const size = 2.1 + random() * 1.1;
++      const size = 2.5 + random() * 1.3;
 +      stalks.push({ x: pointX, y: floorAt(pointX, pointZ) - 0.05, z: pointZ, sx: size * 1.5, sy: size, sz: size * 1.5, rotation: random() * 6.3, tiltX: (random() - 0.5) * 0.08, colour: new THREE.Color().setRGB(1, 1, 1) });
 +    }
 +    if (stalks.length > 0) {
@@ -689,7 +689,7 @@ index 0000000..5466b95
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js
 new file mode 100644
-index 0000000..e36ee3b
+index 0000000..9d007e7
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js
 @@ -0,0 +1,273 @@
@@ -736,7 +736,7 @@ index 0000000..e36ee3b
 +  "    if (here.x > 107.0 && here.z < -60.0) {",
 +  "      vec2 fromHole = here.xz - vec2(" + written(LAIR.holeX) + ", " + written(LAIR.holeZ) + ");",
 +  "      float bright = exp(-dot(fromHole, fromHole) / 260.0);",
-+  "      tint *= 0.78 + 0.95 * smoothstep(5.0, 17.0, here.y) + 2.3 * bright * smoothstep(8.0, 20.0, here.y);",
++  "      tint *= 0.78 + 0.72 * smoothstep(5.0, 17.0, here.y) + 2.3 * bright * smoothstep(8.0, 20.0, here.y);",
 +  "      thick *= 1.0 - 0.75 * smoothstep(20.0, 28.0, here.y);",
 +  "    }",
 +  "    float gone = 1.0 - exp(-thick / 12.0 * each);",
@@ -968,7 +968,7 @@ index 0000000..e36ee3b
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
 new file mode 100644
-index 0000000..5ddfdef
+index 0000000..031da0c
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
 @@ -0,0 +1,495 @@
@@ -1324,7 +1324,7 @@ index 0000000..5ddfdef
 +  [88.5, -117.5, 3.4, [0.22, 0.19, 0.38], [0.10, 0.10, 0.30], 0.016],
 +  [95, -118, 5, [0.185, 0.155, 0.16], [0.035, 0.03, 0.036], 0.008],
 +  // By the crystals, all in cyan.
-+  [102, -118.8, 3.6, [0.20, 0.36, 0.52], [0.10, 0.20, 0.33], 0.018],
++  [102, -118.8, 4.2, [0.22, 0.42, 0.62], [0.10, 0.20, 0.33], 0.018],
 +  // The hall, full of pink dust.
 +  [113, -113, 7, [0.50, 0.37, 0.37], [0.30, 0.195, 0.205], 0.026],
 +  [130, -112, 9, [0.56, 0.41, 0.40], [0.33, 0.215, 0.22], 0.030],
@@ -1341,10 +1341,10 @@ index 0000000..5ddfdef
 +  [84, 46, 18, [0.12, 0.155, 0.28], [0.075, 0.11, 0.225], 0.026],
 +  [58, 66, 10, [0.13, 0.18, 0.33], [0.085, 0.13, 0.28], 0.028],
 +  // The blue cavern: thick bright air.
-+  [42, 96, 10, [0.17, 0.25, 0.46], [0.048, 0.098, 0.27], 0.036],
++  [42, 96, 10, [0.17, 0.25, 0.46], [0.070, 0.135, 0.33], 0.036],
 +  [30, 104, 6, [0.24, 0.38, 0.62], [0.17, 0.32, 0.56], 0.036],
 +  // The pool, and the red-brown end past it.
-+  [70, 88, 9, [0.16, 0.215, 0.31], [0.062, 0.100, 0.165], 0.022],
++  [70, 88, 9, [0.21, 0.265, 0.39], [0.078, 0.120, 0.200], 0.022],
 +  [85, 84, 4, [0.15, 0.20, 0.29], [0.055, 0.085, 0.14], 0.018],
 +  [97, 75, 5, [0.30, 0.205, 0.172], [0.046, 0.031, 0.027], 0.010],
 +  // The mouth: grey-blue, with daylight mist toward the opening.
@@ -1379,9 +1379,9 @@ index 0000000..5ddfdef
 +const LAMPS = [
 +  // Daylight in the porch, and the violet glow on the jambs behind it.
 +  [76, 10, -116, 9, 1.0, 0.86, 1.0],
-+  [88.8, 5.8, -117.6, 4.0, 0.85, 0.85, 3.2],
++  [88.8, 5.8, -117.6, 4.6, 1.15, 1.2, 4.2],
 +  // The crystals.
-+  [CRYSTALS.x + 1, 8.6, CRYSTALS.z + 0.4, 4.2, 0.42, 1.35, 2.2],
++  [CRYSTALS.x + 1, 8.6, CRYSTALS.z + 0.4, 5.6, 0.62, 1.95, 3.1],
 +  [104.6, 10.6, -115.4, 3.4, 0.30, 1.0, 1.9],
 +  // The blue over the terrace, the chest, the pale light in the exit.
 +  [123, 15.6, -63, 9, 0.10, 0.24, 0.62],
@@ -1389,7 +1389,7 @@ index 0000000..5ddfdef
 +  [139.4, 11, -48, 4, 0.55, 0.62, 1.1],
 +  // The glowing plants: by the wet passage, the cavern's, the pool's two.
 +  [142.6, 9.9, -36.6, 5.4, 0.75, 1.75, 2.0],
-+  [33.4, 4.1, 102.8, 8.6, 1.25, 2.4, 2.9],
++  [33.4, 4.1, 102.8, 9.4, 1.60, 2.9, 3.6],
 +  [68.6, 2.6, 83.6, 8.6, 1.05, 1.95, 2.25],
 +  [86.6, 2.6, 86.4, 4.4, 0.50, 1.15, 1.25],
 +  // A warm patch in the red-brown cave.
@@ -1468,7 +1468,7 @@ index 0000000..5ddfdef
 +  { name: "around-pool-cave", from: [54, -3, MOUTH.z + 1.2], to: [110, 16, 106] },
 +];
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-lair.js b/main-site/js/explore/ponds/drowned-wishes-around-lair.js
-index f8f4ed7..3d3a494 100644
+index f8f4ed7..bc698ce 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-lair.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-lair.js
 @@ -1,251 +1,557 @@
@@ -2010,8 +2010,8 @@ index f8f4ed7..3d3a494 100644
 +// Splinters of blue crystal: the same numbers. The first two are the slabs in
 +// the tunnel: one upright, one that hangs down from the roof.
 +const SPLINTERS = [
-+  [CRYSTALS.x, 8.9, -121.2, 1.5, 7.6, 1.3, 0.16, 0.4, -0.12, 1.05], [CRYSTALS.x + 1.4, 8.2, -121.8, 1.1, 5.6, 1, 0.1, 0.9, -0.2, 0.8], [CRYSTALS.x - 1.4, 7.9, -121.9, 0.8, 5, 0.7, 0.05, 0.2, 0.08, 0.7],
-+  [104.2, 11.4, -116.4, 1.6, 8.4, 1.3, -0.9, 0.35, 0.3, 1.1], [105.6, 12.2, -115, 1.1, 5.4, 0.9, -1.1, 0.1, 0.5, 0.95], [103.4, 9.4, -114.6, 0.7, 3.4, 0.6, -0.6, 0.6, 0.6, 1],
++  [CRYSTALS.x, 8.9, -121.2, 2.4, 8.4, 1.7, 0.16, 0.4, -0.12, 1.05], [CRYSTALS.x + 1.4, 8.2, -121.8, 1.1, 5.6, 1, 0.1, 0.9, -0.2, 0.8], [CRYSTALS.x - 1.4, 7.9, -121.9, 0.8, 5, 0.7, 0.05, 0.2, 0.08, 0.7],
++  [104.2, 11.4, -116.4, 2.2, 8.8, 1.5, -0.9, 0.35, 0.3, 1.1], [105.6, 12.2, -115, 1.1, 5.4, 0.9, -1.1, 0.1, 0.5, 0.95], [103.4, 9.4, -114.6, 0.7, 3.4, 0.6, -0.6, 0.6, 0.6, 1],
 +  // At the ledge's foot, and in the hall's roof.
 +  [118.2, 7, -103.4, 1.7, 5.2, 0.9, 0.4, 0.5, 0.35, 0.85],
 +  [119.6, 17.2, -108, 3.4, 5.4, 4.4, 0.7, 0.3, 0.5, 0.75], [126.6, 18, -105.4, 5, 3.2, 3.6, 0.3, 0.7, -0.3, 0.7],
