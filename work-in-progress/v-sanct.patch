@@ -12,7 +12,7 @@ index b788256..a843e61 100644
    // Green air, white falls and pink blossom.
    "boundless-horizon": {
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
-index 6c1a2f5..ae5011f 100644
+index 6c1a2f5..36c8124 100644
 --- a/main-site/js/explore/places.js
 +++ b/main-site/js/explore/places.js
 @@ -153,11 +153,12 @@ export const EXPLORE_MAPS = [
@@ -25,9 +25,9 @@ index 6c1a2f5..ae5011f 100644
 -      spot("islands", "The ruins on the left", [-50, 7.5, -18], 0.6, -0.12),
 -      spot("dark-wall", "The big dark wall", [44, 6, 16], -1.05, 0.16),
 -      spot("mind", "Face to face with it", [0, 12, -44], 0, 0.1),
-+      spot("islands", "The lilies on the left", [-60, 8.2, -30], 0.7, -0.1),
++      spot("islands", "The lilies on the left", [-61, 8.6, -28], -0.3, 0),
 +      spot("right-lawn", "The lawn on the right", [57, 5.4, -19], 0.12, 0.06),
-+      spot("dark-wall", "The big dark wall", [30, 6, 10], -1.2, 0.3),
++      spot("dark-wall", "The big dark wall", [30, 6, 10], -0.98, 0.26),
 +      spot("mind", "Face to face with it", [0, 10, -14], 0, 0.12),
        spot("behind", "The sky behind you", [0, 2.4, 8], 3.05, 0.1),
        spot("above", "High above it all", [0, 50, 40], 0, -0.6),
@@ -1284,7 +1284,7 @@ index 0000000..0d1c6e6
 +  }
 +}
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around-look.js b/main-site/js/explore/ponds/sanctified-mind-around-look.js
-index e7410fd..99c9903 100644
+index e7410fd..f372a4b 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around-look.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around-look.js
 @@ -363,7 +363,7 @@ export function makeGardenMaterial(THREE, { surfaces, quality, wetness, isBroken
@@ -1302,7 +1302,7 @@ index e7410fd..99c9903 100644
          "gl_FragColor.rgb += (gardenColour + 0.2) * vec3(0.09, 0.125, 0.13) * (1.0 - smoothstep(0.0, 0.12, gl_FragColor.g));",
 -        "gl_FragColor.rgb += vColor.rgb * vec3(0.5, 0.6, 0.76) * gardenGlint * (1.0 - gardenCover);",
 +        "// The machine's dashes: white, or orange where it is burnt.",
-+        "vec3 gardenLamp = mix(vec3(0.5, 0.6, 0.76), vec3(0.85, 0.42, 0.18), step(1.25, vColor.r / max(vColor.b, 0.001)));",
++        "vec3 gardenLamp = mix(vec3(0.5, 0.6, 0.76), vec3(0.85, 0.5, 0.25), step(1.25, vColor.r / max(vColor.b, 0.001)));",
 +        "gl_FragColor.rgb += vColor.rgb * gardenLamp * gardenGlint * (1.0 - gardenCover);",
          "#ifdef USE_FOG",
          "  float gardenDepth = fogDensity * vFogDepth * 0.78;",
@@ -1312,7 +1312,7 @@ index e7410fd..99c9903 100644
                pen.fillStyle = "rgb(" + Math.round(212 * light) + ", " + Math.round(226 * light) + ", " + Math.round(255 * light) + ")";
              } else {
 -              pen.fillStyle = "rgb(" + Math.round(246 * light) + ", " + Math.round(112 * light * light) + ", " + Math.round(58 * light * light) + ")";
-+              pen.fillStyle = "rgb(" + Math.round(246 * light) + ", " + Math.round(158 * light) + ", " + Math.round(98 * light) + ")";
++              pen.fillStyle = "rgb(" + Math.round(246 * light) + ", " + Math.round(182 * light) + ", " + Math.round(124 * light) + ")";
              }
              pen.fillRect(Math.round((start + left + line * 5) * unit), Math.round(down * unit), Math.max(1, Math.round((2.4 + random() * 1.8) * unit)), Math.max(1, Math.round(high * unit)));
            }
@@ -1337,7 +1337,7 @@ index e7410fd..99c9903 100644
    }
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around-machines.js b/main-site/js/explore/ponds/sanctified-mind-around-machines.js
 new file mode 100644
-index 0000000..114c53a
+index 0000000..53e579c
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sanctified-mind-around-machines.js
 @@ -0,0 +1,512 @@
@@ -1361,7 +1361,7 @@ index 0000000..114c53a
 +const BURNT_MACHINE = [0.95, 0.74, 0.58];
 +// The slivers of light: white on the left and in the middle, orange on the right.
 +export const WHITE_SHARD = [0.5, 0.66, 0.86];
-+export const ORANGE_SHARD = [0.82, 0.4, 0.17];
++export const ORANGE_SHARD = [0.84, 0.48, 0.24];
 +
 +// The pit in the milk: its outline is a triangle with the wide side to the Mind
 +// and a point far out. INNER is how much of it is left inside the stone border,
@@ -1854,7 +1854,7 @@ index 0000000..114c53a
 +  ].join("\n"));
 +}
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around.js b/main-site/js/explore/ponds/sanctified-mind-around.js
-index e1a6923..167f894 100644
+index e1a6923..ba40e4f 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around.js
 @@ -1,21 +1,25 @@
@@ -1993,7 +1993,7 @@ index e1a6923..167f894 100644
        const size = tall * (0.34 + random() * 0.42);
        const light = 0.52 + 0.44 * random();
 -      tufts.push({ x: pointX, y: height - 0.05, z: pointZ, sx: size * 1.15, sy: size * (0.75 + random() * 0.6), sz: size * 1.15, rotation: random() * 6.28, tiltX: (random() - 0.5) * 0.3, tiltZ: (random() - 0.5) * 0.3, colour: [light * 1.85, light, light * 0.98] });
-+      tufts.push({ x: pointX, y: height - 0.05, z: pointZ, sx: size * 1.15, sy: size * (0.75 + random() * 0.6), sz: size * 1.15, rotation: random() * 6.28, tiltX: (random() - 0.5) * 0.3, tiltZ: (random() - 0.5) * 0.3, colour: [light * 2.3, light * 2.05, light * 1.5] });
++      tufts.push({ x: pointX, y: height - 0.05, z: pointZ, sx: size * 1.15, sy: size * (0.75 + random() * 0.6), sz: size * 1.15, rotation: random() * 6.28, tiltX: (random() - 0.5) * 0.3, tiltZ: (random() - 0.5) * 0.3, colour: [light * 2.08, light * 2.06, light * 1.58] });
      }
      return tufts;
    }
@@ -2107,7 +2107,7 @@ index e1a6923..167f894 100644
    group.add(leafMesh);
    await breathe();
 -  const tufts = pickTufts(random, { floor: countFor(quality, 800, 560, 300), ledge: countFor(quality, 1400, 1000, 480), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
-+  const tufts = pickTufts(random, { floor: countFor(quality, 800, 560, 300), ledge: countFor(quality, 1000, 760, 440), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
++  const tufts = pickTufts(random, { floor: countFor(quality, 800, 560, 300), ledge: countFor(quality, 900, 700, 420), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
    await breathe();
    const tuftGeometry = makeTuftCards(THREE, countFor(quality, 3, 2, 2));
    const grassPicture = paintGrass(THREE, quality, random);
@@ -2129,11 +2129,11 @@ index e1a6923..167f894 100644
    }
 +  // Beds of white lilies on the left, pink daisies on the right.
 +  const bloomMaterial = keepCardNormals(addSway(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: "#0d1116" }), sway, 0.06, "garden-blooms"));
-+  const lilies = pickBlooms(random, countFor(quality, 390, 170, 80), left.lilies, islandTops, function lilyColour(share) {
++  const lilies = pickBlooms(random, countFor(quality, 370, 170, 80), left.lilies, islandTops, function lilyColour(share) {
 +    const light = 0.95 + 0.5 * share;
 +    return [light, light, light * 1.05];
 +  });
-+  const lilyMesh = plantMany(THREE, group, makeBlooms(THREE, countFor(quality, 6, 5, 4), 0.26, 1), bloomMaterial, lilies);
++  const lilyMesh = plantMany(THREE, group, makeBlooms(THREE, countFor(quality, 6, 5, 4), 0.3, 0.74), bloomMaterial, lilies);
 +  lilyMesh.name = "around-lilies";
 +  const daisies = pickBlooms(random, countFor(quality, 320, 170, 70), right.daisies, islandTops, function daisyColour(share) {
 +    return [0.74 + 0.3 * share, 0.16 + 0.16 * share, 0.38 + 0.24 * share];

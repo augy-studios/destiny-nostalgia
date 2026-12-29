@@ -166,10 +166,10 @@ index d7db638..d8b92c0 100644
    }
  `;
 diff --git a/main-site/js/explore/rooms/upended-arena.js b/main-site/js/explore/rooms/upended-arena.js
-index b44baa9..3489a37 100644
+index b44baa9..c16633f 100644
 --- a/main-site/js/explore/rooms/upended-arena.js
 +++ b/main-site/js/explore/rooms/upended-arena.js
-@@ -1,319 +1,262 @@
+@@ -1,319 +1,265 @@
 -// Explore: the arena of Dominion, three floors of pale stone that float like
 -// trays, with their stairs, the blocks with red glass on top and the pillars with
 -// signs; and the long stair up to the platform under the great block.
@@ -220,6 +220,8 @@ index b44baa9..3489a37 100644
  ];
 -const PILLARS = [[-6.9, -27.4, 4], [6.9, -27.4, 4]];
 -const CORNER_PIECES = 5;
++// How many sides the beads on the tongue of the basin have.
++const BEAD_SIDES = 20;
 +const PILLARS = [[-4.7, -5.6, 2.8], [4.7, -5.6, 2.8]];
  
 -function spread(outline, amount, x, z) {
@@ -360,10 +362,10 @@ index b44baa9..3489a37 100644
 +  // Four round beads in a row on the tongue.
 +  for (let index = 0; index < 4; index += 1) {
 +    const middle = BASIN.front + 0.75 + index * 1.08;
-+    const rings = [[0.46, floor + 0.12], [0.44, floor + 0.3], [0.26, floor + 0.42]].map(([radius, y]) => {
++    const rings = [[0.45, floor + 0.12], [0.47, floor + 0.21], [0.43, floor + 0.31], [0.34, floor + 0.39], [0.23, floor + 0.43]].map(([radius, y]) => {
 +      const ring = [];
-+      for (let piece = 0; piece < 12; piece += 1) {
-+        const angle = (piece / 12) * Math.PI * 2;
++      for (let piece = 0; piece < BEAD_SIDES; piece += 1) {
++        const angle = (piece / BEAD_SIDES) * Math.PI * 2;
 +        ring.push([Math.cos(angle) * radius, y, middle + Math.sin(angle) * radius]);
 +      }
 +      return ring;
@@ -387,15 +389,15 @@ index b44baa9..3489a37 100644
 -    builder.quad([oneX, oneY, back, 0.8, 0, 0], [oneX, oneY, front, 0.8, 0, 0], [twoX, twoY, front, 0.8, 0, 0], [twoX, twoY, back, 0.8, 0, 0], [way, 1, 0], kind);
 -    for (const [z, face] of [[back, -1], [front, 1]]) {
 -      builder.triangle([x, floor, z, 0.6, 0, 0], [oneX, oneY, z, 0.7, 0, 0], [twoX, twoY, z, 0.8, 0, 0], [0, 0, face], kind);
-+    for (let ring = 0; ring < 2; ring += 1) {
-+      for (let piece = 0; piece < 12; piece += 1) {
-+        const next = (piece + 1) % 12;
++    for (let ring = 0; ring < rings.length - 1; ring += 1) {
++      for (let piece = 0; piece < BEAD_SIDES; piece += 1) {
++        const next = (piece + 1) % BEAD_SIDES;
 +        const lower = [rings[ring][piece], rings[ring][next]];
 +        const upper = [rings[ring + 1][next], rings[ring + 1][piece]];
 +        builder.quad([...lower[0], 0.6, 0, 0], [...lower[1], 0.6, 0, 0], [...upper[0], 1, 0, 0], [...upper[1], 1, 0, 0], [lower[0][0], 0.4, lower[0][2] - middle], KINDS.gloss);
 +      }
      }
-+    builder.face(rings[2], [0, 1, 0], KINDS.gloss, 0.5);
++    builder.face(rings[rings.length - 1], [0, 1, 0], KINDS.gloss, 0.5);
    }
 -  const [endX, endY] = line[pieces];
 -  for (const [z, face] of [[back, -1], [front, 1]]) {
@@ -643,7 +645,8 @@ index b44baa9..3489a37 100644
 +function addLongStair(builder) {
 +  const { west, east, front, back, from, to } = LONG_STAIRS;
 +  builder.stairs(west, east, LONG_STAIRS, KINDS.stone);
-+  for (const x of [west, east]) {
++  // A little narrower than the steps, whose sides would flicker with it.
++  for (const x of [west + 0.08, east - 0.08]) {
 +    builder.face([[x, from - 0.2, front], [x, to - 0.2, back], [x, to - 5, back - 2], [x, from - 1.5, front - 2]], [x, 0, 0], KINDS.edge, 0.7);
    }
 -  builder.face(disc, [0, 0, 1], KINDS.gloss, 0.8);
@@ -651,7 +654,7 @@ index b44baa9..3489a37 100644
 -  const wall = { west: -half * 0.86, east: half * 0.86, low: height, high: height + 2.7, z: back + 1.1 };
 -  builder.box(wall.west - 0.12, wall.east + 0.12, wall.low, wall.high + 0.12, wall.z - 0.5, wall.z, KINDS.altar, { bevel: 0.05 });
 -  builder.quad([wall.west, wall.low + 0.15, wall.z + 0.02, 1, 0, 0], [wall.east, wall.low + 0.15, wall.z + 0.02, 1, 1, 0], [wall.east, wall.high, wall.z + 0.02, 1, 1, 1], [wall.west, wall.high, wall.z + 0.02, 1, 0, 1], [0, 0, 1], KINDS.altar);
-+  builder.face([[west, from - 1.5, front - 2], [east, from - 1.5, front - 2], [east, to - 5, back - 2], [west, to - 5, back - 2]], [0, -1, 0.5], KINDS.edge, 0.5);
++  builder.face([[west + 0.08, from - 1.5, front - 2], [east - 0.08, from - 1.5, front - 2], [east - 0.08, to - 5, back - 2], [west + 0.08, to - 5, back - 2]], [0, -1, 0.5], KINDS.edge, 0.5);
  }
  
  export function buildArena(builder) {
@@ -701,7 +704,7 @@ index b44baa9..3489a37 100644
    for (const tower of TOWERS) {
      addTower(builder, tower);
    }
-@@ -321,44 +264,29 @@ export function buildArena(builder) {
+@@ -321,44 +267,29 @@ export function buildArena(builder) {
      addWedge(builder, wedge);
    }
    for (const [x, z, floor] of PILLARS) {
@@ -1343,7 +1346,7 @@ index b7afcf3..c78806a 100644
  
 diff --git a/main-site/js/explore/rooms/upended-gallery.js b/main-site/js/explore/rooms/upended-gallery.js
 new file mode 100644
-index 0000000..9ea7200
+index 0000000..469378f
 --- /dev/null
 +++ b/main-site/js/explore/rooms/upended-gallery.js
 @@ -0,0 +1,121 @@
@@ -1375,8 +1378,8 @@ index 0000000..9ea7200
 +    builder.box(rail - 0.2, rail + 0.2, low, low + 2.6, back - 4, front + 6, KINDS.edge, { bevel: 0, hasUnderside: true, footShade: 0.7, underShade: 0.6 });
 +  }
 +  // The body the beams hang from.
-+  const [west, east] = ordered(inner + side * 0.4, outer);
-+  builder.box(west, east, under + 1.6, under + 6.2, front + 0.8, back, KINDS.plate, { bevel: 0, hasTop: false, hasUnderside: true, footShade: 0.6, underShade: 0.4 });
++  const [west, east] = ordered(inner + side * 0.4, outer - side * 0.3);
++  builder.box(west, east, under + 1.6, under + 6.2, front + 0.8, back - 0.3, KINDS.plate, { bevel: 0, hasTop: false, hasUnderside: true, footShade: 0.6, underShade: 0.4 });
 +}
 +
 +// The mass over the road or the lip: a wall that leans out a little, with tall
@@ -1438,7 +1441,7 @@ index 0000000..9ea7200
 +    builder.solid(rectangle(inner - 2.35, inner - 0.75, z - 1.1, z + 1.1), rectangle(inner - 2.45, inner - 0.95, z - 0.95, z + 0.95), floor, floor + 0.9, KINDS.plate, { bevel: 0.08, footShade: 0.6 });
 +  }
 +  // The back wall of the road, and what hangs over it.
-+  addMass(builder, { inner: inner - 8.6, outer, front: front + 7, back, bottom: floor - 0.2, lean: -1.5 }, -1, detail);
++  addMass(builder, { inner: inner - 8.6, outer: outer + 0.15, front: front + 7, back: back - 0.15, bottom: floor - 0.2, lean: -1.5 }, -1, detail);
 +  addMass(builder, { inner: inner - 2.4, outer: inner - 11.5, front: front + 12, back: back - 0.5, bottom: 45, lean: 2 }, -1, detail);
 +}
 +
@@ -1446,12 +1449,12 @@ index 0000000..9ea7200
 +function addEast(builder, detail) {
 +  const { inner, outer, front, back, floor, under } = GALLERY.east;
 +  const lower = rectangle(inner, outer, front, back);
-+  const upper = rectangle(inner + 2.2, outer, front + 1.6, back);
++  const upper = rectangle(inner + 2.2, outer - 0.3, front + 1.6, back - 0.3);
 +  builder.solid(lower, upper, floor, floor + 5.4, KINDS.edge, { bevel: 0.1, footShade: 0.9 });
 +  builder.box(inner, outer, under + 1.8, floor, front, back, KINDS.edge, { bevel: 0, hasTop: false, hasUnderside: true, footShade: 0.8 });
 +  addUnderside(builder, GALLERY.east, 1);
 +  addScales(builder, inner, 1, front, back, under + 1.8, floor, 26 * detail);
-+  addMass(builder, { inner: inner + 2.8, outer, front: front + 2.4, back, bottom: floor + 5.2, lean: 2.4 }, 1, detail);
++  addMass(builder, { inner: inner + 2.8, outer: outer - 0.15, front: front + 2.4, back: back - 0.15, bottom: floor + 5.2, lean: 2.4 }, 1, detail);
 +}
 +
 +// A grooved hulk that hangs beside the arena in the south west, dark in the dark.
@@ -2298,7 +2301,7 @@ index 12e5b2a..dab2a3d 100644
    if (y > GIANT.top - 2 && isOverGiant(x, z)) {
 diff --git a/main-site/js/explore/rooms/upended-platform.js b/main-site/js/explore/rooms/upended-platform.js
 new file mode 100644
-index 0000000..084c1c6
+index 0000000..8c8fad2
 --- /dev/null
 +++ b/main-site/js/explore/rooms/upended-platform.js
 @@ -0,0 +1,138 @@
@@ -2355,10 +2358,10 @@ index 0000000..084c1c6
 +    const [near, far] = [side * from, side * to].sort((one, two) => {
 +      return one - two;
 +    });
-+    builder.box(near, far, height - 0.05, height + 0.025, -47.32, -46.68, KINDS.gloss, { bevel: 0 });
-+    builder.box(near, far, height - 0.05, height + 0.09, -46.68, -46.46, KINDS.slab, { bevel: 0.03 });
-+    builder.box(near, far, height - 0.05, height + 0.09, -47.54, -47.32, KINDS.slab, { bevel: 0.03 });
-+    builder.solid(roundedRectangle(side * to - 0.7, side * to + 0.7, -47.7, -46.3, 0.69, 4), roundedRectangle(side * to - 0.7, side * to + 0.7, -47.7, -46.3, 0.69, 4), height - 0.05, height + 0.12, KINDS.slab, { bevel: 0.04 });
++    builder.box(near, far, height - 0.05, height + 0.05, -47.32, -46.68, KINDS.gloss, { bevel: 0 });
++    builder.box(near, far, height - 0.05, height + 0.13, -46.68, -46.46, KINDS.slab, { bevel: 0.03 });
++    builder.box(near, far, height - 0.05, height + 0.13, -47.54, -47.32, KINDS.slab, { bevel: 0.03 });
++    builder.solid(roundedRectangle(side * to - 0.7, side * to + 0.7, -47.7, -46.3, 0.69, 4), roundedRectangle(side * to - 0.7, side * to + 0.7, -47.7, -46.3, 0.69, 4), height - 0.05, height + 0.17, KINDS.slab, { bevel: 0.04 });
 +  }
 +  builder.box(-field.half + 0.4, field.half - 0.4, height - 0.05, height + 0.14, field.back, field.back + 0.4, KINDS.slab, { bevel: 0.03 });
 +  // Large flat stones that have worked loose, all over the dark floor.
@@ -2371,7 +2374,7 @@ index 0000000..084c1c6
 +    }
 +    const wide = 0.5 + chanceAt(index, 233);
 +    const long = 0.6 + 1.3 * chanceAt(index, 234);
-+    builder.box(x - wide, x + wide, height - 0.1, height + 0.02 + 0.002 * index, z - long, z + long, KINDS.slab, { bevel: 0.02 });
++    builder.box(x - wide, x + wide, height - 0.1, height + 0.05 + 0.004 * index, z - long, z + long, KINDS.slab, { bevel: 0.02 });
 +  }
 +}
 +

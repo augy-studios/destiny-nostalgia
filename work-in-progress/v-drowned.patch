@@ -2285,7 +2285,7 @@ index 8858196..07cf000 100644
      tufts.push({ x: pointX, y: ground.heightAt(pointX, pointZ) - 0.03, z: pointZ, sx: 0.5 + size * 1.6, sy: size, sz: 0.5 + size * 1.6, rotation: random() * 6.3, tiltX: (random() - 0.5) * 0.3, colour: new THREE.Color().setRGB(1.5 + warm * 1.1, 1.45 + warm * 0.6, 1.1) });
      if (index % 200 === 0) {
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-look.js b/main-site/js/explore/ponds/drowned-wishes-around-look.js
-index 6906508..f627ddc 100644
+index 6906508..5ea09e4 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-look.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-look.js
 @@ -7,7 +7,8 @@
@@ -2419,9 +2419,9 @@ index 6906508..f627ddc 100644
    "stone *= mix(1.0, 0.40 + 1.7 * small, 0.65 * nearBy);",
    "stone *= mix(1.0, (0.42 + 1.0 * plate) * mix(0.40, 1.0, plates.g), torn);",
 -  "stone = mix(stone, greyOf(stone) * vec3(0.98, 0.80, 0.88) * (0.62 + 1.4 * pebble.g), share.x);",
-+  "stone = mix(stone, greyOf(stone) * vec3(1.02, 0.88, 0.76) * (0.52 + 1.35 * pebble.g), share.x);",
++  "stone = mix(stone, greyOf(stone) * vec3(0.86, 0.72, 0.62) * (0.52 + 1.35 * pebble.g), share.x);",
 +  // The mud is brown-grey, with only a breath of the sunset's red.
-+  "stone = mix(stone, greyOf(stone) * vec3(1.14, 0.97, 0.88), 0.62 * (1.0 - share.x));",
++  "stone = mix(stone, greyOf(stone) * vec3(1.00, 0.86, 0.77), 0.66 * (1.0 - share.x));",
    "stone *= 1.0 - 0.35 * scoop;",
    "vec3 earth = mix(vec3(0.060, 0.052, 0.022), vec3(0.150, 0.118, 0.046), smoothstep(0.35, 0.65, middle)) * (0.35 + 2.3 * small);",
    "stone = mix(stone, earth, smoothstep(0.15, 0.6, share.y + (small - 0.3) * 0.8) * 0.9);",
@@ -3114,7 +3114,7 @@ index 43d13bd..79fedb8 100644
        own.mirrorShare.value = 0;
        return;
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around.js b/main-site/js/explore/ponds/drowned-wishes-around.js
-index 6152703..13a633a 100644
+index 6152703..516d87e 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around.js
 @@ -1,9 +1,11 @@
@@ -3219,7 +3219,7 @@ index 6152703..13a633a 100644
    for (let index = 1; index < CLIFF_STRETCHES.length; index += 1) {
      const cliff = makeHeap(bodies);
 -    addCliff(cliff, CLIFF_STRETCHES[index - 1], CLIFF_STRETCHES[index], { cell: countFor(quality, 0.9, 1.35, 2.2), isFine: quality !== "low" });
-+    addCliff(cliff, CLIFF_STRETCHES[index - 1], CLIFF_STRETCHES[index], { cell: countFor(quality, 1, 1.5, 2.36), isFine: quality !== "low" });
++    addCliff(cliff, CLIFF_STRETCHES[index - 1], CLIFF_STRETCHES[index], { cell: countFor(quality, 1.1, 1.8, 2.36), isFine: quality !== "low" });
      keep(cliff, true, "around-cliff", false);
      await breathe();
    }
@@ -3369,14 +3369,14 @@ index 6152703..13a633a 100644
      groundReach: 200,
      // Moves the leaves and the mist and follows the weather's light. `weather`
      // is weather.js's snapshot, or null for a clear day.
-@@ -336,13 +377,13 @@ export async function buildAround(THREE, options) {
-         return;
-       }
-       water.dropMirror();
--      for (const plants of [grass, ferns]) {
-+      for (const plants of [grass, ferns, ...inside.thin]) {
+@@ -339,10 +380,14 @@ export async function buildAround(THREE, options) {
+       for (const plants of [grass, ferns]) {
          plants.count = Math.ceil(plants.count * 0.25);
        }
++      // The caves cost little, and their plants are what one comes to see.
++      for (const plants of inside.thin) {
++        plants.count = Math.ceil(plants.count * 0.6);
++      }
        shards.count = Math.ceil(shards.count * 0.2);
        // Every second leaf goes; each is a card of two triangles.
        group.traverse(function thin(object) {
@@ -3385,7 +3385,7 @@ index 6152703..13a633a 100644
            object.geometry.userData.isThin = true;
            const kept = Array.from(object.geometry.getIndex().array).filter((corner, place) => {
              return Math.floor(place / 6) % 2 === 0;
-@@ -356,7 +397,7 @@ export async function buildAround(THREE, options) {
+@@ -356,7 +401,7 @@ export async function buildAround(THREE, options) {
      },
      dispose() {
        water.dispose();
@@ -3409,3 +3409,18 @@ index 4f36bfe..3df2b42 100644
    "sunken-lair": [
      // The dark pool on the mossy shelf.
      { x: 28, z: -178, radiusX: 13, radiusZ: 8.4, height: 15.5 },
+diff --git a/main-site/js/fishing/ponds/drowned-wishes.js b/main-site/js/fishing/ponds/drowned-wishes.js
+index 109462a..a672110 100644
+--- a/main-site/js/fishing/ponds/drowned-wishes.js
++++ b/main-site/js/fishing/ponds/drowned-wishes.js
+@@ -243,8 +243,8 @@ function makeStones(THREE, detail) {
+   return [
+     makeDrawnStone(THREE, LEFT_BOULDER, LEFT_FRAME, detail, 0.3, 401),
+     makeDrawnStone(THREE, MIDDLE_BOULDER, MIDDLE_FRAME, detail, 0.42, 411),
+-    // The cliff behind it keeps the sun off the right-hand one.
+-    tintGeometry(right, [0.3, 0.17, 0.12]),
++    // The cliff behind it keeps the sun off the right-hand one: dark grey-brown.
++    tintGeometry(right, [0.34, 0.265, 0.25]),
+     makeDrawnStone(THREE, PYRAMID_ROCK, PYRAMID_FRAME, Math.ceil(detail / 2), 0.07, 441),
+     tintGeometry(pale, [1, 0.86, 0.9]),
+   ];

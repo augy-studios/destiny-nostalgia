@@ -10544,10 +10544,10 @@ index 0000000..ebbed12
 +});
 diff --git a/main-site/js/explore/rooms/tower-two-hangar-bay.js b/main-site/js/explore/rooms/tower-two-hangar-bay.js
 new file mode 100644
-index 0000000..5591745
+index 0000000..7ebc48c
 --- /dev/null
 +++ b/main-site/js/explore/rooms/tower-two-hangar-bay.js
-@@ -0,0 +1,257 @@
+@@ -0,0 +1,258 @@
 +// Explore: the crew's lower floor in the west of the Hangar in the Tower of Destiny 2: bright
 +// plates, a blue ground sheet with the white parts of a small ship, two red hoists, a raised
 +// walk along the wall before the tall shaft that climbs to the Courtyard, the plate with 001,
@@ -10686,7 +10686,8 @@ index 0000000..5591745
 +  const edge = look("steel", [0.62, 0.62, 0.68], IN);
 +  const steps = STEPS;
 +  for (const [from, to] of [[LOW.back, steps[0]], [steps[1], LOW.front]]) {
-+    w.box([WALK, -0.14, (from + to) / 2], [0.12, 0.28, to - from], edge);
++    // Its top stands a hair over the walk, or the two would share a plane and flicker.
++    w.box([WALK, -0.128, (from + to) / 2], [0.12, 0.28, to - from], edge);
 +    const count = Math.round((to - from) / 1.7);
 +    for (let index = 0; index <= count; index += 1) {
 +      const z = from + 0.1 + ((to - from - 0.2) * index) / count;
@@ -11942,10 +11943,10 @@ index 0000000..2ce91ee
 +  return shine;
 +});
 diff --git a/main-site/js/explore/rooms/tower-two-hangar.js b/main-site/js/explore/rooms/tower-two-hangar.js
-index bf9e61a..409f968 100644
+index bf9e61a..d8ffeb4 100644
 --- a/main-site/js/explore/rooms/tower-two-hangar.js
 +++ b/main-site/js/explore/rooms/tower-two-hangar.js
-@@ -1,399 +1,242 @@
+@@ -1,399 +1,244 @@
 -// Explore: the Hangar of the Tower of Destiny 2: a tall steel hall whose great door
 -// opens to the mountains in the north, with red legs, cranes and ducts, Amanda
 -// Holliday's work place, and a sunken dock in the south that looks out over the City.
@@ -12383,7 +12384,9 @@ index bf9e61a..409f968 100644
 +  // steel, and a band of padded plates runs along it higher up.
 +  const west = plane([left, 0, front], [0, -1]);
 +  const bay = [front - LOW.front, front - LOW.back, -LOW.deep, LOW.top];
-+  holed(w, west, [0, deep, 0, 9.4], [bay], PALE, { deep: 0.6, side: DARK });
++  // The bay's own walls and ceiling begin right at this wall, so its opening needs no sides:
++  // they would lie in the same planes and flicker.
++  holed(w, west, [0, deep, 0, 9.4], [bay], PALE);
 +  holed(w, west, [0, deep, 9.4, 15], [bay], look("quilt", [0.66, 0.66, 0.68], IN));
 +  patch(w, west, [0, deep, 15, top], DARK);
 +  lump(w, west, [0, deep, 15, 15.7], 0, 0.7, GREY);

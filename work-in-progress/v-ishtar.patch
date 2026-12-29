@@ -247,7 +247,7 @@ index 39971e0..d42c856 100644
    await rest();
    heights.fill(NO_GROUND);
 diff --git a/main-site/js/explore/rooms/reestablish-power-build.js b/main-site/js/explore/rooms/reestablish-power-build.js
-index 7a9faa4..fe734f3 100644
+index 7a9faa4..3f82f94 100644
 --- a/main-site/js/explore/rooms/reestablish-power-build.js
 +++ b/main-site/js/explore/rooms/reestablish-power-build.js
 @@ -4,12 +4,15 @@
@@ -337,7 +337,7 @@ index 7a9faa4..fe734f3 100644
    const joined = new THREE.Mesh(geometry, material);
    joined.userData.castsShade = meshes[0].userData.castsShade;
    group.add(joined);
-@@ -163,12 +191,174 @@ function createNodeJoiner(THREE, scene, own) {
+@@ -163,12 +191,191 @@ function createNodeJoiner(THREE, scene, own) {
    };
  }
  
@@ -500,6 +500,23 @@ index 7a9faa4..fe734f3 100644
 +  }
 +}
 +
++// The crumpled sheets beside the game's doorways hang so close to the posts
++// that the two flicker from across the street. This moves them, known by their
++// tint, a little into the doorway.
++const SHEET_TINT = [0.42, 0.5, 0.68];
++const SHEET_STEP = 0.07;
++function freeSheets(geometry) {
++  const { position, normal, aTint } = geometry.attributes;
++  for (let index = 0; index < position.count; index += 1) {
++    const isSheet = SHEET_TINT.every((value, colour) => { return Math.abs(aTint.array[index * 4 + colour] - value) < 0.001; });
++    if (isSheet) {
++      for (let axis = 0; axis < 3; axis += 1) {
++        position.array[index * 3 + axis] += normal.array[index * 3 + axis] * SHEET_STEP;
++      }
++    }
++  }
++}
++
 +// Builds it all into the scene. Returns { hatch,
 +// update(isUnderground, isSpireHidden, isBasinHidden), dispose() }: `hatch` is
 +// the left and the right half of the door in the street.
@@ -514,7 +531,7 @@ index 7a9faa4..fe734f3 100644
    const landSun = createSunMap(THREE, sun, { ...LAND_SHADOWS, size: SUN_SIZES[quality] });
    const spireSun = createSunMap(THREE, sun, { ...SPIRE_SHADOWS, size: SUN_SIZES[quality] });
    own.push(landSun, spireSun);
-@@ -185,19 +375,41 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -185,19 +392,42 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      }
    }
    for (const [paint, mesh] of nearby) {
@@ -525,10 +542,10 @@ index 7a9faa4..fe734f3 100644
      } else {
 -      cutAway(THREE, mesh.geometry, [OLD_HOUSE, TUNNEL_FLOOR], false);
 +      boxes.push(TUNNEL_FLOOR);
-+    }
+     }
 +    if (paint === "plants" || paint === "rock") {
 +      boxes.push(OLD_MIDDLE);
-     }
++    }
 +    if (OLD_THING_PAINTS.includes(paint)) {
 +      boxes.push(...OLD_THINGS);
 +    }
@@ -547,6 +564,7 @@ index 7a9faa4..fe734f3 100644
 +  await rest();
    liftGround(THREE, nearby.get("slab").geometry);
 +  coolPlates(nearby.get("brown").geometry);
++  freeSheets(nearby.get("cells").geometry);
    const townside = createShaper(THREE, detail);
    buildTownside(townside);
 +  buildHouses(townside, Object.values(ROOMS));
@@ -559,7 +577,7 @@ index 7a9faa4..fe734f3 100644
    await rest();
    const land = await buildLand(THREE, quality, rest);
    const townGroup = nearby.get("slab").parent;
-@@ -221,6 +433,8 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -221,6 +451,8 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    own.push(surfaces.rock, surfaces.sand, surfaces.spire, surfaces.ravine);
    for (const mesh of meshesOf(scene, tools, "ravine", ["rock"], false).values()) {
      mesh.material = surfaces.ravine;
@@ -568,7 +586,7 @@ index 7a9faa4..fe734f3 100644
    }
    const hatch = [];
    for (const [parent, leaves] of meshesByGroup(scene, (material) => { return material === tools.materialFor("outside", "hatch"); })) {
-@@ -240,11 +454,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -240,11 +472,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      group.add(mesh);
      return mesh;
    }
@@ -586,7 +604,7 @@ index 7a9faa4..fe734f3 100644
      shades.push(geometry);
    }
    scene.add(group);
-@@ -254,8 +471,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -254,8 +489,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    const underTown = new THREE.PlaneGeometry(108, 134);
    underTown.rotateX(-Math.PI / 2);
    underTown.translate(2, -11, 34);
@@ -597,7 +615,7 @@ index 7a9faa4..fe734f3 100644
    spireSun.draw(renderer, [...shades, land.sand]);
    await rest();
    // Under the door in the street lies nothing that the sun's map knows, and what
-@@ -267,9 +485,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -267,9 +503,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    underDoor.dispose();
    return {
      hatch,
@@ -2247,7 +2265,7 @@ index 0000000..42c9a7f
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power-spire.js b/main-site/js/explore/rooms/reestablish-power-spire.js
-index c299b8b..30f456d 100644
+index c299b8b..fe3c51a 100644
 --- a/main-site/js/explore/rooms/reestablish-power-spire.js
 +++ b/main-site/js/explore/rooms/reestablish-power-spire.js
 @@ -10,9 +10,8 @@ import { add } from "../../play/reestablish-power-scene-shapes.js";
@@ -2353,7 +2371,24 @@ index c299b8b..30f456d 100644
    }
    // The strip itself, in the sun, with dark guides at its sides.
    shaper.use("spire", [1.95, 1.42, 0.62]);
-@@ -682,30 +686,30 @@ function buildDeck(shaper) {
+@@ -480,13 +484,14 @@ function buildArm(shaper) {
+   shaper.use("spire", BLACK_STEEL);
+   shaper.box([0, deck - 4.4, 52], [8, 0.7, 50]);
+   shaper.use("spire", GRATING);
+-  shaper.box([0, deck - 1.4, 65], [9.6, 0.3, 68]);
++  shaper.box([0, deck - 1.4, 65], [10.2, 0.3, 68]);
+   // The long lower lattice out to the tip, and the upper one over the inner part.
+   shaper.use("spire", LATTICE_YELLOW);
+   girder(shaper, [0, deck - 5.6, 63], [0, deck - 5.6, ARM_REACH - 2], 8.4, 4, 3.4, 0.62);
+   girder(shaper, [0, deck + 1.2, 33], [0, deck + 1.2, 83], 8, 4.6, 3.8, 0.62);
+   shaper.use("spire", GRATING);
+-  shaper.box([0, deck + 6.2, 57.5], [8.8, 0.34, 51]);
++  // Wider than the rails under it, so that the two don't flicker from afar.
++  shaper.box([0, deck + 6.2, 57.5], [10, 0.34, 51]);
+   // Panels along the upper walkway stand in for its gratings.
+   for (let z = 34; z < 82; z += 4) {
+     shaper.box([0, deck + 6.5, z + 1.6], [7.6, 0.18, 3.2]);
+@@ -682,30 +687,30 @@ function buildDeck(shaper) {
    });
  }
  
@@ -2399,7 +2434,7 @@ index c299b8b..30f456d 100644
      shaper.within({ at: [x, SPIRE_FOOT + 3, z], yaw, scale: size }, () => {
        shaper.use("spire", WORN);
        shaper.box([0, 0, 0], [24, 5, 14]);
-@@ -734,7 +738,7 @@ export async function buildSpire(shaper, rest) {
+@@ -734,7 +739,7 @@ export async function buildSpire(shaper, rest) {
          wedge(shaper, low, [foot - 2.6, foot + 1, foot - 2.6, foot + 1], high, [top - 2.6, top + 1, top - 2.6, top + 1]);
        }
        shaper.use("spire", STEEL);
@@ -2765,16 +2800,16 @@ index 4a30608..3008806 100644
  }
 diff --git a/main-site/js/explore/rooms/reestablish-power-yard.js b/main-site/js/explore/rooms/reestablish-power-yard.js
 new file mode 100644
-index 0000000..9944765
+index 0000000..80b112b
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-yard.js
-@@ -0,0 +1,478 @@
+@@ -0,0 +1,485 @@
 +// Explore: the ground round the houses of Ishtar Chronoscopic Analysis: what
 +// lies about where the street begins, the open gap in the right row and the
 +// sandy yard behind it, and the round tunnel of quilted cloth to the ravine.
 +import { add } from "../../play/reestablish-power-scene-shapes.js";
 +import { createRandom } from "../../play/reestablish-power-scene-paint.js";
-+import { crate, lattice, scatter } from "../../play/reestablish-power-scene-parts.js";
++import { crate, scatter } from "../../play/reestablish-power-scene-parts.js";
 +import { groundAt, noiseAt } from "../../play/reestablish-power-scene-town.js";
 +
 +// The low yellow wall in the yard, whose top one can stand on: [left, right,
@@ -3235,7 +3270,14 @@ index 0000000..9944765
 +export function buildCanopy(shaper) {
 +  shaper.use("steel", [0.3, 0.24, 0.21], 0.05);
 +  for (const z of [8.4, 12, 15.6]) {
-+    lattice(shaper, [-44, 4.7, z], [-47.2, 4.9, z], 0.18, 4, 0.08);
++    // A flat truss: two rails with slanting bars between them.
++    shaper.beam([-44, 4.96, z], [-47.2, 4.96, z], 0.1);
++    shaper.beam([-44, 4.5, z], [-47.2, 4.5, z], 0.1);
++    for (let index = 0; index < 4; index += 1) {
++      const x = -44 - index * 0.8;
++      shaper.beam([x, 4.5, z], [x - 0.4, 4.96, z], 0.06);
++      shaper.beam([x - 0.4, 4.96, z], [x - 0.8, 4.5, z], 0.06);
++    }
 +  }
 +  for (const x of [-44.4, -47.2]) {
 +    shaper.beam([x, 5.1, 8], [x, 5.1, 16], 0.18);
