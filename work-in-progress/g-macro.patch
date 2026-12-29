@@ -369,7 +369,7 @@ index 491fdd9..e10675e 100644
        return [`triangle${station}`, triangleCamera(station)];
      }
 diff --git a/main-site/js/play/macrocosm.js b/main-site/js/play/macrocosm.js
-index 5021631..de9f57b 100644
+index 5021631..37b423f 100644
 --- a/main-site/js/play/macrocosm.js
 +++ b/main-site/js/play/macrocosm.js
 @@ -22,7 +22,7 @@ import { createSoundPlayer } from "../sound.js";
@@ -403,16 +403,18 @@ index 5021631..de9f57b 100644
  
  /* The start page. */
  
-@@ -99,7 +103,8 @@ export function rulesHtml() {
+@@ -99,8 +103,9 @@ export function rulesHtml() {
      {
        points: [
          "Every triangle has one planet that's on the wrong side. <strong>Light</strong> goes left, <strong>Dark</strong> goes right.",
 -        "Drop the Centurions, then a Lieutenant, and its planets show what they are for a moment. Remember the odd one!",
-+        "Drop the Centurions, then a Lieutenant. Both triangles on his side, near and far, show what they are for a moment. Remember the two odd ones!",
-+        "Then do the same on the other side. Forgot one? The Lieutenants you left standing give you another look.",
-         "Swap it with the odd one straight across. Near goes with near, far goes with far.",
+-        "Swap it with the odd one straight across. Near goes with near, far goes with far.",
++        "Drop the Centurions, then a Lieutenant. Every planet on his side, near and far, shows what it is for a moment.",
++        "Do that once on each side and remember the odd ones. Forgot one? Shoot another Lieutenant for one more look.",
++        "Swap each odd one with the odd one straight across. Near goes with near, far goes with far.",
          "There are three rounds, and you get a shorter look in each.",
        ],
+     },
 @@ -863,16 +868,36 @@ export function play(element, run, { over, done }) {
        say(`${calloutText(newCalls[newCalls.length - 1])}.`);
      }

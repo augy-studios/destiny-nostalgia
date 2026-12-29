@@ -1,8 +1,8 @@
 diff --git a/main-site/README.md b/main-site/README.md
-index a09932a..3d429f6 100644
+index a09932a..157a1ba 100644
 --- a/main-site/README.md
 +++ b/main-site/README.md
-@@ -477,8 +477,13 @@ is modelled, painted and written here.
+@@ -477,8 +477,14 @@ is modelled, painted and written here.
    right one only left. The middle looks first and steps off; then the plates are held in the order the monoliths
    glow. A third wrong plate ends the run.
  - **Brand:** whoever steps on last gets it, for 20 seconds. The Warpriest can only be hurt next to it.
@@ -10,7 +10,8 @@ index a09932a..3d429f6 100644
 -  fetches it and waits for Pass the Brand. Only the holder's view has the time left.
 +  A Blightguard drops a Brand Claimer. Whoever picks that up takes the Brand from its holder, twice a round.
 +  The holder can't give it away. Bots leave the Claimer to a person who is free for as long as they could still
-+  fetch it themselves, then come and help. A bot with the Claimer says so at about 7 seconds left (news
++  fetch it themselves, even with a bot right next to the Blightguard, then come and help. They don't wait for
++  one that a person has carried about for 8 seconds and let fall (`state.isBotsTurn`). A bot with the Claimer says so at about 7 seconds left (news
 +  `claimSoon`) and takes the Brand at about 4, from a person too. Only the holder's view has the time left.
 +- **Rules version 2:** the `go` move carries it as `n`. A log whose `go` has no `n` is from version 1, where a
 +  person had to press Pass the Brand (`pass`) for a bot to take it. Those still play back as they were
@@ -41,7 +42,7 @@ index 5bea94d..b4b9927 100644
  .wp-picture .wp-mate-letter { fill: #111729; font-size: 13px; }
  .wp-mate-plate { fill: #04211d; fill-opacity: 0.8; }
 diff --git a/main-site/js/games/warpriest-bots.js b/main-site/js/games/warpriest-bots.js
-index 072daec..deff763 100644
+index 072daec..1a9ef76 100644
 --- a/main-site/js/games/warpriest-bots.js
 +++ b/main-site/js/games/warpriest-bots.js
 @@ -9,13 +9,14 @@
@@ -163,7 +164,7 @@ index 072daec..deff763 100644
    let best = -1;
    let bestDistance = SIDE_COUNT;
    for (let guardian = 0; guardian < GUARDIAN_COUNT; guardian += 1) {
-@@ -129,21 +194,27 @@ function runnerOf(state, time) {
+@@ -129,21 +194,28 @@ function runnerOf(state, time) {
        continue;
      }
      if (isPresent(state, guardian)) {
@@ -188,17 +189,18 @@ index 072daec..deff763 100644
        bestDistance = distance;
      }
    }
-+  if (state.rules !== 1 && best >= 0 && isPersonFree(state)) {
-+    // The bot has already set off, or it still has time to wait for the person.
-+    const hasSetOff = state.guardians[best].side === target;
-+    if (!hasSetOff && left > fetchTime(state, state.guardians[best].side)) {
++  // There's still time to wait for the person. That goes for a bot that happens to stand next to the
++  // Blightguard too. Once a bot has set off it sees the job through, however much time is left, and
++  // nobody waits for a Claimer that a person has carried about and let fall.
++  if (state.rules !== 1 && best >= 0 && !state.isBotsTurn && isPersonFree(state)) {
++    if (left > fetchTime(state, state.guardians[best].side)) {
 +      return -1;
 +    }
 +  }
    return best;
  }
  
-@@ -165,6 +236,22 @@ function countDown(state, guardian, time) {
+@@ -165,6 +237,22 @@ function countDown(state, guardian, time) {
    return false;
  }
  
@@ -221,7 +223,7 @@ index 072daec..deff763 100644
  // Goes after the Brand Claimer: run to it, shoot the Blightguard, pick it up.
  function fetchStep(state, guardian, time) {
    if (state.guard !== null) {
-@@ -173,11 +260,41 @@ function fetchStep(state, guardian, time) {
+@@ -173,11 +261,41 @@ function fetchStep(state, guardian, time) {
      }
      return;
    }
@@ -263,7 +265,7 @@ index 072daec..deff763 100644
  // The damage phase.
  function damageStep(state, guardian, time) {
    const holder = state.brand.holder;
-@@ -188,8 +305,7 @@ function damageStep(state, guardian, time) {
+@@ -188,11 +306,11 @@ function damageStep(state, guardian, time) {
      shootBoss(state, guardian, BOT_BOSS_HIT, time);
      return;
    }
@@ -273,7 +275,11 @@ index 072daec..deff763 100644
      return;
    }
    if (runnerOf(state, time) === guardian) {
-@@ -200,11 +316,12 @@ function damageStep(state, guardian, time) {
++    state.isBotsTurn = true;
+     fetchStep(state, guardian, time);
+     return;
+   }
+@@ -200,11 +318,12 @@ function damageStep(state, guardian, time) {
      shootBoss(state, guardian, BOT_BOSS_HIT, time);
      return;
    }
@@ -291,7 +297,7 @@ index 072daec..deff763 100644
  
  // The monolith a guardian is behind or running to, or -1.
 diff --git a/main-site/js/games/warpriest-ops.js b/main-site/js/games/warpriest-ops.js
-index 750f788..4b9ae89 100644
+index 750f788..9ee1351 100644
 --- a/main-site/js/games/warpriest-ops.js
 +++ b/main-site/js/games/warpriest-ops.js
 @@ -20,6 +20,7 @@
@@ -312,7 +318,7 @@ index 750f788..4b9ae89 100644
  //   t          the last time (ms since the game began) the state was brought up to
  //   phase      "intro" | "clear" | "read" | "damage" | "oculus" | "break" | "done"
  //   round      0 to 3 (one more than the round he died in, once he is dead)
-@@ -52,7 +56,8 @@
+@@ -52,20 +56,28 @@
  //   foes       in the clear phase: 9 numbers, the hits left on each foe; side * 3 + place,
  //              where places 0 and 1 are Wizards and 2 is the Knight
  //   read       null | { attempt, fails, held: [sides in the order taken], isStarted, stageAt, openAt }
@@ -322,8 +328,10 @@ index 750f788..4b9ae89 100644
  //   guard      null | { side, hits }      the Blightguard
  //   guardAt    when the next Blightguard comes, or null
  //   dropAt     when a person who carries a Brand Claimer without using it drops it, or null
-@@ -60,12 +65,17 @@
+ //   guardSides the sides the two Blightguards of this round take, in order
  //   floor      the side a dropped Brand Claimer lies on, or null
++//   isBotsTurn whether the bots go for the Brand Claimer now in the room without leaving it to a person any
++//              longer: a bot has set off already, or a person carried it about until it fell down
  //   faults     the round's mistakes: { fails, burnt, caught, wasted }
  //   calls      [{ f: from guardian, n: what was called, a: time, s: plates held at the time }]
 -//   news       [{ c: code, a: time, g: guardian or null, s: side or null }]
@@ -341,7 +349,7 @@ index 750f788..4b9ae89 100644
  export const GUARDIAN_COUNT = 3;
  export const SIDE_COUNT = 3;
  export const ROUND_COUNT = 4;
-@@ -340,6 +350,7 @@ export function setup(seed, context, random) {
+@@ -340,6 +352,7 @@ export function setup(seed, context, random) {
      humans,
      isAway: filled(GUARDIAN_COUNT, false),
      startedAt: null,
@@ -349,7 +357,15 @@ index 750f788..4b9ae89 100644
      t: 0,
      phase: "intro",
      round: 0,
-@@ -412,7 +423,7 @@ function startDamage(state, guardian, time) {
+@@ -359,6 +372,7 @@ export function setup(seed, context, random) {
+     dropAt: null,
+     guardSides: null,
+     floor: null,
++    isBotsTurn: false,
+     faults: { fails: 0, burnt: 0, caught: 0, wasted: 0 },
+     calls: [],
+     news: [],
+@@ -412,7 +426,7 @@ function startDamage(state, guardian, time) {
    state.phase = "damage";
    state.read = null;
    state.endsAt = null;
@@ -358,7 +374,47 @@ index 750f788..4b9ae89 100644
    state.guardSides = freeSides;
    state.guardAt = time + GUARD_DELAY_MILLISECONDS;
    state.calls = [];
-@@ -820,9 +831,11 @@ export function takeBrand(state, guardian, time) {
+@@ -428,6 +442,7 @@ function startOculus(state, time) {
+   state.guardAt = null;
+   state.dropAt = null;
+   state.floor = null;
++  state.isBotsTurn = false;
+   for (const member of state.guardians) {
+     member.hasClaimer = false;
+   }
+@@ -481,6 +496,7 @@ function clearRound(state) {
+   state.dropAt = null;
+   state.guardSides = null;
+   state.floor = null;
++  state.isBotsTurn = false;
+   state.endsAt = null;
+   state.calls = [];
+   state.botAt = filled(GUARDIAN_COUNT, null);
+@@ -565,6 +581,7 @@ export function spawnGuard(state, time) {
+   state.guardAt = null;
+   state.dropAt = null;
+   state.guard = { side, hits: GUARD_HITS[state.round] };
++  state.isBotsTurn = false;
+   addNews(state, "guard", time, null, side);
+ }
+ 
+@@ -784,6 +801,7 @@ export function grabClaimer(state, guardian, time) {
+   }
+   state.guardians[guardian].hasClaimer = true;
+   state.floor = null;
++  state.isBotsTurn = false;
+   state.dropAt = null;
+   if (isPresent(state, guardian)) {
+     state.dropAt = time + CARRY_MILLISECONDS;
+@@ -807,6 +825,7 @@ export function dropClaimer(state, time) {
+   if (member.to !== null) {
+     state.floor = member.to;
+   }
++  state.isBotsTurn = true;
+   addNews(state, "claimerDropped", time, guardian, state.floor);
+ }
+ 
+@@ -820,9 +839,11 @@ export function takeBrand(state, guardian, time) {
    if (!canTakeBrand(state, guardian)) {
      return false;
    }
@@ -370,7 +426,7 @@ index 750f788..4b9ae89 100644
    state.brand.claims += 1;
    state.brand.endsAt = time + BRAND_MILLISECONDS;
    state.calls = [];
-@@ -830,20 +843,33 @@ export function takeBrand(state, guardian, time) {
+@@ -830,20 +851,33 @@ export function takeBrand(state, guardian, time) {
      state.guardAt = time + GUARD_DELAY_MILLISECONDS;
    }
    addNews(state, "brandTaken", time, guardian);
@@ -1153,7 +1209,7 @@ index 0000000..98ddd29
 +{"seedNumber":201,"context":{"h":2},"score":7806,"passes":0,"log":[[0,"a",{"k":"go","t":0,"g":0}],[0,"a",{"k":"foe","n":6,"t":0,"g":1}],[300,"a",{"k":"foe","n":0,"t":300,"g":0}],[300,"a",{"k":"foe","n":7,"t":300,"g":1}],[600,"a",{"k":"foe","n":1,"t":600,"g":0}],[600,"a",{"k":"foe","n":8,"t":600,"g":1}],[900,"a",{"k":"foe","n":2,"t":900,"g":0}],[900,"a",{"k":"foe","n":8,"t":900,"g":1}],[1200,"a",{"k":"foe","n":2,"t":1200,"g":0}],[1200,"a",{"k":"foe","n":8,"t":1200,"g":1}],[1500,"a",{"k":"foe","n":2,"t":1500,"g":0}],[1500,"a",{"k":"foe","n":4,"t":1500,"g":1}],[1800,"a",{"k":"foe","n":5,"t":1800,"g":0}],[1800,"a",{"k":"foe","n":5,"t":1800,"g":1}],[2100,"a",{"k":"foe","n":5,"t":2100,"g":0}],[5200,"a",{"k":"on","t":5200,"g":1}],[5500,"a",{"k":"call","n":0,"t":5500,"g":1}],[5600,"a",{"k":"on","t":5600,"g":0}],[10900,"a",{"k":"w","t":10900,"g":0}],[10900,"a",{"k":"run","n":1,"t":10900,"g":0}],[10900,"a",{"k":"run","n":1,"t":10900,"g":1}],[13300,"a",{"k":"run","n":2,"t":13300,"g":0}],[13300,"a",{"k":"boss","t":13300,"g":1}],[14000,"a",{"k":"boss","t":14000,"g":1}],[14700,"a",{"k":"boss","t":14700,"g":1}],[15400,"a",{"k":"boss","t":15400,"g":1}],[15700,"a",{"k":"guard","t":15700,"g":0}],[16000,"a",{"k":"guard","t":16000,"g":0}],[16100,"a",{"k":"boss","t":16100,"g":1}],[16300,"a",{"k":"guard","t":16300,"g":0}],[16600,"a",{"k":"grab","t":16600,"g":0}],[16800,"a",{"k":"boss","t":16800,"g":1}],[16900,"a",{"k":"run","n":1,"t":16900,"g":0}],[17500,"a",{"k":"boss","t":17500,"g":1}],[18200,"a",{"k":"boss","t":18200,"g":1}],[18900,"a",{"k":"boss","t":18900,"g":1}],[19300,"a",{"k":"take","t":19300,"g":0}],[19600,"a",{"k":"boss","t":19600,"g":0}],[19600,"a",{"k":"boss","t":19600,"g":1}],[20300,"a",{"k":"boss","t":20300,"g":0}],[20300,"a",{"k":"run","n":0,"t":20300,"g":1}],[21000,"a",{"k":"boss","t":21000,"g":0}],[21700,"a",{"k":"boss","t":21700,"g":0}],[22400,"a",{"k":"boss","t":22400,"g":0}],[22700,"a",{"k":"guard","t":22700,"g":1}],[23000,"a",{"k":"guard","t":23000,"g":1}],[23100,"a",{"k":"boss","t":23100,"g":0}],[23300,"a",{"k":"guard","t":23300,"g":1}],[23600,"a",{"k":"grab","t":23600,"g":1}],[23800,"a",{"k":"boss","t":23800,"g":0}],[23900,"a",{"k":"run","n":1,"t":23900,"g":1}],[24500,"a",{"k":"boss","t":24500,"g":0}],[25200,"a",{"k":"boss","t":25200,"g":0}],[25900,"a",{"k":"boss","t":25900,"g":0}],[26300,"a",{"k":"take","t":26300,"g":1}],[26600,"a",{"k":"boss","t":26600,"g":0}],[26600,"a",{"k":"boss","t":26600,"g":1}],[27300,"a",{"k":"boss","t":27300,"g":0}],[27300,"a",{"k":"boss","t":27300,"g":1}],[28000,"a",{"k":"boss","t":28000,"g":0}],[28000,"a",{"k":"boss","t":28000,"g":1}],[28700,"a",{"k":"boss","t":28700,"g":0}],[28700,"a",{"k":"boss","t":28700,"g":1}],[29400,"a",{"k":"boss","t":29400,"g":0}],[29400,"a",{"k":"boss","t":29400,"g":1}],[30100,"a",{"k":"boss","t":30100,"g":0}],[30100,"a",{"k":"boss","t":30100,"g":1}],[30800,"a",{"k":"boss","t":30800,"g":0}],[30800,"a",{"k":"boss","t":30800,"g":1}],[31500,"a",{"k":"boss","t":31500,"g":0}],[31800,"a",{"k":"hide","n":1,"t":31800,"g":0}],[31800,"a",{"k":"hide","n":1,"t":31800,"g":1}],[39000,"a",{"k":"w","t":39000,"g":0}],[43000,"a",{"k":"w","t":43000,"g":0}],[43000,"a",{"k":"foe","n":3,"t":43000,"g":0}],[43000,"a",{"k":"foe","n":6,"t":43000,"g":1}],[43300,"a",{"k":"foe","n":4,"t":43300,"g":0}],[43300,"a",{"k":"foe","n":7,"t":43300,"g":1}],[43600,"a",{"k":"foe","n":5,"t":43600,"g":0}],[43600,"a",{"k":"foe","n":8,"t":43600,"g":1}],[43900,"a",{"k":"foe","n":5,"t":43900,"g":0}],[43900,"a",{"k":"foe","n":8,"t":43900,"g":1}],[44200,"a",{"k":"foe","n":5,"t":44200,"g":0}],[44200,"a",{"k":"foe","n":8,"t":44200,"g":1}],[44500,"a",{"k":"foe","n":1,"t":44500,"g":0}],[44500,"a",{"k":"foe","n":2,"t":44500,"g":1}],[44800,"a",{"k":"foe","n":2,"t":44800,"g":0}],[44800,"a",{"k":"foe","n":2,"t":44800,"g":1}],[45100,"a",{"k":"on","t":45100,"g":0}],[45400,"a",{"k":"call","n":0,"t":45400,"g":0}],[45700,"a",{"k":"off","t":45700,"g":0}],[46800,"a",{"k":"on","t":46800,"g":1}],[46900,"a",{"k":"on","t":46900,"g":0}],[47100,"a",{"k":"run","n":1,"t":47100,"g":1}],[47200,"a",{"k":"boss","t":47200,"g":0}],[47900,"a",{"k":"boss","t":47900,"g":0}],[48600,"a",{"k":"boss","t":48600,"g":0}],[49300,"a",{"k":"boss","t":49300,"g":0}],[49500,"a",{"k":"run","n":2,"t":49500,"g":1}],[50000,"a",{"k":"boss","t":50000,"g":0}],[50700,"a",{"k":"boss","t":50700,"g":0}],[51400,"a",{"k":"boss","t":51400,"g":0}],[51900,"a",{"k":"guard","t":51900,"g":1}],[52100,"a",{"k":"boss","t":52100,"g":0}],[52200,"a",{"k":"guard","t":52200,"g":1}],[52500,"a",{"k":"guard","t":52500,"g":1}],[52800,"a",{"k":"boss","t":52800,"g":0}],[52800,"a",{"k":"grab","t":52800,"g":1}],[53100,"a",{"k":"run","n":1,"t":53100,"g":1}],[53500,"a",{"k":"boss","t":53500,"g":0}],[54200,"a",{"k":"boss","t":54200,"g":0}],[54900,"a",{"k":"boss","t":54900,"g":0}],[55500,"a",{"k":"take","t":55500,"g":1}],[55600,"a",{"k":"boss","t":55600,"g":0}],[55800,"a",{"k":"boss","t":55800,"g":1}],[56300,"a",{"k":"boss","t":56300,"g":0}],[56500,"a",{"k":"boss","t":56500,"g":1}],[56600,"a",{"k":"run","n":0,"t":56600,"g":0}],[57200,"a",{"k":"boss","t":57200,"g":1}],[57900,"a",{"k":"boss","t":57900,"g":1}],[58600,"a",{"k":"boss","t":58600,"g":1}],[59000,"a",{"k":"guard","t":59000,"g":0}],[59300,"a",{"k":"guard","t":59300,"g":0}],[59300,"a",{"k":"boss","t":59300,"g":1}],[59600,"a",{"k":"guard","t":59600,"g":0}],[59900,"a",{"k":"grab","t":59900,"g":0}],[60000,"a",{"k":"boss","t":60000,"g":1}],[60200,"a",{"k":"run","n":1,"t":60200,"g":0}],[60700,"a",{"k":"boss","t":60700,"g":1}],[61400,"a",{"k":"boss","t":61400,"g":1}],[62100,"a",{"k":"boss","t":62100,"g":1}],[62600,"a",{"k":"take","t":62600,"g":0}],[62800,"a",{"k":"boss","t":62800,"g":1}],[62900,"a",{"k":"boss","t":62900,"g":0}],[63500,"a",{"k":"boss","t":63500,"g":1}],[63600,"a",{"k":"boss","t":63600,"g":0}],[64200,"a",{"k":"boss","t":64200,"g":1}],[64300,"a",{"k":"boss","t":64300,"g":0}],[64900,"a",{"k":"boss","t":64900,"g":1}],[65000,"a",{"k":"boss","t":65000,"g":0}],[65600,"a",{"k":"boss","t":65600,"g":1}],[65700,"a",{"k":"boss","t":65700,"g":0}],[66300,"a",{"k":"boss","t":66300,"g":1}],[66400,"a",{"k":"boss","t":66400,"g":0}],[67000,"a",{"k":"boss","t":67000,"g":1}],[67100,"a",{"k":"boss","t":67100,"g":0}],[67700,"a",{"k":"boss","t":67700,"g":1}],[67800,"a",{"k":"boss","t":67800,"g":0}],[68400,"a",{"k":"boss","t":68400,"g":1}],[68500,"a",{"k":"hide","n":0,"t":68500,"g":0}],[68700,"a",{"k":"hide","n":0,"t":68700,"g":1}],[75400,"a",{"k":"w","t":75400,"g":0}],[79400,"a",{"k":"w","t":79400,"g":0}],[79400,"a",{"k":"foe","n":0,"t":79400,"g":0}],[79400,"a",{"k":"foe","n":3,"t":79400,"g":1}],[79700,"a",{"k":"foe","n":0,"t":79700,"g":0}],[79700,"a",{"k":"foe","n":3,"t":79700,"g":1}],[80000,"a",{"k":"foe","n":1,"t":80000,"g":0}],[80000,"a",{"k":"foe","n":4,"t":80000,"g":1}],[80300,"a",{"k":"foe","n":1,"t":80300,"g":0}],[80300,"a",{"k":"foe","n":4,"t":80300,"g":1}],[80600,"a",{"k":"foe","n":2,"t":80600,"g":0}],[80600,"a",{"k":"foe","n":5,"t":80600,"g":1}],[80900,"a",{"k":"foe","n":2,"t":80900,"g":0}],[80900,"a",{"k":"foe","n":5,"t":80900,"g":1}],[81200,"a",{"k":"foe","n":2,"t":81200,"g":0}],[81200,"a",{"k":"foe","n":5,"t":81200,"g":1}],[81500,"a",{"k":"foe","n":2,"t":81500,"g":0}],[81500,"a",{"k":"foe","n":5,"t":81500,"g":1}],[81800,"a",{"k":"foe","n":6,"t":81800,"g":0}],[81800,"a",{"k":"foe","n":7,"t":81800,"g":1}],[82100,"a",{"k":"foe","n":7,"t":82100,"g":0}],[82100,"a",{"k":"foe","n":8,"t":82100,"g":1}],[82400,"a",{"k":"foe","n":8,"t":82400,"g":0}],[82400,"a",{"k":"foe","n":8,"t":82400,"g":1}],[82700,"a",{"k":"on","t":82700,"g":1}],[83000,"a",{"k":"call","n":0,"t":83000,"g":1}],[83300,"a",{"k":"off","t":83300,"g":1}],[83400,"a",{"k":"on","t":83400,"g":0}],[83700,"a",{"k":"call","n":2,"t":83700,"g":0}],[84100,"a",{"k":"on","t":84100,"g":1}],[84200,"a",{"k":"run","n":1,"t":84200,"g":0}],[84400,"a",{"k":"boss","t":84400,"g":1}],[85100,"a",{"k":"boss","t":85100,"g":1}],[85800,"a",{"k":"boss","t":85800,"g":1}],[86500,"a",{"k":"boss","t":86500,"g":1}],[86600,"a",{"k":"run","n":0,"t":86600,"g":0}],[87200,"a",{"k":"boss","t":87200,"g":1}],[87900,"a",{"k":"boss","t":87900,"g":1}],[88600,"a",{"k":"boss","t":88600,"g":1}],[89000,"a",{"k":"guard","t":89000,"g":0}],[89300,"a",{"k":"guard","t":89300,"g":0}],[89300,"a",{"k":"boss","t":89300,"g":1}],[89600,"a",{"k":"guard","t":89600,"g":0}],[89900,"a",{"k":"grab","t":89900,"g":0}],[90000,"a",{"k":"boss","t":90000,"g":1}],[90200,"a",{"k":"run","n":1,"t":90200,"g":0}],[90700,"a",{"k":"boss","t":90700,"g":1}],[91400,"a",{"k":"boss","t":91400,"g":1}],[92100,"a",{"k":"boss","t":92100,"g":1}],[92600,"a",{"k":"take","t":92600,"g":0}],[92800,"a",{"k":"boss","t":92800,"g":1}],[92900,"a",{"k":"boss","t":92900,"g":0}],[93500,"a",{"k":"boss","t":93500,"g":1}],[93600,"a",{"k":"boss","t":93600,"g":0}],[93800,"a",{"k":"run","n":2,"t":93800,"g":1}],[94300,"a",{"k":"boss","t":94300,"g":0}],[95000,"a",{"k":"boss","t":95000,"g":0}],[95700,"a",{"k":"boss","t":95700,"g":0}],[96200,"a",{"k":"guard","t":96200,"g":1}],[96400,"a",{"k":"boss","t":96400,"g":0}],[96500,"a",{"k":"guard","t":96500,"g":1}],[96800,"a",{"k":"guard","t":96800,"g":1}],[97100,"a",{"k":"boss","t":97100,"g":0}],[97100,"a",{"k":"grab","t":97100,"g":1}],[97400,"a",{"k":"run","n":1,"t":97400,"g":1}],[97800,"a",{"k":"boss","t":97800,"g":0}],[98500,"a",{"k":"boss","t":98500,"g":0}],[99200,"a",{"k":"boss","t":99200,"g":0}],[99800,"a",{"k":"take","t":99800,"g":1}],[99900,"a",{"k":"boss","t":99900,"g":0}],[100100,"a",{"k":"boss","t":100100,"g":1}],[100600,"a",{"k":"boss","t":100600,"g":0}],[100800,"a",{"k":"boss","t":100800,"g":1}],[101300,"a",{"k":"boss","t":101300,"g":0}],[101500,"a",{"k":"boss","t":101500,"g":1}],[102000,"a",{"k":"boss","t":102000,"g":0}],[102200,"a",{"k":"boss","t":102200,"g":1}],[102700,"a",{"k":"boss","t":102700,"g":0}],[102900,"a",{"k":"boss","t":102900,"g":1}],[103400,"a",{"k":"boss","t":103400,"g":0}],[103600,"a",{"k":"boss","t":103600,"g":1}],[104100,"a",{"k":"boss","t":104100,"g":0}],[104300,"a",{"k":"boss","t":104300,"g":1}],[104800,"a",{"k":"boss","t":104800,"g":0}],[105000,"a",{"k":"boss","t":105000,"g":1}],[105500,"a",{"k":"boss","t":105500,"g":0}],[105700,"a",{"k":"boss","t":105700,"g":1}],[106200,"a",{"k":"boss","t":106200,"g":0}],[106400,"a",{"k":"boss","t":106400,"g":1}],[106500,"a",{"k":"hide","n":2,"t":106500,"g":0}],[106700,"a",{"k":"hide","n":2,"t":106700,"g":1}],[113400,"a",{"k":"w","t":113400,"g":0}],[117400,"a",{"k":"w","t":117400,"g":0}],[117400,"a",{"k":"foe","n":0,"t":117400,"g":0}],[117400,"a",{"k":"foe","n":6,"t":117400,"g":1}],[117700,"a",{"k":"foe","n":0,"t":117700,"g":0}],[117700,"a",{"k":"foe","n":6,"t":117700,"g":1}],[118000,"a",{"k":"foe","n":1,"t":118000,"g":0}],[118000,"a",{"k":"foe","n":7,"t":118000,"g":1}],[118300,"a",{"k":"foe","n":1,"t":118300,"g":0}],[118300,"a",{"k":"foe","n":7,"t":118300,"g":1}],[118600,"a",{"k":"foe","n":2,"t":118600,"g":0}],[118600,"a",{"k":"foe","n":8,"t":118600,"g":1}],[118900,"a",{"k":"foe","n":2,"t":118900,"g":0}],[118900,"a",{"k":"foe","n":8,"t":118900,"g":1}],[119200,"a",{"k":"foe","n":2,"t":119200,"g":0}],[119200,"a",{"k":"foe","n":8,"t":119200,"g":1}],[119500,"a",{"k":"foe","n":2,"t":119500,"g":0}],[119500,"a",{"k":"foe","n":8,"t":119500,"g":1}],[119800,"a",{"k":"foe","n":2,"t":119800,"g":0}],[119800,"a",{"k":"foe","n":8,"t":119800,"g":1}],[120100,"a",{"k":"foe","n":3,"t":120100,"g":0}],[120100,"a",{"k":"foe","n":4,"t":120100,"g":1}],[120400,"a",{"k":"foe","n":5,"t":120400,"g":0}],[120400,"a",{"k":"foe","n":5,"t":120400,"g":1}],[120700,"a",{"k":"foe","n":5,"t":120700,"g":0}],[120700,"a",{"k":"foe","n":5,"t":120700,"g":1}],[121000,"a",{"k":"foe","n":5,"t":121000,"g":0}],[127000,"a",{"k":"on","t":127000,"g":1}],[127100,"a",{"k":"on","t":127100,"g":0}],[127300,"a",{"k":"run","n":0,"t":127300,"g":1}],[127400,"a",{"k":"boss","t":127400,"g":0}],[128100,"a",{"k":"boss","t":128100,"g":0}],[128800,"a",{"k":"boss","t":128800,"g":0}],[129500,"a",{"k":"boss","t":129500,"g":0}],[130200,"a",{"k":"boss","t":130200,"g":0}],[130900,"a",{"k":"boss","t":130900,"g":0}],[130900,"a",{"k":"run","n":2,"t":130900,"g":1}],[131600,"a",{"k":"boss","t":131600,"g":0}],[132300,"a",{"k":"boss","t":132300,"g":0}],[133000,"a",{"k":"boss","t":133000,"g":0}],[133700,"a",{"k":"boss","t":133700,"g":0}],[134400,"a",{"k":"boss","t":134400,"g":0}],[134500,"a",{"k":"guard","t":134500,"g":1}],[134800,"a",{"k":"guard","t":134800,"g":1}],[135100,"a",{"k":"boss","t":135100,"g":0}],[135100,"a",{"k":"guard","t":135100,"g":1}],[135400,"a",{"k":"guard","t":135400,"g":1}],[135700,"a",{"k":"grab","t":135700,"g":1}],[135800,"a",{"k":"boss","t":135800,"g":0}],[136000,"a",{"k":"run","n":0,"t":136000,"g":1}],[136500,"a",{"k":"boss","t":136500,"g":0}],[137200,"a",{"k":"boss","t":137200,"g":0}],[137900,"a",{"k":"boss","t":137900,"g":0}],[138600,"a",{"k":"boss","t":138600,"g":0}],[139300,"a",{"k":"boss","t":139300,"g":0}],[139600,"a",{"k":"take","t":139600,"g":1}],[139900,"a",{"k":"boss","t":139900,"g":1}],[140000,"a",{"k":"boss","t":140000,"g":0}],[140600,"a",{"k":"run","n":1,"t":140600,"g":0}],[140600,"a",{"k":"boss","t":140600,"g":1}],[141300,"a",{"k":"boss","t":141300,"g":1}],[142000,"a",{"k":"boss","t":142000,"g":1}],[142700,"a",{"k":"boss","t":142700,"g":1}],[143000,"a",{"k":"guard","t":143000,"g":0}],[143300,"a",{"k":"guard","t":143300,"g":0}],[143400,"a",{"k":"boss","t":143400,"g":1}],[143600,"a",{"k":"guard","t":143600,"g":0}],[143900,"a",{"k":"guard","t":143900,"g":0}],[144100,"a",{"k":"boss","t":144100,"g":1}],[144200,"a",{"k":"grab","t":144200,"g":0}],[144500,"a",{"k":"run","n":0,"t":144500,"g":0}],[144800,"a",{"k":"boss","t":144800,"g":1}],[145500,"a",{"k":"boss","t":145500,"g":1}],[146200,"a",{"k":"boss","t":146200,"g":1}],[146900,"a",{"k":"take","t":146900,"g":0}],[146900,"a",{"k":"boss","t":146900,"g":1}],[147200,"a",{"k":"boss","t":147200,"g":0}],[147600,"a",{"k":"boss","t":147600,"g":1}],[147900,"a",{"k":"boss","t":147900,"g":0}],[148300,"a",{"k":"boss","t":148300,"g":1}],[148600,"a",{"k":"boss","t":148600,"g":0}],[149000,"a",{"k":"boss","t":149000,"g":1}],[149300,"a",{"k":"boss","t":149300,"g":0}],[149700,"a",{"k":"boss","t":149700,"g":1}],[150000,"a",{"k":"boss","t":150000,"g":0}],[150400,"a",{"k":"boss","t":150400,"g":1}],[150700,"a",{"k":"boss","t":150700,"g":0}],[151100,"a",{"k":"boss","t":151100,"g":1}],[151400,"a",{"k":"boss","t":151400,"g":0}],[151800,"a",{"k":"boss","t":151800,"g":1}],[152100,"a",{"k":"boss","t":152100,"g":0}],[152500,"a",{"k":"boss","t":152500,"g":1}],[152800,"a",{"k":"boss","t":152800,"g":0}],[153200,"a",{"k":"boss","t":153200,"g":1}],[153500,"a",{"k":"boss","t":153500,"g":0}]]}
 +]
 diff --git a/scripts/test-warpriest.mjs b/scripts/test-warpriest.mjs
-index 5647431..629dce9 100644
+index 5647431..6fc8224 100644
 --- a/scripts/test-warpriest.mjs
 +++ b/scripts/test-warpriest.mjs
 @@ -15,7 +15,7 @@ import { HttpError } from "../main-site/api/_lib/http.js";
@@ -1246,14 +1302,14 @@ index 5647431..629dce9 100644
    const table = plainTeam();
    startToRead(table);
    readPlainOrder(table);
-@@ -658,8 +655,75 @@ check("the holder can't pick up a Brand Claimer, nor pass the Brand to a person"
+@@ -658,8 +655,112 @@ check("the holder can't pick up a Brand Claimer, nor pass the Brand to a person"
    }
    table.refuse(2, { k: "grab" });
    table.must(0, { k: "grab" });
 +  assert.equal(table.view(2).hint, "holdStill");
    table.refuse(2, { k: "pass" });
 +  table.refuse(2, { k: "take" });
-+  table.must(0, { k: "take" });
+   table.must(0, { k: "take" });
 +  const news = table.view(1).news.at(-1);
 +  assert.deepEqual([news.code, news.guardian, news.from], ["brandTaken", 0, 2]);
 +});
@@ -1302,7 +1358,7 @@ index 5647431..629dce9 100644
 +  table.must(0, { k: "run", n: MIDDLE });
 +  table.waitFor((state) => { return state.guardians[0].to === null; }, "the run back");
 +  assert.equal(table.view(0).hint, "takeBrand");
-   table.must(0, { k: "take" });
++  table.must(0, { k: "take" });
 +  assert.equal(table.state.brand.holder, 0);
 +  assert.equal(table.view(0).hint, "lastBrand");
 +});
@@ -1319,10 +1375,47 @@ index 5647431..629dce9 100644
 +  }
 +  assert.ok(claims >= 100, `${claims} claims in 30 runs`);
 +  console.log(`     ${claims} claims in 30 runs`);
++});
++
++check("a bot that's already next to the Blightguard leaves it to a free person too, and still gets there in time without them", () => {
++  let chances = 0;
++  for (let seedNumber = 7000; seedNumber < 7060; seedNumber += 1) {
++    const table = makeTable({ seedNumber });
++    const memory = {};
++    // Plays normally until a Blightguard comes up next to a bot while this person is free, then only stands there.
++    let isFound = false;
++    let nextAt = 0;
++    for (let step = 0; step < 9000 && !table.session.over && !isFound; step += 1) {
++      if (table.box.now >= nextAt) {
++        const move = chooseMove(table.view(0), memory);
++        if (move !== null && table.act(0, move)) {
++          nextAt = table.box.now + 700;
++        }
++      }
++      table.wait(50);
++      const state = table.now;
++      isFound = state.phase === "damage" && state.guard !== null && state.brand.holder !== 0
++        && state.brand.endsAt - state.t > BRAND_MILLISECONDS - 1200 && state.guardians.some((member, guardian) => {
++        return guardian > 0 && guardian !== state.brand.holder && member.to === null && member.side === state.guard.side;
++      });
++    }
++    if (!isFound) {
++      continue;
++    }
++    chances += 1;
++    const { hits } = table.now.guard;
++    const { claims } = table.now.brand;
++    table.wait(4000);
++    assert.notEqual(table.now.guard, null, `seed ${seedNumber}: a bot took the Blightguard from a free person`);
++    assert.equal(table.now.guard.hits, hits, `seed ${seedNumber}: a bot shot the Blightguard early`);
++    table.waitFor((state) => { return state.phase !== "damage" || state.brand.claims > claims; }, "a bot taking the Brand");
++    assert.equal(table.now.faults.burnt, 0, `seed ${seedNumber}: the Brand ran out`);
++  }
++  assert.ok(chances >= 8, `${chances} chances in 60 runs`);
  });
  
  check("a Brand that runs out kills its holder and brings the Oculus; the team can still hide", () => {
-@@ -682,20 +746,16 @@ check("a Brand that runs out kills its holder and brings the Oculus; the team ca
+@@ -682,20 +783,16 @@ check("a Brand that runs out kills its holder and brings the Oculus; the team ca
    assert.equal(table.state.guardians.every((member) => { return member.isAlive; }), true);
  });
  
@@ -1353,7 +1446,7 @@ index 5647431..629dce9 100644
    assert.equal(table.state.results[0].r, "brand");
  });
  
-@@ -833,17 +893,18 @@ check("a wipe keeps the rounds already won, and a round got through is never wor
+@@ -833,17 +930,18 @@ check("a wipe keeps the rounds already won, and a round got through is never wor
  check("broken, early and foreign moves are refused", () => {
    const state = setupState(warpriest, seedFromNumber("WP", 3), {});
    const bad = [
@@ -1376,7 +1469,7 @@ index 5647431..629dce9 100644
      { k: "boss", t: 1100, g: 0 }, { k: "on", t: 1100, g: 0 }, { k: "pass", t: 1100, g: 0 }, { k: "run", t: 1100, g: 0, n: 0 },
    ]) {
      assert.equal(warpriest.validAction(started, action), false, JSON.stringify(action));
-@@ -854,7 +915,7 @@ check("broken, early and foreign moves are refused", () => {
+@@ -854,7 +952,7 @@ check("broken, early and foreign moves are refused", () => {
  check("every move survives the party's intent cleaner, and names stay off shared links", () => {
    for (const kind of warpriest.coop.allowedKinds) {
      const move = { k: kind };
@@ -1385,7 +1478,7 @@ index 5647431..629dce9 100644
        move.n = 2;
      }
      assert.deepEqual(stampIntent(cleanIntent(move), 1, 50), { ...move, t: 50, g: 1 });
-@@ -928,7 +989,7 @@ check("whoever comes back has their guardian again, the last one there keeps the
+@@ -928,7 +1026,7 @@ check("whoever comes back has their guardian again, the last one there keeps the
    assert.equal(empty.state.results[0].o, "wipe");
    assert.equal(empty.state.isAway.filter(Boolean).length, 2);
    const alone = makeTable({ seedNumber: 5 });
@@ -1394,7 +1487,7 @@ index 5647431..629dce9 100644
    alone.wait(AWAY_MILLISECONDS + 5000);
    assert.deepEqual(alone.now.isAway, [false, false, false]);
  });
-@@ -990,7 +1051,7 @@ check("no view holds anything its guardian couldn't see, in any moment of ten wh
+@@ -990,7 +1088,7 @@ check("no view holds anything its guardian couldn't see, in any moment of ten wh
      "v", "you", "t", "round", "rounds", "phase", "timer", "endsAt", "kind", "boss", "health", "fullHealth", "gate", "monoliths",
      "isSpent", "guardians", "name", "colour", "isHuman", "isAway", "isYou", "isAlive", "side", "to", "arriveAt", "isOnPlate", "hiddenAt",
      "hasBrand", "hasClaimer", "foes", "index", "hits", "read", "heldSides", "isStarted", "fails", "failsLeft", "opensAt", "sees",
@@ -1403,7 +1496,7 @@ index 5647431..629dce9 100644
      "calls", "from", "words", "at", "news", "code", "guardian", "hint", "result", "isWon", "outcome", "base", "reason",
    ]);
    const seenHints = new Set();
-@@ -1050,7 +1111,7 @@ check("monoliths used up early bring the last stand early, and he can be killed
+@@ -1050,7 +1148,7 @@ check("monoliths used up early bring the last stand early, and he can be killed
  
  check("someone who stepped off without calling is told to call, and the call gets things going", () => {
    const table = makeTable({ game: patched({ homes: [1, 0, 2], orders: [[0, 2, 1], [0, 1, 2], [0, 1, 2]], guardCoin: 0 }) });
@@ -1412,7 +1505,7 @@ index 5647431..629dce9 100644
    table.waitFor((state) => { return state.phase === "read"; }, "the reading");
    table.must(0, { k: "on" });
    table.must(0, { k: "off" });
-@@ -1136,7 +1197,7 @@ check("mashing: any legal nonsense keeps the state sound, always ends, and never
+@@ -1136,7 +1234,7 @@ check("mashing: any legal nonsense keeps the state sound, always ends, and never
        names = TEAM.slice(0, 1 + (seedNumber % 3));
      }
      const table = makeTable({ seedNumber, names });
@@ -1421,7 +1514,7 @@ index 5647431..629dce9 100644
      // Some of them put the phone down after a while. The timers have to end the run anyway.
      const stopAt = 5000 + random() * 200000;
      while (!table.session.over) {
-@@ -1173,7 +1234,7 @@ check("mashing: any legal nonsense keeps the state sound, always ends, and never
+@@ -1173,7 +1271,7 @@ check("mashing: any legal nonsense keeps the state sound, always ends, and never
  });
  
  check("extreme values: nothing odd is ever taken or thrown on, and stamps never go back", () => {
@@ -1430,7 +1523,7 @@ index 5647431..629dce9 100644
    const odd = [NaN, Infinity, -Infinity, -1, 1.5, 1e308, 2 ** 53, "1", "", true, null, undefined, [], [1], {}, () => { return 1; }];
    for (const value of odd) {
      for (const action of [
-@@ -1297,7 +1358,35 @@ check("the baked shapes of the room can be read, and every shape the room asks f
+@@ -1297,7 +1395,35 @@ check("the baked shapes of the room can be read, and every shape the room asks f
    }
  });
  

@@ -12,7 +12,7 @@ index b788256..1c3b08f 100644
    // Night: glowing milk and wires, everything else dark and blue-green.
    "sanctified-mind": {
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
-index 6c1a2f5..3255554 100644
+index 6c1a2f5..fe49f52 100644
 --- a/main-site/js/explore/places.js
 +++ b/main-site/js/explore/places.js
 @@ -125,9 +125,12 @@ export const EXPLORE_MAPS = [
@@ -27,7 +27,7 @@ index 6c1a2f5..3255554 100644
 +      spot("old-tree", "The giant old tree", [-6, 2.6, 47.6], 1.0, 0.16),
 +      spot("roots", "Over the roots", [2, 4, 64], 0, -0.1),
 +      spot("arch", "The rock arch", [1, 3.2, 99.5], 0.12, 0),
-+      spot("ruin", "The broken wall", [57, 3, 14], -1.72, 0.14),
++      spot("ruin", "The broken wall", [47, 3, 11], -1.83, 0.12),
        spot("gate", "The leaning gate", [50, 4, 62], -2.55, 0.12),
        spot("above", "High above it all", [30, 34, 60], 0.52, -0.2),
      ],
@@ -1875,7 +1875,7 @@ index 0000000..ae9aeae
 +  return grown;
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around.js b/main-site/js/explore/ponds/throne-world-around.js
-index 1f47b6c..abebbb6 100644
+index 1f47b6c..7796ac9 100644
 --- a/main-site/js/explore/ponds/throne-world-around.js
 +++ b/main-site/js/explore/ponds/throne-world-around.js
 @@ -1,10 +1,11 @@
@@ -2409,7 +2409,7 @@ index 1f47b6c..abebbb6 100644
      tint(pond.sky.uniforms.hazeColour.value);
    }
    pond.setWeatherLook = function setGreenerLook(look) {
-@@ -995,26 +895,39 @@ function makeMistGreener(pond) {
+@@ -995,26 +895,40 @@ function makeMistGreener(pond) {
    tintAll();
  }
  
@@ -2442,6 +2442,7 @@ index 1f47b6c..abebbb6 100644
 +// before it is drawn. `mist` is the mist's live colour, `rain` { value }.
 +function matchLake(sheet, mist, rain) {
 +  const uniforms = sheet.material[0].uniforms;
++  sheet.userData.isColoured = true;
 +  sheet.onBeforeRender = function colourLake() {
 +    const dim = 1 - 0.15 * rain.value;
 +    uniforms.uDeep.value.setRGB(0.079 * dim, 0.076 * dim, 0.034 * dim);
@@ -2455,7 +2456,7 @@ index 1f47b6c..abebbb6 100644
  // Builds the scenery round the Miasma's lake. `options`: { pond (from
  // buildPond), quality, isMotionReduced, random (seeded), rest (async, a break
  // for the page), onProgress(share) }. Returns what SPEC.md section 9 asks for:
-@@ -1044,36 +957,21 @@ export async function buildAround(THREE, options) {
+@@ -1044,36 +958,21 @@ export async function buildAround(THREE, options) {
    pond.group.traverse(function soften(object) {
      if (object.isMesh === true && sheets.includes(object.name) && object.material.fog === false) {
        fadeFromAbove(object.material);
@@ -2496,7 +2497,7 @@ index 1f47b6c..abebbb6 100644
    pools.name = "around-pools";
    pools.receiveShadow = true;
    group.add(pools);
-@@ -1090,6 +988,7 @@ export async function buildAround(THREE, options) {
+@@ -1090,6 +989,7 @@ export async function buildAround(THREE, options) {
    const pieces = await addRock(THREE, pile, { quality, scatterRocks: boulderSpots(random, quality, land), breathe });
    const giant = addDeadWood(THREE, pile, { random, quality, land, pond: drawnPond });
    await breathe();
@@ -2504,7 +2505,7 @@ index 1f47b6c..abebbb6 100644
    await addWorks(THREE, pile, { random, quality, land, breathe });
    const solid = pile.build(workMaterial, "around-solid");
    group.add(solid);
-@@ -1102,37 +1001,32 @@ export async function buildAround(THREE, options) {
+@@ -1102,37 +1002,32 @@ export async function buildAround(THREE, options) {
    }
    for (let step = 0; step < 24; step += 1) {
      const turn = (step / 23 - 0.5) * 4;
@@ -2548,7 +2549,7 @@ index 1f47b6c..abebbb6 100644
  
    // On the best quality whatever faces the glow in the sky would shine white,
    // like snow, so the copy is dull there.
-@@ -1159,6 +1053,7 @@ export async function buildAround(THREE, options) {
+@@ -1159,6 +1054,7 @@ export async function buildAround(THREE, options) {
        return;
      }
      sunkSheet = lakeSheet.geometry;
@@ -2556,7 +2557,7 @@ index 1f47b6c..abebbb6 100644
      const places = sunkSheet.getAttribute("position");
      for (let index = 0; index < places.count; index += 1) {
        const share = rimShare(places.getX(index) + lakeSheet.position.x, places.getZ(index) + lakeSheet.position.z);
-@@ -1176,7 +1071,13 @@ export async function buildAround(THREE, options) {
+@@ -1176,7 +1072,13 @@ export async function buildAround(THREE, options) {
        if (Number.isFinite(nearY)) {
          askedHeight = nearY;
        }
@@ -2571,7 +2572,7 @@ index 1f47b6c..abebbb6 100644
      },
      // From the map's centre to the furthest corner of the land.
      groundReach: 160,
-@@ -1213,13 +1114,13 @@ export async function buildAround(THREE, options) {
+@@ -1213,13 +1115,13 @@ export async function buildAround(THREE, options) {
        wetness.value = rain;
        sway.swayRain.value = rain;
        sway.swayGust.value = gust;
@@ -2587,7 +2588,7 @@ index 1f47b6c..abebbb6 100644
      },
      // Everything here is light enough to stay as it was built.
      setQuality() {},
-@@ -1227,10 +1128,7 @@ export async function buildAround(THREE, options) {
+@@ -1227,10 +1129,7 @@ export async function buildAround(THREE, options) {
        isStill = flag === true;
      },
      dispose() {
@@ -2650,7 +2651,7 @@ index 3082c11..cc8730a 100644
      brush.fillStyle = film;
      brush.fillRect(middleX - reach, middleY - reach, reach * 2, reach * 2);
 diff --git a/main-site/js/fishing/ponds/throne-world.js b/main-site/js/fishing/ponds/throne-world.js
-index a0ee0dd..6529eb3 100644
+index a0ee0dd..99773d4 100644
 --- a/main-site/js/fishing/ponds/throne-world.js
 +++ b/main-site/js/fishing/ponds/throne-world.js
 @@ -328,7 +328,7 @@ function addWaterPlants(THREE, context, random) {
@@ -2662,15 +2663,83 @@ index a0ee0dd..6529eb3 100644
    const sheets = [];
    for (const sheet of [[-7.5, -15, 16, 19], [-11, -30, 26, 18], [5, -32, 26, 18]]) {
      const plane = new THREE.PlaneGeometry(sheet[2], sheet[3]);
-@@ -579,8 +579,9 @@ export function build(THREE, context) {
+@@ -502,6 +502,49 @@ function slimCarps(THREE, geometry, poles, quality) {
+   }
+ }
+ 
++// What the water turns to under a rain cloud and how far: its body and its
++// mirrored sky. Without it the brown would go nearly black.
++const RAIN_WATER = [["uDeep", [0.072, 0.08, 0.05], 0.7], ["uShallow", [0.09, 0.098, 0.062], 0.7], ["uZenith", [0.17, 0.2, 0.155], 0.6], ["uHorizon", [0.17, 0.2, 0.155], 0.6]];
++
++// Greys the lake's own colours in the rain, right before it is drawn, for the
++// lake sets them anew with the weather. `cloudShare` is { value }, 0 to 1.
++// Returns true once it has found the lake. Whoever colours the lake in a way of
++// their own (Explore) notes that in the mesh's userData.
++function greyLakeInRain(THREE, group, cloudShare) {
++  let lake = null;
++  if (group.parent !== null) {
++    let scene = group;
++    while (scene.parent !== null) {
++      scene = scene.parent;
++    }
++    scene.traverse(function look(object) {
++      if (object.isMesh === true && Array.isArray(object.material) && object.material[0].uniforms !== undefined && object.material[0].uniforms.uDeep !== undefined) {
++        lake = object;
++      }
++    });
++  }
++  if (lake === null) {
++    return false;
++  }
++  const uniforms = lake.material[0].uniforms;
++  const rows = RAIN_WATER.map(function toRow([name, colour, most]) {
++    return { live: uniforms[name].value, rain: new THREE.Color().setRGB(colour[0], colour[1], colour[2]), most, own: new THREE.Color(-1, -1, -1), given: new THREE.Color(-1, -1, -1) };
++  });
++  if (lake.userData.isColoured !== true) {
++    lake.onBeforeRender = function greyLake() {
++      for (const row of rows) {
++        // A colour that isn't the one we gave is a new one of the lake's own.
++        if (!row.live.equals(row.given)) {
++          row.own.copy(row.live);
++        }
++        row.live.copy(row.own).lerp(row.rain, row.most * cloudShare.value);
++        row.given.copy(row.live);
++      }
++    };
++  }
++  return true;
++}
++
+ // Leaves out the ground nobody can see: the pond's bed, under water too murky to
+ // look through (the second of the ground's two parts, see makeTerrain), the bank
+ // behind the player and far out beside the raft, and the far shore, which is lost
+@@ -550,8 +593,13 @@ export function build(THREE, context) {
+       skyLight = light;
+     }
+   }
++  const cloudShare = { value: 0 };
++  let hasLake = false;
+   // The banks of mist drift a little from side to side.
+   context.extras.animate = function animate(clock) {
++    if (!hasLake) {
++      hasLake = greyLakeInRain(THREE, context.group, cloudShare);
++    }
+     for (const bank of far.banks) {
+       bank.mesh.position.x = bank.x + Math.sin(clock * 0.05 + bank.phase) * 3;
+     }
+@@ -579,8 +627,13 @@ export function build(THREE, context) {
      const flash = 1 + 0.6 * Math.min(1, look.lightningGlow);
      thicket.color.setRGB(1.6, 1.25, 1.5).multiplyScalar((1 - 0.05 * look.cloudiness) * flash);
      paleStone.color.setRGB(0.42, 0.44, 0.37).multiplyScalar((1 - 0.14 * look.cloudiness) * flash);
 -    waterLight.color.setScalar((1 - 0.25 * look.cloudiness) * flash);
 -    waterLight.opacity = 0.8 - 0.35 * look.cloudiness;
-+    // Under rain the water mirrors a grey sky, or its brown would go nearly black.
-+    waterLight.color.setRGB(1 + 0.2 * look.cloudiness, 1 + 0.32 * look.cloudiness, 1 + 0.6 * look.cloudiness).multiplyScalar(flash);
-+    waterLight.opacity = 0.8 + 0.1 * look.cloudiness;
++    cloudShare.value = look.cloudiness;
++    if (!hasLake) {
++      hasLake = greyLakeInRain(THREE, context.group, cloudShare);
++    }
++    // Waves cut through this flat sheet, so it all but goes when they rise.
++    waterLight.color.setRGB(1, 1 + 0.08 * look.cloudiness, 1 + 0.2 * look.cloudiness).multiplyScalar(flash);
++    waterLight.opacity = 0.8 - 0.5 * look.cloudiness - 0.2 * look.storminess;
      far.murk.opacity = 1 - 0.55 * look.cloudiness;
      far.streaks.opacity = 0.38 * (1 - look.cloudiness);
    };

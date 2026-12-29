@@ -278,10 +278,10 @@ index 0000000..485e1e7
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js b/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js
 new file mode 100644
-index 0000000..675f1f7
+index 0000000..8d9db08
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js
-@@ -0,0 +1,379 @@
+@@ -0,0 +1,386 @@
 +// Explore: what stands and grows in the caves of the Bay of Drowned Wishes (see
 +// drowned-wishes-around-caves-plan.js): the glowing plants by the water, vines
 +// and hanging moss, grass in the hall's hollow, the netted balls the Fallen left
@@ -350,12 +350,18 @@ index 0000000..675f1f7
 +    const up = Math.pow(Math.max(0, pointY), 3);
 +    return [0.06 + 0.42 * up, 0.17 + 0.80 * up, 0.15 + 0.80 * up];
 +  });
-+  const tassel = new THREE.ConeGeometry(0.036, 0.13, 6, 1);
-+  tassel.translate(0.087, 0.9, 0);
-+  paintAll(THREE, tassel, function tasselColour() {
-+    return [1.05, 1.6, 1.62];
-+  });
-+  return joinGeometries(THREE, [stem, tassel]);
++  const parts = [stem];
++  // The tassel: long drops that hang in a small bunch.
++  for (const drop of [[0.086, 0.905, 0, 1], [0.070, 0.925, 0.018, 0.8], [0.100, 0.920, -0.014, 0.85], [0.060, 0.950, -0.008, 0.6]]) {
++    const bead = new THREE.SphereGeometry(0.017, 6, 5);
++    bead.scale(drop[3], 2.6 * drop[3], drop[3]);
++    bead.translate(drop[0], drop[1], drop[2]);
++    parts.push(paintAll(THREE, bead, function beadColour(pointX, pointY) {
++      const low = Math.min(1, Math.max(0, (0.95 - pointY) / 0.08));
++      return [0.70 + 0.35 * low, 1.30 + 0.3 * low, 1.34 + 0.3 * low];
++    }));
++  }
++  return joinGeometries(THREE, parts);
 +}
 +
 +// A hanging vine, one unit long: a string with small pointed leaves on both
@@ -536,6 +542,7 @@ index 0000000..675f1f7
 +  const plant = makePlant(THREE, isCoarse);
 +  const stalk = makeStalk(THREE);
 +  for (const [index, bank] of BANKS.entries()) {
++    const level = floorAt(bank.x, bank.z);
 +    const plants = [];
 +    const wanted = Math.round(countFor(quality, 4200, 2400, 1300) * bank.share);
 +    for (let turn = 0; turn < wanted * 2 && plants.length < wanted; turn += 1) {
@@ -545,7 +552,7 @@ index 0000000..675f1f7
 +      const pointZ = bank.z + Math.sin(angle) * reach * bank.deep;
 +      const height = floorAt(pointX, pointZ);
 +      // Thinner toward the edge.
-+      if (random() < (reach - 0.6) * 1.8 || height < 0.2 || rockAt(pointX, height + 0.8, pointZ, true) > 0) {
++      if (random() < (reach - 0.6) * 1.8 || height < 0.2 || height > level + 0.9 || rockAt(pointX, height + 0.8, pointZ, true) > 0) {
 +        continue;
 +      }
 +      const size = 0.34 + random() * 0.3;
@@ -663,10 +670,10 @@ index 0000000..675f1f7
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js
 new file mode 100644
-index 0000000..02e6c92
+index 0000000..5009e38
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js
-@@ -0,0 +1,246 @@
+@@ -0,0 +1,255 @@
 +// Explore: how the caves of the Bay of Drowned Wishes look (see
 +// drowned-wishes-around-lair.js). Shader pieces only; the look file
 +// (drowned-wishes-around-look.js) puts them together with what the rest of the
@@ -790,10 +797,19 @@ index 0000000..02e6c92
 +  "  vec3 within = bayPoint - toEye * 0.9;",
 +  "  float cloud = drift(within.xy * 0.7 + within.z * 0.5) * 0.6 + 0.4 * drift(within.zy * 1.7 + within.x);",
 +  "  float veil = smoothstep(0.56, 0.80, noise(within.zy * vec2(0.5, 2.6) + within.x * 0.8)) * noise(within.xy * 1.3 + 4.0);",
++  // Fine pale fractures at two depths.
++  "  vec2 deepIn = within.zy + within.x * vec2(0.6, 0.3);",
++  "  float tear = noise(deepIn * vec2(0.55, 0.9) + 3.0) + 0.22 * noise(deepIn * 3.1);",
++  "  float thread = 1.0 - smoothstep(0.0, 0.016 + 1.5 * fwidth(tear), abs(tear - 0.58));",
++  "  float shallow = noise(wallPlace * vec2(0.9, 0.5) + 30.0) + 0.16 * noise(wallPlace * 4.3 + 7.0);",
++  "  thread = max(0.65 * thread, 1.0 - smoothstep(0.0, 0.010 + 1.5 * fwidth(shallow), abs(shallow - 0.60)));",
++  "  thread *= smoothstep(0.35, 0.65, noise(within.xy * 0.8 + 70.0));",
++  // Faces that look down gather the light of what lies below them.
++  "  slant = clamp(slant + 0.30 * smoothstep(0.35, 0.75, noise(within.xz * 0.33 + within.y * 0.21)) - 0.12, 0.0, 1.0);",
 +  "  float edge = smoothstep(1.35, 1.75, tone);",
 +  "  float rim = pow(1.0 - clamp(abs(dot(face, toEye)), 0.0, 1.0), 3.0);",
 +  "  vec3 body = mix(vec3(0.045, 0.110, 0.27), vec3(0.30, 0.56, 0.80), smoothstep(0.42, 0.98, slant * 0.62 + smoothstep(0.30, 0.68, cloud) * 0.60));",
-+  "  body = mix(body, vec3(0.50, 0.80, 0.98), 0.75 * edge + 0.4 * veil + 0.45 * rim);",
++  "  body = mix(body, vec3(0.50, 0.80, 0.98), clamp(0.75 * edge + 0.4 * veil + 0.55 * rim + 0.38 * thread, 0.0, 0.92));",
 +  "  body *= mix(0.75, 1.0, fine) * min(tone, 1.15);",
 +  "  stone = body * 0.5;",
 +  "  glow = body * lit * 0.55;",
@@ -821,8 +837,8 @@ index 0000000..02e6c92
 +  "float dim = 1.0 - 0.22 * bayWind.z;",
 +  "vec3 seen = (stone * lit + glow) * dim;",
 +  // Wet stone gives back the light air at a low angle, in torn streaks.
-+  "float sheen = wet * pow(1.0 - clamp(dot(normalize(mix(plainFace, face, 0.35)), toEye), 0.0, 1.0), 4.0) * smoothstep(0.36, 0.60, drift(bayPoint.xz * vec2(1.5, 0.8)) + (light - 0.25) * 0.5);",
-+  "seen += lit * vec3(0.80, 0.95, 1.10) * sheen * 1.5 * dim;",
++  "float sheen = wet * pow(1.0 - clamp(dot(normalize(mix(plainFace, face, 0.35)), toEye), 0.0, 1.0), 4.0) * smoothstep(0.34, 0.74, drift(bayPoint.xz * vec2(1.5, 0.8)) + (light - 0.25) * 0.8);",
++  "seen += lit * vec3(0.80, 0.95, 1.10) * min(0.36, sheen) * 1.35 * dim;",
 +  "if (!gl_FrontFacing) { seen *= 0.12; }",
 +  "outgoingLight = seen;",
 +].join("\n");
@@ -902,7 +918,7 @@ index 0000000..02e6c92
 +      "    vec2 off = place.xz - vec2(" + written(glows[0][0]) + ", " + written(glows[0][2]) + ");",
 +      "    light += vec3(0.60, 1.30, 1.20) * exp(-dot(off, off) / 46.0);",
 +      "  }",
-+      "  vec3 green = mix(vec3(0.040, 0.095, 0.042), vec3(0.085, 0.165, 0.062), hue) * (0.75 + 0.9 * ring);",
++      "  vec3 green = mix(vec3(0.038, 0.074, 0.046), vec3(0.082, 0.132, 0.076), hue) * (0.75 + 0.9 * ring);",
 +      "  colour = mix(colour, green * light * 1.35, leaf);",
 +      "  vec4 between = caveAir(cameraPosition, place);",
 +      "  gl_FragColor = vec4(colour * between.a + between.rgb, 1.0);",
@@ -915,7 +931,7 @@ index 0000000..02e6c92
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
 new file mode 100644
-index 0000000..704cf4e
+index 0000000..a7ad24a
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
 @@ -0,0 +1,493 @@
@@ -1268,7 +1284,7 @@ index 0000000..704cf4e
 +const PLACES = [
 +  // The porch and the tunnel: grey-brown, nearly black above.
 +  [80, -117.5, 5, [0.30, 0.26, 0.36], [0.05, 0.05, 0.10], 0],
-+  [88.5, -117.5, 3.4, [0.20, 0.17, 0.30], [0.06, 0.06, 0.14], 0.004],
++  [88.5, -117.5, 3.4, [0.22, 0.19, 0.38], [0.10, 0.10, 0.30], 0.016],
 +  [95, -118, 5, [0.185, 0.155, 0.16], [0.035, 0.03, 0.036], 0.008],
 +  // By the crystals, all in cyan.
 +  [102, -118.8, 3.6, [0.20, 0.36, 0.52], [0.10, 0.20, 0.33], 0.018],
@@ -1288,8 +1304,8 @@ index 0000000..704cf4e
 +  [84, 46, 18, [0.12, 0.155, 0.28], [0.075, 0.11, 0.225], 0.026],
 +  [58, 66, 10, [0.13, 0.18, 0.33], [0.085, 0.13, 0.28], 0.028],
 +  // The blue cavern: thick bright air.
-+  [40, 98, 10, [0.17, 0.26, 0.50], [0.075, 0.155, 0.40], 0.050],
-+  [30, 104, 6, [0.24, 0.38, 0.62], [0.20, 0.36, 0.62], 0.046],
++  [42, 96, 10, [0.17, 0.25, 0.46], [0.048, 0.098, 0.27], 0.036],
++  [30, 104, 6, [0.24, 0.38, 0.62], [0.17, 0.32, 0.56], 0.036],
 +  // The pool, and the red-brown end past it.
 +  [70, 88, 9, [0.16, 0.215, 0.31], [0.062, 0.100, 0.165], 0.022],
 +  [85, 84, 4, [0.15, 0.20, 0.29], [0.055, 0.085, 0.14], 0.018],
@@ -1326,7 +1342,7 @@ index 0000000..704cf4e
 +const LAMPS = [
 +  // Daylight in the porch, and the violet glow on the jambs behind it.
 +  [76, 10, -116, 9, 1.0, 0.86, 1.0],
-+  [89.6, 5.6, -117.6, 3.2, 0.55, 0.55, 2.3],
++  [88.8, 5.8, -117.6, 4.0, 0.85, 0.85, 3.2],
 +  // The crystals.
 +  [CRYSTALS.x + 1, 8.6, CRYSTALS.z + 0.4, 4.2, 0.42, 1.35, 2.2],
 +  [104.6, 10.6, -115.4, 3.4, 0.30, 1.0, 1.9],
@@ -1342,7 +1358,7 @@ index 0000000..704cf4e
 +  // A warm patch in the red-brown cave.
 +  [96.6, 5.6, 76, 4.4, 0.75, 0.38, 0.22],
 +  // The bright day outside the mouth.
-+  [9, 5, 60, 13, 1.25, 1.35, 1.75],
++  [9, 5, 60, 13, 0.95, 1.05, 1.45],
 +];
 +const lightHere = new Float32Array(7);
 +
@@ -2178,7 +2194,7 @@ index f8f4ed7..c302c29 100644
 +  };
  }
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-land.js b/main-site/js/explore/ponds/drowned-wishes-around-land.js
-index 8858196..5478e62 100644
+index 8858196..38ad62f 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-land.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-land.js
 @@ -43,7 +43,7 @@ export async function makeGround(THREE, quality, breathe) {
@@ -2199,8 +2215,26 @@ index 8858196..5478e62 100644
        marks[place * 4] = 255 * onPath;
        marks[place * 4 + 1] = 255 * grassAt(pointX, pointZ);
        marks[place * 4 + 2] = 255 * streaks;
+@@ -135,14 +135,14 @@ export async function addLoose(THREE, { group, random, quality, ground, material
+   placeMany(THREE, group, makeSpikyBall(THREE, random), materials.loose, balls).name = "around-balls";
+ 
+   const tufts = [];
+-  const wanted = countFor(quality, 7600, 4000, 1100);
++  const wanted = countFor(quality, 9400, 4800, 1500);
+   for (let index = 0; index < wanted * 5 && tufts.length < wanted; index += 1) {
+     const pointX = 18 + random() * 68;
+-    const pointZ = 26 - random() * 188;
++    const pointZ = 44 - random() * 206;
+     if (random() > grassAt(pointX, pointZ) || !isFree(pointX, pointZ)) {
+       continue;
+     }
+-    const size = 0.2 + random() * random() * 0.5;
++    const size = 0.24 + random() * random() * 0.42;
+     const warm = random();
+     tufts.push({ x: pointX, y: ground.heightAt(pointX, pointZ) - 0.03, z: pointZ, sx: 0.5 + size * 1.6, sy: size, sz: 0.5 + size * 1.6, rotation: random() * 6.3, tiltX: (random() - 0.5) * 0.3, colour: new THREE.Color().setRGB(1.5 + warm * 1.1, 1.45 + warm * 0.6, 1.1) });
+     if (index % 200 === 0) {
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-look.js b/main-site/js/explore/ponds/drowned-wishes-around-look.js
-index 6906508..48153be 100644
+index 6906508..207f44c 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-look.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-look.js
 @@ -7,7 +7,8 @@
@@ -2367,7 +2401,7 @@ index 6906508..48153be 100644
  const LIGHTING = [
    "if (mirrorFloor > -50.0 && bayPoint.y < mirrorFloor) { discard; }",
    "float facing = max(0.0, dot(face, SUN_WAY));",
-@@ -648,19 +636,31 @@ const LIGHTING = [
+@@ -648,19 +636,33 @@ const LIGHTING = [
    "#endif",
    "vec3 baked = sunLight * facing * sun + (dome + warmth) * open;",
    "#ifdef IS_STONE",
@@ -2386,11 +2420,13 @@ index 6906508..48153be 100644
 +  "  baked += vec3(0.60, 0.62, 2.20) * exp(-dot(fromDoor, fromDoor) / 30.0) * (0.35 + 0.65 * max(0.0, dot(face, normalize(-fromDoor))));",
 +  // The pale mist shines a little way into the mouth of the cave.
 +  "  vec3 fromMouth = (bayPoint - vec3(11.0, 4.0, 65.0)) / vec3(13.0, 7.0, 5.0);",
-+  "  baked += vec3(0.44, 0.50, 0.74) * smoothstep(1.15, 0.45, length(fromMouth)) * (0.6 + 0.4 * max(0.0, -face.y));",
++  "  baked += vec3(0.72, 0.82, 1.20) * smoothstep(1.25, 0.40, length(fromMouth)) * (0.6 + 0.4 * max(0.0, -face.y));",
    "}",
    "#endif",
    "#ifdef IS_LAND",
 -  "  baked += vec3(0.05, 0.09, 0.55) * exp(-0.075 * dot(bayPoint - vec3(" + (DOOR.x - 2).toFixed(1) + ", 3.0, " + DOOR.z.toFixed(1) + "), bayPoint - vec3(" + (DOOR.x - 2).toFixed(1) + ", 3.0, " + DOOR.z.toFixed(1) + ")));",
++  "  vec2 offMouth = (bayPoint.xz - vec2(11.0, 64.0)) / vec2(13.0, 9.0);",
++  "  baked += vec3(0.62, 0.70, 1.00) * exp(-dot(offMouth, offMouth) * 1.3);",
 +  "  baked += vec3(0.16, 0.17, 0.62) * exp(-0.055 * dot(bayPoint - vec3(" + (DOOR.x + 2).toFixed(1) + ", 3.0, " + DOOR.z.toFixed(1) + "), bayPoint - vec3(" + (DOOR.x + 2).toFixed(1) + ", 3.0, " + DOOR.z.toFixed(1) + ")));",
    "#endif",
    "stone *= 1.0 - 0.35 * bayWind.z;",
@@ -2403,7 +2439,7 @@ index 6906508..48153be 100644
    "#endif",
    "outgoingLight = seen;",
  ].join("\n");
-@@ -669,10 +669,8 @@ const FOG_CODE = [
+@@ -669,14 +671,12 @@ const FOG_CODE = [
    "#ifdef USE_FOG",
    "  float air = airAt(bayPoint, cameraPosition, fogDensity);",
    "#ifdef IS_STONE",
@@ -2415,7 +2451,12 @@ index 6906508..48153be 100644
    "#endif",
    "  vec3 airColour = mix(fogColor * vec3(0.66, 0.60, 0.64), fogColor, smoothstep(0.15, 0.75, air));",
    "#ifdef IS_STONE",
-@@ -688,14 +686,9 @@ const FOG_CODE = [
+-  "  if (bayMark.x > 1.5 && bayMark.x < 3.5) { airColour *= mix(vec3(0.66, 0.62, 0.70), vec3(1.0), smoothstep(24.0, 0.0, bayPoint.y)); }",
++  "  if (bayMark.x > 1.5 && bayMark.x < 3.5) { airColour *= mix(vec3(0.60, 0.56, 0.68), vec3(0.94), smoothstep(24.0, 0.0, bayPoint.y)); }",
+   "#endif",
+   "  float towardSun = pow(max(0.0, dot(normalize(bayPoint - cameraPosition), SUN_WAY)), 3.0);",
+   "  airColour = mix(airColour, dot(fogColor, vec3(0.33)) * vec3(1.15, 0.86, 0.82), 0.75 * towardSun * (1.0 - 0.8 * bayWind.z));",
+@@ -688,14 +688,9 @@ const FOG_CODE = [
    "  }",
    "#endif",
    "  gl_FragColor.rgb = mix(gl_FragColor.rgb, airColour, min(0.985, air));",
@@ -2432,7 +2473,7 @@ index 6906508..48153be 100644
    "#endif",
  ].join("\n");
  
-@@ -706,10 +699,17 @@ const KINDS = {
+@@ -706,10 +701,17 @@ const KINDS = {
    leaf: { defines: { IS_LEAF: 1, HAS_PICTURE: 1 }, colour: LEAF_COLOUR },
    loose: { defines: { FROM_GROUND: 1 }, colour: GRASS_COLOUR },
    grass: { defines: { IS_GRASS: 1, FROM_GROUND: 1, HAS_PICTURE: 1 }, colour: GRASS_COLOUR },
@@ -2451,7 +2492,7 @@ index 6906508..48153be 100644
    return {
      bayWind: { value: new THREE.Color(0, 0, 0) },
      airTime: { value: 0 },
-@@ -720,6 +720,8 @@ export function makeShared(THREE, pictures) {
+@@ -720,6 +722,8 @@ export function makeShared(THREE, pictures) {
      leafMap: { value: pictures.leaves },
      bladeMap: { value: pictures.blades },
      groundLight: { value: null },
@@ -2460,7 +2501,7 @@ index 6906508..48153be 100644
      cornerNumbers: { value: makeCornerNumbers(THREE) },
      sunLight: { value: new THREE.Color(1, 1, 1) },
      skyLight: { value: new THREE.Color(1, 1, 1) },
-@@ -729,21 +731,27 @@ export function makeShared(THREE, pictures) {
+@@ -729,21 +733,27 @@ export function makeShared(THREE, pictures) {
    };
  }
  

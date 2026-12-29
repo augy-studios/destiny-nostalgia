@@ -1977,7 +1977,7 @@ index 0000000..bf2f827
 +  { way: [[-246, 141], [-230, 135], [-214, 134], [-200, 138], [-188, 146]], side: -1, high: 8.4 },
 +];
 diff --git a/main-site/js/explore/ponds/mothyards-around-planes.js b/main-site/js/explore/ponds/mothyards-around-planes.js
-index 26a9873..974baa3 100644
+index 26a9873..ecb5cb2 100644
 --- a/main-site/js/explore/ponds/mothyards-around-planes.js
 +++ b/main-site/js/explore/ponds/mothyards-around-planes.js
 @@ -6,14 +6,18 @@
@@ -2004,7 +2004,7 @@ index 26a9873..974baa3 100644
    }
    if (quality === "medium") {
 -    return { sides: 13, stride: 3.6, ribs: 3.6, wing: 2 };
-+    return { sides: 16, stride: 4, ribs: 3.6, wing: 2 };
++    return { sides: 14, stride: 4.4, ribs: 4, wing: 2 };
    }
    return { sides: 20, stride: 2, ribs: 2, wing: 6 };
  }
@@ -2235,7 +2235,7 @@ index 26a9873..974baa3 100644
      if (detail.ribs === 0 && lone[0] > -60) {
        continue;
 diff --git a/main-site/js/explore/ponds/mothyards-around-plants.js b/main-site/js/explore/ponds/mothyards-around-plants.js
-index 5195e9c..06fb61e 100644
+index 5195e9c..a61ded1 100644
 --- a/main-site/js/explore/ponds/mothyards-around-plants.js
 +++ b/main-site/js/explore/ponds/mothyards-around-plants.js
 @@ -6,6 +6,7 @@ import { countFor, shadeColour } from "../../fishing/scene-parts.js";
@@ -2566,7 +2566,7 @@ index 5195e9c..06fb61e 100644
    }
 +  // At the platform's foot and over its rim, at the wreck's mouth, by the cave and on
 +  // the station's yard: [x, z, size, height or null for the ground].
-+  for (const place of plantedPlaces(random, countFor(quality, 2.6, 4.6, 15), ground)) {
++  for (const place of plantedPlaces(random, countFor(quality, 2.6, 5.6, 15), ground)) {
 +    let height = place[3];
 +    if (height === HEIGHT_ON_BANK) {
 +      height = ground.heightAt(place[0], place[1]) + 6.8;

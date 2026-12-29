@@ -44,7 +44,7 @@ index 6c1a2f5..da7cb19 100644
      ],
      isOpen: true,
 diff --git a/main-site/js/explore/rooms/reestablish-power-around.js b/main-site/js/explore/rooms/reestablish-power-around.js
-index 39971e0..2b36407 100644
+index 39971e0..d5f61ac 100644
 --- a/main-site/js/explore/rooms/reestablish-power-around.js
 +++ b/main-site/js/explore/rooms/reestablish-power-around.js
 @@ -1,7 +1,7 @@
@@ -85,7 +85,7 @@ index 39971e0..2b36407 100644
 -  medium: { wall: 2.7, wallRows: 21, outer: 6.6, outerRows: 27, plain: 9.6, floor: 4, lip: 1.7, turns: 120, peak: 15, stackLow: -24 },
 -  high: { wall: 1.9, wallRows: 30, outer: 4.4, outerRows: 40, plain: 5.5, floor: 3, lip: 1.1, turns: 180, peak: 23, stackLow: -28 },
 +  medium: { wall: 2.9, wallRows: 19, outer: 7.2, outerRows: 24, plain: 9.6, floor: 4, lip: 1.7, turns: 120, peak: 15, stackLow: -24 },
-+  high: { wall: 2.2, wallRows: 26, outer: 5.2, outerRows: 30, plain: 6.4, floor: 3, lip: 1.1, turns: 156, peak: 23, stackLow: -20 },
++  high: { wall: 2.5, wallRows: 23, outer: 5.6, outerRows: 30, plain: 6.4, floor: 3, lip: 1.1, turns: 156, peak: 23, stackLow: -16 },
  };
  
  // The ground an orb feels out here, in squares of CELL metres.
@@ -98,6 +98,15 @@ index 39971e0..2b36407 100644
      }
      const count = Math.max(1, Math.round(long / wide));
      for (let part = 0; part < count; part += 1) {
+@@ -426,7 +427,7 @@ function buildWall(surface, line, { step, rowCount, low, topOf, lean, rubble = n
+ // walls leave a gap. It starts at the rim of the game's tunnel.
+ function buildMouth(surface) {
+   const count = 26;
+-  const rings = [[0.97, 0.35], [1, -0.35], [1.12, -0.6], [1.4, -0.3], [1.85, 0.1], [2.5, 0.5], [3.3, 0.9], [4.2, 1.3]];
++  const rings = [[1.12, 0.35], [1.14, -0.35], [1.2, -0.6], [1.4, -0.3], [1.85, 0.1], [2.5, 0.5], [3.3, 0.9], [4.2, 1.3]];
+   const rows = rings.map(([wide, back]) => {
+     return Array.from({ length: count + 1 }, (unused, step) => {
+       const angle = (-0.12 + (step / count) * 1.24) * Math.PI;
 @@ -573,43 +574,85 @@ function duneHeight(x, z) {
    const away = Math.hypot(x - SPIRE_AT[0], z - SPIRE_AT[2]);
    const wide = noiseAt(x * 0.0052 + 3, 2, z * 0.0087) - 0.5;
@@ -237,7 +246,7 @@ index 39971e0..2b36407 100644
    await rest();
    heights.fill(NO_GROUND);
 diff --git a/main-site/js/explore/rooms/reestablish-power-build.js b/main-site/js/explore/rooms/reestablish-power-build.js
-index 7a9faa4..e85f5b8 100644
+index 7a9faa4..042727f 100644
 --- a/main-site/js/explore/rooms/reestablish-power-build.js
 +++ b/main-site/js/explore/rooms/reestablish-power-build.js
 @@ -4,12 +4,15 @@
@@ -259,7 +268,7 @@ index 7a9faa4..e85f5b8 100644
  
  export const DETAIL = { high: 1, medium: 0.5, low: 0.23 };
  const SUN_SIZES = { high: 3072, medium: 2048, low: 1024 };
-@@ -41,21 +44,35 @@ function meshesOf(scene, tools, zone, paints, isCaster) {
+@@ -41,21 +44,38 @@ function meshesOf(scene, tools, zone, paints, isCaster) {
    return found;
  }
  
@@ -296,6 +305,9 @@ index 7a9faa4..e85f5b8 100644
 -const TUNNEL_FLOOR = [-44.2, -28.3, 7.6, 16.4, -3];
 -const OLD_HOUSE_FOOT = [-25.2, -17.2, 55.8, 67.2, -3];
 +const TUNNEL_FLOOR = [-44.2, -28.3, 7.6, 16.4, -3, NO_TOP];
++// The tops of the game's ravine, which would stick out of the land; behind them
++// the land has walls of its own.
++const RAVINE_TOPS = [-120, -42, -60, 40, 23, NO_TOP];
 +// Every cable over the roofs, and those that hang from their edges.
 +const HIGH_CABLES = [[-60, 60, -30, 100, CUT_HEIGHT, NO_TOP]];
  
@@ -307,7 +319,7 @@ index 7a9faa4..e85f5b8 100644
  }
  
  // Leaves out every triangle that lies past the lip or in one of the boxes.
-@@ -138,7 +155,12 @@ function plainCopy(THREE, geometry) {
+@@ -138,7 +158,12 @@ function plainCopy(THREE, geometry) {
  // Draws several meshes that belong together in one go: two of the hatch's
  // leaves, or the plates of all nodes of one part of the town.
  function joinMeshes(THREE, group, meshes, material) {
@@ -321,7 +333,7 @@ index 7a9faa4..e85f5b8 100644
    const joined = new THREE.Mesh(geometry, material);
    joined.userData.castsShade = meshes[0].userData.castsShade;
    group.add(joined);
-@@ -163,12 +185,139 @@ function createNodeJoiner(THREE, scene, own) {
+@@ -163,12 +188,141 @@ function createNodeJoiner(THREE, scene, own) {
    };
  }
  
@@ -377,12 +389,14 @@ index 7a9faa4..e85f5b8 100644
 +// Cold light in the tunnel of cloth and in the hall before it (1m38).
 +function lightTunnel(tools) {
 +  const tunnel = tools.materialFor("tunnel", "steel").uniforms;
-+  tunnel.uSkyLight.value.setRGB(0.13, 0.31, 0.37);
++  tunnel.uSkyLight.value.setRGB(0.1, 0.25, 0.3);
 +  tunnel.uGroundLight.value.setRGB(0.07, 0.16, 0.2);
 +  tunnel.uAirColour.value.setRGB(0.035, 0.085, 0.105);
 +  tunnel.uLampColour.value[0].setRGB(2.1, 1.7, 1.4);
 +  tunnel.uLampPlace.value[1].set(-32, 2.9, 12, 9);
-+  tunnel.uLampColour.value[1].setRGB(0.6, 1.5, 1.9);
++  tunnel.uLampColour.value[1].setRGB(0.45, 1.1, 1.4);
++  // The sun on the cliff of the ravine, thrown back, is softer from up here.
++  tools.materialFor("ravine", "rock").uniforms.uLampColour.value[1].setRGB(8.5, 6.6, 4.4);
 +  const hall = tools.materialFor("hall", "steel").uniforms;
 +  hall.uSkyLight.value.setRGB(0.05, 0.135, 0.185);
 +  hall.uGroundLight.value.setRGB(0.035, 0.1, 0.13);
@@ -462,7 +476,7 @@ index 7a9faa4..e85f5b8 100644
    const landSun = createSunMap(THREE, sun, { ...LAND_SHADOWS, size: SUN_SIZES[quality] });
    const spireSun = createSunMap(THREE, sun, { ...SPIRE_SHADOWS, size: SUN_SIZES[quality] });
    own.push(landSun, spireSun);
-@@ -185,19 +334,41 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -185,19 +339,41 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      }
    }
    for (const [paint, mesh] of nearby) {
@@ -507,7 +521,15 @@ index 7a9faa4..e85f5b8 100644
    await rest();
    const land = await buildLand(THREE, quality, rest);
    const townGroup = nearby.get("slab").parent;
-@@ -240,11 +411,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -221,6 +397,7 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+   own.push(surfaces.rock, surfaces.sand, surfaces.spire, surfaces.ravine);
+   for (const mesh of meshesOf(scene, tools, "ravine", ["rock"], false).values()) {
+     mesh.material = surfaces.ravine;
++    cutAway(THREE, mesh.geometry, [RAVINE_TOPS], false);
+   }
+   const hatch = [];
+   for (const [parent, leaves] of meshesByGroup(scene, (material) => { return material === tools.materialFor("outside", "hatch"); })) {
+@@ -240,11 +417,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      group.add(mesh);
      return mesh;
    }
@@ -524,7 +546,7 @@ index 7a9faa4..e85f5b8 100644
      shades.push(geometry);
    }
    scene.add(group);
-@@ -254,8 +428,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -254,8 +434,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    const underTown = new THREE.PlaneGeometry(108, 134);
    underTown.rotateX(-Math.PI / 2);
    underTown.translate(2, -11, 34);
@@ -535,7 +557,7 @@ index 7a9faa4..e85f5b8 100644
    spireSun.draw(renderer, [...shades, land.sand]);
    await rest();
    // Under the door in the street lies nothing that the sun's map knows, and what
-@@ -267,9 +442,13 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -267,9 +448,13 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    underDoor.dispose();
    return {
      hatch,
@@ -553,7 +575,7 @@ index 7a9faa4..e85f5b8 100644
      dispose() {
 diff --git a/main-site/js/explore/rooms/reestablish-power-cabins.js b/main-site/js/explore/rooms/reestablish-power-cabins.js
 new file mode 100644
-index 0000000..d37f261
+index 0000000..45fdf25
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-cabins.js
 @@ -0,0 +1,713 @@
@@ -622,7 +644,7 @@ index 0000000..d37f261
 +    return;
 +  }
 +  shaper.use("steel", [0.4, 0.36, 0.3]);
-+  for (const y of [0.4, tall / 2, tall - 0.55]) {
++  for (const y of [0.4, tall - 0.55]) {
 +    shaper.box([left + 0.16, y, 0.04], [0.07, 0.07, 0.03]);
 +    shaper.box([left + wide - 0.16, y, 0.04], [0.07, 0.07, 0.03]);
 +  }
@@ -723,11 +745,11 @@ index 0000000..d37f261
 +// One of the low dark drums with an orange ring on a cabin's roof.
 +function buildRingDrum(shaper, [x, y, z], radius) {
 +  shaper.use("steel", [0.17, 0.165, 0.17], 0.03);
-+  shaper.turned([x, y, z], [[radius * 0.9, 0], [radius * 1.02, 0.25], [radius * 0.98, 0.5], [radius * 0.94, 0.56]], 24);
++  shaper.turned([x, y, z], [[radius * 0.9, 0], [radius * 1.02, 0.25], [radius * 0.98, 0.5], [radius * 0.94, 0.56]], 20);
 +  shaper.use("steel", [1.7, 0.74, 0.3], 0.04);
-+  shaper.turned([x, y, z], [[radius * 0.955, 0.56], [radius * 0.965, 0.8]], 24);
++  shaper.turned([x, y, z], [[radius * 0.955, 0.56], [radius * 0.965, 0.8]], 20);
 +  shaper.use("steel", [0.42, 0.38, 0.35], 0.2);
-+  shaper.turned([x, y, z], [[radius, 0.78], [radius * 1.02, 0.94], [radius * 0.95, 1], [radius * 0.66, 0.95], [radius * 0.62, 0.86], [0.02, 0.84]], 24, { isHard: true });
++  shaper.turned([x, y, z], [[radius, 0.78], [radius * 1.02, 0.94], [radius * 0.95, 1], [radius * 0.66, 0.95], [radius * 0.62, 0.86], [0.02, 0.84]], 20, { isHard: true });
 +}
 +
 +// A cabin: its four walls, its flat roof with a thin ribbed rim, and drums on
@@ -762,7 +784,7 @@ index 0000000..d37f261
 +// The white lid of a tank round the way up, from `radius` in to a dark hub,
 +// with a ring of short slots (2m20, 3m40).
 +function whiteLid(shaper, radius, tint = WHITE) {
-+  const sides = Math.round(13 + 19 * shaper.detail);
++  const sides = Math.round(13 + 15 * shaper.detail);
 +  shaper.use("yellow", tint, 0.02);
 +  shaper.turned([0, 0, 0], [[radius * 1.02, -0.1], [radius * 1.05, 0.06], [radius * 1.02, 0.2], [radius * 0.9, 0.31], [radius * 0.62, 0.42], [radius * 0.42, 0.45], [radius * 0.4, 0.38]], sides);
 +  shaper.use("steel", DARK_STEEL, 0.02);
@@ -843,7 +865,7 @@ index 0000000..d37f261
 +  for (const side of [-1, 1]) {
 +    shaper.within({ at: [(side * wide) / 4, 0, 0], yaw: side * 9 }, () => {
 +      shaper.use("steel", [0.1, 0.1, 0.12], 0.02);
-+      shaper.box([0, 0, 0], [wide / 2 - 0.08, 2.9, 0.34], { bevel: 0.07 });
++      shaper.box([0, 0, 0], [wide / 2 - 0.08, 2.9, 0.34]);
 +      shaper.use("steel", [0.2, 0.2, 0.22], 0.02);
 +      for (const edge of [-1, 1]) {
 +        shaper.box([edge * (wide / 4 - 0.16), 0, 0.2], [0.14, 2.94, 0.14]);
@@ -898,7 +920,7 @@ index 0000000..d37f261
 +    for (let side = 0; side < 6; side += 1) {
 +      shaper.within({ at: [topX, tall + 5.6, topZ], yaw: side * 60 }, () => {
 +        shaper.use("steel", [0.1, 0.1, 0.12], 0.02);
-+        shaper.box([0, 0, 0.86], [0.9, 4.2, 0.22], { bevel: 0.06 });
++        shaper.box([0, 0, 0.86], [0.9, 4.2, 0.22]);
 +        shaper.use("steel", [0.2, 0.2, 0.22], 0.02);
 +        shaper.box([0, 0, 0.99], [0.09, 4.1, 0.08]);
 +      });
@@ -1400,7 +1422,7 @@ index 0000000..094911f
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power-houses.js b/main-site/js/explore/rooms/reestablish-power-houses.js
 new file mode 100644
-index 0000000..6f2686a
+index 0000000..2cdadac
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-houses.js
 @@ -0,0 +1,408 @@
@@ -1682,11 +1704,11 @@ index 0000000..6f2686a
 +        if (index % 3 === 1) {
 +          shaper.use("steel", [1.25, 1.12, 0.78], 0.04);
 +        }
-+        shaper.box([x + 0.14, 2.25, 0.1], [0.3, 4.6, 0.26], { bevel: 0.04 });
++        shaper.box([x + 0.14, 2.25, 0.1], [0.3, 4.6, 0.26]);
 +        if (index % 2 === 0) {
 +          // A dark window with a sill and a bar across it.
 +          shaper.use("steel", [0.36, 0.36, 0.38], 0.05);
-+          shaper.box([x + wide / 2 + 0.1, 2.35, 0.05], [wide - 0.9, 1.9, 0.14], { bevel: 0.03 });
++          shaper.box([x + wide / 2 + 0.1, 2.35, 0.05], [wide - 0.9, 1.9, 0.14]);
 +          shaper.use("steel", [0.07, 0.09, 0.11]);
 +          shaper.box([x + wide / 2 + 0.1, 2.35, 0.1], [wide - 1.2, 1.6, 0.1]);
 +          shaper.use("steel", [0.36, 0.36, 0.38]);
@@ -2180,7 +2202,7 @@ index c299b8b..ae9d979 100644
        kite(shaper, [23.6, 217, 23.6], 8.6, 30);
        kite(shaper, [26.6, 139, 26.6], 7.4, 27);
 diff --git a/main-site/js/explore/rooms/reestablish-power-townside.js b/main-site/js/explore/rooms/reestablish-power-townside.js
-index 4a30608..a44a23b 100644
+index 4a30608..3008806 100644
 --- a/main-site/js/explore/rooms/reestablish-power-townside.js
 +++ b/main-site/js/explore/rooms/reestablish-power-townside.js
 @@ -1,20 +1,12 @@
@@ -2502,8 +2524,8 @@ index 4a30608..a44a23b 100644
 -  for (const [x, z, size, yaw] of [[-5.4, 51, 3, 24], [7.6, 56.4, 3.4, 38], [-15, 60.5, 2.8, 8]]) {
 -    buildFallenPlate(shaper, [x, z], size, yaw);
 -  }
-+  scatter(shaper, random, [7, 25, -33, -25], { stones: 38, plants: 30 }, place, isFree);
-+  scatter(shaper, random, [-34, 36, -34, -20], { stones: 30, plants: 30 }, place, isFree);
++  scatter(shaper, random, [7, 25, -33, -25], { stones: 24, plants: 24 }, place, isFree);
++  scatter(shaper, random, [-34, 36, -34, -20], { stones: 18, plants: 22 }, place, isFree);
  }
  
  // Builds it all with the town's own paints.
@@ -2536,7 +2558,7 @@ index 4a30608..a44a23b 100644
  }
 diff --git a/main-site/js/explore/rooms/reestablish-power-yard.js b/main-site/js/explore/rooms/reestablish-power-yard.js
 new file mode 100644
-index 0000000..472f31e
+index 0000000..7ac398c
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-yard.js
 @@ -0,0 +1,475 @@
@@ -2854,7 +2876,7 @@ index 0000000..472f31e
 +  buildLowHouse(shaper, buildLowBand);
 +  buildBushes(shaper);
 +  const random = createRandom(97);
-+  scatter(shaper, random, [30, 46, 14, 48], { stones: 34, plants: 12 }, sandAt, (x, z) => { return z > 16 || x > 40; });
++  scatter(shaper, random, [30, 46, 14, 48], { stones: 24, plants: 12 }, sandAt, (x, z) => { return z > 16 || x > 40; });
 +  scatter(shaper, random, [-16, 18, 76, 96], { stones: 12, plants: 6 }, sandAt, (x) => { return Math.abs(x) > 8; });
 +}
 +
@@ -2889,7 +2911,7 @@ index 0000000..472f31e
 +      return [x, TUBE.middleY + up * far, tubeMiddle(x) + across * far];
 +    }));
 +  }
-+  shaper.use("steel", [0.36, 0.84, 1.02], 0);
++  shaper.use("yellow", [0.2, 0.62, 1.7], 0);
 +  shaper.grid(rows, { isRound: true });
 +  if (shaper.detail < 0.4) {
 +    return;
