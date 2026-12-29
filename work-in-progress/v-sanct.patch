@@ -1,3 +1,16 @@
+diff --git a/main-site/js/explore/finish-looks.js b/main-site/js/explore/finish-looks.js
+index b788256..a843e61 100644
+--- a/main-site/js/explore/finish-looks.js
++++ b/main-site/js/explore/finish-looks.js
+@@ -47,7 +47,7 @@ export const FINISH_LOOKS = {
+   // Night: glowing milk and wires, everything else dark and blue-green.
+   "sanctified-mind": {
+     glowStrength: 1.2, glowFrom: 0.8,
+-    warmth: [0.98, 1, 1.02], shadowTint: [0, 0.003, 0.004], saturation: 1.08, contrast: 1.12, vignette: 0.36, darkTone: [0.94, 1.02, 1], depth: 0.12,
++    warmth: [0.98, 1, 1.02], shadowTint: [0, 0.003, 0.004], saturation: 1.06, contrast: 1.02, vignette: 0.3, darkTone: [0.96, 1.02, 1], depth: 0.1,
+   },
+   // Green air, white falls and pink blossom.
+   "boundless-horizon": {
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
 index 6c1a2f5..ae5011f 100644
 --- a/main-site/js/explore/places.js
@@ -20,7 +33,7 @@ index 6c1a2f5..ae5011f 100644
        spot("above", "High above it all", [0, 50, 40], 0, -0.6),
      ],
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around-arena.js b/main-site/js/explore/ponds/sanctified-mind-around-arena.js
-index d0d28dd..fd335e3 100644
+index d0d28dd..b473d63 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around-arena.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around-arena.js
 @@ -1,11 +1,12 @@
@@ -89,7 +102,7 @@ index d0d28dd..fd335e3 100644
    const away = Math.hypot(pointX, pointZ - FAN.z);
    let level = 0.03;
    for (const step of STEPS) {
-@@ -45,14 +65,18 @@ function levelAt(pointX, pointZ) {
+@@ -45,14 +65,20 @@ function levelAt(pointX, pointZ) {
    return level;
  }
  
@@ -110,11 +123,13 @@ index d0d28dd..fd335e3 100644
 -  const patches = fractalNoise(pointX * 0.17 + 5, pointZ * 0.17, 81, 3);
 -  return smoothStep(0.36, 0.52, lane * rim * front * (0.5 + patches) - 0.12);
 +  const patches = fractalNoise(pointX * 0.21 + 5, pointZ * 0.21, 81, 3);
-+  return smoothStep(0.36, 0.56, Math.max(left * front * (0.42 + 1.0 * patches), patch * (0.55 + patches)) - 0.12);
++  // Worn streaks along the slabs, where the pale stone shows through.
++  const worn = fractalNoise(pointX * 0.95 + 9, pointZ * 0.34, 84, 3);
++  return smoothStep(0.36, 0.56, Math.max(left * front * (0.12 + 0.62 * patches + 0.72 * worn), patch * (0.55 + patches)) - 0.12);
  }
  
  // The slabs of the fan, in the attributes the pond's own slabs have: colour
-@@ -100,9 +124,9 @@ export function makeSlabs(THREE, random, tile, isPlain) {
+@@ -100,9 +126,9 @@ export function makeSlabs(THREE, random, tile, isPlain) {
      // Soil in the joints, so that no milk shows between the slabs.
      addFace(corners.map((place) => { return [Math.sin(place[0]) * place[1], level - 0.06, Math.cos(place[0]) * place[1] + FAN.z]; }), [0.22, 0.22, 0.22, 0.22], 0.75);
      const shade = 0.86 + random() * 0.26;
@@ -123,11 +138,11 @@ index d0d28dd..fd335e3 100644
 -      moss = moss + 0.3;
 +    let moss = 0.03 + 0.12 * random();
 +    if (middleX < 5) {
-+      moss = moss + 0.36 + 0.18 * random();
++      moss = moss + 0.42 + 0.2 * random();
      }
      const inner = outline.map((point) => { return [point[0] + (middleX - point[0]) * 0.018, point[1] + 0.012, point[2] + (middleZ - point[2]) * 0.018]; });
      addFace(inner, inner.map(() => { return shade; }), moss);
-@@ -162,19 +186,24 @@ export function floorTopAt(pointX, pointZ) {
+@@ -162,19 +188,24 @@ export function floorTopAt(pointX, pointZ) {
  
  // The soil and moss of the beds, laid over the slabs. `gap` is how finely.
  export function addBeds(heap, gap) {
@@ -149,8 +164,8 @@ index d0d28dd..fd335e3 100644
          const height = levelAt(pointX, pointZ) - 0.09 + amount * (0.22 + 0.16 * lumps);
 -        const light = 0.6 + 0.6 * lumps;
 -        net.push({ amount, number: heap.corner(pointX, height, pointZ, [1.05 * light, 1.12 * light, 0.95 * light], [pointX / 3, pointZ / 3, 0.55 + 0.42 * amount]) });
-+        const light = 0.8 + 0.8 * lumps;
-+        let colour = [1.05 * light, 1.14 * light, 0.9 * light];
++        const light = 0.95 + 1.1 * lumps;
++        let colour = [1.12 * light, 1.14 * light, 0.8 * light];
 +        if (left > 0) {
 +          // The patch has gone yellow.
 +          colour = [1.7 * light, 1.3 * light, 0.62 * light];
@@ -159,7 +174,7 @@ index d0d28dd..fd335e3 100644
        }
      }
      for (let row = 0; row < rows; row += 1) {
-@@ -184,11 +213,7 @@ export function addBeds(heap, gap) {
+@@ -184,11 +215,7 @@ export function addBeds(heap, gap) {
          if (corners.every((corner) => { return corner.amount < 0.02; })) {
            continue;
          }
@@ -172,7 +187,7 @@ index d0d28dd..fd335e3 100644
        }
      }
    }
-@@ -208,10 +233,6 @@ const STONES = [
+@@ -208,10 +235,6 @@ const STONES = [
    { x: -30.4, z: -1.5, height: 5.4, turn: 0.9, leanX: 0.02, leanZ: 0.24, cap: 1 },
    { x: -32.8, z: -9.5, height: 4.0, turn: -0.9, leanX: 0.02, leanZ: -0.08, cap: 0 },
    { x: -27.4, z: 8.4, height: 5.6, turn: -1.1, leanX: -0.05, leanZ: 0.05, cap: 1 },
@@ -183,7 +198,7 @@ index d0d28dd..fd335e3 100644
    { x: -38.6, z: 17.6, height: 6.2, turn: 1.2, leanX: -0.04, leanZ: 0.05, cap: 0 },
  ];
  
-@@ -278,158 +299,64 @@ export function addVexStone(THREE, heap, drips, random, options) {
+@@ -278,158 +301,64 @@ export function addVexStone(THREE, heap, drips, random, options) {
    }
  }
  
@@ -370,7 +385,7 @@ index d0d28dd..fd335e3 100644
  // The round pale drum that stands in the milk front-right: two courses, the
  // upper one half gone.
  function addDrum(THREE, heap, random, quality) {
-@@ -528,20 +455,17 @@ export function addFloatingBlock(THREE, heap, broken, drips, random, quality) {
+@@ -528,20 +457,17 @@ export function addFloatingBlock(THREE, heap, broken, drips, random, quality) {
        },
      });
    }
@@ -402,7 +417,7 @@ index d0d28dd..fd335e3 100644
    // The machine inside it.
    addBlock(THREE, heap, frameAt(THREE, 0, 15.6, 0, 0, 0, 0, parent), { size: [12.2, 2.6, 8.2], cuts: [3, 1, 2], wear: 0.1, taper: 1, surface: PLATING, moss: 0, colour: [0.5, 0.62, 0.64], tile: 3, random });
    const plates = detail * 3;
-@@ -549,6 +473,8 @@ export function addFloatingBlock(THREE, heap, broken, drips, random, quality) {
+@@ -549,6 +475,8 @@ export function addFloatingBlock(THREE, heap, broken, drips, random, quality) {
      const long = 1.6 + random() * 3.0;
      addBlock(THREE, heap, frameAt(THREE, (random() - 0.5) * 11.4, 15 - long / 2, (random() - 0.5) * 7.4, 0, 0, 0, parent), { size: [0.4 + random() * 1.4, long, 0.2 + random() * 0.6], cuts: 1, wear: 0.03, taper: 1, surface: PLATING, moss: 0, colour: [0.55, 0.7, 0.72], tile: 2.6, random });
    }
@@ -1190,9 +1205,18 @@ index 0000000..8e4cc48
 +  }
 +}
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around-look.js b/main-site/js/explore/ponds/sanctified-mind-around-look.js
-index e7410fd..44f0602 100644
+index e7410fd..484ea76 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around-look.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around-look.js
+@@ -363,7 +363,7 @@ export function makeGardenMaterial(THREE, { surfaces, quality, wetness, isBroken
+         "vec3 gardenGreen = gardenTuft * mix(vec3(0.86, 0.94, 0.82), vec3(1.5, 1.16, 0.76), smoothstep(0.12, 0.42, gardenBroad.g));",
+         "gardenGreen = mix(vec3(dot(gardenGreen, vec3(0.3, 0.6, 0.1))) * vec3(0.8, 1.05, 0.92), gardenGreen, 0.72);",
+         "float gardenLight = dot(vColor.rgb, vec3(0.34));",
+-        "vec3 gardenColour = mix(gardenBase * vColor.rgb, gardenGreen * mix(vec3(1.0), vColor.rgb / max(gardenLight, 0.01), 0.7) * min(1.3, 0.22 + 1.35 * gardenLight), gardenCover);",
++        "vec3 gardenColour = mix(gardenBase * vColor.rgb, gardenGreen * mix(vec3(1.0), vColor.rgb / max(gardenLight, 0.01), 0.7) * min(2.1, 0.22 + 1.35 * gardenLight), gardenCover);",
+         "// Wet where the milk laps at it, and all over in the rain.",
+         "gardenColour *= 0.42 + 0.58 * smoothstep(-0.2, 0.7, gardenWorld.y);",
+         "gardenColour *= 1.0 - 0.3 * gardenWetness;",
 @@ -617,7 +617,7 @@ export function paintDrips(THREE, quality, random) {
              if (half === 0) {
                pen.fillStyle = "rgb(" + Math.round(212 * light) + ", " + Math.round(226 * light) + ", " + Math.round(255 * light) + ")";
@@ -1223,10 +1247,10 @@ index e7410fd..44f0602 100644
    }
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around-machines.js b/main-site/js/explore/ponds/sanctified-mind-around-machines.js
 new file mode 100644
-index 0000000..a15d97c
+index 0000000..328900a
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sanctified-mind-around-machines.js
-@@ -0,0 +1,505 @@
+@@ -0,0 +1,507 @@
 +// Explore: the Vex things that stand on and round the Sanctified Mind's floor:
 +// three relay stones, the clusters of machine on their cut blocks, the long
 +// planter, the heap along the right edge, the leaning corner slab, the tipped
@@ -1311,10 +1335,12 @@ index 0000000..a15d97c
 +  for (let column = 0; column < count; column += 1) {
 +    const share = (column + random()) / count - 0.5;
 +    const fall = 1 - 0.75 * Math.pow(Math.abs(share - peak) * 1.35, 1.4);
-+    const tall = high * Math.max(0.2, fall) * (0.5 + random() * 0.5);
-+    let thick = wide * (0.09 + random() * 0.13);
-+    if (random() < 0.3) {
-+      thick = wide * 0.035;
++    let tall = high * Math.max(0.2, fall) * (0.42 + random() * 0.46);
++    let thick = wide * (0.07 + random() * 0.11);
++    if (random() < 0.5) {
++      // A thin mast between the broad ones, and taller.
++      thick = Math.max(0.05, wide * (0.016 + random() * 0.03));
++      tall = high * Math.max(0.3, fall) * (0.74 + random() * 0.42);
 +    }
 +    const shade = 0.6 + random() * 0.7;
 +    const place = frameAt(THREE, share * (wide - thick), tall / 2 - 0.1, (random() - 0.5) * deep * 0.72, 0, 0, 0, frame);
@@ -1337,7 +1363,7 @@ index 0000000..a15d97c
 +export function addCluster(THREE, heap, drips, random, detail, place) {
 +  const parent = frameAt(THREE, place.x, place.ground, place.z, place.turn, 0, place.lean);
 +  addBlock(THREE, heap, frameAt(THREE, 0, place.stone / 2 - 0.3, 0, 0, 0, 0, parent), { size: [place.wide, place.stone + 0.6, place.deep], cuts: Math.max(1, detail), wear: 0.13, taper: 0.92, surface: PALE, moss: place.moss, colour: PALE_STONE, tile: 3, random });
-+  addSkyline(THREE, heap, drips, frameAt(THREE, 0, place.stone - 0.06, 0, 0, 0, 0, parent), { wide: place.wide * 0.86, deep: place.deep * 0.8, high: place.high, count: pick(detail, 11, 7, 3), isBurnt: place.isBurnt, light: 0.95, random, crests: pick(detail, 3, 2, 2) });
++  addSkyline(THREE, heap, drips, frameAt(THREE, 0, place.stone - 0.06, 0, 0, 0, 0, parent), { wide: place.wide * 0.86, deep: place.deep * 0.8, high: place.high, count: pick(detail, 20, 11, 5), isBurnt: place.isBurnt, light: 0.95, random, crests: pick(detail, 3, 2, 2) });
 +  return boxTop(place.x, place.z, place.turn, place.wide, place.deep, place.ground + place.stone + place.high * 0.6);
 +}
 +
@@ -1447,7 +1473,7 @@ index 0000000..a15d97c
 +    }
 +    addBlock(THREE, heap, frameAt(THREE, 0, -1.28, 0.005, 0, 0, 0, face), { size: [0.05, 0.84, 0.02], cuts: 1, wear: 0, taper: 1, surface: PLATING, moss: 0, colour: [0.1, 0.17, 0.17], tile: 2, random });
 +    // The machine behind it.
-+    addSkyline(THREE, heap, drips, frameAt(THREE, 0.1, 0, -1.2, 0, 0, 0, parent), { wide: 2.9, deep: 1.1, high: 4.7, count: pick(detail, 15, 10, 5), isBurnt: false, light: 0.45, random, crests: 1, peak: 0.12 });
++    addSkyline(THREE, heap, drips, frameAt(THREE, 0.1, 0, -1.2, 0, 0, 0, parent), { wide: 2.9, deep: 1.1, high: 4.7, count: pick(detail, 26, 14, 7), isBurnt: false, light: 0.45, random, crests: 1, peak: 0.12 });
 +    const cables = pick(detail, 9, 6, 3);
 +    for (let cable = 0; cable < cables; cable += 1) {
 +      const heading = ((cable + 0.5) / cables - 0.5) * 3.5 + Math.PI;
@@ -1516,7 +1542,7 @@ index 0000000..a15d97c
 +    });
 +  }
 +  for (const [x, wide, high, peak] of [[-4.3, 3.4, 3.2, 0.2], [-1.2, 3.6, 4.6, 0], [2.1, 3.6, 3.7, -0.2], [4.8, 2.6, 2.6, -0.3]]) {
-+    addSkyline(THREE, heap, drips, frameAt(THREE, x, 1.2, -0.2, 0, 0, 0, parent), { wide, deep: 2.6, high, count: pick(detail, 16, 10, 4), isBurnt: true, light: 0.8, random, crests: pick(detail, 3, 2, 2), peak });
++    addSkyline(THREE, heap, drips, frameAt(THREE, x, 1.2, -0.2, 0, 0, 0, parent), { wide, deep: 2.6, high, count: pick(detail, 26, 14, 6), isBurnt: true, light: 0.8, random, crests: pick(detail, 3, 2, 2), peak });
 +  }
 +  const point = new THREE.Vector3();
 +  for (const [x, y, high] of [[-3.6, 4.2, 1.6], [-0.9, 5.6, 2.2], [2.0, 4.7, 1.8]]) {
@@ -1733,7 +1759,7 @@ index 0000000..a15d97c
 +  ].join("\n"));
 +}
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around.js b/main-site/js/explore/ponds/sanctified-mind-around.js
-index e1a6923..e3933fe 100644
+index e1a6923..9d77fa2 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around.js
 @@ -1,21 +1,25 @@
@@ -1824,7 +1850,7 @@ index e1a6923..e3933fe 100644
  // Lays the joints of the pond's own slabs out as a fan and lights them evenly:
  // Fishing dims the stones at the angler's feet. Only this world's copy of the
  // material changes.
-@@ -87,8 +131,12 @@ function fanTheSlabs(material) {
+@@ -87,8 +131,13 @@ function fanTheSlabs(material) {
          "  vec2 fromMind = worldPoint - vec2(0.0, " + FAN.z.toFixed(1) + ");",
          "  vec2 point = vec2(atan(fromMind.x, fromMind.y) * " + FAN.radius.toFixed(1) + " + 0.35, length(fromMind) - " + FAN.radius.toFixed(1) + ");",
        ].join("\n"))
@@ -1833,13 +1859,39 @@ index e1a6923..e3933fe 100644
 +      .replace("float slabFeet = mix(1.0, 0.55, smoothstep(-2.5, -1.55, slabWorld.z));", [
 +        "float slabFeet = 1.0;",
 +        "// Clean and pale turquoise on the bare right half.",
-+        "slabStone *= mix(vec3(0.95, 1.05, 1.0), vec3(1.5, 1.72, 1.66), smoothstep(2.0, 7.0, slabWorld.x));",
++        "slabStone *= mix(vec3(1.05, 1.24, 1.18), vec3(1.34, 1.6, 1.54), smoothstep(2.0, 7.0, slabWorld.x));",
 +      ].join("\n"))
-+      .replace("slabStone * vec3(0.34, 0.62, 0.6), slabStain * 0.7", "slabStone * vec3(0.5, 0.74, 0.68), slabStain * 0.5");
++      .replace("slabStone * vec3(0.34, 0.62, 0.6), slabStain * 0.7", "slabStone * vec3(0.42, 0.72, 0.64), slabStain * 0.62")
++      .replace("vec3(0.92, 1.0, 0.98) * (0.55 + 0.7 * slabSmear.b)", "vec3(1.25, 1.36, 0.9) * (0.75 + 0.9 * slabSmear.b)");
    };
    material.customProgramCacheKey = function cacheKey() {
      return "around-fan-" + earlierKey;
-@@ -193,7 +241,7 @@ function pickTufts(random, counts, ledgeTops, islandTops) {
+@@ -144,6 +193,15 @@ function milkDip(pointX, pointZ) {
+   return Math.max(0, share - 0.35) * 0.95;
+ }
+ 
++// Plants many copies of one shape. The colours in `items` are lists of light,
++// [red, green, blue], and may be over 1; placeMany wants them as colours.
++function plantMany(THREE, group, geometry, material, items) {
++  return placeMany(THREE, group, geometry, material, items.map(function withColour(item) {
++    const [red, green, blue] = item.colour;
++    return Object.assign({}, item, { colour: new THREE.Color(red, green, blue) });
++  }));
++}
++
+ // Picks where grass and flowers stand: `floorCount` on the beds, the rest on the
+ // ledge and the islands. Each list is one mesh, so what is behind you isn't
+ // drawn.
+@@ -160,7 +218,7 @@ function pickTufts(random, counts, ledgeTops, islandTops) {
+       }
+       const size = tall * (0.34 + random() * 0.42);
+       const light = 0.52 + 0.44 * random();
+-      tufts.push({ x: pointX, y: height - 0.05, z: pointZ, sx: size * 1.15, sy: size * (0.75 + random() * 0.6), sz: size * 1.15, rotation: random() * 6.28, tiltX: (random() - 0.5) * 0.3, tiltZ: (random() - 0.5) * 0.3, colour: [light * 1.85, light, light * 0.98] });
++      tufts.push({ x: pointX, y: height - 0.05, z: pointZ, sx: size * 1.15, sy: size * (0.75 + random() * 0.6), sz: size * 1.15, rotation: random() * 6.28, tiltX: (random() - 0.5) * 0.3, tiltZ: (random() - 0.5) * 0.3, colour: [light * 2.3, light * 2.05, light * 1.5] });
+     }
+     return tufts;
+   }
+@@ -193,7 +251,7 @@ function pickTufts(random, counts, ledgeTops, islandTops) {
    function onLedge(pointX, pointZ) {
      return highest(ledgeTops, pointX, pointZ);
    }
@@ -1848,7 +1900,7 @@ index e1a6923..e3933fe 100644
      if (grassAt(pointX, pointZ) < 0.45) {
        return null;
      }
-@@ -202,10 +250,10 @@ function pickTufts(random, counts, ledgeTops, islandTops) {
+@@ -202,10 +260,10 @@ function pickTufts(random, counts, ledgeTops, islandTops) {
    // Thickest where you come in.
    const ledge = search(Math.round(counts.ledge * 0.8), [2.4, 26, 26.2, 36.8], 1.45, onLedge);
    ledge.push(...search(Math.round(counts.ledge * 0.2), [-8, 34, 34, 80], 1.3, onLedge));
@@ -1861,7 +1913,7 @@ index e1a6923..e3933fe 100644
      return wellInside(islandTops, pointX, pointZ);
    });
    return { floor, ledge, left, right };
-@@ -227,30 +275,6 @@ function makeTuftCards(THREE, count) {
+@@ -227,30 +285,6 @@ function makeTuftCards(THREE, count) {
    return heap.build(null, "tuft").geometry;
  }
  
@@ -1892,7 +1944,7 @@ index e1a6923..e3933fe 100644
  // Builds the arena round the lake. `options`: { pond (from buildPond), quality,
  // isMotionReduced, random (seeded), rest (async, a break for the page),
  // onProgress(share) }. Returns { group, sheets, groundAt, groundReach,
-@@ -272,6 +296,7 @@ export async function buildAround(THREE, options) {
+@@ -272,6 +306,7 @@ export async function buildAround(THREE, options) {
    const sway = makeSwayUniforms();
    const sheets = findSheets(THREE, pond, "sanctified-sheet", isFlatPicture);
    clearFlatPictures(THREE, pond);
@@ -1900,7 +1952,7 @@ index e1a6923..e3933fe 100644
    paintSkyBehind(pond);
  
    const surfaces = await paintSurfaces(THREE, quality, random, breathe);
-@@ -308,7 +333,10 @@ export async function buildAround(THREE, options) {
+@@ -308,7 +343,10 @@ export async function buildAround(THREE, options) {
    await breathe();
    addBeds(heap, countFor(quality, 0.66, 1.05, 2.1));
    await breathe();
@@ -1912,7 +1964,7 @@ index e1a6923..e3933fe 100644
    await breathe();
    addFloatingBlock(THREE, heap, broken, drips, random, quality);
    group.add(broken.build(brokenStone, "around-broken-stone"));
-@@ -320,17 +348,20 @@ export async function buildAround(THREE, options) {
+@@ -320,17 +358,20 @@ export async function buildAround(THREE, options) {
  
    /* All round it. */
  
@@ -1936,7 +1988,7 @@ index e1a6923..e3933fe 100644
    onProgress(0.6);
    const left = addLeftSide(THREE, heap, shards, drips, leaves, random, quality);
    tops.push(...left.tops);
-@@ -345,7 +376,7 @@ export async function buildAround(THREE, options) {
+@@ -345,7 +386,7 @@ export async function buildAround(THREE, options) {
  
    /* What grows there. */
  
@@ -1945,8 +1997,16 @@ index e1a6923..e3933fe 100644
    addIslandLeaves(THREE, leaves, random, islandTops, countFor(quality, 90, 50, 12));
    const leafPicture = paintLeaves(THREE, quality, random);
    const leafMaterial = keepCardNormals(new THREE.MeshLambertMaterial({ map: leafPicture, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide }));
-@@ -365,11 +396,29 @@ export async function buildAround(THREE, options) {
-       grasses.push(placeMany(THREE, group, tuftGeometry, grassMaterial, list));
+@@ -359,44 +400,68 @@ export async function buildAround(THREE, options) {
+   const grassMaterial = keepCardNormals(addSway(new THREE.MeshLambertMaterial({ map: grassPicture, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide }), sway, 0.09, "garden-grass"));
+   const grasses = [];
+   if (quality === "low") {
+-    grasses.push(placeMany(THREE, group, tuftGeometry, grassMaterial, tufts.left.concat(tufts.right)));
++    grasses.push(plantMany(THREE, group, tuftGeometry, grassMaterial, tufts.left.concat(tufts.right)));
+   } else {
+     for (const list of [tufts.left, tufts.right]) {
+-      grasses.push(placeMany(THREE, group, tuftGeometry, grassMaterial, list));
++      grasses.push(plantMany(THREE, group, tuftGeometry, grassMaterial, list));
        await breathe();
      }
 -    // Lilies on the left island.
@@ -1960,12 +2020,12 @@ index e1a6923..e3933fe 100644
 +    const light = 0.95 + 0.5 * share;
 +    return [light, light, light * 1.05];
 +  });
-+  const lilyMesh = placeMany(THREE, group, makeBlooms(THREE, countFor(quality, 6, 5, 4), 0.26), bloomMaterial, lilies);
++  const lilyMesh = plantMany(THREE, group, makeBlooms(THREE, countFor(quality, 6, 5, 4), 0.26), bloomMaterial, lilies);
 +  lilyMesh.name = "around-lilies";
 +  const daisies = pickBlooms(random, countFor(quality, 220, 110, 46), right.daisies, islandTops, function daisyColour(share) {
 +    return [0.95 + 0.3 * share, 0.1 + 0.12 * share, 0.3 + 0.24 * share];
 +  });
-+  const daisyMesh = placeMany(THREE, group, makeBlooms(THREE, countFor(quality, 6, 5, 4), 0.46), bloomMaterial, daisies);
++  const daisyMesh = plantMany(THREE, group, makeBlooms(THREE, countFor(quality, 6, 5, 4), 0.46), bloomMaterial, daisies);
 +  daisyMesh.name = "around-daisies";
 +  grasses.push(lilyMesh, daisyMesh);
 +  // Stiff red plants in the planter and on the right, a magenta one on the left.
@@ -1975,15 +2035,30 @@ index e1a6923..e3933fe 100644
 +  for (const [x, y, z] of left.spikyPlants) {
 +    spiky.push({ x, y, z, scale: 1.7, rotation: 1, colour: [0.9, 0.12, 0.62] });
 +  }
-+  placeMany(THREE, group, makeSpikyPlant(THREE), bloomMaterial, spiky).name = "around-spiky-plants";
++  plantMany(THREE, group, makeSpikyPlant(THREE), bloomMaterial, spiky).name = "around-spiky-plants";
    await breathe();
    // Real blades where you can come close: long ones on the ledge, short yellowish
    // sprigs on the floor's beds.
-@@ -387,6 +436,12 @@ export async function buildAround(THREE, options) {
-     return Object.assign({}, tuft, { sx: tuft.sy, sz: tuft.sy, colour: [tuft.colour[1] * 3.4, tuft.colour[1] * 2.1, tuft.colour[1] * 1.3] });
+   const bladeMaterial = keepCardNormals(addSway(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), sway, 0.07, "garden-blades"));
+-  const ledgeGrass = placeMany(THREE, group, makeBladeTuft(THREE, random, countFor(quality, 10, 8, 6)), bladeMaterial, tufts.ledge.map(function longBlades(tuft) {
+-    let colour = [tuft.colour[1] * 1.2, tuft.colour[1] * 0.82, tuft.colour[1] * 0.85];
++  const ledgeGrass = plantMany(THREE, group, makeBladeTuft(THREE, random, countFor(quality, 10, 8, 6)), bladeMaterial, tufts.ledge.map(function longBlades(tuft) {
++    let colour = [tuft.colour[0] * 0.8, tuft.colour[1] * 0.85, tuft.colour[2] * 0.85];
+     if (random() < 0.05) {
+       // A few have gone white.
+-      colour = [4.4, 2.6, 7];
++      colour = [2.6, 2.4, 6.4];
+     }
+     return Object.assign({}, tuft, { sx: tuft.sy * 1.1, sz: tuft.sy * 1.1, sy: tuft.sy * 1.15, colour });
+   }));
+   ledgeGrass.name = "around-ledge-grass";
+-  const sprigs = placeMany(THREE, group, makeBladeTuft(THREE, random, countFor(quality, 6, 5, 5)), bladeMaterial, tufts.floor.map(function sprig(tuft) {
+-    return Object.assign({}, tuft, { sx: tuft.sy, sz: tuft.sy, colour: [tuft.colour[1] * 3.4, tuft.colour[1] * 2.1, tuft.colour[1] * 1.3] });
++  const sprigs = plantMany(THREE, group, makeBladeTuft(THREE, random, countFor(quality, 6, 5, 5)), bladeMaterial, tufts.floor.map(function sprig(tuft) {
++    return Object.assign({}, tuft, { sx: tuft.sy, sz: tuft.sy, colour: [tuft.colour[0] * 1.5, tuft.colour[1] * 1.5, tuft.colour[2] * 1.2] });
    }));
    sprigs.name = "around-sprigs";
-+  const planterGrass = placeMany(THREE, group, makeBladeTuft(THREE, random, countFor(quality, 8, 6, 5)), bladeMaterial, planter.plants.slice(0, countFor(quality, 60, 36, 18)).map(function planted([x, y, z]) {
++  const planterGrass = plantMany(THREE, group, makeBladeTuft(THREE, random, countFor(quality, 8, 6, 5)), bladeMaterial, planter.plants.slice(0, countFor(quality, 60, 36, 18)).map(function planted([x, y, z]) {
 +    const light = 0.8 + random() * 0.7;
 +    const tall = 0.6 + random() * 0.8;
 +    return { x, y: y - 0.04, z, sx: tall, sy: tall, sz: tall, rotation: random() * 6, colour: [light * 1.8, light * 1.3, light] };
@@ -1992,7 +2067,19 @@ index e1a6923..e3933fe 100644
    grasses.push(ledgeGrass, sprigs);
    await breathe();
    // Ivy over the ledge's rim, and broad plants among its grass.
-@@ -426,7 +481,7 @@ export async function buildAround(THREE, options) {
+   const ivyMaterial = keepCardNormals(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+-  const ivy = placeMany(THREE, group, makeIvyLeaf(THREE), ivyMaterial, pickIvy(random, countFor(quality, 1200, 620, 330)));
++  const ivy = plantMany(THREE, group, makeIvyLeaf(THREE), ivyMaterial, pickIvy(random, countFor(quality, 1200, 620, 330)));
+   ivy.name = "around-ivy";
+   const broad = tufts.ledge.filter(function someTufts(tuft, index) { return index % 9 === 0; }).map(function plant(tuft) {
+     return { x: tuft.x + 0.4, y: tuft.y + 0.02, z: tuft.z + 0.2, scale: 0.5 + tuft.sy * 0.5, rotation: tuft.rotation, colour: [0.8, 0.8, 0.8] };
+   });
+-  placeMany(THREE, group, makeBroadPlant(THREE), ivyMaterial, broad).name = "around-broad-plants";
++  plantMany(THREE, group, makeBroadPlant(THREE), ivyMaterial, broad).name = "around-broad-plants";
+   onProgress(0.92);
+   await breathe();
+ 
+@@ -426,7 +491,7 @@ export async function buildAround(THREE, options) {
      }
      group.parent.traverse(function look(object) {
        if (milk === null && object.isMesh === true && object.name === "water-surface") {
@@ -2001,7 +2088,7 @@ index e1a6923..e3933fe 100644
          lakeSheet = object;
          milk = makeMilk(THREE, object.material[0], quality);
          kept.push(object.material[0]);
-@@ -442,6 +497,13 @@ export async function buildAround(THREE, options) {
+@@ -442,6 +507,13 @@ export async function buildAround(THREE, options) {
  
    const answer = { height: 0, kind: "none", still: undefined };
    function groundAt(pointX, pointZ, nearY) {
@@ -2216,7 +2303,7 @@ index 0000000..744c606
 +  ]);
 +}
 diff --git a/main-site/js/fishing/ponds/sanctified-mind-look.js b/main-site/js/fishing/ponds/sanctified-mind-look.js
-index 5da8239..70d128b 100644
+index 5da8239..9d07f06 100644
 --- a/main-site/js/fishing/ponds/sanctified-mind-look.js
 +++ b/main-site/js/fishing/ponds/sanctified-mind-look.js
 @@ -1,6 +1,6 @@
@@ -2227,7 +2314,7 @@ index 5da8239..70d128b 100644
  export const sanctifiedMindLook = {
    scene: {
      seed: 22,
-@@ -9,12 +9,12 @@ export const sanctifiedMindLook = {
+@@ -9,15 +9,15 @@ export const sanctifiedMindLook = {
      cameraPitch: -0.11, fishBankZ: -3.55,
      // Between the terraces.
      castLimits: [-6.2, 7.8],
@@ -2236,12 +2323,17 @@ index 5da8239..70d128b 100644
      toneMapping: "aces", exposure: 1.1,
      // The key light is behind you and to your left, cool and dim.
      sunDirection: [-0.62, 0.5, 0.6], sunColour: "#cfeaf0", sunIntensity: 2.5,
-     hemisphereSky: "#7fa6b0", hemisphereGround: "#5f6f86", hemisphereIntensity: 0.95,
+-    hemisphereSky: "#7fa6b0", hemisphereGround: "#5f6f86", hemisphereIntensity: 0.95,
 -    zenith: "#05090b", horizon: "#234242", hazeColour: "#3f6768", hazeFalloff: 6.5,
-+    zenith: "#16262b", horizon: "#33504f", hazeColour: "#3f6768", hazeFalloff: 6.5,
++    hemisphereSky: "#7fa6b0", hemisphereGround: "#5f6f86", hemisphereIntensity: 1.2,
++    zenith: "#2a474c", horizon: "#3f6362", hazeColour: "#456e6d", hazeFalloff: 6.5,
      glowColour: "#6f9aa0", glowStrength: 0.0, sunDisc: 0,
      cloudLit: "#17302f", cloudShade: "#081213", cumulus: 0.1, cirrus: 0.05, cloudCoverage: 0.2,
-     fogColour: "#29474a", fogDensity: 0.0085, landmarkHaze: 0.5,
+-    fogColour: "#29474a", fogDensity: 0.0085, landmarkHaze: 0.5,
++    fogColour: "#2e5052", fogDensity: 0.0085, landmarkHaze: 0.5,
+     // Its storms are electric: the sky stays dark, and a strike lights it from
+     // the machines, blue-white.
+     rainCloudLit: "#1d3536", rainCloudShade: "#0a1617", rainFog: "#2a4448", stormGreyness: 0.4, flashColour: [0.36, 0.5, 0.58],
 diff --git a/main-site/js/fishing/ponds/sanctified-mind-machines.js b/main-site/js/fishing/ponds/sanctified-mind-machines.js
 index f542917..d8c42af 100644
 --- a/main-site/js/fishing/ponds/sanctified-mind-machines.js

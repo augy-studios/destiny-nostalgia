@@ -648,7 +648,7 @@ index 0000000..64cd999
 +  return Math.min(1, Math.max(lilyPool, left * 0.85, streamShare(pointX, pointZ) * 0.5, barShare(pointX, pointZ) * 0.6));
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around-look.js b/main-site/js/explore/ponds/throne-world-around-look.js
-index e256a31..efd0eda 100644
+index e256a31..19ee439 100644
 --- a/main-site/js/explore/ponds/throne-world-around-look.js
 +++ b/main-site/js/explore/ponds/throne-world-around-look.js
 @@ -1,7 +1,7 @@
@@ -674,7 +674,7 @@ index e256a31..efd0eda 100644
 +  // tells them by their tint: see bareWood and greenWood in addSwamp.
 +  mossyLog: { surface: SURFACE.bark, tile: 3, colour: [0.64, 0.82, 0.55] },
 +  bareLog: { surface: SURFACE.bark, tile: 3, colour: [0.72, 0.59, 0.5] },
-+  hollow: { surface: SURFACE.bark, tile: 3, colour: [0.24, 0.19, 0.155] },
++  hollow: { surface: SURFACE.bark, tile: 3, colour: [0.13, 0.085, 0.06] },
 +  // Wet, dead wood: the stump, the knees, sunken branches and woven roots.
 +  blackWood: { surface: SURFACE.bark, tile: 2.4, colour: [0.52, 0.42, 0.35] },
 +  column: { surface: SURFACE.bark, tile: 3, colour: [0.62, 0.52, 0.45] },
@@ -742,7 +742,7 @@ index e256a31..efd0eda 100644
  // Shader text that takes the mirror shine off a surface: seen flat against the
  // glow in the sky, even dull ground and stone would turn white with it.
  export const NO_SHEEN = [
-@@ -540,10 +516,21 @@ function addSwamp(shader, hasRelief) {
+@@ -540,10 +516,23 @@ function addSwamp(shader, hasRelief) {
        "if (surfacePlace.z > 2.5) { mossShare = 0.12; }",
        "float mossy = smoothstep(0.3, 0.72, looksUp + (patches - 0.5) * 0.75 + (relief - 0.35) * 0.3) * mossShare;",
        // Bark is mossy all round, in long patches.
@@ -754,17 +754,19 @@ index e256a31..efd0eda 100644
 +      "  float bareWood = smoothstep(1.08, 1.16, vColor.r / max(vColor.g, 0.001));",
 +      "  float greenWood = smoothstep(1.15, 1.28, vColor.g / max(vColor.r, 0.001));",
 +      "  woodMoss = greenWood;",
-+      "  mossy = mix(mossy * (1.0 - bareWood), smoothstep(0.05, 0.5, looksUp + (patches - 0.5) * 0.7 + (relief - 0.35) * 0.4) * 0.92, greenWood);",
++      // Its tint only marks it: what shows between the moss is brown.
++      "  surfaceColour *= mix(vec3(1.0), vec3(1.0, 0.6, 0.78), greenWood);",
++      "  mossy = mix(mossy * (1.0 - bareWood), smoothstep(0.24, 0.62, looksUp + (patches - 0.5) * 0.9 + (relief - 0.35) * 0.5) * 0.95, greenWood);",
 +      "}",
        "vec3 mossColour = mix(vec3(0.045, 0.055, 0.024), vec3(0.25, 0.26, 0.055), clamp(patches * patches * 1.5 + relief * 0.9 - 0.1, 0.0, 1.0));",
        "if (surfacePlace.z > 0.5 && surfacePlace.z < 1.5) { mossColour *= vec3(2.9, 2.6, 2.0); }",
 +      // Cushions on the log: broad patches of olive and yellow, fine tufts in them.
 +      "float tufts = texture2D(surfaceMap0, swampPlace.xz * 0.43).g * 0.6 + texture2D(surfaceMap0, swampPlace.zx * 1.7 + swampPlace.y).g * 0.6;",
-+      "mossColour = mix(mossColour, mossColour * vec3(1.2, 0.98, 0.7) * (0.9 + 4.4 * tufts * tufts), woodMoss);",
++      "mossColour = mix(mossColour, mossColour * vec3(1.75, 1.3, 0.75) * (0.8 + 5.2 * tufts * tufts), woodMoss);",
        "surfaceColour = mix(surfaceColour, mossColour * (0.55 + relief * 1.4) / max(diffuseColor.rgb, vec3(0.2)), mossy);",
        "surfaceColour *= 0.5 + 0.5 * smoothstep(-0.25, 0.5, swampPlace.y + (patches - 0.5) * 0.5);",
        // Lamplight through mist: strongest low down in the middle of the gate.
-@@ -575,14 +562,14 @@ function addSwamp(shader, hasRelief) {
+@@ -575,14 +564,14 @@ function addSwamp(shader, hasRelief) {
  }
  
  // How much of the far, clear sky with its orange evening the eye sees: all of it
@@ -778,7 +780,7 @@ index e256a31..efd0eda 100644
  const MIST_LIGHT = [
    "vec3 mistWay = inverseTransformDirection(-normalize(vViewPosition), viewMatrix);",
 -  "float mistLight = mix(0.82, 1.0, smoothstep(-0.1, 0.8, dot(mistWay.xz, vec2(0.45, -0.89))));",
-+  "float mistLight = mix(0.9, 1.0, smoothstep(-0.1, 0.8, dot(mistWay.xz, vec2(0.45, -0.89))));",
++  "float mistLight = mix(0.76, 0.88, smoothstep(-0.1, 0.8, dot(mistWay.xz, vec2(0.45, -0.89))));",
  ].join("\n");
  
  // Seen from low down, what stands over 60 m off is a ghost in the glowing mist,
@@ -1170,7 +1172,7 @@ index 00058d5..7287c5d 100644
    for (const mesa of MESAS) {
      pile.moveTo(mesa.x, 0, mesa.z, mesa.turn);
 diff --git a/main-site/js/explore/ponds/throne-world-around-ruin.js b/main-site/js/explore/ponds/throne-world-around-ruin.js
-index 949468c..ea32c91 100644
+index 949468c..e7992b7 100644
 --- a/main-site/js/explore/ponds/throne-world-around-ruin.js
 +++ b/main-site/js/explore/ponds/throne-world-around-ruin.js
 @@ -1,7 +1,7 @@
@@ -1256,8 +1258,8 @@ index 949468c..ea32c91 100644
 -// Boards across one span.
 -const BOARDS = 7;
 +// The gangway from the back of the raft into the shallows: [from x, height, z,
-+// to x, height, z]. Its end hangs just under the water.
-+const SPANS = [[-3.7, 0.03, 0.5, -4.7, 0, 4.4], [-4.65, -0.02, 4.2, -5.9, -0.25, 9.1]];
++// to x, height, z]. Its last boards dip into the water.
++const SPANS = [[-3.7, 0.05, 0.5, -4.7, 0.06, 4.4], [-4.65, 0.04, 4.2, -5.9, -0.13, 9.1]];
 +// How far its boards reach to each side.
 +const GANGWAY_HALF = 1.5;
  
@@ -1286,7 +1288,7 @@ index 949468c..ea32c91 100644
 +    const count = Math.round(length / 0.37);
 +    for (let board = 0; board < count; board += 1) {
 +      const share = (board + 0.5) / count;
-+      if (part === 1 && share > 0.72 && random() < 0.45) {
++      if (part === 1 && share > 0.8 && random() < 0.35) {
 +        continue;
 +      }
 +      const wide = 0.31 + random() * 0.07;
@@ -1327,7 +1329,7 @@ index 949468c..ea32c91 100644
        const flat = geometry.toNonIndexed();
        flat.computeVertexNormals();
 -      const light = 0.75 + random() * 0.45;
-+      const light = 0.98 + random() * 0.3;
++      const light = 1.3 + random() * 0.45;
        pile.add(flat, Object.assign({}, LOOK.plank, { colour: LOOK.plank.colour.map(function dim(value) {
          return value * light;
        }) }), true);
@@ -1430,10 +1432,10 @@ index aa8193b..b378e81 100644
    geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals), 3));
 diff --git a/main-site/js/explore/ponds/throne-world-around-wood.js b/main-site/js/explore/ponds/throne-world-around-wood.js
 new file mode 100644
-index 0000000..ae9aeae
+index 0000000..7cbfa9c
 --- /dev/null
 +++ b/main-site/js/explore/ponds/throne-world-around-wood.js
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,455 @@
 +// Explore: the dead wood behind the Miasma's raft, after the real place: the
 +// huge hollow log that broke in two on the mud bar, the black stump with its
 +// crown of points on the bank and the pointed knees before both, the branches
@@ -1487,7 +1489,9 @@ index 0000000..ae9aeae
 +function tornAt(angle, seed) {
 +  const plate = fractalNoise(Math.cos(angle) * 1.6 + 9, Math.sin(angle) * 1.6 + 9, seed, 2);
 +  const splinter = Math.pow(fractalNoise(Math.cos(angle) * 6 + 20, Math.sin(angle) * 6 + 20, seed + 3, 2), 2);
-+  return 0.8 * smoothStep(0.3, 0.75, plate) + splinter * 0.75;
++  // Thin slivers stand on the edge between the big ones.
++  const sliver = Math.pow(fractalNoise(Math.cos(angle) * 15 + 40, Math.sin(angle) * 15 + 40, seed + 9, 1), 1.5);
++  return 0.75 * smoothStep(0.3, 0.75, plate) + splinter * 0.75 + sliver * 0.5;
 +}
 +
 +// One half of the hollow log along +x: its broken, open end at x 0, its other
@@ -1573,7 +1577,7 @@ index 0000000..ae9aeae
 +// Both halves with the pointed roots at the mossy one's far end.
 +function addLog(THREE, pile, quality) {
 +  for (const half of LOG_HALVES) {
-+    const parts = makeHollowLog(THREE, { length: half.length, radius: half.radius, seed: half.seed, sides: countFor(quality, 34, 24, 14), segments: countFor(quality, 22, 14, 8) });
++    const parts = makeHollowLog(THREE, { length: half.length, radius: half.radius, seed: half.seed, sides: countFor(quality, 60, 40, 20), segments: countFor(quality, 18, 12, 7) });
 +    pile.moveTo(half.x, half.y, half.z, half.turn, 0, half.fall);
 +    pile.add(parts.shell, half.look, true);
 +    pile.add(parts.hollow, LOOK.hollow, true);
@@ -1609,15 +1613,15 @@ index 0000000..ae9aeae
 +/* The spiky stump                                                      */
 +/* ------------------------------------------------------------------ */
 +
-+// The black stump: fluted up its sides, hollow, its rim torn into long points
-+// of every length, the tallest at its two sides.
++// The black stump: fluted up its sides, hollow, its rim torn, and a
++// crown of long thorns on it, of every length, that lean outwards.
 +function addStump(THREE, pile, ground, quality) {
 +  const { radius } = SPIKY_STUMP;
 +  const base = 2.9;
 +  const points = [];
 +  for (let point = 0; point < 13; point += 1) {
 +    const angle = ((point + 0.6 * fractalNoise(point * 3.1, 2.5, 71, 1)) / 13) * FULL_TURN;
-+    points.push({ angle, tall: 0.5 + 1.9 * Math.pow(fractalNoise(point * 5.7 + 2, 8.5, 73, 1), 1.4) + 0.7 * Math.abs(Math.cos(angle)), wide: 0.17 + 0.09 * fractalNoise(point * 2.3, 4.5, 75, 1) });
++    points.push({ angle, tall: 0.35 + 0.8 * fractalNoise(point * 5.7 + 2, 8.5, 73, 1), wide: 0.2 + 0.09 * fractalNoise(point * 2.3, 4.5, 75, 1) });
 +  }
 +  // How high the rim stands at an angle, and how much of a point is there.
 +  function crownAt(angle) {
@@ -1671,6 +1675,19 @@ index 0000000..ae9aeae
 +  geometry.computeVertexNormals();
 +  pile.moveTo(SPIKY_STUMP.x, ground, SPIKY_STUMP.z, 0.5);
 +  pile.add(geometry, LOOK.blackWood, true);
++  // The thorns stand in the torn rim, two and three together, no two alike.
++  const thorns = countFor(quality, 17, 15, 12);
++  for (let thorn = 0; thorn < thorns; thorn += 1) {
++    const uneven = fractalNoise(thorn * 4.3 + 1, 6.5, 83, 1);
++    const angle = ((thorn + 0.9 * uneven) / thorns) * FULL_TURN;
++    let tall = 1 + 1.9 * Math.pow(fractalNoise(thorn * 7.9 + 3, 2.5, 87, 1), 1.2);
++    if (thorn % 3 === 0) {
++      tall += 0.5;
++    }
++    const lean = 0.1 + 0.26 * fractalNoise(thorn * 3.7 + 5, 9.5, 89, 1);
++    const out = radius * 0.8;
++    addPoint(THREE, pile, [SPIKY_STUMP.x + Math.cos(angle) * out * 1.08, ground + base * 0.72, SPIKY_STUMP.z + Math.sin(angle) * out], [Math.cos(angle) * lean * tall, tall + base * 0.2, Math.sin(angle) * lean * tall], 0.16 + 0.07 * uneven, LOOK.blackWood, quality);
++  }
 +}
 +
 +/* ------------------------------------------------------------------ */
@@ -1843,8 +1860,8 @@ index 0000000..ae9aeae
 +    }, sides: countFor(quality, 6, 4, 3), segments: countFor(quality, 6, 5, 3) }), LOOK.bark, true);
 +    for (const point of points.slice(2)) {
 +      const leaf = new THREE.Vector3(point.x + CROOKED_TREE.x, point.y + foot, point.z + CROOKED_TREE.z);
-+      leaf.light = 1.25 + random() * 0.35;
-+      leaf.size = 0.42 + random() * 0.18;
++      leaf.light = 2 + random() * 0.6;
++      leaf.size = 0.27 + random() * 0.12;
 +      grown.tips.push(leaf);
 +    }
 +  }
@@ -1875,7 +1892,7 @@ index 0000000..ae9aeae
 +  return grown;
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around.js b/main-site/js/explore/ponds/throne-world-around.js
-index 1f47b6c..2c9489f 100644
+index 1f47b6c..7f42e28 100644
 --- a/main-site/js/explore/ponds/throne-world-around.js
 +++ b/main-site/js/explore/ponds/throne-world-around.js
 @@ -1,10 +1,11 @@
@@ -2146,7 +2163,7 @@ index 1f47b6c..2c9489f 100644
      }
    }
 -  for (const spot of [[25, -9, 1.5], [27.5, -8.2, 1.1], [22.6, -9.6, 0.9], [15.4, 4.6, 0.8], [34, 0, 1.2], [-22.6, 0.4, 0.8], [-16.4, 8, 0.7], [-7.4, 13.4, 0.8]]) {
-+  for (const spot of [[13.4, 45.4, 0.8], [15, 44, 1], [-15.4, 28.6, 0.8], [25, 46.4, 1.1], [20.6, 46.6, 0.8], [-10.4, 72.6, 1], [12.6, 75.6, 1.1]]) {
++  for (const spot of [[13.4, 45.4, 0.8], [15, 44, 1], [-12.4, 74.2, 0.8], [25, 46.4, 1.1], [20.6, 46.6, 0.8], [-10.4, 72.6, 1], [12.6, 75.6, 1.1]]) {
      addShrub(spot[0], spot[1], spot[2], 0.6 + random() * 0.3);
    }
    for (const spot of scatter(random, countFor(quality, 170, 120, 16), { minimumX: -112, maximumX: 112, minimumZ: -172, maximumZ: 104 }, 4.5, function isHummock(pointX, pointZ) {
@@ -2220,7 +2237,7 @@ index 1f47b6c..2c9489f 100644
 +  // where the bank begins.
 +  for (const clump of [[-14.6, 28.6, 9, 1.3], [-3.6, 28.7, 8, 1], [-1.9, 28.9, 5, 0.6], [4.2, 29.4, 6, 0.8], [10.6, 27.6, 8, 1.3], [13.6, 26, 7, 1.4], [2.7, 40.4, 8, 1], [5.4, 39.6, 7, 0.9], [-9.6, 43.6, 6, 1.2], [-4.6, 50.4, 6, 1], [11.4, 7.6, 3, 1], [-11.4, 0.6, 5, 0.9], [-7.2, 87, 6, 1]]) {
 +    const [middleX, middleZ, count, reach] = clump;
-+    for (let index = 0; index < Math.ceil(count * countFor(quality, 1.1, 1, 0.7)); index += 1) {
++    for (let index = 0; index < Math.ceil(count * countFor(quality, 2, 1.4, 0.8)); index += 1) {
 +      const pointX = middleX + (random() + random() - 1) * reach * 1.5;
 +      const pointZ = middleZ + (random() + random() - 1) * reach;
 +      const size = 0.5 + random() * 0.42;
@@ -2233,7 +2250,7 @@ index 1f47b6c..2c9489f 100644
 +      reed.colour = new THREE.Color(1, 1, 1);
 +    }
 +  }
-+  const reed = makeReedGeometry(THREE, random, { bladeCount: countFor(quality, 7, 7, 6), height: 1.9, width: 0.04, baseColour: "#262c12", tipColour: "#72723a", headColour: "#1f170f", hasHeads: quality === "high" });
++  const reed = makeReedGeometry(THREE, random, { bladeCount: countFor(quality, 7, 7, 6), height: 1.9, width: 0.052, baseColour: "#262c12", tipColour: "#7c7a3a", headColour: "#1f170f", hasHeads: false });
    placeMany(THREE, group, reed, layMist(makeGrassMaterial(THREE, sway, 0.04, "around-reeds"), "reeds"), reeds);
    await breathe();
  

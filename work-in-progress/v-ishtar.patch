@@ -44,7 +44,7 @@ index 6c1a2f5..da7cb19 100644
      ],
      isOpen: true,
 diff --git a/main-site/js/explore/rooms/reestablish-power-around.js b/main-site/js/explore/rooms/reestablish-power-around.js
-index 39971e0..83e4094 100644
+index 39971e0..5f0f93b 100644
 --- a/main-site/js/explore/rooms/reestablish-power-around.js
 +++ b/main-site/js/explore/rooms/reestablish-power-around.js
 @@ -1,7 +1,7 @@
@@ -71,7 +71,7 @@ index 39971e0..83e4094 100644
    [-57, 32, 42], [-68, 36, 53], [-88, 28, 58], [-93, 2, 61], [-112, -18, 66], [-100, -42, 54], [-70, -54, 46], [-48, -46, 28], [-57, -24, 44], [-54, -4, 34],
    [-140, -30, 54], [-162, 60, 60], [-160, 140, 66], [-260, 240, 72], [-600, 300, 78],
 -  [41, -22, 12], [44, -6, 17], [54, -14, 15], [54, 14, 20], [58, 34, 23], [62, 50, 13], [66, 58, 12], [57, 70, 9], [46, 86, 6.5], [38, 96, 6.5], [36, 108, 12], [24, 106, 33], [15, 126, 60], [16, 160, 62], [40, 210, 64],
-+  [41, -22, 12], [44, -6, 17], [54, -14, 15], [54, 14, 20], [58, 34, 23], [62, 50, 13], [66, 58, 12], [57, 70, 9], [46, 86, 6.5], [38, 96, 6.5], [36, 108, 12], [24, 106, 33], [15, 126, 47], [16, 160, 54], [40, 210, 64],
++  [41, -22, 12], [44, -6, 17], [54, -14, 15], [54, 14, 20], [58, 34, 23], [62, 50, 13], [66, 58, 12], [57, 70, 11], [46, 86, 15], [38, 96, 21], [36, 108, 30], [24, 106, 40], [15, 126, 47], [16, 160, 54], [40, 210, 64],
    [60, 140, 40], [76, 152, 44], [92, 170, 56], [140, 170, 50], [150, 110, 36], [170, 90, 30], [168, 250, 56], [190, 150, 38], [206, 110, 28], [236, 130, 30], [270, 230, 52], [600, 300, 70],
    [0, 360, 72], [-300, 500, 86], [300, 500, 82], [0, 800, 96],
  ];
@@ -247,7 +247,7 @@ index 39971e0..83e4094 100644
    await rest();
    heights.fill(NO_GROUND);
 diff --git a/main-site/js/explore/rooms/reestablish-power-build.js b/main-site/js/explore/rooms/reestablish-power-build.js
-index 7a9faa4..8f9e030 100644
+index 7a9faa4..9ce3e1c 100644
 --- a/main-site/js/explore/rooms/reestablish-power-build.js
 +++ b/main-site/js/explore/rooms/reestablish-power-build.js
 @@ -4,12 +4,15 @@
@@ -262,7 +262,7 @@ index 7a9faa4..8f9e030 100644
 +import { INSIDES, ROOMS, ROOM_LAMPS, buildRoofs } from "./reestablish-power-cabins.js";
 +import { CUT_HEIGHT, buildLines, buildNodeFrames, moveNodes } from "./reestablish-power-hoses.js";
 +import { buildHouses, buildLowHouse } from "./reestablish-power-houses.js";
-+import { SUN, coolShade, createOwnSurfaces, createSunMap, dressScene, redrawTownMaps, turnSun } from "./reestablish-power-light.js";
++import { SUN, coolShade, createOwnSurfaces, createSunMap, dressScene, dressTown, redrawTownMaps, turnSun } from "./reestablish-power-light.js";
  import { SPIRE_AT, buildSpire } from "./reestablish-power-spire.js";
  import { buildTownside } from "./reestablish-power-townside.js";
 +import { buildCanopy, buildTunnelInside, buildYardAndStreet } from "./reestablish-power-yard.js";
@@ -334,7 +334,7 @@ index 7a9faa4..8f9e030 100644
    const joined = new THREE.Mesh(geometry, material);
    joined.userData.castsShade = meshes[0].userData.castsShade;
    group.add(joined);
-@@ -163,12 +188,142 @@ function createNodeJoiner(THREE, scene, own) {
+@@ -163,12 +188,167 @@ function createNodeJoiner(THREE, scene, own) {
    };
  }
  
@@ -419,6 +419,30 @@ index 7a9faa4..8f9e030 100644
 +  }
 +}
 +
++// Breaks the smooth walls of the game's ravine into ribs with deep clefts and
++// ledges (1m42). Every point only moves away from the middle, so nothing that
++// stands in the ravine gets buried, and by its place alone, so no gap opens.
++// The feet of the walls and the rock round the tunnel's mouth stay.
++const RAVINE_MIDDLE = [-66, -3];
++const RAVINE_MOUTH = [-44, 12];
++function breakRavine(geometry) {
++  const places = geometry.attributes.position.array;
++  for (let index = 0; index < places.length / 3; index += 1) {
++    const [x, y, z] = places.subarray(index * 3, index * 3 + 3);
++    const [outX, outZ] = [x - RAVINE_MIDDLE[0], z - RAVINE_MIDDLE[1]];
++    const far = Math.max(1, Math.hypot(outX, outZ));
++    const share = Math.min(1, Math.max(0, (y - 0.4) / 4)) * Math.min(1, Math.max(0, (Math.hypot(x - RAVINE_MOUTH[0], z - RAVINE_MOUTH[1]) - 6) / 8));
++    const along = Math.atan2(outX, outZ) * 24 + (noiseAt(x * 0.09, y * 0.07, z * 0.09) - 0.5) * 9;
++    const cleft = (1 - Math.abs(Math.sin((along * Math.PI) / 7.4))) ** 2.2;
++    const level = y / 4.6 + noiseAt(along * 0.12, 4, 8) * 1.7;
++    const ledge = (level - Math.floor(level)) ** 3;
++    const away = share * (cleft * 3.6 + ledge * 1.5 + noiseAt(x * 0.5, y * 0.5, z * 0.5) * 0.7);
++    places[index * 3] = x + (outX / far) * away;
++    places[index * 3 + 2] = z + (outZ / far) * away;
++  }
++  geometry.attributes.position.needsUpdate = true;
++}
++
 +// The land in five pieces, so that only what one looks at is drawn: the four
 +// quarters round the town, and everything further away.
 +function splitUp(THREE, geometry) {
@@ -475,11 +499,12 @@ index 7a9faa4..8f9e030 100644
    const sun = new THREE.Vector3(...SUN).normalize();
 +  turnSun(THREE, sun, tools.materialFor("outside", "slab"));
 +  coolShade(tools.materialFor("outside", "slab"));
++  dressTown(tools);
 +  moveNodes(THREE, scene);
    const landSun = createSunMap(THREE, sun, { ...LAND_SHADOWS, size: SUN_SIZES[quality] });
    const spireSun = createSunMap(THREE, sun, { ...SPIRE_SHADOWS, size: SUN_SIZES[quality] });
    own.push(landSun, spireSun);
-@@ -185,19 +340,41 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -185,19 +365,41 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      }
    }
    for (const [paint, mesh] of nearby) {
@@ -493,10 +518,10 @@ index 7a9faa4..8f9e030 100644
 +    }
 +    if (paint === "plants" || paint === "rock") {
 +      boxes.push(OLD_MIDDLE);
-+    }
+     }
 +    if (OLD_THING_PAINTS.includes(paint)) {
 +      boxes.push(...OLD_THINGS);
-     }
++    }
 +    cutAway(THREE, mesh.geometry, boxes, false);
    }
 +  const lines = createShaper(THREE, detail);
@@ -524,15 +549,16 @@ index 7a9faa4..8f9e030 100644
    await rest();
    const land = await buildLand(THREE, quality, rest);
    const townGroup = nearby.get("slab").parent;
-@@ -221,6 +398,7 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -221,6 +423,8 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    own.push(surfaces.rock, surfaces.sand, surfaces.spire, surfaces.ravine);
    for (const mesh of meshesOf(scene, tools, "ravine", ["rock"], false).values()) {
      mesh.material = surfaces.ravine;
++    breakRavine(mesh.geometry);
 +    cutAway(THREE, mesh.geometry, [RAVINE_TOPS], false);
    }
    const hatch = [];
    for (const [parent, leaves] of meshesByGroup(scene, (material) => { return material === tools.materialFor("outside", "hatch"); })) {
-@@ -240,11 +418,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -240,11 +444,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      group.add(mesh);
      return mesh;
    }
@@ -550,7 +576,7 @@ index 7a9faa4..8f9e030 100644
      shades.push(geometry);
    }
    scene.add(group);
-@@ -254,8 +435,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -254,8 +461,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    const underTown = new THREE.PlaneGeometry(108, 134);
    underTown.rotateX(-Math.PI / 2);
    underTown.translate(2, -11, 34);
@@ -561,7 +587,7 @@ index 7a9faa4..8f9e030 100644
    spireSun.draw(renderer, [...shades, land.sand]);
    await rest();
    // Under the door in the street lies nothing that the sun's map knows, and what
-@@ -267,9 +449,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -267,9 +475,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    underDoor.dispose();
    return {
      hatch,
@@ -580,7 +606,7 @@ index 7a9faa4..8f9e030 100644
      dispose() {
 diff --git a/main-site/js/explore/rooms/reestablish-power-cabins.js b/main-site/js/explore/rooms/reestablish-power-cabins.js
 new file mode 100644
-index 0000000..2fd8d76
+index 0000000..5cc1b1d
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-cabins.js
 @@ -0,0 +1,721 @@
@@ -614,7 +640,7 @@ index 0000000..2fd8d76
 +const DARK_STEEL = [0.14, 0.14, 0.155];
 +const DRUM_BLUE = [0.15, 0.185, 0.23];
 +const WHITE = [1.12, 1.36, 2.55];
-+const GREY_LID = [0.42, 0.5, 0.9];
++const BLACK_LID = [0.13, 0.17, 0.4];
 +
 +/* The walls. */
 +
@@ -1149,7 +1175,7 @@ index 0000000..2fd8d76
 +  });
 +  for (const [x, radius] of [[18.2, 1.6], [22, 1.85]]) {
 +    lyingTank(shaper, [x, ROOF, 66.2], radius, 5, { tint: [0.17, 0.175, 0.2] });
-+    shaper.within({ at: [x, ROOF + radius + 0.5, 60.86], tilt: -90 }, () => { whiteLid(shaper, radius * 0.98, GREY_LID); });
++    shaper.within({ at: [x, ROOF + radius + 0.5, 60.86], tilt: -90 }, () => { whiteLid(shaper, radius * 0.98, BLACK_LID); });
 +    // A cabinet of ribs before each, and an elbow into it.
 +    shaper.use("steel", [0.21, 0.215, 0.235], 0.04);
 +    shaper.box([x + 0.3, ROOF + 0.95, 60.1], [1.15, 1.9, 0.9], { bevel: 0.08 });
@@ -1848,7 +1874,7 @@ index 0000000..0b40db9
 +  buildLowerWall(shaper, [right - 1.4, near + 1.4], [left + 1.4, near + 1.4]);
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power-light.js b/main-site/js/explore/rooms/reestablish-power-light.js
-index 48b41a9..edf2875 100644
+index 48b41a9..f36c8c7 100644
 --- a/main-site/js/explore/rooms/reestablish-power-light.js
 +++ b/main-site/js/explore/rooms/reestablish-power-light.js
 @@ -4,6 +4,11 @@
@@ -1920,7 +1946,7 @@ index 48b41a9..edf2875 100644
          material.needsUpdate = true;
        } else if (!dressed.has(material) && typeof material.fragmentShader === "string" && material.fragmentShader.includes(CLOUD_WORDS)) {
          dressed.add(material);
-@@ -238,6 +244,19 @@ export function dressScene(scene) {
+@@ -238,6 +244,81 @@ export function dressScene(scene) {
    });
  }
  
@@ -1929,6 +1955,68 @@ index 48b41a9..edf2875 100644
 +export function turnSun(THREE, sun, material) {
 +  material.uniforms.uSun.value.copy(sun);
 +  material.uniforms.uSunMatrix.value.copy(sunMatrixFor(THREE, sun, { middle: [0, 0, 24], half: TOWN_HALF, depth: TOWN_DEPTH }));
++}
++
++// The cream metal of the bands and cabins. The game's paint has dents that look
++// like knots in wood from close by; the real panels are smooth and washed out,
++// with thin seams, faint runs of dirt and small black chips where paint has
++// come off (0m18, 1m23).
++const CREAM_PAINT = `
++    float dabbed = dot(texture2D(uPaint, vUv).rgb, vec3(0.35, 0.5, 0.15));
++    vec2 onPanel = vec2(vPlace.x + vPlace.z, vPlace.y);
++    vec3 cloudy = texture2D(uNoise, onPanel * vec2(0.09, 0.14)).rgb;
++    vec3 speckled = texture2D(uNoise, onPanel * vec2(0.43, 0.61) + 0.3).rgb;
++    float runs = texture2D(uNoise, onPanel * vec2(0.62, 0.017) + 0.7).g;
++    vec4 painted = vec4(vec3(0.6, 0.41, 0.146) * (0.9 + 0.2 * cloudy.g + 0.05 * speckled.b), 1.0);
++    painted.rgb *= mix(vec3(1.0), vec3(0.66, 0.6, 0.56), smoothstep(0.56, 0.78, runs) * (0.35 + 0.5 * cloudy.r));
++    painted.rgb *= 1.0 - 0.72 * smoothstep(0.2, 0.09, dabbed);
++    // Most chips sit low, where feet and crates knock against the metal.
++    float isEdge = smoothstep(0.3, 0.02, min(fract(vUv.y), 1.0 - fract(vUv.y)));
++    float chipped = smoothstep(0.71 - 0.13 * isEdge, 0.735 - 0.13 * isEdge, speckled.b * 0.62 + speckled.g * 0.38 + (cloudy.b - 0.5) * 0.12);
++    painted.rgb = mix(painted.rgb, vec3(0.055, 0.055, 0.062), chipped * 0.85);`;
++
++// The quilted cloth in the tunnel: soft pads full of creases (1m38, 1m42).
++const CLOTH_START = `
++  // How far the cloth stands out at a place: creases that cross each other.
++  float creaseAt(vec2 at) {
++    vec2 pulled = at + (texture2D(uNoise, at * 0.11).rg - 0.5) * 0.9;
++    float broad = 1.0 - abs(texture2D(uNoise, pulled * vec2(0.34, 0.17)).g * 2.0 - 1.0);
++    float narrow = 1.0 - abs(texture2D(uNoise, pulled * vec2(0.62, 0.3) + 0.4).g * 2.0 - 1.0);
++    return broad * broad * 0.6 + narrow * narrow * 0.4;
++  }
++  void main() {`;
++const CLOTH_PAINT = `
++    vec2 onCloth = vec2(vPlace.x, atan(vPlace.y - 1.72, vPlace.z - 12.0) * 2.4);
++    float crease = creaseAt(onCloth);
++    vec2 creaseSlope = vec2(creaseAt(onCloth + vec2(0.05, 0.0)) - crease, creaseAt(onCloth + vec2(0.0, 0.05)) - crease) / 0.05;
++    vec4 painted = vec4(vec3(0.52, 0.42, 0.15) * (0.52 + 0.62 * crease), 1.0);`;
++const CLOTH_BUMPS = `
++    vec3 roundTube = normalize(vec3(0.0, vPlace.z - 12.0, 1.72 - vPlace.y));
++    normal = normalize(normal - (vec3(1.0, 0.0, 0.0) * creaseSlope.x - roundTube * creaseSlope.y) * 0.2);
++    `;
++// Light that the street throws up under the eaves: a cold shade, not a warm one.
++const BOUNCE_WORDS = "vec3(0.62, 0.4, 0.27) * uBounce";
++const COLD_BOUNCE = "vec3(0.2, 0.25, 0.35) * uBounce";
++
++// Gives the town's cream metal, its shade and the cloth their looks. To be
++// called while the scene's shaders are still as the game made them.
++export function dressTown(tools) {
++  for (const zone of ["outside", "tunnel"]) {
++    const material = tools.materialFor(zone, "yellow");
++    if (zone === "outside") {
++      material.fragmentShader = change(material.fragmentShader, ROCK_PAINT, CREAM_PAINT);
++      material.uniforms.uDents.value = 0.22;
++    } else {
++      material.fragmentShader = change(change(change(material.fragmentShader, ROCK_PAINT, CLOTH_PAINT), "void main() {", CLOTH_START), ROCK_BUMPS_BEFORE, `${CLOTH_BUMPS}${ROCK_BUMPS_BEFORE}`);
++      material.uniforms.uDents.value = 0;
++    }
++    material.needsUpdate = true;
++  }
++  for (const paint of ["yellow", "brown", "dark", "steel", "cells"]) {
++    const material = tools.materialFor("outside", paint);
++    material.fragmentShader = change(material.fragmentShader, BOUNCE_WORDS, COLD_BOUNCE);
++    material.needsUpdate = true;
++  }
 +}
 +
 +// The colours of the shade in the street: cold blue from above.
@@ -1940,7 +2028,7 @@ index 48b41a9..edf2875 100644
  // A material of our own out of one of the scene's. `sunMap` is one of those
  // made below, `changes` more pairs of words, `settings` other uniforms. With
  // `isOneSided` its back isn't drawn.
-@@ -299,7 +318,7 @@ export function createOwnSurfaces(THREE, tools, landSun, spireSun) {
+@@ -299,7 +380,7 @@ export function createOwnSurfaces(THREE, tools, landSun, spireSun) {
        [ROCK_SUN_WORDS, ROCK_SUN],
        [ROCK_BUMPS_BEFORE, `${ROCK_BUMPS}${ROCK_BUMPS_BEFORE}`],
        ["void main() {", BLOCKS],
@@ -1949,7 +2037,7 @@ index 48b41a9..edf2875 100644
      ], {}, true),
      glow: tools.materialFor("outside", "glow"),
    };
-@@ -341,6 +360,7 @@ const TWO_CHANNELS = 1030;
+@@ -341,6 +422,7 @@ const TWO_CHANNELS = 1030;
  
  // How deep the town's own map is, as in the scene's shader.
  const TOWN_DEPTH = 220;
@@ -1957,7 +2045,7 @@ index 48b41a9..edf2875 100644
  // The map from above goes from HIGHEST down by SKY_DEPTH, and its numbers are
  // heights over LOWEST, as in the scene's shader.
  const HIGHEST = 48;
-@@ -381,9 +401,8 @@ function drawDepths(THREE, renderer, target, { matrix, depth, heightAt = 0 }, th
+@@ -381,9 +463,8 @@ function drawDepths(THREE, renderer, target, { matrix, depth, heightAt = 0 }, th
    }
  }
  
@@ -1969,7 +2057,7 @@ index 48b41a9..edf2875 100644
    const front = sun.clone();
    const right = new THREE.Vector3(0, 1, 0).cross(front).normalize();
    const up = front.clone().cross(right);
-@@ -392,7 +411,13 @@ export function createSunMap(THREE, sun, { middle, half, depth, size }) {
+@@ -392,7 +473,13 @@ export function createSunMap(THREE, sun, { middle, half, depth, size }) {
    for (const [axis, reach] of [[right, half], [up, half], [front.clone().multiplyScalar(-1), depth / 2]]) {
      rows.push(axis.x / reach / 2, axis.y / reach / 2, axis.z / reach / 2, 0.5 - axis.dot(centre) / reach / 2);
    }
@@ -1986,10 +2074,10 @@ index 48b41a9..edf2875 100644
    return {
 diff --git a/main-site/js/explore/rooms/reestablish-power-pillars.js b/main-site/js/explore/rooms/reestablish-power-pillars.js
 new file mode 100644
-index 0000000..4646866
+index 0000000..7c0be20
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-pillars.js
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,146 @@
 +// Explore: the cliff behind the yard on the right of Ishtar Chronoscopic
 +// Analysis: tall layered pillars side by side with deep clefts between them,
 +// flat slabs lying across their heads and broken stone at their feet.
@@ -1999,6 +2087,44 @@ index 0000000..4646866
 +// Where they stand, as [x, z]; the open air is on the side of the street.
 +const LINE = [[43.6, 5.4], [46, 11], [47.4, 25], [48.2, 44], [47.2, 57], [44, 65]];
 +const SHAPES = { low: { around: 5, layers: 3 }, medium: { around: 7, layers: 5 }, high: { around: 10, layers: 8 } };
++
++// The heap of broken rock along their feet: from where to where along the
++// yard, how far it reaches out from the line, and how high it lies there.
++const RUBBLE = { near: 6, far: 57, reach: 7.4, high: 3 };
++
++// Goes softly from 0 at `low` to 1 at `high`.
++function smooth(low, high, value) {
++  const share = Math.min(1, Math.max(0, (value - low) / (high - low)));
++  return share * share * (3 - 2 * share);
++}
++
++// Where the feet of the pillars stand at a place along the yard.
++function lineAt(z) {
++  for (let index = 1; index < LINE.length; index += 1) {
++    const [fromX, fromZ] = LINE[index - 1];
++    const [toX, toZ] = LINE[index];
++    if (z <= toZ) {
++      return fromX + (toX - fromX) * Math.max(0, (z - fromZ) / (toZ - fromZ));
++    }
++  }
++  return LINE[LINE.length - 1][0];
++}
++
++// How high the broken rock lies at a place in the yard; under 0 where there's
++// none (1m28, 1m58).
++export function rubbleHeight(x, z) {
++  if (z < RUBBLE.near || z > RUBBLE.far) {
++    return -1;
++  }
++  const ends = smooth(RUBBLE.near, RUBBLE.near + 7, z) * smooth(RUBBLE.far, RUBBLE.far - 7, z);
++  const reach = RUBBLE.reach * (0.62 + 0.76 * noiseAt(3, 7, z * 0.16)) * ends;
++  const share = Math.min(1, Math.max(0, 1 - (lineAt(z) - x) / Math.max(0.1, reach)));
++  if (share === 0) {
++    return -1;
++  }
++  const lumps = (noiseAt(x * 0.5, 3, z * 0.5) - 0.5) * 1.1 * Math.min(1, share * 3);
++  return RUBBLE.high * share ** 1.35 * (0.6 + 0.8 * noiseAt(5, 1, z * 0.21)) + lumps - 0.16;
++}
 +
 +// The same number between 0 and 1 for the same two numbers.
 +function chance(first, second) {
@@ -2038,8 +2164,35 @@ index 0000000..4646866
 +  }), { isRound: true });
 +}
 +
++// The slope of sand and stones that has come down from the cliff.
++function buildRubble(surface, quality) {
++  const { columns, step, stones } = { low: { columns: 4, step: 3.4, stones: 12 }, medium: { columns: 8, step: 1.7, stones: 44 }, high: { columns: 14, step: 1, stones: 110 } }[quality];
++  const rows = [];
++  const count = Math.round((RUBBLE.far - RUBBLE.near) / step);
++  for (let column = 0; column <= columns; column += 1) {
++    rows.push(Array.from({ length: count + 1 }, (unused, index) => {
++      const z = RUBBLE.near + ((RUBBLE.far - RUBBLE.near) * index) / count;
++      const x = lineAt(z) - RUBBLE.reach * 1.3 + (RUBBLE.reach * 1.3 + 1.6) * (column / columns);
++      const y = Math.max(-0.4, rubbleHeight(x, z));
++      const tone = 0.86 + 0.24 * noiseAt(x * 0.7, 8, z * 0.7);
++      return { place: [x, y, z], open: 0.86, sand: 0.34 + 0.4 * noiseAt(x * 0.4, 2, z * 0.4), tint: [tone * 1.02, tone, tone * 0.98], spot: [1, 0.86] };
++    }));
++  }
++  surface.addNet(rows);
++  for (let stone = 0; stone < stones; stone += 1) {
++    const z = RUBBLE.near + 3 + (RUBBLE.far - RUBBLE.near - 6) * chance(stone, 71);
++    const x = lineAt(z) - 0.8 - (RUBBLE.reach - 0.6) * chance(stone, 72);
++    const y = rubbleHeight(x, z);
++    if (y > -0.5) {
++      const size = 0.35 + 1.5 * chance(stone, 73) ** 3;
++      addBoulder(surface, "low", { at: [x, y + size * 0.2, z], size: [size * (1.1 + 0.7 * chance(stone, 74)), size * 0.8, size], yaw: chance(stone, 75) * 6, seed: stone * 2.3 + 9, tone: 0.92 + 0.2 * chance(stone, 76) });
++    }
++  }
++}
++
 +// The whole row, from the wall of the yard to the lower house.
 +export function buildPillars(surface, quality) {
++  buildRubble(surface, quality);
 +  let count = 0;
 +  for (let index = 0; index < LINE.length - 1; index += 1) {
 +    const [[fromX, fromZ], [toX, toZ]] = [LINE[index], LINE[index + 1]];
@@ -2590,7 +2743,7 @@ index 4a30608..3008806 100644
  }
 diff --git a/main-site/js/explore/rooms/reestablish-power-yard.js b/main-site/js/explore/rooms/reestablish-power-yard.js
 new file mode 100644
-index 0000000..25c4a45
+index 0000000..3f7b65c
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-yard.js
 @@ -0,0 +1,478 @@
@@ -2872,7 +3025,7 @@ index 0000000..25c4a45
 +  // Loose things: a vented box on a plate, a ribbed crate in the rubble, steps.
 +  buildFramedPlate(shaper, [37.4, 28.4], [3.4, 3], 8);
 +  buildVentBox(shaper, [37.4, 28.4], [2.1, 1.7, 1.5], -82);
-+  buildVentBox(shaper, [43.4, 21.4], [2, 1.2, 1.3], -48);
++  buildVentBox(shaper, [40.6, 21.2], [2, 1.2, 1.3], -48);
 +  for (let step = 0; step < 6; step += 1) {
 +    shaper.use("steel", [0.42, 0.41, 0.4], 0.12);
 +    shaper.box([41.2 + step * 0.44, 0.25 + step * 0.32, 31.6], [0.46, 0.09, 3.2]);
@@ -3073,10 +3226,10 @@ index 0000000..25c4a45
 +  shaper.box([-45.8, 5.4, 12], [3.4, 0.12, 8.7], { cells: { top: "plate", bottom: "braced" } });
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power.js b/main-site/js/explore/rooms/reestablish-power.js
-index b375abd..c9b4398 100644
+index b375abd..0b82849 100644
 --- a/main-site/js/explore/rooms/reestablish-power.js
 +++ b/main-site/js/explore/rooms/reestablish-power.js
-@@ -4,10 +4,12 @@
+@@ -4,10 +4,13 @@
  // The fields of `room` are explained in ../room-world.js.
  import { CRAWLSPACE, LEFT_HALL, RAVINE as RAVINE_SPOT, RIGHT_HALL, STREET as STREET_SPOT, TUNNEL } from "../../games/reestablish-power-map.js";
  import { SEEN_ZONES, VIEWS } from "../../play/reestablish-power-scene-cameras.js";
@@ -3085,12 +3238,13 @@ index b375abd..c9b4398 100644
  import { LIP_START, lipGroundAt, outerGroundAt, streetGroundAt } from "./reestablish-power-around.js";
  import { DETAIL, buildScenery } from "./reestablish-power-build.js";
 +import { BRIDGE, CABINS, ROOMS } from "./reestablish-power-cabins.js";
++import { rubbleHeight } from "./reestablish-power-pillars.js";
  import { SHAFT_LIGHT, createShaft } from "./reestablish-power-shaft.js";
 +import { YARD_WALL } from "./reestablish-power-yard.js";
  
  // The game's first view, but every node has power, so the cables glow.
  const VIEW = {
-@@ -76,7 +78,7 @@ const INDOORS = [
+@@ -76,7 +79,7 @@ const INDOORS = [
    [16.75, 28.6, 25.9, 47, 0.06, -0.6, 5],
    // The left hall, the tunnel out of it and the platform in the ravine.
    [-28.4, -16.75, 4, 44, 0.06, -3, 5],
@@ -3099,7 +3253,7 @@ index b375abd..c9b4398 100644
    [-84, -56.4, -12, 21, 1.75, -1, 60],
  ];
  const HOLE = [19.6, 24.6, 36, 41];
-@@ -88,8 +90,11 @@ const UNDER_HOUSES = -10;
+@@ -88,8 +91,11 @@ const UNDER_HOUSES = -10;
  
  // Higher than this, or outside the map, everything that shows is drawn.
  const ALL_ZONES_HEIGHT = 12;
@@ -3112,7 +3266,7 @@ index b375abd..c9b4398 100644
  // The halls only open to the street: from higher than this, or from past the
  // ends of the houses, nobody sees into them, and from behind neither.
  const HALLS_HEIGHT = 40;
-@@ -106,10 +111,12 @@ const PLACE_BOXES = [
+@@ -106,10 +112,12 @@ const PLACE_BOXES = [
    [-104, -43.8, -46, 34, -9, 12, "RAVINE"],
  ];
  const LIGHT_SECONDS = 0.35;
@@ -3129,7 +3283,7 @@ index b375abd..c9b4398 100644
  
  // Whether a place is in a box of [left, right, near, far].
  function isWithin([left, right, near, far], x, z) {
-@@ -118,16 +125,28 @@ function isWithin([left, right, near, far], x, z) {
+@@ -118,16 +126,28 @@ function isWithin([left, right, near, far], x, z) {
  
  // Whether a place is over one of the houses' roofs.
  function isOverRoof(x, z) {
@@ -3164,7 +3318,16 @@ index b375abd..c9b4398 100644
    }
    for (const box of INDOORS) {
      if (nearY > box[5] && nearY < box[6] && isWithin(box, x, z)) {
-@@ -186,6 +205,18 @@ function highZones({ x, y, z }) {
+@@ -150,7 +170,7 @@ function heightAt(x, z, nearY) {
+     return lip;
+   }
+   if (isWithin(STREET, x, z)) {
+-    const height = streetGroundAt(x, z);
++    const height = Math.max(streetGroundAt(x, z), rubbleHeight(x, z));
+     if (height < UNDER_HOUSES) {
+       return null;
+     }
+@@ -186,6 +206,18 @@ function highZones({ x, y, z }) {
    return zones;
  }
  
@@ -3183,7 +3346,7 @@ index b375abd..c9b4398 100644
  const SPOTS = { CRAWLSPACE, RIGHT_HALL, LEFT_HALL, TUNNEL, RAVINE: RAVINE_SPOT, STREET: STREET_SPOT };
  let light = 1;
  
-@@ -211,25 +242,33 @@ function follow(eye, view, tools, delta) {
+@@ -211,25 +243,33 @@ function follow(eye, view, tools, delta) {
      return;
    }
    const spot = SPOTS[placeAt(eye)];
@@ -3220,7 +3383,7 @@ index b375abd..c9b4398 100644
      wanted = 1.35;
    }
    openEye(tools, wanted, delta);
-@@ -274,7 +313,8 @@ export const room = {
+@@ -274,7 +314,8 @@ export const room = {
        update({ eye, view }) {
          const place = placeAt(eye);
          const isDeep = shaft.isInside && !shaft.isTownSeen(eye);

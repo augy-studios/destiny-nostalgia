@@ -250,6 +250,316 @@ index 0000000..460ca16
 +    standPlant(leaves, random, [x, y + 0.3, z], LEAVES.fern, 1.8, 1, [1.1, 1.1, 0.7]);
 +  });
 +}
+diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-dial.js b/main-site/js/explore/ponds/gardens-of-esila-around-dial.js
+new file mode 100644
+index 0000000..af9c9d1
+--- /dev/null
++++ b/main-site/js/explore/ponds/gardens-of-esila-around-dial.js
+@@ -0,0 +1,304 @@
++// Explore: the Angler's Dial, a court of this site's own design in the garden
++// behind the dome (see gardens-of-esila-around-second.js). A stone fish leaps from
++// the middle of a round floor and tells the hour with its shadow. Warm pebble fish
++// swim round it in the floor, pointed arches like folded leaves stand about it, and
++// lanterns stacked from flat stones light the grove.
++
++import { DIAL_ARCHES, LEAF_GATE, PLAZA, groundHeight } from "./gardens-of-esila-around-plan.js";
++import { addBandedFloor } from "./gardens-of-esila-around-circle.js";
++import { LEAVES } from "./gardens-of-esila-around-look.js";
++import { hangVines, plantBed } from "./gardens-of-esila-around-plants.js";
++import { KIND, addTube, addTurned } from "./gardens-of-esila-around-shapes.js";
++import { LILAC, NAVY, SOIL, WHITE, addBlock, addFace, addLamp, turned } from "./gardens-of-esila-around-stonework.js";
++import { FERNS, FLOWERS } from "./gardens-of-esila-around-terrace.js";
++
++const PALE = { ...WHITE, moss: 0.08 };
++const BRONZE = { kind: KIND.metal, tone: 1.9, moss: 0, open: 1 };
++const TERRACOTTA = { kind: KIND.pebble, tone: 1.45, moss: 0, open: 1 };
++// The height of the floor over the ground, and how far each layer of inlay lies
++// over the one below it: enough that they never flicker from afar.
++const FLOOR = 0.16;
++const INLAY = 0.045;
++// The fish in the floor: angle round the dial, metres from its middle, length.
++const FLOOR_FISH = [[0.35, 5.7, 3.2], [1.42, 6.3, 2.5], [2.5, 5.5, 3.4], [3.6, 6.2, 2.7], [4.62, 5.6, 3.1], [5.6, 6.3, 2.4]];
++// Half the width of a fish at each share of its length, nose first.
++const FISH_OUTLINE = [[0, 0], [0.08, 0.075], [0.22, 0.14], [0.4, 0.165], [0.6, 0.125], [0.78, 0.06]];
++
++/* ------------------------------------------------------------------ */
++/* The floor                                                            */
++/* ------------------------------------------------------------------ */
++
++// Lays one flat fish into the floor. It swims round the dial, bent to its circle.
++function addFloorFish(heap, row) {
++  const [angle, reach, long] = row;
++  // A place on the floor: `along` metres from the nose, `aside` from the spine.
++  function at(along, aside, layer) {
++    const way = angle - along / reach;
++    const out = reach + aside + 0.22 * Math.sin((along / long) * 5);
++    return [PLAZA.x + Math.cos(way) * out, PLAZA.height + FLOOR + INLAY * layer, PLAZA.z - Math.sin(way) * out];
++  }
++  const below = [PLAZA.x, PLAZA.height - 20, PLAZA.z];
++  // A pale border shows round the warm body.
++  for (const [layer, wide, look] of [[1, 1.28, { ...LILAC, tone: 1.3, moss: 1 }], [2, 1, TERRACOTTA]]) {
++    for (let index = 1; index < FISH_OUTLINE.length; index += 1) {
++      const [fromShare, fromWide] = FISH_OUTLINE[index - 1];
++      const [toShare, toWide] = FISH_OUTLINE[index];
++      addFace(heap, [at(fromShare * long, -fromWide * wide * long, layer), at(fromShare * long, fromWide * wide * long, layer), at(toShare * long, toWide * wide * long, layer), at(toShare * long, -toWide * wide * long, layer)], look, below);
++    }
++    for (const side of [-1, 1]) {
++      addFace(heap, [at(0.76 * long, 0, layer), at(long, side * 0.2 * wide * long, layer), at(0.9 * long, side * 0.02 * long, layer)], look, below);
++      addFace(heap, [at(0.3 * long, side * 0.14 * long, layer), at(0.52 * long, side * 0.27 * wide * long, layer), at(0.46 * long, side * 0.13 * long, layer)], look, below);
++    }
++  }
++  // A dark eye on each side of the head.
++  for (const side of [-1, 1]) {
++    const eye = 0.022 * long;
++    const middle = [0.13 * long, side * 0.055 * long];
++    addFace(heap, [at(middle[0] - eye, middle[1], 3), at(middle[0], middle[1] - eye, 3), at(middle[0] + eye, middle[1], 3), at(middle[0], middle[1] + eye, 3)], NAVY, below);
++  }
++}
++
++// Adds the round floor with its inlay, the hour stones and the low steps in the
++// middle. It holds an orb up.
++export function addDialFloor(heap, fine) {
++  const { x, z, radius, height } = PLAZA;
++  const around = Math.round(46 * fine);
++  const base = { x, y: height, z, around };
++  addBandedFloor(heap, { x, y: height + FLOOR, z, inner: 2.4, outer: radius, rings: Math.max(3, Math.round(4 * fine)), around }, { ...LILAC, tone: 0.92, moss: 0.8 });
++  // Two rings of darker stone, between which the fish swim.
++  for (const [outer, inner] of [[7.75, 7.5], [4.3, 4.1]]) {
++    addBandedFloor(heap, { x, y: height + FLOOR + INLAY, z, inner, outer, rings: 1, around }, { ...NAVY, tone: 1.4, moss: 0.25 });
++  }
++  for (const row of FLOOR_FISH) {
++    addFloorFish(heap, row);
++  }
++  // Twelve hour stones, every third one taller and with a bronze cap.
++  for (let hour = 0; hour < 12; hour += 1) {
++    const angle = (hour / 12) * Math.PI * 2;
++    let tall = 0.42;
++    let wide = 0.6;
++    if (hour % 3 === 0) {
++      tall = 0.78;
++      wide = 0.9;
++    }
++    const stone = { x: x + Math.cos(angle) * 8.4, z: z - Math.sin(angle) * 8.4, turn: angle + 1.5708 };
++    addBlock(heap, { ...stone, y: height + 0.05, wide, tall, deep: 0.62, taper: 0.86 }, { ...PALE, tone: 0.98 });
++    if (hour % 3 === 0) {
++      addBlock(heap, { ...stone, y: height + 0.05 + tall, wide: wide * 0.6, tall: 0.09, deep: 0.36, taper: 0.8 }, BRONZE);
++    }
++  }
++  // The rim, and the mossy ring the arches stand in.
++  addTurned(heap, [[radius + 0.4, -0.7], [radius + 0.4, 0.16, true], [radius + 0.3, 0.26, true], [radius, 0.26, true], [radius - 0.02, 0.1]], { ...base, ...PALE });
++  addTurned(heap, [[radius + 2.2, -0.4], [radius + 2, 0.08], [radius + 1.1, 0.2], [radius + 0.4, 0.1]], { ...base, ...SOIL });
++  // Two low steps, and a basin of still water from which the fish leaps.
++  addTurned(heap, [[2.9, 0.1], [2.9, 0.44, true], [2.5, 0.44, true], [2.5, 0.78, true], [2.44, 0.86, true], [2.1, 0.86, true], [2.06, 0.6]], { ...base, ...PALE, around: Math.round(32 * fine) });
++  addTurned(heap, [[2.08, 0.7], [1, 0.7], [0, 0.7]], { ...base, around: Math.round(20 * fine), kind: KIND.still, tone: 1.2, moss: 0.9, open: 1 });
++}
++
++/* ------------------------------------------------------------------ */
++/* The leaping fish                                                     */
++/* ------------------------------------------------------------------ */
++
++// Where the spine of the leaping fish runs: [metres ahead, metres up, half its
++// height there], tail first.
++const LEAP = [[-0.9, 1.0, 0.2], [-0.72, 1.7, 0.24], [-0.5, 2.6, 0.46], [-0.1, 3.7, 0.78], [0.55, 4.85, 0.96], [1.4, 5.75, 0.92], [2.25, 6.2, 0.7], [2.95, 6.2, 0.42], [3.3, 6.08, 0.16]];
++// Which way it leaps, as an angle: toward the way in from the bridge.
++const LEAP_WAY = 2.75;
++
++// Adds a thin blade seen from both sides: corners [ahead, up], `half` its
++// thickness at the root, where its first two corners are.
++function addFin(heap, at, corners, half, look) {
++  const middle = corners.reduce((sum, corner) => {
++    return [sum[0] + corner[0] / corners.length, sum[1] + corner[1] / corners.length];
++  }, [0, 0]);
++  for (const side of [-1, 1]) {
++    const face = corners.map((corner, index) => {
++      let thick = half * 0.25;
++      if (index < 2) {
++        thick = half;
++      }
++      return at(corner[0], corner[1], side * thick);
++    });
++    addFace(heap, face, look, at(middle[0], middle[1], -side * 2));
++  }
++}
++
++// Adds the leaping fish: a scaled body of pale stone, bronze fins, and curls of
++// water at its tail.
++export function addLeapingFish(heap, fine) {
++  // Turns [ahead, up, aside] of the fish into a place.
++  function at(ahead, up, aside) {
++    const place = turned(PLAZA.x, PLAZA.z, LEAP_WAY + 1.5708, aside, ahead);
++    return [place[0], PLAZA.height + up, place[1]];
++  }
++  // The body is tall and narrow: rings round the spine, each square to it.
++  const around = Math.max(8, Math.round(14 * fine));
++  const parts = Math.max(1, Math.round(2 * fine));
++  let former = null;
++  let along = 0;
++  for (let index = 0; index < (LEAP.length - 1) * parts + 1; index += 1) {
++    const number = Math.min(LEAP.length - 2, Math.floor(index / parts));
++    const share = index / parts - number;
++    const [low, high] = [LEAP[number], LEAP[number + 1]];
++    const here = low.map((value, part) => { return value + (high[part] - value) * share; });
++    const long = Math.hypot(high[0] - low[0], high[1] - low[1]);
++    const upX = -(high[1] - low[1]) / long;
++    const upY = (high[0] - low[0]) / long;
++    along += long / parts;
++    const row = [];
++    for (let side = 0; side <= around; side += 1) {
++      const angle = (side / around) * Math.PI * 2;
++      const tall = Math.cos(angle) * here[2];
++      const place = at(here[0] + upX * tall, here[1] + upY * tall, Math.sin(angle) * here[2] * 0.52);
++      row.push(heap.corner(place[0], place[1], place[2], [KIND.scales, 1.12, 0.1, 1], angle * 1.4, along * 1.5));
++    }
++    if (former !== null) {
++      for (let side = 1; side < row.length; side += 1) {
++        heap.face(former[side - 1], row[side - 1], former[side]);
++        heap.face(former[side], row[side - 1], row[side]);
++      }
++    }
++    former = row;
++  }
++  // The tail, the long back fin, two fins below, and one at each side.
++  addFin(heap, at, [[-0.98, 1.25], [-0.72, 1.35], [-0.1, 0.92], [0.05, 0.5], [-0.75, 0.86]], 0.1, BRONZE);
++  addFin(heap, at, [[-0.72, 1.35], [-0.98, 1.25], [-1.75, 0.98], [-2.0, 0.55], [-0.95, 0.86]], 0.1, BRONZE);
++  addFin(heap, at, [[-0.75, 3.6], [0.95, 6.2], [0.35, 6.75], [-0.7, 5.85], [-1.45, 4.6]], 0.12, BRONZE);
++  addFin(heap, at, [[1.25, 4.75], [0.6, 4.05], [0.75, 3.45], [1.35, 4.0]], 0.08, BRONZE);
++  addFin(heap, at, [[0.42, 3.75], [0.1, 3.1], [0.35, 2.7], [0.7, 3.2]], 0.07, BRONZE);
++  for (const side of [-1, 1]) {
++    // A fin at the breast that stands off the body.
++    const fin = [at(1.75, 5.5, side * 0.44), at(1.35, 5.1, side * 0.46), at(0.55, 4.55, side * 1.35), at(0.95, 5.2, side * 1.3)];
++    addFace(heap, fin, BRONZE, at(1.2, -20, 0));
++    addFace(heap, fin, BRONZE, at(1.2, 40, 0));
++    const eye = at(2.62, 6.36, side * 0.22);
++    addTurned(heap, [[0, -0.13], [0.11, -0.07], [0.13, 0], [0.11, 0.07], [0, 0.13]], { ...NAVY, tone: 0.7, x: eye[0], y: eye[1], z: eye[2], around: 7 });
++  }
++  // Curls of water in pale stone, each turned a third of the round further.
++  for (let curl = 0; curl < 6; curl += 1) {
++    const way = 0.4 + curl * 1.0472;
++    const size = 0.75 + 0.35 * (curl % 2);
++    const line = [];
++    for (let step = 0; step <= Math.round(8 * fine); step += 1) {
++      const share = step / Math.round(8 * fine);
++      const turn = share * 4.4;
++      const reach = 0.75 + size * (0.55 * share + 0.42 * Math.sin(turn) * share);
++      line.push([PLAZA.x - 0.2 + Math.cos(way) * reach, PLAZA.height + 0.6 + size * (1.35 * Math.sin(Math.min(1.5708, turn * 0.6)) - 0.4 * (1 - Math.cos(turn)) * share), PLAZA.z - Math.sin(way) * reach, 0.2 - 0.14 * share]);
++    }
++    addTube(heap, line, { ...PALE, tone: 1.1, around: Math.max(5, Math.round(6 * fine)), squash: 0.7 });
++  }
++}
++
++/* ------------------------------------------------------------------ */
++/* The leaf arches                                                      */
++/* ------------------------------------------------------------------ */
++
++// A place on the edge of an arch shaped like a leaf: `side` -1 or 1, `share` of
++// the way from its foot to its tip. [across, up] in shares of its size.
++function leafAt(side, share) {
++  return [side * (0.36 + 0.2 * Math.sin(share * 2.6)) * Math.pow(Math.max(0, 1 - Math.pow(share, 2.4)), 0.72), share];
++}
++
++// Adds one arch: two bowed ribs that meet in a point, veins between them at the
++// top, stone feet and a lamp under the tip. `arch`: { x, y, z, turn (which way its
++// width runs), wide, tall }.
++function addLeafArch(heap, arch, fine) {
++  // Turns [across, up, ahead] into a place.
++  function at(across, up, ahead) {
++    const place = turned(arch.x, arch.z, arch.turn, across * arch.wide, ahead);
++    return [place[0], arch.y + up * arch.tall, place[1]];
++  }
++  const thick = 0.05 * arch.tall;
++  const steps = Math.max(6, Math.round(11 * fine));
++  for (const side of [-1, 1]) {
++    const rib = [];
++    for (let step = 0; step <= steps; step += 1) {
++      const share = step / steps;
++      const place = leafAt(side, share);
++      rib.push(at(place[0], place[1], 0).concat([thick * (1 - 0.55 * share)]));
++    }
++    addTube(heap, rib, { ...PALE, tone: 1.06, moss: 0.3, around: Math.max(5, Math.round(7 * fine)), squash: 0.75 });
++    // Bronze veins that run from the middle rib out to the edge.
++    for (let vein = 0; vein < 3; vein += 1) {
++      const from = 0.66 + vein * 0.1;
++      const to = leafAt(side, from + 0.09);
++      addTube(heap, [at(0, from, 0).concat([0.05]), at(to[0] * 0.5, from + 0.025, 0).concat([0.042]), at(to[0], to[1], 0).concat([0.035])], { ...BRONZE, around: 4 });
++    }
++    const foot = at(leafAt(side, 0)[0], 0, 0);
++    addBlock(heap, { x: foot[0], y: foot[1] - 0.6, z: foot[2], turn: arch.turn, wide: thick * 3.4, tall: 1.05, deep: thick * 3.6, taper: 0.82 }, { ...PALE, moss: 0.3 });
++  }
++  addTube(heap, [at(0, 0.62, 0).concat([0.03]), at(0, 0.8, 0).concat([0.07]), at(0, 0.985, 0).concat([0.06])], { ...BRONZE, around: 5 });
++  const lamp = at(0, 0.62, 0);
++  addLamp(heap, [lamp[0], lamp[1] - 0.5, lamp[2]], 1.15, fine);
++}
++
++// The arches round the dial, and the tall one before the bridge.
++function archRows() {
++  const rows = DIAL_ARCHES.map((angle) => {
++    const reach = PLAZA.radius + 1.3;
++    return { x: PLAZA.x + Math.cos(angle) * reach, y: PLAZA.height + 0.1, z: PLAZA.z - Math.sin(angle) * reach, turn: angle + 1.5708, wide: 3.6, tall: 5.4 };
++  });
++  rows.push({ x: LEAF_GATE.x, y: LEAF_GATE.height, z: LEAF_GATE.z, turn: LEAF_GATE.turn, wide: 8.4, tall: 9.2 });
++  return rows;
++}
++
++// Adds all the leaf arches.
++export function addLeafArches(heap, fine) {
++  for (const arch of archRows()) {
++    addLeafArch(heap, arch, fine);
++  }
++}
++
++/* ------------------------------------------------------------------ */
++/* The stacked lanterns                                                 */
++/* ------------------------------------------------------------------ */
++
++// Adds a lantern stacked from round flat stones, a lamp between four short posts
++// and a cap like a limpet shell. `size` 1 is about 2.7 metres tall.
++export function addStackedLantern(heap, place, size, fine, turn) {
++  const [x, y, z] = place;
++  const around = Math.max(8, Math.round(14 * fine));
++  const base = { x, y, z, around };
++  // Each stone: foot, half its thickness, radius.
++  for (const [index, [foot, half, radius]] of [[-0.2, 0.26, 0.86], [0.3, 0.17, 0.62], [0.62, 0.2, 0.74], [1.0, 0.12, 0.5], [1.22, 0.1, 0.66]].entries()) {
++    const aside = 0.05 * Math.sin(index * 2.3 + turn) * size;
++    addTurned(heap, [[radius * 0.6 * size, foot * size], [radius * size, (foot + half * 0.7) * size], [radius * 0.97 * size, (foot + half * 1.4) * size], [radius * 0.62 * size, (foot + half * 2) * size], [0, (foot + half * 2) * size]], { ...base, x: x + aside, z: z - aside, ...PALE, tone: 0.9 + 0.07 * (index % 3), moss: 0.55 - index * 0.08 });
++  }
++  for (let post = 0; post < 4; post += 1) {
++    const angle = turn + post * 1.5708;
++    addBlock(heap, { x: x + Math.cos(angle) * 0.42 * size, y: y + 1.4 * size, z: z - Math.sin(angle) * 0.42 * size, turn: angle, wide: 0.13 * size, tall: 0.6 * size, deep: 0.13 * size }, BRONZE);
++  }
++  addLamp(heap, [x, y + 1.42 * size, z], 1.25 * size, fine);
++  addTurned(heap, [[0.3 * size, 1.96 * size], [0.86 * size, 1.9 * size, true], [0.84 * size, 1.98 * size], [0.52 * size, 2.3 * size], [0.2 * size, 2.56 * size], [0.1 * size, 2.72 * size], [0, 2.74 * size]], { ...base, ...PALE, moss: 0.7, waves: [9, 0.05] });
++}
++
++/* ------------------------------------------------------------------ */
++/* The plants                                                           */
++/* ------------------------------------------------------------------ */
++
++// Plants the ring round the dial and hangs vines in the arches.
++export function dressDial(leaves, random, share) {
++  for (let count = 0; count < 150 * share; count += 1) {
++    const angle = random() * Math.PI * 2;
++    // The way in from the bridge stays free.
++    if (Math.abs(Math.cos(angle - LEAP_WAY) - 1) < 0.09) {
++      continue;
++    }
++    const reach = PLAZA.radius + 0.8 + random() * 1.4;
++    plantBed(leaves, random, [PLAZA.x + Math.cos(angle) * reach, PLAZA.z - Math.sin(angle) * reach], 0.25, 1, FLOWERS.concat(FERNS), () => { return PLAZA.height + 0.12; });
++  }
++  for (const arch of archRows()) {
++    for (const side of [-1, 1]) {
++      for (let vine = 0; vine < 2 + Math.round(3 * share); vine += 1) {
++        const place = leafAt(side, 0.45 + random() * 0.45);
++        const top = turned(arch.x, arch.z, arch.turn, place[0] * arch.wide, 0);
++        hangVines(leaves, random, [top[0], arch.y + place[1] * arch.tall + 0.1, top[1]], arch.turn, arch.tall * 0.17, arch.tall * (0.14 + random() * 0.18), LEAVES.vine, 1.1);
++      }
++    }
++  }
++  const gate = [LEAF_GATE.x, LEAF_GATE.z];
++  for (const side of [-1, 1]) {
++    const foot = turned(gate[0], gate[1], LEAF_GATE.turn, side * 3.3, 0);
++    plantBed(leaves, random, foot, 1.3, Math.round(9 * share) + 5, FLOWERS.concat(FERNS), groundHeight);
++  }
++}
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-dome.js b/main-site/js/explore/ponds/gardens-of-esila-around-dome.js
 index 65699b8..baef100 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around-dome.js
@@ -2297,7 +2607,7 @@ index 8d5c38e..b9f498a 100644
      } else {
        // Long banks out over the open cloud.
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-plan.js b/main-site/js/explore/ponds/gardens-of-esila-around-plan.js
-index 94f4375..116c273 100644
+index 94f4375..3830bcb 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around-plan.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-plan.js
 @@ -10,7 +10,7 @@ export const WATER = -0.2;
@@ -2309,7 +2619,7 @@ index 94f4375..116c273 100644
  
  // The terrace is a loop of rock: at each place its inner foot, its outer edge
  // over the cloud, and how high it stands between the two. Clockwise from the
-@@ -18,74 +18,152 @@ export const FIELD = { left: -100, right: 92, far: -112, near: 108 };
+@@ -18,74 +18,157 @@ export const FIELD = { left: -100, right: 92, far: -112, near: 108 };
  export const RIDGE = [
    { inner: [-23.6, -12], outer: [-26, -12], height: 0.1 },
    { inner: [-24, -20], outer: [-26.6, -20], height: -0.4 },
@@ -2476,12 +2786,17 @@ index 94f4375..116c273 100644
 +export const RAISED_BED = { line: [[37.6, 7.4], [34, 3.4], [32.6, -3], [32.4, -11], [32.6, -19], [34.2, -25.6]], height: 1.2 };
 +const RAISED_EDGE = [[37.6, 7.4], [34, 3.4], [32.6, -3], [32.4, -11], [32.6, -19], [34.2, -25.6], [48, -27], [50, 8]];
 +
-+// The second garden: its harps, the white bridge, the round plaza, the green pool
-+// and the grove before the dome's back door. `height` is its ground.
-+export const HARP_TWO = { x: -57, z: -97, turn: -0.59, height: 10.6 };
++// The second garden: its leaf gate, the white bridge, the round floor of the
++// Angler's Dial, the green pool and the grove before the dome's back door. `height`
++// is its ground.
++export const LEAF_GATE = { x: -57, z: -97, turn: -0.59, height: 10.6 };
 +export const BRIDGE = { from: [-54.4, 10.72, -98.8], to: [-41.6, 10.72, -107.6], half: 2.5 };
 +export const PLAZA = { x: -21, z: -116, radius: 9, height: 10.6 };
 +export const GREEN_POOL = { x: -4, z: -131, radius: 6.4, height: 10.2 };
++// Where arches stand round the dial, as angles: none at the way in from the bridge,
++// nor toward the pool and the back door.
++export const DIAL_ARCHES = [0.5, 1.15, 1.8, 3.65, 4.3, 4.95];
++// Where the stacked lanterns stand in the grove.
 +export const GROVE = [[8, -108], [17, -117], [24, -104], [6, -121]];
  
  // The white walk, and the smaller paths: [half width, corners].
@@ -2503,7 +2818,7 @@ index 94f4375..116c273 100644
  ];
  
  /* ------------------------------------------------------------------ */
-@@ -160,19 +238,53 @@ function bendBetween(around, share) {
+@@ -160,19 +243,53 @@ function bendBetween(around, share) {
  export const SHORE = smoothLoop(POND, 4);
  export const INNER_EDGE = smoothLoop(RIDGE.map((place) => { return place.inner; }), 3);
  const OUTER_EDGE = smoothLoop(RIDGE.map((place) => { return place.outer; }), 3);
@@ -2559,7 +2874,7 @@ index 94f4375..116c273 100644
    const shore = distanceToLoop(SHORE, pointX, pointZ);
    if (shore < 0) {
      // The bed: shallow at the edge, with humps, deep in the middle.
-@@ -181,19 +293,52 @@ export function groundHeight(pointX, pointZ) {
+@@ -181,19 +298,52 @@ export function groundHeight(pointX, pointZ) {
    }
    const lawn = (fractalNoise(pointX * 0.07 + 40, pointZ * 0.07 + 40, 33, 3) - 0.42) * 1.6;
    const small = (fractalNoise(pointX * 0.5 + 40, pointZ * 0.5 + 40, 35, 2) - 0.5) * 0.16;
@@ -2619,7 +2934,7 @@ index 94f4375..116c273 100644
  // How far a place is from an open line of corners.
  export function distanceToLine(line, pointX, pointZ) {
    let nearest = Infinity;
-@@ -210,3 +355,6 @@ export function distanceToLine(line, pointX, pointZ) {
+@@ -210,3 +360,6 @@ export function distanceToLine(line, pointX, pointZ) {
  export const PATH_LINES = PATHS.map((row) => {
    return { half: row[0], line: smoothPath(row[1], 5) };
  });
@@ -2628,23 +2943,22 @@ index 94f4375..116c273 100644
 +});
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-second.js b/main-site/js/explore/ponds/gardens-of-esila-around-second.js
 new file mode 100644
-index 0000000..0d82574
+index 0000000..c00e82b
 --- /dev/null
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-second.js
-@@ -0,0 +1,156 @@
-+// Explore: the second garden, behind the leafy dome of the Gardens of Esila (see
-+// gardens-of-esila-around.js): a white bridge between two more harps and a tall blue
-+// pillar, a round marble plaza with a plain white drum, a dark green pool, a wood of
-+// thin trees, and a grove of bare black trees with shrines of star glass before the
-+// steps to the dome's back door.
+@@ -0,0 +1,139 @@
++// Explore: the garden behind the leafy dome of the Gardens of Esila (see
++// gardens-of-esila-around.js), a quiet corner of this site's own design: a tall
++// leaf-shaped gate, a white bridge, the Angler's Dial, a dark green pool, a wood of
++// thin trees, and a grove of bare trees with stacked lanterns before the steps to
++// the dome's back door.
 +
-+import { BACK_STAIR, BRIDGE, DIRT_LINES, GREEN_POOL, GROVE, HARP_TWO, PLAZA, SECOND_INNER, distanceToLine, distanceToLoop, groundHeight, smoothPath } from "./gardens-of-esila-around-plan.js";
-+import { addBandedFloor, addPillar } from "./gardens-of-esila-around-circle.js";
++import { BACK_STAIR, BRIDGE, DIRT_LINES, GREEN_POOL, GROVE, LEAF_GATE, PLAZA, SECOND_INNER, distanceToLine, distanceToLoop, groundHeight, smoothPath } from "./gardens-of-esila-around-plan.js";
++import { addDialFloor, addLeafArches, addLeapingFish, addStackedLantern, dressDial } from "./gardens-of-esila-around-dial.js";
 +import { LEAVES } from "./gardens-of-esila-around-look.js";
-+import { CROWNS, addPad, addTree, addTwigs, hangVines, plantBed, standPlant } from "./gardens-of-esila-around-plants.js";
++import { CROWNS, addPad, addTree, addTwigs, plantBed, standPlant } from "./gardens-of-esila-around-plants.js";
 +import { KIND, addDrawn, addSlab, addTube, addTurned } from "./gardens-of-esila-around-shapes.js";
-+import { addShrine } from "./gardens-of-esila-around-star.js";
-+import { LILAC, NAVY, SOIL, WHITE, addBedSoil, addBlock, addLamp, addLongWall, addSteps } from "./gardens-of-esila-around-stonework.js";
++import { LILAC, WHITE, addBedSoil, addLamp, addLongWall, addSteps } from "./gardens-of-esila-around-stonework.js";
 +import { FERNS, FLOWERS } from "./gardens-of-esila-around-terrace.js";
 +
 +const CLEAN = { ...WHITE, moss: 0.05 };
@@ -2659,7 +2973,7 @@ index 0000000..0d82574
 +// The bare trees of the grove: x, z, height, which way they lean.
 +const BARE_TREES = [[4, -112.6, 5, 0.6], [12.6, -109, 6, 2.4], [21.6, -112, 5.6, 3.6], [29.6, -106.6, 6.4, 4.6], [14, -122.4, 5.4, 1.4], [30, -97.6, 6, 5.4], [34.6, -110.6, 6, 3]];
 +
-+// Adds the bridge and the plaza, the drum's foot and the steps to the back door.
++// Adds the bridge, the floor of the dial and the steps to the back door.
 +// It holds an orb up.
 +export function addSecondFloors(heap, fine) {
 +  const { from, to, half } = BRIDGE;
@@ -2669,33 +2983,15 @@ index 0000000..0d82574
 +    line.push([from[0] + (to[0] - from[0]) * share, from[1] + 0.7 * Math.sin(share * Math.PI), from[2] + (to[2] - from[2]) * share]);
 +  }
 +  addDrawn(heap, line, [[-half + 0.2, -0.9], [-half, -0.3], [-half, 0.1, true], [-half + 0.24, 0.14, true], [-half + 0.3, 0.02, true], [0, 0.05], [half - 0.3, 0.02, true], [half - 0.24, 0.14, true], [half, 0.1, true], [half, -0.3], [half - 0.2, -0.9], [0, -1.2], [-half + 0.2, -0.9]], { ...CLEAN, tone: 1.08 });
-+  const around = Math.round(46 * fine);
-+  const { x, z, radius, height } = PLAZA;
-+  addBandedFloor(heap, { x, y: height + 0.16, z, inner: 4.6, outer: radius, rings: Math.max(3, Math.round(4 * fine)), around }, { kind: KIND.onyx, tone: 1.25, moss: 0, open: 1 });
-+  addTurned(heap, [[radius + 0.4, -0.7], [radius + 0.4, 0.16, true], [radius + 0.3, 0.24, true], [radius, 0.24, true], [radius - 0.02, 0.1]], { ...CLEAN, x, y: height, z, around });
-+  // The mossy ring round it.
-+  addTurned(heap, [[radius + 1.8, -0.3], [radius + 1.7, 0.1], [radius + 1, 0.2], [radius + 0.4, 0.1]], { ...SOIL, x, y: height, z, around });
++  addDialFloor(heap, fine);
 +  addSteps(heap, { ...BACK_STAIR, halfFoot: BACK_STAIR.half, halfTop: BACK_STAIR.half - 0.6, bow: 0.5, parts: Math.max(4, Math.round(6 * fine)) }, { ...LILAC, tone: 1.02, moss: 0.95 });
 +}
 +
-+// Adds the great drum with the blue pillar on it, the pool, walls and shrines.
++// Adds the leaping fish, the arches, the pool, walls and lanterns.
 +export function addSecondThings(heap, random, fine) {
-+  const { x, z, height } = PLAZA;
 +  const around = Math.round(40 * fine);
-+  addTurned(heap, [[4.7, 0.1], [4.62, 0.5, true], [4.5, 0.54, true], [4.5, 2.84], [4.58, 2.9, true], [4.58, 3.1, true], [4.2, 3.1, true], [4.16, 2.8]], { ...CLEAN, x, y: height, z, around });
-+  addTurned(heap, [[4.2, 2.9], [2.2, 3.5], [0, 3.8]], { ...SOIL, x, y: height, z, around: Math.round(18 * fine) });
-+  // A mossy mass of trunks stands on it, dark blue stone in its heart.
-+  for (let trunk = 0; trunk < 4; trunk += 1) {
-+    const way = 0.5 + trunk * 1.5708;
-+    const foot = [x + Math.cos(way) * 1.5, height + 3, z - Math.sin(way) * 1.5];
-+    addBlock(heap, { x: foot[0], y: foot[1], z: foot[2], turn: way + 1.5708, wide: 1.5, tall: 8.6 - (trunk % 2) * 1.4, deep: 0.8, taper: 0.88 }, { ...NAVY, tone: 1.3, moss: 0.2 });
-+    addTube(heap, [[x + Math.cos(way + 0.6) * 2.3, height + 2.8, z - Math.sin(way + 0.6) * 2.3, 0.7], [x + Math.cos(way + 0.8) * 1.9, height + 6, z - Math.sin(way + 0.8) * 1.9, 0.52], [x + Math.cos(way + 1.2) * 1.8, height + 9.6, z - Math.sin(way + 1.2) * 1.8, 0.5], [x + Math.cos(way + 1.4) * 1.2, height + 11.6, z - Math.sin(way + 1.4) * 1.2, 0.3]], { kind: KIND.leafy, tone: 1.1, moss: 1, open: 1, around: Math.max(5, Math.round(7 * fine)), knots: 0.6, seed: 401 + trunk });
-+  }
-+  // The tall blue pillar across the bridge.
-+  const pillarX = BRIDGE.to[0] + 4.2;
-+  const pillarZ = BRIDGE.to[2] - 5.4;
-+  addTurned(heap, [[2.6, -0.6], [2.6, 1.0], [2.7, 1.1, true], [2.7, 1.3, true], [2.3, 1.3, true], [2.2, 1]], { ...CLEAN, x: pillarX, y: groundHeight(pillarX, pillarZ), z: pillarZ, around: Math.round(26 * fine) });
-+  addPillar(heap, [pillarX, groundHeight(pillarX, pillarZ) + 0.6, pillarZ], 2.2, 10.5, fine);
++  addLeapingFish(heap, fine);
++  addLeafArches(heap, fine);
 +  // The dark green pool, its kerb and the rock in it.
 +  const pool = GREEN_POOL;
 +  addTurned(heap, [[pool.radius + 1, -1.2], [pool.radius + 0.9, 0.5], [pool.radius + 0.84, 0.58, true], [pool.radius + 0.1, 0.58, true], [pool.radius, 0.4], [pool.radius - 0.1, -1.4]], { ...CLEAN, x: pool.x, y: pool.height, z: pool.z, around });
@@ -2709,9 +3005,14 @@ index 0000000..0d82574
 +    addBedSoil(heap, line, wall.height - 0.14, 2);
 +    addLamp(heap, [line[2][0], line[2][1] + wall.height, line[2][2]], 1, fine);
 +  }
-+  GROVE.forEach(([shrineX, shrineZ], index) => {
-+    addShrine(heap, [shrineX, groundHeight(shrineX, shrineZ), shrineZ], 0.4 + index * 1.1, 0.72 + 0.06 * (index % 3), fine);
++  GROVE.forEach(([lanternX, lanternZ], index) => {
++    addStackedLantern(heap, [lanternX, groundHeight(lanternX, lanternZ), lanternZ], 1.5 + 0.25 * (index % 3), fine, index * 1.1);
 +  });
++  // Two smaller ones where the bridge comes down.
++  for (const side of [-1, 1]) {
++    const place = [BRIDGE.to[0] + 1.6 + side * 2, BRIDGE.to[2] - 1 + side * 3];
++    addStackedLantern(heap, [place[0], groundHeight(place[0], place[1]), place[1]], 1, fine, side);
++  }
 +}
 +
 +// Grows the wood of thin mossy trunks, and the bare black trees.
@@ -2743,7 +3044,7 @@ index 0000000..0d82574
 +  addPad(leaves, random, [18, groundHeight(18, -121) + 8, -121], 3, cards, CROWNS.gold);
 +}
 +
-+// Plants the second garden: grass on the path up, golden cones by the bridge, ferns
++// Plants the second garden: grass on the path up, golden ferns by the bridge, ferns
 +// in the hollow under it, and beds along the walls.
 +export function dressSecond(leaves, random, count, share) {
 +  let placed = 0;
@@ -2765,10 +3066,10 @@ index 0000000..0d82574
 +    }
 +    plantBed(leaves, random, place, 0.5, 1, rows, groundHeight);
 +  }
-+  // The golden cones stand in a patch on the right before the bridge.
++  // Golden ferns stand in a patch on the right before the bridge.
 +  for (let index = 0; index < 26 * share + 8; index += 1) {
-+    const pointX = HARP_TWO.x + 5.4 + random() * 5;
-+    const pointZ = HARP_TWO.z + 5 + random() * 5;
++    const pointX = LEAF_GATE.x + 5.4 + random() * 5;
++    const pointZ = LEAF_GATE.z + 5 + random() * 5;
 +    standPlant(leaves, random, [pointX, groundHeight(pointX, pointZ), pointZ], LEAVES.fern, 0.8, 0.7, [1.35, 1.25, 0.5]);
 +  }
 +  for (let index = 0; index < 40 * share + 12; index += 1) {
@@ -2783,10 +3084,7 @@ index 0000000..0d82574
 +      plantBed(leaves, random, [corner[0], corner[1]], 1.1, Math.ceil(2.5 * share) + 1, FLOWERS.concat(FERNS), () => { return height; });
 +    }
 +  }
-+  for (let index = 0; index < 10 * share + 6; index += 1) {
-+    const way = random() * 6.3;
-+    hangVines(leaves, random, [PLAZA.x + Math.cos(way) * 2.6, PLAZA.height + 6 + random() * 5.6, PLAZA.z - Math.sin(way) * 2.6], way + 1.57, 1.6, 2 + random() * 3, LEAVES.swag, 1, [1.1, 1.1, 0.6]);
-+  }
++  dressDial(leaves, random, share);
 +}
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-shapes.js b/main-site/js/explore/ponds/gardens-of-esila-around-shapes.js
 index a534603..b3ecd49 100644
@@ -3379,7 +3677,7 @@ index 0000000..3c2d9e4
 +  addTurned(heap, [[0.02, 0.05 * size], [0.15 * size, 0.1 * size], [0.2 * size, 0.24 * size], [0.15 * size, 0.38 * size], [0.02, 0.44 * size]], { ...base, around: Math.max(7, Math.round(9 * fine)), kind: KIND.lamp, tone: 1, moss: 0, open: 1 });
 +}
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-terrace.js b/main-site/js/explore/ponds/gardens-of-esila-around-terrace.js
-index c4228e1..178793b 100644
+index c4228e1..e041291 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around-terrace.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-terrace.js
 @@ -1,17 +1,13 @@
@@ -3392,7 +3690,7 @@ index c4228e1..178793b 100644
  
 -import { BASIN, DOOR, GLASS_POOL, HARP, ONYX, POND, RIDGE, RING_PLANTER, SPILLS, STATUES, TREE_PLANTER, UPPER_POOL, WATER, groundHeight, smoothPath } from "./gardens-of-esila-around-plan.js";
 -import { addBlade, addHorn } from "./gardens-of-esila-around-dome.js";
-+import { HARP, HARP_TWO, POND, RIDGE, RING_PLANTER, SPILLS, TREE_PLANTER, WATER, groundHeight, smoothPath } from "./gardens-of-esila-around-plan.js";
++import { HARP, POND, RIDGE, RING_PLANTER, SPILLS, TREE_PLANTER, WATER, groundHeight, smoothPath } from "./gardens-of-esila-around-plan.js";
  import { LEAVES } from "./gardens-of-esila-around-look.js";
 -import { coatLine, addClump, hangVines, plantBed } from "./gardens-of-esila-around-plants.js";
 +import { coatLine, addClump, hangVines, plantBed, standPlant } from "./gardens-of-esila-around-plants.js";
@@ -3588,8 +3886,8 @@ index c4228e1..178793b 100644
 -    addTube(heap, [[x + 0.1, y + 6.6, z + side * 0.36, 0.14], [x + 0.36, y + 5, z + side * 0.72, 0.2], [x + 0.4, y + 3, z + side * 0.66, 0.2], [x + 0.6, y + 1, z + side * 0.92, 0.12]], { kind: KIND.veil, tone: 0.95, moss: 0, open: 1, around: Math.max(5, Math.round(6 * fine)), squash: 0.6 });
 -  }
 -}
-+// The two pairs: before the round terrace, and before the white bridge.
-+const HARPS = [{ x: HARP.x, y: 0, z: HARP.z, turn: 0 }, { x: HARP_TWO.x, y: HARP_TWO.height, z: HARP_TWO.z, turn: HARP_TWO.turn }];
++// Where each pair stands: one, before the round terrace.
++const HARPS = [{ x: HARP.x, y: 0, z: HARP.z, turn: 0 }];
  
 -// Adds the reflecting pool on its island over the cloud: a thin sheet of water,
 -// five blades of star glass and curved benches round it. The floor holds an orb.
@@ -3821,26 +4119,27 @@ index 027105a..9e94169 100644
        ].join("\n"))
        .replace("float fogAmount = fogOver(distanceToCamera);", "float fogAmount = airAt(vWorld, cameraPosition, uFogDensity);");
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around.js b/main-site/js/explore/ponds/gardens-of-esila-around.js
-index abf9319..5def870 100644
+index abf9319..582c76d 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around.js
-@@ -1,9 +1,11 @@
- // Explore: the whole of the Gardens of Esila round its lily pond, as it is in the
- // game: a terrace of white walks and gold moss high over the clouds, a tree on a
+@@ -1,9 +1,10 @@
+-// Explore: the whole of the Gardens of Esila round its lily pond, as it is in the
+-// game: a terrace of white walks and gold moss high over the clouds, a tree on a
 -// white saucer that hangs over the pond on its own roots, a carved deck that
 -// leads from it to a dome of leafy ribs under a white ring in the sky, a pool of
 -// banded marble, two leafy harps before a gorge, and past the edge a small island
 -// with a still pool and blades of star glass.
++// Explore: the whole of the Gardens of Esila round its lily pond: a terrace of white walks and gold moss high over the clouds, a tree on a
 +// white saucer that hangs over the pond on its own roots, a broad white deck that
 +// leads from it to a leafy dome under a white ring in the sky, a round floor of
 +// banded marble between two horned walls, and two leafy harps before a terrace that
 +// looks out to the far city. A creek leads from the pond to a pool with shrines of
-+// star glass, and from there a grass path climbs to a second garden behind the
-+// dome.
++// star glass, and from there a grass path climbs to a garden of this site's
++// own behind the dome, with the Angler's Dial in it.
  //
  // The pond (js/fishing/ponds/gardens-of-esila.js) paints all this on sheets for
  // one who stands at its kerb. Here only its water, its sky and its light stay;
-@@ -15,18 +17,23 @@
+@@ -15,18 +16,23 @@
  import { countFor } from "../../fishing/scene-parts.js";
  import { seededRandom } from "../../fishing/fish-models.js";
  import { contentQualityFor, disposeAround, makePacer } from "./around-kit.js";
@@ -3868,7 +4167,7 @@ index abf9319..5def870 100644
  import { MIRROR_LAYER, makeFalls, makeGardenWater } from "./gardens-of-esila-around-water.js";
  
  // The garden stands high over the clouds. The sea of mist-sea.js makes way for the
-@@ -46,7 +53,10 @@ function paintPlainCloud(THREE) {
+@@ -46,7 +52,10 @@ function paintPlainCloud(THREE) {
  
  const SEED = 4711;
  // The cliffs are built in stretches, so that those out of sight cost nothing.
@@ -3880,7 +4179,7 @@ index abf9319..5def870 100644
  
  // Puts away what the pond painted for one point of view.
  function clearPond(pond) {
-@@ -94,7 +104,7 @@ function makeGroundAt(shade) {
+@@ -94,7 +103,7 @@ function makeGroundAt(shade) {
      answer.ceiling = undefined;
      answer.kind = "land";
      answer.height = NOTHING;
@@ -3889,7 +4188,7 @@ index abf9319..5def870 100644
        answer.height = groundHeight(pointX, pointZ);
      }
      // Rock is solid: whoever comes at it from the side rises over it.
-@@ -165,10 +175,19 @@ export async function buildAround(THREE, options) {
+@@ -165,10 +174,19 @@ export async function buildAround(THREE, options) {
      solids.push({ heap, name, isMirrored });
      return heap;
    }
@@ -3913,7 +4212,7 @@ index abf9319..5def870 100644
    }
    await build("around-crags", [[(heap) => { addCrags(heap, fine, true); }, "floor"]], true);
    await build("around-crags", [[(heap) => { addCrags(heap, fine, false); }, "floor"]], false);
-@@ -188,33 +207,60 @@ export async function buildAround(THREE, options) {
+@@ -188,33 +206,59 @@ export async function buildAround(THREE, options) {
      [(heap) => { addRoots(heap, Math.round(7 * fine), countFor(quality, 4, 3, 2)); }, "shadow"],
      [(heap) => { addDecks(heap, deckSteps); }, "deck"],
      [(heap) => { addKeels(heap, deckSteps); }, "shadow"],
@@ -3971,7 +4270,6 @@ index abf9319..5def870 100644
 +  await build("around-second", [
 +    [(heap) => { addSecondFloors(heap, fine); }, "floor"],
 +    [(heap) => { addSecondThings(heap, random, fine); }, "shadow"],
-+    [(heap) => { addHarp(heap, 1, fine * 0.8); }, "shadow"],
    ], false);
 -  await build("around-glass-pool", [[(heap) => { addGlassPool(heap, fine); }, "floor"]], false);
    onProgress(0.55);
@@ -3984,7 +4282,7 @@ index abf9319..5def870 100644
      zones[name] = { wood: makeHeap(), leaves: makeLeaves() };
    }
    addIslands(zones.far.wood, fine);
-@@ -225,7 +271,7 @@ export async function buildAround(THREE, options) {
+@@ -225,7 +269,7 @@ export async function buildAround(THREE, options) {
    // The top of the rock, or the ground where there is none.
    function topOf(pointX, pointZ) {
      let height = NOTHING;
@@ -3993,7 +4291,7 @@ index abf9319..5def870 100644
        height = groundHeight(pointX, pointZ);
      }
      return Math.max(height, shade.topAt(pointX, pointZ, "rests"));
-@@ -240,8 +286,18 @@ export async function buildAround(THREE, options) {
+@@ -240,8 +284,17 @@ export async function buildAround(THREE, options) {
    dressSaucer(zones.over.leaves, random, share);
    dressPlanters(zones.south.leaves, random, share);
    dressUrns(zones.south.leaves, random, share);
@@ -4008,12 +4306,11 @@ index abf9319..5def870 100644
 +  dressLookout(zones.lookout.leaves, random, countFor(quality, 620, 280, 110), share);
 +  await breathe();
 +  plantSecondTrees(zones.second.wood, zones.second.leaves, random, { cards: countFor(quality, 15, 9, 6), around: countFor(quality, 7, 5, 4) });
-+  dressHarp(zones.second.leaves, random, 1, countFor(quality, 180, 100, 50));
 +  dressSecond(zones.second.leaves, random, countFor(quality, 760, 340, 130), share);
    await breathe();
    onProgress(0.75);
  
-@@ -262,9 +318,11 @@ export async function buildAround(THREE, options) {
+@@ -262,9 +315,11 @@ export async function buildAround(THREE, options) {
    }
    shared.shadeMap.value = shade.finish();
    await breathe();
@@ -4028,7 +4325,7 @@ index abf9319..5def870 100644
    for (const { heap, name, isMirrored } of solids) {
      const mesh = new THREE.Mesh(heap.finish(THREE), materials.solid);
      mesh.name = name;
-@@ -279,6 +337,7 @@ export async function buildAround(THREE, options) {
+@@ -279,6 +334,7 @@ export async function buildAround(THREE, options) {
      if (geometry !== null) {
        const mesh = new THREE.Mesh(geometry, materials.leaf);
        mesh.name = "around-leaves";
@@ -4036,7 +4333,7 @@ index abf9319..5def870 100644
        if (name === "over" || name === "north") {
          mesh.layers.enable(MIRROR_LAYER);
        }
-@@ -300,10 +359,30 @@ export async function buildAround(THREE, options) {
+@@ -300,10 +356,30 @@ export async function buildAround(THREE, options) {
    for (const mesh of mist.meshes) {
      group.add(mesh);
    }
