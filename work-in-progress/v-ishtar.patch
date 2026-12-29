@@ -44,7 +44,7 @@ index 6c1a2f5..da7cb19 100644
      ],
      isOpen: true,
 diff --git a/main-site/js/explore/rooms/reestablish-power-around.js b/main-site/js/explore/rooms/reestablish-power-around.js
-index 39971e0..1a96ca0 100644
+index 39971e0..83e4094 100644
 --- a/main-site/js/explore/rooms/reestablish-power-around.js
 +++ b/main-site/js/explore/rooms/reestablish-power-around.js
 @@ -1,7 +1,7 @@
@@ -104,7 +104,7 @@ index 39971e0..1a96ca0 100644
  function buildMouth(surface) {
    const count = 26;
 -  const rings = [[0.97, 0.35], [1, -0.35], [1.12, -0.6], [1.4, -0.3], [1.85, 0.1], [2.5, 0.5], [3.3, 0.9], [4.2, 1.3]];
-+  const rings = [[1.12, 0.35], [1.14, -0.35], [1.2, -0.6], [1.4, -0.3], [1.85, 0.1], [2.5, 0.5], [3.3, 0.9], [4.2, 1.3]];
++  const rings = [[1.1, -0.35], [1.14, -0.6], [1.2, -0.8], [1.4, -0.4], [1.85, 0.1], [2.5, 0.5], [3.3, 0.9], [4.2, 1.3]];
    const rows = rings.map(([wide, back]) => {
      return Array.from({ length: count + 1 }, (unused, step) => {
        const angle = (-0.12 + (step / count) * 1.24) * Math.PI;
@@ -1431,7 +1431,7 @@ index 0000000..e3767ca
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power-houses.js b/main-site/js/explore/rooms/reestablish-power-houses.js
 new file mode 100644
-index 0000000..2cdadac
+index 0000000..0b40db9
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-houses.js
 @@ -0,0 +1,408 @@
@@ -1633,7 +1633,7 @@ index 0000000..2cdadac
 +  // Short white lamps between them.
 +  shaper.use("glow", [1.5, 1.36, 1.12]);
 +  for (let index = 3; index < inner.length; index += Math.max(3, Math.round(7 / fineness.step))) {
-+    shaper.beam(add(inner[index], add(outer[index], inner[index], -1), 0.5), add(outer[index], [0, -0.06, 0]), 0.09, 0.06);
++    shaper.beam(add(inner[index], add(outer[index], inner[index], -1), 0.5), add(outer[index], [0, -0.09, 0]), 0.14, 0.12);
 +  }
 +  shaper.use("steel", [0.42, 0.41, 0.42]);
 +  shaper.grid([ringOf(edge, -0.7, 4.93), ringOf(edge, -3.1, 4.87)], { isRound: true, isTurned: true });
@@ -1982,7 +1982,7 @@ index 48b41a9..edf2875 100644
    return {
 diff --git a/main-site/js/explore/rooms/reestablish-power-pillars.js b/main-site/js/explore/rooms/reestablish-power-pillars.js
 new file mode 100644
-index 0000000..b7b2519
+index 0000000..4646866
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-pillars.js
 @@ -0,0 +1,81 @@
@@ -2053,7 +2053,7 @@ index 0000000..b7b2519
 +      addPillar(surface, quality, { x, z, wide, deep: 5 + 2 * chance(count, 6), foot: -1.4, top, yaw: yaw + 0.35 + 0.7 * chance(count, 13), seed: count * 7.7 });
 +      if (count % 2 === 0) {
 +        // A slab across the heads of two.
-+        addBoulder(surface, quality, { at: [x + 0.5, top + 0.1, z + wide * 0.4], size: [wide * 1.7, 1.5 + chance(count, 8), 8.4], yaw: yaw + (chance(count, 9) - 0.5) * 0.5, seed: count * 4.9, tone: 1.06 });
++        addBoulder(surface, quality, { at: [x + 0.5, top + 0.1, z + wide * 0.4], size: [wide * 1.2, 2.2 + chance(count, 8), 7.6], yaw: yaw + (chance(count, 9) - 0.5) * 0.5, seed: count * 4.9, tone: 1.06 });
 +        addBoulder(surface, quality, { at: [x + 1.4, top + 1.2, z + wide * 0.3], size: [wide * 1.2, 1.2, 6], yaw: yaw + (chance(count, 10) - 0.5) * 0.8, seed: count * 5.3, tone: 1 });
 +      }
 +      // Broken stone at the foot.
@@ -2068,7 +2068,7 @@ index 0000000..b7b2519
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power-spire.js b/main-site/js/explore/rooms/reestablish-power-spire.js
-index c299b8b..c9ad16b 100644
+index c299b8b..30f456d 100644
 --- a/main-site/js/explore/rooms/reestablish-power-spire.js
 +++ b/main-site/js/explore/rooms/reestablish-power-spire.js
 @@ -10,9 +10,8 @@ import { add } from "../../play/reestablish-power-scene-shapes.js";
@@ -2108,7 +2108,17 @@ index c299b8b..c9ad16b 100644
      let tint = CONCRETE;
      if (index % 2 === 0) {
        tint = [0.93, 0.87, 0.76];
-@@ -187,11 +186,16 @@ function buildFoot(shaper) {
+@@ -179,19 +178,24 @@ function buildFoot(shaper) {
+     shaper.use("spire", tint);
+     wedge(shaper, low, [-23 + index, 23 - index, outAt(low) - 1, outAt(low) + 1.6], high, [-22.3 + index, 22.3 - index, outAt(high) - 1, outAt(high) + 1.5]);
+     for (const side of [-1, 1]) {
+-      const edges = [side * (outAt(low) - 5.4), side * (outAt(low) + 0.8)].sort((first, second) => { return first - second; });
+-      const topEdges = [side * (outAt(high) - 5.2), side * (outAt(high) + 0.8)].sort((first, second) => { return first - second; });
++      const edges = [side * (outAt(low) - 5.4), side * (outAt(low) + 0.45)].sort((first, second) => { return first - second; });
++      const topEdges = [side * (outAt(high) - 5.2), side * (outAt(high) + 0.45)].sort((first, second) => { return first - second; });
+       shaper.use("spire", WORN);
+       wedge(shaper, low, [...edges, outAt(low) - 1, outAt(low) + 0.8], high, [...topEdges, outAt(high) - 1, outAt(high) + 0.8]);
+       // A bar across the groove at each joint, with its brace.
        shaper.use("spire", SHADED);
        shaper.beam([side * (22 - index), high, outAt(high) + 0.9], [side * (outAt(high) - 4), high, outAt(high) + 0.9], 0.8);
        shaper.beam([side * (22 - index), high - 9, outAt(high) + 1], [side * (outAt(high) - 5), high, outAt(high) + 0.9], 0.5);
@@ -2576,7 +2586,7 @@ index 4a30608..3008806 100644
  }
 diff --git a/main-site/js/explore/rooms/reestablish-power-yard.js b/main-site/js/explore/rooms/reestablish-power-yard.js
 new file mode 100644
-index 0000000..9fb49f7
+index 0000000..25c4a45
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-yard.js
 @@ -0,0 +1,478 @@
@@ -3056,7 +3066,7 @@ index 0000000..9fb49f7
 +    shaper.beam([-47.2, 3.4, z], [-45, 5, z], 0.12);
 +  }
 +  shaper.use("cells", [0.42, 0.34, 0.3], 0.1);
-+  shaper.box([-45.8, 5.28, 12], [3.4, 0.1, 8.6], { cells: { top: "plate", bottom: "braced" } });
++  shaper.box([-45.8, 5.4, 12], [3.4, 0.12, 8.7], { cells: { top: "plate", bottom: "braced" } });
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power.js b/main-site/js/explore/rooms/reestablish-power.js
 index b375abd..e5485b6 100644

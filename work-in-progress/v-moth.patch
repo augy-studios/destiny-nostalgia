@@ -3926,10 +3926,10 @@ index a7ddb70..d85eb31 100644
  }
 diff --git a/main-site/js/explore/ponds/mothyards-around-station.js b/main-site/js/explore/ponds/mothyards-around-station.js
 new file mode 100644
-index 0000000..f3e9cd7
+index 0000000..5b0381a
 --- /dev/null
 +++ b/main-site/js/explore/ponds/mothyards-around-station.js
-@@ -0,0 +1,585 @@
+@@ -0,0 +1,589 @@
 +// Explore: the radar station of the Mothyards on its hill, the paved yard before
 +// it and the hut on stilts beside the road (see mothyards-around.js).
 +//
@@ -4188,6 +4188,10 @@ index 0000000..f3e9cd7
 +    }
 +  }
 +  yard.box([panel * 9 + 0.6, 0.6, 5.4], [4, -0.5, -66.8], { kind: KIND.concrete, a: 0.7, b: 1, tint: [0.74, 0.74, 0.76] });
++  // Its two ends go back into the rock.
++  for (const across of [-24.8, 32.8]) {
++    yard.box([0.9, 15, 7.6], [across, -15.45, -64.2], wall);
++  }
 +  addRailing(yard, [-25, 0.1, -69.2], [33, 0.1, -69.2], detail);
 +  // [middle, width, height of its roof, height of its foot, back, front, sheets]
 +  const blocks = [[12, 30, -3.6, -22, -68, -82, BLUE], [26, 21, -11.4, -28, -79, -92, OLD_BLUE], [-13, 14, -7.4, -23, -68, -80, RED]];

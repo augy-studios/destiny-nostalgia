@@ -2430,7 +2430,7 @@ index 83ae324..d454642 100644
    pour(HIGH_FALL.x + 0.6, HIGH_FALL.z - 1.5, HIGH_FALL.top - 1, POOL.level - 0.2, HIGH_FALL.wide * 1.5, 0.5);
    pour(LOW_FALL.x, LOW_FALL.z + 0.2, LOW_FALL.top + 0.12, -0.6, LOW_FALL.wide, 0.7);
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-shapes.js b/main-site/js/explore/ponds/sunken-lair-around-shapes.js
-index 3fcf0bc..279aefb 100644
+index 3fcf0bc..ff07826 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-shapes.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-shapes.js
 @@ -58,10 +58,17 @@ export function hanging(from, to, sag, count) {
@@ -2441,7 +2441,7 @@ index 3fcf0bc..279aefb 100644
 +// larger than a hand or a head, middle ones what is as large as a person.
 +export const TIERS = { near: 26, middle: 56, wide: 100 };
 +// How much of that a level of detail (0, 1, 2) can afford.
-+export const TIER_SHARE = [0.6, 0.72, 0.85];
++export const TIER_SHARE = [0.55, 0.7, 0.72];
 +
  // Makes the works. `detail` is 0, 1 or 2; the drums' `sides` follow it.
  export function makeWorks(THREE, detail) {

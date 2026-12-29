@@ -1,8 +1,3 @@
-g-macro a828487
-g-perks a828487
-g-power a828487
-g-riddle a828487
-g-warp a828487
 v-chambers a828487
 v-docks e5059b8
 v-drowned a828487
