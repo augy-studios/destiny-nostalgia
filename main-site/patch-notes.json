@@ -1,6 +1,9 @@
 {
   "smallVersions": [],
   "versions": [
+    { "number": 196, "name": "v196", "changes": [
+      [{"text":"Sinking Docks","isBold":true},{"text":" on Titan is rebuilt in Explore: the big white rigs stand where they should, and you can float under them, through the red SAFETY FIRST hall and up into the giant fan. The waves are twice as high."}]
+    ] },
     { "number": 195, "name": "v195", "changes": [
       [{"text":"Exotic perks and catalysts","isBold":true},{"text":" are in the info base. Open any exotic to see what its perk does, in Destiny 1 and Destiny 2 if it was in both, and what its catalyst gives you and how to finish it."}],
       [{"text":"You can "},{"text":"search by perk","isBold":true},{"text":" too, so \"Memento Mori\" takes you to Ace of Spades."}]

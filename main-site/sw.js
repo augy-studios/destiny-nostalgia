@@ -63,7 +63,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v195";
+const VERSION = "destinycorridors-v196";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -811,7 +811,10 @@ const PRECACHE = [
   "/js/explore/ponds/simulant-past-around-yard.js",
   "/js/explore/ponds/simulant-past-around.js",
   "/js/explore/ponds/sinking-docks-around-arcology.js",
+  "/js/explore/ponds/sinking-docks-around-arrival.js",
+  "/js/explore/ponds/sinking-docks-around-deverloper.js",
   "/js/explore/ponds/sinking-docks-around-far.js",
+  "/js/explore/ponds/sinking-docks-around-frame.js",
   "/js/explore/ponds/sinking-docks-around-kit.js",
   "/js/explore/ponds/sinking-docks-around-look.js",
   "/js/explore/ponds/sinking-docks-around-north.js",
@@ -820,6 +823,7 @@ const PRECACHE = [
   "/js/explore/ponds/sinking-docks-around-sea.js",
   "/js/explore/ponds/sinking-docks-around-south.js",
   "/js/explore/ponds/sinking-docks-around-stormvogel.js",
+  "/js/explore/ponds/sinking-docks-around-underdeck.js",
   "/js/explore/ponds/sinking-docks-around-west.js",
   "/js/explore/ponds/sinking-docks-around.js",
   "/js/explore/ponds/solid-tops.js",

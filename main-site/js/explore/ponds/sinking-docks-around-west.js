@@ -1,10 +1,10 @@
-// Explore: the rigs in the west of the Sinking Docks: the orange town with the big dish,
-// and behind it the row under the Arcology: the orange block with the long A, two slim
-// piers with a bridge between them, the teal rig with the round tank, and a small one.
+// Explore: the orange town with the big dish in the north-west of the Sinking Docks, and
+// the teal rig with the round tank that stands far off in the haze of the north.
 
 import { widened } from "./midtown-around-shapes.js";
 import { ORANGE_DECK, TEAL_DECK, roundedBox } from "./sinking-docks-around-plan.js";
-import { HIGH_SIGNS, LOOKS, LOW_SIGNS, WHITE_PAINT, band, clutter, crates, crossPipe, dish, house, hull, ladder, leg, mast, pipeRun, radome, railRound, reel, sign, stairs, strip, tank, terminal, tinted, truss, walkway, wallSign } from "./sinking-docks-around-kit.js";
+import { HIGH_SIGNS, LOOKS, LOW_SIGNS, WHITE_PAINT, band, clutter, crates, crossPipe, dish, house, hull, ladder, leg, mast, pipeRun, radome, railRound, reel, stairs, strip, tank, terminal, tinted, truss, walkway, wallSign } from "./sinking-docks-around-kit.js";
+import { placedRig } from "./sinking-docks-around-frame.js";
 
 const CRIMSON_PAINT = [0.42, 0.05, 0.06];
 
@@ -41,9 +41,9 @@ function buildBlock(rig, box, bottom, middle, top, number, options = {}) {
   yard.level(widened(outline, 0.3), middle - 0.3, LOOKS.under, true);
   yard.sides(widened(outline, 0.3), middle - 0.3, middle, LOOKS.iron);
   house(rig, outline, middle, top, lean, LOOKS.orange, { holes, thick: 0.4, floor: LOOKS.floor, rim: LOOKS.steel, roof: tinted(LOOKS.dull, 1, 0.96, 0.86) });
-  band(rig, outline, middle + 0.05, middle + 2.2, middle, top, lean, LOOKS.white, 0.05);
-  band(rig, outline, middle + 2.2, middle + 2.55, middle, top, lean, LOOKS.teal, 0.06);
-  band(rig, outline, top - 0.9, top - 0.3, middle, top, lean, LOOKS.dark, 0.06);
+  band(rig, outline, middle + 0.05, middle + 2.2, middle, top, lean, LOOKS.white, 0.2);
+  band(rig, outline, middle + 2.2, middle + 2.55, middle, top, lean, LOOKS.teal, 0.24);
+  band(rig, outline, top - 0.9, top - 0.3, middle, top, lean, LOOKS.dark, 0.2);
   strip(rig, [middleX - 2, top - 0.8, middleZ], [middleX + 2, top - 0.8, middleZ], LOOKS.lamp, 0);
   let area = LOW_SIGNS.one;
   if (number === 2) {
@@ -52,9 +52,9 @@ function buildBlock(rig, box, bottom, middle, top, number, options = {}) {
   if (number === 3) {
     area = LOW_SIGNS.three;
   }
-  wallSign(rig, { side: "s", at: toZ, foot: middle, top, lean }, fromX + 1.4, fromX + 3.4, middle + 0.4, middle + 1.9, area, CRIMSON_PAINT);
+  wallSign(rig, { side: "s", at: toZ + 0.32, foot: middle, top, lean }, fromX + 1.4, fromX + 3.4, middle + 0.4, middle + 1.9, area, CRIMSON_PAINT);
   if (top - middle > 8) {
-    wallSign(rig, { side: "s", at: toZ, foot: middle, top, lean }, toX - 6.6, toX - 2, top - 5.4, top - 1.8, area, WHITE_PAINT);
+    wallSign(rig, { side: "s", at: toZ + 0.1, foot: middle, top, lean }, toX - 6.6, toX - 2, top - 5.4, top - 1.8, area, WHITE_PAINT);
     wallSign(rig, { side: "e", at: toX, foot: middle, top, lean }, toZ - 1.6, toZ - 6, top - 5.4, top - 1.8, area, WHITE_PAINT);
   }
   // Portholes: dark plugs with a rim.
@@ -144,79 +144,10 @@ function buildOrangeTown(rig) {
 }
 
 /* ------------------------------------------------------------------ */
-/* The row under the Arcology                                           */
+/* The teal rig                                                         */
 /* ------------------------------------------------------------------ */
 
-// The orange block with the long white A, lit from its roof's edge.
-function buildLongA(rig) {
-  const { yard } = rig;
-  const deck = TEAL_DECK + 1;
-  const outline = [[-222, -138], [-216, -144], [-172, -144], [-166, -138], [-166, -108], [-172, -102], [-216, -102], [-222, -108]];
-  hull(rig, outline, deck, { depth: 6.4, inset: 3.6, look: LOOKS.dark, belt: 0.8, ports: true });
-  railRound(rig, outline, deck, LOOKS.steel);
-  const box = roundedBox(-214, -138, -176, -108, 2, rig.level + 1);
-  const top = deck + 17;
-  house(rig, box, deck, top, 1.8, LOOKS.orange, {
-    holes: [
-      { side: "e", from: -128, to: -119, bottom: deck, top: deck + 6 }, { side: "w", from: -128, to: -119, bottom: deck, top: deck + 6 },
-      { side: "n", from: -204, to: -186, bottom: deck + 9, top: deck + 11.4 },
-    ],
-    thick: 0.5, floor: LOOKS.floor, rim: LOOKS.steel,
-  });
-  band(rig, box, deck + 0.05, deck + 2.4, deck, top, 1.8, LOOKS.white, 0.05);
-  band(rig, box, top - 3, top - 2.7, deck, top, 1.8, LOOKS.dark, 0.07);
-  band(rig, box, top - 2.2, top - 1.9, deck, top, 1.8, LOOKS.dark, 0.07);
-  wallSign(rig, { side: "s", at: -108, foot: deck, top, lean: 1.8 }, -199, -190, deck + 5, deck + 13.6, LOW_SIGNS.letter, WHITE_PAINT);
-  wallSign(rig, { side: "e", at: -176, foot: deck, top, lean: 1.8 }, -128.6, -136, deck + 6.6, deck + 13.6, LOW_SIGNS.letter, WHITE_PAINT);
-  for (const x of [-210, -201, -188, -180]) {
-    yard.box([x, top - 0.5, -105.6], 1.4, 0.4, 0.6, 0, tinted(LOOKS.lamp, 1, 0.75, 0.35));
-    rig.lamps.push({ at: [x, top - 0.7, -105.6], colour: "#ffb457", size: 1.5, blink: 0 });
-  }
-  for (const z of [-131, -123, -115]) {
-    strip(rig, [-208, top - 1, z], [-182, top - 1, z], tinted(LOOKS.lamp, 1, 0.8, 0.46), 9);
-  }
-  walkway(rig, [-211, deck + 7, -112], [-179, deck + 7, -112], 2.2, true);
-  walkway(rig, [-211, deck + 7, -135], [-179, deck + 7, -135], 2.2, true);
-  stairs(rig, [-200, deck, -114.4], [-188, deck + 7, -114.2], 1.5);
-  crates(rig, -196, deck, -130, 13, 6);
-  tank(rig, -208, -128, deck, deck + 9, 2.6, LOOKS.white);
-  tank(rig, -183, -130, deck, deck + 9, 2.6, LOOKS.teal);
-  clutter(rig, [-210, -134, -180, -112], top, 18);
-  mast(rig, -205, -130, top, 14, 1.6, 6);
-  mast(rig, -183, -116, top, 10, 1.2, 4);
-  radome(rig, -194, top, -124, 2.2);
-  rig.lamps.push({ at: [-186, top + 3, -110], colour: "#ff3a20", size: 1, blink: 1.5 });
-  const legs = [[-210, -134], [-210, -112], [-178, -134], [-178, -112]];
-  for (const [x, z] of legs) {
-    leg(rig, x, z, deck - 7.35, 3);
-  }
-  crossPipe(rig, legs[1], legs[3], 6.4, 1, true);
-  crossPipe(rig, legs[0], legs[1], 6.4, 1, false);
-  crossPipe(rig, legs[2], legs[3], 6.4, 1, false);
-  strip(rig, [-198, deck - 8.2, -123], [-190, deck - 8.2, -123], LOOKS.lamp, 10);
-}
-
-// Two slim piers: a pale shaft on a dark column each, and a bridge between them.
-function buildPiers(rig) {
-  const { yard } = rig;
-  const deck = TEAL_DECK;
-  for (const [x, z] of [[-118, -122], [-140, -112]]) {
-    yard.block(roundedBox(x - 2, z - 2, x + 2, z + 2, 0.5, 1), -14, deck - 5, LOOKS.iron, LOOKS.iron);
-    yard.block(roundedBox(x - 3, z - 3, x + 3, z + 3, 0.7, 2), deck - 7, deck + 11, LOOKS.white, LOOKS.dull, true);
-    yard.block(roundedBox(x - 1.2, z + 3, x + 1.2, z + 4, 0.3, 1), deck - 3, deck + 12.6, LOOKS.dark, LOOKS.dark, true);
-    yard.sides(roundedBox(x - 3.15, z - 3.15, x + 3.15, z + 3.15, 0.7, 2), deck + 6, deck + 6.7, LOOKS.iron);
-    rig.shade.push({ outline: roundedBox(x - 3, z - 3, x + 3, z + 3, 0.7, 1), top: deck + 11 });
-    ladder(rig, x - 3.2, z, deck, deck + 12, [-1, 0]);
-    mast(rig, x + 1, z - 1, deck + 11, 8, 1, 3);
-    clutter(rig, [x - 2, z - 2, x + 2, z + 2], deck + 11, 4);
-    rig.legs.push({ x, z, radius: 2.4 });
-  }
-  walkway(rig, [-121, deck, -120.4], [-137, deck, -113.4], 2.6, true);
-  truss(rig, [-121, deck - 0.4, -120.4], [-137, deck - 0.4, -113.4], 1.4, LOOKS.steel, 2);
-  walkway(rig, [-143, deck, -112], [-166, deck + 0.8, -118], 2.4, true);
-}
-
-// The teal rig: a slab with open bays, a great "03", a grey house and the round tank.
+// The teal rig: a slab with open bays, a grey house and the round tank.
 function buildTealRig(rig) {
   const { yard } = rig;
   const deck = TEAL_DECK;
@@ -235,7 +166,6 @@ function buildTealRig(rig) {
   });
   band(rig, box, deck + 10.4, deck + 11, deck, top, 2.4, LOOKS.white, 0.06);
   const south = { side: "s", at: -52, foot: deck, top, lean: 2.4 };
-  wallSign(rig, south, -73.4, -67, deck + 4.6, deck + 9.8, LOW_SIGNS.three, WHITE_PAINT);
   wallSign(rig, south, -97, -91.6, deck + 6, deck + 7, HIGH_SIGNS.cargo, WHITE_PAINT);
   // The bays: an upper floor, beams, crates.
   yard.block([[-95, -72], [-59, -72], [-59, -54.4], [-95, -54.4]], deck + 5.4, deck + 5.8, LOOKS.floor, LOOKS.floor, true);
@@ -284,59 +214,21 @@ function buildTealRig(rig) {
   crossPipe(rig, legs[0], legs[1], 6.2, 1, false);
   crossPipe(rig, legs[2], legs[3], 6.2, 1, true);
   strip(rig, [-82, deck - 7.4, -65], [-72, deck - 7.4, -65], LOOKS.lamp, 10);
-  // A bridge of mesh to the Stormvogel's west rim.
-  const bridge = [[-50, deck, -52], [-40, deck - 1.4, -42], [-28, deck - 0.8, -30], [-14.6, 21.8, -18]];
-  for (let part = 0; part < 3; part += 1) {
-    walkway(rig, bridge[part], bridge[part + 1], 2.4, true);
-  }
 }
 
-// The small white rig at the end of the row.
-function buildCabinRig(rig) {
-  const deck = TEAL_DECK - 2;
-  const outline = roundedBox(-206, -66, -166, -34, 5, 3);
-  hull(rig, outline, deck, { depth: 5, inset: 2.6, look: LOOKS.dark, belt: 0.8, ports: true });
-  railRound(rig, outline, deck, LOOKS.steel);
-  const box = roundedBox(-198, -60, -174, -42, 2.4, rig.level + 2);
-  house(rig, box, deck, deck + 9.6, 0.5, LOOKS.white, {
-    holes: [{ side: "e", from: -53.6, to: -50, bottom: deck, top: deck + 3.4 }, { side: "s", from: -193, to: -179, bottom: deck + 5.4, top: deck + 7.2 }, { side: "w", from: -54, to: -49, bottom: deck, top: deck + 4 }],
-    thick: 0.4, floor: LOOKS.floor, rim: LOOKS.steel,
-  });
-  band(rig, box, deck + 0.05, deck + 1.4, deck, deck + 9.6, 0.5, LOOKS.orange, 0.05);
-  wallSign(rig, { side: "s", at: -42, foot: deck, top: deck + 9.6, lean: 0.5 }, -194, -189.6, deck + 1.8, deck + 5, LOW_SIGNS.one, CRIMSON_PAINT);
-  strip(rig, [-192, deck + 8.8, -51], [-180, deck + 8.8, -51], LOOKS.lamp, 9);
-  crates(rig, -186, deck, -55, 6, 3);
-  terminal(rig, -190, deck, -43.4, -Math.PI / 2, 1);
-  clutter(rig, [-195, -57, -177, -45], deck + 9.6, 10);
-  mast(rig, -190, -52, deck + 9.6, 13, 1.5, 6);
-  dish(rig, [-180, deck + 13, -50], 2.6, 0.6, 0.5);
-  rig.yard.turned([-180.2, -50], [[0.8, deck + 9.6], [0.5, deck + 12.2]], 10, LOOKS.steel);
-  tank(rig, -170, -56, deck, deck + 6, 1.8, LOOKS.orange);
-  crates(rig, -170, deck, -44, 5, 2.6);
-  const legs = [[-198, -58], [-198, -42], [-174, -58], [-174, -42]];
-  for (const [x, z] of legs) {
-    leg(rig, x, z, deck - 5.95, 2.4);
-  }
-  crossPipe(rig, legs[1], legs[3], 6, 0.8, false);
-  crossPipe(rig, legs[0], legs[1], 6, 0.8, true);
-  walkway(rig, [-166, deck, -50], [-104, TEAL_DECK, -60], 2.4, true);
-  truss(rig, [-166, deck - 0.3, -50], [-104, TEAL_DECK - 0.3, -60], 1.5, LOOKS.steel, 3);
-}
-
-export async function buildWest(rig, breathe) {
-  const { yard } = rig;
+export async function buildWest(base, breathe) {
+  const { yard, cut } = base;
+  yard.within("orange");
+  cut.within("orange");
   yard.shiftBy(0.27);
-  buildOrangeTown(rig);
+  buildOrangeTown(base);
   await breathe();
-  yard.shiftBy(0.55);
-  buildLongA(rig);
-  await breathe();
-  buildPiers(rig);
+  yard.within("north");
+  cut.within("north");
   yard.shiftBy(0.09);
-  buildTealRig(rig);
-  await breathe();
-  yard.shiftBy(0.77);
-  buildCabinRig(rig);
+  buildTealRig(placedRig(base, { x: 73, z: -221, turn: 0 }));
   yard.shiftBy(0);
+  yard.within(null);
+  cut.within(null);
   await breathe();
 }

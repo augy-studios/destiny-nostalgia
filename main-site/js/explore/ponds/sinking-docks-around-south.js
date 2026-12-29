@@ -1,10 +1,15 @@
-// Explore: the open sea side of the Sinking Docks: the white dock on two pillars, the
-// hose bridge that hangs from it, the little pump tower at its end, and the great pumps
-// that ride on red floats.
+// Explore: the open sea side of the Sinking Docks, far out in the north-east: the little
+// pump tower, the hose bridge that hangs from it to a white dock on two pillars, and the
+// great pumps that ride on red floats, tall and pale in the haze.
+//
+// Tower, bridge and dock are built round a middle of their own and turned into place.
 
 import { hangingPath, widened } from "./midtown-around-shapes.js";
-import { DOCK_DECK, HOME_DECK, PUMP_DECK, plainBox, roundedBox } from "./sinking-docks-around-plan.js";
+import { PUMP_DECK, plainBox, roundedBox } from "./sinking-docks-around-plan.js";
 import { BLACK_PAINT, HIGH_SIGNS, LOOKS, LOW_SIGNS, RED_PAINT, WHITE_PAINT, canister, clutter, crate, crates, house, ladder, mast, pipeRun, radome, rail, railRound, reel, ringOutline, sign, stairs, strip, terminal, tinted, truss, walkway, wallSign } from "./sinking-docks-around-kit.js";
+import { placedRig } from "./sinking-docks-around-frame.js";
+
+const DOCK_DECK = 20;
 
 const PILLARS = [[-14, 53], [12, 57]];
 const TOWER = { x: -30, z: 146, half: 6.5 };
@@ -39,7 +44,7 @@ function buildPillars(rig) {
 
 // The dock: a long white shell with a round back and hatches, like a boat upside down.
 function buildDock(rig) {
-  const { yard, cut } = rig;
+  const { yard } = rig;
   const deck = DOCK_DECK;
   const outline = roundedBox(-27, 44, 24, 66, 9, rig.level * 2 + 3);
   const rings = [[-7.4, deck - 6], [-3.6, deck - 5.6], [-1, deck - 4], [0, deck - 2], [-0.6, deck - 0.5], [-1.8, deck]];
@@ -99,14 +104,6 @@ function buildDock(rig) {
   stairs(rig, [7, deck - 10.4, 58.4], [15.4, deck - 6.4, 64], 1.4);
   pipeRun(rig, [[-18, deck - 6.6, 48.4], [16, deck - 6.6, 48.4]], 0.5, LOOKS.rust);
   pipeRun(rig, [[-16, deck - 6.6, 62], [10, deck - 6.6, 62]], 0.34, LOOKS.steel);
-
-  // The mesh bridge from the Stormvogel's stairs' head, one plate of it hanging loose.
-  const [from, to] = [[7, HOME_DECK, 33.6], [5, deck + 0.15, 45.8]];
-  walkway(rig, from, to, 3.2, true);
-  cut.face([[8.8, 21.2, 38], [11.2, 19.4, 38.6], [11, 19.2, 41.6], [8.6, 21, 41]], LOOKS.grip);
-  for (const side of [-2, 2]) {
-    yard.pipe(hangingPath([7 + side, HOME_DECK - 1, 31], [5 + side, deck - 1.6, 45], 1.6, 8), 0.16, 6, LOOKS.iron);
-  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -285,7 +282,7 @@ function buildPumpTower(rig, x, z, size, number) {
 /* Pumps                                                                */
 /* ------------------------------------------------------------------ */
 
-// One pump: a white pylon that leans back, a rocker of dark plates on it, and pistons
+// One pump: a white pylon that leans back a little, a rocker of dark plates on it, and pistons
 // that stand on red floats. `turn` is the way it leans, `arms` how many pistons it has.
 function buildPump(rig, x, z, turn, arms, tall = 46) {
   const { yard } = rig;
@@ -295,7 +292,7 @@ function buildPump(rig, x, z, turn, arms, tall = 46) {
   function at(out, beside, up) {
     return [x + forward[0] * out + across[0] * beside, up, z + forward[1] * out + across[1] * beside];
   }
-  const slope = 0.2;
+  const slope = 0.035;
   const seam = 7;
   // The pylon, in lengths with a gap between them.
   for (let part = 0; part < 6; part += 1) {
@@ -304,7 +301,7 @@ function buildPump(rig, x, z, turn, arms, tall = 46) {
     if (high < seam) {
       look = LOOKS.iron;
     }
-    yard.bar(at(slope * low, 0, low), at(slope * high, 0, high), 6 - part * 0.24, 3.4 - part * 0.16, look, 0.4);
+    yard.bar(at(slope * low, 0, low), at(slope * high, 0, high), 5.2 - part * 0.06, 3 - part * 0.06, look, 0.3);
   }
   for (const side of [-1, 1]) {
     yard.bar(at(slope * 8 - 1.7, side * 1.9, 8), at(slope * tall - 1.4, side * 1.9, tall - 1), 0.4, 0.4, LOOKS.iron, 0.06);
@@ -366,9 +363,13 @@ function buildPump(rig, x, z, turn, arms, tall = 46) {
   rig.lamps.push({ at: at(slope * tall, 0, tall + 0.6), colour: "#ff3a20", size: 0.8, blink: 1.7 });
 }
 
-export async function buildSouth(rig, breathe) {
-  const { yard } = rig;
+export async function buildSouth(base, breathe) {
+  const { yard, cut } = base;
+  yard.within("north");
+  cut.within("north");
   yard.shiftBy(0.33);
+  // The tower ends up at about (42, -286), the dock to the right of it and further out.
+  const rig = placedRig(base, { x: 168, z: -365, turn: 0.808 });
   buildPillars(rig);
   buildDock(rig);
   await breathe();
@@ -376,34 +377,16 @@ export async function buildSouth(rig, breathe) {
   await breathe();
   yard.shiftBy(0.58);
   buildPumpTower(rig, TOWER.x, TOWER.z, 1, LOW_SIGNS.two);
-  yard.shiftBy(0.12);
-  buildPumpTower(rig, -78, 186, 0.8, LOW_SIGNS.three);
-  // Mesh and pipes from one tower to the next.
-  const line = hangingPath([-37, PUMP_DECK, 151], [-72, PUMP_DECK, 181], 3, 10);
-  for (let index = 0; index < line.length - 1; index += 1) {
-    if (index === 5) {
-      continue;
-    }
-    walkway(rig, line[index], line[index + 1], 2, false);
-  }
-  yard.pipe(line.map((place) => { return [place[0] + 1.6, place[1] - 0.6, place[2] + 1.6]; }), 0.5, 10, LOOKS.cream);
   await breathe();
   yard.shiftBy(0.91);
-  // They stand in two rows out to sea and lean away from the tower.
-  buildPump(rig, -66, 134, Math.PI, 2);
-  buildPump(rig, 6, 142, 0, 2);
-  if (rig.level > 0) {
-    buildPump(rig, -112, 172, 2.8, 2, 44);
-  }
-  await breathe();
-  buildPump(rig, -34, 196, 0.3, 2, 48);
-  if (rig.level > 0) {
-    buildPump(rig, 42, 176, 0.2, 2, 44);
-    buildPump(rig, 74, 130, -0.2, 1, 46);
-  }
-  if (rig.level > 1) {
-    buildPump(rig, -150, 140, 3, 1, 46);
+  // Two rows of pumps out to sea.
+  const pumps = [[96, -282, 0.3, 2, 40], [146, -268, 0.1, 2, 41], [196, -240, -0.2, 2, 40], [128, -344, 0.4, 1, 42], [190, -318, 0.2, 2, 41], [236, -276, 0.5, 1, 40]];
+  const count = [3, 5, 6][base.level];
+  for (const [x, z, turn, arms, tall] of pumps.slice(0, count)) {
+    buildPump(base, x, z, turn, arms, tall);
+    await breathe();
   }
   yard.shiftBy(0);
-  await breathe();
+  yard.within(null);
+  cut.within(null);
 }

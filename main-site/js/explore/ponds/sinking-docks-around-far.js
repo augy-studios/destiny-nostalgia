@@ -1,12 +1,9 @@
-// Explore: what lies round the Sinking Docks: the long white rig in the west with its
-// barges, the half sunk ships, and two rigs in the east, one of them upside down.
-//
-// No picture shows the east side of the place: those two rigs are guesses, put together
-// from what stands elsewhere.
+// Explore: what lies in the west of the Sinking Docks: the long white rig with its barges
+// and craft, and the ships that went down beside the foot of the Hive's growth.
 
-import { hangingPath } from "./midtown-around-shapes.js";
 import { plainBox, roundedBox } from "./sinking-docks-around-plan.js";
-import { HIGH_SIGNS, LOOKS, LOW_SIGNS, RED_PAINT, band, clutter, crates, crossPipe, dish, house, hull, leg, mast, pipeRun, radome, railRound, stairs, strip, tank, terminal, tinted, walkway, wallSign } from "./sinking-docks-around-kit.js";
+import { LOOKS, band, clutter, dish, house, hull, leg, mast, radome, tinted } from "./sinking-docks-around-kit.js";
+import { placedRig } from "./sinking-docks-around-frame.js";
 
 /* ------------------------------------------------------------------ */
 /* Things that lie aslant                                               */
@@ -152,122 +149,22 @@ function buildWhiteRig(rig) {
   });
 }
 
-/* ------------------------------------------------------------------ */
-/* The east                                                             */
-/* ------------------------------------------------------------------ */
-
-function buildEastRig(rig) {
-  const { yard } = rig;
-  const deck = 22;
-  const outline = [[124, -96], [132, -104], [180, -104], [188, -96], [188, -60], [180, -52], [132, -52], [124, -60]];
-  hull(rig, outline, deck, { depth: 6, inset: 3.4, look: LOOKS.crimson, belt: 1.4, ports: true });
-  railRound(rig, outline, deck, LOOKS.steel);
-  const box = roundedBox(130, -98, 152, -66, 1.4, rig.level + 1);
-  const top = deck + 18;
-  house(rig, box, deck, top, 1.2, LOOKS.white, {
-    holes: [
-      { side: "w", from: -86, to: -80, bottom: deck, top: deck + 5 }, { side: "e", from: -86, to: -79, bottom: deck, top: deck + 5 },
-      { side: "s", from: 134, to: 148, bottom: deck + 10, top: deck + 12.6 }, { side: "n", from: 134, to: 148, bottom: deck + 10, top: deck + 12.6 },
-    ],
-    thick: 0.5, floor: LOOKS.floor, rim: LOOKS.dark,
-  });
-  band(rig, box, deck + 0.05, deck + 1.5, deck, top, 1.2, LOOKS.dark, 0.05);
-  band(rig, box, deck + 1.5, deck + 1.8, deck, top, 1.2, tinted(LOOKS.redSteel, 1.3, 1, 1), 0.06);
-  band(rig, box, top - 3, top - 2.3, deck, top, 1.2, LOOKS.dark, 0.06);
-  wallSign(rig, { side: "w", at: 130, foot: deck, top, lean: 1.2 }, -78, -69, deck + 5, deck + 14, LOW_SIGNS.diamond, RED_PAINT);
-  wallSign(rig, { side: "s", at: -66, foot: deck, top, lean: 1.2 }, 132, 137, deck + 3, deck + 8, LOW_SIGNS.one, [0.05, 0.06, 0.055]);
-  wallSign(rig, { side: "w", at: 130, foot: deck, top, lean: 1.2 }, -96, -89, deck + 3, deck + 4.8, HIGH_SIGNS.cargo, [0.05, 0.06, 0.055]);
-  yard.block(plainBox(131.4, -97, 150.6, -82.6), deck + 8.4, deck + 8.8, LOOKS.floor, LOOKS.floor, true);
-  stairs(rig, [148.6, deck, -72], [148.6, deck + 8.8, -82.6], 1.5);
-  strip(rig, [136, deck + 7.9, -90], [146, deck + 7.9, -90], LOOKS.lamp, 8);
-  strip(rig, [136, top - 1, -84], [146, top - 1, -84], LOOKS.coldLamp, 9);
-  crates(rig, 139, deck, -75, 9, 4);
-  crates(rig, 140, deck + 8.8, -91, 6, 4);
-  terminal(rig, 132.4, deck, -90, 0, 1.2);
-  const low = roundedBox(158, -98, 182, -78, 1.4, rig.level + 1);
-  house(rig, low, deck, deck + 9.4, 1.6, LOOKS.crimson, { holes: [{ side: "s", from: 164, to: 176, bottom: deck, top: deck + 5.6 }, { side: "e", from: -92, to: -86, bottom: deck, top: deck + 4 }], thick: 0.5, floor: LOOKS.floor, rim: LOOKS.iron });
-  strip(rig, [164, deck + 8.4, -88], [176, deck + 8.4, -88], LOOKS.lamp, 9);
-  crates(rig, 170, deck, -90, 9, 4);
-  tank(rig, 160, -62, deck, deck + 14, 3.4, LOOKS.white, { foot: LOOKS.teal, legs: 1 });
-  tank(rig, 169, -61, deck, deck + 14, 3.4, LOOKS.white, { foot: LOOKS.teal, legs: 1 });
-  tank(rig, 178, -62, deck, deck + 11, 3, LOOKS.orange, { legs: 1 });
-  pipeRun(rig, [[160, deck + 15.6, -62], [160, deck + 17, -62], [178, deck + 17, -62], [178, deck + 12.4, -62]], 0.4, LOOKS.steel);
-  dish(rig, [172, deck + 15, -90], 5, 2.4, 0.5);
-  yard.turned([172, -90], [[1.6, deck + 9.4], [1, deck + 14]], 12, LOOKS.steel);
-  mast(rig, 136, -92, top, 16, 1.7, 6);
-  mast(rig, 147, -72, top, 11, 1.4, 5);
-  clutter(rig, [134, -94, 148, -70], top, 14);
-  crates(rig, 156, deck, -72, 7, 4);
-  const legs = [[134, -94], [134, -62], [178, -94], [178, -62], [156, -78]];
-  for (const [x, z] of legs) {
-    leg(rig, x, z, deck - 7.55, 3);
-  }
-  crossPipe(rig, legs[0], legs[1], 6.6, 1, true);
-  crossPipe(rig, legs[1], legs[3], 6.6, 1, false);
-  crossPipe(rig, legs[2], legs[3], 6.6, 1, true);
-  strip(rig, [142, deck - 8.6, -78], [150, deck - 8.6, -78], LOOKS.lamp, 10);
-  // A long mesh bridge to it from the Stormvogel's east rim, broken in the middle.
-  const line = hangingPath([66, 22, -10], [125, 22, -72], 4, 9);
-  for (let index = 0; index < line.length - 1; index += 1) {
-    if (index === 5) {
-      continue;
-    }
-    walkway(rig, line[index], line[index + 1], 2.4, true);
-  }
-  yard.pipe(line.map((place) => { return [place[0] - 1.7, place[1] + 2.4, place[2] - 1.7]; }), 0.12, 5, LOOKS.iron);
-}
-
-// A rig that has gone over: its deck stands steep out of the sea, legs in the air.
-function buildFallenRig(rig) {
-  const { yard } = rig;
-  const place = makePlacer(152, 5, 72, 0.7, 0.16, 1.05);
-  slantBox(rig, place, [-27, -4, -20], [27, 3, 20], LOOKS.crimson);
-  slantBox(rig, place, [-28, 3, -21], [28, 3.7, 21], LOOKS.steel);
-  slantBox(rig, place, [-27.6, 3.7, -20.6], [27.6, 3.8, 20.6], LOOKS.deck);
-  slantBox(rig, place, [-20, 3.8, -8], [2, 15, 14], LOOKS.white);
-  slantBox(rig, place, [-20.1, 11.6, -8.1], [2.1, 12.2, 14.1], LOOKS.dark);
-  slantBox(rig, place, [-20.1, 3.9, -8.1], [2.1, 5.2, 14.1], LOOKS.dark);
-  slantBox(rig, place, [6, 3.8, 0], [22, 11, 16], tinted(LOOKS.crimson, 0.9, 0.9, 0.9));
-  for (let rib = -24; rib <= 24; rib += 8) {
-    slantBox(rig, place, [rib, -4.8, -19], [rib + 0.8, -4, 19], LOOKS.iron);
-  }
-  let sides = 10;
-  if (rig.level > 0) {
-    sides = 16;
-  }
-  for (const [along, out, long] of [[-19, 13, 30], [0, 13, 34], [19, 13, 21], [-19, -13, 26], [0, -13, 30], [19, -13, 30]]) {
-    yard.pipe([place(along, -4, out), place(along, -6, out), place(along, -9, out), place(along, -4 - long, out)], [5, 3.8, 2.9, 2.9], sides, LOOKS.redSteel, true);
-    yard.pipe([place(along, -4 - long * 0.6, out), place(along, -4 - long - 0.2, out)], 3, sides, LOOKS.iron, true);
-  }
-  yard.pipe([place(-19, -18, 13), place(0, -18, 13), place(19, -18, 13)], 0.9, 10, LOOKS.redSteel);
-  yard.pipe([place(-19, -18, 13), place(-19, -18, -13)], 0.9, 10, LOOKS.redSteel);
-  for (let post = -26; post <= 26; post += 4) {
-    yard.bar(place(post, 3.8, 20.4), place(post, 5, 20.4), 0.12, 0.12, LOOKS.steel);
-    yard.bar(place(post, 5, 20.4), place(Math.min(26, post + 4), 5, 20.4), 0.1, 0.1, LOOKS.steel);
-  }
-  for (const [along, out] of [[-24, 14], [-24, -14], [24, 14], [24, -14], [0, 21], [0, -21]]) {
-    const spot = place(along, 0, out);
-    rig.legs.push({ x: spot[0], z: spot[2], radius: 4 });
-  }
-}
-
-export async function buildFar(rig, breathe) {
-  const { yard } = rig;
+export async function buildFar(base, breathe) {
+  const { yard, cut } = base;
+  yard.within("far");
+  cut.within("far");
   yard.shiftBy(0.44);
-  // The ships that went down west of the rigs, their decks still over the waves.
-  const wrecks = [[-222, -4, 0.35, 0.05, 0.22, 66], [-262, 34, -0.2, -0.09, -0.34, 78], [-205, 58, 0.9, 0.13, 0.5, 54], [-268, -34, 1.2, -0.05, 0.16, 60], [-176, 78, -0.6, 0.2, -0.2, 46]];
+  // The ships that went down, their decks still over the waves.
+  const wrecks = [[-292, -54, 0.35, 0.05, 0.22, 66], [-332, -16, -0.2, -0.09, -0.34, 78], [-275, 6, 0.9, 0.13, 0.5, 54], [-342, -90, 1.2, -0.05, 0.16, 60], [-352, 36, -0.6, 0.2, -0.2, 46]];
   for (const [x, z, yaw, pitch, roll, long] of wrecks) {
-    buildShip(rig, makePlacer(x, -5.4, z, yaw, pitch, roll), long, long * 0.2, 7.4);
-    rig.legs.push({ x: x + Math.cos(yaw) * long * 0.3, z: z + Math.sin(yaw) * long * 0.3, radius: long * 0.09 }, { x, z, radius: long * 0.1 }, { x: x - Math.cos(yaw) * long * 0.3, z: z - Math.sin(yaw) * long * 0.3, radius: long * 0.09 });
+    buildShip(base, makePlacer(x, -5.4, z, yaw, pitch, roll), long, long * 0.2, 7.4);
     await breathe();
   }
   yard.shiftBy(0.17);
-  buildWhiteRig(rig);
-  await breathe();
-  yard.shiftBy(0.69);
-  buildEastRig(rig);
-  await breathe();
-  buildFallenRig(rig);
+  // Its quays lie toward the docks.
+  buildWhiteRig(placedRig(base, { x: -41, z: -272, turn: -Math.PI / 2 }));
   yard.shiftBy(0);
+  yard.within(null);
+  cut.within(null);
   await breathe();
 }

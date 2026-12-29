@@ -1,6 +1,6 @@
 // Explore: the great things behind the Sinking Docks: the glass dome of the New Pacific
 // Arcology on its ribs and arches, the Hive's grey growth that eats its end, and the
-// second dome, broken and sunk, in the haze to the south-west.
+// second dome, broken and sunk, in the haze to the south.
 //
 // All of it is one mesh with a painted look of its own. A corner carries what it is
 // made of (`kind`) and where it lies on its surface in metres (`spot`).
@@ -13,6 +13,9 @@ const MIDDLE = [-60, -770];
 const [HALF_LONG, HALF_DEEP] = [440, 490];
 const RIM = 108;
 const CREST = 212;
+// Dome and growth are built due north of the docks and then turned round them, against
+// the clock as seen from above, so that they fill the north-west.
+const TURNED = 32 / 180 * Math.PI;
 
 /* ------------------------------------------------------------------ */
 /* Shapes                                                               */
@@ -47,6 +50,12 @@ function addSheet(shapes, columns, rows, kind, placeAt) {
   }
 }
 
+// A place that was built in the north, turned to where it belongs.
+function turnedPlace(place) {
+  const [cosine, sine] = [Math.cos(TURNED), Math.sin(TURNED)];
+  return [place[0] * cosine + place[2] * sine, place[1], place[2] * cosine - place[0] * sine];
+}
+
 // The place on the dome's plan at an angle, `inward` metres in from its rim.
 function onRim(angle, inward) {
   return [MIDDLE[0] + Math.cos(angle) * (HALF_LONG - inward), MIDDLE[1] + Math.sin(angle) * (HALF_DEEP - inward)];
@@ -56,7 +65,7 @@ function onRim(angle, inward) {
 /* The Arcology                                                         */
 /* ------------------------------------------------------------------ */
 
-function addArcology(shapes, lamps, windows, quality, random) {
+function addArcology(shapes, lamps, quality) {
   const around = countFor(quality, 176, 116, 72);
   // The way round the rim in metres, for even triangles.
   const metres = [0];
@@ -96,7 +105,8 @@ function addArcology(shapes, lamps, windows, quality, random) {
       return { place: [x, spot[1], z], across: metres[column], up: underUps[row + end] };
     });
   }
-  // Bent pillars from its foot out to the rim, and lamps between them.
+  // Bent pillars from its foot out to the rim, and lamps along the rim. Below it all of
+  // this is lost in the mist, so nothing down there is lit.
   const pillars = 38;
   for (let index = 0; index < pillars; index += 1) {
     const angle = (index + 0.35) / pillars * Math.PI * 2;
@@ -121,14 +131,7 @@ function addArcology(shapes, lamps, windows, quality, random) {
       if (index % 3 === 1) {
         colour = "#eafff8";
       }
-      lamps.push({ at: [lampX, 98 + (index % 2) * 7, lampZ], colour, size: 2.6, blink: 0 });
-      for (let lamp = 0; lamp < 3; lamp += 1) {
-        const [x, z] = onRim(angle + (random() + 0.2) * 0.1, 20);
-        lamps.push({ at: [x, 83, z], colour: "#e6fff6", size: 1.3, blink: 0 });
-      }
-      if (random() < 0.6) {
-        windows.push({ angle: angle + 0.03, wide: 0.03 + random() * 0.04 });
-      }
+      lamps.push({ at: [lampX, 98 + (index % 2) * 7, lampZ], colour, size: 1.5, blink: 0 });
     }
   }
   return metres[around];
@@ -143,7 +146,7 @@ function swellOf(x, y, z) {
   const first = Math.sin(x * 0.09 + Math.sin(z * 0.07) * 2) * Math.sin(y * 0.11 + 1.3) * Math.sin(z * 0.083 + x * 0.03);
   const second = Math.sin(x * 0.23 + 2 + Math.sin(y * 0.19) * 1.6) * Math.sin(y * 0.27) * Math.sin(z * 0.21 + 0.6);
   const third = Math.sin(x * 0.47 + z * 0.2) * Math.sin(y * 0.53 + 1) * Math.sin(z * 0.44 + 2);
-  return first * 0.32 + second * 0.24 + third * 0.12;
+  return first * 0.42 + second * 0.36 + third * 0.22;
 }
 
 // One knob of rock.
@@ -221,11 +224,11 @@ function addHiveGrowth(shapes, lamps, quality, random) {
 /* ------------------------------------------------------------------ */
 
 function addSunkenDome(shapes, quality) {
-  const middle = [-790, 60];
+  const middle = [-400, 650];
   const columns = countFor(quality, 56, 40, 26);
   const rows = countFor(quality, 18, 13, 9);
   const [cosTilt, sinTilt] = [Math.cos(0.2), Math.sin(0.2)];
-  const [cosYaw, sinYaw] = [Math.cos(1.1), Math.sin(1.1)];
+  const [cosYaw, sinYaw] = [Math.cos(0.587), Math.sin(0.587)];
   addSheet(shapes, columns, rows, SHELL, (column, row) => {
     const round = column / columns * Math.PI * 2;
     const down = (row / rows) * 1.75;
@@ -247,49 +250,47 @@ const FAR_CODE = [
   "varying vec2 onSpot;",
   "varying vec3 farPlace;",
   "varying vec3 farNormal;",
-  // The dome's glass: a net of triangles, each its own tint, moss over all of it and
-  // light from inside along the foot.
+  // The dome's glass: smooth, wet and emerald, streaked all over by water that runs down
+  // it, with a fine net of frames only along its foot and light from inside behind that.
   "vec3 glassAt(vec2 spot, vec3 normal, vec3 way) {",
-  "  vec2 net = spot / 5.2;",
+  "  float broad = texture2D(noiseMap, spot * 0.0031).r;",
+  "  float runs = texture2D(noiseMap, vec2(spot.x * 0.031, spot.y * 0.0062)).r;",
+  "  float threads = texture2D(noiseMap, vec2(spot.x * 0.11, spot.y * 0.017) + 0.3).g;",
+  "  float drops = texture2D(noiseMap, spot * vec2(0.071, 0.052)).g;",
+  "  float farOff = clamp(max(fwidth(spot.x), fwidth(spot.y)) / 5.0, 0.0, 1.0);",
+  "  float wet = mix(threads * 0.5 + drops * 0.5, 0.5, 0.6 * farOff);",
+  "  vec3 colour = mix(vec3(0.014, 0.085, 0.05), vec3(0.05, 0.33, 0.225), clamp(broad * 0.5 + runs * 0.7 - 0.12, 0.0, 1.0));",
+  "  colour = mix(colour, vec3(0.17, 0.72, 0.52), smoothstep(0.52, 0.86, wet + (runs - 0.5) * 0.5) * 0.7);",
+  "  colour *= mix(1.0, 0.45, smoothstep(0.62, 0.78, texture2D(noiseMap, spot * vec2(0.0067, 0.011) + 0.6).r));",
+  // Brighter toward its long flat back, where the sky lies in it.
+  "  float back = smoothstep(52.0, 150.0, spot.y);",
+  "  colour = mix(colour, colour * 1.35 + vec3(0.01, 0.07, 0.05), back);",
+  // The net at its foot.
+  "  vec2 net = spot / 3.4;",
   "  net.x += floor(net.y) * 0.5;",
-  "  vec2 cell = floor(net);",
   "  vec2 inside = fract(net);",
-  "  float half2 = step(0.5 + 0.5 * inside.y, inside.x) + 2.0 * step(inside.x, 0.5 - 0.5 * inside.y);",
-  "  vec3 numbers = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)) + half2 * 41.7, dot(cell, vec2(269.5, 183.3)) + half2 * 17.3, dot(cell, vec2(71.3, 97.9)) + half2 * 7.9)) * 43758.5453);",
-  "  float blur = clamp(max(fwidth(spot.x), fwidth(spot.y)) / 5.2, 0.0, 1.0);",
-  "  numbers = mix(numbers, vec3(0.5), smoothstep(0.35, 1.0, blur) * 0.8);",
-  "  float broad = texture2D(noiseMap, spot * 0.0043).r;",
-  "  float mottled = texture2D(noiseMap, vec2(spot.x + spot.y * 0.8, spot.y - spot.x * 0.25) * vec2(0.005, 0.026) + 0.3).r * 0.6 + texture2D(noiseMap, spot * 0.017).g * 0.4;",
-  "  float mossy = smoothstep(0.3, 0.72, mottled * 0.7 + broad * 0.36);",
-  "  vec3 pane = mix(vec3(0.012, 0.08, 0.045), vec3(0.05, 0.22, 0.12), numbers.x * 0.7 + 0.2 * broad);",
-  "  vec3 moss = mix(vec3(0.012, 0.055, 0.025), vec3(0.09, 0.2, 0.085), smoothstep(0.25, 0.8, mottled));",
-  "  vec3 colour = mix(pane, moss, 0.35 + 0.65 * max(mossy, smoothstep(14.0, 40.0, spot.y)));",
-  // Lit from inside: a torn bright belt low down, and single panes above it.
-  "  float rows = (floor(net.y) + 0.5) * 5.2;",
-  "  float belt = smoothstep(38.0, 6.0, rows + (broad - 0.5) * 62.0) * smoothstep(-6.0, 6.0, rows);",
-  "  float lit = smoothstep(0.02, 0.2, belt - numbers.y * 0.86 + (mottled - 0.5) * 0.5) + 0.5 * step(0.965, numbers.z) * smoothstep(0.5, 0.7, broad) * smoothstep(110.0, 60.0, spot.y) * (1.0 - blur);",
-  "  colour = mix(colour, mix(vec3(0.09, 0.42, 0.28), vec3(0.5, 0.86, 0.68), numbers.x * 0.55 + smoothstep(0.3, 0.75, mottled) * 0.45), clamp(lit, 0.0, 1.0) * 0.9);",
-  // The frames between the panes, and the great ribs that run over the dome.
-  "  vec2 edge = abs(inside - vec2(0.5, 0.5));",
   "  float slanted = min(abs(inside.x - 0.5 - 0.5 * inside.y), abs(inside.x - 0.5 + 0.5 * inside.y)) * 0.89;",
-  "  float frame = 1.0 - smoothstep(0.03, 0.05 + blur, min(slanted, 0.5 - edge.y));",
-  "  colour = mix(colour, vec3(0.05, 0.09, 0.07), frame * (1.0 - smoothstep(0.1, 0.5, blur)) * (0.25 + 0.5 * belt));",
-  // A wide slanting net of cables over all of it.
-  "  vec2 cables = vec2(spot.x + spot.y * 0.62, spot.x - spot.y * 0.62) / 17.0;",
-  "  vec2 cableWidth = fwidth(cables);",
-  "  vec2 cable = smoothstep(cableWidth + 0.022, vec2(0.018), abs(fract(cables) - 0.5)) * clamp(0.04 / max(cableWidth, vec2(0.001)), 0.0, 1.0);",
-  "  colour = mix(colour, vec3(0.09, 0.15, 0.12), 0.62 * max(cable.x, cable.y));",
-  "  float rib = abs(fract(spot.x / 571.0 + 0.37) - 0.5) * 571.0;",
-  "  colour = mix(colour, mix(vec3(0.07, 0.1, 0.08), vec3(0.2, 0.25, 0.2), mottled), smoothstep(9.0, 7.6, rib));",
-  // The sky in the glass.
-  "  float shine = pow(1.0 - clamp(dot(normal, -way), 0.0, 1.0), 3.0);",
-  "  return colour * (0.72 + 0.4 * max(0.0, normal.y)) + vec3(0.32, 0.5, 0.46) * shine * 0.55 * (1.0 - 0.6 * mossy);",
+  "  float blur = clamp(max(fwidth(net.x), fwidth(net.y)), 0.0, 1.0);",
+  "  float frame = 1.0 - smoothstep(0.03, 0.06 + blur, min(slanted, 0.5 - abs(inside.y - 0.5)));",
+  "  float low = smoothstep(27.0, 7.0, spot.y + (broad - 0.5) * 30.0);",
+  "  vec2 cell = floor(net);",
+  "  float lit = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);",
+  "  colour = mix(colour, mix(vec3(0.05, 0.3, 0.2), vec3(0.3, 0.86, 0.66), mix(lit, 0.5, blur)), low * 0.62 * smoothstep(0.3, 0.6, runs));",
+  "  colour = mix(colour, vec3(0.012, 0.05, 0.034), frame * low * (1.0 - smoothstep(0.35, 0.9, blur)));",
+  // Slime that hangs over the rim, and long faint ribs.
+  "  colour = mix(colour, vec3(0.016, 0.07, 0.036), 0.7 * smoothstep(0.55, 0.72, broad + (drops - 0.5) * 0.3) * smoothstep(90.0, 10.0, spot.y));",
+  "  float rib = abs(fract(spot.x / 96.0 + 0.37) - 0.5) * 96.0;",
+  "  colour *= 1.0 - 0.3 * smoothstep(1.4, 0.4, rib);",
+  // The sky in the glass, and a thin bright line where the back turns away.
+  "  float shine = pow(1.0 - clamp(dot(normal, -way), 0.0, 1.0), 4.0);",
+  "  colour += vec3(0.42, 0.72, 0.6) * pow(max(0.0, texture2D(noiseMap, spot * vec2(0.017, 0.06)).g - 0.52) * 2.4, 2.0) * smoothstep(40.0, 120.0, spot.y);",
+  "  return colour * (1.25 + 0.7 * max(0.0, normal.y)) + vec3(0.14, 0.62, 0.46) * shine * (0.45 + 0.4 * wet);",
   "}",
   "vec3 concreteAt(vec2 spot, vec3 normal) {",
   "  float broad = texture2D(noiseMap, spot * 0.0071).r;",
   "  float runs = texture2D(noiseMap, spot * vec2(0.021, 0.0061)).r;",
   "  float fine = texture2D(noiseMap, spot * 0.029).g;",
-  "  vec3 colour = mix(vec3(0.028, 0.06, 0.046), vec3(0.115, 0.175, 0.135), broad * 0.65 + fine * 0.35);",
+  "  vec3 colour = mix(vec3(0.008, 0.032, 0.022), vec3(0.03, 0.085, 0.055), broad * 0.65 + fine * 0.35);",
   "  colour *= 0.72 + 0.5 * smoothstep(0.3, 0.7, runs);",
   // Upright ribs and long joints.
   "  float blur = max(fwidth(spot.x), fwidth(spot.y));",
@@ -304,7 +305,7 @@ const FAR_CODE = [
   "  float broad = texture2D(noiseMap, place.zy * 0.013).r * weight.x + texture2D(noiseMap, place.xz * 0.013).r * weight.y + texture2D(noiseMap, place.xy * 0.013).r * weight.z;",
   "  float fine = texture2D(noiseMap, place.zy * 0.034).g * weight.x + texture2D(noiseMap, place.xz * 0.034).g * weight.y + texture2D(noiseMap, place.xy * 0.034).g * weight.z;",
   "  float folds = texture2D(noiseMap, place.zy * 0.021).b * weight.x + texture2D(noiseMap, place.xz * 0.021).b * weight.y + texture2D(noiseMap, place.xy * 0.021).b * weight.z;",
-  "  vec3 colour = mix(vec3(0.045, 0.07, 0.055), vec3(0.27, 0.31, 0.24), broad * 0.4 + fine * 0.6);",
+  "  vec3 colour = mix(vec3(0.012, 0.03, 0.024), vec3(0.1, 0.17, 0.125), broad * 0.4 + fine * 0.6);",
   "  colour *= 1.0 - 0.5 * smoothstep(0.78, 0.96, folds);",
   "  float sunny = max(0.0, dot(normal, normalize(sunWay)));",
   "  return colour * (0.42 + 0.3 * normal.y + 0.85 * sunny);",
@@ -312,11 +313,11 @@ const FAR_CODE = [
   "vec3 shellAt(vec2 spot, vec3 normal) {",
   "  float broad = texture2D(noiseMap, spot * 0.0021 + 0.4).r;",
   "  float torn = texture2D(noiseMap, spot * 0.0062).r * 0.7 + texture2D(noiseMap, spot * 0.0087).g * 0.3;",
-  "  if (torn > 0.71 - 0.12 * smoothstep(150.0, 20.0, spot.y)) {",
+  "  if (torn > 0.67 - 0.1 * smoothstep(110.0, 10.0, spot.y) - 0.12 * smoothstep(230.0, 300.0, spot.y)) {",
   "    discard;",
   "  }",
-  "  vec3 colour = mix(vec3(0.24, 0.36, 0.33), vec3(0.6, 0.74, 0.68), smoothstep(0.3, 0.75, broad * 0.6 + torn * 0.5));",
-  "  colour *= 1.0 - 0.5 * smoothstep(0.62, 0.7, torn);",
+  "  vec3 colour = mix(vec3(0.24, 0.5, 0.44), vec3(1.0, 1.25, 1.1), smoothstep(0.3, 0.75, broad * 0.6 + torn * 0.5));",
+  "  colour *= 1.0 - 0.8 * smoothstep(0.54, 0.64, torn);",
   "  vec2 seam = abs(fract(spot / vec2(46.0, 38.0)) - 0.5);",
   "  colour *= 1.0 - 0.3 * smoothstep(0.47, 0.49, max(seam.x, seam.y));",
   "  return colour * (0.55 + 0.4 * max(0.0, dot(normal, normalize(sunWay))) + 0.2 * normal.y);",
@@ -360,7 +361,11 @@ function makeFarMaterial(THREE, air) {
       "  } else {",
       "    colour = shellAt(onSpot, normal);",
       "  }",
-      "  gl_FragColor = vec4(throughAir(showInWeather(colour, 0.25), farPlace), 1.0);",
+      // The mist lies thick and olive under the rim.
+      "  vec3 seen = throughAir(showInWeather(colour, 0.25), farPlace);",
+      "  float drowned = smoothstep(105.0, 48.0, farPlace.y + 34.0 * (texture2D(noiseMap, farPlace.xz * 0.0016 + airTime * 0.0004).r - 0.5));",
+      "  vec3 mist = mix(vec3(0.048, 0.14, 0.062), vec3(0.065, 0.24, 0.17), smoothstep(20.0, 100.0, farPlace.y));",
+      "  gl_FragColor = vec4(mix(seen, showInWeather(mist, 0.8), 0.8 * drowned), 1.0);",
       "  #include <tonemapping_fragment>",
       "  #include <colorspace_fragment>",
       "}",
@@ -371,13 +376,21 @@ function makeFarMaterial(THREE, air) {
 }
 
 // Builds all of it as one mesh round the docks' middle. Adds its lamps to `lamps`, and
-// returns { mesh, windows }: lit windows to be hung under the rim.
+// returns the mesh.
 export async function makeArcology(THREE, { quality, air, random, lamps, breathe }) {
   const shapes = makeShapes();
-  const windows = [];
-  addArcology(shapes, lamps, windows, quality, random);
+  const own = [];
+  addArcology(shapes, own, quality);
   await breathe();
-  addHiveGrowth(shapes, lamps, quality, random);
+  addHiveGrowth(shapes, own, quality, random);
+  for (let spot = 0; spot < shapes.positions.length; spot += 3) {
+    const place = turnedPlace([shapes.positions[spot], shapes.positions[spot + 1], shapes.positions[spot + 2]]);
+    shapes.positions[spot] = place[0];
+    shapes.positions[spot + 2] = place[2];
+  }
+  for (const lamp of own) {
+    lamps.push(Object.assign({}, lamp, { at: turnedPlace(lamp.at) }));
+  }
   addSunkenDome(shapes, quality);
   await breathe();
   const geometry = new THREE.BufferGeometry();
@@ -388,15 +401,5 @@ export async function makeArcology(THREE, { quality, air, random, lamps, breathe
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, makeFarMaterial(THREE, air));
   mesh.name = "around-arcology";
-  return { mesh, windows };
-}
-
-// Hangs the lit windows under the rim, from the kit's lamps.
-export function hangWindows(rig, windows, look) {
-  for (const { angle, wide } of windows) {
-    const [from, to] = [onRim(angle, 25), onRim(angle + wide, 25)];
-    rig.yard.within("far");
-    rig.yard.bar([from[0], 81, from[1]], [to[0], 81, to[1]], 1, 4.4, look);
-  }
-  rig.yard.within(null);
+  return mesh;
 }

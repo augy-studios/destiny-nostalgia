@@ -3,6 +3,9 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 29 December 2026
 
+### v196
+- **Sinking Docks** on Titan is rebuilt in Explore: the big white rigs stand where they should, and you can float under them, through the red SAFETY FIRST hall and up into the giant fan. The waves are twice as high.
+
 ### v195
 - **Exotic perks and catalysts** are in the info base. Open any exotic to see what its perk does, in Destiny 1 and Destiny 2 if it was in both, and what its catalyst gives you and how to finish it.
 - You can **search by perk** too, so "Memento Mori" takes you to Ace of Spades.
