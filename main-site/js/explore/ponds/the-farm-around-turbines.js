@@ -11,7 +11,7 @@ const STANDING = [
   [-109, 101, 27, 1.15], [-147, 82, 27, 1.05], [-106, 125, 24, 1], [-151, 149, 25, 1], [-192, 146, 26, 1], [-150, 203, 26, 1.05], [-222, 206, 27, 1.1], [-92, 184, 25, 1], [-196, 88, 25, 1], [-262, 150, 27, 1.1], [-190, 262, 28, 1.1], [-110, 262, 27, 1.1], [-290, 236, 30, 1.2],
 ];
 // The wrecked ones: [x, z, how high the stump is, the way its pole fell].
-const FALLEN = [[-88, 84, 5.4, 2.3], [-131, 96, 7, 0.6], [-120, 172, 5, 1.2], [-168, 178, 6.4, 2.8], [-214, 122, 5, 0.2]];
+const FALLEN = [[-128, 158, 5.4, 2.3], [-131, 96, 7, 0.6], [-120, 172, 5, 1.2], [-168, 178, 6.4, 2.8], [-214, 122, 5, 0.2]];
 
 const PAINT = lookOf(STEEL, 2.6, [1.02, 0.86, 0.7]);
 const IRON = lookOf(RUST, 2.6, [0.8, 0.72, 0.7]);
@@ -91,7 +91,7 @@ function addPole(made, level, x, z, ground, tall, turn) {
   made.round(0.7, 0.7, 1.8, sides, 0, tall * 0.7, 0, IRON);
   made.round(0.9, 0.52, 0.8, sides, 0, tall - 0.6, 0, IRON);
   made.round(0.7, 0.9, 1.7, sides, 0, tall + 0.2, 0, IRON);
-  const arms = 5;
+  const arms = 3 + level;
   for (let arm = 0; arm < arms; arm += 1) {
     const angle = (arm / arms) * 6.283;
     const outX = Math.sin(angle) * 2.9;

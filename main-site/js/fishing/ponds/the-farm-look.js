@@ -1,6 +1,6 @@
 // Fishing: how the Farm looks and sounds (see ponds/looks.js).
-// The European Dead Zone at dawn: a still brown lake under gold mackerel cloud, seen
-// from an old wooden jetty.
+// The European Dead Zone on a bright day: a still teal lake under white cloud, seen from
+// an old wooden jetty with the sun high behind it, over the farmhouse.
 export const theFarmLook = {
   scene: {
     // Looks a little down, so that a landed fish is clear of the buttons. Casts stay
@@ -8,34 +8,34 @@ export const theFarmLook = {
     seed: 71, cameraPitch: -0.09, fishBankZ: -3.55,
     hasGrass: false, lake: [190, 60], deck: { farZ: -4.9, halfWidth: 19, wings: [[-10.9, -5.6, -9.5], [7.2, 19, -4.8]], rise: [1000, 0.16, 0.16] },
     toneMapping: "aces", exposure: 1.05, castLimits: [-4.9, 5.2],
-    sunDirection: [-0.07, 0.2, -1], sunColour: "#ffe6c4", sunIntensity: 2.0,
-    hemisphereSky: "#d8c4b0", hemisphereGround: "#8c7256", hemisphereIntensity: 1.8,
-    zenith: "#a4866a", horizon: "#a88c7c", hazeColour: "#b49a8c", hazeFalloff: 7.0,
-    glowColour: "#ffe4bc", glowStrength: 0.2, sunDisc: 0,
-    cloudLit: "#f0d0a8", cloudShade: "#94806e", cumulus: 0, cirrus: 0, cloudCoverage: 0.1,
-    fogColour: "#a88c80", fogDensity: 0.001, landmarkHaze: 0.3,
-    rainCloudLit: "#9a928c", rainCloudShade: "#5a5658", rainFog: "#8e8684",
-    grassLow: "#564a21", grassHigh: "#8a7838", grassDry: "#a08c50",
-    dirtLow: "#3c2a1c", dirtHigh: "#74553a", mudLow: "#33261c", mudHigh: "#5c4632",
-    rockLow: "#354954", rockHigh: "#4a616e", moss: "#4c5a24", litter: ["#c49a2c", "#a0562c", "#8a7838"],
+    sunDirection: [0.45, 0.77, 0.45], sunColour: "#fff4de", sunIntensity: 3.0,
+    hemisphereSky: "#b4d4e2", hemisphereGround: "#74745f", hemisphereIntensity: 1.7,
+    zenith: "#5e9cbe", horizon: "#bcd6d9", hazeColour: "#bcd6d9", hazeFalloff: 7.0,
+    glowColour: "#f4fbf8", glowStrength: 0.05, sunDisc: 0,
+    cloudLit: "#f4f8f7", cloudShade: "#a9c3cb", cumulus: 0, cirrus: 0, cloudCoverage: 0.1,
+    fogColour: "#adc9d0", fogDensity: 0.001, landmarkHaze: 0.3,
+    rainCloudLit: "#949da0", rainCloudShade: "#565c62", rainFog: "#87949a",
+    grassLow: "#5c6a30", grassHigh: "#8f9c54", grassDry: "#b5b07c",
+    dirtLow: "#5e4a3c", dirtHigh: "#a08a74", mudLow: "#4a3d30", mudHigh: "#7b6752",
+    rockLow: "#354954", rockHigh: "#4a616e", moss: "#5f7030", litter: ["#c49a2c", "#a0562c", "#8a7838"],
     dirtAmount: 0.6, pondDepth: 3.2, hillHeight: 0, bumpHeight: 0.05,
-    tuftBase: "#3c3418", tuftTip: "#a08c50", reedBase: "#2c2412", reedTip: "#94783c", reedHead: "#5a3c22",
-    shoreColour: "#6c5248",
+    tuftBase: "#4c5a26", tuftTip: "#b0ae70", reedBase: "#3c4a20", reedTip: "#9ba258", reedHead: "#6a4a2c",
+    shoreColour: "#5f7a72",
   },
   water: {
-    deep: "#2e2420", shallow: "#4c3c30", bottom: "#4a3a26", bottomAmount: 0.4, foam: "#d8c8b4",
+    deep: "#173236", shallow: "#3a5450", bottom: "#4a4c34", bottomAmount: 0.4, foam: "#dbe8e6",
     glint: 0.25, shoreHeight: 24, shoreAmount: 0.5,
     swell: [[0.8, 0.6, 4.6, 0.004], [0.35, 0.95, 2.6, 0.003], [-0.5, 0.85, 1.4, 0.002]],
     chop: 0.01, clarity: 0.45, foamAmount: 0.03, shoreWave: [5.4, 0.008, 0.3, 2.2],
     // The edge you stand on is a straight drop (scene-wall.js).
     wall: { line: [[-10.6, -9.28], [-5.86, -9.28], [-5.86, -4.6], [6.28, -4.6]], top: 0.16 },
-    glowColour: "#000000", glowAmount: 0, sheenColour: "#ffd8a8", sheenAmount: 0.06,
-    scumColour: "#4c4a24", scumAmount: 0, arcColour: "#ffffff", arcAmount: 0,
+    glowColour: "#000000", glowAmount: 0, sheenColour: "#cfe6ec", sheenAmount: 0.06,
+    scumColour: "#4c5a2c", scumAmount: 0, arcColour: "#ffffff", arcAmount: 0,
   },
   post: {
-    bloomStrength: 0.45, bloomThreshold: 0.92,
-    shaftStrength: 0.24, shaftColour: "#ffe4be", skyFrom: 0.7, skyTo: 1.05,
-    warmth: [1.0, 1.0, 1.0], shadowTint: [0.006, 0.003, 0.002],
+    bloomStrength: 0.3, bloomThreshold: 0.96,
+    shaftStrength: 0.08, shaftColour: "#eef8f8", skyFrom: 0.7, skyTo: 1.05,
+    warmth: [1.0, 1.0, 1.0], shadowTint: [0.002, 0.005, 0.007],
     saturation: 1.04, contrast: 1.04, vignette: 0.34, sharpness: 0.4,
   },
   ambience: {

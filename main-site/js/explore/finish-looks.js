@@ -55,11 +55,11 @@ export const FINISH_LOOKS = {
     warmth: [1, 1.02, 0.97], shadowTint: [0, 0.004, 0.003], saturation: 1.04, contrast: 1.1, vignette: 0.32,
     darkTone: [0.94, 1.02, 1.02], lightTone: [0.98, 1, 0.99], depth: 0.16,
   },
-  // Dawn over a misty valley: warm light, brown shadows.
+  // A bright day over a wide valley: clear light, cool shadows.
   "the-farm": {
-    glowStrength: 0.55, glowFrom: 0.9, shaftStrength: 0.24, shaftColour: "#ffe4be", shaftFrom: 0.7, shaftTo: 1.05,
-    shadowTint: [0.006, 0.003, 0.002], saturation: 1.1, contrast: 1.06, vignette: 0.34, sharpness: 0.4,
-    lightTone: [1.03, 1, 0.95], depth: 0.16,
+    glowStrength: 0.3, glowFrom: 0.95, shaftStrength: 0.08, shaftColour: "#eef8f8", shaftFrom: 0.72, shaftTo: 1.05,
+    shadowTint: [0.002, 0.005, 0.007], saturation: 1.06, contrast: 1.06, vignette: 0.24, sharpness: 0.4,
+    lightTone: [1.01, 1, 0.98], depth: 0.16,
   },
   // Indoors: lamps along the ceiling, violet stone and turquoise water.
   "neomuna-pouka-pond": {

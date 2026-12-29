@@ -1,4 +1,4 @@
-// Explore: what lies far off round the Farm: the sky with its small rippled
+// Explore: what lies far off round the Farm: the sky with its loose white
 // clouds, the wide lid of cloud over the Shard with the light that breaks in
 // under it, the mountains all the way round with the sharp peak over the lake,
 // the Shard itself, and the lake out to the horizon with all that mirrored in it.
@@ -9,6 +9,7 @@
 import { countFor } from "../../fishing/scene-parts.js";
 import { joinGeometries } from "../../fishing/scene-plants.js";
 import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
+import { FOUNTAIN } from "./the-farm-around-garden.js";
 import { HOUSE, SUN_WAY, addAir } from "./the-farm-around-look.js";
 import { DITCH, DITCH_HALF, DITCH_WATER, LAND_REACH } from "./the-farm-around-land.js";
 
@@ -71,7 +72,7 @@ function mountainHeight(bearing, away) {
 
 // The mountains as one ring.
 async function mountainGeometry(THREE, quality, breathe) {
-  const columns = countFor(quality, 700, 400, 200);
+  const columns = countFor(quality, 460, 260, 150);
   const aways = countFor(quality,
     [770, 820, 860, 895, 925, 952, 980, 1010, 1050, 1100, 1160, 1215, 1255, 1290, 1330, 1370, 1450, 1540],
     [770, 840, 890, 932, 980, 1040, 1130, 1220, 1280, 1330, 1400, 1540],
@@ -89,7 +90,7 @@ async function mountainGeometry(THREE, quality, breathe) {
       const snow = smoothStep(150, 215, height + 70 * (patch - 0.5)) * smoothStep(24, 40, bearing) * smoothStep(150, 128, bearing);
       const grass = smoothStep(110, 30, height + 60 * (patch - 0.5));
       const light = 0.75 + 0.5 * patch;
-      colours.push((0.15 + 0.07 * grass + 0.7 * snow) * light, (0.16 + 0.1 * grass + 0.74 * snow) * light, (0.19 - 0.08 * grass + 0.8 * snow) * light);
+      colours.push((0.15 + 0.07 * grass + 0.7 * snow) * light, (0.17 + 0.13 * grass + 0.74 * snow) * light, (0.19 - 0.08 * grass + 0.8 * snow) * light);
       if (row > 0 && column > 0) {
         const corner = row * (columns + 1) + column;
         const inner = corner - columns - 1;
@@ -111,8 +112,8 @@ async function mountainGeometry(THREE, quality, breathe) {
 // right side and a broken edge. Its colours are over 1, so that it shows through
 // the haze.
 function shardGeometry(THREE, quality) {
-  const across = countFor(quality, 46, 30, 14);
-  const upward = countFor(quality, 40, 26, 14);
+  const across = countFor(quality, 36, 26, 14);
+  const upward = countFor(quality, 32, 22, 14);
   const [middleX, middleZ] = placeAt(SHARD.bearing, SHARD.away);
   const [towardX, towardZ] = [Math.sin(SHARD.bearing * DEGREE), -Math.cos(SHARD.bearing * DEGREE)];
   const parts = [];
@@ -162,7 +163,7 @@ export async function makeMountains(THREE, { quality, air, breathe }) {
       "vec3 facing = normalize(farmFacing);",
       "float gully = texture2D(noiseMap, vec2(farmPlace.x * 0.0061 + farmPlace.y * 0.003, farmPlace.z * 0.0061 - farmPlace.y * 0.004)).r;",
       "float grain = texture2D(noiseMap, farmPlace.xz * 0.0107 + farmPlace.y * vec2(0.007, 0.011)).b;",
-      "diffuseColor.rgb *= (0.5 + 1.0 * gully) * (0.62 + 0.76 * grain);",
+      "diffuseColor.rgb *= (0.5 + 1.0 * gully) * (0.62 + 0.76 * grain) * mix(vec3(0.62, 0.7, 0.74), vec3(1.0), step(1.2, max(vColor.r, vColor.b)));",
       // What is high up, the Shard above all, dulls in the rain.
       "diffuseColor.rgb *= 1.0 - 0.62 * dayHaze * smoothstep(125.0, 160.0, farmPlace.y);",
     ].join("\n"));
@@ -207,29 +208,30 @@ const SKY_CODE = [
   "  float bearing = degrees(atan(way.x, -way.z));",
   "  float sunny = max(dot(way, normalize(vec3(" + SUN_WAY.join(", ") + "))), 0.0);",
   "  float side = 0.5 + 0.5 * dot(normalize(way.xz + vec2(0.0001)), vec2(" + SUN_WAY[0].toFixed(3) + ", " + SUN_WAY[2].toFixed(3) + "));",
-  "  vec3 middle = mix(vec3(0.58, 0.66, 0.7), vec3(0.6, 0.45, 0.33), smoothstep(0.2, 0.9, side));",
-  "  vec3 top = mix(vec3(0.25, 0.39, 0.53), vec3(0.36, 0.27, 0.19), smoothstep(0.25, 1.0, side));",
-  "  vec3 colour = mix(middle, top, smoothstep(6.0, 48.0, above));",
-  "  colour += vec3(0.5, 0.36, 0.2) * pow(sunny, 26.0) + vec3(0.4, 0.33, 0.24) * pow(sunny, 420.0);",
-  // Small rippled clouds on a flat ceiling, in broad fields with gaps.
-  "  vec2 ceiling = way.xz / (max(way.y, 0.0) + 0.09);",
+  "  vec3 middle = mix(vec3(0.55, 0.78, 0.85), vec3(0.68, 0.83, 0.86), smoothstep(0.2, 0.95, side));",
+  "  vec3 top = mix(vec3(0.24, 0.53, 0.71), vec3(0.32, 0.59, 0.74), smoothstep(0.25, 1.0, side));",
+  "  vec3 colour = mix(middle, top, smoothstep(5.0, 52.0, above));",
+  "  colour += vec3(0.4, 0.38, 0.32) * pow(sunny, 40.0) + vec3(1.5, 1.4, 1.2) * pow(sunny, 900.0);",
+  // Thin high veils, and loose white clouds on a flat ceiling with blue between.
+  "  vec2 ceiling = way.xz / (max(way.y, 0.0) + 0.12);",
   "  vec2 wind = airTime * vec2(0.0011, 0.0006);",
   "  float field = texture2D(noiseMap, ceiling * 0.05 + wind).r;",
-  "  float streaks = texture2D(noiseMap, ceiling * vec2(0.11, 0.21) + wind * 2.0 + field * 0.1).r;",
-  "  float cells = texture2D(noiseMap, ceiling.yx * vec2(0.97, 0.6) + wind * 3.0).r;",
-  "  float ripple = smoothstep(0.36, 0.72, streaks * 0.36 + cells * 0.42 + field * 0.36 - 0.06);",
-  "  vec3 lightCloud = mix(vec3(0.82, 0.84, 0.86), vec3(0.84, 0.64, 0.43), smoothstep(0.15, 0.95, side));",
-  "  vec3 darkCloud = mix(vec3(0.42, 0.5, 0.57), vec3(0.36, 0.28, 0.21), smoothstep(0.15, 0.95, side));",
-  "  colour = mix(colour, mix(darkCloud, lightCloud, 0.25 + 0.75 * smoothstep(0.15, 0.8, ripple)), ripple * 0.7 * smoothstep(9.0, 24.0, up));",
+  "  float streaks = texture2D(noiseMap, ceiling * vec2(0.07, 0.19) + wind * 2.0 + field * 0.1).r;",
+  "  float cells = texture2D(noiseMap, ceiling.yx * vec2(0.27, 0.22) + wind * 2.0).r * 0.7 + texture2D(noiseMap, ceiling * 0.8 - wind).b * 0.3;",
+  "  vec3 lightCloud = mix(vec3(0.9, 0.95, 0.96), vec3(0.97, 0.98, 0.96), smoothstep(0.15, 0.95, side));",
+  "  vec3 darkCloud = mix(vec3(0.6, 0.73, 0.78), vec3(0.74, 0.82, 0.84), smoothstep(0.15, 0.95, side));",
+  "  colour = mix(colour, lightCloud, 0.5 * smoothstep(0.42, 0.78, streaks) * smoothstep(8.0, 26.0, up));",
+  "  float puff = smoothstep(0.55, 0.74, cells * 0.72 + field * 0.34);",
+  "  colour = mix(colour, mix(darkCloud, lightCloud, smoothstep(0.06, 0.6, 1.0 - puff * 0.55)), puff * 0.8 * smoothstep(12.0, 30.0, up));",
   // Heaped banks low down, lit along their tops.
   "  float along = bearing / 360.0;",
-  "  float bank = texture2D(noiseMap, vec2(along * 5.0 + 0.13, 0.31)).r * 13.0 + 1.0;",
+  "  float bank = texture2D(noiseMap, vec2(along * 5.0 + 0.13, 0.31)).r * 17.0 + 1.0;",
   "  vec2 heapPlace = vec2(along * 6.0 + airTime * 0.0002, above * 0.0135);",
   "  float heap = texture2D(noiseMap, heapPlace).r * 0.66 + texture2D(noiseMap, heapPlace * 3.0).b * 0.24 + texture2D(noiseMap, heapPlace * 8.0).b * 0.1;",
   "  float higher = texture2D(noiseMap, heapPlace + vec2(0.006, 0.03)).r * 0.66 + texture2D(noiseMap, heapPlace * 3.0 + vec2(0.01, 0.04)).b * 0.34;",
   "  float body = smoothstep(0.0, 0.2, heap + (bank - above) * 0.045 - 0.44);",
-  "  vec3 heaped = mix(mix(colour, darkCloud, 0.55), lightCloud * 1.04, clamp(0.5 + (heap - higher) * 2.0 + (above - bank) * 0.04, 0.0, 1.0));",
-  "  colour = mix(colour, heaped, body * 0.75);",
+  "  vec3 heaped = mix(mix(colour, darkCloud, 0.6), lightCloud, clamp(0.5 + (heap - higher) * 2.2 + (above - bank) * 0.04, 0.0, 1.0));",
+  "  colour = mix(colour, heaped, body * 0.8);",
   // The lid of cloud over the Shard, its light gap below, and dark murk
   // hanging down between.
   "  float across = mod(bearing + 360.0, 360.0) - 207.0;",
@@ -238,13 +240,13 @@ const SKY_CODE = [
   "  vec2 lid = vec2(across / 45.0, (above - 22.0 + across * across * 0.0024) / 10.5);",
   "  float cover = smoothstep(1.12, 0.86, length(lid) + (swirl - 0.5) * 0.42);",
   "  float lidTop = smoothstep(-0.55, 0.75, lid.y + (swirl - 0.5) * 0.9);",
-  "  vec3 lidColour = mix(vec3(0.2, 0.26, 0.31), vec3(0.88, 0.86, 0.84), lidTop);",
+  "  vec3 lidColour = mix(vec3(0.34, 0.54, 0.6), vec3(0.93, 0.95, 0.95), lidTop);",
   "  colour = mix(colour, lidColour, cover * 0.95);",
   "  vec2 murk = vec2((across - 12.0) / 26.0, (above - 14.5) / 6.5);",
-  "  colour = mix(colour, vec3(0.13, 0.27, 0.34) * (0.55 + 0.9 * swirl), smoothstep(1.15, 0.55, length(murk) + (swirl - 0.5) * 0.9) * 0.9);",
+  "  colour = mix(colour, vec3(0.25, 0.47, 0.54) * (0.62 + 0.7 * swirl), smoothstep(1.15, 0.55, length(murk) + (swirl - 0.5) * 0.9) * 0.9);",
   "  vec2 gap = vec2((across - 1.0) / 12.0, (above - 9.6) / 3.4);",
   "  float open = smoothstep(1.1, 0.45, length(gap) + (swirl - 0.5) * 0.8);",
-  "  colour = mix(colour, vec3(0.6, 0.86, 0.88), open * 0.95);",
+  "  colour = mix(colour, vec3(0.72, 0.93, 0.94), open * 0.95);",
   // Down to the haze over the land.
   "  return mix(colour, airAt(way) * 1.06, exp(-above * 0.2) * 0.9);",
   "}",
@@ -309,14 +311,24 @@ function ribbonGeometry(THREE, path, half, height) {
   return geometry;
 }
 
+// See makeLake(); nearer on the low quality, where the pond's water costs the most.
+export function farWater(quality) {
+  return countFor(quality, 32, 28, 17);
+}
+
 // The lake out to the horizon, and the ditch. Near the eye the lake lets the
 // pond's own water through, with its rings and waves; further off, and where that
-// water ends, it is this: dark, with the mountains, the sky and the sun in it.
+// water ends, it is this: teal, with the mountains and the sky in it. From farWater()
+// metres on nothing of the pond's water shows through any more.
 export function makeLake(THREE, { quality, air }) {
   const sheet = new THREE.PlaneGeometry(LAND_REACH * 2, LAND_REACH + 520, 1, 1);
   sheet.rotateX(-Math.PI / 2);
   sheet.translate(0, -0.13, (520 - LAND_REACH) / 2);
-  const geometry = joinGeometries(THREE, [sheet, ribbonGeometry(THREE, DITCH, DITCH_HALF + 1, DITCH_WATER)]);
+  // The water in the garden's basin lies in the same mesh.
+  const basin = new THREE.CircleGeometry(FOUNTAIN.radius - 0.17, 32);
+  basin.rotateX(-Math.PI / 2);
+  basin.translate(FOUNTAIN.x, FOUNTAIN.water, FOUNTAIN.z);
+  const geometry = joinGeometries(THREE, [sheet, ribbonGeometry(THREE, DITCH, DITCH_HALF + 1, DITCH_WATER), basin]);
   const uniforms = Object.assign({ topsMap: { value: makeTopsTexture(THREE) } }, air.uniforms);
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -347,23 +359,23 @@ export function makeLake(THREE, { quality, air }) {
       "  float up = degrees(asin(clamp(back.y, 0.0, 1.0)));",
       "  float bearing = degrees(atan(back.x, -back.z));",
       "  vec2 tops = texture2D(topsMap, vec2(bearing / 360.0, 0.5)).rg * 20.0;",
-      "  vec3 mirrored = skyAt(back) * 0.6;",
+      "  vec3 mirrored = skyAt(back) * 0.72;",
       "  vec3 hill = airAt(back);",
       "  mirrored = mix(mirrored, hill * 0.52, smoothstep(0.35, -0.35, up - tops.g));",
       "  mirrored = mix(mirrored, hill * mix(0.5, 0.27, smoothstep(0.0, 6.0, up)), smoothstep(0.35, -0.35, up - tops.r));",
       "  float glance = pow(1.0 - clamp(dot(-look, facing), 0.0, 1.0), 3.2);",
-      "  vec3 deep = mix(vec3(0.021, 0.026, 0.03), vec3(0.034, 0.023, 0.017), 0.45);",
+      "  vec3 deep = mix(vec3(0.016, 0.05, 0.058), vec3(0.03, 0.046, 0.034), 0.45);",
       "  vec3 colour = mix(deep, mirrored, 0.1 + 0.86 * glance);",
-      // The sun's narrow path of bright dashes.
-      "  float turned = atan(look.x, -look.z) - atan(" + SUN_WAY[0].toFixed(4) + ", " + (-SUN_WAY[2]).toFixed(4) + ");",
-      "  float dashes = texture2D(noiseMap, vec2(lakePlace.x * 0.13, lakePlace.z * 0.41) + drift * 5.0).b * 0.6 + texture2D(noiseMap, lakePlace.xz * vec2(0.031, 0.11) - drift * 2.0).b * 0.4;",
-      "  float path = exp(-pow(abs(turned) / 0.023, 2.0)) * smoothstep(0.52, 0.03, -look.y) * step(0.0, -look.z);",
-      "  float glitter = smoothstep(0.88, 0.5, 1.0 - dashes * (0.42 + 0.5 * path)) * path * max(0.0, 1.0 - 1.2 * dayHaze);",
-      "  colour += vec3(1.5, 1.2, 0.85) * glitter + vec3(0.12, 0.08, 0.05) * path * (1.0 - dayHaze);",
+      // Glints: many cool ones on the river, few and far between on the lake.
+      "  float isRiver = step(0.0, lakePlace.y);",
+      "  float dashes = texture2D(noiseMap, vec2(lakePlace.x * 0.61, lakePlace.z * 0.83) + drift * 6.0).b * 0.45 + texture2D(noiseMap, lakePlace.zx * vec2(0.17, 0.29) - drift * 4.0).b * 0.55;",
+      "  float isBasin = step(length(lakePlace.xz - vec2(" + FOUNTAIN.x.toFixed(1) + ", " + FOUNTAIN.z.toFixed(1) + ")), " + FOUNTAIN.radius.toFixed(1) + ");",
+      "  colour = mix(colour, colour * vec3(0.5, 0.52, 0.5), isRiver);",
+      "  colour = mix(colour, vec3(0.13, 0.16, 0.07) + colour * 0.5, isBasin);",
+      "  colour += vec3(0.3, 0.46, 0.62) * smoothstep(0.58, 0.8, dashes) * mix(0.1 * calm, 0.62, isRiver) * (1.0 - 0.9 * isBasin) * (1.0 - 0.8 * dayHaze);",
       "  vec2 oval = (lakePlace.xz - vec2(0.0, -62.4)) / vec2(178.0, 50.0);",
       "  float beyond = max(smoothstep(0.86, 0.99, length(oval)), step(0.0, lakePlace.y));",
-      "  float cover = max(mix(0.12, 0.94, smoothstep(9.0, 62.0, away)), beyond);",
-      "  cover = max(cover, glitter);",
+      "  float cover = max(mix(0.12, 1.0, smoothstep(8.0, " + (farWater(quality) + 1).toFixed(1) + ", away)), beyond);",
       "  vec3 shown = showInWeather(colour, 0.5);",
       "  shown = mix(shown, showInWeather(airAt(look), 0.9), clamp(hazeBefore(vec3(lakePlace.x, 30.0, lakePlace.z)) * 1.5, 0.0, 0.97));",
       "  gl_FragColor = vec4(shown, cover);",

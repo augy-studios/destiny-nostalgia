@@ -3,6 +3,9 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 29 December 2026
 
+### v197
+- **The Farm** is rebuilt, and it's now a bright day there in Explore and Fishing. Look for the fountain garden, the shack with the water wheel and the ship in the barn.
+
 ### v196
 - **Sinking Docks** on Titan is rebuilt in Explore: the big white rigs stand where they should, and you can float under them, through the red SAFETY FIRST hall and up into the giant fan. The waves are twice as high.
 
