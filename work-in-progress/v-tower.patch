@@ -9469,7 +9469,7 @@ index 0000000..633f98a
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/tower-two-far.js b/main-site/js/explore/rooms/tower-two-far.js
-index d47e55e..81dd0ac 100644
+index d47e55e..5119bc6 100644
 --- a/main-site/js/explore/rooms/tower-two-far.js
 +++ b/main-site/js/explore/rooms/tower-two-far.js
 @@ -1,8 +1,9 @@
@@ -9486,7 +9486,7 @@ index d47e55e..81dd0ac 100644
  import { add, chanceAt, cross, unitOf } from "./tower-two-welder.js";
  
  // How many steps round and outwards the mountains have.
-@@ -33,21 +34,59 @@ function ridgeAt(x, z) {
+@@ -33,21 +34,66 @@ function ridgeAt(x, z) {
      share *= 0.5;
      size *= 2.07;
    }
@@ -9543,7 +9543,14 @@ index d47e55e..81dd0ac 100644
 +
 +// How far out a ring of the mountains lies, for a share from 0 to 1: a few rings for the
 +// valley and for what melts into the sky, and most of them for the slopes between.
-+function ringAt(share) {
++// The first two stand close together at the edge of the flat land, so that the hills cut
++// through it steeply: where the two met at a flat angle, their seam flickered from far off.
++const EDGE_RINGS = [1.018, 1.048];
++function ringAt(step, deep) {
++  if (step < EDGE_RINGS.length) {
++    return EDGE_RINGS[step];
++  }
++  const share = step / deep;
 +  const places = [[0, 1], [0.26, 1.66], [0.86, 2.82], [1, 3.6]];
 +  const next = Math.max(1, places.findIndex(([end]) => {
 +    return share <= end;
@@ -9553,7 +9560,7 @@ index d47e55e..81dd0ac 100644
  }
  
  // Puts together the far mesh. `detail` is that of the welder.
-@@ -56,20 +95,21 @@ export function makeFar(THREE, detail) {
+@@ -56,20 +102,21 @@ export function makeFar(THREE, detail) {
    const facings = [];
    const paints = [];
    const corners = [];
@@ -9580,16 +9587,16 @@ index d47e55e..81dd0ac 100644
      }
      if (around[0] * facing[0] + around[1] * facing[1] + around[2] * facing[2] > 0) {
        corners.push(start, start + 1, start + 2, start, start + 2, start + 3);
-@@ -98,7 +138,7 @@ export function makeFar(THREE, detail) {
+@@ -98,7 +145,7 @@ export function makeFar(THREE, detail) {
    const [round, deep] = RANGES[detail];
    const first = positions.length / 3;
    for (let step = 0; step <= deep; step += 1) {
 -    const far = (WALL.radius + 200) * (3.6 ** (step / deep));
-+    const far = (WALL.radius + 200) * ringAt(step / deep);
++    const far = (WALL.radius + 200) * ringAt(step, deep);
      for (let index = 0; index < round; index += 1) {
        const angle = (index / round) * Math.PI * 2;
        const [x, z] = [Math.cos(angle) * far, Math.sin(angle) * far];
-@@ -114,85 +154,18 @@ export function makeFar(THREE, detail) {
+@@ -114,85 +161,18 @@ export function makeFar(THREE, detail) {
      }
    }
  
@@ -9682,7 +9689,7 @@ index d47e55e..81dd0ac 100644
        if (row < up && index < around) {
          const one = start + row * (around + 1) + index;
          const two = one + around + 1;
-@@ -200,38 +173,6 @@ export function makeFar(THREE, detail) {
+@@ -200,38 +180,6 @@ export function makeFar(THREE, detail) {
        }
      }
    }

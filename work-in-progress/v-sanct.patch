@@ -1337,7 +1337,7 @@ index e7410fd..99c9903 100644
    }
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around-machines.js b/main-site/js/explore/ponds/sanctified-mind-around-machines.js
 new file mode 100644
-index 0000000..fc77c7f
+index 0000000..114c53a
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sanctified-mind-around-machines.js
 @@ -0,0 +1,512 @@
@@ -1724,7 +1724,7 @@ index 0000000..fc77c7f
 +  const parent = frameAt(THREE, 21.8, -0.5, 16.4, -0.66, -0.02, -0.105);
 +  for (const [x, y, z, wide, high, deep, turn, shade] of TOWER_BLOCKS) {
 +    addBlock(THREE, broken, frameAt(THREE, x, y, z, turn, 0, (random() - 0.5) * 0.04, parent), {
-+      size: [wide, high, deep], cuts: detail + 2, wear: 0.24, taper: 0.97, surface: PALE, moss: 0.22, colour: [0.84 * shade, 0.98 * shade, 1.0 * shade], tile: 4, random,
++      size: [wide, high, deep], cuts: detail + 2, wear: 0.11, taper: 0.97, surface: PALE, moss: 0.22, colour: [0.84 * shade, 0.98 * shade, 1.0 * shade], tile: 4, random,
 +      damage(spot) {
 +        // Torn along the band, whole elsewhere.
 +        const up = spot[1] + y;
@@ -1854,7 +1854,7 @@ index 0000000..fc77c7f
 +  ].join("\n"));
 +}
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around.js b/main-site/js/explore/ponds/sanctified-mind-around.js
-index e1a6923..c833d79 100644
+index e1a6923..167f894 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around.js
 @@ -1,21 +1,25 @@
@@ -2107,7 +2107,7 @@ index e1a6923..c833d79 100644
    group.add(leafMesh);
    await breathe();
 -  const tufts = pickTufts(random, { floor: countFor(quality, 800, 560, 300), ledge: countFor(quality, 1400, 1000, 480), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
-+  const tufts = pickTufts(random, { floor: countFor(quality, 800, 560, 300), ledge: countFor(quality, 1250, 900, 480), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
++  const tufts = pickTufts(random, { floor: countFor(quality, 800, 560, 300), ledge: countFor(quality, 1000, 760, 440), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
    await breathe();
    const tuftGeometry = makeTuftCards(THREE, countFor(quality, 3, 2, 2));
    const grassPicture = paintGrass(THREE, quality, random);
@@ -2129,7 +2129,7 @@ index e1a6923..c833d79 100644
    }
 +  // Beds of white lilies on the left, pink daisies on the right.
 +  const bloomMaterial = keepCardNormals(addSway(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: "#0d1116" }), sway, 0.06, "garden-blooms"));
-+  const lilies = pickBlooms(random, countFor(quality, 390, 210, 80), left.lilies, islandTops, function lilyColour(share) {
++  const lilies = pickBlooms(random, countFor(quality, 390, 170, 80), left.lilies, islandTops, function lilyColour(share) {
 +    const light = 0.95 + 0.5 * share;
 +    return [light, light, light * 1.05];
 +  });
@@ -2182,7 +2182,7 @@ index e1a6923..c833d79 100644
    // Ivy over the ledge's rim, and broad plants among its grass.
    const ivyMaterial = keepCardNormals(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 -  const ivy = placeMany(THREE, group, makeIvyLeaf(THREE), ivyMaterial, pickIvy(random, countFor(quality, 1200, 620, 330)));
-+  const ivy = plantMany(THREE, group, makeIvyLeaf(THREE), ivyMaterial, pickIvy(random, countFor(quality, 950, 560, 330)));
++  const ivy = plantMany(THREE, group, makeIvyLeaf(THREE), ivyMaterial, pickIvy(random, countFor(quality, 950, 400, 330)));
    ivy.name = "around-ivy";
    const broad = tufts.ledge.filter(function someTufts(tuft, index) { return index % 9 === 0; }).map(function plant(tuft) {
      return { x: tuft.x + 0.4, y: tuft.y + 0.02, z: tuft.z + 0.2, scale: 0.5 + tuft.sy * 0.5, rotation: tuft.rotation, colour: [0.8, 0.8, 0.8] };

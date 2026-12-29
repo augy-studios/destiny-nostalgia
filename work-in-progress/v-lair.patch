@@ -2926,7 +2926,7 @@ index 8e7e26f..2571972 100644
  }
  
 diff --git a/main-site/js/explore/ponds/sunken-lair-around.js b/main-site/js/explore/ponds/sunken-lair-around.js
-index addfa39..ddbb2c3 100644
+index addfa39..ef67c1e 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around.js
 @@ -19,12 +19,13 @@ import { countFor } from "../../fishing/scene-parts.js";
@@ -2938,7 +2938,8 @@ index addfa39..ddbb2c3 100644
 +import { buildBankCamp, buildDock, buildIsland } from "./sunken-lair-around-camps.js";
  import { makeGroundAt } from "./sunken-lair-around-ground.js";
  import { makeAir, makeSolidMaterial, makeSurfaces, makeTilingNoise } from "./sunken-lair-around-look.js";
- import { LAKE_LEVEL, insideBy, mix, rimAt, smooth, turnOf } from "./sunken-lair-around-plan.js";
+-import { LAKE_LEVEL, insideBy, mix, rimAt, smooth, turnOf } from "./sunken-lair-around-plan.js";
++import { LAKE_LEVEL, WALK_HUTS, insideBy, mix, rimAt, smooth, turnOf } from "./sunken-lair-around-plan.js";
  import { buildPlants, buildPool, makeFalls } from "./sunken-lair-around-plants.js";
 -import { makeWorks } from "./sunken-lair-around-shapes.js";
 +import { TIERS, TIER_SHARE, makeWorks } from "./sunken-lair-around-shapes.js";
@@ -2964,7 +2965,25 @@ index addfa39..ddbb2c3 100644
        .replace("colour += uSunColour * uGlint *", "colour += 0.05 * uSunColour * uGlint *");
      mesh.material = new THREE.ShaderMaterial({ uniforms: material.uniforms, vertexShader: openWater(material.vertexShader), fragmentShader: fragment, defines: Object.assign({}, material.defines), side: THREE.DoubleSide });
      old.dispose();
-@@ -218,7 +220,7 @@ export async function buildAround(THREE, options) {
+@@ -177,6 +179,17 @@ function outsideAt(place, hill) {
+   return Math.max(over, smooth(hill - 4, hill, place.y));
+ }
+ 
++// How far a place is inside one of the great huts: 1 in it, 0 out of it.
++function hutShareAt(place) {
++  let share = 0;
++  for (const hut of Object.values(WALK_HUTS)) {
++    if (place.y > hut.y - 0.5 && place.y < hut.y + hut.high) {
++      share = Math.max(share, 1 - smooth(hut.radius - 1, hut.radius + 1, Math.hypot(place.x - hut.x, place.z - hut.z)));
++    }
++  }
++  return share;
++}
++
+ // The stone close round someone who flies through the rock itself, so that there is
+ // never a hollow shell to look into. The deeper one is, the closer it comes. It is
+ // always drawn, tiny where it is not needed, and so it also tells where the eye is.
+@@ -218,7 +231,7 @@ export async function buildAround(THREE, options) {
    const air = makeAir(THREE);
    const solid = makeSolidMaterial(THREE, surfaces, air, quality);
    const works = makeWorks(THREE, countOf(2, 1, 0));
@@ -2973,7 +2992,7 @@ index addfa39..ddbb2c3 100644
    for (let index = 0; index < steps.length; index += 1) {
      steps[index](works, countOf, THREE);
      await breathe();
-@@ -230,9 +232,14 @@ export async function buildAround(THREE, options) {
+@@ -230,9 +243,14 @@ export async function buildAround(THREE, options) {
    group.add(stone);
    const outer = [];
    const inner = [];
@@ -2988,7 +3007,16 @@ index addfa39..ddbb2c3 100644
      } else {
        inner.push(mesh);
      }
-@@ -276,6 +283,10 @@ export async function buildAround(THREE, options) {
+@@ -259,6 +277,8 @@ export async function buildAround(THREE, options) {
+     sheets: [],
+     groundAt,
+     groundReach: LAND_REACH,
++    // The cave drips now and then, but not in the huts: 1 inside one, 0 elsewhere.
++    drynessAt: hutShareAt,
+     // Moves the water and the leaves, and changes the air between the cave and the
+     // open hill.
+     update(seconds) {
+@@ -276,6 +296,10 @@ export async function buildAround(THREE, options) {
        for (const mesh of inner) {
          mesh.visible = inside > -60 || eye.y > 40;
        }

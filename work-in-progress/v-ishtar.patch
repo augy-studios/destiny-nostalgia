@@ -44,7 +44,7 @@ index 6c1a2f5..da7cb19 100644
      ],
      isOpen: true,
 diff --git a/main-site/js/explore/rooms/reestablish-power-around.js b/main-site/js/explore/rooms/reestablish-power-around.js
-index 39971e0..6c0cfd5 100644
+index 39971e0..d42c856 100644
 --- a/main-site/js/explore/rooms/reestablish-power-around.js
 +++ b/main-site/js/explore/rooms/reestablish-power-around.js
 @@ -1,7 +1,7 @@
@@ -85,7 +85,7 @@ index 39971e0..6c0cfd5 100644
 -  medium: { wall: 2.7, wallRows: 21, outer: 6.6, outerRows: 27, plain: 9.6, floor: 4, lip: 1.7, turns: 120, peak: 15, stackLow: -24 },
 -  high: { wall: 1.9, wallRows: 30, outer: 4.4, outerRows: 40, plain: 5.5, floor: 3, lip: 1.1, turns: 180, peak: 23, stackLow: -28 },
 +  low: { wall: 5.2, wallRows: 11, outer: 12, outerRows: 11, plain: 14.6, floor: 6, lip: 3.4, turns: 64, peak: 9, stackLow: -10 },
-+  medium: { wall: 2.9, wallRows: 19, outer: 7.2, outerRows: 24, plain: 9.6, floor: 4, lip: 1.7, turns: 120, peak: 15, stackLow: -24 },
++  medium: { wall: 3.3, wallRows: 16, outer: 8.4, outerRows: 19, plain: 10.4, floor: 4, lip: 1.8, turns: 104, peak: 15, stackLow: -24 },
 +  high: { wall: 2.6, wallRows: 21, outer: 6, outerRows: 24, plain: 7, floor: 3, lip: 1.1, turns: 156, peak: 23, stackLow: -16 },
  };
  
@@ -2093,7 +2093,7 @@ index 48b41a9..971766d 100644
    return {
 diff --git a/main-site/js/explore/rooms/reestablish-power-pillars.js b/main-site/js/explore/rooms/reestablish-power-pillars.js
 new file mode 100644
-index 0000000..cc2ebea
+index 0000000..42c9a7f
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-pillars.js
 @@ -0,0 +1,149 @@
@@ -2105,7 +2105,7 @@ index 0000000..cc2ebea
 +
 +// Where they stand, as [x, z]; the open air is on the side of the street.
 +const LINE = [[43.6, 5.4], [46, 11], [47.4, 25], [48.2, 44], [47.2, 57], [44, 65]];
-+const SHAPES = { low: { around: 5, layers: 3 }, medium: { around: 7, layers: 5 }, high: { around: 9, layers: 7 } };
++const SHAPES = { low: { around: 5, layers: 3 }, medium: { around: 6, layers: 5 }, high: { around: 9, layers: 7 } };
 +
 +// The heap of broken rock along their feet: from where to where along the
 +// yard, how far it reaches out from the line, and how high it lies there.
@@ -2185,7 +2185,7 @@ index 0000000..cc2ebea
 +
 +// The slope of sand and stones that has come down from the cliff.
 +function buildRubble(surface, quality) {
-+  const { columns, step, stones } = { low: { columns: 4, step: 3.4, stones: 8 }, medium: { columns: 8, step: 1.7, stones: 44 }, high: { columns: 14, step: 1, stones: 84 } }[quality];
++  const { columns, step, stones } = { low: { columns: 4, step: 3.4, stones: 8 }, medium: { columns: 8, step: 1.7, stones: 30 }, high: { columns: 14, step: 1, stones: 66 } }[quality];
 +  const rows = [];
 +  const count = Math.round((RUBBLE.far - RUBBLE.near) / step);
 +  for (let column = 0; column <= columns; column += 1) {

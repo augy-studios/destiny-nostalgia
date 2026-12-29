@@ -363,7 +363,7 @@ index a08131e..6871867 100644
        { from: placeAt(-6, 4.4, -14), to: placeAt(-9, 0.8, 7), wide: [6, 9], colour: cream, flow: 0.02 },
        { from: placeAt(-5, 3, -14), to: placeAt(-11, 1.2, 9), wide: [4, 6], colour: cream, flow: 0.03 },
 diff --git a/main-site/js/explore/rooms/iatros-ground.js b/main-site/js/explore/rooms/iatros-ground.js
-index f90a8a8..761fcb9 100644
+index f90a8a8..4190e81 100644
 --- a/main-site/js/explore/rooms/iatros-ground.js
 +++ b/main-site/js/explore/rooms/iatros-ground.js
 @@ -1,6 +1,7 @@
@@ -390,6 +390,8 @@ index f90a8a8..761fcb9 100644
  
 +/* The high island. */
 +
++// The way from the island's middle to the ledge behind the tower on the terrace, as an angle.
++const TOWER_LEDGE = 1.16;
 +const HIGH_MIDDLE = [24, 18];
 +const HIGH_FLOOR = 7.05;
 +// The round plate, and how far the pale ring round it reaches.
@@ -404,8 +406,6 @@ index f90a8a8..761fcb9 100644
 +  left: [11.4, 13.9],
 +  right: [38.4, 35],
 +};
-+// The way from the island's middle to the ledge behind the tower on the terrace, as an angle.
-+const TOWER_LEDGE = 1.16;
 +export const STEPS = { left: 14.1, right: 20.6, front: 24.4, back: 27.5, count: 7 };
 +
 +// How far a place is from a line through several points, flat on the ground.
@@ -1005,7 +1005,7 @@ index 0000000..8d50e73
 +  });
 +}
 diff --git a/main-site/js/explore/rooms/iatros-inside.js b/main-site/js/explore/rooms/iatros-inside.js
-index 20c179f..e0ab98c 100644
+index 20c179f..709ce9e 100644
 --- a/main-site/js/explore/rooms/iatros-inside.js
 +++ b/main-site/js/explore/rooms/iatros-inside.js
 @@ -1,9 +1,13 @@
@@ -1033,7 +1033,7 @@ index 20c179f..e0ab98c 100644
  // The two broken bridges of the game: [from x, from z, to x, to z, half width].
  const OLD_BRIDGES = [[27, 3, 22, -22, 3.6], [13.5, 6, 9.5, -19, 3], [38, 2, 31, -26, 2.8]];
  
-@@ -39,20 +46,22 @@ function isIn([left, right, low, high, back, front], x, y, z) {
+@@ -39,20 +46,23 @@ function isIn([left, right, low, high, back, front], x, y, z) {
    return x > left && x < right && y > low && y < high && z > back && z < front;
  }
  // The game's dark works at the right and behind, and two of its stumps.
@@ -1058,11 +1058,12 @@ index 20c179f..e0ab98c 100644
  // How large the blocks are that the rock is broken into, and how far they stand out.
  const VAULT_BLOCKS = { size: 11, out: -3.6 };
  const ROCK_BLOCKS = { size: 4.4, out: 2 };
++// Boulders of the game at the south rim of the high island: [x, z, size].
 +const RIM_BOULDERS = [[31, 31.5, 2], [22, 32, 1.6], [15.5, 30.5, 1.2]];
  const OLD_BOULDERS = [[33, 43, 5, 12, 6.4, 16], [33, 43, 4, 13, 21, 32]];
  
  // How far a place is from the line between two others.
-@@ -298,7 +307,7 @@ function drawShadows({ THREE, scene, renderer }, kit) {
+@@ -298,7 +308,7 @@ function drawShadows({ THREE, scene, renderer }, kit) {
  
  // The surfaces only the new parts have.
  function addSurfaces(kit) {
@@ -1071,7 +1072,7 @@ index 20c179f..e0ab98c 100644
    kit.addSurface(FUNGUS, "plant", { shade: [0.05, 0.05, 0.035], pale: [0.62, 0.66, 0.6], cells: { metres: 0.85, vein: [0.6, 0.62, 0.13], isFlat: false }, shine: 0.7, ownLight: 0.03 });
    // The middle floor glows evenly, and takes only a part of the falling light.
    kit.addSurface(PAVING, "slab", { shade: [0.06, 0.08, 0.1], pale: [0.4, 0.53, 0.58], ownLight: 0.11, sunShare: 0.2, shine: 0.3, isPaved: true });
-@@ -307,6 +316,56 @@ function addSurfaces(kit) {
+@@ -307,6 +317,56 @@ function addSurfaces(kit) {
    kit.addSurface(DUST, "sand", { shade: [0.2, 0.25, 0.32], pale: [0.72, 0.8, 0.9], sunShare: 0.3 });
  }
  
@@ -1128,7 +1129,7 @@ index 20c179f..e0ab98c 100644
  // Builds everything inside the cave into `group`. Returns { isOutside(place), sky, dispose() }.
  // isOutside says whether a place lies behind the cave's walls,
  // and `sky` is the bright round behind the hole in the roof, or null.
-@@ -327,11 +386,13 @@ export async function buildInside(parts, kit, group, rest) {
+@@ -327,11 +387,13 @@ export async function buildInside(parts, kit, group, rest) {
      });
      return !isBulb && !isOnHangingRoot(x, y, z) && !isIn(OLD_STACK, x, y, z) && !OLD_ROOTS.some((box) => { return isIn(box, x, y, z); });
    });
@@ -1142,7 +1143,7 @@ index 20c179f..e0ab98c 100644
    await rest();
    addSurfaces(kit);
    // Of the new halls' walls only what lies behind the old wall is wanted.
-@@ -339,8 +400,13 @@ export async function buildInside(parts, kit, group, rest) {
+@@ -339,8 +401,13 @@ export async function buildInside(parts, kit, group, rest) {
    buildEastHall(kit);
    const halls = kit.addPieces(group, isBehindVault);
    const west = await buildWest(kit, rest);
@@ -1156,7 +1157,7 @@ index 20c179f..e0ab98c 100644
    buildUndersides(kit);
    const pieces = kit.addPieces(group);
    await rest();
-@@ -368,7 +434,8 @@ export async function buildInside(parts, kit, group, rest) {
+@@ -368,7 +435,8 @@ export async function buildInside(parts, kit, group, rest) {
    }
    await rest();
    group.add(kit.streams([...west.streams, ...middle.streams, ...east.streams]));
