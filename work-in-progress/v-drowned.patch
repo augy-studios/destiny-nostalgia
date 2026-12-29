@@ -683,10 +683,10 @@ index 0000000..200f420
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js
 new file mode 100644
-index 0000000..356fedb
+index 0000000..bff8d16
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js
-@@ -0,0 +1,260 @@
+@@ -0,0 +1,264 @@
 +// Explore: how the caves of the Bay of Drowned Wishes look (see
 +// drowned-wishes-around-lair.js). Shader pieces only; the look file
 +// (drowned-wishes-around-look.js) puts them together with what the rest of the
@@ -695,7 +695,7 @@ index 0000000..356fedb
 +// air seen from above.
 +
 +import { CAVE_FIELD, POOL } from "./drowned-wishes-around-caves-plan.js";
-+import { LAIR, MOUTH, MOUTH_FRONT } from "./drowned-wishes-around-plan.js";
++import { DOOR_FRONT, LAIR, MOUTH, MOUTH_FRONT } from "./drowned-wishes-around-plan.js";
 +
 +// A number written for a shader.
 +function written(value) {
@@ -748,6 +748,10 @@ index 0000000..356fedb
 +  "if (bayPoint.z < 68.0 && bayPoint.z > 50.0 && bayPoint.x < 48.0) {",
 +  "  float along = bayPoint.x - " + written(MOUTH.x) + ";",
 +  "  if (bayPoint.z < " + written(MOUTH_FRONT.z) + " + min(0.0, along) * " + written(-MOUTH_FRONT.left) + " + max(0.0, along) * " + written(MOUTH_FRONT.right) + ") { discard; }",
++  "}",
++  "if (bayPoint.x < 85.0 && bayPoint.z < -90.0) {",
++  "  float beside = bayPoint.z - (" + written(DOOR_FRONT.z) + ");",
++  "  if (bayPoint.x < " + written(DOOR_FRONT.x) + " + min(0.0, beside) * " + written(DOOR_FRONT.far) + " - max(0.0, beside) * " + written(DOOR_FRONT.near) + ") { discard; }",
 +  "}",
 +  "float stuff = floor(bayMark.x + 0.5);",
 +  "float tone = bayMark.y / 100.0;",
@@ -949,7 +953,7 @@ index 0000000..356fedb
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
 new file mode 100644
-index 0000000..acad78d
+index 0000000..9a8f52d
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
 @@ -0,0 +1,495 @@
@@ -983,7 +987,7 @@ index 0000000..acad78d
 +// 1). `rough` is how far the blocks of their walls stand out (metres).
 +const PASSAGES = [
 +  // The recess before the door, wide open to the bay.
-+  { line: [[82, 3.7, -117.5, 9, 11.5], [84.4, 3.7, -117.5, 7.4, 9.6], [86.6, 3.75, -117.5, 5, 6.8]], roof: "arch", rough: 0.5 },
++  { line: [[77, 1.4, -117.5, 10.4, 14.5], [82, 2.2, -117.5, 9, 13], [84.4, 3.7, -117.5, 7.4, 9.6], [86.6, 3.75, -117.5, 5, 6.8]], roof: "arch", rough: 0.5 },
 +  { line: [[90, 3.9, -117.5, 3.9, 5.4], [93.5, 4.3, -118, 4.7, 6.2], [98, 5.1, -118.9, 4.3, 6.6], [102.5, 6.3, -119, 4, 7], [106.5, 7.9, -117.4, 4.4, 8], [110, 9.2, -114, 5.4, 9]], roof: "arch", rough: 1.6 },
 +  // Out behind the terrace, and all the way back through the cliff.
 +  {
@@ -1439,7 +1443,7 @@ index 0000000..acad78d
 +// The pieces the caves are drawn in, so that those out of sight cost nothing:
 +// boxes [least x, y, z] to [most x, y, z], side by side without gaps.
 +export const CAVE_PIECES = [
-+  { name: "around-tunnel", from: [84.6, 0, -132], to: [107, 20, -104] },
++  { name: "around-tunnel", from: [78.6, 0, -132], to: [107, 20, -104] },
 +  { name: "around-hall", from: [107, 0, -132], to: [152, 48, -47] },
 +  { name: "around-passage-far", from: [120, 3, -47], to: [152, 18, 8] },
 +  { name: "around-passage-near", from: [50, -3, 8], to: [140, 17, MOUTH.z + 1.2] },
@@ -1449,10 +1453,10 @@ index 0000000..acad78d
 +  { name: "around-pool-cave", from: [54, -3, MOUTH.z + 1.2], to: [110, 16, 106] },
 +];
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-lair.js b/main-site/js/explore/ponds/drowned-wishes-around-lair.js
-index f8f4ed7..40220f5 100644
+index f8f4ed7..fbe632f 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-lair.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-lair.js
-@@ -1,251 +1,548 @@
+@@ -1,251 +1,555 @@
 -// Explore: the caves of the Bay of Drowned Wishes (see drowned-wishes-around.js):
 -// the tunnel behind the door with the blue light, the round chamber it leads to,
 -// lit through a hole in its roof, and the cave one comes in by at the back.
@@ -1586,23 +1590,13 @@ index f8f4ed7..40220f5 100644
 +    // The dark glittering bank beside the exit.
 +    if (pointZ > -60 && pointX > 131 && pointY > 9.6 && upward > -0.4 && vein > 0.5) {
 +      stuff = STUFF.sparks;
-+    }
+     }
+-    rows.push(numbers);
 +    if (pointZ > -66) {
 +      wet = 0.35;
 +      tone *= 0.95;
 +    }
 +    return fillMark(answer, stuff, tone, mossy, wet);
-+  }
-+  if (pointZ < -47) {
-+    // The tunnel, with a skirt of glittering gravel under the hanging crystal.
-+    if (Math.hypot(pointX - 105.6, pointZ + 113.4) < 4.4 && pointY < 10.4 && upward > 0.05) {
-+      stuff = STUFF.sparks;
-+    }
-+    if (upward > 0.5) {
-+      tone += 0.12;
-     }
--    rows.push(numbers);
-+    return fillMark(answer, stuff, tone, 0, 0);
    }
 -  weave(heap, rows, false);
 -  if (isClosed) {
@@ -1612,22 +1606,32 @@ index f8f4ed7..40220f5 100644
 -    const back = heap.corner(end[0] + 1.6, end[1] + end[4] * 0.4, end[2] + 1.2, [KIND.cave, 0.8, 0, 0.1]);
 -    for (let turn = 1; turn < last.length; turn += 1) {
 -      heap.face(last[turn - 1], last[turn], back);
++  if (pointZ < -47) {
++    // The tunnel, with a skirt of glittering gravel under the hanging crystal.
++    if (Math.hypot(pointX - 105.6, pointZ + 113.4) < 4.4 && pointY < 10.4 && upward > 0.05) {
++      stuff = STUFF.sparks;
++    }
++    if (upward > 0.5) {
++      tone += 0.12;
+     }
++    return fillMark(answer, stuff, tone, 0, 0);
++  }
 +  if (pointZ < 74 && pointX > 50) {
 +    // The wet passage.
 +    wet = 0.95 * smoothStep(0.3, 0.8, upward);
 +    if (pointX > 88 && pointZ > 62) {
 +      wet = 0;
 +      tone = 0.95;
-     }
++    }
 +    return fillMark(answer, stuff, tone, 0.05, wet);
-   }
++  }
 +  // The caves behind the mouth.
 +  mossy = 0.12;
 +  wet = 0.45 * smoothStep(0.3, 0.8, upward);
 +  if (pointX < 26) {
 +    mossy = 0;
 +    wet = smoothStep(0.3, 0.8, upward) * smoothStep(94, 80, pointZ);
-+  }
+   }
 +  if (Math.hypot(pointX - POOL.x, pointZ - POOL.z) < 15) {
 +    wet = smoothStep(2.2, 1, pointY);
 +    mossy = 0.5 * smoothStep(1.8, 0.9, pointY);
@@ -1942,6 +1946,9 @@ index f8f4ed7..40220f5 100644
 +/* Cut blocks                                                           */
 +/* ------------------------------------------------------------------ */
 +
++// Where the open porch of the door ends and the caves' own floor begins (x).
++const PORCH_END = 84.6;
++
 +// Loose blocks and slabs: [x, y (its middle), z, wide, tall, deep, turned round
 +// x, y, z, tone]. Broken square, as the rock breaks there.
 +const BLOCKS = [
@@ -2166,6 +2173,10 @@ index f8f4ed7..40220f5 100644
 +        continue;
 +      }
 +      if (piece.name === "around-porch" && pointZ < mouthFrontAt(pointX)) {
++        return false;
++      }
++      // The porch in front of the door is open ground.
++      if (piece.name === "around-tunnel" && pointX < PORCH_END) {
 +        return false;
        }
 +      const column = piece.columnAt(pointX, pointZ);
@@ -2556,7 +2567,7 @@ index 6906508..207f44c 100644
    material.customProgramCacheKey = function cacheKey() {
      return "drowned-wishes-around-" + kindName;
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-plan.js b/main-site/js/explore/ponds/drowned-wishes-around-plan.js
-index aefce47..4edbdd1 100644
+index aefce47..5163cd7 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-plan.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-plan.js
 @@ -3,8 +3,8 @@
@@ -2570,7 +2581,7 @@ index aefce47..4edbdd1 100644
  //
  // The pond of Fishing draws the three great boulders small and near, for one who
  // stands still. Here they have their true size, and stand 1.8 times as far off,
-@@ -19,11 +19,23 @@ export const SUN_WAY = [0.668, 0.5, -0.551];
+@@ -19,11 +19,25 @@ export const SUN_WAY = [0.668, 0.5, -0.551];
  // The block of ground and light that is worked out: least and most x and z.
  export const FIELD = { left: -150, right: 96, near: 96, far: -196 };
  
@@ -2596,10 +2607,12 @@ index aefce47..4edbdd1 100644
 +  }
 +  return MOUTH_FRONT.z + MOUTH_FRONT.right * (pointX - MOUTH.x);
 +}
++// The same for the porch of the door: least x, falling off to both sides.
++export const DOOR_FRONT = { x: 83.7, z: -117, far: 0.27, near: 0.55 };
  // The free pinnacle in front of the cliff, and the spire far out.
  export const PINNACLE = { x: 67, z: -57 };
  export const SPIRE = { x: 122, z: -272 };
-@@ -58,7 +70,7 @@ export const CLIFF = [
+@@ -58,7 +72,7 @@ export const CLIFF = [
  ];
  
  // The way of the game along the cliff's foot, and up to the door.
@@ -2608,7 +2621,7 @@ index aefce47..4edbdd1 100644
  // The second way: from the bend to the pale ledges at the far end.
  export const LEDGE_PATH = [[58, -98], [56, -118], [50, -134]];
  
-@@ -75,6 +87,20 @@ export function awayFrom(line, pointX, pointZ) {
+@@ -75,6 +89,20 @@ export function awayFrom(line, pointX, pointZ) {
    return nearest;
  }
  
@@ -2629,7 +2642,7 @@ index aefce47..4edbdd1 100644
  // How far a point is on the bay's side of the cliff's foot (metres, below 0
  // under the cliff). Only roughly right far out.
  export function awayFromCliff(pointX, pointZ) {
-@@ -107,9 +133,9 @@ function pool(pointX, pointZ, middleX, middleZ, radiusX, radiusZ, seed) {
+@@ -107,9 +135,9 @@ function pool(pointX, pointZ, middleX, middleZ, radiusX, radiusZ, seed) {
  export function grassAt(pointX, pointZ) {
    const path = Math.min(awayFrom(PATH, pointX, pointZ), awayFrom(LEDGE_PATH, pointX, pointZ));
    const patches = fractalNoise(pointX * 0.13 + 70, pointZ * 0.13 + 70, 811, 3);
@@ -2642,7 +2655,7 @@ index aefce47..4edbdd1 100644
  }
  
  // The height of the ground at a place, before the grid rounds it off.
-@@ -140,7 +166,12 @@ export function groundHeight(pointX, pointZ) {
+@@ -140,7 +168,12 @@ export function groundHeight(pointX, pointZ) {
    // The bank up to the door.
    height += 1.3 * smoothStep(17, 3, Math.hypot(pointX - DOOR.x, pointZ - DOOR.z));
    // The path is trodden a little into the ground.

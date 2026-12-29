@@ -1170,7 +1170,7 @@ index 00058d5..7287c5d 100644
    for (const mesa of MESAS) {
      pile.moveTo(mesa.x, 0, mesa.z, mesa.turn);
 diff --git a/main-site/js/explore/ponds/throne-world-around-ruin.js b/main-site/js/explore/ponds/throne-world-around-ruin.js
-index 949468c..b252fdd 100644
+index 949468c..ea32c91 100644
 --- a/main-site/js/explore/ponds/throne-world-around-ruin.js
 +++ b/main-site/js/explore/ponds/throne-world-around-ruin.js
 @@ -1,7 +1,7 @@
@@ -1327,7 +1327,7 @@ index 949468c..b252fdd 100644
        const flat = geometry.toNonIndexed();
        flat.computeVertexNormals();
 -      const light = 0.75 + random() * 0.45;
-+      const light = 1.15 + random() * 0.6;
++      const light = 0.98 + random() * 0.3;
        pile.add(flat, Object.assign({}, LOOK.plank, { colour: LOOK.plank.colour.map(function dim(value) {
          return value * light;
        }) }), true);

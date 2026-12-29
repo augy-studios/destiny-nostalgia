@@ -32,7 +32,7 @@ index 6c1a2f5..9c57297 100644
      isOpen: true,
    },
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
-index 4dbdb3f..915cc77 100644
+index 4dbdb3f..f1ff2c5 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
 @@ -1,11 +1,12 @@
@@ -208,7 +208,24 @@ index 4dbdb3f..915cc77 100644
  }
  
  // How far out the ice is in a direction across the cave, in shares of its radius.
-@@ -289,22 +299,22 @@ export function buildPassage(works) {
+@@ -267,12 +277,14 @@ export function buildPassage(works) {
+   const along = [20, 34, 58][works.detail];
+   const [first, last] = [PASSAGE[0][2], PASSAGE[PASSAGE.length - 1][2]];
+   works.skin(around, along, (column, row) => {
+-    const z = mix(first, last, row / along);
++    const z = mix(first + 1.2, last, row / along);
+     const own = passageAt(z);
+     const turn = (column / around) * FULL_TURN;
+     const [side, up] = [Math.sin(turn), -Math.cos(turn)];
+     const middle = own.floor + own.radius * 0.45;
+-    const ragged = facesAt(z, side, up, own.radius) + (noise(side * 5, up * 5, z * 0.5) - 0.5) * 0.05;
++    let ragged = facesAt(z, side, up, own.radius) + (noise(side * 5, up * 5, z * 0.5) - 0.5) * 0.05;
++    // At the chasm its end hides in the thick lip round the mouth.
++    ragged = mix(Math.min(1.05, Math.max(1, ragged)), ragged, smooth(first + 4, first + 8, z));
+     const x = own.x + side * own.radius * ragged * 1.06;
+     let y = middle + (up * own.radius * ragged) / 1.08;
+     // Its floor is trodden flat, with drifts at the sides.
+@@ -289,32 +301,40 @@ export function buildPassage(works) {
    const random = seededRandom(661);
    // Vex plates in the floor, and blocks that lean out of the ice.
    for (let index = 0; index < [6, 9, 14][works.detail]; index += 1) {
@@ -237,8 +254,48 @@ index 4dbdb3f..915cc77 100644
    rims.forEach(([z, faces, radius, x, spread], rim) => {
      const floor = passageAt(z).floor;
      const [columns, rows] = [[20, 7], [32, 10], [54, 16]][works.detail];
-@@ -330,19 +340,93 @@ export function buildPassage(works) {
-       icicle(works, [x + Math.sin(turn) * (radius + 0.4), floor + radius * 0.42 + Math.cos(turn) * (radius + 0.5), z + (random() - 0.5) * 2.2], long + 0.7, 0.1 + 0.05 * long, index + rim * 9, like(ICE, { b: 0.9 }));
+     works.skin(columns, rows, (column, row) => {
+       const turn = -2.35 + (4.7 * column) / columns;
+       const share = row / rows;
+-      const reach = radius * (0.93 + spread * share * share + 0.1 * share);
++      let reach = radius * (0.93 + spread * share * share + 0.1 * share);
+       const out = faces * (4.6 * Math.sin(Math.min(1, share * 1.25) * Math.PI * 0.86) - 5.5 * share * share * share);
+-      const rough = (creased(Math.sin(turn) * 3.2 + rim, share * 2.4, Math.cos(turn) * 3.2) - 0.4) * 2.8 * (0.3 + share) + (noise(Math.sin(turn) * 7, share * 7, Math.cos(turn) * 7 + rim) - 0.5) * 1.1;
+-      return [x + Math.sin(turn) * (reach + rough * 0.5), floor + radius * 0.42 + Math.cos(turn) * (reach + rough * 0.5) * 0.94, z - faces * 1.5 + out + rough * 0.35 * faces];
++      let rough = (creased(Math.sin(turn) * 3.2 + rim, share * 2.4, Math.cos(turn) * 3.2) - 0.4) * 2.8 * (0.3 + share) + (noise(Math.sin(turn) * 7, share * 7, Math.cos(turn) * 7 + rim) - 0.5) * 1.1;
++      let back = 0;
++      if (rim === 0) {
++        // It covers the ragged hole in the chasm's wall all round, starts inside the
++        // tunnel's own ice, and its two ends sink into the wall behind the lower lip.
++        rough = Math.max(rough, mix(-0.5, 0.1, smooth(0.4, 0.65, share)));
++        reach += 1.5 * smooth(0.13, 0, share) + 0.6 * smooth(0.4, 0.7, share);
++        back = 4.5 * smooth(1.95, 2.35, Math.abs(turn)) * smooth(0.1, 0.4, share);
++      }
++      return [x + Math.sin(turn) * (reach + rough * 0.5), floor + radius * 0.42 + Math.cos(turn) * (reach + rough * 0.5) * 0.94, z - faces * 1.5 + out + rough * 0.35 * faces + back];
+     }, (column, row, place, normal) => {
+       let look = like(ICE, { b: 0.55, c: 0.3 * smooth(0.5, 0.9, normal[1]), ao: 0.7 + 0.3 * smooth(-0.5, 0.6, normal[1]) });
+       if (rim === 1) {
+@@ -324,25 +344,110 @@ export function buildPassage(works) {
+     }, { isTurned: faces < 0, spotAt: () => {
+       return [0, 0];
+     } });
+-    for (let index = 0; index < [10, 18, 30][works.detail]; index += 1) {
++    // Few and thin at the chasm, as the dark mouth has long ones of its own.
++    let count = [10, 18, 30][works.detail];
++    let thin = 1;
++    let look = like(ICE, { b: 0.9 });
++    if (rim === 0) {
++      count = [6, 10, 16][works.detail];
++      thin = 0.5;
++      look = like(ICE, { b: 0.1, tint: [0.34, 0.42, 0.52] });
++    }
++    for (let index = 0; index < count; index += 1) {
+       const turn = (random() - 0.5) * 1.7;
+       const long = 0.7 + 2.9 * random() * random();
+-      icicle(works, [x + Math.sin(turn) * (radius + 0.4), floor + radius * 0.42 + Math.cos(turn) * (radius + 0.5), z + (random() - 0.5) * 2.2], long + 0.7, 0.1 + 0.05 * long, index + rim * 9, like(ICE, { b: 0.9 }));
++      // Their roots stay in the lip, also where it is thin.
++      const root = radius + 0.5 - 0.6 * (1 - rim);
++      icicle(works, [x + Math.sin(turn) * root, floor + radius * 0.42 + Math.cos(turn) * root, z + (random() - 0.5) * 2.2 + 0.5 * (1 - rim)], long + 0.7, (0.1 + 0.05 * long) * thin, index + rim * 9, look);
      }
    });
 -  // Broad broken slabs of ice that lie over one another beside the wet way.
@@ -336,7 +393,7 @@ index 4dbdb3f..915cc77 100644
  }
  
  /* ------------------------------------------------------------------ */
-@@ -363,7 +447,7 @@ export function buildHill(works) {
+@@ -363,7 +468,7 @@ export function buildHill(works) {
    const reachAt = (row) => {
      const share = row / rows;
      // Finer over the edge of the hill than far down in the mist.
@@ -345,7 +402,7 @@ index 4dbdb3f..915cc77 100644
    };
    const placeAt = (column, row) => {
      const turn = (column / columns) * FULL_TURN;
-@@ -407,12 +491,12 @@ export function buildHill(works) {
+@@ -407,12 +512,12 @@ export function buildHill(works) {
      const x = CANYON.x - 31 + (62 * (column + 0.5)) / across;
      const z = CANYON.to + 16 - (84 * (row + 0.5)) / back;
      const height = hillAt(x, z);
@@ -360,7 +417,7 @@ index 4dbdb3f..915cc77 100644
    const look = like(ICE, { a: 1, b: 0.85, c: 0.12, tint: [0.98, 0.98, 1.03] });
    works.at(place, yaw, () => {
      const sides = 7;
-@@ -452,7 +536,7 @@ export function buildOutside(works) {
+@@ -452,7 +557,7 @@ export function buildOutside(works) {
          more = 7;
        }
        const tall = (17 + 11 * random() + more) * mix(1, 0.5, smooth(CANYON.from + 24, CANYON.to + 4, z));
@@ -369,7 +426,7 @@ index 4dbdb3f..915cc77 100644
      }
    }
    // The Vex floor that runs out between them, and its broken end.
-@@ -483,14 +567,14 @@ export function buildOutside(works) {
+@@ -483,14 +588,14 @@ export function buildOutside(works) {
    }
    // A great beam that leans over the canyon, and blocks on its left.
    const cold = like(PLATES, { kind: KIND.frozen, a: 0.24, tint: [0.56, 0.63, 0.74] });
@@ -387,7 +444,7 @@ index 4dbdb3f..915cc77 100644
    stuck.forEach(([x, z, wide, tall, roll, yaw], index) => {
      works.at([x, hillAt(x, z) - tall * 0.42, z], yaw, () => {
        vexBlock(works, [wide, tall, wide * 0.8], index + 161, cold, { smallest: finest(works, 2.1), deepest: 0.8, bare: 0.2 });
-@@ -505,7 +589,7 @@ export function buildOutside(works) {
+@@ -505,7 +610,7 @@ export function buildOutside(works) {
      const reach = wallAt(turn).radius + 4 + random() * 70;
      const x = MIDDLE.x + Math.sin(turn) * reach;
      const z = MIDDLE.z + Math.cos(turn) * reach;
@@ -396,7 +453,7 @@ index 4dbdb3f..915cc77 100644
        continue;
      }
      if (random() < 0.35) {
-@@ -517,7 +601,7 @@ export function buildOutside(works) {
+@@ -517,7 +622,7 @@ export function buildOutside(works) {
      for (let piece = 0; piece < count; piece += 1) {
        const [px, pz] = [x + (random() - 0.5) * 13, z + (random() - 0.5) * 13];
        const tall = 9 + 17 * random() * random();
@@ -405,7 +462,7 @@ index 4dbdb3f..915cc77 100644
      }
    }
  }
-@@ -548,11 +632,11 @@ export function buildFarHills(works) {
+@@ -548,11 +653,11 @@ export function buildFarHills(works) {
  /* In the rock                                                          */
  /* ------------------------------------------------------------------ */
  
@@ -422,10 +479,10 @@ index 4dbdb3f..915cc77 100644
    }
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
 new file mode 100644
-index 0000000..27eedef
+index 0000000..c5106a3
 --- /dev/null
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
-@@ -0,0 +1,218 @@
+@@ -0,0 +1,277 @@
 +// Explore: the way from the hall of the Well of Infinitude to the ice (see
 +// well-of-infinitude-around.js): a narrow cleft between two black rocks, and behind it
 +// a deep chasm with a torn floor of plates over the milk. High up in the chasm's far
@@ -461,6 +518,13 @@ index 0000000..27eedef
 +  return (1 - part) / 0.16;
 +}
 +
++// Half the width of the gap over the cleft's end in the chasm: narrow at its foot,
++// wide between the shoulders of the rocks, and round at its top.
++function gapAt(y) {
++  const wide = CLEFT.half + 0.7 + 2.9 * smooth(8, 18, y);
++  return wide * Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (y - 18) / 9), 2)));
++}
++
 +// The chasm's walls and its roof, in one skin with a hole for the cleft and one for
 +// the mouth.
 +function buildWalls(works) {
@@ -494,17 +558,18 @@ index 0000000..27eedef
 +    return [x - sine * bulge, y, z - cosine * bulge];
 +  };
 +  works.skin(columns, wallRows + roofRows, placeAt, (column, row, place, normal) => {
-+    // Ice on the side of the tunnel, bare rock where the cleft is.
++    // Bare rock, with pale ice here and there at its foot.
 +    const patch = noise(place[0] * 0.09, place[1] * 0.07, place[2] * 0.09);
-+    const icy = 0.75 * smooth(118, 131, place[2] + (patch - 0.5) * 16) + 0.6 * smooth(4, 0, place[1]) * smooth(0.4, 0.6, patch);
++    const icy = 0.6 * smooth(4, 0, place[1]) * smooth(0.4, 0.6, patch);
 +    return like(ROCK, { b: Math.min(0.9, icy), ao: 0.62 + 0.38 * smooth(-0.6, 0.6, normal[1] + patch) });
 +  }, { isRound: true, isTurned: true, spotAt: noSpot, skips: (column, row) => {
 +    const [one, two] = [placeAt(column, row), placeAt(column + 1, row + 1)];
 +    const [x, y, z] = [(one[0] + two[0]) / 2, (one[1] + two[1]) / 2, (one[2] + two[2]) / 2];
-+    if (z < CHASM.z - 5 && Math.abs(x - CLEFT.x) < CLEFT.half + 0.7 && y < CLEFT.top - 3) {
++    if (z < CHASM.z - 5 && Math.abs(x - CLEFT.x) < gapAt(y)) {
 +      return true;
 +    }
-+    return z > CHASM.z + 5 && Math.hypot(x - MOUTH.x, y - MOUTH.y) < MOUTH.radius + 0.4;
++    // Under the tunnel's floor the wall is whole; the lip hides its edge.
++    return z > CHASM.z + 5 && Math.hypot(x - MOUTH.x, y - MOUTH.y) < MOUTH.radius + 0.4 && y > passageAt(MOUTH.z).floor - 0.7;
 +  } });
 +}
 +
@@ -523,8 +588,9 @@ index 0000000..27eedef
 +      // They meet at the top and lie in one another above it.
 +      const close = CLEFT.half * smooth(CLEFT.top - 9, CLEFT.top, y) + 1.6 * smooth(CLEFT.top - 1.5, CLEFT.top + 1, y);
 +      const lean = 0.05 * Math.max(0, y);
++      const opens = 3.2 * smooth(8, 18, y) * smooth(0.66, 0.9, share);
 +      const rough = 2 * (slabsAt(side * 30 + z * 0.5, y, z) - 0.4) + 0.9 * (noise(side * 9, y * 0.4, z * 0.4) - 0.5);
-+      const out = CLEFT.half - close + 0.5 - rough * 0.62 * (1 - 0.7 * Math.max(flareNorth, flareSouth)) + 7.5 * flareNorth * flareNorth + 5.6 * flareSouth * flareSouth;
++      const out = CLEFT.half - close * (1 - 0.8 * smooth(0.7, 0.95, share)) + opens + 0.5 - rough * 0.62 * (1 - 0.7 * Math.max(flareNorth, flareSouth)) + 7.5 * flareNorth * flareNorth + 5.6 * flareSouth * flareSouth;
 +      // The lips turn back into the rock, and so does all of it high up.
 +      const high = smooth(CLEFT.top - 9, CLEFT.top, y);
 +      z += Math.max(7 * flareNorth * flareNorth, 3.2 * high * smooth(0.6, 0, share)) - Math.max(5.4 * flareSouth, 4 * high * smooth(0.5, 1, share));
@@ -539,7 +605,7 @@ index 0000000..27eedef
 +  // Great smooth rocks lean on it on both sides of both its ends, and over it.
 +  // [x, y, z, wide, high, deep, how dark].
 +  const boulders = [
-+    [-3.2, 6, 107.2, 5.2, 19, 4.6, 0.8], [9, 8.5, 109.6, 6, 26, 5.6, 0.7], [-2.6, 17, 108.6, 4.4, 15, 4.6, 0.74], [1.6, 28.4, 108.8, 13, 8, 5.4, 0.8],
++    [-3.2, 6, 107.2, 5.2, 19, 4.6, 0.8], [9.6, 6.4, 109.6, 6.4, 22, 5.6, 0.7], [-5.2, 17.4, 108.4, 5, 15, 4.6, 0.74], [2.4, 32, 108.8, 15, 8, 5.4, 0.8],
 +    [-3.7, 7, 101.6, 5.8, 21, 5.2, 0.8], [8.8, 8, 101.4, 6, 24, 5, 0.76], [-3.4, 19, 102, 4.8, 15, 5, 0.8], [2, 29.2, 101, 14, 9, 5, 0.86],
 +  ];
 +  boulders.forEach(([x, y, z, wide, high, deep, dark], index) => {
@@ -618,22 +684,71 @@ index 0000000..27eedef
 +      vexBlock(works, size, x * -31, wall, { smallest: finest(works, 1), deepest: 0.22, bare: 0.05, dressing: 0.6 });
 +    }, { roll });
 +  }
-+  buildMachine(works, [-4.4, -0.3, 110.6], 0.16, { high: 10, wide: 4, deep: 2.6, seed: 21, tint: [0.6, 0.62, 0.68] });
++  buildMachine(works, [-4.4, -0.3, 110.6], 0.16, { high: 10, wide: 4, deep: 2.6, seed: 21, tint: [0.32, 0.35, 0.42] });
 +  // The soft blue light in its round head.
 +  works.at([-4.4, -0.3, 110.6], 0.16, () => {
 +    works.pole([0, 8.36, 1.66], [0, 8.36, 1.74], 0.36, 0.34, 14, like(WHITE_LIGHT, { a: 0.2, tint: [0.34, 0.78, 1.5] }));
 +  });
 +}
 +
++// The mouth's lower lip: the ice of the tunnel's floor has run out over the edge and
++// down the rock in uneven tongues, and closes the wall under the floor.
++function buildMouthLip(works) {
++  works.into("chasm");
++  const [columns, rows] = [[18, 9], [32, 14], [56, 24]][works.detail];
++  const floor = passageAt(MOUTH.z).floor;
++  // [share of the way down, z, height over the floor]: from under the tunnel's floor
++  // out to its edge, over it and back into the wall.
++  const profile = [[0, 137, -0.6], [0.08, 135.4, -0.25], [0.14, 134.4, 0.05], [0.24, 133, 0], [0.32, 132.3, -0.3], [0.46, 131.9, -1.5], [0.68, 132.5, -3.4], [0.86, 133.9, -5.2], [1, 137.4, -7]];
++  works.skin(columns, rows, (column, row) => {
++    const share = row / rows;
++    let index = 1;
++    while (index < profile.length - 1 && profile[index][0] < share) {
++      index += 1;
++    }
++    const [one, two] = [profile[index - 1], profile[index]];
++    const between = (share - one[0]) / (two[0] - one[0]);
++    const aside = -8.4 + (16.8 * column) / columns;
++    const x = MOUTH.x + aside;
++    const hangs = smooth(0.24, 0.6, share);
++    // Every tongue has run down as far as it could.
++    const tongue = 0.62 + 0.75 * noise(x * 0.55, 3, 8);
++    const rib = Math.abs(Math.sin(x * 2.3 + 3 * noise(x * 0.7, share * 3, 4))) * 0.34 + (noise(x * 0.9, share * 6, 11) - 0.5) * 1.1;
++    let up = mix(one[2], two[2], between);
++    if (up < 0) {
++      up *= mix(1, tongue, hangs);
++    }
++    // Its edge is broken and uneven.
++    const edge = smooth(0.14, 0.24, share) * smooth(0.6, 0.34, share);
++    up -= edge * 0.75 * smooth(0.45, 0.8, noise(x * 0.8, 5, 2));
++    // At its sides it climbs with the drifts and sinks into the wall.
++    up += 1.7 * smooth(3, 5.2, Math.abs(aside)) * (1 - 0.6 * share);
++    const z = mix(one[1], two[1], between) + 4.4 * smooth(5.6, 8.4, Math.abs(aside)) - rib * hangs * (1 - smooth(0.85, 1, share)) + edge * 1.5 * (noise(x * 0.6, 9, 6) - 0.4);
++    return [x, floor + up, z];
++  }, (column, row, place, normal) => {
++    return like(ICE, { b: 0.5, c: 0.2 * smooth(0.5, 0.9, normal[1]), tint: [0.72, 0.8, 0.9], ao: 0.4 + 0.6 * smooth(0.9, 0.25, row / rows) });
++  }, { isTurned: false, spotAt: noSpot });
++  // Thin Vex plates frozen into the edge, some of them hanging over the drop:
++  // [across, z, turn, wide, long, how far it tips].
++  for (const [across, z, turn, wide, long, tips] of [[-1.6, 133, 0.2, 2.2, 2.6, -0.1], [0.5, 132.6, -0.1, 1.5, 3.4, -0.16], [2.4, 133.4, 0.35, 2.6, 1.8, -0.06], [-0.4, 134.6, -0.3, 1.8, 1.3, 0.03], [1.5, 135.4, 0.12, 1.2, 1.7, 0.02]]) {
++    works.at([MOUTH.x + across, floor - 0.12 + Math.min(0, z - 133.6) * 0.2, z], turn, () => {
++      works.block([wide, 0.14, long], { kind: KIND.floor, a: 0.4, b: 0, c: 0, tint: [0.72, 0.74, 0.8], ao: 1 }, { bevel: 0.03 });
++      works.at([wide * 0.18, 0.12, long * 0.1], 0, () => {
++        works.block([wide * 0.5, 0.1, long * 0.6], { kind: KIND.floor, a: 0.6, b: 0, c: 0, tint: [0.8, 0.78, 0.8], ao: 1 }, { bevel: 0.02 });
++      });
++    }, { pitch: -tips });
++  }
++}
++
 +// The long thin icicles at the mouth's upper edge.
 +function buildMouthIcicles(works) {
 +  works.into("chasm");
-+  const count = [9, 13, 20][works.detail];
++  const count = [7, 9, 12][works.detail];
 +  for (let index = 0; index < count; index += 1) {
 +    const turn = -0.75 + (1.5 * (index + 0.6 * noise(index, 3, 1))) / count;
 +    const own = passageAt(MOUTH.z + 0.6);
 +    const long = 1.1 + 3.6 * Math.pow(noise(index * 2.7, 1, 5), 1.6);
-+    icicle(works, [MOUTH.x + Math.sin(turn) * MOUTH.radius, own.floor + 3 + Math.cos(turn) * MOUTH.radius + 0.6, MOUTH.z + 0.4 - 1.6 * noise(index, 5, 9)], long + 0.8, 0.07 + 0.028 * long, index + 83, like(ICE, { b: 0.55, tint: [0.6, 0.72, 0.86] }));
++    icicle(works, [MOUTH.x + Math.sin(turn) * MOUTH.radius, own.floor + 2.5 + Math.cos(turn) * MOUTH.radius, MOUTH.z + 0.9 - 1.6 * noise(index, 5, 9)], long + 0.8, 0.05 + 0.02 * long, index + 83, like(ICE, { b: 0.1, tint: [0.3, 0.36, 0.44] }));
 +  }
 +}
 +
@@ -642,6 +757,7 @@ index 0000000..27eedef
 +  buildCleft(works);
 +  buildBottom(works);
 +  buildVexThings(works);
++  buildMouthLip(works);
 +  buildMouthIcicles(works);
 +}
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-floor.js b/main-site/js/explore/ponds/well-of-infinitude-around-floor.js
@@ -1786,7 +1902,7 @@ index 0000000..3621858
 +  });
 +}
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-look.js b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
-index dcdeb2c..37da739 100644
+index dcdeb2c..076a9a2 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-look.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
 @@ -8,12 +8,13 @@
@@ -1805,7 +1921,7 @@ index dcdeb2c..37da739 100644
  
  // What a, b and c mean for each:
  //   rock    a how far outside, b how icy, c 1 where its back is seen from outside
-@@ -344,16 +345,52 @@ export async function makeSurfaces(THREE, quality, breathe) {
+@@ -344,16 +345,57 @@ export async function makeSurfaces(THREE, quality, breathe) {
  /* ------------------------------------------------------------------ */
  
  // What everything here is seen through: a pale green haze over the milk that turns
@@ -1850,19 +1966,24 @@ index dcdeb2c..37da739 100644
 +  return mix(dark, lit, north);
 +}
 +// The chasm's: green and bright low over the milk, warm by the cleft, blue above. From
-+// the tunnel one looks into a bright pale mist.
++// the tunnel its rocks stand clear and dark, before the bright mist in the cleft.
++// What lies in the cleft or beyond it.
++float throughCleft(vec3 world) { return 1.0 - smoothstep(102.0, 106.5, world.z); }
 +vec3 chasmHaze(vec3 world) {
 +  vec3 haze = mix(vec3(0.26, 0.40, 0.33), vec3(0.030, 0.044, 0.080), smoothstep(-1.0, 13.0, world.y));
 +  haze += vec3(0.16, 0.115, 0.055) * smoothstep(122.0, 107.0, world.z) * smoothstep(20.0, 4.0, world.y);
-+  vec3 pale = mix(vec3(0.52, 0.45, 0.27), vec3(0.54, 0.68, 0.58), smoothstep(9.0, 21.0, world.y));
++  vec3 pale = mix(vec3(0.46, 0.40, 0.24), vec3(0.42, 0.62, 0.54), smoothstep(4.0, 15.0, world.y));
++  vec3 near = mix(vec3(0.110, 0.150, 0.150), vec3(0.085, 0.125, 0.165), smoothstep(6.0, 24.0, world.y));
++  near += vec3(0.62, 0.40, 0.17) * exp(-length((world - vec3(6.0, 5.0, 110.0)) * vec3(0.16, 0.13, 0.10)));
++  pale = mix(near, pale, throughCleft(world));
 +  // From the hall it is only a dark gap.
 +  haze *= mix(0.25, 1.0, smoothstep(94.0, 112.0, cameraPosition.z));
-+  return mix(haze, pale, 0.8 * smoothstep(130.0, 140.0, cameraPosition.z));
++  return mix(haze, pale, smoothstep(130.0, 140.0, cameraPosition.z));
 +}
  vec3 hazeAt(vec3 world) {
    float up = world.y;
    vec3 low = mix(vec3(0.50, 0.60, 0.39), vec3(0.36, 0.345, 0.19), smoothstep(-1.0, 13.0, up));
-@@ -363,20 +400,23 @@ vec3 hazeAt(vec3 world) {
+@@ -363,20 +405,23 @@ vec3 hazeAt(vec3 world) {
    haze *= mix(vec3(1.02, 1.06, 1.08), vec3(0.76, 0.66, 0.56), smoothstep(-24.0, 50.0, world.x));
    haze *= 1.0 - 0.60 * smoothstep(34.0, 88.0, length(vec2(world.x, max(0.0, world.z + 40.0) * 1.1)));
    haze = mix(haze, vec3(dot(haze, vec3(0.34))) * vec3(0.92, 1.0, 0.80), 0.45 * uCloudy);
@@ -1896,7 +2017,7 @@ index dcdeb2c..37da739 100644
  }
  vec3 throughAir(vec3 colour, vec3 world) {
    vec3 way = world - cameraPosition;
-@@ -384,10 +424,17 @@ vec3 throughAir(vec3 colour, vec3 world) {
+@@ -384,10 +429,17 @@ vec3 throughAir(vec3 colour, vec3 world) {
    vec3 middle = cameraPosition + way * 0.6;
    float thick = 0.5 * (thickAt(world) + thickAt(cameraPosition)) * uAir;
    // The milk's own breath lies thick just over it.
@@ -1905,7 +2026,7 @@ index dcdeb2c..37da739 100644
 +  float back = max(max(hallAt(world), isOut), max(chasmAt(world), iceAt(world)));
 +  // Thicker for whoever looks north in the hall, and out of the tunnel's mouth.
 +  thick *= 1.0 + 0.8 * smoothstep(0.3, 0.95, -way.z / max(away, 0.01)) * smoothstep(38.0, 52.0, cameraPosition.z) * (1.0 - smoothstep(110.0, 120.0, cameraPosition.z));
-+  thick *= 1.0 + 3.0 * isOut;
++  thick *= 1.0 + 2.6 * isOut * throughCleft(world);
 +  float nearMilk = exp(-max(0.0, world.y + 0.2) * 0.28) * (1.0 - back) * (1.0 - smoothstep(34.0, 44.0, cameraPosition.z));
    float deep = away * thick + nearMilk * 0.42 * smoothstep(30.0, 90.0, away);
    // Over the lake the air is clear for a good way and then closes quickly.
@@ -1916,7 +2037,7 @@ index dcdeb2c..37da739 100644
    vec3 inside = mix(colour, mix(hazeAt(world), hazeAt(middle), 0.45), share);
    // Outside the air is thin, and as cold as the sky.
    float thin = 1.0 - exp(-pow(away * 0.0034 * uAir, 1.3));
-@@ -445,6 +492,36 @@ float readSides(vec3 point, vec3 facing, float size, float strength, inout vec3
+@@ -445,6 +497,36 @@ float readSides(vec3 point, vec3 facing, float size, float strength, inout vec3
    return side.b * share.x + top.b * share.y + front.b * share.z;
  }
  
@@ -1953,7 +2074,7 @@ index dcdeb2c..37da739 100644
  // Bends "way" by a relief that lies along the picture's own two ways on the face.
  void bendBy(vec2 lean, vec2 spot, float strength, inout vec3 way) {
    vec3 worldX = dFdx(vWorld);
-@@ -469,12 +546,12 @@ float pulse(float number, float along) {
+@@ -469,12 +551,12 @@ float pulse(float number, float along) {
  
  // Whether something of the Vex stands out in the canyon.
  float outsideOf(vec3 world) {
@@ -1968,7 +2089,7 @@ index dcdeb2c..37da739 100644
  const vec3 SHAFT_WAY = vec3(0.675, -0.600, -0.429);
  float shaftAt(vec3 world) {
    vec3 from = world - SHAFT_FROM;
-@@ -485,7 +562,7 @@ float shaftAt(vec3 world) {
+@@ -485,7 +567,7 @@ float shaftAt(vec3 world) {
  
  // The wet way through the cave: how far a place is from its middle.
  float pathBy(vec3 world) {
@@ -1977,7 +2098,7 @@ index dcdeb2c..37da739 100644
    float middle = mix(3.0, 0.6, smoothstep(88.0, 104.0, z));
    middle = mix(middle, -5.4, smoothstep(102.0, 118.0, z));
    middle = mix(middle, 2.0, smoothstep(120.0, 140.0, z));
-@@ -497,7 +574,7 @@ float pathBy(vec3 world) {
+@@ -497,7 +579,7 @@ float pathBy(vec3 world) {
  vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
    float hall = hallAt(vWorld);
    float ice = iceAt(vWorld);
@@ -1986,7 +2107,7 @@ index dcdeb2c..37da739 100644
    float height = max(0.0, vWorld.y + 0.2);
    // Over the milk, and so much the less further onto the floor.
    float overMilk = mix(1.0, 0.30, smoothstep(-13.0, 18.0, vWorld.z) * (1.0 - smoothstep(24.0, 42.0, abs(vWorld.x + 6.0))));
-@@ -522,14 +599,33 @@ vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
+@@ -522,14 +604,38 @@ vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
    vec3 toWarm = vec3(-4.0, 15.0, 13.0) - vWorld;
    float warmAway = length(toWarm);
    float patchy = 0.45 + 0.55 * smoothstep(0.30, 0.72, noise(vWorld.xz * 0.055 + 7.0));
@@ -2018,7 +2139,12 @@ index dcdeb2c..37da739 100644
 +  light += chasm * vec3(0.80, 1.24, 1.00) * exp(-height / 5.6) * (0.22 + 0.78 * smoothstep(0.8, -0.3, way.y)) * (0.4 + 0.6 * open);
 +  light += chasm * mix(vec3(0.105, 0.110, 0.130), vec3(0.170, 0.190, 0.250), up) * open;
 +  light += chasm * vec3(0.30, 0.44, 0.78) * max(0.0, dot(way, vec3(0.0, 0.35, 0.93))) * smoothstep(2.0, 18.0, vWorld.y) * open;
-+  light += chasm * vec3(1.25, 0.86, 0.44) * max(0.0, dot(way, normalize(vec3(0.45, 0.35, -0.80)))) * smoothstep(4.0, 12.0, vWorld.y) * open;
++  float byIce = smoothstep(116.0, 128.0, vWorld.z);
++  light += chasm * vec3(1.25, 0.86, 0.44) * (1.0 - 0.80 * byIce * (1.0 - step(1.5, vMark.x))) * max(0.0, dot(way, normalize(vec3(0.45, 0.35, -0.80)))) * smoothstep(4.0, 12.0, vWorld.y) * open;
++  // The rock on the tunnel's side lies in the blue that falls out of its mouth.
++  light += chasm * byIce * vec3(0.42, 0.62, 0.94) * (1.0 - 0.5 * step(0.5, vMark.x)) * (0.25 + 0.75 * max(0.0, dot(way, normalize(vec3(-0.30, 0.62, -0.72))))) * open * (1.0 - step(1.5, vMark.x));
++  // Low on the right of the cleft a warm light stands on the rock.
++  light += chasm * vec3(3.4, 2.15, 0.92) * exp(-length((vWorld - vec3(8.0, 6.0, 111.0)) * vec3(0.20, 0.17, 0.14))) * (0.3 + 0.7 * open);
 +  light += chasm * vec3(1.0, 0.70, 0.36) * exp(-length((vWorld - vec3(2.5, 1.0, 111.0)) * vec3(0.24, 0.3, 0.13))) * (0.3 + 0.7 * open);
 +  // Blue daylight through the ice, and a violet shimmer higher up.
 +  light += ice * (mix(vec3(0.034, 0.062, 0.135), vec3(0.085, 0.150, 0.290), up) * open + vec3(0.36, 0.49, 0.68) * max(0.0, dot(way, normalize(vec3(0.25, 0.75, 0.6)))) * smoothstep(0.40, 0.70, noise(vWorld.xz * 0.075 + 2.0)) * (0.3 + 0.7 * open));
@@ -2028,10 +2154,34 @@ index dcdeb2c..37da739 100644
    // Under the open sky.
    vec3 day = mix(vec3(0.050, 0.062, 0.110), vec3(0.105, 0.130, 0.205), up) * open + vec3(0.40, 0.41, 0.56) * max(0.0, dot(way, normalize(vec3(0.42, 0.45, 0.62)))) * open;
    light = mix(light, day, outside);
-@@ -602,6 +698,21 @@ void main() {
+@@ -588,20 +694,42 @@ void main() {
+       sides = normalize(mix(facing, plain, 0.6));
+     }
+     // Ice breaks into smooth faces with clear edges; rock is rough all over.
+-    float isSmooth = max(step(0.5, kind) * step(kind, 1.5), outside) * max(iceAt(vWorld), outside);
++    // On the tunnel's side of the chasm the ice is as cold as in the tunnel, and the
++    // rock is worn smooth between its cracks.
++    float byTunnel = smoothstep(114.0, 125.0, vWorld.z);
++    float cold = max(iceAt(vWorld), byTunnel * step(0.5, kind) * step(kind, 1.5));
++    float worn = byTunnel * chasmAt(vWorld) * step(kind, 0.5) * (1.0 - outside);
++    float isSmooth = max(step(0.5, kind) * step(kind, 1.5), outside) * max(cold, outside);
+     sides = normalize(mix(sides, facing, isSmooth * 0.7));
+     way = normalize(mix(facing, sides, isSmooth));
+-    float light = readSides(vWorld, sides, 5.7, mix(1.25, 0.26, isSmooth), way);
++    float light = readSides(vWorld, sides, 5.7, mix(mix(1.25, 0.26, isSmooth), 0.42, worn), way);
+     #ifndef LOW
+-    float bigger = readSides(vWorld + 31.0, sides, 24.0, mix(1.3, 0.22, isSmooth), way);
++    float bigger = readSides(vWorld + 31.0, sides, 24.0, mix(mix(1.3, 0.22, isSmooth), 0.55, worn), way);
+     light = light * 0.52 + bigger * 0.54;
+     #endif
+-    light = mix(light, 0.5 + (light - 0.5) * 0.45, isSmooth);
++    light = mix(light, 0.5 + (light - 0.5) * 0.45, max(isSmooth, 0.75 * worn));
+     float icy = vMark.z * (0.72 + 0.28 * max(outside, iceAt(vWorld)));
+     if (kind > 0.5 && kind < 1.5) { icy = 1.0; }
      // Rock: dark and brown, paler on its edges.
      vec3 stone = mix(ink(60.0, 49.0, 41.0), ink(108.0, 90.0, 73.0), smoothstep(0.30, 0.72, broad)) * (0.40 + 1.15 * light);
-     stone = mix(stone, stone.ggg * vec3(0.92, 1.02, 1.16), 0.55 * max(outside, iceAt(vWorld)));
+-    stone = mix(stone, stone.ggg * vec3(0.92, 1.02, 1.16), 0.55 * max(outside, iceAt(vWorld)));
++    stone = mix(stone, stone.ggg * vec3(0.92, 1.02, 1.16), max(0.55 * max(outside, iceAt(vWorld)), 0.7 * worn));
 +    // Behind the tall wall it is darker still, with pale veins and black cracks.
 +    float deepIn = max(hallAt(vWorld), chasmAt(vWorld)) * step(kind, 0.5) * (1.0 - outside);
 +    if (deepIn > 0.01) {
@@ -2042,15 +2192,26 @@ index dcdeb2c..37da739 100644
 +      float edge = smoothstep(0.06, 0.02, slab.x + (light - 0.5) * 0.10) * shown;
 +      stone *= mix(1.0, 0.66 + 0.62 * slab.y, deepIn);
 +      stone = mix(stone, stone * vec3(0.88, 1.0, 1.16), deepIn * slab.z);
-+      stone = mix(stone, ink(126.0, 136.0, 142.0) * (0.30 + 1.0 * light), deepIn * edge * 0.55);
++      stone = mix(stone, ink(126.0, 136.0, 142.0) * (0.30 + 1.0 * light), deepIn * edge * mix(0.55, 0.35, worn));
++      // The cracks between the slabs are open and dark.
++      stone *= 1.0 - 0.62 * worn * smoothstep(0.030, 0.006, slab.x + (light - 0.5) * 0.06);
 +      // Folds and splinters that run down it, aslant.
 +      float splinter = noise(vec2((vWorld.x + vWorld.z) * 0.9 + vWorld.y * 0.42, vWorld.y * 0.13 + slab.w * 9.0));
-+      stone *= mix(1.0, 0.70 + 0.55 * smoothstep(0.25, 0.7, splinter), deepIn);
++      stone *= mix(1.0, 0.70 + 0.55 * smoothstep(0.25, 0.7, splinter), deepIn * (1.0 - 0.7 * worn));
 +    }
      // Ice: blue where it is clear, white where it is frosted, with dark dirt in it.
      float frost = smoothstep(0.34, 0.74, light + 0.35 * facing.y + (broad - 0.5) * 0.5);
      vec3 frozen = mix(ink(66.0, 96.0, 126.0), ink(158.0, 176.0, 192.0), frost);
-@@ -636,9 +747,11 @@ void main() {
+@@ -622,7 +750,7 @@ void main() {
+     float band = noise(vec2(vWorld.y * 0.9 + broad * 4.0, dot(vWorld.xz, vec2(0.05, 0.07))));
+     frozen *= mix(0.82 + 0.34 * band, 1.0, isSmooth);
+     // Inside, the haze and the milk have made it pale and a little green.
+-    float within = (1.0 - iceAt(vWorld)) * (1.0 - outside);
++    float within = (1.0 - cold) * (1.0 - outside);
+     frozen = mix(frozen, vec3(dot(frozen, vec3(0.33))) * vec3(1.02, 1.05, 0.92), 0.55 * within);
+     frozen *= 1.0 - 0.58 * within;
+     float cover = smoothstep(0.38 - 0.16 * within, 0.62 + 0.2 * within, icy * 1.1 - 0.06 + (noise(vWorld.xz * 0.33 + vWorld.y * 0.24) - 0.5) * 0.7 + (light - 0.5) * 0.5);
+@@ -636,9 +764,11 @@ void main() {
      float snow = smoothstep(0.55, 0.86, facing.y + (light - 0.5) * 0.5 + (broad - 0.5) * 0.3) * max(outside, vMark.w * step(0.5, kind));
      colour = mix(colour, mix(ink(186.0, 200.0, 212.0), ink(140.0, 172.0, 182.0), isSmooth * (1.0 - outside)) * (0.70 + 0.4 * light), snow * 0.8);
      // Where the snow is blown off the floor of the cave the ice is dark and wet.
@@ -2065,7 +2226,7 @@ index dcdeb2c..37da739 100644
      colour = mix(colour, wetIce, bare * 0.95);
      // Water stands on it in small ripples that catch the light.
      vec3 rippled = normalize(vec3((noise(vWorld.xz * 8.3) - 0.5) + 0.7 * (noise(vWorld.xz * 2.1) - 0.5), 4.2, (noise(vWorld.zx * 9.1 + 5.0) - 0.5) + 0.7 * (noise(vWorld.zx * 2.3) - 0.5)));
-@@ -647,7 +760,7 @@ void main() {
+@@ -647,7 +777,7 @@ void main() {
      // Light goes a little way into it.
      glow = ink(96.0, 146.0, 200.0) * cover * vMark.z * step(0.5, kind) * step(kind, 1.5) * (0.05 + 0.25 * pow(max(1.0 - abs(dot(facing, toEye)), 0.0), 2.0)) * mix(0.35, 1.0, max(iceAt(vWorld) * (1.0 - 0.55 * outside), 0.4 * outside));
      glow *= 1.0 - 0.85 * bare;
@@ -2074,19 +2235,21 @@ index dcdeb2c..37da739 100644
      shine = cover * mix(0.55, 0.16, within) + bare * 0.55;
      float wet = smoothstep(1.6, 0.0, vWorld.y + (light - 0.5) * 1.6) * (1.0 - outside) * (1.0 - iceAt(vWorld));
      colour = mix(colour, vec3(0.50, 0.54, 0.44), wet * 0.45);
-@@ -667,6 +780,11 @@ void main() {
+@@ -667,6 +797,13 @@ void main() {
      vec3 metal = mix(ink(100.0, 77.0, 62.0), ink(134.0, 107.0, 87.0), smoothstep(0.26, 0.76, stain));
      metal = mix(metal, ink(196.0, 166.0, 130.0), smoothstep(0.55, 0.92, skin.b) * (0.3 + 0.5 * vMark.z));
      metal = mix(metal, ink(172.0, 132.0, 88.0), 0.5 * vMark.z);
-+    // The gilded pieces behind the wall are brass: bright where it is worn, with dark
++    // The machine down in the chasm is a dark shape against its rock.
++    metal *= 1.0 - 0.72 * chasmAt(vWorld) * smoothstep(0.35, 0.75, vMark.z);
++    // The gilded pieces in the hall are brass: bright where it is worn, with dark
 +    // stains and nearly black in its corners.
-+    float brass = smoothstep(0.35, 0.75, vMark.z) * max(hallAt(vWorld), chasmAt(vWorld));
++    float brass = smoothstep(0.35, 0.75, vMark.z) * hallAt(vWorld);
 +    float tarnish = smoothstep(0.28, 0.66, stain + (skin.b - 0.5) * 0.5);
 +    metal = mix(metal, mix(ink(74.0, 58.0, 34.0), ink(206.0, 172.0, 108.0), tarnish), brass);
      colour = metal * (0.40 + 0.86 * skin.b);
      // Streaks of dirt that have run down.
      float run = noise(vec2(vPlace.x * 1.3, vPlace.y * 0.33) + 13.0);
-@@ -674,7 +792,7 @@ void main() {
+@@ -674,7 +811,7 @@ void main() {
      // The milk leaves a pale crust on what stands in it.
      float crust = smoothstep(1.7, 0.1, vWorld.y + (noise(vPlace * vec2(1.5, 0.7) + 3.0) - 0.5) * 2.6 + (skin.b - 0.5)) * smoothstep(-7.0, -11.0, vWorld.z);
      colour = mix(colour, vec3(0.50, 0.56, 0.42) * (0.6 + 0.6 * skin.b), crust * 0.75);
@@ -2095,7 +2258,7 @@ index dcdeb2c..37da739 100644
      vec3 lines = texture2D(circuitMap, vPlace / 6.0 + vTint.br * 5.0).rgb;
      float number = floor(vTint.g * 40.0) * 0.13;
      float lit = lines.r * step(1.0 - vMark.w, noise(vPlace * 0.42 + vTint.rg * 17.0) * 0.9 + 0.1) * step(0.02, vMark.w);
-@@ -709,6 +827,8 @@ void main() {
+@@ -709,6 +846,8 @@ void main() {
      float joint = smoothstep(0.492, 0.498, abs(fract(vPlace.x / 4.6 + 0.5) - 0.5));
      colour *= 1.0 - 0.7 * joint;
      way = normalize(way + 0.16 * vec3(noise(vWorld.xz * 2.3) - 0.5, 0.0, noise(vWorld.zx * 2.1 + 9.0) - 0.5));
@@ -2104,7 +2267,7 @@ index dcdeb2c..37da739 100644
      shine = 0.95;
    } else if (kind < 5.5) {
      colour = vec3(0.0);
-@@ -763,7 +883,7 @@ void main() {
+@@ -763,7 +902,7 @@ void main() {
      vec3 mirrored = mix(hazeAt(vWorld + bounced * 26.0), vec3(0.20, 0.27, 0.36), outside) * open;
      float grazing = 0.05 + 0.95 * pow(max(1.0 - max(0.0, dot(way, toEye)), 0.0), 4.0);
      shown += mirrored * grazing * shine * mix(vec3(1.0), colour * 5.0 + 0.25, 0.6);
@@ -2515,7 +2678,7 @@ index f06bf1c..ff16a51 100644
  }
  
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around.js b/main-site/js/explore/ponds/well-of-infinitude-around.js
-index 6c65430..3e0e78f 100644
+index 6c65430..949f12e 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around.js
 @@ -3,9 +3,11 @@
@@ -2647,9 +2810,9 @@ index 6c65430..3e0e78f 100644
        // Nobody in the cavern sees the hill, and nobody outside sees the cavern.
 -      const isFarIn = insideBy(eye.x, eye.z) > 6 && eye.y < roofAt(wallAt(turnOf(eye.x, eye.z)).bend, 0.3) - 6 && eye.z < 76;
 +      const isFarIn = insideBy(eye.x, eye.z) > 6 && eye.y < roofAt(wallAt(turnOf(eye.x, eye.z)).bend, 0.3) - 6 && eye.z < 96;
-+      // Of the lake nothing is seen from the ice cave, and only what stands high from
-+      // the chasm.
-+      const isInIce = eye.z > 146;
++      // Of the lake only what stands high is seen from the chasm. Through the tunnel's
++      // mouth the hall shows in the cleft, as far back as the ice cave's far end.
++      const isInIce = eye.z > 196;
 +      const isInChasm = eye.z > 106;
 +      // Deep in the chasm or in the tunnel nothing of the hill is seen either.
 +      const isDeepIn = outside === 0 && eye.z >= 96 && eye.z < 156 && Math.max(inChasmBy(eye.x, eye.y, eye.z), inCleftBy(eye.x, eye.y, eye.z), inPassageBy(eye.x, eye.y, eye.z), insideBy(eye.x, eye.z)) > -2;

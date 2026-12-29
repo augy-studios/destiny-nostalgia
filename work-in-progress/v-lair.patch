@@ -1786,7 +1786,7 @@ index 0000000..7979b47
 +  });
 +}
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-look.js b/main-site/js/explore/ponds/sunken-lair-around-look.js
-index b7fd36d..2a5c7ba 100644
+index b7fd36d..7523fed 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-look.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-look.js
 @@ -394,23 +394,40 @@ const SUN_PATCHES = [
@@ -1824,7 +1824,7 @@ index b7fd36d..2a5c7ba 100644
 +  [[-70, 10, -106, 17], [2.0, 0.34, 0.2]],
 +  [[-66, 21, -158, 15], [1.8, 0.7, 0.3]],
 +  // The violet light over the high shelf.
-+  [[1, 32, -184, 27], [0.62, 0.3, 1.05]],
++  [[1, 32, -184, 27], [0.8, 0.36, 1.32]],
 +  // The pale blue light that falls through the skylights of the great huts.
 +  [[-38, 14, -121, 9.6], [0.5, 0.9, 1.35]],
 +  [[-17.6, 14.6, -155.4, 9.4], [0.5, 0.9, 1.35]],

@@ -1,0 +1,1651 @@
+diff --git a/main-site/js/fishing/ponds/sanctified-mind-light.js b/main-site/js/fishing/ponds/sanctified-mind-light.js
+new file mode 100644
+index 0000000..744c606
+--- /dev/null
++++ b/main-site/js/fishing/ponds/sanctified-mind-light.js
+@@ -0,0 +1,194 @@
++// Fishing: how the Sanctified Mind's lights are drawn: the sleeping Mind and the
++// pixels that stream off the Vex ruins. Everything here is added on top of the
++// picture (additive), so none of it needs sorting.
++//
++// sanctified-mind-sleeper.js builds the Mind with it and
++// sanctified-mind-machines.js the ruins.
++
++// Colours of light, as red, green and blue shares.
++export const WHITE_BLUE = [0.5, 0.72, 1.0];
++export const DEEP_BLUE = [0.2, 0.42, 0.85];
++export const PALE_WHITE = [0.85, 0.92, 1.0];
++export const LILAC = [0.62, 0.6, 1.0];
++export const BURNT_ORANGE = [1.0, 0.44, 0.13];
++
++/* ------------------------------------------------------------------ */
++/* Light drawn on top of the picture                                    */
++/* ------------------------------------------------------------------ */
++
++// Noise for the shaders, and what every one of them ends with. Where the
++// frame is not tone-mapped as a whole, faint light added on top shows far too
++// strongly, so there the faint parts are held back (lightIsHarsh).
++const LIGHT_GLSL = [
++  "uniform float lightTime;",
++  "uniform float lightPower;",
++  "uniform float lightFlash;",
++  "uniform float lightIsHarsh;",
++  "float lightHash(vec2 point) { return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453); }",
++  "float lightNoise(vec2 point) {",
++  "  vec2 cell = floor(point);",
++  "  vec2 blend = fract(point);",
++  "  blend = blend * blend * (3.0 - 2.0 * blend);",
++  "  float lower = mix(lightHash(cell), lightHash(cell + vec2(1.0, 0.0)), blend.x);",
++  "  float upper = mix(lightHash(cell + vec2(0.0, 1.0)), lightHash(cell + vec2(1.0, 1.0)), blend.x);",
++  "  return mix(lower, upper, blend.y);",
++  "}",
++  "vec3 finishLight(vec3 colour) {",
++  "  colour = clamp(colour, 0.0, 3.0);",
++  "  float level = max(colour.r, max(colour.g, colour.b));",
++  "  return colour * mix(1.0, level / (level + 0.22), lightIsHarsh);",
++  "}",
++].join("\n") + "\n";
++
++// The live numbers that a set of lights shares: the clock (seconds), how
++// strongly it all shines, how lit up it is by a strike (0 to about 1), and
++// whether faint light must be held back (see LIGHT_GLSL).
++export function makeLightUniforms(context) {
++  let harsh = 0;
++  if (!context.isToneMappedLater) {
++    harsh = 1;
++  }
++  return { lightTime: { value: 0 }, lightPower: { value: 1 }, lightFlash: { value: 0 }, lightIsHarsh: { value: harsh } };
++}
++
++// A material that adds light to the picture. The shaders are lists of lines
++// and may use LIGHT_GLSL; the fragment one sets `vec3 colour`.
++export function makeLightMaterial(THREE, lights, vertexLines, fragmentLines, moreUniforms) {
++  return new THREE.ShaderMaterial({
++    uniforms: Object.assign({}, lights, moreUniforms),
++    vertexShader: LIGHT_GLSL + vertexLines.join("\n"),
++    fragmentShader: LIGHT_GLSL + fragmentLines.concat([
++      "  gl_FragColor = vec4(finishLight(colour), 1.0);",
++      "  #include <tonemapping_fragment>",
++      "  #include <colorspace_fragment>",
++      "}",
++    ]).join("\n"),
++    transparent: true,
++    blending: THREE.AdditiveBlending,
++    depthWrite: false,
++    side: THREE.DoubleSide,
++  });
++}
++
++// Collects flat four-cornered pieces with any extra numbers per corner.
++// `extras` names them: { name: how many numbers }.
++export function makeQuadWriter(THREE, extras) {
++  const lists = { position: [] };
++  const sizes = Object.assign({ position: 3 }, extras);
++  for (const name of Object.keys(extras)) {
++    lists[name] = [];
++  }
++  const indices = [];
++
++  // Adds a piece: four corners, going round it, and for each extra either one
++  // list for all four corners or a list of four.
++  function pushQuad(corners, values) {
++    const first = lists.position.length / 3;
++    for (let corner = 0; corner < 4; corner += 1) {
++      lists.position.push(corners[corner].x, corners[corner].y, corners[corner].z);
++      for (const name of Object.keys(extras)) {
++        let value = values[name];
++        if (Array.isArray(value[0])) {
++          value = value[corner];
++        }
++        for (const part of value) {
++          lists[name].push(part);
++        }
++      }
++    }
++    indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
++  }
++
++  // The finished geometry.
++  function finish() {
++    const geometry = new THREE.BufferGeometry();
++    for (const name of Object.keys(lists)) {
++      geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(lists[name]), sizes[name]));
++    }
++    geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
++    geometry.computeBoundingSphere();
++    return geometry;
++  }
++
++  return { pushQuad, finish };
++}
++
++// Adds a mesh of light to `group`, never culled (its shader moves it).
++export function addLight(THREE, group, geometry, material) {
++  const mesh = new THREE.Mesh(geometry, material);
++  mesh.frustumCulled = false;
++  mesh.renderOrder = 3;
++  group.add(mesh);
++  return mesh;
++}
++
++/* ------------------------------------------------------------------ */
++/* Shards                                                               */
++/* ------------------------------------------------------------------ */
++
++// Small bright slivers and squares that always turn their flat side to the eye:
++// the pixels that stream off Vex ruins, the feathers and glints of the Mind. A
++// shard either holds still and shimmers or streams along `stream` again and
++// again, thinning out on the way.
++export function makeShardWriter(THREE) {
++  const quads = makeQuadWriter(THREE, { shardReach: 4, shardColour: 3, shardStream: 3, shardTraits: 4 });
++
++  // Adds one. `shard`: { at (its middle), along (which way it points, a unit
++  // vector), length, width (metres), colour (light shares), bright, and for one
++  // that streams: stream (metres it travels, a vector), speed (rounds a second)
++  // and phase (0 to 1) }.
++  function pushShard(shard) {
++    const ahead = shard.along.clone().multiplyScalar(shard.length / 2);
++    const half = shard.width / 2;
++    const reaches = [[-1, -half], [-1, half], [1, half], [1, -half]].map(function reachOf(corner) {
++      return [ahead.x * corner[0], ahead.y * corner[0], ahead.z * corner[0], corner[1]];
++    });
++    let stream = [0, 0, 0];
++    let speed = 0;
++    let isStreaming = 0;
++    if (shard.stream !== undefined) {
++      stream = [shard.stream.x, shard.stream.y, shard.stream.z];
++      speed = shard.speed;
++      isStreaming = 1;
++    }
++    quads.pushQuad([shard.at, shard.at, shard.at, shard.at], {
++      shardReach: reaches,
++      shardColour: [shard.colour[0] * shard.bright, shard.colour[1] * shard.bright, shard.colour[2] * shard.bright],
++      shardStream: stream,
++      shardTraits: [shard.phase, speed, isStreaming, 0.6 + shard.phase * 2.2],
++    });
++  }
++
++  return { pushShard, finish: quads.finish };
++}
++
++// What shards are drawn with.
++export function makeShardMaterial(THREE, lights) {
++  return makeLightMaterial(THREE, lights, [
++    // Half its length along its own way (xyz), and half its width.
++    "attribute vec4 shardReach;",
++    "attribute vec3 shardColour;",
++    "attribute vec3 shardStream;",
++    // Phase, speed, whether it streams, and how fast it shimmers.
++    "attribute vec4 shardTraits;",
++    "varying vec3 shardLight;",
++    "void main() {",
++    "  float share = fract(shardTraits.x + lightTime * shardTraits.y);",
++    // They leave slowly and so crowd together near where they start.
++    "  float climb = share * (0.35 + 0.65 * share);",
++    "  float fade = smoothstep(0.0, 0.05, share) * pow(1.0 - share, 0.8);",
++    "  fade = mix(1.0, fade, shardTraits.z);",
++    "  float shimmer = 0.78 + 0.22 * sin(lightTime * shardTraits.w + shardTraits.x * 61.0);",
++    "  shardLight = shardColour * fade * shimmer * (lightPower + lightFlash * 1.4);",
++    "  vec3 middle = (modelMatrix * vec4(position + shardStream * climb, 1.0)).xyz;",
++    "  vec3 ahead = (modelMatrix * vec4(shardReach.xyz, 0.0)).xyz;",
++    "  vec3 aside = cross(ahead, cameraPosition - middle);",
++    "  aside *= shardReach.w * length(modelMatrix[1].xyz) / max(length(aside), 0.00001);",
++    "  gl_Position = projectionMatrix * viewMatrix * vec4(middle + ahead + aside, 1.0);",
++    "}",
++  ], [
++    "varying vec3 shardLight;",
++    "void main() {",
++    "  vec3 colour = shardLight;",
++  ]);
++}
+diff --git a/main-site/js/fishing/ponds/sanctified-mind-machines.js b/main-site/js/fishing/ponds/sanctified-mind-machines.js
+index f542917..baadeb5 100644
+--- a/main-site/js/fishing/ponds/sanctified-mind-machines.js
++++ b/main-site/js/fishing/ponds/sanctified-mind-machines.js
+@@ -1,47 +1,25 @@
+-// Fishing: the Vex parts of the Sanctified Mind's pond: the sleeping Mind
+-// itself, a tall twisted column of light standing in the milk, and the Vex
+-// ruins along the floor's edge. sanctified-mind.js calls both.
++// Fishing: the Vex ruins along the floor's edge in the Sanctified Mind's pond.
++// sanctified-mind.js calls addVexRuins.
+ //
+-// Each function adds its things to `context.group` and returns
++// It adds its things to `context.group` and returns
+ // { animate(clockSeconds), setWeather(look) }: the pond calls them every
+ // frame. `look` is what extras.setWeather gets (see scene-ponds.js).
+ // context.extras.animate and context.extras.setWeather belong to
+ // sanctified-mind.js.
+ //
+-// Everything that glows is added on top of the picture (additive), so none of
+-// it needs sorting. Each kind is one mesh: the Mind's body, its strands, its
+-// soft lights (mist, halo, sheen) and its shards, then the ruins' dark blocks,
+-// pale stone, small lights, seams and shards.
++// Each kind of thing is one mesh: dark blocks, pale stone, small lights, seams
++// and shards (sanctified-mind-light.js draws those).
+ 
+-import { WATER_LEVEL, fractalNoise, makeRockGeometry, smoothStep } from "../scene-terrain.js";
++import { WATER_LEVEL, fractalNoise, smoothStep } from "../scene-terrain.js";
+ import { joinGeometries } from "../scene-plants.js";
+ import { countFor, landmarkMaterial } from "../scene-parts.js";
+ import { addCircuits, addSparks, makeGlowMaterial, makeGlowWriter, pointOnFace } from "../scene-sparks.js";
++import { BURNT_ORANGE, DEEP_BLUE, LILAC, PALE_WHITE, WHITE_BLUE, addLight, makeLightUniforms, makeShardMaterial, makeShardWriter } from "./sanctified-mind-light.js";
++import { placeInMind } from "./sanctified-mind-sleeper.js";
+ 
+ // Where the player's eye is (scene.js).
+ const PLAYER_EYE = [0, 1.7, 0.2];
+ 
+-// The column: where it stands, how tall it is from the milk to the middle of
+-// its crown and how wide its widest part reaches, in metres. The picture ends
+-// about 30 m up at this distance, which leaves some dark sky over the crown.
+-const MIND_X = 0;
+-const MIND_Z = -62;
+-const MIND_HEIGHT = 20.5;
+-const MIND_RADIUS = 4.1;
+-// Its outline: [how far up (0 to 1), how wide against MIND_RADIUS].
+-const MIND_OUTLINE = [[0, 1.16], [0.07, 1.02], [0.18, 0.96], [0.32, 1.0], [0.45, 0.98], [0.58, 0.86], [0.7, 0.72], [0.84, 0.64], [1, 0.62]];
+-// How many times a strand goes round it on the way up, and how fast the
+-// strands turn (radians a second).
+-const STRAND_TURNS = 0.62;
+-const STRAND_SPEED = 0.1;
+-
+-// Colours of light, as red, green and blue shares.
+-const WHITE_BLUE = [0.5, 0.72, 1.0];
+-const DEEP_BLUE = [0.2, 0.42, 0.85];
+-const PALE_WHITE = [0.85, 0.92, 1.0];
+-const LILAC = [0.62, 0.6, 1.0];
+-const BURNT_ORANGE = [1.0, 0.42, 0.14];
+-
+ /* ------------------------------------------------------------------ */
+ /* Painted textures                                                     */
+ /* ------------------------------------------------------------------ */
+@@ -224,691 +202,6 @@ function paintPaleStone(context, size) {
+   context.fillRect(uprightAt - 3, seamAt + 9, 3, size * 0.55 - 9);
+ }
+ 
+-/* ------------------------------------------------------------------ */
+-/* Light drawn on top of the picture                                    */
+-/* ------------------------------------------------------------------ */
+-
+-// Noise for the shaders, and what every one of them ends with. Where the
+-// frame is not tone-mapped as a whole, faint light added on top shows far too
+-// strongly, so there the faint parts are held back (lightIsHarsh).
+-const LIGHT_GLSL = [
+-  "uniform float lightTime;",
+-  "uniform float lightPower;",
+-  "uniform float lightFlash;",
+-  "uniform float lightIsHarsh;",
+-  "float lightHash(vec2 point) { return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453); }",
+-  "float lightNoise(vec2 point) {",
+-  "  vec2 cell = floor(point);",
+-  "  vec2 blend = fract(point);",
+-  "  blend = blend * blend * (3.0 - 2.0 * blend);",
+-  "  float lower = mix(lightHash(cell), lightHash(cell + vec2(1.0, 0.0)), blend.x);",
+-  "  float upper = mix(lightHash(cell + vec2(0.0, 1.0)), lightHash(cell + vec2(1.0, 1.0)), blend.x);",
+-  "  return mix(lower, upper, blend.y);",
+-  "}",
+-  "vec3 finishLight(vec3 colour) {",
+-  "  colour = clamp(colour, 0.0, 3.0);",
+-  "  float level = max(colour.r, max(colour.g, colour.b));",
+-  "  return colour * mix(1.0, level / (level + 0.22), lightIsHarsh);",
+-  "}",
+-].join("\n") + "\n";
+-
+-// The live numbers that a set of lights shares: the clock (seconds), how
+-// strongly it all shines, how lit up it is by a strike (0 to about 1), and
+-// whether faint light must be held back (see LIGHT_GLSL).
+-function makeLightUniforms(context) {
+-  let harsh = 0;
+-  if (!context.isToneMappedLater) {
+-    harsh = 1;
+-  }
+-  return { lightTime: { value: 0 }, lightPower: { value: 1 }, lightFlash: { value: 0 }, lightIsHarsh: { value: harsh } };
+-}
+-
+-// A material that adds light to the picture. The shaders are lists of lines
+-// and may use LIGHT_GLSL; the fragment one sets `vec3 colour`.
+-function makeLightMaterial(THREE, lights, vertexLines, fragmentLines, moreUniforms) {
+-  return new THREE.ShaderMaterial({
+-    uniforms: Object.assign({}, lights, moreUniforms),
+-    vertexShader: LIGHT_GLSL + vertexLines.join("\n"),
+-    fragmentShader: LIGHT_GLSL + fragmentLines.concat([
+-      "  gl_FragColor = vec4(finishLight(colour), 1.0);",
+-      "  #include <tonemapping_fragment>",
+-      "  #include <colorspace_fragment>",
+-      "}",
+-    ]).join("\n"),
+-    transparent: true,
+-    blending: THREE.AdditiveBlending,
+-    depthWrite: false,
+-    side: THREE.DoubleSide,
+-  });
+-}
+-
+-// Collects flat four-cornered pieces with any extra numbers per corner.
+-// `extras` names them: { name: how many numbers }.
+-function makeQuadWriter(THREE, extras) {
+-  const lists = { position: [] };
+-  const sizes = Object.assign({ position: 3 }, extras);
+-  for (const name of Object.keys(extras)) {
+-    lists[name] = [];
+-  }
+-  const indices = [];
+-
+-  // Adds a piece: four corners, going round it, and for each extra either one
+-  // list for all four corners or a list of four.
+-  function pushQuad(corners, values) {
+-    const first = lists.position.length / 3;
+-    for (let corner = 0; corner < 4; corner += 1) {
+-      lists.position.push(corners[corner].x, corners[corner].y, corners[corner].z);
+-      for (const name of Object.keys(extras)) {
+-        let value = values[name];
+-        if (Array.isArray(value[0])) {
+-          value = value[corner];
+-        }
+-        for (const part of value) {
+-          lists[name].push(part);
+-        }
+-      }
+-    }
+-    indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+-  }
+-
+-  // The finished geometry.
+-  function finish() {
+-    const geometry = new THREE.BufferGeometry();
+-    for (const name of Object.keys(lists)) {
+-      geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(lists[name]), sizes[name]));
+-    }
+-    geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
+-    geometry.computeBoundingSphere();
+-    return geometry;
+-  }
+-
+-  return { pushQuad, finish };
+-}
+-
+-// Adds a mesh of light to the pond, never culled (its shader moves it).
+-function addLight(THREE, context, geometry, material) {
+-  const mesh = new THREE.Mesh(geometry, material);
+-  mesh.frustumCulled = false;
+-  mesh.renderOrder = 3;
+-  context.group.add(mesh);
+-  return mesh;
+-}
+-
+-/* ------------------------------------------------------------------ */
+-/* Shards                                                               */
+-/* ------------------------------------------------------------------ */
+-
+-// Small bright slivers and squares, all facing the player: the pixels that
+-// stream off Vex ruins, the feathers and glints of the Mind. A shard either
+-// holds still and shimmers or streams along `stream` again and again, thinning
+-// out on the way.
+-function makeShardWriter(THREE) {
+-  const quads = makeQuadWriter(THREE, { shardColour: 3, shardStream: 3, shardTraits: 4 });
+-  const toEye = new THREE.Vector3();
+-  const sideways = new THREE.Vector3();
+-
+-  // Adds one. `shard`: { at (its middle), along (which way it points, a unit
+-  // vector), length, width (metres), colour (light shares), bright, and for one
+-  // that streams: stream (metres it travels, a vector), speed (rounds a second)
+-  // and phase (0 to 1) }.
+-  function pushShard(shard) {
+-    toEye.set(PLAYER_EYE[0] - shard.at.x, PLAYER_EYE[1] - shard.at.y, PLAYER_EYE[2] - shard.at.z).normalize();
+-    sideways.crossVectors(shard.along, toEye).normalize().multiplyScalar(shard.width / 2);
+-    const ahead = shard.along.clone().multiplyScalar(shard.length / 2);
+-    const corners = [
+-      shard.at.clone().sub(ahead).sub(sideways),
+-      shard.at.clone().sub(ahead).add(sideways),
+-      shard.at.clone().add(ahead).add(sideways),
+-      shard.at.clone().add(ahead).sub(sideways),
+-    ];
+-    let stream = [0, 0, 0];
+-    let speed = 0;
+-    let isStreaming = 0;
+-    if (shard.stream !== undefined) {
+-      stream = [shard.stream.x, shard.stream.y, shard.stream.z];
+-      speed = shard.speed;
+-      isStreaming = 1;
+-    }
+-    quads.pushQuad(corners, {
+-      shardColour: [shard.colour[0] * shard.bright, shard.colour[1] * shard.bright, shard.colour[2] * shard.bright],
+-      shardStream: stream,
+-      shardTraits: [shard.phase, speed, isStreaming, 0.6 + shard.phase * 2.2],
+-    });
+-  }
+-
+-  return { pushShard, finish: quads.finish };
+-}
+-
+-// What shards are drawn with.
+-function makeShardMaterial(THREE, lights) {
+-  return makeLightMaterial(THREE, lights, [
+-    "attribute vec3 shardColour;",
+-    "attribute vec3 shardStream;",
+-    // Phase, speed, whether it streams, and how fast it shimmers.
+-    "attribute vec4 shardTraits;",
+-    "varying vec3 shardLight;",
+-    "void main() {",
+-    "  float share = fract(shardTraits.x + lightTime * shardTraits.y);",
+-    // They leave slowly and so crowd together near where they start.
+-    "  float climb = share * (0.35 + 0.65 * share);",
+-    "  float fade = smoothstep(0.0, 0.05, share) * pow(1.0 - share, 0.8);",
+-    "  fade = mix(1.0, fade, shardTraits.z);",
+-    "  float shimmer = 0.78 + 0.22 * sin(lightTime * shardTraits.w + shardTraits.x * 61.0);",
+-    "  shardLight = shardColour * fade * shimmer * (lightPower + lightFlash * 1.4);",
+-    "  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position + shardStream * climb, 1.0);",
+-    "}",
+-  ], [
+-    "varying vec3 shardLight;",
+-    "void main() {",
+-    "  vec3 colour = shardLight;",
+-  ]);
+-}
+-
+-/* ------------------------------------------------------------------ */
+-/* The sleeping Mind                                                    */
+-/* ------------------------------------------------------------------ */
+-
+-// How wide the column is at `share` (0 the milk, 1 the crown), in metres.
+-function mindRadius(share) {
+-  for (let index = 1; index < MIND_OUTLINE.length; index += 1) {
+-    const from = MIND_OUTLINE[index - 1];
+-    const to = MIND_OUTLINE[index];
+-    if (share <= to[0]) {
+-      return MIND_RADIUS * (from[1] + (to[1] - from[1]) * smoothStep(from[0], to[0], share));
+-    }
+-  }
+-  return MIND_RADIUS * MIND_OUTLINE[MIND_OUTLINE.length - 1][1];
+-}
+-
+-// A place in the column: `across` and `out` (toward the player) in metres
+-// from its middle line, `tall` as a share of its height.
+-function placeInMind(THREE, across, tall, out) {
+-  return new THREE.Vector3(MIND_X + across, WATER_LEVEL + tall * MIND_HEIGHT, MIND_Z + out);
+-}
+-
+-// The column's see-through body: a turned shape with upright threads, lit
+-// window-like cells and level lines, warm pink low down and blue-white higher.
+-function addMindBody(THREE, context, lights) {
+-  const rings = countFor(context.quality, 40, 28, 20);
+-  const sides = countFor(context.quality, 40, 28, 20);
+-  const positions = [];
+-  const places = [];
+-  const outward = [];
+-  const indices = [];
+-  for (let ring = 0; ring <= rings; ring += 1) {
+-    const share = ring / rings;
+-    const radius = mindRadius(share) * 0.97;
+-    for (let side = 0; side <= sides; side += 1) {
+-      const angle = (side / sides) * Math.PI * 2;
+-      const point = placeInMind(THREE, Math.sin(angle) * radius, share, Math.cos(angle) * radius);
+-      positions.push(point.x, point.y, point.z);
+-      places.push(side / sides, share);
+-      outward.push(Math.cos(angle));
+-      if (ring < rings && side < sides) {
+-        const first = ring * (sides + 1) + side;
+-        indices.push(first, first + 1, first + sides + 2, first, first + sides + 2, first + sides + 1);
+-      }
+-    }
+-  }
+-  const geometry = new THREE.BufferGeometry();
+-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
+-  geometry.setAttribute("bodyPlace", new THREE.BufferAttribute(new Float32Array(places), 2));
+-  geometry.setAttribute("bodyOut", new THREE.BufferAttribute(new Float32Array(outward), 1));
+-  geometry.setIndex(indices);
+-  const material = makeLightMaterial(THREE, lights, [
+-    "attribute vec2 bodyPlace;",
+-    "attribute float bodyOut;",
+-    "varying vec2 bodySpot;",
+-    "varying float bodyFacing;",
+-    "void main() {",
+-    "  bodySpot = bodyPlace;",
+-    "  bodyFacing = bodyOut;",
+-    "  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);",
+-    "}",
+-  ], [
+-    "varying vec2 bodySpot;",
+-    "varying float bodyFacing;",
+-    // 1 inside the middle `share` of a cell, 0 near its sides.
+-    "float insideCell(float place, float share) {",
+-    "  float away = abs(fract(place) - 0.5) * 2.0;",
+-    "  float blur = max(fwidth(place) * 1.5, 0.02);",
+-    "  return 1.0 - smoothstep(share - blur, share + blur, away);",
+-    "}",
+-    "void main() {",
+-    "  float turn = bodySpot.x + lightTime * 0.002;",
+-    "  float tall = bodySpot.y;",
+-    "  float rim = 1.0 - abs(bodyFacing);",
+-    "  vec3 tint = mix(vec3(1.0, 0.5, 0.4), vec3(0.88, 0.5, 0.62), smoothstep(0.03, 0.4, tall));",
+-    "  tint = mix(tint, vec3(0.6, 0.64, 1.0), smoothstep(0.5, 0.95, tall));",
+-    "  float veil = 0.065 + 0.12 * rim * rim + 0.14 * (1.0 - smoothstep(0.0, 0.34, tall));",
+-    // Upright threads, each bright only for part of the way.
+-    "  float thread = floor(turn * 58.0);",
+-    "  float run = lightNoise(vec2(thread * 7.3, tall * 5.0 - lightTime * 0.05));",
+-    "  float threads = pow(lightHash(vec2(thread, 3.0)), 3.0) * smoothstep(0.3, 0.8, run) * insideCell(turn * 58.0, 0.55);",
+-    // Cells lit in patches, like the windows of a tower at night.
+-    "  vec2 cell = vec2(turn * 84.0, tall * (34.0 + 40.0 * lightHash(vec2(floor(turn * 21.0), 2.0))));",
+-    "  float isLit = step(0.45, lightHash(floor(cell)));",
+-    "  float patches = smoothstep(0.5, 0.78, lightNoise(vec2(turn * 15.0 + 4.0, tall * 9.0 - lightTime * 0.03)));",
+-    "  float cells = isLit * patches * insideCell(cell.x, 0.62) * insideCell(cell.y, 0.74) * (0.35 + 0.65 * lightHash(floor(cell) + 7.0));",
+-    // Level lines round it.
+-    "  float level = floor(tall * 96.0);",
+-    "  float levels = step(0.86, lightHash(vec2(level, 9.0))) * insideCell(tall * 96.0, 0.4) * smoothstep(0.35, 0.7, lightNoise(vec2(turn * 9.0, level)));",
+-    "  float front = 0.55 + 0.45 * step(0.0, bodyFacing);",
+-    "  float light = veil + front * (threads * 0.6 + cells * 0.22 + levels * 0.3);",
+-    "  light *= smoothstep(1.0, 0.86, tall);",
+-    // finishLight() holds faint light back where it is harsh, and this is faint.
+-    "  light *= mix(1.0, 1.4, lightIsHarsh);",
+-    "  vec3 colour = mix(tint, vec3(1.0), 0.1 * min(1.0, threads + cells)) * light * (lightPower + lightFlash * 1.6);",
+-  ]);
+-  addLight(THREE, context, geometry, material);
+-}
+-
+-// The bright strands winding up the column, and the comb of fine upright
+-// lines that hangs from each. All are ribbons whose places the shader works
+-// out, so they can turn and still face the player.
+-function addMindStrands(THREE, context, lights) {
+-  const pieces = countFor(context.quality, 90, 60, 40);
+-  // [where it starts round the column (turns), how wide it glows (metres),
+-  // how bright, whether it is a hanging comb].
+-  const strands = [
+-    [0, 2.5, 1, 0], [0.4, 2.5, 1, 0], [0.74, 1.4, 0.5, 0],
+-    [0, 2.3, 1, 1], [0.4, 2.3, 1, 1], [0.74, 1.8, 0.6, 1],
+-  ];
+-  const quads = makeQuadWriter(THREE, { strandPlace: 4, strandTraits: 4 });
+-  for (const strand of strands) {
+-    for (let piece = 0; piece < pieces; piece += 1) {
+-      const corners = [];
+-      const places = [];
+-      const traits = [];
+-      for (const corner of [[0, -1], [0, 1], [1, 1], [1, -1]]) {
+-        const share = (piece + corner[0]) / pieces;
+-        corners.push(placeInMind(THREE, 0, share, 0));
+-        places.push([share, corner[1], mindRadius(share), strand[0] * Math.PI * 2]);
+-        // How fast the outline widens here (metres for each metre up).
+-        const slope = (mindRadius(Math.min(1, share + 0.01)) - mindRadius(Math.max(0, share - 0.01))) / (0.02 * MIND_HEIGHT);
+-        traits.push([strand[1], strand[2], strand[3], slope]);
+-      }
+-      quads.pushQuad(corners, { strandPlace: places, strandTraits: traits });
+-    }
+-  }
+-  const material = makeLightMaterial(THREE, lights, [
+-    // How far up, which side of the ribbon, how wide the column is, and the
+-    // strand's own start.
+-    "attribute vec4 strandPlace;",
+-    "attribute vec4 strandTraits;",
+-    "varying vec4 strandSpot;",
+-    "varying vec3 strandLook;",
+-    "void main() {",
+-    "  float turnRate = " + (STRAND_TURNS * Math.PI * 2).toFixed(4) + ";",
+-    "  float angle = strandPlace.w + strandPlace.x * turnRate + lightTime * " + STRAND_SPEED.toFixed(3) + ";",
+-    "  float radius = strandPlace.z;",
+-    "  vec3 around = vec3(sin(angle), 0.0, cos(angle));",
+-    "  vec3 along = vec3(around.z, 0.0, -around.x) * radius * turnRate / " + MIND_HEIGHT.toFixed(1) + " + around * strandTraits.w + vec3(0.0, 1.0, 0.0);",
+-    "  vec3 place = position + around * radius;",
+-    "  vec3 sideways = normalize(cross(normalize(along), cameraPosition - place));",
+-    // Wide and foaming where it leaves the milk, fine at the crown.
+-    "  float width = strandTraits.x * (1.0 + 1.3 * (1.0 - smoothstep(0.0, 0.2, strandPlace.x)) - 0.35 * smoothstep(0.55, 1.0, strandPlace.x));",
+-    "  if (strandTraits.z > 0.5) {",
+-    "    place.y -= (strandPlace.y * 0.5 + 0.5) * strandTraits.x * smoothstep(0.02, 0.12, strandPlace.x);",
+-    "  } else {",
+-    "    place += sideways * strandPlace.y * width * 0.5;",
+-    "  }",
+-    "  strandSpot = vec4(strandPlace.xy, angle, strandTraits.z);",
+-    // Dimmer round the back, where the body is in front of it.
+-    "  strandLook = vec3(strandTraits.y, smoothstep(-0.7, 0.5, around.z), abs(around.x));",
+-    "  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(place, 1.0);",
+-    "}",
+-  ], [
+-    "varying vec4 strandSpot;",
+-    "varying vec3 strandLook;",
+-    "void main() {",
+-    "  float tall = strandSpot.x;",
+-    "  float away = abs(strandSpot.y);",
+-    "  vec3 colour;",
+-    "  float near = mix(0.3, 1.0, strandLook.y);",
+-    "  if (strandSpot.w > 0.5) {",
+-    // The comb: fine upright lines of unequal length, plainest at the sides.
+-    "    float line = floor(tall * 120.0);",
+-    "    float reach = 0.25 + 0.75 * lightHash(vec2(line, 5.0));",
+-    "    float down = strandSpot.y * 0.5 + 0.5;",
+-    "    float comb = step(0.35, lightHash(vec2(line, 1.0))) * (1.0 - smoothstep(reach * 0.5, reach, down));",
+-    "    colour = vec3(0.6, 0.74, 1.0) * comb * (0.05 + 0.9 * pow(max(0.0, strandLook.z), 5.0));",
+-    "  } else {",
+-    "    float core = 1.0 - smoothstep(0.07, 0.24, away);",
+-    "    float halo = pow(max(0.0, 1.0 - away), 2.6);",
+-    "    vec3 edge = mix(vec3(1.0, 0.7, 0.66), vec3(0.34, 0.58, 1.0), smoothstep(0.05, 0.45, tall));",
+-    "    colour = vec3(1.0, 0.94, 0.97) * core * 1.5 + edge * halo * 0.5;",
+-    // A slow pulse climbs each strand.
+-    "    colour *= 0.86 + 0.14 * sin(tall * 22.0 - lightTime * 0.9 + strandSpot.z);",
+-    "  }",
+-    "  colour *= strandLook.x * near * smoothstep(1.0, 0.82, tall) * (lightPower + lightFlash * 1.8);",
+-  ]);
+-  addLight(THREE, context, quads.finish(), material);
+-}
+-
+-// Soft light round the column, all one mesh. Each piece has a kind: 0 pale
+-// mist and foam where it meets the milk, 1 a round halo, 2 an upright beam in
+-// its middle, 3 the sheen it lays on the milk.
+-function addMindSoftLight(THREE, context, lights) {
+-  const { random, quality } = context;
+-  const quads = makeQuadWriter(THREE, { softPlace: 2, softColour: 3, softTraits: 2 });
+-  const squareCorners = [[0, 0], [1, 0], [1, 1], [0, 1]];
+-
+-  // An upright piece facing the player round `centre`.
+-  function pushUpright(centre, width, height, colour, kind) {
+-    const corners = squareCorners.map(function placeCorner(corner) {
+-      return new THREE.Vector3(centre.x + (corner[0] - 0.5) * width, centre.y + (corner[1] - 0.5) * height, centre.z);
+-    });
+-    quads.pushQuad(corners, { softPlace: squareCorners, softColour: colour, softTraits: [kind, random()] });
+-  }
+-
+-  // The halo, stronger low down where the column is widest, and the beam.
+-  pushUpright(placeInMind(THREE, 0, 0.36, -3.4), 17, 17, [0.07, 0.085, 0.13], 1);
+-  pushUpright(placeInMind(THREE, 0, 0.06, -3.2), 15, 7, [0.2, 0.14, 0.16], 1);
+-  pushUpright(placeInMind(THREE, 0, 0.9, -3), 7, 7, [0.1, 0.13, 0.2], 1);
+-  pushUpright(placeInMind(THREE, -0.15, 0.46, 0), 1.5, MIND_HEIGHT * 0.96, [1.15, 0.72, 0.64], 2);
+-  pushUpright(placeInMind(THREE, 0, 1.12, -0.5), 1.3, MIND_HEIGHT * 0.6, [0.1, 0.09, 0.14], 2);
+-  // Mist and spray heaped round its foot.
+-  const puffCount = countFor(quality, 26, 18, 12);
+-  for (let puff = 0; puff < puffCount; puff += 1) {
+-    const side = Math.sign(puff % 2 - 0.5);
+-    const reach = 0.5 + random() * 0.95;
+-    const size = 1.8 + random() * 2.6;
+-    const across = side * MIND_RADIUS * reach * 1.25;
+-    const strength = 0.2 * (1.3 - reach * 0.6);
+-    pushUpright(placeInMind(THREE, across, (size * 0.3 + random() * random() * 1.6) / MIND_HEIGHT, 1.2 + random() * 1.6), size, size * 0.95, [strength * 0.86, strength * 0.9, strength], 0);
+-  }
+-  // The sheen runs over the milk toward the player and spreads a little.
+-  const sheenNear = -20;
+-  const sheenFar = MIND_Z + 1;
+-  const sheenY = WATER_LEVEL + 0.06;
+-  const strips = 5;
+-  for (let strip = 0; strip < strips; strip += 1) {
+-    const corners = [];
+-    const places = [];
+-    for (const corner of squareCorners) {
+-      const along = (strip + corner[1]) / strips;
+-      const width = 9 - along * 3.4;
+-      corners.push(new THREE.Vector3(MIND_X + (corner[0] - 0.5) * width, sheenY, sheenFar + (sheenNear - sheenFar) * along));
+-      places.push([corner[0], along]);
+-    }
+-    quads.pushQuad(corners, { softPlace: places, softColour: [0.3, 0.28, 0.33], softTraits: [3, 0] });
+-  }
+-  const material = makeLightMaterial(THREE, lights, [
+-    "attribute vec2 softPlace;",
+-    "attribute vec3 softColour;",
+-    "attribute vec2 softTraits;",
+-    "varying vec2 softSpot;",
+-    "varying vec3 softTint;",
+-    "varying vec2 softKind;",
+-    "varying vec3 softWorld;",
+-    "void main() {",
+-    "  softSpot = softPlace;",
+-    "  softTint = softColour;",
+-    "  softKind = softTraits;",
+-    "  softWorld = (modelMatrix * vec4(position, 1.0)).xyz;",
+-    "  gl_Position = projectionMatrix * viewMatrix * vec4(softWorld, 1.0);",
+-    "}",
+-  ], [
+-    "uniform sampler2D puffMap;",
+-    "varying vec2 softSpot;",
+-    "varying vec3 softTint;",
+-    "varying vec2 softKind;",
+-    "varying vec3 softWorld;",
+-    "void main() {",
+-    "  vec2 away = softSpot * 2.0 - 1.0;",
+-    "  float amount;",
+-    "  if (softKind.x < 0.5) {",
+-    // Mist: one soft puff, eaten into by noise that drifts up through it.
+-    "    float grain = lightNoise(softWorld.xy * 1.6 + vec2(softKind.y * 40.0, -lightTime * 0.22)) * 0.6 + lightNoise(softWorld.xy * 3.1 + vec2(9.0, -lightTime * 0.35)) * 0.4;",
+-    "    amount = texture2D(puffMap, softSpot).a * smoothstep(0.26, 0.8, grain) * 1.7;",
+-    "    amount *= smoothstep(" + WATER_LEVEL.toFixed(2) + ", " + (WATER_LEVEL + 0.35).toFixed(2) + ", softWorld.y);",
+-    "  } else if (softKind.x < 1.5) {",
+-    "    float glow = max(0.0, 1.0 - length(away));",
+-    "    amount = glow * glow;",
+-    "  } else if (softKind.x < 2.5) {",
+-    "    float beam = exp(-away.x * away.x * 14.0) * 0.4 + (1.0 - smoothstep(0.05, 0.16, abs(away.x))) * 0.42;",
+-    "    beam *= 0.55 + 0.45 * lightNoise(vec2(3.0, softWorld.y * 1.4 - lightTime * 0.3));",
+-    "    amount = beam * smoothstep(1.0, 0.55, abs(away.y));",
+-    "  } else {",
+-    // The sheen: long broken glints lying across the milk, thinning out
+-    // toward the player.
+-    "    float glints = lightNoise(vec2(softWorld.x * 0.7, softWorld.z * 1.9 + lightTime * 0.25)) * 0.6 + lightNoise(vec2(softWorld.x * 1.9 - lightTime * 0.1, softWorld.z * 4.6)) * 0.4;",
+-    "    amount = pow(max(0.0, 1.0 - away.x * away.x), 2.0) * (0.2 + 1.2 * smoothstep(0.45, 0.72, glints));",
+-    "    amount *= pow(max(0.0, 1.0 - softSpot.y), 2.0);",
+-    "  }",
+-    "  vec3 colour = softTint * amount * (lightPower + lightFlash * 1.5);",
+-  ], { puffMap: { value: context.kit.puff(context.settings.seed) } });
+-  addLight(THREE, context, quads.finish(), material);
+-}
+-
+-// How much bigger the crown is than its numbers below say.
+-const CROWN_SIZE = 1.45;
+-
+-// The ragged crown: [across, tall (share of the column), out (metres), and how
+-// wide, tall and deep the rock is, its lean]. The last few hang inside the
+-// column, lit from round about.
+-const CROWN_ROCKS = [
+-  [-1.05, 1.1, -0.3, 1.0, 0.5, 0.8, 0.45], [-0.1, 1.13, -0.2, 0.95, 0.42, 0.8, -0.3], [-1.75, 1.05, 0.1, 0.5, 0.75, 0.6, 0.65], [0.4, 1.09, 0.1, 0.4, 0.62, 0.5, 0.1],
+-  [0.62, 0.99, 0.5, 0.52, 1.5, 0.6, 0.1], [1.18, 1.0, 0.3, 0.42, 1.3, 0.6, -0.14], [0.12, 0.95, 0.7, 0.4, 1.05, 0.5, 0.26], [0.85, 0.93, 0.8, 0.45, 0.9, 0.5, -0.1],
+-  [-1.95, 0.9, 0.6, 0.5, 1.05, 0.6, -0.42], [-1.65, 0.85, 0.8, 0.42, 0.7, 0.5, 0.1], [-1.35, 0.95, 0.7, 0.4, 0.5, 0.5, 0.3], [2.05, 1.0, 0.1, 0.42, 0.75, 0.5, 0.4], [2.35, 0.95, 0.2, 0.3, 0.55, 0.4, -0.3],
+-  [2.0, 0.8, 0.3, 0.34, 0.85, 0.4, 0.75], [1.5, 0.87, 0.8, 0.4, 0.45, 0.4, -0.5], [-0.5, 1.0, -0.6, 0.8, 0.7, 0.8, 0.1],
+-  [-0.75, 0.635, 1.0, 0.62, 0.52, 0.5, 0.2], [-0.5, 0.58, 0.95, 0.24, 0.72, 0.35, 0.62], [0.35, 0.735, 0.9, 0.36, 0.42, 0.4, -0.2], [0.15, 0.6, 0.9, 0.3, 0.3, 0.3, 0.5],
+-  [0.05, 0.46, 0.9, 0.16, 0.5, 0.3, 0.1], [0.12, 0.34, 0.9, 0.24, 0.72, 0.3, -0.12], [-0.25, 0.37, 0.9, 0.12, 0.35, 0.2, 0.7],
+-];
+-
+-// Splits a smooth rock into ragged ridges and hollows, longer up and down.
+-function roughen(geometry, seed) {
+-  const position = geometry.getAttribute("position");
+-  for (let index = 0; index < position.count; index += 1) {
+-    const pointX = position.getX(index);
+-    const pointY = position.getY(index);
+-    const pointZ = position.getZ(index);
+-    const ridge = Math.abs(fractalNoise(pointX * 4.2 + 30, pointZ * 4.2 + pointY * 1.1 + 30, 700 + seed, 3) - 0.5) * 2;
+-    const push = 0.72 + ridge * 1.15;
+-    position.setXYZ(index, pointX * push, pointY * (0.85 + ridge * 0.7), pointZ * push);
+-  }
+-  geometry.computeVertexNormals();
+-}
+-
+-// Adds the crown's dark rock and Vex pieces as one mesh.
+-function addCrownRocks(THREE, context, lights) {
+-  const { random, quality } = context;
+-  const parts = [];
+-  const mossColour = new THREE.Color("#4d7357");
+-  const rockColour = new THREE.Color("#1a2824");
+-  const mixed = new THREE.Color();
+-  const matrix = new THREE.Matrix4();
+-  const euler = new THREE.Euler();
+-  const quaternion = new THREE.Quaternion();
+-  const position = new THREE.Vector3();
+-  const scale = new THREE.Vector3();
+-  const detail = countFor(quality, 3, 2, 1);
+-  for (let index = 0; index < CROWN_ROCKS.length; index += 1) {
+-    const rock = CROWN_ROCKS[index];
+-    const geometry = makeRockGeometry(THREE, 300 + index * 7, detail, 1);
+-    roughen(geometry, index);
+-    const normals = geometry.getAttribute("normal");
+-    const colours = new Float32Array(normals.count * 3);
+-    for (let corner = 0; corner < normals.count; corner += 1) {
+-      const moss = smoothStep(0.1, 0.8, normals.getY(corner)) * 0.8 + 0.12;
+-      mixed.copy(rockColour).lerp(mossColour, moss);
+-      mixed.toArray(colours, corner * 3);
+-    }
+-    geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+-    euler.set((random() - 0.5) * 0.7, random() * 6.3, rock[6]);
+-    matrix.compose(placeInMind(THREE, rock[0] * CROWN_SIZE, rock[1], rock[2]), quaternion.setFromEuler(euler), scale.set(rock[3] * CROWN_SIZE * 1.12, rock[4] * CROWN_SIZE * 1.12, rock[5] * CROWN_SIZE));
+-    parts.push(geometry.applyMatrix4(matrix));
+-  }
+-  // Square Vex pieces broken loose among them.
+-  const pieceCount = countFor(quality, 46, 30, 18);
+-  for (let piece = 0; piece < pieceCount; piece += 1) {
+-    const angle = random() * Math.PI * 2;
+-    const reach = (0.7 + random() * 2.1) * CROWN_SIZE;
+-    const long = 0.3 + random() * 1.0;
+-    const geometry = new THREE.BoxGeometry(0.14 + random() * 0.3, long, 0.14 + random() * 0.3);
+-    const colours = new Float32Array(geometry.getAttribute("position").count * 3);
+-    mixed.copy(rockColour).lerp(mossColour, random() * 0.7);
+-    for (let corner = 0; corner < colours.length; corner += 3) {
+-      mixed.toArray(colours, corner);
+-    }
+-    geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+-    euler.set((random() - 0.5) * 0.8, random() * 3, -Math.sin(angle) * (0.3 + random() * 0.8));
+-    position.copy(placeInMind(THREE, Math.sin(angle) * reach, 0.86 + random() * 0.24, Math.cos(angle) * reach * 0.6));
+-    matrix.compose(position, quaternion.setFromEuler(euler), scale.set(1, 1, 1));
+-    parts.push(geometry.applyMatrix4(matrix));
+-  }
+-  const material = landmarkMaterial(THREE, context, { vertexColors: true, roughness: 0.85, metalness: 0, flatShading: true, emissive: "#8fa0d0", emissiveIntensity: 0 }, 0.3);
+-  const mesh = new THREE.Mesh(joinGeometries(THREE, parts), material);
+-  context.group.add(mesh);
+-  return function lightCrown() {
+-    material.emissiveIntensity = 0.02 + 0.25 * lights.lightFlash.value;
+-  };
+-}
+-
+-// The Mind's shards: ragged bursts out of the crown, feathers standing out at
+-// both sides of the foot, and small glints drifting off into the sky.
+-function addMindShards(THREE, context, lights) {
+-  const { random, quality } = context;
+-  const writer = makeShardWriter(THREE);
+-  const straightUp = new THREE.Vector3(0, 1, 0);
+-  const level = new THREE.Vector3(1, 0, 0);
+-
+-  // Slivers side by side along one direction. `burst`: { across, tall, out,
+-  // lean (radians from upright, to the right), reach, spread (metres), count,
+-  // bright, colours (picked from at random), size, ragged (how far they stray
+-  // from that direction, 0 to 1), lattice (the share that lies across) }.
+-  function addBurst(burst) {
+-    const along = new THREE.Vector3(Math.sin(burst.lean), Math.cos(burst.lean), 0);
+-    const beside = new THREE.Vector3(along.y, -along.x, 0);
+-    const rows = Math.max(3, Math.round(burst.spread / (burst.size * 1.7)));
+-    for (let index = 0; index < burst.count; index += 1) {
+-      // Rows of slivers laid end to end, each row starting and ending where it
+-      // likes, so that it reads as splintered plates and not as a fan of rays.
+-      const row = Math.floor(random() * rows);
+-      const aside = (row + 0.5) / rows - 0.5;
+-      const rowNumber = Math.abs(Math.sin(row * 12.9 + burst.lean * 40 + burst.across));
+-      const rowStart = rowNumber * 0.3;
+-      const rowReach = burst.reach * (0.45 + 0.55 * Math.abs(Math.sin(row * 7.7 + burst.across * 9)));
+-      const way = rowStart + (1 - rowStart) * Math.pow(random(), 1.25);
+-      // Gaps right across the burst, where plates have come away.
+-      if (Math.sin(way * 17 + row * 0.8 + burst.lean * 9) > 0.62) {
+-        continue;
+-      }
+-      const at = placeInMind(THREE, burst.across, burst.tall, burst.out + random() * 0.4)
+-        .addScaledVector(along, way * rowReach)
+-        .addScaledVector(beside, aside * burst.spread + (random() - 0.5) * burst.ragged * 0.5);
+-      let direction = along;
+-      let length = burst.size * (1.5 + random() * random() * 7);
+-      if (random() < burst.lattice) {
+-        direction = beside;
+-        length = burst.size * (1.2 + random() * 2);
+-      } else if (burst.ragged > 0) {
+-        const stray = burst.lean + (random() - 0.5) * burst.ragged * 1.5;
+-        direction = new THREE.Vector3(Math.sin(stray), Math.cos(stray), 0);
+-      }
+-      const colour = burst.colours[Math.floor(random() * burst.colours.length)];
+-      writer.pushShard({ at, along: direction, length, width: burst.size * (0.35 + random() * 0.5), colour, bright: burst.bright * (0.12 + random() * random() * 1.3) * (1.2 - way * 0.6), phase: random() });
+-    }
+-  }
+-
+-  const crownColours = [WHITE_BLUE, DEEP_BLUE, DEEP_BLUE, LILAC, PALE_WHITE];
+-  const crownCount = countFor(quality, 130, 75, 42);
+-  // [across, tall, lean, reach, spread, share of the usual count, rust or not]
+-  const bursts = [
+-    [0.6, 1.0, 0.2, 3.6, 0.7, 1.5, 0], [0.95, 0.99, 0.32, 2.2, 0.6, 1, 0], [-0.5, 0.98, -0.15, 1.8, 0.8, 1, 0],
+-    [-1.3, 1.02, -0.8, 1.5, 0.9, 1, 0], [-1.9, 0.98, -1.25, 1.9, 0.7, 1, 0], [1.5, 1.0, 0.7, 1.9, 0.6, 1, 0],
+-    [1.8, 0.95, 1.4, 2.4, 0.6, 1.1, 0], [1.9, 0.91, 1.75, 2.0, 0.5, 0.8, 0], [1.75, 0.82, 0.95, 1.8, 0.5, 0.9, 0], [-1.8, 0.87, -2.4, 1.2, 0.6, 0.7, 0],
+-    [1.2, 0.88, 0.4, 1.8, 0.7, 1, 0], [-1.0, 0.92, -0.5, 2.0, 0.7, 1, 0], [0.3, 0.76, -0.4, 1.3, 0.8, 0.6, 0], [0.6, 0.57, 0.6, 1.2, 0.7, 0.4, 0],
+-    [-1.8, 1.03, -0.9, 1.1, 0.8, 0.6, 1], [1.8, 1.02, 0.5, 1.5, 0.5, 0.5, 1], [2.0, 0.84, 1.8, 1.4, 0.7, 0.4, 1],
+-  ];
+-  for (const burst of bursts) {
+-    let colours = crownColours;
+-    let bright = 0.8;
+-    if (burst[6] === 1) {
+-      colours = [BURNT_ORANGE];
+-      bright = 0.32;
+-    }
+-    addBurst({ across: burst[0] * CROWN_SIZE, tall: burst[1], out: 0.8, lean: burst[2], reach: burst[3] * CROWN_SIZE, spread: burst[4] * CROWN_SIZE, count: Math.round(crownCount * burst[5]), bright, colours, size: 0.105, ragged: 0.55, lattice: 0.15 });
+-  }
+-  // The feathers: bands of splintered plates standing out at both sides of
+-  // the foot. [across (shares of the widest part), tall, lean, reach, spread,
+-  // share of the usual count].
+-  const featherCount = countFor(quality, 340, 190, 100);
+-  const feathers = [[1.08, 0.1, 0.36, 5.4, 0.85, 1], [1.3, 0.07, 0.5, 4.6, 1.1, 1], [1.02, 0.16, 0.22, 3.4, 0.5, 0.5], [1.5, 0.05, 0.7, 2.4, 0.8, 0.4]];
+-  for (const side of [-1, 1]) {
+-    for (const feather of feathers) {
+-      // The left ones stand a little steeper.
+-      addBurst({
+-        across: side * feather[0] * MIND_RADIUS, tall: feather[1], out: 0.6, lean: side * (feather[2] + side * 0.07), reach: feather[3], spread: feather[4],
+-        count: Math.round(featherCount * feather[5]), bright: 0.55, colours: [WHITE_BLUE, DEEP_BLUE, DEEP_BLUE], size: 0.1, ragged: 0, lattice: 0.2,
+-      });
+-    }
+-  }
+-  // Glints: squares and short level dashes rising off it into the sky.
+-  const glintCount = countFor(quality, 340, 210, 120);
+-  for (let glint = 0; glint < glintCount; glint += 1) {
+-    const isHigh = random() < 0.55;
+-    let across = (random() + random() - 1) * 3.2;
+-    let tall = 0.95 + random() * 0.12;
+-    let travel = 3 + random() * 8;
+-    if (!isHigh) {
+-      const side = Math.sign(random() - 0.5);
+-      across = side * (MIND_RADIUS * 0.7 + random() * random() * 9);
+-      tall = random() * 0.8;
+-      travel = 1.5 + random() * 3;
+-    }
+-    const at = placeInMind(THREE, across, tall, random() * 3 - 1);
+-    const size = 0.08 + random() * random() * 0.17;
+-    let colour = WHITE_BLUE;
+-    if (random() < 0.3) {
+-      colour = PALE_WHITE;
+-    } else if (random() < 0.09) {
+-      colour = BURNT_ORANGE;
+-    }
+-    const drift = new THREE.Vector3(across * 0.28 + (random() - 0.35) * 2.4, travel, 0);
+-    const motion = { stream: drift, speed: 0.012 + random() * 0.03, phase: random() };
+-    const bright = 0.45 + random() * 1.1;
+-    writer.pushShard(Object.assign({ at, along: straightUp, length: size, width: size, colour, bright }, motion));
+-    if (random() < 0.2) {
+-      writer.pushShard(Object.assign({ at, along: level, length: size * 4.5, width: size * 0.35, colour, bright: bright * 0.7 }, motion));
+-    }
+-  }
+-  // Long level dashes that hang beside it.
+-  for (const dash of [[-3.0, 0.655, 1.3, 1.3], [-4.2, 0.656, 0.7, 1.0], [-4.85, 0.655, 0.3, 0.7], [4.7, 0.52, 1.0, 0.4], [5.0, 0.25, 1.7, 0.9], [-4.6, 0.12, 1.6, 0.6], [3.9, 0.13, 1.1, 0.5]]) {
+-    writer.pushShard({ at: placeInMind(THREE, dash[0], dash[1], 0.5), along: level, length: dash[2], width: 0.08, colour: [1.0, 0.86, 0.86], bright: dash[3], phase: random() });
+-  }
+-  addLight(THREE, context, writer.finish(), makeShardMaterial(THREE, lights));
+-}
+-
+-// Adds the sleeping Mind.
+-export function addSleepingMind(THREE, context) {
+-  const lights = makeLightUniforms(context);
+-  const lightCrown = addCrownRocks(THREE, context, lights);
+-  addMindBody(THREE, context, lights);
+-  addMindStrands(THREE, context, lights);
+-  addMindSoftLight(THREE, context, lights);
+-  addMindShards(THREE, context, lights);
+-  let clock = 0;
+-
+-  // Turns the strands and lets the glints rise.
+-  function animate(clockSeconds) {
+-    clock = clockSeconds;
+-    lights.lightTime.value = clockSeconds;
+-  }
+-
+-  // Rain veils it a little, a storm makes it restless and a strike makes it
+-  // flare.
+-  function setWeather(look) {
+-    const flicker = 0.5 + 0.5 * Math.sin(clock * 17) * Math.sin(clock * 6.1);
+-    lights.lightPower.value = 1 - 0.16 * look.cloudiness + 0.22 * look.storminess * flicker;
+-    lights.lightFlash.value = 0.6 * Math.min(1.4, look.lightningGlow);
+-    lightCrown();
+-  }
+-
+-  return { animate, setWeather };
+-}
+-
+ /* ------------------------------------------------------------------ */
+ /* Building the ruins                                                   */
+ /* ------------------------------------------------------------------ */
+@@ -1467,7 +760,7 @@ export function addVexRuins(THREE, context) {
+   const seamMesh = new THREE.Mesh(ruins.seams.finish(), seamMaterial);
+   seamMesh.visible = false;
+   group.add(seamMesh);
+-  addLight(THREE, context, ruins.shards.finish(), makeShardMaterial(THREE, lights));
++  addLight(THREE, group, ruins.shards.finish(), makeShardMaterial(THREE, lights));
+ 
+   // The storm's arcs, from block to block and to the column. Every second
+   // strike is where an upright phone sees it too.
+diff --git a/main-site/js/fishing/ponds/sanctified-mind-sleeper.js b/main-site/js/fishing/ponds/sanctified-mind-sleeper.js
+new file mode 100644
+index 0000000..fc8496a
+--- /dev/null
++++ b/main-site/js/fishing/ponds/sanctified-mind-sleeper.js
+@@ -0,0 +1,659 @@
++// Fishing: the sleeping Mind of the Sanctified Mind's pond, a tall twisted
++// column of light in the milk with a broken head of grey-green rock on it.
++// sanctified-mind.js calls addSleepingMind.
++//
++// The column is a film of light stretched between two thick strands that wind
++// up it once, and the whole of it turns: seen from anywhere it has two bulges
++// with a waist that wanders down. It sleeps in two colours, ice white and
++// amber. The film turns first, then the strands, from the foot to the top.
++//
++// All of it stands in one group, "sleeping-mind", in metres of its own: 0 is
++// the milk, and it is 30 m tall. Fishing draws it smaller and farther off, so
++// that its head stays in the picture; Explore moves the group to its real place.
++// The sheen it lays on the milk is a mesh of its own, "mind-sheen".
++
++import { WATER_LEVEL, fractalNoise, makeRockGeometry, smoothStep } from "../scene-terrain.js";
++import { joinGeometries } from "../scene-plants.js";
++import { countFor, landmarkMaterial } from "../scene-parts.js";
++import { BURNT_ORANGE, DEEP_BLUE, LILAC, PALE_WHITE, WHITE_BLUE, addLight, makeLightMaterial, makeLightUniforms, makeQuadWriter, makeShardMaterial, makeShardWriter } from "./sanctified-mind-light.js";
++
++// Where Fishing's Mind stands, and how large it is there against the real one.
++const MIND_Z = -62;
++const MIND_SCALE = 0.86;
++
++// The part that shines: how tall it is, how far its widest place reaches from
++// the middle, and how much flatter it is one way than the other (metres).
++const LIGHT_HEIGHT = 20.5;
++const LIGHT_RADIUS = 4.35;
++const FLATNESS = 0.66;
++// Its outline: [how far up (0 to 1), how wide against LIGHT_RADIUS].
++const OUTLINE = [[0, 0.98], [0.16, 1.02], [0.34, 0.98], [0.52, 0.9], [0.7, 0.86], [0.86, 0.76], [1, 0.5]];
++// How many times a strand goes round it on the way up, and how fast it turns
++// (radians a second): to the right in front.
++const STRAND_TURNS = 1;
++const STRAND_SPEED = 1.35;
++
++// How wide the column is at `share` (0 the milk, 1 under the head), in metres.
++function radiusAt(share) {
++  for (let index = 1; index < OUTLINE.length; index += 1) {
++    const from = OUTLINE[index - 1];
++    const to = OUTLINE[index];
++    if (share <= to[0]) {
++      return LIGHT_RADIUS * (from[1] + (to[1] - from[1]) * smoothStep(from[0], to[0], share));
++    }
++  }
++  return LIGHT_RADIUS * OUTLINE[OUTLINE.length - 1][1];
++}
++
++// A place in Fishing's pond that lies on its Mind: `across` and `out` (toward
++// the player) in metres from its middle line, `tall` as a share of the light's
++// height. The storm's arcs jump to such places.
++export function placeInMind(THREE, across, tall, out) {
++  return new THREE.Vector3(across, WATER_LEVEL + tall * LIGHT_HEIGHT * MIND_SCALE, MIND_Z + out);
++}
++
++// What the shaders of all its lights share: how the column is twisted, and
++// which of its two colours a height has. A whole round of colours takes
++// COLOUR_ROUND seconds and starts white.
++const MIND_GLSL = [
++  "const float COLOUR_ROUND = 10.6;",
++  "// 0 where it is white, 1 where it is amber. `early` seconds ahead of the strands.",
++  "float amberAt(float tall, float early) {",
++  "  float moment = mod(lightTime + early, COLOUR_ROUND);",
++  "  float rising = clamp((moment - 4.0) / 1.3, 0.0, 1.0) * 1.15;",
++  "  float falling = clamp((moment - 9.3) / 1.3, 0.0, 1.0) * 1.15;",
++  "  return smoothstep(tall, tall + 0.15, rising) - smoothstep(tall, tall + 0.15, falling);",
++  "}",
++  "// The turn (radians) of the column's wide side at a height.",
++  "float twistAt(float tall) {",
++  "  return tall * " + (STRAND_TURNS * Math.PI * 2).toFixed(4) + " + lightTime * " + STRAND_SPEED.toFixed(3) + ";",
++  "}",
++].join("\n");
++
++/* ------------------------------------------------------------------ */
++/* The film and the strands                                             */
++/* ------------------------------------------------------------------ */
++
++// The film between the strands: a see-through, twisted, flattened column with
++// fine level slats, upright runs of light like folds in cloth, and now and then
++// a broad glare that climbs it.
++function addFilm(THREE, context, group, lights) {
++  const rings = countFor(context.quality, 44, 32, 24);
++  const sides = countFor(context.quality, 40, 28, 20);
++  const positions = [];
++  const places = [];
++  const indices = [];
++  for (let ring = 0; ring <= rings; ring += 1) {
++    const share = ring / rings;
++    for (let side = 0; side <= sides; side += 1) {
++      positions.push(0, share * LIGHT_HEIGHT, 0);
++      places.push((side / sides) * Math.PI * 2, share, radiusAt(share) * 0.97);
++      if (ring < rings && side < sides) {
++        const first = ring * (sides + 1) + side;
++        indices.push(first, first + 1, first + sides + 2, first, first + sides + 2, first + sides + 1);
++      }
++    }
++  }
++  const geometry = new THREE.BufferGeometry();
++  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
++  geometry.setAttribute("filmPlace", new THREE.BufferAttribute(new Float32Array(places), 3));
++  geometry.setIndex(indices);
++  const material = makeLightMaterial(THREE, lights, [
++    MIND_GLSL,
++    // The way round it, how far up, and how wide it is there.
++    "attribute vec3 filmPlace;",
++    "varying vec3 filmSpot;",
++    "varying float filmTall;",
++    "varying float filmFacing;",
++    "void main() {",
++    "  float twist = twistAt(filmPlace.y);",
++    "  vec2 wideWay = vec2(sin(twist), cos(twist));",
++    "  vec2 thinWay = vec2(wideWay.y, -wideWay.x);",
++    "  vec2 around = wideWay * cos(filmPlace.x) + thinWay * sin(filmPlace.x) * " + FLATNESS.toFixed(2) + ";",
++    "  vec2 outward = wideWay * cos(filmPlace.x) * " + FLATNESS.toFixed(2) + " + thinWay * sin(filmPlace.x);",
++    "  vec3 place = position + vec3(around.x, 0.0, around.y) * filmPlace.z;",
++    "  filmSpot = place;",
++    "  filmTall = filmPlace.y;",
++    "  vec4 world = modelMatrix * vec4(place, 1.0);",
++    "  filmFacing = dot(normalize(outward), normalize(cameraPosition.xz - world.xz + vec2(0.0001)));",
++    "  gl_Position = projectionMatrix * viewMatrix * world;",
++    "}",
++  ], [
++    MIND_GLSL,
++    "varying vec3 filmSpot;",
++    "varying float filmTall;",
++    "varying float filmFacing;",
++    "void main() {",
++    "  float rim = 1.0 - abs(filmFacing);",
++    "  float heading = atan(filmSpot.x, filmSpot.z);",
++    "  float amber = amberAt(filmTall, 0.7);",
++    "  float changing = 4.0 * amber * (1.0 - amber);",
++    // Upright runs, as if light ran down cloth: broad folds and thin threads.
++    "  float folds = lightNoise(vec2(heading * 3.4 + 9.0, filmSpot.y * 0.16 + lightTime * 0.24));",
++    "  float threads = lightNoise(vec2(heading * 23.0, filmSpot.y * 0.3 + lightTime * 0.5));",
++    "  float runs = smoothstep(0.5, 0.9, folds) * (0.45 + 0.8 * threads);",
++    // Level slats, broken into dashes of unequal length.
++    "  float slat = filmSpot.y * 3.6;",
++    "  float slatRow = floor(slat);",
++    "  float slatBlur = clamp(fwidth(slat), 0.05, 0.9);",
++    "  float slats = 1.0 - smoothstep(0.16, 0.16 + slatBlur, abs(fract(slat) - 0.5));",
++    "  slats *= step(0.45, lightHash(vec2(slatRow, 3.0))) * smoothstep(0.42, 0.72, lightNoise(vec2(heading * 4.0 + slatRow * 5.7, lightTime * 0.4)));",
++    // The glare of the white hours.
++    "  float glare = smoothstep(0.56, 0.86, lightNoise(vec2(heading * 0.8 + 3.0, filmSpot.y * 0.22 - lightTime * 0.55)));",
++    "  float edge = rim * rim;",
++    "  vec3 white = vec3(0.085, 0.15, 0.22) * (0.55 + 1.7 * edge) + vec3(0.5, 0.66, 0.86) * (runs * 0.42 + slats * 0.24) + vec3(0.75, 0.9, 1.05) * glare * 0.62;",
++    "  vec3 gold = vec3(0.2, 0.082, 0.022) * (0.75 + 1.3 * edge) + vec3(0.92, 0.46, 0.1) * runs * 0.5 + vec3(1.0, 0.62, 0.34) * slats * 0.2;",
++    "  vec3 colour = mix(white, gold, amber) + vec3(0.32, 0.24, 0.3) * changing * (0.35 + 0.7 * runs);",
++    "  colour *= mix(0.45, 1.0, smoothstep(-0.2, 0.3, filmFacing));",
++    "  colour *= smoothstep(1.0, 0.9, filmTall);",
++    // finishLight() holds faint light back where it is harsh, and this is faint.
++    "  colour *= mix(1.0, 1.5, lightIsHarsh) * (lightPower + lightFlash * 1.6);",
++  ]);
++  addLight(THREE, group, geometry, material);
++}
++
++// The two thick strands, and the comb of fine strokes along the outside of
++// each. All are ribbons whose places the shader works out, so that they can
++// turn and still face the eye.
++function addStrands(THREE, context, group, lights) {
++  const pieces = countFor(context.quality, 90, 60, 40);
++  const quads = makeQuadWriter(THREE, { strandPlace: 4 });
++  for (const start of [0, Math.PI]) {
++    for (let piece = 0; piece < pieces; piece += 1) {
++      const corners = [];
++      const places = [];
++      for (const corner of [[0, -1], [0, 1], [1, 1], [1, -1]]) {
++        const share = (piece + corner[0]) / pieces;
++        corners.push(new THREE.Vector3(0, share * LIGHT_HEIGHT, 0));
++        places.push([share, corner[1], radiusAt(share), start]);
++      }
++      quads.pushQuad(corners, { strandPlace: places });
++    }
++  }
++  const material = makeLightMaterial(THREE, lights, [
++    MIND_GLSL,
++    // How far up, which side of the ribbon, how wide the column is, and where
++    // the strand starts (radians).
++    "attribute vec4 strandPlace;",
++    "varying vec3 strandSpot;",
++    "varying float strandNear;",
++    "vec3 placeOnStrand(float share, float radius) {",
++    "  float turn = twistAt(share) + strandPlace.w;",
++    "  return vec3(sin(turn) * radius, share * " + LIGHT_HEIGHT.toFixed(1) + ", cos(turn) * radius);",
++    "}",
++    "void main() {",
++    "  vec3 place = placeOnStrand(strandPlace.x, strandPlace.z);",
++    "  vec3 along = placeOnStrand(strandPlace.x + 0.01, strandPlace.z) - place;",
++    "  vec3 world = (modelMatrix * vec4(place, 1.0)).xyz;",
++    "  vec3 heading = (modelMatrix * vec4(along, 0.0)).xyz;",
++    "  vec3 sideways = normalize(cross(normalize(heading), cameraPosition - world));",
++    // Broad and foaming where it leaves the milk, finer at the head.
++    "  float width = 1.6 * (1.0 + 0.7 * (1.0 - smoothstep(0.0, 0.14, strandPlace.x)) - 0.3 * smoothstep(0.6, 1.0, strandPlace.x));",
++    "  world += sideways * strandPlace.y * width * length(modelMatrix[1].xyz);",
++    "  strandSpot = vec3(strandPlace.x, strandPlace.y, strandPlace.w);",
++    // Dimmer round the back, where the film is in front of it.
++    "  vec2 toEye = normalize(cameraPosition.xz - (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz + vec2(0.0001));",
++    "  strandNear = smoothstep(-0.6, 0.4, dot(normalize(place.xz), toEye));",
++    "  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);",
++    "}",
++  ], [
++    MIND_GLSL,
++    "varying vec3 strandSpot;",
++    "varying float strandNear;",
++    "void main() {",
++    "  float tall = strandSpot.x;",
++    "  float away = abs(strandSpot.y);",
++    "  float amber = amberAt(tall, 0.0);",
++    "  float changing = 4.0 * amber * (1.0 - amber);",
++    "  float core = 1.0 - smoothstep(0.1, 0.24, away);",
++    "  float halo = pow(max(0.0, 1.0 - away), 2.8);",
++    // Fine strokes that stand off it like the teeth of a comb.
++    "  float stroke = floor(tall * 190.0);",
++    "  float comb = step(0.4, lightHash(vec2(stroke, strandSpot.z))) * (1.0 - smoothstep(0.2, 0.3 + 0.6 * lightHash(vec2(stroke, 5.0)), away));",
++    "  vec3 white = vec3(0.92, 1.0, 1.08) * core * 1.5 + vec3(0.2, 0.52, 0.86) * halo * 0.62 + vec3(0.5, 0.72, 1.0) * comb * 0.2;",
++    "  vec3 gold = vec3(1.0, 0.62, 0.2) * core * 1.25 + vec3(0.72, 0.28, 0.04) * halo * 0.5 + vec3(1.0, 0.5, 0.12) * comb * 0.2;",
++    "  vec3 colour = mix(white, gold, amber) + vec3(0.5, 0.4, 0.62) * changing * (core + halo * 0.4);",
++    // A slow pulse climbs each strand.
++    "  colour *= 0.88 + 0.12 * sin(tall * 22.0 - lightTime * 1.4 + strandSpot.z);",
++    "  colour *= mix(0.34, 1.0, strandNear) * smoothstep(1.0, 0.9, tall) * (lightPower + lightFlash * 1.8);",
++  ]);
++  addLight(THREE, group, quads.finish(), material);
++}
++
++/* ------------------------------------------------------------------ */
++/* Soft light                                                           */
++/* ------------------------------------------------------------------ */
++
++// Soft light round the column, all one mesh whose pieces turn to the eye. Each
++// has a kind: 0 pale spray where it meets the milk, 1 a round halo, 2 the thin
++// bright line in its middle.
++function addSoftLight(THREE, context, group, lights) {
++  const { random, quality } = context;
++  const quads = makeQuadWriter(THREE, { softPlace: 2, softSize: 2, softColour: 3, softTraits: 2 });
++  const squareCorners = [[0, 0], [1, 0], [1, 1], [0, 1]];
++
++  // An upright piece round the place (x, y, z) in the Mind.
++  function pushUpright(x, y, z, width, height, colour, kind) {
++    const centre = new THREE.Vector3(x, y, z);
++    quads.pushQuad([centre, centre, centre, centre], { softPlace: squareCorners, softSize: [width, height], softColour: colour, softTraits: [kind, random()] });
++  }
++
++  pushUpright(0, 8.5, 0, 24, 27, [0.05, 0.13, 0.17], 1);
++  pushUpright(0, 1.6, 0, 19, 9, [0.17, 0.18, 0.24], 1);
++  pushUpright(0, 22, 0, 13, 13, [0.05, 0.09, 0.12], 1);
++  pushUpright(0, 11, 0, 1.5, 23, [0.9, 0.95, 1.05], 2);
++  // Spray heaped round its foot.
++  const puffCount = countFor(quality, 30, 20, 13);
++  for (let puff = 0; puff < puffCount; puff += 1) {
++    const heading = (puff / puffCount) * Math.PI * 2 + random();
++    const reach = LIGHT_RADIUS * (0.6 + random() * 0.95);
++    const size = 2.2 + random() * 3.2;
++    const strength = 0.26 * (1.35 - (reach / LIGHT_RADIUS) * 0.5);
++    pushUpright(Math.sin(heading) * reach, size * 0.3 + random() * random() * 2.2, Math.cos(heading) * reach, size, size * 0.95, [strength * 0.92, strength * 0.86, strength], 0);
++  }
++  const material = makeLightMaterial(THREE, lights, [
++    "attribute vec2 softPlace;",
++    "attribute vec2 softSize;",
++    "attribute vec3 softColour;",
++    "attribute vec2 softTraits;",
++    "varying vec2 softSpot;",
++    "varying vec3 softTint;",
++    "varying vec2 softKind;",
++    "varying vec3 softWorld;",
++    "void main() {",
++    "  softSpot = softPlace;",
++    "  softTint = softColour;",
++    "  softKind = softTraits;",
++    "  vec3 middle = (modelMatrix * vec4(position, 1.0)).xyz;",
++    "  vec3 toEye = cameraPosition - middle;",
++    "  vec3 aside = normalize(vec3(toEye.z, 0.0, -toEye.x) + vec3(0.0001, 0.0, 0.0));",
++    "  float scale = length(modelMatrix[1].xyz);",
++    "  softWorld = middle + (aside * (softPlace.x - 0.5) * softSize.x + vec3(0.0, (softPlace.y - 0.5) * softSize.y, 0.0)) * scale;",
++    "  gl_Position = projectionMatrix * viewMatrix * vec4(softWorld, 1.0);",
++    "}",
++  ], [
++    MIND_GLSL,
++    "uniform sampler2D puffMap;",
++    "varying vec2 softSpot;",
++    "varying vec3 softTint;",
++    "varying vec2 softKind;",
++    "varying vec3 softWorld;",
++    "void main() {",
++    "  vec2 away = softSpot * 2.0 - 1.0;",
++    "  float amount;",
++    "  float amber = amberAt(0.4, 0.2);",
++    "  if (softKind.x < 0.5) {",
++    // Spray: one soft puff, eaten into by noise that drifts up through it.
++    "    float grain = lightNoise(softWorld.xy * 1.6 + vec2(softKind.y * 40.0, -lightTime * 0.42)) * 0.6 + lightNoise(softWorld.xy * 3.1 + vec2(9.0, -lightTime * 0.65)) * 0.4;",
++    "    amount = texture2D(puffMap, softSpot).a * smoothstep(0.26, 0.8, grain) * 1.7;",
++    "    amount *= smoothstep(" + WATER_LEVEL.toFixed(2) + ", " + (WATER_LEVEL + 0.35).toFixed(2) + ", softWorld.y);",
++    "    amber *= 0.25;",
++    "  } else if (softKind.x < 1.5) {",
++    "    float glow = max(0.0, 1.0 - length(away));",
++    "    amount = glow * glow;",
++    "  } else {",
++    "    float beam = exp(-away.x * away.x * 14.0) * 0.3 + (1.0 - smoothstep(0.03, 0.12, abs(away.x))) * 0.5;",
++    "    beam *= 0.45 + 0.55 * lightNoise(vec2(3.0, softWorld.y * 1.1 - lightTime * 0.6));",
++    "    amount = beam * smoothstep(1.0, 0.7, abs(away.y));",
++    "  }",
++    "  vec3 colour = softTint * mix(vec3(1.0), vec3(1.5, 0.72, 0.3), amber) * amount * (lightPower + lightFlash * 1.5);",
++  ], { puffMap: { value: context.kit.puff(context.settings.seed) } });
++  addLight(THREE, group, quads.finish(), material);
++}
++
++// The light the Mind lays on the milk: long broken glints that run from its foot
++// toward the player, in the colour its foot has. The mesh reaches from 0 to 1
++// along z and is as long and wide as its scale says.
++function addSheen(THREE, context, lights) {
++  const strips = 5;
++  const quads = makeQuadWriter(THREE, { sheenPlace: 2 });
++  for (let strip = 0; strip < strips; strip += 1) {
++    const corners = [];
++    const places = [];
++    for (const corner of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
++      const along = (strip + corner[1]) / strips;
++      corners.push(new THREE.Vector3((corner[0] - 0.5) * (1 - along * 0.35), 0, along));
++      places.push([corner[0], along]);
++    }
++    quads.pushQuad(corners, { sheenPlace: places });
++  }
++  const material = makeLightMaterial(THREE, lights, [
++    "attribute vec2 sheenPlace;",
++    "varying vec2 sheenSpot;",
++    "varying vec3 sheenWorld;",
++    "void main() {",
++    "  sheenSpot = sheenPlace;",
++    "  sheenWorld = (modelMatrix * vec4(position, 1.0)).xyz;",
++    "  gl_Position = projectionMatrix * viewMatrix * vec4(sheenWorld, 1.0);",
++    "}",
++  ], [
++    MIND_GLSL,
++    "varying vec2 sheenSpot;",
++    "varying vec3 sheenWorld;",
++    "void main() {",
++    "  float away = sheenSpot.x * 2.0 - 1.0;",
++    "  float glints = lightNoise(vec2(sheenWorld.x * 0.7, sheenWorld.z * 1.9 + lightTime * 0.25)) * 0.6 + lightNoise(vec2(sheenWorld.x * 1.9 - lightTime * 0.1, sheenWorld.z * 4.6)) * 0.4;",
++    "  float amount = pow(max(0.0, 1.0 - away * away), 2.0) * (0.2 + 1.2 * smoothstep(0.45, 0.72, glints));",
++    "  amount *= pow(max(0.0, 1.0 - sheenSpot.y), 2.0);",
++    "  vec3 colour = mix(vec3(0.27, 0.32, 0.38), vec3(0.5, 0.27, 0.09), amberAt(0.05, 0.0)) * amount * (lightPower + lightFlash * 1.5);",
++  ]);
++  const mesh = addLight(THREE, context.group, quads.finish(), material);
++  mesh.name = "mind-sheen";
++  mesh.position.set(0, WATER_LEVEL + 0.06, MIND_Z + 1);
++  mesh.scale.set(9, 1, 41);
++}
++
++/* ------------------------------------------------------------------ */
++/* The head                                                             */
++/* ------------------------------------------------------------------ */
++
++// The upright blades of its head: where each stands (x, z), the height of its
++// foot, how long and wide it is, how far its tip leans out to the right, which
++// way it turns, and how light it is.
++const HEAD_BLADES = [
++  { x: 0.35, z: 0.9, foot: 18.2, long: 5.4, wide: 1.5, lean: 0.5, turn: 0.15, light: 1.35 },
++  { x: 1.75, z: 0.45, foot: 18.6, long: 5.0, wide: 1.35, lean: 0.9, turn: -0.35, light: 0.95 },
++  { x: -0.95, z: 0.55, foot: 18.9, long: 4.2, wide: 1.2, lean: -0.5, turn: 0.5, light: 1.05 },
++  { x: 0.95, z: -1.0, foot: 18.9, long: 5.8, wide: 1.4, lean: 0.35, turn: 2.8, light: 0.8 },
++  { x: -0.75, z: -1.0, foot: 18.7, long: 4.5, wide: 1.25, lean: -0.7, turn: 3.5, light: 0.85 },
++];
++
++// The lumps of dark rock: x, y, z, how wide, tall and deep, and how each leans.
++// First the big one on the left under the blades and what holds them, then
++// those that hang in the light.
++const HEAD_LUMPS = [
++  [-2.35, 18.3, 0.5, 1.55, 1.2, 1.2, 0.35], [-1.35, 18.9, -0.4, 1.1, 0.9, 1.1, -0.2], [0.8, 18.2, 0.2, 1.5, 0.95, 1.4, 0.1], [2.35, 18.9, 0.1, 0.8, 0.95, 0.8, -0.4],
++  [-0.55, 11.3, 0.5, 1.15, 1.25, 0.9, 0.25], [-0.2, 9.8, 0.35, 0.45, 1.15, 0.45, 0.1], [0.55, 14.5, -0.2, 1.0, 0.85, 0.9, -0.3], [0.2, 7.2, 0.3, 0.6, 0.9, 0.5, -0.15], [0.4, 5.9, 0.3, 0.3, 0.8, 0.3, 0.1],
++  [-0.4, 16.4, 0.4, 0.6, 0.55, 0.6, 0.4],
++];
++
++// A skin through rings of corners. `placeAt(along, around)` gives a corner
++// [x, y, z], both from 0 to 1, and `lightAt` how light it is there. `rock` and
++// `moss` are the two colours it is mixed from.
++function makeSkin(THREE, rows, sides, placeAt, lightAt) {
++  const positions = [];
++  const colours = [];
++  const indices = [];
++  const rock = new THREE.Color("#24342f");
++  const pale = new THREE.Color("#7f9a90");
++  const mixed = new THREE.Color();
++  for (let row = 0; row <= rows; row += 1) {
++    for (let side = 0; side <= sides; side += 1) {
++      const place = placeAt(row / rows, side / sides);
++      positions.push(place[0], place[1], place[2]);
++      mixed.copy(rock).lerp(pale, Math.min(1, Math.max(0, lightAt(row / rows, side / sides))));
++      colours.push(mixed.r, mixed.g, mixed.b);
++      if (row < rows && side < sides) {
++        const first = row * (sides + 1) + side;
++        indices.push(first, first + 1, first + sides + 2, first, first + sides + 2, first + sides + 1);
++      }
++    }
++  }
++  const geometry = new THREE.BufferGeometry();
++  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
++  geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colours), 3));
++  geometry.setIndex(indices);
++  geometry.computeVertexNormals();
++  return geometry;
++}
++
++// One blade: a thick leaf of rock with a ridge up its middle and long grooves,
++// broadest in its lower half, its tip bent out.
++function bladeGeometry(THREE, blade, detail, seed) {
++  return makeSkin(THREE, detail * 5, detail * 4, function placeAt(along, around) {
++    const turn = around * Math.PI * 2;
++    const swell = Math.pow(Math.sin(Math.PI * Math.min(1, 0.1 + along * 0.9)), 0.75) * (1.12 - 0.5 * along);
++    const groove = 0.84 + 0.32 * Math.abs(fractalNoise(Math.cos(turn) * 2.1 + 20, Math.sin(turn) * 2.1 + along * 1.4 + 20, seed, 2) - 0.5) * 2;
++    const across = Math.sin(turn) * blade.wide * 0.62 * swell * groove;
++    const thick = (Math.cos(turn) * 0.42 + 0.2 * Math.pow(Math.max(0, Math.cos(turn)), 6)) * blade.wide * swell * groove;
++    const bend = blade.lean * along * along * 1.6;
++    return [blade.x + across * Math.cos(blade.turn) + thick * Math.sin(blade.turn) + bend, blade.foot + along * blade.long, blade.z - across * Math.sin(blade.turn) + thick * Math.cos(blade.turn)];
++  }, function lightAt(along, around) {
++    const turn = around * Math.PI * 2;
++    const vein = fractalNoise(Math.cos(turn) * 3 + 9, Math.sin(turn) * 3 + along * 2 + 9, seed + 4, 2);
++    return blade.light * (0.16 + 0.5 * along * along + 0.4 * (vein - 0.3));
++  });
++}
++
++// The curled cap that floats over the blades, tilted like a helmet pushed back:
++// a broad horn that starts behind on the left, goes up and over and hangs down
++// again on the right. `strand` 1 is a thinner one under it.
++function capGeometry(THREE, detail, strand) {
++  const reach = 2.15 - strand * 0.55;
++  const thick = 0.98 - strand * 0.42;
++  const seed = 811 + strand * 13;
++  return makeSkin(THREE, detail * 7, detail * 4, function placeAt(along, around) {
++    const sweep = -0.55 + along * (4.1 - strand * 0.7);
++    const turn = around * Math.PI * 2;
++    const taper = Math.pow(Math.sin(Math.PI * (0.08 + along * 0.88)), 0.6) * (0.7 + 0.6 * fractalNoise(Math.cos(turn) * 1.8 + 20, along * 5 + Math.sin(turn) * 1.8 + 20, seed, 2));
++    const out = reach + Math.cos(turn) * thick * 0.62 * taper;
++    const aside = Math.sin(turn) * thick * 1.35 * taper + (along - 0.5) * 0.9;
++    const x = -Math.cos(sweep) * out;
++    const y = Math.sin(sweep) * out * 0.82;
++    // Tilted about 20 degrees to the left.
++    return [-0.5 + x * 0.94 - y * 0.34, 26.7 + x * 0.34 + y * 0.94, aside];
++  }, function lightAt(along, around) {
++    return 0.1 + 0.5 * fractalNoise(along * 9 + 5, Math.cos(around * Math.PI * 2) * 2 + 9, seed + 3, 3) - 0.14 * strand;
++  });
++}
++
++// Splits a smooth rock into ragged ridges and hollows, longer up and down.
++function roughen(geometry, seed) {
++  const position = geometry.getAttribute("position");
++  for (let index = 0; index < position.count; index += 1) {
++    const pointX = position.getX(index);
++    const pointY = position.getY(index);
++    const pointZ = position.getZ(index);
++    const ridge = Math.abs(fractalNoise(pointX * 2.6 + 30, pointZ * 2.6 + pointY * 1.1 + 30, 700 + seed, 3) - 0.5) * 2;
++    const push = 0.78 + ridge * 0.8;
++    position.setXYZ(index, pointX * push, pointY * (0.88 + ridge * 0.5), pointZ * push);
++  }
++  geometry.computeVertexNormals();
++}
++
++// Adds the head and the rocks inside the light as one mesh. Gives back what
++// lights it up in a strike.
++function addHead(THREE, context, group, lights) {
++  const { random, quality } = context;
++  const parts = [];
++  const detail = countFor(quality, 4, 3, 2);
++  HEAD_BLADES.forEach(function addBlade(blade, index) {
++    parts.push(bladeGeometry(THREE, blade, detail, 740 + index * 17));
++  });
++  parts.push(capGeometry(THREE, detail, 0), capGeometry(THREE, detail, 1));
++  const paleColour = new THREE.Color("#6f8d80");
++  const rockColour = new THREE.Color("#1a2824");
++  const mixed = new THREE.Color();
++  const matrix = new THREE.Matrix4();
++  const euler = new THREE.Euler();
++  const quaternion = new THREE.Quaternion();
++  const position = new THREE.Vector3();
++  const scale = new THREE.Vector3();
++  HEAD_LUMPS.forEach(function addLump(lump, index) {
++    const geometry = makeRockGeometry(THREE, 300 + index * 7, countFor(quality, 3, 2, 1), 1);
++    roughen(geometry, index);
++    const normals = geometry.getAttribute("normal");
++    const colours = new Float32Array(normals.count * 3);
++    for (let corner = 0; corner < normals.count; corner += 1) {
++      mixed.copy(rockColour).lerp(paleColour, smoothStep(0, 0.9, normals.getY(corner)) * 0.6 + 0.08);
++      mixed.toArray(colours, corner * 3);
++    }
++    geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
++    euler.set(0, index * 1.7, lump[6]);
++    matrix.compose(position.set(lump[0], lump[1], lump[2]), quaternion.setFromEuler(euler), scale.set(lump[3], lump[4], lump[5]));
++    parts.push(geometry.applyMatrix4(matrix));
++  });
++  // Square pieces of machine broken loose between the blades and the cap.
++  const pieceCount = countFor(quality, 44, 28, 16);
++  for (let piece = 0; piece < pieceCount; piece += 1) {
++    const heading = random() * Math.PI * 2;
++    const reach = 0.8 + random() * 2.7;
++    const geometry = new THREE.BoxGeometry(0.12 + random() * 0.3, 0.3 + random() * 1.1, 0.12 + random() * 0.3);
++    const colours = new Float32Array(geometry.getAttribute("position").count * 3);
++    mixed.copy(rockColour).lerp(paleColour, random() * 0.7);
++    for (let corner = 0; corner < colours.length; corner += 3) {
++      mixed.toArray(colours, corner);
++    }
++    geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
++    euler.set((random() - 0.5) * 0.8, random() * 3, -Math.sin(heading) * (0.2 + random() * 0.8));
++    position.set(Math.sin(heading) * reach, 20.5 + random() * 7, Math.cos(heading) * reach * 0.7);
++    matrix.compose(position, quaternion.setFromEuler(euler), scale.set(1, 1, 1));
++    parts.push(geometry.applyMatrix4(matrix));
++  }
++  const material = landmarkMaterial(THREE, context, { vertexColors: true, roughness: 0.42, metalness: 0, side: THREE.DoubleSide, emissive: "#7fb0c0", emissiveIntensity: 0.03 }, 0.3);
++  const mesh = new THREE.Mesh(joinGeometries(THREE, parts), material);
++  mesh.name = "mind-head";
++  group.add(mesh);
++  return function lightHead() {
++    material.emissiveIntensity = 0.03 + 0.25 * lights.lightFlash.value;
++  };
++}
++
++/* ------------------------------------------------------------------ */
++/* Splinters and specks                                                 */
++/* ------------------------------------------------------------------ */
++
++// The bursts of splinters: ice-like tips on the blades, plates that stand off
++// both sides of the head, and what crosses the gap under the cap. Each: x, y, z,
++// lean (radians from upright, to the right), reach, spread (metres), share of
++// the usual count, and whether it is red-orange.
++const HEAD_BURSTS = [
++  [0.9, 22.4, 0.7, 0.1, 2.6, 0.7, 1, false], [2.9, 22.6, 0.5, 0.26, 2.4, 0.6, 0.9, false], [-1.6, 22.0, 0.5, -0.2, 2.0, 0.7, 0.8, false], [1.4, 23.6, -0.9, 0.12, 2.0, 0.6, 0.7, false],
++  [2.8, 20.4, 0.4, 1.25, 2.6, 0.9, 1.1, false], [2.6, 19.4, 0.5, 1.9, 2.9, 0.8, 1, false], [2.4, 18.4, 0.4, 2.3, 2.4, 0.7, 0.7, false], [-2.9, 21.0, 0.4, -0.5, 2.2, 0.9, 0.9, false],
++  [-0.9, 24.0, 0.2, 0.05, 2.4, 1.6, 0.9, false], [-2.6, 23.0, 0, -0.1, 2.8, 0.5, 0.6, false],
++  [3.3, 21.4, 0.2, 1.0, 1.7, 0.8, 0.4, true], [-2.8, 22.6, 0.2, -1.1, 1.4, 0.8, 0.35, true], [2.7, 17.6, 0.3, 2.5, 1.6, 0.6, 0.3, true],
++];
++// The splintered plates that stand out at both sides of the foot: how far out
++// they start, their y, lean, reach, spread and share of the count.
++const FOOT_BURSTS = [[4.6, 1.4, 0.55, 7.4, 1.1, 1], [5.4, 0.9, 0.72, 5.2, 1.0, 0.6], [4.3, 3.0, 0.3, 4.4, 0.6, 0.4]];
++
++// All its splinters and the specks that rise off it into the sky.
++function addSplinters(THREE, context, group, lights) {
++  const { random, quality } = context;
++  const writer = makeShardWriter(THREE);
++  const straightUp = new THREE.Vector3(0, 1, 0);
++
++  // Slivers side by side along one direction. `burst`: { x, y, z, lean, side
++  // (which way it stands off, radians round the Mind), reach, spread, count,
++  // bright, colours (picked from at random), size, ragged (how far they stray,
++  // 0 to 1), lattice (the share that lies across) }.
++  function addBurst(burst) {
++    const along = new THREE.Vector3(Math.sin(burst.lean) * Math.cos(burst.side), Math.cos(burst.lean), -Math.sin(burst.lean) * Math.sin(burst.side));
++    const beside = new THREE.Vector3(Math.cos(burst.lean) * Math.cos(burst.side), -Math.sin(burst.lean), -Math.cos(burst.lean) * Math.sin(burst.side));
++    const rows = Math.max(3, Math.round(burst.spread / (burst.size * 1.7)));
++    for (let index = 0; index < burst.count; index += 1) {
++      // Rows of slivers laid end to end, each row starting and ending where it
++      // likes, so that it reads as splintered plates and not as a fan of rays.
++      const row = Math.floor(random() * rows);
++      const aside = (row + 0.5) / rows - 0.5;
++      const rowStart = Math.abs(Math.sin(row * 12.9 + burst.lean * 40 + burst.x)) * 0.3;
++      const rowReach = burst.reach * (0.45 + 0.55 * Math.abs(Math.sin(row * 7.7 + burst.x * 9)));
++      const way = rowStart + (1 - rowStart) * Math.pow(random(), 1.25);
++      // Gaps right across the burst, where plates have come away.
++      if (Math.sin(way * 17 + row * 0.8 + burst.lean * 9) > 0.62) {
++        continue;
++      }
++      const at = new THREE.Vector3(burst.x, burst.y, burst.z + (random() - 0.5) * 0.4)
++        .addScaledVector(along, way * rowReach)
++        .addScaledVector(beside, aside * burst.spread + (random() - 0.5) * burst.ragged * 0.5);
++      let direction = along;
++      let length = burst.size * (1.5 + random() * random() * 7);
++      if (random() < burst.lattice) {
++        direction = beside;
++        length = burst.size * (1.2 + random() * 2);
++      } else if (burst.ragged > 0) {
++        direction = along.clone().addScaledVector(beside, (random() - 0.5) * burst.ragged * 1.5).normalize();
++      }
++      const colour = burst.colours[Math.floor(random() * burst.colours.length)];
++      writer.pushShard({ at, along: direction, length, width: burst.size * (0.35 + random() * 0.5), colour, bright: burst.bright * (0.12 + random() * random() * 1.3) * (1.2 - way * 0.6), phase: random() });
++    }
++  }
++
++  const headCount = countFor(quality, 150, 90, 46);
++  for (const [x, y, z, lean, reach, spread, share, isRed] of HEAD_BURSTS) {
++    let colours = [WHITE_BLUE, DEEP_BLUE, WHITE_BLUE, LILAC, PALE_WHITE];
++    let bright = 0.85;
++    if (isRed) {
++      colours = [BURNT_ORANGE, [0.9, 0.2, 0.1]];
++      bright = 0.4;
++    }
++    addBurst({ x, y, z, lean, side: 0, reach, spread, count: Math.round(headCount * share), bright, colours, size: 0.13, ragged: 0.5, lattice: 0.15 });
++  }
++  const footCount = countFor(quality, 330, 190, 100);
++  for (const side of [0, Math.PI]) {
++    for (const [out, y, lean, reach, spread, share] of FOOT_BURSTS) {
++      addBurst({ x: Math.cos(side) * out, y, z: 0.5, lean, side, reach, spread, count: Math.round(footCount * share), bright: 0.6, colours: [WHITE_BLUE, DEEP_BLUE, PALE_WHITE], size: 0.12, ragged: 0, lattice: 0.22 });
++    }
++  }
++  // Specks: squares and short level dashes, most of them white, a few red ones
++  // near the head.
++  const speckCount = countFor(quality, 360, 220, 130);
++  const level = new THREE.Vector3(1, 0, 0);
++  for (let speck = 0; speck < speckCount; speck += 1) {
++    const heading = random() * Math.PI * 2;
++    const isHigh = random() < 0.55;
++    let reach = 1 + random() * 5.4;
++    let height = 17 + random() * 9;
++    let travel = 3 + random() * 7;
++    if (!isHigh) {
++      reach = 3.6 + random() * random() * 10;
++      height = random() * 17;
++      travel = 1.5 + random() * 3;
++    }
++    const at = new THREE.Vector3(Math.sin(heading) * reach, height, Math.cos(heading) * reach);
++    const size = 0.09 + random() * random() * 0.2;
++    let colour = PALE_WHITE;
++    if (random() < 0.4) {
++      colour = WHITE_BLUE;
++    } else if (isHigh && random() < 0.14) {
++      colour = [0.95, 0.2, 0.12];
++    }
++    const drift = new THREE.Vector3(at.x * 0.28 + (random() - 0.5) * 2, travel, at.z * 0.28);
++    const motion = { stream: drift, speed: 0.012 + random() * 0.03, phase: random() };
++    const bright = 0.5 + random() * 1.2;
++    writer.pushShard(Object.assign({ at, along: straightUp, length: size, width: size, colour, bright }, motion));
++    if (random() < 0.2) {
++      writer.pushShard(Object.assign({ at, along: level, length: size * 5, width: size * 0.35, colour, bright: bright * 0.7 }, motion));
++    }
++  }
++  addLight(THREE, group, writer.finish(), makeShardMaterial(THREE, lights));
++}
++
++/* ------------------------------------------------------------------ */
++/* All of it                                                            */
++/* ------------------------------------------------------------------ */
++
++// Adds the sleeping Mind to `context.group`. Returns { animate(clockSeconds),
++// setWeather(look) }, as sanctified-mind.js wants it.
++export function addSleepingMind(THREE, context) {
++  const lights = makeLightUniforms(context);
++  const group = new THREE.Group();
++  group.name = "sleeping-mind";
++  group.position.set(0, WATER_LEVEL, MIND_Z);
++  group.scale.setScalar(MIND_SCALE);
++  context.group.add(group);
++  const lightHead = addHead(THREE, context, group, lights);
++  addFilm(THREE, context, group, lights);
++  addStrands(THREE, context, group, lights);
++  addSoftLight(THREE, context, group, lights);
++  addSplinters(THREE, context, group, lights);
++  addSheen(THREE, context, lights);
++  let clock = 0;
++
++  // Turns the strands, changes the colours and lets the specks rise.
++  function animate(clockSeconds) {
++    clock = clockSeconds;
++    lights.lightTime.value = clockSeconds;
++  }
++
++  // Rain veils it a little, a storm makes it restless and a strike makes it
++  // flare.
++  function setWeather(look) {
++    const flicker = 0.5 + 0.5 * Math.sin(clock * 17) * Math.sin(clock * 6.1);
++    lights.lightPower.value = 1 - 0.16 * look.cloudiness + 0.22 * look.storminess * flicker;
++    lights.lightFlash.value = 0.6 * Math.min(1.4, look.lightningGlow);
++    lightHead();
++  }
++
++  return { animate, setWeather };
++}
+diff --git a/main-site/js/fishing/ponds/sanctified-mind.js b/main-site/js/fishing/ponds/sanctified-mind.js
+index d08d358..ccd6d9b 100644
+--- a/main-site/js/fishing/ponds/sanctified-mind.js
++++ b/main-site/js/fishing/ponds/sanctified-mind.js
+@@ -10,8 +10,8 @@
+ // Everything here is a handful of big meshes, one for each material: the pale
+ // stone (floor, terraces, fern blocks, rails), the cut-out plants, the grass and
+ // the mist. The cliffs, with their ruins and trees, are painted on two sheets by
+-// sanctified-mind-cliffs.js. The Vex machines and the sleeping Mind itself are in
+-// sanctified-mind-machines.js.
++// sanctified-mind-cliffs.js. The Vex machines are in sanctified-mind-machines.js
++// and the sleeping Mind itself is in sanctified-mind-sleeper.js.
+ // All sizes are in metres; see scene-parts.js for what `context` holds.
+ 
+ import { seededRandom } from "../fish-models.js";
+@@ -21,7 +21,8 @@ import { WATER_LEVEL, fractalNoise, makeRockGeometry, smoothStep } from "../scen
+ import { addMist, capFog, countFor, isInFishStrip, isInLandingStrip, pickSpots } from "../scene-parts.js";
+ import { joinGeometries, makeCardMaterial, makeGrassMaterial, makeTuftGeometry, placeMany } from "../scene-plants.js";
+ import { paintLeftCliffs, paintRightCliff, placeInShot } from "./sanctified-mind-cliffs.js";
+-import { addSleepingMind, addVexRuins } from "./sanctified-mind-machines.js";
++import { addVexRuins } from "./sanctified-mind-machines.js";
++import { addSleepingMind } from "./sanctified-mind-sleeper.js";
+ 
+ /* ------------------------------------------------------------------ */
+ /* Where things are                                                     */
