@@ -24,7 +24,7 @@ index 6c1a2f5..6f3031f 100644
      isOpen: true,
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-camps-far.js b/main-site/js/explore/ponds/sunken-lair-around-camps-far.js
 new file mode 100644
-index 0000000..de7fffb
+index 0000000..0f0b87a
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sunken-lair-around-camps-far.js
 @@ -0,0 +1,479 @@
@@ -83,7 +83,7 @@ index 0000000..de7fffb
 +  // Plates that lie on it askew.
 +  for (let index = 0; index < 8; index += 1) {
 +    works.at([-62 + index * 4.6, top + 0.02, -102 + 5 * (noise(index, 4, 2) - 0.5) - 4 * (index % 2)], (noise(index, 6, 6) - 0.5) * 0.4, () => {
-+      works.block([3.4, 0.08 + 0.03 * (index % 3), 2.3], like(DECK, { a: 0.2 + 0.6 * noise(index, 2, 2), tint: [1.26, 1.2, 0.94] }), { bevel: 0.03 });
++      works.block([3.4, 0.1 + 0.012 * (index % 3), 2.3], like(DECK, { a: 0.2 + 0.6 * noise(index, 2, 2), tint: [1.26, 1.2, 0.94] }), { bevel: 0.03 });
 +    });
 +  }
 +  const edge = outline.slice(1, 10);
@@ -2546,7 +2546,7 @@ index 699e2fa..99ef311 100644
    buildCables(works, joints);
  }
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-things.js b/main-site/js/explore/ponds/sunken-lair-around-things.js
-index 8e7e26f..e3e3b5a 100644
+index 8e7e26f..2571972 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-things.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-things.js
 @@ -20,8 +20,8 @@ export const DECK = { kind: KIND.deck, a: 0.4, b: 0, tint: [1, 1, 1] };
@@ -2592,34 +2592,44 @@ index 8e7e26f..e3e3b5a 100644
          works.lathe([[2.12, 1.6], [2.12, -0.95]], sides, like(BLACK, { b: 0.5, tint: [0.66, 0.6, 0.6] }));
          const teeth = [0, 30, 44][works.detail];
 -        for (let tooth = 0; tooth < teeth; tooth += 1) {
+-          const turn = (tooth / teeth) * FULL_TURN;
+-          works.at([Math.sin(turn) * 2.74, 1.44, Math.cos(turn) * 2.74], turn, () => {
+-            works.block([0.24, 0.34, 0.16], BLACK, { bevel: 0.03 });
+-          });
+-        }
 +        works.within("middle", () => {
 +          for (let tooth = 0; tooth < teeth; tooth += 1) {
-           const turn = (tooth / teeth) * FULL_TURN;
-           works.at([Math.sin(turn) * 2.74, 1.44, Math.cos(turn) * 2.74], turn, () => {
-             works.block([0.24, 0.34, 0.16], BLACK, { bevel: 0.03 });
-           });
--        }
++            const turn = (tooth / teeth) * FULL_TURN;
++            works.at([Math.sin(turn) * 2.74, 1.44, Math.cos(turn) * 2.74], turn, () => {
++              works.block([0.24, 0.34, 0.16], BLACK, { bevel: 0.03 });
++            });
 +          }
 +        });
          // Bars of red light inside, three by three.
          for (let group = 0; group < 6; group += 1) {
            const start = (group / 6) * FULL_TURN + 0.12;
-@@ -169,6 +178,7 @@ export function cannon(works, place, yaw, { tilt = 0.55, sides = 40, size = 1, s
+@@ -169,12 +178,14 @@ export function cannon(works, place, yaw, { tilt = 0.55, sides = 40, size = 1, s
              const high = 0.3 + bar * 0.42;
              works.lathe([[2.08, high + 0.08], [2.08, high - 0.08]], Math.round(sides / 5), RED_BARS, { from: start, to: start + 0.8 });
            }
+-          works.at([Math.sin(start - 0.12) * 2.06, 0, Math.cos(start - 0.12) * 2.06], start - 0.12, () => {
+-            works.block([0.3, 1.5, 0.12], TAN, { bevel: 0.04 });
+-          });
+-          // Ribbed blocks on its back edge.
+-          works.at([Math.sin(start + 0.4) * 2.5, -0.42, Math.cos(start + 0.4) * 2.5], start + 0.4, () => {
+-            works.block([0.62, 0.72, 0.42], like(BLACK, { b: 1, tint: [0.7, 0.66, 0.64] }), { bevel: 0.07 });
 +          works.within("middle", () => {
-           works.at([Math.sin(start - 0.12) * 2.06, 0, Math.cos(start - 0.12) * 2.06], start - 0.12, () => {
-             works.block([0.3, 1.5, 0.12], TAN, { bevel: 0.04 });
++            works.at([Math.sin(start - 0.12) * 2.06, 0, Math.cos(start - 0.12) * 2.06], start - 0.12, () => {
++              works.block([0.3, 1.5, 0.12], TAN, { bevel: 0.04 });
++            });
++            // Ribbed blocks on its back edge.
++            works.at([Math.sin(start + 0.4) * 2.5, -0.42, Math.cos(start + 0.4) * 2.5], start + 0.4, () => {
++              works.block([0.62, 0.72, 0.42], like(BLACK, { b: 1, tint: [0.7, 0.66, 0.64] }), { bevel: 0.07 });
++            });
            });
-@@ -176,24 +186,26 @@ export function cannon(works, place, yaw, { tilt = 0.55, sides = 40, size = 1, s
-           works.at([Math.sin(start + 0.4) * 2.5, -0.42, Math.cos(start + 0.4) * 2.5], start + 0.4, () => {
-             works.block([0.62, 0.72, 0.42], like(BLACK, { b: 1, tint: [0.7, 0.66, 0.64] }), { bevel: 0.07 });
-           });
-+          });
          }
        });
-     }, { pitch: Math.PI / 2 - tilt, size: 1.14 });
+@@ -182,18 +193,19 @@ export function cannon(works, place, yaw, { tilt = 0.55, sides = 40, size = 1, s
    }, { size });
  }
  
@@ -2670,24 +2680,24 @@ index 8e7e26f..e3e3b5a 100644
 +
 +// The wedges and the lamps on a pad, on the side of its rail.
 +function padFittings(works, radius, railFrom, railTo) {
-+    const middle = (railFrom + railTo) / 2;
-+    for (const turn of [middle - 0.32, middle + 0.32]) {
-+      works.at([Math.sin(turn) * radius * 0.86, 0, Math.cos(turn) * radius * 0.86], turn + Math.PI / 2, () => {
-+        padWedge(works);
-       });
-     }
-+    for (let index = 0; index < 5; index += 1) {
-+      const turn = railFrom + ((railTo - railFrom) * (index + 0.5)) / 5;
-+      if (Math.abs(turn - middle) < 0.2) {
-+        continue;
-+      }
-+      works.at([Math.sin(turn) * radius * 0.92, 0, Math.cos(turn) * radius * 0.92], turn, () => {
-+        works.block([0.7, 0.1, 0.26], BLACK, { bevel: 0.03 });
-+        works.at([0, 0.1, 0], 0, () => {
-+          works.block([0.54, 0.05, 0.13], ORANGE_LAMP, { bevel: 0.02 });
-+        });
-+      });
++  const middle = (railFrom + railTo) / 2;
++  for (const turn of [middle - 0.32, middle + 0.32]) {
++    works.at([Math.sin(turn) * radius * 0.86, 0, Math.cos(turn) * radius * 0.86], turn + Math.PI / 2, () => {
++      padWedge(works);
++    });
++  }
++  for (let index = 0; index < 5; index += 1) {
++    const turn = railFrom + ((railTo - railFrom) * (index + 0.5)) / 5;
++    if (Math.abs(turn - middle) < 0.2) {
++      continue;
 +    }
++    works.at([Math.sin(turn) * radius * 0.92, 0, Math.cos(turn) * radius * 0.92], turn, () => {
++      works.block([0.7, 0.1, 0.26], BLACK, { bevel: 0.03 });
++      works.at([0, 0.1, 0], 0, () => {
++        works.block([0.54, 0.05, 0.13], ORANGE_LAMP, { bevel: 0.02 });
+       });
++    });
++  }
 +}
 +
 +// One of the dark wedges on a pad: low in front, 1.1 m high behind, with a strip of
@@ -2702,7 +2712,7 @@ index 8e7e26f..e3e3b5a 100644
 +    });
 +    if (side < 0) {
 +      ring.reverse();
-+    }
+     }
 +    works.face(ring, look, ring.map((place) => {
 +      return [place[0], place[1]];
 +    }));
@@ -2739,18 +2749,28 @@ index 8e7e26f..e3e3b5a 100644
    });
  }
  
-@@ -455,6 +514,7 @@ export function crane(works, place, yaw, high, long, rise, load = 1) {
+@@ -455,15 +514,17 @@ export function crane(works, place, yaw, high, long, rise, load = 1) {
      works.tube([along(0, -0.22, 0.25), along(1, -0.04, 0.06)], 0.06, 4, IRON);
      works.tube([along(0, 0.22, 0.25), along(1, 0.04, 0.06)], 0.06, 4, IRON);
      const struts = [5, 9, 13][works.detail];
+-    for (let index = 0; index < struts; index += 1) {
+-      const share = index / struts;
+-      const gap = 1 - share * 0.75;
+-      let sideways = 0.22;
+-      if (index % 2 === 0) {
+-        sideways = -0.22;
 +    works.within("middle", () => {
-     for (let index = 0; index < struts; index += 1) {
-       const share = index / struts;
-       const gap = 1 - share * 0.75;
-@@ -464,6 +524,7 @@ export function crane(works, place, yaw, high, long, rise, load = 1) {
++      for (let index = 0; index < struts; index += 1) {
++        const share = index / struts;
++        const gap = 1 - share * 0.75;
++        let sideways = 0.22;
++        if (index % 2 === 0) {
++          sideways = -0.22;
++        }
++        works.tube([along(share, sideways * gap, 0.25 * gap), along(share + 0.5 / struts, 0, -0.22 * gap), along(share + 1 / struts, -sideways * gap, 0.25 * gap)], 0.03, 3, IRON);
        }
-       works.tube([along(share, sideways * gap, 0.25 * gap), along(share + 0.5 / struts, 0, -0.22 * gap), along(share + 1 / struts, -sideways * gap, 0.25 * gap)], 0.03, 3, IRON);
-     }
+-      works.tube([along(share, sideways * gap, 0.25 * gap), along(share + 0.5 / struts, 0, -0.22 * gap), along(share + 1 / struts, -sideways * gap, 0.25 * gap)], 0.03, 3, IRON);
+-    }
 +    });
      works.at(tip, 0, () => {
        works.lathe([[0.3, -0.08], [0.46, -0.1], [0.46, 0.1], [0.3, 0.08], [0.3, -0.08]], 14, IRON);

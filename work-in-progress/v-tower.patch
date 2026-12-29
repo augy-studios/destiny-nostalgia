@@ -9443,7 +9443,7 @@ index 0000000..633f98a
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/tower-two-far.js b/main-site/js/explore/rooms/tower-two-far.js
-index d47e55e..9267ae3 100644
+index d47e55e..79ff440 100644
 --- a/main-site/js/explore/rooms/tower-two-far.js
 +++ b/main-site/js/explore/rooms/tower-two-far.js
 @@ -1,8 +1,9 @@
@@ -9460,7 +9460,7 @@ index d47e55e..9267ae3 100644
  import { add, chanceAt, cross, unitOf } from "./tower-two-welder.js";
  
  // How many steps round and outwards the mountains have.
-@@ -33,21 +34,47 @@ function ridgeAt(x, z) {
+@@ -33,21 +34,58 @@ function ridgeAt(x, z) {
      share *= 0.5;
      size *= 2.07;
    }
@@ -9473,7 +9473,7 @@ index d47e55e..9267ae3 100644
 +const VALLEY = 2500;
 +// The pointed tops of the great massif in the north: [x, z] from the middle of the City,
 +// how far each reaches, and how much it adds.
-+const PEAKS = [[760, -6900, 1500, 760], [-420, -7300, 1300, 430], [1750, -6500, 1400, 470], [2900, -6200, 1500, 360]];
++const PEAKS = [[760, -6900, 1500, 1050], [-420, -7200, 1300, 640], [1750, -6500, 1300, 720], [2900, -6200, 1400, 480]];
 +
  // The height of the land at a place, measured from the middle of the City. Behind the
 -// Tower the mountains are close and high, and beyond the City they are far and low.
@@ -9502,7 +9502,7 @@ index d47e55e..9267ae3 100644
 +  // the ridges are bent, so that they don't follow the lines of a grid.
 +  // The highest stand north of the Hangar, and to the west of them the valley goes on.
 +  const massif = Math.exp(-(((x - 500) / 2300) ** 2));
-+  const tall = (210 + (900 + 760 * massif) * behind ** 1.25) * (0.6 + 0.6 * hillAt(x / 3300 + 1.7, z / 3300 + 8.2, 21));
++  const tall = (210 + (900 + 380 * massif) * behind ** 1.25) * (0.6 + 0.6 * hillAt(x / 3300 + 1.7, z / 3300 + 8.2, 21));
 +  const bentX = x + (hillAt(x / 1300, z / 1300, 22) - 0.5) * 900;
 +  const bentZ = z + (hillAt(x / 1300 + 4, z / 1300 + 9, 23) - 0.5) * 900;
 +  const ridge = ridgeAt(bentX / 2100 + 5.3, bentZ / 2100 - 2.2);
@@ -9512,10 +9512,21 @@ index d47e55e..9267ae3 100644
 +    peak += high * near ** 1.35 * (0.6 + 0.6 * ridge);
 +  }
 +  return floor + hills * (1 - rise) + (ridge * tall * 1.3 + peak) * rise ** 0.85;
++}
++
++// How far out a ring of the mountains lies, for a share from 0 to 1: a few rings for the
++// valley and for what melts into the sky, and most of them for the slopes between.
++function ringAt(share) {
++  const places = [[0, 1], [0.26, 1.66], [0.86, 2.82], [1, 3.6]];
++  const next = Math.max(1, places.findIndex(([end]) => {
++    return share <= end;
++  }));
++  const [[from, near], [to, far]] = [places[next - 1], places[next]];
++  return near + ((far - near) * (share - from)) / (to - from);
  }
  
  // Puts together the far mesh. `detail` is that of the welder.
-@@ -56,20 +83,21 @@ export function makeFar(THREE, detail) {
+@@ -56,20 +94,21 @@ export function makeFar(THREE, detail) {
    const facings = [];
    const paints = [];
    const corners = [];
@@ -9542,7 +9553,16 @@ index d47e55e..9267ae3 100644
      }
      if (around[0] * facing[0] + around[1] * facing[1] + around[2] * facing[2] > 0) {
        corners.push(start, start + 1, start + 2, start, start + 2, start + 3);
-@@ -114,85 +142,18 @@ export function makeFar(THREE, detail) {
+@@ -98,7 +137,7 @@ export function makeFar(THREE, detail) {
+   const [round, deep] = RANGES[detail];
+   const first = positions.length / 3;
+   for (let step = 0; step <= deep; step += 1) {
+-    const far = (WALL.radius + 200) * (3.6 ** (step / deep));
++    const far = (WALL.radius + 200) * ringAt(step / deep);
+     for (let index = 0; index < round; index += 1) {
+       const angle = (index / round) * Math.PI * 2;
+       const [x, z] = [Math.cos(angle) * far, Math.sin(angle) * far];
+@@ -114,85 +153,18 @@ export function makeFar(THREE, detail) {
      }
    }
  
@@ -9574,9 +9594,7 @@ index d47e55e..9267ae3 100644
 -  for (const [x, z, high] of [[-1150, 2500, 420], [-520, 3300, 520], [860, 3000, 480], [1500, 2300, 360], [380, 3700, 560]]) {
 -    building(x, z, [34, 16], [ground, ground + high], [0.5, 0.53, 0.58], 0.24, x * 0.01);
 -  }
-+  addCity(face, detail);
-+  addFarWall(face, detail, NEAR_WALL);
- 
+-
 -  // The rest of the wall all round the City, with a rib every now and then.
 -  const steps = { 2: 150, 1: 100, 0: 56 }[detail];
 -  const stone = [0.42, 0.44, 0.47];
@@ -9596,7 +9614,9 @@ index d47e55e..9267ae3 100644
 -    const [x, , z] = onRing(from, inner - 8, 0);
 -    building(x, z, [13, 26], [ground, top + 14 + 16 * chanceAt(index, 3, 3)], [0.46, 0.47, 0.49], 0.8, from);
 -  }
--
++  addCity(face, detail);
++  addFarWall(face, detail, NEAR_WALL);
+ 
 -  // The Traveler. Its lower part is broken off in pieces, deeper towards the wound.
 +  // The Traveler, one smooth ball.
    const [around, up] = { 2: [120, 80], 1: [84, 56], 0: [54, 36] }[detail];
@@ -9635,7 +9655,7 @@ index d47e55e..9267ae3 100644
        if (row < up && index < around) {
          const one = start + row * (around + 1) + index;
          const two = one + around + 1;
-@@ -200,38 +161,6 @@ export function makeFar(THREE, detail) {
+@@ -200,38 +172,6 @@ export function makeFar(THREE, detail) {
        }
      }
    }
@@ -13461,7 +13481,7 @@ index 1620e96..3c154e3 100644
  }
  
 diff --git a/main-site/js/explore/rooms/tower-two-parts.js b/main-site/js/explore/rooms/tower-two-parts.js
-index e3cf688..e5ddd97 100644
+index e3cf688..0eb316a 100644
 --- a/main-site/js/explore/rooms/tower-two-parts.js
 +++ b/main-site/js/explore/rooms/tower-two-parts.js
 @@ -342,26 +342,6 @@ export function cone(w, [x, y, z], open = 0.5) {
@@ -13511,7 +13531,7 @@ index e3cf688..e5ddd97 100644
 +  archBand(w, on, { at, spring }, half, half + 0.3, 0.2, wood, 0.18);
 +  lump(w, on, [at - half - 0.3, at - half, foot, spring], 0.02, 0.2, wood);
 +  lump(w, on, [at + half, at + half + 0.3, foot, spring], 0.02, 0.2, wood);
-+  // The cut rings are a foot wide: the sheet is drawn finer than metres.
++  // The cut rings are a third of a metre wide: the sheet is drawn finer than metres.
 +  const fine = 1.45;
 +  const lattice = (left, right, low, top) => {
 +    w.quad(on(left, low, -back), on(right, low, -back), on(right, top, -back), on(left, top, -back), carved, [[left * fine, low * fine], [right * fine, low * fine], [right * fine, top * fine], [left * fine, top * fine]]);
@@ -14394,7 +14414,7 @@ index 4029709..fe109bb 100644
    return best;
  }
 diff --git a/main-site/js/explore/rooms/tower-two-shades.js b/main-site/js/explore/rooms/tower-two-shades.js
-index 0c01875..d8df369 100644
+index 0c01875..d8facef 100644
 --- a/main-site/js/explore/rooms/tower-two-shades.js
 +++ b/main-site/js/explore/rooms/tower-two-shades.js
 @@ -5,19 +5,28 @@
@@ -14583,7 +14603,7 @@ index 0c01875..d8df369 100644
  const FAR_VERTEX = `
    attribute vec4 facing;
    attribute vec4 paint;
-@@ -842,64 +884,95 @@ const FAR_FRAGMENT = `
+@@ -842,64 +884,97 @@ const FAR_FRAGMENT = `
      vec3 result;
      float haze;
      if (vKind > 2.5) {
@@ -14669,13 +14689,15 @@ index 0c01875..d8df369 100644
 +      facing = normalize(facing + (grain.rgb - 0.5) * 1.1 + (small.rgb - 0.5) * 0.7 * clamp(1.6 - far / 5000.0, 0.0, 1.0));
        light = mix(vec3(0.24, 0.29, 0.38), vec3(0.38, 0.47, 0.64), facing.y * 0.5 + 0.5) + vec3(2.7, 2.3, 1.75) * max(dot(facing, SUN), 0.0);
 -      float snow = smoothstep(0.6, 0.74, facing.y + (grain.b - 0.5) * 0.8 + (broad.g - 0.4) * 0.3) * smoothstep(220.0, 760.0, vPlace.y + broad.r * 500.0);
-+      float snow = smoothstep(0.7, 0.84, facing.y + (grain.b - 0.5) * 0.8 + (broad.g - 0.4) * 0.3) * smoothstep(220.0, 760.0, vPlace.y + broad.r * 500.0);
++      // Steep gullies run down the slopes: dark in the rock, white where snow slid into them.
++      float gully = texture2D(uWear, vec2((vPlace.x + vPlace.z * 0.4) / 640.0, vPlace.y / 3600.0 + 0.3)).g * 0.6 + texture2D(uWear, vec2((vPlace.x - vPlace.z * 0.3) / 230.0, vPlace.y / 1500.0)).b * 0.4;
++      float snow = smoothstep(0.7, 0.84, facing.y + (gully - 0.5) * 0.9 + (grain.b - 0.5) * 0.5 + (broad.g - 0.4) * 0.3) * smoothstep(220.0, 760.0, vPlace.y + broad.r * 500.0);
        vec3 rock = mix(vec3(0.045, 0.058, 0.085), vec3(0.11, 0.115, 0.135), grain.r);
 -      rock = mix(vec3(0.03, 0.045, 0.035), rock, smoothstep(-200.0, 260.0, vPlace.y + broad.g * 260.0));
 -      result = mix(rock, vec3(0.34, 0.39, 0.49), snow) * light;
 -      haze = 1.0 - exp(-far / 19000.0 - max(160.0 - vPlace.y, 0.0) / 700.0);
 +      // Paler and darker stone, and dark woods on the lower slopes that thin out upwards.
-+      rock *= 0.66 + 0.5 * small.g;
++      rock *= (0.66 + 0.5 * small.g) * clamp(1.75 - 1.7 * gully, 0.35, 1.4);
 +      float woods = smoothstep(260.0, -160.0, vPlace.y + (broad.g - 0.4) * 420.0 + (small.r - 0.5) * 300.0) * smoothstep(0.45, 0.7, facing.y + 0.2);
 +      rock = mix(rock, mix(vec3(0.02, 0.036, 0.026), vec3(0.06, 0.075, 0.045), small.b), woods);
 +      float close = clamp(1.5 - far / 2200.0, 0.0, 1.0);
@@ -14715,7 +14737,7 @@ index 0c01875..d8df369 100644
      result = mix(result, airLight(-way), clamp(haze, 0.0, 0.97));
      // Where the land ends it turns into the sky behind it, so that nobody sees an edge.
      float rim = length(vPlace.xz - vec2(0.0, ${real(WALL.z)}));
-@@ -909,6 +982,40 @@ const FAR_FRAGMENT = `
+@@ -909,6 +984,40 @@ const FAR_FRAGMENT = `
    }
  `;
  
@@ -14756,7 +14778,7 @@ index 0c01875..d8df369 100644
  // The soft shine round each lamp, as an upright card a little before it.
  const FLARE_VERTEX = `
    attribute vec4 flare;
-@@ -981,6 +1088,7 @@ export function createShades(THREE, shared, quality) {
+@@ -981,6 +1090,7 @@ export function createShades(THREE, shared, quality) {
      shadow: make(SHADOW_VERTEX, SHADOW_FRAGMENT, { uShadowInto }, { side: THREE.DoubleSide }),
      sky: make(SKY_VERTEX, SKY_FRAGMENT, { uSky }, { side: THREE.BackSide, depthWrite: false }),
      far: make(FAR_VERTEX, FAR_FRAGMENT, { uSky, uWear, uCity, uSeconds }, { side: THREE.FrontSide }),

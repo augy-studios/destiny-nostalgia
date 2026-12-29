@@ -684,10 +684,10 @@ index 0000000..b60047b
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js
 new file mode 100644
-index 0000000..5009e38
+index 0000000..356fedb
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,260 @@
 +// Explore: how the caves of the Bay of Drowned Wishes look (see
 +// drowned-wishes-around-lair.js). Shader pieces only; the look file
 +// (drowned-wishes-around-look.js) puts them together with what the rest of the
@@ -696,7 +696,7 @@ index 0000000..5009e38
 +// air seen from above.
 +
 +import { CAVE_FIELD, POOL } from "./drowned-wishes-around-caves-plan.js";
-+import { LAIR } from "./drowned-wishes-around-plan.js";
++import { LAIR, MOUTH, MOUTH_FRONT } from "./drowned-wishes-around-plan.js";
 +
 +// A number written for a shader.
 +function written(value) {
@@ -745,6 +745,11 @@ index 0000000..5009e38
 +// The rock of the caves. mark: stuff (0 rock, 1 crystal, 2 glittering gravel),
 +// tone (100 is plain), moss, wet. lit: the light there, as its root.
 +export const CAVE_COLOUR = [
++  // Nothing of the caves stands out of the cliff by the mouth.
++  "if (bayPoint.z < 68.0 && bayPoint.z > 50.0 && bayPoint.x < 48.0) {",
++  "  float along = bayPoint.x - " + written(MOUTH.x) + ";",
++  "  if (bayPoint.z < " + written(MOUTH_FRONT.z) + " + min(0.0, along) * " + written(-MOUTH_FRONT.left) + " + max(0.0, along) * " + written(MOUTH_FRONT.right) + ") { discard; }",
++  "}",
 +  "float stuff = floor(bayMark.x + 0.5);",
 +  "float tone = bayMark.y / 100.0;",
 +  "float mossy = bayMark.z / 255.0;",
@@ -945,10 +950,10 @@ index 0000000..5009e38
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
 new file mode 100644
-index 0000000..a7ad24a
+index 0000000..acad78d
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
-@@ -0,0 +1,493 @@
+@@ -0,0 +1,495 @@
 +// Explore: the caves of the Bay of Drowned Wishes as numbers (see
 +// drowned-wishes-around.js). One function says for any point how deep it lies
 +// in the rock; the walls, the floor an orb rests on and the light are all worked
@@ -990,7 +995,7 @@ index 0000000..a7ad24a
 +    roof: "tent", peak: 0.35, rough: 1.5,
 +  },
 +  // From the mouth to the blue cavern.
-+  { line: [[11, 0.1, 64, 14.5, 17], [11.4, 0.1, 67.4, 12.5, 13.5], [12.6, 0.2, 71, 10.2, 9.8], [13.6, 0.45, 76, 8.8, 8.4], [15.6, 0.8, 83, 7.6, 7.6], [21.6, 1.3, 90.5, 6.6, 7.4], [30, 1.7, 95.5, 6, 7.6]], roof: "arch", rough: 1.8 },
++  { line: [[18, -1.7, 56, 9, 13], [11, -1.3, 64, 14.5, 17], [11.4, 0.1, 67.4, 12.5, 13.5], [12.6, 0.2, 71, 10.2, 9.8], [13.6, 0.45, 76, 8.8, 8.4], [15.6, 0.8, 83, 7.6, 7.6], [21.6, 1.3, 90.5, 6.6, 7.4], [30, 1.7, 95.5, 6, 7.6]], roof: "arch", rough: 1.8 },
 +  // The dark gap to the pool, over a step of rubble.
 +  { line: [[49, 1.9, 97, 2.9, 6.6], [54.5, 2.6, 95.4, 2.4, 5.8], [60, 1.2, 93, 3.2, 6.6]], roof: "tent", peak: -0.3, rough: 1.2 },
 +  // The pool's far arm, the tent-shaped gap, and the red-brown cave past it.
@@ -1439,14 +1444,16 @@ index 0000000..a7ad24a
 +  { name: "around-hall", from: [107, 0, -132], to: [152, 48, -47] },
 +  { name: "around-passage-far", from: [120, 3, -47], to: [152, 18, 8] },
 +  { name: "around-passage-near", from: [50, -3, 8], to: [140, 17, MOUTH.z + 1.2] },
++  // The walls between the cave and the face of the cliff.
++  { name: "around-porch", from: [-10, -3, 55], to: [50, 18, MOUTH.z + 1.2] },
 +  { name: "around-cavern", from: [-10, -3, MOUTH.z + 1.2], to: [54, 18, 116] },
 +  { name: "around-pool-cave", from: [54, -3, MOUTH.z + 1.2], to: [110, 16, 106] },
 +];
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-lair.js b/main-site/js/explore/ponds/drowned-wishes-around-lair.js
-index f8f4ed7..c302c29 100644
+index f8f4ed7..40220f5 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-lair.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-lair.js
-@@ -1,251 +1,545 @@
+@@ -1,251 +1,548 @@
 -// Explore: the caves of the Bay of Drowned Wishes (see drowned-wishes-around.js):
 -// the tunnel behind the door with the blue light, the round chamber it leads to,
 -// lit through a hole in its roof, and the cave one comes in by at the back.
@@ -1476,7 +1483,7 @@ index f8f4ed7..c302c29 100644
 -  });
 +import { cutBlock } from "./drowned-wishes-around-blocks.js";
 +import { CAVE_FIELD, CAVE_PIECES, CRYSTALS, POOL, caveLightAt, placeLightAt, rockAt } from "./drowned-wishes-around-caves-plan.js";
-+import { LAIR } from "./drowned-wishes-around-plan.js";
++import { LAIR, mouthFrontAt } from "./drowned-wishes-around-plan.js";
 +
 +// What a corner is made of, for the shader.
 +export const STUFF = { rock: 0, crystal: 1, sparks: 2 };
@@ -1691,6 +1698,18 @@ index f8f4ed7..c302c29 100644
 -      if (turn === around) {
 -        numbers.push(numbers[0]);
 -        continue;
+-      }
+-      const angle = (turn / around) * Math.PI * 2;
+-      const drum = Math.abs(((turn / around) * 2) % 2 - 1) * 58;
+-      const calm = smoothStep(41, 36, level[0]);
+-      const byTunnel = 0.1 + 0.9 * smoothStep(0.32, 0.5, Math.hypot(Math.sin(angle), Math.min(0, Math.cos(angle)) + 1));
+-      const bulge = (blocksAt(drum, level[0], 5, 6, 677) - 0.5) * 3 * calm * byTunnel;
+-      const reach = level[1] + bulge * (1 - 0.6 * toward);
+-      const isRoof = level[0] > 14.5 && level[0] < 20.5;
+-      const drop = (blocksAt(drum + 200, row * 3, 4, 4, 679) - 0.4) * 2.4;
+-      let height = level[0];
+-      if (isRoof) {
+-        height -= drop;
 +// Reads how deep every crossing of the lines lies in the rock, for one piece.
 +async function readRock(piece, step, breathe) {
 +  // The first and last line each way: one more on every side than is drawn.
@@ -1718,18 +1737,6 @@ index f8f4ed7..c302c29 100644
 +          }
 +        }
        }
--      const angle = (turn / around) * Math.PI * 2;
--      const drum = Math.abs(((turn / around) * 2) % 2 - 1) * 58;
--      const calm = smoothStep(41, 36, level[0]);
--      const byTunnel = 0.1 + 0.9 * smoothStep(0.32, 0.5, Math.hypot(Math.sin(angle), Math.min(0, Math.cos(angle)) + 1));
--      const bulge = (blocksAt(drum, level[0], 5, 6, 677) - 0.5) * 3 * calm * byTunnel;
--      const reach = level[1] + bulge * (1 - 0.6 * toward);
--      const isRoof = level[0] > 14.5 && level[0] < 20.5;
--      const drop = (blocksAt(drum + 200, row * 3, 4, 4, 679) - 0.4) * 2.4;
--      let height = level[0];
--      if (isRoof) {
--        height -= drop;
--      }
 -      // Blue crystal in the roof, and dark sparkling crystal down the south wall.
 -      let crystal = 0;
 -      const patch = fractalNoise(drum * 0.09 + 9, level[0] * 0.12 + 9, 683, 2);
@@ -2001,12 +2008,12 @@ index f8f4ed7..c302c29 100644
 +  });
 +  if (piece === undefined) {
 +    return;
-+  }
+   }
 +  const given = { at: [row[0], row[1], row[2]], size: [row[3], row[4], row[5]], turns: [row[6], row[7], row[8]], seed: number + 7, step, wear: 0.05 * Math.min(1, row[3] / 3), chip: 0.05 + 0.02 * Math.min(row[3], row[4], row[5]) };
 +  if (stuff === STUFF.crystal) {
 +    // Long clean faces that end in slanted points.
 +    Object.assign(given, { cuts: 13, bite: 0.6, chip: 0.05, wear: 0.03, taper: 0.06 });
-   }
++  }
 +  let corners = [];
 +  const mark = [0, 0, 0, 0];
 +  cutBlock(given, function add(place, normal, isEdge) {
@@ -2158,6 +2165,9 @@ index f8f4ed7..c302c29 100644
 +    for (const piece of pieces) {
 +      if (pointX < piece.from[0] || pointX >= piece.to[0] || pointZ < piece.from[2] || pointZ >= piece.to[2]) {
 +        continue;
++      }
++      if (piece.name === "around-porch" && pointZ < mouthFrontAt(pointX)) {
++        return false;
        }
 +      const column = piece.columnAt(pointX, pointZ);
 +      if (column < 0 || Number.isNaN(piece.floors[column])) {
@@ -2547,7 +2557,7 @@ index 6906508..207f44c 100644
    material.customProgramCacheKey = function cacheKey() {
      return "drowned-wishes-around-" + kindName;
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-plan.js b/main-site/js/explore/ponds/drowned-wishes-around-plan.js
-index aefce47..af599f0 100644
+index aefce47..4edbdd1 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-plan.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-plan.js
 @@ -3,8 +3,8 @@
@@ -2561,7 +2571,7 @@ index aefce47..af599f0 100644
  //
  // The pond of Fishing draws the three great boulders small and near, for one who
  // stands still. Here they have their true size, and stand 1.8 times as far off,
-@@ -19,11 +19,14 @@ export const SUN_WAY = [0.668, 0.5, -0.551];
+@@ -19,11 +19,23 @@ export const SUN_WAY = [0.668, 0.5, -0.551];
  // The block of ground and light that is worked out: least and most x and z.
  export const FIELD = { left: -150, right: 96, near: 96, far: -196 };
  
@@ -2578,10 +2588,19 @@ index aefce47..af599f0 100644
 +// bay for the door (-z is left) and from inside for the mouth (-x is left).
 +export const DOOR = { x: 82, z: -117.5, floor: 3.7, outline: [[-6.2, -2], [-5.4, 7.2], [-2.6, 8.8], [5.2, 6], [6, -2]] };
 +export const MOUTH = { x: 11, z: 66, floor: 0.1, outline: [[-9, -2], [-7.7, 7.2], [-6.2, 8.1], [7.2, 5.1], [8.3, 2.4], [8, -2]] };
++// How near to the bay the cave behind the mouth may reach, at a place along the
++// cliff: z, along the cliff's foot. In front of it there is the open air.
++export const MOUTH_FRONT = { z: 66.8, left: 0.06, right: -0.69 };
++export function mouthFrontAt(pointX) {
++  if (pointX < MOUTH.x) {
++    return MOUTH_FRONT.z + MOUTH_FRONT.left * (MOUTH.x - pointX);
++  }
++  return MOUTH_FRONT.z + MOUTH_FRONT.right * (pointX - MOUTH.x);
++}
  // The free pinnacle in front of the cliff, and the spire far out.
  export const PINNACLE = { x: 67, z: -57 };
  export const SPIRE = { x: 122, z: -272 };
-@@ -58,7 +61,7 @@ export const CLIFF = [
+@@ -58,7 +70,7 @@ export const CLIFF = [
  ];
  
  // The way of the game along the cliff's foot, and up to the door.
@@ -2590,7 +2609,7 @@ index aefce47..af599f0 100644
  // The second way: from the bend to the pale ledges at the far end.
  export const LEDGE_PATH = [[58, -98], [56, -118], [50, -134]];
  
-@@ -75,6 +78,20 @@ export function awayFrom(line, pointX, pointZ) {
+@@ -75,6 +87,20 @@ export function awayFrom(line, pointX, pointZ) {
    return nearest;
  }
  
@@ -2611,7 +2630,7 @@ index aefce47..af599f0 100644
  // How far a point is on the bay's side of the cliff's foot (metres, below 0
  // under the cliff). Only roughly right far out.
  export function awayFromCliff(pointX, pointZ) {
-@@ -107,9 +124,9 @@ function pool(pointX, pointZ, middleX, middleZ, radiusX, radiusZ, seed) {
+@@ -107,9 +133,9 @@ function pool(pointX, pointZ, middleX, middleZ, radiusX, radiusZ, seed) {
  export function grassAt(pointX, pointZ) {
    const path = Math.min(awayFrom(PATH, pointX, pointZ), awayFrom(LEDGE_PATH, pointX, pointZ));
    const patches = fractalNoise(pointX * 0.13 + 70, pointZ * 0.13 + 70, 811, 3);
@@ -2624,7 +2643,7 @@ index aefce47..af599f0 100644
  }
  
  // The height of the ground at a place, before the grid rounds it off.
-@@ -140,7 +157,12 @@ export function groundHeight(pointX, pointZ) {
+@@ -140,7 +166,12 @@ export function groundHeight(pointX, pointZ) {
    // The bank up to the door.
    height += 1.3 * smoothStep(17, 3, Math.hypot(pointX - DOOR.x, pointZ - DOOR.z));
    // The path is trodden a little into the ground.
@@ -2761,7 +2780,7 @@ index 81ad711..e792c4a 100644
 -  return mesh;
 -}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-stone.js b/main-site/js/explore/ponds/drowned-wishes-around-stone.js
-index 4be8a98..3d87537 100644
+index 4be8a98..c8a0913 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-stone.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-stone.js
 @@ -8,9 +8,10 @@
@@ -2833,7 +2852,7 @@ index 4be8a98..3d87537 100644
    // The pyramid, the low pale rock, the wedge one can stand on, and pointed
    // rocks out in the mist: x, z, turn, outline, depth, tone.
    const bare = [
-@@ -277,13 +283,67 @@ export function addBoulders(heap, detail, random) {
+@@ -277,13 +283,72 @@ export function addBoulders(heap, detail, random) {
    // The dark rock with ferns on top that closes the far end's left side.
    addSplitStone(heap, [[-8, -2], [-8.6, 5], [-7.6, 12], [-4, 14.6], [3, 13.8], [7, 9], [9.4, -2]], 13, { x: 8, y: 0, z: -145, turn: 0.3, detail, rough: 0.8, seed: 481, tone: 0.8, moss: 0.95, pinch: 0.45, splits: [[-2, 0.1, 1.4], [4, -0.3, 1.2]] });
    addSplitStone(heap, [[-6, -2], [-4.6, 3.4], [0, 5.4], [5, 3], [7, -2]], 9, { x: -3, y: 0, z: -138, turn: 1.1, detail: Math.ceil(detail * 0.7), rough: 0.5, seed: 483, tone: 0.85, moss: 0.3, pinch: 0.5 });
@@ -2895,16 +2914,21 @@ index 4be8a98..3d87537 100644
 +  [79.4, 3.9, -123, 1.1, 0.7, 0.9, 0.2, 0.3, 0.1, 1.15, 0.1], [78.4, 3.5, -121.7, 0.7, 0.5, 0.6, 0.1, 0.9, 0.1, 1.2, 0.1], [80.2, 3.9, -121.6, 0.6, 0.45, 0.7, 0.2, 0.1, 0.2, 1.1, 0.1], [77.6, 3.6, -124.6, 1.3, 0.9, 1, 0.1, 0.5, 0.2, 1.05, 0.2], [78.8, 3.7, -112.8, 0.9, 0.6, 0.8, 0.1, 1.2, 0.1, 1.5, 0.05], [81.2, 4, -113.6, 0.6, 0.4, 0.5, 0.1, 0.3, 0.1, 1.5, 0.05],
 +];
 +
-+// Adds the frame of the door.
++// The upright blocks on the right side of the cave's mouth. Rows as above.
++const MOUTH_BLOCKS = [
++  [20.6, 2, 60.4, 3.6, 5.4, 3.4, 0.03, 0.35, -0.04, 1.2, 0.1], [21, 5.6, 60.2, 3.8, 3.4, 3.6, -0.04, 0.2, 0.05, 1.1, 0.2], [18.9, 0.5, 60.2, 1.7, 1.5, 1.6, 0.1, 0.7, 0.1, 1.15, 0.1], [17.6, 0.2, 61.2, 1, 0.7, 0.9, 0.1, 0.2, 0.15, 1.2, 0.05],
++];
++
++// Adds the frames of the door and of the cave's mouth.
 +export function addDoorFrame(heap, cut) {
-+  DOOR_BLOCKS.forEach((row, index) => {
++  DOOR_BLOCKS.concat(MOUTH_BLOCKS).forEach((row, index) => {
 +    const smallest = Math.min(row[3], row[4], row[5]);
 +    addCutStone(heap, { at: [row[0], row[1], row[2]], size: [row[3], row[4], row[5]], turns: [row[6], row[7], row[8]], seed: 610 + index, step: cut, wear: 0.03 * smallest, chip: 0.05 * smallest + 0.04, cuts: 5, bite: 0.34, taper: 0.04 }, { kind: KIND.rock, tone: row[9], moss: row[10] });
 +  });
  }
  
  // Loose rocks along the cliff's foot, and slabs like planks beside the door and
-@@ -429,20 +489,19 @@ function cliffAt(share) {
+@@ -429,20 +494,19 @@ function cliffAt(share) {
  // are cut by the shader (openingAt in the look file), or their rims would be
  // steps of the size of the cliff's squares.
  function drawnIn(pointX, pointZ, up) {
@@ -3041,7 +3065,7 @@ index 43d13bd..79fedb8 100644
        own.mirrorShare.value = 0;
        return;
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around.js b/main-site/js/explore/ponds/drowned-wishes-around.js
-index 6152703..508dc4b 100644
+index 6152703..66e2e95 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around.js
 @@ -1,9 +1,11 @@
@@ -3103,7 +3127,7 @@ index 6152703..508dc4b 100644
 +  { names: ["around-passage-far", "around-things-passage"], from: [112, -72], to: [162, 40] },
 +  { names: ["around-passage-near"], from: [44, -30], to: [150, 98] },
 +  // The same with the mouth.
-+  { names: ["around-cavern"], from: [-400, -400], to: [84, 400] },
++  { names: ["around-cavern", "around-porch"], from: [-400, -400], to: [84, 400] },
 +  { names: ["around-pool-cave", "around-things-cavern"], from: [4, 56], to: [114, 122] },
 +];
 +
