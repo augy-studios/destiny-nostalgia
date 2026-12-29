@@ -1,8 +1,8 @@
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
-index 6c1a2f5..53c9392 100644
+index 6c1a2f5..f24b95f 100644
 --- a/main-site/js/explore/places.js
 +++ b/main-site/js/explore/places.js
-@@ -537,10 +537,12 @@ export const EXPLORE_MAPS = [
+@@ -537,10 +537,13 @@ export const EXPLORE_MAPS = [
        spot("pond", "Down by the lily pads", [0, 1.7, -2.6], -0.28, 0.17),
        spot("saucer", "Under the great tree", [-2.6, 12, -20], 0.9, 0.02),
        spot("dome", "Inside the leafy dome", [13.4, 14, -60], -0.9, 0.24),
@@ -10,12 +10,13 @@ index 6c1a2f5..53c9392 100644
 -      spot("harps", "Between the harps", [0, 3, 80], 0, 0.14),
 -      spot("star-glass", "Star glass in the clouds", [-51, 5, -28], 1, 0.06),
 -      spot("statues", "Three quiet statues", [31.5, 3.6, 2], -0.6, 0.13),
-+      spot("marble", "The swirling marble floor", [-19, 2.6, 17], 0.62, 0.02),
++      spot("marble", "The swirling marble floor", [-14, 5.4, 41], 0.85, -0.12),
 +      spot("harps", "Out past the harps", [0, 3, 50], 3.14, 0.12),
 +      spot("star-glass", "Star glass in the pool", [-52, 5, -38], 1.5, 0.1),
 +      spot("statues", "Three quiet pillars", [27, 3, -3], -1.2, 0.12),
 +      spot("city", "Look, the far city", [-3, 3, 82], -1.68, 0.12),
-+      spot("bridge", "The garden behind the dome", [-60, 13.4, -92], -0.62, 0.02),
++      spot("gate", "Through the leaf gate", [-62, 13.4, -89.6], -0.62, 0.05),
++      spot("dial", "The Angler's Dial", [-20, 13.6, -127], -3.2, 0.17),
        spot("above", "High above it all", [44, 52, 66], 0.6, -0.42),
      ],
      isOpen: true,
@@ -252,10 +253,10 @@ index 0000000..460ca16
 +}
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-dial.js b/main-site/js/explore/ponds/gardens-of-esila-around-dial.js
 new file mode 100644
-index 0000000..af9c9d1
+index 0000000..8f4698b
 --- /dev/null
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-dial.js
-@@ -0,0 +1,304 @@
+@@ -0,0 +1,312 @@
 +// Explore: the Angler's Dial, a court of this site's own design in the garden
 +// behind the dome (see gardens-of-esila-around-second.js). A stone fish leaps from
 +// the middle of a round floor and tells the hour with its shadow. Warm pebble fish
@@ -272,7 +273,7 @@ index 0000000..af9c9d1
 +
 +const PALE = { ...WHITE, moss: 0.08 };
 +const BRONZE = { kind: KIND.metal, tone: 1.9, moss: 0, open: 1 };
-+const TERRACOTTA = { kind: KIND.pebble, tone: 1.45, moss: 0, open: 1 };
++const TERRACOTTA = { kind: KIND.pebble, tone: 1.12, moss: 0, open: 1 };
 +// The height of the floor over the ground, and how far each layer of inlay lies
 +// over the one below it: enough that they never flicker from afar.
 +const FLOOR = 0.16;
@@ -432,18 +433,26 @@ index 0000000..af9c9d1
 +    const eye = at(2.62, 6.36, side * 0.22);
 +    addTurned(heap, [[0, -0.13], [0.11, -0.07], [0.13, 0], [0.11, 0.07], [0, 0.13]], { ...NAVY, tone: 0.7, x: eye[0], y: eye[1], z: eye[2], around: 7 });
 +  }
-+  // Curls of water in pale stone, each turned a third of the round further.
-+  for (let curl = 0; curl < 6; curl += 1) {
-+    const way = 0.4 + curl * 1.0472;
-+    const size = 0.75 + 0.35 * (curl % 2);
++  // Splashes of pale stone: a fan of waves that lean out and curl over at the tip.
++  const steps = Math.max(5, Math.round(8 * fine));
++  for (let wave = 0; wave < 7; wave += 1) {
++    const way = 0.3 + wave * 0.898;
++    const size = 0.8 + 0.3 * (wave % 2);
 +    const line = [];
-+    for (let step = 0; step <= Math.round(8 * fine); step += 1) {
-+      const share = step / Math.round(8 * fine);
-+      const turn = share * 4.4;
-+      const reach = 0.75 + size * (0.55 * share + 0.42 * Math.sin(turn) * share);
-+      line.push([PLAZA.x - 0.2 + Math.cos(way) * reach, PLAZA.height + 0.6 + size * (1.35 * Math.sin(Math.min(1.5708, turn * 0.6)) - 0.4 * (1 - Math.cos(turn)) * share), PLAZA.z - Math.sin(way) * reach, 0.2 - 0.14 * share]);
++    for (let step = 0; step <= steps; step += 1) {
++      const share = step / steps;
++      // Up and out first, then round in a hook.
++      const turn = 1.45 - 4.3 * Math.pow(share, 1.8);
++      let [out, up] = [0.8, 0.55];
++      if (step > 0) {
++        [out, up] = line[step - 1];
++      }
++      const long = (1.9 * size) / steps;
++      line.push([out + Math.cos(turn) * long, up + Math.sin(turn) * long]);
 +    }
-+    addTube(heap, line, { ...PALE, tone: 1.1, around: Math.max(5, Math.round(6 * fine)), squash: 0.7 });
++    addTube(heap, line.map(([out, up], step) => {
++      return [PLAZA.x + Math.cos(way) * out, PLAZA.height + up, PLAZA.z - Math.sin(way) * out, 0.17 - (0.13 * step) / steps];
++    }), { ...PALE, tone: 1.12, around: Math.max(5, Math.round(6 * fine)) });
 +  }
 +}
 +
@@ -496,7 +505,7 @@ index 0000000..af9c9d1
 +    const reach = PLAZA.radius + 1.3;
 +    return { x: PLAZA.x + Math.cos(angle) * reach, y: PLAZA.height + 0.1, z: PLAZA.z - Math.sin(angle) * reach, turn: angle + 1.5708, wide: 3.6, tall: 5.4 };
 +  });
-+  rows.push({ x: LEAF_GATE.x, y: LEAF_GATE.height, z: LEAF_GATE.z, turn: LEAF_GATE.turn, wide: 8.4, tall: 9.2 });
++  rows.push({ x: LEAF_GATE.x, y: LEAF_GATE.height, z: LEAF_GATE.z, turn: LEAF_GATE.turn, wide: 7, tall: 8.4 });
 +  return rows;
 +}
 +
@@ -556,7 +565,7 @@ index 0000000..af9c9d1
 +  }
 +  const gate = [LEAF_GATE.x, LEAF_GATE.z];
 +  for (const side of [-1, 1]) {
-+    const foot = turned(gate[0], gate[1], LEAF_GATE.turn, side * 3.3, 0);
++    const foot = turned(gate[0], gate[1], LEAF_GATE.turn, side * 2.7, 0);
 +    plantBed(leaves, random, foot, 1.3, Math.round(9 * share) + 5, FLOWERS.concat(FERNS), groundHeight);
 +  }
 +}
@@ -2090,7 +2099,7 @@ index cd004f8..e0d9ade 100644
    }
  }
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-look.js b/main-site/js/explore/ponds/gardens-of-esila-around-look.js
-index ec3a57e..5a23373 100644
+index ec3a57e..944fbdb 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around-look.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-look.js
 @@ -5,11 +5,11 @@
@@ -2124,7 +2133,7 @@ index ec3a57e..5a23373 100644
    const bed = "#0000ff";
    const lawn = "#000000";
    const random = seededRandom(911);
-@@ -244,37 +243,43 @@ function paintPlan(THREE, size) {
+@@ -244,37 +243,47 @@ function paintPlan(THREE, size) {
        round(x + (random() - 0.5) * radius * 2, z + (random() - 0.5) * radius * 2, radius * (0.2 + 0.3 * random()), radius * (0.2 + 0.3 * random()), bed);
      }
    }
@@ -2140,11 +2149,15 @@ index ec3a57e..5a23373 100644
 -  round(UPPER_POOL.x + 1, UPPER_POOL.z - 4, 10.5, 21, dark);
 -  stroke([[24, -14], [33, -30], [36, -40]], 9, dark);
 -  round(BASIN.x, BASIN.z, BASIN.radius + 2.6, BASIN.radius + 2.6, dark);
-+  // Long thin strips of marble lie across the way up to the harps.
-+  for (let z = 32.4; z < 63; z += 1.15) {
-+    const side = Math.sin(z * 1.9) * 1.6 + 0.8 * Math.sin(z * 0.35);
-+    const long = 1.6 + 2.2 * random();
-+    stroke([[side - long, z + 0.12], [side, z - 0.1], [side + long, z + 0.12]], 0.36, "#e80000");
++  // Round stepping stones wind up to the harps, big and small in turn.
++  for (let step = 0; step < 15; step += 1) {
++    const z = 33.4 + step * 2.05;
++    const side = 1.5 * Math.sin(step * 0.75);
++    const size = 1.02 + 0.22 * random();
++    round(side, z, size * 1.25, size * 0.8, "#e80000");
++    if (step % 2 === 0) {
++      round(side + 2.1 + 0.4 * random(), z + 0.9, 0.55, 0.42, "#e80000");
++    }
 +  }
 +  // The wide white floor on the right, up to the wall and the basin.
 +  pen.beginPath();
@@ -2190,7 +2203,7 @@ index ec3a57e..5a23373 100644
    const texture = new THREE.CanvasTexture(canvas);
    texture.flipY = false;
    texture.anisotropy = 4;
-@@ -414,6 +419,19 @@ const FRAGMENT_HEAD = [
+@@ -414,6 +423,19 @@ const FRAGMENT_HEAD = [
    "  float along = greyOf(texture2D(picture, (spot + vec2(0.0, apart)) / size).rgb);",
    "  return vec2(here - across, here - along) / apart;",
    "}",
@@ -2210,7 +2223,7 @@ index ec3a57e..5a23373 100644
    // The gold moss of the gardens: cushions and short grass.
    "vec3 mossAt(vec2 spot, float nearBy) {",
    "  float broad = drift(spot / 7.0 + 30.0);",
-@@ -511,7 +529,7 @@ const SOLID_COLOUR = [
+@@ -511,7 +533,7 @@ const SOLID_COLOUR = [
    // White marble: soft clouds, dark hair veins, dirt under every edge, moss.
    "  float cloud = drift(wall / 2.6 + 11.0);",
    // The light in the dome shines through its foot.
@@ -2219,7 +2232,7 @@ index ec3a57e..5a23373 100644
    "  float ridge = abs(noise(wall * vec2(0.9, 0.5) + 1.6 * vec2(noise(wall * 0.7), noise(wall.yx * 0.7 + 4.0))) - 0.5);",
    "  float vein = (1.0 - smoothstep(0.0, 0.030 + 0.6 * fwidth(ridge), ridge)) * smoothstep(0.45, 0.7, noise(wall * 0.33 + 40.0));",
    "  stone = mix(vec3(0.50, 0.43, 0.48), vec3(0.88, 0.81, 0.86), smoothstep(0.2, 0.7, cloud * 0.7 + 0.55 * light)) * tone;",
-@@ -535,6 +553,8 @@ const SOLID_COLOUR = [
+@@ -535,6 +557,8 @@ const SOLID_COLOUR = [
    "  float mossHere = mossy * smoothstep(0.50, 0.66, drift(wall / 1.7 + 80.0) + 0.16 * face.y);",
    "  stone = mix(stone, mossAt(wall, nearBy), 0.9 * mossHere);",
    "  slope = slopeOf(rockMap, wall, 6.7, greyOf(texture2D(rockMap, wall / 6.7).rgb)) * 0.035;",
@@ -2228,7 +2241,7 @@ index ec3a57e..5a23373 100644
    "  shine = 0.16 * (1.0 - mossHere);",
    "} else if (kind < 2.5) {",
    // Dark violet paving, polished by feet.
-@@ -548,20 +568,26 @@ const SOLID_COLOUR = [
+@@ -548,20 +572,26 @@ const SOLID_COLOUR = [
    "  }",
    "  shine = 0.4; wetSky = 0.35;",
    "} else if (kind < 3.5) {",
@@ -2267,7 +2280,7 @@ index ec3a57e..5a23373 100644
    "} else if (kind < 4.5) {",
    // Star glass: deep blue with sparks and pale drifts in it.
    "  float drifts = drift(wall / 1.9 + 14.0);",
-@@ -594,7 +620,8 @@ const SOLID_COLOUR = [
+@@ -594,7 +624,8 @@ const SOLID_COLOUR = [
    "} else if (kind < 9.5) {",
    // Still water in the small pools.
    "  stone = mix(vec3(0.030, 0.034, 0.030), vec3(0.080, 0.075, 0.050), patchy) * tone;",
@@ -2277,7 +2290,7 @@ index ec3a57e..5a23373 100644
    "  float ripple = noise(gardenPoint.xz * 1.9 + wind.x * 0.30) - noise(gardenPoint.zx * 1.9 - wind.x * 0.26);",
    "  slope = vec2(ripple, -ripple) * (0.02 + 0.12 * wind.z + 0.02 * wind.y);",
    "  shine = 1.0; wetSky = 1.0;",
-@@ -604,6 +631,32 @@ const SOLID_COLOUR = [
+@@ -604,6 +635,32 @@ const SOLID_COLOUR = [
    "  stone = mix(vec3(0.120, 0.098, 0.018), vec3(0.330, 0.250, 0.042), 0.35 + 0.65 * noise(gardenPoint.xz * 3.0)) * tone;",
    "  stone *= 0.80 + 0.30 * smoothstep(0.0, 0.25, rib);",
    "  shine = 0.35; wetSky = 0.12;",
@@ -2310,7 +2323,7 @@ index ec3a57e..5a23373 100644
    "} else {",
    // Far off: pale towers in the haze.
    "  stone = mix(vec3(0.24, 0.30, 0.46), vec3(0.66, 0.74, 0.92), mossy) * tone * (0.8 + 0.4 * patchy);",
-@@ -638,19 +691,27 @@ const LAND_COLOUR = [
+@@ -638,19 +695,27 @@ const LAND_COLOUR = [
    "vec2 spot = gardenPoint.xz;",
    "vec2 ragged = vec2(noise(spot * 2.3), noise(spot.yx * 2.3 + 9.0)) - 0.5;",
    "vec4 plan = texture2D(planMap, fieldPlace(spot + ragged * 0.09));",
@@ -2343,7 +2356,7 @@ index ec3a57e..5a23373 100644
    "float blade = noise(spot * vec2(9.0, 5.0)) * noise(spot.yx * vec2(17.0, 11.0) + 3.0);",
    "stone *= mix(1.0, 0.72 + 1.1 * blade, nearBy);",
    // Small pink and white flowers, and fallen petals on the stone.
-@@ -734,13 +795,19 @@ const FOG_CODE = [
+@@ -734,13 +799,19 @@ const FOG_CODE = [
    "  float air = airAt(gardenPoint, cameraPosition, fogDensity);",
    "#ifdef IS_SOLID",
    "  if (kind == 12.0) { air = max(air, 0.52 - 0.12 * mossy); }",
@@ -2365,7 +2378,7 @@ index ec3a57e..5a23373 100644
    "  vec3 through = gardenPoint - cameraPosition;",
    "  float whole = length(through);",
    "  through /= max(0.001, whole);",
-@@ -751,8 +818,8 @@ const FOG_CODE = [
+@@ -751,8 +822,8 @@ const FOG_CODE = [
    "    inside = sqrt(inside);",
    "    float lit = max(0.0, min(whole, -nearest + inside) - max(0.0, -nearest - inside));",
    "    float within = smoothstep(DOME_REACH + 2.0, DOME_REACH - 6.0, length(fromDome));",
@@ -2607,7 +2620,7 @@ index 8d5c38e..b9f498a 100644
      } else {
        // Long banks out over the open cloud.
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-plan.js b/main-site/js/explore/ponds/gardens-of-esila-around-plan.js
-index 94f4375..3830bcb 100644
+index 94f4375..531bf09 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around-plan.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-plan.js
 @@ -10,7 +10,7 @@ export const WATER = -0.2;
@@ -2789,7 +2802,7 @@ index 94f4375..3830bcb 100644
 +// The second garden: its leaf gate, the white bridge, the round floor of the
 +// Angler's Dial, the green pool and the grove before the dome's back door. `height`
 +// is its ground.
-+export const LEAF_GATE = { x: -57, z: -97, turn: -0.59, height: 10.6 };
++export const LEAF_GATE = { x: -56, z: -97.7, turn: -0.59, height: 10.6 };
 +export const BRIDGE = { from: [-54.4, 10.72, -98.8], to: [-41.6, 10.72, -107.6], half: 2.5 };
 +export const PLAZA = { x: -21, z: -116, radius: 9, height: 10.6 };
 +export const GREEN_POOL = { x: -4, z: -131, radius: 6.4, height: 10.2 };
@@ -4085,7 +4098,7 @@ index c4228e1..e041291 100644
    }
  }
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-water.js b/main-site/js/explore/ponds/gardens-of-esila-around-water.js
-index 027105a..9e94169 100644
+index 027105a..6b3a35f 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around-water.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-water.js
 @@ -16,9 +16,9 @@ export const MIRROR_LAYER = 3;
@@ -4109,7 +4122,24 @@ index 027105a..9e94169 100644
          continue;
        }
        const here = row * (columns + 1) + column;
-@@ -91,6 +91,8 @@ export function makeGardenWater(THREE, { cell, mirrorSize, shared }) {
+@@ -46,7 +46,7 @@ function makeSheet(THREE, cell) {
+ }
+ 
+ // Makes the water. `mirrorSize` is how wide the picture of what it mirrors is
+-// (0 for none). Returns { mesh, follow(scene), onEye(listener), dropMirror(),
++// (0 for none). Returns { mesh, follow(scene), dropMirror(),
+ // dispose() }.
+ export function makeGardenWater(THREE, { cell, mirrorSize, shared }) {
+   const mesh = new THREE.Mesh(makeSheet(THREE, cell), new THREE.MeshBasicMaterial());
+@@ -54,7 +54,6 @@ export function makeGardenWater(THREE, { cell, mirrorSize, shared }) {
+   let source = null;
+   let picture = null;
+   let isMirroring = false;
+-  let tellEye = function tellNobody() {};
+   const state = { hasMirror: mirrorSize > 0 };
+   const mirrorMatrix = new THREE.Matrix4();
+   const own = {
+@@ -91,6 +90,8 @@ export function makeGardenWater(THREE, { cell, mirrorSize, shared }) {
          // Brown shallows and green weed show through where one looks straight down.
          "  float weed = 0.6 * noise(vWorld.xz * 0.34) + 0.4 * noise(vWorld.xz * 1.3 + 9.0);",
          "  vec3 below = body * mix(vec3(0.74, 0.72, 0.66), vec3(1.65, 1.40, 0.72), smoothstep(0.42, 0.70, weed));",
@@ -4118,8 +4148,27 @@ index 027105a..9e94169 100644
          "  vec3 colour = mix(below, skyColour, fresnel);",
        ].join("\n"))
        .replace("float fogAmount = fogOver(distanceToCamera);", "float fogAmount = airAt(vWorld, cameraPosition, uFogDensity);");
+@@ -135,7 +136,6 @@ export function makeGardenWater(THREE, { cell, mirrorSize, shared }) {
+       return;
+     }
+     eye.setFromMatrixPosition(camera.matrixWorld);
+-    tellEye(eye, scene);
+     const isFar = Math.hypot(eye.x, eye.z + 27) > 90;
+     if (!state.hasMirror || shared.wind.value.b > 0.8 || eye.y < WATER || eye.y > 26 || isFar) {
+       own.mirrorShare.value = 0;
+@@ -190,10 +190,6 @@ export function makeGardenWater(THREE, { cell, mirrorSize, shared }) {
+   return {
+     mesh,
+     follow,
+-    // Calls `listener(eye, scene)` with where the camera is before each picture.
+-    onEye(listener) {
+-      tellEye = listener;
+-    },
+     // Leaves the mirror picture out from now on.
+     dropMirror() {
+       state.hasMirror = false;
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around.js b/main-site/js/explore/ponds/gardens-of-esila-around.js
-index abf9319..582c76d 100644
+index abf9319..35756b9 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around.js
 @@ -1,9 +1,10 @@
@@ -4175,7 +4224,7 @@ index abf9319..582c76d 100644
 +const RIDGE_STRETCHES = [["garden", 0, 0.26], ["garden", 0.26, 0.5], ["garden", 0.5, 0.74], ["garden", 0.74, 1], ["lookout", 0, 1], ["second", 0, 0.5], ["second", 0.5, 1]];
 +// Past this many metres from the middle of a part of the garden, what stands there
 +// is not drawn: rows of [part, x, z, metres].
-+const FAR_PARTS = [["dome", DOME.x, DOME.z, 78], ["lookout", 24, 82, 112], ["second", -4, -114, 104], ["creek", -56, -42, 130]];
++const FAR_PARTS = [["dome", DOME.x, DOME.z, 78], ["lookout", 24, 82, 112], ["second", -4, -114, 84], ["creek", -56, -42, 130]];
  
  // Puts away what the pond painted for one point of view.
  function clearPond(pond) {
@@ -4188,7 +4237,7 @@ index abf9319..582c76d 100644
        answer.height = groundHeight(pointX, pointZ);
      }
      // Rock is solid: whoever comes at it from the side rises over it.
-@@ -165,10 +174,19 @@ export async function buildAround(THREE, options) {
+@@ -165,15 +174,25 @@ export async function buildAround(THREE, options) {
      solids.push({ heap, name, isMirrored });
      return heap;
    }
@@ -4198,10 +4247,12 @@ index abf9319..582c76d 100644
 -    await build("around-cliff", [[(heap) => { addRidge(heap, RIDGE_STRETCHES[index - 1], RIDGE_STRETCHES[index], { cell: countFor(quality, 1.5, 2.1, 3.4), face: countFor(quality, 20, 13, 8), top: countFor(quality, 8, 5, 4), back: countFor(quality, 16, 8, 6) }); }, "floor"]], false);
 +  const grounds = [];
 +  for (const piece of GROUNDS) {
-+    const ground = await makeGround(THREE, piece, countFor(quality, 0.8, 1.2, 1.8), breathe);
++    const ground = await makeGround(THREE, piece, countFor(quality, 0.8, 1.36, 1.8), breathe);
 +    shade.addSolid(ground.body, "shadow");
 +    grounds.push(ground);
-+  }
+   }
+-  await build("around-crags", [[(heap) => { addCrags(heap, fine, true); }, "floor"]], true);
+-  await build("around-crags", [[(heap) => { addCrags(heap, fine, false); }, "floor"]], false);
 +  for (const [name, from, to] of RIDGE_STRETCHES) {
 +    const sizes = { cell: countFor(quality, 1.5, 2.2, 3.6), face: countFor(quality, 20, 13, 8), top: countFor(quality, 8, 5, 3), back: countFor(quality, 12, 7, 5) };
 +    if (name !== "garden") {
@@ -4209,10 +4260,17 @@ index abf9319..582c76d 100644
 +      sizes.face = countFor(quality, 17, 11, 7);
 +    }
 +    await build("around-cliff-" + name, [[(heap) => { addRidge(heap, name, from, to, sizes); }, "floor"]], false);
-   }
-   await build("around-crags", [[(heap) => { addCrags(heap, fine, true); }, "floor"]], true);
-   await build("around-crags", [[(heap) => { addCrags(heap, fine, false); }, "floor"]], false);
-@@ -188,33 +206,59 @@ export async function buildAround(THREE, options) {
++  }
++  const crags = fine * countFor(quality, 1, 0.8, 1);
++  await build("around-crags", [[(heap) => { addCrags(heap, crags, true); }, "floor"]], true);
++  await build("around-crags", [[(heap) => { addCrags(heap, crags, false); }, "floor"]], false);
+   await build("around-stones", [
+-    [(heap) => { addStones(heap, random, countFor(quality, 22, 13, 10), Math.round(44 * fine)); }, "floor"],
++    [(heap) => { addStones(heap, random, countFor(quality, 22, 12, 9), Math.round(44 * fine)); }, "floor"],
+     [(heap) => { addPads(heap, random, countFor(quality, 400, 190, 100)); }, "none"],
+     [(heap) => { addBasinStones(heap, random, BASIN, countFor(quality, 130, 80, 34)); }, "none"],
+   ], false);
+@@ -188,44 +207,72 @@ export async function buildAround(THREE, options) {
      [(heap) => { addRoots(heap, Math.round(7 * fine), countFor(quality, 4, 3, 2)); }, "shadow"],
      [(heap) => { addDecks(heap, deckSteps); }, "deck"],
      [(heap) => { addKeels(heap, deckSteps); }, "shadow"],
@@ -4281,8 +4339,15 @@ index abf9319..582c76d 100644
 +  for (const name of ["over", "inside", "north", "middle", "east", "south", "right", "creek", "lookout", "second", "far"]) {
      zones[name] = { wood: makeHeap(), leaves: makeLeaves() };
    }
-   addIslands(zones.far.wood, fine);
-@@ -225,7 +269,7 @@ export async function buildAround(THREE, options) {
+-  addIslands(zones.far.wood, fine);
++  // What is always far away needs fewer corners.
++  const far = fine * 0.75;
++  addIslands(zones.far.wood, far);
+   addGate(zones.far.wood, fine);
+   addPalace(zones.far.wood, fine);
+-  addMountains(zones.far.wood, fine);
++  addMountains(zones.far.wood, far);
+   await breathe();
    // The top of the rock, or the ground where there is none.
    function topOf(pointX, pointZ) {
      let height = NOTHING;
@@ -4291,7 +4356,7 @@ index abf9319..582c76d 100644
        height = groundHeight(pointX, pointZ);
      }
      return Math.max(height, shade.topAt(pointX, pointZ, "rests"));
-@@ -240,8 +284,17 @@ export async function buildAround(THREE, options) {
+@@ -240,8 +287,17 @@ export async function buildAround(THREE, options) {
    dressSaucer(zones.over.leaves, random, share);
    dressPlanters(zones.south.leaves, random, share);
    dressUrns(zones.south.leaves, random, share);
@@ -4310,7 +4375,7 @@ index abf9319..582c76d 100644
    await breathe();
    onProgress(0.75);
  
-@@ -262,9 +315,11 @@ export async function buildAround(THREE, options) {
+@@ -262,9 +318,11 @@ export async function buildAround(THREE, options) {
    }
    shared.shadeMap.value = shade.finish();
    await breathe();
@@ -4325,7 +4390,7 @@ index abf9319..582c76d 100644
    for (const { heap, name, isMirrored } of solids) {
      const mesh = new THREE.Mesh(heap.finish(THREE), materials.solid);
      mesh.name = name;
-@@ -279,6 +334,7 @@ export async function buildAround(THREE, options) {
+@@ -279,6 +337,7 @@ export async function buildAround(THREE, options) {
      if (geometry !== null) {
        const mesh = new THREE.Mesh(geometry, materials.leaf);
        mesh.name = "around-leaves";
@@ -4333,7 +4398,7 @@ index abf9319..582c76d 100644
        if (name === "over" || name === "north") {
          mesh.layers.enable(MIRROR_LAYER);
        }
-@@ -300,10 +356,30 @@ export async function buildAround(THREE, options) {
+@@ -300,11 +359,35 @@ export async function buildAround(THREE, options) {
    for (const mesh of mist.meshes) {
      group.add(mesh);
    }
@@ -4357,19 +4422,24 @@ index abf9319..582c76d 100644
 +    if (zone === "creek" && quality === "low") {
 +      parts.creek.push(object);
 +    }
-+  });
-+  water.onEye(function hideFar(eye) {
+   });
++  // The mist is drawn in every picture, wherever one looks, so it is what asks
++  // where the eye is.
++  const eye = new THREE.Vector3();
++  mist.meshes[0].onBeforeRender = function hideFar(renderer, scene, camera) {
++    eye.setFromMatrixPosition(camera.matrixWorld);
 +    for (const [name, x, z, reach] of FAR_PARTS) {
 +      const isNear = Math.hypot(eye.x - x, eye.z - z) < reach;
 +      for (const object of parts[name]) {
 +        object.visible = isNear;
 +      }
 +    }
-   });
++  };
    onProgress(1);
  
+   const white = new THREE.Color("#ffffff");
 diff --git a/main-site/js/explore/water-places.js b/main-site/js/explore/water-places.js
-index 4f36bfe..6210e9a 100644
+index 4f36bfe..f4a0c88 100644
 --- a/main-site/js/explore/water-places.js
 +++ b/main-site/js/explore/water-places.js
 @@ -65,8 +65,8 @@ const FALLS = {
@@ -4383,14 +4453,15 @@ index 4f36bfe..6210e9a 100644
    ],
    "the-landing": [
      // Over the great wall into the round basin, and the sheets of the fountain.
-@@ -102,12 +102,12 @@ const POOLS = {
+@@ -102,12 +102,14 @@ const POOLS = {
      { x: 28, z: -178, radiusX: 13, radiusZ: 8.4, height: 15.5 },
    ],
    "gardens-of-esila": [
 -    // The basin under the fall, the oval pool before the statues, the pool of
 -    // banded marble and the one between the blades of star glass.
 +    // The basin under the fall, the pool with the shrines of star glass, the ring of
-+    // water in the dome, and the green pool in the second garden.
++    // water in the dome, and in the garden behind it the green pool and the basin the
++    // stone fish leaps from.
      { x: 34, z: -33, radiusX: 6, radiusZ: 6, height: 1.6 },
 -    { x: 34.6, z: -7, radiusX: 5.3, radiusZ: 8.9, height: 1 },
 -    { x: -28, z: 29, radiusX: 11, radiusZ: 11, height: 0.14 },
@@ -4398,6 +4469,7 @@ index 4f36bfe..6210e9a 100644
 +    { x: -68, z: -40, radiusX: 12.4, radiusZ: 12.4, height: 2.57 },
 +    { x: 24, z: -68, radiusX: 11, radiusZ: 11, height: 11.94 },
 +    { x: -4, z: -131, radiusX: 6.4, radiusZ: 6.4, height: 10.36 },
++    { x: -21, z: -116, radiusX: 2, radiusZ: 2, height: 11.3 },
    ],
    "the-landing": [
      // The basin under the wall's fall and the square pool of the fountain.

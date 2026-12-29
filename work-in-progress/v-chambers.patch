@@ -12,7 +12,7 @@ index 6c1a2f5..b91cffb 100644
        spot("plaza", "Up on the white island", [40, 82, -30], 1.1, 0.05),
 diff --git a/main-site/js/explore/rooms/iatros-chest.js b/main-site/js/explore/rooms/iatros-chest.js
 new file mode 100644
-index 0000000..7c92ec4
+index 0000000..5dd0441
 --- /dev/null
 +++ b/main-site/js/explore/rooms/iatros-chest.js
 @@ -0,0 +1,189 @@
@@ -123,16 +123,16 @@ index 0000000..7c92ec4
 +  const { moss } = CHEST;
 +  // Left of the way in: strands that grow together, as thick as a tree.
 +  const strands = [
-+    [[9.4, 7.6, -0.8], [9.6, 7, 2.4], [8.4, 7.4, 6], [7.4, 8.6, 10], [7, 10.6, 15]],
-+    [[7.4, 7.2, -0.8], [8.2, 7.4, 2], [8, 7.9, 5.2], [6.2, 8, 8.6], [5.6, 9, 13]],
-+    [[11.6, 7, -0.6], [10.6, 7.4, 2.4], [9.2, 7.8, 5.6], [9.4, 9.4, 9.4], [10, 11.4, 14]],
++    [[9.4, 7.6, -0.8], [9.6, 7, 2.4], [8.4, 7.4, 6], [8.6, 8.2, 9.6], [10.9, 7.2, 12.4]],
++    [[7.4, 7.2, -0.8], [8.2, 7.4, 2], [8, 7.9, 5.2], [7.2, 8.4, 8], [10.6, 9, 10]],
++    [[11.6, 7, -0.6], [10.6, 7.4, 2.4], [9.2, 7.8, 5.6], [9.6, 9, 8.4], [11.3, 9.6, 8.6]],
 +    [[8.8, 6.2, -0.4], [9, 6.6, 1.6], [9.2, 7.2, 3.6], [8.4, 7.6, 6.4]],
 +  ];
 +  strands.forEach((strand, index) => {
 +    const thick = [0.95, 0.62, 0.6, 0.46][index];
 +    builder.limb(ROOT, strand.map(([along, across, up]) => { return spot(along, across, moss + up); }), (v) => { return thick * (0.72 + (1 - v) ** 3 * 0.7 + Math.abs(v * 2 - 1) ** 3 * 0.12); }, { sides: 12, steps: 20, lump: thick * 0.4, lumpSize: 1.1, leastDetail: 0.45, tintAt() { return TEAL_ROOT; } });
 +  });
-+  buildRootWall(kit, ROOT, { across: 4, up: 5, thick: 0.34, tint: TEAL_ROOT, missing: 0.22, placeAt(u, v) { return spot(mixed(7, 11.6, u), 7.3 + v * v * 2.6 + Math.sin(u * 4) * 0.3, moss + 1 + v * 11); } });
++  buildRootWall(kit, ROOT, { across: 4, up: 5, thick: 0.34, tint: TEAL_ROOT, missing: 0.22, isGrown: true, placeAt(u, v) { return spot(mixed(mixed(7, 11.6, u), 11, ramp(0.45, 0.95, v)), 7.3 + v * v * 1.6 + Math.sin(u * 4) * 0.3, moss + 1 + v * 9.4); } });
 +  // Round blue-green bulbs in a heap before it.
 +  for (let index = 0; index < 6 + Math.round(detail * 14); index += 1) {
 +    const along = mixed(5.8, 13, random());
@@ -147,7 +147,7 @@ index 0000000..7c92ec4
 +    buildBall(kit, SMOOTH, spot(along, across + 0.4, moss + up), size, [2.7, 3, 1, 0], { sides: 24 });
 +    buildBall(kit, SMOOTH, spot(along - size * 0.5, across + 0.4 + size * 0.75, moss + up + size * 0.12), size * 0.24, [0.2, 0.26, 0.1, 0], { sides: 9 });
 +  }
-+  buildRootWall(kit, ROOT, { across: 5, up: 6, thick: 0.42, tint: DARK_ROOT, missing: 0.25, placeAt(u, v) { return spot(mixed(12.4, 18.6, u), -6.4 - v * 1.2 + Math.sin(u * 5) * 0.4, moss - 0.6 + v * 13); } });
++  buildRootWall(kit, ROOT, { across: 5, up: 6, thick: 0.42, tint: DARK_ROOT, missing: 0.25, isGrown: true, placeAt(u, v) { return spot(mixed(mixed(12.4, 18.6, u), 11.9, ramp(0.45, 0.95, v)), -6.4 - v * 1.6 + Math.sin(u * 5) * 0.4, moss - 0.6 + v * 11.6); } });
 +  // A mossy shelf with a ribbed edge that slopes down towards the low island.
 +  for (let step = 0; step < 9; step += 1) {
 +    const share = step / 8;
@@ -206,7 +206,7 @@ index 0000000..7c92ec4
 +  ] };
 +}
 diff --git a/main-site/js/explore/rooms/iatros-east.js b/main-site/js/explore/rooms/iatros-east.js
-index a08131e..84e7472 100644
+index a08131e..6871867 100644
 --- a/main-site/js/explore/rooms/iatros-east.js
 +++ b/main-site/js/explore/rooms/iatros-east.js
 @@ -1,9 +1,10 @@
@@ -254,8 +254,8 @@ index a08131e..84e7472 100644
 +// The rooty passage between this land and the high island: where it begins and
 +// ends, half the width of the way through it, and how high that is.
 +const PASSAGE = { from: [44, -1.6], to: [41.6, 7.8], half: 2.65, high: 6.4 };
-+const VIOLET_ROCK = [0.3, 0.3, 0.6, 0];
-+const PASSAGE_ROOT = [0.3, 0.33, 0.48, 0];
++const VIOLET_ROCK = [0.2, 0.25, 0.52, 0];
++const PASSAGE_ROOT = [0.4, 0.5, 0.74, 0];
 +
 +// A natural arch of dark violet rock, wrapped in nets of roots.
 +function buildPassage(kit) {
@@ -285,7 +285,7 @@ index a08131e..84e7472 100644
 +  }
 +  // Nets of roots over both ends, along its open side and inside at the right.
 +  for (const [end, way] of [[0, -1], [long, 1]]) {
-+    buildRootWall(kit, ROOT, { across: 11, up: 3, thick: 0.46, tint: PASSAGE_ROOT, missing: 0.08, placeAt(u, v) { return spotAt(u, 0.04 + v * 0.9, end + way * (0.5 + Math.sin(v * Math.PI) * 0.9)); } });
++    buildRootWall(kit, ROOT, { across: 11, up: 3, thick: 0.46, tint: PASSAGE_ROOT, missing: 0.08, placeAt(u, v) { return spotAt(u, 0.04 + v * 0.9, end + way * (0.75 + Math.sin(v * Math.PI) * 1.2 + v * 0.4)); } });
 +  }
 +  buildRootWall(kit, ROOT, { across: 5, up: 4, thick: 0.44, tint: PASSAGE_ROOT, missing: 0.08, placeAt(u, v) { return spotAt(0.03 + v * 0.36, 0.97, mixed(0.6, long - 0.6, u)); } });
 +  buildRootWall(kit, ROOT, { across: 5, up: 4, thick: 0.28, tint: PASSAGE_ROOT, missing: 0.08, placeAt(u, v) { return spotAt(0.98 - v * 0.34, 0.05, mixed(0.8, long - 0.8, u)); } });
@@ -335,6 +335,15 @@ index a08131e..84e7472 100644
  // The orange fungus and the roots behind the wall.
  function buildGarden(kit, placeAt) {
    const { builder, random, detail } = kit;
+@@ -201,7 +286,7 @@ function buildGarden(kit, placeAt) {
+ // terrace: rock that the green balls grow on.
+ function buildFarRoots(kit) {
+   buildRootWall(kit, ROOT, {
+-    across: 11, up: 8, thick: 0.9, tint: [0.62, 0.72, 0.72, 0], missing: 0.3,
++    across: 11, up: 8, thick: 0.9, tint: [0.62, 0.72, 0.72, 0], missing: 0.3, sides: 5, steps: 4,
+     placeAt(u, v) {
+       const angle = mixed(-1.3, -0.45, u);
+       const far = 55 - v * 6;
 @@ -216,13 +301,15 @@ export async function buildEast(kit, rest) {
    buildWall(kit, placeAt);
    await rest();
@@ -556,7 +565,7 @@ index f90a8a8..761fcb9 100644
    }),
 diff --git a/main-site/js/explore/rooms/iatros-high.js b/main-site/js/explore/rooms/iatros-high.js
 new file mode 100644
-index 0000000..006fb12
+index 0000000..bea31d4
 --- /dev/null
 +++ b/main-site/js/explore/rooms/iatros-high.js
 @@ -0,0 +1,285 @@
@@ -751,7 +760,7 @@ index 0000000..006fb12
 +  });
 +  buildTrunks(kit, trunks);
 +  buildRootWall(kit, ROOT, {
-+    across: 8, up: 4, thick: 0.62, tint: DARK_ROOT, missing: 0.3,
++    across: 8, up: 4, thick: 0.62, tint: DARK_ROOT, missing: 0.3, isGrown: true,
 +    placeAt(u, v) {
 +      const x = mixed(21, 38, u);
 +      const place = [x + Math.sin(v * 3 + u * 9) * 0.6, top - 1.6 + v * 11, backAt(Math.min(37, x)) - 0.7 + Math.sin(v * Math.PI) * 1.3 + v * 1.2];
@@ -824,7 +833,7 @@ index 0000000..006fb12
 +  });
 +  buildTrunks(kit, trunks);
 +  buildRootWall(kit, ROOT, {
-+    across: 4, up: 3, thick: 0.4, tint: DARK_ROOT, missing: 0.3,
++    across: 4, up: 3, thick: 0.4, tint: DARK_ROOT, missing: 0.3, isGrown: true,
 +    placeAt(u, v) {
 +      return pullToTrunk(trunks, [mixed(-1, 12.6, u), 6.4 + v * 9, 34.8 + Math.sin(u * 7) * 0.5 - v * v * 1.6], ramp(0.4, 0.94, v));
 +    },
@@ -996,7 +1005,7 @@ index 0000000..8d50e73
 +  });
 +}
 diff --git a/main-site/js/explore/rooms/iatros-inside.js b/main-site/js/explore/rooms/iatros-inside.js
-index 20c179f..2ba52f3 100644
+index 20c179f..e0ab98c 100644
 --- a/main-site/js/explore/rooms/iatros-inside.js
 +++ b/main-site/js/explore/rooms/iatros-inside.js
 @@ -1,9 +1,13 @@
@@ -1062,7 +1071,7 @@ index 20c179f..2ba52f3 100644
    kit.addSurface(FUNGUS, "plant", { shade: [0.05, 0.05, 0.035], pale: [0.62, 0.66, 0.6], cells: { metres: 0.85, vein: [0.6, 0.62, 0.13], isFlat: false }, shine: 0.7, ownLight: 0.03 });
    // The middle floor glows evenly, and takes only a part of the falling light.
    kit.addSurface(PAVING, "slab", { shade: [0.06, 0.08, 0.1], pale: [0.4, 0.53, 0.58], ownLight: 0.11, sunShare: 0.2, shine: 0.3, isPaved: true });
-@@ -307,6 +316,52 @@ function addSurfaces(kit) {
+@@ -307,6 +316,56 @@ function addSurfaces(kit) {
    kit.addSurface(DUST, "sand", { shade: [0.2, 0.25, 0.32], pale: [0.72, 0.8, 0.9], sunShare: 0.3 });
  }
  
@@ -1085,6 +1094,10 @@ index 20c179f..2ba52f3 100644
 +    return TOWERS.some(({ at, foot }) => { return foot !== undefined && Math.hypot(x - at[0], z - at[2]) < 2.3; });
 +  }
 +  kit.filter(kit.meshOf("slab"), (x, y, z) => {
++    // Old slabs and rings lie under the moss of the terrace, round the foot of its tower.
++    if (z > 26 && isOnHigh(x, y, z, 5, 8.24)) {
++      return false;
++    }
 +    if (isOnHigh(x, y, z, 5, 8.4)) {
 +      return y > 7.05 && isNearFoot(x, z);
 +    }
@@ -1115,7 +1128,7 @@ index 20c179f..2ba52f3 100644
  // Builds everything inside the cave into `group`. Returns { isOutside(place), sky, dispose() }.
  // isOutside says whether a place lies behind the cave's walls,
  // and `sky` is the bright round behind the hole in the roof, or null.
-@@ -327,11 +382,13 @@ export async function buildInside(parts, kit, group, rest) {
+@@ -327,11 +386,13 @@ export async function buildInside(parts, kit, group, rest) {
      });
      return !isBulb && !isOnHangingRoot(x, y, z) && !isIn(OLD_STACK, x, y, z) && !OLD_ROOTS.some((box) => { return isIn(box, x, y, z); });
    });
@@ -1129,7 +1142,7 @@ index 20c179f..2ba52f3 100644
    await rest();
    addSurfaces(kit);
    // Of the new halls' walls only what lies behind the old wall is wanted.
-@@ -339,8 +396,13 @@ export async function buildInside(parts, kit, group, rest) {
+@@ -339,8 +400,13 @@ export async function buildInside(parts, kit, group, rest) {
    buildEastHall(kit);
    const halls = kit.addPieces(group, isBehindVault);
    const west = await buildWest(kit, rest);
@@ -1143,7 +1156,7 @@ index 20c179f..2ba52f3 100644
    buildUndersides(kit);
    const pieces = kit.addPieces(group);
    await rest();
-@@ -368,7 +430,8 @@ export async function buildInside(parts, kit, group, rest) {
+@@ -368,7 +434,8 @@ export async function buildInside(parts, kit, group, rest) {
    }
    await rest();
    group.add(kit.streams([...west.streams, ...middle.streams, ...east.streams]));
@@ -1154,7 +1167,7 @@ index 20c179f..2ba52f3 100644
    const isOutside = measureShell([kit.meshOf("rock"), ...halls]);
    return {
 diff --git a/main-site/js/explore/rooms/iatros-kit.js b/main-site/js/explore/rooms/iatros-kit.js
-index 487d560..64657d2 100644
+index 487d560..a8937d9 100644
 --- a/main-site/js/explore/rooms/iatros-kit.js
 +++ b/main-site/js/explore/rooms/iatros-kit.js
 @@ -22,8 +22,10 @@ export const SOIL = "ground";
@@ -1177,7 +1190,7 @@ index 487d560..64657d2 100644
 -  { at: [50, 9.8, -14], reach: 9, colour: [4.2, 2.8, 1.5], glow: 0.7 },
 -  { at: [40, 8.6, -7], reach: 8, colour: [3.2, 2.1, 1.1], glow: 0.16 },
 +  { at: [50, 9.8, -14], reach: 9, colour: [2.9, 1.7, 0.85], glow: 0.3 },
-+  { at: [40, 8.6, -7], reach: 8, colour: [2.3, 1.4, 0.75], glow: 0.08 },
++  { at: [40, 8.6, -8], reach: 7, colour: [1.7, 1.15, 0.72], glow: 0.05 },
    // The garden of orange balls.
    { at: [64, 17, 4], reach: 19, colour: [1.7, 0.85, 0.5], glow: 0.05 },
    // The red ground in the ruins.
@@ -1254,12 +1267,16 @@ index 487d560..64657d2 100644
        }
        return mixed(thin, end, fromMiddle);
      }, { sides, steps, lump: thin * 0.5, lumpSize: 0.9, leastDetail: ROOT_DETAILS[quality], tintAt() { return tint; } });
-@@ -913,8 +930,12 @@ export function buildRoots({ builder, random, quality }, surface, knots, ties, t
+@@ -912,9 +929,15 @@ export function buildRoots({ builder, random, quality }, surface, knots, ties, t
+ }
  
  // A wall of such roots: a net of knots on a bent sheet, some of its ties
- // missing. placeAt(u, v) gives the places, `thick` the knots' thickness.
+-// missing. placeAt(u, v) gives the places, `thick` the knots' thickness.
 -export function buildRootWall(kit, surface, { across, up, placeAt, thick, tint, missing = 0.24 }) {
-+export function buildRootWall(kit, surface, { across: mostAcross, up: mostUp, placeAt, thick, tint, missing = 0.24 }) {
++// missing. placeAt(u, v) gives the places, `thick` the knots' thickness. With
++// `isGrown` every root goes on up to the top row, so that none stops halfway.
++// `sides` and `steps` say how round each root is.
++export function buildRootWall(kit, surface, { across: mostAcross, up: mostUp, placeAt, thick, tint, missing = 0.24, isGrown = false, sides = 6, steps = 7 }) {
    const { random } = kit;
 +  // Smaller devices get a net with wider holes.
 +  const share = NET_SHARES[kit.quality];
@@ -1268,10 +1285,25 @@ index 487d560..64657d2 100644
    const knots = [];
    const ties = [];
    for (let row = 0; row <= up; row += 1) {
-@@ -938,6 +959,13 @@ export function buildRootWall(kit, surface, { across, up, placeAt, thick, tint,
+@@ -938,7 +961,28 @@ export function buildRootWall(kit, surface, { across, up, placeAt, thick, tint,
        }
      }
    }
+-  buildRoots(kit, surface, knots, ties, tint, { steps: 7, sides: 6 });
++  if (isGrown) {
++    const isFollowed = new Set(ties.map(([from, to]) => {
++      if (to - from > 1) {
++        return from;
++      }
++      return -1;
++    }));
++    for (const [, to] of [...ties]) {
++      if (to + across + 1 < knots.length && !isFollowed.has(to)) {
++        ties.push([to, to + across + 1]);
++        isFollowed.add(to);
++      }
++    }
++  }
 +  // Above the lowest row, a knot that only one root reaches is a loose end.
 +  const reached = knots.map(() => { return 0; });
 +  for (const [from, to] of ties) {
@@ -1279,10 +1311,11 @@ index 487d560..64657d2 100644
 +    reached[to] += 1;
 +  }
 +  knots.forEach((knot, index) => { knot.push(index > across && reached[index] === 1); });
-   buildRoots(kit, surface, knots, ties, tint, { steps: 7, sides: 6 });
++  buildRoots(kit, surface, knots, ties, tint, { steps, sides });
  }
  
-@@ -960,7 +988,7 @@ export function buildVexBox({ THREE, builder, random, detail }, { at, size, turn
+ // A box of Vex machinery that hangs or stands by itself: plates in many
+@@ -960,7 +1004,7 @@ export function buildVexBox({ THREE, builder, random, detail }, { at, size, turn
        put(sign * (wide * 0.465 + thick / 2), up * high, along * deep, [thick, tall, long], light);
      }
    }
@@ -1291,7 +1324,7 @@ index 487d560..64657d2 100644
    for (let index = 0; index < count; index += 1) {
      const side = index % 4;
      const long = 0.35 + random() * random() * Math.min(wide, 4) * 0.6;
-@@ -1005,6 +1033,27 @@ export function buildVexBox({ THREE, builder, random, detail }, { at, size, turn
+@@ -1005,6 +1049,27 @@ export function buildVexBox({ THREE, builder, random, detail }, { at, size, turn
    return new THREE.Vector3(...at);
  }
  
@@ -1319,7 +1352,7 @@ index 487d560..64657d2 100644
  // Thin grass: blades that lean apart.
  export function buildGrass({ builder, random }, [x, y, z], high, tint, blades = 6) {
    for (let blade = 0; blade < blades; blade += 1) {
-@@ -1028,15 +1077,19 @@ export function buildStalk(kit, [x, y, z], high, head, tint, surface = FUNGUS) {
+@@ -1028,15 +1093,19 @@ export function buildStalk(kit, [x, y, z], high, head, tint, surface = FUNGUS) {
  }
  
  // A curled stem with small buds along it.

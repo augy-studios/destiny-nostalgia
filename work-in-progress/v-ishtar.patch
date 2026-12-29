@@ -247,7 +247,7 @@ index 39971e0..5f0f93b 100644
    await rest();
    heights.fill(NO_GROUND);
 diff --git a/main-site/js/explore/rooms/reestablish-power-build.js b/main-site/js/explore/rooms/reestablish-power-build.js
-index 7a9faa4..9ce3e1c 100644
+index 7a9faa4..0cf21f5 100644
 --- a/main-site/js/explore/rooms/reestablish-power-build.js
 +++ b/main-site/js/explore/rooms/reestablish-power-build.js
 @@ -4,12 +4,15 @@
@@ -269,7 +269,7 @@ index 7a9faa4..9ce3e1c 100644
  
  export const DETAIL = { high: 1, medium: 0.5, low: 0.23 };
  const SUN_SIZES = { high: 3072, medium: 2048, low: 1024 };
-@@ -41,21 +44,38 @@ function meshesOf(scene, tools, zone, paints, isCaster) {
+@@ -41,21 +44,41 @@ function meshesOf(scene, tools, zone, paints, isCaster) {
    return found;
  }
  
@@ -295,6 +295,8 @@ index 7a9faa4..9ce3e1c 100644
 +// The frame and the wall that shut the gap in the right row, the frame in the
 +// left one, and four hoses that hung from the old bands.
 +const OLD_GAPS = [[12.4, 22, 14.7, 26.2, EAVES, NO_TOP], [21.2, 22, 14.5, 25.6, -0.8, NO_TOP], [-15.1, -13, 16.1, 23.9, -1, NO_TOP]];
++// The clamps of the cable that hung in the left gap, before the tank's frame.
++const OLD_CLAMPS = [-13.3, -12.2, 19.4, 23.8, 0.9, 5.4];
 +const OLD_HOSES = [[-15.5, -12.3, 12.2, 13.4, -1, NO_TOP], [-15.5, -12.3, 41.4, 42.6, -1, NO_TOP], [12.3, 15.5, 43.8, 45, -1, NO_TOP], [12.3, 15.5, 13.2, 14.4, -1, NO_TOP]];
 +// Things in the street that stand elsewhere in the real place: crates before
 +// the canyon houses, the heap under its sheet.
@@ -310,7 +312,8 @@ index 7a9faa4..9ce3e1c 100644
 +// the land has walls of its own.
 +const RAVINE_TOPS = [-120, -42, -60, 40, 23, NO_TOP];
 +// Every cable over the roofs, and those that hang from their edges.
-+const HIGH_CABLES = [[-60, 60, -30, 100, CUT_HEIGHT, NO_TOP]];
++// The one before the tank in the left gap hangs in another curve.
++const HIGH_CABLES = [[-60, 60, -30, 100, CUT_HEIGHT, NO_TOP], [-14.6, -11.8, 15.5, 24.3, 0.5, NO_TOP]];
  
  // Whether a place is in one of those boxes.
 -function isInBox([left, right, near, far, low], [x, y, z]) {
@@ -320,7 +323,7 @@ index 7a9faa4..9ce3e1c 100644
  }
  
  // Leaves out every triangle that lies past the lip or in one of the boxes.
-@@ -138,7 +158,12 @@ function plainCopy(THREE, geometry) {
+@@ -138,7 +161,12 @@ function plainCopy(THREE, geometry) {
  // Draws several meshes that belong together in one go: two of the hatch's
  // leaves, or the plates of all nodes of one part of the town.
  function joinMeshes(THREE, group, meshes, material) {
@@ -334,7 +337,7 @@ index 7a9faa4..9ce3e1c 100644
    const joined = new THREE.Mesh(geometry, material);
    joined.userData.castsShade = meshes[0].userData.castsShade;
    group.add(joined);
-@@ -163,12 +188,167 @@ function createNodeJoiner(THREE, scene, own) {
+@@ -163,12 +191,167 @@ function createNodeJoiner(THREE, scene, own) {
    };
  }
  
@@ -504,11 +507,11 @@ index 7a9faa4..9ce3e1c 100644
    const landSun = createSunMap(THREE, sun, { ...LAND_SHADOWS, size: SUN_SIZES[quality] });
    const spireSun = createSunMap(THREE, sun, { ...SPIRE_SHADOWS, size: SUN_SIZES[quality] });
    own.push(landSun, spireSun);
-@@ -185,19 +365,41 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -185,19 +368,41 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      }
    }
    for (const [paint, mesh] of nearby) {
-+    const boxes = [...OLD_ROOFS, ...OLD_GAPS, ...OLD_HOSES, OLD_HOUSE];
++    const boxes = [...OLD_ROOFS, ...OLD_GAPS, ...OLD_HOSES, OLD_CLAMPS, OLD_HOUSE];
      if (paint !== "slab") {
 -      cutAway(THREE, mesh.geometry, [OLD_HOUSE, OLD_BRIDGE, OLD_HOUSE_FOOT], false);
 +      boxes.push(OLD_BRIDGE, OLD_HOUSE_FOOT);
@@ -549,7 +552,7 @@ index 7a9faa4..9ce3e1c 100644
    await rest();
    const land = await buildLand(THREE, quality, rest);
    const townGroup = nearby.get("slab").parent;
-@@ -221,6 +423,8 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -221,6 +426,8 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    own.push(surfaces.rock, surfaces.sand, surfaces.spire, surfaces.ravine);
    for (const mesh of meshesOf(scene, tools, "ravine", ["rock"], false).values()) {
      mesh.material = surfaces.ravine;
@@ -558,7 +561,7 @@ index 7a9faa4..9ce3e1c 100644
    }
    const hatch = [];
    for (const [parent, leaves] of meshesByGroup(scene, (material) => { return material === tools.materialFor("outside", "hatch"); })) {
-@@ -240,11 +444,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -240,11 +447,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      group.add(mesh);
      return mesh;
    }
@@ -576,7 +579,7 @@ index 7a9faa4..9ce3e1c 100644
      shades.push(geometry);
    }
    scene.add(group);
-@@ -254,8 +461,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -254,8 +464,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    const underTown = new THREE.PlaneGeometry(108, 134);
    underTown.rotateX(-Math.PI / 2);
    underTown.translate(2, -11, 34);
@@ -587,7 +590,7 @@ index 7a9faa4..9ce3e1c 100644
    spireSun.draw(renderer, [...shades, land.sand]);
    await rest();
    // Under the door in the street lies nothing that the sun's map knows, and what
-@@ -267,9 +475,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -267,9 +478,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    underDoor.dispose();
    return {
      hatch,
@@ -606,7 +609,7 @@ index 7a9faa4..9ce3e1c 100644
      dispose() {
 diff --git a/main-site/js/explore/rooms/reestablish-power-cabins.js b/main-site/js/explore/rooms/reestablish-power-cabins.js
 new file mode 100644
-index 0000000..5cc1b1d
+index 0000000..72d71d5
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-cabins.js
 @@ -0,0 +1,721 @@
@@ -640,7 +643,7 @@ index 0000000..5cc1b1d
 +const DARK_STEEL = [0.14, 0.14, 0.155];
 +const DRUM_BLUE = [0.15, 0.185, 0.23];
 +const WHITE = [1.12, 1.36, 2.55];
-+const BLACK_LID = [0.13, 0.17, 0.4];
++const BLACK_LID = [0.2, 0.24, 0.6];
 +
 +/* The walls. */
 +
@@ -1333,7 +1336,7 @@ index 0000000..5cc1b1d
 +};
 diff --git a/main-site/js/explore/rooms/reestablish-power-hoses.js b/main-site/js/explore/rooms/reestablish-power-hoses.js
 new file mode 100644
-index 0000000..e3767ca
+index 0000000..9521b08
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-hoses.js
 @@ -0,0 +1,122 @@
@@ -1365,7 +1368,7 @@ index 0000000..e3767ca
 +const LINES = [
 +  [0, 0, 1, [[-18.4, 8, 72.7], roof(-18, 70), roof(-17.8, 66), roof(-18.3, 62.4), roof(-19.2, 60.4, 0.2), roof(-19.3, 58, 0.72), roof(-19.3, 53, 0.72), roof(-19.3, 49, 0.72), roof(-19.4, 46.6), roof(-20.4, 42), roof(-19.8, 38), roof(-18.4, 36), [-17.9, 7.9, 35]]],
 +  [1, 0, 0.6, [[-17.6, 7.9, 35], roof(-17.2, 36), roof(-15.2, 35), roof(-14.9, 30), roof(-14.6, 28, 0.2), [-13.4, 7.9, 27.4], [-12.6, 7.4, 27.1], [-12.3, 6.2, 27.1]]],
-+  [2, 0.45, 1, [[-13.02, 6.1, 19.92], [-13, 7.2, 19.4], [-13.4, 8, 17.6], roof(-14.8, 15.4), roof(-17, 12), roof(-18.2, 8), roof(-21, 5), roof(-22.6, 2), roof(-22.8, -2), roof(-22.4, -4.6), [-21.7, 8.2, -5.4]]],
++  [2, 0.24, 1, [[-12.5, 3.05, 24.6], [-12.42, 2.98, 24], [-12.4, 3.4, 22.9], [-12.42, 4.5, 21.5], [-12.46, 5.9, 20.2], [-12.6, 7.2, 19], [-13.3, 7.95, 17.4], roof(-14.8, 15.4), roof(-17, 12), roof(-18.2, 8), roof(-21, 5), roof(-22.6, 2), roof(-22.8, -2), roof(-22.4, -4.6), [-21.7, 8.2, -5.4]]],
 +  [3, 0, 1, [[-21, 8.5, -5.4], roof(-20.2, -4.4), roof(-20, -1), roof(-20.4, 2.4), roof(-17, 3.4), roof(-14.8, 3, 0.2), [-14.1, 8, 1.6], [-14.1, 7.96, -2], [-14.24, 8.2, -4.1]]],
 +  [4, 0, 0.5, [[-14.2, 8.2, -4.9], [-14, 7.95, -5.4], [-13.2, 7.86, -4.8], [-12.5, 7.3, -4.2], [-12.1, 6.2, -4]]],
 +  [8, 0.68, 1, [[13.4, 6.2, 20.6], [13.5, 7.3, 22.4], [13.8, 7.96, 23.8], roof(15.4, 24.9), roof(20, 24.8), roof(25.4, 25), roof(27, 26.6), roof(26.8, 28.4), roof(24.6, 28.9), roof(22, 31), roof(21, 36), roof(20.3, 40), [20.2, 8, 41.3]]],
@@ -1461,7 +1464,7 @@ index 0000000..e3767ca
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power-houses.js b/main-site/js/explore/rooms/reestablish-power-houses.js
 new file mode 100644
-index 0000000..0b40db9
+index 0000000..357ddcb
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-houses.js
 @@ -0,0 +1,408 @@
@@ -1495,7 +1498,7 @@ index 0000000..0b40db9
 +const RIM = [[-1.15, 6.98], [-1.05, 7.68], [-1.12, 7.74], [-1.27, 7.74], [-1.33, 7.68], [-1.33, 6.98]];
 +const RAIL = [[-0.95, 4.3], [-0.42, 4.3], [-0.34, 4.38], [-0.34, 4.5], [-0.42, 4.56], [-0.95, 4.56]];
 +const SHORT_RAIL = [[-0.95, 4.3], [-0.34, 4.3], [-0.34, 4.56], [-0.95, 4.56]];
-+export const RIM_TINT = [0.3, 0.31, 0.33];
++export const RIM_TINT = [0.46, 0.45, 0.42];
 +const STEEL = [0.3, 0.29, 0.3];
 +
 +// The outline of a house with round corners, as places { x, z, outX, outZ }
@@ -1874,7 +1877,7 @@ index 0000000..0b40db9
 +  buildLowerWall(shaper, [right - 1.4, near + 1.4], [left + 1.4, near + 1.4]);
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power-light.js b/main-site/js/explore/rooms/reestablish-power-light.js
-index 48b41a9..f36c8c7 100644
+index 48b41a9..35a352c 100644
 --- a/main-site/js/explore/rooms/reestablish-power-light.js
 +++ b/main-site/js/explore/rooms/reestablish-power-light.js
 @@ -4,6 +4,11 @@
@@ -1919,16 +1922,19 @@ index 48b41a9..f36c8c7 100644
  
  // How the scene's shader reads the depth in the sun's map of the town.
  const SUN_DEPTH_WORDS = "inMap.z * 220.0 - 0.07";
-@@ -188,7 +194,7 @@ const ROCK_SUN = "sun = sunAt(vPlace, broken, grain) * sunFacing * smoothstep(0.
+@@ -188,7 +194,10 @@ const ROCK_SUN = "sun = sunAt(vPlace, broken, grain) * sunFacing * smoothstep(0.
  const SHADE_WORDS = "float total = 0.0;";
  const SHADE_HERE = `float total = 0.0;
      vec2 fromCliff = abs(place.xz - vec2(59.0, 82.0));
 -    float shadeReach = mix(1000.0, 30.0, step(fromCliff.x, 22.0) * step(fromCliff.y, 38.0));`;
-+    float shadeReach = mix(46.0, 30.0, step(fromCliff.x, 22.0) * step(fromCliff.y, 38.0));`;
++    float shadeReach = mix(46.0, 30.0, step(fromCliff.x, 22.0) * step(fromCliff.y, 38.0));
++    // The cliff behind the yard is bright as well, but for its clefts (1m28).
++    vec2 fromYard = abs(place.xz - vec2(47.0, 30.0));
++    shadeReach = mix(shadeReach, 7.0, step(fromYard.x, 11.0) * step(fromYard.y, 32.0));`;
  const SUN_TAPS_WORDS = "total += step(depth, stored.r + stored.g);";
  const SUN_TAPS_HERE = "total += max(step(depth, stored.r + stored.g), step(stored.r + stored.g, depth - shadeReach));";
  
-@@ -202,7 +208,7 @@ function change(shader, words, ours) {
+@@ -202,7 +211,7 @@ function change(shader, words, ours) {
  
  // The sky is browner and darker overhead, with long torn clouds (01, 02, 05).
  const SKY_WORDS = "mix(vec3(0.86, 0.45, 0.2), vec3(0.14, 0.06, 0.044), pow(high, 0.5))";
@@ -1937,7 +1943,7 @@ index 48b41a9..f36c8c7 100644
  const CLOUD_WORDS = "colour *= 0.82 + dust * 0.4;";
  const CLOUDS_HERE = `
      vec2 drift = vec2(way.x, way.z) / (0.16 + max(0.0, way.y));
-@@ -227,7 +233,7 @@ export function dressScene(scene) {
+@@ -227,7 +236,7 @@ export function dressScene(scene) {
      for (const material of [thing.material].flat()) {
        if (!dressed.has(material) && typeof material.fragmentShader === "string" && material.fragmentShader.includes(HAZE_WORDS)) {
          dressed.add(material);
@@ -1946,7 +1952,7 @@ index 48b41a9..f36c8c7 100644
          material.needsUpdate = true;
        } else if (!dressed.has(material) && typeof material.fragmentShader === "string" && material.fragmentShader.includes(CLOUD_WORDS)) {
          dressed.add(material);
-@@ -238,6 +244,81 @@ export function dressScene(scene) {
+@@ -238,6 +247,87 @@ export function dressScene(scene) {
    });
  }
  
@@ -1967,36 +1973,42 @@ index 48b41a9..f36c8c7 100644
 +    vec3 cloudy = texture2D(uNoise, onPanel * vec2(0.09, 0.14)).rgb;
 +    vec3 speckled = texture2D(uNoise, onPanel * vec2(0.43, 0.61) + 0.3).rgb;
 +    float runs = texture2D(uNoise, onPanel * vec2(0.62, 0.017) + 0.7).g;
-+    vec4 painted = vec4(vec3(0.6, 0.41, 0.146) * (0.9 + 0.2 * cloudy.g + 0.05 * speckled.b), 1.0);
++    vec4 painted = vec4(vec3(0.6, 0.415, 0.122) * (0.86 + 0.2 * cloudy.g + 0.06 * speckled.b), 1.0);
 +    painted.rgb *= mix(vec3(1.0), vec3(0.66, 0.6, 0.56), smoothstep(0.56, 0.78, runs) * (0.35 + 0.5 * cloudy.r));
 +    painted.rgb *= 1.0 - 0.72 * smoothstep(0.2, 0.09, dabbed);
 +    // Most chips sit low, where feet and crates knock against the metal.
 +    float isEdge = smoothstep(0.3, 0.02, min(fract(vUv.y), 1.0 - fract(vUv.y)));
-+    float chipped = smoothstep(0.71 - 0.13 * isEdge, 0.735 - 0.13 * isEdge, speckled.b * 0.62 + speckled.g * 0.38 + (cloudy.b - 0.5) * 0.12);
++    float chipped = smoothstep(0.76 - 0.12 * isEdge, 0.785 - 0.12 * isEdge, speckled.b * 0.62 + speckled.g * 0.38 + (cloudy.b - 0.5) * 0.24);
++    // White lids are clean.
++    chipped *= step(vTint.b, 2.2);
 +    painted.rgb = mix(painted.rgb, vec3(0.055, 0.055, 0.062), chipped * 0.85);`;
 +
 +// The quilted cloth in the tunnel: soft pads full of creases (1m38, 1m42).
 +const CLOTH_START = `
-+  // How far the cloth stands out at a place: creases that cross each other.
++  // How far the cloth stands out at a place: soft pads, and creases that run
++  // slantwise from seam to seam and cross each other.
 +  float creaseAt(vec2 at) {
-+    vec2 pulled = at + (texture2D(uNoise, at * 0.11).rg - 0.5) * 0.9;
-+    float broad = 1.0 - abs(texture2D(uNoise, pulled * vec2(0.34, 0.17)).g * 2.0 - 1.0);
-+    float narrow = 1.0 - abs(texture2D(uNoise, pulled * vec2(0.62, 0.3) + 0.4).g * 2.0 - 1.0);
-+    return broad * broad * 0.6 + narrow * narrow * 0.4;
++    vec2 slanted = vec2(at.x * 0.8 + at.y * 0.6, at.y * 0.8 - at.x * 0.6);
++    vec2 other = vec2(at.x * 0.85 - at.y * 0.53, at.y * 0.85 + at.x * 0.53);
++    float first = abs(texture2D(uNoise, slanted * vec2(0.13, 0.058)).g * 2.0 - 1.0);
++    float second = abs(texture2D(uNoise, other * vec2(0.17, 0.07) + 0.4).g * 2.0 - 1.0);
++    float pads = 1.0 - smoothstep(0.0, 0.17, abs(fract((at.x + 28.3) / 1.192 + 0.5) - 0.5));
++    return smoothstep(0.0, 0.42, first) * 0.55 + smoothstep(0.0, 0.5, second) * 0.45 - pads * 0.5;
 +  }
 +  void main() {`;
 +const CLOTH_PAINT = `
 +    vec2 onCloth = vec2(vPlace.x, atan(vPlace.y - 1.72, vPlace.z - 12.0) * 2.4);
 +    float crease = creaseAt(onCloth);
 +    vec2 creaseSlope = vec2(creaseAt(onCloth + vec2(0.05, 0.0)) - crease, creaseAt(onCloth + vec2(0.0, 0.05)) - crease) / 0.05;
-+    vec4 painted = vec4(vec3(0.52, 0.42, 0.15) * (0.52 + 0.62 * crease), 1.0);`;
++    vec4 painted = vec4(vec3(0.52, 0.42, 0.15) * (0.66 + 0.34 * crease), 1.0);`;
 +const CLOTH_BUMPS = `
 +    vec3 roundTube = normalize(vec3(0.0, vPlace.z - 12.0, 1.72 - vPlace.y));
-+    normal = normalize(normal - (vec3(1.0, 0.0, 0.0) * creaseSlope.x - roundTube * creaseSlope.y) * 0.2);
++    normal = normalize(normal - (vec3(1.0, 0.0, 0.0) * creaseSlope.x - roundTube * creaseSlope.y) * 0.085);
 +    `;
 +// Light that the street throws up under the eaves: a cold shade, not a warm one.
 +const BOUNCE_WORDS = "vec3(0.62, 0.4, 0.27) * uBounce";
-+const COLD_BOUNCE = "vec3(0.2, 0.25, 0.35) * uBounce";
++// Up on the roofs the pale slabs throw a warm light back (0m40).
++const COLD_BOUNCE = "mix(vec3(0.2, 0.25, 0.35), vec3(0.95, 0.66, 0.42), smoothstep(6.8, 8.6, vPlace.y)) * uBounce";
 +
 +// Gives the town's cream metal, its shade and the cloth their looks. To be
 +// called while the scene's shaders are still as the game made them.
@@ -2028,7 +2040,7 @@ index 48b41a9..f36c8c7 100644
  // A material of our own out of one of the scene's. `sunMap` is one of those
  // made below, `changes` more pairs of words, `settings` other uniforms. With
  // `isOneSided` its back isn't drawn.
-@@ -299,7 +380,7 @@ export function createOwnSurfaces(THREE, tools, landSun, spireSun) {
+@@ -299,7 +389,7 @@ export function createOwnSurfaces(THREE, tools, landSun, spireSun) {
        [ROCK_SUN_WORDS, ROCK_SUN],
        [ROCK_BUMPS_BEFORE, `${ROCK_BUMPS}${ROCK_BUMPS_BEFORE}`],
        ["void main() {", BLOCKS],
@@ -2037,7 +2049,7 @@ index 48b41a9..f36c8c7 100644
      ], {}, true),
      glow: tools.materialFor("outside", "glow"),
    };
-@@ -341,6 +422,7 @@ const TWO_CHANNELS = 1030;
+@@ -341,6 +431,7 @@ const TWO_CHANNELS = 1030;
  
  // How deep the town's own map is, as in the scene's shader.
  const TOWN_DEPTH = 220;
@@ -2045,7 +2057,7 @@ index 48b41a9..f36c8c7 100644
  // The map from above goes from HIGHEST down by SKY_DEPTH, and its numbers are
  // heights over LOWEST, as in the scene's shader.
  const HIGHEST = 48;
-@@ -381,9 +463,8 @@ function drawDepths(THREE, renderer, target, { matrix, depth, heightAt = 0 }, th
+@@ -381,9 +472,8 @@ function drawDepths(THREE, renderer, target, { matrix, depth, heightAt = 0 }, th
    }
  }
  
@@ -2057,7 +2069,7 @@ index 48b41a9..f36c8c7 100644
    const front = sun.clone();
    const right = new THREE.Vector3(0, 1, 0).cross(front).normalize();
    const up = front.clone().cross(right);
-@@ -392,7 +473,13 @@ export function createSunMap(THREE, sun, { middle, half, depth, size }) {
+@@ -392,7 +482,13 @@ export function createSunMap(THREE, sun, { middle, half, depth, size }) {
    for (const [axis, reach] of [[right, half], [up, half], [front.clone().multiplyScalar(-1), depth / 2]]) {
      rows.push(axis.x / reach / 2, axis.y / reach / 2, axis.z / reach / 2, 0.5 - axis.dot(centre) / reach / 2);
    }
@@ -2743,7 +2755,7 @@ index 4a30608..3008806 100644
  }
 diff --git a/main-site/js/explore/rooms/reestablish-power-yard.js b/main-site/js/explore/rooms/reestablish-power-yard.js
 new file mode 100644
-index 0000000..3f7b65c
+index 0000000..9944765
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-yard.js
 @@ -0,0 +1,478 @@
@@ -2831,7 +2843,7 @@ index 0000000..3f7b65c
 +    });
 +  };
 +  shaper.within({ at: [x, sandAt(x, z) - 0.05, z], yaw }, () => {
-+    shaper.use("steel", [0.3, 0.52, 0.45], 0.04);
++    shaper.use("steel", [0.13, 0.27, 0.22], 0.04);
 +    shaper.grid([ring(0, 0.62, 0.42), ring(0.12, 0.42, 0.34), ring(high * 0.4, 0.17, 0.2), ring(high * 0.82, 0.05, 0.08), ring(high * 0.97, -0.06, 0.03), ring(high, -0.3, 0), ring(high + 0.06, -wide * 0.3, 0), ring(high - 0.02, -Math.min(wide, long) / 2 + 0.03, 0)], { isRound: true });
 +  });
 +}

@@ -278,7 +278,7 @@ index 0000000..485e1e7
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js b/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js
 new file mode 100644
-index 0000000..1860acf
+index 0000000..8ccb159
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js
 @@ -0,0 +1,401 @@
@@ -335,7 +335,7 @@ index 0000000..1860acf
 +  head.translate(0, 0.88, 0);
 +  paintAll(THREE, head, function headColour(pointX, pointY) {
 +    const up = Math.min(1, Math.max(0, (pointY - 0.72) / 0.3));
-+    return [0.22 + 0.85 * up, 0.62 + 0.98 * up, 0.62 + 0.98 * up];
++    return [0.12 + 0.44 * up, 0.60 + 0.92 * up, 0.64 + 0.92 * up];
 +  });
 +  return joinGeometries(THREE, [stem, head]);
 +}

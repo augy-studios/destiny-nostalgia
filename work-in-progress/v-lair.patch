@@ -24,10 +24,10 @@ index 6c1a2f5..6f3031f 100644
      isOpen: true,
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-camps-far.js b/main-site/js/explore/ponds/sunken-lair-around-camps-far.js
 new file mode 100644
-index 0000000..0f0b87a
+index 0000000..1594f83
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sunken-lair-around-camps-far.js
-@@ -0,0 +1,479 @@
+@@ -0,0 +1,480 @@
 +// Explore: the places of the Fallen on the far shores of the Sunken Lair (see
 +// sunken-lair-around.js): the big camp with its plaza and the mound behind it, the camp
 +// on the ledge, the half-round platform high on the wall, and the mossy shelf with its
@@ -330,10 +330,11 @@ index 0000000..0f0b87a
 +  outline.push([18, -200]);
 +  deck(works, outline, low, like(DECK, { a: 0.6, tint: [0.94, 0.88, 0.92] }), { thick: 0.6 });
 +  // Struts from under its edge back into the rock.
++  const strut = like(IRON, { a: 0.55, c: 0.4, tint: [1.7, 1.55, 1.6] });
 +  for (const x of [-11, -5, 2, 9, 15]) {
 +    const out = -193 + 11.4 * Math.sqrt(Math.max(0.1, 1 - Math.pow((x - 2) / 16.5, 2)));
-+    works.pole([x, low - 0.5, out], [2 + (x - 2) * 0.72, low - 10, -197.5], 0.34, 0.26, 6, IRON);
-+    works.pole([x, low - 0.75, out], [x, low - 0.75, -198], 0.22, 0.22, 4, IRON);
++    works.pole([x, low - 0.5, out], [2 + (x - 2) * 0.72, low - 10, -197.5], 0.42, 0.32, 7, strut);
++    works.pole([x, low - 0.75, out], [x, low - 0.75, -198], 0.26, 0.26, 4, strut);
 +  }
 +  // The raised deck and its short stair.
 +  const raised = [[-13, -189.4], [1.2, -189.4], [1.6, -184.4], [10, -183.4], [14.6, -187], [16.6, -192], [15.4, -199.6], [-13, -199.6]];
@@ -342,7 +343,7 @@ index 0000000..0f0b87a
 +  works.at([-9.4, WALK_HUTS.high.y - 0.02, -190.6], 0.1, () => {
 +    works.block([3, 0.1, 4], { kind: KIND.mesh, a: 0.1, b: 0.7, c: 1, tint: [1.4, 1.3, 1.5] }, { bevel: 0.02 });
 +  });
-+  walkInHut(works, WALK_HUTS.high, "high-camp", { skin: like(PALE_HUT, { tint: [0.96, 0.95, 0.98] }), face: 0.42, letters: 1.05, bulges: [[-1.0, 0.4, 1.7], [0.75, 0.24, 1.3], [2.6, 0.4, 1.5]], seed: 0.4 });
++  walkInHut(works, WALK_HUTS.high, "high-camp", { skin: like(PALE_HUT, { a: 0.5, tint: [0.68, 0.66, 0.7] }), face: 0.42, letters: 1.05, bulges: [[-1.0, 0.4, 1.7], [0.75, 0.24, 1.3], [2.6, 0.4, 1.5]], seed: 0.4 });
 +  works.into("high-camp", 0.74);
 +  const padAt = [HIGH_PAD.x, HIGH_PAD.y, HIGH_PAD.z];
 +  pad(works, padAt, PAD_RADIUS, { railFrom: -1.9, railTo: 1.7, foot: 0.7 });
@@ -356,7 +357,7 @@ index 0000000..0f0b87a
 +  });
 +  works.tube(curve([[-10.8, WALK_HUTS.high.y + 0.5, -191.6], [-9.4, WALK_HUTS.high.y + 0.3, -190.4], [-8.4, low + 0.9, -188.4], [-7.6, low + 0.4, -186.6]], 20), 0.25, 7, ORANGE_HOSE);
 +  for (const [x, z, wide, tall] of [[12.6, -194.6, 1.5, 3], [15, -190.6, 1, 2.2], [-8.6, -196, 1.3, 3.4], [12.8, -185.8, 0.9, 1.7]]) {
-+    tank(works, [x, WALK_HUTS.high.y, z], wide, tall, like(GREY, { a: 0.5, tint: [0.84, 0.8, 0.86] }), false);
++    tank(works, [x, WALK_HUTS.high.y, z], wide, tall, like(GREY, { a: 0.6, tint: [0.62, 0.59, 0.63] }), false);
 +  }
 +  // Masts that lean this way and that, a sail high over the left side, and the banners.
 +  mast(works, [-13, low, -190], [-13.6, 38.6, -190.6], { thick: 0.18 });
@@ -367,7 +368,7 @@ index 0000000..0f0b87a
 +  for (const [x, long] of [[-11, 6], [-7.6, 7], [-4.2, 6.2]]) {
 +    banner(works, [x, 37.1 - 0.35 * Math.cos((x + 7.6) * 0.3), -190.5], 0, 2.2, long);
 +  }
-+  sail(works, [[-1.6, 37.4, -190.4], [18.4, 36, -184], [14, 30.4, -190], [4, 38, -198]], 1.6, PURPLE, 71);
++  sail(works, [[-1.6, 37.4, -190.4], [18.4, 36, -184], [15.6, 31.6, -189], [4, 40.4, -198]], 0.6, PURPLE, 71);
 +  sail(works, [[18.4, 36, -184], [15.4, 34.4, -185], [12, 28.6, -180.8], [17.4, 29, -181.6]], 0.6, PURPLE, 72);
 +  // Heaps of fallen rock on the right.
 +  const rock = { kind: KIND.rock, a: 0, b: 0.1, c: 0, tint: [0.96, 0.9, 0.94] };
@@ -486,7 +487,7 @@ index 0000000..0f0b87a
 +  potRack(works, [47.4, mossy, -177.4], 0.35);
 +  works.into("near:shelf-camp", 0.74);
 +  clutter(works, [58.6, mossy, -158], 92, 7, 2.6);
-+  clutter(works, [44.6, mossy, -169.6], 91, 5, 1.8);
++  clutter(works, [41.8, mossy, -167.4], 91, 5, 1.5);
 +  clutter(works, [31.6, mossy, -164.4], 93, 4, 1.4);
 +  planks(works, [47, mossy + 0.05, -148.6], 0.5, 4);
 +  works.into("shelf-camp", 0.74);
@@ -508,7 +509,7 @@ index 0000000..0f0b87a
 +  buildMossyShelf(works);
 +}
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-camps.js b/main-site/js/explore/ponds/sunken-lair-around-camps.js
-index 669b0fc..384f20d 100644
+index 669b0fc..1fb2e65 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-camps.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-camps.js
 @@ -1,12 +1,13 @@
@@ -571,7 +572,7 @@ index 669b0fc..384f20d 100644
      return top;
    });
 -  sail(works, [[-43, 15, 7], masts[0], masts[1], [-44, 14.4, -6]], 2, PURPLE, 2);
-+  sail(works, [[-44, 15.6, 8.6], masts[0], masts[1], [-44, 14.4, -6]], 2, PURPLE, 2);
++  sail(works, [[-44, 15.6, 8.6], masts[0], masts[1], [-44, 14.4, -6]], 0.5, PURPLE, 2);
    sail(works, [[-40, 13.6, 11], masts[2], masts[0], masts[0]], 1.4, PURPLE, 5);
    sail(works, [masts[1], [-22, 9.2, -5.5], [-24, 9.4, -8], masts[1]], 0.6, PURPLE, 7);
    // What lies about.
@@ -1027,7 +1028,7 @@ index 669b0fc..384f20d 100644
 +  sail(works, [tip, [40, 9.2, -65], [34, 9.6, -72], tip], 0.8, PURPLE, 53);
  }
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-cave.js b/main-site/js/explore/ponds/sunken-lair-around-cave.js
-index 2afa173..dfb58a5 100644
+index 2afa173..e08df14 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-cave.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-cave.js
 @@ -5,7 +5,7 @@
@@ -1035,7 +1036,7 @@ index 2afa173..dfb58a5 100644
  // by themselves.
  
 -import { BOULDER, COLUMN, GROTTO, ISLAND, MIDDLE, PASSAGE, POOL, SHELVES, LOW_FALL, bankAt, creased, insideBy, lipAt, mix, noise, rimAt, smooth, turnOf, wallAt } from "./sunken-lair-around-plan.js";
-+import { BOULDER, CLIFF, COLUMN, GROTTO, ISLAND, MIDDLE, PASSAGE, POOL, SHELVES, LOW_FALL, bankAt, creased, insideBy, isBuiltOn, lipAt, mix, noise, rimAt, shelfRiseAt, smooth, turnOf, wallAt } from "./sunken-lair-around-plan.js";
++import { BOULDER, CLIFF, COLUMN, GROTTO, ISLAND, MIDDLE, PASSAGE, POOL, SHELVES, LOW_FALL, bankAt, creased, insideBy, isBuiltOn, lipAt, mix, noise, outOfHutAt, rimAt, shelfRiseAt, smooth, turnOf, wallAt } from "./sunken-lair-around-plan.js";
  import { KIND } from "./sunken-lair-around-look.js";
  import { curve, like } from "./sunken-lair-around-shapes.js";
  
@@ -1085,7 +1086,7 @@ index 2afa173..dfb58a5 100644
          dent = poolDent(inX, inZ);
        }
 -      return [inX, shelf.top - dent + (noise(inX * 0.2, seed, inZ * 0.2) - 0.5) * bumps * (1 - inner * inner * 0.6), inZ];
-+      return [inX, shelf.top - dent + shelfRiseAt(shelf, inX, inZ) * Math.min(1, (1 - inner) * 7) + (noise(inX * 0.2, seed, inZ * 0.2) - 0.5) * bumps * (1 - inner * inner * 0.6), inZ];
++      return [inX, shelf.top - dent + shelfRiseAt(shelf, inX, inZ) * Math.min(1, (1 - inner) * 7) + (noise(inX * 0.2, seed, inZ * 0.2) - 0.5) * bumps * (1 - inner * inner * 0.6) * outOfHutAt(shelf, inX, inZ), inZ];
      }
      const share = row / faces;
      const y = mix(shelf.foot, shelf.top - 0.2, share) + (noise(x * 0.3, share * 9, z * 0.3) - 0.5) * 0.5 * Math.sin(share * Math.PI);
@@ -1153,10 +1154,10 @@ index 2afa173..dfb58a5 100644
    works.stone([14, -1.4, -30], [6, 3.4, 5], like(ROCK, { b: 0.1 }), 8, 2);
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-huts.js b/main-site/js/explore/ponds/sunken-lair-around-huts.js
 new file mode 100644
-index 0000000..7979b47
+index 0000000..06e1a16
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sunken-lair-around-huts.js
-@@ -0,0 +1,628 @@
+@@ -0,0 +1,654 @@
 +// Explore: what the Fallen of the Sunken Lair live in and walk over (see
 +// sunken-lair-around.js): the round huts one can walk through, with their arches, the
 +// stepped floor, the heap of crystal under the skylight and the machines on the walls;
@@ -1194,8 +1195,8 @@ index 0000000..7979b47
 +  return high - half + Math.sqrt(Math.max(0, 1 - share * share)) * half;
 +}
 +
-+// The way round of a hut's columns: every arch has its own, close together at its
-+// sides, and the wall between them is split evenly. Returns rows of { turn, foot }, foot
++// The way round of a hut's columns: every arch has its own, two of them in one place at
++// each of its sides (the wall beside it from the floor up, and the wall over it), and the wall between them is split evenly. Returns rows of { turn, foot }, foot
 +// being how high the wall begins there.
 +function hutColumns(radius, half, high, arches, gap) {
 +  const columns = [];
@@ -1206,11 +1207,11 @@ index 0000000..7979b47
 +    return one - two;
 +  });
 +  sorted.forEach((middle, index) => {
-+    columns.push({ turn: middle - width - 0.002, foot: 0 });
++    columns.push({ turn: middle - width, foot: 0 });
 +    for (const share of [-1, -0.92, -0.72, -0.4, 0, 0.4, 0.72, 0.92, 1]) {
 +      columns.push({ turn: middle + Math.asin((share * half) / radius), foot: archHeight(half, high, share) });
 +    }
-+    columns.push({ turn: middle + width + 0.002, foot: 0 });
++    columns.push({ turn: middle + width, foot: 0 });
 +    let next = sorted[(index + 1) % sorted.length];
 +    if (next <= middle) {
 +      next += FULL_TURN;
@@ -1227,8 +1228,9 @@ index 0000000..7979b47
 +}
 +
 +// The frame of an arch: a thick band round the opening that runs from inside the hut
-+// to well before its wall, with a row of keyhole slots on its face.
-+function hutArch(works, radius, half, high, deep, skin, nearBin, mainBin) {
++// to well before its wall, with a row of keyhole slots on its face. Its legs end `foot`
++// metres under the floor.
++function hutArch(works, { radius, half, high, deep, foot }, skin, nearBin, mainBin) {
 +  const steps = [10, 14, 22][works.detail];
 +  const back = radius * 0.8;
 +  const front = radius * 0.94 + deep;
@@ -1240,7 +1242,7 @@ index 0000000..7979b47
 +      let height = high - half + Math.sin(angle) * reach;
 +      let across = -Math.cos(angle) * reach;
 +      if (step === 0 || step === steps) {
-+        height = -0.35;
++        height = -foot;
 +        across = Math.sign(across) * reach;
 +      }
 +      rows.push([across, height, depth]);
@@ -1248,21 +1250,25 @@ index 0000000..7979b47
 +    return rows;
 +  };
 +  const frame = ARCH.frame * (half / ARCH.half);
-+  const rings = [[frame, back], [frame, front - 0.16], [frame - 0.12, front], [0.14, front], [0.02, front - 0.14], [0.02, front - 0.4], [0.16, front - 0.46], [0.16, front - 0.72], [0, front - 0.78], [0, back]].map((ring) => {
++  // The last four close it on the side of the room.
++  const rings = [[frame, back + 0.08], [frame, front - 0.16], [frame - 0.12, front], [0.14, front], [0.02, front - 0.14], [0.02, front - 0.4], [0.16, front - 0.46], [0.16, front - 0.72], [0, front - 0.78], [0, back + 0.1], [0.1, back], [frame - 0.08, back], [frame, back + 0.08]].map((ring) => {
 +    return arch(ring[0], ring[1]);
 +  });
-+  works.skin(steps, rings.length - 1, (column, row) => {
-+    return rings[row][column];
-+  }, (column, row) => {
-+    if (row > 4) {
-+      return like(BLACK, { a: 0.4, tint: [0.86, 0.84, 0.86] });
-+    }
-+    return like(skin, { a: 0.62, tint: skin.tint.map((part) => {
-+      return part * 0.82;
-+    }) });
-+  }, { isTurned: true, spotAt: (column, row) => {
-+    return [(column / steps) * (half + 0.4) * 3.6, rings[row][0][2] + row * 0.2];
-+  } });
++  // The plates outside and the dark steel inside are two sheets that meet at the inner
++  // edge: the number of a kind must never change within one sheet, as the numbers in
++  // between belong to other kinds.
++  const casing = like(skin, { a: 0.62, tint: skin.tint.map((part) => {
++    return part * 0.82;
++  }) });
++  for (const [first, last, look] of [[0, 4, casing], [4, rings.length - 1, like(BLACK, { a: 0.4, tint: [0.86, 0.84, 0.86] })]]) {
++    works.skin(steps, last - first, (column, row) => {
++      return rings[first + row][column];
++    }, () => {
++      return look;
++    }, { isTurned: true, spotAt: (column, row) => {
++      return [(column / steps) * (half + 0.4) * 3.6, rings[first + row][0][2] + (first + row) * 0.2];
++    } });
++  }
 +  // A deep arch is ribbed inside like a barrel.
 +  if (deep > 1.4) {
 +    for (const depth of [front - 1.1, front - 1.7, front - 2.3]) {
@@ -1283,6 +1289,16 @@ index 0000000..7979b47
 +    }, { roll: Math.PI - angle });
 +  }
 +  works.into(mainBin, SHARE);
++  // Where the earth falls away before it, a doorstep of studded plate, and a lower one.
++  if (foot > 1) {
++    const stud = like(DECK, { a: 0.55, b: 1, tint: [1.12, 0.96, 0.84] });
++    works.at([0, -foot, (radius * 0.9 + front) / 2 - 0.1], 0, () => {
++      works.block([half * 2 + 0.3, foot + 0.09, front - radius * 0.9 - 0.2], stud, { bevel: 0.06 });
++    });
++    works.at([0, -foot, front + 0.42], 0, () => {
++      works.block([half * 2 + 0.9, foot - 0.3, 1], stud, { bevel: 0.06 });
++    });
++  }
 +}
 +
 +// The stepped floor, the round pedestal with its heap of crystal and bones, and the
@@ -1372,7 +1388,7 @@ index 0000000..7979b47
 +// WALK_HUTS). `face` is where the eyes are on its brow, `letters` where the crew's red
 +// letters stand; null for none.
 +export function walkInHut(works, hut, name, { skin = TAN, face = null, letters = null, bulges = [], seed = 1 } = {}) {
-+  const { radius, high, arches, deep } = hut;
++  const { radius, high, arches, deep, foot = 0.35 } = hut;
 +  const share = radius / 7.5;
 +  const half = ARCH.half * Math.min(1, share * 1.03);
 +  const tall = Math.min(ARCH.high, high * 0.5);
@@ -1381,6 +1397,11 @@ index 0000000..7979b47
 +  const surface = (turn, up, off = 0) => {
 +    const reach = radius * Math.pow(Math.max(0, Math.cos(up)), 0.62) + off * Math.cos(up);
 +    return [Math.sin(turn) * reach, Math.sin(up) * high + off * Math.sin(up), Math.cos(turn) * reach];
++  };
++  // How far the wall leans back there: the way it faces, from level to straight up. What
++  // is built on to it stands square to the wall, or its edge would cut through the inside.
++  const leanAt = (up) => {
++    return Math.atan2(0.62 * radius * Math.sin(up) * Math.pow(Math.cos(up), -0.38), high * Math.cos(up));
 +  };
 +  const isInArch = (turn, more) => {
 +    return arches.some((middle) => {
@@ -1393,6 +1414,12 @@ index 0000000..7979b47
 +    const columns = hutColumns(radius, half, tall, arches, [0.34, 0.24, 0.16][works.detail]);
 +    const rows = [6, 9, 13][works.detail];
 +    const last = 1.36;
++    // How far up a corner of the wall is. Every column has its corners at the same heights,
++    // so that no two of them pull a long sliver through the wall between them; over an
++    // arch those that would be in the opening lie on its edge.
++    const upAt = (column, row) => {
++      return Math.max(Math.asin(Math.min(0.99, columns[column].foot / high)), (last * row) / rows);
++    };
 +    // The wall outside, and the one inside with the skylight at its top.
 +    for (const side of ["outside", "inside"]) {
 +      const isOutside = side === "outside";
@@ -1400,22 +1427,21 @@ index 0000000..7979b47
 +        works.into("middle:" + name, SHARE);
 +      }
 +      works.skin(columns.length - 1, rows, (column, row) => {
-+        const { turn, foot } = columns[column];
-+        const from = Math.asin(Math.min(0.99, foot / high));
-+        const up = from + ((last - from) * row) / rows;
++        const up = upAt(column, row);
 +        if (isOutside) {
-+          return surface(turn, up, 0);
++          return surface(columns[column].turn, up, 0);
 +        }
-+        const place = surface(turn, up, -0.42);
-+        return place;
++        return surface(columns[column].turn, up, -0.42);
 +      }, (column, row) => {
 +        if (isOutside) {
 +          return skin;
 +        }
 +        return like(INSIDE, { ao: 0.5 + (0.35 * row) / rows });
-+      }, { isTurned: !isOutside, spotAt: (column, row) => {
-+        const { turn, foot } = columns[column];
-+        return [turn * radius, foot + ((high * 1.2 - foot) * row) / rows];
++      }, { isTurned: !isOutside, skips: (column) => {
++        // Between the two columns at the side of an arch there is nothing.
++        return columns[column + 1].turn === columns[column].turn;
++      }, spotAt: (column, row) => {
++        return [columns[column].turn * radius, (high * 1.2 * upAt(column, row)) / last];
 +      } });
 +    }
 +    works.into(mainBin, SHARE);
@@ -1432,7 +1458,7 @@ index 0000000..7979b47
 +      if (to < from) {
 +        to += FULL_TURN;
 +      }
-+      works.lathe([[radius * 1.02, -1.2], [radius * 1.04, 0.36], [radius * 1.0, 0.46]], 30 * ((to - from) / FULL_TURN), like(skin, { a: 0.8 }), { from, to });
++      works.lathe([[radius * 1.02, -0.85 - foot], [radius * 1.04, 0.36], [radius * 1.0, 0.46]], 30 * ((to - from) / FULL_TURN), like(skin, { a: 0.8 }), { from, to });
 +      // The orange band on every wall between two arches.
 +      const inner = [from + 0.42 / share, to - 0.42 / share];
 +      if (inner[1] - inner[0] > 0.3) {
@@ -1454,7 +1480,7 @@ index 0000000..7979b47
 +    });
 +    arches.forEach((turn) => {
 +      works.at([0, 0, 0], turn, () => {
-+        hutArch(works, radius, half, tall, deep, skin, nearBin, mainBin);
++        hutArch(works, { radius, half, high: tall, deep, foot }, skin, nearBin, mainBin);
 +      });
 +    });
 +    works.within("middle", () => {
@@ -1477,16 +1503,16 @@ index 0000000..7979b47
 +    }
 +    // Small domes that have been built on.
 +    bulges.forEach(([turn, up, size], index) => {
-+      const at = surface(turn, up, -size * 0.25);
++      const at = surface(turn, up, -size * 0.17);
 +      works.at(at, turn, () => {
 +        works.lathe([[size, 0], [size * 1.02, size * 0.28], [size * 0.86, size * 0.62], [size * 0.52, size * 0.86], [size * 0.5, size * 0.98], [0.02, size]], 18, like(skin, { a: 0.3 + 0.2 * (index % 3) }));
-+      }, { pitch: Math.PI / 2 - up * 0.8 });
++      }, { pitch: Math.PI / 2 - leanAt(up) });
 +    });
 +    works.into("middle:" + name, SHARE);
 +    // Short tubes like eyes in a row on its brow, dark ports, and pipes that climb it.
 +    if (face !== null) {
 +      for (const [off, up, size] of [[-0.3, 0.92, 0.36], [-0.1, 0.98, 0.42], [0.12, 0.98, 0.42], [0.32, 0.92, 0.36], [0, 0.72, 0.3]]) {
-+        eyeTube(works, surface(face + off, up, -0.05), face + off, up, size * share, skin);
++        eyeTube(works, surface(face + off, up, 0), face + off, leanAt(up), size * share, skin);
 +      }
 +      works.at(surface(face, 0.62, 0.25), face, () => {
 +        faceOf(works, 0.62 * share, skin);
@@ -1498,7 +1524,7 @@ index 0000000..7979b47
 +      if (isInArch(turn, 0.1) && up < 0.75) {
 +        continue;
 +      }
-+      eyeTube(works, surface(turn, up, -0.05), turn, up, (0.3 + 0.24 * noise(port, seed, 2)) * share, skin);
++      eyeTube(works, surface(turn, up, 0), turn, leanAt(up), (0.3 + 0.24 * noise(port, seed, 2)) * share, skin);
 +    }
 +    if (letters !== null) {
 +      crewLetters(works, surface, letters);
@@ -1521,8 +1547,9 @@ index 0000000..7979b47
 +  });
 +}
 +
-+// A short tube that stands out of a dome like an eye.
-+function eyeTube(works, place, turn, up, size, skin) {
++// A short tube that stands out of a dome like an eye; `lean` is how far the wall there
++// leans back.
++function eyeTube(works, place, turn, lean, size, skin) {
 +  works.at(place, turn, () => {
 +    works.lathe([[size, -0.1], [size, size * 0.7], [size * 1.12, size * 0.74], [size * 1.12, size * 0.98], [size * 0.8, size], [size * 0.76, size * 0.6], [0.02, size * 0.56]], 14, like(skin, { a: 0.6 }), { looks: (band) => {
 +      if (band > 3) {
@@ -1530,7 +1557,7 @@ index 0000000..7979b47
 +      }
 +      return null;
 +    } });
-+  }, { pitch: Math.PI / 2 - up });
++  }, { pitch: Math.PI / 2 - lean });
 +}
 +
 +// The letters the Fallen paint on their huts: strokes in a square of their own.
@@ -1786,7 +1813,7 @@ index 0000000..7979b47
 +  });
 +}
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-look.js b/main-site/js/explore/ponds/sunken-lair-around-look.js
-index b7fd36d..7523fed 100644
+index b7fd36d..11a65f9 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-look.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-look.js
 @@ -394,23 +394,40 @@ const SUN_PATCHES = [
@@ -1819,12 +1846,12 @@ index b7fd36d..7523fed 100644
 -  [[-46.5, 8, -106, 12], [2.2, 0.75, 0.3]],
 -  [[-15, 12, -147, 11], [1.3, 0.62, 0.3]],
 -  [[-58, 20, -160, 15], [1.8, 0.7, 0.3]],
-+  [[-34, 10, -103, 22], [1.25, 0.82, 0.38]],
-+  [[-54, 10, -104, 20], [1.55, 0.98, 0.42]],
-+  [[-70, 10, -106, 17], [2.0, 0.34, 0.2]],
++  [[-34, 11, -100, 21], [1.9, 1.22, 0.46]],
++  [[-54, 11, -100, 20], [2.7, 1.72, 0.62]],
++  [[-70, 9, -103, 15], [1.5, 0.62, 0.24]],
 +  [[-66, 21, -158, 15], [1.8, 0.7, 0.3]],
 +  // The violet light over the high shelf.
-+  [[1, 32, -184, 27], [0.8, 0.36, 1.32]],
++  [[2, 34, -182, 29], [1.12, 0.56, 1.9]],
 +  // The pale blue light that falls through the skylights of the great huts.
 +  [[-38, 14, -121, 9.6], [0.5, 0.9, 1.35]],
 +  [[-17.6, 14.6, -155.4, 9.4], [0.5, 0.9, 1.35]],
@@ -1838,7 +1865,22 @@ index b7fd36d..7523fed 100644
    // What the sunlit cliffs throw back onto the bank.
    [[-10, 14, -8, 46], [0.4, 0.27, 0.19]],
    // The blue light in the way in.
-@@ -486,7 +503,8 @@ void main() {
+@@ -472,11 +489,13 @@ void main() {
+     sunColour += SUN_COLOUR[index] * share;
+     most += share;
+   }
++  // The high shelf lies in shade, and the rock round it too.
++  float shaded = 1.0 - smoothstep(0.6, 1.0, length((world.xyz - vec3(-1.0, 31.0, -191.0)) / vec3(37.0, 20.0, 24.0)));
+   // Out on top of it all there is one plain daylight.
+   float outside = 0.0;
+   if (kind < 0.5) { outside = mark.y / 255.0; }
+   sunWay = mix(sunWay, vec3(0.42, 0.74, -0.52), outside);
+-  vSun = vec4(normalize(sunWay), mix(min(1.0, most), 1.0, outside));
++  vSun = vec4(normalize(sunWay), mix(min(1.0, most) * (1.0 - 0.96 * shaded), 1.0, outside));
+   vSunColour = mix(sunColour / max(1.0, most), vec3(1.5, 1.42, 1.3), outside);
+   vFill = vec3(0.0);
+   for (int index = 0; index < ${LAMPS.length}; index++) {
+@@ -486,7 +505,8 @@ void main() {
      vFill += LAMP_COLOUR[index] * share * share * (0.4 + 0.6 * max(0.0, dot(way, toLamp / max(gone, 0.01))));
    }
    vFill *= 1.0 - outside;
@@ -1848,19 +1890,19 @@ index b7fd36d..7523fed 100644
    gl_Position = projectionMatrix * viewMatrix * world;
  }
  `;
-@@ -502,9 +520,9 @@ vec3 throughAir(vec3 colour, vec3 world, float outside, float camp) {
+@@ -502,9 +522,9 @@ vec3 throughAir(vec3 colour, vec3 world, float outside, float camp) {
    way /= max(away, 0.001);
    float cave = 1.0 - exp(-pow(away * 0.0074, 1.25) * mix(1.25, 0.5, smoothstep(0.0, 40.0, world.y)));
    vec3 mist = mix(vec3(0.098, 0.140, 0.262), vec3(0.165, 0.190, 0.290), smoothstep(6.0, 52.0, world.y));
 -  // Paler towards the light, and rosy over the camp's lamps.
-+  // Paler towards the light, and crimson over the west end of the big camp.
++  // Paler towards the light, and a dull brown-red over the west end of the big camp.
    mist += vec3(0.24, 0.20, 0.17) * pow(max(0.0, dot(way, vec3(0.22, 0.36, -0.90))), 9.0) * smoothstep(-2.0, 30.0, world.y);
 -  mist = mix(mist, vec3(0.30, 0.105, 0.19), camp * 0.72);
-+  mist = mix(mist, vec3(0.32, 0.075, 0.075), camp * 0.8);
++  mist = mix(mist, vec3(0.200, 0.084, 0.070), camp * 0.7);
    // Rain outside hardly thickens the mist in here.
    cave = min(0.96, cave * mix(1.0, 0.42, uCameraOut) * mix(1.0, uAir, 0.22));
    float open = min(1.0, (1.0 - exp(-away * 0.00115)) * uAir);
-@@ -553,26 +571,32 @@ float readSides(sampler2D map, vec3 point, vec3 facing, float size, float streng
+@@ -553,26 +573,32 @@ float readSides(sampler2D map, vec3 point, vec3 facing, float size, float streng
    return side.b * share.x + top.b * share.y + front.b * share.z;
  }
  
@@ -1908,7 +1950,7 @@ index b7fd36d..7523fed 100644
  }
  
  void main() {
-@@ -679,28 +703,37 @@ void main() {
+@@ -679,28 +705,37 @@ void main() {
      colour = vec3(0.42) * (0.55 + 0.7 * fold) * (0.86 + 0.28 * weave);
      colour = mix(colour, vec3(0.62), dust * 0.4 * vMark.z);
      colour *= 1.0 - 0.45 * seam;
@@ -1954,7 +1996,7 @@ index b7fd36d..7523fed 100644
      colour *= vMark.y;
      wrap = 0.25;
    } else if (kind < 5.5) {
-@@ -708,13 +741,22 @@ void main() {
+@@ -708,13 +743,22 @@ void main() {
      colour = vec3(0.0);
      glow = vTint.rgb * vMark.y * 8.0;
    } else if (kind < 6.5) {
@@ -1978,7 +2020,7 @@ index b7fd36d..7523fed 100644
      shine = 0.12;
    } else if (kind < 7.5) {
      // A banner: a ring with two bars over it and three under it, brushed on askew.
-@@ -752,19 +794,37 @@ void main() {
+@@ -752,19 +796,37 @@ void main() {
      shine = 0.12;
    } else if (kind < 10.5) {
      // The round pad of a cannon: place is metres from its middle, a its radius / 10.
@@ -2027,7 +2069,7 @@ index b7fd36d..7523fed 100644
      way = normalize(facing + vec3(skin.r - 0.5, 0.0, skin.g - 0.5) * 0.9);
      shine = 0.1;
    } else if (kind < 11.5) {
-@@ -826,8 +886,8 @@ void main() {
+@@ -826,8 +888,8 @@ void main() {
    } else if (kind < 16.5) {
      // The quilted panes round the inside of the collar.
      vec2 pane = vec2(vPlace.x * 2.1, vPlace.y);
@@ -2038,7 +2080,7 @@ index b7fd36d..7523fed 100644
      float frame = max(barAt(pane.x, 0.16), step(vPlace.y, 0.12) + step(2.0, vPlace.y));
      vec2 quilt = vec2(pane.x * 3.0 + vPlace.y * 2.6, pane.x * 3.0 - vPlace.y * 2.6);
      float stitch = max(barAt(quilt.x, 0.14), barAt(quilt.y, 0.14));
-@@ -859,12 +919,15 @@ void main() {
+@@ -859,12 +921,15 @@ void main() {
    vec3 shade = mix(vec3(0.140, 0.122, 0.150), vec3(0.232, 0.236, 0.330), 0.5 + 0.5 * way.y);
    // More of it comes from the side of the hole.
    shade *= 0.62 + 1.9 * max(0.0, dot(way, normalize(vec3(-6.0, 34.0, -80.0) - vWorld)));
@@ -2055,7 +2097,7 @@ index b7fd36d..7523fed 100644
    if (kind > 3.5 && kind < 4.5) {
      // The balloon has the hole right behind it: its far right side burns.
      float side = dot(way, normalize(vec3(0.80, 0.34, -0.50)));
-@@ -874,15 +937,23 @@ void main() {
+@@ -874,15 +939,23 @@ void main() {
      shade = vec3(0.62, 0.53, 0.54) * (0.76 + 0.35 * way.y);
    }
    vec3 light = shade * open + vFill * (0.35 + 0.65 * open) + sunColour * facingSun * sunShare * (0.3 + 0.7 * open);
@@ -2082,7 +2124,7 @@ index b7fd36d..7523fed 100644
    gl_FragColor = vec4(shown, 1.0);
    #include <tonemapping_fragment>
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-plan.js b/main-site/js/explore/ponds/sunken-lair-around-plan.js
-index c682c14..2f215e7 100644
+index c682c14..e6a3fc8 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-plan.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-plan.js
 @@ -178,7 +178,7 @@ export function bankAt(x, z) {
@@ -2094,7 +2136,7 @@ index c682c14..2f215e7 100644
    // The path to the way in is trodden flat.
    const path = Math.hypot((x - 8) * 0.9, Math.max(0, 9 - z) * 0.8);
    height = mix(4.5, height, smooth(1.8, 4.5, path));
-@@ -189,22 +189,41 @@ export function bankAt(x, z) {
+@@ -189,22 +189,42 @@ export function bankAt(x, z) {
  /* Everything else                                                      */
  /* ------------------------------------------------------------------ */
  
@@ -2110,7 +2152,7 @@ index c682c14..2f215e7 100644
    camp: { x: -54, z: -115, wide: 41, deep: 17, top: 5.7, foot: -5, undercut: 0.16 },
    ledge: { x: -60, z: -168, wide: 27, deep: 18, top: 17, foot: -5, undercut: 0.05 },
 -  high: { x: 1, z: -193, wide: 21, deep: 14, top: 24, foot: 3, undercut: 0.5 },
-+  high: { x: 2, z: -195, wide: 19, deep: 11, top: 23.2, foot: 3, undercut: 0.5 },
++  high: { x: 2, z: -196, wide: 17, deep: 8, top: 23.2, foot: 3, undercut: 0.6 },
    mossy: { x: 43, z: -167, wide: 35, deep: 23, top: 15.4, foot: -5, undercut: 0.2 },
  };
  export const ISLAND = { x: -9, z: -148, wide: 19, deep: 13, top: 3.2 };
@@ -2129,10 +2171,11 @@ index c682c14..2f215e7 100644
 +export const HIGH_PAD = { x: -7, z: -179.5, y: 24.55 };
 +export const MOSSY_PAD = { x: 36, z: -150.5, y: 16 };
 +export const DOCK_PAD = { x: 24, z: -81, y: 1.55 };
-+// The huts one can walk through: { x, z, y, radius, high, arches (turns, 0 to the bank) }.
++// The huts one can walk through: { x, z, y, radius, high, arches (turns, 0 to the bank),
++// deep (how far these stand out), foot (how far their legs go down) }.
 +export const WALK_HUTS = {
 +  bank: { x: -36, z: 1.5, y: 4.3, radius: 6.4, high: 8.2, arches: [1.35, 2.9], deep: 1.9 },
-+  camp: { x: -38, z: -121, y: 8.4, radius: 7.5, high: 10, arches: [0.55, 2.4, -1.5], deep: 1 },
++  camp: { x: -38, z: -121, y: 8.4, radius: 7.5, high: 10, arches: [0.55, 2.4, -1.5], deep: 1, foot: 2.6 },
 +  ledge: { x: -52, z: -160, y: 17.4, radius: 7.3, high: 9.6, arches: [-1.45, 1.75], deep: 1 },
 +  high: { x: 4, z: -192, y: 25.6, radius: 6.4, high: 10, arches: [-0.35, 1.6], deep: 0.9 },
 +  island: { x: -17.6, z: -155.4, y: 9.2, radius: 7, high: 9.6, arches: [0.9, -1.2, 2.9], deep: 1 },
@@ -2143,7 +2186,7 @@ index c682c14..2f215e7 100644
  // The pool on the mossy shelf, its fall from the wall and its spill into the lake.
  export const POOL = { x: 28, z: -178, wide: 13, deep: 8.4, level: 15.5 };
  export const HIGH_FALL = { x: 31, z: -187.5, top: 40, wide: 3.4 };
-@@ -214,5 +233,41 @@ export const PASSAGE = [[8, 6.3, 14.6], [8.2, 6.5, 17], [9.5, 6.9, 23], [7, 7.3,
+@@ -214,5 +234,52 @@ export const PASSAGE = [[8, 6.3, 14.6], [8.2, 6.5, 17], [9.5, 6.9, 23], [7, 7.3,
  export const GROTTO = { x: 5, y: 9, z: 47, radius: 10 };
  // The column of sunlit rock beside the dock.
  export const COLUMN = { x: 35, z: -124, wide: 9.5 };
@@ -2156,13 +2199,24 @@ index c682c14..2f215e7 100644
 +/* The tops of the shelves                                              */
 +/* ------------------------------------------------------------------ */
 +
++// How far a place is out of the level ground that was dug for the great hut of the big
++// camp: 0 under it, 1 where the earth is as it was.
++export function outOfHutAt(shelf, x, z) {
++  if (shelf !== SHELVES.camp) {
++    return 1;
++  }
++  return smooth(8.9, 11, Math.hypot(x - WALK_HUTS.camp.x, z - WALK_HUTS.camp.z));
++}
++
 +// How much higher (or lower) the earth on a shelf lies than its plain top: the mound
 +// behind the big camp, and the slope down to the pad of the ledge camp.
 +export function shelfRiseAt(shelf, x, z) {
 +  if (shelf === SHELVES.camp) {
 +    const back = smooth(-109.5, -117, z) * smooth(-77, -62, x) * smooth(-15, -27, x);
 +    const top = 2.7 + 1.1 * (noise(x * 0.13, 5, z * 0.13) - 0.5);
-+    return back * top + 1.5 * smooth(-121, -127, z) * smooth(-77, -62, x) * smooth(-19, -32, x) * noise(x * 0.2, 8, z * 0.2);
++    const mound = back * top + 1.5 * smooth(-121, -127, z) * smooth(-77, -62, x) * smooth(-19, -32, x) * noise(x * 0.2, 8, z * 0.2);
++    // Under the hut it is level, a hand below the plates of its floor.
++    return mix(WALK_HUTS.camp.y - 0.2 - shelf.top, mound, outOfHutAt(shelf, x, z));
 +  }
 +  if (shelf === SHELVES.ledge) {
 +    return -2.6 * smooth(-46, -41.4, x);
@@ -2186,7 +2240,7 @@ index c682c14..2f215e7 100644
 +  return Math.hypot(x - GREAT_DOME.x, z - GREAT_DOME.z) < GREAT_DOME.radius + room;
 +}
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-plants.js b/main-site/js/explore/ponds/sunken-lair-around-plants.js
-index 83ae324..d454642 100644
+index 83ae324..f5bd089 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-plants.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-plants.js
 @@ -4,7 +4,7 @@
@@ -2198,7 +2252,25 @@ index 83ae324..d454642 100644
  import { AIR_GLSL, KIND, LEAF } from "./sunken-lair-around-look.js";
  import { CORNER_NOISE_GLSL } from "../../fishing/corner-noise.js";
  
-@@ -153,13 +153,13 @@ function hangAll(works, countOf) {
+@@ -142,6 +142,17 @@ function hangMoss(works, place, long, wide, tint, seed) {
+   }
+ }
+ 
++// How long something may hang from a place before it reaches the roof of a hut.
++function roomOverHuts(place) {
++  let room = 99;
++  for (const hut of Object.values(WALK_HUTS)) {
++    if (Math.hypot(place[0] - hut.x, place[2] - hut.z) < hut.radius + 3.4) {
++      room = Math.min(room, place[1] - hut.y - hut.high - 1.6);
++    }
++  }
++  return room;
++}
++
+ // Moss from the roof, from the balloon, and over the far walls.
+ function hangAll(works, countOf) {
+   works.into("vines");
+@@ -153,13 +164,13 @@ function hangAll(works, countOf) {
    // Green and black on the right side of the balloon.
    for (let index = 0; index < 9; index += 1) {
      const turn = 0.95 + index * 0.075;
@@ -2216,7 +2288,22 @@ index 83ae324..d454642 100644
    }
    // Green runs on the far walls over the pool and the ledges.
    const count = countOf(110, 64, 30);
-@@ -193,13 +193,13 @@ function tuft(works, place, high, wide, picture, tint, brown, seed, cards) {
+@@ -172,8 +183,12 @@ function hangAll(works, countOf) {
+     const rim = rimAt(turn);
+     const wall = MIDDLE.z + Math.cos(turn) * (rim.radius - 1);
+     const top = 38 + 17 * noise(tongue * 2.3, 7, 7) - Math.abs(place) * 1.3 + 2 * noise(index, 6, 6);
+-    const long = (8 + 13 * noise(tongue, 3, 8)) * (1 - 0.24 * Math.abs(place));
+-    hangMoss(works, [MIDDLE.x + Math.sin(turn) * (rim.radius + 1), top, wall], long, 2.7, [DEEP_GREEN[0], DEEP_GREEN[1] * (0.7 + 0.6 * noise(index, 5, 5)), DEEP_GREEN[2]], index);
++    const at = [MIDDLE.x + Math.sin(turn) * (rim.radius + 1), top, wall];
++    const long = Math.min((8 + 13 * noise(tongue, 3, 8)) * (1 - 0.24 * Math.abs(place)), roomOverHuts(at));
++    if (long < 2.5) {
++      continue;
++    }
++    hangMoss(works, at, long, 2.7, [DEEP_GREEN[0], DEEP_GREEN[1] * (0.7 + 0.6 * noise(index, 5, 5)), DEEP_GREEN[2]], index);
+   }
+ }
+ 
+@@ -193,13 +208,13 @@ function tuft(works, place, high, wide, picture, tint, brown, seed, cards) {
  
  // Dry grass and shrubs over the bank, thickest by the lip and along the wall.
  function growBank(works, countOf) {
@@ -2232,7 +2319,7 @@ index 83ae324..d454642 100644
        continue;
      }
      // In drifts, with the trodden earth bare between them.
-@@ -219,7 +219,7 @@ function growBank(works, countOf) {
+@@ -219,7 +234,7 @@ function growBank(works, countOf) {
      if (index % 3 === 0) {
        z = lipAt(x) + 5 + 12 * noise(index * 1.7, 5, 1);
      }
@@ -2241,7 +2328,7 @@ index 83ae324..d454642 100644
        continue;
      }
      const size = 0.8 + 1.15 * noise(index * 3.1, 4, 4);
-@@ -237,17 +237,17 @@ function birch(works, place, high, seed) {
+@@ -237,17 +252,17 @@ function birch(works, place, high, seed) {
      rows.push([place[0] + lean * high * share * share, place[1] + high * 0.92 * share, place[2] + (noise(seed, step, 5) - 0.5) * 0.4]);
    }
    works.tube(rows, (share) => {
@@ -2263,7 +2350,7 @@ index 83ae324..d454642 100644
      for (let part = 0; part < 3; part += 1) {
        const yaw = turn + part * 1.05;
        const side = [Math.cos(yaw) * size, 0, Math.sin(yaw) * size];
-@@ -258,21 +258,19 @@ function birch(works, place, high, seed) {
+@@ -258,21 +273,19 @@ function birch(works, place, high, seed) {
  
  // Grass and birches on the shelves and the island.
  function growShelves(works, countOf) {
@@ -2289,7 +2376,7 @@ index 83ae324..d454642 100644
        continue;
      }
      const size = 0.5 + 0.8 * noise(index, 5, 9);
-@@ -286,8 +284,113 @@ function growShelves(works, countOf) {
+@@ -286,8 +299,113 @@ function growShelves(works, countOf) {
    }
  }
  
@@ -2403,7 +2490,7 @@ index 83ae324..d454642 100644
    growCurtain(works, countOf);
    hangAll(works, countOf);
    growBank(works, countOf);
-@@ -356,7 +459,13 @@ ${AIR_GLSL}
+@@ -356,7 +474,13 @@ ${AIR_GLSL}
  void main() {
    float alpha = 0.0;
    vec3 colour = vec3(0.62, 0.47, 0.45);
@@ -2418,7 +2505,7 @@ index 83ae324..d454642 100644
      // The water itself: threads that fall faster the lower they are.
      float along = vPlace.y * 0.32 - uTime * 0.72;
      float threads = noise(vec2(vPlace.x * 17.0, along * 1.1)) * 0.55 + noise(vec2(vPlace.x * 39.0 + 5.0, along * 2.2)) * 0.45;
-@@ -420,6 +529,21 @@ export function makeFalls(THREE, air, cornerNumbers) {
+@@ -420,6 +544,21 @@ export function makeFalls(THREE, air, cornerNumbers) {
        indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
      }
    };
@@ -2441,7 +2528,7 @@ index 83ae324..d454642 100644
    pour(HIGH_FALL.x + 0.6, HIGH_FALL.z - 1.5, HIGH_FALL.top - 1, POOL.level - 0.2, HIGH_FALL.wide * 1.5, 0.5);
    pour(LOW_FALL.x, LOW_FALL.z + 0.2, LOW_FALL.top + 0.12, -0.6, LOW_FALL.wide, 0.7);
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-shapes.js b/main-site/js/explore/ponds/sunken-lair-around-shapes.js
-index 3fcf0bc..ff07826 100644
+index 3fcf0bc..f3524ae 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-shapes.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-shapes.js
 @@ -58,10 +58,17 @@ export function hanging(from, to, sag, count) {
@@ -2486,6 +2573,20 @@ index 3fcf0bc..ff07826 100644
      triangle(one, two, three) {
        bin.indices.push(one, two, three);
      },
+@@ -193,7 +212,12 @@ export function makeWorks(THREE, detail) {
+             right = placeAt(columns + 1, row);
+           }
+           const low = places[Math.max(0, row - 1) * wide + column];
+-          const high = places[Math.min(rows, row + 1) * wide + column];
++          let next = Math.min(rows, row + 1);
++          // Where several rows lie in one place (over an arch) the first other one counts.
++          while (next < rows && Math.abs(places[next * wide + column][1] - low[1]) + Math.abs(places[next * wide + column][0] - low[0]) + Math.abs(places[next * wide + column][2] - low[2]) < 1e-6) {
++            next += 1;
++          }
++          const high = places[next * wide + column];
+           let normal = normalOf([0, 0, 0], [right[0] - left[0], right[1] - left[1], right[2] - left[2]], [high[0] - low[0], high[1] - low[1], high[2] - low[2]]);
+           if (isTurned) {
+             normal = [-normal[0], -normal[1], -normal[2]];
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-sphere.js b/main-site/js/explore/ponds/sunken-lair-around-sphere.js
 index 699e2fa..99ef311 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-sphere.js
